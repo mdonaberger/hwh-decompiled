@@ -1,0 +1,13 @@
+/* Function: FUN_1120_064e at 1120:064e */
+
+void __cdecl16far FUN_1120_064e(undefined4 param_1)
+
+{
+  int unaff_BP;
+  
+  FUN_1000_41cb((char *)s_AnimateIdle_____a_>things__1150_114b + 5,unaff_BP + 1);
+  FUN_1120_0486(param_1,1,0);
+  return;
+}
+
+

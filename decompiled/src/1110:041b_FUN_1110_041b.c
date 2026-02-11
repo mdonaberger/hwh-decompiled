@@ -1,0 +1,34 @@
+/* Function: FUN_1110_041b at 1110:041b */
+
+int __cdecl16far FUN_1110_041b(void)
+
+{
+  uint uVar1;
+  uint uVar2;
+  byte extraout_AH;
+  ulong uVar3;
+  uint uVar4;
+  long in_EDX;
+  
+  FUN_1000_41cb();
+  uVar4 = 0;
+  uVar1 = FUN_10c0_0afc();
+  uVar2 = 0;
+  if (uVar1 == 0) {
+    uVar1 = FUN_1000_3d10();
+    uVar4 = (uint)in_EDX;
+    uVar2 = uVar1;
+  }
+  uVar3 = (ulong)uVar1;
+  if (CONCAT22(uVar4,uVar2) != 0) {
+    uVar2 = GETFREESPACE();
+    uVar3 = (ulong)uVar2 | in_EDX << 0x10;
+    if (uVar3 < (ulong)uVar4 << 0x10) {
+      FUN_1110_0000();
+      return (uint)extraout_AH << 8;
+    }
+  }
+  return (int)CONCAT31((int3)(uVar3 >> 8),1);
+}
+
+
