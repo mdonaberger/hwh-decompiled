@@ -1,0 +1,8 @@
+I think the horse was hungry. He tried to eat my CharacterSingularObject1.
+MoodStatementIntro1 I've been riding this horse all day and my behind is really sore!
+I can't believe I only came in second place. I've been training for weeks MoodStatementTag1
+Pass the oats, please!
+Name2, would it be all right with you if I named my horse after your mother?
+How do you steer a horse? Mine seems to be heading for that SettingSingularObject1.
+Which style do you prefer, English or Western? 
+I was told by my riding teacher that if you SettingVerb1 before you ride a horse for the first time, it will be much easier.

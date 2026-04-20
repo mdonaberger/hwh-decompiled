@@ -1,0 +1,11 @@
+computer
+document
+floppy disk
+hard drive
+joy stick
+laptop
+modem
+monitor
+mouse
+printer
+program

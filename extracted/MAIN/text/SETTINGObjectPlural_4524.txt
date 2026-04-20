@@ -1,0 +1,6 @@
+trees
+rocks
+stone faces
+signs
+tourists
+monuments

@@ -1,0 +1,11 @@
+computers
+documents
+floppy disks
+hard drives
+joy sticks
+laptops
+modems
+monitors
+mice
+printers
+programs

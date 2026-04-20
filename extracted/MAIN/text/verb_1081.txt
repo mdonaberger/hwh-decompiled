@@ -1,0 +1,7 @@
+ring up a customer
+unlock a dressing room
+take inventory
+stock inventory
+sell merchandise
+catch a shoplifter
+flatter a customer

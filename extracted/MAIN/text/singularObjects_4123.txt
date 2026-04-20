@@ -1,0 +1,6 @@
+microphone
+television camera
+reporter
+spotlight
+flag
+curtain

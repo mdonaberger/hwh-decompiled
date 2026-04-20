@@ -1,0 +1,14 @@
+I always eat when I’m Mood1. It makes me even more Mood1.
+I haven’t had a slice of pizza for hours... Who’s up for ordering some MoodQuestionTag1
+I would rather have a case of pound cake than a new RoleSingularObject1 any day MoodStatementTag1
+I’m getting hungry. You hungry, Name2? I wonder if there’s a Frothy Freeze or a House of Doughnuts around here?
+Almost time for a snack. You look like you could use a HobbySingularObject1 about now, huh Name2?
+I think I'm going to be sick!
+MoodStatementIntro1 I want a peanut butter, marshmallow, cheese puff and licorice sandwich, please!
+Let's stop by the food mart so I can get a snack MoodStatementTag1
+Are you going to eat that? I'd rather SettingVerb2 for two weeks straight!
+Diet? Who needs to go on a diet?
+I'm on a new diet. No vegetables whatsoever MoodStatementTag1
+I bet if you CharacterVerb2 while something is in the microwave, it will cook faster.
+I always eat when I'm Mood1. It keeps me from being even more Mood1.
+I haven't had a slice of pizza for hours... Who's up for ordering some MoodQuestionTag1

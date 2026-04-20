@@ -1,0 +1,1 @@
+In my line of work we often have use for a SettingObject1 like that one.

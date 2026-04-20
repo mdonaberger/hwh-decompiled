@@ -1,0 +1,7 @@
+MoodStatementIntro1 I know I stink at it, but I just love to mess with paint!
+If I could just sell one painting I would quit RoleField1, move to the south of France and paint all the time MoodStatementTag1
+You know the color of that SettingObject1 is really quite exquisite MoodStatementTag1
+Your face has such unusual intensity... I’ll bet every painter you meet wants to do your portrait, Name2. Am I right?
+Do you resemble your mother or father? I mean, your nose in particular.
+I’d love to paint you, Name2, but you’ll have to get rid of that CharacterObject2.
+How about if you stand just over there next to that SettingObject1 - that would be a great spot to sketch you.

@@ -1,124 +1,123 @@
 ![Hollywood High Decompilation Experiment](https://m1s5.c20.e2-5.dev/files/images/hwhde.png)
 
-# An Attempt at Decompiling and Rejiggering Hollywood High
+# Hollywood High (1996) — Reverse Engineering & Preservation
 
-Some old software by Theatrix, Inc, which has long since disappeared beneath a sea of acquisitions and patent library archives.
+An attempt at decompiling and preserving Hollywood High, a 1996 educational CD-ROM title by Theatrix Interactive. Originally released for Windows 95 and Mac OS, the game allowed students to write scripts and animate scenes with a cast of talking characters — a product of the mid-90s multimedia boom and a fascinating example of early interactive storytelling technology.
 
-This is an experimental project meant to help serve in creating a modern reimplementation, or emulation inside of a WebASM VM.
+This project is an effort to ensure that the logic, assets, and functionality of Hollywood High remain accessible for educational and historical study.
 
-I'd also like to be able to figure out a tool for injecting new characters and backgrounds, given the proliferation of image editing tools.
+## What's Inside
 
-# Project Status
+| Path | Description |
+|------|-------------|
+| `iso_extract/` | Original binaries and Mac HFS resource forks (.RF) extracted from the CD-ROM ISO |
+| `src/` | Ghidra decompilations of all four executables (C source) |
+| `unlock-rs/` | Modern Rust reimplementation of the UNLOCK.EXE registration utility (macOS ARM64) |
+| `scripts/` | Python tools for asset extraction and key generation |
+| `extracted/` | Recovered game assets — 10,972 images, 915 sounds, 2,910 text files |
+| `keygen.html` | Self-contained HTML keygen with chiptune music and demoscene effects |
+| `KEYGEN.md` | Detailed writeup of how the unlock algorithm was discovered and reversed |
 
-| Milestone | Description | Progress | Key Challenges | Tools & References |
-|-----------|-------------|----------|----------------|-------------------|
-| **1. Ghidra Analysis & Resource Mapping** | Complete disassembly using Ghidra, identify all resource locations (art, music, sprites), create comprehensive memory map and data structure documentation | 🟡 In Progress | Decoding proprietary resource formats, understanding Windows 3.1 memory management, identifying compressed assets | Ghidra, IDA Pro, Resource Hacker [github.com] |
-| **2. Pseudo-C Generation** | Convert assembly to readable pseudo-code, document function signatures, identify core algorithms and data flow patterns | 🔴 Not Started | Handling 16-bit x86 quirks, translating segment:offset addressing, reconstructing lost type information | Ghidra decompiler, Hex-Rays, manual analysis [minexew.github.io] |
-| **3. Re-assembleable Disassembly** | Create assembly that can be reassembled to bit-identical binaries, implement build system for original environment | 🔴 Not Started | Achieving byte-perfect matches, handling alignment/padding, recreating original build toolchain | MASM/TASM, custom build scripts [minexew.github.io] |
-| **4. Windows 95 Recompilation** | Port code to compile in 32-bit environment while maintaining compatibility, implement compatibility layer for 16-bit APIs | 🔴 Not Started | API translation (Win16->Win32), thunking mechanisms, handling segment registers | Visual Studio 6.0, Wine, custom compatibility layer |
-| **5. Mod Tools & SDK** | Develop tools for asset replacement, level editing, and code modification; create documentation for modders | 🔴 Not Started | Designing extensible architecture, preserving original asset formats, creating user-friendly tools | Custom toolchain, asset converters [slymods.info] |
-| **6. Modern Compilation Targets** | Full native compilation for WebAssembly, x64, and ARM64 with platform abstraction layer | 🔴 Not Started | Complete API reimplementation, graphics/sound system rewrite, input handling modernization | Emscripten, LLVM, SDL2, OpenGL/WebGL [github.com] |
+## Keygen — Fully Reversed
 
-# Keygen Analysis Status
+The registration system has been completely reverse-engineered and verified on real Windows XP hardware. The algorithm was found in segment 51 of `MAIN16.DLL`, hidden behind unresolved far calls that required manual parsing of NE relocation records in the gaps between segments.
 
-## Summary (2026-02-17)
+See **KEYGEN.md** for the full story, including the x86 assembly, the lookup table, and the real-hardware verification.
 
-After exhaustive binary analysis, I have successfully reverse-engineered the **unlock.exe algorithm structure**, but cannot determine the actual **base/adjustment values** through static analysis alone.
+- `scripts/keygen.py` — Command-line Python3 keygen
+- `keygen.html` — Portable HTML keygen with Win95 aesthetic, chiptune, and demoscene effects
 
-### What We Know (CONFIRMED ✓)
+## Asset Extraction
 
-**Algorithm Structure:**
-- Entry point: Function 31:1c11
-- Validation: Function 21:03ab with magic constant 0x38306D49 ("Im08")
-- Linked list lookup: Function 4:11f7 (head at 0x0864)
-- Transformation: Function 4:1429 (lines 4:148c-4:1493)
+The `scripts/unpack_rf.py` tool extracts all media from the 16 Mac HFS resource fork (.RF) files on the disc.
 
-**Transformation Algorithm:**
-```asm
-mov ax, si              ; Load client code
-sub ax, [es:bx+10h]     ; Subtract base value
-add ax, [es:bx+14h]     ; Add adjustment value
+### Results
+
+| Type | Count | Format | Source |
+|------|-------|--------|--------|
+| Images | 10,972 | PNG | `Im08` resources (8-bit indexed, PackBits compressed) |
+| Sounds | 915 | WAV (16-bit, 22kHz mono) | `snd ` resources |
+| Text | 2,910 | TXT | `TEXT`, `STR#`, `STR ` resources |
+| PICT | 1 | PCT | `PICT` resources |
+
+### Image extraction by file
+
+| Resource File | Images | Sounds |
+|---------------|--------|--------|
+| ACTORS1.RF | 3,823 | 83 |
+| ACTORS2.RF | 2,550 | 87 |
+| ACTORS3.RF | 1,744 | 56 |
+| ACTORS4.RF | 2,506 | 72 |
+| MAIN.RF | 139 | — |
+| SCENES1.RF | 76 | 20 |
+| SCENES2.RF | 72 | 19 |
+| SCENES3.RF | 52 | 10 |
+| SOUND1–5.RF | — | 568 total |
+| UNMAIN.RF | 10 | — |
+
+### Usage
+
+```bash
+cd /tmp && python3 /path/to/scripts/unpack_rf.py
 ```
 
-**Formula:** `response = (client_code - base) + adjustment`
+Requires Python 3 with Pillow (`pip install Pillow`). Output goes to `extracted/`.
 
-**Linked List Node Structure:**
-- +0x00: Next pointer (far pointer)
-- +0x0C: Identifier (magic constant 0x38306D49)
-- +0x10: Base value (16-bit) ← **UNKNOWN**
-- +0x12: Upper bound (16-bit)
-- +0x14: Adjustment value (16-bit) ← **UNKNOWN**
+## Technical Discoveries
 
-### What We Don't Know (CRITICAL ❌)
+### The Im08 Image Format
 
-1. **Actual base value** stored at [es:bx+10h]
-2. **Actual adjustment value** stored at [es:bx+14h]
-3. **Where these values are initialized** (runtime vs static)
+The game stores all sprites and backgrounds as `Im08` resources — a proprietary format that no existing Mac resource extraction tool supports. After significant reverse engineering, the format was fully decoded:
 
-### Why Static Analysis Failed
+**44-byte header (mixed endianness):**
+- Bytes 0–7: `anchor_y`, `anchor_x`, `height`, `width` (big-endian int16) — dimensions stored directly, NOT as a Mac Rect
+- Bytes 8–11: constant `0x00000101`
+- Byte 12–15: pixel data offset (little-endian uint32, usually 44)
+- Bytes 32–35: compressed pixel data size (little-endian uint32)
+- Bytes 36–39: mask data offset (little-endian uint32)
+- Bytes 40–43: mask data size (little-endian uint32)
 
-The linked list at 0x0864 is **EMPTY at compile time**. Nodes are created at runtime from:
-- Computed values based on some algorithm
-- Loaded from encrypted/packed resources
-- Generated from a seed/key derivation
+**Pixel data:** PackBits compressed with 4-byte row padding (`rowBytes = (width + 3) & ~3`). The mask section contains Mac QuickDraw Region data for sprite transparency.
 
-### Known Working Pairs (PROBLEMATIC)
+**Color palette:** The master 256-color palette comes from `MAIN.RF` clut resource ID 999, shared across all .RF files.
 
+### The Registration Algorithm
+
+Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambiguous characters) with a table-driven hash using signed 32-bit x86 arithmetic (`imul`/`idiv`). See KEYGEN.md for full details.
+
+### Binary Architecture
+
+| File | Format | Size | Functions |
+|------|--------|------|-----------|
+| UNLOCK.EXE | Win16 NE, Borland C++ 4.x | 500 KB | DDE launcher only |
+| HH16.EXE | Win16 NE | 507 KB | 1,271 functions — main engine |
+| MAIN16.DLL | Win16 NE, 57 segments | 595 KB | 4,824 functions — game logic + keygen |
+| UNMAIN16.DLL | Win16 NE | 26 KB | Resource manager |
+
+## Ghidra Decompilations
+
+The `src/` directory contains complete decompilations:
+
+- `hh16_decompiled.c` — Main engine loop (40,644 lines)
+- `main16_forced_decompiled.c` — Game logic and keygen (146,283 lines, 4,824 functions)
+- `unmain16_decompiled.c` — Resource management (2,663 lines)
+- `ghidra_raw_decompiled.c` — UNLOCK.EXE (40,278 lines)
+
+## Running the Extraction
+
+```bash
+# Prerequisites
+pip install Pillow
+
+# Extract all assets from the .RF files
+cd /tmp && python3 scripts/unpack_rf.py
+
+# Run the Python keygen
+python3 scripts/keygen.py "6 K 7 B"
+
+# Or just open keygen.html in a browser
 ```
-CVPP (600973) → FFSC2 (25930802)
-MW   (824)    → FFSC2 (25930802)
-```
 
-Two different inputs produce the SAME output, which is mathematically impossible with the simple formula unless:
-1. Multiple nodes exist with different base/adjustment for different input ranges
-2. The lookup fails and returns a default value
-3. The pairs are from different versions
-4. The algorithm is more complex than discovered
+## Credits & Disclaimer
 
-### Files Created
-
-1. **BINARY_ANALYSIS_COMPLETE.md** - Complete binary analysis documentation
-2. **final_keygen_complete.py** - Keygen framework with correct algorithm structure
-3. **search_nodes.py** - Python script to search for node structures in binary
-4. **honest_keygen.py** - Honest assessment of limitations
-
-### Next Steps (Dynamic Analysis Required)
-
-1. **Debugger Setup**
-   - DOSBox with debugger support
-   - Set breakpoint at 4:148c
-   - Enter known secret (CVPP)
-   - Capture [es:bx+10h] and [es:bx+14h] values
-
-2. **Memory Dumping**
-   - Dump memory at 0x0864 after linked list initialization
-   - Extract all node data
-
-3. **Complete the Keygen**
-   - Update VALIDATION_NODES with captured values
-   - Test against known pairs
-   - Generate new working keys
-
-### Documentation
-
-See **BINARY_ANALYSIS_COMPLETE.md** for full technical details including:
-- Complete algorithm analysis
-- Code locations and offsets
-- Binary search results
-- Static analysis limitations
-
----
-
-# To-Do
-
- 1. ✅ Translate spaghetti code back to pseudo-C.
- 2. ✅ Attempt to see what new automated tools like LLM4Decompile can do to old software like this with the right prompt.
- 3. ✅ Attempt to see if OpenClaw armed with a number of documentation methods can reverse engineer the binary some more.
- 4. ❓ Dump all art assets in the binary to a workable format -> develop a tool to reinsert or replace assets.
- 5. ❓ Explore the notion of reimplementing the engine in a modern tool like PyGame and utilizing modern AI-powered TTS solutions.
- 6. 🔄 **DYNAMIC ANALYSIS** - Run unlock.exe under debugger to capture base/adjustment values for keygen
- 7. ❓ Stop acting like an engineer and get back to doing real work.
-
-best,
-
-mitch
+This project is a tribute to Theatrix Interactive and the original developers of Hollywood High. All reverse engineering was conducted for the purposes of preservation, interoperability, and education. No ownership is claimed over the original assets or trademarks.

@@ -1,0 +1,7 @@
+address book
+phone
+magazine
+pen
+pencil
+scratch notebook
+television

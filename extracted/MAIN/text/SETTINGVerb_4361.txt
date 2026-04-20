@@ -1,0 +1,5 @@
+play pinball
+get quarters
+beat the high score
+play against a friend
+stare at the screen

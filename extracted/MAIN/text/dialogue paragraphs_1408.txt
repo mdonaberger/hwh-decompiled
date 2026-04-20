@@ -1,0 +1,11 @@
+MoodQuestionIntro1 can I expect your vote in the next election?
+MoodStatementIntro1 my opponent is a liar, a cheat, and a swindler!
+I hope you’ll be coming to my next fund-raiser.
+What this town needs is the kind of government that cares. I will reduce taxes, while I increase spending on popular programs! Furthermore, I promise to make sure that every RoleTitle2 gets paid more money! How do you like that?
+MoodStatementIntro1 a vote for Name1 is a vote for better HobbyPluralObject2!
+We have a great, great country, and it’s RoleTitlePlural2 like yourself who make it great!
+Did you know that my opponent is on record with a statement vowing to abolish all programs and funds relating to HobbyField2?
+Name2, the country needs the help of HobbyTitlePlural2 like you, and I, personally, need your money.
+It’s for the little guys, average RoleTitlePlural2 like you, Name2, that I’m running for office.
+If elected, I’ll personally see to it that your CharacterObject2 becomes a symbol of what this country really is about.
+It’s not the private plane, special privileges, free postage, or even lunch with the president that keeps me running, term after term - it’s the opportunity to meet and talk with a RoleTitle2 like you. No kidding.

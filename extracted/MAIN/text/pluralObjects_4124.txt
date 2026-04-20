@@ -1,0 +1,6 @@
+microphones
+television cameras
+reporters
+spotlights
+flags
+curtains

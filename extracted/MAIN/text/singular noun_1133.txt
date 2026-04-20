@@ -1,0 +1,6 @@
+record collection
+poster
+microphone
+pair of headphones
+audio board
+mug of stale coffee

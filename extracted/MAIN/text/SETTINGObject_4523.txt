@@ -1,0 +1,6 @@
+tree
+rock
+stone face
+sign
+tourist
+monument

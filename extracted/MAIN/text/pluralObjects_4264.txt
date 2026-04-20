@@ -1,0 +1,6 @@
+lamps
+scalpels
+patients
+organs
+operating tables
+blood transfusions

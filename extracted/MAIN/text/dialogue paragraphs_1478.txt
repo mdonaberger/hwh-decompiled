@@ -1,0 +1,11 @@
+I’m thirsty! After I HobbyAbility1 , I’m always thirsty!
+You have a lovely neck for a RoleTitle2.
+Becoming a vampire is easy! Come here, I’ll show you!
+After a long day out there where you have to RoleAbility2 constantly, you must be very tired! Come here and rest your head on my shoulder.
+MoodStatementIntro1 I’ve come to suck your blood! Bla! Bla! Bla!
+I love New York, especially at night!
+MoodQuestionIntro1 why don’t you come up to my castle and see me some dark and stormy night?
+My real name is Name1, but you can call me Count Name1!
+You have a lovely neck MoodStatementTag1
+Let’s stop beating around the bush and go straight for the jugular, shall we?
+How would you like to join me for a little midnight snack MoodQuestionTag1

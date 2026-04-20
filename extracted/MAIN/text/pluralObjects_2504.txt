@@ -1,0 +1,11 @@
+books
+bookmarks
+encyclopedias
+library cards
+lucky book marks
+magazines
+newspapers
+pages
+pairs of reading glasses
+penlights
+volumes

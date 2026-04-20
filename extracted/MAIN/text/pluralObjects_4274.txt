@@ -1,0 +1,6 @@
+backdrops
+lights
+microphones
+on-the-air signs
+Teleprompters
+television cameras

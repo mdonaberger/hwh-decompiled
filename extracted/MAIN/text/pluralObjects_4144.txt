@@ -1,0 +1,6 @@
+beakers
+chemicals
+zappers
+monsters
+electro-dilators
+flasks

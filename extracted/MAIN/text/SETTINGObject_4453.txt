@@ -1,0 +1,4 @@
+flower
+fence
+garage
+satellite dish

@@ -1,0 +1,6 @@
+lamp
+scalpel
+patient
+organ
+operating table
+blood transfusion

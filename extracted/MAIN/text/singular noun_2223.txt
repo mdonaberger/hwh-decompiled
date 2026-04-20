@@ -1,0 +1,11 @@
+chess board
+knight
+rook
+pawn
+king
+queen
+bishop
+chess set
+chess clock
+book on chess theory
+chess trophy

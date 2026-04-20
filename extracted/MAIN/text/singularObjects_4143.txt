@@ -1,0 +1,6 @@
+beaker
+chemical
+zapper
+monster
+electro-dilator
+flask

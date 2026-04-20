@@ -1,0 +1,6 @@
+backdrop
+light
+microphone
+on-the-air sign
+Teleprompter
+television camera

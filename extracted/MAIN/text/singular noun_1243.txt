@@ -1,0 +1,8 @@
+order pad
+pen
+food tray
+apron
+menu
+pair of comfortable shoes
+tablecloth
+serving utensil

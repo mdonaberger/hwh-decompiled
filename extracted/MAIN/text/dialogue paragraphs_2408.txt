@@ -1,0 +1,11 @@
+Want to RoleAbility1 with me, Name2?
+Being a musician is a lot like being a HobbyTitle2 - there’s a rhythm to it.
+See that SettingObject1 over there? Great percussion instrument.
+Playing the blues always makes me feel Mood1 MoodStatementTag1
+I’d rather be practicing my scales than RoleAbilitying2 any day! I don’t know how you do it, Name2.
+I think you would like this performer, Name2. She uses a HobbySingularObject2 as a rhythm instrument.
+Check out this new riff I’ve been working on!
+MoodQuestionIntro1 wanna hear me play a song on my CharacterObject1?
+Is the music in my head bothering you MoodQuestionTag1
+This all reminds me of a song... Would you like to hear it?
+I’m always a little Mood1 before I have to give a big concert.
