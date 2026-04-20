@@ -1,0 +1,6 @@
+.claude
+.omc
+.ruff_cache
+iso_extract/
+disc contents/
+unlock-rs/

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hollywood High - Keygen</title>
+<style>
+    /* RESET & BASE */
+    * {
+        box-sizing: border-box;
+    }
+    body {
+        margin: 0;
+        padding: 0;
+        background: linear-gradient(45deg, #008080, #800080, #000080, #008080);
+        background-size: 400% 400%;
+        animation: plasma 15s ease infinite;
+        font-family: 'MS Sans Serif', 'Tahoma', 'Verdana', sans-serif;
+        font-size: 11px;
+        color: #000;
+        overflow: hidden;
+        user-select: none;
+    }
+
+    @keyframes plasma {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+    }
+
+    /* DEMOSCENE FX */
+    #bg-canvas-container {
+        position: absolute;
+        top: 0; left: 0; right: 0; bottom: 0;
+        z-index: 0;
+    }
+    canvas {
+        display: block;
+    }
+
+    #crt-overlay {
+        position: fixed;
+        top: 0; left: 0; width: 100%; height: 100%;
+        pointer-events: none;
+        z-index: 9999;
+        background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%);
+        background-size: 100% 4px;
+        box-shadow: inset 0 0 150px rgba(0,0,0,0.8);
+    }
+
+    .scroller {
+        position: fixed;
+        bottom: 20px;
+        width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        color: #00ffff;
+        font-family: monospace;
+        font-size: 20px;
+        font-weight: bold;
+        text-shadow: 2px 2px 0 #000, -1px -1px 0 #000080;
+        z-index: 1000;
+        pointer-events: none;
+    }
+    .scroller-text {
+        display: inline-block;
+        padding-left: 100vw;
+        animation: scroll 20s linear infinite;
+    }
+    @keyframes scroll {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-100%); }
+    }
+
+    /* WIN95 UI */
+    .win95-window {
+        background-color: #c0c0c0;
+        border-top: 2px solid #ffffff;
+        border-left: 2px solid #ffffff;
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf, 10px 10px 25px rgba(0,0,0,0.6);
+        padding: 2px;
+        width: 360px;
+        position: absolute;
+        z-index: 100;
+        /* Positioned via JS to center */
+    }
+
+    .title-bar {
+        background: linear-gradient(to right, #000080, #1084d0);
+        color: #ffffff;
+        padding: 2px 3px;
+        font-weight: bold;
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        cursor: default;
+    }
+
+    .title-close {
+        background-color: #c0c0c0;
+        color: #000;
+        border-top: 1px solid #fff;
+        border-left: 1px solid #fff;
+        border-right: 1px solid #000;
+        border-bottom: 1px solid #000;
+        box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf;
+        width: 14px; height: 14px;
+        font-size: 10px;
+        font-weight: bold;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+    }
+    .title-close:active {
+        border-top: 1px solid #000;
+        border-left: 1px solid #000;
+        border-right: 1px solid #fff;
+        border-bottom: 1px solid #fff;
+        box-shadow: inset 1px 1px #808080;
+    }
+
+    .window-body {
+        padding: 8px;
+    }
+
+    fieldset {
+        border-top: 1px solid #dfdfdf;
+        border-left: 1px solid #dfdfdf;
+        border-right: 1px solid #808080;
+        border-bottom: 1px solid #808080;
+        box-shadow: inset 1px 1px #ffffff, inset -1px -1px #ffffff;
+        margin: 8px 0;
+        padding: 8px;
+    }
+
+    legend {
+        color: #000;
+        background: #c0c0c0;
+        padding: 0 4px;
+    }
+
+    input[type="text"] {
+        border-top: 2px solid #808080;
+        border-left: 2px solid #808080;
+        border-right: 2px solid #ffffff;
+        border-bottom: 2px solid #ffffff;
+        box-shadow: inset 1px 1px #000000;
+        padding: 4px;
+        width: calc(100% - 70px);
+        font-family: inherit;
+        font-size: 12px;
+        outline: none;
+        text-transform: uppercase;
+    }
+
+    button {
+        background-color: #c0c0c0;
+        border-top: 2px solid #ffffff;
+        border-left: 2px solid #ffffff;
+        border-right: 2px solid #000000;
+        border-bottom: 2px solid #000000;
+        box-shadow: inset -1px -1px #808080, inset 1px 1px #dfdfdf;
+        padding: 4px 8px;
+        font-family: inherit;
+        font-size: 11px;
+        cursor: pointer;
+        outline: none;
+    }
+    button:active {
+        border-top: 2px solid #000000;
+        border-left: 2px solid #000000;
+        border-right: 2px solid #ffffff;
+        border-bottom: 2px solid #ffffff;
+        box-shadow: inset 1px 1px #808080;
+        padding: 5px 7px 3px 9px;
+    }
+    
+    .big-btn {
+        width: 100%;
+        margin: 5px 0;
+        font-weight: bold;
+        font-size: 12px;
+        padding: 8px;
+    }
+
+    .output-box {
+        border-top: 2px solid #808080;
+        border-left: 2px solid #808080;
+        border-right: 2px solid #ffffff;
+        border-bottom: 2px solid #ffffff;
+        box-shadow: inset 1px 1px #000000;
+        background: #fff;
+        padding: 4px;
+        font-family: monospace;
+        font-size: 16px;
+        font-weight: bold;
+        text-align: center;
+        min-height: 28px;
+        color: #000080;
+    }
+
+    .info-panel {
+        font-family: monospace;
+        font-size: 10px;
+        color: #000;
+        background: #dfdfdf;
+        border: 1px inset #fff;
+        padding: 6px;
+        margin-top: 8px;
+    }
+    .info-panel p {
+        margin: 2px 0;
+    }
+
+    .status-bar {
+        border-top: 1px solid #808080;
+        border-left: 1px solid #808080;
+        border-right: 1px solid #ffffff;
+        border-bottom: 1px solid #ffffff;
+        padding: 3px 6px;
+        font-size: 10px;
+        color: #808080;
+        margin-top: 4px;
+    }
+
+    #audio-toggle {
+        position: fixed;
+        top: 20px;
+        left: 20px;
+        z-index: 1000;
+        font-weight: bold;
+    }
+</style>
+</head>
+<body>
+
+    <div id="bg-canvas-container">
+        <canvas id="fx-canvas"></canvas>
+    </div>
+    
+    <div id="crt-overlay"></div>
+
+    <div class="scroller">
+        <div class="scroller-text">HOLLYWOOD HIGH KEYGEN - 1996 THEATRIX INTERACTIVE - FINALLY CRACKED 30 YEARS LATER IN APRIL 2026 - ENJOY THE RELEASE! ... GREETZ TO THE SCENE ... </div>
+    </div>
+
+    <button id="audio-toggle">🎵 PLAY MUSIC</button>
+
+    <div class="win95-window" id="main-window">
+        <div class="title-bar" id="title-bar">
+            <div class="title-text">Hollywood High - Unlock Key Generator</div>
+            <div class="title-close" onclick="alert('Access Denied. You cannot close the keygen.')">X</div>
+        </div>
+        <div class="window-body">
+            <fieldset>
+                <legend>Challenge Code</legend>
+                <input type="text" id="challenge-input" value="6 K 7 B" />
+                <button id="btn-default">Default</button>
+            </fieldset>
+            
+            <button id="btn-generate" class="big-btn">Generate Key</button>
+            
+            <fieldset>
+                <legend>Response Code</legend>
+                <div id="response-output" class="output-box">M C B</div>
+            </fieldset>
+            
+            <div class="info-panel" id="info-panel">
+                <p><strong>Algo Trace:</strong></p>
+                <p>Val: <span id="trace-val">32052</span></p>
+                <p>Index: <span id="trace-index">12</span></p>
+                <p>Table Entry: [<span id="trace-table">184, 7961</span>]</p>
+                <p>Prod (I32): <span id="trace-prod">5897568</span></p>
+                <p>TruncDiv Result: <span id="trace-res">740</span></p>
+            </div>
+        </div>
+        <div class="status-bar">
+            Reverse-engineered from MAIN16.DLL segment 51
+        </div>
+    </div>
+
+<script>
+    /* --- KEYGEN ALGORITHM --- */
+    const ALPHABET = "2BCD3FGH4JKLMN5PQRST67W8YZ";
+    const TABLE = [
+        [12549, 84], [521, 6516], [8468, 1643], [1383, 43549], [6131, 4698],
+        [441, 2867], [65416, 5196], [1354, 35435], [4680, 64], [864, 54],
+        [1681, 6163], [134, 8182], [184, 7961], [3211, 8798], [43513, 5435],
+        [1646, 8161], [6447, 9431], [341, 9461], [646, 4169], [8106, 23]
+    ];
+
+    function decodeBase26(str) {
+        str = str.toUpperCase();
+        let val = 0;
+        let mult = 1;
+        for (let i = 0; i < str.length; i++) {
+            let char = str[i];
+            let idx = ALPHABET.indexOf(char);
+            if (idx !== -1) {
+                val += idx * mult;
+                mult *= 26;
+            }
+        }
+        return val;
+    }
+
+    function encodeBase26(val) {
+        if (val === 0) return ALPHABET[0];
+        let res = [];
+        while (val > 0) {
+            let rem = val % 26;
+            res.push(ALPHABET[rem]);
+            val = Math.floor(val / 26);
+        }
+        return res.join(" ");
+    }
+
+    function truncDiv(a, b) {
+        let q = Math.abs(a) / Math.abs(b);
+        q = Math.floor(q);
+        if ((a < 0) !== (b < 0)) q = -q;
+        return q;
+    }
+
+    function generateKey(challengeStr) {
+        let challenge = decodeBase26(challengeStr);
+        let index = challenge % 20;
+        let [mult, div] = TABLE[index];
+        
+        let prod = mult * challenge;
+        let prod32 = prod | 0; // Truncate to signed 32-bit int
+        
+        let res = truncDiv(prod32, div);
+        let result16 = res & 0xFFFF;
+        
+        let encoded = encodeBase26(result16);
+
+        // Update Info Panel
+        document.getElementById('trace-val').innerText = challenge;
+        document.getElementById('trace-index').innerText = index;
+        document.getElementById('trace-table').innerText = `${mult}, ${div}`;
+        document.getElementById('trace-prod').innerText = prod32;
+        document.getElementById('trace-res').innerText = result16;
+
+        return encoded;
+    }
+
+    function typeText(el, text, speed) {
+        el.innerHTML = "";
+        let i = 0;
+        let iv = setInterval(() => {
+            if (i < text.length) {
+                el.innerHTML += text.charAt(i);
+                i++;
+            } else {
+                clearInterval(iv);
+            }
+        }, speed);
+    }
+
+    document.getElementById('btn-generate').addEventListener('click', () => {
+        let input = document.getElementById('challenge-input').value;
+        let result = generateKey(input);
+        typeText(document.getElementById('response-output'), result, 50);
+    });
+
+    document.getElementById('btn-default').addEventListener('click', () => {
+        document.getElementById('challenge-input').value = "6 K 7 B";
+        document.getElementById('btn-generate').click();
+    });
+
+    /* --- WINDOW DRAGGING --- */
+    const win = document.getElementById('main-window');
+    const titleBar = document.getElementById('title-bar');
+    let isDragging = false;
+    let dragOffX = 0, dragOffY = 0;
+
+    // Center window initially
+    win.style.left = (window.innerWidth / 2 - 180) + 'px';
+    win.style.top = (window.innerHeight / 2 - 150) + 'px';
+
+    titleBar.addEventListener('mousedown', e => {
+        isDragging = true;
+        dragOffX = e.clientX - win.offsetLeft;
+        dragOffY = e.clientY - win.offsetTop;
+    });
+    document.addEventListener('mousemove', e => {
+        if (isDragging) {
+            win.style.left = (e.clientX - dragOffX) + 'px';
+            win.style.top = (e.clientY - dragOffY) + 'px';
+        }
+    });
+    document.addEventListener('mouseup', () => {
+        isDragging = false;
+    });
+
+    /* --- CANVAS STARFIELD --- */
+    const canvas = document.getElementById('fx-canvas');
+    const ctx = canvas.getContext('2d');
+    let width, height;
+    const stars = [];
+    for(let i=0; i<400; i++) stars.push({x: Math.random()*2-1, y: Math.random()*2-1, z: Math.random()});
+    
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function renderCanvas() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.fillRect(0, 0, width, height);
+        
+        ctx.fillStyle = '#ffffff';
+        for(let i=0; i<stars.length; i++) {
+            let s = stars[i];
+            s.z -= 0.005;
+            if(s.z <= 0) { s.z = 1; s.x = Math.random()*2-1; s.y = Math.random()*2-1; }
+            let px = (s.x / s.z) * (width/2) + width/2;
+            let py = (s.y / s.z) * (height/2) + height/2;
+            let r = (1 - s.z) * 1.5;
+            if(px > 0 && px < width && py > 0 && py < height) {
+                ctx.beginPath();
+                ctx.arc(px, py, r, 0, 2*Math.PI);
+                ctx.fill();
+            }
+        }
+        requestAnimationFrame(renderCanvas);
+    }
+    renderCanvas();
+
+    /* --- CHIPTUNE AUDIO ENGINE --- */
+    let actx = null;
+    let isPlaying = false;
+    let masterGain = null;
+    let nextStepTime = 0;
+    let stepIdx = 0;
+
+    // --- Musical data ---
+    // Note frequencies (MIDI-ish)
+    const N = {
+        _: 0,
+        C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, G3: 196.00, Ab3: 207.65, Bb3: 233.08,
+        C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, G4: 392.00, Ab4: 415.30, Bb4: 466.16,
+        C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, G5: 783.99, Ab5: 830.61,
+        C6: 1046.50, Eb6: 1244.51, G6: 1567.98,
+    };
+
+    // Song pattern: 64 steps, 3 channels (lead, arpeggio, bass)
+    // Each step is 1/16th note at ~140 BPM => step = 0.107s
+    const BPM = 140;
+    const STEP_DUR = 60 / BPM / 4; // 16th note duration
+
+    // Lead melody (channel 0) - C minor dramatic theme
+    const lead = [
+        N.C5, N.Eb5, N.G5, N.C6, N.G5, N.Eb5, N.C5, N._,
+        N.Bb4, N.D5, N.G5, N.Bb4, N.Ab4, N.G4, N.F4, N._,
+        N.Ab4, N.C5, N.Eb5, N.Ab5, N.Eb5, N.C5, N.Ab4, N._,
+        N.G4, N.Bb4, N.D5, N.G5, N.F5, N.Eb5, N.D5, N._,
+
+        N.C5, N.D5, N.Eb5, N.F5, N.G5, N.F5, N.Eb5, N.D5,
+        N.C5, N.Bb4, N.Ab4, N.G4, N.F4, N.G4, N.Ab4, N.Bb4,
+        N.C5, N.Eb5, N.G5, N.Eb5, N.C5, N.D5, N.Eb5, N.F5,
+        N.G5, N.Ab5, N.G5, N.F5, N.Eb5, N.D5, N.C5, N._,
+    ];
+
+    // Arpeggio (channel 1) - rapid broken chords underneath
+    const arp = [
+        N.C4, N.Eb4, N.G4, N.C5, N.Eb4, N.G4, N.C5, N.Eb4,
+        N.G4, N.C5, N.Eb4, N.G4, N.C5, N.Eb4, N.G4, N.C5,
+        N.Bb3, N.D4, N.F4, N.Bb4, N.D4, N.F4, N.Bb4, N.D4,
+        N.Ab3, N.C4, N.Eb4, N.Ab4, N.C4, N.Eb4, N.Ab4, N.C4,
+
+        N.C4, N.Eb4, N.G4, N.C5, N.Eb4, N.G4, N.C5, N.Eb4,
+        N.G4, N.C5, N.Eb4, N.G4, N.C5, N.Eb4, N.G4, N.C5,
+        N.F3, N.Ab3, N.C4, N.F4, N.Ab3, N.C4, N.F4, N.Ab3,
+        N.G3, N.Bb3, N.D4, N.G4, N.Bb3, N.D4, N.G4, N.Bb3,
+    ];
+
+    // Bass line (channel 2) - driving 8th notes
+    const bass = [
+        N.C3, N.C3, N.C3, N.C3, N.C3, N.C3, N.C3, N.C3,
+        N.Bb3, N.Bb3, N.Bb3, N.Bb3, N.Ab3, N.Ab3, N.Ab3, N.Ab3,
+        N.Ab3, N.Ab3, N.Ab3, N.Ab3, N.G3, N.G3, N.G3, N.G3,
+        N.F3, N.F3, N.F3, N.F3, N.G3, N.G3, N.G3, N.G3,
+
+        N.C3, N.C3, N.C3, N.C3, N.C3, N.C3, N.C3, N.C3,
+        N.F3, N.F3, N.F3, N.F3, N.Ab3, N.Ab3, N.Ab3, N.Ab3,
+        N.C3, N.C3, N.Eb3, N.Eb3, N.G3, N.G3, N.Bb3, N.Bb3,
+        N.C3, N.C3, N.C3, N.C3, N.C3, N._, N._, N._,
+    ];
+
+    // Drum pattern: 0=nothing, 1=kick, 2=snare, 3=hihat
+    const drums = [
+        1,0,3,0, 2,0,3,3, 1,0,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,3, 1,3,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,3, 1,0,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,3, 1,3,3,0, 2,0,3,1,
+
+        1,0,3,0, 2,0,3,3, 1,0,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,3, 1,3,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,3, 1,0,3,0, 2,0,3,0,
+        1,0,3,0, 2,0,3,1, 3,3,2,3, 1,0,0,0,
+    ];
+
+    function playTone(freq, time, dur, type, vol, detune) {
+        if (!freq) return;
+        let osc = actx.createOscillator();
+        let g = actx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        if (detune) osc.detune.value = detune;
+        osc.connect(g);
+        g.connect(masterGain);
+        g.gain.setValueAtTime(0, time);
+        g.gain.linearRampToValueAtTime(vol, time + 0.005);
+        g.gain.setValueAtTime(vol, time + dur * 0.6);
+        g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        osc.start(time);
+        osc.stop(time + dur);
+    }
+
+    function playNoise(time, dur, vol, hpFreq) {
+        let bufSize = actx.sampleRate * dur;
+        let buf = actx.createBuffer(1, bufSize, actx.sampleRate);
+        let data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        let src = actx.createBufferSource();
+        src.buffer = buf;
+        let g = actx.createGain();
+        let hp = actx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = hpFreq;
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(masterGain);
+        g.gain.setValueAtTime(vol, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+        src.start(time);
+        src.stop(time + dur);
+    }
+
+    function playKick(time) {
+        let osc = actx.createOscillator();
+        let g = actx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, time);
+        osc.frequency.exponentialRampToValueAtTime(30, time + 0.12);
+        osc.connect(g);
+        g.connect(masterGain);
+        g.gain.setValueAtTime(0.3, time);
+        g.gain.exponentialRampToValueAtTime(0.001, time + 0.15);
+        osc.start(time);
+        osc.stop(time + 0.15);
+    }
+
+    function scheduleStep(time, idx) {
+        let leadNote = lead[idx % lead.length];
+        let arpNote = arp[idx % arp.length];
+        let bassNote = bass[idx % bass.length];
+        let drum = drums[idx % drums.length];
+
+        // Lead: square wave with slight detune for chorus
+        if (leadNote) {
+            playTone(leadNote, time, STEP_DUR * 2.5, 'square', 0.06, 0);
+            playTone(leadNote, time, STEP_DUR * 2.5, 'square', 0.03, 8);
+        }
+
+        // Arpeggio: triangle wave, short staccato
+        if (arpNote) {
+            playTone(arpNote, time, STEP_DUR * 0.7, 'triangle', 0.035, 0);
+        }
+
+        // Bass: sawtooth, punchy
+        if (bassNote) {
+            playTone(bassNote, time, STEP_DUR * 1.5, 'sawtooth', 0.07, 0);
+        }
+
+        // Drums
+        if (drum === 1) playKick(time);
+        if (drum === 2) {
+            playNoise(time, 0.12, 0.12, 2000); // snare body
+            playTone(180, time, 0.08, 'triangle', 0.06, 0); // snare tone
+        }
+        if (drum === 3) {
+            playNoise(time, 0.04, 0.04, 8000); // hihat
+        }
+    }
+
+    function scheduler() {
+        if (!isPlaying) return;
+        while (nextStepTime < actx.currentTime + 0.15) {
+            scheduleStep(nextStepTime, stepIdx);
+            nextStepTime += STEP_DUR;
+            stepIdx++;
+        }
+        requestAnimationFrame(scheduler);
+    }
+
+    function initAudio() {
+        if (!actx) {
+            actx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = actx.createGain();
+            masterGain.gain.value = 0.8;
+            masterGain.connect(actx.destination);
+            nextStepTime = actx.currentTime + 0.05;
+            stepIdx = 0;
+        }
+    }
+
+    const audioToggle = document.getElementById('audio-toggle');
+    audioToggle.addEventListener('click', () => {
+        initAudio();
+        if (isPlaying) {
+            isPlaying = false;
+            audioToggle.innerText = "🎵 PLAY MUSIC";
+        } else {
+            isPlaying = true;
+            if (actx.state === 'suspended') actx.resume();
+            requestAnimationFrame(scheduler);
+            audioToggle.innerText = "🔇 MUTE MUSIC";
+        }
+    });
+
+    // Auto-play attempt on first interaction with body
+    document.body.addEventListener('click', function autoPlay() {
+        if(!actx) {
+            initAudio();
+            isPlaying = true;
+            if (actx.state === 'suspended') actx.resume();
+            requestAnimationFrame(scheduler);
+            audioToggle.innerText = "🔇 MUTE MUSIC";
+        }
+        document.body.removeEventListener('click', autoPlay);
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+Inspecting /Users/mitch/Developer/forge.mitch.science/hwh-decompiled/iso_extract/UNMAIN.RF...
+Types found: ['MOD ', 'spot', 'spt#', 'BLTd', 'Hot#', 'STR ', 'clut', 'pltt', 'Im08']
+--- Im08 ---
+Res ID: 9, Length: 4252
+Data hex (first 64 bytes): 000a000d00600035000001012c0000008803000000006000350001812c000000f20c00001e0d00007e030000f4fffccf02bbbbcff2fffdb7f3ff0181fff6ff01
+stosb at 0x71a
+stosb at 0x752
+stosb at 0x75f
+stosb at 0x766
+stosb at 0x7a1
+stosb at 0x7a6
+stosb at 0x7b4
+stosb at 0x7b7
+stosb at 0x7ba
+stosb at 0x7de
+stosb at 0x7e9
+stosb at 0x800
+stosb at 0x808
+stosb at 0x815
+stosb at 0xc76
+stosb at 0xd56
+stosb at 0xd7f
+stosb at 0xd87
+stosb at 0xebf
+stosb at 0xec9
+stosb at 0x1154
+stosb at 0x115c
+stosb at 0x1240
+stosb at 0x1248
+stosb at 0x1ed8
+stosb at 0x1f1a
+stosb at 0x1f4e
+stosb at 0x201b
+stosb at 0x2047
+stosb at 0x2059
+stosb at 0x2150
+stosb at 0x23ae
+stosb at 0x37b5
+stosb at 0x37ba
