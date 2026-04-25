@@ -1,0 +1,20 @@
+CyberMonkey, the "Unlock Hollywood" application you are talking about was used to unlock the content from the original Hollywood in Hollywood High. You had to call Theatrix in order for them to give you a unique serial based on the serial number of your Hollywood and Hollywood High copies.
+
+As Theatrix is now defunct your only alternative is to modify the Hollywood High preference file with ResEdit and forcefully enter a working serial number combination. The preference file "Hollywood High Preferences" is located in System folder\Preferences\Theatrix Preferences\. Open it in ResEdit and double-click the CVPP square to enter the serial. You must modify the IDs as follows:
+
+[CVPP]
+ID950=MW
+ID952=rite
+ID951=FFSC2
+
+Save and you should have everything unlocked.
+________
+run Hollywood High once so it will generate a file called theatrix.ini in your system root (%systemroot%\theatrix.ini, e.g. C:\WINDOWS\theatrix.ini).  open this file with notepad and replace the contents with the following:
+
+[CVPP]
+ID950=MW
+ID952=rite
+ID951=FFSC2
+
+enjoy your combined hollywood + hollywood high :-)
+

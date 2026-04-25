@@ -1,4 +1,0 @@
-Traceback (most recent call last):
-  File "/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/iso_extract/parse_rsrc.py", line 74, in <module>
-    if __name__ == __main__:
-NameError: name '__main__' is not defined
