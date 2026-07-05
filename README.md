@@ -203,8 +203,7 @@ hwh-decompiled/
 ├── the_exchange/            Fan-submitted plays from theatrix.com (1997)
 ├── product info/            Original box art and docs
 ├── KEYGEN.md                Full keygen writeup
-├── RUN.md                   Quick command reference
-└── AGENTS.md                Notes for AI coding assistants
+└── RUN.md                   Quick command reference
 ```
 
 ---
