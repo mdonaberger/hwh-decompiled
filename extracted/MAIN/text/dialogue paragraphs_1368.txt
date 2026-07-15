@@ -1,10 +1,10 @@
-Like wow. YouÕre a RoleTitle2. Far out.
-Hey man! MoodQuestionIntro1 did you, like, make that CharacterObject2 youÕve got there or what?
-Hey RoleTitle2 - friend! far out. YouÕre the system. IÕm, like, me. And here we are - us! Far-flipping-out.
-I know youÕve got HobbyPluralObject2Â and HobbyPluralObject2Â , but have you got carrot juice?
-Where itÕs at, man, is like this SettingObject1 right here. Like wow!
-Whoah! LetÕs all just take a deep breath and chill out!
-MoodStatementIntro1 everything is the governmentÕs fault.
+Like wow. Youâ€™re a RoleTitle2. Far out.
+Hey man! MoodQuestionIntro1 did you, like, make that CharacterObject2 youâ€™ve got there or what?
+Hey RoleTitle2 - friend! far out. Youâ€™re the system. Iâ€™m, like, me. And here we are - us! Far-flipping-out.
+I know youâ€™ve got HobbyPluralObject2Â¬ and HobbyPluralObject2Â¬ , but have you got carrot juice?
+Where itâ€™s at, man, is like this SettingObject1 right here. Like wow!
+Whoah! Letâ€™s all just take a deep breath and chill out!
+MoodStatementIntro1 everything is the governmentâ€™s fault.
 I just want to say, love is in, war is out, man MoodStatementTag1
-I could have been a RoleTitle2 just like you... if I wanted to sell out and work for Òthe man.Ó
-MoodQuestionIntro1 who needs money when youÕve got freedom? Who needs shoes when youÕve got calluses? Who needs food when youÕve got pizza?
+I could have been a RoleTitle2 just like you... if I wanted to sell out and work for â€œthe man.â€
+MoodQuestionIntro1 who needs money when youâ€™ve got freedom? Who needs shoes when youâ€™ve got calluses? Who needs food when youâ€™ve got pizza?

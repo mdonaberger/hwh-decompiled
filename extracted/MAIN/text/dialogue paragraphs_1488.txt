@@ -1,12 +1,12 @@
 I have paid my dues to society more than once MoodStatementTag1
 Name2, I've been thinking about you being a HobbyTitle2, and I was wondering if you might be interested in using some of those same abilities on the side like, to make a little extra do re mi.
-When IÕm not robbing banks or hiding loot, IÕm very involved with HobbyField1. IÕm crazy about it and it keeps me out of the big house.
-How old were you when you realized youÕd be a RoleTitle2 someday MoodQuestionTag1 My Uncle Charlie gave me a RoleSingularObject1 when I was three, and that was it for me.
+When Iâ€™m not robbing banks or hiding loot, Iâ€™m very involved with HobbyField1. Iâ€™m crazy about it and it keeps me out of the big house.
+How old were you when you realized youâ€™d be a RoleTitle2 someday MoodQuestionTag1 My Uncle Charlie gave me a RoleSingularObject1 when I was three, and that was it for me.
 Funny you should have a CharacterObject2. I once got into a whole lotta trouble for lifting one of those.
-This is very relaxing, but in a minute IÕm afraid I gotta RoleAbility1Â and RoleAbility1Â.
-MoodStatementIntro1 sure I did it, but you canÕt prove nothinÕ!
+This is very relaxing, but in a minute Iâ€™m afraid I gotta RoleAbility1Â¬ and RoleAbility1Â¬.
+MoodStatementIntro1 sure I did it, but you canâ€™t prove nothinâ€™!
 Keep a look out while I heist that SettingObject1 over there MoodStatementTag1
 I learned how to HobbyVerb1 in the joint.
 The life of crime is not an easy one. The hours are bad, the food stinks, and you never get recognized for doing a good job - not even a pat on the back MoodStatementTag1
-MoodQuestionIntro1 youÕre not a cop, are you?
-I got a plan that will set us up for life. It ainÕt quite legal, but nobodyÕll ever find out. So, you in or out MoodQuestionTag1
+MoodQuestionIntro1 youâ€™re not a cop, are you?
+I got a plan that will set us up for life. It ainâ€™t quite legal, but nobodyâ€™ll ever find out. So, you in or out MoodQuestionTag1

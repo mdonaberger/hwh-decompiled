@@ -1,7 +1,7 @@
-I always eat when IÕm Mood1. It makes me even more Mood1.
-I havenÕt had a slice of pizza for hours... WhoÕs up for ordering some MoodQuestionTag1
+I always eat when Iâ€™m Mood1. It makes me even more Mood1.
+I havenâ€™t had a slice of pizza for hours... Whoâ€™s up for ordering some MoodQuestionTag1
 I would rather have a case of pound cake than a new RoleSingularObject1 any day MoodStatementTag1
-IÕm getting hungry. You hungry, Name2? I wonder if thereÕs a Frothy Freeze or a House of Doughnuts around here?
+Iâ€™m getting hungry. You hungry, Name2? I wonder if thereâ€™s a Frothy Freeze or a House of Doughnuts around here?
 Almost time for a snack. You look like you could use a HobbySingularObject1 about now, huh Name2?
 I think I'm going to be sick!
 MoodStatementIntro1 I want a peanut butter, marshmallow, cheese puff and licorice sandwich, please!

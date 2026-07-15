@@ -1,9 +1,9 @@
 MoodQuestionIntro1 could you repeat that for the record?
 Wow! Sounds like a first! RoleTitle2 plans to RoleAbility2 without a RoleSingularObject2.
-IÕve got what they call a nose for news. What have you got, besides that HobbySingularObject2?
-LetÕs get this straight. While youÕre RoleAbilitying2, you often have occasion to use a HobbySingularObject2 with good results? Can I quote that?
-Listen, Name2, I canÕt help it if I scooped a major news story about a RoleTitle2 who coincidentally has the same name as you and also happens to be a serial killer.
+Iâ€™ve got what they call a nose for news. What have you got, besides that HobbySingularObject2?
+Letâ€™s get this straight. While youâ€™re RoleAbilitying2, you often have occasion to use a HobbySingularObject2 with good results? Can I quote that?
+Listen, Name2, I canâ€™t help it if I scooped a major news story about a RoleTitle2 who coincidentally has the same name as you and also happens to be a serial killer.
 MoodQuestionIntro1 can I quote you on that?
-WhatÕs it really like being a RoleTitle2? Did you ever feel like throwing out all your RolePluralObject2?
-MoodStatementIntro1 stop the presses! Hold the front page! IÕve got news!
-I canÕt reveal my source but I know something about you that I bet you didnÕt know I knew.
+Whatâ€™s it really like being a RoleTitle2? Did you ever feel like throwing out all your RolePluralObject2?
+MoodStatementIntro1 stop the presses! Hold the front page! Iâ€™ve got news!
+I canâ€™t reveal my source but I know something about you that I bet you didnâ€™t know I knew.

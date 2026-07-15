@@ -1,12 +1,12 @@
-You may be a RoleTitle2, but you haven’t asked my permission to talk about it MoodStatementTag1
+You may be a RoleTitle2, but you haven‚Äôt asked my permission to talk about it MoodStatementTag1
 Name2, tell me about that RoleSingularObject2. Where did it first originate, who invented it, and how has it been modified over time? You have 3 minutes.
 Name2, RoleAbilitying2 is to RoleAbilitying1 as card-indexing is to what?
-I suppose I feel Mood1 because I’m not sitting at my desk, which is where I typically am when chatting MoodStatementTag1
-Name2, I know you’re a successful RoleTitle2 now, but I bet you were in and out of detention as a student. Am I right, Name2?
-I know it’s just you and me alone here, except for that SettingSingularObject1, but I’d still appreciate it if you would raise your hand before speaking to me.
+I suppose I feel Mood1 because I‚Äôm not sitting at my desk, which is where I typically am when chatting MoodStatementTag1
+Name2, I know you‚Äôre a successful RoleTitle2 now, but I bet you were in and out of detention as a student. Am I right, Name2?
+I know it‚Äôs just you and me alone here, except for that SettingSingularObject1, but I‚Äôd still appreciate it if you would raise your hand before speaking to me.
 If you want to ask me a question, you will have to raise your hand.
-MoodQuestionIntro1 can anyone tell me what “metaphor” means? Anyone? Anyone?
+MoodQuestionIntro1 can anyone tell me what ‚Äúmetaphor‚Äù means? Anyone? Anyone?
 If you are going to behave like a child, I will have to treat you like a child.
 That is a SettingSingularObject1. Can anyone tell me what it is made of?
 MoodStatementIntro1 gum in the trash.
-That’s a nice CharacterObject2 you have. Did you bring enough for everyone?
+That‚Äôs a nice CharacterObject2 you have. Did you bring enough for everyone?

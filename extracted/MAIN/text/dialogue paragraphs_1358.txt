@@ -1,12 +1,12 @@
-I was thinkinÕ that one of those RolePluralObject2 you RoleTitlePlural2 usually have might just do for that darn drive shaft part I canÕt find a replacement for. How about it, Name2?
+I was thinkinâ€™ that one of those RolePluralObject2 you RoleTitlePlural2 usually have might just do for that darn drive shaft part I canâ€™t find a replacement for. How about it, Name2?
 MoodStatementIntro1 those clouds I seen this morning said weather to me.
-Name2, I know youÕre busy out there RoleAbilitying2, but do you ever stop and think about how weÕre all part of this whole big thing here?
-I know every cow on my farm by her first name, but I dang just forgot yours, friend. Wait... letÕs see now... Is it Name2?
-I never met a RoleTitle2 I didnÕt like, and I never met a pig I didnÕt like, either.
+Name2, I know youâ€™re busy out there RoleAbilitying2, but do you ever stop and think about how weâ€™re all part of this whole big thing here?
+I know every cow on my farm by her first name, but I dang just forgot yours, friend. Wait... letâ€™s see now... Is it Name2?
+I never met a RoleTitle2 I didnâ€™t like, and I never met a pig I didnâ€™t like, either.
 You need to put away that CharacterObject2 and get a little mud between your toes, Name2.
-Yup. GettinÕ nigh on about time I fed the horses.
-If it donÕt rain soon, IÕm gonna have to plow maÕ whole crop under MoodStatementTag1
-I owe so much to the bank, I donÕt even own maÕ good name.
-YouÕre a RoleTitle2, arenÕt you? IÕll bet you donÕt know nothinÕ about working the living earth!
-I been workinÕ on the farm my whole life. MoodQuestionIntro1 whatÕs a RoleSingularObject2?
+Yup. Gettinâ€™ nigh on about time I fed the horses.
+If it donâ€™t rain soon, Iâ€™m gonna have to plow maâ€™ whole crop under MoodStatementTag1
+I owe so much to the bank, I donâ€™t even own maâ€™ good name.
+Youâ€™re a RoleTitle2, arenâ€™t you? Iâ€™ll bet you donâ€™t know nothinâ€™ about working the living earth!
+I been workinâ€™ on the farm my whole life. MoodQuestionIntro1 whatâ€™s a RoleSingularObject2?
 Dang blasted city folk.

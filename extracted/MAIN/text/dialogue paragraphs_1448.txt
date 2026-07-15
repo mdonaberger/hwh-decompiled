@@ -1,11 +1,11 @@
-DonÕt touch that SettingObject1! ItÕs wired to explode in five minutes! Hey, that reminds me - werenÕt you going to take me someplace and show me how you RoleAbility2?
-I was once a RoleTitle2 - very briefly - no, itÕs too long a story MoodStatementTag1
-YouÕre a nice person, Name2, and an honest, hardworking RoleTitle2. Too bad youÕll never see another sunrise.
-I know youÕd rather be HobbyAbilitying2, but once again, Arnold suggested we bake a cake. Bake a cake, Name2. DoesnÕt that mean anything to you?
+Donâ€™t touch that SettingObject1! Itâ€™s wired to explode in five minutes! Hey, that reminds me - werenâ€™t you going to take me someplace and show me how you RoleAbility2?
+I was once a RoleTitle2 - very briefly - no, itâ€™s too long a story MoodStatementTag1
+Youâ€™re a nice person, Name2, and an honest, hardworking RoleTitle2. Too bad youâ€™ll never see another sunrise.
+I know youâ€™d rather be HobbyAbilitying2, but once again, Arnold suggested we bake a cake. Bake a cake, Name2. Doesnâ€™t that mean anything to you?
 Wait a minute, did you see that SettingObject1 just move?
-In a minute IÕll go away and then IÕll come back. If anyone asks you, weÕve just been hanging around here talking about HobbyTitlePlural2.
+In a minute Iâ€™ll go away and then Iâ€™ll come back. If anyone asks you, weâ€™ve just been hanging around here talking about HobbyTitlePlural2.
  Hey bud, over here...
 The gray goose is looking for a blue chicken... The gray goose is looking for a blue chicken... Understand MoodQuestionTag1
 Quiet... keep it down... the walls have ears MoodStatementTag1
-MoodStatementIntro1 this is not really a CharacterObject1, itÕs a two way communication system.
+MoodStatementIntro1 this is not really a CharacterObject1, itâ€™s a two way communication system.
 I could tell you what my secret mission is, but then I would have to kill you MoodStatementTag1

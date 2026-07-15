@@ -1,7 +1,7 @@
 I made a killing on the market yesterday! Are you interested in a hot investment tip MoodQuestionTag1
-MoodStatementIntro1 I could loan you some money, but youÕll have to pay me back twice as much tomorrow.
+MoodStatementIntro1 I could loan you some money, but youâ€™ll have to pay me back twice as much tomorrow.
 MoodQuestionIntro1 how much do you make as a RoleTitle1?
 Why would you want to HobbyVerb2 when you could be using your time to work at being a better RoleTitle2 and make more money?
 RolePluralObject2 are hot commodities at the moment, according to my broker. How many have you got, Name2?
 Do your professional meetings as a RoleTitle2 ever take you in the vicinity of Monte Carlo?
-ThatÕs an attractive CharacterObject2 - but cheaply made. I have one just like it with a sable lining.
+Thatâ€™s an attractive CharacterObject2 - but cheaply made. I have one just like it with a sable lining.

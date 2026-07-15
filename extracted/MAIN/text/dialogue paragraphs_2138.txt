@@ -1,6 +1,6 @@
-I wouldnÕt have the nerve to RoleVerb2. Bungee jumping is the only time I feel really safe.
+I wouldnâ€™t have the nerve to RoleVerb2. Bungee jumping is the only time I feel really safe.
 MoodQuestionIntro1 where did you find that CharacterObject2, and how many pounds can it support?
-MoodStatementIntro1 IÕm feeling a little jumpy - ha ha. Get it?
+MoodStatementIntro1 Iâ€™m feeling a little jumpy - ha ha. Get it?
 What do you say we all head on over to Wilson Gorge and try out the 400 foot vertical drop?
 There's nothing I like better than hurling myself off of a bridge with my feet tied to a rubber band.
 I'd love to take a bungee dive off that SettingSingularObject1 over there.

@@ -1,1 +1,1 @@
-Someone has to do something about those glaring stage lights! TheyÕre reflecting right off your CharacterObject2 and I canÕt see the SettingObject1.
+Someone has to do something about those glaring stage lights! Theyâ€™re reflecting right off your CharacterObject2 and I canâ€™t see the SettingObject1.

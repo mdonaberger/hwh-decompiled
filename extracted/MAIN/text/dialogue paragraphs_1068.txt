@@ -1,15 +1,15 @@
 MoodStatementIntro1 I'm feeling pretty Mood1 today. Let me tell you though, nothing compares with being a parent.
-As a RoleTitle2, I’m not sure exactly how much experience you have with laundry, but I can tell you that even RoleAbilitying1 didn’t begin to prepare me for the sheer volume of it.
-I was once a RoleTitle2. Hard to imagine, isn’t it?
-So much is inborn, Name2. I’ll bet your father or your mother did a lot of RoleAbilitying2 in their day. Am I right?
-MoodStatementIntro1 I don’t know what I’d do if my child decided on becoming a HobbyTitle2. What did your parents have to say about it?
+As a RoleTitle2, I‚Äôm not sure exactly how much experience you have with laundry, but I can tell you that even RoleAbilitying1 didn‚Äôt begin to prepare me for the sheer volume of it.
+I was once a RoleTitle2. Hard to imagine, isn‚Äôt it?
+So much is inborn, Name2. I‚Äôll bet your father or your mother did a lot of RoleAbilitying2 in their day. Am I right?
+MoodStatementIntro1 I don‚Äôt know what I‚Äôd do if my child decided on becoming a HobbyTitle2. What did your parents have to say about it?
 Think about it. Your mother wiped your face, burped you, changed hundreds, thousands of your diapers - and here you are , RoleAbilitying2 all over the place. Do you see any connection between these facts?
 MoodStatementIntro1 my kids never clean up their rooms.
-It’s a shame the way my kids don’t take care of their things MoodStatementTag1
-MoodQuestionIntro1 don’t you think my kids are smarter than anyone else’s?
+It‚Äôs a shame the way my kids don‚Äôt take care of their things MoodStatementTag1
+MoodQuestionIntro1 don‚Äôt you think my kids are smarter than anyone else‚Äôs?
 My youngest was talking at 6 months!
-My oldest is at that “difficult” age MoodStatementTag1
-Can we hurry this up? I’ve got to go pick up the kids from school.
+My oldest is at that ‚Äúdifficult‚Äù age MoodStatementTag1
+Can we hurry this up? I‚Äôve got to go pick up the kids from school.
 No more play until you clean up your room!
 Why don't you turn off the TV and go play outside?
 Did you learn anything in school today?
@@ -22,5 +22,5 @@ I was once a RoleTitle2. Hard to imagine, isn't it?
 MoodStatementIntro1 I don't know what I'd do if my child decided on becoming a HobbyTitle2. What did your parents have to say about it?
 Do you see any connection between these facts?
 It's a shame the way my kids don't take care of their things MoodStatementTag1
-My oldest is at that “difficult” age MoodStatementTag1
+My oldest is at that ‚Äúdifficult‚Äù age MoodStatementTag1
 Can we hurry this up? I've got to go pick up the kids from school.

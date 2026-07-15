@@ -2,8 +2,8 @@ Do you like this CharacterObject1? I got it at half price!
 How much would you say that SettingObject1 is worth? Do you think I could buy it?
 How can you concentrate on RoleAbilitying2 when there are so many sales going on?
 My mother says I was born in a mall.
-DonÕt tell me! That CharacterObject2 is from the Buy-Me Department Store two seasons back! Am I right?
-With the right decorator, this Setting1 wouldnÕt be half bad - that SettingSingularObject1 over there, for instance - it has a quiet elegance, donÕt you think?
+Donâ€™t tell me! That CharacterObject2 is from the Buy-Me Department Store two seasons back! Am I right?
+With the right decorator, this Setting1 wouldnâ€™t be half bad - that SettingSingularObject1 over there, for instance - it has a quiet elegance, donâ€™t you think?
 It's simple... it's classic... it's a must!
 That is so you. You have to buy it MoodStatementTag1
 MoodStatementIntro1 those pants make you look so thin!
