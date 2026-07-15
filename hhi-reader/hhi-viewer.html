@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎬 Hollywood High — Play Viewer</title>
+<style>
+  :root {
+    /* Warm paper screenplay palette */
+    --paper:        #faf6ec;
+    --paper-dark:   #f0ead6;
+    --paper-card:   #fffdf7;
+    --ink:          #2b2418;
+    --ink-soft:     #5a4f3a;
+    --ink-faint:    #8b7e63;
+    --rule:         #d4ccb4;
+    --rule-soft:    #e6dfca;
+    --gold:         #b8862a;
+    --gold-light:   #d9a83a;
+    --gold-pale:    #f5e8c8;
+    --crimson:      #9e3636;
+    --teal:         #2d7a6e;
+    --plum:         #6b4c8a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Georgia', 'Times New Roman', 'Iowan Old Style', 'Palatino', serif;
+    background: var(--paper);
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 31px, rgba(180,165,120,0.04) 31px, rgba(180,165,120,0.04) 32px);
+    color: var(--ink);
+    line-height: 1.75;
+    min-height: 100vh;
+  }
+
+  code {
+    font-family: 'Courier Prime', 'Courier New', 'Courier', monospace;
+    font-size: 0.88em;
+    background: var(--paper-dark);
+    padding: 0.05em 0.35em;
+    border-radius: 3px;
+  }
+
+  /* ── Drop zone ── */
+  #dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem;
+    text-align: center;
+  }
+  #dropzone .logo { font-size: 4rem; margin-bottom: 0.8rem; opacity: 0.9; }
+  #dropzone h1 {
+    font-size: 2.2rem;
+    font-weight: normal;
+    font-style: italic;
+    color: var(--ink);
+    margin-bottom: 0.2rem;
+    letter-spacing: 0.5px;
+  }
+  #dropzone .subtitle {
+    color: var(--ink-faint);
+    font-size: 0.95rem;
+    font-style: italic;
+    margin-bottom: 2rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+  }
+  #dropzone p { color: var(--ink-soft); margin-bottom: 2rem; font-size: 0.9rem; }
+  #dropzone .drop-area {
+    background: var(--paper-card);
+    border: 2px dashed var(--rule);
+    border-radius: 12px;
+    padding: 3rem 4rem;
+    cursor: pointer;
+    transition: all 0.2s;
+    max-width: 480px;
+    width: 100%;
+    box-shadow: 0 2px 12px rgba(100,80,30,0.06);
+  }
+  #dropzone .drop-area:hover, #dropzone .drop-area.dragover {
+    border-color: var(--gold);
+    background: var(--gold-pale);
+    box-shadow: 0 4px 20px rgba(184,134,42,0.12);
+  }
+  #dropzone .drop-area .icon { font-size: 2.5rem; margin-bottom: 0.5rem; opacity: 0.6; }
+  #dropzone .drop-area .label { color: var(--ink); font-size: 1.05rem; font-weight: bold; }
+  #dropzone .drop-area .hint { color: var(--ink-faint); font-size: 0.82rem; margin-top: 0.3rem; }
+  #dropzone .samples { margin-top: 1.5rem; }
+  #dropzone .samples button {
+    background: var(--paper-card);
+    border: 1px solid var(--rule);
+    color: var(--gold);
+    padding: 0.4rem 1.1rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-style: italic;
+    margin: 0.25rem;
+    transition: all 0.15s;
+  }
+  #dropzone .samples button:hover {
+    background: var(--gold-pale);
+    border-color: var(--gold);
+    color: var(--ink);
+  }
+  #fileInput { display: none; }
+
+  /* ── Play output ── */
+  #output { display: none; max-width: 780px; margin: 0 auto; padding: 0 1rem 4rem; }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid var(--rule);
+    position: sticky;
+    top: 0;
+    background: var(--paper);
+    z-index: 10;
+    padding-top: 1.5rem;
+  }
+  .topbar .filename {
+    font-weight: bold;
+    color: var(--ink);
+    font-style: italic;
+    font-size: 1.05rem;
+  }
+  .topbar button {
+    background: var(--paper-card);
+    border: 1px solid var(--rule);
+    color: var(--ink-soft);
+    padding: 0.35rem 1rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.85rem;
+  }
+  .topbar button:hover { border-color: var(--gold); color: var(--ink); }
+
+  .section-title {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    color: var(--ink-faint);
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+    font-weight: bold;
+    margin: 2.5rem 0 0.75rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* Metadata grid */
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 0.6rem;
+  }
+  .meta-item {
+    background: var(--paper-card);
+    border: 1px solid var(--rule-soft);
+    border-radius: 8px;
+    padding: 0.7rem 0.9rem;
+  }
+  .meta-item .key {
+    font-size: 0.68rem;
+    color: var(--ink-faint);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+  .meta-item .val { font-size: 1.2rem; color: var(--ink); font-weight: bold; margin-top: 0.15rem; }
+
+  /* Cast table */
+  .cast-section {
+    background: var(--paper-card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 0.3rem;
+    overflow: hidden;
+  }
+  .cast-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    color: var(--ink);
+  }
+  .cast-table th {
+    text-align: left;
+    color: var(--ink-faint);
+    font-weight: normal;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 0.5rem 0.8rem;
+    border-bottom: 1px solid var(--rule);
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+  .cast-table td { padding: 0.4rem 0.8rem; border-bottom: 1px solid var(--rule-soft); }
+  .cast-table tr:last-child td { border-bottom: none; }
+  .cast-table .name { font-weight: bold; }
+  .cast-table .name .swatch {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+
+  /* Sound chips */
+  .sound-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .sound-chip {
+    background: var(--gold-pale);
+    border: 1px solid var(--gold-light);
+    color: var(--gold);
+    padding: 0.25rem 0.8rem;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: bold;
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+
+  /* Screenplay elements */
+  .shot {
+    background: var(--paper-dark);
+    border-left: 4px solid var(--gold);
+    padding: 0.7rem 1.2rem;
+    margin: 2rem 0 0.8rem;
+    border-radius: 0 8px 8px 0;
+  }
+  .shot .label {
+    color: var(--gold);
+    font-weight: bold;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+  .shot .params {
+    color: var(--ink-faint);
+    font-size: 0.75rem;
+    margin-top: 0.25rem;
+    font-family: 'Courier New', monospace;
+  }
+
+  .title-card {
+    text-align: center;
+    padding: 1.5rem 1rem;
+    margin: 2rem 0;
+    font-size: 1.5rem;
+    font-weight: normal;
+    font-style: italic;
+    color: var(--ink);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    position: relative;
+  }
+  .title-card::before, .title-card::after {
+    content: '✦';
+    color: var(--gold);
+    font-size: 0.8rem;
+    display: block;
+    line-height: 1;
+    margin: 0.3rem 0;
+    font-style: normal;
+  }
+
+  .sound-cue {
+    color: var(--teal);
+    font-style: italic;
+    font-size: 0.85rem;
+    padding: 0.3rem 0;
+  }
+
+  .speech {
+    margin: 1rem 0;
+    padding: 0.3rem 0 0.3rem 1.2rem;
+    border-left: 3px solid var(--speaker-color, var(--gold));
+  }
+  .speech .speaker {
+    font-weight: bold;
+    color: var(--speaker-color, var(--gold));
+    margin-bottom: 0.15rem;
+    font-size: 0.92rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+  .speech .text { color: var(--ink); white-space: pre-wrap; }
+
+  .action {
+    color: var(--ink-faint);
+    font-size: 0.82rem;
+    font-style: italic;
+    padding: 0.15rem 0;
+  }
+  .action .emoji { font-style: normal; }
+  .action .highlight { color: var(--gold); font-weight: bold; font-style: normal; }
+
+  /* Map table */
+  .map-section {
+    background: var(--paper-card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 0.3rem;
+    overflow: hidden;
+  }
+  .map-table { width: 100%; font-size: 0.8rem; border-collapse: collapse; }
+  .map-table th {
+    text-align: left;
+    color: var(--ink-faint);
+    font-weight: normal;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--rule);
+    font-family: 'Helvetica Neue', 'Arial', sans-serif;
+  }
+  .map-table td { padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--rule-soft); }
+  .sentinel { color: var(--ink-faint); font-style: italic; text-align: center; padding: 0.5rem; }
+
+  .error {
+    color: var(--crimson);
+    background: #f9eaea;
+    border: 1px solid #e0c0c0;
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 1rem 0;
+    font-weight: bold;
+  }
+</style>
+</head>
+<body>
+
+<!-- Drop zone -->
+<div id="dropzone">
+  <div class="logo">🎬</div>
+  <h1>Hollywood High</h1>
+  <div class="subtitle">Play Viewer</div>
+  <p>Drop a <code>.hhi</code> play file (or a self-extracting play <code>.exe</code>) to read it</p>
+  <div class="drop-area" id="dropArea">
+    <div class="icon">📄</div>
+    <div class="label">Drop file here or click to browse</div>
+    <div class="hint">Supports <code>.hhi</code> and Hollywood play <code>.exe</code> files</div>
+  </div>
+  <div class="samples" id="samples"></div>
+</div>
+<input type="file" id="fileInput" accept=".hhi,.exe,.sho">
+
+<!-- Play output -->
+<div id="output">
+  <div class="topbar">
+    <span class="filename" id="outFilename"></span>
+    <button onclick="resetViewer()">← Load another</button>
+  </div>
+  <div id="playContent"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// .hhi PARSER — mirrors the Rust hhi-reader logic
+// ═══════════════════════════════════════════════════════════════════════════
+
+const SPEECH_COLORS = [
+  '#1a7a8c','#9e5b1e','#2d7a3e','#6b3d8a','#c4651a','#9e3636',
+  '#1a4d8c','#3d6b1e','#a8451a','#5a2d7a','#8a6b1e','#1a6b3d',
+  '#9e3d6b','#2d5a8a','#8a5a2d','#3d8a6b',
+];
+function speechColor(id) { return SPEECH_COLORS[id % SPEECH_COLORS.length]; }
+
+function unescape(s) { return s.replace(/\\s/g, ' ').replace(/\\0/g, ''); }
+
+function parseHHI(raw) {
+  // Decode bytes as Latin-1 to preserve all byte values
+  let text = '';
+  for (let i = 0; i < raw.length; i++) text += String.fromCharCode(raw[i]);
+  text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+  // ── Header ──
+  const headerLine = text.split('\n')[0] || '';
+  const hdrNums = headerLine.replace(/^Header:/, '').trim().split(/\s+/).map(Number);
+  const header = {
+    version: hdrNums[0] || 0,
+    totalLength: hdrNums[1] || 0,
+    chunkLength: hdrNums[2] || 0,
+    sceneId: hdrNums[3] || 0,
+    numChars: hdrNums[5] || 0,
+  };
+
+  // ── Characters ──
+  const characters = [];
+  for (const line of text.split('\n')) {
+    const m = line.match(/^Char:\s+(\d+)\s+(\d+)\s+/);
+    if (!m) continue;
+    const rest = line.slice(line.indexOf(m[0]) + m[0].length);
+    const nullPos = rest.indexOf('\\0');
+    const name = nullPos >= 0 ? rest.slice(0, nullPos) : rest.split(/\s+/)[0];
+    const afterName = nullPos >= 0 ? rest.slice(nullPos + 2) : '';
+    const nums = afterName.trim().split(/\s+/).filter(s => s.length).map(Number);
+    characters.push({
+      slot: parseInt(m[1]),
+      name: unescape(name),
+      gender: nums[0] || 0,
+      bodyType: nums[1] || 0,
+      voice: nums[2] || 0,
+      pose: nums[3] || 0,
+      costume: nums[5] || 0,
+    });
+  }
+
+  // ── Chunk text + commands ──
+  const chunkStart = text.indexOf('Chunk: 0');
+  let chunkSection = chunkStart >= 0 ? text.slice(chunkStart) : '';
+  const mapPos = chunkSection.indexOf('\nMap:');
+  const chunkText = mapPos >= 0 ? chunkSection.slice(0, mapPos) : chunkSection;
+  const nlPos = chunkText.indexOf('\n');
+  const chunkBody = nlPos >= 0 ? chunkText.slice(nlPos + 1) : chunkText;
+  const commands = parseChunk(chunkBody);
+
+  // ── Map ──
+  const mapSlots = parseMap(text);
+
+  return { header, characters, commands, mapSlots };
+}
+
+function parseChunk(chunk) {
+  const result = [];
+  let pos = 0;
+  while (pos < chunk.length) {
+    const cmdStart = chunk.indexOf('<<', pos);
+    if (cmdStart < 0) {
+      // Remaining text
+      const rest = chunk.slice(pos).trim();
+      if (rest && result.length) {
+        if (result[result.length - 1].text === null)
+          result[result.length - 1].text = unescape(rest);
+        else
+          result[result.length - 1].text += ' ' + unescape(rest);
+      }
+      break;
+    }
+    // Text before command
+    if (cmdStart > pos) {
+      const between = chunk.slice(pos, cmdStart).replace(/^[\n\r]+|[\n\r]+$/g, '');
+      if (between.trim() && result.length) {
+        if (result[result.length - 1].text === null)
+          result[result.length - 1].text = unescape(between);
+        else
+          result[result.length - 1].text += ' ' + unescape(between);
+      }
+    }
+    const cmdEnd = chunk.indexOf('>>', cmdStart);
+    if (cmdEnd < 0) break;
+    const inner = chunk.slice(cmdStart + 2, cmdEnd).trim();
+    result.push({ cmd: parseCommand(inner), text: null });
+    pos = cmdEnd + 2;
+  }
+  return result;
+}
+
+function parseCommand(inner) {
+  // Opcode 17: word replacement
+  if (inner.startsWith('17 ') || inner.startsWith('17\t')) {
+    const rest = inner.slice(3);
+    const parts = rest.split('\\0');
+    return { type: 'wordReplace', surface: unescape(parts[0].trim()), replacement: unescape((parts[1] || '').trim()) };
+  }
+  // Opcode 9: title
+  if (inner.startsWith('9 ')) {
+    const rest = inner.slice(2);
+    const sp = rest.indexOf(' ');
+    const style = parseInt(rest.slice(0, sp)) || 0;
+    let titleRaw = rest.slice(sp + 1);
+    titleRaw = titleRaw.replace(/^\\r/, '');
+    const titleText = titleRaw.split('\\0')[0];
+    return { type: 'title', style, text: unescape(titleText) };
+  }
+  // Numeric commands
+  const nums = inner.trim().split(/\s+/).filter(s => s.length).map(s => parseInt(s)).filter(n => !isNaN(n));
+  if (!nums.length) return { type: 'unknown', opcode: -1, args: [] };
+  const op = nums[0], a = nums.slice(1);
+  switch (op) {
+    case 18: return { type: 'shot', fields: a };
+    case 5:  return { type: 'sound', resourceId: a[0] || 0 };
+    case 7:  return { type: 'speak', charId: a[0] || 0 };
+    case 1:  return { type: 'pose', charId: a[0] || 0, pose: a[1] || 0 };
+    case 2:  return { type: 'mood', charId: a[0] || 0, mood: a[1] || 0 };
+    case 3:  return { type: 'moveTo', charId: a[0] || 0, x: a[1] || 0, y: a[2] || 0 };
+    case 4:  return { type: 'facing', charId: a[0] || 0, facing: a[1] || 0 };
+    case 13: return { type: 'beat', beat: a[0] || 0 };
+    case 15: return { type: 'animate', charId: a[0] || 0, dx: a[1] || 0, dy: a[2] || 0, mode: a[3] || 0 };
+    case 16: return { type: 'visibility', charId: a[0] || 0, state: a[1] || 0 };
+    case 19: return { type: 'action', charId: a[0] || 0, count: a[1] || 0 };
+    default: return { type: 'unknown', opcode: op, args: a };
+  }
+}
+
+function parseMap(text) {
+  const slots = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('Map:')) continue;
+    const re = /<<([^>]*)>>/g;
+    let m;
+    while ((m = re.exec(line)) !== null) {
+      const nums = m[1].trim().split(/\s+/).map(Number);
+      if (nums.length >= 4) slots.push({ offset: nums[0], length: nums[1], charId: nums[2], slotType: nums[3] });
+    }
+  }
+  return slots;
+}
+
+function charName(chars, id) {
+  const c = chars.find(c => c.slot === id);
+  return c ? c.name : 'Char#' + id;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// .exe EXTRACTION — find embedded play data
+// ═══════════════════════════════════════════════════════════════════════════
+
+function extractPlayFromExe(raw) {
+  const sig = [72,101,97,100,101,114,58]; // "Header:"
+  for (let i = 0; i < raw.length - sig.length; i++) {
+    let match = true;
+    for (let j = 0; j < sig.length; j++) { if (raw[i+j] !== sig[j]) { match = false; break; } }
+    if (!match) continue;
+    // Verify followed by digits/space
+    const after = raw.slice(i + sig.length, i + sig.length + 4);
+    if (after.some(b => b >= 48 && b <= 57)) {
+      let end = raw.length;
+      while (end > i + 10 && raw[end-1] === 0) end--;
+      return raw.slice(i, end);
+    }
+  }
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// RENDERER
+// ═══════════════════════════════════════════════════════════════════════════
+
+function moodLabel(m) {
+  return ['😐 neutral','😊 happy','😢 sad','😠 angry','😲 surprised'][m] || '🎭 #' + m;
+}
+function facingLabel(f) {
+  return ['front','left','right','back'][f] || '#' + f;
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function render(data, filename) {
+  const { header, characters, commands, mapSlots } = data;
+  let html = '';
+
+  // ── Metadata ──
+  html += '<div class="section-title">📋 Play Metadata</div>';
+  html += '<div class="meta-grid">';
+  html += metaItem('Format Version', header.version);
+  html += metaItem('Scene ID', header.sceneId);
+  html += metaItem('Cast Size', header.numChars + ' actors');
+  html += metaItem('Chunk Length', header.chunkLength + ' bytes');
+  html += '</div>';
+
+  // ── Cast ──
+  html += '<div class="section-title">🎭 The Cast</div>';
+  html += '<div class="cast-section">';
+  html += '<table class="cast-table"><thead><tr>';
+  html += '<th>#</th><th>Name</th><th>Gender</th><th>Body</th><th>Voice</th><th>Pose</th>';
+  html += '</tr></thead><tbody>';
+  for (const c of characters) {
+    const col = speechColor(c.slot);
+    html += `<tr>
+      <td style="color:var(--ink-faint)">${c.slot}</td>
+      <td class="name"><span class="swatch" style="background:${col}"></span><span style="color:${col}">${esc(c.name)}</span></td>
+      <td>${c.gender === 1 ? '♂' : '♀'}</td>
+      <td style="color:var(--ink-faint)">${c.bodyType}</td>
+      <td style="color:var(--ink-faint)">${c.voice}</td>
+      <td style="color:var(--ink-faint)">${c.pose}</td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  html += '</div>';
+
+  // ── Sound assets ──
+  const sounds = [...new Set(commands.filter(c => c.cmd.type === 'sound').map(c => c.cmd.resourceId))];
+  if (sounds.length) {
+    html += '<div class="section-title">🎵 Sound Assets</div>';
+    html += '<div class="sound-chips">';
+    for (const s of sounds) html += `<span class="sound-chip">🔊 snd #${s}</span>`;
+    html += '</div>';
+  }
+
+  // ── Screenplay ──
+  html += '<div class="section-title">🎬 The Screenplay</div>';
+  let shotNum = 0;
+  for (const { cmd, text } of commands) {
+    switch (cmd.type) {
+      case 'shot': {
+        shotNum++;
+        let label;
+        if (cmd.fields.length >= 2 && cmd.fields[1] < characters.length) {
+          label = 'focus: ' + esc(charName(characters, cmd.fields[1]));
+        } else {
+          label = cmd.fields[0] + ' actors';
+        }
+        const params = cmd.fields.join(' ');
+        html += `<div class="shot"><span class="label">🎥 Shot ${shotNum}</span> — ${label}<div class="params">${esc(params)}</div></div>`;
+        break;
+      }
+      case 'title':
+        html += `<div class="title-card">${esc(cmd.text.toUpperCase())}</div>`;
+        break;
+      case 'sound':
+        html += `<div class="sound-cue">🔊 plays sound #${cmd.resourceId}</div>`;
+        break;
+      case 'speak': {
+        const name = charName(characters, cmd.charId);
+        const col = speechColor(cmd.charId);
+        const speechText = text || '';
+        if (speechText) {
+          html += `<div class="speech" style="--speaker-color:${col}"><div class="speaker">${esc(name)}</div><div class="text">${esc(speechText)}</div></div>`;
+        }
+        break;
+      }
+      case 'wordReplace':
+        html += `<div class="action"><span class="emoji">🔤</span> pronunciation: <span class="highlight">'${esc(cmd.surface)}' → '${esc(cmd.replacement)}'</span></div>`;
+        break;
+      case 'pose':
+        html += actionLine('📍', `${esc(charName(characters, cmd.charId))} changes pose → <span class="highlight">${cmd.pose}</span>`);
+        break;
+      case 'mood':
+        html += actionLine('💭', `${esc(charName(characters, cmd.charId))} mood → <span class="highlight">${moodLabel(cmd.mood)}</span>`);
+        break;
+      case 'moveTo':
+        html += actionLine('🚶', `${esc(charName(characters, cmd.charId))} moves to <span class="highlight">(${cmd.x}, ${cmd.y})</span>`);
+        break;
+      case 'facing':
+        html += actionLine('↪', `${esc(charName(characters, cmd.charId))} faces <span class="highlight">${facingLabel(cmd.facing)}</span>`);
+        break;
+      case 'beat':
+        html += actionLine('⏱️', `beat/pause <span class="highlight">(${cmd.beat})</span>`);
+        break;
+      case 'animate':
+        html += actionLine('🏃', `${esc(charName(characters, cmd.charId))} animates <span class="highlight">(Δ${cmd.dx}, Δ${cmd.dy}, mode ${cmd.mode})</span>`);
+        break;
+      case 'visibility':
+        html += actionLine('✨', `${esc(charName(characters, cmd.charId))} becomes <span class="highlight">${cmd.state === 0 ? 'invisible 👻' : 'visible 👀'}</span>`);
+        break;
+      case 'action':
+        html += actionLine('🎬', `${esc(charName(characters, cmd.charId))} performs action <span class="highlight">(${cmd.count} frames)</span>`);
+        break;
+      case 'unknown':
+        html += `<div class="action"><span class="emoji">❓</span> unknown opcode ${cmd.opcode} args ${JSON.stringify(cmd.args)}</div>`;
+        break;
+    }
+  }
+
+  // ── Map ──
+  if (mapSlots.length) {
+    html += '<div class="section-title">🗺️ Text Map Index</div>';
+    html += '<div class="map-section">';
+    html += '<table class="map-table"><thead><tr><th>Offset</th><th>Length</th><th>Character</th><th>Type</th></tr></thead><tbody>';
+    for (const s of mapSlots) {
+      if (s.offset === -1) {
+        html += `<tr class="sentinel"><td colspan="4">── sentinel ── remaining ${s.length} bytes ──</td></tr>`;
+        break;
+      }
+      const name = charName(characters, s.charId);
+      const col = speechColor(s.charId);
+      const typeLabel = { 1: 'speech', 2: 'narration', 4: 'sentinel' }[s.slotType] || '?';
+      html += `<tr><td style="color:var(--ink-faint)">${s.offset}</td><td>${s.length}</td><td style="color:${col}">${esc(name)}</td><td style="color:var(--ink-faint)">${typeLabel}</td></tr>`;
+    }
+    html += '</tbody></table>';
+    html += '</div>';
+  }
+
+  return html;
+}
+
+function metaItem(key, val) {
+  return `<div class="meta-item"><div class="key">${key}</div><div class="val">${val}</div></div>`;
+}
+function actionLine(emoji, content) {
+  return `<div class="action"><span class="emoji">${emoji}</span> ${content}</div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// FILE LOADING
+// ═══════════════════════════════════════════════════════════════════════════
+
+function handleFile(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const raw = new Uint8Array(e.target.result);
+    const isExe = file.name.toLowerCase().endsWith('.exe');
+
+    let playData = raw;
+    if (isExe) {
+      const extracted = extractPlayFromExe(raw);
+      if (!extracted) {
+        let detail = 'This file may not be a Hollywood play executable.';
+        const head = raw.slice(0, 20);
+        const headStr = new TextDecoder().decode(head);
+        if (headStr.includes('<!DOCTYPE') || headStr.includes('<html')) {
+          detail = 'This file is an HTML document (likely a Wayback Machine archive of a download page), not an actual play executable. The original self-extracting play .exe files from theatrix.com were not preserved — only the web pages linking to them were archived.';
+        } else if (headStr[0] !== 'M' || headStr[1] !== 'Z') {
+          detail = 'This file does not have a valid EXE header (no MZ signature). It may not be a real executable.';
+        } else {
+          detail = 'The file is a valid executable but does not contain a recognizable Hollywood play (no "Header:" signature found).';
+        }
+        document.getElementById('playContent').innerHTML =
+          `<div class="error">❌ No embedded play data found in ${esc(file.name)}.<br><br>${detail}</div>`;
+        showOutput(file.name);
+        return;
+      }
+      playData = extracted;
+    }
+
+    try {
+      const data = parseHHI(playData);
+      document.getElementById('playContent').innerHTML = render(data, file.name);
+      showOutput(file.name);
+    } catch (err) {
+      document.getElementById('playContent').innerHTML =
+        `<div class="error">❌ Failed to parse: ${esc(err.message)}</div>`;
+      showOutput(file.name);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function showOutput(filename) {
+  document.getElementById('dropzone').style.display = 'none';
+  document.getElementById('output').style.display = 'block';
+  document.getElementById('outFilename').textContent = filename;
+  window.scrollTo(0, 0);
+}
+
+function resetViewer() {
+  document.getElementById('output').style.display = 'none';
+  document.getElementById('dropzone').style.display = 'flex';
+  document.getElementById('fileInput').value = '';
+}
+
+// Drag & drop
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+dropArea.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+['dragover','dragenter'].forEach(ev => dropArea.addEventListener(ev, (e) => { e.preventDefault(); dropArea.classList.add('dragover'); }));
+['dragleave','drop'].forEach(ev => dropArea.addEventListener(ev, (e) => { e.preventDefault(); dropArea.classList.remove('dragover'); }));
+dropArea.addEventListener('drop', (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+// Sample loader buttons (fetch from same directory)
+const sampleFiles = ['demo.hhi', 'bioclass.hhi'];
+const samplesDiv = document.getElementById('samples');
+sampleFiles.forEach(name => {
+  const btn = document.createElement('button');
+  btn.textContent = '▶ ' + name;
+  btn.onclick = async () => {
+    try {
+      const resp = await fetch(name);
+      if (!resp.ok) throw new Error('not found');
+      const buf = await resp.arrayBuffer();
+      handleFile(new File([buf], name));
+    } catch (e) {
+      alert('Could not load ' + name + '. Make sure it is in the same directory as this HTML file.');
+    }
+  };
+  samplesDiv.appendChild(btn);
+});
+</script>
+</body>
+</html>
