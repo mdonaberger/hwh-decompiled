@@ -19,7 +19,6 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 📚 | **Fan-submitted plays** — archived from theatrix.com (1997), now loadable again thanks to the keygen | Done |
 
 ---
 
@@ -142,9 +141,7 @@ To re-run decompilation (Ghidra must be installed):
 ---
 
 ## 📚 Odds & Ends
-## 📚 Odds & Ends
 
-- **`the_exchange/`** — Customer-submitted plays backed up on Archive.org in 1997, recovered from [theatrix.com's old features page](https://web.archive.org/web/19970126103428/http://www.theatrix.com/features/features.html). These are now loadable again because the keygen works. (`mac/` and `pc/` subfolders.)
 - **`product info/`** — Original box art and documentation scans.
 - **`scripts/`** — ~80 one-off reverse-engineering scratch scripts (disassemblers, NE-format dumpers, `Im08` finders, relocation-record parsers). Useful as archaeological record of how the RE was done; not meant to be run as a suite.
 - **`ghidra_export_all.java` / `ExportDecompiled.java`** — Ghidra headless-export scripts used to produce the decompilations.
@@ -196,7 +193,6 @@ hwh-decompiled/
 ├── iso_extract/             Original binaries + Mac .RF files (gitignored)
 ├── decomp/                  Raw Ghidra spaghetti-C (~173K lines)
 ├── src/                     Annotated C++ decompilations by subsystem
-├── the_exchange/            Fan-submitted plays from theatrix.com (1997)
 ├── product info/            Original box art and docs
 └── RUN.md                   Quick command reference
 ```
