@@ -16,10 +16,9 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | ✅ | Effort | Status |
 |----|--------|--------|
 | 🔑 | **Registration keygen** — fully reversed, verified on real hardware, [running live](https://cdn.mitch.science/pages/hwh-keygen/KEYGEN.html) | Done |
-| 🖼️ | **Asset extraction** — all sprites, sounds, and text pulled out of the Mac `.RF` resource forks | Done (experimental) |
+| 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 💻 | **Electron reimplementation** — a from-scratch modern app that loads the original assets | In progress |
 | 📚 | **Fan-submitted plays** — archived from theatrix.com (1997), now loadable again thanks to the keygen | Done |
 
 ---
@@ -32,58 +31,73 @@ The registration system has been **completely reverse-engineered and verified on
 
 The web keygen is a single self-contained HTML file with a Win95 aesthetic, a canvas starfield, CRT scanlines, a procedural chiptune soundtrack (Web Audio), and a live "Algo Trace" panel that walks through the math as you type. The default challenge for every Hollywood High installation is `6 K 7 B`, which yields the response `M C B`.
 
-**Read the full story:** [`KEYGEN.md`](KEYGEN.md) — the x86 assembly, the lookup table, the hidden relocation records, and the real-hardware verification.
+**Read the full story:** [`keygen/KEYGEN.md`](keygen/KEYGEN.md) — the x86 assembly, the lookup table, the hidden relocation records, and the real-hardware verification.
 
 Implementations in the repo:
 
-- `hwh-keygen/KEYGEN.html` — the deployable web keygen (the live page above)
-- `scripts/keygen.py` — command-line Python 3 keygen
+- `keygen/KEYGEN.html` — the deployable web keygen (the live page above)
+- `keygen/keygen.py` — command-line Python 3 keygen
 - `src/auth/registration.cpp` — annotated C++ decompilation of the algorithm
 
 ```bash
-python3 scripts/keygen.py "6 K 7 B"
+python3 keygen/keygen.py "6 K 7 B"
 # -> "M C B"
 ```
 
 ---
 
-## 🖼️ Asset Extraction (Experimental)
+## 🖼️ Asset Extraction
 
-The `scripts/unpack_rf.py` tool extracts all media from the 16 Mac HFS resource fork (`.RF`) files on the disc. This was written from scratch after no existing Mac resource extractor understood the game's proprietary `Im08` sprite format.
+`hollywood-asset-dumper` is a from-scratch, dependency-free Rust tool that extracts every image, sound, text string, and icon from the game. It was written after no existing Mac resource extractor understood the game's proprietary `Im08` sprite format, and it produces sprites with **colors that match the original game pixel-for-pixel**.
 
 ### Results
 
 | Type | Count | Format | Source |
 |------|-------|--------|--------|
-| Images | 10,972 | PNG | `Im08` resources (8-bit indexed, PackBits compressed) |
-| Sounds | 915 | WAV (16-bit, 22 kHz mono) | `snd ` resources |
-| Text | 2,910 | TXT | `TEXT`, `STR#`, `STR ` resources |
-| PICT | 1 | PCT | `PICT` resources |
+| Images | 10,972 | PNG (8-bit indexed, alpha) | `Im08` resources (PackBits compressed) |
+| Sounds | 915 | WAV (PCM, 22 kHz mono) | `snd ` resources |
+| Text | 2,910 | TXT (Mac Roman → UTF-8) | `TEXT`, `STR#`, `STR ` resources |
+| PICT | 1 | PCT (raw) | `PICT` resources |
+| Icons | 9 | BMP + ICO | `HH16.EXE` (app/document icons, cursors) |
 
-### Image extraction by file
-
-| Resource File | Images | Sounds |
-|---------------|--------|--------|
-| ACTORS1.RF | 3,823 | 83 |
-| ACTORS2.RF | 2,550 | 87 |
-| ACTORS3.RF | 1,744 | 56 |
-| ACTORS4.RF | 2,506 | 72 |
-| MAIN.RF | 139 | — |
-| SCENES1.RF | 76 | 20 |
-| SCENES2.RF | 72 | 19 |
-| SCENES3.RF | 52 | 10 |
-| SOUND1–5.RF | — | 568 total |
-| UNMAIN.RF | 10 | — |
+The tool runs in ~3 seconds and writes to `extracted/`, mirroring the input filenames with `images/`, `sounds/`, `text/`, `pict/`, and `ICONS/` subdirectories.
 
 ### Usage
 
 ```bash
-cd /tmp && python3 /path/to/scripts/unpack_rf.py
+cd hollywood-asset-dumper
+cargo build --release
+
+# reads ./iso_extract, writes to ./extracted
+./target/release/hollywood-asset-dumper
+
+# or with explicit paths
+./target/release/hollywood-asset-dumper /path/to/cd_files /path/to/output
 ```
 
-Requires Python 3 with Pillow (`pip install Pillow`). Output goes to `extracted/`.
+Requires the Rust toolchain and the raw CD-ROM files in the input directory (see [Requirements](#requirements) below). No Python, no Pillow, no external crates.
 
-> ⚠️ **Known limitation:** the current extractor throws away the `Im08` header metadata (anchor point, true dimensions), so sprites lack correct foot positioning. The header data is still in the original `.RF` files — see `app/PROGRESS.md` for the plan to recover it.
+### How colors work
+
+Getting actor sprites to render with correct colors was the hardest part. The Mac `.RF` files ship a 256-color lookup table (`clut` resource ID 999), but feeding sprite pixel indices straight into that clut produces wrong colors — outlines render white instead of black, eye whites render dark red, and clothing hues are off.
+
+The Win16 engine does not use the clut directly. At startup it *realizes* the palette the same way every 256-color Windows 3.x application does: it forces the **20 reserved system colors** (palette indices 1–9 and 246–254) into their canonical VGA slots, finding the nearest game color for each and **swapping** palette entries. This displacement cascade fixes everything at once — for example, `clut[80]` (dark red) is the nearest match to the system "dark red" target, so it moves into slot 1 and slot 80 receives the off-white that was there. That's why eye whites (pixel index 80) render correctly.
+
+The exact algorithm — including the 18 reserved target colors, reverse-engineered from `FUN_10f8_05e4` in `HH16.EXE` — lives in [`hollywood-asset-dumper/src/palette.rs`](hollywood-asset-dumper/src/palette.rs). The tool also applies proper PNG `tRNS` transparency to the sprite background (index 255) and maps the outline index (0) to realized slot 255 (black).
+
+### Requirements
+
+The game stores everything on the CD-ROM — it installs only a tiny loader and registration logic to the hard drive. So the input directory must contain the raw disc files (the `iso_extract/` directory in this repo, or a copy direct from an original Hollywood High CD-ROM):
+
+```
+MAIN.RF       ← required: holds the master clut 999 palette
+ACTORS1–4.RF  ← character sprites
+SCENES1–3.RF  ← scene backgrounds
+SOUND1–5.RF   ← audio
+ENGINE.RF     ← engine data
+HOLLYWD.RF     ← UI chrome, dialogs
+HH16.EXE      ← optional: app/document icons + cursors
+```
 
 ---
 
@@ -113,7 +127,7 @@ The spaghetti cleaned up into readable C++ organized by original subsystem:
 | `src/text/` | script editor, TTS, text buffers | MAIN16.DLL |
 | `src/util/` | resource manager, module utility | UNMAIN16.DLL, MAIN16.DLL |
 
-Each file opens with a header naming the binary, segment, offsets, and key exports. See `app/PROGRESS.md` for a detailed file-by-file map.
+Each file opens with a header naming the binary, segment, offsets, and key exports.
 
 To re-run decompilation (Ghidra must be installed):
 
@@ -127,30 +141,12 @@ To re-run decompilation (Ghidra must be installed):
 
 ---
 
-## 💻 Electron Reimplementation (In Progress)
-
-A from-scratch modern reimplementation lives in `app/` — an Electron + TypeScript desktop app that loads the original extracted assets. It's a "silly experiment" that grew legs.
-
-**What works:** Win95-styled window, scene backgrounds, actor palette with drag-and-drop, sound browser, script editor with dialog/stage directions, scene playback with speech bubbles and actor highlighting, transport controls, timeline scrubber, and `.hwh` project export/import.
-
-**What's missing:** character animation (the big one), pose-aware sprite loading, TTS/lip sync, and a number of polish items.
-
-See [`app/PROGRESS.md`](app/PROGRESS.md) for the full original-binary → new-code architecture map, what works, what needs work, and the resource-ID scheme that drives actor grouping.
-
-```bash
-cd app
-npm install
-npm run dev     # build + launch
-npm run typecheck
-```
-
----
-
+## 📚 Odds & Ends
 ## 📚 Odds & Ends
 
 - **`the_exchange/`** — Customer-submitted plays backed up on Archive.org in 1997, recovered from [theatrix.com's old features page](https://web.archive.org/web/19970126103428/http://www.theatrix.com/features/features.html). These are now loadable again because the keygen works. (`mac/` and `pc/` subfolders.)
 - **`product info/`** — Original box art and documentation scans.
-- **`scripts/`** — Beyond the two main tools (`unpack_rf.py`, `keygen.py`), this directory holds ~80 one-off reverse-engineering scratch scripts (disassemblers, NE-format dumpers, `Im08` finders, relocation-record parsers). Useful as archaeological record of how the RE was done; not meant to be run as a suite.
+- **`scripts/`** — ~80 one-off reverse-engineering scratch scripts (disassemblers, NE-format dumpers, `Im08` finders, relocation-record parsers). Useful as archaeological record of how the RE was done; not meant to be run as a suite.
 - **`ghidra_export_all.java` / `ExportDecompiled.java`** — Ghidra headless-export scripts used to produce the decompilations.
 - **`Hollywood High (1996)(Theatrix)[Mac-PC].iso`** — The source disc (gitignored; not in the repo).
 
@@ -172,11 +168,11 @@ The game stores all sprites and backgrounds as `Im08` resources — a proprietar
 
 **Pixel data:** PackBits compressed with 4-byte row padding (`rowBytes = (width + 3) & ~3`). The mask section contains Mac QuickDraw Region data for sprite transparency.
 
-**Color palette:** The master 256-color palette comes from `MAIN.RF` clut resource ID 999, shared across all `.RF` files.
+**Color palette:** The master 256-color palette comes from `MAIN.RF` clut resource ID 999, shared across all `.RF` files. However, the Win16 engine does not index sprites directly into this clut — it *realizes* the palette first by swapping the 20 Windows reserved system colors (indices 1–9, 246–254) into their canonical VGA slots. This is why a naive clut lookup produces wrong colors (white outlines, red eye whites); see [How colors work](#how-colors-work) above.
 
 ### The Registration Algorithm
 
-Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambiguous characters) with a table-driven hash using signed 32-bit x86 arithmetic (`imul`/`idiv`). See [`KEYGEN.md`](KEYGEN.md) for full details.
+Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambiguous characters) with a table-driven hash using signed 32-bit x86 arithmetic (`imul`/`idiv`). See [`keygen/KEYGEN.md`](keygen/KEYGEN.md) for full details.
 
 ### Binary Architecture
 
@@ -193,16 +189,15 @@ Custom base-26 alphabet (`2BCD3FGH4JKLMN5PQRST67W8YZ`, excluding vowels and ambi
 
 ```
 hwh-decompiled/
-├── hwh-keygen/KEYGEN.html   Live web keygen (deployed copy)
-├── scripts/                 Python tools (unpack_rf.py, keygen.py) + RE scratch
+├── hollywood-asset-dumper/  Rust asset extractor (gitignored; build with cargo)
+├── keygen/                  Web keygen (KEYGEN.html), CLI (keygen.py), writeup (KEYGEN.md)
+├── scripts/                 ~80 one-off RE scratch scripts (disassemblers, dumpers)
 ├── extracted/               Recovered assets: 10,972 PNG, 915 WAV, 2,910 TXT
 ├── iso_extract/             Original binaries + Mac .RF files (gitignored)
 ├── decomp/                  Raw Ghidra spaghetti-C (~173K lines)
 ├── src/                     Annotated C++ decompilations by subsystem
-├── app/                     Electron + TypeScript reimplementation
 ├── the_exchange/            Fan-submitted plays from theatrix.com (1997)
 ├── product info/            Original box art and docs
-├── KEYGEN.md                Full keygen writeup
 └── RUN.md                   Quick command reference
 ```
 
