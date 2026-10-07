@@ -266,3 +266,34 @@ fn dispatch_actions(player: &mut Player, scene: &SceneToken, ai: usize, pi: usiz
         }
     }
 }
+
+/// Split into sentence pages on ". " / "! " / "? " boundaries (keeps the
+/// punctuation; skips common abbreviations), matching the original's
+/// caption pagination.
+fn split_sentences(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        cur.push(c);
+        if (c == '.' || c == '!' || c == '?')
+            && i + 1 < chars.len()
+            && chars[i + 1] == ' '
+            && cur.trim().len() > 2
+        {
+            let words: Vec<&str> = cur.split_whitespace().collect();
+            let last = words.last().copied().unwrap_or("");
+            if !matches!(last, "Mr." | "Mrs." | "Dr." | "Ms.") {
+                out.push(cur.clone());
+                cur.clear();
+            }
+        }
+        i += 1;
+    }
+    if !cur.trim().is_empty() {
+        out.push(cur);
+    }
+    out
+}
