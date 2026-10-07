@@ -41,6 +41,25 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 
 **Workspace: 38 tests passing, 0 failing.**
 
+## Font atlas (ticket 013) — 87-glyph merged atlas; Q-Z tail fix queued
+- USER PROVIDED an in-game ASCII specimen (typed the full printable set into
+  the caption band; screenshots on Desktop + harvested via balanced-split).
+- Merged atlas: specimen (33..99, pixel-perfect head through P) + video DP
+  harvest (lowercase o,y,w,s,t,u,n,r fills the specimen's wrap gap) = 87
+  glyphs in font.bin. font_debug bin renders BioClass's opening narration
+  READABLY but with ~8 wrong glyphs.
+- ATLAS SHEET (recomp/target/atlas_sheet.png) shows exactly which cells are
+  EMPTY: Q-Z and some lowercase — the specimen's balance-split drifted box
+  positions in the tail (splits landed in the wrong boxes, so boxes landed
+  between glyphs). Head (33..P) verified correct.
+- FIX (mechanical, next session): re-align the specimen tail by DP against
+  width priors learned from the verified head (caps ~17-19px @2x, digits
+  ~17, lowercase from video harvest); empty cells then refill from the
+  video harvest's Q-Z? (video alphabet lacks Q-Z — fall back to neighbor
+  caps scaled or re-harvest from a NEW specimen screenshot with Q-Z typed).
+- draw_text verified: renders atlas correctly (unit test + font_debug bin
+  in hwh-host/src/bin/font_debug.rs).
+
 ## Font atlas (ticket 013) — in progress; DIAGNOSIS
 - STATUS: harvest pipeline runs (tools/font_extract/harvest.py, 262 DP-
   aligned reads, 39 glyphs) BUT the majority vote elects line-sized
