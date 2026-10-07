@@ -87,12 +87,18 @@ fn main() {
     }
     if bg_id > 0 {
         player.set_bg_id(bg_id);
-        player.log(&format!("bg Im08 {bg_id}"));
+        player.bg_override = true;
+        player.log(&format!("bg Im08 {bg_id} (override)"));
     }
     if let Some(i) = args.iter().position(|a| a == "--viewport") {
         let v = args[i + 1].split(':').map(|x| x.parse::<u32>().unwrap()).collect::<Vec<_>>();
         player.viewport_rows = (v[0], v[1]);
         player.log(&format!("viewport rows {v:?}"));
+    }
+    if let Some(i) = args.iter().position(|a| a == "--camera") {
+        let v = args[i + 1].split(':').map(|x| x.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        player.camera_rect = Some((v[0], v[1], v[2], v[3]));
+        player.log(&format!("camera rect {v:?}"));
     }
 
     // ── Cast placement (skipped for pre-baked scenes).

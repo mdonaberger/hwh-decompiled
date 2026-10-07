@@ -2,6 +2,26 @@
 
 phase: build        # plan | build | review | fix | done
 
+## SHOT-OP DECODED (2026-10-07 night) — scene id → bg family; camera fit
+- Cue 18 field0 = SCENE ID (verified: demo 11/12/14/20 and bioclass 36 are
+  all SCNE resource ids; SCNE[8:10] = 1500+id bg hint; real Im08 family =
+  scene_id*10 — classroom 60→600 ✓, bathroom 35→350 ✓, arcade 36→360 ✓).
+- SCNE layout decoded (tools/scne_decode.py): w0,w1,w2,id, bg_hint, 0,
+  0x0100, 0, len-prefixed name ('bathroom'…), len-prefixed long name
+  ('in the bathroom'), trailer u16be*.
+- Player.shot now sets the bg from the cue (demo renders its scenes: lab,
+  spaceship, auditorium, car — verified visually). The 21-field form
+  (bioclass) cues scene 36 but the recording shows the classroom → extra
+  fields = sub-shot/pan selection, decode queued (seg 11c0 consumer).
+  --bg overrides the cue for BioClass (bg_override flag).
+- CAMERA FIT: brute-force affine search of bg600 against the original
+  recording gives scale 1.35, window (89,12)-(459,197) — matches the
+  recording's zoomed framing. player.camera_rect + --camera CLI added;
+  side-by-side (original p00401 vs recomp frame 100) now shows the SAME
+  classroom framing. Remaining deltas: fg overlay (front desk w/ books),
+  actor idle-frame choice, skin tone (pose/overlay decode — tickets 015/016).
+- 65 tests green. This closes the loop: play file → scene → bg → camera.
+
 ## TICKET 013 CLOSED (2026-10-07 evening) — font SOLVED: 94-glyph atlas
 - USER provided the key artifact: Screenshot 2026-10-07 at 4.17.51 PM.png —
   the Script Editor with the FULL printable ASCII run ('!'..'~', 94 chars)

@@ -48,6 +48,11 @@ pub struct Player<'a> {
     /// Scene viewport crop: rows [y0, y1) of the scene image, scaled to the
     /// viewport (empirical until the op-18 decoder lands; ticket 011).
     pub viewport_rows: (u32, u32),
+    /// Scene camera window in bg pixels (x0, y0, x1, y1). When set, render
+    /// crops THIS rect (not the full-width viewport_rows) and scales it to
+    /// the 502x252 viewport — matches the original's zoomed camera
+    /// (BioClass fit: rect (89,12)-(459,197) at 1.35x, MAE-derived).
+    pub camera_rect: Option<(u32, u32, u32, u32)>,
     /// gDressed staging surface + gFinal visible surface (ticket 010).
     /// Frame dumps capture `buffers.final_frame` ("Copy_gFinal_To_Window").
     pub buffers: DoubleBuffer,
@@ -57,6 +62,9 @@ pub struct Player<'a> {
     /// Spot registry of the current background (ticket 012; FindSpot_1 path).
     pub spots: Option<SpotRegistry>,
     pub bg_id: Option<i16>,
+    /// True when the bg came from an explicit CLI override (matches the
+    /// recorded scene); shot ops then leave it alone.
+    pub bg_override: bool,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
     pub caption: Option<Caption>,
@@ -99,10 +107,12 @@ impl<'a> Player<'a> {
             caption_color,
             black_idx,
             viewport_rows: (0, 250),
+            camera_rect: None,
             buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
             layers: SceneLayers::new(STAGE_W, STAGE_H, 255), // 255 = transparent
             spots: None,
             bg_id: None,
+            bg_override: false,
             bg: None,
             actors: Vec::new(),
             caption: None,
@@ -196,17 +206,29 @@ impl<'a> Player<'a> {
         self.layers.text.buffer.fill(255);
 
         if let Some(bg) = &self.bg {
-            // Viewport: crop scene rows per the shot framing, scale to the
-            // 502x252 viewport at SCENE_AT. BioClass's framing shows the
-            // scene without the front-desk rows (empirical; op-18 decode
-            // will derive this from the shot fields).
-            let (y0, y1) = self.viewport_rows;
-            let y0 = (y0 as usize).min(bg.height as usize);
-            let y1 = (y1 as usize).clamp(y0 + 1, bg.height as usize);
-            let cropped = Frame {
-                width: bg.width,
-                height: (y1 - y0) as u32,
-                pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
+            // Camera: crop the camera_rect when set (the original's zoomed
+            // framing), else the full-width viewport_rows band.
+            let cropped = if let Some((cx0, cy0, cx1, cy1)) = self.camera_rect {
+                let cx0 = (cx0 as usize).min(bg.width as usize - 1);
+                let cx1 = (cx1 as usize).clamp(cx0 + 1, bg.width as usize);
+                let cy0 = (cy0 as usize).min(bg.height as usize - 1);
+                let cy1 = (cy1 as usize).clamp(cy0 + 1, bg.height as usize);
+                let cw = cx1 - cx0;
+                let mut px = Vec::with_capacity(cw * (cy1 - cy0));
+                for y in cy0..cy1 {
+                    let start = y * bg.width as usize + cx0;
+                    px.extend_from_slice(&bg.pixels[start..start + cw]);
+                }
+                Frame { width: cw as u32, height: (cy1 - cy0) as u32, pixels: px }
+            } else {
+                let (y0, y1) = self.viewport_rows;
+                let y0 = (y0 as usize).min(bg.height as usize);
+                let y1 = (y1 as usize).clamp(y0 + 1, bg.height as usize);
+                Frame {
+                    width: bg.width,
+                    height: (y1 - y0) as u32,
+                    pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
+                }
             };
             self.layers.background.buffer.blit_frame(&cropped, SCENE_AT, 502, 252);
             let _ = self.layers.background.dirty.add(
@@ -329,7 +351,46 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("sound_volume {resource_id} {volume}"));
     }
     fn shot(&mut self, fields: &[i32]) {
-        self.log(&format!("shot {fields:?}"));
+        // Shot-op (cue 18). VERIFIED on demo.hhi (8-field form): field0 is a
+        // scene id; the scene's bg Im08 family is scene_id*10 (lab 14→140,
+        // spaceship 11→110 — all render correctly). The 21-field form
+        // (bioclass) also carries a SCNE id (36='arcade') but the original
+        // recording shows the classroom — the extra fields likely select a
+        // sub-shot/pan within a multi-scene production, so until the seg-11c0
+        // consumer is decoded, a manual --bg overrides the cue (documented
+        // in play_hhi).
+        if self.bg_id.is_some() && self.bg_override {
+            self.log(&format!("shot {fields:?} (bg override active)"));
+            return;
+        }
+        if let Some(scene_id) = hwh_logic::shot::shot_scene_id(fields) {
+            let family = hwh_logic::shot::scne_bg_family(scene_id);
+            let base = family as i16;
+            if self.lib.resource(b"Im08", base).is_some() {
+                self.set_bg_id(base);
+                self.log(&format!("shot scene {scene_id} -> bg Im08 {base}"));
+            } else {
+                let mut found = None;
+                for cand in [base, base + 1, base + 2, base + 3] {
+                    if let Some((_, data)) = self.lib.lookup(b"Im08", cand) {
+                        if let Some(img) = hwh_assets::im08::decode(data) {
+                            if img.height == 250 {
+                                found = Some(cand);
+                                break;
+                            }
+                        }
+                    }
+                }
+                if let Some(id) = found {
+                    self.set_bg_id(id);
+                    self.log(&format!("shot scene {scene_id} -> bg Im08 {id} (family scan)"));
+                } else {
+                    self.log(&format!("shot scene {scene_id}: no bg in family {family}"));
+                }
+            }
+        } else {
+            self.log("shot <no fields>");
+        }
     }
     fn title(&mut self, style: i32, text: &str) {
         self.log(&format!("title {style} {text:?}"));
