@@ -2,6 +2,35 @@
 
 phase: build        # plan | build | review | fix | done
 
+## TICKET 013 CLOSED (2026-10-07 evening) — font SOLVED: 94-glyph atlas
+- USER provided the key artifact: Screenshot 2026-10-07 at 4.17.51 PM.png —
+  the Script Editor with the FULL printable ASCII run ('!'..'~', 94 chars)
+  typed on the cursor line, PLUS the user-provided TTFs in recomp/fonts/
+  (Monaco + Helvetica family).
+- The editor line renders at 1:1 guest scale (19-20px cap height, 2px
+  stems — a grotesque sans; no serifs anywhere; '1' has no base serif).
+  NOT Monaco (monospace — the specimen is proportional). Matches the
+  Helvetica family at ~19px (Helvetica-Bold 12px templates IoU 0.6-0.75
+  pre-threshold). Consistent with the decomp loader (FUN_1018_1429:
+  "Monaco" first, "Helvetica" fallback).
+- SEGMENTATION CRACKED: column-projection boxes at gap>=6 give 50 boxes on
+  line 1 + 44 on line 2 = 94 EXACTLY = one box per char, in order. (Char
+  gaps are 8-14px; intra-glyph gaps 0-3px; the threshold sweep is flat
+  4..7.) No DP needed — the earlier failures were on the OLD screenshot
+  where the caption band rendered at ~1.5x with AA gaps.
+- recomp/tools/font_extract/extract_editor_specimen.py writes font.bin
+  (94 glyphs, all printable ASCII) replacing the corrupt harvest;
+  atlas_sheet.py renders the verification sheet. font_debug renders the
+  BioClass narration cleanly; Rust text.rs loads it unchanged (same
+  format). 63 workspace tests green; BioClass regression 282 frames OK.
+- CAVEAT: this is the EDITOR's rendering of the font (1:1). The Theater
+  caption band uses the same face at the same guest size (13px-class),
+  so these glyphs are directly usable; the remaining sub-pixel differences
+  vs. the video capture (h264-blurred 2x) are below the diff floor.
+- OLD screenshot (12.32.11) mystery resolved: it shows the caption at the
+  second anchor INSIDE the scene, scaled up by the window — that scale made
+  every segmenter drift. The editor line was the right source all along.
+
 ## TICKET 014 CODED (2026-10-07 late) — TickQueue (seg 1120 semantics)
 - hwh-host/src/queue.rs: TickQueue. Semantics distilled from the raw:
   slot-array allocator (0xfff8 block, 0xFFFFFFFF=free, FUN_1120_02ed
@@ -121,7 +150,7 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 | 010| hwh-host-framebuffer   | coded        | DoubleBuffer gDressed/gFinal + promote; TickClock stepper/real(feature); png round-trip; 45 tests |
 | 011| hwh-host-layers        | coded        | 3 layers + stable z-sort + FUN_1020_0ca3 dirty rects (cap 100, verbatim err); 50 tests |
 | 012| hwh-host-sprites-fades | coded        | blit_masked (QD clip + anchor), Spot/SpotRegistry (spt#+spot verified), TransitionPlayer; 57 tests |
-| 013| font-text-engine       | blocked-user  | committed font.bin is CORRUPT (see discrepancy note); need spaced specimen or 1:1 shot |
+| 013| font-text-engine       | coded        | SOLVED: 94-glyph atlas from editor specimen (4.17.51 shot); font.bin replaced |
 | 014| tick-queue             | coded        | TickQueue: insertion-order fire, same-tick defer, cancel (FUN_1120_0833/0ddd); 63 tests |
 | 015–016| animation/movement | planned      | next: 015 animation records, 016 movement/actor state |
 | 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
