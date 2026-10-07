@@ -4,9 +4,11 @@
 
 pub mod clock;
 pub mod framebuf;
+pub mod layers;
 pub mod player;
 pub mod text;
 
 pub use clock::TickClock;
 pub use framebuf::{DoubleBuffer, Frame};
+pub use layers::{DirtyRects, Layer, Rect, SceneLayers, TOO_MANY_RECTS};
 pub use player::Player;

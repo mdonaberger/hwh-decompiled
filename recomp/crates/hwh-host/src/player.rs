@@ -7,6 +7,7 @@
 //! `FUN_1098_015b`) — no wall clock anywhere.
 
 use crate::framebuf::{DoubleBuffer, Frame};
+use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, ResourceLibrary};
 
@@ -49,6 +50,9 @@ pub struct Player<'a> {
     /// gDressed staging surface + gFinal visible surface (ticket 010).
     /// Frame dumps capture `buffers.final_frame` ("Copy_gFinal_To_Window").
     pub buffers: DoubleBuffer,
+    /// Three offscreen layers (background / actor / text) per ticket 011
+    /// (`FUN_1020_10c9`); flattened onto gDressed each render.
+    pub layers: SceneLayers,
     pub bg_id: Option<i16>,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
@@ -91,6 +95,7 @@ impl<'a> Player<'a> {
             black_idx,
             viewport_rows: (0, 250),
             buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
+            layers: SceneLayers::new(STAGE_W, STAGE_H, 255), // 255 = transparent
             bg_id: None,
             bg: None,
             actors: Vec::new(),
@@ -156,10 +161,19 @@ impl<'a> Player<'a> {
         self.bg = self.lib.im08(b"Im08", id);
     }
 
-    /// Render the current state: dress gDressed (bg → actors by z →
-    /// caption), then promote to gFinal — the original's two-surface flow.
+    /// Render the current state: dress the three layers (background →
+    /// actors by z → caption), flatten onto gDressed, promote to gFinal —
+    /// the original's two-surface flow with per-layer offscreen buffers
+    /// (tickets 010/011).
     pub fn render(&mut self) {
-        self.buffers.dressed = Frame::new(STAGE_W, STAGE_H, self.black_idx);
+        // gDressed starts as the stage background (black); the transparent
+        // layers above it. Each layer starts fully transparent (index 255
+        // = skip in blit).
+        self.buffers.dressed.fill(self.black_idx);
+        self.layers.background.buffer.fill(255);
+        self.layers.actor.buffer.fill(255);
+        self.layers.text.buffer.fill(255);
+
         if let Some(bg) = &self.bg {
             // Viewport: crop scene rows per the shot framing, scale to the
             // 502x252 viewport at SCENE_AT. BioClass's framing shows the
@@ -173,11 +187,22 @@ impl<'a> Player<'a> {
                 height: (y1 - y0) as u32,
                 pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
             };
-            self.buffers.dressed.blit_frame(&cropped, SCENE_AT, 502, 252);
+            self.layers.background.buffer.blit_frame(&cropped, SCENE_AT, 502, 252);
+            let _ = self.layers.background.dirty.add(
+                0,
+                Rect {
+                    x: SCENE_AT.0 as u32,
+                    y: SCENE_AT.1 as u32,
+                    w: 502,
+                    h: 252,
+                },
+            );
         }
+        // Actors: stable painter's order (higher z on top; ties keep
+        // insertion order — FUN_1020_1412).
         let mut order: Vec<&StageActor> = self.actors.iter().collect();
-        order.sort_by_key(|a| a.z);
-        for a in order {
+        order.sort_by_key(|a| a.z); // stable
+        for (i, a) in order.iter().enumerate() {
             if !a.visible {
                 continue;
             }
@@ -187,15 +212,31 @@ impl<'a> Player<'a> {
             // feet at (x, y): place bottom-center
             let dx = a.x - spr.width as i32 / 2;
             let dy = a.y - spr.height as i32;
-            self.buffers.dressed.blit(&spr, (dx, dy), spr.width, spr.height);
+            self.layers.actor.buffer.blit(&spr, (dx, dy), spr.width, spr.height);
+            let _ = self.layers.actor.dirty.add(
+                1000 + i as i32,
+                Rect {
+                    x: dx.max(0) as u32,
+                    y: dy.max(0) as u32,
+                    w: spr.width as u32,
+                    h: spr.height as u32,
+                },
+            );
         }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {
                 let w = font.text_width(&cap.text);
                 let x = (STAGE_W as i32 - w) / 2;
-                font.draw_text(&mut self.buffers.dressed, x, 322, &cap.text, self.caption_color, 128);
+                font.draw_text(&mut self.layers.text.buffer, x, 322, &cap.text, self.caption_color, 128);
+                let _ = self.layers.text.dirty.add(
+                    2000,
+                    Rect { x: x.max(0) as u32, y: 322, w: w.max(0) as u32, h: 13 },
+                );
             }
         }
+        // Flatten layers onto gDressed (background → actor → text), then
+        // promote to gFinal.
+        self.layers.flatten_into(&mut self.buffers.dressed);
         self.buffers.promote();
     }
 

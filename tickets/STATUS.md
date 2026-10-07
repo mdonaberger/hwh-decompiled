@@ -2,6 +2,21 @@
 
 phase: build        # plan | build | review | fix | done
 
+## TICKET 011 CODED (2026-10-07 late) — layers + z-sort + dirty rects
+- hwh-host/src/layers.rs: SceneLayers (background/actor/text, each with own
+  Frame + DirtyRects, per FUN_1020_10c9); flatten_into = bg→actor→text.
+- DirtyRects ports FUN_1020_0ca3 EXACTLY: tag-keyed union, append + merge
+  pass with swap-with-last removal (observable order!), cap 100 with the
+  verbatim error "Too_many_rects_in_one_time_slice" (only for new tags —
+  re-adding an existing tag unions at the cap).
+- z_sort(): stable ascending by z (ties keep insertion order) citing
+  FUN_1020_1412 ("higher z drawn later"); player uses it for actors.
+- Player.render now composes into the three layers, marks dirty rects,
+  flattens onto gDressed, promotes to gFinal.
+- Bug found+fixed via unit test: merge-pass index when the target entry is
+  the one being swap-removed (raw: `if (*param_1-1 == iVar4) iVar4 = iVar3`).
+- Workspace: 50 tests passing. BioClass regression: 282 frames @5fps, 56.3s.
+
 ## TICKET 010 CODED (2026-10-07 late) — double buffer + TickClock + headless PNG
 - framebuf::DoubleBuffer = gDressed (staging) + gFinal (visible), explicit
   promote() mirroring FUN_1030_0ed2 / "Copy_gFinal_To_Window" (FUN_1030_1e95);
@@ -70,7 +85,8 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 | 008| hwh-logic-token-tree     | coded        | 3/3 token tests; acts/paras/SubStrings verified on demo+bioclass; frozen keygen ported w/ oracle vectors (registration 4/4) |
 | 009| hwh-logic-opcodes        | coded        | dispatcher 2/2 tests: call order, WordReplace-at-speak (menete), empty-guard (Skip/Silence) |
 | 010| hwh-host-framebuffer   | coded        | DoubleBuffer gDressed/gFinal + promote; TickClock stepper/real(feature); png round-trip; 45 tests |
-| 011–016| render/time tickets  | planned      | next: 011 layers/z-sort/dirty-rects |
+| 011| hwh-host-layers        | coded        | 3 layers + stable z-sort + FUN_1020_0ca3 dirty rects (cap 100, verbatim err); 50 tests |
+| 012–016| sprites/fades/time   | planned      | next: 012 masked blit + spots + fades |
 | 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
 | 018–029| audio/tts/ui/cert    | planned      | engines (piper/espeak-ng) not installed on this machine yet |
 
