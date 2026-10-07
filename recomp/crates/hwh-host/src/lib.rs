@@ -3,12 +3,14 @@
 //! game logic needs flows through the `HostDispatch` trait (hwh-logic).
 
 pub mod clock;
+pub mod fade;
 pub mod framebuf;
 pub mod layers;
 pub mod player;
 pub mod text;
 
 pub use clock::TickClock;
+pub use fade::{FadeOutDims, Transition, TransitionEvent, TransitionPlayer};
 pub use framebuf::{DoubleBuffer, Frame};
 pub use layers::{DirtyRects, Layer, Rect, SceneLayers, TOO_MANY_RECTS};
 pub use player::Player;

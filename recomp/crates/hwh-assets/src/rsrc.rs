@@ -20,6 +20,18 @@ pub struct Resource {
     pub data_len: usize,
 }
 
+/// Decode the name list entry at `name_offset` (relative to the map's name
+/// list start): u8 length + mac_roman bytes. Returns None if unset/invalid.
+pub fn decode_resource_name(res_map: &[u8], name_list_offset: usize, name_offset: u16) -> Option<String> {
+    if name_offset == 0xFFFF {
+        return None;
+    }
+    let base = name_list_offset + name_offset as usize;
+    let len = *res_map.get(base)? as usize;
+    let bytes = res_map.get(base + 1..base + 1 + len)?;
+    Some(crate::mac_roman::decode(bytes))
+}
+
 /// Parse the resource map of a .RF file, returning all resources.
 pub fn parse_resource_map(data: &[u8]) -> Result<Vec<Resource>, String> {
     if data.len() < 256 {
@@ -177,6 +189,14 @@ impl ResourceLibrary {
             return None;
         }
         Some((path.as_path(), &data[start..end]))
+    }
+
+    /// Decoded name-table name of a resource (empty string if unset).
+    pub fn resource_name(&self, type_code: &[u8; 4], id: i16) -> Option<String> {
+        let key = (String::from_utf8_lossy(type_code).into_owned(), id);
+        let &ri = self.index.get(&key)?;
+        let (_, res) = &self.resources[ri];
+        Some(res.name.clone())
     }
 
     /// All resources of a given type across forks, sorted by id.

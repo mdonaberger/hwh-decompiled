@@ -9,7 +9,7 @@
 use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
-use hwh_assets::{Im08Image, Palette256, ResourceLibrary};
+use hwh_assets::{Im08Image, Palette256, ResourceLibrary, SpotRegistry};
 
 /// Theater canvas, measured from the original's playback: 640x455 guest px
 /// (scene viewport ~502x252 at (72,30); caption band below).
@@ -53,6 +53,8 @@ pub struct Player<'a> {
     /// Three offscreen layers (background / actor / text) per ticket 011
     /// (`FUN_1020_10c9`); flattened onto gDressed each render.
     pub layers: SceneLayers,
+    /// Spot registry of the current background (ticket 012; FindSpot_1 path).
+    pub spots: Option<SpotRegistry>,
     pub bg_id: Option<i16>,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
@@ -96,6 +98,7 @@ impl<'a> Player<'a> {
             viewport_rows: (0, 250),
             buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
             layers: SceneLayers::new(STAGE_W, STAGE_H, 255), // 255 = transparent
+            spots: None,
             bg_id: None,
             bg: None,
             actors: Vec::new(),
@@ -159,6 +162,13 @@ impl<'a> Player<'a> {
     pub fn set_bg_id(&mut self, id: i16) {
         self.bg_id = Some(id);
         self.bg = self.lib.im08(b"Im08", id);
+        // LoadSpotList: the background's spt# resource drives the spot registry.
+        self.spots = self.lib.spots(id);
+    }
+
+    /// FindSpot_1: look up a spot by name on the current background.
+    pub fn find_spot(&self, name: &str) -> Option<&hwh_assets::Spot> {
+        self.spots.as_ref()?.find(name)
     }
 
     /// Render the current state: dress the three layers (background →
@@ -209,15 +219,16 @@ impl<'a> Player<'a> {
             let Some(id) = self.idle_sprite(a.body) else { continue };
             let Some(data) = self.lib.resource(b"Im08", id) else { continue };
             let Some(spr) = hwh_assets::im08::decode(data) else { continue };
-            // feet at (x, y): place bottom-center
-            let dx = a.x - spr.width as i32 / 2;
-            let dy = a.y - spr.height as i32;
-            self.layers.actor.buffer.blit(&spr, (dx, dy), spr.width, spr.height);
+            // Masked draw (FUN_10f0_3e52): anchor = feet point (a.x, a.y);
+            // bitmap top-left = anchor - (anchor_x, anchor_y).
+            self.layers.actor.buffer.blit_masked(&spr, (a.x, a.y), spr.width, spr.height);
+            let dx = (a.x - spr.anchor_x as i32).max(0);
+            let dy = (a.y - spr.anchor_y as i32).max(0);
             let _ = self.layers.actor.dirty.add(
                 1000 + i as i32,
                 Rect {
-                    x: dx.max(0) as u32,
-                    y: dy.max(0) as u32,
+                    x: dx as u32,
+                    y: dy as u32,
                     w: spr.width as u32,
                     h: spr.height as u32,
                 },

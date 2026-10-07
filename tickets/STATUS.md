@@ -2,6 +2,25 @@
 
 phase: build        # plan | build | review | fix | done
 
+## TICKET 012 CODED (2026-10-07 late) — masked blit + spots + transitions
+- framebuf::blit_masked: QD-region mask as clip + anchor (anchor_x,anchor_y)
+  = feet/registration point; top-left = anchor - (anchor_x,anchor_y) (seg 10f0
+  FUN_10f0_3e52 semantics; region.rs QdRegion::contains). Player actors now
+  blit via blit_masked (anchor-based placement replaces the old center-bottom).
+- hwh-assets/spot.rs: Spot decode (10-byte record: u16be 0x000A size const,
+  4× i16be coords — VERIFIED against MAIN.RF: spot 0 = (132,260),(132,260)).
+  Names come from the fork name table ("StageLeftSpot" etc.; name-table read
+  confirmed: my earlier nameOff math was off by the base — names are like
+  'StageLeftSpot','BelowStageSpot','RightOfStageSpot','ScreenSpot','DropRegionSpot').
+  spt# format VERIFIED: u8 count + u8 pad + count×u16be ids (spt#0 lists 0-9).
+  ResourceLibrary::spots(id) builds SpotRegistry; Player::find_spot = FindSpot_1.
+- hwh-host/fade.rs: seg-1028 transitions decoded — 14fa = begin (stamps
+  state 0x6e 'n'), 155f = fade-in (host vtable speech-wave rebuild, NO
+  palette ramp), 15fe = fade-out (FUN_10f8_064a full-frame present of the
+  scene dims DAT_11c0_4f48/4f4a). Modelled as TransitionPlayer recording the
+  call sequence; palette untouched (matches raw: no clut mutation in 1028).
+- Workspace: 57 tests passing (was 50; +4 spot, +2 fade, +1 blit_masked).
+
 ## TICKET 011 CODED (2026-10-07 late) — layers + z-sort + dirty rects
 - hwh-host/src/layers.rs: SceneLayers (background/actor/text, each with own
   Frame + DirtyRects, per FUN_1020_10c9); flatten_into = bg→actor→text.
@@ -86,7 +105,9 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 | 009| hwh-logic-opcodes        | coded        | dispatcher 2/2 tests: call order, WordReplace-at-speak (menete), empty-guard (Skip/Silence) |
 | 010| hwh-host-framebuffer   | coded        | DoubleBuffer gDressed/gFinal + promote; TickClock stepper/real(feature); png round-trip; 45 tests |
 | 011| hwh-host-layers        | coded        | 3 layers + stable z-sort + FUN_1020_0ca3 dirty rects (cap 100, verbatim err); 50 tests |
-| 012–016| sprites/fades/time   | planned      | next: 012 masked blit + spots + fades |
+| 012| hwh-host-sprites-fades | coded        | blit_masked (QD clip + anchor), Spot/SpotRegistry (spt#+spot verified), TransitionPlayer; 57 tests |
+| 013| font-text-engine       | blocked-user  | committed font.bin is CORRUPT (see discrepancy note); need spaced specimen or 1:1 shot |
+| 014–016| tick-queue/animation | planned      | next: 014 TickQueue (FUN_1120_0833/0fe6) |
 | 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
 | 018–029| audio/tts/ui/cert    | planned      | engines (piper/espeak-ng) not installed on this machine yet |
 

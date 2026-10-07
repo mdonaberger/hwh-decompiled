@@ -46,6 +46,48 @@ impl Frame {
         self.blit_indices(pixels, stride, sw, sh, dest, scale_w, scale_h);
     }
 
+    /// Masked blit (ticket 012): like [`blit`] but also clipped by the
+    /// sprite's QuickDraw region mask — `FUN_10f0_3e52` treats the mask as a
+    /// clip ("Region-based clipping" in seg 10f0; tight to the silhouette,
+    /// so when the mask is absent index-255 transparency is the whole story).
+    /// Anchor semantics: the sprite's (anchor_x, anchor_y) mark the
+    /// feet/registration point; `dest` is that point, so the bitmap's
+    /// top-left lands at `dest - (anchor_x, anchor_y)`.
+    pub fn blit_masked(
+        &mut self,
+        sprite: &hwh_assets::Im08Image,
+        anchor: (i32, i32),
+        scale_w: u32,
+        scale_h: u32,
+    ) {
+        let sw = sprite.width as i32;
+        let sh = sprite.height as i32;
+        if sw == 0 || sh == 0 || scale_w == 0 || scale_h == 0 {
+            return;
+        }
+        let dw = scale_w as i32;
+        let dh = scale_h as i32;
+        // top-left of the scaled bitmap
+        let ax = anchor.0 - sprite.anchor_x as i32 * dw / sw;
+        let ay = anchor.1 - sprite.anchor_y as i32 * dh / sh;
+        for dy in 0..dh {
+            let sy = dy * sh / dh;
+            for dx in 0..dw {
+                let sx = dx * sw / dw;
+                if let Some(mask) = &sprite.mask {
+                    if !mask.contains(sx as u16, sy as u16) {
+                        continue;
+                    }
+                }
+                let idx = sprite.pixels[sy as usize * sprite.width as usize + sx as usize];
+                if idx == 255 {
+                    continue;
+                }
+                self.set(ax + dx, ay + dy, idx);
+            }
+        }
+    }
+
     /// Blit raw index rows (skip 255) — accepts any source framebuffer.
     pub fn blit_frame(
         &mut self,
@@ -217,5 +259,33 @@ mod tests {
         db.promote();
         assert_eq!(db.final_frame.pixels[0], 5);
         assert_eq!(db.dressed.pixels[0], 5); // dressed retains its content
+    }
+
+    #[test]
+    fn blit_masked_honors_region_and_anchor() {
+        use hwh_assets::region::QdRegion;
+        // 4x4 sprite, all index 1, but mask keeps only column band x=1..3 on row 0
+        let mask_words = [0u16, 1, 3, 0x7FFF, 0x7FFF];
+        let mask_data: Vec<u8> = mask_words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let mask = QdRegion::parse(&mask_data).unwrap();
+        let s = Im08Image {
+            width: 4,
+            height: 1,
+            anchor_x: 2,
+            anchor_y: 1,
+            pixels: vec![1; 4],
+            row_bytes: 4,
+            transparent_index: Some(255),
+            mask: Some(mask),
+        };
+        let mut f = Frame::new(8, 4, 0);
+        // anchor at (4,2): top-left = (4 - 2*4/4, 2 - 1*1/1) = (2,1)
+        f.blit_masked(&s, (4, 2), 4, 1);
+        // mask keeps sprite x=1..3 on row 0, so canvas x = 2+1=3 .. 2+2=4
+        assert_eq!(f.pixels[1 * 8 + 3], 1); // x=1 in span
+        assert_eq!(f.pixels[1 * 8 + 4], 1); // x=2 in span
+        assert_eq!(f.pixels[1 * 8 + 2], 0); // x=0 masked out, untouched
+        assert_eq!(f.pixels[1 * 8 + 5], 0); // x=3 masked out (span end exclusive), untouched
+        assert_eq!(f.pixels[0], 0); // row above untouched
     }
 }
