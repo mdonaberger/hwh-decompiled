@@ -1,0 +1,60 @@
+{
+  "source": "Screen Recording 2026-10-06 at 11.08.15 PM.mov (240fps, 2064x1640, no audio)",
+  "playback_segment": {
+    "start_s": 111.0,
+    "end_s": 149.0,
+    "fps": 30,
+    "frames": 1141
+  },
+  "game_window_rect": [
+    712,
+    390,
+    2000,
+    1330
+  ],
+  "stage_rect": [
+    845,
+    455,
+    1875,
+    965
+  ],
+  "captions": [
+    {
+      "text": "Hello!",
+      "start_s": 122.83,
+      "end_s": 123.93,
+      "dur_s": 1.1
+    },
+    {
+      "text": "Why hello there.",
+      "start_s": 123.97,
+      "end_s": 125.47,
+      "dur_s": 1.5
+    },
+    {
+      "text": "Mama mia!",
+      "start_s": 130.83,
+      "end_s": 132.23,
+      "dur_s": 1.4
+    },
+    {
+      "text": "Maybe if I used an acoustic guitar instead of my boogie board at work,",
+      "start_s": 136.27,
+      "end_s": 142.8,
+      "dur_s": 6.53
+    },
+    {
+      "text": "You are so sweet (pos: right band, green)",
+      "approx_s": 115.0
+    },
+    {
+      "text": "Melody, I am not as smart, pretty, or coordinated as Mabel Pabel.",
+      "approx_s": 140.0
+    }
+  ],
+  "notes": [
+    "Captions render centered in the black band below the stage; at least two anchor positions observed.",
+    "Caption durations = original engine speech durations (duration-LUT seed data).",
+    "Actors animate (pose changes) across 30fps frames; game tick ~= 30Hz confirmed visually."
+  ]
+}

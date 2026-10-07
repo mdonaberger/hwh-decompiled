@@ -1,0 +1,6 @@
+name = "bioclass.hhi"
+source = "../bioclass.hhi"
+fps = "10"
+ticks = "1648"
+tick_rate = "30"
+stage = "640x320"

@@ -1,0 +1,6 @@
+name = "demo.hhi"
+source = "../demo.hhi"
+fps = "10"
+ticks = "775"
+tick_rate = "30"
+stage = "640x320"

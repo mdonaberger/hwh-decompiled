@@ -1,0 +1,143 @@
+//! Parsed `.hhi` play model.
+//!
+//! Mirrors the original engine's view of a play (MAIN16.DLL segs 1148/1158/
+//! 11c0): a header, cast definitions, chunk bodies with inline `<< >>`
+//! commands, and Map slot indexes that point into the chunk bodies by byte
+//! offset. See `../../HHI_FORMAT.md` for the format spec.
+
+/// `Header:` fields, in template order
+/// (`Header: %hd %ld %ld %hd %hd %hd %hd %hd %hd`).
+///
+/// Known fields (HHI_FORMAT.md): 0=version (110), 1=totalLength, 2=chunkLength,
+/// 3=sceneId, 4=reserved, 5=numChars, 6=flag. Fields 7–8 exist in the template;
+/// observed files carry `0 0`.
+#[derive(Clone, Debug)]
+pub struct Header {
+    pub fields: [i32; 9],
+    /// Raw bytes between the last numeric field and end-of-line (the
+    /// 0xF1-filled padding block). Preserved for round-trip fidelity — the
+    /// engine's Map byte offsets depend on the exact on-disk layout.
+    pub padding: Vec<u8>,
+}
+
+impl Header {
+    pub fn version(&self) -> i32 {
+        self.fields[0]
+    }
+    pub fn total_length(&self) -> i32 {
+        self.fields[1]
+    }
+    pub fn chunk_length(&self) -> i32 {
+        self.fields[2]
+    }
+    pub fn scene_id(&self) -> i32 {
+        self.fields[3]
+    }
+    pub fn num_chars(&self) -> i32 {
+        self.fields[5]
+    }
+}
+
+/// A `Char:` cast definition.
+///
+/// `Char: <slot> <displayId> <Name\0> <gender> <bodyType> <voiceType>
+///        <poseGroup> <reserved> <costume>` — name is null-terminated with
+/// `\s` = escaped space; character 0 is always the Narrator.
+#[derive(Clone, Debug)]
+pub struct CharDef {
+    pub slot: i32,
+    pub display_id: String,
+    /// Name with escape sequences intact (`Gus\0`).
+    pub raw_name: String,
+    /// Name with `\s` → space applied, terminator stripped.
+    pub name: String,
+    /// 1 = male, 2 = female.
+    pub gender: u32,
+    /// Selects the Im08 sprite range (actor resource-ID scheme).
+    pub body_type: u32,
+    /// TTS voice profile 1–10.
+    pub voice_type: u32,
+    pub pose_group: u32,
+    pub reserved: u32,
+    pub costume: u32,
+}
+
+/// One inline `<< opcode args >>` command from a chunk body.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    Shot { fields: Vec<i32> },                    // 18
+    Title { style: i32, text: String },           // 9
+    Sound { resource_id: i32 },                   // 5
+    Speak { char_id: i32 },                       // 7 — following text belongs to this speaker
+    WordReplace { surface: String, replacement: String }, // 17
+    Pose { char_id: i32, pose: i32 },             // 1
+    Mood { char_id: i32, mood: i32 },             // 2
+    MoveTo { char_id: i32, x: i32, y: i32 },      // 3
+    Facing { char_id: i32, facing: i32 },         // 4
+    Beat { beat: i32 },                           // 13
+    Animate { char_id: i32, dx: i32, dy: i32, mode: i32 }, // 15
+    Visibility { char_id: i32, state: i32 },      // 16
+    Action { char_id: i32, count: i32 },          // 19
+    Unknown { opcode: i32, args: Vec<i32> },
+}
+
+/// A command plus the free text that follows it (the spoken line / narration).
+pub type CuedCommand = (Command, Option<String>);
+
+/// A `Chunk: N` body: free text with inline commands.
+#[derive(Clone, Debug)]
+pub struct Chunk {
+    pub index: i32,
+    /// Byte offset of the body's first byte in the source file — Map slot
+    /// offsets index from here.
+    pub body_offset: usize,
+    /// Byte length of the body.
+    pub body_len: usize,
+    pub commands: Vec<CuedCommand>,
+}
+
+/// A `Map:` slot (`<<offset length charId slotType>>`).
+///
+/// **`offset`/`length` are ABSOLUTE spans into the RAW play buffer** (byte 0 =
+/// 'H' of "Header:") — see parse.rs module docs for the resolved semantics.
+/// slotType: 1 = `Char:` definition line, 2 = act/script region,
+/// 4 = nested `Map:` line or sentinel (offset −1, length ≈ chunkLength).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapSlot {
+    pub offset: i32,
+    pub length: i32,
+    pub char_id: i32,
+    pub slot_type: i32,
+}
+
+/// A `Map:` section: its slots plus the section's line offset (normalized
+/// coordinates). The Map↔chunk-body pairing is NOT uniform across files —
+/// demo.hhi puts the Map *after* its `Chunk:` body; bioclass.hhi has a Map
+/// right after the cast, a second Map before an explicit `Chunk: 0` line, and
+/// a first body with NO Chunk header (see parse.rs "Open question"). The
+/// loader (ticket 008) resolves pairing from the seg 11c0 decomp.
+#[derive(Clone, Debug)]
+pub struct MapSection {
+    /// Byte offset of the `Map:` line start (normalized coordinates).
+    pub line_offset: usize,
+    pub slots: Vec<MapSlot>,
+}
+
+/// A fully parsed play.
+#[derive(Clone, Debug)]
+pub struct Play {
+    pub header: Header,
+    pub chars: Vec<CharDef>,
+    pub chunks: Vec<Chunk>,
+    /// All Map slots in file order (flattened across sections).
+    pub map: Vec<MapSlot>,
+    /// Map sections with their positions (for loader-level pairing).
+    pub map_sections: Vec<MapSection>,
+}
+
+impl Play {
+    /// Cast member by slot (0 = Narrator).
+    pub fn char_by_slot(&self, slot: i32) -> Option<&CharDef> {
+        self.chars.iter().find(|c| c.slot == slot)
+    }
+}

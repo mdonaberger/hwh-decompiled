@@ -1,0 +1,9 @@
+//! hwh-host — the engine host port: framebuffer, layers, tick queue,
+//! animation, movement, text, audio. Mirrors HH16.EXE's role; everything the
+//! game logic needs flows through the `HostDispatch` trait (hwh-logic).
+
+pub mod framebuf;
+pub mod player;
+
+pub use framebuf::Frame;
+pub use player::Player;

@@ -1,0 +1,103 @@
+{
+  "play": "bioclass.hhi",
+  "source": "Screen Recording 2026-10-07 at 10.41.07 AM.mov (1308x978, 123s, WITH game audio)",
+  "playback_start_s": 13.23,
+  "segments": [
+    {
+      "text": "Today was the day that Susan had been dreading all year.",
+      "start": 13.23,
+      "end": 16.97,
+      "dur": 3.74
+    },
+    {
+      "text": "They were supposed to dissect frogs in her biology class.",
+      "start": 17.03,
+      "end": 21.17,
+      "dur": 4.14
+    },
+    {
+      "text": "However,",
+      "start": 21.27,
+      "end": 22.0,
+      "dur": 0.73
+    },
+    {
+      "text": "Susan is an animal lover and believes that she should not have to",
+      "start": 22.33,
+      "end": 25.53,
+      "dur": 3.2
+    },
+    {
+      "text": "participate. Not only that, but she faints at the first sight of blood!",
+      "start": 25.77,
+      "end": 30.83,
+      "dur": 5.06
+    },
+    {
+      "text": "Unfortunately for her, this counted as 20% of their final grade,",
+      "start": 31.87,
+      "end": 36.6,
+      "dur": 4.73
+    },
+    {
+      "text": "and with a C minus in the class, she cannot afford to take a zero.",
+      "start": 36.63,
+      "end": 40.7,
+      "dur": 4.07
+    },
+    {
+      "text": "So Susan,",
+      "start": 45.5,
+      "end": 46.43,
+      "dur": 0.93
+    },
+    {
+      "text": "are you ready to cut up Mr. Froggie?",
+      "start": 46.43,
+      "end": 48.57,
+      "dur": 2.14
+    },
+    {
+      "text": "Very funny Gary.",
+      "start": 50.63,
+      "end": 52.2,
+      "dur": 1.57
+    },
+    {
+      "text": "Not only do I think its wrong to kill these innocent animals just so I can get a real-live look at their insides,",
+      "start": 52.27,
+      "end": 58.83,
+      "dur": 6.56
+    },
+    {
+      "text": "I'm probably going to pass out or throw up before I make the first cut.",
+      "start": 58.93,
+      "end": 63.7,
+      "dur": 4.77
+    },
+    {
+      "text": "I hate to say I told you so, but....",
+      "start": 64.43,
+      "end": 67.63,
+      "dur": 3.2
+    },
+    {
+      "text": "if you had worked a little harder in this class up until now,",
+      "start": 68.9,
+      "end": 72.57,
+      "dur": 3.67
+    },
+    {
+      "text": "you could stand by your beliefs and take the F.",
+      "start": 72.57,
+      "end": null,
+      "dur": null
+    }
+  ],
+  "notes": [
+    "Long captions SCROLL horizontally (marquee) \u2014 sub-lines were merged into segments.",
+    "Gap 40.70-45.50 = on-screen action (no captions). Gap 48.57-50.63 = laugh beat.",
+    "Last segment truncated at video end.",
+    "audio.wav = the original's game audio (Speech Manager voices), 22050Hz mono extract."
+  ]
+}

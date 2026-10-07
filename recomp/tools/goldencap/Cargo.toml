@@ -1,0 +1,5 @@
+[package]
+name = "goldencap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

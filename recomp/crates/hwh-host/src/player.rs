@@ -1,0 +1,236 @@
+//! ScenePlayer — the headless playback engine (tickets 010/011/014/018 core).
+//!
+//! Implements `HostDispatch` against a 640x320 indexed stage: shot changes
+//! swap the background, actors composite by z-order, sound cues schedule
+//! clips into an offline 22 kHz mixdown, speech records caption events.
+//! Timing is a deterministic tick stepper (30 ticks/sec, the WM_TIMER rate,
+//! `FUN_1098_015b`) — no wall clock anywhere.
+
+use crate::framebuf::Frame;
+use hwh_assets::{Im08Image, Palette256, ResourceLibrary};
+
+pub const STAGE_W: u32 = 640;
+pub const STAGE_H: u32 = 320;
+pub const TICKS_PER_SEC: u32 = 30;
+pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
+
+/// An actor on stage.
+pub struct StageActor {
+    pub char_id: i32,
+    pub body: u32,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub visible: bool,
+    pub pose: i32,
+}
+
+/// A caption currently displayed (speech text placeholder band until the
+/// glyph atlas lands — ticket 013).
+pub struct Caption {
+    pub char_id: i32,
+    pub text: String,
+    pub start_tick: u64,
+}
+
+pub struct Player<'a> {
+    pub lib: &'a ResourceLibrary,
+    pub pal: Palette256,
+    pub frame: Frame,
+    pub bg_id: Option<i16>,
+    pub bg: Option<Im08Image>,
+    pub actors: Vec<StageActor>,
+    pub caption: Option<Caption>,
+    pub tick: u64,
+    /// Offline mixdown, 22050 Hz mono s16le.
+    pub mix: Vec<i16>,
+    pub events: Vec<(u64, String)>,
+}
+
+impl<'a> Player<'a> {
+    pub fn new(lib: &'a ResourceLibrary, pal: Palette256) -> Self {
+        Player {
+            lib,
+            pal,
+            frame: Frame::new(STAGE_W, STAGE_H, 255),
+            bg_id: None,
+            bg: None,
+            actors: Vec::new(),
+            caption: None,
+            tick: 0,
+            mix: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
+    pub fn log(&mut self, msg: &str) {
+        self.events.push((self.tick, msg.to_string()));
+    }
+
+    /// Advance one tick: pad the mixdown to the tick's sample position.
+    pub fn step(&mut self) {
+        self.tick += 1;
+        let target = self.tick as usize * SAMPLES_PER_TICK;
+        if self.mix.len() < target {
+            self.mix.resize(target, 0);
+        }
+    }
+
+    /// Extend the mix with a decoded `snd ` clip at the current position.
+    pub fn play_snd(&mut self, id: i16) {
+        let Some(pcm) = self.lib.snd(id) else {
+            self.log(&format!("sound {id} MISSING"));
+            return;
+        };
+        let target = self.tick as usize * SAMPLES_PER_TICK;
+        if self.mix.len() < target {
+            self.mix.resize(target, 0);
+        }
+        // snd resources are big-endian 16-bit; snd::decode already byte-swapped
+        // to LE pairs — reinterpret.
+        let n = pcm.samples.len() / 2;
+        for i in 0..n {
+            let s = i16::from_le_bytes([pcm.samples[2 * i], pcm.samples[2 * i + 1]]);
+            let pos = target + i;
+            if pos < self.mix.len() {
+                // saturating add (no clip stacking distortion)
+                self.mix[pos] = self.mix[pos].saturating_add(s);
+            } else {
+                self.mix.push(s);
+            }
+        }
+        self.log(&format!("sound_play {id} ({} frames)", n));
+    }
+
+    /// Resolve a body number to its idle sprite Im08 id:
+    /// family prefix = body, pose 1, frame 02 (`{body}1{02}`).
+    pub fn idle_sprite(&self, body: u32) -> Option<i16> {
+        let id = body * 1000 + 102;
+        if self.lib.resource(b"Im08", id as i16).is_some() {
+            return Some(id as i16);
+        }
+        None
+    }
+
+    /// Render the current state into the framebuffer (bg → actors by z → caption).
+    pub fn render(&mut self) {
+        self.frame = Frame::new(STAGE_W, STAGE_H, 255);
+        if let Some(bg) = &self.bg {
+            self.frame.blit(bg, (0, 0), STAGE_W, STAGE_H);
+        }
+        let mut order: Vec<&StageActor> = self.actors.iter().collect();
+        order.sort_by_key(|a| a.z);
+        for a in order {
+            if !a.visible {
+                continue;
+            }
+            let Some(id) = self.idle_sprite(a.body) else { continue };
+            let Some(data) = self.lib.resource(b"Im08", id) else { continue };
+            let Some(spr) = hwh_assets::im08::decode(data) else { continue };
+            // feet at (x, y): place bottom-center
+            let dx = a.x - spr.width as i32 / 2;
+            let dy = a.y - spr.height as i32;
+            self.frame.blit(&spr, (dx, dy), spr.width, spr.height);
+        }
+        if let Some(cap) = &self.caption {
+            // Caption placeholder: bottom band whose width tracks text length.
+            let band_h = 34;
+            let band_w = (60 + cap.text.len().min(90) as u32 * 6).min(STAGE_W - 40);
+            let x0 = (STAGE_W - band_w) / 2;
+            let y0 = STAGE_H - band_h - 8;
+            for y in y0..y0 + band_h {
+                for x in x0..x0 + band_w {
+                    self.frame.set(x as i32, y as i32, 0);
+                }
+            }
+        }
+    }
+
+    /// Write the mixdown as a canonical 22 kHz mono s16 WAV.
+    pub fn write_wav(&self, path: &std::path::Path) -> std::io::Result<()> {
+        use std::io::Write;
+        let data = &self.mix;
+        let byte_len = (data.len() * 2) as u32;
+        let mut f = std::fs::File::create(path)?;
+        f.write_all(b"RIFF")?;
+        f.write_all(&(36 + byte_len).to_le_bytes())?;
+        f.write_all(b"WAVEfmt ")?;
+        f.write_all(&16u32.to_le_bytes())?;
+        f.write_all(&1u16.to_le_bytes())?; // PCM
+        f.write_all(&1u16.to_le_bytes())?; // mono
+        f.write_all(&22050u32.to_le_bytes())?;
+        f.write_all(&44100u32.to_le_bytes())?; // byte rate
+        f.write_all(&2u16.to_le_bytes())?; // block align
+        f.write_all(&16u16.to_le_bytes())?;
+        f.write_all(b"data")?;
+        f.write_all(&byte_len.to_le_bytes())?;
+        for s in data {
+            f.write_all(&s.to_le_bytes())?;
+        }
+        Ok(())
+    }
+}
+
+impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
+    fn pose(&mut self, char_id: i32, pose: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.pose = pose;
+        }
+        self.log(&format!("pose {char_id} {pose}"));
+    }
+    fn mood(&mut self, char_id: i32, mood: i32) {
+        self.log(&format!("mood {char_id} {mood}"));
+    }
+    fn move_to(&mut self, char_id: i32, x: i32, y: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.x = x;
+            a.y = y;
+        }
+        self.log(&format!("move {char_id} {x} {y}"));
+    }
+    fn face(&mut self, char_id: i32, facing: i32) {
+        self.log(&format!("face {char_id} {facing}"));
+    }
+    fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
+        self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
+    }
+    fn visibility(&mut self, char_id: i32, state: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.visible = state != 0;
+        }
+        self.log(&format!("visibility {char_id} {state}"));
+    }
+    fn action(&mut self, char_id: i32, count: i32) {
+        self.log(&format!("action {char_id} {count}"));
+    }
+    fn sound_play(&mut self, resource_id: i32) {
+        self.play_snd(resource_id as i16);
+    }
+    fn sound_stop(&mut self, _resource_id: i32) {
+        self.log("sound_stop");
+    }
+    fn sound_volume(&mut self, resource_id: i32, volume: i32) {
+        self.log(&format!("sound_volume {resource_id} {volume}"));
+    }
+    fn shot(&mut self, fields: &[i32]) {
+        self.log(&format!("shot {fields:?}"));
+    }
+    fn title(&mut self, style: i32, text: &str) {
+        self.log(&format!("title {style} {text:?}"));
+    }
+    fn beat(&mut self, beat: i32) {
+        self.log(&format!("beat {beat}"));
+    }
+    fn speak_start(&mut self, char_id: i32, text: &str) {
+        self.caption = Some(Caption {
+            char_id,
+            text: text.to_string(),
+            start_tick: self.tick,
+        });
+        self.log(&format!("speak_start {char_id} {text:?}"));
+    }
+    fn speak_stop(&mut self, char_id: i32) {
+        self.caption = None;
+        self.log(&format!("speak_stop {char_id}"));
+    }
+}

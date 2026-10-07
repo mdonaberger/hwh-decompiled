@@ -3,8 +3,11 @@
 .omc/
 .ruff_cache
 iso_extract/
-"disc contents/"
-"Hollywood High (1996)(Theatrix)[Mac-PC].iso"
-iso_extract/
+disc contents/
+Hollywood High (1996)(Theatrix)[Mac-PC].iso
 AGENTS.md
 .zcode/
+recomp/target/
+golden/
+*.sit
+.video_agent/

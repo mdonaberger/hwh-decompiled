@@ -1,0 +1,148 @@
+# Build Status
+
+phase: review       # plan | build | review | fix | done
+
+## Golden-source pivot (2026-10-06 late)
+User-recorded screen capture replaces QEMU-driven goldencap as the reference
+path (GUI automation hit: Energy Saver sleep, ADB delta scaling, one-client
+QMP contention). Recording: `~/Desktop/Screen Recording 2026-10-06 at
+11.08.15 PM.mov` (240fps, 2064x1640, 165s, no audio) → processed into
+`golden/macos9/sessions/user-recording-1108/` (contact sheet, 30fps playback
+segment = 1141 frames, keyframes, caption timeline + durations.json).
+VM now relaunched WITH audio: `-audiodev coreaudio,id=audio0 -device
+usb-audio,audiodev=audio0` (mac99 has no screamer in qemu 10.2; USB audio
+class driver works in OS 9.2). Future captures: user records video, QEMU
+wavcapture grabs guest audio in parallel (syntax: `wavcapture <audiodev>
+<file>` — v10.2 changed it).
+planner: GLM (current session)
+coder: GLM (collapsed loop per user "stay persistent" — dual-engine checkpoints skipped, artifacts still written)
+reviewer: GLM (self-review against tickets; see REVIEW.md)
+request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
+
+> NOTE: The dual-engine-build model-switch checkpoints are skipped for this run
+> (user directed continuous execution). All artifacts (STATUS.md, REVIEW.md,
+> per-ticket states) are still maintained so a different model can review later.
+
+## Tickets
+| #  | Slug                     | State        | Notes |
+|----|--------------------------|--------------|-------|
+| 001| workspace-scaffold       | coded        | cargo build/test clean; PROGRESS.md seeded |
+| 002| golden-capture-harness   | blocked      | qemu-system-x86_64 present but no Win98 SE image/media; blocks 013-capture, 017 golden diff, 028 |
+| 003| golden-diff-tool         | planned      | implementable without captures (unit tests only) |
+| 004| hwh-assets-rf-im08       | coded        | 10,842 images dims-verified vs extracted PNGs; sprite 1101 byte-exact fixture (39,780 B) |
+| 005| hwh-assets-palette-audio-text | coded   | palette byte-exact vs independent Python oracle; 915/915 WAVs content-match |
+| 006| unmain16-annotation      | planned      | reference-artifact ticket (src/ edit allowed) |
+| 007| hwh-hhi-parser           | coded        | 6/6 tests; Map semantics RESOLVED (see findings) |
+| 008| hwh-logic-token-tree     | coded        | 3/3 token tests; acts/paras/SubStrings verified on demo+bioclass; frozen keygen ported w/ oracle vectors (registration 4/4) |
+| 009| hwh-logic-opcodes        | coded        | dispatcher 2/2 tests: call order, WordReplace-at-speak (menete), empty-guard (Skip/Silence) |
+| 010–016| render/time tickets  | planned      | next: 010 framebuffer |
+| 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
+| 018–029| audio/tts/ui/cert    | planned      | engines (piper/espeak-ng) not installed on this machine yet |
+
+**Workspace: 38 tests passing, 0 failing.**
+
+## Font atlas (ticket 013) — in progress
+- tools/font_extract.py harvests caption glyphs from original-bioclass
+  frames: threshold yellow (r>140,g>130,b<140,|r-g|<60) in the band
+  (655:715, 330:1000), column-project with gap>=2, split wide boxes at
+  internal column minimum (1.7x median width), label by alignment with the
+  known transcriptions (lines.json × texts[]).
+- CURRENT: 25/52+ glyphs harvested from 2 perfectly-segmenting lines
+  (font/glyphs_partial.npz). Remaining capitals/digits need per-frame
+  harvesting across static-caption frames + DP alignment for touching
+  serif pairs. Text height 26px at 2x = 13px guest; caption yellow ≈
+  palette slot for the realized (200,200,80)-ish.
+
+## NEXT-UP (queued, well-scoped)
+- Ticket 013 font atlas: extract glyphs from original-bioclass frames
+  (yellow-on-black text, 2x scale, rows 21-46 of the band crop at
+  (330..1000, 655..715)); segmentation needs gap>=2 tuning + DP alignment
+  against the known transcriptions. Then framebuf::draw_text + caption
+  rendering in the original font (caption yellow = realized palette idx).
+- Theater canvas measured: 640x455 guest px (scene viewport ~502x252 at
+  ~(77,30), caption band below) — player constants need updating from the
+  640x320 assumption; stage/scene rects measured in
+  original-bioclass/durations.json notes.
+- Shot-op background mapping: find the classroom Im08 (SCENES2 2xx row) and
+  decode op-18 fields -> bg resource id (needs decomp seg 11c0 consumer).
+
+## GOLDEN CAPTURE ACQUIRED: BioClass original vs recomp (2026-10-07)
+- User recorded BioClass.hhi playing in the original Theater (3 videos; the
+  10:41 one = 123s WITH game audio). Processed into
+  golden/macos9/sessions/original-bioclass/ (3691 frames @30fps, audio.wav =
+  original Speech-Manager voices, durations.json + lut.tsv = 14 caption
+  segments with real durations).
+- DISCOVERIES: long captions SCROLL horizontally (marquee); captions render
+  at two anchor positions; act playback order = MAP-SECTION ORDER (bioclass
+  plays its narration act first although that region sits later in the
+  file — region-position order was wrong and is fixed in tokens.rs).
+- play_hhi now takes --lut (TSV dur<TAB>text, matched on first-3-words);
+  cue-debris filter added (region-boundary command splits no longer speak).
+- recomp-bioclass session: 550 frames, 54.9s, opens with the original's
+  narration, 0 debris speaks. Workspace: 38+ tests green.
+- KNOWN NEXT: some original captions render INSIDE the scene (second
+  anchor) — caption-anchored lines missing from the band-scan LUT; the
+  act-region boundary split needs the loader-faithful fix (decomp seg 11c0).
+
+## demo.hhi PLAYS END-TO-END (2026-10-07)
+- hwh-host/player.rs: ScenePlayer implements HostDispatch on a 640x320
+  indexed stage; deterministic 30tps tick stepper; sounds mix into an
+  offline 22kHz WAV; captions = placeholder bands (glyphs await atlas).
+- hwh-app/bin/play_hhi.rs: parse->compile->cast placement (body number ->
+  sprite family idle frame {body}1{02}) -> paras dispatch -> session output
+  (frames/ PNGs + audio.wav + events.jsonl + meta.toml).
+- RESULT: golden/macos9/sessions/recomp-demo-hhi/ — 259 frames, 775 ticks
+  (25.8s), 19 speaks, 14 sound cues (incl. opening music 1538 ~9.9s, phone
+  ring 804), title "Friends Forever?" — full pipeline
+  parse->compile->dispatch->render->mix WORKS ON A REAL RECORDED PLAY.
+- Speech timing currently heuristic (500ms+55ms/word). UNLOCKS WITH: an
+  original recording of demo.hhi playing (user records video; QEMU
+  wavcapture grabs guest audio in parallel) -> caption-span durations
+  become the demo.hhi LUT -> goldendiff vs recomp session.
+
+## Video-oracle rendering milestone (continued session)
+- Golden recording processed: bg=Im08 350 (500x250), fg counter overlay=Im08
+  351 (421x232, transparent; anchor (90,25), bottom-anchored), actors =
+  13102 (green plaid jacket) + 11102 (punk) — sprite family prefix = cast
+  `body` number; families also contain eye/mouth overlays + GREEN SILHOUETTE
+  frames (drag highlight) + shot-preview thumbnails (92x46 w/ red border).
+- hwh-assets/pngenc.rs: std-only PNG writer (indexed + RGB). Found+fixed a
+  port bug via unit test: chunk data write was missing (44-byte outputs).
+- hwh-host/framebuf.rs: indexed Frame + nearest-scale masked blit (skip
+  index 255), 3 tests. render_scene bin composites bg->actors->fg and
+  reproduces the video's bathroom scene (see
+  golden/macos9/sessions/render + recomp/target/scene_view.png).
+- Video-pixel diff limits: the game rescales the 500x250 scene to a 640x320
+  stage (decomp sceneWidth/Height globals) and the window rescales again
+  into the 240fps capture; per-pixel metrics bottom out ~55% tol20 at best
+  alignment (868,468). Exact checks remain: decoder vs extracted PNGs
+  (byte-exact) + future recomp-vs-recomp runs. The video is the BEHAVIORAL
+  oracle (composition, placement, caption timing).
+
+## Environment findings (this machine)
+- cargo 1.96.0, qemu-system-x86_64 present; espeak-ng/piper NOT installed.
+- iso_extract/ + extracted/ present → asset/parser tickets fully verifiable.
+- the_exchange/ contains NO .hhi files (errored Archive content removed per
+  README) — corpus is demo.hhi + bioclass.hhi. Ticket 029 must pick another
+  third script or source one.
+
+## Key format discoveries (verified, cite before trusting)
+- **Map slots are ABSOLUTE (offset,length) spans into the RAW play buffer**
+  (byte 0 = 'H' of "Header:"). type 1 = Char: lines (span includes leading
+  \r\n); type 2 = act/script regions (demo [551..3047) ends exactly at
+  Header.totalLength; bioclass [566..3287) + [3524..6254)); type 4 = nested
+  Map line or -1 sentinel. Map position in-file is irrelevant (linear scan,
+  no fseek — main16_raw.c:24180/2836).
+- Cues precede their text: `<<7 6>><<5 804>>\rHello…` — text attaches to the
+  SOUND cue but belongs to the preceding Speak. op-17/op-2 cues sit EMBEDDED
+  mid-sentence; op-17 contributes its SURFACE to spoken text (replacement at
+  speak time, verified: "menete" replaces "minute ").
+- Textless `<<7>>` cues are legal (speaker handoffs); demo: 19 speaks/20
+  speaker paras/1 textless.
+- Im08 mask section = QuickDraw region DATA without the 10-byte rgnSize/bbox
+  header; all-LE u16 scanline spans `[y][x1 x2]…[0x7FFF]`. Header bytes 16–19
+  = mask_size + 10. Empty masks: c2_size == 0.
+- Header padding block = 0x00 + 93×0xF1 (94 bytes) on the Header line.
+- Speech completion is POLLED (voice+0x10 status/+0x14 done,
+  main16_raw.c:35035/35049) — NOT callback-driven; loader has no
+  SETTIMER/PEEKMESSAGE (host-driven via dispatch+0x364 frame callback).
