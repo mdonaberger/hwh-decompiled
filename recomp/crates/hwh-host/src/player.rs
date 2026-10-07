@@ -8,6 +8,7 @@
 
 use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
+use crate::queue::TickQueue;
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, ResourceLibrary, SpotRegistry};
 
@@ -63,6 +64,8 @@ pub struct Player<'a> {
     /// Offline mixdown, 22050 Hz mono s16le.
     pub mix: Vec<i16>,
     pub events: Vec<(u64, String)>,
+    /// Tick queue (ticket 014): scheduled callbacks fire each `step()`.
+    pub queue: TickQueue,
 }
 
 impl<'a> Player<'a> {
@@ -106,6 +109,7 @@ impl<'a> Player<'a> {
             tick: 0,
             mix: Vec::new(),
             events: Vec::new(),
+            queue: TickQueue::new(),
         }
     }
 
@@ -113,9 +117,16 @@ impl<'a> Player<'a> {
         self.events.push((self.tick, msg.to_string()));
     }
 
-    /// Advance one tick: pad the mixdown to the tick's sample position.
+    /// Advance one tick: process the tick queue (seg 1120 semantics — due
+    /// entries fire in insertion order; same-tick reschedules wait), then
+    /// pad the mixdown to the tick's sample position.
     pub fn step(&mut self) {
         self.tick += 1;
+        let tick = self.tick;
+        let fired = self.queue.process(tick, |_| {});
+        for id in fired {
+            self.log(&format!("timer_fire {id}"));
+        }
         let target = self.tick as usize * SAMPLES_PER_TICK;
         if self.mix.len() < target {
             self.mix.resize(target, 0);

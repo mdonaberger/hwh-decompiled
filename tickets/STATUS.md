@@ -2,6 +2,21 @@
 
 phase: build        # plan | build | review | fix | done
 
+## TICKET 014 CODED (2026-10-07 late) — TickQueue (seg 1120 semantics)
+- hwh-host/src/queue.rs: TickQueue. Semantics distilled from the raw:
+  slot-array allocator (0xfff8 block, 0xFFFFFFFF=free, FUN_1120_02ed
+  first-free-slot scan) + DOUBLY-LINKED tail insert (FUN_1120_0098) + unlink
+  (FUN_1120_00e6) + fire-stamp 0x9999999A (FUN_1120_0833). NET: entries fire
+  in INSERTION order within a tick; a handler scheduling at the same tick
+  lands behind the walk cursor → fires NEXT tick. Cancel = unlink before
+  fire (FUN_1120_0ddd, the speech-completion sync-timer cancel).
+- Seg-1128 event queue is the same linked-list pattern (BEGIN_*/END_* are
+  debug markers) — one mechanism, documented in queue.rs.
+- Player.step() now processes the queue each tick (insertion-order fire,
+  same-tick reschedule defers). 6 queue tests pin: tie order, same-tick
+  deferral, cancel-before-fire, empty tick, insertion-order-over-deadline.
+- Workspace: 63 tests passing (was 57; +6 queue).
+
 ## TICKET 012 CODED (2026-10-07 late) — masked blit + spots + transitions
 - framebuf::blit_masked: QD-region mask as clip + anchor (anchor_x,anchor_y)
   = feet/registration point; top-left = anchor - (anchor_x,anchor_y) (seg 10f0
@@ -107,7 +122,8 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 | 011| hwh-host-layers        | coded        | 3 layers + stable z-sort + FUN_1020_0ca3 dirty rects (cap 100, verbatim err); 50 tests |
 | 012| hwh-host-sprites-fades | coded        | blit_masked (QD clip + anchor), Spot/SpotRegistry (spt#+spot verified), TransitionPlayer; 57 tests |
 | 013| font-text-engine       | blocked-user  | committed font.bin is CORRUPT (see discrepancy note); need spaced specimen or 1:1 shot |
-| 014–016| tick-queue/animation | planned      | next: 014 TickQueue (FUN_1120_0833/0fe6) |
+| 014| tick-queue             | coded        | TickQueue: insertion-order fire, same-tick defer, cancel (FUN_1120_0833/0ddd); 63 tests |
+| 015–016| animation/movement | planned      | next: 015 animation records, 016 movement/actor state |
 | 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
 | 018–029| audio/tts/ui/cert    | planned      | engines (piper/espeak-ng) not installed on this machine yet |
 
