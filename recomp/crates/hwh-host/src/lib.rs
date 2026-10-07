@@ -4,6 +4,7 @@
 
 pub mod framebuf;
 pub mod player;
+pub mod text;
 
 pub use framebuf::Frame;
 pub use player::Player;

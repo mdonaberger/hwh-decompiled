@@ -7,10 +7,14 @@
 //! `FUN_1098_015b`) — no wall clock anywhere.
 
 use crate::framebuf::Frame;
+use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, ResourceLibrary};
 
+/// Theater canvas, measured from the original's playback: 640x455 guest px
+/// (scene viewport ~502x252 at (72,30); caption band below).
 pub const STAGE_W: u32 = 640;
-pub const STAGE_H: u32 = 320;
+pub const STAGE_H: u32 = 455;
+pub const SCENE_AT: (i32, i32) = (72, 30);
 pub const TICKS_PER_SEC: u32 = 30;
 pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
 
@@ -36,6 +40,8 @@ pub struct Caption {
 pub struct Player<'a> {
     pub lib: &'a ResourceLibrary,
     pub pal: Palette256,
+    pub font: Option<FontAtlas>,
+    pub caption_color: u8,
     pub frame: Frame,
     pub bg_id: Option<i16>,
     pub bg: Option<Im08Image>,
@@ -49,10 +55,34 @@ pub struct Player<'a> {
 
 impl<'a> Player<'a> {
     pub fn new(lib: &'a ResourceLibrary, pal: Palette256) -> Self {
+        // Palette indices: band = darkest entry; caption yellow = nearest to
+        // the measured caption RGB.
+        let mut black_idx = 0u8;
+        let mut best_lum = i32::MAX;
+        for (i, c) in pal.iter().enumerate() {
+            let lum = c.r as i32 * 2 + c.g as i32 * 3 + c.b as i32;
+            if lum < best_lum {
+                best_lum = lum;
+                black_idx = i as u8;
+            }
+        }
+        let mut caption_color = 0u8;
+        let mut best_d = i32::MAX;
+        for (i, c) in pal.iter().enumerate() {
+            let d = (c.r as i32 - 205).abs() * 2
+                + (c.g as i32 - 205).abs() * 3
+                + (c.b as i32 - 110).abs();
+            if d < best_d {
+                best_d = d;
+                caption_color = i as u8;
+            }
+        }
         Player {
             lib,
             pal,
-            frame: Frame::new(STAGE_W, STAGE_H, 255),
+            font: None,
+            caption_color,
+            frame: Frame::new(STAGE_W, STAGE_H, black_idx),
             bg_id: None,
             bg: None,
             actors: Vec::new(),
@@ -113,10 +143,15 @@ impl<'a> Player<'a> {
     }
 
     /// Render the current state into the framebuffer (bg → actors by z → caption).
+    pub fn set_bg_id(&mut self, id: i16) {
+        self.bg_id = Some(id);
+        self.bg = self.lib.im08(b"Im08", id);
+    }
+
     pub fn render(&mut self) {
-        self.frame = Frame::new(STAGE_W, STAGE_H, 255);
+        self.frame = Frame::new(STAGE_W, STAGE_H, 0);
         if let Some(bg) = &self.bg {
-            self.frame.blit(bg, (0, 0), STAGE_W, STAGE_H);
+            self.frame.blit(bg, SCENE_AT, bg.width, bg.height);
         }
         let mut order: Vec<&StageActor> = self.actors.iter().collect();
         order.sort_by_key(|a| a.z);
@@ -133,15 +168,10 @@ impl<'a> Player<'a> {
             self.frame.blit(&spr, (dx, dy), spr.width, spr.height);
         }
         if let Some(cap) = &self.caption {
-            // Caption placeholder: bottom band whose width tracks text length.
-            let band_h = 34;
-            let band_w = (60 + cap.text.len().min(90) as u32 * 6).min(STAGE_W - 40);
-            let x0 = (STAGE_W - band_w) / 2;
-            let y0 = STAGE_H - band_h - 8;
-            for y in y0..y0 + band_h {
-                for x in x0..x0 + band_w {
-                    self.frame.set(x as i32, y as i32, 0);
-                }
+            if let Some(font) = &self.font {
+                let w = font.text_width(&cap.text);
+                let x = (STAGE_W as i32 - w) / 2;
+                font.draw_text(&mut self.frame, x, 322, &cap.text, self.caption_color, 128);
             }
         }
     }

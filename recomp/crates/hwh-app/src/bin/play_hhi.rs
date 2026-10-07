@@ -27,6 +27,18 @@ fn main() {
         .unwrap_or(10);
     // Duration LUT: TSV of `dur_seconds \t text` (from a golden capture's
     // caption spans). Matched by normalized text prefix at speak time.
+    // Scene background + font: theater presentation.
+    let bg_id: i16 = args
+        .iter()
+        .position(|a| a == "--bg")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let font_path = args
+        .iter()
+        .position(|a| a == "--font")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
     let lut: Vec<(String, u64)> = args
         .iter()
         .position(|a| a == "--lut")
@@ -61,6 +73,19 @@ fn main() {
     );
 
     let mut player = Player::new(&lib, pal);
+    if let Some(fp) = &font_path {
+        match hwh_host::text::FontAtlas::load(fp) {
+            Ok(a) => {
+                println!("font: {} glyphs", a.len());
+                player.font = Some(a);
+            }
+            Err(e) => eprintln!("font load failed: {e}"),
+        }
+    }
+    if bg_id > 0 {
+        player.set_bg_id(bg_id);
+        player.log(&format!("bg Im08 {bg_id}"));
+    }
 
     // ── Cast placement: speakers in first-appearance order, spread on stage.
     // Baseline y: actors stand on the stage floor line (counter/spot level).
