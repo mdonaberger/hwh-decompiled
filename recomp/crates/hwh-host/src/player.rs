@@ -65,6 +65,10 @@ pub struct Player<'a> {
     /// True when the bg came from an explicit CLI override (matches the
     /// recorded scene); shot ops then leave it alone.
     pub bg_override: bool,
+    /// Foreground overlay (family+1, e.g. 601 front-desk) drawn over actors
+    /// at its Im08 anchor, composited on the background layer before the
+    /// camera crop. None = no overlay.
+    pub fg_overlay: Option<i16>,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
     pub caption: Option<Caption>,
@@ -113,6 +117,7 @@ impl<'a> Player<'a> {
             spots: None,
             bg_id: None,
             bg_override: false,
+            fg_overlay: None,
             bg: None,
             actors: Vec::new(),
             caption: None,
@@ -185,6 +190,13 @@ impl<'a> Player<'a> {
         self.bg = self.lib.im08(b"Im08", id);
         // LoadSpotList: the background's spt# resource drives the spot registry.
         self.spots = self.lib.spots(id);
+        // Foreground overlay = family+1 (601 for classroom 600) when present.
+        let fg = id + 1;
+        self.fg_overlay = if self.lib.resource(b"Im08", fg).is_some() {
+            Some(fg)
+        } else {
+            None
+        };
     }
 
     /// FindSpot_1: look up a spot by name on the current background.
@@ -266,6 +278,17 @@ impl<'a> Player<'a> {
                     h: spr.height as u32,
                 },
             );
+        }
+        // Foreground overlay (family+1, e.g. 601 front desk): draws OVER the
+        // actors at its Im08 anchor, onto the background layer (the overlay
+        // belongs to the scene, so the camera crop applies to it too).
+        if let Some(fg_id) = self.fg_overlay {
+            if let Some(data) = self.lib.resource(b"Im08", fg_id) {
+                if let Some(spr) = hwh_assets::im08::decode(data) {
+                    let anchor = (spr.anchor_x as i32, spr.anchor_y as i32);
+                    self.layers.background.buffer.blit_masked(&spr, anchor, spr.width, spr.height);
+                }
+            }
         }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {

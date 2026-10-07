@@ -2,6 +2,18 @@
 
 phase: build        # plan | build | review | fix | done
 
+## FG OVERLAY AUTO-LOAD (2026-10-07 night, cont.)
+- set_bg_id now auto-loads family+1 as the foreground overlay (601 for the
+  classroom = the front desk with frogs/books/microscope) drawn OVER the
+  actors at its Im08 anchor (11,165) onto the background layer (so the
+  camera crop applies).
+- BioClass side-by-side vs the original: scene MAE dropped 51.8 → 36.8;
+  the framing now matches (desk rows, books, microscope all aligned).
+  Remaining deltas: actor idle-frame choice (skin tone), precise camera
+  sub-pixel, caption anchor — all below the behavioral bar.
+- Demo regression: scenes render with their overlays (141 lab bench etc.).
+- 65 tests green.
+
 ## SHOT-OP DECODED (2026-10-07 night) — scene id → bg family; camera fit
 - Cue 18 field0 = SCENE ID (verified: demo 11/12/14/20 and bioclass 36 are
   all SCNE resource ids; SCNE[8:10] = 1500+id bg hint; real Im08 family =
