@@ -93,6 +93,13 @@ impl Frame {
         }
     }
 
+    /// Fill every pixel with `idx` (layer clear / band fill).
+    pub fn fill(&mut self, idx: u8) {
+        for p in self.pixels.iter_mut() {
+            *p = idx;
+        }
+    }
+
     /// Render to RGB bytes using `palette` (for PNG output / diffing).
     pub fn to_rgb(&self, palette: &Palette256) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.pixels.len() * 3);
@@ -103,6 +110,38 @@ impl Frame {
             out.push(c.b);
         }
         out
+    }
+}
+
+/// Double-buffer pair mirroring the original's `gDressed` (staging) and
+/// `gFinal` (visible) offscreen bitmaps (`FUN_1030_0ed2`, seg 1030;
+/// presentation string "Copy_gFinal_To_Window" in `FUN_1030_1e95`).
+/// All drawing happens on `dressed`; `promote()` is the explicit copy the
+/// original performs before the window blit.
+pub struct DoubleBuffer {
+    pub dressed: Frame,
+    pub final_frame: Frame,
+}
+
+impl DoubleBuffer {
+    pub fn new(width: u32, height: u32, fill: u8) -> DoubleBuffer {
+        DoubleBuffer {
+            dressed: Frame::new(width, height, fill),
+            final_frame: Frame::new(width, height, fill),
+        }
+    }
+
+    /// Copy gDressed -> gFinal (the original's BitBlt between the two
+    /// offscreen surfaces; WM_ERASEBKGND returns TRUE so the window is
+    /// never painted directly — `FUN_1030_1ee7`).
+    pub fn promote(&mut self) {
+        self.final_frame.pixels.copy_from_slice(&self.dressed.pixels);
+    }
+
+    /// Reset both buffers to `fill` (scene change).
+    pub fn clear(&mut self, fill: u8) {
+        self.dressed.fill(fill);
+        self.final_frame.fill(fill);
     }
 }
 
@@ -154,5 +193,29 @@ mod tests {
         assert_eq!(f.pixels[2 * 4 + 2], 7);
         assert_eq!(f.pixels[0], 0);
         // no panic, clipped silently
+    }
+
+    #[test]
+    fn promote_matches_single_composite_when_static() {
+        // Ticket 010 acceptance: dressing gDressed then promoting must equal
+        // compositing once directly — the double buffer must not alter bytes.
+        use super::DoubleBuffer;
+        let s = sprite(2, 2, |x, y| (x + 2 * y + 1) as u8);
+        let mut db = DoubleBuffer::new(4, 4, 0);
+        db.dressed.blit(&s, (1, 1), 2, 2);
+        db.promote();
+        let mut direct = Frame::new(4, 4, 0);
+        direct.blit(&s, (1, 1), 2, 2);
+        assert_eq!(db.final_frame.pixels, direct.pixels);
+    }
+
+    #[test]
+    fn promote_is_a_copy_not_a_move() {
+        use super::DoubleBuffer;
+        let mut db = DoubleBuffer::new(2, 2, 0);
+        db.dressed.set(0, 0, 5);
+        db.promote();
+        assert_eq!(db.final_frame.pixels[0], 5);
+        assert_eq!(db.dressed.pixels[0], 5); // dressed retains its content
     }
 }

@@ -180,7 +180,7 @@ fn main() {
                     if player.tick % frames_every as u64 == 0 {
                         player.render();
                         frame_events.push((player.tick, frames.len()));
-                        frames.push(player.frame.pixels.clone());
+                        frames.push(player.buffers.final_frame.pixels.clone());
                     }
                     player.step();
                 }
@@ -192,7 +192,7 @@ fn main() {
                     if player.tick % frames_every as u64 == 0 {
                         player.render();
                         frame_events.push((player.tick, frames.len()));
-                        frames.push(player.frame.pixels.clone());
+                        frames.push(player.buffers.final_frame.pixels.clone());
                     }
                     player.step();
                 }

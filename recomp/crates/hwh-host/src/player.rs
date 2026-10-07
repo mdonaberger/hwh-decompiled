@@ -6,7 +6,7 @@
 //! Timing is a deterministic tick stepper (30 ticks/sec, the WM_TIMER rate,
 //! `FUN_1098_015b`) — no wall clock anywhere.
 
-use crate::framebuf::Frame;
+use crate::framebuf::{DoubleBuffer, Frame};
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, ResourceLibrary};
 
@@ -46,7 +46,9 @@ pub struct Player<'a> {
     /// Scene viewport crop: rows [y0, y1) of the scene image, scaled to the
     /// viewport (empirical until the op-18 decoder lands; ticket 011).
     pub viewport_rows: (u32, u32),
-    pub frame: Frame,
+    /// gDressed staging surface + gFinal visible surface (ticket 010).
+    /// Frame dumps capture `buffers.final_frame` ("Copy_gFinal_To_Window").
+    pub buffers: DoubleBuffer,
     pub bg_id: Option<i16>,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
@@ -88,7 +90,7 @@ impl<'a> Player<'a> {
             caption_color,
             black_idx,
             viewport_rows: (0, 250),
-            frame: Frame::new(STAGE_W, STAGE_H, black_idx),
+            buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
             bg_id: None,
             bg: None,
             actors: Vec::new(),
@@ -154,8 +156,10 @@ impl<'a> Player<'a> {
         self.bg = self.lib.im08(b"Im08", id);
     }
 
+    /// Render the current state: dress gDressed (bg → actors by z →
+    /// caption), then promote to gFinal — the original's two-surface flow.
     pub fn render(&mut self) {
-        self.frame = Frame::new(STAGE_W, STAGE_H, self.black_idx);
+        self.buffers.dressed = Frame::new(STAGE_W, STAGE_H, self.black_idx);
         if let Some(bg) = &self.bg {
             // Viewport: crop scene rows per the shot framing, scale to the
             // 502x252 viewport at SCENE_AT. BioClass's framing shows the
@@ -169,7 +173,7 @@ impl<'a> Player<'a> {
                 height: (y1 - y0) as u32,
                 pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
             };
-            self.frame.blit_frame(&cropped, SCENE_AT, 502, 252);
+            self.buffers.dressed.blit_frame(&cropped, SCENE_AT, 502, 252);
         }
         let mut order: Vec<&StageActor> = self.actors.iter().collect();
         order.sort_by_key(|a| a.z);
@@ -183,15 +187,16 @@ impl<'a> Player<'a> {
             // feet at (x, y): place bottom-center
             let dx = a.x - spr.width as i32 / 2;
             let dy = a.y - spr.height as i32;
-            self.frame.blit(&spr, (dx, dy), spr.width, spr.height);
+            self.buffers.dressed.blit(&spr, (dx, dy), spr.width, spr.height);
         }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {
                 let w = font.text_width(&cap.text);
                 let x = (STAGE_W as i32 - w) / 2;
-                font.draw_text(&mut self.frame, x, 322, &cap.text, self.caption_color, 128);
+                font.draw_text(&mut self.buffers.dressed, x, 322, &cap.text, self.caption_color, 128);
             }
         }
+        self.buffers.promote();
     }
 
     /// Write the mixdown as a canonical 22 kHz mono s16 WAV.

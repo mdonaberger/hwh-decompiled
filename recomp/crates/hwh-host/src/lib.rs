@@ -2,9 +2,11 @@
 //! animation, movement, text, audio. Mirrors HH16.EXE's role; everything the
 //! game logic needs flows through the `HostDispatch` trait (hwh-logic).
 
+pub mod clock;
 pub mod framebuf;
 pub mod player;
 pub mod text;
 
-pub use framebuf::Frame;
+pub use clock::TickClock;
+pub use framebuf::{DoubleBuffer, Frame};
 pub use player::Player;

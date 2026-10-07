@@ -1,6 +1,40 @@
 # Build Status
 
-phase: review       # plan | build | review | fix | done
+phase: build        # plan | build | review | fix | done
+
+## TICKET 010 CODED (2026-10-07 late) — double buffer + TickClock + headless PNG
+- framebuf::DoubleBuffer = gDressed (staging) + gFinal (visible), explicit
+  promote() mirroring FUN_1030_0ed2 / "Copy_gFinal_To_Window" (FUN_1030_1e95);
+  WM_ERASEBKGND-TRUE semantics (window never painted directly).
+- clock::TickClock: Stepper (deterministic, default) + Real wall-clock adapter
+  behind `realtime` feature (off by default). TICK_HZ=30 cites FUN_1098_015b.
+  grep Instant::now in hwh-host hits ONLY the cfg(realtime) block — acceptance
+  criterion met.
+- pngenc::read_indexed added (stored-deflate decode) + round-trip test:
+  indices byte-exact.
+- Player.render now dresses gDressed then promotes; play_hhi dumps
+  buffers.final_frame. Headless demo.hhi run: 130 indexed PNGs, valid.
+- Workspace: 45 tests passing (was 40; +2 promote, +2 clock, +1 png round-trip).
+
+## FONT (ticket 013) — DISCREPANCY: committed font.bin is corrupt
+- User states the font is perfectly reproduced, but direct bitmap dumps of the
+  committed golden/.../font/font.bin show GARBLED glyphs (e.g. 'A','B','0','!'
+  are noise; lowercase are 1-2px slivers). The Rust loader (text.rs) parses the
+  same layout I dumped, so the render path shows the same noise.
+- Specimen re-harvest attempts (recomp/tools/font_extract/specimen.py): the
+  12.32.11 screenshot's two caption lines ARE the full ASCII specimen (line1
+  33..99, line2 100..108 — line2 boxes decode cleanly as de/fg/hij/kl), but
+  column-projection segmentation keeps merging/splitting at punctuation, and
+  hand-mapped boxes drift.
+- DECOMP FINDING: FUN_1018_1429 loads the caption font by NAME — "Monaco"
+  first, "Helvetica" fallback (seg 1018, scene_composition.cpp); FUN_1018_1bf0
+  pre-renders glyph bitmaps. BUT correlation tests: Monaco TTF IoU 0.21 — the
+  specimen is NOT Monaco (serifs visible on 'A'/'1'). The Monaco/Helvetica pair
+  is likely the editor UI font, not the Theater caption font.
+- NEXT for 013: ask user for a NEW specimen typed WITH SPACES between
+  characters (trivial segmentation), or a screenshot of the caption band at
+  1:1 window scale. Until then font.bin stays as-is (known-bad) and caption
+  fidelity is the only affected output.
 
 ## Golden-source pivot (2026-10-06 late)
 User-recorded screen capture replaces QEMU-driven goldencap as the reference
@@ -35,7 +69,8 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 | 007| hwh-hhi-parser           | coded        | 6/6 tests; Map semantics RESOLVED (see findings) |
 | 008| hwh-logic-token-tree     | coded        | 3/3 token tests; acts/paras/SubStrings verified on demo+bioclass; frozen keygen ported w/ oracle vectors (registration 4/4) |
 | 009| hwh-logic-opcodes        | coded        | dispatcher 2/2 tests: call order, WordReplace-at-speak (menete), empty-guard (Skip/Silence) |
-| 010–016| render/time tickets  | planned      | next: 010 framebuffer |
+| 010| hwh-host-framebuffer   | coded        | DoubleBuffer gDressed/gFinal + promote; TickClock stepper/real(feature); png round-trip; 45 tests |
+| 011–016| render/time tickets  | planned      | next: 011 layers/z-sort/dirty-rects |
 | 017| match-demo-hhi           | blocked-by 002 | needs golden capture |
 | 018–029| audio/tts/ui/cert    | planned      | engines (piper/espeak-ng) not installed on this machine yet |
 

@@ -105,8 +105,62 @@ pub fn write_rgb(path: &Path, pixels: &[u8], width: u32, height: u32) -> bool {
     w.flush().is_ok()
 }
 
-fn write_chunk<W: Write>(w: &mut W, chunk_type: &[u8; 4], data: &[u8]) {
-    let _ = w.write_all(&(data.len() as u32).to_be_bytes());
+/// Read back an 8-bit indexed PNG written by `write_indexed` (stored-
+/// deflate IDAT, filter byte 0 per row). Returns width, height, pixels.
+/// Used by golden-diff tooling to compare frame dumps exactly.
+pub fn read_indexed(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
+    let d = std::fs::read(path).ok()?;
+    if d.len() < 8 || d[..8] != PNG_SIGNATURE {
+        return None;
+    }
+    let mut pos = 8;
+    let mut width = 0u32;
+    let mut height = 0u32;
+    let mut idat = Vec::new();
+    while pos + 8 <= d.len() {
+        let len = u32::from_be_bytes([d[pos], d[pos + 1], d[pos + 2], d[pos + 3]]) as usize;
+        let ctype = [d[pos + 4], d[pos + 5], d[pos + 6], d[pos + 7]];
+        let data = &d[pos + 8..pos + 8 + len];
+        match &ctype {
+            b"IHDR" => {
+                width = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
+                height = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
+                if data[8] != 8 || data[9] != 3 {
+                    return None; // not 8-bit indexed
+                }
+            }
+            b"IDAT" => idat.extend_from_slice(data),
+            b"IEND" => break,
+            _ => {}
+        }
+        pos += 8 + len + 4;
+    }
+    // inflate stored blocks (skip 2-byte zlib header, stop at adler)
+    let mut raw = Vec::new();
+    let mut i = 2;
+    while i + 5 <= idat.len() {
+        let bfinal = idat[i] & 1;
+        let blen = (idat[i + 1] as usize) | ((idat[i + 2] as usize) << 8);
+        raw.extend_from_slice(&idat[i + 5..i + 5 + blen]);
+        i += 5 + blen;
+        if bfinal != 0 {
+            break;
+        }
+    }
+    // strip filter bytes (writer always emits filter 0)
+    let stride = width as usize;
+    let mut pixels = Vec::with_capacity(stride * height as usize);
+    for y in 0..height as usize {
+        let row = &raw[y * (stride + 1)..y * (stride + 1) + stride + 1];
+        if row[0] != 0 {
+            return None; // filtered row unsupported
+        }
+        pixels.extend_from_slice(&row[1..]);
+    }
+    Some((width, height, pixels))
+}
+
+fn write_chunk<W: Write>(w: &mut W, chunk_type: &[u8; 4], data: &[u8]) {    let _ = w.write_all(&(data.len() as u32).to_be_bytes());
     let _ = w.write_all(chunk_type);
     let _ = w.write_all(data);
     let crc = crc32(chunk_type, data);
@@ -196,5 +250,18 @@ mod tests {
         let len = std::fs::metadata(&path).unwrap().len();
         println!("wrote {} bytes", len);
         assert!(len > 100, "file suspiciously small: {}", len);
+    }
+
+    #[test]
+    fn indexed_png_roundtrips_indices() {
+        // Ticket 010 acceptance: PNG dump round-trips palette indices exactly.
+        let path = std::env::temp_dir().join("hwh_pngenc_indexed_test.png");
+        let (w, h) = (7u32, 5u32);
+        let px: Vec<u8> = (0..(w * h) as u32).map(|i| (i * 7 % 251) as u8).collect();
+        let pal = [crate::palette::Rgb { r: 0, g: 0, b: 0 }; 256];
+        assert!(write_indexed(&path, &px, w, h, &pal, None));
+        let (rw, rh, rpx) = read_indexed(&path).expect("read back");
+        assert_eq!((rw, rh), (w, h));
+        assert_eq!(rpx, px, "indices must round-trip byte-exact");
     }
 }

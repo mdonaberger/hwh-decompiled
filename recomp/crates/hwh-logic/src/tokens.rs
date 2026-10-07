@@ -72,7 +72,7 @@ impl SceneToken {
         // follows the Map sections, each section's type-2 slot naming its
         // act region). The original's region-position order here would put
         // the classroom dialog first, contradicting the recording.
-        let mut regions: Vec<SubString> = play
+        let regions: Vec<SubString> = play
             .map
             .iter()
             .filter(|s| s.slot_type == 2 && s.offset >= 0)
