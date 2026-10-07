@@ -41,6 +41,40 @@ impl Frame {
     ) {
         let sw = sprite.width as i32;
         let sh = sprite.height as i32;
+        let pixels = &sprite.pixels;
+        let stride = sprite.width as usize;
+        self.blit_indices(pixels, stride, sw, sh, dest, scale_w, scale_h);
+    }
+
+    /// Blit raw index rows (skip 255) — accepts any source framebuffer.
+    pub fn blit_frame(
+        &mut self,
+        src: &Frame,
+        dest: (i32, i32),
+        scale_w: u32,
+        scale_h: u32,
+    ) {
+        self.blit_indices(
+            &src.pixels,
+            src.width as usize,
+            src.width as i32,
+            src.height as i32,
+            dest,
+            scale_w,
+            scale_h,
+        );
+    }
+
+    fn blit_indices(
+        &mut self,
+        pixels: &[u8],
+        stride: usize,
+        sw: i32,
+        sh: i32,
+        dest: (i32, i32),
+        scale_w: u32,
+        scale_h: u32,
+    ) {
         let dw = scale_w as i32;
         let dh = scale_h as i32;
         if sw == 0 || sh == 0 || dw == 0 || dh == 0 {
@@ -50,7 +84,7 @@ impl Frame {
             let sy = dy * sh / dh;
             for dx in 0..dw {
                 let sx = dx * sw / dw;
-                let idx = sprite.pixels[sy as usize * sprite.width as usize + sx as usize];
+                let idx = pixels[sy as usize * stride + sx as usize];
                 if idx == 255 {
                     continue; // transparent background index
                 }

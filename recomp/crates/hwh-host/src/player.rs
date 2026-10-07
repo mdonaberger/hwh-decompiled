@@ -42,6 +42,10 @@ pub struct Player<'a> {
     pub pal: Palette256,
     pub font: Option<FontAtlas>,
     pub caption_color: u8,
+    pub black_idx: u8,
+    /// Scene viewport crop: rows [y0, y1) of the scene image, scaled to the
+    /// viewport (empirical until the op-18 decoder lands; ticket 011).
+    pub viewport_rows: (u32, u32),
     pub frame: Frame,
     pub bg_id: Option<i16>,
     pub bg: Option<Im08Image>,
@@ -82,6 +86,8 @@ impl<'a> Player<'a> {
             pal,
             font: None,
             caption_color,
+            black_idx,
+            viewport_rows: (0, 250),
             frame: Frame::new(STAGE_W, STAGE_H, black_idx),
             bg_id: None,
             bg: None,
@@ -149,9 +155,21 @@ impl<'a> Player<'a> {
     }
 
     pub fn render(&mut self) {
-        self.frame = Frame::new(STAGE_W, STAGE_H, 0);
+        self.frame = Frame::new(STAGE_W, STAGE_H, self.black_idx);
         if let Some(bg) = &self.bg {
-            self.frame.blit(bg, SCENE_AT, bg.width, bg.height);
+            // Viewport: crop scene rows per the shot framing, scale to the
+            // 502x252 viewport at SCENE_AT. BioClass's framing shows the
+            // scene without the front-desk rows (empirical; op-18 decode
+            // will derive this from the shot fields).
+            let (y0, y1) = self.viewport_rows;
+            let y0 = (y0 as usize).min(bg.height as usize);
+            let y1 = (y1 as usize).clamp(y0 + 1, bg.height as usize);
+            let cropped = Frame {
+                width: bg.width,
+                height: (y1 - y0) as u32,
+                pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
+            };
+            self.frame.blit_frame(&cropped, SCENE_AT, 502, 252);
         }
         let mut order: Vec<&StageActor> = self.actors.iter().collect();
         order.sort_by_key(|a| a.z);

@@ -27,6 +27,9 @@ fn main() {
         .unwrap_or(10);
     // Duration LUT: TSV of `dur_seconds \t text` (from a golden capture's
     // caption spans). Matched by normalized text prefix at speak time.
+    // --no-actors: pre-baked scenes (BioClass/Demo) carry their cast inside
+    // the background image; sprite placement is for user-built scenes.
+    let no_actors = args.iter().any(|a| a == "--no-actors");
     // Scene background + font: theater presentation.
     let bg_id: i16 = args
         .iter()
@@ -86,8 +89,15 @@ fn main() {
         player.set_bg_id(bg_id);
         player.log(&format!("bg Im08 {bg_id}"));
     }
+    if let Some(i) = args.iter().position(|a| a == "--viewport") {
+        let v = args[i + 1].split(':').map(|x| x.parse::<u32>().unwrap()).collect::<Vec<_>>();
+        player.viewport_rows = (v[0], v[1]);
+        player.log(&format!("viewport rows {v:?}"));
+    }
 
-    // ── Cast placement: speakers in first-appearance order, spread on stage.
+    // ── Cast placement (skipped for pre-baked scenes).
+    if !no_actors {
+    // speakers in first-appearance order, spread on stage.
     // Baseline y: actors stand on the stage floor line (counter/spot level).
     let mut placed: Vec<i32> = Vec::new();
     for act in &scene.acts {
@@ -120,6 +130,7 @@ fn main() {
             pose: 1,
         });
         player.log(&format!("place {cid} body={body} at ({x},{}) z={i}", STAGE_H as i32 - 30));
+    }
     }
 
     // ── Background: demo.hhi's scene id (header field 3 = 5). Scene resource

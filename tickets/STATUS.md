@@ -41,6 +41,22 @@ request: Bit-perfect Rust recompilation of Hollywood High per PLAN.md + tickets/
 
 **Workspace: 38 tests passing, 0 failing.**
 
+## Font atlas (ticket 013) — in progress; DIAGNOSIS
+- STATUS: harvest pipeline runs (tools/font_extract/harvest.py, 262 DP-
+  aligned reads, 39 glyphs) BUT the majority vote elects line-sized
+  bitmaps: h264 blur bridges inter-character gaps so column projection
+  often yields ONE box for the whole line, and that box wins the vote for
+  whichever char the DP assigned it to. font.bin intentionally NOT
+  committed (degenerate); glyphs.npz holds the raw harvest.
+- NEXT (mechanical): (1) upsegment merged boxes at internal column minima
+  BEFORE the DP (split at every local min under 30% of box peak);
+  (2) seed per-char width priors from confident single-glyph reads;
+  (3) reject votes where box width > 2.5x prior for that char;
+  (4) downsample 2x->1x with threshold 0.35 on the 0/1 mask (NOT 0-255 —
+  that bug produced empty glyphs); (5) draw_text verified working (205px
+  test render). Theater canvas 640x455 + viewport crop + bg 600 all
+  landed; --no-actors flag for pre-baked scenes.
+
 ## Font atlas (ticket 013) — in progress
 - tools/font_extract.py harvests caption glyphs from original-bioclass
   frames: threshold yellow (r>140,g>130,b<140,|r-g|<60) in the band

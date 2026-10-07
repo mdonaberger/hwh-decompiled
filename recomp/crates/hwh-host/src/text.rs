@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn loads_committed_atlas() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../golden/macos9/sessions/original-bioclass/font/font.bin");
+            .join("../../../golden/macos9/sessions/original-bioclass/font/font.bin");
         if !path.exists() {
             eprintln!("atlas not present (gitignored golden/) — skip");
             return;
@@ -127,5 +127,24 @@ mod tests {
         assert!(atlas.glyph('e').is_some());
         let w = atlas.text_width("Hello");
         assert!(w > 20 && w < 80, "width {w}");
+    }
+}
+
+#[cfg(test)]
+mod draw_tests {
+    use super::FontAtlas;
+    use crate::framebuf::Frame;
+
+    #[test]
+    fn draw_text_sets_pixels() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../golden/macos9/sessions/original-bioclass/font/font.bin");
+        if !path.exists() { eprintln!("skip: no atlas"); return; }
+        let atlas = FontAtlas::load(&path).unwrap();
+        let mut f = Frame::new(200, 40, 0);
+        atlas.draw_text(&mut f, 10, 10, "Today was the day", 200, 128);
+        let lit = f.pixels.iter().filter(|&&p| p == 200).count();
+        println!("lit pixels: {lit}");
+        assert!(lit > 100, "draw_text set only {lit} pixels");
     }
 }

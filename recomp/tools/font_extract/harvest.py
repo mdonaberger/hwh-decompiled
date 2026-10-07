@@ -102,6 +102,9 @@ def main():
                 if item is None: continue
                 kind, ci = item
                 ch = ns[ci]
+                # reject implausible glyph boxes (line-sized merges etc.)
+                bw = boxes[bi][1]-boxes[bi][0]
+                if bw > 44 or bw < 2: continue
                 if kind == '1':
                     x0,x1 = boxes[bi]
                     g = t[y0:y1, x0:x1].astype(np.uint8)
