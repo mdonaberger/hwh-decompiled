@@ -2,32 +2,41 @@
 //! capture (ticket 003).
 //!
 //! Usage: goldendiff <recomp_frames_dir> <golden_frames_dir> [--start N]
-//!                     [--out report.txt]
+//!                     [--out report.txt] [--cache <dir>]
 //!
 //! Both dirs hold numbered PNGs/JPGs. Each pair is converted to a 250x125
 //! 24bpp BMP via macOS `sips`, luminance-compared with MAE; the golden
 //! frame's best match within a ±4-frame slide window is scored.
+//!
+//! --cache enables a disk-backed luma cache (u8 grayscale, one file per
+//! frame, keyed name+len+mtime) under the given dir — ticket 030's frozen
+//! baseline depends on reruns being fast AND bit-stable: the resampler
+//! (sips) is part of the procedure and must never change.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 fn load_frames(dir: &PathBuf) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+    let mut v: Vec<std::fs::DirEntry> = std::fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("read_dir {}: {e}", dir.display()))
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.extension()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.path()
+                .extension()
                 .map(|x| x == "png" || x == "jpg" || x == "bmp")
                 .unwrap_or(false)
         })
         .collect();
-    v.sort();
-    v
+    v.sort_by_key(|e| e.file_name());
+    v.into_iter().map(|e| e.path()).collect()
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage: goldendiff <recomp_frames> <golden_frames> [--start N] [--out file]");
+        eprintln!(
+            "usage: goldendiff <recomp_frames> <golden_frames> [--start N] [--out file] [--cache dir]"
+        );
         std::process::exit(2);
     }
     let recomp_dir = PathBuf::from(&args[1]);
@@ -38,6 +47,16 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
+    let cache_dir: Option<PathBuf> = args
+        .iter()
+        .position(|a| a == "--cache")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
+    if let Some(d) = &cache_dir {
+        std::fs::create_dir_all(d).expect("create cache dir");
+    }
+    // luma memo: (path) -> Vec<u8>; disk-backed when --cache is set.
+    let mut memo: HashMap<PathBuf, Vec<u8>> = HashMap::new();
 
     let recomp = load_frames(&recomp_dir);
     let golden = load_frames(&golden_dir);
@@ -52,9 +71,11 @@ fn main() {
         if ridx >= recomp.len() {
             break;
         }
+        let gl = luma_of(gp, cache_dir.as_deref(), &mut memo);
         let mut best = (f64::MAX, ridx);
         for r in ridx.saturating_sub(4)..=(ridx + 4).min(recomp.len() - 1) {
-            let mae = mae_of(&recomp[r], gp);
+            let rl = luma_of(&recomp[r], cache_dir.as_deref(), &mut memo);
+            let mae = mae_of_luma(&rl, &gl);
             if mae < best.0 {
                 best = (mae, r);
             }
@@ -69,30 +90,75 @@ fn main() {
     let good = maes.iter().filter(|m| **m < 20.0).count();
     println!(
         "pairs: {}  mean MAE: {:.2}  median MAE: {:.2}  (<20: {}/{})",
-        maes.len(), mean, median, good, maes.len()
+        maes.len(),
+        mean,
+        median,
+        good,
+        maes.len()
     );
     if let Some(outi) = args.iter().position(|a| a == "--out") {
         let mut text = String::new();
-        text.push_str(&format!("pairs {}\nmean {mean}\n", maes.len()));
+        text.push_str(&format!("pairs {}\nmean {mean:.4}\n", maes.len()));
         for (g, r, m) in &per_frame {
-            text.push_str(&format!("{g} {r} {m}\n"));
+            text.push_str(&format!("{g} {r} {m:.4}\n"));
         }
         let _ = std::fs::write(&args[outi + 1], text);
     }
 }
 
-fn mae_of(a: &PathBuf, b: &PathBuf) -> f64 {
-    let da = to_luma(a);
-    let db = to_luma(b);
-    if da.len() != db.len() || da.is_empty() {
+fn mae_of_luma(a: &[u8], b: &[u8]) -> f64 {
+    if a.len() != b.len() || a.is_empty() {
         return f64::MAX;
     }
-    da.iter().zip(db.iter()).map(|(x, y)| (x - y).abs()).sum::<f64>() / da.len() as f64
+    a.iter()
+        .zip(b.iter())
+        .map(|(x, y)| (*x as f64 - *y as f64).abs())
+        .sum::<f64>()
+        / a.len() as f64
+}
+
+/// Luminance with memoization. Non-BMP inputs go through sips → BMP once;
+/// the u8 luma vector is memoized in-process and (with --cache) on disk,
+/// keyed by name+len+mtime so a changed source re-converts.
+fn luma_of(p: &Path, cache: Option<&Path>, memo: &mut HashMap<PathBuf, Vec<u8>>) -> Vec<u8> {
+    if let Some(v) = memo.get(p) {
+        return v.clone();
+    }
+    let cache_path = cache.map(|d| {
+        let meta = std::fs::metadata(p).ok();
+        let len = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+        let mtime = meta
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        d.join(format!(
+            "{}.{len}.{mtime}.luma",
+            p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+        ))
+    });
+    if let Some(cp) = &cache_path {
+        if let Ok(bytes) = std::fs::read(cp) {
+            memo.insert(p.to_path_buf(), bytes.clone());
+            return bytes;
+        }
+    }
+    let v: Vec<u8> = match to_luma_f64(p) {
+        v if v.is_empty() => Vec::new(),
+        v => v.iter().map(|x| x.round().clamp(0.0, 255.0) as u8).collect(),
+    };
+    if let Some(cp) = &cache_path {
+        if !v.is_empty() {
+            let _ = std::fs::write(cp, &v);
+        }
+    }
+    memo.insert(p.to_path_buf(), v.clone());
+    v
 }
 
 /// Convert to luminance. BMPs are parsed directly (fast path); anything
 /// else goes through sips → BMP once.
-fn to_luma(p: &PathBuf) -> Vec<f64> {
+fn to_luma_f64(p: &Path) -> Vec<f64> {
     if p.extension().map(|x| x == "bmp").unwrap_or(false) {
         if let Some(v) = parse_bmp(p) {
             return v;
@@ -118,7 +184,7 @@ fn to_luma(p: &PathBuf) -> Vec<f64> {
     v
 }
 
-fn parse_bmp(p: &PathBuf) -> Option<Vec<f64>> {
+fn parse_bmp(p: &Path) -> Option<Vec<f64>> {
     let data = std::fs::read(p).ok()?;
     if data.len() < 54 {
         return None;

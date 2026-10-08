@@ -132,6 +132,46 @@ mod tests {
         let speaks = host.calls.iter().filter(|c| c.starts_with("speak_start")).count();
         assert_eq!(speaks, 19, "speaks: {speaks}");
         assert!(host.calls.iter().all(|c| !c.starts_with("speak_stop")));
+
+        // op-15 Animate rides the shipped parse/dispatch path: demo's only
+        // one is `<< 15 3 237 54 0 >>` for char 3 (Matt), immediately
+        // followed by `<< 3 3 115 50 >>` — assert exact fields, adjacency.
+        let ai = host.calls.iter().position(|c| c.starts_with("animate ")).expect("demo animates once");
+        assert_eq!(host.calls[ai], "animate 3 237 54 0");
+        assert_eq!(host.calls[ai + 1], "move 3 115 50", "op-3 follows op-15 same tick");
+        assert_eq!(host.calls.iter().filter(|c| c.starts_with("animate ")).count(), 1);
+    }
+
+    #[test]
+    fn bioclass_dispatch_moves_exact() {
+        let raw = std::fs::read(repo_root().join("bioclass.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = SceneToken::compile(play, &raw).unwrap();
+        let mut host = MockHost::default();
+        for act in 0..scene.acts.len() {
+            dispatch_act(&mut host, &scene, act, EmptySpeech::Skip);
+        }
+
+        // bioclass's only op-15: `<< 15 1 -88 50 1 >>` (Gus), each time
+        // followed by the op-3 anchor `<< 3 1 51 36 >>` — the pairing that
+        // makes the walk invisible in the original recording. It appears
+        // once per act (the verse repeats).
+        let pairs: Vec<_> = host
+            .calls
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.starts_with("animate "))
+            .collect();
+        assert_eq!(pairs.len(), 2, "bioclass animates once per act");
+        for (i, (_, c)) in pairs.iter().enumerate() {
+            assert_eq!(c.as_str(), "animate 1 -88 50 1", "pair {i}");
+            let (ni, nc) = pairs[i];
+            assert_eq!(host.calls[ni + 1], "move 1 51 36", "op-3 anchor after {nc:?}");
+        }
+        // Susan's placements repeat with the verse: `<< 3 5 247 9 >>` and
+        // `<< 3 5 323 26 >>` each fire once per act.
+        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 247 9").count(), 2);
+        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 323 26").count(), 2);
     }
 
     #[test]

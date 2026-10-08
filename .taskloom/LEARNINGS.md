@@ -60,3 +60,52 @@ tickets/STATUS.md "Environment findings" + memory.)
   decoder-vs-dumper byte tests; the video is the behavioral oracle.
 - goldendiff without preconverted BMPs spawns sips per jpg (~0.2s each —
   1689 frames ≈ 6 min). Preconvert both sessions to 250x125 BMPs first.
+
+## 2026-10-08 — shot-op placement decode: THREE readings measured worse (reverted ×3)
+
+- FUN_1148_24cb (seg 1148) IS the PlaceAt processor: its verbatim error
+  strings name position/orientation/pose/mood/onstage-offstage; the char
+  object stores position at +0x28/+0x2a. So the 21-field shot op very
+  likely carries per-slot placements.
+- But THREE readings all measured worse than the no-placement baseline
+  (54.2436): 6-field groups after head (57.50), same starting idx 7
+  (57.50), count-prefixed 3×6 (slot,x,y,pose,mood,on) (57.97). All
+  reverted. Unknowns: the coordinate SPACE (view 502x252? scene 500x250?
+  640x480 screen? — each tried value lands actors off the video bboxes),
+  and whether x/y are walk TARGETS rather than positions.
+- Next approach (not guesswork): trace the seg-1148/11c0 call chain
+  (FUN_10e8_11aa, FUN_1148_1829, FUN_1158_025c) for the coordinate
+  transform, OR capture an interactive original session where a
+  character walks in (place live). Do NOT try a 4th coordinate guess.
+
+## 2026-10-08 — Ghidra stack-push constants = source __LINE__ (decoding key)
+
+- The bare u16 constants pushed at stack slots in every wrapper
+  (0x24dd, 0x1f6, 0x513, 0xf3d, 0x386…) are the C++ exception/
+  assert frame's __LINE__ values, NOT data. Two consequences:
+  1) Any "interesting constant" seen as a stack push is a line number —
+     do not chase it as engine data (the 0x1f6=502 false lead).
+  2) The (file-string, line-number) pairs identify WHICH source file a
+     function came from — the adjacent string refs (despite prologue
+     noise) name the .cpp, and the pushed line localizes the throw.
+     Use them to group wrappers by source file when tracing.
+- Seg 10a0 in HH16 (as Ghidra split it) = window/menu plumbing +
+  one mis-split 24K-line "function" (boundary artifact) — the sprite
+  draw/scale path is elsewhere (likely behind the sprite vtable;
+  FUN_10a8_03b1 'ActivateSprite__non_text_sprite' region is the better
+  entry point for slice 13).
+
+## 2026-10-08 — annotation mislabels caught by raw reads (running list)
+
+- src/sprite/actor_manager.cpp labels that did NOT survive raw
+  verification: FUN_10c0_02d8 'get screen coordinates' (actually a
+  destructor-style wrapper); FUN_10b8_0f0e 'deserialize' (actually
+  RefArray indexed getter: bounds-check vs count@+4, return elem[i]
+  from base@+8, stride 4); FUN_1018_0ded 'render' (actually actor SETUP, ledger row also stale); FUN_1020_0aa1 'defaultSettingTkn' (actually RefArray REMOVE-AT — the string names the caller's context): expression-init → pose-array loop → sprite fetch → voice).
+  RULE: annotations are hints; the raw + error strings are the spec
+  (consistent with the seg-1068 finding).
+
+## 2026-10-08 — zsh: unquoted $ARGS in probe loops doesn't word-split
+- `ARGS="--force-body 5:20"; cmd $ARGS` passes ONE argument in zsh →
+  flags silently ignored, probe returns the unforced baseline. Use
+  literal flags, ${=ARGS}, or a run() function with "$@".

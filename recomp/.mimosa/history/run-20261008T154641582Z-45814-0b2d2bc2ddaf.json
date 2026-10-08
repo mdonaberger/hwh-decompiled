@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261008T154641582Z-45814-0b2d2bc2ddaf",
+  "runStatus": "inconclusive",
+  "errors": [
+    "baseline-read:crates/hwh-host/src/anim.rs: baseline_snapshot_unreadable: file is missing from task baseline"
+  ],
+  "target": ".",
+  "revision": "0eef8279703da286d499af9376ef7b5b4b0fb690",
+  "diffHash": "09edc95bdca28554fa725592311d4be0ec928f38341a6d7071d460c05f9a5b60",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-10-08T15:46:41.582Z",
+  "timing": {
+    "startedAt": "2026-10-08T15:46:38.862Z",
+    "completedAt": "2026-10-08T15:46:41.582Z",
+    "durationMs": 2720
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "baseline_snapshot_unreadable": 1,
+      "project_check_failed": 1
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T154641582Z-45814-0b2d2bc2ddaf.json"
+}

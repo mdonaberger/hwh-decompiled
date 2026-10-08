@@ -68,11 +68,14 @@ impl FontAtlas {
             match self.glyph(ch) {
                 Some(g) => {
                     self.draw_glyph(frame, g, cx, y, color_idx, threshold);
-                    cx += g.w + 1;
+                    // advance = glyph width: helvetica-12-bold bitmaps are
+                    // x-tight and their natural side-bearings are NOT baked
+                    // in, so the old +1 overshoot line width ~16%.
+                    cx += g.w;
                 }
                 None => {
                     // missing glyph: space-width gap (space also falls here)
-                    cx += 6;
+                    cx += 4;
                 }
             }
         }
@@ -84,8 +87,8 @@ impl FontAtlas {
         text.chars()
             .map(|ch| {
                 self.glyph(ch)
-                    .map(|g| g.w + 1)
-                    .unwrap_or(6)
+                    .map(|g| g.w)
+                    .unwrap_or(4)
             })
             .sum()
     }

@@ -1,0 +1,99 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261008T154641582Z-45814-0b2d2bc2ddaf",
+  "runId": "20261008T154641582Z-45814-0b2d2bc2ddaf",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "baseline_snapshot_unreadable",
+        "stage": "baseline-read",
+        "target": "crates/hwh-host/src/anim.rs",
+        "detail": "file is missing from task baseline",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "baseline-read",
+        "target": "crates/hwh-host/src/anim.rs",
+        "detail": "baseline_snapshot_unreadable: file is missing from task baseline",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "0eef8279703da286d499af9376ef7b5b4b0fb690",
+  "diffHash": "09edc95bdca28554fa725592311d4be0ec928f38341a6d7071d460c05f9a5b60",
+  "rulesVersion": "unavailable",
+  "sessionHash": "0d73f8ac05f8b300116a3ba940d135c6e7ce351d48ae9e07968979ed0a58298f",
+  "reportRef": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T154641582Z-45814-0b2d2bc2ddaf.json",
+  "events": [],
+  "observedFindingIds": [
+    "mimosa-21a1becb5d612998ba70ce2c",
+    "mimosa-35c3c5c24fe34855e0bdd0ce",
+    "mimosa-4f36f1abbc3f08050e6c3e74",
+    "mimosa-7d793fe4a4bb3eb36cef6794"
+  ],
+  "verifiedFiles": [
+    {
+      "file": "crates/hwh-host/tests/player_moves.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "crates/hwh-logic/src/dispatcher.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "tools/goldendiff/src/main.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "tools/goldendiff/baseline.sh",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "crates/hwh-app/src/bin/play_hhi.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "tools/goldencap/adb.py",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "tools/goldencap/capture_session.py",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "tools/goldencap/qmp.py",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "crates/hwh-host/src/anim.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "crates/hwh-host/src/lib.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    },
+    {
+      "file": "crates/hwh-host/src/player.rs",
+      "direct": "complete",
+      "projectContext": "partial"
+    }
+  ],
+  "recordedAt": "2026-10-08T15:46:42.378Z"
+}

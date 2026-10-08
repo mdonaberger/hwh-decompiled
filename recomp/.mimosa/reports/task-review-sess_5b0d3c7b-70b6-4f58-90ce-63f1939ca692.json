@@ -1,87 +1,41 @@
 {
   "schema_version": "mimosa-task-review/v2",
-  "run_id": "20261008T043239124Z-17794-70443645a009",
-  "run_status": "inconclusive",
-  "errors": [
-    {
-      "stage": "baseline",
-      "target": ".",
-      "reason": "baseline_partial: baseline capture had enumeration or snapshot errors"
-    },
-    {
-      "stage": "scan",
-      "target": "crates/hwh-host/src/lib.rs",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "crates/hwh-host/src/anim.rs",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "crates/hwh-host/src/player.rs",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "tools/goldencap/capture_session.py",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "tools/goldencap/qmp.py",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "tools/font_extract/extract_editor_specimen.py",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "tools/font_extract/harvest.py",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    },
-    {
-      "stage": "scan",
-      "target": "tools/goldencap/adb.py",
-      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
-    }
-  ],
+  "run_id": "20261008T183323239Z-41584-ceab30fd0bd8",
+  "run_status": "completed",
+  "errors": [],
   "coverage": {
     "schema_version": "mimosa-hook-coverage/v1",
-    "status": "partial",
+    "status": "complete",
     "scope": "hook_observed_diff",
     "baseline": {
-      "complete": false,
-      "captured_files": 8,
+      "complete": true,
+      "captured_files": 64,
       "candidate_limit": 5000,
       "truncated": false,
       "enumeration_error_count": 0,
       "snapshot_error_count": 0,
-      "compensated_target_count": 8
+      "compensated_target_count": 2
     },
     "change_tracking": {
-      "touched_observed": 8,
-      "touched_retained": 8,
+      "touched_observed": 1,
+      "touched_retained": 1,
       "truncated": false,
       "bash_mutation": true,
-      "bash_discovered": 8,
+      "bash_discovered": 2,
       "bash_discovery_limit": 80,
       "bash_discovery_truncated": false
     },
     "candidates": {
-      "eligible_files": 8,
-      "selected_files": 8,
+      "eligible_files": 2,
+      "selected_files": 2,
       "limit": 20,
       "truncated": false
     },
     "scanning": {
-      "required_files": 8,
-      "scanned_files": 0,
+      "required_files": 2,
+      "scanned_files": 2,
       "skipped_files": 0,
-      "failed_files": 8,
+      "failed_files": 0,
       "project_checks_required": 0,
       "project_checks_completed": 0
     },
@@ -91,281 +45,56 @@
       "detail_limit": 3,
       "truncated": false
     },
-    "reason_counts": {
-      "baseline_partial": 1,
-      "scanner_failed": 8,
-      "project_check_failed": 9
-    },
-    "reasons": [
-      {
-        "code": "baseline_partial",
-        "stage": "baseline",
-        "target": ".",
-        "detail": "baseline capture had enumeration or snapshot errors",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/lib.rs",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/anim.rs",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/player.rs",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/capture_session.py",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/qmp.py",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "tools/font_extract/extract_editor_specimen.py",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "tools/font_extract/harvest.py",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "scanner_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/adb.py",
-        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "baseline",
-        "target": ".",
-        "detail": "baseline_partial: baseline capture had enumeration or snapshot errors",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/lib.rs",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/anim.rs",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "crates/hwh-host/src/player.rs",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/capture_session.py",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/qmp.py",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "tools/font_extract/extract_editor_specimen.py",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "tools/font_extract/harvest.py",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      },
-      {
-        "code": "project_check_failed",
-        "stage": "scan",
-        "target": "tools/goldencap/adb.py",
-        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
-        "affects_completion": true
-      }
-    ],
+    "reason_counts": {},
+    "reasons": [],
     "reasons_truncated": false
   },
-  "generated_at": "2026-10-08T04:32:39.124Z",
+  "generated_at": "2026-10-08T18:33:23.239Z",
   "session_id": "sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692",
   "target": ".",
-  "revision": "daacc9aa1f27740e79e8459e8a435fc14d65cb79",
+  "revision": "0eef8279703da286d499af9376ef7b5b4b0fb690",
   "rules_version": "unavailable",
-  "diff_hash": "4308781ec52480c88fff82acd0478a32c210a5575a7a0fcb3ff89f76ca9d44ea",
+  "diff_hash": "31f46aa506149292de0aa306ebb57d3163d731077cc8627e40287a273353cbb4",
   "diff": {
     "algorithm": "sha256",
-    "changed_file_count": 8,
+    "changed_file_count": 2,
     "changed_files": [
-      {
-        "file": "crates/hwh-host/src/anim.rs",
-        "ranges": [
-          {
-            "start": 65,
-            "end": 80
-          },
-          {
-            "start": 84,
-            "end": 84
-          },
-          {
-            "start": 201,
-            "end": 203
-          },
-          {
-            "start": 211,
-            "end": 211
-          },
-          {
-            "start": 213,
-            "end": 215
-          },
-          {
-            "start": 219,
-            "end": 219
-          },
-          {
-            "start": 221,
-            "end": 223
-          }
-        ],
-        "before_hash": "47fdaaf83f19d7d30e5771e91570f4953fd1c0db9196f730671b813a2631258b",
-        "after_hash": "4cf3c622492b535f78a98a174d6e5595e97ceb817bf2bc3a40af9248173212a6"
-      },
-      {
-        "file": "crates/hwh-host/src/lib.rs",
-        "ranges": [
-          {
-            "start": 5,
-            "end": 5
-          }
-        ],
-        "before_hash": "04293e0bbbcc24178112e738412d90b302fcc02b8feda0231b6124f174b65e8a",
-        "after_hash": "76153be0542c75e69890173fb511d0694c41379108e94135066cb367996e74c2"
-      },
       {
         "file": "crates/hwh-host/src/player.rs",
         "ranges": [
           {
-            "start": 424,
-            "end": 434
-          }
-        ],
-        "before_hash": "a861b0086529df52fe21212703d4c83d3e30f30f6ecb031599b5ea29c3238f0c",
-        "after_hash": "9ceb940ef4c636dc5213675499cf7a3373e1129b39ba3b156755154256597f22"
-      },
-      {
-        "file": "tools/font_extract/extract_editor_specimen.py",
-        "ranges": [
-          {
-            "start": 99,
-            "end": 101
-          }
-        ],
-        "before_hash": "faca71bbe89d27f0b0227b51ec1f6a333af10ad0983127358c459a44040ada8e",
-        "after_hash": "e7a362118c556b6c109834b81551014fc0c80baeba29d82efa7cb5a03fce986b"
-      },
-      {
-        "file": "tools/font_extract/harvest.py",
-        "ranges": [
-          {
-            "start": 124,
-            "end": 126
-          }
-        ],
-        "before_hash": "1d6477b698563df5b8cbc4c0ae5665fb3a17ce50e9aa2bc590e8766612ce8e83",
-        "after_hash": "278c031b51105ffe716de14fa62d34b3fc0730789c71ffe0f3eab7137f2e5199"
-      },
-      {
-        "file": "tools/goldencap/adb.py",
-        "ranges": [
-          {
-            "start": 39,
-            "end": 41
-          }
-        ],
-        "before_hash": "bd7625d422083f7b2535467633160434533bcaae0da475c72d54e04a46c8ae3d",
-        "after_hash": "6e7e69e45a6bede848fec6ff875d2d37fb5ba0e0d634e2d052c915a2f391c64c"
-      },
-      {
-        "file": "tools/goldencap/capture_session.py",
-        "ranges": [
-          {
-            "start": 20,
-            "end": 20
+            "start": 308,
+            "end": 313
           },
           {
-            "start": 34,
-            "end": 35
+            "start": 498,
+            "end": 516
           }
         ],
-        "before_hash": "880424f8af79363c8c7f56bc38fe3263ccf1220e0a678d2e240b3610438f8a74",
-        "after_hash": "185f12968bc12f69776436beadffe6e9b5b4132280323ecb5f20ad002be5d8ec"
+        "before_hash": "96a15d86410e6b6044f06c883eedc247f021d1ada36a42336e5ee4423acc107e",
+        "after_hash": "efccea0db3c03f76a633097e372075a9274180f5720cababd177d0e6d4b5122b"
       },
       {
-        "file": "tools/goldencap/qmp.py",
+        "file": "tools/goldendiff/baseline.sh",
         "ranges": [
           {
-            "start": 16,
-            "end": 16
+            "start": 15,
+            "end": 18
           },
           {
-            "start": 162,
-            "end": 165
-          },
-          {
-            "start": 168,
-            "end": 169
+            "start": 26,
+            "end": 26
           }
         ],
-        "before_hash": "0bc3391c8bbc4ae5a8564e7b87e0b344cc3ac102c06464d847fbdcc202495d40",
-        "after_hash": "4ead02b645372ab9bd1a7c99fff3e4b05a970a763003da51dcaab146f43428a4"
+        "before_hash": "7047bc2d2f66f4f9c308a7a7ddb24842d0881d5c872f79b0bdcb917e2488a383",
+        "after_hash": "89a888718462333a5addd30a0d1662bd474b4d78122c56521fffe48014740599"
       }
     ]
   },
   "timing": {
-    "started_at": "2026-10-08T04:32:36.199Z",
-    "completed_at": "2026-10-08T04:32:39.124Z",
-    "duration_ms": 2925,
+    "started_at": "2026-10-08T18:33:21.727Z",
+    "completed_at": "2026-10-08T18:33:23.239Z",
+    "duration_ms": 1512,
     "measurement": "hook_wall_clock"
   },
   "tokens": {
@@ -379,11 +108,11 @@
     "schemaVersion": "mimosa-gate-telemetry/v1",
     "profile": "gate",
     "operation": "Stop",
-    "outcome": "partial/INCONCLUSIVE",
-    "latencyMs": 2925,
-    "peakMemoryBytes": 115507200,
+    "outcome": "complete",
+    "latencyMs": 1512,
+    "peakMemoryBytes": 212058112,
     "memoryMeasurement": "max-observed-process-rss",
-    "scannedFiles": 0,
+    "scannedFiles": 2,
     "cache": {
       "hits": 0,
       "misses": 0,
@@ -408,8 +137,8 @@
   "finding_events": [],
   "findings": [],
   "artifacts": {
-    "immutable_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T043239124Z-17794-70443645a009.json",
+    "immutable_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T183323239Z-41584-ceab30fd0bd8.json",
     "latest_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692.json",
-    "history_summary": ".mimosa/history/run-20261008T043239124Z-17794-70443645a009.json"
+    "history_summary": ".mimosa/history/run-20261008T183323239Z-41584-ceab30fd0bd8.json"
   }
 }

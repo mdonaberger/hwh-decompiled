@@ -95,10 +95,13 @@ impl<'a> Player<'a> {
         }
         let mut caption_color = 0u8;
         let mut best_d = i32::MAX;
+        // caption yellow, measured off the original recording's bright
+        // caption pixels (p01394): ~(184,193,80) post-h264 — less blue
+        // than the old (205,205,110) target.
         for (i, c) in pal.iter().enumerate() {
-            let d = (c.r as i32 - 205).abs() * 2
-                + (c.g as i32 - 205).abs() * 3
-                + (c.b as i32 - 110).abs();
+            let d = (c.r as i32 - 190).abs() * 2
+                + (c.g as i32 - 195).abs() * 3
+                + (c.b as i32 - 80).abs();
             if d < best_d {
                 best_d = d;
                 caption_color = i as u8;
@@ -287,20 +290,28 @@ impl<'a> Player<'a> {
             // Masked draw (FUN_10f0_3e52): anchor = feet point; the anchor
             // is in scene coords, transformed by the camera when active.
             let (ax, ay, scale) = match cam {
-                Some((cx0, _cy0, cw, _ch)) => {
-                    // Actor coords are VIEW-relative (verified against the
-                    // recording): x from the viewport's left edge, y from
-                    // its BOTTOM (op-3 y=9 = 9px above the view floor).
-                    // Depth scale: y counts distance from the front; the
-                    // perspective divisor y/(y+12) matches Susan's measured
-                    // 0.42x at y=9 (exact ramp = ticket 016 decomp work).
-                    let vx = SCENE_AT.0 as i32 + a.x;
-                    let vy = SCENE_AT.1 as i32 + 252 - a.y;
-                    let depth = (a.y.max(0) as f32).min(64.0);
-                    let dscale = if a.y > 0 { depth / (depth + 12.0) } else { 1.0 };
-                    let _ = (cx0, cw);
-                    (vx, vy, dscale)
+                Some((cx0, cy0, cw, ch)) => {
+                    // Actor coords are SCENE coords (the PlaceAt chain
+                    // FUN_10e8_11aa → FUN_1040_09ac → FUN_10a0_1884 passes
+                    // x/y to the sprite layer untransformed — op fields =
+                    // engine world = scene space, x from left, y from
+                    // bottom). Map through the camera like the fg overlay:
+                    //   stage = SCENE_AT + (scene - cam) * 502|252 / cam.w|h
+                    // Depth scale: view depth = (y - cam.y0); y/(y+12)
+                    // matched Susan's measured 0.42-0.43x at her seat.
+                    let sx = SCENE_AT.0 as f32 + (a.x as f32 - cx0) * 502.0 / cw;
+                    let scene_top = 250.0 - a.y as f32; // scene y from top
+                    let sy = SCENE_AT.1 as f32 + (scene_top - cy0) * 252.0 / ch;
+                    let depth = (a.y as f32 - cy0).max(1.0).min(96.0);                    let dscale = depth / (depth + 12.0);
+                    (sx.round() as i32, sy.round() as i32, dscale)
                 }
+                // No camera: 1:1 viewport (slice 13c). Y-CONVENTION
+                // (slice 15): the code reference is FUN_1058_1176
+                // ("get screen Y offset" = *(+0x41) + 0x40 ⇒ +64), and
+                // op-y + 64 top-anchored lands on the video girl's top
+                // (90/94 vs ≈85). MAE cannot discriminate ±6px on one
+                // small actor (46.85 vs 46.79 — tied); raw kept as best-
+                // measured pending the seat side-by-side. See tickets/016.
                 None => (a.x, a.y, 1.0),
             };
             let dw = ((spr.width as f32) * scale).round() as u32;
@@ -336,7 +347,13 @@ impl<'a> Player<'a> {
                                 + (spr.anchor_y as f32 - cy0) * 252.0 / ch;
                             (sx.round() as i32, sy.round() as i32, 502.0 / cw)
                         }
-                        None => (spr.anchor_x as i32, spr.anchor_y as i32, 1.0),
+                        // 1:1 like the actors (slice 13c: no camera exists;
+                        // scene coords map straight into the viewport).
+                        None => (
+                            SCENE_AT.0 + spr.anchor_x as i32,
+                            SCENE_AT.1 + spr.anchor_y as i32,
+                            1.0,
+                        ),
                     };
                     let dw = ((spr.width as f32) * scale).round() as u32;
                     let dh = ((spr.height as f32) * scale).round() as u32;
@@ -356,13 +373,39 @@ impl<'a> Player<'a> {
         }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {
-                let w = font.text_width(&cap.text);
-                let x = (STAGE_W as i32 - w) / 2;
-                font.draw_text(&mut self.layers.text.buffer, x, 322, &cap.text, self.caption_color, 128);
-                let _ = self.layers.text.dirty.add(
-                    2000,
-                    Rect { x: x.max(0) as u32, y: 322, w: w.max(0) as u32, h: 13 },
-                );
+                // DECODED (slice 25, measured on the recording): captions
+                // are SINGLE CENTERED LINES — every caption's center sits
+                // at stage x=320 for its whole duration (widths 415-817
+                // video px, all one line; no marquee — the earlier
+                // 'scrolling' observation was caption-switch artifacts).
+                // Wrap only as an overflow guard past the stage margins.
+                let max_w = STAGE_W as i32 - 48;
+                let mut lines: Vec<String> = Vec::new();
+                let mut cur = String::new();
+                for word in cap.text.split_whitespace() {
+                    let word_w = font.text_width(word);
+                    let space_w = font.text_width(" ");
+                    if !cur.is_empty() && font.text_width(&cur) + space_w + word_w > max_w {
+                        lines.push(std::mem::take(&mut cur));
+                    }
+                    if !cur.is_empty() {
+                        cur.push(' ');
+                    }
+                    cur.push_str(word);
+                }
+                if !cur.is_empty() {
+                    lines.push(cur);
+                }
+                let y0 = 330;
+                for (i, line) in lines.iter().enumerate() {
+                    let w = font.text_width(line);
+                    let x = (STAGE_W as i32 - w) / 2;
+                    font.draw_text(&mut self.layers.text.buffer, x, y0 + i as i32 * 20, line, self.caption_color, 128);
+                    let _ = self.layers.text.dirty.add(
+                        2000 + i as i32,
+                        Rect { x: x.max(0) as u32, y: (y0 + i as i32 * 20) as u32, w: w.max(0) as u32, h: 20 },
+                    );
+                }
             }
         }
         // Flatten layers onto gDressed (background → actor → text), then
@@ -407,20 +450,36 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("mood {char_id} {mood}"));
     }
     fn move_to(&mut self, char_id: i32, x: i32, y: i32) {
-        // Verified against the BioClass recording: op-3's y is measured from
-        // the scene BOTTOM (Susan's (247,9) puts her feet at the front edge,
-        // y_screen = scene_height - 9). Convert here.
-        let y_screen = self.bg.as_ref().map(|b| b.height as i32 - y).unwrap_or(y);
+        // op-3 target is VIEW-relative (x from view left, y from view
+        // bottom — verified against the recording: Susan's (247,9) puts
+        // her feet 9px above the view floor). Stored AS-IS; render maps
+        // view → stage (the old bg.height-y flip double-flipped and put
+        // actors at the top of the screen).
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.x = x;
-            a.y = y_screen;
+            a.y = y;
+            a.visible = true; // a placed actor is on stage (op-4 never
+                              // fires in bioclass; MoveTo materializes)
         }
-        self.log(&format!("move {char_id} {x} {y} (screen y={y_screen})"));
+        self.log(&format!("move {char_id} {x} {y}"));
     }
     fn face(&mut self, char_id: i32, facing: i32) {
         self.log(&format!("face {char_id} {facing}"));
     }
     fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
+        // op-15 Animate: delta-move + cycle record (ticket 015). The
+        // bioclass recording shows NO visible interpolated motion at the
+        // animate ticks (placements snap; see tickets/015 AMENDMENT), so
+        // the position change applies in one tick, in the same view
+        // coords `move_to` stores (y from view bottom; screen-down dy
+        // subtracts). dy sign is UNPINNED (both op-15
+        // payloads are followed by an op-3 in the corpus, so the delta
+        // direction has no observable effect).
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.x += dx;
+            a.y -= dy; // screen-down delta = decreasing view-from-bottom y
+            a.visible = true;
+        }
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
     }
     fn visibility(&mut self, char_id: i32, state: i32) {
@@ -442,14 +501,26 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("sound_volume {resource_id} {volume}"));
     }
     fn shot(&mut self, fields: &[i32]) {
-        // Shot-op (cue 18). VERIFIED on demo.hhi (8-field form): field0 is a
-        // scene id; the scene's bg Im08 family is scene_id*10 (lab 14→140,
-        // spaceship 11→110 — all render correctly). The 21-field form
-        // (bioclass) also carries a SCNE id (36='arcade') but the original
-        // recording shows the classroom — the extra fields likely select a
-        // sub-shot/pan within a multi-scene production, so until the seg-11c0
-        // consumer is decoded, a manual --bg overrides the cue (documented
-        // in play_hhi).
+        // Shot-op (cue 18) = entrance EventToken family (slice 9).
+        // SHORT form (demo ×4): (op, scene, 1, charId, X, Y, enterDir, F, G).
+        // LONG form (bioclass): head + 6-field PlaceAt entries —
+        // Gary (6, -102, 43) = offstage LEFT, Susan (5, 326, 30).
+        // Coordinates are SCENE space, applied 1:1 into the viewport
+        // (slice 13c: NEITHER binary contains any scene-dim arithmetic —
+        // the engine has NO camera scale; the fitted 89:12:459:197 rect
+        // was an artifact and its removal dropped MAE 56.14 → 46.30).
+        let mut idx = 7usize;
+        while idx + 5 <= fields.len().saturating_sub(1) && fields.len() >= 13 {
+            let slot = fields[idx + 1];
+            let (x, y) = (fields[idx + 2], fields[idx + 3]);
+            if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
+                a.x = x;
+                a.y = y;
+                a.visible = true;
+                self.log(&format!("place slot {slot} at scene ({x},{y})"));
+            }
+            idx += 6;
+        }
         if self.bg_id.is_some() && self.bg_override {
             self.log(&format!("shot {fields:?} (bg override active)"));
             return;

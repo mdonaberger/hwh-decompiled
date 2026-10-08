@@ -115,7 +115,6 @@ fn main() {
             }
         }
     }
-    let n = placed.len().max(1);
     for (i, &cid) in placed.iter().enumerate() {
         let body = scene
             .play
@@ -125,18 +124,37 @@ fn main() {
         if body == 0 {
             continue; // Narrator: no body sprite
         }
-        let x = (STAGE_W as i32 * (i as i32 + 1)) / (n as i32 + 1);
+        // Cast spawns OFFSTAGE (view x=-300, hidden): the original engine
+        // draws only placed members (evidence: grid.png shows exactly 3
+        // engine-drawn kids over the 4 baked into bg600; bioclass ops
+        // place slots 5/1 via op-3).
         player.actors.push(hwh_host::player::StageActor {
             char_id: cid,
             body,
-            x,
-            y: (STAGE_H as i32) - 30, // floor line
+            x: -300,
+            y: 8, // view coords: 8px above the view floor (op-3 convention)
             z: i as i32,
-            visible: true,
+            visible: false,
             pose: 1,
         });
-        player.log(&format!("place {cid} body={body} at ({x},{}) z={i}", STAGE_H as i32 - 30));
+        player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
+    }
+
+    // Probe flag (ticket 016): --force-body char:body — set one placed
+    // actor's body. The Char: body_type is NOT the sprite family (Ruth→1
+    // male, Baby→27 nonexistent); this drives the empirical family search
+    // against the recording. Repeatable: --force-body 5:20 --force-body 1:11
+    let mut fb_i = args.iter().position(|a| a == "--force-body");
+    while let Some(i) = fb_i {
+        let spec = &args[i + 1];
+        let (cid, b) = spec.split_once(':').expect("--force-body char:body");
+        let (cid, b) = (cid.parse::<i32>().unwrap(), b.parse::<u32>().unwrap());
+        if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
+            a.body = b;
+            player.log(&format!("force-body {cid} body={b}"));
+        }
+        fb_i = args[i + 2..].iter().position(|a| a == "--force-body").map(|j| i + 2 + j);
     }
 
     // ── Background: demo.hhi's scene id (header field 3 = 5). Scene resource

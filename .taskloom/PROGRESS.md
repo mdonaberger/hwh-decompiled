@@ -20,7 +20,7 @@ their status; the loop works them in dependency order. Statuses:
 | 012 | hwh-host sprites/fades | done | blit_masked, spots, transitions |
 | 013 | font/text engine | done | 94-glyph atlas from editor specimen |
 | 014 | tick queue | done | seg-1120 semantics, 6 tests |
-| 015 | animation records | **review (BLOCKED: commit gate)** | re-scoped behavioral port; 71 tests green; A/B render pixel-identical; staged, commit blocked by security hook (see BLOCKED) |
+| 015 | animation records | **done** | stand-in director PASS (re-verify): 75 tests green; A/B 1689/1689 pixel-identical; BLOCKED removed — Mitch sweeps commits |
 | 016 | movement + actor state | todo | cast→sprite mapping (Susan family) = the MAE-mover; walk rate UNPINNED (no oracle) |
 | 030 | goldendiff frozen baseline | todo | NEW (015 finding): baseline procedure unreproducible; pin crop+cache+committed MAE |
 | 017 | MATCH: demo+bioclass | partial | bioclass oracle exists (user recording); demo capture missing |
@@ -41,5 +41,5 @@ their status; the loop works them in dependency order. Statuses:
 animation records) into `recomp/crates/hwh-host/`, with mode-flag matrix, pool
 exhaustion, sound-at-frame, and op-15 deserialize tests.
 
-Counts: done 16 · doing 1 · todo 8 · blocked/external 4 (002, demo-capture, 020–022
+Counts: done 17 · doing 1 · todo 8 · blocked/external 4 (002, demo-capture, 020–022
 engines) · partial 3.

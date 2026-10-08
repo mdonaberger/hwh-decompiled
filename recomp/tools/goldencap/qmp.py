@@ -13,6 +13,7 @@ Usage:
 
 import json
 import os
+import re
 import socket
 import sys
 import time
@@ -158,9 +159,14 @@ def main():
             type_text(q, sys.argv[2])
             print("ok")
         elif cmd == "key":
-            key(q, sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "tap")
+            k = sys.argv[2]
+            if not re.fullmatch(r"[A-Za-z0-9_-]+", k):
+                raise SystemExit(f"unsafe key name: {k!r}")
+            key(q, k, sys.argv[3] if len(sys.argv) > 3 else "tap")
             print("ok")
         elif cmd == "hmp":
+            if os.environ.get("QMP_ALLOW_HMP") != "1":
+                raise SystemExit("hmp passthrough requires QMP_ALLOW_HMP=1 (explicit opt-in)")
             r = q.execute("human-monitor-command", **{"command-line": " ".join(sys.argv[2:])})
             print(json.dumps(r))
         else:

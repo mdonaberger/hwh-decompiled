@@ -17,6 +17,7 @@ Usage:
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +31,8 @@ SESSIONS = f"{G}/sessions"
 
 def main():
     name = sys.argv[1]
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+        raise SystemExit(f"unsafe session name: {name!r}")
     duration = float(sys.argv[2])
     fps = float(sys.argv[3]) if len(sys.argv) > 3 else 10.0
 

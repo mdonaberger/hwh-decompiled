@@ -65,3 +65,16 @@ not get faked green and do not silently vanish.
   `state: complete`, LOOP_ACTIVE.md removed.
 - The one legitimate mid-loop stop: `.taskloom/BLOCKED` naming exactly what a human
   must provide (captures, engines, decisions).
+
+## AMENDMENT 1 (2026-10-08, ticket 030)
+
+Criterion 3's "documented capture floor" target re-attaches to the FROZEN
+baseline procedure (recomp/tools/goldendiff/baseline.sh; u8 luma + sips
+resampler; artifacts in golden/baselines/). The 2026-10-07 "MAE 39.6"
+baseline is superseded: its session and procedure were not reproducible
+(canonical procedure today = mean MAE 54.4996 @ 1689 pairs on the unchanged
+render; the delta vs the ad-hoc 54.58 f64 measurement is u8 quantization,
+recorded in tickets/030). The floor target (~28.6 blur-close equivalent)
+must be re-derived under the frozen procedure before "at floor" claims are
+made; until then criterion 3 progress is judged as mean-MAE DECREASES under
+the frozen procedure with the per-frame artifacts committed.
