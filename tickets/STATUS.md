@@ -2,6 +2,22 @@
 
 phase: build        # plan | build | review | fix | done
 
+## ACTOR-DRAW SEMANTICS (2026-10-07 night, cont. 3)
+- op-3 MoveTo coords are VIEW-relative: x from viewport left, y from the
+  viewport BOTTOM (Susan's (247,9) = center, 9px above the view floor —
+  matches the recording). Depth scale y/(y+12) (0.43x at y=9, measured);
+  exact ramp = ticket 016 decomp work.
+- Mask clip DISABLED in blit_masked: the QD-region parse of actor c2
+  sections mis-parses (9102's mask has no scanline sentinels) and clipped
+  everything to zero pixels. Index-255 transparency alone is correct for
+  these sprites (the dumper was byte-exact with it). Region RE stays queued.
+- FG overlay now camera-transformed (anchor→viewport, scaled 502/cam.w).
+- CAST BODY MAPPING discovered: body numbers map to sprite families —
+  11=punk(Gus ✓), 20=blue-hat girl, 9=pink CAT (so 'Susan body 9' is the
+  cat character!). The video's center girl = body 20. The bg600 center
+  seat has a baked-in dark boy; the engine draws real cast OVER the baked
+  placeholders. Full cast→sprite resolution = ticket 016.
+
 ## GOLDENDIFF LANDED (2026-10-07 night, cont. 2) — first full frame match
 - goldendiff implemented (tools/goldendiff, ticket 003): pairwise MAE at
   250x125 luminance with ±4-frame slide; BMP fast path (sips only for
