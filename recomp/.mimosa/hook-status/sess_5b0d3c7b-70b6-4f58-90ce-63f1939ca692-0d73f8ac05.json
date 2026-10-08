@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-10-08T04:31:52.597Z",
+  "sessionId": "sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692",
+  "event": "PostToolUse",
+  "toolName": "Edit",
+  "file": "/Users/mitch/.zcode/cli/memories/projects/hwh-decompiled-ae1dad87e6c9b7d2/memory/recomp-pivot.md",
+  "outcome": "clear",
+  "coverage": "complete",
+  "findingCount": 0,
+  "durationMs": 7,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

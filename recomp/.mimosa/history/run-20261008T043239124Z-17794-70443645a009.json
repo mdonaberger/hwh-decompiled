@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261008T043239124Z-17794-70443645a009",
+  "runStatus": "inconclusive",
+  "errors": [
+    "baseline:.: baseline_partial: baseline capture had enumeration or snapshot errors",
+    "scan:crates/hwh-host/src/lib.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:crates/hwh-host/src/anim.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:crates/hwh-host/src/player.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:tools/goldencap/capture_session.py: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:tools/goldencap/qmp.py: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:tools/font_extract/extract_editor_specimen.py: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:tools/font_extract/harvest.py: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:tools/goldencap/adb.py: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
+  ],
+  "target": ".",
+  "revision": "daacc9aa1f27740e79e8459e8a435fc14d65cb79",
+  "diffHash": "4308781ec52480c88fff82acd0478a32c210a5575a7a0fcb3ff89f76ca9d44ea",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-10-08T04:32:39.124Z",
+  "timing": {
+    "startedAt": "2026-10-08T04:32:36.199Z",
+    "completedAt": "2026-10-08T04:32:39.124Z",
+    "durationMs": 2925
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "baseline_partial": 1,
+      "scanner_failed": 8,
+      "project_check_failed": 9
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T043239124Z-17794-70443645a009.json"
+}

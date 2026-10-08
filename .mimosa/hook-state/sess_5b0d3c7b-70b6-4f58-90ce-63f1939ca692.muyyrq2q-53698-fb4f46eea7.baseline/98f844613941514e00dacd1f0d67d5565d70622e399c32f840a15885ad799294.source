@@ -1,0 +1,12 @@
+[package]
+name = "hwh-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hwh-host = { path = "../hwh-host" }
+hwh-logic = { path = "../hwh-logic" }
+hwh-hhi = { path = "../hwh-hhi" }
+hwh-assets = { path = "../hwh-assets" }
+hwh-tts = { path = "../hwh-tts" }

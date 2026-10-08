@@ -1,0 +1,67 @@
+# OBJECTIVE — taskloom loop for the Hollywood High bit-perfect recomp
+
+## Verbatim request
+
+> begin looping and continuing until the bit-perfect rebuild is achieved for all of
+> the HWH binaries and passes all honest tests. The idea is to just continue the
+> ticket dev process, work on bugs, then refine, document, iterate, and only move on
+> once you've made and confirmed progress.
+
+## Refined objective
+
+Continue the existing ticket process (`tickets/001–029`, per `PLAN.md`) from the
+current frontier (tickets 015/016 — animation records, movement + actor state — the
+enumerated residual of the first full BioClass goldendiff match at MAE 39.6) until
+the recomp plays the `.hhi` corpus behaviorally bit-perfect against the original:
+frames, non-speech audio, and events all diff-clean per the goldendiff tool, with
+every honest test green. Work one ticket at a time: implement, verify against the
+decomp, test, document, gate through the director, then advance. Do not declare
+victory on intention — every step leaves executed-green evidence.
+
+"Bit-perfect" per PLAN.md = behavioral match verified by golden capture (the
+user-recorded BioClass session is the active oracle; a demo.hhi capture is still an
+external dependency — see Out of scope / blockers). Tickets blocked on hardware or
+user-provided artifacts stay honestly `blocked` with the blocker documented; they do
+not get faked green and do not silently vanish.
+
+## Acceptance criteria (each must be command-provable)
+
+1. `cd recomp && cargo test --workspace` — 0 failures, 0 ignored-tests-hiding-failures
+   (suite grows from the 65-test baseline as tickets land).
+2. Every ticket `tickets/001–029` that is implementable on this machine reaches a
+   `done` status recorded in its file with executed-green evidence per its own
+   Verification section; the per-function ledger `recomp/PROGRESS.md` flips
+   corresponding rows to `matched`.
+3. BioClass behavioral match: `tools/goldendiff` between the recomp BioClass session
+   and the original user-recorded session reports mean MAE at the documented capture
+   floor (dither/blur; blur-close measured ≈ 28.6 vs the 39.6 baseline) with zero
+   timing drift (flat MAE across the timeline) and zero enumerated structural
+   mismatches (actor placement, overlay, captions) remaining.
+4. demo.hhi end-to-end regression: `play_hhi` on `demo.hhi` completes and emits
+   frames/audio/events without error after every landed ticket (regression smoke).
+5. Ticket 029 certification gates (goldendiff exit 0 on the corpus in LUT mode,
+   match reports committed, zero waivers) hold for every script that has a golden
+   capture available; scripts lacking captures are listed with their exact missing
+   artifact in STATUS.md.
+6. Documentation stays true: STATUS.md/CHANGELOG.md/LEARNINGS.md updated at every
+   ticket transition; no claim of green without the observed output recorded.
+
+## Out of scope (external dependencies — documented, not faked)
+
+- Ticket 002 (Win98 SE QEMU golden capture): no Win98 image on this machine.
+- demo.hhi original recording (ticket 017's oracle): Mitch records it when available
+  (memory: user drives when automation struggles).
+- Installing piper/espeak-ng/kokoro TTS engines (tickets 020–022) if installation
+  requires network approval or large downloads — attempt, and honestly BLOCKED if
+  the machine lacks them and network installs are declined.
+- Obtaining `the_exchange/` play files (ticket 029's third script — none exist on
+  disk; archived copies were removed).
+
+## Loop mechanics
+
+- Canonical ticket definitions live in `tickets/` (do not duplicate here; this
+  loop's PROGRESS.md board references them by number).
+- Completion gate = final director audit over OBJECTIVE.md criteria 1–6, then
+  `state: complete`, LOOP_ACTIVE.md removed.
+- The one legitimate mid-loop stop: `.taskloom/BLOCKED` naming exactly what a human
+  must provide (captures, engines, decisions).
