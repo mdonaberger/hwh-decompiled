@@ -254,39 +254,103 @@ impl<'a> Player<'a> {
             );
         }
         // Actors: stable painter's order (higher z on top; ties keep
-        // insertion order — FUN_1020_1412).
+        // insertion order — FUN_1020_1412). Depth scale: the engine scales a
+        // sprite by its feet-y (farther = smaller); the exact ramp is
+        // ticket 016's decomp work — 1.0 near the front is close enough for
+        // the current match.
+        //
+        // Camera transform: actors live in SCENE coordinates; when the
+        // camera rect is set, map scene → viewport:
+        //   stage_x = SCENE_AT.x + (x - cam.x0) * 502 / cam.w
+        //   stage_y = SCENE_AT.y + (y - cam.y0) * 252 / cam.h
+        // and scale the sprite by the same ratio (502/cam.w).
+        let cam = self.camera_rect.map(|(cx0, cy0, cx1, cy1)| {
+            (cx0 as f32, cy0 as f32, (cx1 - cx0) as f32, (cy1 - cy0) as f32)
+        });
         let mut order: Vec<&StageActor> = self.actors.iter().collect();
         order.sort_by_key(|a| a.z); // stable
         for (i, a) in order.iter().enumerate() {
             if !a.visible {
                 continue;
             }
-            let Some(id) = self.idle_sprite(a.body) else { continue };
+            let Some(id) = self.idle_sprite(a.body) else {
+                if std::env::var("HWH_DEBUG_ACTORS").is_ok() {
+                    eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
+                }
+                continue;
+            };
+            if std::env::var("HWH_DEBUG_ACTORS").is_ok() && self.tick % 30 == 0 {
+                eprintln!("tick {}: draw actor {} body {} at scene ({},{}) visible={}", self.tick, a.char_id, a.body, a.x, a.y, a.visible);
+            }
             let Some(data) = self.lib.resource(b"Im08", id) else { continue };
             let Some(spr) = hwh_assets::im08::decode(data) else { continue };
-            // Masked draw (FUN_10f0_3e52): anchor = feet point (a.x, a.y);
-            // bitmap top-left = anchor - (anchor_x, anchor_y).
-            self.layers.actor.buffer.blit_masked(&spr, (a.x, a.y), spr.width, spr.height);
-            let dx = (a.x - spr.anchor_x as i32).max(0);
-            let dy = (a.y - spr.anchor_y as i32).max(0);
+            // Masked draw (FUN_10f0_3e52): anchor = feet point; the anchor
+            // is in scene coords, transformed by the camera when active.
+            let (ax, ay, scale) = match cam {
+                Some((cx0, _cy0, cw, _ch)) => {
+                    // Actor coords are VIEW-relative (verified against the
+                    // recording): x from the viewport's left edge, y from
+                    // its BOTTOM (op-3 y=9 = 9px above the view floor).
+                    // Depth scale: y counts distance from the front; the
+                    // perspective divisor y/(y+12) matches Susan's measured
+                    // 0.42x at y=9 (exact ramp = ticket 016 decomp work).
+                    let vx = SCENE_AT.0 as i32 + a.x;
+                    let vy = SCENE_AT.1 as i32 + 252 - a.y;
+                    let depth = (a.y.max(0) as f32).min(64.0);
+                    let dscale = if a.y > 0 { depth / (depth + 12.0) } else { 1.0 };
+                    let _ = (cx0, cw);
+                    (vx, vy, dscale)
+                }
+                None => (a.x, a.y, 1.0),
+            };
+            let dw = ((spr.width as f32) * scale).round() as u32;
+            let dh = ((spr.height as f32) * scale).round() as u32;
+            self.layers.actor.buffer.blit_masked(&spr, (ax, ay), dw.max(1), dh.max(1));
+            let dx = (ax - (spr.anchor_x as f32 * scale) as i32).max(0);
+            let dy = (ay - (spr.anchor_y as f32 * scale) as i32).max(0);
             let _ = self.layers.actor.dirty.add(
                 1000 + i as i32,
                 Rect {
                     x: dx as u32,
                     y: dy as u32,
-                    w: spr.width as u32,
-                    h: spr.height as u32,
+                    w: dw,
+                    h: dh,
                 },
             );
         }
         // Foreground overlay (family+1, e.g. 601 front desk): draws OVER the
-        // actors at its Im08 anchor, onto the background layer (the overlay
-        // belongs to the scene, so the camera crop applies to it too).
+        // actors, so it lives on its own pass AFTER the actor loop — but it
+        // belongs to the SCENE, so its anchor is transformed by the camera
+        // and its pixels scale with the same ratio.
         if let Some(fg_id) = self.fg_overlay {
             if let Some(data) = self.lib.resource(b"Im08", fg_id) {
                 if let Some(spr) = hwh_assets::im08::decode(data) {
-                    let anchor = (spr.anchor_x as i32, spr.anchor_y as i32);
-                    self.layers.background.buffer.blit_masked(&spr, anchor, spr.width, spr.height);
+                    let cam = self.camera_rect.map(|(cx0, cy0, cx1, cy1)| {
+                        (cx0 as f32, cy0 as f32, (cx1 - cx0) as f32, (cy1 - cy0) as f32)
+                    });
+                    let (ax, ay, scale) = match cam {
+                        Some((cx0, cy0, cw, ch)) => {
+                            let sx = SCENE_AT.0 as f32
+                                + (spr.anchor_x as f32 - cx0) * 502.0 / cw;
+                            let sy = SCENE_AT.1 as f32
+                                + (spr.anchor_y as f32 - cy0) * 252.0 / ch;
+                            (sx.round() as i32, sy.round() as i32, 502.0 / cw)
+                        }
+                        None => (spr.anchor_x as i32, spr.anchor_y as i32, 1.0),
+                    };
+                    let dw = ((spr.width as f32) * scale).round() as u32;
+                    let dh = ((spr.height as f32) * scale).round() as u32;
+                    // blit_masked's `anchor` arg is the registration point;
+                    // the fg's Im08 anchor IS its top-left marker, but the
+                    // blit subtracts (anchor_x, anchor_y) internally — so
+                    // pass the transformed anchor plus the sprite anchor to
+                    // land the bitmap exactly at the transformed position.
+                    self.layers.actor.buffer.blit_masked(
+                        &spr,
+                        (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32),
+                        dw.max(1),
+                        dh.max(1),
+                    );
                 }
             }
         }
@@ -343,11 +407,15 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("mood {char_id} {mood}"));
     }
     fn move_to(&mut self, char_id: i32, x: i32, y: i32) {
+        // Verified against the BioClass recording: op-3's y is measured from
+        // the scene BOTTOM (Susan's (247,9) puts her feet at the front edge,
+        // y_screen = scene_height - 9). Convert here.
+        let y_screen = self.bg.as_ref().map(|b| b.height as i32 - y).unwrap_or(y);
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.x = x;
-            a.y = y;
+            a.y = y_screen;
         }
-        self.log(&format!("move {char_id} {x} {y}"));
+        self.log(&format!("move {char_id} {x} {y} (screen y={y_screen})"));
     }
     fn face(&mut self, char_id: i32, facing: i32) {
         self.log(&format!("face {char_id} {facing}"));

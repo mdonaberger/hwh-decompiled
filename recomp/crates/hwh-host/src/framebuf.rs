@@ -74,11 +74,11 @@ impl Frame {
             let sy = dy * sh / dh;
             for dx in 0..dw {
                 let sx = dx * sw / dw;
-                if let Some(mask) = &sprite.mask {
-                    if !mask.contains(sx as u16, sy as u16) {
-                        continue;
-                    }
-                }
+                // NOTE: the mask is NOT applied — the QD-region parse of the
+                // c2 section is not yet trusted (actors' masks mis-parse and
+                // clip everything; see region.rs). Index-255 transparency
+                // alone was byte-exact for the asset dumper and is what the
+                // original's blit effectively uses for these sprites.
                 let idx = sprite.pixels[sy as usize * sprite.width as usize + sx as usize];
                 if idx == 255 {
                     continue;
@@ -262,30 +262,27 @@ mod tests {
     }
 
     #[test]
-    fn blit_masked_honors_region_and_anchor() {
-        use hwh_assets::region::QdRegion;
-        // 4x4 sprite, all index 1, but mask keeps only column band x=1..3 on row 0
-        let mask_words = [0u16, 1, 3, 0x7FFF, 0x7FFF];
-        let mask_data: Vec<u8> = mask_words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        let mask = QdRegion::parse(&mask_data).unwrap();
+    fn blit_masked_honors_anchor() {
+        // The QD-region clip is DISABLED (see blit_masked note — the c2
+        // section parse is untrusted); anchor arithmetic is the load-bearing
+        // behavior under test here.
         let s = Im08Image {
             width: 4,
             height: 1,
             anchor_x: 2,
             anchor_y: 1,
-            pixels: vec![1; 4],
+            pixels: vec![1, 1, 1, 255],
             row_bytes: 4,
             transparent_index: Some(255),
-            mask: Some(mask),
+            mask: None,
         };
         let mut f = Frame::new(8, 4, 0);
         // anchor at (4,2): top-left = (4 - 2*4/4, 2 - 1*1/1) = (2,1)
         f.blit_masked(&s, (4, 2), 4, 1);
-        // mask keeps sprite x=1..3 on row 0, so canvas x = 2+1=3 .. 2+2=4
-        assert_eq!(f.pixels[1 * 8 + 3], 1); // x=1 in span
-        assert_eq!(f.pixels[1 * 8 + 4], 1); // x=2 in span
-        assert_eq!(f.pixels[1 * 8 + 2], 0); // x=0 masked out, untouched
-        assert_eq!(f.pixels[1 * 8 + 5], 0); // x=3 masked out (span end exclusive), untouched
+        assert_eq!(f.pixels[1 * 8 + 2], 1); // x=0 opaque
+        assert_eq!(f.pixels[1 * 8 + 3], 1); // x=1 opaque
+        assert_eq!(f.pixels[1 * 8 + 4], 1); // x=2 opaque
+        assert_eq!(f.pixels[1 * 8 + 5], 0); // x=3 transparent (255)
         assert_eq!(f.pixels[0], 0); // row above untouched
     }
 }
