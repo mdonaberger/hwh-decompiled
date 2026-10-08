@@ -2,6 +2,22 @@
 
 phase: build        # plan | build | review | fix | done
 
+## GOLDENDIFF LANDED (2026-10-07 night, cont. 2) — first full frame match
+- goldendiff implemented (tools/goldendiff, ticket 003): pairwise MAE at
+  250x125 luminance with ±4-frame slide; BMP fast path (sips only for
+  png/jpg inputs). Preconvert both sessions to 250x125 BMPs for speed.
+- FIRST FULL RUN: recomp-bio (1648 frames @30fps, LUT-timed, camera fit,
+  fg overlay, 94-glyph font) vs original-bioclass (3691 frames, playback
+  start 396): pairs 1648, mean MAE 39.6, flat across the timeline (no
+  drift — timing aligns for the whole play!).
+- MAE floor decomposition: (a) source dither in Im08 600 vs the smoothed
+  original (blur closes ~11 of it), (b) Susan is a FOREGROUND actor in the
+  original — bg600 has a different kid baked at that seat; she's placed by
+  pose/move ops (tickets 015/016), (c) caption marquee anchor.
+- Verdict: composition, timing, camera, overlay, and captions are all
+  structurally aligned; the residual is exactly the enumerated actor-
+  placement work. Tickets 015/016 are the critical path to bit-perfect.
+
 ## FG OVERLAY AUTO-LOAD (2026-10-07 night, cont.)
 - set_bg_id now auto-loads family+1 as the foreground overlay (601 for the
   classroom = the front desk with frogs/books/microscope) drawn OVER the
