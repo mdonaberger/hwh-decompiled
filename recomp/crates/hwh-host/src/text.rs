@@ -16,7 +16,16 @@ pub struct FontAtlas {
 pub struct Glyph {
     pub w: i32,
     pub h: i32,
+    /// Horizontal advance in 1/16 px (slice 33f). `None` for legacy atlases
+    /// without a trailing advance table — falls back to `w << 4`.
+    pub adv_q4: Option<i32>,
     pub data: Vec<u8>,
+}
+
+impl Glyph {
+    fn adv_q4(&self) -> i32 {
+        self.adv_q4.unwrap_or(self.w << 4)
+    }
 }
 
 impl FontAtlas {
@@ -29,6 +38,7 @@ impl FontAtlas {
         let count = u32::from_le_bytes([d[0], d[1], d[2], d[3]]) as usize;
         let mut glyphs = BTreeMap::new();
         let hdr = 4 + count * 16;
+        let mut blob_end = hdr;
         for i in 0..count {
             let o = 4 + i * 16;
             let ch = u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) as u8 as char;
@@ -39,11 +49,20 @@ impl FontAtlas {
             if hdr + off + len > d.len() {
                 return Err(format!("glyph {ch} out of range"));
             }
-            glyphs.insert(ch, Glyph { w, h, data: d[hdr + off..hdr + off + len].to_vec() });
+            blob_end = blob_end.max(hdr + off + len);
+            glyphs.insert(ch, Glyph { w, h, adv_q4: None, data: d[hdr + off..hdr + off + len].to_vec() });
+        }
+        // Slice 33f: optional trailing advance table — count × i16 LE in
+        // header order, each an advance in 1/16 px. Present iff the bytes
+        // after the blob are exactly count*2 (legacy bins simply lack it).
+        if count > 0 && d.len() >= blob_end + count * 2 && d.len() - blob_end == count * 2 {
+            for (i, (_ch, g)) in glyphs.iter_mut().enumerate() {
+                let a = i16::from_le_bytes([d[blob_end + i * 2], d[blob_end + i * 2 + 1]]);
+                g.adv_q4 = Some(a as i32);
+            }
         }
         Ok(FontAtlas { glyphs })
     }
-
     pub fn glyph(&self, ch: char) -> Option<&Glyph> {
         self.glyphs.get(&ch)
     }
@@ -63,34 +82,32 @@ impl FontAtlas {
         color_idx: u8,
         threshold: u8,
     ) -> i32 {
-        let mut cx = x;
+        // Slice 33f: pen accumulates in 1/16 px (adv_q4); each glyph blits
+        // at the rounded pen position. Legacy atlases (adv = w<<4) keep the
+        // exact old integer behavior.
+        let mut pen: i32 = 0;
         for ch in text.chars() {
             match self.glyph(ch) {
                 Some(g) => {
-                    self.draw_glyph(frame, g, cx, y, color_idx, threshold);
-                    // advance = glyph width: helvetica-12-bold bitmaps are
-                    // x-tight and their natural side-bearings are NOT baked
-                    // in, so the old +1 overshoot line width ~16%.
-                    cx += g.w;
+                    self.draw_glyph(frame, g, x + ((pen + 8) >> 4), y, color_idx, threshold);
+                    pen += g.adv_q4();
                 }
                 None => {
-                    // missing glyph: space-width gap (space also falls here)
-                    cx += 4;
+                    // missing glyph: space-width gap
+                    pen += 4 << 4;
                 }
             }
         }
-        cx - x
+        (pen + 8) >> 4
     }
 
     /// Width of `text` when drawn (for centering).
     pub fn text_width(&self, text: &str) -> i32 {
-        text.chars()
-            .map(|ch| {
-                self.glyph(ch)
-                    .map(|g| g.w)
-                    .unwrap_or(4)
-            })
-            .sum()
+        let mut pen: i32 = 0;
+        for ch in text.chars() {
+            pen += self.glyph(ch).map(|g| g.adv_q4()).unwrap_or(4 << 4);
+        }
+        (pen + 8) >> 4
     }
 
     fn draw_glyph(

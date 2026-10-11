@@ -217,10 +217,28 @@ impl ResourceLibrary {
         out
     }
 
+    /// Look up an ACTR (actor roster) resource by its default character
+    /// name, returning the resource id — which IS the sprite family id
+    /// (ticket 016 slice 31: ACTR 15 "Susan", 16 "Gary", 20 "Stella",
+    /// 11 "Gus"; the MAIN16 consumer pushes the name + 'ACTR' and uses
+    /// id×100 as the sprite-id base).
+    pub fn actr_by_name(&self, name: &str) -> Option<i16> {
+        self.resources
+            .iter()
+            .filter(|(_, r)| r.type_code == "ACTR" && r.name == name)
+            .map(|(_, r)| r.id)
+            .next()
+    }
+
     pub fn fork_names(&self) -> Vec<String> {
         self.files
             .iter()
             .map(|(p, _)| p.display().to_string())
             .collect()
+    }
+
+    /// Helper for SpriteCache: fetch raw bytes of an Im08 resource by id.
+    pub fn get_sprite_data(&self, id: u32) -> Option<&[u8]> {
+        self.resource(b"Im08", id as i16)
     }
 }

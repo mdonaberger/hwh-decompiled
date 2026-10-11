@@ -78,3 +78,22 @@ recorded in tickets/030). The floor target (~28.6 blur-close equivalent)
 must be re-derived under the frozen procedure before "at floor" claims are
 made; until then criterion 3 progress is judged as mean-MAE DECREASES under
 the frozen procedure with the per-frame artifacts committed.
+
+## AMENDMENT 2 (2026-10-10, goldendiff golden-side content alignment)
+
+The frozen goldendiff procedure (recomp/tools/goldendiff/baseline.sh) gains
+`--crop-golden <x0,y0,x1,y1>` (exclusive x1/y1). When set — bioclass pins
+16,48,1296,964, the game-window content rect of the 1308×978 golden capture —
+the golden frame is converted to BMP, cropped to the rect in memory, resampled
+by sips onto the recomp canvas geometry (640×455), and only then run through
+the unchanged common 250×125 step. Why: the v1 comparison squashed the full
+golden window (incl. OS chrome) and the 640×455 recomp stage onto the same
+250×125 canvas, applying a 2.2%x/7.5%y aspect stretch plus an OS-chrome
+penalty measured at 21.3% of v1 residual — enough to INVERT registration
+decisions: the corrected registration scores 42.87 under v1 but 13.71 under
+v2 (current tree measured 2026-10-10: 34.97 v1 vs 29.79 v2). Cache safety: luma-cache filenames
+and temp BMP names carry the crop tag ("-c<params>"), so v1-cached entries
+are never reused for v2 or vice versa. Absent the flag, goldendiff is
+bit-identical to v1. ALL chain numbers recorded above (AMENDMENT 1 chain
+54.4996 → 34.9666) are v1-procedure numbers; the v2 chain starts at the
+re-baseline under the new flag.

@@ -14,8 +14,8 @@ pub trait HostDispatch {
     fn visibility(&mut self, char_id: i32, state: i32);
     fn action(&mut self, char_id: i32, count: i32);
 
-    // ── Sound (table 4f10: +0x5c play, +0x74 stop, +0x78 volume;
-    //    FUN_1008_0ef8/100d/103c) ──
+    // ── Sound (HHI-command seam; NOT FUN_1008_0ef8/100d/103c — those are
+    //    thing-engine field get/set forwarders, see PROGRESS 33u) ──
     fn sound_play(&mut self, resource_id: i32);
     fn sound_stop(&mut self, resource_id: i32);
     fn sound_volume(&mut self, resource_id: i32, volume: i32);

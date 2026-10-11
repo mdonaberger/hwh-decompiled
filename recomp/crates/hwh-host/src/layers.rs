@@ -1,9 +1,11 @@
 //! Layers, z-order, and dirty rects (ticket 011).
 //!
-//! The original keeps three sprite layers, each with its own offscreen
-//! buffer (`FUN_1020_10c9`, seg 1020: "background layers, actor layers, and
-//! text overlay layers. Allocates offscreen buffers per layer"), flattened
-//! onto gDressed in that order. Dirty-rect tracking is `FUN_1020_0ca3`:
+//! The ENGINE layer table (`FUN_1020_10c9`) holds N≤10 generic layers,
+//! allocated via the bridge api+0x48 and synced to the layer root by
+//! `FUN_1020_1321` — MAIN16 queries them by id; NOT a fixed trio of named
+//! layers. The recomp models the playback surface as three named layers
+//! (background / actor / text), each with its own offscreen buffer,
+//! flattened onto gDressed in that order. Dirty-rect tracking is `FUN_1020_0ca3`:
 //!
 //!   * entries are keyed by a tag id; adding an already-tagged rect UNIONS
 //!     into the existing entry (`FUN_1100_0073` = rect union);
@@ -13,11 +15,13 @@
 //!   * when the list is full (count > 99) and the tag is new, the original
 //!     raises the verbatim error "Too_many_rects_in_one_time_slice".
 //!
-//! Z-order: the scene object list is walked in list order and higher z is
-//! drawn later (on top) — `FUN_1020_1412` + the seg-1020 annotation
-//! ("Objects with higher z-order are drawn later"). Ties keep insertion
-//! order (the Win16 list inserts before the first strictly-greater node),
-//! so the Rust port uses a STABLE ascending sort.
+//! Z-order: the engine has NO z and NO sort. Draw order is the 0x5648
+//! circular ring walk (head first — hh16_raw.c:6820-6906, 7940-7979):
+//! plain insertion order, nothing else. `FUN_1020_1412` is the AnimateIdle
+//! thing-VM (slice 33o), not a z-sort — the old seg-1020 annotation
+//! "Objects with higher z-order are drawn later" was a wrong attribution.
+//! The recomp keeps its own stable ascending painter sort player-side
+//! (golden-validated; no engine counterpart).
 
 use crate::framebuf::Frame;
 
@@ -67,6 +71,12 @@ struct DirtyEntry {
 
 /// Dirty-rect list replicating FUN_1020_0ca3 exactly (including the
 /// swap-with-last removal order, which is observable in merge results).
+///
+/// Tag domain: non-negative tags merge on overlap (exact-tag union via
+/// FUN_1100_0073 + intersect-merge); 0xffff / negative tags always append
+/// (never merge; FUN_1020_0ca3 exempts only the -2 entry from the merge
+/// pass). The recomp encodes always-append as -1/-2 — same semantics,
+/// different encoding.
 #[derive(Clone, Debug, Default)]
 pub struct DirtyRects {
     entries: Vec<DirtyEntry>,
@@ -155,7 +165,10 @@ impl Layer {
     }
 }
 
-/// The canonical three layers, flattened background → actor → text.
+/// Recomp-side playback model: three named layers flattened background →
+/// actor → text. The ENGINE layer set is N≤10 generic MAIN16-queried
+/// layers (FUN_1020_10c9 + bridge api+0x48; root sync FUN_1020_1321) —
+/// NOT fixed 3 named; this trio is the recomp's playback subset.
 pub struct SceneLayers {
     pub background: Layer,
     pub actor: Layer,
@@ -171,22 +184,15 @@ impl SceneLayers {
         }
     }
 
-    /// Flatten all three layers onto `dressed` (gDressed), in the original's
-    /// layer order. Transparent index 255 lets lower layers show through.
+    /// Flatten the three modeled layers onto `dressed` (gDressed),
+    /// background → actor → text. Transparent index 255 lets lower layers
+    /// show through. (The engine flushes per damage rect in ring order via
+    /// worker 1020:22e7; the recomp full-flattens — same output.)
     pub fn flatten_into(&self, dressed: &mut Frame) {
         for layer in [&self.background, &self.actor, &self.text] {
             dressed.blit_frame(&layer.buffer, (0, 0), layer.buffer.width, layer.buffer.height);
         }
     }
-}
-
-/// Stable painter's-algorithm z-sort: ascending z, ties keep insertion
-/// order (see module docs; FUN_1020_1412 walks the list in insertion order
-/// and higher z draws on top).
-pub fn z_sort<'a, T>(items: &[&'a T], z: impl Fn(&T) -> i32) -> Vec<&'a T> {
-    let mut order: Vec<&T> = items.to_vec();
-    order.sort_by_key(|t| z(t)); // Rust's sort_by_key is stable
-    order
 }
 
 #[cfg(test)]
@@ -225,20 +231,6 @@ mod tests {
         assert_eq!(err, "Too_many_rects_in_one_time_slice");
         // re-adding an EXISTING tag still works at the cap (tag lookup first)
         d.add(0, Rect { x: 0, y: 0, w: 3, h: 3 }).unwrap();
-    }
-
-    #[test]
-    fn z_sort_is_stable_and_ascending() {
-        #[derive(Debug)]
-        struct A { z: i32, name: &'static str }
-        let a = A { z: 5, name: "first-five" };
-        let b = A { z: 1, name: "one" };
-        let c = A { z: 5, name: "second-five" };
-        let order = z_sort(&[&a, &b, &c], |x| x.z);
-        assert_eq!(
-            order.iter().map(|x| x.name).collect::<Vec<_>>(),
-            vec!["one", "first-five", "second-five"]
-        );
     }
 
     #[test]

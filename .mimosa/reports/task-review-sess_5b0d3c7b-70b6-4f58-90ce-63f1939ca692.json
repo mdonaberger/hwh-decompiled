@@ -1,15 +1,21 @@
 {
   "schema_version": "mimosa-task-review/v2",
-  "run_id": "20261008T185818597Z-81259-0f250ebdfb82",
-  "run_status": "completed",
-  "errors": [],
+  "run_id": "20261009T051006846Z-20885-082473cb895b",
+  "run_status": "inconclusive",
+  "errors": [
+    {
+      "stage": "scan",
+      "target": "recomp/crates/hwh-host/src/player.rs",
+      "reason": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
+    }
+  ],
   "coverage": {
     "schema_version": "mimosa-hook-coverage/v1",
-    "status": "complete",
+    "status": "partial",
     "scope": "hook_observed_diff",
     "baseline": {
       "complete": true,
-      "captured_files": 174,
+      "captured_files": 177,
       "candidate_limit": 5000,
       "truncated": false,
       "enumeration_error_count": 0,
@@ -33,9 +39,9 @@
     },
     "scanning": {
       "required_files": 1,
-      "scanned_files": 1,
+      "scanned_files": 0,
       "skipped_files": 0,
-      "failed_files": 0,
+      "failed_files": 1,
       "project_checks_required": 0,
       "project_checks_completed": 0
     },
@@ -45,16 +51,34 @@
       "detail_limit": 3,
       "truncated": false
     },
-    "reason_counts": {},
-    "reasons": [],
+    "reason_counts": {
+      "scanner_failed": 1,
+      "project_check_failed": 1
+    },
+    "reasons": [
+      {
+        "code": "scanner_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-host/src/player.rs",
+        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affects_completion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-host/src/player.rs",
+        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affects_completion": true
+      }
+    ],
     "reasons_truncated": false
   },
-  "generated_at": "2026-10-08T18:58:18.597Z",
+  "generated_at": "2026-10-09T05:10:06.846Z",
   "session_id": "sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692",
   "target": ".",
-  "revision": "0eef8279703da286d499af9376ef7b5b4b0fb690",
+  "revision": "3ff696edca6d64fd0fe644f1f4b77839658ac171",
   "rules_version": "unavailable",
-  "diff_hash": "0310d1b7dddec155e356428a38213f3753f0de7432b3c0915124c50c415a8a91",
+  "diff_hash": "68a62b25e7a6a79740aef00e1c5cbc4549edb625a26b2c113e0b255c56e37e04",
   "diff": {
     "algorithm": "sha256",
     "changed_file_count": 1,
@@ -63,19 +87,39 @@
         "file": "recomp/crates/hwh-host/src/player.rs",
         "ranges": [
           {
-            "start": 350,
-            "end": 356
+            "start": 183,
+            "end": 196
+          },
+          {
+            "start": 200,
+            "end": 202
+          },
+          {
+            "start": 295,
+            "end": 300
+          },
+          {
+            "start": 337,
+            "end": 346
+          },
+          {
+            "start": 362,
+            "end": 365
+          },
+          {
+            "start": 572,
+            "end": 580
           }
         ],
-        "before_hash": "8e0a8385112dc81552abf95001aaed4abd3ada1962de95e2aaf3e08bd11c0684",
-        "after_hash": "00f527fc8570c9e92fbb34ad82368f63eeeda10c3642b7142fc92bc07d589d21"
+        "before_hash": "fb345c46a85d091d682aac23f3b4f4187b2737a904998f983bfbc819de96c169",
+        "after_hash": "7733164604ea17e20f7b13b62aadb9078dd7599892e245a091b44c1e3bc58574"
       }
     ]
   },
   "timing": {
-    "started_at": "2026-10-08T18:58:16.396Z",
-    "completed_at": "2026-10-08T18:58:18.597Z",
-    "duration_ms": 2201,
+    "started_at": "2026-10-09T05:10:04.300Z",
+    "completed_at": "2026-10-09T05:10:06.846Z",
+    "duration_ms": 2546,
     "measurement": "hook_wall_clock"
   },
   "tokens": {
@@ -89,11 +133,11 @@
     "schemaVersion": "mimosa-gate-telemetry/v1",
     "profile": "gate",
     "operation": "Stop",
-    "outcome": "complete",
-    "latencyMs": 2201,
-    "peakMemoryBytes": 194494464,
+    "outcome": "partial/INCONCLUSIVE",
+    "latencyMs": 2546,
+    "peakMemoryBytes": 240500736,
     "memoryMeasurement": "max-observed-process-rss",
-    "scannedFiles": 1,
+    "scannedFiles": 0,
     "cache": {
       "hits": 0,
       "misses": 0,
@@ -118,8 +162,8 @@
   "finding_events": [],
   "findings": [],
   "artifacts": {
-    "immutable_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261008T185818597Z-81259-0f250ebdfb82.json",
+    "immutable_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261009T051006846Z-20885-082473cb895b.json",
     "latest_report": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692.json",
-    "history_summary": ".mimosa/history/run-20261008T185818597Z-81259-0f250ebdfb82.json"
+    "history_summary": ".mimosa/history/run-20261009T051006846Z-20885-082473cb895b.json"
   }
 }

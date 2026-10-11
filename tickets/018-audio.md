@@ -6,7 +6,9 @@
   seam consumed by `hwh-logic`)
 - **Original:** Win16 `waveOut` family (thunks `qwaveBlockDone`, `qwaveMMClose`,
   `engine_soundsw_c` — annotated `src/engine/scene_composition.cpp`); play/stop/volume
-  via `FUN_1008_0ef8`/`FUN_1008_100d`/`FUN_1008_103c` (seg 1008); `VoicePlayer` — 5
+  via the `HostDispatch` seam — NOT `FUN_1008_0ef8`/`FUN_1008_100d`/`FUN_1008_103c`
+  (seg 1008; those are thing-engine field get/set forwarders, zero arithmetic —
+  2026-10-10 33u, see PROGRESS); `VoicePlayer` — 5
   voice channels (offsets `0x27/0x36/0x45/0x54/0x63`, seg 1198), mode 1 (play) →
   7 channels via `FUN_1198_1147`; `SoundDocument` modes 1=play/2=stop/3=pause;
   voiceType→channel mapping `FUN_11a0_047d` (types 1,2,3,8,9 → 3 channels; 4,5 → 0;
@@ -22,8 +24,10 @@ playback shares the same mixer core.
 ## Tasks
 
 - [ ] Mixer core: N channels (voice + sfx), 22 kHz mono i16, volume per channel
-      (port `FUN_1008_103c`'s volume math exactly — integer? attenuation curve? read
-      the raw), start/stop/pause semantics from `SoundDocument` modes.
+      (find the real volume math — it is NOT `FUN_1008_103c`, which is a thing-engine
+      cel-id getter with zero arithmetic (33u); candidate truth = HH16 record-op 8 →
+      `FUN_1018_1c51` → table[0x55ec] → `FUN_1080_065d`), start/stop/pause semantics
+      from `SoundDocument` modes.
 - [ ] Channel allocation matching `FUN_11a0_047d` + the 5-voice/7-sfx model; the
       "unavailable voice" guard verbatim.
 - [ ] Offline render mode: given a playback session (the one from 017), emit the exact
@@ -48,5 +52,7 @@ playback shares the same mixer core.
 cd recomp && cargo test -p hwh-host -- audio -- --nocapture
 ./target/debug/goldendiff ../golden/demo-hhi-win98 ../golden/recomp-demo-hhi  # audio section clean
 ```
-Checker: confirm volume math matches `FUN_1008_103c` (a re-derived "sensible" curve is
-a fail), and channel counts match `FUN_1198_1147`/`FUN_11a0_047d`.
+Checker: confirm volume math matches the real sound path (HH16 record-op 8 →
+`FUN_1018_1c51` → table[0x55ec] → `FUN_1080_065d`; a re-derived "sensible" curve is a
+fail), and channel counts match `FUN_1198_1147`/`FUN_11a0_047d`. Do NOT cite
+`FUN_1008_103c` (33u: it is a thing-engine cel-id getter, not volume math).

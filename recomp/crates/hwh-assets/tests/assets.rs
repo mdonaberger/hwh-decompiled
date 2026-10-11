@@ -141,3 +141,36 @@ fn mask_region_parses_for_actor_sprites() {
     eprintln!("masks: {parsed} parsed, {empty} empty in 1101..1120");
     assert!(parsed > 0, "sample range had no parseable masks");
 }
+
+#[test]
+fn actr_lookup_by_character_name() {
+    // Ticket 016 slice 31: the ACTR resource id IS the sprite family,
+    // keyed by the character's default name (the MAIN16 loader pushes
+    // name + 'ACTR' and uses id×100 as the sprite-id base).
+    let lib = match load_library() {
+        Some(l) => l,
+        None => return,
+    };
+    let expect = [
+        ("Gus", 11),
+        ("Lilly", 12),
+        ("Matt", 13),
+        ("Jenny", 14),
+        ("Susan", 15),
+        ("Gary", 16),
+        ("Ruth", 17),
+        ("Glenn", 18),
+        ("Baby", 19),
+        ("Stella", 20),
+        ("Anna", 21),
+        ("Ed", 22),
+    ];
+    for (name, family) in expect {
+        assert_eq!(
+            lib.actr_by_name(name),
+            Some(family),
+            "ACTR {name} must resolve to family {family}"
+        );
+    }
+    assert_eq!(lib.actr_by_name("Sternwell"), None, "no ACTR for Sternwell");
+}

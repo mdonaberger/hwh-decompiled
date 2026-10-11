@@ -1,0 +1,108 @@
+{
+  "schemaVersion": "mimosa-finding-ledger-batch/v1",
+  "batchId": "stop-20261009T022756231Z-33617-8344b5164f7d",
+  "runId": "20261009T022756231Z-33617-8344b5164f7d",
+  "runStatus": "inconclusive",
+  "coverage": {
+    "status": "partial",
+    "reasons": [
+      {
+        "code": "changed_file_unreadable",
+        "stage": "candidate-select",
+        "target": "recomp/crates/hwh-assets/examples/fork_types.rs",
+        "detail": "observed changed file no longer exists or cannot be read",
+        "affectsCompletion": true
+      },
+      {
+        "code": "baseline_snapshot_unreadable",
+        "stage": "baseline-read",
+        "target": "recomp/crates/hwh-assets/examples/anchor_probe.rs",
+        "detail": "file is missing from task baseline",
+        "affectsCompletion": true
+      },
+      {
+        "code": "scanner_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-host/src/player.rs",
+        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "scanner_failed",
+        "stage": "scan",
+        "target": "recomp/tools/goldendiff/baseline.sh",
+        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "scanner_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-logic/src/shot.rs",
+        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "scanner_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-assets/examples/anchor_probe.rs",
+        "detail": "spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "candidate-select",
+        "target": "recomp/crates/hwh-assets/examples/fork_types.rs",
+        "detail": "changed_file_unreadable: observed changed file no longer exists or cannot be read",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "baseline-read",
+        "target": "recomp/crates/hwh-assets/examples/anchor_probe.rs",
+        "detail": "baseline_snapshot_unreadable: file is missing from task baseline",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-host/src/player.rs",
+        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "scan",
+        "target": "recomp/tools/goldendiff/baseline.sh",
+        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-logic/src/shot.rs",
+        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      },
+      {
+        "code": "project_check_failed",
+        "stage": "scan",
+        "target": "recomp/crates/hwh-assets/examples/anchor_probe.rs",
+        "detail": "scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+        "affectsCompletion": true
+      }
+    ]
+  },
+  "source": {
+    "component": "zcode-hook",
+    "operationId": "Stop"
+  },
+  "revision": "3ff696edca6d64fd0fe644f1f4b77839658ac171",
+  "diffHash": "d36747c180158477bb50d9fa94dbddda4e52e344eb6a0432c34a23320bb67406",
+  "rulesVersion": "unavailable",
+  "sessionHash": "0d73f8ac05f8b300116a3ba940d135c6e7ce351d48ae9e07968979ed0a58298f",
+  "reportRef": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261009T022756231Z-33617-8344b5164f7d.json",
+  "events": [],
+  "observedFindingIds": [],
+  "verifiedFiles": [],
+  "recordedAt": "2026-10-09T02:27:56.805Z"
+}

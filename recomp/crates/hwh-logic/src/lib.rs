@@ -6,8 +6,12 @@
 
 pub mod dispatch;
 pub mod dispatcher;
+pub mod jobs;
+pub mod pump;
 pub mod registration;
 pub mod shot;
+pub mod speech;
+pub mod state_ops;
 pub mod tokens;
 
 pub use tokens::{Act, Para, SceneToken, SubString};

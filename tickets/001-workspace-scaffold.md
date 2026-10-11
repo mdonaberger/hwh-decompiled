@@ -63,7 +63,7 @@ Keep that seam even where a direct call would be easier — it is the recomp dis
 | FUN_1130_020e / FUN_1130_0449 / FUN_1130_0814 / FUN_1130_0832 | HH16.EXE 1130 | TTS init/shutdown/param-getter/sync WndProc |
 | FUN_1018_1429 / FUN_1018_23d0 | HH16.EXE 1018 | font load (Monaco→Helvetica) / text draw |
 | FUN_1018_0f2b / FUN_1018_0ded | MAIN16 seg 1018 | main game loop / render |
-| FUN_1008_0ef8 / FUN_1008_100d / FUN_1008_103c | MAIN16 seg 1008 | sound play/stop/volume |
+| FUN_1008_0ef8 / FUN_1008_100d / FUN_1008_103c | MAIN16 seg 1008 | thing-engine field get/set forwarders (33u: NOT sound play/stop/volume) |
 | FUN_1148_02f8 / FUN_1148_1b16 / FUN_1148_24cb / FUN_1148_33a6 | MAIN16 seg 1148 | SceneToken/EventToken ctors, ActionSet processor, get-instruction |
 | FUN_1158_02ea / FUN_1158_1c24 / FUN_1158_24f1 | MAIN16 seg 1158 | ParaToken ctor / PrepareToSpeakText / text buffer |
 | FUN_11a0_047d | MAIN16 seg 11a0 | voiceType→channel mapping |

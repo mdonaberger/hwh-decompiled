@@ -1,0 +1,256 @@
+//! Slice 33c/33e art-rule tests: `select_actor_art` + the pending state-op
+//! mechanism against the real resource fork (the rule's family/mirror/
+//! overlay choices are id-existence aware). Pixel source of truth:
+//! /tmp/s38_art_timeline.json (TICKET-33c-1); driver mechanism: TICKET-33e-RE
+//! (ops fire one caption segment late through armed pending slots).
+
+use hwh_assets::{palette, ResourceLibrary};
+use hwh_logic::state_ops::{pose_list_family, StateOpKind};
+use hwh_host::player::{select_actor_art, Player, StageActor};
+use hwh_logic::dispatch::HostDispatch;
+
+fn repo_root() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .unwrap()
+}
+
+/// One fork load per test binary (leaked; the process exits after).
+fn lib() -> &'static ResourceLibrary {
+    static LIB: std::sync::OnceLock<ResourceLibrary> = std::sync::OnceLock::new();
+    LIB.get_or_init(|| {
+        ResourceLibrary::load_dir(&repo_root().join("iso_extract")).expect("load forks")
+    })
+}
+
+/// A golden-classroom actor: roster body, shot-record pose/mood, speech
+/// flags as flags (the tests drive the speak lifecycle states directly).
+fn kid(body: u32, shot_pose: i32) -> StageActor {
+    StageActor {
+        char_id: 0,
+        body,
+        x: 0,
+        y: 0,
+        z: 0,
+        visible: true,
+        pose: 1,
+        shot_pose,
+        mood: 0,
+        speaking: false,
+        has_spoken: false,
+        first_para: false,
+        talk_family: None,
+    }
+}
+
+fn art(a: &mut StageActor) -> (i16, Option<i16>) {
+    select_actor_art(lib(), a).expect("art resolves for golden-cast bodies")
+}
+
+fn page(text: &str, start: u64, end: u64) -> hwh_host::player::CaptionPage {
+    hwh_host::player::CaptionPage { text: text.to_string(), start_tick: start, end_tick: end }
+}
+
+#[test]
+fn stella_listening_unmirrored_base_plus_head() {
+    // Verdict b/d: 20102 base + 20104 head for the whole listening stretch.
+    let mut s = kid(20, 1);
+    assert_eq!(art(&mut s), (20102, Some(20104)));
+    assert!(!s.has_spoken, "listening: no latch");
+}
+
+#[test]
+fn stella_speech_flips_mirror_family1_until_pose_op_fires() {
+    // 33e: her speak span starts (op-7 focus analog) -> mirrored, family 1
+    // (golden 20152+20154 through ~1671 — she sits on the neutral talk art
+    // until `<< 4 10 2 >>` drains). No mood-latch: nothing latches here.
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut s = kid(20, 1);
+    s.char_id = 10;
+    p.actors.push(s);
+    p.speak_pages(10, &[page("I hate to say I told you so, but....", 1537, 1633)]);
+    assert!(p.actors[0].speaking && p.actors[0].has_spoken, "speak span starts the mirror clock");
+    assert_eq!(p.actors[0].talk_family, None);
+    assert_eq!(art(&mut p.actors[0]), (20152, Some(20154)));
+    // her pose op fires at the seg12→13 boundary -> family 3, still mirrored
+    p.schedule_state_op(1671, StateOpKind::Facing, 10, 2);
+    while p.tick < 1671 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].talk_family, Some(3), "pose-list map (20, 2) -> 3");
+    assert_eq!(art(&mut p.actors[0]), (20352, Some(20354)));
+}
+
+#[test]
+fn stella_after_para_keeps_mirrored_family1() {
+    // "and after, for the rest of the scene" (residual family-3 aside).
+    let mut s = kid(20, 1);
+    s.has_spoken = true;
+    s.talk_family = Some(1);
+    assert_eq!(art(&mut s), (20152, Some(20154)));
+}
+
+#[test]
+fn gary_listening_family1_mirrored_no_overlay() {
+    let mut g = kid(16, 2);
+    assert_eq!(art(&mut g), (16152, None), "verdict d: Gary is base-only");
+}
+
+#[test]
+fn gary_pose_ops_fire_at_their_measured_boundaries() {
+    // 33e-RE: `<< 4 6 1 >>`@988 drains at the seg7→8 boundary (~997) ->
+    // 16252; `<< 2 6 4 >>`@1049 drains at his caption clear (~1061) ->
+    // pointing 16352. Before the fires he draws listening family 1
+    // (golden 16152 until ~1000); the mood value itself never drives art.
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut g = kid(16, 2);
+    g.char_id = 6;
+    p.actors.push(g);
+    p.speak_pages(6, &[page("So Susan,", 969, 997), page("are you ready to cut up Mr. Froggie?", 997, 1061)]);
+    assert_eq!(art(&mut p.actors[0]), (16152, None), "speech, no op fired yet: neutral family");
+    p.schedule_state_op(997, StateOpKind::Facing, 6, 1);
+    p.schedule_state_op(1061, StateOpKind::Mood, 6, 4);
+    while p.tick < 997 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].talk_family, Some(2), "Facing payload 1 -> pose-list family 2");
+    assert_eq!(art(&mut p.actors[0]), (16252, None));
+    while p.tick < 1061 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].mood, 4, "op-2 fire records the mood");
+    assert_eq!(p.actors[0].talk_family, Some(3), "Mood payload 4 -> pointing 16352");
+    assert_eq!(art(&mut p.actors[0]), (16352, None));
+    assert!(p.pending_state_ops.is_empty(), "armed slots fire once and clear");
+}
+
+#[test]
+fn next_speak_span_resets_the_talk_family() {
+    // Gary's pointing reverts at Susan's para start (golden 16252 from
+    // ~1128): set_speak_state clears every talk_family; after speech he
+    // draws the shot-record pose again.
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut g = kid(16, 2);
+    g.char_id = 6;
+    p.actors.push(g);
+    p.speak_pages(6, &[page("So Susan,", 969, 997), page("are you ready to cut up Mr. Froggie?", 997, 1061)]);
+    p.actors[0].talk_family = Some(3); // as if his pointing op fired at the clear
+    p.speak_pages(5, &[page("Very funny Gary.", 1123, 1170)]);
+    assert_eq!(p.actors[0].talk_family, None, "scene pose state resets per para");
+    assert!(!p.actors[0].speaking && p.actors[0].has_spoken);
+    assert_eq!(art(&mut p.actors[0]), (16252, None), "after speech: shot pose");
+}
+
+#[test]
+fn susan_pose_ops_fire_and_revert_at_their_measured_boundaries() {
+    // 33e-RE: `<< 2 5 3 >>`@1143 drains at seg9→10 (~1172) -> 15352;
+    // `<< 4 5 2 >>`@1206 drains at seg10→11 (~1372) -> revert 15152. Before
+    // the fires she draws 15152 (the 33c latch fired ~52 ticks early —
+    // fixed by the op-driven rule).
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut u = kid(15, 1);
+    u.char_id = 5;
+    p.actors.push(u);
+    p.speak_pages(
+        5,
+        &[
+            page("Very funny Gary.", 1123, 1170),
+            page("Not only do I think its wrong to kill these innocent animals just so I can get a real-live look at their insides,", 1172, 1369),
+            page("I'm probably going to pass out or throw up before I make the first cut.", 1372, 1515),
+        ],
+    );
+    assert_eq!(art(&mut p.actors[0]), (15152, None), "speech before her op fires: family 1");
+    p.schedule_state_op(1172, StateOpKind::Mood, 5, 3);
+    p.schedule_state_op(1372, StateOpKind::Facing, 5, 2);
+    while p.tick < 1172 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].talk_family, Some(3));
+    assert_eq!(art(&mut p.actors[0]), (15352, None), "single sprite, no overlay");
+    while p.tick < 1372 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].talk_family, Some(1), "Facing payload 2 -> pose-list family 1");
+    assert_eq!(art(&mut p.actors[0]), (15152, None));
+}
+
+#[test]
+fn pose_list_tables_are_the_measured_per_roster_maps() {
+    // The five observed payload->family pairs (TICKET-33e-RE); everything
+    // else is unobserved and maps to nothing.
+    assert_eq!(pose_list_family(20, 2), Some(3), "Stella `<< 4 10 2 >>` -> 20352");
+    assert_eq!(pose_list_family(15, 3), Some(3), "Susan `<< 2 5 3 >>` -> 15352");
+    assert_eq!(pose_list_family(15, 2), Some(1), "Susan `<< 4 5 2 >>` -> 15152");
+    assert_eq!(pose_list_family(16, 1), Some(2), "Gary `<< 4 6 1 >>` -> 16252");
+    assert_eq!(pose_list_family(16, 4), Some(3), "Gary `<< 2 6 4 >>` -> 16352");
+    assert_eq!(pose_list_family(15, 0), None, "Susan `<< 4 5 0 >>` unobserved (art-invisible fire)");
+    assert_eq!(pose_list_family(12, 1), None, "other rosters: no measured list");
+}
+
+#[test]
+fn susan_after_para_back_to_family1() {
+    // The honest cost: we hold 15352 until speak_stop while golden reverts
+    // at ~1376 (driver unknown, deliberately not modeled); after the para
+    // BOTH agree on 15152.
+    let mut u = kid(15, 1);
+    u.has_spoken = true;
+    u.talk_family = Some(3);
+    u.mood = 3; // never reset by any op — still must not drive art
+    assert_eq!(art(&mut u), (15152, None));
+}
+
+#[test]
+fn susan_second_para_ignores_the_previous_para_family() {
+    // Later paras start clean: the speak-span reset clears the family the
+    // previous para's ops set (golden 15152 through her later paras even
+    // with her mood still 3).
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut u = kid(15, 1);
+    u.char_id = 5;
+    p.actors.push(u);
+    p.speak_pages(5, &[page("Very funny Gary.", 1123, 1170)]);
+    p.actors[0].talk_family = Some(3); // as if her op fired
+    p.actors[0].mood = 3;
+    p.speak_pages(5, &[page("Gee, thanks for trying to make me feel better.", 1537, 1633)]);
+    assert_eq!(p.actors[0].talk_family, None, "reset at the new speak span");
+    assert_eq!(art(&mut p.actors[0]), (15152, None));
+}
+
+#[test]
+fn op1_pose_never_drives_art() {
+    // Verdict c: Gary's op-1 pose-5 leaves the drawn art untouched.
+    let mut g = kid(16, 2);
+    g.pose = 5;
+    assert_eq!(art(&mut g), (16152, None));
+}
+
+#[test]
+fn speak_lifecycle_matches_caption() {
+    // The per-actor speaking flag mirrors the caption lifecycle: set on the
+    // speak op's charId, others cleared on the next speak op, all cleared
+    // on speak_stop.
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    p.actors.push(kid(15, 1));
+    p.actors.push(kid(16, 2));
+    p.actors[0].char_id = 5;
+    p.actors[1].char_id = 6;
+
+    p.speak_start(5, "Very funny Gary.");
+    assert!(p.actors[0].speaking && p.actors[0].first_para);
+    assert!(!p.actors[1].speaking);
+
+    p.speak_start(6, "So Susan,");
+    assert!(!p.actors[0].speaking, "next speak op clears the previous");
+    assert!(p.actors[1].speaking && p.actors[1].first_para);
+
+    p.speak_stop(6);
+    assert!(p.actors.iter().all(|a| !a.speaking && !a.first_para));
+    assert!(p.caption.is_none());
+}

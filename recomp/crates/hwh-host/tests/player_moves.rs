@@ -30,6 +30,12 @@ fn player_with_gus() -> Player<'static> {
         z: 0,
         visible: true,
         pose: 1,
+        shot_pose: 1,
+        mood: 0,
+        speaking: false,
+        has_spoken: false,
+        first_para: false,
+        talk_family: None,
     });
     p
 }

@@ -1,26 +1,40 @@
 //! ScenePlayer — the headless playback engine (tickets 010/011/014/018 core).
 //!
-//! Implements `HostDispatch` against a 640x320 indexed stage: shot changes
-//! swap the background, actors composite by z-order, sound cues schedule
-//! clips into an offline 22 kHz mixdown, speech records caption events.
-//! Timing is a deterministic tick stepper (30 ticks/sec, the WM_TIMER rate,
-//! `FUN_1098_015b`) — no wall clock anywhere.
+//! Implements [`hwh_logic::dispatch::HostDispatch`] against a 640x320 indexed
+//! stage: shot changes swap the background, actors composite by z-order, sound
+//! cues schedule clips into an offline 22 kHz mixdown, speech records caption
+//! events. Timing is a deterministic tick stepper (30 ticks/sec, the WM_TIMER
+//! rate, `FUN_1098_015b`) — no wall clock anywhere.
 
 use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
-use crate::queue::TickQueue;
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, ResourceLibrary, SpotRegistry};
+use hwh_logic::state_ops::{PendingStateOp, StateOpKind, pose_list_family};
 
 /// Theater canvas, measured from the original's playback: 640x455 guest px
-/// (scene viewport ~502x252 at (72,30); caption band below).
+/// (scene viewport ~502x252 at (69,21); caption band below).
 pub const STAGE_W: u32 = 640;
 pub const STAGE_H: u32 = 455;
-pub const SCENE_AT: (i32, i32) = (72, 30);
+/// Slice 33j LANDED (AMENDMENT 2): content-aligned v2 measurement — the
+/// golden scene rect sits at (69,21), 502 wide (edge probe + viewport NCC
+/// 0.416@(72,30) → 0.829@(−3,−9)); the v2 chain moved 29.79 → 12.90.
+pub const SCENE_AT: (i32, i32) = (69, 21);
 pub const TICKS_PER_SEC: u32 = 30;
 pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
 
-/// An actor on stage.
+/// Slice 33j LANDED (AMENDMENT 2, v2 goldendiff): verbatim-anchor law —
+/// net top-left = record_xy + sprite_anchor + ACTOR_K. Engine callee
+/// FUN_10f0_3e52 adds cache[0x14]/[0x16] verbatim; blit_masked subtracts
+/// the anchor once, so the caller passes record + K + 2*anchor; the head
+/// overlay follows the same law (passes 2*head.anchor). Axis pairing: the
+/// callee's literal X←word@+0 is transposed by the y-first QD caller
+/// (FUN_1020_01b0) — net ΔX=word@+2, ΔY=word@+0; record = {y@+0, x@+2}.
+/// K=(59,14): v2 joint sweep [57..61]x[12..17] winner (12.90 @1689),
+/// corroborating the instrument derivation (59.5,15.5); v1's aspect
+/// stretch had dragged the sweep to (59,29).
+pub const ACTOR_K: (i32, i32) = (59, 14);
+
 pub struct StageActor {
     pub char_id: i32,
     pub body: u32,
@@ -28,15 +42,125 @@ pub struct StageActor {
     pub y: i32,
     pub z: i32,
     pub visible: bool,
+    /// op-1 pose value — RECORDED ONLY. Pixel-measured (slice 33c
+    /// instrument, /tmp/s38_art_timeline.json verdict c): Gary's op-1
+    /// pose-5 @~1038 does NOT change the drawn art, so this field never
+    /// feeds sprite selection (see `shot_pose`).
     pub pose: i32,
+    /// Pose family from the SHOT record tuple (cue 18 `(slot,x,y,pose,
+    /// mood,z)`) — the art-driving pose. bioclass: Gary 2, Stella 1,
+    /// Susan 1 (16252/20152/15152 pixel fits).
+    pub shot_pose: i32,
+    pub mood: i32,
+    /// True while this actor's own speech span is active (slices 33c/33e:
+    /// the art timeline keys on the speaker, not the caption).
+    pub speaking: bool,
+    /// Flips at the FIRST own speech span and never resets (33e): drives
+    /// the mirror rule — bodies 15/16 mirror for the whole timeline,
+    /// Stella 20 flips at her own speech start.
+    pub has_spoken: bool,
+    /// First para latches the 33c talk-family heuristic; 33e RESETS it on
+    /// every speak span (see `set_speak_state`).
+    pub first_para: bool,
+    /// Talk-art family while speaking, set by the fired pose-op (33e
+    /// pose-list map), or None for the neutral talk idle (family 1).
+    pub talk_family: Option<i32>,
 }
 
-/// A caption currently displayed (speech text placeholder band until the
-/// glyph atlas lands — ticket 013).
-pub struct Caption {
-    pub char_id: i32,
+
+/// One timed caption page (TICKET-33d pagination): the golden capture
+/// paginates captions PER SENTENCE, so a bound para displays a sequence of
+/// pages, each during its absolute golden tick span
+/// `[round(start·30)−396, round(end·30)−396]`. Gaps between pages (the
+/// original's caption switches) display nothing. The heuristic fallback
+/// path uses a single open-ended page (`end_tick = u64::MAX`) that displays
+/// until `speak_stop` — the pre-33d lifecycle.
+#[derive(Clone)]
+pub struct CaptionPage {
     pub text: String,
     pub start_tick: u64,
+    pub end_tick: u64,
+}
+
+/// A caption currently displayed: one speak op's page sequence (speech text
+/// placeholder band until the glyph atlas lands — ticket 013).
+pub struct Caption {
+    pub char_id: i32,
+    pub pages: Vec<CaptionPage>,
+}
+
+impl Caption {
+    /// The page text on screen at `tick`, if any (first span containing it).
+    pub fn page_at(&self, tick: u64) -> Option<&str> {
+        self.pages
+            .iter()
+            .find(|p| p.start_tick <= tick && tick < p.end_tick)
+            .map(|p| p.text.as_str())
+    }
+}
+
+/// SLICE 33e ART RULE (asm-proven driver mechanism, TICKET-33e-RE —
+/// supersedes the 33c instrument heuristic and its mood-latch):
+///
+/// Family (the pending state-op jobs DRIVE the family; see
+/// [`PendingStateOp`] / [`pose_list_family`]):
+///   * listening, never spoken            -> family 1 (16152/15152/20102).
+///   * own speech, before its pose op fires -> family 1 (the neutral talk
+///     idle: golden 16152 until ~997, 15152 until ~1172, 20152+20154 until
+///     ~1671 — all three kids sit on family 1 until their op drains).
+///   * own speech, after an op fired      -> talk_family (pose-list map).
+///   * after the speech span              -> shot_pose (Susan's later
+///     paras and everything after keep the shot-record pose: 15152/16252).
+///
+/// The 33c "first-para latch" (talk_family = mood at first render) is
+/// REMOVED: it fired ~52 ticks early for Susan (15352 from ~1124 vs golden
+/// ~1176) and flipped Gary at his para start (golden waits for `<< 4 6 1 >>`
+/// at ~997). Mood NEVER drives art directly — it rides along with the
+/// op-2 fire only.
+///
+/// Mirror / frame: bodies 15/16 (Susan/Gary) render frame 52 (the
+/// pre-mirrored twins) the whole timeline; other rosters (Stella 20) start
+/// unmirrored (frame 02) and flip at their own-speech span start
+/// (`has_spoken`, set by `set_speak_state` — the op-7 speaker-focus
+/// analog, golden ~1516→1537). No runtime flip: frames 51-99 are
+/// pre-mirrored resources.
+///
+/// Head overlay: Stella (body 20) draws base_id+2 ({20}{1}{04} listening,
+/// {20}{1}{54}/{20}{3}{54} mirrored) composited at the same top-left.
+///
+/// op-1 never appears here: it is RECORDED ONLY (`fn pose` stores a.pose)
+/// and per 33e-RE NEVER becomes a job (op-1 is absent from every pending
+/// route and from the seg52:0x16bb fire table).
+///
+/// TIMELINE (33d): playback ticks track the golden recording — speak spans
+/// fire at ticks 1/969/1123/1537 via the durations.json LUT. The pose ops
+/// fire at their 33e-RE-measured page boundaries (997/1061/1172/1372/1671),
+/// so the whole rule is in golden space.
+///
+/// Returns (base sprite id, optional head-overlay id).
+pub fn select_actor_art(
+    lib: &ResourceLibrary,
+    a: &mut StageActor,
+) -> Option<(i16, Option<i16>)> {
+    let family = if a.speaking {
+        a.talk_family.unwrap_or(1)
+    } else if a.has_spoken {
+        a.shot_pose
+    } else {
+        1 // listening, never spoken
+    };
+    let mirrored = matches!(a.body, 15 | 16) || a.has_spoken;
+    let frame: u32 = if mirrored { 52 } else { 2 };
+    let base = Player::sprite_id(lib, a.body, family, frame)
+        .or_else(|| Player::sprite_id(lib, a.body, 1, frame)) // family missing: listening art, same mirror
+        .or_else(|| Player::sprite_id(lib, a.body, family, 2)) // mirror frame missing: unmirrored
+        .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?; // plain idle
+    let overlay = if a.body == 20 {
+        Player::sprite_id(lib, a.body, family, frame + 2)
+    } else {
+        None
+    };
+    Some((base, overlay))
 }
 
 pub struct Player<'a> {
@@ -45,39 +169,23 @@ pub struct Player<'a> {
     pub font: Option<FontAtlas>,
     pub caption_color: u8,
     pub black_idx: u8,
-    /// Scene viewport crop: rows [y0, y1) of the scene image, scaled to the
-    /// viewport (empirical until the op-18 decoder lands; ticket 011).
     pub viewport_rows: (u32, u32),
-    /// Scene camera window in bg pixels (x0, y0, x1, y1). When set, render
-    /// crops THIS rect (not the full-width viewport_rows) and scales it to
-    /// the 502x252 viewport — matches the original's zoomed camera
-    /// (BioClass fit: rect (89,12)-(459,197) at 1.35x, MAE-derived).
     pub camera_rect: Option<(u32, u32, u32, u32)>,
-    /// gDressed staging surface + gFinal visible surface (ticket 010).
-    /// Frame dumps capture `buffers.final_frame` ("Copy_gFinal_To_Window").
     pub buffers: DoubleBuffer,
-    /// Three offscreen layers (background / actor / text) per ticket 011
-    /// (`FUN_1020_10c9`); flattened onto gDressed each render.
     pub layers: SceneLayers,
-    /// Spot registry of the current background (ticket 012; FindSpot_1 path).
     pub spots: Option<SpotRegistry>,
     pub bg_id: Option<i16>,
-    /// True when the bg came from an explicit CLI override (matches the
-    /// recorded scene); shot ops then leave it alone.
     pub bg_override: bool,
-    /// Foreground overlay (family+1, e.g. 601 front-desk) drawn over actors
-    /// at its Im08 anchor, composited on the background layer before the
-    /// camera crop. None = no overlay.
     pub fg_overlay: Option<i16>,
+    pub fg_scene_pos: Option<(i16, i16)>,
     pub bg: Option<Im08Image>,
     pub actors: Vec<StageActor>,
     pub caption: Option<Caption>,
     pub tick: u64,
-    /// Offline mixdown, 22050 Hz mono s16le.
     pub mix: Vec<i16>,
     pub events: Vec<(u64, String)>,
-    /// Tick queue (ticket 014): scheduled callbacks fire each `step()`.
-    pub queue: TickQueue,
+    /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
+    pub pending_state_ops: Vec<PendingStateOp>,
 }
 
 impl<'a> Player<'a> {
@@ -116,35 +224,102 @@ impl<'a> Player<'a> {
             viewport_rows: (0, 250),
             camera_rect: None,
             buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
-            layers: SceneLayers::new(STAGE_W, STAGE_H, 255), // 255 = transparent
+            layers: SceneLayers::new(STAGE_W, STAGE_H, 255),
             spots: None,
             bg_id: None,
             bg_override: false,
             fg_overlay: None,
+            fg_scene_pos: None,
             bg: None,
             actors: Vec::new(),
             caption: None,
             tick: 0,
             mix: Vec::new(),
             events: Vec::new(),
-            queue: TickQueue::new(),
+            pending_state_ops: Vec::new(),
         }
     }
 
+    /// Event log shared with play_hhi (renders `events` for the trace
+    /// JSONL): every dispatched op appends with its tick.
     pub fn log(&mut self, msg: &str) {
         self.events.push((self.tick, msg.to_string()));
     }
 
-    /// Advance one tick: process the tick queue (seg 1120 semantics — due
-    /// entries fire in insertion order; same-tick reschedules wait), then
-    /// pad the mixdown to the tick's sample position.
+    /// Im08 id for `{body}{pose}{frame}` = body×1000 + pose×100 + frame,
+    /// present only when the resource exists (slice 33a grammar; frames
+    /// 51-99 are the pre-mirrored twins of 01-49).
+    fn sprite_id(lib: &ResourceLibrary, body: u32, pose: i32, frame: u32) -> Option<i16> {
+        let pose = pose.clamp(0, 9) as u32;
+        let frame = frame.clamp(1, 99) as u32;
+        let id = body * 1000 + pose * 100 + frame;
+        if lib.resource(b"Im08", id as i16).is_some() {
+            Some(id as i16)
+        } else {
+            None
+        }
+    }
+
+    /// Schedule a state op to fire at `fire_tick` (SLICE 33e): the golden
+    /// walk computes the tick as the caption-page boundary measured for
+    /// this op (play_hhi `measured_fire_page`); the drain in `step()`
+    /// applies it once, mirroring the engine's armed-slot fire-once.
+    pub fn schedule_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
+        self.pending_state_ops.push(PendingStateOp { fire_tick, kind, char_id, payload });
+        self.log(&format!("state_op_arm {:?} {char_id} payload {payload} @ tick {fire_tick}", kind));
+    }
+
+    /// Apply one drained state op (33e-RE fire method seg52:0x16bb): the
+    /// payload goes through the per-roster pose-list map; op-2 additionally
+    /// records the mood. An unmapped payload changes nothing (the observed
+    /// lists are the five measured pairs; see `pose_list_family`).
+    fn fire_state_op(&mut self, op: PendingStateOp) {
+        let fam = self
+            .actors
+            .iter()
+            .find(|a| a.char_id == op.char_id)
+            .and_then(|a| pose_list_family(a.body, op.payload));
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == op.char_id) {
+            match op.kind {
+                StateOpKind::Mood => {
+                    a.mood = op.payload;
+                }
+                StateOpKind::Facing => {}
+            }
+            if let Some(f) = fam {
+                a.talk_family = Some(f);
+            }
+        }
+        self.log(&format!(
+            "state_op_fire {:?} {} payload {} -> talk_family {:?}",
+            op.kind, op.char_id, op.payload, fam
+        ));
+    }
+
+    /// Advance the deterministic 30 Hz heartbeat by one tick.
+    /// Order: pending state-op drain → mixdown pad.
     pub fn step(&mut self) {
         self.tick += 1;
         let tick = self.tick;
-        let fired = self.queue.process(tick, |_| {});
-        for id in fired {
-            self.log(&format!("timer_fire {id}"));
+
+        // 1. Seg 1120 is the far-heap manager (hwh-host::heap), not a timer queue — no per-tick heartbeat (33r).
+
+        // 2. Behavioral state ops: drain everything due at or before this
+        // tick (33e armed-slot fire-once at the measured page boundary).
+        let mut due: Vec<PendingStateOp> = Vec::new();
+        self.pending_state_ops.retain(|p| {
+            if p.fire_tick <= tick {
+                due.push(*p);
+                false
+            } else {
+                true
+            }
+        });
+        for op in due {
+            self.fire_state_op(op);
         }
+
+        // 3. Pad the mixdown to the current tick's sample position.
         let target = self.tick as usize * SAMPLES_PER_TICK;
         if self.mix.len() < target {
             self.mix.resize(target, 0);
@@ -174,31 +349,31 @@ impl<'a> Player<'a> {
                 self.mix.push(s);
             }
         }
-        self.log(&format!("sound_play {id} ({} frames)", n));
+        self.log(&format!("sound_play {id}"));
     }
 
-    /// Resolve a body number to its idle sprite Im08 id:
-    /// family prefix = body, pose 1, frame 02 (`{body}1{02}`).
-    pub fn idle_sprite(&self, body: u32) -> Option<i16> {
-        let id = body * 1000 + 102;
-        if self.lib.resource(b"Im08", id as i16).is_some() {
-            return Some(id as i16);
-        }
-        None
-    }
-
-    /// Render the current state into the framebuffer (bg → actors by z → caption).
+    /// Set the scene background by Im08 id, refresh the spot registry and
+    /// the fg overlay candidate (family+1).
     pub fn set_bg_id(&mut self, id: i16) {
         self.bg_id = Some(id);
         self.bg = self.lib.im08(b"Im08", id);
         // LoadSpotList: the background's spt# resource drives the spot registry.
         self.spots = self.lib.spots(id);
         // Foreground overlay = family+1 (601 for classroom 600) when present.
+        // Its draw position = fg.anchor − bg.anchor (see fg_scene_pos doc).
         let fg = id + 1;
         self.fg_overlay = if self.lib.resource(b"Im08", fg).is_some() {
             Some(fg)
         } else {
             None
+        };
+        self.fg_scene_pos = match (&self.bg, self.fg_overlay) {
+            (Some(bg), Some(_)) => self
+                .lib
+                .resource(b"Im08", fg)
+                .and_then(|d| hwh_assets::im08::decode(d))
+                .map(|spr| (spr.anchor_x - bg.anchor_x, spr.anchor_y - bg.anchor_y)),
+            _ => None,
         };
     }
 
@@ -219,6 +394,7 @@ impl<'a> Player<'a> {
         self.layers.background.buffer.fill(255);
         self.layers.actor.buffer.fill(255);
         self.layers.text.buffer.fill(255);
+        let scene_at = SCENE_AT;
 
         if let Some(bg) = &self.bg {
             // Camera: crop the camera_rect when set (the original's zoomed
@@ -245,50 +421,63 @@ impl<'a> Player<'a> {
                     pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
                 }
             };
-            self.layers.background.buffer.blit_frame(&cropped, SCENE_AT, 502, 252);
+            self.layers.background.buffer.blit_frame(&cropped, scene_at, 502, 252);
             let _ = self.layers.background.dirty.add(
                 0,
                 Rect {
-                    x: SCENE_AT.0 as u32,
-                    y: SCENE_AT.1 as u32,
+                    x: scene_at.0 as u32,
+                    y: scene_at.1 as u32,
                     w: 502,
                     h: 252,
                 },
             );
         }
-        // Actors: stable painter's order (higher z on top; ties keep
-        // insertion order — FUN_1020_1412). Depth scale: the engine scales a
-        // sprite by its feet-y (farther = smaller); the exact ramp is
-        // ticket 016's decomp work — 1.0 near the front is close enough for
-        // the current match.
+        // Actors: recomp-side painter order (stable ascending by shot z;
+        // the engine itself draws in 0x5648 ring insertion order — no
+        // z-sort exists in the binary). NO SCALING, ever: the original
+        // blit is pure translation — dest dims = sprite dims
+        // (FUN_10f0_3e52, hh16_raw.c:33546-33571) and no StretchBlt exists
+        // anywhere in the recovered draw path. User-verified against the
+        // original software: actors are never resized; they move in 2D only.
         //
         // Camera transform: actors live in SCENE coordinates; when the
-        // camera rect is set, map scene → viewport:
+        // camera rect is set, map scene → viewport (POSITION only — the
+        // engine has no actor scaling):
         //   stage_x = SCENE_AT.x + (x - cam.x0) * 502 / cam.w
         //   stage_y = SCENE_AT.y + (y - cam.y0) * 252 / cam.h
-        // and scale the sprite by the same ratio (502/cam.w).
+        // The sprite itself NEVER scales — engine law: dest dims = sprite
+        // dims (FUN_10f0_3e52, pure translation) — so scale stays 1.0; the
+        // 502/cam.w ratio moves the mapped point only.
         let cam = self.camera_rect.map(|(cx0, cy0, cx1, cy1)| {
             (cx0 as f32, cy0 as f32, (cx1 - cx0) as f32, (cy1 - cy0) as f32)
         });
-        let mut order: Vec<&StageActor> = self.actors.iter().collect();
-        order.sort_by_key(|a| a.z); // stable
-        for (i, a) in order.iter().enumerate() {
-            if !a.visible {
-                continue;
-            }
-            let Some(id) = self.idle_sprite(a.body) else {
-                if std::env::var("HWH_DEBUG_ACTORS").is_ok() {
+        // SLICE 33c sprite selection: select_actor_art (above) — the
+        // instrument-derived art rule, replacing the 33a probe knobs
+        // (HWH_ACT_FR / HWH_ACT_SHOTPOSE, deleted).
+        let mut order: Vec<usize> = (0..self.actors.len()).collect();
+        order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
+        for (i, &ai) in order.iter().enumerate() {
+            let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
+            let (sel, acx, acy, char_id, body) = {
+                let a = &mut self.actors[ai];
+                if !a.visible {
+                    continue;
+                }
+                let sel = select_actor_art(self.lib, a);
+                if sel.is_none() && debug_actors {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
-                continue;
+                (sel, a.x, a.y, a.char_id, a.body)
             };
-            if std::env::var("HWH_DEBUG_ACTORS").is_ok() && self.tick % 30 == 0 {
-                eprintln!("tick {}: draw actor {} body {} at scene ({},{}) visible={}", self.tick, a.char_id, a.body, a.x, a.y, a.visible);
+            let Some((id, head_id)) = sel else { continue };
+            if debug_actors && self.tick % 30 == 0 {
+                eprintln!("tick {}: draw actor {} body {} art {} head {:?} at scene ({},{})", self.tick, char_id, body, id, head_id, acx, acy);
             }
-            let Some(data) = self.lib.resource(b"Im08", id) else { continue };
+            let Some(data) = self.lib.resource(b"Im08", id as i16) else { continue };
             let Some(spr) = hwh_assets::im08::decode(data) else { continue };
             // Masked draw (FUN_10f0_3e52): anchor = feet point; the anchor
             // is in scene coords, transformed by the camera when active.
+            let k = ACTOR_K;
             let (ax, ay, scale) = match cam {
                 Some((cx0, cy0, cw, ch)) => {
                     // Actor coords are SCENE coords (the PlaceAt chain
@@ -297,28 +486,90 @@ impl<'a> Player<'a> {
                     // engine world = scene space, x from left, y from
                     // bottom). Map through the camera like the fg overlay:
                     //   stage = SCENE_AT + (scene - cam) * 502|252 / cam.w|h
-                    // Depth scale: view depth = (y - cam.y0); y/(y+12)
-                    // matched Susan's measured 0.42-0.43x at her seat.
-                    let sx = SCENE_AT.0 as f32 + (a.x as f32 - cx0) * 502.0 / cw;
-                    let scene_top = 250.0 - a.y as f32; // scene y from top
-                    let sy = SCENE_AT.1 as f32 + (scene_top - cy0) * 252.0 / ch;
-                    let depth = (a.y as f32 - cy0).max(1.0).min(96.0);                    let dscale = depth / (depth + 12.0);
-                    (sx.round() as i32, sy.round() as i32, dscale)
+                    // The mapped scene point is the PLACEMENT-law point
+                    // record + K (law B below) — K rides the record
+                    // through the same transform as in the None arm, it
+                    // is not dropped when the camera is active. The
+                    // sprite itself NEVER scales (see the block comment
+                    // above — dest dims = sprite dims in FUN_10f0_3e52);
+                    // scale stays 1.0.
+                    let (px, py) = (acx + k.0, acy + k.1);
+                    let sx = scene_at.0 as f32 + (px as f32 - cx0) * 502.0 / cw;
+                    let scene_top = 250.0 - py as f32; // scene y from top
+                    let sy = scene_at.1 as f32 + (scene_top - cy0) * 252.0 / ch;
+                    (sx.round() as i32, sy.round() as i32, 1.0)
                 }
-                // No camera: 1:1 viewport (slice 13c). Y-CONVENTION
-                // (slice 15): the code reference is FUN_1058_1176
-                // ("get screen Y offset" = *(+0x41) + 0x40 ⇒ +64), and
-                // op-y + 64 top-anchored lands on the video girl's top
-                // (90/94 vs ≈85). MAE cannot discriminate ±6px on one
-                // small actor (46.85 vs 46.79 — tied); raw kept as best-
-                // measured pending the seat side-by-side. See tickets/016.
-                None => (a.x, a.y, 1.0),
+                // SLICE 33f PLACEMENT LAW — SUPERSEDED by 33g (verbatim
+                // anchor; K re-swept to (59,14) by 33j on v2). History: 33f
+                // read the chain below as an anchor-CANCEL law and pinned K
+                // to the sweep residual K=(−9,−5), later swept to K=(56,29),
+                // then (59,29); 33g showed the engine consumes the anchor
+                // VERBATIM (34.97 vs the 33f-era 35.06 — see law B below).
+                // The asm chain itself remains true, every
+                // link read from raw NE asm (ne3.py, fixup-resolved;
+                // HH16.EXE seg 10f0/10c8):
+                //   * loader FUN_10f0_1ca9 @1e6f: raw-anchor mode copies the
+                //     header dword @+0 to cache[0x14..0x17] (cache[0x14]=w@+0,
+                //     cache[0x16]=w@+2; zero/zero keeps the previous sprite's
+                //     cache words); centered mode (flag 0x53&2, @1e3d) writes
+                //     -w@+4/2 / -w@+6/2 instead. cache[0x0c]=w@+4, [0x10]=w@+6.
+                //   * header fixup 10c8:164c: pure byteswap of the four BE
+                //     words @+0/+2/+4/+6 — no reorder.
+                //   * dest builder FUN_10f0_3e52: field@rect+0 = thing.x +
+                //     cache[0x14], field@rect+2 = thing.y + cache[0x16];
+                //     extents = cache[0xc]/[0x10] (or subrect 0x18/0x1a).
+                //   * QD-Point y-first pairing (FUN_1110_0beb:
+                //     rec+2=x=token+0x3b, rec+0=y; QD rect field order
+                //     {top,left,bottom,right}): the NET ΔX=word@+2,
+                //     ΔY=word@+0 — record memory = {y@+0, x@+2}.
+                // blit_masked subtracts each sprite's own anchor internally,
+                // so (ax,ay) below = record + K; the base blit and the head
+                // overlay each re-add their OWN anchor (bx/by + head block),
+                // which is exactly the per-sprite law (law B comment below).
+                None => (acx + k.0, acy + k.1, 1.0)
             };
             let dw = ((spr.width as f32) * scale).round() as u32;
             let dh = ((spr.height as f32) * scale).round() as u32;
-            self.layers.actor.buffer.blit_masked(&spr, (ax, ay), dw.max(1), dh.max(1));
-            let dx = (ax - (spr.anchor_x as f32 * scale) as i32).max(0);
-            let dy = (ay - (spr.anchor_y as f32 * scale) as i32).max(0);
+            // Placement law B (slice 33g, landed): the engine blit
+            // (FUN_10f0_3e52) consumes the sprite anchor VERBATIM —
+            // dest = viewobj_xy + cache[0x14]/[0x16] — so the net
+            // top-left = record + K + per-sprite anchor. blit_masked
+            // subtracts the anchor once internally, hence the 2*anchor
+            // point; the head overlay below already follows the same
+            // law (passes 2*head.anchor). Frozen goldendiff (v1-procedure):
+            // 36.74 (anchor-cancel) → 35.06 MAE; v2 re-baseline 12.90.
+            let (bx, by) = (ax + 2 * spr.anchor_x as i32, ay + 2 * spr.anchor_y as i32);
+            self.layers.actor.buffer.blit_masked(&spr, (bx, by), dw.max(1), dh.max(1));
+            // Head overlay (verdict d, Stella only): follows the same
+            // per-sprite placement law as the base — net top-left =
+            // record + K + head's OWN anchor (ax/ay below are record +
+            // K, so pass ax + 2*head.anchor to cancel blit_masked's
+            // internal subtraction at head.anchor). It coincides with
+            // the base bitmap's top-left exactly when head.anchor ==
+            // base.anchor — NOT generally. Measured on ACTORS4.RF
+            // (/tmp/s37_anchor_table.json): 20154 (175,62) == 20152
+            // (175,62) exactly, but 20104 (183,62) sits +6px right of
+            // base 20102 (177,62) and 20354 (189,61) +9px right of base
+            // 20352 (180,61); ΔY = 0 in all three pairs. So only the
+            // 20152/20154 pair lands exactly on the base — the others
+            // are offset by their anchor delta, per this law.
+            if let Some(hid) = head_id {
+                if let Some(hdata) = self.lib.resource(b"Im08", hid) {
+                    if let Some(head) = hwh_assets::im08::decode(hdata) {
+                        self.layers.actor.buffer.blit_masked(
+                            &head,
+                            (ax + 2 * head.anchor_x as i32, ay + 2 * head.anchor_y as i32),
+                            head.width.max(1),
+                            head.height.max(1),
+                        );
+                    }
+                }
+            }
+            // Dirty rect = the sprite's stage footprint (top-left (bx,by)
+            // — slice 29e: the blit writes top-left now; no consumer of
+            // dirty rects exists yet, so this is bookkeeping-only).
+            let dx = bx.max(0);
+            let dy = by.max(0);
             let _ = self.layers.actor.dirty.add(
                 1000 + i as i32,
                 Rect {
@@ -334,77 +585,100 @@ impl<'a> Player<'a> {
         // belongs to the SCENE, so its anchor is transformed by the camera
         // and its pixels scale with the same ratio.
         if let Some(fg_id) = self.fg_overlay {
-            if let Some(data) = self.lib.resource(b"Im08", fg_id) {
-                if let Some(spr) = hwh_assets::im08::decode(data) {
-                    let cam = self.camera_rect.map(|(cx0, cy0, cx1, cy1)| {
-                        (cx0 as f32, cy0 as f32, (cx1 - cx0) as f32, (cy1 - cy0) as f32)
-                    });
-                    let (ax, ay, scale) = match cam {
-                        Some((cx0, cy0, cw, ch)) => {
-                            let sx = SCENE_AT.0 as f32
-                                + (spr.anchor_x as f32 - cx0) * 502.0 / cw;
-                            let sy = SCENE_AT.1 as f32
-                                + (spr.anchor_y as f32 - cy0) * 252.0 / ch;
-                            (sx.round() as i32, sy.round() as i32, 502.0 / cw)
-                        }
-                        // 1:1 like the actors (slice 13c: no camera exists;
-                        // scene coords map straight into the viewport).
-                        None => (
-                            SCENE_AT.0 + spr.anchor_x as i32,
-                            SCENE_AT.1 + spr.anchor_y as i32,
-                            1.0,
-                        ),
-                    };
-                    let dw = ((spr.width as f32) * scale).round() as u32;
-                    let dh = ((spr.height as f32) * scale).round() as u32;
-                    // blit_masked's `anchor` arg is the registration point;
-                    // the fg's Im08 anchor IS its top-left marker, but the
-                    // blit subtracts (anchor_x, anchor_y) internally — so
-                    // pass the transformed anchor plus the sprite anchor to
-                    // land the bitmap exactly at the transformed position.
-                    self.layers.actor.buffer.blit_masked(
-                        &spr,
-                        (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32),
-                        dw.max(1),
-                        dh.max(1),
-                    );
+            // HWH_FG_OFF=1 (slice 32c probe): skip the overlay entirely.
+            if std::env::var("HWH_FG_OFF").is_err() {
+                if let Some(data) = self.lib.resource(b"Im08", fg_id) {
+                    if let Some(spr) = hwh_assets::im08::decode(data) {
+                        let cam = self.camera_rect.map(|(cx0, cy0, cx1, cy1)| {
+                            (cx0 as f32, cy0 as f32, (cx1 - cx0) as f32, (cy1 - cy0) as f32)
+                        });
+                        let (ax, ay, scale) = match cam {
+                            Some((cx0, cy0, cw, ch)) => {
+                                let sx = scene_at.0 as f32
+                                    + (spr.anchor_x as f32 - cx0) * 502.0 / cw;
+                                let sy = scene_at.1 as f32
+                                    + (spr.anchor_y as f32 - cy0) * 252.0 / ch;
+                                (sx.round() as i32, sy.round() as i32, 502.0 / cw)
+                            }
+                            // 1:1 like the actors (slice 13c: no camera exists;
+                            // scene coords map straight into the viewport).
+                            // Default = bg-relative gworld position (slice 32c,
+                            // MAE 36.17 vs 40.74 anchor-as-position / 37.04 off).
+                            None => match self.fg_scene_pos {
+                                Some((px, py)) => (
+                                    scene_at.0 + px as i32,
+                                    scene_at.1 + py as i32,
+                                    1.0,
+                                ),
+                                None => (
+                                    scene_at.0 + spr.anchor_x as i32,
+                                    scene_at.1 + spr.anchor_y as i32,
+                                    1.0,
+                                ),
+                            },
+                        };
+                        let dw = ((spr.width as f32) * scale).round() as u32;
+                        let dh = ((spr.height as f32) * scale).round() as u32;
+                        // blit_masked's `anchor` arg is the registration point;
+                        // the fg's Im08 anchor IS its top-left marker, but the
+                        // blit subtracts (anchor_x, anchor_y) internally — so
+                        // pass the transformed anchor plus the sprite anchor to
+                        // land the bitmap exactly at the transformed position.
+                        self.layers.actor.buffer.blit_masked(
+                            &spr,
+                            (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32),
+                            dw.max(1),
+                            dh.max(1),
+                        );
+                    }
                 }
             }
         }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {
-                // DECODED (slice 25, measured on the recording): captions
-                // are SINGLE CENTERED LINES — every caption's center sits
-                // at stage x=320 for its whole duration (widths 415-817
-                // video px, all one line; no marquee — the earlier
-                // 'scrolling' observation was caption-switch artifacts).
-                // Wrap only as an overflow guard past the stage margins.
-                let max_w = STAGE_W as i32 - 48;
-                let mut lines: Vec<String> = Vec::new();
-                let mut cur = String::new();
-                for word in cap.text.split_whitespace() {
-                    let word_w = font.text_width(word);
-                    let space_w = font.text_width(" ");
-                    if !cur.is_empty() && font.text_width(&cur) + space_w + word_w > max_w {
-                        lines.push(std::mem::take(&mut cur));
+                // 33d pagination: the page whose golden tick span contains
+                // the CURRENT tick (a gap between pages draws nothing; the
+                // fallback page's end = u64::MAX displays until speak_stop).
+                if let Some(text) = cap.page_at(self.tick) {
+                    // DECODED (slice 25, measured on the recording): captions
+                    // are SINGLE CENTERED LINES — every caption's center sits
+                    // at stage x=320 for its whole duration (widths 415-817
+                    // video px, all one line; no marquee — the earlier
+                    // 'scrolling' observation was caption-switch artifacts).
+                    // Wrap only as an overflow guard past the stage margins.
+                    let max_w = STAGE_W as i32 - 48;
+                    let mut lines: Vec<String> = Vec::new();
+                    let mut cur = String::new();
+                    for word in text.split_whitespace() {
+                        let word_w = font.text_width(word);
+                        let space_w = font.text_width(" ");
+                        if !cur.is_empty() && font.text_width(&cur) + space_w + word_w > max_w {
+                            lines.push(std::mem::take(&mut cur));
+                        }
+                        if !cur.is_empty() {
+                            cur.push(' ');
+                        }
+                        cur.push_str(word);
                     }
                     if !cur.is_empty() {
-                        cur.push(' ');
+                        lines.push(cur);
                     }
-                    cur.push_str(word);
-                }
-                if !cur.is_empty() {
-                    lines.push(cur);
-                }
-                let y0 = 330;
-                for (i, line) in lines.iter().enumerate() {
-                    let w = font.text_width(line);
-                    let x = (STAGE_W as i32 - w) / 2;
-                    font.draw_text(&mut self.layers.text.buffer, x, y0 + i as i32 * 20, line, self.caption_color, 128);
-                    let _ = self.layers.text.dirty.add(
-                        2000 + i as i32,
-                        Rect { x: x.max(0) as u32, y: (y0 + i as i32 * 20) as u32, w: w.max(0) as u32, h: 20 },
-                    );
+                    // Slice 33j LANDED (AMENDMENT 2): y0=311 puts the 10px
+                    // font's caps ink at 314..326.5 — the s38 caption
+                    // oracle band (caps 10 / desc 3, band 15 ⇒ y0≈311).
+                    // v2 sweep 290..314 trough (12.90 @1689); the 33b
+                    // y0=290 was fit on the v1 metric's aspect-stretched
+                    // crop.
+                    let y0: i32 = 311;
+                    for (i, line) in lines.iter().enumerate() {
+                        let w = font.text_width(line);
+                        let x = (STAGE_W as i32 - w) / 2;
+                        font.draw_text(&mut self.layers.text.buffer, x, y0 + i as i32 * 20, line, self.caption_color, 128);
+                        let _ = self.layers.text.dirty.add(
+                            2000 + i as i32,
+                            Rect { x: x.max(0) as u32, y: (y0 + i as i32 * 20) as u32, w: w.max(0) as u32, h: 20 },
+                        );
+                    }
                 }
             }
         }
@@ -437,6 +711,50 @@ impl<'a> Player<'a> {
         }
         Ok(())
     }
+
+    /// Golden-paginated caption (TICKET-33d): a bound para's timed segment
+    /// sequence. `pages` carry ABSOLUTE golden ticks; the first page's start
+    /// is the para's speak onset and the last page's end is its stop — i.e.
+    /// the per-actor speak state set here spans exactly first-segment start
+    /// → last-segment end, which is what `select_actor_art` keys on.
+    pub fn speak_pages(&mut self, char_id: i32, pages: &[CaptionPage]) {
+        self.log(&format!(
+            "speak_pages {char_id} {} page(s) [{:?}..{:?}]",
+            pages.len(),
+            pages.first().map(|p| p.start_tick),
+            pages.last().map(|p| p.end_tick)
+        ));
+        self.caption = Some(Caption {
+            char_id,
+            pages: pages.to_vec(),
+        });
+        self.set_speak_state(char_id);
+    }
+
+    /// Per-actor speak state (slices 33c/33e): the art timeline keys on
+    /// "this actor's own speech" — the mirror rule (`has_spoken`) and the
+    /// op-driven talk family. Mirrors the caption lifecycle: set on the
+    /// speak op's charId, cleared when the caption clears (speak_stop) or
+    /// when the NEXT speak op fires.
+    ///
+    /// SLICE 33e: each new speak span also RESETS every actor's
+    /// talk_family — the engine's scene-wide pose state is per-para (the
+    /// fired op effect does not survive into the next para: golden reverts
+    /// Gary's pointing 16352 to 16252 exactly when Susan's para starts at
+    /// 1123). And the speaker's `has_spoken` flips HERE (not at first
+    /// render): the op-7 speaker-focus analog — Stella's mirror flip
+    /// (02→52) happens at her speech start (~1537), before any pose op.
+    fn set_speak_state(&mut self, char_id: i32) {
+        for a in &mut self.actors {
+            let mine = a.char_id == char_id;
+            a.speaking = mine;
+            a.talk_family = None;
+            if mine {
+                a.first_para = !a.has_spoken;
+                a.has_spoken = true;
+            }
+        }
+    }
 }
 
 impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
@@ -447,19 +765,16 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("pose {char_id} {pose}"));
     }
     fn mood(&mut self, char_id: i32, mood: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.mood = mood;
+        }
         self.log(&format!("mood {char_id} {mood}"));
     }
     fn move_to(&mut self, char_id: i32, x: i32, y: i32) {
-        // op-3 target is VIEW-relative (x from view left, y from view
-        // bottom — verified against the recording: Susan's (247,9) puts
-        // her feet 9px above the view floor). Stored AS-IS; render maps
-        // view → stage (the old bg.height-y flip double-flipped and put
-        // actors at the top of the screen).
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.x = x;
             a.y = y;
-            a.visible = true; // a placed actor is on stage (op-4 never
-                              // fires in bioclass; MoveTo materializes)
+            a.visible = true;
         }
         self.log(&format!("move {char_id} {x} {y}"));
     }
@@ -467,17 +782,9 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("face {char_id} {facing}"));
     }
     fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
-        // op-15 Animate: delta-move + cycle record (ticket 015). The
-        // bioclass recording shows NO visible interpolated motion at the
-        // animate ticks (placements snap; see tickets/015 AMENDMENT), so
-        // the position change applies in one tick, in the same view
-        // coords `move_to` stores (y from view bottom; screen-down dy
-        // subtracts). dy sign is UNPINNED (both op-15
-        // payloads are followed by an op-3 in the corpus, so the delta
-        // direction has no observable effect).
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.x += dx;
-            a.y -= dy; // screen-down delta = decreasing view-from-bottom y
+            a.y -= dy;
             a.visible = true;
         }
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
@@ -501,25 +808,17 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("sound_volume {resource_id} {volume}"));
     }
     fn shot(&mut self, fields: &[i32]) {
-        // Shot-op (cue 18) = entrance EventToken family (slice 9).
-        // SHORT form (demo ×4): (op, scene, 1, charId, X, Y, enterDir, F, G).
-        // LONG form (bioclass): head + 6-field PlaceAt entries —
-        // Gary (6, -102, 43) = offstage LEFT, Susan (5, 326, 30).
-        // Coordinates are SCENE space, applied 1:1 into the viewport
-        // (slice 13c: NEITHER binary contains any scene-dim arithmetic —
-        // the engine has NO camera scale; the fitted 89:12:459:197 rect
-        // was an artifact and its removal dropped MAE 56.14 → 46.30).
-        let mut idx = 7usize;
-        while idx + 5 <= fields.len().saturating_sub(1) && fields.len() >= 13 {
-            let slot = fields[idx + 1];
-            let (x, y) = (fields[idx + 2], fields[idx + 3]);
+        for (slot, x, y, pose, mood, z) in hwh_logic::shot::shot_placements(fields) {
             if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
                 a.x = x;
                 a.y = y;
+                a.shot_pose = pose;
+                a.mood = mood;
+                a.pose = pose;
+                a.z = z;
                 a.visible = true;
-                self.log(&format!("place slot {slot} at scene ({x},{y})"));
+                self.log(&format!("place slot {slot} at scene ({x},{y}) z={z}"));
             }
-            idx += 6;
         }
         if self.bg_id.is_some() && self.bg_override {
             self.log(&format!("shot {fields:?} (bg override active)"));
@@ -561,15 +860,70 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("beat {beat}"));
     }
     fn speak_start(&mut self, char_id: i32, text: &str) {
+        self.log(&format!("speak_start {char_id} {text:?}"));
         self.caption = Some(Caption {
             char_id,
-            text: text.to_string(),
-            start_tick: self.tick,
+            pages: vec![CaptionPage {
+                text: text.to_string(),
+                start_tick: self.tick,
+                end_tick: u64::MAX,
+            }],
         });
-        self.log(&format!("speak_start {char_id} {text:?}"));
+        self.set_speak_state(char_id);
     }
     fn speak_stop(&mut self, char_id: i32) {
         self.caption = None;
+        for a in &mut self.actors {
+            a.speaking = false;
+            a.first_para = false;
+        }
         self.log(&format!("speak_stop {char_id}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Caption, CaptionPage};
+
+    fn page(text: &str, start: u64, end: u64) -> CaptionPage {
+        CaptionPage { text: text.to_string(), start_tick: start, end_tick: end }
+    }
+
+    #[test]
+    fn caption_pages_show_only_inside_their_span() {
+        let c = Caption { char_id: 5, pages: vec![page("a", 10, 20), page("b", 58, 91)] };
+        assert_eq!(c.page_at(9), None, "before the first page: no caption");
+        assert_eq!(c.page_at(10), Some("a"), "start tick inclusive");
+        assert_eq!(c.page_at(19), Some("a"));
+        assert_eq!(c.page_at(20), None, "end tick exclusive — inter-page gap draws nothing");
+        assert_eq!(c.page_at(57), None);
+        assert_eq!(c.page_at(90), Some("b"));
+        assert_eq!(c.page_at(91), None);
+    }
+
+    #[test]
+    fn open_ended_fallback_page_shows_until_speak_stop() {
+        // The heuristic (unbound) path: one page with end = u64::MAX — the
+        // pre-33d caption lifecycle.
+        let c = Caption { char_id: 6, pages: vec![page("So Susan,", 969, u64::MAX)] };
+        assert_eq!(c.page_at(969), Some("So Susan,"));
+        assert_eq!(c.page_at(5000), Some("So Susan,"));
+    }
+
+    #[test]
+    fn golden_spans_pick_the_right_page() {
+        // Stella's para (durations.json segs 12–13, golden ticks): a real
+        // caption switch gap between seg 12 and seg 13.
+        let c = Caption {
+            char_id: 10,
+            pages: vec![
+                page("I hate to say I told you so, but....", 1537, 1633),
+                page("if you had worked a little harder in this class up until now,", 1671, 1781),
+            ],
+        };
+        assert_eq!(c.page_at(1536), None);
+        assert_eq!(c.page_at(1632), Some("I hate to say I told you so, but...."));
+        assert_eq!(c.page_at(1670), None);
+        assert_eq!(c.page_at(1671), Some("if you had worked a little harder in this class up until now,"));
     }
 }

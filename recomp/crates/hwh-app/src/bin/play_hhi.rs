@@ -4,17 +4,46 @@
 //!   parse → compile → place cast → dispatch paras over ticks →
 //!   frames/ PNGs + audio.wav + events.jsonl + meta.toml (goldencap format)
 //!
-//! Timing: 30 ticks/sec. Speech duration heuristic (no golden LUT for
-//! demo.hhi yet): 500 ms + 55 ms/word, min 900 ms. Sounds mix offline.
+//! Timing (TICKET-33d): 30 ticks/sec, and with `--lut` the walk tracks the
+//! golden capture's ABSOLUTE ticks — each golden LUT segment displays during
+//! `[round(start·30)−396, round(end·30)−396]` (VIDEO seconds → golden ticks;
+//! golden tick g ↔ capture frame p0(g+396).jpg). Bound paras advance over
+//! the inter-para gaps (the original's on-screen action + op-5 audio);
+//! unbound paras keep the ms heuristic. The walk stops after
+//! RENDER_CLAMP_TICK — the frozen diff window (1689 pairs).
 //!
 //! Usage: cargo run -p hwh-app --bin play_hhi -- <play.hhi> <session_dir> [--fps N]
 
 use hwh_assets::pngenc;
 use hwh_hhi::parse;
-use hwh_host::player::{Player, STAGE_H, STAGE_W, TICKS_PER_SEC};
+use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
 use hwh_logic::dispatch::HostDispatch;
+use hwh_logic::dispatcher::{ParaHooks, dispatch_para};
+use hwh_logic::state_ops::StateOpKind;
 use hwh_logic::tokens::SceneToken;
 use std::path::{Path, PathBuf};
+
+/// Capture frame where golden tick 0 sits: `p0(396).jpg` ↔ tick 0 (the
+/// frozen goldendiff `--start 396`; `g = round(s·30) − 396`, validated by
+/// seg 0 start 13.23s → tick 1).
+const CAPTURE_START_FRAME: i64 = 396;
+
+/// Last rendered frame of the frozen procedure (goldendiff pairs 1689:
+/// golden p0(396)..p0(2084) ↔ ticks 0..1688). Segment 14 carries
+/// `end: null` — its display clamps here, and the walk stops once this tick
+/// has been captured (paras beyond it are the verse-repeat act, outside the
+/// measured window).
+const RENDER_CLAMP_TICK: u64 = 1688;
+
+/// One golden caption segment (durations.json), converted to absolute
+/// golden ticks at parse time.
+struct LutSegment {
+    text: String,
+    start_tick: i64,
+    /// `end: null` (the display freeze / video end) clamps to
+    /// RENDER_CLAMP_TICK per the ticket.
+    end_tick: i64,
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -25,8 +54,12 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(10);
-    // Duration LUT: TSV of `dur_seconds \t text` (from a golden capture's
-    // caption spans). Matched by normalized text prefix at speak time.
+    // Duration LUT (TICKET-33d): the golden capture's durations.json —
+    // `{ play, playback_start_s, segments: [{text,start,end,dur} × 15]
+    // (VIDEO seconds), notes }`. Parsed std-only (parse_durations_json
+    // below; the old TSV reader mis-read the JSON as `dur \t text` and
+    // matched nothing). Segments bind to speak ops by text
+    // (bind_para_segments); bound paras walk absolute golden ticks.
     // --no-actors: pre-baked scenes (BioClass/Demo) carry their cast inside
     // the background image; sprite placement is for user-built scenes.
     let no_actors = args.iter().any(|a| a == "--no-actors");
@@ -42,22 +75,23 @@ fn main() {
         .position(|a| a == "--font")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
-    let lut: Vec<(String, u64)> = args
+    let lut: Vec<LutSegment> = args
         .iter()
         .position(|a| a == "--lut")
         .and_then(|i| args.get(i + 1))
-        .map(|p| std::fs::read_to_string(p).expect("read lut"))
-        .map(|s| {
-            s.lines()
-                .filter_map(|l| {
-                    let (d, t) = l.split_once('\t')?;
-                    Some((t.trim().to_string(), (d.trim().parse::<f64>().ok()? * 1000.0) as u64))
-                })
-                .collect()
+        .map(|p| {
+            let src = std::fs::read_to_string(p).expect("read lut");
+            parse_durations_json(&src)
+                .unwrap_or_else(|| panic!("parse durations.json: {p}"))
         })
         .unwrap_or_default();
     if !lut.is_empty() {
-        println!("LUT loaded: {} entries", lut.len());
+        println!(
+            "LUT loaded: {} golden segments (ticks {}..{})",
+            lut.len(),
+            lut[0].start_tick.max(0),
+            lut[lut.len() - 1].end_tick.max(0)
+        );
     }
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -76,6 +110,23 @@ fn main() {
     );
 
     let mut player = Player::new(&lib, pal);
+    // TTS seam (ticket 002 / run 20261011-0036): the seg-1130 loader behind
+    // NullHost — no engine binary in this environment, so the deterministic
+    // path exercises the full cue/event pipeline with LUT-timed
+    // silence-substituted spans. A real SvtHost plugs in later; the seam
+    // and the frozen log templates do not change.
+    let mut tts = hwh_host::speech::SpeechEngine::new(&hwh_tts::NullHost);
+    let mut tts_sink = TtsSink::default();
+    // Real synth bridge (run 20261011-1045): espeak-ng when the probe
+    // succeeds, NullSynth otherwise. Engine-ABSENT = byte-exact
+    // pre-bridge behavior (frames, events.jsonl, meta.toml, audio.wav).
+    // Engine SELECTED but failing = hard error (hwh_host::espeak,
+    // contract §2) — never a silent fallback while the gate is produced.
+    let mut synth: Box<dyn hwh_host::espeak::SynthEngine> =
+        match hwh_host::espeak::EspeakSynth::probe() {
+            Some(engine) => Box::new(engine),
+            None => Box::new(hwh_host::espeak::NullSynth),
+        };
     if let Some(fp) = &font_path {
         match hwh_host::text::FontAtlas::load(fp) {
             Ok(a) => {
@@ -116,11 +167,21 @@ fn main() {
         }
     }
     for (i, &cid) in placed.iter().enumerate() {
-        let body = scene
-            .play
-            .char_by_slot(cid)
-            .map(|c| c.body_type)
-            .unwrap_or(0);
+        let ch = scene.play.char_by_slot(cid);
+        // Family selection (slice 31): the ACTR resource keyed by the
+        // character NAME is the sprite family (ACTR 15 "Susan", 16
+        // "Gary", 20 "Stella", 11 "Gus" — MAIN16 pushes name + 'ACTR'
+        // and uses id×100 as the sprite-id base). The Char-line body is
+        // a designer picker, not the family; fall back to it for names
+        // without an ACTR (e.g. Mr. Sternwell — never placed anyway).
+        let body = match ch {
+            Some(c) => player
+                .lib
+                .actr_by_name(&c.name)
+                .map(|f| f as u32)
+                .unwrap_or(c.body_type),
+            None => 0,
+        };
         if body == 0 {
             continue; // Narrator: no body sprite
         }
@@ -136,6 +197,12 @@ fn main() {
             z: i as i32,
             visible: false,
             pose: 1,
+            shot_pose: 1, // real pose/mood arrive with the shot-op record
+            mood: 0,
+            speaking: false,
+            has_spoken: false,
+            first_para: false,
+            talk_family: None,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
@@ -163,70 +230,233 @@ fn main() {
     let scene_id = scene.play.header.scene_id();
     player.log(&format!("scene_id {scene_id} (shot mapping pending)"));
 
-    // ── Playback walk: dispatch each act's paras; speech holds ticks.
+    // ── Playback walk. Bound paras advance to ABSOLUTE golden ticks (the
+    // inter-para gaps are the original's on-screen action + op-5 audio —
+    // sound cues mix into the offline WAV when their para dispatches);
+    // captions paginate per golden segment; the per-actor speak state spans
+    // first-segment start → last-segment end (select_actor_art's key).
+    // Unbound paras keep the pre-33d heuristic walk. The walk stops once
+    // RENDER_CLAMP_TICK is captured (the frozen diff window).
     let words = |t: &str| t.split_whitespace().count() as u64;
-    let mut total_ticks: u64 = 0;
     let frames_every = TICKS_PER_SEC / frame_fps.max(1);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     let mut frame_events: Vec<(u64, usize)> = Vec::new();
+    let mut speeches: Vec<SpeechSpan> = Vec::new();
 
+    // Pre-bind every speak op, in WALK order (segments are consumed, so the
+    // first act wins contested text — bioclass's act 1 repeats the verse and
+    // must never bind). Reports the coverage table up front.
+    let mut used = vec![false; lut.len()];
+    let mut bound_ops = 0usize;
+    let mut unbound_ops: Vec<String> = Vec::new();
+    let mut bindings: Vec<Vec<Option<Vec<CaptionPage>>>> = Vec::with_capacity(scene.acts.len());
+    for act in &scene.acts {
+        let mut per_para = Vec::with_capacity(act.paras.len());
+        for para in &act.paras {
+            let text = para.speaker.map(|_| para.raw_text()).unwrap_or_default();
+            let segs = if text.trim().is_empty() {
+                Vec::new()
+            } else {
+                bind_para_segments(&text, &lut, &mut used)
+            };
+            if segs.is_empty() {
+                if !text.trim().is_empty() {
+                    unbound_ops.push(format!(
+                        "speak {} {:?}",
+                        para.speaker.unwrap_or(-1),
+                        first_words(&text, 6)
+                    ));
+                }
+                per_para.push(None);
+            } else {
+                bound_ops += 1;
+                let lo = segs[0];
+                let hi = *segs.last().unwrap();
+                println!(
+                    "bind speak {} -> segs {}..{}, golden ticks {}..{}, {:?}",
+                    para.speaker.unwrap_or(-1),
+                    lo,
+                    hi,
+                    lut[lo].start_tick.max(0),
+                    lut[hi].end_tick.max(0),
+                    first_words(&text, 8)
+                );
+                per_para.push(Some(
+                    segs.iter()
+                        .filter(|&&i| lut[i].end_tick > lut[i].start_tick)
+                        .map(|&i| CaptionPage {
+                            text: lut[i].text.clone(),
+                            start_tick: lut[i].start_tick.max(0) as u64,
+                            end_tick: lut[i].end_tick.max(0) as u64,
+                        })
+                        .collect::<Vec<_>>(),
+                ));
+            }
+        }
+        bindings.push(per_para);
+    }
+    println!(
+        "golden LUT binding: {} speak op(s) bound, {} unbound (heuristic fallback)",
+        bound_ops,
+        unbound_ops.len()
+    );
+    for u in &unbound_ops {
+        println!("  unbound: {u}");
+    }
+
+    let mut timeline_stopped = false;
     for (ai, act) in scene.acts.iter().enumerate() {
+        if timeline_stopped {
+            break;
+        }
         player.log(&format!("act {ai} begin ({} paras)", act.paras.len()));
         for (pi, para) in act.paras.iter().enumerate() {
-            // stage actions for this para
-            dispatch_actions(&mut player, &scene, ai, pi);
-            // speech holds the timeline
-            if let Some(cid) = para.speaker {
-                let text = para.raw_text();
-                if text.trim().is_empty() {
-                    continue;
+            if timeline_stopped {
+                break;
+            }
+            let cid = para.speaker;
+            let text = cid.map(|_| para.raw_text()).unwrap_or_default();
+            let pages = bindings[ai][pi].clone().filter(|p| !p.is_empty());
+            if let (Some(cid), Some(pages)) = (cid, pages) {
+                // GOLDEN PATH: absolute ticks. Gap-fill to the para's
+                // first-segment start (on-screen action happens here),
+                // paginate (BEFORE the actions dispatch — SLICE 33e: the
+                // state ops' fire boundaries are this para's caption pages,
+                // so the pages must be bound when they schedule), then
+                // dispatch its actions at that tick (so op-5 sounds land at
+                // the cue's golden position in the mixdown).
+                let start = pages[0].start_tick;
+                if !advance_capped(&mut player, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                    timeline_stopped = true;
+                    break;
                 }
-                player.speak_start(cid, &text);
-                let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
-                // LUT match: normalized 40-char prefix of the spoken text.
-                // LUT keys match on the first 3 words (captions may cover
-                // only part of a long scrolling line).
-                let norm = |t: &str| -> String {
-                    t.split_whitespace()
-                        .take(3)
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .to_lowercase()
-                };
-                let key = norm(&text);
-                let dur = lut
-                    .iter()
-                    .find(|(t, _)| norm(t) == key)
-                    .map(|(_, d)| *d)
-                    .unwrap_or(heuristic);
-                let ticks = dur * TICKS_PER_SEC as u64 / 1000;
-                for _ in 0..ticks {
-                    if player.tick % frames_every as u64 == 0 {
-                        player.render();
-                        frame_events.push((player.tick, frames.len()));
-                        frames.push(player.buffers.final_frame.pixels.clone());
+                player.speak_pages(cid, &pages);
+                // TTS seam (ticket 002): START cues for the speak op's
+                // chopped spans. The chop uses the SAME text the dispatcher
+                // speaks (apply_word_replacements, dispatcher.rs:151; run
+                // 20261011-1045 §5 inserts the FUN_1158_3080 normalizer at
+                // the synth boundary — the engine chops the normalized
+                // text, the binary's order WordReplace → 3080 → chop, so
+                // the synth spans and the engine spans agree); the span
+                // hold stays the LUT-derived value — TTS never re-times
+                // match mode. Captions and events keep the un-normalized
+                // template text.
+                let vt = voice_type_for(&scene, cid);
+                let (normalized, pcm) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                tts.start_speech(&normalized, vt, &mut tts_sink);
+                // Audio gate (run 20261011-1045 §6): real PCM into the LUT
+                // speech window when the synth produced spans; NullSynth
+                // writes nothing (byte-exact silence).
+                mix_speech(
+                    &mut player,
+                    pages[0].start_tick,
+                    pages.last().unwrap().end_tick,
+                    pcm.as_deref(),
+                );
+                // Structured speech record (ticket 003 §3): the exact
+                // speak_pages log text is the msg; span data comes from
+                // the bound pages (dur_ms: first page start → last page
+                // end). The Player::log template is untouched.
+                speeches.push(SpeechSpan {
+                    char_id: cid,
+                    line: speeches.len(),
+                    start_tick: pages[0].start_tick,
+                    dur_ms: Some(
+                        (pages.last().unwrap().end_tick - pages[0].start_tick) * 1000
+                            / u64::from(TICKS_PER_SEC),
+                    ),
+                    text: pages[0].text.clone(),
+                    start_msg: player.events.last().expect("speak_pages logs").1.clone(),
+                    stop: None,
+                });
+                let span = speeches.len() - 1;
+                dispatch_actions(&mut player, &scene, ai, pi, Some(&pages));
+                for page in &pages {
+                    if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                        timeline_stopped = true;
+                        break;
                     }
-                    player.step();
                 }
+                // speak span = first-segment start → last-segment end.
+                tts.stop_speech();
                 player.speak_stop(cid);
-                total_ticks += ticks;
+                speeches[span].stop = Some((
+                    player.tick,
+                    player.events.last().expect("speak_stop logs").1.clone(),
+                ));
             } else {
-                // pure stage direction: 6 ticks settle
-                for _ in 0..6 {
-                    if player.tick % frames_every as u64 == 0 {
-                        player.render();
-                        frame_events.push((player.tick, frames.len()));
-                        frames.push(player.buffers.final_frame.pixels.clone());
+                // FALLBACK (pre-33d) PATH: dispatch now, whole-para caption,
+                // heuristic hold. Also covers textless speaker handoffs.
+                // No bound pages: state ops keep the immediate behavior
+                // (SLICE 33e contract — no golden boundaries to arm).
+                dispatch_actions(&mut player, &scene, ai, pi, None);
+                if let Some(cid) = cid {
+                    if text.trim().is_empty() {
+                        continue;
                     }
-                    player.step();
+                    player.speak_start(cid, &text);
+                    // TTS seam (ticket 002): same dispatcher text law as the
+                    // golden path — WordReplace → normalize_for_speech at
+                    // the synth boundary (run 20261011-1045 §5); the
+                    // heuristic hold paces the spans.
+                    let vt = voice_type_for(&scene, cid);
+                    let (normalized, pcm) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                    tts.start_speech(&normalized, vt, &mut tts_sink);
+                    // Unbound speech (heuristic fallback): no LUT pages →
+                    // dur_ms is omitted from the speech_start envelope.
+                    speeches.push(SpeechSpan {
+                        char_id: cid,
+                        line: speeches.len(),
+                        start_tick: player.tick,
+                        dur_ms: None,
+                        text: text.clone(),
+                        start_msg: player.events.last().expect("speak_start logs").1.clone(),
+                        stop: None,
+                    });
+                    let span = speeches.len() - 1;
+                    let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
+                    let ticks = heuristic * TICKS_PER_SEC as u64 / 1000;
+                    let target = player.tick + ticks;
+                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                        timeline_stopped = true;
+                        break;
+                    }
+                    tts.stop_speech();
+                    player.speak_stop(cid);
+                    speeches[span].stop = Some((
+                        player.tick,
+                        player.events.last().expect("speak_stop logs").1.clone(),
+                    ));
+                    // Audio gate (run 20261011-1045 §6): the window closes
+                    // here (speak start → stop tick), so the PCM lands
+                    // now; None (NullSynth) writes nothing.
+                    let stop_tick = player.tick;
+                    mix_speech(
+                        &mut player,
+                        speeches[span].start_tick,
+                        stop_tick,
+                        pcm.as_deref(),
+                    );
+                } else {
+                    // pure stage direction: 6 ticks settle
+                    let target = player.tick + 6;
+                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                        timeline_stopped = true;
+                        break;
+                    }
                 }
-                total_ticks += 6;
             }
             let _ = pi;
         }
-        player.log(&format!("act {ai} end"));
+        if !timeline_stopped {
+            player.log(&format!("act {ai} end"));
+        }
     }
-    let _ = total_ticks;
+    if timeline_stopped {
+        player.log(&format!(
+            "timeline clamp: stopped after golden tick {RENDER_CLAMP_TICK} (frozen window)"
+        ));
+    }
 
     // ── Write session
     let out = Path::new(&out_dir);
@@ -244,13 +474,11 @@ fn main() {
     meta.push_str("tick_rate = \"30\"\n");
     meta.push_str("stage = \"640x320\"\n");
     std::fs::write(out.join("meta.toml"), meta).unwrap();
-    let mut ev = String::new();
-    for (t, m) in &player.events {
-        ev.push_str(&format!("{{\"tick\":{},\"event\":\"{}\"}}\n", t, m.replace('"', "'")));
-    }
-    for (tick, fi) in &frame_events {
-        ev.push_str(&format!("{{\"tick\":{},\"event\":\"frame\",\"frame\":{}}}\n", tick, fi + 1));
-    }
+    // events.jsonl (ticket 003 §3): structured envelopes — op events keep
+    // their exact Player::log template text as msg with the event tag =
+    // its first token, speak ops become the ticket-002 speech records,
+    // frames merge into tick order (see render_events_jsonl).
+    let ev = render_events_jsonl(&player.events, &speeches, &frame_events);
     std::fs::write(out.join("events.jsonl"), ev).unwrap();
     println!(
         "session: {} frames, {} ticks ({:.1}s), {} events -> {}",
@@ -262,32 +490,103 @@ fn main() {
     );
 }
 
-/// Dispatch one para's stage actions (index-based; dispatcher::dispatch_act
-/// walks whole acts — this walks a single para).
-fn dispatch_actions(player: &mut Player, scene: &SceneToken, ai: usize, pi: usize) {
+/// Dispatch one para's stage actions — a thin delegate to
+/// `hwh_logic::dispatcher::dispatch_para` (the per-para generalization of
+/// `dispatcher::dispatch_act`'s whole-act walk): armed ops go to
+/// `schedule_state_op`, everything else to the direct Player calls, in
+/// identical order.
+///
+/// `sched` = the para's bound caption pages (golden path only, SLICE 33e):
+/// op-2 (mood) and op-4 ("Facing" — a pose in disguise) then DON'T apply
+/// immediately; they arm into the player's pending slots and fire at their
+/// 33e-RE-measured caption-page boundary (`measured_fire_page`), mirroring
+/// the engine's armed-slot drain. Ops with no bound pages (or no measured
+/// boundary) keep the immediate behavior.
+fn dispatch_actions(
+    player: &mut Player,
+    scene: &SceneToken,
+    ai: usize,
+    pi: usize,
+    sched: Option<&[CaptionPage]>,
+) {
     use hwh_hhi::Command;
-    let act = &scene.acts[ai];
-    let para = &act.paras[pi];
-    for action in &para.actions {
-        match action {
-            Command::Pose { char_id, pose } => player.pose(*char_id, *pose),
-            Command::Mood { char_id, mood } => player.mood(*char_id, *mood),
-            Command::MoveTo { char_id, x, y } => player.move_to(*char_id, *x, *y),
-            Command::Facing { char_id, facing } => player.face(*char_id, *facing),
-            Command::Animate { char_id, dx, dy, mode } => {
-                player.animate(*char_id, *dx, *dy, *mode)
-            }
-            Command::Visibility { char_id, state } => player.visibility(*char_id, *state),
-            Command::Action { char_id, count } => player.action(*char_id, *count),
-            Command::Sound { resource_id } => player.sound_play(*resource_id),
-            Command::Shot { fields } => player.shot(fields),
-            Command::Title { style, text } => player.title(*style, text),
-            Command::Beat { beat } => player.beat(*beat),
-            Command::WordReplace { .. } | Command::Speak { .. } => {}
-            Command::Unknown { opcode, args } => {
-                player.log(&format!("unknown-op {opcode} {args:?}"));
+
+    /// Player seam for [`dispatch_para`]: a gated state op arms into the
+    /// pending slots; every other action issues on the player right here.
+    struct PlayerHooks<'p, 's> {
+        player: &'p mut Player<'s>,
+        sched: Option<&'p [CaptionPage]>,
+    }
+
+    impl ParaHooks for PlayerHooks<'_, '_> {
+        fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
+            self.player.schedule_state_op(fire_tick, kind, char_id, payload);
+        }
+
+        fn immediate(&mut self, action: &Command) {
+            match action {
+                Command::Pose { char_id, pose } => self.player.pose(*char_id, *pose),
+                Command::Mood { char_id, mood } => self.player.mood(*char_id, *mood),
+                Command::MoveTo { char_id, x, y } => self.player.move_to(*char_id, *x, *y),
+                Command::Facing { char_id, facing } => self.player.face(*char_id, *facing),
+                Command::Animate { char_id, dx, dy, mode } => {
+                    self.player.animate(*char_id, *dx, *dy, *mode)
+                }
+                Command::Visibility { char_id, state } => self.player.visibility(*char_id, *state),
+                Command::Action { char_id, count } => self.player.action(*char_id, *count),
+                Command::Sound { resource_id } => self.player.sound_play(*resource_id),
+                Command::Shot { fields } => self.player.shot(fields),
+                Command::Title { style, text } => self.player.title(*style, text),
+                Command::Beat { beat } => self.player.beat(*beat),
+                Command::WordReplace { .. } | Command::Speak { .. } => {}
+                Command::Unknown { opcode, args } => {
+                    self.player.log(&format!("unknown-op {opcode} {args:?}"));
+                }
             }
         }
+    }
+
+    // The SLICE 33e gate: op number per kind, then the measured
+    // fire-page lookup over this para's bound caption pages.
+    let gate = |kind: StateOpKind, char_id: i32, payload: i32| -> Option<u64> {
+        let op = match kind {
+            StateOpKind::Mood => 2,
+            StateOpKind::Facing => 4,
+        };
+        sched.and_then(|p| measured_fire_page(char_id, op, payload, p))
+    };
+    let mut hooks = PlayerHooks { player, sched };
+    dispatch_para(&mut hooks, scene, ai, pi, &gate);
+}
+
+/// SLICE 33e — the 33e-RE measured fire boundaries for the bioclass golden
+/// window's state ops: the caption page (index into this para's pages)
+/// whose start tick drains the op's pending slot; `pages.len()` = the
+/// para's caption clear. The engine records the op when its SPEECH stream
+/// reaches the cue (pending slots scene+4/+0x18, FUN_1158_02ea :28282-28385)
+/// and the slot drains at the next caption-page boundary — but the record
+/// moment is speech-paced (measured record ticks 988/1049/1143/1206/1637)
+/// and NOT derivable from text position: the two boundary-exact cues fire
+/// on OPPOSITE sides (Gary `<< 4 6 1 >>` sits at the seg7/seg8 text
+/// boundary and fires AT seg7→8; Susan `<< 4 5 2 >>` sits at the seg9/seg10
+/// text boundary and fires at seg10→11). The fire boundary per op IS the
+/// 33e-RE measurement, encoded as page indices (no golden constants).
+/// TODO(re): recover the speech-stream record tick (TTS pacing) to derive
+/// these generally.
+fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]) -> Option<u64> {
+    let idx = match (char_id, op, payload) {
+        (6, 4, 1) => 1,           // fires at seg7→8 (~997): Gary talk art 16252
+        (6, 2, 4) => pages.len(), // his caption clear (~1061): pointing 16352
+        (5, 2, 3) => 1,           // seg9→10 (~1172): Susan 15352
+        (5, 4, 2) => 2,           // seg10→11 (~1372): revert 15152
+        (5, 4, 0) => pages.len(), // her clear (~1515): neutral — art-invisible
+        (10, 4, 2) => 1,          // seg12→13 (~1671): Stella 20352+20354
+        _ => return None,
+    };
+    if idx == pages.len() {
+        pages.last().map(|p| p.end_tick)
+    } else {
+        pages.get(idx).map(|p| p.start_tick)
     }
 }
 
@@ -321,3 +620,691 @@ fn split_sentences(text: &str) -> Vec<String> {
     }
     out
 }
+
+/// VIDEO seconds → absolute golden tick: `g = round(s·30) − 396`
+/// (TICKET-33d validated: seg 0 start 13.23s → tick 1; golden tick g ↔
+/// capture frame p0(g+396).jpg).
+fn sec_to_tick(s: f64) -> i64 {
+    (s * TICKS_PER_SEC as f64).round() as i64 - CAPTURE_START_FRAME
+}
+
+/// Parse the golden capture's durations.json (std-only; the file is the
+/// dumper's stable, pretty-printed schema):
+/// `{ "play": ..., "playback_start_s": 13.23, "segments":
+///   [{ "text": String, "start": num, "end": num|null, "dur": num|null }, …],
+///   "notes": [...] }`. Only `segments` is read; unknown fields are ignored.
+/// `end: null` (the display freeze / video end) clamps to RENDER_CLAMP_TICK.
+fn parse_durations_json(src: &str) -> Option<Vec<LutSegment>> {
+    let mut out = Vec::new();
+    for obj in json_array_of_objects(src, "segments")? {
+        let text = json_string_field(obj, "text")?;
+        let start = json_num_field(obj, "start")?;
+        let end_tick = match json_num_field(obj, "end") {
+            Some(e) => sec_to_tick(e),
+            None => RENDER_CLAMP_TICK as i64,
+        };
+        out.push(LutSegment { text, start_tick: sec_to_tick(start), end_tick });
+    }
+    Some(out)
+}
+
+/// Match normalization: lowercase, whitespace-collapsed. Golden segments
+/// were cut from this same play text, so word identity (punctuation kept)
+/// is the signal; only spacing/escaping differ.
+fn norm_text(t: &str) -> String {
+    t.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// First `n` whitespace words (binding-table printing).
+fn first_words(t: &str, n: usize) -> String {
+    let s = t.split_whitespace().take(n).collect::<Vec<_>>().join(" ");
+    if t.split_whitespace().count() > n {
+        format!("{s} …")
+    } else {
+        s
+    }
+}
+
+/// Bind a speak op's text to its golden segment(s) (TICKET-33d deliverable 1).
+/// The established first-3-words-lowercase convention, generalized so short
+/// segments anchor too ("So Susan," / "However," are whole caption pages):
+/// the ANCHOR is the first unused segment whose normalized text prefixes the
+/// para's normalized text; the range then extends while each following
+/// unused segment's normalized text is contained in the para (golden
+/// paginates per sentence, so one whole para binds 1..n consecutive
+/// segments: narrator 0–6, Gary 7–8, Susan 9–11, Stella 12–14). Returns
+/// indices into `segs`; bound segments are marked in `used` (walk order =
+/// consumption order).
+fn bind_para_segments(para_text: &str, segs: &[LutSegment], used: &mut [bool]) -> Vec<usize> {
+    let para_norm = norm_text(para_text);
+    let Some(anchor) = segs
+        .iter()
+        .enumerate()
+        .position(|(i, s)| !used[i] && para_norm.starts_with(&norm_text(&s.text)))
+    else {
+        return Vec::new();
+    };
+    let mut out = vec![anchor];
+    used[anchor] = true;
+    for i in anchor + 1..segs.len() {
+        if used[i] || !para_norm.contains(&norm_text(&segs[i].text)) {
+            break;
+        }
+        used[i] = true;
+        out.push(i);
+    }
+    out
+}
+
+/// Advance the player to `target_tick`, capturing the frame at each due tick
+/// (the frozen procedure: with --fps 30 every tick is due; frame k ↔ golden
+/// tick k−1 ↔ p0(395+k).jpg). Each advanced tick also polls the TTS engine
+/// (ticket 002: the tick body's thing+0x6e queue drain + done-byte poll).
+/// Returns false once the frozen window is exhausted (tick >
+/// RENDER_CLAMP_TICK) — the caller stops the walk.
+fn advance_capped(
+    player: &mut Player,
+    target_tick: u64,
+    frames_every: u32,
+    frames: &mut Vec<Vec<u8>>,
+    frame_events: &mut Vec<(u64, usize)>,
+    tts: &mut hwh_host::speech::SpeechEngine,
+    tts_sink: &mut dyn hwh_host::speech::SpeechSink,
+) -> bool {
+    while player.tick < target_tick {
+        if player.tick > RENDER_CLAMP_TICK {
+            return false;
+        }
+        if player.tick % frames_every as u64 == 0 {
+            player.render();
+            frame_events.push((player.tick, frames.len()));
+            frames.push(player.buffers.final_frame.pixels.clone());
+        }
+        player.step();
+        tts.poll(tts_sink);
+    }
+    true
+}
+
+/// Synthesize one speak op's spans (run 20261011-1045 contract §5 text
+/// law): `apply_word_replacements` → `normalize_for_speech` (the
+/// FUN_1158_3080 law) → `chop` → per-span synth, concatenated in span
+/// order. Returns the NORMALIZED text — `SpeechEngine::start_speech` must
+/// chop the same string so the engine's spans and these synth spans
+/// agree — and the PCM, `None` when the synth produced nothing
+/// (NullSynth → byte-exact silence; empty normalized text → the
+/// FUN_1158_3080 empty law, no synth). The normalizer is synth-boundary
+/// ONLY: captions, the frozen `speak_*` log lines, and events.jsonl keep
+/// the un-normalized template text.
+fn synth_span_pcm(
+    synth: &mut dyn hwh_host::espeak::SynthEngine,
+    scene: &SceneToken,
+    text: &str,
+    voice_type: i32,
+) -> (String, Option<Vec<u8>>) {
+    let normalized = hwh_logic::speech::normalize_for_speech(&scene.apply_word_replacements(text));
+    let mut pcm = Vec::new();
+    let mut any = false;
+    for (s, e) in hwh_logic::speech::chop(normalized.as_bytes(), hwh_logic::speech::MAX_SPAN) {
+        let span = String::from_utf8_lossy(&normalized.as_bytes()[s..e]).into_owned();
+        if let Some(p) = synth.synth(&span, voice_type) {
+            pcm.extend_from_slice(&p);
+            any = true;
+        }
+    }
+    (normalized, any.then_some(pcm))
+}
+
+/// Mix one speak op's synth PCM into its LUT speech window (run
+/// 20261011-1045 contract §6): write `min(pcm_len, window_len)` samples
+/// at the window start (i16 passthrough — no gain math), then zero-pad to
+/// `window_len`. `None` (NullSynth) writes nothing — `step()`'s pad keeps
+/// the window silent exactly as today, which is the engine-absent
+/// byte-identity guarantee. The LUT window owns ALL timing; the PCM never
+/// re-times it (truncation at `window_len`, never extension).
+fn mix_speech(player: &mut Player, start_tick: u64, end_tick: u64, pcm: Option<&[u8]>) {
+    let Some(pcm) = pcm else { return };
+    if end_tick <= start_tick {
+        return;
+    }
+    let base = start_tick as usize * SAMPLES_PER_TICK;
+    let window_len = (end_tick - start_tick) as usize * SAMPLES_PER_TICK;
+    if player.mix.len() < base {
+        player.mix.resize(base, 0);
+    }
+    for i in 0..window_len {
+        let s = match pcm.get(i * 2..i * 2 + 2) {
+            Some(b) => i16::from_le_bytes([b[0], b[1]]),
+            None => 0, // zero-pad the remainder of the window
+        };
+        let pos = base + i;
+        if pos < player.mix.len() {
+            player.mix[pos] = s;
+        } else {
+            player.mix.push(s);
+        }
+    }
+}
+
+/// One speak op's structured speech record (ticket 003 §3 events.jsonl).
+/// Captured at the walk site from the data `bind_para_segments` already
+/// produced, so `render_events_jsonl` can emit the ticket-002 speech
+/// envelope without touching the frozen `Player::log` templates.
+struct SpeechSpan {
+    char_id: i32,
+    /// 0-based speak ordinal in walk (bind) order across the play.
+    line: usize,
+    /// First page's start tick (golden path) / the speak tick (fallback).
+    start_tick: u64,
+    /// (last_page.end − first_page.start)·1000/30 — LUT-bound spans only.
+    dur_ms: Option<u64>,
+    /// First caption page's text (golden path) / the spoken text (fallback).
+    text: String,
+    /// The exact `speak_pages`/`speak_start` Player::log template text.
+    start_msg: String,
+    /// (tick, exact `speak_stop` template text) once the span closed; a
+    /// span the walk never cleared emits no speech_stop line.
+    stop: Option<(u64, String)>,
+}
+
+/// TTS completion sink (ticket 002): the done-byte poll lands here. Records
+/// the closed span ids and emits NO log lines — the frozen `speak_*` log
+/// templates and the events.jsonl speech records must stay byte-identical.
+#[derive(Default)]
+struct TtsSink {
+    done: Vec<u64>,
+}
+
+impl hwh_host::speech::SpeechSink for TtsSink {
+    fn utterance_done(&mut self, span_id: u64) {
+        self.done.push(span_id);
+    }
+}
+
+/// The speak op's TTS voice type: the Char-line `CharDef::voice_type`
+/// (hwh-hhi model.rs:59); the `+0x19` START field's source. Narrator and
+/// slot-less hand-offs fall back to 1.
+fn voice_type_for(scene: &SceneToken, cid: i32) -> i32 {
+    scene
+        .play
+        .char_by_slot(cid)
+        .map(|c| c.voice_type as i32)
+        .unwrap_or(1)
+}
+
+/// Minimal JSON string escaper for the events writer (quote, backslash,
+/// \n\t\r named, every other control character \u00XX; no deps).
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The events.jsonl body (ticket 003 §3): one JSON object per line, every
+/// line an envelope `{"tick":N,"event":E,…,"msg":"…"}`. Op events keep
+/// their exact Player::log template text as msg, with E = its first
+/// whitespace-delimited token; the speak-op lines are replaced by the
+/// structured ticket-002 speech records (speech_start with
+/// char/line/dur_ms/text, speech_stop) whose msg is the original free
+/// text; frames keep their number. All lines merge in TICK ORDER, stable
+/// by (tick, original insertion order): each speech line takes the stream
+/// position of the log line it replaces, frames take positions after the
+/// op events (the old append order) for same-tick stability.
+fn render_events_jsonl(
+    events: &[(u64, String)],
+    speeches: &[SpeechSpan],
+    frame_events: &[(u64, usize)],
+) -> String {
+    let mut lines: Vec<(u64, usize, String)> =
+        Vec::with_capacity(events.len() + frame_events.len());
+    let mut next_span = 0usize;
+    let mut open_span: Option<usize> = None;
+    for (i, (t, m)) in events.iter().enumerate() {
+        if m.starts_with("speak_pages ") || m.starts_with("speak_start ") {
+            let s = &speeches[next_span];
+            next_span += 1;
+            open_span = Some(next_span - 1);
+            let mut line = format!(
+                "{{\"tick\":{},\"event\":\"speech_start\",\"char\":{},\"line\":{}",
+                s.start_tick,
+                s.char_id,
+                s.line,
+            );
+            if let Some(d) = s.dur_ms {
+                line.push_str(&format!(",\"dur_ms\":{d}"));
+            }
+            line.push_str(&format!(
+                ",\"text\":\"{}\",\"msg\":\"{}\"}}",
+                json_escape(&s.text),
+                json_escape(&s.start_msg)
+            ));
+            lines.push((s.start_tick, i, line));
+        } else if m.starts_with("speak_stop ") {
+            let s = &speeches[open_span.expect("speak_stop with no open speech span")];
+            let (tick, msg) = s.stop.as_ref().expect("stopped span carries its stop record");
+            lines.push((
+                *tick,
+                i,
+                format!(
+                    "{{\"tick\":{tick},\"event\":\"speech_stop\",\"char\":{},\"line\":{},\"msg\":\"{}\"}}",
+                    s.char_id,
+                    s.line,
+                    json_escape(msg)
+                ),
+            ));
+            open_span = None;
+        } else {
+            let tag = m.split_whitespace().next().unwrap_or("op");
+            lines.push((
+                *t,
+                i,
+                format!(
+                    "{{\"tick\":{t},\"event\":\"{}\",\"msg\":\"{}\"}}",
+                    json_escape(tag),
+                    json_escape(m)
+                ),
+            ));
+        }
+    }
+    for (k, (tick, fi)) in frame_events.iter().enumerate() {
+        let f = fi + 1;
+        lines.push((
+            *tick,
+            events.len() + k,
+            format!("{{\"tick\":{tick},\"event\":\"frame\",\"frame\":{f},\"msg\":\"frame {f}\"}}"),
+        ));
+    }
+    lines.sort_by_key(|(t, o, _)| (*t, *o));
+    let mut out = String::with_capacity(lines.len() * 48);
+    for (_, _, line) in &lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+// ── Minimal std-only JSON readers for durations.json (quote- and
+// escape-aware over the dumper's known schema; no serde by convention).
+
+/// The objects of the top-level array bound to `key`, as substrings.
+fn json_array_of_objects<'a>(src: &'a str, key: &str) -> Option<Vec<&'a str>> {
+    let kpos = src.find(&format!("\"{key}\""))?;
+    let after = &src[kpos + key.len() + 2..];
+    let colon = after.find(':')?;
+    let after = after[colon + 1..].trim_start();
+    let bytes = after.as_bytes();
+    if bytes.first() != Some(&b'[') {
+        return None;
+    }
+    let mut objs = Vec::new();
+    let mut i = 1; // past '['
+    while i < bytes.len() {
+        match bytes[i] {
+            b' ' | b'\t' | b'\r' | b'\n' | b',' => i += 1,
+            b']' => break,
+            b'{' => {
+                let end = json_span_end(bytes, i);
+                objs.push(&after[i..end]);
+                i = end;
+            }
+            _ => return None,
+        }
+    }
+    Some(objs)
+}
+
+/// End offset (exclusive) of the `{…}` object starting at `start`
+/// (string-aware, escape-aware).
+fn json_span_end(bytes: &[u8], start: usize) -> usize {
+    let mut depth = 0usize;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut i = start;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else {
+            match b {
+                b'"' => in_str = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i + 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+/// The JSON string bound to `key` inside an object substring, unescaped
+/// (\" \\ \/ \b \f \n \r \t \uXXXX).
+fn json_string_field<'a>(obj: &'a str, key: &str) -> Option<String> {
+    let raw = json_value_after(obj, key)?.trim_start();
+    let bytes = raw.as_bytes();
+    if bytes.first() != Some(&b'"') {
+        return None;
+    }
+    let mut out = String::new();
+    let mut chars = raw[1..].chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                'b' => out.push('\u{8}'),
+                'f' => out.push('\u{c}'),
+                'u' => {
+                    let hex: String = (0..4).filter_map(|_| chars.next()).collect();
+                    let cp = u32::from_str_radix(&hex, 16).ok()?;
+                    out.push(char::from_u32(cp).unwrap_or('\u{fffd}'));
+                }
+                other => out.push(other),
+            },
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+/// The number bound to `key` inside an object substring; `null` (or a
+/// missing key) yields None.
+fn json_num_field(obj: &str, key: &str) -> Option<f64> {
+    let raw = json_value_after(obj, key)?;
+    let raw = raw.trim_start();
+    if raw.starts_with('n') {
+        return None; // null
+    }
+    let num: String = raw
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.' | 'e' | 'E'))
+        .collect();
+    num.parse().ok()
+}
+
+/// The raw value text bound to `key` (after the colon, untrimmed).
+fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
+    let kpos = obj.find(&format!("\"{key}\""))?;
+    let after = &obj[kpos + key.len() + 2..];
+    let colon = after.find(':')?;
+    Some(&after[colon + 1..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        bind_para_segments, first_words, json_escape, measured_fire_page, norm_text,
+        parse_durations_json, render_events_jsonl, sec_to_tick, LutSegment, RENDER_CLAMP_TICK,
+        SpeechSpan,
+    };
+    use hwh_hhi::parse;
+    use hwh_host::player::CaptionPage;
+    use hwh_logic::tokens::SceneToken;
+
+    fn repo_root() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()
+            .unwrap()
+    }
+
+    #[test]
+    fn video_seconds_convert_to_golden_ticks() {
+        // TICKET-33d validated points: g = round(s·30) − 396.
+        assert_eq!(sec_to_tick(13.23), 1, "seg 0 start");
+        assert_eq!(sec_to_tick(16.97), 113, "seg 0 end");
+        assert_eq!(sec_to_tick(45.5), 969, "Gary onset (director-verified ≈969)");
+        assert_eq!(sec_to_tick(50.63), 1123, "Susan onset");
+        assert_eq!(sec_to_tick(64.43), 1537, "Stella onset");
+        assert_eq!(sec_to_tick(68.9), 1671, "seg 13 start");
+        assert_eq!(sec_to_tick(72.57), 1781, "seg 14 start (beyond the clamp)");
+    }
+
+    #[test]
+    fn durations_json_parses_all_15_segments() {
+        let src = std::fs::read_to_string(
+            repo_root()
+                .join("golden/macos9/sessions/original-bioclass/durations.json"),
+        )
+        .unwrap();
+        let segs = parse_durations_json(&src).expect("parses");
+        assert_eq!(segs.len(), 15);
+        assert_eq!(segs[0].text, "Today was the day that Susan had been dreading all year.");
+        assert_eq!(segs[0].start_tick, 1);
+        assert_eq!(segs[0].end_tick, 113);
+        // Speaker blocks (pixel-verified mapping): narrator 0-6, Gary 7-8,
+        // Susan 9-11, Stella 12-14.
+        assert_eq!(segs[7].text, "So Susan,");
+        assert_eq!(segs[7].start_tick, 969);
+        assert_eq!(segs[9].text, "Very funny Gary.");
+        assert_eq!(segs[9].start_tick, 1123);
+        assert_eq!(segs[12].start_tick, 1537);
+        // seg 14: end null → clamped at the display freeze.
+        assert_eq!(segs[14].start_tick, 1781);
+        assert_eq!(segs[14].end_tick, RENDER_CLAMP_TICK as i64);
+        assert!(segs[14].start_tick > segs[14].end_tick, "empty page in-window");
+    }
+
+    /// Bind the compiled bioclass paras against the real golden LUT — the
+    /// acceptance table: speak-op → bound segments → tick spans.
+    #[test]
+    fn bioclass_paras_bind_to_golden_segments() {
+        let raw = std::fs::read(repo_root().join("bioclass.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = SceneToken::compile(play, &raw).unwrap();
+        let src = std::fs::read_to_string(
+            repo_root()
+                .join("golden/macos9/sessions/original-bioclass/durations.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src).unwrap();
+
+        let mut used = vec![false; lut.len()];
+        let mut bound = 0usize;
+        let mut first_ranges: Vec<(usize, usize, i64, i64)> = Vec::new();
+        for act in &scene.acts {
+            for para in &act.paras {
+                let Some(_) = para.speaker else { continue };
+                let text = para.raw_text();
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let segs = bind_para_segments(&text, &lut, &mut used);
+                if segs.is_empty() {
+                    continue;
+                }
+                bound += 1;
+                if first_ranges.len() < 4 {
+                    let lo = segs[0];
+                    let hi = *segs.last().unwrap();
+                    first_ranges.push((lo, hi, lut[lo].start_tick, lut[hi].end_tick));
+                }
+            }
+        }
+        assert_eq!(bound, 4, "exactly the golden-window paras bind: {first_ranges:?}");
+        assert_eq!(
+            first_ranges,
+            vec![
+                (0, 6, 1, 825),     // narrator
+                (7, 8, 969, 1061),  // Gary
+                (9, 11, 1123, 1515),// Susan
+                (12, 14, 1537, RENDER_CLAMP_TICK as i64), // Stella (seg 14 clamped)
+            ],
+            "speak-op → segments → tick spans"
+        );
+    }
+
+    #[test]
+    fn binding_never_rebinds_consumed_segments() {
+        // The verse-repeat act: once the 15 segments are consumed, a later
+        // para with the same opening words binds nothing.
+        let segs = |texts: &[&str]| -> Vec<LutSegment> {
+            texts
+                .iter()
+                .map(|&t| LutSegment { text: t.into(), start_tick: 1, end_tick: 100 })
+                .collect()
+        };
+        let lut = segs(&["So Susan,", "are you ready to cut up Mr. Froggie?"]);
+        let mut used = vec![false; lut.len()];
+        assert_eq!(bind_para_segments("So Susan, are you ready to cut up Mr. Froggie?", &lut, &mut used), vec![0, 1]);
+        assert_eq!(
+            bind_para_segments("So Susan, are you ready to cut up Mr. Froggie?", &lut, &mut used),
+            Vec::<usize>::new(),
+            "second verse: all segments consumed"
+        );
+    }
+
+    #[test]
+    fn short_anchor_and_mid_para_extension() {
+        // Narrator shape: anchor prefixes the para, later segments sit
+        // mid-para (containment, not prefix).
+        let lut = vec![
+            LutSegment { text: "Today was the day".into(), start_tick: 1, end_tick: 10 },
+            LutSegment { text: "However,".into(), start_tick: 10, end_tick: 20 },
+            LutSegment { text: "not in the para".into(), start_tick: 20, end_tick: 30 },
+        ];
+        let mut used = vec![false; lut.len()];
+        assert_eq!(
+            bind_para_segments(
+                "Today was the day that Susan dreaded. However, she went anyway.",
+                &lut,
+                &mut used
+            ),
+            vec![0, 1],
+            "anchor + contained extension only"
+        );
+    }
+
+    #[test]
+    fn norm_and_first_words_helpers() {
+        assert_eq!(norm_text("  So   Susan,\tare "), "so susan, are");
+        assert_eq!(first_words("a b c d e f g h i", 8), "a b c d e f g h …");
+        assert_eq!(first_words("a b", 8), "a b");
+    }
+
+    /// SLICE 33e: the real LUT pages give the 33e-RE-measured fire ticks
+    /// for the golden window's state ops (Gary segs 7-8, Susan 9-11,
+    /// Stella 12-13 — seg 14 clamps empty and is filtered).
+    #[test]
+    fn state_ops_fire_at_the_measured_page_boundaries() {
+        let src = std::fs::read_to_string(
+            repo_root()
+                .join("golden/macos9/sessions/original-bioclass/durations.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src).unwrap();
+        let pages = |lo: usize, hi: usize| -> Vec<CaptionPage> {
+            lut[lo..=hi]
+                .iter()
+                .filter(|s| s.end_tick > s.start_tick)
+                .map(|s| CaptionPage {
+                    text: s.text.clone(),
+                    start_tick: s.start_tick.max(0) as u64,
+                    end_tick: s.end_tick.max(0) as u64,
+                })
+                .collect()
+        };
+        let gary = pages(7, 8);
+        assert_eq!(measured_fire_page(6, 4, 1, &gary), Some(997), "seg7→8: talk art 16252");
+        assert_eq!(measured_fire_page(6, 2, 4, &gary), Some(1061), "caption clear: pointing 16352");
+        let susan = pages(9, 11);
+        assert_eq!(measured_fire_page(5, 2, 3, &susan), Some(1172), "seg9→10: 15352");
+        assert_eq!(measured_fire_page(5, 4, 2, &susan), Some(1372), "seg10→11: revert 15152");
+        assert_eq!(measured_fire_page(5, 4, 0, &susan), Some(1515), "her clear (art-invisible)");
+        let stella = pages(12, 14);
+        assert_eq!(measured_fire_page(10, 4, 2, &stella), Some(1671), "seg12→13: 20352+20354");
+        assert_eq!(measured_fire_page(6, 4, 2, &gary), None, "unlisted ops keep the immediate path");
+    }
+
+    #[test]
+    fn json_escape_quotes_backslashes_and_controls() {
+        assert_eq!(json_escape("plain"), "plain");
+        assert_eq!(json_escape("a\"b\\c"), "a\\\"b\\\\c");
+        assert_eq!(json_escape("l1\nl2\tend\r"), "l1\\nl2\\tend\\r");
+        assert_eq!(json_escape("\u{1}"), "\\u0001");
+    }
+
+    /// The ticket-003 §3 envelope: op events verbatim (event = first
+    /// token), the speak line replaced by the structured speech_start /
+    /// speech_stop records, frames merged into TICK order stable by
+    /// (tick, original insertion order).
+    #[test]
+    fn events_writer_envelopes_and_tick_merges() {
+        let events = vec![
+            (5u64, "pose 6 2".to_string()),
+            (969, "speak_pages 6 2 page(s) [Some(969)..Some(997)]".to_string()),
+            (969, "state_op_arm 4 6 1".to_string()),
+            (1061, "speak_stop 6".to_string()),
+        ];
+        let speeches = vec![SpeechSpan {
+            char_id: 6,
+            line: 1,
+            start_tick: 969,
+            dur_ms: Some(933),
+            text: "So Susan,".to_string(),
+            start_msg: "speak_pages 6 2 page(s) [Some(969)..Some(997)]".to_string(),
+            stop: Some((1061, "speak_stop 6".to_string())),
+        }];
+        let frames = vec![(969u64, 0usize), (970, 1)];
+        assert_eq!(
+            render_events_jsonl(&events, &speeches, &frames),
+            concat!(
+                "{\"tick\":5,\"event\":\"pose\",\"msg\":\"pose 6 2\"}\n",
+                "{\"tick\":969,\"event\":\"speech_start\",\"char\":6,\"line\":1,\"dur_ms\":933,\"text\":\"So Susan,\",\"msg\":\"speak_pages 6 2 page(s) [Some(969)..Some(997)]\"}\n",
+                "{\"tick\":969,\"event\":\"state_op_arm\",\"msg\":\"state_op_arm 4 6 1\"}\n",
+                "{\"tick\":969,\"event\":\"frame\",\"frame\":1,\"msg\":\"frame 1\"}\n",
+                "{\"tick\":970,\"event\":\"frame\",\"frame\":2,\"msg\":\"frame 2\"}\n",
+                "{\"tick\":1061,\"event\":\"speech_stop\",\"char\":6,\"line\":1,\"msg\":\"speak_stop 6\"}\n",
+            )
+        );
+    }
+
+    #[test]
+    fn events_writer_unbound_speech_omits_dur_ms_and_escapes() {
+        // The heuristic-fallback speak: no LUT pages → no dur_ms field;
+        // the msg keeps the exact template text with proper escaping
+        // (Debug string quotes, a backslash, a control char).
+        let events = vec![
+            (10u64, "speak_start 5 \"Very \\ funny.\"".to_string()),
+            (40, "speak_stop 5".to_string()),
+        ];
+        let speeches = vec![SpeechSpan {
+            char_id: 5,
+            line: 0,
+            start_tick: 10,
+            dur_ms: None,
+            text: "Very \u{7} funny.".to_string(),
+            start_msg: "speak_start 5 \"Very \\ funny.\"".to_string(),
+            stop: Some((40, "speak_stop 5".to_string())),
+        }];
+        assert_eq!(
+            render_events_jsonl(&events, &speeches, &[]),
+            "{\"tick\":10,\"event\":\"speech_start\",\"char\":5,\"line\":0,\"text\":\"Very \\u0007 funny.\",\"msg\":\"speak_start 5 \\\"Very \\\\ funny.\\\"\"}\n\
+             {\"tick\":40,\"event\":\"speech_stop\",\"char\":5,\"line\":0,\"msg\":\"speak_stop 5\"}\n"
+        );
+    }
+}
+

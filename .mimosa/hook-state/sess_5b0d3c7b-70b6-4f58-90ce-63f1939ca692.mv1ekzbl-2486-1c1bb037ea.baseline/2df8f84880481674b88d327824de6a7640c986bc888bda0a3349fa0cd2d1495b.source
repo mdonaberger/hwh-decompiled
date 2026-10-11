@@ -1,0 +1,214 @@
+//! Ticket 007 verification.
+//!
+//! Corpus: `demo.hhi` + `bioclass.hhi` at the repo root (the two sample plays
+//! shipped with the game). Cross-checked counts were derived from the proven
+//! `hhi-reader` output and an independent Python scan (see ticket notes):
+//! demo has 13 cast, 9 shots, 14 sounds, 19 speaks, 2 WordReplaces, 2 titles;
+//! bioclass has 13 cast incl. the escaped-space name `Mr.\sSternwell`,
+//! 2 chunks, 2 map sections.
+
+use hwh_hhi::{parse, Command};
+use std::path::PathBuf;
+
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .canonicalize()
+        .expect("repo root")
+}
+
+fn load(name: &str) -> Vec<u8> {
+    std::fs::read(repo_root().join(name)).unwrap_or_else(|e| panic!("read {name}: {e}"))
+}
+
+fn count_commands(play: &hwh_hhi::Play) -> std::collections::HashMap<String, usize> {
+    let mut counts = std::collections::HashMap::new();
+    for chunk in &play.chunks {
+        for (cmd, _) in &chunk.commands {
+            let key = match cmd {
+                Command::Shot { .. } => "18",
+                Command::Title { .. } => "9",
+                Command::Sound { .. } => "5",
+                Command::Speak { .. } => "7",
+                Command::WordReplace { .. } => "17",
+                Command::Pose { .. } => "1",
+                Command::Mood { .. } => "2",
+                Command::MoveTo { .. } => "3",
+                Command::Facing { .. } => "4",
+                Command::Beat { .. } => "13",
+                Command::Animate { .. } => "15",
+                Command::Visibility { .. } => "16",
+                Command::Action { .. } => "19",
+                Command::Unknown { opcode, .. } => {
+                    counts.entry(format!("unknown{opcode}")).or_insert(0);
+                    *counts.get_mut(&format!("unknown{opcode}")).unwrap() += 1;
+                    continue;
+                }
+            };
+            *counts.entry(key.to_string()).or_insert(0) += 1;
+        }
+    }
+    counts
+}
+
+#[test]
+fn demo_hhi_full_parse() {
+    let play = parse(&load("demo.hhi")).expect("demo.hhi parses");
+
+    // Header ground truth (from the file's first line).
+    assert_eq!(play.header.version(), 110);
+    assert_eq!(play.header.total_length(), 3047);
+    assert_eq!(play.header.chunk_length(), 237);
+    assert_eq!(play.header.scene_id(), 5);
+    assert_eq!(play.header.num_chars(), 13);
+
+    // Padding block: the 0x00 + 0xF1-filled run before CRLF. HHI_FORMAT.md's
+    // "93-byte 0xF1-filled padding block" + the leading 0x00 byte = 94 total.
+    assert!(!play.header.padding.is_empty());
+    assert!(
+        play.header.padding.iter().all(|&b| b == 0x00 || b == 0xF1),
+        "padding must be 0x00/0xF1 bytes, got {:?}",
+        &play.header.padding[..play.header.padding.len().min(8)]
+    );
+    assert_eq!(play.header.padding.len(), 94, "0x00 + 93×F1 (verified from hexdump)");
+    assert_eq!(play.header.padding.iter().filter(|&&b| b == 0xF1).count(), 93);
+
+    // Cast.
+    assert_eq!(play.chars.len(), 13);
+    assert_eq!(play.chars[0].slot, 0);
+    assert_eq!(play.chars[0].name, "Narrator");
+    assert_eq!(play.chars[1].name, "Gus");
+    assert_eq!(play.chars[12].name, "Ed");
+
+    // Command counts (cross-checked vs hhi-reader + independent scan).
+    let counts = count_commands(&play);
+    assert_eq!(*counts.get("18").unwrap_or(&0), 9, "shots");
+    assert_eq!(*counts.get("5").unwrap_or(&0), 14, "sounds");
+    assert_eq!(*counts.get("7").unwrap_or(&0), 19, "speaks");
+    assert_eq!(*counts.get("17").unwrap_or(&0), 2, "wordreplaces");
+    assert_eq!(*counts.get("9").unwrap_or(&0), 2, "titles");
+    assert_eq!(*counts.get("2").unwrap_or(&0), 11, "moods");
+    assert_eq!(*counts.get("4").unwrap_or(&0), 6, "facings");
+    assert_eq!(*counts.get("16").unwrap_or(&0), 2, "visibility");
+    assert_eq!(*counts.get("19").unwrap_or(&0), 2, "actions");
+    assert_eq!(counts.len(), 11, "no unexpected opcodes; got {:?}", counts);
+
+    // Map slots are ABSOLUTE spans into the raw buffer (resolved semantics):
+    // 13 Char-line slots + 1 act region + 1 sentinel = 15.
+    assert_eq!(play.map.len(), 15, "map slots: {}", play.map.len());
+    let raw = load("demo.hhi");
+    // Char-line slot: [128..163) == "\r\nChar: 0 0 Narrator\0 2 26 2 6 0 0"
+    let s0 = &raw[128..163];
+    assert!(String::from_utf8_lossy(s0).contains("Char: 0 0 Narrator"));
+    // Act region [551..3047): ends exactly at Header.totalLength (3047),
+    // and starts at the "\r\nChunk: 0" line.
+    assert_eq!(551 + 2496, play.header.total_length() as usize);
+    assert_eq!(&raw[553..562], b"Chunk: 0 ");
+    // Sentinel: offset -1; observed length 235 (bioclass carries 237 —
+    // relation to chunkLength not yet decomp-pinned, so assert observed).
+    let sentinel = play.map.iter().find(|s| s.slot_type == 4).unwrap();
+    assert_eq!(sentinel.offset, -1);
+    assert_eq!(sentinel.length, 235);
+    assert_eq!(
+        play.map[0],
+        hwh_hhi::MapSlot { offset: 128, length: 35, char_id: 0, slot_type: 1 }
+    );
+    assert!(
+        play.map.iter().any(|s| s.slot_type == 4 && s.offset == -1),
+        "sentinel slot with offset -1 required"
+    );
+
+    // Map offsets index from the chunk body start: the first slot's offset
+    // must land inside the body.
+    let body = &play.chunks[0];
+    assert!(body.body_offset > 0 && body.body_len > 128 + 35);
+}
+
+#[test]
+fn demo_hhi_wordreplace_escaped_spaces() {
+    let play = parse(&load("demo.hhi")).expect("demo.hhi parses");
+    let replaces: Vec<_> = play
+        .chunks
+        .iter()
+        .flat_map(|c| c.commands.iter())
+        .filter_map(|(cmd, _)| match cmd {
+            Command::WordReplace { surface, replacement } => Some((surface.clone(), replacement.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(replaces.len(), 2);
+    // The `\s` escape must become a real space (HHI_FORMAT example: minute\s → "minute ").
+    assert!(
+        replaces.iter().any(|(s, _)| s.ends_with(' ')),
+        "expected an escaped-space surface form, got {:?}",
+        replaces
+    );
+    // Raw command text used \0 terminators; replacements must not contain them.
+    assert!(replaces.iter().all(|(_, r)| !r.contains("\\0")));
+}
+
+#[test]
+fn bioclass_hhi_escaped_name_and_dual_map_layout() {
+    let play = parse(&load("bioclass.hhi")).expect("bioclass.hhi parses");
+    assert_eq!(play.header.version(), 110);
+    assert_eq!(play.chars.len(), 13);
+    // The escaped-space cast name.
+    let stern = play
+        .chars
+        .iter()
+        .find(|c| c.raw_name.contains("\\s"))
+        .expect("escaped-space name present");
+    assert_eq!(stern.name, "Mr. Sternwell");
+    assert_eq!(stern.raw_name, "Mr.\\sSternwell");
+    // bioclass layout (see parse.rs "Open question"): ONE explicit Chunk:
+    // header, but TWO Map sections — its first body is un-headered. The
+    // parser reports structure; pairing resolution is ticket 008's job with
+    // decomp evidence.
+    assert_eq!(play.map_sections.len(), 2);
+    assert_eq!(play.chunks.len(), 1);
+    // First slot of each map section is the Narrator's opening speech.
+    for section in &play.map_sections {
+        assert_eq!(
+            section.slots[0],
+            hwh_hhi::MapSlot { offset: 128, length: 34, char_id: 0, slot_type: 1 }
+        );
+    }
+    // Sentinels present: map1 ends with type-4 at offset 3287, map2 with -1.
+    assert!(play.map_sections[0].slots.iter().any(|s| s.slot_type == 4));
+    assert!(play
+        .map_sections[1]
+        .slots
+        .iter()
+        .any(|s| s.slot_type == 4 && s.offset == -1));
+}
+
+#[test]
+fn chunk_body_offsets_are_byte_exact() {
+    // Round-trip check: the bytes at [body_offset, body_offset+body_len) must
+    // re-decode to the same command stream (idempotence under offset math).
+    let raw = load("demo.hhi");
+    let play = parse(&raw).expect("parses");
+    let body = &play.chunks[0];
+    let slice = &raw[body.body_offset..body.body_offset + body.body_len];
+    let s = String::from_utf8_lossy(slice);
+    assert!(s.contains("<<"), "body must contain commands");
+    assert!(!s.contains("Map:"), "body must not include the Map line");
+    assert!(!s.starts_with('\n'), "body must start at content, not the newline");
+}
+
+#[test]
+fn parse_all_repo_plays() {
+    // Every .hhi at the repo root parses (the_exchange currently holds no
+    // .hhi files — its archived plays were errored Archive content and removed).
+    let root = repo_root();
+    let mut found = 0;
+    for entry in std::fs::read_dir(&root).unwrap() {
+        let p = entry.unwrap().path();
+        if p.extension().map(|e| e == "hhi").unwrap_or(false) {
+            let raw = std::fs::read(&p).unwrap();
+            parse(&raw).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+            found += 1;
+        }
+    }
+    assert!(found >= 2, "expected at least demo.hhi and bioclass.hhi");
+}

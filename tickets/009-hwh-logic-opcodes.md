@@ -39,7 +39,8 @@ host/logic trait seam — logic never touches pixels or audio directly.
 
 - [ ] Define the `HostDispatch` trait (the `_SCRIPTMAIN` function-pointer table as a
       Rust trait): the intents observed at the seam — pose change, mood, move, face,
-      play/stop sound (`FUN_1008_0ef8/100d/103c`), speak/start/stop with text +
+      play/stop sound (HHI-command seam — NOT `FUN_1008_0ef8/100d/103c`, which are
+      thing-engine field get/set forwarders, 33u), speak/start/stop with text +
       SubString, title, beat, animate, visibility, shot change, action list — plus
       query side (scene width/height globals `0x11c0:0x4f48/0x4f4a`).
 - [ ] Port the dispatcher: walk ActionSets in order, translate each instruction to a

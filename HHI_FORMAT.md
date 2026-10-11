@@ -2,8 +2,9 @@
 
 > Reverse-engineered from `demo.hhi` and `bioclass.hhi` (the two sample plays
 > shipped with Hollywood High), cross-referenced against the decompiled engine
-> in `decomp/main16_raw.c` (segments 1148 ActionSet, 1158 ParaToken) and the
-> annotated C++ in `src/scene/scene_manager.cpp`.
+> in `decomp/main16_raw.c` (segment 1148 ActionSet editor recorders, 1158
+> ParaToken; the playback applier is unlocated — see "Engine references") and
+> the annotated C++ in `src/scene/scene_manager.cpp`.
 
 ## Overview
 
@@ -130,37 +131,53 @@ The opcodes are the serialized forms of three token families:
 **EventToken** (scene/shot events), **ParaToken** (speech and word-spotting),
 and **ActionSet instructions** (actor movement and state changes).
 
+> **Verification note (2026-10-09):** the opcode serializer table below and the
+> Map slot layout (section 5) were verified **byte-exact** against MAIN16.DLL
+> by disassembling the engine's own `scanf`-style format strings (capstone).
+> Opcodes 2, 9 and 17 are not covered by that pass and keep their original
+> derivation (marked [VERIFY] below).
+
 ### Scene & shot commands (EventToken family)
 
 | Opcode | Format | Example | Meaning |
 |--------|--------|---------|---------|
-| `18` | `<< 18 charId sceneChange x y w h entryDir exitDir ... >>` | `<< 18 14 1 6 57 42 1 3 7 >>` | **Shot header** — establishes a new shot: which character is central, scene background, camera position (x, y), viewport (w × h), entry direction, exit direction, and additional blocking. The long form carries up to ~20 fields; the short form `<< 18 68 0 >>` is a minimal scene transition. |
-| `9` | `<< 9 style \rTitle\0 alignment >>` | `<< 9 4 \rFriends\sForever?\0 0 >>` | **Title card / chapter caption** — displays a title overlay. The `\r` prefix and trailing alignment/style byte control rendering. |
-| `5` | `<< 5 resourceId >>` | `<< 5 1538 >>` | **Sound cue** — plays a sound effect or background ambience. The argument is a resource ID into the `snd ` resources (maps to WAV files like `1538.wav`). |
+| `18` | `<< 18 sceneId count (slot x y pose mood z)×count >>` | `<< 18 14 1 6 57 42 1 3 7 >>` | **Scene change / shot header** — switches to scene `sceneId` and stages `count` characters, each as a 6-field record: `slot x y pose mood z`. The example reads: scene 14, one character — slot 6 at (57, 42), pose 1, mood 3, z-order 7. The short form `<< 18 68 0 >>` is scene 68 with no characters staged. Serializer: MAIN16.DLL file offset `0x5561d` pushes `(18, sceneId, count)` with format `<< %2hd %2hd %2hd`, then per record the slot with ` %2hd` and the five fields with ` %3hd %3hd %2hd %2hd %2hd`, then ` >>`. Records carry **no** entry/exit-direction fields — see the note under the ActionSet table. |
+| `9` | `<< 9 style \rTitle\0 alignment >>` | `<< 9 4 \rFriends\sForever?\0 0 >>` | **Title card / chapter caption** — displays a title overlay. The `\r` prefix and trailing alignment/style byte control rendering. [VERIFY] — not in the verified serializer table. |
+| `5` | `<< 5 soundId >>` | `<< 5 1538 >>` | **Sound cue** — plays a sound effect or background ambience. Serializer: `<< %hd %hd >>` pushed as (5, soundId); the ID indexes the `snd ` resources (maps to WAV files like `1538.wav`). |
 
 ### Speech commands (ParaToken family)
 
 | Opcode | Format | Example | Meaning |
 |--------|--------|---------|---------|
-| `7` | `<< 7 charId >>` | `<< 7 6 >>` | **Speak** — the text following this command (until the next command or newline) is spoken by character `charId`. All text after `>>` and before the next `<<` belongs to this speech. |
-| `17` | `<< 17 surface\0 replacement\0 >>` | `<< 17 minute\s\0 menete\0 >>` | **Word replacement / pronunciation spotting** — replaces the surface word ("minute") with a phonetic replacement ("menete") for the TTS engine. Used for words the synthesizer would mispronounce. |
+| `7` | `<< 7 charId >>` | `<< 7 6 >>` | **Speak** — the text following this command (until the next command or newline) is spoken by character `charId`. All text after `>>` and before the next `<<` belongs to this speech. Serializer: `<< %hd %hd >>` pushed as (7, charId). |
+| `17` | `<< 17 surface\0 replacement\0 >>` | `<< 17 minute\s\0 menete\0 >>` | **Word replacement / pronunciation spotting** — replaces the surface word ("minute") with a phonetic replacement ("menete") for the TTS engine. Used for words the synthesizer would mispronounce. [VERIFY] — not in the verified serializer table. |
 
 ### ActionSet instructions (actor movement & state)
 
 These commands control an actor's pose, position, mood, visibility, and
-entrances/exits. The engine applies them sequentially (per the ActionSet
-processor in `FUN_1148_24cb`).
+entrances/exits. The formats below come from the engine's serializers (all
+verified in raw asm, 2026-10-09). Note that the `FUN_1148_*` functions that
+emit these opcodes are **editor command recorders**, not the playback
+processor — the playback applier sits behind vtable dispatch and is
+unlocated as of this writing (the recorders were previously misidentified
+as the processors).
 
 | Opcode | Format | Example | Meaning |
 |--------|--------|---------|---------|
-| `1` | `<< 1 charId poseId >>` | `<< 1 6 5 >>` | **Set pose** — changes character's pose/expression to `poseId`. |
-| `2` | `<< 2 charId moodId >>` | `<< 2 6 4 >>` | **Set mood** — changes character's emotional expression to `moodId`. |
-| `3` | `<< 3 charId x y >>` | `<< 3 3 115 50 >>` | **Move to position** — moves character to screen coordinates (x, y). |
-| `4` | `<< 4 charId facing >>` | `<< 4 6 2 >>` | **Set facing/orientation** — `0` = front, `1` = left, `2` = right, `3` = back (approx). |
-| `13` | `<< 13 pauseId >>` | `<< 13 1 >>` | **Action/beat** — triggers a character action or timing beat. |
-| `15` | `<< 15 charId dx dy mode >>` | `<< 15 3 237 54 0 >>` | **Animate movement** — moves character by delta (dx, dy) with animation mode. |
-| `16` | `<< 16 charId state >>` | `<< 16 6 0 >>` | **Set visibility** — `0` = becomes invisible, `1` = becomes visible. |
-| `19` | `<< 19 charId count >>` | `<< 19 3 2 >>` | **Perform action sequence** — triggers a multi-step action (e.g. gesture, reaction) of `count` frames on character. |
+| `1` | `<< 1 slot pose >>` | `<< 1 6 5 >>` | **Set pose** — changes character's pose/expression to `poseId`. Serializer: `<< %hd %hd %hd >>` pushed as (1, slot, pose). |
+| `2` | `<< 2 charId moodId >>` | `<< 2 6 4 >>` | **Set mood** — changes character's emotional expression to `moodId`. [VERIFY] — op 2 is not in the verified serializer table. |
+| `3` | `<< 3 slot x y >>` | `<< 3 3 115 50 >>` | **Move to position** — places character at raw scene-stage pixel coordinates (x, y) — see coordinate note below. Serializer: `<< %hd %hd %hd %hd >>` pushed as (3, slot, x, y). |
+| `4` | `<< 4 slot facing >>` | `<< 4 6 2 >>` | **Set facing/orientation** — `0` = front, `1` = left, `2` = right, `3` = back (approx). Serializer pushes (4, slot, facing). |
+| `13` | `<< 13 n >>` | `<< 13 1 >>` | **Action/beat** — triggers a character action or timing beat. Serializer pushes (13, n). |
+| `15` | `<< 15 slot dx dy mode >>` | `<< 15 3 237 54 0 >>` | **Animate movement** — moves character by delta (dx, dy) with animation mode. Serializer: `<< %hd %hd %hd %hd %hd >>` pushed as (15, slot, dx, dy, mode). A nonzero `mode` byte is also what generates the "enters from offstage left/right" UI description strings (MAIN16.DLL file `0x38351`-`0x3835d`) — they are display text, not positioning logic. |
+| `16` | `<< 16 state slot >>` | `<< 16 0 6 >>` | **Set visibility** — `state` `0` = becomes invisible, `1` = becomes visible, applied to `slot`. Note the argument order: serializer pushes (16, state, slot). |
+| `19` | `<< 19 slot state >>` | `<< 19 3 2 >>` | **Set actor state** — records `state` for actor `slot` (serializer pushes (19, slot, state); recorded by editor recorder `FUN_1148_2dee`). Previously mis-documented as an action-sequence count. |
+
+**Coordinate space:** op-18 and op-3 `x`,`y` values are raw signed
+scene-stage pixels against a ~500×250 backdrop; negative values (e.g.
+`x = -102`) are offstage positions **authored directly in the play text**.
+There is no scaling between the text form and the engine's token stores
+anywhere in MAIN16.DLL.
 
 ---
 
@@ -229,11 +246,24 @@ playback.
 
 ## Engine references
 
+Roles corrected 2026-10-09 after assembly-level verification: the
+`FUN_1148_2xxx` functions below are **editor command recorders** — each
+validates its arguments (assertion strings like "Trying to ... offstage
+character" belong here) and then funnels through `FUN_1148_1829` to write
+the opcode into the play text. The **playback applier is unlocated**; it
+sits behind vtable dispatch and was previously misidentified as
+`FUN_1148_24cb`.
+
 | Function | Location | Role |
 |----------|----------|------|
 | `FUN_1148_1b16` | `main16_raw.c:24911` | EventToken constructor — parses `<< %hd ... >>` shot headers |
-| `FUN_1148_24cb` | `main16_raw.c:25635` | ActionSet processor — applies position/orientation/pose/mood/on-offstage |
-| `FUN_1148_2dee` | `main16_raw.c:26234` | ActionSet instruction dispatch — `%2hd%2hd%2hd%s`, visibility |
+| `FUN_1148_1829` | `main16_raw.c:24681` | Editor command record funnel — all recorders below call this |
+| `FUN_1148_22ee` | `main16_raw.c:25437` | Editor recorder — opcode 7 (speak assignment) |
+| `FUN_1148_24cb` | `main16_raw.c:25635` | Editor command recorder — validates then records via `FUN_1148_1829`; NOT the playback ActionSet processor |
+| `FUN_1148_27d6` | `main16_raw.c:25806` | Editor command recorder (same funnel) |
+| `FUN_1148_2b64` | `main16_raw.c:25962` | Editor recorder — opcode 4 (facing) |
+| `FUN_1148_2dee` | `main16_raw.c:26234` | Editor recorder — opcode 19 (actor state); NOT an instruction dispatcher |
+| Playback applier | unlocated | Applies recorded opcodes during playback; behind vtable dispatch |
 | `FUN_1158_1e01` | `main16_raw.c:29311` | ParaToken start-speaking — `<< %hd%s%s >>` for word-spotting |
 | `FUN_1158_24f1` | `main16_raw.c:29506` | Text-buffer management — SubString ranges for speech |
 | Format strings | segment `11c0` of MAIN16.DLL | All `scanf` templates for the above |

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "mimosa-hook-status/v1",
+  "recordedAt": "2026-10-09T10:23:07.855Z",
+  "sessionId": "sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692",
+  "event": "PostToolUse",
+  "toolName": "Write",
+  "file": "/tmp/s33_strip_match.py",
+  "outcome": "inconclusive",
+  "coverage": "partial",
+  "findingCount": 0,
+  "durationMs": 8,
+  "hostState": "hook_complete",
+  "reportHint": ".mimosa/reports/"
+}

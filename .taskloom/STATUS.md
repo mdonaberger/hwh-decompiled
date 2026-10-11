@@ -1,8 +1,82 @@
 # STATUS.md — loop resume log
 
-Updated: 2026-10-08 (session 25, cold-start pointer live)
+Updated: 2026-10-09 (session 29, iteration 24) — SLICE 32c DONE: overlay
+GEOMETRY SOLVED — canonical **40.7438 → 36.1746** (re-baselined; suite
+79/0). The chain: (1) golden stage rect measured in the raw 1308×978
+captures (stage = 2× (153,89)..(1159,594) = our 502×252 at 1:1; scene =
+((fx−153)/2,(fy−89)/2)) — the prior VLM "missing desks/torsos" reading
+was a crop-origin artifact; (2) HWH_ACTOR_DY sweep dy∈{16..128} vs the
+HWH_FG_OFF=1 37.04 baseline: NO offset wins → actor y is correct as
+stored (matches the slice-32 code read; "+64" finally dead empirically);
+(3) template-NCC of the realized 601 art in golden frames: true position
+scene (0,160)±1, anchor-as-position scores 2.3× worse — anchors live in
+the app's gworld; (4) MAE grid → pinned model **fg pos = fg.anchor −
+bg.anchor** = (0,158) for 601 (36.17; empirical flat trough 156-157 =
+stage-rect ±1 uncertainty; beats OFF 37.04). Landed as fg_scene_pos in
+player.rs (default path, no env vars). INCIDENT fixed en route: my
+sbs.py had written .bmp sidecars INTO both frames dirs → goldendiff
+frame-index shift (f64::MAX sentinel mean); cleaned, 1689/3691 + 37.04
+reproduced. Lesson: never write conversion sidecars into dataset dirs.
+Residual re-mapped: all remaining clusters classified — outside-stage
+chrome mismatch (frozen-procedure floor), Susan/Gus sprite regions (pose
+art — queued slice), caption band (queued), dither phase (floor).
 
-NEXT ACTION (slice 29 proper — read this, then do it): in
+NEXT ACTION (slice 33): POSE sub-animation loop first (per-placement
+poses only act inside FUN_1058_1ea6's reset-to-1 loop; actor_sprite()
+is on disk), then caption ~4-row offset (render y31-33 vs golden
+y35-39 at 125-scale), then op-4/16 facing + visibility states (log-only
+stub today). Canonical 36.1746, work uncommitted for Mitch.
+
+Previous: (session 28, iteration 23) — SLICE 32 DONE +
+REPRODUCIBILITY INCIDENT ROOT-CAUSED: the 40.7438→40.8902 baseline break
+was an INCOMPLETE slice-32b revert (render loop still read `a.pose` while
+the tuple→pose wiring was removed; the op-1 Pose handler still stores
+a.pose per decomp, so pose ops — bioclass "pose 1 9" @tick 690 — leaked
+non-idle art into the steady state; pixel forensics: same positions,
+different art, ±230 luma, dx=dy=0). Fixed: render loop back to
+`idle_sprite(a.body)`; idle_sprite delegates to the new actor_sprite
+(kept for the future animation slice). VERIFIED BIT-EXACT: mean
+**40.7438**, ALL 1689 per-frame lines byte-identical to the canonical
+staged baseline. Suite 79/0. Baseline artifacts regenerated (meta
+date-only diff). Also CLOSED this slice: (a) y-convention by CODE read —
+draw consumes stored y raw; FUN_1058_1176's +64 is a balloon/UI anchor
+accessor, NOT a draw offset (the "+64 model" is retired everywhere);
+(b) the luma-cache forensics method (append-only, mtime-keyed = a
+reproducibility time machine); (c) the CWD-relative git pathspec trap
+(`-- recomp/...` from recomp/ silently diffs nothing — always `pwd`).
+
+Previous: (session 27, iteration 23) — SLICE 31 DONE (part a+c):
+ACTR resources ARE the roster (all forks + MAIN.RF id 0 Narrator; payload
+[u16 name_len][default name][11×u16 fields]); **ACTR id = sprite family
+keyed by character name** (Gus 11, Lilly 12, Matt 13, Jenny 14, Susan 15,
+Gary 16, Ruth 17, Glenn 18, Baby 19, Stella 20, Anna 21, Ed 22) — aligns
+sprite palettes + user's video reading + all 12 demo bodies == same-named
+ACTR f0. Wired ResourceLibrary::actr_by_name + play_hhi name→ACTR cast
+spawn (body fallback); test asserts all 12 + Sternwell=None. Suite 79/0.
+Base **40.7438** (was 41.1814), re-baselined. Part (b) VERDICT: the
+per-pixel instrument + cross-correlation show frames aligned ≤2px — the
+y-convention cannot be ranked by MAE (residual = title/caption bands +
+video softness); pinned by code instead in slice 32a.
+Previous: (session 27, iteration 22) — SLICES 29d+29e LANDED + director
+PASS; canonical 41.1814; suite 78/0; y-convention OPEN; slice 30/31
+pointers below.
+
+SUPERSEDED NEXT ACTION (slice 31 — DONE this iteration; see header):
+three items from ticket 016 slice 30: (a) the ACTORS1 roster hunt —
+FOUND: ACTR resources in all forks; ACTR id = sprite family keyed by
+character name (slice 31), (b) the per-region MAE instrument — RAN;
+verdict: frames aligned ≤2px, y-convention not MAE-rankable (slice
+31b), (c) picker→family default — WIRED: actr_by_name + name→ACTR cast
+spawn, base 40.7438. The slice-30 picker table below is SUPERSEDED by
+the ACTR name mapping (the ACTR id IS the family; the Char body is the
+designer picker, matching the same-named ACTR's f0 for demo).
+Previous: (session 26) — push 3ff696ed verified (suite 75/0; stale BLOCKED
+cleaned); manual xref dead-ends at the vtable wall; PORT GAP logged: our
+cast path is scaffolding, the real path = roster+token (slices 28-29b).
+
+SUPERSEDED NEXT ACTION (slice 29 proper — DONE in session 27 via slices
+29d/29e + director PASS; the picker→family question remains and is the
+new slice-30 pointer at the top of this file): in
 decomp/main16_raw.c, FUN_1158_24f1 (play loader, spans ~29506-30143) —
 find the `Char: %hd %hd %s %hd %hd %hd %hd %hd %hd` scanf application
 (above the defaultCharacter strings at ~30100; look for the template

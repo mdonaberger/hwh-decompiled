@@ -3,8 +3,12 @@
 //! Semantic port of the ActionSet processor (`FUN_1148_24cb`) and instruction
 //! dispatch (`FUN_1148_2dee`): walk each para's actions in ActionSet order
 //! and issue the matching host call. Speech orchestration follows
-//! `PrepareToSpeakText` (`FUN_1158_1c24`): text is WordReplace-processed at
-//! speak time (`FUN_1158_1e01` formats `<< %hd %s %s >>` pairs), the
+//! `PrepareToSpeakText` (`FUN_1158_39be`, which drives the chop loop
+//! `FUN_1158_3c10` over the `FUN_1158_1c24` backward scan): text is
+//! WordReplace-processed at speak time and `FUN_1158_1e01` posts a 27-byte
+//! START cue request onto the
+//! shared queue at thing+0x6e — front-insert when non-empty, else append
+//! (`1020:090e`; the 33-byte STOP counterpart is `FUN_1158_1eba`), the
 //! "Silence" fallback substitutes for unpreparable text
 //! (`FUN_1158_24f1`, main16_raw.c:30074), and completion is POLLED
 //! downstream (voice+0x10/+0x14) — this dispatcher only issues intents.
@@ -12,6 +16,7 @@
 use crate::dispatch::errors;
 use crate::dispatch::HostDispatch;
 use crate::tokens::SceneToken;
+use crate::state_ops::StateOpKind;
 
 /// What to do when a para's speech span is empty (textless speaker handoff).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -22,6 +27,104 @@ pub enum EmptySpeech {
     Silence,
 }
 
+/// Per-action seam for [`dispatch_para`]: what to do with each action in
+/// the para walk.
+pub trait ParaHooks {
+    /// A state op hit its measured caption-page boundary (`fire_tick`):
+    /// arm it into the pending slot instead of applying now (SLICE 33e).
+    fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32);
+    /// An ordinary action (or a state op with no measured boundary):
+    /// issue it immediately.
+    fn immediate(&mut self, action: &hwh_hhi::Command);
+}
+
+/// The actions that ride as state ops (SLICE 33e): op-2 Mood and op-4
+/// "Facing" (a pose in disguise). Everything else is immediate.
+fn state_op(action: &hwh_hhi::Command) -> Option<(StateOpKind, i32, i32)> {
+    match action {
+        hwh_hhi::Command::Mood { char_id, mood } => Some((StateOpKind::Mood, *char_id, *mood)),
+        hwh_hhi::Command::Facing { char_id, facing } => {
+            Some((StateOpKind::Facing, *char_id, *facing))
+        }
+        _ => None,
+    }
+}
+
+/// Walk ONE para's actions in ActionSet order — the per-para half of
+/// [`dispatch_act`]'s walk. Each op-2/op-4 state op consults `gate`
+/// (kind, char_id, payload → fire tick): `Some` arms via
+/// [`ParaHooks::arm_state_op`], `None` falls through to
+/// [`ParaHooks::immediate`] like every other action. Call order is the
+/// ActionSet order, each decision resolved in place.
+pub fn dispatch_para(
+    hooks: &mut dyn ParaHooks,
+    scene: &SceneToken,
+    act_index: usize,
+    para_index: usize,
+    gate: &dyn Fn(StateOpKind, i32, i32) -> Option<u64>,
+) {
+    let para = &scene.acts[act_index].paras[para_index];
+    for action in &para.actions {
+        if let Some((kind, char_id, payload)) = state_op(action) {
+            if let Some(fire_tick) = gate(kind, char_id, payload) {
+                hooks.arm_state_op(fire_tick, kind, char_id, payload);
+                continue;
+            }
+        }
+        hooks.immediate(action);
+    }
+}
+
+/// Host seam for [`dispatch_para`]: the act walk has no caption pages to
+/// gate state ops on, so its gate is always None and every action issues
+/// immediately (the arm path drains as the matching host call).
+struct HostHooks<'h> {
+    host: &'h mut dyn HostDispatch,
+}
+
+impl ParaHooks for HostHooks<'_> {
+    fn arm_state_op(&mut self, _fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
+        match kind {
+            StateOpKind::Mood => self.host.mood(char_id, payload),
+            StateOpKind::Facing => self.host.face(char_id, payload),
+        }
+    }
+
+    fn immediate(&mut self, action: &hwh_hhi::Command) {
+        match action {
+            hwh_hhi::Command::Pose { char_id, pose } => self.host.pose(*char_id, *pose),
+            hwh_hhi::Command::Mood { char_id, mood } => self.host.mood(*char_id, *mood),
+            hwh_hhi::Command::MoveTo { char_id, x, y } => self.host.move_to(*char_id, *x, *y),
+            hwh_hhi::Command::Facing { char_id, facing } => self.host.face(*char_id, *facing),
+            hwh_hhi::Command::Animate { char_id, dx, dy, mode } => {
+                self.host.animate(*char_id, *dx, *dy, *mode)
+            }
+            hwh_hhi::Command::Visibility { char_id, state } => {
+                self.host.visibility(*char_id, *state)
+            }
+            hwh_hhi::Command::Action { char_id, count } => self.host.action(*char_id, *count),
+            hwh_hhi::Command::Sound { resource_id } => self.host.sound_play(*resource_id),
+            hwh_hhi::Command::Shot { fields } => self.host.shot(fields),
+            hwh_hhi::Command::Title { style, text } => self.host.title(*style, text),
+            hwh_hhi::Command::Beat { beat } => self.host.beat(*beat),
+            hwh_hhi::Command::WordReplace { .. } => {
+                // Table entry, applied at speak time (see dispatch_act).
+            }
+            hwh_hhi::Command::Speak { .. } => {
+                // Handled by the para speaker, not an action.
+            }
+            hwh_hhi::Command::Unknown { opcode, args } => {
+                // Unknown instruction = the decomp's bad-instruction path;
+                // surface it through the host rather than silently skipping.
+                self.host.title(-1, &format!(
+                    "{}: opcode {opcode} args {args:?}",
+                    errors::BAD_INSTRUCTION_TYPE_IN_ACTIONSET
+                ));
+            }
+        }
+    }
+}
+
 /// Dispatch one act's paragraphs to the host, in order.
 pub fn dispatch_act(
     host: &mut dyn HostDispatch,
@@ -29,41 +132,14 @@ pub fn dispatch_act(
     act_index: usize,
     empty_speech: EmptySpeech,
 ) {
+    let no_gate = |_: StateOpKind, _: i32, _: i32| -> Option<u64> { None };
     let act = &scene.acts[act_index];
-    for para in &act.paras {
-        for action in &para.actions {
-            match action {
-                hwh_hhi::Command::Pose { char_id, pose } => host.pose(*char_id, *pose),
-                hwh_hhi::Command::Mood { char_id, mood } => host.mood(*char_id, *mood),
-                hwh_hhi::Command::MoveTo { char_id, x, y } => host.move_to(*char_id, *x, *y),
-                hwh_hhi::Command::Facing { char_id, facing } => host.face(*char_id, *facing),
-                hwh_hhi::Command::Animate { char_id, dx, dy, mode } => {
-                    host.animate(*char_id, *dx, *dy, *mode)
-                }
-                hwh_hhi::Command::Visibility { char_id, state } => {
-                    host.visibility(*char_id, *state)
-                }
-                hwh_hhi::Command::Action { char_id, count } => host.action(*char_id, *count),
-                hwh_hhi::Command::Sound { resource_id } => host.sound_play(*resource_id),
-                hwh_hhi::Command::Shot { fields } => host.shot(fields),
-                hwh_hhi::Command::Title { style, text } => host.title(*style, text),
-                hwh_hhi::Command::Beat { beat } => host.beat(*beat),
-                hwh_hhi::Command::WordReplace { .. } => {
-                    // Table entry, applied at speak time (see below).
-                }
-                hwh_hhi::Command::Speak { .. } => {
-                    // Handled by the para speaker below, not an action.
-                }
-                hwh_hhi::Command::Unknown { opcode, args } => {
-                    // Unknown instruction = the decomp's bad-instruction path;
-                    // surface it through the host rather than silently skipping.
-                    host.title(-1, &format!(
-                        "{}: opcode {opcode} args {args:?}",
-                        errors::BAD_INSTRUCTION_TYPE_IN_ACTIONSET
-                    ));
-                }
-            }
+    for pi in 0..act.paras.len() {
+        {
+            let mut hooks = HostHooks { host: &mut *host };
+            dispatch_para(&mut hooks, scene, act_index, pi, &no_gate);
         }
+        let para = &act.paras[pi];
         if let Some(char_id) = para.speaker {
             // Spoken text bytes were assembled at compile time (fragments +
             // op-17 surfaces). Empty-guard follows FUN_1158_24f1.

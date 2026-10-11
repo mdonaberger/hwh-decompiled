@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 hwh-assets = { path = "../hwh-assets" }
 hwh-logic = { path = "../hwh-logic" }
+hwh-tts = { path = "../hwh-tts" }
 
 [features]
 # Wall-clock adapter for interactive presentation. Off by default so the

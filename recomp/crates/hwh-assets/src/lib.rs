@@ -4,6 +4,7 @@
 //! the metadata the engine needs (anchors, masks). Formats documented at each
 //! module; bit-level verification against `extracted/` in tests.
 
+pub mod actn;
 pub mod byter;
 pub mod im08;
 pub mod mac_roman;

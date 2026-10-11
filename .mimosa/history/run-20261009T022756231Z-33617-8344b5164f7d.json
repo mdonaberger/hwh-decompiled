@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "mimosa-finding-history/v1",
+  "runId": "20261009T022756231Z-33617-8344b5164f7d",
+  "runStatus": "inconclusive",
+  "errors": [
+    "candidate-select:recomp/crates/hwh-assets/examples/fork_types.rs: changed_file_unreadable: observed changed file no longer exists or cannot be read",
+    "baseline-read:recomp/crates/hwh-assets/examples/anchor_probe.rs: baseline_snapshot_unreadable: file is missing from task baseline",
+    "scan:recomp/crates/hwh-host/src/player.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:recomp/tools/goldendiff/baseline.sh: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:recomp/crates/hwh-logic/src/shot.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT",
+    "scan:recomp/crates/hwh-assets/examples/anchor_probe.rs: scanner_failed: spawnSync /opt/homebrew/Cellar/node/26.4.0/bin/node ETIMEDOUT"
+  ],
+  "target": ".",
+  "revision": "3ff696edca6d64fd0fe644f1f4b77839658ac171",
+  "diffHash": "d36747c180158477bb50d9fa94dbddda4e52e344eb6a0432c34a23320bb67406",
+  "rulesVersion": "unavailable",
+  "recordedAt": "2026-10-09T02:27:56.231Z",
+  "timing": {
+    "startedAt": "2026-10-09T02:27:53.642Z",
+    "completedAt": "2026-10-09T02:27:56.231Z",
+    "durationMs": 2589
+  },
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0,
+    "modelCalls": 0,
+    "measurement": "known-zero"
+  },
+  "findings": {
+    "total": 0,
+    "bySeverity": {},
+    "byStatus": {}
+  },
+  "coverage": {
+    "status": "partial",
+    "reasonCounts": {
+      "changed_file_unreadable": 1,
+      "baseline_snapshot_unreadable": 1,
+      "scanner_failed": 4,
+      "project_check_failed": 6
+    }
+  },
+  "evidenceBoundary": "static_only",
+  "immutableReport": ".mimosa/reports/task-review-sess_5b0d3c7b-70b6-4f58-90ce-63f1939ca692-20261009T022756231Z-33617-8344b5164f7d.json"
+}
