@@ -1,10 +1,10 @@
 {
   "play": "bioclass",
-  "date": "2026-10-10T17:16:10Z",
-  "commit": "3ff696ed",
+  "date": "2026-10-11T19:17:59Z",
+  "commit": "3a93ba65",
   "render_flags": "--fps 30 --bg 600 --font golden/macos9/sessions/original-bioclass/font/font.bin --lut golden/macos9/sessions/original-bioclass/durations.json",
   "diff_start": 396,
   "resampler": "sips bmp crop 16,48,1296,964 -> --resampleHeightWidth 455 640 -> sips --resampleHeightWidth 125 250 (frozen; u8 luma cache)",
   "pairs": 1689,
-  "mean_mae": 12.8951
+  "mean_mae": 12.0279
 }

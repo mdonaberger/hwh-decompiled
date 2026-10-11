@@ -35,6 +35,18 @@ pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
 /// stretch had dragged the sweep to (59,29).
 pub const ACTOR_K: (i32, i32) = (59, 14);
 
+/// Engine scene-rect clip law (run 20261011-1306, readout
+/// 001-task-clip-decode §1): every actor-layer thing blit is clipped to the
+/// graphics-port scene rect — port object `[0x62d2]` bounds read via
+/// `FUN_1098_0e39` (object `+0x0c..0x13` LTRB, or window GETCLIENTRECT when
+/// window-backed) — applied as `FUN_1020_1f10`'s `FUN_1118_0de0` intersect
+/// with `FUN_10f0_3ef8`'s reject-empty-else-per-edge-clamp semantics
+/// (`framebuf::blit_masked`). = `SCENE_AT` + the 502x252 scene band, LTRB
+/// with exclusive R/B. Background blits are NOT clipped by this law (the bg
+/// IS the port extent — already cropped by construction at render); text/
+/// captions legitimately render below the band.
+pub const SCENE_CLIP: (i32, i32, i32, i32) = (69, 21, 571, 273);
+
 pub struct StageActor {
     pub char_id: i32,
     pub body: u32,
@@ -539,7 +551,7 @@ impl<'a> Player<'a> {
             // law (passes 2*head.anchor). Frozen goldendiff (v1-procedure):
             // 36.74 (anchor-cancel) → 35.06 MAE; v2 re-baseline 12.90.
             let (bx, by) = (ax + 2 * spr.anchor_x as i32, ay + 2 * spr.anchor_y as i32);
-            self.layers.actor.buffer.blit_masked(&spr, (bx, by), dw.max(1), dh.max(1));
+            self.layers.actor.buffer.blit_masked(&spr, (bx, by), dw.max(1), dh.max(1), SCENE_CLIP);
             // Head overlay (verdict d, Stella only): follows the same
             // per-sprite placement law as the base — net top-left =
             // record + K + head's OWN anchor (ax/ay below are record +
@@ -561,6 +573,7 @@ impl<'a> Player<'a> {
                             (ax + 2 * head.anchor_x as i32, ay + 2 * head.anchor_y as i32),
                             head.width.max(1),
                             head.height.max(1),
+                            SCENE_CLIP,
                         );
                     }
                 }
@@ -629,6 +642,7 @@ impl<'a> Player<'a> {
                             (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32),
                             dw.max(1),
                             dh.max(1),
+                            SCENE_CLIP,
                         );
                     }
                 }

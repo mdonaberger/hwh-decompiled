@@ -19,6 +19,7 @@ use hwh_hhi::parse;
 use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
 use hwh_logic::dispatch::HostDispatch;
 use hwh_logic::dispatcher::{ParaHooks, dispatch_para};
+use hwh_logic::speech::{chop, MAX_SPAN};
 use hwh_logic::state_ops::StateOpKind;
 use hwh_logic::tokens::SceneToken;
 use std::path::{Path, PathBuf};
@@ -284,10 +285,22 @@ fn main() {
                 per_para.push(Some(
                     segs.iter()
                         .filter(|&&i| lut[i].end_tick > lut[i].start_tick)
-                        .map(|&i| CaptionPage {
-                            text: lut[i].text.clone(),
-                            start_tick: lut[i].start_tick.max(0) as u64,
-                            end_tick: lut[i].end_tick.max(0) as u64,
+                        .flat_map(|&i| {
+                            // A chop split page holds until the NEXT LUT
+                            // segment's onset (the engine flips directly
+                            // between pages — pixel-verified, no blank gap);
+                            // single-span segments keep the LUT window
+                            // byte-exact (paginate_segment).
+                            let next_start = lut
+                                .get(i + 1)
+                                .filter(|n| n.start_tick > lut[i].end_tick)
+                                .map(|n| n.start_tick);
+                            paginate_segment(
+                                &lut[i].text,
+                                lut[i].start_tick,
+                                lut[i].end_tick,
+                                next_start,
+                            )
                         })
                         .collect::<Vec<_>>(),
                 ));
@@ -578,7 +591,11 @@ fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]
         (6, 4, 1) => 1,           // fires at seg7→8 (~997): Gary talk art 16252
         (6, 2, 4) => pages.len(), // his caption clear (~1061): pointing 16352
         (5, 2, 3) => 1,           // seg9→10 (~1172): Susan 15352
-        (5, 4, 2) => 2,           // seg10→11 (~1372): revert 15152
+        // Index 3, NOT 2: page 2 is the seg-10 chop split (golden flip
+        // 1308) — a speech-stream page mark, not a compositor STATE
+        // record, so pending slots ignore it and the revert still drains
+        // at the seg10→11 LUT boundary (golden art 15152 at ~1372).
+        (5, 4, 2) => 3,
         (5, 4, 0) => pages.len(), // her clear (~1515): neutral — art-invisible
         (10, 4, 2) => 1,          // seg12→13 (~1671): Stella 20352+20354
         _ => return None,
@@ -694,6 +711,74 @@ fn bind_para_segments(para_text: &str, segs: &[LutSegment], used: &mut [bool]) -
         out.push(i);
     }
     out
+}
+
+/// Caption pagination law (run 20261011-1403 ticket 003): the engine
+/// displays ONE PAGE PER CHOPPED SPEECH SPAN — `FUN_1158_39be` applies
+/// WordReplace then chops the para text (`FUN_1158_3c10`, 76-byte span
+/// cap, tier order \r / sentence / clause / word) and posts one cue per
+/// span (run-1 contract §4). The golden LUT's segments are transcription
+/// pages and match the chop 1:1 for 14 of 15 bioclass segments; segment
+/// 10 ("Not only do I think … insides,", 113 chars) chops into 75 + 38
+/// bytes and the golden capture shows BOTH pages (flip at golden tick
+/// 1308, 1-tick caption-band ink scan; the recomp held one 113-char page
+/// through the 62-frame window).
+///
+/// Match-mode binding policy (documented): chop the segment text; a
+/// single span keeps the LUT window byte-exact; multiple spans tile the
+/// segment's speech window `[start, next_segment.start)` contiguously,
+/// boundaries placed proportionally by span byte length, round-half-up.
+/// The engine's true sub-segment pacer is the speech audio stream
+/// (`FUN_1158_02ea` token classification) — no text law reproduces it
+/// exactly; char-proportional lands within the established 1–3-tick
+/// capture-quantization band of every measured flip (golden 1171/1308/
+/// 1370 ↔ recomp 1172/1305/1372). `next_start` (the next LUT segment's
+/// onset, when it follows this segment) anchors the window end because
+/// the transcriber's `end` is that onset minus the quantization while
+/// the golden never blanks between pages.
+fn paginate_segment(
+    text: &str,
+    start_tick: i64,
+    end_tick: i64,
+    next_start: Option<i64>,
+) -> Vec<CaptionPage> {
+    let spans = chop(text.as_bytes(), MAX_SPAN);
+    // A positive window is required to place split boundaries; without one
+    // (single span, or a clamped-empty segment with no following onset)
+    // keep the single LUT page exactly as bound.
+    let can_split =
+        spans.len() > 1 && (next_start.is_some_and(|n| n > end_tick) || end_tick > start_tick);
+    if !can_split {
+        return vec![CaptionPage {
+            text: text.to_string(),
+            start_tick: start_tick.max(0) as u64,
+            end_tick: end_tick.max(0) as u64,
+        }];
+    }
+    let window_end = next_start.filter(|&n| n > end_tick).unwrap_or(end_tick);
+    let start = start_tick.max(0);
+    let window = (window_end.max(start_tick) - start_tick) as i64;
+    let total: i64 = spans.iter().map(|(s, e)| (e - s) as i64).sum();
+    let bytes = text.as_bytes();
+    let mut pages = Vec::with_capacity(spans.len());
+    let mut cum: i64 = 0;
+    let mut prev = start;
+    for (k, (s, e)) in spans.iter().enumerate() {
+        cum += (e - s) as i64;
+        // round-half-up(window · cum / total); the last page closes the window.
+        let b = if k + 1 == spans.len() {
+            window_end.max(start) as u64
+        } else {
+            (start + (2 * window * cum + total) / (2 * total)) as u64
+        };
+        pages.push(CaptionPage {
+            text: String::from_utf8_lossy(&bytes[*s..*e]).trim().to_string(),
+            start_tick: prev as u64,
+            end_tick: b,
+        });
+        prev = b as i64;
+    }
+    pages
 }
 
 /// Advance the player to `target_tick`, capturing the frame at each due tick
@@ -1057,8 +1142,8 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 mod tests {
     use super::{
         bind_para_segments, first_words, json_escape, measured_fire_page, norm_text,
-        parse_durations_json, render_events_jsonl, sec_to_tick, LutSegment, RENDER_CLAMP_TICK,
-        SpeechSpan,
+        paginate_segment, parse_durations_json, render_events_jsonl, sec_to_tick, LutSegment,
+        RENDER_CLAMP_TICK, SpeechSpan,
     };
     use hwh_hhi::parse;
     use hwh_host::player::CaptionPage;
@@ -1207,7 +1292,9 @@ mod tests {
 
     /// SLICE 33e: the real LUT pages give the 33e-RE-measured fire ticks
     /// for the golden window's state ops (Gary segs 7-8, Susan 9-11,
-    /// Stella 12-13 — seg 14 clamps empty and is filtered).
+    /// Stella 12-13 — seg 14 clamps empty and is filtered). Susan's pages
+    /// go through the real pagination (the seg-10 chop split) — the fire
+    /// indices are the walk's actual page list.
     #[test]
     fn state_ops_fire_at_the_measured_page_boundaries() {
         let src = std::fs::read_to_string(
@@ -1216,27 +1303,94 @@ mod tests {
         )
         .unwrap();
         let lut = parse_durations_json(&src).unwrap();
-        let pages = |lo: usize, hi: usize| -> Vec<CaptionPage> {
-            lut[lo..=hi]
-                .iter()
-                .filter(|s| s.end_tick > s.start_tick)
-                .map(|s| CaptionPage {
-                    text: s.text.clone(),
-                    start_tick: s.start_tick.max(0) as u64,
-                    end_tick: s.end_tick.max(0) as u64,
+        let paginated = |lo: usize, hi: usize| -> Vec<CaptionPage> {
+            (lo..=hi)
+                .filter(|&i| lut[i].end_tick > lut[i].start_tick)
+                .flat_map(|i| {
+                    let next_start = lut
+                        .get(i + 1)
+                        .filter(|n| n.start_tick > lut[i].end_tick)
+                        .map(|n| n.start_tick);
+                    paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next_start)
                 })
                 .collect()
         };
-        let gary = pages(7, 8);
+        let gary = paginated(7, 8);
         assert_eq!(measured_fire_page(6, 4, 1, &gary), Some(997), "seg7→8: talk art 16252");
         assert_eq!(measured_fire_page(6, 2, 4, &gary), Some(1061), "caption clear: pointing 16352");
-        let susan = pages(9, 11);
+        let susan = paginated(9, 11);
+        assert_eq!(susan.len(), 4, "seg 10 chops into two pages");
         assert_eq!(measured_fire_page(5, 2, 3, &susan), Some(1172), "seg9→10: 15352");
-        assert_eq!(measured_fire_page(5, 4, 2, &susan), Some(1372), "seg10→11: revert 15152");
+        assert_eq!(measured_fire_page(5, 4, 2, &susan), Some(1372), "seg10→11: revert 15152 — the 1308 split page does not drain slots");
         assert_eq!(measured_fire_page(5, 4, 0, &susan), Some(1515), "her clear (art-invisible)");
-        let stella = pages(12, 14);
+        let stella = paginated(12, 14);
         assert_eq!(measured_fire_page(10, 4, 2, &stella), Some(1671), "seg12→13: 20352+20354");
         assert_eq!(measured_fire_page(6, 4, 2, &gary), None, "unlisted ops keep the immediate path");
+    }
+
+    /// The pagination law (run 20261011-1403 ticket 003), pure-function
+    /// level over the real golden LUT: one page per chopped span; only
+    /// seg 10 (113 chars) exceeds the 76-byte span cap and splits
+    /// (75 + 38), tiling [start, next_start) proportionally — golden flip
+    /// 1308 ↔ recomp 1305 (round(200·75/113) = +133), inside the ±3-tick
+    /// capture-quantization band. Every other segment keeps its LUT window
+    /// byte-exact.
+    #[test]
+    fn segment_pagination_follows_the_chop_law() {
+        let src = std::fs::read_to_string(
+            repo_root()
+                .join("golden/macos9/sessions/original-bioclass/durations.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src).unwrap();
+        let next = |i: usize| -> Option<i64> {
+            lut.get(i + 1)
+                .filter(|n| n.start_tick > lut[i].end_tick)
+                .map(|n| n.start_tick)
+        };
+        // Single-span segments: byte-exact LUT windows.
+        for i in [0usize, 2, 4, 7, 9, 11, 12] {
+            let p = paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next(i));
+            assert_eq!(p.len(), 1, "seg {i} chops 1:1");
+            assert_eq!(p[0].start_tick, lut[i].start_tick.max(0) as u64);
+            assert_eq!(p[0].end_tick, lut[i].end_tick.max(0) as u64);
+            assert_eq!(p[0].text, lut[i].text);
+        }
+        // The split: seg 10 → [1172,1305) + [1305,1372), span texts.
+        let p = paginate_segment(&lut[10].text, lut[10].start_tick, lut[10].end_tick, next(10));
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].start_tick, p[0].end_tick), (1172, 1305));
+        assert_eq!(
+            p[0].text,
+            "Not only do I think its wrong to kill these innocent animals just so I can"
+        );
+        assert_eq!((p[1].start_tick, p[1].end_tick), (1305, 1372));
+        assert_eq!(p[1].text, "get a real-live look at their insides,");
+        // Whole-LUT census: 15 segments → 15 pages from the 14 in-window
+        // ones (clamped-empty seg 14 is filtered upstream, end <= start):
+        // 13 single-span + seg 10's two.
+        let mut pages = 0;
+        let mut splits = 0;
+        for i in 0..lut.len() {
+            if lut[i].end_tick <= lut[i].start_tick {
+                continue;
+            }
+            let ps = paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next(i));
+            pages += ps.len();
+            splits += (ps.len() > 1) as usize;
+        }
+        assert_eq!((pages, splits), (15, 1));
+        // No next segment / non-following next segment: the window closes
+        // at the LUT end (no invented extension past the segment).
+        let tail = paginate_segment("word ".repeat(20).trim(), 100, 200, Some(150));
+        assert_eq!(tail.len(), 2, "99 chars still split, window falls back");
+        assert_eq!((tail[0].start_tick, tail[0].end_tick), (100, 176));
+        assert_eq!((tail[1].start_tick, tail[1].end_tick), (176, 200));
+        // A clamped-empty segment (start past end) with no following onset
+        // cannot tile: single page, exactly as bound.
+        let clamped = paginate_segment("word ".repeat(20).trim(), 1781, 1688, None);
+        assert_eq!(clamped.len(), 1);
+        assert_eq!((clamped[0].start_tick, clamped[0].end_tick), (1781, 1688));
     }
 
     #[test]

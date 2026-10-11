@@ -19,13 +19,13 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_10f0_02b6 | HH16.EXE 10f0 | palette realization (reserved-color swap) | hwh_assets::palette::realize | matched | ported from dumper palette.rs |
 | FUN_10f0_1651 | HH16.EXE 10f0 | BitBlt gFinal→screen | hwh-host::framebuf | porting | |
 | FUN_10f0_3e52 | HH16.EXE 10f0 | blit dest builder: dest = viewobj_xy + cache[0x14]/[0x16], dims = sprite dims (or subrect 0x18/0x1a) — PURE TRANSLATION, no scaling | hwh-host framebuf blit_masked + player placement | matched | 2026-10-10 33l: placement law landed (33g/33j) → matched; item = framebuf blit_masked + player placement. 2026-10-09: verified hh16_raw.c:33546-71; mask = scan-span list, NOT QD Region |
-| FUN_10f0_3ef8 | HH16.EXE 10f0 | animated-blit gate: calls 3e52 then adds queued deltas cache[0x30]/[0x34] − anchor cache[0x1c]/[0x20], clip-intersect, returns visible — frame-stamp gated | hwh-host::player::render (subsumed by 33s full-redraw) | matched | 2026-10-10 33v: wraps 3e52; sole caller = already-ported render pass 0eb7 (hh16_raw.c:6853); full-redraw equivalence = no damage-rect flush modeled |
+| FUN_10f0_3ef8 | HH16.EXE 10f0 | animated-blit gate: calls 3e52 then adds queued deltas cache[0x30]/[0x34] − anchor cache[0x1c]/[0x20], clip-intersect, returns visible — frame-stamp gated | hwh-host::player::render (subsumed by 33s full-redraw) | matched | 2026-10-11 1306: clip law LANDED — reject-empty (@10f0:3fa3-3fe0) else per-edge clamp, x/y-independent (FUN_1118_0de0 @1118:0de0, file 0x655E0); recomp = framebuf blit_masked clip param + player::SCENE_CLIP (69,21,571,273); v2 12.90→12.07 @1689, below-band actor px eliminated. 2026-10-10 33v: wraps 3e52; sole caller = already-ported render pass 0eb7 (hh16_raw.c:6853); full-redraw equivalence = no damage-rect flush modeled |
 | FUN_10f0_1ca9 | HH16.EXE 10f0 | LoadSpritePtr parser: Im08 header → cache (cache[0x14]/[0x16] = header words verbatim post BE→LE fixup 10c8:164c; mask = scan-span copy; no mirror logic) | hwh-assets im08::decode | matched | 2026-10-10 33v: flipped — im08::decode byte-verified (10,972-image sweep + fixture + mask parse). Residual gaps are NOT the parse law: centered-anchor flag 0x53&2 (PLAN.md:149) + sprite-cache bookkeeping (engine-side). 2026-10-09: recovered from raw asm (agent); Ghidra had only the MOVI branch; 202a = load gate |
 | FUN_1078_036d | HH16.EXE 1078 | builds the ~350-entry engine function-pointer API table MAIN16 lcalls via _SCRIPTMAIN (DAT_11c0_4f0c/4f10): +0x34 SetImage, +0x38 SetImageAndMoveBy, +0x3c SetCel, +0x40 DeltaMove, +0x44 AbsMove, +0x74 SetThingSync … | hwh_logic::dispatch::HostDispatch (live seam) | ported | 2026-10-10 33t: hwh-host::dispatch deleted (fabricated ApiFunc wrapper — duplicated the live hwh_logic::dispatch::HostDispatch seam); full table /tmp/hh/engine_api_table.json |
 | FUN_1188_0e6e | MAIN16 1188 | compositor-record applier: kinds 1=narrator, 2=character talk, 3=idle (record +0x14 kind; FUN_1078_0698/0758 = talk overlay show/hide: eye overlay frame 0x38 hidden, mouth overlay shown, token+0x3e = talking) | hwh-host::player (talk) | todo | 2026-10-09: asm-verified (main16_raw.c:33730 + six layer painters) |
 | FUN_1060_0563 | MAIN16 1060 | THE MIRROR SETTER: token+0x14 = facing; repaint picks +0x14==0→id@+0x10 else +0xe (selector family FUN_1060_0381/040f/046c/04f1) | hwh-host::player (select_actor_art mirror) | porting | 2026-10-09: recomp models it as per-roster initial facing (15/16 mirrored) + flip at own-speech start (op-7 focus analog) |
 | FUN_1170_2010 | MAIN16 1170 | char-DB key = *(cast+0x18)=9 + slot + 1 → roster = slot+10; DB record +8 = roster (FUN_1170_1e55 id_base = rec[+8]*1000) | hwh-host::player (cast) | matched | 2026-10-09: id grammar {roster}{pose 2d}{frame 2d}, frames 51-99 = pre-mirrored; DB+0x40 pose RefArray entries {+0x1e pose id, +0x24 word} = op-2/op-4 1-based pose-list indices — list ORDER serialized as ACTN ids roster*100+seq (ported: hwh-assets::actn, slice 33p); family column stays loader-derived → 5-pair measured table in hwh-logic::state_ops pose_list_family |
-| FUN_1020_0eb7 | HH16.EXE 1020 | render pass: dirty/frame-stamp predicate per thing, damage-rect accumulation (FUN_1020_0ca3), flush via 1020:22e7 ring-order recomposite; *0xff0 frame counter increments at END | hwh-host::player::render | ported | 2026-10-10 33s: full-refresh vs damage-rect difference — recomp full-redraws every frame (no damage-rect flush), same output, no per-frame invalidation |
+| FUN_1020_0eb7 | HH16.EXE 1020 | render pass: dirty/frame-stamp predicate per thing, damage-rect accumulation (FUN_1020_0ca3), flush via 1020:22e7 ring-order recomposite; *0xff0 frame counter increments at END | hwh-host::player::render | ported | 2026-10-11 1306: scene-rect law decoded + landed — port object [0x62d2] bounds via FUN_1098_0e39 (hh16_raw.c:19676-19700), stage FUN_1020_1f10 (7622, double intersect + union), = player::SCENE_CLIP; ring-order flush still not modeled (full-redraw). 2026-10-10 33s: full-refresh vs damage-rect difference — recomp full-redraws every frame (no damage-rect flush), same output, no per-frame invalidation |
 | FUN_1020_10c9 | HH16.EXE 1020 | layer-table init via bridge api+0x48 — N≤10 GENERIC MAIN16-queried layers, not fixed 3 named; recomp models the 3 named layers (bg/actor/text) as the playback subset | hwh-host::layers::SceneLayers | ported | 2026-10-10 33s: corrected — engine has N≤10 generic layers; root sync FUN_1020_1321 |
 | FUN_1028_155f | HH16.EXE 1028 | fade A | hwh-host::fades | todo | |
 | FUN_1028_15fe | HH16.EXE 1028 | fade B | hwh-host::fades | todo | |
@@ -47,8 +47,8 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1130_0449 | HH16.EXE 1130 | TTS shutdown: SVAbort+SVCloseSpeech, free both DLLs, zero 17 export slots 0x8dc0..0x8e00 + flags | hwh-tts::SvtState::shutdown | ported | |
 | FUN_1130_0814 | HH16.EXE 1130 | voice param getter: u16 table @0x3c5c [0,8,11,15,13,33,38,18,27,23,21], no bounds check (11 entries 0x3c5c..0x3c71) | hwh-tts::SvtState::voice_param | ported | |
 | FUN_1130_0832 | HH16.EXE 1130 | SVSyncMessages WndProc: msg==0x3c4c dispatch wParam 999(abort+clear drops)/1001/1007/1008(voice set); WM_CREATE=1 init, close=2/0x10 abort+shutdown, 0x1c&wParam==0 abort | hwh-tts::SvtState::wndproc_sync | ported | |
-| FUN_1018_1429 | HH16.EXE 1018 | font load (Monaco→Helvetica) | hwh-host::text | porting | superseded by glyph atlas capture; 2026-10-10 33l: glyph atlas landed (33f-2) → porting |
-| FUN_1018_23d0 | HH16.EXE 1018 | text draw | hwh-host::text | porting | 2026-10-10 33l: caption draw landed (33j) → porting |
+| FUN_1018_1429 | HH16.EXE 1018 | GPort font config Monaco→Helvetica (files 0xd629/0xd6d8) | hwh-host::text | porting | superseded by glyph atlas capture; 2026-10-10 33l: glyph atlas landed (33f-2) → porting. 2026-10-11 1403: decode adds — golden caption FACE is a light serif (Times-like, confirmed at full res); face chain incl. 'Times' at HH16 10e0:14ff (file 0x50aff); atlas face mismatch ≈0.5-0.6 MAE upside, gated on true glyph source (seg 1bf0 capture / goldencap) |
+| FUN_1018_23d0 | MAIN16 1018 | pose-list setup (main16_raw.c:7851, file 0xc3d0) — NOT a text draw; HH16 seg 0x1018 is 0x1f3e bytes (no 23d0) | hwh-assets::actn + hwh_logic::state_ops (pose-list family) | matched | 2026-10-11 1403: row RELABELED — run-1 'text draw' anchor was wrong (decode 001); recomp caption draw lives in hwh-host::text with LUT binding in play_hhi (33j). Pose-list setup folds into the 33p pose-list machinery |
 | FUN_1018_0f2b | MAIN16 1018 | per-actor maintenance/reset (disposal, SetImage ×4, latches, selector) — NOT the main game loop | hwh-host::player (actor/overlay lifecycle) | todo | 2026-10-10 33v: real main loop already exists (hwh-logic::pump + play_hhi walk); hwh-logic::runtime never existed |
 | FUN_1018_0ded | MAIN16 1018 | actor SETUP pipeline: drain 1968 → rebuild list via 10b8_0f0e → 18b2 append → 1ae2 commit → 1008_0d71 apply | hwh-host::player (actor setup/cast) | porting | 2026-10-10 33v: cast law matched (FUN_1170_2010); voice + expression-init legs unmodeled; hwh-logic::runtime never existed |
 | FUN_1008_0ef8 | MAIN16 1008 | thin api-dispatch forwarder: trace + lcall DAT_11c0_4f10+0x5c with thing far-ptr (P+0xa, P=20B handle @obj+0x66); handler 1020:0a75 sets thing+0x34=−2 (ignores both args) | hwh-host::anim (thing+0x34) | porting | 2026-10-10 33u: NOT a sound op + NOT 'exact math' — zero arithmetic, pure field write; caller FUN_1148_3b9d; thing+0x34 effect NOT modeled (lands with the deferred walk-stepper port, 33j) |
@@ -336,3 +336,74 @@ compositing, anchor axis-pairing, font atlas 13px × 0.90 (see recomp/PLAN.md).
   gd-post-20261011-0036): **12.90 @1689, all <20** — baseline preserved; the
   full session (events.jsonl, meta.toml, audio.wav, all 1689 frames)
   byte-identical to the pre-change run.
+
+## Session addendum 2026-10-11 (run 20261011-1306) — scene-rect clip law landed
+
+- SYMPTOM (user-observed, ground truth): actor feet plunge beneath the scene in
+  playback. Vision scout (read-only) pinned two desk-front feet-sprite events;
+  the decode lane then proved the mask IS a scissor: the scene graphics-port
+  rect (bottom = stage row 273). Law: port object [0x62d2] bounds via
+  FUN_1098_0e39 (hh16_raw.c:19676-19700), stage FUN_1020_1f10 (7622, double
+  FUN_1118_0de0 intersect + union), per-blit reject-empty (@10f0:3fa3-3fe0)
+  else per-edge clamp x/y-independent (FUN_1118_0de0, file 0x655E0). Thing
+  blits only — bg IS the port extent, text layer renders below the band by
+  design.
+- LANDED: framebuf blit_masked clip param + player::SCENE_CLIP=(69,21,571,273);
+  three actor callsites migrated (player.rs:554 base / 576 head / 645 fg);
+  4 clip tests. Judge verified the math against the decomp independently and
+  confirmed whole-timeline rows 0-272 byte-identical pre→post (no in-band
+  regression).
+- METRIC: v2 **12.90 → 12.07** mean MAE @1689 (median 12.01, max pair 13.37
+  @1667), 0 pairs > 20; bands non-event 11.98 / Event A 12.21 / Event B 12.05.
+  Suite 221/0. events.jsonl/meta.toml byte-identical; audio.wav sha unchanged.
+- OPEN (placement question, NOT clip): Event A rows 271-272 × 48 cols —
+  recomp desk-front student sprites sit ~2 rows high in-band; residual
+  66.3-66.4 RGB meanAbsDiff, static, ~0.015 whole-frame MAE. Candidates:
+  per-thing placement delta or the default-off per-thing clip
+  (thing+0x24..0x2b, flag thing+0x2c, decomp 8187-8190). Do not chase with
+  clip hacks.
+- CONVENTIONS: goldendiff report event bands key on RECOMP frames
+  (report col1 − 395); meta.toml `stage = "640x320"` label is pre-existing
+  stale (canvas 640×455), preserved by the byte-identity gate.
+
+## Session addendum 2026-10-11 (run 20261011-1403) — caption law + pagination
+
+- CAPTION LAW SETTLED: no type-in exists on either side — every page appears
+  at full width in one frame (golden ink constant ±2px across spans); the
+  recomp's per-page static blit model already matched. ~96% of the non-event
+  residual is diffuse full-frame capture noise (resample/JPEG); empty-band
+  frames carry MAE 12.29 ≈ global mean → the v2 metric is at the capture
+  floor for everything except localized structural divergences.
+- PAGINATION LAW LANDED: one caption page per CHOPPED SPEECH SPAN
+  (FUN_1158_39be WordReplace→FUN_1158_3c10 chop, 76-byte cap; one 1158:0eec
+  cue per span). Census: 14/15 LUT segments chop 1:1; segment 10 (113 chars)
+  chops 75+38 = the golden's extra page flip at 1308. play_hhi
+  `paginate_segment`: 1 span → LUT window byte-exact; >1 spans → proportional
+  tiling of [start, next_segment.start) by span bytes (match-mode policy,
+  round-half-up). fire-table index 2→3: the 1308 split is a speech-stream
+  page mark, not a compositor STATE record (state fires unchanged, verified
+  byte-identical at 1372).
+- METRIC: v2 **12.0744 → 12.0279** @1689 (median 12.01, max 13.3689
+  unchanged); seg-3 window 12.256→12.058; non-event/Event-B bands
+  byte-stable. Suite 222/0. events.jsonl: exactly one justified line
+  (Susan speak_pages 3→4). audio.wav/meta.toml identical. Baseline
+  re-frozen at 12.0279.
+- OPEN (Δ3 split residual, judge accept-as-open): split lands 1305 vs
+  golden 1308 (±3 quantization edge); true pacer = the speech audio stream
+  (per-phrase char rates 10.2-18.4 c/s — no text law). Parked: only exact
+  fix is golden-derived sub-page LUT (freeze break, ≲0.003 MAE).
+- PARKED (atlas face): golden captions are a light serif (Times-like; face
+  chain incl. 'Times' at HH16 10e0:14ff, file 0x50aff) vs the frozen
+  Helvetica-s090 atlas (+19.5% ink, +13px median width) ≈ 0.5-0.6 MAE
+  upside. Requires the engine's own glyph bitmaps (seg 1bf0 capture via
+  goldencap) — regenerating another approximation would repeat 33f-2;
+  gated on the VM capture harness.
+- CONVENTIONS (binding on all future lanes): the frozen render invocation
+  MUST pin `--fps 30 --lut <durations.json> --bg 600 --font
+  font-helv13-s090.bin` — omitting `--font` silently renders caption-less
+  frames with identical meta/audio (judge burned two renders on this);
+  goldendiff event bands key on RECOMP frames (col1 − 395);
+  `measured_fire_page` page indices are LUT-transcription-specific
+  (re-check on any LUT re-transcription); dead code `split_sentences` +
+  unused `sched` field (play_hhi.rs) queued for deletion in the next
+  implementation lane.

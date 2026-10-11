@@ -53,12 +53,21 @@ impl Frame {
     /// Anchor semantics: the sprite's (anchor_x, anchor_y) mark the
     /// feet/registration point; `dest` is that point, so the bitmap's
     /// top-left lands at `dest - (anchor_x, anchor_y)`.
+    ///
+    /// `clip` = scene rect `(L, T, R, B)`, R/B exclusive — the engine's
+    /// scene-rect law (HH16.EXE 1020:1f10, port object `[0x62d2]` via
+    /// `FUN_1098_0e39`): a dest rect with EMPTY intersection is rejected
+    /// outright (nothing drawn, `FUN_10f0_3ef8` @10f0:3fa3-3fe0 return-0);
+    /// a partial overlap is edge-clamped per edge, x and y independent
+    /// (`FUN_1118_0de0` @1118:0de0 max/min intersect). Applied to the dest
+    /// rect BEFORE the pixel loops.
     pub fn blit_masked(
         &mut self,
         sprite: &hwh_assets::Im08Image,
         anchor: (i32, i32),
         scale_w: u32,
         scale_h: u32,
+        clip: (i32, i32, i32, i32),
     ) {
         let sw = sprite.width as i32;
         let sh = sprite.height as i32;
@@ -70,9 +79,22 @@ impl Frame {
         // top-left of the scaled bitmap
         let ax = anchor.0 - sprite.anchor_x as i32 * dw / sw;
         let ay = anchor.1 - sprite.anchor_y as i32 * dh / sh;
-        for dy in 0..dh {
+        // Scene-rect clip, exact decoded math (run 20261011-1306, readout
+        // 001-task-clip-decode §1/§3).
+        let (cl, ct, cr, cb) = clip;
+        // Empty intersection → reject the whole blit, draw nothing.
+        if ax + dw <= cl || ay + dh <= ct || ax >= cr || ay >= cb {
+            return;
+        }
+        // Partial overlap → clamp the loop bounds per edge; x and y
+        // independent.
+        let dx0 = ax.max(cl) - ax;
+        let dy0 = ay.max(ct) - ay;
+        let dx1 = (ax + dw).min(cr) - ax;
+        let dy1 = (ay + dh).min(cb) - ay;
+        for dy in dy0..dy1 {
             let sy = dy * sh / dh;
-            for dx in 0..dw {
+            for dx in dx0..dx1 {
                 let sx = dx * sw / dw;
                 // NOTE: the mask is NOT applied — the QD-region parse of the
                 // c2 section is not yet trusted (actors' masks mis-parse and
@@ -277,12 +299,141 @@ mod tests {
             mask: None,
         };
         let mut f = Frame::new(8, 4, 0);
-        // anchor at (4,2): top-left = (4 - 2*4/4, 2 - 1*1/1) = (2,1)
-        f.blit_masked(&s, (4, 2), 4, 1);
+        // anchor at (4,2): top-left = (4 - 2*4/4, 2 - 1*1/1) = (2,1);
+        // clip (0,0,8,4) contains the dest rect (2..6, 1..2) — pure
+        // regression guard that a containing clip changes nothing.
+        f.blit_masked(&s, (4, 2), 4, 1, (0, 0, 8, 4));
         assert_eq!(f.pixels[1 * 8 + 2], 1); // x=0 opaque
         assert_eq!(f.pixels[1 * 8 + 3], 1); // x=1 opaque
         assert_eq!(f.pixels[1 * 8 + 4], 1); // x=2 opaque
         assert_eq!(f.pixels[1 * 8 + 5], 0); // x=3 transparent (255)
         assert_eq!(f.pixels[0], 0); // row above untouched
+    }
+
+    // ---- scene-rect clip law (run 20261011-1306, readout 001 §3) ----
+    // FUN_10f0_3ef8: reject on empty intersection; FUN_1118_0de0: per-edge
+    // clamp otherwise, x/y independent. 255 = untouched (Frame fill).
+
+    fn opaque_sprite(w: u32, h: u32, idx: u8) -> Im08Image {
+        sprite(w, h, |_, _| idx)
+    }
+
+    #[test]
+    fn clip_rejects_fully_outside_on_each_side() {
+        // 2x2 opaque sprite, top-left dest (2,2) on an 8x8 frame (fill 0).
+        // A clip sharing only a boundary edge with the dest rect is EMPTY
+        // intersection (exclusive R/B) → blit rejected, nothing drawn.
+        let s = opaque_sprite(2, 2, 1);
+        let cases = [
+            ("left", (0, 0, 2, 8)),   // dst.L(2) >= clip.R(2)
+            ("right", (4, 0, 8, 8)),  // dst.R(4) <= clip.L(4)
+            ("top", (0, 0, 8, 2)),    // dst.T(2) >= clip.B(2)
+            ("bottom", (0, 4, 8, 8)), // dst.B(4) <= clip.T(4)
+        ];
+        for (side, clip) in cases {
+            let mut f = Frame::new(8, 8, 0);
+            f.blit_masked(&s, (2, 2), 2, 2, clip);
+            assert!(f.pixels.iter().all(|&p| p == 0), "side {side}: blit must be fully rejected");
+        }
+    }
+
+    #[test]
+    fn clip_clamps_partial_overlap_per_edge() {
+        // 4x4 opaque sprite overhanging one edge at a time; only the
+        // in-clip source region may land. x and y independent.
+        let s = opaque_sprite(4, 4, 7);
+        let clip = (0, 0, 8, 8);
+
+        // left overhang: top-left (-2,0) → sprite cols 0,1 are off-clip;
+        // canvas cols 0..2 = sprite cols 2,3.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (-2, 0), 4, 4, clip);
+        for y in 0..4 {
+            assert_eq!(f.pixels[y * 8], 7);
+            assert_eq!(f.pixels[y * 8 + 1], 7);
+        }
+        assert!(f.pixels[4 * 8..].iter().all(|&p| p == 0), "rows below untouched");
+
+        // right overhang: top-left (6,0) → only sprite cols 0,1 land.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (6, 0), 4, 4, clip);
+        for y in 0..4 {
+            assert_eq!(f.pixels[y * 8 + 6], 7);
+            assert_eq!(f.pixels[y * 8 + 7], 7);
+        }
+        assert!(f.pixels[..6].iter().all(|&p| p == 0), "cols left of clip untouched");
+
+        // top overhang: top-left (0,-2) → only sprite rows 2,3 land.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (0, -2), 4, 4, clip);
+        for x in 0..4 {
+            assert_eq!(f.pixels[x], 7);
+            assert_eq!(f.pixels[8 + x], 7);
+        }
+        assert!(f.pixels[2 * 8..].iter().all(|&p| p == 0), "rows below untouched");
+
+        // bottom overhang: top-left (0,6) → only sprite rows 0,1 land.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (0, 6), 4, 4, clip);
+        for x in 0..4 {
+            assert_eq!(f.pixels[6 * 8 + x], 7);
+            assert_eq!(f.pixels[7 * 8 + x], 7);
+        }
+        assert!(f.pixels[..6 * 8].iter().all(|&p| p == 0), "rows above untouched");
+    }
+
+    #[test]
+    fn clip_exact_fit_and_interior_unchanged() {
+        let s = opaque_sprite(4, 4, 7);
+        let mut expected = vec![0u8; 64];
+        for y in 0..4 {
+            for x in 0..4 {
+                expected[y * 8 + x] = 7;
+            }
+        }
+        // Exact fit: clip == dest rect → full write, identical to unclipped.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (0, 0), 4, 4, (0, 0, 4, 4));
+        assert_eq!(f.pixels, expected);
+        // Clip larger than the sprite → full write, unchanged.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (0, 0), 4, 4, (-100, -100, 200, 200));
+        assert_eq!(f.pixels, expected);
+        // Interior clip (1,1,3,3) → only the 2x2 center written.
+        let mut f = Frame::new(8, 8, 0);
+        f.blit_masked(&s, (0, 0), 4, 4, (1, 1, 3, 3));
+        let mut expected = vec![0u8; 64];
+        for y in 1..3 {
+            for x in 1..3 {
+                expected[y * 8 + x] = 7;
+            }
+        }
+        assert_eq!(f.pixels, expected);
+    }
+
+    #[test]
+    fn scene_clip_stops_actor_pixels_at_stage_row_273() {
+        // Render-level check with the real engine constant: a sprite placed
+        // straddling the scene-band bottom (stage row 273) draws rows < 273
+        // and leaves rows >= 273 untouched (255) in the actor layer.
+        use crate::player::SCENE_CLIP;
+        let s = opaque_sprite(8, 8, 7);
+        // Straddler: top-left (100,269) → would occupy rows 269..276.
+        let mut f = Frame::new(640, 455, 255);
+        f.blit_masked(&s, (100, 269), 8, 8, SCENE_CLIP);
+        for y in 269..273 {
+            for x in 100..108 {
+                assert_eq!(f.pixels[y * 640 + x], 7, "row {y} < 273 must render");
+            }
+        }
+        for y in 273..277 {
+            for x in 100..108 {
+                assert_eq!(f.pixels[y * 640 + x], 255, "row {y} >= 273 must stay 255");
+            }
+        }
+        // Fully below the band: empty intersection → nothing drawn anywhere.
+        let mut f = Frame::new(640, 455, 255);
+        f.blit_masked(&s, (100, 273), 8, 8, SCENE_CLIP);
+        assert!(f.pixels.iter().all(|&p| p == 255));
     }
 }
