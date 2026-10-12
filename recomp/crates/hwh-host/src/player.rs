@@ -583,6 +583,13 @@ impl<'a> Player<'a> {
 
     /// Set the scene background by Im08 id, refresh the spot registry and
     /// the fg overlay candidate (family+1).
+    ///
+    /// Wave-5 variant sweep (all 51 SCENES families, byte-proven via
+    /// `scne_decode.py --dump`): +0 is the only play backdrop; +1 is a
+    /// bottom-anchored fg overlay (441 is a full-frame second framing);
+    /// +2/+3 are picker thumbnails. VM close-up discrimination shows the
+    /// stage matches the +0 backdrop at scale 1.0 offset (0,0) in every
+    /// demo window — no variant or zoom selection exists in playback.
     pub fn set_bg_id(&mut self, id: i16) {
         self.bg_id = Some(id);
         self.bg = self.lib.im08(b"Im08", id);
@@ -1159,7 +1166,10 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         // (68 -> 92) CLEARS the stage — VM-proven, see
         // hwh_logic::shot module docs. The bg_override pin (--bg) rides
         // play_snd only; a shot cut to the pinned scene re-sets the same
-        // backdrop, so pinned renders stay byte-identical.
+        // backdrop, so pinned renders stay byte-identical. Wave 5: no
+        // camera/case law — the SCNE body (name/long blocks, [A,X,A,Y]
+        // trailer) has no reader in the recovered decomp; the close-up
+        // look is actors + the family+1 overlay (scne_decode.py --dump).
         if let Some(id) = hwh_logic::shot::shot_feature_id(fields) {
             let scene = hwh_logic::shot::shot_scene(id);
             let scene = i16::try_from(scene).unwrap_or(i16::MAX);

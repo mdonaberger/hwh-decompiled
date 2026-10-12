@@ -49,6 +49,20 @@
 //! scene*10, variant digit 0..3 (+0 = 500x250 backdrop anchor at (11,7);
 //! +1 = foreground overlay; +2/+3 = 92x46 scene-picker thumbnails,
 //! unused in playback).
+//!
+//! WAVE-5 CLOSE-UP DISCRIMINATION (VM NCC, 2026-10-12): the demo
+//! "close-up" windows are NOT alternate art. The arcade (ticks
+//! 1470..2010), bath (1035..1455) and living VM stages all match the +0
+//! backdrop at scale 1.0 offset (0,0) — luma NCC 0.8161 / 0.6442 / 0.8654
+//! — and the school window is 440 + the full-frame 441 overlay. The
+//! record body itself (name/long blocks, the [A,X,A,Y] trailer with
+//! A=306, SCNE 62 = 320) has no reader in the recovered decomp beyond
+//! the FUN_10f0_04c1 range preload (per-type loaders behind the
+//! unrecovered jumptable at 10f0:02c4), so no case/camera law exists to
+//! implement: the close-up look is the wide backdrop 1:1 plus
+//! full-height actor sprites and the family+1 overlay. Keep
+//! camera_rect unset and the +0 selection (recomp/tools/scne_decode.py
+//! `--dump`/`--trailer` reproduce the inventory).
 
 /// The shot-op scene key (field 0): the SCNE the stage cuts to.
 ///
