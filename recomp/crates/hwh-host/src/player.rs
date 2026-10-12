@@ -9,7 +9,7 @@
 use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
-use hwh_assets::{Im08Image, Palette256, ResourceLibrary, SpotRegistry};
+use hwh_assets::{Im08Image, Palette256, Rgb, ResourceLibrary, SpotRegistry};
 use hwh_logic::state_ops::{PendingStateOp, StateOpKind, pose_list_family};
 
 /// Theater canvas, measured from the original's playback: 640x455 guest px
@@ -181,6 +181,12 @@ pub struct Player<'a> {
     pub font: Option<FontAtlas>,
     pub caption_color: u8,
     pub black_idx: u8,
+    /// Stage-port bottom chrome (readout 001 §3, run 20261011-1519): the
+    /// pane's own 3-row band over the port — flat indices for rows 271/272
+    /// and the row-270 blend LUT, all precomputed once at construction.
+    pub chrome_idx_271: u8,
+    pub chrome_idx_272: u8,
+    pub lut270: [u8; 256],
     pub viewport_rows: (u32, u32),
     pub camera_rect: Option<(u32, u32, u32, u32)>,
     pub buffers: DoubleBuffer,
@@ -191,6 +197,12 @@ pub struct Player<'a> {
     pub fg_overlay: Option<i16>,
     pub fg_scene_pos: Option<(i16, i16)>,
     pub bg: Option<Im08Image>,
+    /// Theater-backdrop mosaic (run 20261011-1630, decode readout 001 §2):
+    /// MAIN.RF Im08 961+962 — projector, light beam, EXIT sign — the
+    /// engine's SetImage slot content for the below-port well (canvas rows
+    /// 273-455). Static for the whole timeline; painted every frame right
+    /// after the black fill, UNDER the port layers and captions.
+    pub backdrop: Vec<Im08Image>,
     pub actors: Vec<StageActor>,
     pub caption: Option<Caption>,
     pub tick: u64,
@@ -198,6 +210,85 @@ pub struct Player<'a> {
     pub events: Vec<(u64, String)>,
     /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
     pub pending_state_ops: Vec<PendingStateOp>,
+}
+
+/// Nearest palette entry to `target` by Manhattan distance — the engine's
+/// nearest-match law (`FUN_10f8_0371`; first entry wins ties), same rule as
+/// the `black_idx`/`caption_color` searches in `Player::new`.
+fn nearest_palette_index(pal: &Palette256, target: Rgb) -> u8 {
+    let mut best = 0u8;
+    let mut best_d = i32::MAX;
+    for (i, c) in pal.iter().enumerate() {
+        let d = (c.r as i32 - target.r as i32).abs()
+            + (c.g as i32 - target.g as i32).abs()
+            + (c.b as i32 - target.b as i32).abs();
+        if d < best_d {
+            best_d = d;
+            best = i as u8;
+        }
+    }
+    best
+}
+
+/// Row-270 blend LUT (readout 001 §3): the pane's yellow line (117,128,30)
+/// straddles the port's last content boundary, so canvas row 270 renders as
+/// a ~50% blend of whatever composited beneath with that yellow. Precompute
+/// `lut[i] = nearest_palette_index(round(0.5·pal[i] + 0.5·(117,128,30)))`.
+fn build_blend_lut270(pal: &Palette256) -> [u8; 256] {
+    const LINE: Rgb = Rgb::new(117, 128, 30);
+    let mut lut = [0u8; 256];
+    for (i, c) in pal.iter().enumerate() {
+        let blend = Rgb::new(
+            ((c.r as u16 + LINE.r as u16 + 1) / 2) as u8,
+            ((c.g as u16 + LINE.g as u16 + 1) / 2) as u8,
+            ((c.b as u16 + LINE.b as u16 + 1) / 2) as u8,
+        );
+        lut[i] = nearest_palette_index(pal, blend);
+    }
+    lut
+}
+
+/// Theater-backdrop mosaic ids (run 20261011-1630, decode readout 001 §2):
+/// MAIN.RF Im08 961 (anchor (0,273), 640×72 — beam + projector top) and 962
+/// (anchor (0,344), 640×117 — projector body + EXIT sign), the engine
+/// SetImage slot content for the below-port well. `rsrc` lookup order makes
+/// both unique to MAIN.RF (verified across all 16 RF forks).
+const BACKDROP_IDS: [i16; 2] = [961, 962];
+
+/// Load the theater-backdrop mosaic (once, in `Player::new`). Both pieces
+/// are mandatory: the backdrop carries the byte-match of the entire
+/// below-port band, so a missing/undecodable piece is a hard construction
+/// error — never a silent black well.
+fn load_theater_backdrop(lib: &ResourceLibrary) -> Vec<Im08Image> {
+    BACKDROP_IDS
+        .iter()
+        .map(|&id| {
+            let data = lib.resource(b"Im08", id).unwrap_or_else(|| {
+                panic!("theater backdrop: mandatory MAIN.RF Im08 {id} missing from the resource library")
+            });
+            hwh_assets::im08::decode(data)
+                .unwrap_or_else(|| panic!("theater backdrop: mandatory MAIN.RF Im08 {id} failed to decode"))
+        })
+        .collect()
+}
+
+/// Paint the stage-port bottom chrome band (readout 001 §3, run
+/// 20261011-1519) onto the dressed canvas: the landed 502×252 port rect
+/// (`SCENE_CLIP` = (69,21,571,273)) is 249 content rows (21..269) + a
+/// 3-row pane chrome band (270..272) spanning the full port width. The
+/// pane draws its chrome OVER anything composited underneath (actor pixels
+/// overdrawn here is the Event A fix), so this is a plain unconditional
+/// overdraw: row 270 through the blend LUT, rows 271/272 flat.
+fn paint_chrome_band(dressed: &mut crate::framebuf::Frame, lut270: &[u8; 256], idx_271: u8, idx_272: u8) {
+    let (x0, _, x1, y1) = SCENE_CLIP;
+    let stride = dressed.width as usize;
+    let y270 = (y1 - 3) as usize;
+    for px in &mut dressed.pixels[y270 * stride + x0 as usize..y270 * stride + x1 as usize] {
+        *px = lut270[*px as usize];
+    }
+    for (y, idx) in [(y270 + 1, idx_271), (y270 + 2, idx_272)] {
+        dressed.pixels[y * stride + x0 as usize..y * stride + x1 as usize].fill(idx);
+    }
 }
 
 impl<'a> Player<'a> {
@@ -227,12 +318,23 @@ impl<'a> Player<'a> {
                 caption_color = i as u8;
             }
         }
+        // Stage-port chrome (readout 001 §3): rows 271/272 measured dark
+        // olive (46,47,25) and near-black (20,20,19); row 270 is a ~50/50
+        // blend of the composited pixel with the pane's yellow line
+        // (117,128,30). Nearest entries + per-entry blend LUT, computed once.
+        let chrome_idx_271 = nearest_palette_index(&pal, Rgb::new(46, 47, 25));
+        let chrome_idx_272 = nearest_palette_index(&pal, Rgb::new(20, 20, 19));
+        let lut270 = build_blend_lut270(&pal);
+        let backdrop = load_theater_backdrop(lib);
         Player {
             lib,
             pal,
             font: None,
             caption_color,
             black_idx,
+            chrome_idx_271,
+            chrome_idx_272,
+            lut270,
             viewport_rows: (0, 250),
             camera_rect: None,
             buffers: DoubleBuffer::new(STAGE_W, STAGE_H, black_idx),
@@ -243,6 +345,7 @@ impl<'a> Player<'a> {
             fg_overlay: None,
             fg_scene_pos: None,
             bg: None,
+            backdrop,
             actors: Vec::new(),
             caption: None,
             tick: 0,
@@ -394,6 +497,18 @@ impl<'a> Player<'a> {
         self.spots.as_ref()?.find(name)
     }
 
+    /// Stage-port bottom chrome (see `paint_chrome_band`): applied after the
+    /// layer flatten, before promote — the pane chrome is the topmost draw
+    /// and is scene-independent, so it runs unconditionally every render.
+    fn paint_stage_chrome(&mut self) {
+        paint_chrome_band(
+            &mut self.buffers.dressed,
+            &self.lut270,
+            self.chrome_idx_271,
+            self.chrome_idx_272,
+        );
+    }
+
     /// Render the current state: dress the three layers (background →
     /// actors by z → caption), flatten onto gDressed, promote to gFinal —
     /// the original's two-surface flow with per-layer offscreen buffers
@@ -403,6 +518,26 @@ impl<'a> Player<'a> {
         // layers above it. Each layer starts fully transparent (index 255
         // = skip in blit).
         self.buffers.dressed.fill(self.black_idx);
+        // Theater backdrop (run 20261011-1630, decode readout 001 §2/§4):
+        // the engine's SetImage slot paints Im08 961+962 into the
+        // below-port well EVERY frame, under the port layers and captions
+        // (the recomposite order). Slot law: the sprite's header anchor IS
+        // the canvas top-left of its bitmap — 961 → rows 273-344, 962 →
+        // rows 344-460 with the canvas clip (0,0,640,455) clamping the
+        // last 6 rows. `blit_masked`'s dest is where the sprite's own
+        // anchor point lands, so dest = slot top-left + anchor. Index 255
+        // stays transparent → the black fill shows through, matching the
+        // original's black canvas in the sprite holes.
+        for spr in &self.backdrop {
+            let top_left = (spr.anchor_x as i32, spr.anchor_y as i32);
+            self.buffers.dressed.blit_masked(
+                spr,
+                (top_left.0 + spr.anchor_x as i32, top_left.1 + spr.anchor_y as i32),
+                spr.width,
+                spr.height,
+                (0, 0, STAGE_W as i32, STAGE_H as i32),
+            );
+        }
         self.layers.background.buffer.fill(255);
         self.layers.actor.buffer.fill(255);
         self.layers.text.buffer.fill(255);
@@ -433,7 +568,16 @@ impl<'a> Player<'a> {
                     pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
                 }
             };
-            self.layers.background.buffer.blit_frame(&cropped, scene_at, 502, 252);
+            // Port-geometry law (readout 001 §3): the pane content area is
+            // 249 visible rows (21..269) — the engine draws the scene bg
+            // 1:1 tall (250 rows; bg row 249 falls under the chrome band
+            // that paint_stage_chrome lays over rows 270-272), NOT
+            // stretched to the full 252-row port rect. The 252-row stretch
+            // smeared bg content progressively down into the chrome rows.
+            // x-fill 500→502 stays (port width). One call site serves both
+            // the camera and no-camera arms (content height is 250
+            // regardless of crop).
+            self.layers.background.buffer.blit_frame(&cropped, scene_at, 502, 250);
             let _ = self.layers.background.dirty.add(
                 0,
                 Rect {
@@ -696,9 +840,11 @@ impl<'a> Player<'a> {
                 }
             }
         }
-        // Flatten layers onto gDressed (background → actor → text), then
-        // promote to gFinal.
+        // Flatten layers onto gDressed (background → actor → text), paint
+        // the pane's own bottom chrome band over the composite (readout
+        // 001 §3), then promote to gFinal.
         self.layers.flatten_into(&mut self.buffers.dressed);
+        self.paint_stage_chrome();
         self.buffers.promote();
     }
 
@@ -939,5 +1085,245 @@ mod tests {
         assert_eq!(c.page_at(1632), Some("I hate to say I told you so, but...."));
         assert_eq!(c.page_at(1670), None);
         assert_eq!(c.page_at(1671), Some("if you had worked a little harder in this class up until now,"));
+    }
+
+    // ---- stage-port bottom chrome band (run 20261011-1519, readout 001 §3)
+    // ---- port rect (69,21,571,273) = 249 content rows + chrome rows
+    // 270..272; the paint overdraws everything composited underneath.
+
+    use super::{build_blend_lut270, nearest_palette_index, paint_chrome_band};
+    use crate::framebuf::Frame;
+    use hwh_assets::palette::Rgb;
+
+    /// Deterministic test palette: grayscale fallback (pal[i] = (i,i,i)).
+    fn gray_pal() -> hwh_assets::Palette256 {
+        hwh_assets::palette::grayscale_fallback()
+    }
+
+    #[test]
+    fn nearest_palette_index_is_manhattan_first_wins() {
+        let pal = gray_pal();
+        // (46,47,25): k=46 gives 0+1+21=22; k=25 gives 43; k=33 gives 35.
+        assert_eq!(nearest_palette_index(&pal, Rgb::new(46, 47, 25)), 46);
+        // (20,20,19): k=20 gives 1; k=19 gives 2.
+        assert_eq!(nearest_palette_index(&pal, Rgb::new(20, 20, 19)), 20);
+        // Exact entry wins at distance 0.
+        assert_eq!(nearest_palette_index(&pal, Rgb::new(90, 90, 90)), 90);
+    }
+
+    #[test]
+    fn blend_lut270_endpoints_match_nearest_index_math() {
+        let pal = gray_pal();
+        let lut = build_blend_lut270(&pal);
+        // Black entry: blend(0,0,0) = ((0+117+1)/2, (0+128+1)/2, (0+30+1)/2)
+        // = (59,64,15); in grayscale the Manhattan minimizer is k=59
+        // (49), beating k=64 (54) and k=15 (88+).
+        assert_eq!(lut[0], 59);
+        // Yellow-neighborhood entry: an entry exactly ON the line color
+        // (117,128,30) blends to itself → its own index.
+        let mut pal2 = gray_pal();
+        pal2[77] = Rgb::new(117, 128, 30);
+        let lut2 = build_blend_lut270(&pal2);
+        assert_eq!(lut2[77], 77, "blend of the line color with itself is itself");
+        // …and the LUT entry for every other index is unchanged by adding
+        // that entry only where it becomes the nearer match.
+        assert_eq!(lut2[0], lut[0]);
+    }
+
+    #[test]
+    fn chrome_band_paints_rows_270_272_over_port_width() {
+        let pal = gray_pal();
+        let lut = build_blend_lut270(&pal);
+        let idx271 = nearest_palette_index(&pal, Rgb::new(46, 47, 25));
+        let idx272 = nearest_palette_index(&pal, Rgb::new(20, 20, 19));
+        let mut f = Frame::new(640, 455, 255);
+        // Arbitrary prior content in the band (as actors/overlay would leave).
+        for x in 69..571 {
+            f.pixels[270 * 640 + x] = (x % 250) as u8;
+            f.pixels[271 * 640 + x] = 77;
+            f.pixels[272 * 640 + x] = 13;
+        }
+        // Sentinels just outside the band on all three rows.
+        for y in 270..273 {
+            f.pixels[y * 640 + 68] = 42;
+            f.pixels[y * 640 + 571] = 42;
+        }
+        paint_chrome_band(&mut f, &lut, idx271, idx272);
+        for x in 69..571 {
+            let orig = (x % 250) as u8;
+            assert_eq!(f.pixels[270 * 640 + x], lut[orig as usize], "row 270 x={x}");
+            assert_eq!(f.pixels[271 * 640 + x], idx271, "row 271 x={x}");
+            assert_eq!(f.pixels[272 * 640 + x], idx272, "row 272 x={x}");
+        }
+        // Band edges and neighbors untouched.
+        for y in 270..273 {
+            assert_eq!(f.pixels[y * 640 + 68], 42, "col 68 untouched");
+            assert_eq!(f.pixels[y * 640 + 571], 42, "col 571 outside [69,571)");
+        }
+        assert_eq!(f.pixels[269 * 640 + 300], 255, "content row 269 untouched");
+        assert_eq!(f.pixels[273 * 640 + 300], 255, "below the port untouched");
+    }
+
+    #[test]
+    fn chrome_band_overdraws_actor_pixels_everywhere() {
+        // The load-bearing Event A property: chrome wins over EVERYTHING in
+        // the band — rows 271/272 end flat regardless of prior content.
+        let pal = gray_pal();
+        let lut = build_blend_lut270(&pal);
+        let idx271 = nearest_palette_index(&pal, Rgb::new(46, 47, 25));
+        let idx272 = nearest_palette_index(&pal, Rgb::new(20, 20, 19));
+        let mut f = Frame::new(640, 455, 255);
+        for y in 270..273 {
+            for x in 69..571 {
+                f.pixels[y * 640 + x] = ((x + y) % 200 + 1) as u8; // never 255
+            }
+        }
+        paint_chrome_band(&mut f, &lut, idx271, idx272);
+        for x in 69..571 {
+            assert_eq!(f.pixels[271 * 640 + x], idx271);
+            assert_eq!(f.pixels[272 * 640 + x], idx272);
+        }
+        // Row 270 is a per-pixel blend of the prior content (not flat) —
+        // two distinct prior indices map through the LUT.
+        let a = f.pixels[270 * 640 + 69];
+        let b = f.pixels[270 * 640 + 70];
+        assert_eq!(a, lut[(69 + 270) % 200 + 1]);
+        assert_eq!(b, lut[(70 + 270) % 200 + 1]);
+    }
+
+    // ---- theater backdrop (run 20261011-1630, decode readout 001 §2/§4):
+    // ---- MAIN.RF Im08 961+962 painted every frame after the black fill,
+    // ---- under the port layers and captions, at canvas rows 273+.
+
+    use super::{Player, STAGE_H, STAGE_W};
+    use crate::framebuf::Frame as FreshFrame;
+    use hwh_assets::{palette as pal_mod, ResourceLibrary};
+
+    fn repo_root() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../..")
+            .canonicalize()
+            .unwrap()
+    }
+
+    /// One fork load per test binary (leaked; the process exits after).
+    fn lib() -> &'static ResourceLibrary {
+        static LIB: std::sync::LazyLock<ResourceLibrary> = std::sync::LazyLock::new(|| {
+            ResourceLibrary::load_dir(&repo_root().join("iso_extract")).expect("load forks")
+        });
+        &LIB
+    }
+
+    fn test_player() -> Player<'static> {
+        let pal = pal_mod::realize(&lib().clut999().expect("clut 999"));
+        Player::new(lib(), pal)
+    }
+
+    #[test]
+    fn backdrop_loads_with_exact_dims_and_anchors() {
+        let p = test_player();
+        assert_eq!(p.backdrop.len(), 2, "961+962");
+        let (a, b) = (&p.backdrop[0], &p.backdrop[1]);
+        assert_eq!((a.width, a.height), (640, 72), "961 dims");
+        assert_eq!((a.anchor_x, a.anchor_y), (0, 273), "961 anchor");
+        assert_eq!((b.width, b.height), (640, 117), "962 dims");
+        assert_eq!((b.anchor_x, b.anchor_y), (0, 344), "962 anchor");
+    }
+
+    #[test]
+    fn backdrop_paints_projector_beam_and_exit_sign() {
+        let mut p = test_player();
+        p.render();
+        let stride = p.buffers.final_frame.width as usize;
+        let px = &p.buffers.final_frame.pixels;
+        // Rows 0-270 stay the black fill: the backdrop never writes above
+        // the well band (rows 270-272 are the unconditional pane chrome).
+        assert!(
+            px[..270 * stride].iter().all(|&i| i == p.black_idx),
+            "backdrop bled above canvas row 273"
+        );
+        // EXIT sign (window x 574-639, y 287-339; 246 pinkish pixels in the
+        // raw 961 region): read through the realized palette so the check
+        // is independent of the reserved-slot swap cascade.
+        let pal = p.pal;
+        let exit_pink = (287..340).any(|y| (574..640usize).any(|x| {
+            let c = pal[px[y * stride + x] as usize];
+            c.r >= 120 && c.r > c.g + 40 && c.r > c.b + 40
+        }));
+        assert!(exit_pink, "EXIT-sign region must contain pink/red ink");
+        // Projector body (rows 373-454, x 1-147): the raw 962 region is
+        // fully opaque — the majority of it may not remain the black fill.
+        let lit = (373..455)
+            .map(|y| (1..148usize).filter(|&x| px[y * stride + x] != p.black_idx).count())
+            .sum::<usize>();
+        assert!(lit > 82 * 147 / 2, "projector body mostly black ({lit} lit)");
+        // Beam gradient on the first backdrop row: 961's row 0 is fully
+        // opaque, and its wedge is brighter than the fill.
+        assert!(
+            px[273 * stride..273 * stride + 640].iter().any(|&i| i != p.black_idx),
+            "beam row 273 is all black"
+        );
+    }
+
+    #[test]
+    fn backdrop_leaves_rows_0_272_byte_identical_to_backdropless_pipeline() {
+        // Full pipeline WITH content (bg + caption) vs the identical
+        // pipeline minus the backdrop paint: not one byte above row 273
+        // may move, and the well band must change (the test is load-bearing).
+        let mut p = test_player();
+        p.set_bg_id(600);
+        p.caption = Some(Caption {
+            char_id: 5,
+            pages: vec![page("So Susan,", 969, u64::MAX)],
+        });
+        p.tick = 1000;
+        p.render();
+        let mut without = FreshFrame::new(STAGE_W, STAGE_H, p.black_idx);
+        p.layers.flatten_into(&mut without);
+        paint_chrome_band(&mut without, &p.lut270, p.chrome_idx_271, p.chrome_idx_272);
+        let stride = STAGE_W as usize;
+        for y in 0..273 {
+            assert_eq!(
+                &p.buffers.dressed.pixels[y * stride..y * stride + stride],
+                &without.pixels[y * stride..y * stride + stride],
+                "row {y} changed when the backdrop was added"
+            );
+        }
+        assert_ne!(
+            &p.buffers.dressed.pixels[273 * stride..455 * stride],
+            &without.pixels[273 * stride..455 * stride],
+            "well band must differ from the backdropless pipeline"
+        );
+    }
+
+    #[test]
+    fn caption_ink_renders_over_backdrop_beam() {
+        let mut p = test_player();
+        let font_path = repo_root()
+            .join("golden/macos9/sessions/original-bioclass/font/font-times14-carvedadv.bin");
+        if !font_path.exists() {
+            eprintln!("skipping: golden atlas not present");
+            return;
+        }
+        p.font = Some(crate::text::FontAtlas::load(&font_path).expect("atlas loads"));
+        p.caption = Some(Caption {
+            char_id: 5,
+            pages: vec![page("So Susan,", 969, u64::MAX)],
+        });
+        p.tick = 1000;
+        p.render();
+        let stride = p.buffers.final_frame.width as usize;
+        let px = &p.buffers.final_frame.pixels;
+        let band_has = |pred: &dyn Fn(u8) -> bool| {
+            (300..340).any(|y| (0..640usize).any(|x| pred(px[y * stride + x])))
+        };
+        assert!(
+            band_has(&|i| i == p.caption_color),
+            "caption ink must render in the caption band"
+        );
+        assert!(
+            band_has(&|i| i != p.caption_color && i != p.black_idx),
+            "backdrop beam must show around the caption ink (band not black)"
+        );
     }
 }

@@ -1,5 +1,15 @@
 # PROGRESS.md — per-function porting ledger
 
+> **PROGRESS: 46.4% landed** (32/69 ledger rows `matched|ported|no-op`;
+> 56.1% of non-deferred rows). Breakdown: matched 13 · ported 18 · no-op 1 ·
+> porting 8 · todo 17 · deferred 12.
+> **RULE (standing): this header is recomputed after every gate turn** —
+> i.e. each time a gate run re-renders/re-freezes a baseline (any
+> `baseline.sh` cycle or judge-verified gate), the CEO or the closing lane
+> recounts the ledger and updates this block. Count = the main ledger table
+> only (session-addendum tables excluded). Recompute:
+> `python3 - <<'EOF'`-style count over `^| FUN_`/`^| — ` rows, col-5 status.
+
 decomp.me-compatible ledger: Ghidra address → binary/segment → decomp name → Rust
 item → status. Statuses: `todo · porting · matched · deferred`.
 
@@ -64,9 +74,9 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1148_33a6 | MAIN16 1148 | get-instruction | hwh_logic::dispatch | todo | "Bad_instruction_type_in_ActionSe" |
 | FUN_1158_02ea | MAIN16 1158 | tick body: flush job list vt[1] → token select (0x12 = single-tick atomic sentinel; count>1&&dur>0&&dur≠0x12 → indefinite −1) → envelope vt[1] → classify token+4 (0x12 narrator, 7 speech) → per-actor kind→armed-slot loop (4→+0x04, 0x13→+0x0e, 2→+0x18, {3,0xf,0x10}→+0x22, 0xe→+0x2c via 1160:0324) → finish jobs 1158_10a0 → drain scene+0x6e executor 1198:1662 | hwh-host::player (queue + PendingStateOp ports of the routing) | ported | 2026-10-10 33h: FULL 10-step decode (disasm, /tmp/hh/w016); the routing table is this loop — matches the armed-slot semantics already implemented in player.rs; per-tick stepper NOT here (engine-side, see 2daa row) |
 | FUN_1158_1c24 | MAIN16 1158 | speech-span backward delimiter chopper (75-char lookback) | hwh_logic::speech (chop/find_boundary), wired via hwh_host::speech | ported | 2026-10-10 33l: NOT PrepareToSpeakText — tiers CR → sentence .?!" → clause ,;: → space; refine = punct 1048_0db0 + whitespace 1048_0e98; asm /tmp/hh/w016/1158_1c24_1e01.txt. 2026-10-11 run 20261011-0036: caller corrected — chop loop FUN_1158_3c10 (31507+) driven by FUN_1158_39be (PrepareToSpeakText: WordReplace 1048_15e2 at 31327, chop call 31346, per-span 0eec posts 31394-31435); 1c24 = the per-tier backward scan only; wired into playback (play_hhi start_speech) |
- | FUN_1158_1e01 | MAIN16 1158 | start speaking | hwh_logic::speech::CueQueue + hwh_host::speech::SpeechEngine::start_speech | ported | 2026-10-10 33l: posts a 27-byte START cue request (vtable 0x9af; +0x10 channel long = voice-map result; +0x14 done byte; +0x19 voiceType) onto thing+0x6e via 1158:0eec → 1020:090e (insert-at-FRONT when queue non-empty); no text param, no format string — the `<< %hd %s %s >>` attribution was a Ghidra stack artifact (string lives in segs 1018/1040/1080). 2026-10-11 run 20261011-0036: modeled as Utterance (START_RECORD_BYTES=27; channel = voice_channel of the WORD-truncated voiceType per 11a0:0492 `cmp bx,9`), one cue per chopped span (39be 31394-31435); wired into play_hhi with the dispatcher's WordReplace-processed text |
+| FUN_1158_1e01 | MAIN16 1158 | start speaking | hwh_logic::speech::CueQueue + hwh_host::speech::SpeechEngine::start_speech | ported | 2026-10-10 33l: posts a 27-byte START cue request (vtable 0x9af; +0x10 channel long = voice-map result; +0x14 done byte; +0x19 voiceType) onto thing+0x6e via 1158:0eec → 1020:090e (insert-at-FRONT when queue non-empty); no text param, no format string — the `<< %hd %s %s >>` attribution was a Ghidra stack artifact (string lives in segs 1018/1040/1080). 2026-10-11 run 20261011-0036: modeled as Utterance (START_RECORD_BYTES=27; channel = voice_channel of the WORD-truncated voiceType per 11a0:0492 `cmp bx,9`), one cue per chopped span (39be 31394-31435); wired into play_hhi with the dispatcher's WordReplace-processed text |
 | FUN_1158_1eba | MAIN16 1158 | stop speech | hwh_logic::speech + hwh_host::speech::SpeechEngine::stop_speech | ported | 2026-10-10 33l: posts a 33-byte STOP request (ctor 1198:0772, +0x1d payload) onto the same thing+0x6e queue; dropped 'Trouble_with_StopSpeech' note — no such literal in MAIN16 (folklore). 2026-10-11 run 20261011-0036: modeled as STOP_RECORD_BYTES=33 with payload = the active span id, plus the seg-1130 abort latch (SvtState::abort — one SVAbort per open session, FUN_1130_0079 sync_enabled); wired into play_hhi at LUT hold end |
- | FUN_1158_24f1 | MAIN16 1158 | play loader AND scene+0x6e job-list apply pass (3 passes gated on scene+0x72; per-kind done-mask +0x8c) | hwh-host::speech::apply_passes (+ play loader = slices 22-23) | ported | 2026-10-09: 'text buffer' label superseded (loader = slices 22-23; apply pass asm-verified 29506+). 2026-10-11 run 20261011-0036: 3 sequential passes — Rust `apply_passes` is the model-shaped reading; in the decomp, the +0xbb gate and done-poll(+0x7f) gate only guard the apply body, not RemoveAt. Mask test = the job's kind word verbatim (29646: kind 0 sets/tests no bit; 29822-23: kind 1 ↔ bit 0; 29998-99: kind 2 ↔ bit 1), +0xbb class gate (29648/29824/30000), done-poll FUN_1198_03bf + +0x7f gate (29667-69/29844-46/30019-21), RemoveAt + kind-word OR (29764+29751-52 / 29941+29928-29 / 30115+30105-06); mask zeroed at batch end by FUN_1158_2f79 (30363) |
+| FUN_1158_24f1 | MAIN16 1158 | play loader AND scene+0x6e job-list apply pass (3 passes gated on scene+0x72; per-kind done-mask +0x8c) | hwh-host::speech::apply_passes (+ play loader = slices 22-23) | ported | 2026-10-09: 'text buffer' label superseded (loader = slices 22-23; apply pass asm-verified 29506+). 2026-10-11 run 20261011-0036: 3 sequential passes — Rust `apply_passes` is the model-shaped reading; in the decomp, the +0xbb gate and done-poll(+0x7f) gate only guard the apply body, not RemoveAt. Mask test = the job's kind word verbatim (29646: kind 0 sets/tests no bit; 29822-23: kind 1 ↔ bit 0; 29998-99: kind 2 ↔ bit 1), +0xbb class gate (29648/29824/30000), done-poll FUN_1198_03bf + +0x7f gate (29667-69/29844-46/30019-21), RemoveAt + kind-word OR (29764+29751-52 / 29941+29928-29 / 30115+30105-06); mask zeroed at batch end by FUN_1158_2f79 (30363) |
 | FUN_1158_2daa | MAIN16 1158 | playback pump: flag chain +0x93→0b96 / +0x92 (gated +0x84&1)→1190:03fc→02ea / +0x94→0bc9 / +0x91→0c11; else drain scene+0x38 container while count +0x3c≠0 (1020_0aa1 RemoveAt — +0x3c is a container COUNT, not a walk step counter) | hwh-host::player step loop | ported | 2026-10-10 33h: scheduler fully decoded; the per-tick WALK STEPPER is NOT in MAIN16 — movement is deferred to the walk-job subclass overriding pure slots vt[15]/vt[16] (thunks 1190:1821/1849), engine-side (HH16.EXE; candidate loop hh16_raw.c:7280-7330). Next: 1058 wrapper layer decode |
 | FUN_11a0_047d | MAIN16 11a0 | voiceType→channel mapping | hwh_logic::speech::voice_channel | matched | 2026-10-10 33v: already ported + tested (speech.rs voice_channel, table 11a0:04d4): 1,2,3→3; 4,5→0; 6,7→2; 8,9→3; 10→2; out-of-range = caller-DX passthrough (the pre-33l note was right except dflt; the 33l "correction" read the jump table in address order — fixed) |
 | FUN_1080_1150 | MAIN16 1080 | RegistrationDlgProc | hwh-app | todo | keygen UI — algorithm frozen |
@@ -404,6 +414,142 @@ compositing, anchor axis-pairing, font atlas 13px × 0.90 (see recomp/PLAN.md).
   frames with identical meta/audio (judge burned two renders on this);
   goldendiff event bands key on RECOMP frames (col1 − 395);
   `measured_fire_page` page indices are LUT-transcription-specific
-  (re-check on any LUT re-transcription); dead code `split_sentences` +
-  unused `sched` field (play_hhi.rs) queued for deletion in the next
-  implementation lane.
+  (re-check on any LUT re-transcription). Dead code `split_sentences` +
+  unused `sched` field DELETED in run 20261011-1519 (queue fulfilled).
+
+## Session addendum 2026-10-11 (run 20261011-1519) — stage-port chrome law
+
+- MECHANISM (Event A resolved): the port's bottom rows are STAGE CHROME
+  painted by the engine — row 270 = 50% blend with yellow (117,128,30),
+  rows 271/272 = flat palette (46,47,25)/(20,20,19), static from tick 0,
+  full port width x∈[69,571). Neither prior candidate survived the decode:
+  per-thing clip (thing+0x24..0x2c) has NO scene-op writer (ctor zeroes it;
+  only sprite-cache stamp writes exist), and the 33g placement law verified
+  correct via the Gary control (slot-6 sprite matches golden at floor).
+- LANDED: bg blit 252→250 rows (1:1, single callsite player.rs:528) +
+  unconditional paint_stage_chrome post-flatten pre-promote (blend LUT +
+  Manhattan nearest-palette; geometry from SCENE_CLIP). Dead code
+  `split_sentences` + `PlayerHooks.sched` deleted. 5 new tests.
+- METRIC: v2 **12.0279 → 11.3658** @1689 (judge-reproduced exactly on a
+  fresh render; max pair 12.7471 @2062); gains port-wide uniform
+  (non-event 11.314 / Event A 11.441 / Event B 12.050); Event A box
+  56.8/59.3 → 8.9 (at/below content floor). Suite 227/0. events/meta/audio
+  identity intact. Baseline re-frozen 11.3658 (AMENDMENT in
+  .taskloom/OBJECTIVE.md).
+- OPEN (row-270 blend residual, judge accept-as-open): 17.3 MAD ≈ content
+  floor — realized-palette quantization + golden h264/resample tone; a
+  raw-RGB paint would break the palette law. Parked.
+- BACKLOG (judge): camera-arm 252-based constants (player.rs:603/705,
+  dirty.add h:252) pre-date the 250-row law, unexercised by the frozen
+  invocation/suite — reconcile when a camera-arm lane next touches
+  player.rs.
+- NEXT LEVER: the below-band dark well (rows 273-455): golden paints a dark
+  well (mean ≈15.8; 12.7 in the empty caption area) vs recomp black (2.0)
+  ≈ 5 MAE of the old baseline — largest remaining chunk. Then parked
+  threads: atlas face (gated on seg-1bf0 glyph capture), walk stepper
+  (awaits golden walk frames).
+
+## Session addendum 2026-10-11 (run 20261011-1630) — theater backdrop law
+
+- DECODED: the below-band well is the game's OWN theater backdrop — MAIN.RF
+  Im08 961 (anchor (0,273), 640×72: projector + beam top) + Im08 962
+  ((0,344), 640×117: beam + EXIT sign) — painted by the MAIN16 UI layer
+  through the engine SetImage slot path (FUN_1020_07bc/083c, loader
+  10f0:2a0f, driver FUN_1078_0758). Static across all 3691 golden frames;
+  under port content and captions in the recomposite. NOT shell content
+  (the well is inside the gFinal canvas; OS owns only the title bar).
+- LANDED: player.rs loads 961+962 once in Player::new (mandatory), blits
+  unconditionally after the dressed black fill at slot-top-left + anchor
+  (blit_masked dest semantics: dest is where the sprite's ANCHOR lands —
+  the ticket's literal dest=anchor would have landed 961 at (0,0);
+  judge-confirmed the slot law mirrors the actor 2×anchor pattern). 4 new
+  tests; index-255 transparent; 962 canvas-clamped at row 455.
+- METRIC: v2 **11.3658 → 8.0461** @1689 (median 8.07, max 9.2353 @2062);
+  ALL 1689 pairs improved (−3.24…−3.53), 0 worsened; rows 0-272 PNG-exact
+  every frame (every changed px was pure black pre-change); captions/
+  events/meta/audio byte-identical. Suite 231/0. Baseline re-frozen 8.0461
+  (AMENDMENT recorded; ticket-002's ≤8.0 gate was mis-derived from a
+  nearest-2x number — judge corrected: in-metric pre band 14.23-15.43 →
+  expected ≈7.7-8.1, landed inside; well band at the decode composite
+  floor 4.97-6.36, no lawful headroom left).
+- PORT BAND is now the dominant residual (≈9.6 in-metric, rows 0-270) —
+  per 33j this is capture-chain noise (bt709/tv-range tone, h264
+  softening, JPEG margin), not code-addressable; floor-scoping next for
+  the certification report.
+- NOTE (judge): decode readout 001's sprite data file offsets are 4 bytes
+  low (len-word vs data); header values correct, not load-bearing.
+
+## Session addendum 2026-10-11 (run 20261011-1750) — capture floor certified
+
+- VERDICT: FLOOR CERTIFIED — no structural lever remains in the port band or
+  anywhere in the video surface. The v2 residual 8.0461 @1689 decomposes
+  (frozen chain replicated to 4 decimals on 39/39 sampled frames):
+  **46.8% recorder tone curve** (one GLOBAL monotone luma LUT,
+  gamma_eff≈1.171, endpoints preserved — NOT bt709/tv-range linear; corrects
+  the 33j wording) + **13.7% measured forward capture chain** (2× scale
+  round-trip + h264 crf20 + jpeg q94, bracketed crf20→38) + **≈39%
+  structure-free remainder** (era-encoder internals; recorder-modeling ban).
+- CLEAN SCANS: timing flat (lever ≤0.0004), registration (0,0) optimal in
+  all 8 port bands (±1px ≥ +48% MAE), temporal near-constant (motion corr
+  −0.013), spatial: no block > mean+2σ after tone removal. Rejected:
+  linear tone map (worsens every band), per-channel LUTs (overfit +24.7%).
+- CEO RULING: tone curve RATIFIED as capture chain per the 33j convention —
+  it is the recorder's treatment of the signal, not the game binary's
+  output; modeling it would emulate the 1996 capture pipeline, violating
+  the byte-identical-to-the-binary goal. Tone LUT quantified and archived
+  (does not enter the render).
+- ARTIFACTS: scripts + fits + tone LUT preserved at
+  .omc/org/20261011-1750/artifacts/floor/ (104K; chain.py phase1-7,
+  tone_fit.json, selfnoise.json, forward_floor.json, lut_full_iso.npy).
+- CERTIFICATION STATEMENT (ticket-029 draft): the recomp's bioclass v2
+  render matches the golden capture at MAE 8.0461 @1689 (0 pairs >20), which
+  equals the certified capture floor: 46.8% recorder tone + 13.7% measured
+  capture loss + ≈39% era-encoder remainder; zero code-addressable
+  divergence remains in the video surface. All landed laws ASM-grounded and
+  judge-verified (clip, pagination, chrome, backdrop; session 12.90 →
+  8.0461). Remaining gated threads (atlas face, walk stepper, Δ3 sub-page
+  durations, audible TTS) require the QEMU goldencap VM harness to arbitrate
+  — capture work, not recomp code.
+  (AMENDED 1825: the caption atlas WAS a live structural lever inside the
+  caption band — landed, baseline now 7.9396; the floor statement holds for
+  everything outside the caption band, and the caption band's own remainder
+  is in-band capture floor per the 1825 measurement.)
+
+## Session addendum 2026-10-11 (run 20261011-1825) — caption atlas: Times-14 + golden-carved advances
+
+- FACE IDENTIFIED: golden captions are a Times-class serif at the 14px
+  strike (TNR-14 == Apple Times-14 metrics; natural advances match golden
+  measured within ~1.2%). Method: 16 caption pages located frame-by-frame
+  (atomic render runs), texts pixel-read, glyphs carved at native res
+  (yellow-axis alpha unmix + median-stack over ~24-32 identical blits/page,
+  medoid-seeded alignment voting). s38's Helvetica-Bold-13-squeezed
+  superseded.
+- LANDED: hybrid atlas = TNR-14 glyphs under s090 rules (threshold 128,
+  band 15, caps top row 1 via shift −2, natural width) + golden-carved
+  advances (45 trained chars, ridge LSQ under the renderer centering law;
+  untrained chars natural TNR-14 q4). Generator
+  tools/font_extract/gen_times14_gadv.py (verbatim, reproducible —
+  re-run sha-equal); artifact font-times14-carvedadv.bin == pinned font.bin
+  (15214 B, sha 1666b5db…; helv13-s090 preserved alongside). Atlas format +
+  adv_q4 contract unchanged.
+- METRIC: v2 **8.0461 → 7.9396** @1689 (judge-reproduced exactly);
+  15/15 caption pages improve, 0 regressions; changed pixels confined to
+  rows 312-324; deep-idle windows byte-identical at tick level; events/
+  meta/audio identical. Suite 231/0. Baseline re-frozen 7.9396.
+- HONEST YIELD: −0.106 realized vs 1403's −0.5..−0.6 estimate — the
+  remainder is in-band capture floor (thin strokes wash out at 250×125;
+  floor decomposition 1750 stands).
+- KEY TRAPS (for future glyph work): coverage bytes must be 0/255 (renderer
+  threshold >128); golden captions start at tick 1 (pages at ticks 1-396
+  exist); the engine centers by ink/StringWidth with tight advances
+  (per-page advance sum ≈ ink width).
+- GIT LINEAGE (for the commit lane): font.bin tracked-M (new bytes);
+  font-times14-carvedadv.bin + gen_times14_gadv.py untracked-new —
+  `git add -f` decision at freeze; player.rs M is mixed (test repoint +
+  pre-existing lane edits). Determinism machine-bound (PIL/FreeType +
+  system TNR.ttf): re-run sha+chain gates on any other machine.
+- EXECUTOR CUTOVER NOTES (merged): decoded per readout 001-task-face-decode;
+  coverage bytes are 0/255 (renderer threshold >128 — 0/1 renders nothing);
+  no renderer code change (atlas format + adv_q4 contract unchanged);
+  baseline.sh needs no change (reads font.bin); player.rs caption test
+  repointed to the deployed atlas.

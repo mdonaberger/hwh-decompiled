@@ -97,3 +97,26 @@ are never reused for v2 or vice versa. Absent the flag, goldendiff is
 bit-identical to v1. ALL chain numbers recorded above (AMENDMENT 1 chain
 54.4996 → 34.9666) are v1-procedure numbers; the v2 chain starts at the
 re-baseline under the new flag.
+
+AMENDMENT 2026-10-11 (run 20261011-1519): baseline re-frozen 12.0279 →
+11.3658 @1689 — stage-port presentation law landed (bg 1:1 at 250 rows +
+unconditional 3-row chrome band); frozen procedure unchanged (same flags,
+sips chain, --start 396, crop-golden). Prior re-freezes: 12.90 (0036 clip-era
+start state) → 12.0744 (1306 scene-rect clip) → 12.0279 (1403 pagination) →
+11.3658 (1519 chrome).
+
+AMENDMENT 2026-10-11 (run 20261011-1630): baseline re-frozen 11.3658 →
+8.0461 @1689 — theater-backdrop law landed (MAIN.RF Im08 961+962 painted
+below the port via the engine SetImage slot path). Frozen procedure
+unchanged. The ≤8.0 gate in ticket 002 was mis-derived (nearest-2x MAD
+confused with the goldendiff metric); corrected expectation 7.7-8.1,
+landed 8.0461 — recorded per judge ruling 003.
+
+AMENDMENT 2026-10-11 (run 20261011-1825): baseline re-frozen 8.0461 →
+7.9396 @1689 — caption atlas swapped to the evidence-derived hybrid
+(Times New Roman-14 glyphs + golden-carved advances; generator
+tools/font_extract/gen_times14_gadv.py; sha 1666b5db…). Frozen procedure
+unchanged; --font now font-times14-carvedadv.bin (font.bin bytes swapped,
+old helv13-s090 preserved alongside). Determinism is machine-bound
+(PIL/FreeType + system TNR.ttf) — re-run sha+chain gates on any other
+machine.

@@ -528,7 +528,6 @@ fn dispatch_actions(
     /// pending slots; every other action issues on the player right here.
     struct PlayerHooks<'p, 's> {
         player: &'p mut Player<'s>,
-        sched: Option<&'p [CaptionPage]>,
     }
 
     impl ParaHooks for PlayerHooks<'_, '_> {
@@ -568,7 +567,7 @@ fn dispatch_actions(
         };
         sched.and_then(|p| measured_fire_page(char_id, op, payload, p))
     };
-    let mut hooks = PlayerHooks { player, sched };
+    let mut hooks = PlayerHooks { player };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
 
@@ -605,37 +604,6 @@ fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]
     } else {
         pages.get(idx).map(|p| p.start_tick)
     }
-}
-
-/// Split into sentence pages on ". " / "! " / "? " boundaries (keeps the
-/// punctuation; skips common abbreviations), matching the original's
-/// caption pagination.
-fn split_sentences(text: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let chars: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        cur.push(c);
-        if (c == '.' || c == '!' || c == '?')
-            && i + 1 < chars.len()
-            && chars[i + 1] == ' '
-            && cur.trim().len() > 2
-        {
-            let words: Vec<&str> = cur.split_whitespace().collect();
-            let last = words.last().copied().unwrap_or("");
-            if !matches!(last, "Mr." | "Mrs." | "Dr." | "Ms.") {
-                out.push(cur.clone());
-                cur.clear();
-            }
-        }
-        i += 1;
-    }
-    if !cur.trim().is_empty() {
-        out.push(cur);
-    }
-    out
 }
 
 /// VIDEO seconds → absolute golden tick: `g = round(s·30) − 396`

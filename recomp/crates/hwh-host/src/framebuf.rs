@@ -436,4 +436,41 @@ mod tests {
         f.blit_masked(&s, (100, 273), 8, 8, SCENE_CLIP);
         assert!(f.pixels.iter().all(|&p| p == 255));
     }
+
+    #[test]
+    fn bg_blit_is_one_to_one_tall_into_the_port() {
+        // Port-geometry law (run 20261011-1519, readout 001 §3): the scene
+        // bg draws 1:1 tall — dest height 250 (NOT the 252-row port stretch
+        // that smeared content into the chrome rows). A 500×250 source with
+        // per-row markers blitted at SCENE_AT with dest 502×250 maps dest
+        // row 21+k → marker k; nothing lands at rows 271+.
+        use crate::player::{SCENE_AT, STAGE_H, STAGE_W};
+        let mut src = Frame::new(500, 250, 255);
+        for y in 0..250usize {
+            for px in &mut src.pixels[y * 500..(y + 1) * 500] {
+                *px = y as u8; // marker k for row k (all < 255)
+            }
+        }
+        let mut f = Frame::new(STAGE_W, STAGE_H, 255);
+        f.blit_frame(&src, SCENE_AT, 502, 250);
+        for k in [0usize, 124, 248, 249] {
+            for dx in [0usize, 250, 501] {
+                assert_eq!(
+                    f.pixels[(21 + k) * 640 + 69 + dx],
+                    k as u8,
+                    "dest row {} must show bg row {k}",
+                    21 + k
+                );
+            }
+        }
+        // x-fill 500→502: the widest column still comes from src col 499.
+        assert_eq!(f.pixels[21 * 640 + 69 + 501], 0);
+        // Content ends at row 270 (exclusive) — chrome rows stay clear here;
+        // the band itself is painted by player::paint_chrome_band.
+        for y in [271usize, 272, 273, 300] {
+            for x in [69usize, 300, 570] {
+                assert_eq!(f.pixels[y * 640 + x], 255, "row {y} must stay 255");
+            }
+        }
+    }
 }
