@@ -49,7 +49,7 @@ fn art(a: &mut StageActor) -> (i16, Option<i16>) {
 }
 
 fn page(text: &str, start: u64, end: u64) -> hwh_host::player::CaptionPage {
-    hwh_host::player::CaptionPage { text: text.to_string(), start_tick: start, end_tick: end }
+    hwh_host::player::CaptionPage { text: text.to_string(), start_tick: start, end_tick: end, flip_window: None }
 }
 
 #[test]
@@ -84,12 +84,40 @@ fn stella_speech_flips_mirror_family1_until_pose_op_fires() {
 }
 
 #[test]
-fn stella_after_para_keeps_mirrored_family1() {
-    // "and after, for the rest of the scene" (residual family-3 aside).
+fn stella_after_para_unmirrors_but_keeps_shot_family() {
+    // FLIP-BACK (2026-10-12): FUN_1170_1b03 33045 (end-flag → 0563(token,0))
+    // and teardown FUN_11a8_085d 35953 un-flip token+0x14 when the own
+    // speech ends, while the has_spoken latch keeps the post-speech FAMILY
+    // (shot_pose). The old 33e "keeps mirrored forever" verdict modeled
+    // only the family channel — the facing channel does reset.
     let mut s = kid(20, 1);
+    s.speaking = true;
     s.has_spoken = true;
-    s.talk_family = Some(1);
-    assert_eq!(art(&mut s), (20152, Some(20154)));
+    assert_eq!(art(&mut s), (20152, Some(20154)), "during own speech: mirrored");
+    s.speaking = false; // speak_stop closes the facing window
+    assert_eq!(art(&mut s), (20102, Some(20104)), "after speech: unmirrored, family still shot_pose");
+    assert!(s.has_spoken, "family latch survives the flip-back");
+}
+
+#[test]
+fn stella_flip_back_reflips_at_next_own_speech() {
+    // End-to-end lifecycle: speak_pages mirrors, speak_stop un-mirrors
+    // (has_spoken intact), the next own speak op re-mirrors — 0563 is
+    // idempotent per speech start (1b03 33040: flips only when the getter
+    // reads 0; 0563 itself no-ops when +0x14 already matches).
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut s = kid(20, 1);
+    s.char_id = 10;
+    p.actors.push(s);
+    p.speak_pages(10, &[page("I hate to say I told you so, but....", 1537, 1633)]);
+    assert_eq!(art(&mut p.actors[0]), (20152, Some(20154)));
+    p.speak_stop(10);
+    assert!(!p.actors[0].speaking && p.actors[0].has_spoken);
+    assert_eq!(art(&mut p.actors[0]), (20102, Some(20104)), "flip-back at speech end");
+    p.speak_pages(10, &[page("Gee, thanks for trying to make me feel better.", 1633, 1688)]);
+    assert!(p.actors[0].speaking);
+    assert_eq!(art(&mut p.actors[0]), (20152, Some(20154)), "re-mirrors at the next own speech");
 }
 
 #[test]

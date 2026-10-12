@@ -1,11 +1,13 @@
 //! TickClock — the deterministic tick source (ticket 010).
 //!
-//! The original drives everything from `WM_TIMER` at ~30 fps
-//! (`FUN_1098_015b`, seg 1098 — "the main animation timer callback") plus a
-//! 100 ms dialog timer (ID 99). Bit-perfect playback requires an integer
-//! tick counter, so the gameplay path only ever sees `step_tick()`; the wall
-//! clock lives exclusively in the `Real` adapter below and never touches
-//! game state directly.
+//! (`FUN_1098_015b`, seg 1098 — the WM_TIMER callback whose body drains
+//! the deferred GDI rect batch (8-byte records, hh16_raw.c:18554-18585,
+//! capped by `Too_many_rects_in_one_time_slice` at 18611) and reloads the
+//! palette halves via `FUN_1120_1c90` (18586-18610); the interval/catch-up
+//! modeling lives here) plus a 100 ms dialog timer (ID 99). Bit-perfect
+//! playback requires an integer tick counter, so the gameplay path only
+//! ever sees `step_tick()`; the wall clock lives exclusively in the
+//! `Real` adapter below and never touches game state directly.
 
 /// Fixed tick rate, matching the original's animation timer (~30 fps).
 pub const TICK_HZ: u32 = 30;

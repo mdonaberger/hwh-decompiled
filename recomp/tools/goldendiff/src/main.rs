@@ -30,6 +30,16 @@
 //! (tick, event) plus char/line/dur_ms on speech records; msg/text/frame
 //! are dropped, so free-text template edits never diverge. See the events
 //! section below.
+//!
+//! --vm-manifest mode: the golden side is a TSV manifest of VM-capture
+//! desktop JPGs keyed by wall-clock tick (30 ticks/s); the recomp side is a
+//! rendered frame directory numbered by render order, where frame k is
+//! written at tick ticks_per_frame*(k-1). Golden tick T therefore pairs
+//! with base name round(T/ticks_per_frame)+1 and the ±4 slide becomes a ±4
+//! NAME window; ticks_per_frame = tick_rate/fps from meta.toml beside the
+//! frames dir (default 3). Rows whose window is empty — the render is
+//! shorter than the capture — are skipped and counted, never invented.
+//! The golden side runs the --crop-golden chain when the flag is given.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -83,7 +93,7 @@ fn load_frames(dir: &PathBuf) -> Vec<PathBuf> {
 
 /// Usage text. The frames line is the original frozen text, byte-for-byte;
 /// the --audio, --crop-golden and --events lines are appended after it.
-const USAGE: &str = "usage: goldendiff <recomp_frames> <golden_frames> [--start N] [--out file] [--cache dir]\n       goldendiff --audio <recomp.wav> <golden.wav> [--offset-samples N] [--probe-samples N] [--audio-tolerance-ms T] [--speech-lut file.json]\n       goldendiff <recomp_frames> <golden_frames> [--crop-golden x0,y0,x1,y1]  (AMENDMENT 2: golden-side content crop)\n       goldendiff --events <recomp.jsonl> <golden.jsonl>  (normalized compare: tick/event + speech char/line/dur_ms; msg/text/frame dropped)";
+const USAGE: &str = "usage: goldendiff <recomp_frames> <golden_frames> [--start N] [--out file] [--cache dir]\n       goldendiff --audio <recomp.wav> <golden.wav> [--offset-samples N] [--probe-samples N] [--audio-tolerance-ms T] [--speech-lut file.json]\n       goldendiff <recomp_frames> <golden_frames> [--crop-golden x0,y0,x1,y1]  (AMENDMENT 2: golden-side content crop)\n       goldendiff --events <recomp.jsonl> <golden.jsonl>  (normalized compare: tick/event + speech char/line/dur_ms; msg/text/frame dropped)\n       goldendiff --vm-manifest <manifest.tsv> <recomp_frames> [--crop-golden x0,y0,x1,y1]  (VM-capture mode: TSV rows \"jpg_path<TAB>tick\" at 30 ticks/s; recomp pair = round(tick/ticks_per_frame)+1 within +/-4 names; ticks_per_frame = tick_rate/fps from meta.toml beside the frames dir, default 3)";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -92,6 +102,9 @@ fn main() {
     }
     if args.get(1).map(|a| a.as_str()) == Some("--events") {
         std::process::exit(events_main(&args));
+    }
+    if args.get(1).map(|a| a.as_str()) == Some("--vm-manifest") {
+        std::process::exit(vm_manifest_main(&args));
     }
     if args.len() < 3 {
         eprintln!("{USAGE}");
@@ -1503,6 +1516,224 @@ fn events_main(args: &[String]) -> i32 {
     }
 }
 
+/// --vm-manifest mode (VM-capture golden verification, e.g. demo-vm-capture
+/// vs the heuristic recomp-demo-hhi render). Golden rows are captured desktop
+/// frames keyed by wall-clock tick; render frame k is written at tick
+/// ticks_per_frame*(k-1), so tick T maps to base name round(T/ticks_per_frame)+1
+/// and the ±4 slide is a ±4 NAME window (absent names are simply not
+/// candidates). Rows with an empty window — the render is shorter than the
+/// capture — are skipped and counted, never invented. Exit code is always 0:
+/// this is a characterization metric, not an identity gate.
+fn vm_manifest_main(args: &[String]) -> i32 {
+    if args.len() < 4 {
+        eprintln!("usage: goldendiff --vm-manifest <manifest.tsv> <recomp_frames> [--crop-golden x0,y0,x1,y1] [--cache dir] [--out file]");
+        return 2;
+    }
+    let manifest_path = PathBuf::from(&args[2]);
+    let recomp_dir = PathBuf::from(&args[3]);
+    let crop_golden: Option<CropRect> = match args.iter().position(|a| a == "--crop-golden") {
+        Some(i) => match args.get(i + 1).and_then(|s| parse_crop(s)) {
+            Some(c) => Some(c),
+            None => {
+                eprintln!("--crop-golden expects x0,y0,x1,y1 (exclusive x1/y1, x0<x1, y0<y1)");
+                return 2;
+            }
+        },
+        None => None,
+    };
+    let cache_dir: Option<PathBuf> = args
+        .iter()
+        .position(|a| a == "--cache")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from);
+    if let Some(d) = &cache_dir {
+        std::fs::create_dir_all(d).expect("create cache dir");
+    }
+    let tpf = meta_ticks_per_frame(&recomp_dir);
+    let text = std::fs::read_to_string(&manifest_path)
+        .unwrap_or_else(|e| die(format!("read {}: {e}", manifest_path.display())));
+    let base_dir = manifest_path
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("."));
+    let rows = parse_manifest(&text, &base_dir);
+    if rows.is_empty() {
+        eprintln!(
+            "manifest {}: no usable rows (want \"jpg_path<TAB>tick\" lines)",
+            manifest_path.display()
+        );
+        return 2;
+    }
+    let recomp = load_frames(&recomp_dir);
+    println!(
+        "vm-manifest: {} manifest rows, {} recomp frames, ticks-per-frame {tpf}",
+        rows.len(),
+        recomp.len()
+    );
+    // Numbered render frames only: stem "000123" -> name 123 -> index.
+    let mut by_name: HashMap<u32, usize> = HashMap::new();
+    for (i, p) in recomp.iter().enumerate() {
+        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+            if let Ok(n) = stem.parse::<u32>() {
+                by_name.entry(n).or_insert(i);
+            }
+        }
+    }
+    let max_name = by_name.keys().copied().max().unwrap_or(0);
+    let mut memo: HashMap<PathBuf, Vec<u8>> = HashMap::new();
+    let mut maes: Vec<f64> = Vec::new();
+    let mut per_frame: Vec<(i64, usize, f64)> = Vec::new();
+    let mut no_candidate = 0usize;
+    let mut failed = 0usize;
+    for (gp, tick) in &rows {
+        let gl = golden_luma(gp, crop_golden, cache_dir.as_deref(), &mut memo);
+        if gl.is_empty() {
+            failed += 1;
+            eprintln!("golden chain failed for {}", gp.display());
+            continue;
+        }
+        let cands = recomp_candidates(*tick, tpf, max_name);
+        if cands.is_empty() {
+            no_candidate += 1;
+            continue;
+        }
+        let mut best: Option<(f64, usize)> = None;
+        for name in cands {
+            let Some(&idx) = by_name.get(&name) else {
+                continue;
+            };
+            let rl = luma_of(&recomp[idx], cache_dir.as_deref(), &mut memo);
+            let mae = mae_of_luma(&rl, &gl);
+            if mae < f64::MAX && best.map_or(true, |(b, _)| mae < b) {
+                best = Some((mae, idx));
+            }
+        }
+        match best {
+            Some((mae, idx)) => {
+                maes.push(mae);
+                per_frame.push((*tick, idx, mae));
+            }
+            None => failed += 1,
+        }
+    }
+    let mean = maes.iter().sum::<f64>() / maes.len().max(1) as f64;
+    let mut sorted = maes.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let median = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+    let good = maes.iter().filter(|m| **m < 20.0).count();
+    println!(
+        "pairs: {}  mean MAE: {:.2}  median MAE: {:.2}  (<20: {}/{})",
+        maes.len(),
+        mean,
+        median,
+        good,
+        maes.len()
+    );
+    println!(
+        "skipped: {} ({} no candidate in render coverage, {} failed pair)",
+        no_candidate + failed,
+        no_candidate,
+        failed
+    );
+    if let Some(outi) = args.iter().position(|a| a == "--out") {
+        let mut out = String::new();
+        out.push_str(&format!(
+            "pairs {}\nmean {mean:.4}\nskipped {}\n",
+            maes.len(),
+            no_candidate + failed
+        ));
+        for (tick, idx, mae) in &per_frame {
+            let name = recomp[*idx]
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            out.push_str(&format!("{tick} {name} {mae:.4}\n"));
+        }
+        let _ = std::fs::write(&args[outi + 1], out);
+    }
+    0
+}
+
+/// Parse --vm-manifest TSV text into (path, tick) rows. Each usable line is
+/// "jpg_path<TAB>tick"; a relative path resolves against the manifest's own
+/// directory. Lines without a TAB-separated integer tick — including any
+/// header — are skipped, never errors; tick filtering (e.g. pre-click
+/// negatives) is the manifest's job, not the parser's.
+fn parse_manifest(text: &str, base_dir: &Path) -> Vec<(PathBuf, i64)> {
+    let mut rows = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_end_matches('\r');
+        let mut fields = line.split('\t');
+        let (Some(path_f), Some(tick_f)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let Ok(tick) = tick_f.trim().parse::<i64>() else {
+            continue;
+        };
+        let p = Path::new(path_f.trim());
+        let full = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            base_dir.join(p)
+        };
+        rows.push((full, tick));
+    }
+    rows
+}
+
+/// Recomp render-frame name candidates for one golden tick. Render frame k
+/// (1-based) is written at tick ticks_per_frame*(k-1), so golden tick T maps
+/// to base name round(T/ticks_per_frame)+1; the ±4 slide becomes a ±4 name
+/// window clamped to 1..=max_name. ticks_per_frame <= 0 or an empty render
+/// yields no candidates: a misconfiguration must not silently pair frames.
+fn recomp_candidates(tick: i64, ticks_per_frame: f64, max_name: u32) -> Vec<u32> {
+    if ticks_per_frame <= 0.0 || max_name == 0 {
+        return Vec::new();
+    }
+    let base = (tick as f64 / ticks_per_frame).round() as i64 + 1;
+    let lo = (base - 4).max(1);
+    let hi = (base + 4).min(max_name as i64);
+    (lo..=hi).map(|n| n as u32).collect()
+}
+
+/// ticks_per_frame for a rendered frame directory: tick_rate / fps from the
+/// meta.toml inside the dir or beside it, since render frame k lands at
+/// tick tick_rate/fps*(k-1). Non-positive stated values return 0.0 (all
+/// rows will report no candidate — loud, not silent); absent file or keys
+/// fall back to 3.0, the demo render's fps 10 at tick_rate 30.
+fn meta_ticks_per_frame(frames_dir: &Path) -> f64 {
+    let mut files = vec![frames_dir.join("meta.toml")];
+    if let Some(parent) = frames_dir.parent() {
+        files.push(parent.join("meta.toml"));
+    }
+    let mut fps: Option<f64> = None;
+    let mut tick_rate: Option<f64> = None;
+    for f in files {
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            let v = v.trim().trim_matches('"');
+            match k.trim() {
+                "fps" => fps = v.parse().ok().or(fps),
+                "tick_rate" => tick_rate = v.parse().ok().or(tick_rate),
+                _ => {}
+            }
+        }
+        if fps.is_some() && tick_rate.is_some() {
+            break;
+        }
+    }
+    match (fps, tick_rate) {
+        (Some(f), Some(t)) if f > 0.0 && t > 0.0 => t / f,
+        (Some(_), Some(_)) => 0.0,
+        _ => 3.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2062,5 +2293,67 @@ mod crop_tests {
         let mut bad = synth_bmp(2, 1, false, |_, _| (0, 0, 0));
         bad[28] = 32; // bpp
         assert_eq!(parse_bmp_bytes(&bad), None, "bpp != 24");
+    }
+}
+
+#[cfg(test)]
+mod vm_manifest_tests {
+    use super::*;
+
+    #[test]
+    fn parse_manifest_skips_header_and_bad_rows_and_resolves_relative() {
+        let text = "jpg_path\ttick\nframes/f00002.jpg\t0\r\nframes/f00003.jpg\t300\n\nbadline\nframes/f00004.jpg\tnotatick\t9\n/tmp/abs.jpg\t450\nframes/f00001.jpg\t-30\n";
+        let rows = parse_manifest(text, Path::new("/cap"));
+        assert_eq!(
+            rows,
+            vec![
+                (PathBuf::from("/cap/frames/f00002.jpg"), 0),
+                (PathBuf::from("/cap/frames/f00003.jpg"), 300),
+                (PathBuf::from("/tmp/abs.jpg"), 450),
+                (PathBuf::from("/cap/frames/f00001.jpg"), -30),
+            ]
+        );
+        assert!(parse_manifest("", Path::new("/cap")).is_empty());
+    }
+
+    #[test]
+    fn recomp_candidates_time_align_clamp_and_fail_loud() {
+        // tick 0 -> base name 1, window clamped at the bottom
+        assert_eq!(recomp_candidates(0, 3.0, 259), vec![1, 2, 3, 4, 5]);
+        // tick 720 -> base 240+1 = 241, full nine-name window
+        assert_eq!(
+            recomp_candidates(720, 3.0, 259),
+            (237..=245).collect::<Vec<u32>>()
+        );
+        // half-tick rounding: 15/3 = 5 -> base 6 -> window 2..=10
+        assert_eq!(recomp_candidates(15, 3.0, 259)[0], 2);
+        // past the render's end: empty, the caller skips and counts
+        assert!(recomp_candidates(8490, 3.0, 259).is_empty());
+        // non-positive ticks-per-frame or an empty render: no candidates
+        assert!(recomp_candidates(0, 0.0, 259).is_empty());
+        assert!(recomp_candidates(0, 3.0, 0).is_empty());
+    }
+
+    #[test]
+    fn meta_ticks_per_frame_reads_sibling_meta_toml() {
+        let dir = std::env::temp_dir().join(format!("gd_vmtpf_{}", std::process::id()));
+        let frames = dir.join("frames");
+        std::fs::create_dir_all(&frames).unwrap();
+        std::fs::write(
+            dir.join("meta.toml"),
+            "fps = 10\ntick_rate = 30\nstage = \"640x320\"\n",
+        )
+        .unwrap();
+        assert_eq!(meta_ticks_per_frame(&frames), 3.0);
+        // stated-but-non-positive values fail loudly (0.0 -> no candidates)
+        std::fs::write(dir.join("meta.toml"), "fps = 0\ntick_rate = 30\n").unwrap();
+        assert_eq!(meta_ticks_per_frame(&frames), 0.0);
+        // absent meta.toml everywhere: the documented demo default (a
+        // fresh dir, since the parent lookup would find dir/meta.toml)
+        let bare = std::env::temp_dir().join(format!("gd_vmtpf_bare_{}", std::process::id()));
+        std::fs::create_dir_all(&bare).unwrap();
+        assert_eq!(meta_ticks_per_frame(&bare), 3.0);
+        let _ = std::fs::remove_dir_all(&bare);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

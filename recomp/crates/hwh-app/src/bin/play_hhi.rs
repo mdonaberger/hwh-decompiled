@@ -13,6 +13,7 @@
 //! RENDER_CLAMP_TICK — the frozen diff window (1689 pairs).
 //!
 //! Usage: cargo run -p hwh-app --bin play_hhi -- <play.hhi> <session_dir> [--fps N]
+//!       [--capture-start-frame N] [--render-clamp-tick N]
 
 use hwh_assets::pngenc;
 use hwh_hhi::parse;
@@ -35,6 +36,11 @@ const CAPTURE_START_FRAME: i64 = 396;
 /// has been captured (paras beyond it are the verse-repeat act, outside the
 /// measured window).
 const RENDER_CLAMP_TICK: u64 = 1688;
+/// Both constants are the FROZEN bioclass defaults; plays measured against
+/// a different capture epoch or a longer window override them on the CLI
+/// (demo wave 2: `--capture-start-frame 0` — the demo LUT is click-anchored,
+/// `playback_start_s` 0, tick = round(s·30); `--render-clamp-tick 8490` —
+/// the last demo-vm-capture manifest tick).
 
 /// One golden caption segment (durations.json), converted to absolute
 /// golden ticks at parse time.
@@ -42,8 +48,12 @@ struct LutSegment {
     text: String,
     start_tick: i64,
     /// `end: null` (the display freeze / video end) clamps to
-    /// RENDER_CLAMP_TICK per the ticket.
+    /// the render clamp (RENDER_CLAMP_TICK or `--render-clamp-tick`) per
+    /// the ticket.
     end_tick: i64,
+    /// Optional golden-measured page-flip ticks (durations.json `flips`,
+    /// absolute, ascending; Δ3 binding). Empty → proportional paging.
+    flips: Vec<i64>,
 }
 
 fn main() {
@@ -55,6 +65,20 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(10);
+    // Tick-epoch overrides (see CAPTURE_START_FRAME / RENDER_CLAMP_TICK):
+    // absent flags = the frozen bioclass procedure, byte-identical.
+    let capture_start_frame: i64 = args
+        .iter()
+        .position(|a| a == "--capture-start-frame")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(CAPTURE_START_FRAME);
+    let render_clamp_tick: u64 = args
+        .iter()
+        .position(|a| a == "--render-clamp-tick")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(RENDER_CLAMP_TICK);
     // Duration LUT (TICKET-33d): the golden capture's durations.json —
     // `{ play, playback_start_s, segments: [{text,start,end,dur} × 15]
     // (VIDEO seconds), notes }`. Parsed std-only (parse_durations_json
@@ -82,7 +106,7 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .map(|p| {
             let src = std::fs::read_to_string(p).expect("read lut");
-            parse_durations_json(&src)
+            parse_durations_json(&src, capture_start_frame, render_clamp_tick)
                 .unwrap_or_else(|| panic!("parse durations.json: {p}"))
         })
         .unwrap_or_default();
@@ -237,7 +261,8 @@ fn main() {
     // captions paginate per golden segment; the per-actor speak state spans
     // first-segment start → last-segment end (select_actor_art's key).
     // Unbound paras keep the pre-33d heuristic walk. The walk stops once
-    // RENDER_CLAMP_TICK is captured (the frozen diff window).
+    // RENDER_CLAMP_TICK is captured (the frozen diff window; the
+    // --render-clamp-tick override moves it for longer captures).
     let words = |t: &str| t.split_whitespace().count() as u64;
     let frames_every = TICKS_PER_SEC / frame_fps.max(1);
     let mut frames: Vec<Vec<u8>> = Vec::new();
@@ -286,20 +311,23 @@ fn main() {
                     segs.iter()
                         .filter(|&&i| lut[i].end_tick > lut[i].start_tick)
                         .flat_map(|&i| {
-                            // A chop split page holds until the NEXT LUT
-                            // segment's onset (the engine flips directly
-                            // between pages — pixel-verified, no blank gap);
-                            // single-span segments keep the LUT window
-                            // byte-exact (paginate_segment).
+                            // A page holds until the NEXT segment's first
+                            // page visually appears — its golden flip when
+                            // the segment carries flips, else the LUT onset
+                            // (the engine flips directly between pages,
+                            // pixel-verified, no blank gap). The timing
+                            // ticks stay on the LUT window; flips ride the
+                            // display channel only (paginate_segment).
                             let next_start = lut
                                 .get(i + 1)
-                                .filter(|n| n.start_tick > lut[i].end_tick)
-                                .map(|n| n.start_tick);
+                                .map(next_page_onset)
+                                .filter(|&n| n > lut[i].end_tick);
                             paginate_segment(
                                 &lut[i].text,
                                 lut[i].start_tick,
                                 lut[i].end_tick,
                                 next_start,
+                                &lut[i].flips,
                             )
                         })
                         .collect::<Vec<_>>(),
@@ -339,7 +367,7 @@ fn main() {
                 // dispatch its actions at that tick (so op-5 sounds land at
                 // the cue's golden position in the mixdown).
                 let start = pages[0].start_tick;
-                if !advance_capped(&mut player, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                if !advance_capped(&mut player, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                     timeline_stopped = true;
                     break;
                 }
@@ -385,7 +413,7 @@ fn main() {
                 let span = speeches.len() - 1;
                 dispatch_actions(&mut player, &scene, ai, pi, Some(&pages));
                 for page in &pages {
-                    if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                    if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -430,7 +458,7 @@ fn main() {
                     let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
                     let ticks = heuristic * TICKS_PER_SEC as u64 / 1000;
                     let target = player.tick + ticks;
-                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -453,7 +481,7 @@ fn main() {
                 } else {
                     // pure stage direction: 6 ticks settle
                     let target = player.tick + 6;
-                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink) {
+                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -467,7 +495,7 @@ fn main() {
     }
     if timeline_stopped {
         player.log(&format!(
-            "timeline clamp: stopped after golden tick {RENDER_CLAMP_TICK} (frozen window)"
+            "timeline clamp: stopped after golden tick {render_clamp_tick} (frozen window)"
         ));
     }
 
@@ -485,7 +513,7 @@ fn main() {
     meta.push_str(&format!("fps = \"{frame_fps}\"\n"));
     meta.push_str(&format!("ticks = \"{}\"\n", player.tick));
     meta.push_str("tick_rate = \"30\"\n");
-    meta.push_str("stage = \"640x320\"\n");
+    meta.push_str(&format!("stage = \"{}x{}\"\n", STAGE_W, STAGE_H));
     std::fs::write(out.join("meta.toml"), meta).unwrap();
     // events.jsonl (ticket 003 §3): structured envelopes — op events keep
     // their exact Player::log template text as msg with the event tag =
@@ -606,29 +634,46 @@ fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]
     }
 }
 
-/// VIDEO seconds → absolute golden tick: `g = round(s·30) − 396`
-/// (TICKET-33d validated: seg 0 start 13.23s → tick 1; golden tick g ↔
-/// capture frame p0(g+396).jpg).
-fn sec_to_tick(s: f64) -> i64 {
-    (s * TICKS_PER_SEC as f64).round() as i64 - CAPTURE_START_FRAME
+/// VIDEO seconds → absolute golden tick: `g = round(s·30) − capture_start`
+/// (TICKET-33d validated: bioclass seg 0 start 13.23s → tick 1; golden tick
+/// g ↔ capture frame p0(g+capture_start).jpg). `capture_start` is
+/// CAPTURE_START_FRAME or the `--capture-start-frame` override.
+fn sec_to_tick(s: f64, capture_start: i64) -> i64 {
+    (s * TICKS_PER_SEC as f64).round() as i64 - capture_start
 }
 
 /// Parse the golden capture's durations.json (std-only; the file is the
 /// dumper's stable, pretty-printed schema):
 /// `{ "play": ..., "playback_start_s": 13.23, "segments":
-///   [{ "text": String, "start": num, "end": num|null, "dur": num|null }, …],
-///   "notes": [...] }`. Only `segments` is read; unknown fields are ignored.
-/// `end: null` (the display freeze / video end) clamps to RENDER_CLAMP_TICK.
-fn parse_durations_json(src: &str) -> Option<Vec<LutSegment>> {
+///   [{ "text": String, "start": num, "end": num|null, "dur": num|null,
+///      "flips": [tick, …]|absent }, …],
+///   "notes": [...] }`. Only `segments` is read; unknown fields are
+/// ignored. Ticks anchor at `capture_start_frame` (CAPTURE_START_FRAME or
+/// the `--capture-start-frame` override; demo passes 0 — its LUT is
+/// click-anchored). `end: null` (the display freeze / video end) clamps to
+/// `render_clamp_tick` (RENDER_CLAMP_TICK or `--render-clamp-tick`).
+/// Optional integer `flips` are absolute golden page-flip ticks (Δ3
+/// binding; absent/empty → proportional paging).
+fn parse_durations_json(
+    src: &str,
+    capture_start_frame: i64,
+    render_clamp_tick: u64,
+) -> Option<Vec<LutSegment>> {
     let mut out = Vec::new();
     for obj in json_array_of_objects(src, "segments")? {
         let text = json_string_field(obj, "text")?;
         let start = json_num_field(obj, "start")?;
         let end_tick = match json_num_field(obj, "end") {
-            Some(e) => sec_to_tick(e),
-            None => RENDER_CLAMP_TICK as i64,
+            Some(e) => sec_to_tick(e, capture_start_frame),
+            None => render_clamp_tick as i64,
         };
-        out.push(LutSegment { text, start_tick: sec_to_tick(start), end_tick });
+        let flips = json_num_array_field(obj, "flips").unwrap_or_default();
+        out.push(LutSegment {
+            text,
+            start_tick: sec_to_tick(start, capture_start_frame),
+            end_tick,
+            flips,
+        });
     }
     Some(out)
 }
@@ -681,6 +726,14 @@ fn bind_para_segments(para_text: &str, segs: &[LutSegment], used: &mut [bool]) -
     out
 }
 
+/// Flip-aware chain law: the tick the NEXT segment's first page visually
+/// appears — its golden flip when the segment carries flips, else its LUT
+/// onset (the engine flips directly between pages, pixel-verified, no
+/// blank gap).
+fn next_page_onset(next: &LutSegment) -> i64 {
+    next.flips.first().copied().unwrap_or(next.start_tick)
+}
+
 /// Caption pagination law (run 20261011-1403 ticket 003): the engine
 /// displays ONE PAGE PER CHOPPED SPEECH SPAN — `FUN_1158_39be` applies
 /// WordReplace then chops the para text (`FUN_1158_3c10`, 76-byte span
@@ -692,23 +745,41 @@ fn bind_para_segments(para_text: &str, segs: &[LutSegment], used: &mut [bool]) -
 /// 1308, 1-tick caption-band ink scan; the recomp held one 113-char page
 /// through the 62-frame window).
 ///
-/// Match-mode binding policy (documented): chop the segment text; a
-/// single span keeps the LUT window byte-exact; multiple spans tile the
-/// segment's speech window `[start, next_segment.start)` contiguously,
-/// boundaries placed proportionally by span byte length, round-half-up.
-/// The engine's true sub-segment pacer is the speech audio stream
-/// (`FUN_1158_02ea` token classification) — no text law reproduces it
-/// exactly; char-proportional lands within the established 1–3-tick
+/// Golden flip binding (Δ3 mechanism, 2026-10-12): a segment MAY carry
+/// `"flips": [tick, …]` (absolute golden ticks, ascending, one per page
+/// boundary) and its pages then DISPLAY on those golden-measured flips
+/// (`CaptionPage::flip_window`, consumed by `Caption::page_at`) while
+/// every timing consumer (speak windows, PCM gating, stop_speech,
+/// state-fire drain, events) stays on the segment-window ticks — events
+/// never move. The checked-in LUT carries NO flips: the measured flips
+/// 1171/1308/1370 (↔ recomp-proportional 1172/1305/1372) render exactly
+/// when bound, but goldendiff's ±4-frame best-match pairing absorbs the
+/// 1–3-tick flip phase (per-frame MAEs byte-identical bound vs not;
+/// baseline mean unchanged at 7.9396), so the data stays out and the
+/// proportional law below is the ACTIVE path. Clamp law: flips may sit
+/// outside the LUT window `[start_tick, end_tick]` (1171 < 1172,
+/// 1370 > 1369) — paging keeps them verbatim, timing stays on the
+/// segment window.
+///
+/// Match-mode binding policy (fallback, documented): chop the segment
+/// text; a single span keeps the LUT window byte-exact; multiple spans
+/// tile the segment's speech window `[start, next_segment.start)`
+/// contiguously, boundaries placed proportionally by span byte length,
+/// round-half-up. The engine's true sub-segment pacer is the speech audio
+/// stream (`FUN_1158_02ea` token classification) — no text law reproduces
+/// it exactly; char-proportional lands within the established 1–3-tick
 /// capture-quantization band of every measured flip (golden 1171/1308/
-/// 1370 ↔ recomp 1172/1305/1372). `next_start` (the next LUT segment's
-/// onset, when it follows this segment) anchors the window end because
-/// the transcriber's `end` is that onset minus the quantization while
-/// the golden never blanks between pages.
+/// 1370 ↔ recomp 1172/1305/1372). `next_start` (the next segment's visual
+/// onset — its golden flip when it carries flips, else its LUT onset,
+/// `next_page_onset`) anchors the window end because the transcriber's
+/// `end` is that onset minus the quantization while the golden never
+/// blanks between pages.
 fn paginate_segment(
     text: &str,
     start_tick: i64,
     end_tick: i64,
     next_start: Option<i64>,
+    flips: &[i64],
 ) -> Vec<CaptionPage> {
     let spans = chop(text.as_bytes(), MAX_SPAN);
     // A positive window is required to place split boundaries; without one
@@ -717,11 +788,14 @@ fn paginate_segment(
     let can_split =
         spans.len() > 1 && (next_start.is_some_and(|n| n > end_tick) || end_tick > start_tick);
     if !can_split {
-        return vec![CaptionPage {
+        let mut pages = vec![CaptionPage {
             text: text.to_string(),
             start_tick: start_tick.max(0) as u64,
             end_tick: end_tick.max(0) as u64,
+            flip_window: None,
         }];
+        attach_flip_windows(&mut pages, flips);
+        return pages;
     }
     let window_end = next_start.filter(|&n| n > end_tick).unwrap_or(end_tick);
     let start = start_tick.max(0);
@@ -743,18 +817,38 @@ fn paginate_segment(
             text: String::from_utf8_lossy(&bytes[*s..*e]).trim().to_string(),
             start_tick: prev as u64,
             end_tick: b,
+            flip_window: None,
         });
         prev = b as i64;
     }
+    attach_flip_windows(&mut pages, flips);
     pages
+}
+
+/// Δ3 flip binding: when the segment carries one golden flip tick per page
+/// boundary (`flips.len() == pages + 1`), each page DISPLAYS on its
+/// golden-measured flip pair. The timing fields (`start_tick`/`end_tick`)
+/// keep the proportional/LUT values — speak windows, PCM gating, stop,
+/// state-fire drain, and events read those and never move (clamp law:
+/// flips may fall outside `[start_tick, end_tick]`; paging keeps them
+/// verbatim, timing stays on the segment window). Any other flips shape
+/// (absent, empty, wrong arity) leaves the pages untouched — byte-identical
+/// to the pre-binding proportional behavior.
+fn attach_flip_windows(pages: &mut [CaptionPage], flips: &[i64]) {
+    if flips.len() != pages.len() + 1 {
+        return;
+    }
+    for (k, page) in pages.iter_mut().enumerate() {
+        page.flip_window = Some((flips[k].max(0) as u64, flips[k + 1].max(0) as u64));
+    }
 }
 
 /// Advance the player to `target_tick`, capturing the frame at each due tick
 /// (the frozen procedure: with --fps 30 every tick is due; frame k ↔ golden
 /// tick k−1 ↔ p0(395+k).jpg). Each advanced tick also polls the TTS engine
 /// (ticket 002: the tick body's thing+0x6e queue drain + done-byte poll).
-/// Returns false once the frozen window is exhausted (tick >
-/// RENDER_CLAMP_TICK) — the caller stops the walk.
+/// Returns false once the render clamp is exhausted (tick >
+/// `clamp_tick`) — the caller stops the walk.
 fn advance_capped(
     player: &mut Player,
     target_tick: u64,
@@ -763,9 +857,10 @@ fn advance_capped(
     frame_events: &mut Vec<(u64, usize)>,
     tts: &mut hwh_host::speech::SpeechEngine,
     tts_sink: &mut dyn hwh_host::speech::SpeechSink,
+    clamp_tick: u64,
 ) -> bool {
     while player.tick < target_tick {
-        if player.tick > RENDER_CLAMP_TICK {
+        if player.tick > clamp_tick {
             return false;
         }
         if player.tick % frames_every as u64 == 0 {
@@ -1098,6 +1193,40 @@ fn json_num_field(obj: &str, key: &str) -> Option<f64> {
     num.parse().ok()
 }
 
+/// The integer array bound to `key` inside an object substring (the
+/// dumper's `flips` schema); a missing key or `null` yields None — the
+/// caller treats that as "no flips".
+fn json_num_array_field(obj: &str, key: &str) -> Option<Vec<i64>> {
+    let raw = json_value_after(obj, key)?.trim_start();
+    if raw.starts_with('n') {
+        return None; // null
+    }
+    let bytes = raw.as_bytes();
+    if bytes.first() != Some(&b'[') {
+        return None;
+    }
+    let mut out = Vec::new();
+    let mut i = 1; // past '['
+    while i < bytes.len() {
+        match bytes[i] {
+            b' ' | b'\t' | b'\r' | b'\n' | b',' => i += 1,
+            b']' => break,
+            _ => {
+                let num: String = raw[i..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_digit() || matches!(c, '-' | '+'))
+                    .collect();
+                if num.is_empty() {
+                    return None;
+                }
+                out.push(num.parse().ok()?);
+                i += num.len();
+            }
+        }
+    }
+    Some(out)
+}
+
 /// The raw value text bound to `key` (after the colon, untrimmed).
 fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
     let kpos = obj.find(&format!("\"{key}\""))?;
@@ -1109,9 +1238,9 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bind_para_segments, first_words, json_escape, measured_fire_page, norm_text,
-        paginate_segment, parse_durations_json, render_events_jsonl, sec_to_tick, LutSegment,
-        RENDER_CLAMP_TICK, SpeechSpan,
+        bind_para_segments, first_words, json_escape, measured_fire_page, next_page_onset,
+        norm_text, paginate_segment, parse_durations_json, render_events_jsonl, sec_to_tick,
+        LutSegment, CAPTURE_START_FRAME, RENDER_CLAMP_TICK, SpeechSpan,
     };
     use hwh_hhi::parse;
     use hwh_host::player::CaptionPage;
@@ -1126,14 +1255,23 @@ mod tests {
 
     #[test]
     fn video_seconds_convert_to_golden_ticks() {
-        // TICKET-33d validated points: g = round(s·30) − 396.
-        assert_eq!(sec_to_tick(13.23), 1, "seg 0 start");
-        assert_eq!(sec_to_tick(16.97), 113, "seg 0 end");
-        assert_eq!(sec_to_tick(45.5), 969, "Gary onset (director-verified ≈969)");
-        assert_eq!(sec_to_tick(50.63), 1123, "Susan onset");
-        assert_eq!(sec_to_tick(64.43), 1537, "Stella onset");
-        assert_eq!(sec_to_tick(68.9), 1671, "seg 13 start");
-        assert_eq!(sec_to_tick(72.57), 1781, "seg 14 start (beyond the clamp)");
+        // TICKET-33d validated points: g = round(s·30) − anchor (frozen
+        // bioclass anchor 396).
+        assert_eq!(sec_to_tick(13.23, CAPTURE_START_FRAME), 1, "seg 0 start");
+        assert_eq!(sec_to_tick(16.97, CAPTURE_START_FRAME), 113, "seg 0 end");
+        assert_eq!(
+            sec_to_tick(45.5, CAPTURE_START_FRAME),
+            969,
+            "Gary onset (director-verified ≈969)"
+        );
+        assert_eq!(sec_to_tick(50.63, CAPTURE_START_FRAME), 1123, "Susan onset");
+        assert_eq!(sec_to_tick(64.43, CAPTURE_START_FRAME), 1537, "Stella onset");
+        assert_eq!(sec_to_tick(68.9, CAPTURE_START_FRAME), 1671, "seg 13 start");
+        assert_eq!(
+            sec_to_tick(72.57, CAPTURE_START_FRAME),
+            1781,
+            "seg 14 start (beyond the clamp)"
+        );
     }
 
     #[test]
@@ -1143,7 +1281,8 @@ mod tests {
                 .join("golden/macos9/sessions/original-bioclass/durations.json"),
         )
         .unwrap();
-        let segs = parse_durations_json(&src).expect("parses");
+        let segs =
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).expect("parses");
         assert_eq!(segs.len(), 15);
         assert_eq!(segs[0].text, "Today was the day that Susan had been dreading all year.");
         assert_eq!(segs[0].start_tick, 1);
@@ -1161,6 +1300,40 @@ mod tests {
         assert!(segs[14].start_tick > segs[14].end_tick, "empty page in-window");
     }
 
+    #[test]
+    fn demo_lut_binds_click_anchored_ticks() {
+        // Demo wave 2: the demo LUT is click-anchored (`playback_start_s` 0),
+        // so the anchor override is 0 — seg 0 start 10.5 s → tick 315, seg 19
+        // (last text segment) end 153.5 s → 4605. Under the frozen bioclass
+        // anchor the same LUT goes negative — the override is what makes it
+        // usable at all. No demo segment carries `end: null`, so the clamp
+        // override only matters for the walk; the null-end clamp is exercised
+        // on the bioclass LUT below.
+        let src = std::fs::read_to_string(
+            repo_root().join("golden/macos9/sessions/demo-original/durations.json"),
+        )
+        .unwrap();
+        let segs = parse_durations_json(&src, 0, 8490).expect("parses");
+        assert_eq!(segs.len(), 21);
+        assert_eq!(segs[0].start_tick, 315);
+        assert_eq!(segs[19].end_tick, 4605);
+        assert_eq!(segs[20].text, "", "the trailing 157–160.5 s page has no text");
+        assert!(
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap()[0]
+                .start_tick
+                < 0,
+            "click-anchored LUT needs the anchor override"
+        );
+        let bio = std::fs::read_to_string(
+            repo_root().join("golden/macos9/sessions/original-bioclass/durations.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            parse_durations_json(&bio, CAPTURE_START_FRAME, 8490).unwrap()[14].end_tick,
+            8490,
+            "the clamp override moves the null-end clamp"
+        );
+    }
     /// Bind the compiled bioclass paras against the real golden LUT — the
     /// acceptance table: speak-op → bound segments → tick spans.
     #[test]
@@ -1173,7 +1346,8 @@ mod tests {
                 .join("golden/macos9/sessions/original-bioclass/durations.json"),
         )
         .unwrap();
-        let lut = parse_durations_json(&src).unwrap();
+        let lut =
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap();
 
         let mut used = vec![false; lut.len()];
         let mut bound = 0usize;
@@ -1217,7 +1391,7 @@ mod tests {
         let segs = |texts: &[&str]| -> Vec<LutSegment> {
             texts
                 .iter()
-                .map(|&t| LutSegment { text: t.into(), start_tick: 1, end_tick: 100 })
+                .map(|&t| LutSegment { text: t.into(), start_tick: 1, end_tick: 100, flips: Vec::new() })
                 .collect()
         };
         let lut = segs(&["So Susan,", "are you ready to cut up Mr. Froggie?"]);
@@ -1235,9 +1409,9 @@ mod tests {
         // Narrator shape: anchor prefixes the para, later segments sit
         // mid-para (containment, not prefix).
         let lut = vec![
-            LutSegment { text: "Today was the day".into(), start_tick: 1, end_tick: 10 },
-            LutSegment { text: "However,".into(), start_tick: 10, end_tick: 20 },
-            LutSegment { text: "not in the para".into(), start_tick: 20, end_tick: 30 },
+            LutSegment { text: "Today was the day".into(), start_tick: 1, end_tick: 10, flips: Vec::new() },
+            LutSegment { text: "However,".into(), start_tick: 10, end_tick: 20, flips: Vec::new() },
+            LutSegment { text: "not in the para".into(), start_tick: 20, end_tick: 30, flips: Vec::new() },
         ];
         let mut used = vec![false; lut.len()];
         assert_eq!(
@@ -1270,16 +1444,23 @@ mod tests {
                 .join("golden/macos9/sessions/original-bioclass/durations.json"),
         )
         .unwrap();
-        let lut = parse_durations_json(&src).unwrap();
+        let lut =
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap();
         let paginated = |lo: usize, hi: usize| -> Vec<CaptionPage> {
             (lo..=hi)
                 .filter(|&i| lut[i].end_tick > lut[i].start_tick)
                 .flat_map(|i| {
                     let next_start = lut
                         .get(i + 1)
-                        .filter(|n| n.start_tick > lut[i].end_tick)
-                        .map(|n| n.start_tick);
-                    paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next_start)
+                        .map(next_page_onset)
+                        .filter(|&n| n > lut[i].end_tick);
+                    paginate_segment(
+                        &lut[i].text,
+                        lut[i].start_tick,
+                        lut[i].end_tick,
+                        next_start,
+                        &lut[i].flips,
+                    )
                 })
                 .collect()
         };
@@ -1310,30 +1491,85 @@ mod tests {
                 .join("golden/macos9/sessions/original-bioclass/durations.json"),
         )
         .unwrap();
-        let lut = parse_durations_json(&src).unwrap();
+        let lut =
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap();
         let next = |i: usize| -> Option<i64> {
             lut.get(i + 1)
-                .filter(|n| n.start_tick > lut[i].end_tick)
-                .map(|n| n.start_tick)
+                .map(next_page_onset)
+                .filter(|&n| n > lut[i].end_tick)
         };
-        // Single-span segments: byte-exact LUT windows.
+        // Single-span segments: byte-exact LUT windows — the flips never
+        // retouch them (seg 9 keeps its own LUT end 1170; the golden 1171
+        // flip follows it directly, and 1170 < 1171 so the previous page
+        // cannot shadow the flip).
         for i in [0usize, 2, 4, 7, 9, 11, 12] {
-            let p = paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next(i));
+            let p = paginate_segment(
+                &lut[i].text,
+                lut[i].start_tick,
+                lut[i].end_tick,
+                next(i),
+                &lut[i].flips,
+            );
             assert_eq!(p.len(), 1, "seg {i} chops 1:1");
             assert_eq!(p[0].start_tick, lut[i].start_tick.max(0) as u64);
             assert_eq!(p[0].end_tick, lut[i].end_tick.max(0) as u64);
             assert_eq!(p[0].text, lut[i].text);
+            assert_eq!(p[0].flip_window, None, "seg {i} carries no flips");
         }
-        // The split: seg 10 → [1172,1305) + [1305,1372), span texts.
-        let p = paginate_segment(&lut[10].text, lut[10].start_tick, lut[10].end_tick, next(10));
+        // The split (no flips bound): seg 10 → [1172,1305) + [1305,1372),
+        // proportional, no flip windows — the checked-in LUT stays on the
+        // pure timing channel (events, speak windows, fires all ride it).
+        let p = paginate_segment(
+            &lut[10].text,
+            lut[10].start_tick,
+            lut[10].end_tick,
+            next(10),
+            &lut[10].flips,
+        );
         assert_eq!(p.len(), 2);
         assert_eq!((p[0].start_tick, p[0].end_tick), (1172, 1305));
+        assert_eq!(p[0].flip_window, None);
         assert_eq!(
             p[0].text,
             "Not only do I think its wrong to kill these innocent animals just so I can"
         );
         assert_eq!((p[1].start_tick, p[1].end_tick), (1305, 1372));
+        assert_eq!(p[1].flip_window, None);
         assert_eq!(p[1].text, "get a real-live look at their insides,");
+        // Flip binding, exercised SYNTHETICALLY (the checked-in
+        // durations.json carries no flips — goldendiff's ±4-frame
+        // best-match pairing is flip-phase-blind, so the data stays out;
+        // see the pagination-law doc): one flip tick per page boundary
+        // overlays display-only golden flip windows on the SAME timing
+        // windows; events still ride start_tick/end_tick. Wrong arity is
+        // rejected — pages fall back untouched.
+        let seg10f = LutSegment {
+            text: lut[10].text.clone(),
+            start_tick: lut[10].start_tick,
+            end_tick: lut[10].end_tick,
+            flips: vec![1171, 1308, 1370],
+        };
+        assert_eq!(next_page_onset(&seg10f), 1171, "chain onset = the first golden flip");
+        let pf = paginate_segment(
+            &seg10f.text,
+            seg10f.start_tick,
+            seg10f.end_tick,
+            next(10),
+            &seg10f.flips,
+        );
+        assert_eq!((pf[0].start_tick, pf[0].end_tick), (1172, 1305));
+        assert_eq!(pf[0].flip_window, Some((1171, 1308)));
+        assert_eq!((pf[1].start_tick, pf[1].end_tick), (1305, 1372));
+        assert_eq!(pf[1].flip_window, Some((1308, 1370)));
+        let pw = paginate_segment(
+            &seg10f.text,
+            seg10f.start_tick,
+            seg10f.end_tick,
+            next(10),
+            &seg10f.flips[..2],
+        );
+        assert_eq!(pw[0].flip_window, None, "wrong flips arity: proportional fallback");
+        assert_eq!(pw[1].flip_window, None);
         // Whole-LUT census: 15 segments → 15 pages from the 14 in-window
         // ones (clamped-empty seg 14 is filtered upstream, end <= start):
         // 13 single-span + seg 10's two.
@@ -1343,20 +1579,26 @@ mod tests {
             if lut[i].end_tick <= lut[i].start_tick {
                 continue;
             }
-            let ps = paginate_segment(&lut[i].text, lut[i].start_tick, lut[i].end_tick, next(i));
+            let ps = paginate_segment(
+                &lut[i].text,
+                lut[i].start_tick,
+                lut[i].end_tick,
+                next(i),
+                &lut[i].flips,
+            );
             pages += ps.len();
             splits += (ps.len() > 1) as usize;
         }
         assert_eq!((pages, splits), (15, 1));
         // No next segment / non-following next segment: the window closes
         // at the LUT end (no invented extension past the segment).
-        let tail = paginate_segment("word ".repeat(20).trim(), 100, 200, Some(150));
+        let tail = paginate_segment("word ".repeat(20).trim(), 100, 200, Some(150), &[]);
         assert_eq!(tail.len(), 2, "99 chars still split, window falls back");
         assert_eq!((tail[0].start_tick, tail[0].end_tick), (100, 176));
         assert_eq!((tail[1].start_tick, tail[1].end_tick), (176, 200));
         // A clamped-empty segment (start past end) with no following onset
         // cannot tile: single page, exactly as bound.
-        let clamped = paginate_segment("word ".repeat(20).trim(), 1781, 1688, None);
+        let clamped = paginate_segment("word ".repeat(20).trim(), 1781, 1688, None, &[]);
         assert_eq!(clamped.len(), 1);
         assert_eq!((clamped[0].start_tick, clamped[0].end_tick), (1781, 1688));
     }

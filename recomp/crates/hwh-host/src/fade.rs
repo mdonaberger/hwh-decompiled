@@ -7,14 +7,21 @@
 //!   * `FUN_1028_155f` — "fade in": drives a scriptmode host call and
 //!     rebuilds the speech wave headers (`0x776f6853` = "Show",
 //!     `0x444e5553` = "SUND") via the vtable at `DAT_11c0_4f0c+0x4fc`.
-//!   * `FUN_1028_15fe` — "fade out": calls `FUN_10f8_064a(w, h)` with the
-//!     scene's stored dimensions (`DAT_11c0_4f48/0x4f4a`) — a full-frame
-//!     present/copy through the offscreen-buffer blit.
-//! So the visible "fade" is a host-level screen operation (the Mac's
-//! `FadeToBlack`/transition toolbox call in `FUN_10f8_064a`), driven by
-//! scene state — NOT per-palette-entry lerp. We model it as an opaque
-//! transition token; the palette is untouched, which matches the raw
-//! (no clut mutation anywhere in seg 1028).
+//!   * `FUN_1028_15fe` — "fade out": loads the element-container far
+//!     pointer at scene+0xa/+0xc and calls `FUN_10f8_064a` with it
+//!     (main16_raw.c:9272; the caller at 15474 passes the scene far ptr
+//!     `DAT_11c0_4f48/0x4f4a`). `064a` (18579-18606) is NOT a full-frame
+//!     present/copy: it sweeps the scene's FIVE element lists
+//!     (`FUN_10f8_1aab` from container+0x17, indices 0..4) and clears each
+//!     element target's +0x14 byte (`*(*(elt+0x16)+0x14) = 0`, 18600-18602)
+//!     — the `FUN_1060_0563` facing byte, i.e. fade-out resets the whole
+//!     cast to initial facing. 064a itself performs no blit; the host-level
+//!     visual (a Mac `FadeToBlack`-style toolbox transition) lives outside
+//!     this call.
+//! So the modeled surface is the begin stamp (0x6e) plus the scene-wide
+//! facing-clear sweep — NOT per-palette-entry lerp. We model it as an
+//! opaque transition token; the palette is untouched, which matches the
+//! raw (no clut mutation anywhere in seg 1028).
 
 /// Transition state byte stamped by `FUN_1028_14fa` (0x6e = 'n').
 pub const TRANSITION_BEGIN_STATE: u16 = 0x6e;
@@ -37,8 +44,11 @@ impl Default for Transition {
     }
 }
 
-/// Scene dims passed to FUN_10f8_064a at fade-out (decomp globals
-/// `DAT_11c0_4f48/0x4f4a`; theater is 640x455 guest px — see player).
+/// The two words `FUN_1028_15fe` loads from the scene record and passes to
+/// `FUN_10f8_064a` (main16_raw.c:9272) — NOT dimensions: the call chain
+/// treats the pair as a far pointer (offset/segment) to the scene's
+/// element container, the five lists 064a sweeps. The headless model keeps
+/// a 2×u16 carrier; the `w`/`h` field names are legacy from the misread.
 #[derive(Clone, Copy, Debug)]
 pub struct FadeOutDims {
     pub w: u16,
@@ -46,9 +56,10 @@ pub struct FadeOutDims {
 }
 
 /// Record of a transition dispatch — the headless equivalent of the host
-/// call + full-frame present the original performs. Because the original
-/// delegates the visual to the OS (no palette mutation), a bit-perfect
-/// recomp reproduces the CALL SEQUENCE, not pixel-level fade frames.
+/// call plus the scene-wide facing-clear sweep the original performs
+/// (FUN_10f8_064a). Because the original delegates the visual to the OS
+/// (no palette mutation), a bit-perfect recomp reproduces the CALL
+/// SEQUENCE, not pixel-level fade frames.
 #[derive(Clone, Debug)]
 pub struct TransitionEvent {
     pub transition: Transition,

@@ -67,9 +67,11 @@ pub struct StageActor {
     /// True while this actor's own speech span is active (slices 33c/33e:
     /// the art timeline keys on the speaker, not the caption).
     pub speaking: bool,
-    /// Flips at the FIRST own speech span and never resets (33e): drives
-    /// the mirror rule — bodies 15/16 mirror for the whole timeline,
-    /// Stella 20 flips at her own speech start.
+    /// Ever-spoke latch: set at the first own speak op, never reset.
+    /// Feeds ONLY the post-speech family fallback (select_actor_art falls
+    /// back to shot_pose once spoken). The facing/mirror law moved to
+    /// `speaking` (2026-10-12 flip-back: FUN_1170_1b03 33045 +
+    /// teardown FUN_11a8_085d 35953 un-flip token+0x14 at speech end).
     pub has_spoken: bool,
     /// First para latches the 33c talk-family heuristic; 33e RESETS it on
     /// every speak span (see `set_speak_state`).
@@ -92,6 +94,15 @@ pub struct CaptionPage {
     pub text: String,
     pub start_tick: u64,
     pub end_tick: u64,
+    /// Visual flip override (Δ3 golden-flip LUT binding): when set, the
+    /// page DISPLAYS during `[flip_window.0, flip_window.1)` — the golden
+    /// capture's own measured page-flip ticks — while `start_tick`/
+    /// `end_tick` stay the segment-window timing channel that speak
+    /// windows, PCM gating, stop, state-fire drain, and events read (so
+    /// events never move). Flips may sit outside the LUT window; the
+    /// clamp law keeps them verbatim for paging only. `None` (no flips)
+    /// displays `[start_tick, end_tick)` exactly as before.
+    pub flip_window: Option<(u64, u64)>,
 }
 
 /// A caption currently displayed: one speak op's page sequence (speech text
@@ -102,13 +113,82 @@ pub struct Caption {
 }
 
 impl Caption {
-    /// The page text on screen at `tick`, if any (first span containing it).
+    /// The page text on screen at `tick`, if any (first span containing
+    /// it; a page with a golden flip window displays on its flip ticks,
+    /// which may reach outside its LUT timing window).
     pub fn page_at(&self, tick: u64) -> Option<&str> {
         self.pages
             .iter()
-            .find(|p| p.start_tick <= tick && tick < p.end_tick)
+            .find(|p| match p.flip_window {
+                Some((lo, hi)) => lo <= tick && tick < hi,
+                None => p.start_tick <= tick && tick < p.end_tick,
+            })
             .map(|p| p.text.as_str())
     }
+}
+/// The compositor-record kind — the word FUN_1188_0e6e writes into the
+/// record's +0x14 slot (via FUN_1178_1d80, main16_raw.c:33564-33577: the
+/// old kind shifts to +0x16 before the write — every call, no equality
+/// guard).
+///
+/// TRIGGER LAW (relocation-xref-verified across all of MAIN16.DLL,
+/// `tools/xref_0e6e.py`; NE segment table @ file 0xd0, target1 1-based,
+/// calibrated on the decomp-visible 1098 block 15471-15474). The applier
+/// FUN_1188_0e6e has exactly 8 far-call sites, kinds read off the `push`
+/// immediates:
+///   * 1098:0946 `push 1` — fresh play-open (the decomp-visible block:
+///     FUN_1148_3502 narrator erase → applier → FUN_1160_02ca →
+///     FUN_1028_15fe, 15471-15474);
+///   * 1098:0c9f `push 2` / 1098:0e6d `push 2` — restart/resume
+///     play-open variants (same 4-call block, kind 2);
+///   * 10e0:0f33 `push 2` — guarded on the speech record
+///     `DAT_11c0_2c8c != 0`, tears it down via FUN_1170_0a91 first;
+///   * 10e0:136c `push 3` — theater-idle handler;
+///   * 10e0:15f7 `push 1` / 10e0:1638 `push 1` — preceded by
+///     FUN_1170_1aa7(DAT_11c0_2c8c, 1/0);
+///   * 11a8:0bf6 `push 2` — the speech-start method: FUN_1060_0563
+///     mirror set @0x0b95, FUN_1158:2046 @0x0bef, then the applier.
+/// (The 10e0/11a8 sites sit in method ranges Ghidra did not emit into
+/// main16_raw.c; the immediates above come from MAIN16.DLL directly.)
+///
+/// PAINTED ARMS (applier order, 33741-33767):
+///   * 1078 face slot — show FUN_1078_08b1 (12545-12558) fires FUN_1078_0698
+///     when kind != 2 (talk overlay ON, slot+0x3e = 1, art id 1 ×3,
+///     12483-12508); hide FUN_1078_08e1 (12562-12576) fires FUN_1078_0758
+///     when kind == 2 (idle ids 0x3bb/0x3bc/0x3bd, slot+0x3e = 0,
+///     12515-12540).
+///   * 1018 text slot — show FUN_1018_2790 (7909-7922) fires FUN_1018_1c8c
+///     when kind == 3, the lobby hint ("Click on the Theater button and
+///     t…", 7594-7605); hide FUN_1018_27c0 (7926-7949) treats 1/2.
+///   * 11a8 slot — hide FUN_11a8_0c60 (35981-35992) fires the
+///     FUN_11a8_085d speech teardown when kind == 3.
+///   * (1120/10e0/1170 sprite families and slot object internals are not
+///   modeled by this renderer; enumerated in PROGRESS row FUN_1188_0e6e.)
+///
+/// Kind labels are derived from those arms: kind 2 = a character token is
+/// speaking (face overlay hides, +0x3e latches off); kind 1 =
+/// narrator-side (face overlay talks, +0x3e latches on); kind 3 = theater
+/// idle (lobby hint text shows).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CompositorKind {
+    /// kind 1 — narrator-side mode: 1078 overlay ON via FUN_1078_0698.
+    Narrator = 1,
+    /// kind 2 — character speech: 1078 overlay OFF via FUN_1078_0758;
+    /// fired by the speech-start method (11a8:0bf6) and the restart
+    /// play-opens.
+    CharacterSpeech = 2,
+    /// kind 3 — theater idle: 1018 lobby hint via FUN_1018_1c8c; entering
+    /// it runs the FUN_11a8_085d teardown (11a8:0c60).
+    Idle = 3,
+}
+
+/// The ported compositor record's kind state (+0x14 kind, +0x16
+/// prev-kind). `None` until the first apply — the play-open and seg-10e0
+/// theater handlers have no recomp entry points yet.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct CompositorState {
+    pub kind: Option<CompositorKind>,
+    pub prev_kind: Option<CompositorKind>,
 }
 
 /// SLICE 33e ART RULE (asm-proven driver mechanism, TICKET-33e-RE —
@@ -130,15 +210,25 @@ impl Caption {
 /// at ~997). Mood NEVER drives art directly — it rides along with the
 /// op-2 fire only.
 ///
-/// Mirror / frame: bodies 15/16 (Susan/Gary) render frame 52 (the
-/// pre-mirrored twins) the whole timeline; other rosters (Stella 20) start
-/// unmirrored (frame 02) and flip at their own-speech span start
-/// (`has_spoken`, set by `set_speak_state` — the op-7 speaker-focus
-/// analog, golden ~1516→1537). No runtime flip: frames 51-99 are
-/// pre-mirrored resources.
+/// Mirror / frame: faces are FUN_1060_0563's token+0x14 byte, driven by the
+/// speech poll chain FUN_1018_2150 (kind==1) → FUN_1170_18f9 slot loop →
+/// FUN_1170_1b03: getter `FUN_1060_05f0`==0 → `0563(token,1)` at the own
+/// speech start (main16_raw.c:33040), else param_4≠0 → `0563(token,0)`
+/// flip-BACK at the own speech end (33045); the speech teardown
+/// FUN_11a8_085d also resets `0563(+0x9a,0)` (35953), and the fade-out sweep
+/// FUN_10f8_064a clears +0x14 scene-wide (18601). The mirrored window is
+/// therefore exactly the own-speak span — recomp keys it on `speaking`
+/// (set by `set_speak_state`, cleared by `speak_stop`). Bodies 15/16
+/// (Susan/Gary) stay the instrument-derived exception: they render the
+/// pre-mirrored twins (frame 52) the whole timeline because their
+/// initial-facing values are stack-garbled in the decomp (1060:1c97).
+/// Frames 51-99 are pre-mirrored resources — the runtime "flip" is
+/// twin-id selection, matching 0563's +0xe/+0x10 repaint selector.
 ///
 /// Head overlay: Stella (body 20) draws base_id+2 ({20}{1}{04} listening,
 /// {20}{1}{54}/{20}{3}{54} mirrored) composited at the same top-left.
+///
+///
 ///
 /// op-1 never appears here: it is RECORDED ONLY (`fn pose` stores a.pose)
 /// and per 33e-RE NEVER becomes a job (op-1 is absent from every pending
@@ -161,7 +251,7 @@ pub fn select_actor_art(
     } else {
         1 // listening, never spoken
     };
-    let mirrored = matches!(a.body, 15 | 16) || a.has_spoken;
+    let mirrored = matches!(a.body, 15 | 16) || a.speaking; // 0563 facing window = own speech (see doc above)
     let frame: u32 = if mirrored { 52 } else { 2 };
     let base = Player::sprite_id(lib, a.body, family, frame)
         .or_else(|| Player::sprite_id(lib, a.body, 1, frame)) // family missing: listening art, same mirror
@@ -210,6 +300,12 @@ pub struct Player<'a> {
     pub events: Vec<(u64, String)>,
     /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
     pub pending_state_ops: Vec<PendingStateOp>,
+    /// FUN_1188_0e6e compositor record (ported): kind +0x14 / prev-kind
+    /// +0x16 (FUN_1178_1d80 shift, 33564-33577). Driven at
+    /// character-speech onset via `set_speak_state` (the 11a8:0b95→0bfe
+    /// method order); `kind` stays None until the first apply because the
+    /// play-open and seg-10e0 theater handlers have no recomp entry points.
+    pub compositor: CompositorState,
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -352,6 +448,7 @@ impl<'a> Player<'a> {
             mix: Vec::new(),
             events: Vec::new(),
             pending_state_ops: Vec::new(),
+            compositor: CompositorState::default(),
         }
     }
 
@@ -465,6 +562,23 @@ impl<'a> Player<'a> {
             }
         }
         self.log(&format!("sound_play {id}"));
+        // Stage-backdrop law (hwh_logic::shot module docs): a scene
+        // ambience sound (SCNE band, id = 1500+scene) switches the
+        // backdrop to the scene's Im08 family (FUN_10f0_04c1,
+        // main16_raw.c:18492). Plain sfx (<1500) never touches the stage.
+        if let Some(scene_id) = hwh_logic::shot::scene_sound_scene(i32::from(id)) {
+            if self.bg_id.is_some() && self.bg_override {
+                self.log(&format!("scene sound {id} (bg override active)"));
+                return;
+            }
+            let base = hwh_logic::shot::scne_bg_family(scene_id) as i16;
+            if self.lib.resource(b"Im08", base).is_some() {
+                self.set_bg_id(base);
+                self.log(&format!("bg Im08 {base} (scene sound {id})"));
+            } else {
+                self.log(&format!("scene sound {id}: no Im08 family {base}"));
+            }
+        }
     }
 
     /// Set the scene background by Im08 id, refresh the spot registry and
@@ -891,29 +1005,88 @@ impl<'a> Player<'a> {
         self.set_speak_state(char_id);
     }
 
+    /// Apply a compositor kind — FUN_1188_0e6e (main16_raw.c:33733-33770),
+    /// verbatim order:
+    ///   1. FUN_1178_1d80(rec, kind): prev(+0x16) ← kind(+0x14);
+    ///      kind(+0x14) ← kind (33564-33577; unconditional — the shift
+    ///      runs even when the kind repeats).
+    ///   2. FUN_1190_03fc() — END-batch tick API (33740).
+    ///   3. Six show painters (33741-33752) then six hide painters
+    ///      (33753-33764), each (slot_lo, slot_hi, kind). Recomp-visible
+    ///      arms: 1078 face (kind 2 hides the talk overlay, +0x3e=0, via
+    ///      0758/08e1; any other kind shows it, +0x3e=1, via 0698/08b1),
+    ///      1018 text (kind 3 shows the lobby hint via 1c8c/2790), 11a8
+    ///      slot (kind 3 runs the 085d teardown via 0c60). The recomp has
+    ///      no narrator-face object and no lobby state, so those arms are
+    ///      carried by the already-landed per-token law instead:
+    ///      `set_speak_state`/`speak_stop` own the 0563 mirror window and
+    ///      the caption band stays tick-gated by `Caption::page_at`
+    ///      (rendered from the speech record's text, the engine's
+    ///      FUN_1018_1eb6 path — NOT the 2790 hint arm).
+    ///   4. prev(+0x16) == 1 → FUN_1148_3502(rec+8) — the narrator-erase
+    ///      leg (33765-33767; erases the narrator token's text). The
+    ///      recomp caption is replaced wholesale at each speak op, so
+    ///      this leg is logged only.
+    ///   5. FUN_1138_1f09(rec+8) — unconditional (33768); logged only.
+    ///
+    /// Caller law: the engine fires the applier at 8 sites (see
+    /// `CompositorKind`); the one this port reaches from playback ops is
+    /// 11a8:0bf6 — the speech-start method, whose 0563 mirror leg is
+    /// `set_speak_state`'s actor loop, so the applier runs AFTER it
+    /// (`set_speak_state` ends with this call). Play-open (1098:0946
+    /// kind 1, 15472) and the seg-10e0 theater handlers (kinds 1/2/3)
+    /// have no recomp entry points yet — `apply_compositor_kind` is the
+    /// public hook they will route through.
+    pub fn apply_compositor_kind(&mut self, kind: CompositorKind) {
+        // FUN_1178_1d80 (33564-33577): the +0x16/+0x14 shift, always.
+        self.compositor.prev_kind = self.compositor.kind;
+        self.compositor.kind = Some(kind);
+        // 1190_03fc (33740) + the 12 painter calls (33741-33764) have no
+        // recomp-side slot objects; the observable arms are carried by the
+        // paths documented above.
+        self.log(&format!("compositor_apply {kind:?} prev {:?}", self.compositor.prev_kind));
+        // prev == 1 → FUN_1148_3502 narrator erase (33765-33767).
+        if self.compositor.prev_kind == Some(CompositorKind::Narrator) {
+            self.log("compositor_narrator_erase (FUN_1148_3502, 33765-33767)");
+        }
+        // FUN_1138_1f09 — unconditional (33768).
+        self.log("compositor_refresh (FUN_1138_1f09, 33768)");
+    }
+
     /// Per-actor speak state (slices 33c/33e): the art timeline keys on
-    /// "this actor's own speech" — the mirror rule (`has_spoken`) and the
-    /// op-driven talk family. Mirrors the caption lifecycle: set on the
-    /// speak op's charId, cleared when the caption clears (speak_stop) or
-    /// when the NEXT speak op fires.
+    /// "this actor's own speech" — the mirror rule and the op-driven talk
+    /// family. Mirrors the caption lifecycle: set on the speak op's
+    /// charId, cleared when the caption clears (speak_stop) or when the
+    /// NEXT speak op fires.
     ///
     /// SLICE 33e: each new speak span also RESETS every actor's
     /// talk_family — the engine's scene-wide pose state is per-para (the
     /// fired op effect does not survive into the next para: golden reverts
     /// Gary's pointing 16352 to 16252 exactly when Susan's para starts at
-    /// 1123). And the speaker's `has_spoken` flips HERE (not at first
-    /// render): the op-7 speaker-focus analog — Stella's mirror flip
-    /// (02→52) happens at her speech start (~1537), before any pose op.
+    /// 1123).
+    ///
+    /// MIRROR LAW (2026-10-12): `speaking` IS the FUN_1060_0563 facing
+    /// window. Flip-to-mirrored happens HERE, at the own speech start —
+    /// FUN_1170_1b03: getter FUN_1060_05f0(token+0x14)==0 → 0563(token,1)
+    /// (main16_raw.c:33040; Stella's 02→52 at ~1537, the op-7 focus
+    /// analog, before any pose op). The flip-BACK lands in speak_stop
+    /// (33045 param_4≠0 → 0563(token,0); teardown 11a8_085d 35953).
+    /// `has_spoken` stays a never-reset latch feeding only the
+    /// post-speech family fallback (shot_pose).
     fn set_speak_state(&mut self, char_id: i32) {
         for a in &mut self.actors {
             let mine = a.char_id == char_id;
-            a.speaking = mine;
+            a.speaking = mine; // 0563(+0x14, 1) for the speaker — mirror window opens (1b03 33040)
             a.talk_family = None;
             if mine {
                 a.first_para = !a.has_spoken;
                 a.has_spoken = true;
             }
         }
+        // The compositor kind fires here, in engine order: the speech-start
+        // method runs the 0563 mirror set (11a8:0b95 = this loop's
+        // `speaking` leg) before the applier (11a8:0bf6, kind 2).
+        self.apply_compositor_kind(CompositorKind::CharacterSpeech);
     }
 }
 
@@ -968,7 +1141,8 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("sound_volume {resource_id} {volume}"));
     }
     fn shot(&mut self, fields: &[i32]) {
-        for (slot, x, y, pose, mood, z) in hwh_logic::shot::shot_placements(fields) {
+        let placed = hwh_logic::shot::shot_placements(fields);
+        for (slot, x, y, pose, mood, z) in placed.iter().copied() {
             if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
                 a.x = x;
                 a.y = y;
@@ -980,34 +1154,37 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 self.log(&format!("place slot {slot} at scene ({x},{y}) z={z}"));
             }
         }
-        if self.bg_id.is_some() && self.bg_override {
-            self.log(&format!("shot {fields:?} (bg override active)"));
-            return;
-        }
-        if let Some(scene_id) = hwh_logic::shot::shot_scene_id(fields) {
-            let family = hwh_logic::shot::scne_bg_family(scene_id);
-            let base = family as i16;
-            if self.lib.resource(b"Im08", base).is_some() {
+        // FIELD 0 IS THE SHOT'S SCENE KEY: the stage cuts to SCNE
+        // feature+24 (Im08 family scene*10); a feature with no scene
+        // (68 -> 92) CLEARS the stage — VM-proven, see
+        // hwh_logic::shot module docs. The bg_override pin (--bg) rides
+        // play_snd only; a shot cut to the pinned scene re-sets the same
+        // backdrop, so pinned renders stay byte-identical.
+        if let Some(id) = hwh_logic::shot::shot_feature_id(fields) {
+            let scene = hwh_logic::shot::shot_scene(id);
+            let scene = i16::try_from(scene).unwrap_or(i16::MAX);
+            // The SCNE table is the scene inventory: a feature with no
+            // SCNE (68 -> 92) clears the stage. MAIN.RF's Im08 9xx are
+            // prop sprites — never test the backdrop family for scene
+            // existence (that bug loaded a 25x35 prop as the backdrop).
+            if self.lib.resource(b"SCNE", scene).is_some() {
+                let base = hwh_logic::shot::scne_bg_family(i32::from(scene));
+                let base = i16::try_from(base).unwrap_or(i16::MAX);
                 self.set_bg_id(base);
-                self.log(&format!("shot scene {scene_id} -> bg Im08 {base}"));
+                self.log(&format!(
+                    "shot feature {id} ({} placed): bg Im08 {base}",
+                    placed.len()
+                ));
             } else {
-                let mut found = None;
-                for cand in [base, base + 1, base + 2, base + 3] {
-                    if let Some((_, data)) = self.lib.lookup(b"Im08", cand) {
-                        if let Some(img) = hwh_assets::im08::decode(data) {
-                            if img.height == 250 {
-                                found = Some(cand);
-                                break;
-                            }
-                        }
-                    }
-                }
-                if let Some(id) = found {
-                    self.set_bg_id(id);
-                    self.log(&format!("shot scene {scene_id} -> bg Im08 {id} (family scan)"));
-                } else {
-                    self.log(&format!("shot scene {scene_id}: no bg in family {family}"));
-                }
+                self.bg_id = None;
+                self.bg = None;
+                self.spots = None;
+                self.fg_overlay = None;
+                self.fg_scene_pos = None;
+                self.log(&format!(
+                    "shot feature {id} ({} placed): no SCNE {scene} — stage cleared",
+                    placed.len()
+                ));
             }
         } else {
             self.log("shot <no fields>");
@@ -1027,14 +1204,29 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 text: text.to_string(),
                 start_tick: self.tick,
                 end_tick: u64::MAX,
+                flip_window: None,
             }],
         });
         self.set_speak_state(char_id);
     }
+    /// Speech end — the FLIP-BACK law (2026-10-12): the speech poll chain
+    /// FUN_1018_2150 → FUN_1170_18f9 → FUN_1170_1b03 un-mirrors the
+    /// ended speaker when the end-flag is set (getter != 0 → 0563(token,0),
+    /// main16_raw.c:33045), and the teardown FUN_11a8_085d resets
+    /// 0563(+0x9a,0) (35953). Clearing `speaking` here closes the 0563
+    /// facing window that select_actor_art keys on; `has_spoken` (family
+    /// latch) survives — a different token field.
+    ///
+    /// COMPOSITOR (wave-4): deliberately no `apply_compositor_kind` here —
+    /// the relocation table has NO applier firing at speech end. The
+    /// engine's post-speech teardown legs (FUN_1018_2150 poll kind arms,
+    /// FUN_11a8_085d 35953) act on the per-token mirror state this method
+    /// already clears, and the seg-10e0 kind-2 site (10e0:0f33) fires only
+    /// from theater handlers with no recomp entry point.
     fn speak_stop(&mut self, char_id: i32) {
         self.caption = None;
         for a in &mut self.actors {
-            a.speaking = false;
+            a.speaking = false; // 0563(+0x14, 0) flip-back for the ended speaker (1b03 33045 / 085d 35953)
             a.first_para = false;
         }
         self.log(&format!("speak_stop {char_id}"));
@@ -1046,7 +1238,7 @@ mod tests {
     use super::{Caption, CaptionPage};
 
     fn page(text: &str, start: u64, end: u64) -> CaptionPage {
-        CaptionPage { text: text.to_string(), start_tick: start, end_tick: end }
+        CaptionPage { text: text.to_string(), start_tick: start, end_tick: end, flip_window: None }
     }
 
     #[test]
@@ -1324,6 +1516,105 @@ mod tests {
         assert!(
             band_has(&|i| i != p.caption_color && i != p.black_idx),
             "backdrop beam must show around the caption ink (band not black)"
+        );
+    }
+
+    // ---- FUN_1188_0e6e compositor kind machine (wave-4 Compositor lane)
+
+    use super::{CompositorKind, CompositorState, StageActor};
+    use hwh_logic::dispatch::HostDispatch as _;
+
+    fn actor(char_id: i32) -> StageActor {
+        StageActor {
+            char_id,
+            body: 15,
+            x: 0,
+            y: 0,
+            z: 0,
+            visible: true,
+            pose: 0,
+            shot_pose: 1,
+            mood: 0,
+            speaking: false,
+            has_spoken: false,
+            first_para: false,
+            talk_family: None,
+        }
+    }
+
+    #[test]
+    fn compositor_shift_matches_fun_1178_1d80() {
+        let mut p = test_player();
+        assert_eq!(p.compositor, CompositorState::default());
+        p.apply_compositor_kind(CompositorKind::Idle);
+        assert_eq!(p.compositor.kind, Some(CompositorKind::Idle));
+        assert_eq!(p.compositor.prev_kind, None);
+        // FUN_1178_1d80 (33564-33577) runs on EVERY applier call — 33739
+        // calls it with no equality guard, so a repeated kind still moves
+        // +0x14 → +0x16.
+        p.apply_compositor_kind(CompositorKind::Idle);
+        assert_eq!(p.compositor.prev_kind, Some(CompositorKind::Idle));
+        p.apply_compositor_kind(CompositorKind::Narrator);
+        assert_eq!(p.compositor.kind, Some(CompositorKind::Narrator));
+        assert_eq!(p.compositor.prev_kind, Some(CompositorKind::Idle));
+    }
+
+    #[test]
+    fn compositor_prev_narrator_runs_the_33765_erase_leg() {
+        let mut p = test_player();
+        p.apply_compositor_kind(CompositorKind::Narrator);
+        p.apply_compositor_kind(CompositorKind::CharacterSpeech);
+        assert!(
+            p.events.iter().any(|(_, m)| m.starts_with("compositor_narrator_erase")),
+            "prev == 1 must run the FUN_1148_3502 leg (33765-33767)"
+        );
+        // Fresh record / prev != 1: the 33765 guard skips the erase leg.
+        let mut q = test_player();
+        q.apply_compositor_kind(CompositorKind::Idle);
+        q.apply_compositor_kind(CompositorKind::CharacterSpeech);
+        assert!(!q.events.iter().any(|(_, m)| m.contains("narrator_erase")));
+    }
+
+    #[test]
+    fn speak_onset_applies_kind_2_after_the_mirror_leg() {
+        let mut p = test_player();
+        p.actors.push(actor(7));
+        p.speak_start(7, "Testing, testing.");
+        assert_eq!(p.compositor.kind, Some(CompositorKind::CharacterSpeech));
+        assert!(p.actors[0].speaking, "0563 mirror leg opens with the speech");
+        // Engine order (11a8:0b95 → 0bfe): the 0563/speaking leg first,
+        // the applier after.
+        let idx_speak = p.events.iter().position(|(_, m)| m.starts_with("speak_start")).unwrap();
+        let idx_apply = p.events.iter().position(|(_, m)| m.starts_with("compositor_apply")).unwrap();
+        assert!(idx_speak < idx_apply);
+        // speak_pages routes through the same set_speak_state funnel.
+        let mut q = test_player();
+        q.actors.push(actor(9));
+        q.speak_pages(9, &[super::CaptionPage {
+            text: "a".into(),
+            start_tick: 10,
+            end_tick: 20,
+            flip_window: None,
+        }]);
+        assert_eq!(q.compositor.kind, Some(CompositorKind::CharacterSpeech));
+    }
+
+    #[test]
+    fn speak_stop_touches_no_compositor_state() {
+        // No applier firing exists at speech end in the relocation table;
+        // the compositor record keeps its kind while the per-token law
+        // (speaking/first_para) clears.
+        let mut p = test_player();
+        p.actors.push(actor(7));
+        p.speak_start(7, "Testing.");
+        let applies_before = p.events.iter().filter(|(_, m)| m.starts_with("compositor_apply")).count();
+        p.speak_stop(7);
+        assert_eq!(p.compositor.kind, Some(CompositorKind::CharacterSpeech));
+        assert!(!p.actors[0].speaking);
+        assert_eq!(
+            p.events.iter().filter(|(_, m)| m.starts_with("compositor_apply")).count(),
+            applies_before,
+            "speak_stop must not fire the applier"
         );
     }
 }
