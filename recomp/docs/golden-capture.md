@@ -738,3 +738,55 @@ Flow notes (reusable):
   panels + star cell + wide panel, no arrows) — the 902/903 family lives
   in the editor UI, not the theater well (structural ID only).
 
+### Caption ink law: golden ink at >140 is chain luma, not renderer boldness (2026-10-12, wave 11)
+
+Wave-10 L4 left demo caption ink at G 625 vs R 751 px (+20.2%, same extents,
+tick 3990) and named a threshold sweep as the candidate text.rs lever,
+gated on bioclass staying byte-identical and demo improving. Wave 11
+measured the same L4 ink law (mid 640x455 display luma, >140, scan rows
+300..340 cols 70..570) on BOTH goldens, after replicating every gate row
+exactly: demo WAVE-10 pins 3242/3990/4590/4620 at delta 0.0000, bioclass
+perframe rows g453/g872/g2066 at delta 0.0000 with identical argmin render
+indices. Bioclass pairing law for reuse: goldendifd frame-list rows are
+(golden list index, render list index, mae); golden index g <-> tick g-396
+(golden file = tick+397), and the +/-4 slide in render indices is render
+files [tick-3, tick+5].
+
+**Render ink is bolder than golden on both plays, by an amount that tracks
+chain harshness — bioclass R/G 1.433..1.883 (mean 1.711) across 14 caption
+pages (ticks 57..1584; pages 15/16 sit past the render clamp at tick 1688),
+demo R/G 1.174..1.411 (mean 1.251) across 8 deep-static manifest ticks
+(3030..4755; 3990 reproduces L4 at 1.202).** The golden side explains it:
+bioclass VM ink lands at luma 140..169 (5454 px) with a 100..139 halo of
+4644 px, only 248 px above 170 and none above 200; demo VM ink spreads
+140..229 with a 2356 px halo; the render's caption is a flat binary palette
+color (all ink in 170..199, zero sub-threshold pixels). A fixed >140
+threshold therefore reads the SAME engine captions differently per chain —
+bioclass G collapses 5454 -> 248 -> 0 across thresholds 140/170/200 while R
+stays 9457/9457/0 — and the bioclass golden stroke run p90 (1.5 px vs the
+render's 3.2) shows the 2.8x downsample halving apparent stroke width.
+Demo run p90 is 3.1 on BOTH sides: same glyph geometry, so no different
+face/size is hiding in the demo captions.
+
+**The renderer has no boldness law to remove: a Python replica of
+text.rs draw_text/draw_glyph** (pen law x+((pen+8)>>4), carved i16 advance
+table, centering (640-w)/2, y0=311) **blits every displayed bioclass page
+string onto the actual render ink mask at IoU 1.000 (14/14 measurable
+pages, exact per-pixel equality)**. And the threshold lever is
+mathematically dead: the deployed font.bin coverage is binary (13,500 px,
+zero non-binary bytes), draw_glyph consumes coverage only through
+`cov > threshold`, so blits at thresholds 128/160/192/254 are
+byte-identical on all 16 pages and 255 renders nothing. No landing can
+make demo improve; text.rs, player.rs and golden/baselines stay untouched.
+
+Verdict for the record: none of the three pre-drawn branches — the correct
+statement is that **the caption ink ratio is a golden-side capture-chain
+luma artifact of the frozen >140 display-luma threshold, not a renderer
+property.** Metric warning going forward: golden caption ink sits on the
+steepest luma slope of the threshold (bioclass ink luma 140..169), so any
+caption-ink conclusion must quote threshold sensitivity or use a
+chain-invariant ink measure.
+
+Files: `tools/ink_law.py` (rerunnable; gates abort on drift),
+`recomp/target/ink-law/` (`ink_law.json` full tables + histograms + run
+stats + threshold A/B, `ink_law_run.txt`), this subsection.

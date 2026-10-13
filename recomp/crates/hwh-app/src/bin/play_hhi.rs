@@ -17,8 +17,9 @@
 
 use hwh_assets::pngenc;
 use hwh_hhi::parse;
-use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
+use hwh_host::fade::{fade_level_at, Transition, TransitionPlayer};
 use hwh_logic::dispatch::HostDispatch;
+use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
 use hwh_logic::dispatcher::{ParaHooks, dispatch_para};
 use hwh_logic::speech::{chop, MAX_SPAN};
 use hwh_logic::state_ops::StateOpKind;
@@ -41,6 +42,15 @@ const RENDER_CLAMP_TICK: u64 = 1688;
 /// (demo wave 2: `--capture-start-frame 0` — the demo LUT is click-anchored,
 /// `playback_start_s` 0, tick = round(s·30); `--render-clamp-tick 8490` —
 /// the last demo-vm-capture manifest tick).
+
+/// Op-14 transition ramp width (wave 12): the .hhi op carries no
+/// duration argument (armed payload = the record words, main16_raw.c
+/// :28353-28382) and the ORIGINAL's fade length was host-paced (the Mac
+/// toolbox transition lives outside the modeled calls — fade.rs module
+/// header), so the headless playback pins a fixed half-second ramp
+/// (15 engine ticks). Visible at the default 10 fps capture, and it
+/// keeps the fire ticks decode-exact.
+const FADE_RAMP_TICKS: u64 = 15;
 
 /// One golden caption segment (durations.json), converted to absolute
 /// golden ticks at parse time.
@@ -345,6 +355,10 @@ fn main() {
         println!("  unbound: {u}");
     }
 
+    // Op-14 wiring (wave 12): the seg-1028 transition channel, decoded
+    // in hwh-host fade.rs and consumed by the frame pass below.
+    let mut fades = FadeWiring::default();
+
     let mut timeline_stopped = false;
     for (ai, act) in scene.acts.iter().enumerate() {
         if timeline_stopped {
@@ -437,6 +451,7 @@ fn main() {
                     } else {
                         Some(&mut deferred_stage)
                     },
+                    &mut fades,
                 );
                 for page in &pages {
                     if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
@@ -478,14 +493,16 @@ fn main() {
                         timeline_stopped = true;
                         break;
                     }
-                    apply_action(&mut player, cmd);
+                    if !dispatch_fade_op(&mut fades, &mut player, cmd) {
+                        apply_action(&mut player, cmd);
+                    }
                 }
             } else {
                 // FALLBACK (pre-33d) PATH: dispatch now, whole-para caption,
                 // heuristic hold. Also covers textless speaker handoffs.
                 // No bound pages: state ops keep the immediate behavior
                 // (SLICE 33e contract — no golden boundaries to arm).
-                dispatch_actions(&mut player, &scene, ai, pi, None, None);
+                dispatch_actions(&mut player, &scene, ai, pi, None, None, &mut fades);
                 if let Some(cid) = cid {
                     if text.trim().is_empty() {
                         continue;
@@ -554,6 +571,20 @@ fn main() {
         ));
     }
 
+    // Op-14 fade windows (wave 12): scale each captured frame's palette
+    // colors by the transition level at its tick (frame_events is 1:1
+    // with frames — advance_capped pushes the pair together). Plays
+    // without op-14 (bioclass, demo) skip the pass entirely, so their
+    // frames stay byte-identical.
+    if !fades.fires.is_empty() {
+        for (px, &(tick, _)) in frames.iter_mut().zip(frame_events.iter()) {
+            let level = fade_level_at(&fades.fires, tick, FADE_RAMP_TICKS);
+            if level < 1.0 {
+                apply_fade_level(px, &player.pal, level);
+            }
+        }
+    }
+
     // ── Write session
     let out = Path::new(&out_dir);
     std::fs::create_dir_all(out.join("frames")).unwrap();
@@ -610,6 +641,93 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
         Command::Unknown { opcode, args } => {
             player.log(&format!("unknown-op {opcode} {args:?}"));
         }
+    }
+}
+
+/// The op-14 transition channel's headless wiring (wave 12): the
+/// seg-1028 transitions (fade.rs decode) consumed by the playback. `tp`
+/// is the TransitionPlayer call record; `fires` is the (tick,
+/// transition) schedule the frame pass consumes via
+/// [`fade_level_at`].
+#[derive(Default)]
+struct FadeWiring {
+    tp: TransitionPlayer,
+    fires: Vec<(u64, Transition)>,
+}
+
+/// Pure decode of the op-14 payload (`<< 14 sel dir >>`, still a
+/// `Command::Unknown` until the hwh-hhi op table grows the variant —
+/// parse dependency noted in PROGRESS 2026-10-12). sel 1 is the only
+/// value the corpus carries (the armed record is scene-scoped,
+/// main16_raw.c:28353-28382); dir 0 = fade-out, 1 = fade-in (philned
+/// narrative: `<< 14 1 0 >>` beams the character out before the
+/// narrator's "Two hours pass." time-skip, `<< 14 1 1 >>` opens the
+/// return line). Any other sel/dir/arity falls through to the
+/// unknown-op log.
+fn decode_fade_op(action: &hwh_hhi::Command) -> Option<(Transition, &'static str)> {
+    let hwh_hhi::Command::Unknown { opcode: 14, args } = action else {
+        return None;
+    };
+    match args.as_slice() {
+        [1, 0] => Some((Transition::FadeOut, "fade-out 1 0")),
+        [1, 1] => Some((Transition::FadeIn, "fade-in 1 1")),
+        _ => None,
+    }
+}
+
+/// Record + log one decoded op-14 at the player's current tick. The
+/// engine parks the record in the armed slot (scene+0x2c) for the next
+/// write drain; headlessly that collapses to the dispatch tick — the
+/// same contract as op-2/op-4 without bound pages (SLICE 33e). Returns
+/// true when consumed.
+fn dispatch_fade_op(
+    fades: &mut FadeWiring,
+    player: &mut Player,
+    action: &hwh_hhi::Command,
+) -> bool {
+    let Some((transition, msg)) = decode_fade_op(action) else {
+        return false;
+    };
+    let tick = player.tick;
+    if transition == Transition::FadeOut {
+        // The 15fe dims pair carries the scene's stored extent; headless
+        // that is the stage.
+        fades.tp.fade_out(STAGE_W as u16, STAGE_H as u16);
+    } else {
+        fades.tp.fade_in();
+    }
+    fades.fires.push((tick, transition));
+    player.log(msg);
+    true
+}
+
+/// Scale one captured frame by `level` (RGB), re-quantized to the
+/// nearest surviving palette entry — strict `<` keeps the lowest index
+/// on ties (the `nearest_palette_index` law). Pixels are palette
+/// indices, so a per-frame 256-entry LUT does the mapping once (the
+/// `build_blend_lut270` pattern).
+fn apply_fade_level(px: &mut [u8], pal: &hwh_assets::Palette256, level: f32) {
+    let mut lut = [0u8; 256];
+    for (i, c) in pal.iter().enumerate() {
+        let r = (f32::from(c.r) * level).round() as i32;
+        let g = (f32::from(c.g) * level).round() as i32;
+        let b = (f32::from(c.b) * level).round() as i32;
+        let mut best = 0usize;
+        let mut best_d = i32::MAX;
+        for (j, t) in pal.iter().enumerate() {
+            let dr = r - i32::from(t.r);
+            let dg = g - i32::from(t.g);
+            let db = b - i32::from(t.b);
+            let d = dr * dr + dg * dg + db * db;
+            if d < best_d {
+                best_d = d;
+                best = j;
+            }
+        }
+        lut[i] = best as u8;
+    }
+    for p in px.iter_mut() {
+        *p = lut[*p as usize];
     }
 }
 
@@ -711,23 +829,28 @@ fn dispatch_actions(
     pi: usize,
     sched: Option<&[CaptionPage]>,
     deferred: Option<&mut Vec<DrainEvent>>,
+    fades: &mut FadeWiring,
 ) {
     /// Player seam for [`dispatch_para`]: a gated state op arms into the
     /// pending slots; a stage op defers into the caller's queue (pump
     /// law) and a same-para sound records its drain charge next to
     /// playing at the dispatch tick; every other action issues on the
     /// player right here.
-    struct PlayerHooks<'p, 's, 'd> {
+    struct PlayerHooks<'p, 's, 'd, 'f> {
         player: &'p mut Player<'s>,
         deferred: Option<&'d mut Vec<DrainEvent>>,
+        fades: &'f mut FadeWiring,
     }
 
-    impl ParaHooks for PlayerHooks<'_, '_, '_> {
+    impl ParaHooks for PlayerHooks<'_, '_, '_, '_> {
         fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
             self.player.schedule_state_op(fire_tick, kind, char_id, payload);
         }
 
         fn immediate(&mut self, action: &hwh_hhi::Command) {
+            if dispatch_fade_op(self.fades, self.player, action) {
+                return;
+            }
             if let Some(queue) = self.deferred.as_mut() {
                 if stage_op_defers(action) {
                     queue.push(DrainEvent::Op(action.clone()));
@@ -752,7 +875,11 @@ fn dispatch_actions(
         };
         sched.and_then(|p| measured_fire_page(char_id, op, payload, p))
     };
-    let mut hooks = PlayerHooks { player, deferred };
+    let mut hooks = PlayerHooks {
+        player,
+        deferred,
+        fades,
+    };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
 
@@ -1395,14 +1522,18 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bind_para_segments, first_words, json_escape, measured_fire_page, next_page_onset,
-        norm_text, paginate_segment, parse_durations_json, render_events_jsonl, sec_to_tick,
-        stage_op_defers, trailing_fire_ticks, DrainEvent, LutSegment, CAPTURE_START_FRAME,
-        RENDER_CLAMP_TICK, SpeechSpan,
+        apply_fade_level, bind_para_segments, decode_fade_op, first_words, json_escape,
+        measured_fire_page, next_page_onset, norm_text, paginate_segment, parse_durations_json,
+        render_events_jsonl, sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent,
+        FadeWiring, LutSegment, CAPTURE_START_FRAME, FADE_RAMP_TICKS, RENDER_CLAMP_TICK,
+        SpeechSpan,
     };
     use hwh_hhi::parse;
     use hwh_host::player::CaptionPage;
     use hwh_logic::tokens::SceneToken;
+    use hwh_assets::palette::grayscale_fallback;
+    use hwh_host::fade::{fade_level_at, Transition};
+    use hwh_hhi::Command;
 
     fn repo_root() -> std::path::PathBuf {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1430,6 +1561,123 @@ mod tests {
             1781,
             "seg 14 start (beyond the clamp)"
         );
+    }
+
+    #[test]
+    fn op14_decode_routes_only_the_corpus_forms() {
+        let out = Command::Unknown {
+            opcode: 14,
+            args: vec![1, 0],
+        };
+        assert_eq!(
+            decode_fade_op(&out),
+            Some((Transition::FadeOut, "fade-out 1 0"))
+        );
+        let inn = Command::Unknown {
+            opcode: 14,
+            args: vec![1, 1],
+        };
+        assert_eq!(
+            decode_fade_op(&inn),
+            Some((Transition::FadeIn, "fade-in 1 1"))
+        );
+        for (args, why) in [
+            (vec![2, 0], "sel != 1"),
+            (vec![1, 2], "dir not 0/1"),
+            (vec![1], "short arity"),
+            (vec![1, 0, 0], "long arity"),
+            (vec![], "empty args"),
+        ] {
+            assert_eq!(
+                decode_fade_op(&Command::Unknown { opcode: 14, args }),
+                None,
+                "{why}"
+            );
+        }
+        assert_eq!(
+            decode_fade_op(&Command::Unknown {
+                opcode: 15,
+                args: vec![1, 0]
+            }),
+            None,
+            "other opcodes untouched"
+        );
+        assert_eq!(
+            decode_fade_op(&Command::Pose {
+                char_id: 1,
+                pose: 0
+            }),
+            None,
+            "known ops untouched"
+        );
+    }
+
+    #[test]
+    fn op14_fade_windows_darken_and_restore_frames() {
+        let pal = grayscale_fallback();
+        // FadeOut fires at 10, FadeIn at 30; FADE_RAMP_TICKS=15 → the
+        // capture ticks 15/20 ride the down-ramp (level ⅔ → idx 133,
+        // ⅓ → 67), 25 is the black hold, 50 is restored (the 30-fire
+        // ramp ends at 45; the pass skips level 1.0 — identity).
+        let fires = [(10u64, Transition::FadeOut), (30, Transition::FadeIn)];
+        for (tick, want) in [(15u64, 133u8), (20, 67), (25, 0), (50, 200)] {
+            let level = fade_level_at(&fires, tick, FADE_RAMP_TICKS);
+            let mut px = vec![200u8; 64];
+            if level < 1.0 {
+                apply_fade_level(&mut px, &pal, level);
+            }
+            assert!(px.iter().all(|&p| p == want), "tick {tick}: want {want}");
+        }
+    }
+
+    #[test]
+    fn op14_schedule_lands_through_fade_wiring() {
+        // The philned sequence without the Player seam: 3 fade-outs, then
+        // 3 fade-ins later (corpus: `<< 14 1 0 >>` ×3, `<< 14 1 1 >>` ×3).
+        // The decode drives the TransitionPlayer (fade.rs consumption)
+        // and the fire schedule the frame pass reads.
+        let mut fades = FadeWiring::default();
+        let stream = [
+            (10u64, Command::Unknown { opcode: 14, args: vec![1, 0] }),
+            (12, Command::Unknown { opcode: 14, args: vec![1, 0] }),
+            (14, Command::Unknown { opcode: 14, args: vec![1, 0] }),
+            (80, Command::Unknown { opcode: 14, args: vec![1, 1] }),
+            (82, Command::Unknown { opcode: 14, args: vec![1, 1] }),
+            (84, Command::Unknown { opcode: 14, args: vec![1, 1] }),
+        ];
+        for (tick, action) in stream {
+            let (transition, _) = decode_fade_op(&action).expect("corpus form");
+            if transition == Transition::FadeOut {
+                fades.tp.fade_out(640, 455);
+            } else {
+                fades.tp.fade_in();
+            }
+            fades.fires.push((tick, transition));
+        }
+        assert_eq!(fades.fires.len(), 6);
+        assert_eq!(
+            fades
+                .tp
+                .pending
+                .iter()
+                .map(|e| e.transition)
+                .collect::<Vec<_>>(),
+            vec![
+                Transition::FadeOut,
+                Transition::FadeOut,
+                Transition::FadeOut,
+                Transition::FadeIn,
+                Transition::FadeIn,
+                Transition::FadeIn
+            ]
+        );
+        assert_eq!(fades.tp.current, Transition::FadeIn);
+        // Window law over the real ramp: bright before, black between the
+        // ramp ends, restored after the last fade-in's ramp.
+        assert_eq!(fade_level_at(&fades.fires, 9, FADE_RAMP_TICKS), 1.0);
+        assert_eq!(fade_level_at(&fades.fires, 29, FADE_RAMP_TICKS), 0.0);
+        assert_eq!(fade_level_at(&fades.fires, 79, FADE_RAMP_TICKS), 0.0);
+        assert_eq!(fade_level_at(&fades.fires, 99, FADE_RAMP_TICKS), 1.0);
     }
 
     #[test]

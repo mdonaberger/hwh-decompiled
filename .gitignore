@@ -1,19 +1,523 @@
-.DS_Store
-.claude/
-.omc/
-.ruff_cache
-iso_extract/
-disc contents/
-Hollywood High (1996)(Theatrix)[Mac-PC].iso
+# ------------------------------------------------------------------------------
+# 1. AI, Agent, IDE, Code Helper, and Other Agentic Bullcrap
+# ------------------------------------------------------------------------------
+
+.video_agent/
 AGENTS.md
+.claude/
+claude_desktop_config.json
+claude.config.json
+claude-history/
+claude_artifacts/
+*.claude.*
+.openai/
+openai-cache/
+chatgpt-retrieval-plugin/
+.gpt-engineer/
+.codex/
+assistant_runs/
+thread_cache/
+.cursor/
+.cursorrules.local
+.cursorignore
+.cursorindexing/
+.windsurf/
+.codeium/
+.windsurfrules.local
+.copilot/
+.github/copilot-chat/
+.continue/
+.aider*
+.aider.tags.cache.v*
+.aider.chat.history.md
+.aider.input.history
+.openclaw/
+openclaw-logs/
+openclaw_cache/
+.clawhub/
+.hermes/
+hermes_artifacts/
+hermes_sessions/
+.openhands/
+.opendevin/
+openhands_logs/
+opendevin_workspace/
+.swe-agent/
+swe_bench_logs/
+trajectories/
+trajectory_evals/
+run_evaluation/
+.devin/
+.mentat/
+.plandex/
+.smolagents/
+smolagents_artifacts/
+.autogpt/
+autogpt.json
+auto_gpt_workspace/
+workspace/autogpt/
+.crewai/
+crewai_memory/
+crewai_storage/
+db/crewai/
+.metagpt/
+workspace/metagpt/
+metagpt_logs/
+.langchain/
+.langchain_cache/
+.langsmith/
+langsmith_traces/
+.langgraph/
+.llamaindex/
+llama_index_cache/
+storage/llamaindex/
+.autogen/
+autogen_cache/
+autogen_logs/
+coding/cache/
+chroma_db/
+.chroma/
+.lance/
+lance_db/
+qdrant_storage/
+.qdrant/
+faiss_index/
+*.faiss
+*.pkl
+milvus_data/
+weaviate_data/
+rag_storage/
+vector_store/
+eval_results/
+benchmark_logs/
+benchmark_cache/
+swe_bench_trajectories/
+gaia_logs/
+sandbox_runs/
+agent_traces/
+testbed/
+eval_outputs/
+run_logs/
+agent_memory/
+agent_history/
+agent_workspace/
+agent_artifacts/
+scratchpad/
+tool_calls/
+*.agent.log
+*.prompt.json
+*.run.jsonl
+*.trajectory.json
+prompt_cache/
+tokens_used.json
+.omc/
+.omp/
 .zcode/
-recomp/target/
-golden/
-*.sit
+.crush/
 .mimosa/
 .taskloom/
 .ultrawork/
-.video_agent/
-.zcode/
+
+# ------------------------------------------------------------------------------
+# 2. OS Bullcrap
+# ------------------------------------------------------------------------------
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+
+# Secrets
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+*.kdbx
+secrets/
+credentials.json
+service-account*.json
+
+# VS Code / VSCodium (retain extensions/tasks if desired via negation)
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# JetBrains (IntelliJ, WebStorm, PyCharm, CLion, etc.)
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+# Sublime Text / TextMate
+*.sublime-project
+*.sublime-workspace
+*.tmproj
+*.tmproject
+
+# Vim / Emacs / Helix
+.*.sw[a-p]
+*.swp
+*.swo
+*~
+\#*\#
+.#
+
+# Containers
+
+.vagrant/
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local Kubernetes & Helm
+.helm/
+*.tgz
+charts/*.tgz
+
+# Minikube / Tilt
+.tilt/
+.minikube/
+
+# Docker Local State (Compose overrides often carry host-specific mounts)
+docker-compose.override.yml
+compose.override.yml
+
+# Local lockfile backups & transient npm/yarn states
+yarn-error.log*
+npm-debug.log*
+.pnpm-debug.log*
+.package-lock.json*
+package-lock.json.bak
+
+# Python uv & poetry lock artifacts
+poetry.lock.bak
+uv.lock.bak
+
+# ------------------------------------------------------------------------------
+# 3. Media Files
+# ------------------------------------------------------------------------------
+*.iso
+*.dmg
+*.img
+
+# ------------------------------------------------------------------------------
+# 4. Build Bullcrap
+# ------------------------------------------------------------------------------
+*.o
+*.obj
+*.so
+*.so.*
+*.dylib
+*.dll
+*.a
+*.lib
+*.exe
+*.out
+*.app/
+*.bin
+
+# CMake & Ninja
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CMakeScripts/
+Testing/
+Makefile
+*.ninja
+.ninja_deps
+.ninja_log
+
+# Visual Studio / MSVC / Toolchain Artifacts
+.vs/
+*.suo
+*.user
+*.userosv
+*.sln.docstates
+x64/
+x86/
+ARM/
+ARM64/
+Debug/
+Release/
+x64/Debug/
+x64/Release/
+ipch/
+*.ilk
+*.pdb
+*.exp
+*.idb
+*.tlog
+*.lastcodeanalysissucceeded
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+
+# Distribution & Packaging
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environments & Package Managers
+.env/
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.pdm-build/
+.uv/
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-store/
+
+# Bundlers & Framework Output
+.next/
+out/
+.nuxt/
+.output/
+.svelte-kit/
+dist/
+dist-ssr/
+.parcel-cache/
+.turbo/
+.cache/
+.rollup.cache/
+
+target/
+**/*.rs.bk
+Cargo.lock.bak
+
+bin/
+pkg/
+vendor/
+
+build/
+DerivedData/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcuserstate
+
+# Swift Package Manager
+.build/
+Packages/
+Package.resolved
+
+# CocoaPods & Carthage
+Pods/
+Carthage/Build/
+
+*.class
+*.war
+*.ear
+*.nar
+*.jar
+target/
+.gradle/
+build/
+!src/**/build/
+.bsp/
+.metals/
+.bloop/
+
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.pyre/
+.pytype/
 .ruff_cache/
-videos of plays/
+coverage/
+*.lcov
+.nyc_output/
+.eslintcache
+.stylelintcache
+.tsbuildinfo
+
+# ------------------------------------------------------------------------------
+# 4. Build Bullcrap
+# ------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------
+# 5. Art Bullcrap
+# ------------------------------------------------------------------------------
+
+# Adobe Creative Cloud scratch & autosaves
+*.tmp.ai
+*.tmp.psd
+*.tmp.idml
+Auto-Recover/
+*.autosave
+*.asv
+
+# Blender auto-saves & backups
+*.blend1
+*.blend2
+*.blend@
+
+# Figma / Sketch / Vector tools
+*.sketchcloud
+*.fig.backup
+
+# Font caches & conversion scrap
+*.afm
+*.pfm
+
+# Final Cut Pro / Motion / Premiere caches
+*.fcpbundle/
+*.fcpbundle/*
+*Render Files/
+*Analysis Files/
+*Shared Items/
+.fcpcache/
+Adobe Premiere Pro Video Previews/
+Adobe Premiere Pro Audio Previews/
+
+# Raw capture scratch & waveforms
+*.pek
+*.cfa
+*.ims
+*.wav.tmp
+
+# ------------------------------------------------------------------------------
+# 6. Project Bullcrap
+# ------------------------------------------------------------------------------
+
+# Ghidra project files and lock databases
+*.gpr
+*.rep/
+*.rep/*
+*.lockdb
+
+# IDA Pro database files
+*.idb
+*.i64
+*.nam
+*.til
+*.id0
+*.id1
+*.id2
+
+# Cutter / Radare2
+.cutter/
+*.r2db
+
+
+# PlatformIO / Arduino
+.pio/
+.pioenvs/
+.piolibdeps/
+*.hex
+*.elf
+*.bin
+*.eep
+
+# KiCad / Gerber temp files
+*-save.pro
+*-save.kicad_pcb
+*.kicad_pcb-bak
+*.sch-bak
+fp-info-cache
+*.net
+
+# SDR / Audio IQ raw recordings
+*.iq
+*.raw
+*.sdr
+*.cfile
+
+*.patch
+*.diff
+*.merge
+*.conflict
+*.mine
+*.working
+*.orig
+*.rej
+*.BACKUP.*
+*.BASE.*
+*.LOCAL.*
+*.REMOTE.*
+.git-rewrite/
+
+GeoLite2-City.mmdb
+GeoLite2-Country.mmdb
+*.mmdb
+*.pcap
+*.pcapng
+*.cap
+
+*.sit
+iso_extract/
+*.mp4
+golden/

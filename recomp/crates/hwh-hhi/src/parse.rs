@@ -20,6 +20,10 @@
 //! bare `\r`). Sections/commands are parsed after normalizing `\r\n`/`\r` →
 //! `\n`; offsets in `Chunk`/`MapSection` line_offset are normalized-space,
 //! while **MapSlot offset/length stay RAW-buffer values** (per above).
+//! Chunk line: the engine scans `Chunk:` + `%d` with scanf and then reads
+//! commands straight from the stream, so version-100 plays ride the body on
+//! the header line (`Chunk: 0 <<  8 26  1 Title... >>`); there the body
+//! starts at the `<<` following the index, not after the newline.
 
 use crate::model::{CharDef, Chunk, Command, CuedCommand, Header, MapSection, MapSlot, Play};
 
@@ -180,12 +184,37 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
     let mut chunks = Vec::new();
     for (idx, &(off, line)) in lines.iter().enumerate() {
         if let Some(rest) = strip_prefix_bytes(line, b"Chunk:") {
-            let index: i32 = decode(rest)
-                .trim()
+            // scanf semantics: skip whitespace, then read an optionally
+            // signed integer. The engine is a linear scan (main16_raw.c
+            // 24180) that reads the command stream from whatever byte
+            // follows the number, so any remainder on this line is not part
+            // of the index — v100 plays ride the chunk body on the header
+            // line (`Chunk: 0 <<  8 26  1 Title... >>`).
+            let mut scan = 0usize;
+            while scan < rest.len() && rest[scan].is_ascii_whitespace() {
+                scan += 1;
+            }
+            let num_start = scan;
+            if scan < rest.len() && matches!(rest[scan], b'-' | b'+') {
+                scan += 1;
+            }
+            let digits_start = scan;
+            while scan < rest.len() && rest[scan].is_ascii_digit() {
+                scan += 1;
+            }
+            if scan == digits_start {
+                return Err(ParseError { offset: off, message: "bad Chunk index".into() });
+            }
+            let index: i32 = decode(&rest[num_start..scan])
                 .parse()
                 .map_err(|_| ParseError { offset: off, message: "bad Chunk index".into() })?;
-            // Body starts after this line's newline.
-            let body_offset = off + line.len() + 1;
+            // Body starts after this line's newline — except in v100 plays,
+            // where the body rides on the header line and begins at the
+            // first `<<` following the chunk index.
+            let body_offset = match rest[scan..].windows(2).position(|w| w == b"<<") {
+                Some(rel) => off + "Chunk:".len() + scan + rel,
+                None => off + line.len() + 1,
+            };
             // Body ends where the next Map:/Chunk: line starts; the newline
             // before it is the body's last byte boundary (excluded).
             let mut body_end = buf.len();

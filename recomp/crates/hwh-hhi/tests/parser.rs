@@ -212,3 +212,90 @@ fn parse_all_repo_plays() {
     }
     assert!(found >= 2, "expected at least demo.hhi and bioclass.hhi");
 }
+
+#[test]
+fn example_hhi_corpus_all_five_parse() {
+    // The user-corpus arbitration set: four version-100 plays plus the
+    // version-110 005.hhi. The v100 files ride the chunk body on the
+    // `Chunk:` header line — the engine's linear scanf scan reads them, so
+    // the parser must too.
+    for name in [
+        "example hhi/005.hhi",
+        "example hhi/Brndead.hhi",
+        "example hhi/hippie.hhi",
+        "example hhi/jjfood.hhi",
+        "example hhi/philned.hhi",
+    ] {
+        parse(&load(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+}
+
+#[test]
+fn example_hhi_v100_op_streams() {
+    // Pinned op census over the four v100 plays. Opcode 8 is each act's
+    // scanf-floated header group (`<<  8 w h  Title\0  x y w h >>`); opcodes
+    // 12/14 have no dedicated Command variant yet, so they surface as
+    // `Command::Unknown`.
+    let cases: &[(&str, usize, usize)] = &[
+        // (play, op-12 count, op-14 count)
+        ("example hhi/Brndead.hhi", 7, 0),
+        ("example hhi/hippie.hhi", 4, 0),
+        ("example hhi/jjfood.hhi", 17, 0),
+        ("example hhi/philned.hhi", 60, 6),
+    ];
+    for &(name, op12, op14) in cases {
+        let play = parse(&load(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(play.chunks.len(), 1, "{name}: one act chunk");
+        let counts = count_commands(&play);
+        assert_eq!(counts.get("unknown8").copied().unwrap_or(0), 1, "{name}: op-8 header group");
+        assert_eq!(counts.get("unknown12").copied().unwrap_or(0), op12, "{name}: op-12 count");
+        assert_eq!(counts.get("unknown14").copied().unwrap_or(0), op14, "{name}: op-14 count");
+        // The body must start at the `<<` riding on the Chunk: line.
+        let body = &play.chunks[0];
+        let raw = load(name);
+        let norm = hwh_hhi::parse::normalize_endings(&raw);
+        assert_eq!(&norm[body.body_offset..body.body_offset + 2], b"<<", "{name}: body at `<<`");
+        assert!(body.body_len > 0, "{name}: nonempty body");
+    }
+}
+
+#[test]
+fn v100_raw_parse_matches_length_spliced_normalized() {
+    // The corpus-smoke workaround spliced the single space after `Chunk: 0`
+    // into a LF (length-preserving). The raw-file parse must produce the
+    // identical structure — body offsets land on the same bytes either way —
+    // so a raw render is byte-identical to the normalized render.
+    for name in [
+        "example hhi/Brndead.hhi",
+        "example hhi/hippie.hhi",
+        "example hhi/jjfood.hhi",
+        "example hhi/philned.hhi",
+    ] {
+        let raw = load(name);
+        let cpos = raw
+            .windows(b"Chunk:".len())
+            .position(|w| w == b"Chunk:")
+            .unwrap_or_else(|| panic!("{name}: chunk header"));
+        assert_eq!(&raw[cpos + 6..cpos + 9], b" 0 ", "{name}: `Chunk:  ` header shape");
+        let mut spliced = raw.clone();
+        spliced[cpos + 8] = b'\n';
+        let a = parse(&raw).unwrap_or_else(|e| panic!("{name} raw: {e}"));
+        let b = parse(&spliced).unwrap_or_else(|e| panic!("{name} spliced: {e}"));
+        assert_eq!(a.header.fields, b.header.fields, "{name}: header fields");
+        assert_eq!(a.header.padding, b.header.padding, "{name}: header padding");
+        assert_eq!(format!("{:?}", a.chars), format!("{:?}", b.chars), "{name}: cast");
+        assert_eq!(a.map, b.map, "{name}: flat map slots");
+        assert_eq!(a.map_sections.len(), b.map_sections.len(), "{name}: map sections");
+        for (sa, sb) in a.map_sections.iter().zip(&b.map_sections) {
+            assert_eq!(sa.line_offset, sb.line_offset, "{name}: map line offset");
+            assert_eq!(sa.slots, sb.slots, "{name}: map slots");
+        }
+        assert_eq!(a.chunks.len(), b.chunks.len(), "{name}: chunk count");
+        for (ca, cb) in a.chunks.iter().zip(&b.chunks) {
+            assert_eq!(ca.index, cb.index, "{name}: chunk index");
+            assert_eq!(ca.body_offset, cb.body_offset, "{name}: body offset");
+            assert_eq!(ca.body_len, cb.body_len, "{name}: body length");
+            assert_eq!(ca.commands, cb.commands, "{name}: command stream");
+        }
+    }
+}

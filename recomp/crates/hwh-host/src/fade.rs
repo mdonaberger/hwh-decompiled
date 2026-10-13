@@ -106,6 +106,97 @@ impl TransitionPlayer {
     }
 }
 
+/// Headless consumption law for the op-14 transition channel (wave 12):
+/// the frame brightness multiplier at `tick` for a fire schedule
+/// `fires` — `(fire_tick, Transition)` pairs in fire-tick order (the
+/// playback walk is monotone, so dispatch order is fire order). A
+/// FadeOut ramps 1.0 → 0.0 across `ramp_ticks` from its fire tick and
+/// holds black; a FadeIn ramps 0.0 → 1.0 across `ramp_ticks` and holds
+/// bright; each fire restates the level, so `FadeOut; …; FadeIn`
+/// reproduces the corpus blackout windows (philned beams the character
+/// out before the narrator's "Two hours pass." time-skip and back in on
+/// the return line). Fires after `tick` are not yet in effect; ramp 0
+/// is the instant cut. The ORIGINAL's transition length is host-paced —
+/// the Mac toolbox fade lives outside the modeled calls (module header)
+/// and the .hhi op carries no duration argument — so the ramp width is
+/// the caller's policy, not a decode constant.
+pub fn fade_level_at(fires: &[(u64, Transition)], tick: u64, ramp_ticks: u64) -> f32 {
+    debug_assert!(
+        fires.windows(2).all(|w| w[0].0 <= w[1].0),
+        "fires must be in fire-tick order"
+    );
+    let mut level = 1.0f32;
+    for &(at, kind) in fires {
+        if at > tick {
+            break;
+        }
+        let into = tick - at;
+        match kind {
+            Transition::FadeOut => {
+                level = if into < ramp_ticks {
+                    1.0 - into as f32 / ramp_ticks as f32
+                } else {
+                    0.0
+                };
+            }
+            Transition::FadeIn => {
+                level = if into < ramp_ticks {
+                    into as f32 / ramp_ticks as f32
+                } else {
+                    1.0
+                };
+            }
+            Transition::Begin | Transition::None => {}
+        }
+    }
+    level
+}
+
+    #[test]
+    fn fade_level_ramps_and_holds_per_direction() {
+        let fires = [(10, Transition::FadeOut), (30, Transition::FadeIn)];
+        assert_eq!(fade_level_at(&fires, 9, 10), 1.0, "before the fire");
+        assert_eq!(fade_level_at(&fires, 10, 10), 1.0, "ramp start = full");
+        assert_eq!(fade_level_at(&fires, 15, 10), 0.5, "mid-ramp");
+        assert_eq!(fade_level_at(&fires, 20, 10), 0.0, "black hold");
+        assert_eq!(fade_level_at(&fires, 29, 10), 0.0, "still black");
+        assert_eq!(fade_level_at(&fires, 30, 10), 0.0, "in-ramp start");
+        assert_eq!(fade_level_at(&fires, 35, 10), 0.5, "mid in-ramp");
+        assert_eq!(fade_level_at(&fires, 40, 10), 1.0, "bright hold");
+        assert_eq!(fade_level_at(&fires, 99, 10), 1.0);
+    }
+
+    #[test]
+    fn fade_level_edge_laws() {
+        assert_eq!(fade_level_at(&[], 5, 10), 1.0, "no fires = no effect");
+        let out = [(7, Transition::FadeOut)];
+        assert_eq!(fade_level_at(&out, 7, 0), 0.0, "ramp 0 = instant cut");
+        let inn = [(7, Transition::FadeIn)];
+        assert_eq!(fade_level_at(&inn, 7, 0), 1.0, "ramp 0 = instant restore");
+        let bright = [(7, Transition::FadeIn)];
+        assert_eq!(
+            fade_level_at(&bright, 6, 10),
+            1.0,
+            "before the fire = bright"
+        );
+        assert_eq!(
+            fade_level_at(&bright, 18, 10),
+            1.0,
+            "completed fade-in holds bright"
+        );
+        let black = [(7, Transition::FadeOut), (9, Transition::FadeOut)];
+        assert_eq!(
+            fade_level_at(&black, 9, 10),
+            1.0,
+            "re-fire restarts the ramp"
+        );
+        assert_eq!(
+            fade_level_at(&black, 20, 10),
+            0.0,
+            "black hold after the ramp"
+        );
+    }
+
 #[cfg(test)]
 mod tests {
     use super::*;
