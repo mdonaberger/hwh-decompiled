@@ -240,9 +240,11 @@ footer code{color:var(--dim)}
 <script type="text/markdown" id="snapshot">
 # PROGRESS.md — per-function porting ledger
 
-> **PROGRESS: 69.6% landed** (48/69 ledger rows `matched|ported|no-op`;
-> 98.0% of non-deferred rows). Breakdown: matched 22 · ported 23 · no-op 3 ·
-> porting 1 · todo 0 · deferred 20.
+> **PROGRESS: 72.5% landed** (50/69 ledger rows `matched|ported|no-op`;
+> 100.0% of non-deferred rows). Breakdown: matched 22 · ported 25 · no-op 3 ·
+> porting 0 · todo 0 · deferred 19.
+> (Recount 2026-10-13 post-reboot resume — supersedes the stale wave-12-gate
+> block; the wave-13+ per-row flips are documented in their dated addenda.)
 > **RULE (standing): this header is recomputed after every gate turn** —
 > i.e. each time a gate run re-renders/re-freezes a baseline (any
 > `baseline.sh` cycle or judge-verified gate), the CEO or the closing lane
@@ -265,7 +267,7 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1030_0ed2 | HH16.EXE 1030 | text-rope offset getter: obj+0x12 far-ptr null-check → FUN_1068_138a(*(obj+0x12),*(obj+0x14)) + *(int*)(obj+0x16) | deferred (text piece-tree, editor path) | deferred | 2026-10-12 wave-10 RELABELED: body (hh16_raw.c:8585-8601) is a 3-line seg-1068 rope offset getter — callee FUN_1068_138a (11712-11747) recursively walks the left subtree summing node+0x1d until the target node; the "Double-buffer initialization / allocates gFinal and gDressed DC/bitmap pairs" gloss (src/engine/window_manager.cpp:79-81) is cover-doc embellishment (same doc refuted for WM_TIMER 2026-10-12, row 28); real offscreen-surface allocation belongs to the Win16 window-creation shell (row 24 FUN_1030_0be4, deferred 33t); disposition per the seg-1068 precedent (rows 45-50, 33r) |
 | FUN_1030_1378 | HH16.EXE 1030 | WndProc | deferred (Win16 shell) | deferred | 2026-10-10 33t: hwh-host::window deleted (fabricated scaffold) |
 | FUN_1098_1fa3 | HH16.EXE 1098 | message pump | deferred (Win16 shell) | deferred | 2026-10-10 33t: hwh-host::pump deleted (fabricated scaffold) |
-| FUN_1098_015b | HH16.EXE 1098 | WM_TIMER ~30fps animation tick | hwh-host::clock | porting | 2026-10-12: interval+catch-up exist (TICK_HZ=30 + Real carry adapter) but the callback body is unwired (33n precedent: deferred, not modeled headlessly). Body decode: deferred rect-batch drain + palette-half reload — pending count at *param_1+4 (−1 sentinel), 8-byte rect records drained 18554-18585, palette halves via FUN_1120_1c90 18586-18610, `Too_many_rects_in_one_time_slice` cap 18611 (hh16_raw.c). The src/engine/window_manager.cpp:133-134 gloss "advances animation frames, processes sprite movement" is annotation embellishment — movement is the thing-VM (FUN_1020_1412, 33o), not here. 2026-10-12 wave-10 verification: body re-read (hh16_raw.c:18534-18616) — decode confirmed verbatim (−1 sentinel @18554/18558, drain loop 18559-18585, FUN_1120_1c90 @18589 w/ 0x100 cap 18594-95 + reload 18597-18610, cap string + FUN_1120_1a7a 18611-18613); status unchanged — tick cadence ported (clock.rs), callback body Win16-shell-owned (no headless surface) |
+| FUN_1098_015b | HH16.EXE 1098 | WM_TIMER ~30fps animation tick | hwh-host::clock | deferred | 2026-10-12: interval+catch-up exist (TICK_HZ=30 + Real carry adapter) but the callback body is unwired (33n precedent: deferred, not modeled headlessly). Body decode: deferred rect-batch drain + palette-half reload — pending count at *param_1+4 (−1 sentinel), 8-byte rect records drained 18554-18585, palette halves via FUN_1120_1c90 18586-18610, `Too_many_rects_in_one_time_slice` cap 18611 (hh16_raw.c). The src/engine/window_manager.cpp:133-134 gloss "advances animation frames, processes sprite movement" is annotation embellishment — movement is the thing-VM (FUN_1020_1412, 33o), not here. 2026-10-12 wave-10 verification: body re-read (hh16_raw.c:18534-18616) — decode confirmed verbatim (−1 sentinel @18554/18558, drain loop 18559-18585, FUN_1120_1c90 @18589 w/ 0x100 cap 18594-95 + reload 18597-18610, cap string + FUN_1120_1a7a 18611-18613); status unchanged — tick cadence ported (clock.rs), callback body Win16-shell-owned (no headless surface). 2026-10-13 resume audit RE-SCOPED porting→deferred (33n precedent): cadence law is landed clock.rs; the callback body (deferred-rect drain + palette-half reload) has no headless surface — ledger now carries ZERO porting/todo rows |
 | FUN_10f0_02b6 | HH16.EXE 10f0 | palette realization (reserved-color swap) | hwh_assets::palette::realize | matched | ported from dumper palette.rs |
 | FUN_10f0_1651 | HH16.EXE 10f0 | GPort copy-bits wrapper: 7-arg forwarder → FUN_10f0_15fc → FUN_10f0_14fb (dims check → FUN_10f0_3e52 1:1 / FUN_1118_0c32 scaled) | hwh-host::framebuf (blit + present) | matched | 2026-10-12 wave-10 FLIPPED: decode verified (hh16_raw.c:31959-31993) — the blit semantics land in FUN_10f0_3e52 (matched row 31 law) w/ scaled variant FUN_1118_0c32; recomp blit_masked models both (nearest-neighbor, scene-rect clip law landed 1306) and the present is the final composited Frame — exercised every run (bioclass goldendiff byte-identical @1689 = 7.9396; demo 34.94 @180); playback callers = FUN_1020_128c (7063, loops 0x10-byte records @DGROUP+0x5658) + 7972 (seg-1020); the WM_PAINT screen-DC copy (cover-doc "Copy_gFinal_To_Window", 1030_1e95) is Win16-shell-side (33t), superseded headlessly by the Frame output |
 | FUN_10f0_3e52 | HH16.EXE 10f0 | blit dest builder: dest = viewobj_xy + cache[0x14]/[0x16], dims = sprite dims (or subrect 0x18/0x1a) — PURE TRANSLATION, no scaling | hwh-host framebuf blit_masked + player placement | matched | 2026-10-10 33l: placement law landed (33g/33j) → matched; item = framebuf blit_masked + player placement. 2026-10-09: verified hh16_raw.c:33546-71; mask = scan-span list, NOT QD Region |
@@ -3183,6 +3185,119 @@ recomp/target/005-para15/current.perframe.txt, recomp/target/scene8/*-x1law*,
 recomp/target/corpus-resid3/{postlaw_boxes.py,twins_680.png,twins_2120.png,
 phil_head_680.png}. Untouched: play_hhi.rs, walk.rs, text.rs, goldendiff,
 LUTs, docs/golden-capture.md, PROGRESS header/rows above.
+
+## Session addendum 2026-10-13 (agent CelBlink) — body-4 idle face overlay LANDED (eyes 4119 + snout 4130 over base 4102, pose==1 guard); philned 6.5900 → 6.55 @506; head/torso base cels still UNDECODED (documented dead ends)
+
+- PHIL RESIDUAL SCOPE: the cockpit Phil (char 4, art body 4, cast body_type 17)
+  face residual is an ART-COMPOSITION difference, not placement: the VM draws
+  small face pieces OVER a base whose head/torso cel does not match ANY
+  extracted full-body/base cel (see dead ends below). Our render drew only the
+  base cel (4102/4152 oscillation), so glasses/eyes and snout art were missing.
+- ORACLE (hue-aware RGB alpha-MAE vs golden f00055, tick 680, canvas coords;
+  masked by |golden−bg110|>40 where noted): eyes 4119 TL (222,114) MAE 22.97
+  (all other 26 eye pieces 36–94; mirrored 416x family 72–94); snout 4130 TL
+  (198,132) MAE 20.0; face-state runners-up 4140 (198,139) 22.33, 4135
+  (198,139) 23.08. NCC-only fits CANNOT separate hue (red vs black frames) —
+  RGB-MAE is the arbiter (LawLandLevers bar held).
+- PLACEMENT LAW: element TLs are INDEPENDENT of the actor record — mouth
+  record+K would land (253,161), 55px off the (198,132) lock; eyes at
+  base_net_TL+(38,+1), snout at base_net_TL+(14,+19) (base 4102 net TL =
+  (184,113) = record+K+anchor ✓ verified). The prior "+11/+2 placement delta"
+  theory is DEAD (it measured against a 4102-drawn-base hypothesis the VM
+  does not match below the eyes); the hhi record `<< 8 11 1 Phil's...\0 2 4
+  72 88 1 213 65 >>` is parsed faithfully.
+- LANDED (recomp/crates/hwh-host/src/player.rs): in the actor draw loop after
+  the head-overlay block, body 4 in pristine idle (body4_idle_overlay_active:
+  !speaking && !slot_talk && mood==0 && pose==1 — pose FIELD inits to 1, the
+  4102 idle family, NOT 0; mood/pose ops and talk latches suppress) blits
+  4119 then 4130 at explicit TLs via body4_idle_overlay_pieces() = offsets
+  from the base sprite's net TL. Every other body/state byte-identical by
+  guard; bioclass {16,15,20,26,11} and demo {16,12,13} cast bodies contain no
+  body 4 → gates structurally unaffected (reasoned, not re-rendered).
+- DEBUG LAW (cost 4 render cycles): a landed overlay that changes NOTHING is
+  a GUARD bug, not a blit bug — probe `idle_overlay` itself; pose==0 looked
+  canonical but the live value at tick 0 is 1. goldendiff on a no-op build
+  returns the baseline to the last digit (6.59 @506 twice) — treat "exactly
+  baseline" as a red flag for unexercised new code.
+- METRIC: philned re-render (frozen cmd, target/celblink/philned-stack)
+  goldendiff vs vm-manifest: mean 6.55 (was 6.5900), median 6.33, <20:
+  504/506, skipped 0 @506 pairs — IMPROVED. Gates: cargo +stable test
+  --workspace ALL GREEN (hwh-host 106 passed incl. 2 new: overlay table
+  golden-f55 locks; guard pristine-idle-only incl. pose==0 negative).
+- UNDECODED (documented dead ends, do NOT re-fit these): the VM Phil
+  head/torso base matches NO extracted cel — 4101/4102 (crown band 60.25 @
+  (195,114)), 4103 silhouette (76.8), 4104 head (45.2 floor, NO sharp lock),
+  4105 torso (80.3 band), mirrored 4151-4156 (63–97), ACTORS1 17xx full-body
+  poses (best 1770 NCC 0.384, 27 poses). SCENES1.RF holds NO actor families
+  (its Im08 ids = backdrops 110–293 only; the "family 111 : 68 pcs" in the
+  loaded library is ACTORS2 body 11 = ids 111xx, not scene-local). Eyes/snout
+  ARE ACTORS1 41xx art (≥5× MAE margin) → the base is likely a multi-piece
+  stack (4105-design torso w/ cup+clipboard seen in golden, 4104-design head
+  crown, 4130 snout) realized from a source not yet extracted, OR drawn by
+  the unwired thing-VM (anim.rs, seg-1020). Next lever: diff the isolated VM
+  croc pixels (|golden−bg110|>40) against 4105/4104 DESIGNS (vision-level,
+  not pixel-level) and locate the true source fork.
+- FILES: recomp/crates/hwh-host/src/player.rs (draw-loop overlay block +
+  module helpers body4_idle_overlay_pieces/body4_idle_overlay_active + 2
+  tests), recomp/target/celblink/{philned-stack/,oracle_sweep.py,
+  inventory_im08.py,match_piece.py,vmcroc_f055_isolated.png,pieces_f055_set.png,
+  hypA.png,hypB.png}. Untouched: select_actor_art, head overlay, fg overlay,
+  state_ops.rs, play_hhi.rs, walk.rs.
+
+## Session addendum 2026-10-13 (agent Chrome961) — theater CHROME resolved: two constant well blocks (Exit panel 11.8, film-reel 12.6) are the WELL-BAND REGISTRATION FLOOR — draw is byte-exact (replica MAE 0.000), MAIN16 furniture pusher decoded, NO code change (FLOOR disposition)
+
+- SCOPE: the wave-18 BioFloor block scan's two CONSTANT structures — Exit panel
+  metric rows 75-99 × cols 225-249 (block MAE 11.844, ≈0.24 full-frame) and
+  film-reel art rows 100-124 × cols 25-49 (12.627, ≈0.25) — decomposed on the
+  caption-off static pool (render rows 826-847 ↔ golden 1222-1243, +396, n=22;
+  divergence is caption-independent: same block MAEs as the all-rows values,
+  replicated 11.8444/12.6268 exactly).
+- DRAW REPLICA (pixel-exact): faithful Python replica of MAIN.RF parse +
+  Im08 decode (44-byte BE header, ver 0x101, PackBits, 255-transparent/0-outline)
+  + clut 999 + 18-slot Win16 realize reproduces our well band at MAE 0.000 vs
+  the render — composition is Im08 961 (0,273) 640×72 + 962 (0,344) 640×117 at
+  header anchors, black fill (min 2r+3g+b), realized palette, as landed at 1630.
+  Orientation note for future chain work: sips writes TOP-DOWN BMPs (negative
+  height) and preserves the flag; a top-down-data BMP with positive height gets
+  flipped by sips on read (the certified tool double-flips and stays correct).
+- MAIN16 PUSHER DECODED (byte ground truth, closes the 1630 open question):
+  MAIN16.DLL seg 54, file 0x857e0-0x858d0, five identical blocks at 48-byte
+  stride — `push imm16 0x3be..0x3c2` (Im08 958-962) → `les bx,[0x4f0c]` →
+  `call far es:[bx+0x34]` = the SAME DAT_11c0_4f0c+0x34 SetImage slot as the
+  955/956/957 port-scenery pushes in FUN_1078_0758; each block takes the scene
+  object from [bp+6:bp+8], adds per-id delta 0x27/0x36/0x45/0x54/0x63 (stride
+  15), passes anchor fields +0x08/+0x0a, clears flag +0x0e. Well furniture and
+  port scenery share ONE engine SetImage path → no well-specific engine offset
+  exists.
+- REGISTRATION LAW (bioclass 2× chain): golden well content sits 2-4 px HIGHER
+  than our render, dx=0, constant across the pool — dark-edge golden y=271 vs
+  render 273; per-stripe sub-pixel ≈0.0 (port) → +3.11 @y316 → +4.00 @y431.
+  At law-aligned lag the blocks collapse to the chain floor: EXIT canvas tone
+  MAE 21.68→6.53, NCC 0.460→0.977; REEL 12.25→3.80, NCC 0.799→0.953; whole
+  well 3.19→1.50, NCC 0.827→0.941 (port band ≈(0,0), matches reglaw §5).
+- FALSIFICATION (why not LAND): same engine binary, demo 1× chain measures
+  the well constant −2 (readout 002 §5), bioclass 2× measures −3..−4 → the
+  offset is capture-chain geometry (the 916-row crop for a 910-row canvas adds
+  ≈0.007·y progressive upward drift on top of the discrete constant), not a
+  renderer constant. A renderer-side well shift is play-independent → would
+  regress demo (well −2 → −5), violating improve-or-hold; barred by the 2015
+  registration ruling (no chain/renderer change; piecewise law is not affine-
+  fixable) and the 1750 capture-artifact ruling (chain artifacts are named,
+  never modeled into the render). Even at perfect registration the blocks stay
+  ≈3-4× the frame mean: certified-chain metric under hypothetical well dy=+3 —
+  EXIT 15.01→7.39, REEL 17.61→11.45 raw, full-frame 9.53→8.85 raw — the
+  remainder is high-frequency bright-on-dark chrome through 2× h264 + double
+  resample (thin LED dots of the EXIT sign, reel rims).
+- DISPOSITION: FLOOR — the two blocks are named, drawn exactly (replica
+  MAE 0.000), and reduced to the measured registration + chain floor. No code
+  change: player.rs untouched, no re-render, no re-freeze (render uncut → all
+  five perframe baselines byte-identical by construction); demo/005/philned/
+  jjfood gates unaffected. Well band remains the documented capture floor;
+  full evidence recorded in ticket-029-certification.md §2 (Chrome961
+  resolution addendum).
+- FILES: recomp/docs/ticket-029-certification.md (§2 resolution + addendum),
+  recomp/PROGRESS.md (this addendum). Scratch (throwaway, not landed):
+  /tmp/chrome961/{lib_chrome.py,step1b_pool_metrics.py,step1b_metrics.json}.
 
 </script>
 <script>

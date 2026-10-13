@@ -425,9 +425,11 @@ mod tests {
 
     #[test]
     fn philned_compiles_one_act_first_type2_span() {
-        // version-100 chunk-line layout: parse needs the normalized copy
-        // (same byte count — Map slot offsets stay exact).
-        let raw = load("recomp/target/user-corpus-smoke/normalized/philned.hhi");
+        // Raw v100 file: parse is layout-identical to the old length-spliced
+        // normalized copy (pinned by hwh-hhi parser test
+        // v100_raw_parse_matches_length_spliced_normalized) — Map slot
+        // offsets stay exact, so SubString assertions are unchanged.
+        let raw = load("example hhi/philned.hhi");
         let play = parse(&raw).unwrap();
         let scene = SceneToken::compile(play, &raw).unwrap();
         assert_eq!(scene.acts.len(), 1);
@@ -461,13 +463,50 @@ mod tests {
         assert_eq!(last.speaker, Some(1));
         assert!(last.text_bytes.is_empty());
         assert_eq!(last.actions.len(), 2, "sound 1128 + pose");
+        // The measurement-wave invariant: philned's golden post-timeskip
+        // captions (evidence: recomp/target/philact/textdump.txt) live
+        // INSIDE the compiled act [1434,5393) — the timeskip beat is
+        // para #023 and the final caption is para #044. Outside regions
+        // are only older drafts, so nothing outside the span may speak.
+        let region = scene.acts[0].region;
+        let final_caption = scene.acts[0]
+            .paras
+            .iter()
+            .filter(|p| !p.text_bytes.is_empty())
+            .last()
+            .expect("act carries at least one caption");
+        assert_eq!(final_caption.speaker, Some(4), "Phil's char id");
+        let final_text = String::from_utf8_lossy(&final_caption.text_bytes);
+        assert!(
+            final_text.trim().ends_with("excellent space adventure."),
+            "final caption text: {final_text:?}"
+        );
+        assert!(
+            final_caption.text.start >= region.start && final_caption.text.end <= region.end,
+            "final caption span {:?} not inside act {:?}",
+            final_caption.text,
+            region
+        );
+        let timeskip = scene.acts[0]
+            .paras
+            .iter()
+            .find(|p| String::from_utf8_lossy(&p.text_bytes).contains("Two hours pass."))
+            .expect("timeskip beat 'Two hours pass.' present in the act");
+        assert!(
+            timeskip.text.start >= region.start && timeskip.text.end <= region.end,
+            "timeskip span {:?} not inside act {:?}",
+            timeskip.text,
+            region
+        );
     }
 
     #[test]
     fn jjfood_binds_every_speak_record_in_its_own_span() {
-        // version-100 chunk-line layout: parse needs the normalized copy
-        // (same byte count — Map slot offsets stay exact).
-        let raw = load("recomp/target/user-corpus-smoke/normalized/jjfood.hhi");
+        // Raw v100 file: parse is layout-identical to the old length-spliced
+        // normalized copy (pinned by hwh-hhi parser test
+        // v100_raw_parse_matches_length_spliced_normalized) — Map slot
+        // offsets stay exact, so SubString assertions are unchanged.
+        let raw = load("example hhi/jjfood.hhi");
         let play = parse(&raw).unwrap();
         let scene = SceneToken::compile(play, &raw).unwrap();
         assert_eq!(scene.acts.len(), 1);
