@@ -18,10 +18,16 @@ pub enum StateOpKind {
 }
 
 /// A scheduled state op awaiting its caption-page boundary (33e). The
-/// engine records the op into a per-kind pending slot when the para's
-/// speech stream reaches the cue (op-2 → scene+0x18, op-4 → scene+4;
-/// FUN_1158_02ea :28282-28385) and the slot drains on the pump's next
-/// re-entry ≈ the next caption-page boundary, firing once.
+/// engine arms the op into a per-kind slot of the actor's state
+/// record — one record per thing in the scene+0x18 container
+/// (GetAt(scene+0x18, sel, thing_idx); record layout: +0 armed kind,
+/// +4 armed token, +8 finish-pending byte, +9 fresh-this-tick byte),
+/// not directly into scene fields. Kind→record offset: 2→+0x18,
+/// 4→+0x04, 0x13→+0x0e, {3,0xf,0x10}→+0x22, 0xe→+0x2c (arm chain
+/// FUN_1158_02ea :28231-28385 via 1160:0324). The same tick's drain
+/// pass (:28502-28687) cancels stale slots via 1160:0389 (kind/token
+/// zeroed when not re-armed this tick) and fires live slots through
+/// 1160:03d1 → FUN_1158_10a0, clearing the flag bytes — firing once.
 #[derive(Clone, Copy, Debug)]
 pub struct PendingStateOp {
     /// Absolute golden tick of the boundary that fires this op.

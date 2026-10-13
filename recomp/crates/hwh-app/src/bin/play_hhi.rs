@@ -364,8 +364,9 @@ fn main() {
                 // paginate (BEFORE the actions dispatch — SLICE 33e: the
                 // state ops' fire boundaries are this para's caption pages,
                 // so the pages must be bound when they schedule), then
-                // dispatch its actions at that tick (so op-5 sounds land at
-                // the cue's golden position in the mixdown).
+                // dispatch its actions: state ops arm at their measured
+                // boundaries, stage ops (Shot/Title) defer to the speech
+                // completion below, everything else lands at this tick.
                 let start = pages[0].start_tick;
                 if !advance_capped(&mut player, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                     timeline_stopped = true;
@@ -411,26 +412,80 @@ fn main() {
                     stop: None,
                 });
                 let span = speeches.len() - 1;
-                dispatch_actions(&mut player, &scene, ai, pi, Some(&pages));
+                // THE PUMP LAW (FUN_1158_02ea envelope) + the trailing
+                // drain (wave 6): the para's stage ops (Shot/Title)
+                // execute at its SPEECH token completion — the walk
+                // position after the page-end advance below — paced by
+                // the sounds interleaved between them (VM trio: clear →
+                // +1122's 45 ticks → title → +2s hold → school). The
+                // play's first para is the exception: its stage ops
+                // precede all speech in the stream (the opening shot/
+                // sound/title card), so they fire at the first speech's
+                // start, before the advance. Sounds/poses/state-ops keep
+                // the dispatch-tick behavior (the frozen bioclass
+                // contract; state ops ride the 33e armed slots).
+                let first_speech = ai == 0 && pi == 0;
+                let mut deferred_stage: Vec<DrainEvent> = Vec::new();
+                dispatch_actions(
+                    &mut player,
+                    &scene,
+                    ai,
+                    pi,
+                    Some(&pages),
+                    if first_speech {
+                        None
+                    } else {
+                        Some(&mut deferred_stage)
+                    },
+                );
                 for page in &pages {
                     if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
                 }
-                // speak span = first-segment start → last-segment end.
+                // The speech completes HERE (the para's last page end):
+                // capture it before the drain advances the clock — the
+                // speech record and the caption erase stay on the speech
+                // completion tick regardless of trailing-op pacing.
+                let speech_end = player.tick;
                 tts.stop_speech();
                 player.speak_stop(cid);
                 speeches[span].stop = Some((
-                    player.tick,
+                    speech_end,
                     player.events.last().expect("speak_stop logs").1.clone(),
                 ));
+                // Stage ops land per the trailing-drain law: the first
+                // stage op fires at the speech completion (VM 1035 bath,
+                // 1455 arcade apply exactly there); interleaved same-para
+                // sounds charge their PCM length; a Title holds `style`
+                // seconds; a following stage op fires when the hold ends
+                // (VM trio: clear 3135 → title 3180 = +1122's 45 ticks →
+                // school 3240 ≈ measured 3242 = +2s hold of `<<9 2 …>>`).
+                for (fire_tick, cmd) in trailing_fire_ticks(&deferred_stage, speech_end) {
+                    if fire_tick > player.tick
+                        && !advance_capped(
+                            &mut player,
+                            fire_tick,
+                            frames_every,
+                            &mut frames,
+                            &mut frame_events,
+                            &mut tts,
+                            &mut tts_sink,
+                            render_clamp_tick,
+                        )
+                    {
+                        timeline_stopped = true;
+                        break;
+                    }
+                    apply_action(&mut player, cmd);
+                }
             } else {
                 // FALLBACK (pre-33d) PATH: dispatch now, whole-para caption,
                 // heuristic hold. Also covers textless speaker handoffs.
                 // No bound pages: state ops keep the immediate behavior
                 // (SLICE 33e contract — no golden boundaries to arm).
-                dispatch_actions(&mut player, &scene, ai, pi, None);
+                dispatch_actions(&mut player, &scene, ai, pi, None, None);
                 if let Some(cid) = cid {
                     if text.trim().is_empty() {
                         continue;
@@ -531,6 +586,104 @@ fn main() {
     );
 }
 
+/// Apply one immediate action on the player (the direct host calls, in
+/// ActionSet order). Shared by the dispatch hooks and the deferred
+/// stage-op application.
+fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
+    use hwh_hhi::Command;
+
+    match action {
+        Command::Pose { char_id, pose } => player.pose(*char_id, *pose),
+        Command::Mood { char_id, mood } => player.mood(*char_id, *mood),
+        Command::MoveTo { char_id, x, y } => player.move_to(*char_id, *x, *y),
+        Command::Facing { char_id, facing } => player.face(*char_id, *facing),
+        Command::Animate { char_id, dx, dy, mode } => {
+            player.animate(*char_id, *dx, *dy, *mode)
+        }
+        Command::Visibility { char_id, state } => player.visibility(*char_id, *state),
+        Command::Action { char_id, count } => player.action(*char_id, *count),
+        Command::Sound { resource_id } => player.sound_play(*resource_id),
+        Command::Shot { fields } => player.shot(fields),
+        Command::Title { style, text } => player.title(*style, text),
+        Command::Beat { beat } => player.beat(*beat),
+        Command::WordReplace { .. } | Command::Speak { .. } => {}
+        Command::Unknown { opcode, args } => {
+            player.log(&format!("unknown-op {opcode} {args:?}"));
+        }
+    }
+}
+
+/// The stage channel (op-18 Shot, op-9 Title): the only kinds the pump
+/// law defers to the para's speech completion. Sounds, poses/moves and
+/// the state ops stay at the dispatch tick (the frozen bioclass
+/// contract; state ops ride the 33e armed slots regardless).
+fn stage_op_defers(action: &hwh_hhi::Command) -> bool {
+    matches!(
+        action,
+        hwh_hhi::Command::Shot { .. } | hwh_hhi::Command::Title { .. }
+    )
+}
+
+/// One entry of a golden-path para's trailing-drain schedule: the stage
+/// op itself, or a same-para sound's tick charge. The sound still plays
+/// at the dispatch tick (frozen contract); the charge paces the stage
+/// ops that FOLLOW it in the stream.
+enum DrainEvent {
+    Sound { ticks: u64 },
+    Op(hwh_hhi::Command),
+}
+
+/// A sound resource's drain length in whole ticks (PCM sample pairs at
+/// `SAMPLES_PER_TICK`); 0 when the resource is absent from the library
+/// (demo 1544 is missing from the ISO dump; measured 1122 → 45 ticks,
+/// 1123 → 39 via the WAV headers).
+fn sound_drain_ticks(lib: &hwh_assets::ResourceLibrary, resource_id: i32) -> u64 {
+    let Ok(id) = i16::try_from(resource_id) else {
+        return 0;
+    };
+    lib.snd(id)
+        .map(|pcm| (pcm.samples.len() / 2 / SAMPLES_PER_TICK) as u64)
+        .unwrap_or(0)
+}
+
+/// THE TRAILING-DRAIN LAW (pump law + VM pacing): fire ticks for a
+/// para's deferred stage events, in stream order. The first stage op
+/// fires at the speech completion `speech_end` — sounds recorded BEFORE
+/// it are the para's opening prefix (they mix at the dispatch tick and
+/// gate nothing: the VM bath cut lands at P1's window end 1035 exactly,
+/// with sound 804 in front of the text). Every sound AFTER the first op
+/// charges `max(charge)` into the drain cursor; the next op fires at the
+/// cursor; a Title additionally holds `style`·`TICKS_PER_SEC` (op-9 arg:
+/// demo `<<9 2 …>>` = 2s — measured title card 3180..~3240, school cut
+/// 3242 = clear+107; bioclass `<<9 4 …>>` = 4s). Pure, so the law is
+/// testable without a resource library.
+fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh_hhi::Command)> {
+    let mut fire = Vec::new();
+    let mut cursor = speech_end;
+    let mut pending = 0u64;
+    let mut any_op = false;
+    for ev in events {
+        match ev {
+            DrainEvent::Sound { ticks } => {
+                if any_op {
+                    pending = pending.max(*ticks);
+                }
+            }
+            DrainEvent::Op(cmd) => {
+                cursor += pending;
+                pending = 0;
+                let at = cursor;
+                if let hwh_hhi::Command::Title { style, .. } = cmd {
+                    cursor += (u64::try_from(*style).unwrap_or(0)) * u64::from(TICKS_PER_SEC);
+                }
+                fire.push((at, cmd));
+                any_op = true;
+            }
+        }
+    }
+    fire
+}
+
 /// Dispatch one para's stage actions — a thin delegate to
 /// `hwh_logic::dispatcher::dispatch_para` (the per-para generalization of
 /// `dispatcher::dispatch_act`'s whole-act walk): armed ops go to
@@ -543,46 +696,50 @@ fn main() {
 /// 33e-RE-measured caption-page boundary (`measured_fire_page`), mirroring
 /// the engine's armed-slot drain. Ops with no bound pages (or no measured
 /// boundary) keep the immediate behavior.
+///
+/// `deferred` = the pump-law seam (FUN_1158_02ea): when the caller passes
+/// a queue, Shot/Title stage ops append to it in stream order instead of
+/// applying at the dispatch tick, and same-para Sounds append their
+/// `DrainEvent::Sound` tick charge — the caller paces them through
+/// [`trailing_fire_ticks`] at the para's speech completion. `None` (the
+/// fallback path, and the play's first para whose stage ops precede all
+/// speech) applies everything immediately at the dispatch tick.
 fn dispatch_actions(
     player: &mut Player,
     scene: &SceneToken,
     ai: usize,
     pi: usize,
     sched: Option<&[CaptionPage]>,
+    deferred: Option<&mut Vec<DrainEvent>>,
 ) {
-    use hwh_hhi::Command;
-
     /// Player seam for [`dispatch_para`]: a gated state op arms into the
-    /// pending slots; every other action issues on the player right here.
-    struct PlayerHooks<'p, 's> {
+    /// pending slots; a stage op defers into the caller's queue (pump
+    /// law) and a same-para sound records its drain charge next to
+    /// playing at the dispatch tick; every other action issues on the
+    /// player right here.
+    struct PlayerHooks<'p, 's, 'd> {
         player: &'p mut Player<'s>,
+        deferred: Option<&'d mut Vec<DrainEvent>>,
     }
 
-    impl ParaHooks for PlayerHooks<'_, '_> {
+    impl ParaHooks for PlayerHooks<'_, '_, '_> {
         fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
             self.player.schedule_state_op(fire_tick, kind, char_id, payload);
         }
 
-        fn immediate(&mut self, action: &Command) {
-            match action {
-                Command::Pose { char_id, pose } => self.player.pose(*char_id, *pose),
-                Command::Mood { char_id, mood } => self.player.mood(*char_id, *mood),
-                Command::MoveTo { char_id, x, y } => self.player.move_to(*char_id, *x, *y),
-                Command::Facing { char_id, facing } => self.player.face(*char_id, *facing),
-                Command::Animate { char_id, dx, dy, mode } => {
-                    self.player.animate(*char_id, *dx, *dy, *mode)
+        fn immediate(&mut self, action: &hwh_hhi::Command) {
+            if let Some(queue) = self.deferred.as_mut() {
+                if stage_op_defers(action) {
+                    queue.push(DrainEvent::Op(action.clone()));
+                    return;
                 }
-                Command::Visibility { char_id, state } => self.player.visibility(*char_id, *state),
-                Command::Action { char_id, count } => self.player.action(*char_id, *count),
-                Command::Sound { resource_id } => self.player.sound_play(*resource_id),
-                Command::Shot { fields } => self.player.shot(fields),
-                Command::Title { style, text } => self.player.title(*style, text),
-                Command::Beat { beat } => self.player.beat(*beat),
-                Command::WordReplace { .. } | Command::Speak { .. } => {}
-                Command::Unknown { opcode, args } => {
-                    self.player.log(&format!("unknown-op {opcode} {args:?}"));
+                if let hwh_hhi::Command::Sound { resource_id } = action {
+                    queue.push(DrainEvent::Sound {
+                        ticks: sound_drain_ticks(self.player.lib, *resource_id),
+                    });
                 }
             }
+            apply_action(self.player, action);
         }
     }
 
@@ -595,7 +752,7 @@ fn dispatch_actions(
         };
         sched.and_then(|p| measured_fire_page(char_id, op, payload, p))
     };
-    let mut hooks = PlayerHooks { player };
+    let mut hooks = PlayerHooks { player, deferred };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
 
@@ -1240,7 +1397,8 @@ mod tests {
     use super::{
         bind_para_segments, first_words, json_escape, measured_fire_page, next_page_onset,
         norm_text, paginate_segment, parse_durations_json, render_events_jsonl, sec_to_tick,
-        LutSegment, CAPTURE_START_FRAME, RENDER_CLAMP_TICK, SpeechSpan,
+        stage_op_defers, trailing_fire_ticks, DrainEvent, LutSegment, CAPTURE_START_FRAME,
+        RENDER_CLAMP_TICK, SpeechSpan,
     };
     use hwh_hhi::parse;
     use hwh_host::player::CaptionPage;
@@ -1314,13 +1472,19 @@ mod tests {
         )
         .unwrap();
         let segs = parse_durations_json(&src, 0, 8490).expect("parses");
-        assert_eq!(segs.len(), 21);
-        assert_eq!(segs[0].start_tick, 315);
-        assert_eq!(segs[19].end_tick, 4605);
-        assert_eq!(segs[20].text, "", "the trailing 157–160.5 s page has no text");
+        assert_eq!(segs.len(), 19, "wave-7 re-bind: fabricated seg11 deleted, P19/P20 re-bound to VM-measured windows");
+        assert_eq!(
+            segs.iter().map(|s| s.end_tick).max().unwrap(),
+            4830,
+            "last caption window ends at the VM-measured 4830-tick mark"
+        );
         assert!(
-            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap()[0]
-                .start_tick
+            parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK)
+                .unwrap()
+                .iter()
+                .map(|s| s.start_tick)
+                .min()
+                .unwrap()
                 < 0,
             "click-anchored LUT needs the anchor override"
         );
@@ -1669,6 +1833,230 @@ mod tests {
             "{\"tick\":10,\"event\":\"speech_start\",\"char\":5,\"line\":0,\"text\":\"Very \\u0007 funny.\",\"msg\":\"speak_start 5 \\\"Very \\\\ funny.\\\"\"}\n\
              {\"tick\":40,\"event\":\"speech_stop\",\"char\":5,\"line\":0,\"msg\":\"speak_stop 5\"}\n"
         );
+    }
+    /// THE PUMP LAW (wave 5, FUN_1158_02ea): a para's stage ops (Shot/
+    /// Title) fire when the para's speech completes — its bound window's
+    /// last page end — except the play's first para, whose stage ops
+    /// precede all speech and fire at the first speech's start. Sounds,
+    /// poses/moves and (33e-armed) mood/facing never defer. Asserted
+    /// against the real demo command stream + click-anchored LUT: the
+    /// bath shot lands exactly on the VM's 1035 backdrop change, and the
+    /// school pair collapses onto P11's paginated window end 2913 (seg 12
+    /// carries P11's two caption pages; its flip-tiled last page holds to
+    /// seg 13's onset). The measured drain lag — VM 3135/3242 — is the
+    /// residual documented in PROGRESS.
+    #[test]
+    fn demo_stage_ops_fire_at_the_speech_window_end() {
+        let raw = std::fs::read(repo_root().join("demo.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = SceneToken::compile(play, &raw).unwrap();
+        let src = std::fs::read_to_string(
+            repo_root().join("golden/macos9/sessions/demo-original/durations.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src, 0, 8490).unwrap();
+        // The walk's window end = the last PAGINATED page end (a flip-tiled
+        // final page holds to the next segment's onset), so paginate like
+        // the binding loop does.
+        let window_end = |pages: &[usize]| -> u64 {
+            let last = pages[pages.len() - 1];
+            let next_start = lut
+                .get(last + 1)
+                .map(next_page_onset)
+                .filter(|&n| n > lut[last].end_tick);
+            let paginated = paginate_segment(
+                &lut[last].text,
+                lut[last].start_tick,
+                lut[last].end_tick,
+                next_start,
+                &lut[last].flips,
+            );
+            paginated[paginated.len() - 1].end_tick
+        };
+        let bind = |text: &str, used: &mut Vec<bool>| {
+            let t = text.to_string();
+            bind_para_segments(&t, &lut, used)
+        };
+
+        // Predicate: only the stage channel defers.
+        let sound = hwh_hhi::Command::Sound { resource_id: 804 };
+        let pose = hwh_hhi::Command::Pose { char_id: 6, pose: 5 };
+        assert!(stage_op_defers(&hwh_hhi::Command::Shot {
+            fields: vec![0; 20]
+        }));
+        assert!(stage_op_defers(&hwh_hhi::Command::Title {
+            style: 9,
+            text: "The Next Day At School...".into()
+        }));
+        assert!(!stage_op_defers(&sound));
+        assert!(!stage_op_defers(&pose));
+
+        let mut used = vec![false; lut.len()];
+        let paras: Vec<_> = scene.acts[0].paras.iter().enumerate().collect();
+
+        // First para (narration + opening shot/sound/title): the stage ops
+        // precede all speech → fire at the first speech's start (315).
+        let (pi0, p0) = paras[0];
+        assert_eq!(pi0, 0);
+        let text0 = p0.speaker.map(|_| p0.raw_text()).unwrap_or_default();
+        let pages0 = bind(&text0, &mut used);
+        assert!(!pages0.is_empty(), "narration binds seg 0");
+        assert!(p0.actions.iter().any(stage_op_defers), "opening shot/title");
+        assert_eq!(lut[pages0[0]].start_tick, 315, "first speech start");
+
+        // Paras 1..: every shot-carrying para defers to its own window end.
+        // P1 (first shot para): bath at 1035 — the VM's measured backdrop
+        // change (was 1095 = the para start under the old dispatch).
+        let mut shot_ends: Vec<u64> = Vec::new();
+        for (_, p) in paras.iter().skip(1) {
+            let text = p.speaker.map(|_| p.raw_text()).unwrap_or_default();
+            let pages = bind(&text, &mut used);
+            if pages.is_empty() {
+                continue; // unbound (P12 empty handoff): fallback, no deferral
+            }
+            if p.actions.iter().any(stage_op_defers) {
+                shot_ends.push(window_end(&pages));
+            }
+        }
+        assert_eq!(shot_ends.first(), Some(&1035), "P1 bath shot at its window end");
+        assert_eq!(
+            shot_ends.last(),
+            Some(&3135),
+            "school pair: both stage ops at P17's re-bound (VM-measured) window end"
+        );
+        assert_eq!(shot_ends.len(), 7, "P1,P4,P7,P8,P9,P10,P11 carry stage ops");
+    }
+    /// THE TRAILING-DRAIN LAW (wave 6): a para's deferred stage events
+    /// pace in stream order — the first stage op at the speech completion
+    /// (opening-prefix sounds gate nothing), interleaved sounds charging
+    /// their PCM length, a Title holding `style` seconds. Asserted on the
+    /// real demo stream: P17's trailing trio [clear Shot, Sound 1122,
+    /// Sound 1123, Title `<<9 2 …>>`, school Shot, Sound 1544] must fire
+    /// at {end, end+45, end+105} — the VM measures clear 3135, title card
+    /// 3180 (+45 = 1122's 1.504 s · 30), school cut 3242 (≈ +2s hold of
+    /// arg 2). 1123 (1.300 s → 39 ticks) rides CONCURRENTLY with 1122
+    /// (max, not sum: 3135+45+39+60 = 3279 misses the measured 3242 by
+    /// 37; max → 3240, 2 ticks). P1's [Sound 804 prefix, Shot] regression:
+    /// the bath shot stays at the window end 1035 exactly (VM measured).
+    #[test]
+    fn demo_trailing_drain_paces_the_school_trio() {
+        let raw = std::fs::read(repo_root().join("demo.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = SceneToken::compile(play, &raw).unwrap();
+        let src = std::fs::read_to_string(
+            repo_root().join("golden/macos9/sessions/demo-original/durations.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src, 0, 8490).unwrap();
+        // Measured WAV drain lengths (ticks = sample pairs / 735, the
+        // sound_drain_ticks law); 1544 is absent from the ISO dump → 0.
+        let measured: &[(i32, u64)] = &[(1122, 45), (1123, 39), (1544, 0)];
+        let window_end = |pages: &[usize]| -> u64 {
+            let last = pages[pages.len() - 1];
+            let next_start = lut
+                .get(last + 1)
+                .map(next_page_onset)
+                .filter(|&n| n > lut[last].end_tick);
+            let paginated = paginate_segment(
+                &lut[last].text,
+                lut[last].start_tick,
+                lut[last].end_tick,
+                next_start,
+                &lut[last].flips,
+            );
+            paginated[paginated.len() - 1].end_tick
+        };
+        let mut used = vec![false; lut.len()];
+
+        // The trio para: exactly one para carries two Shots + a Title.
+        let mut trio: Option<(u64, Vec<DrainEvent>)> = None;
+        let mut prefix_regression: Option<(u64, Vec<DrainEvent>)> = None;
+        for p in &scene.acts[0].paras {
+            let text = p.speaker.map(|_| p.raw_text()).unwrap_or_default();
+            let pages = bind_para_segments(&text, &lut, &mut used);
+            if pages.is_empty() {
+                continue;
+            }
+            let shots = p.actions.iter().filter(|a| stage_op_defers(a)).count();
+            if shots >= 3 {
+                let events: Vec<DrainEvent> = p
+                    .actions
+                    .iter()
+                    .filter_map(|a| match a {
+                        a if stage_op_defers(a) => Some(DrainEvent::Op(a.clone())),
+                        hwh_hhi::Command::Sound { resource_id } => Some(DrainEvent::Sound {
+                            ticks: measured
+                                .iter()
+                                .find(|(id, _)| id == resource_id)
+                                .map(|(_, t)| *t)
+                                .expect("trio sound measured"),
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                trio = Some((window_end(&pages), events));
+            } else if shots == 1 && prefix_regression.is_none() {
+                let events: Vec<DrainEvent> = p
+                    .actions
+                    .iter()
+                    .filter_map(|a| match a {
+                        a if stage_op_defers(a) => Some(DrainEvent::Op(a.clone())),
+                        hwh_hhi::Command::Sound { resource_id } => Some(DrainEvent::Sound {
+                            ticks: if *resource_id == 804 { 34 } else { 0 },
+                        }),
+                        _ => None,
+                    })
+                    .collect();
+                prefix_regression = Some((window_end(&pages), events));
+            }
+        }
+
+        // P17: clear → title (after 1122's 45) → school (after the 2s
+        // hold). Sounds 1123/1544 carry charges but nothing follows them.
+        let (end, events) = trio.expect("P17 trio para present");
+        assert_eq!(end, 3135, "P17 paginated window end (VM-measured re-bind)");
+        let order: Vec<String> = events
+            .iter()
+            .map(|ev| match ev {
+                DrainEvent::Op(hwh_hhi::Command::Shot { .. }) => "shot".into(),
+                DrainEvent::Op(hwh_hhi::Command::Title { style, text }) => {
+                    format!("title{style} {text}")
+                }
+                DrainEvent::Op(_) => "op".into(),
+                DrainEvent::Sound { ticks } => format!("sound{ticks}"),
+            })
+            .collect();
+        assert_eq!(
+            order,
+            vec![
+                "shot",
+                "sound45",
+                "sound39",
+                "title2 The Next Day At School...",
+                "shot",
+                "sound0",
+            ],
+            "P17 stream order: clear, 1122, 1123, title, school, 1544"
+        );
+        let fired: Vec<u64> = trailing_fire_ticks(&events, end)
+            .iter()
+            .map(|(t, _)| *t)
+            .collect();
+        assert_eq!(
+            fired,
+            vec![end, end + 45, end + 105],
+            "trio fires at end/end+45/end+105 (VM 3135/3180/3240≈3242)"
+        );
+
+        // P1: the para-prefix sound (804, 34 ticks) must NOT delay the
+        // bath shot off its window end.
+        let (end1, events1) = prefix_regression.expect("P1 shot para present");
+        assert_eq!(end1, 1035, "P1 window end");
+        let fired1: Vec<u64> = trailing_fire_ticks(&events1, end1)
+            .iter()
+            .map(|(t, _)| *t)
+            .collect();
+        assert_eq!(fired1, vec![1035], "prefix sound gates nothing");
     }
 }
 

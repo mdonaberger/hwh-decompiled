@@ -20,6 +20,25 @@
 //! observable behaviour is field writes on the thing, modeled here as
 //! [`JobEffect`] data (offsets from the verified dumps in
 //! `/tmp/hh/w016/m1058_*.txt` and `/tmp/hh/w016/r1058_0500_1d00.txt`).
+//!
+//! Drain-side call shape (decomp/main16_raw.c, FUN_1158_02ea): the
+//! tick-start flush :28099-28114 dispatches the pending head's
+//! vtable[1] once when FUN_1138_0bf1(scene) reports scene+0x72 != 0
+//! (:22050). The end-of-tick executor loop :28725-28795 is a
+//! fixed-point on the same poll — while pending: peek the head via
+//! FUN_10b8_0ec1(scene+0x6e, sel) (4-arg form), call head vtable[1]
+//! (the kind jump-table dispatcher; 1198:0833 STOP-class /
+//! 11a0:0349 START-class per the wave-3 vtable readout), pop via
+//! FUN_1020_0aa1, and when a job is popped account it through
+//! FUN_11b0_030b into the global ds:0x10 counter and finalize with
+//! popped vtable[0] (the 1198:1662 destructor family, arg 3 = free).
+//! Ops posted by a dispatched body are thus drained in the same
+//! tick. The armed-slot drain feeding this executor is
+//! main16_raw.c:28502-28687 — per thing (GetAt(scene+8), gate
+//! thing+0x17, bound scene+0x1c), 1160:0389 cancels slots not
+//! re-armed this tick, then 1160:03d1 fires live slots through
+//! 1158:10a0 and clears (only the flag bytes; kind/token dwords
+//! persist) — the same offsets as [`JobKind::armed_slot`].
 
 /// Invalid-point sentinel: `1058:1236` with flag 0 writes 0xfc19 (−999)
 /// into `thing+0x39` and `thing+0x3b` (`m1058_1236.txt` bytes 1258–1267).
@@ -71,8 +90,10 @@ impl JobKind {
     }
 
     /// Armed-slot delta this kind is queued under by the `1158:02ea`
-    /// tick loop (`/tmp/hh/w016/1158_02ea_0eec.txt` lines 100–290, arm
-    /// chain `1158:04c4–0655`; slot arming via `1160:0324`):
+    /// tick loop (decomp/main16_raw.c:28231-28385, arm chain
+    /// `1158:04c4–0655`; slot arming via `1160:0324`; drained at
+    /// :28502-28687 via `1160:0389`/`1160:03d1` — asm-verified,
+    /// see PROGRESS.md row FUN_1158_02ea):
     /// 4→+0x04, 0x13→+0x0e, 2→+0x18, {3,0xf,0x10}→+0x22, 0xe→+0x2c.
     /// Kinds 7 and 0x12 have no arm branch in the verified chain →
     /// `None`.

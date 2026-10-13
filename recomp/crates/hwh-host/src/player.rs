@@ -1161,6 +1161,25 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 self.log(&format!("place slot {slot} at scene ({x},{y}) z={z}"));
             }
         }
+        // THE SHOT RESTAGES THE STAGE. The record's placement list is
+        // the COMPLETE onstage cast: every actor it does not list goes
+        // offstage (engine validator: "No. positions does not match no.
+        // onstage chartacters" [sic] / "More active characters than the
+        // stage can handle.", MAIN16.DLL string pool; applier
+        // FUN_1158_24f1 main16_raw.c:29506). VM-proven: demo bath tick
+        // 1200 shows ONLY Lilly — before this port the tick-315 living
+        // shot's Gary (z=7) stayed visible over her (z=4). Zero
+        // placements (demo `<<18 68 0>>` at tick 3135) rests the whole
+        // cast with the backdrop: the VM's black stage 3135..3227. The
+        // later walk/move ops put actors back on (school shot 9 stages
+        // Gary, Matt enters by explicit move, then explicit visibility-0
+        // ops close the play) — no restage there to undo.
+        let placed_slots: Vec<i32> = placed.iter().map(|p| p.0).collect();
+        for a in self.actors.iter_mut() {
+            if !placed_slots.contains(&a.char_id) {
+                a.visible = false;
+            }
+        }
         // FIELD 0 IS THE SHOT'S SCENE KEY: the stage cuts to SCNE
         // feature+24 (Im08 family scene*10); a feature with no scene
         // (68 -> 92) CLEARS the stage — VM-proven, see

@@ -487,3 +487,254 @@ inside the comparison.
 Files: `golden/macos9/sessions/demo-vm-capture/meta.txt` (GEOMETRY-V2),
 `golden/baselines/demo.perframe.txt` + `demo.meta.json` (rewritten under
 the window crop), this subsection.
+
+### Floor decomposition: the demo chain floor is ~1 MAE, the residual is realization (2026-10-12, wave 8)
+
+The bioclass chain has a certified floor (7.9396 of its 7.94-level residual:
+46.8% recorder tone + 13.7% capture loss + ~39% era-encoder). The demo chain
+(QEMU HMP screendump, 1x 1280x768, PPM→JPG q85) never had one — until now.
+`tools/demo_floor_analysis.py` replicates the frozen chain byte-exactly
+(validation rows 300/4605/4830 reproduce `demo.perframe.txt` at delta 0.0000,
+including the metric's hidden u8-luma quantization law: goldendiff rounds
+every luma vector to u8 before MAE), then measures each floor term with
+identical-truth probes on the VM's own end-hold frames:
+
+| term | method | MAE |
+|---|---|---|
+| capture self-noise | VM-vs-VM hold pairs through the chain; deep-hold long pairs f00186/f00188 (111 s) and f00187/f00188 (59.5 s) = **0.0000** exactly | 0.45–0.69, idealized 0.0 |
+| fresh JPG q85 generation | BMP vs BMP→JPG q85 through the chain | 0.152 |
+| chain two-path resample | identical recomp art through 640x455→250x125 vs 652x488→455x640→250x125 | 0.386 |
+| **chain floor total** | | **≈ 0.9–1.2 (~3–4% of school-window 27.16)** |
+
+The screendump path is so stable that identical truth encodes to **byte-equal**
+chain output minutes apart — QEMU HMP noise is chain-invisible (the 64:1
+downsample + u8 quantization destroys it). This is the opposite of the
+bioclass h264 2x user recording, where capture loss alone is 13.7% of the
+floor.
+
+What the residual actually is: the fully-static blank span (VM ticks
+4605–4665, no caption, no animation — verified by caption-ink scan) sits at
+observed **26.39** = systematic MAE(R, μ_hold) **26.15** + capture 0.69. At
+640x455 display space the systematic difference splits into: **window chrome
+14.5 (~54%)** — top title-bar strip 10.87 (mean G−R offset −56: the VM's
+Mac OS 9 window furniture vs the render's), side strips 2.05, bottom strip
+1.62 (offset −144); **stage art/actor structure 11.39 (~43%)** — placement
+and detail, tone offset only +1.6; caption band 0.77 (both blank). The
+school-window per-pair spread is TIGHT: mean 27.1562, std 0.394, 68/68 rows
+within ±2 — a stable systematic plateau, not noise.
+
+Caption-timeline bonus: the VM ink runs (ON 3675–4590, OFF 4605–4665, ON
+4710–4800, OFF 4830+) match the WAVE-7 LUT windows exactly, and REFUTE
+`demo-vm-capture/meta.txt`'s "f0163: last caption cleared" (f00163 = tick
+4440 still carries 879 ink px). The single elevated row 4605 (26.7477 vs
+26.30 neighbors, +0.44) is the end_tick-inclusive caption boundary — the
+render still shows "Oh by the way" at 004605 (516 ink px; blank by 004608)
+while the VM has cleared — one row of 181, a convention, not a bug.
+
+**Verdict:** demo 31.59 is NOT floor-dominated — the chain floor is ~1 MAE
+(~3–4%), and ~96% of even the fully-static residual is named realization
+difference: window-chrome rendering (~14.5 MAE, art-addressable) + stage
+art/actor placement (~11.4 MAE). Unlike bioclass, there is no meaningful
+capture component to chase; closing the demo gap means chrome/art parity,
+not better capture. Method, per-term numbers, and the JSON record live in
+`golden/baselines/demo.meta.json` (`floor_decomposition` key) and
+`tools/demo_floor_analysis.py` (rerunnable; aborts if chain replication
+drifts).
+
+### Window-chrome discrimination + content-rect crop fix (2026-10-12, wave 9)
+
+The wave-8 record's largest named term — the 14.5-MAE window-chrome strip
+(top 10.87 / side 2.05 / bottom 1.62) — is now decided: **the top strip is
+OS chrome, not game art**, and the fix is on the comparison side. The demo
+baseline crop moves **310,60,962,548 → 316,84,957,539**; the renderer is
+deliberately untouched (`BACKDROP_IDS [961,962]`, the chrome band, and the
+scene clip stay exactly as they were). This is bioclass-v2 AMENDMENT 2's own
+law ("golden side now content-cropped … removes the OS-chrome penalty,
+21.3% of v1 residual") finally applied to the demo chain, whose 652×488
+whole-window crop had silently re-introduced that penalty.
+
+Discrimination evidence (pixel + cross-capture):
+
+- The VM title bar (desktop rows 60–80, cols 315–955) is a pixel-exact
+  **Mac OS 9 Platinum** bar: y60 black border (luma 1.6), y61 white 254,
+  y62–64 flat 204, y65–75 Platinum pinstripes alternating 238/119, y76–79
+  204, y80 shadow 153 — G−R ≈ 0 throughout, refuting wave-8's "−56 G−R
+  palette-tone offset on chrome colors" (that −56 was the mean recomp-minus-
+  golden luma of a bright bar measured against a black canvas region, not a
+  palette offset).
+- **Both captures title their windows with the opened file name**: the demo
+  window reads "DEMO.HHI" (bold, centered, close box left, collapse box
+  right); the 2x bioclass capture reads "BioClass.h…" (BIOCLASS.HHI,
+  truncated). OS `SetWTitle` furniture varies per play; fixed art cannot.
+- No MAIN.RF Im08 candidate is a 650×20 gray pinstripe bar: Theatre top_958
+  is a 640×23 dark valance (mean RGB 12.5/4.9/4.6) with an olive stripe,
+  959/960 are 70×250 dark side strips, 961/962 are the subtitle/bottom
+  strips, and 902/903/938 are 628×48 enter/exit swap strips.
+- GEOMETRY-V2's "`[254,204,204,153]` bevel color" was a misread of the 4-px
+  luma **profile** (white/gray/gray/shadow etched line) that runs
+  horizontally across title-bar rows 61–80 *and* vertically down cols
+  311–314/957–960 (the window's etched edge line).
+
+The new crop is the **canvas-registered window-content rect**: title bar,
+etched side stripes, and bottom bevel/border are excluded; VM landmarks
+register onto the canvas port (scene top border row 105 → canvas 21, well
+top row 356 → canvas 272/273) and the y-extent is exactly 455 rows, the
+canvas height, so the golden side no longer rescales 488 rows (incl. the
+21-row title bar) into 455. The rect came from the landmark derivation and
+was confirmed by a 108-rect × 6-tick sweep through the exact frozen chain
+(best 4.8802 at (316,84,957,539); surface flat, ±1 px ≈ ±0.3 MAE). The
+~1-row stage-border slop is irreducible: the recomp draws no frame row and
+hides scene row 249 under the chrome band.
+
+Result (same 181 pairs, skipped 6): **mean MAE 31.5918 → 5.4161** (−26.18,
+−82.9%), median 5.17, <20: 179/181. Per-phase (LUT windows): living intro
+0..315 47.74 → 30.98 (the true art/actor residual, unchanged class); every
+other window 32–36.5 → 4.5–5.9; school window (ticks 3242..4890, n=69)
+**27.1562 → 5.2990**. The three chrome terms leave the metric entirely, and
+most of wave-8's "stage art/actor structure 11.39" is revealed as golden-
+side squeeze misregistration rather than art difference. What remains
+structured is renderer-side and belongs to the stage/port lane: both VM
+captures draw a 1-px port frame (luma ≈134, RGB ≈ (135,136,105)) at rows
+104/355 × cols ≈390..880 plus verticals cols 385/886 × rows 105..354, while
+the recomp canvas has no frame rows and is asymmetric (col 570 bright ≈108,
+col 69 dark 8–19). Under the old metric, the sibling stage decomposition
+(tools/demo_stage_term.py, notes[] in demo.meta.json) independently
+measured the interior mapping lever: resampling the render onto the VM
+interior rect collapses port mean|d| 29.2 → 9.38 — the same port-geometry
+story from the other side of the frame line.
+
+Gates (all green, renderer byte-untouched): a scratch re-render with the
+rebuilt `play_hhi` (frozen flags) is byte-identical to
+`recomp-demo-hhi-lut/frames` (4830 md5s equal); a bioclass dry run is
+`cmp`-identical to `golden/baselines/bioclass.perframe.txt` (7.94, 1689
+pairs); `cargo test --workspace` 0 failed. `tools/demo_floor_analysis.py`
+stays pinned to wave-8 CROP (310,60,962,548) — it is the wave-8 record and
+is expected to abort against the new baseline, not re-run.
+
+### Stage-term decomposition: the port display mapping dominates (2026-10-12, wave 9)
+
+The sibling wave-9 lane decomposed the wave-8 "stage art/actor structure
+11.39" term into named, individually testable levers
+(`tools/demo_stage_term.py`, JSON record in `demo.meta.json`
+`stage_term`). The analysis ran in the wave-8 frozen metric (crop
+310,60,962,548, 640×455 mid display space) and its gate is chain-exact
+(rows 3242/3990/4590/4620 delta 0.0000; the wave-8 rows are pinned
+in-script now that the baseline moved). Raw MAE values below are therefore
+old-metric records — the rect constants, deltas, and refutations are the
+transferable content, as the crop-fix subsection above already cross-notes.
+
+Region split at static tick 4620 reproduces wave-8 exactly: stage port
+11.59 + top chrome 10.87 + side 2.05 + bottom 1.62 + caption band 0.79.
+Inside the port term:
+
+| Lever | Share (MAE) | Evidence | Verdict |
+|---|---|---|---|
+| L1 stage-port display mapping | **~7.8** | render content rect (69,22)+500×249 vs VM-metric interior (74.6,42.9)+490×232 (2.0% too wide, 7.3% too tall, 5.6 px left, 20.9 px up); resampling R onto the VM rect collapses port mean\\|d\\| 29.17/29.69 → 9.38 (fit NCC 0.879/0.917 vs **identity control 0.636**), recovering 7.72/7.93 | CONFIRMED, dominant, one-rect change |
+| L2 per-sprite anchor_x placement | ≤1.6 | actor center deltas after the L1 mapping: Gary +16.6, Matt −25.5 mid px horizontal (vertical dy −11.5/−12.0 follows the global mapping exactly); VM effective 2·anchor_x ≈ 2.8 (Gary) / 84.4 (Matt) vs render 18/51 (`player.rs:818` `2*anchor`, `FUN_10f0_3e52`, `ACTOR_K(59,14)`) | CONFIRMED, second |
+| L3 actor art realization (cel/palette/resample) | entangled in L2 residual | post-L1 masked actor MAE 23.9/31.5, NCC ≈ 0.5 | OPEN, re-measure after L2 |
+| L4 caption text metrics | 0.71 | caption-ON band share 1.505 vs blank 0.791; R ink bbox (166,312)-(470,324) vs G (169,314)-(465,325): +17% ink px, 2–3 px up-left | CONFIRMED, small |
+| L5 mirror `FUN_1060_0563` | 0 | mirrored sweep loses for both actors (39.4 vs 29.9; 52.8 vs 38.3) | REFUTED |
+| L6 441 overlay position | 0 | wave-5's hot top sliver (+47.8) collapses to 6.55 (left 21.9 → 9.85) once L1 is applied — the `441@(11,7)` wiring was always correct | REFUTED as independent lever |
+
+Actor identity was established by **signed A/B self-diffs** (VM f00114 vs
+f00174 differ only by staged cast: A−B>10 px = Gary, B−A>10 = Matt), which
+separates the two overlapping render draws that unsigned clustering merged.
+The post-L1 residual (port share 3.66) splits into actor boxes ≈1.6
+(including the L2 placement error) and bare-backdrop realization ≈2.0–2.4.
+
+**Wave-10 landing order: L1 (draw the port at the VM-metric rect — expect
+the old-metric port share 11.59 → ≈3.7), then L2 (per-sprite anchor_x),
+then L4 (caption metrics), then re-measure L3.** ChromeLaw's 1-px port
+frame finding (rows 104/355 × cols ≈390..880 + verticals, RGB≈(135,136,105),
+never drawn by the recomp) is the frame-line face of the same port-geometry
+story and lands with L1.
+
+Files: `tools/demo_stage_term.py` (rerunnable; wave-8 gate values pinned
+in-script), `recomp/target/demo-stage-term/` (side/heat/heat-aligned PNGs
+per tick, actor zooms, `stage_term_summary.json`, `run.log`),
+`golden/baselines/demo.meta.json` (`stage_term` key + WAVE-9 note), this
+subsection.
+
+### Stage-term re-measure under the live crop: L1 absorbed (2026-10-12, wave 10)
+
+Wave-9's L1/L2/L4 numbers were measured in the OLD 652×488→455 metric, so
+every lever was re-measured in the live baseline metric
+(`tools/demo_stage_term.py` re-pointed at crop 316,84,957,539 via a
+`dfa.CROP` override — the frozen wave-8 record keeps its own crop; gate rows
+re-pinned to the live perframe lines `WAVE10_PINNED`). The chain gate is
+**delta 0.0000 on 3242/3990/4590/4620** — the wave-9 crop chain is
+byte-reproduced — plus two dynamic ticks: 3242 (school-cut onset) and 4605
+(caption-clear boundary, row 5.1636; the render holds the caption ~3 ticks).
+Deep-hold determinism reconfirmed: ticks 3242 and 3400 (same held frame
+f00114 vs 003241/003397) produce identical region splits.
+
+Region split, old metric → live metric (tick 4620, share of full-frame mean
+|diff|): stage port **11.59 → 5.27**, top chrome **10.87 → 0.37**, side
+2.05 → 0.53, bottom 1.62 → 0.05, caption band 0.79 → 0.81 blank / 1.47
+caption-on (3990). Total chrome+dressing residual **14.5 → 0.94 (−93.5%)**;
+full-frame mid |R−G| 7.54/9.19/7.66 (3400/3990/4620).
+
+| Lever | Old share | Live share | Evidence | Verdict |
+|---|---|---|---|---|
+| L1 port display mapping | ~7.8 | 1.40–1.51 | VM port interior is now (70,22)+500×249 vs render code rect (69,21)+502×252 (empirical content (69,22)+501×249); free fit NCC 0.880/0.919 collapses port mean\\|d\\| only 12.05/12.32 → 8.77/8.78. Decomposition probe (`tools/demo_l1_probe.py`): ±1 px translations are FLAT (11.98–12.28); 501w→500 bilinear resample = the whole gain (8.77); 502w→500 = 10.73 | **ABSORBED** by the wave-9 crop fix — the residual is a **~0.4% render-side scale excess** (render port content spans 501–502 canvas cols vs golden 500 content cols), not a rect/mapping law |
+| L2 per-sprite anchor_x | ≤1.6 | ≤1.6 | actor center deltas SURVIVE at 1:1 registration: Gary +16.0, Matt −26.0 mid px horizontal, **dy 0/0** (old: +16.6/−25.5 with dy −11.5/−12.0 = squeeze artifact); `HWH_DEBUG_ACTORS=1` dump (tick 3360–3420 / 4560–4620): Gary art 16152 at scene **(116,59)**, Matt art 13102 at scene **(115,50)** — both world x within 1 px yet drawn 46 px apart (render centers 291 vs 337) | CONFIRMED **state-clean, per-cel anchor**: placement/world-x is stable and camera-law-consistent; the split lives in the per-cel anchor decode (`player.rs:818` `2*anchor`) entangled with cel margins (R Matt box 86 w vs VM 70 w) — named for the next wave, renderer untouched |
+| L3 actor art realization | entangled | entangled | post-fit masked MAE 19.4/30.8, NCC 0.613/0.519; mirror control loses for both actors | OPEN, re-measure with L2 |
+| L4 caption metrics | 0.71 | band 1.47 on / 0.81 blank | ink bboxes now within 1 px: G (166,313)-(470,325) 625 px vs R (166,312)-(470,324) 751 px — **+20.2% ink at the same extents**, R one row up (old 2–3 px up-left was metric squeeze) | CONFIRMED **glyph realization** (stroke/advance in `text.rs`), not placement; no data fix (`font.bin` is original) — named for the text lane |
+| L5 mirror | 0 | 0 | mirrored sweep still loses both | stays REFUTED |
+| L6 441 overlay | 0 | 0 | post-fit slivers left 8.35 / top 6.56 — flat, no `@(11,7)` signature | stays REFUTED |
+
+**No goldendiff change.** The L1 residual cannot be expressed as a
+golden-side crop parameter: translations don't move it, and absorbing the
+scale excess requires resampling the RECOMP port (501–502 → 500), i.e. a
+two-sided port-interior refinement mode (golden 386,106,886,355 ↔ recomp
+69,21,571,273, both → 500×249) — a metric redesign that would also drop the
+caption band and dressing from measurement. The renderer face of the 0.4%
+law is `SCENE_CLIP` 69..571 (502 cols) vs the golden content 69..569
+(500 cols) — bioclass-verified constants, deliberately untouched. Baseline
+**unchanged: mean 5.4161, 181 pairs, skipped 6, 179/181 < 20.**
+
+Files: `tools/demo_stage_term.py` (rerunnable; wave-10 gate values pinned
+in-script, `ART=recomp/target/demo-stage-term-w10`),
+`tools/demo_l1_probe.py` (translation-vs-resample decomposition),
+`recomp/target/demo-stage-term-w10/` (side/heat/heat-aligned PNGs per tick,
+actor zooms, `stage_term_summary.json`, `l2_actor_dump.log` — the
+`HWH_DEBUG_ACTORS` render dump), `golden/baselines/demo.meta.json`
+(`stage_term_wave10` key + WAVE-10 note), this subsection.
+
+### Theater-idle capture and the 0f2b strip question (2026-10-12, wave 10)
+
+Session `golden/macos9/sessions/theater-idle-capture/` (62 frames @2 fps,
+frames-only) answers where FUN_1018_0f2b's enter/exit chrome strips
+(Im08 902/903/938, 628x48) actually appear: **nowhere in the theater**. The
+caption well (desktop rows ~356..542) is static theater furniture in all
+three captured states — theater idle, playing, post-play: Im08 961
+(640x72, wedge + EXIT sign) above Im08 962 (640x117, projector reels +
+light beam), re-rendered from `iso_extract/MAIN.RF` PackBits. During play
+the only well change is yellow caption ink (RGB ≈ 206,211,147) drawn over
+the beam (frames f00042..f00054 = click+13.5..20.1 s). Post-play the
+theater idle is byte-identical to pre-play (window mean|d| 0.08).
+
+Flow notes (reusable):
+- The wave-10 VM (pid 19296) survived overnight; a black screendump means
+  guest display sleep — a mouse wiggle wakes it, no relaunch needed.
+- `mon.py key cmd+q` cannot send Cmd chords: the key mode splits argv on
+  `+` into SEQUENTIAL keys and QEMU 10.2 HMP has no `cmd`/`meta` key name.
+  Working form is bare passthrough `sendkey meta_l-<key>` (meta_l-q quit
+  the game; meta_l-o opened the game's Open dialog).
+- **Theater button no-ops with no play loaded** (two verified clicks on
+  the fresh-launch "Untitled" editor): the theater idle requires
+  File→Open of a play first. Yesterday's step12 worked only because
+  DEMO.HHI was already open.
+- drive3.goto cannot converge while a play is RUNNING (cursor sprite
+  hidden/redrawn): a stop-click attempt hung 150 s and never clicked.
+  The play ended naturally and returned to the identical idle — the
+  exit moment is covered by demo-vm-capture's f00186..f00188 end-hold
+  frames instead (same furniture, no strip).
+- Interrupted driver cells hold qmp.sock via exception tracebacks (T5
+  recurrence): release by resetting the offending interpreter, not by
+  waiting.
+- Editor bonus: the fresh-launch editor's Character/Narrator row IS a
+  3-panel chrome strip structurally matching the 902 variant (label
+  panels + star cell + wide panel, no arrows) — the 902/903 family lives
+  in the editor UI, not the theater well (structural ID only).
+
