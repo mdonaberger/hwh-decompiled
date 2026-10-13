@@ -13,5 +13,6 @@ pub mod shot;
 pub mod speech;
 pub mod state_ops;
 pub mod tokens;
+pub mod walk;
 
 pub use tokens::{Act, Para, SceneToken, SubString};

@@ -16,7 +16,7 @@
 //! Porting discipline: field offsets the ctors never read are omitted and
 //! noted; construction order follows the ctors where observable.
 
-use hwh_hhi::{Command, MapSlot, Play};
+use hwh_hhi::{Command, Play};
 
 /// A raw-buffer span (end-exclusive) — the decomp's SubString.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,31 +66,50 @@ impl SceneToken {
     /// `raw` is the unmodified play file (SubString coordinates are absolute
     /// raw-buffer offsets).
     pub fn compile(play: Play, raw: &[u8]) -> Result<SceneToken, String> {
-        // Act regions from type-2 Map slots, in MAP-SECTION order (verified
-        // against the original: bioclass plays its narration act FIRST even
-        // though that region sits LATER in the file — the playback order
-        // follows the Map sections, each section's type-2 slot naming its
-        // act region). The original's region-position order here would put
-        // the classroom dialog first, contradicting the recording.
-        let regions: Vec<SubString> = play
+        // THE ACT LAW (2026-10-13 redecode): the engine plays ONE act —
+        // the FIRST type-2 Map slot in the file, its (offset, length)
+        // span EXACTLY as written. Later Map sections and appended chunk
+        // copies hold stale editor indexes naming OLDER story versions;
+        // the VM captures prove none of that ever plays:
+        //   - philned (v100): Map A `<<1434 3959 0 2>>` → [1434,5393) is
+        //     the whole play (ends mid-command after the final
+        //     `<< 1 1 2 >>` cue); the capture is pixel-static from 222.5s
+        //     (per-frame MAE 0.0 across f00456..f00514) — Map B's backward
+        //     slot `<<493 706 0 2>>` (Map A's own line, an older draft)
+        //     and the appended story copies at [5393,12192) never show;
+        //   - bioclass (v110): Map#1 `<<3524 2730 0 2>>` → [3524,6254);
+        //     Map#2's backward slot `<<566 2721 0 2>>` (the older story
+        //     version riding Map line 1 — the old "verse-repeat act")
+        //     never plays and was never VM-observed;
+        //   - demo `<<551 2496 0 2>>` → [551,3047) and jjfood
+        //     `<<499 3374 0 2>>` → [499,3873): single type-2 slots each.
+        // The old law (one act per type-2 slot in Map-section order, the
+        // dispatch span stretched to the next section line) compiled the
+        // stale regions as extra acts: philned's render replayed draft
+        // captions and re-fired state ops deep into the golden window the
+        // VM spends idle (our acts: 124+3 paras to tick 12192; VM story
+        // ends inside byte 5393).
+        let slot = play
             .map
             .iter()
-            .filter(|s| s.slot_type == 2 && s.offset >= 0)
-            .map(|MapSlot { offset, length, .. }| SubString {
-                start: *offset as usize,
-                end: (*offset + *length) as usize,
-            })
-            .collect();
-        if regions.is_empty() {
-            return Err("play has no act region (no type-2 Map slot)".into());
-        }
-        for r in &regions {
-            if r.end > raw.len() {
-                return Err(format!("act region {:?} exceeds file size {}", r, raw.len()));
-            }
+            .find(|s| s.slot_type == 2 && s.offset >= 0)
+            .ok_or("play has no act region (no type-2 Map slot)")?;
+        let region = SubString {
+            start: slot.offset as usize,
+            end: (slot.offset + slot.length) as usize,
+        };
+        if region.end > raw.len() {
+            return Err(format!(
+                "act region [{},{}) exceeds file size {}",
+                region.start, region.end, raw.len()
+            ));
         }
 
-        // WordReplace table (op 17), file order.
+        // WordReplace table (op 17), file order, over the FLAT chunk list
+        // — deliberately not scoped to the act span: the byte-exact
+        // demo/bioclass gates were produced with this table, and no
+        // corpus play repeats an op-17 across edit copies (philned
+        // carries none).
         let mut word_replacements = Vec::new();
         for chunk in &play.chunks {
             for (cmd, _) in &chunk.commands {
@@ -100,28 +119,17 @@ impl SceneToken {
             }
         }
 
-        // Paragraphs: each act compiles ONLY the cue records inside its own
-        // dispatch span — the engine slices the raw buffer per act (the
-        // Map record carries the act's stream span; FUN_1158_24f1 reads it
-        // as a SubString, main16_raw.c:25061-25062). The region END is
-        // structural (next section line − its 2-byte separator, else EOF
-        // − trailing NUL): philned's type-2 slot still carries a stale
-        // version-100 length (3959, cutting mid-sentence at byte 5393)
-        // that no linear reader can obey.
-        let mut acts = Vec::with_capacity(regions.len());
-        // Slots pair with regions in the same (map-section) order — no sort.
-        let slots_in_order: Vec<&hwh_hhi::MapSlot> = play
-            .map
-            .iter()
-            .filter(|s| s.slot_type == 2 && s.offset >= 0)
-            .collect();
-        for (region, slot) in regions.iter().zip(slots_in_order) {
-            let dispatch = SubString { start: region.start, end: dispatch_end(raw, region.start) };
-            let paras = compile_act(raw, dispatch, slot.char_id)?;
-            acts.push(Act { region: dispatch, paras });
-        }
-
-        Ok(SceneToken { play, acts, word_replacements })
+        // The act compiles ONLY the cue records inside its own raw span —
+        // the engine slices the command stream per act (FUN_1158_24f1
+        // reads the slot as a SubString, main16_raw.c:25061-25062), so it
+        // never sees another section's cues. The region end is the slot's
+        // own length; no structural dispatch-end stretch exists.
+        let paras = compile_act(raw, region, slot.char_id)?;
+        Ok(SceneToken {
+            play,
+            acts: vec![Act { region, paras }],
+            word_replacements,
+        })
     }
 
     /// Apply the WordReplace table to text (speak-time behavior,
@@ -151,32 +159,6 @@ fn ensure_para(paras: &mut Vec<Para>, region: SubString, act_char: i32) {
         });
     }
 }
-
-/// The dispatch-stream end of an act starting at `start`. The engine's
-/// per-act SubString ends where the NEXT section line begins minus its
-/// 2-byte `\r\n` separator, or at EOF minus the writer's single trailing
-/// NUL — the structural law every corpus region obeys byte-exactly. Line
-/// heads at/below `start + 2` are the act's OWN section line (the
-/// `Chunk: 0` line carrying the act, or the Map line whose inline tail the
-/// act compiles) and never terminate it.
-fn dispatch_end(raw: &[u8], start: usize) -> usize {
-    let own = start + 2;
-    let mut from = 0usize;
-    while let Some(nl) = raw[from..].iter().position(|&b| b == b'\n') {
-        let head = from + nl + 1;
-        from = head;
-        if head <= own || head >= raw.len() {
-            continue;
-        }
-        if SECTION_HEADS.iter().any(|p| raw[head..].starts_with(p)) {
-            return head.saturating_sub(2);
-        }
-    }
-    raw.len() - usize::from(raw.last() == Some(&0))
-}
-
-/// Section-line heads that terminate an act's dispatch stream.
-const SECTION_HEADS: [&[u8]; 4] = [b"Header:", b"Char:", b"Map:", b"Chunk:"];
 
 /// Bind one between-records text fragment to the open para (the chunk
 /// walk's attach law: trim, cue-debris guard, append `frag + " "`).
@@ -212,19 +194,19 @@ fn compile_act(raw: &[u8], region: SubString, act_char: i32) -> Result<Vec<Para>
     // the command stream per act; main16_raw.c:25061-25062 builds the
     // SubString pairs), so an act never sees another section's cues (the
     // old chunk-flatMap walk re-dispatched the same stream once per act
-    // region — philned's two acts each walked all 402 chunk commands).
+    // region — philned's acts each walked all 402 chunk commands).
     // Ordering per record (byte-faithful on demo/bioclass):
     // - the raw bytes since the previous record bind to the open para;
     // - a Speak record opens its para FIRST, then its following text binds;
     // - op-17 contributes its SURFACE form (replacement applies at speak);
     // - any other record attaches to the open para (pre-Speak paras take
-    //   the act slot's char_id — the Narrator);
-    // - Map section lines open with a slot-run prefix naming OTHER
-    //   regions: consecutive >=4-int records from the line head are
-    //   skipped; the run ends at the first inline-text record.
+    //   the act slot's char_id — the Narrator).
+    // The first type-2 span never covers a Map line in the corpus
+    // (philned [1434,5393), bioclass [3524,6254), demo [551,3047),
+    // jjfood [499,3873)), so no slot-record skip exists here — a region
+    // naming slot records was a stale index and never plays.
     let mut paras: Vec<Para> = Vec::new();
     let mut pos = 0usize;
-    let mut run_line: Option<usize> = None; // Map-line slot-run state
     while let Some(rel) = act_text[pos..].find("<<") {
         let rs = pos + rel;
         bind_fragment(&mut paras, &act_text[pos..rs], region.start + pos);
@@ -235,26 +217,6 @@ fn compile_act(raw: &[u8], region: SubString, act_char: i32) -> Result<Vec<Para>
         };
         let re = rs + 2 + end_rel + 2;
         let inner = &act_text[rs + 2..rs + 2 + end_rel];
-
-        let line = act_text[..rs].rfind('\n').map(|p| p + 1).unwrap_or(0);
-        let on_map = act_text[line..].starts_with("Map:");
-        let nums: Vec<i32> = inner
-            .split_whitespace()
-            .filter_map(|s| s.parse().ok())
-            .collect();
-        let is_string_op = inner.starts_with("17 ")
-            || inner.starts_with("17\t")
-            || inner.starts_with("9 ");
-        let slot_like = !is_string_op && nums.len() >= 4;
-        let in_run = on_map && run_line == Some(line);
-        let opens_run = on_map && act_text[line..rs].find("<<").is_none();
-        if on_map && slot_like && (in_run || opens_run) {
-            // Map slot record: names another region, never dispatches here.
-            run_line = Some(line);
-            pos = re;
-            continue;
-        }
-        run_line = None;
 
         let cmd = decode_record(inner);
         match &cmd {
@@ -316,6 +278,16 @@ fn decode_record(inner: &str) -> Command {
         return Command::Title { style, text: hwh_hhi::unescape(title_text) };
     }
 
+    if inner.starts_with("8 ") || inner.starts_with("8\t") {
+        // << 8 sceneKey open Title\0 count (slot x y)×count >> — the
+        // version-100 opening token (mirrors hwh_hhi's parse_opening).
+        // Without the `\0` terminator the record falls through to the
+        // integer path.
+        if let Some(cmd) = decode_opening(&inner[1..]) {
+            return cmd;
+        }
+    }
+
     // All other commands: space-separated integers.
     let nums: Vec<i32> = inner.split_whitespace().filter_map(|s| s.parse().ok()).collect();
 
@@ -338,8 +310,42 @@ fn decode_record(inner: &str) -> Command {
         15 => Command::Animate { char_id: record_arg(args, 0), dx: record_arg(args, 1), dy: record_arg(args, 2), mode: record_arg(args, 3) },
         16 => Command::Visibility { char_id: record_arg(args, 0), state: record_arg(args, 1) },
         19 => Command::Action { char_id: record_arg(args, 0), count: record_arg(args, 1) },
+        12 => Command::SlotState { slot: record_arg(args, 0), state: record_arg(args, 1) },
         _ => Command::Unknown { opcode, args: args.to_vec() },
     }
+}
+
+/// The version-100 opening token after the opcode char — mirrors
+/// hwh_hhi's parse_opening (`None` → integer fallback).
+fn decode_opening(rest: &str) -> Option<Command> {
+    // Mirrors parse_opening: split twice at the first whitespace of
+    // each run (scanf `%s` heads — separator runs are legal).
+    let mut it = rest.trim_start().splitn(2, char::is_whitespace);
+    let scene_key = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
+    let mut it = it
+        .next()?
+        .trim_start()
+        .splitn(2, char::is_whitespace);
+    let open = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
+    let tail = it.next()?.trim_start();
+    let term = tail.find("\\0")?;
+    let title = hwh_hhi::unescape(tail[..term].trim());
+    let nums: Vec<i32> = tail[term + 2..]
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    let count = usize::try_from(nums.first().copied().unwrap_or(0)).ok()?;
+    let mut placements = Vec::with_capacity(count);
+    let mut idx = 1;
+    while placements.len() < count && idx + 3 <= nums.len() {
+        placements.push(hwh_hhi::OpeningPlacement {
+            slot: nums[idx],
+            x: nums[idx + 1],
+            y: nums[idx + 2],
+        });
+        idx += 3;
+    }
+    Some(Command::Opening { scene_key, open, title, placements })
 }
 
 fn record_arg(args: &[i32], i: usize) -> i32 {
@@ -393,16 +399,17 @@ mod tests {
     }
 
     #[test]
-    fn bioclass_compiles_two_acts() {
+    fn bioclass_compiles_one_act_first_type2_span() {
         let raw = load("bioclass.hhi");
         let play = parse(&raw).unwrap();
         let scene = SceneToken::compile(play, &raw).unwrap();
-        assert_eq!(scene.acts.len(), 2);
-        // Map-section order: the FIRST Map names the narration act (3524,
-        // later in the file) — verified against the original's playback
-        // order (narration opens, classroom second).
+        // The FIRST type-2 slot in the file: Map#1's `<<3524 2730 0 2>>` —
+        // the chunk body (narration + classroom dialog, the only version
+        // the VM capture shows). Map#2's backward slot `<<566 2721 0 2>>`
+        // names the OLDER story version riding Map line 1; it never plays
+        // (the old "verse-repeat act" sat beyond every measured window).
+        assert_eq!(scene.acts.len(), 1);
         assert_eq!(scene.acts[0].region, super::SubString { start: 3524, end: 6254 });
-        assert_eq!(scene.acts[1].region, super::SubString { start: 566, end: 3287 });
     }
 
     #[test]
@@ -417,60 +424,43 @@ mod tests {
     }
 
     #[test]
-    fn philned_compiles_per_act_spans_without_double_dispatch() {
+    fn philned_compiles_one_act_first_type2_span() {
         // version-100 chunk-line layout: parse needs the normalized copy
         // (same byte count — Map slot offsets stay exact).
         let raw = load("recomp/target/user-corpus-smoke/normalized/philned.hhi");
         let play = parse(&raw).unwrap();
         let scene = SceneToken::compile(play, &raw).unwrap();
-        assert_eq!(scene.acts.len(), 2);
-        // Map-section order: section 1 (Map@495) names the chunk act, whose
-        // dispatch end heals the slot's stale version-100 length (3959) to
-        // the structural EOF-NUL end; section 2 (Map@1201) names the intro
-        // riding Map@495's own line.
-        assert_eq!(scene.acts[0].region, super::SubString { start: 1434, end: 12192 });
-        assert_eq!(scene.acts[1].region, super::SubString { start: 493, end: 1199 });
-        // Act 0 compiles ONLY the chunk stream: 123 Speak cues + the
-        // pre-Speak narration para (op-8 title) — act 1's 11-record intro
-        // no longer re-walks inside it.
+        assert_eq!(scene.acts.len(), 1);
+        // The FIRST type-2 slot in the file, span as written: Map A's
+        // `<<1434 3959 0 2>>` — copy 1 of the story, ending mid-command
+        // after the final `<< 1 1 2 >>` cue. The VM capture plays exactly
+        // this span and idles static from 222.5s; Map B's backward slot
+        // `<<493 706 0 2>>` (Map A's own line, an older draft) and the
+        // appended edit copies at [5393,12192) never play.
+        assert_eq!(scene.acts[0].region, super::SubString { start: 1434, end: 5393 });
+        // 45 Speak cues + the pre-Speak narration para (op-8 title).
         let spoken: Vec<_> = scene.acts[0]
             .paras
             .iter()
             .filter(|p| p.speaker.is_some())
             .collect();
-        assert_eq!(spoken.len(), 124, "act-0 paras (123 speaks + narration)");
-        // Act 1 compiles ONLY its own 11-record intro stream
-        // ({2:3, 4:3, 7:3, 12:2}) with its three Speak cues — the Map
-        // line's 15 slot records stay skipped.
-        let intro: Vec<_> = scene.acts[1]
-            .paras
-            .iter()
-            .filter(|p| p.speaker.is_some())
-            .collect();
-        assert_eq!(intro.len(), 3, "act-1 speaks");
-        let texts: Vec<String> = intro
-            .iter()
-            .map(|p| String::from_utf8_lossy(&p.text_bytes).to_string())
-            .collect();
-        assert!(texts[0].starts_with("This is awesome, dude."), "{texts:?}");
-        assert!(
-            texts[1].starts_with("We shouldn't have come in here."),
-            "{texts:?}"
-        );
-        assert!(texts[2].starts_with("Too late, dude."), "{texts:?}");
-        // The SubString law binds EVERY stream fragment: 106 of act 0's 124
-        // paras carry text (the old 16-byte probe produced 37), and all 3
-        // intro speaks bind their lines.
-        let a0_textful = scene.acts[0]
+        assert_eq!(spoken.len(), 46, "act paras (45 speaks + narration)");
+        // The SubString law binds every stream fragment inside the span:
+        // 37 of the 45 speaks carry text — the 7 others are textless
+        // pose/sound handoffs (`<< 7 n >>` followed directly by action
+        // records) — matching the 37 golden caption segments exactly.
+        let textful = scene.acts[0]
             .paras
             .iter()
             .filter(|p| !p.text_bytes.is_empty())
             .count();
-        assert_eq!(a0_textful, 106, "act-0 textful paras (stream truth)");
-        assert_eq!(
-            intro.iter().filter(|p| !p.text_bytes.is_empty()).count(),
-            3
-        );
+        assert_eq!(textful, 37, "textful paras == golden caption segments");
+        // The act ends with the story's final cue; the trailing ", doofus."
+        // fragment lies beyond the slot length and must not be spoken.
+        let last = scene.acts[0].paras.last().unwrap();
+        assert_eq!(last.speaker, Some(1));
+        assert!(last.text_bytes.is_empty());
+        assert_eq!(last.actions.len(), 2, "sound 1128 + pose");
     }
 
     #[test]

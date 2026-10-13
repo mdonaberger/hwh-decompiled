@@ -5,8 +5,9 @@
 //! (ops fire one caption segment late through armed pending slots).
 
 use hwh_assets::{palette, ResourceLibrary};
+use hwh_hhi::parse;
 use hwh_logic::state_ops::{pose_list_family, StateOpKind};
-use hwh_host::player::{select_actor_art, Player, StageActor};
+use hwh_host::player::{cast_body, select_actor_art, Player, StageActor};
 use hwh_logic::dispatch::HostDispatch;
 
 fn repo_root() -> std::path::PathBuf {
@@ -41,6 +42,8 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         has_spoken: false,
         first_para: false,
         talk_family: None,
+        slot_talk: false,
+        mirror_init: true,
     }
 }
 
@@ -215,7 +218,11 @@ fn pose_list_tables_are_the_measured_per_roster_maps() {
     assert_eq!(pose_list_family(15, 3), Some(3), "Susan `<< 2 5 3 >>` -> 15352");
     assert_eq!(pose_list_family(15, 2), Some(1), "Susan `<< 4 5 2 >>` -> 15152");
     assert_eq!(pose_list_family(16, 1), Some(2), "Gary `<< 4 6 1 >>` -> 16252");
-    assert_eq!(pose_list_family(16, 4), Some(3), "Gary `<< 2 6 4 >>` -> 16352");
+    assert_eq!(
+        pose_list_family(13, 1),
+        Some(2),
+        "Matt `<< 4 3 1 >>` -> 13252 turn-away (VM: M.52 ≈ 0.80-0.81 vs M.02 ≈ 0.30, school 3660-4830)"
+    );
     assert_eq!(pose_list_family(15, 0), None, "Susan `<< 4 5 0 >>` unobserved (art-invisible fire)");
     assert_eq!(pose_list_family(12, 1), None, "other rosters: no measured list");
 }
@@ -281,4 +288,31 @@ fn speak_lifecycle_matches_caption() {
     p.speak_stop(6);
     assert!(p.actors.iter().all(|a| !a.speaking && !a.first_para));
     assert!(p.caption.is_none());
+}
+
+#[test]
+fn cast_body_version_split() {
+    // The cast→family law (FUN_1170_2010, row 37, plus the golden split):
+    // v110 plays resolve the ACTR roster by name (Gus→11, Gary→16 — the
+    // stock roster = slot+10); v100 plays carry the art body DIRECTLY in
+    // the Char-line castId column (philned Phil 4 → Alligator family 4,
+    // Sid 2, Ned 1 → Hippie Rat; golden-verified 2026-10-13). A v110
+    // name without an ACTR falls back to the designer body_type.
+    let v110 = parse(&std::fs::read(repo_root().join("demo.hhi")).unwrap()).unwrap();
+    let gus = v110.char_by_slot(1).unwrap();
+    assert_eq!(gus.name, "Gus");
+    assert_eq!(cast_body(v110.header.version(), gus, lib()), 11);
+    let gary = v110.char_by_slot(6).unwrap();
+    assert_eq!(cast_body(v110.header.version(), gary, lib()), 16);
+
+    let v100 =
+        parse(&std::fs::read(repo_root().join("example hhi/philned.hhi")).unwrap()).unwrap();
+    let phil = v100.char_by_slot(4).unwrap();
+    assert_eq!(phil.name, "Phil");
+    assert_eq!(phil.body_type, 17); // designer picker — NOT the family
+    assert_eq!(cast_body(v100.header.version(), phil, lib()), 4);
+    let sid = v100.char_by_slot(2).unwrap();
+    assert_eq!(cast_body(v100.header.version(), sid, lib()), 2);
+    let ned = v100.chars.iter().find(|c| c.name == "Ned").unwrap();
+    assert_eq!(cast_body(v100.header.version(), ned, lib()), 1);
 }

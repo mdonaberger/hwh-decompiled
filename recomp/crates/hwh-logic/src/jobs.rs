@@ -127,6 +127,18 @@ pub enum JobEffect {
     /// `1058:0b27(thing, P)` — `thing+0x39 = P[0]`, `thing+0x3b = P[2]`
     /// (`r1058_0500_1d00.txt` 0b27, dump line 604).
     SetThingPoint { x: i16, y: i16 },
+    /// The walk-job state build (MAIN16 1178:0624, ctor 10a8:025c):
+    /// after the 1536-family opening the body arms the walk stepper —
+    /// from/to resolved from the thing's position and the job payload at
+    /// runtime, `speed` = thing job field +0x2b — and defers ONE
+    /// interpolated step per engine tick (i = 1..=N over
+    /// [`crate::walk::WalkJob::position`], 16-bit imul/idiv C-trunc),
+    /// completing with api+0x2c after step N. The 1536 opening itself is
+    /// unchanged — jump-table rows 0x0f/0x10 target the same 1110:1806
+    /// body as Move; the build extends it — the move-op cluster chains
+    /// into the thing walk (FUN_10c0_134c → vtable+0x64, PROGRESS row
+    /// 52; row 64 = thing+0x34 = −2 spread flag).
+    ArmWalk { speed: i16 },
     /// `1058:0942` / `1058:09b8` — ref-slot resolve:
     /// `slot_off = word[ref+ref_off]`, then
     /// `thing+0x17 != 0 ? thing[thing_off] = GetAt(slot_off, ref+list_off)
@@ -181,16 +193,25 @@ pub const fn resolve_slot_09b8() -> JobEffect {
 /// Hit-path body of one job kind: the effects the table target's body
 /// produces when its element lookup succeeds.
 ///
-/// Cites per kind: Pose → 1110:16c8 → `1058:0942`; Move/Action/Walk/
-/// WalkTo → 1110:1536 family → `1236(thing,1)` then `0b27` (dump 1575,
-/// 15a3); Mood → 1110:17b9 → 0b27 body (contract-frozen interior);
+/// Cites per kind: Pose → 1110:16c8 → `1058:0942`; Move/Action → 1110:1536
+/// family → `1236(thing,1)` then `0b27` (dump 1575, 15a3); Walk/WalkTo →
+/// the same 1536 opening (jump-table rows 0x0f/0x10 → 1110:1806) extended
+/// with the walk-state build ([`JobEffect::ArmWalk`], 1178:0624 + ctor
+/// 10a8:025c); Mood → 1110:17b9 → 0b27 body (contract-frozen interior);
 /// Speak → `1058:0b78`; Narrator → 1110:1734 gate body; Talk →
 /// 1110:15c4 → `1217` with the fetched element's +4 word (dump 1610).
 pub fn kind_body(kind: JobKind) -> Vec<JobEffect> {
     match kind {
         JobKind::Pose => vec![resolve_slot_0942()],
-        JobKind::Move | JobKind::Action | JobKind::Walk | JobKind::WalkTo => {
+        JobKind::Move | JobKind::Action => {
             vec![JobEffect::SetPointFlag, JobEffect::SetThingPoint { x: 0, y: 0 }]
+        }
+        JobKind::Walk | JobKind::WalkTo => {
+            vec![
+                JobEffect::SetPointFlag,
+                JobEffect::SetThingPoint { x: 0, y: 0 },
+                JobEffect::ArmWalk { speed: crate::walk::WALK_SPEED },
+            ]
         }
         JobKind::Mood => vec![JobEffect::SetThingPoint { x: 0, y: 0 }],
         JobKind::Speak => vec![JobEffect::SetBusy],
@@ -262,8 +283,13 @@ mod tests {
             kind_body(JobKind::Move),
             vec![JobEffect::SetPointFlag, JobEffect::SetThingPoint { x: 0, y: 0 }]
         );
-        assert_eq!(kind_body(JobKind::Walk), kind_body(JobKind::Move));
-        assert_eq!(kind_body(JobKind::WalkTo), kind_body(JobKind::Move));
+        let walk_body = vec![
+            JobEffect::SetPointFlag,
+            JobEffect::SetThingPoint { x: 0, y: 0 },
+            JobEffect::ArmWalk { speed: crate::walk::WALK_SPEED },
+        ];
+        assert_eq!(kind_body(JobKind::Walk), walk_body);
+        assert_eq!(kind_body(JobKind::WalkTo), walk_body);
         assert_eq!(kind_body(JobKind::Action), kind_body(JobKind::Move));
         assert_eq!(kind_body(JobKind::Mood), vec![JobEffect::SetThingPoint { x: 0, y: 0 }]);
         assert_eq!(kind_body(JobKind::Speak), vec![JobEffect::SetBusy]);

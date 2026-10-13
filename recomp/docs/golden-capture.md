@@ -790,3 +790,486 @@ chain-invariant ink measure.
 Files: `tools/ink_law.py` (rerunnable; gates abort on drift),
 `recomp/target/ink-law/` (`ink_law.json` full tables + histograms + run
 stats + threshold A/B, `ink_law_run.txt`), this subsection.
+
+### Demo registration law: piecewise (+1,0)/(0,−2), no y-warp; the AnchorLaw numbers are a stale-geometry artifact (2026-10-12, wave 12)
+
+The AnchorLaw hand-off claimed the demo CHAIN carries a y-dependent
+registration warp (+16.8 px at head height vs +2.0 at desk level, "~0.95
+effective vertical scale vs the chain's assumed 1.0725 squeeze"). Wave 12
+re-measured registration independently (`tools/demo_registration_law.py`):
+dense background-patch template matching of the realized-palette render
+against the VM raw 1280×768 frames under the 1:1 content-rect law
+raw=(316+x, 84+y) (40×40 luma patches, SAD search ±14 px, quality gates
+sad<20 / margin>1.5, actors/masks excluded; 3 frames, 2 scenes, 156
+accepted patches), plus edge localization, a synthetic sips-chain control,
+a crop-shift A/B through the exact frozen chain, and a bioclass 2×
+cross-check. **Verdict: NO y-dependent warp anywhere in the chain.**
+Vertical registration is piecewise-constant.
+
+Measured histograms (patch → (band, dx, dy)):
+f00174/004617 (tick 4620, matt-alone static) n=60: {('port',1,0):49,
+('port',−1,0):3, ('port',0,0):1, ('well',0,−2):7}; f00114/003241 (tick
+3242, gary-alone static) n=63: {('port',1,0):52, ('port',−1,0):3,
+('port',0,0):1, ('well',0,−2):7}; living f00004/000316 (tick 315) n=33:
+{('port',0,0):9, ('port',−1,0):14, ('well',−5,1):3, ('well',0,−2):7}.
+Pooling the bands fits slope −0.0044/px, but that slope is entirely the
+well-band step; under the two-level model every per-patch residual is
+≤1 px. **dy ≡ 0 in every scene**, from head height (19 port patches in
+canvas rows 60–120) through desk level. **+16.8 exists nowhere.**
+
+| band | law (canvas → raw) | notes |
+|---|---|---|
+| port (canvas y ≲ 271) | raw=(317+x, 84+y): **(+1, 0)** — school shot; the living window reads (−1..0, 0), so the ±1 x term is **per-shot** (wave-10 L2 family) | dy = 0 |
+| well (canvas y ≳ 272) | raw=(316+x, 82+y): **(0, −2)** — global, all scenes, both demo captures, sub-pixel −1.96..−2.03 | dy = −2 |
+
+**The AnchorLaw numbers are the superseded whole-window placement, to
+0.01 px.** The wave-8 convention (still recorded in
+`golden/macos9/sessions/demo-vm-capture/meta.txt` GEOMETRY-V2) places the
+640×455 canvas on the whole 652×488 window rect (310,60): assumed
+raw_y = 60+(488/455)·y against the true 84+y gives
+**dy_ww(y) = 24 − (33/455)·y** → **+16.80 at y=99.3** ("head height") and
+**+2.00 at y=303.4** ("desk level"); 33/455 = 488/455 − 1 is exactly the
+488/455 = 1.0725 differential, and "~0.95 effective scale" = 1 − 33/455.
+Provenance of 1.0725: the wave-8 demo chain `--crop-golden 310,60,962,548`
+(whole window incl. 24-row title bar + 9-row bottom bevel) followed by
+`sips --resampleHeightWidth 455 640` = 488 raw rows per 455 canvas rows;
+removed from the live chain by the wave-9 crop law (316,84,957,539 =
+exactly 455 content rows, vertical 1:1 since). The constant survives only
+in stale records — meta.txt GEOMETRY-V2, the `demo_floor_analysis.py`
+module-default CROP (pinned wave-8 record, expected to abort against the
+live baseline) and meta notes history — which is how it re-entered an
+analysis placement. AnchorLaw's "L2 collapse / lawTL render-side exact"
+claim is NOT reproducible under the correct law: labeled A/B actor
+clusters give Matt center VM−render = (+16, 0) and Gary (−12, ~0) — the
+wave-10 L2 divergence survives; it is horizontal, per-actor, dy 0.
+
+Mechanism arbitration (each candidate measured):
+
+| candidate | verdict | measurement |
+|---|---|---|
+| sips resampler geometry (vertical) | REFUTED | synthetic 1280×768 line grid through the exact frozen chain: 12 vertical line centers deviate a CONSTANT +0.50 px (the 2-px test lines' own center); zero y-dependence |
+| 641×455 → 640×455 crop math | CONFIRMED, horizontal-only, sub-threshold | same synthetic: horizontal devs +0.45…−0.45 = exactly the 641→640 squeeze; vertical untouched (explains AnchorLaw's "horizontal ~1.00") |
+| JPG q85 + screendump phase | REFUTED | wave-8 floor record: identical-truth deep-hold pairs (f00186/187/188) through the chain at MAE exactly 0.0000 — the chain is deterministic and shifts nothing |
+| VM window interior vs content rect | MEASURED, no vertical scale | content spans raw rows 81..542 (title shadow 80, white bevel 543); window interior 641×462 = canvas 640×455 at (316,84) 1:1 + 1 col + 7 margin rows; port frame lines raw rows 104/355 (canvas 20/271), verticals cols 385/886 (canvas 69/570) — matches GEOMETRY-V2's border box (385,105)-(887,356) and SCENE_CLIP (69,21,571,273) extent |
+| wrong assumed golden display geometry (in the ANALYSIS placement) | CONFIRMED owner of AnchorLaw's numbers | the dy_ww fingerprint above |
+
+Bioclass 2× cross-check (`original-bioclass p01000` vs
+`gd-render-bioclass 001000`, mapping (16+2x, 48+2y)): histogram
+{('port',0,+1):9, ('port',−1,+1):8, ('port',+1,+1):2, ('well',0,−1):2} —
+the same **−2 relative port↔well offset** under a different capture chain
+and play; port frame verticals at raw2x cols 154/1157 = canvas 69/570.5
+(same engine port as demo). The well −2 is an engine-vs-render layout
+constant, present on both plays.
+
+Law-side decision evidence — crop-shift A/B through the exact frozen chain
+(26 stratified ticks incl. the 4 pinned gate rows; V0 pairing = the
+baseline rows): **V0 (316,84,957,539) max drift vs the frozen perframe
+0.0000** [gate]; V1 y−2 (well-aligned crop (316,82,957,537)) mean delta
+**+1.95**, V2 x+1 (port-aligned (317,84,958,539)) **+1.73**, V3 both
+**+3.48** — every "corrected" variant LOSES 1.7–3.5 MAE. Why: the measured
+law is piecewise — a single affine crop cannot fix the well band without
+breaking the content-dominant port band (a 2-px golden translation there
+costs ~1 MAE/px), and the flat well gains almost nothing (band share 0.81
+blank).
+
+**Disposition: change nothing metric-facing.** Three legs: (1) the frozen
+chain is the measured optimum (A/B above); (2) renderer-side constants
+(well −2, port +1, SCENE_CLIP 502-vs-500) are bioclass-guarded shared code
+— any pixel change breaks the cmp-exit-0 HARD guard for an upside of
+≈0.1–0.3 MAE (sub-threshold); (3) the "warp" was an analysis-placement
+artifact of stale geometry, so there is nothing in the chain to fix.
+Expected demo numbers UNCHANGED: mean 5.4161, 181 pairs, per-window values
+unchanged (living 30.98, school 5.2990, clear/title 15.89/18.35,
+phone/bath/arcade 4.5–5.9). Baselines byte-identical: demo.perframe.txt
+sha256 `8dd99204…`, bioclass.perframe.txt `441a7b79…`.
+
+Files: `tools/demo_registration_law.py` (rerunnable, six sections; the
+section-5 V0 drift 0.0000 print is the built-in gate),
+`golden/baselines/demo.meta.json` (`registration_law` key), the GEOMETRY-V2
+stale-carrier warning in
+`golden/macos9/sessions/demo-vm-capture/meta.txt`, this subsection.
+
+### Wave 13 — 005: first user-corpus VM capture brought through the pipeline (2026-10-13)
+
+Play `example hhi/005.hhi` ("The Adventures of 005"), first non-demo, non-baseline
+user-corpus play verified end-to-end with the demo-proven chain: LUT from capture →
+LUT-timed re-render → `--vm-manifest` metric. No `--bg` pin: 005 cuts scenes via the
+shot law (`+24`: `shot feature 13 → bg Im08 370`), so the whole-window-vs-content-rect
+question had to be re-measured for this boot, not assumed from demo.
+
+**Geometry (measured, GEOMETRY-V2 method, all 361 frames).** The 005 boot's window
+sits at the same desktop position as demo: border rows 60/547, cols 310/961
+(luma 1.6/0.8/2.1/0.9); port frame lines rows 104/355, cols 385/886 (luma ≈131–132);
+scene interior rows 105–354, cols 386–885; content rows 81..542, cols 315..956;
+caption ink rows 397..409 (identical to demo). Canvas registration
+(port left col − 69, scene top row − 21, 641×455) lands on **content rect
+(316, 84, 957, 539) — independently measured for this boot, coincidentally identical
+to demo's**. Row 105 varies 4.5..110.9 across frames = live scene content; all
+furniture lines stable → the window never moves during the 175.7 s play.
+
+**LUT (`005-lut/durations.json`).** Caption ink detected on all 361 frames in the
+fixed band (ink color RGB ≈ (213,216,148), per-pixel max-channel distance < 45,
+scan rows 394..412 × cols 330..950, caption-on > 60 px; pre-click frames all zero).
+37 page runs at XOR-flip > 0.45 → merged into **25 caption segments** aligning 1:1
+IN ORDER with the heuristic render's 25 `speech_start` paras (band-crop transcription
+of every page confirms each boundary; page texts are contiguous chop-spans of their
+para, user typos preserved: scertet, infultrate, investmate, disintergrate, peice,
+handel). Reading law as demo wave-7: onset = first ink frame, end = first
+cleared/flipped frame, ±0.5 s (2 fps), segments sorted DESCENDING start,
+`playback_start_s: 0`. Span 13.0 → 140.0 s. Opening title "The Adventures of 005"
+and "THE END" display on the stage, not the band → excluded (demo title precedent).
+Single-frame pages at 2 fps ("Yes sir" 80.5–81.0, "Alright I'm on it" 91.0–91.5)
+kept at the sampled window. Longest mid-play blank 107.5–112.0; band static from
+140.0 to natural end 175.7.
+
+**Render.** `play_hhi` with `--fps 30 --font ../golden/macos9/sessions/original-bioclass/font/font.bin --lut ../golden/macos9/sessions/user-corpus-captures/005-lut/durations.json --capture-start-frame 0 --render-clamp-tick 20000` →
+**4200 frames / 4200 ticks (140.0 s), 157 events**; binding log: **25 speak ops
+bound, 0 unbound** (the 4 heuristic-fallback captions of the scratch render all
+bind under the LUT). Scene cuts fire per the +24 law: `bg Im08 370` at tick 585,
+stage clears at 1845/2430/2745/3930 (`no SCNE 92/91`), title 2 "THE END" at 4200
+(one tick past the last written frame).
+
+**Metric (`--vm-manifest`).** `vm_manifest.tsv` = 353 rows `../005/frames/f%05d.jpg<TAB>tick`
+(ticks = round((epoch − click)·30), click 1791864507.927; pre-click rows excluded).
+Chain: `goldendiff --vm-manifest <tsv> 005-lut/frames --crop-golden 316,84,957,539
+--cache target/gd-cache`. **pairs 281, mean MAE 20.06, median 10.21 (<20: 198/281);
+skipped 72 — all "no candidate in render coverage"** = the static VM tail
+140.2..175.7 s (72 rows after the last LUT end; demo skipped its 7 tail rows by the
+same convention). RED-by-design; per-window structure:
+
+| window (golden s) | n | mean MAE | reading |
+|---|---|---|---|
+| 0..91.5 (titles, 19 paras, blanks) | ~160 | 7.1–10.9 | channel floor (JPG q85 + dither + font AA); slightly above demo's 5.42 content-rect regime, same family |
+| 91.5..131 (blast → lab rat → Dr X) | ~66 | **≈48** | wrong-scene channel: VM cuts at 93.0, 122.5, 123.5 s; render's chain has no events between 2745 and 3930 ticks → one static composition vs three VM scene changes |
+| 131..140 (final para) | 18 | **3.58** | clean — best 005 window, matches demo's content-rect regime |
+| blanks 19.5–22.0 / 61.5–62.0 / 91.5–94.0 | 5/1/5 | 37.1 / 38.5 / 33.2 | render shots fire 1.0–3.0 s ahead of VM cuts (585 vs 675, 1845 vs 1875, 2745 vs 2790 ticks) — speech-LUT re-timing only; the op-18 chain keeps its own offsets |
+
+Interpretation: the pipeline transfers to a second play unchanged (geometry law,
+LUT method, manifest metric). Residual channels, demo precedent naming: (1) the
+93–131 s structural stretch is the dominant contributor to the 20.06 mean — the
+compiled event chain under-reports scene changes the VM play makes (candidate
+`.hhi` op-chain gap for a later wave, owner: engine analysis, not capture); (2)
+shot-offset transients at speech-end boundaries; (3) channel floor 7–11 in live
+scenes. Excluding the 93–131 stretch, the mean is ≈10 — consistent with wave-9's
+content-rect disposition.
+
+Files: `golden/macos9/sessions/user-corpus-captures/005-lut/` (durations.json,
+vm_manifest.tsv, frames/ 4200 JPGs, meta.toml, events.jsonl, audio.wav,
+005.perframe.txt), copy of durations.json in `005/`, this subsection.
+Baselines guarded: demo.perframe.txt `8dd99204…`, bioclass.perframe.txt `441a7b79…`
+(unchanged, verified before and after the metric run).
+
+### Wave 14 — UNLOCK: the v100 gate is opened in the golden VM (2026-10-13, UnlockVM lane)
+The four v100 corpus plays (philned, jjfood, Brndead, hippie) refuse to
+open pre-unlock (w31/w32.ppm). This wave removes the gate in the running
+VM and starts the gated captures.
+
+**Unlocker flow (Mac app, pixel-verified)**: dbl-click "Unlock Hollywood"
+in the installed folder (8 items; icon at real ≈(76,325) once the window
+is zoomed) → modal 256-colors alert, OK (744,314) or Return → if the game
+is running, refusal ("cannot be run while Hollywood High is running…")
+→ quit game (app-menu x≈1227 — NOT x1160, that's the clock — then
+Hollywood High™ row 101, Cmd+Q; no save prompt) → relaunch unlocker →
+upsell panel ("What is Unlock?", buttons I'll check it out later (678,496)
+/ OK (804,496)) → OK → registration dialog.
+
+**Registration dialog**: "Your Secret Code: C K G 3" (4x glyph check:
+C not 6, G not 7, 3 not B — the Mac install shows a DIFFERENT fixed
+challenge than the Win default 6 K 7 B). Key typed via QMP
+shift+char events into the field (873,491); submit via OK (812,495) or
+Return. `keygen/keygen.py 'C K G 3'` → `G F G D` → unlocked (success is
+silent; the dialog just closes).
+
+**Post-unlock verification**: relaunch game → Cmd+O (the game's File-menu
+drag misses; Cmd+O is reliable) → CORPUS Open dialog (rows: 005 168,
+Brndead 194, hippie 210, jjfood 226, philned 242; Open (752,283)) →
+type-select 'p' + Return (list clicks kept re-selecting row 1) →
+philned.hhi opens: NO refusal; spaceship scene + Phil & Ned script
+visible. Capture run: `orch_corpus.py philned 500 448 523`.
+
+**New traps**:
+- T19: modal dialogs HIDE the cursor — template/blob/diff-probe cursor
+  location all fail while the unlocker is front (moveabs returns False);
+  buttons are unclickable-by-aim but HMP mouse_move + blind clicks still
+  work after pixel-measuring; prefer keyboard (Return, type-select,
+  Cmd+O, Cmd+Q).
+- T20: stacked 256-colors alerts masquerade as one (double launches);
+  after each dismissal RE-measure the next dialog — they re-cascade.
+- T21: Mac-file-dialog list clicks are unreliable from closed-loop aim;
+  type-select first letter + Return is deterministic.
+
+**Evidence**: golden/macos9/sessions/user-corpus-captures/v100-unlock-gate/
+unlock/01-06 PNGs.
+
+### Wave 15 — walk-IN oracle + op-12 visibility, measured off post-unlock jjfood/philned captures (2026-10-13, WalkOracle lane)
+
+**Walk oracle question**: do VM walk-INS show multi-tick position interpolation
+(recovered law: N=trunc(dist/speed), x_i=x0+(x1-x0)*i/N 16-bit C-trunc,
+one step/tick) or a single-tick snap?
+
+**VERDICT: MULTI-TICK INTERPOLATION CONFIRMED.** Numeric per-frame masks
+(consecutive-frame |Δgray|>30 on the window crop (312,60)-(960,548); window
+right edge = crop x≈573) over the jjfood golden capture (443 frames @2fps):
+all six walk events translate across 3-11 consecutive captured frames with
+monotonic drift; zero snaps. Golden verifier frames for the walk-stepper port
+(PROGRESS rows 52/64): f19-f22 (walk-IN #1 rightward: 74-176 → 74-240 →
+117-303 → 180-325), f112-f170 (walk-IN #2 leftward, split by a ~12s mid-walk
+speech pause: 490-573clip → 424-562 hold → 361-518 → … → 74-165), f243-f261
+(walk-IN #3 leftward: 431-573clip → … → 108-264). Walk-INS #2/#3 and the
+walk-OUT enter from OFFSTAGE-RIGHT; only walk-IN #1 (x0<x1, −47→348) comes
+from the left — engine op-decode target geometry diverges from observed VM
+sources (finding for the port lane; stage→crop ≈0.895 scale [INFERENCE]).
+2fps undersamples 30tps: N=49 ticks ≈ 3-4 capture frames of motion; observed
+4-11 because the VM is speech-paced and freezes mid-walk between captures —
+distinct intermediate positions still resolve interpolation vs snap.
+
+**philned walk** (animate 5 @ tick 1139): f393-f399, 523-573clip → 149-497,
+second confirmation of the leftward multi-frame walk-IN.
+
+**op-12 (slot-state) visibility**: VISIBLE EFFECT CONFIRMED. Three isolated
+philned op-12 ticks show full-sprite state swaps at the actor's position:
+~741 crocodile eyes open→closed + snout re-angle (f256→f262);
+~1049 yellow weasel actor HORIZONTALLY MIRRORED, faces right→left (f363→f364);
+~1299 head-raised→level pose swap (f438→f439). op-12 toggles the slot actor
+between two sprite states (expression/pose variants; one pair a facing flip)
+— not log-only. Tick↔frame pairing via linear tick map [INFERENCE].
+
+**Evidence**: golden/macos9/sessions/user-corpus-captures/jjfood/analysis/
+(walk_oracle_results.md = per-frame tables; cand_clu*_*.png, ana1/2/3_*.png,
+w1/w2/w3_band_*.png, who_tiles2.png, philned_op12_pairs.png,
+layout_f15_grid.png; cluster_table.json) + tools/jjfood_walk_oracle.py,
+jjfood_move_census.py, jjfood_walk_centroids.py, jjfood_walk_colprof.py.
+
+### Wave 16 — jjfood + philned: caption LUTs for the user-corpus captures (2026-10-13, CorpusLuts lane)
+
+Second and third user-corpus plays brought through the 005 LUT method (wave 13 /
+demo wave-7 transfer), data-only: `golden/macos9/sessions/user-corpus-captures/
+jjfood/{durations.json,vm_manifest.tsv}` and `golden/macos9/sessions/
+user-corpus-captures/philned/{durations.json,vm_manifest.tsv}`. No renders, no
+metrics — the gate wave runs those after the sibling walk/op-12 ports land.
+
+**Geometry (measured on both boots): identical to demo/005** — border rows
+60/547, cols 310/961; port frame lines rows 104/355, cols 385/886; caption ink
+rows 397..409. jjfood: 443 frames with per-frame epochs in `frames/timestamps.tsv`
+(click 1791871916.760363; f9 → tick 0, same warm-up artifact as 005). philned:
+515 frames at the capture ROOT (no frames/ subdir, no timestamps file, no
+meta.txt) — epochs modeled as capture start 1791871332.300 + (k−1)·0.5 s (the
+stride model reproduces the logged play end 1589.318 at f515 = 1589.300; click
+1791871336.6185532 = tick 0, first kept frame f10 → tick 5).
+
+**jjfood LUT: 47 page runs (XOR-flip > 0.45) → 25 caption segments**, aligning
+1:1 IN ORDER with the 25 parse `speech_start` paras; band-crop transcription of
+every page confirms each chop-span (typos preserved: "speciality", "Alimentary",
+"appeteat"). 22.5 → 186.5 s; interior band blanks INSIDE segment windows (para
+text stays on per the order law) at seqs 156, 220–226, 331–335, 370–373+378–380.
+Single-frame page p17 (f155 "All right,"). Its 4 carriage-return paras chop into
+SEQUENTIAL SINGLE-LINE pages ("...we've" / "got eyeballs for lunch." etc.) —
+zero line-2 ink anywhere (line-2 slot rows 413..439 scanned separately, all 443
+frames). Op-8 title "J.J. Oxnard, Food Inspector" NEVER appears on stage during
+the capture (open flag 0; stage = cafeteria menu from play start) — unlike
+005/philned. No THE END: band static from ~f389 to natural end 217.7 s.
+
+**philned LUT: 55 page runs + 4 sub-threshold short-caption pages = 59 pages →
+37 caption segments.** Two discoveries beyond the 005 law:
+
+- **TWO-LINE caption band** (line-2 slot rows 419..431): exactly 2 pages show a
+  second line — f266–273 ("Oh no, I fell asleep." + "Where's Ned?") and
+  f411–419 ("I've been beamed over to escort you" + "back for a heroes
+  welcome."), both one `\r`-para displayed ON ONE PAGE. jjfood's sequential
+  single-line chop is therefore not the only `\r` law; philned keeps the pair
+  together.
+- **Sub-threshold short captions** (below the demo >60 px caption-on law, caught
+  by a supplemental >30 px scan): "Lab." f38–39 (56 px, completes the intro
+  para), "Yes." f203–204 (47 px) AND "No." f205–206 (45 px) — BOTH alternatives
+  display back-to-back after the Snootian prompt (XOR 1.36 proves two distinct
+  texts), "Ok." f319–320 (47 px). Stray 21 px "p" glyph at f10 = click
+  transient, not a caption.
+
+All 37 act-0 paras bind in order (typos preserved: "privleges", "lazer",
+"Smokin"); 10.0 → 222.5 s. **Act-1 divergence finding**: parse records 37–39
+(the act-1 loop: "This is awesome, dude...", "We shouldn't have come in here.",
+"Too late, dude. Let's take her for a spin...") are NEVER band-displayed — band
+fully blank from the last act-0 caption clear (~f455) to natural end 253.0 s
+(last motion ~f474, 40-identical-frames end law). No segments fabricated; 37 of
+40 paras bind. philned's op-8 title "Phil and Ned's Excellent Space Adventure"
+displays ON STAGE from play start (open flag 1, visually confirmed f12–f28) and
+is excluded per the title law.
+
+**Manifests** (headerless `<relative path>\t<tick>`, ticks =
+round((epoch − click)·30), pre-click rows excluded; goldendiff `parse_manifest`
+resolves paths against the TSV's own dir): jjfood 435 rows
+`frames/f%05d.jpg` f9..f443, ticks 0..6501 (real timestamp jitter, deltas
+6 then 12–18); philned 506 rows `f%05d.jpg` f10..f515, ticks 5..7580
+(exact 15 stride). Segments sorted DESCENDING start, `playback_start_s: 0`,
+±0.5 s granularity, per 005 format.
+
+**Evidence**: the four LUT files in
+golden/macos9/sessions/user-corpus-captures/{jjfood,philned}/; build inputs
+(montages, masks, pages) kept in /tmp/lutwork (out of the repo).
+
+### Wave 17 — philned fade-ramp measurement: NO visible fades (2026-10-13, FadeRamp lane)
+
+Wave 12 pinned `FADE_RAMP_TICKS: u64 = 15` in `play_hhi.rs` as a policy
+constant (op-14 carries no duration; the Mac toolbox transition lives outside
+the modeled calls). Wave 17 tried to replace the policy with a measurement
+against the philned golden capture (515 frames @2fps, click epoch in
+`play_click.tsv`), on the premise that the 6 op-14 fires (3 ×
+`<< 14 1 0 >>` fade-out, 3 × `<< 14 1 1 >>` fade-in; model fire ticks 3480/
+3960, 7227/7281, 8467/8521 under LUT timing) are visible as luma ramps.
+
+**Measured result: the capture contains no fades at all.** Three independent
+measures over all 515 frames, plus visual inspection:
+
+- Scene-port mean luma (crop 386,106,886,355) never leaves **80.22..88.61**
+  across the whole play body f12–f515; near-black port occurs only pre-click
+  (f10/f11 = 3.05, the pre-play dark stage).
+- Window mean luma (crop 316,84,957,539) stays **42.36..45.95**; the only
+  frame-to-frame jump > 8 in 253 s is the pre-play open (f9→f10, f11→f12).
+- Consecutive-frame diff census (|Δgray| > 30 on 321×114 downsample): 50
+  pairs over 500 px, all caption flips, pose swaps and the wave-15 walk —
+  no monotonic luma-collapse run anywhere.
+- Fire neighborhoods (±2 frames = ±30 ticks): out 3480 → f239–f243 port
+  83.15→80.36 (a caption flip, not a ramp); in 3960 → f271–f275 80.48→83.34;
+  fires 7227/7281 → f489–f497 constant 86.74 (inside the 40-identical-frames
+  post-play tail — the real play's last motion is ~f474 ≈ tick 6975, end
+  f515 = tick 7580); pair 3 (8467/8521) lies beyond the capture end. Contact
+  strips confirm a lit cockpit through every window.
+- Contrast at the same ticks: the MODEL render ramps 15.04 → 9.84 → 4.67 →
+  0.00 (black hold 3495–3959) → 4.72 → 9.92 → 15.17, and 17.98 → 1.85 →
+  0.00 → 17.60 for pair 2; the GOLDEN is flat 42.4–45.2 (window) throughout.
+
+Consequences: (a) the ramp span is **unmeasurable** from this capture — any
+real transition completes inside one 0.5 s sample stride, else it would
+appear; (b) the modeled inter-fire holds (3480→3960 = 480 ticks = 16 s;
+54 ticks for pairs 2/3) are refuted as real-time behavior — the golden shows
+the lit cockpit (and the "fell asleep" caption at f266–f273) straight through
+the modeled 16 s black; (c) `FADE_RAMP_TICKS` stays **15 as policy, not a
+measured law** (value unchanged — moving it without a measurement would
+invent a law); the const comment now cites this measurement.
+
+Metric side (frozen reproduction chain, `--vm-manifest` philned, crop
+316,84,957,539): fresh render of the landed tree = stored
+`recomp/target/philned-lut` byte-identical (frames, events, meta, audio,
+walk trace); perframe **byte-identical to
+`user-corpus-captures/philned/philned.perframe.txt` (pairs 506, mean
+35.6875, skipped 0)**. Fade-window means within the modeled windows: pair 1
+33 rows mean 41.88 (hold alone 31 rows 42.31), pair 2 5 rows mean 40.96,
+pair 3 0 rows (beyond last manifest tick 7580) — 38/506 rows ≈ +0.45 on the
+global mean; the hold spacing, not the 15-tick ramp, carries the damage,
+and the ramp constant is second-order in this metric by construction.
+
+Gates: `cargo test --workspace` 0 failed; bioclass frozen procedure
+reproduced byte-identical (7.9396 @1689, cmp vs
+`golden/baselines/bioclass.perframe.txt`); demo pre/post-comment renders
+byte-identical (constant is dead code there — zero op-14 in demo.hhi/
+bioclass.hhi, philned.hhi has exactly 6).
+
+### Wave 18 — 005 op-fire law: stage ops fire at the FOLLOWING para's speech start; LUT ends extended into the measured cut windows (2026-10-13, FireLag lane)
+
+The 005 fire-lag transient (wave 13: 8 rows ≥20 MAE, worst 47.63 at ticks
+2751/2766) decoded by probing all 361 VM frames at 30 fps against our
+4200-frame render (port crop (316,84,957,539); consecutive-sample port MAE +
+caption-band ink on the VM manifest grid; probe `tools/005_firelag_probe.py`,
+table `recomp/target/005-firelag/probe.txt`). **Law: the VM's stage ops do NOT
+fire at the para's own caption clear — they fire at the FOLLOWING para's
+speech start (the next ink onset, ≤1 sample later at 2 fps).** All five
+op-firing window ENDS in the 005 LUT match the VM caption clears exactly
+(clears at (576,591], (1836,1851], (2421,2436], (2736,2751], (3921,3936] ticks
+— each contains the LUT end); the fire lead therefore equals the inter-window
+blank gap and VARIES per boundary (VM cuts measured at (651,666],
+(1851,1866], (2436,2451] — an invisible actor-on-black cut, (2766,2781],
+(3921,3936]). The wave-14 hypothesis of ONE constant lead (+45..90 ticks) is
+refuted; fire 5's lead is ≈0 precisely because its windows are already
+contiguous (124.5–131.0).
+
+**Correction (data-only, `005-lut/durations.json`)**: the four op-firing
+window ends extended into their measured cut windows on the file's 0.5 s grid
+— ends 19.5→22.0, 61.5→62.0, 81.0→81.5, 91.5→92.5 (fire 5 untouched; all
+STARTS kept — caption truth; law note appended to the file). Sub-threshold
+band ink (46 px < the 60 px caption-on law) at VM sample 2796 = para-15
+typing ramp; onset 94.0 kept per threshold law.
+
+**Metric** (scratch `recomp/target/005-firelag/`, frozen wave-13 flags; the
+baseline control render's perframe is BYTE-IDENTICAL to the frozen
+`005-lut/005.perframe.txt`): mean MAE **8.5942 → 7.7082** (281 pairs), MAE-sum
+2414.97 → 2166.00 (−249.0). All 8 former ≥20 rows floored: 2751/2766
+47.63→6.61, 1851 38.51→9.71, 591–651 ~37→~8.9; <20 coverage now **281/281**
+(was 273/281). Sole measurable cost: tick 2436 5.60→8.64 — para-10's extended
+caption overlaps one band sample (accepted; the actor-on-black cut there is
+cost-neutral on the port).
+
+**Evidence**: `recomp/target/005-firelag/` (lut-baseline.json,
+render-baseline/, baseline.perframe.txt, render-refined/,
+refined.perframe.txt, probe.txt) plus the probe script; the LUT edit is the
+only repo data change.
+
+### Wave 19 — op-14 redecoded: show/sound-wave host call, not a stage fade; fade rendering removed (2026-10-13, Op14Truth lane)
+
+Wave 17 measured that the philned golden contains no visible fades at the
+op-14 fires; wave 19 explains why. Raw-NE capstone disassembly at file offset
+0x1035f (↔ segment 1028 offset 155f, `FUN_1028_155f`) shows the routine is
+ONE api host call: it builds the packet {far-ptr word pair (the caller's
+args 3/4), dword 'SUND' `0x444e5553`, dword 'Show' `0x776f6853`, word 0} and
+issues `les bx,[0x4f0c]` + `lcall es:[bx+0x4fc]` on the api object
+`DAT_11c0_4f0c`. The fourccs are immediate dwords in the code stream (file
+0x10390), not string pointers — Ghidra's "method-name string" and its
+relocated `lcall`s are decompiler artifacts. The api call family fixes the
+semantics: show-open `FUN_1028_090a` uses api+0x504 and show-close
+`FUN_1028_09cb` api+0x508, so 155f is a show/sound-wave ('SUND' inside
+'Show') audio-object command. No palette or framebuffer mutation exists
+anywhere in segment 1028. The companion `FUN_1028_15fe` loads the
+element-container far pointer at scene+0xa/+0xc and calls `FUN_10f8_064a` —
+the cast-facing reset, whose wave-12 "dims carrier" reading is refuted (the
+2×u16 pair was that far pointer). Op-14 itself stays a kind-0xe token parked
+at scene+0x2c (main16_raw.c:28353-28382); which of the two functions a dir
+word selects remains undecoded (the drain handler was not found), so the
+variant names stay hedged.
+
+Consequence (verdict (a), log-only): the render-side fade — wave-12's
+15-tick luma ramps plus the modeled inter-fire black holds — is REMOVED.
+`play_hhi` keeps decoding op-14, records the calls on `TransitionPlayer`,
+and logs the identical events.jsonl lines ("fade-out 1 0"/"fade-in 1 1" at
+ticks 3480/3960, 7227/7281, 8467/8521); `fade_level_at`,
+`FadeOutDims` and `FADE_RAMP_TICKS` are deleted. Re-metric on the frozen
+wave-17 chain (fresh render `recomp/target/philned-lut-logonly`,
+`--vm-manifest` philned, crop 316,84,957,539): **philned mean
+35.6875 → 35.1957 @506, median 35.07 → 35.03, skipped 0**. The render is
+otherwise untouched — meta/events/audio/walk byte-identical, 630 changed
+frames all inside the modeled spans (3480..3975, 7227..7296, 8467..8536) —
+and the perframe changes on exactly the 38 fade-window rows (ticks
+3485..3965, 7235..7295): pair 1 33 rows 41.8810 → 34.9407 (hold-alone 31
+rows 42.3091 → 34.9482), pair 2 5 rows 40.9611 → 36.9980; every non-window
+row is byte-identical to the stored record, which remains the wave-12
+model's metric. Gates: `cargo test --workspace` 0 failed; bioclass frozen
+procedure and demo frozen invocation perframes byte-identical to their
+baselines (7.9396 @1689, 5.1766 @181) — zero op-14 in both scripts, so the
+removed pass was dead code there.
+
+
+### Bioclass well-band registration floor — the two constant chrome blocks resolved (2026-10-13, Chrome961 lane)
+
+Bioclass well-band floor quantified on the caption-off static pool
+(Chrome961, 2026-10-13): the wave-18 BioFloor block scan's two CONSTANT
+structures (Exit panel metric 75-99 × 225-249 = canvas rows 273-364 ×
+cols 576-640, block MAE 11.844; film-reel rows 100-124 × 25-49 = canvas
+364-455 × 64-128, MAE 12.627) are the well-band registration floor, not
+art or placement error. Draw replica (MAIN.RF/Im08/clut-999 realize in
+Python) vs our render: MAE 0.000 — composition is Im08 961 (0,273)
+640×72 + 962 (0,344) 640×117 at header anchors, exactly as landed at
+1630. Engine path: MAIN16.DLL seg 54 (file 0x857e0-0x858d0) sets 958-962
+through the same DAT_11c0_4f0c+0x34 SetImage slot as the 955/956/957
+port pushes (anchors from scene-table fields +0x08/+0x0a, deltas
+0x27/0x36/0x45/0x54/0x63, stride 15) — no well-specific engine offset.
+Measured offsets (render rows 826-847 ↔ golden 1222-1243): dx=0;
+golden well content 2-4 px higher (dark-edge y 271 vs 273; sub-pixel
+≈0 port → +3.11 @y316 → +4.00 @y431), vs demo's constant −2 —
+chain-dependent geometry (the 916-row crop for a 910-row canvas adds
+≈0.007·y progressive upward drift on top of the discrete constant), so
+no renderer-side shift can improve bioclass without regressing demo.
+At law-aligned lag the blocks hit the chain floor: EXIT canvas tone MAE
+21.68→6.53 (NCC 0.460→0.977), REEL 12.25→3.80 (0.799→0.953), whole well
+3.19→1.50 (0.827→0.941); certified-chain metric under the hypothetical
+shift EXIT 15.01→7.39, REEL 17.61→11.45 raw — the remainder is
+high-frequency chrome through 2× h264 + double resample. Disposition
+FLOOR; evidence in ticket-029-certification.md §2 (Chrome961 addendum),
+PROGRESS.md 2026-10-13 Chrome961 entry.

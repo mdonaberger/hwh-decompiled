@@ -40,13 +40,22 @@ impl Header {
 
 /// A `Char:` cast definition.
 ///
-/// `Char: <slot> <displayId> <Name\0> <gender> <bodyType> <voiceType>
+/// `Char: <slot> <castId> <Name\0> <gender> <bodyType> <voiceType>
 ///        <poseGroup> <reserved> <costume>` — name is null-terminated with
-/// `\s` = escaped space; character 0 is always the Narrator.
+/// `\s` = escaped space; character 0 is always the Narrator. The castId
+/// column doubles as the v100 art body: version-100 plays carry each
+/// actor's sprite family DIRECTLY in this field (FUN_1170_2010 with the
+/// v100 cast seeding — philned Phil 4 → Alligator 4106, Sid 2 → 2106,
+/// Ned 1 → Hippie Rat 1106, golden-verified), while v110 plays resolve
+/// the ACTR roster instead (slot+10 on the stock cast; the split lives
+/// in `hwh-host::player::cast_body`).
 #[derive(Clone, Debug)]
 pub struct CharDef {
     pub slot: i32,
     pub display_id: String,
+    /// Numeric view of the castId column (field 2) — the v100 art-body
+    /// carrier. `display_id` keeps the verbatim text.
+    pub cast_id: u32,
     /// Name with escape sequences intact (`Gus\0`).
     pub raw_name: String,
     /// Name with `\s` → space applied, terminator stripped.
@@ -60,6 +69,18 @@ pub struct CharDef {
     pub pose_group: u32,
     pub reserved: u32,
     pub costume: u32,
+}
+
+/// One `(slot x y)` record of the version-100 opening token: an opening
+/// actor placement. The list is the membership input of the 1170:1c97
+/// law (wave-11 matched row 36: a cast-DB record in the opening token's
+/// actor-ref list starts ON-stage, facing right); jjfood proves
+/// offstage placements are legal (`x = -67`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpeningPlacement {
+    pub slot: i32,
+    pub x: i32,
+    pub y: i32,
 }
 
 /// One inline `<< opcode args >>` command from a chunk body.
@@ -78,6 +99,30 @@ pub enum Command {
     Animate { char_id: i32, dx: i32, dy: i32, mode: i32 }, // 15
     Visibility { char_id: i32, state: i32 },      // 16
     Action { char_id: i32, count: i32 },          // 19
+    /// The version-100 opening token
+    /// `<< 8 sceneKey open Title\0 count (slot x y)×count >>` (wave-12
+    /// scout decode): the play's scene-set, title card, and opening
+    /// actor placements. `scene_key` = the scene's SCNE id DIRECTLY
+    /// (VM-proven 2026-10-13: philned 11 → SCNE 11 'spaceship' → Im08
+    /// 110, jjfood 17 → SCNE 17 'cafeteria / at the food counter' →
+    /// Im08 170; the +24 shift is the op-18 feature field's law only —
+    /// the A+24 candidates 35/41 lose the backdrop NCC sweep ≈0 vs
+    /// 0.66, and every scene name matches its play title). `open` ∈
+    /// {0,1}, still open. The token's runtime consumer is UNLOCATED in
+    /// the recovered decomp — the port keeps the decoded record shape
+    /// and applies scene-set + title + placements.
+    Opening {
+        scene_key: i32,
+        open: i32,
+        title: String,
+        placements: Vec<OpeningPlacement>,
+    },                                            // 8
+    /// The version-100 per-slot two-state toggle `<< 12 slot state >>`
+    /// (state ∈ {1,2} corpus-wide): bracketing around the slot's own
+    /// speech; the immediate per-slot field write is the decode
+    /// candidate. The visual law is UNRESOLVED (handler unlocated) —
+    /// the port logs the write and changes no art.
+    SlotState { slot: i32, state: i32 },          // 12
     Unknown { opcode: i32, args: Vec<i32> },
 }
 

@@ -17,12 +17,13 @@
 
 use hwh_assets::pngenc;
 use hwh_hhi::parse;
-use hwh_host::fade::{fade_level_at, Transition, TransitionPlayer};
+use hwh_host::fade::{Transition, TransitionPlayer};
 use hwh_logic::dispatch::HostDispatch;
 use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
 use hwh_logic::dispatcher::{ParaHooks, dispatch_para};
 use hwh_logic::speech::{chop, MAX_SPAN};
 use hwh_logic::state_ops::StateOpKind;
+use hwh_logic::walk::{WALK_SPEED, WalkJob};
 use hwh_logic::tokens::SceneToken;
 use std::path::{Path, PathBuf};
 
@@ -43,14 +44,16 @@ const RENDER_CLAMP_TICK: u64 = 1688;
 /// `playback_start_s` 0, tick = round(s·30); `--render-clamp-tick 8490` —
 /// the last demo-vm-capture manifest tick).
 
-/// Op-14 transition ramp width (wave 12): the .hhi op carries no
-/// duration argument (armed payload = the record words, main16_raw.c
-/// :28353-28382) and the ORIGINAL's fade length was host-paced (the Mac
-/// toolbox transition lives outside the modeled calls — fade.rs module
-/// header), so the headless playback pins a fixed half-second ramp
-/// (15 engine ticks). Visible at the default 10 fps capture, and it
-/// keeps the fire ticks decode-exact.
-const FADE_RAMP_TICKS: u64 = 15;
+/// Op-14 transition channel (wave 12, redecoded 2026-10-13 — fade.rs
+/// header): the seg-1028 target is a show/sound-wave api call
+/// ('SUND'/'Show' packet, `DAT_11c0_4f0c`+0x4fc) plus a scene-wide
+/// facing clear — NO palette or framebuffer mutation exists in seg 1028,
+/// and the philned golden shows zero visible stage change at the fires
+/// (port luma flat 80-89 through every fire window; 2 of 3 fire pairs
+/// land after the play's last real motion ~tick 6975). The wave-12
+/// render's 15-tick luma ramps + black holds darkened frames the real
+/// title never darkens, so op-14 is LOG-ONLY: dispatch records the call
+/// sequence and logs the event; frames are untouched.
 
 /// One golden caption segment (durations.json), converted to absolute
 /// golden ticks at parse time.
@@ -98,6 +101,13 @@ fn main() {
     // --no-actors: pre-baked scenes (BioClass/Demo) carry their cast inside
     // the background image; sprite placement is for user-built scenes.
     let no_actors = args.iter().any(|a| a == "--no-actors");
+    // --idle-tail: after the play's timeline ends, keep emitting frames
+    // (advance_capped) to the render clamp — the VM capture kept filming
+    // a static stage after the play ended (philned: story ends 222.5s,
+    // capture to ~257.8s), and vm-manifest golden rows must pair across
+    // the whole capture. Capture-layer concern, opt-in: the frozen
+    // bioclass/demo procedures do not pass it and stay byte-identical.
+    let idle_tail = args.iter().any(|a| a == "--idle-tail");
     // Scene background + font: theater presentation.
     let bg_id: i16 = args
         .iter()
@@ -203,18 +213,13 @@ fn main() {
     }
     for (i, &cid) in placed.iter().enumerate() {
         let ch = scene.play.char_by_slot(cid);
-        // Family selection (slice 31): the ACTR resource keyed by the
-        // character NAME is the sprite family (ACTR 15 "Susan", 16
-        // "Gary", 20 "Stella", 11 "Gus" — MAIN16 pushes name + 'ACTR'
-        // and uses id×100 as the sprite-id base). The Char-line body is
-        // a designer picker, not the family; fall back to it for names
-        // without an ACTR (e.g. Mr. Sternwell — never placed anyway).
+        // Family selection — the version-split cast law
+        // (hwh-host::player::cast_body): v110 plays resolve the ACTR
+        // roster by name (slice 31; slot+10 on the stock cast), v100
+        // plays carry the art body DIRECTLY in the Char line's castId
+        // column (philned Phil → Alligator 4106, golden-verified).
         let body = match ch {
-            Some(c) => player
-                .lib
-                .actr_by_name(&c.name)
-                .map(|f| f as u32)
-                .unwrap_or(c.body_type),
+            Some(c) => hwh_host::player::cast_body(scene.play.header.version(), c, player.lib),
             None => 0,
         };
         if body == 0 {
@@ -238,6 +243,11 @@ fn main() {
             has_spoken: false,
             first_para: false,
             talk_family: None,
+            // op-12 slot-state latch: idle until an op-12 state 2 fires.
+            slot_talk: false,
+            // 1c97 initial facing: mirrored (corpus-constant projection;
+            // op-8/restage membership rewrites it).
+            mirror_init: true,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
@@ -277,11 +287,14 @@ fn main() {
     let frames_every = TICKS_PER_SEC / frame_fps.max(1);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     let mut frame_events: Vec<(u64, usize)> = Vec::new();
+    // The armed walk slots (rows 52/64): the ported 1178:0624 stepper —
+    // collapse-vs-spread per the dispatch pass's speech charge.
+    let mut walks = WalkDriver::default();
     let mut speeches: Vec<SpeechSpan> = Vec::new();
 
-    // Pre-bind every speak op, in WALK order (segments are consumed, so the
-    // first act wins contested text — bioclass's act 1 repeats the verse and
-    // must never bind). Reports the coverage table up front.
+    // Pre-bind every speak op, in WALK order (segments are consumed in
+    // order across the single act's paras). Reports the coverage table
+    // up front.
     let mut used = vec![false; lut.len()];
     let mut bound_ops = 0usize;
     let mut unbound_ops: Vec<String> = Vec::new();
@@ -355,9 +368,10 @@ fn main() {
         println!("  unbound: {u}");
     }
 
-    // Op-14 wiring (wave 12): the seg-1028 transition channel, decoded
-    // in hwh-host fade.rs and consumed by the frame pass below.
-    let mut fades = FadeWiring::default();
+    // Op-14 wiring (wave 12, log-only per the 2026-10-13 redecode): the
+    // seg-1028 transition record — see the channel note above and the
+    // hwh-host fade.rs header.
+    let mut fades = TransitionPlayer::default();
 
     let mut timeline_stopped = false;
     for (ai, act) in scene.acts.iter().enumerate() {
@@ -382,7 +396,7 @@ fn main() {
                 // boundaries, stage ops (Shot/Title) defer to the speech
                 // completion below, everything else lands at this tick.
                 let start = pages[0].start_tick;
-                if !advance_capped(&mut player, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                if !advance_capped(&mut player, &mut walks, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                     timeline_stopped = true;
                     break;
                 }
@@ -440,6 +454,13 @@ fn main() {
                 // contract; state ops ride the 33e armed slots).
                 let first_speech = ai == 0 && pi == 0;
                 let mut deferred_stage: Vec<DrainEvent> = Vec::new();
+                // Walk charge (rows 52/64): the dispatch pass's speech
+                // charge — the para's bound golden speech span.
+                let charge_ticks = pages
+                    .last()
+                    .unwrap()
+                    .end_tick
+                    .saturating_sub(pages[0].start_tick);
                 dispatch_actions(
                     &mut player,
                     &scene,
@@ -452,9 +473,11 @@ fn main() {
                         Some(&mut deferred_stage)
                     },
                     &mut fades,
+                    &mut walks,
+                    charge_ticks,
                 );
                 for page in &pages {
-                    if !advance_capped(&mut player, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                    if !advance_capped(&mut player, &mut walks, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -481,6 +504,7 @@ fn main() {
                     if fire_tick > player.tick
                         && !advance_capped(
                             &mut player,
+                            &mut walks,
                             fire_tick,
                             frames_every,
                             &mut frames,
@@ -502,7 +526,24 @@ fn main() {
                 // heuristic hold. Also covers textless speaker handoffs.
                 // No bound pages: state ops keep the immediate behavior
                 // (SLICE 33e contract — no golden boundaries to arm).
-                dispatch_actions(&mut player, &scene, ai, pi, None, None, &mut fades);
+                let charge_ticks = if cid.is_some() {
+                    (500 + 55 * words(&text)).max(900).min(12_000)
+                        * TICKS_PER_SEC as u64
+                        / 1000
+                } else {
+                    0
+                };
+                dispatch_actions(
+                    &mut player,
+                    &scene,
+                    ai,
+                    pi,
+                    None,
+                    None,
+                    &mut fades,
+                    &mut walks,
+                    charge_ticks,
+                );
                 if let Some(cid) = cid {
                     if text.trim().is_empty() {
                         continue;
@@ -530,7 +571,7 @@ fn main() {
                     let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
                     let ticks = heuristic * TICKS_PER_SEC as u64 / 1000;
                     let target = player.tick + ticks;
-                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -553,7 +594,7 @@ fn main() {
                 } else {
                     // pure stage direction: 6 ticks settle
                     let target = player.tick + 6;
-                    if !advance_capped(&mut player, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
                         timeline_stopped = true;
                         break;
                     }
@@ -565,24 +606,22 @@ fn main() {
             player.log(&format!("act {ai} end"));
         }
     }
+    // --idle-tail: the play's timeline ended before the render clamp —
+    // hold the final stage state and emit frames to the clamp. This
+    // models the CAPTURE LAYER, not engine law: the VM capture kept
+    // filming a static stage after the play ended (philned: story ends
+    // 222.5s, capture runs to ~257.8s, tail per-frame self-MAE 0.0),
+    // and vm-manifest golden rows must pair with render frames across
+    // the whole capture. Opt-in: the frozen bioclass/demo procedures do
+    // not pass it and stay byte-identical.
+    if idle_tail && !timeline_stopped && player.tick < render_clamp_tick {
+        advance_capped(&mut player, &mut walks, render_clamp_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick);
+        player.log("idle tail: stage held to the render clamp (capture keeps rolling)");
+    }
     if timeline_stopped {
         player.log(&format!(
             "timeline clamp: stopped after golden tick {render_clamp_tick} (frozen window)"
         ));
-    }
-
-    // Op-14 fade windows (wave 12): scale each captured frame's palette
-    // colors by the transition level at its tick (frame_events is 1:1
-    // with frames — advance_capped pushes the pair together). Plays
-    // without op-14 (bioclass, demo) skip the pass entirely, so their
-    // frames stay byte-identical.
-    if !fades.fires.is_empty() {
-        for (px, &(tick, _)) in frames.iter_mut().zip(frame_events.iter()) {
-            let level = fade_level_at(&fades.fires, tick, FADE_RAMP_TICKS);
-            if level < 1.0 {
-                apply_fade_level(px, &player.pal, level);
-            }
-        }
     }
 
     // ── Write session
@@ -607,6 +646,17 @@ fn main() {
     // frames merge into tick order (see render_events_jsonl).
     let ev = render_events_jsonl(&player.events, &speeches, &frame_events);
     std::fs::write(out.join("events.jsonl"), ev).unwrap();
+    // walk_trace.tsv (rows 52/64 verifier): every walk the charge law
+    // collapsed (`collapse` rows: tick, char, N, charge, site) and every
+    // spread walk's arm + per-tick steps (`arm` rows: tick, char, x0, y0,
+    // x1, y1, N, site; `step` rows: tick, char, x, y, i, N). Compare the
+    // spread windows against the jjfood golden walk oracle.
+    if !walks.trace.is_empty() {
+        let mut tsv = String::from("kind\ttick\tchar\trest...\n");
+        tsv.push_str(&walks.trace.join("\n"));
+        tsv.push('\n');
+        std::fs::write(out.join("walk_trace.tsv"), tsv).unwrap();
+    }
     println!(
         "session: {} frames, {} ticks ({:.1}s), {} events -> {}",
         frames.len(),
@@ -615,6 +665,122 @@ fn main() {
         player.events.len(),
         out.display()
     );
+}
+
+/// Engine coordinates are 16-bit (thing +0x18/+0x1a): saturate a stage
+/// position into the walk law's i16 domain.
+fn sat_i16(v: i32) -> i16 {
+    v.clamp(i16::MIN as i32, i16::MAX as i32) as i16
+}
+
+/// The actor's current stage position (the walk law's from-point).
+fn actor_pos(player: &Player, char_id: i32) -> Option<(i32, i32)> {
+    player
+        .actors
+        .iter()
+        .find(|a| a.char_id == char_id)
+        .map(|a| (a.x, a.y))
+}
+
+/// One armed walk slot (the engine's 0x22 walk job) in the playback.
+struct WalkState {
+    char_id: i32,
+    job: WalkJob,
+    /// Player tick that armed (or re-targeted) the job: step i lands at
+    /// armed_tick + i (ONE step per engine tick).
+    armed_tick: u64,
+}
+
+/// The playback's armed walk slots — the ported MAIN16 walk stepper
+/// (1178:0624, PROGRESS rows 52/64). Arms on op-15 walk-bys and op-3
+/// walk-tos whose cadence N = trunc(dist/8) exceeds the dispatch pass's
+/// speech charge (THE CHARGE LAW, 2026-10-13): a walk collapses to the
+/// instant move iff N ≤ charge — the engine's catch-up burst drains the
+/// whole walk inside the arming pass, which is exactly the frozen
+/// instant behavior. Bioclass/demo walk paras carry the verse speech
+/// well over their N (12/15/24/9 vs 27-82-tick charges) → collapse =
+/// byte-frozen gates; jjfood's textless walk cues charge the 900ms
+/// floor (27 ticks) under N=49/38/31 → spread ONE step per tick, the
+/// golden walk oracle (A f19-f22, C+D f112-f170, F+E f243-f261). Steps
+/// land on `Player::actors` per tick; `trace` records the whole walk
+/// history as TSV rows for the oracle comparison.
+#[derive(Default)]
+struct WalkDriver {
+    active: Vec<WalkState>,
+    trace: Vec<String>,
+}
+
+impl WalkDriver {
+    fn active(&self, char_id: i32) -> Option<&WalkState> {
+        self.active.iter().find(|w| w.char_id == char_id)
+    }
+
+    /// The in-flight walk's current interpolated position (the job owns
+    /// the walker until it lands — `position(job.i)`; the actor state
+    /// lags by construction because steps write back per tick). None =
+    /// no walk in flight; the caller falls back to the actor position.
+    fn current_pos(&self, char_id: i32) -> Option<(i16, i16)> {
+        self
+            .active
+            .iter()
+            .find(|w| w.char_id == char_id)
+            .map(|w| w.job.position(w.job.i))
+    }
+
+    /// Arm or re-target the walk (op-3 re-arms slot 0x22): replaces any
+    /// in-flight job for the char, deriving N at the CURRENT position
+    /// (ctor 10a8:025c derives the cadence at build time; the op-3 pin
+    /// lands the walker exactly on the refined target).
+    fn arm(&mut self, char_id: i32, from: (i32, i32), to: (i32, i32), now: u64, why: &str) {
+        let (x0, y0) = (sat_i16(from.0), sat_i16(from.1));
+        let (x1, y1) = (sat_i16(to.0), sat_i16(to.1));
+        let n = WalkJob::steps_between(x0, y0, x1, y1, WALK_SPEED);
+        self.trace
+            .push(format!("arm\t{now}\t{char_id}\t{x0}\t{y0}\t{x1}\t{y1}\t{n}\t{why}"));
+        if let Some(slot) = self.active.iter_mut().find(|w| w.char_id == char_id) {
+            slot.job = WalkJob::new(x0, y0, x1, y1, WALK_SPEED);
+            slot.armed_tick = now;
+        } else {
+            self.active.push(WalkState {
+                char_id,
+                job: WalkJob::new(x0, y0, x1, y1, WALK_SPEED),
+                armed_tick: now,
+            });
+        }
+    }
+
+    fn clear(&mut self, char_id: i32) {
+        self.active.retain(|w| w.char_id != char_id);
+    }
+
+    /// ONE engine tick: every due walk drains exactly one step; step N
+    /// lands on the target and completes the walk (the api+0x2c notify
+    /// — nothing further to apply). Returns (char_id, x, y) per stepped
+    /// walk for the caller to write onto the stage.
+    fn tick(&mut self, now: u64) -> Vec<(i32, i32, i32)> {
+        let mut landed = Vec::new();
+        let mut done: Vec<i32> = Vec::new();
+        for slot in &mut self.active {
+            if now <= slot.armed_tick {
+                continue;
+            }
+            match slot.job.step() {
+                Some((x, y)) => {
+                    landed.push((slot.char_id, i32::from(x), i32::from(y)));
+                    self.trace.push(format!(
+                        "step\t{now}\t{}\t{x}\t{y}\t{}\t{}",
+                        slot.char_id, slot.job.i, slot.job.n
+                    ));
+                    if slot.job.done() {
+                        done.push(slot.char_id);
+                    }
+                }
+                None => done.push(slot.char_id),
+            }
+        }
+        self.active.retain(|w| !done.contains(&w.char_id));
+        landed
+    }
 }
 
 /// Apply one immediate action on the player (the direct host calls, in
@@ -636,23 +802,30 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
         Command::Sound { resource_id } => player.sound_play(*resource_id),
         Command::Shot { fields } => player.shot(fields),
         Command::Title { style, text } => player.title(*style, text),
+        Command::Opening { scene_key, open, title, placements, .. } => {
+            // The v100 opening token, in engine order: the scene-set
+            // FIRST (field A IS the scene key — direct SCNE address,
+            // VM-proven 2026-10-13; player.opening_scene), then the
+            // card title through the title seam, then the placement
+            // records in file order (immediate — it is not a Shot/Title
+            // deferred stage op).
+            player.opening_scene(*scene_key);
+            player.title(*open, title);
+            for p in placements {
+                player.opening_place(p.slot, p.x, p.y);
+            }
+        }
+        Command::SlotState { slot, state } => {
+            // The v100 per-slot toggle: log-only until the visual law is
+            // resolved (no art change).
+            player.slot_state(*slot, *state);
+        }
         Command::Beat { beat } => player.beat(*beat),
         Command::WordReplace { .. } | Command::Speak { .. } => {}
         Command::Unknown { opcode, args } => {
             player.log(&format!("unknown-op {opcode} {args:?}"));
         }
     }
-}
-
-/// The op-14 transition channel's headless wiring (wave 12): the
-/// seg-1028 transitions (fade.rs decode) consumed by the playback. `tp`
-/// is the TransitionPlayer call record; `fires` is the (tick,
-/// transition) schedule the frame pass consumes via
-/// [`fade_level_at`].
-#[derive(Default)]
-struct FadeWiring {
-    tp: TransitionPlayer,
-    fires: Vec<(u64, Transition)>,
 }
 
 /// Pure decode of the op-14 payload (`<< 14 sel dir >>`, still a
@@ -678,57 +851,26 @@ fn decode_fade_op(action: &hwh_hhi::Command) -> Option<(Transition, &'static str
 /// Record + log one decoded op-14 at the player's current tick. The
 /// engine parks the record in the armed slot (scene+0x2c) for the next
 /// write drain; headlessly that collapses to the dispatch tick — the
-/// same contract as op-2/op-4 without bound pages (SLICE 33e). Returns
-/// true when consumed.
+/// same contract as op-2/op-4 without bound pages (SLICE 33e). The
+/// channel is LOG-ONLY (2026-10-13 redecode, fade.rs header): the
+/// seg-1028 target mutates no pixels, so this records the call sequence
+/// on the TransitionPlayer and logs the event — frames are untouched.
+/// Returns true when consumed.
 fn dispatch_fade_op(
-    fades: &mut FadeWiring,
+    tp: &mut TransitionPlayer,
     player: &mut Player,
     action: &hwh_hhi::Command,
 ) -> bool {
     let Some((transition, msg)) = decode_fade_op(action) else {
         return false;
     };
-    let tick = player.tick;
-    if transition == Transition::FadeOut {
-        // The 15fe dims pair carries the scene's stored extent; headless
-        // that is the stage.
-        fades.tp.fade_out(STAGE_W as u16, STAGE_H as u16);
-    } else {
-        fades.tp.fade_in();
+    match transition {
+        Transition::FadeOut => tp.fade_out(),
+        Transition::FadeIn => tp.fade_in(),
+        _ => {}
     }
-    fades.fires.push((tick, transition));
     player.log(msg);
     true
-}
-
-/// Scale one captured frame by `level` (RGB), re-quantized to the
-/// nearest surviving palette entry — strict `<` keeps the lowest index
-/// on ties (the `nearest_palette_index` law). Pixels are palette
-/// indices, so a per-frame 256-entry LUT does the mapping once (the
-/// `build_blend_lut270` pattern).
-fn apply_fade_level(px: &mut [u8], pal: &hwh_assets::Palette256, level: f32) {
-    let mut lut = [0u8; 256];
-    for (i, c) in pal.iter().enumerate() {
-        let r = (f32::from(c.r) * level).round() as i32;
-        let g = (f32::from(c.g) * level).round() as i32;
-        let b = (f32::from(c.b) * level).round() as i32;
-        let mut best = 0usize;
-        let mut best_d = i32::MAX;
-        for (j, t) in pal.iter().enumerate() {
-            let dr = r - i32::from(t.r);
-            let dg = g - i32::from(t.g);
-            let db = b - i32::from(t.b);
-            let d = dr * dr + dg * dg + db * db;
-            if d < best_d {
-                best_d = d;
-                best = j;
-            }
-        }
-        lut[i] = best as u8;
-    }
-    for p in px.iter_mut() {
-        *p = lut[*p as usize];
-    }
 }
 
 /// The stage channel (op-18 Shot, op-9 Title): the only kinds the pump
@@ -829,20 +971,24 @@ fn dispatch_actions(
     pi: usize,
     sched: Option<&[CaptionPage]>,
     deferred: Option<&mut Vec<DrainEvent>>,
-    fades: &mut FadeWiring,
+    fades: &mut TransitionPlayer,
+    walks: &mut WalkDriver,
+    charge_ticks: u64,
 ) {
     /// Player seam for [`dispatch_para`]: a gated state op arms into the
     /// pending slots; a stage op defers into the caller's queue (pump
     /// law) and a same-para sound records its drain charge next to
     /// playing at the dispatch tick; every other action issues on the
     /// player right here.
-    struct PlayerHooks<'p, 's, 'd, 'f> {
+    struct PlayerHooks<'p, 's, 'd, 'f, 'w> {
         player: &'p mut Player<'s>,
         deferred: Option<&'d mut Vec<DrainEvent>>,
-        fades: &'f mut FadeWiring,
+        fades: &'f mut TransitionPlayer,
+        walks: &'w mut WalkDriver,
+        charge: u64,
     }
 
-    impl ParaHooks for PlayerHooks<'_, '_, '_, '_> {
+    impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_> {
         fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
             self.player.schedule_state_op(fire_tick, kind, char_id, payload);
         }
@@ -862,7 +1008,127 @@ fn dispatch_actions(
                     });
                 }
             }
-            apply_action(self.player, action);
+            match action {
+                hwh_hhi::Command::Animate { char_id, dx, dy, mode } => {
+                    self.apply_animate(*char_id, *dx, *dy, *mode);
+                }
+                hwh_hhi::Command::MoveTo { char_id, x, y } => {
+                    self.apply_move_to(*char_id, *x, *y);
+                }
+                _ => apply_action(self.player, action),
+            }
+        }
+    }
+
+    impl PlayerHooks<'_, '_, '_, '_, '_> {
+        /// op-15 Animate walk-by (1178:0624): TARGET = staged + (dx, dy),
+        /// ONE interpolated step per engine tick; for spread walks the
+        /// START = the actor's per-actor offstage entry anchor
+        /// (hwh_logic::walk::corpus_entry_x — op-15 parses side=0 → the
+        /// 1058:0500 getter, group +0x12; unlisted slots keep the current
+        /// position). The dispatch pass's speech charge collapses short
+        /// walks to the instant delta — the engine's catch-up burst drains
+        /// a whole ≤charge cadence inside the arming pass, which is
+        /// exactly the frozen instant `animate`.
+        fn apply_animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
+            let Some(cur) = actor_pos(self.player, char_id) else {
+                apply_action(
+                    self.player,
+                    &hwh_hhi::Command::Animate { char_id, dx, dy, mode },
+                );
+                return;
+            };
+            // Entry law (2026-10-13, walk.rs anchor law): the op-15
+            // TARGET = STAGED + (dx, dy) (anchor calculators 1120:152a /
+            // 1120:1472 via FUN_1148_27d6 decomp:25911, job+0x48) and
+            // the spread-walk START = the per-actor default entry
+            // anchor (op-15 parses side=0 → 1058:0500, group +0x12;
+            // corpus walk-ins #2/#3 enter offstage-RIGHT walking LEFT).
+            // Unlisted slots keep the actor's current position both
+            // ways — the frozen pre-law behavior (bioclass/demo walk
+            // paras collapse inside the charge anyway).
+            let staged = hwh_logic::walk::corpus_staged_pos(char_id)
+                .map(|(x, y)| (i32::from(x), i32::from(y)))
+                .unwrap_or(cur);
+            let from = match hwh_logic::walk::corpus_entry_x(char_id) {
+                Some(x) => (i32::from(x), staged.1),
+                None => staged,
+            };
+            let n = WalkJob::steps_between(
+                sat_i16(from.0),
+                sat_i16(from.1),
+                sat_i16(staged.0 + dx),
+                sat_i16(staged.1 - dy),
+                WALK_SPEED,
+            );
+            if n >= 0 && n as u64 <= self.charge {
+                apply_action(
+                    self.player,
+                    &hwh_hhi::Command::Animate { char_id, dx, dy, mode },
+                );
+                self.walks.trace.push(format!(
+                    "collapse\t{}\t{char_id}\t{n}\t{}\tanimate",
+                    self.player.tick, self.charge
+                ));
+                return;
+            }
+            self.walks.arm(
+                char_id,
+                from,
+                (staged.0 + dx, staged.1 - dy),
+                self.player.tick,
+                "animate",
+            );
+            self.player.log(&format!("animate {char_id} {dx} {dy} {mode}"));
+        }
+
+        /// op-3 MoveTo walk-to (the move-op cluster chains into the thing
+        /// walk, FUN_10c0_134c → vtable+0x64, PROGRESS row 52): re-arms
+        /// the walk slot. An in-flight walk re-targets from the JOB's
+        /// current interpolated position (the pin lands the walker
+        /// exactly on the refined target; the same-pass op-15→op-3 pair
+        /// therefore walks entry-anchor→pin as ONE walk — the oracle's
+        /// single N=49 walk-in); a fresh walk-to arms from the actor's
+        /// position. The charge collapse keeps the frozen instant
+        /// `move_to` (bioclass/demo pins: N≈0 against the collapsed
+        /// delta).
+        fn apply_move_to(&mut self, char_id: i32, x: i32, y: i32) {
+            let cur = self
+                .walks
+                .current_pos(char_id)
+                .map(|(jx, jy)| (i32::from(jx), i32::from(jy)))
+                .or_else(|| actor_pos(self.player, char_id));
+            let Some(cur) = cur else {
+                apply_action(self.player, &hwh_hhi::Command::MoveTo { char_id, x, y });
+                return;
+            };
+            let retarget = self.walks.active(char_id).is_some();
+            let n = WalkJob::steps_between(
+                sat_i16(cur.0),
+                sat_i16(cur.1),
+                sat_i16(x),
+                sat_i16(y),
+                WALK_SPEED,
+            );
+            if n >= 0 && n as u64 <= self.charge {
+                self.walks.clear(char_id);
+                apply_action(self.player, &hwh_hhi::Command::MoveTo { char_id, x, y });
+                self.walks.trace.push(format!(
+                    "collapse\t{}\t{char_id}\t{n}\t{}\t{}",
+                    self.player.tick,
+                    self.charge,
+                    if retarget { "pin-retarget" } else { "move_to" }
+                ));
+                return;
+            }
+            self.walks.arm(
+                char_id,
+                cur,
+                (x, y),
+                self.player.tick,
+                if retarget { "pin-retarget" } else { "walk_to" },
+            );
+            self.player.log(&format!("move {char_id} {x} {y}"));
         }
     }
 
@@ -879,6 +1145,8 @@ fn dispatch_actions(
         player,
         deferred,
         fades,
+        walks,
+        charge: charge_ticks,
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
@@ -1131,10 +1399,13 @@ fn attach_flip_windows(pages: &mut [CaptionPage], flips: &[i64]) {
 /// (the frozen procedure: with --fps 30 every tick is due; frame k ↔ golden
 /// tick k−1 ↔ p0(395+k).jpg). Each advanced tick also polls the TTS engine
 /// (ticket 002: the tick body's thing+0x6e queue drain + done-byte poll).
+/// After the tick body, the armed walks drain ONE interpolated step per
+/// tick (the ported 1178:0624 stepper) and land on the stage actors.
 /// Returns false once the render clamp is exhausted (tick >
 /// `clamp_tick`) — the caller stops the walk.
 fn advance_capped(
     player: &mut Player,
+    walks: &mut WalkDriver,
     target_tick: u64,
     frames_every: u32,
     frames: &mut Vec<Vec<u8>>,
@@ -1153,6 +1424,13 @@ fn advance_capped(
             frames.push(player.buffers.final_frame.pixels.clone());
         }
         player.step();
+        for (char_id, x, y) in walks.tick(player.tick) {
+            if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == char_id) {
+                a.x = x;
+                a.y = y;
+                a.visible = true;
+            }
+        }
         tts.poll(tts_sink);
     }
     true
@@ -1522,17 +1800,18 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_fade_level, bind_para_segments, decode_fade_op, first_words, json_escape,
+        bind_para_segments, decode_fade_op, dispatch_fade_op, first_words, json_escape,
         measured_fire_page, next_page_onset, norm_text, paginate_segment, parse_durations_json,
         render_events_jsonl, sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent,
-        FadeWiring, LutSegment, CAPTURE_START_FRAME, FADE_RAMP_TICKS, RENDER_CLAMP_TICK,
-        SpeechSpan,
+        LutSegment, WalkDriver, CAPTURE_START_FRAME, RENDER_CLAMP_TICK, SpeechSpan,
+        TICKS_PER_SEC, WALK_SPEED,
     };
+    use hwh_logic::walk::WalkJob;
     use hwh_hhi::parse;
-    use hwh_host::player::CaptionPage;
+    use hwh_host::player::{CaptionPage, Player};
     use hwh_logic::tokens::SceneToken;
     use hwh_assets::palette::grayscale_fallback;
-    use hwh_host::fade::{fade_level_at, Transition};
+    use hwh_host::fade::{Transition, TransitionPlayer};
     use hwh_hhi::Command;
 
     fn repo_root() -> std::path::PathBuf {
@@ -1613,30 +1892,47 @@ mod tests {
     }
 
     #[test]
-    fn op14_fade_windows_darken_and_restore_frames() {
-        let pal = grayscale_fallback();
-        // FadeOut fires at 10, FadeIn at 30; FADE_RAMP_TICKS=15 → the
-        // capture ticks 15/20 ride the down-ramp (level ⅔ → idx 133,
-        // ⅓ → 67), 25 is the black hold, 50 is restored (the 30-fire
-        // ramp ends at 45; the pass skips level 1.0 — identity).
-        let fires = [(10u64, Transition::FadeOut), (30, Transition::FadeIn)];
-        for (tick, want) in [(15u64, 133u8), (20, 67), (25, 0), (50, 200)] {
-            let level = fade_level_at(&fires, tick, FADE_RAMP_TICKS);
-            let mut px = vec![200u8; 64];
-            if level < 1.0 {
-                apply_fade_level(&mut px, &pal, level);
-            }
-            assert!(px.iter().all(|&p| p == want), "tick {tick}: want {want}");
-        }
+    fn op14_dispatch_records_call_and_event_log_only() {
+        // Log-only (2026-10-13 redecode): an op-14 dispatch records the
+        // seg-1028 call on the TransitionPlayer and logs the event — the
+        // decoded target ('SUND'/'Show' api call + facing clear) mutates
+        // no pixels, so no frame pass exists. Exercised through the real
+        // Player seam (tick + event log); Player::new starts at tick 0.
+        let lib = hwh_assets::ResourceLibrary::load_dir(&repo_root().join("iso_extract"))
+            .expect("load forks");
+        let mut player = Player::new(&lib, grayscale_fallback());
+        let mut tp = TransitionPlayer::default();
+        let out = Command::Unknown { opcode: 14, args: vec![1, 0] };
+        let inn = Command::Unknown { opcode: 14, args: vec![1, 1] };
+        assert!(dispatch_fade_op(&mut tp, &mut player, &out), "dir 0 consumed");
+        assert!(dispatch_fade_op(&mut tp, &mut player, &inn), "dir 1 consumed");
+        assert_eq!(player.tick, 0, "dispatch never advances the clock");
+        assert_eq!(
+            tp.pending.iter().map(|e| e.transition).collect::<Vec<_>>(),
+            vec![Transition::FadeOut, Transition::FadeIn]
+        );
+        assert_eq!(tp.current, Transition::FadeIn);
+        assert_eq!(
+            tp.pending.iter().filter(|e| e.transition == Transition::FadeOut).count(),
+            1,
+            "no dims carrier on the record (the wave-12 w/h pair was a far ptr)"
+        );
+        // The event log keeps the frozen msg templates (events.jsonl),
+        // stamped at the dispatch tick.
+        let last2 = &player.events[player.events.len() - 2..];
+        assert_eq!(
+            last2.iter().map(|(t, m)| (*t, m.as_str())).collect::<Vec<_>>(),
+            vec![(0, "fade-out 1 0"), (0, "fade-in 1 1")]
+        );
     }
 
     #[test]
     fn op14_schedule_lands_through_fade_wiring() {
-        // The philned sequence without the Player seam: 3 fade-outs, then
-        // 3 fade-ins later (corpus: `<< 14 1 0 >>` ×3, `<< 14 1 1 >>` ×3).
-        // The decode drives the TransitionPlayer (fade.rs consumption)
-        // and the fire schedule the frame pass reads.
-        let mut fades = FadeWiring::default();
+        // The philned sequence without the Player seam: 3 dir-0 ops, then
+        // 3 dir-1 ops later (corpus: `<< 14 1 0 >>` ×3, `<< 14 1 1 >>` ×3).
+        // The decode drives the TransitionPlayer call record (log-only —
+        // no fire schedule remains; frames are untouched).
+        let mut tp = TransitionPlayer::default();
         let stream = [
             (10u64, Command::Unknown { opcode: 14, args: vec![1, 0] }),
             (12, Command::Unknown { opcode: 14, args: vec![1, 0] }),
@@ -1645,20 +1941,16 @@ mod tests {
             (82, Command::Unknown { opcode: 14, args: vec![1, 1] }),
             (84, Command::Unknown { opcode: 14, args: vec![1, 1] }),
         ];
-        for (tick, action) in stream {
-            let (transition, _) = decode_fade_op(&action).expect("corpus form");
-            if transition == Transition::FadeOut {
-                fades.tp.fade_out(640, 455);
-            } else {
-                fades.tp.fade_in();
+        for (_, action) in &stream {
+            let (transition, _) = decode_fade_op(action).expect("corpus form");
+            match transition {
+                Transition::FadeOut => tp.fade_out(),
+                Transition::FadeIn => tp.fade_in(),
+                _ => {}
             }
-            fades.fires.push((tick, transition));
         }
-        assert_eq!(fades.fires.len(), 6);
         assert_eq!(
-            fades
-                .tp
-                .pending
+            tp.pending
                 .iter()
                 .map(|e| e.transition)
                 .collect::<Vec<_>>(),
@@ -1671,13 +1963,7 @@ mod tests {
                 Transition::FadeIn
             ]
         );
-        assert_eq!(fades.tp.current, Transition::FadeIn);
-        // Window law over the real ramp: bright before, black between the
-        // ramp ends, restored after the last fade-in's ramp.
-        assert_eq!(fade_level_at(&fades.fires, 9, FADE_RAMP_TICKS), 1.0);
-        assert_eq!(fade_level_at(&fades.fires, 29, FADE_RAMP_TICKS), 0.0);
-        assert_eq!(fade_level_at(&fades.fires, 79, FADE_RAMP_TICKS), 0.0);
-        assert_eq!(fade_level_at(&fades.fires, 99, FADE_RAMP_TICKS), 1.0);
+        assert_eq!(tp.current, Transition::FadeIn);
     }
 
     #[test]
@@ -2305,6 +2591,102 @@ mod tests {
             .map(|(t, _)| *t)
             .collect();
         assert_eq!(fired1, vec![1035], "prefix sound gates nothing");
+    }
+
+    /// The charge law against the corpus walk census (rows 52/64):
+    /// demo/bioclass walk cadences sit under their paras' speech charge
+    /// (LUT span or the fallback heuristic) — collapse — while the
+    /// jjfood textless walk cues charge the 900ms floor (27 ticks at
+    /// 30 t/s) and their N=49/37/31 spreads. Cadence N = trunc(dist/8).
+    #[test]
+    fn charge_law_splits_the_corpus_census() {
+        let heur = |words: u64| {
+            (500 + 55 * words).max(900).min(12_000) * TICKS_PER_SEC as u64 / 1000
+        };
+        assert_eq!(heur(0), 27, "textless floor: 900ms");
+        assert_eq!(heur(27), 59);
+        assert_eq!(heur(41), 82);
+        assert_eq!(heur(18), 44);
+        assert_eq!(heur(10), 31);
+        // Demo para#13: op-15 (237,54)→(115,50) N=15 (pinned table in
+        // walk.rs); 27 words → 59 ticks. Collapse either way.
+        let n = WalkJob::steps_between(237, 54, 115, 50, WALK_SPEED);
+        assert_eq!(n, 15);
+        assert!(n as u64 <= heur(27));
+        // Bioclass 88px move Δ(−88,4): dist ≈ 88.09 → N=11
+        // (WALK_CADENCE_0624.md); the paras' verse speech (18-41 words →
+        // 44-82 ticks) outruns it. Collapse.
+        assert_eq!(WalkJob::steps_between(139, 32, 51, 36, WALK_SPEED), 11);
+        assert!(11 <= heur(18));
+        // jjfood textless walk cues: floor charge 27.
+        let floor = heur(0);
+        // A: walk-in (−47,22)→(348,17) Δ(395,−5): N=49 (golden oracle).
+        assert_eq!(WalkJob::steps_between(-47, 22, 348, 17, WALK_SPEED), 49);
+        assert!(49 > floor, "walk-in spreads");
+        // Chuck D: pin (328,16)→(25,13) Δ(−303,−3): dist ≈ 303.0 → N=37.
+        assert_eq!(WalkJob::steps_between(328, 16, 25, 13, WALK_SPEED), 37);
+        assert!(37 > floor, "Chuck D spreads");
+        // Tiffanie E: pin (339,29)→(85,19) Δ(−254,−10): dist ≈ 254.2 →
+        // N=31.
+        assert_eq!(WalkJob::steps_between(339, 29, 85, 19, WALK_SPEED), 31);
+        assert!(31 > floor, "Tiffanie E spreads");
+        // Walk-OUT (348,17)→(−45,35): N=49 (walk.rs).
+        assert_eq!(WalkJob::steps_between(348, 17, -45, 35, WALK_SPEED), 49);
+        // Same-para walk-to pins collapse under the floor: Billie
+        // (124,71)→(206,78) Δ(82,7) N=10; JJ (192,41)→(262,39) Δ(70,−2)
+        // N=8 — no golden walk events for either.
+        assert_eq!(WalkJob::steps_between(124, 71, 206, 78, WALK_SPEED), 10);
+        assert_eq!(WalkJob::steps_between(192, 41, 262, 39, WALK_SPEED), 8);
+        assert!(10 <= floor && 8 <= floor, "Billie/JJ collapse");
+    }
+
+    /// WalkDriver: one step per tick from the NEXT tick after arming,
+    /// the final step landing exactly on the target, completion after
+    /// N steps, and the trace recording the arm and every step.
+    #[test]
+    fn walk_driver_steps_one_per_tick_and_completes() {
+        let mut walks = WalkDriver::default();
+        // 15-tick walk (demo pair), armed at tick 100.
+        walks.arm(3, (237, 54), (115, 50), 100, "animate");
+        assert!(walks.active(3).is_some());
+        // The arming tick itself steps nothing.
+        assert!(walks.tick(100).is_empty());
+        let mut last = None;
+        for t in 101..=115 {
+            let landed = walks.tick(t);
+            assert_eq!(landed.len(), 1, "exactly one step on tick {t}");
+            last = Some(landed[0]);
+        }
+        assert_eq!(last, Some((3, 115, 50)), "step 15 lands on the target");
+        assert!(walks.active(3).is_none(), "completed: slot freed");
+        assert!(walks.tick(116).is_empty(), "no steps after completion");
+        // Trace: 1 arm + 15 steps, the last marked i=15 n=15.
+        let kinds: Vec<&str> =
+            walks.trace.iter().map(|r| r.split('\t').next().unwrap()).collect();
+        assert_eq!(kinds.len(), 16);
+        assert_eq!(kinds[0], "arm");
+        assert!(walks.trace[15].starts_with("step\t115\t3\t115\t50\t15\t15"));
+    }
+
+    /// Retargeting: arming over an in-flight walk replaces the job at
+    /// the CURRENT position (the op-3 pin refinement), and clearing
+    /// drops the slot (the collapse path).
+    #[test]
+    fn walk_driver_retargets_in_flight_and_clears() {
+        let mut walks = WalkDriver::default();
+        walks.arm(10, (-47, 22), (348, 17), 50, "animate");
+        walks.tick(51);
+        walks.tick(52);
+        // Pin retarget mid-flight: new job from the current position.
+        walks.arm(10, (-39, 22), (348, 17), 52, "pin-retarget");
+        let slot = walks.active(10).expect("still armed");
+        assert_eq!(
+            WalkJob::steps_between(-39, 22, 348, 17, WALK_SPEED),
+            slot.job.n,
+            "N derived at the current position"
+        );
+        walks.clear(10);
+        assert!(walks.active(10).is_none());
     }
 }
 

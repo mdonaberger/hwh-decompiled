@@ -10,6 +10,7 @@ use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, Rgb, ResourceLibrary, SpotRegistry};
+use hwh_hhi::CharDef;
 use hwh_logic::state_ops::{PendingStateOp, StateOpKind, pose_list_family};
 
 /// Theater canvas, measured from the original's playback: 640x455 guest px
@@ -79,6 +80,25 @@ pub struct StageActor {
     /// Talk-art family while speaking, set by the fired pose-op (33e
     /// pose-list map), or None for the neutral talk idle (family 1).
     pub talk_family: Option<i32>,
+    /// op-12 slot-state latch (LEVEL, not edge): state 2 = the slot actor
+    /// draws its talk-frame art, state 1 = back to idle. The engine
+    /// mechanism is the 0698/0758 talk-overlay id swap (show = SetImage
+    /// id 1 ×3 + 049a, token+0x3e latch; hide = ids 0x3bb/3bc/3bd + 04f4)
+    /// — the two states ARE the talk-frame vs idle-frame art, driven
+    /// through the same talk path as `speaking`. VM (WalkOracle,
+    /// PROGRESS EOF 1892-1900): crocodile eyes open→closed (f256→f262
+    /// @~741), weasel HORIZONTAL MIRROR (f363→f364 @~1049 — the mirrored
+    /// talk twin), head-raise (f438→f439 @~1299). The whole corpus uses
+    /// states {1,2} only.
+    pub slot_talk: bool,
+    /// Per-instance initial facing — the FUN_1170_1c97 membership law.
+    /// true = the pre-mirrored idle twin (`..52`), false = facing right
+    /// (`..02`). Defaults true (the corpus-constant projection: bioclass
+    /// Gary 16152 / Susan 15152 whole-timeline pixel fits; demo Matt
+    /// 13152). Rewritten per membership by the op-8 opening placements
+    /// (in-list → false: row-36 "starts on-stage, facing right") and by
+    /// post-opening shot restages (in-list → false, out-list → true).
+    pub mirror_init: bool,
 }
 
 
@@ -191,6 +211,36 @@ pub struct CompositorState {
     pub prev_kind: Option<CompositorKind>,
 }
 
+/// The cast→sprite-family law (decomp MAIN16 FUN_1170_2010 @33278 +
+/// FUN_1170_1e55 @33213: DB key = *(cast+0x18) + slot + 1, looked up
+/// through FUN_1068_0dfc @12287, family = DB record +8 ×1000), split by
+/// play header version:
+///
+/// * **v110 plays** (`demo`/`bioclass`/`005`): the cast DB is the ACTR
+///   roster keyed by the character name — id IS the family (ACTR 11
+///   "Gus", 15 "Susan", 16 "Gary", 20 "Stella"; the stock roster = 9 +
+///   slot + 1 = slot+10, row 37). The Char-line body_type is a designer
+///   picker, not the family (demo Susan body 6 vs family 15); names
+///   without an ACTR fall back to it (Mr. Sternwell — never placed).
+/// * **v100 plays** (`philned`/`jjfood`/…): the play's cast sheet
+///   carries its own art body — the Char line's castId column IS the
+///   sprite family (ACTR 0 "Narrator" + ACTR 1-10 ACTORS1 customs make
+///   the v100 roster contiguous: philned Phil 4 → Alligator 4106, Sid 2
+///   → 2106, Ned 1 → Hippie Rat 1106, golden-verified 2026-10-13).
+///   [INFERENCE] the +0x18 base seeding site is stack-garbled in the
+///   decomp C (constructor not emitted); the split is arbitrated by the
+///   golden captures, which show the customs where the v110 roster law
+///   renders humans.
+pub fn cast_body(play_version: i32, c: &CharDef, lib: &ResourceLibrary) -> u32 {
+    if play_version >= 110 {
+        lib.actr_by_name(&c.name)
+            .map(|f| f as u32)
+            .unwrap_or(c.body_type)
+    } else {
+        c.cast_id
+    }
+}
+
 /// SLICE 33e ART RULE (asm-proven driver mechanism, TICKET-33e-RE —
 /// supersedes the 33c instrument heuristic and its mood-latch):
 ///
@@ -218,10 +268,16 @@ pub struct CompositorState {
 /// FUN_11a8_085d also resets `0563(+0x9a,0)` (35953), and the fade-out sweep
 /// FUN_10f8_064a clears +0x14 scene-wide (18601). The mirrored window is
 /// therefore exactly the own-speak span — recomp keys it on `speaking`
-/// (set by `set_speak_state`, cleared by `speak_stop`). Bodies 15/16
-/// (Susan/Gary) stay the instrument-derived exception: they render the
-/// pre-mirrored twins (frame 52) the whole timeline because their
+/// (set by `set_speak_state`, cleared by `speak_stop`). Bodies 13/15/16
+/// (Matt/Susan/Gary) stay the instrument-derived exception: they render
+/// the pre-mirrored twins (frame 52) the whole timeline because their
 /// initial-facing values are stack-garbled in the decomp (1060:1c97).
+/// Bodies 15/16 come from the bioclass pixel instrument (16152/15152
+/// whole-timeline fits); body 13 from the demo school-scene VM capture
+/// (masked-NCC template match, L2 lever 2026-10-13): silent Matt fits
+/// 13152 at 0.87 while 13102 fits 0.29, across six confident windows
+/// (ticks 3660-4830, caption band excluded) — Matt never renders 13102
+/// anywhere in the demo VM.
 /// Frames 51-99 are pre-mirrored resources — the runtime "flip" is
 /// twin-id selection, matching 0563's +0xe/+0x10 repaint selector.
 ///
@@ -244,14 +300,17 @@ pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
 ) -> Option<(i16, Option<i16>)> {
-    let family = if a.speaking {
+    let talking = a.speaking || a.slot_talk; // 0563 window / op-12 slot-state
+    let family = if talking {
         a.talk_family.unwrap_or(1)
     } else if a.has_spoken {
         a.shot_pose
     } else {
         1 // listening, never spoken
     };
-    let mirrored = matches!(a.body, 15 | 16) || a.speaking; // 0563 facing window = own speech (see doc above)
+    let mirrored = a.speaking
+        || a.slot_talk // op-12 talk = the mirrored twin (weasel f363→f364)
+        || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
     let frame: u32 = if mirrored { 52 } else { 2 };
     let base = Player::sprite_id(lib, a.body, family, frame)
         .or_else(|| Player::sprite_id(lib, a.body, 1, frame)) // family missing: listening art, same mirror
@@ -287,6 +346,26 @@ pub struct Player<'a> {
     pub fg_overlay: Option<i16>,
     pub fg_scene_pos: Option<(i16, i16)>,
     pub bg: Option<Im08Image>,
+    /// Missing-backdrop placeholder fill (the absent-SCNE stage law):
+    /// armed by `shot()` when a REAL feature's SCNE record is absent from
+    /// the RF corpus. The engine's stage-set (FUN_10f0_04c1,
+    /// main16_raw.c:18491-18492) acquires SCNE + Im08(scene*10) and the
+    /// sprite loader's miss path (LoadSpritePtr FUN_10f0_1ca9,
+    /// hh16_raw.c:32228-32270) zeroes the cache record (+0x40/+0xc/+0x10/
+    /// +0x50) and posts `sprite id %d, hd ResError on load` — NO fallback
+    /// sprite — so the stage port shows the engine's flat placeholder
+    /// fill. Measured on the 005 VM capture (feature 67 → absent SCNE 91,
+    /// ticks 2781..3921): one flat color, dominant-bucket mean
+    /// (113.0,111.0,111.0) through the frozen sips BMP chain → nearest
+    /// realized palette entry 127 (111,110,113), Manhattan d=5 (runner-up
+    /// 123 at d=20). `None` = backdrop present, or the EXPLICIT stage
+    /// clear (the `<<18 68 …>>` token, SCNE 92-never-exists by design:
+    /// the VM renders BLACK for it — demo 3135..3227; 005 ticks
+    /// 1845/2430/3930 all at the metric floor).
+    pub stage_fill: Option<u8>,
+    /// The palette index realizing the measured placeholder gray (see
+    /// `stage_fill`); computed once in `new` like `black_idx`.
+    pub missing_fill_idx: u8,
     /// Theater-backdrop mosaic (run 20261011-1630, decode readout 001 §2):
     /// MAIN.RF Im08 961+962 — projector, light beam, EXIT sign — the
     /// engine's SetImage slot content for the below-port well (canvas rows
@@ -300,6 +379,16 @@ pub struct Player<'a> {
     pub events: Vec<(u64, String)>,
     /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
     pub pending_state_ops: Vec<PendingStateOp>,
+    /// Opening-staging latch (the 1c97 membership law's phase gate): the
+    /// play's FIRST staging event — the op-8 opening for v100 plays, or
+    /// the first op-18 shot for v110 plays (their pre-Speak para plays at
+    /// the opening) — only SETS the cast; per-instance facing rewrites
+    /// start with the first RESTAGE. Measured guard: bioclass's single
+    /// tick-0 shot `[10,6,5]` must NOT flip Susan (326,30 stays 15152) or
+    /// Gary (-102 offstage stays 16152); demo Matt re-takes 13152 at the
+    /// school shot `[6]` while Gary takes 16102 from it (f00114 G.02 NCC
+    /// ≈ 0.62 vs G.52 ≈ 0.06, tools/l2_cel_timeline.py).
+    pub opening_staged: bool,
     /// FUN_1188_0e6e compositor record (ported): kind +0x14 / prev-kind
     /// +0x16 (FUN_1178_1d80 shift, 33564-33577). Driven at
     /// character-speech onset via `set_speak_state` (the 11a8:0b95→0bfe
@@ -421,6 +510,9 @@ impl<'a> Player<'a> {
         let chrome_idx_271 = nearest_palette_index(&pal, Rgb::new(46, 47, 25));
         let chrome_idx_272 = nearest_palette_index(&pal, Rgb::new(20, 20, 19));
         let lut270 = build_blend_lut270(&pal);
+        // Missing-backdrop placeholder gray (see `stage_fill`): nearest
+        // realized entry to the 005-VM-measured fill (113,111,111).
+        let missing_fill_idx = nearest_palette_index(&pal, Rgb::new(113, 111, 111));
         let backdrop = load_theater_backdrop(lib);
         Player {
             lib,
@@ -441,6 +533,8 @@ impl<'a> Player<'a> {
             fg_overlay: None,
             fg_scene_pos: None,
             bg: None,
+            missing_fill_idx,
+            stage_fill: None,
             backdrop,
             actors: Vec::new(),
             caption: None,
@@ -448,6 +542,7 @@ impl<'a> Player<'a> {
             mix: Vec::new(),
             events: Vec::new(),
             pending_state_ops: Vec::new(),
+            opening_staged: false,
             compositor: CompositorState::default(),
         }
     }
@@ -592,6 +687,9 @@ impl<'a> Player<'a> {
     /// demo window — no variant or zoom selection exists in playback.
     pub fn set_bg_id(&mut self, id: i16) {
         self.bg_id = Some(id);
+        // A successful stage-set disarms the missing-backdrop placeholder
+        // (the fill only shows while the backdrop failed to load).
+        self.stage_fill = None;
         self.bg = self.lib.im08(b"Im08", id);
         // LoadSpotList: the background's spt# resource drives the spot registry.
         self.spots = self.lib.spots(id);
@@ -639,6 +737,19 @@ impl<'a> Player<'a> {
         // layers above it. Each layer starts fully transparent (index 255
         // = skip in blit).
         self.buffers.dressed.fill(self.black_idx);
+        // Missing-backdrop placeholder (see `stage_fill`): the engine's
+        // port shows the flat fill when the stage-set's backdrop failed
+        // to load. Port rect only; actors composite over it and the
+        // chrome band repaints rows 270-272 after the flatten.
+        if let Some(fill) = self.stage_fill {
+            let (x0, y0, x1, y1) = SCENE_CLIP;
+            let stride = self.buffers.dressed.width as usize;
+            for y in y0..y1 {
+                self.buffers.dressed.pixels
+                    [y as usize * stride + x0 as usize..y as usize * stride + x1 as usize]
+                    .fill(fill);
+            }
+        }
         // Theater backdrop (run 20261011-1630, decode readout 001 §2/§4):
         // the engine's SetImage slot paints Im08 961+962 into the
         // below-port well EVERY frame, under the port layers and captions
@@ -689,22 +800,33 @@ impl<'a> Player<'a> {
                     pixels: bg.pixels[y0 * bg.width as usize..y1 * bg.width as usize].to_vec(),
                 }
             };
-            // Port-geometry law (readout 001 §3): the pane content area is
-            // 249 visible rows (21..269) — the engine draws the scene bg
-            // 1:1 tall (250 rows; bg row 249 falls under the chrome band
-            // that paint_stage_chrome lays over rows 270-272), NOT
-            // stretched to the full 252-row port rect. The 252-row stretch
-            // smeared bg content progressively down into the chrome rows.
-            // x-fill 500→502 stays (port width). One call site serves both
-            // the camera and no-camera arms (content height is 250
-            // regardless of crop).
-            self.layers.background.buffer.blit_frame(&cropped, scene_at, 502, 250);
+            // Port-geometry law (readout 001 §3; x-law RE-LANDED
+            // 2026-10-13 corpus-resid3): the pane content area is 249
+            // visible rows (21..269) — the engine draws the scene bg
+            // 1:1 tall (250 rows; bg row 249 falls under the chrome
+            // band that paint_stage_chrome lays over rows 270-272), NOT
+            // stretched to the full 252-row port rect. X IS 1:1 TOO:
+            // the port interior is the 500 bg columns at canvas x=70
+            // (frame cols 69/570 stay chrome). The prior 500→502 fill
+            // at x=69 (wave-9-era "x-fill 500→502 stays") put bg col 0
+            // on frame col 69 and lagged 1 source col from canvas col
+            // 321 rightward — floor((c−69)·500/502) == c−70 only while
+            // the 500/502 lag stays under 1 col, then our bg sat +1px
+            // right of the VM on every right-half feature. VM evidence
+            // (corpus-resid3): subpixel column registration philned
+            // t2510 + 11 statics / jjfood 4 statics — Δ0 left half,
+            // Δ+1.00 right half, boundary col 321 exact; port-frame
+            // landmarks 385/886 → canvas 69/570 (identity); camera
+            // mapping and actor law B unaffected (independent draws).
+            // CEO ruling 2026-10-13: LAND + re-freeze all five
+            // baselines on the law-backed improvement.
+            self.layers.background.buffer.blit_frame(&cropped, (70, 21), 500, 250);
             let _ = self.layers.background.dirty.add(
                 0,
                 Rect {
-                    x: scene_at.0 as u32,
-                    y: scene_at.1 as u32,
-                    w: 502,
+                    x: 70,
+                    y: 21,
+                    w: 500,
                     h: 252,
                 },
             );
@@ -735,7 +857,7 @@ impl<'a> Player<'a> {
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body) = {
+            let (sel, acx, acy, char_id, body, idle_overlay) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
@@ -744,7 +866,9 @@ impl<'a> Player<'a> {
                 if sel.is_none() && debug_actors {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
-                (sel, a.x, a.y, a.char_id, a.body)
+                let idle_overlay = a.body == 4
+                    && body4_idle_overlay_active(a.speaking, a.slot_talk, a.mood, a.pose);
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay)
             };
             let Some((id, head_id)) = sel else { continue };
             if debug_actors && self.tick % 30 == 0 {
@@ -840,6 +964,37 @@ impl<'a> Player<'a> {
                             head.height.max(1),
                             SCENE_CLIP,
                         );
+                    }
+                }
+            }
+            // Phil (body 4) idle-state face overlay — CelBlink wave 18.
+            // Measured on golden f00055 (tick 680, canvas coords): the VM
+            // draws the red glasses/eyes piece 4119 with its top-left at
+            // (222,114) and the snout piece 4130 at (198,132), both as
+            // RGB-MAE locks (22.97 / 20.0) that no record+K+anchor law
+            // produces — element TLs are independent of the base record
+            // (mouth record+K would land (253,161), 55px off). Expressed
+            // relative to the base sprite's net top-left (record+K+base
+            // anchor = (184,113) here): eyes +(38,+1), snout +(14,+19).
+            // Guard keeps every other body/state byte-identical.
+            if idle_overlay {
+                let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
+                for (pid, (ox, oy)) in body4_idle_overlay_pieces() {
+                    if let Some(pdata) = self.lib.resource(b"Im08", pid) {
+                        if let Some(p) = hwh_assets::im08::decode(pdata) {
+                            // blit_masked subtracts p.anchor internally, so
+                            // pass TL + anchor to land the piece at TL.
+                            self.layers.actor.buffer.blit_masked(
+                                &p,
+                                (
+                                    base_tl.0 + ox + p.anchor_x as i32,
+                                    base_tl.1 + oy + p.anchor_y as i32,
+                                ),
+                                p.width.max(1),
+                                p.height.max(1),
+                                SCENE_CLIP,
+                            );
+                        }
                     }
                 }
             }
@@ -1180,6 +1335,22 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 a.visible = false;
             }
         }
+        // PER-INSTANCE FACING (the 1170:1c97 membership law, restage
+        // form): the placement list IS the membership — listed actors
+        // face right (0563 param 0 → the +0x10 idle twin), everyone else
+        // re-takes the mirrored initial (1c97 false → +0xe). The play's
+        // FIRST staging (the v110 pre-Speak shot; v100 uses op-8) only
+        // sets the cast: in the decomp the play-open 0563(token, 1c97)
+        // runs off the opening token's +0x54 list (main16_raw.c:33261),
+        // which v110 plays have no source for — so their first shot
+        // stages without a facing rewrite and the mirrored initial
+        // stands.
+        if self.opening_staged {
+            for a in self.actors.iter_mut() {
+                a.mirror_init = !placed_slots.contains(&a.char_id);
+            }
+        }
+        self.opening_staged = true;
         // FIELD 0 IS THE SHOT'S SCENE KEY: the stage cuts to SCNE
         // feature+24 (Im08 family scene*10); a feature with no scene
         // (68 -> 92) CLEARS the stage — VM-proven, see
@@ -1210,17 +1381,103 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 self.spots = None;
                 self.fg_overlay = None;
                 self.fg_scene_pos = None;
+                // THE 68 TOKEN IS THE EXPLICIT CLEAR (black): feature 68
+                // addresses SCNE 92, which never exists by design, and
+                // the VM renders BLACK for it (demo 3135..3227; 005
+                // ticks 1845/2430/3930 all at the metric floor). Any
+                // OTHER feature whose SCNE record is absent from the RF
+                // corpus is a LOAD FAILURE: the port shows the engine's
+                // flat placeholder fill instead (see `stage_fill` — 005
+                // feature 67 → absent SCNE 91: VM ticks 2781..3921 flat
+                // (113,111,111) → realized palette 127).
+                if id == 68 {
+                    self.stage_fill = None;
+                } else {
+                    self.stage_fill = Some(self.missing_fill_idx);
+                }
                 self.log(&format!(
-                    "shot feature {id} ({} placed): no SCNE {scene} — stage cleared",
-                    placed.len()
+                    "shot feature {id} ({} placed): no SCNE {scene} — stage {}",
+                    placed.len(),
+                    if id == 68 { "cleared" } else { "filled (missing backdrop)" },
                 ));
             }
         } else {
             self.log("shot <no fields>");
         }
     }
+    fn opening_scene(&mut self, scene_key: i32) {
+        // THE V100 OPENING TOKEN SETS THE STAGE. Field A IS the scene
+        // key: it addresses the SCNE table DIRECTLY (no +24 — that law
+        // is the op-18 feature field's). VM-proven 2026-10-13 over the
+        // user corpus: philned A=11 → SCNE 11 'spaceship' → Im08 110
+        // (NCC 0.66-0.82 across all 515 capture frames), jjfood A=17 →
+        // SCNE 17 'cafeteria / at the food counter' → Im08 170 (NCC
+        // 0.53-0.67 across all 443; the (A+24) candidates 350/410 score
+        // ≈ 0 and the scene names match the play titles). One scene-set
+        // per play: the corpus carries no other op-8, no op-18, and no
+        // scene ambience sound (every op-5 id < 1500), and the VM shows
+        // no backdrop change across the act loop and the op-14 fades —
+        // the opening stage persists. Like shot(), the cut re-sets the
+        // same backdrop under a --bg pin (pinned renders stay
+        // byte-identical); there is no guard here.
+        let scene = i16::try_from(scene_key).unwrap_or(i16::MAX);
+        if self.lib.resource(b"SCNE", scene).is_some() {
+            let base = hwh_logic::shot::scne_bg_family(i32::from(scene));
+            let base = i16::try_from(base).unwrap_or(i16::MAX);
+            self.set_bg_id(base);
+            self.log(&format!("opening scene_key {scene_key}: bg Im08 {base}"));
+        } else {
+            // Mirror the shot's missing-SCNE handling (LOAD FAILURE →
+            // the placeholder fill): no corpus key reaches this arm —
+            // the v100 keys 11/17/19/26 all have SCNE records.
+            self.bg_id = None;
+            self.bg = None;
+            self.spots = None;
+            self.fg_overlay = None;
+            self.fg_scene_pos = None;
+            self.stage_fill = Some(self.missing_fill_idx);
+            self.log(&format!(
+                "opening scene_key {scene_key}: no SCNE {scene} — filled (missing backdrop)"
+            ));
+        }
+    }
     fn title(&mut self, style: i32, text: &str) {
         self.log(&format!("title {style} {text:?}"));
+    }
+    fn opening_place(&mut self, slot: i32, x: i32, y: i32) {
+        // The op-8 opening token's placement records: stage the listed
+        // actor on-stage at (x,y) — the 1170:1c97 membership law's
+        // on-stage start, applied through the same actor write the shot
+        // placements use (no pose/mood/z fields on op-8 records; the
+        // shot's full restage is NOT implied — the opening list is a
+        // membership, not the complete onstage cast).
+        self.opening_staged = true;
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
+            a.x = x;
+            a.y = y;
+            a.visible = true;
+            // The 1c97 membership boolean: in-list = facing-right initial
+            // (play-open 0563(token, 1c97), main16_raw.c:33261; the
+            // row-36 law "a cast-DB record in the opening token's
+            // actor-ref list starts ON-stage, facing right").
+            a.mirror_init = false;
+        }
+        self.log(&format!("place slot {slot} at scene ({x},{y}) (opening)"));
+    }
+    fn slot_state(&mut self, slot: i32, state: i32) {
+        // The op-12 per-slot two-state toggle drives the slot actor's
+        // talk-frame art through the select_actor_art talk path — the
+        // engine's 0698/0758 talk-overlay id swap (show = SetImage id 1
+        // ×3 + 049a, token+0x3e latch; hide = ids 0x3bb/3bc/3bd + 04f4):
+        // the two states ARE the actor's talk-frame vs idle-frame art.
+        // VM (WalkOracle, PROGRESS EOF): crocodile eyes open→closed
+        // (f256→f262 @~741), weasel HORIZONTAL MIRROR (f363→f364 @~1049
+        // — the mirrored talk twin), head-raise (f438→f439 @~1299).
+        // Corpus states are {1,2} only.
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
+            a.slot_talk = state == 2;
+        }
+        self.log(&format!("slot-state {slot} {state}"));
     }
     fn beat(&mut self, beat: i32) {
         self.log(&format!("beat {beat}"));
@@ -1262,6 +1519,21 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     }
 }
 
+    // ---- CelBlink wave 18: body-4 (Phil) idle face overlay ----
+
+    /// Overlay pieces for body 4 in the pristine idle state, as
+    /// (Im08 id, offset from the base sprite's net top-left). Both TLs are
+    /// RGB-MAE locks on golden f00055: 4119 (red glasses/eyes) 22.97,
+    /// 4130 (snout) 20.0 — element TLs independent of record+K+anchor.
+    fn body4_idle_overlay_pieces() -> [(i16, (i32, i32)); 2] {
+        [(4119, (38, 1)), (4130, (14, 19))]
+    }
+
+    /// Pristine-idle predicate: no talk latch, neutral mood, initial pose
+    /// family (pose inits to 1 — the 4102 idle family — not 0).
+    fn body4_idle_overlay_active(speaking: bool, slot_talk: bool, mood: i32, pose: i32) -> bool {
+        !speaking && !slot_talk && mood == 0 && pose == 1
+    }
 #[cfg(test)]
 mod tests {
     use super::{Caption, CaptionPage};
@@ -1349,6 +1621,25 @@ mod tests {
         // …and the LUT entry for every other index is unchanged by adding
         // that entry only where it becomes the nearer match.
         assert_eq!(lut2[0], lut[0]);
+    }
+
+    #[test]
+    fn body4_idle_overlay_tables_match_golden_f55_locks() {
+        let pieces = super::body4_idle_overlay_pieces();
+        assert_eq!(pieces[0], (4119, (38, 1)), "glasses TL (222,114) - base TL (184,113)");
+        assert_eq!(pieces[1], (4130, (14, 19)), "snout TL (198,132) - base TL (184,113)");
+    }
+
+    #[test]
+    fn body4_idle_overlay_guard_is_pristine_idle_only() {
+        // pristine idle: pose family inits to 1 (the 4102 family), mood 0
+        assert!(super::body4_idle_overlay_active(false, false, 0, 1));
+        // any talk latch, mood op, or pose op suppresses the overlay
+        assert!(!super::body4_idle_overlay_active(true, false, 0, 1), "speaking");
+        assert!(!super::body4_idle_overlay_active(false, true, 0, 1), "slot_talk");
+        assert!(!super::body4_idle_overlay_active(false, false, 11, 1), "mood 11 @tick 1050");
+        assert!(!super::body4_idle_overlay_active(false, false, 0, 4), "pose 4 @tick 3480");
+        assert!(!super::body4_idle_overlay_active(false, false, 0, 0), "pose 0 is not the idle family");
     }
 
     #[test]
@@ -1568,6 +1859,8 @@ mod tests {
             has_spoken: false,
             first_para: false,
             talk_family: None,
+            slot_talk: false,
+            mirror_init: true,
         }
     }
 
@@ -1645,5 +1938,119 @@ mod tests {
             applies_before,
             "speak_stop must not fire the applier"
         );
+    }
+    // ---- op-12 slot-state talk swap (WalkOracle VM law) + per-instance
+    // ---- facing (1170:1c97 membership law)
+
+    fn art_of(p: &mut Player<'_>, slot: i32) -> (i16, Option<i16>) {
+        let lib = p.lib;
+        let idx = p.actors.iter().position(|a| a.char_id == slot).unwrap();
+        let a = &mut p.actors[idx];
+        super::select_actor_art(lib, a).expect("art resolves")
+    }
+
+    #[test]
+    fn slot_state_two_swaps_talk_frame_one_restores_idle() {
+        let mut p = test_player();
+        p.actors.push(actor(5)); // body 15 (Susan) — the mirror-set talk twin
+        p.actors[0].mirror_init = false; // idle = facing right (..02)
+        let idle = art_of(&mut p, 5);
+        p.slot_state(5, 2);
+        assert!(p.actors[0].slot_talk, "state 2 latches slot_talk");
+        let talk = art_of(&mut p, 5);
+        assert_ne!(idle.0, talk.0, "state 2 swaps to the talk-frame art");
+        assert!(talk.0 % 100 == 52, "talk art is the mirrored twin: {talk:?}");
+        assert!(idle.0 % 100 == 2, "idle art was facing right: {idle:?}");
+        p.slot_state(5, 1);
+        assert!(!p.actors[0].slot_talk, "state 1 clears the latch");
+        assert_eq!(art_of(&mut p, 5).0, idle.0, "state 1 restores the idle art");
+    }
+
+    #[test]
+    fn slot_state_targets_only_the_named_slot() {
+        let mut p = test_player();
+        p.actors.push(actor(4));
+        p.actors.push(actor(1));
+        p.slot_state(4, 2);
+        assert!(p.actors.iter().find(|a| a.char_id == 4).unwrap().slot_talk);
+        assert!(!p.actors.iter().find(|a| a.char_id == 1).unwrap().slot_talk);
+    }
+
+    #[test]
+    fn first_shot_stages_without_a_facing_rewrite() {
+        let mut p = test_player();
+        p.actors.push(actor(6));
+        p.actors.push(actor(3));
+        assert!(!p.opening_staged);
+        // The v110 pre-Speak shot: stages the cast, rewrites NO facing
+        // (bioclass's tick-0 `[10,6,5]` must leave Susan/Gary mirrored).
+        p.shot(&[14, 1, 6, 57, 42, 1, 3, 7]);
+        assert!(p.opening_staged, "the first shot consumed the opening slot");
+        assert!(p.actors.iter().all(|a| a.mirror_init), "opening: mirrored initial stands");
+    }
+
+    #[test]
+    fn restage_facing_follows_the_placement_membership() {
+        let mut p = test_player();
+        p.actors.push(actor(6));
+        p.actors.push(actor(3));
+        p.shot(&[14, 1, 6, 57, 42, 1, 3, 7]); // opening: lists Gary only
+        // Restage lists Matt only: Matt takes facing right, Gary re-takes
+        // the mirrored initial (demo feat-12 @1236 era).
+        p.shot(&[12, 1, 3, 156, 50, 1, 3, 4]);
+        let gary = p.actors.iter().find(|a| a.char_id == 6).unwrap();
+        let matt = p.actors.iter().find(|a| a.char_id == 3).unwrap();
+        assert!(!matt.mirror_init, "listed restage slot faces right");
+        assert!(gary.mirror_init, "unlisted restage slot re-takes the mirrored initial");
+        // School restage back to `[6]`: Gary 16102, Matt 13152 (measured).
+        p.shot(&[20, 1, 6, 116, 59, 1, 0, 2]);
+        let gary = p.actors.iter().find(|a| a.char_id == 6).unwrap();
+        let matt = p.actors.iter().find(|a| a.char_id == 3).unwrap();
+        assert!(!gary.mirror_init && matt.mirror_init);
+    }
+
+    #[test]
+    fn opening_place_membership_faces_right() {
+        let mut p = test_player();
+        p.actors.push(actor(4));
+        p.actors.push(actor(1));
+        p.opening_place(4, 72, 88);
+        p.opening_place(1, 213, 65);
+        assert!(p.opening_staged, "op-8 is the opening staging");
+        assert!(
+            p.actors.iter().all(|a| !a.mirror_init),
+            "in-list slots start facing right (row-36 1c97 law)"
+        );
+    }
+
+    #[test]
+    fn opening_scene_sets_the_corpus_backdrops() {
+        // The v100 law, A = the SCNE id directly: philned 11 → family
+        // 110 (spaceship), jjfood 17 → 170 (cafeteria). The +24 shift
+        // is the op-18 feature field's law and must NOT apply here.
+        let mut p = test_player();
+        p.opening_scene(11);
+        assert_eq!(p.bg_id, Some(110), "philned scene key 11 → Im08 110");
+        assert!(p.bg.is_some() && p.stage_fill.is_none());
+        p.opening_scene(17);
+        assert_eq!(p.bg_id, Some(170), "jjfood scene key 17 → Im08 170");
+        // Brndead 26 → 260 and hippie 19 → 190 exist as families too.
+        p.opening_scene(26);
+        assert_eq!(p.bg_id, Some(260));
+        p.opening_scene(19);
+        assert_eq!(p.bg_id, Some(190));
+        assert!(p.events.iter().any(|(_, l)| l.contains("opening scene_key 11: bg Im08 110")));
+    }
+
+    #[test]
+    fn opening_scene_missing_scne_fills_like_a_failed_shot_load() {
+        // A scene key with no SCNE record is a load failure: the
+        // placeholder fill, mirroring shot()'s missing-SCNE arm. No
+        // corpus key reaches this path (11/17/19/26 all exist).
+        let mut p = test_player();
+        p.opening_scene(92);
+        assert_eq!(p.bg_id, None);
+        assert!(p.bg.is_none());
+        assert_eq!(p.stage_fill, Some(p.missing_fill_idx));
     }
 }

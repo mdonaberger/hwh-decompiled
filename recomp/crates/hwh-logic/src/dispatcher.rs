@@ -106,6 +106,27 @@ impl ParaHooks for HostHooks<'_> {
             hwh_hhi::Command::Sound { resource_id } => self.host.sound_play(*resource_id),
             hwh_hhi::Command::Shot { fields } => self.host.shot(fields),
             hwh_hhi::Command::Title { style, text } => self.host.title(*style, text),
+            hwh_hhi::Command::Opening { scene_key, open, title, placements, .. } => {
+                // The v100 opening token, in engine order: the scene-set
+                // FIRST (field A IS the scene key — direct SCNE address,
+                // VM-proven 2026-10-13, see dispatch.rs `opening_scene`),
+                // then the card title through the title seam (op-8
+                // carries no op-9 style, so `open` ∈ {0,1} rides the
+                // style channel), then the placement records in file
+                // order. The token's full runtime consumer is UNLOCATED
+                // in the recovered decomp — the port applies the
+                // VM-verified visual law.
+                self.host.opening_scene(*scene_key);
+                self.host.title(*open, title);
+                for p in placements {
+                    self.host.opening_place(p.slot, p.x, p.y);
+                }
+            }
+            hwh_hhi::Command::SlotState { slot, state } => {
+                // The v100 per-slot toggle: log-only until the visual
+                // law is resolved (no art change).
+                self.host.slot_state(*slot, *state);
+            }
             hwh_hhi::Command::Beat { beat } => self.host.beat(*beat),
             hwh_hhi::Command::WordReplace { .. } => {
                 // Table entry, applied at speak time (see dispatch_act).
@@ -230,24 +251,54 @@ mod tests {
 
         // bioclass's only op-15: `<< 15 1 -88 50 1 >>` (Gus), each time
         // followed by the op-3 anchor `<< 3 1 51 36 >>` — the pairing that
-        // makes the walk invisible in the original recording. It appears
-        // once per act (the verse repeats).
+        // makes the walk invisible in the original recording. It fires
+        // once: the play has ONE act (the old per-act doubling was the
+        // verse-repeat artifact of the multi-act law).
         let pairs: Vec<_> = host
             .calls
             .iter()
             .enumerate()
             .filter(|(_, c)| c.starts_with("animate "))
             .collect();
-        assert_eq!(pairs.len(), 2, "bioclass animates once per act");
+        assert_eq!(pairs.len(), 1, "bioclass animates once");
         for (i, (_, c)) in pairs.iter().enumerate() {
             assert_eq!(c.as_str(), "animate 1 -88 50 1", "pair {i}");
             let (ni, nc) = pairs[i];
             assert_eq!(host.calls[ni + 1], "move 1 51 36", "op-3 anchor after {nc:?}");
         }
-        // Susan's placements repeat with the verse: `<< 3 5 247 9 >>` and
-        // `<< 3 5 323 26 >>` each fire once per act.
-        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 247 9").count(), 2);
-        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 323 26").count(), 2);
+        // Susan's placements fire once each: `<< 3 5 247 9 >>` and
+        // `<< 3 5 323 26 >>`.
+        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 247 9").count(), 1);
+        assert_eq!(host.calls.iter().filter(|c| c.as_str() == "move 5 323 26").count(), 1);
+    }
+
+    #[test]
+    fn v100_opening_and_slot_state_dispatch() {
+        // Brndead (v100): the chunk opens with the op-8 opening token —
+        // the scene-set FIRST (A=26 → SCNE 26 'operating room'), the
+        // card title through the title seam, then the two placement
+        // records in file order — and carries 7 op-12 slot toggles.
+        let raw = std::fs::read(repo_root().join("example hhi/Brndead.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = SceneToken::compile(play, &raw).unwrap();
+        let mut host = MockHost::default();
+        dispatch_act(&mut host, &scene, 0, EmptySpeech::Skip);
+
+        assert_eq!(host.calls[0], "opening_scene 26", "calls[0]");
+        assert_eq!(host.calls[1], r#"title 1 "Braindead in the O.R.""#, "calls[1]");
+        assert_eq!(host.calls[2], "opening_place 9 120 34", "calls[2]");
+        assert_eq!(host.calls[3], "opening_place 4 317 46", "calls[3]");
+        let states: Vec<_> = host
+            .calls
+            .iter()
+            .filter(|c| c.starts_with("slot_state "))
+            .collect();
+        assert_eq!(states.len(), 7, "7 op-12 toggles: {states:?}");
+        assert!(host
+            .calls
+            .iter()
+            .all(|c| !c.contains("Bad_instruction_type_in_ActionSe: opcode 8")
+                && !c.contains("Bad_instruction_type_in_ActionSe: opcode 12")));
     }
 
     #[test]

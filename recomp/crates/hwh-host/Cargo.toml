@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 hwh-assets = { path = "../hwh-assets" }
 hwh-logic = { path = "../hwh-logic" }
+hwh-hhi = { path = "../hwh-hhi" }
 hwh-tts = { path = "../hwh-tts" }
 
 [features]

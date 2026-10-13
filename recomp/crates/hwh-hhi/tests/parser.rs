@@ -31,6 +31,8 @@ fn count_commands(play: &hwh_hhi::Play) -> std::collections::HashMap<String, usi
                 Command::Sound { .. } => "5",
                 Command::Speak { .. } => "7",
                 Command::WordReplace { .. } => "17",
+                Command::Opening { .. } => "8",
+                Command::SlotState { .. } => "12",
                 Command::Pose { .. } => "1",
                 Command::Mood { .. } => "2",
                 Command::MoveTo { .. } => "3",
@@ -233,11 +235,12 @@ fn example_hhi_corpus_all_five_parse() {
 #[test]
 fn example_hhi_v100_op_streams() {
     // Pinned op census over the four v100 plays. Opcode 8 is each act's
-    // scanf-floated header group (`<<  8 w h  Title\0  x y w h >>`); opcodes
-    // 12/14 have no dedicated Command variant yet, so they surface as
-    // `Command::Unknown`.
+    // opening token (`<< 8 sceneKey open Title\0 count (slot x y)×count >>`,
+    // one per play, text preserved); opcode 12 is the per-slot two-state
+    // toggle, now typed. Opcode 14 has no dedicated Command variant yet,
+    // so it still surfaces as `Command::Unknown`.
+    // (play, op-12 count, op-14 count)
     let cases: &[(&str, usize, usize)] = &[
-        // (play, op-12 count, op-14 count)
         ("example hhi/Brndead.hhi", 7, 0),
         ("example hhi/hippie.hhi", 4, 0),
         ("example hhi/jjfood.hhi", 17, 0),
@@ -247,15 +250,80 @@ fn example_hhi_v100_op_streams() {
         let play = parse(&load(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         assert_eq!(play.chunks.len(), 1, "{name}: one act chunk");
         let counts = count_commands(&play);
-        assert_eq!(counts.get("unknown8").copied().unwrap_or(0), 1, "{name}: op-8 header group");
-        assert_eq!(counts.get("unknown12").copied().unwrap_or(0), op12, "{name}: op-12 count");
+        assert_eq!(counts.get("8").copied().unwrap_or(0), 1, "{name}: op-8 opening token");
+        assert_eq!(counts.get("12").copied().unwrap_or(0), op12, "{name}: op-12 count");
         assert_eq!(counts.get("unknown14").copied().unwrap_or(0), op14, "{name}: op-14 count");
+        // The opening token's card text survives the parse (the old
+        // integer fallback silently dropped it).
+        let titled: Vec<&str> = play
+            .chunks
+            .iter()
+            .flat_map(|c| c.commands.iter())
+            .filter_map(|(cmd, _)| match cmd {
+                Command::Opening { title, .. } => Some(title.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(titled.len(), 1, "{name}: one opening token");
+        assert!(!titled[0].is_empty(), "{name}: card text preserved, got {:?}", titled[0]);
         // The body must start at the `<<` riding on the Chunk: line.
         let body = &play.chunks[0];
         let raw = load(name);
         let norm = hwh_hhi::parse::normalize_endings(&raw);
         assert_eq!(&norm[body.body_offset..body.body_offset + 2], b"<<", "{name}: body at `<<`");
         assert!(body.body_len > 0, "{name}: nonempty body");
+    }
+}
+
+#[test]
+fn v100_opening_token_decode_pins() {
+    // Wave-12 scout decode, byte-pinned per play: sceneKey / open /
+    // title / (slot x y)×count. jjfood's −67 is a legal offstage x.
+    // sceneKey IS the scene's SCNE id (VM-proven 2026-10-13, NCC +
+    // scene-name law): 26/19/17/11 → Im08 families 260/190/170/110.
+    // The +24 shift is the op-18 feature field's law only.
+    let cases: &[(&str, i32, i32, &str, &[(i32, i32, i32)])] = &[
+        (
+            "example hhi/Brndead.hhi",
+            26,
+            1,
+            "Braindead in the O.R.",
+            &[(9, 120, 34), (4, 317, 46)],
+        ),
+        (
+            "example hhi/hippie.hhi",
+            19,
+            1,
+            "Hippie Love on Mars",
+            &[(1, 299, 40), (3, 58, 48)],
+        ),
+        (
+            "example hhi/jjfood.hhi",
+            17,
+            0,
+            "J.J. Oxnard, Food Inspector",
+            &[(8, 379, 13), (7, -67, 56)],
+        ),
+        (
+            "example hhi/philned.hhi",
+            11,
+            1,
+            "Phil and Ned's Excellent Space Adventure",
+            &[(4, 72, 88), (1, 213, 65)],
+        ),
+    ];
+    for &(name, scene_key, open, title, records) in cases {
+        let play = parse(&load(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let cmd = &play.chunks[0].commands[0].0;
+        let Command::Opening { scene_key: sk, open: b, title: t, placements } = cmd else {
+            panic!("{name}: first chunk op is the opening token, got {cmd:?}");
+        };
+        assert_eq!(*sk, scene_key, "{name}: scene key");
+        assert_eq!(*b, open, "{name}: open byte");
+        assert_eq!(t, title, "{name}: card text");
+        let got: Vec<(i32, i32, i32)> =
+            placements.iter().map(|p| (p.slot, p.x, p.y)).collect();
+        assert_eq!(got, records, "{name}: opening placements");
     }
 }
 
@@ -298,4 +366,56 @@ fn v100_raw_parse_matches_length_spliced_normalized() {
             assert_eq!(ca.commands, cb.commands, "{name}: command stream");
         }
     }
+}
+
+#[test]
+fn v100_cast_ids_carry_the_art_body() {
+    // The v100 cast law (hwh-host::player::cast_body): version-100 plays
+    // resolve each actor's sprite family from the Char line's castId
+    // column DIRECTLY (golden-verified: philned Phil 4 → Alligator 4106,
+    // Sid 2 → 2106, Ned 1 → Hippie Rat 1106). The column == slot in every
+    // corpus file; the designer body_type is NOT the family (Phil 17).
+    // philned's duplicate slot-4 Phil lines resolve by first-match via
+    // char_by_slot (costume 51 copy loses).
+    let play = parse(&load("example hhi/philned.hhi")).unwrap();
+    assert_eq!(play.header.version(), 100);
+    let phil = play.char_by_slot(4).expect("Phil");
+    assert_eq!(phil.name, "Phil");
+    assert_eq!(phil.cast_id, 4);
+    assert_eq!(phil.body_type, 17);
+    let ned = play.chars.iter().find(|c| c.name == "Ned").expect("Ned");
+    assert_eq!(ned.slot, 1);
+    assert_eq!(ned.cast_id, 1);
+
+    let jj = parse(&load("example hhi/jjfood.hhi")).unwrap();
+    assert_eq!(jj.header.version(), 100);
+    for (slot, name, cast_id) in [
+        (1, "Larry", 1),
+        (2, "Sid", 2),
+        (3, "Tiffanie", 3),
+        (4, "Artie", 4),
+        (10, "Lucille", 10),
+    ] {
+        let c = jj.char_by_slot(slot).unwrap_or_else(|| panic!("jjfood slot {slot}"));
+        assert_eq!(c.name, name, "jjfood slot {slot}");
+        assert_eq!(c.cast_id, cast_id, "jjfood {name} castId");
+    }
+}
+
+#[test]
+fn v110_cast_keeps_the_same_nine_column_shape() {
+    // v110 Char lines carry the identical column shape; the roster law
+    // (slot+10 / ACTR-by-name) consumes name/body_type, not cast_id. Gus
+    // body 11 happens to equal its roster; Susan body 6 ≠ family 15
+    // proves the column is a designer picker.
+    let play = parse(&load("demo.hhi")).unwrap();
+    assert_eq!(play.header.version(), 110);
+    let gus = play.char_by_slot(1).unwrap();
+    assert_eq!(gus.name, "Gus");
+    assert_eq!(gus.cast_id, 1);
+    assert_eq!(gus.body_type, 11);
+    let susan = play.char_by_slot(5).unwrap();
+    assert_eq!(susan.name, "Susan");
+    assert_eq!(susan.cast_id, 5);
+    assert_eq!(susan.body_type, 6);
 }

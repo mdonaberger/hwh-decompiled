@@ -20,10 +20,31 @@ pub trait HostDispatch {
     fn sound_stop(&mut self, resource_id: i32);
     fn sound_volume(&mut self, resource_id: i32, volume: i32);
 
-    // ── Scene (op 18 shot; op 9 title; op 13 beat) ──
+    // ── Scene (op 18 shot; op 9 title; op 13 beat; v100 op 8 opening) ──
     fn shot(&mut self, fields: &[i32]);
     fn title(&mut self, style: i32, text: &str);
     fn beat(&mut self, beat: i32);
+
+    // ── Version-100 opening/slot-state (ops 8, 12; handlers UNLOCATED in
+    //    the recovered decomp — seams carry the VM-verified corpus laws) ──
+    /// The op-8 opening token's scene-set, fired BEFORE the token's title
+    /// (stage the scene, then the cast). `scene_key` (field A) addresses
+    /// the SCNE table DIRECTLY — NO +24 (that law belongs to the op-18
+    /// feature field). VM-proven 2026-10-13 over the user corpus:
+    /// philned A=11 → SCNE 11 'spaceship' → Im08 family 110 (NCC
+    /// 0.66-0.82 across all 515 capture frames), jjfood A=17 → SCNE 17
+    /// 'cafeteria / at the food counter' → Im08 170 (NCC 0.53-0.67
+    /// across all 443); the (A+24) candidates score ≈ 0 and the scene
+    /// names match the play titles. Backdrop = Im08 family scene*10,
+    /// the same family law as the op-18 cut (hwh_logic::shot).
+    fn opening_scene(&mut self, scene_key: i32);
+    /// One `(slot x y)` record of the op-8 opening token, dispatched in
+    /// record order after the token's title. 1170:1c97 membership law:
+    /// opening-list records start on-stage.
+    fn opening_place(&mut self, slot: i32, x: i32, y: i32);
+    /// The op-12 per-slot two-state toggle (state ∈ {1,2} corpus-wide).
+    /// The visual law is unresolved; hosts carry the state and change no art.
+    fn slot_state(&mut self, slot: i32, state: i32);
 
     // ── Speech orchestration (FUN_1158_1e01 start / FUN_1158_1eba stop) ──
     /// Start speaking: char speaks `text` (already WordReplace-processed).
@@ -103,6 +124,15 @@ impl HostDispatch for MockHost {
     }
     fn speak_stop(&mut self, char_id: i32) {
         self.rec(format!("speak_stop {char_id}"));
+    }
+    fn opening_scene(&mut self, scene_key: i32) {
+        self.rec(format!("opening_scene {scene_key}"));
+    }
+    fn opening_place(&mut self, slot: i32, x: i32, y: i32) {
+        self.rec(format!("opening_place {slot} {x} {y}"));
+    }
+    fn slot_state(&mut self, slot: i32, state: i32) {
+        self.rec(format!("slot_state {slot} {state}"));
     }
 }
 

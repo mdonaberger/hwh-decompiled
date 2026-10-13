@@ -1,40 +1,57 @@
-//! Scene transitions (ticket 012).
+//! Seg-1028 transition channel (ticket 012; redecoded 2026-10-13 from the
+//! raw MAIN16.DLL bytes — capstone 16-bit disasm at file offset 0x1035f ↔
+//! 1028:155f; string-segment base 0x8c000 verified by four string anchors).
 //!
-//! The original's seg-1028 transitions are NOT palette ramps:
+//! The three functions:
 //!   * `FUN_1028_14fa` — begin transition: stamps state `0x6e` ('n') on the
 //!     scene, pushes it to the engine element at +0x17, then re-adds the
-//!     scene element (refresh).
-//!   * `FUN_1028_155f` — "fade in": drives a scriptmode host call and
-//!     rebuilds the speech wave headers (`0x776f6853` = "Show",
-//!     `0x444e5553` = "SUND") via the vtable at `DAT_11c0_4f0c+0x4fc`.
-//!   * `FUN_1028_15fe` — "fade out": loads the element-container far
-//!     pointer at scene+0xa/+0xc and calls `FUN_10f8_064a` with it
-//!     (main16_raw.c:9272; the caller at 15474 passes the scene far ptr
-//!     `DAT_11c0_4f48/0x4f4a`). `064a` (18579-18606) is NOT a full-frame
-//!     present/copy: it sweeps the scene's FIVE element lists
-//!     (`FUN_10f8_1aab` from container+0x17, indices 0..4) and clears each
-//!     element target's +0x14 byte (`*(*(elt+0x16)+0x14) = 0`, 18600-18602)
-//!     — the `FUN_1060_0563` facing byte, i.e. fade-out resets the whole
-//!     cast to initial facing. 064a itself performs no blit; the host-level
-//!     visual (a Mac `FadeToBlack`-style toolbox transition) lives outside
-//!     this call.
-//! So the modeled surface is the begin stamp (0x6e) plus the scene-wide
-//! facing-clear sweep — NOT per-palette-entry lerp. We model it as an
-//! opaque transition token; the palette is untouched, which matches the
-//! raw (no clut mutation anywhere in seg 1028).
+//!     scene element (main16_raw.c:9150-9164).
+//!   * `FUN_1028_155f` — ONE api-object host call. The packet pushed to
+//!     the api object's +0x4fc verb (`les bx,[0x4f0c]; lcall es:[bx+0x4fc]`,
+//!     `DAT_11c0_4f0c`) is, low→high: a far-pointer word pair (offset,
+//!     segment — the caller's second argument, not dimensions), dword
+//!     'SUND' (`0x444e5553`), dword 'Show' (`0x776f6853`), word 0. The
+//!     fourccs are IMMEDIATE dwords in the code (file 0x10390:
+//!     `666853686f77`, `666853554e44`) — Ghidra's "method-name string at
+//!     11c0:158e+0x1d" C output is a dedup garble; the real packet carries
+//!     no string pointer. They are class tags naming the show's sound-wave
+//!     ('SUND') object inside the show ('Show') — an audio-side command on
+//!     the show object, sibling of the show-open (+0x504, `FUN_1028_090a`)
+//!     and show-close (+0x508, `FUN_1028_09cb`) api calls. A preceding
+//!     internal far call carries (far ptr, scene+0x11, seg) with cx=0x106.
+//!     No palette or framebuffer byte is mutated anywhere in seg 1028.
+//!   * `FUN_1028_15fe` — loads the far pointer stored at scene+0xa/+0xc
+//!     and calls `FUN_10f8_064a` with it (main16_raw.c:9272). Its only
+//!     caller, `FUN_1098_0830` (15474), is SCENE OPEN. 064a (18579-18606)
+//!     sweeps the scene's FIVE element lists (`FUN_10f8_1aab` from
+//!     container+0x17) clearing each element target's +0x14 byte — the
+//!     `FUN_1060_0563` facing byte — i.e. a scene-wide cast-facing reset.
+//!     064a itself performs no blit/present.
+//!
+//! Golden refutation (wave 17, philned): port mean luma stays 80-89
+//! through every op-14 fire window (fires 3480/3960, 7227/7281, 8467/8521
+//! ticks; the last two pairs land after the play's last real motion
+//! ~tick 6975) and the lit cockpit runs straight through the modeled
+//! 16 s black hold — the real title never darkens the stage at these
+//! fires. The wave-12 render (15-tick luma ramps + black holds, "stage
+//! dims") darkened frames the original never darkens. Verdict: the
+//! channel is LOG-ONLY — op-14 dispatch records the call sequence and
+//! logs the event; frames are untouched.
 
 /// Transition state byte stamped by `FUN_1028_14fa` (0x6e = 'n').
 pub const TRANSITION_BEGIN_STATE: u16 = 0x6e;
 
-/// Which seg-1028 transition is playing.
+/// Which seg-1028 transition a dispatch records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transition {
     None,
-    /// FUN_1028_14fa: transition armed (state 0x6e propagated).
+    /// `FUN_1028_14fa`: transition armed (state 0x6e propagated).
     Begin,
-    /// FUN_1028_155f: fade-in host call in flight.
+    /// Corpus dir word 1 (`<< 14 1 1 >>`) — recorded for the 155f-style
+    /// 'SUND'-in-'Show' api call of the seg-1028 transition pair.
     FadeIn,
-    /// FUN_1028_15fe: fade-out (full-frame present of the scene dims).
+    /// Corpus dir word 0 (`<< 14 1 0 >>`) — recorded for the 15fe-style
+    /// scene-wide facing clear of the seg-1028 transition pair.
     FadeOut,
 }
 
@@ -44,30 +61,19 @@ impl Default for Transition {
     }
 }
 
-/// The two words `FUN_1028_15fe` loads from the scene record and passes to
-/// `FUN_10f8_064a` (main16_raw.c:9272) — NOT dimensions: the call chain
-/// treats the pair as a far pointer (offset/segment) to the scene's
-/// element container, the five lists 064a sweeps. The headless model keeps
-/// a 2×u16 carrier; the `w`/`h` field names are legacy from the misread.
-#[derive(Clone, Copy, Debug)]
-pub struct FadeOutDims {
-    pub w: u16,
-    pub h: u16,
-}
-
 /// Record of a transition dispatch — the headless equivalent of the host
 /// call plus the scene-wide facing-clear sweep the original performs
-/// (FUN_10f8_064a). Because the original delegates the visual to the OS
-/// (no palette mutation), a bit-perfect recomp reproduces the CALL
-/// SEQUENCE, not pixel-level fade frames.
+/// (FUN_10f8_064a). Because the original delegates the visual to the host
+/// (no palette mutation anywhere in seg 1028), a bit-perfect recomp
+/// reproduces the CALL SEQUENCE, not pixel-level fade frames.
 #[derive(Clone, Debug)]
 pub struct TransitionEvent {
     pub transition: Transition,
-    pub dims: Option<FadeOutDims>,
 }
 
 /// A tick-driven transition sequencer: transitions take the original's
-/// engine-tick cadence (armed on frame N, fades dispatched after).
+/// engine-tick cadence (armed on frame N, dispatched at the armed-slot
+/// drain — headlessly the dispatch tick).
 #[derive(Default)]
 pub struct TransitionPlayer {
     pub current: Transition,
@@ -82,22 +88,21 @@ impl TransitionPlayer {
     /// FUN_1028_14fa — begin transition.
     pub fn begin(&mut self) {
         self.current = Transition::Begin;
-        self.pending.push(TransitionEvent { transition: Transition::Begin, dims: None });
+        self.pending.push(TransitionEvent { transition: Transition::Begin });
     }
 
-    /// FUN_1028_155f — fade in (host speech-wave rebuild call).
+    /// FUN_1028_155f — the 'SUND'-in-'Show' api call (api+0x4fc packet).
     pub fn fade_in(&mut self) {
         self.current = Transition::FadeIn;
-        self.pending.push(TransitionEvent { transition: Transition::FadeIn, dims: None });
+        self.pending.push(TransitionEvent { transition: Transition::FadeIn });
     }
 
-    /// FUN_1028_15fe — fade out with the scene's stored dims.
-    pub fn fade_out(&mut self, w: u16, h: u16) {
+    /// FUN_1028_15fe — the scene-wide facing clear (064a sweep). The
+    /// wave-12 `w`/`h` "dims" pair was a misread: the words at scene
+    /// +0xa/+0xc are the element-container far pointer.
+    pub fn fade_out(&mut self) {
         self.current = Transition::FadeOut;
-        self.pending.push(TransitionEvent {
-            transition: Transition::FadeOut,
-            dims: Some(FadeOutDims { w, h }),
-        });
+        self.pending.push(TransitionEvent { transition: Transition::FadeOut });
     }
 
     pub fn clear(&mut self) {
@@ -105,97 +110,6 @@ impl TransitionPlayer {
         self.pending.clear();
     }
 }
-
-/// Headless consumption law for the op-14 transition channel (wave 12):
-/// the frame brightness multiplier at `tick` for a fire schedule
-/// `fires` — `(fire_tick, Transition)` pairs in fire-tick order (the
-/// playback walk is monotone, so dispatch order is fire order). A
-/// FadeOut ramps 1.0 → 0.0 across `ramp_ticks` from its fire tick and
-/// holds black; a FadeIn ramps 0.0 → 1.0 across `ramp_ticks` and holds
-/// bright; each fire restates the level, so `FadeOut; …; FadeIn`
-/// reproduces the corpus blackout windows (philned beams the character
-/// out before the narrator's "Two hours pass." time-skip and back in on
-/// the return line). Fires after `tick` are not yet in effect; ramp 0
-/// is the instant cut. The ORIGINAL's transition length is host-paced —
-/// the Mac toolbox fade lives outside the modeled calls (module header)
-/// and the .hhi op carries no duration argument — so the ramp width is
-/// the caller's policy, not a decode constant.
-pub fn fade_level_at(fires: &[(u64, Transition)], tick: u64, ramp_ticks: u64) -> f32 {
-    debug_assert!(
-        fires.windows(2).all(|w| w[0].0 <= w[1].0),
-        "fires must be in fire-tick order"
-    );
-    let mut level = 1.0f32;
-    for &(at, kind) in fires {
-        if at > tick {
-            break;
-        }
-        let into = tick - at;
-        match kind {
-            Transition::FadeOut => {
-                level = if into < ramp_ticks {
-                    1.0 - into as f32 / ramp_ticks as f32
-                } else {
-                    0.0
-                };
-            }
-            Transition::FadeIn => {
-                level = if into < ramp_ticks {
-                    into as f32 / ramp_ticks as f32
-                } else {
-                    1.0
-                };
-            }
-            Transition::Begin | Transition::None => {}
-        }
-    }
-    level
-}
-
-    #[test]
-    fn fade_level_ramps_and_holds_per_direction() {
-        let fires = [(10, Transition::FadeOut), (30, Transition::FadeIn)];
-        assert_eq!(fade_level_at(&fires, 9, 10), 1.0, "before the fire");
-        assert_eq!(fade_level_at(&fires, 10, 10), 1.0, "ramp start = full");
-        assert_eq!(fade_level_at(&fires, 15, 10), 0.5, "mid-ramp");
-        assert_eq!(fade_level_at(&fires, 20, 10), 0.0, "black hold");
-        assert_eq!(fade_level_at(&fires, 29, 10), 0.0, "still black");
-        assert_eq!(fade_level_at(&fires, 30, 10), 0.0, "in-ramp start");
-        assert_eq!(fade_level_at(&fires, 35, 10), 0.5, "mid in-ramp");
-        assert_eq!(fade_level_at(&fires, 40, 10), 1.0, "bright hold");
-        assert_eq!(fade_level_at(&fires, 99, 10), 1.0);
-    }
-
-    #[test]
-    fn fade_level_edge_laws() {
-        assert_eq!(fade_level_at(&[], 5, 10), 1.0, "no fires = no effect");
-        let out = [(7, Transition::FadeOut)];
-        assert_eq!(fade_level_at(&out, 7, 0), 0.0, "ramp 0 = instant cut");
-        let inn = [(7, Transition::FadeIn)];
-        assert_eq!(fade_level_at(&inn, 7, 0), 1.0, "ramp 0 = instant restore");
-        let bright = [(7, Transition::FadeIn)];
-        assert_eq!(
-            fade_level_at(&bright, 6, 10),
-            1.0,
-            "before the fire = bright"
-        );
-        assert_eq!(
-            fade_level_at(&bright, 18, 10),
-            1.0,
-            "completed fade-in holds bright"
-        );
-        let black = [(7, Transition::FadeOut), (9, Transition::FadeOut)];
-        assert_eq!(
-            fade_level_at(&black, 9, 10),
-            1.0,
-            "re-fire restarts the ramp"
-        );
-        assert_eq!(
-            fade_level_at(&black, 20, 10),
-            0.0,
-            "black hold after the ramp"
-        );
-    }
 
 #[cfg(test)]
 mod tests {
@@ -206,13 +120,12 @@ mod tests {
         let mut tp = TransitionPlayer::new();
         tp.begin();
         tp.fade_in();
-        tp.fade_out(640, 455);
+        tp.fade_out();
         assert_eq!(tp.current, Transition::FadeOut);
         assert_eq!(
             tp.pending.iter().map(|e| e.transition).collect::<Vec<_>>(),
             vec![Transition::Begin, Transition::FadeIn, Transition::FadeOut]
         );
-        assert_eq!(tp.pending[2].dims.unwrap().w, 640);
         tp.clear();
         assert_eq!(tp.current, Transition::None);
         assert!(tp.pending.is_empty());

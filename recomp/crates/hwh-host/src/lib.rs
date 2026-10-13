@@ -12,10 +12,11 @@ pub mod heap;
 pub mod layers;
 pub mod player;
 pub mod speech;
+pub mod startup;
 pub mod text;
 
 pub use clock::TickClock;
-pub use fade::{FadeOutDims, Transition, TransitionEvent, TransitionPlayer};
+pub use fade::{Transition, TransitionEvent, TransitionPlayer};
 pub use framebuf::{DoubleBuffer, Frame};
 pub use layers::{DirtyRects, Layer, Rect, SceneLayers, TOO_MANY_RECTS};
 pub use player::Player;

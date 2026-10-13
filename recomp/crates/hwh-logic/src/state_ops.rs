@@ -50,7 +50,7 @@ pub struct PendingStateOp {
 /// serialized source anywhere (absent from ACTN/EXPR/POSE/mood/ACTR;
 /// consumers ×100 at decomp:12660/12715/12949; built by the
 /// undecompiled Borland streamable loader — seg-1088 vtable vfuncs),
-/// so the five measured pairs below remain the family source.
+/// so the six measured pairs below remain the family source.
 pub fn pose_list_family(roster: u32, payload: i32) -> Option<i32> {
     match (roster, payload) {
         (20, 2) => Some(3), // Stella `<< 4 10 2 >>` @1637 → 20352+20354 @~1671
@@ -58,6 +58,10 @@ pub fn pose_list_family(roster: u32, payload: i32) -> Option<i32> {
         (15, 2) => Some(1), // Susan `<< 4 5 2 >>` @1206 → revert 15152 @~1376
         (16, 1) => Some(2), // Gary  `<< 4 6 1 >>` @988  → 16252 @~1000
         (16, 4) => Some(3), // Gary  `<< 2 6 4 >>` @1049 → pointing 16352 @~1072
+        (13, 1) => Some(2), // Matt  `<< 4 3 1 >>` → 13252 turn-away during
+                            // his face-1 span (VM: school windows 3660-4830
+                            // fit M.52 ≈ 0.80-0.81, M.02 ≈ 0.30 —
+                            // tools/l2_cel_timeline.py cel truth)
         _ => None,          // unobserved (e.g. Susan `<< 4 5 0 >>` neutral
                             // entry fires art-invisible at her para clear)
     }

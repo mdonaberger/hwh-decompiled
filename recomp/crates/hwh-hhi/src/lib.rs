@@ -7,5 +7,5 @@ pub mod format;
 pub mod model;
 pub mod parse;
 
-pub use model::{CharDef, Chunk, Command, CuedCommand, Header, MapSlot, Play};
+pub use model::{CharDef, Chunk, Command, CuedCommand, Header, MapSlot, OpeningPlacement, Play};
 pub use parse::{parse, unescape, ParseError};

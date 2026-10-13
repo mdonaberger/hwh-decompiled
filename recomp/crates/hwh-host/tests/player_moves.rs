@@ -36,6 +36,8 @@ fn player_with_gus() -> Player<'static> {
         has_spoken: false,
         first_para: false,
         talk_family: None,
+        slot_talk: false,
+        mirror_init: true,
     });
     p
 }

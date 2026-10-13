@@ -254,6 +254,27 @@ impl ThingVm {
         self.wait(1, now);
     }
 
+    /// Burst-compile one walk job into the thing-VM program — the
+    /// engine's transport for the MAIN16 walk stepper (hwh-logic
+    /// `walk::WalkJob`): the api+0x14 initial placement (op1 cel + op6
+    /// (x0,y0) + trailing wait, 1020:1bd3) followed by one api+0x1c
+    /// ABSPOS append per interpolated step (1020:1c7f → op6 pos +
+    /// trailing wait(-1), appended through FUN_1020_1b03; the walk loop
+    /// 1178:0624 applies x_i/y_i each engine tick). The VM then paces
+    /// ONE step per tick: op6 sets the anchor and the trailing op3
+    /// wait(-1) defers the next drain pass (with the zeroed thing's
+    /// timescale 0 the wait contributes acc 0 but still defers one wall
+    /// tick per pass; timescale ≥ 1 scales it — same one-step-per-tick
+    /// shape). The program completes (records freed) when step N's
+    /// trailing wait lands the cursor on count as it defers — the
+    /// drain's completion check.
+    pub fn burst_walk(&mut self, cel: i16, x0: i16, y0: i16, steps: &[(i16, i16)], now: i64) {
+        self.place(cel, x0, y0, now);
+        for &(x, y) in steps {
+            self.abspos(x, y, now);
+        }
+    }
+
     /// Full-field op4 append via the FUN_1020_1a48 form (1020:1cf8-1d44):
     /// A = movsx(word param), B = (hi << 16) | lo (raw words), C, D (low
     /// byte), E.
@@ -926,5 +947,57 @@ mod tests {
             vm.append(rec(3, i as u32));
         }
         assert_eq!(vm.records.capacity(), 2 * RECORD_BLOCK_GROWTH);
+    }
+
+    /// burst_walk paces ONE interpolated step per engine tick: tick 1
+    /// runs place (anchor lands on (x0,y0), its trailing wait defers),
+    /// ticks 2..N+1 run one abspos each, and the step-N wait defers the
+    /// cursor onto count — the completion frees the program at that
+    /// tick's completion check. Timescale 0 (the zeroed thing): the
+    /// wait(-1) contributes acc 0 but still defers one wall tick per
+    /// pass, so the one-step-per-tick shape holds unchanged.
+    #[test]
+    fn burst_walk_paces_one_step_per_tick_to_completion() {
+        let mut vm = ThingVm::new();
+        let mut host = RecHost::new();
+        // 3-step walk (e.g. hwh_logic::walk::WalkJob::steps output).
+        let steps = [(10, 0), (20, 1), (30, 2)];
+        vm.burst_walk(7, 0, 0, &steps, 100);
+        // place = op1(cel) + op6(pos) + wait; steps = 3 × (op6 + wait).
+        assert_eq!(vm.records.len(), 2 + 1 + 3 * 2);
+        // Tick 1: placement — op1(cel 7) loads at the anchor (0,0), op6
+        // keeps it there (cel 0 -> 7 reload), wait defers.
+        assert!(vm.tick(101, &mut host));
+        assert_eq!(vm.anchor, (0, 0));
+        assert_eq!(vm.anim_id, 7);
+        // Tick 2: step 1 (10,0) — op6 reload at the new anchor.
+        assert!(vm.tick(102, &mut host));
+        assert_eq!(vm.anchor, (10, 0));
+        // Tick 3: step 2 (20,1).
+        assert!(vm.tick(103, &mut host));
+        assert_eq!(vm.anchor, (20, 1));
+        // Tick 4: step 3 (30,2); its trailing wait defers the cursor onto
+        // count — the completion check frees the program this tick.
+        assert!(vm.tick(104, &mut host));
+        assert_eq!(vm.anchor, (30, 2));
+        assert!(vm.records.is_empty(), "completion freed the program");
+        assert_eq!(vm.cursor, 0);
+        // The idle thing does no further work.
+        assert!(!vm.tick(105, &mut host));
+    }
+
+    #[test]
+    fn burst_walk_records_carry_op6_abspos_payloads() {
+        let mut vm = ThingVm::new();
+        vm.burst_walk(3, -47, 22, &[(-39, 22), (348, 17)], 0);
+        // place: op1(3), op6((y<<16)|x), wait(-1); two steps: op6, wait ×2.
+        assert_eq!(vm.records[0].op, 1);
+        assert_eq!(vm.records[0].a, 3);
+        assert_eq!(vm.records[1].op, 6);
+        assert_eq!(vm.records[1].a, pack_xy(-47, 22));
+        assert_eq!(vm.records[3].op, 6);
+        assert_eq!(vm.records[3].a, pack_xy(-39, 22));
+        assert_eq!(vm.records[5].op, 6);
+        assert_eq!(vm.records[5].a, pack_xy(348, 17));
     }
 }

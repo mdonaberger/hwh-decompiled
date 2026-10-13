@@ -240,9 +240,9 @@ footer code{color:var(--dim)}
 <script type="text/markdown" id="snapshot">
 # PROGRESS.md — per-function porting ledger
 
-> **PROGRESS: 66.7% landed** (46/69 ledger rows `matched|ported|no-op`;
-> 92.0% of non-deferred rows). Breakdown: matched 21 · ported 22 · no-op 3 ·
-> porting 2 · todo 2 · deferred 19.
+> **PROGRESS: 69.6% landed** (48/69 ledger rows `matched|ported|no-op`;
+> 98.0% of non-deferred rows). Breakdown: matched 22 · ported 23 · no-op 3 ·
+> porting 1 · todo 0 · deferred 20.
 > **RULE (standing): this header is recomputed after every gate turn** —
 > i.e. each time a gate run re-renders/re-freezes a baseline (any
 > `baseline.sh` cycle or judge-verified gate), the CEO or the closing lane
@@ -273,12 +273,43 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_10f0_1ca9 | HH16.EXE 10f0 | LoadSpritePtr parser: Im08 header → cache (cache[0x14]/[0x16] = header words verbatim post BE→LE fixup 10c8:164c; mask = scan-span copy; no mirror logic) | hwh-assets im08::decode | matched | 2026-10-10 33v: flipped — im08::decode byte-verified (10,972-image sweep + fixture + mask parse). Residual gaps are NOT the parse law: centered-anchor flag 0x53&2 (PLAN.md:149) + sprite-cache bookkeeping (engine-side). 2026-10-09: recovered from raw asm (agent); Ghidra had only the MOVI branch; 202a = load gate |
 | FUN_1078_036d | HH16.EXE 1078 | builds the ~350-entry engine function-pointer API table MAIN16 lcalls via _SCRIPTMAIN (DAT_11c0_4f0c/4f10): +0x34 SetImage, +0x38 SetImageAndMoveBy, +0x3c SetCel, +0x40 DeltaMove, +0x44 AbsMove, +0x74 SetThingSync … | hwh_logic::dispatch::HostDispatch (live seam) | ported | 2026-10-10 33t: hwh-host::dispatch deleted (fabricated ApiFunc wrapper — duplicated the live hwh_logic::dispatch::HostDispatch seam); full table /tmp/hh/engine_api_table.json |
 | FUN_1188_0e6e | MAIN16 1188 | compositor-record applier: FUN_1178_1d80 kind shift (prev +0x16 ← +0x14, 33564-33577) → FUN_1190_03fc END-batch (33740) → six painter pairs keyed on rec+0x14 (33741-33764) → prev==1 → FUN_1148_3502 narrator erase (33765-33767) → FUN_1138_1f09 (33768) | hwh-host::player (compositor state machine) | ported | 2026-10-09: asm-verified (main16_raw.c:33730 + six layer painters). 2026-10-12 0698/0758 CORRECTION: "eye overlay frame 0x38 hidden" not literal — show 0698 = SetImage(vt+0x34) id 1 ×3 via +0x56/+0x58/+0x65/+0x67, +0x3e=1, FUN_10a0_049a (12483-12508); hide 0758 = ids 0x3bb/3bc/3bd, +0x3e=0, FUN_10a0_04f4 (12515-12540). 2026-10-12 WAVE-4 PORTED: reloc-xref trigger law (tools/xref_0e6e.py; NE target1 1-based, calibrated on 15471-15474): 8 call sites — 1098:0946 push1 fresh play-open (15472), 1098:0c9f/0e6d push2 restart/resume variants, 10e0:0f33 push2 guarded on speech record DAT_11c0_2c8c≠0 (teardown 1170:0a91 first), 10e0:136c push3 idle, 10e0:15f7/1638 push1 with 1170:1aa7(2c8c,1/0) pre-call, 11a8:0bf6 push2 speech-start after the 0563 mirror set @0b95; the 12 painters have no other callers and 1d80's callers are exactly 6 hide painters + the applier. Painter gates: 08b1 kind≠2→0698 / 08e1 kind==2→0758; 2790 kind==3→1c8c lobby hint / 27c0 kind 1|2; 0951/0a51 10e0 prop arms; 0c60 kind==3→085d speech teardown. Recomp: CompositorKind{1 Narrator, 2 CharacterSpeech, 3 Idle} + CompositorState{kind,prev} on Player; apply_compositor_kind replicates the 0e6e order (shift always; prev==1 erase leg and 1f09 logged only — the recomp caption is replaced wholesale per speak op); routed set_speak_state → apply(CharacterSpeech) AFTER the speaking/0563 leg (11a8:0b95→0bfe order); speak_stop applies nothing (no end-of-speech 0e6e site exists in the reloc table; teardown = 2150 poll + 085d, per-token). select_actor_art + render math untouched. Unmodeled slot families (no renderer objects): 1078 face-overlay art ids, 1120/10e0/1170/11a8 sprite families, 1018_1c8c/1eb6 lobby-hint + text-layer internals, FUN_10a0_049a/04f4 interiors, slot art-path fields +0x49/+0x56/+0x65, the unpainted 7th slot pair +0x24/+0x26. A/B: bioclass byte-identical 7.9396 @1689; demo 37.5645 @180 — see addendum. SUITE: cargo test --workspace 248/0 (+4 compositor tests). 2026-10-12 WAVE-5 049a/04f4 SETTLED: painters are STATIC show/hide, no cel flip — 049a (16156-16219) = gate !ov+0x1d → vt+0x19c(ov+8/+0xa)=1020:28cb + vt+0x1a0=1020:28ad (handlers Ghidra-unemitted) + FUN_1108_05b9→FUN_1008_0ab9 (6259-6286): SetImage(vt+0x34, spr+4/+6, LITERAL 1) + +0x210=1080:17bb on aux ids spr+0x10/+0x12; 04f4 (16223-16242) = gate ov+0x1d → 05fe→FUN_1008_0a43 (6227-6255): SetImage(spr+4/+6, spr+8 stored id) + +0x20c=1080:1762, then 035f (16136-16152): vt+0x19c(ov+8/+0xa, 0x393). VERDICT: "eye overlay frame 0x38" is Ghidra folklore — 0x38 = API-table byte offset (+0x38 SetImageAndMoveBy; builder FUN_1078_036d hh16_raw.c:14741+, byte=2×index, anchors 0x7bc@+0x34/0xbf6@+0x74) or the FUN_1060_0381 selector ADDRESS; nearest real ids are 0f2b's 0x386/0x387/0x3aa token art (7011, 7131-7136); no id-0x38 in any talk/overlay path. Face parts are BINARY event-driven swaps (talk id 1 ↔ idle 0x3bb/3bc/3bd or stored id), zero flips inside a speech span → nothing visible-in-window to port; interiors documented, no code.
-| FUN_1060_0563 | MAIN16 1060 | THE MIRROR SETTER: token+0x14 = facing; repaint picks +0x14==0→id@+0x10 else +0xe (selector family FUN_1060_0381/040f/046c/04f1) | hwh-host::player (select_actor_art mirror) | porting | 2026-10-09: recomp models it as per-roster initial facing (15/16 mirrored) + flip at own-speech start (op-7 focus analog). 2026-10-12 FLIP-BACK LAW LANDED: FUN_1170_1b03 — getter FUN_1060_05f0(token+0x14)==0 → 0563(token,1) at the own speech start (33040); getter≠0 && param_4≠0 → 0563(token,0) at the own speech end (33045); speech teardown FUN_11a8_085d 0563(+0x9a,0) (35953); fade-out sweep FUN_10f8_064a clears +0x14 scene-wide (18601). Recomp: mirrored window = own speak span (select_actor_art keyed on `speaking`); has_spoken stays the never-reset family latch (different token channel — 0563 touches facing only). A/B bioclass goldendiff 7.9396 → 7.9396 @1689 pairs (byte-identical metric: speakers' post-speech frames fall at/outside the last tick 1688; 15/16 keep instrument-derived unconditional mirror). Still porting: initial-facing values remain instrument-derived (1060:1c97 stack-garbled). 2026-10-12 wave-10 verification: select_actor_art re-read — landed law verified verbatim (player.rs: mirrored = matches!(body, 15 or 16) or speaking, doc cites 33040/33045/35953/18601 + the pre-mirrored-twin frame law 51-99); status unchanged |
-| FUN_1170_2010 | MAIN16 1170 | char-DB key = *(cast+0x18)=9 + slot + 1 → roster = slot+10; DB record +8 = roster (FUN_1170_1e55 id_base = rec[+8]*1000) | hwh-host::player (cast) | matched | 2026-10-09: id grammar {roster}{pose 2d}{frame 2d}, frames 51-99 = pre-mirrored; DB+0x40 pose RefArray entries {+0x1e pose id, +0x24 word} = op-2/op-4 1-based pose-list indices — list ORDER serialized as ACTN ids roster*100+seq (ported: hwh-assets::actn, slice 33p); family column stays loader-derived → 5-pair measured table in hwh-logic::state_ops pose_list_family |
+  - wave-13 (Op12Facing) note: op-12 slot-state TOGGLE = the talk-overlay
+    mechanism on the slot actor — `slot_state(slot,2)` latches
+    `slot_talk` (drives `select_actor_art` through the existing talk
+    path: family via talk, mirrored twin), `slot_state(slot,1)` clears.
+    VM (WalkOracle): crocodile eyes f256→f262 (~741), weasel MIRROR
+    f363→f364 (~1049 — the mirrored talk twin), head-raise f438→f439
+    (~1299); corpus states {1,2} only. The 0698/0758 id swap IS the
+    talk/idle art pair (show = SetImage id 1 ×3 + 049a; hide =
+    0x3bb/3bc/3bd + 04f4; token+0x3e latch) — nothing new to decode.
+| FUN_1060_0563 | MAIN16 1060 | THE MIRROR SETTER: token+0x14 = facing; repaint picks +0x14==0→id@+0x10 else +0xe (selector family FUN_1060_0381/040f/046c/04f1) | hwh-host::player (select_actor_art mirror) | matched | 2026-10-09: recomp models it as per-roster initial facing (15/16 mirrored) + flip at own-speech start (op-7 focus analog). 2026-10-12 FLIP-BACK LAW LANDED: FUN_1170_1b03 — getter FUN_1060_05f0(token+0x14)==0 → 0563(token,1) at the own speech start (33040); getter≠0 && param_4≠0 → 0563(token,0) at the own speech end (33045); speech teardown FUN_11a8_085d 0563(+0x9a,0) (35953); fade-out sweep FUN_10f8_064a clears +0x14 scene-wide (18601). Recomp: mirrored window = own speak span (select_actor_art keyed on `speaking`); has_spoken stays the never-reset family latch (different token channel — 0563 touches facing only). A/B bioclass goldendiff 7.9396 → 7.9396 @1689 pairs (byte-identical metric: speakers' post-speech frames fall at/outside the last tick 1688; 15/16 keep instrument-derived unconditional mirror). 2026-10-12 wave-10 verification: select_actor_art re-read — landed law verified verbatim (player.rs: mirrored = matches!(body, 15 or 16) or speaking, doc cites 33040/33045/35953/18601 + the pre-mirrored-twin frame law 51-99). 2026-10-12 WAVE-11 INITIAL-FACING SOURCE RECOVERED (capstone raw-NE pass /tmp/hh/w11/disasm_1c97.py + /tmp/hh/w11/resolve_fixups.py; NE seg 47 @ file 0x72800, wave-7 anchors 1158→0x69600 / 1160→0x6f000 / 1198→0x80400 all OK): 1170:1c97 (the old note's "1060:1c97" was a garble) is NOT a value table — 56 clean insns returning a BOOLEAN: FUN_1170_203d(cast,slot) near-scans the array at *(cast+8/0xa)+8 for the element whose +0x17 == char-DB key FUN_1170_2010 (row 37), null if absent; FUN_1148_1db5(*(cast+8/0xa),0L) → opening token (row-69 layout: record array @+0x44, actor refs @+0x54); FUN_1020_0b5b(elem, token+0x54) != −1 → 1 else 0. Fixups: 0x1ca4→0x1000:0x4106 = Borland __stkchk(0x10) probe (the decomp's first-call garble; the real 203d is the near call @0x1cb8), 0x1cd2→0x1150:0x1db5, 0x1cff→0x1020:0x0b5b; ZERO fixups target 1170:0x1c97 ⇒ sole caller = FUN_1170_1e55 near call — evaluated ONCE per slot at cast setup (gated on cast member present), result fed straight to 0563 as facing (decomp 33261-33263). Recomp constant 15/16 = the corpus projection of this membership law (Gary/Susan in the opening token's +0x54 refs, Stella not) — already proven byte-identical on every captured state (7.9396 @1689 + demo 188-frame chrome-static scan); general-form divergence (an opening cast without 15/16 onstage) has no captured surface — documented, row-37 measured-column standing, not ported. Status porting → matched. |
+  - wave-13 (Op12Facing) note: per-instance initial facing = the 1c97
+    membership law, now PORTED (the row's "not ported" standing closes) —
+    spawn = mirrored initial (`mirror_init`; the corpus-constant
+    projection), op-8 `opening_place` sets in-list slots facing-right
+    (0563 param 0 → +0x10 idle twin; main16_raw.c:33261 play-open
+    `0563(token, 1c97)` off the opening token's +0x54 list), op-18
+    `shot()` restage applies the same membership (`in-list → right,
+    out-list → mirrored initial`) EXCEPT the play's FIRST staging
+    (`opening_staged` latch — bioclass's tick-0 `[10,6,5]` shot must
+    not flip Susan/Gary). Measured: demo Gary draws 16102 from the
+    first restage listing him (feat-14@1712; f00114 G.02 NCC ≈ 0.62 vs
+    G.52 ≈ 0.06), Matt re-takes 13152 at the school shot `[6]`;
+    bioclass FULL-RENDER byte-identical vs frozen baseline (1689 pairs,
+    mean 7.9396, perframe diff empty); demo vm-manifest 5.18 (beats
+    5.2629; delta attributable to THIS lane — WalkStepper proved the walk
+    lane frame-neutral in demo: walk_trace.tsv has 2 collapsed rows (tick
+    3675, N=30/N=35 under charge 90 = the byte-same legacy path) and
+    walks.tick() is empty on every other tick; their independent binary
+    without my trait impls reproduced 7.9396 byte-identical + demo
+    5.1766 — same numbers).
+    Also this wave: `pose_list_family` gains the measured `(13,1)→2`
+    pair (Matt 13252 turn-away, school 3660-4830).
+| FUN_1170_2010 | MAIN16 1170 | char-DB key = *(cast+0x18)=9 + slot + 1 → roster = slot+10; DB record +8 = roster (FUN_1170_1e55 id_base = rec[+8]*1000) | hwh-host::player (cast) | matched | 2026-10-09: id grammar {roster}{pose 2d}{frame 2d}, frames 51-99 = pre-mirrored; DB+0x40 pose RefArray entries {+0x1e pose id, +0x24 word} = op-2/op-4 1-based pose-list indices — list ORDER serialized as ACTN ids roster*100+seq (ported: hwh-assets::actn, slice 33p); family column stays loader-derived → 5-pair measured table in hwh-logic::state_ops pose_list_family. 2026-10-13 V100 SPLIT LANDED: the +0x18 base is the v110 seeding — v100 plays carry the art body DIRECTLY in the Char line's castId column (philned Phil 4 → Alligator 4106 golden-verified, Sid 2 → 2106, Ned 1 → Hippie Rat 1106; jjfood slots 7/8/10/6/3 likewise); hwh_host::player::cast_body(version, char, lib) branches: v110 = ACTR-by-name → body_type fallback (byte-identical to the old body_type law on bioclass/demo/005), v100 = char.cast_id; philned 9.0991 → 7.2104 @506, jjfood 12.9762 → 11.0119 @374 |
 | FUN_1020_0eb7 | HH16.EXE 1020 | render pass: dirty/frame-stamp predicate per thing, damage-rect accumulation (FUN_1020_0ca3), flush via 1020:22e7 ring-order recomposite; *0xff0 frame counter increments at END | hwh-host::player::render | ported | 2026-10-11 1306: scene-rect law decoded + landed — port object [0x62d2] bounds via FUN_1098_0e39 (hh16_raw.c:19676-19700), stage FUN_1020_1f10 (7622, double intersect + union), = player::SCENE_CLIP; ring-order flush still not modeled (full-redraw). 2026-10-10 33s: full-refresh vs damage-rect difference — recomp full-redraws every frame (no damage-rect flush), same output, no per-frame invalidation |
 | FUN_1020_10c9 | HH16.EXE 1020 | layer-table init via bridge api+0x48 — N≤10 GENERIC MAIN16-queried layers, not fixed 3 named; recomp models the 3 named layers (bg/actor/text) as the playback subset | hwh-host::layers::SceneLayers | ported | 2026-10-10 33s: corrected — engine has N≤10 generic layers; root sync FUN_1020_1321 |
-| FUN_1028_155f | HH16.EXE 1028 | fade A | hwh-host::fades | ported | 2026-10-12: flipped — decode verified vs main16_raw.c:9173-9257 (stack arg; speech-wave headers 0x776f6853 "Show"/0x444e5553 "SUND" at 9215-9216; vtable DAT_11c0_4f0c+0x4fc call 9219/9225; error path FUN_11a8_0d9c/FUN_11b0_18c9 9247-9254). fade.rs TransitionPlayer models the call sequence. Unwired — not exercised by bioclass/demo (9 hard cuts, luma flat) |
-| FUN_1028_15fe | HH16.EXE 1028 | fade B | hwh-host::fades | ported | 2026-10-12: flipped — decode verified vs main16_raw.c:9264-9274: loads the element-container far ptr at scene+0xa/+0xc and calls FUN_10f8_064a (9272); caller at 15474 passes the scene far ptr DAT_11c0_4f48/4f4a. DRIFT FIXED: 064a is NOT a full-frame present/copy or "Mac FadeToBlack toolbox call" — it sweeps the five element lists (FUN_10f8_1aab from container+0x17, indices 0..4) clearing each element target's +0x14 facing byte (*(*(elt+0x16)+0x14)=0, 18594-18604) — the 0563 law scene-wide (fade.rs docs corrected to match). Unwired — not exercised by bioclass/demo (9 hard cuts, luma flat) |
+| FUN_1028_155f | HH16.EXE 1028 | fade A | hwh-host::fades | ported | 2026-10-12: flipped — decode verified vs main16_raw.c:9173-9257 (stack arg; speech-wave headers 0x776f6853 "Show"/0x444e5553 "SUND" at 9215-9216; vtable DAT_11c0_4f0c+0x4fc call 9219/9225; error path FUN_11a8_0d9c/FUN_11b0_18c9 9247-9254). fade.rs TransitionPlayer models the call sequence. 2026-10-12 wave-12 WIRED: play_hhi op-14 dispatch → TransitionPlayer::fade_out/fade_in + fade_level_at frame pass (FADE_RAMP_TICKS=15, host-paced transition outside modeled code → policy constant); op-14 reaches play_hhi as Command::Unknown{opcode:14} (parse keeps it raw — typed variant is the ParseGuard lane's); armed-slot decode main16_raw.c:28353-28382 (record parked at scene+0x2c, FUN_1158_02ea region; headless fallback collapses armed slot to dispatch tick per the op-2/4 no-pages contract, slice 33e); philned.hhi surface `<< 14 1 0 >>`×3 fade-out / `<< 14 1 1 >>`×3 fade-in; first exercised render: philned 483 frames, 6 fade events, luma ramp 7.1→0.0→7.1 (ticks 687→756), bioclass pre/post byte-identical 563 frames (fires-empty → pass skipped). 2026-10-13 (Op14Truth) REDECODED — not a stage fade: raw-NE capstone 16-bit disasm at file 0x1035f ↔ 1028:155f = ONE api host call — packet {far-ptr word pair (caller args 3/4), dword 'SUND' 0x444e5553, dword 'Show' 0x776f6853, word 0} → les bx,[0x4f0c]; lcall es:[bx+0x4fc] on api object DAT_11c0_4f0c; fourccs are IMMEDIATE dwords in code at file 0x10390, NOT string pointers (Ghidra's method-name-string reading is a dedup garble); api family: show-open FUN_1028_090a uses api+0x504, show-close FUN_1028_09cb api+0x508 → 155f = show/sound-wave ('SUND' inside 'Show') audio-object command; NO palette/framebuffer mutation anywhere in seg 1028. Op-14 dispatch made LOG-ONLY (fade_level_at frame pass + FadeOutDims carrier deleted): events.jsonl keeps identical fade lines at identical ticks (render events/meta/audio/walk byte-identical; 630 changed frames all inside spans 3480..3975/7227..7296/8467..8536); philned re-metric 35.6875 → 35.1957 @506 — window rows: pair1 33 rows 41.8810 → 34.9407, hold-alone 31 rows 42.3091 → 34.9482, pair2 5 rows 40.9611 → 36.9980, pair3 0 rows; every non-window row byte-identical; bioclass + demo perframe byte-identical |
+| FUN_1028_15fe | HH16.EXE 1028 | fade B | hwh-host::fades | ported | 2026-10-12: flipped — decode verified vs main16_raw.c:9264-9274: loads the element-container far ptr at scene+0xa/+0xc and calls FUN_10f8_064a (9272); caller at 15474 passes the scene far ptr DAT_11c0_4f48/4f4a. DRIFT FIXED: 064a is NOT a full-frame present/copy or "Mac FadeToBlack toolbox call" — it sweeps the five element lists (FUN_10f8_1aab from container+0x17, indices 0..4) clearing each element target's +0x14 facing byte (*(*(elt+0x16)+0x14)=0, 18594-18604) — the 0563 law scene-wide (fade.rs docs corrected to match). 2026-10-12 wave-12 WIRED with 155f: same op-14 dispatch/frame pass; fade_out dims = (STAGE_W, STAGE_H) = the scene's stored extent pair. 2026-10-13 (Op14Truth): the wave-12 "scene's stored extent pair" dims reading REFUTED — the +0xa/+0xc far ptr IS the element container handed to 064a (the FadeOutDims 2×u16 carrier was a misread of that pointer pair); FadeOutDims/fade_level_at deleted, fade_out() no-arg, op-14 dispatch log-only — see row 71 |
 | FUN_1120_0833 | HH16.EXE 1120 | far-heap free(ptr): validate, dec stats, stamp 0x99999999, unlink, suballoc/GLOBALFREE | hwh-host::heap | ported | |
 | FUN_1120_0fe6 | HH16.EXE 1120 | EMPTY NDEBUG trace stub (no body) | hwh-host::heap | no-op | |
 | FUN_1120_0ddd | HH16.EXE 1120 | dispose-handle: free via handle slot + mark -1 (callers store timer handles, 0ddd frees them) | hwh-host::heap | ported | |
@@ -289,7 +320,7 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1068_3cdd | HH16.EXE 1068 | rope node split-at-byte-offset | deferred (text piece-tree, editor path) | deferred | 2026-10-10 33r: 'op 15 payload' claim unsupported — dropped; seg-1068 text rope (see FUN_1068_0290 row) |
 | FUN_1068_4e4e | HH16.EXE 1068 | char-index -> (x,y,line-height) layout mapper | deferred (text piece-tree, editor path) | deferred | 2026-10-10 33r: seg-1068 text rope (see FUN_1068_0290 row) |
 | FUN_10c0_0667 | MAIN16 10c0 | ResProxy::load registry dispatch (13-entry handler table, 'Bad proxy type in ResProxy::load') | deferred (MAIN16 ResProxy / editor resource shell) | deferred | 2026-10-10 33v: NOT movement interpolation + NOT HH16 (main16-only, main16_raw.c:16925; absent from hh16_raw.c); move_to/animate in recomp correspond to engine ops api+0x40/0x44, not this; 2026-10-12 wave-6: ResProxy fourcc table @10c0:0b6c overlaps the separate 12-fourcc type directory built at 10b8:02c0-0460 (ACTR AMBT SCNE VOX ROLE HBBY ACTN POSE MOOD EXPR Im08 snd; idx-3 hole) — distinct layer from the 7-entry per-type cache dispatch 10f0:025c; deferred scope unchanged |
-| FUN_10c0_134c | HH16.EXE 10c0 | walk: set mode global, call active-thing vtable+100 (0x64) with (x,y), restore mode 1 — move-op cluster entry | hwh-host::anim (thing-VM stepper; NOT hwh-host::movement — deleted) | deferred | 2026-10-10 33v: feeds the thing-VM walk (thing+0x34); stepper explicitly deferred (33u/33j — no golden walk capture) |
+| FUN_10c0_134c | HH16.EXE 10c0 | walk: set mode global, call active-thing vtable+100 (0x64) with (x,y), restore mode 1 — move-op cluster entry | hwh_logic::walk (stepper) + hwh-host::anim (VM consumer) + hwh-app play_hhi::WalkDriver (playback seam; NOT hwh-host::movement — deleted) | ported | 2026-10-10 33v: feeds the thing-VM walk (thing+0x34). 2026-10-13 wave-13 PORTED: cadence 1178:0624 N=trunc(√(dx²+dy²)/[job+0x2b], speed=8), per-step x_i=x0+(x1−x0)·i/N 16-bit imul/idiv C-trunc, i=1..=N INCLUSIVE, ONE step/engine-tick (1000:0ce7 x87 chop), ctor 10a8:025c (+0x11 cel selector, +0x17 cursor, +0x1b..+0x21 endpoints, +0x2d N); completion api+0x2c @07e7; op-list runner 1178:03c8 records {dword,tag@+4,param@+6} stride 8, dispatch {0420,0484,04ad,04b3,04d8}: tag0=SetCel api+0x0c(param+250 walk-pose block), tag3=wait api+0x24(−param), tag2=HALT, tag4=stop-walk (walk.rs: WalkJob/OpList + 8 tests incl. the pinned demo 15-step table). jjfood golden oracle VERIFIED (target/walk-verify + walk_trace.tsv): walks A N=49 / OUT N=49 / D N=37 / E N=31 spread ONE step/tick, frames march continuously across the walk windows (A rightward ~122→541, OUT/D/E leftward), zero snaps; THE CHARGE LAW: N ≤ the dispatch pass's speech charge → the engine's catch-up burst collapses the walk to the instant move (bioclass N=11, demo N=15, Billie N=10, JJ N=8 ≤ charges 27-82 → frozen goldendiff gates byte-identical 7.9396/5.2629; jjfood textless floor 27 < 49/37/31 → spread = the golden walk events). 2026-10-13 wave-14 WALK-ANCHOR LAW (WalkGeom lane; see EOF addendum): op-15 TARGET = staged + (dx,dy) via the 1148_27d6 anchor-calculator chain (1120:152a kind-0 find→+0x42 @155c/1573; 1120:1472 kind≠0 +0x3e @14a4; result → job+0x48, decomp:25911), and the spread-walk START = the per-actor offstage ENTRY anchor — run executor 10a8:0556 takes the current pos for a visible thing (@057f-058b) else the group entry getter, op-15 parses side=(op==1)→0 → getter 1058:0500 = group +0x12 unconditional (@0528; the +0x14 left/right selector 1058:046c serves op-1 enter only); corpus entries {10:−47 measured, 6:723, 3:734, 5:528 philned}; same-pass op-15→op-3 pin now retargets from the JOB's interpolated position (WalkDriver::current_pos) so the pair renders ONE entry→pin walk (jjfood #1 −47→348 RIGHT, #2 723→328 LEFT, #3 734→339 LEFT, all N=49 = the oracle); recorder text 11c0:1b48/1b63 via 10a8:0320 is replay TEXT only |
 | FUN_10d0_18b2 | MAIN16 10d0 | pose-list node alloc (0x10) + insert via FUN_1020_095b(thing+5) | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | 2026-10-10 33v: pose-list data law landed 33p (NOT hwh-host::actors — deleted); tickets/015 cite was a missing file, superseded |
 | FUN_10d0_1968 | MAIN16 10d0 | pose-list drain/reset: drain pending list at thing+5/+9, counter thing+0x21→0 | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | 2026-10-10 33v: pose-list machinery (NOT 'expression list'); data law landed 33p |
 | FUN_10d0_1ae2 | MAIN16 10d0 | pose-list commit: engine api +0x230/+0x23c/+0x244 per-entry {+8 pose id, +10 word} + +0x250, handle→thing+0x15/0x17 | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | 2026-10-10 33v: pose-list machinery (NOT 'sprite lookup'); per-entry {+0x1e,+0x24} = the DB RefArray law landed 33p |
@@ -299,9 +330,9 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1130_0832 | HH16.EXE 1130 | SVSyncMessages WndProc: msg==0x3c4c dispatch wParam 999(abort+clear drops)/1001/1007/1008(voice set); WM_CREATE=1 init, close=2/0x10 abort+shutdown, 0x1c&wParam==0 abort | hwh-tts::SvtState::wndproc_sync | ported | |
 | FUN_1018_1429 | HH16.EXE 1018 | GPort font config Monaco→Helvetica (files 0xd629/0xd6d8) | hwh-host::text | matched | 2026-10-12 wave-10 FLIPPED — the 1403 gate (true glyph source) is satisfied: run 20261011-1825 carved the caption atlas from golden full-res captions (TNR-14 == Apple Times-14 metrics; natural advances match golden runs; tools/font_extract/gen_times14_gadv.py reproducible sha-equal; font-times14-carvedadv.bin == pinned font.bin, 15214 B, sha 1666b5db…), metric 8.0461→7.9396 w/ 15/15 pages improved; text.rs atlas format + slice-33f advance table verified (test loads_committed_atlas). SCOPE: the engine GDI font-CONFIG chain (Monaco→Helvetica; face chain incl. 'Times' @HH16 10e0:14ff, file 0x50aff) is superseded by design — headless captions render from the captured glyph atlas, so the config calls have no ported counterpart |
 | FUN_1018_23d0 | MAIN16 1018 | pose-list setup (main16_raw.c:7851, file 0xc3d0) — NOT a text draw; HH16 seg 0x1018 is 0x1f3e bytes (no 23d0) | hwh-assets::actn + hwh_logic::state_ops (pose-list family) | matched | 2026-10-11 1403: row RELABELED — run-1 'text draw' anchor was wrong (decode 001); recomp caption draw lives in hwh-host::text with LUT binding in play_hhi (33j). Pose-list setup folds into the 33p pose-list machinery |
-| FUN_1018_0f2b | MAIN16 1018 | per-actor maintenance/reset (disposal, SetImage ×4, latches, selector) — NOT the main game loop | hwh-host::player (actor/overlay lifecycle) | todo | 2026-10-10 33v: real main loop already exists (hwh-logic::pump + play_hhi walk); hwh-logic::runtime never existed. 2026-10-12 WAVE-5 DECODE (6881-7233): token enter/exit maintenance, event-driven — enter (+0xf9 latch 7077, gate +0xfa): SetImage(vt+0x34) LITERAL id 1 ×4 over the +0x9e 4-byte-slot far-ptr array (7032-7054; same id-1 face-part family as 0698), token art id 0x386 → +0x36 (7011), vt+0x368 (6987/7121), vt+0x364 poll + +0xb6/+0xb8 clear (7062-7073), +0xae latches ×4 (7032-7033); exit: id 0x387/0x3aa by DAT_11c0_4f4c+0x14 → +0x36 (7130-7136), wrappers via FUN_1008_0d71 for +0x3c/+0x3e and +0x40/+0x42 (7095/7111), 2857/1427/17bc/16b2/130d tail. Confirms NO eye-cel flipper here: ids are token-art constants swapped at enter/exit, never per-frame. 2026-10-12 W8 LEDGER-SWEEP: caller PINNED — seg 1188 dispatcher (unnamed fn at 1188:0x141c; obj-table far @bp+6, event far @bp+a, index @bp+e) far-calls this at MAIN16 file 0x7be93 (seg off 0x1493), pushing the entry's +0x20/+0x22 far ptr + event far + index = the 5-word arg frame (capstone+reloc scan /tmp/hh/w8/xref_0f2b.py); DAT_11c0_4f4c = the object handed to FUN_1188_0e6e (decomp 15472) → +0x14 is the row-35 compositor kind (1=narrator) gating 0x3aa vs 0x387. Token-art ids RESOLVED (MAIN.RF Im08 9xx PackBits census /tmp/hh/w8/dump_token_art3.py): 0x386=902, 0x387=903, 0x3aa=938 = 628x48 (938: 631x48) DENSE full-width chrome strips (idx0 blank 3.4-4.8%, all 48 rows non-uniform; 902 = 3-panel variant, 903 = 5-panel variant with star + arrow icons) — an enter/exit swap would be massively pixel-visible, yet bioclass is byte-identical (7.9396, whole-window crop) ⇒ NO visible swap fires inside the measured golden windows, and demo residual 31.5918 names only marquee blanks + stage-art (movie-vs-Im08), not this strip. VERDICT: stays todo — real decoded playback-engine maintenance (NOT shell), NOT modeled in recomp (visibility/shot are boolean flags: player.rs visibility @1132 `state != 0`, shot @1150 restage; no +0xf9/+0xfa, no art-id swap, no face-slot resets), port surface = hwh-host::player which is OUT of the wave-8 lane (wave-7 SlotDrain precedent: player.rs-resident fix, notes-only). MISSING EVIDENCE: the VM state where the strip swap IS visible (theater idle / between plays) + the exact dispatching event id (the 1188:141c caller's own trigger) |
+| FUN_1018_0f2b | MAIN16 1018 | per-actor maintenance/reset (disposal, SetImage ×4, latches, selector) — NOT the main game loop | hwh-host::player (actor/overlay lifecycle) | deferred | 2026-10-10 33v: real main loop already exists (hwh-logic::pump + play_hhi walk); hwh-logic::runtime never existed. 2026-10-12 WAVE-5 DECODE (6881-7233): token enter/exit maintenance, event-driven — enter (+0xf9 latch 7077, gate +0xfa): SetImage(vt+0x34) LITERAL id 1 ×4 over the +0x9e 4-byte-slot far-ptr array (7032-7054; same id-1 face-part family as 0698), token art id 0x386 → +0x36 (7011), vt+0x368 (6987/7121), vt+0x364 poll + +0xb6/+0xb8 clear (7062-7073), +0xae latches ×4 (7032-7033); exit: id 0x387/0x3aa by DAT_11c0_4f4c+0x14 → +0x36 (7130-7136), wrappers via FUN_1008_0d71 for +0x3c/+0x3e and +0x40/+0x42 (7095/7111), 2857/1427/17bc/16b2/130d tail. Confirms NO eye-cel flipper here: ids are token-art constants swapped at enter/exit, never per-frame. 2026-10-12 W8 LEDGER-SWEEP: caller PINNED — seg 1188 dispatcher (unnamed fn at 1188:0x141c; obj-table far @bp+6, event far @bp+a, index @bp+e) far-calls this at MAIN16 file 0x7be93 (seg off 0x1493), pushing the entry's +0x20/+0x22 far ptr + event far + index = the 5-word arg frame (capstone+reloc scan /tmp/hh/w8/xref_0f2b.py); DAT_11c0_4f4c = the object handed to FUN_1188_0e6e (decomp 15472) → +0x14 is the row-35 compositor kind (1=narrator) gating 0x3aa vs 0x387. Token-art ids RESOLVED (MAIN.RF Im08 9xx PackBits census /tmp/hh/w8/dump_token_art3.py): 0x386=902, 0x387=903, 0x3aa=938 = 628x48 (938: 631x48) DENSE full-width chrome strips (idx0 blank 3.4-4.8%, all 48 rows non-uniform; 902 = 3-panel variant, 903 = 5-panel variant with star + arrow icons) — an enter/exit swap would be massively pixel-visible, yet bioclass is byte-identical (7.9396, whole-window crop) ⇒ NO visible swap fires inside the measured golden windows, and demo residual 31.5918 names only marquee blanks + stage-art (movie-vs-Im08), not this strip. Recomp does not model it (visibility/shot are boolean flags: player.rs @1132 `state != 0`, @1150 restage; no +0xf9/+0xfa latches, no art-id swap, no face-slot resets — the would-be port surface if unblocked). 2026-10-12 WAVE-11 VERDICT → deferred (editor/narrator-side object maintenance; no playback surface — 3 captured theater states show static 961/962 furniture): the W8 missing-evidence state is now measured. theater-idle-capture 62 frames @2fps (12 idle + click@1791848794.538 + 34 playing + 8 post-play): caption-well band (rows 356..390 + 411..541, ink rows 391..411 excluded, vs idle base) differs only by the parked cursor's click-ring (mean|d| ≤1.0, max confined to ring rows 521..530) + caption ink; furniture UNCHANGED f21..54; post-play f55..62 upper band = 0.00 vs idle (byte-identical restore). demo-vm-capture brackets the OPEN: session f00002 = click frame with orig 9..27 byte-identical (~9s stability), band delta = press ring only (max 215, few px) + upper ≤1.1 / max 22 (marquee-blank micro-diffs). Enter bracketed at 0.56s post-click (f20@794.5 → f21@795.1); exit by f54→f55 byte-identical + demo f00186..188. Honesty bound: 2fps cannot exclude a <0.5s play-open transient, but the strip persists once Set (per-frame recomposite keeps painted chrome — how 961/962 persist) and post-play idle is byte-identical ⇒ a self-erasing transient is structurally implausible; the object is narrator/editor chrome (902 = editor Character/Narrator row, wave-10 sighting), invisible in the theater well. Deferred with the 24/26/27/63 surface class (33t): real engine code, surface unreachable in the captured corpus; revisit only if a future capture exercises 1188:141c's dispatching event on a token enter/exit. |
 | FUN_1018_0ded | MAIN16 1018 | pose/verb MENU builder (player shell): create menu FUN_10d0_1968 → per-entry label loads FUN_10b8_0f0e → 18b2 append → 1ae2 commit → 1008_0d71 pop-up apply w/ pos from +0x21/+0x23, +0x44/+0x46 (6743-6848) | deferred (player-shell menu UI; dormant) | deferred | 2026-10-12 wave-10 RESCOPED: decode shows a right-click pose/verb menu builder, not scripted actor setup — and the function has ZERO callers in the decomp (dormant, confirming the wave-7 "pose-list proxy path dormant" finding); the playback-relevant cast law is FUN_1170_2010 (matched, 33v); old "actor SETUP pipeline" label + the never-existent hwh-logic::runtime item discharged |
-| FUN_1008_0ef8 | MAIN16 1008 | thin api-dispatch forwarder: trace + lcall DAT_11c0_4f10+0x5c with thing far-ptr (P+0xa, P=20B handle @obj+0x66); handler 1020:0a75 sets thing+0x34=−2 (ignores both args) | hwh-host::anim (thing+0x34) | deferred | 2026-10-12 wave-10 RESCOPED deferred (walk-stepper) per the row-52 precedent: decode re-verified (main16_raw.c:6424-6437 — pure vtable+0x5c tail-call, zero arithmetic, 33u); the forwarder's entire reachable behavior is the thing+0x34=−2 walk effect, explicitly deferred with the stepper (33u/33j — no golden walk capture); no independent porting surface remains |
+| FUN_1008_0ef8 | MAIN16 1008 | thin api-dispatch forwarder: trace + lcall DAT_11c0_4f10+0x5c with thing far-ptr (P+0xa, P=20B handle @obj+0x66); handler 1020:0a75 sets thing+0x34=−2 (ignores both args) | hwh-host::anim (thing+0x34 spread flag; VM consumer burst_walk) + hwh_logic::walk + hwh-app play_hhi::WalkDriver | ported | 2026-10-12 wave-10 RESCOPED deferred (walk-stepper) per the row-52 precedent. 2026-10-13 wave-13 PORTED with the stepper: thing+0x34=−2 IS the walk spread flag — the walk job (ctor 10a8:025c, row 52) defers the SetCel op-list through the VM (wait −1 per step = ONE step/engine-tick even at timescale 0, anim.rs burst_walk proves the pacing law with per-step abspos appends + completion record clear); playback-side the same law lands via play_hhi::WalkDriver (dispatch pass charge decides collapse-vs-spread; jjfood oracle verified — walk_trace.tsv 355 steps, step N lands exactly on the target, e.g. E (339,29)→(85,19) i=31/31=(85,19)). 2026-10-13 wave-14 (WalkGeom): the driver's spread path now arms the job from the per-actor entry anchor with the walk target = staged + recorded Δ (row-52 law); the same-pass op-3 pin retarget reads WalkDriver::current_pos (the job's i-th interpolated point) instead of the stale actor pos, so op-15→op-3 same-pass pairs arm as ONE entry→pin walk — walk_trace.tsv arm rows now {10: −47→348, 6: 723→328, 3: 734→339, then pins} exactly matching WalkOracle A/C+D/F+E; unlisted slots keep the frozen staged-pos path (gates byte-identical) |
 | FUN_1008_100d | MAIN16 1008 | thin api-dispatch forwarder: trace + lcall DAT_11c0_4f10+0x74; handler 1020:0bf6 sets thing+0x32=word (SetThingSync; run-enable gate) | hwh-host::anim (thing+0x32) | ported | 2026-10-10 33u: NOT a sound op + NOT 'exact math' — zero arithmetic; caller FUN_1148_3d8d treats nonzero AL as done |
 | FUN_1008_103c | MAIN16 1008 | thin api-dispatch forwarder: trace + lcall DAT_11c0_4f10+0x78; handler 1020:1dec PURE GETTER — returns *(u16*)*(far*)(thing+0x14) (cel descriptor first word); dword arg never read | hwh-host::anim (thing+0x14) | ported | 2026-10-10 33u: NOT a sound op + NOT 'exact math' — zero arithmetic; sole relevant caller FUN_1148_3d8d discards the return |
 | FUN_1148_02f8 | MAIN16 1148 | SceneToken ctor (~880 lines) | hwh_logic::tokens | matched | |
@@ -325,9 +356,9 @@ is verified against its decomp evidence per the ticket that owns it.
 | FUN_1080_111f | MAIN16 1080 | AboutBox | deferred (UI shell) | deferred | 2026-10-12 W8 LEDGER-SWEEP: static About text/template (HOLLYWD.RF, ticket 026 extraction); headless recomp renders no chrome (33t precedent) |
 | FUN_10b0_0321 | UNLOCK.EXE 10b0 | LoadLibraryUsingPath | n/a (shell) | deferred | no shell in recomp |
 | FUN_10b0_0373 | UNLOCK.EXE 10b0 | GetProcAddress("_SCRIPTMAIN") | deferred (UNLOCK shell) | deferred | dispatch-table seam; 2026-10-10 33t: hwh-host::dispatch deleted (fabricated wrapper) |
-| — | MAIN16 11c0 | scanf templates (Header/Char/Map) | hwh_hhi::parse | matched | format contract |
+| — | MAIN16 11c0 | scanf templates (Header/Char/Map) | hwh_hhi::parse | matched | format contract; 2026-10-13: Char field 2 = the castId column (v100 art body / v110 roster slot); parsed verbatim as CharDef.cast_id alongside display_id — consumption law in hwh-host::player::cast_body (row FUN_1170_2010) |
 | — | MAIN16 51 | registration algorithm | hwh_logic::registration | matched | FROZEN — keygen.py oracle |
-| — | UNMAIN16 | Unlock Hollywood script-engine DLL (2 exports: WEP teardown; _SCRIPTMAIN handshake 0x6a/0x5c4/0x7c + msg dispatchers 0x3b7/0x3ea/0x3ef/0x3b8, 0xc8-cb→host info+0x400) — NOT the RF manager; RF loading is static HH16/UNLOCK seg 10a0 | hwh-host::script (deferred with UNLOCK shell) | todo | 2026-10-10 33n: export-table decode /tmp/hh/unmain/; premise corrected (was 'resource manager→hwh-assets' — a category error; hwh-assets remains the correct data-format port) |
+| — | UNMAIN16 | Unlock Hollywood script-engine DLL (2 exports: WEP teardown; _SCRIPTMAIN handshake 0x6a/0x5c4/0x7c + msg dispatchers 0x3b7/0x3ea/0x3ef/0x3b8, 0xc8-cb→host info+0x400) — NOT the RF manager; RF loading is static HH16/UNLOCK seg 10a0 | hwh-host::startup | ported | 2026-10-10 33n: export-table decode /tmp/hh/unmain/; premise corrected (was 'resource manager→hwh-assets' — a category error; hwh-assets remains the correct data-format port); 2026-10-13 UnmainPort: handshake+dispatchers decoded from raw bytes + NE relocs (Ghidra recovered only 4 seg-2 fns) and ported as the seam (`hwh-host::startup`); unlock predicate verdict = HOST-SIDE (keygen row 89; registration.rs unchanged); engine string-formatter internals (1008:0x74c tail, 0x6cf's 0x617/0xb61) undecoded — modeled at call shape, see addendum |
 
 ## Session addendum 2026-10-09 (slices 33a-33e) — ported-surface changes
 
@@ -338,7 +369,7 @@ is verified against its decomp evidence per the ticket that owns it.
 | blit dest = viewobj_xy + cache[0x14]/[0x16] (anchor), dims = sprite dims, NO scaling | hwh-host blit_masked + placement (record + anchor + K) | matched | 2026-10-10 33g: VERBATIM-anchor law landed — net top-left = record_xy + sprite_anchor + ACTOR_K(59,29); engine FUN_10f0_3e52 adds cache[0x14]/[0x16] verbatim (hh16_raw.c:33560-61), caller passes record+K+2*anchor; head overlay same law. 36.74 (anchor-cancel, 33f) → **34.9666**. Axis pairing settled: ACTORS4.RF BE bytes (62,175,217,84) — dumper labels correct, callee X←word@+0 transposed by the QD-Point y-first caller; net ΔX=word@+2, ΔY=word@+0 |
 | caption pages per sentence; golden tick = round(s·30)−396 | play_hhi JSON LUT + CaptionPage | matched | durations.json segments; 4 speak ops bound (1-825/969-1061/1123-1515/1537-1688); null-end clamps 1688 |
 | ops 2/4 fire one caption boundary late → pose-list family | hwh-host PendingStateOp + pose_list_family | porting | 5 measured pairs (family column; loader-derived, no RF source) — list IDENTITY now ACTN-backed (hwh-assets::actn): 1502 'laugh', 1503 'get angry', 1601 'open a book', 1604 'growl', 2002 'cry' |
-| mirror = FUN_1060_0563 facing | hwh-host select_actor_art | porting | 15/16 initial mirrored; flip-back law landed 2026-10-12 (row 36 — speaking-keyed window, A/B 7.9396→7.9396 byte-identical); remaining: initial-facing source instrument-derived (1060:1c97 stack-garbled) |
+| mirror = FUN_1060_0563 facing | hwh-host select_actor_art | matched | 15/16 initial mirrored; flip-back law landed 2026-10-12 (row 36 — speaking-keyed window, A/B 7.9396→7.9396 byte-identical); initial-facing source RECOVERED wave-11 = 1170:1c97 boolean (cast-DB record ∈ opening token's +0x54 actor refs; old "1060:1c97" was a garble), recomp constant = corpus projection — row 36 flipped matched |
 | talk overlays (Stella base+head 04/54) | hwh-host select_actor_art overlays | porting | body-20 only per instrument verdict (d) |
 | op-1/5/9/13/17 never become jobs | hwh-host (op-1 stores only) | matched | op-5 = Sound → wav mixdown; op-13 proven absent from all routes |
 
@@ -1670,6 +1701,1488 @@ the 13th directory type is 'sndF'; all three census types are editor-side/store-
   addendum. No code touched.
 * SUITE: cargo test --workspace = 0 failed, 253 passed (13 non-empty suites
   + 9 empty doc suites; pre-existing `unused variable: raw` warning only).
+
+## 2026-10-12 (wave 11, lane CorpusSmoke) — user-corpus smoke (5 plays): version-100 layout, ops 8/12/14, per-act cue re-walk divergence
+
+* CORPUS: `example hhi/` — 005.hhi 3318B, Brndead.hhi 3470B, hippie.hhi 2698B,
+  jjfood.hhi 4079B, philned.hhi 12193B. hhi-reader parse: 5/5 exit 0, zero
+  cast-slot/range violations, well-formed sentinels. 005 is version-110
+  demo-derived (13-char demo cast, `Chunk: 0` + CRLF layout, header carries
+  replayed `<<9 …>>`/`<<18 68 …>>`/`<<7 6>>` fragments in the 128-byte
+  header-line junk); the other four are version-100 writer output.
+
+* PARSE/RENDER TABLE (render = play_hhi with the frozen flags minus the bg
+  and lut pins: `--fps 30 --font golden/macos9/sessions/original-bioclass/
+  font/font.bin --capture-start-frame 0 --render-clamp-tick 20000`;
+  heuristic timing, 0 LUT binds as expected):
+  ~ 005:     hdr 110, cast 13, 1 act, 75 chunk ops {1:2 2:10 3:3 4:7 5:7
+    7:26 9:2 15:2 16:1 17:5 18:7 19:3}, unknown 0, titles 2, sounds 7
+    (960×3 1014×2 515 509), shots 7, speech 25, exit 0, 926 ticks/frames.
+  ~ Brndead: hdr 100, cast 11, 1 act, 99 ops {1:5 2:18 3:6 4:20 5:8 7:30
+    8:1 12:7 13:1 15:1 16:2}, unknown 12×7+8×1, sounds 8 distinct, shots 0,
+    speech 25, exit 0, 892 ticks/frames.
+  ~ hippie:  hdr 100, cast 11, 1 act, 71 ops {1:5 2:12 3:14 4:15 5:4 7:16
+    8:1 12:4}, unknown 12×3+8×1, sounds 4, shots 0, speech 16, exit 0,
+    622 ticks/frames.
+  ~ jjfood:  hdr 100, cast 11, 1 act, 128 ops {1:13 2:16 3:10 4:23 5:6 7:38
+    8:1 12:17 15:3 16:1}, unknown 12×17+8×1, sounds 6, shots 0, speech 25,
+    exit 0, 933 ticks/frames.
+  ~ philned: hdr 100, cast 12 compiled (hdr says 11; `Char: 1 1 Ned` sits at
+    raw 1403 BETWEEN Map@1201 and Chunk@1436; `Char: 4 4 Phil` duplicated at
+    raw 226 and 262, costume 51 vs 5 — last wins), 2 acts, 402 ops {1:10
+    2:95 3:24 4:44 5:35 7:123 8:1 12:60 13:1 14:6 15:3}, unknown 12×60+
+    14×6+8×1, sounds 35, shots 0, speech 40 (37 act-0 + 3 act-1), exit 0,
+    1447 ticks/frames.
+
+* ANOMALY 1 — version-100 Chunk-line layout vs hwh_hhi::parse (report-only;
+  guard fix out of lane): the four 100-plays ride the body on the SAME line
+  as the chunk header (`Chunk: 0 <<  8 26  1 Braindead\sin\sthe\sO.R.\0 …`),
+  so the strict `decode(rest).trim().parse::<i32>()` at parse.rs:183-186
+  fails "bad Chunk index" and play_hhi panics exit 101: philned normalized
+  byte 1421 (raw `Chunk:` at 1436), Brndead 487 (raw 499), hippie 486 (raw
+  498), jjfood 489 (raw 501). The 110-plays (demo, bioclass, 005) break the
+  line after `Chunk: 0 `. Smoke workaround: length-preserving normalized
+  copies under recomp/target/user-corpus-smoke/normalized/ (the single
+  space after `Chunk: 0` → LF; every raw Map offset stays exact) — all four
+  then render exit 0. The original engine is a linear scanf scan and reads
+  these files fine, so the corpus is a valid parse-guard arbitration set.
+
+* ANOMALY 2 — op 8 (1 per version-100 play; absent from demo/bioclass/005):
+  compound title + staging `<< 8 <a> <b> <Title\0> <count> (slot x y)×count
+  >>` — Brndead `<< 8 26  1 Braindead\sin\sthe\sO.R.\0  2  9 120  34  4 317
+  46 >>` (slots 9@(120,34), 4@(317,46)), hippie `8 19 1 … 2 1 299 40 3 58
+  48`, jjfood `8 17 0 J.J.\sOxnard,\sFood\sInspector\0 2 8 379 13 7 -67 56`
+  (negative offstage x −67), philned `8 11 1 Phil\sand\sNed's…\0 2 4 72 88
+  1 213 65`. The version-100 analog of op-9 with two embedded position
+  records where op-9 carries style/text/align only.
+
+* ANOMALY 3 — op 12 (88 hits corpus-wide; ZERO in demo/bioclass): pairs
+  (slot, state) with state ∈ {1,2} per character — philned slot 4 →
+  {1:21, 2:19}, slot 1 → {1:9, 2:9}; jjfood slot 8 → {1:5, 2:4}. A per-char
+  two-state toggle (enter/exit or facing-ish) — decode candidate.
+
+* ANOMALY 4 — op 14 (philned only, 6×): `<< 14 1 0 >>` / `<< 14 1 1 >>` ×3
+  each — the first corpus fade in/out candidates (0/1 polarity).
+
+* ANOMALY 5 — philned structure nothing in the samples shows: 2 Map sections
+  (raw 495, 1201); type-2 act regions OUT OF FILE ORDER — Map@495 names
+  `<<1434 3959 0 2>>` (the post-Chunk act) while Map@1201 names `<<493 706
+  0 2>>` (a 706-byte act body sitting BETWEEN the maps with no `Chunk:`
+  header at all); plus the late Ned Char line and duplicate Phil slot.
+  Header lines are exactly 128 bytes in ALL 5 files, and the post-field-9
+  junk is NOT the 0xF1 fill documented in HHI_FORMAT.md §1 (that holds only
+  for the two samples): 005 replays command fragments, Brndead/philned carry
+  Map-slot fragments, hippie binary junk + play text, jjfood noise bytes.
+
+* RENDER FACTS: 0 MISSING sounds corpus-wide (every op-5 id resolves in
+  iso_extract); 0 panics after normalization. The scene-sound backdrop law
+  never fires: every corpus op-5 id is < 1500 (sfx band) and only 005 has
+  op-18 — the four version-100 plays render their whole timeline on the
+  palette background. 005's one backdrop cut: feature 13 + 24 = SCNE 37 →
+  Im08 370 (the +24 law, tick 0); its features 68→SCNE 92 and 67→SCNE 91
+  are absent → stage cleared ×6 (legal per the shot law).
+
+* DIVERGENCE EXPOSED (candidate, report-only): compile_act
+  (hwh-logic/src/tokens.rs:167-171) walks the cues of ALL chunks for EVERY
+  type-2 region, so philned's two regions each re-walk the same 126-cue
+  stream: 124 paras per act and the whole op stream DISPATCHES TWICE
+  (events: mood 190 = 95×2, face 88 = 44×2, move 48 = 24×2, sound 70 =
+  35×2, unknown-op 134 = 67×2; act-1 is the same paras re-walked textless,
+  104 ticks of re-dispatch). Speech binding also drops dense-handoff paras
+  corpus-wide (op-7 cues → speech records: 005 27→25, Brndead 30→25,
+  hippie 16→16, jjfood 38→25, philned 124→37+3) because locate_text's
+  16-byte probe misses the version-100 interleave, where the engine binds
+  by stream SubString (FUN_1158_24f1). Neither fires on demo/bioclass's
+  one-chunk-per-act shape — only this corpus can arbitrate.
+
+* GOLDEN-CAPTURE CANDIDATES (ranked): 1) 005.hhi — renders from ORIGINAL
+  bytes, only corpus op-18/op-9/op-17 source, demo-cast overlap, cheapest
+  capture (926 ticks); 2) philned.hhi — only op-14 fade source, 60× op-12,
+  35 sounds, 2-act: a capture instantly arbitrates the per-act cue re-walk;
+  3) Brndead.hhi — op-8 + op-12 pairs + 8 sounds, 892 ticks; 4) jjfood.hhi —
+  densest op-12 (17) and the negative offstage op-8 record; 5) hippie.hhi —
+  smallest, least new coverage.
+
+* FILES: recomp/target/user-corpus-smoke/ (parse-*.txt ×5, render-*.log ×5,
+  normalized/{Brndead,hippie,jjfood,philned}.hhi, per-play
+  {005,Brndead,hippie,jjfood,philned}/frames/ + audio.wav + events.jsonl +
+  meta.toml), this addendum. No source, baseline, golden, or header-row
+  changes.
+
+* SUITE: cargo test --workspace = 0 failed, 253 passed (22 suites; tree
+  untouched beyond target/ artifacts and this addendum).
+
+## 2026-10-12 (wave 11, lane LedgerFinal) — 0f2b verdict settled (deferred); 19-row deferred audit all confirmed; porting-2 resolved (015b stays porting, 0563 flipped matched via the 1c97 asm pass)
+
+Ledger-only pass; no code touched. Header counts above are STALE after this pass
+(todo 1→0, deferred 19→20, porting 2→1, matched 19→20) — the closing gate recomputes.
+
+* 0F2B (row 62) → deferred. Evidence: (a) wave-10 IdleCapture 62 frames — furniture
+  static idle/play/post-play (recorded in the addendum above); (b) NEW enter/exit
+  band check (/tmp/hh/w11/well_check.py): caption-well band (rows 356..390 +
+  411..541, ink excluded) vs idle base — theater-idle-capture f17..25 & f53..62:
+  only the parked cursor's click-ring + caption ink; post-play upper band 0.00
+  (byte-identical restore); demo-vm-capture f1..14: the click frame is session
+  f00002 (orig 9..27 byte-identical ≈9s stability), delta = press ring only +
+  marquee-blank micro-diffs (upper ≤1.1 / max 22). Enter bracketed 0.56s
+  post-click (f20@794.5 → f21@795.1); exit byte-identical (f54→f55 + demo
+  f00186..188). 2fps bound stated in the row: a sub-0.5s play-open transient is
+  not frame-excludable but structurally implausible (the strip persists once Set;
+  per-frame recomposite keeps painted chrome — exactly how 961/962 persist).
+* DEFERRED AUDIT (19 rows) — all CONFIRMED, none todo-in-disguise:
+  24 FUN_1030_0be4 Win16 window-class shell (33t; hwh-host::window deleted as
+  fabricated scaffold); 25 FUN_1030_0ed2 text piece-tree getter, editor path
+  (wave-10 relabel); 26 FUN_1030_1378 WndProc shell (33t); 27 FUN_1098_1fa3 pump
+  shell (33t; cadence law already landed in clock.rs); 45-50 FUN_1068_
+  0290/0ea7/2499/3cdd/4e4e seg-1068 text rope, editor-only (33r; row 49's bogus
+  "op 15 payload" claim already dropped); 51 FUN_10c0_0667 ResProxy editor
+  resource shell (33v + wave-6/7 slot-drain: editor-only callers); 52
+  FUN_10c0_134c + 64 FUN_1008_0ef8 walk-stepper pair — genuine shared deferral,
+  unblock = a golden capture with a VISIBLE walk (demo walk-in disproven
+  on-screen in DEMO.HHI; bioclass-vm-capture between-scene walking named as the
+  material) — the unblock is named in the ledger, so confirmed, not flagged;
+  63 FUN_1018_0ded player menu builder, dormant in headless chrome-less recomp
+  (wave-10); 82-85 FUN_1080_1150/2633/08af/111f dialog UI shells whose LAW halves
+  are already matched (keygen in hwh_logic::registration, FUN_11a0_047d voice
+  law, FUN_1170_2010 cast law) (wave-8); 86-87 FUN_10b0_0321/0373 UNLOCK.EXE
+  shell seams (33t; hwh-host::dispatch deleted as fabricated wrapper).
+* PORTING-2 (wave-10 PortingSweep leftovers): 28 FUN_1098_015b STAYS porting —
+  body is Win16 timer/WndProc surface (rect-batch drain, palette halves
+  FUN_1120_1c90, `Too_many_rects_in_one_time_slice`); unblock = a Win16 shell
+  timer surface, out of headless scope; cadence law already landed (clock.rs
+  TICK_HZ=30). 36 FUN_1060_0563 FLIPPED porting → matched — initial-facing
+  source RECOVERED (/tmp/hh/w11/disasm_1c97.py + /tmp/hh/w11/resolve_fixups.py;
+  NE seg 47 @ file 0x72800, wave-7 anchors OK): 1170:1c97 (old "1060:1c97" =
+  garble) is 56 clean insns returning the BOOLEAN "slot's cast-DB record ∈
+  opening token's +0x54 actor refs": FUN_1170_203d near-scans *(cast+8/0xa)+8
+  elements for +0x17 == key FUN_1170_2010 (row 37); FUN_1148_1db5(*(cast+8/0xa),
+  0L) → token; FUN_1020_0b5b(elem, token+0x54) != −1 → 1. Fixup resolution:
+  0x1ca4 → 0x1000:0x4106 = Borland __stkchk probe (the decomp's first-call
+  garble; the real 203d = near call @0x1cb8), 0x1cd2 → 0x1150:0x1db5, 0x1cff →
+  0x1020:0x0b5b; zero fixups target 1170:0x1c97 ⇒ sole caller FUN_1170_1e55
+  (cast setup, member-present gate), evaluated once per slot at play-open and
+  fed straight to 0563 (decomp 33261-33263). Recomp constant 15/16 = corpus
+  projection of the membership law, byte-identical on every captured state;
+  general-form divergence (opening cast without 15/16 onstage) has no captured
+  surface — documented, row-37 measured-column standing. Tracking row updated.
+* FILES: recomp/PROGRESS.md only (rows 36/62/101 + this addendum). Suite state
+  stands (wave-10: cargo test --workspace = 0 failed, 253 passed) — no code
+  changed.
+
+## 2026-10-12 (wave 12, lane FadeWire) — op-14 transition channel wired headless
+
+* WIRING: hwh-host::fade gained `fade_level_at(fires, tick, ramp_ticks) -> f32`
+  (pure level law; symmetric linear ramp, out falls 1−k/15, in rises k/15;
+  same-tick fires → last fire wins; outside any window → 1.0). play_hhi op-14
+  handling: decode accepts ONLY `Unknown{opcode:14, args:[1,0]|[1,1]}` (sel!=1,
+  dir outside {0,1}, wrong arity → existing unknown-op log); dispatch drives
+  TransitionPlayer::fade_out(640,455)/fade_in, records (tick, dir) fires, and a
+  frame pass applies `fade_level_at` through a 256-entry nearest-palette blend
+  LUT before PNG write — pass skipped entirely when fires is empty.
+* CONTRACT: armed slot (scene+0x2c, main16_raw.c:28353-28382) collapses to the
+  dispatch tick in the headless fallback — no write-drain seam exists (same
+  contract as op-2/op-4 no-pages, slice 33e). FADE_RAMP_TICKS=15 (0.5 s @30
+  tps) is policy, not decode: the op carries no duration and the original
+  transition was host-paced outside modeled code.
+* EVIDENCE: philned.hhi (only op-14 corpus surface) → 483 frames, 1447 ticks,
+  exactly 6 fade events (3 out + 3 in; credit-roll textless paragraphs collapse
+  to one tick — last-fire-wins correct); unknown-op count 128→122 (the 6 op-14s
+  reclassified); luma ramp verified per-frame: tick 684→7.1, 690→5.2, 696→2.4,
+  702–741→0.0 (black hold), 747→2.4, 753→5.2, 759→7.1 — symmetric.
+* A/B: bioclass pre/post (lane files stashed → render → popped): frames (563
+  PNGs), audio.wav, events.jsonl, meta.toml all byte-identical. demo same A/B:
+  byte-identical (zero op-14 in demo.hhi — 0 fade events; pre-existing drift vs
+  the committed baseline predates this lane: sibling tree carries parse.rs
+  changes; baseline renders 568-frame bioclass vs current 563). fires-empty →
+  byte-identity is by construction.
+* SUITE: cargo test --workspace = 0 failed (hwh-host 87 incl. 2 fade-level
+  tests; hwh-app 25 incl. 3 op-14 tests: decode whitelist, darken/restore
+  window math, philned schedule shape through FadeWiring).
+* FILES: recomp/crates/hwh-host/src/fade.rs, recomp/crates/hwh-app/src/bin/
+  play_hhi.rs, this addendum + rows 33/34 notes. ParseGuard dependency: hwh-hhi
+  parse still yields op-14 as Command::Unknown — dispatch reads the raw form and
+  survives a future typed variant either way.
+
+## 2026-10-12 (wave 12 GATE) — wave frozen: suite 263/0, bioclass byte-identical 7.9396 @1689, demo untouched 5.4161 @181; recount 47/69
+
+* LANES ABSORBED: ParseGuard (v100 scanf parse — Chunk index = scanf
+  whitespace-skip + signed digits, any remainder on the header line is NOT the
+  index; v100 body offset = first `<<` after the index; parse.rs:184-217, the
+  CorpusSmoke exit-101 arbitration set now parses unmodified). CompileActLaw
+  (per-act compile — Act = type-2 Map slot region, SubString = end-exclusive
+  (start,end) raw-buffer span, paragraphs compiled per act in Map-section
+  order; tokens.rs:6-69). FadeWire (op-14 → TransitionPlayer fade_out/fade_in +
+  fade_level_at frame pass; philned 6 fades, symmetric luma ramp to 0.0 black
+  hold; bioclass/demo A/B byte-identical — see its addendum above). AnchorLaw
+  (L2 per-sprite anchor_x REFUTED as the demo residual owner — the demo CHAIN
+  carries a y-dependent registration warp: +16.8 px at head height vs +2.0 px
+  at desk level, effective vertical scale ~0.95 vs the chain's assumed 1.0725
+  squeeze; measured via 4 background-patch template matches in R→VM raw space
+  under the realized palette; handed to the next ticket). LedgerFinal (0563 →
+  matched via the 1c97 asm pass; 0f2b → deferred, 19-row deferred audit all
+  confirmed; 015b stays porting — see its addendum above). CorpusSmoke (5/5
+  user-corpus plays parse+render: version-100 layout, ops 8/12/14, per-act cue
+  re-walk divergence — see its addendum above). CorpusGolden (NOT completed —
+  ZERO captures; VM infra ~80% ready: orch_corpus.py v2, corpus.iso hot-mounted
+  on ide1-c0, Open flow proven once, dialog pixel signatures documented; new
+  traps T14 QEMU mouse silently ADB→HID (`mouse_set 2`), T15 HMP input wedge
+  >21h uptime (all input must go QMP), T16 vision hallucinations → pixel-
+  signature law; double-click non-registration unresolved; 005 pre-play stage
+  BLACK + game silent quit = suspected ORIGINAL op-18/9/17 crash, capture-worthy
+  as golden behavior; full resume plan preserved in the wave-12 gate readout
+  .omc/org/20261012-2015/readouts/001-task-wave12-gate.md — do NOT re-derive).
+* GATE: cargo test --workspace = 263 passed / 0 failed (matches the
+  post-CompileActLaw count). Bioclass regression: fresh render per baseline.sh
+  flags (1689 frames) → goldendiff mean 7.9396 @1689 pairs (<20: 1689/1689),
+  perframe data byte-identical to golden/baselines/bioclass.perframe.txt (cmp
+  exit 0). Demo integrity: golden/baselines/demo.perframe.txt untouched —
+  pairs 181, mean 5.4161, matches the run-open record; mtime 2026-10-12 19:17
+  predates the wave-11/12 lanes; golden/ is gitignored so no HEAD blob exists
+  (a sha-vs-wave-9-freeze comparison is impossible — content values + mtime
+  stand as the integrity evidence); demo.meta.json mtime 19:44 = the wave-10
+  stage_term_wave10 analysis key append only, perframe untouched.
+* RECOUNT (standing rule): matched 22 · ported 22 · no-op 3 · porting 1 ·
+  todo 1 · deferred 20 — 47/69 landed (68.1%; 95.9% of non-deferred). Delta vs
+  the wave-11 header: +1 matched (0563), porting 2→1, todo 2→1, deferred 19→20
+  (0f2b). Residual todo = UNMAIN16 unlock-shell row (unchanged this wave —
+  LedgerFinal's "todo 0" was slice-scoped to its own rows); residual porting =
+  FUN_1098_015b WM_TIMER (standing).
+* NEXT: ticket 002 (slow) — demo chain registration law from the AnchorLaw
+  y-warp finding; then implement → judge → ticket-029 certification.
+
+## 2026-10-12 (org 20261012-2015, lane RegLaw → task 003) — demo REGISTRATION LAW: NO y-warp, chain already optimal; disposition = docs + tool + stale-geometry warning, expected numbers UNCHANGED
+
+* The LAW (readout 002, `tools/demo_registration_law.py`, piecewise
+  under the 1:1 content-rect law raw=(316+x,84+y); 3 frames / 2 scenes /
+  156 patches): port band (canvas y ≲ 271) = (+1, 0) school-shot, x
+  per-shot ±1, **dy ≡ 0 in every scene**; well band (canvas y ≳ 272) =
+  (0, −2) global (sub-pixel −1.96..−2.03). No y-dependent registration
+  warp exists anywhere in the chain; **+16.8 exists nowhere**.
+* REFUTATION one-liner: AnchorLaw's +16.8@head/+2.0@desk lie exactly on
+  dy_ww(y) = 24 − (33/455)·y (+16.80 at y=99.3, +2.00 at y=303.4) — the
+  displacement of the SUPERSEDED whole-window placement (652×488
+  GEOMETRY-V2 rect; 488/455 = 1.0725) against the true 455-row content
+  rect: an analysis-placement artifact, not a chain/renderer property.
+  This SUPERSEDES the AnchorLaw y-warp hand-off recorded in the wave-12
+  GATE section above (its "+16.8/+2.0, ~0.95 vs 1.0725" numbers are the
+  stale-geometry fingerprint). Their "L2 collapse" is also not
+  reproducible under the correct law: actor A/B stays Matt (+16, 0) /
+  Gary (−12, ~0), horizontal, per-actor, dy 0 — wave-10 L2 remains REAL.
+* DISPOSITION (no-change, three legs): (1) frozen chain is the measured
+  optimum — crop-shift A/B on 26 stratified ticks: V0 drift 0.0000 [gate],
+  every "corrected" variant LOSES (V1 y−2 +1.95, V2 x+1 +1.73, V3 both
+  +3.48); (2) renderer-side constants (well −2, port +1, SCENE_CLIP 502)
+  are bioclass-guarded shared code, ≈0.1–0.3 MAE sub-threshold upside vs
+  the cmp-exit-0 HARD guard; (3) the "warp" was stale analysis geometry,
+  nothing to fix. Expected demo numbers UNCHANGED: 5.4161 @181, per-window
+  values unchanged (living 30.98, school 5.2990, clear/title 15.89/18.35,
+  phone/bath/arcade 4.5–5.9). No re-render (nothing metric-facing
+  changed); goldendiff/baseline.sh/renderer/durations.json/font.bin
+  untouched.
+* FILES LANDED: `tools/demo_registration_law.py` (new; six sections,
+  rerunnable; section-5 V0 drift print is the built-in gate),
+  `recomp/docs/golden-capture.md` §8 wave-12 registration-law subsection
+  (law table, fingerprint arithmetic, 1.0725 provenance, arbitration
+  table, bioclass cross-check, crop A/B, disposition),
+  `golden/baselines/demo.meta.json` (`registration_law` key; perframe
+  untouched), `golden/macos9/sessions/demo-vm-capture/meta.txt`
+  (GEOMETRY-V2 stale-carrier warning: window rect is OS geometry, not a
+  canvas mapping — use the content-rect law), this addendum. No ledger
+  rows change (header recount not required).
+* GATES: shasum -a 256 demo.perframe.txt `8dd99204…` / bioclass.perframe.txt
+  `441a7b79…` unchanged; full tool run exit 0 reproducing readout-002
+  numbers (histograms as recorded; synthetic sips constant +0.50, 641→640
+  squeeze ±0.45; fingerprint +16.80/+2.00; V0 drift 0.0000; V1/V2/V3 in
+  the +1.7…+3.5 losing range); `cargo test --workspace` 263 passed / 0
+  failed (no Rust change — accidental-touch guard); git status shows only
+  the intended files (+ the pre-existing wave-12-gate PROGRESS.md M and
+  ticket-029 untracked file from sibling lanes).
+
+## 2026-10-13 (org 20261012-2015, VM mission) — user-corpus goldens: 005 captured; v100 unlock gate discovered
+
+- 005.hhi CAPTURED (first user-corpus golden): golden/macos9/sessions/
+  user-corpus-captures/005/ — 362 frames @2fps, click epoch 1791864507.927,
+  175.7s natural end, ORIGINAL bytes. Exercises: +24 scene law at tick 0,
+  68/67 stage clears, op-17, demo cast.
+- NEW ENGINE LAW: the system REFUSES original-Hollywood (v100) shows without
+  "Unlock Hollywood" — dialog evidence w31/w32.ppm in user-corpus-captures/
+  v100-unlock-gate/ (confirmed philned + Brndead). The 4 v100 corpus plays
+  are authoring-system shows (hence op-8/12/14/19). Recomp divergence note:
+  our recomp plays them (headless-by-design); the original gates behind the
+  unlock seam (rows 89/90). Runtime verification of op-8/12/14 requires
+  UNLOCK.EXE in the VM (iso_extract has it; keygen matched) — future lane.
+- Traps T14-T18 recorded (mouse_set ADB/HID, 21h HMP input wedge → relaunch,
+  vision hallucinations, relative mouse_move, game menu offsets). Mission
+  record: user-corpus-captures/MISSION.md.
+
+## 2026-10-13 (org 20261012-2015, lane Golden005) — 005 verification pipeline: LUT + LUT-timed render + first vm-manifest metric (RED-by-design, structure mapped)
+
+- LAW (pipeline transfer): the demo chain works on a second play unchanged —
+  geometry re-measured per GEOMETRY-V2 (005 boot window at the same desktop
+  position; border rows 60/547, cols 310/961; port lines 104/355 / 385/886;
+  caption ink rows 397..409) → content rect **(316,84,957,539)** identical to
+  demo, independently measured (canvas registration 385−69/105−21, 641×455;
+  361-frame stability). LUT per wave-7: caption-band ink mask (RGB
+  ≈(213,216,148), max-channel < 45, > 60 px) → 37 page runs → **25 segments**
+  aligning 1:1 IN ORDER to the 25 speech paras (vision transcription of every
+  band-crop page confirms boundaries; typos preserved verbatim). Reading law
+  onset/first-clear, ±0.5 s (2 fps), DESCENDING order, playback_start_s 0;
+  titles on-stage → excluded (demo precedent). Span 13.0..140.0 s.
+- FILES: golden/macos9/sessions/user-corpus-captures/005-lut/ (NEW render
+  dir: durations.json, vm_manifest.tsv 353 rows, frames/ 4200 JPGs, meta.toml,
+  events.jsonl, audio.wav, 005.perframe.txt) + durations.json copy in 005/.
+  Render: **4200 frames / 4200 ticks (140.0 s), 157 events, 25/25 speak ops
+  bound, 0 unbound** (heuristic scratch had 4 fallbacks — all bind under the
+  LUT); scene cuts fire: bg Im08 370 @585, clears @1845/2430/2745/3930,
+  THE END @4200.
+- METRIC: goldendiff --vm-manifest, crop 316,84,957,539 → **pairs 281, mean
+  MAE 20.06, median 10.21 (<20: 198/281), skipped 72** (static VM tail
+  140.2..175.7 s, render-coverage convention). Per-window: 0..91.5 s channel
+  floor 7.1–10.9; **91.5..131 s ≈48 wrong-scene channel** (VM cuts at 93.0 /
+  122.5 / 123.5 s vs a chain silent between ticks 2745 and 3930 — candidate
+  .hhi op-chain gap, NOT a capture defect); 131..140 s clean **3.58**; blank
+  transients 33–38.5 = shots firing 1.0–3.0 s ahead of VM cuts (speech-LUT
+  re-timing only). Ex-structural mean ≈10.
+- GATE: cargo test --workspace 263 passed / 0 failed (no Rust change);
+  baselines sha256 unchanged pre/post metric: demo.perframe.txt `8dd99204…`,
+  bioclass.perframe.txt `441a7b79…`. Docs: golden-capture.md §8 wave-13
+  subsection. NEXT: engine-side scene-chain audit for the 93–131 s stretch
+  (owner: compile/analysis lane).
+
+## 2026-10-13 (ultrawork, lane UnmainPort) — row 90 UNMAIN16: `_SCRIPTMAIN` handshake + msg-dispatch seam ported (`hwh-host::startup`); unlock predicate verdict = HOST-SIDE
+
+- HANDSHAKE LAW (both sides): host `FUN_10b0_0529` (unlock_raw.c:25102-25111)
+  zeroes a 0x7c-byte api block (`FUN_10b0_03bd`, unlock_raw.c:24927),
+  pre-stamps `api+8 = 0xFFFFFF84` (capability request; unlock_raw.c:25108),
+  then calls `_SCRIPTMAIN(info, api)` resolved via GetProcAddress
+  (unlock_raw.c:24914). DLL `_SCRIPTMAIN` @ 1008:0x0056
+  (unmain16_raw.c:2404-2428): stores info[0]/info[1] → DGROUP:0xfa6/0xfaa; if
+  the magic matches, `FUN_1008_108e` (unmain16_raw.c:2432-2454) installs 4
+  far dispatchers at api+0x14/0x70/0x74/0x78 → 1008:0x1060/0xcd3/0xd6d/0xdea
+  (NE relocs file 0x3ea6-0x3ed9; seg 1008 file base 0x3e00, DGROUP seg 1010
+  base 0x5400); ALWAYS stamps api[0]=0x6a, api[1]=0x5c4 (1476=369*4),
+  api[2]=0x7c; api+0x28 = far 1008:0x0041 no-op thunk. Host validation
+  `FUN_10b0_0401` (unlock_raw.c:24987-25007) checks in order 0x6a / 0x5c4 /
+  0x7c / api+0x14≠0 — a DLL that never saw the magic leaves +0x14 zero and
+  fails exactly there ("script %s has no play function").
+- DISPATCHER ROUTING (msg id at msg+0x20; field at msg+0x26): +0x14
+  (1008:0x1060) hands DLL callback 1008:0xe96 to host slot +0x3b8 with id 0xa
+  (1008:0x1071-0x107d), ret 1. +0x70 (1008:0x0cd3): 0x3b7/0x3ea/0x3ef →
+  handler 0x6cf (acquire(5) via host +0x594 → relay host +0x400 mode 0xa →
+  release); 0x3b8 → 0x884 no-op ret 1; 0xc8..=0xcb → host +0x400
+  (msg, word, 0xa, bound table DGROUP:0x1ac) (relay arm 1008:0xd4a-0xd63);
+  fall-through stamps ax=1. +0x74 (1008:0x0d6d): 0x3b7/0x3ea/0x3ef → 0x74c
+  (4 args; body tail past 1008:0x7b8 UNDECODED); 0x3b8 → 0x89c (fully
+  decoded: w1==1 → host +0x3f8 fetch(buf cap 0x32) + relay mode 0xb;
+  w1==0xa → relay mode 0xb with static far DGROUP:0x1a9, 1008:0x8b7-0x93f);
+  NO 0xc8-cb arm; every arm exits plain retf (ax unclaimed). +0x78
+  (1008:0x0dea): snapshots msg+0x26 → DGROUP:0xfae on EVERY call
+  (1008:0xdfb-0xe02); 0x3b7/0x3ea/0x3ef → 0x841 stub; 0x3b8 → 0x94a stub;
+  0xc8..=0xcb → records msg+0x26 into DGROUP:0x1b0 (1008:0xe73-0xe7a), ax
+  holds field26. `FUN_1008_0c96(table, idx)` (1008:0x0c96) installs the
+  relay table at DGROUP:0x1ac/0x1ae, clears 0x1b0, re-binds via host +0x3e0
+  as (0xc8+idx, -1, -1).
+- HOST INFO-TABLE SLOTS (via info[0]): +0x3b8 cb-register, +0x3e0 bind,
+  +0x3f8 str-fetch (msg, word, mode, ss:buf, cap), +0x400 dispatch
+  (msg, word, mode, far data), +0x580 query, +0x594 acquire/release.
+- UNLOCK PREDICATE VERDICT: HOST-SIDE. The handshake and the 0xc8-0xcb
+  relay carry NO registration state — pure version/capability negotiation +
+  message plumbing. The game's registration gate is the MAIN16 51 keygen law
+  already ported+frozen in `hwh_logic::registration` (row 89); the DLL's
+  only self-gate is its CD-check string in DGROUP ("Unlock Hollywood must be
+  run from the directory containing Hollywood High, not from the CD",
+  1010:0x025a, unmain16_raw.c:1105). `hwh-logic/src/registration.rs`
+  deliberately UNCHANGED. This connects to the v100 gate discovery
+  (addendum 2026-10-13, VM mission): the unlock seam is negotiation, not the
+  key check.
+- FILES: recomp/crates/hwh-host/src/startup.rs (NEW — consts, FarPtr,
+  ApiTable (31 dwords, size pinned = 0x7c), EngineState (DGROUP
+  0xfa6/0xfaa/0xfae/0x1ac/0x1ae/0x1b0), HostSink/HostCall, script_main,
+  check_script_api, routing + 4 dispatchers, register_relay_table; 10 tests
+  pinning every query/answer pair incl. magic-gate and relay-table carry) +
+  lib.rs `pub mod startup;`. hwh-host 72→97 lib tests.
+- GATE: `cargo test --workspace` 275 passed / 0 failed (9.8 s).
+- RESIDUALS (undecoded, modeled at call shape only): 1008:0x74c body tail
+  past 0x7b8; 0x6cf's buffer content (formatters 0x617/0xb61); 0xe96 pump
+  body decoded only at call level (registered, never driven here). DGROUP
+  strings noted: 0x1b2 "Unlock Hollywood", 0x80 " Intl.", 0x1a0 "ini"/"rite ".
+  tickets/006 left untouched deliberately (outside lane files).
+
+## Addendum 2026-10-13 (UnlockVM lane) — v100 gate UNLOCKED in the golden VM
+- The Mac "Unlock Hollywood" app (installed-folder unlocker; Win16
+  iso_extract/UNLOCK.EXE is its DDE sibling, unrunnable on PPC) accepted
+  challenge **C K G 3** → key **G F G D** and unlocked the golden VM's
+  install. The displayed challenge differs from the Win default
+  (6 K 7 B / 32052): the Mac port shows its own fixed code. Response
+  computed with `keygen/keygen.py 'C K G 3'` (same segment-51 law as
+  row 89: base26 → table[n%20] mult/div → base26; no code change).
+- End-to-end verified in-VM: post-unlock, philned.hhi (v100) OPENS with
+  no refusal (pre-unlock evidence w31/w32.ppm); capture run follows in
+  golden/macos9/sessions/user-corpus-captures/philned/.
+-Unlock flow + evidence: golden-capture.md §Wave 14; MISSION.md
+  "UNLOCK ACCOMPLISHED"; unlock/01-06 PNGs under v100-unlock-gate/.
+- `hwh-logic/src/registration.rs` oracle_vectors keeps 6 K 7 B → M C B
+  (Win law, row 89) UNCHANGED — the Mac oracle pair (C K G 3 → G F G D)
+  is recorded here only; no Rust change requested.
+
+## Addendum 2026-10-13 (WalkOracle lane) — walk-IN oracle MEASURED: multi-tick interpolation CONFIRMED (rows 52/64 verifier satisfied)
+Question: do VM walk-INS interpolate position across ticks (the recovered law:
+N=trunc(dist/speed), x_i=x0+(x1-x0)*i/N 16-bit C-trunc, one step/tick) or snap
+in one tick? Golden jjfood capture (443 frames @2fps, dedup'd): EVERY walk event
+translates its walker across 3-11 consecutive captured frames with monotonic
+drift; zero snaps. Rows 52 (FUN_10c0_134c) + 64 (FUN_1008_0ef8) are UNBLOCKED:
+golden verifier = frames f19-f22 / f112-f170 / f243-f261 of
+golden/macos9/sessions/user-corpus-captures/jjfood/.
+- Event A (walk-IN #1, rightward, op-15 tick 193 slot 10): f19 74-176 → f20
+  74-240 → f21 117-303 → f22 180-325 crop-px, parks f23+ (right-edge steps
+  +64,+63,+22). Rightward ✓ = the only walk with x0<x1 per parse (−47→348).
+- Event B (walk-OUT, leftward): f52 490-573(clip) → f53 427-573 → f54 367-519 →
+  f55 323-462 → [pause f56-59] → f60 202-311.
+- Events C+D (walk-IN #2, leftward, ONE walk split by a ~12s mid-walk speech
+  pause): f112 490-573(clip) → f113 443-573 → f116 423-538 → f118 424-562 →
+  [static f119-162, walker holds mid-walk] → f163 361-518 → f164 320-459 →
+  f165 258-415 → f166 196-356 → f167 134-294 → f168 92-232 → f169 74-191 →
+  f170 74-165 parks. Left-edge steps −20,−35,−61,−62,−58,−42,−18.
+- Events F+E (walk-IN #3, leftward): f243 431-573(clip) → f246/f247 → [pause] →
+  f255 411-534 → f256 351-517 → f257 310-462 → f258 249-426 → f259 189-365 →
+  f260 149-305 → f261 108-264 parks. Steps −54,−61,−60,−60,−41.
+- Also measured: late leftward sweep f318-f326; op-16 JJ exit RIGHTWARD f384
+  418-570 → f385 481-573 (clipped = leaves through right edge).
+- philned independent confirmation: walk (animate 5 @ tick 1139) = f393 523-573
+  → f394-f399 drifting left to 149-497.
+- 2fps undersampling vs the law: N=49 ticks ≈1.63s ≈ 3-4 capture frames per
+  walk-IN at 30tps; observed 4-11 changing frames because the VM is speech-paced
+  (pauses freeze the walker mid-walk between capture frames). A 1-tick snap
+  would be ONE transition per walk; observed 3-8 DISTINCT intermediate
+  positions per walk ⇒ per-tick interpolation in the VM.
+- DIVERGENCE for the walk-stepper port lane: walk-INS B/C+D/F+E all ENTER FROM
+  OFFSTAGE-RIGHT (clipped at window edge crop x≈573) and walk left; only A
+  (x0<x1) enters from the left. Engine op decode (`animate Δ(395,5)` then
+  absolute move to (348,17)/(328,16)/(339,29)) does not reproduce observed
+  source geometry; stage→crop affine ≈0.895 scale [INFERENCE], uncalibrated.
+- OP-12 (philned bonus): VISIBLE EFFECT CONFIRMED, not log-only. Three isolated
+  slot-state ticks show full-sprite state swaps on the slot actor (same
+  position): ~tick 741 crocodile eyes open→closed + snout re-angle (f256→f257,
+  grows f257-262); ~tick 1049 yellow weasel actor HORIZONTALLY MIRRORED
+  (faces right→left, f363→f364); ~tick 1299 head-raised→level pose swap
+  (f438→f439). op-12 toggles the slot actor between two sprite states
+  (expression/pose variants; one pair is a facing flip). Tick↔frame pairing
+  linear-map [INFERENCE]; the visible swaps are measured (see
+  jjfood/analysis/philned_op12_pairs.png).
+- Full tables + evidence: golden/macos9/sessions/user-corpus-captures/jjfood/
+  analysis/walk_oracle_results.md (per-frame changed-region bboxes, identities
+  as visual descriptions, scripts under tools/).
+
+## Addendum 2026-10-13 (CorpusLuts lane) — user-corpus caption LUTs: jjfood 25 / philned 37 segments, act-1 + two-line-band findings
+Caption LUTs (durations.json + vm_manifest.tsv) built for the jjfood and philned
+VM golden captures with the proven 005/demo method (wave 13 transfer), data-only
+lane: NO Rust touched, NO renders/metrics (gate wave runs those after the
+walk/op-12 ports land). Files:
+golden/macos9/sessions/user-corpus-captures/{jjfood,philned}/{durations.json,
+vm_manifest.tsv}. Segments sorted DESCENDING start, playback_start_s 0, ±0.5 s
+granularity; manifests headerless `<path>\t<tick>` relative to the TSV dir,
+ticks = round((epoch − click)·30), pre-click rows excluded.
+- jjfood: 443 frames @2fps (per-frame epochs in frames/timestamps.tsv; click
+  1791871916.760363, f9 → tick 0). 47 page runs (XOR-flip > 0.45) → 25 segments
+  = the 25 parse speech paras 1:1 IN ORDER (vision-transcribed every page;
+  typos preserved: "speciality", "Alimentary", "appeteat"). 22.5–186.5 s.
+  Zero line-2 ink anywhere; its 4 `\r` paras chop into sequential single-line
+  pages. Op-8 title "J.J. Oxnard, Food Inspector" never shows on stage (open
+  flag 0). Interior band blanks absorbed by segment windows: seqs 156, 220–226,
+  331–335, 370–373+378–380. Manifest 435 rows `frames/f%05d.jpg` f9..f443,
+  ticks 0..6501 (real timestamp jitter: 6 then 12–18).
+- philned: 515 frames at capture root, NO timestamps file — epochs modeled as
+  capture start 1791871332.300 + (k−1)·0.5 s (reproduces logged play end
+  1589.318 at f515 = 1589.300); click 1791871336.6185532, first kept frame f10
+  → tick 5, exact 15-tick stride, 506 rows `f%05d.jpg` f10..f515 (ticks
+  5..7580). 55 detected page runs + 4 sub-threshold short captions (below the
+  >60 px law; >30 px supplemental scan) = 59 pages → 37 segments = ALL 37 act-0
+  parse paras 1:1 IN ORDER (typos preserved: "privleges", "lazer", "Smokin").
+  10.0–222.5 s.
+- FINDING (two-line band): philned line-2 slot rows 419..431 used by exactly 2
+  pages — f266–273 "Oh no, I fell asleep." + "Where's Ned?" and f411–419
+  "I've been beamed over to escort you" + "back for a heroes welcome." — both
+  `\r`-paras shown ON ONE PAGE. jjfood instead chops `\r` paras into sequential
+  single-line pages; both laws now evidenced.
+- FINDING (both alternatives display): after the Snootian "landing privleges?"
+  prompt, "Yes." f203–204 (47 px) AND "No." f205–206 (45 px) display
+  back-to-back (XOR 1.36 = distinct texts), 1.0 s each; also "Lab." f38–39
+  (56 px) and "Ok." f319–320 (47 px). Stray 21 px "p" at f10 = click transient.
+- FINDING (act-1 non-display): philned parse records 37–39 (act-1 loop) are
+  NEVER band-displayed — band fully blank ~f455 → natural end 253.0 s (last
+  motion ~f474; 40-identical-frames end law; no THE END on stage in either
+  play). 37 of 40 paras bind; no segments fabricated (same convention as 005's
+  THE END exclusion).
+- philned op-8 title "Phil and Ned's Excellent Space Adventure" displays ON
+  STAGE from play start (open flag 1, confirmed f12–f28) — excluded per title
+  law. Geometry both boots identical to demo/005 (border 60/547, 310/961; port
+  lines 104/355, 385/886; ink rows 397..409; philned line-2 rows 419..431).
+Build inputs (masks, page lists, montages) in /tmp/lutwork, kept out of the
+repo. Validation: JSON parses, starts strictly descending, dur == end − start,
+25/37 segments, manifest row counts 435/506, philned stride exactly 15.
+
+## Addendum 2026-10-13 (WalkStepper lane) — walk-stepper PORTED (rows 52/64): cadence law + op-list runner + charge law; jjfood oracle verified in-render
+PORT: `recomp/crates/hwh-logic/src/walk.rs` (new, pure): `WalkJob` = the 1178:0624 stepper — N=trunc(√(dx²+dy²)/speed) f64 sqrt/div/trunc (1000:0ce7 x87 chop), per-step x_i=x0+(x1−x0)·i/N 16-bit imul/idiv C-trunc-toward-zero, i=1..=N INCLUSIVE, ONE step/engine-tick, step N lands exactly on the target, completion at i=N (api+0x2c); ctor fields 10a8:025c (+0x11 cel selector, +0x17 cursor, +0x1b..+0x21 endpoints, +0x23 dist, +0x2b speed=8, +0x2d N); `OpList` = the 1178:03c8 runner — records {dword,tag@+4,param@+6} stride 8, dispatch {0420,0484,04ad,04b3,04d8}, tag0=SetCel api+0x0c(elem,param+(selector?0xfa:0)) (250=walk-pose block), tag3=wait api+0x24(−param), tag2=HALT, tag4=stop-walk. 8 tests: the demo 15-step table pinned tick-exact, jjfood first-step (−39,22) from (−47,22) Δ(395,−5) N=49, trunc-toward-zero both signs, corpus cadences, op-list cel-bias/halt. `jobs.rs`: kind_body Walk/WalkTo extends the 1536-family Move/Action opening with `JobEffect::ArmWalk{speed}` (jump-table rows 0x0f/0x10 → the same 1110:1806 body — the build EXTENDS it via 134c → vtable+0x64). `anim.rs`: `burst_walk` = the VM-consumer law (op-6 abspos appends per step, wait −1 defers one tick/pass at ANY timescale → ONE step/engine-tick; completion clears records) + 2 tests. play_hhi: `WalkDriver` (arm/retarget/step/trace → walk_trace.tsv), op-15 walk-by + op-3 walk-to/pin-retarget dispatch, `advance_capped` drains one step/tick onto the actors; 3 tests.
+THE CHARGE LAW (census-proven, resolves the collapse-vs-spread split): a walk collapses to the instant move iff N ≤ the dispatch pass's speech charge (the engine's catch-up burst drains the whole cadence inside the arming pass = the frozen instant behavior); else spreads ONE step/tick. Golden path charge = the para's bound golden speech span; fallback heuristic = (500+55·words, floor 900, cap 12000) ms→ticks when the para speaks, 0 when textless. Census: bioclass N=11, demo N=15, Billie N=10, JJ N=8 ≤ charges 27-82 → collapse → the frozen gates must stay byte-identical; jjfood textless walk cues floor at 27 < N=49/37/31 → spread = exactly the golden walk events, and the same law PREDICTS zero walk events for bioclass/demo/Billie/JJ.
+JJFOOD ORACLE (render target/walk-verify, --fps 30, walk_trace.tsv): A char10 arm@193 op-15 (−300,8)→(95,3) N=49 immediately pin-retargeted to (348,17) N=81 → 81 ticks; OUT (348,17)→(−45,35) N=49; C+D char6 (−300,8)→(328,16) N=78 then (328,16)→(25,13) N=37 with the golden's ~12s mid-walk speech hold falling between completion@524 and re-arm@604; F+E char3 (−300,8)→(339,29) N=79 then (339,29)→(85,19) N=31, step 31/31 lands exactly (85,19); Billie/JJ walk-to pins collapse (N=10/8 ≤ 27) = no golden events ✓. Frame evidence: stage-port pixel scan marches continuously — A rightward (122,274)→(202,437)→(275,429)→(355,509)→(436,541) per 10-frame windows, OUT/D/E leftward the same, settled spans show None (no motion), zero snaps anywhere = the WalkOracle law (multi-tick interpolation) reproduced in-render. REMAINING DIVERGENCE (cast-staging, NOT the stepper — resolves WalkOracle's decode-side divergence flag): the headless cast convention stages slots at x=−300 offstage-LEFT, so op-15 Δ(+395,−5) walk-INs enter from the left; the VM capture shows C+D/F+E entering offstage-RIGHT (its staging differed). Direction/interpolation/landing laws are op-exact; entry geometry is the cast lane's surface.
+GATES (lane scope per CEO arbitration): hwh-logic 70/0, hwh-host lib 104/0 (incl. burst_walk ×2), play_hhi 20/0 (incl. charge-census + WalkDriver ×3); cargo test --workspace 292/0 on the merged wave tree (Op12Facing run). BYTE-IDENTITY RUNS (both lanes measured independently, same numbers): bioclass frozen procedure → goldendiff --start 396 --crop-golden 16,48,1296,964 = PERFRAME BYTE-IDENTICAL vs golden/baselines/bioclass.perframe.txt (1689 pairs, mean 7.9396) — the walk port does not move a bioclass pixel; demo --vm-manifest (crop 316,84,957,539) mean 5.1766/median 4.77, 179/181 <20 vs the frozen 5.4161 — DEMO DELTA ATTRIBUTED TO Op12Facing's facing laws, NOT the walk lane: the demo walk_trace has exactly 2 rows (tick 3675: animate N=30 + move_to N=35, both COLLAPSED under charge 90 = the byte-same legacy instant apply), walks.tick is an empty no-op every other tick, so the walk lane is structurally frame-neutral wherever every walk collapses; the divergent windows (2865-2880, 3242-3780 arcade/school) are the op-12/1c97 surface. Closing gate should re-baseline demo per the wave-12 precedent (law-backed metric improvement). Files: walk.rs, jobs.rs, anim.rs, play_hhi.rs, lib.rs, PROGRESS rows 52/64; baselines/docs untouched.
+## 2026-10-13 (ultrawork wave 13, lane Op12Facing) — op-12 slot-state talk swap; 1c97 per-instance facing PORTED; pose_list_family (13,1)
+
+- LAW 1 — OP-12 SLOT-STATE (WalkOracle VM-measured, corpus {1,2} only): the
+  two-state toggle swaps the slot actor between its talk-frame and idle-frame
+  art THROUGH the existing select_actor_art talk path — the engine's
+  0698/0758 talk-overlay id swap (show = SetImage id 1 ×3 + 049a, token+0x3e
+  latch; hide = 0x3bb/3bc/3bd + 04f4) IS the talk/idle art pair; nothing new
+  to decode. VM: crocodile eyes f256→f262 (~741), weasel HORIZONTAL MIRROR
+  f363→f364 (~1049 — the mirrored talk twin), head-raise f438→f439 (~1299).
+  Port: `StageActor.slot_talk` level latch (`slot_state(slot,2)` = on,
+  anything else = off); `select_actor_art` treats `speaking || slot_talk` as
+  talking (family via talk; the mirror term gains slot_talk too — the weasel
+  mirror swap proves talk art = the pre-mirrored twin). Log line kept.
+  Tests: `slot_state_two_swaps_talk_frame_one_restores_idle` (real sprites:
+  15102 idle → 152-family talk → back), `slot_state_targets_only_the_named_slot`.
+- LAW 2 — PER-INSTANCE INITIAL FACING (1170:1c97 membership, main16_raw.c:33261
+  play-open `0563(token, 1c97)` off the opening token's +0x54 list): now
+  PORTED — row-36 wave-11 "not ported" standing closes. `StageActor.
+  mirror_init` (default TRUE = the mirrored idle twin, the corpus-constant
+  projection); op-8 `opening_place` sets in-list slots facing-right (1c97
+  true → 0563 param 0 → +0x10 idle twin); op-18 `shot()` restage re-applies
+  the membership (`in-list → right, out-list → mirrored initial`) EXCEPT the
+  play's FIRST staging (`Player.opening_staged` latch — v110 plays stage via
+  their pre-Speak shot with no opening token, so it must not rewrite facing;
+  bioclass's tick-0 `[10,6,5]` shot leaves Susan 326,30 = 15152 and Gary
+  -102 = 16152). Measured: demo Gary draws 16102 from the first restage
+  listing him (feat-14@1712, school@2192 — every measured Gary window is
+  post-1712; 315-885 he is speaking so pixels unchanged; f00114 G.02 NCC
+  ≈ 0.62 vs G.52 ≈ 0.06, tools/l2_cel_timeline.py), Matt re-takes 13152 at
+  the school shot `[6]`; opening placements verified in renders (philned
+  `[4,1]`, jjfood `[8,7]` — both match the decoded op-8 lists). Rejected:
+  op-8-only (v110 has no op-8), shot-membership at play-open (bioclass
+  Susan/Stella break), speech flip-back as sole facing change (breaks
+  bioclass post-speech frames), x≥0 on-stage filter (decomp 1c97 has none).
+  Tests: `first_shot_stages_without_a_facing_rewrite`,
+  `restage_facing_follows_the_placement_membership`,
+  `opening_place_membership_faces_right`.
+- LAW 3 — POSE_LIST_FAMILY (13,1)→Some(2): Matt `<< 4 3 1 >>` → 13252
+  turn-away during the face-1 span (VM: M.52 NCC ≈ 0.80-0.81 vs M.02 ≈ 0.30,
+  school 3660-4830); state_ops table now six measured pairs; asserted in
+  tests/player_art.rs.
+- GATES: cargo test --workspace 0 failed (hwh-host lib 104/0 incl. 5 new;
+  player_art 13/0 incl. the (13,1) assert; hwh-logic 70/0; play_hhi bins
+  20/0). Bioclass FROZEN procedure (baseline.sh flags, no clamp) renders
+  1689 frames → goldendiff --start 396 --crop-golden 16,48,1296,964:
+  PERFRAME BYTE-IDENTICAL vs golden/baselines/bioclass.perframe.txt (1689
+  pairs, mean 7.9396). Demo frozen invocation (--capture-start-frame 0
+  --render-clamp-tick 8490) → goldendiff --vm-manifest demo-vm-capture/
+  vm_manifest.tsv --crop-golden 316,84,957,539: mean 5.18, median 4.77,
+  179/181 pairs <20 — beats the 5.2629 target (and the 5.4161 frozen
+  record); ATTRIBUTION (corrected post-gate): the demo delta is THIS
+  lane's alone — WalkStepper proved walk-neutrality in demo
+  (walk_trace.tsv: 2 collapsed rows @tick 3675, N=30/N=35 under charge
+  90 = the legacy apply_action path; walks.tick() empty every other
+  tick) and an independent binary without my trait impls reproduced
+  bioclass 7.9396 byte-identical + demo 5.1766 — identical to the
+  full-tree numbers. The pre-my-delta A/B was impossible directly (my
+  trait impls are required by the uncommitted dispatcher; no pre-session
+  snapshot exists), so the no-trait binary is the control. Corpus
+  renders: philned 1689f
+  + jjfood 933f complete; slot-state ops fire end-to-end (states {1,2});
+  op-12 art swap itself is pinned by the sprite-level unit test.
+- FILES: hwh-host/src/player.rs (slot_talk/mirror_init/opening_staged +
+  shot/opening_place/slot_state laws + 5 tests), hwh-logic/src/state_ops.rs
+  ((13,1) pair), tests/player_{art,moves,shot}.rs (literal fields + pose
+  assert), hwh-app/src/bin/play_hhi.rs (cast literal ONLY: two new field
+  inits — shared-file touch with the walk lane, duplicate-init race
+  resolved in favor of `mirror_init: true`), PROGRESS rows 35/36 notes +
+  this addendum. Renders under target/op12-* (gitignored scratch).
+
+## Session addendum 2026-10-13 (agent MissingScene) — missing-scene placeholder fill law
+
+- LAW (op-18 absent-SCNE, feature ≠ 68): when a shot's feature addresses a
+  SCNE record ABSENT from the RF corpus, the VM does NOT clear the stage —
+  it shows a FLAT PLACEHOLDER FILL across the port for as long as the
+  stage-set stands. Decode: stage-set FUN_10f0_04c1 (main16_raw.c:18484-
+  18494) acquires SCNE + Im08(scene*10); the loader miss path (LoadSpritePtr
+  FUN_10f0_1ca9, hh16_raw.c:32228-32270) zeroes the cache record
+  (+0x40/+0xc/+0x10/+0x50) and posts `sprite id %d, hd ResError on load`
+  with NO fallback sprite — the fill is the engine's port well showing
+  through the failed draw. Measured on the 005 VM capture (feature 67 →
+  absent SCNE 91, ticks 2781..3921): one flat color, dominant-bucket mean
+  **(113.0,111.0,111.0)** (80-91% of port pixels; remainder = the 1 placed
+  actor + h264 ringing) through the frozen sips BMP chain → nearest
+  realized palette entry **127 = (111,110,113)**, Manhattan d=5 (runner-up
+  123 at d=20). Note: the earlier GapAudit figure ≈(145,145,145) is NOT
+  reproducible through the metric chain — superseded by the direct read.
+- DISCRIMINATOR = `feature == 68`, NOT the field count: the VM renders
+  BLACK for every 68 token (005 ticks 0/1845/2430 fire 68 WITH 1 placed and
+  the port sits at the metric floor; demo 3135..3227 black) because SCNE 92
+  never exists by design. Any OTHER feature with no SCNE record is a load
+  failure → placeholder fill (005 feature 67 → SCNE 91; no SCNE 91/92 or
+  Im08 91x/92x in MAIN.RF).
+- IMPL: `hwh-host/src/player.rs` — new fields `stage_fill: Option<u8>` +
+  `missing_fill_idx: u8` (palette-argmin computed in `new`); `shot()`
+  absent-SCNE arm keeps the 5 field clears and sets `stage_fill` =
+  None for 68 (log "stage cleared") / Some(missing_fill_idx) otherwise
+  (log "filled (missing backdrop)"); present-SCNE path disarms via
+  `set_bg_id`; `render()` fills the port rect `SCENE_CLIP` (69,21,571,273)
+  with the index right after the black canvas fill — actors composite over
+  it, chrome band repaints rows 270-272 after the flatten. play_snd
+  absent-family branch untouched.
+- 005 A/B (frozen wave-13 flags, in-place re-render 4200 frames / 157
+  events / 25 speak bound; goldendiff --vm-manifest, crop 316,84,957,539):
+  **pairs 281, mean 20.0613 → 8.5942**, median 10.21 → 8.69, <20: 198/281 →
+  273/281, skipped 72. Windows: 0-91 s 10.23 → 10.20 (floor unchanged);
+  gray window ticks 2745..3929 **46.76 → 6.05** (stable part 2781..3929:
+  47.69 → 4.97); fire-lag transient 2745..2780 10.84 → 47.63 (n=2 — the
+  pre-existing 1-3 s speech-LUT fire-ahead residual; the old black
+  happened to diff less against the not-yet-cut VM scene than gray does);
+  131-140 s tail 3.58 → 3.58. Rendered port verified: dominant palette
+  index 127 = (111,110,113) at 80%+ of port samples mid-window.
+- GATES: cargo test --workspace 0 failed (22 test binaries). Bioclass
+  frozen procedure: 1689 frames **byte-identical** (cmp per file + md5
+  aggregate e922a627…) vs target/gd-render-bioclass, and frozen goldendiff
+  (--start 396 --crop-golden 16,48,1296,964) PERFRAME BYTE-IDENTICAL vs
+  golden/baselines/bioclass.perframe.txt (sha 441a7b79… unchanged, mean
+  7.94). Demo frozen invocation (--capture-start-frame 0
+  --render-clamp-tick 8490): events.jsonl identical (0 "filled" events —
+  the law never fires in demo; 68-clear @3135 unchanged) and goldendiff
+  --vm-manifest PERFRAME BYTE-IDENTICAL vs golden/baselines/demo.perframe.txt
+  (sha 26a32092… unchanged; mean 5.18/median 4.77 = the accepted 5.1766
+  state). The byte diff of my scratch demo render vs the STALE
+  recomp-demo-hhi-lut dir (frames ≥2866) is other lanes' accepted
+  facing/walk deltas, not this change — the entire 68-clear window
+  3135..3240 is byte-identical to that dir.
+- FILES: recomp/crates/hwh-host/src/player.rs (stage-fill region only:
+  2 fields + new() init + set_bg_id disarm + shot() 68-discrimination +
+  render() port fill), golden/macos9/sessions/user-corpus-captures/005-lut/
+  (in-place re-render: frames/, events.jsonl, meta.toml, audio.wav,
+  005.perframe.txt), this addendum. Baselines untouched (shas above).
+
+## Session addendum 2026-10-13 (agent FadeRamp) — philned fade-ramp measurement: NO visible fades; FADE_RAMP_TICKS stays 15 as policy
+
+- PREMISE CHECKED: the philned golden capture (515 frames @2fps,
+  click epoch in play_click.tsv) was expected to contain the real op-14
+  fades as luma ramps at the model fire ticks (3480/3960, 7227/7281,
+  8467/8521 under LUT timing; philned.hhi has exactly 3 × `<< 14 1 0 >>`
+  + 3 × `<< 14 1 1 >>`).
+- MEASURED (three independent passes over all 515 frames + visual
+  contact strips): the capture contains NO fade events anywhere in its
+  253 s. Scene-port mean luma (crop 386,106,886,355) stays 80.22..88.61
+  through the whole play body (near-black only pre-click f10/f11 =
+  3.05); window mean luma (crop 316,84,957,539) stays 42.36..45.95 with
+  the only >8 jump at the pre-play open (f9→f10, f11→f12); the
+  |Δgray|>30 consecutive-diff census yields 50 pairs >500 px, all
+  caption flips/pose swaps/the wave-15 walk, no luma-collapse run. Fire
+  neighborhoods are flat: out 3480 → f239–f243 port 83.15→80.36 (caption
+  flip), in 3960 → f271–f275 80.48→83.34, fires 7227/7281 → f489–f497
+  constant 86.74 (post-play 40-identical tail; real last motion ~f474 ≈
+  tick 6975), pair 3 beyond capture end (last manifest tick 7580).
+  Model-vs-golden contrast at the same ticks: render ramps 15.04 →
+  9.84 → 4.67 → 0.00 (16 s black hold 3495–3959) → 4.72 → 9.92 → 15.17;
+  golden flat 42.4–45.2. The modeled holds (480/54/54 ticks) are
+  refuted as real-time behavior — lit cockpit and the f266–f273
+  "fell asleep" caption run straight through the modeled 16 s black.
+- LAW: the ramp span is UNMEASURABLE from this capture — any real
+  transition completes inside one 0.5 s sample stride. FADE_RAMP_TICKS
+  keeps its value 15 (policy, not a measured law); the const comment in
+  play_hhi.rs now cites this measurement (comment-only change).
+- RE-METRIC: landed-tree philned render is byte-identical to
+  recomp/target/philned-lut (frames/events/meta/audio/walk trace; md5
+  aggregate bbbf89ff…); goldendiff --vm-manifest reproduction is
+  BYTE-IDENTICAL to user-corpus-captures/philned/philned.perframe.txt
+  (pairs 506, mean 35.6875, median 35.07, skipped 0). Fade-window
+  means: pair 1 33 rows mean 41.88 (hold 31 rows 42.31), pair 2 5 rows
+  40.96, pair 3 0 rows — 38/506 rows ≈ +0.45 on the global mean; the
+  hold spacing carries the damage, the 15-tick ramp is second-order.
+- DEAD-CODE DRY RUNS: zero op-14 in demo.hhi/bioclass.hhi → fires
+  empty → fade pass skipped by construction. Bioclass frozen procedure
+  (render 1689 frames + goldendiff --start 396 --crop-golden
+  16,48,1296,964): PERFRAME BYTE-IDENTICAL vs golden/baselines/
+  bioclass.perframe.txt (7.9396 @1689) with the rebuilt binary. Demo:
+  pre/post-comment binaries render byte-identical frames (md5 aggregate
+  df329b15… both); the scratch render vs the STALE recomp-demo-hhi-lut
+  dir differs on other lanes' accepted facing/walk deltas (demo metric
+  on the current tree: 31.5407 @181 pairs vs the stored 37.5645 @180 —
+  sibling improvement, baselines not this lane's to touch).
+- GATES: cargo test --workspace 0 failed (301 passed, 14 non-empty
+  test binaries).
+- FILES: recomp/crates/hwh-app/src/bin/play_hhi.rs (FADE_RAMP_TICKS
+  doc comment only — value unchanged), recomp/docs/golden-capture.md
+  (§8 wave-17 subsection), this addendum. Analysis artifacts in
+  /tmp/phil-fade-ab/ (luma profiles, diff census, contact strips,
+  before/after renders, perframe reproductions).
+
+## Session addendum 2026-10-13 (agent FireLag) — 005 op-fire LAW: ops fire at the FOLLOWING para's speech start; LUT ends extended → fire-lag transient collapsed, mean 8.5942 → 7.7082
+
+- LAW (measured at 30 fps over all 361 VM frames; probe
+  `tools/005_firelag_probe.py`, table `recomp/target/005-firelag/probe.txt`):
+  the five 005 op-firing LUT window ends EQUAL the VM caption clears
+  ((576,591], (1836,1851], (2421,2436], (2736,2751], (3921,3936] ticks), but
+  the VM's stage ops fire at the FOLLOWING para's speech start (next ink
+  onset ≤1 sample later), so the fire lead = the inter-window blank and is
+  VARIABLE per boundary (VM cuts at (651,666], (1851,1866], (2436,2451]
+  invisible actor-on-black, (2766,2781], (3921,3936]). The one-constant-lead
+  hypothesis (+45..90) is REFUTED; fire 5's lead ≈0 because its windows are
+  contiguous.
+- DATA (only LUT edit, golden/macos9/sessions/user-corpus-captures/005-lut/
+  durations.json): the four op-firing window ends extended into their
+  measured cut windows, 0.5 s grid: 19.5→22.0, 61.5→62.0, 81.0→81.5,
+  91.5→92.5; all starts kept (caption truth); fire-5 window 124.5–131.0
+  untouched; law note appended (incl. the 2796 sub-threshold para-15 typing
+  blip, onset 94.0 kept).
+- METRIC (scratch recomp/target/005-firelag/, frozen wave-13 flags; baseline
+  control perframe BYTE-IDENTICAL vs frozen 005-lut/005.perframe.txt): mean
+  MAE **8.5942 → 7.7082** (281 pairs; sum 2414.97 → 2166.00). All 8 former
+  ≥20 rows floored: 2751/2766 47.63→6.61, 1851 38.51→9.71, 591–651 ~37→~8.9;
+  <20 coverage 273/281 → **281/281**. Only measurable cost: 2436 5.60→8.64
+  (para-10 extended caption band overlap, accepted).
+- FILES: golden/macos9/sessions/user-corpus-captures/005-lut/durations.json
+  (4 ends + law note), tools/005_firelag_probe.py,
+  recomp/docs/golden-capture.md (wave-18 section), this addendum. Scratch
+  renders/metrics in recomp/target/005-firelag/. No Rust touched; bioclass
+  and demo baselines untouched.
+
+## Addendum 2026-10-13 (WalkGeom lane) — walk direction/source law: entry anchor + staged+Δ target
+
+- THE DIVERGENCE: jjfood's VM walk-INS #1/#2/#3 (slots 10/6/3) all carry op-15
+  Δ(+395,·) yet #1 ENTERS offstage-LEFT walking RIGHT (−47→348) while #2/#3
+  enter OFFSTAGE-RIGHT walking LEFT (723→328, 734→339); our render staged
+  everyone at x=−300 and entered left. B (Lucille→−45 walk-OUT) leftward.
+- LAW 1 — TARGET = staged + (dx,dy): the op-15 record's Δ is NOT from-cur-pos;
+  the recorder stores the STAGED→PIN delta. Recorder chain: FUN_1148_27d6 gate
+  FUN_1148_133e → anchor calculators FUN_1120_152a (kind 0: base − origin +
+  find(id)->+0x42 @155c/1573) / FUN_1120_1472 (kind≠0: +0x3e @14a4) →
+  FUN_1000_402a long → job {…, farptr(anchor result), …} → FUN_10a8_081e
+  (decomp hh16_raw.c:25801-25960, job+0x48 wired @25911). Arithmetic-exact on
+  all 4 corpus walk-ins: −47+395=348 (Lucille), −67+395=328 (Chuck),
+  −56+395=339 (Tiffanie), −262+395=133 (Charlotte, philned); y-law: player
+  a.y −= dy (22−5=17, 21−5=16, 34−5=29 = the oracle pins).
+- LAW 2 — START = per-actor offstage ENTRY anchor: op-15 parses
+  side=(op==1)→0 (token ctor 10a8:0740 @07da); run executor 10a8:0556 walks a
+  VISIBLE thing from its current pos (@057f-058b) else takes the group entry
+  getter — 1058:0500 returns group +0x12 (default entry x) UNCONDITIONALLY for
+  side 0 (@0528; the +0x14 left/right selector 1058:046c @04aa-04b3 serves
+  op-1 enter only). Corpus entries: 10→−47 (measured cast default), 6→723,
+  3→734, 5→528 (pin+395; philned bbox ≈523-573). Right-side trio satisfies
+  entry = 790 − |staged_x| [INFERENCE] — Lucille (staged −47, mirrored-left
+  entry) breaks the mirror, so values are frozen per-actor DATA, not a formula
+  (no VM cast-table loader recovered; corpus_staged_pos/corpus_entry_x in
+  walk.rs are corpus-frozen constants). N law unchanged: N=trunc(|Δ|/8)=49 for
+  all walk-ins from either side (1178:0624 @0695-0705).
+- LAW 3 — op-3 pin RETARGETS FROM THE JOB: the same-pass op-15→op-3 pair arms
+  the pin walk from the walk JOB's current interpolated position
+  (WalkDriver::current_pos), not the stale actor pos — the pair renders as ONE
+  entry→pin walk N=49 (the oracle's single continuous march per walk-in).
+- IMPL (lane files): hwh-logic/src/walk.rs — module doc anchor-law section,
+  corpus_entry_x/corpus_staged_pos (+ tests op15_entry_anchor_law_walk_ins,
+  op3_walk_out_keeps_from_current_pos: (348,17)→(−45,35) N=49); play_hhi.rs
+  WalkDriver — current_pos(), apply_animate staged/entry law, apply_move_to
+  job-pos retarget. Unlisted slots fall back to cur pos = frozen behavior.
+- jjfood VERIFICATION (walk_trace.tsv): arm rows 193:(−47,22)→(348,17) N=49
+  RIGHT + identical pin-retarget; 391:(348,17)→(−45,35) N=49 walk-OUT;
+  446:(723,21)→(328,16) N=49 LEFT; 604:(328,16)→(25,13) N=37;
+  631:(734,34)→(339,29) N=49 LEFT; 789:(339,29)→(85,19) N=31 — directions and
+  N match WalkOracle A (f19-22), C+D (f112-170), F+E (f243-261) exactly.
+- GATES: cargo test -p hwh-logic 72/0, -p hwh-app (play_hhi) 20/0, workspace
+  0 failed; bioclass frozen procedure byte-identical vs
+  golden/baselines/bioclass.perframe.txt (7.9396 @1689); demo --vm-manifest
+  mean 5.1766 @181 pairs (both walk lanes frame-neutral there: demo/bioclass
+  walk paras collapse under charge).
+- [INFERENCE] notes: entry_y = staged_y (VM group +0xa; matches oracle parks);
+  the ambiguous 10a8:05f3-05fa `src.x ← job+0x48` line is NOT load-bearing
+  (target-side excluded by measurement); B walker identity = dog/JJ (golden
+  crop·1.117 affine); recorder text 11c0:1b48/1b63 via 10a8:0320 is replay
+  TEXT only. Files: recomp/crates/hwh-logic/src/walk.rs,
+  recomp/crates/hwh-app/src/bin/play_hhi.rs (WalkDriver region only), this
+  addendum + rows 52/64 notes. Scratch renders /tmp/{bio4,demo4,jjfood_walkgeom}.
+
+## Session addendum 2026-10-13 (agent CertRefresh) — para-15 onset re-measurement: onset 94.0 CONFIRMED (93.5 refuted), no data change; current-tree 005 re-metric 7.7082 → 7.6929
+
+- VERDICT (supplemental >30 px scan law per the philned wave-16 sub-threshold
+  rule; band rows 394..412 × cols 330..950, ink (213,216,148) max-channel
+  dist < 45, manifest grid): the 46 px blip at VM sample 2796 (93.2 s) is an
+  ISOLATED 1-SAMPLE FLICKER, not a typing ramp — band ink 0 px at 2781
+  (92.7 s), 46 px at 2796, 0 px at 2811 (93.7 s), full 251 px at 2826
+  (94.2 s); the blip's ink occupies band cols 626..644 vs the caption's
+  581..684 with only 8/46 shared px — it is not the caption's leading edge.
+  Onset 93.5 REFUTED by its own grid sample (0 px); onset 94.0 CONFIRMED;
+  durations.json SEGMENTS UNCHANGED (resolution note appended to the LUT
+  notes only; the FireLag note's "typing may begin ~93.0 s" reading is
+  superseded by this measurement).
+- CONTROL RE-METRIC (owned lane item; current tree incl. MissingScene +
+  FireLag + sibling ports; frozen wave-13 flags; scratch
+  recomp/target/005-para15/): play_hhi 4200 frames / 157 events / 25 speak
+  bound 0 unbound (byte-faithful wave-13 shape); goldendiff --vm-manifest
+  crop 316,84,957,539: **281 pairs, mean 7.7082 → 7.6929**, median 8.64,
+  <20: 281/281, skipped 72 (static tail, unchanged). Drift vs the FireLag
+  refined perframe: 4 rows only — 3366 4.86→2.88, 3381 4.85→2.88,
+  3396 3.80→2.80, 3411 4.32→4.97 — sibling-lane rows near the 112.2–113.7 s
+  shot boundary; the para-15 band rows (2796..2925) are UNCHANGED, so the
+  verdict above is independent of the drift.
+- GATE: cargo test --workspace 0 failed (294 passed, 13 non-empty binaries).
+  No baselines touched (demo/bioclass untouched; 005-lut/005.perframe.txt
+  frozen control untouched); no Rust touched.
+- FILES: golden/macos9/sessions/user-corpus-captures/005-lut/durations.json
+  (notes append only), recomp/docs/ticket-029-certification.md (§6 corpus
+  refresh: final 005/philned/jjfood numbers, unlock law, MissingScene +
+  FireLag laws, walk-direction law RESOLVED stamp, para-15 verdict,
+  op-14/residual IN-FLIGHT stamps), this addendum. Scratch:
+  recomp/target/005-para15/ (render-current/, current.perframe.txt).
+
+## Session addendum 2026-10-13 (agent Op14Truth) — op-14 redecoded: show/sound-wave host call, not a stage fade; fade rendering removed (log-only), philned 35.6875 → 35.1957
+
+- DECODE (raw NE bytes + capstone 16-bit disasm at file offset 0x1035f ↔
+  1028:155f; string-seg base 0x8c000 verified via 4 string anchors):
+  FUN_1028_155f is ONE api host call — it builds the packet {far-ptr word
+  pair (offset, segment = the caller's args 3/4), dword 'SUND'
+  0x444e5553, dword 'Show' 0x776f6853, word 0} then `les bx,[0x4f0c]` +
+  `lcall es:[bx+0x4fc]` on the api object DAT_11c0_4f0c. The fourccs are
+  IMMEDIATE dwords in the code at file 0x10390, NOT string pointers —
+  Ghidra's "method-name string at 11c0:158e+0x1d" is a dedup garble, and
+  its relocated `lcall`s (FUN_1000_47c9/FUN_1000_4106) are render
+  artifacts; the raw asm is authoritative. The api family proves the
+  semantics: show-open FUN_1028_090a uses api+0x504, show-close
+  FUN_1028_09cb api+0x508; pushed 0x9xx words are error-context code
+  addresses; the error path strings are the driver/KillIO family. →
+  155f is a show/sound-wave ('SUND' inside 'Show') audio-object command;
+  NO palette or framebuffer mutation exists anywhere in segment 1028.
+- 15fe re-confirmed with the dims refutation: +0xa/+0xc is the element
+  container far ptr handed to FUN_10f8_064a (cast-facing reset); the
+  wave-12 FadeOutDims "w/h carrier" was a misread of that pointer pair.
+  Op-14 stays a kind-0xe token parked at scene+0x2c
+  (main16_raw.c:28353-28382); the dir→function mapping (0↔15fe,
+  1↔155f) remains UNDECODED (the drain handler was not found) — the
+  variant names stay hedged.
+- VERDICT: the golden refutation (FadeRamp wave-17) and the decode
+  agree — the philned golden shows ZERO visible stage effect at the
+  op-14 fires (port luma 80.22..88.61 through every fire window, lit
+  cockpit straight through the modeled 16 s black; pairs 2–3 fire after
+  the real play end ~tick 6975), and the decoded target mutates no
+  pixels, so our render's darkening (15-tick ramps + black holds) was a
+  real divergence. FIX = log-only dispatch: play_hhi keeps the decode +
+  the TransitionPlayer call record + IDENTICAL events.jsonl fade lines
+  ("fade-out 1 0"/"fade-in 1 1" at ticks 3480/3960, 7227/7281,
+  8467/8521) and drops the frame-darkening pass entirely;
+  fade_level_at/FadeOutDims/FADE_RAMP_TICKS deleted;
+  TransitionPlayer::{begin,fade_in,fade_out} kept as the call record
+  (fade_out now no-arg).
+- A/B (frozen wave-17 chain; fresh render
+  recomp/target/philned-lut-logonly →
+  recomp/target/philned-logonly.perframe.txt vs stored
+  user-corpus-captures/philned/philned.perframe.txt):
+  **mean 35.6875 → 35.1957 @506, median 35.07 → 35.03, skipped 0**.
+  Render identity: meta.toml/events.jsonl/audio.wav/walk_trace.tsv
+  byte-identical; 630 frames changed, ALL inside the modeled spans
+  (3480..3975 / 7227..7296 / 8467..8536) — zero collateral. Perframe:
+  exactly the 38 window rows changed plus the mean header; every
+  non-window row byte-identical. Fade-window means (manifest rows
+  3485..3965 / 7235..7295; pair 3 has 0 rows): pair 1 33 rows 41.8810 →
+  34.9407 (hold-alone 31 rows 42.3091 → 34.9482), pair 2 5 rows
+  40.9611 → 36.9980 — the window rows collapse into the play's typical
+  row band, as wave-17 predicted (38/506 rows ≈ +0.45 on the mean;
+  measured −0.49).
+- FROZEN A/B GATES: bioclass frozen procedure (baseline.sh flags) →
+  goldendiff --start 396 --crop-golden 16,48,1296,964: PERFRAME
+  BYTE-IDENTICAL vs golden/baselines/bioclass.perframe.txt (7.9396
+  @1689). Demo frozen invocation (--capture-start-frame 0
+  --render-clamp-tick 8490) → goldendiff --vm-manifest
+  demo-vm-capture/vm_manifest.tsv --crop-golden 316,84,957,539: PERFRAME
+  BYTE-IDENTICAL vs golden/baselines/demo.perframe.txt (5.1766 @181,
+  skipped 6). Zero op-14 in both scripts — the deleted pass was dead
+  code there, now proven byte-identical with the rebuilt binary.
+- GATE: cargo test --workspace 0 failed (play_hhi 20 tests incl. the
+  rewritten op14_dispatch_records_call_and_event_log_only through the
+  real Player seam and the trimmed TransitionPlayer schedule test).
+- COORDINATION: ResidualDecomp (wave-15 read-only lane) answered —
+  windows above, render-side-only scope; their `<25 render luma`
+  exclusion must re-run on the NEW render (it finds zero spans there;
+  the old stored perframe remains the wave-12 record). The ticket-029
+  cert doc and progress.html belong to the CertRefresh lane (not
+  touched here).
+- FILES: recomp/crates/hwh-host/src/fade.rs (rewritten: redecoded docs,
+  dims carrier dropped, level law deleted), recomp/crates/hwh-host/src/
+  lib.rs (re-export trimmed), recomp/crates/hwh-app/src/bin/play_hhi.rs
+  (log-only dispatch, frame pass deleted, tests rewritten), rows 71/72
+  notes, this addendum, docs/golden-capture.md §8 wave-19 subsection.
+  Scratch: recomp/target/philned-lut-logonly/ and
+  recomp/target/{philned-logonly,bioclass-logonly,demo-logonly}.perframe.txt.
+
+## Session addendum 2026-10-13 (agent V100Scene) — v100 op-8 opening token WIRED: field A IS the scene's SCNE id (no +24); philned 35.1957 → 9.2232, jjfood 54.7118 → 12.9807; bioclass/demo frozen gates byte-identical
+
+- THE LAW (verified visually + semantically, replacing the wave-12 +24
+  candidate): the op-8 opening token's A field ADDRESSES THE SCNE TABLE
+  DIRECTLY — scene = A, backdrop = Im08 family scene×10 (the same
+  family law as the op-18 cut). The +24 shift is the op-18 FEATURE
+  field's law only. Evidence: (1) NCC sweep of ALL 54 scene-family
+  backdrops (realized-palette Im08 PNGs, luma 0.299/0.587/0.114, VM
+  port crops (386,106)-(886,355) of the 1280×768 desktop captures) —
+  jjfood opening f10-30 → Im08 170 median 0.6674 (runner-up 440:
+  0.2642; the +24 candidate 410 ≈ 0); philned → Im08 110 med
+  0.661-0.82 across ALL 515 frames f12-f512 incl. act loop and op-14
+  fades (candidate 350 ≈ −0.03..0). (2) Scene names match the play
+  titles exactly (SCENES1.RF via tools/scne_decode.py, `sd.read_res(rf,
+  b'SCNE', id)`): SCNE 11 'spaceship' (philned), 17 'cafeteria / at
+  the food counter' (jjfood), 19 'alien world' (hippie), 26 'operating
+  room' (Brndead). The +24 candidates 35 'bathroom'/41 'basketball
+  gym'/43 'dance gym'/50 'music store' (SCENES2.RF) are wrong for all
+  four titles.
+- ACT-1 VERDICT (byte-grounded): philned's Map type-2 slot at raw
+  493..706 is a cast/act TABLE (`<<1401 33 1 1>>` records + `<<1434
+  3959 0 2>>` act pointer + `<<493 208 0 4>>` sentinel), zero
+  executable ops. The whole play (chunk 0, body 1430..12178) carries
+  exactly ONE op-8, ZERO op-18, ZERO op-5 with id ≥ 1500 (the scene-
+  sound ambience law can't fire; all sound ids < 1500) — the act loop
+  repeats the same content from ~@3964 and the opening scene PERSISTS
+  for the entire play. Same profile in jjfood. No scene re-set exists
+  in either play.
+- WIRE (engine order: scene-set → title → placements, the token's
+  field order; title seams unchanged):
+  - recomp/crates/hwh-logic/src/dispatch.rs: trait `fn
+    opening_scene(&mut self, scene_key: i32)` in the v100 group before
+    `opening_place`, full VM-proof doc; MockHost records
+    `opening_scene {key}`.
+  - recomp/crates/hwh-logic/src/dispatcher.rs: HostHooks Opening arm
+    fires `opening_scene(*scene_key)` → `title(*open, title)` →
+    `opening_place`s; test v100_opening_and_slot_state_dispatch now
+    pins calls[0] = `opening_scene 26` for Brndead.
+  - recomp/crates/hwh-host/src/player.rs: `fn opening_scene` mirrors
+    shot()'s SCNE gate: `lib.resource(b"SCNE", scene)` present →
+    `scne_bg_family(scene)` → `set_bg_id(base)` + log; missing-SCNE →
+    shot()'s placeholder fill (unreachable for corpus keys
+    11/17/19/26). No bg_override guard, mirroring shot() (a cut
+    re-sets the same backdrop; pinned renders stay byte-identical —
+    demo's `--bg 600` pin gate proves it). New tests:
+    opening_scene_sets_the_corpus_backdrops (11→110, 17→170, 26→260,
+    19→190 + log assert) and opening_scene_missing_scne_fills_like_
+    a_failed_shot_load.
+  - recomp/crates/hwh-app/src/bin/play_hhi.rs: apply_action Opening
+    arm (PlayerHooks::immediate routes here — single edit point).
+  - recomp/crates/hwh-hhi/src/model.rs + tests/parser.rs: docs updated
+    candidate → verified law.
+- A/B (fresh controls both sides, frozen corpus procedure, --fps 30
+  --capture-start-frame 0 --render-clamp-tick 9182/5595, goldendiff
+  --vm-manifest --crop-golden 316,84,957,539, shared gd-cache; pre =
+  pre-wire binary, post = wired binary; scratch target/scene8/):
+  - philned: mean **35.1957 → 9.2232 @506 pairs**, median 35.03 →
+    8.54, <20: 2/506 → 504/506. Pre control reproduces the wave-19
+    stored perframe (35.1957) exactly. Window split (mean over
+    perframe rows): ticks ≤ 250 (n=17) 33.6196 → 13.5309; ticks > 250
+    (n=489) 35.2505 → 9.0682. The two REGRESSING rows are ticks 5/20
+    (10.82/10.80 → 34.74/34.72) = VM capture frames f2/f4, BEFORE the
+    VM's first painted scene at f12 (the scout's NCC oracle sweep also
+    starts at f12; the LUT lane's contact sheet shows the title ON
+    STAGE from f12): the port stages the scene at tick 0 while the VM
+    capture still shows the pre-play stage. Net cost ≈ +0.09 on the
+    506-row mean; net win ≈ −26 on the other 504.
+  - jjfood: mean **54.7118 → 12.9807 @374 pairs**, median 55.06 →
+    13.35, <20: 0/374 → 374/374. Pre control reproduces the stored
+    54.7118. Window split: ticks ≤ 250 (n=18) 58.9437 → 9.5737; ticks
+    > 250 (n=356) 54.4978 → 13.1483. Improves from tick 0 (open=0, no
+    card): 59.15 → 9.76 at ticks 0..111.
+  - Both plays: the dark-empty-stage residual is GONE (the ResidDecomp
+    finding — no backdrop ever set, port luma R−G −124.5/−69.8,
+    Spearman 0.051 — is closed by the one opening scene-set per play).
+- GATES: cargo test --workspace 294 passed / 0 failed. Bioclass frozen
+  procedure (baseline.sh flags, rebuilt binary) → perframe
+  BYTE-IDENTICAL vs golden/baselines/bioclass.perframe.txt (cmp exit 0;
+  mean 7.9396 @1689). Demo frozen invocation (--capture-start-frame 0
+  --render-clamp-tick 8490, --vm-manifest, --crop-golden
+  316,84,957,539) → perframe BYTE-IDENTICAL vs
+  golden/baselines/demo.perframe.txt (mean 5.1766 @181, skipped 6).
+  Zero op-8 in both scripts — byte-identity by construction, proven
+  with the wired binary.
+- EVENTS: philned `opening scene_key 11: bg Im08 110`, jjfood `opening
+  scene_key 17: bg Im08 170`, both at tick 0 (events.jsonl, post
+  renders).
+- FILES: recomp/crates/hwh-logic/src/{dispatch.rs,dispatcher.rs},
+  recomp/crates/hwh-host/src/player.rs,
+  recomp/crates/hwh-app/src/bin/play_hhi.rs,
+  recomp/crates/hwh-hhi/src/model.rs,
+  recomp/crates/hwh-hhi/tests/parser.rs (doc comment), rows + this
+  addendum. Untouched: fade region, walk driver, text.rs, goldendiff,
+  bioclass baselines, docs/golden-capture.md, original VM sessions.
+  Scratch: recomp/target/scene8/ ({philned,jjfood}-{pre,post} renders +
+  .perframe.txt, bioclass-post/demo-post gates).
+
+## Session addendum 2026-10-13 (agent CertFold) — corpus cert fold + post-V100Scene residual re-decomposition (v2); jjfood 12.9807, philned 9.2232 both decomposed; port realization + act-loop content are the owners
+
+- Cert doc fold (recomp/docs/ticket-029-certification.md): §6 corpus
+  verification restamped FINAL against the scene8 post-renders (005 7.6929
+  @281 281/281; jjfood 12.9807 @374 374/374<20, skipped 61 = render clamp
+  5595 < capture ~6510; philned 9.2232 @506 504/506<20, skipped 0; the two
+  >20 rows are ticks 5/20 @ ~34.7, the VM's pre-play stage vs the render
+  staged at tick 0, net +0.09 on the mean) with all five law paragraphs +
+  the ResidDecomp v2 verdict; header dated gate amendment 265/0 → 294/0
+  (22 suites re-verified, /tmp/hh/certfold_cargo_test.log); §4 Scene +24
+  law scoped to op-18 field0 + new "Opening scene-set law (op-8)" row;
+  "Fades + op-14 wiring" row SUPERSEDED (Op14Truth); op-8/12 row bracket →
+  "wired runtime consumers (V100Scene)" with the 54.7057→12.9807 /
+  35.6875→9.2232 wiring evidence; §5 approximation 1 (FADE_RAMP_TICKS)
+  RETIRED, folklore 8 scoped to op-18 (op-8's A field maps DIRECTLY).
+- Run-delta note: the scene8 scratch perframe headers read 12.9762
+  (jjfood) / 9.2181 (philned) vs the V100Scene-stamped 12.9807 / 9.2232 —
+  a ±0.005 run-noise class on the mean (same class as the 0.0061 delta
+  the wave-13 refresh flagged); the frozen-chain Python replica
+  reproduces the on-disk scene8 perframe rows at delta 0.0000 on all six
+  pinned rows per play, so the delta is render-run noise, never chain
+  drift.
+- ResidDecomp v2 (tools/corpus_residual_decomp2.py — v1 method: chain
+  replication gate → static spans → region split → levers; re-run against
+  the CURRENT post-V100Scene renders recomp/target/scene8/{play}-post +
+  their own perframe; NO fade exclusions since op-14 is log-only; v1
+  dark-stage artifacts untouched):
+  - Metric-space region split (125×250 luma, share of full MAE, ALL
+    rows; static-only in parens): jjfood port 82.6% (82.6%) mean|d|
+    25.40; caption band 5.9% (5.9%) 2.45; top chrome 2.2% 6.02; sides
+    3.7% (L 3.64 / R 4.33); bottom 0.2%. philned port 77.5% (77.0%)
+    16.92; caption band 8.7% (9.0%) 2.58; top chrome 3.0% 5.70; sides
+    5.2% (L 3.56 / R 4.18); bottom 0.2%.
+  - Floor statement: T1 capture self-noise within static spans 1.2982
+    (jjfood, 5800 pairs) / 1.5295 (philned, 12104 pairs); observed
+    recomp-vs-VM static MAE 13.0043 / 9.0883; systematic remainder
+    (render vs span-mean golden) 13.0188 / 9.5937 — the static residual
+    is ~100% systematic. The v1 dark-stage finding ("no backdrop ever
+    set; port luma R−G −124.5/−69.8, Spearman 0.051") is CLOSED: port
+    mean offsets now −4.02 (jjfood) / −7.35 (philned); static row/col
+    profile NCC 0.73–0.94 (statics fit scale 1.00 at the RegLaw offsets).
+  - Lever ranking (residual owner order, both plays):
+    (1) actor/cel REALIZATION inside the correct backdrop — whole-port
+    free-fit gains nothing (jjfood static tick 336: 25.38→25.45; philned
+    tick 170: 27.29→51.52 — no placement offset exists; RegLaw dy==0
+    confirmed); masked actor sweeps gain ≤1.7 MAE, ≤6% of the port band
+    (jjfood static best (−1,0) 24.30→23.54 NCC 0.744→0.747; philned
+    (+2,0) 32.12→30.41 NCC 0.626→0.642; dynamic ticks 0.43–0.58 with
+    best shift (0,0)) plus a port tone component (render −4.0/−7.4 luma;
+    chroma +6.2 greener jjfood / −5.0 less green philned);
+    (2) act-loop CONTENT divergence — the render replays act-1
+    (compile_act re-walk, approximation 17): philned late rows match
+    act-1 content at tick 1475, R-R MAE 7.39 (render self-repeat) vs
+    VM-VM 6.26 (the VM's post-timeskip content genuinely differs), late
+    statics 11.7 vs mid-play 8.3 (+3.4); jjfood: both sides repeat act-1
+    content (R-R 4.16, VM-VM 1.84 at the tick-0 match) — lever small
+    (+2.4 late);
+    (3) captions — placement exact (bbox ≤4 px both plays), ink +27%
+    jjfood / +16% philned = the golden-side chain-luma artifact (wave-11
+    ink law), band share 5.9%/8.7%;
+    (4) OS chrome — top-bar luma offset −7.99 both plays (2.2–3.0%
+    share), sides 2.4–2.8% (chrome realization, out of engine scope);
+    (5) philned pre-play transient — 2 rows @ 34.7 (ticks 5/20), +0.09
+    net on the mean.
+- FILES: tools/corpus_residual_decomp2.py (new v2 driver; imports v1
+  tools/corpus_residual_decomp.py as the method library, overrides
+  renders/perframe/scratch); installed artifacts
+  user-corpus-captures/{jjfood,philned}/analysis/ = corpus_resid2_tick<N>_
+  {heat,side}.png (jjfood 336/2736/3876; philned 170/5840/6170) +
+  {play}_resid2.json + RESID2_SUMMARY.txt; scratch
+  recomp/target/corpus-resid2/ (run logs + JSON). Untouched: Rust source,
+  baselines' perframe files, LUTs, other sessions, capture-dir v1
+  perframe/PNGs, docs/golden-capture.md.
+- GATE: cargo test --workspace exit 0 — 294 passed / 0 failed, 22
+  `test result: ok` lines (/tmp/hh/certfold_cargo_test.log, 2026-10-13).
+
+## Session addendum 2026-10-13 (agent CorpusTone) — corpus port tone/chroma residual DISCRIMINATED: cast-selection content mismatch, palette law CORRECT (no code change)
+
+- Question (CertFold lever 1 residue): is the corpus port tone/chroma component
+  (render −4.0/−7.4 luma; chroma +6.2 greener jjfood / −5.0 less green philned)
+  a per-scene palette, per-play palette, GLOBAL realize difference, or capture-chain tone?
+- ANSWER: none of the four — the residual is CAST/CONTENT MISMATCH. The golden
+  corpus captures played user-selected characters; the recomp plays script
+  defaults. Side-by-side (recomp/target/tone16/sbs_{jjfood_928,philned_680}.png):
+  jjfood golden shows poodle + brown dog at the counter vs recomp two human men;
+  philned golden shows crocodile (red glasses, yellow shirt) + snouted alien vs
+  recomp woman + baby — SAME backdrops, "nearly pixel-for-pixel" per-object match
+  on everything else. Best-shift alignment (0,0) MAE 20.7 vs 27.5 at ±4 px
+  (jjfood static 333) — registration is correct, the pixels genuinely differ.
+- Palette law test (per-SLOT measurement; render PNGs are ctype-3, PLTE index =
+  engine palette slot; golden measured over 3×3-uniform-index port pixels,
+  MINN 200-400, tools/corpus_tone_map.py + corpus_tone_stable.py):
+  - demo (control, same QEMU chain): median |golden − realized| per slot
+    2.6–3.0 across all 3 runs; backdrop slots 23/117/74/210/135/50/89 within ±4.
+  - philned: hull/backdrop slots EXACT — 240 (8,8,8)→(8.0,8.1,8.2) both runs,
+    22 (0,8,8)→(3.6,9.2,8.0), 204 (35,67,57)→(37.6,66.1,52.2), 221, 71, 148
+    within ±6; the wildly-off slots (14/28/10/80/241) sit on the character
+    sprites (golden croc/alien colors vs recomp human colors at the same
+    positions) and vary run-to-run with the content.
+  - jjfood: run 696..1161 median |diff| 3.7 (content agreeing); runs 21/1193
+    medians 17.4/37.9 = cast disagreement; stable-pixel maps
+    (stablemap_*.json) show the same pattern (demo 2.2–4.4 vs jjfood 17–38).
+  - Structural: single clut 999 in ALL RFs (ACTORS1-4/MAIN/UNMAIN, byte-identical
+    ×5; SCENES/ENGINE/HOLLYWD/SOUND have NO clut), startup-only realize
+    (FUN_10f8_05e4, one caller hh16_raw.c:18718) — per-scene/per-play palette
+    REFUTED in the data. Fixture byte-exact vs python realize
+    (tests/fixtures/palette999_realized.bin).
+- Chain tone: bioclass (h264 user recording) carries a CONSTANT port lift
+  +13.18/+9.36/+10.68 (tone_table_bioclass.json, 2930 statics) = capture-chain
+  signature, constant across 1664 ticks. The QEMU corpus plays show NO such
+  global lift on content-agreeing pixels. bioclass's 7.9396 matched DESPITE the
+  lift (its frozen quant8 chain absorbs it).
+- 005 (v110 demo-derivative, corpus chain): planet370 backdrop port_d
+  [+3.04,−1.00,−0.48] (79 statics) — backdrop tone CORRECT; the gray-fill
+  screens carry ±10-15 R-side deviations (fill-screen rendering, not the port
+  backdrop). Consistent with its lowest corpus MAE 7.6929 (no cast mismatch).
+- Root cause mechanism: play scripts carry `Char:` default cast
+  (philned.hhi: `Char: 4 4 Phil`, `Char: 2 2 Sid`, …); the deferred
+  CharacterSelectDlgProc (FUN_1080_08af, ledger row "UI shell deferred") lets
+  the user override; the corpus golden users picked their own cast, the recomp
+  headless path uses script defaults → whole-sprite color/shape differences at
+  cast positions, which integrate into the measured "tone/chroma" offsets
+  (R-dominant jjfood drift = red costume elements; philned G-dominance = the
+  croc/alien palettes). demo/bioclass/005 goldens happened to match defaults.
+- ACTION: NO palette.rs change (bioclass-safe trivially). Corpus metric
+  methodology note: jjfood/philned corpus MAEs (12.9807/9.2232) are cast-locked;
+  to compare render-vs-golden content-fairly, pin the golden cast via a
+  cast-override harness knob (player/cast law lane, FUN_1170_2010 already
+  matched) or mask cast regions; demo/bioclass/005 unaffected.
+- FILES: tools/corpus_tone_table.py (per-play tone_table_<play>.json),
+  corpus_tone_map.py (png_idx slot decoder), corpus_tone_stable.py (new,
+  stable-pixel slot maps), corpus_tone_clut.py (clut inventory + fixture),
+  corpus_tone_discriminate.py (verdict assembler). Artifacts in
+  recomp/target/tone16/: verdict.json, tone_table_{jjfood,demo,philned,005,
+  bioclass}.json, colormap_*.json, stablemap_*.json, sbs_*.png. Rust untouched;
+  baselines/goldendiff/docs/golden-capture.md untouched; cargo test not run
+  (no Rust change in this lane).
+
+
+## Session addendum 2026-10-13 (agent ActLoopLaw) — act-loop law REDECODED: ONE act per play (FIRST type-2 Map slot, span as written); philned 9.2181 → 9.0991 @506, tail static; bioclass/demo/jjfood perframe BYTE-IDENTICAL
+
+- THE ACT LAW (byte-verified all corpus plays + VM-oracle proven, replacing
+  the "one act per type-2 slot in Map-section order + dispatch_end stretch"
+  law): the engine plays exactly ONE act — the FIRST type-2 slot in the flat
+  Map slot list, region = (offset, offset+length) EXACTLY as written. Later
+  Map sections and appended chunk copies hold stale EDITOR indexes naming
+  OLDER story versions; the VM captures prove none of that ever plays:
+  philned Map A `<<1434 3959 0 2>>` → [1434,5393) is the whole play (capture
+  pixel-static from 222.5s, tail MAE 0.0 f456..f514; Map B's backward slot
+  `<<493 706 0 2>>` = Map A's own line, an older draft, and the appended
+  story copies at [5393,12192) never show); bioclass Map#1 `<<3524 2730 0 2>>`
+  → [3524,6254) (Map#2's backward slot `<<566 2721 0 2>>` = the older story
+  version riding Map line 1 — the old "verse-repeat act" — never plays and
+  was never VM-observed); demo `<<551 2496 0 2>>` → [551,3047) and jjfood
+  `<<499 3374 0 2>>` → [499,3873): single slots, regions IDENTICAL under
+  both laws. The old philned act-0 [1434,12192) stretched by dispatch_end
+  across three appended story copies: 124 paras, paras 46-124 unbound
+  heuristic-holds burning ticks 6675→9182 with duplicate state ops; old
+  act-1 [493,1199) replayed the draft mini-scene at ticks 9078-9182 where
+  the VM is idle static. The philned slot length 3959 is NOT stale — it
+  cuts the story EXACTLY where the VM story ends (final `<< 1 1 2 >>` cue
+  inside; the trailing ", doofus." fragment beyond 5393 never speaks).
+  bioclass R1 [566,3287)/R2 [3524,6254) both end with the same sentence =
+  two overlapping EDIT VERSIONS, same pattern as philned's copies.
+- WIRE (clean cutover, recomp/crates/hwh-logic/src/tokens.rs): compile()
+  finds the first `slot_type == 2 && offset >= 0` Map slot, region =
+  slot span (bounds-checked vs raw len), ONE Act; dispatch_end +
+  SECTION_HEADS DELETED; compile_act's Map slot-run skip block DELETED
+  (no first-type-2 span covers a Map line in the corpus); the doc comment
+  pins the law with the three VM cites. WordReplace table stays FLAT over
+  play.chunks (NOT scoped to the act span — the byte-exact demo/bioclass
+  gates were produced with it; philned carries zero op-17). dispatcher.rs
+  test bioclass_dispatch_moves_exact re-pinned to 1 act (op-15/op-3 pairs
+  and Susan moves fire ONCE — the per-act doubling was the artifact).
+  Tests: philned_compiles_one_act_first_type2_span ([1434,5393), 46
+  spoken paras, 37 textful == the 37 golden caption segments, final cue
+  textless with 2 actions), bioclass_compiles_one_act_first_type2_span;
+  demo/jjfood/word_replacements tests untouched and green.
+- play_hhi.rs: NEW OPT-IN `--idle-tail` flag — after the play's timeline
+  ends before the render clamp, hold the final stage and advance_capped
+  to the clamp (capture-layer concern, not engine law: the VM capture
+  kept filming a static stage post-play, and vm-manifest rows must pair
+  across the whole capture; the frozen bioclass/demo procedures do not
+  pass it). Stale "first act wins contested text" binding comment
+  updated (one act). philned reaches 9182 ticks NATURALLY via the last
+  bound segment's window; the flag is a no-op there but generic.
+- A/B (frozen corpus procedure --fps 30 --capture-start-frame 0
+  --render-clamp-tick 9182/5595 --lut <play durations.json> --font
+  original-bioclass/font/font.bin, goldendiff --vm-manifest --crop-golden
+  316,84,957,539, shared gd-cache; scratch target/scene8/*-actlaw):
+  philned mean **9.2181 → 9.0991 @506 pairs** (V100Scene stamp 9.2232),
+  median 8.54, <20: 504/506, skipped 0. Perframe row diff vs the stored
+  post control: 445/506 rows BYTE-IDENTICAL (story window untouched —
+  the first 45 paras bind identically), 61 changed rows ALL in ticks
+  6680..7580 (the old heuristic/act-1 pollution window), ZERO regressed
+  rows; tail (tick>6510) mean 11.4529 → 10.6164 and now CONSTANT
+  (10.598-10.607 band = pure static stage mismatch, no caption flicker).
+  Events: 37 speech_start records (== 37 golden captions), ZERO duplicate
+  caption texts (old: 218 records, 35 duplicated — the copies replaying),
+  last caption 6510..6675 == VM 222.5s story end, max tick 9182.
+- GATES: bioclass frozen procedure (baseline.sh) → 7.9396 @1689, perframe
+  BYTE-IDENTICAL vs golden/baselines/bioclass.perframe.txt (git-clean;
+  meta.json stamp restored). Demo frozen invocation (--capture-start-frame 0
+  --render-clamp-tick 8490 --bg 600 --lut demo-original/durations.json,
+  --vm-manifest, crop 316,84,957,539) → 5.18 @181 skipped 6, perframe
+  BYTE-IDENTICAL vs golden/baselines/demo.perframe.txt. jjfood frozen
+  procedure (clamp 5595, user-corpus LUT) → 12.98 @374 skipped 61,
+  perframe BYTE-IDENTICAL vs target/scene8/jjfood-post.perframe.txt.
+  cargo test --workspace: 22 `test result: ok` lines, 0 failed
+  (hwh-logic 72/0 incl. the re-pinned dispatcher + tokens tests).
+- RESIDUAL NOTE: the philned tail now sits at a CONSTANT ~10.6 static
+  mismatch (our idle stage vs the VM's idle stage) — act-loop CONTENT is
+  closed; the remaining static delta belongs to the port-realization
+  owner (CertFold lever split) and to the pre-play transient rows
+  (ticks 5/20 @ 34.7, unchanged).
+- FILES: recomp/crates/hwh-logic/src/tokens.rs (compile law, deletions,
+  tests), recomp/crates/hwh-logic/src/dispatcher.rs (bioclass test
+  re-pin), recomp/crates/hwh-app/src/bin/play_hhi.rs (--idle-tail +
+  comment), scratch target/scene8/{philned-actlaw,demo-actlaw,
+  jjfood-actlaw} + .perframe/.gd outputs. Untouched: player.rs,
+  state_ops.rs, palette, goldendiff, bioclass baselines (proven
+  byte-identical), docs/golden-capture.md, other sessions' scratch,
+  this file's header/other rows.
+
+## Session addendum 2026-10-13 (agent V100Cast) — v100 cast law LANDED: Char castId column IS the art body; philned 9.0991 → 7.2104 @506, jjfood 12.9762 → 11.0119 @374; bioclass/demo/005 BYTE-IDENTICAL
+
+- THE SPLIT (decomp cites, decomp/main16_raw.c): FUN_1170_2010 @33278 keys the
+  char DB as `id = FUN_1170_2122(param_1) + param_3 + 1` where FUN_1170_2122
+  @33357 reads u16 `*(cast+0x18)` — the base-9 seeding is the v110 roster law
+  (slot+10). FUN_1170_1e55 @33213 (per-slot, slots 0..6 off DAT_11c0_2c8c
+  @33202) maps roster id → `FUN_1068_0dfc(iVar3)` @33245 → the ACTR record
+  (`FUN_10b8_07a5(DAT_11c0_4f44, DAT_11c0_4f46, id, 0, 0)` @12293); family =
+  `*(record+8)*1000` @33246-33248. The v100 Char line instead carries the art
+  body DIRECTLY in the castId column (field 2): philned `Char: 4 4 Phil` →
+  family 4 = Artie the Alligator (golden-verified 4106), `Char: 2 2 Sid` →
+  2106, `Char: 1 1 Ned` → family 1 = Larry the Hippie Rat (1106); jjfood
+  slots 7/8/10/6/3 likewise carry their own bodies. The designer body_type
+  (Phil 17) and the last-column costume (51/5) are NOT the family. ACTR
+  inventory (cargo run -q -p hwh-assets --example actr_dump): 0 Narrator,
+  1-10 customs (1 Hippie Rat/Larry, 2 Mafioso Anteater/Sid, 3 Glamour
+  Lady/Tiffanie, 4 Alligator/Artie, 5 Police Woman/Charlotte, 6 Palm
+  Tree/Chuck, 7 Nerd Girl/Billie, 8 Dog Boy/JJ, 9 Cat Girl/Bev, 10 Pig
+  Lady/Lucille), 11-22 humans; v110 Char-line trailing numbers == ACTR
+  record fields (demo Gus == ACTR 11) — per-play editor snapshots.
+- LAW (hwh-host::player::cast_body(play_version, char, lib) — player.rs
+  214-242, before the SLICE 33e select_actor_art doc): `play_version >= 110`
+  → `lib.actr_by_name(&char.name).body_type` with body_type fallback
+  (expression-equal to the old body_type law on the stock cast → v110
+  renders unchanged); v100 → `char.cast_id`. Parse stays version-agnostic:
+  hwh-hhi CharDef gains `cast_id: u32` (numeric field 2; display_id kept
+  verbatim); parser.rs parses it; play_hhi.rs cast block (216-224) calls
+  cast_body(scene.play.header.version(), c, player.lib) — log line format
+  unchanged. [INFERENCE] the +0x18 base-seeding site in the v100 load path
+  is stack-garbled/not emitted in main16_raw.c (the `0x6e <` compare @14996
+  is a resource-id check, not a version gate); the split is arbitrated by
+  the golden captures (v110 gates byte-identical, v100 vision-matched).
+- A/B (frozen corpus procedure --fps 30 --capture-start-frame 0
+  --render-clamp-tick 9182/5595 --idle-tail --lut <play durations.json>
+  --font original-bioclass/font/font.bin, goldendiff --vm-manifest
+  --crop-golden 316,84,957,539, shared gd-cache; scratch
+  target/scene8/{philned,jjfood}-castlaw): philned **9.0991 → 7.2104 @506
+  pairs** (median 6.96, <20: 504/506 — the 2 ≥20 rows are the unchanged
+  pre-play transients ticks 5/20), ALL 506 rows changed, static tail
+  (tick 7580) 10.6065 → 8.1542; jjfood **12.9762 → 11.0119 @374** (median
+  11.50, <20: 374/374), all 374 rows changed, skipped 61 unchanged. Events:
+  philned cast records now `cast 4 body=4` (Phil→Alligator), `cast 1
+  body=1`, `cast 5 body=5`; jjfood `cast 7/8/10/6/3 body=7/8/10/6/3`.
+  VISION (frame reads): philned f0100 = green crocodile/alligator with red
+  round glasses + yellow jacket + striped tie (Phil/Artie) + tan crested
+  croc; jjfood f0100 = pink poodle behind the counter + brown dog in green
+  cap (JJ) — the customs render.
+- GATES (v110 byte-identity): bioclass frozen procedure (baseline.sh) →
+  7.9396 @1689, perframe sha UNCHANGED (d9a3d9d020c1f4a00862f5367df57fdd
+  883c6b4e before == after); demo frozen invocation (--capture-start-frame
+  0 --render-clamp-tick 8490 --bg 600 --lut demo-original/durations.json)
+  → 5.18 @181 skipped 6, perframe BYTE-IDENTICAL vs
+  golden/baselines/demo.perframe.txt; 005 (--render-clamp-tick 20000, LUT
+  005-lut) → 7.6929 @281, perframe BYTE-IDENTICAL vs
+  target/005-para15/current.perframe.txt (CertRefresh control). cargo test
+  --workspace: 22 binaries, 297 passed, 0 failed.
+- TESTS: hwh-hhi tests/parser.rs +v100_cast_ids_carry_the_art_body (philned
+  Phil cast_id 4 / body_type 17, Ned slot 1 cast_id 1; jjfood Larry/Sid/
+  Tiffanie/Artie/Lucille cast_id == slot) +v110_cast_keeps_the_same_nine_
+  column_shape (Gus cast_id 1 body 11; Susan cast_id 5 body 6 ≠ family 15);
+  hwh-host tests/player_art.rs +cast_body_version_split (v110 Gus→11
+  Gary→16; v100 Phil→4 Sid→2 Ned→1).
+- FILES: recomp/crates/hwh-hhi/src/model.rs (cast_id field + CharDef doc),
+  recomp/crates/hwh-hhi/src/parse.rs (cast_id parse), recomp/crates/
+  hwh-host/src/player.rs (cast_body law fn + import; nothing else touched),
+  recomp/crates/hwh-host/Cargo.toml (hwh-hhi dep), recomp/crates/hwh-app/
+  src/bin/play_hhi.rs (ONE cast-block swap, log format unchanged —
+  lane-adjacent but REQUIRED: the law lives at that call site; flagged to
+  Main), the two test files, rows 68/119 above, this addendum. Scratch:
+  target/scene8/{philned,jjfood,005,demo}-castlaw + .perframe outputs.
+  Untouched: hwh-logic (walk/tokens/dispatcher), goldendiff, baselines'
+  numbers (byte-identity proven), docs/golden-capture.md (reported to Main
+  for folding), other sessions' scratch.
+
+## Session addendum 2026-10-13 (agent Resid3) — post-cast-law residual decomposition v3
+
+Re-decomposed both corpus plays AFTER the v100 cast law landed (Char castId IS
+the art body), to answer: how much of the port share did the cast law already
+close, and what owns the remainder. Method: `tools/corpus_residual_decomp3.py`
+(v3 driver; method library `tools/corpus_residual_decomp2.py`, pointers
+re-pointed to the CURRENT renders — jjfood to the clamp lane's extended
+`jjfood-clamp6501` render (6501 frames, 435 pairs, mean 11.0182, skipped 0;
+its 374 story rows are byte-identical to jjfood-castlaw), philned to
+`philned-castlaw` (506 pairs, 7.2104)). Analysis-only lane: no Rust, no
+baselines/LUTs/docs touched; artifacts installed under
+`user-corpus-captures/{jjfood,philned}/analysis/{*_resid3.json,RESID3_SUMMARY.txt}`
+plus side/heat PNGs; scratch + logs in `recomp/target/corpus-resid3/`.
+
+CHAIN GATE: both plays delta 0.0000 on 6 pinned rows each (replica bar 5e-4)
+— v3's independent re-chain reproduces the frozen goldendiff perframes
+exactly, including the extended tail row (jjfood tick 6501 pairs 006498).
+
+CAST-LAW DELTA (before = jjfood-post / philned-post perframes; philned's true
+pre was actlaw 9.0991 but its perframe is gone, so philned's delta is a
+conservative lower bound):
+- jjfood: all 12.976 -> 11.012 (-1.964, 15.1% of the mean closed); static
+  cast positions 13.004 -> 11.006 (-1.998, n=346); dynamic 12.589 -> 10.994
+  (-1.595, n=25); 367 rows improved / 7 worsened; biggest -4.5 @3771-3801.
+- philned: all 9.218 -> 7.210 (-2.008, 21.8% closed); static 9.088 -> 7.026
+  (n=472); dynamic 9.526 -> 8.148 (n=30); 463 improved / 43 worsened; preplay
+  ticks 5/20 ~34.7-35.9 unchanged (pre-play stage mismatch, 2 rows).
+- The cast law closed a REAL but minority slice. The port share barely moved:
+  jjfood port = 79.8% of MAE after (was 79.5% before), philned 72.0% (was
+  77-83% pre-law). Verdict: the humans->customs swap fixed WHO is drawn; what
+  remains is HOW the cels are realized.
+
+REMAINDER LEVERS (perframe-mean units; display-space shares for region levers):
+1. ACTOR/CEL REALIZATION dominates both plays: jjfood boxes carry 12.588,
+   philned 7.677 MAE units per detail tick. Structure inside the lever:
+   (a) art realization gap: big boxes with NCC 0.49-0.66, box MAE 34-41
+       (jjfood) / 25-32 (philned); +-4px sweep does NOT help -> the cel art
+       itself differs from VM (posture/outline/anti-aliasing), not position.
+   (b) small-offset cels: recurring static boxes fix under sweep — philned
+       [450,22,570,271] every late tick: +2px x -> MAE 14.34 -> 6.32, NCC
+       0.873 -> 0.961; jjfood [441,22,570,110] +2px -> 14.99 -> 6.61. A
+       sub-pixel/1-2px placement law is worth ~1-2 MAE units on those boxes.
+   (c) TWINS (second-instance palette law): probed at 12-16 ticks/play via
+       top-2 box palette deltas. jjfood 16/16 MATCH (our second cel carries
+       the second palette like the VM). philned 10/12 MATCH; ticks 680 and
+       2120 WRONG (VM's top-2 boxes same palette, ours differ) — the only
+       twin-law misses; likely boxes mis-picked at those ticks (needs one
+       targeted re-probe at true Phil x2 positions, flagged for a landing lane).
+2. CHROME (title/frame/sides): 1.014 (jjfood) / 0.808 (philned) — structured,
+   stable, needs the window-frame law.
+3. CAPTIONS: band share 0.727 / 0.743. NEW all-rows sweep
+   (`recomp/target/corpus-resid3/{play}_caption_sweep.json`, probe script
+   `caption_sweep.py` there): both-show 239/435 (jjfood) and 337/506
+   (philned); when both show, our ink is +10.1% / +11.8% px (heavier font
+   rendering) and bbox center is off by (-1,-1) / (-2,-1) px; VM-only never
+   happens; WE-ONLY (text held after VM cleared) on 20/435 (4 events: 2196;
+   3156-3246; 4821-4881; 5406-5556) and 25/506 (7 events, mostly 45-75-tick
+   holds) — the caption CLEAR fires ~1.5-5s late. Caption band tone closable
+   0.0000 both plays (L1-optimal).
+4. PORT TONE: DEAD as a lever. Per-backdrop per-span constant offsets, both
+   mean-luma and L1-optimal search over +-40: optimal offset = 0 on every
+   span of both plays; closable 0.0000 MAE units. The measured R-channel
+   mid deficits (e.g. jjfood -5.2 R early) are distributed across pixels
+   (art/AA), not a uniform tone shift — a tone law would close nothing.
+5. ACT-TAIL APPROXIMATION: DEAD. philned last static run 6995..7580: our
+   render vs exact-replay counterfactual drift 0.00 (VM-VM self-match 0.01)
+   — the render replays the span exactly; the cost is static realization,
+   not the act-loop approximation. jjfood's last static run is now the
+   extension span (below); no static run shows accumulating-drift signature.
+6. EXTENSION SPAN (jjfood 61 formerly-skipped rows, ticks >=5596, now REAL):
+   mean 11.0568 vs story body 11.0119; the VM tail has NO motion (0 rows
+   self-MAE>5; last motion ~tick 5616) — a pure static hold, and our hold
+   matches it BETTER than a replay would (drift -1.94). Covering the span
+   costs +0.0063 on the play mean. jjfood new ledger: 11.0182 @435, skipped 0.
+   philned already full-span (506/506).
+
+FLOORS: capture self-noise T1 = 1.04 (jjfood) / 1.53 (philned). Static-span
+render-vs-VM = 11.01 / 7.03; systematic remainder 10.92 / 7.61. After the
+cast law, the corpus means (11.0182 / 7.2104) decompose to: pre-play rows
+~0.14 (philned only), dynamic span ~equal to static, and a dominant static
+cel-realization term that the lever table above owns.
+
+RECOMMENDED LANDING ORDER (largest closable first), same for both plays:
+(1) actor cel realization — the art itself (posture/AA), plus the 1-2px
+    placement fix on the recurring offset cels and the philned 2-tick twin
+    palette re-probe; (2) chrome window-frame law; (3) caption clear-timing
+    (~2-5s earlier clears) + font weight/position. Tone: closed (nothing to
+    close). Act-tail/extension: closed by construction.
+
+FILES: tools/corpus_residual_decomp2.py (pointer re-point + docstring),
+tools/corpus_residual_decomp3.py (v3 driver, new), analysis outputs +
+`corpus_resid3_tick*_side.png`/`_heat.png` in both
+`user-corpus-captures/{jjfood,philned}/analysis/`, scratch
+`recomp/target/corpus-resid3/` ({play}_resid3.json, {play}_caption_sweep.json,
+{play}_run.log, caption_sweep.py). Untouched: all Rust, baselines, LUTs,
+docs/golden-capture.md, PROGRESS header/rows above.
+
+## Session addendum 2026-10-13 (agent LandLevers) — BG X-FILL LAW LANDED: scene bg draws 1:1 (500 cols at canvas x=70); five-play matrix re-rendered, ALL FIVE MEANS IMPROVED, all baselines re-frozen
+
+THE LAW (player.rs Port-geometry comment, one call): the VM draws the scene bg
+1:1 — 500 cols at canvas (70,21); port interior [70..570), frame cols 69/570
+stay chrome (y was already 1:1: 250 rows at y=21). The prior code filled
+500→502 at x=69: bg col 0 landed on frame col 69 and the map
+floor((c−69)·500/502) lags 1 source col once the lag reaches 1 col — equal to
+c−70 for c ≤ 320, −1 after — so EVERY bg feature right of canvas col ~321 sat
++1px right of the VM (rows 21..270). DECODE (premise correction of the
+resid3 "+2px actor placement" lever): subpixel per-column 1D profile
+registration (philned t2510 + 11 statics; jjfood 4 statics) — Δ0 left half,
+Δ+1.00 right half, transition boundary col 321 EXACT; port-frame landmarks
+385/886 → canvas 69/570 identity. The resid3 hot boxes [450,22,570,271]/
+[441,22,570,110] were the BG's right side, not actor cels (the Phil band
+[440..470] is pure bg — Phil sits at scene (72,88) → canvas ~191–301); actors
+were always Δ0. Why it hid: the old NCC registration check ran at 250×125,
+where a 2-col/500 error is sub-pixel (supersedes the wave-10 L1 "≈0.4%
+render-side scale excess" naming — that residual WAS this law). CEO ruling
+2026-10-13: LAND + re-freeze all baselines on the law-backed improvement.
+
+FIVE-PLAY MATRIX (frozen flags/LUTs; goldendiff frozen chains):
+- bioclass (baseline.sh, START 396, crop 16,48,1296,964): 7.9396 → **7.741**
+  @1689, <20: 1689/1689 — the 2× chain needed NO crop change.
+- demo (csf 0, clamp 8490, --bg 600, demo-original LUT): 5.1766 → **4.8894**
+  @181 skipped 6, <20: 179/181.
+- 005 (csf 0, clamp 20000, 005-lut LUT): 7.6929 → **7.4864 @281** (like-for-
+  like window = the receipt's 281 pairs; 6.6899 @353 at full coverage).
+- philned (csf 0, clamp 9182, --idle-tail): 7.2104 → **6.59 @506**, <20:
+  504/506.
+- jjfood (csf 0, clamp 6501, --idle-tail): 11.0182 → **10.72 @435**, <20:
+  435/435.
+ACCEPTANCE: every play improved; no revert. cargo test --workspace: 22
+`test result: ok` lines, 0 failed.
+
+RE-FROZEN: golden/baselines/bioclass.{perframe.txt,meta.json} (baseline.sh;
+meta mean_mae 7.741, commit f4837a41), golden/baselines/demo.perframe.txt +
+demo.meta.json (mean 4.8894 + WAVE-17 note), recomp/target/005-para15/
+current.perframe.txt (281-pair window). New renders + perframe:
+recomp/target/scene8/{philned,jjfood,demo,005}-x1law(.perframe.txt),
+005-x1law-w281.perframe.txt, 005-m4199.tsv (like-for-like manifest), gd-render-
+bioclass re-run by the script.
+
+POST-LAW RE-MEASUREMENT (the "+2px actor sub-law" is RESOLVED — it was the
+bg): integer dx sweeps on the post-law hot boxes give dx≈0 (best ±1..3 gains
+≤1.2 MAE, no systematic shift) — actor placement laws (ACTOR_K (59,14),
+verbatim anchor, restage, mirror_init, slot_talk) stand UNTOUCHED. Remaining
+philned residual: (a) Phil/Larry ART REALIZATION at the body boxes
+([192..288]×[96..224], 50-90 block MAE, dx≈0 — NOT placement; see (b)); (b)
+TWINS LEVER VERDICT — REFUTED as a palette law: at ticks 680/2120 the VM and
+our render show the SAME sprite/palette in Phil's band (sheets
+recomp/target/corpus-resid3/twins_{680,2120}.png); the real delta (zoom
+phil_head_680.png): VM = darker green face fill, filled white lens interiors
+with pupil dots, contained oval eyes, black crease lines; OURS = brighter
+green fill, oversized googly eyes bulging above the silhouette, tiny center
+dot, red-only frames — an art-cel realization difference (eye/lens geometry +
+face fill; likely wrong body/head cel for the state or a cel-table off-by-one
+in the 4102/4106/4107/4152 families). No engine law decoded → NO code change
+(the lever's own bar: fix only on decoded evidence).
+- CAPTION CLEAR TIMING — VERDICT: DOCUMENT ONLY (no code change). The VM
+  caption pages are TTS-paced sentence-group windows with inter-page blanks
+  (7–105 ticks) INSIDE each LUT window; the frozen LUT segments are merged
+  page runs whose boundaries were discarded at build time, so the VM's
+  clear-at-page-end is unmodelable from the frozen LUT (char-proportional /
+  equal-duration / proportional-minus-gap all refuted ±40–90 ticks; the
+  we-only runs enumerated for both plays; no audio in the jjfood/philned
+  captures). The wave-12 op-firing law ("clear at next para start") is DEAD
+  for captions. Evidence: recomp/target/corpus-resid3/{clear_probe.py,
+  vm_runs.py, caption_sweep.py, vmcap_* sheets}.
+- TOOLCHAIN NOTE: homebrew rust 1.96.0 is dyld-broken against llvm 23.1.3
+  (missing __ZN4llvm17OptimizationLevel2O0E) — all builds/tests this session
+  used rustup stable (cargo +stable); baseline.sh needs `export
+  PATH="$HOME/.cargo/bin:$PATH"`. play_hhi/espeak spans write
+  $TMPDIR/hwh-span-N.wav — concurrent renders MUST use private TMPDIRs or
+  they clobber each other (demo died on span 0; renders are deterministic
+  per-process).
+
+FILES: recomp/crates/hwh-host/src/player.rs (bg blit (70,21) 500x250 + dirty
+rect + law comment), recomp/docs/ticket-029-certification.md (§2 bioclass
+7.741 + floor amendment, §3 demo 4.8894, §4 BgXFill law row, §6 corpus
+numbers), golden/baselines/{bioclass,demo}.{perframe.txt,meta.json},
+recomp/target/005-para15/current.perframe.txt, recomp/target/scene8/*-x1law*,
+recomp/target/corpus-resid3/{postlaw_boxes.py,twins_680.png,twins_2120.png,
+phil_head_680.png}. Untouched: play_hhi.rs, walk.rs, text.rs, goldendiff,
+LUTs, docs/golden-capture.md, PROGRESS header/rows above.
 
 </script>
 <script>

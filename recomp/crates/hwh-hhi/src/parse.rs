@@ -154,6 +154,8 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                 .parse()
                 .map_err(|_| ParseError { offset: off, message: "bad Char slot".into() })?;
             let display_id = parts.next().unwrap_or("").trim().to_string();
+            // Field 2 numerically: the v100 art-body carrier (cast law).
+            let cast_id: u32 = display_id.parse().unwrap_or(0);
             let remainder = parts.next().unwrap_or("");
             // Name is everything up to the `\0` escape.
             let (name_raw, after_name) = match remainder.find("\\0") {
@@ -168,6 +170,7 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
             chars.push(CharDef {
                 slot,
                 display_id,
+                cast_id,
                 raw_name: name_raw.to_string(),
                 name: unescape(name_raw),
                 gender: gn(0),
@@ -328,7 +331,8 @@ fn parse_chunk_commands(body: &[u8]) -> Vec<CuedCommand> {
 fn parse_command(inner: &str) -> Command {
     let inner = inner.trim();
 
-    // Opcodes with embedded strings: 17 (word replace) and 9 (title).
+    // Opcodes with embedded strings: 17 (word replace), 9 (title), and
+    // the version-100 opening token 8.
     if inner.starts_with("17 ") || inner.starts_with("17\t") {
         // << 17 surface\0 replacement\0 >>
         let rest = &inner[3..];
@@ -350,6 +354,18 @@ fn parse_command(inner: &str) -> Command {
             .next()
             .unwrap_or("");
         return Command::Title { style, text: unescape(title_text) };
+    }
+
+    if inner.starts_with("8 ") || inner.starts_with("8\t") {
+        // << 8 sceneKey open Title\0 count (slot x y)×count >> — the
+        // version-100 opening token. The title rides the engine's scanf
+        // `%s`: the `\s` escapes keep it one token, the literal `\0`
+        // terminates it before the count. A record without the `\0`
+        // terminator falls through to the integer path (the placement
+        // records cannot be located without it).
+        if let Some(cmd) = parse_opening(&inner[1..]) {
+            return cmd;
+        }
     }
 
     // All other commands: space-separated integers.
@@ -374,10 +390,48 @@ fn parse_command(inner: &str) -> Command {
         15 => Command::Animate { char_id: arg(args, 0), dx: arg(args, 1), dy: arg(args, 2), mode: arg(args, 3) },
         16 => Command::Visibility { char_id: arg(args, 0), state: arg(args, 1) },
         19 => Command::Action { char_id: arg(args, 0), count: arg(args, 1) },
+        12 => Command::SlotState { slot: arg(args, 0), state: arg(args, 1) },
         _ => Command::Unknown { opcode, args: args.to_vec() },
     }
 }
 
 fn arg(args: &[i32], i: usize) -> i32 {
     args.get(i).copied().unwrap_or(0)
+}
+
+/// The version-100 opening token after the opcode char:
+/// `sceneKey open Title\0 count (slot x y)×count`. `None` when the
+/// shape does not fit (missing `\0` terminator, non-integer head, or a
+/// negative count) — the caller falls back to the integer path rather
+/// than guessing where the records start.
+fn parse_opening(rest: &str) -> Option<Command> {
+    // The head fields ride scanf `%s` tokens with runs of separators
+    // between them — split twice at the first whitespace of each run so
+    // empty tokens from consecutive separators can't poison the parse.
+    let mut it = rest.trim_start().splitn(2, char::is_whitespace);
+    let scene_key = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
+    let mut it = it
+        .next()?
+        .trim_start()
+        .splitn(2, char::is_whitespace);
+    let open = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
+    let tail = it.next()?.trim_start();
+    let term = tail.find("\\0")?;
+    let title = unescape(tail[..term].trim());
+    let nums: Vec<i32> = tail[term + 2..]
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    let count = usize::try_from(nums.first().copied().unwrap_or(0)).ok()?;
+    let mut placements = Vec::with_capacity(count);
+    let mut idx = 1;
+    while placements.len() < count && idx + 3 <= nums.len() {
+        placements.push(crate::model::OpeningPlacement {
+            slot: nums[idx],
+            x: nums[idx + 1],
+            y: nums[idx + 2],
+        });
+        idx += 3;
+    }
+    Some(Command::Opening { scene_key, open, title, placements })
 }
