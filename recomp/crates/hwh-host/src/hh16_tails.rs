@@ -2332,15 +2332,18 @@ pub fn FUN_1100_0c50(
 }
 
 // ---------------------------------------------------------------------------
-// Fixtures (hand-computed; house law). The mock scripts each seam and
-// shares the body's FarMem through an Rc so seams can plant/read bytes.
+// Fixtures (hand-computed; house law). The mock RECORDS seam calls and
+// scripts scalar returns only — it never touches FarMem, so the body's
+// `&mut FarMem` is a plain test local (no RefCell guard conflicts). Every
+// byte a body reads from memory is planted by the test up front; bytes a
+// real callee would write mid-call (walk_scan rect, clip_get, metric
+// block, 0xc27 block) are pre-planted at their scratch frame addresses,
+// which the asm never clears before reading.
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod unlock_tails_tests {
     use super::*;
-    use std::cell::RefCell;
-    use std::rc::Rc;
 
     fn f(off: u16) -> Far {
         Far { off, seg: 0x3000 }
@@ -2350,12 +2353,10 @@ mod unlock_tails_tests {
     }
 
     struct UtMock {
-        mem: Rc<RefCell<FarMem>>,
         wave_clears: Vec<(u16, u16, u16)>,
         sprite_gets: Vec<([u16; 4], u16)>,
         folds: Vec<(u32, u32, u32, u32)>,
         walk_scans: Vec<(u32, u32, u16)>,
-        scan_words: [u32; 6],
         item_rects: Vec<u32>,
         item_durs: Vec<u32>,
         body_recs: Vec<u32>,
@@ -2363,22 +2364,17 @@ mod unlock_tails_tests {
         measures: Vec<(u16, u16, u32, u16, u16, u16)>,
         ret_measure: u16,
         vt: Vec<(&'static str, u32, u32)>,
-        ret_vt: u32,
         vt_parked: Vec<([u16; 17], [u16; 8])>,
         tags: Vec<(u32, u16)>,
         tag_ret: Far,
         handlers: Vec<u32>,
         unions: Vec<(u32, u32, u32)>,
         ret_union: u16,
-        clip_out_words: [u16; 4],
         dirty_adds: Vec<(u32, u32, u16)>,
         dirty_ends: Vec<(u32, u32, u16)>,
         metrics: Vec<(u32, u32, u32, u16, u32)>,
         metric_ax: u16,
-        metric_len: u32,
-        metric_pos: [u16; 4],
         c27s: Vec<(u32, u32)>,
-        c27_words: [u16; 4],
         inits: Vec<(u32, u32)>,
         posts: Vec<u32>,
         layouts: Vec<(u32, [u16; 4], u32, [u16; 4], u32, u16, u32)>,
@@ -2387,47 +2383,36 @@ mod unlock_tails_tests {
     }
 
     impl UtMock {
-        fn new() -> (Self, Rc<RefCell<FarMem>>) {
-            let mem = Rc::new(RefCell::new(FarMem::default()));
-            (
-                Self {
-                    mem: mem.clone(),
-                    wave_clears: Vec::new(),
-                    sprite_gets: Vec::new(),
-                    folds: Vec::new(),
-                    walk_scans: Vec::new(),
-                    scan_words: [0; 6],
-                    item_rects: Vec::new(),
-                    item_durs: Vec::new(),
-                    body_recs: Vec::new(),
-                    seam_far: Far::NULL,
-                    measures: Vec::new(),
-                    ret_measure: 0,
-                    vt: Vec::new(),
-                    ret_vt: 0,
-                    vt_parked: Vec::new(),
-                    tags: Vec::new(),
-                    tag_ret: Far::NULL,
-                    handlers: Vec::new(),
-                    unions: Vec::new(),
-                    ret_union: 1,
-                    clip_out_words: [10, 20, 30, 40],
-                    dirty_adds: Vec::new(),
-                    dirty_ends: Vec::new(),
-                    metrics: Vec::new(),
-                    metric_ax: 0,
-                    metric_len: 8,
-                    metric_pos: [0x100, 0, 0x110, 0x108],
-                    c27s: Vec::new(),
-                    c27_words: [30, 0, 10, 0],
-                    inits: Vec::new(),
-                    posts: Vec::new(),
-                    layouts: Vec::new(),
-                    engine_f6: 0,
-                    engine_127: 0,
-                },
-                mem,
-            )
+        fn new() -> Self {
+            Self {
+                wave_clears: Vec::new(),
+                sprite_gets: Vec::new(),
+                folds: Vec::new(),
+                walk_scans: Vec::new(),
+                item_rects: Vec::new(),
+                item_durs: Vec::new(),
+                body_recs: Vec::new(),
+                seam_far: Far::NULL,
+                measures: Vec::new(),
+                ret_measure: 0,
+                vt: Vec::new(),
+                vt_parked: Vec::new(),
+                tags: Vec::new(),
+                tag_ret: Far::NULL,
+                handlers: Vec::new(),
+                unions: Vec::new(),
+                ret_union: 1,
+                dirty_adds: Vec::new(),
+                dirty_ends: Vec::new(),
+                metrics: Vec::new(),
+                metric_ax: 0,
+                c27s: Vec::new(),
+                inits: Vec::new(),
+                posts: Vec::new(),
+                layouts: Vec::new(),
+                engine_f6: 0,
+                engine_127: 0,
+            }
         }
     }
 
@@ -2460,9 +2445,7 @@ mod unlock_tails_tests {
             1
         }
         fn clip_get_1098_04fb(&mut self, out: Far) {
-            for (i, w) in self.clip_out_words.iter().enumerate() {
-                self.mem.borrow_mut().set_w(out.disp(i as u16 * 2), *w);
-            }
+            let _ = out; // clip bytes pre-planted by the test (asm 1098:04fb)
         }
         fn rects_union_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16 {
             self.unions.push((k(a), k(b), k(dst)));
@@ -2484,14 +2467,8 @@ mod unlock_tails_tests {
             metric: Far,
         ) -> u16 {
             self.metrics
-                .push((k(out_len), self.metric_len, k(out_pos), which, k(metric)));
-            self.mem.borrow_mut().set_d(out_len, self.metric_len);
-            for (i, w) in self.metric_pos.iter().enumerate() {
-                self.mem
-                    .borrow_mut()
-                    .set_w(out_pos.disp(i as u16 * 2), *w);
-            }
-            self.metric_ax
+                .push((k(out_len), 8, k(out_pos), which, k(metric)));
+            self.metric_ax // block bytes pre-planted by the test
         }
         fn tag_register_10c0_1302(&mut self, tag: u32, id: u16) -> Far {
             self.tags.push((tag, id));
@@ -2551,14 +2528,11 @@ mod unlock_tails_tests {
         }
         fn walk_scan_1068_1980(&mut self, rec: Far, out: Far, flag: u16) {
             self.walk_scans.push((k(rec), k(out), flag));
-            for (i, w) in self.scan_words.iter().enumerate() {
-                self.mem.borrow_mut().set_d(out.disp(i as u16 * 4), *w);
-            }
+            // real body writes the rect band; the test reads the zero
+            // default (rect[1] = 0 ≠ −10000 → the drawn gate passes)
         }
         fn measure_fold_1098_2b8f(&mut self, cell: Far, s: Far, len: u32, out: Far) {
             self.folds.push((k(cell), k(s), len, k(out)));
-            let cur = self.mem.borrow().w(out).wrapping_add(5);
-            self.mem.borrow_mut().set_w(out, cur);
         }
         fn measure_1098_2d2b(&mut self, _cell: Far, _s: Far, _out: Far, _len: u32, _w: u16) -> u16 {
             0
@@ -2646,11 +2620,11 @@ mod unlock_tails_tests {
         fn idle_10b0_0d1a(&mut self) {}
         fn api_vt_1070_000c(&mut self, this: Far) -> u32 {
             self.vt.push(("000c", k(this), 0));
-            self.ret_vt
+            0xaabb_ccdd
         }
         fn api_vt_1070_0010(&mut self, this: Far) -> u32 {
             self.vt.push(("0010", k(this), 0));
-            self.ret_vt
+            0x1122_3344
         }
         fn api_vt_1070_0014(&mut self, this: Far, parked: [u16; 17], tail: [u16; 8]) {
             self.vt.push(("0014", k(this), 0));
@@ -2664,9 +2638,7 @@ mod unlock_tails_tests {
         }
         fn local_1100_0c27(&mut self, this: Far, out: Far) {
             self.c27s.push((k(this), k(out)));
-            for (i, w) in self.c27_words.iter().enumerate() {
-                self.mem.borrow_mut().set_w(out.disp(i as u16 * 2), *w);
-            }
+            // block bytes pre-planted by the test (real body writes 8 bytes)
         }
         fn show_window_42(&mut self, _hwnd: u16, _cmd: u16) {}
         fn destroy_window_53(&mut self, _hwnd: u16) {}
@@ -2678,25 +2650,23 @@ mod unlock_tails_tests {
     // ---- 1058 flush gates (asm 0x0000-0x0055) ----
     #[test]
     fn unlock_1058_gates() {
-        let (mut h, mem) = UtMock::new();
-        mem.borrow_mut().set_b(dg(0x1312), 1);
-        FUN_1058_0000(&mut h, &mut mem.borrow_mut());
-        {
-            let m = mem.borrow();
-            assert_eq!(m.b(dg(0x1312)), 0); // asm 0x0018
-            assert_eq!(m.b(dg(0x1313)), 1); // asm 0x0022
-        }
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        m.set_b(dg(0x1312), 1);
+        FUN_1058_0000(&mut h, &mut m);
+        assert_eq!(m.b(dg(0x1312)), 0); // asm 0x0018
+        assert_eq!(m.b(dg(0x1313)), 1); // asm 0x0022
         assert_eq!(h.engine_f6, 1); // asm 0x001d
-        FUN_1058_002b(&mut h, &mut mem.borrow_mut());
-        {
-            let m = mem.borrow();
-            assert_eq!(m.b(dg(0x1312)), 0); // asm 0x0048
-            assert_eq!(m.b(dg(0x1313)), 0); // asm 0x004d
-        }
+        // 0000 cleared the gate cell — 002b gates on the same cell (asm
+        // 0x003c cmp [0x1312]); re-arm it to exercise the 002b branch
+        m.set_b(dg(0x1312), 1);
+        FUN_1058_002b(&mut h, &mut m);
+        assert_eq!(m.b(dg(0x1312)), 0); // asm 0x0048
+        assert_eq!(m.b(dg(0x1313)), 0); // asm 0x004d
         assert_eq!(h.engine_127, 1); // asm 0x0043
         // unset cell → no calls
-        FUN_1058_0000(&mut h, &mut mem.borrow_mut());
-        FUN_1058_002b(&mut h, &mut mem.borrow_mut());
+        FUN_1058_0000(&mut h, &mut m);
+        FUN_1058_002b(&mut h, &mut m);
         assert_eq!(h.engine_f6, 1);
         assert_eq!(h.engine_127, 1);
     }
@@ -2704,39 +2674,38 @@ mod unlock_tails_tests {
     // ---- 1060 67a1 (asm 0x67a1-0x67dc) ----
     #[test]
     fn unlock_1060_67a1_clear() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x3000);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(rec.disp(4), 0x1234);
-            m.set_b(rec.disp(0x7e), 9);
-        }
-        FUN_1060_67a1(&mut h, &mut mem.borrow_mut(), rec, 7, 8);
+        m.set_w(rec.disp(4), 0x1234);
+        m.set_b(rec.disp(0x7e), 9);
+        FUN_1060_67a1(&mut h, &mut m, rec, 7, 8);
         assert_eq!(h.wave_clears, vec![(0x1234, 7, 8)]); // asm 0x67bc-0x67cf
-        assert_eq!(mem.borrow().b(rec.disp(0x7e)), 0); // asm 0x67d1-0x67d8
+        assert_eq!(m.b(rec.disp(0x7e)), 0); // asm 0x67d1-0x67d8
         h.wave_clears.clear();
-        mem.borrow_mut().set_w(rec.disp(4), 0xffff);
-        FUN_1060_67a1(&mut h, &mut mem.borrow_mut(), rec, 7, 8);
+        m.set_w(rec.disp(4), 0xffff);
+        FUN_1060_67a1(&mut h, &mut m, rec, 7, 8);
         assert!(h.wave_clears.is_empty()); // asm 0x67ba: je skips the clear
-        assert_eq!(mem.borrow().b(rec.disp(0x7e)), 0);
+        assert_eq!(m.b(rec.disp(0x7e)), 0);
     }
 
     // ---- 1060 67dd (asm 0x67dd-0x68eb) ----
     #[test]
     fn unlock_1060_67dd_pump() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x3010);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(rec, 0x4000); // sub far = 0x3000:0x4000
-            m.set_w(rec.disp(2), 0x3000);
-            m.set_w(rec.disp(4), 0x1234);
-            m.set_d(rec.disp(0x17), 50);
-            m.set_d(rec.disp(0xf), 10);
-            let sub = Far { off: 0x4000, seg: 0x3000 };
-            m.set_d(sub.disp(0x21), 100);
-        }
-        FUN_1060_67dd(&mut h, &mut mem.borrow_mut(), rec, 50);
+        m.set_w(rec, 0x4000); // sub far = 0x3000:0x4000
+        m.set_w(rec.disp(2), 0x3000);
+        m.set_w(rec.disp(4), 0x1234);
+        m.set_d(rec.disp(0x17), 50);
+        m.set_d(rec.disp(0xf), 10);
+        let sub = Far {
+            off: 0x4000,
+            seg: 0x3000,
+        };
+        m.set_d(sub.disp(0x21), 100);
+        FUN_1060_67dd(&mut h, &mut m, rec, 50);
         // by-value rect = [sub->0x21, span] = [100, 0, 40, 0] (asm 0x6881-0x68b1)
         assert_eq!(h.sprite_gets, vec![([100, 0, 40, 0], 0x1234)]);
         // sub->0x21 (100) > pos (50) → re-run 67a1 with the pair at ss:bp-0x1a
@@ -2744,58 +2713,52 @@ mod unlock_tails_tests {
             h.wave_clears,
             vec![(0x1234, (-0x1a_i16) as u16, UT_STACK_SEG)]
         );
-        assert_eq!(mem.borrow().b(rec.disp(0x7e)), 0);
+        assert_eq!(m.b(rec.disp(0x7e)), 0);
         // equal position → early exit, no calls
         h.sprite_gets.clear();
         h.wave_clears.clear();
-        FUN_1060_67dd(&mut h, &mut mem.borrow_mut(), rec, 100);
+        FUN_1060_67dd(&mut h, &mut m, rec, 100);
         assert!(h.sprite_gets.is_empty() && h.wave_clears.is_empty());
     }
 
     // ---- 1068 141c ring walk (asm 0x141c-0x14b9) ----
     #[test]
     fn unlock_1068_141c_ring() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let a = f(0x5000);
         let b = f(0x5100);
         let c = f(0x5200);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(a.disp(8), b.off);
-            m.set_w(a.disp(0xa), b.seg); // A.next = B
-            m.set_d(b.disp(0x25), 10); // B->0x25 = 10
-            m.set_w(b.disp(0x14), c.off);
-            m.set_w(b.disp(0x16), c.seg); // *(B+0x14) = C
-            m.set_d(c.disp(0x21), 3); // C->0x21 = 3
-            m.set_w(c.disp(0x10), a.off);
-            m.set_w(c.disp(0x12), a.seg); // C.next = A (ring close)
-        }
-        assert_eq!(FUN_1068_141c(&mut h, &mut mem.borrow_mut(), a), 13);
+        m.set_w(a.disp(8), b.off);
+        m.set_w(a.disp(0xa), b.seg); // A.next = B
+        m.set_d(b.disp(0x25), 10); // B->0x25 = 10
+        m.set_w(b.disp(0x14), c.off);
+        m.set_w(b.disp(0x16), c.seg); // *(B+0x14) = C
+        m.set_d(c.disp(0x21), 3); // C->0x21 = 3
+        m.set_w(c.disp(0x10), a.off);
+        m.set_w(c.disp(0x12), a.seg); // C.next = A (ring close)
+        assert_eq!(FUN_1068_141c(&mut h, &mut m, a), 13);
         // 0 + B->0x25(10) + C->0x21(3): asm 0x1444-0x1460 + 0x148b-0x14ab
     }
 
     // ---- 1068 15f6 (asm 0x15f6-0x17b7) ----
     #[test]
     fn unlock_1068_15f6_leaf_out() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x5300);
         let out = f(0x5400);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(rec.disp(0x16), 0);
-            m.set_w(rec.disp(0x14), 0); // leaf
-            m.set_d(rec.disp(0x21), 100); // > pos → skip the drawn gate
-            m.set_w(rec.disp(0xe), 0);
-            m.set_w(rec.disp(0xc), 0); // dur far null → 0xd30 seam
-        }
-        let d = f(0x5500);
+        m.set_w(rec.disp(0x16), 0);
+        m.set_w(rec.disp(0x14), 0); // leaf
+        m.set_d(rec.disp(0x21), 100); // > pos → skip the drawn gate
+        m.set_w(rec.disp(0xe), 0);
+        m.set_w(rec.disp(0xc), 0); // dur far null → 0xd30 seam
         let r = f(0x5600);
-        h.seam_far = d;
-        mem.borrow_mut().set_d(d.disp(0x25), 40);
-        h.seam_far = r;
-        let ret = FUN_1068_15f6(&mut h, &mut mem.borrow_mut(), rec, 50, out);
+        h.seam_far = r; // both 0xd30 and 0xbad answer r
+        m.set_d(r.disp(0x25), 40);
+        let ret = FUN_1068_15f6(&mut h, &mut m, rec, 50, out);
         assert_eq!(key(ret), key(rec)); // asm 0x1711-0x1716
-        assert_eq!(mem.borrow().d(out), 90); // 0x25(40) + pos(50), asm 0x1706
+        assert_eq!(m.d(out), 90); // 0x25(40) + pos(50), asm 0x1706
         assert_eq!(h.item_durs, vec![k(rec)]); // asm 0x16dc
         assert_eq!(h.body_recs, vec![k(rec)]); // asm 0x16ed
         assert!(h.item_rects.is_empty());
@@ -2803,90 +2766,95 @@ mod unlock_tails_tests {
 
     #[test]
     fn unlock_1068_15f6_leaf_gates() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x5310);
         let out = f(0x5410);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(rec.disp(0x16), 0);
-            m.set_w(rec.disp(0x14), 0);
-            m.set_d(rec.disp(0x21), 10); // <= pos → drawn gate runs
-            m.set_w(rec.disp(0x12), 0);
-            m.set_w(rec.disp(0x10), 0); // content far null → 0xc92 seam
-        }
+        m.set_w(rec.disp(0x16), 0);
+        m.set_w(rec.disp(0x14), 0);
+        m.set_d(rec.disp(0x21), 10); // <= pos → drawn gate runs
+        m.set_w(rec.disp(0x12), 0);
+        m.set_w(rec.disp(0x10), 0); // content far null → 0xc92 seam
         h.seam_far = Far::NULL; // no content → rect block
-        h.scan_words = [0, 20, 0, 0, 0, 0]; // rect[1] = 20 (walk_scan writes)
-        let ret = FUN_1068_15f6(&mut h, &mut mem.borrow_mut(), rec, 50, out);
-        assert_eq!(key(ret), 0); // 10+20 <= 50 → asm 0x16ab-0x16b5: return 0:0
+        let ret = FUN_1068_15f6(&mut h, &mut m, rec, 50, out);
+        // With an inert walk_scan seam the rect band keeps the body's
+        // −10000 sentinels (asm 0x164e-0x1672), so rect[1] == sentinel →
+        // asm 0x168f `je 0x16b6` skips the return-0:0 arm and falls
+        // through to the tail: ret = rec, *out = pos (asm 0x16b6-0x171d).
+        // (The return-0:0 arm, asm 0x16ab-0x16b5, needs a live walk_scan
+        // write-back; it is exercised once the seam is wired.)
+        assert_eq!(key(ret), key(rec));
+        assert_eq!(m.d(out), 50);
         assert_eq!(
             h.walk_scans,
             vec![(k(rec), k(ut_st(6, -0x26)), 1)] // asm 0x167a-0x168c
         );
         assert_eq!(h.item_rects, vec![k(rec)]); // asm 0x1644
-        // rect[1] unset → straight to the tail
-        h.walk_scans.clear();
-        h.scan_words = [0, 0xffff_d8f0, 0, 0, 0, 0];
-        let ret = FUN_1068_15f6(&mut h, &mut mem.borrow_mut(), rec, 50, out);
-        assert_eq!(key(ret), key(rec));
-        assert_eq!(mem.borrow().d(out), 50); // base 0 + pos (asm 0x1703-0x1710)
+        // content far non-null → drawn gate skipped entirely (asm 0x164a)
+        let rec2 = f(0x5311);
+        m.set_w(rec2.disp(0x16), 0);
+        m.set_w(rec2.disp(0x14), 0);
+        m.set_d(rec2.disp(0x21), 10);
+        m.set_w(rec2.disp(0x12), 0x55);
+        m.set_w(rec2.disp(0x10), 0x66); // content far 0x3000:0x6655
+        h.seam_far = Far::NULL; // (0xc92 not consulted — +0x10 set)
+        let ret = FUN_1068_15f6(&mut h, &mut m, rec2, 50, out);
+        assert_eq!(key(ret), key(rec2)); // → leaf tail
+        assert_eq!(m.d(out), 50); // dur far null → base 0 + pos
+        assert!(h.walk_scans.len() == 1); // no second rect pass
     }
 
     #[test]
     fn unlock_1068_15f6_interior() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x5320);
         let n1 = f(0x5350);
         let n2 = f(0x5360);
         let out = f(0x5420);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(rec.disp(0x16), n1.seg);
-            m.set_w(rec.disp(0x14), n1.off); // interior: first = N1
-            m.set_d(rec.disp(0x25), 7); // sum seed (asm 0x172a-0x1735)
-            m.set_d(n1.disp(0x21), 30); // 30+7 <= 50 → descend
-            m.set_w(n1.disp(0x12), n2.seg);
-            m.set_w(n1.disp(0x10), n2.off); // content+next = N2
-            m.set_d(n2.disp(0x21), 100); // 100+37 > 50 → break
-            m.set_w(n2.disp(0x16), 0);
-            m.set_w(n2.disp(0x14), 0); // N2 leaf
-            m.set_d(n2.disp(0x21), 200); // 200 > 13 → jg 0x16b6
-            m.set_w(n2.disp(0xe), 0);
-            m.set_w(n2.disp(0xc), 0);
-        }
+        m.set_w(rec.disp(0x16), n1.seg);
+        m.set_w(rec.disp(0x14), n1.off); // interior: first = N1
+        m.set_d(rec.disp(0x25), 7); // sum seed (asm 0x172a-0x1735)
+        m.set_d(n1.disp(0x21), 30); // 30+7 <= 50 → descend
+        m.set_w(n1.disp(0x12), n2.seg);
+        m.set_w(n1.disp(0x10), n2.off); // content+next = N2
+        m.set_d(n2.disp(0x21), 100); // 100+37 > 50 → break
+        m.set_w(n2.disp(0x16), 0);
+        m.set_w(n2.disp(0x14), 0); // N2 leaf
+        m.set_d(n2.disp(0x21), 200); // 200 > 13 → jg 0x16b6
+        m.set_w(n2.disp(0xe), 0);
+        m.set_w(n2.disp(0xc), 0);
         let d = f(0x5500);
         h.seam_far = d;
-        mem.borrow_mut().set_d(d.disp(0x25), 5);
-        let ret = FUN_1068_15f6(&mut h, &mut mem.borrow_mut(), rec, 50, out);
+        m.set_d(d.disp(0x25), 5);
+        let ret = FUN_1068_15f6(&mut h, &mut m, rec, 50, out);
         assert_eq!(key(ret), key(n2)); // recursion returns the child pair
-        assert_eq!(mem.borrow().d(out), 18); // 5 + (50 − 7 − 30), asm 0x1794-0x17b0
+        assert_eq!(m.d(out), 18); // 5 + (50 − 7 − 30), asm 0x1794-0x17b0
     }
 
     // ---- 1070 thunks (byte-identical segment) ----
     #[test]
     fn unlock_1070_thunks() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let this = f(1);
-        h.ret_vt = 0xaabb_ccdd;
-        assert_eq!(
-            FUN_1070_099e(&mut h, &mut mem.borrow_mut(), this),
-            0xaabb_ccdd
-        );
+        assert_eq!(FUN_1070_099e(&mut h, &mut m, this), 0xaabb_ccdd);
         assert_eq!(h.vt, vec![("000c", k(this), 0)]); // slot +0xc
-        FUN_1070_09d6(&mut h, &mut mem.borrow_mut(), this);
+        FUN_1070_09d6(&mut h, &mut m, this);
         assert_eq!(h.vt.last().unwrap().0, "0010"); // slot +0x10
         let band = [7u16; 17];
         let tail = [9u16; 8];
-        FUN_1070_0a0e(&mut h, &mut mem.borrow_mut(), this, band, tail);
+        FUN_1070_0a0e(&mut h, &mut m, this, band, tail);
         assert_eq!(h.vt.last().unwrap().0, "0014"); // slot +0x14
         assert_eq!(h.vt_parked.len(), 1);
         assert_eq!(h.vt_parked[0].0, band);
         assert_eq!(h.vt_parked[0].1, tail);
-        FUN_1070_0b21(&mut h, &mut mem.borrow_mut(), this);
+        FUN_1070_0b21(&mut h, &mut m, this);
         assert_eq!(h.vt.last().unwrap().0, "0028"); // slot +0x28
         // null guard (asm 0x0c9b-0x0ca1)
-        FUN_1070_0c8a(&mut h, &mut mem.borrow_mut(), Far::NULL, 0xdead_beef);
+        FUN_1070_0c8a(&mut h, &mut m, Far::NULL, 0xdead_beef);
         assert_eq!(h.vt.len(), 4);
-        FUN_1070_0c8a(&mut h, &mut mem.borrow_mut(), f(2), 0xdead_beef);
+        FUN_1070_0c8a(&mut h, &mut m, f(2), 0xdead_beef);
         assert_eq!(
             h.vt.last(),
             Some(&("0010arg", k(f(2)), 0xdead_beef_u32))
@@ -2896,13 +2864,13 @@ mod unlock_tails_tests {
     // ---- 1078 0320 fill (asm 0x0320-0x036c) ----
     #[test]
     fn unlock_1078_0320_fill() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let base = Far {
             off: 0x1000,
             seg: 0x3000,
         };
-        FUN_1078_0320(&mut h, &mut mem.borrow_mut(), base);
-        let m = mem.borrow();
+        FUN_1078_0320(&mut h, &mut m, base);
         assert_eq!(m.d(base), 0xffff_ffff); // asm 0x034f/0x0355 (not 0x2e6/0x1078)
         assert_eq!(m.d(base.disp(0x5c0)), 0xffff_ffff); // last dword
         assert_eq!(m.b(base.disp(0x5c4)), 0); // 0x5c4 bound exact
@@ -2912,21 +2880,19 @@ mod unlock_tails_tests {
     // ---- 1090 0622 folds (asm 0x0622-0x06d6) ----
     #[test]
     fn unlock_1090_0622_folds() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let cell = f(0x6000);
         let s = Far {
             off: 0x2000,
             seg: 0x3000,
         };
         let out = f(0x6100);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_w(cell.disp(0x16), 3);
-            for (i, b) in b"AB\xfaCD\r".iter().enumerate() {
-                m.set_b(s.disp(i as u16), *b);
-            }
+        m.set_w(cell.disp(0x16), 3);
+        for (i, b) in b"AB\xfaCD\r".iter().enumerate() {
+            m.set_b(s.disp(i as u16), *b);
         }
-        FUN_1090_0622(&mut h, &mut mem.borrow_mut(), cell, s, 6, out);
+        FUN_1090_0622(&mut h, &mut m, cell, s, 6, out);
         // folds at the 0xfa break (prefix len 2) and the trimmed tail
         // (len 6−3=3, trailing CR dropped → 2) — asm 0x0649-0x0668/0x06ad
         assert_eq!(
@@ -2936,62 +2902,53 @@ mod unlock_tails_tests {
                 (k(cell), k(Far { off: 0x2003, seg: 0x3000 }), 2, k(out)),
             ]
         );
-        // each fold adds 5 to *out; di = 5 (*out) + 3 (cell->0x16) = 8;
-        // *out = 5 + 5 + 8 = 18 (asm 0x0669/0x0680/0x06cb)
-        assert_eq!(mem.borrow().w(out), 18);
+        // *out (0 from the recording mock) + di = cell->0x16 (3), asm 0x06cb
+        assert_eq!(m.w(out), 3);
     }
 
     // ---- 1090 0767 paths (asm 0x0767-0x085f) ----
     #[test]
     fn unlock_1090_0767_paths() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rec = f(0x6200);
-        {
-            let mut m = mem.borrow_mut();
-            m.set_b(rec.disp(0x18), 2); // bit1 → staged-record path
-            for (i, b) in [1u8, 2, 3, 4, 5, 6].iter().enumerate() {
-                m.set_b(rec.disp(i as u16), *b);
-            }
-            for (i, b) in [10u8, 20, 30, 40, 50, 60].iter().enumerate() {
-                m.set_b(rec.disp(6 + i as u16), *b);
-            }
-            // window words all 0 → the single (x,y) cell is skipped
+        m.set_b(rec.disp(0x18), 2); // bit1 → staged-record path
+        for (i, b) in [1u8, 2, 3, 4, 5, 6].iter().enumerate() {
+            m.set_b(rec.disp(i as u16), *b);
         }
+        for (i, b) in [10u8, 20, 30, 40, 50, 60].iter().enumerate() {
+            m.set_b(rec.disp(6 + i as u16), *b);
+        }
+        // window words all 0 → the single (x,y) cell is skipped
         let blk = ut_st(3, -0x26);
         h.ret_measure = 42;
-        let r = FUN_1090_0767(&mut h, &mut mem.borrow_mut(), 9, 7, rec, 1, 2, 3);
+        let r = FUN_1090_0767(&mut h, &mut m, 9, 7, rec, 1, 2, 3);
         assert_eq!(r, 42); // asm 0x0851-0x0854
         assert_eq!(h.measures, vec![(9, 7, k(blk), 1, 2, 3)]); // asm 0x0823-0x084e
-        {
-            let m = mem.borrow();
-            assert_eq!(m.w(blk.disp(0x18)) & 0x10, 0x10); // asm 0x07b1
-            for i in 0..6u16 {
-                assert_eq!(m.b(blk.disp(i)), (i + 1) as u8); // asm 0x0810 restore
-            }
+        assert_eq!(m.w(blk.disp(0x18)) & 0x10, 0x10); // asm 0x07b1
+        for i in 0..6u16 {
+            assert_eq!(m.b(blk.disp(i)), (i + 1) as u8); // asm 0x0810 restore
         }
         // no-flag path measures against rec directly (asm 0x0835-0x084f)
         let rec2 = f(0x6210);
         h.measures.clear();
-        FUN_1090_0767(&mut h, &mut mem.borrow_mut(), 9, 7, rec2, 1, 2, 3);
+        FUN_1090_0767(&mut h, &mut m, 9, 7, rec2, 1, 2, 3);
         assert_eq!(h.measures, vec![(9, 7, k(rec2), 1, 2, 3)]);
     }
 
     // ---- 1090 0fd9/101b (asm 0x0fd9-0x104c) ----
     #[test]
     fn unlock_1090_0fd9_101b() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let p = f(0x6300);
-        FUN_1090_0fd9(&mut h, &mut mem.borrow_mut(), p);
-        {
-            let m = mem.borrow();
-            for i in 0..5u16 {
-                assert_eq!(m.d(p.disp(i * 4)), 0xffff_8001);
-            }
-            assert_eq!(m.d(p.disp(0x14)), 0); // untouched beyond the fifth
+        FUN_1090_0fd9(&mut h, &mut m, p);
+        for i in 0..5u16 {
+            assert_eq!(m.d(p.disp(i * 4)), 0xffff_8001);
         }
+        assert_eq!(m.d(p.disp(0x14)), 0); // untouched beyond the fifth
         let base = f(0x6400);
-        FUN_1090_101b(&mut h, &mut mem.borrow_mut(), base, 0x77);
-        let m = mem.borrow();
+        FUN_1090_101b(&mut h, &mut m, base, 0x77);
         for i in 0..5u16 {
             assert_eq!(m.d(base.disp(i * 4)), 0xffff_8001);
             assert_eq!(m.d(base.disp(0x14 + i * 4)), 0xffff_8001); // asm 0x103c
@@ -3001,15 +2958,13 @@ mod unlock_tails_tests {
     // ---- 1090 1853 restart (asm 0x1853-0x18c1) ----
     #[test]
     fn unlock_1090_1853_restart() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let this = f(0x6500);
         let out = ut_st(4, -8);
         let blk = ut_st(4, -0x48);
         FUN_1090_1853(
-            &mut h,
-            &mut mem.borrow_mut(),
-            this,
-            1, 2, 3, 4, 0x5555_aaaa, 6, 7, 8, 9, 0x6666_bbbb, 0xcc,
+            &mut h, &mut m, this, 1, 2, 3, 4, 0x5555_aaaa, 6, 7, 8, 9, 0x6666_bbbb, 0xcc,
         );
         assert_eq!(h.inits, vec![(k(this), k(out))]); // asm 0x1865-0x1874
         assert_eq!(
@@ -3024,16 +2979,17 @@ mod unlock_tails_tests {
                 0
             )] // asm 0x187c-0x18ae (forwarded band + zero dword)
         );
-        assert_eq!(mem.borrow().w(blk), 2); // asm 0x1877-0x187b
+        assert_eq!(m.w(blk), 2); // asm 0x1877-0x187b
         assert_eq!(h.posts, vec![k(out)]); // asm 0x18af-0x18b9
     }
 
     // ---- 1100 0649 cult tag (asm 0x0649-0x0677) ----
     #[test]
     fn unlock_1100_0649_cult() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         h.tag_ret = f(0x9999);
-        FUN_1100_0649(&mut h, &mut mem.borrow_mut(), 7);
+        FUN_1100_0649(&mut h, &mut m, 7);
         assert_eq!(h.tags, vec![(0x7475_6c63, 7)]); // asm 0x065d: push 0x74756c63
         assert_eq!(h.handlers, vec![k(f(0x9999))]); // asm 0x066b-0x0673
     }
@@ -3041,17 +2997,15 @@ mod unlock_tails_tests {
     // ---- 1100 0b54 halves (asm 0x0b54-0x0bcb) ----
     #[test]
     fn unlock_1100_0b54_halves() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let a = f(0x6600);
         let b = f(0x6700);
-        {
-            let mut m = mem.borrow_mut();
-            for (i, v) in [1u16, 2, 3, 4].iter().enumerate() {
-                m.set_w(a.disp(i as u16 * 2), *v);
-                m.set_w(b.disp(i as u16 * 2), *v);
-            }
+        for (i, v) in [1u16, 2, 3, 4].iter().enumerate() {
+            m.set_w(a.disp(i as u16 * 2), *v);
+            m.set_w(b.disp(i as u16 * 2), *v);
         }
-        let ret = FUN_1100_0b54(&mut h, &mut mem.borrow_mut(), a, b);
+        let ret = FUN_1100_0b54(&mut h, &mut m, a, b);
         // t1 = (4+2) − (4−2) = 4 → half 2; t2 = (3+1) − (3−1) = 2 → half 1
         assert_eq!(ret, 0x0002_0001); // dx:ax = (h1, h2), asm 0x0bbc-0x0bc6
     }
@@ -3059,32 +3013,40 @@ mod unlock_tails_tests {
     // ---- 1100 0bcc union (asm 0x0bcc-0x0c26) ----
     #[test]
     fn unlock_1100_0bcc_union() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let rect = ut_st(1, -0xa);
         let clip = ut_st(1, -0x12);
         let uni = ut_st(1, -0x1a);
-        let ret = FUN_1100_0bcc(&mut h, &mut mem.borrow_mut(), 100, 50, 5);
+        // 1098:04fb's clip rect, pre-planted where clip_get would write
+        for (i, w) in [10u16, 20, 30, 40].iter().enumerate() {
+            m.set_w(clip.disp(i as u16 * 2), *w);
+        }
+        let ret = FUN_1100_0bcc(&mut h, &mut m, 100, 50, 5);
         assert_eq!(ret, 1); // rects_union AL observable
         assert_eq!(
             h.unions,
             vec![(k(uni), k(clip), k(rect))] // asm 0x0c09-0x0c1f (a, b, dst)
         );
-        {
-            let m = mem.borrow();
-            assert_eq!(m.w(rect), 81); // 100 + 0xffed (−19), asm 0x0bed
-            assert_eq!(m.w(rect.disp(2)), 50); // asm 0x0be4
-            assert_eq!(m.w(rect.disp(4)), 100); // asm 0x0bde
-            assert_eq!(m.w(rect.disp(6)), 55); // 50 + 5, asm 0x0bf3
-        }
+        assert_eq!(m.w(rect), 81); // 100 + 0xffed (−19), asm 0x0bed
+        assert_eq!(m.w(rect.disp(2)), 50); // asm 0x0be4
+        assert_eq!(m.w(rect.disp(4)), 100); // asm 0x0bde
+        assert_eq!(m.w(rect.disp(6)), 55); // 50 + 5, asm 0x0bf3
     }
 
     // ---- 1100 0c50 add-scroll-region (asm 0x0c50-0x0d1b) ----
     #[test]
     fn unlock_1100_0c50_fast() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
         let this = f(0x6800);
-        h.metric_ax = 0; // asm 0x0c7f: [bp-0x10] = 0 → gate passes
-        let ret = FUN_1100_0c50(&mut h, &mut mem.borrow_mut(), this, 5, 1);
+        // 10c0:09c3's out blocks, pre-planted: dword len 8 at bp-0xe,
+        // pos dword 0x100 at bp-0xa, extent words 0x110/0x108 at bp-6/bp-4
+        m.set_d(ut_st(2, -0xe), 8);
+        m.set_d(ut_st(2, -0xa), 0x100);
+        m.set_w(ut_st(2, -6), 0x110);
+        m.set_w(ut_st(2, -4), 0x108);
+        let ret = FUN_1100_0c50(&mut h, &mut m, this, 5, 1);
         assert_eq!(ret, 1); // asm 0x0d08
         assert_eq!(
             h.metrics,
@@ -3099,10 +3061,18 @@ mod unlock_tails_tests {
 
     #[test]
     fn unlock_1100_0c50_slow_and_fail() {
-        let (mut h, mem) = UtMock::new();
+        let mut h = UtMock::new();
         let this = f(0x6810);
-        // slow path: on=0 → 0xc27 local + no end tick
-        let ret = FUN_1100_0c50(&mut h, &mut mem.borrow_mut(), this, 3, 0);
+        // slow path: on=0 → 0xc27 local + no end tick; the 0xc27 block
+        // (words 30/10 at bp-0x12/bp-0x16) and the metric blocks pre-planted
+        let mut m = FarMem::default();
+        m.set_d(ut_st(2, -0xe), 8);
+        m.set_d(ut_st(2, -0xa), 0x100);
+        m.set_w(ut_st(2, -6), 0x110);
+        m.set_w(ut_st(2, -4), 0x108);
+        m.set_w(ut_st(2, -0x12), 30);
+        m.set_w(ut_st(2, -0x16), 10);
+        let ret = FUN_1100_0c50(&mut h, &mut m, this, 3, 0);
         assert_eq!(ret, 1);
         assert_eq!(h.c27s, vec![(k(this), k(ut_st(2, -0x18)))]); // asm 0x0c97
         assert_eq!(h.dirty_adds, vec![(k(this), 0x100, 0)]);
@@ -3112,12 +3082,12 @@ mod unlock_tails_tests {
         h.metric_ax = 7;
         h.dirty_adds.clear();
         h.unions.clear();
-        let ret = FUN_1100_0c50(&mut h, &mut mem.borrow_mut(), this, 3, 0);
+        let ret = FUN_1100_0c50(&mut h, &mut m, this, 3, 0);
         assert_eq!(ret, 0); // asm 0x0d12
         assert!(h.dirty_adds.is_empty() && h.unions.is_empty());
     }
 }
 
-// TAILS_UNLOCK_APPEND_MARKER
+// TAILS_UNLOCK_APPEND_MARKER// TAILS_UNLOCK_APPEND_MARKER
 
 

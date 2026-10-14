@@ -1117,6 +1117,12 @@ pub fn fun_1080_0c11(
 /// popup-mode cell (ds:0x61e0, asm 0x0cc0-0x0cc9) then walk spec indices
 /// 1.. rendering the "Alternate Directory" prompt (10c0:0b96), piping each
 /// through 10a8:004f + 1050:1dc7 and re-registering on classify hits.
+///
+/// ALIAS (wave-31): decomp `FUN_1080_0cac` == this body, EXACT modulo
+/// DGROUP twin immediates — hh16_raw.c:16248 / unlock_raw.c:16064 define
+/// the same-offset body; byte-compare HH16 vs UNLOCK asm 0x0cac-0x0d2d =
+/// 2 two-byte runs (0x0cc2 HH16 `0x61e0` ↔ UN `0x58c8`, −0x918 band;
+/// 0x0cde HH16 `0x138c` ↔ UN `0x0c80`, −0x70c band), zero other deltas.
 pub fn fun_1080_0cac(host: &mut dyn Seg1080Host, st: &mut Seg1080State) {
     // asm 0x0cc0-0x0cc9: push ds; push 0x61e0; FUN_1080_07a6
     fun_1080_07a6(host, st, dgroup_hh16::POPUP_MODE, 0x0000 /* ds */);
@@ -1594,6 +1600,13 @@ pub fn fun_1080_1674(host: &mut dyn Seg1080Host, st: &Seg1080State, slot: u16) {
 
 /// fun_1080_16ae (Ghidra-unemitted; asm 0x16ae-0x1707; decomp :16551 has
 /// the same body): show — vt+0x5c, set active, fire the 1117 marker(1).
+///
+/// ALIAS (wave-31): decomp `FUN_1080_16ae` == this body, EXACT modulo
+/// DGROUP twin immediates — hh16_raw.c:16551 / unlock_raw.c:16367 define
+/// the same-offset body; byte-compare HH16 vs UNLOCK asm 0x16ae-0x1707 =
+/// 5 two-byte runs (0x16ca/0x16f6 `0x5973`↔`0x628b`, 0x16d6 `0x5970`↔
+/// `0x6288`, 0x16da/0x16e3 `0x596e`↔`0x6286` — all +0x918), zero other
+/// deltas.
 pub fn fun_1080_16ae(host: &mut dyn Seg1080Host, st: &mut Seg1080State, slot: u16) {
     let i = slot as usize;
     // asm 0x16c8: cmp byte [bx+0x628b],0; jne done
@@ -1610,6 +1623,12 @@ pub fn fun_1080_16ae(host: &mut dyn Seg1080Host, st: &mut Seg1080State, slot: u1
 
 /// fun_1080_1708 (Ghidra-unemitted; asm 0x1708-0x1761; decomp :16573 has
 /// the same body): hide — vt+0x60, clear active, marker(0xffff).
+///
+/// ALIAS (wave-31): decomp `FUN_1080_1708` == this body, EXACT modulo
+/// DGROUP twin immediates — hh16_raw.c:16573 / unlock_raw.c:16389 define
+/// the same-offset body; byte-compare HH16 vs UNLOCK asm 0x1708-0x1761 =
+/// 5 two-byte runs (same +0x918 rect-cell cluster as 16ae), zero other
+/// deltas.
 pub fn fun_1080_1708(host: &mut dyn Seg1080Host, st: &mut Seg1080State, slot: u16) {
     let i = slot as usize;
     if st.rects[i].active == 0 {
