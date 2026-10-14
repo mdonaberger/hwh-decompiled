@@ -3075,6 +3075,7 @@ mod tests {
         h.wr(hdr.disp(0xa), &[0]); // hdr->0xa == 0 → base = img+0xc, pos = tell-0xc
         h.wr(hdr.disp(4), &11u16.to_le_bytes());
         h.wr(hdr.disp(0xb), &[3]);
+        h.tell = 0x40; // the fixture scripts 0e33's answer (pos = 0x40-0xc)
         load_region_0dda(&mut h, rec, img, 0x30, far(0x500));
         // base = (S, 0x30c); pos = tell(0x40) - 0xc = 0x34 → start = 0x340;
         // end = data fold+ size.lo(0x30) = 0x530
@@ -3089,7 +3090,7 @@ mod tests {
                 u32::from(far(0x530))
             )
         );
-        assert_eq!(h.log[2], "103d(30000500,[0, 0, 0, 0],9)");
+        assert_eq!(h.log[2], "103d(30000500,[0, 0, 0, 0],30208)"); // id = rec->0
     }
 
     #[test]
@@ -3119,8 +3120,9 @@ mod tests {
         // cache linked; the pre-copy pointer was buf fold+ 0 (asm 0x1089)
         // but the copy consumed it → NULL returned (asm 0x10eb)
         assert_eq!(ptr, Far::NULL);
-        // region load ran through 0ed7 (1038:022a on rec->0x40)
-        assert!(h.log.iter().any(|s| s == "022a(3000:0600)"));
+        // region load ran through 0ed7 (1038:022a on rec->0x40); the
+        // fixture logs the far as its packed u32
+        assert!(h.log.iter().any(|s| s == "022a(30000600)"));
         // copy into the out buffer + unlock; ptr cleared
         assert_eq!(
             h.log.last().unwrap(),
@@ -3176,12 +3178,17 @@ mod tests {
         assert_eq!(h.log[0], format!("4a6b(11500000)"));
         assert_eq!(h.log[1], format!("00d0(11500000)"));
         assert!(h.log.iter().any(|s| s.starts_with("03dd("))); // the load
-        assert!(h.log.iter().any(|s| s.starts_with("3e52(30000100,30000100")));
-        assert_eq!(h.log.last().unwrap(), "0105(11500000)");
+        // asm 0x15a3 pushes the CALLER's pos dword as 3e52's second arg
+        assert!(h.log.iter().any(|s| s.starts_with("3e52(30000100,110022")));
+        // the 0105 EH pop (asm 0x15ce) precedes the 2d55 proxy dispose
+        // (asm 0x15e2), whose clip lands last here
+        assert!(h.log.iter().any(|s| s == "0105(11500000)"));
+        assert_eq!(h.log.last().unwrap(), "1027(553100,7)");
         // mismatch → 0c32 with delta = pos+w, pos.h+h
         h.log.clear();
         draw_sprite_14fb(&mut h, &mut st, rec, 0x0011_0022, 0, 0, 0, 0, 0);
-        assert!(h.log.iter().any(|s| s == "0c32(11000022,11000022)"));
+        // pos 0x00110022 renders as {:x} = 110022 (delta = pos + dims = pos)
+        assert!(h.log.iter().any(|s| s == "0c32(110022,110022)"));
     }
 
     #[test]
@@ -3245,26 +3252,25 @@ mod tests {
     fn wave_bind_2133_and_redispose_2232() {
         let mut h = Host::new();
         let mut st = DgroupState::default();
-        let wav_slot = WaveBinding::default();
         let snd = far(0x100);
         h.rec(
             snd,
             &[
                 (2, &[1u8]),
                 (3, &[9u8]),
-                (8, &0u32.to_le_bytes()),
-                (0x40, &fle(far(0x600))),
+                // snd->8 non-null (asm 0x2169 jne 0x2213) short-circuits the
+                // bind before the EH frame — no host traffic at all.
+                (8, &fle(far(0x77))),
             ],
         );
-        let mut binding = wav_slot;
+        let mut binding = WaveBinding::default();
         let movi = wave_bind_2133(&mut h, &mut st, &mut binding, snd);
         assert_eq!(binding, WaveBinding { snd, mode: 9 });
         assert_eq!(far_u8(&mut h, snd.disp(3)), 1);
-        // the gate loaded (snd->0x40 preset) — no EH, no window traffic
         assert!(h.log.is_empty());
-        assert!(h.log.iter().any(|s| s == &format!("1ca9({:x})", u32::from(snd))));
-        assert_eq!(movi, Far::NULL); // snd->8 still 0 (the loader didn't link)
-        // dispose restores the saved mode
+        assert_eq!(movi, far(0x77)); // snd->8 (asm 0x2216)
+        // dispose restores the saved mode (mode 9 != 2 → the store at
+        // asm 0x226a) before 18f4
         redispose_2232(&mut h, &mut st, &binding);
         assert_eq!(far_u8(&mut h, snd.disp(3)), 9);
     }
@@ -3412,16 +3418,17 @@ mod tests {
         assert_eq!(proxy.rec, rec); // bound (type 1 → 2cdb)
         assert_eq!(proxy.saved52, 0);
         // the gate loaded via the 1ca9 test impl → rec->0x40 non-null →
-        // 2cdb queried 1010 (mode 7) and locked
+        // 2cdb queried 1010 (mode 7) and locked; the fixture's 1ca9 fills
+        // rec->0x40 with 0x0055_3100
         assert_eq!(proxy.mode, 7);
         assert_eq!(far_u8(&mut h, rec.disp(0x52)), 1);
-        assert!(h.log.iter().any(|s| s == "1010(55003100)"));
-        assert!(h.log.iter().any(|s| s == "0fd1(55003100)"));
+        assert!(h.log.iter().any(|s| s == "1010(553100)"));
+        assert!(h.log.iter().any(|s| s == "0fd1(553100)"));
         // now dispose: clip restore + saved52 restore + 182d
         h.log.clear();
         dispose_2d55(&mut h, &mut st, &proxy);
         assert_eq!(far_u8(&mut h, rec.disp(0x52)), 0); // saved52 restored
-        assert!(h.log.iter().any(|s| s == "1027(55003100,7)"));
+        assert!(h.log.iter().any(|s| s == "1027(553100,7)"));
     }
 
     #[test]
@@ -3514,15 +3521,21 @@ mod tests {
                 (0, &7u16.to_le_bytes()),
                 (0xc, &0x1020_3040u32.to_le_bytes()),
                 (0x10, &0x5060_7080u32.to_le_bytes()),
+                // 44c1's gport draw gate reads rec->0x24 (asm: the
+                // `cmp dword es:[bx+0x24],0` guard in front of 06b7)
+                (0x24, &0x0044_5500u32.to_le_bytes()),
             ],
         );
         set_sprite_pos_4557(&mut h, &mut st, 7, 1, 2, 3, 4);
-        // frame: new (0x8) then rec+0xc block, then 4518's -1 tail
+        // frame: new (0x8) then rec+0xc block, then 4518's pair and 44c1's
+        // own pair before the draw (asm 0x4529..0x454d + 44c1's 4831s)
         assert_eq!(h.log[0], "4831(0x8,8)");
         assert_eq!(h.log[1], format!("4831(0x10c,8)"));
         assert_eq!(h.log[2], "4831(0x12,8)");
         assert_eq!(h.log[3], "4831(0xa,8)");
-        assert!(h.log[4].starts_with("06b7(7,"));
+        assert_eq!(h.log[4], "4831(0x12,8)");
+        assert_eq!(h.log[5], "4831(0xa,8)");
+        assert!(h.log[6].starts_with("06b7(7,"));
         assert_eq!(far_u16(&mut h, rec.disp(0xc)), 1);
         assert_eq!(far_u16(&mut h, rec.disp(0xe)), 2);
         assert_eq!(far_u16(&mut h, rec.disp(0x10)), 3);
@@ -3573,12 +3586,16 @@ mod tests {
         assert_eq!(h.u32at(out.disp(0x14)), 0xdead_beef);
         assert!(h.log.iter().any(|s| s == "15f9(30000100)"));
         assert!(h.log.iter().any(|s| s == "15a1(30000100,1)"));
-        // 5c82 walks until 11f7 returns NULL and found latches → no zeroing
+        // 5c82 walks from res = NULL: the first 11f7(5, NULL, *(u16*)out)
+        // returns the scripted resource, the next returns NULL and stops
+        // (asm 0x5c94..0x5d05; the mode-1 form only runs for a NULL
+        // record). found latched → no zeroing of out+0x14/0x16.
         h.log.clear();
         scan_hots_window_5c82(&mut h, &mut st, out);
         assert_eq!(far_u16(&mut h, out.disp(0x14)), 0xbeef); // untouched by the tail
-        assert!(h.log.iter().any(|s| s == "11f7(5, 52000080, 7)"));
-        assert!(h.log.iter().any(|s| s == "11f7(1, 52000090, 0)"));
+        assert!(h.log.iter().any(|s| s == "11f7(5, 0, 7)"));
+        // the resource far packs as 0x00520090 → {:x} = 520090
+        assert!(h.log.iter().any(|s| s == "11f7(5, 520090, 7)"));
     }
 
     #[test]

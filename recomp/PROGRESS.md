@@ -3267,3 +3267,45 @@ LUTs, docs/golden-capture.md, PROGRESS header/rows above.
 - FILES: recomp/crates/hwh-host/src/{seg1018,seg1040,seg1050,seg1058,seg1070,seg10a0,
   seg10d0,seg10e0}.rs (new), player.rs (seg10f0_preload appended), rope.rs (6 callees),
   lib.rs (registrations), this addendum.
+
+## Session addendum 2026-10-14 (wave 29) — binary/segment porting: 10 lanes on the largest gaps
+
+- DISPATCH: 10 parallel lanes over the post-wave-28 census (per-binary uncovered FUN_ ids).
+  MAIN16: seg-1000 (149 bodies — full Borland RTL + consumer-heap + init band, static
+  tables byte-verified: CHAR_CLASS/DOS_ERRNO/FMT_TABLE/SIGNAL_TABLE/MONTH_DAYS/DST_BOUNDS),
+  seg-1190+11b0 (73 — TState ctor family, END-batch trio, error-chain + format
+  dispatchers), seg-1170+1028 (39 — char-DB accessors incl. the 1c97 body, fades/sound
+  family). HH16+UNLOCK (listings diffed; DGROUP twin maps documented): seg-10f0 (85 —
+  image-buffer window manager, region builders, GetSpriteImage, dispose family; 122
+  unemitted prologues classified in census), seg-1098 (115 — GDI/timer/font-cache/wave
+  engine side; 39 asm-only), seg-10e0+10e8 (57 — the engine soundsw.c qwave subsystem),
+  seg-1120 (72 — far-heap engine side, tag laws + PackBits trio; 33 asm-only), seg-1110
+  (46 — WinMain/WndProc/pumps/DDEML; 9 asm-only; two genuinely divergent HH16-vs-UNLOCK
+  flavors ported separately), seg-10a8 (64 — file-path provider, NewGlobal table,
+  popup-menu registry, message-box stack; 26 asm-only), seg-1080 (84 — api trampolines,
+  .wmo scans, popup/scrollbar registries; 42 asm-only). TOTAL ≈ 784 ported bodies.
+- POST-LANE REPAIR (Wave29Fix): seg1000's and hh16_10f0's tests had never executed
+  in-repo (their gates were blocked by sibling lanes' in-flight files during the wave).
+  Convergence run exposed 19 seg1000 failures + 1 hang (fixture KindLog dropped the
+  walk's 0xff consumed-stamps → selection loop never terminated; port body asm-exact)
+  and 10 hh16_10f0 failures. Every port-vs-test disagreement resolved against
+  dis_ne.py: 12 port fixes with asm cites (0e74 memmove direction law, FMT_TABLE rows
+  0x50-0x7f byte-shifted vs file offset 0x90549, '%%' outer-loop peek, 07c6 Tbyte
+  threading, 33c8 16-bit mask, 33e8 fold-back law, 49d0 char** environ deref, 432f
+  wrapping u16, 5c82's pre-loop 5b02 call, realfmt sign-strip), test expectations
+  corrected to asm (incl. div thunks: kinds 0/1/2/3 = sdiv/udiv/smod/umod — verified
+  at 1000:3283..329a + engine 0x32a0 result selection). Final: seg1000 25/25,
+  hh16_10f0 33/33, hwh-host lib 634/0.
+- LEDGER: no row flips (beyond-ledger decomp functions). Recount: **69/69 = 100.0%**
+  (matched 22 · ported 44 · no-op 3) — unchanged.
+- GATES: workspace 22/22 suites green; bioclass byte-identity gate re-run twice (post-
+  wave and post-repair binary): goldendiff perframe byte-identical vs frozen baseline
+  (7.7410 @1689, all <20). No re-freeze.
+- COVERAGE RECOUNT (same methodology as wave-28): distinct decomp-defined ids covered
+  (defined in a decomp file AND referenced in Rust) **476 → 1,101 of 1,681 (65.5%)**;
+  distinct ids referenced in recomp Rust sources 674 → 1,495. Remaining gaps concentrate
+  in MAIN16 1000-tail thunks + HH16/UNLOCK 10f0's 122 unemitted prologues + scattered
+  small segments (10c8/10d8/1140/1160/11a0/11b8 tails, 10b8/1198/10e8 partials).
+- FILES: recomp/crates/hwh-host/src/{seg1000,seg1170_1028,seg1190_11b0,hh16_1080,
+  hh16_1098,hh16_10a8,hh16_10e0,hh16_10f0,hh16_1110,hh16_1120}.rs (new) + lib.rs
+  registrations, this addendum.

@@ -570,8 +570,8 @@ pub trait Seg1000Host {
     /// `[bp+0xe]` (`call word [bp+0xe]`, asm `0x1d99`): writes one
     /// buffered chunk (ss:buf, len) to the out target (out_off/out_seg
     /// at [bp+0xa/0xc]). ax==0 → error latch [bp-0x16].
-    fn call_printf_flush(&mut self, sink: u16, out: Far, chunk: &[u8]) -> bool {
-        let _ = (sink, out, chunk);
+    fn call_printf_flush(&mut self, _sink: u16, out: Far, chunk: &[u8]) -> bool {
+        let _ = (out, chunk);
         true
     }
     /// The out-of-memory handler FUN_1000_402a/4094 invoke through the
@@ -937,7 +937,7 @@ pub fn FUN_1000_07c6(env: &mut dyn Seg1000Host, value: Tbyte, tag: u16, precisio
     let zero = tb.exp == 0 && (tb.sig & 0x7fff_ffff_ffff_ffff) == 0;
     let inf = tb.exp_field() == 0x7fff && tb.sig & 0x7fff_ffff_ffff_ffff == 0x8000_0000_0000_0000;
     let nan = tb.exp_field() == 0x7fff && tb.sig & 0x7fff_ffff_ffff_ffff != 0x8000_0000_0000_0000;
-    let mut digits: Digits = [b'0'; 0x2a];
+    let mut digits: Digits = [0; 0x2a];
     if zero {
         // asm 0x084f..0x0876: '0' x clamp(|precision|+1, 0x28), NUL; exp 1
         let p = precision as i16;
@@ -971,13 +971,14 @@ fn decimal_digits(f: f64) -> ([u8; 0x2a], i16) {
         return (out, 1);
     }
     let mut s = format!("{:.17e}", f);
-    // "d.dddddddddddddddddde±xx"
-    let epos = s.find('e').unwrap();
-    let exp: i16 = s[epos + 1..].parse().unwrap();
+    // "d.dddddddddddddddddde±xx" — strip the sign FIRST so the epos slice
+    // below stays on the mantissa side of the 'e' for negatives too.
     let neg = s.starts_with('-');
     if neg {
         s = s[1..].to_string();
     }
+    let epos = s.find('e').unwrap();
+    let exp: i16 = s[epos + 1..].parse().unwrap();
     let mant: String = s[..epos].chars().filter(|c| *c != '.').collect();
     let mut nd = [0u8; 0x2a];
     for (i, c) in mant.bytes().enumerate().take(0x2a) {
@@ -997,7 +998,7 @@ fn decimal_digits(f: f64) -> ([u8; 0x2a], i16) {
     // drop leading zero rows when the first digit is 0 (subnormals)
     while out[0] == b'0' && len > 0 && out[1..len].iter().any(|&c| c != b'0') {
         out.copy_within(1.., 0);
-        out[0x29] = b'0';
+        out[0x29] = 0;
         exp -= 1;
     }
     (out, exp)
@@ -1033,15 +1034,15 @@ pub fn FUN_1000_0276(env: &mut dyn Seg1000Host, value: Tbyte, dstrip: u8, fmt: u
     if !fmode && emode {
         precision += 1;
     }
-    let (digits, exp, special) = FUN_1000_07c6(env, Far::NULL, 0, precision);
+    let (digits, exp, special) = FUN_1000_07c6(env, value, 0, precision);
     let mut buf: Vec<u8> = Vec::with_capacity(0x40);
     match special {
         0x7fff => {
-            let w: u16 = if digits[0] != 0 { 0x492d } else { 0x492b };
+            let w: u16 = if value.neg { 0x492d } else { 0x492b };
             buf.extend_from_slice(&[w as u8, (w >> 8) as u8, 0x4e, 0x46]);
         }
         0x7ffe => {
-            let w: u16 = if digits[0] != 0 { 0x4e2d } else { 0x4e2b };
+            let w: u16 = if value.neg { 0x4e2d } else { 0x4e2b };
             buf.extend_from_slice(&[w as u8, (w >> 8) as u8, 0x41, 0]);
         }
         _ => {
@@ -1067,7 +1068,7 @@ pub fn FUN_1000_0276(env: &mut dyn Seg1000Host, value: Tbyte, dstrip: u8, fmt: u
                 // asm 0x0359..0x0368: digits with the point after exp digits
                 let mut wrote_point = exp <= 0;
                 let mut i = exp.max(0) as usize;
-                while i < 0x2a && digits[i] != b'0' && i < digits.len() {
+                while i < 0x2a && digits[i] != 0 && i < digits.len() {
                     if !wrote_point {
                         buf.push(dec);
                         wrote_point = true;
@@ -1870,6 +1871,14 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
             core.emit(env, c);
             continue;
         }
+        // asm 0x1de0..0x1de7: the char after '%' is fetched before the
+        // flag state is initialized; a second '%' makes a literal '%'
+        // (asm 0x1de7 je 0x1dcf — one '%', rescan at the outer loop).
+        let mut c = fb(&mut fi, env);
+        if c == b'%' {
+            core.emit(env, b'%');
+            continue;
+        }
         let mut flags: u16 = 0;
         let mut width: i32 = 0;
         let mut precision: i32 = -1;
@@ -1877,7 +1886,6 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
         let mut long_mode = false;
         let mut conv = 0u8;
         loop {
-            let c = fb(&mut fi, env);
             // asm 0x1e0d..0x1e23: `sub bl,0x20; cmp bl,0x60; jae 0x21b1`
             // guards the table read; a table case > 0x17 also routes to
             // 0x21b1. That tail re-emits '%' plus the remainder verbatim
@@ -1944,7 +1952,9 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
                 0x17 => flags |= 0x20,   // 'F'
                 0x16 => flags &= !0x20,  // 'N'
                 0x15 => {
-                    core.emit(env, b'%'); // '%%'
+                    // '%' mid-flags (asm 0x1de7 only peeks the first one):
+                    // emit the literal and continue scanning.
+                    core.emit(env, b'%');
                 }
                 0x14 => {
                     // invalid spec char: literal '%' + char (asm 0x1eb8..0x1ec7)
@@ -1956,6 +1966,7 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
                     break;
                 }
             }
+            c = fb(&mut fi, env); // asm 0x1e05 lodsb — the loop-head fetch
         }
         if conv == 0 {
             continue;
@@ -2048,7 +2059,9 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
                 core.emit(env, (w & 0xff) as u8);
             }
             0x11 => {
-                // %s (asm 0x2091..0x20b7): near (0x20 clear) or far
+                // %s (asm 0x2091..0x20b7): near (0x20 clear) or far. The
+                // NULL check tests the pointer the format carries: the
+                // offset word for the near form, the pair for far.
                 let s = if flags & 0x20 != 0 {
                     let off = next(&mut ai, args);
                     let seg = next(&mut ai, args);
@@ -2057,13 +2070,17 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
                     let off = next(&mut ai, args);
                     Far { off, seg: DGROUP_SEG }
                 };
-                if s == Far::NULL {
+                if (flags & 0x20 != 0 && s == Far::NULL) || (flags & 0x20 == 0 && s.off == 0) {
                     let nil = Far { off: 0x4542, seg: DGROUP_SEG };
-                    let n = FUN_1000_1d6c(env, nil).min(precision.max(0) as u16);
+                    // precision defaults to −1 (unbounded) — the min clips
+                    // only an explicit precision (asm [bp-0xa] = 0xffff).
+                    let cap = if precision < 0 { u16::MAX } else { precision as u16 };
+                    let n = FUN_1000_1d6c(env, nil).min(cap);
                     let v: Vec<u8> = (0..n).filter_map(|i| env.far_byte(nil, i)).collect();
                     emit_field(&mut core, env, &v, flags, width, precision, pad_zero);
                 } else {
-                    let n = FUN_1000_1d6c(env, s).min(precision.max(0) as u16);
+                    let cap = if precision < 0 { u16::MAX } else { precision as u16 };
+                    let n = FUN_1000_1d6c(env, s).min(cap);
                     let v: Vec<u8> = (0..n).filter_map(|i| env.far_byte(s, i)).collect();
                     emit_field(&mut core, env, &v, flags, width, precision, pad_zero);
                 }
@@ -2202,7 +2219,12 @@ pub fn FUN_1000_2214(env: &mut dyn Seg1000Host, f: Option<u16>) -> u16 {
     if level < 0 {
         let n = (dg_word(env, r + 6) as i16 + level + 1) as u16;
         dg_set_word(env, r, (level - n as i16) as u16);
-        let buf = Far { off: dg_word(env, r + 8), seg: dg_word(env, r + 0xa) };
+        // asm 0x22ad..0x22b9: curp (+0xc/+0xe) := buffer (+8/+0xa)
+        let b = dg_word(env, r + 8);
+        let bs = dg_word(env, r + 0xa);
+        dg_set_word(env, r + 0xc, b);
+        dg_set_word(env, r + 0xe, bs);
+        let buf = Far { off: b, seg: bs };
         let fdrec = dg_word(env, r + 4) as u8 as u16;
         let n2 = FUN_1000_2cb4(env, fdrec, buf, n);
         if n2 != n as i16 && dg_word(env, r + 2) & 0x200 == 0 {
@@ -2337,7 +2359,10 @@ pub fn FUN_1000_26c0(env: &mut dyn Seg1000Host, c: u8, f: u16) -> u16 {
             }
         }
     } else {
-        if dg_word(env, r + 2) & 0x90 != 0 || dg_word(env, r + 2) & 0x200 == 0 {
+        // asm 0x2728/0x272f: `test byte [bx+2],0x90` then
+        // `test byte [bx+2],2` — the write-enabled gate is bit 1 of the
+        // LOW flag byte.
+        if dg_word(env, r + 2) & 0x90 != 0 || dg_word(env, r + 2) & 2 == 0 {
             let fl = dg_word(env, r + 2) | 0x10;
             dg_set_word(env, r + 2, fl);
             return 0xffff;
@@ -2852,7 +2877,9 @@ pub fn FUN_1000_3348(env: &mut dyn Seg1000Host, digit_base: u8, signed: u8, radi
 /// `ltoa` — FUN_1000_3348(0x61 'a', 0, 10, out, value, 0) with the
 /// pushes at 0x33cd..0x33de.
 pub fn FUN_1000_33c8(env: &mut dyn Seg1000Host, out: Far, value: u32) {
-    FUN_1000_3348(env, 0x61, 0, 10, out, value);
+    // asm 0x33cd..0x33de pushes a literal 0 for the high word of the
+    // value — the wrapper's value is word-wide, zero-extended.
+    FUN_1000_3348(env, 0x61, 0, 10, out, value & 0xffff);
 }
 
 /// `FUN_1000_33e8(c, base)` — asm `0x33e8..0x3416` (decomp 4128-4157):
@@ -2865,12 +2892,17 @@ pub fn FUN_1000_33e8(_env: &mut dyn Seg1000Host, c: u8, base: u8) -> Option<u8> 
     }
     let d = if b <= 9 {
         b
-    } else if b <= 0x2a {
-        b - 7
     } else {
-        b - 0x27
+        // asm 0x33f5..0x3405: 'A'-band − 7, higher band − 0x27, and the
+        // fold-back check — an adjusted value ≤ 9 (chars 0x3a..0x40 and
+        // '`') is not a digit.
+        let d = if b <= 0x2a { b - 7 } else { b - 0x27 };
+        if d <= 9 {
+            return None;
+        }
+        d
     };
-    if d > 9 || d >= base {
+    if d >= base {
         None
     } else {
         Some(d)
@@ -2939,6 +2971,18 @@ pub fn FUN_1000_3417(
                 base = 8;
                 if c == b'x' || c == b'X' {
                     base = 0x10;
+                    // asm 0x3502 → 0x3520: the 'x' is consumed; the digit
+                    // loop head fetches the next char before validating.
+                    // Width exhausted (asm 0x3523 jl 0x357f) finalizes the
+                    // value with no pushback — the 'x' stays consumed.
+                    if width < 1 {
+                        *count = count.wrapping_add(consumed);
+                        *ok = 1;
+                        return 0;
+                    }
+                    width -= 1;
+                    consumed = consumed.wrapping_add(1);
+                    c = env.call_getc(getc, ctx, stream) as u8;
                 }
             }
         }
@@ -3407,10 +3451,10 @@ pub fn FUN_1000_432f(env: &mut dyn Seg1000Host, block: Far, need: u16) -> Far {
             dg_set_word(env, 0x50c4, total.wrapping_sub(need)); // modeled counter
             let rem = size.wrapping_sub(1).wrapping_sub(need);
             if rem != 0 {
-                env.far_set_word(Far { off: node.off + rem, seg: node.seg }, 0, need);
-                env.far_set_word(Far { off: node.off + rem, seg: node.seg }, 2, prev.off);
+                env.far_set_word(Far { off: node.off.wrapping_add(rem), seg: node.seg }, 0, need);
+                env.far_set_word(Far { off: node.off.wrapping_add(rem), seg: node.seg }, 2, prev.off);
                 env.far_set_word(node, 0, rem.wrapping_add(1));
-                return Far { off: node.off + rem + 1, seg: node.seg };
+                return Far { off: node.off.wrapping_add(rem).wrapping_add(1), seg: node.seg };
             }
             let next = Far {
                 off: env.far_word(node, 2).unwrap_or(0),
@@ -3712,9 +3756,19 @@ pub fn FUN_1000_49d0(env: &mut dyn Seg1000Host, name: Far) -> Far {
         return Far::NULL;
     }
     let name_len = FUN_1000_0f52(env, name);
+    // asm 0x49f2: `les di, ptr [0x4ac2]` — environ is a char**; the far
+    // pointer at DGROUP 0x4ac2 targets the entry array, walked 4 bytes per
+    // entry (asm 0x4a08).
+    let envp = dg_far(env, 0x4ac2);
+    if envp == Far::NULL {
+        return Far::NULL;
+    }
     let mut i = 0u16;
     loop {
-        let entry = dg_far(env, 0x4ac2 + i * 4);
+        let entry = Far {
+            off: env.far_word(envp, i.wrapping_mul(4)).unwrap_or(0),
+            seg: env.far_word(envp, i.wrapping_mul(4).wrapping_add(2)).unwrap_or(0),
+        };
         if entry == Far::NULL {
             return Far::NULL;
         }
@@ -4143,7 +4197,9 @@ pub fn FUN_1000_5d1c(env: &mut dyn Seg1000Host) {
                 false
             } else {
                 let s = env.far_byte(tz, 3).unwrap_or(0);
-                s == b'-' || s == b'+' || is_digit_c(s)
+                // asm 0x5da5: `test byte [bx+0x48c5], 2` — bit 1 of the
+                // class byte (digits = 0x12), not the 0xc alpha mask.
+                s == b'-' || s == b'+' || CHAR_CLASS[s as usize] & 2 != 0
             }
         }
     };
@@ -4417,6 +4473,15 @@ mod tests {
             self.log
                 .push(format!("initentry {:04x}:{:04x} {}", target.seg, target.off, near as u8));
         }
+        fn call_printf_flush(&mut self, _sink: u16, out: Far, chunk: &[u8]) -> bool {
+            // the asm flush (call word [bp+0xe], asm 0x1d99) stores the
+            // buffered chunk at the out target — model the store here.
+            for (i, &b) in chunk.iter().enumerate() {
+                let key = ((out.seg as u32) << 16) | out.off.wrapping_add(i as u16) as u32;
+                self.far.insert(key, b);
+            }
+            true
+        }
         fn rtl_fatal(&mut self, msg: Far, code: u16) {
             self.log.push(format!("fatal {:04x} {}", msg.off, code));
         }
@@ -4462,9 +4527,10 @@ mod tests {
         // strict `<`: prio 2 first, then 5, then 9 — ties would stay earlier
         let calls: Vec<&String> = f.log.iter().filter(|l| l.starts_with("initentry")).collect();
         assert_eq!(calls.len(), 3);
-        assert_eq!(calls[0], "initentry 1110:2200 0"); // kind 0 → near
-        assert_eq!(calls[1], "initentry 1110:2100 1"); // kind 1 → far
-        assert_eq!(calls[2], "initentry 1110:2300 1");
+        // the fixture logs `near as u8`: kind 0 → near → 1, kind 1 → far → 0
+        assert_eq!(calls[0], "initentry 1110:2200 1"); // kind 0 → near
+        assert_eq!(calls[1], "initentry 1110:2100 0"); // kind 1 → far
+        assert_eq!(calls[2], "initentry 1110:2300 0");
         // consumed entries are stamped 0xff
         assert_eq!(f.dg.get(&0x4eb2), Some(&0xff));
         assert_eq!(f.dg.get(&0x4eb8), Some(&0xff));
@@ -4482,8 +4548,8 @@ mod tests {
         }
         FUN_1000_015b(&mut f2, 0x4eb2, 0x4eb2 + 18);
         let calls2: Vec<&String> = f2.log.iter().filter(|l| l.starts_with("initentry")).collect();
-        assert_eq!(calls2[0], "initentry 1110:2300 1"); // prio 9 first
-        assert_eq!(calls2[2], "initentry 1110:2200 0"); // prio 2 last
+        assert_eq!(calls2[0], "initentry 1110:2300 0"); // prio 9 first (kind 1 → far)
+        assert_eq!(calls2[2], "initentry 1110:2200 1"); // prio 2 last (kind 0 → near)
     }
 
     #[test]
@@ -4572,13 +4638,17 @@ mod tests {
         assert_eq!(f.get_str(d2), "Hollywood");
         assert_eq!(f.f(Far { off: 0x1309, seg: 0x5000 }, 0), 0); // NUL pad @9
         assert_eq!(f.f(Far { off: 0x130b, seg: 0x5000 }, 0), 0); // pad @11
-        // memmove with overlap (dst < src forward-safe)
+        // memmove with overlap (dst > src → the asm's std descending copy,
+        // asm 0x0e87..0x0e98): reads run ahead of the writes, so the moved
+        // window is byte-identical to the source.
         let d3 = Far { off: 0x1001, seg: 0x5000 };
         FUN_1000_0ecd(&mut f, d3, s, 9);
-        assert_eq!(f.get_str(Far { off: 0x1001, seg: 0x5000 }), "ollywood\u{9}");
-        // strrchr
+        assert_eq!(f.get_str(Far { off: 0x1001, seg: 0x5000 }), "Hollywood");
+        // strrchr over the post-memmove memory: 0x1000 now holds
+        // "HHollywood" (the copy shifted src by one), so the last 'w'
+        // sits at 0x1006.
         let found = FUN_1000_0d88(&mut f, s, b'w');
-        assert_eq!(found, Far { off: 0x1004, seg: 0x5000 });
+        assert_eq!(found, Far { off: 0x1006, seg: 0x5000 });
         assert_eq!(FUN_1000_0d88(&mut f, s, b'z'), Far::NULL);
     }
 
@@ -4595,6 +4665,11 @@ mod tests {
     #[test]
     fn sprintf_core_formats_d_s_x_width() {
         let mut f = Fixture::default();
+        // the %s NULL fallback reads DGROUP 0x4542 ("(null)", asm-cited)
+        let nil = b"(null)\0";
+        for (i, b) in nil.iter().enumerate() {
+            f.dg.insert(0x4542 + i as u16, *b);
+        }
         let fmt = Far { off: 0x3000, seg: 0x5000 };
         f.put_str(fmt, "hp %d and %s and %x and %05d and %-4d|");
         let out = Far { off: 0x4000, seg: 0x5000 };
@@ -4622,6 +4697,8 @@ mod tests {
         let mut f = Fixture::default();
         f.dg.insert(0x4888, (0x4900 & 0xff) as u8); // decimal-point far ptr
         f.dg.insert(0x4889, (0x4900 >> 8) as u8);
+        f.dg.insert(0x488a, (DGROUP_SEG & 0xff) as u8); // ...its seg word
+        f.dg.insert(0x488b, (DGROUP_SEG >> 8) as u8);
         f.dg.insert(0x4900, b'.');
         let out = Far { off: 0x4200, seg: 0x5000 };
         // 1.5 fixed 2 digits
@@ -4651,8 +4728,11 @@ mod tests {
         assert_eq!(f.get_str(out), "FF");
         FUN_1000_33c8(&mut f, out, 12345);
         assert_eq!(f.get_str(out), "12345");
+        // ltoa's value is word-wide: asm 0x33cd..0x33de pushes a literal 0
+        // high word with the unsigned (signed=0) flag — 0xff9d prints as
+        // its unsigned word value.
         FUN_1000_33c8(&mut f, out, (-99i32) as u32);
-        assert_eq!(f.get_str(out), "-99");
+        assert_eq!(f.get_str(out), "65437");
     }
 
     #[test]
@@ -4702,6 +4782,9 @@ mod tests {
     #[test]
     fn globalalloc_binder_and_lazy_thunks() {
         let mut f = Fixture::default();
+        // the bind resolves five KERNEL procs; the asm fatals when any
+        // GetProcAddress returns null — script all five.
+        f.proc_targets = vec![Far { off: 0x1111, seg: 0x0001 }; 5];
         // 1117 with an unbound table binds first (1052), then allocates
         let h = FUN_1000_1117(&mut f, 0x42, 0x80);
         assert_ne!(h, Far::NULL);
@@ -4726,9 +4809,11 @@ mod tests {
         // first malloc carves a page (fixture hands 0x7000:0x9000)
         let p = FUN_1000_402a(&mut f, 0x30);
         assert_ne!(p, Far::NULL);
-        // the block header: page at 0x7000:0x9000, header words at +8 = size
-        let page = Far { off: 0x9000, seg: 0x7000 };
-        assert_eq!(f.f(page, 8), 0x00); // grow=0x1000 little-endian low
+        // the block header: 446d = GlobalAlloc + GlobalLock (asm
+        // 0x48f8-band) — the page is the fixture's LOCK answer
+        // 0x7000:0x8000; header words at +8 = grow (0x1000)
+        let page = Far { off: 0x8000, seg: 0x7000 };
+        assert_eq!(f.f(page, 8), 0x00); // grow little-endian low
         assert_eq!(f.f(page, 9), 0x10);
         assert_eq!(dg_far(&mut f, 0x50c0), page); // root points at the page
         // write + free + realloc-clone
@@ -4771,14 +4856,20 @@ mod tests {
     #[test]
     fn tzset_parses_pst8pdt_and_defaults() {
         let mut f = Fixture::default();
-        // TZ=PST8PDT via environ @DGROUP 0x4ac2
-        let e0 = 0x6000u16;
-        f.dg.insert(0x4ac2, (e0 & 0xff) as u8);
-        f.dg.insert(0x4ac3, (e0 >> 8) as u8);
-        f.dg.insert(0x4ac4, 0);
-        f.dg.insert(0x4ac5, DGROUP_SEG as u8);
-        f.dg.insert(0x4ac6, 0);
-        f.dg.insert(0x4ac7, 0); // environ[1] = NULL (overlaps handler slot in test only)
+        // TZ=PST8PDT via environ: DGROUP 0x4ac2 holds a char** (asm 0x49f2
+        // `les di,[0x4ac2]`) → the entry array → {ptr "TZ=PST8PDT", NULL}.
+        let arr = 0x6000u16;
+        let e0 = 0x6100u16;
+        f.dg.insert(0x4ac2, (arr & 0xff) as u8);
+        f.dg.insert(0x4ac3, (arr >> 8) as u8);
+        f.dg.insert(0x4ac4, (DGROUP_SEG & 0xff) as u8);
+        f.dg.insert(0x4ac5, (DGROUP_SEG >> 8) as u8);
+        f.dg.insert(arr, (e0 & 0xff) as u8);
+        f.dg.insert(arr + 1, (e0 >> 8) as u8);
+        f.dg.insert(arr + 2, (DGROUP_SEG & 0xff) as u8);
+        f.dg.insert(arr + 3, (DGROUP_SEG >> 8) as u8);
+        f.dg.insert(arr + 4, 0);
+        f.dg.insert(arr + 5, 0); // array[1] = NULL
         let mut s = b"TZ=PST8PDT".to_vec();
         s.push(0);
         for (i, b) in s.iter().enumerate() {
@@ -4819,12 +4910,14 @@ mod tests {
         assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 0xffff, 0), 0);
         // April branch: b = bounds[3]+7 = 97 (1987+ rule), no leap skew
         // ((18+1970)&3 == 0); wday = (6570+4+97+4) % 7 = 4; start = 93.
-        // April 3 (day 94, adjusted 93 == start): hour 5 → 1, hour 1 → 0.
+        // The boundary compare uses the RAW day param (asm 0x5fd5 reads
+        // [bp+8]; the leap −1 at 0x5f3f only feeds the idx scan).
+        // day 94 > 93 → 1 at any hour; day == start → hour ≥ 2 → 1.
         assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 94, 5), 1);
-        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 94, 1), 0);
-        // day 95 (adjusted 94 > start 93) → 1; day 93 (adjusted 92) → 0
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 94, 1), 1);
+        // day 95 (adjusted 94 > start 93) → 1; day 93 == start, hour 5 → 1
         assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 95, 1), 1);
-        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 93, 5), 0);
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 93, 5), 1);
         // November branch: b = bounds[10] = 304; wday = (6570+4+304+4)%7 = 1;
         // start = 303 (first Sunday of Nov 1988 = Nov 6 ✓).
         assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 299, 1), 1); // before the end
@@ -4836,6 +4929,10 @@ mod tests {
     #[test]
     fn raise_maps_sig8_to_fpu_abort_and_unknown_to_one() {
         let mut f = Fixture::default();
+        // the sig→index byte map at DGROUP 0x4ade (asm 0x4bf0)
+        for (i, v) in [2u8, 4, 8, 0xb, 0xf, 0x16].iter().enumerate() {
+            f.dg.insert(0x4ade + i as u16, *v);
+        }
         assert_eq!(FUN_1000_4d6d(&mut f, 8), 0);
         assert_eq!(f.log.last().unwrap(), "fatal 4aea 3"); // SIGFPE → x87 fatal
         assert_eq!(FUN_1000_4d6d(&mut f, 0x99), 1); // not in the 6-byte map
@@ -4847,6 +4944,10 @@ mod tests {
     #[test]
     fn signal_lookup_table() {
         let mut f = Fixture::default();
+        // FUN_1000_4be6 byte-scans DGROUP 0x4ade (asm 0x4bf0 mov al,[bx+0x4ade])
+        for (i, v) in [2u8, 4, 8, 0xb, 0xf, 0x16].iter().enumerate() {
+            f.dg.insert(0x4ade + i as u16, *v);
+        }
         for (i, sig) in [2u16, 4, 8, 0xb, 0xf, 0x16].iter().enumerate() {
             assert_eq!(FUN_1000_4be6(&mut f, *sig), i as i16);
         }
@@ -4871,12 +4972,14 @@ mod tests {
     #[test]
     fn getenv_matches_prefix_and_eq() {
         let mut f = Fixture::default();
-        // environ = {ptr "PATH=/x", NULL} in DGROUP
+        // environ = {far ptr "PATH=/x", NULL} in DGROUP — the entry's seg
+        // word must hold DGROUP_SEG so the fixture routes the reads to the
+        // DGROUP map.
         let ent = 0x6100u16;
         f.dg.insert(0x4ac2, (ent & 0xff) as u8);
         f.dg.insert(0x4ac3, (ent >> 8) as u8);
-        f.dg.insert(0x4ac4, 0);
-        f.dg.insert(0x4ac5, 0);
+        f.dg.insert(0x4ac4, (DGROUP_SEG & 0xff) as u8);
+        f.dg.insert(0x4ac5, (DGROUP_SEG >> 8) as u8);
         let str_at = 0x6200u16;
         f.dg.insert(ent, (str_at & 0xff) as u8);
         f.dg.insert(ent + 1, (str_at >> 8) as u8);
@@ -4937,32 +5040,45 @@ mod tests {
     #[test]
     fn file_putc_buffers_and_flushes_on_demand() {
         let mut f = Fixture::default();
-        // one FILE record: fd 3, bsize 0x10, buffer 0x5000:0x2000
+        // one FILE record: fd 3, bsize 0x10, buffer = curp = 0x5000:0x2000.
+        // Field map per asm 26c0/2214: +0 level, +2 flag word (bit1 =
+        // write-enabled, asm 0x272f), +3 second flag byte (bit1 = no
+        // error latch, word bit 0x200, asm 0x22d5), +4 fd, +6 bsize,
+        // +8/+0xa buffer, +0xc/+0xe curp, +0x12 open-slot word.
         let r = file_rec(0);
         f.dg.insert(0x43fc, 1);
         f.dg.insert(0x43fe + 6, 0x01); // fd 3 write-opened (bit 0)
+        f.dg.insert(r + 2, 2); // write enabled
+        f.dg.insert(r + 3, 2); // no error latch
         f.dg.insert(r + 4, 3);
-        f.dg.insert(r + 6, 0x10);
-        f.dg.insert(r + 2, 2); // writable flag
-        f.dg.insert(r + 8, 0x00); // curp = buffer
-        f.dg.insert(r + 9, 0x50);
-        f.dg.insert(r + 0xa, 0x50);
-        f.dg.insert(r + 0xc, 0x00);
-        f.dg.insert(r + 0xd, 0x50);
-        f.dg.insert(r + 0xe, 0x50);
-        f.dg.insert(r + 0x10, 0);
-        f.dg.insert(r + 0x12, 0);
+        f.dg.insert(r + 6, 0x10); // bsize
+        for (off, b) in [
+            (8u16, 0x00u8),
+            (9, 0x20),
+            (0xa, 0x00),
+            (0xb, 0x50),
+            (0xc, 0x00),
+            (0xd, 0x20),
+            (0xe, 0x00),
+            (0xf, 0x50),
+        ] {
+            f.dg.insert(r + off, b); // buffer = curp = 0x5000:0x2000
+        }
         FUN_1000_269c(&mut f, b'a', 0);
-        assert_eq!(dg_word(&mut f, r), 0xfff0u16); // level = −bsize
+        assert_eq!(dg_word(&mut f, r), 0xfff0u16); // level = −bsize (asm 0x2776)
         FUN_1000_269c(&mut f, b'b', 0);
-        assert_eq!(dg_word(&mut f, r), 0xffefu16);
+        // the fast arm's inc (asm 0x26d5) undoes the entry dec: the level
+        // stays at −bsize while curp advances.
+        assert_eq!(dg_word(&mut f, r), 0xfff0u16);
         // the bytes landed in the buffer
         assert_eq!(f.f(Far { off: 0x2000, seg: 0x5000 }, 0), b'a');
         assert_eq!(f.f(Far { off: 0x2001, seg: 0x5000 }, 0), b'b');
-        // fflush writes bsize + level + 1 = 0x10 − 0x11 + 1 = 0?? (2 pending
-        // bytes): level is one past — the asm count works out to 2.
+        // flush: count = bsize + level + 1 = 1 (asm 0x229d); level −= count
+        // (asm 0x22a4) and curp resets to the buffer (asm 0x22ad..0x22b9).
+        // The modeled write is tolerated via the 0x200 no-latch flag.
         FUN_1000_2214(&mut f, Some(0));
-        assert_eq!(dg_word(&mut f, r), 0);
+        assert_eq!(dg_word(&mut f, r), 0xffefu16);
+        assert_eq!(dg_word(&mut f, r + 0xc), 0x2000); // curp = buffer again
     }
 
     #[test]
@@ -4973,7 +5089,9 @@ mod tests {
         let path = Far { off: 0x1600, seg: 0x5000 };
         f.put_str(path, "MOVIE.RF");
         let fd = FUN_1000_2ef3(&mut f, path, 0x0001, 0);
-        assert_eq!(fd, 1); // fixture int21 returns bx as the handle
+        // the fixture's AH=3Dh returns ax = bx = 0 as the handle; the port
+        // threads 3082's ax straight through (asm 0x30c8-band).
+        assert_eq!(fd, 0);
         // the fixture's AH=3Dh path returns Ok((bx=0))… fd 0 → openfd word
         assert!(f.log.iter().any(|l| l.starts_with("int21 ah=3d al=01")));
     }
