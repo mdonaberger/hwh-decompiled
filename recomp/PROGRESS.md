@@ -3429,3 +3429,47 @@ recount disagrees with the wave-28/29 text it is called out.
 
 - FILES: `recomp/PROGRESS.md` (header recount + this addendum only — no
   code, no baseline movement; the gate artifacts were read, not re-run).
+
+## Session addendum 2026-10-14 (wave 30) — binary/segment porting completed: 10 lanes + direct stretch
+
+- DISPATCH: first attempt died at ~17 min (Z.ai 5-hour quota); director ported the
+  M1198/M1108/M1048/seg-1008 stretch directly (4 commits), then re-dispatched the
+  remaining 9 lanes on quota restore with the accumulated pin/fixup evidence.
+- MAIN16 LANES (direct): seg-1198 9 bodies (job-ctor family; asm-wins: raw tag
+  immediates, code-segment vtables behind +2 selector fixups, push→arg map) ·
+  seg-1108 14 (string class + speech builder; 10a6 grow LEAKS old buf — decomp
+  3fa4 was a Ghidra artifact; 16-bit-wrapping shift/copy adds) · seg-1008 11
+  (token/api band complete incl. the four mega-movers 059c/0823/0b88/0284 with
+  api slots +0x148/+0xe4/+0x120/+0x1f0/+0x1f4/+0x204/+0x108/+0x21c/+0x214) ·
+  seg-1048 11 (text-refine band: 025c ctor, 0db0 punct table, classifiers,
+  1350/13f7/1458 string ops, 15e2 wrapper).
+- MAIN16 LANES (fleet): seg-1098+1128 26 (event-token teardown/build, collection
+  class, 18d7 28-case error switch; 1821 far return, slot 0x294 zero-arg).
+- HH16/UNLOCK LANES (fleet): seg-1000 144 (RTL band: __scanf/__printf cores with
+  byte-verbatim class tables, exp core, DAA emitters, FILE-record law; twin map
+  392 DGROUP-immediate diffs content-verified; HH16 = NE row 1 base 1 — the
+  --base 3 note contradicted the bytes, asm wins) · 10f0 ALIAS TABLE: all 89
+  UNLOCK ids byte-verified (57 exact + 23 twin + 3 build divergences + 6 folds;
+  no UNLOCK-only bodies) · 10b0 45 (script-record band incl. 10 unemitted
+  decoder/pump/executor bodies; 0abe two flavors) · 10d0 26 (region machinery;
+  type-2 fixup law: SEL_42 ops tables; UNLOCK copy dead never-relocated) ·
+  1128+10c0 72 (census 38+34, all ported; twin bands −0x7ee/−0x70c/−0x714/−0x918)
+  · 1020+1018 23 (idle-pump/sweep/script-switch/stage + accessor residuals) ·
+  1138+1088 142 (error-chain EH machinery 38 unemitted + 32/33 emitted — 0363
+  census-noted CRT row — and 23+49 seg-1088; UNLOCK seg-1138 at NE row 44 PAST
+  cseg=43, fixups at 0x6cb64).
+- TOTAL: ~560 functions ported this wave (incl. twins), 9 new modules + 4 direct
+  modules + 1 alias table; 178 new fixture tests, every module gate executed
+  in-repo (wave-29 lesson enforced).
+- LEDGER: no row flips (beyond-ledger decomp functions). Recount: **69/69 =
+  100.0%** (matched 22 · ported 44 · no-op 3) — unchanged.
+- GATES: workspace 22/22 suites green (hwh-host lib 887/0); bioclass byte-identity
+  gate re-run after every commit — perframe byte-identical vs frozen baseline
+  (7.7410 @1689, all <20). No re-freeze.
+- COVERAGE RECOUNT: distinct decomp-defined ids referenced in Rust **1,404 /
+  1,681 = 83.5%** (from 65.5% at wave-29 close). Remaining ~277 ids concentrate
+  in Ghidra-unemitted prologue bands (classified per module census) + small
+  MAIN16 tails (10c8/10d8/1140/1160/11a0/11b8/1130/1078/1150/11a8 partials).
+- FILES: recomp/crates/hwh-host/src/{hh16_1000,hh16_10b0,hh16_10d0,hh16_1138_1088,
+  hh16_1128_10c0,hh16_1020_1018,seg1098_1128,seg1048,seg1008,seg1108,seg1198}.rs,
+  hh16_10f0.rs (alias table), lib.rs, this addendum.
