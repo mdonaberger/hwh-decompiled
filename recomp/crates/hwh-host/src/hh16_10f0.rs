@@ -16,8 +16,8 @@
 //! the residual deltas are call-target address shifts plus 6 functions
 //! where the two binaries' compilers fold 32-bit compares differently
 //! (`mov ax,lo / or ax,hi / je` vs `cmp dword,0`: 008b, 26b7, 2870, 28db,
-//! 2d55, 370a, 3748). Every body below cites both binaries' offsets
-//! (UNLOCK id in the census table).
+//! 370a, 3748). Every body below cites both binaries' offsets
+//! (UNLOCK id in the ALIAS TABLE below).
 //!
 //! # Census — decomp-defined FUN_10f0_* bodies (89 in each binary)
 //!
@@ -63,6 +63,148 @@
 //! * Compiler residue (classify-only): none observed — every extra
 //!   prologue begins a coherent body with the Borland smart prologue and a
 //!   terminating `retf`; no pure thunk/data blobs found in row 31.
+//!
+//! # UNLOCK 10f0 ALIAS TABLE (wave-30, byte-verified)
+//!
+//! unlock_raw.c defines 89 `FUN_10f0_*` bodies whose ids are offset-shifted
+//! against hh16_raw.c (Ghidra laid both binaries out separately). Start
+//! shift UN+0x44 = HH through the 0545-2673 range, growing across the fold
+//! cluster (+0x59 at 2817, +0x64 at 2877, +0x7b from 2994, +0x93/+0x94 at
+//! 3405/36b4 — HH16's longer fold bodies pull it ahead), and a steady
+//! +0xf0 from 3d62 to the segment end (67f6+0xf0=68e6). Every UNLOCK id in
+//! the table below was matched to its ported body by normalized
+//! instruction-stream comparison: per-body capstone CS_MODE_16
+//! disassembly from the smart prologue (`8c d0 90 45 55 8b ec` — exactly
+//! 211 occurrences in each binary = these 89 decomp bodies + the 122
+//! unemitted census starts) to the terminating `retf`, with near
+//! call/jmp/jcc targets → (prologue-start ordinal, delta-from-start) and
+//! DGROUP-carrying words resolved through the twin map. Far-call fixups
+//! follow `t1 → label 0x1000 + 8*(t1−1)` in BOTH binaries (UNLOCK's fixup
+//! segment index = table row − 4: its 10f0 is table row 35 / fixup t1 31,
+//! HH16's table row 31 / t1 31; the 245-248 `t1=1` records per binary are
+//! the `1000:41cb` stack-check calls).
+//!
+//! DGROUP twin map (asm-derived, decomp-cross-checked; HH → UN):
+//! * strings + the 0x2b38-0x2b66 scalars: −0x714 (0x2b38↔0x2424 image-buf
+//!   far pair, 0x2ce5↔0x25d1 `s_ImageToRegion...`, 0x2e0b↔0x26f7
+//!   `s_sprite_id_invalid`);
+//! * rects/cache ends/sentinel: −0x918 (0x884a↔0x7f32 slot-table far
+//!   pair, 0x884e↔0x7f36 sentinel, 0x8892/0x8896↔0x7f7a/0x7f7e cache
+//!   ends, 0x62d2↔0x59ba rects, 0x6312↔0x59fa view rect);
+//! * one lone pair 0xf74↔0x862 (−0x712; the hh16_10e0-documented sound
+//!   scalar, referenced by 1ca9/1c65).
+//!
+//! Row classes: `exact` = every instruction word equal (57); `twin` =
+//! equal modulo twin-mapped DGROUP words (23); `twin+div` = twin plus a
+//! real build divergence (3); `fold` = the compilers folded 32-bit
+//! compares / far arithmetic differently (6 — verified aliases; NO
+//! UNLOCK-only bodies exist, nothing needed porting). Build divergences
+//! (UNLOCK ships a smaller demo configuration; ported bodies keep the
+//! HH16 constants — byte truth per binary):
+//! * slot-table alloc 0xf9fc = 15999 slots vs HH16 0x1e45c = 30999
+//!   (`0000`); valid-id bound 1..=15999 vs 1..=30999 (`2673` clear loop,
+//!   `2817`/`2870`);
+//! * ImageToRegion trace cap 0x3c8b (decomp `< 0x3c8c`) vs 0x752f
+//!   (`< 30000`) (`0d11`/`0d55`, `1c11`/`1c55`).
+//!
+//! Same-offset id COINCIDENCES — id equality means nothing across the
+//! binaries: UNLOCK 07c8 is free_newest (HH16 080c), 24b9 is wave_clear
+//! (HH16 24fd), 66f0 is paint_overlays (HH16 67e0); only 0000 and 008b
+//! are genuinely shared. The 2d55 entry once listed in the fold note
+//! above does not fold — UNLOCK 2cda law-matches dispose_2d55 exactly
+//! (asm wins).
+//!
+//! | UNLOCK id | UN 10f0 asm | HH16 id | seg-31 asm | class | decomp u/h | evidence |
+//! |---|---|---|---|---|---|---|
+//! | 0000 | 0000-008a | 0000 | 0000-008a | twin+div | u:30733 h:30928 | alloc UN 0xf9fc (15999 slots) vs HH 0x1e45c (30999) |
+//! | 008b | 008b-00c5 | 008b | 008b-00c6 | fold | u:30785 h:30980 | UN `cmp dword [ds],0` vs HH `mov ax,[ds]/or ax,[ds+2]` |
+//! | 0545 | 0545-0569 | 0589 | 0589-05ad | twin | u:30805 h:31000 | 3 twin words |
+//! | 056a | 056a-0783 | 05ae | 05ae-07c7 | twin | u:30832 h:31027 | 16 twin words |
+//! | 0784 | 0784-07c1 | 07c8 | 07c8-0805 | twin | u:30893 h:31088 | 6 twin words |
+//! | 07c8 | 07c8-07fd | 080c | 080c-0841 | twin | u:30912 h:31107 | 5 twin words; SAME-OFFSET COINCIDENCE: UN 07c8 is free-NEWEST (HH 080c), not free_oldest_07c8 |
+//! | 0804 | 0804-0818 | 0848 | 0848-085c | exact | u:30931 h:31126 | all words equal |
+//! | 0819 | 0819-085b | 085d | 085d-089f | exact | u:30945 h:31140 | all words equal |
+//! | 085c | 085c-087e | 08a0 | 08a0-08c2 | exact | u:30969 h:31164 | all words equal |
+//! | 087f | 087f-094d | 08c3 | 08c3-0991 | twin | u:30988 h:31183 | 20 twin words |
+//! | 094e | 094e-0983 | 0992 | 0992-09c7 | twin | u:31033 h:31228 | 4 twin words |
+//! | 0984 | 0984-09ab | 09c8 | 09c8-09ef | twin | u:31052 h:31247 | 1 twin word |
+//! | 09ac | 09ac-09cb | 09f0 | 09f0-0a0f | exact | u:31069 h:31264 | all words equal |
+//! | 09cc | 09cc-09ec | 0a10 | 0a10-0a30 | twin | u:31084 h:31279 | 1 twin word |
+//! | 0a0d | 0a0d-0af7 | 0a51 | 0a51-0b3b | twin | u:31100 h:31295 | 19 twin words |
+//! | 0af8 | 0af8-0b50 | 0b3c | 0b3c-0b94 | twin | u:31142 h:31337 | 2 twin words |
+//! | 0b51 | 0b51-0b8a | 0b95 | 0b95-0bce | twin | u:31165 h:31360 | 5 twin words |
+//! | 0b8b | 0b8b-0bd0 | 0bcf | 0bcf-0c14 | twin | u:31184 h:31379 | 6 twin words |
+//! | 0d11 | 0d11-0d95 | 0d55 | 0d55-0dd9 | twin+div | u:31206 h:31401 | trace cap UN 0x3c8b (decomp `< 0x3c8c`) vs HH 0x752f (`< 30000`) |
+//! | 0d96 | 0d96-0e92 | 0dda | 0dda-0ed6 | exact | u:31234 h:31429 | all words equal |
+//! | 0e93 | 0e93-0eff | 0ed7 | 0ed7-0f43 | exact | u:31307 h:31502 | all words equal |
+//! | 0f00 | 0f00-10c8 | 0f44 | 0f44-110c | twin | u:31330 h:31525 | 4 twin words |
+//! | 10c9 | 10c9-10e1 | 110d | 110d-1125 | exact | u:31441 h:31636 | all words equal |
+//! | 10e2 | 10e2-119a | 1126 | 1126-11de | exact | u:31456 h:31651 | all words equal |
+//! | 119b | 119b-122b | 11df | 11df-126f | exact | u:31486 h:31681 | all words equal |
+//! | 122c | 122c-1265 | 1270 | 1270-12a9 | exact | u:31566 h:31761 | all words equal |
+//! | 1266 | 1266-144c | 12aa | 12aa-1490 | exact | u:31583 h:31778 | all words equal |
+//! | 14b7 | 14b7-15b7 | 14fb | 14fb-15fb | twin | u:31706 h:31900 | 1 twin word |
+//! | 15b8 | 15b8-160c | 15fc | 15fc-1650 | exact | u:31746 h:31940 | all words equal |
+//! | 160d | 160d-1643 | 1651 | 1651-1687 | exact | u:31765 h:31959 | all words equal (landed: GPort copy-bits 7-arg fwd) |
+//! | 1644 | 1644-1672 | 1688 | 1688-16b6 | exact | u:31808 h:32002 | all words equal |
+//! | 17e9 | 17e9-18af | 182d | 182d-18f3 | twin | u:31848 h:32042 | 2 twin words |
+//! | 18b0 | 18b0-18db | 18f4 | 18f4-191f | exact | u:31901 h:32095 | all words equal |
+//! | 1c11 | 1c11-1c64 | 1c55 | 1c55-1ca8 | twin+div | u:31920 h:32114 | trace cap UN 0x3c8b vs HH 0x752f |
+//! | 1c65 | 1c65-1fe5 | 1ca9 | 1ca9-2029 | twin | u:31944 h:32138 | 2 twin words (landed: LoadSpritePtr parser) |
+//! | 1fe6 | 1fe6-20d1 | 202a | 202a-2115 | exact | u:32277 h:32470 | all words equal |
+//! | 20ef | 20ef-21e0 | 2133 | 2133-2224 | exact | u:32354 h:32547 | all words equal |
+//! | 21ee | 21ee-223d | 2232 | 2232-2281 | exact | u:32468 h:32661 | all words equal |
+//! | 223e | 223e-2336 | 2282 | 2282-237a | exact | u:32492 h:32685 | all words equal |
+//! | 2337 | 2337-2474 | 237b | 237b-24b8 | exact | u:32547 h:32742 | all words equal |
+//! | 2475 | 2475-24b8 | 24b9 | 24b9-24fc | exact | u:32596 h:32791 | all words equal |
+//! | 24b9 | 24b9-2572 | 24fd | 24fd-25b6 | exact | u:32618 h:32813 | all words equal; SAME-OFFSET COINCIDENCE: UN 24b9 is wave_clear (HH 24fd), not stamp_loaded_24b9 |
+//! | 2573 | 2573-2612 | 25b7 | 25b7-2656 | exact | u:32670 h:32865 | all words equal |
+//! | 2613 | 2613-2648 | 2657 | 2657-268c | exact | u:32699 h:32894 | all words equal |
+//! | 2649 | 2649-2672 | 268d | 268d-26b6 | exact | u:32716 h:32911 | all words equal |
+//! | 2673 | 2673-26a8 | 26b7 | 26b7-2701 | fold | u:32732 h:32927 | UN `shl reg,2/les/add` vs HH `FUN_1000_3a24` far-arith; UN clears 15999 slots vs HH 30999 |
+//! | 26a9 | 26a9-26eb | 2702 | 2702-2744 | exact | u:32756 h:32954 | all words equal |
+//! | 26ec | 26ec-272e | 2745 | 2745-2787 | exact | u:32776 h:32974 | all words equal |
+//! | 272f | 272f-2771 | 2788 | 2788-27ca | exact | u:32796 h:32994 | all words equal |
+//! | 2772 | 2772-27ec | 27cb | 27cb-2845 | twin | u:32816 h:33014 | 2 twin words |
+//! | 27ed | 27ed-2816 | 2846 | 2846-286f | exact | u:32850 h:33048 | all words equal |
+//! | 2817 | 2817-2876 | 2870 | 2870-28da | fold | u:32867 h:33065 | UN `shl reg,2`+plain base vs HH far-arith; bound 15999 vs 30999; s_sprite_id_invalid 0x26f7/0x2e0b |
+//! | 2877 | 2877-2986 | 28db | 28db-2a01 | fold | u:32890 h:33089 | UN plain slot arith vs HH far-arith; inner calls UN 2817/1c11/2772 = HH 2870/1c55/27cb |
+//! | 2994 | 2994-29b6 | 2a0f | 2a0f-2a31 | exact | u:32950 h:33152 | all words equal |
+//! | 29b7 | 29b7-29d9 | 2a32 | 2a32-2a54 | exact | u:32965 h:33167 | all words equal |
+//! | 2b35 | 2b35-2b65 | 2bb0 | 2bb0-2be0 | exact | u:32980 h:33182 | all words equal |
+//! | 2b66 | 2b66-2b90 | 2be1 | 2be1-2c0b | exact | u:33000 h:33202 | all words equal |
+//! | 2bba | 2bba-2c5f | 2c35 | 2c35-2cda | exact | u:33016 h:33218 | all words equal |
+//! | 2c60 | 2c60-2cd9 | 2cdb | 2cdb-2d54 | exact | u:33054 h:33256 | all words equal |
+//! | 2cda | 2cda-2d5a | 2d55 | 2d55-2dd5 | exact | u:33088 h:33290 | all words equal |
+//! | 3405 | 3405-346c | 3498 | 3498-34ff | exact | u:33121 h:33323 | all words equal |
+//! | 3491 | 3491-351f | 3524 | 3524-35b2 | exact | u:33149 h:33351 | all words equal |
+//! | 3520 | 3520-355e | 35b3 | 35b3-35f1 | exact | u:33180 h:33382 | all words equal |
+//! | 355f | 355f-358d | 35f2 | 35f2-3620 | exact | u:33202 h:33404 | all words equal |
+//! | 358e | 358e-35f7 | 3621 | 3621-368a | exact | u:33218 h:33420 | all words equal |
+//! | 35f8 | 35f8-3624 | 368b | 368b-36b7 | exact | u:33246 h:33448 | all words equal |
+//! | 3625 | 3625-3676 | 36b8 | 36b8-3709 | exact | u:33264 h:33466 | all words equal |
+//! | 3677 | 3677-36b3 | 370a | 370a-3747 | fold | u:33285 h:33487 | UN `cmp dword` vs HH `mov/or` |
+//! | 36b4 | 36b4-3714 | 3748 | 3748-37cf | fold | u:33305 h:33507 | fold inverted (UN `cmp dword`, HH `mov/or`); UN calls 085c/3625 = HH 08a0/36b8; walk end base+0xf9fc vs base+0xe45c |
+//! | 3d62 | 3d62-3e07 | 3e52 | 3e52-3ef7 | exact | u:33338 h:33546 | all words equal (landed: blit dest builder) |
+//! | 3e08 | 3e08-3f61 | 3ef8 | 3ef8-4051 | exact | u:33371 h:33579 | all words equal (landed: animated-blit gate) |
+//! | 4026 | 4026-4069 | 4116 | 4116-4159 | exact | u:33439 h:33647 | all words equal |
+//! | 4203 | 4203-429e | 42f3 | 42f3-438e | exact | u:33461 h:33669 | all words equal |
+//! | 429f | 429f-4350 | 438f | 438f-4440 | exact | u:33490 h:33698 | all words equal |
+//! | 43d1 | 43d1-4427 | 44c1 | 44c1-4517 | exact | u:33519 h:33727 | all words equal |
+//! | 4428 | 4428-4466 | 4518 | 4518-4556 | exact | u:33545 h:33753 | all words equal |
+//! | 4467 | 4467-44f3 | 4557 | 4557-45e3 | exact | u:33591 h:33801 | all words equal |
+//! | 4dfd | 4dfd-4e85 | 4eed | 4eed-4f75 | exact | u:33622 h:33828 | all words equal |
+//! | 5a12 | 5a12-5b91 | 5b02 | 5b02-5c81 | exact | u:33667 h:33873 | all words equal |
+//! | 5b92 | 5b92-5c3c | 5c82 | 5c82-5d2c | exact | u:33760 h:33967 | all words equal |
+//! | 5c3d | 5c3d-5c5b | 5d2d | 5d2d-5d4b | exact | u:33850 h:34057 | all words equal |
+//! | 5e40 | 5e40-5e79 | 5f30 | 5f30-5f69 | twin | u:33885 h:34092 | 7 twin words |
+//! | 5e7a | 5e7a-5f65 | 5f6a | 5f6a-6055 | twin | u:33909 h:34116 | 7 twin words |
+//! | 62b6 | 62b6-6348 | 63a6 | 63a6-6438 | twin | u:33991 h:34198 | 7 twin words |
+//! | 6600 | 6600-66ef | 66f0 | 66f0-67df | twin | u:34034 h:34241 | 5 twin words |
+//! | 66f0 | 66f0-6733 | 67e0 | 67e0-6823 | exact | u:34158 h:34365 | all words equal; SAME-OFFSET COINCIDENCE: UN 66f0 is paint_overlays (HH 67e0), not overlays_paint_66f0 |
+//! | 6734 | 6734-6781 | 6824 | 6824-6871 | exact | u:34183 h:34390 | all words equal |
+//! | 67d7 | 67d7-67f5 | 68c7 | 68c7-68e5 | twin | u:34205 h:34412 | 1 twin word |
+//! | 67f6 | 67f6-6861 | 68e6 | 68e6-6951 | twin | u:34224 h:34431 | 5 twin words |
 //!
 //! # ASM-vs-decomp corrections (byte-verified, HH16 bytes)
 //!
