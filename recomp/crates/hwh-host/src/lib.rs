@@ -20,6 +20,7 @@ pub mod hh16_10f0;
 pub mod hh16_1020_1018;
 pub mod hh16_1110;
 pub mod hh16_1120;
+pub mod hh16_1138_1088;
 pub mod hh16_1128_10c0;
 pub mod layers;
 pub mod maint;
