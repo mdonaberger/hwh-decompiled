@@ -11,7 +11,9 @@ use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
 use hwh_assets::{Im08Image, Palette256, Rgb, ResourceLibrary, SpotRegistry};
 use hwh_hhi::CharDef;
-use hwh_logic::state_ops::{PendingStateOp, StateOpKind, pose_list_family};
+use hwh_logic::state_ops::{
+    PendingStateOp, StateOpKind, base_side_is_right, op_commit_frame, pose_list_family,
+};
 
 /// Theater canvas, measured from the original's playback: 640x455 guest px
 /// (scene viewport ~502x252 at (69,21); caption band below).
@@ -20,6 +22,33 @@ pub const STAGE_H: u32 = 455;
 /// Slice 33j LANDED (AMENDMENT 2): content-aligned v2 measurement — the
 /// golden scene rect sits at (69,21), 502 wide (edge probe + viewport NCC
 /// 0.416@(72,30) → 0.829@(−3,−9)); the v2 chain moved 29.79 → 12.90.
+///
+/// ASM ANCHOR (wave-27, 2026-10-14): (69,21) appears NOWHERE in HH16.EXE
+/// as an immediate or data constant — exhaustive scans return zero hits
+/// (word-pair `45 00`/`15 00` adjacency over all 41 code segments; LTRB
+/// patterns `45 00 15 00 …` / `3b 02 11 01` file-wide; per-segment
+/// immediate census of {69,21,500,502,250,252,455,571,273,640}). It is
+/// RUNTIME port geometry, decoded: at draw time the stage-rect builder
+/// `FUN_1020_1f10` (@1020:1f27-1f34) derefs the graphics-port object at
+/// DGROUP `[0x62d2]` and reads its rect via `FUN_1098_0e39`
+/// (hh16_raw.c:19676-19700). The stage port is WINDOW-BACKED — its ctor
+/// `FUN_1098_0740` stores the type word 0 at obj[0] (@1098:0753-075c, the
+/// 0 pushed @1098:0b3b) and the window handle at obj+0x14
+/// (@1098:077a-077d) — so `FUN_1098_0e39`'s test @1098:0e4b-0e5c takes the
+/// GetClientRect branch @0e5e-0e6a, then maps the client rect device→
+/// logical twice (LT @0ea3, RB @0ebc) with `FUN_1098_1192`:
+/// logical = device − GetViewportOrgEx + GetWindowOrgEx
+/// (@1098:11ba-11ee; dc = port+2 via `FUN_1098_0c79`). The `+0x0c`
+/// fallback branch (@0ec6-0ed9) memcpys the ctor's default-rect arg =
+/// DGROUP:0x14a6 (`push ds; push 0x14a6` @1098:0b3e) — BSS-zero in the
+/// file image, single code reference, never written — so it is dead for
+/// the stage port. SCENE_AT is therefore the stage window's mapped client
+/// origin inside the 640×455 canvas: established by runtime window
+/// layout, not by any compile-time constant. The value stays MEASURED;
+/// the anchor is this law chain. (Chain: FUN_10a0_10ce creates the main
+/// window FUN_1088_00b9(obj, screen-port, name=STR 129 "Hollywood High",
+/// 0, 0) → FUN_1088_188d → FUN_1088_12f7 → FUN_1098_0ae1 → 0b24 → 0a79 →
+/// 0740; [0x62d2] = window_obj+0x14 @hh16_raw.c:23431.)
 pub const SCENE_AT: (i32, i32) = (69, 21);
 pub const TICKS_PER_SEC: u32 = 30;
 pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
@@ -34,6 +63,21 @@ pub const SAMPLES_PER_TICK: usize = 22050 / TICKS_PER_SEC as usize; // 735
 /// K=(59,14): v2 joint sweep [57..61]x[12..17] winner (12.90 @1689),
 /// corroborating the instrument derivation (59.5,15.5); v1's aspect
 /// stretch had dragged the sweep to (59,29).
+///
+/// ASM ANCHOR (wave-27, 2026-10-14): (59,14) appears NOWHERE in the
+/// binary — the engine draw path adds NO base offset. `FUN_1020_01b0`
+/// (hh16_raw.c:6411-6425, @1020:01b0-01d9) forwards the thing's cache ptr
+/// (+0x14) and QD point (+0x18 dword) VERBATIM to `FUN_10f0_3e52`
+/// (hh16_raw.c:33546-33571: dest = point + cache[0x14/0x16], dims =
+/// cache[0xc/0x10] or subrect 0x18/0x1a — pure translation, no scaling);
+/// the render pass `FUN_1020_0eb7` (@1020:0f95-0fb2, point = thing+0x18)
+/// and the flush `FUN_1020_22e7` add nothing, and the MAIN16 placement
+/// chain (FUN_10e8_11aa → FUN_1040_09ac → FUN_10a0_1884 → FUN_1190_14de)
+/// passes the op xy untransformed into the record. K is therefore the
+/// recomp's NET registration residual between the script scene space and
+/// the engine's canvas record space (origin = the runtime port geometry
+/// anchored at `SCENE_AT` above), not an engine constant; it stays the
+/// corpus-fit (59,14) and there is no immediate to cite.
 pub const ACTOR_K: (i32, i32) = (59, 14);
 
 /// Engine scene-rect clip law (run 20261011-1306, readout
@@ -80,17 +124,49 @@ pub struct StageActor {
     /// Talk-art family while speaking, set by the fired pose-op (33e
     /// pose-list map), or None for the neutral talk idle (family 1).
     pub talk_family: Option<i32>,
-    /// op-12 slot-state latch (LEVEL, not edge): state 2 = the slot actor
-    /// draws its talk-frame art, state 1 = back to idle. The engine
-    /// mechanism is the 0698/0758 talk-overlay id swap (show = SetImage
-    /// id 1 ×3 + 049a, token+0x3e latch; hide = ids 0x3bb/3bc/3bd + 04f4)
-    /// — the two states ARE the talk-frame vs idle-frame art, driven
-    /// through the same talk path as `speaking`. VM (WalkOracle,
-    /// PROGRESS EOF 1892-1900): crocodile eyes open→closed (f256→f262
-    /// @~741), weasel HORIZONTAL MIRROR (f363→f364 @~1049 — the mirrored
-    /// talk twin), head-raise (f438→f439 @~1299). The whole corpus uses
-    /// states {1,2} only.
-    pub slot_talk: bool,
+    /// Op-commit art frame (wave-20 jjfood frame law): the measured
+    /// unmirrored frame pinned by a fired pose op (`op_commit_frame`),
+    /// drawn instead of the base frame 2 while the commit stands; the
+    /// mirror window draws its +50 twin (51-99 pre-mirrored resources).
+    /// None = the base idle/talk path — frame 2/52, byte-identical. Rides
+    /// the `talk_family` lifecycle (set at the fired op's commit, cleared
+    /// on the next speak span via `set_speak_state`). A pin SURVIVES an
+    /// op-18 `shot()` restage (shot() rewrites pose/mood/etc but not
+    /// `op_frame`) — unreachable in all five rendered plays today (arming
+    /// disarmed, wave-20); pin/family persistence across shot/silent
+    /// boundaries is an open op recorded in `recomp/target/jjcel/REPORT.md`
+    /// §10.2.
+    pub op_frame: Option<u32>,
+    /// op-12 slot-state latch (wave-21 facing law, FacingMeasure REPORT §0:
+    /// recomp/target/facing/REPORT.md) — `<< 12 slot payload >>` is an
+    /// ABSOLUTE STAGE FACING: payload 1 → face RIGHT (`Some(true)`), payload
+    /// 2 → face LEFT (`Some(false)`). Recorded at DISPATCH into `facing`
+    /// (with the dispatch tick in `facing_at`); it renders only at the FIRST
+    /// speech stop strictly after dispatch (the compositor refresh path —
+    /// `speak_stop` promotes it into `facing_applied`), pinned by the three
+    /// measured falsifiers (op@1140 applies in (1476,1551]; op@2685 NOT by
+    /// 2691; Lucille op@2280 applies by 2510 on another char's stop). The
+    /// latch persists across speeches until the slot's next op-12. The
+    /// drawn FILE follows the latch: base family/frame when the applied
+    /// side equals the body's authored base side (`base_side_is_right`),
+    /// the +50 twin when it contradicts. v110 plays (demo/bioclass) carry
+    /// ZERO op-12 records, so `facing_applied` stays None there and the
+    /// pre-wave-21 expression stands verbatim. The old talk-overlay reading
+    /// of op-12 (`slot_talk`) is falsified three ways (REPORT §5) and is
+    /// gone. Corpus states are {1,2} only.
+    pub facing: Option<bool>,
+    /// Dispatch tick of the pending `facing` latch (strictly-before
+    /// comparison against the stop tick = the "first stop strictly after
+    /// dispatch" rule).
+    pub facing_at: u64,
+    /// The RENDERED facing: the latch promoted by the first later speech
+    /// stop. This — not `facing` — drives sprite selection. OPEN OP: an
+    /// op-18 `shot()`/op-8 restage rewrites `mirror_init` but NOT
+    /// `facing`/`facing_at`/`facing_applied` — latch-vs-restage survival
+    /// is unmodeled/unmeasured (mirrors the `op_frame` persistence
+    /// convention, jjcel REPORT §10.2; unreachable in all five rendered
+    /// plays today — no corpus play restages after an op-12).
+    pub facing_applied: Option<bool>,
     /// Per-instance initial facing — the FUN_1170_1c97 membership law.
     /// true = the pre-mirrored idle twin (`..52`), false = facing right
     /// (`..02`). Defaults true (the corpus-constant projection: bioclass
@@ -260,26 +336,22 @@ pub fn cast_body(play_version: i32, c: &CharDef, lib: &ResourceLibrary) -> u32 {
 /// at ~997). Mood NEVER drives art directly — it rides along with the
 /// op-2 fire only.
 ///
-/// Mirror / frame: faces are FUN_1060_0563's token+0x14 byte, driven by the
-/// speech poll chain FUN_1018_2150 (kind==1) → FUN_1170_18f9 slot loop →
-/// FUN_1170_1b03: getter `FUN_1060_05f0`==0 → `0563(token,1)` at the own
-/// speech start (main16_raw.c:33040), else param_4≠0 → `0563(token,0)`
-/// flip-BACK at the own speech end (33045); the speech teardown
-/// FUN_11a8_085d also resets `0563(+0x9a,0)` (35953), and the fade-out sweep
-/// FUN_10f8_064a clears +0x14 scene-wide (18601). The mirrored window is
-/// therefore exactly the own-speak span — recomp keys it on `speaking`
-/// (set by `set_speak_state`, cleared by `speak_stop`). Bodies 13/15/16
-/// (Matt/Susan/Gary) stay the instrument-derived exception: they render
-/// the pre-mirrored twins (frame 52) the whole timeline because their
-/// initial-facing values are stack-garbled in the decomp (1060:1c97).
-/// Bodies 15/16 come from the bioclass pixel instrument (16152/15152
-/// whole-timeline fits); body 13 from the demo school-scene VM capture
-/// (masked-NCC template match, L2 lever 2026-10-13): silent Matt fits
-/// 13152 at 0.87 while 13102 fits 0.29, across six confident windows
-/// (ticks 3660-4830, caption band excluded) — Matt never renders 13102
-/// anywhere in the demo VM.
+/// Mirror / frame: wave-21 SPLIT (full law comment in the fn body). v110
+/// (demo/bioclass, zero op-12 records): FUN_1060_0563's token+0x14 byte —
+/// own-speak window (1b03 33040/33045, teardown 085d 35953, fade 064a 18601)
+/// keyed on `speaking`, plus the 13/15/16 `mirror_init` exception. v100
+/// op-12 rosters: an APPLIED facing latch (`facing_applied`) selects
+/// base-file vs +50 twin against the body's authored base side
+/// (`base_side_is_right`); speaking does NOT mirror an op-12 actor.
 /// Frames 51-99 are pre-mirrored resources — the runtime "flip" is
 /// twin-id selection, matching 0563's +0xe/+0x10 repaint selector.
+///
+/// wave-20 jjfood frame law: an op-driven pose-family commit may pin the
+/// measured unmirrored frame per (roster, family) — `op_commit_frame`
+/// (hwh-logic/state_ops; JJCelId sweep_c cel locks) — into `a.op_frame`;
+/// the mirror window selects its +50 twin. Without a pin (every base
+/// idle/talk draw, every other play) the frozen 2/52 frames stand
+/// byte-for-byte.
 ///
 /// Head overlay: Stella (body 20) draws base_id+2 ({20}{1}{04} listening,
 /// {20}{1}{54}/{20}{3}{54} mirrored) composited at the same top-left.
@@ -300,7 +372,7 @@ pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
 ) -> Option<(i16, Option<i16>)> {
-    let talking = a.speaking || a.slot_talk; // 0563 window / op-12 slot-state
+    let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
     let family = if talking {
         a.talk_family.unwrap_or(1)
     } else if a.has_spoken {
@@ -308,13 +380,51 @@ pub fn select_actor_art(
     } else {
         1 // listening, never spoken
     };
-    let mirrored = a.speaking
-        || a.slot_talk // op-12 talk = the mirrored twin (weasel f363→f364)
-        || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
-    let frame: u32 = if mirrored { 52 } else { 2 };
+    // Mirror / frame: faces are FUN_1060_0563's token+0x14 byte, driven by the
+    // speech poll chain FUN_1018_2150 (kind==1) → FUN_1170_18f9 slot loop →
+    // FUN_1170_1b03: getter `FUN_1060_05f0`==0 → `0563(token,1)` at the own
+    // speech start (main16_raw.c:33040), else param_4≠0 → `0563(token,0)`
+    // flip-BACK at the own speech end (33045); the speech teardown
+    // FUN_11a8_085d also resets `0563(+0x9a,0)` (35953), and the fade-out sweep
+    // FUN_10f8_064a clears +0x14 scene-wide (18601). The mirrored window is
+    // therefore exactly the own-speak span — recomp keys it on `speaking`
+    // (set by `set_speak_state`, cleared by `speak_stop`). Bodies 13/15/16
+    // (Matt/Susan/Gary) stay the instrument-derived exception: they render
+    // the pre-mirrored twins (frame 52) the whole timeline because their
+    // initial-facing values are stack-garbled in the decomp (1060:1c97).
+    // Bodies 15/16 come from the bioclass pixel instrument (16152/15152
+    // whole-timeline fits); body 13 from the demo school-scene VM capture
+    // (masked-NCC template match, L2 lever 2026-10-13): silent Matt fits
+    // 13152 at 0.87 while 13102 fits 0.29, across six confident windows
+    // (ticks 3660-4830, caption band excluded) — Matt never renders 13102
+    // anywhere in the demo VM.
+    //
+    // wave-21 SPLIT (FacingMeasure): an APPLIED op-12 facing latch overrides
+    // the 0563 window on the measured rosters — the twin-vs-base FILE
+    // selection keys on the applied side vs the body's authored base side
+    // (`base_side_is_right`); speaking no longer mirrors an op-12 actor
+    // (golden: JJ speaks 7x unmirrored, Billie 7x never mirrored). Before
+    // the first applied latch — and for every unmeasured body (all of
+    // demo/bioclass; zero op-12 records there) — the expression above stands
+    // VERBATIM: VM-true on v110 (0563 own-speak window + mirror_init), and
+    // on v100 the pre-latch default = walk-in facing = base side, with the
+    // pre-latch own-speak span still drawing the mirrored talk art (golden
+    // Phil @1055 / Ned @2955-3225 / Charlotte @5840 — PhilnedCel §5).
+    let v110_mirrored =
+        a.speaking || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
+    let mirrored = match a.facing_applied.zip(base_side_is_right(a.body)) {
+        Some((right, base_right)) => right != base_right,
+        None => v110_mirrored,
+    };
+    // wave-20 jjfood frame law: an op-driven pose-family commit pins the
+    // measured unmirrored frame (`op_commit_frame` → a.op_frame); the
+    // mirror window draws its +50 twin. Without a pin this collapses to
+    // the frozen 2/52 base law byte-for-byte.
+    let base_frame: u32 = a.op_frame.unwrap_or(2);
+    let frame: u32 = if mirrored { base_frame + 50 } else { base_frame };
     let base = Player::sprite_id(lib, a.body, family, frame)
         .or_else(|| Player::sprite_id(lib, a.body, 1, frame)) // family missing: listening art, same mirror
-        .or_else(|| Player::sprite_id(lib, a.body, family, 2)) // mirror frame missing: unmirrored
+        .or_else(|| Player::sprite_id(lib, a.body, family, base_frame)) // mirror frame missing: unmirrored
         .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?; // plain idle
     let overlay = if a.body == 20 {
         Player::sprite_id(lib, a.body, family, frame + 2)
@@ -477,6 +587,19 @@ fn paint_chrome_band(dressed: &mut crate::framebuf::Frame, lut270: &[u8; 256], i
 }
 
 impl<'a> Player<'a> {
+    /// The 1020:1b03 property-write seam (prop 6) — `obj, 6,
+    /// (y<<16)|x`: the ABSPOS land the walk pump applies per drained
+    /// record (api+0x1c = 1020:1c7f packs (y shl 16)|x and writes prop 6
+    /// through this writer; the walk pump's per-step call is its
+    /// playback equivalent). Position write ONLY: the facing latch
+    /// fields are untouched (wave-21 surface).
+    pub fn abspos(&mut self, char_id: i32, x: i32, y: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.x = x;
+            a.y = y;
+            a.visible = true;
+        }
+    }
     pub fn new(lib: &'a ResourceLibrary, pal: Palette256) -> Self {
         // Palette indices: band = darkest entry; caption yellow = nearest to
         // the measured caption RGB.
@@ -595,6 +718,13 @@ impl<'a> Player<'a> {
             }
             if let Some(f) = fam {
                 a.talk_family = Some(f);
+                // wave-20 frame law: the commit pins the measured unmirrored
+                // frame for (body, family) on the jjfood table — family-1
+                // commits included (golden 7140/8104 ride op-driven family-1
+                // spans); unmapped bodies/pairs and every base-path draw
+                // keep the 2/52 law byte-identically. Mirror draws +50 via
+                // the 51-99 twin law in select_actor_art.
+                a.op_frame = op_commit_frame(a.body, f);
             }
         }
         self.log(&format!(
@@ -867,7 +997,7 @@ impl<'a> Player<'a> {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
                 let idle_overlay = a.body == 4
-                    && body4_idle_overlay_active(a.speaking, a.slot_talk, a.mood, a.pose);
+                    && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
                 (sel, a.x, a.y, a.char_id, a.body, idle_overlay)
             };
             let Some((id, head_id)) = sel else { continue };
@@ -1240,6 +1370,7 @@ impl<'a> Player<'a> {
             let mine = a.char_id == char_id;
             a.speaking = mine; // 0563(+0x14, 1) for the speaker — mirror window opens (1b03 33040)
             a.talk_family = None;
+            a.op_frame = None; // wave-20: the frame pin rides the family reset
             if mine {
                 a.first_para = !a.has_spoken;
                 a.has_spoken = true;
@@ -1465,17 +1596,21 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("place slot {slot} at scene ({x},{y}) (opening)"));
     }
     fn slot_state(&mut self, slot: i32, state: i32) {
-        // The op-12 per-slot two-state toggle drives the slot actor's
-        // talk-frame art through the select_actor_art talk path — the
-        // engine's 0698/0758 talk-overlay id swap (show = SetImage id 1
-        // ×3 + 049a, token+0x3e latch; hide = ids 0x3bb/3bc/3bd + 04f4):
-        // the two states ARE the actor's talk-frame vs idle-frame art.
-        // VM (WalkOracle, PROGRESS EOF): crocodile eyes open→closed
-        // (f256→f262 @~741), weasel HORIZONTAL MIRROR (f363→f364 @~1049
-        // — the mirrored talk twin), head-raise (f438→f439 @~1299).
-        // Corpus states are {1,2} only.
+        // wave-21 facing law (recomp/target/facing/REPORT.md §0): `<< 12
+        // slot state >>` is an ABSOLUTE STAGE FACING — state 1 → face
+        // RIGHT, state 2 → face LEFT. The latch is RECORDED here at
+        // dispatch (`facing` + `facing_at`); it renders at the first
+        // speech stop strictly after this tick (`speak_stop` promotes it
+        // into `facing_applied`) — pinned by the three measured falsifiers
+        // (op@1140 → applies in (1476,1551]; op@2685 → NOT by 2691;
+        // Lucille op@2280 → applies by 2510 on Billie's stop). No
+        // immediate art effect. The old talk-overlay reading
+        // (`slot_talk`: 0698/0758 id swap, weasel f363→f364) is falsified
+        // three ways (REPORT §5) — the weasel's "faces right→left" IS the
+        // facing law, verbatim. Corpus states are {1,2} only.
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
-            a.slot_talk = state == 2;
+            a.facing = Some(state == 1);
+            a.facing_at = self.tick;
         }
         self.log(&format!("slot-state {slot} {state}"));
     }
@@ -1511,9 +1646,21 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     /// from theater handlers with no recomp entry point.
     fn speak_stop(&mut self, char_id: i32) {
         self.caption = None;
+        // wave-21 facing law: a speech stop (ANY char's — the compositor
+        // refresh path) renders every op-12 latch dispatched strictly
+        // before this tick. Measured timing (FacingMeasure REPORT §2):
+        // op@1140 applies at the 1515 stop, Lucille op@2280 at Billie's
+        // 2490 stop, op@2685 not by 2691 (its own-tick stop precedes the
+        // dispatch and must not promote it).
+        let now = self.tick;
         for a in &mut self.actors {
             a.speaking = false; // 0563(+0x14, 0) flip-back for the ended speaker (1b03 33045 / 085d 35953)
             a.first_para = false;
+            if a.facing_at < now {
+                if let Some(right) = a.facing {
+                    a.facing_applied = Some(right);
+                }
+            }
         }
         self.log(&format!("speak_stop {char_id}"));
     }
@@ -1529,10 +1676,14 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         [(4119, (38, 1)), (4130, (14, 19))]
     }
 
-    /// Pristine-idle predicate: no talk latch, neutral mood, initial pose
-    /// family (pose inits to 1 — the 4102 idle family — not 0).
-    fn body4_idle_overlay_active(speaking: bool, slot_talk: bool, mood: i32, pose: i32) -> bool {
-        !speaking && !slot_talk && mood == 0 && pose == 1
+    /// Pristine-idle predicate: no own speech, neutral mood, initial pose
+    /// family (pose inits to 1 — the 4102 idle family — not 0). The old
+    /// `!slot_talk` term is GONE with the falsified op-12 talk reading
+    /// (wave-21 facing law): byte-identical on v110 (zero op-12 records);
+    /// on v100 the falsified suppression term is removed (covered by the
+    /// philned gate 6.5518→6.1700).
+    fn body4_idle_overlay_active(speaking: bool, mood: i32, pose: i32) -> bool {
+        !speaking && mood == 0 && pose == 1
     }
 #[cfg(test)]
 mod tests {
@@ -1633,13 +1784,12 @@ mod tests {
     #[test]
     fn body4_idle_overlay_guard_is_pristine_idle_only() {
         // pristine idle: pose family inits to 1 (the 4102 family), mood 0
-        assert!(super::body4_idle_overlay_active(false, false, 0, 1));
-        // any talk latch, mood op, or pose op suppresses the overlay
-        assert!(!super::body4_idle_overlay_active(true, false, 0, 1), "speaking");
-        assert!(!super::body4_idle_overlay_active(false, true, 0, 1), "slot_talk");
-        assert!(!super::body4_idle_overlay_active(false, false, 11, 1), "mood 11 @tick 1050");
-        assert!(!super::body4_idle_overlay_active(false, false, 0, 4), "pose 4 @tick 3480");
-        assert!(!super::body4_idle_overlay_active(false, false, 0, 0), "pose 0 is not the idle family");
+        assert!(super::body4_idle_overlay_active(false, 0, 1));
+        // a mood op, a pose op, or own speech suppresses the overlay
+        assert!(!super::body4_idle_overlay_active(true, 0, 1), "speaking");
+        assert!(!super::body4_idle_overlay_active(false, 11, 1), "mood 11 @tick 1050");
+        assert!(!super::body4_idle_overlay_active(false, 0, 4), "pose 4 @tick 3480");
+        assert!(!super::body4_idle_overlay_active(false, 0, 0), "pose 0 is not the idle family");
     }
 
     #[test]
@@ -1859,7 +2009,10 @@ mod tests {
             has_spoken: false,
             first_para: false,
             talk_family: None,
-            slot_talk: false,
+            op_frame: None,
+            facing: None,
+            facing_at: 0,
+            facing_applied: None,
             mirror_init: true,
         }
     }
@@ -1939,7 +2092,8 @@ mod tests {
             "speak_stop must not fire the applier"
         );
     }
-    // ---- op-12 slot-state talk swap (WalkOracle VM law) + per-instance
+    // ---- op-12 absolute stage facing (wave-21 law,
+    // ---- recomp/target/facing/REPORT.md) + per-instance
     // ---- facing (1170:1c97 membership law)
 
     fn art_of(p: &mut Player<'_>, slot: i32) -> (i16, Option<i16>) {
@@ -1950,20 +2104,22 @@ mod tests {
     }
 
     #[test]
-    fn slot_state_two_swaps_talk_frame_one_restores_idle() {
+    fn slot_state_one_faces_right_two_faces_left() {
         let mut p = test_player();
-        p.actors.push(actor(5)); // body 15 (Susan) — the mirror-set talk twin
-        p.actors[0].mirror_init = false; // idle = facing right (..02)
-        let idle = art_of(&mut p, 5);
-        p.slot_state(5, 2);
-        assert!(p.actors[0].slot_talk, "state 2 latches slot_talk");
-        let talk = art_of(&mut p, 5);
-        assert_ne!(idle.0, talk.0, "state 2 swaps to the talk-frame art");
-        assert!(talk.0 % 100 == 52, "talk art is the mirrored twin: {talk:?}");
-        assert!(idle.0 % 100 == 2, "idle art was facing right: {idle:?}");
-        p.slot_state(5, 1);
-        assert!(!p.actors[0].slot_talk, "state 1 clears the latch");
-        assert_eq!(art_of(&mut p, 5).0, idle.0, "state 1 restores the idle art");
+        p.actors.push(actor(8)); // body 8 (J.J.) — measured base LEFT
+        let before = art_of(&mut p, 8);
+        p.tick = 1140;
+        p.slot_state(8, 1);
+        assert_eq!(p.actors[0].facing, Some(true), "payload 1 = face RIGHT");
+        assert_eq!(p.actors[0].facing_at, 1140, "dispatch tick recorded");
+        assert_eq!(p.actors[0].facing_applied, None, "not rendered at dispatch");
+        assert_eq!(art_of(&mut p, 8), before, "no immediate art effect");
+        p.slot_state(8, 2);
+        assert_eq!(p.actors[0].facing, Some(false), "payload 2 = face LEFT");
+        // Last write wins at the first stop strictly after dispatch.
+        p.tick = 1515;
+        p.speak_stop(8);
+        assert_eq!(p.actors[0].facing_applied, Some(false));
     }
 
     #[test]
@@ -1972,8 +2128,105 @@ mod tests {
         p.actors.push(actor(4));
         p.actors.push(actor(1));
         p.slot_state(4, 2);
-        assert!(p.actors.iter().find(|a| a.char_id == 4).unwrap().slot_talk);
-        assert!(!p.actors.iter().find(|a| a.char_id == 1).unwrap().slot_talk);
+        assert_eq!(p.actors.iter().find(|a| a.char_id == 4).unwrap().facing, Some(false));
+        assert_eq!(p.actors.iter().find(|a| a.char_id == 1).unwrap().facing, None);
+    }
+
+    #[test]
+    fn jjfood_op12_facing_projects_the_measured_jj_table() {
+        // The 14/14 J.J. projection (FacingMeasure REPORT §1/§2), driven
+        // over the REAL jjfood.hhi op stream at the measured replay ticks:
+        // the parsed SlotState records must BE the measured stream,
+        // dispatched at the measured ticks between the measured speech
+        // stops. (17 records: the REPORT's §1 table omits Chuck's
+        // `12 6 1` @3675 — its saved opstream.txt is truncated; the replay
+        // event log jjfood-A/events.jsonl dispatches it, and it touches no
+        // JJ state.) J.J. (body 8) is base-LEFT: applied RIGHT draws the
+        // +50 twin, applied LEFT (and pre-latch) draws base.
+        let path = repo_root().join("example hhi/jjfood.hhi");
+        let raw = std::fs::read(&path).unwrap();
+        let scene = hwh_logic::tokens::SceneToken::compile(hwh_hhi::parse(&raw).unwrap(), &raw)
+            .expect("jjfood compiles");
+        let stream: Vec<(i32, i32)> = scene.acts[0]
+            .paras
+            .iter()
+            .flat_map(|para| para.actions.iter())
+            .filter_map(|a| match a {
+                hwh_hhi::Command::SlotState { slot, state } => Some((*slot, *state)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            stream,
+            [
+                (7, 2), (7, 1), (7, 2), (7, 1), // Billie's entrance fidget @0
+                (8, 1),   // @1140 → RIGHT at the 1515 stop
+                (8, 2),   // @2175 → LEFT at the 2280 stop
+                (10, 1),  // Lucille @2280 → RIGHT at Billie's 2490 stop
+                (8, 1),   // @2685 → RIGHT at 2955/3105 (NOT by 2691)
+                (6, 1),   // Chuck @3675 (unmeasured body → v110 fallback)
+                (8, 2),   // @3870 → LEFT at the 3915 stop
+                (8, 1),   // @4065 → RIGHT at the 4185 stop
+                (8, 2),   // @4470 → LEFT at the 4590 stop
+                (3, 1), (3, 1), (8, 1), (8, 2), // para 031/032 @4590 → JJ LEFT at 4740
+                (8, 1),   // @4935 → RIGHT at 5595 (invisible: exit)
+            ],
+            "parsed stream drifted from the measured FacingMeasure §1 table"
+        );
+        let dispatch: [(u64, i32, i32); 17] = [
+            (0, 7, 2), (0, 7, 1), (0, 7, 2), (0, 7, 1),
+            (1140, 8, 1), (2175, 8, 2), (2280, 10, 1), (2685, 8, 1),
+            (3675, 6, 1), (3870, 8, 2), (4065, 8, 1), (4470, 8, 2),
+            (4590, 3, 1), (4590, 3, 1), (4590, 8, 1), (4590, 8, 2),
+            (4935, 8, 1),
+        ];
+        let stops: [u64; 29] = [
+            750, 960, 1095, 1125, 1515, 1590, 1710, 1905, 1995, 2175, 2280, 2490, 2625, 2685,
+            2955, 3030, 3105, 3495, 3675, 3810, 3915, 4065, 4185, 4365, 4470, 4590, 4740, 4935,
+            5595,
+        ];
+        let mut p = test_player();
+        for slot in [3, 7, 8, 10] {
+            let mut a = actor(slot);
+            a.body = slot as u32; // v100 cast: slot == art body for these
+            p.actors.push(a);
+        }
+        let base = Player::sprite_id(p.lib, 8, 1, 2).unwrap(); // 8102
+        let twin = Player::sprite_id(p.lib, 8, 1, 52).unwrap(); // 8152
+        assert_ne!(base, twin);
+        // Engine order at a shared boundary tick: the ending para's stop
+        // fires, THEN the next para's actions dispatch (op@2685 must not
+        // be promoted by the 2685 stop — the NOT-by-2691 falsifier).
+        let mut seen: Vec<(u64, i16)> = Vec::new();
+        let mut di = 0;
+        for &s in &stops {
+            while di < dispatch.len() && dispatch[di].0 < s {
+                let (t, slot, state) = dispatch[di];
+                p.tick = t;
+                p.slot_state(slot, state);
+                di += 1;
+            }
+            p.tick = s;
+            p.speak_stop(8); // ANY char's stop renders due latches
+            while di < dispatch.len() && dispatch[di].0 == s {
+                let (t, slot, state) = dispatch[di];
+                p.tick = t;
+                p.slot_state(slot, state);
+                di += 1;
+            }
+            seen.push((p.tick, art_of(&mut p, 8).0));
+        }
+        let art_at = |t: u64| seen.iter().rev().find(|(tt, _)| *tt <= t).unwrap().1;
+        // The 14/14 clean-row projection (goal anchors: base @1311/1476/
+        // 2511/2691/3981, twin @1551/3126/4341):
+        assert_eq!(art_at(1311), base, "pre-latch: walk-in default = base (§2 row 936/1311/1476)");
+        assert_eq!(art_at(1476), base, "op@1140 not yet rendered (immediate would be twin)");
+        assert_eq!(art_at(1551), twin, "applied RIGHT at the 1515 stop → +50 twin");
+        assert_eq!(art_at(2511), base, "applied LEFT at the 2280 stop (p2) → base side");
+        assert_eq!(art_at(2691), base, "op@2685 must NOT apply by 2691 (pinned falsifier)");
+        assert_eq!(art_at(3126), twin, "applied RIGHT after 2691 → twin (the 3831-class rows)");
+        assert_eq!(art_at(3981), base, "applied LEFT at the 3915 stop (the un-mirror)");
+        assert_eq!(art_at(4341), twin, "applied RIGHT at the 4185 stop");
     }
 
     #[test]

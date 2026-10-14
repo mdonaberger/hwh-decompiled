@@ -18,7 +18,14 @@
 > (`/tmp/hh/certfold_cargo_test.log`, 22 `test result: ok` lines, 294/0;
 > wave-15..18 + V100Scene + WalkGeom tests joined the wave-12 suites); the
 > 265/0 stamp above remains the 2026-10-12 FINAL baseline record and the
-> corpus numbers were refreshed the same day — see §6. Sources:
+> corpus numbers were refreshed the same day — see §6. AMENDED 2026-10-13
+> (CertFold wave 19): the gate is re-verified fresh on this tree — **299
+> passed / 0 failed across the same 22 suites** (22 `test result: ok`
+> lines; hwh-logic 72/72, incl. the map-span pin tests); the wave-19
+> lanes were measurement-only — no code changed, every frozen gate held
+> (bioclass cmp exit 0 from a cold-start fresh render), and §6 gains the
+> restamped corpus table plus the cast-fair / philact / ArtieBase
+> dispositions. Sources:
 > `recomp/PROGRESS.md` (ledger + session addenda),
 > `golden/baselines/{bioclass,demo}.meta.json`,
 > `recomp/docs/golden-capture.md`, `tools/demo_registration_law.py`.
@@ -167,7 +174,10 @@ Verification chain:
 - Current certified number: **mean MAE 4.8894 @181 pairs** (skipped 6,
   median 4.63, <20: 179/181; diff_start 0; crop 316,84,957,539)
   (demo.meta.json; golden-capture.md §8 waves 9→17; was 5.1766 wave-13,
-  5.4161 wave-9).
+  5.4161 wave-9) — (superseded wave-20 2026-10-13 re-freeze: **mean MAE
+  4.7891 @181**, median 4.59, skipped 6, <20: 179/181;
+  demo.meta.json restamped, superseded perframe sha256 d3c11148…
+  recorded; wave-20 gate).
 - Chain floor ≈ **1 MAE** (0.9–1.2, ~3–4% of the school window): capture
   self-noise 0.45–0.69 with identical-truth deep-hold pairs exactly 0.0000,
   fresh JPG q85 0.152, chain two-path resample 0.386 (demo.meta.json
@@ -510,7 +520,10 @@ Decomp / cover-doc family (Ghidra garbles + annotation fictions):
     corpus_staged_pos + tests) and the play_hhi WalkDriver; unlisted slots
     keep frozen behavior.
 - **Corpus golden verification — FINAL 2026-10-13 (post-V100Scene CertFold
-  refresh)**: all three captured corpus plays verified end-to-end through
+  refresh; per-play numbers as of the wave-17 LandLevers re-freeze —
+  philned since 6.59 → 6.55 at the wave-18 CelBlink overlay, and the whole
+  table restamped by the wave-19 cert fold below)**: all three captured
+  corpus plays verified end-to-end through
   the LUT chain against the CURRENT re-renders
   (recomp/target/scene8/{play}-x1law + perframe, the wave-17 BgXFill
   re-render, frozen flags/LUTs) — **005 7.4864 @281 pairs, <20: 281/281**
@@ -604,6 +617,149 @@ Decomp / cover-doc family (Ghidra garbles + annotation fictions):
   user-corpus-captures/MISSION.md); the 005 pre-play BLACK stage suspicion
   is MOOT — the black stage is 005's real pre-play state and the game ran
   005 to natural completion on capture.
+- **Wave-19 cert fold (2026-10-13) — corpus table restamped, three queue
+  items dispositioned; NO code changed this wave, every frozen gate held**:
+  - Corpus table (all numbers re-receipted or stamp-cited): **bioclass
+    7.7410 @1689** — the byte-identical gate RE-PROVEN from a cold start
+    post-reboot: fresh render → goldendiff → cmp vs
+    `golden/baselines/bioclass.perframe.txt` exit 0
+    ('GATE-BYTE-IDENTICAL'; receipt re-verified on this tree at
+    `target/gd-render-bioclass/gate.perframe.txt`); **demo 4.8894 @181**
+    (skipped 6; frozen baseline untouched since the wave-17 re-freeze)
+    (superseded wave-20 2026-10-13 re-freeze: **demo 4.7891 @181**,
+    median 4.59 — golden/baselines/demo.perframe.txt + meta restamped,
+    superseded perframe sha256 d3c11148… recorded; wave-20 gate);
+    **005 7.6929 @281** (<20: 281/281, median 8.64, skipped 72 = static
+    VM tail — the CertRefresh current-tree re-metric stamp,
+    `PROGRESS.md` CertRefresh addendum: 7.7082 → 7.6929; the wave-17
+    LandLevers row (7.4864 @281 on the like-for-like m4199 window,
+    6.6899 @353 full clamp) and its scratch receipts were removed in
+    the post-reboot target clean, so the table stamps the
+    standard-receipt value — a table-basis change, not a behavior
+    change) (superseded wave-20 2026-10-13 re-freeze: **005 7.4849
+    @281** — golden/baselines/005.perframe.txt + 005.meta.json written,
+    superseded 005-lut perframe sha256 0adfc86e… recorded; wave-20
+    gate); **philned 6.55 @506** (mean 6.55, median 6.33, <20:
+    504/506) and **jjfood 10.72 @435** (median 10.96, <20: 435/435) —
+    both reproduced EXACTLY this wave from fresh frozen-flag renders
+    (`recomp/target/castfair/ab.log` STEP-1 calibration vs the
+    CelBlink/LandLevers stamps).
+    (superseded wave-21 2026-10-13 facing-law landing: **philned
+    6.1700 @506**, **jjfood 10.1945 @435** — op-12 = absolute stage
+    facing, 46/46 jjfood + 3/3 philned VM events; bioclass/demo/005
+    byte-identical, dormancy proven; reviewer APPROVED-SHIP; references
+    `recomp/target/facing/{philned,jjfood}-w21.perframe.txt`; see the
+    wave-21 fold below and the PROGRESS.md FacingLand addendum);
+  - CASTFAIR DISPOSITION (2026-10-13, agent CastAB) — queue item
+    'content-fair corpus metrics' CLOSED; premise resolved by the
+    V100Cast law: the v100 castId column IS the golden user-selected
+    cast (golden-verified, test-pinned), so the frozen corpus MAEs are
+    already content-fair. Proof by the existing `--force-body` knob
+    (`play_hhi.rs`, repeatable char:body, applied post-placement,
+    default-off byte-identical): pinning EVERY placed slot to its own
+    castId (philned {1,4,5}, jjfood {7,8,10,6,3} — per the render
+    events log; the contract's pre-stated philned 1/2/4 was corrected
+    by the log: slot 2 Sid is never a para speaker, so never placed)
+    produced BYTE-IDENTICAL frames (diff -rq exit 0; 9182 + 6501
+    files), byte-identical perframe (cmp exit 0) and Δ0.0000 means on
+    both plays (6.55 @506 / 10.72 @435, both arms) — the 'cast-locked'
+    label described only the pre-V100Cast numbers (12.98/9.22).
+    goldendiff spatial masking of the cast regions was REJECTED as
+    metric surgery on the frozen gate tool. Residual attribution per
+    RESID3 (`user-corpus-captures/{philned,jjfood}/analysis/
+    RESID3_SUMMARY.txt`): philned top lever = actor cel realization
+    7.677 perframe-mean units (the VM Phil base art is undecoded —
+    ArtieBase below); jjfood top lever = actor cel realization 12.588
+    units (per-box NCC 0.31-0.52 — art CONTENT, not placement: sweeps
+    give dx≈0); then chrome window-frame 0.808/1.014, captions
+    0.743/0.727 (the wave-11 ink-law artifact); port backdrop tone
+    closable 0.000 on both plays.
+  - PHILACT1 DISPOSITION (2026-10-13) — queue item 'philned act-1
+    content' CLOSED: NO out-of-span content exists. philned's entire
+    golden caption sequence lies INSIDE the compiled act [1434,5393) —
+    including the post-timeskip beat "Two hours pass." [3569,3585)
+    (act para 023) and the final "…excellent space adventure."
+    [5272,5361) (para 044); every region outside the span is only
+    older drafts — Map B's backward slot [493,1199) and the appended
+    story copies [5393,12193) (evidence:
+    `recomp/target/philact/textdump.txt` §4/§7, produced by the
+    committed example `dump_philned_text`; OCR runs + ink timeline in
+    `recomp/target/philact/`). The VM's post-timeskip content
+    difference vs the act-1 replay stands as measured (CertFold v2
+    lever 2, +2.4 late rows), but there is no hidden third Map region
+    and no act-loop re-entry with different state — Map-span law
+    UNCHANGED (FIRST type-2 slot, span as written), act-loop re-entry
+    refuted. Test pins in `tokens.rs`
+    (`philned_compiles_one_act_first_type2_span`) lock the invariant —
+    the final caption and the timeskip beat asserted inside
+    [1434,5393); hwh-logic 72/72 in the wave-19 gate.
+  - ARTIEBASE DISPOSITION (2026-10-13, agent ArtieBase) — FLOOR. The
+    Phil pristine-idle base art is UNDECODED after a five-way
+    exhausted negative: (A) whole-base sweep, all 372 ACTORS1 cels
+    4000-4899 — best Phil-scale margin 1.14× (4302, 40.80 MAE_fg @
+    (183,110); the lock standard is 5×); (B) residual-piece sweep
+    (eyes/snout footprints excluded, 13808 px) — no lock (best 4302
+    34.94, margin 1.16×); (C) cross-family sweep, 1435 dim-eligible
+    cels across ACTORS1-4 + MAIN/UNMAIN — no lock; (D1) the
+    never-dumped registration binaries MAIN16.DLL / UNMAIN16.DLL /
+    UNLOCK.EXE contain ZERO images (NE resource tables empty / 22
+    non-bitmap resources; pipeline validated by re-decoding cel 4119
+    pixel-exact from ACTORS1.RF); (D2) documented piece stacks score
+    WORSE than the single-piece baseline (best 2-piece stack 68.02 vs
+    4302's 43.40); (D3) color-blind luma-NCC ranks the documented
+    bases #162-#1422 of 1435 and all 13 extracted clut/pltt palettes —
+    42 realized variants incl. master, 5 channel permutations, 23 hue
+    rotations — give zero locks. Rig validated: the wave-18 anchors
+    replicate exactly (eyes 4119 @ (222,114) 23.78, snout 4130 @
+    (198,132) 19.71). Evidence + reproduction scripts:
+    `recomp/target/artiebase/REPORT.md` (§10-12; scripts s1-s14).
+    Remaining forks recorded, not pursued: off-screen engine
+    composition, non-Im08 runtime decode, runtime-generated art. The
+    landed CelBlink overlays (eyes + snout) stand; philned 6.55 is the
+    honest floor with the base art undecoded.
+    WAVE-21 AMENDMENT (2026-10-13, agent PhilDraw; evidence
+    `recomp/target/phildraw/REPORT.md`) — the FLOOR is now
+    DATA-PATH-COMPLETE: the idle cel id is ENGINE-COMPUTED
+    {body*1000+pose*100+frame}, not stored (write chain: pose-list
+    commit 1ae2 handle bind main16_raw.c:17858-59 → HH16 sprite-table
+    id write hh16_raw.c:33139); LOADER SILENT-SKIP LAW: RF-absent id →
+    zeroed cel obj → zero-size dest → silent visual skip, retried
+    (resNotFound gated out, hh16_raw.c:32238-40); DB id_base =
+    rec[+8]*1000, out-of-range → bases 7/8 (main16_raw.c:33240-42);
+    ACTN roster 4 = 401-407 (cry/laugh/sneeze/stare/tap/write/yawn)
+    referencing exactly 47 ids (4001-4007 faces + 4506-4551 pose-5
+    bodies) — 4005-4007 absent from ALL RFs; the strip fork is DEAD
+    (4002 = 614×176 fully dense, oracle NCC noise; the KEYF sub-rect
+    mechanism has no RF data source); census: 4100/4108/4109/4123-4129
+    RF-absent. The base is drawn through an engine-computed id path —
+    'outside every measured surface' stands, now with the data path
+    mapped end-to-end.
+- **Wave-21 cert fold (2026-10-13) — two dispositions recorded; the
+  decode fleet mapped the remaining floors; corpus table superseded
+  above by the wave-21 facing-law landing (PROGRESS.md FacingLand
+  addendum; philned 6.1700 @506, jjfood 10.1945 @435)**:
+  - CAPTIONINKTWOCHAIN DISPOSITION (2026-10-13, agents
+    ChromeInk+InkLane) — SEALED, no code change: golden corpus caption
+    ink measures (213,216,148) vs recomp realized idx 65 (201,186,109),
+    BUT bioclass golden ink measures (159,170,73) (core 191,202,82 —
+    reproduces the player.rs p01394 provenance): the two capture chains
+    (1× QEMU vs 2× h264) realize the pen differently, so each side is
+    correct for its calibrated chain (current idx-65 + y0=311 stand).
+    An emulated single-law change measured +0.0796 on bioclass (1317
+    rows worse / 0 better). No decomp pen literal exists (3
+    SETTEXTCOLOR sites = debug-text family). Pagination already
+    frame-exact (32/32, 26/26); ink row: corpus −1 (343/343, 239/239),
+    bioclass aligned (−0.148). Evidence:
+    `recomp/target/{chromeink,inklane}/REPORT.md`.
+  - CHROME BAND-ANCHOR LANE (2026-10-13, agents ChromeInk+InkLane) —
+    SCOPED, not landed: band anchor −2 + pane rows + the 955/956/957
+    scenery ring closes the chrome lever 0.80→0.30 (philned) /
+    1.00→0.50 (jjfood); residual floor = named QEMU near-black lift +
+    sips halos (chain, sealed). Ceiling from chrome+caption band
+    combined (frozen-unit emulation, receipts chromeink s5): philned
+    6.55→~5.77, jjfood 10.73→~9.96. IMPLEMENTATION CAVEAT: anchor
+    constants must come from decomp/scene-table ground truth, not
+    measured constants.
 - **Per-y-band chain registration — CLOSED 2026-10-12** (org 002/003,
   approved 004): the item's premise (a y-warp registration law to land +
   re-freeze) was refuted — §3. The law landed as documentation + tool +

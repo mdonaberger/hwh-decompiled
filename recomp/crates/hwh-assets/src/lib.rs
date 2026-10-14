@@ -6,12 +6,14 @@
 
 pub mod actn;
 pub mod byter;
+pub mod db;
 pub mod im08;
 pub mod mac_roman;
 pub mod packbits;
 pub mod pngenc;
 pub mod palette;
 pub mod region;
+pub mod resproxy;
 pub mod rsrc;
 pub mod snd;
 pub mod spot;

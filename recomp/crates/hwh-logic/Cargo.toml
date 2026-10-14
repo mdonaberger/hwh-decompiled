@@ -6,4 +6,5 @@ license.workspace = true
 
 # Internal workspace crates are allowed; external deps stay forbidden here.
 [dependencies]
+hwh-assets = { path = "../hwh-assets" }
 hwh-hhi = { path = "../hwh-hhi" }

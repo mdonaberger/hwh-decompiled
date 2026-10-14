@@ -1,6 +1,41 @@
 //! The MAIN16 walk stepper — the walk-job interpolator (MAIN16 1178:0624)
 //! and its op-list runner (1178:03c8).
 //!
+//! RECORD BINDING (wave-23 crux, byte-settled): the stride-8 op-list
+//! program is NEVER fetched by the per-tick thing drain. The HH16 thing
+//! VM (FUN_1020_1412, anim.rs) reads ONLY 13-byte records — the fetch
+//! multiplies the thing+0x1c cursor by a hardcoded 0xd over the
+//! thing+0x20 block (hh16_raw.c:7316-7330), and the count check is
+//! thing+0x1e. The stride-8 reader 1070:1f1a (prog+0x20 base, word
+//! count prog+0x1e, `shl bx,3`) exists ONLY on the MAIN16 side: the
+//! 1178:03c8 runner loop (cursor = job+0x17, dispatch
+//! cs:[bx+0x564] = {0420,0484,04ad,04b3,04d8}) TRANSCRIBES each stride-8
+//! record into ENGINE-API calls — api+0x0c = HH16 1020:1b35 (op1 cel +
+//! wait(-1)), api+0x24 = 1020:1cca (op3 wait), api+0x30 — which APPEND
+//! 13-byte records into the target thing's stream. The 1050 binder
+//! (1050:1a91-1bc1, called from the 1897 poster) does the same for the
+//! five idle thing slots held on the actor at +0x4e/+0x5d/+0x6c/+0x7b/
+//! +0x8a (SetCel transcription with pose bases [actor+0x9b]+0x13/+0xa,
+//! api+0x24(·,−6) pacing); the arm/disarm gate is 1050:16da
+//! ([actor+0xa4]==0 && queue && [queue+0x17]==0 → +0xa4=1). The program
+//! object's +0x1e count / +0x20 records mirror the thing layout because
+//! both are record blocks — the binding maps by TRANSCRIPTION through
+//! the api builders, never by aliasing the 8-byte records into the
+//! 13-byte fetch. The ported shape: the VM drains the transcribed
+//! program (hwh-host::anim), the OpList here is the MAIN16-side runner
+//! state (cursor + five-handler dispatch), consumed one record per
+//! tick beside the VM (the corpus programs' pose bytes are the one
+//! bounded-open item — the compiler 1070:10f6 outputs were never
+//! dumped; the +250 walk-pose bias law is decoded and tested). The job's
+//! +0x12 has-program flag is the selector BETWEEN those halves: the
+//! 0624 transport reads it for the arm-time mult and footstep loop
+//! (mult = +0x12 ? +0x19 : 1, 1178:072b-0741; the program iteration
+//! runs only when set) and the 03c8 tag0 handler branches
+//! SetCel-vs-1-tick-hold on it — the port runs both halves
+//! unconditionally (VM transport + beside-tick runner) because the
+//! corpus carries no program bytes, leaving +0x12's per-walk corpus
+//! values unobserved.
+//!
 //! Cadence law (1178:0624, speed chop at 1000:0ce7): with dx = x1−x0,
 //! dy = y1−y0, `dist = sqrt(dx²+dy²)` and `N = trunc(dist / speed)`.
 //! The x87 path computes dist as a double, divides by the speed word and
@@ -16,10 +51,15 @@
 //! engine tick. Step N lands exactly on (x1, y1); the completion notify
 //! api+0x2c(elem, −1, 0, 0xffff) fires at 07e7 after the Nth apply.
 //!
-//! Job fields (ctor 10a8:025c): +0x11 cel selector, +0x12 has-program,
-//! +0x17 op-list cursor, +0x19 mult, +0x1b..+0x21 x0/y0/x1/y1, +0x23
-//! dist (double), +0x2b speed, +0x2d N. The corpus speed is pinned at 8
-//! (demo pair (237,54)→(115,50) → N=15; jjfood walk-in Δ(395,5) → N=49).
+//! Job fields (ctor 1178:025c, byte-verified: +0x13 prog far = 0, +0x17
+//! op-list cursor = 0, +0x1b/+0x1d x0/y0 args, +0x23 dist = 0.0, +0x2b
+//! speed = LITERAL 0x14 = 20 (1178:02e7, file 0x75ae7 `26 c7 47 2b 14
+//! 00`), +0x2d N = 0; the wave-23 "+0x11/+0x12 ctor inits" and the
+//! "10a8:025c" cite are not in the ctor bytes — those fields are set
+//! elsewhere, unverified here). The corpus speed is the CORPUS-FIT 8
+//! everywhere (see [`DEFAULT_THING_SPEED`]; no SetSpeed op exists in any
+//! corpus play) — DIVERGENT from the engine ctor literal 20, see the
+//! constant's doc for the full decode.
 //!
 //! Op-list runner (1178:03c8): records of stride 8 — dword @+0, tag u16
 //! @+4, param i16 @+6 — dispatched one per tick through the five-handler
@@ -58,12 +98,49 @@
 //!
 //! Pure model: no I/O, no pixels, no host types.
 
-/// The corpus walk speed (thing job field +0x2b): pinned by the demo
-/// pair (237,54)→(115,50) at speed 8 → N=15 (WALK_CADENCE_0624.md) and
-/// the jjfood walk-in Δ(395,5) → N=49 (user-corpus-captures/jjfood
-/// walk-oracle results). The engine init is per-actor; every captured
-/// walk runs at 8.
-pub const WALK_SPEED: i16 = 8;
+/// The walk job's speed divisor — walk-job field +0x2b — is the CONSTRUCTOR
+/// LITERAL 20, not thing data and not 8 (2026-10-14 wave-25 HH16Speed decode;
+/// supersedes the wave-23 [INFERENCE-bounded] note, which is REFUTED).
+///
+/// The store (exhaustive width-aware capstone sweep of all 57 MAIN16.DLL
+/// segments and all 43 HH16.EXE segments, destination window covering byte
+/// +0x2b; capstone skipdata on): the ONLY walk-job +0x2b writer in either
+/// binary is the walk-job base constructor 1178:025c — `mov word ptr
+/// es:[bx+0x2b], 0x14` at 1178:02e7 (file 0x75ae7, bytes `26 c7 47 2b 14
+/// 00`), beside +0x2d=0 (02f0), +0x23=0.0 (fldz/fstp 02db-02de), +0x1b=x0 /
+/// +0x1d=y0 args (02cc-02d3), +0x17=0 (02c3), +0x13=0:0 (02b7), vtable tag
+/// 0x9ca (02af), alloc 0x2f (027c). The same field is read once at
+/// 1178:06ef (`26 8b 47 2b`; file 0x75eef) for N = trunc(dist / [+0x2b])
+/// (fild 06f7, fdivp 06fb, trunc lcall 06fd, store +0x2d 0705).
+///
+/// The refuted chain: HH16.EXE CANNOT reach MAIN16's queue API — HH16's NE
+/// import table names only COMMDLG/DDEML/GDI/KERNEL/MMSYSTEM/USER/WIN87EM
+/// (no MAIN16), and MAIN16 exports exactly two ordinals (WEP seg1:0x00d1,
+/// _SCRIPTMAIN seg2:0x1e00; entry table file 0x2d1: `02ff 03cd3f01 d100 03
+/// cd3f02 001e 0000`). The trio 1050:1dfd/235e/249c has zero references in
+/// either binary — no MAIN16 fixups, no HH16 imports, no immediate stores
+/// of those offsets — dead code. The real channels are LoadLibrary/
+/// GetProcAddress(_SCRIPTMAIN) (hh16_raw.c:25102) and the MAIN16→HH16 api
+/// function table (MAIN16 `les bx,[0x4f0c]; lcall es:[bx+slot]`, e.g.
+/// 10e0:197e-1982; built by HH16 FUN_1078_036d as {off,seg} word pairs —
+/// pair(6,7)=1020:1b35 = documented api+0x0c, pair(0x12,0x13)=1020:1cca =
+/// documented api+0x24). Neither channel writes walk-job+0x2b.
+///
+/// DIVERGENCE from the corpus (flagged, unresolved): the engine init is 20,
+/// but the captured replays fit ONLY 8 — demo (237,54)→(115,50) → N=15 and
+/// the jjfood walk-in Δ(395,5) → N=49 are exact only at divisor 8 (at 20
+/// they give 6 and 19), and no store of 8 exists in either binary. The
+/// corpus-fit value is kept below as the port constant (replay behavior is
+/// golden-locked at 8); the engine-side 20 is the byte truth for the ctor.
+/// The 2 fps golden captures cannot resolve N directly (a 6-tick walk at
+/// 18.2 Hz spans less than one frame gap; walk_oracle_results.md events
+/// show 3–5 mid-stride frames with VM pauses), so capture evidence cannot
+/// arbitrate. Thing-side +0x2b is a DIFFERENT field with its own law:
+/// SetSpeed store 1058:088b (script SetSpeed via 1040:1634→1138:1d50,
+/// scene load 1040:1361, restore 1040:14cf) and the scene-conditional
+/// block 1058:0db8-0dfb (global+0x117==100 → +0x2b=26/+0x2d=2 when
+/// [+0x17]==0, else f(+0x2b)/g(+0x2d) transforms) — also never 8.
+pub const DEFAULT_THING_SPEED: i16 = 8;
 
 /// One walk job (1178:0624): the interpolation state plus the op-list
 /// cursor. `i` counts drained steps; step() is the ONE-STEP-PER-TICK
@@ -86,7 +163,11 @@ pub struct WalkJob {
 }
 
 impl WalkJob {
-    /// Ctor (10a8:025c): derive N from the endpoints and the speed.
+    /// Ctor (1178:025c — prologue `b8 ff ff 45 55 8b ec` at 1178:025c,
+    /// alloc 0x2f @027c; the wave-23 "10a8:025c" cite named the wrong
+    /// segment): derive N from the endpoints and the speed. The engine
+    /// ctor stores the speed literal 0x14=20 (1178:02e7); the port keeps
+    /// the corpus-fit divisor (see [`DEFAULT_THING_SPEED`]).
     pub fn new(x0: i16, y0: i16, x1: i16, y1: i16, speed: i16) -> WalkJob {
         let n = WalkJob::steps_between(x0, y0, x1, y1, speed);
         WalkJob { x0, y0, x1, y1, speed, n, i: 0, done: false }
@@ -199,6 +280,13 @@ impl OpList {
         self.halted
     }
 
+    /// The runner completed: HALT ran, or the cursor passed the count
+    /// (1178:050f-0519) — the api+0x2c completion notify fires on this
+    /// transition.
+    pub fn is_done(&self) -> bool {
+        self.halted || self.cursor >= self.records.len()
+    }
+
     /// ONE record per engine tick (1178:03c8). `None` once a HALT ran or
     /// the cursor passed the end — the host fires the completion notify
     /// api+0x2c(elem, far 1058:1dab, cursor | −1) on that transition.
@@ -266,10 +354,18 @@ mod tests {
     use super::*;
 
     /// Demo walk pair (WALK_CADENCE_0624.md cross-check): (237,54) →
-    /// (115,50) at speed 8 → dx=−122, dy=−4, dist=√14900≈122.0655 →
-    /// N=15; the full per-step table with 16-bit C-trunc math.
+    /// (115,50) at the thing-speed init 8 → dx=−122, dy=−4,
+    /// dist=√14900≈122.0655 → N=15; the full per-step table with 16-bit
+    /// C-trunc math. The SetSpeed writer law (1058:088b) doubles the
+    /// divisor: the same pair at speed 16 → N=7.
     #[test]
     fn demo_pair_n15_full_table() {
+        assert_eq!(WalkJob::steps_between(237, 54, 115, 50, DEFAULT_THING_SPEED), 15);
+        assert_eq!(
+            WalkJob::steps_between(237, 54, 115, 50, 16),
+            7,
+            "SetSpeed 16 halves the cadence (the doc's speed=16 row)"
+        );
         let job = WalkJob::new(237, 54, 115, 50, 8);
         assert_eq!(job.n, 15);
         let expected = [

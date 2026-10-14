@@ -6,9 +6,15 @@
 //! opcode stream, no virtual clock, no front-compaction) and none of them is
 //! referenced by `player.rs`; they are DELETED here (2026-10-10, wave 33o)
 //! and replaced by this port of the real HH16 thing-VM: the drain
-//! `FUN_1020_1412` + the append family (`FUN_1020_1a48/1b03/195a`). The
-//! module is UNWIRED — frozen invariants (frames, goldendiff v2 12.90
-//! @1689) are unaffected by construction.
+//! `FUN_1020_1412` + the append family (`FUN_1020_1a48/1b03/195a`).
+//! WIRED (wave-23 WalkVM): the walk lane builds each spread walk's
+//! program here (place + per-step ABSPOS, `burst_walk`) and the
+//! playback pump drains it ONE record per engine tick — the VM is the
+//! per-tick walk stepper, exactly the engine's transport for the
+//! MAIN16 walk job (the stride-8 op-list program reaches this stream
+//! only through the api-builder transcription; see hwh-logic walk.rs
+//! RECORD BINDING). The stride-8 runner itself stays MAIN16-side
+//! (hwh-logic walk::OpList).
 //!
 //! Evidence (all asm-cited; raw dumps /tmp/hh/w016/): drain decomp
 //! hh16_raw.c:7194-7596 + asm 1020:1412-1959; record writer 1020:1ac0-1af8;
@@ -140,6 +146,13 @@ pub struct ThingVm {
     /// Dirty (byte +0x2e): set by the 0779 damage-mark; cleared by the
     /// renderer, never by the tick.
     dirty: bool,
+    /// Thing speed (word +0x2b): the walk cadence divisor. ONLY writer =
+    /// SetSpeed 1058:088b (`[thing+0x2b] = arg`; entry 1058:0874, sole
+    /// script caller 1138:1d50 ← 1040:1634); the MAIN16 queue post copies
+    /// it into walk-job+0x2b where the 1178:0624 cadence reads it once
+    /// (:06ef → job+0x2d @0705). Init 8 = the engine default the corpus
+    /// pins indirectly (hwh-logic walk::DEFAULT_THING_SPEED).
+    speed: i16,
     /// Reentrancy skip-latch (global 0x5704): set by op10 when the host
     /// handler touched this thing; suppresses one cursor++; cleared at tick
     /// start like 142c-1435 clears 0x5700/0x5704.
@@ -169,6 +182,7 @@ impl ThingVm {
             sync_mode: false,
             no_compact: false,
             dirty: false,
+            speed: hwh_logic::walk::DEFAULT_THING_SPEED,
             dispatch_latched: false,
         }
     }
@@ -181,6 +195,26 @@ impl ThingVm {
 
     pub fn set_no_compact(&mut self, on: bool) {
         self.no_compact = on;
+    }
+
+    /// SetSpeed 1058:088b: `[thing+0x2b] = arg` (entry 1058:0874; the
+    /// push of [thing+0x2b] → 1100:0af5, r1058_0500_1d00.txt:357-361).
+    /// The walk cadence reads it once at queue-post (job+0x2b).
+    pub fn set_speed(&mut self, speed: i16) {
+        self.speed = speed;
+    }
+
+    /// Thing speed (word +0x2b).
+    pub fn speed(&self) -> i16 {
+        self.speed
+    }
+
+    /// The program completed: the drain's cursor==count free ran
+    /// (1020:1865-18b5) and the block is empty. The walk pump drops the
+    /// per-actor walk state on this transition (the api+0x2c completion
+    /// notify has no further host effect in the playback).
+    pub fn is_idle(&self) -> bool {
+        self.records.is_empty()
     }
 
     /// FUN_1020_1a48: append one record (fields written 1020:1ac0-1af8).
@@ -256,18 +290,22 @@ impl ThingVm {
 
     /// Burst-compile one walk job into the thing-VM program — the
     /// engine's transport for the MAIN16 walk stepper (hwh-logic
-    /// `walk::WalkJob`): the api+0x14 initial placement (op1 cel + op6
-    /// (x0,y0) + trailing wait, 1020:1bd3) followed by one api+0x1c
+    /// `walk::WalkJob`): the api+0x14 initial placement (op1 payload +
+    /// op6 (x0,y0) + trailing wait, 1020:1bd3) followed by one api+0x1c
     /// ABSPOS append per interpolated step (1020:1c7f → op6 pos +
     /// trailing wait(-1), appended through FUN_1020_1b03; the walk loop
-    /// 1178:0624 applies x_i/y_i each engine tick). The VM then paces
-    /// ONE step per tick: op6 sets the anchor and the trailing op3
-    /// wait(-1) defers the next drain pass (with the zeroed thing's
-    /// timescale 0 the wait contributes acc 0 but still defers one wall
-    /// tick per pass; timescale ≥ 1 scales it — same one-step-per-tick
-    /// shape). The program completes (records freed) when step N's
-    /// trailing wait lands the cursor on count as it defers — the
-    /// drain's completion check.
+    /// 1178:0624 applies x_i/y_i each engine tick). `cel` is the op1
+    /// payload: the walk arm passes the job's mult (+0x12=0 → 1, the
+    /// 1178:072b-0741 law) — the play-side host treats op1 payloads as
+    /// log-only for walk programs (the corpus pose-cel streams are the
+    /// bounded-open program content). The VM then paces ONE payload
+    /// group per drain pass: op6 sets the anchor and the trailing op3
+    /// wait(-1) defers the next pass (with the zeroed thing's timescale
+    /// 0 the wait contributes acc 0 but still defers one wall tick per
+    /// pass; timescale ≥ 1 scales it — same one-step-per-tick shape).
+    /// The program completes (records freed) when step N's trailing
+    /// wait lands the cursor on count as it defers — the drain's
+    /// completion check (1020:1865-18b5).
     pub fn burst_walk(&mut self, cel: i16, x0: i16, y0: i16, steps: &[(i16, i16)], now: i64) {
         self.place(cel, x0, y0, now);
         for &(x, y) in steps {
@@ -999,5 +1037,23 @@ mod tests {
         assert_eq!(vm.records[3].a, pack_xy(-39, 22));
         assert_eq!(vm.records[5].op, 6);
         assert_eq!(vm.records[5].a, pack_xy(348, 17));
+    }
+
+    /// Thing speed (word +0x2b): init 8 (the engine default the corpus
+    /// pins indirectly), only writer SetSpeed 1058:088b
+    /// (`[thing+0x2b]=arg`, entry 1058:0874; sole script caller
+    /// 1138:1d50 SetThingSpeed ← 1040:1634). The walk cadence consumes
+    /// it once at queue-post (job+0x2b → :06ef → job+0x2d @0705).
+    #[test]
+    fn thing_speed_is_thing_data_with_set_speed_as_only_writer() {
+        let mut vm = ThingVm::new();
+        assert_eq!(vm.speed(), 8, "the zeroed thing carries the init 8");
+        vm.set_speed(16);
+        assert_eq!(vm.speed(), 16);
+        // The field is VM state only — the drain never reads it (the
+        // MAIN16-side job does, at arm; hwh-logic walk::WalkJob).
+        let mut host = RecHost::new();
+        vm.tick(0, &mut host);
+        assert_eq!(vm.speed(), 16);
     }
 }

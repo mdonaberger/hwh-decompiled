@@ -464,10 +464,12 @@ mod tests {
         assert!(last.text_bytes.is_empty());
         assert_eq!(last.actions.len(), 2, "sound 1128 + pose");
         // The measurement-wave invariant: philned's golden post-timeskip
-        // captions (evidence: recomp/target/philact/textdump.txt) live
-        // INSIDE the compiled act [1434,5393) — the timeskip beat is
-        // para #023 and the final caption is para #044. Outside regions
-        // are only older drafts, so nothing outside the span may speak.
+        // captions (evidence: recomp/target/philact/textdump.txt,
+        // regenerate: cargo +stable run -p hwh-logic --example
+        // dump_philned_text) live INSIDE the compiled act [1434,5393) —
+        // the timeskip beat is para #023 and the final caption is
+        // para #044. Compile materializes only this slot, so paras exist
+        // only inside [1434,5393).
         let region = scene.acts[0].region;
         let final_caption = scene.acts[0]
             .paras

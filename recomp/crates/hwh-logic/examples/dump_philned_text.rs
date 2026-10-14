@@ -182,7 +182,8 @@ fn main() {
             continue;
         }
         let a = s.offset as usize;
-        let b = (s.offset + s.length) as usize;
+        let b = ((s.offset + s.length) as usize).min(raw.len());
+        let clipped = (s.offset + s.length) as usize > raw.len();
         if (a, b) == selected || b - a < 64 {
             continue; // the act itself; sub-64B slots are the cast lines of section 1
         }
@@ -190,10 +191,11 @@ fn main() {
             a,
             b,
             format!(
-                "slot #{i} type={} char={} span=[{a},{b}) {}B",
+                "slot #{i} type={} char={} span=[{a},{b}) {}B{}",
                 s.slot_type,
                 s.char_id,
-                b - a
+                b - a,
+                if clipped { " (CLIPPED to EOF)" } else { "" },
             ),
         ));
     }
@@ -233,7 +235,7 @@ fn main() {
     w("== 6. GAP REGIONS (uncovered by header/slots/chunks, >=64 bytes, verbatim) ==\n");
     let mut covered: Vec<(usize, usize)> = Vec::new();
     let hdr_end = raw.iter().position(|&b| b == b'\n').map(|i| i + 1).unwrap_or(raw.len());
-    covered.push((0, hdr_end)); // header line + 0xF1 padding
+    covered.push((0, hdr_end)); // header line + padding block
     for s in &play.map {
         if s.offset >= 0 && s.length > 0 {
             covered.push((s.offset as usize, (s.offset + s.length) as usize));

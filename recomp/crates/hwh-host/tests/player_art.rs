@@ -42,7 +42,10 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         has_spoken: false,
         first_para: false,
         talk_family: None,
-        slot_talk: false,
+        op_frame: None,
+        facing: None,
+        facing_at: 0,
+        facing_applied: None,
         mirror_init: true,
     }
 }
@@ -212,8 +215,8 @@ fn susan_pose_ops_fire_and_revert_at_their_measured_boundaries() {
 
 #[test]
 fn pose_list_tables_are_the_measured_per_roster_maps() {
-    // The five observed payload->family pairs (TICKET-33e-RE); everything
-    // else is unobserved and maps to nothing.
+    // The observed payload->family pairs (TICKET-33e-RE bioclass/demo +
+    // wave-20 jjfood); everything else is unobserved and maps to nothing.
     assert_eq!(pose_list_family(20, 2), Some(3), "Stella `<< 4 10 2 >>` -> 20352");
     assert_eq!(pose_list_family(15, 3), Some(3), "Susan `<< 2 5 3 >>` -> 15352");
     assert_eq!(pose_list_family(15, 2), Some(1), "Susan `<< 4 5 2 >>` -> 15152");
@@ -223,6 +226,18 @@ fn pose_list_tables_are_the_measured_per_roster_maps() {
         Some(2),
         "Matt `<< 4 3 1 >>` -> 13252 turn-away (VM: M.52 ≈ 0.80-0.81 vs M.02 ≈ 0.30, school 3660-4830)"
     );
+    // wave-20 jjfood roster (JJCelId sweep_c cel locks, REPORT.md §5):
+    assert_eq!(pose_list_family(7, 3), Some(1), "Billie mood 3 @2151,2691 → 7140");
+    assert_eq!(pose_list_family(7, 6), Some(3), "Billie mood 6 @1476,1551,1596,1821 → 7330");
+    assert_eq!(pose_list_family(7, 9), Some(1), "Billie mood 9 @3126,3621,3831 → 7140");
+    assert_eq!(pose_list_family(7, 12), Some(2), "Billie mood 12 @3981,4341,5166 → 7240");
+    assert_eq!(pose_list_family(8, 5), Some(3), "J.J. mood 5 @1821,2511,3981 → 8354(M)/8304");
+    assert_eq!(pose_list_family(10, 3), Some(2), "Lucille mood 3 @2151 → 10241 (n=1 STRONG-single)");
+    assert_eq!(pose_list_family(8, 0), Some(1), "J.J. face 0 @2691,3126,4341 → 8104/8154(M)");
+    assert_eq!(pose_list_family(8, 3), Some(3), "J.J. face 3 @1551,1596,2151,3831 → 8354(M)");
+    assert_eq!(pose_list_family(10, 1), Some(2), "Lucille face 1 @2511..6066 ×10 → 10290(M)");
+    assert_eq!(pose_list_family(7, 16), None, "tentative single stays OUT (n=1 weak)");
+    assert_eq!(pose_list_family(7, 1), None, "no measured Billie payload-1 row");
     assert_eq!(pose_list_family(15, 0), None, "Susan `<< 4 5 0 >>` unobserved (art-invisible fire)");
     assert_eq!(pose_list_family(12, 1), None, "other rosters: no measured list");
 }
@@ -315,4 +330,44 @@ fn cast_body_version_split() {
     assert_eq!(cast_body(v100.header.version(), sid, lib()), 2);
     let ned = v100.chars.iter().find(|c| c.name == "Ned").unwrap();
     assert_eq!(cast_body(v100.header.version(), ned, lib()), 1);
+}
+#[test]
+fn jjfood_op_commit_pins_the_measured_frame() {
+    // wave-20 frame law: a fired pose op on the jjfood roster (bodies 7/8)
+    // pins the measured unmirrored cel frame (op_commit_frame); the silent
+    // path draws it against the resolved family. Golden-exact checks:
+    // 7140 @2151 (op-driven family-1 span) and 8104 @2691 ((8,0)->1).
+    assert_eq!(art(&mut kid(7, 1)), (7102, None), "base law: no pin, frame 2");
+    let pal = palette::realize(&lib().clut999().expect("clut 999"));
+    let mut p = Player::new(lib(), pal);
+    let mut b = kid(7, 1);
+    b.char_id = 7;
+    p.actors.push(b);
+    p.schedule_state_op(1476, StateOpKind::Mood, 7, 6);
+    while p.tick < 1476 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].talk_family, Some(3), "wave-20 map (7,6) -> 3");
+    assert_eq!(p.actors[0].op_frame, Some(30), "commit pins measured f30");
+    assert_eq!(art(&mut p.actors[0]), (7130, None), "silent: resolved family 1, pinned frame 30");
+    p.schedule_state_op(2151, StateOpKind::Mood, 7, 3);
+    while p.tick < 2151 {
+        p.step();
+    }
+    assert_eq!(p.actors[0].op_frame, Some(40), "family-1 commit keeps the (7,1) pin");
+    assert_eq!(art(&mut p.actors[0]), (7140, None), "golden-exact 7140 @2151");
+    let mut j = kid(8, 1);
+    j.char_id = 8;
+    p.actors.push(j);
+    p.schedule_state_op(2691, StateOpKind::Facing, 8, 0);
+    while p.tick < 2691 {
+        p.step();
+    }
+    assert_eq!(p.actors[1].op_frame, Some(4), "(8,0) -> 1 pins the (8,1) f04 row");
+    assert_eq!(art(&mut p.actors[1]), (8104, None), "golden-exact 8104 @2691");
+    p.speak_pages(8, &[page("Got to go to my next assignment.", 4935, 5000)]);
+    assert_eq!(p.actors[1].op_frame, None, "the speak span clears the pin with the family");
+    assert_eq!(p.actors[1].talk_family, None);
+    p.speak_stop(8);
+    assert_eq!(art(&mut p.actors[1]), (8102, None), "post-speech: base 2/52 law restored");
 }

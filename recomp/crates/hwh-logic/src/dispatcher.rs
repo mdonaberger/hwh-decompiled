@@ -30,8 +30,16 @@ pub enum EmptySpeech {
 /// Per-action seam for [`dispatch_para`]: what to do with each action in
 /// the para walk.
 pub trait ParaHooks {
-    /// A state op hit its measured caption-page boundary (`fire_tick`):
-    /// arm it into the pending slot instead of applying now (SLICE 33e).
+    /// A state op hit its caption-boundary cue (`fire_tick`): the ARM
+    /// side of the seg-1160 armed-slot machinery (wave-22 SlotPort) —
+    /// the hook enqueues the record into the queue surface's
+    /// [`hwh_logic::jobs::SlotDrain`] (guard
+    /// [`hwh_logic::jobs::SlotGuard::AtTick`]), and the FIRE is the
+    /// drain at the pump re-entry that crosses that tick
+    /// (FUN_1160_0324 arm → 0389 clear → 03d1 fire-once;
+    /// main16_raw.c:31955-32039). The op-12/kind-3 records ride the
+    /// same drain through the play-side hook (their guard is the
+    /// speech-stop class — see play_hhi `dispatch_actions`).
     fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32);
     /// An ordinary action (or a state op with no measured boundary):
     /// issue it immediately.
@@ -53,7 +61,9 @@ fn state_op(action: &hwh_hhi::Command) -> Option<(StateOpKind, i32, i32)> {
 /// Walk ONE para's actions in ActionSet order — the per-para half of
 /// [`dispatch_act`]'s walk. Each op-2/op-4 state op consults `gate`
 /// (kind, char_id, payload → fire tick): `Some` arms via
-/// [`ParaHooks::arm_state_op`], `None` falls through to
+/// [`ParaHooks::arm_state_op`] (the arm pass — the record waits in the
+/// queue surface's [`hwh_logic::jobs::SlotDrain`] for the guarded
+/// boundary), `None` falls through to
 /// [`ParaHooks::immediate`] like every other action. Call order is the
 /// ActionSet order, each decision resolved in place.
 pub fn dispatch_para(

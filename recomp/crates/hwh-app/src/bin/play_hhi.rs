@@ -21,9 +21,11 @@ use hwh_host::fade::{Transition, TransitionPlayer};
 use hwh_logic::dispatch::HostDispatch;
 use hwh_host::player::{CaptionPage, Player, SAMPLES_PER_TICK, STAGE_H, STAGE_W, TICKS_PER_SEC};
 use hwh_logic::dispatcher::{ParaHooks, dispatch_para};
+use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
 use hwh_logic::speech::{chop, MAX_SPAN};
 use hwh_logic::state_ops::StateOpKind;
-use hwh_logic::walk::{WALK_SPEED, WalkJob};
+use hwh_host::anim::ThingVm;
+use hwh_logic::walk::{OpList, WalkJob};
 use hwh_logic::tokens::SceneToken;
 use std::path::{Path, PathBuf};
 
@@ -243,8 +245,12 @@ fn main() {
             has_spoken: false,
             first_para: false,
             talk_family: None,
-            // op-12 slot-state latch: idle until an op-12 state 2 fires.
-            slot_talk: false,
+            op_frame: None,
+            // op-12 facing latch (wave-21 law): dormant until an op-12
+            // fires; v110 plays carry zero op-12 records.
+            facing: None,
+            facing_at: 0,
+            facing_applied: None,
             // 1c97 initial facing: mirrored (corpus-constant projection;
             // op-8/restage membership rewrites it).
             mirror_init: true,
@@ -373,6 +379,15 @@ fn main() {
     // hwh-host fade.rs header.
     let mut fades = TransitionPlayer::default();
 
+    // The armed-slot queue surface (wave-22 SlotPort): the ported
+    // seg-1160 machinery — one five-slot state record per thing
+    // (scene+0x18 container), FUN_1160_0324/0389/03d1 arm/clear/fire,
+    // FUN_1160_047c scene+0x88 pending min-merge. The walk arms state-op
+    // records into it at dispatch and runs its drain at every pump
+    // re-entry (each tick crossing inside advance_capped); the fires
+    // commit the ops onto the Player surface.
+    let mut slots = SlotDrain::default();
+
     let mut timeline_stopped = false;
     for (ai, act) in scene.acts.iter().enumerate() {
         if timeline_stopped {
@@ -396,7 +411,7 @@ fn main() {
                 // boundaries, stage ops (Shot/Title) defer to the speech
                 // completion below, everything else lands at this tick.
                 let start = pages[0].start_tick;
-                if !advance_capped(&mut player, &mut walks, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                if !advance_capped(&mut player, &mut walks, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None) {
                     timeline_stopped = true;
                     break;
                 }
@@ -474,10 +489,16 @@ fn main() {
                     },
                     &mut fades,
                     &mut walks,
+                    &mut slots,
                     charge_ticks,
                 );
-                for page in &pages {
-                    if !advance_capped(&mut player, &mut walks, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                for (k, page) in pages.iter().enumerate() {
+                    // The para's LAST page boundary is the caption
+                    // clear — the speech-stop pump re-entry class
+                    // (FUN_1158_0c11): it is what acknowledges the
+                    // op-12/kind-3 guards.
+                    let stop = Some(page.end_tick).filter(|_| k + 1 == pages.len());
+                    if !advance_capped(&mut player, &mut walks, page.end_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, stop) {
                         timeline_stopped = true;
                         break;
                     }
@@ -512,6 +533,8 @@ fn main() {
                             &mut tts,
                             &mut tts_sink,
                             render_clamp_tick,
+                            &mut slots,
+                            None,
                         )
                     {
                         timeline_stopped = true;
@@ -542,6 +565,7 @@ fn main() {
                     None,
                     &mut fades,
                     &mut walks,
+                    &mut slots,
                     charge_ticks,
                 );
                 if let Some(cid) = cid {
@@ -571,7 +595,9 @@ fn main() {
                     let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
                     let ticks = heuristic * TICKS_PER_SEC as u64 / 1000;
                     let target = player.tick + ticks;
-                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                    // The heuristic hold ends in this para's speak_stop —
+                    // a speech-stop pump re-entry for the drain.
+                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, Some(target)) {
                         timeline_stopped = true;
                         break;
                     }
@@ -594,7 +620,7 @@ fn main() {
                 } else {
                     // pure stage direction: 6 ticks settle
                     let target = player.tick + 6;
-                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick) {
+                    if !advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None) {
                         timeline_stopped = true;
                         break;
                     }
@@ -615,7 +641,7 @@ fn main() {
     // the whole capture. Opt-in: the frozen bioclass/demo procedures do
     // not pass it and stay byte-identical.
     if idle_tail && !timeline_stopped && player.tick < render_clamp_tick {
-        advance_capped(&mut player, &mut walks, render_clamp_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick);
+        advance_capped(&mut player, &mut walks, render_clamp_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None);
         player.log("idle tail: stage held to the render clamp (capture keeps rolling)");
     }
     if timeline_stopped {
@@ -657,6 +683,16 @@ fn main() {
         tsv.push('\n');
         std::fs::write(out.join("walk_trace.tsv"), tsv).unwrap();
     }
+    // slot_trace.tsv (wave-22 SlotPort verifier): the armed-slot drain
+    // receipts — `arm` (FUN_1160_0324 body ran), `fire` (FUN_1160_03d1
+    // commit), `pending` (the scene+0x88 FUN_1160_047c marker) — for
+    // every pump re-entry that fired a state-op record.
+    if !slots.trace().is_empty() {
+        let mut tsv = String::from("kind\ttick\tchar\trest...\n");
+        tsv.push_str(&slots.trace().join("\n"));
+        tsv.push('\n');
+        std::fs::write(out.join("slot_trace.tsv"), tsv).unwrap();
+    }
     println!(
         "session: {} frames, {} ticks ({:.1}s), {} events -> {}",
         frames.len(),
@@ -683,36 +719,110 @@ fn actor_pos(player: &Player, char_id: i32) -> Option<(i32, i32)> {
 }
 
 /// One armed walk slot (the engine's 0x22 walk job) in the playback.
+///
+/// Transport (wave-23 WalkVM): the step POSITIONS ride the ported HH16
+/// thing-VM (`hwh_host::anim::ThingVm`) — the arm appends one ABSPOS
+/// record + wait(-1) per interpolated step (the api+0x1c = 1020:1c7f →
+/// 1020:1b03 prop-6 loop of the 1178:0624 transport) and the pump drains
+/// ONE record group per engine tick; the op-list runner state
+/// (`hwh_logic::walk::OpList`, the 1178:03c8 cursor + five-handler
+/// dispatch) ticks beside it. `job` keeps the 0624 cadence law (N,
+/// endpoints, the retarget-interpolation point). The stride-8 op-list
+/// program reaches the VM stream only through the api-builder
+/// transcription (walk.rs RECORD BINDING); the corpus programs' pose
+/// bytes are the one bounded-open item (compiler 1070:10f6 outputs were
+/// never dumped), so the armed list carries no records and the runner
+/// completes immediately (the ASM `cursor >= count` exit → the api+0x2c
+/// completion — no host effect in the playback). The api+0x14 arm-time
+/// placement (op1 mult + op6 (x0,y0)) is NOT appended: on a fresh VM the
+/// op1 anchor echo would land (0,0), and on every corpus spread walk the
+/// placement write is the same-position no-op the frozen w21 perframes
+/// pin (bounded open: entry-anchor visibility reconciliation).
 struct WalkState {
     char_id: i32,
     job: WalkJob,
     /// Player tick that armed (or re-targeted) the job: step i lands at
-    /// armed_tick + i (ONE step per engine tick).
+    /// armed_tick + i (ONE step per engine tick — the VM drain paces it).
     armed_tick: u64,
+    /// The actor's walk thing: the ABSPOS program drained by the pump.
+    vm: ThingVm,
+    /// The 1178:03c8 op-list runner state (corpus: no recovered records).
+    list: OpList,
 }
 
 /// The playback's armed walk slots — the ported MAIN16 walk stepper
 /// (1178:0624, PROGRESS rows 52/64). Arms on op-15 walk-bys and op-3
-/// walk-tos whose cadence N = trunc(dist/8) exceeds the dispatch pass's
-/// speech charge (THE CHARGE LAW, 2026-10-13): a walk collapses to the
-/// instant move iff N ≤ charge — the engine's catch-up burst drains the
-/// whole walk inside the arming pass, which is exactly the frozen
-/// instant behavior. Bioclass/demo walk paras carry the verse speech
-/// well over their N (12/15/24/9 vs 27-82-tick charges) → collapse =
-/// byte-frozen gates; jjfood's textless walk cues charge the 900ms
-/// floor (27 ticks) under N=49/38/31 → spread ONE step per tick, the
-/// golden walk oracle (A f19-f22, C+D f112-f170, F+E f243-f261). Steps
-/// land on `Player::actors` per tick; `trace` records the whole walk
-/// history as TSV rows for the oracle comparison.
+/// walk-tos whose cadence N = trunc(dist/speed) exceeds the dispatch
+/// pass's speech lag (THE CHARGE LAW, 2026-10-13 — the lag input is the
+/// scene's speech span; the queue pump's catch-up drains a whole ≤lag
+/// cadence inside the arming pass, which is exactly the frozen instant
+/// behavior). Bioclass/demo walk paras carry the verse speech well over
+/// their N (12/15/24/9 vs 27-82-tick charges) → collapse = byte-frozen
+/// gates; jjfood's textless walk cues charge the 900ms floor (27 ticks)
+/// under N=49/38/31 → spread ONE step per tick through the VM drain, the
+/// golden walk oracle (A f19-f22, C+D f112-f170, F+E f243-f261). Landed
+/// positions return to the pump, which writes them through the Player
+/// abspos seam (the 1020:1b03 prop-6 equivalent); `trace` records the
+/// whole walk history as TSV rows for the oracle comparison.
 #[derive(Default)]
 struct WalkDriver {
     active: Vec<WalkState>,
     trace: Vec<String>,
 }
 
+/// The driver's per-walk VmHost: collects the ABSPOS lands (the op6
+/// reloads) for the pump to write through the Player seam. Walk programs
+/// carry op6 records ONLY, so every load is a position write; op1/op4/op7/
+/// op8/op10 payloads never occur in a walk program (the placement and
+/// cel/sound arms are bounded-open, see [`WalkState`]).
+struct WalkVmHost {
+    loads: Vec<(i16, i16)>,
+}
+
+impl hwh_host::anim::VmHost for WalkVmHost {
+    fn load_anim(&mut self, _vm: &mut ThingVm, _id: u16, x: i16, y: i16) -> bool {
+        self.loads.push((x, y));
+        false
+    }
+    fn dispose_anim(&mut self, _vm: &mut ThingVm) {}
+    fn play_sound(&mut self, _id: i32, _stop_previous: bool, _a: u32, _b: u32, _c: u16, _e: u8) {}
+    fn spawn_attached(&mut self, _anim_id: u16, _x: i16, _y: i16) {}
+    fn callback(&mut self, _idx: u16) {}
+    fn event(&mut self, _a: u32, _b: u32, _c: u16) -> bool {
+        false
+    }
+    fn fatal(&mut self, _op: u8) {}
+}
+
 impl WalkDriver {
     fn active(&self, char_id: i32) -> Option<&WalkState> {
         self.active.iter().find(|w| w.char_id == char_id)
+    }
+
+    /// The actor's thing speed (word +0x2b): the walk cadence divisor.
+    /// Data home of the retired WALK_SPEED pin — the ONLY engine writer
+    /// is SetSpeed 1058:088b (sole script caller 1138:1d50 ← 1040:1634);
+    /// the corpus carries no SetSpeed op, so every walk reads the init
+    /// 8 (`DEFAULT_THING_SPEED`). A SetSpeed dispatch calls this once
+    /// the script opcode number is recovered (bounded open: the 1040
+    /// script-dispatch table entry is undecompiled).
+    fn thing_speed(&self, char_id: i32) -> i16 {
+        self.active
+            .iter()
+            .find(|w| w.char_id == char_id)
+            .map(|w| w.vm.speed())
+            .unwrap_or(hwh_logic::walk::DEFAULT_THING_SPEED)
+    }
+
+    /// SetSpeed 1058:088b on the armed actor's walk thing (the queue
+    /// post copies thing+0x2b into job+0x2b at the next arm). The
+    /// SetSpeed script trigger is bounded open (see [`WalkDriver::
+    /// thing_speed`]); the corpus never calls this.
+    #[allow(dead_code)] // the writer law is wired; the script opcode (1040:1634) is unrecovered
+    fn set_thing_speed(&mut self, char_id: i32, speed: i16) {
+        if let Some(slot) = self.active.iter_mut().find(|w| w.char_id == char_id) {
+            slot.vm.set_speed(speed);
+        }
     }
 
     /// The in-flight walk's current interpolated position (the job owns
@@ -730,20 +840,35 @@ impl WalkDriver {
     /// Arm or re-target the walk (op-3 re-arms slot 0x22): replaces any
     /// in-flight job for the char, deriving N at the CURRENT position
     /// (ctor 10a8:025c derives the cadence at build time; the op-3 pin
-    /// lands the walker exactly on the refined target).
+    /// lands the walker exactly on the refined target). The speed is
+    /// read once from the actor's thing (+0x2b — job+0x2b, :06ef→job+0x2d
+    /// @0705); the program bakes the ABSPOS step table at arm.
     fn arm(&mut self, char_id: i32, from: (i32, i32), to: (i32, i32), now: u64, why: &str) {
         let (x0, y0) = (sat_i16(from.0), sat_i16(from.1));
         let (x1, y1) = (sat_i16(to.0), sat_i16(to.1));
-        let n = WalkJob::steps_between(x0, y0, x1, y1, WALK_SPEED);
+        let speed = self.thing_speed(char_id);
+        let n = WalkJob::steps_between(x0, y0, x1, y1, speed);
         self.trace
             .push(format!("arm\t{now}\t{char_id}\t{x0}\t{y0}\t{x1}\t{y1}\t{n}\t{why}"));
+        let job = WalkJob::new(x0, y0, x1, y1, speed);
+        // The 1178:0624 transport baked into the thing program: one
+        // ABSPOS + wait(-1) per interpolated step (api+0x1c loop).
+        let mut vm = ThingVm::new();
+        for (x, y) in job.steps() {
+            vm.abspos(x, y, now as i64);
+        }
+        let list = OpList::new(Vec::new(), false);
         if let Some(slot) = self.active.iter_mut().find(|w| w.char_id == char_id) {
-            slot.job = WalkJob::new(x0, y0, x1, y1, WALK_SPEED);
+            slot.job = job;
+            slot.vm = vm;
+            slot.list = list;
             slot.armed_tick = now;
         } else {
             self.active.push(WalkState {
                 char_id,
-                job: WalkJob::new(x0, y0, x1, y1, WALK_SPEED),
+                job,
+                vm,
+                list,
                 armed_tick: now,
             });
         }
@@ -753,10 +878,14 @@ impl WalkDriver {
         self.active.retain(|w| w.char_id != char_id);
     }
 
-    /// ONE engine tick: every due walk drains exactly one step; step N
-    /// lands on the target and completes the walk (the api+0x2c notify
-    /// — nothing further to apply). Returns (char_id, x, y) per stepped
-    /// walk for the caller to write onto the stage.
+    /// ONE engine tick: every due walk drains exactly one record group
+    /// from its thing VM (the op6 step lands; the trailing wait(-1)
+    /// defers the next pass — 1020:1709-1770 with the zeroed timescale),
+    /// step N lands on the target and the completion free (1020:1865-18b5)
+    /// drops the slot (the api+0x2c notify has no further host effect).
+    /// The op-list runner ticks one record beside the VM (1178:03c8).
+    /// Returns (char_id, x, y) per landed step for the caller to write
+    /// through the Player abspos seam.
     fn tick(&mut self, now: u64) -> Vec<(i32, i32, i32)> {
         let mut landed = Vec::new();
         let mut done: Vec<i32> = Vec::new();
@@ -764,18 +893,21 @@ impl WalkDriver {
             if now <= slot.armed_tick {
                 continue;
             }
-            match slot.job.step() {
-                Some((x, y)) => {
-                    landed.push((slot.char_id, i32::from(x), i32::from(y)));
-                    self.trace.push(format!(
-                        "step\t{now}\t{}\t{x}\t{y}\t{}\t{}",
-                        slot.char_id, slot.job.i, slot.job.n
-                    ));
-                    if slot.job.done() {
-                        done.push(slot.char_id);
-                    }
-                }
-                None => done.push(slot.char_id),
+            let mut host = WalkVmHost {
+                loads: Vec::new(),
+            };
+            slot.vm.tick(now as i64, &mut host);
+            for (x, y) in host.loads {
+                slot.job.i += 1;
+                landed.push((slot.char_id, i32::from(x), i32::from(y)));
+                self.trace.push(format!(
+                    "step\t{now}\t{}\t{x}\t{y}\t{}\t{}",
+                    slot.char_id, slot.job.i, slot.job.n
+                ));
+            }
+            slot.list.tick();
+            if slot.vm.is_idle() || slot.job.i >= slot.job.n {
+                done.push(slot.char_id);
             }
         }
         self.active.retain(|w| !done.contains(&w.char_id));
@@ -816,8 +948,11 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
             }
         }
         Command::SlotState { slot, state } => {
-            // The v100 per-slot toggle: log-only until the visual law is
-            // resolved (no art change).
+            // wave-21 facing law (recomp/target/facing/REPORT.md): op-12
+            // records an ABSOLUTE STAGE FACING latch (1 = right, 2 = left)
+            // on the slot actor; the art effect is DEFERRED to the next
+            // speech stop (the compositor refresh), which promotes the
+            // latch inside slot_state/speak_stop.
             player.slot_state(*slot, *state);
         }
         Command::Beat { beat } => player.beat(*beat),
@@ -946,16 +1081,30 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
 
 /// Dispatch one para's stage actions — a thin delegate to
 /// `hwh_logic::dispatcher::dispatch_para` (the per-para generalization of
-/// `dispatcher::dispatch_act`'s whole-act walk): armed ops go to
-/// `schedule_state_op`, everything else to the direct Player calls, in
-/// identical order.
+/// `dispatcher::dispatch_act`'s whole-act walk): armed ops go to the
+/// queue surface's slot drain, everything else to the direct Player
+/// calls, in identical order.
 ///
 /// `sched` = the para's bound caption pages (golden path only, SLICE 33e):
 /// op-2 (mood) and op-4 ("Facing" — a pose in disguise) then DON'T apply
-/// immediately; they arm into the player's pending slots and fire at their
-/// 33e-RE-measured caption-page boundary (`measured_fire_page`), mirroring
-/// the engine's armed-slot drain. Ops with no bound pages (or no measured
-/// boundary) keep the immediate behavior.
+/// immediately; their records ENQUEUE into `slots` with an
+/// [`SlotGuard::AtTick`] cue (the 33e-RE boundary, `measured_fire_page`)
+/// and FIRE at the pump re-entry crossing that tick — the drain law of
+/// FUN_1158_02ea's arm/drain passes (`1160:0324` arm, `0389` clear,
+/// `03d1` fire-once), which `advance_capped` runs at every tick
+/// crossing and whose fires land on the Player right there. Ops with no
+/// bound pages (or no measured cue) keep the immediate behavior.
+///
+/// op-12 (`Command::SlotState`) rides the SAME drain as its kind-3
+/// job (ScoutOp12: the slot-state/act-family kind is 3 — the SHARED
+/// +0x22 slot): the dispatch is the ARM (the `player.slot_state` latch
+/// with the wave-21 `facing_at`), and the FIRE is the drain at the first
+/// speech-stop pump re-entry STRICTLY after the dispatch tick
+/// ([`SlotGuard::NextStopAfter`]) — the `FUN_1158_0c11` speech-completion
+/// path (scene+0x3c phase → stop → advance) is the re-entry class that
+/// acknowledges the guard. That drain law is what now derives the
+/// wave-21 facing-latch promotion timing (formerly the measured
+/// speech-stop rule).
 ///
 /// `deferred` = the pump-law seam (FUN_1158_02ea): when the caller passes
 /// a queue, Shot/Title stage ops append to it in stream order instead of
@@ -964,6 +1113,7 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
 /// [`trailing_fire_ticks`] at the para's speech completion. `None` (the
 /// fallback path, and the play's first para whose stage ops precede all
 /// speech) applies everything immediately at the dispatch tick.
+#[allow(clippy::too_many_arguments)]
 fn dispatch_actions(
     player: &mut Player,
     scene: &SceneToken,
@@ -973,27 +1123,55 @@ fn dispatch_actions(
     deferred: Option<&mut Vec<DrainEvent>>,
     fades: &mut TransitionPlayer,
     walks: &mut WalkDriver,
+    slots: &mut SlotDrain,
     charge_ticks: u64,
 ) {
     /// Player seam for [`dispatch_para`]: a gated state op arms into the
-    /// pending slots; a stage op defers into the caller's queue (pump
-    /// law) and a same-para sound records its drain charge next to
-    /// playing at the dispatch tick; every other action issues on the
-    /// player right here.
-    struct PlayerHooks<'p, 's, 'd, 'f, 'w> {
+    /// slot drain (the fire lands at the guarded pump re-entry); a stage
+    /// op defers into the caller's queue (pump law) and a same-para
+    /// sound records its drain charge next to playing at the dispatch
+    /// tick; every other action issues on the player right here.
+    struct PlayerHooks<'p, 's, 'd, 'f, 'w, 'q> {
         player: &'p mut Player<'s>,
         deferred: Option<&'d mut Vec<DrainEvent>>,
         fades: &'f mut TransitionPlayer,
         walks: &'w mut WalkDriver,
+        slots: &'q mut SlotDrain,
         charge: u64,
     }
 
-    impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_> {
+    impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_, '_> {
         fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32) {
-            self.player.schedule_state_op(fire_tick, kind, char_id, payload);
+            // The ARM pass (FUN_1160_0324 via the 1158:02ea arm chain):
+            // the record waits in the drain for the guarded boundary;
+            // `advance_capped`'s pump re-entry fires it onto the Player.
+            let job = match kind {
+                StateOpKind::Mood => JobKind::from_state_op(2).expect("op-2 is kind 4"),
+                StateOpKind::Facing => JobKind::from_state_op(4).expect("op-4 is kind 2"),
+            };
+            self.slots.enqueue(char_id, job, payload, SlotGuard::AtTick(fire_tick));
         }
 
         fn immediate(&mut self, action: &hwh_hhi::Command) {
+            if let hwh_hhi::Command::SlotState { slot, state } = action {
+                // op-12 = kind 3 (ScoutOp12, main16_raw.c:28231-28385 —
+                // the shared +0x22 slot): the dispatch is the ARM —
+                // `player.slot_state` records the record-handle latch
+                // (the wave-21 `facing`/`facing_at`) — and the FIRE is
+                // the drain at the first speech-stop pump re-entry
+                // strictly after this tick (`FUN_1158_0c11`: the
+                // speech-completion phase stops the +0x88-pending thing
+                // and advances; that re-entry class is the guard's
+                // acknowledgement).
+                apply_action(self.player, action);
+                self.slots.enqueue(
+                    *slot,
+                    JobKind::from_state_op(12).expect("op-12 is kind 3"),
+                    *state,
+                    SlotGuard::NextStopAfter { after: self.player.tick },
+                );
+                return;
+            }
             if dispatch_fade_op(self.fades, self.player, action) {
                 return;
             }
@@ -1020,7 +1198,7 @@ fn dispatch_actions(
         }
     }
 
-    impl PlayerHooks<'_, '_, '_, '_, '_> {
+    impl PlayerHooks<'_, '_, '_, '_, '_, '_> {
         /// op-15 Animate walk-by (1178:0624): TARGET = staged + (dx, dy),
         /// ONE interpolated step per engine tick; for spread walks the
         /// START = the actor's per-actor offstage entry anchor
@@ -1054,12 +1232,13 @@ fn dispatch_actions(
                 Some(x) => (i32::from(x), staged.1),
                 None => staged,
             };
+            let speed = self.walks.thing_speed(char_id);
             let n = WalkJob::steps_between(
                 sat_i16(from.0),
                 sat_i16(from.1),
                 sat_i16(staged.0 + dx),
                 sat_i16(staged.1 - dy),
-                WALK_SPEED,
+                speed,
             );
             if n >= 0 && n as u64 <= self.charge {
                 apply_action(
@@ -1103,12 +1282,13 @@ fn dispatch_actions(
                 return;
             };
             let retarget = self.walks.active(char_id).is_some();
+            let speed = self.walks.thing_speed(char_id);
             let n = WalkJob::steps_between(
                 sat_i16(cur.0),
                 sat_i16(cur.1),
                 sat_i16(x),
                 sat_i16(y),
-                WALK_SPEED,
+                speed,
             );
             if n >= 0 && n as u64 <= self.charge {
                 self.walks.clear(char_id);
@@ -1146,6 +1326,7 @@ fn dispatch_actions(
         deferred,
         fades,
         walks,
+        slots,
         charge: charge_ticks,
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
@@ -1163,8 +1344,15 @@ fn dispatch_actions(
 /// boundary and fires AT seg7→8; Susan `<< 4 5 2 >>` sits at the seg9/seg10
 /// text boundary and fires at seg10→11). The fire boundary per op IS the
 /// 33e-RE measurement, encoded as page indices (no golden constants).
-/// TODO(re): recover the speech-stream record tick (TTS pacing) to derive
-/// these generally.
+///
+/// Wave-22 SlotPort: this table is now the CUE ENCODER only — the tick it
+/// returns arms the record into the queue surface's
+/// `hwh_logic::jobs::SlotDrain` (`SlotGuard::AtTick`), and the FIRE is the
+/// faithful drain law (FUN_1160_0324 arm / 0389 clear / 03d1 fire-once at
+/// the pump re-entry crossing that tick — play_hhi `advance_capped`).
+/// TODO(re): the remaining measured input is the record→page POSITION;
+/// carrying the record text offsets out of the token stream (hwh-hhi)
+/// would derive the cue page generally, retiring this table.
 fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]) -> Option<u64> {
     let idx = match (char_id, op, payload) {
         (6, 4, 1) => 1,           // fires at seg7→8 (~997): Gary talk art 16252
@@ -1401,8 +1589,22 @@ fn attach_flip_windows(pages: &mut [CaptionPage], flips: &[i64]) {
 /// (ticket 002: the tick body's thing+0x6e queue drain + done-byte poll).
 /// After the tick body, the armed walks drain ONE interpolated step per
 /// tick (the ported 1178:0624 stepper) and land on the stage actors.
+///
+/// Every tick crossing is a PUMP RE-ENTRY of the armed-slot drain
+/// (wave-22 SlotPort, FUN_1158_02ea): immediately before the step into
+/// the crossed tick, `slots` runs its guard clicks through the
+/// arm→clear→fire passes (FUN_1160_0324/0389/03d1) and the fired
+/// op-2/op-4 commits land on the Player for the very step that crosses
+/// the boundary — the same step in which the Player's pending-state-op
+/// drain applies them, so the boundary frame renders the fired state
+/// exactly as the pre-drain scheduling did. `stop_tick` (`Some(target)`)
+/// marks the advance that ends in the para's `speak_stop` — the
+/// speech-stop re-entry class that acknowledges op-12/kind-3 guards
+/// (FUN_1158_0c11); the drain runs before that stop, the ASM causal
+/// order (the +0x88 pending marker precedes the stop it drives).
 /// Returns false once the render clamp is exhausted (tick >
 /// `clamp_tick`) — the caller stops the walk.
+#[allow(clippy::too_many_arguments)]
 fn advance_capped(
     player: &mut Player,
     walks: &mut WalkDriver,
@@ -1413,10 +1615,42 @@ fn advance_capped(
     tts: &mut hwh_host::speech::SpeechEngine,
     tts_sink: &mut dyn hwh_host::speech::SpeechSink,
     clamp_tick: u64,
+    slots: &mut SlotDrain,
+    stop_tick: Option<u64>,
 ) -> bool {
     while player.tick < target_tick {
         if player.tick > clamp_tick {
             return false;
+        }
+        // The pump re-entry drain, pre-step into the crossed tick.
+        let crossing = player.tick + 1;
+        for commit in slots.reentry(crossing, stop_tick == Some(crossing)) {
+            match commit.kind {
+                // op-2/op-4 (kinds 4/2): the fired record lands on the
+                // Player's pending surface at the boundary tick — the
+                // immediately-following step drains it, byte-identical
+                // to the pre-drain dispatch-time scheduling.
+                JobKind::Mood => player.schedule_state_op(
+                    commit.tick,
+                    StateOpKind::Mood,
+                    commit.char_id,
+                    commit.payload,
+                ),
+                JobKind::Pose => player.schedule_state_op(
+                    commit.tick,
+                    StateOpKind::Facing,
+                    commit.char_id,
+                    commit.payload,
+                ),
+                // op-12/kind-3 (ScoutOp12): the fire receipt — the
+                // commit moment the wave-21 consumption keys on. The
+                // promotion itself rides the speak_stop that follows at
+                // this same re-entry (the player's latch — armed at
+                // dispatch with the dispatch tick in `facing_at` — is
+                // rendered by that stop's refresh).
+                JobKind::Move => {}
+                _ => {}
+            }
         }
         if player.tick % frames_every as u64 == 0 {
             player.render();
@@ -1425,11 +1659,9 @@ fn advance_capped(
         }
         player.step();
         for (char_id, x, y) in walks.tick(player.tick) {
-            if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == char_id) {
-                a.x = x;
-                a.y = y;
-                a.visible = true;
-            }
+            // The 1020:1b03 prop-6 land (player seam): one write per
+            // drained ABSPOS record.
+            player.abspos(char_id, x, y);
         }
         tts.poll(tts_sink);
     }
@@ -1804,8 +2036,10 @@ mod tests {
         measured_fire_page, next_page_onset, norm_text, paginate_segment, parse_durations_json,
         render_events_jsonl, sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent,
         LutSegment, WalkDriver, CAPTURE_START_FRAME, RENDER_CLAMP_TICK, SpeechSpan,
-        TICKS_PER_SEC, WALK_SPEED,
+        TICKS_PER_SEC,
     };
+    use hwh_logic::walk::DEFAULT_THING_SPEED;
+    use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
     use hwh_logic::walk::WalkJob;
     use hwh_hhi::parse;
     use hwh_host::player::{CaptionPage, Player};
@@ -2173,6 +2407,138 @@ mod tests {
         let stella = paginated(12, 14);
         assert_eq!(measured_fire_page(10, 4, 2, &stella), Some(1671), "seg12→13: 20352+20354");
         assert_eq!(measured_fire_page(6, 4, 2, &gary), None, "unlisted ops keep the immediate path");
+    }
+
+    /// The wave-22 SlotPort drain law over the REAL jjfood op-12 stream:
+    /// arm at the measured dispatch ticks, fire at the first speech-stop
+    /// pump re-entry STRICTLY after the dispatch. This is the same
+    /// per-record promotion rule the wave-21 player test pins
+    /// (hwh-host `jjfood_op12_facing_projects_the_measured_jj_table`,
+    /// the 14/14 J.J. projection): identical promotion ticks ⇒ identical
+    /// projection. The stop sequence here is the play_hhi walk's own
+    /// span ends (jjfood-w21/events.jsonl); the replay walker's list the
+    /// player test drives differs where the walkers pace spans
+    /// differently — the LAW is what both pin.
+    #[test]
+    fn op12_stream_drains_at_the_measured_stop_boundaries() {
+        let raw = std::fs::read(repo_root().join("example hhi/jjfood.hhi")).unwrap();
+        let scene = SceneToken::compile(parse(&raw).unwrap(), &raw).unwrap();
+        let stream: Vec<(i32, i32)> = scene.acts[0]
+            .paras
+            .iter()
+            .flat_map(|para| para.actions.iter())
+            .filter_map(|a| match a {
+                Command::SlotState { slot, state } => Some((*slot, *state)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(stream.len(), 17, "the 17-record jjfood op-12 stream");
+
+        // Measured replay dispatch ticks (FacingMeasure §1 + the replay
+        // event log's `12 6 1` @3675 — same table the player test
+        // drives), and the play_hhi walk's speech stops.
+        let dispatch: [(u64, i32, i32); 17] = [
+            (0, 7, 2), (0, 7, 1), (0, 7, 2), (0, 7, 1),
+            (1140, 8, 1), (2175, 8, 2), (2280, 10, 1), (2685, 8, 1),
+            (3675, 6, 1), (3870, 8, 2), (4065, 8, 1), (4470, 8, 2),
+            (4590, 3, 1), (4590, 3, 1), (4590, 8, 1), (4590, 8, 2),
+            (4935, 8, 1),
+        ];
+        let stops: [u64; 25] = [
+            750, 960, 1095, 1125, 1515, 1590, 1710, 1905, 1995, 2175, 2280, 2490, 2685, 2955,
+            3105, 3495, 3675, 3810, 3915, 4065, 4185, 4470, 4590, 4935, 5595,
+        ];
+        assert_eq!(
+            dispatch.iter().map(|d| (d.1, d.2)).collect::<Vec<_>>(),
+            stream,
+            "the measured table IS the parsed stream"
+        );
+
+        let mut slots = SlotDrain::default();
+        let mut fired: Vec<(u64, i32, i32)> = Vec::new();
+        let mut di = 0;
+        for &s in &stops {
+            // Engine order at a shared boundary tick (the same shape the
+            // wave-21 player test drives): dispatches strictly before
+            // the stop arm first; the stop re-entry drains; same-tick
+            // dispatches arm AFTER — op@2685 must NOT fire at the 2685
+            // stop (the NOT-by-2691 falsifier).
+            while di < dispatch.len() && dispatch[di].0 < s {
+                let (t, slot, state) = dispatch[di];
+                slots.enqueue(
+                    slot,
+                    JobKind::from_state_op(12).unwrap(),
+                    state,
+                    SlotGuard::NextStopAfter { after: t },
+                );
+                di += 1;
+            }
+            for c in slots.reentry(s, true) {
+                assert!(matches!(c.kind, JobKind::Move), "op-12 fires as kind 3");
+                fired.push((c.tick, c.char_id, c.payload));
+            }
+            while di < dispatch.len() && dispatch[di].0 == s {
+                let (t, slot, state) = dispatch[di];
+                slots.enqueue(
+                    slot,
+                    JobKind::from_state_op(12).unwrap(),
+                    state,
+                    SlotGuard::NextStopAfter { after: t },
+                );
+                di += 1;
+            }
+        }
+        assert_eq!(di, dispatch.len(), "every record armed");
+
+        // The law check: each record fired at the first stop STRICTLY
+        // after its dispatch — the wave-21 promotion rule, now derived
+        // by the drain.
+        for &(t, slot, state) in &dispatch {
+            let want = stops.iter().find(|&&s| s > t).copied().unwrap();
+            assert!(
+                fired.contains(&(want, slot, state)),
+                "op-12 {slot} {state} @{t} must fire at stop {want}: {fired:?}"
+            );
+        }
+        assert_eq!(fired.len(), 17, "one fire per record (fire-once)");
+        // The @4590 pileup on the shared +0x22 slots resolves last-write
+        // wins across the collapsed pump passes (FacingMeasure §1
+        // record 15: `12 8 2` is the render-facing write at the stop).
+        let at_stop: Vec<(u64, i32, i32)> =
+            fired.iter().filter(|(t, _, _)| *t == 4935).copied().collect();
+        assert_eq!(
+            at_stop.last().copied(),
+            Some((4935, 8, 2)),
+            "JJ's last write in the @4590 batch is payload 2"
+        );
+        // And nothing fired at 2685 itself.
+        assert!(!fired.iter().any(|&(t, _, _)| t == 2685));
+    }
+
+    /// The bioclass op-2/op-4 cues through the same drain: the
+    /// AtTick guards fire exactly at the caption-boundary crossings
+    /// (`measured_fire_page`'s 997/1061), never a tick early, and the
+    /// player's pending drain applies them at the crossing step.
+    #[test]
+    fn bioclass_cues_drain_at_the_boundary_crossings() {
+        let mut slots = SlotDrain::default();
+        slots.enqueue(6, JobKind::from_state_op(4).unwrap(), 1, SlotGuard::AtTick(997));
+        slots.enqueue(6, JobKind::from_state_op(2).unwrap(), 4, SlotGuard::AtTick(1061));
+        assert!(slots.reentry(996, false).is_empty(), "never a tick early");
+        let fired = slots.reentry(997, true);
+        assert_eq!(fired.len(), 1, "only the seg7→8 cue");
+        assert_eq!(
+            (fired[0].char_id, fired[0].kind, fired[0].payload, fired[0].tick),
+            (6, JobKind::Pose, 1, 997)
+        );
+        assert!(slots.reentry(1060, true).is_empty());
+        let fired = slots.reentry(1061, true);
+        assert_eq!(
+            (fired[0].char_id, fired[0].kind, fired[0].payload, fired[0].tick),
+            (6, JobKind::Mood, 4, 1061),
+            "the caption-clear cue"
+        );
+        assert!(slots.reentry(1062, true).is_empty(), "fire-once");
     }
 
     /// The pagination law (run 20261011-1403 ticket 003), pure-function
@@ -2610,33 +2976,33 @@ mod tests {
         assert_eq!(heur(10), 31);
         // Demo para#13: op-15 (237,54)→(115,50) N=15 (pinned table in
         // walk.rs); 27 words → 59 ticks. Collapse either way.
-        let n = WalkJob::steps_between(237, 54, 115, 50, WALK_SPEED);
+        let n = WalkJob::steps_between(237, 54, 115, 50, DEFAULT_THING_SPEED);
         assert_eq!(n, 15);
         assert!(n as u64 <= heur(27));
         // Bioclass 88px move Δ(−88,4): dist ≈ 88.09 → N=11
         // (WALK_CADENCE_0624.md); the paras' verse speech (18-41 words →
         // 44-82 ticks) outruns it. Collapse.
-        assert_eq!(WalkJob::steps_between(139, 32, 51, 36, WALK_SPEED), 11);
+        assert_eq!(WalkJob::steps_between(139, 32, 51, 36, DEFAULT_THING_SPEED), 11);
         assert!(11 <= heur(18));
         // jjfood textless walk cues: floor charge 27.
         let floor = heur(0);
         // A: walk-in (−47,22)→(348,17) Δ(395,−5): N=49 (golden oracle).
-        assert_eq!(WalkJob::steps_between(-47, 22, 348, 17, WALK_SPEED), 49);
+        assert_eq!(WalkJob::steps_between(-47, 22, 348, 17, DEFAULT_THING_SPEED), 49);
         assert!(49 > floor, "walk-in spreads");
         // Chuck D: pin (328,16)→(25,13) Δ(−303,−3): dist ≈ 303.0 → N=37.
-        assert_eq!(WalkJob::steps_between(328, 16, 25, 13, WALK_SPEED), 37);
+        assert_eq!(WalkJob::steps_between(328, 16, 25, 13, DEFAULT_THING_SPEED), 37);
         assert!(37 > floor, "Chuck D spreads");
         // Tiffanie E: pin (339,29)→(85,19) Δ(−254,−10): dist ≈ 254.2 →
         // N=31.
-        assert_eq!(WalkJob::steps_between(339, 29, 85, 19, WALK_SPEED), 31);
+        assert_eq!(WalkJob::steps_between(339, 29, 85, 19, DEFAULT_THING_SPEED), 31);
         assert!(31 > floor, "Tiffanie E spreads");
         // Walk-OUT (348,17)→(−45,35): N=49 (walk.rs).
-        assert_eq!(WalkJob::steps_between(348, 17, -45, 35, WALK_SPEED), 49);
+        assert_eq!(WalkJob::steps_between(348, 17, -45, 35, DEFAULT_THING_SPEED), 49);
         // Same-para walk-to pins collapse under the floor: Billie
         // (124,71)→(206,78) Δ(82,7) N=10; JJ (192,41)→(262,39) Δ(70,−2)
         // N=8 — no golden walk events for either.
-        assert_eq!(WalkJob::steps_between(124, 71, 206, 78, WALK_SPEED), 10);
-        assert_eq!(WalkJob::steps_between(192, 41, 262, 39, WALK_SPEED), 8);
+        assert_eq!(WalkJob::steps_between(124, 71, 206, 78, DEFAULT_THING_SPEED), 10);
+        assert_eq!(WalkJob::steps_between(192, 41, 262, 39, DEFAULT_THING_SPEED), 8);
         assert!(10 <= floor && 8 <= floor, "Billie/JJ collapse");
     }
 
@@ -2668,6 +3034,35 @@ mod tests {
         assert!(walks.trace[15].starts_with("step\t115\t3\t115\t50\t15\t15"));
     }
 
+    /// The transport is the ported thing-VM (wave-23 WalkVM): the arm
+    /// bakes the ABSPOS program (one op6 + wait(-1) per step — the
+    /// api+0x1c loop of 1178:0624 into the 1020:1b03 prop-6 writer) and
+    /// the speed comes from the thing mirror (job+0x2b, read once at
+    /// :06ef), not a pin. Behavioral pin: the first drain lands the
+    /// FIRST step (not the placement — the api+0x14 write is the
+    /// bounded-open omission, see [`WalkState`]), the lands run one per
+    /// tick to the pin, and the completion frees the thing.
+    #[test]
+    fn walk_arm_bakes_abspos_program_at_thing_speed() {
+        let mut walks = WalkDriver::default();
+        walks.arm(10, (-47, 22), (348, 17), 50, "animate");
+        let slot = walks.active(10).expect("armed");
+        assert_eq!(slot.job.n, 49, "N at the thing-speed init 8 (Δ(395,−5))");
+        assert_eq!(slot.vm.speed(), 8, "thing +0x2b init (1058:0874 default)");
+        // SetSpeed (1058:088b) writes the thing mirror the next job reads.
+        let mut walks2 = WalkDriver::default();
+        walks2.arm(10, (-47, 22), (348, 17), 50, "animate");
+        walks2.set_thing_speed(10, 16);
+        walks2.arm(10, (-47, 22), (348, 17), 51, "re-arm");
+        // The re-arm derived N from the 16 speed: trunc(395.03/16) = 24
+        // (the doc's speed-16 law; the pin could never produce it).
+        assert_eq!(walks2.active(10).expect("re-armed").job.n, 24);
+        // The armed op-list runner (1178:03c8) is present; with no
+        // recovered corpus records every tick returns no effect (the
+        // cursor>=count completion exit).
+        assert!(walks.active(10).expect("armed").list.is_done());
+    }
+
     /// Retargeting: arming over an in-flight walk replaces the job at
     /// the CURRENT position (the op-3 pin refinement), and clearing
     /// drops the slot (the collapse path).
@@ -2681,7 +3076,7 @@ mod tests {
         walks.arm(10, (-39, 22), (348, 17), 52, "pin-retarget");
         let slot = walks.active(10).expect("still armed");
         assert_eq!(
-            WalkJob::steps_between(-39, 22, 348, 17, WALK_SPEED),
+            WalkJob::steps_between(-39, 22, 348, 17, DEFAULT_THING_SPEED),
             slot.job.n,
             "N derived at the current position"
         );
