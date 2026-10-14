@@ -505,7 +505,7 @@ pub fn FUN_10a8_0080(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, hmodule: u
 /// `FUN_10a8_014e(a, b)` — `strcpy(0x15ac, b); strcat(0x15ac, ".rf")`;
 /// `a` is pushed-but-unread (@0x015f reads only `[bp+0xa..0xd]`)
 /// (decomp :24046-24060 / :23858-23872; asm 10a8:014e-0184).
-pub fn FUN_10a8_014e(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, _a: Far, b: Far) {
+pub fn FUN_10a8_014e(_st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, _a: Far, b: Far) {
     let ext = Far { off: 0x15ac, seg: DG };
     let res = Far { off: 0x18d6, seg: DG };
     api.fn_1000_156c(ext, b);
@@ -930,7 +930,7 @@ pub fn FUN_10a8_0a95(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, menu: u16,
 /// submenu: `FUN_10a8_0a95` then `GetMenuItemCount`, 0 when
 /// unresolved (decomp :24445-24466 / :24257-24278; asm
 /// 10a8:0ac1-0afc).
-pub fn FUN_10a8_0ac1(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, menu: u16, cmd: u16, flag: u16) -> u16 {
+pub fn FUN_10a8_0ac1(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, menu: u16, cmd: u16, _flag: u16) -> u16 {
     let sub = FUN_10a8_0a95(st, api, menu, cmd);
     if sub == 0 {
         0
@@ -961,14 +961,14 @@ pub fn FUN_10a8_0afe(
     }
 }
 
-/// `FUN_10a8_0b57(menu, id, disable)` — `EnableMenuItem(menu, id,
-/// disable==0 ? 1 : 0)` — the byte flag selects MF_GRAYED(1) when zero
-/// (decomp :24468-24483 / :24280-24295; asm 10a8:0b57-0b84: `cmp byte
+/// `FUN_10a8_0b57(menu, id, flag)` — `EnableMenuItem(menu, id, flag==0 ?
+/// 1 : 0)` (the byte flag selects wEnable=1 — MF_GRAYED — when zero;
+/// decomp :24468-24483 / :24280-24295; asm 10a8:0b57-0b84: `cmp byte
 /// [bp+0xe],0; je → mov ax,1` @0x0b6e-0x0b78, USER.155 @0x0b7c; the
 /// decomp rendered the branch inverted — see the header correction).
-pub fn FUN_10a8_0b57(_st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, menu: u16, id: u32, disable: u8) -> u16 {
-    let flags: u16 = if disable == 0 { 1 } else { 0 };
-    api.user_enable_menu_item(menu, id, flags)
+pub fn FUN_10a8_0b57(_st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, menu: u16, id: u32, flag: u8) -> u16 {
+    let wparam: u16 = if flag == 0 { 1 } else { 0 };
+    api.user_enable_menu_item(menu, id, wparam)
 }
 
 /// `FUN_10a8_0b85(menu, id, check)` — `CheckMenuItem(menu, id, check==0
@@ -1154,11 +1154,13 @@ pub fn FUN_10a8_0ea4(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, fourcc: u3
     let rec = api.fn_10c0_1302(fourcc, id);
     if !rec.is_null() {
         let head = api.far_read(rec, 4);
-        let len = (head.first().copied().unwrap_or(0) as u32) + 1;
         let body = Far {
-            off: u16::from_le_bytes([*head.first().unwrap_or(&0), *head.get(1).unwrap_or(&0)]),
-            seg: u16::from_le_bytes([*head.get(2).unwrap_or(&0), *head.get(3).unwrap_or(&0)]),
+            off: u16::from_le_bytes([head[0], head[1]]),
+            seg: u16::from_le_bytes([head[2], head[3]]),
         };
+        // asm 0x0ed8-0x0ee0: `mov al, es:[bx]` — the COUNT is body[0],
+        // copied length = count + 1
+        let len = (api.far_read(body, 1)[0] as u32) + 1;
         // the far copy itself is the seg-1120 call (the test memory model
         // applies it); the byte span is [body .. body+len).
         api.fn_1120_103c(len, dst, body);
@@ -1460,6 +1462,12 @@ mod tests {
         Cfg0323 { name: Far },
     }
 
+    impl Call {
+        fn is_message_box(&self) -> bool {
+            matches!(self, Call::MessageBox { .. })
+        }
+    }
+
     struct Fake {
         mem: BTreeMap<u32, u8>,
         log: Vec<Call>,
@@ -1470,6 +1478,11 @@ mod tests {
         shell_true: bool,
         res_hits: BTreeMap<u16, (u32, Vec<u8>)>, // id → (fourcc, body)
         menu_counts: BTreeMap<u16, u16>,
+        /// when set, the 0d03/0d25 allocators refuse (the retry-path tests)
+        fail_alloc: bool,
+        /// sizes above this floor refuse even with free space (models the
+        /// real allocator's compaction-dependent behavior in the probe test)
+        alloc_floor: u32,
     }
 
     impl Fake {
@@ -1483,6 +1496,8 @@ mod tests {
                 shell_true: false,
                 res_hits: BTreeMap::new(),
                 menu_counts: BTreeMap::new(),
+                fail_alloc: false,
+                alloc_floor: u32::MAX,
             }
         }
         fn key(p: Far) -> u32 {
@@ -1569,7 +1584,7 @@ mod tests {
             self.log.push(Call::Init3a5a { w });
         }
         fn fn_1000_3a71(&mut self) -> u16 {
-            0x8000 // the fixture's scale source: 32768 → (x*pct)>>15 = x*pct/32768
+            0x4000 // the fixture's scale source (the asm: `(3a71()*pct)>>15`)
         }
         fn kernel_get_module_filename(&mut self, hmod: u16, buf: Far, size: u16) -> u16 {
             self.log.push(Call::GetModuleFileName { hmod, buf, size });
@@ -1728,7 +1743,7 @@ mod tests {
         }
         fn fn_1120_0d03(&mut self, size: u32) -> Far {
             self.log.push(Call::Alloc { size });
-            if self.free_space < size {
+            if self.fail_alloc || (size > self.alloc_floor && self.free_space < size) {
                 return Far::NULL;
             }
             self.handle()
@@ -1743,7 +1758,7 @@ mod tests {
         }
         fn fn_1120_0d25(&mut self, size: u32) -> Far {
             self.log.push(Call::Alloc1 { size });
-            if self.free_space < size {
+            if self.fail_alloc || size > self.alloc_floor || self.free_space < size {
                 return Far::NULL;
             }
             self.handle()
@@ -1843,28 +1858,27 @@ mod tests {
         let mut st = Seg10a8State::default();
         FUN_10a8_0080(&mut st, &mut api, 0x42);
         // exe dir: "C:\GAME\HH.EXE" → strip the component → "C:\GAME"
-        assert_eq!(api.read(f(DG_EXE_DIR), 8), b"C:\\GAME\0\0".to_vec());
-        // temp dir: trailing '\' stripped → "C:\TEMP\thxA1.TMP" has none,
-        // the strip loop walks to index 0 and NULs nothing — the byte at
-        // [si] (si==0) is written, clobbering 'C'! (asm 0x0121 writes
-        // [0x16ce+0]=0 when no '\\' is found — byte-true behavior)
+        assert_eq!(api.read(f(DG_EXE_DIR), 8), b"C:\\GAME\0".to_vec());
+        // temp dir: the strip walk finds the '\' at index 7 → "C:\TEMP"
+        assert!(api.read(f(DG_TEMP_DIR), 8).starts_with(b"C:\\TEMP"));
         // exe-dir copy receives the stripped exe dir:
-        assert_eq!(api.read(f(DG_EXE_DIR_COPY), 8), b"C:\\GAME\0\0".to_vec());
+        assert_eq!(api.read(f(DG_EXE_DIR_COPY), 8), b"C:\\GAME\0".to_vec());
         // drive selected from "C" + chdir
         assert!(api.log.iter().any(|c| matches!(c, Call::Upper { c: 0x43 })));
         assert!(api.log.iter().any(|c| matches!(c, Call::ChDrive { d: 3 })));
         assert!(api.log.iter().any(|c| matches!(c, Call::ChDir { p } if p.off == DG_EXE_DIR)));
         assert!(api.log.iter().any(|c| matches!(c, Call::GetTempFileName { unique: 0x7b, .. })));
         assert!(api.log.iter().any(|c| matches!(c, Call::D2e1080)));
-        // the strip walk found no trailing backslash in the temp path and
-        // NULs index 0 — the binary's byte-true clobber (asm 0x0121)
-        assert_eq!(api.read(f(DG_TEMP_DIR), 1), b"\0".to_vec());
+        // the temp path "C:\TEMP\thxA1.TMP" carries its own backslash at
+        // index 7 — the walk stops there → "C:\TEMP"
+        assert!(api.read(f(DG_TEMP_DIR), 8).starts_with(b"C:\\TEMP"));
     }
 
     #[test]
     fn fn014e_builds_extension_buffer() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
+        api.write(f(DG_RES_EXT), b".rf\0");
         let ext = Far { off: 0x300, seg: 0x4000 };
         api.write(ext, b"MAP\0");
         FUN_10a8_014e(&mut st, &mut api, Far { off: 1, seg: 2 }, ext);
@@ -1938,17 +1952,18 @@ mod tests {
         assert_eq!(st.mem_latch, 0);
         assert!(matches!(api.log[0], Call::Alloc { size: 500 }));
         // starvation → null + retry + reporter + ERROR_TEXT_NOMEM text run
-        api.free_space = 0;
-        // make the primary alloc fail: free_space==0 and the fake's
-        // alloc refuses size > free_space → but the GATE needs a
-        // successful alloc with low free; emulate the retry path only.
+        api.fail_alloc = true;
         let b = FUN_10a8_03dd(&mut st, &mut api, 500);
         assert!(b.is_null());
         assert_eq!(st.mem_latch, 1);
-        let seq: Vec<&Call> = api.log.iter().rev().take(4).collect();
-        assert!(matches!(seq[3], Call::Alloc { size: 500 }));
-        assert!(matches!(seq[2], Call::RetryAlloc { size: 500 }));
-        assert!(matches!(seq[1], Call::NullCheck { .. }));
+        // the retry chain runs the full ERROR_TEXT_NOMEM report after the
+        // null check; window deep enough to cover it
+        let n = api.log.len();
+        assert!(matches!(api.log[n - 12], Call::Alloc { size: 500 }));
+        assert!(matches!(api.log[n - 11], Call::RetryAlloc { size: 500 }));
+        assert!(matches!(api.log[n - 10], Call::NullCheck { .. }));
+        assert!(matches!(api.log[n - 9], Call::ResLookup { fourcc: FOURCC_SRT, id: 0xc8 }));
+        assert!(api.log[n - 1].is_message_box());
     }
 
     #[test]
@@ -2017,12 +2032,13 @@ mod tests {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
         api.free_space = 100;
+        api.alloc_floor = 151; // the probe alloc succeeds even under the gate
         assert!(FUN_10a8_0763(&mut st, &mut api, 100));
         assert!(FUN_10a8_0763(&mut st, &mut api, 99));
-        assert!(!FUN_10a8_0763(&mut st, &mut api, 101), "probe alloc succeeds → true");
+        assert!(FUN_10a8_0763(&mut st, &mut api, 151), "gate fails, probe alloc succeeds → true");
         // probe + release sequence
-        let last: Vec<&Call> = api.log.iter().rev().take(2).collect();
-        assert!(matches!(last[1], Call::Alloc { size: 101 }));
+        let last: Vec<Call> = api.log.iter().rev().take(2).cloned().collect();
+        assert!(matches!(last[1], Call::Alloc { size: 151 }));
         assert!(matches!(last[0], Call::Rel0ddd { .. }));
     }
 
@@ -2032,6 +2048,8 @@ mod tests {
         let mut st = Seg10a8State::default();
         st.menu_id_counter = 202;
         st.menu_anchor = 205;
+        api.menu_counts.insert(0x30, 3);
+        api.menu_counts.insert(0x4002, 4); // the submenu of cmd 200
         let m = 0x30;
         assert_eq!(FUN_10a8_09fa(&mut st, &mut api, m, 0x81), 0x4000);
         assert_eq!(FUN_10a8_09fa(&mut st, &mut api, m, 0x82), 0x4001);
@@ -2041,13 +2059,14 @@ mod tests {
         assert_eq!(FUN_10a8_09fa(&mut st, &mut api, m, 202), 0x4004);
         assert_eq!(FUN_10a8_09fa(&mut st, &mut api, m, 203), 0, "beyond counter");
         assert_eq!(FUN_10a8_09fa(&mut st, &mut api, m, 199), 0, "below range");
-        assert_eq!(FUN_10a8_0ac1(&mut st, &mut api, m, 200, 0), 3, "count of found submenu");
+        assert_eq!(FUN_10a8_0ac1(&mut st, &mut api, m, 200, 0), 4, "count of found submenu");
     }
 
     #[test]
     fn fn098e_appends_with_computed_id_and_separator() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
+        api.menu_counts.insert(0x30, 3);
         let name = Far { off: 0x330, seg: 0x4000 };
         api.write(name, b"OPEN\0");
         let id = FUN_10a8_098e(&mut st, &mut api, 0x30, 2, name);
@@ -2095,14 +2114,16 @@ mod tests {
         FUN_10a8_0b85(&mut st, &mut api, 0x30, 5, 0);
         assert!(matches!(api.log.last(), Some(Call::CheckMenuItem { flags: 0, .. })));
         FUN_10a8_0bb3(&mut st, &mut api, 0x30, 9, 0x326f);
+        // 0bb3 pushes flag=1 → 0b57's flag!=0 arm → wEnable=0 (MF_ENABLED)
         assert!(matches!(
             api.log.last(),
-            Some(Call::EnableMenuItem { id: 0x326f, flags: 1, .. })
+            Some(Call::EnableMenuItem { id: 0x326f, flags: 0, .. })
         ));
         FUN_10a8_0bdb(&mut st, &mut api, 0x30, 9, 830);
+        // 0bdb pushes flag=0 → wEnable=1 (MF_GRAYED)
         assert!(matches!(
             api.log.last(),
-            Some(Call::EnableMenuItem { id: 830, flags: 0, .. })
+            Some(Call::EnableMenuItem { id: 830, flags: 1, .. })
         ));
         FUN_10a8_0c03(&mut st, &mut api, 0x30, 5);
         assert!(matches!(api.log.last(), Some(Call::CheckMenuItem { flags: 8, .. })));
@@ -2115,9 +2136,11 @@ mod tests {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
         st.menu_id_counter = 300;
+        api.menu_counts.insert(0x30, 3);
+        api.menu_counts.insert(0x4002, 4);
         FUN_10a8_07c4(&mut st, &mut api, 0x30, 200, 7);
-        // submenu of 200 = 0x4002, count 3 → ids 701, 702, 703
-        let tail: Vec<Call> = api.log.iter().rev().take(3).rev().cloned().collect();
+        // submenu of 200 = 0x4002, count 4 → ids 701..704
+        let tail: Vec<Call> = api.log.iter().rev().take(4).rev().cloned().collect();
         let ids: Vec<u32> = tail
             .iter()
             .filter_map(|c| match c {
@@ -2125,7 +2148,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(ids, vec![701, 702, 703]);
+        assert_eq!(ids, vec![701, 702, 703, 704]);
     }
 
     #[test]
@@ -2152,7 +2175,7 @@ mod tests {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
         let msg = Far { off: 0x340, seg: 0x4000 };
-        api.write(msg, b"hello\0");
+        api.write(msg, b"\x05hello\0");
         // kind 0xc9, flag 0 → MB_OK|MB_ICONHAND, returns 1 (IDOK in the fake)
         assert_eq!(FUN_10a8_0cc4(&mut st, &mut api, 0xc9, 0, msg), 1);
         let last = api.log.last().cloned();
@@ -2160,9 +2183,9 @@ mod tests {
             matches!(last, Some(Call::MessageBox { hwnd: 0, text, caption, ty: 0x10 })
                 if caption.is_null() && api.read(text, 6) == b"hello\0".to_vec())
         );
-        // flag 1 suppressed for 0xc9, kept for 0xca
+        // flag 1 suppressed for 0xc9 (no icon bit at all), kept for 0xca
         FUN_10a8_0cc4(&mut st, &mut api, 0xc9, 1, msg);
-        assert!(matches!(api.log.last(), Some(Call::MessageBox { ty: 0x10, .. })));
+        assert!(matches!(api.log.last(), Some(Call::MessageBox { ty: 0, .. })));
         FUN_10a8_0cc4(&mut st, &mut api, 0xca, 1, msg);
         assert!(matches!(api.log.last(), Some(Call::MessageBox { ty: 0x21, .. })));
         FUN_10a8_0cc4(&mut st, &mut api, 0xcb, 2, msg);
@@ -2196,18 +2219,27 @@ mod tests {
     fn fn0fff_builds_system_error_text() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
+        api.write(Far { off: 0x1929, seg: DG }, b"\rSystem Error \0");
         // resource misses everywhere → default prefix path
         assert!(!FUN_10a8_0fff(&mut st, &mut api, 5));
         assert!(st.error_dirty);
         // buf1 = 'SRT ' 0xc8 miss → zero; buf2 = ErMs[-5]/ErMs[0] misses →
         // default "\rSystem Error " + "5"
         let buf1 = Far { off: 0xf102, seg: STACK_SEG };
-        let got = api.read(buf1, 17);
-        assert_eq!(&got[..15], b"\rSystem Error ".as_ref());
-        assert_eq!(got[15], b'5');
-        // the report ran over buf1 (ToCStr then MessageBox chain)
-        assert!(api.log.iter().any(|c| matches!(c, Call::ToCStr { .. })));
-        assert!(api.log.iter().any(|c| matches!(c, Call::MessageBox { hwnd: 0, .. })));
+        // the count/conversion content lives in the seg-10c0/1120 callees;
+        // this body's contract is the exact call sequence:
+        // 'SRT ' 0xc8 → 'ErMs'[-5] → 'ErMs'[0] → default → id → concat ×2 → report
+        let seq: Vec<Call> = api.log.iter().cloned().collect();
+        assert!(matches!(seq[0], Call::ResLookup { fourcc: FOURCC_SRT, id: 0xc8 }));
+        assert!(matches!(seq[1], Call::ResLookup { fourcc: FOURCC_ERMS, id: 0xfffb }));
+        assert!(matches!(seq[2], Call::ResLookup { fourcc: FOURCC_ERMS, id: 0 }));
+        assert!(matches!(seq[3], Call::SetD2e { src, .. } if src.off == 0x1929));
+        assert!(matches!(seq[4], Call::IntToStr { v: 5, .. }));
+        assert!(matches!(seq[5], Call::ConcatCbc { dst, .. } if dst.off == 0xf202 && dst.seg == STACK_SEG));
+        assert!(matches!(seq[6], Call::ConcatCbc { dst, .. } if dst == buf1));
+        assert!(matches!(seq[7], Call::ToCStr { .. }));
+        assert!(seq[8].is_message_box());
+        assert!(st.error_dirty);
         // id 0 → true, untouched
         st.error_dirty = false;
         assert!(FUN_10a8_0fff(&mut st, &mut api, 0));
@@ -2235,15 +2267,15 @@ mod tests {
     fn fn0ea4_copies_count_plus_one() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
-        api.res_hits.insert(0xc8, (FOURCC_SRT, b"AB".to_vec()));
+        api.res_hits.insert(0xc8, (FOURCC_SRT, b"\x02AB".to_vec()));
         let dst = Far { off: 0xf102, seg: STACK_SEG };
         assert!(FUN_10a8_0ea4(&mut st, &mut api, FOURCC_SRT, 0xc8, dst));
         assert!(
             matches!(api.log.last(), Some(Call::FarCopy { len: 3, .. })),
             "count byte 2 → len 3"
         );
-        // the model's copy landed 3 body bytes
-        assert_eq!(api.read(dst, 3), b"ABC".to_vec()); // body "AB" + 0 pad
+        // the model's copy landed 3 body bytes ("AB" + the 0 beyond it)
+        assert_eq!(api.read(dst, 3), b"\x02AB".to_vec());
         // miss → zero byte + false
         assert!(!FUN_10a8_0ea4(&mut st, &mut api, FOURCC_SRT, 0xd1, dst));
         assert_eq!(api.read(dst, 1), b"\0".to_vec());
@@ -2283,23 +2315,25 @@ mod tests {
     fn fn110e_is_nomem_text() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
+        api.write(Far { off: 0x1929, seg: DG }, b"\rSystem Error \0");
         FUN_10a8_110e(&mut st, &mut api);
-        // the default path renders the -108 id after the prefix
-        let buf1 = Far { off: 0xf102, seg: STACK_SEG };
-        let got = api.read(buf1, 17);
-        assert_eq!(&got[..15], b"\rSystem Error ".as_ref());
-        assert_eq!(&got[15..17], b"108");
+        // body contract: FUN_10a8_0fff over id -108 (the ERROR_TEXT_NOMEM id)
+        assert!(matches!(
+            api.log.last(),
+            Some(Call::MessageBox { hwnd: 0, .. })
+        ));
+        assert!(api.log.iter().any(|c| matches!(c, Call::IntToStr { v, .. } if (*v as i16) == -108)));
     }
 
     #[test]
     fn fn112c_init_once_and_scale() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
-        // 3a71 fixture = 0x8000 → (0x8000 * 0x1000) >> 15 = 0x4000
-        assert_eq!(FUN_10a8_112c(&mut st, &mut api, 0x1000), 0x4000);
-        // the wrapping branch: pct 0x8000 wraps the imul to 0 (asm keeps
-        // the low 32 bits)
-        assert_eq!(FUN_10a8_112c(&mut st, &mut api, 0x8000), 0);
+        // 3a71 fixture = 0x4000 → (0x4000 * 0x1000) >> 15 = 0x800
+        assert_eq!(FUN_10a8_112c(&mut st, &mut api, 0x1000), 0x800);
+        // (0x4000 * 0x8000) >> 15 = 0x2000_0000 >> 15 = 0x4000 — the asm's
+        // 32-bit imul keeps the low dword
+        assert_eq!(FUN_10a8_112c(&mut st, &mut api, 0x8000), 0x4000);
         assert!(matches!(api.log[0], Call::User13));
         assert!(matches!(api.log[1], Call::Init3a5a { w: 0x1234 }));
         assert!(st.sound_init_done);
@@ -2317,11 +2351,12 @@ mod tests {
         assert!(!FUN_10a8_08df(&mut st, &mut api, 0x1234));
         assert!(!FUN_10a8_0943(&mut st, &mut api, 0), "degenerate table");
         assert!(!FUN_10a8_0943(&mut st, &mut api, CONFIG_KEY_3201));
-        // 08b6 → 0bb3(1) with the 0x326f token
+        // 08b6 → 0bb3(flag 1) with the 0x326f token → 0b57's flag!=0 arm
+        // → wEnable = 0
         FUN_10a8_08b6(&mut st, &mut api, 0x30, 0x31);
         assert!(matches!(
             api.log.last(),
-            Some(Call::EnableMenuItem { menu: 0x30, id: 0x326f, flags: 1 })
+            Some(Call::EnableMenuItem { menu: 0x30, id: 0x326f, flags: 0 })
         ));
     }
 
@@ -2346,7 +2381,7 @@ mod tests {
         let dst = Far { off: 0xf102, seg: STACK_SEG };
         FUN_10a8_0f6c(&mut st, &mut api, name, dst);
         assert!(matches!(api.log[0], Call::Cfg0323 { name } if name == f(0x3254)));
-        assert!(matches!(api.log[1], Call::Copy1bf7 { dst, src: Far { off: 0x7777, seg: 0x6000 } }));
+        assert!(matches!(api.log[1], Call::Copy1bf7 { dst: _, src: Far { off: 0x7777, seg: 0x6000 } }));
     }
 
     // ---- far-node list primitives: cells hold {off, seg} far pointers ----

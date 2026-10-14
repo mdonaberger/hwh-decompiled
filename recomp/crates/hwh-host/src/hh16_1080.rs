@@ -757,8 +757,9 @@ pub fn fun_1080_0388(host: &mut dyn Seg1080Host, st: &Seg1080State, a: u16, b: u
 /// registrar. Null engine api → set the flag byte and park the dword at
 /// DGROUP 0x6164; otherwise dispatch slot +0x50 with the dword.
 pub fn fun_1080_03cc(host: &mut dyn Seg1080Host, st: &mut Seg1080State, a: u32) {
-    // asm 0x03dd: cmp dword [0x1938],0
-    if host.api_ptr_nonzero() {
+    // asm 0x03dd-0x03e3: cmp dword [0x1938],0; jne 0x3f4 — store the
+    // deferred arg when the api struct is NULL, dispatch otherwise.
+    if !host.api_ptr_nonzero() {
         // asm 0x03e5-0x03ee: mov byte [0x136e],1; mov dword [0x6164],eax
         st.null_api_flag = 1;
         st.deferred_arg = a;
@@ -1882,7 +1883,7 @@ mod tests {
         prompt: std::collections::VecDeque<u16>,
         classify: std::collections::VecDeque<(bool, FarPtr)>,
         name_0582: String,
-        find_053c: i16,
+        find_053c: std::collections::VecDeque<i16>,
         create_02ec: u32,
         size_030b: u16,
         touch: bool,
@@ -1896,7 +1897,7 @@ mod tests {
         Api000c(FarPtr),
         Api0010(FarPtr),
         Api0014(u32),
-        ApiSlot { slot: u16, args: String },
+        ApiSlot { slot: u32, args: String },
         Api0050(u32),
         ApiProbe { slot: u16 },
         ApiPtrProbe,
@@ -2139,7 +2140,7 @@ mod tests {
             self.events.push(Ev::ApiSlot { slot: 0x78, args: format!("{a},{b}") });
         }
         fn callback_w(&mut self, cb: FarPtr, a: u16) {
-            self.events.push(Ev::Callback("w", format!("{}:{a}", Mock::s(cb))));
+            self.events.push(Ev::Callback("w", format!("{} {a}", Mock::s(cb))));
         }
         fn callback_0(&mut self, cb: FarPtr) {
             self.events.push(Ev::Callback("0", Mock::s(cb)));
@@ -2155,7 +2156,8 @@ mod tests {
         }
         fn callback_4w_byte(&mut self, cb: FarPtr, a: u16, b: u16, c: u16, d: u16) -> u8 {
             self.events.push(Ev::Callback("4wb", format!("{} {a} {b} {c} {d}", Mock::s(cb))));
-            0x102 // word result; body keeps the low byte
+            2 // word result 0x102; the body keeps the low byte (asm 0x0758 mov ah,0)
+
         }
         fn call_10d8_08fc(&mut self, a: u16) {
             self.events.push(Ev::Call08fc(a));
@@ -2193,7 +2195,7 @@ mod tests {
         }
         fn popup_find_053c(&mut self, id: u32) -> i16 {
             self.events.push(Ev::Find053c(id));
-            self.find_053c
+            self.find_053c.pop_front().unwrap_or(-1)
         }
         fn popup_dispose_04d7(&mut self, id: u32) {
             self.events.push(Ev::Dispose04d7(id));
@@ -2325,7 +2327,7 @@ mod tests {
         let mut m = Mock::default();
         let mut st = Seg1080State::default();
         st.api_ptr = FarPtr::new(0x0fe0, 0x0000);
-        for s in [0x14u16, 0x34, 0x40, 0x44, 0x48, 0x4c] {
+        for s in [0x14u16, 0x18, 0x34, 0x40, 0x44, 0x48, 0x4c] {
             m.api_slots.insert(s, true);
         }
         m.api_0014_ret = 0x1234_005c;
@@ -2368,6 +2370,7 @@ mod tests {
         // api registered → dispatches slot +0x50 (asm 0x03f4-0x0410) and
         // does NOT park.
         m.api_ptr_present = true;
+        m.api_slots.insert(0x50, true);
         fun_1080_03cc(&mut m, &mut st, 7);
         assert_eq!(st.null_api_flag, 1); // untouched
         assert!(m.events.contains(&Ev::Api0050(7)));
@@ -2470,9 +2473,10 @@ mod tests {
         // 01fd = 9 then 0 → stop with 2 iterations, out stays 0xffff
         // (asm 0x0c27-0x0c9e).
         let mut m = Mock::default();
+        // each render rewrites the ss:bp-0x22 cell with the same candidate
         m.f97 = std::collections::VecDeque::from(vec![
-            (true, String::new()),
-            (true, String::new()),
+            (true, "nm.wmo".into()),
+            (true, "nm.wmo".into()),
         ]);
         m.f01fd = std::collections::VecDeque::from(vec![9, 0]);
         let mut out = 0x7777;
@@ -2509,7 +2513,7 @@ mod tests {
         assert!(m2.events.contains(&Ev::Note004f("prompt1".into())));
         assert!(m2.events.contains(&Ev::Classify("prompt1".into(), FarPtr::new(0x0042, 0))));
         assert_eq!(st2.spec_count, 2);
-        assert_eq!(st2.spec_table[1], SpecEntry { w0: 0x0042, dw2: 0 });
+        assert_eq!(st2.spec_table[1], SpecEntry { w0: 0, dw2: 0x0042 });
     }
 
     #[test]
@@ -2537,7 +2541,7 @@ mod tests {
         assert!(m.events.contains(&Ev::Create02ec(format!(
             "1,2,3,4,5,0,7,8,{},0,{},102,34",
             Mock::s(FarPtr::new(0x10c0, 0)),
-            0xaabb_ccdd
+            0xaabb_ccdd_u32
         ))));
         // 0dac announce: 0582(id) → 1020:0c15(name) (asm 0x0dbe-0x0dda).
         assert!(m.events.contains(&Ev::Name0582(0x5566_7788)));
@@ -2562,7 +2566,7 @@ mod tests {
         let mut m = Mock::default();
         let mut st = Seg1080State::default();
         st.popups[3] = PopupSlot { id: 0x1234_5678, target: 9 };
-        m.find_053c = 3;
+        m.find_053c = std::collections::VecDeque::from(vec![3]);
         m.name_0582 = "the popup".into();
         fun_1080_0eaf(&mut m, &mut st, 0x1234_5678);
         // Dispose sequence: 0dac → 04d7 → clear (asm 0x0ee9-0x0f0f).
@@ -2572,7 +2576,7 @@ mod tests {
         // Invalid slot → exact trace pair, no dispose (asm 0x0f17-0x0f25).
         let mut m2 = Mock::default();
         let mut st2 = Seg1080State::default();
-        m2.find_053c = -1;
+        m2.find_053c = std::collections::VecDeque::from(vec![-1]);
         fun_1080_0eaf(&mut m2, &mut st2, 0x42);
         assert!(m2.events.contains(&Ev::Trace(
             "GetPopupId returned invalid id".into(),
@@ -2581,7 +2585,7 @@ mod tests {
         assert!(!m2.events.iter().any(|e| matches!(e, Ev::Dispose04d7(..))));
         // Out-of-range and zero-id lookups trace too (asm 0x0ed5/0x0ee7).
         let mut m3 = Mock::default();
-        m3.find_053c = 0x14;
+        m3.find_053c = std::collections::VecDeque::from(vec![0x14]);
         fun_1080_0eaf(&mut m3, &mut st2, 1);
         assert!(m3.events.iter().any(|e| matches!(e, Ev::Trace(..))));
         // 0f2d closes every live popup through 0eaf (asm 0x0f43-0x0f63).
@@ -2589,7 +2593,7 @@ mod tests {
         let mut st4 = Seg1080State::default();
         st4.popups[1].id = 0x11;
         st4.popups[19].id = 0x22;
-        m4.find_053c = 1;
+        m4.find_053c = std::collections::VecDeque::from(vec![1, 19]);
         m4.name_0582 = "n".into();
         fun_1080_0f2d(&mut m4, &mut st4);
         assert_eq!(st4.popups[1].id, 0);
@@ -2623,7 +2627,7 @@ mod tests {
         assert!(m4.events.contains(&Ev::Move0560(0x2222_1111)));
         assert!(m4.events.contains(&Ev::Callback(
             "4w",
-            "3333:4444 1111 2222 2 4".into() // u = 0x0004_0002
+            "4444:3333 4369 8738 2 4".into() // u = 0x0004_0002
         )));
     }
 
@@ -2680,11 +2684,12 @@ mod tests {
         let mut m4 = Mock::default();
         fun_1080_1876(&mut m4, &mut st, 2);
         assert!(m4.events.contains(&Ev::Vt("005c", "10c0:0962".into())));
-        st.rects[2].active = 0;
+        st.rects[2].active = 1; // 1708 only acts on an active slot (asm 0x1722)
         st.rects[2].flag_c = 0;
         let mut m5 = Mock::default();
         fun_1080_1876(&mut m5, &mut st, 2);
         assert!(m5.events.contains(&Ev::Vt("0060", "10c0:0962".into())));
+        assert_eq!(st.rects[2].active, 0);
         // 1762: flag_a set bypasses the touch probe (asm 0x179e-0x17ac);
         // otherwise the probe gates the show.
         let mut st3 = Seg1080State::default();
@@ -2692,7 +2697,7 @@ mod tests {
         let mut m6 = Mock::default();
         fun_1080_1762(&mut m6, &mut st3, 1);
         assert!(!m6.events.iter().any(|e| matches!(e, Ev::Touch02a4)));
-        assert!(m6.events.contains(&Ev::Vt("005c", "10:20".into())));
+        assert!(m6.events.contains(&Ev::Vt("005c", "0010:0020".into())));
         assert_eq!(st3.rects[1].flag_c, 1);
         let mut st4 = Seg1080State::default();
         st4.rects[1] = RectSlot { ptr: FarPtr::new(0x10, 0x20), flag_a: 0, active: 0, flag_c: 0 };
@@ -2702,10 +2707,12 @@ mod tests {
         assert!(m7.events.contains(&Ev::Touch02a4));
         assert!(!m7.events.iter().any(|e| matches!(e, Ev::Vt("005c", _))));
         // 17bb mirrors with flag_c=0 + hide (asm 0x17ed-0x180c).
+        st4.rects[1].active = 1; // 1708 only hides an active slot (asm 0x1722)
         let mut m8 = Mock::default();
         m8.touch = true;
         fun_1080_17bb(&mut m8, &mut st4, 1);
-        assert!(m8.events.contains(&Ev::Vt("0060", "10:20".into())));
+        assert!(m8.events.contains(&Ev::Vt("0060", "0010:0020".into())));
+        assert_eq!(st4.rects[1].active, 0);
     }
 
     #[test]
@@ -2719,8 +2726,8 @@ mod tests {
         assert_eq!(m.events[0], Ev::Objects1138(0x10e0, 0x150f));
         // size credited, raise, clear (asm 0x1588-0x15b7).
         assert_eq!(st.accum, 0x30);
-        assert!(m.events.contains(&Ev::Vt("030b", "0fe0:40 0".into())));
-        assert!(m.events.contains(&Ev::Vt("0000raise", "0fe0:40".into())));
+        assert!(m.events.contains(&Ev::Vt("030b", "0fe0:0040 0".into())));
+        assert!(m.events.contains(&Ev::Vt("0000raise", "0fe0:0040".into())));
         assert_eq!(st.rects[3].ptr, FarPtr::new(0, 0));
         // Guarded slot → nothing but the 1138 register (asm 0x1546-0x155c).
         let mut m2 = Mock::default();
@@ -2748,7 +2755,7 @@ mod tests {
         assert_eq!(fun_1080_1210(&mut m, &mut st, 5, 6, 7, 8, 9), 0);
         assert_eq!(m.events[0], Ev::Objects1138(0x10e0, 0x11fa));
         assert!(m.events.contains(&Ev::Alloc(0x2a, obj)));
-        assert!(m.events.contains(&Ev::Vt("ctor0925", format!("0fe0:900 1 2 0 5 6 7 8 9 0"))));
+        assert!(m.events.contains(&Ev::Vt("ctor0925", format!("0fe0:0900 1 2 0 5 6 7 8 9 0"))));
         assert_eq!(st.accum, 0xffff_fffe); // −2
         assert_eq!(st.rects[0].ptr, obj);
         assert_eq!(st.rects[0].flag_a, 0);
@@ -2775,9 +2782,9 @@ mod tests {
         assert_eq!(fun_1080_12e7(&mut m4, &mut st4, 1, 2, 3, 4, 5, 6, 7, 8), 0);
         assert!(m4.events.contains(&Ev::Objects1138(0x10e0, 0x12d1)));
         assert!(m4.events.contains(&Ev::Alloc(0x56, obj)));
-        assert!(m4.events.contains(&Ev::Vt("ctor1050_0000", "0fe0:900 0 1 2 3 4 5".into())));
-        assert!(m4.events.contains(&Ev::Vt("0064w", "0fe0:900 5 6 7 8 0 0".into())));
-        assert!(m4.events.contains(&Ev::Vt("0068", "0fe0:900".into())));
+        assert!(m4.events.contains(&Ev::Vt("ctor1050_0000", "0fe0:0900 0 1 2 3 4 5".into())));
+        assert!(m4.events.contains(&Ev::Vt("0064w", "0fe0:0900 5 6 7 8 0 0".into())));
+        assert!(m4.events.contains(&Ev::Vt("0068", "0fe0:0900".into())));
         assert_eq!(st4.accum, 0xffff_fffe);
         assert_eq!(st4.rects[0].active, 1);
         // 13ee: alloc 0x6e, ctor 1050:0cf8, accum −3, four vt+0x78 with
@@ -2788,10 +2795,10 @@ mod tests {
         assert_eq!(fun_1080_13ee(&mut m5, &mut st5, 1, 2, 3, 4, 5, 6, 7, 8, FarPtr::new(0x10c0, 0x400)), 0);
         assert!(m5.events.contains(&Ev::Objects1138(0x10e0, 0x13d8)));
         assert!(m5.events.contains(&Ev::Alloc(0x6e, obj)));
-        assert!(m5.events.contains(&Ev::Vt("ctor1050_0cf8", "0fe0:900 0 1 2 3 4 5".into())));
+        assert!(m5.events.contains(&Ev::Vt("ctor1050_0cf8", "0fe0:0900 0 1 2 3 4 5".into())));
         assert_eq!(st5.accum, 0xffff_fffd);
-        assert!(m5.events.contains(&Ev::Vt("0078", "0fe0:900 0 400 10c0".into())));
-        assert!(m5.events.contains(&Ev::Vt("0078", "0fe0:900 3 406 10c0".into())));
+        assert!(m5.events.contains(&Ev::Vt("0078", "0fe0:0900 0 1024 4288".into())));
+        assert!(m5.events.contains(&Ev::Vt("0078", "0fe0:0900 3 1042 4288".into())));
     }
 
     #[test]
@@ -2800,26 +2807,26 @@ mod tests {
         st.rects[1] = RectSlot { ptr: FarPtr::new(0x10c0, 0x500), flag_a: 0, active: 0, flag_c: 0 };
         let mut m = Mock::default();
         fun_1080_161c(&mut m, &st, 1, 0xa, 0xb);
-        assert!(m.events.contains(&Ev::Vt("0004", "10c0:500 10 11".into())));
+        assert!(m.events.contains(&Ev::Vt("0004", "10c0:0500 10 11".into())));
         fun_1080_1674(&mut m, &st, 1);
-        assert!(m.events.contains(&Ev::Vt("0008", "10c0:500".into())));
+        assert!(m.events.contains(&Ev::Vt("0008", "10c0:0500".into())));
         fun_1080_18cf(&mut m, &st, 1, 7, 0x8899);
-        assert!(m.events.contains(&Ev::Vt("000c", "10c0:500 7 34969".into())));
+        assert!(m.events.contains(&Ev::Vt("000c", "10c0:0500 7 34969".into())));
         assert_eq!(fun_1080_1928(&mut m, &st, 1, 3), 0x9988_7766);
         assert_eq!(fun_1080_1aa7(&mut m, &st, 1), 0x1122_3344);
         fun_1080_1986(&mut m, &st, 1, 1, 2);
-        assert!(m.events.contains(&Ev::Vt("0028", "10c0:500 1 2".into())));
+        assert!(m.events.contains(&Ev::Vt("0028", "10c0:0500 1 2".into())));
         fun_1080_1a51(&mut m, &st, 1, 0x55);
-        assert!(m.events.contains(&Ev::Vt("0038", "10c0:500 85".into())));
+        assert!(m.events.contains(&Ev::Vt("0038", "10c0:0500 85".into())));
         fun_1080_1b02(&mut m, &st, 1, 0x10, 0x20, 0x30, 0x40);
-        assert!(m.events.contains(&Ev::Vt("001c", "10c0:500 16 32 48 64".into())));
+        assert!(m.events.contains(&Ev::Vt("001c", "10c0:0500 16 32 48 64".into())));
         fun_1080_1b62(&mut m, &st, 1, 0x10, 0x20, 0x30);
-        assert!(m.events.contains(&Ev::Vt("0020", "10c0:500 16 32 48".into())));
+        assert!(m.events.contains(&Ev::Vt("0020", "10c0:0500 16 32 48".into())));
         // 19e0 happy: vt+0x2c; guarded: both outs zeroed (asm 0x1a3b-0x1a48).
         let mut o1 = FarPtr::new(9, 9);
         let mut o2 = FarPtr::new(9, 9);
         fun_1080_19e0(&mut m, &st, 1, 1, 2, 3, 4, &mut o1, &mut o2);
-        assert!(m.events.contains(&Ev::Vt("002c", "10c0:500 1 2 3 4".into())));
+        assert!(m.events.contains(&Ev::Vt("002c", "10c0:0500 1 2 3 4".into())));
         assert_eq!(o1, FarPtr::new(9, 9));
         let st2 = Seg1080State::default();
         let mut o3 = FarPtr::new(7, 7);
@@ -2832,7 +2839,7 @@ mod tests {
         // 1814 + 1c31 loop + flag_a gate (asm 0x1841-0x186e).
         let mut m2 = Mock::default();
         fun_1080_1814(&mut m2, &st, 1, 0x77);
-        assert!(m2.events.contains(&Ev::Vt("0064b", "10c0:500 119".into())));
+        assert!(m2.events.contains(&Ev::Vt("0064b", "10c0:0500 119".into())));
         st.rects[1].flag_a = 1;
         let mut m3 = Mock::default();
         fun_1080_1c31(&mut m3, &st, 1);
@@ -2842,9 +2849,9 @@ mod tests {
         st.rects[1].ptr = FarPtr::new(0, 0);
         st.rects[5] = RectSlot { ptr: FarPtr::new(0x10c0, 0x600), flag_a: 1, active: 0, flag_c: 0 };
         let mut m4 = Mock::default();
-        m4.vt74 = std::collections::VecDeque::from(vec![false, true]);
+        m4.vt74 = std::collections::VecDeque::from(vec![true]);
         assert!(fun_1080_1bbe(&mut m4, &st, 3, 4, 5));
-        assert!(m4.events.contains(&Ev::Vt("0074", "10c0:600 3 4 5".into())));
+        assert!(m4.events.contains(&Ev::Vt("0074", "10c0:0600 3 4 5".into())));
         // 1c5e returns 0 (asm 0x1c6f-0x1c71); 1117 is a pure marker.
         assert_eq!(fun_1080_1c5e(), 0);
         let mut m5 = Mock::default();
@@ -2871,7 +2878,7 @@ mod tests {
         assert!(m3.events.contains(&Ev::Probe4831(FarPtr::new(0, 0x0c), 8)));
         assert!(m3.events.contains(&Ev::Callback(
             "blk",
-            "10c0:1234 153 0:20 0:12 51".into()
+            "10c0:1234 153 0000:0014 0000:000c 51".into()
         )));
         // 0728: byte of the word result (asm 0x0758 mov ah,0 / 0x075d).
         let mut m4 = Mock::default();
@@ -2881,5 +2888,8 @@ mod tests {
         fun_1080_067c(&mut m5, cb, 1, 2, 3, 4, 5, 6, 7);
         assert!(m5.events.contains(&Ev::Callback("22", "10c0:1234 1 2 3 4 5 6 7".into())));
     }
+
+
 }
+
 

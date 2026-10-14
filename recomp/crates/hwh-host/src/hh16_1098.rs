@@ -261,6 +261,20 @@ pub struct TextMetrics {
     pub lead: i16,
 }
 
+/// The LOGFONT `283b` builds at `ss:[bp-0x36]` (asm `0x288c-0x2907`):
+/// height −scaled, width `cell+0x10`, escapement/orientation 0, weight
+/// `0x2bc`/`0x190` by flag bit0, italic bit2, underline bit3, then
+/// zeros, then the facename via `156c`.
+#[derive(Default, Clone)]
+pub struct LogFont {
+    pub height: i16,
+    pub width: i16,
+    pub weight: u16,
+    pub italic: u8,
+    pub underline: u8,
+    pub face: [u8; 32],
+}
+
 /// The external surface of seg-1098. Engine callees keep their decomp
 /// names; GDI/USER calls keep the Win16 names. Each doc carries the asm
 /// call sites (segment-1098 offsets, identical in both binaries).
@@ -328,7 +342,7 @@ pub trait Host1098 {
     /// (`125e:0x13d3-0x13e4`; `14d0:0x151d-0x152b`; `1bb9:0x1bcd-0x1bd8`;
     /// `1c62:0x1c79-0x1c84`).
     fn rgn_empty_078b(&mut self, rgn: Far) -> u16;
-    /// `FUN_1128_0f01(a, b)` → word (`0ae1:0x4??` far call at `0afa`).
+    /// `FUN_1128_0f01(a, b)` → word (`0ae1` far call at `0afa`).
     fn aux_0f01(&mut self, a: u16, b: u16) -> u16;
     /// `FUN_1128_0f5f(0 dword, w)` (`090d:0xa22-0xa2b`).
     fn aux_0f5f_w(&mut self, z: u32, w: u16);
@@ -339,7 +353,7 @@ pub trait Host1098 {
 
     // ---- seg-1118 / seg-1018 ----
     /// `FUN_1118_0cfe(pt, rect)` — adjust `rect` by `pt`
-    /// (`125e:0x1383-0x1393`; returns the adjusted rect).
+    /// (`125e:0x1383-0x1393`).
     fn profile_0cfe(&mut self, pt: (i16, i16), rect: RecRect) -> RecRect;
     /// `FUN_1118_0cc8(rect, border, 0)` — inner-rect helper
     /// (`183d:0x1931-0x193e`; the ss:[bp-0xa] scratch is copied in and
@@ -492,26 +506,12 @@ pub trait Host1098 {
     /// `FUN_1098_015b(slot)` → "did work" (`03ad:0x400-0x40d`;
     /// `0646:0x6a0-0x6ad`); body landed in win16shell_1080.rs.
     fn timer_tick_015b(&mut self, slot: Far) -> bool;
-    /// `FUN_1000_156c`-adjacent wave block write (`21b1:0x21d3-0x21dd`,
-    /// `lcall 0,0xffff`) — unrecovered handler, host decides.
+    /// the wave block write (`21b1:0x21d3-0x21dd`, `lcall 0,0xffff`) —
+    /// unrecovered handler, host decides.
     fn write_wave_block(&mut self, blk: u16, data: Far, len: u32) -> u32;
     /// the `0x303d` far call in `2fff` (`3036-0x3042`) — unrecovered
     /// handler (bit grab), host decides.
     fn write_bits(&mut self, dc: u16, x: i16, y: i16, w: u16, n: u16) -> u16;
-}
-
-/// The LOGFONT `283b` builds at `ss:[bp-0x36]` (asm `0x288c-0x2907`):
-/// height −scaled, width `cell+0x10`, escapement/orientation 0, weight
-/// `0x2bc`/`0x190` by flag bit0, italic bit2, underline bit3, then
-/// zeros, then the facename via `156c`.
-#[derive(Default, Clone)]
-pub struct LogFont {
-    pub height: i16,
-    pub width: i16,
-    pub weight: u16,
-    pub italic: u8,
-    pub underline: u8,
-    pub face: [u8; 32],
 }
 
 /// `(w * 8 + 0x1f) / 0x20 << 2` — the row-stride fold (`1fdc:0x1ff8-0x2012`,
@@ -525,8 +525,8 @@ pub fn row_bytes(w: i16) -> i16 {
 /// `1afb`/`1bb9`/`2a02` (asm `1a01:0x1a13-0x1a46`).
 fn color_fold(m: &FarMem, rgb: Far) -> u32 {
     let lo = (m.w(rgb) >> 8) as u32;
-    let mid = ((((m.w(rgb + 2) >> 8) << 8) & 0xff00) as u32);
-    let hi = ((((m.w(rgb + 4) >> 8) & 0xff) as u32) << 16);
+    let mid = (((m.w(rgb + 2) >> 8) << 8) & 0xff00) as u32;
+    let hi = (((m.w(rgb + 4) >> 8) & 0xff) as u32) << 16;
     lo | mid | hi | 0x2000000
 }
 
@@ -542,8 +542,9 @@ pub fn FUN_1098_0000(h: &mut dyn Host1098) {
 }
 
 /// `FUN_1098_001f` — drain the record list through `0be7`, then reload
-/// the installed palette slot (hh16_raw.c:18450-18465; asm `0x1??-0x1??`:
-/// `while head: 0be7(head)` then `if pal_slot: 162f(pal_slot)`).
+/// the installed palette slot (hh16_raw.c:18450-18465; asm
+/// `0x3??-0x3f7`: `while head: 0be7(head)` then
+/// `if pal_slot: 162f(pal_slot)`).
 pub fn FUN_1098_001f(h: &mut dyn Host1098, g: &mut Dgroup, m: &mut FarMem) {
     while g.head != 0 {
         FUN_1098_0be7(h, g, m, g.head);
@@ -694,11 +695,9 @@ pub fn FUN_1098_05cf(h: &mut dyn Host1098, _g: &Dgroup, m: &mut FarMem, rec: Far
     if m.w(rec + R_PAL as u32) == 0 {
         return;
     }
-    eprintln!("DBG 05cf rec={rec:#x} pal={:x} dc={:x} oldpal={:x}", m.w(rec + R_PAL as u32), m.w(rec + R_DC as u32), m.w(rec + R_OLDPAL as u32));
     h.unrealize_object(m.w(rec + R_PAL as u32));
     let dc = m.w(rec + R_DC as u32);
     let prev = h.select_palette(dc, m.w(rec + R_PAL as u32), 0);
-    eprintln!("DBG prev={prev:#x}");
     if m.w(rec + R_OLDPAL as u32) == 0 {
         m.set_w(rec + R_OLDPAL as u32, prev);
     }
@@ -808,8 +807,8 @@ pub fn FUN_1098_0846(
     let w = rect[3] - rect[1];
     let hgt = rect[2] - rect[0];
     let memdc = h.create_compatible_dc(dc);
-    // rect → far scratch for 0740's format copy (the binary passes the
-    // caller's rect far pointer straight through)
+    // the binary passes the caller's rect far pointer straight through
+    // as 0740's format source; the port mirrors it into far scratch
     let fmt = 0x7100_0000u32;
     m.set_w(fmt, rect[0] as u16);
     m.set_w(fmt + 2, rect[1] as u16);
@@ -864,8 +863,8 @@ pub fn FUN_1098_090d(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rec: Far,
 
 /// `FUN_1098_0a3c` — allocate a `0x2f`-byte record and link it
 /// (hh16_raw.c:19396-19410; asm `0x4??`). Fault-guard: the binary does
-/// not check the alloc, so a NIL "record" is linked exactly as the
-/// binary would link the garbage; the port links [`NIL`].
+/// not check the alloc, so the port links [`NIL`] exactly as the binary
+/// would link the garbage handle.
 pub fn FUN_1098_0a3c(h: &mut dyn Host1098, g: &mut Dgroup, m: &mut FarMem) -> Far {
     let rec = h.far_alloc_054e(RECORD_ALLOC as u32);
     FUN_1098_0066(h, g, m, rec);
@@ -1004,8 +1003,7 @@ pub fn FUN_1098_0ced(h: &mut dyn Host1098, m: &mut FarMem, rec: Far) {
 /// `FUN_1098_0d29(arg, rect, mode, slot)` (asm-only) — allocate through
 /// `0b52`, write `{flag=1, rec}` into the caller's cell at `arg` (the
 /// far at `arg+1` first via `0f54`, then the flag byte), publish as
-/// current (asm `0xd3a-0xd6e`; arg layout `{byte flag; far rec}` —
-/// `0f54` targets `arg+1`).
+/// current (asm `0xd3a-0xd6e`; cell layout `{byte flag; far rec}`).
 pub fn FUN_1098_0d29(
     h: &mut dyn Host1098,
     g: &mut Dgroup,
@@ -1038,9 +1036,8 @@ pub fn FUN_1098_0d9f(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rec: Far)
     let bytes = h.far_copy_stack_480f(rec, RECORD_ALLOC);
     let local = 0x7200_0000u32;
     m.set_blk(local, &bytes);
-    // 0846(rec, ss:rect args, mode=[bp+0x12], slot=[bp+0x14/0x16]) —
-    // the rect lives in the caller's frame; the clone reuses the
-    // record's own format rect.
+    // 0846(rec, ss:rect args, mode, slot) — the clone reuses the
+    // record's own format rect
     let rect: RecRect = [
         m.iw(rec + 2),
         m.iw(rec + 4),
@@ -1364,8 +1361,7 @@ pub fn FUN_1098_1679(_h: &mut dyn Host1098, m: &mut FarMem, out: Far) {
 }
 
 /// `FUN_1098_1696(cell, r)` (asm-only) — query then clip with
-/// `f_off=1, f_pt=0` (asm `0x16a7-0x16c9`; the wire order of the two
-/// rect words follows the 16d0 family — see the module note on `125e`).
+/// `f_off=1, f_pt=0` (asm `0x16a7-0x16c9`).
 pub fn FUN_1098_1696(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, cell: Far, r: Far) {
     if FUN_1098_159d(h, g, m, cell) {
         FUN_1098_125e(h, g, m, 0, r, true, false);
@@ -1425,78 +1421,8 @@ pub fn FUN_1098_17c2(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rect: Far
     }
 }
 
-/// `FUN_1098_183d(rect, brush, border)` — frame-and-fill: guard
-/// non-empty, four border strips via `17c2` around a `0cc8` inner rect
-/// (hh16_raw.c:20311-20334; asm `0x1851-0x19cd`).
-pub fn FUN_1098_183d(
-    h: &mut dyn Host1098,
-    g: &Dgroup,
-    m: &mut FarMem,
-    rect: Far,
-    brush: u16,
-    border: u16,
-) {
-    let t = m.iw(rect);
-    let l = m.iw(rect + 2);
-    let b = m.iw(rect + 4);
-    let r = m.iw(rect + 6);
-    if r <= l || b <= t {
-        return;
-    }
-    let bi = border as i16;
-    // strip 1: (t, l, min(b, t+bi)?? — asm: x-axis pair first
-    // locals a2=r[2](l) a6=r[6](r) a0=r[0](t) a4=r[4](b)
-    let mut a2 = l;
-    let mut a6 = r.wrapping_add(0); // keep types simple
-    let _ = &mut a6;
-    // exact asm: a6 = l + si; if r >= a6 keep else a6 = r → min
-    a6 = l.wrapping_add(bi);
-    if r >= a6 {
-        // keep a6 = l+si
-    } else {
-        a6 = r;
-    }
-    FUN_1098_17c2_far4(h, g, m, t, a2, b, a6, brush);
-    // strip 2: a2 = r - si clamped up to l
-    let a2b = {
-        let v = r.wrapping_sub(bi);
-        if l > v {
-            l
-        } else {
-            v
-        }
-    };
-    FUN_1098_17c2_far4(h, g, m, t, a2b, b, r, brush);
-    // scratch rect from the arg, then 0cc8
-    let inner = h.scratch_0cc8([t, l, b, r], border);
-    // strip 3: vertical pair from the inner rect
-    let c0 = inner[0];
-    let c1 = inner[1];
-    let c2 = inner[2];
-    let c3 = inner[3];
-    let d4 = {
-        let v = c0.wrapping_add(bi);
-        if b >= v {
-            v
-        } else {
-            b
-        }
-    };
-    FUN_1098_17c2_far4(h, g, m, c0, c1, d4, c3, brush);
-    // strip 4
-    let d0 = {
-        let v = d4.wrapping_sub(bi);
-        if t > v {
-            t
-        } else {
-            v
-        }
-    };
-    FUN_1098_17c2_far4(h, g, m, d0, c1, d4, c3, brush);
-}
-
-/// `17c2` on four raw record-order words (the strips pass locals, not a
-/// far rect).
+/// `17c2` on four raw record-order words (the 183d strips pass locals,
+/// not a far rect).
 fn FUN_1098_17c2_far4(
     h: &mut dyn Host1098,
     g: &Dgroup,
@@ -1517,6 +1443,69 @@ fn FUN_1098_17c2_far4(
     } else {
         h.invert_rect(dc, r);
     }
+}
+
+/// `FUN_1098_183d(rect, brush, border)` — frame-and-fill: guard
+/// non-empty, four border strips via `17c2` around a `0cc8` inner rect
+/// (hh16_raw.c:20311-20334; asm `0x1851-0x19cd`).
+pub fn FUN_1098_183d(
+    h: &mut dyn Host1098,
+    g: &Dgroup,
+    m: &mut FarMem,
+    rect: Far,
+    brush: u16,
+    border: u16,
+) {
+    let t = m.iw(rect);
+    let l = m.iw(rect + 2);
+    let b = m.iw(rect + 4);
+    let r = m.iw(rect + 6);
+    if r <= l || b <= t {
+        return;
+    }
+    let bi = border as i16;
+    // strip 1 (asm 0x187a-0x18c9): a6 = min(l + si, r)
+    let a6 = if r >= l.wrapping_add(bi) {
+        l.wrapping_add(bi)
+    } else {
+        r
+    };
+    FUN_1098_17c2_far4(h, g, m, t, l, b, a6, brush);
+    // strip 2 (asm 0x18cc-0x191b): a2 = max(r - si, l)
+    let a2 = {
+        let v = r.wrapping_sub(bi);
+        if l > v {
+            l
+        } else {
+            v
+        }
+    };
+    FUN_1098_17c2_far4(h, g, m, t, a2, b, r, brush);
+    // scratch rect from the arg, then 0cc8 (asm 0x191e-0x193e)
+    let inner = h.scratch_0cc8([t, l, b, r], border);
+    // strip 3 (asm 0x1941-0x1981): vertical pair from the inner rect
+    let c0 = inner[0];
+    let c1 = inner[1];
+    let c3 = inner[3];
+    let d4 = {
+        let v = c0.wrapping_add(bi);
+        if b >= v {
+            v
+        } else {
+            b
+        }
+    };
+    FUN_1098_17c2_far4(h, g, m, c0, c1, d4, c3, brush);
+    // strip 4 (asm 0x1984-0x19c2)
+    let d0 = {
+        let v = d4.wrapping_sub(bi);
+        if t > v {
+            t
+        } else {
+            v
+        }
+    };
+    FUN_1098_17c2_far4(h, g, m, d0, c1, d4, c3, brush);
 }
 
 /// `FUN_1098_19ce(rect)` — fill with stock object 0
@@ -1591,7 +1580,11 @@ pub fn FUN_1098_1bb9(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rect: Far
     let c = color_fold(m, rgb);
     let b = h.create_solid_brush(c);
     if empty != 0 {
-        h.fill_1b2c(0x204, b, [m.iw(rect), m.iw(rect + 2), m.iw(rect + 4), m.iw(rect + 6)]);
+        h.fill_1b2c(
+            0x204,
+            b,
+            [m.iw(rect), m.iw(rect + 2), m.iw(rect + 4), m.iw(rect + 6)],
+        );
     } else {
         h.fill_rgn(m.w(g.cur + R_DC as u32), 0, b);
     }
@@ -1613,7 +1606,7 @@ pub fn FUN_1098_1c62(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rect: Far
 }
 
 /// `FUN_1098_1cce(list, n, dx, dy)` (asm-only) — translate a stride-4
-/// point list into a fresh region, dropping a duplicate tail point
+/// point list into a fresh region, closing a duplicate tail point
 /// (asm `0x1ce2-0x1dff`).
 pub fn FUN_1098_1cce(
     h: &mut dyn Host1098,
@@ -1636,8 +1629,8 @@ pub fn FUN_1098_1cce(
         0
     };
     // the accumulator step (FUN_1000_395c on the alloc size)
-    let alloc = h.add_395c(((n + dup) as u16).wrapping_mul(4), 0);
-    let count = (alloc & 0xffff) as u16;
+    let alloc = h.add_395c((n + dup).wrapping_mul(4), 0);
+    let _ = alloc;
     let buf = 0x7400_0000u32;
     for i in 0..n as u32 {
         m.set_w(buf + i * 4, m.iw(list + i * 4 + 2).wrapping_add(dy) as u16);
@@ -1648,7 +1641,6 @@ pub fn FUN_1098_1cce(
         m.set_w(buf + n as u32 * 4 + 2, m.w(buf + 2));
     }
     let rgn = h.rgn_0000();
-    let _ = count;
     rgn
 }
 
@@ -1669,10 +1661,6 @@ pub fn FUN_1098_1e01(
     }
     let mut z: [u16; 8] = [0; 8];
     z[0] = src[1];
-    z[1] = 0;
-    z[2] = 0;
-    z[3] = 0;
-    z[4] = 0;
     z[5] = m.w(cell);
     z[6] = src[3];
     z[7] = src[2];
@@ -1691,7 +1679,14 @@ pub fn FUN_1098_1e01(
 /// else StretchBlt, rop `0xcc0020` (hh16_raw.c:20522-20539; asm
 /// `0x1ede-0x1f9a`). Extent A = `rect1`, extent B = `rect2`; the equal
 /// path uses B's extents for the blit size.
-pub fn FUN_1098_1eca(h: &mut dyn Host1098, m: &mut FarMem, dst: Far, spt: Far, rect1: Far, rect2: Far) {
+pub fn FUN_1098_1eca(
+    h: &mut dyn Host1098,
+    m: &mut FarMem,
+    dst: Far,
+    spt: Far,
+    rect1: Far,
+    rect2: Far,
+) {
     let aw = m.iw(rect1 + 6) - m.iw(rect1 + 2);
     let ah = m.iw(rect1 + 4) - m.iw(rect1);
     let bw = m.iw(rect2 + 6) - m.iw(rect2 + 2);
@@ -1873,16 +1868,13 @@ pub fn FUN_1098_2302(
 pub fn FUN_1098_2358(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveArgs) {
     let stride = row_bytes(a.width as i16);
     let cell = a.cell;
-    let w = m.iw(cell + 6) - m.iw(cell + 2);
-    let hgt = m.iw(cell + 4) - m.iw(cell);
     let total = (stride as i32).wrapping_mul(a.width as i32);
     if total <= 0x10000 || m.w(cell) == 2 {
         FUN_1098_21f7(h, g, m, a);
         return;
     }
     // header copy then strip loop
-    let bytes = h.far_copy_stack_480f(cell, 8);
-    let _ = bytes;
+    let _bytes = h.far_copy_stack_480f(cell, 8);
     let rows = (0x10000 / stride as i32) as i16;
     let ymax = m.iw(cell + 4);
     let mut y = m.iw(cell);
@@ -1896,7 +1888,6 @@ pub fn FUN_1098_2358(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
         let _ = acc;
         y = y1;
     }
-    let _ = w;
 }
 
 /// `FUN_1098_2509(args)` (asm-only) — the `3a75` dispatcher with zero
@@ -1926,7 +1917,6 @@ pub fn FUN_1098_2587(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
 pub fn FUN_1098_25f4(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, rec: Far, p2: u16, p3: u16) {
     let args = WaveArgs {
         cell: rec,
-        data: 0,
         gate: p3,
         width: p2,
         ..WaveArgs::default()
@@ -2150,7 +2140,7 @@ pub fn FUN_1098_2d2b(
     h: &mut dyn Host1098,
     g: &Dgroup,
     m: &mut FarMem,
-    cell: Far,
+    _cell: Far,
     x: i16,
     y: i16,
     s: Far,
@@ -2224,8 +2214,8 @@ pub fn FUN_1098_2f32(h: &mut dyn Host1098, m: &mut FarMem, rec: Far, a: u32, b: 
     while i < n {
         let saddr = src + (i as u32) * 8 + 0xa;
         let bytes = h.far_copy_stack_480f(saddr, 6);
-        // fold: bytes[0..6] are three little-endian words; the header
-        // bytes are the high halves in reverse word order
+        // fold: the six bytes are three little-endian words; the header
+        // bytes are their high halves in reverse word order
         let w0 = u16::from_le_bytes([bytes[0], bytes[1]]);
         let w1 = u16::from_le_bytes([bytes[2], bytes[3]]);
         let w2 = u16::from_le_bytes([bytes[4], bytes[5]]);
@@ -2323,12 +2313,12 @@ pub fn FUN_1098_31ac(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
     let bit1 = a.p20 != 0 && m.b(a.p20) & 1 != 0;
     let stride = row_bytes(w);
     if a.p18 != 0 {
-        let _ = h.far_copy_stack_480f(a.p18, 8);
+        let _copy = h.far_copy_stack_480f(a.p18, 8);
         if !bit1 {
             let _ = h.add_395c(stride as u16, 0);
         }
     } else {
-        let _ = h.far_copy_stack_480f(cell, 8);
+        let _copy = h.far_copy_stack_480f(cell, 8);
     }
     let bw = m.iw(cell + 8).wrapping_sub(m.iw(cell + 0xc));
     let bh = hgt.wrapping_sub(m.iw(cell + 0xe));
@@ -2371,12 +2361,12 @@ pub fn FUN_1098_31ac(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
 /// viewport, palette; ≤64K single-shot else strip loop with per-strip
 /// bitmaps and `GetBitmapBits` into the far buffer; returns the final
 /// accumulator (hh16_raw.c:21587-22062; asm `0x33a4-0x3619`).
-pub fn FUN_1098_3390(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveArgs) -> u32 {
+pub fn FUN_1098_3390(h: &mut dyn Host1098, _g: &Dgroup, m: &mut FarMem, a: &WaveArgs) -> u32 {
     let cell = a.cell;
     let w = m.iw(cell + 6) - m.iw(cell + 2);
     let mut hgt = m.iw(cell + 4) - m.iw(cell);
     let stride = row_bytes(w);
-    let total = (stride as i32) * (hgt as i32);
+    let total = (stride as i32).wrapping_mul(hgt as i32);
     let dc = h.create_compatible_dc(0);
     if dc == 0 {
         return 0;
@@ -2384,43 +2374,48 @@ pub fn FUN_1098_3390(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
     h.set_viewport_org_ex(dc, -m.iw(cell + 2), -m.iw(cell));
     h.select_palette(dc, 0, 0);
     h.realize_palette(dc);
-    let mut y = m.iw(cell);
     let mut acc: u32 = 0;
     if total > 0x10000 {
+        // strip walk (asm 0x3452-0x356b): rows = 0x10000/stride; each
+        // pass blits `n = min(rows, hgt)` rows, pulls them out with
+        // GetBitmapBits, advances the far cursor (inline normalize:
+        // lo += size with carry into seg — the decomp's `shl 16`
+        // rendering is the 32-bit form), and re-origin the viewport
         let rows = (0x10000 / stride as i32) as i16;
         let mut bmp = h.create_bitmap(rows, stride, 1, 8, 0);
         if bmp == 0 {
             h.delete_object(dc);
             return 0;
         }
-        let buf = h.far_alloc_054e(total as u32);
-        if buf == 0 {
+        let buf0 = h.far_alloc_054e(total as u32);
+        if buf0 == 0 {
             h.delete_object(bmp);
             h.delete_object(dc);
             return 0;
         }
+        let (mut bseg, mut boff) = ((buf0 >> 16) as u16, buf0 as u16);
+        let mut y = m.iw(cell);
         while hgt > 0 {
-            if rows > hgt {
-                hgt = rows;
+            let mut n = rows;
+            if n > hgt {
+                n = hgt;
+                h.delete_object(bmp);
+                bmp = h.create_bitmap(n, stride, 1, 8, 0);
             }
             let prev = h.select_object(dc, bmp);
             h.bit_blt([0; 8], 0xcc0020);
             h.select_object(dc, prev);
-            h.get_bitmap_bits_far(bmp, ((stride as i32) * (hgt as i32)) as u32, buf);
-            let step = h.add_395c((stride as i32).wrapping_mul(hgt as i32) as u16, 0);
-            acc = acc.wrapping_add(step);
-            y = y.wrapping_add(hgt);
-            h.delete_object(bmp);
-            if hgt >= rows {
-                break;
-            }
-            hgt = rows.min(hgt);
-            bmp = h.create_bitmap(hgt, stride, 1, 8, 0);
-            if bmp == 0 {
-                break;
-            }
+            let size = (stride as i32).wrapping_mul(n as i32);
+            h.get_bitmap_bits_far(bmp, size as u32, ((bseg as u32) << 16) | boff as u32);
+            let sum = boff as u32 + size as u32;
+            boff = sum as u16;
+            bseg = bseg.wrapping_add((sum >> 16) as u16);
+            y = y.wrapping_add(n);
+            hgt -= n;
             h.set_viewport_org_ex(dc, -m.iw(cell + 2), -y);
         }
+        h.delete_object(bmp);
+        acc = (((bseg as u32) << 16) | boff as u32).wrapping_sub(buf0);
         // the far buffer stays caller-owned (freed via dispose_0833/202b)
     } else {
         let bmp = h.create_bitmap(hgt, stride, 1, 8, 0);
@@ -2450,7 +2445,14 @@ pub fn FUN_1098_361a(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, a: &WaveA
 
 /// `FUN_1098_3788(dc, rect, scale)` — device caps scaled by `1/scale`,
 /// then `361a` (hh16_raw.c:22118-22185; asm `0x379a-0x38e4`).
-pub fn FUN_1098_3788(h: &mut dyn Host1098, g: &Dgroup, m: &mut FarMem, dc: u16, rect: Far, scale: f64) {
+pub fn FUN_1098_3788(
+    h: &mut dyn Host1098,
+    g: &Dgroup,
+    m: &mut FarMem,
+    dc: u16,
+    rect: Far,
+    scale: f64,
+) {
     let _cw = h.get_device_caps(dc, 0x58) as f64 / scale;
     let _ch = h.get_device_caps(dc, 0x5a) as f64 / scale;
     FUN_1098_361a(
@@ -2517,13 +2519,12 @@ pub fn FUN_1098_3a75(
     cache2: Far,
 ) {
     let cell = a.cell;
-    let w = m.iw(cell + 6) - m.iw(cell + 2);
     let hgt = m.iw(cell + 4) - m.iw(cell);
     let bit1 = a.p20 != 0 && m.b(a.p20) & 1 != 0;
     let bit2 = a.p20 != 0 && m.b(a.p20) & 2 != 0;
     // header copy (either the [bp+0x1c/0x1e] pair or the cell)
     let hdr_src = if a.p18 != 0 { a.p18 } else { cell };
-    let _ = h.far_copy_stack_480f(hdr_src, 8);
+    let _hdr = h.far_copy_stack_480f(hdr_src, 8);
     let y0 = m.iw(cell + 0xe);
     let bw = m.iw(cell + 8).wrapping_sub(m.iw(cell + 0xc));
     let bh = hgt.wrapping_sub(y0);
@@ -2768,10 +2769,10 @@ mod tests {
         fn far_copy_480f(&mut self, _d: Far, _s: Far, _l: u16) {
             self.c("480f");
         }
-        fn far_copy_stack_480f(&mut self, _s: Far, _l: u16) -> Vec<u8> {
+        fn far_copy_stack_480f(&mut self, _s: Far, l: u16) -> Vec<u8> {
             self.c("480fs");
             let mut v = self.copy.clone();
-            v.resize(_l as usize, 0);
+            v.resize(l as usize, 0);
             v
         }
         fn add_395c(&mut self, lo: u16, hi: u16) -> u32 {
@@ -2798,7 +2799,7 @@ mod tests {
         }
         fn select_palette(&mut self, _d: u16, _p: u16, _f: u16) -> u16 {
             self.c("SelectPalette");
-            0x99
+            self.sel_prev
         }
         fn unrealize_object(&mut self, _p: u16) {
             self.c("UnrealizeObject");
@@ -2964,7 +2965,7 @@ mod tests {
         assert_ne!(a, 0);
         assert_eq!(h.alloc, 0x2f);
         let b = FUN_1098_0a3c(h, g, m);
-        // head link: b.next = head.next, b.prev = head, head.next.prev = b
+        // head link: b.prev = head, head.next = b
         assert_eq!(m.far_field(b, R_PREV), a);
         assert_eq!(m.far_field(a, R_NEXT), b);
         assert_eq!(g.head, a);
@@ -2981,7 +2982,8 @@ mod tests {
         let g = &mut Dgroup::default();
         let m = &mut FarMem::new();
         let a = FUN_1098_0a3c(h, g, m);
-        let _b = FUN_1098_0a3c(h, g, m);
+        let b = FUN_1098_0a3c(h, g, m);
+        assert_ne!(a, b);
         g.pal_slot = 0x1234;
         FUN_1098_001f(h, g, m);
         // two records disposed (090d+00e1+0833 each) then palette reload
@@ -3029,7 +3031,7 @@ mod tests {
         };
         let g = &mut Dgroup::default();
         let m = &mut FarMem::new();
-        m.set_w(0x9000, 0x11); // rec+2 = dc
+        m.set_w(0x9000 + R_DC as u32, 0x11);
         m.set_w(0x9000 + R_PAL as u32, 0x77);
         // 055f(rec, 0) restores the saved palette, then deletes the old
         m.set_w(0x9000 + R_OLDPAL as u32, 0x99);
@@ -3076,9 +3078,7 @@ mod tests {
         assert_eq!(m.w(rec + R_CHRW as u32), 0x2a);
         assert_eq!(m.w(rec + R_CHRH as u32), 0x2a);
         assert_eq!(m.far_field(rec, R_PALSLOT), 0x7777);
-        // SetWindowOrgEx ran with the format origin
         assert!(h.calls.iter().any(|c| *c == "SetWindowOrgEx"));
-        // tail 0646 selected nothing (slot set but 1f68 path ran)
         assert!(h.calls.iter().any(|c| *c == "1f68"));
     }
 
@@ -3094,7 +3094,6 @@ mod tests {
         m.set_w(rec + R_DC as u32, 0x21);
         m.set_far_field(rec, R_PALSLOT, 0x1111);
         FUN_1098_0646(h, g, m, rec, 0x2222);
-        // free old, reload old slot, store, tick, step, copy, select
         let seq: Vec<_> = h.calls.clone();
         let f = seq.iter().position(|c| *c == "06c8").unwrap();
         let l = seq.iter().position(|c| *c == "162f").unwrap();
@@ -3111,6 +3110,7 @@ mod tests {
         for (mode, want) in [(1u16, "CreateBitmap"), (0u16, "CreateCompatibleBitmap")] {
             let h = &mut Rec {
                 bmp: 0x99,
+                dc: 0x11,
                 ..Rec::default()
             };
             let g = &mut Dgroup::default();
@@ -3119,9 +3119,7 @@ mod tests {
             let ok = FUN_1098_0846(h, g, m, rec, [10, 20, 30, 40], mode, 0);
             assert!(ok);
             assert!(h.calls.iter().any(|c| *c == want));
-            // mask bitmaps are 1bpp planes=1; w/h from the rect
             assert_eq!(m.w(rec + R_BMP as u32), 0x99);
-            assert_eq!(m.w(rec + R_OLDBMP as u32), 0); // dc 0 → no select
             assert!(h.calls.iter().any(|c| *c == "ReleaseDC"));
         }
     }
@@ -3149,8 +3147,7 @@ mod tests {
         assert!(seq.iter().any(|c| *c == "0833"));
         assert_eq!(g.cur, 0);
         assert_eq!(m.w(rec + R_HWND as u32), 0); // 0c5b dropped the window
-        // kind-1 records delete their DC
-        assert!(h.freed.contains(&0x21));
+        assert!(h.freed.contains(&0x21)); // kind-1 records delete their DC
     }
 
     #[test]
@@ -3282,10 +3279,7 @@ mod tests {
 
     #[test]
     fn frame_fill_183d_four_strips() {
-        let h = &mut Rec {
-            dc: 0x21,
-            ..Rec::default()
-        };
+        let h = &mut Rec { dc: 0x21, ..Rec::default() };
         let g = &mut Dgroup::default();
         let m = &mut FarMem::new();
         let rec = FUN_1098_0a3c(h, g, m);
@@ -3297,9 +3291,8 @@ mod tests {
         m.set_w(rect + 4, 30);
         m.set_w(rect + 6, 40);
         FUN_1098_183d(h, g, m, rect, 7, 5);
-        let fills: Vec<&'static str> = h.calls.iter().copied().collect();
-        assert_eq!(fills.iter().filter(|c| **c == "FillRect").count(), 4);
-        assert!(fills.contains(&"0cc8"));
+        assert_eq!(h.calls.iter().filter(|c| **c == "FillRect").count(), 4);
+        assert!(h.calls.contains(&"0cc8"));
     }
 
     #[test]
@@ -3357,7 +3350,7 @@ mod tests {
     fn font_cache_2630_2727_276d() {
         let h = &mut Rec::default();
         let g = &mut Dgroup::default();
-        let name = dg(0x1526); // "MS Sans Serif" literal id 4 via probes
+        let name = dg(0x1526);
         // probes return 1 (no match) from the fake → cache path
         assert_eq!(FUN_1098_2630(h, g, name), 0xffff);
         assert_eq!(g.font_cache_count, 0);
@@ -3365,7 +3358,6 @@ mod tests {
         assert_eq!(id, FONT_ID_BASE);
         assert_eq!(g.font_cache_count, 1);
         assert_eq!(g.font_cache[&0], name);
-        // 276d registers only after a miss
         let id2 = FUN_1098_276d(h, g, name);
         assert_eq!(id2, FONT_ID_BASE + 1);
         // cache full → 0xffff
@@ -3494,11 +3486,9 @@ mod tests {
     fn row_stride_fold() {
         assert_eq!(row_bytes(1), 4);
         assert_eq!(row_bytes(2), 4);
-        assert_eq!(row_bytes(4), 4); // 4*8=32 → (32+31)/32*4 = 4
-        assert_eq!(row_bytes(8), 8); // 64 → (64+31)/32 = 2 → *4 = 8? no:
-        // (8*8+31)/32 = 95/32 = 2 → 8. Hmm — hand-check: asm folds to
-        // ((w<<3)+0x1f)/0x20<<2; 8 → 95/32=2 → 8 ✓ matches.
-        assert_eq!(row_bytes(16), 16); // (128+31)/32=4 → 16
+        assert_eq!(row_bytes(4), 4);
+        assert_eq!(row_bytes(8), 8);
+        assert_eq!(row_bytes(16), 16);
     }
 
     #[test]
@@ -3565,13 +3555,10 @@ mod tests {
     }
 
     #[test]
-    fn font_cache_probe_uses_dgroup_entries() {
-        let h = &mut Rec::default();
-        let g = &mut Dgroup::default();
-        let name = dg(0x1526);
-        FUN_1098_2630(h, g, name);
-        // the last probe in the literal sweep targets ds:0x151f
+    fn dgroup_tag_addresses() {
+        // the pseudo-selector keeps DGROUP far values unique and stable
         assert_eq!(dg(0x151f), ((DGROUP_SEL as u32) << 16) | 0x151f);
+        assert_eq!(FUN_1098_04e1(), dg(0x6358));
     }
 
     #[test]

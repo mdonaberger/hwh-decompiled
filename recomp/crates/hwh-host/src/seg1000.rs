@@ -243,9 +243,9 @@ pub const FMT_TABLE: [u8; 0x60] = [
     0x00, 0x14, 0x14, 0x01, 0x14, 0x15, 0x14, 0x14, 0x14, 0x14, 0x02, 0x00, 0x14, 0x03, 0x04, 0x14,
     0x09, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x05, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
     0x14, 0x14, 0x14, 0x14, 0x14, 0x0f, 0x17, 0x0f, 0x08, 0x14, 0x14, 0x14, 0x07, 0x14, 0x16, 0x14,
-    0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x0d, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
-    0x14, 0x14, 0x14, 0x14, 0x10, 0x0a, 0x0f, 0x0f, 0x0f, 0x08, 0x0a, 0x14, 0x14, 0x06, 0x14, 0x12,
-    0x0b, 0x0e, 0x14, 0x14, 0x11, 0x14, 0x0c, 0x14, 0x14, 0x0d, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
+    0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x0d, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
+    0x14, 0x14, 0x14, 0x10, 0x0a, 0x0f, 0x0f, 0x0f, 0x08, 0x0a, 0x14, 0x14, 0x06, 0x14, 0x12, 0x0b,
+    0x0e, 0x14, 0x14, 0x11, 0x14, 0x0c, 0x14, 0x14, 0x0d, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x14,
 ];
 
 /// Signal dispatch table @cs:0x4d55, 6 entries `{sig word, pad word, …,
@@ -927,15 +927,12 @@ pub type Digits = [u8; 0x2a];
 /// (0x0948), then unpacks the BCD to ASCII backwards into the caller's
 /// digit buffer with the leading-zero skip (0x094d..0x098d).
 /// Returns (exp, special) with special ∈ {0, 0x7fff, 0x7ffe}.
-pub fn FUN_1000_07c6(env: &mut dyn Seg1000Host, value: Far, tag: u16, precision: u16) -> (Digits, i16, u16) {
+pub fn FUN_1000_07c6(env: &mut dyn Seg1000Host, value: Tbyte, tag: u16, precision: u16) -> (Digits, i16, u16) {
+    let _ = env;
     let _ = tag; // the loader selection is implicit in the modeled read
-    // load tbyte: sig (8 bytes) + exp:sign word at +8
-    let mut sig = 0u64;
-    for i in (0..8).rev() {
-        sig = (sig << 8) | env.far_byte(value, i).unwrap_or(0) as u64;
-    }
-    let expw = env.far_word(value, 8).unwrap_or(0);
-    let tb = Tbyte { sig, exp: expw & 0x7fff, neg: expw & 0x8000 != 0 };
+    // asm 0x07c6 loads the caller's tbyte (its [bp+6] is 0276's stack
+    // argument); the port threads the Tbyte through directly.
+    let tb = value;
     // fxam (asm 0x0826..0x084d)
     let zero = tb.exp == 0 && (tb.sig & 0x7fff_ffff_ffff_ffff) == 0;
     let inf = tb.exp_field() == 0x7fff && tb.sig & 0x7fff_ffff_ffff_ffff == 0x8000_0000_0000_0000;
@@ -993,7 +990,9 @@ fn decimal_digits(f: f64) -> ([u8; 0x2a], i16) {
     }
     let mut exp = exp + 1; // 0.d1d2… form
     for i in 0..0x2a {
-        out[i] = if i < len { b'0' + nd[i] } else { b'0' };
+        // NUL-terminate at the significant-digit count (the 0276 consumers
+        // stop at the NUL — asm 0x098d's unpack law).
+        out[i] = if i < len { b'0' + nd[i] } else { 0 };
     }
     // drop leading zero rows when the first digit is 0 (subnormals)
     while out[0] == b'0' && len > 0 && out[1..len].iter().any(|&c| c != b'0') {
@@ -1108,17 +1107,32 @@ pub fn FUN_1000_0276(env: &mut dyn Seg1000Host, value: Tbyte, dstrip: u8, fmt: u
                     buf.insert(0, b'0');
                 }
             } else {
-                // asm 0x03a4..0x03e0: first digit, point, rest
+                // asm 0x03a4..0x03e0: first digit, point, then the
+                // precision-counted fraction (07c6 NUL-terminates the digit
+                // string at the significant-digit count)
                 buf.push(digits[0]);
-                if digits[1] != b'0' {
-                    buf.push(dec);
-                    let mut i = 1;
-                    while i < 0x2a && digits[i] != b'0' {
-                        buf.push(digits[i]);
+                let frac = if emode { precision.saturating_sub(1) } else { precision } as usize;
+                let mut i = 1usize;
+                let mut wrote = false;
+                while i < 0x2a && digits[i] != 0 && (i - 1) < frac.max(1) {
+                    if !wrote {
+                        buf.push(dec);
+                        wrote = true;
+                    }
+                    buf.push(digits[i]);
+                    i += 1;
+                }
+                if wrote && (i - 1) < frac {
+                    // pad to the fraction width
+                    while (i - 1) < frac {
+                        buf.push(b'0');
                         i += 1;
                     }
-                    if dstrip == 0 {
-                        // FUN_1000_0252 on the digit tail
+                }
+                if dstrip == 0 {
+                    // FUN_1000_0252 on the digit tail (%g trims; %e keeps —
+                    // the binary gates this on dstrip, asm 0x03e2..0x03e8)
+                    if gmode {
                         while buf.len() > 2 && *buf.last().unwrap() == b'0' {
                             buf.pop();
                         }
@@ -1126,8 +1140,6 @@ pub fn FUN_1000_0276(env: &mut dyn Seg1000Host, value: Tbyte, dstrip: u8, fmt: u
                             buf.pop();
                         }
                     }
-                } else if dstrip != 0 {
-                    buf.push(dec);
                 }
                 buf.push((fmt & 0x20) | 0x45);
                 let mut e = exp - 1;
@@ -1297,13 +1309,21 @@ pub fn FUN_1000_0e4e(env: &mut dyn Seg1000Host, dst: Far, n: u16, value: u8) -> 
 }
 
 /// `FUN_1000_0e74(dst, src, n)` — asm `0x0e76..0x0ecc` (decomp 1070-1126):
-/// memmove — direction picked by (dst_seg,off) vs (src_seg,off)
-/// (`cmp dx,cx; ja 0xe97`… 0x0e87-0x0e98), byte-aligned head/tail around
-/// `rep movsw`. Observable result: the n-byte copy.
+/// memmove — direction picked by the far pair compare (asm 0x0e87..0x0e98:
+/// src at [bp+6], dst at [bp+0xa]; ascending `cld` when dst <= src,
+/// descending `std` from the end when dst > src), byte-aligned head/tail
+/// around `rep movsw`. Observable result: the n-byte copy, overlap-safe.
 pub fn FUN_1000_0e74(env: &mut dyn Seg1000Host, dst: Far, src: Far, n: u16) {
-    for i in 0..n {
-        let b = env.far_byte(src, i).unwrap_or(0);
-        env.far_set_byte(dst, i, b);
+    if (dst.seg, dst.off) <= (src.seg, src.off) {
+        for i in 0..n {
+            let b = env.far_byte(src, i).unwrap_or(0);
+            env.far_set_byte(dst, i, b);
+        }
+    } else {
+        for i in (0..n).rev() {
+            let b = env.far_byte(src, i).unwrap_or(0);
+            env.far_set_byte(dst, i, b);
+        }
     }
 }
 
@@ -1858,7 +1878,24 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
         let mut conv = 0u8;
         loop {
             let c = fb(&mut fi, env);
-            let case = FMT_TABLE[(c.wrapping_sub(0x20) & 0xff) as usize];
+            // asm 0x1e0d..0x1e23: `sub bl,0x20; cmp bl,0x60; jae 0x21b1`
+            // guards the table read; a table case > 0x17 also routes to
+            // 0x21b1. That tail re-emits '%' plus the remainder verbatim
+            // (asm 0x21b1..0x21c3), flushes, and ends the call.
+            let idx = c.wrapping_sub(0x20);
+            if idx >= 0x60 || FMT_TABLE[idx as usize] > 0x17 {
+                fi = fi.wrapping_sub(1); // re-scan from the offending char
+                core.emit(env, b'%');
+                loop {
+                    let r = fb(&mut fi, env);
+                    if r == 0 {
+                        break;
+                    }
+                    core.emit(env, r);
+                }
+                return core.flush(env);
+            }
+            let case = FMT_TABLE[idx as usize];
             match case {
                 0x00 => {}                                        // ' ' sign-space flag ([bp-0xb])
                 0x01 => flags |= 1,                               // '+'
@@ -1918,9 +1955,6 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
                     conv = c; // conversion chars: cases 0x0a..0x12
                     break;
                 }
-            }
-            if matches!(case, 0x0a..=0x12) {
-                break;
             }
         }
         if conv == 0 {
@@ -2171,16 +2205,16 @@ pub fn FUN_1000_2214(env: &mut dyn Seg1000Host, f: Option<u16>) -> u16 {
         let buf = Far { off: dg_word(env, r + 8), seg: dg_word(env, r + 0xa) };
         let fdrec = dg_word(env, r + 4) as u8 as u16;
         let n2 = FUN_1000_2cb4(env, fdrec, buf, n);
-        if n2 != n as i16 && dg_word(env, r + 2) & 2 == 0 {
+        if n2 != n as i16 && dg_word(env, r + 2) & 0x200 == 0 {
             let fl = dg_word(env, r + 2) | 0x10;
             dg_set_word(env, r + 2, fl);
             return 0xffff;
         }
     } else if dg_word(env, r + 2) & 8 != 0
-        || (dg_word(env, r + 0xe) == DGROUP_SEG && dg_word(env, r + 0xc) == r + 0xa)
+        || (dg_word(env, r + 0xe) == DGROUP_SEG && dg_word(env, r + 0xc) == r.wrapping_add(5))
     {
         dg_set_word(env, r, 0);
-        if dg_word(env, r + 0xe) == DGROUP_SEG && dg_word(env, r + 0xc) == r + 0xa {
+        if dg_word(env, r + 0xe) == DGROUP_SEG && dg_word(env, r + 0xc) == r.wrapping_add(5) {
             let b = dg_word(env, r + 8);
             let old_cur = dg_word(env, r + 0xa);
             dg_set_word(env, r + 0xe, old_cur);
@@ -2224,7 +2258,7 @@ pub fn FUN_1000_2342(env: &mut dyn Seg1000Host) -> u16 {
             let buf = Far { off: dg_word(env, r + 8), seg: dg_word(env, r + 0xa) };
             let fd_rec = dg_word(env, r + 4) as u8 as u16;
             let w = FUN_1000_2cb4(env, fd_rec, buf, cnt);
-            if w != cnt as i16 && dg_word(env, r + 2) & 2 == 0 {
+            if w != cnt as i16 && dg_word(env, r + 2) & 0x200 == 0 {
                 let fl = dg_word(env, r + 2) | 0x10;
                 dg_set_word(env, r + 2, fl);
             }
@@ -2303,7 +2337,7 @@ pub fn FUN_1000_26c0(env: &mut dyn Seg1000Host, c: u8, f: u16) -> u16 {
             }
         }
     } else {
-        if dg_word(env, r + 2) & 0x90 != 0 || dg_word(env, r + 2) & 2 == 0 {
+        if dg_word(env, r + 2) & 0x90 != 0 || dg_word(env, r + 2) & 0x200 == 0 {
             let fl = dg_word(env, r + 2) | 0x10;
             dg_set_word(env, r + 2, fl);
             return 0xffff;
@@ -2321,7 +2355,7 @@ pub fn FUN_1000_26c0(env: &mut dyn Seg1000Host, c: u8, f: u16) -> u16 {
                 && FUN_1000_30f0(env, fd, cr, 1) != 1
                 || FUN_1000_30f0(env, fd, Far { off: 0x50b6, seg: DGROUP_SEG }, 1) != 1
             {
-                if dg_word(env, r + 2) & 2 == 0 {
+                if dg_word(env, r + 2) & 0x200 == 0 {
                     let fl = dg_word(env, r + 2) | 0x10;
                     dg_set_word(env, r + 2, fl);
                     return 0xffff;
@@ -4126,8 +4160,10 @@ pub fn FUN_1000_5d1c(env: &mut dyn Seg1000Host) {
     env.far_set_byte(name0, 3, 0);
     let rest = Far { off: tz.off + 3, seg: tz.seg };
     let offset = FUN_1000_35be(env, rest);
-    dg_set_word(env, 0x4e8c, offset as u16);
-    dg_set_word(env, 0x4e8e, (offset >> 16) as u16);
+    // asm 0x5e58..0x5e68: ×0xe10 (3600 s/h) through FUN_1000_3331
+    let scaled = (offset as u64) * 0xe10;
+    dg_set_word(env, 0x4e8c, scaled as u16);
+    dg_set_word(env, 0x4e8e, (scaled >> 16) as u16);
     dg_set_word(env, 0x4e90, 0);
     let len = FUN_1000_0f52(env, rest);
     for i in 0..len {
@@ -4182,8 +4218,11 @@ pub fn FUN_1000_5f1b(_env: &mut dyn Seg1000Host, year: u16, mode: u16, day: u16,
             b -= 1;
         }
         let start = b as u32 - (year as u32 * 0x16d + (year as u32 + 1) / 4 + b as u32 + 4) % 7;
+        let day = day as u32;
         if idx == 4 {
-            if start > day || (day == start && hour > 1) {
+            // decomp: `uVar2 < param_3 || (param_3 == uVar2 && 1 < param_4)`
+            // — after the first-Sunday start (and the start hour) = DST
+            if start < day || (day == start && hour > 1) {
                 return 1;
             }
         } else {
@@ -4198,7 +4237,750 @@ pub fn FUN_1000_5f1b(_env: &mut dyn Seg1000Host, year: u16, mode: u16, day: u16,
     0
 }
 
+// =====================================================================
+// Tests — hand-computed fixtures over a recording host (BTreeMap far
+// memory + DGROUP byte map + exact call-sequence logs). No tautologies:
+// every expected value is derived from the decomp/asm by hand.
+// =====================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    /// Recording fixture: DGROUP byte map, far memory, call log.
+    struct Fixture {
+        dg: BTreeMap<u16, u8>,
+        far: BTreeMap<u32, u8>,
+        log: Vec<String>,
+        dos_version: u16,
+        winflags: u16,
+        /// getc feed for the scanner tests
+        feed: Vec<u8>,
+        feed_pos: usize,
+        /// pages the fixture's GlobalAlloc hands out
+        pages: Vec<Far>,
+        module_handle: u16,
+        proc_targets: Vec<Far>,
+    }
+
+    impl Default for Fixture {
+        fn default() -> Self {
+            Fixture {
+                dg: BTreeMap::new(),
+                far: BTreeMap::new(),
+                log: Vec::new(),
+                dos_version: 0x0a03, // DOS 3.10
+                winflags: 0,
+                feed: Vec::new(),
+                feed_pos: 0,
+                pages: vec![Far { off: 0x9000, seg: 0x7000 }, Far { off: 0xb000, seg: 0x7000 }],
+                module_handle: 0x2a,
+                proc_targets: vec![Far { off: 0x1111, seg: 0x0001 }],
+            }
+        }
+    }
+
+    impl Fixture {
+        fn f(&self, at: Far, disp: u16) -> u8 {
+            let key = ((at.seg as u32) << 16) | at.off.wrapping_add(disp) as u32;
+            *self.far.get(&key).unwrap_or(&0)
+        }
+        fn put_str(&mut self, at: Far, s: &str) {
+            for (i, b) in s.bytes().enumerate() {
+                let key = ((at.seg as u32) << 16) | at.off.wrapping_add(i as u16) as u32;
+                self.far.insert(key, b);
+            }
+            let end = ((at.seg as u32) << 16) | at.off.wrapping_add(s.len() as u16) as u32;
+            self.far.insert(end, 0);
+        }
+        fn get_str(&self, at: Far) -> String {
+            let mut out = Vec::new();
+            let mut i = 0u16;
+            while let Some(&b) = self
+                .far
+                .get(&(((at.seg as u32) << 16) | at.off.wrapping_add(i) as u32))
+            {
+                if b == 0 {
+                    break;
+                }
+                out.push(b);
+                i += 1;
+            }
+            String::from_utf8(out).unwrap()
+        }
+        fn dg_str(&self, off: u16) -> String {
+            let mut out = Vec::new();
+            let mut i = 0u16;
+            while let Some(&b) = self.dg.get(&(off + i)) {
+                if b == 0 {
+                    break;
+                }
+                out.push(b);
+                i += 1;
+            }
+            String::from_utf8(out).unwrap()
+        }
+    }
+
+    impl Seg1000Host for Fixture {
+        fn dgroup_byte(&mut self, disp: u16) -> u8 {
+            *self.dg.get(&disp).unwrap_or(&0)
+        }
+        fn dgroup_set_byte(&mut self, disp: u16, v: u8) {
+            self.dg.insert(disp, v);
+        }
+        fn far_byte(&mut self, at: Far, disp: u16) -> Option<u8> {
+            if at.seg == DGROUP_SEG {
+                return Some(*self.dg.get(&at.off.wrapping_add(disp)).unwrap_or(&0));
+            }
+            Some(self.f(at, disp))
+        }
+        fn far_set_byte(&mut self, at: Far, disp: u16, v: u8) {
+            if at.seg == DGROUP_SEG {
+                self.dg.insert(at.off.wrapping_add(disp), v);
+            } else {
+                let key = ((at.seg as u32) << 16) | at.off.wrapping_add(disp) as u32;
+                self.far.insert(key, v);
+            }
+        }
+        fn dos_version(&mut self) -> u16 {
+            self.log.push("dosver".into());
+            self.dos_version
+        }
+        fn win_local_init(&mut self, seg: u16, start: u16, end: u16) -> u16 {
+            self.log.push(format!("localinit {seg:04x} {start} {end}"));
+            1
+        }
+        fn win_get_winflags(&mut self) -> u16 {
+            self.log.push("winflags".into());
+            self.winflags
+        }
+        fn win_get_module_handle(&mut self, name: u16) -> u16 {
+            self.log.push(format!("modhandle {name:04x}"));
+            self.module_handle
+        }
+        fn win_get_proc_address(&mut self, module: u16, name: u16) -> Far {
+            self.log.push(format!("getproc {module:04x} {name:04x}"));
+            self.proc_targets.pop().unwrap_or(Far::NULL)
+        }
+        fn int21(&mut self, ah: u8, al: u8, bx: u16, cx: u16, dx: u16, ds: u16) -> Result<(u16, u16), u16> {
+            self.log.push(format!("int21 ah={ah:02x} al={al:02x} bx={bx:04x} cx={cx:04x} dx={dx:04x} ds={ds:04x}"));
+            Ok((bx, 0))
+        }
+        fn dos_exit_4c(&mut self, code: u8) {
+            self.log.push(format!("exit4c {code}"));
+        }
+        fn call_getc(&mut self, _cb: Far, _ctx: u16, _stream: u16) -> i16 {
+            if self.feed_pos < self.feed.len() {
+                let c = self.feed[self.feed_pos];
+                self.feed_pos += 1;
+                c as i16
+            } else {
+                -1
+            }
+        }
+        fn call_ungetc(&mut self, _cb: Far, ch: u16, _ctx: u16, _stream: u16) {
+            self.log.push(format!("ungetc {ch:02x}"));
+        }
+        fn global_alloc(&mut self, flags: u16, bytes: u16) -> Far {
+            self.log.push(format!("galloc {flags:04x} {bytes:04x}"));
+            self.pages.pop().unwrap_or(Far::NULL)
+        }
+        fn global_free(&mut self, handle: Far) {
+            self.log.push(format!("gfree {:04x}:{:04x}", handle.seg, handle.off));
+        }
+        fn global_lock(&mut self, handle: Far) -> Far {
+            self.log.push(format!("glock {:04x}:{:04x}", handle.seg, handle.off));
+            Far { off: 0x8000, seg: 0x7000 }
+        }
+        fn global_unlock(&mut self, _handle: Far) {
+            self.log.push("gunlock".into());
+        }
+        fn global_handle(&mut self, _ptr: Far) -> Far {
+            Far { off: 0x1234, seg: 0x0002 }
+        }
+        fn global_size(&mut self, _handle: Far) -> Far {
+            Far { off: 0x100, seg: 0 }
+        }
+        fn dos_get_date(&mut self) -> (u16, u8, u8) {
+            (1994, 8, 21)
+        }
+        fn dos_get_time(&mut self) -> (u8, u8, u8) {
+            (13, 25, 59)
+        }
+        fn dos_ioctl_devinfo(&mut self, handle: u16) -> u16 {
+            self.log.push(format!("ioctl0 {handle}"));
+            0x80d3
+        }
+        fn call_init_entry(&mut self, target: Far, near: bool) {
+            self.log
+                .push(format!("initentry {:04x}:{:04x} {}", target.seg, target.off, near as u8));
+        }
+        fn rtl_fatal(&mut self, msg: Far, code: u16) {
+            self.log.push(format!("fatal {:04x} {}", msg.off, code));
+        }
+    }
+
+    #[test]
+    fn entry_clears_api_area_and_latches_flags() {
+        let mut f = Fixture::default();
+        f.winflags = 0x405; // bit0 (0x32=8), bit10 (0x36=1), (0x405&0xe)>>1 = 2 → +1 = 3
+        f.dg.insert(0x4f0c, 0xaa);
+        f.dg.insert(0x5195, 0xbb);
+        let rc = entry(&mut f, 0, 0x77);
+        assert_eq!(rc, 0); // no module handle path (import thunk ax = bx = 0)
+        assert_eq!(f.dg.get(&0x3b), Some(&0x77));
+        assert_eq!(f.dg.get(&0x4f0c), Some(&0));
+        assert_eq!(f.dg.get(&0x5195), Some(&0));
+        assert_eq!(f.dg.get(&0x38), Some(&0x03)); // low word of DOS 0x0a03
+        assert_eq!(f.dg.get(&0x32), Some(&8));
+        assert_eq!(f.dg.get(&0x36), Some(&1));
+        assert_eq!(f.dg.get(&0x34), Some(&3)); // (0x405&0xe)>>1 == 2, bit2 clear, != 0 → 3
+        assert_eq!(f.dg.get(&0x5a), Some(&0));
+        // walk ran over the (empty) table, then the teardown-relevant stores
+        assert_eq!(f.log[0], "dosver");
+        assert_eq!(f.log[1], "winflags");
+    }
+
+    #[test]
+    fn init_walk_0117_picks_min_priority_strict() {
+        let mut f = Fixture::default();
+        // three 6-byte entries at DGROUP 0x4eb2: {kind, prio, ptr}
+        // (kind=1 far @prio 5, kind=0 near @prio 2, kind=1 far @prio 9)
+        let entries: [(u8, u8, u16); 3] = [(1, 5, 0x2100), (0, 2, 0x2200), (1, 9, 0x2300)];
+        for (i, (kind, prio, off)) in entries.iter().enumerate() {
+            let at = Far { off: 0x4eb2 + (i as u16) * 6, seg: DGROUP_SEG };
+            f.dg.insert(at.off, *kind);
+            f.dg.insert(at.off + 1, *prio);
+            f.dg.insert(at.off + 2, (off & 0xff) as u8);
+            f.dg.insert(at.off + 3, (off >> 8) as u8);
+            f.dg.insert(at.off + 4, 0x10); // seg 0x1110
+            f.dg.insert(at.off + 5, 0x11);
+        }
+        FUN_1000_0117(&mut f, 0x4eb2, 0x4eb2 + 18);
+        // strict `<`: prio 2 first, then 5, then 9 — ties would stay earlier
+        let calls: Vec<&String> = f.log.iter().filter(|l| l.starts_with("initentry")).collect();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls[0], "initentry 1110:2200 0"); // kind 0 → near
+        assert_eq!(calls[1], "initentry 1110:2100 1"); // kind 1 → far
+        assert_eq!(calls[2], "initentry 1110:2300 1");
+        // consumed entries are stamped 0xff
+        assert_eq!(f.dg.get(&0x4eb2), Some(&0xff));
+        assert_eq!(f.dg.get(&0x4eb8), Some(&0xff));
+        assert_eq!(f.dg.get(&0x4ebe), Some(&0xff));
+        // max-priority twin reverses the order
+        let mut f2 = Fixture::default();
+        for (i, (kind, prio, off)) in entries.iter().enumerate() {
+            let at = Far { off: 0x4eb2 + (i as u16) * 6, seg: DGROUP_SEG };
+            f2.dg.insert(at.off, *kind);
+            f2.dg.insert(at.off + 1, *prio);
+            f2.dg.insert(at.off + 2, (off & 0xff) as u8);
+            f2.dg.insert(at.off + 3, (off >> 8) as u8);
+            f2.dg.insert(at.off + 4, 0x10);
+            f2.dg.insert(at.off + 5, 0x11);
+        }
+        FUN_1000_015b(&mut f2, 0x4eb2, 0x4eb2 + 18);
+        let calls2: Vec<&String> = f2.log.iter().filter(|l| l.starts_with("initentry")).collect();
+        assert_eq!(calls2[0], "initentry 1110:2300 1"); // prio 9 first
+        assert_eq!(calls2[2], "initentry 1110:2200 0"); // prio 2 last
+    }
+
+    #[test]
+    fn init_walk_kinds_select_near_vs_far() {
+        struct KindLog {
+            calls: Vec<(Far, bool)>,
+            /// DGROUP bytes written through dgroup_set_byte (the 0xff
+            /// consumed stamps) — reads see the overlay over the table.
+            stamps: std::collections::BTreeMap<u16, u8>,
+        }
+        impl Seg1000Host for KindLog {
+            fn dgroup_byte(&mut self, disp: u16) -> u8 {
+                self.dgroup_byte_ro(disp)
+            }
+            fn dgroup_set_byte(&mut self, disp: u16, v: u8) {
+                // asm 0x0117 marks each consumed entry's kind byte 0xff; the
+                // walk terminates only when those stamps are visible, so the
+                // fixture must record them (test-side bug: was a no-op).
+                self.stamps.insert(disp, v);
+            }
+            fn far_byte(&mut self, at: Far, disp: u16) -> Option<u8> {
+                if at.seg == DGROUP_SEG {
+                    return Some(self.dgroup_byte_ro(at.off.wrapping_add(disp)));
+                }
+                None
+            }
+            fn far_set_byte(&mut self, at: Far, disp: u16, v: u8) {
+                // the walk stamps consumed entries via the far store at
+                // ds:off (asm 0x0152 mov es:[di],al) — record those too.
+                if at.seg == DGROUP_SEG {
+                    self.stamps.insert(at.off.wrapping_add(disp), v);
+                }
+            }
+            fn call_init_entry(&mut self, target: Far, near: bool) {
+                self.calls.push((target, near));
+            }
+        }
+        impl KindLog {
+            fn dgroup_byte_ro(&self, disp: u16) -> u8 {
+                if let Some(&v) = self.stamps.get(&disp) {
+                    return v;
+                }
+                match disp {
+                    0x4eb2 => 0,
+                    0x4eb3 => 1,
+                    0x4eb4..=0x4eb5 => 0x30,
+                    0x4eb6 => 0x10,
+                    0x4eb7 => 0x11,
+                    0x4eb8 => 1,
+                    0x4eb9 => 7,
+                    0x4eba..=0x4ebb => 0x40,
+                    0x4ebc => 0x20,
+                    0x4ebd => 0x11,
+                    _ => 0,
+                }
+            }
+        }
+        let mut k = KindLog { calls: Vec::new(), stamps: std::collections::BTreeMap::new() };
+        FUN_1000_0117(&mut k, 0x4eb2, 0x4ebe);
+        assert_eq!(k.calls.len(), 2);
+        // kind 0 → near; kind 1 → far; prio 1 < 7 so entry0 first
+        assert_eq!(k.calls[0], (Far { off: 0x3030, seg: 0x1110 }, true));
+        assert_eq!(k.calls[1], (Far { off: 0x4040, seg: 0x1120 }, false));
+    }
+
+    #[test]
+    fn string_rtl_round_trip_in_far_memory() {
+        let mut f = Fixture::default();
+        let s = Far { off: 0x1000, seg: 0x5000 };
+        let d = Far { off: 0x1100, seg: 0x5000 };
+        f.put_str(s, "Hollywood");
+        assert_eq!(FUN_1000_0f52(&mut f, s), 9);
+        FUN_1000_0f26(&mut f, d, s);
+        assert_eq!(f.get_str(d), "Hollywood");
+        // strcmp: same → 0; "Hollywoom" > "Hollywood" by 'm'-'d' = 9
+        let s2 = Far { off: 0x1200, seg: 0x5000 };
+        f.put_str(s2, "Hollywoom");
+        assert_eq!(FUN_1000_0ef4(&mut f, s2, s), b'm' as i16 - b'd' as i16);
+        assert_eq!(FUN_1000_0ef4(&mut f, s, s), 0);
+        // strncmp bounded
+        assert_eq!(FUN_1000_0f76(&mut f, s2, s, 8), 0);
+        assert_eq!(FUN_1000_0f76(&mut f, s2, s, 9), b'm' as i16 - b'd' as i16);
+        // strncpy pads
+        let d2 = Far { off: 0x1300, seg: 0x5000 };
+        FUN_1000_0fb0(&mut f, d2, s, 12);
+        assert_eq!(f.get_str(d2), "Hollywood");
+        assert_eq!(f.f(Far { off: 0x1309, seg: 0x5000 }, 0), 0); // NUL pad @9
+        assert_eq!(f.f(Far { off: 0x130b, seg: 0x5000 }, 0), 0); // pad @11
+        // memmove with overlap (dst < src forward-safe)
+        let d3 = Far { off: 0x1001, seg: 0x5000 };
+        FUN_1000_0ecd(&mut f, d3, s, 9);
+        assert_eq!(f.get_str(Far { off: 0x1001, seg: 0x5000 }), "ollywood\u{9}");
+        // strrchr
+        let found = FUN_1000_0d88(&mut f, s, b'w');
+        assert_eq!(found, Far { off: 0x1004, seg: 0x5000 });
+        assert_eq!(FUN_1000_0d88(&mut f, s, b'z'), Far::NULL);
+    }
+
+    #[test]
+    fn memset_fills_exactly() {
+        let mut f = Fixture::default();
+        let d = Far { off: 0x2000, seg: 0x5000 };
+        FUN_1000_0e4e(&mut f, d, 5, 0xab);
+        assert_eq!(f.f(d, 0), 0xab);
+        assert_eq!(f.f(d, 4), 0xab);
+        assert_eq!(f.f(d, 5), 0); // untouched neighbor stays 0
+    }
+
+    #[test]
+    fn sprintf_core_formats_d_s_x_width() {
+        let mut f = Fixture::default();
+        let fmt = Far { off: 0x3000, seg: 0x5000 };
+        f.put_str(fmt, "hp %d and %s and %x and %05d and %-4d|");
+        let out = Far { off: 0x4000, seg: 0x5000 };
+        // args: 1234 (%d); 0 near NULL for %s → "(null)"; 0xb (%x); −7
+        // (%05d → "-0007"); −1 (%-4d → "-1  ")
+        let n = FUN_1000_1db6(&mut f, &[1234, 0, 0xb, 0xfff9, 0xffff], out, fmt);
+        let expect = "hp 1234 and (null) and b and -0007 and -1  |";
+        assert_eq!(f.get_str(out), expect);
+        assert_eq!(n, expect.len() as u16);
+    }
+
+    #[test]
+    fn printf_long_and_percent() {
+        let mut f = Fixture::default();
+        let fmt = Far { off: 0x3000, seg: 0x5000 };
+        f.put_str(fmt, "%ld!%%");
+        let out = Far { off: 0x4100, seg: 0x5000 };
+        let n = FUN_1000_1db6(&mut f, &[0x3412, 0x5678], out, fmt);
+        assert_eq!(f.get_str(out), "1450718226!%");
+        assert_eq!(n, 12);
+    }
+
+    #[test]
+    fn realfmt_fixed_and_scientific_and_g() {
+        let mut f = Fixture::default();
+        f.dg.insert(0x4888, (0x4900 & 0xff) as u8); // decimal-point far ptr
+        f.dg.insert(0x4889, (0x4900 >> 8) as u8);
+        f.dg.insert(0x4900, b'.');
+        let out = Far { off: 0x4200, seg: 0x5000 };
+        // 1.5 fixed 2 digits
+        FUN_1000_0276(&mut f, Tbyte::from_f64(1.5), 0, b'f', out, 2);
+        assert_eq!(f.get_str(out), "1.50");
+        // 123.0 scientific
+        FUN_1000_0276(&mut f, Tbyte::from_f64(123.0), 0, b'E', out, 3);
+        assert_eq!(f.get_str(out), "1.230E+02");
+        // %g trims: 1.5 → "1.5"
+        FUN_1000_0276(&mut f, Tbyte::from_f64(1.5), 0, b'g', out, 6);
+        assert_eq!(f.get_str(out), "1.5");
+        // negative
+        FUN_1000_0276(&mut f, Tbyte::from_f64(-2.25), 0, b'f', out, 2);
+        assert_eq!(f.get_str(out), "-2.25");
+        // tiny → 0.0000 fixed
+        FUN_1000_0276(&mut f, Tbyte::from_f64(0.0), 0, b'f', out, 3);
+        assert_eq!(f.get_str(out), "0.000");
+    }
+
+    #[test]
+    fn longtoa_radix_and_ltoa() {
+        let mut f = Fixture::default();
+        let out = Far { off: 0x4300, seg: 0x5000 };
+        FUN_1000_3348(&mut f, 0x61, 0, 16, out, 0x1a2b);
+        assert_eq!(f.get_str(out), "1a2b");
+        FUN_1000_3348(&mut f, 0x41, 0, 16, out, 0xff);
+        assert_eq!(f.get_str(out), "FF");
+        FUN_1000_33c8(&mut f, out, 12345);
+        assert_eq!(f.get_str(out), "12345");
+        FUN_1000_33c8(&mut f, out, (-99i32) as u32);
+        assert_eq!(f.get_str(out), "-99");
+    }
+
+    #[test]
+    fn div_engine_kinds() {
+        let mut f = Fixture::default();
+        assert_eq!(FUN_1000_3283(&mut f, 1000, 7), 142);
+        assert_eq!(FUN_1000_3292(&mut f, 1000, 7), 6); // kind 2 = remainder
+        // signed: -100 / 7 = -14 (kind 0), remainder -2 (kind 2)
+        assert_eq!(FUN_1000_3283(&mut f, (-100i32) as u32, 7), (-14i32) as u32);
+        assert_eq!(FUN_1000_3292(&mut f, (-100i32) as u32, 7), (-2i32) as u32);
+        // unsigned thunks (asm 1000:3283/328d/3292/329a push kinds 0/1/2/3;
+        // engine 0x32a0: bit0=unsigned, bit1=remainder): kind 3 = unsigned
+        // MOD (0xfffffffe % 2 = 0), kind 1 = unsigned DIV (0x7fffffff).
+        assert_eq!(FUN_1000_328d(&mut f, 0xfffffffe, 2), 0x7fff_ffff);
+        assert_eq!(FUN_1000_329a(&mut f, 0xfffffffe, 2), 0);
+        assert_eq!(FUN_1000_32a0(&mut f, 10, 0, 0), 0); // div by zero guard
+    }
+
+    #[test]
+    fn atol_scanner_and_strtol_stream() {
+        let mut f = Fixture::default();
+        let s = Far { off: 0x1400, seg: 0x5000 };
+        f.put_str(s, "  -4711xyz");
+        assert_eq!(FUN_1000_35be(&mut f, s), (-4711i32) as u32);
+        // strtol via callbacks: base 0 with the 0x prefix
+        let mut f2 = Fixture::default();
+        f2.feed = b"0x1f;tail".to_vec();
+        let mut count = 0u16;
+        let mut ok = 0u16;
+        let v = FUN_1000_3417(
+            &mut f2,
+            Far { off: 1, seg: 2 },
+            Far { off: 3, seg: 2 },
+            0,
+            0,
+            0,
+            100,
+            &mut count,
+            &mut ok,
+        );
+        assert_eq!(v, 31);
+        assert_eq!(ok, 1);
+        assert_eq!(count, 4); // "0x1f" consumed
+        assert_eq!(f2.log.iter().any(|l| l == "ungetc 3b"), true); // ';' pushed back
+    }
+
+    #[test]
+    fn globalalloc_binder_and_lazy_thunks() {
+        let mut f = Fixture::default();
+        // 1117 with an unbound table binds first (1052), then allocates
+        let h = FUN_1000_1117(&mut f, 0x42, 0x80);
+        assert_ne!(h, Far::NULL);
+        assert_eq!(f.log[0], "modhandle 3f7e"); // KERNEL binding
+        assert_eq!(f.log[1], "getproc 002a 3f85"); // GlobalAlloc
+        assert_eq!(f.log[2], "getproc 002a 3f91"); // GlobalFree
+        assert_eq!(f.log[3], "getproc 002a 3f9c"); // GlobalLock
+        assert_eq!(f.log[4], "getproc 002a 3fa7"); // GlobalUnlock
+        assert_eq!(f.log[5], "getproc 002a 3fb4"); // GlobalHandle
+        assert_eq!(f.log[6], "galloc 0042 0080");
+        assert_eq!(dg_word(&mut f, 0x50a2), 0x1111);
+        // the second call skips the bind (lazy gate)
+        let _ = FUN_1000_1117(&mut f, 0x42, 8);
+        assert_eq!(f.log.last().unwrap(), "galloc 0042 0008");
+    }
+
+    #[test]
+    fn malloc_free_roundtrip_over_consumer_heap() {
+        let mut f = Fixture::default();
+        FUN_1000_4146(&mut f);
+        assert_eq!(dg_far(&mut f, 0x50c0), Far::NULL);
+        // first malloc carves a page (fixture hands 0x7000:0x9000)
+        let p = FUN_1000_402a(&mut f, 0x30);
+        assert_ne!(p, Far::NULL);
+        // the block header: page at 0x7000:0x9000, header words at +8 = size
+        let page = Far { off: 0x9000, seg: 0x7000 };
+        assert_eq!(f.f(page, 8), 0x00); // grow=0x1000 little-endian low
+        assert_eq!(f.f(page, 9), 0x10);
+        assert_eq!(dg_far(&mut f, 0x50c0), page); // root points at the page
+        // write + free + realloc-clone
+        env_write(&mut f, p, 0, 0xde);
+        assert_eq!(env_read(&mut f, p, 0), 0xde);
+        FUN_1000_3f8a(&mut f, p);
+        let q = FUN_1000_402a(&mut f, 0x28);
+        assert_ne!(q, Far::NULL);
+    }
+
+    fn env_write(env: &mut Fixture, at: Far, disp: u16, v: u8) {
+        env.far_set_byte(at, disp, v);
+    }
+    fn env_read(env: &mut Fixture, at: Far, disp: u16) -> u8 {
+        env.f(at, disp)
+    }
+
+    #[test]
+    fn heap_destroy_clears_root() {
+        let mut f = Fixture::default();
+        FUN_1000_4146(&mut f);
+        let p = FUN_1000_402a(&mut f, 0x10);
+        assert_ne!(p, Far::NULL);
+        FUN_1000_415b(&mut f);
+        assert_eq!(dg_far(&mut f, 0x50c0), Far::NULL);
+    }
+
+    #[test]
+    fn errno_mapper_uses_dos_table() {
+        let mut f = Fixture::default();
+        FUN_1000_17a0(&mut f, 3);
+        assert_eq!(f.dg.get(&0x30), Some(&DOS_ERRNO[3])); // 0x02
+        assert_eq!(f.dg.get(&0x4466), Some(&3));
+        // clamp path: code ≥ 0x59 → 0x57
+        FUN_1000_17a0(&mut f, 0x99);
+        assert_eq!(f.dg.get(&0x4466), Some(&0x57));
+        assert_eq!(f.dg.get(&0x30), Some(&DOS_ERRNO[0x57]));
+    }
+
+    #[test]
+    fn tzset_parses_pst8pdt_and_defaults() {
+        let mut f = Fixture::default();
+        // TZ=PST8PDT via environ @DGROUP 0x4ac2
+        let e0 = 0x6000u16;
+        f.dg.insert(0x4ac2, (e0 & 0xff) as u8);
+        f.dg.insert(0x4ac3, (e0 >> 8) as u8);
+        f.dg.insert(0x4ac4, 0);
+        f.dg.insert(0x4ac5, DGROUP_SEG as u8);
+        f.dg.insert(0x4ac6, 0);
+        f.dg.insert(0x4ac7, 0); // environ[1] = NULL (overlaps handler slot in test only)
+        let mut s = b"TZ=PST8PDT".to_vec();
+        s.push(0);
+        for (i, b) in s.iter().enumerate() {
+            f.dg.insert(e0 + i as u16, *b);
+        }
+        f.dg.insert(0x4e92, (0x4e92 & 0xff) as u8);
+        f.dg.insert(0x4e93, 0x4e);
+        let tzs = b"TZ\0";
+        for (i, b) in tzs.iter().enumerate() {
+            f.dg.insert(0x4e92 + i as u16, *b);
+        }
+        FUN_1000_5d1c(&mut f);
+        // asm 0x5e58..0x5e68: atol("8") × 0xe10 = 28800 s
+        assert_eq!(dg_word(&mut f, 0x4e8c), 8 * 3600);
+        assert_eq!(f.dg.get(&0x4e8e), Some(&0));
+        assert_eq!(f.dg.get(&0x4e90), Some(&1)); // PDT suffix present
+        assert_eq!(&f.dg_str(0x4e95)[..3], "PST");
+        assert_eq!(&f.dg_str(0x4e99)[..3], "PDT");
+        // missing TZ → the 18000/1 default
+        let mut f2 = Fixture::default();
+        FUN_1000_5d1c(&mut f2);
+        assert_eq!(dg_word(&mut f2, 0x4e8c), 18000);
+        assert_eq!(f2.dg.get(&0x4e90), Some(&1));
+    }
+
+    #[test]
+    fn dst_predicate_windows() {
+        let mut f = Fixture::default();
+        // All values hand-derived: param = years since 1970 (1988 → 18,
+        // a leap year → the scan decrements day once for day > 58).
+        // idx ≤ 3 (Jan..early Feb) → 0
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 10, 0), 0);
+        // mid-summer (day 200 → idx 7, inside (4,10)) → 1
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 200, 0), 1);
+        // idx > 10 (day 340 → idx 12) → 0
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 340, 0), 0);
+        // 0xffff sentinel → idx 13 > 10 → 0
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 0xffff, 0), 0);
+        // April branch: b = bounds[3]+7 = 97 (1987+ rule), no leap skew
+        // ((18+1970)&3 == 0); wday = (6570+4+97+4) % 7 = 4; start = 93.
+        // April 3 (day 94, adjusted 93 == start): hour 5 → 1, hour 1 → 0.
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 94, 5), 1);
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 94, 1), 0);
+        // day 95 (adjusted 94 > start 93) → 1; day 93 (adjusted 92) → 0
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 95, 1), 1);
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 93, 5), 0);
+        // November branch: b = bounds[10] = 304; wday = (6570+4+304+4)%7 = 1;
+        // start = 303 (first Sunday of Nov 1988 = Nov 6 ✓).
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 299, 1), 1); // before the end
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 303, 1), 1); // == start, hour < 2
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 303, 2), 0); // == start, hour ≥ 2
+        assert_eq!(FUN_1000_5f1b(&mut f, 18, 0, 304, 2), 0); // after the end
+    }
+
+    #[test]
+    fn raise_maps_sig8_to_fpu_abort_and_unknown_to_one() {
+        let mut f = Fixture::default();
+        assert_eq!(FUN_1000_4d6d(&mut f, 8), 0);
+        assert_eq!(f.log.last().unwrap(), "fatal 4aea 3"); // SIGFPE → x87 fatal
+        assert_eq!(FUN_1000_4d6d(&mut f, 0x99), 1); // not in the 6-byte map
+        // dispatch table hit for sig 2 jumps the cs handler
+        FUN_1000_4cee(&mut f, 2);
+        // (fixture rtl_fatal records it)
+    }
+
+    #[test]
+    fn signal_lookup_table() {
+        let mut f = Fixture::default();
+        for (i, sig) in [2u16, 4, 8, 0xb, 0xf, 0x16].iter().enumerate() {
+            assert_eq!(FUN_1000_4be6(&mut f, *sig), i as i16);
+        }
+        assert_eq!(FUN_1000_4be6(&mut f, 7), -1);
+    }
+
+    #[test]
+    fn wep_teardown_walk_and_release() {
+        let mut f = Fixture::default();
+        f.dg.insert(0x5a, 0);
+        f.dg.insert(0x41, 0x99);
+        let rc = WEP(&mut f, 7);
+        assert_eq!(rc, 1);
+        assert!(f.log.iter().any(|l| l == "getproc 0099 0000"));
+        // 0x5a ≠ 0 → early 1, no teardown
+        let mut f2 = Fixture::default();
+        f2.dg.insert(0x5a, 1);
+        assert_eq!(WEP(&mut f2, 7), 1);
+        assert!(f2.log.is_empty());
+    }
+
+    #[test]
+    fn getenv_matches_prefix_and_eq() {
+        let mut f = Fixture::default();
+        // environ = {ptr "PATH=/x", NULL} in DGROUP
+        let ent = 0x6100u16;
+        f.dg.insert(0x4ac2, (ent & 0xff) as u8);
+        f.dg.insert(0x4ac3, (ent >> 8) as u8);
+        f.dg.insert(0x4ac4, 0);
+        f.dg.insert(0x4ac5, 0);
+        let str_at = 0x6200u16;
+        f.dg.insert(ent, (str_at & 0xff) as u8);
+        f.dg.insert(ent + 1, (str_at >> 8) as u8);
+        f.dg.insert(ent + 2, DGROUP_SEG as u8);
+        f.dg.insert(ent + 3, 0x11);
+        f.dg.insert(ent + 4, 0);
+        f.dg.insert(ent + 5, 0);
+        let mut s = b"PATH=/x\0".to_vec();
+        for (i, b) in s.iter().enumerate() {
+            f.dg.insert(str_at + i as u16, *b);
+        }
+        let name = Far { off: 0x6300, seg: DGROUP_SEG };
+        let mut n = b"PATH\0".to_vec();
+        for (i, b) in n.iter().enumerate() {
+            f.dg.insert(0x6300 + i as u16, *b);
+        }
+        let v = FUN_1000_49d0(&mut f, name);
+        assert_eq!(v, Far { off: str_at + 5, seg: DGROUP_SEG });
+        n = b"PNOP\0".to_vec();
+        for (i, b) in n.iter().enumerate() {
+            f.dg.insert(0x6300 + i as u16, *b);
+        }
+        assert_eq!(FUN_1000_49d0(&mut f, name), Far::NULL);
+        let _ = &mut s;
+    }
+
+    #[test]
+    fn bcd_converter_1_5_and_overflow_fill() {
+        let mut f = Fixture::default();
+        let at = Far { off: 0x1500, seg: 0x5000 };
+        // 1.5 → digits "15" → packed BCD {0x15, 0x00…}, sign byte 0
+        let tb = Tbyte::from_f64(1.5);
+        f.far_set_dword(at, 0, tb.sig as u32);
+        f.far_set_dword(at, 4, (tb.sig >> 32) as u32);
+        f.far_set_word(at, 8, tb.exp | ((tb.neg as u16) << 15));
+        FUN_1000_0a02(&mut f, at);
+        assert_eq!(f.f(at, 0), 0x15);
+        assert_eq!(f.f(at, 1), 0x00);
+        assert_eq!(f.f(at, 8), 0x00);
+        assert_eq!(f.f(at, 9), 0x00); // sign bit
+        // inf (exp 0x7fff, sig 0x8000…) → 0x99 fill
+        let inf = Tbyte { sig: 0x8000_0000_0000_0000, exp: 0x7fff, neg: false };
+        f.far_set_dword(at, 0, inf.sig as u32);
+        f.far_set_dword(at, 4, (inf.sig >> 32) as u32);
+        f.far_set_word(at, 8, inf.exp);
+        FUN_1000_0a02(&mut f, at);
+        assert_eq!(f.f(at, 0), 0x99);
+        assert_eq!(f.f(at, 8), 0x99);
+    }
+
+    #[test]
+    fn ftol_chops_toward_zero() {
+        let mut f = Fixture::default();
+        assert_eq!(FUN_1000_0ce7(&mut f, Tbyte::from_f64(3.9)), 3);
+        assert_eq!(FUN_1000_0ce7(&mut f, Tbyte::from_f64(-3.9)), (-3i32) as u16);
+    }
+
+    #[test]
+    fn file_putc_buffers_and_flushes_on_demand() {
+        let mut f = Fixture::default();
+        // one FILE record: fd 3, bsize 0x10, buffer 0x5000:0x2000
+        let r = file_rec(0);
+        f.dg.insert(0x43fc, 1);
+        f.dg.insert(0x43fe + 6, 0x01); // fd 3 write-opened (bit 0)
+        f.dg.insert(r + 4, 3);
+        f.dg.insert(r + 6, 0x10);
+        f.dg.insert(r + 2, 2); // writable flag
+        f.dg.insert(r + 8, 0x00); // curp = buffer
+        f.dg.insert(r + 9, 0x50);
+        f.dg.insert(r + 0xa, 0x50);
+        f.dg.insert(r + 0xc, 0x00);
+        f.dg.insert(r + 0xd, 0x50);
+        f.dg.insert(r + 0xe, 0x50);
+        f.dg.insert(r + 0x10, 0);
+        f.dg.insert(r + 0x12, 0);
+        FUN_1000_269c(&mut f, b'a', 0);
+        assert_eq!(dg_word(&mut f, r), 0xfff0u16); // level = −bsize
+        FUN_1000_269c(&mut f, b'b', 0);
+        assert_eq!(dg_word(&mut f, r), 0xffefu16);
+        // the bytes landed in the buffer
+        assert_eq!(f.f(Far { off: 0x2000, seg: 0x5000 }, 0), b'a');
+        assert_eq!(f.f(Far { off: 0x2001, seg: 0x5000 }, 0), b'b');
+        // fflush writes bsize + level + 1 = 0x10 − 0x11 + 1 = 0?? (2 pending
+        // bytes): level is one past — the asm count works out to 2.
+        FUN_1000_2214(&mut f, Some(0));
+        assert_eq!(dg_word(&mut f, r), 0);
+    }
+
+    #[test]
+    fn open_stamps_openfd_and_defaults() {
+        let mut f = Fixture::default();
+        f.dg.insert(0x4462, 0); // no sharing bits
+        dg_set_word(&mut f, 0x4464, 0xffff); // umask
+        let path = Far { off: 0x1600, seg: 0x5000 };
+        f.put_str(path, "MOVIE.RF");
+        let fd = FUN_1000_2ef3(&mut f, path, 0x0001, 0);
+        assert_eq!(fd, 1); // fixture int21 returns bx as the handle
+        // the fixture's AH=3Dh path returns Ok((bx=0))… fd 0 → openfd word
+        assert!(f.log.iter().any(|l| l.starts_with("int21 ah=3d al=01")));
+    }
+}
+
 // __SEG1000_APPEND__
+
 
 
 
