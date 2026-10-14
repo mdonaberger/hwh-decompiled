@@ -88,6 +88,61 @@
 //! (every fixup in both images targeting seg-1110 offsets outside the
 //! decomp function list; callers cited above).
 //!
+//! # UNLOCK 1110 ALIAS TABLE (wave-31, byte-verified)
+//!
+//! unlock_raw.c defines 35 `FUN_1110_*` bodies in seg-1110. Six share
+//! their HH16 offsets (0000, 00d7, 0265, 02fe, 0362, 041b) and are
+//! census-covered above; 0aaa/15bf are census-covered via the hh16_10b0
+//! twin cites; the remaining 27 ids are the rows below. Each was
+//! re-verified this wave against its ported body by normalized capstone
+//! CS_MODE_16 stream comparison over prologue..next-prologue: own-
+//! segment near targets and internal far-call fixups → (prologue-start
+//! ordinal, delta-from-start), other-segment far targets → (label,
+//! toff), import fixups → (module, ordinal), and every DGROUP-carrying
+//! word (displacements AND `offset` immediates) → twin-map rank through
+//! the DGROUP map above plus [`dgroup_lit`]. Both images' fixup `t1` is
+//! cite-space (`0x1000 + 8*(t1−1)`); UNLOCK's segment TABLE row is
+//! `t1 + 4` (its 1110 is table row 39, file 0x60400). Classes: `exact`
+//! = file bytes equal (far-call file words are 0xffff placeholders in
+//! both images; fixup-resolved targets compared); `twin` = equal modulo
+//! the counted twin-mapped DGROUP words. No UNLOCK-only body exists:
+//! 05ae is the 05be two-flavor split, already ported in full as
+//! [`FUN_1110_05be_unlock`]. Map corrections (asm wins): the key-cache
+//! displacement is 0x8c57+vk ↔ 0x833f+vk (the decomp renders it negated
+//! as `param + -0x73a9`/`-0x7cc1`); the integral cell spans
+//! 0x3782/84 ↔ 0x2f94/96; the RTL ctype-reader pair 0x4a73 ↔ 0x4285
+//! (−0x7ee band) also appears as a `test [bx+disp],0xe` operand.
+//!
+//! | UNLOCK id | UN asm | body | HH16 asm | class | decomp u/h | evidence |
+//! |---|---|---|---|---|---|---|
+//! | FUN_1110_04d9 | 04d9-051e | [`FUN_1110_04e9`] | 04e9-052e | twin | 36332/36559 | 1 word: "Mac Window" 0x3430↔0x3c1e |
+//! | FUN_1110_051f | 051f-05ad | [`FUN_1110_052f`] | 052f-05bd | twin | 36393/36620 | 3 words: ".EXE" 0x2e3d↔0x355c, ctype 0x4285↔0x4a73, "Mac Window" |
+//! | FUN_1110_05ae | 05ae-072b | [`FUN_1110_05be_unlock`] | = UNLOCK asm | div-by-design | 36432/36659 | vs [`FUN_1110_05be_hh16`]: 2KB vs 4KB stack (UN 0x05b5/HH 0x05c5), HH-only `SetHandleCount(0x28)` (HH 0x05ec-0x05ee), UnMain bounded copy vs prefs `Name`+fatal (UN 0x0665-0x067c) |
+//! | FUN_1110_072c | 072c-0740 | [`FUN_1110_0774`] | 0774-0788 | exact | 36678/36936 | all words equal |
+//! | FUN_1110_0741 | 0741-07a4 | [`FUN_1110_0789`] | 0789-07ec | twin | 36692/36950 | 2 words: alloc literals 0x2f39↔0x3728, 0x2f60↔0x374f |
+//! | FUN_1110_07a5 | 07a5-07cd | [`FUN_1110_07ed`] | 07ed-0815 | twin | 36775/37033 | 1 word: "Quitting" 0x2f86↔0x3775 |
+//! | FUN_1110_07ce | 07ce-0841 | [`FUN_1110_0816`] | 0816-0889 | twin | 36792/37050 | 2 words: instance 0x59b6/b8↔0x62ce/d0 |
+//! | FUN_1110_0842 | 0842-089a | [`FUN_1110_088a`] | 088a-08e2 | twin | 36826/37084 | 5 words: accel 0x8234↔0x8b4c ×2, instance ×3 |
+//! | FUN_1110_089b | 089b-092b | [`FUN_1110_08e3`] | 08e3-0973 | twin | 36851/37111 | 3 words: dialog-mode 0x2bee↔0x3306 ×2, quit 0x2d06↔0x341e |
+//! | FUN_1110_092c | 092c-0aa9 | [`FUN_1110_0974`] | 0974-0af1 | twin | 36887/37147 | 17 words: tick ×7, idle-limit ×3, idle/paint latches ×4, cmd buf ×2, quit |
+//! | FUN_1110_0ac4 | 0ac4-0b10 | [`FUN_1110_0b0c`] | 0b0c-0b58 | exact | 37114/37374 | all words equal |
+//! | FUN_1110_0b31 | 0b31-0b97 | [`FUN_1110_0b79`] | 0b79-0bdf | twin | 37138/37398 | 1 word: roster 0x5a38↔0x6350 |
+//! | FUN_1110_0b98 | 0b98-0bd0 | [`FUN_1110_0be0`] | 0be0-0c18 | exact | 37164/37424 | all words equal |
+//! | FUN_1110_1354 | 1354-13b7 | [`FUN_1110_139c`] | 139c-13ff | twin | 38120/38380 | 3 words: palette-claimed 0x2d0c↔0x3424 ×3 |
+//! | FUN_1110_13b8 | 13b8-13f2 | [`FUN_1110_1400`] | 1400-143a | twin | 38152/38412 | 4 words: capture latches 0x833c/d/e↔0x8c54/55/56 |
+//! | FUN_1110_13f3 | 13f3-1411 | [`FUN_1110_143b`] | 143b-1459 | twin | 38174/38434 | 1 word: capturing 0x833e↔0x8c56 |
+//! | FUN_1110_1412 | 1412-1430 | [`FUN_1110_145a`] | 145a-1478 | twin | 38191/38451 | 2 words: cap latches 0x833c/d↔0x8c54/55 |
+//! | FUN_1110_1431 | 1431-145f | [`FUN_1110_1479`] | 1479-14a7 | twin | 38208/38468 | 2 words: event-hook 0x2f90↔0x377e ×2 |
+//! | FUN_1110_167c | 167c-16fb | [`FUN_1110_16c4`] | 16c4-1743 | twin | 38256/38516 | 5 words: thing 0x0d8c/8e↔0x1498/9a ×5 |
+//! | FUN_1110_1808 | 1808-1834 | [`FUN_1110_1850`] | 1850-187c | exact | 38291/38551 | all words equal (self-call fixup 0x1835↔0x187d normalizes to ordinal 43) |
+//! | FUN_1110_1835 | 1835-189c | [`FUN_1110_187d`] | 187d-18e4 | twin | 38306/38566 | 8 words: carry 0x2f9c↔0x378a ×3, now ×2, integral 0x2f94↔0x3782 ×2 + 0x2f96↔0x3784 |
+//! | FUN_1110_189d | 189d-18ef | [`FUN_1110_18e5`] | 18e5-1937 | twin | 38328/38588 | 1 word: palette gate 0x7f1c↔0x8834 |
+//! | FUN_1110_1982 | 1982-1a34 | [`FUN_1110_19ca`] | 19ca-1a7c | twin | 38387/38647 | 4 words: key cache 0x833f↔0x8c57 ×4 |
+//! | FUN_1110_1a35 | 1a35-1b5c | [`FUN_1110_1a7d`] | 1a7d-1ba4 | exact | 38436/38696 | all words equal |
+//! | FUN_1110_1b7b | 1b7b-1bc4 | [`FUN_1110_1bc3`] | 1bc3-1c0c | exact | 38549/38809 | all words equal |
+//! | FUN_1110_1bc5 | 1bc5-1bf5 | [`FUN_1110_1c0d`] | 1c0d-1c3d | exact | 38580/38840 | all words equal |
+//! | FUN_1110_1c14 | 1c14-1c31 | [`FUN_1110_1c5c`] | 1c5c-1c79 | exact | 38598/38858 | all words equal |
+//!
 //! # ASM-vs-decomp corrections
 //!
 //! * The `xor ax,ax`/`mov ax,N` + `lcall 1000:41cb` prologues (and the
@@ -138,7 +193,7 @@
 //! 0x3306↔0x2bee dialog-mode · 0x341c↔0x2d04 cmd-show · 0x341e↔0x2d06
 //! quit · 0x341f↔0x2d07 idle latch · 0x3420↔0x2d08 paint ·
 //! 0x3421↔0x2d09 modal-up · 0x3422↔0x2d0a modal hwnd ·
-//! 0x3424↔0x2d0c palette-claimed · 0x3782↔0x2f94 integral ·
+//! 0x3424↔0x2d0c palette-claimed · 0x3782/84↔0x2f94/96 integral ·
 //! 0x3786↔0x2f98 now · 0x378a↔0x2f9c carry · 0x377e↔0x2f90 event-hook ·
 //! 0x62ce/d0↔0x59b6/b8 instance · 0x62da/dc↔0x59c2/c4 restore far ptr ·
 //! 0x62ee↔0x59d6 idle limit · 0x6350↔0x5a38 roster ·
@@ -148,8 +203,9 @@
 //! 0x8b4c↔0x8234 accel · 0x8b4e↔0x8236 cmd[0x50] · 0x8c4e/50↔0x8336/8
 //! tick · 0x8c52↔0x833a clicks · 0x8c54↔0x833c · 0x8c55↔0x833d ·
 //! 0x8c56↔0x833e capture latches · 0xb5c↔0x44a paint gate · key cache
-//! 0x73a9+vk↔0x7cc1+vk (the same table the RTL ctype reader touches at
-//! 0x4a73↔0x4285).
+//! 0x8c57+vk↔0x833f+vk (the decomp prints these displacements negated
+//! as `param + -0x73a9`/`-0x7cc1` — same cells; the same-band RTL ctype
+//! reader pair is 0x4a73↔0x4285).
 //!
 //! DGROUP string literals are byte-verified in both binaries; offset
 //! pairs live in [`dgroup_lit`]. Unwired infrastructure: nothing outside
@@ -1002,6 +1058,7 @@ pub fn fpe_handler_04b1(h: &mut dyn Seg1110Host, sig: u16, self_at: Far) {
 /// / unlock_raw.c:36332-36392; asm 1110:0x04e9-0x052f / 0x04d9-0x051f).
 /// `FINDWINDOW(NULL, "Mac Window")`; found → `SHOWWINDOW(hwnd, 9)`,
 /// `BRINGWINDOWTOTOP(hwnd)`, `SETACTIVEWINDOW(hwnd)`; returns found.
+/// FUN_1110_04d9 == FUN_1110_04e9 (twin, 1 DGROUP word; UN asm 0x04d9..0x051f).
 pub fn FUN_1110_04e9(h: &mut dyn Seg1110Host) -> bool {
     let hwnd = h.find_window_50(Far::NULL, lit(dgroup_lit::MAC_WINDOW));
     if hwnd != 0 {
@@ -1021,6 +1078,7 @@ pub fn FUN_1110_04e9(h: &mut dyn Seg1110Host) -> bool {
 /// match → NUL there, walk back over space-class bytes (the RTL ctype
 /// `test [bx+0x4a73],0xe`, asm 0x0570-0x0589), then `strlen` of the
 /// stem and `strncpy("Mac Window", buf+stem, len)` (asm 0x058b-0x05b3).
+/// FUN_1110_051f == FUN_1110_052f (twin, 3 DGROUP words; UN asm 0x051f..0x05ad).
 pub fn FUN_1110_052f(h: &mut dyn Seg1110Host, hinst: u16) {
     let buf = lp(-0x102);
     let len = h.get_module_filename_49(hinst, buf, 0x100);
@@ -1129,6 +1187,9 @@ pub fn FUN_1110_05be_hh16(
 /// 36677; asm UNLOCK 1110:0x05ae-0x072c). Same chain minus
 /// SetHandleCount, with the config fetch replaced by the bounded
 /// `UnMain` copy (asm 0x0665-0x0678) and no error branch.
+/// FUN_1110_05ae == FUN_1110_05be_unlock (this body IS the UNLOCK asm
+/// 0x05ae..0x072b; wave-31 stream check vs FUN_1110_05be_hh16 shows
+/// exactly the three corrections above plus branch-delta drift).
 pub fn FUN_1110_05be_unlock(
     h: &mut dyn Seg1110Host,
     st: &mut DgroupState,
@@ -1202,6 +1263,7 @@ pub fn FUN_1110_05be_unlock(
 /// `FUN_1110_0774` — the trace stub (hh16_raw.c:36936-36949 /
 /// unlock_raw.c:36678-36691; asm 1110:0x0774-0x0789 / 0x072c-0x0741):
 /// stack-check prologue + `retf`, no observable state.
+/// FUN_1110_072c == FUN_1110_0774 (exact; UN asm 0x072c..0x0740).
 pub fn FUN_1110_0774() {}
 
 /// `FUN_1110_0789` — CleanUpMemoryManager (hh16_raw.c:36950-37032 /
@@ -1211,6 +1273,7 @@ pub fn FUN_1110_0774() {}
 /// `10a0:1ce1()` (0x07b4), `1018:177a()` (0x07b9), the three `0774()`
 /// tail-calls whose string pushes feed the skipped trace prologue
 /// (0x07c4/0x07d1/0x07e3), `1120:012f()` (0x07d7).
+/// FUN_1110_0741 == FUN_1110_0789 (twin, 2 DGROUP words; UN asm 0x0741..0x07a4).
 pub fn FUN_1110_0789(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
     FUN_1110_139c(h, st, 0);
     h.call_10e0_0db1(0);
@@ -1226,6 +1289,7 @@ pub fn FUN_1110_0789(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
 /// `FUN_1110_07ed` — Quit (hh16_raw.c:37033-37049 / unlock_raw.c:36775-
 /// 36791; asm 1110:0x07ed-0x0816 / 0x07a5-0x07ce): `0789(0)` (asm
 /// 0x07fe-0x0804) then `FATALAPPEXIT(0, "Quitting")` (asm 0x0807-0x080d).
+/// FUN_1110_07a5 == FUN_1110_07ed (twin, 1 DGROUP word; UN asm 0x07a5..0x07cd).
 pub fn FUN_1110_07ed(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
     FUN_1110_0789(h, st);
     h.fatal_app_exit_137(0, lit(dgroup_lit::QUITTING));
@@ -1238,6 +1302,7 @@ pub fn FUN_1110_07ed(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
 /// `1120:103c(count, ss:buf, *rec far)` (asm 0x0847-0x085e);
 /// `1088:148b(instance_62ce)` (asm 0x0861-0x086e); `1058:0056(buf, 0, 0)`
 /// (asm 0x0871-0x0880).
+/// FUN_1110_07ce == FUN_1110_0816 (twin, 2 DGROUP words; UN asm 0x07ce..0x0841).
 pub fn FUN_1110_0816(h: &mut dyn Seg1110Host, st: &DgroupState) {
     let rec = h.res_10a0_1bd2(0x81);
     let rec_far = Far { off: rec as u16, seg: (rec >> 16) as u16 };
@@ -1258,6 +1323,7 @@ pub fn FUN_1110_0816(h: &mut dyn Seg1110Host, st: &DgroupState) {
 /// `1128:0f01(instance)` must be non-zero (asm 0x08ab-0x08bf); then
 /// `TRANSLATEACCELERATOR(msg far, accel, hwnd)` (asm 0x08c1-0x08d1);
 /// non-zero → al=1.
+/// FUN_1110_0842 == FUN_1110_088a (twin, 5 DGROUP words; UN asm 0x0842..0x089a).
 pub fn FUN_1110_088a(h: &mut dyn Seg1110Host, st: &DgroupState, msg: Far) -> bool {
     if st.accel_8b4c == 0 || st.instance_62ce == Far::NULL {
         return false;
@@ -1276,6 +1342,7 @@ pub fn FUN_1110_088a(h: &mut dyn Seg1110Host, st: &DgroupState, msg: Far) -> boo
 /// [`FUN_1110_088a`] (0x0938), and failing that TRANSLATE+DISPATCH
 /// (0x0950-0x0974). dialog_mode != 0: ISDIALOGMESSAGE(NULL, msg) and
 /// TRANSLATE+DISPATCH when unhandled (asm 0x0945-0x0964).
+/// FUN_1110_089b == FUN_1110_08e3 (twin, 3 DGROUP words; UN asm 0x089b..0x092b).
 pub fn FUN_1110_08e3(h: &mut dyn Seg1110Host, st: &mut DgroupState, msg: Far) {
     if st.dialog_mode_3306 == 0 {
         let w = h.mem_read(msg.disp(2), 2);
@@ -1304,6 +1371,7 @@ pub fn FUN_1110_08e3(h: &mut dyn Seg1110Host, st: &mut DgroupState, msg: Far) {
 /// exit (0x0aa0-0x0ae1). Returns the modeled final latch (the asm's ax
 /// reads dead stack at 0x0add-0x0aeb — the 1038 frame side effects; see
 /// the deviations note in the test module doc).
+/// FUN_1110_092c == FUN_1110_0974 (twin, 17 DGROUP words; UN asm 0x092c..0x0aa9).
 pub fn FUN_1110_0974(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> u8 {
     let frame = lp(-0x3c);
     let prev = h.exc_install_4a6b(frame);
@@ -1378,6 +1446,7 @@ pub fn FUN_1110_0af2(st: &mut DgroupState) {
 /// unlock_raw.c:37114-37137; asm 1110:0x0b0c-0x0b59 / 0x0ac4-0x0b11):
 /// `1128:0f40(arg) -> handle`; non-zero → `1088:155a(handle)`;
 /// `1088:148b(handle)`.
+/// FUN_1110_0ac4 == FUN_1110_0b0c (exact; UN asm 0x0ac4..0x0b10).
 pub fn FUN_1110_0b0c(h: &mut dyn Seg1110Host, arg: u16) {
     let handle = h.acquire_1128_0f40(arg);
     if handle != 0 {
@@ -1397,6 +1466,7 @@ pub fn clear_display_0b59(h: &mut dyn Seg1110Host) {
 /// `(rec far [bp+6], arg word [bp+0xa])`. `1128:0f40(arg) -> handle`;
 /// non-zero → `1088:159b(handle, rec+4)` (asm 0x0ba3-0x0bb8) and
 /// `*rec = [0x6350]->+0x10` (asm 0x0bbb-0x0bc7); `1088:148b(handle)`.
+/// FUN_1110_0b31 == FUN_1110_0b79 (twin, 1 DGROUP word; UN asm 0x0b31..0x0b97).
 pub fn FUN_1110_0b79(h: &mut dyn Seg1110Host, st: &DgroupState, rec: Far, arg: u16) {
     let handle = h.acquire_1128_0f40(arg);
     if handle != 0 {
@@ -1411,6 +1481,7 @@ pub fn FUN_1110_0b79(h: &mut dyn Seg1110Host, st: &DgroupState, rec: Far, arg: u
 /// `FUN_1110_0be0` — display flush 2 (hh16_raw.c:37424-37440 /
 /// unlock_raw.c:37164-37179; asm 1110:0x0be0-0x0c19 / 0x0b98-0x0bd1):
 /// `1088:148b(*rec dword)` then `1090:003a(rec+4)`.
+/// FUN_1110_0b98 == FUN_1110_0be0 (exact; UN asm 0x0b98..0x0bd0).
 pub fn FUN_1110_0be0(h: &mut dyn Seg1110Host, rec: Far) {
     let v = h.mem_read(rec, 4);
     h.display_1088_148b(u32::from_le_bytes([v[0], v[1], v[2], v[3]]));
@@ -1746,6 +1817,7 @@ fn nxt(_: &mut i32) {}
 /// == 1 → `SETSYSTEMPALETTEUSE(hdc, 2)` + palette_claimed_3424 = 1 (asm
 /// 0x13bf-0x13d7); release (show == 0 && claimed): `SETSYSTEMPALETTEUSE(
 /// hdc, 1)` + clear (asm 0x13d9-0x13ec). RELEASEDC (asm 0x13f1-0x13f9).
+/// FUN_1110_1354 == FUN_1110_139c (twin, 3 DGROUP words; UN asm 0x1354..0x13b7).
 pub fn FUN_1110_139c(h: &mut dyn Seg1110Host, st: &mut DgroupState, show: u16) {
     let hdc = h.get_dc_66(0);
     if show != 0 && h.get_system_palette_use_374(hdc) == 1 {
@@ -1762,6 +1834,7 @@ pub fn FUN_1110_139c(h: &mut dyn Seg1110Host, st: &mut DgroupState, show: u16) {
 /// unlock_raw.c:38152-38173; asm 1110:0x1400-0x143b / 0x13b8-0x13f3):
 /// cap_a = 1; if !capturing: cap_b = 1, `SETCAPTURE(hwnd)`, capturing =
 /// 1, return 1; else return 0 (asm 0x1412-0x1439).
+/// FUN_1110_13b8 == FUN_1110_1400 (twin, 4 DGROUP words; UN asm 0x13b8..0x13f2).
 pub fn FUN_1110_1400(h: &mut dyn Seg1110Host, st: &mut DgroupState, hwnd: u16) -> bool {
     st.cap_a_8c54 = 1;
     if st.capturing_8c56 == 0 {
@@ -1776,6 +1849,7 @@ pub fn FUN_1110_1400(h: &mut dyn Seg1110Host, st: &mut DgroupState, hwnd: u16) -
 
 /// `FUN_1110_143b` — end capture (hh16_raw.c:38434-38450 /
 /// unlock_raw.c:38174-38190; asm 1110:0x143b-0x145a / 0x13f3-0x1412).
+/// FUN_1110_13f3 == FUN_1110_143b (twin, 1 DGROUP word; UN asm 0x13f3..0x1411).
 pub fn FUN_1110_143b(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
     st.capturing_8c56 = 0;
     h.release_capture_19();
@@ -1783,6 +1857,7 @@ pub fn FUN_1110_143b(h: &mut dyn Seg1110Host, st: &mut DgroupState) {
 
 /// `FUN_1110_145a` — clear capture flags (hh16_raw.c:38451-38467 /
 /// unlock_raw.c:38191-38207; asm 1110:0x145a-0x1479 / 0x1412-0x1431).
+/// FUN_1110_1412 == FUN_1110_145a (twin, 2 DGROUP words; UN asm 0x1412..0x1430).
 pub fn FUN_1110_145a(st: &mut DgroupState) {
     st.cap_b_8c55 = 0;
     st.cap_a_8c54 = 0;
@@ -1792,6 +1867,7 @@ pub fn FUN_1110_145a(st: &mut DgroupState) {
 /// unlock_raw.c:38208-38227; asm 1110:0x1479-0x14a8 / 0x1431-0x1460):
 /// swap event_hook_377e with the far arg (asm 0x148b-0x149e), return
 /// the old.
+/// FUN_1110_1431 == FUN_1110_1479 (twin, 2 DGROUP words; UN asm 0x1431..0x145f).
 pub fn FUN_1110_1479(_h: &mut dyn Seg1110Host, st: &mut DgroupState, hook: Far) -> Far {
     let old = st.event_hook_377e;
     st.event_hook_377e = hook;
@@ -1897,6 +1973,7 @@ pub fn FUN_1110_1607(h: &mut dyn Seg1110Host, mask: u16, stop: u16) {
 /// When thing_1498 != NULL: `1098:0c3f(thing)` → non-0 →
 /// `SCREENTOCLIENT(that, pt)` (asm 0x16ea-0x1713); store back, then
 /// `1098:1192(thing, pt)` (asm 0x1726-0x1734).
+/// FUN_1110_167c == FUN_1110_16c4 (twin, 5 DGROUP words; UN asm 0x167c..0x16fb).
 pub fn FUN_1110_16c4(h: &mut dyn Seg1110Host, st: &mut DgroupState, pt: Far) {
     if st.thing_1498 != Far::NULL {
         let t = h.thing_1098_0c3f(st.thing_1498.off);
@@ -1971,6 +2048,7 @@ pub fn button_down_1800(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> bool {
 /// `FUN_1110_1850` — integrator wrapper (hh16_raw.c:38551-38565 /
 /// unlock_raw.c:38291-38305; asm 1110:0x1850-0x187d / 0x1808-0x1835):
 /// `FUN_1110_187d(now, 0xbbd, 50000)` (asm 0x1861-0x1876).
+/// FUN_1110_1808 == FUN_1110_1850 (exact; UN asm 0x1808..0x1834).
 pub fn FUN_1110_1850(h: &mut dyn Seg1110Host, st: &mut DgroupState, now: u32) -> u32 {
     FUN_1110_187d(h, st, now as i32, 0xbbd, 50000)
 }
@@ -1987,6 +2065,7 @@ pub fn FUN_1110_1850(h: &mut dyn Seg1110Host, st: &mut DgroupState, now: u32) ->
 /// ```
 /// All i32 wrapping (the asm is 386 `imul`/`idiv`); the 16-bit return
 /// wraps likewise.
+/// FUN_1110_1835 == FUN_1110_187d (twin, 8 DGROUP words; UN asm 0x1835..0x189c).
 pub fn FUN_1110_187d(
     _h: &mut dyn Seg1110Host,
     st: &mut DgroupState,
@@ -2011,6 +2090,7 @@ pub fn FUN_1110_187d(
 /// args are the pushed dword constants 3 and 0x32 (asm 0x1909-0x190f).
 /// Else `GETTICKCOUNT()` (USER!13, asm 0x191b) and
 /// `FUN_1110_1850(tick)` (asm 0x1926-0x192e); returns dx:ax.
+/// FUN_1110_189d == FUN_1110_18e5 (twin, 1 DGROUP word; UN asm 0x189d..0x18ef).
 pub fn FUN_1110_18e5(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> u32 {
     if st.palette_mode_8834 != 0 {
         let v = h.call_10e0_27fc(3, 0x32);
@@ -2067,6 +2147,7 @@ pub fn mask_to_record_1952(h: &mut dyn Seg1110Host, st: &mut DgroupState, rec: F
 /// 0 on async&1, bp4 = cache&1 | (0x8000 when async&0x8080) (asm
 /// 0x1a47-0x1a64). use_fresh picks bp4 over the async value (asm
 /// 0x1a69-0x1a6f).
+/// FUN_1110_1982 == FUN_1110_19ca (twin, 4 DGROUP words; UN asm 0x1982..0x1a34).
 pub fn FUN_1110_19ca(
     h: &mut dyn Seg1110Host,
     st: &mut DgroupState,
@@ -2114,6 +2195,7 @@ pub fn FUN_1110_19ca(
 /// [`FUN_1110_19ca`] calls — vk order 0x10, 0x11, 1, 4, 2, 0x12 with
 /// use_fresh=0/allow_swap=0, then 0x14 with use_fresh=1 testing `al&1`
 /// (asm 0x1a9a-0x1b2e).
+/// FUN_1110_1a35 == FUN_1110_1a7d (exact; UN asm 0x1a35..0x1b5c).
 pub fn FUN_1110_1a7d(h: &mut dyn Seg1110Host, st: &mut DgroupState, mode: u8) -> u16 {
     let mut mask: u16 = 0;
     if mode == 0 {
@@ -2165,6 +2247,7 @@ pub fn async_mask_1ba5(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> u16 {
 /// unlock_raw.c:38549-38579; asm 1110:0x1bc3-0x1c0d / 0x1b7b-0x1bc5):
 /// dx = 0x80; mask&4 → |0x200; mask&8 → |0x800; mask&1 → &0xff7f;
 /// mask&2 → |0x100; mask&0x200 → |0x400 (asm 0x1bd4-0x1c07).
+/// FUN_1110_1b7b == FUN_1110_1bc3 (exact; UN asm 0x1b7b..0x1bc4).
 pub fn FUN_1110_1bc3(mask: u16) -> u16 {
     let mut dx: u16 = 0x80;
     if mask & 4 != 0 {
@@ -2188,6 +2271,7 @@ pub fn FUN_1110_1bc3(mask: u16) -> u16 {
 /// `FUN_1110_1c0d` — mask pipeline (hh16_raw.c:38840-38857 /
 /// unlock_raw.c:38580-38597; asm 1110:0x1c0d-0x1c3e / 0x1bc5-0x1bf6):
 /// `FUN_1110_1bc3(FUN_1110_1a7d(mode))` (asm 0x1c1f-0x1c34).
+/// FUN_1110_1bc5 == FUN_1110_1c0d (exact; UN asm 0x1bc5..0x1bf5).
 pub fn FUN_1110_1c0d(h: &mut dyn Seg1110Host, st: &mut DgroupState, mode: u8) -> u16 {
     FUN_1110_1bc3(FUN_1110_1a7d(h, st, mode))
 }
@@ -2202,6 +2286,7 @@ pub fn get_mask_1c3e(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> u16 {
 /// `FUN_1110_1c5c` — (hh16_raw.c:38858-38873 / unlock_raw.c:38598-38612;
 /// asm 1110:0x1c5c-0x1c7a / 0x1c14-0x1c32): `FUN_1110_1c0d(0)` (asm
 /// 0x1c4f-0x1c55).
+/// FUN_1110_1c14 == FUN_1110_1c5c (exact; UN asm 0x1c14..0x1c31).
 pub fn FUN_1110_1c5c(h: &mut dyn Seg1110Host, st: &mut DgroupState) -> u16 {
     FUN_1110_1c0d(h, st, 0)
 }

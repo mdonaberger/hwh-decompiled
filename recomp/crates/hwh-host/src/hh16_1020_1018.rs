@@ -71,6 +71,26 @@
 //!
 //! (unlock asm twins = HH16 range + 0x128 for every tail body 1f10..22e7.)
 //!
+//! # UNLOCK 1020 ALIAS TABLE (wave-31, byte-verified)
+//!
+//! The six UNLOCK tail ids whose `FUN_1020_*` tokens were absent from the
+//! rust tree, identity-proofed against the ported bodies by full capstone
+//! CS_MODE_16 comparison (smart prologue → terminating `retf`; UNLOCK cite
+//! row 9 base 5 file 0xce00, HH16 row 7 base 3 file 0xea00). The +0x128
+//! tail shift makes relative branches compare byte-equal; every differing
+//! displacement below targets the SAME offset (1020:0x1b0). DGROUP words
+//! ride the −0x918 band (0x5648/0x62d2-0x6320 → 0x4d30/0x59ba-0x5a08) and
+//! the −0x70c band (0x1498/0x149a → 0xd8c/0xd8e).
+//!
+//! | UNLOCK id | UN asm | HH16 twin | HH asm | class | decomp u/h | evidence |
+//! |---|---|---|---|---|---|---|
+//! | FUN_1020_2146 | 2146-2193 | FUN_1020_201e | 201e-206b | exact | u:7520 h:7676 | all words equal |
+//! | FUN_1020_2194 | 2194-21e1 | FUN_1020_206c | 206c-20b9 | twin | u:7542 h:7698 | 4 twin words (0x5648↔0x4d30) |
+//! | FUN_1020_2245 | 2245-22a6 | FUN_1020_211d | 211d-217e | twin | u:7564 h:7720 | 3 twin words (0x5648↔0x4d30) |
+//! | FUN_1020_2311 | 2311-2398 | FUN_1020_21e9 | 21e9-2270 | exact | u:7619 h:7775 | all words equal |
+//! | FUN_1020_2399 | 2399-23cb | FUN_1020_2271 | 2271-22a3 | exact | u:7657 h:7813 | all words equal |
+//! | FUN_1020_240f | 240f-2669 | FUN_1020_22e7 | 22e7-2541 | twin | u:7705 h:7861 | 19 twin words + 2 shift-compensated `call 0x1b0` |
+//!
 //! ## Ghidra-unemitted, census-only (NOT ported, ranges recorded)
 //!
 //! * HH16 1020: **0x20ba-0x211c** — full-thing disposer ([bp+6] ==

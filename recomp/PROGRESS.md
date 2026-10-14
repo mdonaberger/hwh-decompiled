@@ -3473,3 +3473,29 @@ recount disagrees with the wave-28/29 text it is called out.
 - FILES: recomp/crates/hwh-host/src/{hh16_1000,hh16_10b0,hh16_10d0,hh16_1138_1088,
   hh16_1128_10c0,hh16_1020_1018,seg1098_1128,seg1048,seg1008,seg1108,seg1198}.rs,
   hh16_10f0.rs (alias table), lib.rs, this addendum.
+
+## Session addendum 2026-10-14 (waves 31-32) — final sweep
+
+- WAVE 31 (10 lanes + director repair stretch): UNLOCK 10f0 all 89 ids
+  FUN_-tokened (alias evidence) · UNLOCK 1110 27 ids alias-resolved (8 exact,
+  18 twin, 05ae = the documented 05be flavor) · UNLOCK tails A/B: 10b0/1020/
+  1048/1090/1070/1050/1100/1118/1080/1060/1068/1078 strays tokened or ported
+  (21 real ports + 10b0/1020 alias tables + 1080_0cac/16ae/1708 alias rows) ·
+  HH16 tails 22 ports (1008/1028/1038/1050/1118/1108/10c8 bands + shared
+  Hh16TailsHost seam) · MAIN16 tails: 1120 (9), 1158 (7), tails_b/c landed
+  sections, 10f8 across all three binaries (12) · HHU1000 144 (HH16/UNLOCK
+  RTL band) · 1138+1088 HH16/UNLOCK 142 · 1128+10c0 72 · 10d0 26 · 10b0 45 ·
+  1020+1018 23 · 1d3a app-band header port + jump-table law (peer-arbitrated).
+- WAVE 32: Final15 lane ported the last MAIN16 segment tails (1138×8, 1148×7)
+  into seg_tails_final.rs — 28 fixtures, workspace 22/22, lib 980/0.
+- QUOTE: two Z.ai quota windows died mid-wave (fleet lanes 429'd at ~17-38 min);
+  the director ported directly between windows and re-dispatched on restore.
+  Deferred WIP kept on disk unregistered: hh16_tails (HH16Tails' superseded
+  draft — replaced by in-tree modules), seg1158_tails/seg_tails_b/seg_tails_c
+  (M16TailsA/B/C fragments; seg1120_tails landed).
+- LEDGER: 69/69 = 100.0% unchanged (matched 22 · ported 44 · no-op 3).
+- GATES: workspace 22/22 suites; hwh-host lib 980+/0; bioclass byte-identity
+  re-verified after every commit (7.7410 @1689).
+- COVERAGE (strict call-form marker census): 1,873/1,901 decomp-defined ids =
+  98.5%; 28 scattered residuals (1090×3, 1160×3, 1020/1030/1050/1110×2,
+  1008/1038/1060/1080/…×1) queued for the final cleanup lane.

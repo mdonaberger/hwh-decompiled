@@ -69,6 +69,29 @@
 //!   / UNLOCK `FUN_1020_22a7` @0x0cac), exactly like hh16_10a8's
 //!   `fn_10b0_0d1a` seam.
 //!
+//! # UNLOCK 10b0 ALIAS TABLE (wave-31, byte-verified)
+//!
+//! The seven UNLOCK tail ids (`decomp/unlock_raw.c`) missing from the
+//! landed names, matched to their ported bodies by full capstone CS_MODE_16
+//! comparison of each body (smart prologue `8c d0 90 45 55 8b ec` →
+//! terminating `retf`; UNLOCK cite `--base 5` row 27, HH16 `--base 3`
+//! row 25). Tail shift UN = HH − 9 through 0d8b, − 8 from 0eae (relative
+//! branches/calls therefore compare byte-equal; a differing displacement
+//! below always targets a SAME-offset twin).
+//!
+//! | UNLOCK id | UN asm | HH16 twin | HH asm | class | decomp u/h | evidence |
+//! |---|---|---|---|---|---|---|
+//! | FUN_10b0_0c0c | 0c0c-0c31 | FUN_10b0_0c15 | 0c15-0c3a | exact | u:25570 h:25758 | all words equal (the 0b53/0b5c call target rides the identical rel16) |
+//! | FUN_10b0_0c32 | 0c32-0c8f | FUN_10b0_0c3b | 0c3b-0c98 | twin | u:25585 h:25773 | 3 twin words: active rec 0x1230↔0x193c |
+//! | FUN_10b0_0c90 | 0c90-0d10 | FUN_10b0_0c99 | 0c99-0d19 | twin | u:25617 h:25805 | 4 twin words: play plane 0x5a02↔0x631a |
+//! | FUN_10b0_0d11 | 0d11-0d33 | FUN_10b0_0d1a | 0d1a-0d3c | exact | u:25651 h:25839 | all words equal |
+//! | FUN_10b0_0d82 | 0d82-0d9e | FUN_10b0_0d8b | 0d8b-0da7 | twin | u:25670 h:25858 | 2 near-call displacements to same-offset twins 0707/0730 (pad byte 0d9f, see unemitted 0da0 row) |
+//! | FUN_10b0_0ea6 | 0ea6-0f55 | FUN_10b0_0eae | 0eae-0f5d | twin | u:25686 h:25874 | 1 twin word: cs key table 0xf56↔0xf5e; the 0da0↔0da8 key-1 call rides the identical rel16 |
+//! | FUN_10b0_1036 | 1036-1059 | FUN_10b0_103e | 103e-1061 | exact | u:25714 h:25902 | all words equal |
+//!
+//! DGROUP words resolve through the twin map below; the six 1d3a-range
+//! cursor-dispatch fixups (UNLOCK 1048) are identical in both binaries.
+//!
 //! # Landed skips (UNLOCK 0321/0373 already ported)
 //!
 //! `FUN_10b0_0321` (asm 10b0:0321-0372) and `FUN_10b0_0373` (asm

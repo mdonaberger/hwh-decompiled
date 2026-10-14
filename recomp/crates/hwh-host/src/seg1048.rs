@@ -37,6 +37,34 @@
 //! punct), 0ece/0f50 (capitalize/collapse loops), 108f/115f/11e8/1262
 //! (digit/space/digit-value helpers), 1294.
 //!
+//! # UNLOCK/HH16 app seg-1048 band (wave-31; NE row 14 base 5 / row 12 base 3)
+//!
+//! Both app binaries carry a five-body seg-1048 band (`FUN_1048_0000`,
+//! `FUN_1048_1cce`, `FUN_1048_1ced`, `FUN_1048_1d3a`, `FUN_1048_1e29` —
+//! same offsets in `decomp/unlock_raw.c` and `decomp/hh16_raw.c`) that is
+//! NOT the MAIN16.DLL text band ported above: UNLOCK row 14 = file 0x19c00,
+//! HH16 row 12 = file 0x1b600, both len 0x1e9c with 185 fixups. The
+//! 1cce/1ced/1e29 ids already ride the `crate::seg10a0::Hh16Env`
+//! (`init_1048_1cce`/`fini_1048_1ced`) and `crate::hh16_10b0::Seg10b0Api`
+//! (`fn_1048_1e29`) seams. [`FUN_1048_1d3a`] — the LoadCursor/SetCursor
+//! shape dispatcher behind 1e29 — is ported below (unlock_raw.c:9263-9301 /
+//! hh16_raw.c:9421-9459; asm 1048:1d3a-1e1c), UN == HH except 4 twin words:
+//! the current-shape holder DGROUP 0x2d04 (UN) ↔ 0x341c (HH, −0x718) pushed
+//! as the named-cursor hinstance, and the name addends "rotateCursor"
+//! 0xb2c ↔ 0x1238 / "dragCursor" 0xb39 ↔ 0x1245 (−0x70c; the decomp renders
+//! the HH16 adds as `s_rotateCursor_1150_1238`/`s_dragCursor_1150_1245` and
+//! the UNLOCK adds as raw immediates — raw immediates govern here).
+//!
+//! Fixups (identical in both binaries, src = operand+2): stack-check
+//! lcall @0x1d47 → 1000:41cb (src 0x1d48); the five LoadCursor lcalls
+//! @0x1d86/0x1d9f/0x1dba/0x1dd5/0x1df0 → 1028:00ad (srcs 0x1d87, 0x1da0,
+//! 0x1dbb, 0x1dd6, 0x1df1; landed twin seam
+//! `HhEnv::user_load_cursor_1028_00ad`, hh16_1128_10c0.rs); SetCursor
+//! @0x1e0d → 1028:0045 (src 0x1e0e). The six-entry cs jump table @0x1e1d
+//! maps shape−2 ∈ 0..5 → 1d7a/1d91/1dc7/1dac/1dfd/1de2 (shape 2 →
+//! LoadCursor(0, 0x7f00), 3 → 0x7f01, 4 → "rotateCursor", 5 → 0x7f02,
+//! 6 → AL = 0 no-op, 7 → "dragCursor"); si != 0 → SetCursor(si).
+//!
 //! **Status: unwired infrastructure** — zero render delta.
 
 #![allow(non_snake_case)]
@@ -75,6 +103,27 @@ pub trait Seg1048Host {
     fn stack_check_1000_4106(&mut self, n: u16) {}
     fn tally_inc(&mut self);
     fn tally(&self) -> u32;
+
+    // ---- app-band seams (wave-31, FUN_1048_1d3a) ----
+
+    /// App-band stack check: `mov ax,n; lcall 1000:41cb` (1d3a @0x1d44,
+    /// fixup src 0x1d48; UN == HH). Returns ax — its AH carry is the decomp's
+    /// `uVar1`, surfacing in the default-path return (`uVar1 & 0xff00`).
+    fn stack_check_1000_41cb(&mut self, _n: u16) -> u16 {
+        0
+    }
+    /// `push hinst(word); push name(dword); lcall 1028:0xad` — LoadCursor
+    /// (1d3a @0x1d86/0x1d9f/0x1dba/0x1dd5/0x1df0, fixup srcs → 0x1028:00ad;
+    /// landed twin seam `HhEnv::user_load_cursor_1028_00ad`,
+    /// hh16_1128_10c0.rs:259).
+    fn load_cursor_1028_00ad(&mut self, _hinst: u16, _name: u32) -> u16 {
+        0
+    }
+    /// `push hcursor(word); lcall 1028:0x45` — SetCursor (1d3a @0x1e0d,
+    /// fixup src 0x1e0e); WIN16 returns the previous cursor in ax.
+    fn set_cursor_1028_0045(&mut self, _hcursor: u16) -> u16 {
+        0
+    }
 }
 
 /// The refine-record virtual kind constant (asm `mov ax,2`, 0895..089c).
@@ -263,6 +312,133 @@ pub fn FUN_1048_15e2(env: &mut dyn Seg1048Host, this: Far) {
 }
 
 // =====================================================================
+// UNLOCK/HH16 app band (wave-31): the cursor-shape dispatcher
+// =====================================================================
+
+/// The app-binary DS for the band below (`0x1150` — the decomp's
+/// `_1150_` name infixes and `FUN_1000_41cb(0x1150, …)` renders; same
+/// value as `crate::hh16_1000::DGROUP_SEG`/`crate::hh16_10b0::DGROUP_SEG`).
+/// Distinct from MAIN16's DS 0x11c0 (`crate::maint::DGROUP_SEG`) — this
+/// file carries both binaries' cite-1048 material.
+pub const APP_DGROUP_SEG: u16 = 0x1150;
+
+/// DGROUP twin cells for the app band (`FUN_1048_1d3a`; UN == HH asm except
+/// these offsets): `cursor_shape` is the current-shape holder pushed as the
+/// named-cursor LoadCursor hinstance (0x2d04 UN ↔ 0x341c HH, −0x718);
+/// `name_rotate`/`name_drag` are the "rotateCursor"/"dragCursor" DGROUP
+/// addends (0xb2c/0xb39 UN ↔ 0x1238/0x1245 HH, −0x70c). `data_seg` is the
+/// DS value the asm pushes as the name's segment word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct App1048Dgroup {
+    pub data_seg: u16,
+    pub cursor_shape: u16,
+    pub name_rotate: u16,
+    pub name_drag: u16,
+}
+
+impl App1048Dgroup {
+    /// UNLOCK.EXE twin cells.
+    pub const UNLOCK: App1048Dgroup = App1048Dgroup {
+        data_seg: APP_DGROUP_SEG,
+        cursor_shape: 0x2d04,
+        name_rotate: 0x0b2c,
+        name_drag: 0x0b39,
+    };
+    /// HH16.EXE twin cells.
+    pub const HH16: App1048Dgroup = App1048Dgroup {
+        data_seg: APP_DGROUP_SEG,
+        cursor_shape: 0x341c,
+        name_rotate: 0x1238,
+        name_drag: 0x1245,
+    };
+}
+
+/// `FUN_1048_1d3a(shape)` — the cursor-shape dispatcher (decomp
+/// unlock_raw.c:9263-9301 / hh16_raw.c:9421-9459; asm 1048:1d3a-1e1c, one
+/// port for both binaries — see the header's app-band section). `shape − 2`
+/// indexes the cs jump table @0x1e1d (`bx = shape − 2; cmp bx,5; ja 0x1dfd`):
+/// 2 → LoadCursor(0, 0x7f00) cached in di (@0x1d7a), 3 → 0x7f01 cached
+/// [bp-4] (@0x1d91), 4 → DGROUP "rotateCursor" cached [bp-8] (@0x1dc7),
+/// 5 → 0x7f02 cached [bp-6] (@0x1dac), 6 → the `ja` default (@0x1dfd),
+/// 7 → DGROUP "dragCursor" cached [bp-0xa] (@0x1de2). The caches are
+/// re-zeroed on entry (@0x1d52-0x1d65), so every call re-loads. si != 0 →
+/// SetCursor(si) (@0x1e08-0x1e11). Returns AH<<8 | AL: AL = 1 on the
+/// dispatch paths (`mov al,1` @0x1e12) / 0 on default (`mov al,0` @0x1dfd),
+/// AH = the high byte of the last host call (default path: the stack-check
+/// carry — the decomp's `return uVar1 & 0xff00`).
+pub fn FUN_1048_1d3a(env: &mut dyn Seg1048Host, dg: &App1048Dgroup, shape: u16) -> u16 {
+    let mut ah = (env.stack_check_1000_41cb(8) >> 8) as u8; // @0x1d44-0x1d4b
+    let mut di = 0u16; // @0x1d4e (case-2 cache)
+    let mut c3 = 0u16; // [bp-4] @0x1d52
+    let mut c5 = 0u16; // [bp-6] @0x1d57
+    let mut c4 = 0u16; // [bp-8] @0x1d5c
+    let mut c7 = 0u16; // [bp-0xa] @0x1d61
+    let mut si = 0u16;
+    match shape.wrapping_sub(2) {
+        0 => {
+            // @0x1d7a: or di,di; jne 0x1d8d; push 0; push 0x7f00; lcall → di
+            if di == 0 {
+                let h = env.load_cursor_1028_00ad(0, 0x0000_7f00);
+                di = h;
+                ah = (h >> 8) as u8;
+            }
+            si = di; // @0x1d8d
+        }
+        1 => {
+            // @0x1d91: cmp [bp-4],0; jne 0x1da7; push 0; push 0x7f01 → [bp-4]
+            if c3 == 0 {
+                let h = env.load_cursor_1028_00ad(0, 0x0000_7f01); // @0x1d97-0x1da4
+                c3 = h;
+                ah = (h >> 8) as u8;
+            }
+            si = c3; // @0x1da7
+        }
+        2 => {
+            // @0x1dc7: cmp [bp-8],0; jne 0x1ddd; push [dg:shape]; push ds;
+            // push 0xb2c/0x1238 → [bp-8]
+            if c4 == 0 {
+                let hinst = env.get_word(Far { off: dg.cursor_shape, seg: dg.data_seg }); // @0x1dcd
+                let name = (u32::from(dg.data_seg) << 16) | u32::from(dg.name_rotate); // @0x1dd1-0x1dd4
+                let h = env.load_cursor_1028_00ad(hinst, name);
+                c4 = h;
+                ah = (h >> 8) as u8;
+            }
+            si = c4; // @0x1ddd
+        }
+        3 => {
+            // @0x1dac: cmp [bp-6],0; jne 0x1dc2; push 0; push 0x7f02 → [bp-6]
+            if c5 == 0 {
+                let h = env.load_cursor_1028_00ad(0, 0x0000_7f02); // @0x1db2-0x1dbf
+                c5 = h;
+                ah = (h >> 8) as u8;
+            }
+            si = c5; // @0x1dc2
+        }
+        5 => {
+            // @0x1de2: cmp [bp-0xa],0; jne 0x1df8; push [dg:shape]; push ds;
+            // push 0xb39/0x1245 → [bp-0xa]
+            if c7 == 0 {
+                let hinst = env.get_word(Far { off: dg.cursor_shape, seg: dg.data_seg }); // @0x1de8
+                let name = (u32::from(dg.data_seg) << 16) | u32::from(dg.name_drag); // @0x1dec-0x1def
+                let h = env.load_cursor_1028_00ad(hinst, name);
+                c7 = h;
+                ah = (h >> 8) as u8;
+            }
+            si = c7; // @0x1df8
+        }
+        // @0x1dfd: shape 6 (and every wrap past the table) → AL = 0, the
+        // stack-check AH carry rides (decomp `return uVar1 & 0xff00`)
+        _ => return u16::from(ah) << 8,
+    }
+    if si != 0 {
+        // @0x1e08-0x1e11: or si,si; je 0x1e12; push si; lcall 1028:0x45
+        let old = env.set_cursor_1028_0045(si);
+        ah = (old >> 8) as u8;
+    }
+    (u16::from(ah) << 8) | 1 // @0x1e12 mov al,1
+}
+
+// =====================================================================
 // Tests
 // =====================================================================
 
@@ -276,6 +452,9 @@ mod tests {
         tally: u32,
         allocs: Vec<(u16, Far)>,
         events: Vec<String>,
+        load_cursor_ret: u16,
+        set_cursor_ret: u16,
+        stack_check_ret: u16,
     }
 
     fn key(p: Far) -> u32 {
@@ -368,6 +547,18 @@ mod tests {
         }
         fn tally(&self) -> u32 {
             self.tally
+        }
+        fn stack_check_1000_41cb(&mut self, n: u16) -> u16 {
+            self.events.push(format!("41cb({n})"));
+            self.stack_check_ret
+        }
+        fn load_cursor_1028_00ad(&mut self, hinst: u16, name: u32) -> u16 {
+            self.events.push(format!("lc({hinst:x}, {name:x})"));
+            self.load_cursor_ret
+        }
+        fn set_cursor_1028_0045(&mut self, hcursor: u16) -> u16 {
+            self.events.push(format!("sc({hcursor:x})"));
+            self.set_cursor_ret
         }
     }
 
@@ -489,5 +680,97 @@ mod tests {
             vec![format!("0f50({})", fstr(buf)), format!("1668({})", fstr(t))]
         );
         assert_eq!(f.dw(t, 4), 2); // len synced
+    }
+
+    // ---- wave-31: app-band cursor dispatcher (FUN_1048_1d3a) ----
+
+    #[test]
+    fn cursor_1d3a_std_shape_loads_then_sets() {
+        // shape 2 → LoadCursor(0, 0x7f00) @0x1d7a; handle non-null →
+        // SetCursor @0x1e0d; AL = 1, AH = high byte of the SetCursor return.
+        let mut f = Fixture {
+            stack_check_ret: 0x4106,
+            load_cursor_ret: 0x1234,
+            set_cursor_ret: 0x0056,
+            ..Fixture::default()
+        };
+        let r = FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 2);
+        assert_eq!(f.events, vec!["41cb(8)", "lc(0, 7f00)", "sc(1234)"]);
+        assert_eq!(r, 0x0001); // AH = 0x00 (set ret 0x0056), AL = 1
+    }
+
+    #[test]
+    fn cursor_1d3a_named_shapes_use_dgroup_twins() {
+        // shape 4 (UNLOCK) → hinst = [DGROUP:0x2d04], name = DS:0xb2c.
+        // shape 7 (HH16) → hinst = [DGROUP:0x341c], name = DS:0x1245.
+        let mut f = Fixture {
+            load_cursor_ret: 0,
+            ..Fixture::default()
+        };
+        f.put_word(
+            Far { off: App1048Dgroup::UNLOCK.cursor_shape, seg: App1048Dgroup::UNLOCK.data_seg },
+            0x4321,
+        );
+        let r = FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 4);
+        assert_eq!(f.events, vec!["41cb(8)", "lc(4321, 11500b2c)"]);
+        assert_eq!(r, 0x0001); // load ret 0 → si = 0 → no SetCursor; AL = 1
+
+        let mut g = Fixture {
+            load_cursor_ret: 0xbeef,
+            set_cursor_ret: 0xa5b6,
+            ..Fixture::default()
+        };
+        g.put_word(
+            Far { off: App1048Dgroup::HH16.cursor_shape, seg: App1048Dgroup::HH16.data_seg },
+            0x4321,
+        );
+        let r = FUN_1048_1d3a(&mut g, &App1048Dgroup::HH16, 7);
+        assert_eq!(g.events, vec!["41cb(8)", "lc(4321, 11501245)", "sc(beef)"]);
+        assert_eq!(r, 0xa501); // AH = 0xa5 (set ret 0xa5b6), AL = 1
+    }
+
+    #[test]
+    fn cursor_1d3a_remaining_std_shapes_7f01_7f02() {
+        let mut f = Fixture {
+            load_cursor_ret: 0x0100,
+            set_cursor_ret: 0x0002,
+            ..Fixture::default()
+        };
+        let r = FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 3);
+        assert_eq!(f.events, vec!["41cb(8)", "lc(0, 7f01)", "sc(100)"]);
+        assert_eq!(r, 0x0001);
+        f.events.clear();
+        let r = FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 5);
+        assert_eq!(f.events, vec!["41cb(8)", "lc(0, 7f02)", "sc(100)"]);
+        assert_eq!(r, 0x0001);
+    }
+
+    #[test]
+    fn cursor_1d3a_default_path_carries_stack_check_ah() {
+        // shape 6 (the ja default @0x1dfd) and any table wrap (shape 8 →
+        // bx = 6 > 5): AL = 0, AH = stack-check carry (decomp
+        // `return uVar1 & 0xff00`); no host calls past the check.
+        let mut f = Fixture {
+            stack_check_ret: 0x1234,
+            ..Fixture::default()
+        };
+        assert_eq!(FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 6), 0x1200);
+        assert_eq!(FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 8), 0x1200);
+        assert_eq!(f.events, vec!["41cb(8)", "41cb(8)"]);
+    }
+
+    #[test]
+    fn cursor_1d3a_caches_are_per_call() {
+        // The four cursor caches are stack cells re-zeroed every entry
+        // (@0x1d52-0x1d65) — the second call re-loads and re-sets.
+        let mut f = Fixture {
+            load_cursor_ret: 0x1234,
+            set_cursor_ret: 0x0056,
+            ..Fixture::default()
+        };
+        FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 2);
+        f.events.clear();
+        FUN_1048_1d3a(&mut f, &App1048Dgroup::UNLOCK, 2);
+        assert_eq!(f.events, vec!["41cb(8)", "lc(0, 7f00)", "sc(1234)"]);
     }
 }
