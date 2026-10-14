@@ -31,6 +31,7 @@ pub mod seg10e0;
 pub mod seg1070;
 pub mod seg1170_1028;
 pub mod seg1190_11b0;
+pub mod seg1108;
 pub mod seg1198;
 pub mod speech;
 pub mod startup;
