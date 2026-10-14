@@ -2307,3 +2307,761 @@ mod tests {
         assert_eq!(p.stage_fill, Some(p.missing_fill_idx));
     }
 }
+
+// ============================================================================
+// MAIN16 seg-10f0 — the resource preload / per-type cache subsystem
+// (wave-28 Seg10f0Port). Appended infrastructure; zero render delta
+// (nothing in the playback surface consumes it — same unwired status as
+// maint.rs / win16shell_hh16.rs).
+//
+// # Sources
+//   * Decomp: `FUN_10f0_025c` @ decomp/main16_raw.c:18434-18475 and
+//     `FUN_10f0_04c1` @ :18481-18495 — the only two `FUN_10f0_*`
+//     definitions Ghidra emitted for this segment (the other 10f0 names in
+//     the corpus — LoadSpritePtr `FUN_10f0_1ca9`, blit `FUN_10f0_3e52`/
+//     `3ef8`, … — are HH16.EXE's own seg 10f0, already ported; see
+//     framebuf.rs / player.rs `sprite_id`).
+//   * Asm: capstone 16-bit over `iso_extract/MAIN16.DLL` seg 10f0
+//     (ordinal 31, file 0x4ba00, len 0xeb3). Segment-label law (verified
+//     against six independent anchors): Ghidra label = 0x1000 + 8·(NE
+//     segment row − 1); NE row 31 → file 0x4ba00 (10f0), row 57 → the
+//     11c0 string segment at file 0x8c000. NE relocations live after the
+//     segment data (109 8-byte records at file 0x4c8b5); every relocated
+//     `lcall 0,0xffff` below is resolved through them (fixup offset = the
+//     call's offset word), maint.rs precedent.
+//
+// # The five functions (all code in the segment is accounted for below)
+//   * `FUN_10f0_025c` (0x25c-0x38c) — per-type cache request: scan the
+//     7-entry fourcc table @0x38d, pick the DGROUP cache-object slot,
+//     call the api-object verb `DAT_11c0_4f0c` vtbl+0x4a8, store the
+//     returned handle into a 4-byte heap slot, register the slot with the
+//     cache object via `FUN_1020_095b` when the type has one.
+//   * `FUN_10f0_03b7` (0x3b7-0x4c0, ASM-only — Ghidra never emitted it;
+//     it sits inside the region blinded by the "Could not recover
+//     jumptable at 0x10f002c4" warning and its 0x3a9..0x3b5 handler-word
+//     table) — cast-family preload: expands one (family, lo, hi, file)
+//     into SIX cache requests: ACTR [lo..hi], ACTN/EXPR/POSE
+//     [lo*100..hi*100+99], Im08 [lo*1000..hi*1000+999], STR#
+//     [lo*10+5000..hi*10+5009].
+//   * `FUN_10f0_04c1` (0x4c1-0x520) — scene preload: SCNE [lo..hi] +
+//     Im08 [lo*10..hi*10+9] (the shot.rs `scne_bg_family` law's origin).
+//   * `FUN_10f0_05f9` (0x5f9-0x8bc, ASM-only) — flush the seven cache
+//     objects: vtbl+4(obj), then FUN_11b0_030b(obj,0) (return added to
+//     the ss:0x10 allocation counter), then vtbl+0(obj,3).
+//   * `FUN_10f0_0995` (0x995-0xe8a, ASM-only) — construct the seven
+//     0x10-byte cache objects (alloc → `FUN_1068_02d3` ctor) and run the
+//     hardcoded 19-site resource manifest, then the 0x27e version
+//     probe `FUN_1190_0f4b`: ≠0xd776 → DGROUP:0x2106 = 0x2c + the 3-site
+//     old-manifest tail; ==0xd776 → 0x3f + the 10-site new-manifest tail.
+//
+// # Region map (byte-complete for ordinal 31)
+//   * 0x000-0x047, 0x0de-0x119, 0x19d-0x1d8 — Borland
+//     `Array<RResPathEntry *>` instance/VMT tables (PTR32 fixups to
+//     1018:0x2908/0x294a array-runtime thunks, words back into 0x0/0xe/
+//     0x1c); 0x521-0x5f8 and 0x8bd-0x994 mirror the same seven 14-byte
+//     records (fixups to the 0x0e8b "DynRef"/"Array<RResPathEntry *> *"
+//     RTTI strings) with word tables pointing at them. Data, not code.
+//   * 0x048-0x0dd, 0x11a-0x19c, 0x1d9-0x25b — the three compiler-generated
+//     template methods for that container (registry call `FUN_11b0_0000`
+//     (0, desc) then copy/assign thunks FUN_1108_0e42/0f3c/0fa8/1486 with
+//     an `ss:[bp-0x12]` temp). NOT ported: the bodies have malformed
+//     Borland arg cleanup (5 words pushed / `add sp,8` at 0x14d; the
+//     0x15e `call 0x48` cleans 0xc for 8 pushed — its 3rd argument is
+//     STALE STACK, unmodelable and meaningless), Ghidra classifies the
+//     whole head as data, and no game path routes through them. Ranges
+//     cited here so the coverage audit sees the decision.
+//   * 0x0e8b-0xeb3 — RTTI strings ("DynRef", "Array<RResPathEntry *> *").
+//
+// # Modeling notes / deviations
+//   * Far pointers are `crate::maint::Far` (off, seg); NULL = 0:0.
+//   * The Borland prologues (`mov ax,DGROUP; inc bp; push bp; …; mov
+//     ax,<frame>; lcall FUN_1000_4106`) are stack checks, not trace calls
+//     (maint.rs correction) — omitted, no modeled state. 03b7's check
+//     runs with ax=0 (`xor ax,ax`, asm 0x3c1) — byte-exact but inert.
+//   * fault-guard (win16shell_hh16 policy): 025c stores the verb handle
+//     through the heap slot BEFORE its null test (asm 0x33a-0x343) — with
+//     a failed alloc the binary writes 0000:0000; the port skips the
+//     store and the 095b call. 05f9's vtbl+4 call is unconditional — with
+//     a NULL slot the binary reads its vtable through 0:0 and faults; the
+//     port skips. Both marked inline.
+//   * 05f9/0995 tails read the never-written local [bp-0x3c] into
+//     ss:[0x14] (Borland bookkeeping noise) — no modeled state.
+//   * The manifest name words are DGROUP offsets into the string segment
+//     (0x212d "Sound1" … 0x21f8 "Actors1", verified byte-wise at file
+//     0x8c000+off); `push ds` passes the DGROUP segment value, modeled as
+//     [`SEG_DGROUP`]. 0x2106 is the variant-count dword, not a string.
+// ============================================================================
+
+/// MAIN16 seg-10f0 preload/cache subsystem (this is a sibling namespace of
+/// the scene player, not a part of it — see the block comment above).
+#[allow(non_snake_case)]
+pub mod seg10f0_preload {
+    use crate::maint::Far;
+
+    /// Ghidra label of the NE auto-data segment (row 57, file 0x8c000):
+    /// the `push ds` segment value for every manifest name pointer.
+    pub const SEG_DGROUP: u16 = 0x11c0;
+
+    // ---- data tables @10f0:0x38d (cited 1:1 from the binary) ----
+
+    /// The seven dispatch fourccs @0x38d, scan order (dword reads
+    /// `mov eax,cs:[bx]`, `add bx,4`, cx 7..1).
+    pub const FOURCC_TABLE: [u32; 7] = [
+        0x454c_4f52, // 0x38d "ROLE"
+        0x454e_4353, // 0x391 "SCNE"
+        0x4553_4f50, // 0x395 "POSE"
+        0x4e54_4341, // 0x399 "ACTN"
+        0x5250_5845, // 0x39d "EXPR"
+        0x5254_4341, // 0x3a1 "ACTR"
+        0x5942_4248, // 0x3a5 "HBBY"
+    ];
+
+    /// The handler words @0x3a9 (one per fourcc, `jmp cs:[bx+0xe]` with
+    /// cx = 7−match_index): each lands on a `mov eax,dword [0x50xx]` stub
+    /// (0x2c8..0x304) that loads that type's cache-object slot.
+    pub const HANDLER_WORDS: [u16; 7] = [
+        0x2fa, // ROLE → [0x507c]
+        0x2f0, // SCNE → [0x5078]
+        0x2e6, // POSE → [0x5074]
+        0x2d2, // ACTN → [0x506c]
+        0x2dc, // EXPR → [0x5070]
+        0x2c8, // ACTR → [0x5068]
+        0x304, // HBBY → [0x5080]
+    ];
+
+    /// DGROUP slot addresses behind the handler stubs, in table order —
+    /// index into [`PreloadTables::cache_slots`].
+    pub const CACHE_SLOT_INDEX: [usize; 7] = [5, 4, 3, 1, 2, 0, 6];
+
+    /// DGROUP addresses of the seven slots (stub dword operands):
+    /// ACTR 0x5068, ACTN 0x506c, EXPR 0x5070, POSE 0x5074, SCNE 0x5078,
+    /// ROLE 0x507c, HBBY 0x5080 (address order, NOT table order).
+    pub const CACHE_SLOT_ADDR: [u16; 7] = [
+        0x5068, 0x506c, 0x5070, 0x5074, 0x5078, 0x507c, 0x5080,
+    ];
+
+    // ---- fourcc immediates used by the preload bodies ----
+
+    pub const FOURCC_SND: u32 = 0x2064_6e73; // "snd "  (asm 0x20646e73)
+    pub const FOURCC_SNDF: u32 = 0x4664_6e73; // "sndF" (asm 0x46646e73)
+    pub const FOURCC_SCNE: u32 = 0x454e_4353; // "SCNE" (0x25c callers)
+    pub const FOURCC_IM08: u32 = 0x3830_6d49; // "Im08"
+    pub const FOURCC_ACTR: u32 = 0x5254_4341; // "ACTR" (03b7 body 0x3db)
+    pub const FOURCC_ACTN: u32 = 0x4e54_4341; // "ACTN" (0x404)
+    pub const FOURCC_EXPR: u32 = 0x5250_5845; // "EXPR" (0x42d)
+    pub const FOURCC_POSE: u32 = 0x4553_4f50; // "POSE" (0x456)
+    pub const FOURCC_STRN: u32 = 0x2352_5453; // "STR#" (0x4ae)
+
+    /// DGROUP offsets of the manifest filename strings (byte-verified at
+    /// file 0x8c000+off). Each manifest site cites its own copy — the
+    /// engine never dedups them, so neither does the port.
+    pub mod names {
+        pub const SOUND1: u16 = 0x212d;
+        pub const SOUND2: u16 = 0x2134;
+        pub const SOUND3: u16 = 0x213b;
+        pub const SOUND4: u16 = 0x2142;
+        pub const SOUND5: u16 = 0x2149;
+        pub const ACTORS2: u16 = 0x2150; // snd band copy @0x2158
+        pub const ACTORS2_SND: u16 = 0x2158;
+        pub const ACTORS3: u16 = 0x2160; // snd band copy @0x2168
+        pub const ACTORS3_SND: u16 = 0x2168;
+        pub const ACTORS4: u16 = 0x2170; // snd band copy @0x2178
+        pub const ACTORS4_SND: u16 = 0x2178;
+        pub const SCENES2: u16 = 0x2180; // snd band copy @0x2188
+        pub const SCENES2_SND: u16 = 0x2188;
+        pub const SCENES3: u16 = 0x2190; // snd band copy @0x2198
+        pub const SCENES3_SND: u16 = 0x2198;
+        // "Actors1" repeats at seven offsets, one per 0xd57..0xe66 site:
+        pub const ACTORS1_A: u16 = 0x21a0; // old-build 04c1 @0xd57
+        pub const ACTORS1_B: u16 = 0x21a8; // old-build snd @0xd68
+        pub const ACTORS1_C: u16 = 0x21b0; // new-build 03b7 @0xd9d
+        pub const ACTORS1_D: u16 = 0x21b8; // new-build snd @0xdae
+        pub const ACTORS1_E: u16 = 0x21c0; // new-build snd @0xdc8
+        pub const SCENES1: u16 = 0x21c8; // new-build 04c1 @0xde2
+        pub const SCENES1_SND: u16 = 0x21d0; // new-build snd @0xdf3
+        pub const ACTORS1_F: u16 = 0x21d8; // new-build 04c1 @0xe0d
+        pub const ACTORS1_G: u16 = 0x21e0; // new-build snd @0xe1e
+        pub const ACTORS1_H: u16 = 0x21e8; // new-build sndF @0xe38
+        pub const ACTORS1_ROLE: u16 = 0x21f0; // new-build ROLE @0xe4f
+        pub const ACTORS1_HBBY: u16 = 0x21f8; // new-build HBBY @0xe66
+    }
+
+    /// The modeled DGROUP/ss globals the five bodies own.
+    #[derive(Clone, Debug, Default)]
+    pub struct PreloadTables {
+        /// DGROUP:0x5068..0x5083 — the seven per-type cache objects, in
+        /// [`CACHE_SLOT_ADDR`] order (ACTR, ACTN, EXPR, POSE, SCNE, ROLE,
+        /// HBBY). Written by [`FUN_10f0_0995`], read by 025c/05f9.
+        pub cache_slots: [Far; 7],
+        /// DGROUP:0x2106 dword — the manifest variant count stamped by
+        /// [`FUN_10f0_0995`] (0x2c old build / 0x3f 0xd776 build).
+        pub path_entry_count: u32,
+        /// ss:0x10 — Borland allocation accounting: `sub dword [0x10],6`
+        /// per cache ctor in 0995 (asm 0x9d9 et al); `+= movzx ax` of
+        /// `FUN_11b0_030b`'s return in 05f9 (asm 0x64b et al).
+        pub alloc_counter: i32,
+    }
+
+    /// Every external effect of the five bodies, one method per callee,
+    /// exact pushed-argument shapes (callee view: bp+6 = last push).
+    /// Unwired by design; tests drive a recording impl.
+    pub trait PreloadHost {
+        /// `FUN_1000_402a(bytes) -> dx:ax` — the far allocator
+        /// (relocs → 1:0x402a; `push 4` @0x27e / `push 0x10` @0x9b2…).
+        /// `None` models the `cmp dword [bp-0xa],0` zero return.
+        fn alloc_1000_402a(&mut self, bytes: u16) -> Option<Far>;
+
+        /// `FUN_1190_06a4(msg: far)` — the 4-byte-alloc failure report
+        /// (reloc 0x29a → 51:0x06a4; `push ds; push 0x210a`, asm
+        /// 0x295-0x29f — DGROUP:0x210a
+        /// "scriptAppendResSearchPathEntry() 1").
+        fn report_1190_06a4(&mut self, msg: Far);
+
+        /// api object `DAT_11c0_4f0c` vtable slot +0x4a8:
+        /// `les bx,[0x4f0c]; lcall es:[bx+0x4a8]` with (fourcc dword,
+        /// id_lo, id_hi, name off, name seg, tag) — 14 bytes, `add
+        /// sp,0xe` (asm 0x31f-0x337 / 0x369-0x382). Returns dx:ax.
+        fn cache_verb_4a8(&mut self, fourcc: u32, id_lo: u16, id_hi: u16, name: Far, tag: u16) -> Far;
+
+        /// The asm 0x33a-0x343 store of the verb's dx:ax through the
+        /// 4-byte heap slot (`les bx,[bp-0xa]; mov es:[bx+2],dx; mov
+        /// es:[bx],ax`). The port has no far memory; the host records it.
+        fn far_store_4(&mut self, ptr: Far, value: Far);
+
+        /// `FUN_1020_095b(slot: far, cache: far)` — register the filled
+        /// slot with the type's cache object (reloc 0x360 → 5:0x095b;
+        /// `push [bp-0xc],[bp-0xe],[bp-4],[bp-6]`, asm 0x353-0x364).
+        fn cache_register_1020_095b(&mut self, slot: Far, cache: Far);
+
+        /// `FUN_11b0_0000(ax, bx)` — the Borland instance-table
+        /// registration every body performs first (relocs 0x61/0x612/0x9ae
+        /// → 55:0x0000). ax = 0 (`mov ax, offset 31:0`); bx = the body's
+        /// instance-descriptor offset in seg 31 (0x2a/0x104/0x1c3 for the
+        /// template heads, 0x0 for 05f9, 0x91f for 0995).
+        fn registry_11b0_0000(&mut self, ax: u16, bx: u16);
+
+        /// `FUN_11b0_030b(obj: far, 0) -> u16` — cache-release step in
+        /// 05f9 (relocs 0x644..0x7c0 → 55:0x030b); the returned word is
+        /// added to ss:0x10 (`movzx eax,ax; add dword ss:[0x10],eax`).
+        fn registry_release_11b0_030b(&mut self, obj: Far, mode: u16) -> u16;
+
+        /// `FUN_1068_02d3(obj: far)` — the 0x10-byte cache-object ctor
+        /// (relocs 0x9d2..0xb5e → 14:0x02d3, seven sites in 0995).
+        fn cache_ctor_1068_02d3(&mut self, obj: Far);
+
+        /// Cache-object vtable slot +4, one far arg:
+        /// `les bx,[slot]; les bx,es:[bx]; lcall es:[bx+4]` (asm
+        /// 0x61e-0x629 et al — unconditional, pre-null-test).
+        fn cache_vtbl_4(&mut self, obj: Far);
+
+        /// Cache-object vtable slot +0 with (obj, 3) — the post-release
+        /// call (asm 0x662-0x66b et al: `push 3; …; lcall es:[bx]`).
+        fn cache_vtbl_0(&mut self, obj: Far, mode: u16);
+
+        /// `FUN_1190_0f4b(0x27e) -> dword` — the dx:ax version probe
+        /// (reloc 0xd36 → 51:0x0f4b; `shl eax,16; shrd eax,edx,16`;
+        /// compared against 0xd776 at asm 0xd46).
+        fn version_probe_1190_0f4b(&mut self, tag: u16) -> u32;
+    }
+
+    /// `FUN_10f0_025c(fourcc, id_lo, id_hi, name, tag)` — the per-type
+    /// cache request (decomp main16_raw.c:18434-18475; asm 0x25c-0x38c).
+    ///
+    /// Flow (byte-exact): alloc a 4-byte slot (0x27e-0x28d); on failure
+    /// report DGROUP:0x210a and CONTINUE (no exit — asm 0x295 falls
+    /// through to 0x2a1). Scan [`FOURCC_TABLE`] for `fourcc`
+    /// (0x2a9-0x2bc); hit → the matching stub loads that type's cache
+    /// object, miss → 0 (0x30e). The api verb runs on EVERY path
+    /// (0x31f/0x369). With a cache object: store the handle through the
+    /// slot, then `FUN_1020_095b(slot, cache)` when the slot is non-null.
+    pub fn FUN_10f0_025c<H: PreloadHost>(
+        h: &mut H,
+        st: &mut PreloadTables,
+        fourcc: u32,
+        id_lo: u16,
+        id_hi: u16,
+        name: Far,
+        tag: u16,
+    ) {
+        let slot = h.alloc_1000_402a(4);
+        if slot.is_none() {
+            // asm 0x295-0x29f — then falls through; [bp-0xa] stays 0.
+            h.report_1190_06a4(Far { off: 0x210a, seg: SEG_DGROUP });
+        }
+        let cache = match FOURCC_TABLE.iter().position(|&t| t == fourcc) {
+            Some(i) => st.cache_slots[CACHE_SLOT_INDEX[i]],
+            None => Far::NULL, // asm 0x30e: dword [bp-6] = 0
+        };
+        // asm 0x318: both the 0x31f and 0x369 arms make this exact call.
+        let handle = h.cache_verb_4a8(fourcc, id_lo, id_hi, name, tag);
+        if cache != Far::NULL {
+            match slot {
+                Some(s) => {
+                    // asm 0x33a-0x343 (store), 0x344-0x349 (null test
+                    // guards only the register call), 0x34b-0x364.
+                    h.far_store_4(s, handle);
+                    h.cache_register_1020_095b(s, cache);
+                }
+                None => {
+                    // fault-guard: the binary stores through 0000:0000
+                    // here (store precedes the slot null test).
+                }
+            }
+        }
+    }
+
+    /// `FUN_10f0_03b7(family, lo, hi, name)` — the cast-family preload
+    /// (ASM-only; body 0x3b7-0x4c0, si=[bp+6], di=[bp+8]). Expands one
+    /// request into six `FUN_10f0_025c` calls with 16-bit truncating
+    /// arithmetic (`imul ax,ax,0x64` / `0x3e8` / `0xa`):
+    /// ACTR [lo..hi]; ACTN/EXPR/POSE [lo*100..hi*100+99]; Im08
+    /// [lo*1000..hi*1000+999]; STR# [lo*10+5000..hi*10+5009] with NULL
+    /// name and tag `family*10+5000` (asm 0x48f-0x4b5, the `666a00`
+    /// dword-zero push fills the STR# name pair).
+    pub fn FUN_10f0_03b7<H: PreloadHost>(
+        h: &mut H,
+        st: &mut PreloadTables,
+        family: u16,
+        lo: u16,
+        hi: u16,
+        name: Far,
+    ) {
+        FUN_10f0_025c(h, st, FOURCC_ACTR, lo, hi, name, family);
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_ACTN,
+            lo.wrapping_mul(100),
+            hi.wrapping_mul(100).wrapping_add(0x63),
+            name,
+            family.wrapping_mul(100),
+        );
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_EXPR,
+            lo.wrapping_mul(100),
+            hi.wrapping_mul(100).wrapping_add(0x63),
+            name,
+            family.wrapping_mul(100),
+        );
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_POSE,
+            lo.wrapping_mul(100),
+            hi.wrapping_mul(100).wrapping_add(0x63),
+            name,
+            family.wrapping_mul(100),
+        );
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_IM08,
+            lo.wrapping_mul(1000),
+            hi.wrapping_mul(1000).wrapping_add(0x3e7),
+            name,
+            family.wrapping_mul(1000),
+        );
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_STRN,
+            lo.wrapping_mul(10).wrapping_add(0x1388),
+            hi.wrapping_mul(10).wrapping_add(0x1391),
+            Far::NULL,
+            family.wrapping_mul(10).wrapping_add(0x1388),
+        );
+    }
+
+    /// `FUN_10f0_04c1(tag, lo, hi, name)` — the scene preload
+    /// (decomp main16_raw.c:18481-18495; asm 0x4c1-0x520). Two requests:
+    /// SCNE [lo..hi] and Im08 [lo*10..hi*10+9] (asm 0x501-0x507
+    /// `imul ax,ax,0xa; add ax,9`), both tagged `tag`/`tag*10`. This is
+    /// the origin of the shot.rs scene→`scene*10` backdrop law.
+    pub fn FUN_10f0_04c1<H: PreloadHost>(
+        h: &mut H,
+        st: &mut PreloadTables,
+        tag: u16,
+        lo: u16,
+        hi: u16,
+        name: Far,
+    ) {
+        FUN_10f0_025c(h, st, FOURCC_SCNE, lo, hi, name, tag);
+        FUN_10f0_025c(
+            h,
+            st,
+            FOURCC_IM08,
+            lo.wrapping_mul(10),
+            hi.wrapping_mul(10).wrapping_add(9),
+            name,
+            tag.wrapping_mul(10),
+        );
+    }
+
+    /// `FUN_10f0_05f9()` — flush the seven cache objects (ASM-only; body
+    /// 0x5f9-0x8bc). Registry call first (0, 0), then for each slot in
+    /// address order: vtbl+4(obj) unconditionally (fault-guard: a NULL
+    /// slot faults the binary at `les bx,es:[bx]` 0x622), then when
+    /// non-null `FUN_11b0_030b(obj, 0)` — its word added to ss:0x10 —
+    /// and vtbl+0(obj, 3).
+    pub fn FUN_10f0_05f9<H: PreloadHost>(h: &mut H, st: &mut PreloadTables) {
+        h.registry_11b0_0000(0, 0);
+        for i in 0..7 {
+            let obj = st.cache_slots[i];
+            if obj == Far::NULL {
+                // fault-guard: asm 0x61e-0x629 runs before any null test.
+                continue;
+            }
+            h.cache_vtbl_4(obj);
+            st.alloc_counter += h.registry_release_11b0_030b(obj, 0) as i32;
+            h.cache_vtbl_0(obj, 3);
+        }
+    }
+
+    /// `FUN_10f0_0995()` — construct the cache table and run the resource
+    /// manifest (ASM-only; body 0x995-0xe8a). Registry call (0, 0x91f);
+    /// seven × (alloc 0x10 → `FUN_1068_02d3(obj)` → `ss:0x10 -= 6` →
+    /// store the slot, storing 0:0 when the alloc failed, asm 0x9e7);
+    /// then the 22 hardcoded requests; then the version gate.
+    pub fn FUN_10f0_0995<H: PreloadHost>(h: &mut H, st: &mut PreloadTables) {
+        h.registry_11b0_0000(0, 0x91f);
+        for i in 0..7 {
+            match h.alloc_1000_402a(0x10) {
+                Some(obj) => {
+                    // asm 0x9c6-0x9e5: ctor, `sub dword ss:[0x10],6`.
+                    h.cache_ctor_1068_02d3(obj);
+                    st.alloc_counter -= 6;
+                    st.cache_slots[i] = obj;
+                }
+                None => {
+                    // asm `je 0x9e7` skips ctor/counter; the slot store
+                    // runs anyway with dx:ax = 0:0.
+                    st.cache_slots[i] = Far::NULL;
+                }
+            }
+        }
+
+        // ---- the manifest (asm 0xb80-0xd29); names are DGROUP words ----
+        let n = |off: u16| Far { off, seg: SEG_DGROUP };
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x64, 0x257, n(names::SOUND1), 0x64); // 0xb80
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x259, 0x36b, n(names::SOUND2), 0x259); // 0xb98
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x385, 0x3f9, n(names::SOUND3), 0x385); // 0xbb2
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x3fa, 0x46a, n(names::SOUND4), 0x3fa); // 0xbcc
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x46b, 0x5b9, n(names::SOUND5), 0x46b); // 0xbe6
+        FUN_10f0_025c(h, st, FOURCC_ACTR, 0, 0, Far::NULL, 0); // 0xc00
+        FUN_10f0_03b7(h, st, 0xb, 1, 5, n(names::ACTORS2)); // 0xc16
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x2af8, 0x3e7f, n(names::ACTORS2), 0x2af8); // 0xc27
+        FUN_10f0_03b7(h, st, 0x10, 6, 8, n(names::ACTORS3)); // 0xc41
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x3e80, 0x4a37, n(names::ACTORS3), 0x3e80); // 0xc52
+        FUN_10f0_03b7(h, st, 0x13, 9, 0xc, n(names::ACTORS4)); // 0xc6c
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x4a38, 0x59d7, n(names::ACTORS4), 0x4a38); // 0xc7d
+        FUN_10f0_025c(h, st, FOURCC_SCNE, 9, 9, Far::NULL, 9); // 0xc97
+        FUN_10f0_04c1(h, st, 0x23, 0xb, 0x1c, n(names::SCENES2)); // 0xcad
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x5ff, 0x610, n(names::SCENES2), 0x5ff); // 0xcbe
+        FUN_10f0_04c1(h, st, 0x35, 0x1d, 0x2a, n(names::SCENES3)); // 0xcd8
+        FUN_10f0_025c(h, st, FOURCC_SND, 0x611, 0x61e, n(names::SCENES3), 0x611); // 0xce9
+        FUN_10f0_025c(h, st, 0x454c_4f52, 1, 0x1b, Far::NULL, 1); // 0xd03 ROLE
+        FUN_10f0_025c(h, st, 0x5942_4248, 1, 0x1d, Far::NULL, 1); // 0xd19 HBBY
+
+        // ---- version gate (asm 0xd2f-0xd4c: cmp dx:ax, 0xd776) ----
+        if h.version_probe_1190_0f4b(0x27e) != 0xd776 {
+            st.path_entry_count = 0x2c; // asm 0xd4e: mov dword [0x2106],0x2c
+            FUN_10f0_04c1(h, st, 0x1e, 0x2b, 0x2f, n(names::ACTORS1_A)); // 0xd57
+            FUN_10f0_025c(h, st, FOURCC_SND, 0x5fa, 0x5fe, n(names::ACTORS1_B), 0x5fa); // 0xd68
+            FUN_10f0_025c(h, st, FOURCC_SNDF, 0, 0xd, Far::NULL, 0); // 0xd82
+        } else {
+            st.path_entry_count = 0x3f; // asm 0xd94: mov dword [0x2106],0x3f
+            FUN_10f0_03b7(h, st, 1, 0xd, 0x16, n(names::ACTORS1_C)); // 0xd9d
+            FUN_10f0_025c(h, st, FOURCC_SND, 0x59d8, 0x5dbf, n(names::ACTORS1_D), 0x59d8); // 0xdae
+            FUN_10f0_025c(h, st, FOURCC_SND, 0x7d0, 0x2af7, n(names::ACTORS1_E), 0x7d0); // 0xdc8
+            FUN_10f0_04c1(h, st, 0xb, 0x2b, 0x3d, n(names::SCENES1)); // 0xde2
+            FUN_10f0_025c(h, st, FOURCC_SND, 0x5e7, 0x5f9, n(names::SCENES1_SND), 0x5e7); // 0xdf3
+            FUN_10f0_04c1(h, st, 0x1e, 0x3e, 0x42, n(names::ACTORS1_F)); // 0xe0d
+            FUN_10f0_025c(h, st, FOURCC_SND, 0x5fa, 0x5fe, n(names::ACTORS1_G), 0x5fa); // 0xe1e
+            FUN_10f0_025c(h, st, FOURCC_SNDF, 0, 0xd, n(names::ACTORS1_H), 0); // 0xe38
+            FUN_10f0_025c(h, st, 0x454c_4f52, 0x1c, 0x30, n(names::ACTORS1_ROLE), 0x1c); // 0xe4f
+            FUN_10f0_025c(h, st, 0x5942_4248, 0x1e, 0x37, n(names::ACTORS1_HBBY), 0x1e); // 0xe66
+        }
+        // asm tails 0x8af-0x8b6 / 0xe7d-0xe84 read the never-written
+        // [bp-0x3c] into ss:[0x14] — bookkeeping noise, no modeled state.
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Recording host — asserts run against exact call shapes.
+        #[derive(Default)]
+        struct Rec {
+            alloc_fail: bool,
+            next_handle: Far,
+            probe: u32,
+            log: Vec<String>,
+            verbs: Vec<(u32, u16, u16, Far, u16)>,
+            stores: Vec<(Far, Far)>,
+            registrations: Vec<(Far, Far)>,
+            ctors: Vec<Far>,
+            vtbl4: Vec<Far>,
+            vtbl0: Vec<(Far, u16)>,
+            releases: Vec<(Far, u16)>,
+            release_ret: u16,
+            reports: Vec<Far>,
+            registry: Vec<(u16, u16)>,
+            probes: Vec<u16>,
+        }
+        impl PreloadHost for Rec {
+            fn alloc_1000_402a(&mut self, bytes: u16) -> Option<Far> {
+                self.log.push(format!("alloc {bytes:#x}"));
+                if self.alloc_fail {
+                    None
+                } else {
+                    Some(self.next_handle)
+                }
+            }
+            fn report_1190_06a4(&mut self, msg: Far) {
+                self.log.push(format!("report {:?}", msg));
+                self.reports.push(msg);
+            }
+            fn cache_verb_4a8(&mut self, fourcc: u32, id_lo: u16, id_hi: u16, name: Far, tag: u16) -> Far {
+                self.verbs.push((fourcc, id_lo, id_hi, name, tag));
+                self.log.push(format!(
+                    "verb {fourcc:#010x} [{id_lo}..{id_hi}] name {:?} tag {tag}",
+                    (name.off, name.seg)
+                ));
+                self.next_handle
+            }
+            fn far_store_4(&mut self, ptr: Far, value: Far) {
+                self.stores.push((ptr, value));
+            }
+            fn cache_register_1020_095b(&mut self, slot: Far, cache: Far) {
+                self.registrations.push((slot, cache));
+            }
+            fn registry_11b0_0000(&mut self, ax: u16, bx: u16) {
+                self.registry.push((ax, bx));
+            }
+            fn registry_release_11b0_030b(&mut self, obj: Far, mode: u16) -> u16 {
+                self.releases.push((obj, mode));
+                self.release_ret
+            }
+            fn cache_ctor_1068_02d3(&mut self, obj: Far) {
+                self.ctors.push(obj);
+            }
+            fn cache_vtbl_4(&mut self, obj: Far) {
+                self.vtbl4.push(obj);
+            }
+            fn cache_vtbl_0(&mut self, obj: Far, mode: u16) {
+                self.vtbl0.push((obj, mode));
+            }
+            fn version_probe_1190_0f4b(&mut self, tag: u16) -> u32 {
+                self.probes.push(tag);
+                self.probe
+            }
+        }
+
+        fn slots() -> [Far; 7] {
+            // Distinct per-slot tags so tests can identify which DGROUP
+            // slot a dispatch hit read (CACHE_SLOT_ADDR order).
+            let mut s = [Far::NULL; 7];
+            for (i, a) in CACHE_SLOT_ADDR.iter().enumerate() {
+                s[i] = Far {
+                    off: *a,
+                    seg: 0x1100 + i as u16,
+                };
+            }
+            s
+        }
+
+        /// The 025c dispatch table: scan order ROLE SCNE POSE ACTN EXPR
+        /// ACTR HBBY → slot addresses 0x507c/0x5078/0x5074/0x506c/0x5070/
+        /// 0x5068/0x5080 (HANDLER_WORDS → stub operands), unknown fourcc
+        /// → NULL → verb still called, no registration. Hand-derived from
+        /// the handler words @0x3a9 and stubs @0x2c8..0x304.
+        #[test]
+        fn dispatch_025c_maps_fourccs_to_dgroup_slots() {
+            let cases: [(u32, u16); 7] = [
+                (0x454c_4f52, 0x507c), // "ROLE"
+                (0x454e_4353, 0x5078), // "SCNE"
+                (0x4553_4f50, 0x5074), // "POSE"
+                (0x4e54_4341, 0x506c), // "ACTN"
+                (0x5250_5845, 0x5070), // "EXPR"
+                (0x5254_4341, 0x5068), // "ACTR"
+                (0x5942_4248, 0x5080), // "HBBY"
+            ];
+            for (fourcc, slot_addr) in cases {
+                let mut h = Rec { next_handle: Far { off: 0xbeef, seg: 0x77 }, ..Default::default() };
+                let mut st = PreloadTables { cache_slots: slots(), ..Default::default() };
+                FUN_10f0_025c(&mut h, &mut st, fourcc, 3, 9, Far { off: 0x2150, seg: SEG_DGROUP }, 42);
+                assert_eq!(h.verbs.len(), 1, "verb runs on every path");
+                assert_eq!(
+                    h.verbs[0],
+                    (fourcc, 3, 9, Far { off: 0x2150, seg: SEG_DGROUP }, 42),
+                    "verb args forwarded verbatim for {fourcc:#x}"
+                );
+                assert_eq!(h.stores.len(), 1);
+                assert_eq!(h.stores[0].1, Far { off: 0xbeef, seg: 0x77 }, "handle stored");
+                assert_eq!(h.registrations.len(), 1);
+                assert_eq!(h.registrations[0].1.off, slot_addr, "hit reads the stub's DGROUP slot");
+                assert_eq!(h.registrations[0].0, Far { off: 0xbeef, seg: 0x77 }, "slot ptr = alloc");
+            }
+            // Unknown fourcc ('AMBT' is deliberately absent from the
+            // 7-entry table — resproxy.rs's 12-fourcc registry is a
+            // different dispatch): family = 0, no store, no register.
+            let mut h = Rec::default();
+            let mut st = PreloadTables { cache_slots: slots(), ..Default::default() };
+            FUN_10f0_025c(&mut h, &mut st, 0x544d_4241, 1, 2, Far::NULL, 3);
+            assert_eq!(h.verbs.len(), 1, "0x369 arm still calls the verb");
+            assert!(h.stores.is_empty() && h.registrations.is_empty());
+        }
+
+        /// Alloc failure: report DGROUP:0x210a, fall through (no exit),
+        /// verb runs, no store/register (fault-guard deviation noted).
+        #[test]
+        fn alloc_failure_reports_then_continues() {
+            let mut h = Rec { alloc_fail: true, ..Default::default() };
+            let mut st = PreloadTables { cache_slots: slots(), ..Default::default() };
+            FUN_10f0_025c(&mut h, &mut st, 0x454e_4353, 9, 9, Far::NULL, 9);
+            assert_eq!(h.reports, vec![Far { off: 0x210a, seg: SEG_DGROUP }]);
+            assert_eq!(h.verbs.len(), 1, "asm 0x295 falls through to 0x2a1");
+            assert!(h.stores.is_empty() && h.registrations.is_empty());
+        }
+
+        /// 03b7 expansion, hand-computed from the init call 03b7(0xb, 1,
+        /// 5, "Actors2") (asm 0xc16): the six requests and their 16-bit
+        /// truncating arithmetic.
+        #[test]
+        fn cast_family_03b7_expands_six_requests() {
+            let name = Far { off: 0x2150, seg: SEG_DGROUP };
+            let mut h = Rec::default();
+            let mut st = PreloadTables::default();
+            FUN_10f0_03b7(&mut h, &mut st, 0xb, 1, 5, name);
+            let got: Vec<(u32, u16, u16, Far, u16)> = h.verbs.clone();
+            let null = Far::NULL;
+            assert_eq!(
+                got,
+                vec![
+                    (0x5254_4341, 1, 5, name, 0xb),            // ACTR  [lo..hi]
+                    (0x4e54_4341, 100, 599, name, 1100),        // ACTN  *100, +99
+                    (0x5250_5845, 100, 599, name, 1100),        // EXPR
+                    (0x4553_4f50, 100, 599, name, 1100),        // POSE
+                    (0x3830_6d49, 1000, 5999, name, 11000),     // Im08  *1000, +999
+                    (0x2352_5453, 5010, 5059, null, 5110),      // STR#  *10+5000…
+                ],
+                "STR# name pair = the dword-zero push @0x498; tag = family*10+5000"
+            );
+        }
+
+        /// 04c1 (35, 11, 28, "Scenes2") — the asm 0xcad manifest call:
+        /// SCNE [11..28] tag 35, Im08 [110..289] tag 350 (28*10+9=289).
+        #[test]
+        fn scene_preload_04c1_scene_and_im08_family() {
+            let name = Far { off: 0x2180, seg: SEG_DGROUP };
+            let mut h = Rec::default();
+            let mut st = PreloadTables::default();
+            FUN_10f0_04c1(&mut h, &mut st, 0x23, 0xb, 0x1c, name);
+            assert_eq!(
+                h.verbs,
+                vec![
+                    (0x454e_4353, 11, 28, name, 35),
+                    (0x3830_6d49, 110, 289, name, 350),
+                ]
+            );
+        }
+
+        /// 05f9 flush: registry (0,0); vtbl+4 for every non-null slot
+        /// (NULL slot fault-guarded); release returns feed ss:0x10;
+        /// vtbl+0(obj,3) after each release.
+        #[test]
+        fn flush_05f9_walks_seven_slots_in_address_order() {
+            let mut h = Rec { release_ret: 7, ..Default::default() };
+            let mut st = PreloadTables { cache_slots: slots(), ..Default::default() };
+            st.cache_slots[2] = Far::NULL; // POSE slot failed at init
+            FUN_10f0_05f9(&mut h, &mut st);
+            assert_eq!(h.registry, vec![(0, 0)]);
+            assert_eq!(h.vtbl4.len(), 6, "NULL POSE slot skipped (fault-guard)");
+            assert_eq!(h.vtbl4[0], Far { off: 0x5068, seg: 0x1100 }, "ACTR first");
+            assert_eq!(h.vtbl4[1], Far { off: 0x506c, seg: 0x1101 }, "ACTN second");
+            assert_eq!(h.releases.len(), 6);
+            assert!(h.releases.iter().all(|(_, m)| *m == 0));
+            assert_eq!(h.vtbl0.len(), 6);
+            assert!(h.vtbl0.iter().all(|(_, m)| *m == 3));
+            assert_eq!(st.alloc_counter, 42, "6 releases × 7 added to ss:0x10");
+        }
+
+        /// 0995, old-build branch (probe ≠ 0xd776): seven 0x10 allocs +
+        /// ctors (ss:0x10 −42), the 19-request pre-gate manifest in exact
+        /// order, count 0x2c, and the 3-entry old tail (sndF nameless).
+        #[test]
+        fn init_0995_old_build_manifest() {
+            let mut h = Rec {
+                probe: 0x1234,
+                next_handle: Far { off: 0x9000, seg: 0x22 },
+                ..Default::default()
+            };
+            let mut st = PreloadTables::default();
+            FUN_10f0_0995(&mut h, &mut st);
+            assert_eq!(h.registry, vec![(0, 0x91f)]);
+            // 7 × alloc(0x10) in 0995 itself, plus every 025c request's
+            // own alloc(4): 40 old-build requests → 47 total.
+            assert_eq!(h.log.iter().filter(|l| l.starts_with("alloc")).count(), 47);
+            assert_eq!(h.log.iter().filter(|l| *l == "alloc 0x10").count(), 7);
+            assert_eq!(h.ctors.len(), 7);
+            assert_eq!(st.alloc_counter, -42);
+            assert_eq!(st.cache_slots.iter().filter(|s| **s != Far::NULL).count(), 7);
+            assert_eq!(h.probes, vec![0x27e]);
+            // Pre-gate: 14 direct 025c + 3×03b7 (6 each) + 2×04c1 (2 each)
+            // = 36 requests; old tail: 04c1 (2) + 2×025c = 4 → 40.
+            assert_eq!(h.verbs.len(), 14 + 18 + 4 + 4);
+            assert_eq!(st.path_entry_count, 0x2c);
+            // Spot-check the exact sequence anchors:
+            let nm = |o| Far { off: o, seg: SEG_DGROUP };
+            assert_eq!(h.verbs[0], (0x2064_6e73, 0x64, 0x257, nm(0x212d), 0x64), "Sound1 100..599");
+            assert_eq!(h.verbs[5], (0x5254_4341, 0, 0, Far::NULL, 0), "the ACTR zero marker");
+            assert_eq!(
+                h.verbs[h.verbs.len() - 1],
+                (0x4664_6e73, 0, 0xd, Far::NULL, 0),
+                "old tail: nameless sndF 0..13"
+            );
+            assert_eq!(h.verbs[h.verbs.len() - 2], (0x2064_6e73, 0x5fa, 0x5fe, nm(0x21a8), 0x5fa));
+            // Old tail 04c1 lands at verbs[36..38]: SCNE 43..47 + Im08
+            // 430..479 (47*10+9), both tagged 30*10=300.
+            assert_eq!(h.verbs[36], (0x454e_4353, 0x2b, 0x2f, nm(0x21a0), 0x1e));
+            assert_eq!(h.verbs[37], (0x3830_6d49, 430, 479, nm(0x21a0), 300));
+            assert_eq!(h.reports, Vec::<Far>::new());
+        }
+
+        /// 0995, 0xd776 branch: count 0x3f and the 10-entry tail —
+        /// 03b7(1, 13, 22, "Actors1") expands with the same arithmetic
+        /// (ACTR 13..22, ACTN/EXPR/POSE 1300..2299, Im08 13000..22999,
+        /// STR# 5130..5229 tag 5010), sndF now carries the name.
+        #[test]
+        fn init_0995_new_build_manifest() {
+            let mut h = Rec {
+                probe: 0xd776,
+                next_handle: Far { off: 0x9000, seg: 0x22 },
+                ..Default::default()
+            };
+            let mut st = PreloadTables::default();
+            FUN_10f0_0995(&mut h, &mut st);
+            assert_eq!(st.path_entry_count, 0x3f);
+            assert_eq!(h.probes, vec![0x27e]);
+            // 36 pre-gate + tail: 03b7 (6) + 7×025c + 2×04c1 (4) = 17 → 53.
+            assert_eq!(h.verbs.len(), 36 + 6 + 7 + 4);
+            let nm = |o| Far { off: o, seg: SEG_DGROUP };
+            let actors1 = nm(0x21b0);
+            let tail = &h.verbs[36..];
+            assert_eq!(tail[0], (0x5254_4341, 13, 22, actors1, 1));
+            assert_eq!(tail[1], (0x4e54_4341, 1300, 2299, actors1, 100));
+            assert_eq!(tail[4], (0x3830_6d49, 13000, 22999, actors1, 1000));
+            assert_eq!(tail[5], (0x2352_5453, 5130, 5229, Far::NULL, 5010));
+            assert_eq!(
+                tail[tail.len() - 2],
+                (0x454c_4f52, 28, 48, nm(0x21f0), 28),
+                "new tail ROLE carries the Actors1 name"
+            );
+            assert_eq!(tail[tail.len() - 1], (0x5942_4248, 30, 55, nm(0x21f8), 30));
+            let sndf = h.verbs.iter().find(|v| v.0 == 0x4664_6e73).unwrap();
+            assert_eq!(sndf.3, nm(0x21e8), "new-build sndF is named");
+        }
+    }
+}

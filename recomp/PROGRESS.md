@@ -3227,3 +3227,43 @@ LUTs, docs/golden-capture.md, PROGRESS header/rows above.
 - REGISTRY CORRECTION (compounds the sibling's 0-based table in db.rs): the descriptor fetchers' pushed literals are 7/8/0xa (1070:1c05 `6a07`, 10d0:12c1 `6a08`, 10a0:0c0f `6a0a`) = 'ACTN'/'POSE'/'EXPR' — the wave-25 labels (HBBY type 7 / ACTN type 8 / MOOD type 10 on those fetchers) were wrong. TRUE list laws off base = descriptor's OWN id ×100 (imul on [bp+0xa] at 1068:0fac/0xffb/0x1049 — NOT the stored +0x24 word; the 12660 consumers ×100 a different object's +0x24, the cs hobby tables 0x7e7/0x908): +0x30 ACTN 1-BASED (family*100+1..n1 — the fork census n≥1 no-X00 fits with NO miss-path exception), +0x40 POSE 0-BASED (family*100+0..n2−1, the 4 pose slots), +0x50 EXPR 1-based (roster*100+mood ✓). db.rs: action_list_ids re-based to 1..=count, new pose_list_ids, construction-site paragraph rewritten, stop-condition stream box closed.
 - HBBY/MOOD CLOSURES: HBBY Read FUN_1088_1c5f fills +0xe/+0x1e/+0x2e with counted sub-blocks + u16be → +0x3e/+0x40 — the SAME tagged-field slots the accessors 1e06/1e24/1e42 return (ROLE = the 0x42 sibling class, ctor 1100:0x8ee); FUN_1088_1d63 pushes type 6 = 'HBBY' and FUN_1088_1d8f registers the DGROUP:0x5080 names under literal 6 (1088:1dd5 `6a06`) — the wave-25 'ROLE helper' attribution is HBBY; FUN_1088_1e60 = byte-exact reverse lookup (first type-6 record with +0x40 == arg → +0x8, 1088:1e93/1e9f). MOOD Read FUN_10e8_0x1b7f (vptr 0x1ca7) parses {name → +0xe, u16be id → +0x20, pad → +0x1e} VERBATIM — the canonical ids 4/6/14 of the alias rows are resource DATA; db::MoodTables off MAIN.RF is the primary source, no engine transformation. Proxy ctor map: ACTR→1068:0xc86 (0x60), ROLE→1100:0x8ee, HBBY→1088:0x1b5c, ACTN→1070:0x18de, POSE→10d0:0x10a4 (0x20), MOOD→10e8:0x1ace (0x22), EXPR→10a0:0xa0c (0x28).
 - FILES: recomp/crates/hwh-assets/src/db.rs (construction paragraph, action_list_ids 1-based + pose_list_ids + test), recomp/target/seg1088/{DECODE.md closure section, maps_decode.py, api_table.json, maps_main.txt}, this addendum.
+
+## Session addendum 2026-10-14 (wave 28) — systematic segment porting: 10 segments landed in parallel
+
+- DISPATCH: 10 parallel lanes (one per uncovered MAIN16/HH16 code segment), each porting
+  every uncovered FUN_ body 1:1 from the decomp cross-checked against a fresh capstone
+  16-bit disassembly of iso_extract/MAIN16.DLL (segment-label law: Ghidra label =
+  0x1000 + 8*(NE row − 1); NE fixup tables resolved per segment; asm cites per function).
+  ALL MODULES ARE UNWIRED INFRASTRUCTURE — zero render delta by design.
+- LANDED (ported fns, decomp + Ghidra-unemitted asm): seg1018 17 (art-id selector 0x386/
+  0x3aa/0x387 law, slot configurator, popup-1/2 caption draws, token show/hide, speech
+  poll, pose-op dispatch; 16 tests) · seg1040 41 (stage ctor w/ alloc-0x48 recovery,
+  scene-op SAVE/DISPATCH/APPLY verbs incl. both 1058:0874 SetSpeed callers, array class;
+  26 tests) · seg1050 50 (queue poster/program binder, 42-entry jump table, two distinct
+  cursor-latch pairs 16da/1785 vs 1c91/1d14; 28 tests) · seg1058 35 (Elem/Toggle/Popup
+  classes, set_speed_table_0a2e +0x55 law, dx:ax FAR-ptr selector corrections; 8 tests) ·
+  seg1068 6 remaining rope callees (+13 Env primitives) · seg1070 11 (op-list compiler
+  entry 10f6, ACTN proxy class + stride-8 table GetAt bounds behavior, rebase law
+  cross-checked vs hwh-assets::actn; 10 tests) · seg10a0 99 (display records, EXPR proxy
+  class, Borland streamable extractor family, document/EventToken records, HH16
+  bootstrap + resource facade + scene creation — the player.rs SCENE_AT anchor's source
+  ported; 26 tests) · seg10d0 12 +4 unemitted (menu-entry machinery; 13 tests) · seg10e0
+  13 (theater disable/update banks, class-4/MOOD proxies, op-record count/fetch, asm-only
+  MOOD Read 1b7f matching db.rs corpus decode; 11 tests) · seg10f0 5 appended to
+  player.rs (per-type cache-request dispatch 7-fourcc table, cast/scene preload, 7-slot
+  flush, init-0995 19-site manifest old/new builds; 7 tests). TOTAL ≈ 274 functions.
+- LEDGER: no row flips — main table was already 100% at wave-26 close. Recount at close:
+  **69/69 = 100.0%** (matched 22 · ported 44 · no-op 3 · deferred 0) — unchanged.
+- GATES: workspace suite green (hwh-host lib 341/0; 22/22 suites ok). bioclass
+  byte-identity gate re-run on the wave-28 binary (fresh render, frozen flags):
+  goldendiff perframe output byte-identical vs golden/baselines/bioclass.perframe.txt
+  (mean 7.7410 @1689 pairs, all <20). No re-freeze needed (numbers unchanged).
+- COVERAGE RECOUNT (fixed methodology — case-correct hex, line-start definition sites):
+  decomp definition sites 2,461 across main16_raw.c (667) / hh16_raw.c (900) /
+  unlock_raw.c (894) = **1,681 distinct FUN_ ids** (cross-binary id collisions
+  collapsed); distinct FUN_ ids now referenced in recomp Rust sources: **674**. The
+  2026-10-14 coverage-audit lane's 3,311 figure summed a looser regex (call sites +
+  uppercase-only hex); per-module implemented inventories remain in the lane reports.
+- FILES: recomp/crates/hwh-host/src/{seg1018,seg1040,seg1050,seg1058,seg1070,seg10a0,
+  seg10d0,seg10e0}.rs (new), player.rs (seg10f0_preload appended), rope.rs (6 callees),
+  lib.rs (registrations), this addendum.

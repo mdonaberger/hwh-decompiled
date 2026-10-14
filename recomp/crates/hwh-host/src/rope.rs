@@ -26,6 +26,16 @@
 //! go through the [`Env`] trait with the exact call shapes observed in the
 //! bodies; tests drive a recording fake.
 //!
+//! Wave 28 appends the segment's six remaining non-tree helpers
+//! (`FUN_1068_02d3/085a/0dfc/0e28/10e1/19f3`, `main16_raw.c:12173-12373`):
+//! dialog/menu shims over the seg-1020/1030/1108/10b8 record subsystems and
+//! the dgroup ref arrays. They read no piece-tree state; their far-memory
+//! traffic goes through additional [`Env`] primitives with the exact 16-bit
+//! call shapes (`far_alloc`, `load_word`/`load_dword`/`store_word`, …).
+//! In this section a `u32` "far32" is a true seg:off pair — low word =
+//! offset, high word = segment, exactly the decomp's `CONCAT22(seg, off)`
+//! renders; `NIL` (0:0) stays the decomp null.
+//!
 //! Porting notes (discipline):
 //! * fields the seg-1068 bodies never read are omitted and noted at
 //!  [`node_ctor`] (the +0x00 class tag `0x1068:0x668c` far-vtable word pair
@@ -357,6 +367,99 @@ pub trait Env {
         let _ = (rope, block, bytes);
         NIL
     }
+
+    // ---- wave-28 helpers (FUN_1068_02d3/085a/0dfc/0e28/10e1/19f3) ----
+
+    /// `FUN_1000_402a(bytes)` — far alloc returning the dx:ax far32 handle
+    /// (main16_raw.c:3888-3906); 0 = failure ((off|seg) == 0 test).
+    fn far_alloc(&mut self, bytes: u16) -> u32 {
+        let _ = bytes;
+        NIL
+    }
+    /// `FUN_1020_06cc(rec)` — seg-1020 list-record shell ctor
+    /// (main16_raw.c:8009-8038); the render's second word (`param_1._2_2_`,
+    /// the caller's own segment) is the far-call artifact.
+    fn list_record_init(&mut self, rec: u32) {
+        let _ = rec;
+    }
+    /// `FUN_1030_025c(rec, p2, p3, p4, p5)` — seg-1030 ctrl-record shell
+    /// ctor (main16_raw.c:9398-9430): tags the record and stores the four
+    /// words at +4..+0xf.
+    fn ctrl_record_init(&mut self, rec: u32, p2: u16, p3: u16, p4: u16, p5: u16) {
+        let _ = (rec, p2, p3, p4, p5);
+    }
+    /// `FUN_1108_0e42(rec, text)` — seg-1108 string-record ctor
+    /// (main16_raw.c:20050-20092); `text` is a far32 char* or [`NIL`] for
+    /// the empty-string arm.
+    fn string_ctor(&mut self, rec: u32, text: u32) {
+        let _ = (rec, text);
+    }
+    /// `FUN_1108_10a6(rec, text)` — seg-1108 string assign
+    /// (main16_raw.c:20186-20233).
+    fn string_assign(&mut self, rec: u32, text: u32) {
+        let _ = (rec, text);
+    }
+    /// `FUN_10b8_07a5(menu_off, menu_seg, id, p4, flag)` — menu command
+    /// dispatch (main16_raw.c:16618-16630): `FUN_10b8_0575` then
+    /// `FUN_10c0_0667(flag)`.
+    fn menu_command(&mut self, menu_off: u16, menu_seg: u16, id: u16, p4: u16, flag: u8) {
+        let _ = (menu_off, menu_seg, id, p4, flag);
+    }
+    /// `FUN_10b8_0727(menu_off, menu_seg, zero, item_off, item_seg) -> u16`
+    /// — per-item lookup/measure through the api-object slot `+0x4c4`
+    /// (main16_raw.c:16599-16616).
+    fn menu_item_measure(
+        &mut self,
+        menu_off: u16,
+        menu_seg: u16,
+        zero: u16,
+        item_off: u16,
+        item_seg: u16,
+    ) -> u16 {
+        let _ = (menu_off, menu_seg, zero, item_off, item_seg);
+        0
+    }
+    /// `FUN_10b8_0ec1(arr, index)` — RefArrayBase element load
+    /// (main16_raw.c:16788-16812): `*(far32*)(*(u32*)(arr+8) + index*4)`;
+    /// the DX half is threaded back by the callers, so the port returns the
+    /// full far32 element.
+    fn ref_array_get(&mut self, arr: u32, index: u32) -> u32 {
+        let _ = (arr, index);
+        NIL
+    }
+    /// `FUN_1020_0b5b(list_off, list_seg, key1, key2) -> index | -1` —
+    /// linear scan of a ref array for the far32 element `{key1, key2}`
+    /// (main16_raw.c:8235-8262; the render's two `int` compares are the
+    /// element's offset and segment words).
+    fn find_key_pair(&mut self, list_off: u16, list_seg: u16, key1: i32, key2: i32) -> i32 {
+        let _ = (list_off, list_seg, key1, key2);
+        -1
+    }
+    /// Far word load `*(u16*)at` (the bodies read the ref-array count and
+    /// the src string record's buffer words this way).
+    fn load_word(&mut self, at: u32) -> u16 {
+        let _ = at;
+        0
+    }
+    /// Far dword load `*(u32*)at` (loop-bound guards, element id compares).
+    fn load_dword(&mut self, at: u32) -> u32 {
+        let _ = at;
+        0
+    }
+    /// Far word store `*(u16*)at = v` (the bodies' direct record tag/id
+    /// writes — far-heap memory owned by the host).
+    fn store_word(&mut self, at: u32, v: u16) {
+        let _ = (at, v);
+    }
+    /// `FUN_10e0_1a6d(err, caller)` — the `Fatal: %s` reporter behind the
+    /// api-object slot `+0x554` (main16_raw.c:18276-18290; resproxy.rs
+    /// precedent).
+    fn fatal_report(&mut self, err: u16, caller: u32) {
+        let _ = (err, caller);
+    }
+    /// The `ss:[0x10]` dword allocation counter bump (+1 in every record
+    /// ctor tail; resproxy.rs `ALLOC_COUNTER` precedent).
+    fn ctor_count_bump(&mut self) {}
 }
 
 /// `FUN_1000_415e` + `FUN_1068_0000` ctor pair (hh16_raw.c:10870-10923):
@@ -1704,22 +1807,236 @@ pub fn FUN_1068_4e4e(
 }
 
 // =====================================================================
+// Wave 28 — the segment's remaining non-tree helpers
+// (main16_raw.c:12173-12373). Dialog/menu shims; they read no piece-tree
+// state. Far32 values below are seg:off pairs (low word = offset).
+// =====================================================================
+
+/// Far32 offset-word add (`rec + 0x16` in the renders). The deltas these
+/// bodies use never carry into the segment word, so plain u32 addition on
+/// the `CONCAT22(seg, off)` form is exact.
+fn far_add(p: u32, d: u32) -> u32 {
+    p.wrapping_add(d)
+}
+
+/// `FUN_1000_402a(0x10)` bytes — the `FUN_1068_02d3` help-header record
+/// (main16_raw.c:12182).
+pub const HELP_REC_ALLOC: u16 = 0x10;
+/// `FUN_1000_402a(0x26)` bytes — the `FUN_1068_085a` dialog record:
+/// 0x16-byte seg-1030 shell + 0x10-byte embedded string record
+/// (main16_raw.c:12232).
+pub const DIALOG_ALLOC: u16 = 0x26;
+/// `+0x00` class tag word the `FUN_1068_085a` body writes after the
+/// seg-1030 shell init (main16_raw.c:12261).
+pub const DIALOG_CLASS_TAG: u16 = 0x9ca;
+/// `+0x02` id word of the `FUN_1068_085a` record — far string ref
+/// `11c0:102e + 0x3a` (main16_raw.c:12260).
+pub const DIALOG_ID: u16 = 0x1068;
+/// `+0x00` tag word the `FUN_1068_02d3` body writes — far string ref
+/// `11c0:12a8 + 0x12` (`"Header: %hd %ld %ld ..."`, main16_raw.c:12192).
+pub const HELP_REC_TAG: u16 = 0x12ba;
+/// `+0x02` id word the `FUN_1068_02d3` body writes — far string ref
+/// `11c0:102e + 0x32` (main16_raw.c:12191).
+pub const HELP_REC_ID: u16 = 0x1060;
+/// `+0x16` — embedded string member inside the 0x26-byte dialog record
+/// (`FUN_1068_085a`; 0x26 = 0x16 shell + 0x10 string record).
+pub const DIALOG_STRING_MEMBER: u32 = 0x16;
+/// `FUN_1030_025c` param_5 pushed by `FUN_1068_085a` (main16_raw.c:12250).
+pub const DIALOG_SHELL_P5: u16 = 0xffff;
+/// `+0x04` — dgroup ref-array count dword read per iteration by
+/// `FUN_1068_0e28` (main16_raw.c:12311).
+pub const REFARRAY_COUNT: u32 = 0x04;
+/// `+0x54` — list count dword guarding `FUN_1068_10e1`'s scan
+/// (main16_raw.c:12343).
+pub const LIST_COUNT_54: u32 = 0x54;
+/// `+0x1e` — element id dword `FUN_1068_10e1` matches against
+/// (main16_raw.c:12351).
+pub const ELEM_ID_1E: u32 = 0x1e;
+/// `+0x08`/`+0x0a` — the src string record's buffer far32 words read by
+/// `FUN_1068_085a` for the assign (main16_raw.c:12272-12273).
+pub const SRC_BUF_OFF: u32 = 0x08;
+/// `+0x0a` — segment half of the src buffer far32 (see [`SRC_BUF_OFF`]).
+pub const SRC_BUF_SEG: u32 = 0x0a;
+/// `FUN_10e0_1a6d` error id pushed by `FUN_1068_10e1` on scan exhaustion
+/// (main16_raw.c:12347).
+pub const FATAL_BAD_LIST_INDEX: u16 = 0x7b6;
+/// `FUN_10e0_1a6d` caller word: `s_..._11c0_11b7 + 9` = far32 `11c0:11c0`
+/// (main16_raw.c:12347-12348).
+pub const FATAL_CALLER_SITE: u32 = 0x11c0_11c0;
+
+/// `FUN_1068_02d3(rec)` → far32 (main16_raw.c:12173-12197) — help-header
+/// record ctor over the seg-1020 list shell. `rec` [`NIL`] ⇒
+/// `FUN_1000_402a(0x10)`; alloc failure jumps the common tail (counter
+/// bump, return the null far32). Otherwise: `FUN_1020_06cc(rec)` shell
+/// init, then the body's own tag/id word overrides (`11c0:12ba` at +0x00,
+/// `11c0:1060` at +0x02 — the decomp's near-char* render puts both in word
+/// slots), then the ctor-counter bump; returns the record far32.
+pub fn FUN_1068_02d3(env: &mut dyn Env, rec: u32) -> u32 {
+    let mut rec = rec;
+    if rec == NIL {
+        // :12181-12187 — alloc; `(off | seg) == 0` → failure tail.
+        rec = env.far_alloc(HELP_REC_ALLOC);
+        if rec == NIL {
+            env.ctor_count_bump(); // LAB_1068_031b
+            return rec;
+        }
+    }
+    // :12189 — FUN_1020_06cc(rec, seg-of-rec); the second word is the
+    // far-call segment artifact (the callee declares one far32 param).
+    env.list_record_init(rec);
+    // :12190-12192 — the body's tag/id overrides.
+    env.store_word(far_add(rec, 2), HELP_REC_ID);
+    env.store_word(rec, HELP_REC_TAG);
+    // :12194-12195 — `*(long *)0x10 += 1` ctor tail.
+    env.ctor_count_bump();
+    rec
+}
+
+/// `FUN_1068_085a(rec, param_2, src)` → far32 (main16_raw.c:12200-12283) —
+/// dialog record ctor: optional `FUN_1000_402a(0x26)` alloc, seg-1030
+/// shell init `(param_2, 1, 1, 0xffff)`, class/id overrides (`0x9ca` /
+/// `11c0:1068`), then the embedded string member at `rec+0x16`: a
+/// `FUN_1108_0e42` ctor followed by a `FUN_1108_10a6` assign of the src
+/// string record's buffer (`*(u16*)(src+8)`/`*(u16*)(src+10)`). Alloc
+/// failure jumps the common tail (counter bump, null return).
+///
+/// `decomp-ambiguous`: both call sites render as mangled push windows
+/// ("Stack frame is not setup normally"). The window words resolve as
+/// follows — the leading `0x1000` word of the `FUN_1030_025c` window is the
+/// far-return segment slot and the remaining six words are exactly that
+/// callee's (far32, u16 ×4) params; in the `FUN_1108_0e42` window the
+/// surviving param words are the long `0` (empty-string arm), the target
+/// pointer `rec+0x16` is threaded through registers (the dword
+/// `off + 0x16` stores), and the `11c0:1030` string words land in the
+/// clobbered target slot — the sizing (0x26 = 0x16 + 0x10) and the callee
+/// semantics (its param_1 receives class-tag writes) force the `rec+0x16`
+/// reading. `FUN_1068_085a`'s AX return is the offset word; the port
+/// returns the full far32 handle (DX carries the segment).
+pub fn FUN_1068_085a(env: &mut dyn Env, rec: u32, param_2: u16, src: u32) -> u32 {
+    let mut rec = rec;
+    if rec == NIL {
+        // :12229-12241 — FUN_1000_402a(0x26); failure → LAB_1068_08e6.
+        rec = env.far_alloc(DIALOG_ALLOC);
+        if rec == NIL {
+            env.ctor_count_bump();
+            return rec;
+        }
+    }
+    // :12244-12258 — FUN_1030_025c(rec, param_2, 1, 1, 0xffff).
+    env.ctrl_record_init(rec, param_2, 1, 1, DIALOG_SHELL_P5);
+    // :12259-12261 — class tag / id overrides.
+    env.store_word(far_add(rec, 2), DIALOG_ID);
+    env.store_word(rec, DIALOG_CLASS_TAG);
+    // :12262-12280 — embedded string member at rec+0x16: ctor (empty-text
+    // arm — the window's surviving long param is 0) then assign of the
+    // src record's buffer far32.
+    let member = far_add(rec, DIALOG_STRING_MEMBER);
+    env.string_ctor(member, NIL);
+    let src_buf = ((env.load_word(far_add(src, SRC_BUF_SEG)) as u32) << 16)
+        | env.load_word(far_add(src, SRC_BUF_OFF)) as u32;
+    env.string_assign(member, src_buf);
+    // :12284-12285 — ctor-counter tail; return the record (AX:DX far32).
+    env.ctor_count_bump();
+    rec
+}
+
+/// `FUN_1068_0dfc(id)` (main16_raw.c:12285-12297) — menu command dispatch
+/// on the dgroup menu pair: `FUN_10b8_07a5(DAT_11c0_4f44, DAT_11c0_4f46,
+/// id, 0, 0)`. The DAT_ globals are the menu far32 (offset, segment), read
+/// by the body and passed as parameters here. Caller :33245 renders the
+/// arg-carrying form (`FUN_1068_0dfc(iVar3)`); caller :10935's zero-arg
+/// render is register-garbled.
+pub fn FUN_1068_0dfc(env: &mut dyn Env, menu_off: u16, menu_seg: u16, id: u16) {
+    env.menu_command(menu_off, menu_seg, id, 0, 0);
+}
+
+/// `FUN_1068_0e28(list, menu)` → i32 (main16_raw.c:12300-12325) — sum of
+/// `FUN_10b8_0727(menu, 0, item)` over every far32 element of the dgroup
+/// ref array `list` (`DAT_11c0_5068`; count re-read from `list+0x04` on
+/// each loop test, exactly as the render guards the loop). Elements come
+/// from `FUN_10b8_0ec1` and are split back into (offset, segment) words
+/// for the per-item call; the `u16` results zero-extend into the i32 sum.
+pub fn FUN_1068_0e28(env: &mut dyn Env, list: u32, menu_off: u16, menu_seg: u16) -> i32 {
+    let mut total = 0i32;
+    let mut i = 0i32;
+    // :12309-12320 — while ((u64)(i64)i < *(u64*)(list + 4)).
+    while (i as i64) < env.load_dword(far_add(list, REFARRAY_COUNT)) as i64 {
+        let elem = env.ref_array_get(list, i as u32);
+        total += env.menu_item_measure(
+            menu_off,
+            menu_seg,
+            0,
+            (elem & 0xffff) as u16,
+            (elem >> 16) as u16,
+        ) as i32;
+        i += 1;
+    }
+    total
+}
+
+/// `FUN_1068_10e1(list, id)` → far32 (main16_raw.c:12327-12357) — find the
+/// element of ref array `list` whose `+0x1e` id dword equals `id`, scanning
+/// under the `list+0x54` count. Exhausted ⇒ `FUN_10e0_1a6d(0x7b6,
+/// 11c0:11c0)` and return the null far32. Caller :11350 passes the list as
+/// two words (`+0x41` offset, `+0x43` segment) that merge into `list`; the
+/// render's param_2 is that segment half. The decomp re-renders
+/// `FUN_10b8_0ec1` after the break (:12353-12355) — register-tail artifact;
+/// the matched element is what returns.
+pub fn FUN_1068_10e1(env: &mut dyn Env, list: u32, id: u16) -> u32 {
+    let mut i = 0u32;
+    let mut elem;
+    loop {
+        // :12342-12345 — count guard (u32 compare).
+        if env.load_dword(far_add(list, LIST_COUNT_54)) <= i {
+            // :12346-12349 — fatal report, null return.
+            env.fatal_report(FATAL_BAD_LIST_INDEX, FATAL_CALLER_SITE);
+            return NIL;
+        }
+        elem = env.ref_array_get(list, i);
+        // :12350-12352 — match *(i32*)(elem + 0x1e) == id.
+        if env.load_dword(far_add(elem, ELEM_ID_1E)) as i32 == id as i32 {
+            break;
+        }
+        i = i.wrapping_add(1);
+    }
+    elem
+}
+
+/// `FUN_1068_19f3(list_off, list_seg, key1, key2)` → i32
+/// (main16_raw.c:12359-12373) — one-word thunk into the seg-1020 ref-array
+/// key lookup `FUN_1020_0b5b(far32{list_off, list_seg}, key1, key2)`
+/// (callee main16_raw.c:8235-8262, linear scan, −1 on miss). Callers
+/// :20554/:20702 render two-arg forms of the same four-word push.
+pub fn FUN_1068_19f3(env: &mut dyn Env, list_off: u16, list_seg: u16, key1: u16, key2: u16) -> i32 {
+    env.find_key_pair(list_off, list_seg, key1 as i32, key2 as i32)
+}
+
+// =====================================================================
 // Tests — hand-computed fixtures derived from the decomp logic.
 // =====================================================================
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     /// Recording env: hook calls land in `calls`, disposes/copies/list
     /// frees are logged, spot/measure records are created in the shared
-    /// arenas (width = 10 per measured byte).
+    /// arenas (width = 10 per measured byte). The wave-28 hooks add a
+    /// sparse far-memory model (`mem`, keyed by far32 address; dwords are
+    /// lo/hi word pairs) plus queued per-item measure results.
     struct FakeEnv {
         fail_alloc: bool,
         calls: Vec<&'static str>,
         disposed: Vec<(u32, i32)>,
         copies: Vec<((u32, i32), (u32, i32), i32)>,
         freed_lists: Vec<u32>,
+        fail_far_alloc: bool,
+        far_next: u32,
+        mem: BTreeMap<u32, u16>,
+        item_measures: Vec<u16>,
+        find_key_result: i32,
+        far_calls: Vec<String>,
     }
 
     impl FakeEnv {
@@ -1730,7 +2047,18 @@ mod tests {
                 disposed: Vec::new(),
                 copies: Vec::new(),
                 freed_lists: Vec::new(),
+                fail_far_alloc: false,
+                far_next: 0x3000,
+                mem: BTreeMap::new(),
+                item_measures: Vec::new(),
+                find_key_result: -1,
+                far_calls: Vec::new(),
             }
+        }
+        /// Store a far32 value as lo/hi word pairs (fixture helper).
+        fn put_far32(&mut self, at: u32, v: u32) {
+            self.mem.insert(at, (v & 0xffff) as u16);
+            self.mem.insert(at.wrapping_add(2), (v >> 16) as u16);
         }
     }
 
@@ -1794,6 +2122,85 @@ mod tests {
             let t = rope.t_mut(block);
             t.bytes.resize(bytes.max(0) as usize, 0);
             block
+        }
+        fn far_alloc(&mut self, bytes: u16) -> u32 {
+            self.far_calls.push(format!("far_alloc {:#x}", bytes));
+            if self.fail_far_alloc {
+                return NIL;
+            }
+            let h = self.far_next;
+            self.far_next += 0x10;
+            h
+        }
+        fn list_record_init(&mut self, rec: u32) {
+            self.far_calls.push(format!("list_record_init {:#x}", rec));
+        }
+        fn ctrl_record_init(&mut self, rec: u32, p2: u16, p3: u16, p4: u16, p5: u16) {
+            self.far_calls.push(format!(
+                "ctrl_record_init {:#x} {:#x} {:#x} {:#x} {:#x}",
+                rec, p2, p3, p4, p5
+            ));
+        }
+        fn string_ctor(&mut self, rec: u32, text: u32) {
+            self.far_calls.push(format!("string_ctor {:#x} {:#x}", rec, text));
+        }
+        fn string_assign(&mut self, rec: u32, text: u32) {
+            self.far_calls.push(format!("string_assign {:#x} {:#x}", rec, text));
+        }
+        fn menu_command(&mut self, menu_off: u16, menu_seg: u16, id: u16, p4: u16, flag: u8) {
+            self.far_calls.push(format!(
+                "menu_command {:#x}:{:#x} id={:#x} p4={:#x} flag={:#x}",
+                menu_off, menu_seg, id, p4, flag
+            ));
+        }
+        fn menu_item_measure(
+            &mut self,
+            menu_off: u16,
+            menu_seg: u16,
+            zero: u16,
+            item_off: u16,
+            item_seg: u16,
+        ) -> u16 {
+            self.far_calls.push(format!(
+                "menu_item_measure {:#x}:{:#x} z={:#x} item {:#x}:{:#x}",
+                menu_off, menu_seg, zero, item_off, item_seg
+            ));
+            self.item_measures.remove(0)
+        }
+        fn ref_array_get(&mut self, arr: u32, index: u32) -> u32 {
+            // FUN_10b8_0ec1 model: base far32 at arr+8, elements at
+            // base + index*4.
+            let base = self.load_dword(arr.wrapping_add(8));
+            let at = base.wrapping_add(index.wrapping_mul(4));
+            let lo = self.load_word(at) as u32;
+            let hi = self.load_word(at.wrapping_add(2)) as u32;
+            self.far_calls.push(format!("ref_array_get {:#x}[{}] = {:#x}", arr, index, (hi << 16) | lo));
+            (hi << 16) | lo
+        }
+        fn find_key_pair(&mut self, list_off: u16, list_seg: u16, key1: i32, key2: i32) -> i32 {
+            self.far_calls.push(format!(
+                "find_key_pair {:#x}:{:#x} ({:#x},{:#x})",
+                list_off, list_seg, key1, key2
+            ));
+            self.find_key_result
+        }
+        fn load_word(&mut self, at: u32) -> u16 {
+            *self.mem.get(&at).unwrap_or(&0)
+        }
+        fn load_dword(&mut self, at: u32) -> u32 {
+            let lo = *self.mem.get(&at).unwrap_or(&0) as u32;
+            let hi = *self.mem.get(&at.wrapping_add(2)).unwrap_or(&0) as u32;
+            (hi << 16) | lo
+        }
+        fn store_word(&mut self, at: u32, v: u16) {
+            self.far_calls.push(format!("store_word {:#x} = {:#x}", at, v));
+            self.mem.insert(at, v);
+        }
+        fn fatal_report(&mut self, err: u16, caller: u32) {
+            self.far_calls.push(format!("fatal_report {:#x} {:#x}", err, caller));
+        }
+        fn ctor_count_bump(&mut self) {
+            self.far_calls.push("ctor_count_bump".to_string());
         }
     }
 
@@ -2392,6 +2799,182 @@ mod tests {
         span_unlink(&mut rope, r2); // FUN_1030_08a7
         assert_eq!(rope.s(r1).next, NIL);
         assert_eq!(rope.s(r2).prev, NIL);
+    }
+
+    // ---- wave 28: FUN_1068_02d3/085a/0dfc/0e28/10e1/19f3 ----
+
+    #[test]
+    fn help_header_ctor_overrides_tags_and_failure_tail_02d3() {
+        // Existing record → shell init + the two word overrides + bump.
+        let mut env = FakeEnv::new();
+        let rec = 0x4200u32;
+        assert_eq!(FUN_1068_02d3(&mut env, rec), rec);
+        assert_eq!(
+            env.far_calls,
+            vec![
+                "list_record_init 0x4200".to_string(),
+                format!("store_word {:#x} = {:#x}", 0x4202, HELP_REC_ID),
+                format!("store_word {:#x} = {:#x}", 0x4200, HELP_REC_TAG),
+                "ctor_count_bump".to_string(),
+            ]
+        );
+
+        // NIL record → alloc 0x10, then the same tail.
+        let mut env = FakeEnv::new();
+        assert_eq!(FUN_1068_02d3(&mut env, NIL), 0x3000);
+        assert_eq!(env.far_calls[0], "far_alloc 0x10");
+        assert_eq!(env.far_calls.len(), 5);
+        assert!(env.far_calls[1].starts_with("list_record_init 0x3000"));
+
+        // Alloc failure → LAB_1068_031b: counter bump only, null return.
+        let mut env = FakeEnv::new();
+        env.fail_far_alloc = true;
+        assert_eq!(FUN_1068_02d3(&mut env, NIL), NIL);
+        assert_eq!(env.far_calls, vec!["far_alloc 0x10", "ctor_count_bump"]);
+    }
+
+    #[test]
+    fn dialog_ctor_shell_tags_string_member_and_failure_tail_085a() {
+        // Src string record: buffer far32 {seg 0x11c0, off 0x1234} at +8/+a.
+        let mut env = FakeEnv::new();
+        let src = 0x5000u32;
+        env.mem.insert(src + SRC_BUF_OFF, 0x1234);
+        env.mem.insert(src + SRC_BUF_SEG, 0x11c0);
+
+        // Existing record → full sequence, record returned.
+        let rec = 0x6000u32;
+        assert_eq!(FUN_1068_085a(&mut env, rec, 0x82, src), rec);
+        assert_eq!(
+            env.far_calls,
+            vec![
+                format!(
+                    "ctrl_record_init {:#x} {:#x} {:#x} {:#x} {:#x}",
+                    rec, 0x82, 1, 1, DIALOG_SHELL_P5
+                ),
+                format!("store_word {:#x} = {:#x}", rec + 2, DIALOG_ID),
+                format!("store_word {:#x} = {:#x}", rec, DIALOG_CLASS_TAG),
+                format!("string_ctor {:#x} {:#x}", rec + DIALOG_STRING_MEMBER, NIL),
+                format!("string_assign {:#x} {:#x}", rec + DIALOG_STRING_MEMBER, 0x11c0_1234),
+                "ctor_count_bump".to_string(),
+            ]
+        );
+
+        // NIL record → alloc 0x26 then the same sequence.
+        let mut env = FakeEnv::new();
+        env.mem.insert(src + SRC_BUF_OFF, 0x1234);
+        env.mem.insert(src + SRC_BUF_SEG, 0x11c0);
+        assert_eq!(FUN_1068_085a(&mut env, NIL, 0x82, src), 0x3000);
+        assert_eq!(env.far_calls[0], "far_alloc 0x26");
+        assert_eq!(env.far_calls.len(), 7);
+
+        // Alloc failure → LAB_1068_08e6: bump only, null return.
+        let mut env = FakeEnv::new();
+        env.fail_far_alloc = true;
+        assert_eq!(FUN_1068_085a(&mut env, NIL, 0x82, src), NIL);
+        assert_eq!(env.far_calls, vec!["far_alloc 0x26", "ctor_count_bump"]);
+    }
+
+    #[test]
+    fn menu_command_dispatch_zero_tail_args_0dfc() {
+        let mut env = FakeEnv::new();
+        FUN_1068_0dfc(&mut env, 0x4f44, 0x11c0, 0x2a);
+        assert_eq!(
+            env.far_calls,
+            vec!["menu_command 0x4f44:0x11c0 id=0x2a p4=0x0 flag=0x0".to_string()]
+        );
+    }
+
+    #[test]
+    fn menu_measure_sums_every_ref_array_element_0e28() {
+        let mut env = FakeEnv::new();
+        let list = 0x7000u32;
+        // count = 3 at list+4; element data base far32 0x0011:8000 at list+8.
+        env.mem.insert(list + REFARRAY_COUNT, 3);
+        env.put_far32(list + 8, 0x0011_8000);
+        // Elements (far32 items) at base + i*4.
+        env.put_far32(0x0011_8000, 0x11c0_1111);
+        env.put_far32(0x0011_8004, 0x11c0_2222);
+        env.put_far32(0x0011_8008, 0x11c0_3333);
+        env.item_measures = vec![0x14, 0x32, 0xffff]; // 20 + 50 + 65535
+        assert_eq!(FUN_1068_0e28(&mut env, list, 0x4f44, 0x11c0), 65_605);
+        assert_eq!(
+            env.far_calls,
+            vec![
+                "ref_array_get 0x7000[0] = 0x11c01111".to_string(),
+                "menu_item_measure 0x4f44:0x11c0 z=0x0 item 0x1111:0x11c0".to_string(),
+                "ref_array_get 0x7000[1] = 0x11c02222".to_string(),
+                "menu_item_measure 0x4f44:0x11c0 z=0x0 item 0x2222:0x11c0".to_string(),
+                "ref_array_get 0x7000[2] = 0x11c03333".to_string(),
+                "menu_item_measure 0x4f44:0x11c0 z=0x0 item 0x3333:0x11c0".to_string(),
+            ]
+        );
+
+        // Empty array: the guard re-reads list+4 before the first iteration.
+        let mut env = FakeEnv::new();
+        env.mem.insert(list + REFARRAY_COUNT, 0);
+        assert_eq!(FUN_1068_0e28(&mut env, list, 0x4f44, 0x11c0), 0);
+        assert!(env.far_calls.is_empty());
+    }
+
+    #[test]
+    fn find_by_id_scans_to_match_else_fatal_10e1() {
+        let mut env = FakeEnv::new();
+        let list = 0x7000u32;
+        // count = 4 at list+0x54; data base far32 0x0011:8000 at list+8.
+        env.mem.insert(list + LIST_COUNT_54, 4);
+        env.put_far32(list + 8, 0x0011_8000);
+        // Elements: far32 records {0x8100/0x8110/0x8120/0x8130 : 0x21}.
+        env.put_far32(0x0011_8000, 0x0021_8100);
+        env.put_far32(0x0011_8004, 0x0021_8110);
+        env.put_far32(0x0011_8008, 0x0021_8120);
+        env.put_far32(0x0011_800c, 0x0021_8130);
+        // Id dwords at elem+0x1e (far32 keys: seg 0x21, offsets 0x811e+).
+        env.mem.insert(0x0021_811e, 10);
+        env.mem.insert(0x0021_812e, 20);
+        env.mem.insert(0x0021_813e, 30);
+        env.mem.insert(0x0021_814e, 40);
+
+        // id 30 lives in the third element (index 2).
+        assert_eq!(FUN_1068_10e1(&mut env, list, 30), 0x0021_8120);
+        // Three element loads (the count/id loads aren't logged), no fatal.
+        assert_eq!(
+            env.far_calls,
+            vec![
+                "ref_array_get 0x7000[0] = 0x218100".to_string(),
+                "ref_array_get 0x7000[1] = 0x218110".to_string(),
+                "ref_array_get 0x7000[2] = 0x218120".to_string(),
+            ]
+        );
+
+        // Miss → fatal 0x7b6 at the caller site, null return, full scan.
+        let mut env = FakeEnv::new();
+        env.mem.insert(list + LIST_COUNT_54, 4);
+        env.put_far32(list + 8, 0x0011_8000);
+        env.put_far32(0x0011_8000, 0x0021_8100);
+        env.mem.insert(0x0021_811e, 10);
+        assert_eq!(FUN_1068_10e1(&mut env, list, 99), NIL);
+        assert_eq!(
+            env.far_calls.last().unwrap(),
+            &format!("fatal_report {:#x} {:#x}", FATAL_BAD_LIST_INDEX, FATAL_CALLER_SITE)
+        );
+
+        // Count 0 → fatal before the first element load.
+        let mut env = FakeEnv::new();
+        env.mem.insert(list + LIST_COUNT_54, 0);
+        assert_eq!(FUN_1068_10e1(&mut env, list, 1), NIL);
+        assert_eq!(env.far_calls, vec![format!("fatal_report {:#x} {:#x}", FATAL_BAD_LIST_INDEX, FATAL_CALLER_SITE)]);
+    }
+
+    #[test]
+    fn key_pair_lookup_passthrough_19f3() {
+        let mut env = FakeEnv::new();
+        assert_eq!(FUN_1068_19f3(&mut env, 0x1234, 0x11c0, 0xaa, 0xbb), -1);
+        assert_eq!(
+            env.far_calls,
+            vec!["find_key_pair 0x1234:0x11c0 (0xaa,0xbb)".to_string()]
+        );
+        env.find_key_result = 5;
+        assert_eq!(FUN_1068_19f3(&mut env, 0x1234, 0x11c0, 0xaa, 0xbb), 5);
     }
 }
 
