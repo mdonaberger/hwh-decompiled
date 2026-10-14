@@ -4,18 +4,19 @@
 //! MAIN16 seg table row 1 (cite law `0x1000 + 8*(NE row − 5)`, offset raw;
 //! same parse family as seg1198/seg1108).
 //!
-//! SEVEN decomp bodies ported 1:1 (each disassembled; the DAT_11c0_4f10
+//! ELEVEN decomp bodies ported 1:1 (each disassembled; the DAT_11c0_4f10
 //! calls are the SECOND api table — the _SCRIPTMAIN handshake's dispatcher
 //! seam; DAT_11c0_4f0c is the 353-entry engine table):
 //!
 //! | body | asm | role |
 //! |---|---|---|
 //! | FUN_1008_01c9 | 01c9..0273 | event ctor: alloc 0x14, tag 0x1da5, api10+0x0 gate, 47eb block push → 059c |
+//! | FUN_1008_0284 | 0284..0323 | event-ctor twin: alloc 0x14, tag 0x1da5, +0xe = mask, api10+0x0 (mask&0x3fff, 0, far pair) → +0xc/+0xa; returns this dx:ax |
 //! | FUN_1008_03c3 | 03c3..045d | 0x14-byte token ctor: api0+0x78 → +8, api10+0x10 → +0xa/+0xc |
 //! | FUN_1008_0548 | 0548..059b | mover dispatch: this+8 == -1 → 059c else 0823 (47eb block push first) |
-//! | FUN_1008_059c | 059c.. | CENSUS ONLY this wave (the ~600-byte mover — a dozen api slots: +0x148/+0xc/+0xe4/+0x120/+0x4/+0x1f0/0x1f4/+0x204/+0x108/+0x21c) |
-//! | FUN_1008_0823 | 0823.. | CENSUS ONLY this wave (mover arm 2) |
-//! | FUN_1008_0b88 | 0b88.. | CENSUS ONLY this wave |
+//! | FUN_1008_059c | 059c..0822 | mover arm 1: +0x1f0 gates, +0x148 create → +8, +0xc, +0xe4/+0x120 (0xc000), +0x4 → +4 dword, api10+0x10(word) → +0xa/+0xc, +0x1f4/+0x204/+0x108/+0x21c (0x8000), +0x1f4/+0x204/+0x21c/+0x214 (0x40) |
+//! | FUN_1008_0823 | 0823..0a42 | mover arm 2: +0x1f0 gates, +0x44, +0x14c/+0x124, conditional +0x200 ×2, +0x1f4/+0x204/+0x108/+0x21c (0x8000), +0x200/+0x1f4/+0x204/+0x21c/+0x214 (0x40) |
+//! | FUN_1008_0b88 | 0b88..0bb2 | api10+0x1c: (w@+0xa, w@+0xc), add sp,4 |
 //! | FUN_1008_100d | 100d..103b | api10+0x74: (dword param, w@+0xc, w@+0xa), add sp,8 |
 //! | FUN_1008_103c | 103c..106a | api10+0x78: identical shape |
 //! | FUN_1008_1daa | 1daa..1dce | stdcall retf 0xa: param > 0 → UnLockSegment(-1) (one-word import); ax = 1 |
@@ -28,14 +29,36 @@
 //! dword 0, far param-pair) → dx:ax → +0xc/+0xa; 47eb block push; near
 //! call FUN_1008_059c(this); tally.
 //!
-//! REMAINING UNCOVERED in this segment: 0284, 059c, 0823, 0b88 — the four
-//! mover bodies (decomp read, asm window pending; next stretch).
+//! ## Corrections (asm wins; disassembled full-range this wave)
+//! * api10 slot +0x10 takes ONE word (asm 0443..044f and 06b0..06bc:
+//!   `push word es:[bx+8]` + `add sp,2`). The landed `api10_0x10(Far)`
+//!   modeled that word as a far arg before the full disassembly — it is
+//!   memory-equivalent for the landed 03c3 test and stays; the movers use
+//!   the word-exact `api10_0x10_w`.
+//! * The 059c create-call's trailing pair is the raw literal
+//!   `push ds; push 0x88` (asm 060d/060e — the decomp renders it
+//!   `s_Click…_11c0_11b7 + 9`), and the +0x120/+0x1f4 leading words are
+//!   raw `0xffff, 0xffff` (Ghidra additive renders, not string pointers).
+//! * 059c/0823 re-read `this+0xxe` / byte `this+0xf` from memory at every
+//!   gate (asm 05c3/05e2/0650/06cd/0762, 084a/0869/08cd/097f) — the ports
+//!   re-read too (an api call may mutate the token between gates).
+//!
+//! ## Census (flanking bodies found in this wave's full-range windows)
+//! * `0x0324..0x03c2` — Ghidra-unemitted ctor twin between 0284 and 03c3:
+//!   allocs 0x14 when `[bp+6]==0`, tags 0x1da5/vptr, copies
+//!   `w es:[bp+0xa]+0xe → this+0xe`, then 4f10 slot +8 with
+//!   (w [bp+0xa]+0xc, w [bp+0xa]+0xa) → +0xc/+0xa (asm 0324..03c2).
+//!   Outside the assigned four — not ported this wave.
+//! * `0x0bb3..0x0bdd` — Ghidra-unemitted 0b88 twin: identical shape,
+//!   4f10 slot +0x20 (asm 0bc7..0bd7). Not ported this wave.
+//! * The decomp-emitted forwarder band 0bde..0ef8 (slots +0x24/+0x38/
+//!   +0x3c/+0x44/+0x58/+0x5c) remains unported, as before this wave.
 //!
 //! **Status: unwired infrastructure** — zero render delta.
 
 #![allow(non_snake_case)]
 
-use crate::maint::Far;
+use crate::maint::{DGROUP_SEG, Far};
 
 pub const SEG_1008: u16 = 0x1008;
 /// The event/token tag (additive render `s__ld__ld__hd__hd_11c0_1d9b + 10`).
@@ -48,6 +71,7 @@ pub trait Seg1008Host {
     fn put_byte(&mut self, p: Far, v: u8);
     fn put_dword(&mut self, p: Far, v: u32);
     fn get_word(&self, p: Far) -> u16;
+    fn get_byte(&self, p: Far) -> u8;
     fn get_dword(&self, p: Far) -> u32;
 
     // RTL imports (landed twins in crate::seg1000)
@@ -58,10 +82,13 @@ pub trait Seg1008Host {
     fn stack_check_1000_4106(&mut self, n: u16) {}
 
     // engine imports
-    /// `lcall 1008:059c` / near-call — the mover arm 1 (CENSUS body;
-    /// modeled as a trait event so call order stays pinned).
+    /// `lcall 1008:059c` / near-call — the mover arm 1. Pinned call-order
+    /// seam for the landed 01c9/0548 fixtures; the 1:1 body is ported below
+    /// as `FUN_1008_059c` (its four param words arrive through the caller's
+    /// 47eb block push, which this seam does not carry).
     fn mover_059c(&mut self, this: Far);
-    /// `lcall 1008:0823` — mover arm 2 (CENSUS body).
+    /// `lcall 1008:0823` — mover arm 2. Same seam-vs-ported split as
+    /// mover_059c (ported below as `FUN_1008_0823`).
     fn mover_0823(&mut self, this: Far);
     /// KERNEL UnLockSegment(-1) — one-word import (1daa@1dc3).
     fn unlock_segment(&mut self, seg: u16);
@@ -82,9 +109,82 @@ pub trait Seg1008Host {
     /// `les bx,[0x4f10]; lcall es:[bx+0x78]` — same shape as 0x74 (103c).
     fn api10_0x78(&mut self, dword: u32, a: u16, b: u16);
 
+    // ---- wave-30 mover surfaces (059c/0823/0b88/0284) ----
+    // Arg order = callee order (last-pushed word first); each doc gives the
+    // raw push sequence with asm cites.
+
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x1f0]` — pushes (1|0) → ax, add
+    /// sp,2 (059c@05cb..05d6 and @05e9..05f4; 0823@0852..085d/0870..087b).
+    fn api0_0x1f0(&mut self, w: u16) -> u16;
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x148]` — pushes (mask&0x3fff, di,
+    /// si, dword 0, ds, 0x88) → callee args (Far ds:0x88, 0, si, di, mask),
+    /// add sp,0xe → ax (059c@0600..061a).
+    fn api0_0x148(&mut self, ds_ptr: Far, zero: u32, si: u16, di: u16, mask14: u16) -> u16;
+    /// `les bx,[0x4f10]; lcall es:[bx+0xc]` — pushes (w@+0xc, w@+0xa,
+    /// w@+8) → callee args (w8, wa, wb), add sp,6; void (059c@0633..064a).
+    fn api10_0xc(&mut self, w8: u16, wa: u16, wb: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0xe4]` — pushes (this.seg, this.off,
+    /// w@+8) → callee args (w8, Far this), add sp,6; void
+    /// (059c@0658..066e).
+    fn api0_0xe4(&mut self, w8: u16, this: Far);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x120]` — pushes (0xffff, 0xffff,
+    /// w@+8) → callee args (w8, 0xffff, 0xffff), add sp,6; void
+    /// (059c@0671..0687).
+    fn api0_0x120(&mut self, w8: u16, f1: u16, f2: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+4]` — pushes (w2, w3, w@+8) → callee
+    /// args (w8, w3, w2), add sp,6 → dx:ax (059c@068a..06a9).
+    fn api0_0x4(&mut self, w8: u16, w3: u16, w2: u16) -> u32;
+    /// `les bx,[0x4f10]; lcall es:[bx+0x10]` — ONE word push → dx:ax
+    /// (`push word es:[bx+8]`, add sp,2 — 059c@06b0..06bc, 03c3@0443..044f).
+    /// Word-exact surface; see the header shape correction.
+    fn api10_0x10_w(&mut self, w8: u16) -> u32;
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x44]` — pushes (w2, w3, w@+6,
+    /// w@+4) → callee args (Far{off=+4, seg=+6}, w3, w2), add sp,8; void
+    /// (0823@0884..089d).
+    fn api0_0x44(&mut self, p: Far, w3: u16, w2: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x14c]` — pushes (di, si, w@+8) →
+    /// callee args (w8, si, di), add sp,6; void (0823@08a0..08b2).
+    fn api0_0x14c(&mut self, w8: u16, si: u16, di: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x124]` — same trio as 0x14c
+    /// (0823@08b5..08c7).
+    fn api0_0x124(&mut self, w8: u16, si: u16, di: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x200]` — one word → void; guarded
+    /// by `(i16)this+0x10 >= 0` (0823@08da..08f1) and `(i16)this+0x12 >= 0`
+    /// (0823@098b..09a2).
+    fn api0_0x200(&mut self, w: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x1f4]` — pushes (0xffff, 0xffff,
+    /// mode 1|0, ss, lea rect) → callee args (Far ss:rect, mode, 0xffff,
+    /// 0xffff), add sp,0xa → ax (059c@06f4..070a arm 1 / @0788..079e arm 2;
+    /// 0823@0911..0927 / @09c2..09d8).
+    fn api0_0x1f4(&mut self, rect: Far, mode: u16, f1: u16, f2: u16) -> u16;
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x204]` — pushes (this.seg,
+    /// this.off, handle) → callee args (handle, Far this), add sp,6; void
+    /// (059c@0714..072a/@07a8..07be; 0823@0931..0947/@09e2..09f8).
+    fn api0_0x204(&mut self, w: u16, this: Far);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x108]` — pushes (w@+8, ss, lea
+    /// out-dword) → callee args (Far ss:out, w8), add sp,6; void — the
+    /// callee fills *out (059c@072d..0742; 0823@094a..095f).
+    fn api0_0x108(&mut self, out: Far, w8: u16);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x21c]` — pushes (dword v, dword 0,
+    /// handle) → callee args (handle, 0, v), add sp,0xa; void
+    /// (059c@0745..075c/@07c8..07dd; 0823@0962..0979/@0a00..0a17).
+    fn api0_0x21c(&mut self, w: u16, zero: u32, v: u32);
+    /// `les bx,[0x4f0c]; lcall es:[bx+0x214]` — pushes (dword v, 4,
+    /// handle) → callee args (handle, 4, v), add sp,8; void
+    /// (059c@07e9..07fd; 0823@0a23..0a37).
+    fn api0_0x214(&mut self, w: u16, k: u16, v: u32);
+    /// `les bx,[0x4f10]; lcall es:[bx+0x1c]` — pushes (w@+0xc, w@+0xa) →
+    /// callee args (a=+0xa, b=+0xc), add sp,4; void (0b88@0b9c..0bac).
+    fn api10_0x1c(&mut self, a: u16, b: u16);
+
     fn tally_inc(&mut self);
     fn tally(&self) -> u32;
 }
+
+/// Synthetic ss segment for the movers' bp-relative locals — the 0548
+/// placeholder convention (`fffe:fffa`); slot offset = `0x10000 + disp`
+/// (bp rendered 0x10000): `[bp-0xe]` → 0xfff2, `[bp-0x1e]` → 0xffe2.
+pub const SS_LOCAL_SEG: u16 = 0xfffe;
 
 /// `FUN_1008_100d(this, param)` — asm `0x100d..0x103b`: `push dword
 /// [bp+0xa]; push w es:[bx+0xc]; push w es:[bx+0xa]; lcall es:[bx+0x74]`
@@ -209,6 +309,270 @@ pub fn FUN_1008_01c9(
     this
 }
 
+/// `FUN_1008_0284(this, pair, mask)` — asm `0x0284..0x0323` (decomp
+/// main16_raw.c:5567-5645). Frame: this dword @[bp+6], far pair
+/// @[bp+0xa/+0xc], mask @[bp+0xe] (`mov si,[bp+0xe]`, asm 0296). Null →
+/// alloc(0x14) (asm 029e..02b2; both-zero → tally-only 0313); vptr word
+/// @+2 = 0x1008 (fixup-patched, asm 02b7); tag 0x1da5 @+0 (02bd); +0xe =
+/// mask (02c5); +8/+0x12/+0x10 = 0xffff (02cc/02d8/02df); +4 dword = 0
+/// (02e6); api10+0x0 (mask & 0x3fff, dword 0, far pair) → dx:ax →
+/// +0xc/+0xa (02ef..030f); tally (0313); returns this in dx:ax (0319..031c).
+pub fn FUN_1008_0284(env: &mut dyn Seg1008Host, this: Far, pair: Far, mask: u16) -> Far {
+    let mut this = this;
+    if this.off == 0 && this.seg == 0 {
+        this = env.alloc_1000_402a(0x14); // asm 02a0..02ad
+        if this.off == 0 && this.seg == 0 {
+            env.tally_inc(); // asm 0313
+            return this;
+        }
+    }
+    env.put_word(Far { off: this.off.wrapping_add(2), seg: this.seg }, SEG_1008);
+    env.put_word(this, TAG_TOKEN);
+    env.put_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }, mask);
+    env.put_word(Far { off: this.off.wrapping_add(8), seg: this.seg }, 0xffff);
+    env.put_word(Far { off: this.off.wrapping_add(0x12), seg: this.seg }, 0xffff);
+    env.put_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg }, 0xffff);
+    env.put_dword(Far { off: this.off.wrapping_add(4), seg: this.seg }, 0);
+    let v = env.api10_0x0(mask & 0x3fff, 0, pair);
+    env.put_word(Far { off: this.off.wrapping_add(0xc), seg: this.seg }, (v >> 16) as u16);
+    env.put_word(Far { off: this.off.wrapping_add(0xa), seg: this.seg }, v as u16);
+    env.tally_inc();
+    this
+}
+
+/// `FUN_1008_059c(this, w2, w3, w4, w5)` — asm `0x059c..0x0822` (decomp
+/// main16_raw.c:5715-5986). Frame: this @[bp+6], w2..w5 @[bp+0xa..+0x10];
+/// `si = w5 - w3`, `di = w4 - w2` (05b0..05be, signed 16-bit). Gates
+/// re-read memory each time (05c3/05e2/0650/06cd/0762):
+/// * `w@this+0xe & 0x8000` → si -= api0+0x1f0(1) (05cb..05dc, res [bp-4]);
+/// * `b@this+0xf & 0x40` → di -= api0+0x1f0(0) (05e9..05fa, res [bp-6]);
+/// * api0+0x148(ds:0x88, 0, si, di, mask&0x3fff) → handle → this+8
+///   (0600..0620); handle == 0 → dword +0xa/+4 = 0, stop (0627/0802..0811);
+/// * api10+0xc(w@+8, w@+0xa, w@+0xc) (0633..064a);
+/// * `w@+0xe & 0xc000` → api0+0xe4(w@+8, this), api0+0x120(w@+8, 0xffff,
+///   0xffff) (0650..0687);
+/// * api0+0x4(w@+8, w3, w2) → dword → +4 (068a..06a9);
+/// * api10+0x10(word w@+8) → dword → +0xa/+0xc (06b0..06c6);
+/// * `w@+0xe & 0x8000` → RECT1 [bp-0xe]={w2, w5-res1, w2+di, w5}
+///   (06d7..06f1), api0+0x1f4(FFFE:FFF2, 1) → +0x10 (06f4..0710),
+///   api0+0x204 (0714..072a), api0+0x108(FFFE:FFE2, w@+8) (072d..0742),
+///   api0+0x21c(+0x10, 0, dword [bp-0x1e]) (0745..075c);
+/// * `b@+0xf & 0x40` → RECT2 [bp-0x16]={w4-res2, w4, w5, w3+si}
+///   (076b..0785), api0+0x1f4(FFFE:FFEA, 0) → +0x12 (0788..07a4),
+///   api0+0x204 (07a8..07be), api0+0x21c(+0x12, 0, (i32)(i16)(si<<2))
+///   (07c1..07dd), api0+0x214(+0x12, 4, (i32)(si/2)) (07e0..07fd).
+pub fn FUN_1008_059c(env: &mut dyn Seg1008Host, this: Far, w2: u16, w3: u16, w4: u16, w5: u16) {
+    let mut si = w5.wrapping_sub(w3) as i16; // asm 05b0..05b6
+    let mut di = w4.wrapping_sub(w2) as i16; // asm 05b8..05be
+    let mut res1 = 0i16; // [bp-4]
+    let mut res2 = 0i16; // [bp-6]
+    if env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0x8000 != 0 {
+        res1 = env.api0_0x1f0(1) as i16;
+        si = si.wrapping_sub(res1);
+    }
+    if env.get_byte(Far { off: this.off.wrapping_add(0xf), seg: this.seg }) & 0x40 != 0 {
+        res2 = env.api0_0x1f0(0) as i16;
+        di = di.wrapping_sub(res2);
+    }
+    let handle = env.api0_0x148(
+        Far { off: 0x88, seg: DGROUP_SEG }, // raw push ds; push 0x88 (asm 060d/060e)
+        0,
+        si as u16,
+        di as u16,
+        env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0x3fff, // asm 0600..0607
+    );
+    env.put_word(Far { off: this.off.wrapping_add(8), seg: this.seg }, handle);
+    if handle == 0 {
+        env.put_dword(Far { off: this.off.wrapping_add(0xa), seg: this.seg }, 0);
+        env.put_dword(Far { off: this.off.wrapping_add(4), seg: this.seg }, 0);
+        return; // asm 0802..0811 → 081a epilogue
+    }
+    // asm re-reads this+8 / this+0xe from memory at every site
+    // (063e/0661/067a/0693/06b0, 0650/06cd) — model that exactly.
+    env.api10_0xc(
+        env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+        env.get_word(Far { off: this.off.wrapping_add(0xa), seg: this.seg }),
+        env.get_word(Far { off: this.off.wrapping_add(0xc), seg: this.seg }),
+    );
+    if env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0xc000 != 0 {
+        env.api0_0xe4(
+            env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+            this,
+        );
+        env.api0_0x120(
+            env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+            0xffff,
+            0xffff,
+        );
+    }
+    let v = env.api0_0x4(
+        env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+        w3,
+        w2,
+    );
+    env.put_dword(Far { off: this.off.wrapping_add(4), seg: this.seg }, v);
+    let v = env.api10_0x10_w(env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }));
+    env.put_word(Far { off: this.off.wrapping_add(0xc), seg: this.seg }, (v >> 16) as u16);
+    env.put_word(Far { off: this.off.wrapping_add(0xa), seg: this.seg }, v as u16);
+    if env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0x8000 != 0 {
+        // RECT1 [bp-0xe] (asm write order 06d7/06dd/06e5/06ee → slots
+        // 0xfff2/0xfff6/0xfff4/0xfff8)
+        env.put_word(Far { off: 0xfff2, seg: SS_LOCAL_SEG }, w2);
+        env.put_word(
+            Far { off: 0xfff6, seg: SS_LOCAL_SEG },
+            w2.wrapping_add(di as u16),
+        );
+        env.put_word(
+            Far { off: 0xfff4, seg: SS_LOCAL_SEG },
+            w5.wrapping_sub(res1 as u16),
+        );
+        env.put_word(Far { off: 0xfff8, seg: SS_LOCAL_SEG }, w5);
+        let h = env.api0_0x1f4(Far { off: 0xfff2, seg: SS_LOCAL_SEG }, 1, 0xffff, 0xffff);
+        env.put_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg }, h);
+        env.api0_0x204(h, this);
+        let out = Far { off: 0xffe2, seg: SS_LOCAL_SEG }; // [bp-0x1e]
+        env.api0_0x108(
+            out,
+            env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }), // asm 0730
+        );
+        let dv = env.get_dword(out); // push dword [bp-0x1e] (asm 0745)
+        env.api0_0x21c(h, 0, dv);
+    }
+    if env.get_byte(Far { off: this.off.wrapping_add(0xf), seg: this.seg }) & 0x40 != 0 {
+        // RECT2 [bp-0x16] (asm write order 076b/0774/077a/0780 → slots
+        // 0xffea/0xffee/0xffec/0xfff0)
+        env.put_word(
+            Far { off: 0xffea, seg: SS_LOCAL_SEG },
+            w4.wrapping_sub(res2 as u16),
+        );
+        env.put_word(Far { off: 0xffee, seg: SS_LOCAL_SEG }, w5);
+        env.put_word(Far { off: 0xffec, seg: SS_LOCAL_SEG }, w4);
+        env.put_word(
+            Far { off: 0xfff0, seg: SS_LOCAL_SEG },
+            w3.wrapping_add(si as u16),
+        );
+        let h = env.api0_0x1f4(Far { off: 0xffea, seg: SS_LOCAL_SEG }, 0, 0xffff, 0xffff);
+        env.put_word(Far { off: this.off.wrapping_add(0x12), seg: this.seg }, h);
+        env.api0_0x204(h, this);
+        let wide = si.wrapping_shl(2) as i32; // shl ax,2 + cwde (asm 07c1..07c6)
+        env.api0_0x21c(h, 0, wide as u32);
+        let half = (si / 2) as i32; // cdq/sub ax,dx/sar 1/cwde (asm 07e0..07e7)
+        env.api0_0x214(h, 4, half as u32);
+    }
+}
+
+/// `FUN_1008_0823(this, w2, w3, w4, w5)` — asm `0x0823..0x0a42` (decomp
+/// main16_raw.c:5987-6289). Same si/di setup and +0x1f0 gates as 059c
+/// (0837..0881), then — no create/zero arm, this+8 is assumed live:
+/// * api0+0x44(Far{off=+4, seg=+6}, w3, w2) (0884..089d);
+/// * api0+0x14c(w@+8, si, di), api0+0x124(w@+8, si, di) (08a0..08c7);
+/// * `w@+0xe & 0x8000` → if (i16)w@+0x10 >= 0: api0+0x200(w@+0x10)
+///   (08cd..08f1); RECT1 [bp-0xe]={w2, w5-res1, w2+di, w5} (08f4..090e);
+///   api0+0x1f4(FFFE:FFF2, 1) → +0x10 (0911..092d); api0+0x204 (0931..0947);
+///   api0+0x108(FFFE:FFE2, w@+8) (094a..095f); api0+0x21c(+0x10, 0,
+///   dword [bp-0x1e]) (0962..0979);
+/// * `b@+0xf & 0x40` → if (i16)w@+0x12 >= 0: api0+0x200(w@+0x12)
+///   (097f..09a2); RECT2 [bp-0x16]={w4-res2, w4, w5, w3+si} (09a5..09bf);
+///   api0+0x1f4(FFFE:FFEA, 0) → +0x12 (09c2..09de); api0+0x204 (09e2..09f8);
+///   api0+0x21c(+0x12, 0, (i32)(i16)(si<<2)) (09fb..0a17);
+///   api0+0x214(+0x12, 4, (i32)(si/2)) (0a1a..0a37).
+pub fn FUN_1008_0823(env: &mut dyn Seg1008Host, this: Far, w2: u16, w3: u16, w4: u16, w5: u16) {
+    let mut si = w5.wrapping_sub(w3) as i16; // asm 0837..083d
+    let mut di = w4.wrapping_sub(w2) as i16; // asm 083f..0845
+    let mut res1 = 0i16; // [bp-4]
+    let mut res2 = 0i16; // [bp-6]
+    if env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0x8000 != 0 {
+        res1 = env.api0_0x1f0(1) as i16;
+        si = si.wrapping_sub(res1);
+    }
+    if env.get_byte(Far { off: this.off.wrapping_add(0xf), seg: this.seg }) & 0x40 != 0 {
+        res2 = env.api0_0x1f0(0) as i16;
+        di = di.wrapping_sub(res2);
+    }
+    env.api0_0x44(
+        Far {
+            off: env.get_word(Far { off: this.off.wrapping_add(4), seg: this.seg }),
+            seg: env.get_word(Far { off: this.off.wrapping_add(6), seg: this.seg }),
+        },
+        w3,
+        w2,
+    );
+    // asm re-reads this+8 / this+0xe at every site (08a5/08ba/094d, 08cd)
+    env.api0_0x14c(
+        env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+        si as u16,
+        di as u16,
+    );
+    env.api0_0x124(
+        env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }),
+        si as u16,
+        di as u16,
+    );
+    if env.get_word(Far { off: this.off.wrapping_add(0xe), seg: this.seg }) & 0x8000 != 0 {
+        if (env.get_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg }) as i16) >= 0 {
+            let h = env.get_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg });
+            env.api0_0x200(h);
+        }
+        // RECT1 [bp-0xe] (asm write order 08f4/08fa/0902/090b → slots
+        // 0xfff2/0xfff6/0xfff4/0xfff8)
+        env.put_word(Far { off: 0xfff2, seg: SS_LOCAL_SEG }, w2);
+        env.put_word(
+            Far { off: 0xfff6, seg: SS_LOCAL_SEG },
+            w2.wrapping_add(di as u16),
+        );
+        env.put_word(
+            Far { off: 0xfff4, seg: SS_LOCAL_SEG },
+            w5.wrapping_sub(res1 as u16),
+        );
+        env.put_word(Far { off: 0xfff8, seg: SS_LOCAL_SEG }, w5);
+        let h = env.api0_0x1f4(Far { off: 0xfff2, seg: SS_LOCAL_SEG }, 1, 0xffff, 0xffff);
+        env.put_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg }, h);
+        env.api0_0x204(h, this);
+        let out = Far { off: 0xffe2, seg: SS_LOCAL_SEG }; // [bp-0x1e]
+        env.api0_0x108(
+            out,
+            env.get_word(Far { off: this.off.wrapping_add(8), seg: this.seg }), // asm 094d
+        );
+        let dv = env.get_dword(out); // push dword [bp-0x1e] (asm 0962)
+        env.api0_0x21c(h, 0, dv);
+    }
+    if env.get_byte(Far { off: this.off.wrapping_add(0xf), seg: this.seg }) & 0x40 != 0 {
+        if (env.get_word(Far { off: this.off.wrapping_add(0x12), seg: this.seg }) as i16) >= 0 {
+            let h = env.get_word(Far { off: this.off.wrapping_add(0x12), seg: this.seg });
+            env.api0_0x200(h);
+        }
+        // RECT2 [bp-0x16] (asm write order 09a5/09ae/09b4/09ba → slots
+        // 0xffea/0xffee/0xffec/0xfff0)
+        env.put_word(
+            Far { off: 0xffea, seg: SS_LOCAL_SEG },
+            w4.wrapping_sub(res2 as u16),
+        );
+        env.put_word(Far { off: 0xffee, seg: SS_LOCAL_SEG }, w5);
+        env.put_word(Far { off: 0xffec, seg: SS_LOCAL_SEG }, w4);
+        env.put_word(
+            Far { off: 0xfff0, seg: SS_LOCAL_SEG },
+            w3.wrapping_add(si as u16),
+        );
+        let h = env.api0_0x1f4(Far { off: 0xffea, seg: SS_LOCAL_SEG }, 0, 0xffff, 0xffff);
+        env.put_word(Far { off: this.off.wrapping_add(0x12), seg: this.seg }, h);
+        env.api0_0x204(h, this);
+        let wide = si.wrapping_shl(2) as i32; // shl ax,2 + cwde (asm 09fb..0a00)
+        env.api0_0x21c(h, 0, wide as u32);
+        let half = (si / 2) as i32; // cdq/sub ax,dx/sar 1/cwde (asm 0a1a..0a21)
+        env.api0_0x214(h, 4, half as u32);
+    }
+}
+
+/// `FUN_1008_0b88(this)` — asm `0x0b88..0x0bb2` (decomp
+/// main16_raw.c:6290-6440): stack-check prologue only, then
+/// `les bx,[bp+6]; push w es:[bx+0xc]; push w es:[bx+0xa];
+/// les bx,[0x4f10]; lcall es:[bx+0x1c]; add sp,4` (0b99..0bac); void.
+pub fn FUN_1008_0b88(env: &mut dyn Seg1008Host, this: Far) {
+    let b = env.get_word(Far { off: this.off.wrapping_add(0xc), seg: this.seg }); // asm 0b9c
+    let a = env.get_word(Far { off: this.off.wrapping_add(0xa), seg: this.seg }); // asm 0ba0
+    env.api10_0x1c(a, b);
+}
+
 // =====================================================================
 // Tests
 // =====================================================================
@@ -226,6 +590,12 @@ mod tests {
         api10_0_answer: u32,
         api0_78_answer: Far,
         api10_10_answer: u32,
+        api0_1f0_answers: std::collections::VecDeque<u16>,
+        api0_148_answer: u16,
+        api0_4_answer: u32,
+        api10_10w_answer: u32,
+        api0_1f4_answers: std::collections::VecDeque<u16>,
+        api0_108_fill: u32,
     }
 
     fn key(p: Far) -> u32 {
@@ -263,6 +633,9 @@ mod tests {
         }
         fn get_word(&self, p: Far) -> u16 {
             (self.get_dword(p) & 0xffff) as u16
+        }
+        fn get_byte(&self, p: Far) -> u8 {
+            *self.far.get(&key(p)).unwrap_or(&0)
         }
         fn get_dword(&self, p: Far) -> u32 {
             let g = |i: u16| {
@@ -308,6 +681,66 @@ mod tests {
         }
         fn api10_0x78(&mut self, dword: u32, a: u16, b: u16) {
             self.events.push(format!("api10_78({dword:#x},{b},{a})"));
+        }
+        fn api0_0x1f0(&mut self, w: u16) -> u16 {
+            self.events.push(format!("api0_1f0({w})"));
+            self.api0_1f0_answers.pop_front().unwrap_or(0)
+        }
+        fn api0_0x148(&mut self, ds_ptr: Far, zero: u32, si: u16, di: u16, mask14: u16) -> u16 {
+            self.events
+                .push(format!("api0_148({},{zero},{si},{di},{mask14:#x})", fstr(ds_ptr)));
+            self.api0_148_answer
+        }
+        fn api10_0xc(&mut self, w8: u16, wa: u16, wb: u16) {
+            self.events.push(format!("api10_c({w8},{wa},{wb})"));
+        }
+        fn api0_0xe4(&mut self, w8: u16, this: Far) {
+            self.events.push(format!("api0_e4({w8},{})", fstr(this)));
+        }
+        fn api0_0x120(&mut self, w8: u16, f1: u16, f2: u16) {
+            self.events.push(format!("api0_120({w8},{f1},{f2})"));
+        }
+        fn api0_0x4(&mut self, w8: u16, w3: u16, w2: u16) -> u32 {
+            self.events.push(format!("api0_4({w8},{w3},{w2})"));
+            self.api0_4_answer
+        }
+        fn api10_0x10_w(&mut self, w8: u16) -> u32 {
+            self.events.push(format!("api10_10w({w8})"));
+            self.api10_10w_answer
+        }
+        fn api0_0x44(&mut self, p: Far, w3: u16, w2: u16) {
+            self.events.push(format!("api0_44({},{w3},{w2})", fstr(p)));
+        }
+        fn api0_0x14c(&mut self, w8: u16, si: u16, di: u16) {
+            self.events.push(format!("api0_14c({w8},{si},{di})"));
+        }
+        fn api0_0x124(&mut self, w8: u16, si: u16, di: u16) {
+            self.events.push(format!("api0_124({w8},{si},{di})"));
+        }
+        fn api0_0x200(&mut self, w: u16) {
+            self.events.push(format!("api0_200({w})"));
+        }
+        fn api0_0x1f4(&mut self, rect: Far, mode: u16, f1: u16, f2: u16) -> u16 {
+            self.events
+                .push(format!("api0_1f4({},{mode},{f1},{f2})", fstr(rect)));
+            self.api0_1f4_answers.pop_front().unwrap_or(0)
+        }
+        fn api0_0x204(&mut self, w: u16, this: Far) {
+            self.events.push(format!("api0_204({w},{})", fstr(this)));
+        }
+        fn api0_0x108(&mut self, out: Far, w8: u16) {
+            self.events.push(format!("api0_108({},{w8})", fstr(out)));
+            // the callee fills *out (the by-ref dword)
+            self.put_dword(out, self.api0_108_fill);
+        }
+        fn api0_0x21c(&mut self, w: u16, zero: u32, v: u32) {
+            self.events.push(format!("api0_21c({w},{zero},{v:#x})"));
+        }
+        fn api0_0x214(&mut self, w: u16, k: u16, v: u32) {
+            self.events.push(format!("api0_214({w},{k},{v:#x})"));
+        }
+        fn api10_0x1c(&mut self, a: u16, b: u16) {
+            self.events.push(format!("api10_1c({a},{b})"));
         }
         fn tally_inc(&mut self) {
             self.tally += 1;
@@ -409,5 +842,163 @@ mod tests {
             .events
             .contains(&format!("059c({})", fstr(out))));
         assert_eq!(f.tally, 1);
+    }
+
+    #[test]
+    fn ctor_0284_stamps_and_gates_through_api10_slot_0() {
+        let mut f = Fixture::default();
+        f.api10_0_answer = 0x0002_0001;
+        let pair = Far { off: 0x300, seg: 0x4000 };
+        let out = FUN_1008_0284(&mut f, Far::NULL, pair, 0x4001);
+        assert_eq!(f.allocs, vec![(0x14, out)]);
+        assert_eq!(f.w(out, 0), TAG_TOKEN);
+        assert_eq!(f.w(out, 2), SEG_1008);
+        assert_eq!(f.w(out, 0xe), 0x4001);
+        assert_eq!(f.w(out, 8), 0xffff);
+        assert_eq!(f.w(out, 0x10), 0xffff);
+        assert_eq!(f.w(out, 0x12), 0xffff);
+        assert_eq!(f.dw(out, 4), 0);
+        assert_eq!(f.events, vec!["api10_0(0x1,0,4000:300)"]); // mask & 0x3fff
+        assert_eq!(f.dw(out, 0xa), 0x0002_0001);
+        assert_eq!(f.tally, 1);
+        // non-null this: no alloc, same gate shape (asm 029e jne 0x2b4)
+        let mut g = Fixture::default();
+        let t = g.block();
+        let out2 = FUN_1008_0284(&mut g, t, pair, 0x8002);
+        assert_eq!(out2, t);
+        assert!(g.allocs.is_empty());
+        assert_eq!(g.events, vec!["api10_0(0x2,0,4000:300)"]);
+        assert_eq!(g.tally, 1);
+    }
+
+    #[test]
+    fn mover_059c_zero_handle_zeroes_fields_and_stops() {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_word(Far { off: t.off + 0xe, seg: t.seg }, 1); // bit15 clear, mask14 = 1
+        f.api0_148_answer = 0;
+        FUN_1008_059c(&mut f, t, 10, 20, 30, 40);
+        // si = 40-20 = 20, di = 30-10 = 20; no 1f0 gates fired
+        assert_eq!(f.events, vec!["api0_148(11c0:88,0,20,20,0x1)"]);
+        assert_eq!(f.w(t, 8), 0);
+        assert_eq!(f.dw(t, 0xa), 0);
+        assert_eq!(f.dw(t, 4), 0);
+    }
+
+    #[test]
+    fn mover_059c_full_arm_threads_all_slots() {
+        let mut f = Fixture::default();
+        let t = f.block(); // 4000:5020
+        f.put_word(Far { off: t.off + 0xa, seg: t.seg }, 0x33);
+        f.put_word(Far { off: t.off + 0xc, seg: t.seg }, 0x44);
+        f.put_word(Far { off: t.off + 0xe, seg: t.seg }, 0xc001); // bits 15+14; byte +0xf = 0xc0
+        f.api0_1f0_answers = [3u16, 5].into();
+        f.api0_148_answer = 0x77;
+        f.api0_4_answer = 0x1122_3344;
+        f.api10_10w_answer = 0x0003_0009;
+        f.api0_1f4_answers = [0x11u16, 0x12].into();
+        f.api0_108_fill = 0xcafe_babe;
+        FUN_1008_059c(&mut f, t, 10, 20, 30, 40);
+        // si = (40-20)-3 = 17, di = (30-10)-5 = 15
+        assert_eq!(f.events, vec![
+            "api0_1f0(1)".to_string(),
+            "api0_1f0(0)".to_string(),
+            "api0_148(11c0:88,0,17,15,0x1)".to_string(),
+            "api10_c(119,51,68)".to_string(),
+            "api0_e4(119,4000:5020)".to_string(),
+            "api0_120(119,65535,65535)".to_string(),
+            "api0_4(119,20,10)".to_string(),
+            "api10_10w(119)".to_string(),
+            "api0_1f4(fffe:fff2,1,65535,65535)".to_string(),
+            "api0_204(17,4000:5020)".to_string(),
+            "api0_108(fffe:ffe2,119)".to_string(),
+            "api0_21c(17,0,0xcafebabe)".to_string(),
+            "api0_1f4(fffe:ffea,0,65535,65535)".to_string(),
+            "api0_204(18,4000:5020)".to_string(),
+            "api0_21c(18,0,0x44)".to_string(), // (17<<2 as i16) = 68
+            "api0_214(18,4,0x8)".to_string(),  // 17/2 = 8
+        ]);
+        assert_eq!(f.w(t, 8), 0x77);
+        assert_eq!(f.dw(t, 4), 0x1122_3344);
+        assert_eq!(f.dw(t, 0xa), 0x0003_0009);
+        assert_eq!(f.w(t, 0x10), 0x11);
+        assert_eq!(f.w(t, 0x12), 0x12);
+        // RECT1 [bp-0xe] (asm 06d7..06f1): {w2, w5-res1, w2+di, w5}
+        assert_eq!(f.w(Far { off: 0xfff2, seg: SS_LOCAL_SEG }, 0), 10);
+        assert_eq!(f.w(Far { off: 0xfff4, seg: SS_LOCAL_SEG }, 0), 37);
+        assert_eq!(f.w(Far { off: 0xfff6, seg: SS_LOCAL_SEG }, 0), 25);
+        assert_eq!(f.w(Far { off: 0xfff8, seg: SS_LOCAL_SEG }, 0), 40);
+        // RECT2 [bp-0x16] (asm 076b..0785): {w4-res2, w4, w5, w3+si}
+        assert_eq!(f.w(Far { off: 0xffea, seg: SS_LOCAL_SEG }, 0), 25);
+        assert_eq!(f.w(Far { off: 0xffec, seg: SS_LOCAL_SEG }, 0), 30);
+        assert_eq!(f.w(Far { off: 0xffee, seg: SS_LOCAL_SEG }, 0), 40);
+        assert_eq!(f.w(Far { off: 0xfff0, seg: SS_LOCAL_SEG }, 0), 37);
+    }
+
+    #[test]
+    fn mover_0823_full_arm_threads_all_slots() {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_dword(Far { off: t.off + 4, seg: t.seg }, 0x4000_3344); // far literal @+4/+6
+        f.put_word(Far { off: t.off + 8, seg: t.seg }, 0x77);
+        f.put_word(Far { off: t.off + 0xe, seg: t.seg }, 0xc001);
+        f.put_word(Far { off: t.off + 0x10, seg: t.seg }, 7); // >= 0 → +0x200 fires
+        f.put_word(Far { off: t.off + 0x12, seg: t.seg }, 8);
+        f.api0_1f0_answers = [3u16, 5].into();
+        f.api0_1f4_answers = [0x11u16, 0x12].into();
+        f.api0_108_fill = 0xcafe_babe;
+        FUN_1008_0823(&mut f, t, 10, 20, 30, 40);
+        assert_eq!(f.events, vec![
+            "api0_1f0(1)".to_string(),
+            "api0_1f0(0)".to_string(),
+            "api0_44(4000:3344,20,10)".to_string(),
+            "api0_14c(119,17,15)".to_string(),
+            "api0_124(119,17,15)".to_string(),
+            "api0_200(7)".to_string(),
+            "api0_1f4(fffe:fff2,1,65535,65535)".to_string(),
+            "api0_204(17,4000:5020)".to_string(),
+            "api0_108(fffe:ffe2,119)".to_string(),
+            "api0_21c(17,0,0xcafebabe)".to_string(),
+            "api0_200(8)".to_string(),
+            "api0_1f4(fffe:ffea,0,65535,65535)".to_string(),
+            "api0_204(18,4000:5020)".to_string(),
+            "api0_21c(18,0,0x44)".to_string(),
+            "api0_214(18,4,0x8)".to_string(),
+        ]);
+        assert_eq!(f.w(t, 0x10), 0x11);
+        assert_eq!(f.w(t, 0x12), 0x12);
+    }
+
+    #[test]
+    fn mover_0823_negative_handle_skips_200_release() {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_word(Far { off: t.off + 8, seg: t.seg }, 0x77);
+        f.put_word(Far { off: t.off + 0xe, seg: t.seg }, 0x8000); // arm 1 only
+        f.put_word(Far { off: t.off + 0x10, seg: t.seg }, 0xffff); // (i16) < 0
+        f.api0_1f0_answers = [2u16].into();
+        FUN_1008_0823(&mut f, t, 0, 0, 0, 0);
+        assert_eq!(f.events, vec![
+            "api0_1f0(1)".to_string(),
+            "api0_44(0:0,0,0)".to_string(),
+            "api0_14c(119,65534,0)".to_string(), // si = -2 → 0xfffe
+            "api0_124(119,65534,0)".to_string(),
+            "api0_1f4(fffe:fff2,1,65535,65535)".to_string(),
+            "api0_204(0,4000:5020)".to_string(),
+            "api0_108(fffe:ffe2,119)".to_string(),
+            "api0_21c(0,0,0x0)".to_string(),
+        ]);
+        // si = 0-0-2 = -2 → w5-res1 word wraps to 0xfffe (asm 0902 sub)
+        assert_eq!(f.w(Far { off: 0xfff4, seg: SS_LOCAL_SEG }, 0), 0xfffe);
+    }
+
+    #[test]
+    fn b88_forwards_words_a_and_c_to_slot_1c() {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_word(Far { off: t.off + 0xa, seg: t.seg }, 0x11);
+        f.put_word(Far { off: t.off + 0xc, seg: t.seg }, 0x22);
+        FUN_1008_0b88(&mut f, t);
+        assert_eq!(f.events, vec!["api10_1c(17,34)"]); // callee order: +0xa then +0xc
     }
 }
