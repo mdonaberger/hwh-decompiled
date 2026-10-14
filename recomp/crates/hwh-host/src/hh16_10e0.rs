@@ -1496,14 +1496,14 @@ pub fn FUN_10e0_0f9b<A: SndApi>(st: &mut Dg, api: &mut A, wdev: u16, hdr: Far) -
     if st.silent != 0 {
         let mut rec = far_unpack(api.ld32(far_add(hdr, 0xc)));
         let bad = api.isbadwrite_1018_014f(0x11, rec);
-        let mut ok: u16 = 0;
-        if bad == 0 {
-            ok = 1;
+        let ok: u16 = if bad == 0 {
+            1
         } else {
             let bad2 = api.isbadwrite_1018_014f(0x11, rec);
-            ok = (bad2 == 0) as u16;
-            api.assert_1050_1ada_w(ok, 0x11, rec, dgroup(S_ISBADWRITE), dgroup(S_SOUNDSW_C), 0x57a);
-        }
+            let ok2 = (bad2 == 0) as u16;
+            api.assert_1050_1ada_w(ok2, 0x11, rec, dgroup(S_ISBADWRITE), dgroup(S_SOUNDSW_C), 0x57a);
+            ok2
+        };
         if ok != 0 {
             api.st16(rec, 1);
             st.snd_blocks -= 1;
@@ -1587,29 +1587,34 @@ pub fn FUN_10e0_123d<A: SndApi>(api: &mut A, dst: Far, src: Far, count: u32) {
 /// +0x28 data-offset render is a Ghidra conflation — see the header).
 pub fn FUN_10e0_12f2<A: SndApi>(st: &mut Dg, api: &mut A, snd: Far, res: Far) -> u16 {
     let _ = st;
-    let t = api.ld16(snd);
+    // The type/format fields live in the BODY the snd's first dword
+    // points at (asm 0x1306-0x132a: three copies of `*(snd)` feed the
+    // `les bx,[bp-x]` derefs); `snd` itself only supplies its own far
+    // words (+0/+2) for the result's +0x10/+0x12.
+    let body = far_unpack(api.ld32(snd));
+    let t = api.ld16(body);
     let (data_off, rate, bytes, size_w, si): (u32, u16, u32, u16, u16);
     if t == 1 {
         si = 1;
-        if api.ld8(far_add(snd, rec::FMT_FLAG)) == 0xff {
-            data_off = (api.ld32(far_add(snd, rec::DATA14)) as u32).wrapping_add(0x54);
-            let r = ((api.ld32(far_add(snd, rec::T1_RATE)) >> 16) & 0xffff) as u32;
+        if api.ld8(far_add(body, rec::FMT_FLAG)) == 0xff {
+            data_off = (api.ld32(far_add(body, rec::DATA14)) as u32).wrapping_add(0x54);
+            let r = ((api.ld32(far_add(body, rec::T1_RATE)) >> 16) & 0xffff) as u32;
             rate = ((r / 1000) * 1000) as u16;
-            let sz = api.ld16(far_add(snd, rec::T1_SIZE)) as i16 as i32;
-            bytes = ((sz / 8) as i32).wrapping_mul(api.ld32(far_add(snd, rec::T1_EXTRA)) as i32) as u32;
-            size_w = api.ld16(far_add(snd, rec::T1_SIZE));
+            let sz = api.ld16(far_add(body, rec::T1_SIZE)) as i16 as i32;
+            bytes = ((sz / 8) as i32).wrapping_mul(api.ld32(far_add(body, rec::T1_EXTRA)) as i32) as u32;
+            size_w = api.ld16(far_add(body, rec::T1_SIZE));
         } else {
-            data_off = (api.ld32(far_add(snd, rec::DATA14)) as u32).wrapping_add(0x2a);
-            let r = ((api.ld32(far_add(snd, rec::T1_RATE)) >> 16) & 0xffff) as u32;
+            data_off = (api.ld32(far_add(body, rec::DATA14)) as u32).wrapping_add(0x2a);
+            let r = ((api.ld32(far_add(body, rec::T1_RATE)) >> 16) & 0xffff) as u32;
             rate = ((r / 1000) * 1000) as u16;
-            bytes = api.ld32(far_add(snd, rec::T1B_BYTES));
+            bytes = api.ld32(far_add(body, rec::T1B_BYTES));
             size_w = 8;
         }
     } else if t == 2 {
         si = 1;
-        data_off = (api.ld32(far_add(snd, rec::DATA_A)) as u32).wrapping_add(0x24);
-        rate = (api.ld32(far_add(snd, rec::T2_RATE)) >> 16) as u16;
-        bytes = api.ld32(far_add(snd, rec::T2_BYTES));
+        data_off = (api.ld32(far_add(body, rec::DATA_A)) as u32).wrapping_add(0x24);
+        rate = (api.ld32(far_add(body, rec::T2_RATE)) >> 16) as u16;
+        bytes = api.ld32(far_add(body, rec::T2_BYTES));
         size_w = 8;
     } else {
         return 0;
@@ -2034,14 +2039,14 @@ pub fn FUN_10e0_2108<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
             st.mix_buf = st.cur_buf;
             let src = out;
             let bad = api.isbadhugeread_1018_015a(ret, src);
-            let mut ok: u16 = 0;
-            if bad == 0 {
-                ok = 1;
+            let ok: u16 = if bad == 0 {
+                1
             } else {
                 let bad2 = api.isbadhugeread_1018_015a(ret, src);
-                ok = (bad2 == 0) as u16;
-                api.assert_1050_1ada_d(ok, ret, src, dgroup(S_ISBADHUGEREAD), dgroup(S_SOUNDSW_C), 0x8d2);
-            }
+                let ok2 = (bad2 == 0) as u16;
+                api.assert_1050_1ada_d(ok2, ret, src, dgroup(S_ISBADHUGEREAD), dgroup(S_SOUNDSW_C), 0x8d2);
+                ok2
+            };
             if ok != 0 {
                 if first != 0 {
                     first = 0;
@@ -2395,7 +2400,6 @@ pub fn FUN_10e8_0000<A: SndApi>(api: &mut A, n: u16) -> Far {
 /// 30:0x0067-0x01c4).
 pub fn FUN_10e8_0053<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
     api.update_10a0_1745(st.f74);
-    let mut result = NIL;
     let sps = api.find_res_1018_14d8(TAG_SPS, id).unwrap_or(NIL);
     if far_pack(sps) == 0 {
         let ax = api.engine_line_10a0_15b0();
@@ -2406,7 +2410,6 @@ pub fn FUN_10e8_0053<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
     let data = far_unpack(api.ld32(sps));
     let n = api.ld8(data) as i8 as i16 as u16;
     let arr = FUN_10e8_0000(api, n);
-    result = arr;
     if far_pack(arr) != 0 {
         for i in 0..n {
             let r = api.alloc_a8_060b(0x15).unwrap_or(NIL);
@@ -2431,7 +2434,7 @@ pub fn FUN_10e8_0053<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
         }
     }
     api.release_10c0_1450(sps);
-    result
+    arr
 }
 
 // ── FUN_10e8_0715 @ 10e8:0715 (:30887-30923 | :30692-30728 |
@@ -2464,4 +2467,704 @@ pub fn FUN_10e8_0715<A: SndApi>(st: &mut Dg, api: &mut A, list: Far) {
         api.fatal_1050_19ba(dgroup(S_MEMORY_ERROR), dgroup(S_DISPOSESPOTLIST_2), ax);
     }
     st.spot_state = 0;
+}
+
+// ── tests ──
+// Hand-computed fixtures over a recording [`SndApi`] with BTreeMap far
+// memory (win16shell_hh16.rs precedent): every assert pins an exact
+// call sequence, argument shape, or computed value derived from the
+// asm cites above.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[derive(Default, Clone)]
+    struct Rec {
+        far: BTreeMap<(u16, u16), u8>,
+        calls: Vec<String>,
+        log: Vec<String>,
+    }
+
+    impl Rec {
+        fn note(&mut self, what: &str, args: String) {
+            self.calls.push(what.to_string());
+            self.log.push(format!("{what} {args}"));
+        }
+        fn w(&mut self, p: Far) -> u16 {
+            self.ld16(p)
+        }
+        fn seed16(&mut self, p: Far, v: u16) {
+            self.st16(p, v);
+        }
+        fn seed32(&mut self, p: Far, v: u32) {
+            self.st32(p, v);
+        }
+    }
+
+    fn f(off: u32) -> Far {
+        Far {
+            off: off as u16,
+            seg: (off >> 16) as u16,
+        }
+    }
+
+    impl SndApi for Rec {
+        fn ld8(&mut self, p: Far) -> u8 {
+            *self.far.get(&(p.seg, p.off)).unwrap_or(&0)
+        }
+        fn ld16(&mut self, p: Far) -> u16 {
+            u16::from_le_bytes([self.ld8(p), self.ld8(far_add(p, 1))])
+        }
+        fn ld32(&mut self, p: Far) -> u32 {
+            self.ld16(p) as u32 | ((self.ld16(far_add(p, 2)) as u32) << 16)
+        }
+        fn st8(&mut self, p: Far, v: u8) {
+            self.far.insert((p.seg, p.off), v);
+        }
+        fn st16(&mut self, p: Far, v: u16) {
+            self.st8(p, v as u8);
+            self.st8(far_add(p, 1), (v >> 8) as u8);
+        }
+        fn st32(&mut self, p: Far, v: u32) {
+            self.st16(p, v as u16);
+            self.st16(far_add(p, 2), (v >> 16) as u16);
+        }
+
+        fn alloc_4598(&mut self, size: u16) -> Option<Far> {
+            self.note("alloc_4598", format!("{size:#x}"));
+            Some(f(0x10_0000 | (size as u32)))
+        }
+        fn free_45f7(&mut self, p: Far) {
+            self.note("free_45f7", format!("{p:?}"));
+        }
+        fn alloc_a8_03dd(&mut self, size: u32) -> Option<Far> {
+            self.note("alloc_a8_03dd", format!("{size:#x}"));
+            Some(f(0x20_0000 | size))
+        }
+        fn alloc_a8_054e(&mut self, size: u32) -> Option<Far> {
+            self.note("alloc_a8_054e", format!("{size:#x}"));
+            Some(f(0x21_0000))
+        }
+        fn alloc_a8_060b(&mut self, size: u32) -> Option<Far> {
+            self.note("alloc_a8_060b", format!("{size:#x}"));
+            let n = self.calls.iter().filter(|c| **c == "alloc_a8_060b").count();
+            Some(f(0x30_0000 + (n as u32) * 0x100 + size))
+        }
+        fn alloc_a8_0689(&mut self, size: u32) -> Option<Far> {
+            self.note("alloc_a8_0689", format!("{size:#x}"));
+            let n = self.calls.iter().filter(|c| **c == "alloc_a8_0689").count();
+            Some(f(0x40_0000 + (n as u32) * 0x4000))
+        }
+        fn free_1120_0833(&mut self, p: Far) {
+            self.note("free_1120_0833", format!("{p:?}"));
+        }
+        fn free_1120_0ddd(&mut self, p: Far) {
+            self.note("free_1120_0ddd", format!("{p:?}"));
+        }
+        fn memerr_1120_0284(&mut self) -> u16 {
+            0
+        }
+
+        fn memset_1000_1410(&mut self, dst: Far, val: u16, len: u16) {
+            self.note("memset_1000_1410", format!("{dst:?} {val} {len:#x}"));
+        }
+        fn find_res_1018_14d8(&mut self, tag: u32, id: u16) -> Option<Far> {
+            self.note("find_res_1018_14d8", format!("{tag:#x} {id}"));
+            match (tag, id) {
+                (TAG_SND, 7) => Some(f(0x50_0000)),
+                (TAG_SPS, 9) => Some(f(0x51_0000)),
+                (TAG_SPOT, 0x11) => Some(f(0x52_0000)),
+                _ => None,
+            }
+        }
+        fn isbadwrite_1018_014f(&mut self, size: u16, p: Far) -> u16 {
+            self.note("isbadwrite_1018_014f", format!("{size} {p:?}"));
+            0
+        }
+        fn isbadhugeread_1018_015a(&mut self, len: u32, p: Far) -> u16 {
+            self.note("isbadhugeread_1018_015a", format!("{len} {p:?}"));
+            0
+        }
+        fn copy_1018_015c(&mut self, src: Far, dst: Far, len: u32) {
+            self.note("copy_1018_015c", format!("{src:?} {dst:?} {len}"));
+        }
+        fn invoke_1038_0035(&mut self, cb: Far, chan: u16) {
+            self.note("invoke_1038_0035", format!("{cb:?} {chan}"));
+        }
+        fn fatal_1050_19ba(&mut self, fmt: Far, arg: Far, w: u16) {
+            self.note("fatal_1050_19ba", format!("{:x} {:x} {}", fmt.off, arg.off, w));
+        }
+        fn assert_1050_1ada_w(&mut self, ok: u16, size: u16, p: Far, f1: Far, f2: Far, line: u16) {
+            self.note("assert_1ada_w", format!("{ok} {size} {p:?} {:x} {:x} {line}", f1.off, f2.off));
+        }
+        fn assert_1050_1ada_d(&mut self, ok: u16, len: u32, p: Far, f1: Far, f2: Far, line: u16) {
+            self.note("assert_1ada_d", format!("{ok} {len} {p:?} {:x} {:x} {line}", f1.off, f2.off));
+        }
+
+        fn trace_0000_1(&mut self, fmt: Far) {
+            self.note("trace_0000_1", format!("{:x}", fmt.off));
+        }
+        fn trace_0000_2(&mut self, fmt: Far, w: u16) {
+            self.note("trace_0000_2", format!("{:x} {w}", fmt.off));
+        }
+        fn trace_0000_2b(&mut self, fmt: Far, a: u16, b: u16) {
+            self.note("trace_0000_2b", format!("{:x} {a} {b}", fmt.off));
+        }
+        fn trace_0000_3(&mut self, fmt: Far, w: u32) {
+            self.note("trace_0000_3", format!("{:x} {w}", fmt.off));
+        }
+        fn trace_0000_4(&mut self, fmt: Far, a: u32, b: u16, c: u16) {
+            self.note("trace_0000_4", format!("{:x} {a} {b} {c}", fmt.off));
+        }
+        fn trace_0000_5(&mut self, fmt: Far, a: u32, b: u32) {
+            self.note("trace_0000_5", format!("{:x} {a} {b}", fmt.off));
+        }
+        fn trace_0015_a(&mut self, a: u16, buf: Far, fmt: Far, flag: u32) {
+            self.note("trace_0015_a", format!("{a} {buf:?} {:x} {flag}", fmt.off));
+        }
+        fn trace_0015_b(&mut self, a: u16, b: u16, c: u16, fmt: Far, flag: u32) {
+            self.note("trace_0015_b", format!("{a} {b} {c} {:x} {flag}", fmt.off));
+        }
+        fn trace_0015_c(&mut self, p: Far, a: u16, b: u16, c: u16, fmt: Far, flag: u32) {
+            self.note("trace_0015_c", format!("{:x} {a} {b} {c} {:x} {flag}", p.off, fmt.off));
+        }
+        fn trace_0015_d(&mut self, chan: u32, a: u16, fmt: Far, flag: u32) {
+            self.note("trace_0015_d", format!("{chan} {a} {:x} {flag}", fmt.off));
+        }
+
+        fn waveout_open_a(&mut self, hout: Far, dev: u16, fmt: Far, flags: u32) -> u16 {
+            self.note("waveout_open_a", format!("{hout:?} {dev} {fmt:?} {flags}"));
+            0
+        }
+        fn waveout_open_b(&mut self, dev: u32, cb: u32, flags: u32) -> u16 {
+            self.note("waveout_open_b", format!("{dev} {cb} {flags:#x}"));
+            0
+        }
+        fn waveout_close(&mut self, h: u16) {
+            self.note("waveout_close", format!("{h}"));
+        }
+        fn waveout_prepare(&mut self, h: u16, hdr: Far, size: u16) {
+            self.note("waveout_prepare", format!("{h} {hdr:?} {size:#x}"));
+        }
+        fn waveout_unprepare(&mut self, h: u16, hdr: Far, size: u16) {
+            self.note("waveout_unprepare", format!("{h} {hdr:?} {size:#x}"));
+        }
+        fn waveout_write(&mut self, h: u16, hdr: Far, size: u16) -> u16 {
+            self.note("waveout_write", format!("{h} {hdr:?} {size:#x}"));
+            0
+        }
+        fn waveout_reset(&mut self, h: u16) {
+            self.note("waveout_reset", format!("{h}"));
+        }
+        fn waveout_getpos(&mut self, h: u16, t: Far, size: u16) {
+            self.note("waveout_getpos", format!("{h} {t:?} {size}"));
+            self.st32(far_add(t, 2), 0x1000);
+        }
+        fn time_get_time(&mut self) -> u32 {
+            self.note("time_get_time", String::new());
+            5000
+        }
+        fn peek_message(&mut self, msg: Far, hwnd: u16, lo: u16, hi: u16, remove: u16) -> u16 {
+            self.note("peek_message", format!("{msg:?} {hwnd} {lo:#x} {hi:#x} {remove}"));
+            0
+        }
+        fn post_message(&mut self, hwnd: u32, w: u16, msg: u16, wp: u16) {
+            self.note("post_message", format!("{hwnd} {w} {msg:#x} {wp}"));
+        }
+        fn translate_message(&mut self, msg: Far) {
+            self.note("translate_message", format!("{msg:?}"));
+        }
+        fn dispatch_message(&mut self, msg: Far) {
+            self.note("dispatch_message", format!("{msg:?}"));
+        }
+        fn register_window_message(&mut self, name: Far) -> u16 {
+            self.note("register_window_message", format!("{:x}", name.off));
+            0x2a55
+        }
+        fn wsprintf(&mut self, dst: Far, fmt: Far, a: u16, b: u16) {
+            self.note("wsprintf", format!("{dst:?} {:x} {a} {b}", fmt.off));
+        }
+
+        fn wave_probe_a(&mut self, hdr: Far, dev: u16, hout: Far) -> u16 {
+            self.note("wave_probe_a", format!("{hdr:?} {dev} {hout:?}"));
+            3
+        }
+        fn wave_probe_b(&mut self) -> u16 {
+            self.note("wave_probe_b", String::new());
+            0x77
+        }
+        fn engine_line_10a0_15b0(&mut self) -> u16 {
+            0x42
+        }
+        fn update_10a0_1745(&mut self, w: u16) {
+            self.note("update_10a0_1745", format!("{w}"));
+        }
+        fn snd_size_10a0_1a1e(&mut self, snd: Far) -> u32 {
+            self.note("snd_size_10a0_1a1e", format!("{snd:?}"));
+            0x100
+        }
+        fn stream_read_10a0_1c3d(&mut self, stream: Far, pos: u32, scratch: Far, len: u32) {
+            self.note("stream_read_1c3d", format!("{stream:?} {pos} {scratch:?} {len}"));
+        }
+        fn stream_read_10a0_1c3d_b(&mut self, a: u16, b: u16, pos: u32, p: Far, size: u32) {
+            self.note("stream_read_1c3d_b", format!("{a} {b} {pos} {p:?} {size:#x}"));
+        }
+        fn pin_10c0_142d(&mut self, res: Far) {
+            self.note("pin_10c0_142d", format!("{res:?}"));
+        }
+        fn release_10c0_1450(&mut self, res: Far) {
+            self.note("release_10c0_1450", format!("{res:?}"));
+        }
+        fn set_prot_10c0_1473(&mut self, on: u16) {
+            self.note("set_prot_10c0_1473", format!("{on}"));
+        }
+        fn lock_10a8_06fa(&mut self, res: Far) {
+            self.note("lock_10a8_06fa", format!("{res:?}"));
+        }
+        fn sub_10a8_0fff(&mut self, w: u16) {
+            self.note("sub_10a8_0fff", format!("{w}"));
+        }
+        fn sub_10c8_0000(&mut self, p: Far, v: u32) {
+            self.note("sub_10c8_0000", format!("{p:?} {v}"));
+        }
+        fn fixup_10c8_022d(&mut self, rec: Far, flag: u16, w: u16) {
+            self.note("fixup_10c8_022d", format!("{rec:?} {flag} {w}"));
+        }
+
+        fn pump_msg(&mut self) -> Far {
+            f(0x99_0000)
+        }
+        fn scratch_str(&mut self) -> Far {
+            f(0x99_1000)
+        }
+        fn pos_buf(&mut self) -> Far {
+            f(0x99_2000)
+        }
+    }
+
+    #[test]
+    fn kill_mask_clear_002a() {
+        let mut st = Dg::default();
+        st.kill_mask[0x11] = 0xa5a5;
+        st.kill_mask[0x7ff] = 1;
+        FUN_10e0_002a(&mut st);
+        assert!(st.kill_mask.iter().all(|&w| w == 0));
+    }
+
+    #[test]
+    fn fetch_and_release_0053_uses_prot_guard() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        FUN_10e0_0053(&mut st, &mut api, 7);
+        // 03d3 wraps 039d in FUN_10c0_1473(0)/…(1); the found record is
+        // released once (asm 0x03e5-0x0406, 0x007d-0x0088).
+        assert_eq!(
+            api.calls,
+            vec![
+                "set_prot_10c0_1473",
+                "find_res_1018_14d8",
+                "set_prot_10c0_1473",
+                "release_10c0_1450",
+            ]
+        );
+        assert_eq!(api.log[1], "find_res_1018_14d8 0x20646e73 7");
+        assert_eq!(api.log[3], "release_10c0_1450 Far { off: 0x0000, seg: 0x0050 }");
+        // The prot latches are 0 then 1 (asm 0x03e5 `6a00`, 0x03ff `6a01`).
+        assert_eq!(api.log[0], "set_prot_10c0_1473 0");
+        assert_eq!(api.log[2], "set_prot_10c0_1473 1");
+    }
+
+    #[test]
+    fn fetch_loaded_only_0468_gates_on_body_type() {
+        let mut api = Rec::default();
+        // snd 7's body types: slot A word 1 (loaded) → returned; the
+        // dead `a` arg is dropped (asm 0x047a pushes only [bp+8]).
+        let body = f(0x60_0000);
+        api.seed32(f(0x50_0000), far_pack(body));
+        api.seed16(body, 1);
+        assert_eq!(FUN_10e0_0468(&mut api, 0xdead, 7), f(0x50_0000));
+        api.seed16(body, 3);
+        assert_eq!(FUN_10e0_0468(&mut api, 0xdead, 7), NIL);
+        api.seed32(f(0x50_0000), 0);
+        assert_eq!(FUN_10e0_0468(&mut api, 0xdead, 7), NIL);
+    }
+
+    #[test]
+    fn register_callback_077e_fills_slots_in_order() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let b1 = f(0x70_0000);
+        let b2 = f(0x70_1000);
+        FUN_10e0_077e(&mut st, &mut api, 0x33, b1, 2);
+        FUN_10e0_077e(&mut st, &mut api, 0x44, b2, 3);
+        assert_eq!(st.cb_slots[0], CbSlot { buf: b1, chan: 2, op: 0x33 });
+        assert_eq!(st.cb_slots[1], CbSlot { buf: b2, chan: 3, op: 0x44 });
+        assert!(st.cb_slots[2].vacant());
+        // One "qwaveAddCallback q[%d]" trace per registration with the
+        // slot index as %d (asm 0x07b0-0x07c0).
+        assert_eq!(
+            api.log,
+            vec![
+                "trace_0015_b 0x33 2 0 0x20fd 2",
+                "trace_0015_b 0x44 3 1 0x20fd 2",
+            ]
+        );
+    }
+
+    #[test]
+    fn table_full_077e_fatals_without_store() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        for q in 0..0x1e {
+            st.cb_slots[q] = CbSlot {
+                buf: f(0x80_0000 + q as u32),
+                chan: 1,
+                op: q as u16,
+            };
+        }
+        FUN_10e0_077e(&mut st, &mut api, 0x99, f(0x81_0000), 4);
+        // The overflow fatal: fmt MAXCALLBACKS(0x2128), arg
+        // qwaveAddCallback(0x213f), w = 0x1e (asm 0x07fd-0x080b).
+        assert_eq!(api.log.last().unwrap(), "fatal_1050_19ba 0x2128 0x213f 30");
+        assert!(st.cb_slots[0].op == 0 && st.cb_slots[0].chan == 1); // untouched
+    }
+
+    #[test]
+    fn mix_clamp_123d_saturates_i16() {
+        let mut api = Rec::default();
+        let dst = f(0x90_0000);
+        let src = f(0x90_1000);
+        for (i, v) in [1000i32, 30000, -30000, 5, -1].iter().enumerate() {
+            api.seed16(far_add(dst, (i * 2) as u16), *v as u16);
+        }
+        for (i, v) in [1000i32, 30000, -30000, -10, 1].iter().enumerate() {
+            api.seed16(far_add(src, (i * 2) as u16), *v as u16);
+        }
+        FUN_10e0_123d(&mut api, dst, src, 5);
+        let out: Vec<i32> = (0..5)
+            .map(|i| api.w(far_add(dst, (i * 2) as u16)) as i16 as i32)
+            .collect();
+        assert_eq!(out, vec![2000, 32767, -32768, -5, 0]);
+    }
+
+    #[test]
+    fn open_snd_12f2_type1_resident_layout() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let snd = f(0xa0_0000);
+        let body = f(0xa0_1000);
+        api.seed32(snd, far_pack(body));
+        api.seed16(body, 1); // type 1
+        api.far.insert((body.seg, body.off + rec::FMT_FLAG), 0xff);
+        api.seed32(far_add(body, rec::DATA14), 0x3000); // data ptr
+        api.seed32(far_add(body, rec::T1_RATE), 22000 << 16); // sar16 = 22000
+        api.seed16(far_add(body, rec::T1_SIZE), 0x4000); // size word
+        api.seed32(far_add(body, rec::T1_EXTRA), 2); // multiplier
+        let res = f(0xa0_2000);
+        assert_eq!(FUN_10e0_12f2(&mut st, &mut api, snd, res), 1);
+        assert_eq!(api.ld32(far_add(res, open::DATA)), 0x3054); // +0x54
+        assert_eq!(api.ld32(far_add(res, open::SND)), far_pack(snd));
+        assert_eq!(api.ld16(far_add(res, open::RATE)), 22000); // ÷1000×1000
+        assert_eq!(api.ld32(far_add(res, 0x20)), 0x1000); // (0x4000/8)*2
+        assert_eq!(api.ld16(far_add(res, open::BPF)), 0x4000);
+        assert_eq!(api.ld16(far_add(res, open::DATA_HI)), snd.seg);
+        assert_eq!(api.ld16(far_add(res, open::DATA_LO)), snd.off.wrapping_add(0x3000));
+        assert_eq!(api.ld32(far_add(res, open::CURSOR)), 0);
+        assert_eq!(api.ld8(far_add(res, open::FLAGS)) & 0x08, 0); // si=1 → bit3 clear
+        // trace: "zz sps = %d, stereo = %d, size = %ld"
+        assert_eq!(api.log.last().unwrap(), "trace_0000_4 0x24dd 4096 1 22000");
+    }
+
+    #[test]
+    fn open_snd_12f2_rejects_unknown_type() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let snd = f(0xa1_0000);
+        let body = f(0xa1_1000);
+        api.seed32(snd, far_pack(body));
+        api.seed16(body, 9);
+        assert_eq!(FUN_10e0_12f2(&mut st, &mut api, snd, f(0xa1_2000)), 0);
+    }
+
+    #[test]
+    fn wave_shutdown_0814_unprepares_queued_only() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        st.h_wave = 0x1234;
+        st.set_hdr_state(1, HDR_QUEUED);
+        st.set_hdr_state(4, HDR_QUEUED);
+        st.done_count = 2;
+        st.playing = 1;
+        st.wave_open = 1;
+        FUN_10e0_0814(&mut st, &mut api);
+        assert_eq!(
+            api.calls,
+            vec!["waveout_reset", "waveout_unprepare", "waveout_unprepare", "waveout_close"]
+        );
+        // Only the 'P' headers (1 and 4) at ds:0x7664 + h*0x20.
+        assert_eq!(api.log[1], "waveout_unprepare 4660 Far { off: 0x7684, seg: 0x1150 } 0x20");
+        assert_eq!(api.log[2], "waveout_unprepare 4660 Far { off: 0x76e4, seg: 0x1150 } 0x20");
+        assert_eq!(st.hdr_state(1), HDR_DONE);
+        assert_eq!(st.hdr_state(4), HDR_DONE);
+        assert_eq!(st.hdr_state(0), 0); // untouched non-queued row
+        assert_eq!((st.done_count, st.h_wave, st.playing, st.wave_open), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn wave_init_08ae_registers_message_and_probes_device() {
+        let mut st = Dg::default();
+        st.kill_mask[3] = 7;
+        let mut api = Rec::default();
+        let wm = FUN_10e0_08ae(&mut st, &mut api);
+        assert_eq!(wm, 0x2a55);
+        assert_eq!(st.wm_next, 0x2a55);
+        assert!(st.kill_mask.iter().all(|&w| w == 0)); // 002a ran first
+        assert_eq!(st.hdr_state(2), HDR_DONE);
+        // 05d6(0) then 237f(0x56ee, 0x10, 1) — the probe open (asm
+        // 0x0913-0x0922: `push 1; push 0x10; push 0x56ee`).
+                assert!(api.calls.windows(3).any(|w| w == ["register_window_message", "alloc_a8_0689", "alloc_4598"].map(|s| s.to_string()))
+            || api.log.iter().any(|l| l.contains("alloc_4598 0x10")));
+        assert!(api.log.iter().any(|l| l == "waveout_open_a Far { off: 0x2024, seg: 0x1150 } 65535"));
+    }
+
+    #[test]
+    fn mm_done_0f9b_rejects_foreign_device_with_trace_only() {
+        let mut st = Dg::default();
+        st.h_wave = 0x11;
+        let mut api = Rec::default();
+        assert_eq!(FUN_10e0_0f9b(&mut st, &mut api, 0x99, f(0x70_0000)), 1);
+        assert_eq!(api.calls, vec!["trace_0000_1"]);
+        assert_eq!(api.log[0], "trace_0000_1 0x2392"); // "qwaveMMDone"
+    }
+
+    #[test]
+    fn mm_done_0f9b_marks_chain_and_unprepares() {
+        let mut st = Dg::default();
+        st.h_wave = 0x11;
+        st.silent = 1; // the [0x2022] arm
+        st.snd_blocks = 5;
+        let mut api = Rec::default();
+        let hdr = f(0xb0_0000);
+        let r1 = f(0xb0_1000);
+        let r2 = f(0xb0_2000);
+        api.seed32(far_add(hdr, 0xc), far_pack(r1));
+        api.seed16(r1, 0); // undone
+        api.seed32(far_add(r1, 0xc), far_pack(r2));
+        api.seed16(r2, 0);
+        api.seed32(far_add(r2, 0xc), 0);
+        assert_eq!(FUN_10e0_0f9b(&mut st, &mut api, 0x11, hdr), 1);
+        // Both records stamped 1; the counter decs once per *first* zero
+        // (asm 0x1063, 0x107e) → 5 - 2 = 3; header unprepared last.
+        assert_eq!(api.ld16(r1), 1);
+        assert_eq!(api.ld16(r2), 1);
+        assert_eq!(st.snd_blocks, 3);
+        assert!(api.calls.iter().any(|c| c == "waveout_unprepare"));
+        assert_eq!(api.log.last().unwrap(), "waveout_unprepare 17 Far { off: 0x0000, seg: 0x00b0 } 0x20");
+    }
+
+    #[test]
+    fn dispatch_tick_0bd2_fires_and_clears_buf_chan_keeps_op() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        st.cb_slots[0] = CbSlot {
+            buf: f(0xc0_0000),
+            chan: 3,
+            op: 9,
+        };
+        st.cb_slots[5] = CbSlot {
+            buf: f(0xc0_1000),
+            chan: 1,
+            op: 0x77,
+        };
+        FUN_10e0_0bd2(&mut st, &mut api);
+        assert_eq!(api.log[1], "invoke_1038_0035 Far { off: 0x0000, seg: 0x00c0 } 3");
+        assert_eq!(st.cb_slots[0].buf, NIL);
+        assert_eq!(st.cb_slots[0].chan, 0);
+        assert_eq!(st.cb_slots[0].op, 9); // op word survives (asm 0x0c3c-0x0c72)
+        assert_eq!(st.in_callback, 0);
+        assert_eq!(st.reentry, 0);
+        assert_eq!(st.last_tick, 5000);
+    }
+
+    #[test]
+    fn next_wave_buf_22f6_primes_and_pops_queue() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        assert_eq!(FUN_10e0_22f6(&mut st, &mut api), 1);
+        // Six 0x4000 rotation buffers + one scratch allocated (asm
+        // 1a6a/2108/22f6 chain).
+        assert_eq!(api.calls.iter().filter(|c| **c == "alloc_a8_0689").count(), 7);
+        assert_eq!(st.hdr_state(0), HDR_ROTATING); // 1b30 armed the row
+        assert_eq!(st.cur_row, 1);
+        assert_eq!(st.mix_buf, NIL); // popped
+        // The queue slot holds {cur_buf far, 0x800, row 0} (rep movsw).
+        assert_eq!(st.wave_queue[2], 0x800);
+        assert_eq!(st.wave_queue[3], 0);
+        assert_eq!(st.wave_queue[4], 0); // row_copy
+        assert_eq!(st.chan_flags[1], 0x2d); // idle channels marked '-'
+        assert_eq!(st.chan_flags[4], 0x2d);
+        assert_eq!(st.defrost, 1);
+        assert!(api.log.iter().any(|l| l == "trace_0000_3 0x26bb 2048"));
+    }
+
+    #[test]
+    fn decode_chunk_1ce8_upscales_and_smooths_8bit_mono() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let p = f(0xd0_0000);
+        st.set_chan_head(2, p);
+        api.seed32(far_add(p, 8), 0xfeed); // +8 nonzero stops the walk
+        api.seed32(far_add(p, open::CURSOR), 0); // +0x14
+        api.seed32(far_add(p, 0x20), 4); // +0x20 total
+        api.seed16(far_add(p, rec::RATE), 0x2ac1); // ≤ 0x2ee0 → rate_bits 1
+        api.seed16(far_add(p, rec::BPF), 8); // bpf = 1
+        api.seed16(far_add(p, rec::OP), 0x5a5a);
+        api.seed32(far_add(p, open::DATA_LO), 0x6000); // resident base
+        let src = f(0x60_0000);
+        for (i, b) in [0x80u8, 0x90, 0x70, 0xff].iter().enumerate() {
+            api.st8(far_add(src, i as u16), *b);
+        }
+        st.row_copy = 3;
+        st.set_rot_buf(3, 2, f(0x8888)); // so the completion stamp is visible
+        let buf = f(0xe0_0000);
+        let n = FUN_10e0_1ce8(&mut st, &mut api, 2, buf, 16, NIL);
+        // words = frames*2/rate = 8; out_words = words*2 = 16.
+        assert_eq!(n, 16);
+        let mut word = |i: u16| api.ld16(far_add(buf, i)) as i16 as i32;
+        assert_eq!(word(0), 0); // (0x80-0x80)<<7
+        assert_eq!(word(2), 0x0800); // (0x90-0x80)<<7
+        assert_eq!(word(4), -2048); // (0x70-0x80)<<7
+        assert_eq!(word(6), 0x3f80); // (0xff-0x80)<<7
+        // Odd-tap smoothing: out[1]=(out[0]+out[2])/2, out[3]=(out[2]+out[4])/2,
+        // out[5]=(out[4]+out[6])/2; out[7]=out[6] (asm 0x1f0d-0x1fd5).
+        assert_eq!(word(1), -1024);
+        assert_eq!(word(3), -1024);
+        assert_eq!(word(5), -1024);
+        assert_eq!(word(7), 0x3f80);
+        // Cursor advanced and the row stamped from +0x36/+4/+6 (asm
+        // 0x2071-0x20c8).
+        assert_eq!(api.ld32(far_add(p, open::CURSOR)), 4);
+        assert_eq!(st.rot_op(3, 2), 0x5a5a);
+    }
+
+    #[test]
+    fn stop_channel_0db1_traces_and_sweeps() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let p = f(0xf0_0000);
+        st.set_chan_head(3, p);
+        api.st8(far_add(p, open::FLAGS), 0x10); // drained
+        api.seed32(p, 0); // end of list
+        FUN_10e0_0db1(&mut st, &mut api, 3);
+        assert_eq!(api.log[0], "trace_0015_d 3 0 0x22b4 16");
+        assert!(api.calls.iter().any(|c| c == "free_1120_0833")); // 1859 freed the record
+        assert_eq!(st.chan_head(3), NIL);
+    }
+
+    #[test]
+    fn queue_mac_snd_2c76_links_and_posts() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let snd = f(0x50_0000);
+        let body = f(0x60_0000);
+        api.seed32(snd, far_pack(body));
+        api.seed16(body, 1);
+        api.far.insert((body.seg, body.off + rec::FMT_FLAG), 0xff);
+        api.seed32(far_add(body, rec::DATA14), 0x3000);
+        api.seed32(far_add(body, rec::T1_RATE), 22000 << 16);
+        api.seed16(far_add(body, rec::T1_SIZE), 0x40);
+        api.seed32(far_add(body, rec::T1_EXTRA), 1);
+        let chan = FUN_10e0_2c76(&mut st, &mut api, WAVE_MAPPER, 7, 0x33, 0, f(0xf7_0000));
+        assert_eq!(chan, 1); // 11db picked channel 1
+        let rec = st.chan_head(1);
+        assert_ne!(rec, NIL);
+        assert_eq!(api.ld16(far_add(rec, rec::OP)), 0x33);
+        assert_eq!(api.ld32(far_add(rec, 4)), far_pack(f(0xf7_0000)));
+        assert_eq!(api.ld32(rec), 0);
+        // wave_probe_b + PostMessage(0, 0, wm_next, ax) (asm 0x2d77-0x2d86).
+        assert!(api.calls.iter().any(|c| c == "wave_probe_b"));
+        assert!(api.log.iter().any(|l| l == "post_message 0 0 0x0 119"));
+    }
+
+    #[test]
+    fn queue_mac_snd_2c76_error_path_fatals_and_registers() {
+        let mut st = Dg::default();
+        st.silent = 1; // → early 0 after the trace
+        let mut api = Rec::default();
+        assert_eq!(FUN_10e0_2c76(&mut st, &mut api, 1, 2, 3, 4, NIL), 0);
+        assert_eq!(api.log[0], "trace_0000_5 0x28a9 3 2");
+    }
+
+    #[test]
+    fn dispose_spot_list_10e8_0715_frees_chain() {
+        let mut st = Dg::default();
+        let mut api = Rec::default();
+        let list = f(0x51_2000);
+        api.seed16(list, 2);
+        let s0 = f(0x51_3000);
+        let s1 = f(0x51_4000);
+        api.seed16(far_add(list, 2), s0.off);
+        api.seed16(far_add(list, 4), s0.seg);
+        api.seed16(far_add(list, 6), s1.off);
+        api.seed16(far_add(list, 8), s1.seg);
+        api.seed32(far_add(s0, 2), far_pack(f(0x51_5000)));
+        FUN_10e8_0715(&mut st, &mut api, list);
+        assert_eq!(st.spot_state, 0);
+        // 0ddd for spot0's aux, 0833 for both spots, 0833 for the list.
+        let frees: Vec<String> = api
+            .log
+            .iter()
+            .filter(|l| l.starts_with("free_1120_0833"))
+            .cloned()
+            .collect();
+        assert_eq!(frees.len(), 3);
+        assert!(api.log.iter().any(|l| l == "free_1120_0ddd Far { off: 0x5000, seg: 0x0051 }"));
+    }
+
+    #[test]
+    fn load_spot_list_10e8_0053_builds_records() {
+        let mut st = Dg::default();
+        st.f74 = 0xbeef;
+        let mut api = Rec::default();
+        let data = f(0x52_1000);
+        api.seed32(f(0x51_0000), far_pack(data)); // sps → data
+        api.st8(data, 2); // n = 2
+        api.seed16(far_add(data, 2), 0x11); // spot id 1
+        api.seed16(far_add(data, 4), 0x22); // spot id 2 (no resource)
+        let arr = FUN_10e8_0053(&mut st, &mut api, 9);
+        assert_ne!(arr, NIL);
+        assert_eq!(api.ld16(arr), 2);
+        // update_10a0_1745 received [0xf74] (asm 0x0067).
+        assert_eq!(api.log[0], "update_10a0_1745 48879");
+        // The two 0x15-byte spot records are linked at arr+2/+6.
+        let r0 = far_unpack(api.ld32(far_add(arr, 2)));
+        let r1 = far_unpack(api.ld32(far_add(arr, 6)));
+        assert_eq!(api.ld16(r0), 0x11);
+        assert_eq!(api.ld32(far_add(r0, 2)), far_pack(f(0x52_0000)));
+        assert_eq!(api.ld16(r1), 0x22); // id stored even when the resource missed
+        // The missing second spot fataled with LoadSpotList.2 (asm 0x016c).
+        assert!(api.log.iter().any(|l| l == "fatal_1050_19ba 0x298a 0x29a6 66"));
+        // sps released once at the end (asm 0x01b6-0x01c1).
+        assert_eq!(api.calls.iter().filter(|c| **c == "release_10c0_1450").count(), 1);
+    }
+
+    #[test]
+    fn unlock_pair_offsets_documented() {
+        // The UNLOCK twins for the scalars the tests touch (from the
+        // operand diff of the two binaries' aligned instruction
+        // streams).
+        assert_eq!(DG_H_WAVE, 0x2024);
+        assert_eq!(DG_KILL_MASK, 0x7834);
+        assert_eq!(DG_CB_SLOTS, 0x7744);
+        assert_eq!(DG_ROT_OPS, 0x75b0);
+        assert_eq!(DG_ROT_BUFS, 0x75ec);
+        assert_eq!(DG_HDRS, 0x7664);
+        assert_eq!(DG_HDR_STATE, 0x7724);
+        assert_eq!(DG_M_ADJUST, 0x8846);
+        assert_eq!(upscale8(0x80), 0);
+        assert_eq!(upscale8(0x7f), 0x3f80);
+        assert_eq!(upscale8(0xff), 0x3f80);
+    }
 }

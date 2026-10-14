@@ -670,11 +670,13 @@ pub fn FUN_10a8_046f(_st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, arg: u32)
     r
 }
 
-/// `FUN_10a8_04ae(p)` — `FUN_1120_0d25(p)`; a non-null result above the
-/// [`FREE_GATE`] clears the exhaustion latch; `FUN_1038_022a`; returns
-/// the block (decomp :24188-24216 / :24000-24028; asm 10a8:04ae-050e).
-pub fn FUN_10a8_04ae(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, p: Far) -> Far {
-    let block = api.fn_1120_0d25(p);
+/// `FUN_10a8_04ae(size)` — `FUN_1120_0d25(size)` (the flag-1 alloc; the
+/// TTS-init lane calls it as `04ae(0x2000)`); a non-null result above
+/// the [`FREE_GATE`] clears the exhaustion latch; `FUN_1038_022a`;
+/// returns the block (decomp :24188-24216 / :24000-24028; asm
+/// 10a8:04ae-050e).
+pub fn FUN_10a8_04ae(st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, size: u32) -> Far {
+    let block = api.fn_1120_0d25(size);
     if !block.is_null() {
         if api.fn_1120_03cc() > FREE_GATE {
             st.mem_latch = 0;
@@ -1379,7 +1381,8 @@ pub fn FUN_10a8_123d(_st: &mut Seg10a8State, api: &mut dyn Seg10a8Api, head_var:
             write_dword(api, head_var, Far::NULL);
         } else {
             let t = read_dword(api, read_dword(api, removed));
-            write_dword(api, read_dword(api, cur), t);
+            let cur_cell = read_dword(api, cur);
+            write_dword(api, cur_cell, t);
             if read_dword(api, head_var) == removed {
                 write_dword(api, head_var, cur);
             }
@@ -1586,7 +1589,7 @@ mod tests {
         }
         fn user_get_sub_menu(&mut self, menu: u16, pos: u16) -> u16 {
             self.log.push(Call::GetSubMenu { menu, pos });
-            0x4000 + pos
+            0x4000u16.wrapping_add(pos)
         }
         fn user_enable_menu_item(&mut self, menu: u16, id: u32, flags: u16) -> u16 {
             self.log.push(Call::EnableMenuItem { menu, id, flags });
@@ -1963,39 +1966,39 @@ mod tests {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
         api.free_space = FREE_GATE + 5;
-        let a = FUN_10a8_04ae(&mut st, &mut api, Far::NULL);
+        let a = FUN_10a8_04ae(&mut st, &mut api, 0x2000);
         assert!(!a.is_null());
         assert_eq!(st.mem_latch, 0);
-        // null result: no gate, no latch change
+        // failed alloc: no gate, no latch change
         api.free_space = 0;
         st.mem_latch = 1;
-        let b = FUN_10a8_04ae(&mut st, &mut api, Far::NULL);
+        let b = FUN_10a8_04ae(&mut st, &mut api, 0x2000);
         assert!(b.is_null());
-        assert_eq!(st.mem_latch, 1, "null block leaves the latch alone");
+        assert_eq!(st.mem_latch, 1, "failed alloc leaves the latch alone");
     }
 
     #[test]
     fn wrapper_family_hits_1120_then_1038_022a() {
         let mut api = Fake::new();
         let mut st = Seg10a8State::default();
-        let p = Far { off: 0x40, seg: 0x7000 };
-        assert_eq!(FUN_10a8_054e(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_058d(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_05cc(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_060b(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_064a(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_0689(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_046f(&mut st, &mut api, p), p);
-        assert_eq!(FUN_10a8_050f(&mut st, &mut api, p), p);
+        let blk = |arg: u32| Far { off: arg as u16, seg: 0x7000 };
+        assert_eq!(FUN_10a8_054e(&mut st, &mut api, 1), blk(1));
+        assert_eq!(FUN_10a8_058d(&mut st, &mut api, 2), blk(2));
+        assert_eq!(FUN_10a8_05cc(&mut st, &mut api, 3), blk(3));
+        assert_eq!(FUN_10a8_060b(&mut st, &mut api, 4), blk(4));
+        assert_eq!(FUN_10a8_064a(&mut st, &mut api, 5), blk(5));
+        assert_eq!(FUN_10a8_0689(&mut st, &mut api, 6), blk(6));
+        assert_eq!(FUN_10a8_046f(&mut st, &mut api, 7), blk(7));
+        assert_eq!(FUN_10a8_050f(&mut st, &mut api, 8), blk(8));
         let tail: Vec<&Call> = api.log.iter().rev().take(16).collect();
         // each wrapper = op + NullCheck, in order
-        assert!(matches!(tail[15], Call::Op05e2 { .. }));
+        assert!(matches!(tail[15], Call::Op05e2 { arg: 1 }));
         assert!(matches!(tail[14], Call::NullCheck { .. }));
-        assert!(matches!(tail[13], Call::Op062a { .. }));
-        assert!(matches!(tail[1], Call::Op0d82 { .. }));
+        assert!(matches!(tail[13], Call::Op062a { arg: 2 }));
+        assert!(matches!(tail[1], Call::Op0d82 { arg: 8 }));
         assert!(matches!(tail[0], Call::NullCheck { .. }));
         // realloc + rect check
-        FUN_10a8_03b1(&mut st, &mut api, p, 0x200);
+        FUN_10a8_03b1(&mut st, &mut api, blk(1), 0x200);
         assert!(matches!(api.log[api.log.len() - 2], Call::Realloc { size: 0x200, .. }));
         assert!(matches!(api.log.last(), Some(Call::Rects1038_01fd)));
         // word ops
@@ -2057,10 +2060,10 @@ mod tests {
         let sep = Far { off: 0x338, seg: 0x4000 };
         api.write(sep, b"-\0");
         FUN_10a8_098e(&mut st, &mut api, 0x30, 2, sep);
-        assert!(matches!(
-            api.log.last(),
-            Some(Call::AppendMenu { flags: 0x800, id: 0, item } if item.off == 0x1926)
-        ));
+        let last = api.log.last().cloned();
+        assert!(
+            matches!(last, Some(Call::AppendMenu { flags: 0x800, id: 0, item, .. }) if item.off == 0x1926)
+        );
     }
 
     #[test]
@@ -2085,19 +2088,22 @@ mod tests {
         FUN_10a8_0b57(&mut st, &mut api, 0x30, 0x326f, 1);
         assert!(matches!(
             api.log.last(),
-            Some(Call::EnableMenuItem { flags: 0 })
+            Some(Call::EnableMenuItem { flags: 0, .. })
         ));
         FUN_10a8_0b85(&mut st, &mut api, 0x30, 5, 1);
         assert!(matches!(api.log.last(), Some(Call::CheckMenuItem { flags: 8, .. })));
         FUN_10a8_0b85(&mut st, &mut api, 0x30, 5, 0);
         assert!(matches!(api.log.last(), Some(Call::CheckMenuItem { flags: 0, .. })));
-        FUN_10a8_0bb3(&mut st, &mut api, 0x30, 0x326f, 0);
+        FUN_10a8_0bb3(&mut st, &mut api, 0x30, 9, 0x326f);
         assert!(matches!(
             api.log.last(),
-            Some(Call::EnableMenuItem { id: 0x326f, flags: 1 })
+            Some(Call::EnableMenuItem { id: 0x326f, flags: 1, .. })
         ));
         FUN_10a8_0bdb(&mut st, &mut api, 0x30, 9, 830);
-        assert!(matches!(api.log.last(), Some(Call::EnableMenuItem { id: 830, flags: 0 })));
+        assert!(matches!(
+            api.log.last(),
+            Some(Call::EnableMenuItem { id: 830, flags: 0, .. })
+        ));
         FUN_10a8_0c03(&mut st, &mut api, 0x30, 5);
         assert!(matches!(api.log.last(), Some(Call::CheckMenuItem { flags: 8, .. })));
         FUN_10a8_0c2b(&mut st, &mut api, 0x30, 5);
@@ -2135,11 +2141,10 @@ mod tests {
         api.menu_counts.insert(0x30, 4);
         let id = FUN_10a8_0c76(&mut st, &mut api, 0x30, label);
         assert_eq!(id, 201);
-        assert!(matches!(
-            api.log.last(),
-            Some(Call::InsertMenu { menu: 0x30, pos: 3, flags: 0x410, id: 0x5000, item })
-                if item == label
-        ));
+        let last = api.log.last().cloned();
+        assert!(
+            matches!(last, Some(Call::InsertMenu { menu: 0x30, pos: 3, flags: 0x410, id: 0x5000, item }) if item == label)
+        );
     }
 
     #[test]
@@ -2150,12 +2155,11 @@ mod tests {
         api.write(msg, b"hello\0");
         // kind 0xc9, flag 0 → MB_OK|MB_ICONHAND, returns 1 (IDOK in the fake)
         assert_eq!(FUN_10a8_0cc4(&mut st, &mut api, 0xc9, 0, msg), 1);
-        assert!(matches!(
-            api.log.last(),
-            Some(Call::MessageBox { hwnd: 0, text, caption, ty: 0x10 })
-                if caption.is_null()
-                && api.read(text, 6) == b"hello\0".to_vec()
-        ));
+        let last = api.log.last().cloned();
+        assert!(
+            matches!(last, Some(Call::MessageBox { hwnd: 0, text, caption, ty: 0x10 })
+                if caption.is_null() && api.read(text, 6) == b"hello\0".to_vec())
+        );
         // flag 1 suppressed for 0xc9, kept for 0xca
         FUN_10a8_0cc4(&mut st, &mut api, 0xc9, 1, msg);
         assert!(matches!(api.log.last(), Some(Call::MessageBox { ty: 0x10, .. })));

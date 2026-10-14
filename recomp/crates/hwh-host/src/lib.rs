@@ -10,6 +10,7 @@ pub mod fade;
 pub mod framebuf;
 pub mod heap;
 pub mod hh16_1080;
+pub mod hh16_1098;
 pub mod hh16_10a8;
 pub mod hh16_10e0;
 pub mod hh16_1120;

@@ -213,10 +213,13 @@ pub const CHAR_CLASS: [u8; 0x100] = [
 
 /// DOS-error → errno byte map @DGROUP:0x4468 (`FUN_1000_17a0` asm
 /// `0x17b4: mov al,[…]`, indexed by the 0x57-clamped DOS code).
-pub const DOS_ERRNO: [u8; 34] = [
+pub const DOS_ERRNO: [u8; 0x60] = [
     0x00, 0x13, 0x02, 0x02, 0x04, 0x05, 0x06, 0x08, 0x08, 0x08, 0x14, 0x15, 0x05, 0x13, 0x0e, 0x05,
     0x05, 0x11, 0x02, 0x1e, 0x29, 0x2c, 0x28, 0x28, 0x28, 0x28, 0x28, 0x29, 0x2c, 0x28, 0x28, 0x28,
-    0x05, 0x05,
+    0x05, 0x05, 0x29, 0x17, 0x17, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e,
+    0x0e, 0x0e, 0x0f, 0x2c, 0x23, 0x02, 0x2c, 0x0f, 0x2a, 0x28, 0x28, 0x28, 0x13, 0x1b, 0x1c, 0x02,
+    0x02, 0x05, 0x0f, 0x02, 0x17, 0x28, 0x2a, 0x13, 0x2a, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e, 0x0e,
+    0x23, 0x0e, 0x1c, 0x28, 0x17, 0x23, 0x25, 0x13, 0x28, 0x00, 0x00, 0x02, 0x02, 0x02, 0x02, 0x02,
 ];
 
 /// Month lengths @DGROUP:0x4d3a (bytes; `mktime` 57ca reads
@@ -3302,21 +3305,25 @@ pub fn FUN_1000_419d(env: &mut dyn Seg1000Host, size: u16) -> Far {
     if n < size {
         return Far::NULL; // dword overflow (asm 0x41bc `cmp dx,0; jne`)
     }
-    // walk the free-list root
-    let mut node = dg_far(env, 0x50c0);
-    while node != Far::NULL {
-        let block_size = env.far_word(node, 8).unwrap_or(0);
-        if block_size >= n {
-            let got = FUN_1000_432f(env, node, n);
-            if got != Far::NULL {
-                return got;
+    loop {
+        // the free-list walk (decomp `do { … } while (true)`)
+        let mut node = dg_far(env, 0x50c0);
+        while node != Far::NULL {
+            let block_size = env.far_word(node, 8).unwrap_or(0);
+            if block_size >= n {
+                let got = FUN_1000_432f(env, node, n);
+                if got != Far::NULL {
+                    return got;
+                }
             }
+            node = Far {
+                off: env.far_word(node, 0).unwrap_or(0),
+                seg: env.far_word(node, 2).unwrap_or(0),
+            };
         }
-        node = Far { off: env.far_word(node, 0).unwrap_or(0), seg: env.far_word(node, 2).unwrap_or(0) };
-        if node == Far::NULL {
-            break;
-        }
-        let grow = if n < 0xff1 {
+        // walk exhausted → grow: GLOBALALLOC a page and carve (asm
+        // 0x4268..0x42d4), then the loop re-walks
+        let grow: u16 = if n < 0xff1 {
             0x1000
         } else if n > 0xfef0 {
             break;
@@ -3327,7 +3334,6 @@ pub fn FUN_1000_419d(env: &mut dyn Seg1000Host, size: u16) -> Far {
         if page == Far::NULL {
             return Far::NULL;
         }
-        // carve the page header (asm 0x429e..0x42d4)
         let old = dg_far(env, 0x50c0);
         env.far_set_word(page, 0, old.off);
         env.far_set_word(page, 2, old.seg);
@@ -3344,7 +3350,6 @@ pub fn FUN_1000_419d(env: &mut dyn Seg1000Host, size: u16) -> Far {
         env.far_set_word(page, 0xa, page.off + 0xe);
         env.far_set_word(page, 0xe, grow - 0xf);
         env.far_set_word(page, 0x10, 0);
-        let _ = grow;
     }
     Far::NULL
 }
@@ -4147,46 +4152,50 @@ pub fn FUN_1000_5d1c(env: &mut dyn Seg1000Host) {
 /// fails; ≠10 → hit; ==4 → the hour>1 vs <2 arms (0x5f78..0x5f90).
 pub fn FUN_1000_5f1b(_env: &mut dyn Seg1000Host, year: u16, mode: u16, day: u16, hour: u16) -> u16 {
     let _ = mode;
-    let mut idx = 0usize;
+    // cumulative-day scan (asm 0x5f34..0x5f4a) → idx
     let mut local = day as u32;
-    let leap_adj = ((year as u32 + 0x46) & 3) == 0;
-    if leap_adj && local > 0x3a {
+    if ((year as u32 + 0x46) & 3) == 0 && local > 0x3a {
         local -= 1;
     }
-    while DST_BOUNDS[idx] <= local as u16 && idx < DST_BOUNDS.len() - 1 {
+    let mut idx = 0usize;
+    while idx < DST_BOUNDS.len() - 1 && DST_BOUNDS[idx] as u32 <= local {
         idx += 1;
     }
-    if idx > 12 {
-        return 0;
-    }
     if idx > 3 {
-        if idx > 10 {
-            return 0;
+        if idx != 4 {
+            if idx > 10 {
+                return 0;
+            }
+            if idx != 10 {
+                return 1;
+            }
         }
-        if idx != 10 {
-            return 1;
-        }
-    }
-    let mut b = DST_BOUNDS[idx] as i32;
-    if idx == 4 && year >= 0x11 {
-        b = DST_BOUNDS[3] as i32 + 7;
-    }
-    if ((year as u32 + 0x7b2) & 3) != 0 {
-        b -= 1;
-    }
-    let day_of = (year as u32 * 365 + (year as u32 + 1) / 4 + b as u32 + 4) % 7;
-    let start = b as u32 - day_of;
-    if idx == 4 {
-        if local < start || (local == start && hour > 1) {
-            1
+        // idx ∈ {4, 10}: boundary day (asm 0x5f5c..0x5f8c). param is
+        // years-since-1970 (callers pass tmyear−0x46): ≥ 0x11 (1987+) on
+        // the April branch uses bounds[3]+7 (the first-Sunday rule).
+        let mut b: i32 = if idx == 4 && year >= 0x11 {
+            DST_BOUNDS[3] as i32 + 7
         } else {
-            0
+            DST_BOUNDS[idx] as i32
+        };
+        if (year as u32 + 0x7b2) & 3 != 0 {
+            b -= 1;
         }
-    } else if local < start || (local == start && hour < 2) {
-        1
-    } else {
-        0
+        let start = b as u32 - (year as u32 * 0x16d + (year as u32 + 1) / 4 + b as u32 + 4) % 7;
+        if idx == 4 {
+            if start > day || (day == start && hour > 1) {
+                return 1;
+            }
+        } else {
+            if day < start {
+                return 1;
+            }
+            if day == start && hour < 2 {
+                return 1;
+            }
+        }
     }
+    0
 }
 
 // __SEG1000_APPEND__

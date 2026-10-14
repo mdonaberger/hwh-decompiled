@@ -442,9 +442,15 @@ pub trait Seg10f0Api {
 
     // ── 10a0 resources ──
 
-    /// `FUN_10a0_03ab(id: word) -> ax` — load resource id
-    /// ([`load_image_1c55`] asm 0x1c55 path).
-    fn res_load_03ab(&mut self, id: u16) -> u16;
+    /// `FUN_10a0_03ab(id: word) -> dx:ax` — load resource id
+    /// ([`load_image_1c55`] asm 0x1c72; both words are stored, asm
+    /// 0x1c7a/0x1c7d).
+    fn res_load_03ab(&mut self, id: u16) -> Far;
+    /// `FUN_1000_415e(size: word) -> dx:ax` — far alloc with the
+    /// out-of-memory retry loop (hh16_raw.c:4732; the record ctors
+    /// [`make_sprite1_2702`]/[`make_sprite2_2745`]/[`make_sprite3_2788`]
+    /// use 0x54/0x44/0x46 bytes, asm 0x2714/0x2757/0x279a).
+    fn mem_alloc_415e(&mut self, size: u16) -> Option<Far>;
     /// `FUN_10c0_1450(img: far)` — release a loaded resource
     /// ([`dispose_image_3498`] asm 0x34db, [`scan_hotspots_5b02`] 0x5c5f).
     fn res_release_1450(&mut self, img: Far);
@@ -501,6 +507,15 @@ pub trait Seg10f0Api {
     /// destructor slot ([`dispose_stage_3524`] asm 0x358c, mode 3,
     /// `add sp,6`).
     fn stream_dtor_vcall(&mut self, h: Far, mode: u16);
+    /// `FUN_10f0_3e52` — the LANDED blit-dest builder (PROGRESS row 43:
+    /// `dest = viewobj_xy + cache[0x14]/[0x16]`, dims = sprite dims or the
+    /// subrect 0x18/0x1a; hh16_raw.c:33543-33575). The ported callers
+    /// `14fb`/`2282`/`66f0` receive the 8-byte dest rect it writes.
+    fn blit_dest_3e52(&mut self, rec: Far, pos: Far) -> [u16; 4];
+    /// `FUN_10f0_1ca9` — the LANDED LoadSpritePtr parser (PROGRESS row 45:
+    /// Im08 header → cache; hh16_raw.c:32133-32466). The ported caller
+    /// [`load_gate_202a`] invokes it inside the EH frame.
+    fn load_header_1ca9(&mut self, rec: Far);
     /// `FUN_1080_06b7` — GPort draw with a by-value tail
     /// ([`gport_release_44c1`] asm 0x44dd-0x450c): frame low→high =
     /// `id` (rec->[0]), `h` (dword rec->0x24/0x26), then the two 8-byte
@@ -509,11 +524,12 @@ pub trait Seg10f0Api {
     /// dword (`e`).
     fn gport_draw_06b7(&mut self, id: u16, h: u32, a: u32, b: u32, c: u32, d: u32, e: u32);
     /// `FUN_1060_486b(h: far, rect: far)` — GPort save bits
-    /// ([`op_button_state_12aa`] asm 0x13f3).
-    fn gport_save_486b(&mut self, h: Far, rect: Far);
+    /// ([`op_button_state_12aa`] asm 0x13f3); the rect is the 16-byte
+    /// long-rect [`op_state_rect_438f`] builds.
+    fn gport_save_486b(&mut self, h: Far, rect: [i32; 4]);
     /// `FUN_1060_49b5(h: far, b: far, rect: far, a: far)` — GPort restore
-    /// into region (asm 0x1417, 0x10 frame).
-    fn gport_restore_49b5(&mut self, h: Far, b: Far, rect: Far, a: Far);
+    /// into region (asm 0x1417, 0x10 frame); `rect` = the 8-byte local.
+    fn gport_restore_49b5(&mut self, h: Far, b: Far, rect: [u16; 4], a: Far);
     /// `FUN_1088_0aa8()` — audio trigger ([`overlay_add_5f6a`] asm 0x6034).
     fn audio_trigger_0aa8(&mut self);
     /// `FUN_1088_0a8a()` — end-of-overlay sweep
@@ -1284,7 +1300,674 @@ pub fn draw_sprite_14fb(
     dispose_2d55(api, state, proxy_self(&proxy));
 }
 
-// __PART3D__
+/// The 7-byte cache-proxy record the binary keeps in the caller's frame:
+/// `{dword rec @+0, word mode @+4, byte saved52 @+6}`
+/// ([`proxy_init_2bb0`] / [`cache_copy_2cdb`] / [`dispose_2d55`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ProxyObj {
+    /// +0 — the bound sprite record.
+    pub rec: Far,
+    /// +4 — the clip mode (`0x100` = none; `image_mode_1010` otherwise).
+    pub mode: u16,
+    /// +6 — the saved `rec->0x52` byte.
+    pub saved52: u8,
+}
+
+/// `FUN_10f0_14fb` — DrawSprite: load, blit, op-apply under the EH frame
+/// (hh16_raw.c:31896-31935; asm 31:0x14fb-0x15fc; UNLOCK 0x14b7).
+///
+/// Args `(rec: far, pos: dword, dims: dword, scope: word, op: word,
+/// c: dword, d: dword)` — `pos` is the (x,y) word pair, `dims` the
+/// (w,h) word pair, `scope` the word pair handed to `12aa` as its `a`
+/// dword. `rec == 0` → `1050:1ac5` (asm 0x15e9) + return. Otherwise:
+/// [`proxy_init_2bb0`], `1000:4a6b` EH push, `1038:00d0` (the `push ax`
+/// flag word is garbage the callee ignores, asm 0x152d) — when clear:
+/// [`proxy_load_2be1`]; sign-extended `dims.lo == rec->0x10` &&
+/// `dims.hi == rec->0xc` (asm 0x1554-0x1570 — the compare crosses the
+/// pairs) → the landed `FUN_10f0_3e52(rec, pos, &dest)`; else
+/// `1118:0c32(base=far(pos.lo,pos.hi), delta=far(pos.lo+w, pos.hi+h))`
+/// (asm 0x1572-0x1590). Then [`op_apply_12aa`] with
+/// `(scope-pair, rec2, &dest, op, c, d)`. Tail: `1038:0105` EH pop +
+/// [`dispose_2d55`].
+pub fn draw_sprite_14fb(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    rec: Far,
+    pos: u32,
+    dims: u32,
+    scope: u32,
+    op: u16,
+    c: u32,
+    d: u32,
+) {
+    if rec == Far::NULL {
+        api.warn_1ac5(dgm(0x2d65));
+        return;
+    }
+    let mut proxy = ProxyObj::default();
+    proxy_init_2bb0(&mut proxy);
+    let frame = dgm(0); // ss:bp-0x36 EH frame local
+    api.eh_push_4a6b(frame);
+    if api.eh_test_00d0(frame) == 0 {
+        let rec2 = proxy_load_2be1(api, state, &mut proxy, rec, 0);
+        let rd = api.far_read(rec, 0x14);
+        let rdw = |o: usize| u32::from_le_bytes([rd[o], rd[o + 1], rd[o + 2], rd[o + 3]]);
+        let base = Far::from(pos);
+        if (dims as u16) as i16 as i32 == rdw(0x10) as i32
+            && (dims >> 16) as u16 as i16 as i32 == rdw(0x0c) as i32
+        {
+            // dest rect → the ss:bp-0x12 local (12aa's `b`)
+            api.blit_dest_3e52(rec2, base);
+        } else {
+            let delta = base.fold_add(dims as u16).fold_add((dims >> 16) as u16);
+            api.blit_scaled_0c32(base, delta); // dest rect → the same local
+        }
+        op_apply_12aa(
+            api,
+            state,
+            Far::from(u32::from(scope)),
+            rec2,
+            dgm(0), // ss:bp-0x12 dest rect local
+            op,
+            c,
+            Far::from(d),
+        );
+    }
+    api.eh_pop_0105(frame);
+    dispose_2d55(api, state, &proxy);
+}
+
+/// `FUN_10f0_15fc` — DrawSprite variant: dims read from the record
+/// (hh16_raw.c:31936-31953; asm 31:0x15fc-0x1651; UNLOCK 0x15b8).
+///
+/// Args `(rec: far, pos: dword, scope: word, op: word, c: dword,
+/// d: dword)`; loads `rec->0xc / rec->0x10` into the dims dword
+/// (asm 0x160e-0x161f) and forwards to [`draw_sprite_14fb`] with
+/// `dims = {rec->0xc, rec->0x10}`, `scope-pair = (w_e, w_10)`,
+/// `c = 0`, `d = (w_12 | c<<16)` (the 0x1a-byte frame, asm 0x1622-0x1643).
+pub fn draw_sprite_rec_dims_15fc(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    rec: Far,
+    pos: u32,
+    scope_lo: u16,
+    scope_hi: u16,
+    op: u16,
+    d: u32,
+) {
+    let dims = (u32::from(far_u16(api, rec.disp(0x10))) << 16) | u32::from(far_u16(api, rec.disp(0xc)));
+    draw_sprite_14fb(
+        api,
+        state,
+        rec,
+        pos,
+        dims,
+        u32::from(scope_lo) | (u32::from(scope_hi) << 16),
+        op,
+        0,
+        d,
+    );
+}
+
+/// `FUN_10f0_1688` — DrawSprite wrapper: `c = 0` and `d = 0`
+/// (hh16_raw.c:31997-32038; asm 31:0x1688-0x182d; UNLOCK 0x1644: the
+/// `push 0` at 0x1699 and the 0x10-byte frame).
+pub fn draw_sprite_1688(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    rec: Far,
+    pos: u32,
+    scope_lo: u16,
+    scope_hi: u16,
+    op: u16,
+) {
+    draw_sprite_rec_dims_15fc(api, state, rec, pos, scope_lo, scope_hi, op, 0);
+}
+
+/// `FUN_10f0_182d` — the sprite dispose dispatcher
+/// (hh16_raw.c:32039-32091; asm 31:0x182d-0x18f4; UNLOCK 0x17e9).
+///
+/// `(rec->0x53 & 8) && (rec->0x53 & 0x10) && rec->0x52 == 0` →
+/// [`auto_advance_368b`]`(rec, 0)`. When `rec->3 == 0`: mode =
+/// `rec->0x53 >> 5`, overridden by `[0x2b54]` when it equals 4
+/// (asm 0x32059/0x3206b `0x2b54` reads); mode 2 →
+/// [`dispose_stage_35b3`]; mode 3 → same only when the `&8`/`&0x10`/`0x52`
+/// guards hold (asm 0x32085-0x32085 fall-through).
+pub fn dispose_dispatch_182d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far) {
+    let f53 = far_u8(api, rec.disp(0x53));
+    if (f53 & 8) != 0 && (f53 & 0x10) != 0 && far_u8(api, rec.disp(0x52)) == 0 {
+        auto_advance_368b(api, state, rec, 0);
+    }
+    if far_u8(api, rec.disp(3)) == 0 {
+        let raw = f53 >> 5;
+        let mode = if raw == 4 { state.cache_mode } else { raw };
+        if mode == 2 {
+            dispose_stage_35b3(api, rec);
+        } else if mode == 3 {
+            let f53b = far_u8(api, rec.disp(0x53));
+            if (f53b & 8) != 0 && (f53b & 0x10) != 0 && far_u8(api, rec.disp(0x52)) == 0 {
+                dispose_stage_35b3(api, rec);
+            }
+        }
+    }
+}
+
+/// `FUN_10f0_18f4` — dispose when loaded (hh16_raw.c:32092-32110; asm
+/// 31:0x18f4-0x1c55; UNLOCK 0x18b0): `rec->2 == 1` → [`dispose_dispatch_182d`].
+pub fn dispose_loaded_18f4(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far) {
+    if far_u8(api, rec.disp(2)) == 1 {
+        dispose_dispatch_182d(api, state, rec);
+    }
+}
+
+/// `FUN_10f0_1c55` — load a sprite resource id (hh16_raw.c:32111-32132;
+/// asm 31:0x1c55-0x1ca9; UNLOCK 0x1c11): ids `<= 0x752f` (signed) go to
+/// `10a0:03ab`; larger fatal (`Attempt to load sprite image id exceeding
+/// kLastLoadedSpriteID`, flag = id) and return NULL.
+pub fn load_image_1c55(api: &mut dyn Seg10f0Api, id: u16) -> Far {
+    if (id as i16) <= 0x752f {
+        api.res_load_03ab(id)
+    } else {
+        api.fatal_19ba(dgm(0x2d7c), dgm(0x2dba), id);
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_202a` — the sprite load gate (hh16_raw.c:32467-32541; asm
+/// 31:0x202a-0x2133; UNLOCK 0x1fe6). Returns the "loaded" byte.
+///
+/// `*(word*)rec == 1` → 1. `rec->2 != 1` → 1. `rec->0x40 != 0 ||
+/// rec->0x44 != 0` → 1. Otherwise: save `rec->0x52`, set it to 1, EH
+/// push/test — clear → [`load_header_1ca9`]`(rec)` (landed) — EH pop,
+/// stamp `rec->0x28/0x2a = 1110:18e5()`, restore `0x52`, `1038:0131`,
+/// return `rec->0x40 != 0`.
+pub fn load_gate_202a(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far) -> u8 {
+    if far_u16(api, rec) == 1 {
+        return 1;
+    }
+    if far_u8(api, rec.disp(2)) != 1 {
+        return 1;
+    }
+    if far_u32(api, rec.disp(0x40)) != 0 || far_u32(api, rec.disp(0x44)) != 0 {
+        return 1;
+    }
+    let saved = far_u8(api, rec.disp(0x52));
+    set_far_u8(api, rec.disp(0x52), 1);
+    let frame = dgm(0); // ss:bp-0x2e EH local
+    api.eh_push_4a6b(frame);
+    if api.eh_test_00d0(frame) == 0 {
+        api.load_header_1ca9(rec);
+    }
+    api.eh_pop_0105(frame);
+    let t = api.tick_18e5();
+    set_far_u32(api, rec.disp(0x28), t);
+    set_far_u8(api, rec.disp(0x52), saved);
+    api.eh_end_0131(frame);
+    (far_u32(api, rec.disp(0x40)) != 0) as u8
+}
+
+/// The wave-binding local of [`paint_slot_lookup_2282`]:
+/// `{dword snd @+0, byte mode @+4}` — what `2133` stores and `2232`
+/// consumes (`wav->4 = snd->3` is the saved mode byte).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct WaveBinding {
+    /// +0 — the bound sound record.
+    pub snd: Far,
+    /// +4 — the saved `snd->3` mode byte.
+    pub mode: u8,
+}
+
+/// `FUN_10f0_2133` — qwaveAddCallback: bind a sound record to a sprite
+/// record (hh16_raw.c:32542-32657; asm 31:0x2133-0x2232; UNLOCK 0x20ef).
+///
+/// `*wav = snd; wav->4 = snd->3; snd->3 = 1`. When `snd->8 == 0 &&
+/// snd->2 == 1`: proxy init + EH frame; clear test → [`proxy_load_2be1`],
+/// [`get_sprite_0f44`]`(rec2, want_ptr, want_buf=false)` (asm 0x21bb
+/// pushes the `(0,0)` outBuf), [`image_region_0d55`]`(rec2, ptr)` on a
+/// non-null pointer, [`unlock_scope_110d`] (dead arg), EH pop, then
+/// [`dispose_2d55`]. Returns `snd->8` (the dword at asm 0x2216).
+pub fn wave_bind_2133(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    wav: &mut WaveBinding,
+    snd: Far,
+) -> Far {
+    wav.snd = snd;
+    wav.mode = far_u8(api, snd.disp(3));
+    set_far_u8(api, snd.disp(3), 1);
+    if far_u32(api, snd.disp(8)) == 0 && far_u8(api, snd.disp(2)) == 1 {
+        let mut proxy = ProxyObj::default();
+        proxy_init_2bb0(&mut proxy);
+        let frame = dgm(0); // ss:bp-0x32
+        api.eh_push_4a6b(frame);
+        if api.eh_test_00d0(frame) == 0 {
+            let rec2 = proxy_load_2be1(api, state, &mut proxy, snd, 0);
+            let (ptr, _buf) = get_sprite_0f44(api, state, rec2, true, false);
+            if ptr != Far::NULL {
+                image_region_0d55(api, rec2, ptr);
+            }
+            unlock_scope_110d(api, state);
+        }
+        api.eh_pop_0105(frame);
+        dispose_2d55(api, state, &proxy);
+    }
+    Far::from(far_u32(api, snd.disp(8)))
+}
+
+/// `FUN_10f0_2232` — re-dispose a held record (hh16_raw.c:32658-32681;
+/// asm 31:0x2232-0x2282; UNLOCK 0x21ee): `rec = *holder`; when set:
+/// `holder->4 != 2 → rec->3 = holder->4`; then [`dispose_loaded_18f4`].
+/// The caller's holder is the [`WaveBinding`] local.
+pub fn redispose_2232(api: &mut dyn Seg10f0Api, state: &mut DgroupState, binding: &WaveBinding) {
+    if binding.snd != Far::NULL {
+        if binding.mode != 2 {
+            set_far_u8(api, binding.snd.disp(3), binding.mode);
+        }
+        dispose_loaded_18f4(api, state, binding.snd);
+    }
+}
+
+/// `FUN_10f0_2282` — the paint-slot lookup (hh16_raw.c:32682-32738; asm
+/// 31:0x2282-0x237b; UNLOCK 0x223e). Args `(rec: far, xy: dword)` (the
+/// second dword only feeds the 1128 cursor move). Returns the slot.
+///
+/// `rec->2 == 2`: cursor = `1128:0000()`; non-null → `3e52(rec, xy,
+/// &rect)` + `1128:0432(cursor, &rect)`. Otherwise: `(rec2, snd) =
+/// 2133(rec-as-wav…)` — the decomp's shape is `(wav=rec, snd=[bp+0xa])`;
+/// when the bound record is live: cursor alloc, `1128:0393(cursor,
+/// rec2)`, `1128:0470(cursor, rec->0x14 + xy.lo, rec->0x16 + xy.hi)`;
+/// finally [`redispose_2232`]`(rec-as-holder)`.
+pub fn paint_slot_lookup_2282(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, xy: u32) -> Far {
+    let mut cursor = Far::NULL;
+    if far_u8(api, rec.disp(2)) == 2 {
+        cursor = api.cursor_alloc_0000().unwrap_or(Far::NULL);
+        if cursor != Far::NULL {
+            let dest = crate::blit_dest_3e52(api, rec, Far::from(xy));
+            api.cursor_rect_0432(cursor, dgm(0)); // ss:bp-0xe rect local
+            let _ = dest;
+        }
+    } else {
+        let mut bound = Far::NULL;
+        let _ = &mut bound;
+        let snd = wave_bind_2133(api, state, rec, Far::from(xy));
+        // 2133(rec, [bp+0xa]) — the decomp's rec2 test below keys on the
+        // record 2133 bound into *rec; re-read it.
+        bound = Far::from(far_u32(api, rec));
+        if snd != 0 && far_u32(api, Far::from(snd)) != 0 {
+            cursor = api.cursor_alloc_0000().unwrap_or(Far::NULL);
+            if cursor != Far::NULL && far_u32(api, cursor) != 0 {
+                api.cursor_bind_0393(cursor, bound);
+                let x = far_u16(api, rec.disp(0x14)).wrapping_add(xy as u16);
+                let y = far_u16(api, rec.disp(0x16)).wrapping_add((xy >> 16) as u16);
+                api.cursor_move_0470(cursor, x, y);
+            }
+        }
+        redispose_2232(api, state, rec);
+    }
+    cursor
+}
+
+/// `FUN_10f0_237b` — accumulate a sprite's dirty bounds into the record
+/// (hh16_raw.c:32739-32787; asm 31:0x237b-0x24b9; UNLOCK 0x2337).
+///
+/// Args `(rec: far, rect: far-or-null)` (`rect` = 0x10 bytes = 4 longs:
+/// {left, top, right, bottom} at +0/+4/+8/+0xc). `script = 1020:0000()`.
+/// `rect == 0`: clear rec+0x30/0x34; if `rec->0x2c != script || rec->0x38
+/// < rec->0xc` → `rec->0x38 = rec->0xc`; `rec->0x3c = rec->0x10`.
+/// Else when `rec->0x2c == script`: min/min/max/max the four longs into
+/// +0x30/+0x34/+0x3c/+0x38 (asm 0x23b1-0x2437). Else `1000:480f(rect →
+/// rec+0x30, 0x10)`. Tail: `rec->0x2c = script`.
+pub fn stamp_bounds_237b(api: &mut dyn Seg10f0Api, rec: Far, rect: Option<Far>) {
+    let script = api.script_0000();
+    match rect {
+        None => {
+            set_far_u32(api, rec.disp(0x34), 0);
+            set_far_u32(api, rec.disp(0x30), 0);
+            if far_u32(api, rec.disp(0x2c)) != u32::from(script)
+                || (far_u32(api, rec.disp(0x38)) as i32) < (far_u32(api, rec.disp(0xc)) as i32)
+            {
+                set_far_u32(api, rec.disp(0x38), far_u32(api, rec.disp(0xc)));
+            }
+            set_far_u32(api, rec.disp(0x3c), far_u32(api, rec.disp(0x10)));
+        }
+        Some(r) => {
+            if far_u32(api, rec.disp(0x2c)) == u32::from(script) {
+                let rl = far_u32(api, r) as i32;
+                if rl < far_u32(api, rec.disp(0x30)) as i32 {
+                    set_far_u32(api, rec.disp(0x30), rl as u32);
+                }
+                let rt = far_u32(api, r.disp(4)) as i32;
+                if rt < far_u32(api, rec.disp(0x34)) as i32 {
+                    set_far_u32(api, rec.disp(0x34), rt as u32);
+                }
+                let rr = far_u32(api, r.disp(0xc)) as i32;
+                if far_u32(api, rec.disp(0x3c)) as i32 < rr {
+                    set_far_u32(api, rec.disp(0x3c), rr as u32);
+                }
+                let rb = far_u32(api, r.disp(8)) as i32;
+                if far_u32(api, rec.disp(0x38)) as i32 < rb {
+                    set_far_u32(api, rec.disp(0x38), rb as u32);
+                }
+            } else {
+                let bytes = api.far_read(r, 0x10);
+                api.far_write(rec.disp(0x30), &bytes);
+            }
+        }
+    }
+    set_far_u32(api, rec.disp(0x2c), u32::from(script));
+}
+
+/// `FUN_10f0_24b9` — stamp the loaded record's bounds
+/// (hh16_raw.c:32788-32807; asm 31:0x24b9-0x24fd; UNLOCK 0x2475):
+/// `2a32(id)` → non-null → [`stamp_bounds_237b`]`.
+pub fn stamp_loaded_24b9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, rect: Option<Far>) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        stamp_bounds_237b(api, rec, rect);
+    }
+}
+
+/// `FUN_10f0_24fd` — clear a wave record and restamp bounds
+/// (hh16_raw.c:32808-32861; asm 31:0x24fd-0x25b7; UNLOCK 0x24b9):
+/// `10e0:0cc1()`, zero words +0..+0x25 (the exact store set at asm
+/// 0x2513-0x259a: word[0], bytes 2/3, dwords 4/8/0xc/0x10/0x1c/0x20/0x24,
+/// words 0x14/0x16/0x18/0x1a), then [`stamp_bounds_237b`]`(rec, None)`.
+pub fn wave_clear_24fd(api: &mut dyn Seg10f0Api, rec: Far) {
+    api.audio_lock_0cc1();
+    set_far_u16(api, rec, 0);
+    set_far_u8(api, rec.disp(2), 0);
+    set_far_u8(api, rec.disp(3), 0);
+    for off in [4u16, 8, 0xc, 0x10, 0x1c, 0x20, 0x24] {
+        set_far_u32(api, rec.disp(off), 0);
+    }
+    for off in [0x14u16, 0x16, 0x18, 0x1a] {
+        set_far_u16(api, rec.disp(off), 0);
+    }
+    stamp_bounds_237b(api, rec, None);
+}
+
+/// `FUN_10f0_25b7` — init a sprite (type 1) record
+/// (hh16_raw.c:32862-32890; asm 31:0x25b7-0x2657; UNLOCK 0x2573):
+/// [`wave_clear_24fd`], clear +0x40/+0x50, `0x53 |= 4; &= 0xfe; &= 0xfd`,
+/// `+0x52 = 0`, `|= 8`, `|= 0x10`, `&= 0x1f`, `|= 0x80`, links
+/// `+0x44/+0x48 = 0`, `+0x4c = -1`, `+2 = 1` (exact order, asm
+/// 0x25d5-0x264e).
+pub fn sprite_init_25b7(api: &mut dyn Seg10f0Api, rec: Far) {
+    wave_clear_24fd(api, rec);
+    set_far_u32(api, rec.disp(0x40), 0);
+    set_far_u16(api, rec.disp(0x50), 0);
+    let mut f53 = far_u8(api, rec.disp(0x53));
+    f53 |= 4;
+    set_far_u8(api, rec.disp(0x53), f53);
+    let f53 = far_u8(api, rec.disp(0x53)) & 0xfe;
+    set_far_u8(api, rec.disp(0x53), f53);
+    let f53 = far_u8(api, rec.disp(0x53)) & 0xfd;
+    set_far_u8(api, rec.disp(0x53), f53);
+    set_far_u8(api, rec.disp(0x52), 0);
+    let f53 = far_u8(api, rec.disp(0x53)) | 8;
+    set_far_u8(api, rec.disp(0x53), f53);
+    let f53 = far_u8(api, rec.disp(0x53)) | 0x10;
+    set_far_u8(api, rec.disp(0x53), f53);
+    let f53 = far_u8(api, rec.disp(0x53)) & 0x1f;
+    set_far_u8(api, rec.disp(0x53), f53);
+    let f53 = far_u8(api, rec.disp(0x53)) | 0x80;
+    set_far_u8(api, rec.disp(0x53), f53);
+    set_far_u32(api, rec.disp(0x44), 0);
+    set_far_u32(api, rec.disp(0x48), 0);
+    set_far_u32(api, rec.disp(0x4c), 0xffff_ffff);
+    set_far_u8(api, rec.disp(2), 1);
+}
+
+/// `FUN_10f0_2657` — init a type 2 record (hh16_raw.c:32891-32907; asm
+/// 31:0x2657-0x268d; UNLOCK 0x2613): [`wave_clear_24fd`], `+0x40 = 0`,
+/// `+2 = 2`.
+pub fn sprite_init2_2657(api: &mut dyn Seg10f0Api, rec: Far) {
+    wave_clear_24fd(api, rec);
+    set_far_u32(api, rec.disp(0x40), 0);
+    set_far_u8(api, rec.disp(2), 2);
+}
+
+/// `FUN_10f0_268d` — init a type 3 record (hh16_raw.c:32908-32923; asm
+/// 31:0x268d-0x26b7; UNLOCK 0x2649): [`wave_clear_24fd`], `+2 = 3`.
+pub fn sprite_init3_268d(api: &mut dyn Seg10f0Api, rec: Far) {
+    wave_clear_24fd(api, rec);
+    set_far_u8(api, rec.disp(2), 3);
+}
+
+/// `FUN_10f0_26b7` — zero every slot pointer (hh16_raw.c:32924-32950;
+/// asm 31:0x26b7-0x2702; UNLOCK 0x2673): `for i in 0..30999`:
+/// `slot = [0x884a] fold+ (i << 2 via 1000:3a24)`; `*slot = 0`
+/// (the dword write at asm 0x26c8-0x26e0).
+pub fn clear_slots_26b7(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    for i in 0..SPRITE_ID_MAX {
+        let prod = api.shl_3a24(i, 0, 2);
+        let slot = state.sprite_slots.fold_add(prod as u16);
+        set_far_u32(api, slot, 0);
+    }
+}
+
+/// `FUN_1000_415e(size) -> dx:ax` + ctor wrapper shared by 2702/2745/2788:
+/// alloc; non-null → run `ctor`.
+fn alloc_ctor(api: &mut dyn Seg10f0Api, size: u16, ctor: fn(&mut dyn Seg10f0Api, Far)) -> Far {
+    let rec = api.mem_alloc_415e(size).unwrap_or(Far::NULL);
+    if rec != Far::NULL {
+        ctor(api, rec);
+    }
+    rec
+}
+
+/// `FUN_10f0_2702` — make a type-1 record: `1000:415e(0x54)` +
+/// [`sprite_init_25b7`] (hh16_raw.c:32951-32970; asm 31:0x2702-0x2745;
+/// UNLOCK 0x26a9).
+pub fn make_sprite1_2702(api: &mut dyn Seg10f0Api) -> Far {
+    alloc_ctor(api, 0x54, sprite_init_25b7)
+}
+
+/// `FUN_10f0_2745` — make a type-2 record: `415e(0x44)` +
+/// [`sprite_init2_2657`] (hh16_raw.c:32971-32990; asm 31:0x2745-0x2788;
+/// UNLOCK 0x26ec).
+pub fn make_sprite2_2745(api: &mut dyn Seg10f0Api) -> Far {
+    alloc_ctor(api, 0x44, sprite_init2_2657)
+}
+
+/// `FUN_10f0_2788` — make a type-3 record: `415e(0x46)` +
+/// [`sprite_init3_268d`] (hh16_raw.c:32991-33010; asm 31:0x2788-0x27cb;
+/// UNLOCK 0x272f).
+pub fn make_sprite3_2788(api: &mut dyn Seg10f0Api) -> Far {
+    alloc_ctor(api, 0x46, sprite_init3_268d)
+}
+
+/// `FUN_10f0_27cb` — make a record by kind, warning on failure
+/// (hh16_raw.c:33011-33044; asm 31:0x27cb-0x2846; UNLOCK 0x2772):
+/// 1/2/3 → the three makers; NULL → `1050:19ba("MakeSpriteRec returning
+/// nil", tag, kind)` (asm 0x2827; the 0x100000-style guard in the decomp
+/// is the kinds outside 1..3 falling to the same warning with the kind
+/// word).
+pub fn make_sprite_27cb(api: &mut dyn Seg10f0Api, kind: u16) -> Far {
+    let rec = match kind {
+        1 => make_sprite1_2702(api),
+        2 => make_sprite2_2745(api),
+        3 => make_sprite3_2788(api),
+        _ => Far::NULL,
+    };
+    if rec == Far::NULL {
+        api.fatal_19ba(dgm(0x2de9), dgm(0x2e05), kind);
+    }
+    rec
+}
+
+/// `FUN_10f0_2846` — free a record (hh16_raw.c:33045-33061; asm
+/// 31:0x2846-0x2870; UNLOCK 0x27ed): non-null → `1000:40be`.
+pub fn free_slot_2846(api: &mut dyn Seg10f0Api, rec: Far) {
+    if rec != Far::NULL {
+        api.mem_free_40be(rec);
+    }
+}
+
+/// `FUN_10f0_2870` — slot pointer for a sprite id (hh16_raw.c:33062-33085;
+/// asm 31:0x2870-0x28db; UNLOCK 0x2817): ids outside `1..=30999` fatal
+/// (`sprite id invalid`, flag = id) and return NULL; otherwise
+/// [`slot_ptr`].
+pub fn sprite_ptr_2870(api: &mut dyn Seg10f0Api, state: &DgroupState, id: u16) -> Far {
+    if (id as i16) < 1 || id > SPRITE_ID_MAX {
+        api.fatal_19ba(dgm(0x2e0b), dgm(0x2e1d), id);
+        return Far::NULL;
+    }
+    slot_ptr(api, state, id)
+}
+
+/// `FUN_10f0_28db` — GetSpritePtr (hh16_raw.c:33086-33148; asm
+/// 31:0x28db-0x2a0f; UNLOCK 0x2877). Args `(id: word, flags: word,
+/// make: word)`.
+///
+/// `slot = 2870(id)`; `rec = *slot`. When NULL: `make == 0` → warn
+/// (`sprite undefined`) unless `flags & 4`; `make != 0` → when
+/// `flags & 2`: busy-latch dance `10c0:1473(0)` + [`load_image_1c55`] +
+/// `10c0:1473(1)` sets the go byte, else the byte is 1; when set:
+/// `rec = 27cb(flags & 3 >> 1 …)` — the maker kind is the flags' bit-1
+/// slice (`27cb` takes the flags word itself per asm 0x295b `push
+/// [bp+0xa]`); store through the slot. Tail: `rec != 0` →
+/// `rec->[0] = id`; `flags & 1` → [`load_gate_202a`]`; failed and
+/// `!(flags & 4)` → warn (`LoadSpritePtr failed`).
+pub fn sprite_get_28db(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flags: u16, make: u16) -> Far {
+    let slot = sprite_ptr_2870(api, state, id);
+    let mut rec = if slot != Far::NULL {
+        Far::from(far_u32(api, slot))
+    } else {
+        Far::NULL
+    };
+    if rec == Far::NULL {
+        if make == 0 {
+            if flags & 4 == 0 {
+                api.fatal_19ba(dgm(0x2e2e), dgm(0x2e3f), id);
+            }
+        } else {
+            let go = if flags & 2 != 0 {
+                api.res_busy_1473(0);
+                let loaded = load_image_1c55(api, id);
+                let ok = (loaded.off | loaded.seg) != 0;
+                api.res_busy_1473(1);
+                ok
+            } else {
+                true
+            };
+            if go {
+                let made = make_sprite_27cb(api, flags);
+                if slot != Far::NULL {
+                    set_far_u32(api, slot, u32::from(made));
+                }
+                rec = made;
+            }
+        }
+    }
+    if rec != Far::NULL {
+        set_far_u16(api, rec, id);
+        if flags & 1 != 0 && load_gate_202a(api, state, rec) == 0 && flags & 4 == 0 {
+            api.fatal_19ba(dgm(0x2e4d), dgm(0x2e62), id);
+        }
+    }
+    rec
+}
+
+/// `FUN_10f0_2a0f` — GetSpritePtr(id, 1, 1) (hh16_raw.c:33149-33163; asm
+/// 31:0x2a0f-0x2a32; UNLOCK 0x2994).
+pub fn sprite_load_2a0f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    sprite_get_28db(api, state, id, 1, 1)
+}
+
+/// `FUN_10f0_2a32` — GetSpritePtr(id, 0, 1) (hh16_raw.c:33164-33178; asm
+/// 31:0x2a32-0x2bb0; UNLOCK 0x29b7).
+pub fn sprite_ready_2a32(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    sprite_get_28db(api, state, id, 0, 1)
+}
+
+/// `FUN_10f0_2bb0` — proxy init: `{rec = 0, mode = 0x100, saved52 = 2}`
+/// (hh16_raw.c:33179-33197; asm 31:0x2bb0-0x2be1; UNLOCK 0x2b35).
+pub fn proxy_init_2bb0(proxy: &mut ProxyObj) {
+    *proxy = ProxyObj { rec: Far::NULL, mode: 0x100, saved52: 2 };
+}
+
+/// `FUN_10f0_2be1` — proxy load with id 0 (hh16_raw.c:33198-33213; asm
+/// 31:0x2be1-0x2c35; UNLOCK 0x2b66): forwards `(proxy, rec, 0)` to
+/// [`proxy_load_2c35`].
+pub fn proxy_load_2be1(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    proxy: &mut ProxyObj,
+    rec: Far,
+    id: u16,
+) -> Far {
+    proxy_load_2c35(api, state, proxy, rec, id)
+}
+
+/// `FUN_10f0_2c35` — proxy load (hh16_raw.c:33214-33252; asm
+/// 31:0x2c35-0x2cdb; UNLOCK 0x2bba): `rec == 0 → 2a32(id)`; live record
+/// with `rec->2 != 1 || rec->0x44 == 0` → [`load_gate_202a`]; `rec->2 ==
+/// 1` → [`cache_copy_2cdb`] else [`proxy_init_2bb0`]; stamp
+/// `rec->0x28/0x2a` with the tick; returns the record.
+pub fn proxy_load_2c35(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    proxy: &mut ProxyObj,
+    mut rec: Far,
+    id: u16,
+) -> Far {
+    if rec == Far::NULL {
+        rec = sprite_ready_2a32(api, state, id);
+    }
+    if rec != Far::NULL && (far_u8(api, rec.disp(2)) != 1 || far_u32(api, rec.disp(0x44)) == 0) {
+        load_gate_202a(api, state, rec);
+    }
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 1 {
+        cache_copy_2cdb(api, proxy, rec);
+    } else {
+        proxy_init_2bb0(proxy);
+    }
+    if rec != Far::NULL {
+        set_far_u32(api, rec.disp(0x28), api.tick_18e5());
+    }
+    rec
+}
+
+/// `FUN_10f0_2cdb` — bind a proxy to a record (hh16_raw.c:33253-33286;
+/// asm 31:0x2cdb-0x2d55; UNLOCK 0x2c60): `proxy.rec = rec`; `saved52 =
+/// rec->0x52`; `rec->0x52 = 1`; `rec->0x40 != 0` → `mode =
+/// (i16)1120:1010(rec->0x40)` + lock, else `mode = 0x100`.
+pub fn cache_copy_2cdb(api: &mut dyn Seg10f0Api, proxy: &mut ProxyObj, rec: Far) {
+    proxy.rec = rec;
+    proxy.saved52 = far_u8(api, rec.disp(0x52));
+    set_far_u8(api, rec.disp(0x52), 1);
+    if far_u32(api, rec.disp(0x40)) != 0 {
+        let h = Far::from(far_u32(api, rec.disp(0x40)));
+        proxy.mode = api.image_mode_1010(h) as i16 as u16;
+        api.image_lock_0fd1(h);
+    } else {
+        proxy.mode = 0x100;
+    }
+}
+
+/// `FUN_10f0_2d55` — proxy dispose (hh16_raw.c:33287-33319; asm
+/// 31:0x2d55-0x3498; UNLOCK 0x2cda): record non-null →
+/// `mode != 0x100 && rec->0x40 != 0` → `1120:1027(rec->0x40, mode.lo)`;
+/// `saved52 != 2 → rec->0x52 = saved52`; [`dispose_dispatch_182d`].
+pub fn dispose_2d55(api: &mut dyn Seg10f0Api, state: &mut DgroupState, proxy: &ProxyObj) {
+    let rec = proxy.rec;
+    if rec != Far::NULL {
+        if proxy.mode != 0x100 && far_u32(api, rec.disp(0x40)) != 0 {
+            api.image_clip_1027(
+                Far::from(far_u32(api, rec.disp(0x40))),
+                proxy.mode as u8,
+            );
+        }
+        if proxy.saved52 != 2 {
+            set_far_u8(api, rec.disp(0x52), proxy.saved52);
+        }
+        dispose_dispatch_182d(api, state, rec);
+    }
+}
+
+// __PART4__
+
 
 
 

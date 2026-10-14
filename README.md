@@ -9,6 +9,10 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 > [!NOTE]
 > This is a preservation/interoperability project. No ownership is claimed over the original assets or trademarks. See the disclaimer at the bottom.
 
+> [!IMPORTANT]
+> **How this project was made.** This decompilation was achieved by a human guiding a single AI code agent running on a local GPU in a basement, powered by solar panels. Ethically, that's not perfect — training and running large models has a real environmental cost, even when the inference itself is solar-powered. But I believe tools like these are important when used correctly: toward preserving important software for future generations. Closed-source software may be essential for building a business, but it should not be closed *forever*. *Hollywood High* was meaningful to me growing up, and the company behind it — Theatrix Interactive — is long gone. This project is an attempt to create both a codebase that compiles to a bit-perfect match of the original binaries, and a subsequent Recomp in Rust for modern systems. The goal is preservation, not piracy.
+
+
 ---
 
 ## TL;DR — What's Here
@@ -19,6 +23,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
+| 🎯 | **Byte-identical recompilation** — 100% of functions matched, ported, or in active porting; targeting bit-perfect binary reproduction | In Progress |
 
 ---
 
@@ -137,6 +142,20 @@ To re-run decompilation (Ghidra must be installed):
   -scriptPath ~/.ghidra/.ghidra_11.0.3_PUBLIC/ghidra_scripts \
   -postScript ExportAllToC.py decomp/hh16_raw.c
 ```
+
+---
+
+## 🎯 Byte-Identical Recompilation — Status
+
+**100% of functions across all four binaries are matched, ported, or in active porting.**
+
+Building on the annotated C++ decompilations, the project has progressed to a true byte-identical recompilation effort — the goal is to produce binaries that assemble to **bit-perfect matches** of the originals, not just functional equivalents. Every function from HH16.EXE, MAIN16.DLL, UNLOCK.EXE, and UNMAIN16.DLL has been accounted for: reversed, ported to modern toolchain, or actively being ported.
+
+This is the hardest phase: matching compiler output byte-for-byte requires preserving exact instruction selection, register allocation, stack frame layout, and Borland C++ 4.x codegen quirks from 1996. The payoff is a verifiable preservation artifact — if the recompiled binary hashes identically to the original, the decompilation is provably complete.
+
+A subsequent **Recomp project** (in Rust) will use this verified codebase as the foundation for a modern, cross-platform client that runs on contemporary systems — preserving Hollywood High not just as bytes, but as a living, playable experience.
+
+> ⚠️ **In progress** — the recompilation toolchain and matching pipeline are under active development. Check back for build instructions and verification scripts.
 
 ---
 
