@@ -1,0 +1,2467 @@
+//! hwh-host::hh16_10e0 — HH16.EXE/UNLOCK.EXE seg 10e0 + 10e8, the
+//! `engine\soundsw.c` wave-sound subsystem (the `qwave*` family: callback
+//! queue, channel kill-mask, mac-sound stream records, the rotating prep
+//! buffers + mixer, waveOut device lifecycle, and the seg-10e8 spot-list
+//! loader), ported 1:1 from `decomp/hh16_raw.c` and `decomp/unlock_raw.c`.
+//!
+//! HH16 and UNLOCK carry byte-identical code for both segments (sha
+//! differs only in DGROUP-immediate operands; instruction streams align
+//! 1:1 — 4511 + 962 capstone lines each, zero structural mismatches), so
+//! every body is ported once citing both decomp files. DGROUP offsets
+//! differ per binary; the HH16 value is primary and the UNLOCK twin is
+//! listed per constant below.
+//!
+//! # Segment mapping (this lane's asm ground truth)
+//!
+//! Ghidra label law `cite = 0x1000 + 8*(row-1)` maps `10e0` to NE entry
+//! **31** (HH16 file 0x4f600, len 0x2dec) and `10e8` to entry **32**
+//! (file 0x52a00, len 0x993); UNLOCK `10e0` = entry **33** (file
+//! 0x4da00) and `10e8` = entry **34** (file 0x50e00). Verified against
+//! the decomp segment annotations (`FUN_10e0_0000` "Offset: 0004f600"),
+//! the `10e0:14ff` "Times" file-offset cite (0x50aff = 0x4f600+0x14ff),
+//! and the entry-31 prologue bytes (`FUN_10e0_002a`'s `mov word
+//! [bx+0x7834],0` clear loop). The `tools/dis_ne.py` HH16 base pin (=1)
+//! predates this law and maps 10e0 to a memcmp-family body — not used
+//! here. NE fixup blocks sit at file `seg_base+slen`, `WORD count` then
+//! count×8 records read `<HHHH` = (flags, src_off, tgt_row, tgt_off)
+//! with target cite = `0x1000+8*(tgt_row-1)`; verified on record 18
+//! (src 0x0d → 1000:0x41cb) and every annotated callee below. Both
+//! binaries' fixup streams are byte-identical (182 + 85 records).
+//!
+//! # Functions ported (decomp `hh16_raw.c` | `unlock_raw.c`, asm
+//! capstone 16-bit over the NE segment; asm ranges are inclusive)
+//!
+//! | Function | hh16 decomp | unlock decomp | asm |
+//! |---|---|---|---|
+//! | `FUN_10e0_0000` (trace stub) | :28306-28329 | :28110-28133 | 29:0x0000-0x0014 |
+//! | `FUN_10e0_002a` (kill-mask clear) | :28331-28348 | :28135-28152 | 29:0x002a-0x0052 |
+//! | `FUN_10e0_0053` (free snd by id) | :28350-28368 | :28154-28172 | 29:0x0053-0x0091 |
+//! | `FUN_10e0_0107` (mask sweep) | :28370-28406 | :28174-28210 | 29:0x0107-0x0188 |
+//! | `FUN_10e0_02bd` (hdr unprepare bookkeeping) | :28408-28433 | :28212-28237 | 29:0x02bd-0x030f |
+//! | `FUN_10e0_039d` (find 'snd ' record) | :28435-28449 | :28239-28253 | 29:0x039d-0x03d2 |
+//! | `FUN_10e0_03d3` (prot-guarded fetch) | :28451-28465 | :28255-28270 | 29:0x03d3-0x0415 |
+//! | `FUN_10e0_0468` (fetch loaded-only) | :28468-28488 | :28272-28292 | 29:0x0468-0x04c5 |
+//! | `FUN_10e0_04c6` (alloc snd rec 0x54) | :28490-28566 | :28294-28370 | 29:0x04c6-0x0575 |
+//! | `FUN_10e0_05d6` (reset channel tables) | :28568-28610 | :28372-28414 | 29:0x05d6-0x077d |
+//! | `FUN_10e0_077e` (register callback) | :28612-28638 | :28416-28442 | 29:0x077e-0x0813 |
+//! | `FUN_10e0_0814` (waveOut shutdown) | :28640-28669 | :28444-28474 | 29:0x0814-0x08ad |
+//! | `FUN_10e0_08ae` (wave init) | :28671-28704 | :28476-28509 | 29:0x08ae-0x0937 |
+//! | `FUN_10e0_0938` (buffers teardown) | :28706-28734 | :28511-28539 | 29:0x0938-0x09bd |
+//! | `FUN_10e0_09be` (pump/fill driver) | :28736-28774 | :28541-28579 | 29:0x09be-0x0a5d |
+//! | `FUN_10e0_0a76` (message pump) | :28776-28859 | :28581-28664 | 29:0x0a76-0x0b42 |
+//! | `FUN_10e0_0b43` (finished-hdr sweep) | :28861-28890 | :28666-28695 | 29:0x0b43-0x0bb4 |
+//! | `FUN_10e0_0bb5` (double sweep) | :28892-28906 | :28697-28711 | 29:0x0bb5-0x0bd1 |
+//! | `FUN_10e0_0bd2` (callback dispatch tick) | :28908-28952 | :28713-28757 | 29:0x0bd2-0x0cc0 |
+//! | `FUN_10e0_0cc1` (throttled pump) | :28954-28986 | :28759-28791 | 29:0x0cc1-0x0d2e |
+//! | `FUN_10e0_0d68` (mark channel done) | :28988-29008 | :28793-28813 | 29:0x0d68-0x0db0 |
+//! | `FUN_10e0_0db1` (stop channel family) | :29010-29030 | :28815-28836 | 29:0x0db1-0x0e16 |
+//! | `FUN_10e0_0e8c` (MMOpen trace) | :29033-29046 | :28838-28851 | 29:0x0e8c-0x0ec2 |
+//! | `FUN_10e0_0ec3` (finished-channel retire) | :29048-29091 | :28853-28897 | 29:0x0ec3-0x0f9a |
+//! | `FUN_10e0_0f9b` (MMDone: mark chain) | :29094-29143 | :28899-28949 | 29:0x0f9b-0x1156 |
+//! | `FUN_10e0_1157` (MMClose trace) | :29146-29159 | :28951-28964 | 29:0x1157-0x1191 |
+//! | `FUN_10e0_11db` (free channel scan) | :29161-29183 | :28966-28988 | 29:0x11db-0x1214 |
+//! | `FUN_10e0_123d` (mix add + clamp) | :29185-29213 | :28990-29018 | 29:0x123d-0x12f1 |
+//! | `FUN_10e0_12f2` (open snd record) | :29215-29284 | :29020-29090 | 29:0x12f2-0x14fe |
+//! | `FUN_10e0_14ff` (load snd by id pair) | :29287-29455 | :29092-29260 | 29:0x14ff-0x16c3 |
+//! | `FUN_10e0_16c4` (reload + open) | :29457-29481 | :29262-29288 | 29:0x16c4-0x172b |
+//! | `FUN_10e0_172c` (find by data ptr) | :29485-29519 | :29290-29324 | 29:0x172c-0x178f |
+//! | `FUN_10e0_1790` (find by id dword) | :29521-29555 | :29326-29360 | 29:0x1790-0x17f3 |
+//! | `FUN_10e0_17f4` (find by sound id) | :29557-29591 | :29362-29396 | 29:0x17f4-0x1858 |
+//! | `FUN_10e0_1859` (free loaded snd) | :29593-29650 | :29398-29455 | 29:0x1859-0x19a9 |
+//! | `FUN_10e0_19aa` (sweep idle channels) | :29652-29689 | :29457-29494 | 29:0x19aa-0x1a69 |
+//! | `FUN_10e0_1a6a` (alloc 6 rot bufs) | :29691-29714 | :29496-29519 | 29:0x1a6a-0x1aae |
+//! | `FUN_10e0_1aaf` (select rotation row) | :29716-29745 | :29521-29550 | 29:0x1aaf-0x1b2f |
+//! | `FUN_10e0_1b30` (rotate + arm row) | :29747-29770 | :29552-29575 | 29:0x1b30-0x1bb3 |
+//! | `FUN_10e0_1bb4` (fill first rot buf) | :29772-29789 | :29577-29594 | 29:0x1bb4-0x1bf8 |
+//! | `FUN_10e0_1bf9` (stream read pointer) | :29791-29835 | :29596-29640 | 29:0x1bf9-0x1ce7 |
+//! | `FUN_10e0_1ce8` (decode stream chunk) | :29837-30019 | :29642-29824 | 29:0x1ce8-0x2107 |
+//! | `FUN_10e0_2108` (mix rotation row) | :30021-30109 | :29826-29914 | 29:0x2108-0x22dc |
+//! | `FUN_10e0_22dd` (tail-call 2108) | :30111-30124 | :29916-29929 | 29:0x22dd-0x22f5 |
+//! | `FUN_10e0_22f6` (next wave buffer) | :30126-30171 | :29931-29976 | 29:0x22f6-0x237e |
+//! | `FUN_10e0_237f` (waveOut device open) | :30173-30308 | :29978-30113 | 29:0x237f-0x24d3 |
+//! | `FUN_10e0_24d4` (queue + write hdr) | :30310-30357 | :30115-30162 | 29:0x24d4-0x262b |
+//! | `FUN_10e0_2692` (drain channel marks) | :30359-30391 | :30164-30196 | 29:0x2692-0x2709 |
+//! | `FUN_10e0_2781` (wave byte position) | :30393-30411 | :30198-30216 | 29:0x2781-0x27ca |
+//! | `FUN_10e0_27cb` (samples to msecs) | :30413-30426 | :30218-30231 | 29:0x27cb-0x27fa |
+//! | `FUN_10e0_27fc` (synced play clock) | :30428-30458 | :30233-30263 | 29:0x27fc-0x288f |
+//! | `FUN_10e0_2b6d` (find channel by vol) | :30460-30490 | :30265-30295 | 29:0x2b6d-0x2bde |
+//! | `FUN_10e0_2bdf` (stop + free snd) | :30492-30526 | :30297-30331 | 29:0x2bdf-0x2c75 |
+//! | `FUN_10e0_2c76` (queue mac sound) | :30528-30667 | :30333-30472 | 29:0x2c76-0x2deb |
+//! | `FUN_10e8_0000` (alloc spots array) | :30669-30698 | :30474-30503 | 30:0x0000-0x0052 |
+//! | `FUN_10e8_0053` (load spot list) | :30700-30885 | :30505-30690 | 30:0x0053-0x0714 |
+//! | `FUN_10e8_0715` (dispose spot list) | :30887-30923 | :30692-30728 | 30:0x0715-0x07d2 |
+//!
+//! # ASM-vs-decomp corrections (verified byte-level; ASM wins)
+//!
+//! * `FUN_1000_41cb` is the Borland stack-check prologue call (reloc
+//!   target 1000:0x41cb), not a trace call; its garbled string args are
+//!   dropped everywhere (maint.rs/seg10e0.rs law).
+//! * `FUN_10e0_05d6` calls the Ghidra-unemitted trace stub at 0x15 with
+//!   (op word, buf far, fmt `DGROUP:0x208b`, flag dword 2) in both the
+//!   `param_1 == 0` and per-channel arms, *before* clearing the slot —
+//!   the decomp dropped the call entirely.
+//! * `FUN_10e0_077e`'s slot trace (0x15, fmt `0x20fd`) and the
+//!   `MAXCALLBACKS` fatal push a second far arg (`DGROUP:0x213f`) and a
+//!   word (0x1e) the decomp flattened.
+//! * `FUN_10e0_0814` walks byte `[0x7724+si] == 'P'` (0x50, not the
+//!   decomp's unconditional loop) and the block at 0x829 pushing fmt
+//!   `0x2150` is unreachable (no branch targets it) — skipped as
+//!   compiler residue.
+//! * `FUN_10e0_0bd2`: `[0x2040]` is a timeGetTime stamp re-stored every
+//!   pass (`mov [0x2040],[bp-0xa]`, asm 0x0c26), not the decomp's
+//!   `0x11e00c0c` immediate garble; the decomp also lost the
+//!   `inCallBack` fatal's extra (fmt, 0x1e) words (asm 0x0c9f).
+//! * `FUN_10e0_0f9b`'s `[0x2022] == 0` path ends at the `qwaveMMDone`
+//!   mismatch return; the block at 0x10ab (re-register per-channel
+//!   callbacks + unprepare) is unreachable (0x1006 `je 0x10a8` jumps
+//!   straight to the common return) — skipped as residue.
+//! * `FUN_10e0_12f2`'s type-1 record reads the data offset at rec+0x14,
+//!   rate at rec+0x1c (`sar 16`), byte size at rec+0x44 and the extra
+//!   dword at rec+0x2a (asm 0x135d-0x13b6); the decomp's `puVar3+10`
+//!   render (+0x28) conflated Ghidra's three copies of `*(snd)`. The
+//!   type-2 arm uses base copy [bp-6]: +0x0a dword (+0x24), +0x16
+//!   (`sar 16`, no ÷1000×1000), +0x12 dword (asm 0x1420-0x145a). The
+//!   result record's bit-3 flag is `(si > 1)` (asm 0x1484-0x149e).
+//! * `FUN_10e0_14ff` fetches through `FUN_10e0_0468(di, si)` — the
+//!   callee's `[bp+8]` (si, the second arg) is the id passed to
+//!   `FUN_10e0_039d` (asm 0x15fd vs 0x047a).
+//! * `FUN_10e0_1859` releases +0xc when flag 0x20 is SET and +0x8 when
+//!   CLEAR (asm 0x1892 `je 0x1927`); both arms re-check the kill mask
+//!   via 172c/1790 before `FUN_10c0_1450`, and the trace at 0x1877 is
+//!   unreachable.
+//! * `FUN_10e0_19aa`'s tail trace calls `FUN_10e0_0000(fmt 0x2553)`
+//!   AFTER the loop (decomp placed it inside the empty-arm); the
+//!   block at 0x1a32 is unreachable.
+//! * `FUN_10e0_1b30` marks the row byte 0x70 and stores the byte-size
+//!   dword arg at `[0x7588]`; the trace at 0x1b84 is unreachable.
+//! * `FUN_10e0_1ce8` allocates nothing: it computes `rate_bits =
+//!   (rec+0x2e > 0x2ee0 ? 2 : 1)`, `bpf = (rec+0x30)/8`, and the
+//!   8-bit-mono upscale is `(byte - 0x80) << 7` (asm `add ax,0xff80;
+//!   shl ax,7`, 0x1e7d) with the odd-tap interpolator over
+//!   `[bp-0x30] = 1,3,5… < words-2`. The dead memset at 0x205c and
+//!   trace at 0x20cc are unreachable. The `[bp+0xc]` dword argument is
+//!   the byte count (decomp lost it behind `[esp+10]`).
+//! * `FUN_10e0_2108` mixes every channel through `FUN_10e0_123d` with
+//!   length `ret/2` after the first-row `FUN_1018_015c` copy, tracks
+//!   the max ret in `[bp-0x12]` and passes it as `FUN_10e0_1b30`'s
+//!   dword argument (decomp called 1b30 with no args).
+//! * `FUN_10e0_22f6` pops the 10-byte queue slot `0x7584→0x757a` with a
+//!   `rep movsw` of 5 words (asm 0x234d-0x2353).
+//! * `FUN_10e0_237f` opens with `waveOutOpen(&[0x2024], -1, fmt=rec,
+//!   0, 0, 1)` via the 1020:0x0194 thunk; the `[bp+0xc]` flag makes it
+//!   a probe (alloc, open, free, return 1). The format record is the
+//!   0x10-byte block itself (`+4` rate dword, `+0xc` = bytes/8 word,
+//!   `+0xe` = bytes word, `+8` = bytes/8 × rate dword).
+//! * `FUN_10e0_27fc` stores `[0x8846] = [bp-0xe] - now` (asm 0x2865);
+//!   the decomp's `lVar3 + -0x11e02842` is an address garble. The
+//!   return is `now + [0x8846] + 0x12c` (asm 0x287b-0x2886).
+//! * `FUN_10e0_2bdf` passes `-1` as `FUN_10e0_2c76`'s first word and
+//!   its byte arg gates the `FUN_10e0_0db1` stop (asm 0x2c10-0x2c4e).
+//! * `FUN_10e0_2c76`'s error path formats through `wsprintf` (1028:01a4)
+//!   into `ss:[bp-0x5a]` and registers a callback from the data pointer
+//!   (asm 0x2d8f-0x2dc4); the trace at 0x2dcb is unreachable.
+//! * `FUN_10e8_0053`: the `FUN_10a0_1745` call takes one word
+//!   (`[0xf74]`) — the decomp's `0x70` third byte is garble; `n` is the
+//!   signed first byte of the sps data (`cwde`).
+//!
+//! # Ghidra-unemitted census (same segments; prologue-bearing bodies
+//! with no decomp emitter — classified, not ported; the live calls INTO
+//! 0x15 are modeled as [`SndApi`] trace methods)
+//!
+//! 29 (10e0): 0x0015-0x0029 (trace stub, `retf` — the `qwave*` printf
+//! sink all ported bodies call with fmt + flag dword), 0x0092-0x0106
+//! (kill-mask bit set/clr + free-when-clear), 0x0189-0x02bc (callback
+//! page claimer: lazily allocates the 0xfac-byte page chain at
+//! `[0x2018]`, returns a free 0x20-byte slot), 0x0311-0x039c (page
+//! flush: unprepares claimed slots, frees the chain), 0x0416-0x0467
+//! (release big snd: free + reload when ≤ 0x20000), 0x0576-0x0598
+//! (`FUN_10c0_1450` trampoline), 0x0599-0x05d5 (fetch + release if
+//! still resident), 0x0a5e-0x0a75 (`return [0x2026]` getter),
+//! 0x0d2f-0x0d67 (channel-occupied query honoring `[0x2022]`),
+//! 0x0e17-0x0e8b (abort: 1130:0079, clear tables + rot head, zero the
+//! six rot bufs, pump, 0814), 0x1192-0x1214 (format "Wave error #%u/%d"
+//! via 1028:01a4 + 1028:0001 box), 0x1215-0x123c (free-channel query
+//! tail-calling 11db unless silent), 0x262c-0x2691 (channel volume
+//! setter with solo guard over `[0x75a6]`), 0x270a-0x276b (volume-match
+//! playing query), 0x276c-0x2780 (empty prologue+retf), 0x2890-0x28f4
+//! (shutdown + enter silent mode, zeroes the 0x8834.. clock block),
+//! 0x28f5-0x296f (quiet shutdown: reset, 0x311 flush, close, pump),
+//! 0x2970-0x2ae4 (queue raw PCM block: 0x189 claim, prepare + write +
+//! clock bookkeeping), 0x2ae5-0x2b6c (stop channels by volume id).
+//! 30 (10e8): 0x01d3-0x02eb (GetSpotList: reload/attach `[0x631a]`),
+//! 0x02ec-0x03c3 (FindSpot via 1128:05bb with 5 attempts), 0x03c4-0x04b5,
+//! 0x04b6-0x061d, 0x061e-0x06aa, 0x06ab-0x06d2, 0x06d3-0x0714 (spot
+//! accessors over the loaded list), 0x07d3-0x0801 (spot field reader),
+//! 0x0802-0x0864 (spot detach w/ 10f0:6111+6056), 0x0865-0x0885 /
+//! 0x0886-0x08a6 (detach wrappers), 0x08a7-0x0903 (dispose all spots),
+//! 0x0904-0x0941 (list append), 0x0942-0x0992 (spot name fetch via
+//! 1000:480f).
+//!
+//! Unreachable code (no branch targets; verified per site): 29:0x0829,
+//! 0x116a, 0x1877, 0x1a32, 0x1b84, 0x205c, 0x20cc, 0x2261, 0x25a2,
+//! 0x25ff, 0x28a3, 0x2908, 0x291f, 0x2984, 0x2afd, 0x2dcb — dead trace
+//! blocks, no modeled state.
+//!
+//! # Memory model
+//!
+//! DGROUP-resident scalars and arrays (kill mask `0x7834`, callback
+//! slots `0x7744`, channel tables `0x7592`-`0x75ee`, wave headers
+//! `0x7664`, flags `0x7724`, clock block `0x8834`) live in [`Dg`]; far
+//! heap objects (snd records, spot records, scratch/rotation buffers,
+//! the `[0x2018]` callback page chain) live behind [`SndApi`]'s far
+//! memory methods (win16shell_hh16.rs BTreeMap precedent). Far-pointer
+//! arithmetic is 16-bit offset wrap with the segment kept
+//! ([`Far::disp`]). Where the binary would fault (NULL record after a
+//! failed alloc) the port stops at the same point — the sweep loops
+//! simply see NIL.
+//!
+//! **Status: unwired infrastructure** — zero render delta; nothing
+//! outside this module's tests consumes it.
+
+#![allow(non_snake_case)]
+// FUN_* names are kept verbatim from the decomp for cross-reference.
+
+use crate::maint::Far;
+
+/// HH16 DGROUP selector base — the decomp's `_1150_` label row
+/// (`s_MAXCALLBACKS_Exceeded__1150_2128` at file 0x70400+0x2128).
+/// UNLOCK's DGROUP para differs (strings at file 0x6ed00) but the code
+/// never hard-codes the selector: every DGROUP far value is built
+/// `DS:off`.
+pub const DGROUP: u16 = 0x1150;
+
+/// `Far` in the DS segment (asm `push ds; push imm16`).
+pub const fn dgroup(off: u16) -> Far {
+    Far { off, seg: DGROUP }
+}
+
+// ── DGROUP offsets (HH16 primary; UNLOCK twin in the comment) ──
+
+/// `[0x0f74]` — word fed to `FUN_10a0_1745` by `FUN_10e8_0053` (UNLOCK
+/// 0x0862).
+pub const DG_F74: u16 = 0x0f74;
+/// `[0x2016]` — the registered "qwave Next Message" id (UNLOCK 0x1902).
+pub const DG_WM_NEXT: u16 = 0x2016;
+/// `[0x2018/0x1a]` — the callback page chain head (UNLOCK 0x1904/06).
+pub const DG_PENDING: u16 = 0x2018;
+/// `[0x201c]` — claimed-callback counter (`dec` in 02bd) (UNLOCK
+/// 0x1908).
+pub const DG_CB_CLAIMED: u16 = 0x201c;
+/// `[0x2020]` — mac-sound active flag (UNLOCK 0x190c).
+pub const DG_IMG_PLAYING: u16 = 0x2020;
+/// `[0x2022]` — silent/movie mode gate (UNLOCK 0x190e).
+pub const DG_SILENT: u16 = 0x2022;
+/// `[0x2024]` — waveOut device handle (UNLOCK 0x1910).
+pub const DG_H_WAVE: u16 = 0x2024;
+/// `[0x2026]` — last wave error source line (UNLOCK 0x1912).
+pub const DG_ERR_LINE: u16 = 0x2026;
+/// `[0x2028]` — playing flag written before waveOutWrite (UNLOCK
+/// 0x1914).
+pub const DG_PLAYING: u16 = 0x2028;
+/// `[0x202a]` — bytes per wave block (UNLOCK 0x1916).
+pub const DG_BLOCK_BYTES: u16 = 0x202a;
+/// `[0x202b]` — base of the five per-channel '+'/'-' progress bytes
+/// (`[0x202b + 1..4]` written; UNLOCK 0x1917).
+pub const DG_CHAN_FLAGS: u16 = 0x202b;
+/// `[0x2032/0x34]` — current rotation far buffer (UNLOCK 0x191e/20).
+pub const DG_CUR_BUF: u16 = 0x2032;
+/// `[0x2036]` — rotation index (UNLOCK 0x1922).
+pub const DG_CUR_ROW: u16 = 0x2036;
+/// `[0x2038]` — queued snd-block counter (UNLOCK 0x1924).
+pub const DG_SND_BLOCKS: u16 = 0x2038;
+/// `[0x203a]` — in-flight header count (UNLOCK 0x1926).
+pub const DG_DONE_COUNT: u16 = 0x203a;
+/// `[0x203c/0x3e]` — the 0x4000 streaming scratch buffer (UNLOCK
+/// 0x1928/2a).
+pub const DG_SCRATCH: u16 = 0x203c;
+/// `[0x2040]` — timeGetTime stamp (UNLOCK 0x192c).
+pub const DG_LAST_TICK: u16 = 0x2040;
+/// `[0x2044]` — re-entrancy byte (UNLOCK 0x1930).
+pub const DG_IN_CALLBACK: u16 = 0x2044;
+/// `[0x2046]` — dispatch-reentry flag around `FUN_1038_0035` (UNLOCK
+/// 0x1932).
+pub const DG_REENTRY: u16 = 0x2046;
+/// `[0x2048]` — channel of the last decoded chunk (UNLOCK 0x1934).
+pub const DG_CUR_CHAN: u16 = 0x2048;
+/// `[0x204a]` — refill-defrost counter (UNLOCK 0x1936).
+pub const DG_DEFROST: u16 = 0x204a;
+/// `[0x631a/0x631c]` — the loaded spot list (seg 10e8) (UNLOCK
+/// 0x5a02/04).
+pub const DG_SPOT_LIST: u16 = 0x631a;
+/// `[0x631e]` — spot-list state word cleared by `FUN_10e8_0715`
+/// (UNLOCK 0x5a06).
+pub const DG_SPOT_STATE: u16 = 0x631e;
+/// `[0x7582]` — active rotation row (UNLOCK 0x6c6a).
+pub const DG_ROWS: u16 = 0x7582;
+/// `[0x7584/0x86]` — the accumulating mix buffer (UNLOCK 0x6c6c/6e).
+pub const DG_MIX_BUF: u16 = 0x7584;
+/// `[0x7588]` — mix bytes dword (UNLOCK 0x6c70).
+pub const DG_MIX_BYTES: u16 = 0x7588;
+/// `[0x758c]` — rotation row copy (UNLOCK 0x6c74).
+pub const DG_ROW_COPY: u16 = 0x758c;
+/// `[0x758e]` — device-opened flag (UNLOCK 0x6c76).
+pub const DG_WAVE_OPEN: u16 = 0x758e;
+/// `[0x7590]` — cleared by the unemitted write-failure path (UNLOCK
+/// 0x6c78).
+pub const DG_PAD_7590: u16 = 0x7590;
+/// `[0x7592 + c*4 / 0x7594 + c*4]` — per-channel stream record list
+/// heads (off, seg), c = 1..4 (UNLOCK 0x6c7a/6c7c).
+pub const DG_CHAN_HEAD: u16 = 0x7592;
+/// `[0x75a6 + c*2]` — per-channel volume word, c = 1..4 (UNLOCK
+/// 0x6c8e).
+pub const DG_CHAN_VOL: u16 = 0x75a6;
+/// `[0x75b0 + row*0xa + c*2]` — per-(row, channel) op words, 6 rows ×
+/// 5 words, contiguous through `0x75ec` (UNLOCK 0x6c98).
+pub const DG_ROT_OPS: u16 = 0x75b0;
+/// `[0x75ec + row*0x14 + c*4]` — per-(row, channel) buffer far pairs,
+/// contiguous through `0x7664` (UNLOCK 0x6cd4).
+pub const DG_ROT_BUFS: u16 = 0x75ec;
+/// `[0x7664 + h*0x20]` — the six WAVEOUTHDRs, 0x20 bytes each (UNLOCK
+/// 0x6d4c).
+pub const DG_HDRS: u16 = 0x7664;
+/// `[0x7674 + h*0x20]` — header flags dword (`& 1` = done) (UNLOCK
+/// 0x6d5c).
+pub const DG_HDR_FLAGS: u16 = 0x7674;
+/// `[0x7724 + h]` — header state bytes: 0x44 'D' = done/free, 0x50 'P'
+/// = prepared/queued, 0x70 'p' = rotating (UNLOCK 0x6e0c).
+pub const DG_HDR_STATE: u16 = 0x7724;
+/// `[0x772c + h*4 / 0x772e + h*4]` — per-header buffer far pairs
+/// (UNLOCK 0x6e14/16).
+pub const DG_HDR_BUFS: u16 = 0x772c;
+/// `[0x7744 + q*8]` — callback slots: {buf far, chan word, op word},
+/// 0x1e entries (UNLOCK 0x6e2c).
+pub const DG_CB_SLOTS: u16 = 0x7744;
+/// `[0x7834]` — 0x800-word kill mask; bit `(id & 0xf)` of word
+/// `id >> 4` frees the sound (UNLOCK 0x6f1c).
+pub const DG_KILL_MASK: u16 = 0x7834;
+/// `[0x8836]` — movie-snd start stamp dword (UNLOCK 0x7f1e).
+pub const DG_M_START: u16 = 0x8836;
+/// `[0x883a]` — wave position dword (getpos sample pair) (UNLOCK
+/// 0x7f22).
+pub const DG_M_POS: u16 = 0x883a;
+/// `[0x883e]` — sync system-time dword (UNLOCK 0x7f26).
+pub const DG_M_SYS: u16 = 0x883e;
+/// `[0x8842]` — last target dword (UNLOCK 0x7f2a).
+pub const DG_M_TARGET: u16 = 0x8842;
+/// `[0x8846]` — clock adjustment dword (UNLOCK 0x7f2e).
+pub const DG_M_ADJUST: u16 = 0x8846;
+/// `[0x8834]` — movie-snd armed word (2970/2890/28f5 sites, unemitted
+/// callers) (UNLOCK 0x7f1c).
+pub const DG_M_ARMED: u16 = 0x8834;
+
+// ── format / message strings (DGROUP; UNLOCK twin offsets) ──
+
+/// ` callback deleted: op = %d, chan = %d` (UNLOCK 0x1077) — 05d6 arm.
+pub const S_CB_DELETED_208B: u16 = 0x208b;
+/// same text (UNLOCK 0x1077) — 077e slot trace / re-registration arm.
+pub const S_CB_DELETED_20D7: u16 = 0x20d7;
+/// `qwaveAddCallback q[%d]: op = %d, chan = %d` (UNLOCK 0x10e9).
+pub const S_CB_ADD_20FD: u16 = 0x20fd;
+/// `MAXCALLBACKS Exceeded!` (UNLOCK 0x1114).
+pub const S_MAXCALLBACKS: u16 = 0x2128;
+/// `qwaveAddCallback` — fatal detail arg (UNLOCK 0x10e9).
+pub const S_QWAVEADDCALLBACK: u16 = 0x213f;
+/// `qwave Next Message` — RegisterWindowMessage name (UNLOCK 0x1194).
+pub const S_QWAVE_NEXT_MSG: u16 = 0x21a8;
+/// `qwaveNext p = %d` (UNLOCK 0x11b8).
+pub const S_QWAVENEXT: u16 = 0x21cc;
+/// `qwCLOSE: count = %d, gWaveOpen = %d, playing = %d, flags = %s`
+/// (UNLOCK 0x11c9).
+pub const S_QWCLOSE: u16 = 0x21dd;
+/// `qwavePlaying %d ` (UNLOCK 0x1207).
+pub const S_QWAVEPLAYING: u16 = 0x221b;
+/// `inCallBack` (UNLOCK 0x126c).
+pub const S_INCALLBACK: u16 = 0x2280;
+/// `CheckSndStatus` — fatal detail arg (UNLOCK 0x1218).
+pub const S_CHECKSNDSTATUS: u16 = 0x228b;
+/// `qwaveStop p = %d chan = %ld` (UNLOCK 0x12a0).
+pub const S_QWAVESTOP: u16 = 0x22b4;
+/// `qwaveMMOpen` (UNLOCK 0x12cb).
+pub const S_QWAVEMMOPEN: u16 = 0x22ef;
+/// `qwaveMMDone` (UNLOCK 0x137e).
+pub const S_QWAVEMMDONE: u16 = 0x2392;
+/// `qwDONE SKIPPED!!: h = %x, hdr = %lx, count = %d  %s` (UNLOCK
+/// 0x138a).
+pub const S_QWDONE_SKIPPED: u16 = 0x239e;
+/// `!IsBadWritePtr(thisSndBuff,sizeof(SndBuffRec))` (UNLOCK 0x13be).
+pub const S_ISBADWRITE: u16 = 0x23d2;
+/// `engine\soundsw.c` (UNLOCK 0x13ed).
+pub const S_SOUNDSW_C: u16 = 0x2401;
+/// `zz sps = %d, stereo = %d, size = %ld` (UNLOCK 0x14c9).
+pub const S_ZZ_SPS: u16 = 0x24dd;
+/// `getMacSND(%d,%d)` (UNLOCK 0x14ee).
+pub const S_GETMACSND: u16 = 0x2502;
+/// `freeWaveBlocks: ` (UNLOCK 0x1514).
+pub const S_FREEWAVEBLOCKS: u16 = 0x2553;
+/// `RotPrepBufs: %ld bytes` (UNLOCK 0x1550).
+pub const S_ROTPREPBUFS: u16 = 0x2564;
+/// `GetNextSNDBlock` (UNLOCK 0x15a2).
+pub const S_GETNEXTSNDBLOCK: u16 = 0x25b6;
+/// `Unable to allocate gNextSNDBlockBuffer` (UNLOCK 0x15b2).
+pub const S_NO_SNDBLOCK: u16 = 0x25c6;
+/// `GetNextWaveBuf: %ld bytes` (UNLOCK 0x16a7).
+pub const S_GETNEXTWAVEBUF: u16 = 0x26bb;
+/// `! IsBadHugeReadPtr (dataBuf2, dataLen)` (UNLOCK 0x1628).
+pub const S_ISBADHUGEREAD: u16 = 0x263c;
+/// `qwaveMMClose %d` (UNLOCK 0x1496).
+pub const S_QWAVEMMCLOSE: u16 = 0x24aa;
+/// `qwaveAddMacSND(%lx,%lx)` (UNLOCK 0x1895).
+pub const S_QWAVEADDMACSND: u16 = 0x28a9;
+/// `Unable to load sound %d,%d\r\n` (UNLOCK 0x190e).
+pub const S_UNABLE_TO_LOAD: u16 = 0x2922;
+/// `qwaveAddMacSND` (UNLOCK 0x1895).
+pub const S_QWAVEADDMACSND_2: u16 = 0x293f;
+/// `No spot list` (UNLOCK 0x195a).
+pub const S_NO_SPOT_LIST: u16 = 0x296e;
+/// `LoadSpotList.1` (UNLOCK 0x1967).
+pub const S_LOADSPOTLIST_1: u16 = 0x297b;
+/// `Couldn't find spot resource` (UNLOCK 0x1976).
+pub const S_NO_SPOT_RES: u16 = 0x298a;
+/// `LoadSpotList.2` (UNLOCK 0x1992).
+pub const S_LOADSPOTLIST_2: u16 = 0x29a6;
+/// `Memory error!` (UNLOCK 0x040a).
+pub const S_MEMORY_ERROR: u16 = 0x2af8;
+/// `DisposeSpotList.1` (UNLOCK 0x1ad2).
+pub const S_DISPOSESPOTLIST_1: u16 = 0x2b06;
+/// `DisposeSpotList.2` (UNLOCK 0x1b12).
+pub const S_DISPOSESPOTLIST_2: u16 = 0x2b26;
+
+// ── resource tags (1018:14d8 dword keys) ──
+
+/// `'snd '` — `FUN_1018_14d8` tag for sound records (asm 0x03b2
+/// `6668736e6420`).
+pub const TAG_SND: u32 = 0x2064_6e73;
+/// `'sps#'` — spot-list resource tag (10e8 asm 0x007e).
+pub const TAG_SPS: u32 = 0x2374_7073;
+/// `'spot'` — spot resource tag (10e8 asm 0x0143).
+pub const TAG_SPOT: u32 = 0x746f_7073;
+
+// ── header state bytes ──
+
+/// hdr byte 0x50 'P' — prepared/queued.
+pub const HDR_QUEUED: u8 = 0x50;
+/// hdr byte 0x44 'D' — done/free.
+pub const HDR_DONE: u8 = 0x44;
+/// hdr byte 0x70 'p' — rotating row armed.
+pub const HDR_ROTATING: u8 = 0x70;
+
+/// rate word threshold in the snd record: `> 0x2ee0` selects the
+/// 22k-vs-11k doubling in [`FUN_10e0_1ce8`] (asm 0x1d86).
+pub const RATE_SPLIT: u16 = 0x2ee0;
+/// playback rate dword pushed by 08ae/24d4/2970 (11 kHz family).
+pub const PLAY_RATE: u32 = 0x56ee;
+/// snd-record data size over which the record is marked resident
+/// (`| 0x20`, asm 0x15c7).
+pub const RESIDENT_LIMIT: u32 = 0x20000;
+/// waveOut device id passed to the open thunks (0xffff).
+pub const WAVE_MAPPER: u16 = -1i16 as u16;
+
+/// A callback queue slot (`[0x7744 + q*8]`, 8 bytes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct CbSlot {
+    /// +0/+2 — the buffered sound data far pointer.
+    pub buf: Far,
+    /// +4 — channel word.
+    pub chan: u16,
+    /// +6 — op word.
+    pub op: u16,
+}
+
+impl CbSlot {
+    pub const fn vacant(self) -> bool {
+        self.buf.off == 0 && self.buf.seg == 0
+    }
+}
+
+/// Header record field offsets within one 0x20 WAVEOUTHDR.
+pub mod hdr {
+    /// +0 — data far pointer (off word).
+    pub const DATA_OFF: u16 = 0x0;
+    /// +4 — length dword.
+    pub const LEN: u16 = 0x4;
+    /// +8 — scratch/aux dword (zeroed on queue).
+    pub const AUX: u16 = 0x8;
+    /// +0xc — channel word (movsx of the row index).
+    pub const CHAN: u16 = 0xc;
+    /// +0x10 — dword zeroed on queue.
+    pub const ZERO10: u16 = 0x10;
+    /// +0x14 — running byte cursor.
+    pub const CURSOR: u16 = 0x14;
+    /// +0x18 — dword copied from the record (+0x18) by the loader.
+    pub const TOTAL: u16 = 0x18;
+    /// +0x20 — claimed callback far pointer (written by 0x189's page
+    /// claimer; read by 02bd).
+    pub const CALLBACK: u16 = 0x20;
+    /// +0x24 — claim flag word (set by 0x189, cleared by 02bd).
+    pub const CLAIMED: u16 = 0x24;
+    /// +0x36 — op word stamped from the record on completion.
+    pub const OP: u16 = 0x36;
+    /// +0x38 — flag byte: bit 4 = drained mark, bit 5 = resident.
+    pub const FLAGS: u16 = 0x38;
+}
+
+/// Stream record (`SndRec`) field offsets touched by the ported bodies
+/// (the +N values are as the binary addresses them through `es:[bx+N]`).
+pub mod rec {
+    /// +0 — type word: 1 = digital snd, 2 = alternate, other = error.
+    pub const TYPE: u16 = 0x0;
+    /// +2 — high word of the record's own far pointer (copied to
+    /// result+0x12).
+    pub const SELF_HI: u16 = 0x2;
+    /// +4 — type-2 word (read into the dead local by 12f2's type-2 arm).
+    pub const W4: u16 = 0x4;
+    /// +8 — the resident data far pointer (type-1 flag-0xff arm) / the
+    /// alternate arm's dword.
+    pub const DATA8: u16 = 0x8;
+    /// +0xa — type-1 data-offset dword base (flag≠0xff) / type-2 base.
+    pub const DATA_A: u16 = 0xa;
+    /// +0x12 — type-2 bytes-total dword.
+    pub const T2_BYTES: u16 = 0x12;
+    /// +0x14 — type-1 data-offset dword (header base +0x54/0x2a).
+    pub const DATA14: u16 = 0x14;
+    /// +0x16 — type-2 rate dword (`sar 16`).
+    pub const T2_RATE: u16 = 0x16;
+    /// +0x18 — type-1 flag≠0xff bytes-total dword.
+    pub const T1B_BYTES: u16 = 0x18;
+    /// +0x1c — type-1 rate dword (`sar 16`, ÷1000×1000).
+    pub const T1_RATE: u16 = 0x1c;
+    /// +0x28 — type-1 format flag byte (0xff selects the resident arm).
+    pub const FMT_FLAG: u16 = 0x28;
+    /// +0x2a — type-1 extra dword (multiplier for the byte count).
+    pub const T1_EXTRA: u16 = 0x2a;
+    /// +0x2e — rate word stored into the result.
+    pub const RATE: u16 = 0x2e;
+    /// +0x30 — bytes-per-frame word (`/ 8` → bpf).
+    pub const BPF: u16 = 0x30;
+    /// +0x32 — sound id word (the kill-mask key).
+    pub const SND_ID: u16 = 0x32;
+    /// +0x34 — secondary id word.
+    pub const SND_ID2: u16 = 0x34;
+    /// +0x36 — op word (stamped into the header on completion).
+    pub const OP: u16 = 0x36;
+    /// +0x38 — flag byte (bit 4 = drained, bit 5 = resident).
+    pub const FLAGS: u16 = 0x38;
+    /// +0x44 — type-1 byte-size word (÷8 × extra).
+    pub const T1_SIZE: u16 = 0x44;
+}
+
+/// Result record field offsets written by [`FUN_10e0_12f2`].
+pub mod open {
+    /// +0x08 — the snd far pointer.
+    pub const SND: u16 = 0x8;
+    /// +0x0c — loaded-only lookup result far pointer.
+    pub const LOOKUP: u16 = 0xc;
+    /// +0x10 — data offset low word (snd+0 word + data_off low).
+    pub const DATA_LO: u16 = 0x10;
+    /// +0x12 — snd+2 word.
+    pub const DATA_HI: u16 = 0x12;
+    /// +0x14 — cursor dword.
+    pub const CURSOR: u16 = 0x14;
+    /// +0x18 — data offset dword.
+    pub const DATA: u16 = 0x18;
+    /// +0x1c — spare (0x24 source pair) — written by [`FUN_10e0_14ff`].
+    pub const SIZE24: u16 = 0x24;
+    /// +0x26 — size high word (written by [`FUN_10e0_14ff`]).
+    pub const SIZE26: u16 = 0x26;
+    /// +0x2e — rate word.
+    pub const RATE: u16 = 0x2e;
+    /// +0x30 — bytes-per-frame word.
+    pub const BPF: u16 = 0x30;
+    /// +0x32 — sound id word.
+    pub const SND_ID: u16 = 0x32;
+    /// +0x34 — secondary id word.
+    pub const SND_ID2: u16 = 0x34;
+    /// +0x36 — op word.
+    pub const OP: u16 = 0x36;
+    /// +0x38 — flag byte (bit 3 = `(si > 1)` stereo mark, bit 4/5 by
+    /// the callers).
+    pub const FLAGS: u16 = 0x38;
+}
+
+/// Spot-list array record (10e8; 0x15-byte allocs).
+pub mod spot {
+    /// +0 — the spot id word.
+    pub const ID: u16 = 0x0;
+    /// +2 — the spot resource far pointer.
+    pub const RES: u16 = 0x2;
+}
+
+/// DGROUP-resident state of the wave-sound subsystem. Field order
+/// follows the DGROUP offsets; every const above documents its address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dg {
+    /// `[0x0f74]` — word fed to `FUN_10a0_1745`.
+    pub f74: u16,
+    /// `[0x2016]` — registered "qwave Next Message" id.
+    pub wm_next: u16,
+    /// `[0x2018/0x1a]` — callback page chain head.
+    pub pending: Far,
+    /// `[0x201c]` — claimed-callback counter.
+    pub cb_claimed: u16,
+    /// `[0x2020]` — mac-sound active flag.
+    pub img_playing: u16,
+    /// `[0x2022]` — silent/movie mode gate.
+    pub silent: u16,
+    /// `[0x2024]` — waveOut device handle.
+    pub h_wave: u16,
+    /// `[0x2026]` — last wave error source line.
+    pub err_line: u16,
+    /// `[0x2028]` — playing flag.
+    pub playing: u16,
+    /// `[0x202a]` — bytes per wave block.
+    pub block_bytes: u16,
+    /// `[0x202b]` — per-channel '+'/'-' progress bytes (indexed 1..4;
+    /// index 0 unused).
+    pub chan_flags: [u8; 5],
+    /// `[0x2032/0x34]` — current rotation far buffer.
+    pub cur_buf: Far,
+    /// `[0x2036]` — rotation index.
+    pub cur_row: u16,
+    /// `[0x2038]` — queued snd-block counter.
+    pub snd_blocks: u16,
+    /// `[0x203a]` — in-flight header count.
+    pub done_count: i16,
+    /// `[0x203c/0x3e]` — the 0x4000 streaming scratch buffer.
+    pub scratch: Far,
+    /// `[0x2040]` — timeGetTime stamp.
+    pub last_tick: u32,
+    /// `[0x2044]` — re-entrancy byte.
+    pub in_callback: u8,
+    /// `[0x2046]` — dispatch-reentry flag.
+    pub reentry: u16,
+    /// `[0x2048]` — channel of the last decoded chunk.
+    pub cur_chan: u16,
+    /// `[0x204a]` — refill-defrost counter.
+    pub defrost: u16,
+    /// `[0x631a/0x631c]` — the loaded spot list.
+    pub spot_list: Far,
+    /// `[0x631e]` — spot-list state word.
+    pub spot_state: u16,
+    /// `[0x7582]` — active rotation row.
+    pub rows: u16,
+    /// `[0x7584/0x86]` — the accumulating mix buffer.
+    pub mix_buf: Far,
+    /// `[0x7588]` — mix bytes dword.
+    pub mix_bytes: u32,
+    /// `[0x757a..0x7584]` — the popped wave-queue slot: {buf far, bytes
+    /// dword} (written by 22f6's 5-word `rep movsw`, read by 24d4;
+    /// UNLOCK 0x6c62).
+    pub wave_queue: [u16; 5],
+    /// `[0x758c]` — rotation row copy.
+    pub row_copy: u16,
+    /// `[0x758e]` — device-opened flag.
+    pub wave_open: u16,
+    /// `[0x7590]` — cleared on write failure (unemitted path).
+    pub pad_7590: u16,
+    /// `[0x7592 + c*4 / 0x7594 + c*4]` — per-channel record list heads
+    /// (index 0 unused; c = 1..4).
+    pub chan_head: [Far; 5],
+    /// `[0x75a6 + c*2]` — per-channel volume words (c = 1..4; index 0
+    /// unused by live code).
+    pub chan_vol: [u16; 5],
+    /// `[0x75b0..0x75ec]` — per-(row, channel) op words, 6 rows × 5.
+    pub rot_ops: [u16; 0x3c],
+    /// `[0x75ec..0x7664]` — per-(row, channel) buffer far pairs, 6 rows
+    /// × 5 pairs.
+    pub rot_bufs: [u16; 0x3c],
+    // NOTE: the six 0x20-byte WAVEOUTHDRs at `[0x7664..0x7724]` are
+    // addressed both DS-direct (0b43's `[0x7674+h*0x20]` flags dword)
+    // and through far pointers built as `ds:0x7664+h*0x20` (24d4), so
+    // they live in the [`SndApi`] far memory under `dgroup(off)` keys —
+    // one source of truth. Only the state bytes `[0x7724]` and buffer
+    // pairs `[0x772c]` are DS-direct-only and stay here.
+    /// `[0x7724 + h]` — header state bytes.
+    pub hdr_state: [u8; 6],
+    /// `[0x772c + h*4 / 0x772e + h*4]` — per-header buffer far pairs.
+    pub hdr_bufs: [Far; 6],
+    /// `[0x7744 + q*8]` — the 0x1e callback slots.
+    pub cb_slots: [CbSlot; 0x1e],
+    /// `[0x7834..0x8f34]` — the kill-mask words.
+    pub kill_mask: [u16; 0x800],
+    /// `[0x8834]` — movie-snd armed word.
+    pub m_armed: u16,
+    /// `[0x8836]` — movie-snd start stamp.
+    pub m_start: u32,
+    /// `[0x883a]` — wave position dword.
+    pub m_pos: u32,
+    /// `[0x883e]` — sync system-time dword.
+    pub m_sys: u32,
+    /// `[0x8842]` — last target dword.
+    pub m_target: u32,
+    /// `[0x8846]` — clock adjustment dword.
+    pub m_adjust: u32,
+}
+
+impl Default for Dg {
+    fn default() -> Self {
+        Dg {
+            f74: 0,
+            wm_next: 0,
+            pending: Far::default(),
+            cb_claimed: 0,
+            img_playing: 0,
+            silent: 0,
+            h_wave: 0,
+            err_line: 0,
+            playing: 0,
+            block_bytes: 0,
+            chan_flags: [0; 5],
+            cur_buf: Far::default(),
+            cur_row: 0,
+            snd_blocks: 0,
+            done_count: 0,
+            scratch: Far::default(),
+            last_tick: 0,
+            in_callback: 0,
+            reentry: 0,
+            cur_chan: 0,
+            defrost: 0,
+            spot_list: Far::default(),
+            spot_state: 0,
+            rows: 0,
+            mix_buf: Far::default(),
+            mix_bytes: 0,
+            row_copy: 0,
+            wave_open: 0,
+            pad_7590: 0,
+            chan_head: [Far::default(); 5],
+            chan_vol: [0; 5],
+            rot_ops: [0; 0x3c],
+            rot_bufs: [0; 0x3c],
+            wave_queue: [0; 5],
+            hdr_state: [0; 6],
+            hdr_bufs: [Far::default(); 6],
+            cb_slots: [CbSlot::default(); 0x1e],
+            kill_mask: [0; 0x800],
+            m_armed: 0,
+            m_start: 0,
+            m_pos: 0,
+            m_sys: 0,
+            m_target: 0,
+            m_adjust: 0,
+        }
+    }
+}
+
+impl Dg {
+    /// `[0x7592 + c*4]` head pair.
+    pub fn chan_head(&self, c: u16) -> Far {
+        self.chan_head[c as usize]
+    }
+    pub fn set_chan_head(&mut self, c: u16, v: Far) {
+        self.chan_head[c as usize] = v;
+    }
+    /// `[0x75a6 + c*2]`.
+    pub fn chan_vol(&self, c: u16) -> u16 {
+        self.chan_vol[c as usize]
+    }
+    /// `[0x75b0 + row*0xa + c*2]`.
+    pub fn rot_op(&self, row: u16, c: u16) -> u16 {
+        self.rot_ops[(row as usize) * 5 + c as usize]
+    }
+    pub fn set_rot_op(&mut self, row: u16, c: u16, v: u16) {
+        self.rot_ops[(row as usize) * 5 + c as usize] = v;
+    }
+    /// `[0x75ec + row*0x14 + c*4]` far pair.
+    pub fn rot_buf(&self, row: u16, c: u16) -> Far {
+        let i = (row as usize) * 5 + c as usize;
+        Far {
+            off: self.rot_bufs[i * 2],
+            seg: self.rot_bufs[i * 2 + 1],
+        }
+    }
+    pub fn set_rot_buf(&mut self, row: u16, c: u16, v: Far) {
+        let i = (row as usize) * 5 + c as usize;
+        self.rot_bufs[i * 2] = v.off;
+        self.rot_bufs[i * 2 + 1] = v.seg;
+    }
+    /// byte at `[0x7724 + h]`.
+    pub fn hdr_state(&self, h: u16) -> u8 {
+        self.hdr_state[h as usize]
+    }
+    pub fn set_hdr_state(&mut self, h: u16, v: u8) {
+        self.hdr_state[h as usize] = v;
+    }
+    /// `[0x772c + h*4]` far pair.
+    pub fn hdr_buf(&self, h: u16) -> Far {
+        self.hdr_bufs[h as usize]
+    }
+    pub fn set_hdr_buf(&mut self, h: u16, v: Far) {
+        self.hdr_bufs[h as usize] = v;
+    }
+    /// The kill-mask word for sound id `id`.
+    pub fn kill_word(&self, id: u16) -> u16 {
+        self.kill_mask[(id >> 4) as usize]
+    }
+    pub fn set_kill_bit(&mut self, id: u16) {
+        self.kill_mask[(id >> 4) as usize] |= 1 << (id & 0xf);
+    }
+    pub fn clear_kill_bit(&mut self, id: u16) {
+        self.kill_mask[(id >> 4) as usize] &= !(1 << (id & 0xf));
+    }
+    pub fn kill_bit(&self, id: u16) -> bool {
+        self.kill_mask[(id >> 4) as usize] & (1 << (id & 0xf)) != 0
+    }
+}
+
+/// Far heap + engine services used by the ported bodies. Far-pointer
+/// arithmetic in the binary wraps the 16-bit offset ([`Far::disp`]);
+/// the far memory accessors here take full `Far` keys. One method per
+/// exact pushed-argument shape of each callee (asm cites per method).
+pub trait SndApi {
+    // ── far memory ──
+    fn ld8(&mut self, p: Far) -> u8;
+    fn ld16(&mut self, p: Far) -> u16;
+    fn ld32(&mut self, p: Far) -> u32;
+    fn st8(&mut self, p: Far, v: u8);
+    fn st16(&mut self, p: Far, v: u16);
+    fn st32(&mut self, p: Far, v: u32);
+
+    // ── far heap (1000/10a8/1120) ──
+    /// `FUN_1000_4598(size: word) -> dx:ax` (237f, asm 0x2395).
+    fn alloc_4598(&mut self, size: u16) -> Option<Far>;
+    /// `FUN_1000_45f7(ptr: far)` — free (237f, asm 0x242d et al).
+    fn free_45f7(&mut self, p: Far);
+    /// `FUN_10a8_03dd(size: dword) -> dx:ax` (04c6, asm 0x04e4).
+    fn alloc_a8_03dd(&mut self, size: u32) -> Option<Far>;
+    /// `FUN_10a8_054e(size: dword) -> dx:ax` (1bf9, asm 0x1c22).
+    fn alloc_a8_054e(&mut self, size: u32) -> Option<Far>;
+    /// `FUN_10a8_060b(size: dword) -> dx:ax` (14ff asm 0x1526; 10e8_0000
+    /// asm 0x0026; 10e8_0053 asm 0x00ea; 2108 asm 0x212d).
+    fn alloc_a8_060b(&mut self, size: u32) -> Option<Far>;
+    /// `FUN_10a8_0689(size: dword) -> dx:ax` (1a6a asm 0x1a89; 2108 asm
+    /// 0x212d.. — the scratch alloc at 0x2133).
+    fn alloc_a8_0689(&mut self, size: u32) -> Option<Far>;
+    /// `FUN_1120_0833(ptr: far)` — far free (asm 0x096f et al).
+    fn free_1120_0833(&mut self, p: Far);
+    /// `FUN_1120_0ddd(ptr: far)` — far free, aux chain arm (asm
+    /// 0x075a/0x191d/10e8 0x075a).
+    fn free_1120_0ddd(&mut self, p: Far);
+    /// `FUN_1120_0284() -> ax` — memory-error query (10e8_0715 asm
+    /// 0x0770).
+    fn memerr_1120_0284(&mut self) -> u16;
+
+    // ── CRT / engine helpers ──
+    /// `FUN_1000_1410(dst: far, val: word, len: word)` — far memset
+    /// (0e71, 1bd6, 2255; asm cites per site).
+    fn memset_1000_1410(&mut self, dst: Far, val: u16, len: u16);
+    /// `FUN_1018_14d8(tag: dword, id: word) -> dx:ax` — resource find
+    /// (03b8; 10e8 0x0084/0x0149).
+    fn find_res_1018_14d8(&mut self, tag: u32, id: u16) -> Option<Far>;
+    /// `FUN_1018_014f(size: word, ptr: far) -> ax` — IsBadWritePtr-like
+    /// probe (0f9b, asm 0x101e/0x103e).
+    fn isbadwrite_1018_014f(&mut self, size: u16, p: Far) -> u16;
+    /// `FUN_1018_015a(len: dword, ptr: far) -> ax` — IsBadHugeReadPtr
+    /// probe (2108, asm 0x21c5/0x21e7).
+    fn isbadhugeread_1018_015a(&mut self, len: u32, p: Far) -> u16;
+    /// `FUN_1018_015c(src: far, dst: far, len: dword)` — huge far copy
+    /// (1ce8 asm 0x2055; 2108 asm 0x2225).
+    fn copy_1018_015c(&mut self, src: Far, dst: Far, len: u32);
+    /// `FUN_1038_0035(cb: far, chan: word)` — invoke the registered
+    /// callback (0bd2, asm 0x0c87).
+    fn invoke_1038_0035(&mut self, cb: Far, chan: u16);
+    /// `FUN_1050_19ba(fmt: far, arg: far, w: word)` — fatal reporter
+    /// (077e asm 0x0806; 0bd2 asm 0x0ca9; 1bf9 asm 0x1c49; 10e8_0053 asm
+    /// 0x00a7/0x016c; 10e8_0715 asm 0x0787/0x07bd).
+    fn fatal_1050_19ba(&mut self, fmt: Far, arg: Far, w: u16);
+    /// `FUN_1050_1ada(ok: word, size: word, p: far, f1: far, f2: far,
+    /// line: word)` — assertion reporter, word-size shape (0f9b, asm
+    /// 0x104f; f1 = the expression text, f2 = the source file).
+    fn assert_1050_1ada_w(&mut self, ok: u16, size: u16, p: Far, f1: Far, f2: Far, line: u16);
+    /// `FUN_1050_1ada(ok: word, len: dword, p: far, f1: far, f2: far,
+    /// line: word)` — dword-size shape (2108, asm 0x21f8).
+    fn assert_1050_1ada_d(&mut self, ok: u16, len: u32, p: Far, f1: Far, f2: Far, line: u16);
+
+    // ── trace stubs (FUN_10e0_0000 / unemitted 0x15: bodies are
+    //    prologue+retf; the pushed words are the observable) ──
+    /// `FUN_10e0_0000(fmt: far)` (0f9b asm 0x0fb4; 0e8c asm 0x0eb6;
+    /// 19aa asm 0x1a5c).
+    fn trace_0000_1(&mut self, fmt: Far);
+    /// `FUN_10e0_0000(fmt: far, w: word)` (09be asm 0x09d7; 0a76 asm
+    /// 0x0ad0; 1157 asm 0x1185).
+    fn trace_0000_2(&mut self, fmt: Far, w: u16);
+    /// `FUN_10e0_0000(fmt: far, w, w)` (14ff asm 0x151a).
+    fn trace_0000_2b(&mut self, fmt: Far, a: u16, b: u16);
+    /// `FUN_10e0_0000(fmt: far, dword)` (1b30 asm 0x1b6e; 22f6 asm
+    /// 0x2371).
+    fn trace_0000_3(&mut self, fmt: Far, w: u32);
+    /// `FUN_10e0_0000(fmt: far, dword, w, w)` (12f2 asm 0x14e3).
+    fn trace_0000_4(&mut self, fmt: Far, a: u32, b: u16, c: u16);
+    /// `FUN_10e0_0000(fmt: far, dword, dword)` (2c76 asm 0x2c94).
+    fn trace_0000_5(&mut self, fmt: Far, a: u32, b: u32);
+    /// stub 0x15, shape (w, far, fmt: far, flag: dword) — 05d6 asm
+    /// 0x063d/0x06c7.
+    fn trace_0015_a(&mut self, a: u16, buf: Far, fmt: Far, flag: u32);
+    /// stub 0x15, shape (w, w, w, fmt: far, flag: dword) — 077e asm
+    /// 0x07bd.
+    fn trace_0015_b(&mut self, a: u16, b: u16, c: u16, fmt: Far, flag: u32);
+    /// stub 0x15, shape (far, w, w, w, fmt: far, flag: dword) — 09be
+    /// asm 0x0a4b.
+    fn trace_0015_c(&mut self, p: Far, a: u16, b: u16, c: u16, fmt: Far, flag: u32);
+    /// stub 0x15, shape (dword, w, fmt: far, flag: dword) — 0db1 asm
+    /// 0x0dd4.
+    fn trace_0015_d(&mut self, chan: u32, a: u16, fmt: Far, flag: u32);
+
+    // ── Windows multimedia thunks (seg 1020/1028) ──
+    /// waveOutOpen via 1020:0x0194, 8-word shape: (flags dword 1, inst
+    /// dword 0, cb dword 0, fmt far, dev word -1, &h far) — 237f asm
+    /// 0x0409-0x0423. Returns ax.
+    #[allow(clippy::too_many_arguments)]
+    fn waveout_open_a(&mut self, hout: Far, dev: u16, fmt: Far, flags: u32) -> u16;
+    /// waveOutOpen via 1020:0x0194, 6-word shape after 10a0:1241
+    /// (dev dword, 0 dword, 0x10000 dword) — 237f asm 0x2474-0x2488.
+    fn waveout_open_b(&mut self, dev: u32, cb: u32, flags: u32) -> u16;
+    /// waveOutClose via 1020:0x0195 (0814 asm 0x0889; 28f5 unemitted).
+    fn waveout_close(&mut self, h: u16);
+    /// waveOutPrepareHeader via 1020:0x0196 (h, hdr far, 0x20) — 24d4
+    /// asm 0x2573; 2970 unemitted.
+    fn waveout_prepare(&mut self, h: u16, hdr: Far, size: u16);
+    /// waveOutUnprepareHeader via 1020:0x0197 (h, hdr far, 0x20) —
+    /// 0814 asm 0x0867; 0ec3 asm 0x0f40; 0f9b asm 0x0fc4/0x10fc.
+    fn waveout_unprepare(&mut self, h: u16, hdr: Far, size: u16);
+    /// waveOutWrite via 1020:0x0198 (h, hdr far, 0x20) -> ax — 24d4 asm
+    /// 0x2586; 2970 unemitted.
+    fn waveout_write(&mut self, h: u16, hdr: Far, size: u16) -> u16;
+    /// waveOutReset via 1020:0x019b (h) — 0814 asm 0x0842.
+    fn waveout_reset(&mut self, h: u16);
+    /// waveOutGetPosition via 1020:0x019c (h, far, 8) — 2781 asm
+    /// 0x27ac.
+    fn waveout_getpos(&mut self, h: u16, t: Far, size: u16);
+    /// timeGetTime via 1020:0x025f -> dx:ax (0bd2 asm 0x0bf6; 0cc1 asm
+    /// 0x0cdf; 27fc asm 0x281f).
+    fn time_get_time(&mut self) -> u32;
+    /// PeekMessage via 1028:0x006d (msg far, hwnd, lo, hi, remove) ->
+    /// ax (0a76 asm 0x0ab4/0x0afb/0x0b1c).
+    fn peek_message(&mut self, msg: Far, hwnd: u16, lo: u16, hi: u16, remove: u16) -> u16;
+    /// PostMessage via 1028:0x006e (hwnd dword 0, w 0, msg, wp) — 2c76
+    /// asm 0x2d7c-0x2d86.
+    fn post_message(&mut self, hwnd: u32, w: u16, msg: u16, wp: u16);
+    /// TranslateMessage via 1028:0x0071 (msg far) (0a76 asm 0x0a96).
+    fn translate_message(&mut self, msg: Far);
+    /// DispatchMessage via 1028:0x0072 (msg far) (0a76 asm 0x0aa0).
+    fn dispatch_message(&mut self, msg: Far);
+    /// RegisterWindowMessage via 1028:0x0076 (name far) -> ax (08ae asm
+    /// 0x08c4).
+    fn register_window_message(&mut self, name: Far) -> u16;
+    /// wsprintf via 1028:0x01a4 (dst far, fmt far, w, w) — 2c76 asm
+    /// 0x2d97.
+    fn wsprintf(&mut self, dst: Far, fmt: Far, a: u16, b: u16);
+
+    // ── engine services (seg 10a0/10a8/10c0) ──
+    /// 10a0:0x1241, 5-word shape (fmt far, dev word -1, hout far) -> ax
+    /// (237f asm 0x0c63? — 0x246f).
+    fn wave_probe_a(&mut self, hdr: Far, dev: u16, hout: Far) -> u16;
+    /// 10a0:0x1241, 0-word shape -> ax (2c76 asm 0x2d77).
+    fn wave_probe_b(&mut self) -> u16;
+    /// `FUN_10a0_15b0() -> ax` — current source line (10e8_0053 asm
+    /// 0x0099/0x015e/0x0184).
+    fn engine_line_10a0_15b0(&mut self) -> u16;
+    /// `FUN_10a0_1745(w: word)` (10e8_0053 asm 0x0067).
+    fn update_10a0_1745(&mut self, w: u16);
+    /// `FUN_10a0_1a1e(snd: far) -> dx:ax` — data size (14ff asm
+    /// 0x15a9).
+    fn snd_size_10a0_1a1e(&mut self, snd: Far) -> u32;
+    /// `FUN_10a0_1c3d(stream: far, dword: pos, scratch: far, len:
+    /// dword)` — stream read (1bf9 asm 0x1c80; 04c6 asm 0x0512 4-arg
+    /// shape is the callee's own; here the 1bf9 8-word shape).
+    fn stream_read_10a0_1c3d(&mut self, stream: Far, pos: u32, scratch: Far, len: u32);
+    /// `FUN_10c0_142d(res: far)` — pin/read (10e8_0053 asm 0x017c).
+    fn pin_10c0_142d(&mut self, res: Far);
+    /// `FUN_10c0_1450(res: far)` — release (0053 asm 0x0083; 0576; 14ff
+    /// asm 0x1627/0x1668; 1859 asm 0x18ff/0x198c).
+    fn release_10c0_1450(&mut self, res: Far);
+    /// `FUN_10c0_1473(on: word)` — set prot (03d3 asm 0x03e5/0x0401).
+    fn set_prot_10c0_1473(&mut self, on: u16);
+    /// `FUN_10a8_06fa(res: far)` — lock (10e8_0053 asm 0x00b8).
+    fn lock_10a8_06fa(&mut self, res: Far);
+    /// `FUN_10a8_0fff(w: word)` (10e8_0053 asm 0x018a).
+    fn sub_10a8_0fff(&mut self, w: u16);
+    /// `FUN_10c8_0000(p: far, v: dword)` — stream half-rate hook
+    /// (1bf9 asm 0x1ca9).
+    fn sub_10c8_0000(&mut self, p: Far, v: u32);
+    /// `FUN_10c8_022d(rec: far, flag: word, w: word)` — snd-rec type
+    /// fixup (04c6 asm 0x0536).
+    fn fixup_10c8_022d(&mut self, rec: Far, flag: u16, w: u16);
+    /// `FUN_10a0_1c3d` shape B: (a: word, b: word, pos: dword 0, p:
+    /// far, size: dword 0x54) (04c6 asm 0x0512).
+    fn stream_read_10a0_1c3d_b(&mut self, a: u16, b: u16, pos: u32, p: Far, size: u32);
+
+    // ── host-owned stack scratch (binary: ss:[bp-x] locals) ──
+    /// The message buffer the pump hands to PeekMessage/Translate/
+    /// Dispatch (binary: 0a76's ss:[bp-0x14]).
+    fn pump_msg(&mut self) -> Far;
+    /// The string buffer wsprintf formats into (binary: 2c76's
+    /// ss:[bp-0x5a]).
+    fn scratch_str(&mut self) -> Far;
+    /// The 8-byte MMTIME buffer waveOutGetPosition fills (binary:
+    /// 2781's ss:[bp-0xa]).
+    fn pos_buf(&mut self) -> Far;
+}
+
+/// The 8-bit-mono upscale law shared by [`FUN_10e0_1ce8`]'s two arms:
+/// `(byte - 0x80) << 7` (asm `mov ah,0; add ax,0xff80; shl ax,7`,
+/// 0x1e7d-0x1e80 / 0x1ffe-0x2003).
+#[inline]
+pub fn upscale8(b: u8) -> u16 {
+    (((b as u16) & 0xff).wrapping_sub(0x80)) << 7
+}
+
+/// The odd-tap smoothing law of the 22k arms: for `wpos = 1,3,5…` while
+/// `wpos < words - 2`, `out[wpos] = (i16(out[wpos-1]) + i16(out[wpos+1]))
+/// / 2` (asm 0x1f0d-0x1f97), then `out[wpos] = out[wpos-1]` (asm
+/// 0x1f9b-0x1fd5). Operates in place over the caller's word slice.
+pub fn smooth_odd(out: &mut [u16], words: usize) {
+    let mut wpos: usize = 1;
+    while (wpos as i64) < words as i64 - 2 {
+        let prev = out[wpos - 1] as i16 as i32;
+        let next = out[wpos + 1] as i16 as i32;
+        out[wpos] = ((prev + next) / 2) as i16 as u16;
+        wpos += 2;
+    }
+    if words > 0 {
+        let last = wpos.saturating_sub(1);
+        let v = out[last];
+        out[wpos.min(words - 1)] = v;
+    }
+}
+
+/// 16-bit offset add with the segment kept (the binary's `add ax,dx`
+/// on far offsets).
+#[inline]
+fn far_add(p: Far, d: u16) -> Far {
+    p.disp(d)
+}
+
+/// Pack a `Far` as the little-endian dword the binary moves around
+/// (`off | seg << 16`).
+#[inline]
+pub fn far_pack(p: Far) -> u32 {
+    p.off as u32 | ((p.seg as u32) << 16)
+}
+
+/// Unpack [`far_pack`].
+#[inline]
+pub fn far_unpack(v: u32) -> Far {
+    Far {
+        off: v as u16,
+        seg: (v >> 16) as u16,
+    }
+}
+
+/// The NIL far pointer (packed 0).
+pub const NIL: Far = Far { off: 0, seg: 0 };
+
+// ── FUN_10e0_002a @ 10e0:002a (hh16_raw.c:28331-28348 | unlock_raw.c
+//    :28135-28152 | asm 29:0x002a-0x0052) ──
+/// Zero the 0x800 kill-mask words at `[0x7834]` (asm 0x003b-0x004d).
+pub fn FUN_10e0_002a(st: &mut Dg) {
+    for w in st.kill_mask.iter_mut() {
+        *w = 0;
+    }
+}
+
+// ── FUN_10e0_0053 @ 10e0:0053 (:28350-28368 | :28154-28172 |
+//    29:0x0053-0x0091) ──
+/// Fetch snd `id` and release it if found (asm 0x005d-0x008b).
+pub fn FUN_10e0_0053<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    let r = FUN_10e0_03d3(st, api, id);
+    if far_pack(r) != 0 {
+        api.release_10c0_1450(r);
+    }
+}
+
+// ── FUN_10e0_039d @ 10e0:039d (:28435-28449 | :28239-28253 |
+//    29:0x039d-0x03d2) ──
+/// `FUN_1018_14d8('snd ', id)` — find a sound record (asm 0x03af-0x03bd).
+pub fn FUN_10e0_039d<A: SndApi>(api: &mut A, id: u16) -> Far {
+    api.find_res_1018_14d8(TAG_SND, id).unwrap_or(NIL)
+}
+
+// ── FUN_10e0_03d3 @ 10e0:03d3 (:28451-28465 | :28255-28270 |
+//    29:0x03d3-0x0415) ──
+/// Fetch with the resource cache un/latched around it (asm
+/// 0x03e5-0x0406: `FUN_10c0_1473(0); …039d; FUN_10c0_1473(1)`).
+pub fn FUN_10e0_03d3<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
+    api.set_prot_10c0_1473(0);
+    let r = FUN_10e0_039d(api, id);
+    api.set_prot_10c0_1473(1);
+    let _ = st;
+    r
+}
+
+// ── FUN_10e0_0468 @ 10e0:0468 (:28468-28488 | :28272-28292 |
+//    29:0x0468-0x04c5) ──
+/// Fetch snd `b` and hand it back only when its type word is 1 or 2
+/// (loaded) — asm 0x047a-0x04bf; the `a` word is dead.
+pub fn FUN_10e0_0468<A: SndApi>(api: &mut A, a: u16, b: u16) -> Far {
+    let _ = a;
+    let snd = FUN_10e0_039d(api, b);
+    if far_pack(snd) == 0 {
+        return snd;
+    }
+    let r = far_unpack(api.ld32(snd));
+    let t = api.ld16(r);
+    if t == 1 || t == 2 {
+        snd
+    } else {
+        NIL
+    }
+}
+
+// ── FUN_10e0_04c6 @ 10e0:04c6 (:28490-28566 | :28294-28370 |
+//    29:0x04c6-0x0575) ──
+/// Allocate a 0x54-byte result record, ask the loader for `a`/`b`,
+/// fixup its type, and keep it only when types 1/2 (asm 0x04d8-0x056f).
+pub fn FUN_10e0_04c6<A: SndApi>(api: &mut A, a: u16, b: u16) -> Far {
+    let rec = api.alloc_a8_03dd(0x54).unwrap_or(NIL);
+    if far_pack(rec) == 0 {
+        return NIL;
+    }
+    let inner = api.ld32(rec);
+    api.stream_read_10a0_1c3d_b(a, b, 0, far_unpack(inner), 0x54);
+    if far_pack(rec) != 0 {
+        let r = far_unpack(api.ld32(rec));
+        api.fixup_10c8_022d(rec, 1, 0);
+        let t = api.ld16(r);
+        if t == 1 || t == 2 {
+            return rec;
+        }
+        api.free_1120_0833(rec);
+        return NIL;
+    }
+    rec
+}
+
+// ── FUN_10e0_05d6 @ 10e0:05d6 (:28568-28610 | :28372-28414 |
+//    29:0x05d6-0x077d) ──
+/// Reset the rotation tables: `chan == 0` sweeps all rows × channels
+/// 1..4, else the single channel across all rows; then the callback
+/// slots matching `chan` (asm 0x05e9-0x0776; the decomp dropped the
+/// 0x15 traces at 0x063d/0x06c7/0x0745).
+pub fn FUN_10e0_05d6<A: SndApi>(st: &mut Dg, api: &mut A, chan: u16) {
+    if chan == 0 {
+        for row in 0..6u16 {
+            for c in 1..=4u16 {
+                let buf = st.rot_buf(row, c);
+                if far_pack(buf) != 0 {
+                    let op = st.rot_op(row, c);
+                    api.trace_0015_a(op, buf, dgroup(S_CB_DELETED_208B), 2);
+                }
+                st.set_rot_op(row, c, 0);
+                st.set_rot_buf(row, c, NIL);
+            }
+        }
+    } else {
+        for row in 0..6u16 {
+            let buf = st.rot_buf(row, chan);
+            if far_pack(buf) != 0 {
+                let op = st.rot_op(row, chan);
+                api.trace_0015_a(op, buf, dgroup(S_CB_DELETED_208B), 2);
+            }
+            st.set_rot_op(row, chan, 0);
+            st.set_rot_buf(row, chan, NIL);
+        }
+    }
+    for q in 0..0x1eusize {
+        if chan == 0 || st.cb_slots[q].chan == chan {
+            let slot = st.cb_slots[q];
+            if !slot.vacant() {
+                api.trace_0015_b(slot.op, slot.buf.seg, slot.buf.off, dgroup(S_CB_DELETED_20D7), 2);
+            }
+            st.cb_slots[q] = CbSlot::default();
+        }
+    }
+}
+
+// ── FUN_10e0_077e @ 10e0:077e (:28612-28638 | :28416-28442 |
+//    29:0x077e-0x0813) ──
+/// Register (buf, chan, op) in the first vacant `[0x7744]` slot; the
+/// table-full path fatals (asm 0x0791-0x080d).
+pub fn FUN_10e0_077e<A: SndApi>(st: &mut Dg, api: &mut A, op: u16, buf: Far, chan: u16) {
+    if far_pack(buf) != 0 {
+        for q in 0..0x1eusize {
+            if st.cb_slots[q].vacant() {
+                api.trace_0015_b(op, chan, q as u16, dgroup(S_CB_ADD_20FD), 2);
+                st.cb_slots[q] = CbSlot {
+                    buf,
+                    chan,
+                    op,
+                };
+                return;
+            }
+        }
+        api.fatal_1050_19ba(dgroup(S_MAXCALLBACKS), dgroup(S_QWAVEADDCALLBACK), 0x1e);
+    }
+}
+
+// ── FUN_10e0_0814 @ 10e0:0814 (:28640-28669 | :28444-28474 |
+//    29:0x0814-0x08ad) ──
+/// waveOut shutdown: reset, unprepare every 'P' header, close, and
+/// clear the device scalars (asm 0x083b-0x08a5; the 0x829 trace is
+/// unreachable).
+pub fn FUN_10e0_0814<A: SndApi>(st: &mut Dg, api: &mut A) {
+    if st.h_wave != 0 {
+        api.waveout_reset(st.h_wave);
+        for h in 0..6u16 {
+            if st.hdr_state(h) == HDR_QUEUED {
+                api.waveout_unprepare(st.h_wave, dgroup(DG_HDRS + h * 0x20), 0x20);
+                st.set_hdr_state(h, HDR_DONE);
+            }
+        }
+        api.waveout_close(st.h_wave);
+    }
+    st.done_count = 0;
+    st.h_wave = 0;
+    st.wave_open = 0;
+    st.playing = 0;
+}
+
+// ── FUN_10e0_08ae @ 10e0:08ae (:28671-28704 | :28476-28509 |
+//    29:0x08ae-0x0937) ──
+/// Wave init: clear masks, register the message, zero the channel
+/// tables and headers, reset the rotation, probe-open the device
+/// (asm 0x08bf-0x0937).
+pub fn FUN_10e0_08ae<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    FUN_10e0_002a(st);
+    let wm = api.register_window_message(dgroup(S_QWAVE_NEXT_MSG));
+    st.wm_next = wm;
+    for c in 0..=4usize {
+        st.chan_head[c] = NIL;
+        st.chan_vol[c] = 0;
+    }
+    for h in 0..6u16 {
+        st.set_hdr_state(h, HDR_DONE);
+    }
+    st.done_count = 0;
+    FUN_10e0_05d6(st, api, 0);
+    let ok = FUN_10e0_237f(st, api, PLAY_RATE, 0x10, 1);
+    if ok == 0 {
+        return 0;
+    }
+    st.wm_next
+}
+
+// ── FUN_10e0_0938 @ 10e0:0938 (:28706-28734 | :28511-28539 |
+//    29:0x0938-0x09bd) ──
+/// Teardown: reset tables, shutdown the device, free the scratch and
+/// per-header buffers (asm 0x094a-0x09b9).
+pub fn FUN_10e0_0938<A: SndApi>(st: &mut Dg, api: &mut A) {
+    FUN_10e0_05d6(st, api, 0);
+    st.done_count = 0;
+    FUN_10e0_0814(st, api);
+    if far_pack(st.scratch) != 0 {
+        api.free_1120_0833(st.scratch);
+    }
+    st.scratch = NIL;
+    if far_pack(st.cur_buf) != 0 {
+        for h in 0..6u16 {
+            let b = st.hdr_buf(h);
+            api.free_1120_0833(b);
+            st.set_hdr_buf(h, NIL);
+        }
+    }
+}
+
+// ── FUN_10e0_09be @ 10e0:09be (:28736-28774 | :28541-28579 |
+//    29:0x09be-0x0a5d) ──
+/// Fill driver: keep `22f6`+`24d4`+`22dd` cycling until four headers
+/// are in flight; idle+empty closes the device (asm 0x09cf-0x0a5a).
+pub fn FUN_10e0_09be<A: SndApi>(st: &mut Dg, api: &mut A) {
+    api.trace_0000_2(dgroup(S_QWAVENEXT), st.playing);
+    if st.done_count < 4 {
+        if FUN_10e0_22f6(st, api) == 0 {
+            if st.done_count == 0 {
+                api.trace_0015_c(
+                    dgroup(DG_HDR_STATE),
+                    st.playing,
+                    st.wave_open,
+                    st.done_count as u16,
+                    dgroup(S_QWCLOSE),
+                    4,
+                );
+                FUN_10e0_0814(st, api);
+            }
+        } else {
+            if FUN_10e0_24d4(st, api) == 0 {
+                return;
+            }
+            FUN_10e0_22dd(st, api);
+            while st.done_count < 4 && FUN_10e0_22f6(st, api) != 0 {
+                if FUN_10e0_24d4(st, api) == 0 {
+                    return;
+                }
+                FUN_10e0_22dd(st, api);
+            }
+        }
+    }
+    FUN_10e0_19aa(st, api);
+}
+
+// ── FUN_10e0_0a76 @ 10e0:0a76 (:28776-28859 | :28581-28664 |
+//    29:0x0a76-0x0b42) ──
+/// Message pump: drain the 0x3bb..0x3bd range, then (unsilent) the
+/// registered `qwave Next Message`; returns the mode word (asm
+/// 0x0a88-0x0b42).
+pub fn FUN_10e0_0a76<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    if st.silent == 0 {
+        api.trace_0000_2(dgroup(S_QWAVEPLAYING), st.playing);
+        let msg = api.pump_msg();
+        loop {
+            if api.peek_message(msg, 0, 0x3bb, 0x3bd, 1) == 0 {
+                break;
+            }
+            api.translate_message(msg);
+            api.dispatch_message(msg);
+        }
+        if st.wm_next != 0 {
+            if api.peek_message(msg, 0, st.wm_next, st.wm_next, 1) != 0 {
+                api.translate_message(msg);
+                api.dispatch_message(msg);
+            }
+        }
+        st.playing
+    } else {
+        let msg = api.pump_msg();
+        loop {
+            if api.peek_message(msg, 0, 0x3bb, 0x3bd, 1) == 0 {
+                break;
+            }
+            api.translate_message(msg);
+            api.dispatch_message(msg);
+        }
+        st.silent
+    }
+}
+
+// ── FUN_10e0_0b43 @ 10e0:0b43 (:28861-28890 | :28666-28695 |
+//    29:0x0b43-0x0bb4) ──
+/// Retire finished headers: rows above `[0x7582]`, then 0..=`[0x7582]`
+/// (asm 0x0b55-0x0bb0; flags dword = `[0x7674 + h*0x20]`, far memory).
+pub fn FUN_10e0_0b43<A: SndApi>(st: &mut Dg, api: &mut A) {
+    let rows = st.rows;
+    let mut h = rows + 1;
+    while h < 6 {
+        let queued = st.hdr_state(h) == HDR_QUEUED;
+        let done = api.ld32(dgroup(DG_HDR_FLAGS + h * 0x20)) & 1 != 0;
+        if queued && done {
+            FUN_10e0_0ec3(st, api, h);
+        }
+        h += 1;
+    }
+    let mut h = 0u16;
+    while h <= rows {
+        let queued = st.hdr_state(h) == HDR_QUEUED;
+        let done = api.ld32(dgroup(DG_HDR_FLAGS + h * 0x20)) & 1 != 0;
+        if queued && done {
+            FUN_10e0_0ec3(st, api, h);
+        }
+        h += 1;
+    }
+}
+
+// ── FUN_10e0_0bb5 @ 10e0:0bb5 (:28892-28906 | :28697-28711 |
+//    29:0x0bb5-0x0bd1) ──
+/// Double finished-header sweep (asm 0x0bc6-0x0bcb).
+pub fn FUN_10e0_0bb5<A: SndApi>(st: &mut Dg, api: &mut A) {
+    FUN_10e0_0b43(st, api);
+    FUN_10e0_0b43(st, api);
+}
+
+// ── FUN_10e0_0bd2 @ 10e0:0bd2 (:28908-28952 | :28713-28757 |
+//    29:0x0bd2-0x0cc0) ──
+/// Callback dispatch tick: pump once per entry, then fire every queued
+/// callback through `FUN_1038_0035` (asm 0x0be6-0x0cbf; the stamp store
+/// at 0x0c26 and the `inCallBack` fatal at 0x0ca9 are decomp-dropped).
+pub fn FUN_10e0_0bd2<A: SndApi>(st: &mut Dg, api: &mut A) {
+    if st.in_callback == 0 {
+        st.in_callback = 1;
+        let now = api.time_get_time();
+        FUN_10e0_0a76(st, api);
+        if st.silent == 0 {
+            let _delta = now.wrapping_sub(st.last_tick);
+            st.last_tick = now;
+            FUN_10e0_0bb5(st, api);
+            if st.reentry == 0 {
+                for q in 0..0x1eusize {
+                    let buf = st.cb_slots[q].buf;
+                    if far_pack(buf) != 0 {
+                        let chan = st.cb_slots[q].chan;
+                        st.cb_slots[q].buf = NIL;
+                        st.cb_slots[q].chan = 0;
+                        st.reentry = 1;
+                        api.invoke_1038_0035(buf, chan);
+                        st.reentry = 0;
+                    }
+                }
+            } else {
+                api.fatal_1050_19ba(dgroup(S_INCALLBACK), dgroup(S_CHECKSNDSTATUS), 0x1e);
+            }
+        }
+        st.in_callback = 0;
+    }
+}
+
+// ── FUN_10e0_0cc1 @ 10e0:0cc1 (:28954-28986 | :28759-28791 |
+//    29:0x0cc1-0x0d2e) ──
+/// Throttled pump: run [`FUN_10e0_0a76`] when >100 ticks (signed)
+/// elapsed or the delta went negative (asm 0x0cd3-0x0d23).
+pub fn FUN_10e0_0cc1<A: SndApi>(st: &mut Dg, api: &mut A) {
+    if st.in_callback == 0 {
+        st.in_callback = 1;
+        let now = api.time_get_time();
+        let delta = now.wrapping_sub(st.last_tick) as i32;
+        if delta > 100 || delta < 0 {
+            FUN_10e0_0a76(st, api);
+            if st.silent == 0 {
+                FUN_10e0_0bb5(st, api);
+            }
+            st.last_tick = now;
+        }
+        st.in_callback = 0;
+    }
+}
+
+// ── FUN_10e0_0d68 @ 10e0:0d68 (:28988-29008 | :28793-28813 |
+//    29:0x0d68-0x0db0) ──
+/// Mark every record on channel `c`'s list drained (`+0x38 |= 0x10`)
+/// (asm 0x0d7a-0x0da8).
+pub fn FUN_10e0_0d68<A: SndApi>(st: &mut Dg, api: &mut A, c: u16) {
+    let mut p = st.chan_head(c);
+    while far_pack(p) != 0 {
+        let f = api.ld8(far_add(p, hdr::FLAGS));
+        api.st8(far_add(p, hdr::FLAGS), f | 0x10);
+        p = far_unpack(api.ld32(p));
+    }
+}
+
+// ── FUN_10e0_0db1 @ 10e0:0db1 (:29010-29030 | :28815-28836 |
+//    29:0x0db1-0x0e16) ──
+/// Stop one channel (or all four) and sweep (asm 0x0dda-0x0e10; the
+/// decomp dropped the 0x15 trace at 0x0dd4).
+pub fn FUN_10e0_0db1<A: SndApi>(st: &mut Dg, api: &mut A, chan: u32) {
+    if chan != 0 {
+        api.trace_0015_d(chan, st.playing, dgroup(S_QWAVESTOP), 0x10);
+        FUN_10e0_0d68(st, api, chan as u16);
+    } else {
+        for c in 1..=4u16 {
+            FUN_10e0_0d68(st, api, c);
+        }
+    }
+    FUN_10e0_19aa(st, api);
+}
+
+// ── FUN_10e0_0e8c @ 10e0:0e8c (:29033-29046 | :28838-28851 |
+//    29:0x0e8c-0x0ec2) ──
+/// MMOpen trace stub; always 1 (asm 0x0eb1-0x0ebc).
+pub fn FUN_10e0_0e8c<A: SndApi>(api: &mut A) -> u16 {
+    api.trace_0000_1(dgroup(S_QWAVEMMOPEN));
+    1
+}
+
+// ── FUN_10e0_0ec3 @ 10e0:0ec3 (:29048-29091 | :28853-28897 |
+//    29:0x0ec3-0x0f9a) ──
+/// Retire header `h`: re-register its per-row buffers as callbacks,
+/// unprepare, mark 'D', and keep the pump fed (asm 0x0ed7-0x0f99).
+pub fn FUN_10e0_0ec3<A: SndApi>(st: &mut Dg, api: &mut A, h: u16) -> u16 {
+    let hdr = dgroup(DG_HDRS + h * 0x20);
+    for c in 1..=4u16 {
+        let buf = st.rot_buf(h, c);
+        if far_pack(buf) != 0 {
+            let op = st.rot_op(h, c);
+            FUN_10e0_077e(st, api, c, buf, op);
+        }
+    }
+    if st.h_wave != 0 {
+        api.waveout_unprepare(st.h_wave, hdr, 0x20);
+    }
+    st.set_hdr_state(h, HDR_DONE);
+    st.done_count -= 1;
+    if st.done_count == 0 {
+        st.playing = 0;
+    }
+    FUN_10e0_09be(st, api);
+    1
+}
+
+// ── FUN_10e0_0f9b @ 10e0:0f9b (:29094-29143 | :28899-28949 |
+//    29:0x0f9b-0x1156) ──
+/// MMDone: walk the snd-buffer chain marking records done, then
+/// unprepare the header (asm 0x0fae-0x10a2; the 0x10ab block is
+/// unreachable and the 0x0fcb trace dead).
+pub fn FUN_10e0_0f9b<A: SndApi>(st: &mut Dg, api: &mut A, wdev: u16, hdr: Far) -> u16 {
+    api.trace_0000_1(dgroup(S_QWAVEMMDONE));
+    if wdev != 0 && wdev != st.h_wave {
+        return 1;
+    }
+    if st.silent != 0 {
+        let mut rec = far_unpack(api.ld32(far_add(hdr, 0xc)));
+        let bad = api.isbadwrite_1018_014f(0x11, rec);
+        let mut ok: u16 = 0;
+        if bad == 0 {
+            ok = 1;
+        } else {
+            let bad2 = api.isbadwrite_1018_014f(0x11, rec);
+            ok = (bad2 == 0) as u16;
+            api.assert_1050_1ada_w(ok, 0x11, rec, dgroup(S_ISBADWRITE), dgroup(S_SOUNDSW_C), 0x57a);
+        }
+        if ok != 0 {
+            api.st16(rec, 1);
+            st.snd_blocks -= 1;
+            loop {
+                let next = far_unpack(api.ld32(far_add(rec, 0xc)));
+                if far_pack(next) == 0 {
+                    break;
+                }
+                rec = next;
+                if api.ld16(rec) == 0 {
+                    st.snd_blocks -= 1;
+                }
+                api.st16(rec, 1);
+            }
+            FUN_10e0_02bd(st, api, hdr);
+        }
+    }
+    1
+}
+
+// ── FUN_10e0_02bd @ 10e0:02bd (:28408-28433 | :28212-28237 |
+//    29:0x02bd-0x030f) ──
+/// Header retire bookkeeping: unprepare through the device, bump the
+/// claimed counter, free the header's callback page slot (asm
+/// 0x02cf-0x0309).
+pub fn FUN_10e0_02bd<A: SndApi>(st: &mut Dg, api: &mut A, hdr: Far) {
+    let cb = far_unpack(api.ld32(far_add(hdr, hdr::CALLBACK)));
+    api.waveout_unprepare(st.h_wave, hdr, 0x20);
+    st.cb_claimed = st.cb_claimed.wrapping_sub(1);
+    let n = api.ld16(cb);
+    api.st16(far_add(cb, 8), n.wrapping_add(1));
+    api.st16(far_add(hdr, hdr::CLAIMED), 0);
+}
+
+// ── FUN_10e0_1157 @ 10e0:1157 (:29146-29159 | :28951-28964 |
+//    29:0x1157-0x1191) ──
+/// MMClose trace stub; always 1 (asm 0x117c-0x118b; the 0x116a trace
+/// is unreachable).
+pub fn FUN_10e0_1157<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    api.trace_0000_2(dgroup(S_QWAVEMMCLOSE), st.playing);
+    1
+}
+
+// ── FUN_10e0_11db @ 10e0:11db (:29161-29183 | :28966-28988 |
+//    29:0x11db-0x1214) ──
+/// First channel 1..4 with an empty record list, else 0 (asm
+/// 0x11ec-0x120f).
+pub fn FUN_10e0_11db(st: &Dg) -> u16 {
+    for c in 1..=4u16 {
+        if far_pack(st.chan_head(c)) == 0 {
+            return c;
+        }
+    }
+    0
+}
+
+// ── FUN_10e0_123d @ 10e0:123d (:29185-29213 | :28990-29018 |
+//    29:0x123d-0x12f1) ──
+/// Signed mix: `dst[i] += src[i]` with clamping to i16 (asm
+/// 0x1250-0x12e6).
+pub fn FUN_10e0_123d<A: SndApi>(api: &mut A, dst: Far, src: Far, count: u32) {
+    let mut i: u32 = 0;
+    while (i as i64) < count as i64 {
+        let a = api.ld16(far_add(dst, (i * 2) as u16)) as i16 as i32;
+        let b = api.ld16(far_add(src, (i * 2) as u16)) as i16 as i32;
+        let mut s = a.wrapping_add(b);
+        if s > 0x7fff {
+            s = 0x7fff;
+        } else if s < -0x8000 {
+            s = -0x8000;
+        }
+        api.st16(far_add(dst, (i * 2) as u16), s as u16);
+        i += 1;
+    }
+}
+
+// ── FUN_10e0_12f2 @ 10e0:12f2 (:29215-29284 | :29020-29090 |
+//    29:0x12f2-0x14fe) ──
+/// Open a loaded snd into `res`: resolve the data offset/rate/byte
+/// count per the three record shapes (asm 0x1304-0x14f4; the decomp's
+/// +0x28 data-offset render is a Ghidra conflation — see the header).
+pub fn FUN_10e0_12f2<A: SndApi>(st: &mut Dg, api: &mut A, snd: Far, res: Far) -> u16 {
+    let _ = st;
+    let t = api.ld16(snd);
+    let (data_off, rate, bytes, size_w, si): (u32, u16, u32, u16, u16);
+    if t == 1 {
+        si = 1;
+        if api.ld8(far_add(snd, rec::FMT_FLAG)) == 0xff {
+            data_off = (api.ld32(far_add(snd, rec::DATA14)) as u32).wrapping_add(0x54);
+            let r = ((api.ld32(far_add(snd, rec::T1_RATE)) >> 16) & 0xffff) as u32;
+            rate = ((r / 1000) * 1000) as u16;
+            let sz = api.ld16(far_add(snd, rec::T1_SIZE)) as i16 as i32;
+            bytes = ((sz / 8) as i32).wrapping_mul(api.ld32(far_add(snd, rec::T1_EXTRA)) as i32) as u32;
+            size_w = api.ld16(far_add(snd, rec::T1_SIZE));
+        } else {
+            data_off = (api.ld32(far_add(snd, rec::DATA14)) as u32).wrapping_add(0x2a);
+            let r = ((api.ld32(far_add(snd, rec::T1_RATE)) >> 16) & 0xffff) as u32;
+            rate = ((r / 1000) * 1000) as u16;
+            bytes = api.ld32(far_add(snd, rec::T1B_BYTES));
+            size_w = 8;
+        }
+    } else if t == 2 {
+        si = 1;
+        data_off = (api.ld32(far_add(snd, rec::DATA_A)) as u32).wrapping_add(0x24);
+        rate = (api.ld32(far_add(snd, rec::T2_RATE)) >> 16) as u16;
+        bytes = api.ld32(far_add(snd, rec::T2_BYTES));
+        size_w = 8;
+    } else {
+        return 0;
+    }
+    api.st32(far_add(res, open::DATA), data_off);
+    api.st32(far_add(res, open::SND), far_pack(snd));
+    let f = api.ld8(far_add(res, open::FLAGS));
+    let bit = (si > 1) as u8;
+    api.st8(far_add(res, open::FLAGS), (f & 0xf7) | (bit << 3));
+    api.st16(far_add(res, open::RATE), rate);
+    api.st16(far_add(res, open::BPF), size_w);
+    api.st32(far_add(res, 0x20), bytes);
+    let self_hi = api.ld16(far_add(snd, rec::SELF_HI));
+    api.st16(far_add(res, open::DATA_HI), self_hi);
+    let lo = api.ld16(snd);
+    api.st16(far_add(res, open::DATA_LO), lo.wrapping_add(data_off as u16));
+    api.st32(far_add(res, open::CURSOR), 0);
+    api.trace_0000_4(dgroup(S_ZZ_SPS), bytes, si, rate);
+    1
+}
+
+// ── FUN_10e0_14ff @ 10e0:14ff (:29287-29455 | :29092-29260 |
+//    29:0x14ff-0x16c3) ──
+/// Load snd `(a, b)`: allocate the 0x39 record, resolve, gate on the
+/// resident size, and open it (asm 0x1513-0x16c3).
+pub fn FUN_10e0_14ff<A: SndApi>(st: &mut Dg, api: &mut A, a: u16, b: u16) -> Far {
+    api.trace_0000_2b(dgroup(S_GETMACSND), b, a);
+    let rec = api.alloc_a8_060b(0x39).unwrap_or(NIL);
+    if far_pack(rec) == 0 {
+        st.err_line = 0x44c;
+        return NIL;
+    }
+    api.st16(far_add(rec, open::SND_ID2), b);
+    api.st16(far_add(rec, open::SND_ID), a);
+    let snd = FUN_10e0_03d3(st, api, b);
+    api.st32(far_add(rec, open::LOOKUP), far_pack(snd));
+    if far_pack(snd) == 0 {
+        api.free_1120_0833(rec);
+        st.err_line = 0x44d;
+        return NIL;
+    }
+    let size = api.snd_size_10a0_1a1e(snd);
+    api.st32(far_add(rec, 0x24), size);
+    if (size as i32) > RESIDENT_LIMIT as i32 {
+        let f = api.ld8(far_add(rec, open::FLAGS));
+        api.st8(far_add(rec, open::FLAGS), f | 0x20);
+        api.st32(far_add(rec, 8), 0);
+        return rec;
+    }
+    if (size as i32) > 0 {
+        let found = FUN_10e0_0468(api, a, b);
+        if far_pack(found) == 0 {
+            if api.ld32(far_add(rec, open::LOOKUP)) != 0 {
+                api.release_10c0_1450(snd);
+            }
+            api.free_1120_0833(rec);
+            st.err_line = 0x44d;
+            return NIL;
+        }
+        let ok = FUN_10e0_12f2(st, api, found, rec);
+        if ok == 0 {
+            return NIL;
+        }
+        return rec;
+    }
+    api.release_10c0_1450(snd);
+    api.free_1120_0833(rec);
+    st.err_line = 0x44d;
+    NIL
+}
+
+// ── FUN_10e0_16c4 @ 10e0:16c4 (:29457-29481 | :29262-29288 |
+//    29:0x16c4-0x172b) ──
+/// Reload a record's snd through 04c6 and reopen it into the same
+/// record (asm 0x16d6-0x1727).
+pub fn FUN_10e0_16c4<A: SndApi>(st: &mut Dg, api: &mut A, rec: Far) -> u16 {
+    let lo = api.ld16(far_add(rec, open::LOOKUP));
+    let hi = api.ld16(far_add(rec, open::LOOKUP + 2));
+    let snd2 = FUN_10e0_04c6(api, lo, hi);
+    if far_pack(snd2) == 0 {
+        api.free_1120_0833(rec);
+        st.err_line = 0x44d;
+        return 0;
+    }
+    FUN_10e0_12f2(st, api, snd2, rec)
+}
+
+// ── FUN_10e0_172c @ 10e0:172c (:29485-29519 | :29290-29324 |
+//    29:0x172c-0x178f) ──
+/// Is any loaded record's data dword (+8) == `key`? (asm 0x173e-0x178f)
+pub fn FUN_10e0_172c<A: SndApi>(st: &mut Dg, api: &mut A, key: u32) -> u16 {
+    for c in 1..=4u16 {
+        let mut p = st.chan_head(c);
+        while far_pack(p) != 0 {
+            if api.ld32(far_add(p, 8)) == key {
+                return 1;
+            }
+            p = far_unpack(api.ld32(p));
+        }
+    }
+    0
+}
+
+// ── FUN_10e0_1790 @ 10e0:1790 (:29521-29555 | :29326-29360 |
+//    29:0x1790-0x17f3) ──
+/// Same sweep over the +0xc dword (asm 0x17a2-0x17f3).
+pub fn FUN_10e0_1790<A: SndApi>(st: &mut Dg, api: &mut A, key: u32) -> u16 {
+    for c in 1..=4u16 {
+        let mut p = st.chan_head(c);
+        while far_pack(p) != 0 {
+            if api.ld32(far_add(p, 0xc)) == key {
+                return 1;
+            }
+            p = far_unpack(api.ld32(p));
+        }
+    }
+    0
+}
+
+// ── FUN_10e0_17f4 @ 10e0:17f4 (:29557-29591 | :29362-29396 |
+//    29:0x17f4-0x1858) ──
+/// Same sweep over the sound-id word (+0x32) (asm 0x180a-0x1851).
+pub fn FUN_10e0_17f4<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> u16 {
+    for c in 1..=4u16 {
+        let mut p = st.chan_head(c);
+        while far_pack(p) != 0 {
+            if api.ld16(far_add(p, rec::SND_ID)) == id {
+                return 1;
+            }
+            p = far_unpack(api.ld32(p));
+        }
+    }
+    0
+}
+
+// ── FUN_10e0_1859 @ 10e0:1859 (:29593-29650 | :29398-29455 |
+//    29:0x1859-0x19a9) ──
+/// Free a loaded record: release the held resource (guarded by the
+/// kill mask and the still-loaded sweeps), free the aux chain, free
+/// the record (asm 0x186c-0x19a1; the 0x1877 trace is unreachable).
+pub fn FUN_10e0_1859<A: SndApi>(st: &mut Dg, api: &mut A, rec: Far) {
+    if far_pack(rec) == 0 {
+        return;
+    }
+    if api.ld8(far_add(rec, open::FLAGS)) & 0x20 != 0 {
+        let p = api.ld32(far_add(rec, open::LOOKUP));
+        api.st32(far_add(rec, open::LOOKUP), 0);
+        if p != 0 {
+            let id = api.ld16(far_add(rec, open::SND_ID)) as i16;
+            let mut release = true;
+            if id >= 0 && st.kill_bit(id as u16) {
+                release = false;
+            }
+            if release && FUN_10e0_1790(st, api, p) == 0 {
+                api.release_10c0_1450(far_unpack(p));
+            }
+        }
+        let aux = api.ld32(far_add(rec, 8));
+        if aux != 0 {
+            api.free_1120_0ddd(far_unpack(aux));
+        }
+    } else {
+        let p = api.ld32(far_add(rec, 8));
+        api.st32(far_add(rec, 8), 0);
+        if p != 0 {
+            let id = api.ld16(far_add(rec, open::SND_ID)) as i16;
+            let mut release = true;
+            if id >= 0 && st.kill_bit(id as u16) {
+                release = false;
+            }
+            if release && FUN_10e0_172c(st, api, p) == 0 {
+                api.release_10c0_1450(far_unpack(p));
+            }
+        }
+    }
+    api.free_1120_0833(rec);
+}
+
+// ── FUN_10e0_19aa @ 10e0:19aa (:29652-29689 | :29457-29494 |
+//    29:0x19aa-0x1a69) ──
+/// Sweep each channel list, freeing drained records from the front
+/// (asm 0x19bd-0x1a5f; the 0x1a32 trace is unreachable).
+pub fn FUN_10e0_19aa<A: SndApi>(st: &mut Dg, api: &mut A) {
+    for c in 1..=4u16 {
+        let mut p = st.chan_head(c);
+        while far_pack(p) != 0 && api.ld8(far_add(p, open::FLAGS)) & 0x10 != 0 {
+            let next = far_unpack(api.ld32(p));
+            st.set_chan_head(c, next);
+            FUN_10e0_1859(st, api, p);
+            p = st.chan_head(c);
+        }
+    }
+    api.trace_0000_1(dgroup(S_FREEWAVEBLOCKS));
+}
+
+// ── FUN_10e0_1a6a @ 10e0:1a6a (:29691-29714 | :29496-29519 |
+//    29:0x1a6a-0x1aae) ──
+/// Allocate the six 0x4000 rotation buffers when none is current (asm
+/// 0x1a7c-0x1aa8).
+pub fn FUN_10e0_1a6a<A: SndApi>(st: &mut Dg, api: &mut A) {
+    if far_pack(st.cur_buf) == 0 {
+        for h in 0..6u16 {
+            let b = api.alloc_a8_0689(0x4000).unwrap_or(NIL);
+            st.set_hdr_buf(h, b);
+        }
+    }
+}
+
+// ── FUN_10e0_1aaf @ 10e0:1aaf (:29716-29745 | :29521-29550 |
+//    29:0x1aaf-0x1b2f) ──
+/// Select the rotation row: adopt its header buffer as current, clear
+/// the row's ops/buffers (asm 0x1ac1-0x1b29).
+pub fn FUN_10e0_1aaf<A: SndApi>(st: &mut Dg, api: &mut A) {
+    FUN_10e0_1a6a(st, api);
+    st.row_copy = st.cur_row;
+    st.cur_buf = st.hdr_buf(st.row_copy);
+    st.mix_buf = NIL;
+    st.mix_bytes = 0;
+    for c in 1..=4u16 {
+        st.set_rot_op(st.row_copy, c, 0);
+        st.set_rot_buf(st.row_copy, c, NIL);
+    }
+}
+
+// ── FUN_10e0_1b30 @ 10e0:1b30 (:29747-29770 | :29552-29575 |
+//    29:0x1b30-0x1bb3) ──
+/// Rotate to the next row and arm it with `bytes`; needs a live mix
+/// buffer (asm 0x1b41-0x1baf; the 0x1b84 trace is unreachable).
+pub fn FUN_10e0_1b30<A: SndApi>(st: &mut Dg, api: &mut A, bytes: u32) -> u16 {
+    if far_pack(st.mix_buf) == 0 {
+        return 0;
+    }
+    st.cur_row += 1;
+    if st.cur_row >= 6 {
+        st.cur_row = 0;
+    }
+    api.trace_0000_3(dgroup(S_ROTPREPBUFS), st.mix_bytes);
+    st.set_hdr_state(st.row_copy, HDR_ROTATING);
+    st.mix_bytes = bytes;
+    1
+}
+
+// ── FUN_10e0_1bb4 @ 10e0:1bb4 (:29772-29789 | :29577-29594 |
+//    29:0x1bb4-0x1bf8) ──
+/// Prime the first rotation buffer with 0x800 zero bytes (asm
+/// 0x1bc5-0x1bf2).
+pub fn FUN_10e0_1bb4<A: SndApi>(st: &mut Dg, api: &mut A) {
+    FUN_10e0_1aaf(st, api);
+    api.memset_1000_1410(st.cur_buf, 0, 0x800);
+    st.mix_buf = st.cur_buf;
+    FUN_10e0_1b30(st, api, 0x800);
+}
+
+// ── FUN_10e0_1bf9 @ 10e0:1bf9 (:29791-29835 | :29596-29640 |
+//    29:0x1bf9-0x1ce7) ──
+/// Read pointer for a record: streaming records copy through the
+/// 0x4000 scratch at `pos`; resident records return base + cursor
+/// (asm 0x1c0b-0x1cde).
+pub fn FUN_10e0_1bf9<A: SndApi>(st: &mut Dg, api: &mut A, rec: Far, pos: u32) -> Far {
+    if api.ld8(far_add(rec, open::FLAGS)) & 0x20 != 0 {
+        if far_pack(st.scratch) == 0 {
+            st.scratch = api.alloc_a8_054e(0x4000).unwrap_or(NIL);
+            if far_pack(st.scratch) == 0 {
+                api.fatal_1050_19ba(dgroup(S_GETNEXTSNDBLOCK), dgroup(S_NO_SNDBLOCK), 0);
+            }
+        }
+        let stream = far_unpack(api.ld32(far_add(rec, open::LOOKUP)));
+        let off = api.ld32(far_add(rec, open::CURSOR));
+        let total = api.ld32(far_add(rec, 0x18));
+        api.stream_read_10a0_1c3d(
+            stream,
+            off.wrapping_add(total),
+            st.scratch,
+            pos,
+        );
+        if (api.ld16(far_add(rec, open::BPF)) as i32) > 8 {
+            api.sub_10c8_0000(st.scratch, pos / 2);
+        }
+        st.scratch
+    } else {
+        let base = api.ld32(far_add(rec, open::DATA_LO)) as u32;
+        let cur = api.ld32(far_add(rec, open::CURSOR));
+        far_unpack(base.wrapping_add(cur))
+    }
+}
+
+// ── FUN_10e0_1ce8 @ 10e0:1ce8 (:29837-30019 | :29642-29824 |
+//    29:0x1ce8-0x2107) ──
+/// Decode one chunk of the channel's stream record into `buf`:
+/// mark finished predecessors drained, read `count` bytes through
+/// [`FUN_10e0_1bf9`], upscale 8-bit data by `(b-0x80)<<7`, smooth odd
+/// taps in the 11k arms, advance the cursor and stamp the row on
+/// completion. Returns the output word count (asm 0x1cfc-0x2107; the
+/// dead memset at 0x205c and trace at 0x20cc are unreachable).
+pub fn FUN_10e0_1ce8<A: SndApi>(
+    st: &mut Dg,
+    api: &mut A,
+    chan: u16,
+    buf: Far,
+    count: u32,
+    out: Far,
+) -> u32 {
+    if far_pack(out) != 0 {
+        api.st32(out, 0);
+    }
+    let mut p = st.chan_head(chan);
+    while far_pack(p) != 0
+        && (api.ld32(far_add(p, open::CURSOR)) as i32) >= (api.ld32(far_add(p, 0x20)) as i32)
+        && api.ld32(far_add(p, 8)) != 0
+    {
+        let f = api.ld8(far_add(p, open::FLAGS));
+        api.st8(far_add(p, open::FLAGS), f | 0x10);
+        p = far_unpack(api.ld32(p));
+    }
+    if far_pack(p) != 0 && api.ld32(far_add(p, 8)) == 0 {
+        FUN_10e0_16c4(st, api, p);
+    }
+    if far_pack(p) == 0 {
+        return 0;
+    }
+    let rate_bits: i32 = if (api.ld16(far_add(p, rec::RATE)) as i16 as i32) > RATE_SPLIT as i16 as i32
+    {
+        2
+    } else {
+        1
+    };
+    let bpf: i32 = (api.ld16(far_add(p, rec::BPF)) as i16 as i32) / 8;
+    let total = (count as i32)
+        .wrapping_mul(bpf)
+        .wrapping_mul(rate_bits)
+        / (2 * 2);
+    let mut avail = (api.ld32(far_add(p, 0x20)) as i32).wrapping_sub(api.ld32(far_add(p, open::CURSOR)) as i32);
+    if avail > total {
+        avail = total;
+    }
+    let avail = avail as u32;
+    let src = FUN_10e0_1bf9(st, api, p, avail);
+    let frames = (avail as i32) / bpf;
+    let words = ((frames as i64 * 2) / rate_bits as i64) as i32;
+    let out_words = words * 2;
+    if rate_bits == 1 {
+        if bpf == 1 {
+            let mut di: i32 = 0;
+            let mut wpos: u16 = 0;
+            while di < frames {
+                let b = api.ld8(far_add(src, di as u16));
+                api.st16(far_add(buf, wpos), upscale8(b));
+                di += 1;
+                wpos = wpos.wrapping_add(2);
+            }
+        } else {
+            let mut di: i32 = 0;
+            let mut wpos: u16 = 0;
+            while di < frames {
+                let v = api.ld16(far_add(src, (di * 2) as u16));
+                api.st16(far_add(buf, wpos), v);
+                di += 1;
+                wpos = wpos.wrapping_add(2);
+            }
+        }
+        // The odd-tap smoother (asm 0x1f06-0x1fd8).
+        let mut wpos: i32 = 1;
+        while (wpos as i64) < words as i64 - 2 {
+            let prev = api.ld16(far_add(buf, (wpos as u16).wrapping_sub(1))) as i16 as i32;
+            let next = api.ld16(far_add(buf, (wpos as u16).wrapping_add(1))) as i16 as i32;
+            api.st16(far_add(buf, wpos as u16), ((prev + next) / 2) as i16 as u16);
+            wpos += 2;
+        }
+        let v = api.ld16(far_add(buf, (wpos as u16).wrapping_sub(1)));
+        api.st16(far_add(buf, wpos as u16), v);
+    } else if bpf == 1 {
+        let mut di: i32 = 0;
+        while di < frames {
+            let b = api.ld8(far_add(src, di as u16));
+            api.st16(far_add(buf, (di * 2) as u16), upscale8(b));
+            di += 1;
+        }
+    } else if far_pack(out) != 0 {
+        api.st32(out, far_pack(src));
+    } else {
+        api.copy_1018_015c(src, buf, avail);
+    }
+    let cur = api.ld32(far_add(p, open::CURSOR));
+    api.st32(far_add(p, open::CURSOR), cur.wrapping_add(avail));
+    if api.ld32(far_add(p, open::CURSOR)) >= api.ld32(far_add(p, 0x20)) {
+        st.set_rot_op(st.row_copy, chan, api.ld16(far_add(p, rec::OP)));
+        let b = Far {
+            off: api.ld16(far_add(p, 4)),
+            seg: api.ld16(far_add(p, 6)),
+        };
+        st.set_rot_buf(st.row_copy, chan, b);
+    }
+    out_words as u32
+}
+
+// ── FUN_10e0_2108 @ 10e0:2108 (:30021-30109 | :29826-29914 |
+//    29:0x2108-0x22dc) ──
+/// Fill one rotation row: decode each channel into the 0x4000 scratch,
+/// copy (first row) or mix the result over the accumulating buffer,
+/// track the max byte count and rotate (asm 0x211c-0x22dc).
+pub fn FUN_10e0_2108<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    let mut max_bytes: u32 = 0;
+    let mut first: u16 = 1;
+    FUN_10e0_1aaf(st, api);
+    let scratch = api.alloc_a8_0689(0x4000).unwrap_or(NIL);
+    let mut out = NIL;
+    for di in 0..4u16 {
+        let si = di + 1;
+        let ret = FUN_10e0_1ce8(st, api, si, scratch, 0x4000, out);
+        st.mix_bytes = ret;
+        if far_pack(out) == 0 {
+            out = scratch;
+        }
+        if ret == 0 {
+            st.chan_flags[si as usize] = 0x2d;
+        } else {
+            st.cur_chan = di;
+            st.chan_flags[si as usize] = 0x2b;
+            if ret > max_bytes {
+                max_bytes = ret;
+            }
+            st.mix_buf = st.cur_buf;
+            let src = out;
+            let bad = api.isbadhugeread_1018_015a(ret, src);
+            let mut ok: u16 = 0;
+            if bad == 0 {
+                ok = 1;
+            } else {
+                let bad2 = api.isbadhugeread_1018_015a(ret, src);
+                ok = (bad2 == 0) as u16;
+                api.assert_1050_1ada_d(ok, ret, src, dgroup(S_ISBADHUGEREAD), dgroup(S_SOUNDSW_C), 0x8d2);
+            }
+            if ok != 0 {
+                if first != 0 {
+                    first = 0;
+                    api.copy_1018_015c(src, st.mix_buf, ret);
+                    if (ret as i32) < 0x4000 {
+                        let tail = st.mix_buf.disp(ret as u16);
+                        api.memset_1000_1410(tail, 0, (0x4000u16).wrapping_sub(ret as u16));
+                    }
+                } else {
+                    FUN_10e0_123d(api, st.mix_buf, src, ret / 2);
+                }
+            }
+            // NOTE: the asm does not reset `out` between channels —
+            // once defaulted to the scratch it stays aliased to it, so
+            // later rate-2 chunks write `*out = src` into the scratch
+            // (asm 0x2185 is the only store to [bp-0x1a]).
+        }
+    }
+    if far_pack(scratch) != 0 {
+        api.free_1120_0833(scratch);
+    }
+    FUN_10e0_1b30(st, api, max_bytes)
+}
+
+// ── FUN_10e0_22dd @ 10e0:22dd (:30111-30124 | :29916-29929 |
+//    29:0x22dd-0x22f5) ──
+/// Tail-call thunk to [`FUN_10e0_2108`] (asm 0x22ee-0x22ef).
+pub fn FUN_10e0_22dd<A: SndApi>(st: &mut Dg, api: &mut A) {
+    FUN_10e0_2108(st, api);
+}
+
+// ── FUN_10e0_22f6 @ 10e0:22f6 (:30126-30171 | :29931-29976 |
+//    29:0x22f6-0x237e) ──
+/// Next wave buffer: fill once if idle (defrost-counter capped), pop
+/// the 10-byte `[0x7584]→[0x757a]` slot, report the byte count (asm
+/// 0x2309-0x2377; the pop is a `rep movsw` of 5 words).
+pub fn FUN_10e0_22f6<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    if far_pack(st.mix_buf) == 0 {
+        FUN_10e0_22dd(st, api);
+    }
+    if far_pack(st.mix_buf) == 0 {
+        if st.defrost < 6 {
+            FUN_10e0_1bb4(st, api);
+        }
+        st.defrost = st.defrost.wrapping_add(1);
+    } else {
+        st.defrost = 0;
+    }
+    if far_pack(st.mix_buf) == 0 {
+        return 0;
+    }
+    let words = st.mix_buf_pair_words();
+    st.wave_queue = words;
+    st.mix_buf = NIL;
+    st.mix_bytes = 0;
+    let bytes = u32::from_le_bytes([
+        st.wave_queue[2] as u8,
+        (st.wave_queue[2] >> 8) as u8,
+        st.wave_queue[3] as u8,
+        (st.wave_queue[3] >> 8) as u8,
+    ]);
+    api.trace_0000_3(dgroup(S_GETNEXTWAVEBUF), bytes);
+    1
+}
+
+impl Dg {
+    /// The `[0x7584..0x758e]` five words `rep movsw` copies to
+    /// `[0x757a]` (buf far + bytes dword + row copy).
+    fn mix_buf_pair_words(&self) -> [u16; 5] {
+        let b = self.mix_bytes.to_le_bytes();
+        [
+            self.mix_buf.off,
+            self.mix_buf.seg,
+            u16::from_le_bytes([b[0], b[1]]),
+            u16::from_le_bytes([b[2], b[3]]),
+            self.row_copy,
+        ]
+    }
+}
+
+// ── FUN_10e0_237f @ 10e0:237f (:30173-30308 | :29978-30113 |
+//    29:0x237f-0x24d3) ──
+/// Open the waveOut device: build the 0x10 format record (rate, bytes,
+/// bytes/8), probe-open, then the real open through the 10a0/1020
+/// thunks (asm 0x2391-0x24ca). `probe != 0` frees the format and
+/// reports success without arming.
+pub fn FUN_10e0_237f<A: SndApi>(st: &mut Dg, api: &mut A, rate: u32, bytes: u16, probe: u16) -> u16 {
+    let rec = api.alloc_4598(0x10).unwrap_or(NIL);
+    if far_pack(rec) == 0 {
+        st.err_line = 0x3ec;
+        return 0;
+    }
+    api.st16(rec, 1);
+    api.st16(far_add(rec, 2), 1);
+    api.st32(far_add(rec, 4), rate);
+    api.st16(far_add(rec, 0xc), bytes / 8);
+    api.st16(far_add(rec, 0xe), bytes);
+    let frames = api.ld16(far_add(rec, 0xc)) as u32;
+    api.st32(far_add(rec, 8), frames * rate);
+    if api.waveout_open_a(dgroup(DG_H_WAVE), WAVE_MAPPER, rec, 1) != 0 {
+        api.free_45f7(rec);
+        st.err_line = 0x3ef;
+        return 0;
+    }
+    if probe != 0 {
+        api.free_45f7(rec);
+        return 1;
+    }
+    let dev = api.wave_probe_a(rec, WAVE_MAPPER, dgroup(DG_H_WAVE));
+    if api.waveout_open_b(dev as u32, 0, 0x10000) != 0 {
+        api.free_45f7(rec);
+        FUN_10e0_0814(st, api);
+        st.err_line = 0x3f1;
+        return 0;
+    }
+    api.free_45f7(rec);
+    st.wave_open = 1;
+    st.done_count = 0;
+    1
+}
+
+// ── FUN_10e0_24d4 @ 10e0:24d4 (:30310-30357 | :30115-30162 |
+//    29:0x24d4-0x262b) ──
+/// Queue the popped buffer: ensure the device, stamp the row's header,
+/// prepare + write it (asm 0x24e6-0x2623; the 0x25a2/0x25ff traces are
+/// unreachable).
+pub fn FUN_10e0_24d4<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    if st.wave_open == 0 && FUN_10e0_237f(st, api, PLAY_RATE, st.block_bytes, 0) == 0 {
+        return 0;
+    }
+    let hdr = dgroup(DG_HDRS + st.rows * 0x20);
+    if far_pack(hdr) == 0 {
+        FUN_10e0_0814(st, api);
+        st.err_line = 0x3f5;
+        return 0;
+    }
+    let qbuf = Far {
+        off: st.wave_queue[0],
+        seg: st.wave_queue[1],
+    };
+    let qlen = u32::from_le_bytes([
+        st.wave_queue[2] as u8,
+        (st.wave_queue[2] >> 8) as u8,
+        st.wave_queue[3] as u8,
+        (st.wave_queue[3] >> 8) as u8,
+    ]);
+    api.st32(hdr, far_pack(qbuf));
+    api.st32(far_add(hdr, 4), qlen);
+    api.st32(far_add(hdr, 0x10), 0);
+    api.st32(far_add(hdr, open::CURSOR), 0);
+    api.st32(far_add(hdr, hdr::CHAN), st.rows as i16 as i32 as u32);
+    st.playing = 1;
+    api.waveout_prepare(st.h_wave, hdr, 0x20);
+    if api.waveout_write(st.h_wave, hdr, 0x20) == 0 {
+        st.done_count += 1;
+        st.set_hdr_state(st.rows, HDR_QUEUED);
+        return 1;
+    }
+    api.free_1120_0833(hdr);
+    FUN_10e0_0814(st, api);
+    st.err_line = 0x3f5;
+    0
+}
+
+// ── FUN_10e0_2692 @ 10e0:2692 (:30359-30391 | :30164-30196 |
+//    29:0x2692-0x2709) ──
+/// Drain channel `c`'s finished prefix and report whether any record
+/// remains (asm 0x26a4-0x2703).
+pub fn FUN_10e0_2692<A: SndApi>(st: &mut Dg, api: &mut A, c: u16) -> u16 {
+    let mut p = st.chan_head(c);
+    while far_pack(p) != 0
+        && (api.ld32(far_add(p, open::CURSOR)) as i32) >= (api.ld32(far_add(p, 0x20)) as i32)
+        && api.ld32(far_add(p, 8)) != 0
+    {
+        let f = api.ld8(far_add(p, open::FLAGS));
+        api.st8(far_add(p, open::FLAGS), f | 0x10);
+        p = far_unpack(api.ld32(p));
+    }
+    (far_pack(p) != 0) as u16
+}
+
+// ── FUN_10e0_2781 @ 10e0:2781 (:30393-30411 | :30198-30216 |
+//    29:0x2781-0x27ca) ──
+/// waveOut byte position for `dev` (0 → 0); the thunk fills the
+/// 8-byte MMTIME at the host buffer and the dword at +2 is halved
+/// (asm 0x2794-0x27c3).
+pub fn FUN_10e0_2781<A: SndApi>(api: &mut A, dev: u16) -> u32 {
+    if dev == 0 {
+        return 0;
+    }
+    let t = api.pos_buf();
+    api.waveout_getpos(dev, t, 8);
+    api.ld32(far_add(t, 2)) >> 1
+}
+
+// ── FUN_10e0_27cb @ 10e0:27cb (:30413-30426 | :30218-30231 |
+//    29:0x27cb-0x27fa) ──
+/// `[0x883a]` samples → msecs at the 0x56ee rate (asm 0x27dc-0x27f3);
+/// the dword argument is dead.
+pub fn FUN_10e0_27cb<A: SndApi>(st: &mut Dg, _api: &mut A, _arg: u32) -> u32 {
+    (st.m_pos as u64 * 1000 / PLAY_RATE as u64) as u32
+}
+
+// ── FUN_10e0_27fc @ 10e0:27fc (:30428-30458 | :30233-30263 |
+//    29:0x27fc-0x288f) ──
+/// Movie-sound play clock: anchor the start stamp, re-derive the
+/// adjustment whenever the projected target moves, and return
+/// `now + adjust + 300` (asm 0x280e-0x2886; the decomp's
+/// `lVar3 + -0x11e02842` is an address garble of `sub eax,[bp-0xa]`).
+pub fn FUN_10e0_27fc<A: SndApi>(st: &mut Dg, api: &mut A) -> u32 {
+    let _ = FUN_10e0_2781(api, st.h_wave);
+    let now = api.time_get_time();
+    if st.m_start == 0 {
+        st.m_start = now;
+    }
+    let target = FUN_10e0_27cb(st, api, 0).wrapping_add(st.m_start);
+    if st.m_target != target {
+        st.m_adjust = target.wrapping_sub(now);
+    }
+    st.m_target = target;
+    now.wrapping_add(st.m_adjust).wrapping_add(0x12c)
+}
+
+// ── FUN_10e0_2b6d @ 10e0:2b6d (:30460-30490 | :30265-30295 |
+//    29:0x2b6d-0x2bde) ──
+/// Find the channel whose volume word is `vol`: the first silent match
+/// wins outright, else the last match (asm 0x2b80-0x2bd7).
+pub fn FUN_10e0_2b6d<A: SndApi>(st: &mut Dg, api: &mut A, vol: u16) -> u32 {
+    let mut found: u32 = 0;
+    for d in 1..=4u16 {
+        if st.chan_vol(d) == vol {
+            if FUN_10e0_2692(st, api, d) == 0 {
+                return d as u32;
+            }
+            found = d as u32;
+        }
+    }
+    found
+}
+
+// ── FUN_10e0_2bdf @ 10e0:2bdf (:30492-30526 | :30297-30331 |
+//    29:0x2bdf-0x2c75) ──
+/// Stop-and-free: resolve the channel (explicit or by volume), stop it
+/// unless flagged, then queue the release through [`FUN_10e0_2c76`]
+/// with the -1 opener (asm 0x2bfd-0x2c6b).
+pub fn FUN_10e0_2bdf<A: SndApi>(
+    st: &mut Dg,
+    api: &mut A,
+    a: u16,
+    b: u16,
+    c: u16,
+    id: u16,
+    vol: u16,
+    flag: u8,
+) {
+    if st.silent != 0 {
+        return;
+    }
+    let stop: bool;
+    let chan: u32;
+    if vol > 0 {
+        stop = flag == 0;
+        chan = (vol as i16) as i32 as u32;
+    } else {
+        stop = false;
+        chan = FUN_10e0_2b6d(st, api, vol);
+    }
+    if chan != 0 {
+        if !stop {
+            FUN_10e0_0db1(st, api, chan);
+        }
+        FUN_10e0_2c76(st, api, WAVE_MAPPER, a, id, chan, Far { off: b, seg: c });
+    }
+}
+
+// ── FUN_10e0_2c76 @ 10e0:2c76 (:30528-30667 | :30333-30472 |
+//    29:0x2c76-0x2deb) ──
+/// Queue a mac sound: resolve a free channel, load the snd, link the
+/// record onto the channel list and post the next-message ping (asm
+/// 0x2c88-0x2de9; the 0x2dcb trace is unreachable).
+pub fn FUN_10e0_2c76<A: SndApi>(
+    st: &mut Dg,
+    api: &mut A,
+    w1: u16,
+    snd_id: u16,
+    op: u16,
+    chan: u32,
+    data: Far,
+) -> u32 {
+    api.trace_0000_5(
+        dgroup(S_QWAVEADDMACSND),
+        (op as i16) as i32 as u32,
+        (snd_id as i16) as i32 as u32,
+    );
+    st.img_playing = 0;
+    if st.silent != 0 {
+        return 0;
+    }
+    let mut chan = chan;
+    if chan == 0 {
+        chan = FUN_10e0_11db(st) as u32;
+    }
+    if chan == 0 {
+        return 0;
+    }
+    let rec = FUN_10e0_14ff(st, api, w1, snd_id);
+    if far_pack(rec) == 0 {
+        let buf = api.scratch_str();
+        api.wsprintf(buf, dgroup(S_UNABLE_TO_LOAD), snd_id, w1);
+        api.fatal_1050_19ba(dgroup(S_QWAVEADDMACSND_2), buf, snd_id);
+        FUN_10e0_077e(st, api, chan as u16, data, op);
+        return chan;
+    }
+    api.st32(rec, 0);
+    let f = api.ld8(far_add(rec, open::FLAGS));
+    api.st8(far_add(rec, open::FLAGS), f & 0xef);
+    api.st16(far_add(rec, rec::OP), op);
+    api.st32(far_add(rec, 4), far_pack(data));
+    if far_pack(st.chan_head(chan as u16)) == 0 {
+        st.set_chan_head(chan as u16, rec);
+    } else {
+        let mut cur = st.chan_head(chan as u16);
+        while api.ld32(cur) != 0 {
+            cur = far_unpack(api.ld32(cur));
+        }
+        api.st32(cur, far_pack(rec));
+    }
+    let ax = api.wave_probe_b();
+    api.post_message(0, 0, st.wm_next, ax);
+    chan
+}
+
+// ── FUN_10e8_0000 @ 10e8:0000 (:30669-30698 | :30474-30503 |
+//    30:0x0000-0x0052) ──
+/// Allocate a `4n+6`-byte spot-array record and stamp the count (asm
+/// 30:0x0013-0x0045).
+pub fn FUN_10e8_0000<A: SndApi>(api: &mut A, n: u16) -> Far {
+    let r = api
+        .alloc_a8_060b((n as u32) * 4 + 6)
+        .unwrap_or(NIL);
+    if far_pack(r) != 0 {
+        api.st16(r, n);
+    }
+    r
+}
+
+// ── FUN_10e8_0053 @ 10e8:0053 (:30700-30885 | :30505-30690 |
+//    30:0x0053-0x0714) ──
+/// Load the scene's spot list: find the 'sps#' resource, allocate the
+/// spot records, resolve each 'spot' id from the packed id walk (asm
+/// 30:0x0067-0x01c4).
+pub fn FUN_10e8_0053<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
+    api.update_10a0_1745(st.f74);
+    let mut result = NIL;
+    let sps = api.find_res_1018_14d8(TAG_SPS, id).unwrap_or(NIL);
+    if far_pack(sps) == 0 {
+        let ax = api.engine_line_10a0_15b0();
+        api.fatal_1050_19ba(dgroup(S_NO_SPOT_LIST), dgroup(S_LOADSPOTLIST_1), ax);
+        return NIL;
+    }
+    api.lock_10a8_06fa(sps);
+    let data = far_unpack(api.ld32(sps));
+    let n = api.ld8(data) as i8 as i16 as u16;
+    let arr = FUN_10e8_0000(api, n);
+    result = arr;
+    if far_pack(arr) != 0 {
+        for i in 0..n {
+            let r = api.alloc_a8_060b(0x15).unwrap_or(NIL);
+            api.st32(far_add(arr, ((i as u32) * 4 + 2) as u16), far_pack(r));
+        }
+        let mut walk = far_add(data, 2);
+        for i in 0..n {
+            let r = far_unpack(api.ld32(far_add(arr, ((i as u32) * 4 + 2) as u16)));
+            let idw = api.ld16(walk);
+            let spot = api.find_res_1018_14d8(TAG_SPOT, idw).unwrap_or(NIL);
+            if far_pack(spot) == 0 {
+                let ax = api.engine_line_10a0_15b0();
+                api.fatal_1050_19ba(dgroup(S_NO_SPOT_RES), dgroup(S_LOADSPOTLIST_2), ax);
+            } else {
+                api.pin_10c0_142d(spot);
+                let ax = api.engine_line_10a0_15b0();
+                api.sub_10a8_0fff(ax);
+                api.st32(far_add(r, spot::RES), far_pack(spot));
+                api.st16(r, idw);
+            }
+            walk = far_add(walk, 2);
+        }
+    }
+    api.release_10c0_1450(sps);
+    result
+}
+
+// ── FUN_10e8_0715 @ 10e8:0715 (:30887-30923 | :30692-30728 |
+//    30:0x0715-0x07d2) ──
+/// Dispose the spot list: free each spot's resource chain and the
+/// record, then the list itself, fataling on allocator errors and
+/// clearing `[0x631e]` (asm 30:0x0728-0x07c5).
+pub fn FUN_10e8_0715<A: SndApi>(st: &mut Dg, api: &mut A, list: Far) {
+    let n = api.ld16(list);
+    let mut i: u16 = 0;
+    while i < n {
+        let r = Far {
+            off: api.ld16(far_add(list, ((i as u32) * 4 + 2) as u16)),
+            seg: api.ld16(far_add(list, ((i as u32) * 4 + 4) as u16)),
+        };
+        let aux = api.ld32(far_add(r, 2));
+        if aux != 0 {
+            api.free_1120_0ddd(far_unpack(aux));
+        }
+        api.free_1120_0833(r);
+        if api.memerr_1120_0284() != 0 {
+            let ax = api.memerr_1120_0284();
+            api.fatal_1050_19ba(dgroup(S_MEMORY_ERROR), dgroup(S_DISPOSESPOTLIST_1), ax);
+        }
+        i += 1;
+    }
+    api.free_1120_0833(list);
+    if api.memerr_1120_0284() != 0 {
+        let ax = api.memerr_1120_0284();
+        api.fatal_1050_19ba(dgroup(S_MEMORY_ERROR), dgroup(S_DISPOSESPOTLIST_2), ax);
+    }
+    st.spot_state = 0;
+}
