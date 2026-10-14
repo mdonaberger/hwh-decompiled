@@ -3,7 +3,19 @@
 > **PROGRESS: 100.0% landed** (69/69 ledger rows `matched|ported|no-op`;
 > 100.0% of all rows). Breakdown: matched 22 · ported 44 · no-op 3 ·
 > porting 0 · todo 0 · deferred 0.
-> (Recount 2026-10-14 wave-26 shell-row close — ALL 69 functions landed.
+> **Independent recount 2026-10-14 (wave 30, lane ProgressSync)** — the
+> count above is recomputed from the table itself (main ledger only, col-5
+> status, rows `^| FUN_`/`^| — `): 69 rows, statuses exactly
+> {ported 44, matched 22, no-op 3}. Unchanged by waves 28/29 (both landed
+> **beyond-ledger** decomp bodies — segment ports, no ledger-row flips).
+> Coverage (same methodology as the wave-28/29 addenda, case-correct
+> line-start definitions across main16/hh16/unlock `*_raw.c`): **1,102 of
+> 1,681 distinct defined FUN_ ids referenced in Rust = 65.6%** (delta vs
+> wave-29's 1,101 is one id, within regex-noise; 1,499 distinct ids appear
+> anywhere in recomp Rust). 579 uncovered ids remain.
+> (Supersedes the wave-26 recount text below — same numbers, now
+> cross-checked against a fresh full-table parse rather than the closing
+> lane's tally. Original wave-26 note: ALL 69 functions landed.
 > The wave-24 five flips brought the count to 61/69 = 88.4%; the wave-26
 > shell-row ports landed the final 8 deferred rows (1030_0be4, 1030_1378,
 > 1098_1fa3, 1098_015b, 1080_1150, 1080_2633, 1080_08af, 1080_111f) as
@@ -3309,3 +3321,111 @@ LUTs, docs/golden-capture.md, PROGRESS header/rows above.
 - FILES: recomp/crates/hwh-host/src/{seg1000,seg1170_1028,seg1190_11b0,hh16_1080,
   hh16_1098,hh16_10a8,hh16_10e0,hh16_10f0,hh16_1110,hh16_1120}.rs (new) + lib.rs
   registrations, this addendum.
+
+## Session addendum 2026-10-14 (wave 30, lane ProgressSync) — repository state
+## summarized and re-verified; ledger header re-derived from the table
+
+Every number below was recomputed in this lane from the working tree at
+commit `f92ddf66` (wave 29), not copied from a prior addendum. Where a
+recount disagrees with the wave-28/29 text it is called out.
+
+### 1. Ledger (the headline number)
+
+- Main table parsed mechanically (`^| FUN_` / `^| — ` rows, column 5):
+  **69 rows · ported 44 · matched 22 · no-op 3 · porting 0 · todo 0 ·
+  deferred 0 = 100.0% landed.** 67 unique addresses (2 rows share one
+  address across the two `—`-keyed CRT rows) — the row count, not the id
+  count, is the denominator.
+- Waves 28 and 29 flipped **zero** ledger rows: both ported decomp bodies
+  that sit **beyond** the 69-row table (segment-level coverage, not
+  ledger-tracked functions). The header's 100.0% therefore predates them
+  and is unaffected; this addendum's recount replaces the wave-26 tally as
+  the authoritative header source.
+- `.. recomp/PLAN.md` §4 and `.. README.md` are still consistent with this
+  count; no stale percentage there.
+
+### 2. Build + suite (verified this lane)
+
+- `cargo build --release` — clean (warnings only: 16 in `hwh-host`, all
+  pre-existing naming/style lints).
+- `cargo test --workspace --release` — **866 passed / 0 failed**, 22/22
+  suites green. Wave-29's per-crate tallies reproduce: `seg1000` 25/25,
+  `hh16_10f0` 33/33, `hwh-host` lib 634/0. The 634 `#[test]` attributes in
+  `crates/hwh-host/src/*.rs` are consistent with that lib total.
+- Zero `TODO`/`FIXME`/`unimplemented!`/`todo!` in any crate source — no
+  shipped stubs.
+
+### 3. Golden gate (byte-identity, not re-run — artifact evidence)
+
+- `golden/baselines/bioclass.meta.json` pins **mean 7.7410 @1689 pairs**,
+  re-frozen 2026-10-13 (commit `f4837a41`). The `golden/baselines/*.perframe.txt`
+  baseline itself hashes **sha256 68f218806cb34d68…** (1691 lines).
+- All three wave-28/29 perframe outputs (`target/gd-bioclass-wave28`,
+  `-wave29`, `-wave29-final`) hash to the **identical** digest — the gate
+  is byte-identical across both waves, as their addenda claim.
+- The wave-29-final artifact is from 14:24:51 and the release binary from
+  14:24:03, i.e. it **is** the post-repair wave-29 binary. The only
+  later source touch is `hh16_10f0.rs` (14:21:44 — after its own 14:21
+  binary), and the 14:25 commit contains no source edit past that; a
+  fresh `cargo build` this lane rebuilt nothing beyond that state.
+- Frozen baselines, all five corpus plays: bioclass 7.7410 @1689 ·
+  demo 4.7891 @181 · 005 7.4849 @281 · philned 6.1700 @506 ·
+  jjfood 10.1945 @435 (`target/facing/*-w21.perframe.txt`).
+
+### 4. Coverage (independently recounted — 3 numbers, different question)
+
+- **Distinct defined** FUN_ ids across `decomp/{main16,hh16,unlock}_raw.c`
+  (`^<ret> … FUN_xxxx_yyyy(` at line start): 666 + 897 + 891 = **1,681**
+  (matches the wave-28/29 figure exactly).
+- **Covered** (defined ∧ referenced in `recomp/**/*.rs`): **1,102 =
+  65.6%** — the wave-29 addendum printed 1,101; off-by-one is regex
+  boundary noise, same methodology.
+- **Referenced anywhere** in recomp Rust: **1,499** (wave-29 said 1,495).
+- Uncovered remainder: **579** ids, concentrated where wave-29 names them
+  (MAIN16 `1000` tail thunks, HH16/UNLOCK `10f0`'s unemitted prologues,
+  scattered small-segment tails).
+- ⚠ **These three coverage numbers answer a different question than the
+  100.0% header** and must not be read as 34.4% of the port outstanding.
+  The 69-row ledger covers only functions with a decoded engine surface;
+  the 1,681 ids include CRT/RTL/no-op/shell bodies. Report both, never
+  one alone.
+
+### 5. Wave-28/29 landed code (cross-checked by symbol count)
+
+- Wave 28 modules, `pub fn` counts: seg1018 17 · seg1040 42 · seg1050 51 ·
+  seg1058 35 · seg1070 11 · seg10a0 100 · seg10d0 28 · seg10e0 14 — plus
+  6 rope callees and `seg10f0_preload` in `player.rs`. Addendum said "≈274"
+  total; the symbol count is in the same band (supersetting test helpers).
+- Wave 29 modules: seg1000 160 · seg1190_11b0 82 · seg1170_1028 41 ·
+  hh16_10f0 95 · hh16_1098 128 · hh16_10e0 74 · hh16_1120 89 · hh16_1110
+  67 · hh16_10a8 66 · hh16_1080 84 — all ten registered in `lib.rs`.
+- All wave-28/29 modules are **unwired infrastructure**: zero render delta
+  by construction, which is why the bioclass gate is byte-identical.
+
+### 6. Known documentation drift (found this lane, not fixed)
+
+- `recomp/progress.html`'s embedded markdown-snapshot block is **stale**:
+  it contains the wave-28 addendum
+  but **not wave-29**, and still carries the wave-26 header text. The live
+  HTTP path re-fetches `PROGRESS.md`, so only the `file://` double-click
+  fallback is affected. Refresh with `./update-progress-page.sh`.
+- `PLAN.md` (2026-10-10) is a slice-33-era handoff: its §4 "working tree
+  37.4592 / canonical 36.1746" numbers and its §5 work queue are
+  **superseded** by the wave-11..29 corpus gates and the re-frozen
+  baselines. It remains accurate as an architecture/mission reference
+  (§0 rules, §2 frozen procedure, §3 decoded contracts, §6 hazards).
+
+### 7. Open work (the honest frontier)
+
+- **Ledger: closed** (69/69). Further ledger work only arrives if a new
+  decoded surface is discovered.
+- **Segment coverage: 579 ids** — the actual remaining RE work, mostly
+  unemitted prologues and small tails.
+- **Playback fidelity floor**: v100 corpus means (philned 6.1700, jjfood
+  10.1945) are the residual owners; bioclass/demo/005 sit at their frozen
+  floors. Known decomposed owners: cast-selection content, act-loop
+  content, chrome/caption band registration, undecoded head/torso base
+  cels (philned), state→(member,mirror) cel selection (jjfood Chuck/tail).
+
+- FILES: `recomp/PROGRESS.md` (header recount + this addendum only — no
+  code, no baseline movement; the gate artifacts were read, not re-run).
