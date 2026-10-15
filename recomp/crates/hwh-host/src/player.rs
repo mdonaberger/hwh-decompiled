@@ -1323,17 +1323,35 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
-            } else if speaking && false {
-                // Per-body viseme overlay: DISABLED until each body's
-                // patch offset is golden-calibrated (the record-space
-                // anchor is not the stage TL — body 20 needed a measured
-                // +(24,30)/(35,47) correction and every other body's
-                // delta is unmeasured; the uncalibrated draw landed
-                // patches on hair and off-face). The art's own mouth
-                // shows through meanwhile; the sync events keep firing
-                // (TtsSink/apply_mouth_updates) so re-enabling per body
-                // is a table entry + this gate.
-                let _ = (mouth, mood);
+            } else if speaking {
+                // Face-law probe (temporary): log the exact law-B numbers
+                // the engine would consume for the talk-family patch —
+                // record+K+own-anchor per (body, talk-family, viseme),
+                // both nominal and mirrored — plus the base TL and the
+                // base sprite's own anchor. No pixels are written. The
+                // golden mouth-ink boxes (the face-event scan) adjudicate
+                // the law per body; wrong laws must not draw.
+                if let Some(vis) = mouth {
+                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, false) {
+                        if let Some(pdata) = self.lib.resource(b"Im08", mid) {
+                            if let Some(p) = hwh_assets::im08::decode(pdata) {
+                                let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
+                                let nom = (ax + p.anchor_x as i32, ay + p.anchor_y as i32);
+                                let bw = spr.width.max(1) as i32;
+                                let mir = (
+                                    base_tl.0 + (bw - (nom.0 - base_tl.0) - p.width as i32),
+                                    nom.1,
+                                );
+                                self.log(&format!(
+                                    "mouthprobe body {} id {} anchors ({},{}) piece {}x{} anchor ({},{}) base_tl ({},{}) nom ({},{}) mir ({},{}) mood {}",
+                                    body, mid, spr.anchor_x, spr.anchor_y,
+                                    p.width, p.height, p.anchor_x, p.anchor_y,
+                                    base_tl.0, base_tl.1, nom.0, nom.1, mir.0, mir.1, mood
+                                ));
+                            }
+                        }
+                    }
+                }
             }
             // Dirty rect = the sprite's stage footprint (top-left (bx,by)
             // — slice 29e: the blit writes top-left now; no consumer of
@@ -1612,6 +1630,23 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("move {char_id} {x} {y}"));
     }
     fn face(&mut self, char_id: i32, facing: i32) {
+        // Face-calibration dump: the draw block's exact placement inputs
+        // for every staged actor (law-B record+K, body, mood) at each
+        // face op — the golden mouth-box fit needs these verbatim.
+        let dump: Vec<String> = self
+            .actors
+            .iter()
+            .filter(|a| a.visible)
+            .map(|a| {
+                format!(
+                    "actordbg char {} body {} rec ({},{}) k ({},{}) mood {} mirror {}",
+                    a.char_id, a.body, a.x, a.y, ACTOR_K.0, ACTOR_K.1, a.mood, a.mirror_init
+                )
+            })
+            .collect();
+        for m in dump {
+            self.log(&m);
+        }
         self.log(&format!("face {char_id} {facing}"));
     }
     fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
