@@ -1298,11 +1298,15 @@ impl<'a> Player<'a> {
                     (EYE.0, MOUTH.0)
                 };
                 let mut face: Vec<(i16, i32, i32)> =
-                    vec![(20166, base_tl.0 + exo, base_tl.1 + EYE.1)];
+                    vec![(20166, base_tl.0 + 24, base_tl.1 + 30)];
                 match (speaking, mouth) {
                     (true, Some(vis)) => {
-                        let v = (vis % 15) as i16;
-                        face.push((20180 + v, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
+                        // S2 talk law: the mouth run = field*10+{8..14}
+                        // (field 2018 → the 7 visemes 20188-20194), the
+                        // frame driven by the SVSync word events; the
+                        // rest smile 20190 is frame 2 of the same run.
+                        let v = (vis % 7) as i16;
+                        face.push((20188 + v, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
                     }
                     _ => face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1)),
                 }

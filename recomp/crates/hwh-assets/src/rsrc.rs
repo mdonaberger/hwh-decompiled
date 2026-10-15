@@ -242,3 +242,58 @@ impl ResourceLibrary {
         self.resource(b"Im08", id as i16)
     }
 }
+
+impl ResourceLibrary {
+    /// Directory dump: every non-Im08 type with sizes/names, plus the
+    /// named Im08 entries — the composite-cel member structure lives in
+    /// the named non-Im08 types.
+    pub fn dump_types(&self) {
+        for tc in [b"EXPR", b"POSE", b"MOOD", b"ACTR"] {
+            let rs: Vec<&Resource> = self.resources.iter()
+                .map(|(_, r)| r)
+                .filter(|r| r.type_code.as_bytes() == &tc[..])
+                .collect();
+            println!("-- {} x {}", std::str::from_utf8(tc).unwrap(), rs.len());
+            for r in &rs {
+                println!("   id {} name {:?} len {}", r.id, r.name, r.data_len);
+            }
+        }
+        let mut last = String::new();
+        let mut n = 0u32;
+        for (_, r) in self.resources.iter() {
+            if r.type_code != "Im08" {
+                if r.type_code != last {
+                    println!("── type {}", r.type_code);
+                    last = r.type_code.clone();
+                }
+                n += 1;
+                println!("   id {} name {:?} len {}", r.id, r.name, r.data_len);
+            }
+        }
+        if n == 0 {
+            println!("(no non-Im08 resources)");
+        }
+        let mut im: Vec<&Resource> = self.resources.iter().map(|(_, r)| r).filter(|r| r.type_code == "Im08").collect();
+        im.sort_by_key(|r| r.id);
+        let named: Vec<_> = im.iter().filter(|r| r.name != r.id.to_string()).collect();
+        println!("Im08 total {} named {}", im.len(), named.len());
+        for r in named.iter() {
+            println!("  Im08 {} name={:?}", r.id, r.name);
+        }
+    }
+}
+
+impl ResourceLibrary {
+    /// The ids carrying a type code (sorted).
+    pub fn ids(&self, type_code: &[u8; 4]) -> Vec<i16> {
+        let mut v: Vec<i16> = self
+            .resources
+            .iter()
+            .map(|(_, r)| r)
+            .filter(|r| r.type_code.as_bytes() == type_code)
+            .map(|r| r.id)
+            .collect();
+        v.sort();
+        v
+    }
+}
