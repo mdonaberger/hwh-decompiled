@@ -91,23 +91,31 @@
 //! | FUN_1020_2399 | 2399-23cb | FUN_1020_2271 | 2271-22a3 | exact | u:7657 h:7813 | all words equal |
 //! | FUN_1020_240f | 240f-2669 | FUN_1020_22e7 | 22e7-2541 | twin | u:7705 h:7861 | 19 twin words + 2 shift-compensated `call 0x1b0` |
 //!
-//! ## Ghidra-unemitted, census-only (NOT ported, ranges recorded)
+//! ## Ghidra-unemitted → PORTED (wave-34, asm-only law)
 //!
 //! * HH16 1020: **0x20ba-0x211c** — full-thing disposer ([bp+6] ==
 //!   dword ds:[0xfe2] → `call 0x2855`; == [0x5652] → `FUN_1020_1321(0)`;
 //!   then `FUN_1020_0b71(this)`, `FUN_1020_07bc(this, 1)`, `this->[0x2d]
-//!   = 1`). **0x2542-0x2585** — 22e7 wrapper: `01b0(this, &st)`;
-//!   `22e7(1, 0, &st, 1, this)`. **0x2586-0x260e** — visibility-filtered
-//!   invalidate (`10f0:4eed(this->[0x14])` gate → 1651/1090/10e0 family).
-//!   Further prologue-bearing unemitted bodies at 0x260f, 0x2653, 0x275b,
-//!   0x279c, 0x27df, 0x2818, 0x2855, 0x28ad, 0x28cb, 0x291d, 0x2939,
-//!   0x2987, 0x29c1, 0x29f5, 0x2a27, 0x2a5d, 0x2acd, 0x346c, 0x3561,
-//!   0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3b1f,
-//!   0x3ba7, 0x3c30 (scan `8c d0 90 45 55`; segment ends 0x3d49).
-//! * UNLOCK 1020 gap **0x1f10-0x2037** (the segment's extra 0x128): eight
-//!   tiny unemitted record getters at 0x1f14, 0x1f39, 0x1f5b, 0x1f7d,
+//!   = 1`) → [`dispose_thing_20ba`]. **0x2542-0x2585** — 22e7 wrapper →
+//!   [`redraw_thing_2542`]. **0x2586-0x260e** — visibility-filtered
+//!   invalidate (`10f0:4eed` gate → 1651/1090/10e0 family) →
+//!   [`invalidate_thing_2586`]. The remaining prologue-bearing bodies at
+//!   0x260f, 0x2653, 0x275b, 0x279c, 0x27df, 0x2818, 0x2855, 0x28ad,
+//!   0x28cb, 0x291d, 0x2939, 0x2987, 0x29c1, 0x29f5, 0x2a27, 0x2a5d,
+//!   0x2acd, 0x346c, 0x3561, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d,
+//!   0x3a0e, 0x3a96, 0x3b1f, 0x3ba7, 0x3c30 (scan `8c d0 90 45 55`;
+//!   segment ends 0x3d49) are the pan/drag gate family, the scroll
+//!   ripple (2acd), the random dissolve (346c), the ten-step wipe
+//!   family (3561..3ba7) and the 13-way effect dispatcher (3c30, jump
+//!   table at cs:0x3d2f = data, classified) — all ported below named
+//!   offset + family, one body per scan prologue, retf-bounded.
+//! * UNLOCK 1020 gap **0x1f10-0x2037** (the segment's extra 0x128): the
+//!   eight UNLOCK-only record getters at 0x1f14, 0x1f39, 0x1f5b, 0x1f7d,
 //!   0x1fbb, 0x1fe3, 0x2005, 0x201d (`les bx,[bp+6]; …word es:[bx+0x14 /
-//!   0x1e / 0x34 …]` with `xor ax,ax` fallback arms).
+//!   0x1e / 0x34 …]` with `xor ax,ax` fallback arms) →
+//!   [`unlock_getter_1f14`] etc. below. The fallback arms are dead code
+//!   (no conditional encodes them); the null case uses the fault-guard
+//!   law returning the dead arm's zeros.
 //!
 //! # Census — seg 1018 (19 emitted FUN_1018_* bodies in each decomp)
 //!
@@ -295,6 +303,32 @@ pub struct DgroupState {
     /// dword 0x55f0/0x55f2 ↔ 0x4cd8/0x4cda — second array pointer
     /// (`FUN_1018_1bf0`'s second free).
     pub arr_ptr_55f0: Far,
+    /// word 0x564c ↔ 0x4d34 — pan state cell (28cb writes [bp+0xe] here;
+    /// 2855 passes it as 1d8d's first arg).
+    pub pan_cell_564c: u16,
+    /// dword 0x564e/0x5650 ↔ 0x4d36/0x4d38 — pan state dword (28cb writes
+    /// [bp+0xa]; 2855 passes it as 1d8d's second arg).
+    pub pan_cell_564e: u32,
+    /// The transition-effect rect bank ds:[0xffc..0x10ec] (words, x86
+    /// order): 2a5d reads 0xffc, 2acd 0x1004, 346c 0x100c, the wipe
+    /// family 0x1014..0x10e2, and 3c30's closing frame 0x10e4. All
+    /// consumers read-only. UNLOCK twins ride the −0x712 band:
+    /// 0xffc↔0x8ea, 0x1004↔0x8f2 (asm 2b85/2bf5), 0x10e4↔0x9d2
+    /// (asm 3e17).
+    pub fx_bank_0ffc: Vec<u16>,
+    /// word 0x5a30 — UNLOCK-only cell (getters 2005/201d read/write it;
+    /// no HH16 twin exists — the whole 1f14..2037 band is UNLOCK-only).
+    pub un_cell_5a30: u16,
+}
+
+impl DgroupState {
+    /// The 8-byte rect at bank offset `off` (0xffc ≤ off, word aligned);
+    /// absent cells read 0.
+    pub fn fx_rect_0ffc(&self, off: u16) -> [u16; 4] {
+        let i = ((off - 0xffc) / 2) as usize;
+        let g = |k: usize| self.fx_bank_0ffc.get(i + k).copied().unwrap_or(0);
+        [g(0), g(1), g(2), g(3)]
+    }
 }
 
 impl Default for DgroupState {
@@ -314,6 +348,10 @@ impl Default for DgroupState {
             cursor_f74: 0,
             arr_ptr_55ec: Far::NULL,
             arr_ptr_55f0: Far::NULL,
+            pan_cell_564c: 0,
+            pan_cell_564e: 0,
+            fx_bank_0ffc: Vec::new(),
+            un_cell_5a30: 0,
         }
     }
 }
@@ -438,6 +476,78 @@ pub trait Seg1020Host {
     /// binary's callers test the ax residue (`or al,al`, asm 2405), so
     /// this returns the callee's al (residue passthrough law).
     fn add_rect_03da(&mut self, thing: u32, rect: Far) -> u8;
+
+    // ---- wave-34 seams (unemitted band 20ba..3d49 + UNLOCK getters) ----
+    // Every doc cites the asm call site and the resolved NE fixup / cs-near
+    // target. Args keep the exact PUSHED order (first push = first arg).
+
+    // ---- seg 10f0 pan/reveal family (fixup-resolved; unlanded callees) ----
+    /// `FUN_10f0_1688(ctx dword, obj dword, rec dword)` — reveal-band op
+    /// (2586 asm 25bd-25d8: view_c dword, this->[0x18], this->[0x14]).
+    fn fx_reveal_1688(&mut self, ctx: u32, obj: u32, rec: u32);
+    /// `FUN_10f0_4978(flag word, rec dword)` — gate setter (260f asm
+    /// 262b-263f: zero-extended [bp+0xa] word pushed first, then rec).
+    fn gate_set_4978(&mut self, flag: u16, rec: u32);
+    /// `FUN_10f0_4b58(p4 dword, p3 dword, obj dword, rec dword) -> dx:ax`
+    /// — drag begin / position report (2653 asm 2672-2698).
+    fn drag_begin_4b58(&mut self, p4: u32, p3: u32, obj: u32, rec: u32) -> u32;
+    /// `FUN_10f0_4c1d(flag far, cur dword, pos dword, obj dword, rec
+    /// dword) -> al` — drag step (2653 asm 26ef-2714; flag = ss:[bp-0xc]
+    /// by reference, cur = the live ss:[bp+0xa] slot, pos = the 4b58
+    /// result dword).
+    fn drag_track_4c1d(&mut self, flag: Far, cur: u32, pos: u32, obj: u32, rec: u32) -> u8;
+    /// `FUN_10f0_4cdf(obj dword, rec dword)` — drag end (2653 asm
+    /// 2739-2751).
+    fn drag_end_4cdf(&mut self, obj: u32, rec: u32);
+    /// `FUN_10f0_4d6f(a dword, obj dword, rec dword)` — band pan (275b
+    /// asm 2777-2795).
+    fn pan_band_4d6f(&mut self, a: u32, obj: u32, rec: u32);
+    /// `FUN_10f0_4e11(view dword, obj dword, rec dword)` — view pan
+    /// (279c asm 27b8-27d8: view_a dword ds:[0x62d2] first).
+    fn pan_view_4e11(&mut self, view: u32, obj: u32, rec: u32);
+    /// `FUN_10f0_4f76(a dword, rec dword)` — pan arg (27df asm 27fb-2811,
+    /// `add sp,8` = two dwords, no object dword).
+    fn pan_arg_4f76(&mut self, a: u32, rec: u32);
+    /// `FUN_10f0_4fc5(a dword, rec dword) -> al` — pan arg returning al
+    /// (2818 asm 2834-2848; the invisible arm returns al=0, asm 284f).
+    fn pan_ret_4fc5(&mut self, a: u32, rec: u32) -> u8;
+
+    // ---- seg 10a0 / 1110 / 10a8 effect plumbing ----
+    /// `FUN_10a0_00e9(a far, b far, view dword)` — effect invalidate;
+    /// the single-rect sites pass (ss:&r, ss:&r, view_c), the pair sites
+    /// (ss:&n, ss:&r, view_a) / (ss:&p, ss:&m, view_c) (2a5d asm 2a9a-2ab1;
+    /// 364c asm 36d7-36ee and 36f1-3708).
+    fn invalidate_e9(&mut self, a: Far, b: Far, view: u32);
+    /// `FUN_10a0_02f5()` — post-effect settle (3c30 asm 3d21).
+    fn post_fx_2f5(&mut self);
+    /// `FUN_1110_1784(pt far)` — sample the hardware cursor into *pt
+    /// (2653 asm 26bc-26c6; mutates the caller's pushed dword slot).
+    fn track_point_1784(&mut self, pt: Far);
+    /// `FUN_1110_17cb() -> al` — drag pump (2653 asm 2730-2737; the
+    /// do-while continues while al != 0).
+    fn pump_17cb(&mut self) -> u8;
+    /// `FUN_1110_1800() -> al` — effect tick/abort probe (2a5d asm
+    /// 2ab4-2abb; 346c asm 352e-3535; wipe family per loop).
+    fn tick_1800(&mut self) -> u8;
+    /// `FUN_10a8_112c(n word) -> ax` — bounded random (346c asm 34bf and
+    /// 34d2; n = the idiv step quotient).
+    fn rand_mod_112c(&mut self, n: u16) -> u16;
+
+    // ---- seg-1020 VM-band siblings (anim.rs land; event-only seams) ----
+    /// `FUN_1020_0b71(this dword)` — ring dispose (anim.rs VM family;
+    /// 20ba asm 20f5-20ff).
+    fn ring_dispose_0b71(&mut self, this: u32);
+    /// `FUN_1020_07bc(this dword, v word)` — VM op1 SETCEL (anim.rs:386;
+    /// 20ba asm 2102-210e).
+    fn setcel_07bc(&mut self, this: u32, v: u16);
+    /// `FUN_1020_0c15(arg dword)` — paint flush (landed seam
+    /// hh16_10f0.rs:508; 346c asm 354a-3551, the `66 6a 00` dword-zero
+    /// push).
+    fn paint_0c15(&mut self, arg: u32);
+    /// `FUN_1020_1d8d(w564c word, dw564e dword, idle dword, flag word)`
+    /// — VM-band pan helper (anim.rs band 1412-1f0f; 2855 asm
+    /// 2885-289d, `add sp,0xa`).
+    fn vm_helper_1d8d(&mut self, cell_564c: u16, cell_564e: u32, idle: u32, flag: u16);
 }
 
 // =====================================================================
@@ -818,6 +928,804 @@ pub fn FUN_1020_22e7(
 }
 
 // =====================================================================
+// seg 1020 — wave-34 asm-only band (Ghidra-unemitted; the disassembly IS
+// the spec). 32 HH16 bodies at 20ba, 2542, 2586, 260f, 2653, 275b, 279c,
+// 27df, 2818, 2855, 28ad, 28cb, 291d, 2939, 2987, 29c1, 29f5, 2a27, 2a5d,
+// 2acd, 346c, 3561, 35d6, 364c, 373d, 382d, 391d, 3a0e, 3a96, 3b1f, 3ba7,
+// 3c30 (smart-scan `8c d0 90 45 55` prologues, retf-terminated; UNLOCK
+// twins are every offset +0x128, one port serves both), then the 8
+// UNLOCK-only record getters 1f14..201d. Every `lcall 0,0xffff` below was
+// resolved through HH16 row-7's 274-record NE fixup table (src = call+1);
+// the stkchk target is 1000:0x41cb everywhere (skipped event-only).
+// =====================================================================
+
+/// Frame-rect helpers: the band keeps its working rects in ss:[bp-N]
+/// slots exactly like the binary (8 bytes = 4 words).
+fn rd_rect(h: &mut dyn Seg1020Host, at: Far) -> [u16; 4] {
+    let b = h.mem_read(at, 8);
+    [
+        u16::from_le_bytes([b[0], b[1]]),
+        u16::from_le_bytes([b[2], b[3]]),
+        u16::from_le_bytes([b[4], b[5]]),
+        u16::from_le_bytes([b[6], b[7]]),
+    ]
+}
+
+fn wr_rect(h: &mut dyn Seg1020Host, at: Far, r: [u16; 4]) {
+    let mut b = [0u8; 8];
+    for (i, w) in r.iter().enumerate() {
+        b[i * 2..i * 2 + 2].copy_from_slice(&w.to_le_bytes());
+    }
+    h.mem_write(at, &b);
+}
+
+/// `dispose_thing_20ba` (asm 1020:20ba-211c; UNLOCK twin 0x21e2) — the
+/// full-thing disposer: stkchk; this == idle ds:[0xfe2] → redraw_all
+/// (call 0x2855, word-0 arg); this == script ds:[0x5652] →
+/// `FUN_1020_1321(0)` (dword-zero push `66 6a 00`); then the ring
+/// dispose (0b71), VM op1 (07bc this, 1), and `this->[0x2d] = 1`.
+pub fn dispose_thing_20ba(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32) {
+    // 20c4-20cb: stkchk lcall (ax=0) — skipped event-only
+    if this == st.idle_flag_fe2 {
+        redraw_all_2855(h, st, 0); // 20d4-20dd
+    }
+    if this == st.script_5652 {
+        FUN_1020_1321(h, st, 0); // 20e0-20f2
+    }
+    h.ring_dispose_0b71(this); // 20f5-20ff
+    h.setcel_07bc(this, 1); // 2102-210e
+    // 2111-2118: byte es:[bx+0x2d] = 1
+    h.mem_write(far_add(far32(this), 0x2d), &[1]);
+}
+
+/// `redraw_thing_2542` (asm 2542-2585; twin 0x266a) — the 22e7 wrapper:
+/// damage-mark `this` against ss:[bp-0xa], then
+/// `FUN_1020_22e7(1, 0, &st, 1, this)`.
+pub fn redraw_thing_2542(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32) {
+    let l = lp(-0xa);
+    h.mark_01b0(this, l); // 2554-2563
+    FUN_1020_22e7(h, st, 1, 0, l, 1, this); // 2566-257c (add sp,0x10)
+}
+
+/// `invalidate_thing_2586` (asm 2586-260e; twin 0x26ae) —
+/// visibility-filtered invalidate: rec = this->[0x14]; when rec is live
+/// AND `stage_visible_4eed(rec)`: reveal band (10f0:1688), damage-mark,
+/// layer reset. Otherwise fall back to the 22e7 wrapper (call 0x2542).
+pub fn invalidate_thing_2586(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32) {
+    let thisf = far32(this);
+    // 2598-25a4: rec = dword this+0x14
+    let rec = read_u32(h, far_add(thisf, 0x14));
+    let visible = rec != 0 && h.stage_visible_4eed(rec) != 0; // 25a4-25bb
+    if visible {
+        // 25bd-25d8: fx_reveal_1688(view_c, this->[0x18], rec)
+        let obj = read_u32(h, far_add(thisf, 0x18));
+        h.fx_reveal_1688(st.view_c_6316, obj, rec);
+        // 25db-25ea: mark_01b0(this, ss:&[bp-0xe]); layers_reset_01c9(&it)
+        let l = lp(-0xe);
+        h.mark_01b0(this, l);
+        h.layers_reset_01c9(l);
+    } else {
+        redraw_thing_2542(h, st, this); // 25fb-2602
+    }
+}
+
+/// `gate_set_260f` (asm 260f-2652; twin 0x2737) — when this->[0x14] is
+/// live: `gate_set_4978([bp+0xa] flag, rec)` then `invalidate_thing`.
+pub fn gate_set_260f(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32, flag: u16) {
+    let rec = read_u32(h, far_add(far32(this), 0x14)); // 2620-2628
+    if rec != 0 {
+        h.gate_set_4978(flag, rec); // 262b-263f (add sp,6)
+        invalidate_thing_2586(h, st, this); // 2642-264c
+    }
+}
+
+/// `drag_track_2653` (asm 2653-275a; twin 0x277b) — mouse-drag tracker.
+/// `p3` doubles as the live cursor slot: its value is re-materialized at
+/// ss:[bp+0xa] and `FUN_1110_1784` mutates it in place each pump. While
+/// the pump lives: sample; on movement or a set flag run
+/// `drag_track_4c1d(flag&, slot, pos, obj, rec)` and (al != 0) re-
+/// invalidate via 2586; latch the slot into [bp-6]. Afterwards
+/// `drag_end_4cdf(obj, rec)`. rec == 0 → straight exit (asm 266e).
+pub fn drag_track_2653(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32, p3: u32, p4: u32) {
+    let thisf = far32(this);
+    let rec = read_u32(h, far_add(thisf, 0x14)); // 2665-266d
+    if rec == 0 {
+        return; // 266e → 2754
+    }
+    let obj = read_u32(h, far_add(thisf, 0x18));
+    // 2672-269a: drag_begin_4b58(p4, p3, obj, rec) → dx:ax
+    let pos = h.drag_begin_4b58(p4, p3, obj, rec);
+    invalidate_thing_2586(h, st, this); // 26a1-26ab
+    let slot = lp(0xa); // the pushed p3 dword IS ss:[bp+0xa]
+    h.mem_write(slot, &p3.to_le_bytes());
+    let mut last = p3; // 26ae-26b5: [bp-6] = [bp+0xa]
+    h.mem_write(lp(-0xc), &[0u8]); // 26b6-26b9: byte flag = 0
+    loop {
+        if h.pump_17cb() == 0 {
+            break; // 2730-2737 (do-while while al != 0)
+        }
+        h.track_point_1784(slot); // 26bc-26c6
+        let r = read_u32(h, slot);
+        let moved = r != last; // 26c9-26e2
+        let flag = h.mem_read(lp(-0xc), 1)[0]; // 26e3-26ed
+        if moved || flag != 0 {
+            // 26ef-2714: drag_track_4c1d(&flag, slot dword, pos, obj, rec)
+            let al = h.drag_track_4c1d(lp(-0xc), pack(slot), pos, obj, rec);
+            if al != 0 {
+                invalidate_thing_2586(h, st, this); // 271b-2725
+            }
+        }
+        last = r; // 2728-272f
+    }
+    h.drag_end_4cdf(obj, rec); // 2739-2751
+}
+
+/// `pan_band_275b` (asm 275b-279b; twin 0x2883) — band pan when
+/// this->[0x14] is live: `pan_band_4d6f(a, obj, rec)`. No DGROUP reads.
+pub fn pan_band_275b(h: &mut dyn Seg1020Host, this: u32, a: u32) {
+    let thisf = far32(this);
+    let rec = read_u32(h, far_add(thisf, 0x14));
+    if rec != 0 {
+        let obj = read_u32(h, far_add(thisf, 0x18));
+        h.pan_band_4d6f(a, obj, rec); // 2777-2795 (add sp,0xc)
+    }
+}
+
+/// `pan_view_279c` (asm 279c-27de; twin 0x28c4) — view pan when live:
+/// `pan_view_4e11(view_a, obj, rec)`.
+pub fn pan_view_279c(h: &mut dyn Seg1020Host, st: &DgroupState, this: u32) {
+    let thisf = far32(this);
+    let rec = read_u32(h, far_add(thisf, 0x14));
+    if rec != 0 {
+        let obj = read_u32(h, far_add(thisf, 0x18));
+        h.pan_view_4e11(st.view_a_62d2, obj, rec); // 27b8-27d8
+    }
+}
+
+/// `pan_arg_27df` (asm 27df-2817; twin 0x2907) — pan when live:
+/// `pan_arg_4f76(a, rec)`. No DGROUP reads.
+pub fn pan_arg_27df(h: &mut dyn Seg1020Host, this: u32, a: u32) {
+    let thisf = far32(this);
+    let rec = read_u32(h, far_add(thisf, 0x14));
+    if rec != 0 {
+        h.pan_arg_4f76(a, rec); // 27fb-2811 (add sp,8)
+    }
+}
+
+/// `pan_ret_2818` (asm 2818-2854; twin 0x2940) — pan when live, the al
+/// residue passes through (`pan_ret_4fc5`); the invisible arm returns
+/// al = 0 (asm 284f). No DGROUP reads.
+pub fn pan_ret_2818(h: &mut dyn Seg1020Host, this: u32, a: u32) -> u8 {
+    let thisf = far32(this);
+    let rec = read_u32(h, far_add(thisf, 0x14));
+    if rec == 0 {
+        return 0; // 284f: mov al,0
+    }
+    h.pan_ret_4fc5(a, rec) // 2834-2848
+}
+
+/// `redraw_all_2855` (asm 2855-28ac; twin 0x297d) — fullscreen redraw:
+/// while the idle thing ds:[0xfe2] is live: `gate_set_260f(idle, 0)`;
+/// when the `flag` byte is set also `vm_helper_1d8d(w564c, dw564e, idle,
+/// flag)`; then idle = 0.
+pub fn redraw_all_2855(h: &mut dyn Seg1020Host, st: &mut DgroupState, flag: u16) {
+    if st.idle_flag_fe2 != 0 {
+        // 286e-287c: gate_set_260f(dword ds:[0xfe2], 0)
+        let idle = st.idle_flag_fe2;
+        gate_set_260f(h, st, idle, 0);
+        if flag != 0 {
+            // 2885-289d: vm_helper_1d8d([0x564c], [0x564e], [0xfe2], flag)
+            let (c, d) = (st.pan_cell_564c, st.pan_cell_564e);
+            h.vm_helper_1d8d(c, d, idle, flag);
+        }
+        st.idle_flag_fe2 = 0; // 28a0-28a8
+    }
+}
+
+/// `redraw_all_now_28ad` (asm 28ad-28ca; twin 0x29d5) —
+/// `redraw_all_2855(1)`.
+pub fn redraw_all_now_28ad(h: &mut dyn Seg1020Host, st: &mut DgroupState) {
+    redraw_all_2855(h, st, 1); // 28be-28c4
+}
+
+/// `pan_start_28cb` (asm 28cb-291c; twin 0x29f3) — install the pan
+/// state: a different thing (or 0) first forces `redraw_all_now`; then
+/// idle = this, ds:[0x564e] = `a`, ds:[0x564c] = `b`, and
+/// `gate_set_260f(this, 1)`.
+pub fn pan_start_28cb(h: &mut dyn Seg1020Host, st: &mut DgroupState, this: u32, a: u32, b: u16) {
+    if this != st.idle_flag_fe2 {
+        redraw_all_now_28ad(h, st); // 28e7-28ea
+    }
+    if this != 0 {
+        st.idle_flag_fe2 = this; // 28f2-28f6
+        st.pan_cell_564e = a; // 28fa-28fe
+        st.pan_cell_564c = b; // 2902-2905
+        gate_set_260f(h, st, this, 1); // 2908-2916
+    }
+}
+
+/// `idle_get_291d` (asm 291d-2938; twin 0x2a45) — return the idle thing
+/// dword (`mov dx,[0xfe4]; mov ax,[0xfe2]`).
+pub fn idle_get_291d(st: &DgroupState) -> u32 {
+    st.idle_flag_fe2
+}
+
+/// `drag_gate_2939` (asm 2939-2986; twin 0x2a61) — only the idle thing
+/// may drag: idle == 0 → 0; idle == this → `drag_track_2653(this, p3,
+/// p4)` then 1; otherwise `redraw_all_now` and 0.
+pub fn drag_gate_2939(
+    h: &mut dyn Seg1020Host,
+    st: &mut DgroupState,
+    this: u32,
+    p3: u32,
+    p4: u32,
+) -> u8 {
+    let idle = st.idle_flag_fe2;
+    if idle == 0 {
+        return 0; // 2950-2952
+    }
+    if idle == this {
+        // 295c-2974: drag_track_2653(this, [bp+0xa], [bp+0xe])
+        drag_track_2653(h, st, this, p3, p4);
+        1 // 2977
+    } else {
+        redraw_all_now_28ad(h, st); // 297d-297e
+        0 // 2981
+    }
+}
+
+/// `pan_band_gate_2987` (asm 2987-29c0; twin 0x2aaf) — idle only:
+/// `pan_band_275b(idle, a)` then 1, else 0.
+pub fn pan_band_gate_2987(h: &mut dyn Seg1020Host, st: &mut DgroupState, a: u32) -> u8 {
+    let idle = st.idle_flag_fe2;
+    if idle == 0 {
+        return 0; // 29bb
+    }
+    pan_band_275b(h, idle, a); // 29a0-29b2
+    1 // 29b5
+}
+
+/// `pan_view_gate_29c1` (asm 29c1-29f4; twin 0x2ae9) — idle only:
+/// `pan_view_279c(idle)` then 1, else 0.
+pub fn pan_view_gate_29c1(h: &mut dyn Seg1020Host, st: &mut DgroupState) -> u8 {
+    let idle = st.idle_flag_fe2;
+    if idle == 0 {
+        return 0; // 29ef
+    }
+    pan_view_279c(h, st, idle); // 29da-29e6
+    1 // 29e9
+}
+
+/// `pan_arg_gate_29f5` (asm 29f5-2a26; twin 0x2b1d) — idle only:
+/// `pan_arg_27df(idle, a)`; no return modeled (al = callee residue).
+pub fn pan_arg_gate_29f5(h: &mut dyn Seg1020Host, st: &mut DgroupState, a: u32) {
+    let idle = st.idle_flag_fe2;
+    if idle != 0 {
+        pan_arg_27df(h, idle, a); // 2a0e-2a20
+    }
+}
+
+/// `pan_ret_gate_2a27` (asm 2a27-2a5c; twin 0x2b4f) — idle only: the
+/// `pan_ret_2818(idle, a)` al; else 0 (asm 2a57).
+pub fn pan_ret_gate_2a27(h: &mut dyn Seg1020Host, st: &mut DgroupState, a: u32) -> u8 {
+    let idle = st.idle_flag_fe2;
+    if idle == 0 {
+        return 0; // 2a57: mov al,0
+    }
+    pan_ret_2818(h, idle, a) // 2a40-2a50
+}
+
+/// `scroll_up_2a5d` (asm 2a5d-2acc; twin 0x2b85) — effect 0: slide a
+/// `step`-tall band up the ds:[0xffc] rect (step ≤ 0 → 10, signed)
+/// until word1 goes non-positive, invalidating through view_c; abort on
+/// the tick probe.
+pub fn scroll_up_2a5d(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 2a8b-2a91
+    let slot = lp(-0xa);
+    wr_rect(h, slot, st.fx_rect_0ffc(0xffc)); // 2a73-2a88
+    let view = st.view_c_6316;
+    while (rd_rect(h, slot)[1] as i16) > 0 {
+        // 2a94-2a97: word1 -= si; word3 += si
+        let r = rd_rect(h, slot);
+        wr_rect(h, slot, [r[0], r[1].wrapping_sub(si), r[2], r[3].wrapping_add(si)]);
+        h.invalidate_e9(slot, slot, view); // 2a9a-2ab1
+        if h.tick_1800() != 0 {
+            break; // 2ab4-2abd
+        }
+    }
+}
+
+/// `ripple_2acd` (asm 2acd-346b; twin 0x2bf5) — effect 12: widen the
+/// ds:[0x1004] rect by (vstep on word1/3, hstep on word0/2 — defaults
+/// 10/10, signed), clamp to the 0x1e0/0x280 screen, invalidate it, then
+/// ripple four equal strips (A..D at ss:[bp-0x12/-0x1a/-0x22/-0x2a])
+/// outward one step per iteration until the tick probe fires or the
+/// strips cover the screen.
+pub fn ripple_2acd(h: &mut dyn Seg1020Host, st: &DgroupState, vstep: u16, hstep: u16) {
+    let si = if (vstep as i16) > 0 { vstep } else { 0xa }; // 2aff-2b05
+    let di = if (hstep as i16) > 0 { hstep } else { 0xa }; // 2b06-2b0c
+    let view = st.view_c_6316;
+    let r_at = lp(-0xa);
+    let mut r = st.fx_rect_0ffc(0x1004); // 2ae7-2afd
+    r[1] = r[1].wrapping_sub(si); // 2b0d
+    r[3] = r[3].wrapping_add(si); // 2b1b
+    if (r[3] as i16 as i32) > 0x280 {
+        r[3] = 0x280; // 2b1e-2b29
+    }
+    r[0] = r[0].wrapping_sub(di); // 2b2a
+    if (r[0] as i16) < 0 {
+        r[0] = 0; // 2b2d-2b37
+    }
+    r[2] = r[2].wrapping_add(di); // 2b38
+    if (r[2] as i16 as i32) > 0x1e0 {
+        r[2] = 0x1e0; // 2b3b-2b46
+    }
+    wr_rect(h, r_at, r);
+    h.invalidate_e9(r_at, r_at, view); // 2b47-2b5e
+    // 2b61-3359: the compiler's unrolled `A = B = C = D = r` (each slot
+    // 8 bytes, copies chained word-by-word).
+    let a_at = lp(-0x12);
+    let b_at = lp(-0x1a);
+    let c_at = lp(-0x22);
+    let d_at = lp(-0x2a);
+    wr_rect(h, a_at, r);
+    wr_rect(h, b_at, r);
+    wr_rect(h, c_at, r);
+    wr_rect(h, d_at, r);
+    loop {
+        // 335c-33ce: A.x0 -= di (clamp ≥ 0), A.x1 = A.x0 + di,
+        // A.y0 -= si, A.y1 += si
+        let a = rd_rect(h, a_at);
+        let a0 = (a[0].wrapping_sub(di) as i16).max(0) as u16;
+        wr_rect(h, a_at, [a0, a[1].wrapping_sub(si), a0.wrapping_add(di), a[3].wrapping_add(si)]);
+        // 3378-3393: B.y0 -= si (clamp ≥ 0), B.y1 = B.y0 + si,
+        // B.x0 -= di, B.x1 += di
+        let b = rd_rect(h, b_at);
+        let b1 = (b[1].wrapping_sub(si) as i16).max(0) as u16;
+        wr_rect(
+            h,
+            b_at,
+            [b[0].wrapping_sub(di), b1, b[2].wrapping_add(di), b1.wrapping_add(si)],
+        );
+        // 3394-33c7: C.x1 += di (clamp ≤ 0x1e0), C.x0 = C.x1 - di,
+        // C.y0 -= si, C.y1 += si
+        let c = rd_rect(h, c_at);
+        let c2 = (c[2].wrapping_add(di) as i16 as i32).min(0x1e0) as u16;
+        wr_rect(
+            h,
+            c_at,
+            [c2.wrapping_sub(di), c[1].wrapping_sub(si), c2, c[3].wrapping_add(si)],
+        );
+        // 33b1-33cd: D.y1 += si (clamp ≤ 0x280), D.y0 = D.y1 - si,
+        // D.x0 -= di, D.x1 += di
+        let d = rd_rect(h, d_at);
+        let d3 = (d[3].wrapping_add(si) as i16 as i32).min(0x280) as u16;
+        wr_rect(
+            h,
+            d_at,
+            [d[0].wrapping_sub(di), d3.wrapping_sub(si), d[2].wrapping_add(di), d3],
+        );
+        // 33ce-3435: invalidate A, B, C, D
+        h.invalidate_e9(a_at, a_at, view);
+        h.invalidate_e9(b_at, b_at, view);
+        h.invalidate_e9(c_at, c_at, view);
+        h.invalidate_e9(d_at, d_at, view);
+        if h.tick_1800() != 0 {
+            break; // 3436-343f
+        }
+        // 3441-3461: continue while strips remain inside the screen
+        let b1v = rd_rect(h, b_at)[1] as i16;
+        let a0v = rd_rect(h, a_at)[0] as i16;
+        let c2v = rd_rect(h, c_at)[2] as i16 as i32;
+        let d3v = rd_rect(h, d_at)[3] as i16 as i32;
+        if !(b1v > 0 || a0v > 0 || c2v < 0x1e0 || d3v < 0x280) {
+            break;
+        }
+    }
+}
+
+/// `dissolve_346c` (asm 346c-3560; twin 0x3594) — effect 1: random cell
+/// dissolve over the ds:[0x100c] rect. `count` iterations (≤ 0 → 5000,
+/// signed) of one `step`-square band (≤ 0 → 16) at
+/// `(rand((w2/step))*step, rand((w3/step))*step)`, clamped to the
+/// screen; abort on the tick probe. Tail: `paint_0c15(0)` +
+/// `FUN_1020_10b0` (asm 354a-3557).
+pub fn dissolve_346c(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16, count: u16) {
+    let si = if (step as i16) > 0 { step } else { 0x10 }; // 349b-34a1
+    let count = if (count as i16) > 0 { count } else { 0x1388 }; // 34a2-34ac
+    let view = st.view_c_6316;
+    let base = st.fx_rect_0ffc(0x100c); // 3480-349a
+    let band_at = lp(-0x12);
+    let mut counter: i32 = 0; // 34ad-34b4 (dword [bp-0x18])
+    // 353d-3546: while (i32)count > counter (movsx compare)
+    while (count as i16 as i32) > counter {
+        // 34b8-34c9: wy = (i16)((rand(w3/step) * step) & 0xffff)
+        let q1 = ((base[3] as i16) / (si as i16)) as u16;
+        let wy = (h.rand_mod_112c(q1) as i16).wrapping_mul(si as i16) as u16;
+        // 34cb-34dc: wx likewise from w2
+        let q2 = ((base[2] as i16) / (si as i16)) as u16;
+        let wx = (h.rand_mod_112c(q2) as i16).wrapping_mul(si as i16) as u16;
+        // 34df-3513: band = (wx, wy, wx+step, wy+step), upper-clamped
+        let x1 = wx.wrapping_add(si);
+        let y1 = wy.wrapping_add(si);
+        wr_rect(
+            h,
+            band_at,
+            [
+                wx,
+                wy,
+                if (x1 as i16 as i32) >= 0x1e0 { 0x1e0 } else { x1 },
+                if (y1 as i16 as i32) >= 0x280 { 0x280 } else { y1 },
+            ],
+        );
+        h.invalidate_e9(band_at, band_at, view); // 3514-352b
+        if h.tick_1800() != 0 {
+            break; // 352e-3537
+        }
+        counter += 1; // 3539-353c
+    }
+    h.paint_0c15(0); // 354a-3551
+    FUN_1020_10b0(h); // 3554-3557
+}
+
+/// `wipe_up_3561` (asm 3561-35d5; twin 0x3689) — effect 2: slide a
+/// `step`-tall band up the ds:[0x1014] rect until word1 goes
+/// non-positive; tick-abortable.
+pub fn wipe_up_3561(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 358f-3595
+    let slot = lp(-0xa);
+    wr_rect(h, slot, st.fx_rect_0ffc(0x1014)); // 3577-358c
+    let view = st.view_c_6316;
+    while (rd_rect(h, slot)[1] as i16) > 0 {
+        // 3598-35a2: word1 -= si; word3 = word1 + si
+        let r = rd_rect(h, slot);
+        let r1 = r[1].wrapping_sub(si);
+        wr_rect(h, slot, [r[0], r1, r[2], r1.wrapping_add(si)]);
+        h.invalidate_e9(slot, slot, view); // 35a3-35ba
+        if h.tick_1800() != 0 {
+            break; // 35bd-35c6
+        }
+    }
+}
+
+/// `wipe_down_35d6` (asm 35d6-364b; twin 0x36fe) — effect 3: slide a
+/// `step`-tall band down the ds:[0x101c] rect until word3 reaches
+/// 0x280 (signed); tick-abortable.
+pub fn wipe_down_35d6(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3604-360a
+    let slot = lp(-0xa);
+    wr_rect(h, slot, st.fx_rect_0ffc(0x101c)); // 35ec-3601
+    let view = st.view_c_6316;
+    while (rd_rect(h, slot)[3] as i16 as i32) < 0x280 {
+        // 360d-3617: word3 += si; word1 = word3 - si
+        let r = rd_rect(h, slot);
+        let r3 = r[3].wrapping_add(si);
+        wr_rect(h, slot, [r[0], r3.wrapping_sub(si), r[2], r3]);
+        h.invalidate_e9(slot, slot, view); // 3618-362f
+        if h.tick_1800() != 0 {
+            break; // 3632-363b
+        }
+    }
+}
+
+/// `wipe_up_pair_364c` (asm 364c-373c; twin 0x3774) — effect 4: sprite
+/// reveal (two invalidate shapes per step). From the ds:[0x1024/0x102c/
+/// 0x1034/0x103c] rects: m.y0 -= si, m.y1 += si, r.w3 -= si, n.w3 += si;
+/// `invalidate_e9(n, r, view_a)`; `invalidate_e9(p, m, view_c)`; r = n.
+/// Loops while m.w3 < 0x280 (signed); tick-abortable.
+pub fn wipe_up_pair_364c(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 36c2-36c8
+    let (r_at, n_at, m_at, p_at) = (lp(-0xa), lp(-0x12), lp(-0x1a), lp(-0x22));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x1024)); // 3662-3677
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x102c)); // 367a-368f
+    wr_rect(h, m_at, st.fx_rect_0ffc(0x1034)); // 3692-36a7
+    wr_rect(h, p_at, st.fx_rect_0ffc(0x103c)); // 36aa-36bf
+    while (rd_rect(h, m_at)[3] as i16 as i32) < 0x280 {
+        // 36cb-36d6: m.w1 -= si; m.w3 += si; r.w3 -= si; n.w3 += si
+        let m = rd_rect(h, m_at);
+        wr_rect(h, m_at, [m[0], m[1].wrapping_sub(si), m[2], m[3].wrapping_add(si)]);
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1], r[2], r[3].wrapping_sub(si)]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1], n[2], n[3].wrapping_add(si)]);
+        h.invalidate_e9(n_at, r_at, st.view_a_62d2); // 36d7-36ee
+        h.invalidate_e9(p_at, m_at, st.view_c_6316); // 36f1-3708
+        // 370b-3722: r = n
+        let n2 = rd_rect(h, n_at);
+        wr_rect(h, r_at, n2);
+        if h.tick_1800() != 0 {
+            break; // 3723-372c
+        }
+    }
+}
+
+/// `wipe_down_pair_373d` (asm 373d-382c; twin 0x3865) — effect 5: like
+/// 364c on the ds:[0x1044..0x1062] rects, mirrored: m.w3 += si,
+/// m.w1 -= si, r.w1 += si, n.w3 -= si; loops while m.w1 > 0 (signed).
+pub fn wipe_down_pair_373d(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 37b3-37b9
+    let (r_at, n_at, m_at, p_at) = (lp(-0xa), lp(-0x12), lp(-0x1a), lp(-0x22));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x1044)); // 3753-3768
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x104c)); // 376b-3780
+    wr_rect(h, m_at, st.fx_rect_0ffc(0x1054)); // 3783-3798
+    wr_rect(h, p_at, st.fx_rect_0ffc(0x105c)); // 379b-37b0
+    while (rd_rect(h, m_at)[1] as i16) > 0 {
+        // 37bc-37c7: m.w3 += si; m.w1 -= si; r.w1 += si; n.w3 -= si
+        let m = rd_rect(h, m_at);
+        wr_rect(h, m_at, [m[0], m[1].wrapping_sub(si), m[2], m[3].wrapping_add(si)]);
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1].wrapping_add(si), r[2], r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1], n[2], n[3].wrapping_sub(si)]);
+        h.invalidate_e9(n_at, r_at, st.view_a_62d2); // 37c8-37df
+        h.invalidate_e9(p_at, m_at, st.view_c_6316); // 37e2-37f9
+        let n2 = rd_rect(h, n_at);
+        wr_rect(h, r_at, n2); // 37fc-3811
+        if h.tick_1800() != 0 {
+            break; // 3814-381d
+        }
+    }
+}
+
+/// `wipe_right_pair_382d` (asm 382d-391c; twin 0x3955) — effect 6:
+/// horizontal pair wipe on the ds:[0x1064..0x1082] rects: m.w2 += si,
+/// m.w0 -= si, r.w0 += si, n.w2 -= si; loops while m.w0 > 0 (signed).
+pub fn wipe_right_pair_382d(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 38a3-38a9
+    let (r_at, n_at, m_at, p_at) = (lp(-0xa), lp(-0x12), lp(-0x1a), lp(-0x22));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x1064)); // 3843-3858
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x106c)); // 385b-3870
+    wr_rect(h, m_at, st.fx_rect_0ffc(0x1074)); // 3873-3888
+    wr_rect(h, p_at, st.fx_rect_0ffc(0x107c)); // 388b-38a0
+    while (rd_rect(h, m_at)[0] as i16) > 0 {
+        // 38ac-38b7: m.w2 += si; m.w0 -= si; r.w0 += si; n.w2 -= si
+        let m = rd_rect(h, m_at);
+        wr_rect(h, m_at, [m[0].wrapping_sub(si), m[1], m[2].wrapping_add(si), m[3]]);
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0].wrapping_add(si), r[1], r[2], r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1], n[2].wrapping_sub(si), n[3]]);
+        h.invalidate_e9(n_at, r_at, st.view_a_62d2); // 38b8-38cf
+        h.invalidate_e9(p_at, m_at, st.view_c_6316); // 38d2-38e9
+        let n2 = rd_rect(h, n_at);
+        wr_rect(h, r_at, n2); // 38ec-3901
+        if h.tick_1800() != 0 {
+            break; // 3904-390d
+        }
+    }
+}
+
+/// `wipe_left_pair_391d` (asm 391d-3a0c; twin 0x3a45) — effect 7:
+/// horizontal pair wipe on the ds:[0x1084..0x10a2] rects: m.w0 -= si,
+/// m.w2 += si, r.w2 -= si, n.w0 += si; loops while m.w2 < 0x1e0.
+pub fn wipe_left_pair_391d(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3993-3999
+    let (r_at, n_at, m_at, p_at) = (lp(-0xa), lp(-0x12), lp(-0x1a), lp(-0x22));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x1084)); // 3933-3948
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x108c)); // 394b-3960
+    wr_rect(h, m_at, st.fx_rect_0ffc(0x1094)); // 3963-3978
+    wr_rect(h, p_at, st.fx_rect_0ffc(0x109c)); // 397b-3990
+    while (rd_rect(h, m_at)[2] as i16 as i32) < 0x1e0 {
+        // 399c-39a7: m.w0 -= si; m.w2 += si; r.w2 -= si; n.w0 += si
+        let m = rd_rect(h, m_at);
+        wr_rect(h, m_at, [m[0].wrapping_sub(si), m[1], m[2].wrapping_add(si), m[3]]);
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1], r[2].wrapping_sub(si), r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0].wrapping_add(si), n[1], n[2], n[3]]);
+        h.invalidate_e9(n_at, r_at, st.view_a_62d2); // 39a8-39bf
+        h.invalidate_e9(p_at, m_at, st.view_c_6316); // 39c2-39d9
+        let n2 = rd_rect(h, n_at);
+        wr_rect(h, r_at, n2); // 39dc-39f1
+        if h.tick_1800() != 0 {
+            break; // 39f4-39fd
+        }
+    }
+}
+
+/// `wipe_down_two_3a0e` (asm 3a0e-3a95; twin 0x3b36) — effect 8:
+/// two-rect wipe on ds:[0x10a4] (r) / [0x10ac] (n): r.w3 += si,
+/// n.w1 -= si; loops while n.w1 > 0 (signed).
+pub fn wipe_down_two_3a0e(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3a54-3a5a
+    let (r_at, n_at) = (lp(-0xa), lp(-0x12));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x10a4)); // 3a24-3a39
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x10ac)); // 3a3c-3a51
+    let view = st.view_c_6316;
+    while (rd_rect(h, n_at)[1] as i16) > 0 {
+        // 3a5d-3a62: r.w3 += si; n.w1 -= si
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1], r[2], r[3].wrapping_add(si)]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1].wrapping_sub(si), n[2], n[3]]);
+        h.invalidate_e9(n_at, r_at, view); // 3a63-3a7a
+        if h.tick_1800() != 0 {
+            break; // 3a7d-3a86
+        }
+    }
+}
+
+/// `wipe_up_two_3a96` (asm 3a96-3b1e; twin 0x3bbe) — effect 9:
+/// two-rect wipe on ds:[0x10b4] (r) / [0x10bc] (n): r.w1 -= si,
+/// n.w3 += si; loops while n.w3 < 0x280 (signed).
+pub fn wipe_up_two_3a96(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3adc-3ae2
+    let (r_at, n_at) = (lp(-0xa), lp(-0x12));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x10b4)); // 3aac-3ac1
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x10bc)); // 3ac4-3ad9
+    let view = st.view_c_6316;
+    while (rd_rect(h, n_at)[3] as i16 as i32) < 0x280 {
+        // 3ae5-3aea: r.w1 -= si; n.w3 += si
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1].wrapping_sub(si), r[2], r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1], n[2], n[3].wrapping_add(si)]);
+        h.invalidate_e9(n_at, r_at, view); // 3aeb-3b02
+        if h.tick_1800() != 0 {
+            break; // 3b05-3b0e
+        }
+    }
+}
+
+/// `wipe_right_two_3b1f` (asm 3b1f-3ba6; twin 0x3c47) — effect 10:
+/// two-rect wipe on ds:[0x10c4] (r) / [0x10cc] (n): r.w2 += si,
+/// n.w0 -= si; loops while n.w0 > 0 (signed).
+pub fn wipe_right_two_3b1f(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3b65-3b6b
+    let (r_at, n_at) = (lp(-0xa), lp(-0x12));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x10c4)); // 3b35-3b4a
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x10cc)); // 3b4d-3b62
+    let view = st.view_c_6316;
+    while (rd_rect(h, n_at)[0] as i16) > 0 {
+        // 3b6e-3b73: r.w2 += si; n.w0 -= si
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0], r[1], r[2].wrapping_add(si), r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0].wrapping_sub(si), n[1], n[2], n[3]]);
+        h.invalidate_e9(n_at, r_at, view); // 3b74-3b8b
+        if h.tick_1800() != 0 {
+            break; // 3b8e-3b97
+        }
+    }
+}
+
+/// `wipe_left_two_3ba7` (asm 3ba7-3c2f; twin 0x3ccf) — effect 11:
+/// two-rect wipe on ds:[0x10d4] (r) / [0x10dc] (n): r.w0 -= si,
+/// n.w2 += si; loops while n.w2 < 0x1e0 (signed).
+pub fn wipe_left_two_3ba7(h: &mut dyn Seg1020Host, st: &DgroupState, step: u16) {
+    let si = if (step as i16) > 0 { step } else { 0xa }; // 3bed-3bf3
+    let (r_at, n_at) = (lp(-0xa), lp(-0x12));
+    wr_rect(h, r_at, st.fx_rect_0ffc(0x10d4)); // 3bbd-3bd2
+    wr_rect(h, n_at, st.fx_rect_0ffc(0x10dc)); // 3bd5-3bea
+    let view = st.view_c_6316;
+    while (rd_rect(h, n_at)[2] as i16 as i32) < 0x1e0 {
+        // 3bf6-3bfb: r.w0 -= si; n.w2 += si
+        let r = rd_rect(h, r_at);
+        wr_rect(h, r_at, [r[0].wrapping_sub(si), r[1], r[2], r[3]]);
+        let n = rd_rect(h, n_at);
+        wr_rect(h, n_at, [n[0], n[1], n[2].wrapping_add(si), n[3]]);
+        h.invalidate_e9(n_at, r_at, view); // 3bfc-3c13
+        if h.tick_1800() != 0 {
+            break; // 3c16-3c1f
+        }
+    }
+}
+
+/// `fx_dispatch_3c30` (asm 3c30-3d2e; twin 0x3d58) — the effect
+/// dispatcher: idle pump, then the 13-way cs:[0x3d2f] jump table over
+/// `kind` (`ja` past 12 skips the switch; table = data, classified):
+/// 0 scroll_up_2a5d · 1 dissolve_346c · 2 wipe_up_3561 · 3
+/// wipe_down_35d6 · 4 wipe_up_pair_364c · 5 wipe_down_pair_373d · 6
+/// wipe_right_pair_382d · 7 wipe_left_pair_391d · 8 wipe_down_two_3a0e
+/// · 9 wipe_up_two_3a96 · 10 wipe_right_two_3b1f · 11 wipe_left_two_3ba7
+/// · 12 ripple_2acd. Callees get (a=[bp+8] as step/first, b=[bp+0xa] as
+/// count/second). Tail: invalidate the ds:[0x10e4] closing frame and
+/// `post_fx_2f5`.
+pub fn fx_dispatch_3c30(h: &mut dyn Seg1020Host, st: &DgroupState, kind: u16, a: u16, b: u16) {
+    FUN_1020_10b0(h); // 3c4a-3c4d
+    match kind {
+        // 3c4e-3c54: bx = kind; cmp 0xc; ja 0x3cef
+        0 => scroll_up_2a5d(h, st, a),        // 3c5f
+        1 => dissolve_346c(h, st, a, b),      // 3c76
+        2 => wipe_up_3561(h, st, a),          // 3c81
+        3 => wipe_down_35d6(h, st, a),        // 3c8c
+        4 => wipe_up_pair_364c(h, st, a),     // 3c97
+        5 => wipe_down_pair_373d(h, st, a),   // 3ca2
+        6 => wipe_right_pair_382d(h, st, a),  // 3cad
+        7 => wipe_left_pair_391d(h, st, a),   // 3cb8
+        8 => wipe_down_two_3a0e(h, st, a),    // 3cc3
+        9 => wipe_up_two_3a96(h, st, a),      // 3cce
+        10 => wipe_right_two_3b1f(h, st, a),  // 3cd9
+        11 => wipe_left_two_3ba7(h, st, a),   // 3ce4
+        12 => ripple_2acd(h, st, a, b),       // 3c6b
+        _ => {}
+    }
+    // 3cef-3d1e: closing frame ds:[0x10e4] invalidate
+    let slot = lp(-0xa);
+    wr_rect(h, slot, st.fx_rect_0ffc(0x10e4));
+    h.invalidate_e9(slot, slot, st.view_c_6316);
+    h.post_fx_2f5(); // 3d21
+}
+
+// ---- UNLOCK-only record getters (asm UNLOCK 1020, the segment's extra
+// 0x128: gap 1f10..2037; no HH16 twin exists — HH16 0x1f10 is the landed
+// `FUN_1020_1f10`). Each null-arm tail (e.g. 1f33 `xor ax,ax`) is
+// unreferenced dead code — NO conditional encodes it — so the null case
+// here is the fault-guard law, returning the dead arm's values. ----
+
+/// `unlock_getter_1f14` (asm 1f14-1f38) — rec → far ptr at rec+0x14 →
+/// the word it addresses; null-guard returns 0 (dead tail 1f33).
+pub fn unlock_getter_1f14(h: &mut dyn Seg1020Host, rec: u32) -> u16 {
+    if rec == 0 {
+        return 0; // dead tail 1f33-1f38
+    }
+    let p = far32(read_u32(h, far_add(far32(rec), 0x14))); // 1f25-1f2b
+    let w = h.mem_read(p, 2);
+    u16::from_le_bytes([w[0], w[1]])
+}
+
+/// `unlock_getter_1f39` (asm 1f39-1f5a) — word at rec+0x1e; null-guard 0
+/// (dead tail 1f55).
+pub fn unlock_getter_1f39(h: &mut dyn Seg1020Host, rec: u32) -> u16 {
+    if rec == 0 {
+        return 0; // dead tail 1f55-1f5a
+    }
+    let w = h.mem_read(far_add(far32(rec), 0x1e), 2);
+    u16::from_le_bytes([w[0], w[1]])
+}
+
+/// `unlock_getter_1f5b` (asm 1f5b-1f7c) — word at rec+0x34; null-guard 0
+/// (dead tail 1f77).
+pub fn unlock_getter_1f5b(h: &mut dyn Seg1020Host, rec: u32) -> u16 {
+    if rec == 0 {
+        return 0; // dead tail 1f77-1f7c
+    }
+    let w = h.mem_read(far_add(far32(rec), 0x34), 2);
+    u16::from_le_bytes([w[0], w[1]])
+}
+
+/// `unlock_getter_1f7d` (asm 1f7d-1fba) — the dword at rec+0x18 (the
+/// `shld edx,eax,0x10` rebuilds dx = high word; ax already holds the low
+/// word). The dead tail (1fab) would return ds:[0x8e6] shifted — the
+/// null-guard returns 0.
+pub fn unlock_getter_1f7d(h: &mut dyn Seg1020Host, rec: u32) -> u32 {
+    if rec == 0 {
+        return 0; // dead tail 1fab-1fba loads ds:[0x8e6]
+    }
+    read_u32(h, far_add(far32(rec), 0x18)) // 1f97-1fa3
+}
+
+/// `unlock_getter_1fbb` (asm 1fbb-1fe2) — the dword at rec+0x40 (dx =
+/// [rec+0x42], ax = [rec+0x40]); null-guard 0 (dead tail 1fdb zeroes
+/// both).
+pub fn unlock_getter_1fbb(h: &mut dyn Seg1020Host, rec: u32) -> u32 {
+    if rec == 0 {
+        return 0; // dead tail 1fdb-1fe2
+    }
+    read_u32(h, far_add(far32(rec), 0x40)) // 1fcc-1fd6
+}
+
+/// `unlock_getter_1fe3` (asm 1fe3-2004) — word at rec+0x36; null-guard 0
+/// (dead tail 1fff).
+pub fn unlock_getter_1fe3(h: &mut dyn Seg1020Host, rec: u32) -> u16 {
+    if rec == 0 {
+        return 0; // dead tail 1fff-2004
+    }
+    let w = h.mem_read(far_add(far32(rec), 0x36), 2);
+    u16::from_le_bytes([w[0], w[1]])
+}
+
+/// `unlock_get_2005` (asm 2005-201c) — the word ds:[0x5a30].
+pub fn unlock_get_2005(st: &DgroupState) -> u16 {
+    st.un_cell_5a30
+}
+
+/// `unlock_set_201d` (asm 201d-2037) — store [bp+6] into ds:[0x5a30].
+pub fn unlock_set_201d(st: &mut DgroupState, v: u16) {
+    st.un_cell_5a30 = v; // 202e-2033
+}
+
+// =====================================================================
 // seg 1018 — ported bodies
 // =====================================================================
 
@@ -982,6 +1890,16 @@ mod tests {
         scroll: (u16, u16),
         cursor: u16,
         query_rect: [u16; 4],
+        drag_pos: u32,
+        track_al: u8,
+        /// scripted pump_17cb results (popped front; default 0)
+        pumps: Vec<u8>,
+        tick_al: u8,
+        pan_al: u8,
+        /// 1784 writes this into *pt (None leaves memory alone)
+        track_point: Option<u32>,
+        /// scripted rand_mod_112c results (popped front; default 0)
+        rands: Vec<u16>,
     }
 
     impl Fake {
@@ -996,6 +1914,13 @@ mod tests {
                 scroll: (0x1111, 0x2222),
                 cursor: 0x0f0f,
                 query_rect: [1, 2, 3, 4],
+                drag_pos: 0,
+                track_al: 0,
+                pumps: Vec::new(),
+                tick_al: 0,
+                pan_al: 0,
+                track_point: None,
+                rands: Vec::new(),
             }
         }
         fn put(&mut self, at: Far, bytes: &[u8]) {
@@ -1140,6 +2065,83 @@ mod tests {
         fn add_rect_03da(&mut self, thing: u32, rect: Far) -> u8 {
             self.log.push(format!("addrect {thing:#x} {rect:?}"));
             self.add_rect_al
+        }
+        fn fx_reveal_1688(&mut self, ctx: u32, obj: u32, rec: u32) {
+            self.log.push(format!("fx1688 {ctx:#x} {obj:#x} {rec:#x}"));
+        }
+        fn gate_set_4978(&mut self, flag: u16, rec: u32) {
+            self.log.push(format!("gate4978 {flag} {rec:#x}"));
+        }
+        fn drag_begin_4b58(&mut self, p4: u32, p3: u32, obj: u32, rec: u32) -> u32 {
+            self.log.push(format!("begin4b58 {p4:#x} {p3:#x} {obj:#x} {rec:#x}"));
+            self.drag_pos
+        }
+        fn drag_track_4c1d(&mut self, flag: Far, cur: u32, pos: u32, obj: u32, rec: u32) -> u8 {
+            self.log.push(format!(
+                "track4c1d {flag:?} {cur:#x} {pos:#x} {obj:#x} {rec:#x}"
+            ));
+            self.track_al
+        }
+        fn drag_end_4cdf(&mut self, obj: u32, rec: u32) {
+            self.log.push(format!("end4cdf {obj:#x} {rec:#x}"));
+        }
+        fn pan_band_4d6f(&mut self, a: u32, obj: u32, rec: u32) {
+            self.log.push(format!("pan4d6f {a:#x} {obj:#x} {rec:#x}"));
+        }
+        fn pan_view_4e11(&mut self, view: u32, obj: u32, rec: u32) {
+            self.log.push(format!("pan4e11 {view:#x} {obj:#x} {rec:#x}"));
+        }
+        fn pan_arg_4f76(&mut self, a: u32, rec: u32) {
+            self.log.push(format!("pan4f76 {a:#x} {rec:#x}"));
+        }
+        fn pan_ret_4fc5(&mut self, a: u32, rec: u32) -> u8 {
+            self.log.push(format!("pan4fc5 {a:#x} {rec:#x}"));
+            self.pan_al
+        }
+        fn invalidate_e9(&mut self, a: Far, b: Far, view: u32) {
+            self.log.push(format!("inv_e9 {a:?} {b:?} {view:#x}"));
+        }
+        fn post_fx_2f5(&mut self) {
+            self.log.push("post2f5".into());
+        }
+        fn track_point_1784(&mut self, pt: Far) {
+            self.log.push(format!("trkpt {pt:?}"));
+            if let Some(v) = self.track_point {
+                self.put(pt, &v.to_le_bytes());
+            }
+        }
+        fn pump_17cb(&mut self) -> u8 {
+            self.log.push("pump17cb".into());
+            if !self.pumps.is_empty() {
+                self.pumps.remove(0)
+            } else {
+                0
+            }
+        }
+        fn tick_1800(&mut self) -> u8 {
+            self.log.push("tick1800".into());
+            self.tick_al
+        }
+        fn rand_mod_112c(&mut self, n: u16) -> u16 {
+            self.log.push(format!("rand {n}"));
+            if !self.rands.is_empty() {
+                self.rands.remove(0)
+            } else {
+                0
+            }
+        }
+        fn ring_dispose_0b71(&mut self, this: u32) {
+            self.log.push(format!("rdisp {this:#x}"));
+        }
+        fn setcel_07bc(&mut self, this: u32, v: u16) {
+            self.log.push(format!("setcel {this:#x} {v}"));
+        }
+        fn paint_0c15(&mut self, arg: u32) {
+            self.log.push(format!("paint {arg:#x}"));
+        }
+        fn vm_helper_1d8d(&mut self, cell_564c: u16, cell_564e: u32, idle: u32, flag: u16) {
+            self.log
+                .push(format!("vm1d8d {cell_564c} {cell_564e:#x} {idle:#x} {flag}"));
         }
     }
 
@@ -1685,5 +2687,519 @@ mod tests {
         // UNLOCK seg-1020 tail shift
         assert_eq!(0x2038u32.wrapping_sub(0x1f10), 0x128);
         assert_eq!(0x240fu32.wrapping_sub(0x22e7), 0x128);
+    }
+
+    // -- wave-34: the unemitted band 20ba..3d49 + UNLOCK getters --------
+
+    /// Seed `r` at fx-bank offset `off`.
+    fn bank_set(bank: &mut Vec<u16>, off: u16, r: [u16; 4]) {
+        let i = ((off - 0xffc) / 2) as usize;
+        while bank.len() < i + 4 {
+            bank.push(0);
+        }
+        bank[i..i + 4].copy_from_slice(&r);
+    }
+
+    /// A thing far-struct with the streamable header (+0x14) and object
+    /// dword (+0x18) the pan/gate family reads.
+    fn with_hdr(h: &mut Fake, this: Far, rec: Far, obj: u32) -> u32 {
+        h.put(far_add(this, 0x14), &pack(rec).to_le_bytes());
+        h.put(far_add(this, 0x18), &obj.to_le_bytes());
+        pack(this)
+    }
+
+    #[test]
+    fn dispose_thing_20ba_script_and_idle_arms() {
+        let mut h = Fake::new();
+        let mut st = DgroupState { script_5652: 0x222, ..Default::default() };
+        // this == script → 1321(0) runs (begin/end, no sweep), then
+        // ring dispose + setcel + the flag byte
+        dispose_thing_20ba(&mut h, &mut st, 0x222);
+        assert_eq!(
+            h.log,
+            vec![
+                format!("begin {:?}", lp(-0x16)),
+                format!("end {:?}", lp(-0x16)),
+                "rdisp 0x222".to_string(),
+                "setcel 0x222 1".to_string(),
+            ]
+        );
+        assert_eq!(h.rd(far32(0x222).disp(0x2d), 1), vec![1]);
+        assert_eq!(st.script_5652, 0); // 1321 cleared the live script
+        // this == idle → 2855 first (idle != 0, gate rec 0, flag 0)
+        let mut h = Fake::new();
+        let mut st = DgroupState { idle_flag_fe2: 0x555, ..Default::default() };
+        dispose_thing_20ba(&mut h, &mut st, 0x555);
+        assert_eq!(h.log, vec!["rdisp 0x555".to_string(), "setcel 0x555 1".to_string()]);
+        assert_eq!(st.idle_flag_fe2, 0); // 2855 cleared it
+    }
+
+    #[test]
+    fn redraw_thing_2542_marks_then_22e7() {
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        redraw_thing_2542(&mut h, &mut st, 0x11);
+        // 22e7(trace=1, hdr=0, out=lp(-0xa), flush=1, sel=this)
+        assert_eq!(h.log[0], format!("mark {:#x} {:?}", 0x11, lp(-0xa)));
+        assert_eq!(h.log[1], "uibegin".to_string());
+        assert_eq!(
+            h.log[2],
+            format!("copy dst={:?} src={:?} cx=8", lp(-0x10), lp(-0xa))
+        );
+        // +bbegin, blit, lock, gp0fff, bend, lock, lreset, bbegin, bend
+        assert_eq!(h.log.len(), 12);
+    }
+
+    #[test]
+    fn invalidate_thing_2586_visible_and_fallback() {
+        let mut h = Fake::new();
+        let mut st = DgroupState { view_c_6316: 0x64, ..Default::default() };
+        let this = lp(-0x70);
+        let rec = with_hdr(&mut h, this, lp(-0x30), 0x77);
+        h.visibility = 0x2a;
+        invalidate_thing_2586(&mut h, &mut st, rec);
+        assert_eq!(h.log[0], format!("vis {:#x}", pack(lp(-0x30))));
+        assert_eq!(h.log[1], format!("fx1688 {:#x} {:#x} {:#x}", 0x64, 0x77, pack(lp(-0x30))));
+        assert_eq!(h.log[2], format!("mark {:#x} {:?}", rec, lp(-0xe)));
+        assert_eq!(h.log[3], format!("lreset {:?}", lp(-0xe)));
+        // invisible → falls back to the 22e7 wrapper (its mark first)
+        let mut h = Fake::new();
+        let t = with_hdr(&mut h, lp(-0x70), lp(-0x30), 0x77);
+        h.visibility = 0;
+        invalidate_thing_2586(&mut h, &mut st, t);
+        assert_eq!(h.log[0], format!("vis {:#x}", pack(lp(-0x30))));
+        assert_eq!(h.log[1], format!("mark {t:#x} {:?}", lp(-0xa)));
+        // dead header → straight to the wrapper, no vis probe
+        let mut h = Fake::new();
+        let t = with_hdr(&mut h, lp(-0x70), Far::NULL, 0x77);
+        invalidate_thing_2586(&mut h, &mut st, t);
+        assert_eq!(h.log[0], format!("mark {t:#x} {:?}", lp(-0xa)));
+    }
+
+    #[test]
+    fn gate_set_260f_sets_gate_then_invalidates() {
+        let mut h = Fake::new();
+        let mut st = DgroupState { view_c_6316: 0x64, ..Default::default() };
+        let this = lp(-0x70);
+        let rec = with_hdr(&mut h, this, lp(-0x30), 0x77);
+        gate_set_260f(&mut h, &mut st, rec, 7);
+        assert_eq!(h.log[0], format!("gate4978 7 {:#x}", pack(lp(-0x30))));
+        assert_eq!(h.log[1], format!("vis {:#x}", pack(lp(-0x30)))); // 2586 chained
+        assert_eq!(h.log.len(), 5);
+        // dead header → nothing at all
+        let mut h = Fake::new();
+        gate_set_260f(&mut h, &mut st, rec, 7);
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    fn drag_track_2653_pump_move_track_end() {
+        let mut h = Fake::new();
+        let mut st = DgroupState { view_c_6316: 0x64, ..Default::default() };
+        let this = lp(-0x70);
+        let rec = with_hdr(&mut h, this, lp(-0x30), 0x77);
+        h.pumps = vec![1, 0];
+        h.drag_pos = 0x1234;
+        h.track_point = Some(0x5678);
+        drag_track_2653(&mut h, &mut st, rec, 0x1111, 0x2222);
+        assert_eq!(
+            h.log[0],
+            format!("begin4b58 {:#x} {:#x} {:#x} {:#x}", 0x2222, 0x1111, 0x77, pack(lp(-0x30)))
+        );
+        // 2586 (visible rec)
+        assert_eq!(h.log[1], format!("vis {:#x}", pack(lp(-0x30))));
+        assert_eq!(h.log[4], format!("lreset {:?}", lp(-0xe)));
+        // iteration 1: pump, sample, moved (0x1111 → 0x5678), track (al 0)
+        assert_eq!(h.log[5], "pump17cb".to_string());
+        assert_eq!(h.log[6], format!("trkpt {:?}", lp(0xa)));
+        assert_eq!(
+            h.log[7],
+            format!(
+                "track4c1d {:?} {:#x} {:#x} {:#x} {:#x}",
+                lp(-0xc),
+                pack(lp(0xa)),
+                0x1234,
+                0x77,
+                pack(lp(-0x30))
+            )
+        );
+        // iteration 2: pump returns 0 → end
+        assert_eq!(h.log[8], "pump17cb".to_string());
+        assert_eq!(h.log[9], format!("end4cdf {:#x} {:#x}", 0x77, pack(lp(-0x30))));
+        assert_eq!(h.log.len(), 10);
+        // the slot now holds the sampled point; the flag byte stayed 0
+        assert_eq!(h.rd(lp(0xa), 4), 0x5678u32.to_le_bytes().to_vec());
+        assert_eq!(h.rd(lp(-0xc), 1), vec![0]);
+        // dead header → straight exit
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        drag_track_2653(&mut h, &mut st, rec, 0, 0);
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    fn pan_band_view_arg_forwarders_275b_279c_27df_2818() {
+        let mk = |h: &mut Fake| {
+            let t = with_hdr(h, lp(-0x70), lp(-0x30), 0x77);
+            (t, DgroupState { view_a_62d2: 0x62, ..Default::default() })
+        };
+        let mut h = Fake::new();
+        let (t, _st) = mk(&mut h);
+        pan_band_275b(&mut h, t, 0xa1);
+        assert_eq!(h.log, vec![format!("pan4d6f {:#x} {:#x} {:#x}", 0xa1, 0x77, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let (t, st) = mk(&mut h);
+        pan_view_279c(&mut h, &st, t);
+        assert_eq!(h.log, vec![format!("pan4e11 {:#x} {:#x} {:#x}", 0x62, 0x77, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let (t, _) = mk(&mut h);
+        pan_arg_27df(&mut h, t, 0xa2);
+        assert_eq!(h.log, vec![format!("pan4f76 {:#x} {:#x}", 0xa2, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let (t, _) = mk(&mut h);
+        h.pan_al = 0x33;
+        assert_eq!(pan_ret_2818(&mut h, t, 0xa3), 0x33);
+        assert_eq!(h.log, vec![format!("pan4fc5 {:#x} {:#x}", 0xa3, pack(lp(-0x30)))]);
+        // dead header: no calls, 2818 returns 0
+        let mut h = Fake::new();
+        let t = with_hdr(&mut h, lp(-0x70), Far::NULL, 0x77);
+        pan_band_275b(&mut h, t, 1);
+        pan_arg_27df(&mut h, t, 1);
+        assert_eq!(pan_ret_2818(&mut h, t, 1), 0);
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    fn redraw_all_2855_pan_start_28cb_and_idle_get() {
+        let mut h = Fake::new();
+        let mut st = DgroupState {
+            idle_flag_fe2: 0x99,
+            pan_cell_564c: 0xc,
+            pan_cell_564e: 0xe,
+            ..Default::default()
+        };
+        redraw_all_2855(&mut h, &mut st, 1);
+        assert_eq!(h.log, vec!["vm1d8d 12 0xe 0x99 1".to_string()]);
+        assert_eq!(st.idle_flag_fe2, 0);
+        // flag 0 → no 1d8d
+        let mut h = Fake::new();
+        st.idle_flag_fe2 = 0x99;
+        redraw_all_2855(&mut h, &mut st, 0);
+        assert!(h.log.is_empty());
+        assert_eq!(st.idle_flag_fe2, 0);
+        // pan_start: different thing forces the redraw first (idle 0 →
+        // nothing), then the stores + gate(1)
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        pan_start_28cb(&mut h, &mut st, 0x77, 0x88, 0xc);
+        assert!(h.log.is_empty());
+        assert_eq!(st.idle_flag_fe2, 0x77);
+        assert_eq!(st.pan_cell_564e, 0x88);
+        assert_eq!(st.pan_cell_564c, 0xc);
+        assert_eq!(idle_get_291d(&st), 0x77);
+        // same-thing pan start → NO redraw (this == idle skips 28ad);
+        // stores + gate(1) only (rec 0 → nothing logged)
+        let mut h = Fake::new();
+        let mut st = DgroupState {
+            idle_flag_fe2: 0x77,
+            pan_cell_564c: 5,
+            pan_cell_564e: 6,
+            ..Default::default()
+        };
+        pan_start_28cb(&mut h, &mut st, 0x77, 0x88, 0xc);
+        assert!(h.log.is_empty());
+        assert_eq!(st.pan_cell_564e, 0x88);
+        // a DIFFERENT thing first forces redraw_all_now (idle != 0 → 1d8d
+        // with the OLD cells), then the new state lands
+        pan_start_28cb(&mut h, &mut st, 0x99, 0xaa, 0xd);
+        assert_eq!(h.log[0], "vm1d8d 12 0x88 0x77 1".to_string()); // old cells
+        assert_eq!(st.idle_flag_fe2, 0x99);
+        assert_eq!(st.pan_cell_564e, 0xaa);
+        assert_eq!(st.pan_cell_564c, 0xd);
+    }
+
+    #[test]
+    fn pan_gates_2939_2987_29c1_29f5_2a27() {
+        // drag gate: only the idle thing drags
+        let mut h = Fake::new();
+        let this = lp(-0x70);
+        let t = with_hdr(&mut h, this, lp(-0x30), 0x77);
+        let mut st = DgroupState { idle_flag_fe2: t, ..Default::default() };
+        assert_eq!(drag_gate_2939(&mut h, &mut st, t, 3, 4), 1);
+        assert_eq!(h.log[0], format!("begin4b58 0x4 0x3 0x77 {:#x}", pack(lp(-0x30))));
+        // foreign thing → redraw_all_now (idle != 0, pan cells 0)
+        let mut h = Fake::new();
+        let mut st = DgroupState { idle_flag_fe2: 0x99, ..Default::default() };
+        assert_eq!(drag_gate_2939(&mut h, &mut st, pack(this), 0, 0), 0);
+        assert_eq!(h.log, vec!["vm1d8d 0 0x0 0x99 1".to_string()]);
+        assert_eq!(st.idle_flag_fe2, 0);
+        // idle == 0 → plain 0
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        assert_eq!(drag_gate_2939(&mut h, &mut st, 1, 0, 0), 0);
+        assert!(h.log.is_empty());
+        // the remaining gates forward to their pan bodies when idle
+        let mk = |h: &mut Fake| {
+            let this = lp(-0x70);
+            let t = with_hdr(h, this, lp(-0x30), 0x77);
+            DgroupState { idle_flag_fe2: t, view_a_62d2: 0x62, ..Default::default() }
+        };
+        let mut h = Fake::new();
+        let mut st = mk(&mut h);
+        assert_eq!(pan_band_gate_2987(&mut h, &mut st, 0xa1), 1);
+        assert_eq!(h.log, vec![format!("pan4d6f {:#x} 0x77 {:#x}", 0xa1, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let mut st = mk(&mut h);
+        assert_eq!(pan_view_gate_29c1(&mut h, &mut st), 1);
+        assert_eq!(h.log, vec![format!("pan4e11 {:#x} 0x77 {:#x}", 0x62, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let mut st = mk(&mut h);
+        pan_arg_gate_29f5(&mut h, &mut st, 0xa2);
+        assert_eq!(h.log, vec![format!("pan4f76 {:#x} {:#x}", 0xa2, pack(lp(-0x30)))]);
+        let mut h = Fake::new();
+        let mut st = mk(&mut h);
+        h.pan_al = 0x44;
+        assert_eq!(pan_ret_gate_2a27(&mut h, &mut st, 0xa3), 0x44);
+        assert_eq!(h.log.last(), Some(&format!("pan4fc5 {:#x} {:#x}", 0xa3, pack(lp(-0x30)))));
+        // idle 0 → gates return 0 with no calls
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        assert_eq!(pan_band_gate_2987(&mut h, &mut st, 1), 0);
+        assert_eq!(pan_view_gate_29c1(&mut h, &mut st), 0);
+        assert_eq!(pan_ret_gate_2a27(&mut h, &mut st, 1), 0);
+        pan_arg_gate_29f5(&mut h, &mut st, 1);
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    fn scroll_up_2a5d_steps_until_nonpositive() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0xffc, [0, 30, 100, 60]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        scroll_up_2a5d(&mut h, &st, 25);
+        // step 1: 30→5 band [0,5,100,85]; step 2: 5→-20 band [0,0xffec,100,110]
+        assert_eq!(h.log[0], format!("inv_e9 {:?} {:?} {:#x}", lp(-0xa), lp(-0xa), 0x64));
+        assert_eq!(h.log.len(), 4); // 2 invalidates + 2 ticks
+        assert_eq!(h.rd(lp(-0xa), 8), {
+            let mut b = Vec::new();
+            for w in [0u16, 0xffec, 100, 110] {
+                b.extend_from_slice(&w.to_le_bytes());
+            }
+            b
+        });
+        // step ≤ 0 → 10 (2a8f): 30→20→10→0, three iterations
+        let mut h = Fake::new();
+        scroll_up_2a5d(&mut h, &st, 0);
+        assert_eq!(h.log.len(), 6);
+        assert_eq!(rd_rect(&mut h, lp(-0xa))[3], 90);
+    }
+
+    #[test]
+    fn ripple_2acd_base_clamps_and_strip_walk() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x1004, [200, 100, 300, 200]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        ripple_2acd(&mut h, &st, 50, 40);
+        // base band r = [160, 50, 340, 250] (y1 ≤ 0x280, x0 ≥ 0, x1 ≤ 0x1e0)
+        assert_eq!(h.log[0], format!("inv_e9 {:?} {:?} {:#x}", lp(-0xa), lp(-0xa), 0x64));
+        // strips walk outward until D.y1 hits the 0x280 clamp (8 iterations:
+        // 250 + 8*50 → 650 → 640 stops the continue test)
+        assert_eq!(rd_rect(&mut h, lp(-0x12)), [0, 0xfea2, 40, 650]); // A
+        assert_eq!(rd_rect(&mut h, lp(-0x2a))[3], 640); // D.y1 clamped
+        // 1 base + 8 strip iterations × 4 invalidates
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 33);
+        assert_eq!(h.log.last(), Some(&"tick1800".to_string()));
+    }
+
+    #[test]
+    fn dissolve_346c_random_bands_then_paint_and_idle() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x100c, [0, 0, 60, 60]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        h.rands = vec![1, 2, 0, 1, 2, 0]; // 3 iterations × (wy, wx)
+        dissolve_346c(&mut h, &st, 20, 3);
+        // q = 60/20 = 3 each call; bands (wx, wy, wx+20, wy+20)
+        assert_eq!(h.log[0], "rand 3".to_string());
+        assert_eq!(h.log[1], "rand 3".to_string());
+        assert_eq!(h.log[2], format!("inv_e9 {:?} {:?} {:#x}", lp(-0x12), lp(-0x12), 0x64));
+        // the slot holds the LAST band (rands 4/5: wy=40, wx=0)
+        assert_eq!(rd_rect(&mut h, lp(-0x12)), [0, 40, 20, 60]);
+        // count bounds the loop (3 iterations = 6 rands), then tail
+        assert_eq!(h.log[h.log.len() - 2], "paint 0x0".to_string());
+        assert_eq!(h.log[h.log.len() - 1], "idle0eb7".to_string());
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("rand")).count(), 6);
+        // step ≤ 0 → 0x10; count ≤ 0 → 0x1388 (bounded run here via bank)
+        let mut h = Fake::new();
+        h.rands = vec![1, 1, 1, 1]; // 2 iterations × (wy, wx)
+        dissolve_346c(&mut h, &st, 0, 2);
+        assert_eq!(rd_rect(&mut h, lp(-0x12)), [16, 16, 32, 32]);
+    }
+
+    #[test]
+    fn wipe_up_down_3561_35d6() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x1014, [10, 30, 110, 60]);
+        bank_set(&mut bank, 0x101c, [10, 200, 110, 400]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        wipe_up_3561(&mut h, &st, 25);
+        // word1 30→5 (word3=30), 5→-20 (word3=5); 2 invalidates
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 2);
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [10, 0xffec, 110, 5]);
+        wipe_down_35d6(&mut h, &st, 150);
+        // word3 400→550 (word1=400), 550→700 (word1=550); 700 ≥ 0x280 stop
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [10, 550, 110, 700]);
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 4);
+    }
+
+    #[test]
+    fn wipe_up_pair_364c_two_shapes_and_r_equals_n() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x1024, [0, 0, 0, 20]);
+        bank_set(&mut bank, 0x102c, [0, 0, 0, 20]);
+        bank_set(&mut bank, 0x1034, [0, 600, 0, 630]);
+        bank_set(&mut bank, 0x103c, [5, 5, 5, 5]);
+        let st = DgroupState {
+            fx_bank_0ffc: bank,
+            view_a_62d2: 0x62,
+            view_c_6316: 0x64,
+            ..Default::default()
+        };
+        wipe_up_pair_364c(&mut h, &st, 15);
+        // one iteration (m.w3 630+15 = 645 ≥ 0x280 stops the next test)
+        assert_eq!(h.log[0], format!("inv_e9 {:?} {:?} {:#x}", lp(-0x12), lp(-0xa), 0x62));
+        assert_eq!(h.log[1], format!("inv_e9 {:?} {:?} {:#x}", lp(-0x22), lp(-0x1a), 0x64));
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [0, 0, 0, 35]); // r = n
+        assert_eq!(rd_rect(&mut h, lp(-0x1a)), [0, 585, 0, 645]);
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 2);
+    }
+
+    #[test]
+    fn wipe_right_pair_382d_spot() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x1064, [100, 0, 0, 0]);
+        bank_set(&mut bank, 0x106c, [0, 0, 100, 0]);
+        bank_set(&mut bank, 0x1074, [30, 0, 0, 0]);
+        bank_set(&mut bank, 0x107c, [7, 7, 7, 7]);
+        let st = DgroupState {
+            fx_bank_0ffc: bank,
+            view_a_62d2: 0x62,
+            view_c_6316: 0x64,
+            ..Default::default()
+        };
+        wipe_right_pair_382d(&mut h, &st, 40);
+        // one iteration: m.w0 30−40 = wrap; loop test m.w0 > 0 fails
+        assert_eq!(rd_rect(&mut h, lp(-0x1a)), [0xfff6, 0, 40, 0]);
+        assert_eq!(rd_rect(&mut h, lp(-0x12)), [0, 0, 60, 0]);
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [0, 0, 60, 0]); // r = n
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 2);
+    }
+
+    #[test]
+    fn wipe_two_family_spots_3a0e_3ba7() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x10a4, [0, 0, 0, 10]);
+        bank_set(&mut bank, 0x10ac, [0, 10, 0, 0]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        wipe_down_two_3a0e(&mut h, &st, 5);
+        // n.w1 10→5→0, r.w3 10→15→20; 2 invalidates
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 2);
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [0, 0, 0, 20]);
+        assert_eq!(rd_rect(&mut h, lp(-0x12)), [0, 0, 0, 0]);
+        // 3ba7 runs until n.w2 ≥ 0x1e0: (480−10)/12 → 40 iterations
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x10d4, [30, 0, 0, 0]);
+        bank_set(&mut bank, 0x10dc, [0, 0, 10, 0]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        wipe_left_two_3ba7(&mut h, &st, 12);
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("inv_e9")).count(), 40);
+        assert_eq!(rd_rect(&mut h, lp(-0x12))[2], 490);
+        assert_eq!(rd_rect(&mut h, lp(-0xa))[0], 0xfe3e); // 30 − 12*40 wraps
+    }
+
+    #[test]
+    fn fx_dispatch_3c30_routes_closes_and_defaults() {
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x101c, [0, 600, 0, 630]);
+        bank_set(&mut bank, 0x10e4, [1, 2, 3, 4]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        fx_dispatch_3c30(&mut h, &st, 3, 5, 0); // wipe_down_35d6
+        assert_eq!(h.log[0], "idle0eb7".to_string());
+        // effect: 2 invalidates (630→635→640), then the closing frame
+        let invs: Vec<_> = h.log.iter().filter(|l| l.starts_with("inv_e9")).collect();
+        assert_eq!(invs.len(), 3);
+        assert_eq!(invs[2], &format!("inv_e9 {:?} {:?} {:#x}", lp(-0xa), lp(-0xa), 0x64));
+        assert_eq!(rd_rect(&mut h, lp(-0xa)), [1, 2, 3, 4]); // closing frame reloaded
+        assert_eq!(h.log.last(), Some(&"post2f5".to_string()));
+        // kind > 12 skips the switch (only idle + closing + post)
+        let mut h = Fake::new();
+        let mut bank = Vec::new();
+        bank_set(&mut bank, 0x10e4, [9, 9, 9, 9]);
+        let st = DgroupState { fx_bank_0ffc: bank, view_c_6316: 0x64, ..Default::default() };
+        fx_dispatch_3c30(&mut h, &st, 13, 0, 0);
+        assert_eq!(
+            h.log,
+            vec![
+                "idle0eb7".to_string(),
+                format!("inv_e9 {:?} {:?} {:#x}", lp(-0xa), lp(-0xa), 0x64),
+                "post2f5".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn unlock_getters_read_fields_and_guard_null() {
+        let mut h = Fake::new();
+        let rec = lp(-0x30);
+        h.put(far_add(rec, 0x14), &pack(lp(-0x38)).to_le_bytes());
+        h.put(lp(-0x38), &0xbeefu16.to_le_bytes());
+        h.put(far_add(rec, 0x1e), &0x11u16.to_le_bytes());
+        h.put(far_add(rec, 0x34), &0x22u16.to_le_bytes());
+        h.put(far_add(rec, 0x18), &0xdead_beefu32.to_le_bytes());
+        h.put(far_add(rec, 0x40), &0xcafe_0001u32.to_le_bytes());
+        h.put(far_add(rec, 0x36), &0x33u16.to_le_bytes());
+        assert_eq!(unlock_getter_1f14(&mut h, pack(rec)), 0xbeef);
+        assert_eq!(unlock_getter_1f39(&mut h, pack(rec)), 0x11);
+        assert_eq!(unlock_getter_1f5b(&mut h, pack(rec)), 0x22);
+        assert_eq!(unlock_getter_1f7d(&mut h, pack(rec)), 0xdead_beef);
+        assert_eq!(unlock_getter_1fbb(&mut h, pack(rec)), 0xcafe_0001);
+        assert_eq!(unlock_getter_1fe3(&mut h, pack(rec)), 0x33);
+        // null-guard returns the dead tails' zero
+        assert_eq!(unlock_getter_1f14(&mut h, 0), 0);
+        assert_eq!(unlock_getter_1f39(&mut h, 0), 0);
+        assert_eq!(unlock_getter_1f5b(&mut h, 0), 0);
+        assert_eq!(unlock_getter_1f7d(&mut h, 0), 0);
+        assert_eq!(unlock_getter_1fbb(&mut h, 0), 0);
+        assert_eq!(unlock_getter_1fe3(&mut h, 0), 0);
+        // the ds:[0x5a30] cell
+        let mut st = DgroupState::default();
+        assert_eq!(unlock_get_2005(&st), 0);
+        unlock_set_201d(&mut st, 0x777);
+        assert_eq!(unlock_get_2005(&st), 0x777);
+    }
+
+    #[test]
+    fn wave34_unlock_twin_offsets() {
+        // the 32-body band twins sit at +0x128 in UNLOCK row 9
+        assert_eq!(0x20bau32 + 0x128, 0x21e2);
+        assert_eq!(0x2542u32 + 0x128, 0x266a);
+        assert_eq!(0x2acdu32 + 0x128, 0x2bf5);
+        assert_eq!(0x3c30u32 + 0x128, 0x3d58);
+        // the fx bank rides the −0x712 UNLOCK DGROUP band (asm 2b85, 2bf5, 3e17)
+        assert_eq!(0xffcu32.wrapping_sub(0x8ea), 0x712);
+        assert_eq!(0x1004u32.wrapping_sub(0x8f2), 0x712);
+        assert_eq!(0x10e4u32.wrapping_sub(0x9d2), 0x712);
+        // pan cells stay on the −0x918 band; the idle flag on −0x712
+        assert_eq!(0x564cu32.wrapping_sub(0x4d34), 0x918);
+        assert_eq!(0x564eu32.wrapping_sub(0x4d36), 0x918);
+        assert_eq!(0xfe2u32.wrapping_sub(0x8d0), 0x712);
     }
 }
