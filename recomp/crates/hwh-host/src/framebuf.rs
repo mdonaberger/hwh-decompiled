@@ -43,7 +43,7 @@ impl Frame {
         let sh = sprite.height as i32;
         let pixels = &sprite.pixels;
         let stride = sprite.width as usize;
-        self.blit_indices(pixels, stride, sw, sh, dest, scale_w, scale_h);
+        self.blit_indices(pixels, stride, sw, sh, dest, scale_w, scale_h, true);
     }
 
     /// Masked blit (ticket 012): like [`blit`] but also clipped by the
@@ -130,6 +130,7 @@ impl Frame {
             dest,
             scale_w,
             scale_h,
+            false,
         );
     }
 
@@ -142,6 +143,7 @@ impl Frame {
         dest: (i32, i32),
         scale_w: u32,
         scale_h: u32,
+        translate0: bool,
     ) {
         let dw = scale_w as i32;
         let dh = scale_h as i32;
@@ -156,8 +158,9 @@ impl Frame {
                 if idx == 255 {
                     continue; // transparent background index
                 }
-                // Translate law 1098:0x444 (same as the 1:1 blit).
-                let out = if idx == 0 { 255 } else { idx };
+                // Translate law 1098:0x444 — sprite-side only: index 0
+                // draws realized black; the BACKGROUND blit is raw.
+                let out = if translate0 && idx == 0 { 255 } else { idx };
                 self.set(dest.0 + dx, dest.1 + dy, out);
             }
         }
