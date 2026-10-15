@@ -567,12 +567,17 @@ fn main() {
                         cursor = e;
                         mix_speech(&mut player, s, e, pcm.as_deref());
                         para_normalized.push_str(&n);
-                        let off_ms = (s - pages[0].start_tick) * 1000
-                            / u64::from(TICKS_PER_SEC);
+                        // Speech-sync slice (S5 fix): each event carries its
+                        // ABSOLUTE play tick — the page's re-timed window
+                        // start s (where its PCM mixes) plus the span's
+                        // ms. The engine fires on absolute host ticks, so
+                        // the mouth rides the same serialized timeline as
+                        // the audio and the captions instead of aging from
+                        // the cue drain.
                         para_sync.extend(
                             sync.into_iter()
                                 .map(|(w, at_ms, word): (u16, u64, u16)| {
-                                    (w, at_ms + off_ms, word)
+                                    (w, s + at_ms * 30 / 1000, word)
                                 }),
                         );
                         npages.push(CaptionPage {
@@ -600,7 +605,8 @@ fn main() {
                     .load(std::sync::atomic::Ordering::Relaxed)
                 {
                     // sidecar: the pages were synthesized and mixed at
-                    // their own re-timed windows above
+                    // their own re-timed windows above — para_sync already
+                    // carries ABSOLUTE play ticks
                     (
                         std::mem::take(&mut para_normalized),
                         None,
@@ -608,25 +614,35 @@ fn main() {
                     )
                 } else {
                     let (n, p, s) = synth_span_pcm(&mut *synth, &scene, &text, vt);
-                    (n, p, s)
+                    // Line-relative ms → absolute play ticks anchored at
+                    // the LUT window where the PCM mixes below (the
+                    // event-free engines return an empty stream; the
+                    // anchor law holds either way).
+                    let anchor = pages[0].start_tick.max(0) as u64;
+                    (
+                        n,
+                        p,
+                        s.into_iter()
+                            .map(|(w, at_ms, word)| (w, anchor + at_ms * 30 / 1000, word))
+                            .collect(),
+                    )
                 };
                 let first_span = tts.start_speech(&normalized, vt, &mut tts_sink);
                 // Speech-sync slice (SVSyncMessages law, HH16 1130:0850-0923):
-                // map every span of this op to its speaker, convert the
-                // sidecar's ms to the 30 Hz play tick and attach the
-                // schedule to the op's FIRST span. Event-free engines
-                // (espeak/Null) attach nothing — the gate path is
-                // untouched.
+                // map every span of this op to its speaker and attach the
+                // schedule (absolute play ticks, built above) to the op's
+                // FIRST span. Event-free engines (espeak/Null) attach
+                // nothing — the gate path is untouched.
                 {
                     let n_spans =
                         hwh_logic::speech::chop(normalized.as_bytes(), MAX_SPAN).len() as u64;
                     for s in first_span..first_span + n_spans {
                         tts_sink.char_of_span.insert(s, cid);
                     }
-                    let sched = sync_events
+                    let sched: Vec<hwh_host::speech::SpanSync> = sync_events
                         .into_iter()
-                        .map(|(wparam, at_ms, word)| hwh_host::speech::SpanSync {
-                            at_tick: at_ms * 30 / 1000,
+                        .map(|(wparam, at_tick, word)| hwh_host::speech::SpanSync {
+                            at_tick,
                             wparam,
                             word,
                         })
@@ -802,19 +818,29 @@ fn main() {
                     // heuristic hold paces the spans.
                     let vt = voice_type_for(&scene, cid);
                     let (normalized, pcm, sync_events) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                    // Line-relative ms → absolute play ticks anchored at
+                    // the speak tick: the wait loop above pinned
+                    // MIX_CURSOR at/below the clock, so the PCM mixes
+                    // exactly here (mix_speech_extending's base).
+                    let anchor = player.tick;
+                    let sync_events: Vec<(u16, u64, u16)> = sync_events
+                        .into_iter()
+                        .map(|(w, at_ms, word)| (w, anchor + at_ms * 30 / 1000, word))
+                        .collect();
                     let first_span = tts.start_speech(&normalized, vt, &mut tts_sink);
-                    // Speech-sync slice: same span→speaker map + ms→tick
-                    // attach as the golden path (see the site above).
+                    // Speech-sync slice: same span→speaker map and
+                    // absolute-tick schedule attach as the golden path
+                    // (anchored at the speak tick above).
                     {
                         let n_spans = hwh_logic::speech::chop(normalized.as_bytes(), MAX_SPAN)
                             .len() as u64;
                         for s in first_span..first_span + n_spans {
                             tts_sink.char_of_span.insert(s, cid);
                         }
-                        let sched = sync_events
+                        let sched: Vec<hwh_host::speech::SpanSync> = sync_events
                             .into_iter()
-                            .map(|(wparam, at_ms, word)| hwh_host::speech::SpanSync {
-                                at_tick: at_ms * 30 / 1000,
+                            .map(|(wparam, at_tick, word)| hwh_host::speech::SpanSync {
+                                at_tick,
                                 wparam,
                                 word,
                             })
@@ -2083,9 +2109,9 @@ fn synth_span_pcm(
         for (w, at_ms, word) in sync {
             events.push((w, ms_base + at_ms, word));
         }
-        // The span's own length advances the line clock (the sidecar MS
-        // law: 22050 Hz × 2 bytes = 44100 bytes per ms).
-        let span_ms = (p.as_deref().map(|b| b.len()).unwrap_or(0) as u64 * 1000) / (2205 * 2);
+        // The span's own length advances the line clock (22050 Hz × 2
+        // bytes = 44 100 bytes per SECOND — 44.1 bytes per ms).
+        let span_ms = (p.as_deref().map(|b| b.len()).unwrap_or(0) as u64 * 1000) / 44100;
         ms_base += span_ms;
         if let Some(p) = p {
             pcm.extend_from_slice(&p);

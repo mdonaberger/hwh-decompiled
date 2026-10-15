@@ -83,9 +83,12 @@ pub fn decode(data: &[u8]) -> Option<Im08Image> {
         let avail = raw.len().saturating_sub(row_start).min(width as usize);
         if avail > 0 {
             let row = &raw[row_start..row_start + avail];
-            // Apply the index remap: 0 → 255 (outline → black), keep everything else.
+            // Indices stay RAW: 0 is a drawn color (the engine's translate
+            // law 1098:0x444-0x449 maps sprite index 0 → realized slot 255
+            // = black — the 1px body outline), 255 is the transparent
+            // filler. The old 0→255 fold erased every outline pixel.
             for &v in row {
-                pixels.push(if v == 0 { 255 } else { v });
+                pixels.push(v);
             }
         }
         // Pad the row if the decompressed data was short.

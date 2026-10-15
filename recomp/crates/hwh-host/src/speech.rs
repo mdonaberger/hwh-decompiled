@@ -92,11 +92,16 @@ pub trait SpeechSink {
 }
 
 /// One timed SVSync event attached to a span (`svtts-sidecar` SYNC block,
-/// ms→ticks converted by the host): fires through
-/// [`SpeechSink::sync_event`] at `at_tick` of the span's active window.
+/// ms→ticks converted and anchored by the host): fires through
+/// [`SpeechSink::sync_event`] on the host tick `at_tick`, once the anchor
+/// span is active.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpanSync {
-    /// Span-relative tick of the event (host clock = the 30 Hz play tick).
+    /// Absolute host-clock tick when the event fires (the 30 Hz play tick
+    /// the host advances with [`SpeechEngine::advance_tick`]). The caller
+    /// anchors the sidecar's span-relative ms to the tick where the
+    /// span's audio actually plays — the mouth then moves with the
+    /// sound, not with the cue drain.
     pub at_tick: u64,
     /// The WndProc wparam (1007/1008/999 band, dispatch table 1130:0973).
     pub wparam: u16,
@@ -154,8 +159,8 @@ pub struct SpeechEngine {
     /// the SVSync schedules — the 30 Hz law the play paces.
     clock: u64,
     /// Attached SVSync schedules (`attach_sync`), not yet firing: armed at
-    /// their anchor span's START drain (clock stamp), fired due-first by
-    /// [`SpeechEngine::poll`].
+    /// their anchor span's START drain, fired when the clock reaches each
+    /// event's absolute `at_tick` by [`SpeechEngine::poll`].
     sync_sched: Vec<SpanSchedule>,
 }
 
@@ -167,7 +172,8 @@ struct SpanSchedule {
     /// The anchor span (the first span of the speak op); the sink receives
     /// this id with every event.
     span_id: u64,
-    /// Engine clock at the START drain (`None` = still queued).
+    /// Set at the anchor START's drain (the schedule is live; `None` =
+    /// still queued). Fire comparisons are absolute host-clock ticks.
     started_at: Option<u64>,
     /// Next event index.
     cursor: usize,
@@ -207,12 +213,13 @@ impl SpeechEngine {
     }
 
     /// Attach one SVSync schedule to a speak op (`svtts-sidecar` SYNC
-    /// block, ms→ticks already converted by the host). `span_id` is the
-    /// op's FIRST span id (the `start_speech` return): the schedule arms
-    /// when that span's START is drained and every event reaches the sink
-    /// keyed by this id. The schedule is self-terminating — its last event
-    /// is the wparam-999 session-done (1130:086d-08c8). No-op when the
-    /// span id has no posted START (an empty-text speak).
+    /// block, ms→ticks already converted and anchored to absolute
+    /// host-clock ticks by the host). `span_id` is the op's FIRST span id
+    /// (the `start_speech` return): the schedule arms when that span's
+    /// START is drained and every event reaches the sink keyed by this
+    /// id. The schedule is self-terminating — its last event is the
+    /// wparam-999 session-done (1130:086d-08c8). No-op when the span id
+    /// has no posted START (an empty-text speak).
     pub fn attach_sync(&mut self, span_id: u64, events: Vec<SpanSync>) {
         if events.is_empty() {
             return;
@@ -330,12 +337,16 @@ impl SpeechEngine {
         // Fire due SVSync events (the seg-1130 WndProc dispatch reaching
         // the app consumer). Collected first, emitted after — the sink is
         // one &mut borrow and the engine must not re-enter it mid-walk.
+        // `at_tick` is ABSOLUTE on this clock: the caller anchors the
+        // span-relative ms to the tick where the span's audio actually
+        // plays, so the events fire with the sound, not with the cue
+        // drain. The armed gate (`started_at`) only defers firing until
+        // the anchor span's START has drained.
         let clock = self.clock;
         let mut fired: Vec<(u64, u16, u16)> = Vec::new();
         for s in self.sync_sched.iter_mut() {
-            if let Some(t0) = s.started_at {
-                let age = clock - t0;
-                while s.cursor < s.events.len() && s.events[s.cursor].at_tick <= age {
+            if s.started_at.is_some() {
+                while s.cursor < s.events.len() && s.events[s.cursor].at_tick <= clock {
                     let e = &s.events[s.cursor];
                     fired.push((s.span_id, e.wparam, e.word));
                     s.cursor += 1;
@@ -492,7 +503,10 @@ mod tests {
     }
 
     /// The SVSync plumbing: attach arms at the START drain, events fire
-    /// due-first on the tick clock, and the schedule exhausts.
+    /// when the clock reaches their ABSOLUTE at_tick, and the schedule
+    /// exhausts. The absolute law: the caller anchors the sidecar's
+    /// span-relative ms to the tick where the span's audio plays, so a
+    /// drained-but-future event stays silent until its tick.
     #[test]
     fn sync_events_fire_on_the_tick_clock() {
         use super::SpanSync;
@@ -500,12 +514,16 @@ mod tests {
         let mut sink = Sink::default();
         let span = engine.start_speech("short", 1, &mut sink);
         engine.attach_sync(span, vec![
-            SpanSync { at_tick: 0, wparam: 1008, word: 1 },
-            SpanSync { at_tick: 2, wparam: 1007, word: 7 },
-            SpanSync { at_tick: 4, wparam: 1007, word: 0 },
-            SpanSync { at_tick: 6, wparam: 999, word: 0 },
+            SpanSync { at_tick: 3, wparam: 1008, word: 1 },
+            SpanSync { at_tick: 5, wparam: 1007, word: 7 },
+            SpanSync { at_tick: 7, wparam: 1007, word: 0 },
+            SpanSync { at_tick: 9, wparam: 999, word: 0 },
         ]);
-        for _ in 0..8 {
+        // Tick 1: the START drains (arm), but nothing is due yet.
+        engine.advance_tick();
+        engine.poll(&mut sink);
+        assert!(sink.sync.is_empty(), "armed ≠ due: absolute at_tick gates firing");
+        for _ in 0..10 {
             engine.advance_tick();
             engine.poll(&mut sink);
         }
@@ -515,7 +533,6 @@ mod tests {
             (span, 1007, 0),
             (span, 999, 0),
         ], "due events fire in at_tick order across ticks");
-        // t0 fires on the drain tick; the rest land on their own ticks.
         engine.advance_tick();
         engine.poll(&mut sink);
         assert_eq!(sink.sync.len(), 4, "schedule exhausted → silent");

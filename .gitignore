@@ -521,3 +521,7 @@ GeoLite2-Country.mmdb
 iso_extract/
 *.mp4
 golden/
+
+# The Rust bin targets live in src/bin/ — the generic bin/ rule swallows them
+!hwh-tts/src/bin/**
+!*/src/bin/**

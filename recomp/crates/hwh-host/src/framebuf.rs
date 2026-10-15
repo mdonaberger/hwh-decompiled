@@ -105,7 +105,11 @@ impl Frame {
                 if idx == 255 {
                     continue;
                 }
-                self.set(ax + dx, ay + dy, idx);
+                // Translate law 1098:0x444: sprite index 0 → realized
+                // slot 255 = black (the 1px outline). The framebuffer's
+                // slot 255 IS the realized black.
+                let out = if idx == 0 { 255 } else { idx };
+                self.set(ax + dx, ay + dy, out);
             }
         }
     }
@@ -152,7 +156,9 @@ impl Frame {
                 if idx == 255 {
                     continue; // transparent background index
                 }
-                self.set(dest.0 + dx, dest.1 + dy, idx);
+                // Translate law 1098:0x444 (same as the 1:1 blit).
+                let out = if idx == 0 { 255 } else { idx };
+                self.set(dest.0 + dx, dest.1 + dy, out);
             }
         }
     }
