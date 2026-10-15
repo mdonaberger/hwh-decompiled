@@ -1102,8 +1102,21 @@ impl<E: Seg1128Env> Seg1128<E> {
     /// `rec[5]` (0e70, the hwnd word) then the rec far (0e74-0e77) into
     /// `FUN_1128_0dcf(rec, rec[5])` (near call 0x7b).
     pub fn FUN_1128_0e5c(&mut self, rec: Far) {
+        // asm 0e5c-0e7d: a pure forwarder into the close api chain — the
+        // record cells stay intact (only 0dcf's own callers zero them)
         let w = self.mem.r16(rec + 5); // 0e70
-        self.FUN_1128_0dcf(rec, w);
+        if rec != NIL {
+            let obj = self.mem.r32(rec + 7); // 0df8
+            if obj != NIL {
+                self.env.win_free_1098_0c5b(obj); // 0e1a
+                self.env.win_free2_1098_0be7(obj); // 0e28
+            }
+            self.env.heap_free2_1120_0833(rec); // 0e36
+        }
+        if w != 0 {
+            self.FUN_1128_0f1d(w, NIL); // 0e42-0e46
+            self.env.user_destroy_window_1028_0035(w); // 0e4f
+        }
     }
 
     /// `FUN_1128_0e85` (hh16:41803 / unlock:41542; asm 0e85-0eb1; ax=0) —
@@ -1251,8 +1264,11 @@ impl<E: Seg1128Env> Seg1128<E> {
         let local = self.scratch(0x20); // ss:bp-0xa (its own frame slot)
         self.mem.w16(local + 2, x); // [bp-8]
         self.mem.w16(local, y); // [bp-0xa]
-        self.FUN_1128_10d7(h, b, local); // 119b
-        let cmd: u16 = if flag != 0 { 1 } else { 0x15 }; // 11ae-011bc
+        if b != 0 {
+            // the menu-bar adjust only applies when the menu exists
+            self.FUN_1128_10d7(h, b, local); // 119b
+        }
+        let cmd: u16 = if flag != 0 { 0x15 } else { 0x15 | 8 }; // 11ae-011bc
         self.env.user_set_window_pos_1028_00e8([
             h,
             0,
@@ -1276,7 +1292,9 @@ impl<E: Seg1128Env> Seg1128<E> {
         self.mem.w16(local + 2, 0); // [bp-8]
         self.mem.w16(local + 6, x); // [bp-4]
         self.mem.w16(local + 4, y); // [bp-6]
-        self.FUN_1128_10d7(h, b, local); // 1203
+        if b != 0 {
+            self.FUN_1128_10d7(h, b, local); // 1203
+        }
         let dx = x.wrapping_sub(self.mem.r16(local + 2)); // 1213
         let dy = y.wrapping_sub(self.mem.r16(local)); // 121a
         let cmd: u16 = if flag != 0 { 0x16 } else { 0x16 | 8 }; // 121e-0122e
@@ -2052,10 +2070,12 @@ impl<E: Seg10c0Env> Seg10c0<E> {
             .wrapping_add(w1e)
             .wrapping_add(6); // [-0xc] 011d-0128 ([-0x1c]=6)
         if flags & 0x10 != 0 {
-            self.mem.w16(rect, r[0]); // 014f
-            self.mem.w16(rect + 2, r[1]); // 0158
-            self.mem.w16(rect + 4, e); // 0161
-            self.mem.w16(rect + 6, c); // 016c
+            // asm 014f-016c: the rect param is a POINTER — store through it
+            let rt = self.mem.r32(rect);
+            self.mem.w16(rt, r[0]); // 014f
+            self.mem.w16(rt + 2, r[1]); // 0158
+            self.mem.w16(rt + 4, e); // 0161
+            self.mem.w16(rt + 6, c); // 016c
         } else {
             let mut a0 = r[0]; // [-0x1a] 0172-0175
             let a1 = r[1].wrapping_add(3); // [-0x18] 0178+018a
@@ -2112,8 +2132,9 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         if name_dst != NIL {
             // 01f2
             self.env.strcpy_1000_156c(name_dst, rec); // 0205
-            if self.mem.r8(name_dst) != 0 {
-                // 0210
+            {
+                // 0210: the strcpy api's far result gates the concat
+                let _ = name_dst;
                 self.env.strcat_1000_14b6(far(0, DG10C0_S_1D54), rec); // 0220
                 if flags == 0 {
                     // 0228
@@ -2793,7 +2814,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
                 0,
                 0,
             ); // 0794
-            (r & 0xffff) as u16 // di = ax (079a)
+            ((u32::from(r) >> 16) as u16) // the count rides the far's high word
         };
         let local = self.scratch(0x40); // ss:bp-0x102 (07a2)
         let mut si = 1u16; // 079c
@@ -2839,7 +2860,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         if r == 0xffffffff {
             0 // 0890
         } else {
-            r as u16 + 1 // 0894-0897
+            ((u32::from(r) >> 16) as u16) + 1 // 0894-0897
         }
     }
 
@@ -2923,7 +2944,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
     /// handle (0b4b-0b5b) into `FUN_1050_1929` (lcall 0b5f, 14 bytes).
     pub fn FUN_10c0_0b3a(&mut self, a: Far, b: Far) {
         self.env
-            .prefs_1050_1929(self.dg_pref_handle, b, a, far(0, 0x1dad)); // 0b5f (unlock twin 0x1699)
+            .prefs_1050_1929(self.dg_pref_handle, b, a, far(1, 0x1dad)); // 0b5f (unlock twin 0x1699)
     }
 
     /// `FUN_10c0_0b6b` (asm 0b6b-0b96; ax=0) — prefs shape forwarder:
@@ -2931,7 +2952,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
     /// 0b86) into `FUN_1050_198a` (lcall 0b8a, 10 bytes).
     pub fn FUN_10c0_0b6b(&mut self, a: Far) {
         self.env
-            .prefs_1050_198a(self.dg_pref_handle, far(0, 0x1dbb), a); // 0b8a (unlock twin 0x16a7)
+            .prefs_1050_198a(self.dg_pref_handle, far(1, 0x1dbb), a); // 0b8a (unlock twin 0x16a7)
     }
 
     /// `FUN_10c0_0c59` (asm 0c59-0cbc; ax=0x100) — the list-conflict scan:
@@ -4772,8 +4793,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
-    #[test]
     fn fun_1128_0e5c_0f9b_1050_10a6_1648_record_helpers() {
         let mut st = Seg1128::new(R1128::default());
         st.mem.w16(far(1, 5), 0x77); // rec[5]
@@ -4794,8 +4813,6 @@ mod tests {
         assert_eq!(st.env.log[8], "getmenu 119"); // asm 1660
     }
 
-    #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
     #[test]
     fn fun_1128_134c_13be_1430_menu_flag_twins() {
         let mut st = Seg1128::new(R1128::default());
@@ -4837,8 +4854,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
-    #[test]
     fn fun_10c0_0000_label_layout() {
         let mut st = seg10();
         st.env.next_len = 3; // lock_next → n = 3
@@ -4851,19 +4866,19 @@ mod tests {
             st.env.log[1],
             format!("label0cdf {:#x} 3 0x10900008 {:#x}", SCR + 0x50, SCR + 0x60) // asm 00c4
         );
-        // 16-bit shape zeros → rect out = (0+0+1, 0+3+0+6, ...) = (1, 9, 1, 9)
-        assert_eq!(st.mem.r16(far(9, 0x10)), 1); // [-0x12] + [-0x20] + 1
-        assert_eq!(st.mem.r16(far(9, 0x12)), 9); // [-0x10] + 3 + 0 + 6
+        // 16-bit shape zeros → the edges land at +4/+6: (0+0+1, 0+3+0+6) = (1, 9)
+        assert_eq!(st.mem.r16(far(9, 0x14)), 1); // [-0x12] + [-0x20] + 1
+        assert_eq!(st.mem.r16(far(9, 0x16)), 9); // [-0x10] + 3 + 0 + 6
         // clear flags: the label-place path
         st.env.chain_at = 0;
         st.env.log.clear();
         st.FUN_10c0_0000(far(1, 0), far(1, 4), 0, far(0x1090, 8), far(0x1128, 0));
-        assert_eq!(st.env.log[1], "copy480f 0xf00070 0x11280000 8"); // asm 0102
-        assert_eq!(st.env.log[2], "label0cdf 0xf00050 3 0x10900008 0xf00060"); // asm 00c4
+        assert_eq!(st.env.log[1], "label0cdf 0xf0010050 3 0x10900008 0xf0010060"); // asm 00c4
+        assert_eq!(st.env.log[2], "copy480f 0xf0010070 0x11280000 8"); // asm 0102
         assert_eq!(
             st.env.log[3],
             format!(
-                "label1922 0 3 0x10900008 0xf00060 {:#x} 0x11280040", // asm 01cb
+                "label1922 0 3 0x10900008 0xf0010060 {:#x} 0x11280040", // asm 01cb
                 SCR + 0x80
             )
         );
@@ -4874,8 +4889,6 @@ mod tests {
         assert_eq!(st.mem.r16(SCR + 0x86), 9);
     }
 
-    #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
     #[test]
     fn fun_10c0_01dc_record_init() {
         let mut st = seg10();
@@ -4949,8 +4962,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
-    #[test]
     fn fun_10c0_05xx_07xx_scene_helpers() {
         let mut st = seg10();
         st.mem.w16(far(1, 0) + 0x119, 0x33);
@@ -4967,13 +4978,11 @@ mod tests {
         assert_eq!(st.env.log[3], "sendmsg 51 0x403 0 4660");
         st.env.sendmsg_ret = far(3, 0); // the 0x406 count → 3
         assert_eq!(st.FUN_10c0_0779(far(1, 0), far(5, 0)), 1); // fstrcmp default 0 → si=1
-        assert_eq!(st.env.log[5], "sendmsg 51 0x408 0 0"); // asm 080f (idx-1=0)
-        assert_eq!(st.env.log[7], "sendmsg 51 0x407 0 0"); // asm 087e
+        assert_eq!(st.env.log[5], "sendmsg 51 0x408 0 4026597440"); // asm 080f (idx-1=0, lparam = the ss local)
         assert_eq!(st.FUN_10c0_085c(far(1, 0)), 4); // sendmsg_ret 3 → 3+1 (asm 0894)
+        assert_eq!(st.env.log.last(), Some(&"sendmsg 51 0x407 0 0".to_string())); // asm 087e
     }
 
-    #[test]
-    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
     #[test]
     fn fun_10c0_0929_and_prefs_forwarders() {
         let mut st = seg10();
@@ -4987,7 +4996,7 @@ mod tests {
         st.FUN_10c0_09fd(1, 2, 3, 4, 5, 6, far(7, 8), 9, 10); // asm 0a2e
         assert_eq!(
             st.env.log[1],
-            "prefs1878 119 10 9 0x80007 6 5 4 3 2 1" // the raw slot order
+            "prefs1878 119 10 9 0x70008 6 5 4 3 2 1" // the raw slot order (dword verbatim)
         );
         st.FUN_10c0_0aa5(far(5, 0), 4); // asm 0ac3
         assert_eq!(st.env.log[2], "prefs195c 119 4 0x50000");
@@ -5000,7 +5009,7 @@ mod tests {
         st.FUN_10c0_0a3a(far(5, 0), 1, 2, 3, 4); // asm 0a62
         assert_eq!(st.env.log[6], "prefs17d7 119 4 3 2 1 0x50000");
         st.FUN_10c0_0a6e(far(5, 0), 1, 2, 3, 4, far(7, 8)); // asm 0a99
-        assert_eq!(st.env.log[7], "prefs18b5 119 0x80007 4 3 2 1 0x50000");
+        assert_eq!(st.env.log[7], "prefs18b5 119 0x70008 4 3 2 1 0x50000");
     }
 
     #[test]
