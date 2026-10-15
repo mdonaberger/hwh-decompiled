@@ -1270,30 +1270,31 @@ impl<'a> Player<'a> {
                 }
             }
             // Stella-family (body 20) face patch — the eyes + mouth the
-            // engine draws over the composed head. Golden-measured on
-            // bioclass tick 600 (the aligned golden, masked NCC/MAE locks:
-            // full-eye pair 20164 at canvas (312,120) — brows + white +
-            // pupils identical to the golden crop; smile 20190 at
-            // (308,135) masked-MAE 5.19) — the piece TLs are INDEPENDENT
-            // of the base record's anchor law (the same shape as the
-            // body-4 precedent above): eyes = base TL +(26,+36), mouth =
-            // base TL +(22,+51). The eyes render while on stage (the
-            // EXPR op-4 state law that selects among the 13-shape decades
-            // is the open 10e0:0x2c76 trail; 20164 is the golden's rest
-            // state). The mouth renders the smile at rest and the
-            // speech-sync viseme (20180+v, the LaneD decade) while
-            // speaking — the smile IS viseme v10's slot in the same
-            // decade; rest state = the golden's own rest frame.
+            // engine draws over the composed head. Placements from the
+            // S4 golden measurement (face-stella/S4-MEASURE/REPORT.md:
+            // golden eye whites at head_top+30..35, canvas y 113.75-119.25
+            // x 310.75-335.25; smile at canvas (320-334, 131-137)) plus
+            // the piece-by-piece visual lock at those boxes (eye decade
+            // 20160-72 at head_top+30: 20166 matches the golden's open
+            // almond + lid state; smile 20190 masked-MAE 5.19). The piece
+            // TLs are INDEPENDENT of the base record's anchor law (the
+            // body-4 precedent). The eyes render while on stage — the
+            // EXPR state law that selects among the 13-shape decades
+            // (S2: MAIN16 1080:0x3ee state 3, phase piece = field*10 +
+            // {1008,2008,3008}, member-name resolution via api 307 =
+            // 1100:0xb11) is the documented follow-up; 20166 is the
+            // golden's rest state. The mouth: the speech-sync viseme
+            // (20180+v) while speaking, the smile at rest.
             if body == 20 {
                 let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
                 let mut face: Vec<(i16, i32, i32)> =
-                    vec![(20164, base_tl.0 + 26, base_tl.1 + 36)];
+                    vec![(20166, base_tl.0 + 24, base_tl.1 + 30)];
                 match (speaking, mouth) {
                     (true, Some(vis)) => {
                         let v = (vis % 15) as i16;
-                        face.push((20180 + v, base_tl.0 + 22, base_tl.1 + 51));
+                        face.push((20180 + v, base_tl.0 + 35, base_tl.1 + 47));
                     }
-                    _ => face.push((20190, base_tl.0 + 22, base_tl.1 + 51)),
+                    _ => face.push((20190, base_tl.0 + 35, base_tl.1 + 47)),
                 }
                 for (pid, fx, fy) in face {
                     if let Some(pdata) = self.lib.resource(b"Im08", pid) {
