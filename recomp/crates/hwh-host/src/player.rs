@@ -124,6 +124,18 @@ pub struct StageActor {
     /// Talk-art family while speaking, set by the fired pose-op (33e
     /// pose-list map), or None for the neutral talk idle (family 1).
     pub talk_family: Option<i32>,
+    /// ACTN action program (face-asm/FINDINGS.md §6, 2026-10-15): a mood
+    /// op whose (body, mood) has an ACTN record runs the authored op
+    /// stream — op 0 SetCel swaps the WHOLE-BODY cel (the expression
+    /// poses are baked in the body art: golden Stella 3150+ shows the
+    /// hand-raised lipstick cels 20676+), op 1 = the face verb (the
+    /// talk-family decade selector, already carried by `talk_family`),
+    /// op 3 = Wait N ticks. One op per tick, per the seg-1178 runner
+    /// (actn.rs: args 1-8 = wait ticks per program step). None = idle.
+    pub action: Option<crate::actn_run::ActionRun>,
+    /// The action's current authored cel (absolute Im08 id), overriding
+    /// the family/frame selection while the program runs.
+    pub action_cel: Option<i32>,
     /// Op-commit art frame (wave-20 jjfood frame law): the measured
     /// unmirrored frame pinned by a fired pose op (`op_commit_frame`),
     /// drawn instead of the base frame 2 while the commit stands; the
@@ -382,10 +394,22 @@ pub fn cast_body(play_version: i32, c: &CharDef, lib: &ResourceLibrary) -> u32 {
 /// so the whole rule is in golden space.
 ///
 /// Returns (base sprite id, optional head-overlay id).
+fn self_sprite_exists(lib: &ResourceLibrary, id: i32) -> bool {
+    lib.resource(b"Im08", id as i16).is_some()
+}
+
 pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
 ) -> Option<(i16, Option<i16>)> {
+    // The ACTN action program's authored cel is absolute (face-asm §6):
+    // the SetCel stream swaps the whole-body art verbatim — no family,
+    // frame, or mirror law applies to authored cel ids.
+    if let Some(cel) = a.action_cel {
+        if self_sprite_exists(lib, cel) {
+            return Some((cel as i16, None));
+        }
+    }
     let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
     let family = if talking {
         a.talk_family.unwrap_or(1)
@@ -507,6 +531,27 @@ fn talk_patch_offset(body: u32) -> Option<(i32, i32)> {
         15 => Some((106, 77)),
         _ => None,
     }
+}
+
+/// EXPR record decode (face-asm/FINDINGS.md §7 + the 2026-10-15 dump):
+/// 6 bytes = three u16be fields — (expr_index 1-17, eye_variant 0-9,
+/// mouth_shape 0-2). Resource id = `actor*100 + mood`; the play mood-op
+/// values (4, 8, 11, 16, 17…) ARE the expression indices. The eye
+/// variant indexes the decade `{body}1{60+X}` (all talkers carry the
+/// full 10-variant run); the mouth shape indexes `{body}1{88+Y}`
+/// (20188 closed / 20189 smile / 20190 frown-arc for body 20).
+pub fn expr_record(lib: &ResourceLibrary, body: u32, mood: i32) -> Option<(u16, u16)> {
+    if mood < 1 {
+        return None;
+    }
+    let id = body as i16 * 100 + mood as i16;
+    let d = lib.resource(b"EXPR", id)?;
+    if d.len() < 6 {
+        return None;
+    }
+    let eye = u16::from_be_bytes([d[2], d[3]]);
+    let mouth = u16::from_be_bytes([d[4], d[5]]);
+    Some((eye, mouth))
 }
 
 pub struct Player<'a> {
@@ -834,6 +879,24 @@ impl<'a> Player<'a> {
                 }
                 StateOpKind::Facing => {}
             }
+            // ACTN action program (face-asm §6): a mood op with an ACTN
+            // record for (body, payload) runs the authored cel stream —
+            // the expression poses are whole-body cels (golden Stella
+            // 3150+ lipstick beat).
+            if op.kind == StateOpKind::Mood {
+                let body = a.body;
+                let actn_id = body as i16 * 100 + op.payload as i16;
+                if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
+                    if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
+                        a.action = Some(crate::actn_run::ActionRun {
+                            ops: rec.ops,
+                            pc: 0,
+                            wait: 0,
+                        });
+                        a.action_cel = None;
+                    }
+                }
+            }
             if let Some(f) = fam {
                 a.talk_family = Some(f);
                 // wave-20 frame law: the commit pins the measured unmirrored
@@ -856,6 +919,22 @@ impl<'a> Player<'a> {
     pub fn step(&mut self) {
         self.tick += 1;
         let tick = self.tick;
+
+        // ACTN action programs: one runner op per tick (the seg-1178
+        // pacing law); SetCel pins the whole-body art. Program end keeps
+        // the last cel HELD — the engine's thing cel persists until the
+        // next anim command (golden: the lipstick beat holds 3150→3691+,
+        // never returning to idle).
+        for a in self.actors.iter_mut() {
+            if let Some(run) = a.action.as_mut() {
+                if let Some(cel) = run.tick() {
+                    a.action_cel = Some(cel);
+                }
+                if run.finished() {
+                    a.action = None;
+                }
+            }
+        }
 
         // 1. Seg 1120 is the far-heap manager (hwh-host::heap), not a timer queue — no per-tick heartbeat (33r).
 
@@ -1138,7 +1217,7 @@ impl<'a> Player<'a> {
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored) = {
+            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
@@ -1150,7 +1229,7 @@ impl<'a> Player<'a> {
                 let idle_overlay = a.body == 4
                     && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
                 let mirrored = actor_mirrored(a);
-                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored)
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some())
             };
             let Some((id, head_id)) = sel else { continue };
             if debug_actors && self.tick % 30 == 0 {
@@ -1306,18 +1385,51 @@ impl<'a> Player<'a> {
             // piece = field*10 + {1008,2008,3008}, member-name
             // resolution via api 307 = 1100:0xb11) is the documented
             // follow-up; 20166 is the golden's rest state.
-            if body == 20 {
+            if body == 20 && !acting {
                 let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
                 let bw = spr.width.max(1) as i32;
-                const EYE: (i32, i32) = (24, 30);   // 20166, 21x8
-                const MOUTH: (i32, i32) = (35, 47); // smile 20190 / visemes, 10x7
+                const EYE: (i32, i32) = (24, 30);   // the decade spot, 21x8 nominal
+                const MOUTH: (i32, i32) = (35, 47); // visemes / rest shapes, 10x7-ish
                 let (exo, mxo) = if mirrored {
                     (bw - EYE.0 - 21, bw - MOUTH.0 - 10)
                 } else {
                     (EYE.0, MOUTH.0)
                 };
-                let mut face: Vec<(i16, i32, i32)> =
-                    vec![(20166, base_tl.0 + 24, base_tl.1 + 30)];
+                // EXPR state law (face-asm/FINDINGS.md §7): a mood op
+                // selects the EXPR record (body*100+mood) — 6 bytes =
+                // (expr, eye_variant 0-9, mouth_shape 0-2). The eye
+                // variant indexes the decade {body}1{60+X}; the mouth
+                // rest shape indexes {body}1{88+Y} (20188 closed /
+                // 20189 smile / 20190 frown-arc). No mood (0) = the
+                // baked face shows, no patches — the golden rest state.
+                // During speech the viseme run overrides the mouth rest.
+                let expr = expr_record(self.lib, body, mood);
+                let mut face: Vec<(i16, i32, i32)> = Vec::new();
+                match expr {
+                    Some((eye, mshape)) => {
+                        let w_eye = 21i32; // the decade's nominal width for mirroring
+                        let eye_x = if mirrored { bw - EYE.0 - w_eye } else { EYE.0 };
+                        face.push((
+                            (1000 * 20 + 100 + 60 + eye as i32) as i16,
+                            base_tl.0 + eye_x,
+                            base_tl.1 + EYE.1,
+                        ));
+                        if !(speaking && mouth.is_some()) {
+                            let m_id = 1000 * 20 + 100 + 88 + mshape as i32;
+                            let m_w = 10i32;
+                            let m_x = if mirrored { bw - MOUTH.0 - m_w } else { MOUTH.0 };
+                            face.push((m_id as i16, base_tl.0 + m_x, base_tl.1 + MOUTH.1));
+                        }
+                    }
+                    None => {
+                        // No expression: the golden rest = the baked
+                        // art only… EXCEPT the S4-verified rest state
+                        // (20166 eyes + 20190 arc) measured in the
+                        // golden's own windows. Keep it: the S4 locks
+                        // were measured against the golden directly.
+                        face.push((20166, base_tl.0 + 24, base_tl.1 + 30));
+                    }
+                }
                 match (speaking, mouth) {
                     (true, Some(vis)) => {
                         // S2 talk law: the mouth run = field*10+{8..14}
@@ -1327,7 +1439,11 @@ impl<'a> Player<'a> {
                         let v = (vis % 7) as i16;
                         face.push((20188 + v, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
                     }
-                    _ => face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1)),
+                    _ => {
+                        if expr.is_none() {
+                            face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
+                        }
+                    }
                 }
                 for (pid, fx, fy) in face {
                     if let Some(pdata) = self.lib.resource(b"Im08", pid) {
@@ -1342,7 +1458,7 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
-            } else if let Some((ox, oy)) = talk_patch_offset(body) {
+            } else if let Some((ox, oy)) = (!acting).then(|| talk_patch_offset(body)).flatten() {
                 // Talk-family viseme patch, ASM law shape (FINDINGS.md
                 // §5/§6): the face piece is its own thing drawn at
                 // dest = thing_xy + authored_position + header anchor
@@ -1644,6 +1760,22 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     fn mood(&mut self, char_id: i32, mood: i32) {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.mood = mood;
+            // ACTN action program (face-asm §6): a mood op with an ACTN
+            // record for (body, payload) runs the authored cel stream —
+            // the expression poses are whole-body cels (the golden
+            // lipstick beat). Same law as fire_state_op's armed path.
+            let body = a.body;
+            let actn_id = body as i16 * 100 + mood as i16;
+            if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
+                if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
+                    a.action = Some(crate::actn_run::ActionRun {
+                        ops: rec.ops,
+                        pc: 0,
+                        wait: 0,
+                    });
+                    a.action_cel = None;
+                }
+            }
         }
         self.log(&format!("mood {char_id} {mood}"));
     }

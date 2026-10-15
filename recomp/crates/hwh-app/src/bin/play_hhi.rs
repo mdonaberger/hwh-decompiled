@@ -334,6 +334,8 @@ fn main() {
             // Mouth viseme (speech-sync slice): sidecar sync sets it; the
             // static paths stay None (byte-identical gate).
             mouth: None,
+            action: None,
+            action_cel: None,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
