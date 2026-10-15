@@ -41,6 +41,7 @@ fn player_with_gus() -> Player<'static> {
         facing_at: 0,
         facing_applied: None,
         mirror_init: true,
+        mouth: None,
     });
     p
 }

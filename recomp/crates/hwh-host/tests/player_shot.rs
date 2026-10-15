@@ -58,6 +58,7 @@ fn player_with_demo_pair() -> Player<'static> {
             facing_at: 0,
             facing_applied: None,
             mirror_init: true,
+            mouth: None,
         });
     }
     p

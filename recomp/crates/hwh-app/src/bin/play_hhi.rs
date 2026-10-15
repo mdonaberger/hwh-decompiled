@@ -10,7 +10,10 @@
 //! golden tick g ↔ capture frame p0(g+396).jpg). Bound paras advance over
 //! the inter-para gaps (the original's on-screen action + op-5 audio);
 //! unbound paras keep the ms heuristic. The walk stops after
-//! RENDER_CLAMP_TICK — the frozen diff window (1689 pairs).
+//! RENDER_CLAMP_TICK — the frozen diff window (1689 pairs). `--sidecar`
+//! runs the FULL play instead (clamp = the play's natural end) over the
+//! serialized-audio timeline (one mix cursor: MIX_CURSOR — sounds and
+//! speech hold the pump and never overlap; wave 36).
 //!
 //! Usage: cargo run -p hwh-app --bin play_hhi -- <play.hhi> <session_dir> [--fps N]
 //!       [--capture-start-frame N] [--render-clamp-tick N]
@@ -68,6 +71,13 @@ struct LutSegment {
     /// the render clamp (RENDER_CLAMP_TICK or `--render-clamp-tick`) per
     /// the ticket.
     end_tick: i64,
+    /// The segment carried `"end": null` — the golden video ENDED inside
+    /// this line, so `end_tick` is the display clamp, not a measured
+    /// window end. The default path keeps the clamp (frozen law); the
+    /// sidecar's full-play render re-derives a bounded window from the
+    /// unbound-para heuristic (`fallback_hold_ticks`) so the last bound
+    /// para doesn't stretch to the clamp.
+    end_null: bool,
     /// Optional golden-measured page-flip ticks (durations.json `flips`,
     /// absolute, ascending; Δ3 binding). Empty → proportional paging.
     flips: Vec<i64>,
@@ -96,6 +106,16 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(RENDER_CLAMP_TICK);
+    // --sidecar (wave 36): route speech through the SVTTS sidecar process
+    // (the SVTTS.dll stand-in, MacinTalk-lineage synthesis) and enable the
+    // blocking-pacing law — sounds and speech holds freeze the player. The
+    // frozen gate procedure never passes the flag and stays byte-exact.
+    // `sidecar_mode` also selects the serialized-audio timeline (one mix
+    // cursor; see MIX_CURSOR) and the natural-end clamp (run the walk to
+    // completion; the golden clamp stays the default path's law). Declared
+    // before the LUT parse: the sidecar full-play law re-derives the
+    // null-end segment window (below).
+    let sidecar_mode = args.iter().any(|a| a == "--sidecar");
     // Duration LUT (TICKET-33d): the golden capture's durations.json —
     // `{ play, playback_start_s, segments: [{text,start,end,dur} × 15]
     // (VIDEO seconds), notes }`. Parsed std-only (parse_durations_json
@@ -124,7 +144,7 @@ fn main() {
         .position(|a| a == "--font")
         .and_then(|i| args.get(i + 1))
         .map(PathBuf::from);
-    let lut: Vec<LutSegment> = args
+    let mut lut: Vec<LutSegment> = args
         .iter()
         .position(|a| a == "--lut")
         .and_then(|i| args.get(i + 1))
@@ -142,6 +162,34 @@ fn main() {
             lut[lut.len() - 1].end_tick.max(0)
         );
     }
+    // Sidecar full-play law: run the walk to COMPLETION. The golden clamp
+    // (RENDER_CLAMP_TICK / --render-clamp-tick) bounds only the frozen
+    // diff window — a sidecar render clamped at it loses every para past
+    // the measurement (the director's --render-clamp-tick 2600 cut Mr.
+    // Sternwell's line and everything after). u64::MAX means the acts
+    // loop ends when the play ends; every walk target stays bounded (LUT
+    // windows, the ≤12s heuristic, trailing holds). The LUT's `end: null`
+    // segment keeps its display clamp in the default path; here its
+    // window re-derives from the same unbound-para heuristic so the last
+    // bound para doesn't stretch to the clamp either.
+    let render_clamp_tick = if sidecar_mode {
+        for seg in &mut lut {
+            if seg.end_null {
+                seg.end_tick = seg
+                    .start_tick
+                    .saturating_add(fallback_hold_ticks(&seg.text) as i64);
+                println!(
+                    "sidecar: null-end segment window re-derived to {}..{} ({:?})",
+                    seg.start_tick,
+                    seg.end_tick,
+                    first_words(&seg.text, 5)
+                );
+            }
+        }
+        u64::MAX
+    } else {
+        render_clamp_tick
+    };
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let lib = hwh_assets::ResourceLibrary::load_dir(&root.join("iso_extract"))
@@ -180,7 +228,7 @@ fn main() {
     // (the SVTTS.dll stand-in, MacinTalk-lineage synthesis) and enable the
     // blocking-pacing law — sounds and speech holds freeze the player. The
     // frozen gate procedure never passes the flag and stays byte-exact.
-    if args.iter().any(|a| a == "--sidecar") {
+    if sidecar_mode {
         match SidecarSynth::spawn() {
             Ok(s) => {
                 synth = Box::new(s);
@@ -274,6 +322,9 @@ fn main() {
             // 1c97 initial facing: mirrored (corpus-constant projection;
             // op-8/restage membership rewrites it).
             mirror_init: true,
+            // Mouth viseme (speech-sync slice): sidecar sync sets it; the
+            // static paths stay None (byte-identical gate).
+            mouth: None,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
@@ -308,8 +359,9 @@ fn main() {
     // first-segment start → last-segment end (select_actor_art's key).
     // Unbound paras keep the pre-33d heuristic walk. The walk stops once
     // RENDER_CLAMP_TICK is captured (the frozen diff window; the
-    // --render-clamp-tick override moves it for longer captures).
-    let words = |t: &str| t.split_whitespace().count() as u64;
+    // --render-clamp-tick override moves it for longer captures). In
+    // sidecar mode the clamp is u64::MAX — the walk runs to the play's
+    // natural end (see the sidecar full-play law at the LUT parse).
     let frames_every = TICKS_PER_SEC / frame_fps.max(1);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     let mut frame_events: Vec<(u64, usize)> = Vec::new();
@@ -435,6 +487,41 @@ fn main() {
                     timeline_stopped = true;
                     break;
                 }
+                // Serialized dispatch (sidecar only): the para's actions
+                // dispatch BEFORE its line mixes — the original plays a
+                // para's sound cues at the para tick in stream order (the
+                // VM bath cut: sound 804 in front of the text), and the
+                // serialized cursor then anchors the line's PCM after
+                // them, so a same-para SFX can never overlap the speech
+                // it fronts. The frozen gate path keeps the mix-first
+                // order byte-exact (dispatch after the audio gate).
+                let first_speech = ai == 0 && pi == 0;
+                let mut deferred_stage: Vec<DrainEvent> = Vec::new();
+                // Walk charge (rows 52/64): the dispatch pass's speech
+                // charge — the para's bound golden speech span.
+                let charge_ticks = pages
+                    .last()
+                    .unwrap()
+                    .end_tick
+                    .saturating_sub(pages[0].start_tick);
+                if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    dispatch_actions(
+                        &mut player,
+                        &scene,
+                        ai,
+                        pi,
+                        Some(&pages),
+                        if first_speech {
+                            None
+                        } else {
+                            Some(&mut deferred_stage)
+                        },
+                        &mut fades,
+                        &mut walks,
+                        &mut slots,
+                        charge_ticks,
+                    );
+                }
                 player.speak_pages(cid, &pages);
                 // TTS seam (ticket 002): START cues for the speak op's
                 // chopped spans. The chop uses the SAME text the dispatcher
@@ -447,8 +534,30 @@ fn main() {
                 // match mode. Captions and events keep the un-normalized
                 // template text.
                 let vt = voice_type_for(&scene, cid);
-                let (normalized, pcm) = synth_span_pcm(&mut *synth, &scene, &text, vt);
-                tts.start_speech(&normalized, vt, &mut tts_sink);
+                let (normalized, pcm, sync_events) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                let first_span = tts.start_speech(&normalized, vt, &mut tts_sink);
+                // Speech-sync slice (SVSyncMessages law, HH16 1130:0850-0923):
+                // map every span of this op to its speaker, convert the
+                // sidecar's ms to the 30 Hz play tick and attach the
+                // schedule to the op's FIRST span. Event-free engines
+                // (espeak/Null) attach nothing — the gate path is
+                // untouched.
+                {
+                    let n_spans =
+                        hwh_logic::speech::chop(normalized.as_bytes(), MAX_SPAN).len() as u64;
+                    for s in first_span..first_span + n_spans {
+                        tts_sink.char_of_span.insert(s, cid);
+                    }
+                    let sched = sync_events
+                        .into_iter()
+                        .map(|(wparam, at_ms, word)| hwh_host::speech::SpanSync {
+                            at_tick: at_ms * 30 / 1000,
+                            wparam,
+                            word,
+                        })
+                        .collect();
+                    tts.attach_sync(first_span, sched);
+                }
                 // Audio gate (run 20261011-1045 §6): real PCM into the LUT
                 // speech window when the synth produced spans; NullSynth
                 // writes nothing (byte-exact silence). Sidecar mode extends
@@ -498,31 +607,25 @@ fn main() {
                 // start, before the advance. Sounds/poses/state-ops keep
                 // the dispatch-tick behavior (the frozen bioclass
                 // contract; state ops ride the 33e armed slots).
-                let first_speech = ai == 0 && pi == 0;
-                let mut deferred_stage: Vec<DrainEvent> = Vec::new();
-                // Walk charge (rows 52/64): the dispatch pass's speech
-                // charge — the para's bound golden speech span.
-                let charge_ticks = pages
-                    .last()
-                    .unwrap()
-                    .end_tick
-                    .saturating_sub(pages[0].start_tick);
-                dispatch_actions(
-                    &mut player,
-                    &scene,
-                    ai,
-                    pi,
-                    Some(&pages),
-                    if first_speech {
-                        None
-                    } else {
-                        Some(&mut deferred_stage)
-                    },
-                    &mut fades,
-                    &mut walks,
-                    &mut slots,
-                    charge_ticks,
-                );
+                // Sidecar mode dispatched above (before the line mixed).
+                if !PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    dispatch_actions(
+                        &mut player,
+                        &scene,
+                        ai,
+                        pi,
+                        Some(&pages),
+                        if first_speech {
+                            None
+                        } else {
+                            Some(&mut deferred_stage)
+                        },
+                        &mut fades,
+                        &mut walks,
+                        &mut slots,
+                        charge_ticks,
+                    );
+                }
                 for (k, page) in pages.iter().enumerate() {
                     // The para's LAST page boundary is the caption
                     // clear — the speech-stop pump re-entry class
@@ -541,6 +644,13 @@ fn main() {
                 let speech_end = player.tick;
                 tts.stop_speech();
                 player.speak_stop(cid);
+                // Speech-sync slice: the 999 session-done law closes the
+                // mouth with the span (1130:086d-08c8); the stop clears it
+                // unconditionally so an event-less engine never leaves a
+                // patch up.
+                if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
+                    a.mouth = None;
+                }
                 speeches[span].stop = Some((
                     speech_end,
                     player.events.last().expect("speak_stop logs").1.clone(),
@@ -581,9 +691,7 @@ fn main() {
                 // No bound pages: state ops keep the immediate behavior
                 // (SLICE 33e contract — no golden boundaries to arm).
                 let charge_ticks = if cid.is_some() {
-                    (500 + 55 * words(&text)).max(900).min(12_000)
-                        * TICKS_PER_SEC as u64
-                        / 1000
+                    fallback_hold_ticks(&text)
                 } else {
                     0
                 };
@@ -609,8 +717,26 @@ fn main() {
                     // the synth boundary (run 20261011-1045 §5); the
                     // heuristic hold paces the spans.
                     let vt = voice_type_for(&scene, cid);
-                    let (normalized, pcm) = synth_span_pcm(&mut *synth, &scene, &text, vt);
-                    tts.start_speech(&normalized, vt, &mut tts_sink);
+                    let (normalized, pcm, sync_events) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                    let first_span = tts.start_speech(&normalized, vt, &mut tts_sink);
+                    // Speech-sync slice: same span→speaker map + ms→tick
+                    // attach as the golden path (see the site above).
+                    {
+                        let n_spans = hwh_logic::speech::chop(normalized.as_bytes(), MAX_SPAN)
+                            .len() as u64;
+                        for s in first_span..first_span + n_spans {
+                            tts_sink.char_of_span.insert(s, cid);
+                        }
+                        let sched = sync_events
+                            .into_iter()
+                            .map(|(wparam, at_ms, word)| hwh_host::speech::SpanSync {
+                                at_tick: at_ms * 30 / 1000,
+                                wparam,
+                                word,
+                            })
+                            .collect();
+                        tts.attach_sync(first_span, sched);
+                    }
                     // Unbound speech (heuristic fallback): no LUT pages →
                     // dur_ms is omitted from the speech_start envelope.
                     speeches.push(SpeechSpan {
@@ -623,8 +749,7 @@ fn main() {
                         stop: None,
                     });
                     let span = speeches.len() - 1;
-                    let heuristic = (500 + 55 * words(&text)).max(900).min(12_000);
-                    let ticks = heuristic * TICKS_PER_SEC as u64 / 1000;
+                    let ticks = fallback_hold_ticks(&text);
                     let target = player.tick + ticks;
                     // The heuristic hold ends in this para's speak_stop —
                     // a speech-stop pump re-entry for the drain.
@@ -634,6 +759,12 @@ fn main() {
                     }
                     tts.stop_speech();
                     player.speak_stop(cid);
+                    // Speech-sync slice: the 999 session-done law closes the
+                    // mouth with the span (1130:086d-08c8); the stop clears
+                    // it unconditionally (see the golden-path site).
+                    if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
+                        a.mouth = None;
+                    }
                     speeches[span].stop = Some((
                         player.tick,
                         player.events.last().expect("speak_stop logs").1.clone(),
@@ -674,6 +805,17 @@ fn main() {
             player.log(&format!("act {ai} end"));
         }
     }
+    // Sidecar serialization tail: the last cue's overhang hold may still
+    // be pending (the final line's PCM runs past its window end) — the
+    // pump freezes through it so the video covers every audio sample the
+    // walk queued (frames render frozen, the mix keeps its length).
+    if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+        let pending = PACING.load(std::sync::atomic::Ordering::Relaxed);
+        if pending > 0 {
+            let target = player.tick + pending;
+            advance_capped(&mut player, &mut walks, target, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None);
+        }
+    }
     // --idle-tail: the play's timeline ended before the render clamp —
     // hold the final stage state and emit frames to the clamp. This
     // models the CAPTURE LAYER, not engine law: the VM capture kept
@@ -681,8 +823,10 @@ fn main() {
     // 222.5s, capture runs to ~257.8s, tail per-frame self-MAE 0.0),
     // and vm-manifest golden rows must pair with render frames across
     // the whole capture. Opt-in: the frozen bioclass/demo procedures do
-    // not pass it and stay byte-identical.
-    if idle_tail && !timeline_stopped && player.tick < render_clamp_tick {
+    // not pass it and stay byte-identical. Sidecar never extends past
+    // the play's natural end — its clamp is u64::MAX, so the tail-to-
+    // clamp advance would never terminate.
+    if idle_tail && !sidecar_mode && !timeline_stopped && player.tick < render_clamp_tick {
         advance_capped(&mut player, &mut walks, render_clamp_tick, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None);
         player.log("idle tail: stage held to the render clamp (capture keeps rolling)");
     }
@@ -700,6 +844,27 @@ fn main() {
         assert!(pngenc::write_indexed(&p, px, STAGE_W, STAGE_H, &player.pal, None));
     }
     player.write_wav(&out.join("audio.wav")).unwrap();
+    // Serialized-law evidence (--sidecar): sweep the cue mix windows —
+    // what actually entered audio.wav. The one-cursor law makes an SFX/
+    // speech intersection impossible; this is the receipt.
+    if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+        let windows = CUE_WINDOWS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let overlaps = cue_window_overlaps(&windows);
+        println!(
+            "sidecar serialized audio: {} cue mix windows ({} sfx, {} speech), {}",
+            windows.len(),
+            windows.iter().filter(|w| w.0 == "sfx").count(),
+            windows.iter().filter(|w| w.0 == "speech").count(),
+            if overlaps.is_empty() {
+                "disjoint — no SFX sample overlaps any speech sample".to_string()
+            } else {
+                format!("OVERLAP: {}", overlaps.join("; "))
+            }
+        );
+    }
     let mut meta = String::new();
     meta.push_str(&format!("name = \"{}\"\n", Path::new(&script).file_name().unwrap().to_string_lossy()));
     meta.push_str(&format!("source = \"{}\"\n", script));
@@ -957,6 +1122,15 @@ impl WalkDriver {
     }
 }
 
+/// The unbound para's heuristic hold: `500 + 55·words` ms, floored at
+/// 900, capped at 12 000 (the pre-33d pacing law), in whole ticks.
+/// Shared by the fallback path's charge/hold and the sidecar's
+/// null-end segment window re-derivation.
+fn fallback_hold_ticks(text: &str) -> u64 {
+    let words = text.split_whitespace().count() as u64;
+    (500 + 55 * words).max(900).min(12_000) * TICKS_PER_SEC as u64 / 1000
+}
+
 /// Apply one immediate action on the player (the direct host calls, in
 /// ActionSet order). Shared by the dispatch hooks and the deferred
 /// stage-op application.
@@ -974,14 +1148,40 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
         Command::Visibility { char_id, state } => player.visibility(*char_id, *state),
         Command::Action { char_id, count } => player.action(*char_id, *count),
         Command::Sound { resource_id } => {
-            player.sound_play(*resource_id);
-            // Sidecar pacing: the sound is in the mix at this tick — hold
-            // the player for its duration (the original's sync playback).
+            // Serialized sidecar timeline (wave 36 law): NOT the
+            // tick-anchored `sound_play` — the cue mixes at
+            // max(its dispatch anchor, the mix cursor) with saturating
+            // add, advances the cursor past its last sample, and the
+            // pump holds until the cue completes relative to the
+            // current tick: the original halts the whole play for any
+            // sound/music cue, including the line it interrupted, so a
+            // cue fired into a speech window pushes that window's
+            // remaining audio later — nothing overlaps. The frozen
+            // gate path keeps the tick-anchored `sound_play` (and its
+            // PACING hold, a no-op there) byte-exact.
             if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
-                let hold = sound_drain_ticks(player.lib, *resource_id);
-                if hold > 0 {
-                    PACING.fetch_add(hold, std::sync::atomic::Ordering::Relaxed);
+                // The engine's dispatch seam truncates the resource id
+                // (`play_snd(resource_id as i16)`, player.rs sound_play)
+                // — mirrored here; play_snd_at logs MISSING itself.
+                let id = *resource_id as i16;
+                let spt = SAMPLES_PER_TICK as u64;
+                let anchor =
+                    (player.tick * spt).max(MIX_CURSOR.load(std::sync::atomic::Ordering::Relaxed));
+                let n = player.play_snd_at(id, anchor as usize) as u64;
+                let after = anchor + n;
+                MIX_CURSOR.fetch_max(after, std::sync::atomic::Ordering::Relaxed);
+                if let Ok(mut w) = CUE_WINDOWS.lock() {
+                    w.push(("sfx", anchor, after));
                 }
+                // Hold until the cue completes relative to the current
+                // tick (no backlog: exactly the cue's drain length, the
+                // old `sound_drain_ticks` hold).
+                PACING.fetch_max(
+                    (after / spt).saturating_sub(player.tick),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            } else {
+                player.sound_play(*resource_id);
             }
         }
         Command::Shot { fields } => player.shot(fields),
@@ -1455,15 +1655,16 @@ fn parse_durations_json(
     for obj in json_array_of_objects(src, "segments")? {
         let text = json_string_field(obj, "text")?;
         let start = json_num_field(obj, "start")?;
-        let end_tick = match json_num_field(obj, "end") {
-            Some(e) => sec_to_tick(e, capture_start_frame),
-            None => render_clamp_tick as i64,
+        let (end_tick, end_null) = match json_num_field(obj, "end") {
+            Some(e) => (sec_to_tick(e, capture_start_frame), false),
+            None => (render_clamp_tick as i64, true),
         };
         let flips = json_num_array_field(obj, "flips").unwrap_or_default();
         out.push(LutSegment {
             text,
             start_tick: sec_to_tick(start, capture_start_frame),
             end_tick,
+            end_null,
             flips,
         });
     }
@@ -1665,7 +1866,7 @@ fn advance_capped(
     frames: &mut Vec<Vec<u8>>,
     frame_events: &mut Vec<(u64, usize)>,
     tts: &mut hwh_host::speech::SpeechEngine,
-    tts_sink: &mut dyn hwh_host::speech::SpeechSink,
+    tts_sink: &mut TtsSink,
     clamp_tick: u64,
     slots: &mut SlotDrain,
     stop_tick: Option<u64>,
@@ -1688,7 +1889,9 @@ fn advance_capped(
                 frames.push(player.buffers.final_frame.pixels.clone());
             }
             player.step();
+            tts.advance_tick();
             tts.poll(tts_sink);
+            apply_mouth_updates(player, tts_sink);
             continue;
         }
         // The pump re-entry drain, pre-step into the crossed tick.
@@ -1732,9 +1935,24 @@ fn advance_capped(
             // drained ABSPOS record.
             player.abspos(char_id, x, y);
         }
+        tts.advance_tick();
         tts.poll(tts_sink);
+        apply_mouth_updates(player, tts_sink);
     }
     true
+}
+
+/// Speech-sync slice: drain the TtsSink's collected SVSync mouth updates
+/// into the actors (the seg-1130 WndProc consumer law — 1007 viseme set,
+/// 999 close — applied to the render state right after each pump poll, so
+/// a flip lands before the next frame render). Unknown char ids (the
+/// narrator, slot-less hand-offs: no body) are skipped — no patch.
+fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
+    for (cid, viseme) in tts_sink.take_mouth() {
+        if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
+            a.mouth = Some(viseme);
+        }
+    }
 }
 
 /// Synthesize one speak op's spans (run 20261011-1045 contract §5 text
@@ -1742,9 +1960,12 @@ fn advance_capped(
 /// FUN_1158_3080 law) → `chop` → per-span synth, concatenated in span
 /// order. Returns the NORMALIZED text — `SpeechEngine::start_speech` must
 /// chop the same string so the engine's spans and these synth spans
-/// agree — and the PCM, `None` when the synth produced nothing
+/// agree — the PCM, `None` when the synth produced nothing
 /// (NullSynth → byte-exact silence; empty normalized text → the
-/// FUN_1158_3080 empty law, no synth). The normalizer is synth-boundary
+/// FUN_1158_3080 empty law, no synth), and the LINE-relative SVSync
+/// events (`(wparam, at_ms, word)`, each span's block offset by the
+/// cumulative ms of the spans before it — the speech-sync slice; empty
+/// for engines without a sync stream). The normalizer is synth-boundary
 /// ONLY: captions, the frozen `speak_*` log lines, and events.jsonl keep
 /// the un-normalized template text.
 fn synth_span_pcm(
@@ -1752,18 +1973,28 @@ fn synth_span_pcm(
     scene: &SceneToken,
     text: &str,
     voice_type: i32,
-) -> (String, Option<Vec<u8>>) {
+) -> (String, Option<Vec<u8>>, Vec<(u16, u64, u16)>) {
     let normalized = hwh_logic::speech::normalize_for_speech(&scene.apply_word_replacements(text));
     let mut pcm = Vec::new();
     let mut any = false;
+    let mut events = Vec::new();
+    let mut ms_base = 0u64;
     for (s, e) in hwh_logic::speech::chop(normalized.as_bytes(), hwh_logic::speech::MAX_SPAN) {
         let span = String::from_utf8_lossy(&normalized.as_bytes()[s..e]).into_owned();
-        if let Some(p) = synth.synth(&span, voice_type) {
+        let (p, sync) = synth.synth_with_sync(&span, voice_type);
+        for (w, at_ms, word) in sync {
+            events.push((w, ms_base + at_ms, word));
+        }
+        // The span's own length advances the line clock (the sidecar MS
+        // law: 22050 Hz × 2 bytes = 44100 bytes per ms).
+        let span_ms = (p.as_deref().map(|b| b.len()).unwrap_or(0) as u64 * 1000) / (2205 * 2);
+        ms_base += span_ms;
+        if let Some(p) = p {
             pcm.extend_from_slice(&p);
             any = true;
         }
     }
-    (normalized, any.then_some(pcm))
+    (normalized, any.then_some(pcm), events)
 }
 
 /// Mix one speak op's synth PCM into its LUT speech window (run
@@ -1801,9 +2032,19 @@ fn mix_speech(player: &mut Player, start_tick: u64, end_tick: u64, pcm: Option<&
 /// the PCM extends past the LUT window instead of truncating, and the
 /// overhang comes back as hold ticks the pump freezes through (the
 /// original's speech pacing: the play waits for the line to finish).
+///
+/// Serialized anchor (the one-timeline law): the line mixes at
+/// `max(window_start·SPT, MIX_CURSOR)` — a sound cue dispatched into the
+/// window advanced the cursor past its samples, so the line's remaining
+/// audio starts AFTER the cue and never overlaps it — and the cursor
+/// advances past the line's last sample. Returns the pump hold: the
+/// line's serialized completion past the window end (0 when it fits the
+/// window; the window itself keeps advancing the walk, captions
+/// paginating while the line plays, exactly the LUT pacing).
 fn mix_speech_extending(player: &mut Player, start_tick: u64, end_tick: u64, pcm: &[u8]) -> u64 {
-    let base = start_tick as usize * SAMPLES_PER_TICK;
-    let window_len = (end_tick - start_tick) as usize * SAMPLES_PER_TICK;
+    let spt = SAMPLES_PER_TICK as u64;
+    let base =
+        (start_tick * spt).max(MIX_CURSOR.load(std::sync::atomic::Ordering::Relaxed)) as usize;
     if player.mix.len() < base {
         player.mix.resize(base, 0);
     }
@@ -1817,8 +2058,12 @@ fn mix_speech_extending(player: &mut Player, start_tick: u64, end_tick: u64, pcm
             player.mix.push(s);
         }
     }
-    let pcm_ticks = (n + SAMPLES_PER_TICK - 1) / SAMPLES_PER_TICK;
-    (pcm_ticks as u64).saturating_sub(end_tick - start_tick)
+    let after = base as u64 + n as u64;
+    MIX_CURSOR.fetch_max(after, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut w) = CUE_WINDOWS.lock() {
+        w.push(("speech", base as u64, after));
+    }
+    (after / spt).saturating_sub(end_tick)
 }
 
 /// One speak op's structured speech record (ticket 003 §3 events.jsonl).
@@ -1845,9 +2090,29 @@ struct SpeechSpan {
 /// TTS completion sink (ticket 002): the done-byte poll lands here. Records
 /// the closed span ids and emits NO log lines — the frozen `speak_*` log
 /// templates and the events.jsonl speech records must stay byte-identical.
+/// The sync half (speech-sync slice): `char_of_span` is filled at the
+/// `start_speech` sites; `sync_event` applies the seg-1130 WndProc consumer
+/// law (1130:0858-0923) and collects mouth updates the pump drains into the
+/// actors after each poll.
 #[derive(Default)]
 struct TtsSink {
     done: Vec<u64>,
+    /// span id (each span of a speak op) → the speaking char.
+    char_of_span: std::collections::HashMap<u64, i32>,
+    /// Mouth updates in fire order: (char_id, viseme). 1007 sets the
+    /// viseme word (module slot +0x6c, 1130:08da-08f2 — the mouth cels
+    /// `{body}{mood*100}{80+v}`/`{30+v}`, v 0..=14); 999 is the session
+    /// done (1130:086d-08c8 — mouth closed, viseme 0); 1008 is the voice
+    /// param (no mouth effect).
+    mouth: Vec<(i32, u16)>,
+}
+
+impl TtsSink {
+    /// Drain the collected mouth updates (the pump calls this right after
+    /// every `tts.poll` so a flip lands before the next frame render).
+    fn take_mouth(&mut self) -> Vec<(i32, u16)> {
+        std::mem::take(&mut self.mouth)
+    }
 }
 
 /// Sidecar pacing (wave 36, `--sidecar`): the pending hold-tick count. A
@@ -1858,6 +2123,41 @@ struct TtsSink {
 /// gated off (`PACING_ON` false) reproduce the byte-exact gate path.
 static PACING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static PACING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The serialized-audio mix cursor (sidecar only): the absolute sample
+/// position in the mixdown where the NEXT cue anchors. Every cue (SFX or
+/// speech) mixes at `max(its anchor, this cursor)` and advances it past
+/// its last sample — ONE audio timeline, so nothing a cue fires into can
+/// overlap what is already queued. 0 (never advanced) in the frozen gate
+/// path: gate cues never consult it.
+static MIX_CURSOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Every sidecar cue's mix window `(kind, first_sample, past_last_sample)`
+/// — what actually entered audio.wav. The end-of-run sweep
+/// ([`cue_window_overlaps`]) is the non-overlap evidence: no SFX sample
+/// may intersect a speech sample.
+static CUE_WINDOWS: std::sync::Mutex<Vec<(&'static str, u64, u64)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The serialized-law scan: pairwise intersections of the cue mix
+/// windows (sorted sweep — once a window starts at or past the current
+/// window's end, no later one can reach back). Empty = disjoint.
+fn cue_window_overlaps(windows: &[( &'static str, u64, u64)]) -> Vec<String> {
+    let mut sorted = windows.to_vec();
+    sorted.sort_by_key(|&(_, a, _)| a);
+    let mut out = Vec::new();
+    for (i, &(k1, a1, b1)) in sorted.iter().enumerate() {
+        for &(k2, a2, b2) in sorted.iter().skip(i + 1) {
+            if a2 >= b1 {
+                break;
+            }
+            if a2 < b1 && a1 < b2 {
+                out.push(format!("{k1}[{a1}..{b1}) × {k2}[{a2}..{b2})"));
+            }
+        }
+    }
+    out
+}
 
 /// The SVTTS sidecar as a [`hwh_host::espeak::SynthEngine`]: spawns the
 /// `svtts-sidecar` binary (the SVTTS.dll stand-in — seg 1130's speech
@@ -1899,20 +2199,80 @@ impl SidecarSynth {
 
 impl hwh_host::espeak::SynthEngine for SidecarSynth {
     fn synth(&mut self, text: &str, voice_type: i32) -> Option<Vec<u8>> {
+        self.synth_with_sync(text, voice_type).0
+    }
+
+    /// One SYNTH round-trip including the SYNC block (sidecar protocol,
+    /// speech-sync slice): `PCM n\n <bytes> MS ms\n SYNC count\n
+    /// SVSYNC <wparam> <at_ms> <word>\n ×count END\n`. The events are the
+    /// SVSyncMessages the binary's WndProc dispatches (HH16 1130:0850-0923:
+    /// 1007 word boundaries, 1008 voice param, 999 session done).
+    fn synth_with_sync(&mut self, text: &str, voice_type: i32) -> (Option<Vec<u8>>, Vec<(u16, u64, u16)>) {
+        match self.synth_sync_inner(text, voice_type) {
+            Some(r) => r,
+            None => panic!(
+                "sidecar: SYNTH transport failed for voice {voice_type} span {:?} — the selected SVTTS engine degraded; hard error per contract §2 (never a silent fallback)",
+                text
+            ),
+        }
+    }
+}
+
+impl SidecarSynth {
+    /// The Option-plumbed body of [`SidecarSynth::synth_with_sync`].
+    fn synth_sync_inner(&mut self, text: &str, voice_type: i32) -> Option<(Option<Vec<u8>>, Vec<(u16, u64, u16)>)> {
         use std::io::Write;
         writeln!(self.stdin, "SYNTH {voice_type} {text}").ok()?;
         self.stdin.flush().ok()?;
         let mut line = String::new();
-        self.stdout.read_line(&mut line).ok()?;
+        if self.stdout.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
         let len: usize = line.trim().strip_prefix("PCM ")?.parse().ok()?;
         let mut pcm = vec![0u8; len];
         self.stdout.read_exact(&mut pcm).ok()?;
         line.clear();
-        self.stdout.read_line(&mut line).ok()?;
+        if self.stdout.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
         if !line.trim().starts_with("MS ") {
             return None;
         }
-        Some(pcm)
+        // The SYNC block: `SYNC <n>` + n SVSYNC lines + `END`. A v1
+        // sidecar (no block) would answer the next read with PONG/etc —
+        // the prefix check rejects that loudly instead of inventing
+        // events; the PCM still plays.
+        line.clear();
+        let mut events = Vec::new();
+        if self.stdout.read_line(&mut line).ok()? == 0 {
+            return Some((Some(pcm), events));
+        }
+        let count: usize = match line.trim().strip_prefix("SYNC ").and_then(|s| s.parse().ok()) {
+            Some(c) => c,
+            None => {
+                eprintln!("sidecar: SYNTH response missing SYNC block (got {line:?})");
+                return Some((Some(pcm), events));
+            }
+        };
+        for _ in 0..count {
+            line.clear();
+            if self.stdout.read_line(&mut line).ok()? == 0 {
+                break;
+            }
+            let f: Vec<&str> = line.trim().split_whitespace().collect();
+            if f.len() == 4 && f[0] == "SVSYNC" {
+                if let (Ok(w), Ok(t), Ok(word)) =
+                    (f[1].parse::<u16>(), f[2].parse::<u64>(), f[3].parse::<u16>())
+                {
+                    events.push((w, t, word));
+                }
+            }
+        }
+        line.clear();
+        if self.stdout.read_line(&mut line).is_ok() && !line.trim().starts_with("END") {
+            eprintln!("sidecar: SYNC block not END-terminated (got {line:?})");
+        }
+        Some((Some(pcm), events))
     }
 }
 
@@ -1921,6 +2281,18 @@ impl Drop for SidecarSynth {
         use std::io::Write;
         let _ = writeln!(self.stdin, "QUIT");
         let _ = self.stdin.flush();
+        // Bounded reaping (wave 36): a wedged engine (say stuck, pipe
+        // lost) must not hang the finished render — poll try_wait for
+        // 5s, then kill and reap. The engine was selected; a clean BYE
+        // is polite, a hang is a defect.
+        for _ in 0..50 {
+            match self.child.try_wait() {
+                Ok(Some(_)) => return,
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                Err(_) => break,
+            }
+        }
+        let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
@@ -1928,6 +2300,17 @@ impl Drop for SidecarSynth {
 impl hwh_host::speech::SpeechSink for TtsSink {
     fn utterance_done(&mut self, span_id: u64) {
         self.done.push(span_id);
+    }
+
+    fn sync_event(&mut self, span_id: u64, wparam: u16, word: u16) {
+        let Some(&cid) = self.char_of_span.get(&span_id) else {
+            return;
+        };
+        match wparam {
+            1007 => self.mouth.push((cid, word.min(14))),
+            999 => self.mouth.push((cid, 0)),
+            _ => {} // 1008 voice param: the app maps FUN_1130_0814's table value — no mouth effect
+        }
     }
 }
 
@@ -2200,11 +2583,12 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bind_para_segments, decode_fade_op, dispatch_fade_op, first_words, json_escape,
-        measured_fire_page, next_page_onset, norm_text, paginate_segment, parse_durations_json,
-        render_events_jsonl, sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent,
-        LutSegment, WalkDriver, CAPTURE_START_FRAME, RENDER_CLAMP_TICK, SpeechSpan,
-        TICKS_PER_SEC,
+        apply_action, bind_para_segments, cue_window_overlaps, decode_fade_op, dispatch_fade_op,
+        fallback_hold_ticks, first_words, json_escape, measured_fire_page, mix_speech_extending,
+        next_page_onset, norm_text, paginate_segment, parse_durations_json, render_events_jsonl,
+        sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent, LutSegment, WalkDriver,
+        CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON, RENDER_CLAMP_TICK,
+        SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
     };
     use hwh_logic::walk::DEFAULT_THING_SPEED;
     use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
@@ -2491,7 +2875,7 @@ mod tests {
         let segs = |texts: &[&str]| -> Vec<LutSegment> {
             texts
                 .iter()
-                .map(|&t| LutSegment { text: t.into(), start_tick: 1, end_tick: 100, flips: Vec::new() })
+                .map(|&t| LutSegment { text: t.into(), start_tick: 1, end_tick: 100, end_null: false, flips: Vec::new() })
                 .collect()
         };
         let lut = segs(&["So Susan,", "are you ready to cut up Mr. Froggie?"]);
@@ -2509,9 +2893,9 @@ mod tests {
         // Narrator shape: anchor prefixes the para, later segments sit
         // mid-para (containment, not prefix).
         let lut = vec![
-            LutSegment { text: "Today was the day".into(), start_tick: 1, end_tick: 10, flips: Vec::new() },
-            LutSegment { text: "However,".into(), start_tick: 10, end_tick: 20, flips: Vec::new() },
-            LutSegment { text: "not in the para".into(), start_tick: 20, end_tick: 30, flips: Vec::new() },
+            LutSegment { text: "Today was the day".into(), start_tick: 1, end_tick: 10, end_null: false, flips: Vec::new() },
+            LutSegment { text: "However,".into(), start_tick: 10, end_tick: 20, end_null: false, flips: Vec::new() },
+            LutSegment { text: "not in the para".into(), start_tick: 20, end_tick: 30, end_null: false, flips: Vec::new() },
         ];
         let mut used = vec![false; lut.len()];
         assert_eq!(
@@ -2779,6 +3163,7 @@ mod tests {
             text: lut[10].text.clone(),
             start_tick: lut[10].start_tick,
             end_tick: lut[10].end_tick,
+            end_null: false,
             flips: vec![1171, 1308, 1370],
         };
         assert_eq!(next_page_onset(&seg10f), 1171, "chain onset = the first golden flip");
@@ -3250,6 +3635,107 @@ mod tests {
         );
         walks.clear(10);
         assert!(walks.active(10).is_none());
+    }
+
+    /// The serialized-law scan: a sorted sweep over the cue mix windows —
+    /// touching windows (one ends where the next begins) are disjoint,
+    /// containment and crossing intersect.
+    #[test]
+    fn cue_window_sweep_reports_intersections() {
+        let windows: Vec<(&'static str, u64, u64)> = vec![
+            ("speech", 100, 200),
+            ("sfx", 0, 100),      // abuts: disjoint
+            ("sfx", 150, 180),    // inside the speech → overlap
+            ("speech", 200, 300), // abuts: disjoint
+        ];
+        let out = cue_window_overlaps(&windows);
+        assert_eq!(out.len(), 1, "exactly the containment intersects: {out:?}");
+        assert!(out[0].contains("speech[100..200) × sfx[150..180)"), "{:?}", out[0]);
+        assert!(cue_window_overlaps(&[]).is_empty());
+        assert!(cue_window_overlaps(&[("sfx", 735, 1470)]).is_empty());
+    }
+
+    /// The unbound-para pacing law (500 + 55·words ms, floored at 900,
+    /// capped at 12 000) in whole ticks — shared verbatim by the
+    /// fallback path and the sidecar's null-end window re-derivation.
+    #[test]
+    fn fallback_hold_law_matches_the_pre33d_formula() {
+        assert_eq!(fallback_hold_ticks(""), 27, "0 words → 900ms floor → 27 ticks");
+        assert_eq!(fallback_hold_ticks("short"), 27);
+        assert_eq!(fallback_hold_ticks("one two three four five six"), 27, "6 words → 830ms → 900ms floor");
+        let thirty_w = "w ".repeat(30);
+        assert_eq!(fallback_hold_ticks(thirty_w.trim()), (500 + 55 * 30) * 30 / 1000);
+        let many_w = "w ".repeat(400);
+        assert_eq!(fallback_hold_ticks(many_w.trim()), 360, "12s cap → 360 ticks");
+    }
+
+    /// ONE audio timeline (the serialized sidecar law): a sound cue
+    /// fired into a speech window anchors at the CURSOR — after the
+    /// line's queued samples — and holds until it completes relative to
+    /// the current tick; a later line anchors after the cue (its
+    /// remaining audio pushed later, nothing overlapping); the gate law
+    /// (PACING_ON off) never consults the cursor.
+    #[test]
+    fn sidecar_serialized_cursor_law() {
+        use std::sync::atomic::Ordering;
+        let lib = hwh_assets::ResourceLibrary::load_dir(&repo_root().join("iso_extract"))
+            .expect("load forks");
+        let mut player = Player::new(&lib, grayscale_fallback());
+        // Fresh global state for this test; restored below (the
+        // statics are process-global, the law is sidecar-only).
+        MIX_CURSOR.store(0, Ordering::Relaxed);
+        PACING.store(0, Ordering::Relaxed);
+        PACING_ON.store(true, Ordering::Relaxed);
+        CUE_WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        let line = vec![0u8; 2 * SAMPLES_PER_TICK * 2]; // a 2-tick line
+        // Line 0 at window [10, 20): mixes at 10·735, fits the window.
+        let hold = mix_speech_extending(&mut player, 10, 20, &line);
+        assert_eq!(hold, 0, "the line fits its window");
+        assert_eq!(MIX_CURSOR.load(Ordering::Relaxed), (10 * SAMPLES_PER_TICK + 2 * SAMPLES_PER_TICK) as u64);
+        assert_eq!(player.mix.len(), 12 * SAMPLES_PER_TICK);
+        // A cue fired at tick 11 (mid-window, while the line's samples
+        // still queue past the tick's own anchor): the CURSOR wins the
+        // max — the cue anchors at 12·735, never over the queued line —
+        // and holds its completion minus the current tick. Resource
+        // 1122 measures 45 ticks of PCM (sound_drain_ticks law).
+        for _ in 0..11 {
+            player.step();
+        }
+        assert_eq!(player.tick, 11);
+        apply_action(&mut player, &Command::Sound { resource_id: 1122 });
+        let after_snd = MIX_CURSOR.load(Ordering::Relaxed);
+        let snd_samples = (lib.snd(1122).expect("1122 in the ISO dump").samples.len() / 2) as u64;
+        assert_eq!(
+            after_snd,
+            12 * SAMPLES_PER_TICK as u64 + snd_samples,
+            "cue anchors at the cursor, after the queued line's samples"
+        );
+        assert_eq!(
+            PACING.load(Ordering::Relaxed),
+            after_snd / SAMPLES_PER_TICK as u64 - 11,
+            "hold = the cue's completion relative to the current tick"
+        );
+        // A later line (window [5, 8), already past) anchors at the
+        // cursor — pushed after the sound — and holds its completion
+        // past the window end.
+        let hold2 = mix_speech_extending(&mut player, 5, 8, &line);
+        let after_line = MIX_CURSOR.load(Ordering::Relaxed);
+        assert_eq!(after_line, after_snd + (2 * SAMPLES_PER_TICK) as u64);
+        assert_eq!(hold2, after_line / SAMPLES_PER_TICK as u64 - 8);
+        // The receipt: every cue window disjoint.
+        let windows = CUE_WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        assert_eq!(windows.len(), 3, "two speech cues + one sfx");
+        assert!(cue_window_overlaps(&windows).is_empty(), "{windows:?}");
+        // Gate law: PACING_ON off → the tick-anchored sound_play, the
+        // cursor untouched.
+        PACING_ON.store(false, Ordering::Relaxed);
+        apply_action(&mut player, &Command::Sound { resource_id: 1122 });
+        assert_eq!(MIX_CURSOR.load(Ordering::Relaxed), after_line, "gate path never moves the cursor");
+        // Restore the pristine statics.
+        MIX_CURSOR.store(0, Ordering::Relaxed);
+        PACING.store(0, Ordering::Relaxed);
+        PACING_ON.store(false, Ordering::Relaxed);
+        CUE_WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 }
 

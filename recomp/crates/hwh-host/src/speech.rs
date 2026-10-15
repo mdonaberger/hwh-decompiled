@@ -77,6 +77,31 @@ pub struct Utterance {
 pub trait SpeechSink {
     /// The span's done byte flipped: speech for this span is finished.
     fn utterance_done(&mut self, span_id: u64);
+
+    /// One SVSync message reached the app's WndProc consumer — the seg-1130
+    /// dispatch law (HH16 1130:0850-0923, jump table @0x0973): wparam 1007
+    /// carries the word at the lParam struct's +8 into module slot +0x6c
+    /// (1130:08da-08f2) — the mouth-viseme driver (cels
+    /// `{body}{mood*100}{80+v}` / mirror twin `{30+v}`, v 0..=14, 0 =
+    /// closed, per the RF viseme census); wparam 999 is the session-done
+    /// law (1130:086d-08c8: pending 0x3c4a zeroed, mouth closes); wparam
+    /// 1008 is the voice-param event (FUN_1130_0814 table lookup, no mouth
+    /// effect). Default no-op so sinks that only track completion stay
+    /// untouched; the playback sink implements the mouth half.
+    fn sync_event(&mut self, _span_id: u64, _wparam: u16, _word: u16) {}
+}
+
+/// One timed SVSync event attached to a span (`svtts-sidecar` SYNC block,
+/// ms→ticks converted by the host): fires through
+/// [`SpeechSink::sync_event`] at `at_tick` of the span's active window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpanSync {
+    /// Span-relative tick of the event (host clock = the 30 Hz play tick).
+    pub at_tick: u64,
+    /// The WndProc wparam (1007/1008/999 band, dispatch table 1130:0973).
+    pub wparam: u16,
+    /// The lParam-struct +8 word (1130:08e5/0902).
+    pub word: u16,
 }
 
 /// One posted cue on the engine's thing+0x6e-shaped queue: a START record
@@ -125,6 +150,28 @@ pub struct SpeechEngine {
     active_span: Option<u64>,
     /// Posted-cue stream (`FUN_1158_0eec` calls, in order).
     events: Vec<CueEvent>,
+    /// The host tick clock (`advance_tick`, one call per play tick). Ages
+    /// the SVSync schedules — the 30 Hz law the play paces.
+    clock: u64,
+    /// Attached SVSync schedules (`attach_sync`), not yet firing: armed at
+    /// their anchor span's START drain (clock stamp), fired due-first by
+    /// [`SpeechEngine::poll`].
+    sync_sched: Vec<SpanSchedule>,
+}
+
+/// One attached SVSync schedule (module docs: the SYNC block) — the
+/// engine-side half of the seg-1130 dispatch: fire due events through
+/// [`SpeechSink::sync_event`] once the anchor span is active.
+#[derive(Debug)]
+struct SpanSchedule {
+    /// The anchor span (the first span of the speak op); the sink receives
+    /// this id with every event.
+    span_id: u64,
+    /// Engine clock at the START drain (`None` = still queued).
+    started_at: Option<u64>,
+    /// Next event index.
+    cursor: usize,
+    events: Vec<SpanSync>,
 }
 
 impl SpeechEngine {
@@ -141,6 +188,8 @@ impl SpeechEngine {
             next_span_id: 0,
             active_span: None,
             events: Vec::new(),
+            clock: 0,
+            sync_sched: Vec::new(),
         }
     }
 
@@ -149,6 +198,28 @@ impl SpeechEngine {
     /// still flow, spans complete on the host's clock.
     pub fn available(&self) -> bool {
         self.state.init_done
+    }
+
+    /// One play tick of the host clock (the 30 Hz law play_hhi paces).
+    /// Ages the SVSync schedules; no-op for engines without attached sync.
+    pub fn advance_tick(&mut self) {
+        self.clock = self.clock.wrapping_add(1);
+    }
+
+    /// Attach one SVSync schedule to a speak op (`svtts-sidecar` SYNC
+    /// block, ms→ticks already converted by the host). `span_id` is the
+    /// op's FIRST span id (the `start_speech` return): the schedule arms
+    /// when that span's START is drained and every event reaches the sink
+    /// keyed by this id. The schedule is self-terminating — its last event
+    /// is the wparam-999 session-done (1130:086d-08c8). No-op when the
+    /// span id has no posted START (an empty-text speak).
+    pub fn attach_sync(&mut self, span_id: u64, events: Vec<SpanSync>) {
+        if events.is_empty() {
+            return;
+        }
+        let mut events = events;
+        events.sort_by_key(|e| e.at_tick);
+        self.sync_sched.push(SpanSchedule { span_id, started_at: None, cursor: 0, events });
     }
 
     /// Speak `text` (already WordReplace-processed by the caller — the
@@ -238,13 +309,42 @@ impl SpeechEngine {
         while !self.queue.is_empty() {
             let cue = self.queue.remove(0); // 1020:0aa1 RemoveAt(0)
             match cue {
-                Cue::Start(u) => self.active.push(u),
+                Cue::Start(u) => {
+                    // Arm the anchor span's SVSync schedule at the drain
+                    // (the span becomes active; events age from here).
+                    let span_id = u.span_id;
+                    for s in self.sync_sched.iter_mut() {
+                        if s.span_id == span_id && s.started_at.is_none() {
+                            s.started_at = Some(self.clock);
+                        }
+                    }
+                    self.active.push(u);
+                }
                 Cue::Stop { .. } => {
                     for u in self.active.drain(..) {
                         sink.utterance_done(u.span_id);
                     }
                 }
             }
+        }
+        // Fire due SVSync events (the seg-1130 WndProc dispatch reaching
+        // the app consumer). Collected first, emitted after — the sink is
+        // one &mut borrow and the engine must not re-enter it mid-walk.
+        let clock = self.clock;
+        let mut fired: Vec<(u64, u16, u16)> = Vec::new();
+        for s in self.sync_sched.iter_mut() {
+            if let Some(t0) = s.started_at {
+                let age = clock - t0;
+                while s.cursor < s.events.len() && s.events[s.cursor].at_tick <= age {
+                    let e = &s.events[s.cursor];
+                    fired.push((s.span_id, e.wparam, e.word));
+                    s.cursor += 1;
+                }
+            }
+        }
+        self.sync_sched.retain(|s| s.cursor < s.events.len());
+        for (span_id, wparam, word) in fired {
+            sink.sync_event(span_id, wparam, word);
         }
         // Done-byte poll over the active spans (1198:03bf).
         let available = self.available();
@@ -378,12 +478,73 @@ mod tests {
     #[derive(Default)]
     struct Sink {
         done: Vec<u64>,
+        /// (span_id, wparam, word) in fire order.
+        sync: Vec<(u64, u16, u16)>,
     }
 
     impl SpeechSink for Sink {
         fn utterance_done(&mut self, span_id: u64) {
             self.done.push(span_id);
         }
+        fn sync_event(&mut self, span_id: u64, wparam: u16, word: u16) {
+            self.sync.push((span_id, wparam, word));
+        }
+    }
+
+    /// The SVSync plumbing: attach arms at the START drain, events fire
+    /// due-first on the tick clock, and the schedule exhausts.
+    #[test]
+    fn sync_events_fire_on_the_tick_clock() {
+        use super::SpanSync;
+        let mut engine = SpeechEngine::new(&NullHost);
+        let mut sink = Sink::default();
+        let span = engine.start_speech("short", 1, &mut sink);
+        engine.attach_sync(span, vec![
+            SpanSync { at_tick: 0, wparam: 1008, word: 1 },
+            SpanSync { at_tick: 2, wparam: 1007, word: 7 },
+            SpanSync { at_tick: 4, wparam: 1007, word: 0 },
+            SpanSync { at_tick: 6, wparam: 999, word: 0 },
+        ]);
+        for _ in 0..8 {
+            engine.advance_tick();
+            engine.poll(&mut sink);
+        }
+        assert_eq!(sink.sync, vec![
+            (span, 1008, 1),
+            (span, 1007, 7),
+            (span, 1007, 0),
+            (span, 999, 0),
+        ], "due events fire in at_tick order across ticks");
+        // t0 fires on the drain tick; the rest land on their own ticks.
+        engine.advance_tick();
+        engine.poll(&mut sink);
+        assert_eq!(sink.sync.len(), 4, "schedule exhausted → silent");
+    }
+
+    #[test]
+    fn sync_without_attach_stays_silent() {
+        let mut engine = SpeechEngine::new(&NullHost);
+        let mut sink = Sink::default();
+        engine.start_speech("short", 1, &mut sink);
+        for _ in 0..4 {
+            engine.advance_tick();
+            engine.poll(&mut sink);
+        }
+        assert!(sink.sync.is_empty(), "no schedule → no events (gate path)");
+        assert_eq!(sink.done.len(), 1, "deterministic completion unchanged");
+    }
+
+    #[test]
+    fn attach_to_unknown_span_is_a_noop() {
+        let mut engine = SpeechEngine::new(&NullHost);
+        use super::SpanSync;
+        engine.attach_sync(999, vec![SpanSync { at_tick: 0, wparam: 999, word: 0 }]);
+        let mut sink = Sink::default();
+        for _ in 0..3 {
+            engine.advance_tick();
+            engine.poll(&mut sink);
+        }
+        assert!(sink.sync.is_empty(), "unposted span never arms");
     }
 
     /// 133 chars: two sentence enders chop it into three spans under the

@@ -167,7 +167,7 @@ pub struct StageActor {
     /// convention, jjcel REPORT §10.2; unreachable in all five rendered
     /// plays today — no corpus play restages after an op-12).
     pub facing_applied: Option<bool>,
-    /// Per-instance initial facing — the FUN_1170_1c97 membership law.
+    /// Per-instance initial facing — the FUN_1170_1c97 membership law:
     /// true = the pre-mirrored idle twin (`..52`), false = facing right
     /// (`..02`). Defaults true (the corpus-constant projection: bioclass
     /// Gary 16152 / Susan 15152 whole-timeline pixel fits; demo Matt
@@ -175,6 +175,20 @@ pub struct StageActor {
     /// (in-list → false: row-36 "starts on-stage, facing right") and by
     /// post-opening shot restages (in-list → false, out-list → true).
     pub mirror_init: bool,
+    /// Mouth viseme state (speech-sync slice, LaneD): `None` draws no
+    /// mouth patch — every static path (the byte-identity gate included)
+    /// leaves it None; `Some(v)` = the speaking actor's current viseme
+    /// 0..=14, set by the SVSync consumer ([`crate::speech::SpeechSink::
+    /// sync_event`] impl in play_hhi) from wparam-1007 events and the
+    /// wparam-999 session done, cleared at speak_stop. Cel law: viseme v
+    /// = Im08 `{body}{mood*100}{80+v}`, mirror twin `{30+v}` (RF census:
+    /// v0 closed 10x1 line, v7 widest 11x11; twins fold 30+50=80, the
+    /// same +50 rule as the bodies; asm cite: the SVSync dispatch HH16
+    /// 1130:0850-0923, jump table @0x0973 — 1007 word → slot+0x6c
+    /// 1130:08da-08f2, 999 done 1130:086d-08c8). Draw rides the
+    /// per-sprite verbatim-anchor law — the cels carry real face anchors
+    /// (body 20 fam 1: x 214-217, y 104-109).
+    pub mouth: Option<u16>,
 }
 
 
@@ -434,6 +448,48 @@ pub fn select_actor_art(
     Some((base, overlay))
 }
 
+/// The mirror half of [`select_actor_art`]'s sprite-selection law, computed
+/// standalone for the mouth-patch draw (which cannot reuse the (base,
+/// overlay) pair). Same expression, same inputs: an applied op-12 latch
+/// contradicts the body's authored base side; otherwise the v110 own-speak
+/// window (plus the 13/15/16 `mirror_init` instrument exception).
+pub fn actor_mirrored(a: &StageActor) -> bool {
+    let v110_mirrored = a.speaking || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
+    match a.facing_applied.zip(base_side_is_right(a.body)) {
+        Some((right, base_right)) => right != base_right,
+        None => v110_mirrored,
+    }
+}
+
+/// The speaking actor's mouth patch sprite id (speech-sync slice): viseme
+/// `v` = Im08 `{body}{mood*100}{80+v}` — the dark open-mouth shape decade
+/// (body 20 fam 1 = 20180-20194, anchors 214-217×104-109; v0 closed,
+/// v7 widest). `mood` clamps into the preloaded 1..=4 domain (PLAN: talk
+/// mouths preloaded per mood 1-4; the mood*100 id builder decomp
+/// main16_raw.c:17502). The mirrored window draws the SAME decade: the
+/// nominal +50-fold twins `{30+v}` measured ALL-TRANSPARENT on the RF
+/// (facecomp FINDINGS.md — the mouth attach rect is that lane's open
+/// asm trail, api-table slot +0x30 → 1178:0484-04a8). Returns None when
+/// the play's RF lacks the cel (the draw then skips — no patch, never a
+/// substitute).
+pub fn mouth_sprite_id(
+    lib: &ResourceLibrary,
+    body: u32,
+    mood: i32,
+    viseme: u16,
+    _mirrored: bool,
+) -> Option<i16> {
+    let fam = mood.clamp(1, 4) as u32;
+    let v = (viseme % 15) as u32;
+    let frame = 80 + v;
+    let id = body * 1000 + fam * 100 + frame;
+    if lib.resource(b"Im08", id as i16).is_some() {
+        Some(id as i16)
+    } else {
+        None
+    }
+}
+
 pub struct Player<'a> {
     pub lib: &'a ResourceLibrary,
     pub pal: Palette256,
@@ -482,6 +538,10 @@ pub struct Player<'a> {
     /// 273-455). Static for the whole timeline; painted every frame right
     /// after the black fill, UNDER the port layers and captions.
     pub backdrop: Vec<Im08Image>,
+    /// Projector play/pause button art `[idle=931, playing=932]` (MAIN16
+    /// theater-furniture registration, see `PROJECTOR_BUTTON_POS`); the
+    /// playing art is painted over the backdrop every frame.
+    pub projector_button: [Im08Image; 2],
     pub actors: Vec<StageActor>,
     pub caption: Option<Caption>,
     pub tick: u64,
@@ -550,6 +610,28 @@ fn build_blend_lut270(pal: &Palette256) -> [u8; 256] {
 /// both unique to MAIN.RF (verified across all 16 RF forks).
 const BACKDROP_IDS: [i16; 2] = [961, 962];
 
+/// Projector play/pause button (MAIN16 theater-furniture function, raw-file
+/// capstone at MAIN16.DLL 0x857c0-0x857e4 — the same function whose SetImage
+/// slot pushes dress the well band, 0x857fb-0x858d7): the small control is
+/// registered at (x,y) = (0x73, 0x1ab) = (115, 427) with the MAIN.RF Im08
+/// art triple (0x3a3=931 play-triangle oval, 0x3a4=932 pause-bars oval,
+/// 0x3a5=933 small play oval). 931/932 are 30×33 with anchor (0,0), so the
+/// registered (115,427) IS the bitmap top-left; the gold oval core then
+/// lands at canvas (121..139, 432..456) — measured on the bioclass golden
+/// (gold bbox x 121..142, y 431..453; red pause bars x 129..139, y 436..448
+/// = 932's bars at +10/+9). The binary swaps the art with playback state:
+/// play triangle while idle (golden frames 1-26, pre-click), pause bars
+/// once playing (golden frames 51-3691, uninterrupted). play_hhi renders
+/// only the advancing play, i.e. the playing state, so the port paints 932;
+/// 931 is loaded alongside as the binary's idle-state art (control-law
+/// documentation, not a second paint path). The sibling big control at
+/// (0x23d=573, 0x11c=284) — art (0x3a8=936, 0x3a7=935), 65×56 — is
+/// control-state-hidden during playback: 0 gold pixels in its rect across
+/// the entire bioclass golden, so the port correctly paints nothing there.
+const PROJECTOR_BUTTON_PLAY: i16 = 931;
+const PROJECTOR_BUTTON_PAUSE: i16 = 932;
+const PROJECTOR_BUTTON_POS: (i32, i32) = (115, 427);
+
 /// Load the theater-backdrop mosaic (once, in `Player::new`). Both pieces
 /// are mandatory: the backdrop carries the byte-match of the entire
 /// below-port band, so a missing/undecodable piece is a hard construction
@@ -565,6 +647,21 @@ fn load_theater_backdrop(lib: &ResourceLibrary) -> Vec<Im08Image> {
                 .unwrap_or_else(|| panic!("theater backdrop: mandatory MAIN.RF Im08 {id} failed to decode"))
         })
         .collect()
+}
+
+/// Load the projector play/pause button art pair `[
+/// PROJECTOR_BUTTON_PLAY, PROJECTOR_BUTTON_PAUSE ]` (once, in
+/// `Player::new`); same mandatory law as the backdrop — the button is the
+/// binary's registered control art, and a missing piece is a construction
+/// error, never a silent hole in the projector.
+fn load_projector_button(lib: &ResourceLibrary) -> [Im08Image; 2] {
+    [PROJECTOR_BUTTON_PLAY, PROJECTOR_BUTTON_PAUSE].map(|id| {
+        let data = lib.resource(b"Im08", id).unwrap_or_else(|| {
+            panic!("projector button: mandatory MAIN.RF Im08 {id} missing from the resource library")
+        });
+        hwh_assets::im08::decode(data)
+            .unwrap_or_else(|| panic!("projector button: mandatory MAIN.RF Im08 {id} failed to decode"))
+    })
 }
 
 /// Paint the stage-port bottom chrome band (readout 001 §3, run
@@ -637,6 +734,7 @@ impl<'a> Player<'a> {
         // realized entry to the 005-VM-measured fill (113,111,111).
         let missing_fill_idx = nearest_palette_index(&pal, Rgb::new(113, 111, 111));
         let backdrop = load_theater_backdrop(lib);
+        let projector_button = load_projector_button(lib);
         Player {
             lib,
             pal,
@@ -659,6 +757,7 @@ impl<'a> Player<'a> {
             missing_fill_idx,
             stage_fill: None,
             backdrop,
+            projector_button,
             actors: Vec::new(),
             caption: None,
             tick: 0,
@@ -765,11 +864,24 @@ impl<'a> Player<'a> {
 
     /// Extend the mix with a decoded `snd ` clip at the current position.
     pub fn play_snd(&mut self, id: i16) {
+        let target = self.tick as usize * SAMPLES_PER_TICK;
+        self.play_snd_at(id, target);
+    }
+
+    /// [`Player::play_snd`] anchored at an explicit sample position — the
+    /// serialized sidecar timeline's cue anchor (wave 36 law: every cue
+    /// mixes at `max(its dispatch anchor, the mix cursor)`, never at the
+    /// pump tick). Everything else is the `play_snd` law verbatim: the
+    /// MISSING log, saturating add of the LE sample pairs (no clip
+    /// stacking), the `sound_play {id}` log, and the scene-backdrop law
+    /// (FUN_10f0_04c1, main16_raw.c:18492). Returns the number of samples
+    /// written (0 when the resource is missing — nothing to hold).
+    pub fn play_snd_at(&mut self, id: i16, sample_pos: usize) -> usize {
         let Some(pcm) = self.lib.snd(id) else {
             self.log(&format!("sound {id} MISSING"));
-            return;
+            return 0;
         };
-        let target = self.tick as usize * SAMPLES_PER_TICK;
+        let target = sample_pos;
         if self.mix.len() < target {
             self.mix.resize(target, 0);
         }
@@ -794,7 +906,7 @@ impl<'a> Player<'a> {
         if let Some(scene_id) = hwh_logic::shot::scene_sound_scene(i32::from(id)) {
             if self.bg_id.is_some() && self.bg_override {
                 self.log(&format!("scene sound {id} (bg override active)"));
-                return;
+                return n;
             }
             let base = hwh_logic::shot::scne_bg_family(scene_id) as i16;
             if self.lib.resource(b"Im08", base).is_some() {
@@ -804,6 +916,7 @@ impl<'a> Player<'a> {
                 self.log(&format!("scene sound {id}: no Im08 family {base}"));
             }
         }
+        n
     }
 
     /// Set the scene background by Im08 id, refresh the spot registry and
@@ -900,6 +1013,25 @@ impl<'a> Player<'a> {
                 (0, 0, STAGE_W as i32, STAGE_H as i32),
             );
         }
+        // Projector play/pause button (MAIN16 theater-furniture function,
+        // raw-file capstone 0x857c0-0x857e4: control registered at (115,427)
+        // with Im08 931/932; the well SetImage pushes 0x857fb-0x858d7 are
+        // the same function). Painted OVER the backdrop like the binary's
+        // control layer; the render path's only state is the advancing play
+        // → the pause-bars art 932 every frame (golden law: bars
+        // uninterrupted across frames 51-3691; the idle play-triangle 931
+        // is carried for the control law, never painted here). Anchors are
+        // (0,0), so the registered (115,427) is the bitmap top-left; the
+        // canvas clip (0,0,640,455) trims the art's last 5 rows exactly as
+        // the stage clip does for 962.
+        let btn = &self.projector_button[1];
+        self.buffers.dressed.blit_masked(
+            btn,
+            (PROJECTOR_BUTTON_POS.0, PROJECTOR_BUTTON_POS.1),
+            btn.width,
+            btn.height,
+            (0, 0, STAGE_W as i32, STAGE_H as i32),
+        );
         self.layers.background.buffer.fill(255);
         self.layers.actor.buffer.fill(255);
         self.layers.text.buffer.fill(255);
@@ -987,7 +1119,7 @@ impl<'a> Player<'a> {
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body, idle_overlay) = {
+            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
@@ -998,7 +1130,8 @@ impl<'a> Player<'a> {
                 }
                 let idle_overlay = a.body == 4
                     && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
-                (sel, a.x, a.y, a.char_id, a.body, idle_overlay)
+                let mirrored = actor_mirrored(a);
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored)
             };
             let Some((id, head_id)) = sel else { continue };
             if debug_actors && self.tick % 30 == 0 {
@@ -1094,6 +1227,31 @@ impl<'a> Player<'a> {
                             head.height.max(1),
                             SCENE_CLIP,
                         );
+                    }
+                }
+            }
+            // Mouth patch (speech-sync slice): only when a viseme is set —
+            // the SVSync consumer in play_hhi sets it from wparam-1007/999
+            // events (HH16 1130:0850-0923 dispatch) while the actor
+            // speaks; static paths leave `mouth` None, so the gate stays
+            // byte-identical. Placement rides the same per-sprite
+            // verbatim-anchor law as the head overlay (net TL = record +
+            // K + own anchor; pass ax + 2*anchor) — the viseme cels carry
+            // real face anchors (body 20 fam 1: 214-217, 104-109).
+            if speaking {
+                if let Some(vis) = mouth {
+                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, mirrored) {
+                        if let Some(mdata) = self.lib.resource(b"Im08", mid) {
+                            if let Some(mp) = hwh_assets::im08::decode(mdata) {
+                                self.layers.actor.buffer.blit_masked(
+                                    &mp,
+                                    (ax + 2 * mp.anchor_x as i32, ay + 2 * mp.anchor_y as i32),
+                                    mp.width.max(1),
+                                    mp.height.max(1),
+                                    SCENE_CLIP,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -1959,6 +2117,101 @@ mod tests {
     }
 
     #[test]
+    fn projector_button_arts_load_with_registered_shape() {
+        let p = test_player();
+        let [play, pause] = &p.projector_button;
+        // MAIN16 registration art triple (0x3a3, 0x3a4, 0x3a5): the pair
+        // carried here is 931 (idle play-triangle oval) and 932 (pause-bars
+        // oval), both 30x33, anchor (0,0) — so the registered (115,427) is
+        // the bitmap top-left (raw-file capstone MAIN16.DLL 0x857c0-0x857e4).
+        for art in [play, pause] {
+            assert_eq!((art.width, art.height), (30, 33), "button art dims");
+            assert_eq!((art.anchor_x, art.anchor_y), (0, 0), "button anchor");
+        }
+        let count = |art: &hwh_assets::Im08Image, pred: &dyn Fn(hwh_assets::palette::Rgb) -> bool| {
+            art.pixels
+                .iter()
+                .filter(|&&i| i != 255 && pred(p.pal[i as usize]))
+                .count()
+        };
+        let green = |c: hwh_assets::palette::Rgb| c.g > 110 && c.r < 130 && c.g > c.r + 20;
+        let red = |c: hwh_assets::palette::Rgb| c.r > 110 && c.g < 80 && c.b < 80;
+        // Art identity: the green play triangle lives in 931's glyph core
+        // (rows 15-22, cols 15-21); 932's core is the red bars — the same
+        // rect carries no green (both arts share only the outer sparkle
+        // noise, which the core rect excludes).
+        let core_green = |art: &hwh_assets::Im08Image| {
+            (15..23usize)
+                .map(|sy| {
+                    (15..22usize)
+                        .filter(|&sx| {
+                            let i = art.pixels[sy * 30 + sx];
+                            i != 255 && green(p.pal[i as usize])
+                        })
+                        .count()
+                })
+                .sum::<usize>()
+        };
+        let core_red = |art: &hwh_assets::Im08Image| {
+            (15..23usize)
+                .map(|sy| {
+                    (15..22usize)
+                        .filter(|&sx| {
+                            let i = art.pixels[sy * 30 + sx];
+                            i != 255 && red(p.pal[i as usize])
+                        })
+                        .count()
+                })
+                .sum::<usize>()
+        };
+        assert!(count(play, &green) > 20, "931 must carry the green play triangle");
+        assert!(count(pause, &red) > 20, "932 must carry the red pause bars");
+        assert!(core_green(play) > 15, "931 core must be the green triangle");
+        assert_eq!(core_green(pause), 0, "932 core must have no green");
+        assert!(core_red(pause) > 15, "932 core must be the red bars");
+    }
+
+    #[test]
+    fn projector_pause_button_paints_at_registered_rect() {
+        // The playing-state art 932 lands at (115,427): transplant-check a
+        // bar pixel and a gold pixel — the dressed frame must equal the
+        // sprite's own palette indices at the registered offset, and the
+        // idle art must NOT be what's on the canvas there.
+        let mut p = test_player();
+        p.render();
+        let stride = p.buffers.dressed.width as usize;
+        let px = &p.buffers.dressed.pixels;
+        let (bx, by) = super::PROJECTOR_BUTTON_POS;
+        let pause = &p.projector_button[1];
+        // A bar pixel: 932 row 12 col 12 is inside the red bars (ASCII
+        // map: RR@ at rows 10-21, cols 10-24); a gold pixel: row 16 col 4
+        // is the oval's left rim.
+        for (sx, sy) in [(12, 12), (4, 16), (20, 20)] {
+            let want = pause.pixels[sy * 30 + sx];
+            assert_ne!(want, 255, "sample ({sx},{sy}) must be opaque");
+            let got = px[(by as usize + sy) * stride + bx as usize + sx];
+            assert_eq!(got, want, "button pixel ({sx},{sy}) at canvas ({},{})", bx + sx as i32, by + sy as i32);
+        }
+        // The idle art differs at the same samples (state law: the canvas
+        // shows the pause art, not the play triangle). Only pixels that
+        // land inside the canvas count (the art's last 5 rows are clipped
+        // at row 455).
+        let play = &p.projector_button[0];
+        let visible_h = (STAGE_H as usize - by as usize).min(33);
+        let differing = (0..visible_h)
+            .map(|sy| {
+                (0..30)
+                    .filter(|&sx| {
+                        let w = play.pixels[sy * 30 + sx];
+                        w != 255 && px[(by as usize + sy) * stride + bx as usize + sx] != w
+                    })
+                    .count()
+            })
+            .sum::<usize>();
+        assert!(differing > 20, "canvas must show the pause art ({differing} px differ from idle)");
+    }
+
+    #[test]
     fn caption_ink_renders_over_backdrop_beam() {
         let mut p = test_player();
         let font_path = repo_root()
@@ -2014,6 +2267,7 @@ mod tests {
             facing_at: 0,
             facing_applied: None,
             mirror_init: true,
+            mouth: None,
         }
     }
 

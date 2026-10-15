@@ -47,6 +47,7 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         facing_at: 0,
         facing_applied: None,
         mirror_init: true,
+        mouth: None,
     }
 }
 

@@ -37,6 +37,16 @@ use std::process::{Command, Stdio};
 /// `None` = engine unavailable → caller keeps current silence behavior.
 pub trait SynthEngine {
     fn synth(&mut self, text: &str, voice_type: i32) -> Option<Vec<u8>>;
+
+    /// One synth round-trip plus the span's SVSync event stream — the
+    /// `svtts-sidecar` SYNC block (module docs: the SVSyncMessages law,
+    /// HH16 1130:0850-0923). Events are `(wparam, at_ms, word)` triples
+    /// relative to the span start; the host converts ms→ticks and attaches
+    /// them to the speech engine. Default: the plain synth with NO events
+    /// (espeak/Null have no sync stream — the gate path stays event-free).
+    fn synth_with_sync(&mut self, text: &str, voice_type: i32) -> (Option<Vec<u8>>, Vec<(u16, u64, u16)>) {
+        (self.synth(text, voice_type), Vec::new())
+    }
 }
 
 /// Always `None` — byte-exact current behavior (the pre-bridge render).

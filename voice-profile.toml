@@ -1,0 +1,142 @@
+# voice-profile.toml — the svtts-sidecar per-voice_type profile table.
+#
+# The sidecar reads this file from its working directory (inherited from
+# the render host — place it beside the play file and render with that
+# directory as CWD). This checked-in copy mirrors the built-in defaults
+# documented in recomp/crates/hwh-tts/src/bin/svtts-sidecar.rs: the 26
+# MacinTalk-lineage personalities of the seam policy (the original's name
+# table lived in SVTTS.dll, absent from the iso; the personality NUMBER
+# travels per `Char:` line — see the sidecar module docs for the asm
+# cites). Edit a local copy to retune any character: mac_voice is the
+# `say -v` name, rate_wpm 0..=500 (0 = the say default), pitch 1..=400 in
+# percent (100 = no shift, varispeed).
+
+[profile.1]
+mac_voice = "Fred"
+rate_wpm = 0
+pitch = 100
+
+[profile.2]
+mac_voice = "Kathy"
+rate_wpm = 0
+pitch = 100
+
+[profile.3]
+mac_voice = "Ralph"
+rate_wpm = 0
+pitch = 100
+
+[profile.4]
+mac_voice = "Junior"
+rate_wpm = 0
+pitch = 100
+
+[profile.5]
+mac_voice = "Albert"
+rate_wpm = 0
+pitch = 100
+
+[profile.6]
+mac_voice = "Zarvox"
+rate_wpm = 0
+pitch = 100
+
+[profile.7]
+mac_voice = "Bells"
+rate_wpm = 0
+pitch = 100
+
+[profile.8]
+mac_voice = "Boing"
+rate_wpm = 0
+pitch = 100
+
+[profile.9]
+mac_voice = "Trinoids"
+rate_wpm = 0
+pitch = 100
+
+[profile.10]
+mac_voice = "Whisper"
+rate_wpm = 0
+pitch = 100
+
+[profile.11]
+mac_voice = "Good News"
+rate_wpm = 0
+pitch = 100
+
+[profile.12]
+mac_voice = "Bad News"
+rate_wpm = 0
+pitch = 100
+
+[profile.13]
+mac_voice = "Bubbles"
+rate_wpm = 0
+pitch = 100
+
+[profile.14]
+mac_voice = "Cellos"
+rate_wpm = 0
+pitch = 100
+
+[profile.15]
+mac_voice = "Bahh"
+rate_wpm = 0
+pitch = 100
+
+[profile.16]
+mac_voice = "Superstar"
+rate_wpm = 0
+pitch = 100
+
+[profile.17]
+mac_voice = "Jester"
+rate_wpm = 0
+pitch = 100
+
+[profile.18]
+mac_voice = "Organ"
+rate_wpm = 0
+pitch = 100
+
+[profile.19]
+mac_voice = "Wobble"
+rate_wpm = 0
+pitch = 100
+
+[profile.20]
+mac_voice = "Sandy"
+rate_wpm = 0
+pitch = 100
+
+[profile.21]
+mac_voice = "Grandpa"
+rate_wpm = 0
+pitch = 100
+
+[profile.22]
+mac_voice = "Grandma"
+rate_wpm = 0
+pitch = 100
+
+[profile.23]
+mac_voice = "Shelley"
+rate_wpm = 0
+pitch = 100
+
+[profile.24]
+mac_voice = "Eddy"
+rate_wpm = 0
+pitch = 100
+
+[profile.25]
+mac_voice = "Flo"
+rate_wpm = 0
+pitch = 100
+
+[profile.26]
+mac_voice = "Reed"
+rate_wpm = 0
+pitch = 100
