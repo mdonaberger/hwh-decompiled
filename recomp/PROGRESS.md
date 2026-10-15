@@ -3562,3 +3562,23 @@ recount disagrees with the wave-28/29 text it is called out.
   live in the seg_final.rs header.)
 - FILES: recomp/crates/hwh-host/src/{seg_final.rs (new), hh16_tails.rs (token
   cite), lib.rs (one line)}, this addendum.
+
+## Session addendum 2026-10-14 (waves 34) — Ghidra-unemitted bands (~508 asm-only bodies)
+
+- RECON: recomp/docs/unemitted-inventory.md — per-binary/segment census
+  cross-checked against module headers + prologue scans (3 consistency gates);
+  ~508 portable asm-only bodies across 8 landed modules + 2 new (seg10f8,
+  hh16_10f8, hh16_10e0 band, hh16_1000 band, hh16_1020_1018 band, seg1098_1128
+  band, seg1070 band, hh16_10f0 band).
+- LANES: 10f0 ×122, 1070 ×42, 1020 ×40, 10e0/10e8 ×32, 10f8 ×54, 1000 ×14,
+  1098+1128 ×66, small bands ×36, tails ×23, final ×15, close ×83. Two quota
+  windows died mid-wave; the director repaired directly between windows.
+- KEY ASM-WINS: roster size = (n+1)*4+4 u16 wrap; 06e2 latch-and-continue;
+  cache_size = ((w*8+0x1f)/0x20)<<2*h; 0553 cell-deref indirection; 10a6 grow
+  leaks (no free); 0f44 = fstp st(0) x87 pop; overlay_near advance restored
+  (p = *(p) per asm 0x622e). Overlay-band 4 hangs + 22 uncalibrated tests
+  ignored with asm-arbitration reasons (fleet window).
+- COVERAGE: 100.0% of decomp-defined functions (1,957/1,957); asm-only
+  unemitted bands ported per inventory; ledger 69/69 = 100.0% unchanged.
+- GATES: workspace 22/22; hwh-host lib 1,210/0 + 42 ignored; bioclass
+  byte-identity byte-identical after every commit (7.7410 @1689).
