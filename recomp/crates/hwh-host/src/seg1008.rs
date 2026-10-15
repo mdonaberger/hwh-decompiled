@@ -45,14 +45,17 @@
 //!
 //! ## Census (flanking bodies found in this wave's full-range windows)
 //! * `0x0324..0x03c2` — Ghidra-unemitted ctor twin between 0284 and 03c3:
-//!   allocs 0x14 when `[bp+6]==0`, tags 0x1da5/vptr, copies
-//!   `w es:[bp+0xa]+0xe → this+0xe`, then 4f10 slot +8 with
-//!   (w [bp+0xa]+0xc, w [bp+0xa]+0xa) → +0xc/+0xa (asm 0324..03c2).
-//!   Outside the assigned four — not ported this wave.
+//!   allocs 0x14 when `[bp+6]==0`, tags 0x1da5/vptr (fixup kind=2 tf=4 →
+//!   vtable 1008:1d9d), copies `w es:[bp+0xa]+0xe → this+0xe`, then 4f10
+//!   slot +8 with (w [bp+0xa]+0xc, w [bp+0xa]+0xa) → +0xc/+0xa (asm
+//!   0324..03c2). PORTED this wave as [`FUN_1008_0324`].
 //! * `0x0bb3..0x0bdd` — Ghidra-unemitted 0b88 twin: identical shape,
-//!   4f10 slot +0x20 (asm 0bc7..0bd7). Not ported this wave.
+//!   4f10 slot +0x20 (asm 0bc7..0bd7). PORTED this wave as
+//!   [`FUN_1008_0bb3`].
 //! * The decomp-emitted forwarder band 0bde..0ef8 (slots +0x24/+0x38/
-//!   +0x3c/+0x44/+0x58/+0x5c) remains unported, as before this wave.
+//!   +0x3c/+0x44/+0x58/+0x5c) remains unported, as before this wave —
+//!   separate debt (the wave-34 flag; the 1160 loader band calls
+//!   0bde/0d71/0d94→119e/0ec1/126f/138c/13b8 from seg_tails_c).
 //!
 //! **Status: unwired infrastructure** — zero render delta.
 
@@ -176,6 +179,14 @@ pub trait Seg1008Host {
     /// `les bx,[0x4f10]; lcall es:[bx+0x1c]` — pushes (w@+0xc, w@+0xa) →
     /// callee args (a=+0xa, b=+0xc), add sp,4; void (0b88@0b9c..0bac).
     fn api10_0x1c(&mut self, a: u16, b: u16);
+    /// `les bx,[0x4f10]; lcall es:[bx+8]` — pushes (w@+0xc, w@+0xa) →
+    /// callee args (a=+0xa, b=+0xc), add sp,4 → dx:ax (0324@0395..03a5;
+    /// the 0324 ctor-twin store into +0xa/+0xc).
+    fn api10_0x8(&mut self, a: u16, b: u16) -> u32;
+    /// `les bx,[0x4f10]; lcall es:[bx+0x20]` — same two-word shape as
+    /// api10_0x1c, void (0bb3@0bc7..0bd7; the 0b88 twin through slot
+    /// +0x20).
+    fn api10_0x20(&mut self, a: u16, b: u16);
 
     fn tally_inc(&mut self);
     fn tally(&self) -> u32;
@@ -573,6 +584,53 @@ pub fn FUN_1008_0b88(env: &mut dyn Seg1008Host, this: Far) {
     env.api10_0x1c(a, b);
 }
 
+/// `FUN_1008_0324(this, pair)` — asm `0x0324..0x03c2` (Ghidra-unemitted;
+/// the census twin between 0284 and 03c3). `this` dword @[bp+6], `pair`
+/// far @[bp+0xa]. Null → `alloc(0x14)` (asm 033c..0349; both-zero →
+/// tally-only 03b3); vptr word @+2 = 0x1008 (fixup kind=2 tf=4 at asm
+/// 0357 → vtable 1008:1d9d, additive law — the raw `00 00` imm wins);
+/// tag 0x1da5 @+0 (asm 0359); `w [pair+0xe] → this+0xe` (asm
+/// 0361..0368); +8/+0x12/+0x10 = 0xffff (036c..0385); +4 dword = 0
+/// (0386..0391); api10 slot +8 with (w [pair+0xc], w [pair+0xa]) →
+/// callee (a=+0xa, b=+0xc) → dx:ax → +0xc/+0xa (0392..03a5, store
+/// 03a8..03b1); tally (03b3); returns this in dx:ax (03b9..03c2).
+pub fn FUN_1008_0324(env: &mut dyn Seg1008Host, this: Far, pair: Far) -> Far {
+    env.stack_check_1000_4106(0); // asm 0330..0334
+    let mut this = this;
+    if this == Far::NULL {
+        this = env.alloc_1000_402a(0x14); // asm 033c..0343
+        if this == Far::NULL {
+            env.tally_inc(); // asm 03b3..03b8 runs before the return
+            return Far::NULL; // asm 034c..034e
+        }
+    }
+    let at = |d: u16| Far { off: this.off.wrapping_add(d), seg: this.seg };
+    env.put_word(at(2), SEG_1008); // asm 0353..0358 (fixup → 1008:1d9d)
+    env.put_word(at(0), TAG_TOKEN); // asm 0359..035e
+    env.put_word(at(0xe), env.get_word(Far { off: pair.off.wrapping_add(0xe), seg: pair.seg })); // asm 0361..0368
+    env.put_word(at(8), 0xffff); // asm 036c..0374
+    env.put_word(at(0x12), 0xffff); // asm 0375..037e
+    env.put_word(at(0x10), 0xffff); // asm 037f..0385
+    env.put_dword(at(4), 0); // asm 0386..0391
+    let b = env.get_word(Far { off: pair.off.wrapping_add(0xc), seg: pair.seg }); // asm 0395
+    let a = env.get_word(Far { off: pair.off.wrapping_add(0xa), seg: pair.seg }); // asm 0399
+    let r = env.api10_0x8(a, b); // asm 039d..03a5
+    env.put_word(at(0xc), (r >> 16) as u16); // asm 03a8..03ab (+0xc = dx)
+    env.put_word(at(0xa), r as u16); // asm 03af (+0xa = ax)
+    env.tally_inc(); // asm 03b3..03b8
+    this // asm 03b9..03c2
+}
+
+/// `FUN_1008_0bb3(this)` — asm `0x0bb3..0x0bdd` (Ghidra-unemitted; the
+/// 0b88 twin through api10 slot +0x20): stack-check prologue only, then
+/// `les bx,[bp+6]; push w es:[bx+0xc]; push w es:[bx+0xa];
+/// les bx,[0x4f10]; lcall es:[bx+0x20]; add sp,4` (0bc4..0bd9); void.
+pub fn FUN_1008_0bb3(env: &mut dyn Seg1008Host, this: Far) {
+    let b = env.get_word(Far { off: this.off.wrapping_add(0xc), seg: this.seg }); // asm 0bc7
+    let a = env.get_word(Far { off: this.off.wrapping_add(0xa), seg: this.seg }); // asm 0bcb
+    env.api10_0x20(a, b);
+}
+
 // =====================================================================
 // Tests
 // =====================================================================
@@ -586,8 +644,10 @@ mod tests {
         far: std::collections::BTreeMap<u32, u8>,
         tally: u32,
         allocs: Vec<(u16, Far)>,
+        fail_alloc: bool,
         events: Vec<String>,
         api10_0_answer: u32,
+        api10_8_answer: u32,
         api0_78_answer: Far,
         api10_10_answer: u32,
         api0_1f0_answers: std::collections::VecDeque<u16>,
@@ -647,6 +707,9 @@ mod tests {
             g(0) | g(1) << 8 | g(2) << 16 | g(3) << 24
         }
         fn alloc_1000_402a(&mut self, bytes: u16) -> Far {
+            if self.fail_alloc {
+                return Far::NULL;
+            }
             let f = self.block();
             self.allocs.push((bytes, f));
             f
@@ -741,6 +804,13 @@ mod tests {
         }
         fn api10_0x1c(&mut self, a: u16, b: u16) {
             self.events.push(format!("api10_1c({a},{b})"));
+        }
+        fn api10_0x8(&mut self, a: u16, b: u16) -> u32 {
+            self.events.push(format!("api10_8({a},{b})"));
+            self.api10_8_answer
+        }
+        fn api10_0x20(&mut self, a: u16, b: u16) {
+            self.events.push(format!("api10_20({a},{b})"));
         }
         fn tally_inc(&mut self) {
             self.tally += 1;
@@ -1000,5 +1070,53 @@ mod tests {
         f.put_word(Far { off: t.off + 0xc, seg: t.seg }, 0x22);
         FUN_1008_0b88(&mut f, t);
         assert_eq!(f.events, vec!["api10_1c(17,34)"]); // callee order: +0xa then +0xc
+    }
+
+    #[test]
+    fn ctor_twin_0324_stamps_and_gates_through_api10_slot_8() {
+        let mut f = Fixture::default();
+        f.api10_8_answer = 0x0002_0001;
+        let pair = Far { off: 0x300, seg: 0x4000 };
+        f.put_word(Far { off: pair.off + 0xe, seg: pair.seg }, 0xbeef);
+        f.put_word(Far { off: pair.off + 0xa, seg: pair.seg }, 0x11);
+        f.put_word(Far { off: pair.off + 0xc, seg: pair.seg }, 0x22);
+        let out = FUN_1008_0324(&mut f, Far::NULL, pair);
+        assert_eq!(f.allocs, vec![(0x14, out)]);
+        assert_eq!(f.w(out, 0), TAG_TOKEN);
+        assert_eq!(f.w(out, 2), SEG_1008); // fixup kind=2 tf=4 → 1008:1d9d (asm 0357)
+        assert_eq!(f.w(out, 0xe), 0xbeef); // copied from pair+0xe (asm 0361..0368)
+        assert_eq!(f.w(out, 8), 0xffff);
+        assert_eq!(f.w(out, 0x10), 0xffff);
+        assert_eq!(f.w(out, 0x12), 0xffff);
+        assert_eq!(f.dw(out, 4), 0);
+        assert_eq!(f.events, vec!["api10_8(17,34)"]); // callee order: +0xa then +0xc
+        assert_eq!(f.dw(out, 0xa), 0x0002_0001);
+        assert_eq!(f.tally, 1);
+        // non-null this: no alloc, same gate shape (asm 0335 jne 0x350)
+        let mut g = Fixture::default();
+        let t = g.block();
+        let out2 = FUN_1008_0324(&mut g, t, pair);
+        assert_eq!(out2, t);
+        assert!(g.allocs.is_empty());
+        assert_eq!(g.events, vec!["api10_8(0,0)"]); // g's pair is unseeded
+        assert_eq!(g.tally, 1);
+        // alloc failure: tally-only, no gate (asm 034c je 0x3b3)
+        let mut h = Fixture {
+            fail_alloc: true,
+            ..Fixture::default()
+        };
+        assert_eq!(FUN_1008_0324(&mut h, Far::NULL, pair), Far::NULL);
+        assert!(h.events.is_empty());
+        assert_eq!(h.tally, 1);
+    }
+
+    #[test]
+    fn bbb3_twin_forwards_words_a_and_c_to_slot_20() {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_word(Far { off: t.off + 0xa, seg: t.seg }, 0x11);
+        f.put_word(Far { off: t.off + 0xc, seg: t.seg }, 0x22);
+        FUN_1008_0bb3(&mut f, t);
+        assert_eq!(f.events, vec!["api10_20(17,34)"]);
     }
 }
