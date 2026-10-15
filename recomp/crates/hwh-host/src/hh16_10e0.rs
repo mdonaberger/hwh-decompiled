@@ -164,43 +164,88 @@
 //!   (`[0xf74]`) — the decomp's `0x70` third byte is garble; `n` is the
 //!   signed first byte of the sps data (`cwde`).
 //!
-//! # Ghidra-unemitted census (same segments; prologue-bearing bodies
-//! with no decomp emitter — classified, not ported; the live calls INTO
-//! 0x15 are modeled as [`SndApi`] trace methods)
+//! # Ghidra-unemitted band (wave-34 — ported from raw disassembly; no
+//! decomp emitter exists for these bodies, the capstone listing IS the
+//! spec)
 //!
-//! 29 (10e0): 0x0015-0x0029 (trace stub, `retf` — the `qwave*` printf
-//! sink all ported bodies call with fmt + flag dword), 0x0092-0x0106
-//! (kill-mask bit set/clr + free-when-clear), 0x0189-0x02bc (callback
-//! page claimer: lazily allocates the 0xfac-byte page chain at
-//! `[0x2018]`, returns a free 0x20-byte slot), 0x0311-0x039c (page
-//! flush: unprepares claimed slots, frees the chain), 0x0416-0x0467
-//! (release big snd: free + reload when ≤ 0x20000), 0x0576-0x0598
-//! (`FUN_10c0_1450` trampoline), 0x0599-0x05d5 (fetch + release if
-//! still resident), 0x0a5e-0x0a75 (`return [0x2026]` getter),
-//! 0x0d2f-0x0d67 (channel-occupied query honoring `[0x2022]`),
-//! 0x0e17-0x0e8b (abort: 1130:0079, clear tables + rot head, zero the
-//! six rot bufs, pump, 0814), 0x1192-0x1214 (format "Wave error #%u/%d"
-//! via 1028:01a4 + 1028:0001 box), 0x1215-0x123c (free-channel query
-//! tail-calling 11db unless silent), 0x262c-0x2691 (channel volume
-//! setter with solo guard over `[0x75a6]`), 0x270a-0x276b (volume-match
-//! playing query), 0x276c-0x2780 (empty prologue+retf), 0x2890-0x28f4
-//! (shutdown + enter silent mode, zeroes the 0x8834.. clock block),
-//! 0x28f5-0x296f (quiet shutdown: reset, 0x311 flush, close, pump),
-//! 0x2970-0x2ae4 (queue raw PCM block: 0x189 claim, prepare + write +
-//! clock bookkeeping), 0x2ae5-0x2b6c (stop channels by volume id).
-//! 30 (10e8): 0x01d3-0x02eb (GetSpotList: reload/attach `[0x631a]`),
-//! 0x02ec-0x03c3 (FindSpot via 1128:05bb with 5 attempts), 0x03c4-0x04b5,
-//! 0x04b6-0x061d, 0x061e-0x06aa, 0x06ab-0x06d2, 0x06d3-0x0714 (spot
-//! accessors over the loaded list), 0x07d3-0x0801 (spot field reader),
-//! 0x0802-0x0864 (spot detach w/ 10f0:6111+6056), 0x0865-0x0885 /
-//! 0x0886-0x08a6 (detach wrappers), 0x08a7-0x0903 (dispose all spots),
-//! 0x0904-0x0941 (list append), 0x0942-0x0992 (spot name fetch via
-//! 1000:480f).
+//! All 32 portable census bodies (18 in 29/10e0, 14 in 30/10e8) are
+//! ported below, named `FUN_<seg>_<off>` per the hh16_1098.rs asm-only
+//! law. Listings via `dis_ne.py iso_extract/HH16.EXE <cite>:<off> <len>
+//! --base 3` (HH16 row = cite/8+2; UNLOCK twins re-listed with `--base
+//! 5` and diffed — the streams align, only DGROUP immediates differ, so
+//! one port cites both). Every `lcall 0,0xffff` was resolved from the
+//! NE fixup blocks (10e0: file 0x524ec, 182 records; 10e8: file
+//! 0x53393, 85 records) and is cited at its call site.
+//!
+//! 29 (10e0): `FUN_10e0_0092` 0x0092-0x0106 (kill-mask mark/clear +
+//! free-when-clear via 17f4/0053), `FUN_10e0_0189` 0x0189-0x02bc
+//! (callback page claimer over the 0xfac-byte `[0x2018]` chain:
+//! 0x28-byte slots, +0x20 owning page, +0x24 claim flag; fresh pages
+//! link old+4↔new+0), `FUN_10e0_0311` 0x0311-0x039c (page flush:
+//! 02bd per claimed slot, free via 1120:0833), `FUN_10e0_0416`
+//! 0x0416-0x0467 (fetch, `FUN_10a0_1a1e` size probe, ≤ 0x20000 signed
+//! re-find through 039d), `FUN_10e0_0576` 0x0576-0x0598
+//! (`FUN_10c0_1450` trampoline), `FUN_10e0_0599` 0x0599-0x05d5
+//! (fetch + release-if-resident), `FUN_10e0_0a5e` 0x0a5e-0x0a75
+//! (`[0x2026]` getter), `FUN_10e0_0d2f` 0x0d2f-0x0d67 (channel-
+//! occupied query honoring `[0x2022]`), `FUN_10e0_0e17` 0x0e17-0x0e8b
+//! (abort: 1130:0079, `img_playing`=1, 05d6(0), mix far pair = 0,
+//! 0db1(0), six 0x4000 header-buffer zeros, pump, 0814),
+//! `FUN_10e0_1192` 0x1192-0x1214 ("Wave error #%u/%d" via 1028:01a4 +
+//! 1028:0001 PASCAL box "Blt Engine Sound"), `FUN_10e0_1215`
+//! 0x1215-0x123c (free-channel query, silent → 0, else 11db),
+//! `FUN_10e0_262c` 0x262c-0x2691 (channel volume setter with the solo
+//! guard over `[0x75a6]`: positive volumes store only while some
+//! OTHER channel is idle), `FUN_10e0_270a` 0x270a-0x276b (volume-match
+//! playing query through 2692), `FUN_10e0_276c` 0x276c-0x2780 (STUB:
+//! prologue+retf, one-line fn), `FUN_10e0_2890` 0x2890-0x28f4
+//! (shutdown + enter silent mode: 0e17 then zeroes 0x8834/36/3a/3e —
+//! 0x8842/46 untouched — and the 0x2038/0x201c counters; returns 0),
+//! `FUN_10e0_28f5` 0x28f5-0x296f (quiet shutdown: waveOutReset,
+//! 0311 flush, waveOutClose, clear device scalars, pump, silent
+//! cleared, disarmed), `FUN_10e0_2970` 0x2970-0x2ae4 (queue raw PCM
+//! block: silent-only, 237f open at 0x56ee, 0x189 claim, header
+//! {+0 data+0x10, +4 len, +0xc original data, +0x10/+0x14 zero},
+//! clock stamps 0x883a/0x883e, prepare + claimed++ + write; failed
+//! write → 02bd + 0814 + `[0x7590]`=0 + line 0x3f5; success →
+//! `[0x2038]`++ + pump), `FUN_10e0_2ae5` 0x2ae5-0x2b6c (stop channels
+//! by volume id: non-positive sweeps 1..4 for equal `[0x75a6]` words,
+//! 1..4 direct; 05d6 + 0db1 per hit).
+//! 30 (10e8): `FUN_10e8_01d3` 0x01d3-0x02eb (GetSpotList: update
+//! `[0xf74]`, 'sps#' find with the GetSpotList.2/.3/.4 fatal ladder,
+//! signed count byte, 0000 alloc, entries re-point at the CURRENT
+//! `[0x631a]` records via 061e — reload/attach, no copies; container
+//! released, global untouched), `FUN_10e8_02ec` 0x02ec-0x03c3
+//! (FindSpot: five attempts, each decrementing the id word FIRST —
+//! ids id-1..id-5 — through 1128:05bb against the entry's +2 sub),
+//! `FUN_10e8_03c4` 0x03c4-0x04b5 (same, skipping entries with a clear
+//! +0xe word), `FUN_10e8_04b6` 0x04b6-0x061d (nearest spot: 02ec
+//! short-circuit, else per-entry 8-byte pair copy via 1000:480f
+//! (fixup 0x053c), toward-zero midpoints (mx over words 3/1, my over
+//! 2/0), deltas × the 2.0f at DGROUP 0x2a8d through the 1000:0f43 x87
+//! binop, sum, 1000:10ce sqrt, 1000:11dd chop-to-long (dx:ax), signed
+//! `<` vs the 0x267 bound; returns the best record's id word),
+//! `FUN_10e8_061e` 0x061e-0x06aa (find entry by `*P == id` with the
+//! GetSpot.1/.2 fatals), `FUN_10e8_06ab` 0x06ab-0x06d2 (raw index),
+//! `FUN_10e8_06d3` 0x06d3-0x0714 (ShallowDisposeSpotList: 1120:0833 +
+//! double 1120:0284 memerr fatal), `FUN_10e8_07d3` 0x07d3-0x0801
+//! (state byte at +0x14), `FUN_10e8_0802` 0x0802-0x0864 (detach: +0xa
+//! word, optional 10f0:6111→10f0:6056 chain), `FUN_10e8_0865`/`0886`
+//! 0x0865-0x08a6 (detach wrappers, free flag 0/1),
+//! `FUN_10e8_08a7` 0x08a7-0x0903 (dispose all: 01d3 reload, 0886 per
+//! entry id, 06d3), `FUN_10e8_0904` 0x0904-0x0941 (nearest-spot query
+//! packing its two word args into 04b6's point dword),
+//! `FUN_10e8_0942` 0x0942-0x0992 (copy the pair to the caller's
+//! buffer via 1000:480f, fixup 0x0988).
 //!
 //! Unreachable code (no branch targets; verified per site): 29:0x0829,
 //! 0x116a, 0x1877, 0x1a32, 0x1b84, 0x205c, 0x20cc, 0x2261, 0x25a2,
 //! 0x25ff, 0x28a3, 0x2908, 0x291f, 0x2984, 0x2afd, 0x2dcb — dead trace
-//! blocks, no modeled state.
+//! blocks, no modeled state. The dead trace blocks INSIDE ported
+//! bodies (29:0x28a3 `InitMoviSnd…`, 29:0x2908 `CloseMoviSnd…`,
+//! 29:0x291f `qwaveOutClose:`, 29:0x2984 `PlayMoviSndBufferWin…`,
+//! 29:0x2afd `SilenceChan…`) are documented per body and not modeled;
+//! their fmts live at DGROUP 0x27d3/0x27f8/0x281e/0x282d/0x2893.
 //!
 //! # Memory model
 //!
@@ -429,6 +474,55 @@ pub const S_DISPOSESPOTLIST_1: u16 = 0x2b06;
 /// `DisposeSpotList.2` (UNLOCK 0x1b12).
 pub const S_DISPOSESPOTLIST_2: u16 = 0x2b26;
 
+// ── wave-34 unemitted-band strings (asm-read from DGROUP file 0x70400+off) ──
+
+/// `Wave error #%u/%d` — FUN_10e0_1192's wsprintf fmt (UNLOCK twin
+/// unverified; this band is asm-only).
+pub const S_WAVE_ERROR_24BA: u16 = 0x24ba;
+/// `Blt Engine Sound` — FUN_10e0_1192's MessageBox caption (PASCAL arg
+/// 2 of the 1028:0001 call).
+pub const S_BLT_ENGINE_SOUND_24CC: u16 = 0x24cc;
+/// `Couldn't load spot list` — FUN_10e8_01d3 fatal fmt (r == 0).
+pub const S_CANT_LOAD_SPOT_LIST: u16 = 0x29b5;
+/// `GetSpotList.2` — its detail arg.
+pub const S_GETSPOTLIST_2: u16 = 0x29cd;
+/// `Couldn't get new spot list` — FUN_10e8_01d3 fatal fmt (alloc 0).
+pub const S_CANT_GET_NEW_SPOT_LIST: u16 = 0x29db;
+/// `GetSpotList.3` — its detail arg.
+pub const S_GETSPOTLIST_3: u16 = 0x29f6;
+/// `Couldn't find preloaded spot` — FUN_10e8_01d3 fatal fmt (061e 0).
+pub const S_CANT_FIND_PRELOADED: u16 = 0x2a04;
+/// `GetSpotList.4` — its detail arg.
+pub const S_GETSPOTLIST_4: u16 = 0x2a21;
+/// `No list of spots!` — FUN_10e8_02ec fatal fmt (copy 1).
+pub const S_NO_LIST_OF_SPOTS_A: u16 = 0x2a2f;
+/// `FindSpot.1` — its detail arg.
+pub const S_FINDSPOT_1: u16 = 0x2a41;
+/// `No list of spots!` — FUN_10e8_03c4 fatal fmt (copy 2).
+pub const S_NO_LIST_OF_SPOTS_B: u16 = 0x2a4c;
+/// `FindSpot.1` — its detail arg (copy 2).
+pub const S_FINDSPOT_1B: u16 = 0x2a5e;
+/// `No list of spots!` — FUN_10e8_04b6 fatal fmt (copy 3).
+pub const S_NO_LIST_OF_SPOTS_C: u16 = 0x2a69;
+/// `FindNearestSpot.1` — its detail arg.
+pub const S_FINDNEARESTSPOT_1: u16 = 0x2a7b;
+/// float32 `2.0` (bytes `00 00 00 40`) at DGROUP 0x2a8d — the pair
+/// distance scale FUN_10e8_04b6 feeds the x87 binop twice.
+pub const SPOT_PAIR_SCALE_2A8D: f32 = 2.0;
+/// `No list of spots!` — FUN_10e8_061e fatal fmt (copy 4).
+pub const S_NO_LIST_OF_SPOTS_D: u16 = 0x2a91;
+/// `GetSpot.1` — its detail arg.
+pub const S_GETSPOT_1: u16 = 0x2aa3;
+/// `No spot with requested id` — FUN_10e8_061e fatal fmt (sweep miss).
+pub const S_NO_SPOT_WITH_ID: u16 = 0x2aad;
+/// `GetSpot.2` — its detail arg.
+pub const S_GETSPOT_2: u16 = 0x2ac7;
+/// `Memory error!` — FUN_10e8_06d3's fmt (a second copy; the landed
+/// 0715 fatal uses 0x2af8).
+pub const S_MEMORY_ERROR_2AD1: u16 = 0x2ad1;
+/// `ShallowDisposeSpotList.1` — its detail arg.
+pub const S_SHALLOWDISPOSESPOTLIST_1: u16 = 0x2adf;
+
 // ── resource tags (1018:14d8 dword keys) ──
 
 /// `'snd '` — `FUN_1018_14d8` tag for sound records (asm 0x03b2
@@ -583,10 +677,17 @@ pub mod open {
 
 /// Spot-list array record (10e8; 0x15-byte allocs).
 pub mod spot {
-    /// +0 — the spot id word.
+    /// +0 — the spot id word (`*P == id` is 061e's match key).
     pub const ID: u16 = 0x0;
-    /// +2 — the spot resource far pointer.
+    /// +2 — the spot resource far pointer (10e8_0053's 'spot' pin).
     pub const RES: u16 = 0x2;
+    /// +0xa — the attached sub-resource word 0802 detaches (fed to
+    /// 10f0:6111 when the free flag is set).
+    pub const ATTACHED: u16 = 0xa;
+    /// +0xe — the active gate word 03c4 requires nonzero.
+    pub const ACTIVE: u16 = 0xe;
+    /// +0x14 — the state byte 07d3 reads.
+    pub const STATE: u16 = 0x14;
 }
 
 /// DGROUP-resident state of the wave-sound subsystem. Field order
@@ -989,6 +1090,47 @@ pub trait SndApi {
     /// far, size: dword 0x54) (04c6 asm 0x0512).
     fn stream_read_10a0_1c3d_b(&mut self, a: u16, b: u16, pos: u32, p: Far, size: u32);
 
+    // ── unemitted-band callees (wave-34; resolved from the NE fixup
+    //    blocks at 10e0 file 0x524ec / 10e8 file 0x53393) ──
+    /// `1028:0001` — MessageBox, PASCAL (callee cleans): pushed left to
+    /// right (hwnd, text far, caption far, type) (10e0:1192 asm
+    /// 0x11c1-0x11cf; no `add sp` follows the lcall).
+    fn message_box_1028_0001(&mut self, hwnd: u16, text: Far, caption: Far, ty: u16);
+    /// `1128:05bb(id: dword, spot: far) -> al` — the spot matcher the
+    /// 10e8 FindSpot sweeps drive (02ec asm 0x033f/0x0386; 03c4 asm
+    /// 0x0424/0x0478 — the dword id is pushed last).
+    fn spot_match_1128_05bb(&mut self, id: u32, p: Far) -> u8;
+    /// `1130:0079()` — the abort pre-call; return ignored (10e0:0e17
+    /// asm 0x0e29, fixup 0x0e2a).
+    fn sub_1130_0079(&mut self);
+    /// `10f0:6111(sub: word) -> dx:ax` — detach step 1 (10e8:0802 asm
+    /// 0x0843, fixup 0x0844).
+    fn detach_10f0_6111(&mut self, sub: u16) -> Far;
+    /// `10f0:6056(p: far)` — detach step 2, fed 6111's result (10e8:0802
+    /// asm 0x084d, fixup 0x084e).
+    fn dispose_10f0_6056(&mut self, p: Far);
+    /// `FUN_1000_480f(dst: far, src: far, CX words→bytes)` — the far
+    /// word copy (landed twin `hh16_1000::FUN_1000_480f`); both live
+    /// sites copy 8 bytes (04b6 asm 0x053c, 0942 asm 0x0987).
+    fn copy_1000_480f(&mut self, dst: Far, src: Far, cx: u16);
+    /// `1000:0f43(a: double, b: double) -> st0` — the Borland x87
+    /// binary-op driver (the +1 prologue twin of the landed 0f44
+    /// loader front-end). Both live sites push (fild delta, 2.0f) —
+    /// the magnitude-preserving multiply the min-distance compare
+    /// requires (04b6 asm 0x0587/0x05b7).
+    fn x87_binop_1000_0f43(&mut self, a: f64, b: f64) -> f64;
+    /// `1000:10ce(v: double) -> st0` — `fld [bp+6]; fsqrt` (04b6 asm
+    /// 0x05d1; the +1 twin of the landed 10cf loader band).
+    fn fsqrt_1000_10ce(&mut self, v: f64) -> f64;
+    /// `1000:11dd(v: double) -> dx:ax` — x87 round-to-long. The asm
+    /// ORs 0xc into the control word's high byte (`or byte [bp-1],0xc`,
+    /// 1000:11f0) = RC bits 10-11 = 11 = chop, so the value truncates
+    /// toward zero; the landed `hh16_1000::FUN_1000_11dd` u16 twin
+    /// models the decomp's ROUND — here the 32-bit dx:ax the 04b6
+    /// consumer packs via `shl eax,16 / shrd eax,edx,16` (04b6 asm
+    /// 0x05d6-0x05e0).
+    fn ftol_1000_11dd(&mut self, v: f64) -> u32;
+
     // ── host-owned stack scratch (binary: ss:[bp-x] locals) ──
     /// The message buffer the pump hands to PeekMessage/Translate/
     /// Dispatch (binary: 0a76's ss:[bp-0x14]).
@@ -999,6 +1141,10 @@ pub trait SndApi {
     /// The 8-byte MMTIME buffer waveOutGetPosition fills (binary:
     /// 2781's ss:[bp-0xa]).
     fn pos_buf(&mut self) -> Far;
+    /// The 8-byte point-pair buffer the spot sweeps copy into (binary:
+    /// 04b6's ss:[bp-0x1e], re-read as four words; 0942 copies into the
+    /// caller's buffer instead).
+    fn pt_pair_buf(&mut self) -> Far;
 }
 
 /// The 8-bit-mono upscale law shared by [`FUN_10e0_1ce8`]'s two arms:
@@ -2498,6 +2644,699 @@ pub fn FUN_10e8_0715<A: SndApi>(st: &mut Dg, api: &mut A, list: Far) {
     st.spot_state = 0;
 }
 
+// ════════════════════════════════════════════════════════════════════
+// ── Ghidra-unemitted band, wave-34 (asm-only ports; no decomp text
+//    exists for these bodies — the capstone listing IS the spec) ──
+// ════════════════════════════════════════════════════════════════════
+
+// ── FUN_10e0_0092 @ 10e0:0092 (asm 29:0x0092-0x0106) ──
+/// Kill-mask mark/clear hook: `free == 0` sets bit `(id & 0xf)` of
+/// word `id >> 4`; `free != 0` clears a set bit and frees the sound
+/// unless the loaded-sweep [`FUN_10e0_17f4`] still finds it (asm
+/// 0x00aa-0x0101: `or [0x7834+bx],si` / `and …,not si`, then
+/// 17f4 → `or al,al; jne` → 0053). Negative ids return untouched
+/// (asm 0x00a8 `jl`).
+pub fn FUN_10e0_0092<A: SndApi>(st: &mut Dg, api: &mut A, id: u16, free: u8) {
+    if (id as i16) < 0 {
+        return;
+    }
+    let bit = 1u16 << (id & 0xf);
+    let word = &mut st.kill_mask[(id >> 4) as usize];
+    if free == 0 {
+        *word |= bit;
+        return;
+    }
+    if *word & bit == 0 {
+        return;
+    }
+    *word &= !bit;
+    if FUN_10e0_17f4(st, api, id) == 0 {
+        FUN_10e0_0053(st, api, id);
+    }
+}
+
+// ── FUN_10e0_0189 @ 10e0:0189 (asm 29:0x0189-0x02bc) ──
+/// Callback page claimer: lazily allocates the 0xfac-byte page chain
+/// at `[0x2018]` (page = {+0 prev far, +4 next far, +8 free-count word,
+/// +0xa marker word 0x967, +0xc 0x64 slots × 0x28}) and returns the
+/// first slot whose claim flag (+0x24) is clear, stamping +0x24 = 1,
+/// +0x20 = the owning page far and zeroing the caller's 0x20 bytes.
+/// When every page is full a fresh page is linked (old.next4 = new,
+/// new.prev = old) and the claim retries (asm 0x02ac `call 0x189`).
+/// The pushed size word is dead (never read, asm frame 8).
+pub fn FUN_10e0_0189<A: SndApi>(st: &mut Dg, api: &mut A, _size: u16) -> Far {
+    if far_pack(st.pending) == 0 {
+        let page = api.alloc_a8_0689(0xfac).unwrap_or(NIL);
+        st.pending = page;
+        api.st16(far_add(page, 8), 0x64);
+        api.st16(far_add(page, 0xa), 0x967);
+    }
+    let mut page = st.pending;
+    while far_pack(page) != 0 {
+        if (api.ld16(far_add(page, 8)) as i16) > 0 {
+            for si in 0..0x64u16 {
+                let slot = far_add(page, 0xc + si * 0x28);
+                if api.ld16(far_add(slot, 0x24)) != 0 {
+                    continue;
+                }
+                api.st16(far_add(slot, 0x24), 1);
+                api.st32(far_add(slot, 0x20), far_pack(page));
+                let free = api.ld16(far_add(page, 8));
+                api.st16(far_add(page, 8), free.wrapping_sub(1));
+                api.memset_1000_1410(slot, 0, 0x20);
+                return slot;
+            }
+        }
+        page = far_unpack(api.ld32(page));
+    }
+    let old = st.pending;
+    let new = api.alloc_a8_0689(0xfac).unwrap_or(NIL);
+    st.pending = new;
+    api.st16(far_add(new, 8), 0x64);
+    api.st16(far_add(new, 0xa), 0x967);
+    api.st32(far_add(old, 4), far_pack(new));
+    api.st32(new, far_pack(old));
+    FUN_10e0_0189(st, api, 0x20)
+}
+
+// ── FUN_10e0_0311 @ 10e0:0311 (asm 29:0x0311-0x039c) ──
+/// Page flush: walk the `[0x2018]` chain (newest first via the +0
+/// prev links), unprepare every claimed slot through [`FUN_10e0_02bd`],
+/// clear the page's marker word, free the page (`FUN_1120_0833`, fixup
+/// 0x037e) and advance until the chain is gone.
+pub fn FUN_10e0_0311<A: SndApi>(st: &mut Dg, api: &mut A) {
+    while far_pack(st.pending) != 0 {
+        let next = far_unpack(api.ld32(st.pending));
+        for si in 0..0x64u16 {
+            let slot = far_add(st.pending, 0xc + si * 0x28);
+            if api.ld16(far_add(slot, 0x24)) != 0 {
+                FUN_10e0_02bd(st, api, slot);
+            }
+        }
+        api.st16(far_add(st.pending, 0xa), 0);
+        api.free_1120_0833(st.pending);
+        st.pending = next;
+    }
+}
+
+// ── FUN_10e0_0416 @ 10e0:0416 (asm 29:0x0416-0x0467) ──
+/// Fetch snd `id` under the prot latch, probe its data size through
+/// `FUN_10a0_1a1e` (fixup 0x0441) and re-find the record through
+/// [`FUN_10e0_039d`] when the size is ≤ 0x20000 signed (asm 0x044e
+/// `cmp …,0x20000 / jg`). The re-find result is discarded — the pin
+/// side effect is the point.
+pub fn FUN_10e0_0416<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    let r = FUN_10e0_03d3(st, api, id);
+    let size = api.snd_size_10a0_1a1e(r);
+    if (size as i32) <= RESIDENT_LIMIT as i32 {
+        let _ = FUN_10e0_039d(api, id);
+    }
+}
+
+// ── FUN_10e0_0576 @ 10e0:0576 (asm 29:0x0576-0x0598) ──
+/// Thin trampoline to `FUN_10c0_1450` (fixup 0x058e) with the far
+/// argument re-pushed; the body touches no DGROUP state.
+pub fn FUN_10e0_0576<A: SndApi>(api: &mut A, res: Far) {
+    api.release_10c0_1450(res);
+}
+
+// ── FUN_10e0_0599 @ 10e0:0599 (asm 29:0x0599-0x05d5) ──
+/// Fetch snd `id` and release it through the [`FUN_10e0_0576`]
+/// trampoline when still resident (asm 0x05bb `je` guard).
+pub fn FUN_10e0_0599<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    let r = FUN_10e0_03d3(st, api, id);
+    if far_pack(r) != 0 {
+        FUN_10e0_0576(api, r);
+    }
+}
+
+// ── FUN_10e0_0a5e @ 10e0:0a5e (asm 29:0x0a5e-0x0a75) ──
+/// `return [0x2026]` — the last wave-error source line.
+pub fn FUN_10e0_0a5e(st: &Dg) -> u16 {
+    st.err_line
+}
+
+// ── FUN_10e0_0d2f @ 10e0:0d2f (asm 29:0x0d2f-0x0d67) ──
+/// Channel-occupied query: silent mode (`[0x2022]`) short-circuits to
+/// 1; otherwise the channel's record-list head pair `[0x7592+c*4 /
+/// 0x7594+c*4]` is ORed and the result normalized to 0/1 (asm
+/// 0x0d4d-0x0d64). Head indices outside the modeled 0x7592..0x75a6
+/// window (raw `c << 2` wrap) read as the NIL they are unmodeled as.
+pub fn FUN_10e0_0d2f(st: &Dg, c: u16) -> u16 {
+    if st.silent != 0 {
+        return 1;
+    }
+    if c > 4 {
+        return 0;
+    }
+    u16::from(far_pack(st.chan_head[c as usize]) != 0)
+}
+
+// ── FUN_10e0_0e17 @ 10e0:0e17 (asm 29:0x0e17-0x0e8b) ──
+/// Abort: call `1130:0079` (fixup 0x0e2a), mark mac-sound active,
+/// reset the channel/rotation tables ([`FUN_10e0_05d6`] over all),
+/// clear the mix-buffer far pair (`[0x7584]` dword — the byte count at
+/// 0x7588 is untouched), stop every channel ([`FUN_10e0_0db1`] 0), zero
+/// the six rotation buffers through the per-header pairs `[0x772c]`
+/// when a current buffer exists, pump, and shut the device down
+/// ([`FUN_10e0_0814`]). The dead 0x28a3-class trace block range has no
+/// counterpart here; nothing branches into 0x0e17's padding.
+pub fn FUN_10e0_0e17<A: SndApi>(st: &mut Dg, api: &mut A) {
+    api.sub_1130_0079();
+    st.img_playing = 1;
+    FUN_10e0_05d6(st, api, 0);
+    st.mix_buf = NIL;
+    FUN_10e0_0db1(st, api, 0);
+    if far_pack(st.cur_buf) != 0 {
+        for si in 0..6u16 {
+            api.memset_1000_1410(st.hdr_buf(si), 0, 0x4000);
+        }
+    }
+    let _ = FUN_10e0_0a76(st, api);
+    FUN_10e0_0814(st, api);
+}
+
+// ── FUN_10e0_1192 @ 10e0:1192 (asm 29:0x1192-0x1214) ──
+/// Wave-error reporter: format `"Wave error #%u/%d"` through wsprintf
+/// (1028:01a4, fixup 0x11ba) into the stack buffer and MessageBox it
+/// (1028:0001, fixup 0x11cf — PASCAL: pushed (0 hwnd, ss:buf text,
+/// ds:0x24cc caption, 0 type), callee cleans, hence no `add sp`).
+/// A zero first word reports nothing (asm 0x11a8 `je`); the body
+/// touches no DGROUP state.
+pub fn FUN_10e0_1192<A: SndApi>(api: &mut A, line: u16, err: u16) {
+    if line == 0 {
+        return;
+    }
+    let buf = api.scratch_str();
+    api.wsprintf(buf, dgroup(S_WAVE_ERROR_24BA), line, err);
+    api.message_box_1028_0001(0, buf, dgroup(S_BLT_ENGINE_SOUND_24CC), 0);
+}
+
+// ── FUN_10e0_1215 @ 10e0:1215 (asm 29:0x1215-0x123c) ──
+/// Free-channel query: silent mode reports 0, otherwise tail-calls
+/// [`FUN_10e0_11db`] (asm 0x1226 `je` / 0x1235 `call`).
+pub fn FUN_10e0_1215(st: &Dg) -> u16 {
+    if st.silent != 0 {
+        return 0;
+    }
+    FUN_10e0_11db(st)
+}
+
+// ── FUN_10e0_262c @ 10e0:262c (asm 29:0x262c-0x2691) ──
+/// Channel volume setter with the solo guard: channels outside 1..4
+/// return untouched; a non-positive volume always stores into
+/// `[0x75a6 + c*2]`; a positive volume stores only while some OTHER
+/// channel is idle (volume ≤ 0) — when all four are live the store is
+/// skipped (asm 0x265c-0x2683's guard loop falls through to 0x268d).
+pub fn FUN_10e0_262c(st: &mut Dg, chan: u16, vol: u16) {
+    if chan < 1 || chan > 4 {
+        return;
+    }
+    if (vol as i16) <= 0 {
+        st.chan_vol[chan as usize] = vol;
+        return;
+    }
+    for other in 1..=4u16 {
+        if other == chan || (st.chan_vol[other as usize] as i16) > 0 {
+            continue;
+        }
+        st.chan_vol[chan as usize] = vol;
+        return;
+    }
+}
+
+// ── FUN_10e0_270a @ 10e0:270a (asm 29:0x270a-0x276b) ──
+/// Volume-match playing query: a positive word sweeps channels 1..4
+/// for an equal `[0x75a6]` entry and ORs each match's drain report
+/// ([`FUN_10e0_2692`] `or al,al`) into the answer byte; a non-positive
+/// word queries channel `word` directly (only 0 lands inside the
+/// modeled head window — the raw `di << 2` wrap of negative words
+/// targets unmodeled DGROUP and answers 0).
+pub fn FUN_10e0_270a<A: SndApi>(st: &mut Dg, api: &mut A, vol: u16) -> u8 {
+    let mut found: u8 = 0;
+    if (vol as i16) > 0 {
+        for c in 1..=4u16 {
+            if st.chan_vol[c as usize] == vol && FUN_10e0_2692(st, api, c) & 0xff != 0 {
+                found = 1;
+            }
+        }
+    } else if vol == 0 {
+        found = (FUN_10e0_2692(st, api, 0) & 0xff) as u8;
+    }
+    found
+}
+
+// ── FUN_10e0_276c @ 10e0:276c (asm 29:0x276c-0x2780) ──
+// stub per asm: the body is the stack-check prologue plus `retf`
+// (0x277d-0x2780) — no observable.
+pub fn FUN_10e0_276c() {}
+
+// ── FUN_10e0_2890 @ 10e0:2890 (asm 29:0x2890-0x28f4) ──
+/// Shutdown + enter silent mode: run the abort ([`FUN_10e0_0e17`]),
+/// latch `[0x2022]`, clear the queued-block and claimed-callback
+/// counters, and zero the movie clock block (`[0x8834]` armed word +
+/// the 0x8836/0x883a/0x883e dwords — 0x8842/0x8846 are untouched).
+/// Returns 0 (asm 0x28ef `xor ax,ax`). The 0x28a3 trace block (fmt
+/// `InitMoviSnd: gMovieSoundPlaying = %d`, flag 0x1000) is
+/// unreachable — `jmp 0x28b8` skips it — and is not modeled.
+pub fn FUN_10e0_2890<A: SndApi>(st: &mut Dg, api: &mut A) -> u16 {
+    FUN_10e0_0e17(st, api);
+    st.silent = 1;
+    st.snd_blocks = 0;
+    st.cb_claimed = 0;
+    st.m_start = 0;
+    st.m_pos = 0;
+    st.m_sys = 0;
+    st.m_armed = 0;
+    0
+}
+
+// ── FUN_10e0_28f5 @ 10e0:28f5 (asm 29:0x28f5-0x296f) ──
+/// Quiet shutdown: when a device is open, waveOutReset (fixup 0x2939
+/// → 1020:019b), flush the callback pages ([`FUN_10e0_0311`]) and
+/// waveOutClose (fixup 0x2946 → 1020:0195); then clear the device,
+/// open and playing scalars, pump, release silent mode and disarm the
+/// movie clock. The 0x2908/0x291f trace blocks (fmts
+/// `CloseMoviSnd: …` / `qwaveOutClose:`, unreachable `jmp`s) are not
+/// modeled.
+pub fn FUN_10e0_28f5<A: SndApi>(st: &mut Dg, api: &mut A) {
+    if st.h_wave != 0 {
+        api.waveout_reset(st.h_wave);
+        FUN_10e0_0311(st, api);
+        api.waveout_close(st.h_wave);
+    }
+    st.h_wave = 0;
+    st.wave_open = 0;
+    st.playing = 0;
+    let _ = FUN_10e0_0a76(st, api);
+    st.silent = 0;
+    st.m_armed = 0;
+}
+
+// ── FUN_10e0_2970 @ 10e0:2970 (asm 29:0x2970-0x2ae4) ──
+/// Queue a raw PCM block (the movie-sound path): requires silent
+/// mode, opens the device at the 0x56ee rate when closed (probe 0),
+/// claims a 0x20 callback slot ([`FUN_10e0_0189`]), fills its header
+/// {+0 data+0x10 far, +4 len dword, +0xc original data dword, +0x10/
+/// +0x14 zero}, arms the movie clock, stamps `[0x883a]` from
+/// [`FUN_10e0_2781`] and `[0x883e]` from timeGetTime, then prepare +
+/// claimed++ + write. A failed write unprepares ([`FUN_10e0_02bd`]),
+/// shuts down, clears `[0x7590]` and reports line 0x3f5; success
+/// bumps `[0x2038]` and pumps. The 0x2984 trace block (fmt
+/// `PlayMoviSndBufferWin flag = %d, len = %ld`, flag 0x2000) is
+/// unreachable (`jmp 0x299d`).
+pub fn FUN_10e0_2970<A: SndApi>(
+    st: &mut Dg,
+    api: &mut A,
+    data: u32,
+    len: u32,
+    fmt_bytes: u16,
+) {
+    if st.silent == 0 {
+        return;
+    }
+    if st.wave_open == 0 && FUN_10e0_237f(st, api, PLAY_RATE, fmt_bytes, 0) == 0 {
+        return;
+    }
+    let slot = FUN_10e0_0189(st, api, 0x20);
+    if far_pack(slot) == 0 {
+        FUN_10e0_0814(st, api);
+        st.err_line = 0x3f5;
+        return;
+    }
+    let dp = far_unpack(data);
+    let ptr = Far {
+        off: dp.off.wrapping_add(0x10),
+        seg: dp.seg,
+    };
+    api.st32(slot, far_pack(ptr));
+    api.st32(far_add(slot, 4), len);
+    api.st32(far_add(slot, 0x10), 0);
+    api.st32(far_add(slot, 0x14), 0);
+    api.st32(far_add(slot, 0xc), data);
+    st.m_armed = 1;
+    st.m_pos = FUN_10e0_2781(api, st.h_wave);
+    st.m_sys = api.time_get_time();
+    api.waveout_prepare(st.h_wave, slot, 0x20);
+    st.cb_claimed = st.cb_claimed.wrapping_add(1);
+    if api.waveout_write(st.h_wave, slot, 0x20) != 0 {
+        FUN_10e0_02bd(st, api, slot);
+        FUN_10e0_0814(st, api);
+        st.pad_7590 = 0;
+        st.err_line = 0x3f5;
+        return;
+    }
+    st.snd_blocks = st.snd_blocks.wrapping_add(1);
+    let _ = FUN_10e0_0a76(st, api);
+}
+
+// ── FUN_10e0_2ae5 @ 10e0:2ae5 (asm 29:0x2ae5-0x2b6c) ──
+/// Stop channels by volume id: a non-positive word sweeps channels
+/// 1..4 (dword loop) stopping every channel whose `[0x75a6]` word
+/// equals it ([`FUN_10e0_05d6`] + [`FUN_10e0_0db1`]); a word in
+/// 1..4 stops that channel directly (`movsx` to the dword arg). The
+/// 0x2afd trace block (fmt `SilenceChan chan = %d`, flag 0x20) is
+/// unreachable (`jmp 0x2b0c`).
+pub fn FUN_10e0_2ae5<A: SndApi>(st: &mut Dg, api: &mut A, vol: u16) {
+    if (vol as i16) <= 0 {
+        let mut c: u32 = 1;
+        while c <= 4 {
+            if st.chan_vol[c as usize] == vol {
+                FUN_10e0_05d6(st, api, c as u16);
+                FUN_10e0_0db1(st, api, c);
+            }
+            c += 1;
+        }
+    } else if vol <= 4 {
+        FUN_10e0_05d6(st, api, vol);
+        FUN_10e0_0db1(st, api, vol as u32);
+    }
+}
+
+// ── FUN_10e8_01d3 @ 10e8:01d3 (asm 30:0x01d3-0x02eb) ──
+/// GetSpotList (reload/attach): update `[0xf74]`, find the 'sps#'
+/// resource (fatal `Couldn't load spot list`/`GetSpotList.2` when
+/// missing — and fall through with the NIL container), read the signed
+/// count byte at `*(*r)`, allocate the `4n+6` array ([`FUN_10e8_0000`],
+/// fatal `Couldn't get new spot list`/`GetSpotList.3` when it fails),
+/// then re-point each entry at the id-matched record of the CURRENT
+/// `[0x631a]` list through [`FUN_10e8_061e`] (fatal
+/// `Couldn't find preloaded spot`/`GetSpotList.4` per miss, loop
+/// continues). The id array starts at `(*r)+2`; entries advance 4
+/// bytes, ids 2. The container is released (`FUN_10c0_1450`, fixup
+/// 0x02d6) and the new list returned — the global is left untouched.
+pub fn FUN_10e8_01d3<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> Far {
+    api.update_10a0_1745(st.f74);
+    let r = api.find_res_1018_14d8(TAG_SPS, id).unwrap_or(NIL);
+    if far_pack(r) == 0 {
+        let ax = api.engine_line_10a0_15b0();
+        api.fatal_1050_19ba(
+            dgroup(S_CANT_LOAD_SPOT_LIST),
+            dgroup(S_GETSPOTLIST_2),
+            ax,
+        );
+    }
+    let data = far_unpack(api.ld32(r));
+    let n = api.ld8(data) as i8 as i16;
+    let list = FUN_10e8_0000(api, n as u16);
+    if far_pack(list) == 0 {
+        api.fatal_1050_19ba(
+            dgroup(S_CANT_GET_NEW_SPOT_LIST),
+            dgroup(S_GETSPOTLIST_3),
+            0,
+        );
+    } else {
+        let mut idp = Far {
+            off: data.off.wrapping_add(2),
+            seg: api.ld16(far_add(r, 2)),
+        };
+        let mut ep = far_add(list, 2);
+        let mut si: i16 = 0;
+        while si < n {
+            let idw = api.ld16(idp);
+            let p = FUN_10e8_061e(api, idw, st.spot_list);
+            api.st32(ep, far_pack(p));
+            if far_pack(p) == 0 {
+                api.fatal_1050_19ba(
+                    dgroup(S_CANT_FIND_PRELOADED),
+                    dgroup(S_GETSPOTLIST_4),
+                    idw,
+                );
+            }
+            idp = far_add(idp, 2);
+            ep = far_add(ep, 4);
+            si += 1;
+        }
+    }
+    api.release_10c0_1450(r);
+    list
+}
+
+// ── FUN_10e8_02ec @ 10e8:02ec (asm 30:0x02ec-0x03c3) ──
+/// FindSpot: fatal `No list of spots!`/`FindSpot.1` when `list` is
+/// NIL (and fall through — the count read then answers 0), then up to
+/// five sweep attempts over the 4-byte entry slots. Each attempt
+/// decrements the id word FIRST (asm 0x035d — the searched ids are
+/// id-1..id-5) and asks `1128:05bb` (fixups 0x033f/0x0386) to match
+/// the id dword against the entry's `+2` sub-resource; the first hit
+/// returns the entry's stored far pointer. Exhausted → NIL.
+pub fn FUN_10e8_02ec<A: SndApi>(api: &mut A, list: Far, id: u32) -> Far {
+    if far_pack(list) == 0 {
+        api.fatal_1050_19ba(dgroup(S_NO_LIST_OF_SPOTS_A), dgroup(S_FINDSPOT_1), 0);
+    }
+    let mut id = id;
+    for _attempt in 0..5u32 {
+        id = (id & 0xffff_0000) | (id as u16).wrapping_sub(1) as u32;
+        let count = api.ld16(list) as i16;
+        let mut si: i16 = 0;
+        let mut ep = far_add(list, 2);
+        while si < count {
+            let p = far_unpack(api.ld32(ep));
+            let sub = far_unpack(api.ld32(far_add(p, spot::RES)));
+            if api.spot_match_1128_05bb(id, sub) != 0 {
+                return p;
+            }
+            si += 1;
+            ep = far_add(ep, 4);
+        }
+    }
+    NIL
+}
+
+// ── FUN_10e8_03c4 @ 10e8:03c4 (asm 30:0x03c4-0x04b5) ──
+/// FindSpot, active-only: identical five-attempt decrementing sweep,
+/// but entries whose record's `+0xe` word is clear are skipped before
+/// the matcher runs (asm 0x040a `cmp …,0 / je`). Fatals use the
+/// second `No list of spots!`/`FindSpot.1` string pair.
+pub fn FUN_10e8_03c4<A: SndApi>(api: &mut A, list: Far, id: u32) -> Far {
+    if far_pack(list) == 0 {
+        api.fatal_1050_19ba(dgroup(S_NO_LIST_OF_SPOTS_B), dgroup(S_FINDSPOT_1B), 0);
+    }
+    let mut id = id;
+    for _attempt in 0..5u32 {
+        id = (id & 0xffff_0000) | (id as u16).wrapping_sub(1) as u32;
+        let count = api.ld16(list) as i16;
+        let mut si: i16 = 0;
+        let mut ep = far_add(list, 2);
+        while si < count {
+            let p = far_unpack(api.ld32(ep));
+            if api.ld16(far_add(p, spot::ACTIVE)) != 0 {
+                let sub = far_unpack(api.ld32(far_add(p, spot::RES)));
+                if api.spot_match_1128_05bb(id, sub) != 0 {
+                    return p;
+                }
+            }
+            si += 1;
+            ep = far_add(ep, 4);
+        }
+    }
+    NIL
+}
+
+// ── FUN_10e8_04b6 @ 10e8:04b6 (asm 30:0x04b6-0x061d) ──
+/// Nearest spot: fatal `No list of spots!`/`FindNearestSpot.1` on a
+/// NIL list; resolve `FUN_10e8_02ec(list, pt)` first and return its
+/// record's id word on a hit. Otherwise sweep the entries: copy each
+/// record's 8-byte point pair (`FUN_1000_480f`, fixup 0x053c — source
+/// `(*P->res)+2`) into the stack pair, take the toward-zero midpoints
+/// (mx over words 3/1, my over words 2/0 — asm 0x0540-0x055f's
+/// `cdq/sub/sar` halves), scale both deltas by the 2.0f at DGROUP
+/// 0x2a8d through the x87 binop (fixups 0x0587/0x05b7), sum, sqrt
+/// (fixup 0x05cf) and truncate to a long (fixup 0x05d7, packed dx:ax).
+/// The dword compare keeps strictly smaller distances (`jge` skips);
+/// pt.hi feeds mx, pt.lo feeds my. Returns the best record's id word
+/// (0x267 initial bound ⇒ 0 when nothing beats it).
+pub fn FUN_10e8_04b6<A: SndApi>(api: &mut A, list: Far, pt: u32) -> u16 {
+    if far_pack(list) == 0 {
+        api.fatal_1050_19ba(
+            dgroup(S_NO_LIST_OF_SPOTS_C),
+            dgroup(S_FINDNEARESTSPOT_1),
+            0,
+        );
+    }
+    let mut best = FUN_10e8_02ec(api, list, pt);
+    if far_pack(best) != 0 {
+        return api.ld16(best);
+    }
+    let mut min_d: i32 = 0x267;
+    let count = api.ld16(list) as i16;
+    let mut si: i16 = 0;
+    let mut ep = far_add(list, 2);
+    let scale = SPOT_PAIR_SCALE_2A8D as f64;
+    while si < count {
+        let p = far_unpack(api.ld32(ep));
+        let q = far_unpack(api.ld32(far_add(p, spot::RES)));
+        let src = Far {
+            off: api.ld16(q).wrapping_add(2),
+            seg: api.ld16(far_add(q, 2)),
+        };
+        let pair = api.pt_pair_buf();
+        api.copy_1000_480f(pair, src, 8);
+        let w0 = api.ld16(far_add(pair, 0)) as i16;
+        let w1 = api.ld16(far_add(pair, 2)) as i16;
+        let w2 = api.ld16(far_add(pair, 4)) as i16;
+        let w3 = api.ld16(far_add(pair, 6)) as i16;
+        let mid_x = avg_toward_zero(w1, w3);
+        let mid_y = avg_toward_zero(w0, w2);
+        let dx = (pt >> 16) as u16 as i16;
+        let dy = pt as u16 as i16;
+        let px = api.x87_binop_1000_0f43((dx.wrapping_sub(mid_x)) as i32 as f64, scale);
+        let py = api.x87_binop_1000_0f43((dy.wrapping_sub(mid_y)) as i32 as f64, scale);
+        let root = api.fsqrt_1000_10ce(px + py);
+        let d = api.ftol_1000_11dd(root) as i32;
+        if d < min_d {
+            min_d = d;
+            best = p;
+        }
+        si += 1;
+        ep = far_add(ep, 4);
+    }
+    api.ld16(best)
+}
+
+/// `sub ax,dx after cdq; sar ax,1` — (b-a)/2 toward zero, plus a.
+#[inline]
+fn avg_toward_zero(a: i16, b: i16) -> i16 {
+    let d = b.wrapping_sub(a);
+    let adj = if d >= 0 { d } else { d.wrapping_add(1) };
+    a.wrapping_add(adj >> 1)
+}
+
+// ── FUN_10e8_061e @ 10e8:061e (asm 30:0x061e-0x06aa) ──
+/// Find the entry whose record's id word equals `id`: fatal
+/// `No list of spots!`/`GetSpot.1` (arg = the low list word) on NIL,
+/// fatal `No spot with requested id`/`GetSpot.2` after a full sweep;
+/// returns the entry's stored far pointer.
+pub fn FUN_10e8_061e<A: SndApi>(api: &mut A, id: u16, list: Far) -> Far {
+    if far_pack(list) == 0 {
+        api.fatal_1050_19ba(dgroup(S_NO_LIST_OF_SPOTS_D), dgroup(S_GETSPOT_1), list.off);
+    }
+    let count = api.ld16(list) as i16;
+    let mut si: i16 = 0;
+    let mut ep = far_add(list, 2);
+    while si < count {
+        let p = far_unpack(api.ld32(ep));
+        if api.ld16(p) == id {
+            return p;
+        }
+        si += 1;
+        ep = far_add(ep, 4);
+    }
+    api.fatal_1050_19ba(dgroup(S_NO_SPOT_WITH_ID), dgroup(S_GETSPOT_2), id);
+    NIL
+}
+
+// ── FUN_10e8_06ab @ 10e8:06ab (asm 30:0x06ab-0x06d2) ──
+/// Entry at `idx`: the far stored at `list + idx*4 + 2` (raw 16-bit
+/// `shl ax,2` + `add bx` wraps), no bounds check.
+pub fn FUN_10e8_06ab<A: SndApi>(api: &mut A, idx: u16, list: Far) -> Far {
+    let at = Far {
+        off: list
+            .off
+            .wrapping_add((idx << 2) as u16)
+            .wrapping_add(2),
+        seg: list.seg,
+    };
+    far_unpack(api.ld32(at))
+}
+
+// ── FUN_10e8_06d3 @ 10e8:06d3 (asm 30:0x06d3-0x0714) ──
+/// ShallowDisposeSpotList: free the list (`FUN_1120_0833`, fixup
+/// 0x06eb) and, when the allocator error query (`FUN_1120_0284`,
+/// fixups 0x06f3/0x06fc — called twice, the second supplies the
+/// reported word) says so, fatal `Memory error!`/
+/// `ShallowDisposeSpotList.1`.
+pub fn FUN_10e8_06d3<A: SndApi>(api: &mut A, list: Far) {
+    api.free_1120_0833(list);
+    if api.memerr_1120_0284() != 0 {
+        let ax = api.memerr_1120_0284();
+        api.fatal_1050_19ba(
+            dgroup(S_MEMORY_ERROR_2AD1),
+            dgroup(S_SHALLOWDISPOSESPOTLIST_1),
+            ax,
+        );
+    }
+}
+
+// ── FUN_10e8_07d3 @ 10e8:07d3 (asm 30:0x07d3-0x0801) ──
+/// Spot state byte: resolve the id against the CURRENT `[0x631a]`
+/// list ([`FUN_10e8_061e`]) and return the record's `+0x14` byte.
+pub fn FUN_10e8_07d3<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) -> u8 {
+    let p = FUN_10e8_061e(api, id, st.spot_list);
+    api.ld8(far_add(p, spot::STATE))
+}
+
+// ── FUN_10e8_0802 @ 10e8:0802 (asm 30:0x0802-0x0864) ──
+/// Detach a spot's sub-resource: when the record's `+0xa` word is set
+/// (resolved via [`FUN_10e8_061e`] over `[0x631a]`), `free != 0` runs
+/// the `10f0:6111(word) → 10f0:6056(far)` release chain (fixups
+/// 0x0844/0x084e) before the word clears; `free == 0` only clears.
+pub fn FUN_10e8_0802<A: SndApi>(st: &mut Dg, api: &mut A, id: u16, free: u8) {
+    let p = FUN_10e8_061e(api, id, st.spot_list);
+    let sub = api.ld16(far_add(p, spot::ATTACHED));
+    if sub != 0 {
+        if free != 0 {
+            let r = api.detach_10f0_6111(sub);
+            api.dispose_10f0_6056(r);
+        }
+        api.st16(far_add(p, spot::ATTACHED), 0);
+    }
+}
+
+// ── FUN_10e8_0865 @ 10e8:0865 (asm 30:0x0865-0x0885) ──
+/// Detach wrapper keeping the sub-resource (free flag 0).
+pub fn FUN_10e8_0865<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    FUN_10e8_0802(st, api, id, 0);
+}
+
+// ── FUN_10e8_0886 @ 10e8:0886 (asm 30:0x0886-0x08a6) ──
+/// Detach wrapper freeing the sub-resource (free flag 1).
+pub fn FUN_10e8_0886<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    FUN_10e8_0802(st, api, id, 1);
+}
+
+// ── FUN_10e8_08a7 @ 10e8:08a7 (asm 30:0x08a7-0x0903) ──
+/// Dispose all spots: reload the scene's list ([`FUN_10e8_01d3`]),
+/// free every entry's sub-resource by its id word
+/// ([`FUN_10e8_0886`]), then shallow-dispose the list itself
+/// ([`FUN_10e8_06d3`]).
+pub fn FUN_10e8_08a7<A: SndApi>(st: &mut Dg, api: &mut A, id: u16) {
+    let list = FUN_10e8_01d3(st, api, id);
+    let count = api.ld16(list) as i16;
+    let mut si: i16 = 0;
+    while si < count {
+        let p = FUN_10e8_06ab(api, si as u16, list);
+        let idw = api.ld16(p);
+        FUN_10e8_0886(st, api, idw);
+        si += 1;
+    }
+    FUN_10e8_06d3(api, list);
+}
+
+// ── FUN_10e8_0904 @ 10e8:0904 (asm 30:0x0904-0x0941) ──
+/// Nearest-spot query against the CURRENT `[0x631a]` list: the two
+/// word args are parked into a dword (lo = second word, hi = first)
+/// and handed to [`FUN_10e8_04b6`; hi feeds the pair's mx delta, lo
+/// the my delta.
+pub fn FUN_10e8_0904<A: SndApi>(st: &mut Dg, api: &mut A, a: u16, b: u16) -> u16 {
+    let pt = ((a as u32) << 16) | b as u32;
+    FUN_10e8_04b6(api, st.spot_list, pt)
+}
+
+// ── FUN_10e8_0942 @ 10e8:0942 (asm 30:0x0942-0x0992) ──
+/// Copy a spot's 8-byte pair into the caller's buffer: resolve the id
+/// over `[0x631a]` ([`FUN_10e8_061e`]) and `FUN_1000_480f(dst,
+/// (*P->res)+2, 8)` (fixup 0x0988).
+pub fn FUN_10e8_0942<A: SndApi>(st: &mut Dg, api: &mut A, id: u16, dst: Far) {
+    let p = FUN_10e8_061e(api, id, st.spot_list);
+    let q = far_unpack(api.ld32(far_add(p, spot::RES)));
+    let src = Far {
+        off: api.ld16(q).wrapping_add(2),
+        seg: api.ld16(far_add(q, 2)),
+    };
+    api.copy_1000_480f(dst, src, 8);
+}
+
 // ── tests ──
 // Hand-computed fixtures over a recording [`SndApi`] with BTreeMap far
 // memory (win16shell_hh16.rs precedent): every assert pins an exact
@@ -2514,6 +3353,15 @@ mod tests {
         far: BTreeMap<(u16, u16), u8>,
         calls: Vec<String>,
         log: Vec<String>,
+        /// 1128:05bb stub controls: hit id and its return byte.
+        match_id: u32,
+        match_ret: u8,
+        /// Stub returns: 1a1e data size (0 ⇒ the 0x100 default the
+        /// landed fixtures rely on), waveOutWrite result, 1120:0284
+        /// allocator-error query.
+        snd_size: u32,
+        write_ret: u16,
+        memerr: u16,
     }
 
     impl Rec {
@@ -2597,7 +3445,8 @@ mod tests {
             self.note("free_1120_0ddd", show(p));
         }
         fn memerr_1120_0284(&mut self) -> u16 {
-            0
+            self.note("memerr_probe", String::new());
+            self.memerr
         }
 
         fn memset_1000_1410(&mut self, dst: Far, val: u16, len: u16) {
@@ -2686,7 +3535,7 @@ mod tests {
         }
         fn waveout_write(&mut self, h: u16, hdr: Far, size: u16) -> u16 {
             self.note("waveout_write", format!("{h} {} {size:#x}", show(hdr)));
-            0
+            self.write_ret
         }
         fn waveout_reset(&mut self, h: u16) {
             self.note("waveout_reset", format!("{h}"));
@@ -2736,7 +3585,11 @@ mod tests {
         }
         fn snd_size_10a0_1a1e(&mut self, snd: Far) -> u32 {
             self.note("snd_size_10a0_1a1e", format!("{snd:?}"));
-            0x100
+            if self.snd_size == 0 {
+                0x100
+            } else {
+                self.snd_size
+            }
         }
         fn stream_read_10a0_1c3d(&mut self, stream: Far, pos: u32, scratch: Far, len: u32) {
             self.note("stream_read_1c3d", format!("{} {pos} {} {len}", show(stream), show(scratch)));
@@ -2766,6 +3619,57 @@ mod tests {
             self.note("fixup_10c8_022d", format!("{} {flag} {w}", show(rec)));
         }
 
+        fn message_box_1028_0001(&mut self, hwnd: u16, text: Far, caption: Far, ty: u16) {
+            self.note(
+                "message_box_1028_0001",
+                format!("{hwnd} {} {} {ty}", show(text), show(caption)),
+            );
+        }
+        fn spot_match_1128_05bb(&mut self, id: u32, p: Far) -> u8 {
+            self.note("spot_match_1128_05bb", format!("{id:#x} {}", show(p)));
+            if id == self.match_id {
+                self.match_ret
+            } else {
+                0
+            }
+        }
+        fn sub_1130_0079(&mut self) {
+            self.note("sub_1130_0079", String::new());
+        }
+        fn detach_10f0_6111(&mut self, sub: u16) -> Far {
+            self.note("detach_10f0_6111", format!("{sub:#x}"));
+            f(0x6b_0000 | sub as u32)
+        }
+        fn dispose_10f0_6056(&mut self, p: Far) {
+            self.note("dispose_10f0_6056", show(p));
+        }
+        fn copy_1000_480f(&mut self, dst: Far, src: Far, cx: u16) {
+            self.note("copy_1000_480f", format!("{} {} {cx}", show(dst), show(src)));
+            // Real copy semantics so pair reads see the source bytes.
+            for i in 0..cx {
+                let v = self.ld8(far_add(src, i));
+                self.st8(far_add(dst, i), v);
+            }
+        }
+        fn x87_binop_1000_0f43(&mut self, a: f64, b: f64) -> f64 {
+            self.note("x87_binop_1000_0f43", format!("{a} {b}"));
+            a * b
+        }
+        fn fsqrt_1000_10ce(&mut self, v: f64) -> f64 {
+            self.note("fsqrt_1000_10ce", format!("{v}"));
+            v.sqrt()
+        }
+        fn ftol_1000_11dd(&mut self, v: f64) -> u32 {
+            self.note("ftol_1000_11dd", format!("{v}"));
+            // RC=11 (chop) per `or byte [bp-1],0xc`; NaN → the x87
+            // integer indefinite 0x80000000.
+            if v.is_nan() {
+                0x8000_0000
+            } else {
+                v.trunc() as i32 as u32
+            }
+        }
+
         fn pump_msg(&mut self) -> Far {
             f(0x99_0000)
         }
@@ -2774,6 +3678,9 @@ mod tests {
         }
         fn pos_buf(&mut self) -> Far {
             f(0x99_2000)
+        }
+        fn pt_pair_buf(&mut self) -> Far {
+            f(0x99_3000)
         }
     }
 
@@ -3249,5 +4156,587 @@ fn mask_sweep_0107_frees_only_unloaded_and_clears() {
         == 1); // only id 0x23 went through 039d
 }
 
+// ════════ wave-34 unemitted-band fixtures ════════
+
+#[test]
+fn kill_mask_mark_free_0092_set_clear_and_sweep() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    // free=0 sets bit (id&0xf) of word id>>4 (asm 0x00aa-0x00c9).
+    FUN_10e0_0092(&mut st, &mut api, 0x23, 0);
+    assert_eq!(st.kill_mask[2], 1 << 3);
+    // Negative id ignored (asm 0x00a8 signed `jl` — 0x8007 is negative
+    // as i16, and the guard keeps every reachable word index ≤ 0x7ff).
+    FUN_10e0_0092(&mut st, &mut api, 0x8007, 0);
+    FUN_10e0_0092(&mut st, &mut api, 0x24, 1);
+    assert_eq!(st.kill_mask[2], 1 << 3); // untouched by both no-ops
+    assert!(api.calls.is_empty());
+    // free=1 on a set bit: 17f4's loaded probe touches only memory
+    // (no calls), then 0053 fetches and releases (asm 0x00e9-0x00ff).
+    FUN_10e0_0092(&mut st, &mut api, 0x23, 1);
+    assert_eq!(st.kill_mask[2], 0);
+    assert_eq!(
+        api.calls,
+        vec![
+            "set_prot_10c0_1473",
+            "find_res_1018_14d8",
+            "set_prot_10c0_1473",
+            "release_10c0_1450",
+        ]
+    );
 }
 
+#[test]
+fn page_claimer_0189_allocates_links_and_exhausts() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    let page = FUN_10e0_0189(&mut st, &mut api, 0x20);
+    // First claim allocates the 0xfac page (alloc_a8_0689, fixup
+    // 0x01ab; Rec's counter yields 0x40_4000), stamps +8/+0xa, and
+    // returns slot 0 = page+0xc.
+    assert_eq!(api.log[0], "alloc_a8_0689 0xfac");
+    assert_eq!(page, far_add(f(0x40_4000), 0xc));
+    assert_eq!(api.ld16(f(0x40_4008)), 0x63); // free count after 1 claim
+    assert_eq!(api.ld16(f(0x40_400a)), 0x967); // marker
+    assert_eq!(api.ld16(far_add(page, 0x24)), 1);
+    assert_eq!(api.ld32(far_add(page, 0x20)), far_pack(f(0x40_4000)));
+    // The 0x20 caller bytes were memset (fixup 0x0234) after the
+    // flag stamp; +0x20/+0x24 survive outside the clear range.
+    assert!(api.calls.iter().any(|c| c == "memset_1000_1410"));
+    // Second claim takes the next 0x28 slot.
+    let p2 = FUN_10e0_0189(&mut st, &mut api, 0x20);
+    assert_eq!(p2, far_add(f(0x40_4000), 0xc + 0x28));
+    assert_eq!(api.ld16(f(0x40_4008)), 0x62);
+    // Exhaust the page → a second page links in and the claim
+    // restarts there (asm 0x0294-0x02b2's +4/+0 links).
+    for _ in 0..0x62 {
+        FUN_10e0_0189(&mut st, &mut api, 0x20);
+    }
+    assert_eq!(api.ld16(f(0x40_4008)), 0);
+    let page_b = FUN_10e0_0189(&mut st, &mut api, 0x20);
+    assert_eq!(api.log.iter().filter(|l| l.contains("alloc_a8_0689")).count(), 2);
+    assert_eq!(far_unpack(api.ld32(f(0x40_4004))), f(0x40_8000)); // old.next = new
+    assert_eq!(far_unpack(api.ld32(f(0x40_8000))), f(0x40_4000)); // new.prev = old
+    assert_eq!(page_b, far_add(f(0x40_8000), 0xc));
+    assert_eq!(st.pending, f(0x40_8000));
+}
+
+#[test]
+fn page_flush_0311_unprepares_claimed_then_frees_chain() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    let _s0 = FUN_10e0_0189(&mut st, &mut api, 0x20);
+    let _s1 = FUN_10e0_0189(&mut st, &mut api, 0x20);
+    FUN_10e0_0311(&mut st, &mut api);
+    // Both claimed slots went through 02bd → waveout_unprepare each.
+    assert_eq!(api.calls.iter().filter(|c| **c == "waveout_unprepare").count(), 2);
+    // Page marker cleared, page freed, chain empty (asm 0x036f-0x0389).
+    assert_eq!(api.calls.iter().filter(|c| **c == "free_1120_0833").count(), 1);
+    assert_eq!(far_pack(st.pending), 0);
+}
+
+#[test]
+fn size_gated_refind_0416() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    // 0x100 ≤ 0x20000 → the discarded 039d re-find fires (asm 0x0456).
+    FUN_10e0_0416(&mut st, &mut api, 7);
+    assert_eq!(api.calls, vec![
+        "set_prot_10c0_1473", "find_res_1018_14d8", "set_prot_10c0_1473",
+        "snd_size_10a0_1a1e", "find_res_1018_14d8",
+    ]);
+    // Over the limit → no re-find (asm 0x044e jg).
+    let mut api2 = Rec::default();
+    api2.snd_size = 0x20001;
+    FUN_10e0_0416(&mut st, &mut api2, 7);
+    assert_eq!(api2.calls.iter().filter(|c| **c == "find_res_1018_14d8").count(), 1);
+}
+
+#[test]
+fn trampolines_0576_0599() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    // 0576 re-pushes and calls FUN_10c0_1450 directly (fixup 0x058e).
+    FUN_10e0_0576(&mut api, f(0x50_0000));
+    assert_eq!(api.log[0], "release_10c0_1450 Far { off: 0x0000, seg: 0x0050 }");
+    // 0599 fetches, then trampoline-releases only when found.
+    api.calls.clear();
+    FUN_10e0_0599(&mut st, &mut api, 7);
+    assert_eq!(api.calls, vec![
+        "set_prot_10c0_1473", "find_res_1018_14d8", "set_prot_10c0_1473",
+        "release_10c0_1450",
+    ]);
+}
+
+#[test]
+fn occupied_query_0d2f_and_free_channel_1215_silent_gates() {
+    let mut st = Dg::default();
+    st.set_chan_head(2, f(0x70_0000));
+    assert_eq!(FUN_10e0_0d2f(&st, 2), 1);
+    assert_eq!(FUN_10e0_0d2f(&st, 3), 0);
+    st.silent = 1;
+    assert_eq!(FUN_10e0_0d2f(&st, 3), 1); // short-circuit (asm 0x0d40)
+    // 1215 mirrors the gate onto 11db.
+    assert_eq!(FUN_10e0_1215(&st), 0);
+    st.silent = 0;
+    assert_eq!(FUN_10e0_1215(&st), 1); // 11db: chan 1's list is empty
+    // err_line getter (asm 0x0a6f).
+    st.err_line = 0x3f5;
+    assert_eq!(FUN_10e0_0a5e(&st), 0x3f5);
+}
+
+#[test]
+fn abort_0e17_clears_tables_buffers_and_stops_device() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.cur_buf = f(0x40_0000);
+    st.mix_buf = f(0x71_0000);
+    st.img_playing = 0;
+    st.h_wave = 0x1234; // open device → 0814's reset/close fire
+    FUN_10e0_0e17(&mut st, &mut api);
+    assert_eq!(api.calls[0], "sub_1130_0079"); // fixup 0x0e2a → 1130:0079
+    assert_eq!(st.img_playing, 1);
+    assert_eq!(far_pack(st.mix_buf), 0); // dword [0x7584] cleared
+    // Six 0x4000 buffer zeros through the [0x772c] pairs (asm 0x0e5f).
+    let zeros = api
+        .log
+        .iter()
+        .filter(|l| l.starts_with("memset_1000_1410") && l.ends_with("0x4000"))
+        .count();
+    assert_eq!(zeros, 6);
+    // Pump then waveOut shutdown (asm 0x0e80/0x0e84).
+    let pump = api.calls.iter().position(|c| c == "peek_message").unwrap();
+    let close = api.calls.iter().position(|c| c == "waveout_close").unwrap();
+    assert!(pump < close);
+}
+
+#[test]
+fn wave_error_1192_formats_and_boxes() {
+    let mut api = Rec::default();
+    FUN_10e0_1192(&mut api, 0, 0x1234);
+    assert!(api.calls.is_empty()); // zero line word reports nothing
+    FUN_10e0_1192(&mut api, 0x3f5, -2i16 as u16);
+    assert_eq!(api.log, vec![
+        "wsprintf Far { off: 0x1000, seg: 0x0099 } 0x24ba 1013 65534",
+        "message_box_1028_0001 0 Far { off: 0x1000, seg: 0x0099 } Far { off: 0x24cc, seg: 0x1150 } 0",
+    ]);
+}
+
+#[test]
+fn volume_setter_262c_solo_guard() {
+    let mut st = Dg::default();
+    FUN_10e0_262c(&mut st, 0, 100);
+    FUN_10e0_262c(&mut st, 5, 100);
+    assert!(st.chan_vol.iter().all(|&v| v == 0)); // out of range: no store
+    FUN_10e0_262c(&mut st, 2, 0); // non-positive always stores
+    assert_eq!(st.chan_vol[2], 0);
+    FUN_10e0_262c(&mut st, 3, 0x30);
+    assert_eq!(st.chan_vol[3], 0x30); // others idle → allowed
+    st.chan_vol[1] = 5;
+    st.chan_vol[2] = 6;
+    st.chan_vol[4] = 7;
+    FUN_10e0_262c(&mut st, 3, 0x99);
+    assert_eq!(st.chan_vol[3], 0x30); // all others live → skipped
+    st.chan_vol[4] = 0;
+    FUN_10e0_262c(&mut st, 3, 0x99);
+    assert_eq!(st.chan_vol[3], 0x99); // an idle channel exists again
+}
+
+#[test]
+fn volume_query_270a_matches_and_drains() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.chan_vol[1] = 0x30;
+    st.chan_head[1] = f(0x70_0000); // records remain → 2692 answers 1
+    assert_eq!(FUN_10e0_270a(&mut st, &mut api, 0x30), 1);
+    assert_eq!(FUN_10e0_270a(&mut st, &mut api, 0x31), 0);
+    assert_eq!(FUN_10e0_270a(&mut st, &mut api, 0), 0); // word 0 → head 0
+    assert_eq!(FUN_10e0_270a(&mut st, &mut api, -2i16 as u16), 0); // wrap window
+}
+
+#[test]
+fn stub_276c_is_empty() {
+    FUN_10e0_276c();
+}
+
+#[test]
+fn shutdown_2890_latches_silent_and_zeroes_clock() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.m_target = 0x555;
+    st.m_adjust = 0x666;
+    st.snd_blocks = 9;
+    st.cb_claimed = 4;
+    let ax = FUN_10e0_2890(&mut st, &mut api);
+    assert_eq!(ax, 0);
+    assert_eq!(st.silent, 1);
+    assert_eq!((st.snd_blocks, st.cb_claimed), (0, 0));
+    assert_eq!((st.m_start, st.m_pos, st.m_sys, st.m_armed), (0, 0, 0, 0));
+    // 0x8842/0x8846 untouched (asm writes only 0x8834/36/3a/3e).
+    assert_eq!((st.m_target, st.m_adjust), (0x555, 0x666));
+    // The abort ran first (1130:0079 at asm 0x0e29 via 0e17).
+    assert_eq!(api.calls[0], "sub_1130_0079");
+}
+
+#[test]
+fn quiet_shutdown_28f5_resets_flushes_closes() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.h_wave = 0x1234;
+    st.wave_open = 1;
+    st.playing = 1;
+    st.silent = 1;
+    st.m_armed = 1;
+    FUN_10e0_28f5(&mut st, &mut api);
+    assert_eq!(
+        api.calls,
+        vec!["waveout_reset", "waveout_close", "peek_message"]
+    ); // reset → 0311 flush (no pages) → close → pump
+    assert_eq!((st.h_wave, st.wave_open, st.playing, st.silent, st.m_armed), (0, 0, 0, 0, 0));
+    // No device → no multimedia calls, still pumps (loud mode adds the
+    // 0a76 qwavePlaying trace) and clears.
+    let mut st2 = Dg::default();
+    let mut api2 = Rec::default();
+    FUN_10e0_28f5(&mut st2, &mut api2);
+    assert_eq!(api2.calls, vec!["trace_0000_2", "peek_message"]);
+    assert_eq!(st2.silent, 0);
+}
+
+#[test]
+fn queue_pcm_2970_happy_path_and_write_failure() {
+    // Case A: device closed → 237f opens it at the 0x56ee rate (asm
+    // 0x29be); h_wave stays 0 in the host stub so the position stamps 0.
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.silent = 1;
+    FUN_10e0_2970(&mut st, &mut api, 0x86_0000, 0x8000, 0x10);
+    assert_eq!(st.wave_open, 1); // 237f armed it
+    let slot = far_add(f(0x40_4000), 0xc); // Rec's counter: page 0 at 0x40_4000
+    assert_eq!(api.ld32(slot), far_pack(Far { off: 0x0010, seg: 0x0086 }));
+    assert_eq!(api.ld32(far_add(slot, 4)), 0x8000);
+    assert_eq!(api.ld32(far_add(slot, 0xc)), 0x86_0000); // ORIGINAL data ptr
+    assert_eq!(api.ld32(far_add(slot, 0x10)), 0);
+    assert_eq!(st.m_armed, 1);
+    assert_eq!(st.m_pos, 0); // 2781(0) → 0
+    assert_eq!(st.m_sys, 5000);
+    assert_eq!(st.cb_claimed, 1);
+    assert!(api.calls.iter().any(|c| c == "waveout_prepare"));
+    assert!(api.calls.iter().any(|c| c == "waveout_write"));
+    assert_eq!(st.snd_blocks, 1);
+    assert_eq!(st.err_line, 0);
+    // Case B: device already open → no 237f, stamps flow through
+    // 2781/timeGetTime (asm 0x2a55-0x2a70).
+    let mut st_b = Dg::default();
+    let mut api_b = Rec::default();
+    st_b.silent = 1;
+    st_b.wave_open = 1;
+    st_b.h_wave = 0x1234;
+    FUN_10e0_2970(&mut st_b, &mut api_b, 0x86_0000, 0x8000, 0x10);
+    assert!(!api_b.calls.iter().any(|c| c == "alloc_4598")); // no 237f probe
+    assert_eq!(st_b.m_pos, 0x800); // Rec getpos seeds 0x1000, halved
+    assert_eq!(st_b.m_sys, 5000);
+    // Silent mode off → immediate return (asm 0x299d).
+    let mut st2 = Dg::default();
+    let mut api2 = Rec::default();
+    FUN_10e0_2970(&mut st2, &mut api2, 0x86_0000, 0x8000, 0x10);
+    assert!(api2.calls.is_empty());
+    // Write failure: 02bd + shutdown + [0x7590] clear + line 0x3f5
+    // (asm 0x2a9e-0x2abb). h_wave set so 0814's reset/close fire.
+    let mut st3 = Dg::default();
+    let mut api3 = Rec {
+        write_ret: 0x11,
+        ..Rec::default()
+    };
+    st3.silent = 1;
+    st3.h_wave = 0x1234;
+    FUN_10e0_2970(&mut st3, &mut api3, 0x86_0000, 0x8000, 0x10);
+    assert_eq!(st3.pad_7590, 0);
+    assert_eq!(st3.err_line, 0x3f5);
+    assert_eq!(st3.snd_blocks, 0);
+    assert_eq!(st3.cb_claimed, 0); // 02bd unclaimed the slot
+    assert!(api3.calls.iter().any(|c| c == "waveout_reset")); // 0814 ran
+    assert!(api3.calls.iter().any(|c| c == "waveout_close"));
+}
+
+#[test]
+fn stop_by_volume_2ae5_sweeps_and_direct() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.chan_vol[2] = 0xfff0; // negative word → the sweep path
+    st.chan_vol[4] = 0xfff0;
+    FUN_10e0_2ae5(&mut st, &mut api, 0xfff0);
+    // Only channels 2 and 4 were stopped (05d6 word + 0db1 dword per
+    // match, asm 0x2b1a-0x2b37). Empty rotation/slot tables make 05d6
+    // silent; 0db1 traces the stop then 19aa's tail trace fires.
+    assert_eq!(
+        api.log,
+        vec![
+            "trace_0015_d 2 0 0x22b4 16",
+            "trace_0000_1 0x2553",
+            "trace_0015_d 4 0 0x22b4 16",
+            "trace_0000_1 0x2553",
+        ]
+    );
+    api.log.clear();
+    FUN_10e0_2ae5(&mut st, &mut api, 3); // direct path (movsx dword)
+    assert_eq!(api.log[0], "trace_0015_d 3 0 0x22b4 16");
+    api.log.clear();
+    FUN_10e0_2ae5(&mut st, &mut api, 5); // outside 1..4: nothing
+    assert!(api.log.is_empty());
+}
+
+#[test]
+fn get_spot_list_01d3_reloads_from_current() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    st.f74 = 0xbeef;
+    // Old list with two preloaded spots (id 0x11 twice-resolvable and
+    // 0x12) via FUN_10e8_0000 + direct entry stores.
+    let old = FUN_10e8_0000(&mut api, 2);
+    let pa = f(0x70_0000);
+    let pb = f(0x70_1000);
+    api.seed16(pa, 0x11);
+    api.seed16(pb, 0x12);
+    api.st32(far_add(old, 2), far_pack(pa));
+    api.st32(far_add(old, 6), far_pack(pb));
+    st.spot_list = old;
+    // sps container: [r] → data {count byte, id words}, [r+2] → seg.
+    let data = f(0x52_1000);
+    api.seed32(f(0x51_0000), far_pack(data));
+    api.st8(data, 2);
+    api.seed16(far_add(data, 2), 0x11);
+    api.seed16(far_add(data, 4), 0x99); // not preloaded → fatal + NIL entry
+    api.seed16(f(0x51_0002), data.seg);
+    let setup = api.log.len();
+    let list = FUN_10e8_01d3(&mut st, &mut api, 9);
+    assert_eq!(api.log[setup], "update_10a0_1745 48879");
+    assert_eq!(api.ld16(list), 2);
+    let e0 = far_unpack(api.ld32(far_add(list, 2)));
+    let e1 = far_unpack(api.ld32(far_add(list, 6)));
+    assert_eq!(e0, pa); // shared record (reload/attach, no copy)
+    assert_eq!(e1, NIL);
+    assert!(api.log.iter().any(|l| l == "fatal_1050_19ba 0x2a04 0x2a21 153"));
+    // Container released, global untouched (asm 0x02d5 release).
+    assert_eq!(api.calls.iter().filter(|c| **c == "release_10c0_1450").count(), 1);
+    assert_eq!(st.spot_list, old);
+}
+
+#[test]
+fn find_spot_02ec_decrements_id_each_attempt() {
+    let mut api = Rec::default();
+    let list = FUN_10e8_0000(&mut api, 1);
+    let p = f(0x70_0000);
+    let sub = f(0x72_0000);
+    api.seed16(p, 0x11);
+    api.seed32(far_add(p, spot::RES), far_pack(sub));
+    api.st32(far_add(list, 2), far_pack(p));
+    api.match_id = 0x30;
+    api.match_ret = 1;
+    // First sweep already uses id-1 (asm 0x035d dec before the walk).
+    assert_eq!(FUN_10e8_02ec(&mut api, list, 0x31), p);
+    assert!(api
+        .log
+        .iter()
+        .any(|l| l == "spot_match_1128_05bb 0x30 Far { off: 0x0000, seg: 0x0072 }"));
+    // Nothing matches → ids id-1..id-5, then NIL (asm 0x03b2 di<5).
+    api.log.clear();
+    api.match_id = 0xffff_ffff;
+    assert_eq!(FUN_10e8_02ec(&mut api, list, 0x31), NIL);
+    let seen: Vec<u32> = api
+        .log
+        .iter()
+        .filter(|l| l.starts_with("spot_match_1128_05bb"))
+        .filter_map(|l| l.split(' ').nth(1))
+        .filter_map(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+        .collect();
+    assert_eq!(seen, vec![0x30, 0x2f, 0x2e, 0x2d, 0x2c]);
+    // NIL list → the fatal fires and the sweep no-ops.
+    api.log.clear();
+    assert_eq!(FUN_10e8_02ec(&mut api, NIL, 5), NIL);
+    assert_eq!(api.log[0], "fatal_1050_19ba 0x2a2f 0x2a41 0");
+}
+
+#[test]
+fn find_spot_03c4_skips_inactive_entries() {
+    let mut api = Rec::default();
+    let list = FUN_10e8_0000(&mut api, 1);
+    let p = f(0x70_0000);
+    api.seed16(p, 7);
+    api.seed32(far_add(p, spot::RES), far_pack(f(0x72_0000)));
+    api.st32(far_add(list, 2), far_pack(p));
+    api.match_id = 6;
+    api.match_ret = 1;
+    api.seed16(far_add(p, spot::ACTIVE), 0);
+    assert_eq!(FUN_10e8_03c4(&mut api, list, 7), NIL); // skipped pre-match
+    assert!(api.log.iter().all(|l| !l.starts_with("spot_match")));
+    api.seed16(far_add(p, spot::ACTIVE), 1);
+    assert_eq!(FUN_10e8_03c4(&mut api, list, 7), p); // id-1 hit
+}
+
+#[test]
+fn nearest_spot_04b6_distance_law() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    // Two entries: pa near the query point, pb far.
+    let list = FUN_10e8_0000(&mut api, 2);
+    let pa = f(0x70_0000);
+    let pb = f(0x70_1000);
+    api.seed16(pa, 0x21);
+    api.seed16(pb, 0x22);
+    // Pair layout: {w0, w1, w2, w3}; mx = avg(w1,w3), my = avg(w0,w2).
+    // The copy source is the far {off: [q]+2, seg: [q+2]} — pa's pair
+    // lands at 72:0x12, pb's at 72:0x1022 (never overlapping the q
+    // words themselves).
+    for (rec, qbase, x1, x2, y1, y2) in [
+        (pa, 0u32, 0i16, 0i16, -20i16, 20i16),
+        (pb, 0x1000, 0, 0, -120, 120),
+    ] {
+        let q = f(0x72_0000 + qbase);
+        api.seed32(far_add(rec, spot::RES), far_pack(q));
+        api.seed16(q, 0x10); // [q] → src off = 0x12
+        api.seed16(far_add(q, 2), 0x72); // [q+2] → src seg
+        let src = Far {
+            off: 0x12 + qbase as u16,
+            seg: 0x72,
+        };
+        for (i, v) in [x1, y1, x2, y2].iter().enumerate() {
+            api.seed16(far_add(src, (i as u16) * 2), *v as u16);
+        }
+        api.st32(
+            far_add(list, 2 + if rec == pa { 0 } else { 4 }),
+            far_pack(rec),
+        );
+    }
+    st.spot_list = list;
+    // Query (6,10): pa d = trunc(sqrt(6²·2 + 10²·2)) = trunc(9.38…) = 9;
+    // pb d is larger — the `jge` keeps pa (asm 0x05e8).
+    assert_eq!(FUN_10e8_0904(&mut st, &mut api, 6, 10), 0x21);
+    let binops = api
+        .log
+        .iter()
+        .filter(|l| l.starts_with("x87_binop_1000_0f43"))
+        .count();
+    assert_eq!(binops, 4); // 2 per swept entry
+    assert!(api.log.iter().any(|l| l.starts_with("fsqrt_1000_10ce")));
+    assert!(api.log.iter().any(|l| l.starts_with("ftol_1000_11dd")));
+    // 02ec's exact hit short-circuits to [best] with no x87 (asm 0x04fe).
+    let mut api2 = Rec::default();
+    let list2 = FUN_10e8_0000(&mut api2, 1);
+    let p2 = f(0x70_2000);
+    api2.seed16(p2, 0x33);
+    api2.seed32(far_add(p2, spot::RES), far_pack(f(0x72_2000)));
+    api2.st32(far_add(list2, 2), far_pack(p2));
+    // pt = 9<<16|9; 02ec's first sweep probes pt-1 (asm 0x035d) —
+    // match the FULL dword the stub compares.
+    api2.match_id = (9 << 16) | 8;
+    api2.match_ret = 1;
+    let mut st2 = Dg::default();
+    st2.spot_list = list2;
+    assert_eq!(FUN_10e8_0904(&mut st2, &mut api2, 9, 9), 0x33);
+    assert!(!api2.log.iter().any(|l| l.starts_with("x87_binop")));
+}
+
+#[test]
+fn spot_accessors_061e_06ab_07d3_0942() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    let list = FUN_10e8_0000(&mut api, 2);
+    let pa = f(0x70_0000);
+    let pb = f(0x70_1000);
+    api.seed16(pa, 0x41);
+    api.seed16(pb, 0x42);
+    api.st32(far_add(list, 2), far_pack(pa));
+    api.st32(far_add(list, 6), far_pack(pb));
+    st.spot_list = list;
+    // 061e hit / miss-fatal (asm 0x068d-0x0696).
+    assert_eq!(FUN_10e8_061e(&mut api, 0x42, list), pb);
+    assert_eq!(FUN_10e8_061e(&mut api, 0x43, list), NIL);
+    assert!(api.log.iter().any(|l| l == "fatal_1050_19ba 0x2aad 0x2ac7 67"));
+    // 06ab: raw index (asm 0x06bc-0x06cf).
+    assert_eq!(FUN_10e8_06ab(&mut api, 1, list), pb);
+    // 07d3: state byte at +0x14 over the global list.
+    api.st8(far_add(pb, spot::STATE), 0x5a);
+    assert_eq!(FUN_10e8_07d3(&mut st, &mut api, 0x42), 0x5a);
+    // 0942: copies 8 bytes from the far {[q]+2, [q+2]} into dst.
+    let q = f(0x72_0000);
+    api.seed32(far_add(pb, spot::RES), far_pack(q));
+    api.seed16(q, 0x10); // [q] → src off = 0x12
+    api.seed16(far_add(q, 2), 0x72); // [q+2] → src seg
+    let src = Far { off: 0x12, seg: 0x72 };
+    for i in 0..4u16 {
+        api.seed16(far_add(src, i * 2), 0x100 + i);
+    }
+    let dst = f(0x73_0000);
+    FUN_10e8_0942(&mut st, &mut api, 0x42, dst);
+    assert_eq!(api.log.last().unwrap(), "copy_1000_480f Far { off: 0x0000, seg: 0x0073 } Far { off: 0x0012, seg: 0x0072 } 8");
+    assert_eq!(api.ld16(dst), 0x100);
+    assert_eq!(api.ld16(far_add(dst, 6)), 0x103);
+}
+
+#[test]
+fn detach_wrappers_0802_0865_0886() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    let list = FUN_10e8_0000(&mut api, 1);
+    let p = f(0x70_0000);
+    api.seed16(p, 0x50);
+    api.st32(far_add(list, 2), far_pack(p));
+    st.spot_list = list;
+    // Nothing attached → no-op either flag (asm 0x082f je).
+    FUN_10e8_0886(&mut st, &mut api, 0x50);
+    assert!(api.calls.iter().all(|c| c != "detach_10f0_6111"));
+    // Attached, free=0 (0865): the word clears without the chain.
+    api.seed16(far_add(p, spot::ATTACHED), 0x77);
+    FUN_10e8_0865(&mut st, &mut api, 0x50);
+    assert!(api.calls.iter().all(|c| c != "detach_10f0_6111"));
+    assert_eq!(api.ld16(far_add(p, spot::ATTACHED)), 0);
+    // Attached, free=1 (0886): 6111 → 6056 then clear (fixups 0x0844/0x084e).
+    api.seed16(far_add(p, spot::ATTACHED), 0x88);
+    FUN_10e8_0886(&mut st, &mut api, 0x50);
+    assert_eq!(
+        api.log.last().unwrap(),
+        "dispose_10f0_6056 Far { off: 0x0088, seg: 0x006b }"
+    );
+    assert_eq!(api.ld16(far_add(p, spot::ATTACHED)), 0);
+}
+
+#[test]
+fn dispose_all_spots_08a7() {
+    let mut st = Dg::default();
+    let mut api = Rec::default();
+    // Old list holds two spots; the reload re-points both.
+    let old = FUN_10e8_0000(&mut api, 2);
+    let pa = f(0x70_0000);
+    let pb = f(0x70_1000);
+    api.seed16(pa, 0x61);
+    api.seed16(pb, 0x62);
+    api.st32(far_add(old, 2), far_pack(pa));
+    api.st32(far_add(old, 6), far_pack(pb));
+    st.spot_list = old;
+    let data = f(0x52_1000);
+    api.seed32(f(0x51_0000), far_pack(data));
+    api.st8(data, 2);
+    api.seed16(far_add(data, 2), 0x61);
+    api.seed16(far_add(data, 4), 0x62);
+    api.seed16(f(0x51_0002), data.seg);
+    FUN_10e8_08a7(&mut st, &mut api, 9);
+    // Both ids detached with the FREE flag (0886), then the reloaded
+    // list itself shallow-disposed (asm 0x08f6 call 06d3).
+    assert_eq!(api.calls.iter().filter(|c| **c == "detach_10f0_6111").count(), 0); // nothing attached
+    assert_eq!(api.calls.iter().filter(|c| **c == "free_1120_0833").count(), 1);
+}
+
+#[test]
+fn shallow_dispose_06d3_memerr_fatal() {
+    let mut api = Rec::default();
+    FUN_10e8_06d3(&mut api, f(0x74_0000));
+    assert_eq!(api.calls, vec!["free_1120_0833", "memerr_probe"]);
+    // memerr → the second query feeds the reported word (asm 0x06fb).
+    let mut api2 = Rec::default();
+    api2.memerr = 3;
+    FUN_10e8_06d3(&mut api2, f(0x74_0000));
+    assert_eq!(api2.log.last().unwrap(), "fatal_1050_19ba 0x2ad1 0x2adf 3");
+}
+
+
+}
