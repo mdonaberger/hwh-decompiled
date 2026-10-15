@@ -1278,23 +1278,33 @@ impl<'a> Player<'a> {
             // 20160-72 at head_top+30: 20166 matches the golden's open
             // almond + lid state; smile 20190 masked-MAE 5.19). The piece
             // TLs are INDEPENDENT of the base record's anchor law (the
-            // body-4 precedent). The eyes render while on stage — the
-            // EXPR state law that selects among the 13-shape decades
-            // (S2: MAIN16 1080:0x3ee state 3, phase piece = field*10 +
-            // {1008,2008,3008}, member-name resolution via api 307 =
-            // 1100:0xb11) is the documented follow-up; 20166 is the
-            // golden's rest state. The mouth: the speech-sync viseme
-            // (20180+v) while speaking, the smile at rest.
+            // body-4 precedent). MIRRORING: the v110 own-speak window
+            // flips the actor; the face offsets mirror within the base
+            // sprite's width (the decades' mirrored twins are empty in
+            // the RF — the engine reuses the same cels at mirrored
+            // positions). The EXPR state law that selects among the
+            // 13-shape decades (S2: MAIN16 1080:0x3ee state 3, phase
+            // piece = field*10 + {1008,2008,3008}, member-name
+            // resolution via api 307 = 1100:0xb11) is the documented
+            // follow-up; 20166 is the golden's rest state.
             if body == 20 {
                 let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
+                let bw = spr.width.max(1) as i32;
+                const EYE: (i32, i32) = (24, 30);   // 20166, 21x8
+                const MOUTH: (i32, i32) = (35, 47); // smile 20190 / visemes, 10x7
+                let (exo, mxo) = if mirrored {
+                    (bw - EYE.0 - 21, bw - MOUTH.0 - 10)
+                } else {
+                    (EYE.0, MOUTH.0)
+                };
                 let mut face: Vec<(i16, i32, i32)> =
-                    vec![(20166, base_tl.0 + 24, base_tl.1 + 30)];
+                    vec![(20166, base_tl.0 + exo, base_tl.1 + EYE.1)];
                 match (speaking, mouth) {
                     (true, Some(vis)) => {
                         let v = (vis % 15) as i16;
-                        face.push((20180 + v, base_tl.0 + 35, base_tl.1 + 47));
+                        face.push((20180 + v, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
                     }
-                    _ => face.push((20190, base_tl.0 + 35, base_tl.1 + 47)),
+                    _ => face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1)),
                 }
                 for (pid, fx, fy) in face {
                     if let Some(pdata) = self.lib.resource(b"Im08", pid) {
@@ -1304,6 +1314,25 @@ impl<'a> Player<'a> {
                                 (fx + p.anchor_x as i32, fy + p.anchor_y as i32),
                                 p.width.max(1),
                                 p.height.max(1),
+                                SCENE_CLIP,
+                            );
+                        }
+                    }
+                }
+            } else if speaking {
+                // Every other body: the viseme decade
+                // {body}{mood*100}{80+v} at the cel's own box (S2: the
+                // dispatcher re-applies the cel's own rect — MAIN16
+                // computes none). The mirrored twins are empty in the RF,
+                // so a mirrored actor keeps the nominal decade.
+                if let Some(vis) = mouth {
+                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, false) {
+                        if let Some(mp) = hwh_assets::im08::decode(self.lib.resource(b"Im08", mid).expect("checked")) {
+                            self.layers.actor.buffer.blit_masked(
+                                &mp,
+                                (ax + mp.anchor_x as i32, ay + mp.anchor_y as i32),
+                                mp.width.max(1),
+                                mp.height.max(1),
                                 SCENE_CLIP,
                             );
                         }
