@@ -27,7 +27,9 @@ use hwh_logic::state_ops::StateOpKind;
 use hwh_host::anim::ThingVm;
 use hwh_logic::walk::{OpList, WalkJob};
 use hwh_logic::tokens::SceneToken;
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 
 /// Capture frame where golden tick 0 sits: `p0(396).jpg` ↔ tick 0 (the
 /// frozen goldendiff `--start 396`; `g = round(s·30) − 396`, validated by
@@ -174,6 +176,24 @@ fn main() {
             Some(engine) => Box::new(engine),
             None => Box::new(hwh_host::espeak::NullSynth),
         };
+    // --sidecar (wave 36): route speech through the SVTTS sidecar process
+    // (the SVTTS.dll stand-in, MacinTalk-lineage synthesis) and enable the
+    // blocking-pacing law — sounds and speech holds freeze the player. The
+    // frozen gate procedure never passes the flag and stays byte-exact.
+    if args.iter().any(|a| a == "--sidecar") {
+        match SidecarSynth::spawn() {
+            Ok(s) => {
+                synth = Box::new(s);
+                PACING_ON.store(true, std::sync::atomic::Ordering::Relaxed);
+                println!("sidecar: SVTTS speech engine up (MacinTalk lineage)");
+            }
+            Err(e) => {
+                // Contract §2: an engine the caller SELECTED must not
+                // silently degrade — build the binary and retry.
+                panic!("--sidecar selected but the engine failed: {e}")
+            }
+        }
+    }
     if let Some(fp) = &font_path {
         match hwh_host::text::FontAtlas::load(fp) {
             Ok(a) => {
@@ -431,13 +451,24 @@ fn main() {
                 tts.start_speech(&normalized, vt, &mut tts_sink);
                 // Audio gate (run 20261011-1045 §6): real PCM into the LUT
                 // speech window when the synth produced spans; NullSynth
-                // writes nothing (byte-exact silence).
-                mix_speech(
-                    &mut player,
-                    pages[0].start_tick,
-                    pages.last().unwrap().end_tick,
-                    pcm.as_deref(),
-                );
+                // writes nothing (byte-exact silence). Sidecar mode extends
+                // the line to its full length and holds the overhang.
+                let extra = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    pcm.as_deref()
+                        .map(|p| mix_speech_extending(&mut player, pages[0].start_tick, pages.last().unwrap().end_tick, p))
+                        .unwrap_or(0)
+                } else {
+                    mix_speech(
+                        &mut player,
+                        pages[0].start_tick,
+                        pages.last().unwrap().end_tick,
+                        pcm.as_deref(),
+                    );
+                    0
+                };
+                if extra > 0 {
+                    PACING.fetch_add(extra, std::sync::atomic::Ordering::Relaxed);
+                }
                 // Structured speech record (ticket 003 §3): the exact
                 // speak_pages log text is the msg; span data comes from
                 // the bound pages (dur_ms: first page start → last page
@@ -609,14 +640,25 @@ fn main() {
                     ));
                     // Audio gate (run 20261011-1045 §6): the window closes
                     // here (speak start → stop tick), so the PCM lands
-                    // now; None (NullSynth) writes nothing.
+                    // now; None (NullSynth) writes nothing. Sidecar mode
+                    // extends the line and holds the overhang.
                     let stop_tick = player.tick;
-                    mix_speech(
-                        &mut player,
-                        speeches[span].start_tick,
-                        stop_tick,
-                        pcm.as_deref(),
-                    );
+                    let extra = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                        pcm.as_deref()
+                            .map(|p| mix_speech_extending(&mut player, speeches[span].start_tick, stop_tick, p))
+                            .unwrap_or(0)
+                    } else {
+                        mix_speech(
+                            &mut player,
+                            speeches[span].start_tick,
+                            stop_tick,
+                            pcm.as_deref(),
+                        );
+                        0
+                    };
+                    if extra > 0 {
+                        PACING.fetch_add(extra, std::sync::atomic::Ordering::Relaxed);
+                    }
                 } else {
                     // pure stage direction: 6 ticks settle
                     let target = player.tick + 6;
@@ -931,7 +973,17 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
         }
         Command::Visibility { char_id, state } => player.visibility(*char_id, *state),
         Command::Action { char_id, count } => player.action(*char_id, *count),
-        Command::Sound { resource_id } => player.sound_play(*resource_id),
+        Command::Sound { resource_id } => {
+            player.sound_play(*resource_id);
+            // Sidecar pacing: the sound is in the mix at this tick — hold
+            // the player for its duration (the original's sync playback).
+            if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                let hold = sound_drain_ticks(player.lib, *resource_id);
+                if hold > 0 {
+                    PACING.fetch_add(hold, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        }
         Command::Shot { fields } => player.shot(fields),
         Command::Title { style, text } => player.title(*style, text),
         Command::Opening { scene_key, open, title, placements, .. } => {
@@ -1622,6 +1674,23 @@ fn advance_capped(
         if player.tick > clamp_tick {
             return false;
         }
+        // Sidecar pacing hold (wave 36): the timeline advances (the mix
+        // keeps playing) but the walk, the caption pump and the armed-slot
+        // drain stay frozen — the original pauses the whole player while a
+        // sound cue is out.
+        if PACING_ON.load(std::sync::atomic::Ordering::Relaxed)
+            && PACING.load(std::sync::atomic::Ordering::Relaxed) > 0
+        {
+            PACING.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            if player.tick % frames_every as u64 == 0 {
+                player.render();
+                frame_events.push((player.tick, frames.len()));
+                frames.push(player.buffers.final_frame.pixels.clone());
+            }
+            player.step();
+            tts.poll(tts_sink);
+            continue;
+        }
         // The pump re-entry drain, pre-step into the crossed tick.
         let crossing = player.tick + 1;
         for commit in slots.reentry(crossing, stop_tick == Some(crossing)) {
@@ -1728,6 +1797,30 @@ fn mix_speech(player: &mut Player, start_tick: u64, end_tick: u64, pcm: Option<&
     }
 }
 
+/// Sidecar-mode mix (wave 36): the synthesized line plays at FULL length —
+/// the PCM extends past the LUT window instead of truncating, and the
+/// overhang comes back as hold ticks the pump freezes through (the
+/// original's speech pacing: the play waits for the line to finish).
+fn mix_speech_extending(player: &mut Player, start_tick: u64, end_tick: u64, pcm: &[u8]) -> u64 {
+    let base = start_tick as usize * SAMPLES_PER_TICK;
+    let window_len = (end_tick - start_tick) as usize * SAMPLES_PER_TICK;
+    if player.mix.len() < base {
+        player.mix.resize(base, 0);
+    }
+    let n = pcm.len() / 2;
+    for i in 0..n {
+        let s = i16::from_le_bytes([pcm[2 * i], pcm[2 * i + 1]]);
+        let pos = base + i;
+        if pos < player.mix.len() {
+            player.mix[pos] = player.mix[pos].saturating_add(s);
+        } else {
+            player.mix.push(s);
+        }
+    }
+    let pcm_ticks = (n + SAMPLES_PER_TICK - 1) / SAMPLES_PER_TICK;
+    (pcm_ticks as u64).saturating_sub(end_tick - start_tick)
+}
+
 /// One speak op's structured speech record (ticket 003 §3 events.jsonl).
 /// Captured at the walk site from the data `bind_para_segments` already
 /// produced, so `render_events_jsonl` can emit the ticket-002 speech
@@ -1755,6 +1848,81 @@ struct SpeechSpan {
 #[derive(Default)]
 struct TtsSink {
     done: Vec<u64>,
+}
+
+/// Sidecar pacing (wave 36, `--sidecar`): the pending hold-tick count. A
+/// dispatched sound sets it to its PCM length; the pump consumes hold
+/// ticks — the timeline and the mix advance, but the walk, the armed-slot
+/// drain and the caption walk stay frozen — the original's law that any
+/// music/SFX pauses the whole player until it completes. Off (0) and
+/// gated off (`PACING_ON` false) reproduce the byte-exact gate path.
+static PACING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PACING_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The SVTTS sidecar as a [`hwh_host::espeak::SynthEngine`]: spawns the
+/// `svtts-sidecar` binary (the SVTTS.dll stand-in — seg 1130's speech
+/// engine) and serves each `synth` call with one `SYNTH` round-trip. The
+/// MacinTalk-lineage voices and the serialized-audio law live in the
+/// sidecar; here we only speak the stdio protocol.
+struct SidecarSynth {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+}
+
+impl SidecarSynth {
+    /// Spawn `svtts-sidecar` next to this binary and verify the greeting.
+    fn spawn() -> Result<Self, String> {
+        let exe = std::env::current_exe()
+            .map_err(|e| format!("current_exe: {e}"))?
+            .parent()
+            .ok_or("no exe dir")?
+            .join("svtts-sidecar");
+        let mut child = std::process::Command::new(&exe)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("spawn {}: {e}", exe.display()))?;
+        let stdin = child.stdin.take().ok_or("sidecar stdin")?;
+        let stdout = BufReader::new(child.stdout.take().ok_or("sidecar stdout")?);
+        let mut me = Self { child, stdin, stdout };
+        let mut greeting = String::new();
+        me.stdout
+            .read_line(&mut greeting)
+            .map_err(|e| format!("sidecar greeting: {e}"))?;
+        if !greeting.starts_with("SVTTS-SIDECAR") {
+            return Err(format!("sidecar greeting: {greeting:?}"));
+        }
+        Ok(me)
+    }
+}
+
+impl hwh_host::espeak::SynthEngine for SidecarSynth {
+    fn synth(&mut self, text: &str, voice_type: i32) -> Option<Vec<u8>> {
+        use std::io::Write;
+        writeln!(self.stdin, "SYNTH {voice_type} {text}").ok()?;
+        self.stdin.flush().ok()?;
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).ok()?;
+        let len: usize = line.trim().strip_prefix("PCM ")?.parse().ok()?;
+        let mut pcm = vec![0u8; len];
+        self.stdout.read_exact(&mut pcm).ok()?;
+        line.clear();
+        self.stdout.read_line(&mut line).ok()?;
+        if !line.trim().starts_with("MS ") {
+            return None;
+        }
+        Some(pcm)
+    }
+}
+
+impl Drop for SidecarSynth {
+    fn drop(&mut self) {
+        use std::io::Write;
+        let _ = writeln!(self.stdin, "QUIT");
+        let _ = self.stdin.flush();
+        let _ = self.child.wait();
+    }
 }
 
 impl hwh_host::speech::SpeechSink for TtsSink {
