@@ -31,28 +31,28 @@
 //! inc bp; push bp`) marks every function entry:
 //!
 //! * seg 1128: **60** functions. 38 decomp-defined `FUN_1128_*` bodies —
-//!   ported below 1:1. 22 Ghidra-unemitted bodies (retf-bounded, census
-//!   only, classified — NOT ported, out of ticket scope): 03c3-03ee,
-//!   03ee-0432, 0504-0534, 0534-0564, 0564-0594, 0594-05bb, 05bb-0620,
-//!   0620-0652, 0652-06dd, 06dd-074d, 074d-078b, 0bf0-0c33, 0cf8-0d24,
-//!   0e5c-0e85, 0f9b-0fbb, 1050-107b, 10a6-10d7, 134c-1390, 13be-1402,
-//!   1430-1470, 149a-1551, 1648-1674. Data inside `01a7`'s extent: the two
+//!   ported below 1:1. 22 Ghidra-unemitted bodies — ported from raw
+//!   disassembly (wave-34 asm-only law): 03c3-03ee, 03ee-0432, 0504-0534,
+//!   0534-0564, 0564-0594, 0594-05bb, 05bb-0620, 0620-0652, 0652-06dd,
+//!   06dd-074d, 074d-078b, 0bf0-0c33, 0cf8-0d24, 0e5c-0e85, 0f9b-0fbb,
+//!   1050-107b, 10a6-10d7, 134c-1390, 13be-1402, 1430-1470, 149a-1551,
+//!   1648-1674. Data inside `01a7`'s extent: the two
 //!   op jump tables at 0x37f-0x388 / 0x389-0x392 (entries
 //!   `[0336 0338 0319 0319 0319]` / `[0254 027c 022c 0204 01ed]`,
 //!   cs-relative, verified against the arms below) and inside `0a58`'s the
 //!   13-entry table at 0xbd6-0xbf0 (`[0ac6 0af0 0af0 0af0 0ab8 0b25 0ab8
 //!   0ab8 0ae2 0ab8 0ab8 0ab8 0ac8]`).
 //! * seg 10c0: **74** functions. 34 decomp-defined `FUN_10c0_*` bodies —
-//!   ported below 1:1. 40 Ghidra-unemitted (classified ranges only):
-//!   0000-01dc, 01dc-02ec, 02ec-04d7, 0512-053c, 060b-0657, 06c3-06eb,
-//!   0724-074e, 074e-0779, 0779-07e9, 07e9-082f, 082f-085c, 085c-08a0,
-//!   0929-097f, 09fd-0a3a, 0a3a-0a6e, 0a6e-0aa5, 0aa5-0acf, 0acf-0afc,
-//!   0b3a-0b6b, 0b6b-0b96, 0c59-0cbc, 0d6a-0dbc, 0dbc-0e35, 0e81-0ede,
-//!   0fde-101e, 12ec-1302, 1396-13e3, 14f4-158a, 158a-16c2, 16c2-171a,
-//!   171a-17af, 17af-17e3, 17e3-1928, 1928-1966, 1966-1a62, 1a62-1b8a,
-//!   1b8a-1c44, 1c44-1e40, 1e40-1ed2, 1ed2-1f3f. (0x10c0:0xfde — the far
-//!   pointer `FUN_10c0_0f32` stores at DGROUP 0x7560 — is the first of
-//!   these.)
+//!   ported below 1:1. 40 Ghidra-unemitted bodies — ported from raw
+//!   disassembly (wave-34 asm-only law): 0000-01dc, 01dc-02ec, 02ec-04d7,
+//!   0512-053c, 060b-0657, 06c3-06eb, 0724-074e, 074e-0779, 0779-07e9,
+//!   07e9-082f, 082f-085c, 085c-08a0, 0929-097f, 09fd-0a3a, 0a3a-0a6e,
+//!   0a6e-0aa5, 0aa5-0acf, 0acf-0afc, 0b3a-0b6b, 0b6b-0b96, 0c59-0cbc,
+//!   0d6a-0dbc, 0dbc-0e35, 0e81-0ede, 0fde-101e, 12ec-1302, 1396-13e3,
+//!   14f4-158a, 158a-16c2, 16c2-171a, 171a-17af, 17af-17e3, 17e3-1928,
+//!   1928-1966, 1966-1a62, 1a62-1b8a, 1b8a-1c44, 1c44-1e40, 1e40-1ed2,
+//!   1ed2-1f3f. (0x10c0:0xfde — the far pointer `FUN_10c0_0f32` stores at
+//!   DGROUP 0x7560 — is the first of these.)
 //!
 //! **DGROUP twin map** (hh16 → unlock; every differing word site in the
 //! four segments). seg 1128 (uniform −0x7ee): class-name store
@@ -95,7 +95,19 @@
 //!   cite.
 //! * Intra-segment far/near calls (`push cs; call rel16`, `lcall
 //!   0x1128:xxxx`, `lcall 0x10c0:xxxx`) are REAL calls between the ports
-//!   below, exactly as in the binary.
+//!   below, exactly as in the binary. Borland internal calls push args
+//!   RIGHT-to-left (arg 1 lands at `[bp+6]`); the far Windows/engine
+//!   imports (`lcall 0x1010:xx` GDI, `0x1028:xx` USER, `0x1050` prefs,
+//!   `0x1090` draw, `0x1118` rect engine, …) push LEFT-to-right, far args
+//!   segment-word first (verified against the decomp-proven CREATEWINDOW
+//!   15-word list and the GETRGNBOX call at 0106). The import ordinals
+//!   resolved for the unemitted bands (wine `gdi.exe16`/`user.exe16`
+//!   ordinal tables): 1010:0048 EqualRgn, 1010:00a1 PtInRegion,
+//!   1010:00b5 RectInRegion, 1010:0039 CreateFontIndirect,
+//!   1010:01d9 GetViewportOrgEx, 1010:01e0 SetViewportOrgEx;
+//!   1028:0022 EnableWindow, 1028:006f SendMessage,
+//!   1028:0173 SetWindowPlacement, 1028:001c ClientToScreen,
+//!   1028:001d ScreenToClient, 1028:0106 GetWindow.
 //!
 //! **Decomp-vs-asm corrections** (asm wins):
 //! * 0060/00ac: the decomp `DELETEOBJECT(0x1000, handle)` render carries a
@@ -123,7 +135,15 @@
 //! * 01a7/0a58 switch arms are the raw jump tables (values in the census).
 //!
 //! **Status: unwired infrastructure** — zero render delta; nothing outside
-//! this module's tests consumes it.
+//! this module's tests consumes it. Wave-34 extended both sections with the
+//! 62 Ghidra-unemitted bodies (22 seg-1128 + 40 seg-10c0), ported from raw
+//! disassembly per the asm-only law: every body documents its observed
+//! semantics with per-line asm cites, and every far call cites its resolved
+//! NE fixup target (the per-segment fixup tables parse as `count word at
+//! segend + {kind,tf,srcoff,tseg,toff}` records; the seg-1128 histogram
+//! `{1:63, 3:13, 6:46, 11:2, 20:5, 21:1, 22:2, 25:1, 26:1, 27:6, 36:9,
+//! 37:5, 38:13}` matches the census header exactly, and the HH16/UNLOCK
+//! histograms are identical).
 
 #![allow(non_snake_case)]
 // FUN_* names kept verbatim from the decomp for ledger cross-reference.
@@ -346,6 +366,73 @@ pub trait Seg1128Env {
     fn res_find_10a0_1a82(&mut self, _fourcc: u32, _id: u16) -> Far {
         NIL
     }
+    // ---- wave-34 unemitted-band seams (asm-only; one per exact
+    // pushed-arg shape, all left-to-right far calls) ----
+    /// `EQUALRGN(h1, h2)` — GDI 0x1010:0x48 (asm 071c). Returns ax.
+    fn gdi_equal_rgn_1010_0048(&mut self, _h1: u16, _h2: u16) -> u16 {
+        0
+    }
+    /// `PtInRegion(h, x, y)` — GDI 0x1010:0xa1 (asm 05ea). The point rides
+    /// the body's dword arg: x = high word ([bp+8]), y = low word ([bp+6]).
+    fn gdi_pt_in_region_1010_00a1(&mut self, _h: u16, _x: u16, _y: u16) -> u16 {
+        0
+    }
+    /// `RectInRegion(h, ss:rect)` — GDI 0x1010:0xb5 (asm 06a7). Returns ax.
+    fn gdi_rect_in_region_1010_00b5(&mut self, _h: u16, _rect: Far) -> u16 {
+        0
+    }
+    /// `FUN_1118_0f10(counts, v)` — rect-list hit test (asm 05af; the
+    /// callback target of the 05bb/0652 arms). Returns ax.
+    fn rects_measure_1118_0f10(&mut self, _counts: Far, _v: u32) -> u16 {
+        0
+    }
+    /// `FUN_1118_0c6e(list_b, list_a)` — rect-list equality (asm 0741).
+    /// Returns ax.
+    fn rects_equal_1118_0c6e(&mut self, _b: Far, _a: Far) -> u16 {
+        0
+    }
+    /// `FUN_1118_0ed5(counts)` — rect-list empty probe (asm 077f; the
+    /// decomp render at hh16_raw.c:39260 returns 1 when the list is
+    /// empty). Returns al.
+    fn rects_empty_1118_0ed5(&mut self, _counts: Far) -> u16 {
+        0
+    }
+    /// `FUN_1050_1b2c(style=0x204, ss:out, arg, cb, rec)` — build a region
+    /// record into `out` from `rec` (the 0x7fff gnomon init is
+    /// FUN_1050_1b2c's `*param_4 = 0x7fff`, hh16_raw.c:9946) and run the
+    /// far callback `cb` (1128:0594 / 1128:0620, fixup kind-2/5 pair at
+    /// 0605-060c/06c2-06c9). Returns ax.
+    fn region_collect_1050_1b2c(
+        &mut self,
+        _style: u16,
+        _out: Far,
+        _arg: Far,
+        _cb: Far,
+        _rec: Far,
+    ) -> u16 {
+        0
+    }
+    // ---- 149a child-nudge seams ----
+    /// `FUN_1098_0c79(obj)` — the window object's word at +2 (decomp
+    /// hh16_raw.c:19623 `*(u16 *)(obj + 2)`), used as the GDI dc handle.
+    fn win_dc_1098_0c79(&mut self, _obj: Far) -> u16 {
+        0
+    }
+    /// `GetViewportOrgEx(dc, ss:&POINT)` — GDI 0x1010:0x1d9 (asm 14d9);
+    /// the harness writes the POINT through `pt`.
+    fn viewport_org_get_1010_01d9(&mut self, _dc: u16, _pt: Far) {}
+    /// `SetViewportOrgEx(dc, x, y, 0)` — GDI 0x1010:0x1e0 (asm 14f1); the
+    /// trailing far is the dword-0 lpPoint pad.
+    fn viewport_org_set_1010_01e0(&mut self, _dc: u16, _x: u16, _y: u16, _pad: Far) {}
+    /// `ClientToScreen(hwnd, ss:&POINT)` — USER 0x1028:0x1c (asm 150b).
+    fn user_client_to_screen_1028_001c(&mut self, _h: u16, _pt: Far) {}
+    /// `ScreenToClient(hwnd, ss:&POINT)` — USER 0x1028:0x1d (asm 1518).
+    fn user_screen_to_client_1028_001d(&mut self, _h: u16, _pt: Far) {}
+    /// `GetWindow(hwnd, wCmd)` — USER 0x1028:0x106 (asm 153d; GW_CHILD=5
+    /// entry, GW_HWNDNEXT=2 per loop). Returns ax.
+    fn user_get_window_1028_0106(&mut self, _h: u16, _cmd: u16) -> u16 {
+        0
+    }
 }
 
 /// The seg-1128 object model: DGROUP scalars + far memory.
@@ -498,6 +585,28 @@ impl<E: Seg1128Env> Seg1128<E> {
         self.FUN_1128_01a7(a, b, off_of(b), sel_of(b), 5);
     }
 
+    // ---- wave-34 unemitted band (asm-only; offsets `1128:xxxx` valid in
+    // both binaries, unlock DGROUP twins per the header map) ----
+
+    /// `FUN_1128_03c3` (asm 03c3-03ee; ax=0) — zero-init forwarder: pushes
+    /// four 0 words then the rec far (03d4-03df) into
+    /// `FUN_1128_03ee(rec, 0, 0, 0, 0)` (near call 03e4, 12 bytes).
+    pub fn FUN_1128_03c3(&mut self, rec: Far) {
+        self.FUN_1128_03ee(rec, 0, 0, 0, 0);
+    }
+
+    /// `FUN_1128_03ee` (asm 03ee-0432; ax=0) — re-init a region object's
+    /// rect list: `FUN_1128_00ac(rec)` (near call 0406), then
+    /// `FUN_1118_0c32(d, c, b, a, obj+2)` (lcall 1118:0c32, 0426 — the
+    /// four coords pushed 040c-0425 left-to-right, the counts far built
+    /// from `ax = es:[bx]+2` / `es:[bx+2]`).
+    pub fn FUN_1128_03ee(&mut self, rec: Far, a: u16, b: u16, c: u16, d: u16) {
+        self.FUN_1128_00ac(rec); // 0406
+        let obj = self.mem.r32(rec);
+        self.env
+            .rects_init_1118_0c32(d, c, b, a, far(sel_of(obj), off_of(obj) + 2)); // 0426
+    }
+
     /// `FUN_1128_0432` (hh16:41220 / unlock:40959; asm 0432-046f; ax=0) —
     /// `FUN_1128_00ac(rec)` then `FUN_1000_480f(obj+2, rect, 8)`
     /// (0450-0467).
@@ -528,6 +637,129 @@ impl<E: Seg1128Env> Seg1128<E> {
     /// [bp+0x10],[bp+0xe],[bp+0xc],[bp+0xa],[bp+8],[bp+6] (04e5-04fa).
     pub fn FUN_1128_04d4(&mut self, a: Far, b: Far, c: u16, d: u16) {
         self.FUN_1128_01a7(a, b, c, d, 1);
+    }
+
+    // ---- wave-34 unemitted band (asm-only; offsets `1128:xxxx` valid in
+    // both binaries, unlock DGROUP twins per the header map) ----
+
+    /// `FUN_1128_0504` (asm 0504-0534; ax=0) — `FUN_1128_01a7(a, b, c, d,
+    /// 2)`: `push 2` then the six arg words (0515-052a, near call 0x1a7).
+    pub fn FUN_1128_0504(&mut self, a: Far, b: Far, c: u16, d: u16) {
+        self.FUN_1128_01a7(a, b, c, d, 2);
+    }
+
+    /// `FUN_1128_0534` (asm 0534-0564; ax=0) — `FUN_1128_01a7(a, b, c, d,
+    /// 4)` (push 4 at 0545, near call 0x1a7).
+    pub fn FUN_1128_0534(&mut self, a: Far, b: Far, c: u16, d: u16) {
+        self.FUN_1128_01a7(a, b, c, d, 4);
+    }
+
+    /// `FUN_1128_0564` (asm 0564-0594; ax=0) — `FUN_1128_01a7(a, b, c, d,
+    /// 3)` (push 3 at 0575, near call 0x1a7).
+    pub fn FUN_1128_0564(&mut self, a: Far, b: Far, c: u16, d: u16) {
+        self.FUN_1128_01a7(a, b, c, d, 3);
+    }
+
+    /// `FUN_1128_0594` (asm 0594-05bb; ax=0) — the rect-list hit-test
+    /// callback (the far target of the 05bb/0652 arms): args
+    /// `(v: u32 [bp+6..9], rec: Far [bp+0xa..0xc])`; forwards
+    /// `FUN_1118_0f10(rec, v)` (lcall 05af, 8 bytes; pushes rec.seg,
+    /// rec.off, then the dword). Returns ax.
+    pub fn FUN_1128_0594(&mut self, v: u32, rec: Far) -> u16 {
+        self.env.rects_measure_1118_0f10(rec, v) // 05af
+    }
+
+    /// `FUN_1128_05bb` (asm 05bb-0620; ax=0x408) — region point test. Args
+    /// `(pt: u32 [bp+6..9], rec: Far [bp+0xa..0xc])` where the point packs
+    /// x in the high word and y in the low. Gnomon (`*rec == 0x7fff`,
+    /// 05d3): `PtInRegion(obj[0xa], x, y)` (lcall 1010:00a1, 05ea; pushes
+    /// h, [bp+8], [bp+6]). Plain: build a region record into ss:bp-0x40a
+    /// via `FUN_1050_1b2c(0x204, ss:out, pt, 1128:0594, rec)` (lcall
+    /// 0611, 18 bytes — the 1128:0594 far pushed through the kind-2/kind-5
+    /// fixup pair 0605/0608). Returns ax.
+    pub fn FUN_1128_05bb(&mut self, pt: u32, rec: Far) -> u16 {
+        let obj = self.mem.r32(rec); // 05d0
+        if self.mem.r16(obj) == 0x7fff {
+            let h = self.mem.r16(obj + 0xa); // 05e0
+            self.env
+                .gdi_pt_in_region_1010_00a1(h, (pt >> 16) as u16, pt as u16) // 05ea
+        } else {
+            let out = self.scratch(0x40); // ss:bp-0x40a (05fc)
+            let cb = far(0x1128, 0x594); // fixup pair 0605/0608
+            // the point dword pushed as (off=[bp+6], seg=[bp+8]) = far(hi, lo)
+            self.env.region_collect_1050_1b2c(
+                0x204,
+                out,
+                far((pt >> 16) as u16, pt as u16),
+                cb,
+                rec,
+            ) // 0611
+        }
+    }
+
+    /// `FUN_1128_0620` (asm 0620-0652; ax=8) — union two regions into a
+    /// stack local: `FUN_1118_0de0(ss:bp-0xa, b, a)` (lcall 0643, 12
+    /// bytes; callee order dst, [bp+0xa..0xc], [bp+6..8]).
+    pub fn FUN_1128_0620(&mut self, a: Far, b: Far) {
+        let local = self.scratch(0); // ss:bp-0xa (0633)
+        self.env.rects_union_1118_0de0(local, b, a); // 0643
+    }
+
+    /// `FUN_1128_0652` (asm 0652-06dd; ax=0x410) — rect-in-region test.
+    /// Args `(rect: Far [bp+6..9], rec: Far [bp+0xa..0xc])`. Gnomon: copy
+    /// the rect words into ss:bp-0xa raw order (0674-0695: [+2], [+6],
+    /// [+0], [+4]) and `RectInRegion(obj[0xa], ss:rect)` (lcall
+    /// 1010:00b5, 06a7). Plain: `FUN_1050_1b2c(0x204, ss:bp-0x412, rect,
+    /// 1128:0620, rec)` (lcall 06ce, 18 bytes; the 1128:0620 far via the
+    /// kind-2/kind-5 pair 06c2/06c5). Returns ax.
+    pub fn FUN_1128_0652(&mut self, rect: Far, rec: Far) -> u16 {
+        let obj = self.mem.r32(rec); // 0667
+        if self.mem.r16(obj) == 0x7fff {
+            let local = self.scratch(0x10); // ss:bp-0xa (06a3)
+            self.mem.w16(local, self.mem.r16(rect + 2)); // 0678
+            self.mem.w16(local + 4, self.mem.r16(rect + 6)); // 0682
+            self.mem.w16(local + 2, self.mem.r16(rect)); // 068b
+            self.mem.w16(local + 6, self.mem.r16(rect + 4)); // 0695
+            let h = self.mem.r16(obj + 0xa); // 069e
+            self.env.gdi_rect_in_region_1010_00b5(h, local) // 06a7
+        } else {
+            let out = self.scratch(0x30); // ss:bp-0x412 (06b9)
+            let cb = far(0x1128, 0x620); // fixup pair 06c2/06c5
+            self.env.region_collect_1050_1b2c(0x204, out, rect, cb, rec) // 06ce
+        }
+    }
+
+    /// `FUN_1128_06dd` (asm 06dd-074d; ax=0) — region equality. Both
+    /// gnomon (06f4/0701): `EQUALRGN(a.obj[0xa], b.obj[0xa])` (lcall
+    /// 1010:0048, 071c — pushes a's handle then b's). Else:
+    /// `FUN_1118_0c6e(b.obj+2, a.obj+2)` (lcall 0741, 8 bytes — the far
+    /// pairs built from `es:[bx]+2`/`es:[bx+2]`). Returns ax.
+    pub fn FUN_1128_06dd(&mut self, a: Far, b: Far) -> u16 {
+        let oa = self.mem.r32(a); // 06f1
+        let ob = self.mem.r32(b); // 06fe
+        if self.mem.r16(oa) == 0x7fff && self.mem.r16(ob) == 0x7fff {
+            let h1 = self.mem.r16(oa + 0xa); // 070e
+            let h2 = self.mem.r16(ob + 0xa); // 0718
+            self.env.gdi_equal_rgn_1010_0048(h1, h2) // 071c
+        } else {
+            let lb = far(sel_of(ob), off_of(ob) + 2); // 072b-0732
+            let la = far(sel_of(oa), off_of(oa) + 2); // 0739-0740
+            self.env.rects_equal_1118_0c6e(lb, la) // 0741
+        }
+    }
+
+    /// `FUN_1128_074d` (asm 074d-078b; ax=0) — empty-region probe: gnomon
+    /// → al = 0 (076b, a gnomon always holds its point); else
+    /// `FUN_1118_0ed5(obj+2)` (lcall 077f, 4 bytes — decomp
+    /// hh16_raw.c:39263: 1 when the list is empty). Returns al.
+    pub fn FUN_1128_074d(&mut self, rec: Far) -> u8 {
+        let obj = self.mem.r32(rec); // 0761
+        if self.mem.r16(obj) == 0x7fff {
+            0 // 076b
+        } else {
+            self.env
+                .rects_empty_1118_0ed5(far(sel_of(obj), off_of(obj) + 2)) as u8 // 077f
+        }
     }
 
     /// `FUN_1128_078b` (hh16:41276 / unlock:41015; asm 078b-07b6; ax=0) —
@@ -753,6 +985,24 @@ impl<E: Seg1128Env> Seg1128<E> {
         self.mem.w16(obj + 6, v); // 0bc7
     }
 
+    /// `FUN_1128_0bf0` (asm 0bf0-0c33; ax=0) — the eight-arg forwarder to
+    /// the window-record ctor: pushes [bp+0x1c] down to [bp+6] verbatim
+    /// (0c01-0c24, 12 words / 24 bytes) into `FUN_1128_0c33(a1..a9)`
+    /// (near call 0xc27) — positional identity, no transformation.
+    pub fn FUN_1128_0bf0(
+        &mut self,
+        a1: Far,
+        a2: Far,
+        a3: Far,
+        a4: u8,
+        a5: u16,
+        a6: Far,
+        a8: u8,
+        a9: u16,
+    ) -> Far {
+        self.FUN_1128_0c33(a1, a2, a3, a4, a5, a6, a8, a9)
+    }
+
     /// `FUN_1128_0c33` (hh16:41542 / unlock:41281; asm 0c33-0cf7; ax=0x10) —
     /// create a window record: `FUN_10a8_054e(0xb)` (0c48); on success:
     /// object build via `FUN_1128_0a58`/`FUN_1128_0a19` (branch on a2,
@@ -819,6 +1069,13 @@ impl<E: Seg1128Env> Seg1128<E> {
         ); // 0da3
     }
 
+    /// `FUN_1128_0cf8` (asm 0cf8-0d24; ax=0) — positional forwarder to the
+    /// `WIND`-resource creator: pushes [bp+0xe]..[bp+6] verbatim (0d09-
+    /// 0d18, 5 words / 10 bytes) into `FUN_1128_0d24(w, p2, p3)`.
+    pub fn FUN_1128_0cf8(&mut self, w: u16, p2: Far, p3: Far) {
+        self.FUN_1128_0d24(w, p2, p3);
+    }
+
     /// `FUN_1128_0dcf` (hh16:41718 / unlock:41457; asm 0dcf-0e5b; ax=4) —
     /// close a window: clear `rec[5]` (0def), take and free the stored
     /// object dword at rec+7 via `FUN_1098_0c5b`/`FUN_1098_0be7`
@@ -839,6 +1096,14 @@ impl<E: Seg1128Env> Seg1128<E> {
             self.FUN_1128_0f1d(w, NIL); // 0e42-0e46 (push 0 dword, si)
             self.env.user_destroy_window_1028_0035(w); // 0e4f
         }
+    }
+
+    /// `FUN_1128_0e5c` (asm 0e5c-0e85; ax=0) — close by record: pushes
+    /// `rec[5]` (0e70, the hwnd word) then the rec far (0e74-0e77) into
+    /// `FUN_1128_0dcf(rec, rec[5])` (near call 0x7b).
+    pub fn FUN_1128_0e5c(&mut self, rec: Far) {
+        let w = self.mem.r16(rec + 5); // 0e70
+        self.FUN_1128_0dcf(rec, w);
     }
 
     /// `FUN_1128_0e85` (hh16:41803 / unlock:41542; asm 0e85-0eb1; ax=0) —
@@ -890,6 +1155,12 @@ impl<E: Seg1128Env> Seg1128<E> {
         }
     }
 
+    /// `FUN_1128_0f9b` (asm 0f9b-0fbb; ax=0) — the stored-object far read:
+    /// `dx:ax = dword[rec+7]` (0faf/0fb3 through the dereferenced far).
+    pub fn FUN_1128_0f9b(&mut self, rec: Far) -> Far {
+        self.mem.r32(rec + 7)
+    }
+
     /// `FUN_1128_0fbb` (hh16:41945 / unlock:41684; asm 0fbb-0fda; ax=0) —
     /// `*rec = dword` (0fd3).
     pub fn FUN_1128_0fbb(&mut self, rec: Far, v: Far) {
@@ -915,12 +1186,29 @@ impl<E: Seg1128Env> Seg1128<E> {
         self.env.user_set_window_text_1028_0025(h, buf); // 1044
     }
 
+    /// `FUN_1128_1050` (asm 1050-107b; ax=0) — hide: `SHOWWINDOW(rec[5],
+    /// 0)` (lcall 1028:002a tf1, 106a) then `rec[4] = 0` (1072).
+    pub fn FUN_1128_1050(&mut self, rec: Far) {
+        let h = self.mem.r16(rec + 5); // 1064
+        self.env.user_show_window_1028_002a(h, 0); // 106a
+        self.mem.w8(rec + 4, 0); // 1072
+    }
+
     /// `FUN_1128_107b` (hh16:42005 / unlock:41744; asm 107b-10a5; ax=0) —
     /// `SHOWWINDOW(rec[5], 4)` (1095) and `rec[4] = 1` (109d).
     pub fn FUN_1128_107b(&mut self, rec: Far) {
         let h = self.mem.r16(rec + 5); // 108f
         self.env.user_show_window_1028_002a(h, 4); // 1095
         self.mem.w8(rec + 4, 1); // 109d
+    }
+
+    /// `FUN_1128_10a6` (asm 10a6-10d7; ax=0) — double show: `SHOWWINDOW(
+    /// rec[5], 4)` (10c0) then `SHOWWINDOW(rec[5], 5)` (10ce).
+    pub fn FUN_1128_10a6(&mut self, rec: Far) {
+        let h = self.mem.r16(rec + 5); // 10ba
+        self.env.user_show_window_1028_002a(h, 4); // 10c0
+        let h = self.mem.r16(rec + 5); // 10c8
+        self.env.user_show_window_1028_002a(h, 5); // 10ce
     }
 
     /// `FUN_1128_10d7` (hh16:42021 / unlock:41760; asm 10d7-1108; ax=0) —
@@ -1031,6 +1319,38 @@ impl<E: Seg1128Env> Seg1128<E> {
         self.env.win_invalidate_1098_1192(dword7, rect + 4); // 133c ([bp+0xc]+4)
     }
 
+    /// `FUN_1128_134c` (asm 134c-1390; ax=0) — move by delta with the
+    /// menu-flag probe: `has_menu = GETMENU(rec[5]) != 0` (lcall
+    /// 1028:009d, 1364; the `or ax`/`mov ax,1` normalize 1369-01374), then
+    /// `FUN_1128_116a(rec, x, y, flag, has_menu)` (pushes the flag word,
+    /// byte [bp+0xe], and the four arg words, 1374-01386, near call
+    /// 0x116a).
+    pub fn FUN_1128_134c(&mut self, rec: Far, x: u16, y: u16, flag: u8) {
+        let h = self.mem.r16(rec + 5); // 1360
+        let has_menu = self.env.user_get_menu_1028_009d(h) != 0; // 1364
+        self.FUN_1128_116a(rec, x, y, flag, u8::from(has_menu));
+    }
+
+    /// `FUN_1128_13be` (asm 13be-1402; ax=0) — the size twin: identical
+    /// probe, then `FUN_1128_11ca(rec, x, y, flag, has_menu)` (near call
+    /// 0x11ca at 13f8).
+    pub fn FUN_1128_13be(&mut self, rec: Far, x: u16, y: u16, flag: u8) {
+        let h = self.mem.r16(rec + 5); // 13d2
+        let has_menu = self.env.user_get_menu_1028_009d(h) != 0; // 13d6
+        self.FUN_1128_11ca(rec, x, y, flag, u8::from(has_menu));
+    }
+
+    /// `FUN_1128_1430` (asm 1430-1470; ax=0) — menu-bar-aware rect move:
+    /// `GETMENU(rec[5])` (lcall 1028:009d, 144e; result normalized to
+    /// 0/1 at 1453-0145e) then `FUN_1128_123c(rec, has_menu, rect)`
+    /// (pushes the flag, the rec far, and the rect far, 145e-01466, near
+    /// call 0x123c).
+    pub fn FUN_1128_1430(&mut self, rec: Far, rect: Far) {
+        let h = self.mem.r16(rec + 5); // 144a
+        let has_menu = self.env.user_get_menu_1028_009d(h) != 0; // 144e
+        self.FUN_1128_123c(rec, u8::from(has_menu), rect);
+    }
+
     /// `FUN_1128_1390` (hh16:42185 / unlock:41924; asm 1390-13bd; ax=0) —
     /// `FUN_1128_116a(a, b, c, d, e)` (push 0 then the five words,
     /// 13a1-013b7).
@@ -1049,6 +1369,53 @@ impl<E: Seg1128Env> Seg1128<E> {
     /// [bp+8], [bp+6]; 1481-01493).
     pub fn FUN_1128_1470(&mut self, a: Far, c: u16, d: u16) {
         self.FUN_1128_123c(a, 0, far(d, c));
+    }
+
+    /// `FUN_1128_149a` (asm 149a-1551; ax=8) — nudge a scene window's
+    /// child chain by a delta. Args `(rec: Far [bp+6..8], dx: u16
+    /// [bp+0xa] → di, dy: u16 [bp+0xc])`:
+    /// `dc = FUN_1098_0c79(dword[rec+7])` (lcall 1098:0c79, 14bc — the
+    /// decomp render at hh16_raw.c:19623 reads the object's word at +2);
+    /// `hwnd = rec[5]` → [bp-0xa] (14ca-014ce);
+    /// `GetViewportOrgEx(dc, ss:&[bp-8])` (lcall 1010:01d9, 14d9);
+    /// `SetViewportOrgEx(dc, org.x+di, org.y+dy, 0)` (lcall 1010:01e0,
+    /// 14f1 — trailing dword-0 pad); then the child walk: entry
+    /// `si = GetWindow(hwnd, 5)` (GW_CHILD — push 5 at 14f9, jmp 0x153d),
+    /// and per iteration from 14fd: zero the ss POINT, `ClientToScreen(si,
+    /// &pt)` (lcall 1028:001c, 150b), `ScreenToClient(hwnd, &pt)` (lcall
+    /// 1028:001d, 1518), `pt += (di, dy)` (151d-01523), `SETWINDOWPOS(si,
+    /// 0, pt.x, pt.y, 0, 0, 0x15)` (lcall 1028:00e8, 1535), `si =
+    /// GetWindow(si, 2)` (GW_HWNDNEXT — 153a/153d); repeat while non-null
+    /// (1546).
+    pub fn FUN_1128_149a(&mut self, rec: Far, dx: u16, dy: u16) {
+        let obj = self.mem.r32(rec + 7); // 14b4-014b8
+        let dc = self.env.win_dc_1098_0c79(obj); // 14bc
+        let hwnd = self.mem.r16(rec + 5); // 14ca-014ce
+        let local = self.scratch(0x40); // ss:bp-8 (14d5)
+        self.env.viewport_org_get_1010_01d9(dc, local); // 14d9
+        let ox = self.mem.r16(local);
+        let oy = self.mem.r16(local + 2);
+        self.env
+            .viewport_org_set_1010_01e0(dc, ox.wrapping_add(dx), oy.wrapping_add(dy), NIL); // 14f1
+        let mut cur = self.env.user_get_window_1028_0106(hwnd, 5); // 153d entry (GW_CHILD)
+        while cur != 0 {
+            // loop head 14fd
+            self.env.user_client_to_screen_1028_001c(cur, local); // 150b
+            self.env.user_screen_to_client_1028_001d(hwnd, local); // 1518
+            let px = self.mem.r16(local).wrapping_add(dx); // 151d ([bp-8])
+            let py = self.mem.r16(local + 2).wrapping_add(dy); // 1523 ([bp-6])
+            self.env
+                .user_set_window_pos_1028_00e8([cur, 0, px, py, 0, 0, 0x15]); // 1535
+            cur = self.env.user_get_window_1028_0106(cur, 2); // 153a/153d
+        }
+    }
+
+    /// `FUN_1128_1648` (asm 1648-1674; ax=0) — the menu-bar query:
+    /// `GETMENU(rec[5]) != 0` (lcall 1028:009d, 1660; normalize
+    /// 1665-0166e).
+    pub fn FUN_1128_1648(&mut self, rec: Far) -> bool {
+        let h = self.mem.r16(rec + 5); // 165c
+        self.env.user_get_menu_1028_009d(h) != 0
     }
 
     /// `FUN_1128_1551` (hh16:42237 / unlock:41976; asm 1551-1647; ax=0x12) —
@@ -1146,6 +1513,29 @@ pub const DG10C0_PROBE_TGT: u16 = 0x7560;
 /// fixup + 0f4a kind-5 offset fixup → 0x10c0:0xfde; the Ghidra render is
 /// `*(undefined2 *)0x7562 = 0x10c0; *(undefined2 *)0x7560 = 0xfde`).
 pub const PROBE_TARGET: Far = far(0x10c0, 0xfde);
+
+/// DGROUP word 0x1498/0x149a (unlock 0x0d8c/0x0d8e) — the label-table far
+/// pointer consumed by `FUN_1090_1922` (asm 01c3/01c7; the −0x70c twin
+/// band from the header map).
+pub const DG10C0_LABEL_1498: u16 = 0x1498;
+/// DGROUP word 0x1d52 (unlock 0x163e) — the scene font handle cache
+/// (asm 0314/0362).
+pub const DG10C0_FONT: u16 = 0x1d52;
+/// DGROUP words 0x1d54 / 0x1d56 (unlock 0x1640 / 0x1642) — the
+/// record-name / face-name string builders (asm 0217/0348).
+pub const DG10C0_S_1D54: u16 = 0x1d54;
+pub const DG10C0_S_1D56: u16 = 0x1d56;
+/// DGROUP word 0x7564 (unlock 0x6c4c) — the scene-cache entry count.
+pub const DG10C0_CACHE_N: u16 = 0x7564;
+/// DGROUP far 0x7566/0x7568 (unlock 0x6c4e/0x6c50) — the record-table
+/// handle; 0x756a/0x756c (0x6c52/0x6c54) the 0x12-stride record-array
+/// handle; 0x756e/0x7570 (0x6c56/0x6c58) the slot-bit array handle.
+pub const DG10C0_CACHE_H1: u16 = 0x7566;
+pub const DG10C0_CACHE_H2: u16 = 0x756a;
+pub const DG10C0_CACHE_H3: u16 = 0x756e;
+/// The `SAVE` fourcc protecting cache entries from eviction (asm 182a/
+/// 18cd, little-endian `0x45564157`).
+pub const CACHE_SAVE_TAG: u32 = 0x45564157;
 
 /// Engine/Win16 seams for the seg-10c0 ports.
 pub trait Seg10c0Env {
@@ -1345,6 +1735,188 @@ pub trait Seg10c0Env {
     fn strings_10c8_01b8(&mut self, _len: u16, _buf: Far) {}
     /// `SETWINDOWTEXT(h, ss:buf)` — 0x1028:0x25 (asm 1044) — shared.
     fn user_set_window_text_1028_0025(&mut self, _h: u16, _text: Far) {}
+
+    // ---- wave-34 unemitted-band seams (asm-only; imports push
+    // left-to-right, Borland internal calls right-to-left) ----
+    /// `FUN_1000_156c(dst, src)` — far strcpy (hh16_1110.rs landed the
+    /// twin as `strcpy_156c`; asm 0205/0350).
+    fn strcpy_1000_156c(&mut self, _dst: Far, _src: Far) {}
+    /// `FUN_1000_14b6(dst, src)` — far strcat (hh16_1110 `strcat_14b6`;
+    /// asm 0220 with ds:0x1d54, 0350 with ds:0x1d56).
+    fn strcat_1000_14b6(&mut self, _dst: Far, _src: Far) {}
+    /// `FUN_1000_1410(n, v, dst)` — far memset (hh16_1000.rs
+    /// `FUN_1000_1410(env, dst, n, v)`; asm 0324: `0x32, 0, ss:template`).
+    fn fill_1000_1410(&mut self, _n: u16, _v: u8, _dst: Far) {}
+    /// `FUN_1000_153a(a, b)` — `fstrcmp` (hh16_1000.rs landed; asm 07c2/
+    /// 0c7d). Returns ax (0 = equal).
+    fn fstrcmp_1000_153a(&mut self, _a: Far, _b: Far) -> u16 {
+        0
+    }
+    /// `FUN_1000_3a24(lo, hi, cl)` — dx:ax shifted by cl (hh16_10f0.rs
+    /// `shl_3a24`; asm 1bdd/1cc0/1e13 with cl=0xb). Returns dx:ax.
+    fn shl_1000_3a24(&mut self, _lo: u16, _hi: u16, _count: u8) -> u32 {
+        0
+    }
+    /// `CREATEFONTINDIRECT(ss:&logfont)` — GDI 0x1010:0x39 (asm 035d).
+    fn gdi_create_font_indirect_1010_0039(&mut self, _lf: Far) -> u16 {
+        0
+    }
+    /// `GetViewportOrgEx(dc, ss:&POINT)` — GDI 0x1010:0x1d9 (asm 03b9,
+    /// 14d9).
+    fn viewport_org_get_1010_01d9(&mut self, _dc: u16, _pt: Far) {}
+    /// `GetWindowOrgEx(dc, ss:&POINT)` — GDI 0x1010:0x1db (asm 03cc).
+    fn viewport_worg_get_1010_01db(&mut self, _dc: u16, _pt: Far) {}
+    /// `SetViewportOrgEx(dc, x, y, 0)` — GDI 0x1010:0x1e0 (asm 14f1); the
+    /// trailing far is the dword-0 lpPoint pad.
+    fn viewport_org_set_1010_01e0(&mut self, _dc: u16, _x: u16, _y: u16, _pad: Far) {}
+    /// `SENDMESSAGE(h, msg, wparam, lparam)` — USER 0x1028:0x6f (asm
+    /// 0441/0461/047d/0745/0770/080f/0853/087e — the 0x30/0x403/0x406/
+    /// 0x407/0x408/0x40e/0x413 control messages). Returns dx:ax.
+    fn user_send_message_1028_006f(&mut self, _h: u16, _msg: u16, _wparam: u16, _lparam: u32) -> Far {
+        NIL
+    }
+    /// `EnableWindow(h, on)` — USER 0x1028:0x22 (asm 06e2).
+    fn user_enable_window_1028_0022(&mut self, _h: u16, _on: u8) {}
+    /// `SetWindowPlacement(h, ss:&placement)` — USER 0x1028:0x173 (asm
+    /// 04c3).
+    fn user_set_window_placement_1028_0173(&mut self, _h: u16, _place: Far) {}
+    /// `CREATEWINDOW(…15 words…)` — USER 0x1028:0x29 (asm 03ff); same
+    /// push order as the Seg1128Env twin (ds, class, ds, name, style
+    /// dword, x, y, w, h, parent far, menu, param dword).
+    fn user_create_window_1028_0029(&mut self, _args: [u16; 15]) -> u16 {
+        0
+    }
+    /// `FUN_1118_0f10(counts, v)` — rect-list hit test (asm 063e).
+    fn rects_measure_1118_0f10(&mut self, _counts: Far, _v: u32) -> u16 {
+        0
+    }
+    /// `FUN_10a8_054e(bytes)` — dialog-record alloc (asm 0306, dword
+    /// 0x11b). Returns dx:ax.
+    fn dialog_alloc_10a8_054e(&mut self, _size: u32) -> Far {
+        NIL
+    }
+    /// `FUN_10a8_03dd(bytes)` — far-memory front end alloc (hh16_10a8.rs
+    /// census; asm 15c1/15f9/162b). Returns dx:ax.
+    fn alloc_10a8_03dd(&mut self, _bytes: u32) -> Far {
+        NIL
+    }
+    /// `FUN_1120_0e33(h)` — locked size (hh16_1120.rs `size_of_0e33`;
+    /// asm 153f/1982/1ae4/1e68). Returns dx:ax.
+    fn size_1120_0e33(&mut self, _h: Far) -> u32 {
+        0
+    }
+    /// `FUN_1120_0ddd(h)` — handle dispose (hh16_1120.rs
+    /// `dispose_handle_0ddd`; asm 0fbc-arm 1655/1676/16b3/1f03/1f1b/1f33).
+    fn dispose_1120_0ddd(&mut self, _h: Far) {}
+    /// `FUN_1120_0fbc(h)` — empty body per asm (hh16_1120.rs `stub_0fbc`;
+    /// asm 16a3).
+    fn stub_1120_0fbc(&mut self, _h: Far) {}
+    /// `FUN_1120_0fd1(h)` — empty body per asm (hh16_1120.rs `stub_0fd1`;
+    /// asm 16b3, 1b31).
+    fn stub_1120_0fd1(&mut self, _h: Far) {}
+    /// `FUN_1120_0fe6(h)` — empty body per asm (hh16_1120.rs census lists
+    /// 0fe6; asm 1ef3/1b5b).
+    fn stub_1120_0fe6(&mut self, _h: Far) {}
+    /// `FUN_1120_029c()` — the error-word probe (hh16_1120.rs
+    /// `get_error_029c`; asm 1608/160d/163a). Returns ax.
+    fn err_probe_1120_029c(&mut self) -> u16 {
+        0
+    }
+    /// `FUN_1120_0404(arg)` — empty body per asm (hh16_1120.rs
+    /// `stub_0404`; asm 0ff3, dword arg).
+    fn stub_1120_0404(&mut self, _arg: Far) {}
+    /// `FUN_10f0_3837(min u32)` — the idle wait (hh16_10f0.rs
+    /// `idle_wait_3837`; asm 0fff). Returns al.
+    fn idle_wait_10f0_3837(&mut self, _min: u32) -> u8 {
+        0
+    }
+    /// `FUN_1090_0cdf(out far, n movsx-dword, node far, ss:tpl far)` —
+    /// the panel-label metrics call (asm 00c4).
+    fn label_1090_0cdf(&mut self, _out: Far, _n: u32, _node: Far, _tpl: Far) {}
+    /// `FUN_1090_1922(0, n movsx-dword, node far, ss:tpl far, ss:pt far,
+    /// DGROUP far)` — the label-place call (asm 01cb; the trailing far is
+    /// DGROUP 0x1498/0x149a, unlock 0x0d8c/0x0d8e).
+    fn label_1090_1922(
+        &mut self,
+        _zero: u16,
+        _n: u32,
+        _node: Far,
+        _tpl: Far,
+        _pt: Far,
+        _dg: Far,
+    ) {
+    }
+    /// `FUN_1050_1878(handle, a, b, c far, d, e, f, g, h, i)` — the
+    /// eleven-word prefs write (asm 0a2e; the trailing word is the
+    /// DGROUP 0x1d66 handle, unlock 0x1652).
+    #[allow(clippy::too_many_arguments)]
+    fn prefs_write9_1050_1878(
+        &mut self,
+        _h: u16,
+        _a: u16,
+        _b: u16,
+        _c: Far,
+        _d: u16,
+        _e: u16,
+        _f: u16,
+        _g: u16,
+        _hh: u16,
+        _i: u16,
+    ) {
+    }
+    /// `FUN_1050_17d7(handle, dword, w, w, w, far)` — prefs shape (asm
+    /// 0a62, 16 bytes).
+    fn prefs_1050_17d7(&mut self, _h: u16, _d: u32, _c: u16, _b: u16, _a: u16, _z: Far) {}
+    /// `FUN_1050_18b5(handle, far, w, w, w, w, far)` — prefs shape (asm
+    /// 0a99, 18 bytes).
+    #[allow(clippy::too_many_arguments)]
+    fn prefs_1050_18b5(&mut self, _h: u16, _f: Far, _e: u16, _d: u16, _c: u16, _b: u16, _a: Far) {}
+    /// `FUN_1050_195c(handle, w, far)` — prefs shape (asm 0ac3, 8 bytes).
+    fn prefs_1050_195c(&mut self, _h: u16, _b: u16, _a: Far) {}
+    /// `FUN_1050_198a(handle, far, far)` — prefs shape (asm 0af0/0b8a,
+    /// 10 bytes).
+    fn prefs_1050_198a(&mut self, _h: u16, _b: Far, _a: Far) {}
+    /// `FUN_1050_1929(handle, far, far, ds:name)` — prefs shape (asm
+    /// 0b5f, 14 bytes; the name is DGROUP 0x1dad, unlock 0x1699).
+    fn prefs_1050_1929(&mut self, _h: u16, _b: Far, _a: Far, _name: Far) {}
+    /// `FUN_1050_1ac5(msg)` — the warn sink (hh16_10f0.rs `warn_1ac5`;
+    /// asm 1d3e with ds:0x1eb6, unlock 0x17a2).
+    fn warn_1050_1ac5(&mut self, _msg: Far) {}
+    /// `FUN_10a0_1b2a(w1, w2, key far)` — the keyed resource find (asm
+    /// 13be). Returns dx:ax.
+    fn res_find2_10a0_1b2a(&mut self, _w1: u16, _w2: u16, _key: Far) -> Far {
+        NIL
+    }
+    /// `FUN_10a0_15b0()` — the facade probe (seg10a0.rs `hh16_15b0`,
+    /// facade slot +0x0c; asm 1abf). Returns ax.
+    fn facade_probe_10a0_15b0(&mut self) -> u16 {
+        0
+    }
+    /// `FUN_1018_14d8(far, w)` — the find seam (`find_14d8` family,
+    /// hh16_10e0.rs:851; asm 1aaa — 6 bytes). Returns dx:ax.
+    fn find_14d8_1018(&mut self, _a: Far, _w: u16) -> Far {
+        NIL
+    }
+    /// `FUN_1110_18e5()` — the tick (hh16_1110.rs `FUN_1110_18e5`; asm
+    /// 1c15/1cde/1dbc). Returns dx:ax.
+    fn tick_1110_18e5(&mut self) -> u32 {
+        0
+    }
+    /// the indirect `lcall [bp+0x18]` scene-record callback (asm 0243;
+    /// pushes ss:out local, the rec far, 0x11, w115 dword, w111 high and
+    /// low words).
+    #[allow(clippy::too_many_arguments)]
+    fn record_init_cb_10c0_01dc(
+        &mut self,
+        _cb: Far,
+        _local: Far,
+        _rec: Far,
+        _tag: u16,
+        _w115: u32,
+        _w111_hi: u16,
+        _w111_lo: u16,
+    ) {
+    }
 }
 
 /// The seg-10c0 object model: DGROUP scalars + far memory.
@@ -1366,6 +1938,20 @@ pub struct Seg10c0<E: Seg10c0Env> {
     pub dg_active_rec: Far,
     /// DGROUP far 0x7560/2 (unlock 0x6c48/a).
     pub dg_probe_tgt: Far,
+    /// DGROUP far 0x1498/0x149a (unlock 0x0d8c/e) — the label-table
+    /// pointer (0000 reads it for the `FUN_1090_1922` call).
+    pub dg_label_1498: Far,
+    /// DGROUP word 0x1d52 (unlock 0x163e) — the scene font handle (02ec
+    /// seeds it once via `CREATEFONTINDIRECT`).
+    pub dg_font: u16,
+    /// DGROUP word 0x7564 (unlock 0x6c4c) — scene-cache entry count.
+    pub dg_cache_n: u16,
+    /// DGROUP far 0x7566/8 (unlock 0x6c4e/0) — record-table handle.
+    pub dg_cache_h1: Far,
+    /// DGROUP far 0x756a/c (unlock 0x6c52/4) — 0x12-stride array handle.
+    pub dg_cache_h2: Far,
+    /// DGROUP far 0x756e/0x7570 (unlock 0x6c56/8) — slot-bit handle.
+    pub dg_cache_h3: Far,
 }
 
 impl<E: Seg10c0Env> Seg10c0<E> {
@@ -1380,11 +1966,305 @@ impl<E: Seg10c0Env> Seg10c0<E> {
             dg_cursor_a: NIL,
             dg_active_rec: NIL,
             dg_probe_tgt: NIL,
+            dg_label_1498: NIL,
+            dg_font: 0,
+            dg_cache_n: 0,
+            dg_cache_h1: NIL,
+            dg_cache_h2: NIL,
+            dg_cache_h3: NIL,
         }
     }
 
     fn scratch(&self, off: u16) -> Far {
         far(crate::hh16_1120::SCRATCH_SEL, off)
+    }
+
+    // ---- wave-34 unemitted band (asm-only; offsets `10c0:xxxx` valid in
+    // both binaries, unlock DGROUP twins per the header map) ----
+
+    /// DGROUP word 0x1d5c (unlock 0x1648) — the scene-window class name
+    /// (asm 03d8).
+    pub const DG10C0_S_1D5C: u16 = 0x1d5c;
+
+    /// `FUN_10c0_0000` (asm 0000-01dc; ax=0x4e) — the scene-panel label
+    /// layout. Args `(a: Far [bp+6..8] unread, b: Far [bp+0xa..0xc]
+    /// unread, flags: u16 [bp+0xe], node: Far [bp+0x10..0x12], rect: Far
+    /// [bp+0x14..0x16])`:
+    /// `n = FUN_1000_15dc(node)` (lcall 001d → [bp-0x26]);
+    /// build the 17-word template at [bp-0x50] (0046-00a9) and the
+    /// zoom/auto bytes ([-0x24]/[-0x23] = 1 when `flags & 0x10`, 0038-
+    /// 0044);
+    /// `FUN_1090_0cdf(ss:bp-0x2e, movsx(n), node, ss:tpl)` (lcall 00c4,
+    /// 16 bytes); derive `[-0x20] = [-0x2c]+[-0x2a]`, `[-0x1e] = [-0x2e]`,
+    /// `[-0x22] = [-0x28]−[-0x2c]` (00cc-00e1);
+    /// the 8-byte shape: `flags & 0x10` → zero [bp-0x12]/[bp-0x10]
+    /// (00ea-00f2), else `FUN_1000_480f(ss:[bp-0x12], rect, 8)` (lcall
+    /// 0102);
+    /// `[-0xe] = [-0x12] + [-0x20] + 1` (010d), `[-0xc] = [-0x10] + 3 +
+    /// [-0x1e] + 6` (011d-0128; di=3, [-0x1c]=6 seeded at 0028-002b);
+    /// `flags & 0x10` → store `([-0x12], [-0x10], [-0xe], [-0xc])` to
+    /// `*rect` (0149-016c); else copy them to [bp-0x1a..-0x14],
+    /// `[-0x18] += 3` (018a), recompute `[-0x22] = [-0x16]−[-0x1a]−[-0x20]`
+    /// when not zoomed (018d-019c), `[-0x1a] += signed([-0x22] / 2)`
+    /// (019f-01a7), and `FUN_1090_1922(0, movsx(n), node, ss:tpl,
+    /// ss:[bp-0x1a], DGROUP 0x1498 far)` (lcall 01cb, 22 bytes).
+    pub fn FUN_10c0_0000(&mut self, _a: Far, _b: Far, flags: u16, node: Far, rect: Far) {
+        let n = self.env.lock_next_1000_15dc(node); // 001d
+        let mut tpl = [0u16; 17]; // [bp-0x50..-0x2e]
+        tpl[3] = 0xffff; // [bp-0x4a] 0055
+        tpl[4] = 0xffff; // [bp-0x48] 005a
+        tpl[5] = 0xffff; // [bp-0x46] 005f
+        tpl[7] = 9; // [bp-0x42] 0069
+        tpl[12] = 0xffff; // [bp-0x36] 008c
+        tpl[13] = 1; // [bp-0x34] 0087
+        tpl[14] = 0xffff; // [bp-0x32] 0091
+        tpl[15] = 1; // [bp-0x30] 008d
+        let mut zoom = 0u8; // [bp-0x24] 0034
+        let mut auto = 0u8; // [bp-0x23] 0030
+        if flags & 0x10 != 0 {
+            zoom = 1; // 003e
+            auto = 1; // 0042
+        }
+        tpl[7] = 0xc; // 009b
+        tpl[6] = 3; // 00a0 [bp-0x44]
+        tpl[11] |= 1; // 00a5 [bp-0x38]
+        tpl[11] |= 0x10; // 00a9
+        let out = self.scratch(0x50); // ss:bp-0x2e (00ae)
+        let tpl_far = self.scratch(0x60); // ss:bp-0x50 (00c0)
+        for (i, v) in tpl.iter().enumerate() {
+            self.mem.w16(tpl_far + i as u32 * 2, *v);
+        }
+        self.env
+            .label_1090_0cdf(out, (n as i16) as i32 as u32, node, tpl_far); // 00c4
+        let w20 = self.mem.r16(out + 2).wrapping_add(self.mem.r16(out + 4)); // [-0x20] 00cc-00d2
+        let w1e = self.mem.r16(out); // [-0x1e] 00d5-00d8
+        let mut w22 = self.mem.r16(out + 6).wrapping_sub(self.mem.r16(out + 2)); // [-0x22] 00db-00e1
+        let r: [u16; 2] = if flags & 0x10 != 0 {
+            [0, 0] // 00ea-00f2 ([bp-0x12], [bp-0x10])
+        } else {
+            let shape = self.scratch(0x70); // ss:bp-0x12 (00f7)
+            self.env.block_copy_1000_0480f(shape, rect, 8); // 0102
+            [self.mem.r16(shape), self.mem.r16(shape + 2)]
+        };
+        let e = r[0].wrapping_add(w20).wrapping_add(1); // [-0xe] 010d-0114
+        let c = r[1]
+            .wrapping_add(3) // di = 3
+            .wrapping_add(w1e)
+            .wrapping_add(6); // [-0xc] 011d-0128 ([-0x1c]=6)
+        if flags & 0x10 != 0 {
+            self.mem.w16(rect, r[0]); // 014f
+            self.mem.w16(rect + 2, r[1]); // 0158
+            self.mem.w16(rect + 4, e); // 0161
+            self.mem.w16(rect + 6, c); // 016c
+        } else {
+            let mut a0 = r[0]; // [-0x1a] 0172-0175
+            let a1 = r[1].wrapping_add(3); // [-0x18] 0178+018a
+            let a2 = e; // [-0x16] 017e-0181
+            let a3 = c; // [-0x14] 0184-0187
+            if zoom == 0 {
+                w22 = a2.wrapping_sub(a0).wrapping_sub(w20); // 0193-019c
+            }
+            let half = ((w22 as i16) / 2) as u16; // 019f-01a5 (cdq/sub/sar idiom)
+            a0 = a0.wrapping_add(half); // 01a7
+            let pt = self.scratch(0x80); // ss:bp-0x1a (01bf)
+            self.mem.w16(pt, a0);
+            self.mem.w16(pt + 2, a1);
+            self.mem.w16(pt + 4, a2);
+            self.mem.w16(pt + 6, a3);
+            let dg = self.dg_label_1498; // push [0x149a] seg / [0x1498] off (01c3/01c7)
+            self.env
+                .label_1090_1922(0, (n as i16) as i32 as u32, node, tpl_far, pt, dg); // 01cb
+        }
+    }
+
+    /// `FUN_10c0_01dc` (asm 01dc-02ec; ax=8) — the scene-record init. Args
+    /// `(rec: Far, a: Far [bp+0xa..0xc], flags: u16 [bp+0xe], name_dst:
+    /// Far [bp+0x10..0x12], origin: u32 [bp+0x14..0x18], cb: Far
+    /// [bp+0x18..0x1c], w111: u32 [bp+0x1c..0x20], w115: u32
+    /// [bp+0x20..0x24], out: Far [bp+0x24..0x28])`:
+    /// when `name_dst != 0` (01f2): `FUN_1000_156c(name_dst, rec)` (lcall
+    /// 0205 — strcpy the record string into the name field); when the
+    /// copied count byte is non-zero (0210): `FUN_1000_14b6(ds:0x1d54,
+    /// rec)` (lcall 0220 — strcat onto the DGROUP path); when also
+    /// `flags == 0` (0228): the indirect `lcall [bp+0x18]` callback (0243;
+    /// pushes ss:[bp-0xa], the rec far, 0x11, the w115 dword, then w111
+    /// high and low) and `si = [bp-4] − [bp-8]` (0249-024f).
+    /// `name_dst == 0` → the nil-guard byte store (0253-0259, no model
+    /// effect). Then: `rec+0x10d = cb` (0261), `rec+0x111 = w111` (026e),
+    /// `rec+0x115 = w115` (027b), `rec+0x108 = origin` (0288), `rec+0x10c
+    /// = 1` (0291), `FUN_1000_480f(rec+0x100, a, 8)` (lcall 02aa),
+    /// `rec+0x106 = rec+0x102 + si` (02b2-02bc), `FUN_1000_480f(out, a,
+    /// 8)` (lcall 02d0), `*out+2 = rec+0x106` word (02dd-02e0).
+    #[allow(clippy::too_many_arguments)]
+    pub fn FUN_10c0_01dc(
+        &mut self,
+        rec: Far,
+        a: Far,
+        flags: u16,
+        name_dst: Far,
+        origin: u32,
+        cb: Far,
+        w111: u32,
+        w115: u32,
+        out: Far,
+    ) {
+        let mut si = 0u16;
+        if name_dst != NIL {
+            // 01f2
+            self.env.strcpy_1000_156c(name_dst, rec); // 0205
+            if self.mem.r8(name_dst) != 0 {
+                // 0210
+                self.env.strcat_1000_14b6(far(0, DG10C0_S_1D54), rec); // 0220
+                if flags == 0 {
+                    // 0228
+                    let local = self.scratch(0x40); // ss:bp-0xa (022d)
+                    self.env.record_init_cb_10c0_01dc(
+                        cb,
+                        local,
+                        rec,
+                        0x11,
+                        w115,
+                        (w111 >> 16) as u16,
+                        w111 as u16,
+                    ); // 0243
+                    si = self.mem.r16(local + 4).wrapping_sub(self.mem.r16(local)); // 0249-024f
+                }
+            }
+        }
+        self.mem.w32(rec + 0x10d, cb); // 0261
+        self.mem.w32(rec + 0x111, w111); // 026e
+        self.mem.w32(rec + 0x115, w115); // 027b
+        self.mem.w32(rec + 0x108, origin); // 0288
+        self.mem.w8(rec + 0x10c, 1); // 0291
+        self.env
+            .block_copy_1000_0480f(far(sel_of(rec), off_of(rec) + 0x100), a, 8); // 02aa
+        let v = self.mem.r16(rec + 0x102).wrapping_add(si); // 02b2
+        self.mem.w16(rec + 0x106, v); // 02bc
+        self.env.block_copy_1000_0480f(out, a, 8); // 02d0
+        self.mem.w16(out + 2, self.mem.r16(rec + 0x106)); // 02dd-02e0
+    }
+
+    /// `FUN_10c0_02ec` (asm 02ec-04d7; ax=0x42) — the scene-window
+    /// create. Args `(a: Far [bp+6..8], flags: u16 [bp+0xa], name: Far
+    /// [bp+0xc..0x10], origin: u32 [bp+0x10..0x14], cb: Far
+    /// [bp+0x14..0x18], w111: u32 [bp+0x18..0x1c], w115: u32
+    /// [bp+0x1c..0x20], pad: u16 [bp+0x20], menu: u16 [bp+0x22],
+    /// parent_seg: u16 [bp+0x24], hdc: u16 [bp+0x26])`:
+    /// `alloc = FUN_10a8_054e(0x11b)` (lcall 0306 → [bp-6]/[bp-4]); when
+    /// the DGROUP font word 0x1d52 is 0 (0314): zero the 0x32-byte LOGFONT
+    /// template (FUN_1000_1410(0x32, 0, ss:bp-0x44), 0324), fill it
+    /// (032c-0343), `FUN_1000_14b6(ds:0x1d56, ss:bp-0x32)` (lcall 0350),
+    /// `CREATEFONTINDIRECT(ss:tpl)` → DGROUP 0x1d52 (lcall 035d);
+    /// alloc == 0 → return 0 (0365/04c8);
+    /// `FUN_10c0_01dc(alloc, a, flags, name, origin, cb, w111, w115,
+    /// ss:[bp-0x12])` (near call 039f, 34 bytes);
+    /// `si = [bp-0x10], di = [bp-0x12]` (03a5-03a8); when `hdc != 0`
+    /// (03ab): `GetViewportOrgEx(hdc, ss:[bp-0xa])` (03b9), `si += [bp-0xa],
+    /// di += [bp-8]` (03be/03c1), `GetWindowOrgEx(hdc, ss:[bp-0xa])`
+    /// (lcall 1010:01db, 03cc), `si -= [bp-0xa], di -= [bp-8]` (03d1/03d4);
+    /// `CREATEWINDOW(ds, ds:0x1d5c, name far, style 0x44210003, x=si,
+    /// y=di, w=[bp-0xc]−[bp-0x10], h=0xc8, parent far=(parent_seg,
+    /// origin.lo), menu, param dword 0)` (lcall 1028:0029, 03ff — 15
+    /// words) → `alloc[0x119]` (0407); 0 → `FUN_1120_0833(alloc)` + return
+    /// 0 (041d-042d); `SENDMESSAGE(alloc[0x119], 0x30, 0, 0)` (0441),
+    /// `(…, 0x413, 0, cwde(width−6))` (0461), `(…, 0x413, −1, cwde(width−
+    /// 6))` (047d); the WINDOWPLACEMENT at [bp-0x28] (0482-04b3) →
+    /// `SetWindowPlacement(alloc[0x119], ss:tpl)` (lcall 1028:0173,
+    /// 04c3). Returns dx:ax = alloc.
+    #[allow(clippy::too_many_arguments)]
+    pub fn FUN_10c0_02ec(
+        &mut self,
+        a: Far,
+        flags: u16,
+        name: Far,
+        origin: u32,
+        cb: Far,
+        w111: u32,
+        w115: u32,
+        _pad: u16,
+        menu: u16,
+        parent_seg: u16,
+        hdc: u16,
+    ) -> Far {
+        let alloc = self.env.dialog_alloc_10a8_054e(0x11b); // 0306
+        if self.dg_font == 0 {
+            // 0314
+            let tpl = self.scratch(0x60); // ss:bp-0x44 (0320)
+            self.env.fill_1000_1410(0x32, 0, tpl); // 0324
+            self.mem.w16(tpl, 0xfff4); // 032c
+            self.mem.w16(tpl + 2, 0); // 0331
+            self.mem.w16(tpl + 8, 0x2bc); // 0336
+            self.mem.w8(tpl + 0xe, 4); // 033b
+            self.mem.w8(tpl + 0x10, 2); // 033f
+            self.mem.w8(tpl + 0x11, 0x22); // 0343
+            self.env.strcat_1000_14b6(
+                far(0, DG10C0_S_1D56),
+                far(sel_of(tpl), off_of(tpl) + 0x12),
+            ); // 0350
+            self.dg_font = self.env.gdi_create_font_indirect_1010_0039(tpl); // 035d
+        }
+        if alloc == NIL {
+            return NIL; // 0365 → 04c8
+        }
+        let out = self.scratch(0x50); // ss:bp-0x12 (036f)
+        self.FUN_10c0_01dc(alloc, a, flags, name, origin, cb, w111, w115, out); // 039f
+        let mut x = self.mem.r16(out); // di = [bp-0x12] 03a8
+        let mut y = self.mem.r16(out + 4); // si = [bp-0x10] 03a5
+        if hdc != 0 {
+            // 03ab
+            let org = self.scratch(0x60); // ss:bp-0xa (03b5)
+            self.env.viewport_org_get_1010_01d9(hdc, org); // 03b9
+            y = y.wrapping_add(self.mem.r16(org)); // 03be
+            x = x.wrapping_add(self.mem.r16(org + 2)); // 03c1
+            self.env.viewport_worg_get_1010_01db(hdc, org); // 03cc
+            y = y.wrapping_sub(self.mem.r16(org)); // 03d1
+            x = x.wrapping_sub(self.mem.r16(org + 2)); // 03d4
+        }
+        let w = self
+            .mem
+            .r16(out + 6)
+            .wrapping_sub(self.mem.r16(out + 4)); // 03e9-03ec ([bp-0xc]-[bp-0x10])
+        let hwnd = self.env.user_create_window_1028_0029([
+            0, // 03d7 push ds
+            Self::DG10C0_S_1D5C, // 03d8-03da class ds:0x1d5c
+            self.mem.r16(name + 2), // 03db name.seg ([bp+0xe])
+            self.mem.r16(name), // 03de name.off ([bp+0xc])
+            0x0003, // 03e1 style lo (0x44210003)
+            0x4421, // 03e4 style hi
+            y, // 03e7 si
+            x, // 03e8 di
+            w, // 03ef [bp-0xc]-[bp-0x10]
+            0xc8, // 03f0
+            parent_seg, // 03f3 [bp+0x24] parent.seg
+            origin as u16, // 03f6 [bp+0x10] parent.off (origin low word)
+            menu, // 03f9 [bp+0x22]
+            0, // 03fc param dword
+            0,
+        ]); // 03ff
+        self.mem.w16(alloc + 0x119, hwnd); // 0407
+        if hwnd == 0 {
+            // 040f
+            self.env.heap_free2_1120_0833(alloc); // 041d
+            return NIL; // 0425-042d
+        }
+        let font = self.dg_font; // 043a [0x1d52]
+        self.env.user_send_message_1028_006f(hwnd, 0x30, font, 0); // 0441 (wparam=font word, lparam dword 0)
+        let sw = ((self.mem.r16(out + 6).wrapping_sub(self.mem.r16(out + 4)) as i16)
+            .wrapping_sub(6)) as i32 as u32; // 0453-045f (sub, cwde, +(-6))
+        self.env.user_send_message_1028_006f(hwnd, 0x413, 0, sw); // 0461
+        self.env.user_send_message_1028_006f(hwnd, 0x413, 0xffff, sw); // 047d (push -1)
+        let pl = self.scratch(0x70); // ss:bp-0x28 (04bf)
+        self.mem.w16(pl, 0x16); // 0482 [bp-0x28]
+        self.mem.w16(pl + 2, 0); // 0487 [bp-0x26]
+        self.mem.w16(pl + 4, 0); // 048c [bp-0x24]
+        self.mem.w16(pl + 0xa, 0); // 0491 [bp-0x1e]
+        self.mem.w16(pl + 0xc, 0); // 0496 [bp-0x1c]
+        self.mem.w16(pl + 0xe, y); // 049b [bp-0x1a] = si ([bp-0x10])
+        self.mem.w16(pl + 0x10, x); // 04a1 [bp-0x18] = di ([bp-0x12])
+        self.mem.w16(pl + 0x12, w); // 04a7 [bp-0x16] = [bp-0xc]
+        self.mem.w16(pl + 0x14, x.wrapping_add(0xc8)); // 04b0 [bp-0x14] = [bp-0x12]+0xc8
+        self.env.user_set_window_placement_1028_0173(hwnd, pl); // 04c3
+        alloc // 04c8-04ce
     }
 
     /// `FUN_10c0_04d7` (hh16:25917 / unlock:25729; asm 04d7-0511; ax=0) —
@@ -1848,6 +2728,775 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         }
         r != NIL // 14df-014eb
     }
+
+    // ---- wave-34 unemitted band, part 2 ----
+
+    /// `FUN_10c0_0512` (asm 0512-053c; ax=0) — the scene-window handle
+    /// fetch: `rec == 0` → 0 (0523-0528), else `rec[0x119]` (052d).
+    pub fn FUN_10c0_0512(&mut self, rec: Far) -> u16 {
+        if rec == NIL {
+            0 // 0536
+        } else {
+            self.mem.r16(rec + 0x119) // 052d
+        }
+    }
+
+    /// `FUN_10c0_060b` (asm 060b-0657; ax=0) — the scene hit test:
+    /// `rec[0x10c] != 0 && rec[0] != 0` (061f/062a) else 0;
+    /// `FUN_1118_0f10(far(rec+0x100), v)` (lcall 063e — pushes the
+    /// rec+0x100 far then the dword [bp+0xa..0xe]); al != 0 → 1.
+    pub fn FUN_10c0_060b(&mut self, rec: Far, v: u32) -> u8 {
+        if self.mem.r8(rec + 0x10c) == 0 || self.mem.r8(rec) == 0 {
+            return 0; // 0625/062e
+        }
+        let dst = far(sel_of(rec), off_of(rec) + 0x100); // 0630-0636
+        if self.env.rects_measure_1118_0f10(dst, v) & 0xff != 0 {
+            1 // 064a
+        } else {
+            0 // 0651
+        }
+    }
+
+    /// `FUN_10c0_06c3` (asm 06c3-06eb; ax=0) — scene enable:
+    /// `EnableWindow(rec[0x119], [bp+0xa])` (lcall 1028:0022, 06e2).
+    pub fn FUN_10c0_06c3(&mut self, rec: Far, on: u8) {
+        let h = self.mem.r16(rec + 0x119); // 06d7
+        self.env.user_enable_window_1028_0022(h, on);
+    }
+
+    /// `FUN_10c0_0724` (asm 0724-074e; ax=0) — list-length query:
+    /// `SENDMESSAGE(rec[0x119], 0x406, 0, 0)` (lcall 1028:006f, 0745).
+    pub fn FUN_10c0_0724(&mut self, rec: Far) {
+        let h = self.mem.r16(rec + 0x119); // 0738
+        self.env.user_send_message_1028_006f(h, 0x406, 0, 0);
+    }
+
+    /// `FUN_10c0_074e` (asm 074e-0779; ax=0) — set the list data:
+    /// `SENDMESSAGE(rec[0x119], 0x403, 0, [bp+0xa..0xe] dword)` (lcall
+    /// 1028:006f, 0770).
+    pub fn FUN_10c0_074e(&mut self, rec: Far, v: u32) {
+        let h = self.mem.r16(rec + 0x119); // 0762
+        self.env.user_send_message_1028_006f(h, 0x403, 0, v);
+    }
+
+    /// `FUN_10c0_0779` (asm 0779-07e9; ax=0x100) — find a list entry by
+    /// its string: `n = FUN_10c0_0724(rec)` (near call 0794 → ax = the
+    /// 0x406 count); for `si` in 1..=n: `FUN_10c0_07e9(rec, si, ss:local)`
+    /// (near call 07ae, 10 bytes) — 0 → the slot went away, retry;
+    /// `FUN_1000_153a(s, ss:local)` (lcall 07c2 — fstrcmp) == 0 → return
+    /// si; exhausted → 0.
+    pub fn FUN_10c0_0779(&mut self, rec: Far, s: Far) -> u16 {
+        let n = {
+            let r = self.env.user_send_message_1028_006f(
+                self.mem.r16(rec + 0x119),
+                0x406,
+                0,
+                0,
+            ); // 0794
+            (r & 0xffff) as u16 // di = ax (079a)
+        };
+        let local = self.scratch(0x40); // ss:bp-0x102 (07a2)
+        let mut si = 1u16; // 079c
+        while si <= n {
+            // 07dc
+            let ok = self.FUN_10c0_07e9(rec, si, local); // 07ae
+            if ok == 0 {
+                return 0; // 07cc (entry vanished mid-walk)
+            }
+            if self.env.fstrcmp_1000_153a(s, local) == 0 {
+                // 07c2
+                return si; // 07ce
+            }
+            si += 1; // 07d9
+        }
+        0 // 07de
+    }
+
+    /// `FUN_10c0_07e9` (asm 07e9-082f; ax=4) — fetch entry `idx-1`'s
+    /// dword: `r = SENDMESSAGE(rec[0x119], 0x408, idx-1, s dword)` (lcall
+    /// 1028:006f, 080f) — `r == -1` → 0, else 1.
+    pub fn FUN_10c0_07e9(&mut self, rec: Far, idx: u16, s: Far) -> u8 {
+        let h = self.mem.r16(rec + 0x119); // 07fe
+        let r = self.env.user_send_message_1028_006f(h, 0x408, idx.wrapping_sub(1), s as u32); // 080f
+        u8::from(r != 0xffffffff) // 081a-0824
+    }
+
+    /// `FUN_10c0_082f` (asm 082f-085c; ax=0) — delete entry `idx-1`:
+    /// `SENDMESSAGE(rec[0x119], 0x40e, idx-1, 0)` (lcall 1028:006f,
+    /// 0853).
+    pub fn FUN_10c0_082f(&mut self, rec: Far, idx: u16) {
+        let h = self.mem.r16(rec + 0x119); // 0843
+        self.env
+            .user_send_message_1028_006f(h, 0x40e, idx.wrapping_sub(1), 0);
+    }
+
+    /// `FUN_10c0_085c` (asm 085c-08a0; ax=4) — current-selection query:
+    /// `r = SENDMESSAGE(rec[0x119], 0x407, 0, 0)` (lcall 1028:006f,
+    /// 087e) — `r == -1` → 0, else `r.low + 1` (0894-0897).
+    pub fn FUN_10c0_085c(&mut self, rec: Far) -> u16 {
+        let h = self.mem.r16(rec + 0x119); // 0871
+        let r = self.env.user_send_message_1028_006f(h, 0x407, 0, 0); // 087e
+        if r == 0xffffffff {
+            0 // 0890
+        } else {
+            r as u16 + 1 // 0894-0897
+        }
+    }
+
+    /// `FUN_10c0_0929` (asm 0929-097f; ax=0x102) — the INI profile read:
+    /// `FUN_10c0_0ede(s, ss:bp-0x104)` (near call 0947 — counted → NUL),
+    /// `FUN_1118_00d6(ss:buf, file, 0, 7)` (lcall 0960, 14 bytes; the far
+    /// arg is [bp+0xe..0x10]) — ax == 0 → 1 else 0. Arg1 ([bp+6..8]) is
+    /// unread.
+    pub fn FUN_10c0_0929(&mut self, _a: Far, s: Far, file: Far) -> u8 {
+        let buf = self.scratch(0x40); // ss:bp-0x104 (093c)
+        self.FUN_10c0_0ede(s, buf); // 0947
+        let r = self.env.ini_get_1118_00d6(buf, file, 0, 7); // 0960
+        u8::from(r == NIL) // 096b-0976
+    }
+
+    /// `FUN_10c0_09fd` (asm 09fd-0a3a; ax=0) — the eleven-word prefs write
+    /// forwarder: pushes [bp+0x18] down to [bp+6] then the cached handle
+    /// DGROUP 0x1d66 (0a0e-0a2a) into `FUN_1050_1878(handle, a, b, c far,
+    /// d, e, f, g, h, i)` (lcall 0a2e, 22 bytes).
+    #[allow(clippy::too_many_arguments)]
+    pub fn FUN_10c0_09fd(
+        &mut self,
+        a: u16,
+        b: u16,
+        c: u16,
+        d: u16,
+        e: u16,
+        f: u16,
+        g: Far,
+        h: u16,
+        i: u16,
+    ) {
+        self.env.prefs_write9_1050_1878(
+            self.dg_pref_handle,
+            i,     // [bp+0x18] pushed first (left-to-right)
+            h,     // [bp+0x16]
+            g,     // [bp+0x12..0x16] dword
+            f,     // [bp+0x10]
+            e,     // [bp+0xe]
+            d,     // [bp+0xc]
+            c,     // [bp+0xa]
+            b,     // [bp+8]
+            a,     // [bp+6] pushed last
+        ); // 0a2e
+    }
+
+    /// `FUN_10c0_0a3a` (asm 0a3a-0a6e; ax=0) — prefs shape forwarder:
+    /// pushes dword [bp+0x10..0x14], [bp+0xe], [bp+0xc], [bp+0xa], [bp+8],
+    /// [bp+6], the handle (0a4b-0a5e) into `FUN_1050_17d7` (lcall 0a62,
+    /// 16 bytes).
+    pub fn FUN_10c0_0a3a(&mut self, a: Far, b: u16, c: u16, d: u16, e: u32) {
+        self.env.prefs_1050_17d7(self.dg_pref_handle, e, d, c, b, a); // 0a62
+    }
+
+    /// `FUN_10c0_0a6e` (asm 0a6e-0aa5; ax=0) — prefs shape forwarder:
+    /// pushes dword [bp+0x12..0x16], [bp+0x10], [bp+0xe], [bp+0xc],
+    /// [bp+0xa], [bp+8], [bp+6], the handle (0a7f-0a95) into
+    /// `FUN_1050_18b5` (lcall 0a99, 18 bytes).
+    #[allow(clippy::too_many_arguments)]
+    pub fn FUN_10c0_0a6e(&mut self, a: Far, b: u16, c: u16, d: u16, e: u16, f: Far) {
+        self.env
+            .prefs_1050_18b5(self.dg_pref_handle, f, e, d, c, b, a); // 0a99
+    }
+
+    /// `FUN_10c0_0aa5` (asm 0aa5-0acf; ax=0) — prefs shape forwarder:
+    /// pushes [bp+0xa], [bp+8], [bp+6], the handle (0ab6-0abf) into
+    /// `FUN_1050_195c` (lcall 0ac3, 8 bytes).
+    pub fn FUN_10c0_0aa5(&mut self, a: Far, b: u16) {
+        self.env.prefs_1050_195c(self.dg_pref_handle, b, a); // 0ac3
+    }
+
+    /// `FUN_10c0_0acf` (asm 0acf-0afc; ax=0) — prefs shape forwarder:
+    /// pushes [bp+0xa..0xc], [bp+6..8], the handle (0ae0-0aec) into
+    /// `FUN_1050_198a` (lcall 0af0, 10 bytes).
+    pub fn FUN_10c0_0acf(&mut self, a: Far, b: Far) {
+        self.env.prefs_1050_198a(self.dg_pref_handle, b, a); // 0af0
+    }
+
+    /// `FUN_10c0_0b3a` (asm 0b3a-0b6b; ax=0) — prefs shape forwarder:
+    /// pushes [bp+0xa..0xc], [bp+6..8], ds:0x1dad (unlock 0x1699), the
+    /// handle (0b4b-0b5b) into `FUN_1050_1929` (lcall 0b5f, 14 bytes).
+    pub fn FUN_10c0_0b3a(&mut self, a: Far, b: Far) {
+        self.env
+            .prefs_1050_1929(self.dg_pref_handle, b, a, far(0, 0x1dad)); // 0b5f (unlock twin 0x1699)
+    }
+
+    /// `FUN_10c0_0b6b` (asm 0b6b-0b96; ax=0) — prefs shape forwarder:
+    /// pushes [bp+6..8], ds:0x1dbb (unlock 0x16a7), the handle (0b7c-
+    /// 0b86) into `FUN_1050_198a` (lcall 0b8a, 10 bytes).
+    pub fn FUN_10c0_0b6b(&mut self, a: Far) {
+        self.env
+            .prefs_1050_198a(self.dg_pref_handle, far(0, 0x1dbb), a); // 0b8a (unlock twin 0x16a7)
+    }
+
+    /// `FUN_10c0_0c59` (asm 0c59-0cbc; ax=0x100) — the list-conflict scan:
+    /// for `si` = 1,2,…: `FUN_10c0_0b96(rec, si, ss:bp-0x102, far(0,
+    /// 0x100))` (near call 0ca8, 14 bytes — p4 = the literal 0:0x100
+    /// default) — non-zero → return 0 (a conflicting entry, 0cb0-0cb2);
+    /// zero → `FUN_1000_153a(s, ss:local)` (lcall 0c7d — fstrcmp) == 0 →
+    /// return 1; else next si.
+    pub fn FUN_10c0_0c59(&mut self, rec: Far, s: Far) -> u8 {
+        let local = self.scratch(0x40); // ss:bp-0x102 (0c78)
+        let mut si = 1u16; // 0c6c
+        loop {
+            // entry 0c94
+            let rc = self.FUN_10c0_0b96(rec, si, local, far(0, 0x100)); // 0ca8
+            if rc != 0 {
+                return 0; // 0cb0-0cb2
+            }
+            if self.env.fstrcmp_1000_153a(s, local) == 0 {
+                // 0c7d
+                return 1; // 0c89
+            }
+            si += 1; // 0c93
+        }
+    }
+
+    /// `FUN_10c0_0d6a` (asm 0d6a-0dbc; ax=0) — counted-string equality:
+    /// counts differ → 0 (0d8d-0d91); else walk `len` bytes comparing and
+    /// advancing both far offsets in place (0d95-0da7); mismatch → 0,
+    /// equal → 1.
+    pub fn FUN_10c0_0d6a(&mut self, a: Far, b: Far) -> u8 {
+        let mut ao = a;
+        let mut bo = b;
+        let n = self.mem.r8(ao) as u16; // 0d7e
+        if n != self.mem.r8(bo) as u16 {
+            // 0d8d
+            return 0; // 0da9
+        }
+        ao = far(sel_of(ao), off_of(ao) + 1);
+        bo = far(sel_of(bo), off_of(bo) + 1);
+        let mut i = 0u16;
+        while i < n {
+            // 0daf-0db4 loop head
+            if self.mem.r8(ao) != self.mem.r8(bo) {
+                // 0d93-0da4 (byte cmp at [bp+6]/[bp+0xa] after inc)
+                return 0; // 0da9
+            }
+            ao = far(sel_of(ao), off_of(ao) + 1); // 0d95 inc [bp+6]
+            bo = far(sel_of(bo), off_of(bo) + 1); // 0d9e inc [bp+0xa]
+            i += 1;
+        }
+        1 // 0db6
+    }
+
+    /// `FUN_10c0_0dbc` (asm 0dbc-0e35; ax=0) — counted `strcmp`: cx =
+    /// a[0], si = b[0]; walk while both remain and bytes match (0dec-
+    /// 0e00); then `cx == si` → (cx < 0 ? 0 : a[cx] − b[cx]) (0e02-0e29),
+    /// else `cx − si` (0e2c-0e2e). Returns ax signed.
+    pub fn FUN_10c0_0dbc(&mut self, a: Far, b: Far) -> i16 {
+        let mut ao = a;
+        let mut bo = b;
+        let mut cx = self.mem.r8(ao) as i16; // 0dd1
+        let mut si = self.mem.r8(bo) as i16; // 0ddb
+        while cx >= 0 && si >= 0 {
+            // 0dec-0df2
+            if self.mem.r8(ao) != self.mem.r8(bo) {
+                // 0df4-0e00
+                break;
+            }
+            ao = far(sel_of(ao), off_of(ao) + 1); // 0de4
+            bo = far(sel_of(bo), off_of(bo) + 1); // 0de7
+            cx -= 1; // 0dea
+            si -= 1; // 0deb
+        }
+        if cx == si {
+            // 0e02
+            if cx < 0 {
+                0 // 0e0a
+            } else {
+                (self.mem.r8(ao) as i16) - (self.mem.r8(bo) as i16) // 0e13-0e23
+            }
+        } else {
+            cx - si // 0e2c-0e2e
+        }
+    }
+
+    /// `FUN_10c0_0e81` (asm 0e81-0ede; ax=0) — left-truncated NUL copy:
+    /// `si = min(src[0], n-1)` (0e94-0eab), `FUN_1120_103c(src+1, dst,
+    /// movsx si)` (lcall 0ec1, 12 bytes), `dst[si] = 0` (0ecc-0ece).
+    /// Returns dx:ax = dst.
+    pub fn FUN_10c0_0e81(&mut self, src: Far, dst: Far, n: u16) -> Far {
+        let mut si = self.mem.r8(src) as u16; // 0e97-0e9f
+        if (n.wrapping_sub(1) as i16) < si as i16 {
+            // 0ea1-0ea6 (lea ax,[di-1]; cmp; jge)
+            si = n.wrapping_sub(1); // 0ea8-0eab
+        }
+        self.env.far_copy_1120_103c(
+            far(sel_of(src), off_of(src) + 1),
+            dst,
+            (si as i16) as i32 as u32,
+        ); // 0ec1 (movsx dword push)
+        self.mem.w8(far(sel_of(dst), off_of(dst) + si), 0); // 0ecc-0ece
+        dst // 0ed2-0ed5
+    }
+
+    /// `FUN_10c0_0fde` (asm 0fde-101e; ax=0) — the idle probe (the target
+    /// `FUN_10c0_0f32` stores at DGROUP 0x7560): `FUN_1120_0404(arg)`
+    /// (lcall 0ff3), `FUN_10f0_3837(arg dword)` (lcall 0fff) — al != 0 →
+    /// return the arg far, else 0.
+    pub fn FUN_10c0_0fde(&mut self, arg: Far) -> Far {
+        self.env.stub_1120_0404(arg); // 0ff3
+        if self.env.idle_wait_10f0_3837(arg) != 0 {
+            // 1007-1009
+            arg // 100b-1014
+        } else {
+            NIL // 1015-1019
+        }
+    }
+
+    /// `FUN_10c0_12ec` (asm 12ec-1302; ax=0) — stack probe only, no body
+    /// effects (stub per asm: `mov ax,ss` prologue + `FUN_1000_41cb` +
+    /// plain retf).
+    pub fn FUN_10c0_12ec(&mut self) {}
+
+    /// `FUN_10c0_1396` (asm 1396-13e3; ax=4) — keyed resource find under
+    /// the prot latch: `FUN_10a0_1d2d([0x1eb4])` (13ac), `FUN_10a0_1b2a(
+    /// [bp+0xc], [bp+0xa], key dword)` (lcall 13be, 8 bytes),
+    /// `FUN_10a0_1d2d(1)` (13ce). Returns dx:ax.
+    pub fn FUN_10c0_1396(&mut self, key: Far, id: u16, mode: u16) -> Far {
+        self.env.res_prot_set_10a0_1d2d(self.dg_res_prot); // 13ac
+        let r = self.env.res_find2_10a0_1b2a(mode, id, key); // 13be
+        self.env.res_prot_set_10a0_1d2d(1); // 13ce
+        r
+    }
+
+    /// `FUN_10c0_14f4` (asm 14f4-158a; ax=4) — invalidate every cache
+    /// entry: `[0x7564] == 0` → return (1508); else for si in 0..n:
+    /// `entry[si].slot = 0xffff` (151c-01530 — the 0x12-stride array at
+    /// `*(far*)[0x756a]`, word +4); `bits_n = FUN_1120_0e33([0x7566])/0x800
+    /// + 1` (lcall 153f, then the 32-bit div 0x800 at 1544-01564); for si
+    /// in 0..bits_n: `bit[si] = 0xffff` (156a-0157c — the word array at
+    /// `*(far*)[0x756e]`).
+    pub fn FUN_10c0_14f4(&mut self) {
+        if self.dg_cache_n == 0 {
+            return; // 1508
+        }
+        let recs = self.mem.r32(self.dg_cache_h2); // 151c-01520 (double deref)
+        for si in 0..self.dg_cache_n {
+            let e = far(sel_of(recs), (off_of(recs) as u32 + si as u32 * 0x12) as u16);
+            self.mem.w16(e + 4, 0xffff); // 152a
+        }
+        let sz = self.env.size_1120_0e33(self.dg_cache_h1); // 153f
+        let bits_n = ((sz as i32) / 0x800 + 1) as u16; // 1544-01564 (cdq/idiv/inc)
+        let bits = self.mem.r32(self.dg_cache_h3); // 156a-0156e
+        for si in 0..bits_n {
+            let e = far(sel_of(bits), (off_of(bits) as u32 + si as u32 * 2) as u16);
+            self.mem.w16(e, 0xffff); // 1577
+        }
+    }
+
+    /// `FUN_10c0_158a` (asm 158a-16c2; ax=4) — the cache init: zero the
+    /// DGROUP cells (0x7564, 0x7566, 0x756a, 0x756e — 159c-015b4);
+    /// `h1 = FUN_10a8_03dd(size dword)` (lcall 15c1 → 0x7566/8); on
+    /// `FUN_1120_029c()` error (lcall 15d0 → si) skip the arrays; else
+    /// `n = size / 0x800` (15db-015ea) → [0x7564], `h2 = FUN_10a8_03dd(n *
+    /// 0x12)` (lcall 15f9 → 0x756a/c), probe again, `h3 = FUN_10a8_03dd(n
+    /// * 2 + 2)` (lcall 162b → 0x756e/0x7570), probe again; on any error
+    /// (si != 0): dispose the non-null handles (`FUN_1120_0fbc(h1)` lcall
+    /// 1655, `FUN_1120_0ddd(h2)` lcall 1676) and zero all cells (165d-
+    /// 0168f), returning the error; success path (1697):
+    /// `FUN_10c0_14f4()` (near call 1698), `FUN_1120_0fbc(h1)` (lcall
+    /// 16a3), `FUN_1120_0fd1(h1)` (lcall 16b3), return 0.
+    pub fn FUN_10c0_158a(&mut self, size: u32) -> u16 {
+        self.dg_cache_n = 0; // 159c
+        self.dg_cache_h1 = NIL; // 15a2
+        self.dg_cache_h2 = NIL; // 15ab
+        self.dg_cache_h3 = NIL; // 15b4
+        self.dg_cache_h1 = self.env.alloc_10a8_03dd(size); // 15c1
+        let mut si = self.env.err_probe_1120_029c(); // 15d0
+        if si == 0 {
+            let n = ((size as i32) / 0x800) as u16; // 15db-015ea
+            self.dg_cache_n = n; // 15ea
+            self.dg_cache_h2 = self
+                .env
+                .alloc_10a8_03dd(n as u32 * 0x12); // 15f9
+            si = self.env.err_probe_1120_029c(); // 1608
+            if si == 0 {
+                self.dg_cache_h3 = self
+                    .env
+                    .alloc_10a8_03dd(n as u32 * 2 + 2); // 162b
+                si = self.env.err_probe_1120_029c(); // 163a
+            }
+        }
+        if si != 0 {
+            // 1641
+            if self.dg_cache_h1 != NIL {
+                self.env.stub_1120_0fbc(self.dg_cache_h1); // 1655
+            }
+            self.dg_cache_h1 = NIL; // 165d
+            if self.dg_cache_h2 != NIL {
+                self.env.dispose_1120_0ddd(self.dg_cache_h2); // 1676
+            }
+            self.dg_cache_h2 = NIL; // 167e
+            self.dg_cache_h3 = NIL; // 1687
+            return si; // 1690
+        }
+        self.FUN_10c0_14f4(); // 1698
+        self.env.stub_1120_0fbc(self.dg_cache_h1); // 16a3
+        self.env.stub_1120_0fd1(self.dg_cache_h1); // 16b3
+        0 // 16bb
+    }
+
+    /// `FUN_10c0_16c2` (asm 16c2-171a; ax=4) — cache find: for dx in
+    /// 0..[0x7564]: entry = `*(far*)[0x756a]` + dx*0x12; when `entry[+4]
+    /// == id` and `dword[entry] == key` → return dx; exhausted → 0xffff.
+    pub fn FUN_10c0_16c2(&mut self, key: u32, id: u16) -> u16 {
+        let recs = self.mem.r32(self.dg_cache_h2); // 16da-016de
+        for dx in 0..self.dg_cache_n {
+            let e = far(sel_of(recs), (off_of(recs) as u32 + dx as u32 * 0x12) as u16);
+            if self.mem.r16(e + 4) == id && self.mem.r32(e) == key {
+                // 16e8/01700
+                return dx; // 1706
+            }
+        }
+        0xffff // 1713
+    }
+
+    /// `FUN_10c0_171a` (asm 171a-17af; ax=4) — free slot `si`: set
+    /// `entry[si].slot = 0xffff` (173f), then zero the slot bits for its
+    /// span: `di = dword[entry+0xe] / 0x800 + 1` (1753-01764), `cx =
+    /// dword[entry+0xa]` (1774-0177d), for bit in cx..cx+di:
+    /// `bit[bit] = 0xffff` (1782-0178f — the word array at
+    /// `*(far*)[0x756e]`).
+    pub fn FUN_10c0_171a(&mut self, idx: u16) {
+        let recs = self.mem.r32(self.dg_cache_h2); // 1731-01735
+        let e = far(sel_of(recs), (off_of(recs) as u32 + idx as u32 * 0x12) as u16);
+        self.mem.w16(e + 4, 0xffff); // 173f
+        let span = ((self.mem.r32(e + 0xe) as i32) / 0x800 + 1) as u16; // 1753-01764
+        let base = self.mem.r32(e + 0xa); // 1774-0177d
+        let bits = self.mem.r32(self.dg_cache_h3); // 1782-01786
+        let mut bit = base as u16; // cx = [bp-6] low word (177d)
+        let mut walked = 0u32;
+        while walked < span as u32 {
+            // 1795-017a4 (signed compare of movsx cx vs movsx di + base)
+            let be = far(sel_of(bits), (off_of(bits) as u32 + bit as u32 * 2) as u16);
+            self.mem.w16(be, 0xffff); // 178f
+            bit += 1;
+            walked += 1;
+        }
+    }
+
+    /// `FUN_10c0_17af` (asm 17af-17e3; ax=0) — release by key: `si =
+    /// FUN_10c0_16c2(key, id)` (near call 17c9); `si != 0xffff` →
+    /// `FUN_10c0_171a(si)` (near call 17d8).
+    pub fn FUN_10c0_17af(&mut self, key: u32, id: u16) {
+        let si = self.FUN_10c0_16c2(key, id); // 17c9
+        if si != 0xffff {
+            // 17d1
+            self.FUN_10c0_171a(si); // 17d8
+        }
+    }
+
+    /// `FUN_10c0_17e3` (asm 17e3-1928; ax=6) — evict a victim slot (two
+    /// passes): pass 1 (1802-01890) requires `dword[entry+6] < best`
+    /// (1847, best seeded 0xffffffff) AND `dword[entry+0xe] / 0x800 + 1 >=
+    /// min` (185b-01875); pass 2 (189e-01909) drops the span test;
+    /// entries with `slot == 0xffff` (free, 1815) or the `SAVE` fourcc
+    /// (`dword[entry] == 0x45564157`, 182a/018cd) never qualify; the
+    /// winner index rides di. `di == 0xffff` → return 0xffff (1913);
+    /// else `FUN_10c0_171a(di)` (near call 1917) and return di.
+    pub fn FUN_10c0_17e3(&mut self, min: u16) -> u16 {
+        let recs = self.mem.r32(self.dg_cache_h2);
+        let mut best: u32 = 0xffffffff; // 17f7
+        let mut di = 0xffffu16; // 17ff
+        for si in 0..self.dg_cache_n {
+            // 1804-01891
+            let e = far(sel_of(recs), (off_of(recs) as u32 + si as u32 * 0x12) as u16);
+            if self.mem.r16(e + 4) == 0xffff || self.mem.r32(e) == CACHE_SAVE_TAG {
+                continue; // 1815/0182a
+            }
+            let t = self.mem.r32(e + 6); // 1842
+            let span = ((self.mem.r32(e + 0xe) as i32) / 0x800 + 1) as u16; // 185b-0186b
+            if t < best && span >= min {
+                // 1847/01875
+                best = t; // 1885
+                di = si; // 188e
+            }
+        }
+        if di == 0xffff {
+            // 1899
+            best = 0xffffffff; // 189e
+            for si in 0..self.dg_cache_n {
+                // 18a6-0190a
+                let e = far(sel_of(recs), (off_of(recs) as u32 + si as u32 * 0x12) as u16);
+                if self.mem.r16(e + 4) == 0xffff || self.mem.r32(e) == CACHE_SAVE_TAG {
+                    continue; // 18b8/018cd
+                }
+                let t = self.mem.r32(e + 6); // 18e5
+                if t < best {
+                    // 18ea
+                    best = t; // 1903
+                    di = si; // 1907
+                }
+            }
+        }
+        if di != 0xffff {
+            // 1910
+            self.FUN_10c0_171a(di); // 1917
+        }
+        di // 191d
+    }
+
+    /// `FUN_10c0_1928` (asm 1928-1966; ax=0) — the first free slot: for dx
+    /// in 0..[0x7564]: `entry[dx].slot == 0xffff` → return dx; exhausted →
+    /// 0xffff.
+    pub fn FUN_10c0_1928(&mut self) -> u16 {
+        let recs = self.mem.r32(self.dg_cache_h2); // 193d-01941
+        for dx in 0..self.dg_cache_n {
+            let e = far(sel_of(recs), (off_of(recs) as u32 + dx as u32 * 0x12) as u16);
+            if self.mem.r16(e + 4) == 0xffff {
+                // 194b
+                return dx; // 1952
+            }
+        }
+        0xffff // 195f
+    }
+
+    /// `FUN_10c0_1966` (asm 1966-1a62; ax=0xc) — allocate a slot spanning
+    /// `need` bits. Args `(need: u32 [bp+6..0xa], flag: u8 [bp+0xa])`:
+    /// `total_bits = FUN_1120_0e33([0x7566]) / 0x800` (197a-019a6),
+    /// `want = need / 0x800 + 1` (19a9-019b9); scan the bit array for a
+    /// run of `want` free bits (bits stride 2 words at `*(far*)[0x756e]`,
+    /// 19c5-019d6) allowing restarts every 0x20 bits (19d8-019e2) — found
+    /// → mark the run = 1 (19ff-0190c?? asm 1a0c) and return the start
+    /// (19fa/019a1?? asm 1a1c returns [bp-0xc]); the `flag` byte (1a35)
+    /// gates one eviction retry via `FUN_10c0_17e3(want)` (lcall 1a46,
+    /// retry while it returns non-0xffff); exhausted → 0xffff (1a56).
+    pub fn FUN_10c0_1966(&mut self, need: u32, flag: u8) -> u16 {
+        loop {
+            // the 1a53 retry edge
+            let total_bits = (self.env.size_1120_0e33(self.dg_cache_h1) / 0x800) as u16; // 197a-019a6
+            let want = ((need as i32) / 0x800 + 1) as u16; // 19a9-019b9
+            let bits = self.mem.r32(self.dg_cache_h3); // 19c5-019c9
+            let mut run = 0u16; // [bp-0xe] 19bc
+            let mut di = 0u16; // 19c1
+            while di < total_bits {
+                // 1a30
+                let be = far(sel_of(bits), (off_of(bits) as u32 + di as u32 * 2) as u16);
+                if self.mem.r16(be) != 0xffff {
+                    // 19d2
+                    run = 0; // 1a2a
+                } else if di % 0x20 != 0 {
+                    // 19da-019e2
+                    run += 1; // 19e4
+                    if run == want {
+                        // 19ea-019ed
+                        let start = di.wrapping_sub(want - 1); // 19ef-019f7
+                        let mut si = start; // 19fa
+                        while si < start.wrapping_add(want) {
+                            // 1a12-0191a
+                            let be2 = far(sel_of(bits), (off_of(bits) as u32 + si as u32 * 2) as u16);
+                            self.mem.w16(be2, 1); // 1a0c
+                            si += 1;
+                        }
+                        return start; // 1a1c ([bp-0xc])
+                    }
+                } else {
+                    run = 0; // 1a2a
+                }
+                di += 1; // 1a2f
+            }
+            if flag == 0 {
+                return 0xffff; // 1a35-013a5b
+            }
+            if self.FUN_10c0_17e3(want) == 0xffff {
+                // 1a46/014a4
+                return 0xffff; // 1a51-0156
+            }
+        }
+    }
+
+    /// `FUN_10c0_1a62` (asm 1a62-1b8a; ax=0xc) — load a cached block. Args
+    /// `(key: u32 [bp+6..0xa], id: u16 [bp+0xa], out: Far [bp+0xc..0x10],
+    /// flag: u8 [bp+0x10])`: `*out = 0` (1a7b); `FUN_10c0_1b8a(key, id,
+    /// out)` (near call 1a8e) — non-zero → return it; else `h =
+    /// FUN_1018_14d8(key, id)` (lcall 1018:14d8, 1aaa) — 0 → return 0;
+    /// `FUN_10a0_15b0()` (lcall 1abf) != 0 → return 0; else `size =
+    /// FUN_1120_0e33(h)` (lcall 1ae4), `slot = FUN_10c0_1c44(key, id,
+    /// size, flag)` (near call 1b06, 12 bytes) — 0 → return 0;
+    /// `FUN_10c0_142d(h)` (near call 1b23 — pin), `FUN_1120_0fd1(h)`
+    /// (lcall 1b31), `FUN_1120_103c(h, slot, size)` (lcall 1b4d — the far
+    /// pair at [h] rides the src), `FUN_1120_0fe6(h)` (lcall 1b5b),
+    /// `FUN_1120_0ddd(h)` (lcall 1b69); `*out = size` (1b71-017b8);
+    /// return slot.
+    pub fn FUN_10c0_1a62(&mut self, key: u32, id: u16, out: Far, flag: u8) -> Far {
+        self.mem.w32(out, 0); // 1a7b
+        let hit = self.FUN_10c0_1b8a(key, id, out); // 1a8e
+        if hit != NIL {
+            return hit; // 1a9c-019a1
+        }
+        let h = self.env.find_14d8_1018(far(key as u16, (key >> 16) as u16), id); // 1aaa
+        if h == NIL {
+            return NIL; // 1ab8-01ac8
+        }
+        if self.env.facade_probe_10a0_15b0() != 0 {
+            // 1abf-01ac4
+            return NIL; // 1ac8-01ad0
+        }
+        let size = self.env.size_1120_0e33(h); // 1ae4
+        let slot = self.FUN_10c0_1c44(key, id, size, flag); // 1b06
+        if slot == NIL {
+            return NIL; // 1b14-016b
+        }
+        self.FUN_10c0_142d(h); // 1b23 (pin)
+        self.env.stub_1120_0fd1(h); // 1b31
+        // raw arg order at 1b4d: (slot far, h far, size dword)
+        self.env.far_copy_1120_103c(slot, h, size); // 1b4d
+        self.env.stub_1120_0fe6(h); // 1b5b
+        self.env.dispose_1120_0ddd(h); // 1b69
+        self.mem.w32(out, size); // 1b71-017b8
+        slot // 1b7c-017b8
+    }
+
+    /// `FUN_10c0_1b8a` (asm 1b8a-1c44; ax=4) — the cache hit path. Args
+    /// `(key: u32 [bp+6..0xa], id: u16 [bp+0xa], out: Far [bp+0xc..0x10])`:
+    /// `si = FUN_10c0_16c2(key, id)` (near call 1ba5); `*out = 0`, result
+    /// 0; `si == 0xffff` → 0; else `off = FUN_1000_3a24(entry[+0xa],
+    /// entry[+0xc], 0xb)` (lcall 1bdd — the dword file offset << 11),
+    /// `off += dword[0x7566]` (1be2-019ec — the image base low), `hi =
+    /// 0` (`mov cx, 0xffff` patched by the kind-5 fixup → 1018:0x0071;
+    /// `shl dx, cl` with cl ≥ 16 clears dx — 1bec-019f1), `ptr =
+    /// far(dword[0x7568] + hi, off.lo)` (1bf1-019f5); `*out = dword[entry
+    /// +0xe]` (1c09-01c11); `t = FUN_1110_18e5()` (lcall 1c15), `entry[+6]
+    /// = t` (1c31). Returns dx:ax = ptr.
+    pub fn FUN_10c0_1b8a(&mut self, key: u32, id: u16, out: Far) -> Far {
+        let si = self.FUN_10c0_16c2(key, id); // 1ba5
+        self.mem.w32(out, 0); // 1bb0
+        let mut r = 0u32; // [bp-6] 1bb8
+        if si != 0xffff {
+            // 1bc0
+            let recs = self.mem.r32(self.dg_cache_h2); // 1bc5-01bc9
+            let e = far(sel_of(recs), (off_of(recs) as u32 + si as u32 * 0x12) as u16);
+            let off = self
+                .env
+                .shl_1000_3a24(self.mem.r16(e + 0xa), self.mem.r16(e + 0xc), 0xb); // 1bdd
+            let base_lo = self.dg_cache_h1 as u16; // [0x7566] (1be2)
+            let base_hi = (self.dg_cache_h1 >> 16) as u16; // [0x7568] (1bf1)
+            let lo = (off as u16).wrapping_add(base_lo); // 1be6 (add ax / adc dx,0)
+            let _hi = 0u16; // shl dx, cl with cl >= 16 → 0 (1bec-019ef)
+            let ptr = far(base_hi, lo); // 1bf1-019f5
+            self.mem.w32(out, self.mem.r32(e + 0xe)); // 1c09-01c11
+            let t = self.env.tick_1110_18e5(); // 1c15
+            self.mem.w32(e + 6, t); // 1c31
+            r = ptr; // 1bf5-019f8
+        }
+        far((r >> 16) as u16, r as u16) // dx:ax (1c36-0139)
+    }
+
+    /// `FUN_10c0_1c44` (asm 1c44-1e40; ax=0xe) — fetch-or-allocate. Args
+    /// `(key: u32 [bp+6..0xa], id: u16 [bp+0xa], size: u32
+    /// [bp+0xc..0x10], flag: u8 [bp+0x10])`: `di = FUN_10c0_16c2(key, id)`
+    /// (near call 1c68); hit → refresh `entry[+6] = FUN_1110_18e5()`
+    /// (lcall 1cde/01cfa) when `dword[entry+0xe] == size` (1c8e/0192) and
+    /// build the ptr, else `FUN_10c0_17af(key, id)` (near call 1ca0 —
+    /// release the stale entry); miss (or refreshed): when the ptr is
+    /// still 0 (1cff-01d04): `slot = FUN_10c0_1966(size, flag)` (near call
+    /// 1d11) — 0xffff → 0 (1d1d-01d2c); else `si = FUN_10c0_1928()` (near
+    /// call 1d30) — no free record slot → `FUN_1050_1ac5(ds:0x1eb6)` (warn,
+    /// lcall 1d3e) and return 0 (1d83-01d8b); fill the record: `entry.si =
+    /// (key, id, tick, slot, size)` (1d9f-01e06), `off =
+    /// FUN_1000_3a24(slot.lo, slot.hi, 0xb) + dword[0x7566]` (1e13-01e22),
+    /// ptr = far(dword[0x7568], off.lo) (1e22-01e2e). Returns dx:ax.
+    pub fn FUN_10c0_1c44(&mut self, key: u32, id: u16, size: u32, flag: u8) -> Far {
+        let mut r = 0u32; // [bp-6]/[bp-4] 1c58
+        let di = self.FUN_10c0_16c2(key, id); // 1c68
+        if di != 0xffff {
+            // 1c70
+            let recs = self.mem.r32(self.dg_cache_h2); // 1c77-01c7b
+            let e = far(sel_of(recs), (off_of(recs) as u32 + di as u32 * 0x12) as u16);
+            if self.mem.r32(e + 0xe) != size {
+                // 1c8e/0192
+                self.FUN_10c0_17af(key, id); // 1ca0
+            } else {
+                let off = self
+                    .env
+                    .shl_1000_3a24(self.mem.r16(e + 0xa), self.mem.r16(e + 0xc), 0xb); // 1cc0
+                let base_lo = self.dg_cache_h1 as u16; // [0x7566] (1cc9)
+                let lo = (off as u16).wrapping_add(base_lo); // 1cc9-01ccf
+                r = far((self.dg_cache_h1 >> 16) as u16, lo); // 1cd2-01cd8
+                let t = self.env.tick_1110_18e5(); // 1cde
+                self.mem.w32(e + 6, t); // 1cfa
+            }
+        }
+        if r == 0 {
+            // 1cff-01d04
+            let slot = self.FUN_10c0_1966(size, flag); // 1d11
+            let wide = slot as i16 as i32; // 1d17 cwde
+            if wide == -1 {
+                return NIL; // 1d1d-01d2c
+            }
+            let si = self.FUN_10c0_1928(); // 1d30
+            if si == 0xffff {
+                // 1d35
+                self.env.warn_1050_1ac5(far(0, 0x1eb6)); // 1d3e (unlock twin 0x17a2)
+                return NIL; // 1d83
+            }
+            let recs = self.mem.r32(self.dg_cache_h2); // 1d91-01d95
+            let e = far(sel_of(recs), (off_of(recs) as u32 + si as u32 * 0x12) as u16);
+            self.mem.w32(e, key); // 1da3
+            self.mem.w16(e + 4, id); // 1db8
+            let t = self.env.tick_1110_18e5(); // 1dbc
+            self.mem.w32(e + 6, t); // 1dd8
+            self.mem.w32(e + 0xa, wide as u32); // 1deb (the slot dword)
+            self.mem.w32(e + 0xe, size); // 1e02
+            let off = self
+                .env
+                .shl_1000_3a24(wide as u16, (wide >> 16) as u16, 0xb); // 1e13
+            let base_lo = self.dg_cache_h1 as u16; // 1e1c
+            let lo = (off as u16).wrapping_add(base_lo); // 1e1c-01e22
+            r = far((self.dg_cache_h1 >> 16) as u16, lo); // 1e22-01e2e
+        }
+        far((r >> 16) as u16, r as u16) // 1e31-0139
+    }
+
+    /// `FUN_10c0_1e40` (asm 1e40-1ed2; ax=8) — prefetch a list: `list ==
+    /// 0` → return (1e53); `count = FUN_1120_0e33(list)/6 + 1` (1e62-
+    /// 01e87); for si in 0..count: `FUN_10c0_1a62(entry.key, entry.id,
+    /// ss:[bp-0xa], 0)` (near call 1eb9, 12 bytes — the 6-byte entries at
+    /// the far deref of `list`: dword key + word id).
+    pub fn FUN_10c0_1e40(&mut self, list: Far) {
+        if list == NIL {
+            return; // 1e53
+        }
+        let arr = self.mem.r32(list); // 1e96-019a (the far deref)
+        let count = (self.env.size_1120_0e33(list) / 6 + 1) as u16; // 1e62-01e87
+        let mut si = 0u16;
+        while (si as i32) < count as i32 {
+            // 1ec0-01ec4 (signed cmp)
+            let e = far(sel_of(arr), (off_of(arr) as u32 + si as u32 * 6) as u16);
+            let key = self.mem.r32(e);
+            let id = self.mem.r16(e + 4);
+            let local = self.scratch(0x50); // ss:bp-0xa (1e92)
+            self.FUN_10c0_1a62(key, id, local, 0); // 1eb9
+            si += 1;
+        }
+    }
+
+    /// `FUN_10c0_1ed2` (asm 1ed2-1f3f; ax=0) — the cache flush: non-null
+    /// handles → `FUN_1120_0fe6([0x7566])` (1ef3), `FUN_1120_0ddd([0x7566])`
+    /// (1f03), `FUN_1120_0ddd([0x756a])` (1f1b), `FUN_1120_0ddd([0x756e])`
+    /// (1f33).
+    pub fn FUN_10c0_1ed2(&mut self) {
+        if self.dg_cache_h1 != NIL {
+            // 1ee3
+            self.env.stub_1120_0fe6(self.dg_cache_h1); // 1ef3
+            self.env.dispose_1120_0ddd(self.dg_cache_h1); // 1f03
+        }
+        if self.dg_cache_h2 != NIL {
+            // 1f0b
+            self.env.dispose_1120_0ddd(self.dg_cache_h2); // 1f1b
+        }
+        if self.dg_cache_h3 != NIL {
+            // 1f23
+            self.env.dispose_1120_0ddd(self.dg_cache_h3); // 1f33
+        }
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -1868,6 +3517,8 @@ mod tests {
         log: Vec<String>,
         sm: BTreeMap<u16, u16>,
         res_ret: Far,
+        chain: Vec<u16>,
+        chain_at: usize,
     }
     impl Seg1128Env for R1128 {
         fn heap_alloc_1120_0d03(&mut self, size: u32) -> Far {
@@ -2008,6 +3659,58 @@ mod tests {
             self.log.push(format!("res1a82 {f:#x} {i}"));
             self.res_ret
         }
+        // ---- wave-34 unemitted-band seams ----
+        fn gdi_equal_rgn_1010_0048(&mut self, h1: u16, h2: u16) -> u16 {
+            self.log.push(format!("equalrgn {h1} {h2}"));
+            1
+        }
+        fn gdi_pt_in_region_1010_00a1(&mut self, h: u16, x: u16, y: u16) -> u16 {
+            self.log.push(format!("ptinrgn {h} {x} {y}"));
+            1
+        }
+        fn gdi_rect_in_region_1010_00b5(&mut self, h: u16, r: Far) -> u16 {
+            self.log.push(format!("rectinrgn {h} {r:#x}"));
+            1
+        }
+        fn rects_measure_1118_0f10(&mut self, c: Far, v: u32) -> u16 {
+            self.log.push(format!("measure0f10 {c:#x} {v}"));
+            1
+        }
+        fn rects_equal_1118_0c6e(&mut self, b: Far, a: Far) -> u16 {
+            self.log.push(format!("equal0c6e {b:#x} {a:#x}"));
+            1
+        }
+        fn rects_empty_1118_0ed5(&mut self, c: Far) -> u16 {
+            self.log.push(format!("empty0ed5 {c:#x}"));
+            1
+        }
+        fn region_collect_1050_1b2c(&mut self, s: u16, o: Far, a: Far, cb: Far, r: Far) -> u16 {
+            self.log
+                .push(format!("collect1b2c {s} {o:#x} {a:#x} {cb:#x} {r:#x}"));
+            1
+        }
+        fn win_dc_1098_0c79(&mut self, o: Far) -> u16 {
+            self.log.push(format!("dobjc79 {o:#x}"));
+            0x55
+        }
+        fn viewport_org_get_1010_01d9(&mut self, dc: u16, pt: Far) {
+            self.log.push(format!("vorgget {dc} {pt:#x}"));
+        }
+        fn viewport_org_set_1010_01e0(&mut self, dc: u16, x: u16, y: u16, p: Far) {
+            self.log.push(format!("vorgset {dc} {x} {y} {p:#x}"));
+        }
+        fn user_client_to_screen_1028_001c(&mut self, h: u16, pt: Far) {
+            self.log.push(format!("ctoscreen {h} {pt:#x}"));
+        }
+        fn user_screen_to_client_1028_001d(&mut self, h: u16, pt: Far) {
+            self.log.push(format!("stoclient {h} {pt:#x}"));
+        }
+        fn user_get_window_1028_0106(&mut self, h: u16, cmd: u16) -> u16 {
+            self.log.push(format!("getwin {h} {cmd}"));
+            let v = self.chain.get(self.chain_at).copied().unwrap_or(0);
+            self.chain_at += 1;
+            v
+        }
     }
 
     #[derive(Default)]
@@ -2020,6 +3723,13 @@ mod tests {
         handle: u16,
         file_ok: Far,
         res_ret: Far,
+        sendmsg_ret: Far,
+        hwnd: u16,
+        alloc_ret: Far,
+        size_ret: u32,
+        idle_ret: u8,
+        tick: u32,
+        chain3: Vec<Far>,
     }
     impl Seg10c0Env for R10c0 {
         fn user_destroy_window_1028_0035(&mut self, h: u16) {
@@ -2224,6 +3934,165 @@ mod tests {
         }
         fn user_set_window_text_1028_0025(&mut self, h: u16, t: Far) {
             self.log.push(format!("setwtext {h} {t:#x}"));
+        }
+        // ---- wave-34 unemitted-band seams ----
+        fn strcpy_1000_156c(&mut self, d: Far, s: Far) {
+            self.log.push(format!("strcpy156c {d:#x} {s:#x}"));
+        }
+        fn strcat_1000_14b6(&mut self, d: Far, s: Far) {
+            self.log.push(format!("strcat14b6 {d:#x} {s:#x}"));
+        }
+        fn fill_1000_1410(&mut self, n: u16, v: u8, d: Far) {
+            self.log.push(format!("fill1410 {n} {v} {d:#x}"));
+        }
+        fn fstrcmp_1000_153a(&mut self, a: Far, b: Far) -> u16 {
+            self.log.push(format!("fstrcmp {a:#x} {b:#x}"));
+            0
+        }
+        fn shl_1000_3a24(&mut self, lo: u16, hi: u16, c: u8) -> u32 {
+            self.log.push(format!("shl3a24 {lo:#x} {hi:#x} {c}"));
+            (((hi as u32) << 16) | lo as u32) << (c as u32)
+        }
+        fn gdi_create_font_indirect_1010_0039(&mut self, lf: Far) -> u16 {
+            self.log.push(format!("mkfont {lf:#x}"));
+            0x300
+        }
+        fn viewport_org_get_1010_01d9(&mut self, dc: u16, pt: Far) {
+            self.log.push(format!("vorgget {dc} {pt:#x}"));
+        }
+        fn viewport_worg_get_1010_01db(&mut self, dc: u16, pt: Far) {
+            self.log.push(format!("wgetorg {dc} {pt:#x}"));
+        }
+        fn viewport_org_set_1010_01e0(&mut self, dc: u16, x: u16, y: u16, p: Far) {
+            self.log.push(format!("vorgset {dc} {x} {y} {p:#x}"));
+        }
+        fn user_send_message_1028_006f(&mut self, h: u16, m: u16, w: u16, l: u32) -> Far {
+            self.log.push(format!("sendmsg {h} {m:#x} {w} {l}"));
+            self.sendmsg_ret
+        }
+        fn user_enable_window_1028_0022(&mut self, h: u16, on: u8) {
+            self.log.push(format!("enablewin {h} {on}"));
+        }
+        fn user_set_window_placement_1028_0173(&mut self, h: u16, p: Far) {
+            self.log.push(format!("setplace {h} {p:#x}"));
+        }
+        fn user_create_window_1028_0029(&mut self, a: [u16; 15]) -> u16 {
+            self.log.push(format!("createwin {a:?}"));
+            self.hwnd
+        }
+        fn rects_measure_1118_0f10(&mut self, c: Far, v: u32) -> u16 {
+            self.log.push(format!("measure0f10 {c:#x} {v}"));
+            1
+        }
+        fn dialog_alloc_10a8_054e(&mut self, s: u32) -> Far {
+            self.log.push(format!("dialog54e {s}"));
+            self.alloc_ret
+        }
+        fn alloc_10a8_03dd(&mut self, b: u32) -> Far {
+            self.log.push(format!("alloc3dd {b}"));
+            let v = self.chain3.get(self.chain_at).copied().unwrap_or(NIL);
+            self.chain_at += 1;
+            v
+        }
+        fn size_1120_0e33(&mut self, h: Far) -> u32 {
+            self.log.push(format!("size0e33 {h:#x}"));
+            self.size_ret
+        }
+        fn dispose_1120_0ddd(&mut self, h: Far) {
+            self.log.push(format!("dispose0ddd {h:#x}"));
+        }
+        fn stub_1120_0fbc(&mut self, h: Far) {
+            self.log.push(format!("stub0fbc {h:#x}"));
+        }
+        fn stub_1120_0fd1(&mut self, h: Far) {
+            self.log.push(format!("stub0fd1 {h:#x}"));
+        }
+        fn stub_1120_0fe6(&mut self, h: Far) {
+            self.log.push(format!("stub0fe6 {h:#x}"));
+        }
+        fn err_probe_1120_029c(&mut self) -> u16 {
+            self.log.push("err29c".into());
+            0
+        }
+        fn stub_1120_0404(&mut self, a: Far) {
+            self.log.push(format!("stub0404 {a:#x}"));
+        }
+        fn idle_wait_10f0_3837(&mut self, m: u32) -> u8 {
+            self.log.push(format!("idle3837 {m:#x}"));
+            self.idle_ret
+        }
+        fn label_1090_0cdf(&mut self, o: Far, n: u32, node: Far, t: Far) {
+            self.log.push(format!("label0cdf {o:#x} {n} {node:#x} {t:#x}"));
+        }
+        fn label_1090_1922(&mut self, z: u16, n: u32, node: Far, t: Far, p: Far, d: Far) {
+            self.log
+                .push(format!("label1922 {z} {n} {node:#x} {t:#x} {p:#x} {d:#x}"));
+        }
+        fn prefs_write9_1050_1878(
+            &mut self,
+            h: u16,
+            a: u16,
+            b: u16,
+            c: Far,
+            d: u16,
+            e: u16,
+            f: u16,
+            g: u16,
+            hh: u16,
+            i: u16,
+        ) {
+            self.log
+                .push(format!("prefs1878 {h} {a} {b} {c:#x} {d} {e} {f} {g} {hh} {i}"));
+        }
+        fn prefs_1050_17d7(&mut self, h: u16, d: u32, c: u16, b: u16, a: u16, z: Far) {
+            self.log
+                .push(format!("prefs17d7 {h} {d} {c} {b} {a} {z:#x}"));
+        }
+        fn prefs_1050_18b5(&mut self, h: u16, f: Far, e: u16, d: u16, c: u16, b: u16, a: Far) {
+            self.log
+                .push(format!("prefs18b5 {h} {f:#x} {e} {d} {c} {b} {a:#x}"));
+        }
+        fn prefs_1050_195c(&mut self, h: u16, b: u16, a: Far) {
+            self.log.push(format!("prefs195c {h} {b} {a:#x}"));
+        }
+        fn prefs_1050_198a(&mut self, h: u16, b: Far, a: Far) {
+            self.log.push(format!("prefs198a {h} {b:#x} {a:#x}"));
+        }
+        fn prefs_1050_1929(&mut self, h: u16, b: Far, a: Far, n: Far) {
+            self.log
+                .push(format!("prefs1929 {h} {b:#x} {a:#x} {n:#x}"));
+        }
+        fn warn_1050_1ac5(&mut self, m: Far) {
+            self.log.push(format!("warn1ac5 {m:#x}"));
+        }
+        fn res_find2_10a0_1b2a(&mut self, w1: u16, w2: u16, k: Far) -> Far {
+            self.log.push(format!("res1b2a {w1} {w2} {k:#x}"));
+            self.res_ret
+        }
+        fn facade_probe_10a0_15b0(&mut self) -> u16 {
+            self.log.push("facade15b0".into());
+            0
+        }
+        fn find_14d8_1018(&mut self, a: Far, w: u16) -> Far {
+            self.log.push(format!("find14d8 {a:#x} {w}"));
+            self.file_ok
+        }
+        fn tick_1110_18e5(&mut self) -> u32 {
+            self.log.push("tick18e5".into());
+            self.tick
+        }
+        fn record_init_cb_10c0_01dc(
+            &mut self,
+            cb: Far,
+            l: Far,
+            r: Far,
+            t: u16,
+            w115: u32,
+            hi: u16,
+            lo: u16,
+        ) {
+            self.log
+                .push(format!("recb {cb:#x} {l:#x} {r:#x} {t:#x} {w115:#x} {hi:#x} {lo:#x}"));
         }
     }
 
@@ -2805,5 +4674,435 @@ mod tests {
         st.FUN_10c0_1450(far(1, 2)); // asm 1467
         assert_eq!(st.env.log[3], "pin1c7d 0x10002");
         assert_eq!(st.env.log[4], "rel1caf 0x10002");
+    }
+
+    // ---- wave-34 unemitted band ----
+
+    #[test]
+    fn fun_1128_03c3_03ee_init4() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w32(far(1, 0), far(2, 0x40));
+        st.mem.w16(far(2, 0x40), 0xa);
+        st.FUN_1128_03c3(far(1, 0)); // asm 03c3 → 03ee
+        // 03ee: FUN_1128_00ac (reload 0xa + count store) then rects_init
+        assert_eq!(st.env.log[0], "reload1120 10 0x10000"); // asm 0406 → 00ef
+        assert_eq!(
+            st.env.log[1],
+            format!("rects_init 0 0 0 0 {:#x}", far(2, 0x42)) // asm 0426
+        );
+    }
+
+    #[test]
+    fn fun_1128_05xx_op_wrappers() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w32(far(1, 0), far(2, 0x40));
+        st.mem.w16(far(2, 0x40), 0xa);
+        st.mem.w32(far(3, 0), far(4, 0x80));
+        st.mem.w16(far(4, 0x80), 0xa);
+        st.FUN_1128_0504(far(1, 0), far(3, 0), 0x33, 0x44); // op 2 → draw_10d0_06d1 arm (default)
+        st.FUN_1128_0534(far(1, 0), far(3, 0), 0x33, 0x44); // op 4
+        st.FUN_1128_0564(far(1, 0), far(3, 0), 0x33, 0x44); // op 3
+        st.FUN_1128_0594(0x11223344, far(1, 0)); // asm 05af
+        assert_eq!(st.env.log[0], "measure0f10 0x10000 287454020"); // the dword rides verbatim (0x11223344)
+    }
+
+    #[test]
+    fn fun_1128_05bb_0652_point_and_rect_tests() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w32(far(1, 0), far(2, 0x40));
+        st.mem.w16(far(2, 0x40), 0x7fff);
+        st.mem.w16(far(2, 0x4a), 9);
+        assert_eq!(st.FUN_1128_05bb(0x00050006, far(1, 0)), 1); // gnomon → PtInRegion(h, x=5, y=6)
+        assert_eq!(st.env.log[0], "ptinrgn 9 5 6"); // asm 05ea (x=hi, y=lo)
+        st.mem.w16(far(2, 0x40), 0xa);
+        let p34 = far(0x44, 0x33);
+        st.FUN_1128_05bb(0x00050006, far(1, 0)); // plain → 1b2c collect
+        assert_eq!(
+            st.env.log[1],
+            format!("collect1b2c 516 {:#x} 0x50006 0x11280594 0x10000",
+                SCR + 0x40) // asm 0611: style 0x204, cb 1128:0594
+        );
+        // 0652: gnomon copies the rect raw order then RectInRegion
+        for (i, v) in [10u16, 20, 30, 40].iter().enumerate() {
+            st.mem.w16(p34 + i as u32 * 2, *v);
+        }
+        st.mem.w16(far(2, 0x40), 0x7fff);
+        st.mem.w16(far(2, 0x4a), 9);
+        assert_eq!(st.FUN_1128_0652(p34, far(1, 0)), 1);
+        assert_eq!(st.env.log[2], format!("rectinrgn 9 {:#x}", SCR + 0x10)); // asm 06a7
+        assert_eq!(st.mem.r16(SCR + 0x10), 20); // [+2] raw order (0678)
+        assert_eq!(st.mem.r16(SCR + 0x14), 40); // [+6] (0682)
+        assert_eq!(st.mem.r16(SCR + 0x12), 10); // [+0] (068b)
+        assert_eq!(st.mem.r16(SCR + 0x16), 30); // [+4] (0695)
+    }
+
+    #[test]
+    fn fun_1128_06dd_074d_equal_and_empty() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w32(far(1, 0), far(2, 0x40));
+        st.mem.w32(far(3, 0), far(4, 0x80));
+        st.mem.w16(far(2, 0x40), 0x7fff);
+        st.mem.w16(far(4, 0x80), 0x7fff);
+        st.mem.w16(far(2, 0x4a), 11);
+        st.mem.w16(far(4, 0x8a), 12);
+        assert_eq!(st.FUN_1128_06dd(far(1, 0), far(3, 0)), 1);
+        assert_eq!(st.env.log[0], "equalrgn 11 12"); // asm 071c (a handle first)
+        st.mem.w16(far(4, 0x80), 0xa);
+        st.FUN_1128_06dd(far(1, 0), far(3, 0)); // mixed → rect-list compare
+        assert_eq!(
+            st.env.log[1],
+            format!("equal0c6e 0x40082 0x20042") // asm 0741 (b.obj+2, a.obj+2)
+        );
+        st.mem.w16(far(4, 0x80), 0x7fff);
+        assert_eq!(st.FUN_1128_074d(far(1, 0)), 0); // gnomon → 0 (asm 076b)
+        st.mem.w16(far(2, 0x40), 0xa);
+        assert_eq!(st.FUN_1128_074d(far(1, 0)), 1); // → rects_empty (077f)
+        assert_eq!(st.env.log[2], format!("empty0ed5 0x20042"));
+    }
+
+    #[test]
+    fn fun_1128_0bf0_0cf8_forwarders() {
+        let mut st = Seg1128::new(R1128::default());
+        let alloc = st.FUN_1128_0bf0(far(1, 0), NIL, NIL, 5, 0, NIL, 0, 0x1234);
+        assert_eq!(alloc, far(0x2e01, 0x80)); // → 0c33 unchanged
+        assert_eq!(st.env.log[0], "dialog54e 11"); // asm 0c48 via 0c27
+        st.env.res_ret = far(7, 0x30);
+        st.FUN_1128_0cf8(4, far(0x10c0, 0x88), far(0x10c0, 0x90)); // → 0d24
+        assert_eq!(st.env.log[2], "res1a82 0x444e4957 4"); // asm 0d3f via 0d18 (createwin logged at [1] via 0c33)
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_1128_0e5c_0f9b_1050_10a6_1648_record_helpers() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w16(far(1, 5), 0x77); // rec[5]
+        st.mem.w32(far(1, 7), far(3, 9)); // rec+7 object
+        st.FUN_1128_0e5c(far(1, 0)); // close-by-rec (asm 0e5c)
+        assert_eq!(
+            st.env.log[4],
+            "destroywin 119"
+        ); // via 0dcf: [0] freec5b, [1] freebe7, [2] free2_1120, [3] setwlong, [4] destroywin
+        assert_eq!(st.FUN_1128_0f9b(far(1, 0)), far(3, 9)); // asm 0faf/0fb3
+        st.FUN_1128_1050(far(1, 0)); // hide
+        assert_eq!(st.env.log[5], "showwin 119 0"); // asm 106a
+        assert_eq!(st.mem.r8(far(1, 4)), 0); // asm 1072
+        st.FUN_1128_10a6(far(1, 0)); // double show
+        assert_eq!(st.env.log[6], "showwin 119 4"); // asm 10c0
+        assert_eq!(st.env.log[7], "showwin 119 5"); // asm 10ce
+        assert!(!st.FUN_1128_1648(far(1, 0))); // GETMENU default 0
+        assert_eq!(st.env.log[8], "getmenu 119"); // asm 1660
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_1128_134c_13be_1430_menu_flag_twins() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w16(far(1, 5), 0x21); // rec[5]
+        st.FUN_1128_134c(far(1, 0), 7, 9, 1); // move twin
+        assert_eq!(st.env.log[0], "getmenu 33"); // asm 1364
+        assert_eq!(st.env.log[1], "setwpos [33, 0, 7, 9, 0, 0, 21]"); // via 116a (has_menu=0 → 0x15)
+        st.FUN_1128_13be(far(1, 0), 7, 9, 1); // size twin
+        assert_eq!(st.env.log[3], "setwpos [33, 0, 0, 0, 7, 9, 22]"); // via 11ca
+        st.mem.w32(far(9, 0), far(9, 0x10));
+        st.FUN_1128_1430(far(1, 0), far(9, 0)); // rect move twin
+        assert_eq!(st.env.log[5], "getwrect 33"); // via 123c→125c
+    }
+
+    #[test]
+    fn fun_1128_149a_child_nudge() {
+        let mut st = Seg1128::new(R1128::default());
+        st.mem.w16(far(1, 5), 0x21); // rec[5] hwnd
+        st.mem.w32(far(1, 7), far(3, 9)); // rec+7 object
+        st.env.chain = vec![5, 2, 0]; // GW_CHILD → 5; next → 0 (stop)
+        st.FUN_1128_149a(far(1, 0), 6, 7);
+        assert_eq!(st.env.log[0], "dobjc79 0x30009"); // asm 14bc
+        assert_eq!(
+            st.env.log[1],
+            format!("vorgget 85 {:#x}", SCR + 0x40) // asm 14d9 (ss:bp-8)
+        );
+        assert_eq!(st.env.log[2], "vorgset 85 6 7 0x0"); // asm 14f1 (org 0 + delta)
+        assert_eq!(st.env.log[3], "getwin 33 5"); // asm 153d (GW_CHILD)
+        assert_eq!(
+            st.env.log[4],
+            format!("ctoscreen 5 {:#x}", SCR + 0x40) // asm 150b
+        );
+        assert_eq!(
+            st.env.log[5],
+            format!("stoclient 33 {:#x}", SCR + 0x40) // asm 1518
+        );
+        assert_eq!(st.env.log[6], "setwpos [5, 0, 6, 7, 0, 0, 21]"); // asm 1535
+        assert_eq!(st.env.log[7], "getwin 5 2"); // GW_HWNDNEXT
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_10c0_0000_label_layout() {
+        let mut st = seg10();
+        st.env.next_len = 3; // lock_next → n = 3
+        st.dg_label_1498 = far(0x1128, 0x40);
+        // flags & 0x10: the rect-out path
+        st.mem.w32(far(0x1128, 0), far(9, 0x10)); // rect target
+        st.FUN_10c0_0000(far(1, 0), far(1, 4), 0x10, far(0x1090, 8), far(0x1128, 0));
+        assert_eq!(st.env.log[0], "lock15dc 0x10900008"); // asm 001d
+        assert_eq!(
+            st.env.log[1],
+            format!("label0cdf {:#x} 3 0x10900008 {:#x}", SCR + 0x50, SCR + 0x60) // asm 00c4
+        );
+        // 16-bit shape zeros → rect out = (0+0+1, 0+3+0+6, ...) = (1, 9, 1, 9)
+        assert_eq!(st.mem.r16(far(9, 0x10)), 1); // [-0x12] + [-0x20] + 1
+        assert_eq!(st.mem.r16(far(9, 0x12)), 9); // [-0x10] + 3 + 0 + 6
+        // clear flags: the label-place path
+        st.env.chain_at = 0;
+        st.env.log.clear();
+        st.FUN_10c0_0000(far(1, 0), far(1, 4), 0, far(0x1090, 8), far(0x1128, 0));
+        assert_eq!(st.env.log[1], "copy480f 0xf00070 0x11280000 8"); // asm 0102
+        assert_eq!(st.env.log[2], "label0cdf 0xf00050 3 0x10900008 0xf00060"); // asm 00c4
+        assert_eq!(
+            st.env.log[3],
+            format!(
+                "label1922 0 3 0x10900008 0xf00060 {:#x} 0x11280040", // asm 01cb
+                SCR + 0x80
+            )
+        );
+        // the pt block: a0 = 0 + half(0)/2 = 0, a1 = 0+3, a2 = 1, a3 = 9
+        assert_eq!(st.mem.r16(SCR + 0x80), 0);
+        assert_eq!(st.mem.r16(SCR + 0x82), 3);
+        assert_eq!(st.mem.r16(SCR + 0x84), 1);
+        assert_eq!(st.mem.r16(SCR + 0x86), 9);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_10c0_01dc_record_init() {
+        let mut st = seg10();
+        st.FUN_10c0_01dc(
+            far(1, 0),
+            far(5, 0x20),
+            0,
+            far(6, 0),
+            far(9, 8),
+            far(7, 0x500),
+            0x11110000,
+            0x33330000,
+            far(8, 0),
+        );
+        assert_eq!(st.env.log[0], "strcpy156c 0x60000 0x10000"); // asm 0205
+        assert_eq!(st.env.log[1], "strcat14b6 0x1d54 0x10000"); // asm 0220
+        assert_eq!(
+            st.env.log[2],
+            format!("recb 0x70500 {:#x} 0x10000 0x11 0x33330000 0x1111 0x0", SCR + 0x40)
+        ); // asm 0243 (w115, w111 hi/lo)
+        let r = far(1, 0);
+        assert_eq!(st.mem.r32(r + 0x10d), far(7, 0x500)); // asm 0261
+        assert_eq!(st.mem.r32(r + 0x111), 0x11110000); // asm 026e
+        assert_eq!(st.mem.r32(r + 0x115), 0x33330000); // asm 027b
+        assert_eq!(st.mem.r32(r + 0x108), far(9, 8)); // asm 0288
+        assert_eq!(st.mem.r8(r + 0x10c), 1); // asm 0291
+        assert_eq!(st.env.log[3], "copy480f 0x10100 0x50020 8"); // asm 02aa
+        assert_eq!(st.env.log[4], "copy480f 0x80000 0x50020 8"); // asm 02d0
+        assert_eq!(st.mem.r16(far(8, 2)), 0); // out+2 = rec+0x106 (0)
+    }
+
+    #[test]
+    fn fun_10c0_02ec_scene_create() {
+        let mut st = seg10();
+        st.env.hwnd = 0x777;
+        st.env.alloc_ret = far(0x2e01, 0);
+        st.FUN_10c0_02ec(
+            far(5, 0x20),
+            0,
+            far(6, 0),
+            far(9, 8),
+            far(7, 0x500),
+            0x1111,
+            0x2222,
+            0,
+            0x99,
+            0xaa,
+            0,
+        );
+        assert_eq!(st.env.log[0], "dialog54e 283"); // asm 0306 (0x11b)
+        assert_eq!(
+            st.env.log[1],
+            format!("fill1410 50 0 {:#x}", SCR + 0x60) // asm 0324
+        );
+        assert_eq!(
+            st.env.log[2],
+            format!("strcat14b6 0x1d56 {:#x}", SCR + 0x72) // asm 0350
+        );
+        assert_eq!(
+            st.env.log[3],
+            format!("mkfont {:#x}", SCR + 0x60) // asm 035d
+        );
+        assert_eq!(st.dg_font, 0x300); // [0x1d52] seeded
+        // 01dc chain
+        assert_eq!(st.env.log[4], "strcpy156c 0x60000 0x2e010000"); // asm 0205 via 039f
+        // create window with the class ds:0x1d5c and the font message chain
+        let lw = st.env.log.iter().find(|l| l.starts_with("createwin")).unwrap();
+        assert!(lw.contains("7516")); // class off 0x1d5c
+        assert!(st.env.log.iter().any(|l| l == "sendmsg 1911 0x30 768 0")); // asm 0441 (h=alloc[0x119]=0x777, wparam=font)
+        assert_eq!(st.mem.r16(far(0x2e01, 0) + 0x119), 0x777); // asm 0407
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_10c0_05xx_07xx_scene_helpers() {
+        let mut st = seg10();
+        st.mem.w16(far(1, 0) + 0x119, 0x33);
+        assert_eq!(st.FUN_10c0_0512(far(1, 0)), 0x33); // asm 052d
+        assert_eq!(st.FUN_10c0_0512(NIL), 0); // asm 0536
+        st.mem.w8(far(1, 0) + 0x10c, 1);
+        st.mem.w8(far(1, 0), 1);
+        assert_eq!(st.FUN_10c0_060b(far(1, 0), 9), 1); // asm 063e → 064a
+        st.FUN_10c0_06c3(far(1, 0), 1); // asm 06e2
+        assert_eq!(st.env.log[1], "enablewin 51 1");
+        st.FUN_10c0_0724(far(1, 0)); // asm 0745
+        assert_eq!(st.env.log[2], "sendmsg 51 0x406 0 0");
+        st.FUN_10c0_074e(far(1, 0), 0x1234); // asm 0770
+        assert_eq!(st.env.log[3], "sendmsg 51 0x403 0 4660");
+        st.env.sendmsg_ret = far(3, 0); // the 0x406 count → 3
+        assert_eq!(st.FUN_10c0_0779(far(1, 0), far(5, 0)), 1); // fstrcmp default 0 → si=1
+        assert_eq!(st.env.log[5], "sendmsg 51 0x408 0 0"); // asm 080f (idx-1=0)
+        assert_eq!(st.env.log[7], "sendmsg 51 0x407 0 0"); // asm 087e
+        assert_eq!(st.FUN_10c0_085c(far(1, 0)), 4); // sendmsg_ret 3 → 3+1 (asm 0894)
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    #[test]
+    fn fun_10c0_0929_and_prefs_forwarders() {
+        let mut st = seg10();
+        st.dg_pref_handle = 0x77;
+        // 0929: 0ede writes the count byte at ss:buf — default ini_get → NIL → 1
+        assert_eq!(st.FUN_10c0_0929(far(1, 0), far(5, 0), far(6, 0)), 1); // asm 0960
+        assert_eq!(
+            st.env.log[0],
+            format!("iniget {:#x} 0x60000 0 7", SCR + 0x40) // asm 0960
+        );
+        st.FUN_10c0_09fd(1, 2, 3, 4, 5, 6, far(7, 8), 9, 10); // asm 0a2e
+        assert_eq!(
+            st.env.log[1],
+            "prefs1878 119 10 9 0x80007 6 5 4 3 2 1" // the raw slot order
+        );
+        st.FUN_10c0_0aa5(far(5, 0), 4); // asm 0ac3
+        assert_eq!(st.env.log[2], "prefs195c 119 4 0x50000");
+        st.FUN_10c0_0acf(far(5, 0), far(6, 0)); // asm 0af0
+        assert_eq!(st.env.log[3], "prefs198a 119 0x60000 0x50000");
+        st.FUN_10c0_0b3a(far(5, 0), far(6, 0)); // asm 0b5f
+        assert_eq!(st.env.log[4], "prefs1929 119 0x60000 0x50000 0x11dad");
+        st.FUN_10c0_0b6b(far(5, 0)); // asm 0b8a
+        assert_eq!(st.env.log[5], "prefs198a 119 0x11dbb 0x50000");
+        st.FUN_10c0_0a3a(far(5, 0), 1, 2, 3, 4); // asm 0a62
+        assert_eq!(st.env.log[6], "prefs17d7 119 4 3 2 1 0x50000");
+        st.FUN_10c0_0a6e(far(5, 0), 1, 2, 3, 4, far(7, 8)); // asm 0a99
+        assert_eq!(st.env.log[7], "prefs18b5 119 0x80007 4 3 2 1 0x50000");
+    }
+
+    #[test]
+    fn fun_10c0_0d6a_0dbc_counted_compare() {
+        let mut st = seg10();
+        // 0d6a: [2]'AB' vs [2]'AB' → 1
+        st.mem.w8(far(5, 0), 2);
+        st.mem.w8(far(5, 1), b'A');
+        st.mem.w8(far(5, 2), b'B');
+        st.mem.w8(far(6, 0), 2);
+        st.mem.w8(far(6, 1), b'A');
+        st.mem.w8(far(6, 2), b'B');
+        assert_eq!(st.FUN_10c0_0d6a(far(5, 0), far(6, 0)), 1);
+        st.mem.w8(far(6, 2), b'C');
+        assert_eq!(st.FUN_10c0_0d6a(far(5, 0), far(6, 0)), 0);
+        st.mem.w8(far(6, 0), 3);
+        assert_eq!(st.FUN_10c0_0d6a(far(5, 0), far(6, 0)), 0); // count mismatch
+        // 0dbc: a=[2]'AB' vs b=[2]'AB' → 0; vs [3] → 2-3 = -1
+        assert_eq!(st.FUN_10c0_0dbc(far(5, 0), far(6, 0)), -1);
+        assert_eq!(st.FUN_10c0_0dbc(far(6, 0), far(5, 0)), 1);
+        st.mem.w8(far(7, 0), 2);
+        st.mem.w8(far(7, 1), b'A');
+        st.mem.w8(far(7, 2), b'C');
+        assert_eq!(st.FUN_10c0_0dbc(far(5, 0), far(7, 0)), -1); // B-C
+    }
+
+    #[test]
+    fn fun_10c0_0e81_0fde_1396_misc() {
+        let mut st = seg10();
+        st.mem.w8(far(5, 0), 5); // src count 5
+        for i in 1..=5u16 {
+            st.mem.w8(far(5, i), b'a' + i as u8 - 1);
+        }
+        assert_eq!(st.FUN_10c0_0e81(far(5, 0), far(6, 0), 3), far(6, 0));
+        assert_eq!(st.env.log[0], "copy103c 0x50001 0x60000 2"); // asm 0ec1 (si = n-1 = 2)
+        assert_eq!(st.mem.r8(far(6, 2)), 0); // asm 0ecc
+        // 0fde: idle_ret 0 → NIL
+        assert_eq!(st.FUN_10c0_0fde(far(0x1128, 0x40)), NIL);
+        assert_eq!(st.env.log[1], "stub0404 0x11280040"); // asm 0ff3
+        assert_eq!(st.env.log[2], "idle3837 0x11280040"); // asm 0fff
+        st.env.idle_ret = 1;
+        assert_eq!(st.FUN_10c0_0fde(far(0x1128, 0x40)), far(0x1128, 0x40)); // asm 100b
+        // 1396: prot latch dance + keyed find
+        st.dg_res_prot = 3;
+        st.env.res_ret = far(0x50, 0x77);
+        assert_eq!(st.FUN_10c0_1396(far(9, 9), 5, 6), far(0x50, 0x77)); // asm 13be
+        assert_eq!(st.env.log[5], "prot1d2d 3"); // asm 13ac
+        assert_eq!(st.env.log[6], "res1b2a 6 5 0x90009"); // asm 13be
+        assert_eq!(st.env.log[7], "prot1d2d 1"); // asm 13ce
+    }
+
+    #[test]
+    fn fun_10c0_12ec_stub() {
+        let mut st = seg10();
+        st.FUN_10c0_12ec(); // asm 12ec: probe + retf only
+        assert!(st.env.log.is_empty());
+    }
+
+    #[test]
+    fn fun_10c0_158a_cache_lifecycle() {
+        let mut st = seg10();
+        st.env.chain3 = vec![far(0x2e01, 0x10), far(0x2e01, 0x20), far(0x2e01, 0x30)];
+        st.env.size_ret = 0x4000; // 0x4000/0x800 = 8 → n = 8
+        assert_eq!(st.FUN_10c0_158a(0x4000), 0); // asm 158a success → 0
+        assert_eq!(st.env.log[0], "alloc3dd 16384"); // asm 15c1
+        assert_eq!(st.env.log[1], "err29c"); // asm 15d0
+        assert_eq!(st.env.log[2], "alloc3dd 144"); // asm 15f9 (8 * 0x12)
+        assert_eq!(st.env.log[4], "alloc3dd 18"); // asm 162b (8 * 2 + 2)
+        assert_eq!(st.dg_cache_n, 8); // [0x7564]
+        assert_eq!(st.dg_cache_h1, far(0x2e01, 0x10));
+        assert_eq!(st.dg_cache_h2, far(0x2e01, 0x20));
+        assert_eq!(st.dg_cache_h3, far(0x2e01, 0x30));
+        // the arrays: seed each handle's first dword = the array base
+        st.mem.w32(st.dg_cache_h2, far(0x2e01, 0x100));
+        st.mem.w32(st.dg_cache_h3, far(0x2e01, 0x200));
+        st.FUN_10c0_14f4(); // asm 14f4
+        assert_eq!(st.mem.r16(far(0x2e01, 0x100) + 4), 0xffff); // entry slot word
+        assert_eq!(st.mem.r16(far(0x2e01, 0x100) + 0x12 + 4), 0xffff);
+        assert_eq!(st.mem.r16(far(0x2e01, 0x200)), 0xffff); // bit words
+        assert_eq!(st.mem.r16(far(0x2e01, 0x210)), 0xffff); // bits_n = 0x4000/0x800+1 = 9
+        // 1928: first free slot → 0
+        assert_eq!(st.FUN_10c0_1928(), 0); // asm 1952
+        // occupy slot 0: key/id/slot/size + tick
+        let recs = far(0x2e01, 0x100);
+        st.mem.w32(recs, 0x11223344);
+        st.mem.w16(recs + 4, 7);
+        st.mem.w32(recs + 6, 5); // tick
+        st.mem.w32(recs + 0xa, 0); // slot dword
+        st.mem.w32(recs + 0xe, 0x800); // size (span 2)
+        assert_eq!(st.FUN_10c0_16c2(0x11223344, 7), 0); // asm 16c2 find
+        assert_eq!(st.FUN_10c0_16c2(0x11223344, 8), 0xffff); // asm 1713
+        // 171a frees the span bits
+        st.mem.w16(far(0x2e01, 0x200), 1); // arm bit 0 as in-use first
+        st.FUN_10c0_171a(0); // asm 173f
+        assert_eq!(st.mem.r16(recs + 4), 0xffff);
+        assert_eq!(st.mem.r16(far(0x2e01, 0x200)), 0xffff); // bits reset (0..2)
+        // 17e3: nothing evictable (no entries) → 0xffff
+        assert_eq!(st.FUN_10c0_17e3(1), 0xffff); // asm 1899/01913
+        // 1966: bits all free → run completes at di=2, start=1
+        assert_eq!(st.FUN_10c0_1966(0x800, 0), 1); // asm 1a1c ([bp-0xc])
+        // 1ed2 flush
+        st.FUN_10c0_1ed2(); // asm 1ed2
+        assert_eq!(st.env.log.last().unwrap(), "dispose0ddd 0x2e010030"); // asm 1f33
     }
 }

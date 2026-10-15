@@ -129,6 +129,8 @@ pub mod dgroup {
     pub const S_THEATRIX_INI: u16 = 0x3758;
     /// `" "` (0x3784, 159f).
     pub const S_SP1: u16 = 0x3784;
+    /// `"rite"` (0x377c, unemitted 0854 reset value).
+    pub const S_RITE: u16 = 0x377c;
     /// `"  "` (0x3786, 15bb).
     pub const S_SP2: u16 = 0x3786;
     /// `"("` (0x37c0/0x37c3, 18a7/18bf/18c1).
@@ -899,6 +901,510 @@ pub fn has_c_1e56(mem: &FarMem, this: Far) -> bool {
     mem.w(this, 0x43) != 0
 }
 
+// ===========================================================================
+// SECTION 1b — the wave-34 unemitted band (asm-only ports; the
+// fixup-annotated disassembly is the spec)
+// ===========================================================================
+
+/// The model cell for `ss:[bp-N]` stack locals the concat family uses
+/// as its string temp (no real selector exists in the Rust model; the
+/// seg:off pair is only ever a FarMem/handler key).
+pub const LOCAL_SS: u16 = 0xfffe;
+
+/// The TState `{0x1ee6}` vtable slot offsets (`tstate_ctor_14de`
+/// stamps the vptr; 15da/167e/1784/1821/1849/1871/1a5a are its
+/// members, asm 1ede-1f4e fixup band).
+pub mod tstate_vtable {
+    use super::{Far, SEG_1190};
+    /// The `{0x1ee6, 0x1190}` vptr (asm 1533-153c).
+    pub const VPTR: Far = Far { off: 0x1ee6, seg: SEG_1190 };
+    /// slot +0x0 — `FUN_1190_1784` (asm 1784).
+    pub const SLOT_0: u16 = 0x1784;
+    /// slot +0x4 — `FUN_1190_1821` (asm 1821).
+    pub const SLOT_4: u16 = 0x1821;
+    /// slot +0x8 — `FUN_1190_1849` (asm 1849).
+    pub const SLOT_8: u16 = 0x1849;
+    /// slot +0xc — `FUN_1190_1871` (asm 1871).
+    pub const SLOT_C: u16 = 0x1871;
+    /// slot +0x10 — `FUN_1190_1a5a` (asm 1a5a).
+    pub const SLOT_10: u16 = 0x1a5a;
+}
+
+/// --- FUN_1190_01d0 — the two-arg string-concat ctor (asm 1190:01d0-
+/// 0265; `decomp` never emitted it). Callee frame: `dst` Far @[bp+6],
+/// `a` Far @[bp+0xa], `b` Far @[bp+0xa]... `b` @[bp+0xe] (all pushed
+/// seg-first). Body: `tmp = copy(a)` (1108:0xfa8, asm 01f2-0202);
+/// `tmp += b` (1108:0x1486, asm 020a-021a); `dst = copy(tmp)` (0xfa8,
+/// asm 021d-022a); `dtor(tmp, 2)` (0xf3c, asm 022d-0246). Omitted as
+/// non-observable per the module law: the 1000:4106 stack probe, the
+/// `mov ax,seg; mov bx,thunk; lcall 11b0:0000` -Ws instance-thunk
+/// registration (ax→1190:0x188, bx→0x1b2 site frames, asm 01e2-01e8),
+/// the [bp-0x24]/[bp-0x16] exception guard words, and the ss:[0x14]
+/// spill. The `retf`-adjacent k3 fixup (→1018:0x2908) is the -Ws
+/// finalization-table entry, not code.
+pub fn concat_01d0(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    let tmp = api.concat_tmp();
+    api.string_copy_ctor_fa8(tmp, a);
+    let t2 = api.string_append_1486(tmp, b);
+    api.string_copy_ctor_fa8(dst, t2);
+    api.string_dtor_f3c(tmp, 2);
+}
+
+/// --- FUN_1190_02a2 — the one-arg concat ctor (asm 1190:02a2-0324):
+/// `tmp = ctor_e42(cstr a)` (1108:0xe42, asm 02c4-02da — the raw
+/// pair is pushed as the ctor's Far argument), then the NEAR call
+/// `01d0(dst, tmp, b)` (asm 02dd-02e9) — the `add sp,8` (not 0xc)
+/// leaves the `a` pair on the stack so the chained 01d0 frame reads
+/// it as its `b` slot; the modeled composition passes `b` directly.
+/// Same omissions as [`concat_01d0`].
+pub fn concat1_02a2(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    let tmp = api.concat_tmp();
+    api.string_ctor_e42(tmp, ((a.seg as u32) << 16) | a.off as u32);
+    concat_01d0(api, dst, tmp, b);
+}
+
+/// --- FUN_1190_0361 — the two-arg concat ctor (asm 1190:0361-03e3):
+/// `tmp = ctor_e42(cstr b)` (asm 0383-0393), then `01d0(dst, a, tmp)`
+/// (asm 0396-03a8) — `*dst = a + cstr(b)`.
+pub fn concat2_0361(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    let tmp = api.concat_tmp();
+    api.string_ctor_e42(tmp, ((b.seg as u32) << 16) | b.off as u32);
+    concat_01d0(api, dst, a, tmp);
+}
+
+/// The 1190:12ca / 139c / 145f twins: byte-identical op streams to
+/// 01d0 / 02a2 / 0361 respectively (only the embedded -Ws site-frame
+/// fixup targets differ: bx thunks 0x12ac/0x1386/0x1445 and the
+/// 139c/145f near-calls retarget 12ca) — the alias law, one port
+/// serves all three (hh16_10f0.rs precedent).
+pub fn concat_twin_12ca(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    concat_01d0(api, dst, a, b)
+}
+pub fn concat1_twin_139c(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    concat1_02a2(api, dst, a, b)
+}
+pub fn concat2_twin_145f(api: &mut dyn Seg1190Api, dst: Far, a: Far, b: Far) {
+    concat2_0361(api, dst, a, b)
+}
+
+/// --- FUN_1190_04ae — the "Times" object init (asm 1190:04ae-059f).
+/// Null-test the Far (`cmp dword [bp+6],0`, asm 04bf-04c9 — early
+/// `retf`), then the field table (asm 04ca-055c): +0/+2/+4 = 0,
+/// +6/+8/+0xa = -1, +0xc = 0, +0xe = 9, +0x10..+0x16 = 0, +0x1c =
+/// -1, +0x20 = 1, +0x1a = -1, +0x1e = 1, +0x18 = 0; the engine
+/// +0x138 font-name call with `ds:0x3645` "Times" (asm 0562-0575);
+/// re-zero +0x18, +0xe = 0xe, +0x12/+0x14 = 0 (asm 0578-0596).
+pub fn obj_init_04ae(api: &mut dyn Seg1190Api, mem: &mut FarMem, this: Far) {
+    if this == Far::NULL {
+        return;
+    }
+    for (d, v) in [
+        (0x0u16, 0u16),
+        (0x2, 0),
+        (0x4, 0),
+        (0x6, 0xffff),
+        (0x8, 0xffff),
+        (0xa, 0xffff),
+        (0xc, 0),
+        (0xe, 9),
+        (0x10, 0),
+        (0x12, 0),
+        (0x14, 0),
+        (0x16, 0),
+        (0x1c, 0xffff),
+        (0x20, 1),
+        (0x1a, 0xffff),
+        (0x1e, 1),
+        (0x18, 0),
+    ] {
+        mem.setw(this, d, v);
+    }
+    api.engine_virtual_138(this, Far { off: 0x3645, seg: DGROUP_SEG });
+    mem.setw(this, 0x18, 0);
+    mem.setw(this, 0xe, 0xe);
+    mem.setw(this, 0x12, 0);
+    mem.setw(this, 0x14, 0);
+}
+
+/// --- FUN_1190_06b9 — the extensions probe (asm 1190:06b9-0745).
+/// Under the +0x594 scope (asm 06d0-06de/072d-0739): the
+/// `GETPRIVATEPROFILESTRING` push list (asm 06e1-06fa: section
+/// `ds:0x372f` "extensions", key `ds:0x373a` "sho", default
+/// `ds:0x373e`, `ss:[bp-0x96]` 0x90-byte buf, file `ds:0x373f`
+/// "win.ini"); `FUN_1000_3244(buf)` lower-case (asm 06ff-070a); the
+/// `FUN_1000_0fe4` file probe with `ds:0x3747` "HOLLY" (asm
+/// 070d-0721: `or ax,dx` → bool); returns the probe.
+pub fn extension_probe_06b9(api: &mut dyn Seg1190Api) -> bool {
+    let handle = api.hscope_594(Some(5));
+    let (_, _buf) = api.getprivateprofilestring(Gpps746 {
+        section: Far { off: dgroup::S_EXTENSIONS, seg: DGROUP_SEG },
+        buf: (LOCAL_SS, 0),
+        default: Far { off: 0x373e, seg: DGROUP_SEG },
+        key_hi: DGROUP_SEG,
+        key_lo: dgroup::S_SHO,
+        size: 0x90,
+        file: Far { off: dgroup::S_WIN_INI, seg: DGROUP_SEG },
+    });
+    let ok = api.file_probe_fe4(Far { off: dgroup::S_HOLLY, seg: DGROUP_SEG }, Far { off: 0, seg: LOCAL_SS });
+    api.hscope_594(handle);
+    ok
+}
+
+/// --- FUN_1190_0854 — the "rite" report reset (asm 1190:0854-0876):
+/// the near call `07d9(value=ds:0x377c "rite", key=0x3b8)` (asm
+/// 0865-0870; the callee's `id` slot is the 0x3b8 word, its value
+/// slot the two-word DGROUP string — `add sp,6`, callee retf 0).
+pub fn report_reset_0854(api: &mut dyn Seg1190Api) {
+    ini_write_07d9(api, Far { off: dgroup::S_RITE, seg: DGROUP_SEG }, Far { off: 0x3b8, seg: DGROUP_SEG }, 0x3b8);
+}
+
+/// --- FUN_1190_096c — the serial-day → Y/M/D decoder (asm
+/// 1190:096c-0a87); the inverse of [`date_chain_0877`] over its
+/// serial output. `e = day + 0x10bd9` (asm 097e-0988); leap trim
+/// `e -= ((e << 2) / 0x23ab1 * 0x23ab1 + 3) / 4` (asm 098c-09c4);
+/// `m = (e * 0xfa0 + 0xfa0) / 0x164b09` (asm 09c8-09e4); `e -= m *
+/// 0x5b5 / 4; e += 0x1f` (asm 09e8-0a09); `d = e * 0x50 / 0x98f`
+/// (asm 0a0d-0a20); writes (all 16-bit stores, asm link order):
+/// `[out_d] = e - d * 0x98f / 0x50` (asm 0a3a-0a42), `[out_m] = m +
+/// 2 - (m / 0xb) * 0xc` (asm 0a45-0a69), `[out_y] = (m / 0xb) *
+/// 0x64 + m + m / 0xb + 0xecdc` (asm 0a6c-0a7e). Frame slots:
+/// +6 day dword, +0xa out_m Far, +0xe out_d Far, +0x12 out_y Far.
+pub fn decode_ymd_096c(day: u32, out_m: Far, out_d: Far, out_y: Far, mem: &mut FarMem) {
+    let mut e = (day as i32).wrapping_add(0x10bd9);
+    let leap = ((e << 2) / 0x23ab1).wrapping_mul(0x23ab1).wrapping_add(3) / 4;
+    e -= leap;
+    let m = (e.wrapping_mul(0xfa0).wrapping_add(0xfa0)) / 0x164b09;
+    e -= m.wrapping_mul(0x5b5) / 4;
+    e = e.wrapping_add(0x1f);
+    let d = e.wrapping_mul(0x50) / 0x98f;
+    let y = m / 0xb;
+    mem.setw(out_d, 0, (e - d.wrapping_mul(0x98f) / 0x50) as u16);
+    mem.setw(out_m, 0, (m + 2 - y * 0xc) as u16);
+    mem.setw(out_y, 0, (y * 0x64 + m + y + 0xecdc) as u16);
+}
+
+/// --- FUN_1190_0a88 — the leap-year law (asm 1190:0a88-0aca): `y %
+/// 4 != 0` → false; `y % 100 != 0` → true; `y % 400 == 0`.
+pub fn leap_0a88(y: u16) -> bool {
+    if y % 4 != 0 {
+        return false;
+    }
+    if y % 100 != 0 {
+        return true;
+    }
+    y % 400 == 0
+}
+
+/// --- FUN_1190_0acb — the weekday law (asm 1190:0acb-0af1): signed
+/// 32-bit `% 7`, the low word returned in ax.
+pub fn weekday_0acb(v: u32) -> u16 {
+    ((v as i32) % 7) as u16
+}
+
+/// --- FUN_1190_0c03 — the report clear (asm 1190:0c03-0c50):
+/// `[0x3666] = 0` (asm 0c15); the two INI writes of the 2-byte local
+/// `" \0"` ([bp-6] = 0x20, 0x00, asm 0c1e-0c41) under keys 0x3b6 /
+/// 0x3b7; `[0x3664] = 0` (asm 0c44). The local is modeled at
+/// [`LOCAL_SS`].
+pub fn report_clear_0c03(api: &mut dyn Seg1190Api, mem: &mut FarMem, state: &mut State) {
+    state.serial = 0;
+    let buf = Far { off: 0, seg: LOCAL_SS };
+    mem.setw(buf, 0, 0x0020);
+    ini_write_07d9(api, buf, Far { off: 0x3b6, seg: DGROUP_SEG }, 0x3b6);
+    ini_write_07d9(api, buf, Far { off: 0x3b7, seg: DGROUP_SEG }, 0x3b7);
+    state.ini_cached = 0;
+}
+
+/// --- FUN_1190_0c51 — the report open (asm 1190:0c51-0cba): the
+/// +0x594 scope (asm 0c63-0c71/0c84-0c90); `[0x3662] = 0` (asm
+/// 0c74); `[0x3660] = key` (asm 0c7a-0c7d); the 0b4d serial pass
+/// (asm 0c80-0c81); the engine +0x3e0 box probe `(-1, -1, [bp+8])`
+/// (asm 0c93-0ca3); returns `[0x3662] == 0` (asm 0ca6-0cb4).
+pub fn report_open_0c51(api: &mut dyn Seg1190Api, state: &mut State, key: u16, x: u16) -> bool {
+    let handle = api.hscope_594(Some(5));
+    state.stale = 0;
+    state.report_key = key;
+    serial_0b4d(api, state);
+    api.hscope_594(handle);
+    api.engine_box_3e0(0xffff, 0xffff, x);
+    state.stale == 0
+}
+
+/// --- FUN_1190_0cbb — the label writer (asm 1190:0cbb-0d37): the
+/// +0x594 scope; `assign_1126([0x3666], [0x3660])` (asm 0cde-0cec);
+/// `encode_114d` into the [bp-0x3a] buf (asm 0cf5-0d03); the engine
+/// +0x400 label call `([bp+6], [bp+8], 0xa, buf)` (asm 0d06-0d1c);
+/// scope restore; returns 1.
+pub fn report_label_0cbb(api: &mut dyn Seg1190Api, state: &State, x: u16, y: u16) -> u16 {
+    let handle = api.hscope_594(Some(5));
+    let (lo, hi) = assign_1126(((state.serial as u32) << 16) | state.report_key as u32);
+    let mut buf = Vec::new();
+    encode_114d(&mut buf, ((hi as u32) << 16) | lo as u32);
+    api.engine_label_400(x, y, 0xa, Far { off: 0, seg: LOCAL_SS });
+    api.hscope_594(handle);
+    1
+}
+
+/// --- FUN_1190_0d38 — the report check (asm 1190:0d38-0e2c). Mode
+/// != 1 → no-op. `assign_1126` (asm 0d56-0d6a); the engine +0x3f8
+/// box-text read `([bp+6], [bp+8], 0xb, [bp-0x42])` (asm 0d6d-0d85);
+/// `hash_1215` (asm 0d88-0d98); `matches_1062(hash, pair, &m)`
+/// (asm 0d9b-0db2); on match: today (asm 0db4-0db8) and the
+/// 6/19/1996 ship-date chain (asm 0db9-0dc9: pushes today.ax,
+/// 0x7cc, 0x13, 6 — the leftover `pop dx` recovers today's ax, so
+/// `t = today_lo -% chain_lo` 16-bit wrap); `m == 0 || m >= t` →
+/// hit (asm 0dcd-0ddb). Hit: engine +0x3e4 `([bp+6], [bp+8])`, the
+/// 0x3b7 INI write of the box text, `[0x3664] = 0` (asm 0de5-0e0c).
+/// Miss: engine +0x3e4, `[0x3662] = 1` (asm 0e0e-0e20).
+pub fn report_check_0d38(api: &mut dyn Seg1190Api, mem: &FarMem, state: &mut State, x: u16, y: u16, mode: u16) {
+    if mode != 1 {
+        return;
+    }
+    let pair = ((state.serial as u32) << 16) | state.report_key as u32;
+    let (lo, _hi) = assign_1126(pair);
+    let text = api.engine_box_3f8(x, y, 0xb);
+    let h = hash_1215(&text);
+    let mut m: u16 = 0;
+    let ok = matches_1062(h, pair, &mut m);
+    let mut hit = false;
+    if ok {
+        let (today, _) = today_0af2(api);
+        let (chain, _) = date_chain_0877(6, 0x13, today as i16);
+        let t = (today as u16).wrapping_sub(chain as u16);
+        if m == 0 || m >= t {
+            hit = true;
+        }
+    }
+    api.engine_box_3e4(x, y);
+    if hit {
+        api.stored_serial(text.clone());
+        ini_write_07d9(api, Far { off: 0, seg: LOCAL_SS }, Far { off: 0x3b7, seg: DGROUP_SEG }, 0x3b7);
+        state.ini_cached = 0;
+    } else {
+        state.stale = 1;
+    }
+    let _ = lo;
+    let _ = mem;
+}
+
+/// --- FUN_1190_0e2d — bare stack probe (asm 1190:0e2d-0e41: prologue
+/// + `1000:4106` + epilogue, no effect) — stub per asm.
+pub fn probe_0e2d() {}
+
+/// --- FUN_1190_0e42 — the key-0 box probe (asm 1190:0e42-0e6f):
+/// `[0x3660] = 0` (asm 0e53); the engine +0x3e0 call `(-1, -1,
+/// 0x3b8)` (asm 0e59-0e69).
+pub fn report_key0_0e42(api: &mut dyn Seg1190Api, state: &mut State) {
+    state.report_key = 0;
+    api.engine_box_3e0(0xffff, 0xffff, 0x3b8);
+}
+
+/// --- FUN_1190_0e70 — the constant-1 stub (asm 1190:0e70-0e87:
+/// stack probe + `mov ax,1`).
+pub fn always_1_0e70() -> u16 {
+    1
+}
+
+/// --- FUN_1190_0e88 — the label purge (asm 1190:0e88-0f35). Mode 1:
+/// the engine +0x3f8 box-text read `([bp+6], [bp+8], 0xa, buf)`
+/// (asm 0ea3-0ebb), `hash_1215` (asm 0ebe-0ece), `fact_index_10c2`
+/// (asm 0ed1-0ee2), `encode_114d` back into the buf (asm 0ee5-0ef3),
+/// the engine +0x400 label call `([bp+6], [bp+8], 0xb, buf)` (asm
+/// 0ef6-0f0c). Mode 0xa: the engine +0x400 call with the literal
+/// `ds:0x3781` (asm 0f16-0f2b). Other modes: no-op.
+pub fn report_purge_0e88(api: &mut dyn Seg1190Api, x: u16, y: u16, mode: u16) {
+    match mode {
+        1 => {
+            let text = api.engine_box_3f8(x, y, 0xa);
+            let h = hash_1215(&text);
+            let idx = fact_index_10c2(h, 0);
+            let mut buf = Vec::new();
+            encode_114d(&mut buf, idx);
+            api.engine_label_400(x, y, 0xb, Far { off: 0, seg: LOCAL_SS });
+        }
+        0xa => {
+            api.engine_label_400(x, y, 0xb, Far { off: 0x3781, seg: DGROUP_SEG });
+        }
+        _ => {}
+    }
+}
+
+/// --- FUN_1190_0f36 — bare stack probe (asm 1190:0f36-0f4a) — stub
+/// per asm.
+pub fn probe_0f36() {}
+
+/// --- FUN_1190_15da — the `{0x1ee6}` TState dtor (asm 1190:15da-
+/// 167d). Tally dec (asm 15ef); null → done (asm 15f5-15fa);
+/// restamp tag 0x1ee6 @+0, vptr word 0 @+2 (asm 15fc-1605);
+/// `[this+0x1a] = 0`, `[this+0x18] = 0x1f3e` (asm 160a-1613); the
+/// string dtors `f3c(this+0x2c, 2)` (asm 1619-162a) and `f3c(this+
+/// 0x1c, 2)` (asm 162d-163e); `FUN_10e0_191a(this+0x18, 0)` (asm
+/// 1641-1652); `FUN_1008_0x158f(this, 0)` (asm 1655-1662); `mode &
+/// 1` → `FUN_1000_3f8a(this)` (asm 1665-1676). The trailing k3
+/// fixup-free `retf`; the -Ws guard words omitted per module law.
+pub fn tstate_dtor_15da(api: &mut dyn Seg1190Api, mem: &mut FarMem, this: Far, mode: u16) {
+    api.refcount_dec();
+    if this == Far::NULL {
+        return;
+    }
+    mem.setw(this, 0, 0x1ee6);
+    mem.setw(this, 2, 0);
+    mem.setw(this, 0x1a, 0);
+    mem.setw(this, 0x18, 0x1f3e);
+    api.string_dtor_f3c(Far { off: this.off.wrapping_add(0x2c), seg: this.seg }, 2);
+    api.string_dtor_f3c(Far { off: this.off.wrapping_add(0x1c), seg: this.seg }, 2);
+    api.sub_dtor_191a(Far { off: this.off.wrapping_add(0x18), seg: this.seg }, 0);
+    api.close_158f(this, 0);
+    if mode & 1 != 0 {
+        api.far_free_3f8a(this);
+    }
+}
+
+/// --- FUN_1190_167e — the TState copy template (asm 1190:167e-175f).
+/// Frame: `src` Far @[bp+6], `dst_in` Far @[bp+0xa]. Null `dst_in` →
+/// the `FUN_10e0_1963` report with `ds:0x3789` (asm 1690-16a3);
+/// else `tmp = dst_in`. `FUN_1008_0x19ec(src, tmp)` (asm 016ad-
+/// 016be); byte/dword copies src→tmp: +0x3c byte (asm 16c1-16cb),
+/// +0x3d dword (16cf-16da), +0x41 (16df-16e9), +0x42 (16ed-16f7);
+/// the two string assigns `10a6(tmp+0x1c, src+0x1c buf)` (asm
+/// 16fb-1724) and `10a6(tmp+0x2c, src+0x2c buf)` (asm 1727-1750);
+/// returns dx:ax = tmp. The retf-adjacent k3 fixup (→1110:0x2171)
+/// is the -Ws finalization entry, not code.
+pub fn tstate_copy_167e(api: &mut dyn Seg1190Api, mem: &mut FarMem, src: Far, dst_in: Far) -> Far {
+    let tmp = if dst_in == Far::NULL {
+        api.err_report_1963(Far { off: 0x3789, seg: DGROUP_SEG });
+        Far { off: 0, seg: LOCAL_SS }
+    } else {
+        dst_in
+    };
+    api.copy_19ec(src, tmp);
+    mem.setw(tmp, 0x3c, mem.w(src, 0x3c));
+    mem.setw(tmp, 0x3d, mem.w(src, 0x3d));
+    mem.setw(tmp, 0x3f, mem.w(src, 0x3f));
+    mem.setw(tmp, 0x41, mem.w(src, 0x41));
+    mem.setw(tmp, 0x42, mem.w(src, 0x42));
+    for d in [0x1cu16, 0x2cu16] {
+        let s = Far { off: src.off.wrapping_add(d), seg: src.seg };
+        // the asm pushes the ABSOLUTE buf far pair stored at s+8/s+0xa
+        // (asm 170a-171e), not an s-relative address
+        let buf = Far { off: mem.w(s, 8), seg: mem.w(s, 0xa) };
+        api.string_assign_10a6(Far { off: tmp.off.wrapping_add(d), seg: tmp.seg }, buf);
+    }
+    tmp
+}
+
+/// --- FUN_1190_1784 — the TState vtable +0x0 member (asm 1190:1784-
+/// 1820): the 1198:0x13ec job-record make `alloc(0x19)` (asm
+/// 17a1-17b3; the 1198:13ec call takes (job, producer, consumer+1)
+/// 8 words, asm 17ba-17d7); the -Ws tally trim `ss:[0x10] -= 3`
+/// omitted (compiler bookkeeping, seg1170_1028.rs:166 law); then
+/// `FUN_1158_0xeec(world, job, 1)` with the DGROUP world pair
+/// [0x4f50]/[0x4f52] (asm 17fb-1810); returns the job either way.
+pub fn vjob_make_1784(api: &mut dyn Seg1190Api, producer: Far, consumer: Far) -> Far {
+    let job = match api.far_alloc_402a(0x19) {
+        Some(j) => j,
+        None => return Far::NULL,
+    };
+    api.job_open_13ec(job, producer, consumer, (consumer.off as u32).wrapping_add(1));
+    let world = api.world_pair();
+    api.scene_add_eec(world, job, 1);
+    job
+}
+
+/// --- FUN_1190_1821 — the TState vtable +0x4 member (asm 1190:1821-
+/// 1848): a virtual forwarder — `les bx,[bp+6]; les bx,es:[bx]`;
+/// `lcall es:[bx+0x3c]` with (this), 2 words cleaned.
+pub fn vlen_1821(api: &mut dyn Seg1190Api, this: Far) -> u32 {
+    api.virtual_3c(this)
+}
+
+/// --- FUN_1190_1849 — the TState vtable +0x8 member (asm 1190:1849-
+/// 1870): the +0x40 forwarder (same shape).
+pub fn vdump_1849(api: &mut dyn Seg1190Api, this: Far) -> u32 {
+    api.virtual_40(this)
+}
+
+/// --- FUN_1190_1871 — the TState vtable +0xc member (asm 1190:1871-
+/// 1887): stack probe + `mov al,0` — the constant-false virtual.
+pub fn vfalse_1871() -> bool {
+    false
+}
+
+/// --- FUN_1190_1a5a — the TState vtable +0x10 member (asm
+/// 1190:1a5a-1be3): the two-phase relabel. `virtual_4c(this)` gate
+/// (asm 1a6c-1a81); label = 0x37d0 (asm 1a8a); `idx == 0 → 1` (asm
+/// 1a96-1a9d); `begin_14a0(world, idx)` (asm 1aa5-1ab9) — hit → the
+/// +0x1c assign (asm 1b1a-1b2a); miss: `[idx-1 == x]` → label =
+/// `virtual_4c(a) ? 0x37d2 : 0x37d3` (asm 1abd-1b0c), else keep;
+/// `[x >= 0]` guard `idx-1 == x` → label 0x37d5 on hit (asm
+/// 1b0c-1b12); assign +0x1c (asm 1b1a-1b2a). Phase 2: label =
+/// 0x37d7 (asm 1b32-1b35); `begin_15ab(world, idx)` (asm 1b3e-1b52)
+/// — hit → the +0x2c assign (asm 1bc5-1bd5); miss: `b.off == this`
+/// → `b.off = 0` (asm 1b56-1b60; the raw dword compare), `y == -1
+/// → -1` (1b68-1b76), `idx+1 == y` → label = `virtual_4c(b) ?
+/// 0x37db : 0x37de` (1b7e-1bb7); hit → 0x37e2 (1bbd-1bc0); assign
+/// +0x2c (1bc5-1bd5).
+pub fn vrelabel_1a5a(api: &mut dyn Seg1190Api, mem: &mut FarMem, this: Far, idx: u32, a: Far, x: i32, b: Far, y: i32) {
+    if !api.virtual_4c(this) {
+        return;
+    }
+    let mut label = 0x37d0u16;
+    let mut hit = true;
+    let idx = if idx == 0 { 1 } else { idx };
+    // the asm re-reads the DGROUP pair at each call site (asm 1aa9/1b42)
+    let world = api.world_pair();
+    if !api.begin_14a0(world, idx as i32) {
+        let mut x = x;
+        if a == Far::NULL {
+            x = -1;
+        }
+        if x >= 0 && (idx as i32).wrapping_sub(1) == x {
+            hit = false;
+            label = if api.virtual_4c(a) { 0x37d2 } else { 0x37d3 };
+        }
+    }
+    if hit {
+        label = 0x37d5;
+    }
+    api.string_assign_10a6(Far { off: this.off.wrapping_add(0x1c), seg: this.seg }, Far { off: label, seg: DGROUP_SEG });
+    let mut label2 = 0x37d7u16;
+    let mut hit2 = true;
+    let world = api.world_pair();
+    if !api.begin_15ab(world, idx as i32) {
+        let mut y = y;
+        if mem.w(b, 0) == this.off {
+            mem.setw(b, 0, 0);
+        }
+        if mem.w(b, 0) == 0 {
+            y = -1;
+        }
+        if y >= 0 && (idx as i32).wrapping_add(1) == y {
+            hit2 = false;
+            label2 = if api.virtual_4c(b) { 0x37db } else { 0x37de };
+        }
+    }
+    if hit2 {
+        label2 = 0x37e2;
+    }
+    api.string_assign_10a6(Far { off: this.off.wrapping_add(0x2c), seg: this.seg }, Far { off: label2, seg: DGROUP_SEG });
+}
+
+/// --- FUN_1190_1e72 — the path clip (asm 1190:1e72-1edd): `f52`
+/// strlen over `path` (asm 1e83-1e94); len > 0x28 → `path[0x25..
+/// 0x27] = '.'` and `path[0x28] = 0` (asm 1e96-1eb1); then the
+/// 1008:0x1632 forward with (this, path, b, c, d) — 9 words, asm
+/// 1eb6-1ed7. The retf-adjacent k3 fixup (→1038:0x2394) is the -Ws
+/// finalization entry.
+pub fn clip_1e72(api: &mut dyn Seg1190Api, mem: &mut FarMem, this: Far, path: Far, b: Far, c: Far, d: Far) {
+    let len = api.f52_len(&mem.cstr(path));
+    if len > 0x28 {
+        mem.setw(path, 0x24, 0x2e2e);
+        mem.setw(path, 0x26, 0x2e2e);
+        mem.setw(path, 0x28, 0);
+    }
+    api.forward_1632(this, path, b, c, d);
+}
+
 // ---------------------------------------------------------------------------
 // Engine-API seam (seg-1190)
 // ---------------------------------------------------------------------------
@@ -982,6 +1488,76 @@ pub trait Seg1190Api {
     /// `FUN_1148_3c46(&pos, -1, idx, container)` → (obj, *pos)
     /// (asm 1c6c-1c89/1d2d-1d4a).
     fn at_3c46(&mut self, this: Far, idx: i32) -> (Far, i32);
+
+    // ---- wave-34 unemitted-band callees (asm cite per method) ----
+    /// `FUN_1000_3244(buf)` — the lower-case pass (asm 06ff-070a).
+    fn lower_3244(&mut self, buf: Far) {}
+    /// `FUN_1000_0fe4(a: far, b: far) -> dx:ax` — the file probe (asm
+    /// 070d-071c; `or ax,dx` → bool at 071f).
+    fn file_probe_fe4(&mut self, a: Far, b: Far) -> bool;
+    /// `FUN_1108_0xfa8(this, other) -> dx:ax` — the string copy ctor
+    /// (asm 01f2/021d; landed twin crate::seg1108::FUN_1108_0fa8;
+    /// returns `this` per the landed body).
+    fn string_copy_ctor_fa8(&mut self, this: Far, other: Far) -> Far {
+        this
+    }
+    /// `FUN_1108_0x1486(this, other) -> dx:ax` — string append (asm
+    /// 020a; landed twin crate::seg1108::FUN_1108_1486).
+    fn string_append_1486(&mut self, this: Far, other: Far) -> Far {
+        this
+    }
+    /// the `ss:[bp-0x12]` concat temp — the model cell handed to the
+    /// 1108 string ops (see [`LOCAL_SS`]).
+    fn concat_tmp(&mut self) -> Far {
+        Far { off: 0x12, seg: LOCAL_SS }
+    }
+    /// the engine +0x3e0 box probe, 3 word args (asm 0c93-0ca3 /
+    /// 0e59-0e69).
+    fn engine_box_3e0(&mut self, a: u16, b: u16, c: u16) {}
+    /// the engine +0x3e4 box flag, 2 word args (asm 0de5-0df4 /
+    /// 0e0e-0e1d).
+    fn engine_box_3e4(&mut self, a: u16, b: u16) {}
+    /// the engine +0x3f8 box-text read `([bp+6], [bp+8], n, buf)` —
+    /// the local buf comes back as the text (asm 0d6d-0d85 / 0ea3-
+    /// 0ebb).
+    fn engine_box_3f8(&mut self, a: u16, b: u16, n: u16) -> Vec<u8> {
+        Vec::new()
+    }
+    /// the engine +0x400 label write `([bp+6], [bp+8], n, s)` (asm
+    /// 0d06-0d1c / 0ef6-0f0c / 0f16-0f2b).
+    fn engine_label_400(&mut self, a: u16, b: u16, n: u16, s: Far) {}
+    /// `FUN_10e0_1963(msg)` — the +0x54c Error wrapper (asm 1697;
+    /// landed twin crate::seg10e0).
+    fn err_report_1963(&mut self, msg: Far) {}
+    /// `FUN_10e0_191a(at, mode)` — the +0x18 sub-dtor (asm 164d;
+    /// landed twin crate::seg10e0).
+    fn sub_dtor_191a(&mut self, at: Far, mode: u16) {}
+    /// `FUN_1008_0x158f(this, mode)` — the close (asm 165d).
+    fn close_158f(&mut self, this: Far, mode: u16) {}
+    /// `FUN_1008_0x19ec(src, tmp)` — the copy pre-pass (asm 16b9).
+    fn copy_19ec(&mut self, src: Far, tmp: Far) {}
+    /// `FUN_1198_0x13ec(job, producer, consumer, extra)` — the
+    /// 8-word job-record make (asm 17ba-17d7; callee frame +6 job,
+    /// +0xa producer, +0xe consumer, +0x12 the +1 dword).
+    fn job_open_13ec(&mut self, job: Far, producer: Far, consumer: Far, extra: u32) {}
+    /// `FUN_1158_0xeec(world, obj, 1)` — the scene add (asm
+    /// 17fb-1810).
+    fn scene_add_eec(&mut self, world: Far, obj: Far, flag: u16) {}
+    /// the DGROUP world pair `[0x4f50]`/`[0x4f52]` (asm 1803/1807).
+    fn world_pair(&mut self) -> Far {
+        Far { off: 0, seg: 0 }
+    }
+    /// the object's vtable slot +0x3c dispatch (asm 1832-1842).
+    fn virtual_3c(&mut self, this: Far) -> u32 {
+        0
+    }
+    /// the object's vtable slot +0x40 dispatch (asm 185a-186a).
+    fn virtual_40(&mut self, this: Far) -> u32 {
+        0
+    }
+    /// `FUN_1008_0x1632(this, path, b, c, d)` — the 9-word forward
+    /// (asm 1eb6-1ed7).
+    fn forward_1632(&mut self, this: Far, path: Far, b: Far, c: Far, d: Far) {}
 }
 
 // ===========================================================================
@@ -2456,6 +3032,24 @@ mod tests {
         Begin14a0(Far, i32),
         Begin15ab(Far, i32),
         At3c46(Far, i32),
+        // wave-34 extensions
+        StrFa8(Far, Far),
+        Str1486(Far, Far),
+        Box3e0(u16, u16, u16),
+        Box3e4(u16, u16),
+        Box3f8(u16, u16, u16),
+        Err1963(Far),
+        Sub191a(Far, u16),
+        Close158f(Far, u16),
+        Copy19ec(Far, Far),
+        World,
+        SceneEec(Far, Far, u16),
+        Job13ec(Far, Far, Far, u32),
+        Label400(u16, u16, u16, Far),
+        Lower3244(Far),
+        Fwd1632(Far, Far, Far, Far, Far),
+        V3c(Far),
+        V40(Far),
     }
 
     #[derive(Default)]
@@ -2473,6 +3067,10 @@ mod tests {
         find11: u16,
         begins: Vec<bool>,
         at3c46: Vec<(Far, i32)>,
+        file_probe: bool,
+        box_text: Vec<u8>,
+        world: Far,
+        v_answer: u32,
     }
 
     fn f1(n: u16) -> Far {
@@ -2526,6 +3124,66 @@ mod tests {
         fn probe_115f(&mut self, byte: u8) -> bool {
             self.calls.push(C1::Probe(byte));
             self.probes.get(byte as usize).copied().unwrap_or(false)
+        }
+        fn file_probe_fe4(&mut self, a: Far, b: Far) -> bool {
+            self.file_probe
+        }
+        fn string_copy_ctor_fa8(&mut self, this: Far, other: Far) -> Far {
+            self.calls.push(C1::StrFa8(this, other));
+            this
+        }
+        fn string_append_1486(&mut self, this: Far, other: Far) -> Far {
+            self.calls.push(C1::Str1486(this, other));
+            this
+        }
+        fn engine_box_3e0(&mut self, a: u16, b: u16, c: u16) {
+            self.calls.push(C1::Box3e0(a, b, c));
+        }
+        fn engine_box_3e4(&mut self, a: u16, b: u16) {
+            self.calls.push(C1::Box3e4(a, b));
+        }
+        fn engine_box_3f8(&mut self, a: u16, b: u16, n: u16) -> Vec<u8> {
+            self.calls.push(C1::Box3f8(a, b, n));
+            self.box_text.clone()
+        }
+        fn engine_label_400(&mut self, a: u16, b: u16, n: u16, s: Far) {
+            self.calls.push(C1::Label400(a, b, n, s));
+        }
+        fn err_report_1963(&mut self, msg: Far) {
+            self.calls.push(C1::Err1963(msg));
+        }
+        fn sub_dtor_191a(&mut self, at: Far, mode: u16) {
+            self.calls.push(C1::Sub191a(at, mode));
+        }
+        fn close_158f(&mut self, this: Far, mode: u16) {
+            self.calls.push(C1::Close158f(this, mode));
+        }
+        fn copy_19ec(&mut self, src: Far, tmp: Far) {
+            self.calls.push(C1::Copy19ec(src, tmp));
+        }
+        fn job_open_13ec(&mut self, job: Far, producer: Far, consumer: Far, extra: u32) {
+            self.calls.push(C1::Job13ec(job, producer, consumer, extra));
+        }
+        fn scene_add_eec(&mut self, world: Far, obj: Far, flag: u16) {
+            self.calls.push(C1::SceneEec(world, obj, flag));
+        }
+        fn world_pair(&mut self) -> Far {
+            self.calls.push(C1::World);
+            self.world
+        }
+        fn virtual_3c(&mut self, this: Far) -> u32 {
+            self.calls.push(C1::V3c(this));
+            self.v_answer
+        }
+        fn virtual_40(&mut self, this: Far) -> u32 {
+            self.calls.push(C1::V40(this));
+            self.v_answer
+        }
+        fn lower_3244(&mut self, buf: Far) {
+            self.calls.push(C1::Lower3244(buf));
+        }
+        fn forward_1632(&mut self, this: Far, path: Far, b: Far, c: Far, d: Far) {
+            self.calls.push(C1::Fwd1632(this, path, b, c, d));
         }
         fn wsprintf(&mut self, fmt: Far, id: u16) -> Vec<u8> {
             self.calls.push(C1::Wsprintf(fmt, id));
@@ -3390,40 +4048,472 @@ mod tests {
         assert!(make_ref_060a(&mut api, &mut mem, &mut ctx, Far::NULL, None, 1, 2).is_none());
     }
 
+    // -- wave-34: the concat family ------------------------------------------------
+
+    #[test]
+    fn concat_01d0_copy_append_copy_dtor_order() {
+        let mut api = Rec1::default();
+        let dst = f1(0x300);
+        let a = f1(0x400);
+        let b = f1(0x500);
+        concat_01d0(&mut api, dst, a, b);
+        let tmp = Far { off: 0x12, seg: LOCAL_SS };
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::StrFa8(tmp, a),      // tmp = copy(a) (asm 01f2-0202)
+                C1::Str1486(tmp, b),     // tmp += b   (asm 020a-021a)
+                C1::StrFa8(dst, tmp),    // dst = copy (asm 021d-022a)
+                C1::StrDtor(tmp, 2),     // dtor(tmp,2) (asm 022d-0246)
+            ]
+        );
+    }
+
+    #[test]
+    fn concat1_02a2_seeds_empty_temp_from_cstr() {
+        let mut api = Rec1::default();
+        let dst = f1(0x300);
+        let a = f1(0x400);
+        let b = f1(0x500);
+        concat1_02a2(&mut api, dst, a, b);
+        let tmp = Far { off: 0x12, seg: LOCAL_SS };
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::StrCtor(tmp, ((a.seg as u32) << 16) | a.off as u32), // 0xe42 (asm 02c4-02da)
+                C1::StrFa8(tmp, tmp),                                    // 01d0(dst, tmp, b)
+                C1::Str1486(tmp, b),
+                C1::StrFa8(dst, tmp),
+                C1::StrDtor(tmp, 2),
+            ]
+        );
+    }
+
+    #[test]
+    fn concat2_0361_appends_cstr_operand() {
+        let mut api = Rec1::default();
+        let dst = f1(0x300);
+        let a = f1(0x400);
+        let b = f1(0x500);
+        concat2_0361(&mut api, dst, a, b);
+        let tmp = Far { off: 0x12, seg: LOCAL_SS };
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::StrCtor(tmp, ((b.seg as u32) << 16) | b.off as u32), // tmp = cstr(b)
+                C1::StrFa8(tmp, a),                                      // 01d0(dst, a, tmp)
+                C1::Str1486(tmp, tmp),
+                C1::StrFa8(dst, tmp),
+                C1::StrDtor(tmp, 2),
+            ]
+        );
+    }
+
+    // -- 04ae: the Times field table -------------------------------------------------
+
+    #[test]
+    fn obj_init_04ae_field_table_and_font_call() {
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        let t = f1(0x700);
+        obj_init_04ae(&mut api, &mut mem, t);
+        assert_eq!(mem.w(t, 0), 0);
+        assert_eq!(mem.w(t, 6), 0xffff);
+        assert_eq!(mem.w(t, 0xe), 0xe); // 9 then overwritten by 0xe (asm 0584)
+        assert_eq!(mem.w(t, 0x18), 0);
+        assert_eq!(mem.w(t, 0x1a), 0xffff);
+        assert_eq!(mem.w(t, 0x1c), 0xffff);
+        assert_eq!(mem.w(t, 0x1e), 1);
+        assert_eq!(mem.w(t, 0x20), 1);
+        assert_eq!(
+            api.calls,
+            vec![C1::V138(t, Far { off: 0x3645, seg: DGROUP_SEG })]
+        );
+        // null arg: early retf, no effects (asm 04bf-04c9)
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        obj_init_04ae(&mut api, &mut mem, Far::NULL);
+        assert!(api.calls.is_empty());
+        assert_eq!(mem, FarMem::default());
+    }
+
+    // -- 06b9 / 0854: the ini probes --------------------------------------------------
+
+    #[test]
+    fn extension_probe_06b9_scope_and_answer() {
+        let mut api = Rec1 { file_probe: true, ..Rec1::default() };
+        assert!(extension_probe_06b9(&mut api));
+        api.file_probe = false;
+        assert!(!extension_probe_06b9(&mut api));
+        assert_eq!(*api.calls.first().unwrap(), C1::Hscope(Some(5)));
+        assert_eq!(*api.calls.last().unwrap(), C1::Hscope(Some(5)));
+    }
+
+    #[test]
+    fn report_reset_0854_writes_rite_under_3b8() {
+        let mut api = Rec1::default();
+        report_reset_0854(&mut api);
+        // the 07d9 wrapper: scope, "ID958"-style wsprintf, the WPPS,
+        // scope restore (asm 0865-0870 -> 07ef-084a)
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::Hscope(Some(5)),
+                C1::Wsprintf(Far { off: dgroup::S_ID_FMT, seg: DGROUP_SEG }, 0x3b8),
+                C1::Wpps,
+                C1::Hscope(Some(5)),
+            ]
+        );
+    }
+
+    // -- 096c / 0a88 / 0acb: the date codecs -------------------------------------------
+
+    #[test]
+    fn decode_ymd_096c_pinned_vectors() {
+        // chain(6, 19, 1996) = 2450255 (the 0877 ship-constant family);
+        // the decoder ops transcribed 1:1 from asm 097e-0a7e.
+        let mut mem = FarMem::default();
+        let (m, d, y) = (f1(0x10), f1(0x20), f1(0x30));
+        decode_ymd_096c(2450255, m, d, y, &mut mem);
+        assert_eq!(mem.w(m, 0), 2);
+        assert_eq!(mem.w(d, 0), 20);
+        assert_eq!(mem.w(y, 0), 61540);
+        decode_ymd_096c(1730898, m, d, y, &mut mem);
+        assert_eq!((mem.w(m, 0), mem.w(d, 0), mem.w(y, 0)), (4, 8, 60864));
+        decode_ymd_096c(1721396, m, d, y, &mut mem);
+        assert_eq!((mem.w(m, 0), mem.w(d, 0), mem.w(y, 0)), (2, 2, 60636));
+    }
+
+    #[test]
+    fn leap_0a88_mod_4_100_400() {
+        assert!(leap_0a88(1996));
+        assert!(!leap_0a88(1900));
+        assert!(leap_0a88(2000));
+        assert!(!leap_0a88(1995));
+        assert!(leap_0a88(0)); // 0 % 400 == 0 (the asm chain gives 1)
+        assert!(leap_0a88(4));
+    }
+
+    #[test]
+    fn weekday_0acb_signed_mod_7() {
+        assert_eq!(weekday_0acb(7), 0);
+        assert_eq!(weekday_0acb(8), 1);
+        assert_eq!(weekday_0acb(6), 6);
+        assert_eq!(weekday_0acb(0xfffffff9), 0); // -7 % 7 = 0
+    }
+
+    // -- 0c03 / 0c51 / 0cbb / 0d38 / 0e42 / 0e88: the report family --------------------
+
+    #[test]
+    fn report_clear_0c03_two_writes_and_cache_clear() {
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        let mut st = State::default();
+        st.serial = 0x1234;
+        st.ini_cached = 1;
+        report_clear_0c03(&mut api, &mut mem, &mut st);
+        assert_eq!(st.serial, 0);
+        assert_eq!(st.ini_cached, 0);
+        assert_eq!(mem.w(Far { off: 0, seg: LOCAL_SS }, 0), 0x0020); // " \0"
+        assert_eq!(api.calls.iter().filter(|c| matches!(c, C1::Wpps)).count(), 2);
+    }
+
+    #[test]
+    fn report_open_0c51_stale_gate_and_box_probe() {
+        let mut api = Rec1::default();
+        let mut st = State { stale: 1, ..State::default() };
+        // asm 0c74 clears [0x3662] before the probe — the model's probe
+        // event cannot re-set it, so the gate opens.
+        assert!(report_open_0c51(&mut api, &mut st, 0x41, 0x99));
+        assert_eq!(st.report_key, 0x41);
+        assert_eq!(st.stale, 0);
+        assert!(api.calls.contains(&C1::Box3e0(0xffff, 0xffff, 0x99)));
+        // clean run
+        let mut api = Rec1::default();
+        let mut st = State::default();
+        assert!(report_open_0c51(&mut api, &mut st, 7, 0));
+        assert_eq!(st.stale, 0);
+    }
+
+    #[test]
+    fn report_label_0cbb_encodes_and_writes() {
+        let mut api = Rec1::default();
+        let st = State { serial: 20, report_key: 2987, ..State::default() };
+        assert_eq!(report_label_0cbb(&mut api, &st, 1, 2), 1);
+        assert!(api.calls.contains(&C1::Label400(1, 2, 0xa, Far { off: 0, seg: LOCAL_SS })));
+        assert_eq!(*api.calls.first().unwrap(), C1::Hscope(Some(5)));
+        assert_eq!(*api.calls.last().unwrap(), C1::Hscope(Some(5)));
+    }
+
+    #[test]
+    fn report_check_0d38_mode_gate_and_miss_marks_stale() {
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        let mut st = State::default();
+        report_check_0d38(&mut api, &mem, &mut st, 1, 2, 0);
+        assert!(api.calls.is_empty()); // mode != 1: no-op
+        report_check_0d38(&mut api, &mem, &mut st, 1, 2, 1);
+        assert_eq!(*api.calls.first().unwrap(), C1::Box3f8(1, 2, 0xb));
+        // the empty text hashes to 0 and the all-zero pair matches
+        // (matches_1062: fact_index(0,0)==0), so the HIT arm runs:
+        // 0x3e4 (asm 0de5), the 0x3b7 INI write (asm 0df7), cache clear
+        assert!(api.calls.contains(&C1::Box3e4(1, 2)));
+        assert!(api.calls.iter().any(|c| matches!(c, C1::Wpps)));
+        assert_eq!(st.stale, 0);
+        assert_eq!(st.ini_cached, 0);
+    }
+
+    #[test]
+    fn report_key0_0e42_and_purge_0e88() {
+        let mut api = Rec1::default();
+        let mut st = State { report_key: 9, ..State::default() };
+        report_key0_0e42(&mut api, &mut st);
+        assert_eq!(st.report_key, 0);
+        assert_eq!(api.calls, vec![C1::Box3e0(0xffff, 0xffff, 0x3b8)]);
+        // mode 0xa: the ds:0x3781 literal label (asm 0f16-0f2b)
+        let mut api = Rec1::default();
+        report_purge_0e88(&mut api, 1, 2, 0xa);
+        assert_eq!(
+            api.calls,
+            vec![C1::Label400(1, 2, 0xb, Far { off: 0x3781, seg: DGROUP_SEG })]
+        );
+        // mode 1 with empty text: hash/encode then the 0xb label (asm 0ea3-0f0c)
+        let mut api = Rec1::default();
+        report_purge_0e88(&mut api, 1, 2, 1);
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::Box3f8(1, 2, 0xa),
+                C1::Label400(1, 2, 0xb, Far { off: 0, seg: LOCAL_SS }),
+            ]
+        );
+        // other modes: no-op
+        let mut api = Rec1::default();
+        report_purge_0e88(&mut api, 1, 2, 2);
+        assert!(api.calls.is_empty());
+    }
+
+    #[test]
+    fn stubs_0e2d_0f36_0e70_1871() {
+        probe_0e2d();
+        probe_0f36();
+        assert_eq!(always_1_0e70(), 1);
+        assert!(!vfalse_1871());
+    }
+
+    // -- 15da / 167e: the TState dtor and copy ------------------------------------------
+
+    #[test]
+    fn tstate_dtor_15da_restamp_teardown_free() {
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        let t = f1(0x800);
+        tstate_dtor_15da(&mut api, &mut mem, t, 1);
+        assert_eq!(mem.w(t, 0), 0x1ee6);
+        assert_eq!(mem.w(t, 2), 0);
+        assert_eq!(mem.w(t, 0x18), 0x1f3e);
+        assert_eq!(mem.w(t, 0x1a), 0);
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::RcDec,                                            // asm 15ef
+                C1::StrDtor(Far { off: t.off + 0x2c, seg: t.seg }, 2), // asm 1619-162a
+                C1::StrDtor(Far { off: t.off + 0x1c, seg: t.seg }, 2), // asm 162d-163e
+                C1::Sub191a(Far { off: t.off + 0x18, seg: t.seg }, 0), // asm 1641-1652
+                C1::Close158f(t, 0),                                  // asm 1655-1662
+                C1::Free(t),                                          // mode & 1
+            ]
+        );
+        // null: only the tally dec (asm 15f5-15fa)
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        tstate_dtor_15da(&mut api, &mut mem, Far::NULL, 1);
+        assert_eq!(api.calls, vec![C1::RcDec]);
+    }
+
+    #[test]
+    fn tstate_copy_167e_null_dst_fatals_and_field_copies() {
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        tstate_copy_167e(&mut api, &mut mem, f1(0x10), Far::NULL);
+        // the report fires, then the body continues onto the modeled
+        // garbage-local cell (asm 1690-16ad never exits)
+        assert_eq!(
+            api.calls.first().unwrap(),
+            &C1::Err1963(Far { off: 0x3789, seg: DGROUP_SEG })
+        );
+        // field copy: +0x3c byte, +0x3d dword, +0x41, +0x42, two string assigns
+        let mut api = Rec1::default();
+        let mut mem = FarMem::default();
+        let src = f1(0x100);
+        let dst = f1(0x200);
+        mem.setw(src, 0x3c, 0x77);
+        mem.setw(src, 0x3d, 0xbeef);
+        mem.setw(src, 0x3f, 0xdead);
+        mem.setw(src, 0x41, 1);
+        mem.setw(src, 0x42, 1);
+        let buf = f1(0x400);
+        mem.setw(src, 0x1c + 8, buf.off);
+        mem.setw(src, 0x1c + 0xa, buf.seg);
+        mem.setw(src, 0x2c + 8, buf.off);
+        mem.setw(src, 0x2c + 0xa, buf.seg);
+        let out = tstate_copy_167e(&mut api, &mut mem, src, dst);
+        assert_eq!(out, dst);
+        assert_eq!(mem.w(dst, 0x3c), 0x77);
+        assert_eq!(mem.w(dst, 0x3d), 0xbeef);
+        assert_eq!(mem.w(dst, 0x3f), 0xdead);
+        assert_eq!(mem.w(dst, 0x41), 1);
+        assert_eq!(mem.w(dst, 0x42), 1);
+        assert!(api.calls.contains(&C1::Copy19ec(src, dst)));
+        // the two string assigns consume the ABSOLUTE buf pairs stored at
+        // string+8/+0xa (asm 170a-171e / 1736-174a)
+        assert_eq!(
+            api.calls.last().unwrap(),
+            &C1::StrAssign(Far { off: dst.off + 0x2c, seg: dst.seg }, buf)
+        );
+        assert_eq!(
+            api.calls[api.calls.len() - 2],
+            C1::StrAssign(Far { off: dst.off + 0x1c, seg: dst.seg }, buf)
+        );
+    }
+
+    // -- 1784 / 1821 / 1849 / 1a5a: the vtable members -----------------------------------
+
+    #[test]
+    fn vjob_make_1784_alloc_job_and_scene_add() {
+        let mut api = Rec1 {
+            world: f1(0x50),
+            allocs: vec![Some(f1(0x300))],
+            ..Rec1::default()
+        };
+        let job = vjob_make_1784(&mut api, f1(0x60), f1(0x70));
+        assert_eq!(job, f1(0x300));
+        assert_eq!(api.calls[0], C1::Alloc(0x19));
+        assert!(api.calls.contains(&C1::Job13ec(job, f1(0x60), f1(0x70), 0x71)));
+        assert!(api.calls.contains(&C1::World));
+        assert_eq!(api.calls.last().unwrap(), &C1::SceneEec(f1(0x50), job, 1));
+        // alloc failure: the 0:0 return, no job/scene calls (asm 17b1-17b3)
+        let mut api = Rec1 { allocs: vec![None], ..Rec1::default() };
+        assert_eq!(vjob_make_1784(&mut api, f1(1), f1(2)), Far::NULL);
+    }
+
+    #[test]
+    fn vlen_1821_and_vdump_1849_forward_to_slots() {
+        let mut api = Rec1 { v_answer: 0x99, ..Rec1::default() };
+        assert_eq!(vlen_1821(&mut api, f1(7)), 0x99);
+        assert_eq!(api.calls, vec![C1::V3c(f1(7))]);
+        let mut api = Rec1::default();
+        vdump_1849(&mut api, f1(7));
+        assert_eq!(api.calls, vec![C1::V40(f1(7))]);
+    }
+
+    #[test]
+    fn vrelabel_1a5a_hit_and_miss_labels() {
+        // begin_14a0/begin_15ab both succeed: the 0x37d0/0x37d7 assigns
+        let mut api = Rec1 { begins: vec![true], v4c: vec![true], ..Rec1::default() };
+        let mut mem = FarMem::default();
+        let this = f1(0x900);
+        vrelabel_1a5a(&mut api, &mut mem, this, 3, f1(0xa0), 2, f1(0xb0), 4);
+        assert_eq!(
+            api.calls,
+            vec![
+                C1::V4c(this),
+                C1::World,
+                C1::Begin14a0(Far::NULL, 3),
+                C1::StrAssign(Far { off: this.off + 0x1c, seg: this.seg }, Far { off: 0x37d5, seg: DGROUP_SEG }),
+                C1::World,
+                C1::Begin15ab(Far::NULL, 3),
+                C1::StrAssign(Far { off: this.off + 0x2c, seg: this.seg }, Far { off: 0x37e2, seg: DGROUP_SEG }),
+            ]
+        );
+        // both misses with the idx windows hit: the a/b virtual probes pick
+        // the 0x37d2/0x37db labels (asm 1abd-1b0c / 1b7e-1bb7)
+        let mut api = Rec1 { begins: vec![false], v4c: vec![true], ..Rec1::default() };
+        let mut mem = FarMem::default();
+        let a = f1(0xa0);
+        let b = f1(0xb0);
+        mem.setw(b, 0, 0x10); // != this.off, != 0
+        vrelabel_1a5a(&mut api, &mut mem, this, 3, a, 2, b, 4);
+        let assigned: Vec<_> = api
+            .calls
+            .iter()
+            .filter(|c| matches!(c, C1::StrAssign(_, l) if l.off != 0x37d5 && l.off != 0x37e2))
+            .cloned()
+            .collect();
+        assert_eq!(
+            assigned,
+            vec![
+                C1::StrAssign(Far { off: this.off + 0x1c, seg: this.seg }, Far { off: 0x37d2, seg: DGROUP_SEG }),
+                C1::StrAssign(Far { off: this.off + 0x2c, seg: this.seg }, Far { off: 0x37db, seg: DGROUP_SEG }),
+            ]
+        );
+        // the b-off == this trim (asm 1b56-1b60)
+        let mut api = Rec1 { begins: vec![false], v4c: vec![true], ..Rec1::default() };
+        let mut mem = FarMem::default();
+        let b = Far { off: this.off, seg: this.seg };
+        mem.setw(b, 0, this.off);
+        vrelabel_1a5a(&mut api, &mut mem, this, 3, f1(1), 9, b, 9);
+        assert_eq!(mem.w(b, 0), 0);
+    }
+
+    // -- 1e72: the path clip --------------------------------------------------------------
+
+    #[test]
+    fn clip_1e72_short_passthrough_and_dot_truncation() {
+        let mut api = Rec1 { f52: 4, ..Rec1::default() };
+        let mut mem = FarMem::default();
+        let path = f1(0x300);
+        clip_1e72(&mut api, &mut mem, f1(1), path, f1(2), f1(3), f1(4));
+        assert_eq!(mem.w(path, 0x24), 0); // untouched
+        assert_eq!(api.calls.last().unwrap(), &C1::Fwd1632(f1(1), path, f1(2), f1(3), f1(4)));
+        // len 0x29 > 0x28: "..." at +0x25..0x27, NUL at +0x28 (asm 1e96-1eb1)
+        let mut api = Rec1 { f52: 0x29, ..Rec1::default() };
+        let mut mem = FarMem::default();
+        clip_1e72(&mut api, &mut mem, f1(1), path, f1(2), f1(3), f1(4));
+        assert_eq!(mem.w(path, 0x24), 0x2e2e);
+        assert_eq!(mem.w(path, 0x26), 0x2e2e);
+        assert_eq!(mem.w(path, 0x28), 0);
+    }
+
     // -- the unemitted census ---------------------------------------------------------
 
-    /// The seg-1190/11b0 entries Ghidra did not emit (bounded-open,
-    /// per the seg1070 precedent): shapes pinned from the decode so a
-    /// later wave can sweep them. | entry | shape |
+    /// The seg-1190/11b0 entries Ghidra did not emit. The wave-34
+    /// band (1190:01d0..1e72 below) is PORTED in section 1b — the
+    /// shapes here were the pre-port pins, kept for the asm cites;
+    /// the remaining 11b0 rows are still bounded-open (no decomp
+    /// body). | entry | shape |
     /// |---|---|
-    /// | 1190:0x00b1/0x017b/0x01b9..0x01cf/0x0325..0x0360/… | data: the
-    ///   -Ws instance-thunk templates + the `{0x0058}/{0x0122}` vtables |
-    /// | 1190:0x01d0 | `(far, dword, word)`: 11b0:0000 frame, `1108:0xfa8`
-    ///   ×2 + `0x1486` + `0xf3c(2)` — the 2-arg concat ctor family |
-    /// | 1190:0x02a2 | `(far, dword×2)`: 11b0:0000, `1108:0xe42`,
-    ///   near-call 0x01d0, `0xf3c(2)` — 1-arg ctor |
-    /// | 1190:0x0361 | `(far, dword×3)`: same family, near-call 0x01d0 |
-    /// | 1190:0x04ae | `(far, dword) -> dx:ax`: field dump +
-    ///   +0x138("Times") + count read (the 05a0 twin) |
-    /// | 1190:0x06b9 | `-> bool`: +0x594(5), win.ini/extensions/sho
-    ///   GPPS probe, `1000:0xfe4` file-exists |
-    /// | 1190:0x0854 | near-call 07d9 write of ds:0x377c "rite", 0x3b8 |
-    /// | 1190:0x096c | `(dword)`: the day→Y/M/D decoder (idiv 0x23ab1,
-    ///   0x164b09, 0x98f chains) |
-    /// | 1190:0x0a88 | `(word) -> bool`: the leap-year law (mod 4/100/400) |
-    /// | 1190:0x0acb | `(dword) -> dx`: mod 7 |
-    /// | 1190:0x0c03/0x0c51/0x0cbb/0x0d38/0x0e42/0x0e70/0x0e88 | the
-    ///   report/label family: 0x3666 clear, key+stale set, 0x1126 +
-    ///   0x114d + +0x400 writes, the 0x3e0/0x3e4/0x3f8/0x400 box/label
-    ///   probes, the 0x3b8 purge |
-    /// | 1190:0x0e2d | `-> void`: bare stack probe |
-    /// | 1190:0x0f36 | `-> void`: bare stack probe |
-    /// | 1190:0x12ca/0x139c/0x145f | the 2/3-arg concat-ctor twins of
-    ///   0x01d0 (thunk bx 0x12ac/0x1386/0x1445) |
-    /// | 1190:0x15da/0x167e | the {0x1ee6} dtor + the copy template (asm
-    ///   15da-175f; vtable 0x1ede-0x1f4e) |
-    /// | 1190:0x1784/0x1821/0x1849/0x1871/0x1a5a/0x1e72 | the vtable
-    ///   +0x0/+4/+8/+0xc/+0x10 members + the path-clip helper |
+    /// | 1190:0x00b1/0x017b/0x01b9..0x01cf/0x0325..0x0360/0x06a0/
+    ///   0x1281..0x12c9/0x176e/0x1ede..0x1f4e | data: the -Ws
+    ///   instance-thunk templates, the `{0x0058}/{0x0122}` vtables,
+    ///   the 12ca/139c/145f site frames, the {0x1ee6} vtable band |
+    /// | 1190:0x01d0 | PORTED [`concat_01d0`]: `1108:0xfa8` ×2 +
+    ///   `0x1486` + `0xf3c(2)` — the 2-arg concat ctor |
+    /// | 1190:0x02a2 | PORTED [`concat1_02a2`]: `1108:0xe42`, near-
+    ///   call 0x01d0, `0xf3c(2)` — 1-arg ctor |
+    /// | 1190:0x0361 | PORTED [`concat2_0361`]: same family |
+    /// | 1190:0x04ae | PORTED [`obj_init_04ae`]: field table +
+    ///   +0x138("Times") |
+    /// | 1190:0x06b9 | PORTED [`extension_probe_06b9`]: +0x594(5),
+    ///   win.ini/extensions/sho GPPS probe, `1000:0xfe4` file-exists |
+    /// | 1190:0x0854 | PORTED [`report_reset_0854`]: near-call 07d9
+    ///   write of ds:0x377c "rite", 0x3b8 |
+    /// | 1190:0x096c | PORTED [`decode_ymd_096c`]: the day→Y/M/D
+    ///   decoder (idiv 0x23ab1, 0x164b09, 0x98f chains) |
+    /// | 1190:0x0a88 | PORTED [`leap_0a88`]: mod 4/100/400 |
+    /// | 1190:0x0acb | PORTED [`weekday_0acb`]: signed mod 7 |
+    /// | 1190:0x0c03/0x0c51/0x0cbb/0x0d38/0x0e42/0x0e70/0x0e88 |
+    ///   PORTED [`report_clear_0c03`]/[`report_open_0c51`]/
+    ///   [`report_label_0cbb`]/[`report_check_0d38`]/
+    ///   [`report_key0_0e42`]/[`always_1_0e70`]/[`report_purge_0e88`] |
+    /// | 1190:0x0e2d/0x0f36 | PORTED stubs [`probe_0e2d`]/[`probe_0f36`] |
+    /// | 1190:0x12ca/0x139c/0x145f | PORTED twins
+    ///   [`concat_twin_12ca`]/[`concat1_twin_139c`]/[`concat2_twin_145f`] |
+    /// | 1190:0x15da/0x167e | PORTED [`tstate_dtor_15da`]/
+    ///   [`tstate_copy_167e`] |
+    /// | 1190:0x1784/0x1821/0x1849/0x1871/0x1a5a/0x1e72 | PORTED
+    ///   [`vjob_make_1784`]/[`vlen_1821`]/[`vdump_1849`]/
+    ///   [`vfalse_1871`]/[`vrelabel_1a5a`]/[`clip_1e72`] |
     /// | 11b0:0x00dc..0x00ff/0x0439/0x051c/0x05ad/0x06ad/0x07d7/0x0835/
     ///   0x090e/0x0946/0x0959/0x0da8/0x11ec/0x13c9/0x14b4/0x1f54/0x1f58/
     ///   0x272f/0x2bf7/0x3c2f | data: the -Ws thunk templates, the

@@ -80,15 +80,16 @@
 //!   and byte-derefed at +0x2f here (asm 0x0cc7-0x0cd8); the far read is
 //!   host-side ([`Seg10e0Api::speech_record_byte_2f`]).
 //!
-//! # Ghidra-unemitted census (same segments, not ported — no decomp body)
-//!
-//! 29: 0x0d39 (`xor ax,ax; retf`), 0x198e (class-4 self-allocating ctor
-//! that reports through `FUN_10e0_1963` with fmt 11c0:0x2053), 0x19e3,
-//! 0x1a11/0x1a28/0x1a3f/0x1a56 (`mov al,1/0; retf` thunks), 0x1a98
-//! (`mov ax,0x80...`); the segment tail dword at 0x1ae8 (len 0x1aec) is
-//! the `0x1ae8` tag value's namesake data. 30: 0x122c (the MOOD-proxy
-//! destructor: dec count, restamp, member teardown call, free on
-//! flags&1), 0x1c0f, 0x1c24, and the 30:0x1ca7 stream vtable.
+//! # Ghidra-unemitted census (same segments) — the wave-34 band is
+//! PORTED at the tail of this module (asm-only): 29: 0x198e
+//! [`class4_self_ctor_198e`], 0x19e3/0x19fa/0x1a11 [`flag_true_19e3`]
+//! family, 0x1a28/0x1a3f/0x1a56 the `mov al,0` thunks
+//! [`flag_false_1a28`], 0x1a98 [`dos_error_report_1a98`]; 30: 0x122c
+//! [`mood_proxy_dtor_122c`], 0x1c0f [`stream_read_empty_1c0f`] (empty
+//! retf stub), 0x1c24 [`stream_size_1c24`] (dx:ax = -1). Still
+//! unported: 29: 0x0d39 (`xor ax,ax; retf`) and the segment-tail
+//! dword at 0x1ae8 (len 0x1aec, the tag value's namesake data); the
+//! 30:0x1ca7 stream vtable (data).
 //!
 //! Zero render delta: unwired infrastructure — lib.rs gains one `pub mod`
 //! line; nothing consumes it.
@@ -394,6 +395,14 @@ pub trait Seg10e0Api {
     /// (asm 0x1bfc-0x1c07). [INFERENCE: candidate FUN_1030_0da3 (the
     /// close/handle path) or the 1030:0x2106-region reader.]
     fn stream_tail_read(&mut self, rec: Far) -> u16;
+
+    // ---- wave-34 unemitted-band callees (asm cite per method) ----
+    /// `FUN_1000_0x2bdf(buf: far, fmt: far, code: word, a: far)` — the
+    /// DOS-error formatter (asm 0x1ac3; the 1a98 local buffer).
+    fn fmt_1000_2bdf(&mut self, buf: Far, fmt: Far, code: u16, a: Far) {}
+    /// `FUN_1040_0xa50(obj: far, 0)` — the MOOD-proxy member teardown
+    /// (asm 0x1273).
+    fn member_teardown_1040_a50(&mut self, obj: Far, mode: u16) {}
 }
 
 /// `FUN_10e0_0951` — theater dialog: disable the button bank per mode
@@ -680,6 +689,129 @@ pub fn mood_read_1b7f(
     let _ = api.stream_tail_read(rec);
 }
 
+// ===========================================================================
+// Wave-34 unemitted band — seg-10e0/10e8 asm-only bodies (the
+// fixup-annotated disassembly is the spec). Stack probes, the -Ws
+// guard words and the retf-adjacent k3 finalization entries (→
+// 1018:0x2c69, 1038:0x1a81) are omitted per module law.
+// ===========================================================================
+
+/// The model cell for the 1a98 `ss:[bp-0x82]` format buffer (0x80
+/// bytes; no real selector in the Rust model).
+pub const LOCAL_SS: u16 = 0xfffe;
+
+/// `FUN_10e0_198e` — the class-4 self-allocating ctor (asm
+/// 29:0x198e-0x19e2). NULL in → `FUN_1000_402a(4)` (asm 0x19a6-
+/// 0x19b8; NULL out skips everything but the tally). A live object
+/// is stamped `{+2: 0, +0: 0x1ae8}` (asm 0x19ba-0x19c7) and THEN
+/// unconditionally reported through [`error_1963`] with the fmt
+/// `ds:0x2053` (asm 0x19c8-0x19d0 — the binary errors on every
+/// construction); tally inc (asm 0x19d3); returns dx:ax = obj.
+pub fn class4_self_ctor_198e(
+    api: &mut dyn Seg10e0Api,
+    state: &mut DgroupState,
+    obj: Far,
+) -> (Far, Option<Class4Obj>) {
+    let mut obj = obj;
+    if obj == Far::NULL {
+        obj = api.alloc_class_402a(CLASS4_ALLOC_ID).unwrap_or(Far::NULL);
+    }
+    let stamped = if obj != Far::NULL {
+        api.api_error_printf_54c(FMT_ERROR, Far { off: 0x2053, seg: DGROUP_SEG });
+        Some(Class4Obj { tag_lo: CLASS4_TAG_LO, tag_hi: 0 })
+    } else {
+        None
+    };
+    state.live_objects = state.live_objects.wrapping_add(1);
+    (obj, stamped)
+}
+
+/// `FUN_10e0_19e3` — stack probe + `mov al,1` (asm 29:0x19e3-0x19f9).
+pub fn flag_true_19e3() -> bool {
+    true
+}
+
+/// `FUN_10e0_19fa` — the identical sibling thunk (asm 29:0x19fa-
+/// 0x1a10).
+pub fn flag_true_19fa() -> bool {
+    true
+}
+
+/// `FUN_10e0_1a11` — stack probe + `mov al,1` (asm 29:0x1a11-0x1a27).
+pub fn flag_true_1a11() -> bool {
+    true
+}
+
+/// `FUN_10e0_1a28` — stack probe + `mov al,0` (asm 29:0x1a28-0x1a3e).
+pub fn flag_false_1a28() -> bool {
+    false
+}
+
+/// `FUN_10e0_1a3f` — stack probe + `mov al,0` (asm 29:0x1a3f-0x1a55).
+pub fn flag_false_1a3f() -> bool {
+    false
+}
+
+/// `FUN_10e0_1a56` — stack probe + `mov al,0` (asm 29:0x1a56-0x1a67).
+pub fn flag_false_1a56() -> bool {
+    false
+}
+
+/// `FUN_10e0_1a98` — the DOS-error reporter (asm 29:0x1a98-0x1adf):
+/// `code == 0` → no-op (asm 0x1aae-0x1ab0). Else the 1000:0x2bdf
+/// format `ss:[bp-0x82] = fmt(ds:0x2080, code, arg)` (asm 0x1ab2-
+/// 0x1ac8 — 7 words: buf pair, fmt pair, code, arg pair), then
+/// [`error_1963`] with the formatted buffer (asm 0x1acb-0x1ad5).
+pub fn dos_error_report_1a98(api: &mut dyn Seg10e0Api, code: u16, a: Far) {
+    if code == 0 {
+        return;
+    }
+    let buf = Far { off: 0, seg: LOCAL_SS };
+    api.fmt_1000_2bdf(buf, Far { off: 0x2080, seg: DGROUP_SEG }, code, a);
+    api.api_error_printf_54c(FMT_ERROR, buf);
+}
+
+/// `FUN_10e8_122c` — the MOOD-proxy destructor (asm 30:0x122c-0x1293).
+/// Counter dec BEFORE the NULL test (asm 0x1241); non-NULL: restamp
+/// `{+2: 0, +0: 0x1806}` (asm 0x124e-0x1257), `[this+0x1a] = 0` and
+/// `[this+0x18] = 0x1862` (asm 0x125c-0x1265), the `FUN_1040_0xa50
+/// (this, 0)` member teardown (asm 0x126b-0x1278); `flags & 1` →
+/// free (asm 0x127b-0x128c).
+pub fn mood_proxy_dtor_122c(
+    api: &mut dyn Seg10e0Api,
+    state: &mut DgroupState,
+    obj: Far,
+    flags: u16,
+) -> Option<MoodProxyObj> {
+    state.live_objects = state.live_objects.wrapping_sub(1);
+    if obj == Far::NULL {
+        return None;
+    }
+    api.member_teardown_1040_a50(obj, 0);
+    if flags & 1 != 0 {
+        api.free_far_3f8a(obj);
+    }
+    Some(MoodProxyObj {
+        tag_lo: MOOD_TAG_LO,
+        tag_hi: 0,
+        match_lo: MOOD_MATCH_TAG_LO,
+        match_hi: 0,
+        w48: MOOD_REC_W48,
+    })
+}
+
+/// `FUN_10e8_1c0f` — the empty streamable Read (asm 30:0x1c0f-0x1c23:
+/// stack probe + `retf`, no effect) — stub per asm (vtable slot 2 of
+/// the 30:0x1ca7 stream vtable).
+pub fn stream_read_empty_1c0f() {}
+
+/// `FUN_10e8_1c24` — the streamable Size (asm 30:0x1c24-0x1c3e):
+/// stack probe + `mov dx,0xffff; mov ax,0xffff` — dx:ax = -1 (vtable
+/// slot 3).
+pub fn stream_size_1c24() -> u32 {
+    0xffff_ffff
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -708,6 +840,8 @@ mod tests {
         Payload { dst: Far, len: u32 },
         U16be { rec: Far, ret: u16 },
         TailRead { rec: Far, ret: u16 },
+        Fmt2bdf { buf: Far, fmt: Far, code: u16, a: Far },
+        TeardownA50 { obj: Far, mode: u16 },
     }
 
     #[derive(Default)]
@@ -812,6 +946,12 @@ mod tests {
         fn stream_tail_read(&mut self, rec: Far) -> u16 {
             self.calls.push(Call::TailRead { rec, ret: 0 });
             0
+        }
+        fn fmt_1000_2bdf(&mut self, buf: Far, fmt: Far, code: u16, a: Far) {
+            self.calls.push(Call::Fmt2bdf { buf, fmt, code, a });
+        }
+        fn member_teardown_1040_a50(&mut self, obj: Far, mode: u16) {
+            self.calls.push(Call::TeardownA50 { obj, mode });
         }
     }
 
@@ -1185,5 +1325,83 @@ mod tests {
     fn class_versions() {
         assert_eq!(class_version_0c3a(), 2);
         assert_eq!(class_version_16ec(), 2);
+    }
+
+    // -- wave-34: the unemitted band ----------------------------------------------
+
+    #[test]
+    fn class4_self_ctor_198e_stamps_reports_tallies() {
+        let mut api = Rec::default();
+        let mut state = DgroupState::default();
+        let (obj, stamped) = class4_self_ctor_198e(&mut api, &mut state, Far::NULL);
+        assert_ne!(obj, Far::NULL);
+        assert_eq!(stamped, Some(Class4Obj { tag_lo: CLASS4_TAG_LO, tag_hi: 0 }));
+        // the unconditional fmt ds:0x2053 report (asm 19c8-19d0)
+        assert_eq!(
+            api.calls,
+            vec![
+                Call::Alloc { class: CLASS4_ALLOC_ID, ret: Some(obj) },
+                Call::Err54c { fmt: FMT_ERROR, msg: Far { off: 0x2053, seg: DGROUP_SEG } },
+            ]
+        );
+        assert_eq!(state.live_objects, 1);
+        // alloc failure: NULL out, no report, tally still bumps (asm 19b8/19d3)
+        let mut api = Rec { alloc_fails: true, ..Rec::default() };
+        let mut state = DgroupState::default();
+        let (obj, stamped) = class4_self_ctor_198e(&mut api, &mut state, Far::NULL);
+        assert_eq!(obj, Far::NULL);
+        assert_eq!(stamped, None);
+        assert!(api.calls.iter().all(|c| !matches!(c, Call::Err54c { .. })));
+        assert_eq!(state.live_objects, 1);
+    }
+
+    #[test]
+    fn flag_thunks_19e3_1a56() {
+        assert!(flag_true_19e3());
+        assert!(flag_true_19fa());
+        assert!(flag_true_1a11());
+        assert!(!flag_false_1a28());
+        assert!(!flag_false_1a3f());
+        assert!(!flag_false_1a56());
+    }
+
+    #[test]
+    fn dos_error_report_1a98_gate_and_format() {
+        let mut api = Rec::default();
+        dos_error_report_1a98(&mut api, 0, Far { off: 1, seg: 2 });
+        assert!(api.calls.is_empty()); // code == 0: no-op (asm 1aae)
+        let a = Far { off: 0x40, seg: 0x41 };
+        dos_error_report_1a98(&mut api, 0x1c, a);
+        let buf = Far { off: 0, seg: LOCAL_SS };
+        assert_eq!(
+            api.calls,
+            vec![
+                Call::Fmt2bdf { buf, fmt: Far { off: 0x2080, seg: DGROUP_SEG }, code: 0x1c, a },
+                Call::Err54c { fmt: FMT_ERROR, msg: buf },
+            ]
+        );
+    }
+
+    #[test]
+    fn mood_proxy_dtor_122c_restamp_teardown_free() {
+        let mut api = Rec::default();
+        let mut state = DgroupState::default();
+        let obj = Far { off: 0x9000, seg: 0x2b };
+        assert!(mood_proxy_dtor_122c(&mut api, &mut state, obj, 1).is_some());
+        assert_eq!(state.live_objects, u32::MAX);
+        assert!(api.calls.contains(&Call::TeardownA50 { obj, mode: 0 }));
+        assert!(api.calls.contains(&Call::Free { ptr: obj }));
+        // NULL: only the counter dec (asm 1247-124c)
+        let mut api = Rec::default();
+        let mut state = DgroupState::default();
+        assert!(mood_proxy_dtor_122c(&mut api, &mut state, Far::NULL, 1).is_none());
+        assert_eq!(state.live_objects, u32::MAX);
+        assert!(api.calls.is_empty());
+    }
+
+    #[test]
+    fn stream_stubs_1c0f_1c24() {
+        stream_read_empty_1c0f();
+        assert_eq!(stream_size_1c24(), 0xffff_ffff);
     }
 }

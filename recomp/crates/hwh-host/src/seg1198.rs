@@ -62,12 +62,15 @@
 //!   spill-store tail (win16shell `[bp-0x3c] → ss:0x14` precedent) — no
 //!   modeled state.
 //!
-//! ## Census (unemitted, out of scope per house law)
-//! The segment's remaining prologue-bearing bodies (the 0x088f dtor
-//! sibling, the 0x10e0 mode dispatcher, other unemitted ctors) plus the
-//! vtable blocks 040e/0c94/117f/19e5/19f5/1a05 and tail data are
-//! Ghidra-unemitted: ranges recorded in the fixup-annotated dump, not
-//! ported.
+//! ## Census (unemitted) — the wave-34 band is PORTED (asm-only)
+//! The 0xc8c/0xc7c ctor-dtor family and the two dispatchers landed as
+//! [`FUN_1198_0772`]/[`FUN_1198_07db`]/[`FUN_1198_0833`] (the 0x088f
+//! band: the 9-kind cs:0xa0b/cs:0xa2f table drives the seven
+//! 1188/1058 handler arms)/[`FUN_1198_0a41`]/[`FUN_1198_0b5a`]/
+//! [`FUN_1198_10e0`]. Still unported: the landed-cited-by-speech 0a41
+//! vtable siblings outside the ctor family, the vtable blocks
+//! 040e/0c94/117f/19e5/19f5/1a05 and tail data — Ghidra-unemitted
+//! data, ranges recorded in the fixup-annotated dump, not ported.
 //!
 //! **Status: unwired infrastructure** — zero render delta (nothing outside
 //! the module's tests consumes it).
@@ -143,6 +146,76 @@ pub trait Seg1198Host {
     /// 1652/194b).
     fn tally_inc(&mut self);
     fn tally(&self) -> u32;
+    /// `dec dword ss:[0x10]` — the dtor-side tally (asm 07f0/0b6f).
+    fn tally_dec(&mut self);
+    /// `FUN_1000_3f8a(ptr)` — the far free (asm 0826/0ba4/1a94).
+    fn free_1000_3f8a(&mut self, ptr: Far) {}
+    /// `mov byte-al, es:[bx+N]` — the byte read behind the 09c3 guard
+    /// (`get_byte` at a displacement).
+    fn get_byte_off(&self, p: Far, disp: u16) -> u8 {
+        self.get_word(Far { off: p.off.wrapping_add(disp), seg: p.seg }) as u8
+    }
+
+    // ---- wave-34 unemitted-band callees (asm cite per method) ----
+    /// `FUN_1198_0701(this, 0)` — the 0xc8c member teardown (asm 0814).
+    fn dtor_1198_0701(&mut self, this: Far, mode: u16) {}
+    /// `FUN_1088_0x315(at: far)` — the array init (asm 0aba).
+    fn array_init_1088_315(&mut self, at: Far) {}
+    /// `FUN_1088_0x39(at: far, 2)` — the array dispose (asm 0b96).
+    fn array_dispose_1088_39(&mut self, at: Far, mode: u16) {}
+    /// `FUN_10b8_0xec1(list: far, i: dword) -> dx:ax` — the list fetch
+    /// (asm 0a85/0ad8).
+    fn fetch_10b8_ec1(&mut self, list: Far, i: u32) -> Far {
+        Far::NULL
+    }
+    /// `FUN_1020_0x95b(list, item)` — the append (asm 0af6).
+    fn bind_1020_95b(&mut self, list: Far, item: Far) {}
+    /// the DGROUP world pair `[0x4f4c]`/`[0x4f4e]` (asm 0895-089d et al).
+    fn voice_world_pair(&mut self) -> Far {
+        Far::NULL
+    }
+    /// the DGROUP world pair `[0x4f50]`/`[0x4f52]` (asm 1113-1139).
+    fn scene_world_pair(&mut self) -> Far {
+        Far::NULL
+    }
+    /// `FUN_1188_0x2125(world, payload, mode)` — kind 0xffffffff/arm-0
+    /// handler, 5 pushes (asm 0886-08a2).
+    fn voice_1188_2125(&mut self, world: Far, payload: Far, mode: u16) {}
+    /// `FUN_1188_0x1419(world, payload, mode)` — kind 3 (asm 08a8-08c7).
+    fn voice_1188_1419(&mut self, world: Far, payload: Far, mode: u16) {}
+    /// `FUN_1058_0x71c(mode) -> dx:ax` — kind 2 phase 1 (asm 08cd-08e4).
+    fn fn_1058_71c(&mut self, mode: u16) -> u32 {
+        0
+    }
+    /// `FUN_1188_0x1113(world, payload, r)` — kind 2 phase 2 (asm
+    /// 08e7-0901).
+    fn voice_1188_1113(&mut self, world: Far, payload: Far, r: u32) {}
+    /// `FUN_1188_0x1cf9(world, payload, payload+0x39, mode)` — kinds
+    /// 7/0xe/0x10 (asm 0907-0935).
+    fn voice_1188_1cf9(&mut self, world: Far, payload: Far, extra: Far, mode: u16) {}
+    /// `FUN_1058_0x764(mode) -> dx:ax` — kind 0x13 phase 1 (asm
+    /// 093b-0955).
+    fn fn_1058_764(&mut self, mode: u16) -> u32 {
+        0
+    }
+    /// `FUN_1188_0xd9c(world, payload, r)` — kind 0x13 phase 2 (asm
+    /// 0957-096f).
+    fn voice_1188_d9c(&mut self, world: Far, payload: Far, r: u32) {}
+    /// `FUN_1058_0x11df(mode) -> ax` — kind 0xf phase 1 (asm 0975-098f).
+    fn fn_1058_11df(&mut self, mode: u16) -> u16 {
+        0
+    }
+    /// `FUN_1188_0x1e96(world, payload, r)` — kind 0xf phase 2 (asm
+    /// 0990-09a8).
+    fn voice_1188_1e96(&mut self, world: Far, payload: Far, r: u16) {}
+    /// `FUN_1188_0x1ec4(world, payload, flag)` — kind 4 (asm 09ad-09ff).
+    fn voice_1188_1ec4(&mut self, world: Far, payload: Far, flag: u16) {}
+    /// `FUN_1138_0x1ff8(world, at)` — the 10e0 mode-1 scene arm (asm
+    /// 1109-1120).
+    fn scene_1138_1ff8(&mut self, world: Far, at: Far) {}
+    /// `FUN_1158_0x2ce3(world, at)` — the 10e0 mode-3 scene arm (asm
+    /// 1127-113e).
+    fn scene_1158_2ce3(&mut self, world: Far, at: Far) {}
 }
 
 /// Sparse far-memory state + tally (BTreeMap model — house standard).
@@ -391,6 +464,207 @@ pub fn FUN_1198_15da(env: &mut dyn Seg1198Host, this: Far, p1: u32, p2: u32, p3:
     this
 }
 
+// ===========================================================================
+// Wave-34 unemitted band — the 0xc8c/0xc7c job-ctor family, the kind
+// dispatcher and the mode dispatcher (asm-only; the fixup-annotated
+// disassembly is the spec). Stack probes, the -Ws guard words, the
+// ss:[0x14] spills and the retf-adjacent k3 finalization entries are
+// omitted per the module laws.
+// ===========================================================================
+
+/// The 0xc8c STOP-job vtable word @+0 / kind identity.
+pub const TAG_STOP_C8C: u16 = 0xc8c;
+/// The 0xc7c STOP-cue vtable word @+0 / kind identity.
+pub const TAG_CUE_C7C: u16 = 0xc7c;
+
+/// The 0833 kind-dispatch table (cs:0xa0b kinds, cs:0xa2f jump words —
+/// both pinned from the segment bytes): 9 kinds fan into 7 handler
+/// blocks, 0x0907 shared by kinds 7/0xe/0x10.
+const KIND_TABLE: [(u32, u16); 9] = [
+    (0xffff_ffff, 0x0883),
+    (0x2, 0x08cd),
+    (0x3, 0x08a8),
+    (0x4, 0x09ad),
+    (0x7, 0x0907),
+    (0xe, 0x0907),
+    (0xf, 0x0975),
+    (0x10, 0x0907),
+    (0x13, 0x093b),
+];
+
+/// The payload far pair at `this+0x19` (off @+0x19, seg @+0x1b).
+fn payload_19(env: &dyn Seg1198Host, this: Far) -> Far {
+    Far {
+        off: env.get_word(Far { off: this.off.wrapping_add(0x19), seg: this.seg }),
+        seg: env.get_word(Far { off: this.off.wrapping_add(0x1b), seg: this.seg }),
+    }
+}
+
+/// `FUN_1198_0772` — the 0x21-byte 0xc8c STOP-job ctor (asm 0772-07da):
+/// null → alloc_1000_402a(0x21) (asm 078a-079c); the base ctor
+/// `FUN_1198_067a(this, p2)` (asm 079e-07ae, landed twin); vptr word
+/// 0 @+2 then tag 0xc8c @+0 (asm 07b1-07ba); +0x1d = p3 dword (asm
+/// 07bf-07c6); tally (asm 07cb); returns dx:ax = this.
+pub fn FUN_1198_0772(env: &mut dyn Seg1198Host, this: Far, p2: u32, p3: u32) -> Far {
+    let Some(this) = alloc_if_null(env, this, 0x21) else {
+        return this;
+    };
+    FUN_1198_067a(env, this, p2);
+    env.put_word(Far { off: this.off.wrapping_add(2), seg: this.seg }, SEG_1198);
+    env.put_word(this, TAG_STOP_C8C);
+    env.put_dword(Far { off: this.off.wrapping_add(0x1d), seg: this.seg }, p3);
+    env.tally_inc();
+    this
+}
+
+/// `FUN_1198_07db` — the 0xc8c dtor sibling (asm 07db-0832): tally dec
+/// BEFORE the null test (asm 07f0); restamp vptr word 0 @+2, tag 0xc8c
+/// @+0 (asm 07fd-0806); the member teardown `FUN_1198_0701(this, 0)`
+/// (asm 080b-0817); `mode & 1` → free (asm 081a-082b).
+pub fn FUN_1198_07db(env: &mut dyn Seg1198Host, this: Far, mode: u16) {
+    env.tally_dec();
+    if this == Far::NULL {
+        return;
+    }
+    env.put_word(Far { off: this.off.wrapping_add(2), seg: this.seg }, 0);
+    env.put_word(this, TAG_STOP_C8C);
+    env.dtor_1198_0701(this, 0);
+    if mode & 1 != 0 {
+        env.free_1000_3f8a(this);
+    }
+}
+
+/// `FUN_1198_0833` — the STOP-job kind dispatcher (asm 0833-0a0a).
+/// `payload = the +0x19 far; payload == 0` → return (asm 0845-0856).
+/// `kind = dword[this+0x1d]`; linear scan of [`KIND_TABLE`] (asm
+/// 0857-0878); no match → return (asm 0878). Handler arms (world =
+/// the [0x4f4c]/[0x4f4e] pair, mode = word[this+0x10]):
+///
+/// * 0x0883 (kind 0xffffffff): `voice_1188_2125(world, payload, mode)`.
+/// * 0x08a8 (kind 3): `voice_1188_1419(world, payload, mode)`.
+/// * 0x08cd (kind 2): `r = fn_1058_71c(mode)`; `voice_1188_1113(world,
+///   payload, r)`.
+/// * 0x0907 (kinds 7/0xe/0x10): `voice_1188_1cf9(world, payload,
+///   payload+0x39, mode)`.
+/// * 0x093b (kind 0x13): `r = fn_1058_764(mode)`; `voice_1188_d9c(world,
+///   payload, r)`.
+/// * 0x0975 (kind 0xf): `r = fn_1058_11df(mode)`; `voice_1188_1e96(world,
+///   payload, r)`.
+/// * 0x09ad (kind 4): `flag = (byte[payload+0x3d] != 0)` (asm 09ad-09e6
+///   — the branch chain collapses to this single test);
+///   `voice_1188_1ec4(world, payload, flag)`.
+pub fn FUN_1198_0833(env: &mut dyn Seg1198Host, this: Far) {
+    let payload = payload_19(env, this);
+    if payload == Far::NULL {
+        return;
+    }
+    let mode = env.get_word(Far { off: this.off.wrapping_add(0x10), seg: this.seg });
+    let kind = env.get_dword(Far { off: this.off.wrapping_add(0x1d), seg: this.seg });
+    let Some((_, arm)) = KIND_TABLE.iter().find(|(k, _)| *k == kind) else {
+        return;
+    };
+    let world = env.voice_world_pair();
+    match *arm {
+        0x0883 => env.voice_1188_2125(world, payload, mode),
+        0x08a8 => env.voice_1188_1419(world, payload, mode),
+        0x08cd => {
+            let r = env.fn_1058_71c(mode);
+            env.voice_1188_1113(world, payload, r);
+        }
+        0x0907 => {
+            let extra = Far { off: payload.off.wrapping_add(0x39), seg: payload.seg };
+            env.voice_1188_1cf9(world, payload, extra, mode);
+        }
+        0x093b => {
+            let r = env.fn_1058_764(mode);
+            env.voice_1188_d9c(world, payload, r);
+        }
+        0x0975 => {
+            let r = env.fn_1058_11df(mode);
+            env.voice_1188_1e96(world, payload, r);
+        }
+        0x09ad => {
+            // asm 09ad-09e6: every branch collapses to `byte[payload+0x3d]
+            // != 0` (+0x3d==0 → ax=0 at 09e4; +0x3d!=0 → both +0x17 arms
+            // land on ax=1).
+            let flag = u16::from(env.get_byte_off(payload, 0x3d) != 0);
+            env.voice_1188_1ec4(world, payload, flag);
+        }
+        _ => {}
+    }
+}
+
+/// `FUN_1198_0a41` — the 0x31-byte 0xc7c STOP-cue ctor (asm 0a41-0b59):
+/// null → alloc_1000_402a(0x31) (asm 0a5b-0a6d); `first = fetch(src, 0)`
+/// when `dword[src+4] > 0` else 0:0 (asm 0a71-0a91); the base ctor
+/// `FUN_1198_067a(this, first-as-dword)` (asm 0a93-0a9c, landed twin);
+/// vptr word 0 @+2, tag 0xc7c @+0 (asm 0a9e-0aab); `array_init_1088_315
+/// (this+0x1d)` (asm 0ab0-0abf); the copy loop `for i <u dword[src+4]:
+/// bind_1020_95b(this+0x1d, fetch(src, i))` (asm 0ac2-0afe); the +0x2d
+/// guard `dword[this+0x2d] != 0x12 → -1` (asm 0b2b-0b3d); tally (asm
+/// 0b46); returns dx:ax = this.
+pub fn FUN_1198_0a41(env: &mut dyn Seg1198Host, this: Far, src: Far) -> Far {
+    let Some(this) = alloc_if_null(env, this, 0x31) else {
+        return this;
+    };
+    let n = env.get_dword(Far { off: src.off.wrapping_add(4), seg: src.seg });
+    let first = if n > 0 { env.fetch_10b8_ec1(src, 0) } else { Far::NULL };
+    FUN_1198_067a(env, this, (u32::from(first.seg) << 16) | u32::from(first.off));
+    env.put_word(Far { off: this.off.wrapping_add(2), seg: this.seg }, SEG_1198);
+    env.put_word(this, TAG_CUE_C7C);
+    env.array_init_1088_315(Far { off: this.off.wrapping_add(0x1d), seg: this.seg });
+    let list = Far { off: this.off.wrapping_add(0x1d), seg: this.seg };
+    let mut i: u32 = 0;
+    while i < n {
+        let elem = env.fetch_10b8_ec1(src, i);
+        env.bind_1020_95b(list, elem);
+        i += 1;
+    }
+    let guard = Far { off: this.off.wrapping_add(0x2d), seg: this.seg };
+    if env.get_dword(guard) != 0x12 {
+        env.put_dword(guard, 0xffff_ffff);
+    }
+    env.tally_inc();
+    this
+}
+
+/// `FUN_1198_0b5a` — the 0xc7c dtor sibling (asm 0b5a-0b59): tally dec
+/// before the null test (asm 0b6f); restamp vptr word 0 @+2, tag 0xc7c
+/// @+0 (asm 0b7c-0b85); the array dispose `array_dispose_1088_39(this+
+/// 0x1d, 2)` (asm 0b8a-0b9b); `mode & 1` → free (asm 0b9e-0bb7).
+pub fn FUN_1198_0b5a(env: &mut dyn Seg1198Host, this: Far, mode: u16) {
+    env.tally_dec();
+    if this == Far::NULL {
+        return;
+    }
+    env.put_word(Far { off: this.off.wrapping_add(2), seg: this.seg }, 0);
+    env.put_word(this, TAG_CUE_C7C);
+    env.array_dispose_1088_39(Far { off: this.off.wrapping_add(0x1d), seg: this.seg }, 2);
+    if mode & 1 != 0 {
+        env.free_1000_3f8a(this);
+    }
+}
+
+/// `FUN_1198_10e0` — the mode dispatcher (asm 10e0-1146): `word[this+
+/// 0x29]`: 1 → `scene_1138_1ff8(world, this+0x19)` (asm 1109-1120);
+/// 3 → `scene_1158_2ce3(world, this+0x19)` (asm 1127-113e); 2 and all
+/// else → no-op (asm 1125/1107). world = the [0x4f50]/[0x4f52] pair.
+pub fn FUN_1198_10e0(env: &mut dyn Seg1198Host, this: Far) {
+    let mode = env.get_word(Far { off: this.off.wrapping_add(0x29), seg: this.seg });
+    match mode {
+        1 | 3 => {
+            let world = env.scene_world_pair();
+            let at = Far { off: this.off.wrapping_add(0x19), seg: this.seg };
+            if mode == 1 {
+                env.scene_1138_1ff8(world, at);
+            } else {
+                env.scene_1158_2ce3(world, at);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// `FUN_1198_18f2(this, w1, w2, dw3, dw4)` — asm `0x18f2..0x194b`: null →
 /// alloc(0x19) (190a..191c); the 14e7 push shape → FUN_1198_025c
 /// (191e..193a, `add sp,0x14`); vptr @+2 fixup → vtable 1198:19e5
@@ -509,6 +783,70 @@ mod tests {
         }
         fn tally_inc(&mut self) {
             self.tally += 1;
+        }
+        fn tally_dec(&mut self) {
+            self.tally = self.tally.saturating_sub(1);
+        }
+        fn dtor_1198_0701(&mut self, this: Far, mode: u16) {
+            self.e(format!("0701({}, {mode})", fstr(this)));
+        }
+        fn array_init_1088_315(&mut self, at: Far) {
+            self.e(format!("1088_315({})", fstr(at)));
+        }
+        fn array_dispose_1088_39(&mut self, at: Far, mode: u16) {
+            self.e(format!("1088_39({}, {mode})", fstr(at)));
+        }
+        fn fetch_10b8_ec1(&mut self, list: Far, i: u32) -> Far {
+            self.e(format!("0ec1({}, {i})", fstr(list)));
+            Far { off: 0x100 + i as u16, seg: 0x2b }
+        }
+        fn bind_1020_95b(&mut self, list: Far, item: Far) {
+            self.e(format!("095b({}, {})", fstr(list), fstr(item)));
+        }
+        fn voice_world_pair(&mut self) -> Far {
+            Far { off: 0x4f4c, seg: 0x11c0 }
+        }
+        fn scene_world_pair(&mut self) -> Far {
+            Far { off: 0x4f50, seg: 0x11c0 }
+        }
+        fn voice_1188_2125(&mut self, world: Far, payload: Far, mode: u16) {
+            self.e(format!("2125({}, {}, {mode})", fstr(world), fstr(payload)));
+        }
+        fn voice_1188_1419(&mut self, world: Far, payload: Far, mode: u16) {
+            self.e(format!("1419({}, {}, {mode})", fstr(world), fstr(payload)));
+        }
+        fn fn_1058_71c(&mut self, mode: u16) -> u32 {
+            self.e(format!("71c({mode})"));
+            0x71c
+        }
+        fn voice_1188_1113(&mut self, world: Far, payload: Far, r: u32) {
+            self.e(format!("1113({}, {}, {r:#x})", fstr(world), fstr(payload)));
+        }
+        fn voice_1188_1cf9(&mut self, world: Far, payload: Far, extra: Far, mode: u16) {
+            self.e(format!("1cf9({}, {}, {}, {mode})", fstr(world), fstr(payload), fstr(extra)));
+        }
+        fn fn_1058_764(&mut self, mode: u16) -> u32 {
+            self.e(format!("764({mode})"));
+            0x764
+        }
+        fn voice_1188_d9c(&mut self, world: Far, payload: Far, r: u32) {
+            self.e(format!("d9c({}, {}, {r:#x})", fstr(world), fstr(payload)));
+        }
+        fn fn_1058_11df(&mut self, mode: u16) -> u16 {
+            self.e(format!("11df({mode})"));
+            0x11df
+        }
+        fn voice_1188_1e96(&mut self, world: Far, payload: Far, r: u16) {
+            self.e(format!("1e96({}, {}, {r:#x})", fstr(world), fstr(payload)));
+        }
+        fn voice_1188_1ec4(&mut self, world: Far, payload: Far, flag: u16) {
+            self.e(format!("1ec4({}, {}, {flag})", fstr(world), fstr(payload)));
+        }
+        fn scene_1138_1ff8(&mut self, world: Far, at: Far) {
+            self.e(format!("1ff8({}, {})", fstr(world), fstr(at)));
+        }
+        fn scene_1158_2ce3(&mut self, world: Far, at: Far) {
+            self.e(format!("2ce3({}, {})", fstr(world), fstr(at)));
         }
         fn tally(&self) -> u32 {
             self.tally
@@ -694,4 +1032,157 @@ mod tests {
         assert_eq!(f.dw(out, 0x15), 1);
         assert_eq!(f.dw(out, 0x10), 0);
     }
+
+// -- wave-34: the 0xc8c/0xc7c family and the dispatchers ---------------------
+
+#[test]
+fn stop_ctor_0772_allocates_0x21_with_tag_and_kind() {
+    let mut f = Fixture::default();
+    let out = FUN_1198_0772(&mut f, Far::NULL, 0xfeed_face, 0x1122_3344);
+    assert_eq!(f.allocs, vec![(0x21, out)]);
+    assert_eq!(f.w(out, 0), TAG_STOP_C8C);
+    assert_eq!(f.w(out, 2), SEG_1198);
+    assert_eq!(f.dw(out, 0x1d), 0x1122_3344);
+    // three tally bumps: 025c (asm 0315), 067a (asm 06f1), 0772 (asm 07cb)
+    assert_eq!(f.tally, 3);
+}
+
+#[test]
+fn stop_dtor_07db_restamps_and_frees_on_mode1() {
+    let mut f = Fixture::default();
+    let t = f.block();
+    FUN_1198_07db(&mut f, t, 1);
+    assert_eq!(f.w(t, 0), TAG_STOP_C8C);
+    assert_eq!(f.w(t, 2), 0);
+    assert_eq!(f.events, vec![format!("0701({}, 0)", fstr(t))]);
+    assert_eq!(f.tally, 0);
+    // null: only the tally dec (asm 07f0-07f6)
+    let mut f = Fixture::default();
+    f.tally = 3;
+    FUN_1198_07db(&mut f, Far::NULL, 1);
+    assert_eq!(f.tally, 2);
+    assert!(f.events.is_empty());
+}
+
+#[test]
+fn kind_dispatch_0833_arm_table() {
+    // kind 3 -> the 1419 arm
+    let mut f = Fixture::default();
+    let t = f.block();
+    let payload = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 3);
+    f.put_word(Far { off: t.off + 0x10, seg: t.seg }, 7);
+    f.put_word(Far { off: t.off + 0x19, seg: t.seg }, payload.off);
+    f.put_word(Far { off: t.off + 0x1b, seg: t.seg }, payload.seg);
+    FUN_1198_0833(&mut f, t);
+    assert_eq!(
+        f.events,
+        vec![format!("1419(11c0:4f4c, {}, 7)", fstr(payload))]
+    );
+    // kind 2 -> the 71c/1113 pair
+    let mut f = Fixture::default();
+    let t = f.block();
+    let payload = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 2);
+    f.put_word(Far { off: t.off + 0x19, seg: t.seg }, payload.off);
+    f.put_word(Far { off: t.off + 0x1b, seg: t.seg }, payload.seg);
+    FUN_1198_0833(&mut f, t);
+    assert_eq!(f.events, vec!["71c(0)".into(), format!("1113(11c0:4f4c, {}, 0x71c)", fstr(payload))]);
+    // kind 4 -> the +0x3d/+0x17 flag fold (asm 09ad-09e6)
+    let mut f = Fixture::default();
+    let t = f.block();
+    let payload = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 4);
+    f.put_word(Far { off: t.off + 0x19, seg: t.seg }, payload.off);
+    f.put_word(Far { off: t.off + 0x1b, seg: t.seg }, payload.seg);
+    f.put_byte(Far { off: payload.off + 0x3d, seg: payload.seg }, 1);
+    f.put_word(Far { off: payload.off + 0x17, seg: payload.seg }, 0);
+    FUN_1198_0833(&mut f, t);
+    assert_eq!(f.events.last().unwrap(), &format!("1ec4(11c0:4f4c, {}, 1)", fstr(payload)));
+    // both guards nonzero -> flag 0 (asm 09d9 arm)
+    let mut f = Fixture::default();
+    let t = f.block();
+    let payload = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 4);
+    f.put_word(Far { off: t.off + 0x19, seg: t.seg }, payload.off);
+    f.put_word(Far { off: t.off + 0x1b, seg: t.seg }, payload.seg);
+    f.put_byte(Far { off: payload.off + 0x3d, seg: payload.seg }, 1);
+    f.put_word(Far { off: payload.off + 0x17, seg: payload.seg }, 9);
+    FUN_1198_0833(&mut f, t);
+    assert_eq!(f.events.last().unwrap(), &format!("1ec4(11c0:4f4c, {}, 1)", fstr(payload)));
+    // unknown kind -> no calls (asm 0878 exit)
+    let mut f = Fixture::default();
+    let t = f.block();
+    let payload = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 5);
+    f.put_word(Far { off: t.off + 0x19, seg: t.seg }, payload.off);
+    f.put_word(Far { off: t.off + 0x1b, seg: t.seg }, payload.seg);
+    FUN_1198_0833(&mut f, t);
+    assert!(f.events.is_empty());
+    // null payload -> no calls (asm 0845-0856)
+    let mut f = Fixture::default();
+    let t = f.block();
+    f.put_dword(Far { off: t.off + 0x1d, seg: t.seg }, 3);
+    FUN_1198_0833(&mut f, t);
+    assert!(f.events.is_empty());
+}
+
+#[test]
+fn cue_ctor_0a41_copies_the_source_list() {
+    let mut f = Fixture::default();
+    let src = f.block();
+    f.put_dword(Far { off: src.off + 4, seg: src.seg }, 3); // src len
+    let out = FUN_1198_0a41(&mut f, Far::NULL, src);
+    assert_eq!(f.allocs, vec![(0x31, out)]);
+    assert_eq!(f.w(out, 0), TAG_CUE_C7C);
+    assert_eq!(f.w(out, 2), SEG_1198);
+    assert_eq!(f.dw(out, 0x2d), 0xffff_ffff); // the != 0x12 guard
+    let list = Far { off: out.off + 0x1d, seg: out.seg };
+    let got: Vec<_> = f
+        .events
+        .iter()
+        .filter(|e| e.starts_with("095b("))
+        .cloned()
+        .collect();
+    assert_eq!(got.len(), 3);
+    assert!(got.iter().all(|e| e.contains(&fstr(list))));
+    // 025c + 067a + 0a41 tallies
+    assert_eq!(f.tally, 3);
+}
+
+#[test]
+fn cue_dtor_0b5a_restamps_and_disposes() {
+    let mut f = Fixture::default();
+    let t = f.block();
+    FUN_1198_0b5a(&mut f, t, 1);
+    assert_eq!(f.w(t, 0), TAG_CUE_C7C);
+    assert_eq!(f.w(t, 2), 0);
+    assert_eq!(f.events, vec![format!("1088_39({}, 2)", fstr(Far { off: t.off + 0x1d, seg: t.seg }))]);
+    assert_eq!(f.tally, 0);
+}
+
+#[test]
+fn mode_dispatch_10e0_arms() {
+    let at = |t: Far| Far { off: t.off + 0x19, seg: t.seg };
+    // mode 1 -> the 1138:1ff8 arm
+    let mut f = Fixture::default();
+    let t = f.block();
+    f.put_word(Far { off: t.off + 0x29, seg: t.seg }, 1);
+    FUN_1198_10e0(&mut f, t);
+    assert_eq!(f.events, vec![format!("1ff8(11c0:4f50, {})", fstr(at(t)))]);
+    // mode 3 -> the 1158:2ce3 arm
+    let mut f = Fixture::default();
+    let t = f.block();
+    f.put_word(Far { off: t.off + 0x29, seg: t.seg }, 3);
+    FUN_1198_10e0(&mut f, t);
+    assert_eq!(f.events, vec![format!("2ce3(11c0:4f50, {})", fstr(at(t)))]);
+    // modes 0/2/9 -> no-op (asm 1107/1125)
+    for m in [0u16, 2, 9] {
+        let mut f = Fixture::default();
+        let t = f.block();
+        f.put_word(Far { off: t.off + 0x29, seg: t.seg }, m);
+        FUN_1198_10e0(&mut f, t);
+        assert!(f.events.is_empty());
+    }
+}
 }
