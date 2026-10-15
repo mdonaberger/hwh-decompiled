@@ -1323,25 +1323,17 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
-            } else if speaking {
-                // Every other body: the viseme decade
-                // {body}{mood*100}{80+v} at the cel's own box (S2: the
-                // dispatcher re-applies the cel's own rect — MAIN16
-                // computes none). The mirrored twins are empty in the RF,
-                // so a mirrored actor keeps the nominal decade.
-                if let Some(vis) = mouth {
-                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, false) {
-                        if let Some(mp) = hwh_assets::im08::decode(self.lib.resource(b"Im08", mid).expect("checked")) {
-                            self.layers.actor.buffer.blit_masked(
-                                &mp,
-                                (ax + mp.anchor_x as i32, ay + mp.anchor_y as i32),
-                                mp.width.max(1),
-                                mp.height.max(1),
-                                SCENE_CLIP,
-                            );
-                        }
-                    }
-                }
+            } else if speaking && false {
+                // Per-body viseme overlay: DISABLED until each body's
+                // patch offset is golden-calibrated (the record-space
+                // anchor is not the stage TL — body 20 needed a measured
+                // +(24,30)/(35,47) correction and every other body's
+                // delta is unmeasured; the uncalibrated draw landed
+                // patches on hair and off-face). The art's own mouth
+                // shows through meanwhile; the sync events keep firing
+                // (TtsSink/apply_mouth_updates) so re-enabling per body
+                // is a table entry + this gate.
+                let _ = (mouth, mood);
             }
             // Dirty rect = the sprite's stage footprint (top-left (bx,by)
             // — slice 29e: the blit writes top-left now; no consumer of
