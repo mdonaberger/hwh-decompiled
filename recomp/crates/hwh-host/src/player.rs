@@ -1233,28 +1233,11 @@ impl<'a> Player<'a> {
             // Mouth patch (speech-sync slice): only when a viseme is set —
             // the SVSync consumer in play_hhi sets it from wparam-1007/999
             // events (HH16 1130:0850-0923 dispatch) while the actor
-            // speaks; static paths leave `mouth` None, so the gate stays
-            // byte-identical. Placement rides the same per-sprite
-            // verbatim-anchor law as the head overlay (net TL = record +
-            // K + own anchor; pass ax + 2*anchor) — the viseme cels carry
-            // real face anchors (body 20 fam 1: 214-217, 104-109).
-            if speaking {
-                if let Some(vis) = mouth {
-                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, mirrored) {
-                        if let Some(mdata) = self.lib.resource(b"Im08", mid) {
-                            if let Some(mp) = hwh_assets::im08::decode(mdata) {
-                                self.layers.actor.buffer.blit_masked(
-                                    &mp,
-                                    (ax + 2 * mp.anchor_x as i32, ay + 2 * mp.anchor_y as i32),
-                                    mp.width.max(1),
-                                    mp.height.max(1),
-                                    SCENE_CLIP,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            // speaks; the viseme draw lives in the golden-measured
+            // Stella-family face patch below (the provisional
+            // verbatim-anchor placement measured 55px off the golden —
+            // facecomp FINDINGS.md — and is superseded by it). Static
+            // paths leave `mouth` None, so the gate stays byte-identical.
             // Phil (body 4) idle-state face overlay — CelBlink wave 18.
             // Measured on golden f00055 (tick 680, canvas coords): the VM
             // draws the red glasses/eyes piece 4119 with its top-left at
@@ -1278,6 +1261,46 @@ impl<'a> Player<'a> {
                                     base_tl.0 + ox + p.anchor_x as i32,
                                     base_tl.1 + oy + p.anchor_y as i32,
                                 ),
+                                p.width.max(1),
+                                p.height.max(1),
+                                SCENE_CLIP,
+                            );
+                        }
+                    }
+                }
+            }
+            // Stella-family (body 20) face patch — the eyes + mouth the
+            // engine draws over the composed head. Golden-measured on
+            // bioclass tick 600 (the aligned golden, masked NCC/MAE locks:
+            // full-eye pair 20164 at canvas (312,120) — brows + white +
+            // pupils identical to the golden crop; smile 20190 at
+            // (308,135) masked-MAE 5.19) — the piece TLs are INDEPENDENT
+            // of the base record's anchor law (the same shape as the
+            // body-4 precedent above): eyes = base TL +(26,+36), mouth =
+            // base TL +(22,+51). The eyes render while on stage (the
+            // EXPR op-4 state law that selects among the 13-shape decades
+            // is the open 10e0:0x2c76 trail; 20164 is the golden's rest
+            // state). The mouth renders the smile at rest and the
+            // speech-sync viseme (20180+v, the LaneD decade) while
+            // speaking — the smile IS viseme v10's slot in the same
+            // decade; rest state = the golden's own rest frame.
+            if body == 20 {
+                let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
+                let mut face: Vec<(i16, i32, i32)> =
+                    vec![(20164, base_tl.0 + 26, base_tl.1 + 36)];
+                match (speaking, mouth) {
+                    (true, Some(vis)) => {
+                        let v = (vis % 15) as i16;
+                        face.push((20180 + v, base_tl.0 + 22, base_tl.1 + 51));
+                    }
+                    _ => face.push((20190, base_tl.0 + 22, base_tl.1 + 51)),
+                }
+                for (pid, fx, fy) in face {
+                    if let Some(pdata) = self.lib.resource(b"Im08", pid) {
+                        if let Some(p) = hwh_assets::im08::decode(pdata) {
+                            self.layers.actor.buffer.blit_masked(
+                                &p,
+                                (fx + p.anchor_x as i32, fy + p.anchor_y as i32),
                                 p.width.max(1),
                                 p.height.max(1),
                                 SCENE_CLIP,

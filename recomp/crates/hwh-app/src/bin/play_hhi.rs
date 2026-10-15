@@ -473,7 +473,7 @@ fn main() {
             let cid = para.speaker;
             let text = cid.map(|_| para.raw_text()).unwrap_or_default();
             let pages = bindings[ai][pi].clone().filter(|p| !p.is_empty());
-            if let (Some(cid), Some(pages)) = (cid, pages) {
+            if let (Some(cid), Some(mut pages)) = (cid, pages) {
                 // GOLDEN PATH: absolute ticks. Gap-fill to the para's
                 // first-segment start (on-screen action happens here),
                 // paginate (BEFORE the actions dispatch — SLICE 33e: the
@@ -482,7 +482,19 @@ fn main() {
                 // dispatch its actions: state ops arm at their measured
                 // boundaries, stage ops (Shot/Title) defer to the speech
                 // completion below, everything else lands at this tick.
-                let start = pages[0].start_tick;
+                let start = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    // wave 37 caption sync: the para's captions open only
+                    // when the serialized audio cursor reaches them — a
+                    // previous cue's hold plays out before this para's
+                    // first caption (the original's pacing law).
+                    pages[0]
+                        .start_tick
+                        .max(player.tick)
+                        .max(MIX_CURSOR.load(std::sync::atomic::Ordering::Relaxed)
+                            .div_ceil(SAMPLES_PER_TICK as u64))
+                } else {
+                    pages[0].start_tick
+                };
                 if !advance_capped(&mut player, &mut walks, start, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None) {
                     timeline_stopped = true;
                     break;
@@ -497,6 +509,8 @@ fn main() {
                 // order byte-exact (dispatch after the audio gate).
                 let first_speech = ai == 0 && pi == 0;
                 let mut deferred_stage: Vec<DrainEvent> = Vec::new();
+                let mut para_normalized = String::new();
+                let mut para_sync: Vec<(u16, u64, u16)> = Vec::new();
                 // Walk charge (rows 52/64): the dispatch pass's speech
                 // charge — the para's bound golden speech span.
                 let charge_ticks = pages
@@ -521,6 +535,54 @@ fn main() {
                         &mut slots,
                         charge_ticks,
                     );
+                    // wave 37 caption sync: each caption page opens when
+                    // its OWN line audio plays. Pages re-time from the
+                    // serialized cursor — the first page opens after this
+                    // para's front-sound holds complete, every page lasts
+                    // max(its LUT window, its synthesized audio), and the
+                    // page's PCM mixes at its own window. The LUT windows
+                    // become minimum durations; the golden-page text and
+                    // the flip windows ride along verbatim.
+                    let vt = voice_type_for(&scene, cid);
+                    let pending = PACING.load(std::sync::atomic::Ordering::Relaxed);
+                    let mut cursor = player
+                        .tick
+                        .max(MIX_CURSOR
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                            .div_ceil(SAMPLES_PER_TICK as u64))
+                        + pending;
+                    let mut npages: Vec<CaptionPage> = Vec::with_capacity(pages.len());
+                    para_normalized.clear();
+                    for page in pages.iter() {
+                        let (n, pcm, sync) = synth_span_pcm(&mut *synth, &scene, &page.text, vt);
+                        let audio = pcm
+                            .as_ref()
+                            .map(|p| {
+                                (p.len() / 2 + SAMPLES_PER_TICK - 1) as u64
+                                    / SAMPLES_PER_TICK as u64
+                            })
+                            .unwrap_or(0);
+                        let dur = (page.end_tick - page.start_tick).max(audio);
+                        let (s, e) = (cursor, cursor + dur);
+                        cursor = e;
+                        mix_speech(&mut player, s, e, pcm.as_deref());
+                        para_normalized.push_str(&n);
+                        let off_ms = (s - pages[0].start_tick) * 1000
+                            / u64::from(TICKS_PER_SEC);
+                        para_sync.extend(
+                            sync.into_iter()
+                                .map(|(w, at_ms, word): (u16, u64, u16)| {
+                                    (w, at_ms + off_ms, word)
+                                }),
+                        );
+                        npages.push(CaptionPage {
+                            text: page.text.clone(),
+                            start_tick: s,
+                            end_tick: e,
+                            flip_window: page.flip_window.clone(),
+                        });
+                    }
+                    pages = npages;
                 }
                 player.speak_pages(cid, &pages);
                 // TTS seam (ticket 002): START cues for the speak op's
@@ -534,7 +596,20 @@ fn main() {
                 // match mode. Captions and events keep the un-normalized
                 // template text.
                 let vt = voice_type_for(&scene, cid);
-                let (normalized, pcm, sync_events) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                let (normalized, pcm, sync_events) = if PACING_ON
+                    .load(std::sync::atomic::Ordering::Relaxed)
+                {
+                    // sidecar: the pages were synthesized and mixed at
+                    // their own re-timed windows above
+                    (
+                        std::mem::take(&mut para_normalized),
+                        None,
+                        std::mem::take(&mut para_sync),
+                    )
+                } else {
+                    let (n, p, s) = synth_span_pcm(&mut *synth, &scene, &text, vt);
+                    (n, p, s)
+                };
                 let first_span = tts.start_speech(&normalized, vt, &mut tts_sink);
                 // Speech-sync slice (SVSyncMessages law, HH16 1130:0850-0923):
                 // map every span of this op to its speaker, convert the
@@ -560,23 +635,15 @@ fn main() {
                 }
                 // Audio gate (run 20261011-1045 §6): real PCM into the LUT
                 // speech window when the synth produced spans; NullSynth
-                // writes nothing (byte-exact silence). Sidecar mode extends
-                // the line to its full length and holds the overhang.
-                let extra = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
-                    pcm.as_deref()
-                        .map(|p| mix_speech_extending(&mut player, pages[0].start_tick, pages.last().unwrap().end_tick, p))
-                        .unwrap_or(0)
-                } else {
+                // writes nothing (byte-exact silence). Sidecar mode mixed
+                // per page at the re-timed windows above — nothing here.
+                if !PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
                     mix_speech(
                         &mut player,
                         pages[0].start_tick,
                         pages.last().unwrap().end_tick,
                         pcm.as_deref(),
                     );
-                    0
-                };
-                if extra > 0 {
-                    PACING.fetch_add(extra, std::sync::atomic::Ordering::Relaxed);
                 }
                 // Structured speech record (ticket 003 §3): the exact
                 // speak_pages log text is the msg; span data comes from
@@ -711,6 +778,23 @@ fn main() {
                     if text.trim().is_empty() {
                         continue;
                     }
+                    // wave 37 caption sync: the caption opens only after
+                    // this para's dispatched sounds finish — the cursor
+                    // and the pending holds play out frozen first.
+                    if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                        let need = (MIX_CURSOR
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                            .div_ceil(SAMPLES_PER_TICK as u64))
+                        .saturating_sub(player.tick)
+                        .max(PACING.load(std::sync::atomic::Ordering::Relaxed));
+                        if need > 0 {
+                            let wait_until = player.tick + need;
+                            if !advance_capped(&mut player, &mut walks, wait_until, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None) {
+                                timeline_stopped = true;
+                                break;
+                            }
+                        }
+                    }
                     player.speak_start(cid, &text);
                     // TTS seam (ticket 002): same dispatcher text law as the
                     // golden path — WordReplace → normalize_for_speech at
@@ -749,7 +833,21 @@ fn main() {
                         stop: None,
                     });
                     let span = speeches.len() - 1;
-                    let ticks = fallback_hold_ticks(&text);
+                    let ticks = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                        // wave 37: the line holds for its REAL audio
+                        // length (the heuristic is the floor) — the
+                        // caption closes when the speech completes.
+                        let audio = pcm
+                            .as_ref()
+                            .map(|p| {
+                                (p.len() / 2 + SAMPLES_PER_TICK - 1) as u64
+                                    / SAMPLES_PER_TICK as u64
+                            })
+                            .unwrap_or(0);
+                        fallback_hold_ticks(&text).max(audio)
+                    } else {
+                        fallback_hold_ticks(&text)
+                    };
                     let target = player.tick + ticks;
                     // The heuristic hold ends in this para's speak_stop —
                     // a speech-stop pump re-entry for the drain.
