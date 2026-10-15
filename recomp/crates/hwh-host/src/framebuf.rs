@@ -92,6 +92,7 @@ impl Frame {
         let dy0 = ay.max(ct) - ay;
         let dx1 = (ax + dw).min(cr) - ax;
         let dy1 = (ay + dh).min(cb) - ay;
+        let mut wrote = 0u32;
         for dy in dy0..dy1 {
             let sy = dy * sh / dh;
             for dx in dx0..dx1 {
@@ -110,7 +111,14 @@ impl Frame {
                 // slot 255 IS the realized black.
                 let out = if idx == 0 { 255 } else { idx };
                 self.set(ax + dx, ay + dy, out);
+                wrote += 1;
             }
+        }
+        if std::env::var("HWH_BLIT_TRACE").is_ok() && wrote > 0 {
+            eprintln!(
+                "blit_trace: sprite {}x{} anchor ({},{}) dest ({},{}) -> tl ({},{}) wrote {} clip ({},{},{},{})",
+                sw, sh, sprite.anchor_x, sprite.anchor_y, anchor.0, anchor.1, ax, ay, wrote, cl, ct, cr, cb
+            );
         }
     }
 
@@ -481,5 +489,23 @@ mod tests {
                 assert_eq!(f.pixels[y * 640 + x], 255, "row {y} must stay 255");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod w38_tests {
+    use super::*;
+    #[test]
+    fn blit_16186_at_105_123_marks_pixels() {
+        let dir = std::path::Path::new("../../../iso_extract");
+        let lib = hwh_assets::rsrc::ResourceLibrary::load_dir(dir).unwrap();
+        let data = lib.resource(b"Im08", 16186).expect("16186 exists");
+        let p = hwh_assets::im08::decode(data).expect("decodes");
+        let mut fb = Frame::new(640, 455, 0);
+        fb.fill(0);
+        fb.blit_masked(&p, (105 + p.anchor_x as i32, 123 + p.anchor_y as i32), p.width.max(1), p.height.max(1), (0, 0, 640, 455));
+        let changed = fb.pixels.iter().filter(|&&v| v != 0).count();
+        println!("piece {}x{} anchor ({},{}) nonbg px after blit: {}", p.width, p.height, p.anchor_x, p.anchor_y, changed);
+        assert!(changed > 0, "blit wrote nothing!");
     }
 }

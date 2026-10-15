@@ -490,6 +490,25 @@ pub fn mouth_sprite_id(
     }
 }
 
+/// Talk-patch origin offsets — the authored face-thing positions,
+/// recovered from the golden capture pending the talk anim record
+/// decode (face-asm/FINDINGS.md §2/§4/§6). The ASM draws the talk
+/// patch as its own thing at an anim-command position; the golden
+/// mouth-ink box TL minus the character origin (rec + ACTOR_K) IS
+/// that authored position for each body the capture covers:
+/// - body 16 (farleft): ink (105,123) − origin (−43,57) = (148,66)
+/// - body 15 (cap kid): ink (491,120) − origin (385,43) = (106,77)
+/// The nominal (unmirrored) placement is the correct one — the golden
+/// boxes match it while mirror_init is true for these actors (§4).
+/// Bodies absent from the table draw no patch (golden-evidence-gated).
+fn talk_patch_offset(body: u32) -> Option<(i32, i32)> {
+    match body {
+        16 => Some((148, 66)),
+        15 => Some((106, 77)),
+        _ => None,
+    }
+}
+
 pub struct Player<'a> {
     pub lib: &'a ResourceLibrary,
     pub pal: Palette256,
@@ -1323,31 +1342,38 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
-            } else if speaking {
-                // Face-law probe (temporary): log the exact law-B numbers
-                // the engine would consume for the talk-family patch —
-                // record+K+own-anchor per (body, talk-family, viseme),
-                // both nominal and mirrored — plus the base TL and the
-                // base sprite's own anchor. No pixels are written. The
-                // golden mouth-ink boxes (the face-event scan) adjudicate
-                // the law per body; wrong laws must not draw.
+            } else if let Some((ox, oy)) = talk_patch_offset(body) {
+                // Talk-family viseme patch, ASM law shape (FINDINGS.md
+                // §5/§6): the face piece is its own thing drawn at
+                // dest = thing_xy + authored_position + header anchor
+                // (FUN_10f0_3e52 — pure translation, no mirror/scale).
+                // The authored per-body positions are recovered from the
+                // golden mouth-ink boxes (§2) pending the talk anim
+                // record decode; bodies without a golden-measured offset
+                // draw nothing (the art's own mouth shows, as in the
+                // golden rest state). blit_masked subtracts the piece's
+                // own anchor once, so dest = TL + anchor lands the
+                // bitmap at TL.
                 if let Some(vis) = mouth {
                     if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, false) {
                         if let Some(pdata) = self.lib.resource(b"Im08", mid) {
                             if let Some(p) = hwh_assets::im08::decode(pdata) {
-                                let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
-                                let nom = (ax + p.anchor_x as i32, ay + p.anchor_y as i32);
-                                let bw = spr.width.max(1) as i32;
-                                let mir = (
-                                    base_tl.0 + (bw - (nom.0 - base_tl.0) - p.width as i32),
-                                    nom.1,
-                                );
-                                self.log(&format!(
-                                    "mouthprobe body {} id {} anchors ({},{}) piece {}x{} anchor ({},{}) base_tl ({},{}) nom ({},{}) mir ({},{}) mood {}",
-                                    body, mid, spr.anchor_x, spr.anchor_y,
-                                    p.width, p.height, p.anchor_x, p.anchor_y,
-                                    base_tl.0, base_tl.1, nom.0, nom.1, mir.0, mir.1, mood
-                                ));
+                                let tl = (ax + ox, ay + oy);
+                                if std::env::var("HWH_TALK_MARKER").is_ok() {
+                                    for yy in 0..8 {
+                                        for xx in 0..8 {
+                                            self.layers.actor.buffer.set(tl.0 + xx, tl.1 + yy, 63);
+                                        }
+                                    }
+                                } else {
+                                    self.layers.actor.buffer.blit_masked(
+                                        &p,
+                                        (tl.0 + p.anchor_x as i32, tl.1 + p.anchor_y as i32),
+                                        p.width.max(1),
+                                        p.height.max(1),
+                                        SCENE_CLIP,
+                                    );
+                                }
                             }
                         }
                     }

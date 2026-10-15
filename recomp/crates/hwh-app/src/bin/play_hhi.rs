@@ -214,32 +214,41 @@ fn main() {
     // and the frozen log templates do not change.
     let mut tts = hwh_host::speech::SpeechEngine::new(&hwh_tts::NullHost);
     let mut tts_sink = TtsSink::default();
-    // Real synth bridge (run 20261011-1045): espeak-ng when the probe
-    // succeeds, NullSynth otherwise. Engine-ABSENT = byte-exact
-    // pre-bridge behavior (frames, events.jsonl, meta.toml, audio.wav).
-    // Engine SELECTED but failing = hard error (hwh_host::espeak,
-    // contract §2) — never a silent fallback while the gate is produced.
+    // Speech engine selection (amended 2026-10-15, face-asm/FINDINGS.md
+    // §8): the SVTTS sidecar is the speech engine for BOTH modes. The
+    // golden's VM ran real TTS — its visemes ride SVSync (HH16
+    // 1130:0850-0923) — and espeak's bridge returns an empty sync list
+    // (espeak.rs synth_with_sync), so gate renders never drew mouth
+    // patches while the golden has them: the frame gate was blind to the
+    // mouth. The sidecar's PCM mixes per the same LUT-window law in gate
+    // mode (mix_speech unchanged); only the viseme-bearing frames change
+    // (re-freeze acceptance, all-plays-improve). Fallbacks: sidecar mode
+    // = hard error on spawn failure (contract §2, engine SELECTED); gate
+    // mode = espeak-ng when the sidecar binary is absent, NullSynth when
+    // both are absent (engine-ABSENT = byte-exact pre-bridge behavior).
     let mut synth: Box<dyn hwh_host::espeak::SynthEngine> =
         match hwh_host::espeak::EspeakSynth::probe() {
             Some(engine) => Box::new(engine),
             None => Box::new(hwh_host::espeak::NullSynth),
         };
-    // --sidecar (wave 36): route speech through the SVTTS sidecar process
-    // (the SVTTS.dll stand-in, MacinTalk-lineage synthesis) and enable the
-    // blocking-pacing law — sounds and speech holds freeze the player. The
-    // frozen gate procedure never passes the flag and stays byte-exact.
-    if sidecar_mode {
-        match SidecarSynth::spawn() {
-            Ok(s) => {
-                synth = Box::new(s);
+    // --sidecar (wave 36): the flag additionally enables the
+    // blocking-pacing law — sounds and speech holds freeze the player.
+    // The frozen gate procedure never passes the flag.
+    match SidecarSynth::spawn() {
+        Ok(s) => {
+            synth = Box::new(s);
+            if sidecar_mode {
                 PACING_ON.store(true, std::sync::atomic::Ordering::Relaxed);
-                println!("sidecar: SVTTS speech engine up (MacinTalk lineage)");
             }
-            Err(e) => {
+            println!("SVTTS speech engine up (MacinTalk lineage)");
+        }
+        Err(e) => {
+            if sidecar_mode {
                 // Contract §2: an engine the caller SELECTED must not
                 // silently degrade — build the binary and retry.
                 panic!("--sidecar selected but the engine failed: {e}")
             }
+            eprintln!("SVTTS sidecar unavailable ({e}); falling back to espeak-ng — renders will be mouth-blind");
         }
     }
     if let Some(fp) = &font_path {
