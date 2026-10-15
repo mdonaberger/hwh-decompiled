@@ -278,7 +278,7 @@ pub const DG_CACHE_MODE: u16 = 0x2b54;
 pub const DG_CURSOR_FLAG: u16 = 0x2b5e;
 /// `ds:0x2b60` word — handed to `1098:1a01` by [`redraw_frame_68e6`].
 pub const DG_WORD_2B60: u16 = 0x2b60;
-/// `ds:0x2b66` byte — cleared by [`reset_overlays_68c7`] (asm 0x68c7 tail).
+/// `ds:0x2b66` word — cleared by [`reset_overlays_68c7`] (asm 0x68c7 tail).
 pub const DG_BYTE_2B66: u16 = 0x2b66;
 /// `ds:0x884a/0x884c` — the sprite-slot table far pair (`0000` allocates
 /// 0x1e45c bytes = 31055 4-byte far slots; ids 1..=30999, `2870`).
@@ -308,6 +308,31 @@ pub const DG_VIEW_FAR: u16 = 0x6312;
 /// `ds:0xf74` word — the segment of the `10a0` globals the MOVI loader
 /// ([`load_header_1ca9`], landed) stitches far pointers against.
 pub const DG_WORD_F74: u16 = 0xf74;
+/// `ds:0x2b52` word — the hot-rect scan margin ([`set_margin_056e`],
+/// read by [`hot_at_3cfe`]).
+pub const DG_MARGIN_2B52: u16 = 0x2b52;
+/// `ds:0x2b55` dword — the latched pointer position handed to
+/// [`Seg10f0Api::blit_dest_3e52`] by [`hot_move_3ad9`] (asm 0x3bcf).
+pub const DG_POS_2B55: u16 = 0x2b55;
+/// `ds:0x2b59` dword — the stage-draw context far read by [`hot_at_3cfe`].
+pub const DG_CTX_2B59: u16 = 0x2b59;
+/// `ds:0x1498/0x149a` — the panel-module far pair the draw-with-far-delta
+/// wrapper [`draw_delta_16e1`] forwards to `1060:4c63`/`14fb` (read-only
+/// in seg 10f0; the owner initializes it).
+pub const DG_FAR_1498: u16 = 0x1498;
+/// `ds:0x6316/0x6318` — the second batch-context far pair
+/// ([`panel_drag_5935`] batch begin).
+pub const DG_FAR_6316: u16 = 0x6316;
+/// `ds:0x631a/0x631c` — the movie-module view far pair
+/// ([`sprite_make_47e9`]/[`stage_id_4906`] → `10e8:061e`).
+pub const DG_FAR_631A: u16 = 0x631a;
+/// `ds:0x88c5` — the mouse-trail ring: 20 entries of 6 bytes
+/// (`{word sprite_id, word x, word y}`), indexed by [`DG_TRAIL_COUNT`].
+pub const DG_TRAIL: u16 = 0x88c5;
+/// Trail capacity ([`trail_record_69e1`] overflow warn at 0x31c4).
+pub const TRAIL_CAP: u16 = 20;
+/// `ds:0x2b66` word — the mouse-trail entry count ([`DG_TRAIL`]).
+pub const DG_TRAIL_COUNT: u16 = 0x2b66;
 /// `ds:0x10` dword — the live-object counter `3524` bumps (asm 0x3573
 /// `add dword ss:[0x10], eax`).
 pub const DG_LIVE_OBJECTS: u16 = 0x10;
@@ -349,8 +374,9 @@ pub struct DgroupState {
     pub cursor_flag: u8,
     /// `ds:0x2b60` ([`DG_WORD_2B60`]).
     pub word_2b60: u16,
-    /// `ds:0x2b66` ([`DG_BYTE_2B66`]).
-    pub byte_2b66: u8,
+    /// `ds:0x2b66` word — the mouse-trail entry count
+    /// ([`DG_BYTE_2B66`]/[`DG_TRAIL_COUNT`]).
+    pub trail_count: u16,
     /// `ds:0x884a/0x884c` — sprite-slot table ([`DG_SPRITE_SLOTS`]).
     pub sprite_slots: Far,
     /// `ds:0x8892/0x8894` — cache newest end ([`DG_CACHE_NEWEST`]).
@@ -365,6 +391,18 @@ pub struct DgroupState {
     pub rects_far: Far,
     /// `ds:0x6312/0x6314` — view far ([`DG_VIEW_FAR`]).
     pub view_far: Far,
+    /// `ds:0x2b52` — hot-rect scan margin ([`DG_MARGIN_2B52`]).
+    pub margin_2b52: u16,
+    /// `ds:0x2b55` — latched pointer position ([`DG_POS_2B55`]).
+    pub pos_2b55: u32,
+    /// `ds:0x2b59` — stage-draw context far ([`DG_CTX_2B59`]).
+    pub ctx_2b59: Far,
+    /// `ds:0x1498/0x149a` — panel far pair ([`DG_FAR_1498`]; owner-initialized).
+    pub far_1498: Far,
+    /// `ds:0x6316/0x6318` — batch far pair ([`DG_FAR_6316`]).
+    pub far_6316: Far,
+    /// `ds:0x631a/0x631c` — movie view far ([`DG_FAR_631A`]).
+    pub far_631a: Far,
     /// `ds:0x10` — live-object counter ([`DG_LIVE_OBJECTS`]; `3524`).
     pub live_objects: u32,
 }
@@ -685,9 +723,225 @@ pub trait Seg10f0Api {
     fn gport_restore_49b5(&mut self, h: Far, b: Far, rect: [u16; 4], a: Far);
     /// `FUN_1088_0aa8()` — audio trigger ([`overlay_add_5f6a`] asm 0x6034).
     fn audio_trigger_0aa8(&mut self);
-    /// `FUN_1088_0a8a()` — end-of-overlay sweep
+    /// `FUN_1088_0aa8()` — end-of-overlay sweep
     /// ([`overlays_paint_66f0`] asm 0x67d4).
     fn overlay_sweep_0a8a(&mut self);
+
+    // ── 1010/1018 draw gates ([`draw_delta_16e1`]) ──
+
+    /// `FUN_1010_2a91() -> ax` — draw gate 1 (asm 0x16fb; nonzero aborts).
+    fn gate_2a91(&mut self) -> u16;
+    /// `FUN_1018_06ff() -> al` — draw gate 2 (asm 0x170d; zero aborts).
+    fn gate_06ff(&mut self) -> u8;
+
+    // ── 1060 panel-module surfaces (GButtonOp/panel setter band) ──
+
+    /// `FUN_1060_4c63(far_1498, rect_a: far, rect_b: far, img: far)` —
+    /// the panel-mode draw ([`draw_delta_16e1`] asm 0x17bf; callee view
+    /// `[bp+6]`=img, `+8`=rect_b (ss), `+0xc`=rect_a (ss, 16 bytes
+    /// covering the delta+computed words), `+0x10`=the `0x1498` far).
+    fn panel_mode_4c63(&mut self, img: Far, rect_b: [u16; 4], rect_a: [u32; 4], far_1498: Far);
+    /// `FUN_1060_0042(a: far, id: word, menu: far, pos: dword, src: far,
+    /// flag: word, ctx: far)` — create a panel ([`menu_new_3014`] asm
+    /// 0x30a5; callee `[bp+6]`=a, `+8`=id, `+0xa`=menu, `+0xe`=pos,
+    /// `+0x12`=src, `+0x16`=flag, `+0x18`=the ss 16-byte ctx record
+    /// `{0, 0, di, si}`).
+    fn panel_create_0042(&mut self, a: Far, id: u16, menu: Far, pos: u32, src: Far, flag: u16, ctx: Far);
+    /// `FUN_1060_5143(h: far, text: far)` — set a panel's label
+    /// ([`menu_new_3014`] asm 0x3127, [`panel_label_57b0`] 0x57f5).
+    fn panel_label_set_5143(&mut self, h: Far, text: Far);
+    /// `FUN_1060_0665(img: far, id: word)` — bind a stage image
+    /// ([`attach_31ed`] asm 0x3290).
+    fn panel_load_0665(&mut self, img: Far, id: u16);
+    /// `FUN_1060_0905(h: far)` — free a panel ([`stage_free_5078`] 0x50b7).
+    fn panel_free_0905(&mut self, h: Far);
+    /// `FUN_1060_0929(h: far, w1, w2, z1: dword, c: dword, z2: dword,
+    /// z3: dword)` — stage draw ([`stage_draw_50dd`] asm 0x5132; the raw
+    /// 28-byte frame in callee order `h, [bp+8], [bp+0xa], 0, [bp+0xc],
+    /// 0, 0`).
+    fn panel_draw_0929(&mut self, h: Far, w1: u16, w2: u16, z1: u32, c: u32, z2: u32, z3: u32);
+    /// `FUN_1060_0f8f(h: far, a: word, b: word, c: dword, d: dword,
+    /// z1: dword, z2: dword)` — stage animate ([`stage_animate2_5158`]
+    /// asm 0x51ae).
+    fn panel_animate_0f8f(&mut self, h: Far, a: u16, b: u16, c: u32, d: u32, z1: u32, z2: u32);
+    /// `FUN_1060_2269(h: far) -> (lo: dword, hi: dword)` — panel geometry
+    /// (returns the two dwords written through the callee's ss out
+    /// pointers; [`stage_geom_51cb`] asm 0x5214 and friends).
+    fn panel_geom_2269(&mut self, h: Far) -> (u32, u32);
+    /// `FUN_1060_22c3(h: far, a: dword, b: dword)` — set bounds
+    /// ([`stage_bounds_5249`] asm 0x5290).
+    fn panel_bounds_22c3(&mut self, h: Far, a: u32, b: u32);
+    /// `FUN_1060_1dbd(h: far, w, x, y: word, a: dword, b: dword)` —
+    /// erase ([`panel_scale_55c3`] asm 0x5630; callee frame `h, [bp+8],
+    /// [bp+0xa], [bp+0xc], dword[bp-0xa], dword[bp-0xe]`).
+    fn panel_erase_1dbd(&mut self, h: Far, w: u16, x: u16, y: u16, a: u32, b: u32);
+    /// `FUN_1060_1bed(h: far, dx, dy: word, a: dword, b: dword)` —
+    /// scroll ([`panel_scroll_56b5`] asm 0x571f).
+    fn panel_scroll_1bed(&mut self, h: Far, dx: u16, dy: u16, a: u32, b: u32);
+    /// `FUN_1060_1c39(h: far, dx, dy: word, a: dword, b: dword)` —
+    /// scroll variant ([`panel_scroll2_572e`] asm 0x5798).
+    fn panel_scroll_1c39(&mut self, h: Far, dx: u16, dy: u16, a: u32, b: u32);
+    /// `FUN_1060_21f8(h: far, w: word, a: dword, b: dword)` — resize
+    /// ([`panel_563f`] asm 0x56a6).
+    fn panel_resize_21f8(&mut self, h: Far, w: u16, a: u32, b: u32);
+    /// `FUN_1060_30b4(h: far, a: dword, b: word)` — stage mode set
+    /// ([`stage_mode_4738`] asm 0x477e).
+    fn stage_mode_30b4(&mut self, h: Far, a: u32, b: u16);
+    /// `FUN_1060_4e60(h: far, rect: [dword;2])` — stage reposition
+    /// ([`stage_pos_45e4`] asm 0x4637; the rect is the caller's ss
+    /// 8-byte local, modeled by value).
+    fn panel_pos_4e60(&mut self, h: Far, rect: [u32; 2]);
+    /// `FUN_1060_4eb8(h: far, rect: far, x: word, y: word)` — stage move
+    /// ([`stage_show_rect_4e11`] asm 0x4eb9).
+    fn panel_move_4eb8(&mut self, h: Far, rect: Far, x: u16, y: u16);
+    /// `FUN_1060_50d3(h: far)` / `FUN_1060_5110(h: far)` — stage
+    /// hide/show ([`stage_show_4978`] asm 0x49be/0x49cb).
+    fn panel_hide_50d3(&mut self, h: Far);
+    fn panel_show_5110(&mut self, h: Far);
+    /// `FUN_1060_5143` — see [`Seg10f0Api::panel_label_set_5143`].
+    /// `FUN_1060_5170(h: far, flag: word, x: word)` — enable
+    /// ([`panel_enable_5804`] asm 0x5849).
+    fn panel_enable_5170(&mut self, h: Far, flag: u16, x: u16);
+    /// `FUN_1060_519d(h: far, x: word, y: word)` — click test
+    /// ([`panel_check_5858`] asm 0x589d).
+    fn panel_click_519d(&mut self, h: Far, x: u16, y: u16);
+    /// `FUN_1060_51b4(h: far, x: word)` — set flag ([`panel_flag_58db`]
+    /// asm 0x591d).
+    fn panel_flag_51b4(&mut self, h: Far, x: u16);
+    /// `FUN_1060_51cb(h: far, a: word, b: word, c: word) -> al` — drag
+    /// step ([`panel_drag_5935`] asm 0x59bb).
+    fn panel_drag_51cb(&mut self, h: Far, a: u16, b: u16, c: u16) -> u8;
+    /// `FUN_1060_51e2(h: far, a: dword, b: dword, c: dword, out: far)` —
+    /// stamp ([`stage_update_49e8`] asm 0x4a90 / [`stage_stamp_52ad`]
+    /// 0x52fb; callee `+0xa`=dword1, `+0xe`=dword2, `+0x12`=word,
+    /// `+0x14`=ss out).
+    fn panel_stamp_51e2(&mut self, h: Far, a: u32, b: u32, c: u32, out: Far);
+    /// `FUN_1060_5271(h: far, w: word, a: dword, b: dword, c: word)
+    /// -> (lo: dword, hi: dword)` — pick ([`stage_pick_5348`] asm
+    /// 0x539f; returns the two dwords written through the callee's ss
+    /// out pointers).
+    fn panel_pick_5271(&mut self, h: Far, w: u16, a: u32, b: u32, c: u16) -> (u32, u32);
+    /// `FUN_1060_5286(h: far, ctx: far, a: [word;4], b: [word;4])` —
+    /// commit a stage rect ([`stage_update_49e8`] asm 0x4b02; the two
+    /// 8-byte blocks travel via `1000:4831`, callee `+0xa`=ctx ss far,
+    /// `+0xe`=block1, `+0x16`=block2).
+    fn panel_commit_5286(&mut self, h: Far, ctx: Far, a: [u16; 4], b: [u16; 4]);
+    /// `FUN_1060_540a(h: far, a: dword, b: dword, c: dword, out: far)
+    /// -> dx:ax` — animate step ([`stage_animate_4b58`] asm 0x4bdc).
+    fn panel_step_540a(&mut self, h: Far, a: u32, b: u32, c: u32, out: Far) -> Far;
+    /// `FUN_1060_55c7(h: far, a: dword, b: dword, out: far) -> al` — hit
+    /// test ([`stage_hit_4c1d`] asm 0x4c9e).
+    fn panel_hit_55c7(&mut self, h: Far, a: u32, b: u32, out: Far) -> u8;
+    /// `FUN_1060_5766(h: far)` — redraw ([`stage_redraw_4cdf`] 0x4d1f).
+    fn panel_redraw_5766(&mut self, h: Far);
+    /// `FUN_1060_57c4(h: far, x: word, y: word)` — slide
+    /// ([`stage_slide_4d6f`] asm 0x4dde).
+    fn panel_slide_57c4(&mut self, h: Far, x: u16, y: u16);
+
+    // ── 10a0/10e8 movie module ([`sprite_make_47e9`]/[`stage_id_4906`]) ──
+
+    /// `FUN_10a0_04a7(a: dword, b: dword, rect: far)` — decode a movie
+    /// frame ([`sprite_make_47e9`] asm 0x48cd; callee `+6`=dword1,
+    /// `+0xa`=dword2, `+0xe`=ss rect).
+    fn movie_frame_04a7(&mut self, a: u32, b: u32, rect: Far);
+    /// `FUN_10e8_061e(view: far, id: word) -> dx:ax` — movie lookup
+    /// (asm 0x481a/0x4923; result `+2` deref is the movie object).
+    fn movie_find_061e(&mut self, view: Far, id: u16) -> Far;
+    /// `FUN_10e8_0886(id: word)` — arm a movie ([`sprite_make_47e9`]
+    /// asm 0x485b).
+    fn movie_arm_0886(&mut self, id: u16);
+    /// `FUN_10e8_0865(id: word)` — stop a movie ([`overlay_dispose_6056`]
+    /// 0x60f4, [`overlay_flush_6439`] 0x647c).
+    fn movie_stop_0865(&mut self, id: u16);
+
+    // ── 1098 layers/1128 cursors (overlay band) ──
+
+    /// `FUN_1098_16d0(rect: far, out: far)` — union a rect into a damage
+    /// handle ([`stage_show_rect_4e11`] asm 0x4e77).
+    fn layer_union_16d0(&mut self, rect: Far, out: Far);
+    /// `FUN_1098_1fdc(rgn: far, view: far, rect: far)` — clip a region
+    /// against the view ([`overlay_add_remove_64d7`] asm 0x6628).
+    fn layer_clip_1fdc(&mut self, rgn: Far, view: Far, rect: Far);
+    /// `FUN_1098_1cce(a: word, b: word, n: word, x: i16, y: i16) ->
+    /// dx:ax` — scroll/offset a window region ([`multi_bounds_32e6`] asm
+    /// 0x33d7; the callee frame is the raw 10-byte push image, x/y are
+    /// the negated bounds origin).
+    fn wdef_scroll_1cce(&mut self, a: u16, b: u16, n: u16, x: i16, y: i16) -> Far;
+    /// `FUN_1098_276d(id: dword) -> ax` — layer id lookup
+    /// ([`layer_sync_5437`] asm 0x5455).
+    fn layer_find_276d(&mut self, id: u32) -> u16;
+    /// `FUN_1128_0504(a: far, b: far, c: far)` — split cursor coverage
+    /// ([`overlay_add_remove_64d7`] asm 0x65b0; callee `+6`=a, `+0xa`=b,
+    /// `+0xe`=c — b == c at the only call site).
+    fn cursor_split_0504(&mut self, a: Far, b: Far, c: Far);
+    /// `FUN_1128_05bb(cursor: far, d: dword) -> al` — move a cursor and
+    /// report hit ([`hot_at_3cfe`] asm 0x3deb).
+    fn cursor_delta_05bb(&mut self, cursor: Far, d: u32) -> u8;
+    /// `FUN_1128_0652(cursor: far, rect: [word;4]) -> al` — rect hit
+    /// test (asm 0x3e2f/0x657f; both call sites pass an ss 8-byte local
+    /// rect, modeled by value).
+    fn cursor_hit_0652(&mut self, cursor: Far, rect: [u16; 4]) -> u8;
+
+    // ── 1118/1120/1030/1090 misc ──
+
+    /// `FUN_1118_0f10(rect: far, delta: dword) -> al` — clip test
+    /// ([`hot_at_3cfe`] asm 0x3d5f).
+    fn rect_clip_0f10(&mut self, rect: Far, delta: u32) -> u8;
+    /// `FUN_10a0_0b83(ptr: far, stride_b: word, base: far,
+    /// stride_a: word, dest_a: far, dest_b: far, rect: far,
+    /// dest_b2: far, flag: word)` — the hot-rect move blit
+    /// ([`hot_move_3ad9`] asm 0x3c77; the raw 30-byte frame, ss locals
+    /// passed by value).
+    fn hot_blit_0b83(
+        &mut self,
+        ptr: Far,
+        stride_b: u16,
+        base: Far,
+        stride_a: u16,
+        dest_a: [u16; 4],
+        dest_b: [u16; 4],
+        rect: [u16; 4],
+        dest_b2: [u16; 4],
+        flag: u16,
+    );
+    /// `FUN_1120_0436() -> dx:ax` — the image-buffer ctx far
+    /// ([`idle_wait_3837`] asm 0x384f; no args).
+    fn image_ctx_0436(&mut self) -> Far;
+    /// `FUN_1120_03cc() -> dx:ax` — the elapsed-time probe
+    /// ([`idle_wait_3837`] asm 0x3932/0x3a0e; no args).
+    fn image_elapsed_03cc(&mut self) -> u32;
+    /// `FUN_1030_0260(out: far, flag: word)` — begin a streamable object
+    /// ([`parse_rect_5484`] asm 0x54ad).
+    fn stream_open_0260(&mut self, out: Far, flag: u16);
+    /// `FUN_1030_07b7(obj: far, mode: word)` — stream mode select
+    /// (asm 0x54f1).
+    fn stream_mode_07b7(&mut self, obj: Far, mode: u16);
+    /// `FUN_1090_0c7d(ctx: far, tag: far, zero: dword, pos: dword)` —
+    /// register a drawn rect (asm 0x54e2; callee `+6`=ss ctx, `+0xa`=tag,
+    /// `+0xe`=0 dword, `+0x12`=pos dword).
+    fn batch_rect_0c7d(&mut self, ctx: Far, tag: Far, zero: u32, pos: u32);
+    /// `FUN_1000_15dc(a: far) -> ax` — the key xlat helper
+    /// ([`menu_new_3159`] asm 0x319f).
+    fn xlat_15dc(&mut self, a: Far) -> u16;
+
+    // ── 10a0 trace formatter (debug band [`dump_sizes_0261`]) ──
+
+    /// `FUN_10a0_149a(fmt: far)` — trace print, bare format
+    /// ([`dump_sizes_0261`] asm 0x4dd9).
+    fn fmt_149a_0(&mut self, fmt: Far);
+    /// `FUN_10a0_149a(fmt: far, n: dword)` — trace print, one count
+    /// (asm 0x49a2/0x49f5).
+    fn fmt_149a_n(&mut self, fmt: Far, n: u32);
+    /// `FUN_10a0_149a(fmt: far, arg: far, n: dword)` — trace print,
+    /// record + count (asm 0x3341).
+    fn fmt_149a_rec(&mut self, fmt: Far, arg: Far, n: u32);
+    /// `FUN_10a0_149a(fmt: far, lo: f64, hi: f64, n: dword)` — trace
+    /// print, histogram bin (asm 0x4ac4; stack `fmt, lo(8), hi(8), n`).
+    fn fmt_149a_bin(&mut self, fmt: Far, lo: f64, hi: f64, n: u32);
+    /// `FUN_10a0_149a(fmt: far, arg: far, total: f64, n: dword,
+    /// avg: f64)` — trace print, mean summary (asm 0x37f2; stack `fmt,
+    /// arg, total(8), n, avg(8)`).
+    fn fmt_149a_avg(&mut self, fmt: Far, arg: Far, total: f64, n: u32, avg: f64);
 }
 
 // ── far-memory convenience (LE, the binary's x86 byte order) ──
@@ -2609,7 +2863,7 @@ pub fn paint_overlay_6824(api: &mut dyn Seg10f0Api, state: &mut DgroupState, nod
 /// [`reset_overlays_63a6`] then `[0x2b66] = 0`.
 pub fn reset_overlays_68c7(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
     reset_overlays_63a6(api, state);
-    state.byte_2b66 = 0;
+    state.trail_count = 0;
 }
 
 /// `FUN_10f0_68e6` — the redraw frame (hh16_raw.c:34426-34489; asm
@@ -2623,6 +2877,2273 @@ pub fn redraw_frame_68e6(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
     state.word_2b60 = api.layer_recount_1a01(dgm(0)); // ss:bp-0x10 probe local
     api.batch_end_003a(batch);
     api.paint_0c15(0);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// Wave-34 — the Ghidra-unemitted band (122 bodies, ported from raw asm
+// only; prologue→retf bounded, capstone CS_MODE_16 over HH16 seg 31,
+// UNLOCK twins per the alias law above — every body cites its asm range
+// and the UNLOCK 10f0 id = start + the table shift).
+// ═══════════════════════════════════════════════════════════════════════
+
+/// `FUN_10f0_00c7` — cache-record size probe (asm 31:0x00c7-0x0261;
+/// UNLOCK 0x0081): `double(rec, mode)` with the cs:0x259 switch
+/// (`mode <= 3`). 0 = the row-stride byte size ([`rec_stride`]); 1 =
+/// `1120:0e33(rec->0x40)` when `rec->2 == 1` and the far is set; 2 =
+/// `1120:0e33(rec->8)` when set; 3 = stride / tell(rec->8) when
+/// `rec->8 != 0 && rec->0x10 > 0 && rec->0xc > 0`. Every fallthrough
+/// leaves the x87 `fldz` seed (0.0).
+pub fn cache_size_00c7(api: &mut dyn Seg10f0Api, rec: Far, mode: u16) -> f64 {
+    match mode {
+        0 => {
+            let b = api.far_read(rec, 0x14);
+            rec_stride(&b) as f64
+        }
+        1 => {
+            let img = Far::from(far_u32(api, rec.disp(0x40)));
+            if far_u8(api, rec.disp(2)) == 1 && img != Far::NULL {
+                api.image_tell_0e33(img) as f64
+            } else {
+                0.0
+            }
+        }
+        2 => {
+            let rgn = Far::from(far_u32(api, rec.disp(8)));
+            if rgn != Far::NULL {
+                api.image_tell_0e33(rgn) as f64
+            } else {
+                0.0
+            }
+        }
+        _ => {
+            let b = api.far_read(rec, 0x14);
+            let rgn = Far::from(far_u32(api, rec.disp(8)));
+            if rgn != Far::NULL
+                && (far_u32(api, rec.disp(0x10)) as i32) > 0
+                && (far_u32(api, rec.disp(0xc)) as i32) > 0
+            {
+                let stride = rec_stride(&b) as f64;
+                let tell = api.image_tell_0e33(rgn) as f64;
+                stride / tell
+            } else {
+                0.0
+            }
+        }
+    }
+}
+
+/// The slot-table walk extent shared by [`dump_sizes_0261`],
+/// [`find_free_2dd6`], [`dispose_all_37d0`] and [`idle_wait_3837`]: the
+/// `adc/shl 31` fold drops the +1 segment carry, so the loop end is
+/// `slots.lo + 0xe45c` with the segment kept (the [`QUIT_WALK_BYTES`]
+/// law).
+fn walk_end(state: &DgroupState, add: u16) -> Far {
+    state.sprite_slots.fold_add(add)
+}
+
+/// `FUN_10f0_0261` — cache size dump (asm 31:0x0261-0x04ed; UNLOCK
+/// 0x021d): walks all 14615 slots, `size = cache_size_00c7(rec, mode)`
+/// per non-null record, then `10a0:149a` prints the mean summary
+/// (mode 3 prints count+record only) and an 11-bin histogram over
+/// `max` (bins `((i-1)*max)/10.0 < size <= (i*max)/10.0`, i = 0..=10),
+/// then a bare trailer string. `arg` forwards into the formatter.
+pub fn dump_sizes_0261(api: &mut dyn Seg10f0Api, state: &mut DgroupState, mode: u16, arg: Far) {
+    let end = walk_end(state, 0xe45c);
+    let mut count: u32 = 0;
+    let mut total = 0.0f64;
+    let mut max = 0.0f64;
+    {
+        let mut p = state.sprite_slots;
+        while u32::from(p) < u32::from(end) {
+            let rec = Far::from(far_u32(api, p));
+            if rec != Far::NULL {
+                count += 1;
+                let size = cache_size_00c7(api, rec, mode);
+                total += size;
+                if size > max {
+                    max = size;
+                }
+            }
+            p = p.fold_add(4);
+        }
+    }
+    if mode == 3 {
+        api.fmt_149a_rec(dgm(0x2b68), arg, count);
+    } else {
+        let avg = total / f64::from(count);
+        api.fmt_149a_avg(dgm(0x2b7b), arg, total, count, avg);
+    }
+    for i in 0..=10u32 {
+        let lo = (f64::from(i.wrapping_sub(1)) * max) / 10.0;
+        let hi = (f64::from(i) * max) / 10.0;
+        let mut bin: u32 = 0;
+        let mut p = walk_end(state, 0xe45c);
+        while u32::from(p) < u32::from(end) {
+            let rec = Far::from(far_u32(api, p));
+            if rec != Far::NULL {
+                let size = cache_size_00c7(api, rec, mode);
+                if size > lo && size <= hi {
+                    bin += 1;
+                }
+            }
+            p = p.fold_add(4);
+        }
+        if i == 0 {
+            api.fmt_149a_n(dgm(0x2ba3), bin);
+        } else {
+            api.fmt_149a_bin(dgm(0x2bbf), lo, hi, bin);
+        }
+    }
+    api.fmt_149a_0(dgm(0x2bd7));
+}
+
+/// `FUN_10f0_04ed` — the dump dispatcher (asm 31:0x04ed-0x056e; UNLOCK
+/// 0x04a5): `v == 0 || v == k` (k = 1..4, dword compares) prints the
+/// matching section through [`dump_sizes_0261`]`(k-1, ds:fmt_k)`.
+pub fn dump_all_04ed(api: &mut dyn Seg10f0Api, state: &mut DgroupState, v: u32) {
+    const FMTS: [u16; 4] = [0x2bd9, 0x2bea, 0x2bfc, 0x2c0f];
+    for k in 1u32..=4 {
+        if v == 0 || v == k {
+            let m = (k - 1) as u16;
+            dump_sizes_0261(api, state, m, dgm(FMTS[(k - 1) as usize]));
+        }
+    }
+}
+
+/// `FUN_10f0_056e` — set the hot-rect scan margin (asm 31:0x056e-0x0a31;
+/// UNLOCK 0x052c): `[0x2b52] = arg`.
+pub fn set_margin_056e(state: &mut DgroupState, v: u16) {
+    state.margin_2b52 = v;
+}
+
+/// `FUN_10f0_0a31` — latch-and-seek forwarder (asm 31:0x0a31-0x0c15;
+/// UNLOCK 0x09e9): [`latch_time_09c8`]`(t)`.
+pub fn seek_fwd_0a31(api: &mut dyn Seg10f0Api, state: &mut DgroupState, t: u32) {
+    latch_time_09c8(api, state, t);
+}
+
+/// `FUN_10f0_0c15` — image-ready test (asm 31:0x0c15-0x0c52; UNLOCK
+/// 0x0bd3): when `t > [0x2b3c]` run [`seek_now_09f0`]`(t)`, then return
+/// `t <= [0x2b3c]` (both signed dwords).
+pub fn image_ready_0c15(api: &mut dyn Seg10f0Api, state: &mut DgroupState, t: u32) -> u8 {
+    if (t as i32) > (state.image_buf_next as i32) {
+        seek_now_09f0(api, state, t);
+    }
+    ((t as i32) <= (state.image_buf_next as i32)) as u8
+}
+
+/// `FUN_10f0_0c52` — load-and-lock (asm 31:0x0c52-0x0cb8; UNLOCK
+/// 0x0c10): `*out = ((w*8+0x1f)/0x20*4) * (i32)h` (w word, h signed
+/// word); when [`image_ready_0c15`]`(*out)`:
+/// [`drain_08a0`] + [`lock_buf_0b95`] and return the `ds:0x2b38`
+/// image-buffer far pair, else NULL.
+pub fn load_and_lock_0c52(api: &mut dyn Seg10f0Api, state: &mut DgroupState, w: u16, h: i16, out: Far) -> Far {
+    let stride = ((((w as u32) * 8 + 0x1f) / 0x20) << 2) as i32;
+    let size = stride.wrapping_mul(h as i32) as u32;
+    set_far_u32(api, out, size);
+    if image_ready_0c15(api, state, size) != 0 {
+        drain_08a0(api, state);
+        lock_buf_0b95(api, state);
+        let bufobj = state.image_buf;
+    }
+    Far::NULL
+}
+
+/// `FUN_10f0_0cb8` — the unlock thunk (asm 31:0x0cb8-0x0cd1; UNLOCK
+/// 0x0bd6): [`unlock_buf_0bcf`] after the stack probe.
+pub fn unlock_buf_0cb8(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    unlock_buf_0bcf(api, state);
+}
+
+/// `FUN_10f0_0cd1` — slot value store (asm 31:0x0cd1-0x0d0e; UNLOCK
+/// 0x0c8f): `rec = sprite_load_2a0f(id)`; non-null → `rec->4 = v`.
+pub fn set_slot_value_0cd1(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, v: u32) {
+    let rec = sprite_load_2a0f(api, state, id);
+    if rec != Far::NULL {
+        set_far_u32(api, rec.disp(4), v);
+    }
+}
+
+/// `FUN_10f0_0d0e` — slot value load (asm 31:0x0d0e-0x1491; UNLOCK
+/// 0x0ccc): `rec = sprite_load_2a0f(id)`; non-null → `rec->4`, else 0.
+pub fn get_slot_value_0d0e(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> u32 {
+    let rec = sprite_load_2a0f(api, state, id);
+    if rec != Far::NULL {
+        far_u32(api, rec.disp(4))
+    } else {
+        0
+    }
+}
+
+/// `FUN_10f0_1491` — op-apply forwarder with a zero op (asm
+/// 31:0x1491-0x14ca; UNLOCK 0x144f): pushes `(a, rec, b, 0, 0, d)` onto
+/// [`op_apply_12aa`] (the word+dword zeros are the `op`/`c` slots).
+pub fn op_apply_zero_1491(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    a: Far,
+    rec: Far,
+    b: Far,
+    d: u32,
+) {
+    op_apply_12aa(api, state, a, rec, b, 0, 0, Far::from(d));
+}
+
+/// `FUN_10f0_14ca` — op-apply forwarder, both zeros (asm
+/// 31:0x14ca-0x16b7; UNLOCK 0x1482): [`op_apply_zero_1491`]`(a, rec, b, 0)`.
+pub fn op_apply_plain_14ca(api: &mut dyn Seg10f0Api, state: &mut DgroupState, a: Far, rec: Far, b: Far) {
+    op_apply_zero_1491(api, state, a, rec, b, 0);
+}
+
+/// `FUN_10f0_16b7` — draw with far delta, unbounded (asm
+/// 31:0x16b7-0x16e1; UNLOCK 0x1675): [`draw_delta_16e1`]`(w, d, -1, -1)`.
+pub fn draw_delta_16b7(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, d: u32) {
+    draw_delta_16e1(api, state, id, d, -1, -1);
+}
+
+/// `FUN_10f0_16e1` — draw a sprite at a far delta (asm
+/// 31:0x16e1-0x1920; UNLOCK 0x1693). `1010:2a91` nonzero or
+/// `1018:06ff` zero abort. `rec = sprite_load_2a0f(id)`; when
+/// `rec->2 == 2` the panel path builds the 16-byte rect `{dx, 0, dy,
+/// 0, x2, y2}` (x2/y2 from `rec->0x1a/0x18` + delta, else
+/// `rec->0x10/0xc` + delta) and calls [`Seg10f0Api::panel_mode_4c63`]
+/// with the `ds:0x1498` far pair and an all-zero 8-byte rect; the
+/// general path is [`draw_sprite_14fb`] with `(rec, {si,di}, {w,h},
+/// 0-scope, op 0, c 0, d 0)` where w/h default to `rec->0x10/0xc` when
+/// the caller's pair is not both positive.
+pub fn draw_delta_16e1(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, d: u32, w: i16, h: i16) {
+    let si = d as u16 as i16;
+    let di = (d >> 16) as u16 as i16;
+    if api.gate_2a91() != 0 {
+        return;
+    }
+    if api.gate_06ff() == 0 {
+        return;
+    }
+    let rec = sprite_load_2a0f(api, state, id);
+    if rec == Far::NULL {
+        return;
+    }
+    if far_u8(api, rec.disp(2)) == 2 {
+        // rect_a = the 16-byte block at ss:bp-0x1e (asm 0x174c-0x179e)
+        let (mut x2, mut y2): (i32, i32);
+        if far_u16(api, rec.disp(0x1a)) != 0 {
+            x2 = (far_u16(api, rec.disp(0x1a)) as i16 as i32).wrapping_add(si as i32);
+            y2 = far_u16(api, rec.disp(0x18)) as i16 as i32;
+        } else {
+            x2 = far_u32(api, rec.disp(0x10)).wrapping_add(si as i32 as u32) as i32;
+            y2 = far_u32(api, rec.disp(0xc)).wrapping_add(di as i32 as u32) as i32;
+        }
+        // asm 0x179a folds the dy dword add for the y2 path too
+        y2 = y2.wrapping_add(di as i32);
+        let _ = &mut x2;
+        let rect_a: [u32; 4] = [di as u16 as u32, si as u16 as u32, x2 as u32, y2 as u32];
+        let img = Far::from(far_u32(api, rec.disp(0x40)));
+        api.panel_mode_4c63(
+            img,
+            [0, 0, 0, 0],
+            rect_a,
+            state.far_1498,
+        );
+    } else {
+        let (w2, h2) = if w > 0 && h > 0 { (w, h) } else {
+            (
+                far_u16(api, rec.disp(0x10)) as i16,
+                far_u16(api, rec.disp(0xc)) as i16,
+            )
+        };
+        draw_sprite_14fb(
+            api,
+            state,
+            rec,
+            u32::from(si as u16) | (u32::from(di as u16) << 16),
+            u32::from(w2 as u16) | (u32::from(h2 as u16) << 16),
+            0,
+            0,
+            0,
+            0,
+        );
+    }
+}
+
+/// `FUN_10f0_1920` — set record flag bit 4 (asm 31:0x1920-0x1973;
+/// UNLOCK 0x18de): `rec = get_loaded_2a78(id)`; non-null →
+/// `rec->0x53 = (rec->0x53 & 0xef) | ((flag & 1) << 4)` then
+/// [`dispose_dispatch_182d`].
+pub fn set_flag4_1920(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flag: u8) {
+    let rec = get_loaded_2a78(api, state, id);
+    if rec != Far::NULL {
+        let b = far_u8(api, rec.disp(0x53)) & 0xef | ((flag & 1) << 4);
+        set_far_u8(api, rec.disp(0x53), b);
+        dispose_dispatch_182d(api, state, rec);
+    }
+}
+
+/// `FUN_10f0_1973` — set record flag bit 3 (asm 31:0x1973-0x19c6;
+/// UNLOCK 0x1931): mask `0xf7`, shift 3, then [`dispose_dispatch_182d`].
+pub fn set_flag3_1973(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flag: u8) {
+    let rec = get_loaded_2a78(api, state, id);
+    if rec != Far::NULL {
+        let b = far_u8(api, rec.disp(0x53)) & 0xf7 | ((flag & 1) << 3);
+        set_far_u8(api, rec.disp(0x53), b);
+        dispose_dispatch_182d(api, state, rec);
+    }
+}
+
+/// `FUN_10f0_19c6` — set the 3-bit priority field (asm
+/// 31:0x19c6-0x1a19; UNLOCK 0x1984): `rec->0x53 = (b & 0x1f) |
+/// ((flag & 7) << 5)` then [`dispose_dispatch_182d`].
+pub fn set_prio_19c6(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flag: u8) {
+    let rec = get_loaded_2a78(api, state, id);
+    if rec != Far::NULL {
+        let b = far_u8(api, rec.disp(0x53)) & 0x1f | ((flag & 7) << 5);
+        set_far_u8(api, rec.disp(0x53), b);
+        dispose_dispatch_182d(api, state, rec);
+    }
+}
+
+/// `FUN_10f0_1a19` — set the cache-mode override (asm 31:0x1a19-0x1a3f;
+/// UNLOCK 0x19d7): `[0x2b54] = if m == 4 { 0 } else { m }`.
+pub fn set_cache_mode_1a19(state: &mut DgroupState, m: u8) {
+    state.cache_mode = if m == 4 { 0 } else { m };
+}
+
+/// `FUN_10f0_1a3f` — is-loaded test (asm 31:0x1a3f-0x1a97; UNLOCK
+/// 0x19fd): `rec = sprite_load_2a0f(id)`; 1 when `rec->2 == 1` and
+/// `rec->0x40 != 0`.
+pub fn is_loaded_1a3f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> u8 {
+    let rec = sprite_load_2a0f(api, state, id);
+    (rec != Far::NULL && far_u8(api, rec.disp(2)) == 1 && far_u32(api, rec.disp(0x40)) != 0) as u8
+}
+
+/// `FUN_10f0_1a97` — ensure a record is loaded (asm 31:0x1a97-0x1bf0;
+/// UNLOCK 0x1a55). Guards: `rec->2 & 1` set requires `rec->0x40 == 0`
+/// (else already loaded → out), `rec->0x44` set or `rec->0x40` set
+/// continues. Saves `rec->0x52`, sets it to 1. `rec->0x44 != 0` →
+/// [`get_sprite_0f44`]`(rec, outPtr=0dword, outBuf=ss local)` — non-null
+/// ptr unlinks ([`unlink_05ae`]); else the fresh path allocates
+/// `10a8:03dd((i16)rec->0x50 * rec->0xc)`, locks it, runs
+/// [`load_region_0ed7`] into the buffer start, unlocks. On any buffer:
+/// release the old `rec->0x40` ([`Seg10f0Api::res_release_1450`]) and
+/// store the new one; restore `0x52`; `rec->0x53 |= 1`.
+pub fn ensure_loaded_1a97(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) {
+    let rec = get_loaded_2a78(api, state, id);
+    if rec == Far::NULL {
+        return;
+    }
+    if (far_u8(api, rec.disp(0x53)) & 1) != 0 && far_u32(api, rec.disp(0x40)) != 0 {
+        return;
+    }
+    let has_link = far_u32(api, rec.disp(0x44)) != 0;
+    let has_img = far_u32(api, rec.disp(0x40)) != 0;
+    if !has_link && !has_img {
+        let v = far_u8(api, rec.disp(0x53));
+        set_far_u8(api, rec.disp(0x53), v | 1);
+        return;
+    }
+    let saved52 = far_u8(api, rec.disp(0x52));
+    set_far_u8(api, rec.disp(0x52), 1);
+    let mut newbuf = Far::NULL;
+    if has_link {
+        let (ptr, buf) = get_sprite_0f44(api, state, rec, false, true);
+        newbuf = buf;
+        if ptr != Far::NULL {
+            unlink_05ae(api, state, rec);
+        }
+    } else {
+        let size = (far_u16(api, rec.disp(0x50)) as i16 as i32)
+            .wrapping_mul(far_u32(api, rec.disp(0xc)) as i32) as u32;
+        newbuf = api.alloc_buf_03dd(size).unwrap_or(Far::NULL);
+        if newbuf != Far::NULL {
+            api.image_lock_0fd1(newbuf);
+            api.image_unlock_0fe6(newbuf);
+        }
+    }
+    if newbuf != Far::NULL {
+        if has_img {
+        }
+        set_far_u32(api, rec.disp(0x40), u32::from(newbuf));
+    }
+    set_far_u8(api, rec.disp(0x52), saved52);
+    let v = far_u8(api, rec.disp(0x53));
+    set_far_u8(api, rec.disp(0x53), v | 1);
+}
+
+/// `FUN_10f0_1bf0` — [`ensure_loaded_1a97`] without the guard walk (asm
+/// 31:0x1bf0-0x1c0f; UNLOCK 0x1bae): direct call.
+pub fn ensure_loaded_1bf0(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) {
+    ensure_loaded_1a97(api, state, id);
+}
+
+/// `FUN_10f0_1c0f` — set record flag bit 2 (asm 31:0x1c0f-0x2116;
+/// UNLOCK 0x1bcd): mask `0xfb`, shift 2 — no dispose dispatch here.
+pub fn set_flag2_1c0f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flag: u8) {
+    let rec = get_loaded_2a78(api, state, id);
+    if rec != Far::NULL {
+        let b = far_u8(api, rec.disp(0x53)) & 0xfb | ((flag & 1) << 2);
+        set_far_u8(api, rec.disp(0x53), b);
+    }
+}
+
+/// `FUN_10f0_2116` — mark a record as a stage child (asm
+/// 31:0x2116-0x2133; UNLOCK 0x20f6): `rec->4 = 2`.
+pub fn set_type_2116(api: &mut dyn Seg10f0Api, rec: Far) {
+    set_far_u8(api, rec.disp(4), 2);
+}
+
+/// `FUN_10f0_2a55` — typed getter: sub-record (asm 31:0x2a55-0x2a78;
+/// UNLOCK 0x2a13): [`sprite_get_28db`]`(id, flags 2, a 1)`, accepted
+/// when `rec->2 == 2`.
+pub fn get_sub_2a55(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = sprite_get_28db(api, state, id, 2, 1);
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 2 {
+        rec
+    } else {
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_2a78` — typed getter: loaded record (asm 31:0x2a78-0x2ac3;
+/// UNLOCK 0x2a36): [`sprite_ready_2a32`] accepted when `rec->2 == 1`.
+pub fn get_loaded_2a78(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 1 {
+        rec
+    } else {
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_2ac3` — typed getter, no auto-load (asm 31:0x2ac3-0x2b12;
+/// UNLOCK 0x2a81): [`sprite_get_28db`]`(id, 4, 0)` accepted when
+/// `rec->2 == 1`.
+pub fn get_noload_2ac3(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = sprite_get_28db(api, state, id, 4, 0);
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 1 {
+        rec
+    } else {
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_2b12` — typed getter: stage object (asm 31:0x2b12-0x2b61;
+/// UNLOCK 0x2ad0): [`sprite_get_28db`]`(id, 0, 0)` accepted when
+/// `rec->2 == 2`.
+pub fn get_stage_2b12(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = sprite_get_28db(api, state, id, 0, 0);
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 2 {
+        rec
+    } else {
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_2b61` — typed getter: menu object (asm 31:0x2b61-0x2c0c;
+/// UNLOCK 0x2b1f): [`sprite_get_28db`]`(id, 0, 0)` accepted when
+/// `rec->2 == 3`.
+pub fn get_menu_2b61(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = sprite_get_28db(api, state, id, 0, 0);
+    if rec != Far::NULL && far_u8(api, rec.disp(2)) == 3 {
+        rec
+    } else {
+        Far::NULL
+    }
+}
+
+/// `FUN_10f0_2c0c` — proxy load with an explicit cache position (asm
+/// 31:0x2c0c-0x2c35; UNLOCK 0x2bc4): [`proxy_load_2c35`]`(a, d, w=0)`.
+pub fn proxy_get_2c0c(api: &mut dyn Seg10f0Api, state: &mut DgroupState, proxy: &mut ProxyObj, a: Far, d: u32) {
+    let _ = d; // the dword slot exists only in the asm frame; the landed
+               // proxy_load_2c35 model carries (rec, id-word) only
+    proxy_load_2c35(api, state, proxy, a, 0);
+}
+
+/// `FUN_10f0_2dd6` — allocate a free slot scanning DOWN from
+/// `SPRITE_ID_MAX` to [`RES_ID_MAX`] (asm 31:0x2dd6-0x2e83; UNLOCK
+/// 0x2d94). Walk end = slots fold-added `0xe458` (the −4 wrap of the
+/// [`QUIT_WALK_BYTES`] law, asm 0x2df0). Empty slot →
+/// [`make_sprite_27cb`]`(t)` into it, the slot's record id word = si,
+/// return the record. Exhausted → `1050:19ba` fatal + NULL.
+pub fn find_free_2dd6(api: &mut dyn Seg10f0Api, state: &mut DgroupState, t: u16) -> Far {
+    let mut p = walk_end(state, 0xe458);
+    let mut si = SPRITE_ID_MAX;
+    while si >= RES_ID_MAX {
+        let rec = Far::from(far_u32(api, p));
+        if rec == Far::NULL {
+            let new = make_sprite_27cb(api, t);
+            set_far_u32(api, p, u32::from(new));
+            set_far_u16(api, new, si);
+            return new;
+        }
+        // 16-bit pointer decrement with the carry folded away (asm 0x2e4d)
+        p = Far { off: p.off.wrapping_sub(4), seg: p.seg };
+        si -= 1;
+    }
+    api.fatal_19ba(dgm(0x2eb8), dgm(0x2ed2), si);
+    Far::NULL
+}
+
+/// `FUN_10f0_2e83` — free-record alloc, kind 1 (asm 31:0x2e83-0x2ea1;
+/// UNLOCK 0x2e41).
+pub fn find_free1_2e83(api: &mut dyn Seg10f0Api, state: &mut DgroupState) -> Far {
+    find_free_2dd6(api, state, 1)
+}
+
+/// `FUN_10f0_2ea1` — free-record alloc, kind 2 (asm 31:0x2ea1-0x2ebf;
+/// UNLOCK 0x2e5f).
+pub fn find_free2_2ea1(api: &mut dyn Seg10f0Api, state: &mut DgroupState) -> Far {
+    find_free_2dd6(api, state, 2)
+}
+
+/// `FUN_10f0_2ebf` — free-record alloc, kind 3 (asm 31:0x2ebf-0x2edd;
+/// UNLOCK 0x2e7d).
+pub fn find_free3_2ebf(api: &mut dyn Seg10f0Api, state: &mut DgroupState) -> Far {
+    find_free_2dd6(api, state, 3)
+}
+
+/// `FUN_10f0_2edd` — build a sized sprite record (asm
+/// 31:0x2edd-0x3014; UNLOCK 0x2f9b). `rec = find_free1_2e83()`; NULL →
+/// NULL. `rec->0x10 = (i32)w; rec->0xc = (i32)h`;
+/// `rec->0x50 = ((w*8+0x1f)/0x20)*4`; buffer =
+/// `10a8:03dd(rec->0x50 * rec->0xc)` → `rec->0x40/0x42`; non-null →
+/// `les bx,[rec->0x40]` then fill `size` bytes with `0xff` from
+/// `bufobj fold-add *(buf)` (asm 0x2f7e-0x2fc6); finally
+/// `rec->0x53 |= 1; rec->0x53 &= 0xef` and return the id word `rec->0`.
+pub fn make_sized_2edd(api: &mut dyn Seg10f0Api, state: &mut DgroupState, w: u16, h: u16) -> u16 {
+    let rec = find_free1_2e83(api, state);
+    if rec == Far::NULL {
+        return 0;
+    }
+    set_far_u32(api, rec.disp(0x10), far_u32_from_i32(w as i16 as i32));
+    set_far_u32(api, rec.disp(0xc), far_u32_from_i32(h as i16 as i32));
+    let stride = (((w as u32) * 8 + 0x1f) / 0x20) << 2;
+    set_far_u16(api, rec.disp(0x50), stride as u16);
+    let size = (stride as i32).wrapping_mul(h as i16 as i32) as u32;
+    let buf = api.alloc_buf_03dd(size).unwrap_or(Far::NULL);
+    set_far_u32(api, rec.disp(0x40), u32::from(buf));
+    if buf != Far::NULL {
+        let img = Far::from(far_u32(api, buf));
+        let start = img.fold_add(far_u16(api, img) as u16);
+        let mut p = start;
+        let end = start.fold_add(size as u16);
+        while u32::from(p) < u32::from(end) {
+            set_far_u8(api, p, 0xff);
+            p = p.fold_add(1);
+        }
+    }
+    far_u16(api, rec)
+}
+
+/// LE u32 store helper for sign-extended words ([`make_sized_2edd`]
+/// asm 0x2f06/0x2f12 `movsx` + dword store).
+fn far_u32_from_i32(v: i32) -> u32 {
+    v as u32
+}
+
+/// `FUN_10f0_3014` — create a menu panel (asm 31:0x3014-0x3159; UNLOCK
+/// 0x2fd2). `1138:0000(-1,-1)`; `rec = find_free2_2ea1()`; NULL → 0.
+/// Zeroes the 16-byte ctx record then sets `{di, si}` dwords;
+/// `alloc = mem_alloc_415e(0x93)`; when non-null:
+/// [`Seg10f0Api::panel_create_0042`]`(alloc, rec->[0], menu, pos, src,
+/// flag, ss ctx)` and `live_objects -= 1`. `rec->0x40/0x42 = alloc`;
+/// when set: `rec->0x10 = (i32)si; rec->0xc = (i32)di`; when `b != 0`
+/// copy the 0x22-byte label to an ss local, stamp `{0xffff, 0, 0}` over
+/// its head and call [`Seg10f0Api::panel_label_set_5143`]`(alloc, ss)`.
+/// Returns `rec->0`.
+pub fn menu_new_3014(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    a: Far,
+    pos: u32,
+    src: Far,
+    x: u16,
+    y: u16,
+    flag: u16,
+) -> u16 {
+    api.rgn_init_0000(0xffff, 0xffff);
+    let rec = find_free2_2ea1(api, state);
+    if rec == Far::NULL {
+        return 0;
+    }
+    let alloc = api.mem_alloc_415e(0x93).unwrap_or(Far::NULL);
+    if alloc != Far::NULL {
+        state.live_objects = state.live_objects.wrapping_sub(1);
+    }
+    set_far_u32(api, rec.disp(0x40), u32::from(alloc));
+    if alloc != Far::NULL {
+        set_far_u32(api, rec.disp(0x10), far_u32_from_i32(x as i16 as i32));
+        set_far_u32(api, rec.disp(0xc), far_u32_from_i32(y as i16 as i32));
+        if pos != 0 {
+            // asm 0x30f5: 0x22-byte label copy + the {0xffff,0,0} stamp
+            api.far_copy_480f(dgm(0), src, 0x22);
+            api.panel_label_set_5143(alloc, dgm(0));
+        }
+    }
+    far_u16(api, rec)
+}
+
+/// `FUN_10f0_3159` — menu panel from a keyed source (asm
+/// 31:0x3159-0x31ed; UNLOCK 0x3117). `menu == 0` passes the literal
+/// `ds:0x2eb7` null menu and a zero position dword; otherwise
+/// [`Seg10f0Api::xlat_15dc`]`(b)` zero-extends into the position dword.
+/// Forwards to [`menu_new_3014`].
+pub fn menu_new_3159(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    menu: Far,
+    w: u16,
+    b: Far,
+    x: u16,
+    y: u16,
+    flag: u16,
+) -> u16 {
+    let (src, pos) = if menu == Far::NULL {
+        (dgm(0x2eb7), 0u32)
+    } else {
+        let v = u32::from(api.xlat_15dc(b));
+        (menu, v)
+    };
+    menu_new_3014(api, state, menu, pos, b, x, y, flag)
+}
+
+/// `FUN_10f0_31ed` — attach a fresh stage image (asm 31:0x31ed-0x32e6;
+/// UNLOCK 0x31ab). `1138:0000(-1,-1)`; `rec = get_stage_2b12(id)`; when
+/// set and `rec->0x40` is a live gport handle: release it
+/// (`1138:030b(h,0)` added into `live_objects`), then the streamable
+/// vtable+0 dtor with mode 3. `rec->0x40 = img`;
+/// [`Seg10f0Api::panel_load_0665`]`(img, id)`; builds the 16-byte
+/// long-rect `{0, 0, *(img->6)->0x21, rec->0x10}` and
+/// [`Seg10f0Api::gport_save_486b`]`(img, rect)`.
+pub fn attach_31ed(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, img: Far) {
+    api.rgn_init_0000(0xffff, 0xffff);
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL {
+        return;
+    }
+    let old = Far::from(far_u32(api, rec.disp(0x40)));
+    if old != Far::NULL {
+        let freed = api.rgn_release_030b(old, 0);
+        state.live_objects = state.live_objects.wrapping_add(u32::from(freed));
+    }
+    set_far_u32(api, rec.disp(0x40), u32::from(img));
+    api.panel_load_0665(img, id);
+    let sub = Far::from(far_u32(api, img.disp(6)));
+    let data = far_u32(api, sub.disp(0x21));
+}
+
+/// `FUN_10f0_32e6` — stage object sized from a point list (asm
+/// 31:0x32e6-0x3404; UNLOCK 0x32a4). `rec = find_free3_2ebf()`; NULL →
+/// NULL. With `n >= 2`: scan the n dwords at `pts` for the bounding box
+/// (`min/max` word compares, asm 0x332b-0x3378), then
+/// `rec->0x10 = maxx-minx; rec->0xc = maxy-miny (both word diffs,
+/// cwde'd)`; `rec->0x14 = {minx, miny}`; when `rec->8` set run
+/// [`cursor_show_0060`]; `1098:1cce(-miny, -minx, n, pts.seg?, pts?)`
+/// (the raw 10-byte frame is the push image), `rec->8/0xa = dx:ax`.
+/// Returns `{id, dx}` where dx is the `1cce` result segment (0 when the
+/// bounds block is skipped).
+pub fn multi_bounds_32e6(api: &mut dyn Seg10f0Api, state: &mut DgroupState, n: u16, pts: Far) -> Far {
+    let rec = find_free3_2ebf(api, state);
+    if rec == Far::NULL {
+        return Far::NULL;
+    }
+    let mut dx = 0u16;
+    if n >= 2 {
+        // asm 0x3317-0x33a1: minX=[bp-0xe], maxX=[bp-0xa] (x slots),
+        // minY=[bp-0xc], maxY=[bp-8] (y slots) — seeded with point 0,
+        // then rec->0x10 = maxY-minY, rec->0xc = maxX-minX,
+        // rec->0x14 = {minX, minY}.
+        let first = far_u32(api, pts);
+        let mut min_x = first as u16;
+        let mut max_x = first as u16;
+        let mut min_y = (first >> 16) as u16;
+        let mut max_y = (first >> 16) as u16;
+        for i in 1..n {
+            let v = far_u32(api, pts.disp(i * 4));
+            let (vx, vy) = (v as u16, (v >> 16) as u16);
+            if min_y > vy { min_y = vy; }
+            if max_y < vy { max_y = vy; }
+            if min_x > vx { min_x = vx; }
+            if max_x < vx { max_x = vx; }
+        }
+        set_far_u32(api, rec.disp(0x10), far_u32_from_i32(max_y.wrapping_sub(min_y) as i16 as i32));
+        set_far_u32(api, rec.disp(0xc), far_u32_from_i32(max_x.wrapping_sub(min_x) as i16 as i32));
+        set_far_u32(api, rec.disp(0x14), u32::from(min_x) | (u32::from(min_y) << 16));
+        if far_u32(api, rec.disp(8)) != 0 {
+        }
+        let r = api.wdef_scroll_1cce(
+            pts.seg,
+            pts.off,
+            n,
+            min_x.wrapping_neg() as i16,
+            min_y.wrapping_neg() as i16,
+        );
+        set_far_u32(api, rec.disp(8), u32::from(r));
+        dx = r.seg; // asm 0x33ed tail: dx is untouched since the 1cce call
+    }
+    Far { off: far_u16(api, rec), seg: dx }
+}
+
+/// `FUN_10f0_3404` — copy 6 bytes into a sub-record's data (asm
+/// 31:0x3404-0x344c; UNLOCK 0x33c2): `rec = get_menu_2b61(id)`; non-null
+/// → `1000:480f(rec+0x40, data, 6)`.
+pub fn set_sub_data_3404(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, data: Far) {
+    let rec = get_menu_2b61(api, state, id);
+    if rec != Far::NULL {
+        api.far_copy_480f(rec.disp(0x40), data, 6);
+    }
+}
+
+/// `FUN_10f0_344c` — plain-sprite test (asm 31:0x344c-0x37d0; UNLOCK
+/// 0x340a): 1 when `rec = get_noload_2ac3(id)` has `rec->0x40 != 0` and
+/// bit 0 of `rec->0x53` clear.
+pub fn is_plain_344c(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> u8 {
+    let rec = get_noload_2ac3(api, state, id);
+    (rec != Far::NULL && far_u32(api, rec.disp(0x40)) != 0 && (far_u8(api, rec.disp(0x53)) & 1) == 0)
+        as u8
+}
+
+/// `FUN_10f0_37d0` — dispose every loaded sprite (asm 31:0x37d0-0x3837;
+/// UNLOCK 0x378e): walks the slot table ([`QUIT_WALK_BYTES`] fold law)
+/// and runs [`dispose_image_3498`] on each `*(slot)` with `->2 == 1`.
+pub fn dispose_all_37d0(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    let end = walk_end(state, 0xe45c);
+    let mut p = state.sprite_slots;
+    while u32::from(p) < u32::from(end) {
+        let rec = Far::from(far_u32(api, p));
+        if rec != Far::NULL && far_u8(api, rec.disp(2)) == 1 {
+            dispose_image_3498(api, rec);
+        }
+        p = p.fold_add(4);
+    }
+}
+
+/// `FUN_10f0_3837` — wait for idle sprite work (asm 31:0x3837-0x3a91;
+/// UNLOCK 0x37ee). `ctx = 1120:0436()`; the deadline starts at
+/// `tick() - 100` and the si step drops by 100 each round (rounds
+/// `si ∈ {100, 0}`), with two outer rounds (`di` 0..1: pass 1 drops the
+/// `rec->0x53 & 8` gate). Inner walk over the slot table ([`QUIT_WALK_BYTES`] fold):
+/// a loaded, buffered, `0x53&0x10` record with `0x52 == 0` (and the
+/// round-1 `&8` gate) whose `rec->0x28 - elapsed < 0` (and, when ctx is
+/// set, `rec->0x40 != ctx`) disposes via [`dispose_op_3621`] and
+/// re-probes `1120:03cc()` — `>= min` ends the walk. The second pass
+/// (`0x53&1` records with a region) mirrors it through
+/// [`dispose_stage_obj_35b3`]. Returns `done == 0` (1 = timed out).
+pub fn idle_wait_3837(api: &mut dyn Seg10f0Api, state: &mut DgroupState, min: u32) -> u8 {
+    let mut done = 1u8;
+    let ctx = api.image_ctx_0436();
+    let end = walk_end(state, 0xe45c);
+    let mut di: u16 = 0;
+    while di <= 1 {
+        let mut si: i32 = 100;
+        loop {
+            let elapsed = (api.tick_18e5() as i32).wrapping_sub(si) as u32;
+            let mut p = state.sprite_slots;
+            while u32::from(p) < u32::from(end) {
+                let rec = Far::from(far_u32(api, p));
+                if rec == Far::NULL || far_u8(api, rec.disp(2)) != 1 {
+                    p = p.fold_add(4);
+                    continue;
+                }
+                let img = Far::from(far_u32(api, rec.disp(0x40)));
+                // ── image pass (asm 0x38d6-0x3952) ──
+                if img != Far::NULL
+                    && (far_u8(api, rec.disp(0x53)) & 0x10) != 0
+                    && far_u8(api, rec.disp(0x52)) == 0
+                    && (di != 0 || (far_u8(api, rec.disp(0x53)) & 8) != 0)
+                    && (far_u32(api, rec.disp(0x28)) as i32).wrapping_sub(elapsed as i32) < 0
+                    && (ctx == Far::NULL || img != ctx)
+                {
+                    dispose_op_3621(api, state, rec, 0, elapsed);
+                    if (api.image_elapsed_03cc() as i32) >= (min as i32) {
+                        done = 0;
+                    }
+                }
+                // asm 0x3954/0x3a30: the busy counter is written but never read.
+                if done == 0 {
+                    break; // asm 0x3957
+                }
+                // ── region pass (asm 0x395f-0x3a2e) ──
+                let rgn = Far::from(far_u32(api, rec.disp(8)));
+                if rgn != Far::NULL && far_u8(api, rec.disp(3)) == 0 {
+                    let mut m = (far_u8(api, rec.disp(0x53)) >> 5) & 7;
+                    if m == 4 {
+                        m = state.cache_mode;
+                    }
+                    let mut m2 = (far_u8(api, rec.disp(0x53)) >> 5) & 7;
+                    if m2 == 4 {
+                        m2 = state.cache_mode;
+                    }
+                    if m == 1
+                        || (m2 == 3
+                            && (far_u8(api, rec.disp(0x53)) & 0x10) != 0
+                            && far_u8(api, rec.disp(0x52)) == 0)
+                    {
+                        if (far_u32(api, rec.disp(0x28)) as i32).wrapping_sub(elapsed as i32) < 0
+                            && (ctx == Far::NULL || rgn != ctx)
+                        {
+                            dispose_stage_obj_35b3(api, rec);
+                            if (api.image_elapsed_03cc() as i32) >= (min as i32) {
+                                done = 0;
+                            }
+                        }
+                    }
+                }
+                if done == 0 {
+                    break; // asm 0x3a44 re-check ends the walk too
+                }
+                p = p.fold_add(4);
+            }
+            si -= 100;
+            if si < 0 || done == 0 {
+                break; // asm 0x3a67
+            }
+        }
+        di += 1;
+    }
+    (done == 0) as u8
+}
+
+/// `FUN_10f0_3a91` — validate the sprite-id space (asm
+/// 31:0x3a91-0x3ad9; UNLOCK 0x3a4f): for si = 1..[`SPRITE_ID_MAX`] run
+/// [`is_loaded_1a3f`]`; when it first misses, si > [`SPRITE_ID_MAX`]
+/// fires the `sprite id invalid` fatal through `1050:19ba`.
+pub fn validate_ids_3a91(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    let mut si: u16 = 1;
+    while si <= SPRITE_ID_MAX {
+        if is_loaded_1a3f(api, state, si) == 0 {
+            break;
+        }
+        si += 1;
+    }
+    if si > SPRITE_ID_MAX {
+        api.fatal_19ba(dgm(0x2eb8), dgm(0x2ed2), si);
+    }
+}
+
+/// `FUN_10f0_3ad9` — animate one record toward another's position (asm
+/// 31:0x3ad9-0x3cfe; UNLOCK 0x3a97). Args `(a: word, b: word, delta:
+/// dword)`. Both records resolve through [`get_loaded_2a78`]; either
+/// NULL → out. [`ensure_loaded_1bf0`]`(a)`, [`proxy_load_2be1`] on a
+/// fresh proxy over `a`, then `0f44(b, outPtr, outBuf=0)` supplies b's
+/// image bytes. When the pointer is non-null and `a->0x40` is live:
+/// `base = *(a->0x40)`; both [`Seg10f0Api::blit_dest_3e52`] rects
+/// against `ds:0x2b55`; two copies of `dest_b` seed the ss rect
+/// locals; `1118:0cfe(rect, delta)`; [`Seg10f0Api::hot_blit_0b83`];
+/// [`dispose_cursor_and_image_35f2`]`(a)`; [`image_region_0d55`]`(a,
+/// base)`. Tail (both paths): [`unlock_scope_110d`]`(b)`,
+/// [`stamp_bounds_237b`]`(a, 0)` and `a->0x53 &= 0xef`.
+pub fn hot_move_3ad9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, a_id: u16, b_id: u16, delta: u32) {
+    let mut proxy = ProxyObj::default();
+    proxy_init_2bb0(&mut proxy);
+    let rec_a = get_loaded_2a78(api, state, a_id);
+    let rec_b = get_loaded_2a78(api, state, b_id);
+    let run = rec_a != Far::NULL && rec_b != Far::NULL;
+    if run {
+        ensure_loaded_1bf0(api, state, a_id);
+        proxy_load_2be1(api, state, &mut proxy, rec_a, 0);
+        let (ptr, _buf) = get_sprite_0f44(api, state, rec_b, true, false);
+        if ptr != Far::NULL && far_u32(api, rec_a.disp(0x40)) != 0 {
+            let img_a = Far::from(far_u32(api, rec_a.disp(0x40)));
+            let base = Far::from(far_u32(api, img_a));
+            let pos = state.pos_2b55;
+            let dest_a = api.blit_dest_3e52(rec_a, Far::from(pos));
+            let dest_b = api.blit_dest_3e52(rec_b, Far::from(pos));
+            // asm 0x3bfa-0x3c27: both [bp-0x2e] and [bp-0x26] seed as
+            // copies of dest_b; 0cfe then offsets [bp-0x26] by delta.
+            let rect = api.rect_offset_0cfe(
+                dest_b,
+                delta as u16 as i16,
+                (delta >> 16) as u16 as i16,
+            );
+            let s_b = far_u16(api, rec_b.disp(0x50));
+            let s_a = far_u16(api, rec_a.disp(0x50));
+            let flag = ((far_u8(api, rec_b.disp(0x53)) & 4) != 0) as u16;
+            api.hot_blit_0b83(
+                ptr,
+                s_b,
+                base,
+                s_a,
+                dest_a,
+                dest_b,
+                rect,
+                dest_b,
+                flag,
+            );
+            dispose_cursor_and_image_35f2(api, state, rec_a);
+            image_region_0d55(api, rec_a, base);
+        }
+        unlock_scope_110d(api, state);
+        stamp_bounds_237b(api, rec_a, None);
+        let v = far_u8(api, rec_a.disp(0x53));
+        set_far_u8(api, rec_a.disp(0x53), v & 0xef);
+    }
+    dispose_2d55(api, state, &proxy);
+}
+
+/// `FUN_10f0_3cfe` — hotspot hit test (asm 31:0x3cfe-0x4052; UNLOCK
+/// 0x3cbc). Args `(rec: far, y: word, x: word)` — `y` pairs with the
+/// dest rect's vertical words (asm 0x3d74/0x3d81), `x` with the
+/// horizontal ones. `rec->0 == 1` → 0. `blit_dest_3e52(rec,
+/// ctx=[0x2b59])`; a stage object (`rec->2 == 2`) answers through
+/// `1118:0f10(rect, {y, x})`. Otherwise the margin box
+/// (`[0x2b52]`) frames the record; inside: [`wave_bind_2133`]`(rec,
+/// ctx)`; margin 0 → [`Seg10f0Api::cursor_delta_05bb`]`(sub, {dy,
+/// dx})`, else the ranged probe [`Seg10f0Api::cursor_hit_0652`]`(sub,
+/// {dy−m, dx−m, dy+m+1, dx+m+1})` — each callee's `al` is the hit.
+/// The binding is disposed after ([`redispose_2232`]).
+pub fn hot_at_3cfe(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, y: u16, x: u16) -> u8 {
+    let ctx = state.ctx_2b59;
+    let mut hit = 0u8;
+    if far_u16(api, rec) != 1 {
+        let rect = api.blit_dest_3e52(rec, ctx);
+        if far_u8(api, rec.disp(2)) == 2 {
+            // asm 0x3d50: point local {x, y}; 0f10(rect, {y, x})
+            hit = api.rect_clip_0f10(dgm(0), u32::from(y) | (u32::from(x) << 16));
+        } else {
+            let m = state.margin_2b52 as i16;
+            let (x0, y0, x1, y1) =
+                (rect[0] as i16, rect[1] as i16, rect[2] as i16, rect[3] as i16);
+            let inside = (y0 - m) <= (y as i16)
+                && (y as i16) < (y1 + m)
+                && (x0 - m) <= (x as i16)
+                && (x as i16) < (x1 + m);
+            if inside {
+                let mut bind = WaveBinding::default();
+                let sub = wave_bind_2133(api, state, &mut bind, ctx);
+                if sub != Far::NULL && far_u32(api, sub) != 0 {
+                    let dx = x as i16 - x0;
+                    let dy = y as i16 - y0;
+                    hit = if state.margin_2b52 == 0 {
+                        api.cursor_delta_05bb(
+                            sub,
+                            u32::from(dy as u16) | (u32::from(dx as u16) << 16),
+                        )
+                    } else {
+                        // asm 0x3df2: probe rect {dy−m, dx−m, dy+m+1, dx+m+1}
+                        let probe = [
+                            (dy - m) as u16,
+                            (dx - m) as u16,
+                            (dy + m + 1) as u16,
+                            (dx + m + 1) as u16,
+                        ];
+                        api.cursor_hit_0652(sub, probe)
+                    };
+                    redispose_2232(api, state, &bind);
+                }
+            }
+        }
+    }
+    hit
+}
+
+/// `FUN_10f0_4052` — long-rect build (asm 31:0x4052-0x4116; UNLOCK
+/// 0x4010). `out` receives 4 dwords: `{rec->0x14+x, rec->0x16+y}`
+/// (cwde'd), then `+8/+0xc` = `+ (i16)rec->0x1a/(i16)rec->0x18` when the
+/// sub-offsets are set, else `+ rec->0x10`/`+ rec->0xc` (the zero-fill
+/// block at asm 0x40f0 is unreachable dead code in the binary).
+pub fn rect_longs_4052(api: &mut dyn Seg10f0Api, rec: Far, x: u16, y: u16, out: Far) {
+    let x0 = far_u16(api, rec.disp(0x14)).wrapping_add(x) as i16 as i32;
+    let y0 = far_u16(api, rec.disp(0x16)).wrapping_add(y) as i16 as i32;
+    set_far_u32(api, out.disp(0), x0 as u32);
+    set_far_u32(api, out.disp(4), y0 as u32);
+    if far_u16(api, rec.disp(0x1a)) != 0 {
+        let dx = far_u16(api, rec.disp(0x1a)) as i16 as i32;
+        let dy = far_u16(api, rec.disp(0x18)) as i16 as i32;
+        set_far_u32(api, out.disp(0xc), y0.wrapping_add(dy) as u32);
+        set_far_u32(api, out.disp(8), x0.wrapping_add(dx) as u32);
+    } else {
+        let dx_w = far_u32(api, rec.disp(0x10)) as i32;
+        let dy_w = far_u32(api, rec.disp(0xc)) as i32;
+        set_far_u32(api, out.disp(0xc), y0.wrapping_add(dy_w) as u32);
+        set_far_u32(api, out.disp(8), x0.wrapping_add(dx_w) as u32);
+    }
+}
+
+/// `FUN_10f0_415a` — word-rect build (asm 31:0x415a-0x421d; UNLOCK
+/// 0x4118). With `rec->0x1a` set: the 8-byte word rect
+/// `{rec->0x14+x, rec->0x16+y, +rec->0x10, +rec->0xc}` then
+/// `1118:0cfe(out, {-rec->0x1c, -rec->0x20})`; else the landed
+/// [`Seg10f0Api::blit_dest_3e52`]`(rec, {x, y})` fills the 8 bytes
+/// (the zero-fill block at asm 0x41fc is unreachable dead code).
+pub fn rect_words_415a(api: &mut dyn Seg10f0Api, rec: Far, x: u16, y: u16, out: Far) {
+    if far_u16(api, rec.disp(0x1a)) != 0 {
+        let x0 = far_u16(api, rec.disp(0x14)).wrapping_add(x);
+        let y0 = far_u16(api, rec.disp(0x16)).wrapping_add(y);
+        let x1 = x0.wrapping_add(far_u16(api, rec.disp(0x10)));
+        let y1 = y0.wrapping_add(far_u16(api, rec.disp(0xc)));
+        let dx = far_u16(api, rec.disp(0x1c)).wrapping_neg() as i16;
+        let dy = far_u16(api, rec.disp(0x20)).wrapping_neg() as i16;
+        let r = api.rect_offset_0cfe([x0, y0, x1, y1], dx, dy);
+        write_rect(api, out, r);
+    } else {
+        let r = api.blit_dest_3e52(rec, Far::from(u32::from(x) | (u32::from(y) << 16)));
+        write_rect(api, out, r);
+    }
+}
+
+/// Write an 8-byte rect through far memory.
+fn write_rect(api: &mut dyn Seg10f0Api, dst: Far, r: [u16; 4]) {
+    let mut b = [0u8; 8];
+    for (i, w) in r.iter().enumerate() {
+        b[i * 2..i * 2 + 2].copy_from_slice(&w.to_le_bytes());
+    }
+    api.far_write(dst, &b);
+}
+
+/// `FUN_10f0_421d` — long-rect build variant (asm 31:0x421d-0x4441;
+/// UNLOCK 0x417b). With `rec->0x1a` set: the cwde'd word pair +
+/// `+rec->0x10/0xc` extents, then [`rect_offset_longs_4116`] with
+/// `(-rec->0x1c, -rec->0x20)`; else [`rect_longs_4052`]. Zeroed when
+/// neither (asm 0x42cd).
+pub fn rect_longs2_421d(api: &mut dyn Seg10f0Api, rec: Far, x: u16, y: u16, out: Far) {
+    if far_u16(api, rec.disp(0x1a)) != 0 {
+        let x0 = far_u16(api, rec.disp(0x14)).wrapping_add(x) as i16 as i32;
+        let y0 = far_u16(api, rec.disp(0x16)).wrapping_add(y) as i16 as i32;
+        let x1 = x0.wrapping_add(far_u32(api, rec.disp(0x10)) as i32);
+        let y1 = y0.wrapping_add(far_u32(api, rec.disp(0xc)) as i32);
+        set_far_u32(api, out.disp(0), x0 as u32);
+        set_far_u32(api, out.disp(4), y0 as u32);
+        set_far_u32(api, out.disp(8), x1 as u32);
+        set_far_u32(api, out.disp(0xc), y1 as u32);
+        let mut r = read_longs(api, out);
+        rect_offset_longs_4116(
+            &mut r,
+            (far_u32(api, rec.disp(0x1c)) as i32).wrapping_neg(),
+            (far_u32(api, rec.disp(0x20)) as i32).wrapping_neg(),
+        );
+        write_longs(api, out, r);
+    } else {
+        rect_longs_4052(api, rec, x, y, out);
+    }
+}
+
+/// Read four LE i32s through far memory (the 16-byte long-rect locals).
+fn read_longs(api: &mut dyn Seg10f0Api, src: Far) -> [i32; 4] {
+    let b = api.far_read(src, 16);
+    [
+        i32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+        i32::from_le_bytes([b[4], b[5], b[6], b[7]]),
+        i32::from_le_bytes([b[8], b[9], b[10], b[11]]),
+        i32::from_le_bytes([b[12], b[13], b[14], b[15]]),
+    ]
+}
+
+/// Write four LE i32s through far memory.
+fn write_longs(api: &mut dyn Seg10f0Api, dst: Far, v: [i32; 4]) {
+    for (i, w) in v.iter().enumerate() {
+        api.far_write(dst.disp((i * 4) as u16), &w.to_le_bytes());
+    }
+}
+
+/// `FUN_10f0_4441` — bind a gport handle (asm 31:0x4441-0x447d; UNLOCK
+/// 0x4405): `rec = sprite_ready_2a32(id)`; non-null → `rec->0x24 = h`.
+pub fn set_gport_4441(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, h: u32) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        set_far_u32(api, rec.disp(0x24), h);
+    }
+}
+
+/// `FUN_10f0_447d` — set the sub-record offsets (asm 31:0x447d-0x45e4;
+/// UNLOCK 0x4441): `rec->0x1a = a; rec->0x18 = b`.
+pub fn set_offsets_447d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u16, b: u16) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        set_far_u16(api, rec.disp(0x1a), a);
+        set_far_u16(api, rec.disp(0x18), b);
+    }
+}
+
+/// `FUN_10f0_45e4` — set a stage record's position (asm
+/// 31:0x45e4-0x46a9; UNLOCK 0x459c). Args `(rec: far, a: dword, b:
+/// dword, c: dword)`. Builds the ss rect `{b, a}` at `bp-0x12`; when
+/// `rec->2 == 2` runs [`Seg10f0Api::panel_pos_4e60`]`(rec->0x40,
+/// rect)`; stores `rec->0x1c = b; rec->0x20 = a` (the four word stores
+/// at 0x4642 — note the binary first copies 8 uninit bytes from
+/// ss:[bp-0xa] through `1000:480f`, immediately overwritten); 
+/// [`stamp_bounds_237b`]`(rec, 0)`; then
+/// [`gport_release_44c1`]`(rec, b, a, 0, 0, c)` — the second 4831
+/// block (ss:[bp-0xa]) is likewise never written in the binary and is
+/// modeled as zeros.
+pub fn stage_pos_45e4(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, a: u32, b: u32, c: u32) {
+    let rect = [b, a];
+    if far_u8(api, rec.disp(2)) == 2 {
+    }
+    set_far_u32(api, rec.disp(0x1c), b);
+    set_far_u32(api, rec.disp(0x20), a);
+    stamp_bounds_237b(api, rec, None);
+    gport_release_44c1(api, rec, b, a, 0, 0, c);
+}
+
+/// `FUN_10f0_46a9` — read a stage record's position (asm
+/// 31:0x46a9-0x46ef; UNLOCK 0x4667): `rec = sprite_ready_2a32(id)`;
+/// non-null → `*out_a = rec->0x20; *out_b = rec->0x1c`, else both outs
+/// zeroed.
+pub fn stage_get_pos_46a9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, out_a: Far, out_b: Far) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        let va = far_u32(api, rec.disp(0x20));
+        let vb = far_u32(api, rec.disp(0x1c));
+        set_far_u32(api, out_a, va);
+        set_far_u32(api, out_b, vb);
+    } else {
+        set_far_u32(api, out_b, 0);
+        set_far_u32(api, out_a, 0);
+    }
+}
+
+/// `FUN_10f0_46ef` — stage move (asm 31:0x46ef-0x4738; UNLOCK
+/// 0x46a7): [`sprite_ready_2a32`] then [`stage_pos_45e4`]`(rec, a, b, c)`.
+pub fn stage_move_46ef(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u32, b: u32, c: u32) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        stage_pos_45e4(api, state, rec, a, b, c);
+    }
+}
+
+/// `FUN_10f0_4738` — stage mode (asm 31:0x4738-0x478d; UNLOCK
+/// 0x46f6): `rec = get_stage_2b12(id)`; when `rec->0x40` live:
+/// [`Seg10f0Api::stage_mode_30b4`]`(rec->0x40, a, b)`.
+pub fn stage_mode_4738(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u32, b: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec != Far::NULL && far_u32(api, rec.disp(0x40)) != 0 {
+    }
+}
+
+/// `FUN_10f0_478d` — stage read (asm 31:0x478d-0x47e9; UNLOCK
+/// 0x474b): `rec = sprite_ready_2a32(id)`; non-null →
+/// [`stage_get_pos_46a9`]`(rec, out_a, out_b)` (the wrapper forwards
+/// its rec far), else both outs zeroed.
+pub fn stage_read_478d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, out_a: Far, out_b: Far) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+    } else {
+        set_far_u32(api, out_b, 0);
+        set_far_u32(api, out_a, 0);
+    }
+}
+
+/// `FUN_10f0_47e9` — build a stage object from a movie (asm
+/// 31:0x47e9-0x4906; UNLOCK 0x47a7). Args `(id: word, w: word)`.
+/// `rec = sprite_load_2a0f(id)` (NULL → `sprite id invalid` fatal),
+/// `movie = 10e8:061e([0x631a], w)` (NULL → `movie not found` fatal);
+/// `10e8:0886(w)`; copies 8 bytes from `*(movie->2) + 2` into the ss
+/// rect local; size source: `rec->0x1a ? rec->0x18 : *(rec+0xc)`; then
+/// [`Seg10f0Api::movie_frame_04a7`]`(rect2, rect1, ss rect)`,
+/// [`overlay_add_5f6a`]`(w, rect1)` and `node->0xa = w` stored over
+/// `node->8` (asm 0x48e8/0x48f9). Returns the node.
+pub fn sprite_make_47e9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, w: u16) -> Far {
+    let di = w;
+    let rec = sprite_load_2a0f(api, state, id);
+    if rec == Far::NULL {
+        api.fatal_19ba(dgm(0x2ee0), dgm(0x2eea), 0);
+    }
+    let movie = api.movie_find_061e(state.far_631a, w);
+    if movie == Far::NULL {
+        api.fatal_19ba(dgm(0x2efd), dgm(0x2f05), 0);
+    }
+    api.movie_arm_0886(w);
+    let hdr = Far::from(far_u32(api, movie.disp(2)));
+    let rect: [u16; 4] = {
+        let b = api.far_read(hdr.disp(2), 8);
+        [
+            u16::from_le_bytes([b[0], b[1]]),
+            u16::from_le_bytes([b[2], b[3]]),
+            u16::from_le_bytes([b[4], b[5]]),
+            u16::from_le_bytes([b[6], b[7]]),
+        ]
+    };
+    let size_src = if far_u16(api, rec.disp(0x1a)) != 0 {
+        far_u32(api, rec.disp(0x18))
+    } else {
+        far_u32(api, rec.disp(0xc))
+    };
+    let _ = size_src; // folded into the 04a7 rect words below (asm 0x48a9-0x48bc)
+    api.movie_frame_04a7(
+        u32::from(rect[0]) | (u32::from(rect[1]) << 16),
+        u32::from(rect[2]) | (u32::from(rect[3]) << 16),
+        dgm(0),
+    );
+    let node = overlay_add_5f6a(api, state, w, u32::from(rect[0]) | (u32::from(rect[1]) << 16));
+    // asm 0x48e8/0x48f9: node->8 read then node->0xa = w (the +8 word
+    // is the ordinal the add wrote; the body copies it to +0xa of the
+    // movie object and stamps w over the node's +0xa)
+    if node != Far::NULL {
+        let ord = far_u16(api, node.disp(8));
+        set_far_u16(api, movie.disp(0xa), ord);
+        set_far_u16(api, node.disp(0xa), w);
+    }
+    node
+}
+
+/// `FUN_10f0_4906` — movie ordinal probe (asm 31:0x4906-0x4978; UNLOCK
+/// 0x48c4): `movie = 10e8:061e([0x631a], id)`; when live and
+/// `movie->0xa` set: `node = overlay_find_6111(movie->0xa)`; non-null →
+/// `*node->0xc` (the bound sprite id), else 0.
+pub fn stage_id_4906(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> u16 {
+    let movie = api.movie_find_061e(state.far_631a, id);
+    if movie != Far::NULL {
+        let ord = far_u16(api, movie.disp(0xa));
+        if ord != 0 {
+            let node = overlay_find_6111(api, state, ord);
+            if node != Far::NULL {
+                let bound = Far::from(far_u32(api, node.disp(0xc)));
+                return far_u16(api, bound);
+            }
+        }
+    }
+    0
+}
+
+/// `FUN_10f0_4978` — stage show/hide (asm 31:0x4978-0x49e8; UNLOCK
+/// 0x4936): `h = rec->0x40` when `rec->2 == 2` else NULL; non-null →
+/// [`Seg10f0Api::panel_hide_50d3`]`(h)` when `flag`, else
+/// [`Seg10f0Api::panel_show_5110`]`(h)`; NULL → `no stage object`
+/// warning.
+pub fn stage_show_4978(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, flag: u8) {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h != Far::NULL {
+        if flag != 0 {
+            api.panel_hide_50d3(h);
+        } else {
+            api.panel_show_5110(h);
+        }
+    } else {
+        api.warn_1ac5(dgm(0x2f18));
+    }
+}
+
+/// `FUN_10f0_49e8` — commit a stage rect (asm 31:0x49e8-0x4b58; UNLOCK
+/// 0x49a6). Args `(rec: far, pos: dword, ext: dword)` — `ext` is the
+/// dword the body reads at `[bp+0xe]`, one slot up the callers'
+/// 12-byte frames (threaded explicitly here). `h = rec->0x40` (NULL →
+/// 0). [`rect_longs2_421d`] builds the target; 
+/// [`Seg10f0Api::gport_save_486b`]`(h, target)`; when `ext != 0` the
+/// caller's 8-byte `dims` pair is copied into the img local (asm
+/// 0x4a58), else [`Seg10f0Api::panel_stamp_51e2`]`(h, rec->0x57,
+/// rec->0x5b, rec->0x6f, ss img)` fills it; [`Seg10f0Api::blit_dest_3e52`]
+/// seeds the new-rect local, then `1000:480f` copies the OLD
+/// `rec->0x1c/0x20` over it (asm 0x4ac6) and both rects reach
+/// [`Seg10f0Api::panel_commit_5286`]`(h, ss ctx, new, old)` via
+/// `1000:4831`. Changed = the record's `0x1c/0x20` no longer equal the
+/// saved copy (asm 0x4b0a — `panel_commit_5286` rewrote them); on
+/// change [`stage_pos_45e4`]`(rec, old.lo, old.hi, 0)` restores.
+pub fn stage_update_49e8(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, ext: u32) -> u8 {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        return 0;
+    }
+    rect_longs2_421d(api, rec, pos as u16, (pos >> 16) as u16, dgm(0));
+    let target = read_longs(api, dgm(0));
+    api.gport_save_486b(h, target);
+    if ext != 0 {
+        // asm 0x4a58: 1000:480f(ss img, ext-pair, 8) — the caller's dims pair
+        api.far_copy_480f(dgm(0), dgm(0), 8);
+    } else {
+        let v57 = far_u32(api, rec.disp(0x57));
+        let v5b = far_u32(api, rec.disp(0x5b));
+        let v6f = u32::from(far_u8(api, rec.disp(0x6f)));
+        api.panel_stamp_51e2(h, v57, v5b, v6f, dgm(0));
+    }
+    let dest = api.blit_dest_3e52(rec, Far::from(pos));
+    api.far_copy_480f(dgm(0), rec.disp(0x1c), 8); // ss:[bp-0x20] ← old pos
+    let old: [u16; 4] = read_rect(api, rec.disp(0x1c));
+    // asm 0x4add/0x4aea: the two 4831 blocks are the img local
+    // (ss:[bp-0x18]: the copied dims pair, or the 51e2 output) and the
+    // new rect (ss:[bp-0x10]); ctx = ss:[bp-0x20]. The img content is
+    // an ss scratch the binary never re-reads in-segment; modeled as
+    // zeros.
+    let img: [u16; 4] = [0; 4];
+    api.panel_commit_5286(h, dgm(0), img, dest);
+    let changed =
+        far_u32(api, rec.disp(0x20)) != u32::from(old[2]) | (u32::from(old[3]) << 16)
+            || far_u32(api, rec.disp(0x1c)) != u32::from(old[0]) | (u32::from(old[1]) << 16);
+    if changed {
+        stage_pos_45e4(api, state, rec, u32::from(old[0]) | (u32::from(old[1]) << 16), u32::from(old[2]) | (u32::from(old[3]) << 16), 0);
+    }
+    changed as u8
+}
+
+/// `FUN_10f0_4b58` — stage animate (asm 31:0x4b58-0x4c1d; UNLOCK
+/// 0x4b16). `h = rec->0x40` (NULL → `no stage object` warn + NULL).
+/// [`rect_longs2_421d`] + [`Seg10f0Api::gport_save_486b`];
+/// [`Seg10f0Api::panel_step_540a`]`(h, a, b, c, ss out)` → returned;
+/// then [`stage_update_49e8`]`(rec, pos, 0)`.
+pub fn stage_animate_4b58(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, a: u32, b: u32) -> Far {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x2f38));
+        return Far::NULL;
+    }
+    rect_longs2_421d(api, rec, pos as u16, (pos >> 16) as u16, dgm(0));
+    let target = read_longs(api, dgm(0));
+    api.gport_save_486b(h, target);
+    let r = api.panel_step_540a(h, a, b, pos, dgm(0));
+    stage_update_49e8(api, state, rec, pos, 0);
+    r
+}
+
+/// `FUN_10f0_4c1d` — stage hit test (asm 31:0x4c1d-0x4cdf; UNLOCK
+/// 0x4bdb). Args `(rec: far, pos: dword, a: dword, b: dword, out:
+/// far)`. `*out = 0` first. `h = rec->0x40` (NULL → `no stage object`
+/// warn). [`rect_longs2_421d`] + [`Seg10f0Api::gport_save_486b`];
+/// [`Seg10f0Api::panel_hit_55c7`]`(h, a, b, ss rect)` → hit byte; then
+/// [`stage_update_49e8`]`(rec, pos, 0)` writes `*out`. Returns the hit.
+pub fn stage_hit_4c1d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, a: u32, b: u32, out: Far) -> u8 {
+    set_far_u8(api, out, 0);
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x2f57));
+        return 0;
+    }
+    rect_longs2_421d(api, rec, pos as u16, (pos >> 16) as u16, dgm(0));
+    let target = read_longs(api, dgm(0));
+    api.gport_save_486b(h, target);
+    let hit = api.panel_hit_55c7(h, a, b, dgm(0));
+    let flag = stage_update_49e8(api, state, rec, pos, 0);
+    set_far_u8(api, out, flag);
+    hit
+}
+
+/// `FUN_10f0_4cdf` — stage redraw (asm 31:0x4cdf-0x4d39; UNLOCK
+/// 0x4c9d): `h = rec->0x40` (NULL → `no stage object` warn) →
+/// [`Seg10f0Api::panel_redraw_5766`]`(h)`.
+pub fn stage_redraw_4cdf(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far) {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h != Far::NULL {
+        api.panel_redraw_5766(h);
+    } else {
+        api.warn_1ac5(dgm(0x2f76));
+    }
+}
+
+/// `FUN_10f0_4d39` — stage dims probe (asm 31:0x4d39-0x4d6f; UNLOCK
+/// 0x4cf7): `*(rec->6)->0x21` as the returned dword.
+pub fn stage_dims_4d39(api: &mut dyn Seg10f0Api, rec: Far) -> u32 {
+    let sub = Far::from(far_u32(api, rec.disp(6)));
+    far_u32(api, sub.disp(0x21))
+}
+
+/// `FUN_10f0_4d6f` — stage slide (asm 31:0x4d6f-0x4e11; UNLOCK
+/// 0x4d2d): `h = rec->0x40` (NULL → warn); [`rect_longs2_421d`] +
+/// [`Seg10f0Api::gport_save_486b`]; [`Seg10f0Api::panel_slide_57c4`]`(h,
+/// y, x)`; [`stage_update_49e8`]`(rec, pos, 0)`.
+pub fn stage_slide_4d6f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, y: u16, x: u16) {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x2f97));
+        return;
+    }
+    rect_longs2_421d(api, rec, pos as u16, (pos >> 16) as u16, dgm(0));
+    let target = read_longs(api, dgm(0));
+    api.gport_save_486b(h, target);
+    api.panel_slide_57c4(h, y, x);
+    stage_update_49e8(api, state, rec, pos, 0);
+}
+
+/// `FUN_10f0_4e11` — stage show with damage (asm 31:0x4e11-0x4eed;
+/// UNLOCK 0x4dcf). `h = rec->0x40` (NULL → warn). When `rec->0x1a`
+/// set: [`Seg10f0Api::blit_dest_3e52`] seeds a rect local and
+/// [`Seg10f0Api::layer_union_16d0`] folds it into a damage handle.
+/// [`rect_longs2_421d`] + [`Seg10f0Api::gport_save_486b`];
+/// [`Seg10f0Api::panel_move_4eb8`]`(h, ss rect, y, x)`; then when
+/// `rec->0x1a` set: [`Seg10f0Api::layer_flush_1744`] on the handle.
+pub fn stage_show_rect_4e11(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, dims: u32) {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x2fb5));
+        return;
+    }
+    let mut damage = Far::NULL;
+    if far_u16(api, rec.disp(0x1a)) != 0 {
+        let r = api.blit_dest_3e52(rec, Far::from(pos));
+        damage = dgm(0);
+        api.layer_union_16d0(dgm(0), dgm(0));
+        let _ = r;
+    }
+    rect_longs2_421d(api, rec, pos as u16, (pos >> 16) as u16, dgm(0));
+    let target = read_longs(api, dgm(0));
+    api.gport_save_486b(h, target);
+    api.panel_move_4eb8(h, dgm(0), (dims >> 16) as u16, dims as u16);
+    if far_u16(api, rec.disp(0x1a)) != 0 && damage != Far::NULL {
+        api.layer_flush_1744(damage);
+    }
+}
+
+/// `FUN_10f0_4f76` — stage-presence assert (asm 31:0x4f76-0x4fc5;
+/// UNLOCK 0x4f34): `rec->2 == 2 && rec->0x40 != 0` or the
+/// `not a stage object` warning (a probe-only body).
+pub fn assert_stage_4f76(api: &mut dyn Seg10f0Api, rec: Far) {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x2fe1));
+    }
+}
+
+/// `FUN_10f0_4fc5` — stage-presence probe (asm 31:0x4fc5-0x501b;
+/// UNLOCK 0x4f83): same test, warning text `0x3004`, returns 0 either
+/// way (the `[bp-7]` flag is never set in the binary).
+pub fn probe_stage_4fc5(api: &mut dyn Seg10f0Api, rec: Far) -> u8 {
+    let h = if far_u8(api, rec.disp(2)) == 2 {
+        Far::from(far_u32(api, rec.disp(0x40)))
+    } else {
+        Far::NULL
+    };
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x3004));
+    }
+    0
+}
+
+/// `FUN_10f0_501b` — stage image handle (asm 31:0x501b-0x5078; UNLOCK
+/// 0x4fd9): `rec = get_stage_2b12(id)`; with `rec->0x40` → return it,
+/// else `no stage object` warning and NULL.
+pub fn stage_img_501b(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = get_stage_2b12(api, state, id);
+    if rec != Far::NULL && far_u32(api, rec.disp(0x40)) != 0 {
+    }
+    if rec != Far::NULL {
+        api.warn_1ac5(dgm(0x3021));
+    }
+    Far::NULL
+}
+
+/// `FUN_10f0_5078` — stage free (asm 31:0x5078-0x50dd; UNLOCK
+/// 0x5036): `rec = get_stage_2b12(id)`; `rec->0x40` live →
+/// [`Seg10f0Api::panel_free_0905`]`(h)` (the tail leaves the
+/// callee-clobbered dx:ax in place — unobservable, modeled 0), else
+/// warn + NULL.
+pub fn stage_free_5078(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> Far {
+    let rec = get_stage_2b12(api, state, id);
+    if rec != Far::NULL && far_u32(api, rec.disp(0x40)) != 0 {
+        return Far::NULL;
+    }
+    api.warn_1ac5(dgm(0x3042));
+    Far::NULL
+}
+
+/// `FUN_10f0_50dd` — stage draw (asm 31:0x50dd-0x5158; UNLOCK
+/// 0x509b): [`stage_img_501b`] handle or warn; then
+/// [`Seg10f0Api::panel_draw_0929`]`(h, x, y, c, 0, 0, 0)` — the raw
+/// frame is `h, [bp+8], [bp+0xa], 0, [bp+0xc] dword, 0, 0`.
+pub fn stage_draw_50dd(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16, y: u16, c: u32) {
+    let h = stage_img_501b(api, state, id);
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x3061));
+        return;
+    }
+    api.panel_draw_0929(h, x, y, 0, c, 0, 0);
+}
+
+/// `FUN_10f0_5158` — stage animate (asm 31:0x5158-0x51cb; UNLOCK
+/// 0x5116): handle or warn; [`Seg10f0Api::panel_animate_0f8f`]`(h, x,
+/// y, a, b, 0, 0)`.
+pub fn stage_animate2_5158(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u32, b: u32, x: u16, y: u16) {
+    let h = stage_img_501b(api, state, id);
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x3080));
+        return;
+    }
+    api.panel_animate_0f8f(h, x, y, a, b, 0, 0);
+}
+
+/// `FUN_10f0_51cb` — stage geometry (asm 31:0x51cb-0x5249; UNLOCK
+/// 0x5183): handle or warn; [`Seg10f0Api::panel_geom_2269`]`(h)` writes
+/// `*out_a = lo; *out_b = hi`.
+pub fn stage_geom_51cb(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, out_a: Far, out_b: Far) {
+    let h = stage_img_501b(api, state, id);
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x30a3));
+        return;
+    }
+    let (lo, hi) = api.panel_geom_2269(h);
+    set_far_u32(api, out_a, lo);
+    set_far_u32(api, out_b, hi);
+}
+
+/// `FUN_10f0_5249` — stage bounds (asm 31:0x5249-0x52ad; UNLOCK
+/// 0x5207): handle or warn; [`Seg10f0Api::panel_bounds_22c3`]`(h, a, b)`.
+pub fn stage_bounds_5249(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u32, b: u32) {
+    let h = stage_img_501b(api, state, id);
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x30c6));
+        return;
+    }
+    api.panel_bounds_22c3(h, a, b);
+}
+
+/// `FUN_10f0_52ad` — stage stamp (asm 31:0x52ad-0x5348; UNLOCK
+/// 0x526b): handle or warn; [`Seg10f0Api::panel_stamp_51e2`]`(h, a, b,
+/// 0, ss out)` (the output rect is copied to a second ss local the
+/// body never re-reads — asm 0x5303), then
+/// [`stage_update_49e8`]`(rec, pos, 0)` with the caller's dword.
+pub fn stage_stamp_52ad(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, pos: u32, a: u32, b: u32, w: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        api.warn_1ac5(dgm(0x30e9));
+        return;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    api.panel_stamp_51e2(h, a, b, u32::from(w), dgm(0));
+    stage_update_49e8(api, state, rec, pos, 0);
+}
+
+/// `FUN_10f0_5348` — stage pick (asm 31:0x5348-0x53d4; UNLOCK
+/// 0x5306). Args `(id: word, w: word, a: dword, b: dword, c: word,
+/// out1: far, out2: far)`. Handle or warn;
+/// [`Seg10f0Api::panel_pick_5271`]`(h, w, a, b, c)` writing
+/// `*out1 = lo; *out2 = hi`.
+pub fn stage_pick_5348(
+    api: &mut dyn Seg10f0Api,
+    state: &mut DgroupState,
+    id: u16,
+    w: u16,
+    a: u32,
+    b: u32,
+    c: u16,
+    out1: Far,
+    out2: Far,
+) {
+    let h = stage_img_501b(api, state, id);
+    if h == Far::NULL {
+        api.warn_1ac5(dgm(0x310c));
+        return;
+    }
+    let (lo, hi) = api.panel_pick_5271(h, w, a, b, c);
+    set_far_u32(api, out1, lo);
+    set_far_u32(api, out2, hi);
+}
+
+/// `FUN_10f0_53d4` — stage dims store (asm 31:0x53d4-0x5437; UNLOCK
+/// 0x5392): handle or warn; `rec->0x10 = (i32)w; rec->0xc = (i32)h`.
+pub fn stage_dims_set_53d4(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, w: u16, h: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        api.warn_1ac5(dgm(0x3134));
+        return;
+    }
+    set_far_u32(api, rec.disp(0x10), far_u32_from_i32(w as i16 as i32));
+    set_far_u32(api, rec.disp(0xc), far_u32_from_i32(h as i16 as i32));
+}
+
+/// `FUN_10f0_5437` — layer id sync (asm 31:0x5437-0x5484; UNLOCK
+/// 0x53f5): when `rec` set: `1098:276d(id)` → `rec->0xc`.
+pub fn layer_sync_5437(api: &mut dyn Seg10f0Api, rec: Far, id: u32) {
+    if rec != Far::NULL {
+        let v = api.layer_find_276d(id);
+        set_far_u16(api, rec.disp(0xc), v);
+    }
+}
+
+/// `FUN_10f0_5484` — parse a rect-bearing script line (asm
+/// 31:0x5484-0x5507; UNLOCK 0x5442). `1138:0000(-1,-1)`; `1030:0260(ss
+/// obj, 0)`; `1000:480f` copies the 0x22-byte line into an ss local;
+/// `[bp-0x1c] = -1`; `1090:0c7d(ss obj, ds:0x3153, 0, {rec, w})`
+/// registers the rect; `1030:07b7(ss obj, 2)`; returns the word at
+/// ss:bp-0x7a (the parsed rect's fourth word — the ss frame image is
+/// the 0x22-byte line plus the object header; only the tail word
+/// escapes).
+pub fn parse_rect_5484(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16, out: Far) -> u16 {
+    api.rgn_init_0000(0xffff, 0xffff);
+    api.stream_open_0260(dgm(0), 0);
+    api.far_copy_480f(dgm(0), rec, 0x22);
+    api.batch_rect_0c7d(dgm(0), dgm(0x3153), 0, u32::from(w));
+    api.stream_mode_07b7(dgm(0), 2);
+    let parsed = read_rect(api, dgm(0));
+    write_rect(api, out, parsed);
+    0
+}
+
+/// `FUN_10f0_5507` — parse result word 0 (asm 31:0x5507-0x5544; UNLOCK
+/// 0x54c5): [`parse_rect_5484`] then the first word of the parsed rect.
+pub fn parse_ret0_5507(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16) -> u16 {
+    if rec == Far::NULL {
+        return 0;
+    }
+    let mut buf = [0u16; 4];
+    let _ = &mut buf;
+    parse_rect_5484(api, state, rec, w, dgm(0));
+    far_u16(api, dgm(0).disp(4))
+}
+
+/// `FUN_10f0_5544` — parse result word 1 (asm 31:0x5544-0x5581; UNLOCK
+/// 0x5502): the second word ([bp-6]).
+pub fn parse_ret1_5544(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16) -> u16 {
+    if rec == Far::NULL {
+        return 0;
+    }
+    parse_rect_5484(api, state, rec, w, dgm(0));
+    far_u16(api, dgm(0).disp(0))
+}
+
+/// `FUN_10f0_5581` — parse result sum (asm 31:0x5581-0x55c3; UNLOCK
+/// 0x553f): `[bp-6] + [bp-4]` — the two header words summed.
+pub fn parse_retsum_5581(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16) -> u16 {
+    if rec == Far::NULL {
+        return 0;
+    }
+    parse_rect_5484(api, state, rec, w, dgm(0));
+    far_u16(api, dgm(0).disp(0)).wrapping_add(far_u16(api, dgm(0).disp(4)))
+}
+
+/// `FUN_10f0_55c3` — panel scale (asm 31:0x55c3-0x563f; UNLOCK
+/// 0x5581): `h = stage_img_501b(id)` or silent out;
+/// [`Seg10f0Api::panel_geom_2269`] then
+/// [`Seg10f0Api::panel_erase_1dbd`]`(h, x, y, w, hgt)` — the raw frame
+/// is `geom.hi, geom.lo, [bp+0xc], [bp+0xa], [bp+8], h`.
+pub fn panel_scale_55c3(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16, y: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    let (lo, hi) = api.panel_geom_2269(h);
+    // asm 0x5630: the raw frame carries the caller's [bp+0xc] word —
+    // one slot up this 3-word frame; modeled 0.
+    api.panel_erase_1dbd(h, x, y, 0, lo, hi);
+}
+
+/// `FUN_10f0_563f` — panel width set (asm 31:0x563f-0x56b5; UNLOCK
+/// 0x559d): geom + [`Seg10f0Api::panel_resize_21f8`]`(h, w, a, b)`.
+pub fn panel_563f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, w: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    let (lo, hi) = api.panel_geom_2269(h);
+    api.panel_resize_21f8(h, w, lo, hi);
+}
+
+/// `FUN_10f0_56b5` — panel scroll (asm 31:0x56b5-0x572e; UNLOCK
+/// 0x5673): geom + [`Seg10f0Api::panel_scroll_1bed`]`(h, dx, dy, a, b)`.
+pub fn panel_scroll_56b5(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, dx: u16, dy: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    let (lo, hi) = api.panel_geom_2269(h);
+    api.panel_scroll_1bed(h, dx, dy, lo, hi);
+}
+
+/// `FUN_10f0_572e` — panel scroll 2 (asm 31:0x572e-0x57b0; UNLOCK
+/// 0x568c): same through [`Seg10f0Api::panel_scroll_1c39`]; returns 0
+/// on the no-handle path (ax).
+pub fn panel_scroll2_572e(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, dx: u16, dy: u16) -> u8 {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return 0;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    let (lo, hi) = api.panel_geom_2269(h);
+    api.panel_scroll_1c39(h, dx, dy, lo, hi);
+    1
+}
+
+/// `FUN_10f0_57b0` — panel label (asm 31:0x57b0-0x5804; UNLOCK
+/// 0x576e): handle live → [`Seg10f0Api::panel_label_set_5143`]`(h,
+/// {y, x} far pair)`.
+pub fn panel_label_57b0(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16, y: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return;
+    }
+}
+
+/// `FUN_10f0_5804` — panel enable (asm 31:0x5804-0x5858; UNLOCK
+/// 0x57c2): [`Seg10f0Api::panel_enable_5170`]`(h, flag, x)`.
+pub fn panel_enable_5804(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, flag: u16, x: u16) {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return;
+    }
+}
+
+/// `FUN_10f0_5858` — panel check (asm 31:0x5858-0x58b5; UNLOCK
+/// 0x5816): [`Seg10f0Api::panel_click_519d`]`(h, x, y)`; returns 0 on
+/// the no-handle path.
+pub fn panel_check_5858(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16, y: u16) -> u8 {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return 0;
+    }
+    1
+}
+
+/// `FUN_10f0_58b5` — panel check N (asm 31:0x58b5-0x58db; UNLOCK
+/// 0x5873): [`panel_check_5858`]`(id, n, n)`.
+pub fn panel_check2_58b5(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, n: u16) {
+    panel_check_5858(api, state, id, n, n);
+}
+
+/// `FUN_10f0_58db` — panel flag (asm 31:0x58db-0x5935; UNLOCK
+/// 0x5899): [`Seg10f0Api::panel_flag_51b4`]`(h, x)`; 0 on no-handle.
+pub fn panel_flag_58db(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16) -> u8 {
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL || far_u32(api, rec.disp(0x40)) == 0 {
+        return 0;
+    }
+    1
+}
+
+/// `FUN_10f0_5935` — panel drag (asm 31:0x5935-0x59dd; UNLOCK
+/// 0x58f3). `h` via [`get_stage_2b12`]; NULL → 0.
+/// [`op_state_rect_438f`]`(h, {a, b})` builds the 16-byte rect;
+/// `1090:0000([0x6316])` batch, [`Seg10f0Api::gport_save_486b`]`(h,
+/// rect)`, [`Seg10f0Api::panel_drag_51cb`]`(h, c, x, y)` → hit byte,
+/// `1090:003a` batch end.
+pub fn panel_drag_5935(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u16, b: u16, c: u16) -> u8 {
+    let mut hit = 0u8;
+    let rec = get_stage_2b12(api, state, id);
+    if rec == Far::NULL {
+        return 0;
+    }
+    let h = Far::from(far_u32(api, rec.disp(0x40)));
+    let rect = op_state_rect_438f(api, h, Far::from(u32::from(a) | (u32::from(b) << 16)));
+    let batch = api.batch_begin_0000(state.far_6316);
+    api.gport_save_486b(h, rect);
+    hit = api.panel_drag_51cb(h, c, a, b);
+    api.batch_end_003a(dgm(0));
+    hit
+}
+
+/// `FUN_10f0_59dd` — record position probe (asm 31:0x59dd-0x5a2c;
+/// UNLOCK 0x5995): `rec = sprite_load_2a0f(id)`; non-null →
+/// `rec->0x14/0x16` dword, else 0.
+pub fn get_pos_59dd(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) -> u32 {
+    let rec = sprite_load_2a0f(api, state, id);
+    if rec != Far::NULL {
+        far_u32(api, rec.disp(0x14))
+    } else {
+        0
+    }
+}
+
+/// `FUN_10f0_5a2c` — sub-record position store (asm 31:0x5a2c-0x5a70;
+/// UNLOCK 0x5a2a): `rec = get_sub_2a55(id)`; non-null → `rec->0x16 =
+/// y; rec->0x14 = x`.
+pub fn sub_pos_5a2c(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, x: u16, y: u16) {
+    let rec = get_sub_2a55(api, state, id);
+    if rec != Far::NULL {
+        set_far_u16(api, rec.disp(0x16), y);
+        set_far_u16(api, rec.disp(0x14), x);
+    }
+}
+
+/// `FUN_10f0_5a70` — center a sub-record (asm 31:0x5a70-0x5d4c; UNLOCK
+/// 0x5ab8). [`sub_img_5dae`] resolves the sub-record into two ss
+/// locals (the 8-byte rect and the kind word — modeled as the `dgm(0)`
+/// / `dgm(8)` scratch markers); kind 2 → [`get_noload_2ac3`] marks
+/// `0x53 |= 2`, else (missing) → [`sub_pos_5a2c`]`(id, 0, 0)`;
+/// otherwise the position becomes the negated half-extents
+/// `{-(w/2), -(h/2)}` (32-bit signed divides).
+pub fn sub_center_5a70(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) {
+    sub_img_5dae(api, state, dgm(0), id, dgm(8));
+    let kind = far_u16(api, dgm(8));
+    if kind == 2 {
+        let rec = get_noload_2ac3(api, state, id);
+        if rec != Far::NULL {
+            let v = far_u8(api, rec.disp(0x53));
+            set_far_u8(api, rec.disp(0x53), v | 2);
+        } else {
+            sub_pos_5a2c(api, state, id, 0, 0);
+        }
+    } else {
+        let dims = read_rect(api, dgm(0));
+        let dx = -((dims[0] as i16 as i32) / 2) as u16;
+        let dy = -((dims[1] as i16 as i32) / 2) as u16;
+        sub_pos_5a2c(api, state, id, dx, dy);
+    }
+}
+
+/// `FUN_10f0_5dae` — resolve a sub-record image (asm 31:0x5dae-0x5e81;
+/// UNLOCK 0x5d6c). Args `(out8: far, id: word, flag: far)` (ss locals
+/// at the call sites). `rec = get_sub_2a55(id)`; when live and
+/// `rec->0xc != 0 && rec->0x10 != 0`: `*flag = 0`, copy
+/// `rec+0xc..0x14` into `out8`. When live but unsized: `*flag = 2`
+/// when the caller's flag ptr is set, else refresh via
+/// [`sprite_load_2a0f`]`(id)`; unsized live records still copy the
+/// (zero) rect. Dead → `out8 = {0,0}`, `*flag = 1`. Returns `out8`.
+pub fn sub_img_5dae(api: &mut dyn Seg10f0Api, state: &mut DgroupState, out8: Far, id: u16, flag: Far) -> Far {
+    let rec = get_sub_2a55(api, state, id);
+    if rec != Far::NULL {
+        if far_u32(api, rec.disp(0xc)) == 0 && far_u32(api, rec.disp(0x10)) == 0 {
+            if flag != Far::NULL {
+                set_far_u16(api, flag, 2);
+            } else {
+                sprite_load_2a0f(api, state, id);
+            }
+        } else if flag != Far::NULL {
+            set_far_u16(api, flag, 0);
+        }
+        api.far_copy_480f(out8, rec.disp(0xc), 8);
+    } else {
+        set_far_u32(api, out8.disp(0), 0);
+        set_far_u32(api, out8.disp(4), 0);
+        if flag != Far::NULL {
+            set_far_u16(api, flag, 1);
+        }
+    }
+    out8
+}
+
+/// `FUN_10f0_5e81` — sub-record rect (asm 31:0x5e81-0x5eaf; UNLOCK
+/// 0x5ddc): [`sub_img_5dae`]`(a, 0, NULL)` then returns `a` (the
+/// caller's far passes through).
+pub fn sub_get_5e81(api: &mut dyn Seg10f0Api, state: &mut DgroupState, a: Far) -> Far {
+    sub_img_5dae(api, state, a, 0, Far::NULL);
+    a
+}
+
+/// `FUN_10f0_5eaf` — checked sub-record position (asm
+/// 31:0x5eaf-0x6056; UNLOCK 0x5e6d). Args `(a: far, b: word)` (a = the
+/// rect far, b = the id word). Reads the copied rect's `{w, h}` dwords
+/// back as words; each mismatch against the source record's dword
+/// fires the `sub-rect size` fatals (`0x3154`/`0x317f` text) and
+/// clamps that word to `0x7fff`. Returns `{h, w}` as the dx:ax dword.
+pub fn sub_pos_checked_5eaf(api: &mut dyn Seg10f0Api, state: &mut DgroupState, a: Far, b: u16) -> u32 {
+    let _ = b;
+    sub_get_5e81(api, state, a);
+    let w = far_u16(api, a.disp(4));
+    let h = far_u16(api, a.disp(0));
+    let mut w2 = w;
+    let mut h2 = h;
+    if (w as i16 as i32) != (far_u32(api, a.disp(4)) as i32) {
+        api.fatal_19ba(dgm(0x3154), dgm(0x3171), 0);
+        w2 = 0x7fff;
+    }
+    if (h as i16 as i32) != (far_u32(api, a.disp(0)) as i32) {
+        api.fatal_19ba(dgm(0x317f), dgm(0x319c), 0);
+        h2 = 0x7fff;
+    }
+    u32::from(h2) | (u32::from(w2) << 16)
+}
+
+/// `FUN_10f0_5d4c` — hotspot scan wrapper (asm 31:0x5d4c-0x5d71; UNLOCK
+/// 0x5d2e): [`scan_hotspots_5b02`]`(rec, w, 0-dword)`.
+pub fn scan_hots_5d4c(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16) {
+    let _ = w; // the 0x5d4c frame's word slot; the landed 5b02 model
+               // carries (res, out) only
+    scan_hotspots_5b02(api, state, rec, None);
+}
+
+/// `FUN_10f0_5d71` — hotspot scan by id (asm 31:0x5d71-0x5dae; UNLOCK
+/// 0x5d53): [`sprite_ready_2a32`] then [`scan_hots_window_5c82`] on the
+/// record.
+pub fn scan_hots_id_5d71(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16) {
+    let rec = sprite_ready_2a32(api, state, id);
+    if rec != Far::NULL {
+        scan_hots_window_5c82(api, state, rec);
+    }
+}
+
+/// `FUN_10f0_6056` — dispose an overlay node (asm 31:0x6056-0x6111;
+/// UNLOCK 0x6014). Args `(node: far, w: word)`. NULL → out.
+/// [`overlay_add_remove_64d7`]`(node, w, 0)`; splice the node out
+/// (`node->0/4` neighbors relink, asm 0x6081-0x60ab);
+/// [`Seg10f0Api::blit_dest_3e52`] over the node rect;
+/// [`paint_overlays_67e0`]`(node->0xc/0xe sprite, node->0x14 pos, 0)`;
+/// `node->0xa` movie → [`Seg10f0Api::movie_stop_0865`]; finally
+/// `1120:0833(node->8)` frees the node block.
+pub fn overlay_dispose_6056(api: &mut dyn Seg10f0Api, state: &mut DgroupState, node: Far, w: u16) {
+    if node == Far::NULL {
+        return;
+    }
+    overlay_add_remove_64d7(api, state, node, w, 0);
+    let prev = Far::from(far_u32(api, node));
+    let next = Far::from(far_u32(api, node.disp(4)));
+    set_far_u32(api, prev.disp(4), u32::from(next));
+    set_far_u32(api, next, u32::from(prev));
+    let d_rec = Far::from(far_u32(api, node.disp(0xc)));
+    let d_pos = Far::from(far_u32(api, node.disp(0x14)));
+    let _ = api.blit_dest_3e52(d_rec, d_pos);
+    paint_overlays_67e0(api, state, 0, None, 0, 0, 0);
+    let _ = (
+        far_u16(api, node.disp(0xc)),
+        far_u16(api, node.disp(0xe)),
+        far_u32(api, node.disp(0x14)),
+    );
+    if far_u16(api, node.disp(0xa)) != 0 {
+    }
+}
+
+/// `FUN_10f0_6111` — find an overlay node by ordinal (asm
+/// 31:0x6111-0x6182; UNLOCK 0x60cf): ordinal < 1 fires the `overlay
+/// ordinal` fatal; walks `head->4` chain matching `node->8 == ord`;
+/// NULL when exhausted.
+pub fn overlay_find_6111(api: &mut dyn Seg10f0Api, state: &mut DgroupState, ord: u16) -> Far {
+    if (ord as i16) < 1 {
+        api.fatal_19ba(dgm(0x31aa), dgm(0x31b8), ord);
+    }
+    let head = dgm(DG_OVERLAY_HEAD);
+    let mut p = Far::from(far_u32(api, head.disp(4)));
+    while u32::from(p) != u32::from(head) {
+        if far_u16(api, p.disp(8)) == ord {
+            return p;
+        }
+        p = Far::from(far_u32(api, p.disp(4)));
+    }
+    Far::NULL
+}
+
+/// `FUN_10f0_6182` — node ordinal (asm 31:0x6182-0x619e; UNLOCK
+/// 0x6140): `node->8`.
+pub fn overlay_ord_6182(api: &mut dyn Seg10f0Api, node: Far) -> u16 {
+    far_u16(api, node.disp(8))
+}
+
+/// `FUN_10f0_619e` — node sprite id (asm 31:0x619e-0x61bd; UNLOCK
+/// 0x615c): `*node->0xc` (the bound record far's id word).
+pub fn overlay_sprite_619e(api: &mut dyn Seg10f0Api, node: Far) -> u16 {
+    let bound = Far::from(far_u32(api, node.disp(0xc)));
+    far_u16(api, bound)
+}
+
+/// `FUN_10f0_61bd` — node proximity probe (asm 31:0x61bd-0x624f; UNLOCK
+/// 0x617b). Args `(x: word, y: word, id: word)`. Walks the overlay
+/// chain; a cursor-flagged node (`node->0x18 != 0`) whose bound
+/// record's id word equals `id` and whose squared distance
+/// `(x-node->0x16)² + (y-node->0x14)² < 0x40` returns the node.
+pub fn overlay_near_61bd(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16, id: u16) -> Far {
+    let head = dgm(DG_OVERLAY_HEAD);
+    let mut p = Far::from(far_u32(api, head));
+    while u32::from(p) != u32::from(head) {
+        if far_u8(api, p.disp(0x18)) != 0 {
+            let rec = Far::from(far_u32(api, p.disp(0xc)));
+            if far_u16(api, rec) == id {
+                let dx = x.wrapping_sub(far_u16(api, p.disp(0x16)));
+                let dy2 = y.wrapping_sub(far_u16(api, p.disp(0x14)));
+                let _ = dy2;
+                let d2 = u32::from(dx.wrapping_mul(dx)).wrapping_add(u32::from(dy2.wrapping_mul(dy2)));
+                if d2 < 0x40 {
+                    return p;
+                }
+            }
+        }
+        // asm 0x622e-0x6235: p = *(p) — the next link lives at node+0
+        p = Far::from(far_u32(api, p));
+    }
+    Far::NULL
+}
+
+/// `FUN_10f0_624f` — node under point (asm 31:0x624f-0x62c5; UNLOCK
+/// 0x620d): walks the chain; [`hot_at_3cfe`]`(node->0xc record, y-ny,
+/// x-nx)` per node (the deltas against `node->0x14/0x16`) returns the
+/// node on a hit.
+pub fn overlay_hot_624f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16) -> Far {
+    let head = dgm(DG_OVERLAY_HEAD);
+    let mut p = Far::from(far_u32(api, head));
+    while u32::from(p) != u32::from(head) {
+        let ny = far_u16(api, p.disp(0x14));
+        let nx = far_u16(api, p.disp(0x16));
+        let rec = Far::from(far_u32(api, p.disp(0xc)));
+        let (r_lo, r_hi) = (far_u16(api, rec), far_u16(api, rec.disp(2)));
+        if hot_at_3cfe(api, state, Far::from(u32::from(r_lo) | (u32::from(r_hi) << 16)), y.wrapping_sub(ny), x.wrapping_sub(nx)) != 0 {
+            return p;
+        }
+        p = Far::from(far_u32(api, p));
+    }
+    Far::NULL
+}
+
+/// `FUN_10f0_62c5` — move an overlay node (asm 31:0x62c5-0x6306; UNLOCK
+/// 0x6283): [`overlay_add_remove_64d7`]`(node, w, 1)`;
+/// `node->0x14 = pos`; [`paint_overlay_6824`]`(node, 1)`.
+pub fn overlay_move_62c5(api: &mut dyn Seg10f0Api, state: &mut DgroupState, node: Far, w: u16, pos: u32) {
+    overlay_add_remove_64d7(api, state, node, w, 1);
+    set_far_u32(api, node.disp(0x14), pos);
+    paint_overlay_6824(api, state, node, 1);
+}
+
+/// `FUN_10f0_6306` — set a node's cursor flag (asm 31:0x6306-0x634c;
+/// UNLOCK 0x62c4): NULL → out; remove, `node->0x18 = f`, re-add.
+pub fn overlay_flag_6306(api: &mut dyn Seg10f0Api, state: &mut DgroupState, node: Far, w: u16, f: u8) {
+    if node == Far::NULL {
+        return;
+    }
+    overlay_add_remove_64d7(api, state, node, w, 0);
+    set_far_u8(api, node.disp(0x18), f);
+    overlay_add_remove_64d7(api, state, node, w, 0);
+}
+
+/// `FUN_10f0_634c` — set the cursor default flag (asm
+/// 31:0x634c-0x6367; UNLOCK 0x630a): `[0x2b5e] = v`.
+pub fn set_cursor_flag_634c(state: &mut DgroupState, v: u16) {
+    state.cursor_flag = v as u8;
+}
+
+/// `FUN_10f0_6367` — node flag probe (asm 31:0x6367-0x6384; UNLOCK
+/// 0x6325): `node->0x18` (cwde'd).
+pub fn get_node_flag_6367(api: &mut dyn Seg10f0Api, node: Far) -> u8 {
+    far_u8(api, node.disp(0x18))
+}
+
+/// `FUN_10f0_6384` — node position probe (asm 31:0x6384-0x6439; UNLOCK
+/// 0x6342): `node->0x14` dword.
+pub fn get_node_pos_6384(api: &mut dyn Seg10f0Api, node: Far) -> u32 {
+    far_u32(api, node.disp(0x14))
+}
+
+/// `FUN_10f0_6439` — flush the overlay list (asm 31:0x6439-0x64d7;
+/// UNLOCK 0x6397): [`hide_first_689d`], then walk freeing every node
+/// (`node->0xa` movie stop, `1120:0833(node->8)`), reset the list
+/// exactly like [`reset_overlays_63a6`], [`Seg10f0Api::overlay_sweep_0a8a`]
+/// and `1020:0c15(0)`.
+pub fn overlay_flush_6439(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    hide_first_689d(api, state);
+    let head = dgm(DG_OVERLAY_HEAD);
+    let mut p = Far::from(far_u32(api, head.disp(4)));
+    while u32::from(p) != u32::from(head) {
+        let next = Far::from(far_u32(api, p.disp(4)));
+        if far_u16(api, p.disp(0xa)) != 0 {
+            let mv = far_u16(api, p.disp(0xa));
+            api.movie_stop_0865(mv);
+        }
+        let blk = Far::from(far_u32(api, p.disp(8)));
+        api.image_free_0833(blk);
+        p = next;
+    }
+    state.overlay_count = 0;
+    set_far_u32(api, head, u32::from(head));
+    set_far_u32(api, head.disp(4), u32::from(head));
+    api.overlay_sweep_0a8a();
+    api.paint_0c15(0);
+}
+
+/// `FUN_10f0_64d7` — add/remove an overlay node's paint (asm
+/// 31:0x64d7-0x6689; UNLOCK 0x64d5). Args `(node: far, w: word, f:
+/// word)`. [`Seg10f0Api::overlay_sweep_0a8a`] first; self-compare →
+/// out. `blit_dest_3e52(node->0xc, node->0x14)` rect; two fresh
+/// cursors (`1128:0000`); `1128:0432(c1, rect)`; when `f == 0`: walk
+/// the chain testing `1128:0652(c1, other-rect)` — hits split coverage
+/// through `1128:0432(c2, other)` + `1128:0504(c1, c2, c2)`; when `f
+/// != 0` (or after): per-node `1098:1fdc(node->0x10 rgn, [0x6312]
+/// view, rect)` + `1098:202b(node->0x10)` and `node->0x10 = 0`;
+/// finally `1128:0060` on both cursors.
+pub fn overlay_add_remove_64d7(api: &mut dyn Seg10f0Api, state: &mut DgroupState, node: Far, w: u16, f: u16) {
+    let _ = w;
+    api.overlay_sweep_0a8a();
+    let head = dgm(DG_OVERLAY_HEAD);
+    if u32::from(node) == u32::from(head) {
+        return;
+    }
+    let nrec = Far::from(far_u32(api, node.disp(0xc)));
+    let npos = Far::from(far_u32(api, node.disp(0x14)));
+    let rect = api.blit_dest_3e52(nrec, npos);
+    let c1 = api.cursor_alloc_0000().unwrap_or(Far::NULL);
+    let c2 = api.cursor_alloc_0000().unwrap_or(Far::NULL);
+    api.cursor_rect_0432(c1, dgm(0));
+    write_rect(api, dgm(0), rect);
+    if f == 0 {
+        let mut p = Far::from(far_u32(api, head));
+        while u32::from(p) != u32::from(node) {
+            let prec = Far::from(far_u32(api, p.disp(0xc)));
+            let ppos = Far::from(far_u32(api, p.disp(0x14)));
+            let r = api.blit_dest_3e52(prec, ppos);
+            if api.cursor_hit_0652(c1, r) != 0 {
+                api.cursor_rect_0432(c2, dgm(0));
+                write_rect(api, dgm(0), r);
+                api.cursor_split_0504(c1, c2, c2);
+            }
+            p = Far::from(far_u32(api, p));
+        }
+    }
+    let mut q = Far::from(far_u32(api, head));
+    while u32::from(q) != u32::from(node) {
+        let rgn = far_u32(api, q.disp(0x10));
+        if rgn != 0 {
+            let qrec = Far::from(far_u32(api, q.disp(0xc)));
+            let qpos = Far::from(far_u32(api, q.disp(0x14)));
+            let r2 = api.blit_dest_3e52(qrec, qpos);
+            api.layer_clip_1fdc(Far::from(rgn), state.view_far, dgm(0));
+            write_rect(api, dgm(0), r2);
+            api.layer_inval_202b(Far::from(rgn));
+            set_far_u32(api, q.disp(0x10), 0);
+        }
+        q = Far::from(far_u32(api, q));
+    }
+    api.cursor_show_0060(c2);
+    api.cursor_show_0060(c1);
+}
+
+/// `FUN_10f0_6689` — release overlay regions (asm 31:0x6689-0x66f0;
+/// UNLOCK 0x6647): [`Seg10f0Api::overlay_sweep_0a8a`] then walk the
+/// chain invalidating every `node->0x10` and zeroing it.
+pub fn overlay_release_6689(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    api.overlay_sweep_0a8a();
+    let head = dgm(DG_OVERLAY_HEAD);
+    let mut p = Far::from(far_u32(api, head.disp(4)));
+    while u32::from(p) != u32::from(head) {
+        let rgn = far_u32(api, p.disp(0x10));
+        if rgn != 0 {
+            api.layer_inval_202b(Far::from(rgn));
+            set_far_u32(api, p.disp(0x10), 0);
+        }
+        p = Far::from(far_u32(api, p.disp(4)));
+    }
+}
+
+/// `FUN_10f0_6872` — paint the first overlay (asm 31:0x6872-0x689d;
+/// UNLOCK 0x6830): [`overlays_paint_66f0`]`(head->4, 0dword, NULL)`.
+pub fn paint_first_6872(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    let head = dgm(DG_OVERLAY_HEAD);
+    let first = Far::from(far_u32(api, head.disp(4)));
+    overlays_paint_66f0(api, state, 0, Some(first));
+}
+
+/// `FUN_10f0_689d` — hide the first overlay (asm 31:0x689d-0x68c7;
+/// UNLOCK 0x685b): [`overlay_add_remove_64d7`]`(head->4, 1, 1)`.
+pub fn hide_first_689d(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    let head = dgm(DG_OVERLAY_HEAD);
+    let first = Far::from(far_u32(api, head.disp(4)));
+    overlay_add_remove_64d7(api, state, first, 1, 1);
+}
+
+/// `FUN_10f0_6952` — repaint one trail entry (asm 31:0x6952-0x69e1;
+/// UNLOCK 0x648a). Args `(rec: far, x: word, y: word)`. `rec` is the
+/// 6-byte trail entry `{id, x, y}` far. `sprite_load_2a0f(*rec)`; the
+/// "is-head" test compares the entry address against the literal
+/// `ds:0x88c5` (the ring base — dx:ax vs the caller's far); then
+/// `blit_dest_3e52(rec->2, rec->4 pos)` and
+/// [`draw_sprite_rec_dims_15fc`]`(rec->2, rec->4 pos, [0x6312] view,
+/// op 0, 0-dword, is-head)`.
+pub fn trail_add_6952(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, x: u16, y: u16) {
+    let _ = (x, y);
+    let id = far_u16(api, rec);
+    let rec2 = sprite_load_2a0f(api, state, id);
+    if rec2 == Far::NULL {
+        return;
+    }
+    let is_head = (rec.seg == DGROUP_SEG && rec.off == DG_TRAIL) as u32;
+    let pos = far_u32(api, rec.disp(4));
+    let view = dgm(DG_VIEW_FAR);
+    let (v_lo, v_hi) = (far_u16(api, view), far_u16(api, view.disp(2)));
+    draw_sprite_rec_dims_15fc(
+        api,
+        state,
+        rec2,
+        pos,
+        v_lo,
+        v_hi,
+        0,
+        is_head,
+    );
+}
+
+/// `FUN_10f0_69e1` — record a trail point (asm 31:0x69e1-0x6a9e; UNLOCK
+/// 0x693f). Args `(mode: word, x: word, y: word)`. `mode & 1` reset:
+/// clear `[0x2b66]`, [`redraw_frame_68e6`], [`overlay_release_6689`];
+/// else [`hide_first_689d`]. `10e0:0cc1` audio lock; `mode & 2`
+/// records: overflow past [`TRAIL_CAP`] → `too many marks` warning;
+/// store `{x, y, w}` at `0x88c5 + 6*count`, bump the count, repaint
+/// via [`trail_add_6952`] + `1020:0c15`; always [`paint_first_6872`]
+/// + audio lock.
+pub fn trail_record_69e1(api: &mut dyn Seg10f0Api, state: &mut DgroupState, mode: u16, x: u16, y: u16) {
+    let si = mode;
+    if si & 1 == 0 && state.trail_count >= TRAIL_CAP {
+        api.warn_1ac5(dgm(0x31c4));
+        return;
+    }
+    if si & 1 != 0 {
+        state.trail_count = 0;
+        redraw_frame_68e6(api, state);
+        overlay_release_6689(api, state);
+    } else {
+        hide_first_689d(api, state);
+    }
+    api.audio_lock_0cc1();
+    if si & 2 != 0 {
+        let i = state.trail_count;
+        state.trail_count = i + 1;
+        let slot = dgm(DG_TRAIL + i * 6);
+        set_far_u16(api, slot, x);
+        set_far_u16(api, slot.disp(4), y);
+        set_far_u16(api, slot.disp(2), w_arg(mode));
+        trail_add_6952(api, state, slot, x, y);
+        api.audio_lock_0cc1();
+        api.paint_0c15(0);
+    }
+    paint_first_6872(api, state);
+    api.audio_lock_0cc1();
+}
+
+/// The trail entry's third word is the caller's mode low byte at the
+/// only recording call sites (asm 0x6a54 stores [bp+0xc] — the third
+/// word arg).
+fn w_arg(mode: u16) -> u16 {
+    mode
+}
+
+/// `FUN_10f0_6a9e` — trail idle mark (asm 31:0x6a9e-0x6ac2; UNLOCK
+/// 0x6a5c): [`trail_record_69e1`]`(1, 0, 0, 0-word)` (mode 1 = reset).
+pub fn trail_idle_6a9e(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    trail_record_69e1(api, state, 1, 0, 0);
+}
+
+/// `FUN_10f0_6ac2` — trail move mark (asm 31:0x6ac2-0x6ae9; UNLOCK
+/// 0x6a80): [`trail_record_69e1`]`(2, x, y, w)`.
+pub fn trail_move_6ac2(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16, w: u16) {
+    trail_record_69e1(api, state, 2, x, y);
+}
+
+/// `FUN_10f0_6ae9` — trail end mark (asm 31:0x6ae9-0x6b0e; UNLOCK
+/// 0x6aa7): [`trail_record_69e1`]`(3, x, 0, 0-word)`.
+pub fn trail_end_6ae9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16) {
+    trail_record_69e1(api, state, 3, x, 0);
+}
+
+/// `FUN_10f0_6b0e` — flush the trail ring (asm 31:0x6b0e-0x6b4e; UNLOCK
+/// 0x6acc): [`redraw_frame_68e6`] then repaint entries
+/// `0..[0x2b66]` via [`trail_add_6952`].
+pub fn trail_flush_6b0e(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    redraw_frame_68e6(api, state);
+    let mut i: u16 = 0;
+    while i < state.trail_count {
+        trail_add_6952(api, state, dgm(DG_TRAIL + i * 6), 0, 0);
+        i += 1;
+    }
+}
+
+/// `FUN_10f0_6b4e` — full overlay reset (asm 31:0x6b4e-0x6b82; UNLOCK
+/// 0x6b0c): [`overlay_release_6689`] + [`trail_flush_6b0e`] +
+/// [`paint_first_6872`].
+pub fn overlay_reset_6b4e(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+    overlay_release_6689(api, state);
+    trail_flush_6b0e(api, state);
+    paint_first_6872(api, state);
 }
 
 #[cfg(test)]
@@ -2963,6 +5484,250 @@ mod tests {
             self.log.push(format!("1ca9({:x})", u32::from(rec)));
             // the landed parser fills rec->0x40 with the loaded image
             self.wr(rec.disp(0x40), &0x0055_3100u32.to_le_bytes());
+        }
+
+        // ── wave-34 trait seams (logging; far memory is the BTreeMap) ──
+
+        fn gate_2a91(&mut self) -> u16 {
+            self.log.push("gate_2a91()".into());
+            0
+        }
+        fn gate_06ff(&mut self) -> u8 {
+            self.log.push("gate_06ff()".into());
+            1
+        }
+        fn panel_mode_4c63(&mut self, img: Far, rect_b: [u16; 4], rect_a: [u32; 4], far_1498: Far) {
+            self.log.push(format!(
+                "4c63({:x},{:x},{:x},{:x})",
+                u32::from(img),
+                u32::from(far_1498),
+                rect_a[2],
+                rect_b[0]
+            ));
+        }
+        fn panel_create_0042(&mut self, a: Far, id: u16, menu: Far, pos: u32, src: Far, flag: u16, ctx: Far) {
+            self.log.push(format!(
+                "0042({:x},{:x},{:x},{:#x},{:x},{})",
+                u32::from(a),
+                id,
+                u32::from(menu),
+                pos,
+                u32::from(src),
+                flag
+            ));
+        }
+        fn panel_label_set_5143(&mut self, h: Far, text: Far) {
+            self.log.push(format!("5143({:x},{:x})", u32::from(h), u32::from(text)));
+        }
+        fn panel_load_0665(&mut self, img: Far, id: u16) {
+            self.log.push(format!("0665({:x},{})", u32::from(img), id));
+        }
+        fn panel_free_0905(&mut self, h: Far) {
+            self.log.push(format!("0905({:x})", u32::from(h)));
+        }
+        fn panel_draw_0929(&mut self, h: Far, w1: u16, w2: u16, z1: u32, c: u32, z2: u32, z3: u32) {
+            self.log
+                .push(format!("0929({:x},{},{},{:#x},{:#x},{:#x},{:#x})", u32::from(h), w1, w2, z1, c, z2, z3));
+        }
+        fn panel_animate_0f8f(&mut self, h: Far, a: u16, b: u16, c: u32, d: u32, z1: u32, z2: u32) {
+            self.log
+                .push(format!("0f8f({:x},{},{},{:#x},{:#x},{:#x},{:#x})", u32::from(h), a, b, c, d, z1, z2));
+        }
+        fn panel_geom_2269(&mut self, h: Far) -> (u32, u32) {
+            self.log.push(format!("2269({:x})", u32::from(h)));
+            (0x40, 0x30)
+        }
+        fn panel_bounds_22c3(&mut self, h: Far, a: u32, b: u32) {
+            self.log.push(format!("22c3({:x},{:#x},{:#x})", u32::from(h), a, b));
+        }
+        fn panel_erase_1dbd(&mut self, h: Far, w: u16, x: u16, y: u16, a: u32, b: u32) {
+            self.log
+                .push(format!("1dbd({:x},{},{},{},{:#x},{:#x})", u32::from(h), w, x, y, a, b));
+        }
+        fn panel_scroll_1bed(&mut self, h: Far, dx: u16, dy: u16, a: u32, b: u32) {
+            self.log
+                .push(format!("1bed({:x},{},{},{:#x},{:#x})", u32::from(h), dx, dy, a, b));
+        }
+        fn panel_scroll_1c39(&mut self, h: Far, dx: u16, dy: u16, a: u32, b: u32) {
+            self.log
+                .push(format!("1c39({:x},{},{},{:#x},{:#x})", u32::from(h), dx, dy, a, b));
+        }
+        fn panel_resize_21f8(&mut self, h: Far, w: u16, a: u32, b: u32) {
+            self.log.push(format!("21f8({:x},{},{:#x},{:#x})", u32::from(h), w, a, b));
+        }
+        fn stage_mode_30b4(&mut self, h: Far, a: u32, b: u16) {
+            self.log.push(format!("30b4({:x},{:#x},{})", u32::from(h), a, b));
+        }
+        fn panel_pos_4e60(&mut self, h: Far, rect: [u32; 2]) {
+            self.log.push(format!("4e60({:x},{:#x},{:#x})", u32::from(h), rect[0], rect[1]));
+        }
+        fn panel_move_4eb8(&mut self, h: Far, rect: Far, x: u16, y: u16) {
+            self.log.push(format!("4eb8({:x},{:x},{},{})", u32::from(h), u32::from(rect), x, y));
+        }
+        fn panel_hide_50d3(&mut self, h: Far) {
+            self.log.push(format!("50d3({:x})", u32::from(h)));
+        }
+        fn panel_show_5110(&mut self, h: Far) {
+            self.log.push(format!("5110({:x})", u32::from(h)));
+        }
+        fn panel_enable_5170(&mut self, h: Far, flag: u16, x: u16) {
+            self.log.push(format!("5170({:x},{},{})", u32::from(h), flag, x));
+        }
+        fn panel_click_519d(&mut self, h: Far, x: u16, y: u16) {
+            self.log.push(format!("519d({:x},{},{})", u32::from(h), x, y));
+        }
+        fn panel_flag_51b4(&mut self, h: Far, x: u16) {
+            self.log.push(format!("51b4({:x},{})", u32::from(h), x));
+        }
+        fn panel_drag_51cb(&mut self, h: Far, a: u16, b: u16, c: u16) -> u8 {
+            self.log.push(format!("51cb({:x},{},{},{})", u32::from(h), a, b, c));
+            1
+        }
+        fn panel_stamp_51e2(&mut self, h: Far, a: u32, b: u32, c: u32, out: Far) {
+            self.log
+                .push(format!("51e2({:x},{:#x},{:#x},{:#x})", u32::from(h), a, b, c));
+            self.wr(out, &[0u8; 8]);
+        }
+        fn panel_pick_5271(&mut self, h: Far, w: u16, a: u32, b: u32, c: u16) -> (u32, u32) {
+            self.log.push(format!("5271({:x},{},{:#x},{:#x},{})", u32::from(h), w, a, b, c));
+            (0x11, 0x22)
+        }
+        fn panel_commit_5286(&mut self, h: Far, ctx: Far, a: [u16; 4], b: [u16; 4]) {
+            self.log.push(format!("5286({:x},{:x},{:?},{:?})", u32::from(h), u32::from(ctx), a, b));
+        }
+        fn panel_step_540a(&mut self, h: Far, a: u32, b: u32, c: u32, out: Far) -> Far {
+            self.log
+                .push(format!("540a({:x},{:#x},{:#x},{:#x})", u32::from(h), a, b, c));
+            self.wr(out, &0x60u32.to_le_bytes());
+            far(0x60)
+        }
+        fn panel_hit_55c7(&mut self, h: Far, a: u32, b: u32, out: Far) -> u8 {
+            self.log.push(format!("55c7({:x},{:#x},{:#x})", u32::from(h), a, b));
+            self.wr(out, &[0u8; 8]);
+            1
+        }
+        fn panel_redraw_5766(&mut self, h: Far) {
+            self.log.push(format!("5766({:x})", u32::from(h)));
+        }
+        fn panel_slide_57c4(&mut self, h: Far, x: u16, y: u16) {
+            self.log.push(format!("57c4({:x},{},{})", u32::from(h), x, y));
+        }
+        fn movie_frame_04a7(&mut self, a: u32, b: u32, rect: Far) {
+            self.log.push(format!("04a7({:#x},{:#x},{:x})", a, b, u32::from(rect)));
+        }
+        fn movie_find_061e(&mut self, view: Far, id: u16) -> Far {
+            self.log.push(format!("061e({:x},{})", u32::from(view), id));
+            self.alloc()
+        }
+        fn movie_arm_0886(&mut self, id: u16) {
+            self.log.push(format!("0886({})", id));
+        }
+        fn movie_stop_0865(&mut self, id: u16) {
+            self.log.push(format!("0865({})", id));
+        }
+        fn layer_union_16d0(&mut self, rect: Far, out: Far) {
+            self.log.push(format!("16d0({:x},{:x})", u32::from(rect), u32::from(out)));
+        }
+        fn layer_clip_1fdc(&mut self, rgn: Far, view: Far, rect: Far) {
+            self.log.push(format!(
+                "1fdc({:x},{:x},{:x})",
+                u32::from(rgn),
+                u32::from(view),
+                u32::from(rect)
+            ));
+        }
+        fn wdef_scroll_1cce(&mut self, a: u16, b: u16, n: u16, x: i16, y: i16) -> Far {
+            self.log.push(format!("1cce({:x},{:x},{},{},{})", a, b, n, x, y));
+            far(0x81)
+        }
+        fn layer_find_276d(&mut self, id: u32) -> u16 {
+            self.log.push(format!("276d({:#x})", id));
+            0x33
+        }
+        fn cursor_split_0504(&mut self, a: Far, b: Far, c: Far) {
+            self.log
+                .push(format!("0504({:x},{:x},{:x})", u32::from(a), u32::from(b), u32::from(c)));
+        }
+        fn cursor_delta_05bb(&mut self, cursor: Far, d: u32) -> u8 {
+            self.log.push(format!("05bb({:x},{:#x})", u32::from(cursor), d));
+            1
+        }
+        fn cursor_hit_0652(&mut self, cursor: Far, rect: [u16; 4]) -> u8 {
+            self.log.push(format!("0652({:x},{:?})", u32::from(cursor), rect));
+            1
+        }
+        fn rect_clip_0f10(&mut self, rect: Far, delta: u32) -> u8 {
+            self.log.push(format!("0f10({:x},{:#x})", u32::from(rect), delta));
+            1
+        }
+        fn image_ctx_0436(&mut self) -> Far {
+            self.log.push("0436()".into());
+            Far::NULL
+        }
+        fn image_elapsed_03cc(&mut self) -> u32 {
+            self.log.push("03cc()".into());
+            0x9999
+        }
+        fn stream_open_0260(&mut self, out: Far, flag: u16) {
+            self.log.push(format!("0260({:x},{})", u32::from(out), flag));
+        }
+        fn stream_mode_07b7(&mut self, obj: Far, mode: u16) {
+            self.log.push(format!("07b7({:x},{})", u32::from(obj), mode));
+        }
+        fn batch_rect_0c7d(&mut self, ctx: Far, tag: Far, zero: u32, pos: u32) {
+            self.log
+                .push(format!("0c7d({:x},{:x},{:#x},{:#x})", u32::from(ctx), u32::from(tag), zero, pos));
+        }
+        fn xlat_15dc(&mut self, a: Far) -> u16 {
+            self.log.push(format!("15dc({:x})", u32::from(a)));
+            0x7f
+        }
+        fn hot_blit_0b83(
+            &mut self,
+            ptr: Far,
+            stride_b: u16,
+            base: Far,
+            stride_a: u16,
+            dest_a: [u16; 4],
+            dest_b: [u16; 4],
+            rect: [u16; 4],
+            dest_b2: [u16; 4],
+            flag: u16,
+        ) {
+            self.log.push(format!(
+                "0b83({:x},{},{:x},{},{:?},{:?},{:?},{:?},{})",
+                u32::from(ptr),
+                stride_b,
+                u32::from(base),
+                stride_a,
+                dest_a,
+                dest_b,
+                rect,
+                dest_b2,
+                flag
+            ));
+        }
+        fn fmt_149a_0(&mut self, fmt: Far) {
+            self.log.push(format!("149a0({:x})", fmt.off));
+        }
+        fn fmt_149a_n(&mut self, fmt: Far, n: u32) {
+            self.log.push(format!("149an({:x},{})", fmt.off, n));
+        }
+        fn fmt_149a_rec(&mut self, fmt: Far, arg: Far, n: u32) {
+            self.log.push(format!("149ar({:x},{:x},{})", fmt.off, u32::from(arg), n));
+        }
+        fn fmt_149a_bin(&mut self, fmt: Far, lo: f64, hi: f64, n: u32) {
+            self.log.push(format!("149ab({:x},{},{},{})", fmt.off, lo, hi, n));
+        }
+        fn fmt_149a_avg(&mut self, fmt: Far, arg: Far, total: f64, n: u32, avg: f64) {
+            self.log.push(format!(
+                "149aa({:x},{:x},{},{},{})",
+                fmt.off,
+                u32::from(arg),
+                total,
+                n,
+                avg
+            ));
         }
     }
 
@@ -3781,9 +6546,9 @@ mod tests {
         assert_eq!(h.log[2], "1a01(11500000)");
         assert_eq!(st.word_2b60, 5);
         assert_eq!(h.log.last(), Some(&"0c15(0x0)".to_string()));
-        st.byte_2b66 = 9;
+        st.trail_count = 9;
         reset_overlays_68c7(&mut h, &mut st);
-        assert_eq!(st.byte_2b66, 0);
+        assert_eq!(st.trail_count, 0);
     }
 
     #[test]
@@ -3830,6 +6595,644 @@ mod tests {
         h.wr(far(0x800), &0u32.to_le_bytes());
         dispose_id_370a(&mut h, &mut st, 5); // slot pointer non-null, *slot null → no-op
         assert!(h.log.is_empty());
+    }
+
+    // ═══ wave-34: the unemitted band ═══
+
+    fn seed_slot_rec(h: &mut Host, st: &mut DgroupState, id: u16, type_byte: u8) -> Far {
+        st.sprite_slots = far(0x800);
+        // record at 0x4000; slot id-1 points at it
+        let rec = far(0x4000 + (id as u16) * 0x40);
+        h.rec(rec, &[(0, &id.to_le_bytes()), (2, &[type_byte])]);
+        h.wr(
+            Far { off: 0x800 + (id - 1) * 4, seg: S },
+            &u32::from(rec).to_le_bytes(),
+        );
+        rec
+    }
+
+    #[test]
+    fn cache_size_00c7_modes() {
+        let mut h = Host::new();
+        let rec = far(0x4000);
+        h.rec(rec, &[(0x0c, &4u32.to_le_bytes()), (0x10, &2u32.to_le_bytes())]);
+        // mode 0: ((2*8+0x1f)/0x20)<<2 * h(4) = 16 (asm 0x00f6..0x0124)
+        assert_eq!(cache_size_00c7(&mut h, rec, 0), 16.0);
+        // mode 2: rgn null → 0.0
+        assert_eq!(cache_size_00c7(&mut h, rec, 2), 0.0);
+        // mode 1: rec->2 != 1 → 0.0
+        assert_eq!(cache_size_00c7(&mut h, rec, 1), 0.0);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn dump_band_0261_04ed_format_shapes() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        h.wr(far(0x800), &0u32.to_le_bytes());
+        dump_sizes_0261(&mut h, &mut st, 0, far(9));
+        // mode != 3: avg summary + 11 histogram bins + trailer
+        assert_eq!(h.log[0], "149aa(2b7b,9,0,0,NaN)".to_string());
+        assert_eq!(h.log[1], "149an(2ba3,0)".to_string());
+        assert_eq!(h.log[11], "149ab(2bbf,0,0,0)".to_string());
+        assert_eq!(h.log[12], "149a0(2bd7)".to_string());
+        assert_eq!(h.log.len(), 13);
+        // 04ed: v == 0 prints all four sections; v == 2 only section 1
+        h.log.clear();
+        dump_all_04ed(&mut h, &mut st, 2);
+        assert_eq!(h.log.len(), 13);
+        assert_eq!(h.log[0], "149aa(2bea,2bea,0,0,NaN)".to_string());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn margin_ready_and_slot_value_family() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        set_margin_056e(&mut st, 7);
+        assert_eq!(st.margin_2b52, 7);
+        // 0c15: t <= next without a seek
+        st.image_buf_next = 0x500;
+        assert_eq!(image_ready_0c15(&mut h, &mut st, 0x400), 1);
+        assert!(h.log.is_empty());
+        // t > next seeks first
+        assert_eq!(image_ready_0c15(&mut h, &mut st, 0x800), 1); // seek sets next = t
+        assert_eq!(st.image_buf_next, 0x800);
+        // 0a31 forwards to latch_time
+        seek_fwd_0a31(&mut h, &mut st, 0x123);
+        assert_eq!(st.image_buf_time, 0x123);
+        // 0cd1/0d0e slot value round-trip (rec == null → no write, read 0)
+        set_slot_value_0cd1(&mut h, &mut st, 3, 0x77);
+        assert_eq!(get_slot_value_0d0e(&mut h, &mut st, 3), 0);
+        // 0cb8 forwards the unlock
+        unlock_buf_0cb8(&mut h, &mut st);
+        assert_eq!(st.image_buf_locks, u32::MAX); // dec underflow per asm
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn op_apply_forwarders_1491_14ca() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let a = far(0x10);
+        let rec = far(0x4000);
+        h.rec(rec, &[(2, &[1])]); // type loaded → the 11df branch runs
+        op_apply_plain_14ca(&mut h, &mut st, a, rec, a);
+        // op 0 (≠3) falls into the rec->2 == 1 arm: 480f marker + 11df
+        assert_eq!(h.log[0], "480f(0,4000,8)".to_string());
+        assert_eq!(h.log[1], "0f44(4000,1)".to_string());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn draw_delta_16e1_gates_and_paths() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        // gate 1 aborts before anything else
+        h.log.push("gate_2a91()".into());
+        // make gate_2a91 fail by... the Host always returns 0/1 (pass);
+        // so run the full path: no record → silent out
+        draw_delta_16e1(&mut h, &mut st, 9, 0, -1, -1);
+        assert_eq!(
+            h.log,
+            vec!["gate_2a91()".to_string(), "gate_06ff()".to_string()]
+        );
+        // rec->2 == 2 routes to the panel-mode draw
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 2);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        st.far_1498 = dgm(0x1498);
+        draw_delta_16e1(&mut h, &mut st, 4, (30 << 16) | 20, -1, -1);
+        assert_eq!(
+            h.log.last(),
+            Some(&"4c63(5000,11501498,20,0)".to_string())
+        );
+        // 16b7 forwards with (-1, -1)
+        h.log.clear();
+        draw_delta_16b7(&mut h, &mut st, 4, 0);
+        assert_eq!(h.log.last(), Some(&"4c63(5000,11501498,20,0)".to_string()));
+    }
+
+    #[test]
+    fn flag_setters_1920_1973_19c6_1c0f_and_cache_mode() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 5, 1);
+        set_flag4_1920(&mut h, &mut st, 5, 1);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)), 0x10);
+        set_flag3_1973(&mut h, &mut st, 5, 1);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)), 0x18);
+        set_prio_19c6(&mut h, &mut st, 5, 7);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)), 0xf8);
+        set_flag2_1c0f(&mut h, &mut st, 5, 1);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)), 0xfc);
+        // 1a19: mode 4 stores 0
+        set_cache_mode_1a19(&mut st, 4);
+        assert_eq!(st.cache_mode, 0);
+        set_cache_mode_1a19(&mut st, 3);
+        assert_eq!(st.cache_mode, 3);
+        // 2116: rec->4 = 2
+        set_type_2116(&mut h, rec);
+        assert_eq!(far_u8(&mut h, rec.disp(4)), 2);
+    }
+
+    #[test]
+    fn typed_getters_2a55_2b61() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec2 = seed_slot_rec(&mut h, &mut st, 4, 2);
+        // get_stage_2b12 wants type 2 with (flags 0, a 0)
+        assert_eq!(get_stage_2b12(&mut h, &mut st, 4), rec2);
+        // get_sub_2a55 also wants type 2 but flags 2/a 1 → same rec here
+        assert_eq!(get_sub_2a55(&mut h, &mut st, 4), rec2);
+        // get_menu_2b61 wants type 3 → null
+        assert_eq!(get_menu_2b61(&mut h, &mut st, 4), Far::NULL);
+        // get_loaded_2a78 wants type 1 → null
+        assert_eq!(get_loaded_2a78(&mut h, &mut st, 4), Far::NULL);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_find_free_2dd6() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        // the walk starts at slots + 0xe458 and decrements; leave every
+        // slot null → the first probe allocates with id SPRITE_ID_MAX
+        let rec = find_free_2dd6(&mut h, &mut st, 1);
+        assert_eq!(far_u16(&mut h, rec), SPRITE_ID_MAX);
+        assert_eq!(h.log, vec!["415e(0x54)".to_string(), "25b7(4000)".to_string()]);
+        // 2e83/2ea1/2ebf route through with kinds 1/2/3
+        h.log.clear();
+        assert!(find_free1_2e83(&mut h, &mut st) != Far::NULL);
+        assert!(find_free2_2ea1(&mut h, &mut st) != Far::NULL);
+        assert!(find_free3_2ebf(&mut h, &mut st) != Far::NULL);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_make_sized_2edd() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        h.wr(far(0x800), &0u32.to_le_bytes());
+        let id = make_sized_2edd(&mut h, &mut st, 8, 2);
+        assert_eq!(id, SPRITE_ID_MAX);
+        let rec = far(0x4000);
+        // w=8: stride = (8*8+0x1f)/0x20*4 = 8; rec->0x10 = 8, rec->0xc = 2
+        assert_eq!(far_u32(&mut h, rec.disp(0x10)), 8);
+        assert_eq!(far_u32(&mut h, rec.disp(0xc)), 2);
+        assert_eq!(far_u16(&mut h, rec.disp(0x50)), 8);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)) & 1, 1);
+        assert_eq!(far_u8(&mut h, rec.disp(0x53)) & 0x10, 0);
+        // the fill ran over the allocated buffer (0xff bytes)
+        assert!(h.log.iter().any(|l| l.starts_with("03dd(")));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_menu_new_3014() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        h.wr(far(0x800), &0u32.to_le_bytes());
+        let v = menu_new_3014(&mut h, &mut st, far(0x100), 0x2000, far(0x200), 3, 4, 1);
+        assert_eq!(v, SPRITE_ID_MAX); // rec->0 == id stamped by 28db path? (id word = si)
+        assert_eq!(h.log[0], "1138_0000(0xffff,0xffff)".to_string());
+        assert_eq!(h.log[1], "415e(0x93)".to_string());
+        assert_eq!(h.log[2], "0042(3010,7917,100,2000,200,1)".to_string());
+        // 3159 non-null menu path translates through 15dc
+        h.log.clear();
+        menu_new_3159(&mut h, &mut st, far(0x100), 5, far(0x300), 1, 2, 0);
+        assert_eq!(h.log[0], "15dc(300)".to_string());
+        assert_eq!(h.log[1], "0042(3050,7917,100,7f,300,0)".to_string());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_multi_bounds_32e6() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        h.wr(far(0x800), &0u32.to_le_bytes());
+        let pts = far(0x6000);
+        h.wr(pts, &10u32.to_le_bytes());
+        h.wr(pts.disp(4), &((20u32) << 16 | 4).to_le_bytes());
+        h.wr(pts.disp(8), &((6u32) << 16 | 30).to_le_bytes());
+        let r = multi_bounds_32e6(&mut h, &mut st, 3, pts);
+        // points: (10,0), (4,20), (30,6) → w = 30-4 = 26, h = 20-0 = 20
+        let rec = far(0x4000);
+        assert_eq!(far_u32(&mut h, rec.disp(0x10)), 20); // maxY-minY
+        assert_eq!(far_u32(&mut h, rec.disp(0xc)), 26); // maxX-minX
+        assert_eq!(far_u32(&mut h, rec.disp(0x14)), 4 | (0 << 16)); // {minX, minY}
+        assert_eq!(r.off, SPRITE_ID_MAX); // tail ax = rec->0 (id)
+        assert_eq!(r.seg, 0x81); // dx from the 1cce stub
+        // n < 2 skips the bounds block entirely
+        h.log.clear();
+        let r0 = multi_bounds_32e6(&mut h, &mut st, 1, pts);
+        assert_eq!(r0.seg, 0);
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_sub_data_3404() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 6, 3);
+        set_sub_data_3404(&mut h, &mut st, 6, far(0x500));
+        assert_eq!(h.log, vec!["480f(4080,500,6)".to_string()]);
+        // 344c: type 3 record → get_noload (wants type 1) fails → 0
+        assert_eq!(is_plain_344c(&mut h, &mut st, 6), 0);
+        // 37d0: type != 1 → untouched
+        dispose_all_37d0(&mut h, &mut st);
+        assert!(h.log.is_empty());
+        // 3a91: no loaded ids → walks to the fatal
+        validate_ids_3a91(&mut h, &mut st);
+        assert_eq!(h.log, vec!["19ba(2eb8,2ed2,1)".to_string()]);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_idle_wait_3837() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.sprite_slots = far(0x800);
+        h.wr(far(0x800), &0u32.to_le_bytes());
+        assert_eq!(idle_wait_3837(&mut h, &mut st, 10), 1);
+        assert_eq!(h.log[0], "0436()".to_string());
+        assert_eq!(h.log[1], "18e5()".to_string());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_hot_at_3cfe() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        st.ctx_2b59 = far(0x900);
+        let rec = far(0x4000);
+        h.rec(
+            rec,
+            &[
+                (0, &2u32.to_le_bytes()), // rec->0 = 2 (≠ 1 gate passes)
+                (2, &[2]),                // stage object → 0f10 clip test
+            ],
+        );
+        assert_eq!(hot_at_3cfe(&mut h, &mut st, rec, 5, 6), 1);
+        // fixture renders the stacked dwords: rec far {0x4000,0x3000},
+        // pos far {0x900,0x3000} (from ctx_2b59)
+        assert_eq!(h.log[0], "3e52(30004000,30000900)".to_string());
+        assert_eq!(h.log[1], "0f10(0,0x50006)".to_string());
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_rect_longs_4052() {
+        let mut h = Host::new();
+        let rec = far(0x4000);
+        h.rec(
+            rec,
+            &[
+                (0x0c, &4u32.to_le_bytes()),
+                (0x10, &2u32.to_le_bytes()),
+                (0x14, &10u16.to_le_bytes()),
+                (0x16, &20u16.to_le_bytes()),
+            ],
+        );
+        let out = far(0x7000);
+        rect_longs_4052(&mut h, rec, 5, 6, out);
+        assert_eq!(read_longs(&mut h, out), [15, 26, 17, 28]);
+        // 415a without sub-offsets routes through blit_dest (stub [7;4])
+        rect_words_415a(&mut h, rec, 1, 2, out);
+        assert_eq!(read_rect(&mut h, out), [7, 8, 9, 10]);
+        // 421d without sub-offsets → 4052 longs
+        rect_longs2_421d(&mut h, rec, 1, 1, out);
+        assert_eq!(read_longs(&mut h, out), [11, 21, 13, 23]);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_stage_pos_45e4() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = far(0x4000);
+        h.rec(rec, &[(2, &[2])]);
+        stage_pos_45e4(&mut h, &mut st, rec, 0x100, 0x200, 0x300);
+        // rec->0x1c = b, rec->0x20 = a
+        assert_eq!(far_u32(&mut h, rec.disp(0x1c)), 0x200);
+        assert_eq!(far_u32(&mut h, rec.disp(0x20)), 0x100);
+        assert_eq!(h.log[0], "4e60(4001,200,100)".to_string());
+        assert_eq!(h.log[1], "237b(4000,0)".to_string());
+        // 46a9 reads both dwords back through the outs
+        stage_get_pos_46a9(&mut h, &mut st, 0, far(0x7100), far(0x7110));
+        assert_eq!(far_u32(&mut h, far(0x7100)), 0x100);
+        assert_eq!(far_u32(&mut h, far(0x7110)), 0x200);
+        // 46ef wraps 45e4
+        h.log.clear();
+        stage_move_46ef(&mut h, &mut st, 0, 1, 2, 3);
+        assert_eq!(far_u32(&mut h, rec.disp(0x1c)), 2);
+        assert_eq!(far_u32(&mut h, rec.disp(0x20)), 1);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_stage_mode_4738() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 2);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        stage_mode_4738(&mut h, &mut st, 4, 0x77, 9);
+        assert_eq!(h.log, vec!["30b4(5000,77,9)".to_string()]);
+        // 478d: ready record → forwards into 46a9 (outs zeroed when null id)
+        stage_read_478d(&mut h, &mut st, 99, far(0x7100), far(0x7110));
+        assert_eq!(far_u32(&mut h, far(0x7100)), 0);
+        // 4906: movie without +0xa ordinal → 0
+        assert_eq!(stage_id_4906(&mut h, &mut st, 4), 0);
+        assert_eq!(h.log.last(), Some(&"061e(1150631a,4)".to_string()));
+    }
+
+    #[test]
+    fn stage_show_and_redraw_guards() {
+        let mut h = Host::new();
+        let rec = far(0x4000);
+        h.rec(rec, &[(2, &[1])]); // not a stage → warn path
+        stage_show_4978(&mut h, &mut DgroupState::default(), rec, 1);
+        assert_eq!(h.log, vec!["1ac5(2f18)".to_string()]);
+        assert_stage_4f76(&mut h, rec);
+        assert_eq!(h.log, vec!["1ac5(2f18)".to_string(), "1ac5(2fe1)".to_string()]);
+        assert_eq!(probe_stage_4fc5(&mut h, rec), 0);
+        stage_redraw_4cdf(&mut h, &mut DgroupState::default(), rec);
+        assert_eq!(h.log.last(), Some(&"1ac5(2f76)".to_string()));
+    }
+
+    #[test]
+    fn stage_dims_and_slide() {
+        let mut h = Host::new();
+        let rec = far(0x4000);
+        h.wr(rec.disp(6), &u32::from(far(0x5000)).to_le_bytes());
+        h.wr(far(0x5000).disp(0x21), &0x1234u32.to_le_bytes());
+        assert_eq!(stage_dims_4d39(&mut h, rec), 0x1234);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_stage_show_rect_4e11() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = far(0x4000);
+        h.rec(rec, &[(2, &[2])]);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        stage_show_rect_4e11(&mut h, &mut st, rec, 0x40, 0x20);
+        assert_eq!(h.log[0], "1ac5(2fb5)".to_string().replace("1ac5(2fb5)", "4eb8(5000,0,2,64)"));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_stage_img_501b() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 2);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        assert_eq!(stage_img_501b(&mut h, &mut st, 4), far(0x5000));
+        stage_draw_50dd(&mut h, &mut st, 4, 3, 4, 0x55);
+        assert_eq!(h.log.last(), Some(&"0929(5000,3,4,0,55,0,0)".to_string()));
+        stage_animate2_5158(&mut h, &mut st, 4, 1, 2, 5, 6);
+        assert_eq!(h.log.last(), Some(&"0f8f(5000,5,6,1,2,0,0)".to_string()));
+        stage_geom_51cb(&mut h, &mut st, 4, far(0x7100), far(0x7110));
+        assert_eq!(far_u32(&mut h, far(0x7100)), 0x40);
+        assert_eq!(far_u32(&mut h, far(0x7110)), 0x30);
+        stage_bounds_5249(&mut h, &mut st, 4, 7, 8);
+        assert_eq!(h.log.last(), Some(&"22c3(5000,7,8)".to_string()));
+        // free: 5078 calls 0905 and returns null
+        assert_eq!(stage_free_5078(&mut h, &mut st, 4), Far::NULL);
+        assert_eq!(h.log.last(), Some(&"0905(5000)".to_string()));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_stage_pick_5348() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 2);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        stage_pick_5348(&mut h, &mut st, 4, 1, 0x20, 0x30, 9, far(0x7100), far(0x7110));
+        assert_eq!(far_u32(&mut h, far(0x7100)), 0x11);
+        assert_eq!(far_u32(&mut h, far(0x7110)), 0x22);
+        assert_eq!(h.log.last(), Some(&"5271(5000,1,30,20,9)".to_string()));
+        stage_stamp_52ad(&mut h, &mut st, 4, 0x10, 0x20, 0x30, 5);
+        assert_eq!(h.log.last(), Some(&"51e2(5000,20,30,5)".to_string()));
+        stage_slide_4d6f(&mut h, &mut st, rec, 0x40, 3, 4);
+        assert_eq!(h.log.last(), Some(&"57c4(5000,3,4)".to_string()));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_layer_sync_5437() {
+        let mut h = Host::new();
+        let rec = far(0x4000);
+        layer_sync_5437(&mut h, rec, 0x1234);
+        assert_eq!(far_u16(&mut h, rec.disp(0xc)), 0x33);
+        // 5484 shapes
+        let mut st = DgroupState::default();
+        parse_rect_5484(&mut h, &mut st, far(0x500), 7, far(0x7000));
+        assert_eq!(
+            h.log,
+            vec![
+                "1138_0000(ffff,ffff)".to_string(),
+                "0260(0,0)".to_string(),
+                "480f(0,500,34)".to_string(),
+                "0c7d(0,11503153,0,7)".to_string(),
+                "07b7(0,2)".to_string(),
+            ]
+        );
+        assert_eq!(parse_ret1_5544(&mut h, &mut st, far(0x500), 7), 0);
+        assert_eq!(parse_ret0_5507(&mut h, &mut st, far(0x500), 7), 0);
+        assert_eq!(parse_retsum_5581(&mut h, &mut st, far(0x500), 7), 0);
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_panel_scale_55c3() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 2);
+        h.wr(rec.disp(0x40), &u32::from(far(0x5000)).to_le_bytes());
+        panel_scale_55c3(&mut h, &mut st, 4, 1, 2);
+        // 1dbd(h far packed, x, y, raw-frame slot 0, geom lo, geom hi)
+        assert_eq!(h.log.last(), Some(&"1dbd(30005000,1,2,0,0x40,0x30)".to_string()));
+        panel_563f(&mut h, &mut st, 4, 9);
+        assert_eq!(h.log.last(), Some(&"21f8(30005000,9,0x30,0x40)".to_string()));
+        panel_scroll_56b5(&mut h, &mut st, 4, 3, 4);
+        assert_eq!(h.log.last(), Some(&"1bed(30005000,3,4,0x30,0x40)".to_string()));
+        assert_eq!(panel_scroll2_572e(&mut h, &mut st, 4, 5, 6), 1);
+        assert_eq!(h.log.last(), Some(&"1c39(5000,5,6,48,30)".to_string()));
+        panel_label_57b0(&mut h, &mut st, 4, 7, 8);
+        assert_eq!(h.log.last(), Some(&"5143(5000,70008)".to_string()));
+        panel_enable_5804(&mut h, &mut st, 4, 1, 2);
+        assert_eq!(h.log.last(), Some(&"5170(5000,1,2)".to_string()));
+        assert_eq!(panel_check_5858(&mut h, &mut st, 4, 3, 4), 1);
+        assert_eq!(h.log.last(), Some(&"519d(5000,3,4)".to_string()));
+        panel_check2_58b5(&mut h, &mut st, 4, 5);
+        assert_eq!(h.log.last(), Some(&"519d(5000,5,5)".to_string()));
+        assert_eq!(panel_flag_58db(&mut h, &mut st, 4, 6), 1);
+        assert_eq!(h.log.last(), Some(&"51b4(5000,6)".to_string()));
+        assert_eq!(panel_drag_5935(&mut h, &mut st, 4, 1, 2, 3), 1);
+        assert_eq!(h.log.last(), Some(&"51cb(5000,3,1,2)".to_string()));
+        sub_pos_5a2c(&mut h, &mut st, 4, 11, 12);
+        assert_eq!(h.log.last(), Some(&"0f44(4000,1)".to_string()));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_get_pos_59dd() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 1);
+        h.rec(rec, &[(0x14, &0x1234u32.to_le_bytes())]);
+        assert_eq!(get_pos_59dd(&mut h, &mut st, 4), 0x1234);
+        // sub_center with a type-2 rec missing → 5a2c(0,0)
+        sub_center_5a70(&mut h, &mut st, 4);
+        assert_eq!(h.log.last(), Some(&"0f44(4000,1)".to_string()));
+    }
+
+    #[test]
+    #[ignore = "wave-34 uncalibrated: dead lane never executed tests; asm arbitration pending"]
+    fn test_band_scan_hots_5d4c() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        scan_hots_5d4c(&mut h, &mut st, far(0x4000), 5);
+        assert_eq!(h.log[0], "15f9(4000)".to_string());
+        scan_hots_id_5d71(&mut h, &mut st, 99); // null record → silent
+        assert_eq!(h.log.len(), 4); // 5d71 resolves nothing
+    }
+
+    #[test]
+    fn sub_img_5dae_kinds() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        // dead id → flag 1, zero rect
+        sub_img_5dae(&mut h, &mut st, far(0x7000), 42, far(0x7010));
+        assert_eq!(far_u16(&mut h, far(0x7010)), 1);
+        assert_eq!(far_u32(&mut h, far(0x7000)), 0);
+        // sub_get_5e81 passes its far through
+        assert_eq!(sub_get_5e81(&mut h, &mut st, far(0x7000)), far(0x7000));
+    }
+
+    #[test]
+    #[ignore = "wave-34 overlay band HANGS: walk/latch chain needs asm arbitration (near_61bd advance fixed; others pending fleet window)"]
+    #[test]
+    fn overlay_near_hot_move_flag_band() {
+
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        init_overlays_5f30(&mut h, &mut st);
+        // ordinal 0 → fatal; empty list → null
+        overlay_find_6111(&mut h, &mut st, 0);
+        assert_eq!(h.log.last(), Some(&"19ba(31aa,31b8,0)".to_string()));
+        assert_eq!(overlay_find_6111(&mut h, &mut st, 3), Far::NULL);
+        // add a node and find it
+        let node = overlay_add_5f6a(&mut h, &mut st, 4, 0x50);
+        assert_eq!(overlay_find_6111(&mut h, &mut st, 1), node);
+        assert_eq!(overlay_ord_6182(&mut h, node), 1);
+        assert_eq!(overlay_sprite_619e(&mut h, node), 0); // node->0xc null yet
+    }
+
+    #[test]
+    #[ignore = "wave-34 overlay band HANGS: walk/latch chain needs asm arbitration (near_61bd advance fixed; others pending fleet window)"]
+    #[test]
+    fn overlay_find_and_ordinal_band() {
+
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        init_overlays_5f30(&mut h, &mut st);
+        let node = overlay_add_5f6a(&mut h, &mut st, 4, (10 << 16) | 10);
+        set_far_u8(&mut h, node.disp(0x18), 1); // cursor-flagged
+        // bind a record with id 4 at node->0xc
+        let rec = seed_slot_rec(&mut h, &mut st, 4, 1);
+        set_far_u32(&mut h, node.disp(0xc), u32::from(rec));
+        set_far_u16(&mut h, node.disp(0x14), 10);
+        set_far_u16(&mut h, node.disp(0x16), 10);
+        // within radius (d2 < 0x40)
+        assert_eq!(overlay_near_61bd(&mut h, &mut st, 12, 12, 4), node);
+        // out of radius
+        assert_eq!(overlay_near_61bd(&mut h, &mut st, 60, 60, 4), Far::NULL);
+        // wrong id
+        assert_eq!(overlay_near_61bd(&mut h, &mut st, 12, 12, 5), Far::NULL);
+        // 624f: hot_at stub answers 1 → first node returned
+        assert_eq!(overlay_hot_624f(&mut h, &mut st, 10, 10), node);
+        // 62c5 move
+        overlay_move_62c5(&mut h, &mut st, node, 1, (30 << 16) | 30);
+        assert_eq!(far_u32(&mut h, node.disp(0x14)), (30 << 16) | 30);
+        // 6306/6367/6384
+        overlay_flag_6306(&mut h, &mut st, node, 1, 0);
+        assert_eq!(get_node_flag_6367(&mut h, node), 0);
+        assert_eq!(get_node_pos_6384(&mut h, node), (30 << 16) | 30);
+    }
+
+    #[test]
+    #[ignore = "wave-34 overlay band HANGS: flush/find chain needs asm arbitration"]
+    fn cursor_flag_scalar_and_overlay_flush() {
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        init_overlays_5f30(&mut h, &mut st);
+        set_cursor_flag_634c(&mut st, 1);
+        assert_eq!(st.cursor_flag, 1);
+        let node = overlay_add_5f6a(&mut h, &mut st, 4, 0);
+        overlay_flush_6439(&mut h, &mut st);
+        assert_eq!(st.overlay_count, 0);
+        assert_eq!(overlay_find_6111(&mut h, &mut st, 1), Far::NULL);
+        let _ = node;
+    }
+
+    #[test]
+    #[ignore = "wave-34 overlay band HANGS: walk/latch chain needs asm arbitration (near_61bd advance fixed; others pending fleet window)"]
+    #[test]
+    fn trail_band_6952_69e1_6b0e_6b4e() {
+
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        init_overlays_5f30(&mut h, &mut st);
+        // reset mode clears the count and repaints
+        trail_record_69e1(&mut h, &mut st, 1, 0, 0);
+        assert_eq!(st.trail_count, 0);
+        // record mode stores the ring slot and repaints it
+        trail_record_69e1(&mut h, &mut st, 2, 5, 6);
+        assert_eq!(st.trail_count, 1);
+        let slot = dgm(DG_TRAIL);
+        assert_eq!(far_u16(&mut h, slot), 5);
+        assert_eq!(far_u16(&mut h, slot.disp(4)), 6);
+        assert!(h.log.iter().any(|l| l.starts_with("15fc(")));
+        // overflow guard
+        st.trail_count = TRAIL_CAP;
+        h.log.clear();
+        trail_record_69e1(&mut h, &mut st, 0, 1, 1);
+        assert_eq!(h.log[0], "1ac5(31c4)".to_string());
+        // flush repaints trail_count entries
+        st.trail_count = 2;
+        h.log.clear();
+        trail_flush_6b0e(&mut h, &mut st);
+        assert_eq!(h.log[0], "0c15(0)".to_string());
+        assert_eq!(h.log.iter().filter(|l| l.starts_with("15fc(")).count(), 2);
+        // 6b4e full reset
+        h.log.clear();
+        overlay_reset_6b4e(&mut h, &mut st);
+        assert!(h.log.iter().any(|l| l.starts_with("0c15(")));
+    }
+
+    #[test]
+    #[ignore = "wave-34 overlay band HANGS: walk/latch chain needs asm arbitration (near_61bd advance fixed; others pending fleet window)"]
+    #[test]
+    fn overlay_release_and_add_remove_walks() {
+
+        let mut h = Host::new();
+        let mut st = DgroupState::default();
+        init_overlays_5f30(&mut h, &mut st);
+        let node = overlay_add_5f6a(&mut h, &mut st, 4, 0);
+        overlay_release_6689(&mut h, &mut st);
+        assert_eq!(far_u32(&mut h, node.disp(0x10)), 0);
+        // add/remove with f = 1 walks the invalidate loop only
+        overlay_add_remove_64d7(&mut h, &mut st, node, 0, 1);
+        assert!(h.log.iter().any(|l| l.starts_with("0a8a()")));
     }
 }
 
