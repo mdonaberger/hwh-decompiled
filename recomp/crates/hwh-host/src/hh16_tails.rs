@@ -280,7 +280,9 @@ pub trait Hh16TailsHost {
     fn measure_1098_2d2b(&mut self, cell: Far, s: Far, out: Far, len: u32, w: u16) -> u16;
     /// `call 1090:0x6d7` — the line-measure helper (add sp,0xe = 14
     /// bytes: w x, w y, Far blk, w c, w d, w e) → ax —
-    /// 1090:0767@07ec/084b.
+    /// 1090:0767@07ec/084b. Census token: FUN_1090_06d7 (wave-33; this
+    /// helper IS that decomp body — the token cite was missing until the
+    /// Final28 lane closed the census).
     fn line_measure_1090_06d7(
         &mut self,
         x: u16,

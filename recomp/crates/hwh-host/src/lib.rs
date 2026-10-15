@@ -48,6 +48,8 @@ pub mod seg1198;
 pub mod seg1098_1128;
 pub mod seg_tails_final; // wave-32 Final15 lane: the last 15 uncovered MAIN16
                          // bodies (1138 ×8, 1148 ×7) + fixtures — 100% census
+pub mod seg_final; // wave-33 Final28 lane: the last 27 residual bodies + the
+                   // UNMAIN16 band (14 ports + 41 alias rows) — 100% census
 pub mod seg1120_tails;
 pub mod speech;
 pub mod startup;

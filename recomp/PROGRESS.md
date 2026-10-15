@@ -3499,3 +3499,66 @@ recount disagrees with the wave-28/29 text it is called out.
 - COVERAGE (strict call-form marker census): 1,873/1,901 decomp-defined ids =
   98.5%; 28 scattered residuals (1090×3, 1160×3, 1020/1030/1050/1110×2,
   1008/1038/1060/1080/…×1) queued for the final cleanup lane.
+
+## Session addendum 2026-10-14 (wave 33) — census CLOSED: 100% of decomp-defined functions
+
+- DISPATCH: the Final28 lane (28 queued residuals per the wave-32 census) recomputed
+  the census LIVE before porting and found the tree had moved again:
+  `decomp/unmain16_raw.c` (UNMAIN16.DLL, 87 functions / 62 defined ids) had been
+  added since wave 32, growing the defined set to **1,957** ids. The lane's final
+  workload: 27 residual bodies + the 55 UNMAIN16 ids + one missing token.
+- RESIDUALS (27 bodies ported into `seg_final.rs`, decomp + fresh capstone asm with
+  the FULL fixup chains; cite law `0xff8 + 8*t1` for ALL four binaries — MAIN16's
+  fixup `t1` = physical row − 4, the others' `t1` = row directly):
+  MAIN16 ×18 (1008_10f9 theater shim · 1020_09c9 keyed insert-at · 1030_0461
+  director-slot shim · 1060_023e token-record builder · 1080_23d6 scan driver ·
+  1088_00dd find thunk · 1090_0b84 cast-record ctor · 10a8_081e show-record ctor ·
+  1110_0a91/0b3e resolve-and-store twins (+0x6/+0x8, raise 0x2564/0x2594) ·
+  1138_1395 four-pass scene sort (slot55c + 1b6c class probes + find/insert) ·
+  1148_1829 show-edit apply (196e/1b16 select + 11b0:030b releases + [h] dtor
+  vcalls) · 1158_1f6f mood-record builder · 1160_0982/09a8/09f7 forwarder trio ·
+  1178_1c38 printer-record ctor · 11b8_05ae string-builder ctor) · HH16/UNLOCK
+  byte-twins ×7 (1030_0a34 chunk-list builder · 1038_0066 channel init — HH16
+  clears 0xb vs UNLOCK 0x11 bytes, build divergence row-cited · 1050_1499/1696
+  hex-pair decoder pair · 1090_0ea9 bisection fitter · 1100_0c27 forwarder ·
+  1118_0000 name resolver — UNLOCK msg 0x2fd2 vs HH16 0x37c0) · UNLOCK-only ×2
+  (1020_23d2 cstr pair · 10b0_0b53 DGROUP[0x1230] guard chain).
+- FUN_1090_06d7: body already landed (hh16_tails `line_measure_1090_06d7`); the
+  missing FUN_ token cite added to the trait doc (wave-33 note).
+- UNMAIN16 (the new binary; NE table ne+0x40, 3 rows: 1000@0x200/0x36b1,
+  1008@0x3e00/0x10e0, DGROUP 1010@0x5400/0x1088; cite = 0x1000+8*(row−1)):
+  per-body normalized-stream comparison (near flow → delta, far calls →
+  fixup-resolved cites, depth-2 callee verification for call substitutions)
+  against every decomp-defined AND unemitted body in the MAIN16/HH16/UNLOCK
+  seg-1000/1008 RTL bands classes **41 alias rows** (14 exact + 27 twin: equal
+  modulo the row's DGROUP-offset twin map and callee substitutions whose callee
+  pairs verify clean — e.g. UN 05a8 ↔ MAIN16 180a / HH16 1f04 lseek wrapper;
+  every row's twin is a landed function; table in seg_final.rs docs +
+  `UNMAIN_ALIAS_TABLE`) + **14 fresh ports** (025e _fmemcpy · 02fe _fstrlen ·
+  05a8 _lseek · 0654 __format_outputs — the caller-frame printf formatter with
+  the byte-verbatim DGROUP classify table [0x70f] and cs jump table [0xa81]
+  embedded and verified against the image · 193a _write/ioctl · 1b6a _ltoa wrap ·
+  1c19 locale reset · 1c3e __stkchk event · 1fa5 DOS alloc imports · 2281
+  movedata · 23d0 WEP walk thunk · 2a8e null return · 2aaf _dos_gettime ·
+  2e76 the date/time→time_t converter: divisor normalization, the signed
+  month-length walk over DGROUP [0xe06], leap correction, ×86400 via the 1ad2
+  mul twin, TZ base [0xf58/0xf5a], DST gate [0xf5c] → 35c7).
+- UNMAIN16 alias rows for FUN_1008_0000/0027 = exact twins of the landed MAIN16
+  FUN_1008_1daa/1dd1 (crate::seg1008).
+- MODULES: `seg_final.rs` (1 trait per binary band: MainFinalApi 30 methods ·
+  HuFinalApi 32 · UnmainApi 15; 41 ports + the alias table) + one lib.rs line +
+  the hh16_tails token cite. Unwired infrastructure — zero render delta by
+  construction (nothing outside `#[cfg(test)]` consumes the module; verified by
+  grep). 49 new fixture tests.
+- GATES: workspace **22/22 suites green** (hwh-host lib **1,029/0**, was 980);
+  release `cargo build --release -p hwh-app` clean. The bioclass goldendiff gate
+  is queued for the director's post-commit re-run (the module is unwired; the
+  render path is untouched).
+- LEDGER: 69/69 = 100.0% unchanged (beyond-ledger work only; no row flips).
+- COVERAGE RECOUNT (the live census, strict call-form markers minus FUN_ tokens
+  in `recomp/crates/**.rs`): **1,957 / 1,957 decomp-defined ids = 100.0%** —
+  the project census is CLOSED. (Workbench scripts: /tmp twin/final_cls lanes,
+  re-derivable from the documented pins; the pinned tables and per-row evidence
+  live in the seg_final.rs header.)
+- FILES: recomp/crates/hwh-host/src/{seg_final.rs (new), hh16_tails.rs (token
+  cite), lib.rs (one line)}, this addendum.
