@@ -879,24 +879,6 @@ impl<'a> Player<'a> {
                 }
                 StateOpKind::Facing => {}
             }
-            // ACTN action program (face-asm §6): a mood op with an ACTN
-            // record for (body, payload) runs the authored cel stream —
-            // the expression poses are whole-body cels (golden Stella
-            // 3150+ lipstick beat).
-            if op.kind == StateOpKind::Mood {
-                let body = a.body;
-                let actn_id = body as i16 * 100 + op.payload as i16;
-                if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
-                    if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
-                        a.action = Some(crate::actn_run::ActionRun {
-                            ops: rec.ops,
-                            pc: 0,
-                            wait: 0,
-                        });
-                        a.action_cel = None;
-                    }
-                }
-            }
             if let Some(f) = fam {
                 a.talk_family = Some(f);
                 // wave-20 frame law: the commit pins the measured unmirrored
@@ -1758,24 +1740,14 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("pose {char_id} {pose}"));
     }
     fn mood(&mut self, char_id: i32, mood: i32) {
+        // The mood op does NOT run the ACTN activity programs (A/B-proven
+        // 2026-10-15: the golden's surprised beat swaps to the surprised
+        // pose cel, not the "put on lipstick" stream — the ACTN records
+        // = the act-op activities). The mood value = the EXPR index
+        // (MOOD/EXPR tables); the cel selection = the Actor-draw law
+        // (face-asm/FINDINGS.md §7, the main16 decode = the open item).
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.mood = mood;
-            // ACTN action program (face-asm §6): a mood op with an ACTN
-            // record for (body, payload) runs the authored cel stream —
-            // the expression poses are whole-body cels (the golden
-            // lipstick beat). Same law as fire_state_op's armed path.
-            let body = a.body;
-            let actn_id = body as i16 * 100 + mood as i16;
-            if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
-                if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
-                    a.action = Some(crate::actn_run::ActionRun {
-                        ops: rec.ops,
-                        pc: 0,
-                        wait: 0,
-                    });
-                    a.action_cel = None;
-                }
-            }
         }
         self.log(&format!("mood {char_id} {mood}"));
     }
