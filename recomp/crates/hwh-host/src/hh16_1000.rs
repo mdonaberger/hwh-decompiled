@@ -63,13 +63,14 @@
 //!   the sisters omit it everywhere, so this module does too.
 //!
 //! # Census — Ghidra-unemitted prologues (48 per binary, classified from
-//! raw asm, NOT ported here — no decomp body; a follow-up wave ports them)
+//! raw asm; wave-34 landed the portable band — see the wave-34 notes at
+//! the corrections section and the `wave34` bodies/tests)
 //!
 //! Found by scanning the segment for Borland prologues (`55 8b ec`, 157
 //! sites) minus the decomp-defined starts (plain or `45`-prefixed smart
 //! prologue): 48 residual sites, all coherent bodies, identical bytes in
 //! both binaries. Ranges (start = the `push bp`):
-//! * `07c8` 5-byte BP-preserve/`retf` stub between 074f and 07ce
+//! * `07c8` 6-byte BP-preserve/`retf` stub between 074f and 07ce
 //!   (`push bp; mov bp,sp; pop bp; dec bp; retf`) — orphan tail stub.
 //! * `0b22 0c15 0c8b 0d0a` — x87 engine continuations absorbed into the
 //!   [`fn_1000_0cff`] listing (fnstsw/fxam/f2xm1/fscale exp-core; 0d0a IS
@@ -96,6 +97,43 @@
 //!   `lcall 0,0xffff` KERNEL dispatcher wrappers (`3e53 3f3d 4037 4fce 5052
 //!   50a1 5257 52a6 52f5` — each `or ax,ax/je` guarded GetProcAddress-class
 //!   re-entry thunks).
+//!
+//! # Wave-34 resolution of the unemitted band (byte + fixup verified)
+//!
+//! The segment's 435-record NE fixup block (count word at file 0x5d76,
+//! records `<BBHHH>` {kind, tf, src, t1, toff}, target cite
+//! `0x1000+8*(t1−1)`; kind 3 = far call/pointer at src = operand, kinds
+//! 2/5 = segment/offset halves) re-classifies the census guesses:
+//! * The nine "KERNEL dispatcher wrappers" are NOT KERNEL calls. Their
+//!   `lcall 0,0xffff` sites resolve to **seg 1138** (the Borland EH/RTTI
+//!   runtime) and **seg 1140** (class thunks): `4037/4fce/5052/50a1/5257/
+//!   52a6/52f5` are seven byte-identical scalar-deleting-destructor clones
+//!   (→ 1138:3cb6 scope-head + 1138:0778 dispose + conditional free),
+//!   `3e53` is the `xalloc` exception ctor ("Out of memory." at
+//!   DGROUP:0x4bb8; RTTI type descriptor cs:0x3ff4) and `3f3d` the
+//!   string-class scope-guarded op. All landed below (`wave34` section);
+//!   the RTTI pool at 0x3f85+ carries the type names "string"/"xalloc".
+//! * `4aa2` is NOT a function: it is the rethrow re-entry INSIDE the
+//!   landed [`FUN_1000_4a8f`] (asm 4a8f-4b47) — the fixup at src 0x4aad
+//!   resolves its `lcall` to **1138:1a93** (frame release), with 0x4abf →
+//!   1138:35cc and 0x4ad6 → 1138:273b around it, exactly the calls the
+//!   landed port already models. The `mov word [bp+2],0` at 4aa5 zeroes
+//!   the dead pushed-AX slot on the fall-through path (and the return
+//!   offset when entered directly) — "never returns normally" rethrow
+//!   bookkeeping. ALIAS CLASS: no separate body (inventory §A-1000
+//!   listed it portable — contradicted, see the module report).
+//! * `0dd9/0e09/0e19` are the +1-byte smart-prologue twins of the LANDED
+//!   decomp anchors `FUN_1000_0dd8`/`FUN_1000_0e08`/`FUN_1000_0e18`
+//!   (`0dd8/0e08/0e18` each carry the `inc bp` prefix). Wave-34 work on
+//!   those bytes: the [`FUN_1000_0dd8`] zero offset corrected 0x2c→0x16
+//!   (asm `fstp qword es:[bx+0x16]` @0x0de9; the decomp's `int*+0xb`
+//!   render is a 4-byte-element artifact, true element = word) and
+//!   [`FUN_1000_0e18`] upgraded from the lossy `(mode)` render to the
+//!   full asm arg frame `(si, p, A, B, C) -> f64`.
+//! * The prologue-less bodies the 48-site scan could not see remain
+//!   classified, not ported: `3ebe` (push si/di; push cs:0x3f52-shaped
+//!   free thunk), `3f95` (scope-head dec + 0778 dispose leaf), `501c`
+//!   (5-byte retf stub) and the `5021-5051` 1140-thunk body behind them.
 //!
 //! # ASM-vs-decomp corrections (byte-verified, HH16 bytes; UNLOCK identical)
 //!
@@ -133,6 +171,24 @@
 //!   WIN87EM emulation-slot artifacts at every x87 site — no semantic.
 //! * `41cb` stack-check args (garbled `s_AnimateIdle…+5, unaff_BP+1` in
 //!   decomp) dropped house-wide; census-only here.
+//! * wave-34: `0dd8`'s zero slot is **rec+0x16** (asm `fstp qword
+//!   es:[bx+0x16]` @0x0de9), not the decomp's `+0x2c` — `(int*)param_1+0xb`
+//!   is Ghidra's 4-byte element render; the true element is a word. ASM
+//!   WINS. In the one live caller (`0e19`'s ss:[bp-0x1e] record) the slot
+//!   IS the caller's [bp-8] return double (the C arg), so mode-4 records
+//!   return 0.0.
+//! * wave-34: `0e18`'s decomp `(mode)` signature lost six words of args —
+//!   the asm frame is `(si @6, far p @8, far A @0xc, far B @0x10, double C
+//!   @0x14) -> st0`, matching the decomp's own 8-param render
+//!   (hh16_raw.c:1033). The errno law is the matherr map: si ∈ {2,3,4}
+//!   (OVERFLOW/UNDERFLOW/TLOSS) → 0x22 (ERANGE), else 0x21 (EDOM).
+//! * wave-34: `4aa2`'s `lcall` is 1138:1a93, not a KERNEL re-entry (see
+//!   the wave-34 resolution section).
+//! * wave-34 (tooling): fresh dis_ne dumps of HH16.EXE need `--base 3`
+//!   (the tool's `HH16.exe` pin is case-sensitive against the on-disk
+//!   `HH16.EXE`, and its row numbering places cite 1000 at table row 3 =
+//!   file 0xa00 len 0x5376 — the same bytes every landed cite names).
+//!   UNLOCK.EXE keeps its pinned base 5.
 //!
 //! # DGROUP map (selector 0x1150; HH16 file base 0x70400, UNLOCK 0x6e400)
 //! Every scalar the ported bodies touch, modeled through
@@ -167,6 +223,13 @@
 //! `0x8e04` strtok static, `0x8e16..0x8e28` GlobalAlloc-family far slots,
 //! `0x8e2a` putback char, `0x8e2c/0x8e2e` new-handler far, `0x8e30/32`
 //! saved-handler block, `0x8eba` date text buffer.
+//! Wave-34 additions: `0x3ec2+4*i` the six matherr reason-string far
+//! pointers (loader-fixup pairs), `0x3eda..0x3f21` the strings "DOMAIN
+//! SING OVERFLOW UNDERFLOW TLOSS PLOSS", `0x3f22` "%s: %s error\n",
+//! `0x3f30` the −NaN pow-DOMAIN constant (`fff8048000000000`),
+//! `0x3f38/0x3f3c` "pow", `0x3f40` the +NaN sqrt-DOMAIN constant
+//! (`7ff8002000000000`), `0x3f48` "sqrt", `0x4bb2/0x4bb6` the exception
+//! message-object slot pair, `0x4bb8` "Out of memory.".
 //!
 //! **Status: unwired infrastructure** — 1:1 ports, zero render delta
 //! (nothing outside the module's tests consumes it).
@@ -616,6 +679,71 @@ pub trait Seg1000ExeHost {
     fn cb_ungetc(&mut self, target: u16, c: u16, data: Far) -> i32 {
         let _ = (target, c, data);
         0
+    }
+
+    // ---- wave-34: DOS addition ----
+    /// AH=39h mkdir(ds:dx) → CF (1f35 asm 0x1f3b-0x1f42).
+    fn dos_mkdir_39(&mut self, path: Far) -> Result<(), u16> {
+        let _ = path;
+        Ok(())
+    }
+
+    // ---- wave-34: seg-1138 EH/runtime + seg-1140 class thunks ----
+    // Every target below is a resolved NE fixup of this segment (cites per
+    // method); the landed 1138 twins live in hh16_1138_1088, the 1140 band
+    // in seg_tails_c (which ports 0348/086d/0ab5/0dc4 — the sites used here
+    // are the rest of that corridor and stay host-decided seams).
+    /// `lcall 1138:3cdd` — scope-frame ctor (3e53 asm 0x3e61; 3f3d asm
+    /// 0x3f4b). ax = this code segment's selector (kind-2 fixup), bx = the
+    /// body's local static (kind-5: 0x3e44 / 0x3f2e).
+    fn scope_frame_3cdd(&mut self, ax: u16, bx: u16) {
+        let _ = (ax, bx);
+    }
+    /// `lcall 1138:06d1` (3e53 asm 0x3e88): 13 words pushed — the 9-word
+    /// register band {0,0,0,0,5,0xffff,0xffff,0,0} then {ds:msg, ss:out};
+    /// the callee cleans the msg/out pair (add sp,8), the register band is
+    /// cleaned at 3eb6 (add sp,0x1a together with 18c9's words).
+    fn eh_register_06d1(&mut self, regs: [u16; 9], msg: Far, out: Far) {
+        let _ = (regs, msg, out);
+    }
+    /// `lcall 1138:3cb6` → dx:ax = the scope-head far (the 4037-family
+    /// first call; 3e53 asm 0x3e96; landed twin hh16_1138_1088::
+    /// fun_1138_3cb6 — the gp_1b2b anchor dereference).
+    fn scope_head_3cb6(&mut self) -> Far {
+        Far::NULL
+    }
+    /// `push flag; push obj; lcall 1138:0778` — the frame dispose (sdtor
+    /// clones asm 0x405e-class; the 3f95 leaf 0x3faf); caller cleans 6
+    /// bytes; ax passthrough (the sdtor's observable return).
+    fn frame_dispose_0778(&mut self, flag: u16, obj: Far) -> u16 {
+        let _ = (flag, obj);
+        0
+    }
+    /// `push local; push obj; lcall 1138:03de` (3f3d asm 0x3f71 — the
+    /// leading `push 0` from the 00e8 call rides along; caller cleans 0xa).
+    fn frame_op_03de(&mut self, obj: Far, local: Far) {
+        let _ = (obj, local);
+    }
+    /// `push w; push name; push out; lcall 1140:00e8` (3f3d asm 0x3f60;
+    /// callee cleans 4 of the 5 pushed words). seg-1140 class thunk seam.
+    fn class_thunk_1140_00e8(&mut self, out: Far, name: Far, w: u16) {
+        let _ = (out, name, w);
+    }
+    /// `push obj; lcall 1140:0304(flags, obj)` — pushed (flags, obj) at
+    /// 3f79-0x3f80; caller cleans 6 bytes.
+    fn class_thunk_1140_0304(&mut self, flags: u16, obj: Far) {
+        let _ = (flags, obj);
+    }
+    /// `push v; lcall 1138:3d4e` (3f3d asm 0x3f8b; stdcall, callee pops 2).
+    /// Landed twin hh16_1138_1088::fun_1138_3d4e.
+    fn scope_pop_3d4e(&mut self, v: u16) {
+        let _ = v;
+    }
+    /// `push out; push cs:0x3ff4; lcall 1138:18c9` (3e53 asm 0x3eb1; caller
+    /// cleans 0x1a = these 4 words + the 06d1 register-band leftovers).
+    /// Landed twin: the 18c9 registrar in hh16_1138_1088.
+    fn register_18c9(&mut self, out: Far, desc: Far) {
+        let _ = (out, desc);
     }
 }
 
@@ -1357,15 +1485,17 @@ pub fn FUN_1000_0cff(x: f64, use_e: bool) -> f64 {
 }
 
 /// `FUN_1000_0dd8` @1000:0dd8 — the FILE-mode validator (hh16_raw.c:1000-1010
-/// / unlock_raw.c:998-1008; asm 0dd8-0dd9+continuation): *param_1 == 4 →
-/// zero the 8 bytes at param_1+0x2c; == 5 → keep; else return 0. Returns
-/// 1 for modes 4/5.
+/// / unlock_raw.c:998-1008; asm 0dd8-0e07, the census's `0dd9` prologue
+/// twin): *param_1 == 4 → zero the 8 bytes at param_1+0x16 (wave-34 asm
+/// correction: `fstp qword es:[bx+0x16]` @0x0de9; the decomp's
+/// `(int*)param_1 + 0xb` = +0x2c render is a 4-byte-element artifact);
+/// == 5 → keep; else return 0. Returns 1 for modes 4/5.
 pub fn FUN_1000_0dd8(env: &mut dyn Seg1000ExeHost, rec: Far) -> u16 {
     let mode = env.far_word(rec, 0).unwrap_or(0);
     match mode {
         4 => {
             for k in 0..8u16 {
-                env.far_set_byte(rec, 0x2c + k, 0);
+                env.far_set_byte(rec, 0x16 + k, 0);
             }
             1
         }
@@ -1381,23 +1511,92 @@ pub fn FUN_1000_0e08(env: &mut dyn Seg1000ExeHost, exp: i32) -> f64 {
     fn_1000_1112(exp)
 }
 
-/// `FUN_1000_0e18` @1000:0e18 — the real-mode validator (hh16_raw.c:1033-1076
-/// / unlock_raw.c:1031-1074; asm 0e18-0e19 band + 0dd8 continuation):
-/// builds the 0x50-byte record {mode, handle, far pair, flag}, runs
-/// [`FUN_1000_0dd8`]; on failure formats via [`FUN_1000_32f7`] into an
-/// 80-byte stack buffer, sets errno 0x22 (modes 2/3/4) or 0x21, and raises
-/// through [`fn_1000_4ef9`].
-pub fn FUN_1000_0e18(env: &mut dyn Seg1000ExeHost, mode: i32) {
-    if FUN_1000_0dd8(env, Far { off: 0, seg: 0 }) == 0 {
-        let mut buf = [0u8; 80];
-        FUN_1000_32f7(env, &mut buf, Far::NULL, &[]);
-        dg_set_word(
+/// Host pseudo-selector for `ss:[bp-x]` frame locals that the ports
+/// far-address (the [`FUN_1000_4831`] stack-parking law: the frame itself
+/// is host-modeled; this selector makes the parked words test-observable).
+pub const STACK_FRAME_SEG: u16 = 0xfffe;
+
+/// `FUN_1000_0e18` @1000:0e18 — the float format/errno/report engine
+/// (hh16_raw.c:1033-1076 / unlock_raw.c:1031-1074; asm 0e18-0ed3 — the
+/// census's `0e19` `push bp` site is this body's +1 smart-prologue twin,
+/// wave-34 upgraded from the lossy `(mode)` render to the full asm frame).
+/// Args: [bp+6] si (the matherr reason code 1-6), [bp+8] far p,
+/// [bp+0xc]/[bp+0x10] far doubles A/B (NULL → 0.0), [bp+0x14] double C.
+/// Parks {si, p} in the ss:[bp-0x1e] 6-byte record and calls
+/// [`FUN_1000_0dd8`] (its mode-4 arm zeroes record+0x16 = THIS frame's
+/// [bp-8] C slot, asm 0x0de9). Failure (ax==0) → `sprintf(buf @ss:[bp-0x6e],
+/// "%s: %s error\n" @ds:0x3f22, reason string ds:{0x3ec2+4*si}, p)` via
+/// [`FUN_1000_32f7`], errno [0x30] = 0x22 for si ∈ {2,3,4} else 0x21 (the
+/// matherr OVERFLOW/UNDERFLOW/TLOSS → ERANGE law), report through
+/// [`fn_1000_4ef9`] (the binary pushes only the far buf — the style word
+/// is unpushed stack garbage; modeled 0). Returns C (fld [bp-8], asm
+/// 0x0eca-0x0ecb).
+pub fn FUN_1000_0e18(
+    env: &mut dyn Seg1000ExeHost,
+    si: u16,
+    p: Far,
+    a: Option<Far>,
+    b: Option<Far>,
+    c: f64,
+) -> f64 {
+    let _ = (
+        a.map(|at| far_f64(env, at)),
+        b.map(|at| far_f64(env, at)),
+    ); // parked at [bp-0x18]/[bp-0x10] — frame-local, consumed by no port path
+    let rec = Far { off: 0x0e18, seg: STACK_FRAME_SEG };
+    env.far_set_word(rec, 0, si);
+    env.far_set_word(rec, 2, p.off);
+    env.far_set_word(rec, 4, p.seg);
+    let mut c = c;
+    if FUN_1000_0dd8(env, rec) == 0 {
+        let mut buf = [0u8; 0x6e];
+        let stroff = dg_word(env, 0x3ec2 + si.wrapping_mul(4));
+        let strseg = dg_word(env, 0x3ec4 + si.wrapping_mul(4));
+        FUN_1000_32f7(
             env,
-            0x30,
-            if mode == 3 || mode == 4 || mode == 2 { 0x22 } else { 0x21 },
+            &mut buf,
+            Far { off: 0x3f22, seg: DGROUP_SEG },
+            &[VarArg::Far(Far { off: stroff, seg: strseg }), VarArg::Far(p)],
         );
-        fn_1000_4ef9(env, Far { off: 0, seg: 0 }, 0);
+        dg_set_word(env, 0x30, if si == 2 || si == 3 || si == 4 { 0x22 } else { 0x21 });
+        let buf_far = Far { off: 0x0e30, seg: STACK_FRAME_SEG };
+        for (i, &byte) in buf.iter().enumerate() {
+            env.far_set_byte(buf_far, i as u16, byte);
+        }
+        fn_1000_4ef9(env, buf_far, 0);
+    } else if si == 4 {
+        c = 0.0; // the callee's record+0x16 qword zero IS this [bp-8] slot
     }
+    c
+}
+
+/// f64 load through far memory (little-endian qword; absent bytes read 0).
+fn far_f64(env: &mut dyn Seg1000ExeHost, at: Far) -> f64 {
+    let mut b = [0u8; 8];
+    for (i, x) in b.iter_mut().enumerate() {
+        *x = env.far_byte(at, i as u16).unwrap_or(0);
+    }
+    f64::from_bits(u64::from_le_bytes(b))
+}
+
+/// Park an f64 as the caller-side stack qword an `Option<Far>` arg points
+/// at (STACK_FRAME_SEG model; asm 0x0fcc-0x0fd5-class `sub sp,8; fstp`).
+fn park_f64(env: &mut dyn Seg1000ExeHost, slot: u16, v: f64) -> Far {
+    let at = Far { off: slot, seg: STACK_FRAME_SEG };
+    for (i, b) in v.to_bits().to_le_bytes().iter().enumerate() {
+        env.far_set_byte(at, i as u16, *b);
+    }
+    at
+}
+
+/// The temp-real exponent word of an f64 value (bias 0x3fff, sign at
+/// bit 15) — the word [`FUN_1000_0ed4`] classifies.
+fn tbyte_exp_word(v: f64) -> u16 {
+    if v == 0.0 || !v.is_finite() {
+        return 0;
+    }
+    let be = ((v.to_bits() >> 52) & 0x7ff) as i32 - 0x3ff + 0x3fff;
+    (be as u16) | (if v < 0.0 { 0x8000 } else { 0 })
 }
 
 /// `FUN_1000_0ed4` @1000:0ed4 — the float-overflow decider
@@ -1408,7 +1607,11 @@ pub fn FUN_1000_0e18(env: &mut dyn Seg1000ExeHost, mode: i32) {
 pub fn FUN_1000_0ed4(env: &mut dyn Seg1000ExeHost, exp_word: u16) {
     if exp_word & 0x7fff > 0x4007 {
         let kind = if exp_word & 0x8000 == 0 { 3 } else { 4 };
-        FUN_1000_0e18(env, kind);
+        // asm 0x0f0c-0x0f36: si==3 → C = DBL_MAX ([0x3ea6]), si==4 → C =
+        // 0.0 (fldz); A/B NULL fars (push 0 ×4), p = ds:0x3f38 "pow",
+        // C parked as the stack qword.
+        let c = if kind == 4 { 0.0 } else { DBL_MAX };
+        FUN_1000_0e18(env, kind, Far { off: 0x3f38, seg: DGROUP_SEG }, None, None, c);
         return;
     }
     let _ = FUN_1000_0cff(0.0, false);
@@ -4163,10 +4366,273 @@ pub fn FUN_1000_535d(env: &mut dyn Seg1000ExeHost, out: &mut [u8; 3]) {
 }
 
 // =====================================================================
+// Wave-34 — the Ghidra-unemitted seg-1000 band (inventory §A-1000).
+// Every body is disassembled from the shared HH16/UNLOCK bytes (fresh
+// `tools/dis_ne.py iso_extract/HH16.EXE 1000:<off> <len> --base 3`); the
+// `lcall 0,0xffff` sites are resolved through the segment's 435-record NE
+// fixup block (file 0x5d76, law in the header). UNLOCK: identical code,
+// DGROUP immediates per the twin map.
+// =====================================================================
+
+/// `FUN_1000_07c8` @1000:07c8 — orphan tail stub between 074f and 07ce
+/// (asm 07c8-07cd: `push bp; mov bp,sp; pop bp; dec bp; retf`). Stub per
+/// asm: event-only, no modeled state.
+pub fn FUN_1000_07c8() {}
+
+/// `FUN_1000_1f35` @1000:1f35 — `mkdir` (asm 1f35-1f51; no decomp body).
+/// `mov ah,0x39; lds dx,[bp+6]; int 21h; pop ds`; CF → the DOS error code
+/// pushed raw into [`FUN_1000_1e9a`] (asm 0x1f49-0x1f4a — sets [0x4614]
+/// and maps [0x30]), else `xor ax,ax`. Returns 0 or 0xffff.
+pub fn FUN_1000_1f35(env: &mut dyn Seg1000ExeHost, path: Far) -> u16 {
+    match env.dos_mkdir_39(path) {
+        Ok(()) => 0,
+        Err(e) => FUN_1000_1e9a(env, e as i32),
+    }
+}
+
+/// `FUN_1000_4eac` @1000:4eac — the ENUMTASKWINDOWS callback (asm
+/// 4eac-4ebf; no decomp body). [`FUN_1000_4ec2`] enters it at 1000:4eab
+/// (fixups src 0x4ed7 kind-2 / 0x4eda kind-5 patch the far pointer to
+/// {this segment, 0x4eab} — the +1 smart-prologue entry): `les bx,
+/// [bp+6]; mov word es:[bx],1; xor ax,ax; retf 6`. Args: the far lParam
+/// (flag word set to 1 = "a window exists") plus the trailing word the
+/// retf 6 pops (the hwnd half of KERNEL's (lParam, hwnd) push order —
+/// unused here).
+pub fn FUN_1000_4eac(env: &mut dyn Seg1000ExeHost, lparam: Far, _hwnd: u16) -> u16 {
+    env.far_set_word(lparam, 0, 1);
+    0
+}
+
+/// The scalar-deleting-destructor body shared by the seven 4037-family
+/// clones (asm 4037-4084 = 4fce-501b = 5052-509f = 50a1-50ee = 5257-52a4 =
+/// 52a6-52f3 = 52f5-5342; each clone's two `lcall 0,0xffff` resolve through
+/// the same fixup pair → 1138:3cb6, → 1138:0778). Sequence: far `this` at
+/// [bp+6]; both words 0 → `xor ax,ax` out (0x407e-class); else `lcall
+/// 1138:3cb6` → dx:ax = scope head, `sub word es:[bx],1; sbb word
+/// es:[bx+2],0` (32-bit far decrement, asm 0x404d-0x4055 class), `push 0;
+/// push this; lcall 1138:0778` (caller cleans 6), `test byte [bp+0xa],1`
+/// (the flags arg) → `push cs; call 0x40be` — the landed [`FUN_1000_40be`]
+/// free — when set; ax = 0778's passthrough. The RTTI pool names the
+/// family ("string" @0x3fdd, "xalloc" @0x3fe9); one port serves all seven
+/// offsets.
+fn sdtor_body(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    if (this.off | this.seg) == 0 {
+        return 0;
+    }
+    let head = env.scope_head_3cb6();
+    let lo = env.far_word(head, 0).unwrap_or(0);
+    let hi = env.far_word(head, 2).unwrap_or(0);
+    let (lo2, borrow) = lo.overflowing_sub(1);
+    env.far_set_word(head, 0, lo2);
+    env.far_set_word(head, 2, hi.wrapping_sub(borrow as u16));
+    let ax = env.frame_dispose_0778(0, this);
+    if flags & 1 != 0 {
+        FUN_1000_40be(env, this);
+    }
+    ax
+}
+
+/// `FUN_1000_4037` @1000:4037 — deleting-dtor clone (asm 4037-4084).
+pub fn FUN_1000_4037(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_4fce` @1000:4fce — deleting-dtor clone (asm 4fce-501b).
+pub fn FUN_1000_4fce(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_5052` @1000:5052 — deleting-dtor clone (asm 5052-509f).
+pub fn FUN_1000_5052(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_50a1` @1000:50a1 — deleting-dtor clone (asm 50a1-50ee).
+pub fn FUN_1000_50a1(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_5257` @1000:5257 — deleting-dtor clone (asm 5257-52a4).
+pub fn FUN_1000_5257(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_52a6` @1000:52a6 — deleting-dtor clone (asm 52a6-52f3).
+pub fn FUN_1000_52a6(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_52f5` @1000:52f5 — deleting-dtor clone (asm 52f5-5342).
+pub fn FUN_1000_52f5(env: &mut dyn Seg1000ExeHost, this: Far, flags: u16) -> u16 {
+    sdtor_body(env, this, flags)
+}
+
+/// `FUN_1000_3e53` @1000:3e53 — the `xalloc` exception constructor (asm
+/// 3e53-3ebd; no decomp body). The census's "KERNEL re-entry thunk" reading
+/// is corrected by the fixups: 0x3e61 → 1138:3cdd, 0x3e88 → 1138:06d1,
+/// 0x3e96 → 1138:3cb6, 0x3eb1 → 1138:18c9. Sequence: `mov ax,0xffff`
+/// (kind-2 fixup → this code segment) `mov bx,0xffff` (kind-5 → 0x3e44,
+/// the body's local static) then `lcall 1138:3cdd`; the 9-word register
+/// band {0,0,0,0,5,0xffff,0xffff,0,0}; `mov word [bp-0x18],6`;
+/// `push ds:0x4bb2` (the message object — the text "Out of memory." sits
+/// at 0x4bb8) + `push ss:&[bp-6]`; `lcall 1138:06d1` (callee cleans the
+/// msg/out pair); `mov ax,[0x4bb6] → [bp-2]`; `lcall 1138:3cb6` →
+/// `add dword es:[bx],1` (the INC side of the pair); `push ss:&[bp-6];
+/// push cs:0x3ff4` (the RTTI type-descriptor slot); `lcall 1138:18c9`;
+/// `add sp,0x1a`.
+pub fn FUN_1000_3e53(env: &mut dyn Seg1000ExeHost) {
+    env.scope_frame_3cdd(0x1000, 0x3e44);
+    let out = Far { off: 0x0e53, seg: STACK_FRAME_SEG }; // ss:[bp-6..] block
+    env.eh_register_06d1(
+        [0, 0, 0, 0, 5, 0xffff, 0xffff, 0, 0],
+        Far { off: 0x4bb2, seg: DGROUP_SEG },
+        out,
+    );
+    let w = dg_word(env, 0x4bb6);
+    env.far_set_word(out, 4, w); // mov [bp-2],ax
+    let head = env.scope_head_3cb6();
+    let lo = env.far_word(head, 0).unwrap_or(0);
+    let hi = env.far_word(head, 2).unwrap_or(0);
+    let (lo2, carry) = lo.overflowing_add(1);
+    env.far_set_word(head, 0, lo2);
+    env.far_set_word(head, 2, hi.wrapping_add(carry as u16));
+    env.register_18c9(out, Far { off: 0x3ff4, seg: 0x1000 }); // cs:0x3ff4
+}
+
+/// `FUN_1000_3f3d` @1000:3f3d — the string-class scope-guarded op (asm
+/// 3f3d-3f94; no decomp body). Fixups: 0x3f4b → 1138:3cdd, 0x3f60 →
+/// 1140:00e8, 0x3f71 → 1138:03de, 0x3f80 → 1140:0304, 0x3f8b → 1138:3d4e.
+/// Sequence: `mov ax,{this sel}; mov bx,0x3f2e` (fixup pair) then `lcall
+/// 1138:3cdd`; `mov word [bp-0x16],6`; `push 0; push ds:0x4bb8 ("Out of
+/// memory."); push ss:&[bp-4]; lcall 1140:00e8` (callee cleans 4 of 5 —
+/// the leading 0 rides to the next call); `push ss:&[bp-4]; push
+/// ds:0x4bb2; lcall 1138:03de` (cleans 0xa = 4 + the leftover); `push 2;
+/// push ss:&[bp-4]; lcall 1140:0304` (cleans 6); `push [bp-0x22]; lcall
+/// 1138:3d4e` (stdcall pops 2). [bp-0x22] is never written in the body —
+/// an uninitialized local in the binary; the port models 0.
+pub fn FUN_1000_3f3d(env: &mut dyn Seg1000ExeHost) {
+    env.scope_frame_3cdd(0x1000, 0x3f2e);
+    let out = Far { off: 0x0f3d, seg: STACK_FRAME_SEG }; // ss:[bp-4..] block
+    env.class_thunk_1140_00e8(out, Far { off: 0x4bb8, seg: DGROUP_SEG }, 0);
+    env.frame_op_03de(Far { off: 0x4bb2, seg: DGROUP_SEG }, out);
+    env.class_thunk_1140_0304(2, out);
+    env.scope_pop_3d4e(0);
+}
+
+/// `FUN_1000_0f44` @1000:0f44 — `pow(x, y)` with the Borland matherr
+/// wrapper (asm 0f44-0x10cc; no decomp body; the census notes it feeds
+/// 074f/01a4). Arm law (all cites asm; [bp+6] = x, [bp+0xe] = y):
+/// * x exp word &0x7ff0 == 0 (±0/denormal, 0xfa6): y word > 0 → return
+///   0.0 (0xff2, no report); y word == 0 → 1.0 through the si=1 report
+///   (0xfc2); y word < 0 → DBL_MAX (ds:0x3ea6) with si=1 (0xfb6).
+/// * x exp word == 0x7ff0 (0xf79): result = x; y word negative → 0.0 with
+///   si=4, else si=3; report.
+/// * y exp word == 0 → both dropped, return 1.0 (0xf92, no report).
+/// * y exp word == 0x7ff0 → result y, si=3 report (0xf73).
+/// * both finite (0xff8): fnclex/frndint on y; fnstsw C2 (0x20) set, or
+///   |exp(y)−0x3ff| > 0x3f (0x104d-0x105c), or 12 ≤ exp(y)−0x3ff ≤ 0x3f
+///   (the 0x1062 fistp arm — its x<0 negate flag `[bp-0xb]` @0x1075 is a
+///   DEAD STORE, never consumed), or the 0x107b fit test failing → the
+///   log-core arm (0x102f): `call 0xc85` (fldln2; fxch into the 0c8b log
+///   core), `fmul y`, park the tbyte, `call 0xed4` (overflow classify +
+///   recompute); modeled as `(y * x.ln()).exp()` with the parked exponent
+///   word through [`FUN_1000_0ed4`]. exp(y)−0x3ff < 12 (0x107b) with the
+///   fit test passing → the exact squaring loop (0x1092-0x10c5:
+///   mask-driven square/multiply, `fld1; fdivrp` reciprocal on y < 0 at
+///   0x10c2); modeled as exact integer exponentiation.
+/// Every report goes through the 0xfcb block: park the result qword,
+/// `push A=&x, B=&y, fmt ds:0x3f3c "pow", si; call 0xe19` (add sp,0x16).
+pub fn FUN_1000_0f44(env: &mut dyn Seg1000ExeHost, x: f64, y: f64) -> f64 {
+    let name = Far { off: 0x3f3c, seg: DGROUP_SEG };
+    let xw = (x.to_bits() >> 48) as u16;
+    let yw = (y.to_bits() >> 48) as u16;
+    let xe = xw & 0x7ff0;
+    let ye = yw & 0x7ff0;
+    let report = |env: &mut dyn Seg1000ExeHost, si: u16, v: f64| -> f64 {
+        let a = park_f64(env, 0x0f60, x);
+        let b = park_f64(env, 0x0f70, y);
+        FUN_1000_0e18(env, si, name, Some(a), Some(b), v)
+    };
+    if xe == 0 {
+        if (yw as i16) > 0 {
+            return 0.0; // 0xff2 fldz
+        }
+        return if yw == 0 {
+            report(env, 1, 1.0) // 0xfc2 fld1
+        } else {
+            report(env, 1, DBL_MAX) // 0xfb6
+        };
+    }
+    if xe == 0x7ff0 {
+        let neg_y = (yw as i16) < 0;
+        let si = if neg_y { 4 } else { 3 };
+        return report(env, si, if neg_y { 0.0 } else { x }); // 0xf79
+    }
+    if ye == 0 {
+        return 1.0; // 0xf92
+    }
+    if ye == 0x7ff0 {
+        return report(env, 3, y); // 0xf73
+    }
+    let ey = ((ye >> 4) as i32) - 0x3ff;
+    // The 0x107b fit test (bx<<cl/sar cl round-trip over the [bp+0xc]
+    // word) admits exactly the small integral exponents; modeled as
+    // y == y.trunc() here, the mask mechanics cited above.
+    if y == y.trunc() && ey >= 0 && ey < 12 {
+        // exact squaring arm (0x1092-0x10c5)
+        let n = y as i32;
+        let mut r = 1.0f64;
+        let mut base = x;
+        let mut k = n.unsigned_abs();
+        while k > 0 {
+            if k & 1 == 1 {
+                r *= base;
+            }
+            base *= base;
+            k >>= 1;
+        }
+        if n < 0 {
+            r = 1.0 / r; // 0x10c2 fld1; fdivrp
+        }
+        r
+    } else {
+        // 0x102f log-core arm (C2 set / |ey| > 0x3f / ey ≥ 12 / fit fail)
+        let v = y * x.ln();
+        FUN_1000_0ed4(env, tbyte_exp_word(v));
+        v.exp()
+    }
+}
+
+/// `FUN_1000_10cf` @1000:10cf — `sqrt(x)` with the matherr wrapper (asm
+/// 10cf-0x1110; no decomp body). The exp-word law is `mov ax,[bp+0xc];
+/// shl ax,1`: exact zero result (ZF — only ±0.0, since denormals shift
+/// mantissa bits in) → x returned as-is (0x10d9 je); else CF (the sign
+/// bit) set → 0x10e4: the +NaN constant ds:0x3f40 (`7ff8002000000000`)
+/// both returned and parked as C, `push 0,0` (A = NULL → 0.0), `push &x`
+/// (B), ds:0x3f48 "sqrt", si=1 (DOMAIN); `call 0xe19; add sp,0x16`. Else
+/// `fsqrt` (0x10e0 — denormals included).
+pub fn FUN_1000_10cf(env: &mut dyn Seg1000ExeHost, x: f64) -> f64 {
+    let word = (x.to_bits() >> 48) as u16;
+    if word << 1 == 0 {
+        return x; // ±0.0 passthrough (0x10d9 je — ZF from shl 1)
+    }
+    if word & 0x8000 != 0 {
+        let nan = f64::from_bits(0x7ff8_0020_0000_0000);
+        let b = park_f64(env, 0x10d0, x);
+        FUN_1000_0e18(env, 1, Far { off: 0x3f48, seg: DGROUP_SEG }, None, Some(b), nan);
+        return nan;
+    }
+    x.sqrt() // 0x10e0 fsqrt
+}
+
+
+
+// =====================================================================
 // Tests — hand-computed fixtures over the recording host (wave law: the
 // module gate runs IN-REPO). All constants cross-checked against
-// /tmp-equivalent fresh `tools/dis_ne.py` dumps (HH16 base 1 row 1,
-// UNLOCK base 5 row 5; byte-identical modulo the DGROUP twin map).
+// /tmp-equivalent fresh `tools/dis_ne.py` dumps (HH16.EXE `--base 3` row
+// 3 = file 0xa00 len 0x5376 — see the wave-34 tooling note; UNLOCK base 5
+// row 5; byte-identical modulo the DGROUP twin map).
 // =====================================================================
 
 #[cfg(test)]
@@ -4383,6 +4849,52 @@ mod tests {
             let _ = (target, data);
             self.feed_pos = self.feed_pos.saturating_sub(1);
             c as i32
+        }
+
+        // ---- wave-34 seams ----
+
+        fn dos_mkdir_39(&mut self, path: Far) -> Result<(), u16> {
+            self.log.push(format!("mkdir39 {:04x}:{:04x}", path.seg, path.off));
+            if self.write_len == 0xaa {
+                Err(3) // fixture-programmed DOS error
+            } else {
+                Ok(())
+            }
+        }
+        fn scope_frame_3cdd(&mut self, ax: u16, bx: u16) {
+            self.log.push(format!("1138:3cdd ax={ax:04x} bx={bx:04x}"));
+        }
+        fn eh_register_06d1(&mut self, regs: [u16; 9], msg: Far, out: Far) {
+            self.log.push(format!(
+                "1138:06d1 regs={regs:?} msg={:04x}:{:04x} out={:04x}:{:04x}",
+                msg.seg, msg.off, out.seg, out.off
+            ));
+        }
+        fn scope_head_3cb6(&mut self) -> Far {
+            self.log.push("1138:3cb6".into());
+            self.pages[0]
+        }
+        fn frame_dispose_0778(&mut self, flag: u16, obj: Far) -> u16 {
+            self.log.push(format!("1138:0778 flag={flag} obj={:04x}:{:04x}", obj.seg, obj.off));
+            0x5a5a
+        }
+        fn frame_op_03de(&mut self, obj: Far, local: Far) {
+            self.log.push(format!("1138:03de obj={:04x}:{:04x} local={:04x}:{:04x}", obj.seg, obj.off, local.seg, local.off));
+        }
+        fn class_thunk_1140_00e8(&mut self, out: Far, name: Far, w: u16) {
+            self.log.push(format!("1140:00e8 out={:04x}:{:04x} name={:04x}:{:04x} w={w}", out.seg, out.off, name.seg, name.off));
+        }
+        fn class_thunk_1140_0304(&mut self, flags: u16, obj: Far) {
+            self.log.push(format!("1140:0304 flags={flags} obj={:04x}:{:04x}", obj.seg, obj.off));
+        }
+        fn scope_pop_3d4e(&mut self, v: u16) {
+            self.log.push(format!("1138:3d4e v={v:04x}"));
+        }
+        fn register_18c9(&mut self, out: Far, desc: Far) {
+            self.log.push(format!("1138:18c9 out={:04x}:{:04x} desc={:04x}:{:04x}", out.seg, out.off, desc.seg, desc.off));
+        }
+        fn heap_free(&mut self, ptr: Far) {
+            self.log.push(format!("heap_free {:04x}:{:04x}", ptr.seg, ptr.off));
         }
     }
 
@@ -5021,6 +5533,205 @@ mod tests {
         FUN_1000_359e(&mut f, 7);
         assert!(f.log.iter().any(|s| s.starts_with("close")));
         assert_eq!(dg_word_at(&f, 0x45ac + 7 * 2), 0); // flag word cleared
+    }
+
+    // ---- wave-34: the unemitted band ----
+
+    #[test]
+    fn stub_07c8_is_event_only() {
+        FUN_1000_07c8(); // push bp; mov bp,sp; pop bp; dec bp; retf — no state
+    }
+
+    #[test]
+    fn mkdir_1f35_maps_dos_errors_through_1e9a() {
+        let mut f = Fixture::default();
+        let path = Far { off: 0x4900, seg: 0x7000 };
+        assert_eq!(FUN_1000_1f35(&mut f, path), 0); // CF clear → xor ax,ax
+        assert!(f.log.iter().any(|s| s == "mkdir39 7000:4900"));
+        f.write_len = 0xaa; // fixture: DOS error 3
+        assert_eq!(FUN_1000_1f35(&mut f, path), 0xffff); // 1e9a's ax
+        assert_eq!(dg_word_at(&f, 0x4614), 3); // the raw DOS code parked
+        assert_eq!(dg_word_at(&f, 0x30), DOS_ERRNO[3] as u16); // errno mapped
+    }
+
+    #[test]
+    fn enum_cb_4eac_sets_the_flag_word() {
+        let mut f = Fixture::default();
+        let lp = Far { off: 0x9000, seg: 0x7000 };
+        assert_eq!(FUN_1000_4eac(&mut f, lp, 0x1234), 0);
+        assert_eq!(f.get(lp, 2), vec![1, 0]); // mov word es:[bx],1
+    }
+
+    #[test]
+    fn sdtor_family_4037_clones_share_the_body() {
+        // NULL this → 0, no seams touched
+        let mut f = Fixture::default();
+        assert_eq!(FUN_1000_4037(&mut f, Far::NULL, 1), 0);
+        assert!(f.log.is_empty());
+        // live this: head dec (32-bit sbb law), dispose, conditional free
+        let mut f = Fixture::default();
+        let this = Far { off: 0x9000, seg: 0x7000 };
+        let head = f.pages[0];
+        f.put(head, &[0x10, 0, 0, 0]); // head dword = 0x10
+        assert_eq!(FUN_1000_4037(&mut f, this, 0), 0x5a5a); // 0778's ax
+        assert_eq!(f.get(head, 4), vec![0x0f, 0, 0, 0]); // 0x10 − 1, no borrow
+        assert!(f.log.iter().any(|s| s == "1138:3cb6"));
+        assert!(f.log.iter().any(|s| *s == format!(
+            "1138:0778 flag=0 obj={:04x}:{:04x}",
+            this.seg, this.off
+        )));
+        assert!(!f.log.iter().any(|s| s.starts_with("heap_free"))); // flags&1 clear
+        // flags&1 → free via the landed 40be → 45f7 → 4473 → heap_free
+        let mut f = Fixture::default();
+        f.put(head, &[2, 0, 0, 0]);
+        FUN_1000_4fce(&mut f, this, 1);
+        assert!(f.log.iter().any(|s| *s == format!("heap_free {:04x}:{:04x}", this.seg, this.off)));
+        assert_eq!(f.get(head, 4), vec![1, 0, 0, 0]);
+        // borrow law: head dword 0 → 0xffffffff
+        let mut f = Fixture::default();
+        FUN_1000_5052(&mut f, this, 0);
+        assert_eq!(f.get(head, 4), vec![0xff, 0xff, 0xff, 0xff]);
+        // the remaining clones run the same law
+        let clones: [fn(&mut dyn Seg1000ExeHost, Far, u16) -> u16; 4] =
+            [FUN_1000_50a1, FUN_1000_5257, FUN_1000_52a6, FUN_1000_52f5];
+        for call in clones {
+            let mut f = Fixture::default();
+            f.put(head, &[7, 0, 0, 0]);
+            call(&mut f, this, 0);
+            assert_eq!(f.get(head, 4), vec![6, 0, 0, 0]);
+            assert!(f.log.iter().any(|s| s.starts_with("1138:0778")));
+        }
+    }
+
+    #[test]
+    fn xalloc_ctor_3e53_sequence() {
+        let mut f = Fixture::default();
+        f.put_dg(0x4bb6, &[0xcd, 0xab]); // the message-object word
+        FUN_1000_3e53(&mut f);
+        assert!(f.log.iter().any(|s| s == "1138:3cdd ax=1000 bx=3e44"));
+        assert!(f.log.iter().any(|s| s.starts_with(
+            "1138:06d1 regs=[0, 0, 0, 0, 5, 65535, 65535, 0, 0] msg=1150:4bb2"
+        )));
+        assert!(f.log.iter().any(|s| s == "1138:3cb6"));
+        // the head dword incremented
+        assert_eq!(f.get(f.pages[0], 4), vec![1, 0, 0, 0]);
+        assert!(f.log.iter().any(|s| s == "1138:18c9 out=fffe:0e53 desc=1000:3ff4"));
+        // [bp-2] = [0x4bb6] parked in the out block (+4)
+        assert_eq!(f.get(Far { off: 0x0e57, seg: STACK_FRAME_SEG }, 2), vec![0xcd, 0xab]);
+    }
+
+    #[test]
+    fn string_op_3f3d_sequence() {
+        let mut f = Fixture::default();
+        FUN_1000_3f3d(&mut f);
+        assert!(f.log.iter().any(|s| s == "1138:3cdd ax=1000 bx=3f2e"));
+        assert!(f.log.iter().any(|s| s == "1140:00e8 out=fffe:0f3d name=1150:4bb8 w=0"));
+        assert!(f.log.iter().any(|s| s == "1138:03de obj=1150:4bb2 local=fffe:0f3d"));
+        assert!(f.log.iter().any(|s| s == "1140:0304 flags=2 obj=fffe:0f3d"));
+        assert!(f.log.iter().any(|s| s == "1138:3d4e v=0000"));
+    }
+
+    #[test]
+    fn pow_0f44_arm_law() {
+        let mut f = Fixture::default();
+        // exact squaring arm (integral y, ey < 12)
+        assert_eq!(FUN_1000_0f44(&mut f, 2.0, 10.0), 1024.0);
+        assert_eq!(FUN_1000_0f44(&mut f, 2.0, -2.0), 0.25); // fdivrp arm
+        assert_eq!(FUN_1000_0f44(&mut f, -8.0, 3.0), -512.0); // signed x copy
+        // x=±0 arms
+        assert_eq!(FUN_1000_0f44(&mut f, 0.0, 2.0), 0.0); // no report
+        f.log.clear();
+        assert_eq!(FUN_1000_0f44(&mut f, 0.0, 0.0), 1.0); // + si=1 report
+        assert!(f.log.iter().any(|s| s.starts_with("msgbox")));
+        assert_eq!(dg_word_at(&f, 0x30), 0x21); // EDOM
+        assert_eq!(FUN_1000_0f44(&mut f, 0.0, -1.0), DBL_MAX); // 0xfb6
+        // inf/nan arms
+        assert_eq!(FUN_1000_0f44(&mut f, f64::INFINITY, 2.0), f64::INFINITY);
+        assert_eq!(dg_word_at(&f, 0x30), 0x22); // si=3 (OVERFLOW) → ERANGE
+        assert_eq!(FUN_1000_0f44(&mut f, f64::INFINITY, -2.0), 0.0); // si=4
+        assert_eq!(dg_word_at(&f, 0x30), 0x22); // si=4 (UNDERFLOW) → ERANGE
+        assert!(FUN_1000_0f44(&mut f, 3.0, f64::NAN).is_nan()); // y nan, si=3
+        // y exp == 0 → 1.0, no report
+        let mut f2 = Fixture::default();
+        assert_eq!(FUN_1000_0f44(&mut f2, 5.0, 0.0), 1.0);
+        assert!(f2.log.is_empty());
+        // log-core arm (fractional y): (y*ln x).exp() through 0ed4
+        let v = FUN_1000_0f44(&mut f2, 4.0, 0.5);
+        assert!((v - 2.0).abs() < 1e-12);
+        // x < 0 with non-integral y → DOMAIN NaN via 0x3f30's class
+        let v = FUN_1000_0f44(&mut f2, -1.0, 0.5);
+        assert!(v.is_nan());
+        // y tiny-denormal (exp word 0) → 1.0 (0xf92, no report)
+        assert_eq!(FUN_1000_0f44(&mut f2, 5.0, 1e-320), 1.0);
+    }
+
+    #[test]
+    fn sqrt_10cf_arm_law() {
+        let mut f = Fixture::default();
+        assert_eq!(FUN_1000_10cf(&mut f, 4.0), 2.0);
+        assert_eq!(FUN_1000_10cf(&mut f, 0.0), 0.0); // exp==0 passthrough
+        assert_eq!(FUN_1000_10cf(&mut f, -0.0), -0.0);
+        f.log.clear();
+        let v = FUN_1000_10cf(&mut f, -1.0);
+        assert_eq!(v.to_bits(), 0x7ff8_0020_0000_0000); // ds:0x3f40's NaN
+        assert!(f.log.iter().any(|s| s.starts_with("msgbox")));
+        assert_eq!(dg_word_at(&f, 0x30), 0x21); // si=1 → EDOM
+        // B arg parked with x's bits
+        assert_eq!(
+            f.get(Far { off: 0x10d0, seg: STACK_FRAME_SEG }, 8),
+            (-1.0f64).to_bits().to_le_bytes().to_vec()
+        );
+    }
+
+    #[test]
+    fn format_engine_0e18_full_frame() {
+        let mut f = Fixture::default();
+        // the matherr reason-string far table + fmt seeded from the binary
+        f.put_dg(0x3ec2 + 4 * 2, &[0xda, 0x3e, 0x00, 0x70]); // {off, seg}
+        f.put_dg(0x3f22, b"%s: %s error\n");
+        f.put(Far { off: 0x3eda, seg: DGROUP_SEG }, b"OVERFLOW");
+        let x = Far { off: 0x9100, seg: 0x7000 };
+        f.put(x, &2.0f64.to_bits().to_le_bytes());
+        // si=2 (OVERFLOW) → errno 0x22 + the report; returns C
+        let v = FUN_1000_0e18(&mut f, 2, Far { off: 0x4900, seg: 0x7000 }, Some(x), None, 7.5);
+        assert_eq!(v, 7.5);
+        assert_eq!(dg_word_at(&f, 0x30), 0x22);
+        assert!(f.log.iter().any(|s| s.starts_with("msgbox")));
+        // the parked 6-byte record {si, p} + 0dd8's mode read
+        let rec = Far { off: 0x0e18, seg: STACK_FRAME_SEG };
+        assert_eq!(f.get(rec, 2), vec![2, 0]);
+        // si=1 (DOMAIN) → errno 0x21
+        let mut f = Fixture::default();
+        f.put_dg(0x3ec2 + 4, &[0xda, 0x3e, 0x00, 0x70]);
+        f.put(Far { off: 0x3eda, seg: DGROUP_SEG }, b"DOMAIN");
+        FUN_1000_0e18(&mut f, 1, Far::NULL, None, None, 1.0);
+        assert_eq!(dg_word_at(&f, 0x30), 0x21);
+        // mode-4 record: 0dd8 zeroes rec+0x16 → the C slot → returns 0.0
+        let mut f = Fixture::default();
+        let v = FUN_1000_0e18(&mut f, 4, Far::NULL, None, None, 7.5);
+        assert_eq!(v, 0.0);
+        let zeroed = f.get(Far { off: 0x0e2e, seg: STACK_FRAME_SEG }, 8); // rec+0x16
+        assert!(zeroed.iter().all(|&b| b == 0));
+        // mode-5: kept
+        let v = FUN_1000_0e18(&mut f, 5, Far::NULL, None, None, 7.5);
+        assert_eq!(v, 7.5);
+    }
+
+    #[test]
+    fn validator_0dd8_zeroes_at_0x16_not_0x2c() {
+        let mut f = Fixture::default();
+        let rec = Far { off: 0x9000, seg: 0x7000 };
+        let mut bytes = vec![0xffu8; 0x40];
+        bytes[0] = 4; // *rec == 4 (word)
+        bytes[1] = 0;
+        f.put(rec, &bytes);
+        assert_eq!(FUN_1000_0dd8(&mut f, rec), 1);
+        assert!(f.get(rec, 0x16).iter().skip(2).all(|&b| b == 0xff)); // pre-slot intact
+        let zeroed = f.get(Far { off: 0x9016, seg: 0x7000 }, 8);
+        assert!(zeroed.iter().all(|&b| b == 0)); // +0x16 qword zeroed
+        let at_2c = f.get(Far { off: 0x902c, seg: 0x7000 }, 8);
+        assert!(at_2c.iter().all(|&b| b == 0xff)); // +0x2c untouched
+        assert_eq!(FUN_1000_0dd8(&mut f, Far::NULL), 0); // mode 0 → 0
     }
 }
 
