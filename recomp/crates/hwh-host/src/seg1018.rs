@@ -201,23 +201,15 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     /// 2502 head (asm 0x2517, arg = dword DAT_11c0_4f50).
     fn visibility_2a1c(&mut self, base: Far) -> u8;
 
-    /// `FUN_1000_0f52(far)` → ax — string length. Sites: 16b2 asm 0x16e4,
-    /// 17bc asm 0x17e8 (arg = the 1595 string).
-    fn strlen_0f52(&mut self, s: Far) -> u16;
-
-    /// `FUN_1000_3212(word)` → al — RTL toupper (Borland RTLS; decomp body
-    /// unemitted). Sites: 16b2 asm 0x171f, 17bc asm 0x1823. The pushed
-    /// word is the sign-extended byte (`cwde; push ax`).
-    fn upper_3212(&mut self, ch: u16) -> u8;
+    // strlen_0f52 / upper_3212 / far_free_3f8a / fn_1595 / far_byte_at /
+    // set_far_byte are inherited from [`crate::maint::MaintApi`] — the
+    // caption wells' callees live there once (one declaration per
+    // callee); the wave-28 duplicates were folded into it.
 
     /// `FUN_1000_0ef4(far, dword)` → ax — the record-string compare
     /// (2259 asm 0x2316-0x232c: arg1 = roster far from `0f0e`, arg2 =
     /// dword at (rec+0xe)+8). Match law: returns 0.
     fn string_cmp_0ef4(&mut self, s: Far, other: u32) -> u16;
-
-    /// `FUN_1000_3f8a(far)` — draw the far text. Sites: 16b2 asm 0x1761,
-    /// 17bc asm 0x1865 (arg = the popup string).
-    fn draw_text_3f8a(&mut self, s: Far);
 
     /// `FUN_10e0_1963(far)` — show message by label (2259 miss path, asm
     /// 0x23bb-0x23bf; arg = [`SHOW_MSG_LABEL`]).
@@ -286,12 +278,10 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     fn fn_0784(&mut self, event: Far, index: u16) -> (u16, u16);
 
     /// `FUN_1088_1e42(far)` → (ax,dx) — 16b2 (asm 0x16c6-0x16cc; arg =
-    /// the SEL far, not the actor).
+    /// the SEL far, not the actor). Pure far-offset `+0x2e` (asm
+    /// 1088:0x1e53-0x1e59); modeled as a canned hop here, inlined as
+    /// `Far::disp` in maint.rs.
     fn fn_1e42(&mut self, far: Far) -> (u16, u16);
-
-    /// `FUN_1108_1595(far)` → (ax,dx) — string resolve. Sites: 16b2 asm
-    /// 0x16d4 (arg = 1e42 return), 17bc asm 0x17d0 (arg = sel+0xe).
-    fn fn_1595(&mut self, far: Far) -> (u16, u16);
 
     /// `FUN_10d0_12da(far)` → ax — 1427 in-range handle (asm 0x14ec-0x14ee;
     /// arg = the `0f0e` element far).
@@ -361,14 +351,9 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     fn cfg_dword_4f18(&mut self, i: usize) -> u32;
 
     // ── far-memory primitives: the bodies' own `es:[bx+N]` accesses on
-    //    runtime-obtained pointers (not call args). ──
+    //    runtime-obtained pointers (not call args). far_byte_at /
+    //    set_far_byte are inherited from [`crate::maint::MaintApi`]. ──
 
-    /// `mov al, es:[bx+off]` — the 16b2/17bc capitalize loop (asm
-    /// 0x16fc/0x1800).
-    fn far_byte_at(&mut self, base: Far, off: u16) -> u8;
-    /// `mov es:[bx+off], al` — the in-place capitalize stores (asm
-    /// 0x172d/0x1831).
-    fn set_far_byte(&mut self, base: Far, off: u16, v: u8);
     /// `mov ax, es:[bx+off]` — 0edc's arg+0x17 kind read (asm 0x0ef0),
     /// 2259's menu+0x21 payload word (asm 0x22b1), rec[8] guard
     /// (asm 0x2341).
@@ -521,7 +506,7 @@ pub fn configure_slots_1427(
 pub fn popup2_caption_16b2(api: &mut dyn Seg1018Api, actor: &TokenActor, sel: Far) -> u16 {
     let (a, d) = api.fn_1e42(sel);
     let s = api.fn_1595(Far { off: a, seg: d });
-    caption_common(api, actor.popup2, Far { off: s.0, seg: s.1 })
+    caption_common(api, actor.popup2, s)
 }
 
 /// `FUN_1018_17bc` — popup-1 caption draw (main16_raw.c:7501-7592; asm
@@ -531,7 +516,7 @@ pub fn popup2_caption_16b2(api: &mut dyn Seg1018Api, actor: &TokenActor, sel: Fa
 /// actor+0x3c pair (asm 0x17e8-0x186b).
 pub fn popup1_caption_17bc(api: &mut dyn Seg1018Api, actor: &TokenActor, sel: Far) -> u16 {
     let s = api.fn_1595(Far { off: sel.off.wrapping_add(0xe), seg: sel.seg });
-    caption_common(api, actor.popup1, Far { off: s.0, seg: s.1 })
+    caption_common(api, actor.popup1, s)
 }
 
 /// The shared 16b2/17bc tail: len + capitalize loop + 0d71 + 3f8a
@@ -550,7 +535,7 @@ fn caption_common(api: &mut dyn Seg1018Api, pos: (u16, u16), s: Far) -> u16 {
         }
     }
     api.popup_apply_0d71(pos.0, pos.1, s.off, s.seg, POPUP_RECT);
-    api.draw_text_3f8a(s);
+    api.far_free_3f8a(s);
     0
 }
 
@@ -904,7 +889,7 @@ mod tests {
         Strlen0f52(Far),
         Upper3212(u16),
         Cmp0ef4(Far, u32),
-        Draw3f8a(Far),
+        Free3f8a(Far),
         Msg1963(Far),
         Cad0cad(Far),
         Cad0cadW(Far, u16),
@@ -1045,25 +1030,9 @@ mod tests {
             self.calls.push(Call::Vis2a1c(base));
             self.vis
         }
-        fn strlen_0f52(&mut self, s: Far) -> u16 {
-            self.calls.push(Call::Strlen0f52(s));
-            let mut n = 0u16;
-            while n < 0x1000 && self.byte_at(s, n) != 0 {
-                n += 1;
-            }
-            n
-        }
-        fn upper_3212(&mut self, ch: u16) -> u8 {
-            self.calls.push(Call::Upper3212(ch));
-            let b = ch as u8;
-            if b.is_ascii_lowercase() { b - 32 } else { b }
-        }
         fn string_cmp_0ef4(&mut self, s: Far, other: u32) -> u16 {
             self.calls.push(Call::Cmp0ef4(s, other));
             self.ret0ef4
-        }
-        fn draw_text_3f8a(&mut self, s: Far) {
-            self.calls.push(Call::Draw3f8a(s));
         }
         fn show_msg_1963(&mut self, label: Far) {
             self.calls.push(Call::Msg1963(label));
@@ -1121,10 +1090,6 @@ mod tests {
             self.calls.push(Call::F1e42(far));
             self.ret1e42
         }
-        fn fn_1595(&mut self, far: Far) -> (u16, u16) {
-            self.calls.push(Call::F1595(far));
-            self.ret1595
-        }
         fn fn_12da(&mut self, far: Far) -> u16 {
             self.calls.push(Call::F12da(far));
             self.ret12da
@@ -1172,14 +1137,6 @@ mod tests {
         fn cfg_dword_4f18(&mut self, i: usize) -> u32 {
             self.cfg4f18[i]
         }
-        fn far_byte_at(&mut self, base: Far, off: u16) -> u8 {
-            self.calls.push(Call::ByteAt(base, off));
-            self.byte_at(base, off)
-        }
-        fn set_far_byte(&mut self, base: Far, off: u16, v: u8) {
-            self.calls.push(Call::SetByte(base, off, v));
-            self.mem.insert(key(base, off), v);
-        }
         fn far_word_at(&mut self, base: Far, off: u16) -> u16 {
             self.calls.push(Call::WordAt(base, off));
             let lo = self.byte_at(base, off) as u16;
@@ -1221,9 +1178,7 @@ mod tests {
         }
         fn fn_1427(&mut self, _: Far, _: Far, _: u16) {}
         fn sel_06bc(&mut self, _: Far, _: u16) -> (u16, u16) { (0, 0) }
-        fn fn_17bc(&mut self, _: Far, _: Far) {}
         fn sel_06fc(&mut self, _: Far, _: u16) -> (u16, u16) { (0, 0) }
-        fn fn_16b2(&mut self, _: Far, _: Far) {}
         fn sel_0740(&mut self, _: Far, _: u16) -> (u16, u16) { (0, 0) }
         fn fn_130d(&mut self, _: Far, _: Far) {}
         fn menu_create_1968(&mut self, c: Far) {
@@ -1238,6 +1193,38 @@ mod tests {
         }
         fn menu_commit_1ae2(&mut self, c: Far) {
             self.calls.push(Call::Commit1ae2(c));
+        }
+        // the maint-side well callees (maint::popup1_caption_17bc /
+        // popup2_caption_16b2 over dyn MaintApi, inherited by
+        // Seg1018Api) — recorded through the same Call variants the
+        // Seg1018Api impls used before the fold.
+        fn fn_1595(&mut self, rec: Far) -> Far {
+            self.calls.push(Call::F1595(rec));
+            self.s1595()
+        }
+        fn strlen_0f52(&mut self, s: Far) -> u16 {
+            self.calls.push(Call::Strlen0f52(s));
+            let mut n = 0u16;
+            while n < 0x1000 && self.byte_at(s, n) != 0 {
+                n += 1;
+            }
+            n
+        }
+        fn upper_3212(&mut self, ch: u16) -> u8 {
+            self.calls.push(Call::Upper3212(ch));
+            let b = ch as u8;
+            if b.is_ascii_lowercase() { b - 32 } else { b }
+        }
+        fn far_free_3f8a(&mut self, s: Far) {
+            self.calls.push(Call::Free3f8a(s));
+        }
+        fn far_byte_at(&mut self, base: Far, off: u16) -> u8 {
+            self.calls.push(Call::ByteAt(base, off));
+            self.byte_at(base, off)
+        }
+        fn set_far_byte(&mut self, base: Far, off: u16, v: u8) {
+            self.calls.push(Call::SetByte(base, off, v));
+            self.mem.insert(key(base, off), v);
         }
     }
 
@@ -1450,7 +1437,7 @@ mod tests {
             }).collect::<Vec<_>>(),
             vec![([0x14, 0x28, s.off, s.seg], crate::maint::POPUP_RECT)]
         );
-        assert!(r.calls.contains(&Call::Draw3f8a(s)));
+        assert!(r.calls.contains(&Call::Free3f8a(s)));
     }
 
     #[test]

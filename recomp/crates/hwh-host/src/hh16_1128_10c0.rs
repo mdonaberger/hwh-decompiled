@@ -224,13 +224,20 @@ pub trait Seg1128Env {
     /// `FUN_1120_0833(rec)` — record free (asm 0e36; decomp :41776).
     fn heap_free2_1120_0833(&mut self, _rec: Far) {}
     /// `FUN_1118_0c32(0,0,0,0, obj+2)` — rect-list init, 12 bytes
-    /// (0x1118:0xc32; asm 0035-0050).
+    /// (0x1118:0xc32; asm 0035-0050). The landed body
+    /// [`crate::seg1118::FUN_1118_0c32`]: rect[+2]=arg1, rect[+0]=arg2,
+    /// rect[+6]=arg3, rect[+4]=arg4 (all four cells written; zeros here
+    /// = the empty init).
     fn rects_init_1118_0c32(&mut self, _a: u16, _b: u16, _c: u16, _d: u16, _counts: Far) {}
     /// `FUN_1118_0cfe(counts, x, y)` — rect-list offset, 8 bytes
-    /// (asm 04b2-04b7, 12fa-01306).
+    /// (asm 04b2-04b7, 12fa-01306; the landed body
+    /// [`crate::seg1118::FUN_1118_0cfe`]: dx on the +2/+6 pair, dy on
+    /// the +0/+4 pair).
     fn rects_move_1118_0cfe(&mut self, _counts: Far, _x: u16, _y: u16) {}
-    /// `FUN_1118_0de0(dst, a, b)` — rect union, 12 bytes (asm 0338-0359).
-    fn rects_union_1118_0de0(&mut self, _dst: Far, _a: Far, _b: Far) {}
+    /// `FUN_1118_0de0(dst, a, b)` — rect intersect, 12 bytes (asm
+    /// 0338-0359; the landed body [`crate::seg1118::FUN_1118_0de0`]:
+    /// out = per-edge max/min, al = non-empty).
+    fn rects_intersect_1118_0de0(&mut self, _dst: Far, _a: Far, _b: Far) {}
     /// `FUN_10d0_0655(0x60c, ss:local, p34, rgn2, rgn1)` — `01a7` op-1 arm
     /// (table@0x389[0]=0x254; asm 0204-0x227). The 0x60c is pushed as a
     /// dword (`666a0c060000`).
@@ -386,14 +393,16 @@ pub trait Seg1128Env {
     fn rects_measure_1118_0f10(&mut self, _counts: Far, _v: u32) -> u16 {
         0
     }
-    /// `FUN_1118_0c6e(list_b, list_a)` — rect-list equality (asm 0741).
-    /// Returns ax.
+    /// `FUN_1118_0c6e(list_b, list_a)` — rect-list equality (asm 0741;
+    /// the landed body [`crate::seg1118::FUN_1118_0c6e`]: 1 iff all
+    /// four words equal, 1/0 full ax). Returns ax.
     fn rects_equal_1118_0c6e(&mut self, _b: Far, _a: Far) -> u16 {
         0
     }
     /// `FUN_1118_0ed5(counts)` — rect-list empty probe (asm 077f; the
     /// decomp render at hh16_raw.c:39260 returns 1 when the list is
-    /// empty). Returns al.
+    /// empty; the landed body [`crate::seg1118::FUN_1118_0ed5`]: 1 iff
+    /// `w3 <= w1 || w2 <= w0`, signed). Returns al.
     fn rects_empty_1118_0ed5(&mut self, _counts: Far) -> u16 {
         0
     }
@@ -549,7 +558,7 @@ impl<E: Seg1128Env> Seg1128<E> {
                 match op {
                     // table@0x37f: [0]=0x336/[1]=0x338 → FUN_1118_0de0 arm
                     1 | 2 => {
-                        self.env.rects_union_1118_0de0(
+                        self.env.rects_intersect_1118_0de0(
                             local,
                             far(sel_of(obj), off_of(obj) + 2),
                             far(sel_of(obj), off_of(obj) + 2),
@@ -697,12 +706,13 @@ impl<E: Seg1128Env> Seg1128<E> {
         }
     }
 
-    /// `FUN_1128_0620` (asm 0620-0652; ax=8) — union two regions into a
-    /// stack local: `FUN_1118_0de0(ss:bp-0xa, b, a)` (lcall 0643, 12
-    /// bytes; callee order dst, [bp+0xa..0xc], [bp+6..8]).
+    /// `FUN_1128_0620` (asm 0620-0652; ax=8) — intersect two regions'
+    /// rects into a stack local: `FUN_1118_0de0(ss:bp-0xa, b, a)` (lcall
+    /// 0643, 12 bytes; callee order dst, [bp+0xa..0xc], [bp+6..8]; the
+    /// callee is the intersect — landed [`crate::seg1118::FUN_1118_0de0`]).
     pub fn FUN_1128_0620(&mut self, a: Far, b: Far) {
         let local = self.scratch(0); // ss:bp-0xa (0633)
-        self.env.rects_union_1118_0de0(local, b, a); // 0643
+        self.env.rects_intersect_1118_0de0(local, b, a); // 0643
     }
 
     /// `FUN_1128_0652` (asm 0652-06dd; ax=0x410) — rect-in-region test.
@@ -3561,8 +3571,8 @@ mod tests {
         fn rects_move_1118_0cfe(&mut self, counts: Far, x: u16, y: u16) {
             self.log.push(format!("rects_move {counts:#x} {x} {y}"));
         }
-        fn rects_union_1118_0de0(&mut self, dst: Far, a: Far, b: Far) {
-            self.log.push(format!("rects_union {dst:#x} {a:#x} {b:#x}"));
+        fn rects_intersect_1118_0de0(&mut self, dst: Far, a: Far, b: Far) {
+            self.log.push(format!("rects_intersect {dst:#x} {a:#x} {b:#x}"));
         }
         fn draw_10d0_0655(&mut self, buf: u32, l: Far, p34: Far, r2: Far, r1: Far) {
             self.log

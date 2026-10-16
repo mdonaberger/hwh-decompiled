@@ -8,8 +8,9 @@
 //!
 //! | slot    | body  | role |
 //! |---------|-------|------|
-//! | +0x4f8  | 00d6  | OpenFile 0x4000 probe — pre-existing seam
-//! (`crate::hh16_1110::Seg1110Host::rope_render_00d6`) |
+//! | +0x4f8  | 00d6  | OpenFile 0x4000 probe (landed below; the seg-1110
+//! engine's caller-side seam:
+//! `crate::hh16_1110::Seg1110Host::rope_render_00d6`) |
 //! | +0x4fc  | 0158  | create-probe (`_lcreat`+`_lclose`) |
 //! | +0x500  | 01ad  | landed ([`crate::hh16_tails::FUN_1118_01ad`]) |
 //! | +0x504  | 01fd  | landed (below, `_lopen` probe) |
@@ -19,8 +20,8 @@
 //! | +0x514  | 03a2  | tell (`_llseek(h,0,1)` → *out) |
 //! | +0x518  | 03f2  | read-through-cell (KERNEL.349 `_hread`) |
 //! | +0x51c  | 0457  | write-through-cell (KERNEL.350 `_hwrite`) |
-//! | +0x520  | 009e  | path builder — pre-existing seam
-//! ([`Seg1118Host::path_build_1118_009e`]) |
+//! | +0x520  | 009e  | path builder (landed below; the caller-side seams
+//! stay: [`Seg1118Host::path_build_1118_009e`] and the hh16_tails twin) |
 //! | +0x524  | 0bdd  | save-forwarder (DGROUP {0xffff,0} filter, no ext) |
 //! | +0x528  | 0c07  | save-forwarder (NULL ext far) |
 //! | +0x52c  | 0809  | open-file driver forwarder (fixed title ds:0x3ae1) |
@@ -37,7 +38,8 @@
 //! :9068 (hfile + cell far + buf far), +0x52c :15310 (filt far + rec
 //! far), +0x538 :15357 (title/name/ext/rec far quartet).
 //!
-//! Import ordinals (NE relocs, module 4 = KERNEL, reloc-pinned): 81
+//! Import ordinals (NE relocs, module 4 = KERNEL, reloc-pinned): 74
+//! `OpenFile` (0137), 81
 //! `_lclose` (0193, 0271), 83 `_lcreat` (0186), 84 `_llseek` (029e, 02b8,
 //! 02d3, 0352, 03c2), 349 `_hread` (0414), 350 `_hwrite` (0479); module
 //! COMMDLG: 1 GetOpenFileName (0961), 2 GetSaveFileName (0bb6), 26
@@ -45,14 +47,14 @@
 //! The Win3.1 KERNEL export table: 81 _lclose, 83 _lcreat, 84 _llseek,
 //! 85 _lopen, 349 _hread, 350 _hwrite.
 //!
-//! Remain (honest): seg 1118 still holds 00d6/00f0 (the OpenFile band,
-//! seam-modeled in [`crate::hh16_1110`]) and the 009e path-builder body
-//! (the exact-shape seam [`Seg1118Host::path_build_1118_009e`]); the
-//! rect-helper band 0c32/0c6e/0cc8/0cfe/0d34 (NOT vtable entries — the
-//! seg-1078 engine calls them directly; modeled at
-//! [`crate::hh16_1128_10c0`] which cites `FUN_1118_0c32`), and the next
-//! band 0de0/0ed5+ (the FUN_10f0_3e52 callee, another slice — bodies not
-//! yet read).
+//! Remain (honest): seg 1118 held 00d6/00f0 (the OpenFile band), the
+//! 009e path-builder body, the non-vtable rect-helper band
+//! 0c32/0c6e/0cc8/0cfe/0d34 (the seg-1078 engine calls them directly;
+//! the seg-10c0 caller seams stay as the push-shape models), and the
+//! 0de0/0ed5 band (the FUN_10f0_3e52 callee) — all nine now landed
+//! below (sizes: 009e 0x38, 00d6 0x82, 0c32 0x3c, 0c6e 0x5a, 0cc8
+//! 0x36, 0cfe 0x36, 0d34 0xac, 0de0 0xf5, 0ed5 0x3b bytes). Still
+//! unread in this segment: 0f10+ (the next helper band) and 101f+.
 
 #![allow(non_snake_case)]
 
@@ -206,6 +208,18 @@ const FRM_FILT_106: u16 = 0xfefa; // bp-0x106 (save filter build)
 const FRM_SAVE_A_30A: u16 = 0xfcf6; // bp-0x30a (save file buffer)
 const FRM_SAVE_B_206: u16 = 0xfdfa; // bp-0x206 (save dir buffer)
 const FRM_TXT_72: u16 = 0xff8e; // bp-0x72 (050f wsprintf buffer)
+const FRM_PATH_104: u16 = 0xfefc; // bp-0x104 (00d6 path buffer)
+const FRM_OFS_18C: u16 = 0xfe74; // bp-0x18c (00d6 OFSTRUCT, 0x88 bytes)
+const FRM_HFILE_4: u16 = 0xfffc; // bp-4 (00d6 handle slot)
+
+/// `far + disp` on the offset half only (the asm `les bx,[p]` +
+/// `es:[bx+d]` law; wraps at 0x10000).
+fn at(p: Far, disp: u16) -> Far {
+    Far {
+        off: p.off.wrapping_add(disp),
+        seg: p.seg,
+    }
+}
 
 /// `FUN_1118_01fd(a, b, c, out)` (raw ASM `1118:01fd-0255`; Ghidra
 /// never emitted it — vtable +0x504) — build the candidate path from the
@@ -346,6 +360,26 @@ pub trait Seg1118Host {
     /// [`crate::hh16_10a8::PopupApi::fn_1050_19ba`],
     /// [`crate::hh16_1128_10c0`]'s `fatal_1050_19ba`).
     fn report_1050_19ba(&mut self, _w: u16, _f1: Far, _text: Far) {}
+    /// `push cs; call 0x0` (asm 00cb-00ce of [`FUN_1118_009e`], `add
+    /// sp,0x12`) — FUN_1118_0000, the name resolver (ported body:
+    /// [`crate::seg_final::FUN_1118_0000`]); the args are the exact
+    /// 009e push shape: `a = {0,0}` (the `66 6a 00` dword pushes at
+    /// 00b5/00c8), `w = *(u16*)rec` (asm 00c2-00c6), `c = rec+6`,
+    /// `d = {0,0}`, `b = buf` (pushed first = the last cdecl param).
+    fn name_resolve_1118_0000(&mut self, _a: Far, _w: u16, _c: Far, _d: Far, _b: Far) {}
+    /// `lcall 10c0:0d2e` (asm 010d of [`FUN_1118_00d6`]; reloc operand
+    /// 0x10e, `add sp,8`) — the counted-string body copy
+    /// `FUN_10c0_0d2e(dst: far, src: far) -> far` (count byte at
+    /// `src[0]`, body lands at `dst+1`; ported body:
+    /// [`crate::hh16_1128_10c0::Seg10c0::FUN_10c0_0d2e`]; the returned
+    /// far is discarded here).
+    fn counted_body_copy_10c0_0d2e(&mut self, _dst: Far, _src: Far) -> Far {
+        Far::default()
+    }
+    /// KERNEL!ord0x4a(74) = `OpenFile(name: far, ofs: far OFSTRUCT,
+    /// style: word) -> ax` (asm 0137 of [`FUN_1118_00d6`]; reloc operand
+    /// 0x138; callee pops 10 bytes). 0xffff = HFILE_ERROR.
+    fn open_file_kernel_74(&mut self, name: Far, ofs: Far, style: u16) -> u16;
 }
 
 /// `FUN_1118_0158(a, b)` (raw ASM `1118:0158-01ac`; vtable +0x4fc; the
@@ -861,6 +895,205 @@ pub fn FUN_1118_0c07(h: &mut dyn Seg1118Host, m: &mut FarMem, f1: Far, f2: Far) 
     FUN_1118_0985(h, m, f1, Far::default(), f2); // asm 0c18-0c2b
 }
 
+/// `FUN_1118_009e(rec, buf)` (raw ASM `1118:009e-00d5`; vtable +0x520;
+/// the body behind the `push cs; call 0x9e` seams at 0122/0178/01cc) —
+/// forward the name record to FUN_1118_0000, the name resolver: 18
+/// argument bytes (`add sp,0x12` at 00cf) pushed right-to-left — `b =
+/// buf` (asm 00af-00b2, the destination path buffer), `d = {0,0}` and
+/// `a = {0,0}` (the two `66 6a 00` dword pushes at 00b5/00c8), `c =
+/// rec+6` (asm 00b8-00c1, the path-byte window), `w = *(u16*)rec` (asm
+/// 00c2-00c6) — then `push cs; call 0x0` (asm 00cb-00ce, the far-call
+/// pair into the resident body, ported
+/// [`crate::seg_final::FUN_1118_0000`]).
+///
+/// Push shape (4 words, `add sp,8` at the callers): `rec =
+/// {off=[bp+6], seg=[bp+8]}`, `buf = {off=[bp+0xa], seg=[bp+0xc]}`.
+pub fn FUN_1118_009e(h: &mut dyn Seg1118Host, m: &mut FarMem, rec: Far, buf: Far) {
+    h.stack_check_1000_41cb(0); // asm 00a8-00ae: xor ax,ax + lcall 41cb
+    h.name_resolve_1118_0000(
+        Far::default(),                        // asm 00b5/00c8: the two dword 0 pushes
+        m.w(rec),                              // asm 00c2-00c6: push word es:[bx]
+        at(rec, 6),                            // asm 00b8-00c1: rec off + 6
+        Far::default(),
+        buf,                                   // asm 00af-00b2: pushed first = last param
+    ); // asm 00af-00ce
+}
+
+/// `FUN_1118_00d6(a, b, b_far, rec)` (raw ASM `1118:00d6-0157`; vtable
+/// +0x4f8; the OpenFile 0x4000 probe — the seg-1110 engine calls it as
+/// `crate::hh16_1110::Seg1110Host::rope_render_00d6`) — seed the name
+/// record (`*(u16*)rec = a` at asm 00e8-00f0, `*(u32*)(rec+2) = b` at
+/// 00f1-00fc), copy the counted string at `b_far` into the record's +6
+/// window via 10c0:0d2e (asm 00fd-0112, args (rec+6, b_far) — the far
+/// is discarded), build the path into the 0x104-byte ss:bp-0x104 buffer
+/// via the landed [`FUN_1118_009e`] (asm 0115-0125), then
+/// `OpenFile(path, ofs = ss:bp-0x18c, 0x4000)` (asm 0128-013b;
+/// KERNEL!ord0x4a) — `ax == 0xffff` → 0xffd5 (−43, asm 013f-014e), else
+/// 0 (asm 014f-0157).
+pub fn FUN_1118_00d6(
+    h: &mut dyn Seg1118Host,
+    m: &mut FarMem,
+    a: u16,
+    b: u32,
+    b_far: Far,
+    rec: Far,
+) -> u16 {
+    h.stack_check_1000_41cb(0x18a); // asm 00e0-00e7
+    m.set_w(rec, a); // asm 00e8-00f0
+    m.set_d(at(rec, 2), b); // asm 00f1-00fc (the 66-prefixed dword store)
+    h.counted_body_copy_10c0_0d2e(at(rec, 6), b_far); // asm 00fd-0112
+    let path = ss(FRM_PATH_104); // asm 0115-011a: push ss; lea ax,[bp-0x104]
+    FUN_1118_009e(h, m, rec, path); // asm 011b-0125: push cs; call 0x9e
+    let handle = h.open_file_kernel_74(path, ss(FRM_OFS_18C), 0x4000); // asm 0128-013b
+    m.set_w(ss(FRM_HFILE_4), handle); // asm 013c: mov [bp-4],ax
+    if handle == 0xffff {
+        // asm 013f-0143 jne 0x14f
+        0xffd5 // asm 0145
+    } else {
+        0 // asm 014f
+    }
+}
+
+/// `FUN_1118_0c32(rect, w_a, w_b, w_c, w_d)` (raw ASM `1118:0c32-0c6d`)
+/// — the four-word rect set (12 argument bytes: rect far + 4 words).
+/// Store map in asm order: `rect[+2] = w_a` (0c43-0c4c), `rect[+6] =
+/// w_c` (0c4d-0c56), `rect[+0] = w_b` (0c57-0c5f), `rect[+4] = w_d`
+/// (0c60-0c69). RECTL gloss: top=w_a, bottom=w_c, left=w_b, right=w_d
+/// (the caller permutes; the seg-10c0 sites push their 4th/3rd/2nd/1st
+/// words through this order).
+pub fn FUN_1118_0c32(
+    h: &mut dyn Seg1118Host,
+    m: &mut FarMem,
+    rect: Far,
+    w_a: u16,
+    w_b: u16,
+    w_c: u16,
+    w_d: u16,
+) {
+    h.stack_check_1000_41cb(0); // asm 0c3c-0c42
+    m.set_w(at(rect, 2), w_a); // asm 0c43-0c4c
+    m.set_w(at(rect, 6), w_c); // asm 0c4d-0c56
+    m.set_w(rect, w_b); // asm 0c57-0c5f
+    m.set_w(at(rect, 4), w_d); // asm 0c60-0c69
+}
+
+/// `FUN_1118_0c6e(a, b) -> ax` (raw ASM `1118:0c6e-0cc7`) — the rect
+/// equality probe: `a[+2]==b[+2] && a[+6]==b[+6] && a[+0]==b[+0] &&
+/// a[+4]==b[+4]` (asm compare order 0c7f-0cbb; the first mismatch
+/// short-circuits to 0xcc2) → 1 / 0 (full ax: `mov ax,1` / `xor
+/// ax,ax`).
+pub fn FUN_1118_0c6e(h: &mut dyn Seg1118Host, m: &mut FarMem, a: Far, b: Far) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0c78-0c7e
+    if m.w(at(a, 2)) == m.w(at(b, 2)) // asm 0c7f-0c8d
+        && m.w(at(a, 6)) == m.w(at(b, 6)) // asm 0c8f-0c9d
+        && m.w(a) == m.w(b) // asm 0c9f-0cab
+        && m.w(at(a, 4)) == m.w(at(b, 4))
+    {
+        // asm 0cad-0cbb
+        1 // asm 0cbd-0cc0
+    } else {
+        0 // asm 0cc2
+    }
+}
+
+/// `FUN_1118_0cc8(rect, da, db)` (raw ASM `1118:0cc8-0cfd`) — the rect
+/// inset: `rect[+2] += da; rect[+6] -= da; rect[+0] += db; rect[+4] -=
+/// db` (asm 0cd9-0cf9; wrapping 16-bit adds/subs — top moves down,
+/// bottom up, left right, right left for positive deltas).
+pub fn FUN_1118_0cc8(h: &mut dyn Seg1118Host, m: &mut FarMem, rect: Far, da: u16, db: u16) {
+    h.stack_check_1000_41cb(0); // asm 0cd2-0cd8
+    m.set_w(at(rect, 2), m.w(at(rect, 2)).wrapping_add(da)); // asm 0cdf-0ce5
+    m.set_w(at(rect, 6), m.w(at(rect, 6)).wrapping_sub(da)); // asm 0ce6-0cec
+    m.set_w(rect, m.w(rect).wrapping_add(db)); // asm 0ced-0cf2
+    m.set_w(at(rect, 4), m.w(at(rect, 4)).wrapping_sub(db)); // asm 0cf3-0cf9
+}
+
+/// `FUN_1118_0cfe(rect, dx, dy)` (raw ASM `1118:0cfe-0d33`) — the rect
+/// offset/move: `rect[+2] += dx; rect[+6] += dx; rect[+0] += dy;
+/// rect[+4] += dy` (asm 0d0f-0d2f; wrapping 16-bit adds).
+pub fn FUN_1118_0cfe(h: &mut dyn Seg1118Host, m: &mut FarMem, rect: Far, dx: u16, dy: u16) {
+    h.stack_check_1000_41cb(0); // asm 0d08-0d0e
+    m.set_w(at(rect, 2), m.w(at(rect, 2)).wrapping_add(dx)); // asm 0d15-0d1b
+    m.set_w(at(rect, 6), m.w(at(rect, 6)).wrapping_add(dx)); // asm 0d1c-0d22
+    m.set_w(rect, m.w(rect).wrapping_add(dy)); // asm 0d23-0d28
+    m.set_w(at(rect, 4), m.w(at(rect, 4)).wrapping_add(dy)); // asm 0d29-0d2f
+}
+
+/// `FUN_1118_0d34(a, b, out)` (raw ASM `1118:0d34-0ddf`) — the rect
+/// union (bounding box; no return): `out[+1] = min` (signed, asm
+/// 0d45-0d6b), `out[+3] = max` (0d6c-0d92), `out[+0] = min`
+/// (0d93-0db4), `out[+2] = max` (0db5-0ddb). RECTL gloss: `out = {left
+/// = min, top = min, right = max, bottom = max}`.
+pub fn FUN_1118_0d34(h: &mut dyn Seg1118Host, m: &mut FarMem, a: Far, b: Far, out: Far) {
+    h.stack_check_1000_41cb(0); // asm 0d3e-0d44
+    m.set_w(
+        at(out, 2),
+        i16::min(m.w(at(a, 2)) as i16, m.w(at(b, 2)) as i16) as u16,
+    ); // asm 0d45-0d6b
+    m.set_w(
+        at(out, 6),
+        i16::max(m.w(at(a, 6)) as i16, m.w(at(b, 6)) as i16) as u16,
+    ); // asm 0d6c-0d92
+    m.set_w(out, i16::min(m.w(a) as i16, m.w(b) as i16) as u16); // asm 0d93-0db4
+    m.set_w(
+        at(out, 4),
+        i16::max(m.w(at(a, 4)) as i16, m.w(at(b, 4)) as i16) as u16,
+    ); // asm 0db5-0ddb
+}
+
+/// `FUN_1118_0de0(a, b, out) -> al` (raw ASM `1118:0de0-0ed4`; the
+/// FUN_10f0_3e52 callee) — the rect intersect: `out[+1] = max` (asm
+/// 0df2-0e18), `out[+3] = min` (0e19-0e3f), `out[+0] = max`
+/// (0e40-0e61), `out[+2] = min` (0e62-0e88) — all signed compares;
+/// non-empty iff `out[+3] > out[+1] && out[+2] > out[+0]` (asm
+/// 0e89-0ea6, the jle at 0e97 / jg at 0ea6) → `al = 1`; the empty path
+/// zeroes all four words (asm 0ea8-0ec6, store order +0/+4/+6/+2 — the
+/// push es/les si word store at 0eb1 first) → `al = 0`.
+pub fn FUN_1118_0de0(h: &mut dyn Seg1118Host, m: &mut FarMem, a: Far, b: Far, out: Far) -> u8 {
+    h.stack_check_1000_41cb(0); // asm 0dea-0df0
+    m.set_w(
+        at(out, 2),
+        i16::max(m.w(at(a, 2)) as i16, m.w(at(b, 2)) as i16) as u16,
+    ); // asm 0df2-0e18
+    m.set_w(
+        at(out, 6),
+        i16::min(m.w(at(a, 6)) as i16, m.w(at(b, 6)) as i16) as u16,
+    ); // asm 0e19-0e3f
+    m.set_w(out, i16::max(m.w(a) as i16, m.w(b) as i16) as u16); // asm 0e40-0e61
+    m.set_w(
+        at(out, 4),
+        i16::min(m.w(at(a, 4)) as i16, m.w(at(b, 4)) as i16) as u16,
+    ); // asm 0e62-0e88
+    let non_empty = (m.w(at(out, 6)) as i16) > (m.w(at(out, 2)) as i16) // asm 0e89-0e97
+        && (m.w(at(out, 4)) as i16) > (m.w(out) as i16); // asm 0e99-0ea6
+    if non_empty {
+        1 // asm 0ece: mov al,1
+    } else {
+        // asm 0ea8-0ec7: the empty path, store order +0/+4/+6/+2
+        m.set_w(out, 0); // asm 0eb1
+        m.set_w(at(out, 4), 0); // asm 0eb5
+        m.set_w(at(out, 6), 0); // asm 0ebc
+        m.set_w(at(out, 2), 0); // asm 0ec3
+        0 // asm 0ec7: mov al,0
+    }
+}
+
+/// `FUN_1118_0ed5(r) -> ax` (raw ASM `1118:0ed5-0f0f`) — the empty-rect
+/// probe (the inverse of [`FUN_1118_0de0`]'s final test): 1 iff `r[+3]
+/// <= r[+1] || r[+2] <= r[+0]` (signed; asm 0ee6-0f03 — the jle at
+/// 0ef4 and the jg at 0f03), else 0 (full ax).
+pub fn FUN_1118_0ed5(h: &mut dyn Seg1118Host, m: &mut FarMem, r: Far) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0edf-0ee5
+    if (m.w(at(r, 6)) as i16) <= (m.w(at(r, 2)) as i16) // asm 0ee6-0ef4
+        || (m.w(at(r, 4)) as i16) <= (m.w(r) as i16)
+    {
+        // asm 0ef6-0f03
+        1 // asm 0f05
+    } else {
+        0 // asm 0f0a
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -875,6 +1108,7 @@ mod tests {
         hread_rv: VecDeque<u32>,
         hwrite_rv: VecDeque<u32>,
         strlen_rv: VecDeque<u16>,
+        openfile_rv: VecDeque<u16>,
         /// GetOpen/SaveFileName scripts. Each entry = one dialog run: it
         /// may write a file name through the block's file-cell far (the
         /// real COMMDLG side), may set the dialog-written word, and
@@ -928,6 +1162,7 @@ mod tests {
                 hread_rv: VecDeque::new(),
                 hwrite_rv: VecDeque::new(),
                 strlen_rv: VecDeque::new(),
+                openfile_rv: VecDeque::new(),
                 dialog: VecDeque::new(),
                 pending: VecDeque::new(),
                 ext_err: VecDeque::new(),
@@ -1082,6 +1317,26 @@ mod tests {
                 "report({}, {:#x}:{:#x}, {:#x}:{:#x})",
                 w, f1.seg, f1.off, text.seg, text.off
             ));
+        }
+        fn name_resolve_1118_0000(&mut self, a: Far, w: u16, c: Far, d: Far, b: Far) {
+            self.events.push(format!(
+                "0000(a={:#x}:{:#x}, w={:#x}, c={:#x}:{:#x}, d={:#x}:{:#x}, b={:#x}:{:#x})",
+                a.seg, a.off, w, c.seg, c.off, d.seg, d.off, b.seg, b.off
+            ));
+        }
+        fn counted_body_copy_10c0_0d2e(&mut self, dst: Far, src: Far) -> Far {
+            self.events.push(format!(
+                "0d2e(dst={:#x}:{:#x}, src={:#x}:{:#x})",
+                dst.seg, dst.off, src.seg, src.off
+            ));
+            dst
+        }
+        fn open_file_kernel_74(&mut self, name: Far, ofs: Far, style: u16) -> u16 {
+            self.events.push(format!(
+                "openfile({:#x}:{:#x}, ofs={:#x}:{:#x}, style={:#x})",
+                name.seg, name.off, ofs.seg, ofs.off, style
+            ));
+            self.openfile_rv.pop_front().unwrap_or(0xffff)
         }
     }
 
@@ -2027,5 +2282,557 @@ mod tests {
             off: 0x8000,
             seg: 0x9000
         }), 1);
+    }
+
+    // ---- 009e (the path-builder body) ----
+
+    const REC: Far = Far {
+        off: 0x1111,
+        seg: 0x3000,
+    };
+    const BFAR: Far = Far {
+        off: 0x6000,
+        seg: 0x5000,
+    };
+
+    /// asm 00a8-00d5: probe 0, then the 18-byte right-to-left push into
+    /// FUN_1118_0000 — a/d = the two dword-0 pushes, w = *(u16*)rec,
+    /// c = rec+6 (0x1111+6 = 0x1117), b = buf (pushed first) — then
+    /// `add sp,0x12`.
+    #[test]
+    fn path_builder_forwards_the_exact_0000_shape() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        m.set_w(REC, 0x4242);
+        FUN_1118_009e(&mut h, &mut m, REC, ss(FRM_PATH_104));
+        assert_eq!(
+            h.events,
+            vec![
+                "stkchk(0x0)".to_string(),
+                "0000(a=0x0:0x0, w=0x4242, c=0x3000:0x1117, d=0x0:0x0, b=0xfffe:0xfefc)"
+                    .to_string(),
+            ]
+        );
+    }
+
+    /// asm 00c2-00c6 reads the record word at call time: *rec = 0 →
+    /// w = 0 (the byte-verified empty-record arm of the resolver).
+    #[test]
+    fn path_builder_w_reads_the_current_record_word() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        m.set_w(REC, 0);
+        FUN_1118_009e(&mut h, &mut m, REC, ss(FRM_PATH_104));
+        assert_eq!(
+            h.events[1],
+            "0000(a=0x0:0x0, w=0x0, c=0x3000:0x1117, d=0x0:0x0, b=0xfffe:0xfefc)".to_string()
+        );
+    }
+
+    // ---- 00d6 (the OpenFile 0x4000 probe) ----
+
+    /// asm 00e0-0157 with OpenFile = 5: seed *rec = {w0=0x1234,
+    /// d+2=0x56789abc}, the 0d2e counted copy (dst = rec+6 = 0x1117),
+    /// the 009e build (w = *rec = 0x1234 AFTER the seed), OpenFile(path
+    /// ss:bp-0x104, ofs ss:bp-0x18c, 0x4000) → 0; the handle lands in
+    /// the [bp-4] slot (asm 013c).
+    #[test]
+    fn openfile_probe_happy_path() {
+        let mut h = Host::new();
+        h.openfile_rv.push_back(5);
+        let mut m = FarMem::default();
+        let r = FUN_1118_00d6(&mut h, &mut m, 0x1234, 0x5678_9abc, BFAR, REC);
+        assert_eq!(r, 0);
+        assert_eq!(m.w(REC), 0x1234);
+        assert_eq!(m.d(at(REC, 2)), 0x5678_9abc);
+        assert_eq!(m.w(ss(FRM_HFILE_4)), 5);
+        assert_eq!(
+            h.events,
+            vec![
+                "stkchk(0x18a)".to_string(),
+                "0d2e(dst=0x3000:0x1117, src=0x5000:0x6000)".to_string(),
+                "stkchk(0x0)".to_string(),
+                "0000(a=0x0:0x0, w=0x1234, c=0x3000:0x1117, d=0x0:0x0, b=0xfffe:0xfefc)"
+                    .to_string(),
+                "openfile(0xfffe:0xfefc, ofs=0xfffe:0xfe74, style=0x4000)".to_string(),
+            ]
+        );
+    }
+
+    /// asm 013f-014e: HFILE_ERROR (−1) → 0xffd5 (−43).
+    #[test]
+    fn openfile_probe_failure_maps_to_ffd5() {
+        let mut h = Host::new();
+        h.openfile_rv.push_back(0xffff);
+        let mut m = FarMem::default();
+        let r = FUN_1118_00d6(&mut h, &mut m, 0x1234, 0, BFAR, REC);
+        assert_eq!(r, 0xffd5);
+        assert_eq!(m.w(ss(FRM_HFILE_4)), 0xffff);
+    }
+
+    /// asm 011b-0125: the rec far goes into 009e as param1 (off first),
+    /// the path buffer as param2 — verified through the resolver's b/c.
+    #[test]
+    fn openfile_probe_feeds_the_builder_the_seeded_record() {
+        let mut h = Host::new();
+        h.openfile_rv.push_back(0);
+        let mut m = FarMem::default();
+        m.set_w(REC, 0x00ff);
+        let _ = FUN_1118_00d6(&mut h, &mut m, 0x00ff, 0, BFAR, REC);
+        assert!(h.events[3].contains("w=0xff, c=0x3000:0x1117"));
+    }
+
+    // ---- 0c32 (the four-word rect set) ----
+
+    /// asm 0c43-0c69 store map: +2=w_a, +6=w_c, +0=w_b, +4=w_d (the
+    /// pre-seeded words prove all four cells are overwritten).
+    #[test]
+    fn rect_set_store_map() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        m.set_w(r, 0x0101);
+        m.set_w(at(r, 2), 0x0202);
+        m.set_w(at(r, 4), 0x0303);
+        m.set_w(at(r, 6), 0x0404);
+        FUN_1118_0c32(&mut h, &mut m, r, 0x0a0a, 0x0b0b, 0x0c0c, 0x0d0d);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+        assert_eq!(m.w(r), 0x0b0b);
+        assert_eq!(m.w(at(r, 2)), 0x0a0a);
+        assert_eq!(m.w(at(r, 4)), 0x0d0d);
+        assert_eq!(m.w(at(r, 6)), 0x0c0c);
+    }
+
+    /// The seg-10c0 init call shape: four literal zeros → a zero rect.
+    #[test]
+    fn rect_set_zero_init() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        m.set_w(r, 0xffff);
+        m.set_w(at(r, 2), 0xffff);
+        m.set_w(at(r, 4), 0xffff);
+        m.set_w(at(r, 6), 0xffff);
+        FUN_1118_0c32(&mut h, &mut m, r, 0, 0, 0, 0);
+        assert_eq!(m.d(r), 0);
+        assert_eq!(m.d(at(r, 4)), 0);
+    }
+
+    // ---- 0c6e (the rect equality probe) ----
+
+    /// Plant {left,top,right,bottom} = (10,20,30,40) at both; equal → 1.
+    /// Then a +2-only / +6-only / +0-only / +4-only mismatch → 0 each
+    /// (the asm compare order 0c7f-0cbb short-circuits, but the result
+    /// is order-independent).
+    #[test]
+    fn rect_equal_all_four_words() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 10u16),
+            (at(a, 2), 20),
+            (at(a, 4), 30),
+            (at(a, 6), 40),
+            (b, 10),
+            (at(b, 2), 20),
+            (at(b, 4), 30),
+            (at(b, 6), 40),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 1);
+        m.set_w(at(b, 2), 21);
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 0);
+        m.set_w(at(b, 2), 20);
+        m.set_w(at(b, 6), 41);
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 0);
+        m.set_w(at(b, 6), 40);
+        m.set_w(b, 11);
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 0);
+        m.set_w(b, 10);
+        m.set_w(at(b, 4), 31);
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 0);
+    }
+
+    /// Bit patterns compare equal as raw words: 0x8000 == 0x8000 → 1
+    /// (the asm uses `cmp`/`jne`, no signedness on equality).
+    #[test]
+    fn rect_equal_is_raw_word_compare() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        m.set_w(at(a, 2), 0x8000);
+        m.set_w(at(b, 2), 0x8000);
+        assert_eq!(FUN_1118_0c6e(&mut h, &mut m, a, b), 1);
+    }
+
+    // ---- 0cc8 (the rect inset) ----
+
+    /// asm 0cd9-0cf9: rect {10,20,100,200}, da=3 (the +2/+6 pair), db=2
+    /// (the +0/+4 pair) → {12,23,98,197}. Negative deltas wrap: da=−3,
+    /// db=−2 → {8,17,102,203} (the asm adds/subs wrap at 16 bits).
+    #[test]
+    fn rect_inset_positive_and_negative() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (r, 10u16),
+            (at(r, 2), 20),
+            (at(r, 4), 100),
+            (at(r, 6), 200),
+        ] {
+            m.set_w(p, v);
+        }
+        FUN_1118_0cc8(&mut h, &mut m, r, 3, 2);
+        assert_eq!(m.w(r), 12);
+        assert_eq!(m.w(at(r, 2)), 23);
+        assert_eq!(m.w(at(r, 4)), 98);
+        assert_eq!(m.w(at(r, 6)), 197);
+        FUN_1118_0cc8(&mut h, &mut m, r, 0xfffd, 0xfffe);
+        assert_eq!(m.w(r), 10);
+        assert_eq!(m.w(at(r, 2)), 20);
+        assert_eq!(m.w(at(r, 4)), 100);
+        assert_eq!(m.w(at(r, 6)), 200);
+    }
+
+    // ---- 0cfe (the rect offset) ----
+
+    /// asm 0d0f-0d2f: all four edges move — dx on the +2/+6 pair, dy on
+    /// the +0/+4 pair: {10,20,100,200}, dx=5, dy=3 → {13,25,103,205}.
+    #[test]
+    fn rect_offset_moves_every_edge() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (r, 10u16),
+            (at(r, 2), 20),
+            (at(r, 4), 100),
+            (at(r, 6), 200),
+        ] {
+            m.set_w(p, v);
+        }
+        FUN_1118_0cfe(&mut h, &mut m, r, 5, 3);
+        assert_eq!(m.w(r), 13);
+        assert_eq!(m.w(at(r, 2)), 25);
+        assert_eq!(m.w(at(r, 4)), 103);
+        assert_eq!(m.w(at(r, 6)), 205);
+    }
+
+    // ---- 0d34 (the rect union) ----
+
+    /// asm 0d45-0ddb: a={10,20,100,200}, b={5,25,90,300} →
+    /// out={5,20,100,300} (per-edge min/max).
+    #[test]
+    fn rect_union_bounding_box() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 10u16),
+            (at(a, 2), 20),
+            (at(a, 4), 100),
+            (at(a, 6), 200),
+            (b, 5),
+            (at(b, 2), 25),
+            (at(b, 4), 90),
+            (at(b, 6), 300),
+        ] {
+            m.set_w(p, v);
+        }
+        FUN_1118_0d34(&mut h, &mut m, a, b, out);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+        assert_eq!(m.w(out), 5);
+        assert_eq!(m.w(at(out, 2)), 20);
+        assert_eq!(m.w(at(out, 4)), 100);
+        assert_eq!(m.w(at(out, 6)), 300);
+    }
+
+    /// The compares are SIGNED (jge/jle): left −16 (0xfff0) vs 5 →
+    /// min = 0xfff0; an unsigned min would pick 5.
+    #[test]
+    fn rect_union_compares_are_signed() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        m.set_w(a, 0xfff0); // −16
+        m.set_w(b, 5);
+        FUN_1118_0d34(&mut h, &mut m, a, b, out);
+        assert_eq!(m.w(out), 0xfff0);
+    }
+
+    // ---- 0de0 (the rect intersect) ----
+
+    /// asm 0df2-0ea6: a={0,0,100,100}, b={50,60,200,80} →
+    /// out={50,60,100,80} (per-edge max/min), non-empty (bottom 80 >
+    /// top 60, right 100 > left 50) → al = 1.
+    #[test]
+    fn rect_intersect_nonempty() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 0u16),
+            (at(a, 2), 0),
+            (at(a, 4), 100),
+            (at(a, 6), 100),
+            (b, 50),
+            (at(b, 2), 60),
+            (at(b, 4), 200),
+            (at(b, 6), 80),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0de0(&mut h, &mut m, a, b, out), 1);
+        assert_eq!(m.w(out), 50);
+        assert_eq!(m.w(at(out, 2)), 60);
+        assert_eq!(m.w(at(out, 4)), 100);
+        assert_eq!(m.w(at(out, 6)), 80);
+    }
+
+    /// Disjoint rects: the intersect collapses {20,20,10,10} → right <=
+    /// left → the empty path zeroes ALL FOUR words (asm 0ea8-0ec6) and
+    /// al = 0.
+    #[test]
+    fn rect_intersect_empty_zeroes_out() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 0u16),
+            (at(a, 2), 0),
+            (at(a, 4), 10),
+            (at(a, 6), 10),
+            (b, 20),
+            (at(b, 2), 20),
+            (at(b, 4), 30),
+            (at(b, 6), 30),
+            (out, 0x5a5a),
+            (at(out, 2), 0x5a5a),
+            (at(out, 4), 0x5a5a),
+            (at(out, 6), 0x5a5a),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0de0(&mut h, &mut m, a, b, out), 0);
+        assert_eq!(m.d(out), 0);
+        assert_eq!(m.d(at(out, 4)), 0);
+    }
+
+    /// Edge-touching rects are EMPTY: {0,0,10,10} ∩ {10,0,20,10} →
+    /// out.left = 10, out.right = 10 → `out.right > out.left` is false
+    /// (the asm jg at 0ea6 is strict) → zeroed, al = 0.
+    #[test]
+    fn rect_intersect_edge_touch_is_empty() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 0u16),
+            (at(a, 2), 0),
+            (at(a, 4), 10),
+            (at(a, 6), 10),
+            (b, 10),
+            (at(b, 2), 0),
+            (at(b, 4), 20),
+            (at(b, 6), 10),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0de0(&mut h, &mut m, a, b, out), 0);
+        assert_eq!(m.d(out), 0);
+        assert_eq!(m.d(at(out, 4)), 0);
+    }
+
+    /// The intersect compares are SIGNED: left 0x8000 (−32768) vs
+    /// right 0x7fff (32767) keeps the rect non-empty → al = 1 (an
+    /// unsigned compare would call it empty).
+    #[test]
+    fn rect_intersect_compares_are_signed() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let a = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let out = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (a, 0x8000u16),
+            (at(a, 2), 0),
+            (at(a, 4), 0x7fff),
+            (at(a, 6), 10),
+            (b, 0x8000),
+            (at(b, 2), 0),
+            (at(b, 4), 0x7fff),
+            (at(b, 6), 10),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0de0(&mut h, &mut m, a, b, out), 1);
+    }
+
+    // ---- 0ed5 (the empty-rect probe) ----
+
+    /// asm 0ee6-0f03: {10,20,5,30} — bottom 30 > top 20 passes, right 5
+    /// <= left 10 fails → 1 (empty). {0,0,10,10} → 0 (non-empty).
+    #[test]
+    fn empty_probe_both_edges() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (r, 10u16),
+            (at(r, 2), 20),
+            (at(r, 4), 5),
+            (at(r, 6), 30),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0ed5(&mut h, &mut m, r), 1);
+        for (p, v) in [
+            (r, 0u16),
+            (at(r, 2), 0),
+            (at(r, 4), 10),
+            (at(r, 6), 10),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0ed5(&mut h, &mut m, r), 0);
+    }
+
+    /// The vertical arm fires alone: top 10, bottom 5 → 1 (the jle at
+    /// 0ef4 short-circuits before the right/left test).
+    #[test]
+    fn empty_probe_vertical_arm_alone() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (r, 0u16),
+            (at(r, 2), 10),
+            (at(r, 4), 10),
+            (at(r, 6), 5),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0ed5(&mut h, &mut m, r), 1);
+    }
+
+    /// SIGNED again: left 0x8000 (−32768), right 0x7fff (32767) →
+    /// non-empty → 0; the unsigned reading of the same words would
+    /// return 1.
+    #[test]
+    fn empty_probe_compares_are_signed() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        for (p, v) in [
+            (r, 0x8000u16),
+            (at(r, 2), 0),
+            (at(r, 4), 0x7fff),
+            (at(r, 6), 10),
+        ] {
+            m.set_w(p, v);
+        }
+        assert_eq!(FUN_1118_0ed5(&mut h, &mut m, r), 0);
     }
 }

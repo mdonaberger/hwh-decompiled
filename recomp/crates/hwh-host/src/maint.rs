@@ -1,16 +1,28 @@
 //! Seg-1018 per-actor maintenance — `FUN_1018_0f2b` (token enter/exit
-//! maintenance) and `FUN_1018_0ded` (the dormant pose/verb menu builder).
-//! Ledger rows FUN_1018_0f2b + FUN_1018_0ded (wave-24 absorption batch).
+//! maintenance), `FUN_1018_0ded` (the dormant pose/verb menu builder),
+//! and the two caption wells `FUN_1018_17bc`/`FUN_1018_16b2` (previously
+//! opaque exit-tail consumers; ported after the ChromeArts verification).
+//! Ledger rows FUN_1018_0f2b + FUN_1018_0ded + FUN_1018_16b2 +
+//! FUN_1018_17bc (wave-24 absorption batch + the well follow-up).
 //!
-//! Sources (both read completely before porting):
+//! Sources (all read completely before porting):
 //!   * Decomp: `decomp/main16_raw.c:6881-7233` (0f2b) and `:6743-6848`
-//!     (0ded); `FUN_1018_0edc` (:6854-6878) corroborates the art-id law.
+//!     (0ded); `FUN_1018_0edc` (:6854-6878) corroborates the art-id law;
+//!     the wells: `:7399-7494` (16b2) and `:7501-7592` (17bc).
 //!   * Asm: capstone 16-bit over `iso_extract/MAIN16.DLL` seg 1018
 //!     (ordinal 4, file 0xa000, len 0x2e0f) — 0f2b body 1018:0x0f2b-0x1273
-//!     (`retf` 0x1273), 0ded body 1018:0x0ded-0x0edb (`retf` 0x0edb).
+//!     (`retf` 0x1273), 0ded body 1018:0x0ded-0x0edb (`retf` 0x0edb),
+//!     16b2 body 1018:0x16b2-0x1779 (`retf` 0x1779), 17bc body
+//!     1018:0x17bc-0x187d (`retf` 0x187d).
 //!     NE relocations live after the segment data (8-byte records per
 //!     WALK_STEPPER_SPEC); every relocated `lcall 0,0xffff` below is
 //!     resolved through them (fixup offset = the call's offset word).
+//!
+//! Twin ports: seg1018.rs (wave-28) carries the SAME two bodies scoped to
+//! `Seg1018Api`/`TokenActor` (`popup1_caption_17bc`/`popup2_caption_16b2`
+//! there). This module's copies are the `MaintApi`/`ActorEntry`-scoped
+//! originals the exit tail calls directly; one body law, two contract
+//! layers (seg1018 extends this module's trait, never the reverse).
 //!
 //! DECODE-vs-DECOMP verification (the wave-5/8 notes are confirmed, with
 //! these asm corrections to the decomp text):
@@ -233,7 +245,9 @@ pub struct SlotTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActorEntry {
     /// The entry's far base ([bp+6:bp+8]) — identity passed through to the
-    /// unported seg-1018 callees (28b9/2857/1427/17bc/16b2/130d take it).
+    /// unported seg-1018 callees (28b9/2857/1427/130d take it); the ported
+    /// wells ([`popup1_caption_17bc`]/[`popup2_caption_16b2`]) read this
+    /// entry's popup pairs directly instead.
     pub base: Far,
     /// Interior token image record @+0x27.
     pub token_image: TokenImage,
@@ -351,18 +365,9 @@ pub trait MaintApi {
     /// (asm 0x106d-0x1079, reloc 0x1075 → 1058:06bc; decomp :7192).
     fn sel_06bc(&mut self, event: Far, index: u16) -> (u16, u16);
 
-    /// `FUN_1018_17bc(sel: far=(dx:ax), actor)` — consumes 06bc's return
-    /// (asm 0x107c-0x1089 `push dx; push ax; push [bp+8]; push [bp+6]`;
-    /// decomp :7200).
-    fn fn_17bc(&mut self, sel: Far, actor: Far);
-
     /// `FUN_1058_06fc(event, index) -> (ax, dx)` (asm 0x108c-0x1098,
     /// reloc 0x1094; decomp :7207).
     fn sel_06fc(&mut self, event: Far, index: u16) -> (u16, u16);
-
-    /// `FUN_1018_16b2(sel: far=(dx:ax), actor)` (asm 0x109b-0x10a8;
-    /// decomp :7215).
-    fn fn_16b2(&mut self, sel: Far, actor: Far);
 
     /// `FUN_1058_0740(event, index) -> (ax, dx)` (asm 0x10ab-0x10b7,
     /// reloc 0x10b3; decomp :7222).
@@ -394,6 +399,45 @@ pub trait MaintApi {
     /// `FUN_10d0_1ae2(container: far)` — commit the menu
     /// (asm 0x0e7d-0x0e8c, reloc 0xe88 → 10d0:1ae2; decomp :6819).
     fn menu_commit_1ae2(&mut self, container: Far);
+
+    // ── The caption wells' callees (FUN_1018_16b2 / FUN_1018_17bc) ──
+
+    /// `FUN_1108_1595(rec: far) -> (ax, dx)` — resolve a string-handle
+    /// record to its text far ptr: the body reads rec+8 (off) / +0xa
+    /// (seg) after `FUN_1000_4080(rec+0xc)` (decomp :20363-20377; the
+    /// +8/+0xa words are the same pair `FUN_1108_163c` clears). Well
+    /// sites: 17bc asm 0x17da (arg = sel+0xe), 16b2 asm 0x16d6
+    /// (arg = `FUN_1088_1e42(sel)`).
+    fn fn_1595(&mut self, rec: Far) -> Far;
+
+    /// `FUN_1000_0f52(s: far) -> ax` — far strlen: NULL-guarded scan to
+    /// the NUL terminator, the capitalize loop's bound (decomp
+    /// :1217-1241; well sites asm 0x16ea / 0x17ee, result → di).
+    fn strlen_0f52(&mut self, s: Far) -> u16;
+
+    /// `FUN_1000_3212(ch: word) -> al` — Borland `toupper`: the DGROUP
+    /// class table at +0x48c5 bit 3 set → ch-0x20, else ch; 0xffff
+    /// passes through (decomp :3211-3226). The loop pushes the cwde'd
+    /// char word (asm 0x171e-0x1720 / 0x1822-0x1824).
+    fn upper_3212(&mut self, ch: u16) -> u8;
+
+    /// `FUN_1000_3f8a(s: far)` — far-heap free of the fetched text:
+    /// chain 3f8a → 45b1 → 469a(ptr, heap word DAT_11c0_003d) → 43ad,
+    /// NULL-guarded at 469a (`(ptr|word)==0` skips; decomp :3832,
+    /// :4364, :4393-4405). Named `far_free_3f8a` in both this module
+    /// and seg1018.rs (whose wave-28 `draw_text_3f8a` spelling was
+    /// folded away with the duplicate declarations). Well sites: asm
+    /// 0x1761-0x176c / 0x1865-0x1870 (arg = the resolved string).
+    fn far_free_3f8a(&mut self, s: Far);
+
+    /// `mov al, es:[bx+si]` — byte read on the far string (asm
+    /// 0x16fc-0x1701 / 0x1800-0x1805: `les bx,[bp-6]; add bx,si;
+    /// mov al,es:[bx]`).
+    fn far_byte_at(&mut self, base: Far, off: u16) -> u8;
+
+    /// `mov es:[bx+si], al` — the in-place capitalize store (asm
+    /// 0x1728-0x172d / 0x182c-0x1831).
+    fn set_far_byte(&mut self, base: Far, off: u16, v: u8);
 }
 
 /// `FUN_1018_0f2b` — per-actor token enter/exit maintenance
@@ -512,10 +556,12 @@ fn exit(api: &mut dyn MaintApi, actor: &mut ActorEntry, event: &MaintEvent, inde
     api.fn_1427(actor.base, event.base, index);
     // asm 0x106d-0x10c7: the three selector/consumer pairs; each return
     // dx:ax becomes the next call's far first arg (off=ax, seg=dx).
+    // The first two consumers are the ported wells (this module); 130d
+    // stays an opaque hop.
     let (ax, dx) = api.sel_06bc(event.base, index); // :7192
-    api.fn_17bc(Far { off: ax, seg: dx }, actor.base); // :7200
+    popup1_caption_17bc(api, actor, Far { off: ax, seg: dx }); // :7200
     let (ax, dx) = api.sel_06fc(event.base, index); // :7207
-    api.fn_16b2(Far { off: ax, seg: dx }, actor.base); // :7215
+    popup2_caption_16b2(api, actor, Far { off: ax, seg: dx }); // :7215
     let (ax, dx) = api.sel_0740(event.base, index); // :7222
     api.fn_130d(Far { off: ax, seg: dx }, actor.base); // :7229
 }
@@ -578,6 +624,84 @@ pub fn pose_verb_menu_0ded(api: &mut dyn MaintApi, actor: &mut ActorEntry, roste
     0
 }
 
+/// `FUN_1018_17bc` — the TITLE well, drawn at the popup-1 pair
+/// (main16_raw.c:7501-7592; asm 1018:0x17bc-0x187d). Returns ax = 0
+/// (asm 0x1873 `xor ax,ax`).
+///
+/// Body 1:1. Frame: [bp+6:8] = the actor (second stack arg), [bp+0xa:c]
+/// = the far first arg the exit tail threads from `sel_06bc`'s return.
+/// The decomp's "string pointer pushes" (:7503-7592 passim) are the
+/// usual Ghidra garble of the relocated `lcall 0,0xffff` packets (see
+/// module header).
+///   * `S = 1595(sel + 0xe)` — the arg's far OFFSET gains 0xe, segment
+///     unchanged (asm 0x17d0-0x17e2 `mov ax,[bp+0xa]; add ax,0xe; push
+///     [bp+0xc]; push ax; lcall 1595`), result `mov [bp-4],dx; mov
+///     [bp-6],ax`.
+///   * the shared tail [`caption_common`] with the actor's +0x3c/+0x3e
+///     pair (asm 0x1852-0x1859 `push es:[bx+0x3e]; push es:[bx+0x3c]`).
+///   * `far_free_3f8a(S)` (asm 0x1865-0x1870) — inside the tail.
+/// The actor is read-only here (the body never stores through [bp+6]).
+pub fn popup1_caption_17bc(api: &mut dyn MaintApi, actor: &ActorEntry, sel: Far) -> u16 {
+    let s = api.fn_1595(Far {
+        off: sel.off.wrapping_add(0xe),
+        seg: sel.seg,
+    });
+    caption_common(api, actor.popup1, s)
+}
+
+/// `FUN_1018_16b2` — the NAME well, drawn at the popup-2 pair
+/// (main16_raw.c:7399-7494; asm 1018:0x16b2-0x1779). Returns ax = 0
+/// (asm 0x176f `xor ax,ax`).
+///
+/// Body 1:1, differing from [`popup1_caption_17bc`] only in the fetch
+/// chain and the draw pair:
+///   * `S = 1595(1e42(sel))` — `FUN_1088_1e42` is pure far-offset
+///     address arithmetic `p + 0x2e` (asm 1088:0x1e53-0x1e59 `mov
+///     dx,[bp+8]; mov ax,[bp+6]; add ax,0x2e; retf`), i.e. exactly the
+///     [`Far::disp`] law, so no trait hop models it; 16b2 calls it at
+///     asm 0x16c6-0x16cc and feeds the far result to 1595 at
+///     0x16d4-0x16de.
+///   * the shared tail with the actor's +0x40/+0x42 pair (asm
+///     0x174e-0x1755 `push es:[bx+0x42]; push es:[bx+0x40]`).
+pub fn popup2_caption_16b2(api: &mut dyn MaintApi, actor: &ActorEntry, sel: Far) -> u16 {
+    let s = api.fn_1595(sel.disp(0x2e));
+    caption_common(api, actor.popup2, s)
+}
+
+/// The byte-identical 16b2/17bc tail: `len = strlen(S)` (asm 0x16e4-0x16f2
+/// / 0x17e8-0x17f6, result → di), the title-case-after-spaces loop (asm
+/// 0x16f4-0x1737 / 0x17f8-0x183b), then the 0d71 draw with (actor pair,
+/// S) and the far free of S (asm 0x1739-0x176c / 0x183d-0x1870).
+///
+/// The loop law (asm 0x16f4 `mov byte [bp-7],1` … 0x1737 `jl`): the
+/// cap-next flag starts SET and re-arms on every ' ' (0x20, compared
+/// after `cwde`); each first non-space under an armed flag is REPLACED
+/// in place by `upper_3212(ch)` (the push carries the cwde'd word) and
+/// disarms the flag — capitals, digits and punctuation flow through
+/// 3212 unchanged, so they still consume the armed flag. The loop bound
+/// is a SIGNED `cmp si,di; jl` over the strlen.
+fn caption_common(api: &mut dyn MaintApi, pos: (u16, u16), s: Far) -> u16 {
+    let len = api.strlen_0f52(s);
+    let mut cap_next = true; // asm 0x16f4/0x17f8: [bp-7] = 1
+    for i in 0..len {
+        let ch = api.far_byte_at(s, i);
+        if ch == b' ' {
+            cap_next = true; // asm 0x170a/0x180e
+        } else if cap_next {
+            let up = api.upper_3212(ch as i8 as i16 as u16); // cwde; push ax
+            api.set_far_byte(s, i, up); // asm 0x172d/0x1831
+            cap_next = false; // asm 0x1730/0x1834
+        }
+    }
+    // asm 0x1739-0x175d / 0x183d-0x185d: five rect dwords ([POPUP_RECT]);
+    // S far; actor pair; lcall 0d71 (callee view: pair.0, pair.1,
+    // S.off, S.seg). `add sp,0x1c` = the 28 pushed bytes.
+    api.popup_apply_0d71(pos.0, pos.1, s.off, s.seg, POPUP_RECT);
+    // asm 0x1761-0x176c / 0x1865-0x1870: push S; lcall 3f8a.
+    api.far_free_3f8a(s);
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -596,15 +720,27 @@ mod tests {
         Menu1a68 { base: Far, mode: u16 },
         Fn1427 { actor: Far, event: Far, index: u16 },
         Sel06bc { event: Far, index: u16 },
-        Fn17bc { sel: Far, actor: Far },
         Sel06fc { event: Far, index: u16 },
-        Fn16b2 { sel: Far, actor: Far },
         Sel0740 { event: Far, index: u16 },
         Fn130d { sel: Far, actor: Far },
         Menu1968 { container: Far },
         EntryF0e { roster: Far, index: u32 },
         Append18b2 { container: Far, label: Far },
         Commit1ae2 { container: Far },
+        // the caption wells' callees
+        Resolve1595 { rec: Far },
+        Strlen0f52 { s: Far },
+        Upper3212 { ch: u16 },
+        ByteAt { base: Far, off: u16 },
+        SetByte { base: Far, off: u16, v: u8 },
+        Free3f8a { s: Far },
+    }
+
+    /// Flat far-memory keyed `seg:off` — models the byte-level string the
+    /// wells capitalize in place. Unwritten bytes read 0 (the NUL that
+    /// ends every poked string).
+    fn key(base: Far, off: u16) -> u32 {
+        ((base.seg as u32) << 16) | base.off.wrapping_add(off) as u32
     }
 
     #[derive(Default)]
@@ -616,8 +752,12 @@ mod tests {
         ret06bc: (u16, u16),
         ret06fc: (u16, u16),
         ret0740: (u16, u16),
+        /// fn_1595 answer — the resolved string far ptr.
+        ret1595: Far,
         /// entry_record_f0e answers per index.
         records: Vec<(Far, u16, u16)>,
+        /// far byte memory for far_byte_at/set_far_byte.
+        mem: std::collections::BTreeMap<u32, u8>,
     }
 
     impl Rec {
@@ -634,6 +774,17 @@ mod tests {
                 ],
                 ..Rec::default()
             }
+        }
+
+        fn byte_at(&self, base: Far, off: u16) -> u8 {
+            *self.mem.get(&key(base, off)).unwrap_or(&0)
+        }
+
+        fn poke_str(&mut self, s: Far, text: &str) {
+            for (i, b) in text.bytes().enumerate() {
+                self.mem.insert(key(s, i as u16), b);
+            }
+            self.mem.insert(key(s, text.len() as u16), 0);
         }
     }
 
@@ -673,15 +824,9 @@ mod tests {
             self.calls.push(Call::Sel06bc { event, index });
             self.ret06bc
         }
-        fn fn_17bc(&mut self, sel: Far, actor: Far) {
-            self.calls.push(Call::Fn17bc { sel, actor });
-        }
         fn sel_06fc(&mut self, event: Far, index: u16) -> (u16, u16) {
             self.calls.push(Call::Sel06fc { event, index });
             self.ret06fc
-        }
-        fn fn_16b2(&mut self, sel: Far, actor: Far) {
-            self.calls.push(Call::Fn16b2 { sel, actor });
         }
         fn sel_0740(&mut self, event: Far, index: u16) -> (u16, u16) {
             self.calls.push(Call::Sel0740 { event, index });
@@ -702,6 +847,41 @@ mod tests {
         }
         fn menu_commit_1ae2(&mut self, container: Far) {
             self.calls.push(Call::Commit1ae2 { container });
+        }
+        fn fn_1595(&mut self, rec: Far) -> Far {
+            self.calls.push(Call::Resolve1595 { rec });
+            self.ret1595
+        }
+        fn strlen_0f52(&mut self, s: Far) -> u16 {
+            self.calls.push(Call::Strlen0f52 { s });
+            // the real 0f52 law: scan to the NUL (decomp :1217-1241).
+            let mut n = 0u16;
+            while n < 0x1000 && self.byte_at(s, n) != 0 {
+                n += 1;
+            }
+            n
+        }
+        fn upper_3212(&mut self, ch: u16) -> u8 {
+            self.calls.push(Call::Upper3212 { ch });
+            // the real 3212 law for ASCII: a-z → A-Z, else identity
+            // (the class-table bit-3 set exactly on a-z).
+            let b = ch as u8;
+            if b.is_ascii_lowercase() {
+                b - 32
+            } else {
+                b
+            }
+        }
+        fn far_free_3f8a(&mut self, s: Far) {
+            self.calls.push(Call::Free3f8a { s });
+        }
+        fn far_byte_at(&mut self, base: Far, off: u16) -> u8 {
+            self.calls.push(Call::ByteAt { base, off });
+            self.byte_at(base, off)
+        }
+        fn set_far_byte(&mut self, base: Far, off: u16, v: u8) {
+            self.calls.push(Call::SetByte { base, off, v });
+            self.mem.insert(key(base, off), v);
         }
     }
 
@@ -859,12 +1039,23 @@ mod tests {
     fn exit_tail_order_and_selector_threading() {
         let mut a = actor();
         a.entered_latch = 1;
-        let mut s = slots();
+        let mut sl = slots();
         let mut api = Rec::with_kind(1);
         let ev = event(2);
-        let rc = token_enter_exit_0f2b(&mut api, &mut a, &mut s, &ev, 0x2a);
+        // The wells resolve both fetches to this string: "ab cd" →
+        // "Ab Cd" after the first in-place capitalize; the second pass
+        // re-stores the same bytes (A and C stay under the armed flag).
+        let txt = Far { off: 0x7000, seg: 0x11c0 };
+        api.ret1595 = txt;
+        api.poke_str(txt, "ab cd");
+        let rc = token_enter_exit_0f2b(&mut api, &mut a, &mut sl, &ev, 0x2a);
         assert_eq!(rc, 0);
         let c = container(&a);
+        // Hand-computed: the head + exit sequence through 1427, then the
+        // three selector/consumer pairs. 17bc consumes 06bc's return as
+        // its fetch base (offset +0xe); 16b2 consumes 06fc's (+0x2e, the
+        // 1e42 law); each draws with its OWN actor pair (popup1 =
+        // 0x14/0x28, popup2 = 0x3c/0x50) and frees the text.
         assert_eq!(
             api.calls,
             vec![
@@ -876,14 +1067,44 @@ mod tests {
                 Call::Menu1a68 { base: a.base.disp(MENU_MODE_BASE), mode: 1 },
                 Call::SetImage34 { w8: 0x0aa8, wa: 0x1188, id: EXIT_ART_ID_KIND1 },
                 Call::Fn1427 { actor: a.base, event: ev.base, index: 0x2a },
+                // ── 17bc (06bc → sel 0x1111:0x2222) ──
                 Call::Sel06bc { event: ev.base, index: 0x2a },
-                Call::Fn17bc { sel: Far { off: 0x1111, seg: 0x2222 }, actor: a.base },
+                Call::Resolve1595 { rec: Far { off: 0x1111 + 0xe, seg: 0x2222 } },
+                Call::Strlen0f52 { s: txt },
+                Call::ByteAt { base: txt, off: 0 }, // 'a', armed
+                Call::Upper3212 { ch: 0x61 },
+                Call::SetByte { base: txt, off: 0, v: b'A' },
+                Call::ByteAt { base: txt, off: 1 }, // 'b', disarmed
+                Call::ByteAt { base: txt, off: 2 }, // ' ', re-arms
+                Call::ByteAt { base: txt, off: 3 }, // 'c', armed
+                Call::Upper3212 { ch: 0x63 },
+                Call::SetByte { base: txt, off: 3, v: b'C' },
+                Call::ByteAt { base: txt, off: 4 }, // 'd', disarmed
+                Call::Popup0d71 { w: [0x14, 0x28, txt.off, txt.seg], rect: POPUP_RECT },
+                Call::Free3f8a { s: txt },
+                // ── 16b2 (06fc → sel 0x3333:0x4444, +0x2e) ──
                 Call::Sel06fc { event: ev.base, index: 0x2a },
-                Call::Fn16b2 { sel: Far { off: 0x3333, seg: 0x4444 }, actor: a.base },
+                Call::Resolve1595 { rec: Far { off: 0x3333 + 0x2e, seg: 0x4444 } },
+                Call::Strlen0f52 { s: txt },
+                Call::ByteAt { base: txt, off: 0 }, // 'A', armed again
+                Call::Upper3212 { ch: 0x41 },
+                Call::SetByte { base: txt, off: 0, v: b'A' },
+                Call::ByteAt { base: txt, off: 1 },
+                Call::ByteAt { base: txt, off: 2 },
+                Call::ByteAt { base: txt, off: 3 },
+                Call::Upper3212 { ch: 0x43 },
+                Call::SetByte { base: txt, off: 3, v: b'C' },
+                Call::ByteAt { base: txt, off: 4 },
+                Call::Popup0d71 { w: [0x3c, 0x50, txt.off, txt.seg], rect: POPUP_RECT },
+                Call::Free3f8a { s: txt },
+                // ── 130d stays the opaque hop ──
                 Call::Sel0740 { event: ev.base, index: 0x2a },
                 Call::Fn130d { sel: Far { off: 0x5555, seg: 0x6666 }, actor: a.base },
             ]
         );
+        // the in-place result after both passes.
+        let got: Vec<u8> = (0..5).map(|i| api.byte_at(txt, i)).collect();
+        assert_eq!(got, b"Ab Cd");
         let _ = c;
     }
 
@@ -919,6 +1140,103 @@ mod tests {
         assert_eq!(api.calls.iter().filter(|c| matches!(c, Call::SetImage34 { .. })).count(), 0);
         // tail still runs.
         assert!(api.calls.contains(&Call::Fn1427 { actor: a.base, event: event(1).base, index: 0 }));
+    }
+
+    #[test]
+    fn caption_title_case_law_hand_computed() {
+        // The shared 16b2/17bc loop law (asm 0x16f4-0x1737 / 0x17f8-0x183b):
+        // the cap flag starts armed, re-arms on every ' ' (byte == 0x20
+        // after cwde), and each first non-space under an armed flag is
+        // replaced in place by upper_3212 — capitals/digits/punctuation
+        // consume the armed flag too but transform to themselves.
+        // Hand-computed pairs:
+        let cases: [(&str, &str); 9] = [
+            ("john smith", "John Smith"),
+            ("MARY JANE", "MARY JANE"),
+            ("  lead", "  Lead"),
+            ("double  gap", "Double  Gap"),
+            ("trailing ", "Trailing "),
+            ("o'neil", "O'neil"),
+            ("abc DEF g", "Abc DEF G"),
+            ("x 5y", "X 5y"),
+            ("", ""),
+        ];
+        let txt = Far { off: 0x7000, seg: 0x11c0 };
+        let sel = Far { off: 0x0060, seg: 0x1188 };
+        for (input, want) in cases {
+            let mut api = Rec::default();
+            api.ret1595 = txt;
+            api.poke_str(txt, input);
+            assert_eq!(popup1_caption_17bc(&mut api, &actor(), sel), 0);
+            let got: Vec<u8> = (0..want.len()).map(|i| api.byte_at(txt, i as u16)).collect();
+            assert_eq!(got, want.as_bytes(), "input {input:?}");
+            if input.is_empty() {
+                // strlen 0 → the loop body never runs (asm `xor si,si`
+                // … `cmp si,di; jl` fails immediately).
+                assert!(!api.calls.iter().any(|c| matches!(c, Call::ByteAt { .. })));
+            }
+        }
+    }
+
+    #[test]
+    fn popup1_caption_17bc_fetch_and_fields() {
+        let mut api = Rec::default();
+        let a = actor();
+        let sel = Far { off: 0x0060, seg: 0x1188 };
+        let txt = Far { off: 0x0300, seg: 0x11c0 };
+        api.ret1595 = txt;
+        api.poke_str(txt, "hi there");
+        assert_eq!(popup1_caption_17bc(&mut api, &a, sel), 0);
+        // fetch = 1595(sel + 0xe), segment unchanged (asm 0x17d0-0x17e2).
+        assert_eq!(
+            api.calls[0],
+            Call::Resolve1595 { rec: Far { off: 0x0060 + 0xe, seg: 0x1188 } }
+        );
+        // drawn at the actor's +0x3c/+0x3e pair (fixture 0x14/0x28) with
+        // S as the label far ptr, then freed (asm 0x183d-0x1870).
+        let draws: Vec<[u16; 4]> = api
+            .calls
+            .iter()
+            .filter_map(|c| match c {
+                Call::Popup0d71 { w, .. } => Some(*w),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(draws, vec![[0x14, 0x28, txt.off, txt.seg]]);
+        assert_eq!(api.calls.last(), Some(&Call::Free3f8a { s: txt }));
+        let got: Vec<u8> = (0..8).map(|i| api.byte_at(txt, i)).collect();
+        assert_eq!(got, b"Hi There");
+    }
+
+    #[test]
+    fn popup2_caption_16b2_fetch_and_fields() {
+        let mut api = Rec::default();
+        let a = actor();
+        let sel = Far { off: 0x0070, seg: 0x1188 };
+        let txt = Far { off: 0x0300, seg: 0x11c0 };
+        api.ret1595 = txt;
+        api.poke_str(txt, "ab cd");
+        assert_eq!(popup2_caption_16b2(&mut api, &a, sel), 0);
+        // fetch = 1595(1e42(sel)) = 1595(sel + 0x2e), segment unchanged
+        // (16b2 asm 0x16c6-0x16de; 1e42 is the +0x2e far-offset law,
+        // 1088:0x1e53-0x1e59).
+        assert_eq!(
+            api.calls[0],
+            Call::Resolve1595 { rec: Far { off: 0x0070 + 0x2e, seg: 0x1188 } }
+        );
+        // drawn at the actor's +0x40/+0x42 pair (fixture 0x3c/0x50).
+        let draws: Vec<[u16; 4]> = api
+            .calls
+            .iter()
+            .filter_map(|c| match c {
+                Call::Popup0d71 { w, .. } => Some(*w),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(draws, vec![[0x3c, 0x50, txt.off, txt.seg]]);
+        assert_eq!(api.calls.last(), Some(&Call::Free3f8a { s: txt }));
+        let got: Vec<u8> = (0..5).map(|i| api.byte_at(txt, i)).collect();
+        assert_eq!(got, b"Ab Cd");
     }
 
     #[test]
