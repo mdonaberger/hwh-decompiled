@@ -1746,12 +1746,22 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     fn mood(&mut self, char_id: i32, mood: i32) {
         // The mood op does NOT run the ACTN activity programs (A/B-proven
         // 2026-10-15: the golden's surprised beat swaps to the surprised
-        // pose cel, not the "put on lipstick" stream — the ACTN records
+        // POSE cel, not the "put on lipstick" stream — the ACTN records
         // = the act-op activities). The mood value = the EXPR index
-        // (MOOD/EXPR tables); the cel selection = the Actor-draw law
-        // (face-asm/FINDINGS.md §7, the main16 decode = the open item).
+        // (MOOD/EXPR tables); the pose slot = the family binding
+        // (db::family_binding — the measured applier law), consumed by
+        // select_actor_art through talk_family exactly like the armed
+        // state-op path (fire_state_op).
+        let fam = self
+            .actors
+            .iter()
+            .find(|a| a.char_id == char_id)
+            .and_then(|a| hwh_logic::state_ops::pose_list_family(a.body, mood));
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.mood = mood;
+            if let Some(f) = fam {
+                a.talk_family = Some(f);
+            }
         }
         self.log(&format!("mood {char_id} {mood}"));
     }
