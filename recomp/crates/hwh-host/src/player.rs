@@ -1476,12 +1476,15 @@ impl<'a> Player<'a> {
                         }
                     }
                     None => {
-                        // No expression: the golden rest = the BAKED
-                        // detailed face of the family-7 cel (20702) —
-                        // the user's 9:32 PM screenshots: "her original
-                        // mouth is there so it's a weird glitch". The
-                        // 20166/20190 patches = removed at rest; only
-                        // the speak-state visemes patch.
+                        // No expression: the REST patches (20166 eyes +
+                        // 20188 mood mouth + 20190 arc) — the user's
+                        // 01:19/01:44: removing them = the faceless
+                        // frames (the face was NOT baked in the family
+                        // cel). RESTORED to the assembly.
+                        let mxo = if mirrored { bw - MOUTH.0 - 10 } else { MOUTH.0 };
+                        face.push((20166, base_tl.0 + 24, base_tl.1 + 30));
+                        face.push((20188, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
+                        face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
                     }
                 }
                 for (pid, fx, fy) in face {
