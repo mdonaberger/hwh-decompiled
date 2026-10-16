@@ -1222,7 +1222,7 @@ impl<'a> Player<'a> {
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting) = {
+            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
@@ -1234,7 +1234,7 @@ impl<'a> Player<'a> {
                 let idle_overlay = a.body == 4
                     && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
                 let mirrored = actor_mirrored(a);
-                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some())
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some(), a.pose_family.is_some())
             };
             let Some((id, head_id)) = sel else { continue };
     if std::env::var("HWH_SEL_TRACE").is_ok() && char_id == 10 {
@@ -1309,7 +1309,18 @@ impl<'a> Player<'a> {
             // point; the head overlay below already follows the same
             // law (passes 2*head.anchor). Frozen goldendiff (v1-procedure):
             // 36.74 (anchor-cancel) → 35.06 MAE; v2 re-baseline 12.90.
-            let (bx, by) = (ax + 2 * spr.anchor_x as i32, ay + 2 * spr.anchor_y as i32);
+            // Slot-TL law (face-asm, the position compensation): the
+            // mood/activity override cels draw at the IDLE slot's bitmap
+            // TL — the engine's SetSprite keeps the thing xy, and the
+            // golden keeps the head planted across the cel swaps (the
+            // measured idle anchor (177,62): 20102's law-B TL (286,84)).
+            // Without it the override cel shifts by its own anchor delta
+            // (~40px left for 20302).
+            let (bx, by) = if slot_override && body == 20 {
+                (ax + 177 + spr.anchor_x as i32, ay + 62 + spr.anchor_y as i32)
+            } else {
+                (ax + 2 * spr.anchor_x as i32, ay + 2 * spr.anchor_y as i32)
+            };
             self.layers.actor.buffer.blit_masked(&spr, (bx, by), dw.max(1), dh.max(1), SCENE_CLIP);
             // Head overlay (verdict d, Stella only): follows the same
             // per-sprite placement law as the base — net top-left =
