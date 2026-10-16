@@ -449,6 +449,32 @@ pub trait Seg1000ExeHost {
     fn get_winflags(&mut self) -> u16 {
         0
     }
+    /// `FUN_1000_1f52` — the `%`-family scanf core (Ghidra-unemitted; asm
+    /// 0x1f52-0x2469, 0x518 bytes — BIG, honest seam, port deferred). The
+    /// format interpreter every scan wrapper drives (337d below, the
+    /// decomp :3810 band). Shape (near callee frame, from the 337d pushes
+    /// + the body's own reads): (get = near cs:0x3344 pushed literally at
+    /// 3396, unget = near cs:0x336e at 3393, cur = far ptr to the
+    /// caller's `{off, seg}` cursor variable — 3344/336e advance it in
+    /// place, fmt = far, va = far ptr to the first stack vararg). Behavior
+    /// (asm): `sub sp,0x2a` frame; walks fmt with `lodsb` (asm 0x1f89)
+    /// dispatching on `%` (0x1f8f) through the DGROUP class table
+    /// `ds:0x4670` (`cmp byte [di+0x4670],1` at 0x1fad); every literal
+    /// char must match the next `get` byte (result < 0 → bail 0x1fd3);
+    /// conversions fetch through the va helper at 0x1f66 (`les di,
+    /// [bp+0x10]`, +2 near/+4 far per arg) and read digits via the landed
+    /// FUN_1000_3b69 (call 0x20b9; the int reader takes the same
+    /// ScanIo getc/ungetc/data shape) — `%hd` = 16-bit signed store into
+    /// the far out, `%d`/`%ld` wider; whitespace runs match greedily.
+    /// Helpers called near: 0x1f66 (×7 va fetches), 0x3b69 (number read),
+    /// 0x3e2a/0x3e2e/0x3e32 (×4 char-class/peek), 0x1166 (0x23e3). No NE
+    /// imports inside 0x1f52..0x2469 (row-1 relocs: only 0x324d/0x3253 —
+    /// outside, internal 1000:3530). Returns the conversion count (ax),
+    /// the value FUN_1108_0000 flows to its caller. Port = the full
+    /// 0x518-body walk; deferred per the wave-33 slice law.
+    fn scan_engine_1000_1f52(&mut self, _cur: Far, _fmt: Far, _outs: &[Far]) -> u16 {
+        0
+    }
     /// KERNEL GETMODULEHANDLE(name: ds:0x412c "KERNEL") → ax (16a2 asm
     /// 0x16b1).
     fn get_module_handle(&mut self, name: Far) -> u16 {
@@ -3351,6 +3377,30 @@ pub fn FUN_1000_336e(env: &mut dyn Seg1000ExeHost, cur: &mut Far) {
     env.far_set_word(*cur, 0, v);
 }
 
+/// `FUN_1000_337d` @1000:337d — the scanf-family far wrapper (Ghidra-
+/// unemitted; asm 337d-33a3, 0x27 bytes; the AudioPort "%hd,%hd,%hd"
+/// consumer): smart far prologue (`45 55 8b ec`), then eight words of
+/// pushes and one near call — `push ss; lea ax,[bp+0xe]; push ax` (the
+/// va head = &first out far), `push [bp+0xc]; push [bp+0xa]` (fmt far),
+/// `push ss; lea ax,[bp+6]; push ax` (the cursor variable = the buf far
+/// slot itself — 3344/336e advance it in place), `push 0x336e; push
+/// 0x3344` (unget/get literals, asm 0x3393/0x3396), `call 0x1f52` (the
+/// [`Seg1000ExeHost::scan_engine_1000_1f52`] seam), `add sp,0x10`; ax
+/// flows straight to the caller (FUN_1108_0000@0x008d, 1120:0x151f —
+/// that site pushes only three fars: the asm frame is arity-transparent,
+/// the engine stops at the fmt's conversion count). Outs ([a, b, c]) are
+/// the caller's stack varargs in conversion order.
+pub fn FUN_1000_337d(
+    env: &mut dyn Seg1000ExeHost,
+    buf: Far,
+    fmt: Far,
+    a: Far,
+    b: Far,
+    c: Far,
+) -> u16 {
+    env.scan_engine_1000_1f52(buf, fmt, &[a, b, c])
+}
+
 /// `FUN_1000_33cc` @1000:33cc — the CRLF-aware write (hh16_raw.c:3812-3897
 /// / unlock_raw.c:3809-3894; asm 33cc-3579). handle ≥ ds:0x45aa →
 /// [`FUN_1000_1e9a(6)`]; len ≤ 1 → 0 (the `param_4+1 < 2` law); flags bit3
@@ -4648,6 +4698,7 @@ mod tests {
         log: Vec<String>,
         feed: Vec<i32>,
         feed_pos: usize,
+        scan_1f52_rv: u16,
         write_len: u16,
         winflags: u16,
         pages: Vec<Far>,
@@ -4672,6 +4723,7 @@ mod tests {
                 handles: BTreeMap::new(),
                 date: (1996, 7, 4),
                 time: (12, 34, 56),
+                scan_1f52_rv: 0,
             }
         }
     }
@@ -4715,6 +4767,17 @@ mod tests {
             } else {
                 self.far.insert(key(at, disp), v);
             }
+        }
+        fn scan_engine_1000_1f52(&mut self, cur: Far, fmt: Far, outs: &[Far]) -> u16 {
+            self.log.push(format!(
+                "1f52 cur={:04x}:{:04x} fmt={:04x}:{:04x} outs={}",
+                cur.seg,
+                cur.off,
+                fmt.seg,
+                fmt.off,
+                outs.iter().map(|o| format!("{:04x}:{:04x}", o.seg, o.off)).collect::<Vec<_>>().join(",")
+            ));
+            self.scan_1f52_rv
         }
         fn win_inittask(&mut self) -> u32 {
             self.log.push("inittask".into());
@@ -5732,6 +5795,57 @@ mod tests {
         let at_2c = f.get(Far { off: 0x902c, seg: 0x7000 }, 8);
         assert!(at_2c.iter().all(|&b| b == 0xff)); // +0x2c untouched
         assert_eq!(FUN_1000_0dd8(&mut f, Far::NULL), 0); // mode 0 → 0
+    }
+
+    /// FUN_1000_3344/336e cursor laws (asm 3344-337d), then the 337d
+    /// wrapper's exact engine call. Hand-computed: "42" planted at
+    /// 0x3000:0x1000 — 3344 returns '4' (0x34), advances; '2', advances;
+    /// NUL → 0xffff, still advances (the inc is unconditional, asm
+    /// 0x3353). 336e's asm `les bx,[bp+4]; dec word es:[bx]` decrements
+    /// the word AT the pointer — the landed model takes the var cell as
+    /// `cur` and decrements through memory: cell 3 → 2.
+    #[test]
+    fn scan_337d_wrapper_engine_shape() {
+        let mut f = Fixture::default();
+        let s = Far { off: 0x1000, seg: 0x3000 };
+        f.put(s, b"42");
+        let mut cur = s;
+        assert_eq!(FUN_1000_3344(&mut f, &mut cur), 0x34);
+        assert_eq!(cur.off, 0x1001);
+        assert_eq!(FUN_1000_3344(&mut f, &mut cur), 0x32);
+        assert_eq!(cur.off, 0x1002);
+        assert_eq!(FUN_1000_3344(&mut f, &mut cur), 0xffff); // NUL → −1
+        assert_eq!(cur.off, 0x1003);
+        // The ungetc band: word at the cursor-var cell 3 → 2.
+        let cell = Far { off: 0x2000, seg: 0x3000 };
+        f.put(cell, &[0x03, 0x00]);
+        let mut var = cell;
+        FUN_1000_336e(&mut f, &mut var);
+        assert_eq!(f.get(cell, 2), vec![0x02, 0x00]);
+
+        // The wrapper (asm 337d-33a3): one engine call, ax returned as-is.
+        // Pushes 0x3383-0x3398: va head = &out_a, fmt far, cursor var =
+        // &buf, 0x336e, 0x3344 — the seam receives (cur = buf, fmt,
+        // [a, b, c]) in that order; `add sp,0x10`.
+        let fmt = Far { off: 0x3324, seg: DGROUP_SEG }; // "%hd,%hd,%hd"
+        let (a, b, c) = (
+            Far { off: 0xfef6, seg: 0xfffe },
+            Far { off: 0xfef2, seg: 0xfffe },
+            Far { off: 0xfeee, seg: 0xfffe },
+        );
+        f.scan_1f52_rv = 3;
+        assert_eq!(FUN_1000_337d(&mut f, s, fmt, a, b, c), 3);
+        assert_eq!(
+            f.log,
+            vec![format!(
+                "1f52 cur=3000:1000 fmt=1150:3324 outs=fffe:fef6,fffe:fef2,fffe:feee"
+            )]
+        );
+        // The engine's return flows to the caller verbatim (0 → 0).
+        f.log.clear();
+        f.scan_1f52_rv = 0;
+        assert_eq!(FUN_1000_337d(&mut f, s, fmt, a, b, c), 0);
+        assert_eq!(f.log.len(), 1);
     }
 }
 

@@ -4983,6 +4983,30 @@ mod tests {
         assert_eq!(st.env.log.last(), Some(&"sendmsg 51 0x407 0 0".to_string())); // asm 087e
     }
 
+    /// Direct coverage for the list-entry get/delete deps of the 1108
+    /// audio band (0x246e/0x2c4f → 07e9, 0x29ea case 0x1a → 082f).
+    /// Hand-computed pushes: 07e9 = SENDMESSAGE(rec[0x119], 0x408, idx-1,
+    /// s dword) (asm 080f), 0xffffffff → 0 else 1 (asm 081a-0824); 082f =
+    /// SENDMESSAGE(rec[0x119], 0x40e, idx-1, 0) (asm 0853).
+    #[test]
+    fn fun_10c0_07e9_082f_entry_get_delete() {
+        let mut st = seg10();
+        st.mem.w16(far(1, 0) + 0x119, 0x51);
+        // 07e9 success: far(5, 0x1234) = 0x00051234 = 332340 → 1
+        st.env.sendmsg_ret = far(0, 0);
+        assert_eq!(st.FUN_10c0_07e9(far(1, 0), 3, far(5, 0x1234)), 1);
+        assert_eq!(st.env.log[0], "sendmsg 81 0x408 2 332340");
+        // 07e9 the -1 return → 0 (asm 081a-0824)
+        st.env.log.clear();
+        st.env.sendmsg_ret = far(0xffff, 0xffff);
+        assert_eq!(st.FUN_10c0_07e9(far(1, 0), 1, far(5, 0)), 0);
+        assert_eq!(st.env.log[0], "sendmsg 81 0x408 0 327680");
+        // 082f delete: wparam = idx-1 = 6, lparam 0 (asm 0853)
+        st.env.log.clear();
+        st.FUN_10c0_082f(far(1, 0), 7);
+        assert_eq!(st.env.log, vec!["sendmsg 81 0x40e 6 0".to_string()]);
+    }
+
     #[test]
     fn fun_10c0_0929_and_prefs_forwarders() {
         let mut st = seg10();
