@@ -1808,6 +1808,38 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("visibility {char_id} {state}"));
     }
     fn action(&mut self, char_id: i32, count: i32) {
+        // The act op = the ACTN activity program (face-asm §6): the
+        // payload indexes the roster's ACTN list (roster*100 + count —
+        // e.g. "action 10 2" = ACTN 2002 "cry"). The runner plays the
+        // authored cel stream: one op per tick, Wait holds, the last
+        // SetCel HELD (the seg-1178 law; actn_run.rs).
+        // The ACTN id keys on the BODY (the roster), not the char slot:
+        // "action 10 2" = char 10 = body 20 -> ACTN 2002 "cry".
+        let body = self
+            .actors
+            .iter()
+            .find(|a| a.char_id == char_id)
+            .map(|a| a.body as i16)
+            .unwrap_or(char_id as i16);
+        let actn_id = body * 100 + count as i16;
+        if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
+            if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
+                if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+                    let nops = rec.ops.len();
+                    let name = rec.name.clone();
+                    a.action = Some(crate::actn_run::ActionRun {
+                        ops: rec.ops,
+                        pc: 0,
+                        wait: 0,
+                    });
+                    a.action_cel = None;
+                    self.log(&format!(
+                        "action {char_id} {count} -> ACTN {actn_id} \"{name}\" ({nops} ops)"
+                    ));
+                    return;
+                }
+            }
+        }
         self.log(&format!("action {char_id} {count}"));
     }
     fn sound_play(&mut self, resource_id: i32) {
