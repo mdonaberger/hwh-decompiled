@@ -434,6 +434,11 @@ pub fn select_actor_art(
     // field — the golden's listening Stella = family 7 = 20702, the cel
     // match at t1400/1250: the best of all 20 family cels). It persists
     // until an op changes it.
+    // The mood op = the HEAD swap, not the base swap (face-asm: the
+    // mood cel 20302 = the head-and-shoulders close-up — drawn as the
+    // base it DOUBLED the head over the idle, per the user's 9:08 PM
+    // screenshot). The body base = the normal family/frame law; the
+    // mood cel = the HEAD overlay slot.
     let family = if let Some(f) = a.pose_family {
         f
     } else if let Some(f) = a.talk_family {
@@ -490,11 +495,24 @@ pub fn select_actor_art(
     // the frozen 2/52 base law byte-for-byte.
     let base_frame: u32 = a.op_frame.unwrap_or(2);
     let frame: u32 = if mirrored { base_frame + 50 } else { base_frame };
-    let base = Player::sprite_id(lib, a.body, family, frame)
-        .or_else(|| Player::sprite_id(lib, a.body, 1, frame)) // family missing: listening art, same mirror
-        .or_else(|| Player::sprite_id(lib, a.body, family, base_frame)) // mirror frame missing: unmirrored
-        .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?; // plain idle
-    let overlay = if a.body == 20 {
+    // The mood pose_family = the HEAD swap: the base stays the normal
+    // family/frame law (the body cel), the mood cel = the HEAD overlay
+    // (the head-and-shoulders close-up 20302 — drawn as the base it
+    // doubled the head, the user's 9:08 PM screenshot).
+    let mood_head = a.pose_family.and_then(|f| Player::sprite_id(lib, a.body, f, 2));
+    let base = if mood_head.is_some() {
+        Player::sprite_id(lib, a.body, 1, frame)
+            .or_else(|| Player::sprite_id(lib, a.body, 1, base_frame))
+            .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?
+    } else {
+        Player::sprite_id(lib, a.body, family, frame)
+            .or_else(|| Player::sprite_id(lib, a.body, 1, frame))
+            .or_else(|| Player::sprite_id(lib, a.body, family, base_frame))
+            .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?
+    };
+    let overlay = if mood_head.is_some() {
+        mood_head
+    } else if a.body == 20 {
         Player::sprite_id(lib, a.body, family, frame + 2)
     } else {
         None
@@ -1412,7 +1430,7 @@ impl<'a> Player<'a> {
             // piece = field*10 + {1008,2008,3008}, member-name
             // resolution via api 307 = 1100:0xb11) is the documented
             // follow-up; 20166 is the golden's rest state.
-            if body == 20 && !acting {
+            if body == 20 && !acting && !slot_override {
                 let base_tl = (ax + spr.anchor_x as i32, ay + spr.anchor_y as i32);
                 let bw = spr.width.max(1) as i32;
                 const EYE: (i32, i32) = (24, 30);   // the decade spot, 21x8 nominal
