@@ -1985,6 +1985,23 @@ pub fn hh16_1241(st: &mut Hh16State, env: &mut dyn Hh16Env) -> u16 {
 pub fn hh16_13ae() {}
 pub fn hh16_13c3() {}
 
+/// `FUN_10a0_1483` (raw ASM `1483-1499`; Ghidra-unemitted — the next raw
+/// entries after the emitted 13c3 are the stub run 13d8/13ed/1402/1417/
+/// 143b/145f/1483) — **the editor vtable +0x54c entry** (byte-verified:
+/// the `mov word ptr es:[bx+0x54c], 0xffff` store at 1078:0x18ce carries
+/// the NE reloc → 10a0:1483; neighbor +0x548 → 10a0:13d8). No-arg stub:
+/// the Borland prologue, `xor ax,ax` + `lcall 1000:41cb` (reloc operand
+/// 0x1490; probe 0 — omitted per the module trace-prologue law), then
+/// `xor ax,ax` → **returns 0** (asm 0x1494-0x1496). MAIN16 pushes the
+/// three-word demo packet at it (far `s_In_the_full_version_of_Hollywood_
+/// _11c0_10fc + 0x3c`, word 0x896, far `s_Click_on_the_Theater_button_and
+/// _t_11c0_11b7 + 9`; main16_raw.c:12809, consumers also :14569/:14594/
+/// :18268) and reads nothing back — the demo build answers the nag hook
+/// with a flat 0.
+pub fn hh16_1483() -> u16 {
+    0
+}
+
 /// `FUN_10a0_14ec` (hh16_raw.c:23544-23587) — build the facade:
 /// integrity init; `obj = FUN_1000_415e(0x13)`; when non-zero
 /// `FUN_1048_0000(obj)`; store at 0x6c64; install the name via slot +4
@@ -2663,6 +2680,14 @@ mod tests {
         env.log.clear();
         assert_eq!(hh16_1241(&mut st, &mut env), 0x1234); // cached
         assert!(env.log.is_empty());
+    }
+
+    /// asm 1483-1499: prologue + probe-0 stack check (omitted) +
+    /// `xor ax,ax` — the vtable +0x54c entry answers 0 and reads nothing
+    /// (the MAIN16 demo packet at main16_raw.c:12809 is ignored).
+    #[test]
+    fn vtable_54c_stub_returns_zero() {
+        assert_eq!(hh16_1483(), 0);
     }
 
     #[test]

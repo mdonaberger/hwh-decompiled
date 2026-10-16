@@ -40,6 +40,7 @@ pub mod seg10a0;
 pub mod seg10d0;
 pub mod seg10e0;
 pub mod seg10f8;
+pub mod seg1118;
 pub mod seg1070;
 pub mod seg1048;
 pub mod seg1170_1028;

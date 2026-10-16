@@ -286,6 +286,7 @@ pub trait Seg1080Host {
     /// 0x17fe-0x1805.
     fn touch_probe_02a4(&mut self) -> bool;
     /// 1118:01fd(a, b, 1, d, e) -> ax. asm 0x0c60-0x0c76 (`add sp,0xa`).
+    /// Body ported: [`crate::seg1118::FUN_1118_01fd`] (vtable +0x504).
     fn rope_resolve_01fd(&mut self, a: u16, b: u16, c: u16, d: u16, e: u16) -> u16;
     /// 1018:004a(name, buf, 0x4000) -> ax. asm 0x0ae5-0x0af9 (buf is the
     /// ss:bp-0x8c OpenFile-style cell; word compared against -1).

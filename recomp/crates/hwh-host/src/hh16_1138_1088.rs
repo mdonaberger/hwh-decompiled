@@ -101,6 +101,11 @@
 //!   Data, classified not ported: the 060c dispatch keys/targets at
 //!   0x691-0x69c ({dword 0x326c, dword 0x326d, word 0x065d, word 0x066b})
 //!   and the scoped-exception blob 0x13da-0x13ff.
+//! * **seg 1078: 3 bodies** (the scene-dim family, owned here because 1adc
+//!   writes the seg-1088 mode cells): 1adc, 1b20, 1b4a — unemitted, ported
+//!   from asm. 1b20/1b4a are the seg-1078 UI-record vtable entries
+//!   +0x290/+0x294 (BASE fixups at seg-1078 operands 0xe3f/0xe50, t2
+//!   0x1b20/0x1b4a); MAIN16 dispatches them ×8/×5 through DAT_11c0_4f0c.
 //!
 //! # Modeling laws
 //!
@@ -3404,6 +3409,82 @@ const S_1475: u16 = dgroup_hh16::s1088::S_1475;
 const S_1480: u16 = dgroup_hh16::s1088::S_1480;
 const S_148B: u16 = dgroup_hh16::s1088::S_148B;
 
+// ---------------------------------------------------------------------------
+// 1078 — the scene-dim family (vtable entries +0x290/+0x294; unemitted)
+// ---------------------------------------------------------------------------
+//
+// The seg-1078 UI-record vtable filler (smart-far fn opening before 0x36d,
+// store pairs 0x0d00..0x0f0d `les bx,[bp+6] / mov word es:[bx+N], imm`)
+// arms 4-byte entries as {seg word @even, off word @odd}: entry +0x28c =
+// 1088:0726 (fixups 0xe2e/0xe27), +0x290 = 1078:1b20 (BASE fixup operand
+// 0xe3f, t2=0x1b20 / OFF16 operand 0xe38), +0x294 = 1078:1b4a (BASE 0xe50,
+// t2=0x1b4a / OFF16 0xe49), +0x298 = 1078:1b68, +0x29c = 1078:1b83.
+// MAIN16.DLL dispatches the pair through its DAT_11c0_4f0c vtable base —
+// `+0x290` (ON) ×8 (main16_raw.c:15626/15677/15750/15787/15852/15890/
+// 16064/22991), `+0x294` (OFF) ×5 (15445/15533/15607/15658/22973). Both
+// wrappers are zero-local funnels into [`fun_1078_1adc`], which owns the
+// seg-1088 mode cells.
+
+/// DGROUP stand-in for the seg-1078 ss locals (the `mov ax, ss / mov ds,
+/// ax` prologue shares the runtime DGROUP with [`DS1088`]).
+const DS1078: u16 = DS1088;
+
+/// Host seam for the seg-1078 scene-dim family. Every cross-segment call
+/// with its exact pushed-arg shape (asm cite per method); the lazy
+/// `lcall 0:0xffff` imports resolve here.
+pub trait Seg1078Host {
+    fn mem_ref(&self) -> &Mem;
+    /// `push mode; lcall 1080:0f71` (asm 0x1af4-0x1afd; only al is defined,
+    /// the callee re-reads `byte [bp+6]` at 0x0f96) — hide every live
+    /// overlay group for the new mode (`crate::hh16_1080::fun_1080_0f71`).
+    fn hide_0f71(&mut self, mode: u8);
+    /// `push ss; push &[bp-6]; lcall 1110:1784` (asm 0x1b00-0x1b0a) — the
+    /// client-mouse point grab (`crate::hh16_1110::client_mouse_1784`):
+    /// fills *out with the packed cursor point, [out] = hi word / [out+2]
+    /// = lo word (the split stores, asm 0x17a4-0x17b4 there).
+    fn mouse_1784(&mut self, out: FarPtr);
+    /// `push dword [bp-6]; lcall 1058:00aa` (asm 0x1b0d-0x1b16) — the
+    /// WndProc point forward (the 1110 WndProc cite, asm 0x101f-0x1028).
+    fn fwd_00aa(&mut self, pt: u32);
+    /// `push 0; push 6; lcall 1110:1607` (asm 0x1b3a-0x1b43) — the
+    /// post-idle nudge, a=6 b=0 (the 10b0 shape, @0x030c there).
+    fn idle_1607(&mut self, a: u16, b: u16);
+}
+
+/// `fun_1078_1adc` (Ghidra-unemitted; asm 0x1adc-0x1b1f) — the scene-mode
+/// setter behind both wrappers. Frame reserve 4 (`mov ax,4; lcall
+/// 1000:41cb`, asm 0x1ae6-0x1ae9 — skipped per the standing stack-check
+/// policy; the dword local lands at ss:[bp-6], modeled at
+/// `DS1078:0xfffa`). Then: `MODE_BYTE = mode` (asm 0x1aee-0x1af3, `mov
+/// byte [0x62e9], al`), `push mode; lcall 1080:0f71` (0x1af4-0x1afd),
+/// `push ss; push &[bp-6]; lcall 1110:1784` (0x1b00-0x1b0a), and the
+/// filled dword straight to `lcall 1058:00aa` (0x1b0d-0x1b16).
+pub fn fun_1078_1adc(host: &mut dyn Seg1078Host, st: &mut Seg1088State, mode: u8) {
+    st.mode_byte = mode;
+    host.hide_0f71(mode);
+    let pt = FarPtr::new(DS1078, 0xfffa); // ss:[bp-6]
+    host.mouse_1784(pt);
+    host.fwd_00aa(host.mem_ref().r32(pt));
+}
+
+/// `fun_1078_1b20` (Ghidra-unemitted; asm 0x1b20-0x1b49) — scene-dim ON,
+/// vtable entry +0x290 (8 MAIN16 dispatch sites). Zero frame reserve
+/// (`xor ax,ax; lcall 1000:41cb`, asm 0x1b2a-0x1b2c — skipped); the
+/// pushed-cs near call `set_scene_mode(1)` (0x1b31-0x1b37), then `push 0;
+/// push 6; lcall 1110:1607` (0x1b3a-0x1b43).
+pub fn fun_1078_1b20(host: &mut dyn Seg1078Host, st: &mut Seg1088State) {
+    fun_1078_1adc(host, st, 1);
+    host.idle_1607(6, 0);
+}
+
+/// `fun_1078_1b4a` (Ghidra-unemitted; asm 0x1b4a-0x1b67) — scene-dim OFF,
+/// vtable entry +0x294 (5 MAIN16 dispatch sites). Zero frame reserve
+/// (asm 0x1b54-0x1b56 — skipped); the pushed-cs near call
+/// `set_scene_mode(0)` only (0x1b5b-0x1b61); no 1110:1607 tail.
+pub fn fun_1078_1b4a(host: &mut dyn Seg1078Host, st: &mut Seg1088State) {
+    fun_1078_1adc(host, st, 0);
+}
+
 // ===========================================================================
 // Tests — hand-computed fixtures over the recording mock hosts
 // ===========================================================================
@@ -4205,6 +4286,79 @@ mod tests {
         fun_1088_045d(&mut h, &mut st, 1, 2);
         let hits: Vec<_> = h.log.iter().filter(|l| l.starts_with("1090:0000(")).collect();
         assert_eq!(hits, ["1090:0000(0x40)", "1090:0000(0x48)", "1090:0000(0x50)"]);
+    }
+
+    // -- 1078 scene-dim family ------------------------------------------------
+
+    #[derive(Default)]
+    struct H1078 {
+        mem: Mem,
+        log: Vec<String>,
+    }
+
+    impl Seg1078Host for H1078 {
+        fn mem_ref(&self) -> &Mem {
+            &self.mem
+        }
+        fn hide_0f71(&mut self, mode: u8) {
+            self.log.push(format!("0f71({mode:#x})"));
+        }
+        fn mouse_1784(&mut self, out: FarPtr) {
+            self.log.push("1784".into());
+            // client_mouse_1784's split-store law (asm 0x17a4-0x17b4):
+            // [out+2] = pt lo word, [out] = pt hi word; pt = (0x0228, 0x0170)
+            self.mem.w16(FarPtr::new(out.seg, out.off.wrapping_add(2)), 0x0228);
+            self.mem.w16(out, 0x0170);
+        }
+        fn fwd_00aa(&mut self, pt: u32) {
+            self.log.push(format!("00aa({pt:#x})"));
+        }
+        fn idle_1607(&mut self, a: u16, b: u16) {
+            self.log.push(format!("1607({a},{b})"));
+        }
+    }
+
+    #[test]
+    fn scene_dim_on_1b20_sets_mode_and_runs_the_full_arm() {
+        let mut h = H1078::default();
+        let mut st = Seg1088State::default();
+        fun_1078_1b20(&mut h, &mut st);
+        // helper(1): MODE_BYTE = 1 (asm 0x1aee-0x1af3); hide_0f71(1)
+        // (0x1af4-0x1afd); mouse_1784 fills ss:[bp-6] = {0x0170, 0x0228}
+        // (split store), so the dword push reads 70 01 28 02 = 0x02280170
+        // (0x1b0d-0x1b16); then push 0/push 6 -> 1110:1607(6, 0)
+        // (0x1b3a-0x1b43).
+        assert_eq!(st.mode_byte, 1);
+        assert_eq!(h.log, vec!["0f71(0x1)", "1784", "00aa(0x2280170)", "1607(6,0)"]);
+        // the [bp-6] dword local really flows through Mem (DS1078:0xfffa)
+        assert_eq!(h.mem.r32(FarPtr::new(DS1078, 0xfffa)), 0x0228_0170);
+    }
+
+    #[test]
+    fn scene_dim_off_1b4a_clears_mode_without_the_idle_nudge() {
+        let mut h = H1078::default();
+        let mut st = Seg1088State::default();
+        st.mode_byte = 1; // prove the clear, not the default
+        fun_1078_1b4a(&mut h, &mut st);
+        // helper(0) only (asm 0x1b5b-0x1b61): same hide/mouse/00aa tail,
+        // NO 1110:1607 — the body ends at the retf (0x1b64-0x1b67).
+        assert_eq!(st.mode_byte, 0);
+        assert_eq!(h.log, vec!["0f71(0x0)", "1784", "00aa(0x2280170)"]);
+    }
+
+    #[test]
+    fn scene_mode_1adc_passes_the_byte_arg_through() {
+        let mut h = H1078::default();
+        let mut st = Seg1088State::default();
+        // [bp+6] is a byte store both ways (asm 0x1aee mov al,[bp+6] and
+        // 0x1af4 re-load): 0x5a proves byte passthrough into both the
+        // 0x62e9 cell and the 1080:0f71 push word.
+        fun_1078_1adc(&mut h, &mut st, 0x5a);
+        assert_eq!(st.mode_byte, 0x5a);
+        assert_eq!(h.log[0], "0f71(0x5a)");
+        assert_eq!(h.log[1], "1784");
+        assert_eq!(h.log[2], "00aa(0x2280170)");
+        assert_eq!(h.log.len(), 3, "direct helper call never reaches 1607");
     }
 }
 

@@ -42,12 +42,15 @@
 //! | FUN_1020_0000 | :6384 | :6159 | 0000-01af | SKIP — landed seam `Seg10f0Api::script_0000` (hh16_10f0.rs:502) |
 //! | FUN_1020_01b0 | :6411 | :6186 | 01b0-020d | SKIP — 01b0-family (player.rs:62-74 documents the record law; anim.rs damage-mark port) |
 //! | FUN_1020_020e | :6434 | :6209 | 020e-03d9 | SKIP — 01b0-family |
-//! | FUN_1020_03da | :6456 | :6231 | 03da-0778 | SKIP — 01b0-family |
+//! | FUN_1020_03da | :6456 | :6231 | 03da-0778 | SKIP — 01b0-family (true extent 03da-0612; the decomp extent swallowed the two unemitted bodies below — see the wave-42 note) |
+//! | FUN_1020_0613 | (unemitted) | (unemitted) | 0613-0629 | SKIP — unemitted tiny body (`mov al,1` after the stkchk probe, asm 0624-0625; no modeled state) |
+//! | FUN_1020_062a | (unemitted) | (unemitted) | 062a-0778 | **PORTED** (`FUN_1020_062a`, wave-42 NewAnimation ctor) |
 //! | FUN_1020_0779 | :6485 | :6260 | 0779-07bb | SKIP — anim.rs:88 (damage-mark VM half) |
 //! | FUN_1020_07bc | :6509 | :6284 | 07bc-083b | SKIP — anim.rs:386 (op1 SETCEL) |
 //! | FUN_1020_083c | :6528 | :6303 | 083c-08ad | SKIP — anim.rs:477 |
 //! | FUN_1020_08ae | :6557 | :6332 | 08ae-08e3 | SKIP — anim.rs:391 (op2) |
 //! | FUN_1020_08e4 | :6574 | :6349 | 08e4-0c14 | SKIP — anim.rs:428 (op6) |
+//! | FUN_1020_0a11 | (unemitted) | (unemitted) | 0a11-0a31 | **PORTED** (`FUN_1020_0a11`, wave-42 SetThingTime) |
 //! | FUN_1020_0c15 | :6592 | :6367 | 0c15-0c85 | SKIP — 01b0-family (seam `paint_0c15`, hh16_10f0.rs:508) |
 //! | FUN_1020_0c86 | :6621 | :6396 | 0c86-0ca2 | SKIP — 01b0-family |
 //! | FUN_1020_0ca3 | :6636 | :6411 | 0ca3-0eb6 | SKIP — 01b0-family |
@@ -116,6 +119,43 @@
 //!   [`unlock_getter_1f14`] etc. below. The fallback arms are dead code
 //!   (no conditional encodes them); the null case uses the fault-guard
 //!   law returning the dead arm's zeros.
+//!
+//! ## Ghidra-unemitted → PORTED (wave-42, asm-only law: NewAnimation + SetThingTime)
+//!
+//! Both bodies are Ghidra-unemitted in BOTH binaries (hh16_raw.c/unlock_raw.c
+//! seg 1020 jumps 03da → 0779 across the gap; prologue scan `8c d0 90 45 55`).
+//! Every `lcall 0,0xffff` resolved through the entry-7 reloc records
+//! (`src = operand`): 0620/0638/0786 → 1000:41cb (stkchk), 0640 → 10a8:060b
+//! (alloc, landed [`crate::hh16_10a8::FUN_10a8_060b`]), 0655 → 1120:029c
+//! (heap error word, landed `get_error_029c`), 0663 → 1050:19ba (the
+//! two-string reporter, landed seam `fn_1050_19ba`), 0690 → 10f0:2a0f
+//! (GetSpritePtr(id,1,1), landed [`crate::hh16_10f0::sprite_load_2a0f`]),
+//! 06b2 → 10a8:03dd (streamable alloc, landed
+//! [`crate::hh16_10a8::FUN_10a8_03dd`]). The segment-boundary law this
+//! corrects: 03da's TRUE extent is 03da-0612, an unemitted 0613-0629
+//! stub follows (`mov al,1` between the probe and the epilogue), and the
+//! NewAnimation ctor owns 062a-0778 — the decomp's "03da-0778" extent had
+//! swallowed all three.
+//!
+//! * **`FUN_1020_062a`** (asm 062a-0778) — **NewAnimation**: allocate the
+//!   0x44-byte animation record, init it, link it into the ds:[0x5648]
+//!   ring before the head, return it (dx:ax). Alloc failure reports
+//!   `(heap_error_029c(), "NewAnimation.1"@ds:0x1109, "No room for
+//!   animation record"@ds:0x10ec)` (strings byte-read at DGROUP file
+//!   0x71509/0x714ec) and returns 0:0. This is engine api slot **+0x4**
+//!   (`recomp/target/seg1088/api_table.json`), the slot the MAIN16 popup
+//!   wrapper calls "the popup show" (popup.rs / face-asm FINDINGS wave-41):
+//!   the callee view there is `(1, param_4, param_5)` = `(id, pos_1a,
+//!   pos_18)`. UNLOCK twin: same offsets, instruction-identical, strings
+//!   ride −0x712 (0x9f7/0x9da).
+//! * **`FUN_1020_0a11`** (asm 0a11-0a31) — **SetThingTime**:
+//!   `thing+0x40 = (long)[bp+0xa]` (the end-time dword of the WALK
+//!   stepper thing layout). Engine api slot **+0x60**. UNLOCK twin
+//!   0a11-0a31 byte-identical.
+//! * DGROUP cells added: byte **0xfee** ↔ UNLOCK 0x8dc (−0x712, ctor's
+//!   dirty stamp) and word **0x6348** ↔ UNLOCK 0x5a30 (−0x918, the
+//!   timescale the ctor sign-extends into rec+0x36) — the second pair
+//!   CORRECTS the old "no HH16 twin" claim on [`DgroupState::un_cell_5a30`].
 //!
 //! # Census — seg 1018 (19 emitted FUN_1018_* bodies in each decomp)
 //!
@@ -316,9 +356,21 @@ pub struct DgroupState {
     /// 0xffc↔0x8ea, 0x1004↔0x8f2 (asm 2b85/2bf5), 0x10e4↔0x9d2
     /// (asm 3e17).
     pub fx_bank_0ffc: Vec<u16>,
-    /// word 0x5a30 — UNLOCK-only cell (getters 2005/201d read/write it;
-    /// no HH16 twin exists — the whole 1f14..2037 band is UNLOCK-only).
+    /// word 0x5a30 — UNLOCK twin of HH16 word 0x6348 (−0x918 band, asm
+    /// UNLOCK 0744 `movsx eax,[0x5a30]` ↔ HH16 ctor `movsx
+    /// eax,[0x6348]`): the animation timescale the NewAnimation ctor
+    /// sign-extends into thing+0x36 (see [`FUN_1020_062a`]). The
+    /// UNLOCK-side getters 2005/201d also read/write it; the earlier
+    /// "no HH16 twin exists" reading named only those getters and is
+    /// corrected by the wave-42 ctor port.
     pub un_cell_5a30: u16,
+    /// byte 0xfee ↔ 0x8dc (−0x712 band) — the ctor's dirty stamp
+    /// (`mov byte [0xfee],1`, asm 0726; UNLOCK 0726 `mov byte
+    /// [0x8dc],1`).
+    pub dirty_fee: u8,
+    /// word 0x6348 ↔ 0x5a30 (−0x918 band) — the animation timescale;
+    /// [`FUN_1020_062a`] sign-extends it into thing+0x36.
+    pub timescale_6348: i16,
 }
 
 impl DgroupState {
@@ -352,6 +404,8 @@ impl Default for DgroupState {
             pan_cell_564e: 0,
             fx_bank_0ffc: Vec::new(),
             un_cell_5a30: 0,
+            dirty_fee: 0,
+            timescale_6348: 0,
         }
     }
 }
@@ -548,6 +602,28 @@ pub trait Seg1020Host {
     /// — VM-band pan helper (anim.rs band 1412-1f0f; 2855 asm
     /// 2885-289d, `add sp,0xa`).
     fn vm_helper_1d8d(&mut self, cell_564c: u16, cell_564e: u32, idle: u32, flag: u16);
+
+    // ---- wave-42 NewAnimation ctor seams (landed callees, event-only) ----
+    /// `FUN_10a8_060b(size dword) -> dx:ax` — the record alloc
+    /// (`FUN_1120_0606` + `FUN_1038_022a`; landed
+    /// [`crate::hh16_10a8::FUN_10a8_060b`]; ctor asm 063c-0643, `push
+    /// 0x44` dword, `add sp,4`). Raw dword return, 0:0 = exhausted.
+    fn newanim_alloc_060b(&mut self, size: u32) -> u32;
+    /// `FUN_10f0_2a0f(id word) -> dx:ax` — GetSpritePtr(id, 1, 1)
+    /// (landed [`crate::hh16_10f0::sprite_load_2a0f`]; ctor asm
+    /// 068c-0694, `push [bp+6]`, `add sp,2`).
+    fn sprite_load_2a0f(&mut self, id: u16) -> u32;
+    /// `FUN_10a8_03dd(size dword) -> dx:ax` — streamable block open
+    /// (landed [`crate::hh16_10a8::FUN_10a8_03dd`]; ctor asm 06ae-06b6,
+    /// `push 0` dword).
+    fn stream_open_03dd(&mut self, size: u32) -> u32;
+    /// `FUN_1120_029c() -> ax` — the far-heap error word ds:[0x3be6]
+    /// (landed `crate::hh16_1120` `get_error_029c`; ctor asm 0654).
+    fn heap_error_029c(&mut self) -> u16;
+    /// `FUN_1050_19ba(w word, msg far, who far)` — the two-string
+    /// report (landed seam `fn_1050_19ba` in hh16_10a8/10b0/1098; ctor
+    /// asm 0659-0668, `add sp,0xa`).
+    fn report_19ba(&mut self, w: u16, msg: Far, who: Far);
 }
 
 // =====================================================================
@@ -639,6 +715,116 @@ pub fn FUN_1020_13c3(h: &mut dyn Seg1020Host, st: &DgroupState, a: u32, b: u32) 
 /// (`6a00 push 0; push cs; call 0x1412; add sp,2`).
 pub fn FUN_1020_13f3(h: &mut dyn Seg1020Host) {
     h.vm_drain_1412(0);
+}
+
+// =====================================================================
+// wave-42 — Ghidra-unemitted, asm-only (api slots +0x4 / +0x60)
+// =====================================================================
+
+/// `FUN_1020_062a` (unemitted; asm 1020:062a-0778, UNLOCK twin
+/// instruction-identical at the same offsets) — **NewAnimation**, the
+/// engine api **+0x4** target (`recomp/target/seg1088/api_table.json`):
+/// allocate the 0x44-byte animation record, initialize it, link it into
+/// the ds:[0x5648] ring BEFORE the head, return it (dx:ax). This is the
+/// slot the MAIN16 popup wrapper (popup.rs, callee view
+/// `(1, param_4, param_5)`) treats as "the popup show".
+///
+/// Args (callee view): `id` = [bp+6] (word → GetSpritePtr), `pos_1a` =
+/// [bp+8], `pos_18` = [bp+0xa] — named by their store targets, the asm
+/// cross-store (`+0x1a ← [bp+8]`, `+0x18 ← [bp+0xa]`, asm 0678-0689).
+///
+/// Body 1:1 (locals [bp-6]/[bp-4] = the record far; stkchk probe `mov
+/// ax,4` skipped event-only):
+/// * 063c-0651: `newanim_alloc_060b(0x44)` → rec; `cmp dword
+///   [bp-6],0` — 0:0 falls to the failure arm.
+/// * 0654-0669: `heap_error_029c()` → ax, then
+///   `report_19ba(ax, ds:0x1109 "NewAnimation.1", ds:0x10ec "No room
+///   for animation record")`, `jmp 076c` → return the still-zero
+///   [bp-4]:[bp-6] = 0:0. Nothing else runs (no ring touch, no 0xfee).
+/// * 066d-06c3 (success): zero rec+0, store the two position words,
+///   `sprite_load_2a0f(id)` dx:ax → rec+0x14/0x16, stamp `'ANIM'`
+///   (0x4d494e41, bytes 41 4e 49 4d) at rec+8, `stream_open_03dd(0)`
+///   dx:ax → rec+0x20/0x22.
+/// * 06c4-071e: ring insert at ds:[0x5648] — empty ring → rec self-ring
+///   (rec+4 = rec+0 = rec, head = rec); else rec+0 = head, rec+4 =
+///   head+4 (the old last), (head+4)->0 = rec, head+4 = rec.
+/// * 071e-076b: byte rec+0x2e = 1; byte ds:[0xfee] = 1 ([`DgroupState::
+///   dirty_fee`]); byte rec+0x2f = 0; byte rec+0x31 = 1; word rec+0x32
+///   = 0; dword rec+0x36 = sign-extended word ds:[0x6348]
+///   ([`DgroupState::timescale_6348`]); word rec+0x34 = 0xffff; word
+///   rec+0x3e = 0; byte rec+0x30 = 0.
+/// * 076c-0778: return dx:ax = rec.
+pub fn FUN_1020_062a(
+    h: &mut dyn Seg1020Host,
+    st: &mut DgroupState,
+    id: u16,
+    pos_1a: u16,
+    pos_18: u16,
+) -> Far {
+    let rec = far32(h.newanim_alloc_060b(0x44)); // 063c-064b
+    if rec == Far::NULL {
+        // 0654-066a: report + fall through to the zero return
+        let err = h.heap_error_029c();
+        h.report_19ba(err, dg(0x1109), dg(0x10ec));
+        return Far::NULL; // 066a jmp 076c with [bp-6]/[bp-4] still zero
+    }
+    // 066d-0677: dword rec+0 = 0 (ring insert overwrites it below)
+    h.mem_write(rec, &0u32.to_le_bytes());
+    // 0678-068b: word rec+0x1a = [bp+8]; word rec+0x18 = [bp+0xa]
+    h.mem_write(far_add(rec, 0x1a), &pos_1a.to_le_bytes());
+    h.mem_write(far_add(rec, 0x18), &pos_18.to_le_bytes());
+    // 068c-06a1: sprite header dword → rec+0x14 (ax) / +0x16 (dx)
+    let hdr = h.sprite_load_2a0f(id);
+    h.mem_write(far_add(rec, 0x14), &hdr.to_le_bytes());
+    // 06a2-06ad: dword rec+8 = 'ANIM'
+    h.mem_write(far_add(rec, 8), &0x4d494e41u32.to_le_bytes());
+    // 06ae-06c3: streamable handle dword → rec+0x20 (ax) / +0x22 (dx)
+    let sh = h.stream_open_03dd(0);
+    h.mem_write(far_add(rec, 0x20), &sh.to_le_bytes());
+    // 06c4-071e: the ring insert (inverse of FUN_1020_21e9's unlink)
+    let head = st.ring_head_cell;
+    if head == Far::NULL {
+        // 06cc-06e3: rec+4 = rec; rec+0 = rec; ds:[0x5648] = rec
+        h.mem_write(far_add(rec, 4), &pack(rec).to_le_bytes());
+        h.mem_write(rec, &pack(rec).to_le_bytes());
+        st.ring_head_cell = rec;
+    } else {
+        // 06e5-06ee: rec+0 = head
+        h.mem_write(rec, &pack(head).to_le_bytes());
+        // 06f0-0700: rec+4 = head+4 (the old last)
+        let head_prev = read_u32(h, far_add(head, 4));
+        h.mem_write(far_add(rec, 4), &head_prev.to_le_bytes());
+        // 0701-0710: (head+4)->0 = rec  (es:bx = head+4 deref)
+        h.mem_write(far32(head_prev), &pack(rec).to_le_bytes());
+        // 0711-071d: head+4 = rec
+        h.mem_write(far_add(head, 4), &pack(rec).to_le_bytes());
+    }
+    // 071e-0725 / 0726-072a / 072b-0732 / 0733-073a / 073b-0743
+    h.mem_write(far_add(rec, 0x2e), &[1]);
+    st.dirty_fee = 1;
+    h.mem_write(far_add(rec, 0x2f), &[0]);
+    h.mem_write(far_add(rec, 0x31), &[1]);
+    h.mem_write(far_add(rec, 0x32), &0u16.to_le_bytes());
+    // 0744-0751: dword rec+0x36 = (long)(int16)ds:[0x6348]
+    h.mem_write(far_add(rec, 0x36), &(st.timescale_6348 as i32).to_le_bytes());
+    // 0752-076b: word rec+0x34 = 0xffff; word rec+0x3e = 0; byte rec+0x30 = 0
+    h.mem_write(far_add(rec, 0x34), &0xffffu16.to_le_bytes());
+    h.mem_write(far_add(rec, 0x3e), &0u16.to_le_bytes());
+    h.mem_write(far_add(rec, 0x30), &[0]);
+    rec // 076c-0778: mov dx,[bp-4]; mov ax,[bp-6]; retf
+}
+
+/// `FUN_1020_0a11` (unemitted; asm 1020:0a11-0a31, UNLOCK twin
+/// byte-identical) — **SetThingTime**, the engine api **+0x60** target:
+/// `thing+0x40 = t` (the end-time dword of the WALK-stepper thing
+/// layout). Callee view: thing far at [bp+6]/[bp+8], the long at
+/// [bp+0xa]. The stkchk probe (`xor ax,ax`) is the event-only precedent;
+/// no locals (`lea sp,[bp-2]`).
+pub fn FUN_1020_0a11(h: &mut dyn Seg1020Host, thing: Far, t: u32) {
+    if thing == Far::NULL {
+        return; // fault-guard: the binary would fault on the es:[bx+0x40] deref
+    }
+    h.mem_write(far_add(thing, 0x40), &t.to_le_bytes()); // 0a22-0a2d
 }
 
 /// `FUN_1020_1f10` (hh16_raw.c:7600-7675; asm 1020:1f10-201d) /
@@ -1900,6 +2086,15 @@ mod tests {
         track_point: Option<u32>,
         /// scripted rand_mod_112c results (popped front; default 0)
         rands: Vec<u16>,
+        /// scripted newanim_alloc_060b results (popped front; default 0
+        /// = exhausted, the ctor's failure arm)
+        allocs: Vec<u32>,
+        /// scripted sprite_load_2a0f results (popped front; default 0)
+        sprites: Vec<u32>,
+        /// scripted stream_open_03dd results (popped front; default 0)
+        streams: Vec<u32>,
+        /// scripted heap_error_029c results (popped front; default 0x2a)
+        heap_errs: Vec<u16>,
     }
 
     impl Fake {
@@ -1921,6 +2116,10 @@ mod tests {
                 pan_al: 0,
                 track_point: None,
                 rands: Vec::new(),
+                allocs: Vec::new(),
+                sprites: Vec::new(),
+                streams: Vec::new(),
+                heap_errs: Vec::new(),
             }
         }
         fn put(&mut self, at: Far, bytes: &[u8]) {
@@ -2142,6 +2341,29 @@ mod tests {
         fn vm_helper_1d8d(&mut self, cell_564c: u16, cell_564e: u32, idle: u32, flag: u16) {
             self.log
                 .push(format!("vm1d8d {cell_564c} {cell_564e:#x} {idle:#x} {flag}"));
+        }
+        fn newanim_alloc_060b(&mut self, size: u32) -> u32 {
+            let r = self.allocs.pop().unwrap_or(0);
+            self.log.push(format!("alloc060b {size:#x} -> {r:#x}"));
+            r
+        }
+        fn sprite_load_2a0f(&mut self, id: u16) -> u32 {
+            let r = self.sprites.pop().unwrap_or(0);
+            self.log.push(format!("sprite2a0f {id} -> {r:#x}"));
+            r
+        }
+        fn stream_open_03dd(&mut self, size: u32) -> u32 {
+            let r = self.streams.pop().unwrap_or(0);
+            self.log.push(format!("stream03dd {size:#x} -> {r:#x}"));
+            r
+        }
+        fn heap_error_029c(&mut self) -> u16 {
+            let r = self.heap_errs.pop().unwrap_or(0x2a);
+            self.log.push(format!("heaperr029c -> {r:#x}"));
+            r
+        }
+        fn report_19ba(&mut self, w: u16, msg: Far, who: Far) {
+            self.log.push(format!("report19ba {w:#x} {msg:?} {who:?}"));
         }
     }
 
@@ -3201,5 +3423,173 @@ mod tests {
         assert_eq!(0x564cu32.wrapping_sub(0x4d34), 0x918);
         assert_eq!(0x564eu32.wrapping_sub(0x4d36), 0x918);
         assert_eq!(0xfe2u32.wrapping_sub(0x8d0), 0x712);
+    }
+
+    // -- wave-42: FUN_1020_0a11 SetThingTime + FUN_1020_062a NewAnimation --
+
+    #[test]
+    fn set_thing_time_0a11_stores_dword_at_0x40() {
+        let mut h = Fake::new();
+        let thing = Far { seg: 0x4000, off: 0x300 };
+        // sentinels either side of the store prove the 4-byte law
+        h.put(far_add(thing, 0x3e), &[0xaa, 0xaa]);
+        h.put(far_add(thing, 0x44), &[0xbb, 0xbb]);
+        FUN_1020_0a11(&mut h, thing, 0x1122_3344);
+        // asm 0a25-0a2d: mov eax,[bp+0xa]; mov es:[bx+0x40],eax
+        assert_eq!(h.rd_u32(far_add(thing, 0x40)), 0x1122_3344);
+        assert_eq!(h.rd(far_add(thing, 0x3e), 2), vec![0xaa, 0xaa]);
+        assert_eq!(h.rd(far_add(thing, 0x44), 2), vec![0xbb, 0xbb]);
+        // the stkchk probe is event-only; the body touches nothing else
+        assert!(h.log.is_empty());
+    }
+
+    #[test]
+    fn set_thing_time_0a11_wraps_and_guards_null() {
+        let mut h = Fake::new();
+        let thing = Far { seg: 0x4000, off: 0x300 };
+        FUN_1020_0a11(&mut h, thing, 0xffff_ffff);
+        assert_eq!(h.rd_u32(far_add(thing, 0x40)), 0xffff_ffff);
+        // the fault-guard law (201e/2271 precedent): null → no deref
+        let mut h2 = Fake::new();
+        FUN_1020_0a11(&mut h2, Far::NULL, 7);
+        assert!(h2.log.is_empty());
+    }
+
+    #[test]
+    fn newanimation_062a_ctor_initializes_every_field() {
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        st.timescale_6348 = -3; // the sign-extension input (asm 0744)
+        let rec = Far { seg: 0x6000, off: 0x1000 };
+        h.allocs.push(pack(rec));
+        h.sprites.push(0x2222_1111); // GetSpritePtr dx:ax
+        h.streams.push(0x4444_3333); // stream open dx:ax
+
+        let got = FUN_1020_062a(&mut h, &mut st, 7, 0x0055, 0x0044);
+        assert_eq!(got, rec);
+
+        // empty ring → self-ring (asm 06cc-06e3), head cell latched
+        assert_eq!(st.ring_head_cell, rec);
+        assert_eq!(h.rd_u32(rec), pack(rec)); // +0x00 next = self
+        assert_eq!(h.rd_u32(far_add(rec, 4)), pack(rec)); // +0x04 prev = self
+        // 'ANIM' stamp (asm 06a2-06ad: dword 0x4d494e41)
+        assert_eq!(h.rd(far_add(rec, 8), 4), vec![0x41, 0x4e, 0x49, 0x4d]);
+        // sprite header dword (asm 0697-06a1: +0x14 = ax, +0x16 = dx)
+        assert_eq!(h.rd_u32(far_add(rec, 0x14)), 0x2222_1111);
+        // position words, the asm cross-store (0678-0689):
+        // +0x1a ← [bp+8], +0x18 ← [bp+0xa]
+        assert_eq!(h.rd(far_add(rec, 0x18), 2), vec![0x44, 0x00]);
+        assert_eq!(h.rd(far_add(rec, 0x1a), 2), vec![0x55, 0x00]);
+        // streamable handle dword (asm 06b9-06c3)
+        assert_eq!(h.rd_u32(far_add(rec, 0x20)), 0x4444_3333);
+        // flag bytes/words (asm 071e-076b)
+        assert_eq!(h.rd(far_add(rec, 0x2e), 1), vec![1]);
+        assert_eq!(h.rd(far_add(rec, 0x2f), 1), vec![0]);
+        assert_eq!(h.rd(far_add(rec, 0x30), 1), vec![0]);
+        assert_eq!(h.rd(far_add(rec, 0x31), 1), vec![1]);
+        assert_eq!(h.rd(far_add(rec, 0x32), 2), vec![0, 0]);
+        assert_eq!(h.rd(far_add(rec, 0x34), 2), vec![0xff, 0xff]);
+        // timescale dword = sign-extended word ds:[0x6348] (asm 0744-0751)
+        assert_eq!(h.rd_u32(far_add(rec, 0x36)), 0xffff_fffd);
+        assert_eq!(h.rd(far_add(rec, 0x3e), 2), vec![0, 0]);
+        // the dirty stamp (asm 0726)
+        assert_eq!(st.dirty_fee, 1);
+        // call order: alloc → sprite → stream, exactly the three seams
+        assert_eq!(
+            h.log,
+            vec![
+                format!("alloc060b 0x44 -> {:#x}", pack(rec)),
+                "sprite2a0f 7 -> 0x22221111".to_string(),
+                "stream03dd 0x0 -> 0x44443333".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn newanimation_062a_inserts_before_ring_head() {
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        let a = Far { seg: 0x5000, off: 0x10 };
+        let b = Far { seg: 0x5000, off: 0x20 };
+        let rec = Far { seg: 0x5000, off: 0x30 };
+        // pre-seed the 2-node ring: A(head) ⇄ B
+        h.node(a, b, b, false);
+        h.node(b, a, a, false);
+        st.ring_head_cell = a;
+        h.allocs.push(pack(rec));
+
+        let got = FUN_1020_062a(&mut h, &mut st, 1, 0, 0);
+        assert_eq!(got, rec);
+        // the head cell is ONLY stored on the empty arm (asm 06df); a
+        // non-empty insert links the newcomer BEFORE the head and the
+        // head stays at A: rec.next = A (06e5-06ee), rec.prev = A.prev
+        // = B (06f0-0700)
+        assert_eq!(st.ring_head_cell, a);
+        assert_eq!(h.rd_u32(rec), pack(a));
+        assert_eq!(h.rd_u32(far_add(rec, 4)), pack(b));
+        // B.next = rec (asm 0701-0710: (head+4)->0 = rec)
+        assert_eq!(h.rd_u32(b), pack(rec));
+        // A.prev = rec (asm 0711-071d)
+        assert_eq!(h.rd_u32(far_add(a, 4)), pack(rec));
+        // walk it: rec → A → B → rec
+        assert_eq!(far32(h.rd_u32(far32(h.rd_u32(rec)))), b);
+    }
+
+    #[test]
+    fn newanimation_062a_alloc_fail_reports_and_returns_null() {
+        let mut h = Fake::new(); // allocs empty → 0:0 = exhausted
+        let mut st = DgroupState::default();
+        h.heap_errs.push(0x1234);
+
+        let got = FUN_1020_062a(&mut h, &mut st, 9, 1, 2);
+        assert_eq!(got, Far::NULL);
+        // failure arm only (asm 0654-0669): heap error + the two-string
+        // report ("NewAnimation.1"@ds:0x1109, "No room for animation
+        // record"@ds:0x10ec); then jmp 076c with the locals still zero.
+        assert_eq!(
+            h.log,
+            vec![
+                "alloc060b 0x44 -> 0x0".to_string(),
+                "heaperr029c -> 0x1234".to_string(),
+                format!(
+                    "report19ba 0x1234 {:?} {:?}",
+                    dg(0x1109),
+                    dg(0x10ec)
+                ),
+            ]
+        );
+        // no ring touch, no dirty stamp on the failure arm
+        assert_eq!(st.ring_head_cell, Far::NULL);
+        assert_eq!(st.dirty_fee, 0);
+    }
+
+    #[test]
+    fn newanimation_ctor_then_206c_dispose_roundtrip() {
+        let mut h = Fake::new();
+        let mut st = DgroupState::default();
+        let rec = Far { seg: 0x6000, off: 0x1000 };
+        h.allocs.push(pack(rec));
+        let got = FUN_1020_062a(&mut h, &mut st, 3, 0x11, 0x22);
+        assert_eq!(got, rec);
+        // ctor stamped 'ANIM'; the dispose family stamps 'anim' over it
+        assert_eq!(h.rd(far_add(rec, 8), 4), vec![0x41, 0x4e, 0x49, 0x4d]);
+        FUN_1020_206c(&mut h, &mut st, rec);
+        // self-ring head empties (206c's first==head law)…
+        assert_eq!(st.ring_head_cell, Far::NULL);
+        // …and 201e disposes the ctor's +0x20 handle and restamps 'anim'
+        assert_eq!(h.rd_u32(far_add(rec, 0x20)), 0);
+        assert_eq!(h.rd(far_add(rec, 8), 4), vec![0x61, 0x6e, 0x69, 0x6d]);
+        assert_eq!(h.log.last(), Some(&format!("release {:?}", rec)));
+    }
+
+    #[test]
+    fn wave42_dgroup_twin_offsets() {
+        // the ctor's two cells ride the two UNLOCK DGROUP bands
+        // (asm HH16 0726/0744 ↔ UNLOCK 0726/0744)
+        assert_eq!(0xfeeu32.wrapping_sub(0x8dc), 0x712);
+        assert_eq!(0x6348u32.wrapping_sub(0x5a30), 0x918);
+        // the fail-path strings ride −0x712 (0x1109/0x10ec ↔ 0x9f7/0x9da)
+        assert_eq!(0x1109u32.wrapping_sub(0x9f7), 0x712);
+        assert_eq!(0x10ecu32.wrapping_sub(0x9da), 0x712);
     }
 }
