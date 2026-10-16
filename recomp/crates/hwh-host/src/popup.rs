@@ -14,7 +14,12 @@
 //!     (`FUN_10d0_1ae2`'s menu flow). Corroboration only: that flow
 //!     fetches through slots +0x230/+0x23c and THERE the 0x1000 word is
 //!     a real pushed arg (decomp :17863); the two wrappers below never
-//!     push it.
+//!     push it. RESOLVED 2026-10-16: the menu flow is ported as
+//!     [`crate::seg1058::popup_commit_1ae2`] over the registry half of
+//!     the [`PopupApi`] trait below (+0x230/+0x234/+0x23c/+0x244/+0x250
+//!     + the report/fetch callees); the raw asm there pushes NO 0x1000 —
+//!     the decomp's `0x1000` word is Ghidra's rendering of the patched
+//!     `push 0xffff` pair (relocs 1b3b/1b3e), not a pushed arg.
 //!
 //! DECODE-vs-DECOMP corrections (the raw asm is the base of truth; the
 //! decomp text for this segment is the garbled kind — phantom
@@ -206,6 +211,88 @@ pub trait PopupApi {
     /// `dec dword ss:[0x10]` (asm 1d16; decomp :11779) — runs BEFORE
     /// the dispose body's null check.
     fn counter_dec(&mut self);
+
+    // ------------------------------------------------------------------
+    // The game-popup registry (FINDINGS POPUP TEMPLATE LAW): the api
+    // slots +0x230..+0x250 the MENU flow (FUN_10d0_1ae2,
+    // [`crate::seg1058::popup_commit_1ae2`]) fetches through. Callee
+    // views; the caller cleans each packet exactly (`add sp,N`).
+    // ------------------------------------------------------------------
+
+    /// API slot +0x230 — the game-popup CREATE. Asm 1b31-1b54 pushes
+    /// the 22-byte packet, in PUSH order: dword style 4 (`66 6a 04`),
+    /// rec seg, rec off, template off 0x1338 (PTR32 reloc 1b3b →
+    /// 10d0:0x1338), template seg (BASE reloc 1b3e → the 10d0
+    /// selector — the seg1070 `FILL_TEMPLATE` word-pair law; note
+    /// this pair sits seg-low/off-high, the one reversed pair in the
+    /// packet), DGROUP seg, help off 0x1fb4, word 0, items seg, items
+    /// off — callee view `(items, zero, help, template, rec, style)`,
+    /// 22-byte cleanup (`add sp,0x16`); returns dx:ax = the popup id
+    /// (stored off=ax seg=dx, asm 1b5c-1b63).
+    fn popup_create_230(
+        &mut self,
+        items: Far,
+        zero: u16,
+        help: Far,
+        template: Far,
+        rec: Far,
+        style: u32,
+    ) -> Far;
+
+    /// API slot +0x234 — the game-popup DISPOSE (FINDINGS +0x234; the
+    /// cached-id drop). Asm 1b1a-1b2e pushes id.seg, id.off — callee
+    /// view ONE far arg; 4-byte cleanup.
+    fn popup_dispose_234(&mut self, popup: Far);
+
+    /// API slot +0x23c — the game-popup HIDE (FINDINGS +0x23c; the
+    /// FUN_10d0_1a68 mode-1 twin). Asm 1b96-1baa pushes id.seg, id.off
+    /// — callee view ONE far arg; 4-byte cleanup.
+    fn popup_hide_23c(&mut self, popup: Far);
+
+    /// API slot +0x244 — ADD ITEM (FINDINGS: the {pose id, word} pair).
+    /// Asm 1bde-1bf5 pushes entry+0xa, entry+8, id.seg, id.off —
+    /// callee view `(popup, pose_id, word)` where the pose_id/word
+    /// words are the entry's +8/+0xa READS (asm 1bde/1be2); 8-byte
+    /// cleanup.
+    fn popup_add_item_244(&mut self, popup: Far, pose_id: u16, word: u16);
+
+    /// API slot +0x250 — the count commit (FINDINGS +0x250). Asm
+    /// 1c12-1c27 pushes rec+0x21 + 1 (`inc ax`, 16-bit wrap), id.seg,
+    /// id.off — callee view `(popup, count)`; 6-byte cleanup.
+    fn popup_count_commit_250(&mut self, popup: Far, count: u16);
+
+    /// `lcall 10e0:0x1963` (reloc 1b77) — the report path, reached
+    /// when the +0x230 create returns 0:0 (asm 1b72-1b7b: `push ds;
+    /// push 0x1fb5; lcall; add sp,4`). Same shape as seg1070's fatal
+    /// reporter (`push ds; push 0x855; lcall 10e0:1a6d`).
+    fn popup_report_1963(&mut self, msg: Far);
+
+    /// `lcall 10b8:0x0ec1` (reloc 1bce) — the pose-entry fetch (the
+    /// law's "the reloc lcall"). Asm 1bbf-1bd1 pushes the index dword
+    /// then list.seg, list.off — callee view `(list, index) -> dx:ax`;
+    /// 8-byte cleanup. `list` = the address of the record's +0x05 head
+    /// ({far data, dword count} — the shape 18b2's `FUN_1020_095b(rec+5,…)`
+    /// insert and 1968's `FUN_1020_0aa1(rec+5,…)` drain share, the
+    /// PROGRESS pose-list row). The returned entry's +8/+0xa words are
+    /// read unconditionally (asm 1bde/1be2) and carried in
+    /// [`PoseEntry`].
+    fn pose_entry_0ec1(&mut self, list: Far, index: u32) -> PoseEntry;
+}
+
+/// One pose-list entry as the FUN_10d0_1ae2 loop consumes it: the
+/// fetched far (the dx:ax of [`PopupApi::pose_entry_0ec1`]) plus the
+/// +8/+0xa word pair the body reads unconditionally (asm 1bde/1be2)
+/// and pushes to the +0x244 slot (the {pose id, word} pair — the
+/// PROGRESS pose-list row's per-entry shape).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoseEntry {
+    /// The entry's own far address (the fetch's dx:ax).
+    pub base: Far,
+    /// entry+0x08 — the pose id word.
+    pub pose_id: u16,
+    /// entry+0x0a — the word (the handler's {pose id, word} second
+    /// half).
+    pub word: u16,
 }
 
 /// `FUN_1058_1c58` — the popup SHOW wrapper (asm 1058:0x1c58-0x1d00;
@@ -270,6 +357,7 @@ pub fn popup_dispose_1d01(api: &mut dyn PopupApi, rec: &mut PopupRecord, mode: u
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
 
     /// The exact external effect of each ported call, recorded verbatim.
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -284,6 +372,14 @@ mod tests {
         Free3f8a { this: Far },
         CounterInc,
         CounterDec,
+        /// The 22-byte +0x230 packet verbatim, push order.
+        Create230 { words: [u16; 11] },
+        Dispose234 { popup: Far },
+        Hide23c { popup: Far },
+        AddItem244 { popup: Far, pose_id: u16, word: u16 },
+        Commit250 { popup: Far, count: u16 },
+        Report1963 { msg: Far },
+        Entry0ec1 { list: Far, index: u32 },
     }
 
     #[derive(Default)]
@@ -293,6 +389,10 @@ mod tests {
         alloc: Option<Far>,
         /// popup_show_4 answer (the dx:ax).
         show: Far,
+        /// popup_create_230 answer (the dx:ax; NULL = the report path).
+        create: Far,
+        /// pose_entry_0ec1 answers, front-popped per fetch.
+        entries: VecDeque<PoseEntry>,
     }
 
     impl PopupApi for Rec {
@@ -324,6 +424,56 @@ mod tests {
         }
         fn counter_dec(&mut self) {
             self.calls.push(Call::CounterDec);
+        }
+        fn popup_create_230(
+            &mut self,
+            items: Far,
+            zero: u16,
+            help: Far,
+            template: Far,
+            rec: Far,
+            style: u32,
+        ) -> Far {
+            // The verbatim 22-byte packet, push order (the template
+            // pair sits seg-low/off-high — the asm 1b3a/1b3d patches).
+            let words = [
+                style as u16,
+                (style >> 16) as u16,
+                rec.seg,
+                rec.off,
+                template.off,
+                template.seg,
+                help.seg,
+                help.off,
+                zero,
+                items.seg,
+                items.off,
+            ];
+            self.calls.push(Call::Create230 { words });
+            self.create
+        }
+        fn popup_dispose_234(&mut self, popup: Far) {
+            self.calls.push(Call::Dispose234 { popup });
+        }
+        fn popup_hide_23c(&mut self, popup: Far) {
+            self.calls.push(Call::Hide23c { popup });
+        }
+        fn popup_add_item_244(&mut self, popup: Far, pose_id: u16, word: u16) {
+            self.calls.push(Call::AddItem244 { popup, pose_id, word });
+        }
+        fn popup_count_commit_250(&mut self, popup: Far, count: u16) {
+            self.calls.push(Call::Commit250 { popup, count });
+        }
+        fn popup_report_1963(&mut self, msg: Far) {
+            self.calls.push(Call::Report1963 { msg });
+        }
+        fn pose_entry_0ec1(&mut self, list: Far, index: u32) -> PoseEntry {
+            self.calls.push(Call::Entry0ec1 { list, index });
+            self.entries.pop_front().unwrap_or(PoseEntry {
+                base: Far::NULL,
+                pose_id: 0,
+                word: 0,
+            })
         }
     }
 

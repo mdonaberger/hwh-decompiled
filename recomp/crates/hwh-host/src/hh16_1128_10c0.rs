@@ -76,6 +76,40 @@
 //! `0x7560→0x6c48`/`0x7562→0x6c4a` (probe target: 0f44/0f4a/0f50/0f54),
 //! `0x7564…0x7570→0x6c4c…0x6c58` (unemitted tail scratch).
 //!
+//! **Engine-api table, popup block (+0x230..+0x25c)** — the slot grid the
+//! MAIN16 editor drives through `DAT_11c0_4f0c` (MAIN16 DGROUP; MAIN16
+//! 1008:1e14 `mov eax, es:[bx]` → `mov dword [0x4f0c], eax` copies the
+//! engine-published object). Consumer census (capstone `26 ff 9f <disp16>`
+//! over MAIN16 seg 10d0 — every site verified against the callee frame):
+//! +0x230 @10d0:1b54 (`add sp,0x16` — the 22-byte packet; dx:ax →
+//! rec+0x15/0x17) = [`crate::hh16_1080::fun_1080_0de4`] CREATE;
+//! +0x234 @10d0:175e/1b29 = `FUN_1080_0eaf` DISPOSE; +0x238 @10d0:1aa3 =
+//! [`Seg10c0::FUN_10c0_0657`] show; +0x23c @10d0:1acc/1ba5 =
+//! [`Seg10c0::FUN_10c0_068d`] hide; +0x240 = [`Seg10c0::FUN_10c0_0724`]
+//! list-length query; +0x244 @10d0:1bf5 (`add sp,8`; (item.far,
+//! popup.far)) = [`Seg10c0::FUN_10c0_074e`] ADD ITEM; +0x248 = 0779;
+//! +0x24c = 07e9; +0x250 @10d0:1c27/1c8a (`add sp,6`; pushes (idx+1,
+//! rec+0x17, rec+0x15) at 1c7a-1c82) = [`Seg10c0::FUN_10c0_082f`] — the
+//! COUNT COMMIT: 1c36 bounds-checks `idx < dword [rec+9]`, stores the
+//! selection at rec+0x21, then 082f deletes the committed placeholder
+//! entry (`LB_DELETESTRING(rec[0x119], idx+1-1, 0)`; callee frame
+//! [bp+6]=rec.off/[bp+8]=rec.seg/[bp+0xa]=idx, plain `retf` 085b so the
+//! caller cleans 6); +0x254 @10d0:1deb = [`Seg10c0::FUN_10c0_085c`]
+//! selection query. Corroboration: the HH16 seg-1078 engine-api ctor
+//! fills the same targets in slot order (Borland fixup pairs
+//! OFF16@N + BASE@N+7 per 17-byte fill block, HH16 1078:0ca0..0d40:
+//! 0de4, 0eaf, 0657, 068d, 0724, 074e, 0779, 07e9, 082f, 085c, then
+//! 10a0:060d, 10a0:062c, 1088:06c4, 1088:06f6, 10a8:0afe; each target
+//! fills exactly once). The grid (which target per slot) is the anchored
+//! fact, pinned by the consumer displacements; the ctor's per-word
+//! BASE/OFF16 placement decodes opposite the consumers' (off@slot,
+//! seg@slot+2) `lcall` reading and stays unresolved [INFERENCE-free:
+//! both byte views cited, no single-table reconciliation asserted].
+//! REMAIN (outside the +0x230..+0x250 check): +0x258/+0x25c = HH16
+//! 10a0:060d/062c — the DGROUP 0x1556 byte setter/getter pair (asm
+//! prologues 060d/062c; decomp-unemitted, no port in [`crate::seg10a0`],
+//! whose 47-body census is the MAIN16 segment).
+//!
 //! **Modeling laws** (hh16_1120.rs precedent):
 //!
 //! * [`crate::hh16_1120::Far`] far pointers, selector high half. Far memory
@@ -2854,7 +2888,10 @@ impl<E: Seg10c0Env> Seg10c0<E> {
 
     /// `FUN_10c0_082f` (asm 082f-085c; ax=0) — delete entry `idx-1`:
     /// `SENDMESSAGE(rec[0x119], 0x40e, idx-1, 0)` (lcall 1028:006f,
-    /// 0853).
+    /// 0853). Engine-api table slot +0x250 — the popup count commit:
+    /// MAIN16 10d0:1c7a-1c8a pushes (idx+1, rec+0x17, rec+0x15), `add
+    /// sp,6`, and this body's plain `retf` (085b) leaves the cleanup to
+    /// the caller (module-header popup-block map).
     pub fn FUN_10c0_082f(&mut self, rec: Far, idx: u16) {
         let h = self.mem.r16(rec + 0x119); // 0843
         self.env

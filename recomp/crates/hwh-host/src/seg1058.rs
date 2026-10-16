@@ -3,7 +3,11 @@
 //! `+0x49`, title `+0x55` speed table), the roster-entry setters, the
 //! 0x0a-byte two-flag `Toggle` element (ctor + show/hide/arm/disarm),
 //! and the 0x0f-byte `Popup` handle record (ctor + dtor + cursor
-//! save/restore).
+//! save/restore). Also hosted here per the wave assignment: the
+//! seg-10d0 pose/verb popup commit `FUN_10d0_1ae2`
+//! ([`popup_commit_1ae2`]) over the `crate::popup::PopupApi` registry
+//! slots — this module is popup.rs's home module family (the 1c58/1d01
+//! Popup pair lives in both lanes).
 //!
 //! Sources (all read completely before porting):
 //!   * Decomp: `decomp/main16_raw.c:10849-11861` — 35 emitted
@@ -63,6 +67,7 @@
 //! (lib.rs gains one `pub mod` line), exactly like [`crate::maint`].
 
 use crate::maint::{Far, DGROUP_SEG};
+use crate::popup::{PoseEntry, PopupApi};
 
 /// The Elem class pointer stored to +0x00/+0x02 by both ctors and the
 /// dtor (`mov word es:[bx],0x1279 / +2,0`, asm 02a1-02a7 / 058a-0590;
@@ -876,6 +881,163 @@ pub fn cursor_restore_1ea6(api: &mut dyn Seg1058Api, p: &mut Popup) {
     p.flag_e = 0;
 }
 
+// ---------------------------------------------------------------------------
+// FUN_10d0_1ae2 — the pose/verb popup commit (FINDINGS POPUP TEMPLATE
+// LAW, wave-42). Hosted here per the wave assignment: the 1058 lane is
+// popup.rs's home module family (the 1c58/1d01 Popup pair lives above).
+// Sources (both read completely before porting):
+//   * Asm: capstone 16-bit over `iso_extract/MAIN16.DLL` seg 10d0 (NE
+//     row 27, file 0x41c00, len 0x1e3b), body 10d0:0x1ae2-0x1c35
+//     (`retf` 0x1c35). Relocs (tools/ne_relocs.py, Borland 8-byte
+//     records): 1af0 → 1000:4106 (`__stkchk`, dropped per the maint
+//     header law), 1ae3/1c37 PTR32 → DGROUP:0x1fb4 (the prologue DS
+//     load — dropped with it), 1b3b PTR32 + 1b3e BASE → the 10d0
+//     selector (the `push 0xffff` ×2 pair — the seg1070
+//     `FILL_TEMPLATE` word-pair law: off patch 0x1338 + seg patch),
+//     1b77 OFF16 → 10e0:0x1963 (the report lcall), 1bce PTR32 →
+//     10b8:0x0ec1 (the item-fetch lcall).
+//   * Decomp: `decomp/main16_raw.c:17775-17930` (garbled frame — the
+//     asm is the base of truth); the record's field law from the same
+//     segment's 1a18 (stores the +0x19 far and the +0x1d/+0x1f gates
+//     from one 4-word source), 1a68 (the +0x15 id / +0x04 shown-byte
+//     show/hide law) and 1968 (the +0x05/+0x09 pose list, the +0x21
+//     counter). Callers: maint 0ded (reloc 0xe88 → 10d0:1ae2, decomp
+//     :6819) and the unemitted 1018:0x244c-0x2456 (`1ae2(actor+0x73)`;
+//     maint.rs MENU_MODE_BASE).
+//
+// The body 1:1 (the seven law steps): the gates (1af7-1b06: +0x1d != 0
+// AND +0x1f != 0, else bare return) → the cached-dispose (1b0f-1b2e:
+// +0x234 when the +0x15 dword != 0) → the create (1b31-1b63: the
+// 22-byte packet, dx:ax stored to +0x15/+0x17) → id==0 → the report
+// path (1b67-1b84: `push ds; push 0x1fb5; lcall 10e0:1963`, then
+// return; 1b85-1b8b is a SECOND, unreachable epilogue+retf — dead
+// bytes, no port effect) → the +0x04 hide gate (1b8c-1baa: byte == 0 →
+// +0x23c) → the item loop (1bad-1c0d: dword i = 0..count unsigned `ja`
+// over the +0x09 count; each fetch via 10b8:0x0ec1, each entry's
+// +8/+0xa words to +0x244) → the count commit (1c0f-1c2c: +0x250 with
+// `+0x21 + 1`, `inc ax` 16-bit wrap; NOT stored back — the packet arg
+// only). `add sp` pins every packet: 4/0x16/4/4/8/8/6.
+// ---------------------------------------------------------------------------
+
+/// Runtime selector of MAIN16 NE row 27 (cite 0x10d0 — this body's own
+/// segment) — the value the BASE reloc 1b3e patches into the second
+/// `push 0xffff` (the house cite-value law, hh16_10d0.rs `SEL_42`).
+pub const SEL_10D0: u16 = 0x10d0;
+
+/// The create packet's template far — the PTR32/BASE pair at asm
+/// 1b3a/1b3d (relocs 1b3b → 10d0:0x1338 offset + 1b3e → the 10d0
+/// selector): a record table in seg 10d0 (first words
+/// `ff ff 00 00 04 00 ee ff …`, stride-12 rows). The raw operands are
+/// the FINDINGS law's "0xffff x2" view; this is the reloc-resolved
+/// value. The +0x230 handler's data, not dereferenced here.
+pub const CREATE_TEMPLATE_1338: Far = Far {
+    off: 0x1338,
+    seg: SEL_10D0,
+};
+
+/// The create packet's help far — `push ds; push 0x1fb4` (asm
+/// 1b40-1b41): one byte before the "Can't get popup from engine in
+/// P…" text at DGROUP:0x1fb5 (decomp :11748's string base).
+pub const CREATE_HELP_1FB4: Far = Far {
+    off: 0x1fb4,
+    seg: DGROUP_SEG,
+};
+
+/// The create packet's style dword — `push o32 4` (`66 6a 04`, asm
+/// 1b31; 22-byte packet, `add sp,0x16`).
+pub const CREATE_STYLE: u32 = 4;
+
+/// The report-path message — `push ds; push 0x1fb5` (asm 1b72-1b73),
+/// the "Can't get popup from engine in P…" text (decomp :11748's
+/// base), delivered to the 10e0:0x1963 reporter.
+pub const REPORT_MSG_1FB5: Far = Far {
+    off: 0x1fb5,
+    seg: DGROUP_SEG,
+};
+
+/// The menu-mode record (actor+0x73 — `maint.rs::MENU_MODE_BASE`) as
+/// FUN_10d0_1ae2 touches it; offsets are the asm's. The field law:
+/// 1a18 stores `owner`/`gate_a`/`gate_b` from one 4-word source
+/// (+0x19/+0x1b the far, +0x1d/+0x1f the gates), 1a68 reads the
+/// +0x15 id and +0x04 shown byte, 1968 drains the +0x05/+0x09 pose
+/// list and zeroes +0x21.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommitRec {
+    /// The record's own far address (actor+0x73).
+    pub base: Far,
+    /// +0x04 — the shown byte (the 1a68 law; 0 → the +0x23c hide
+    /// fires inside the commit).
+    pub shown: u8,
+    /// +0x05/+0x07 — the pose-entry RefArray head (the fetcher gets
+    /// this field's ADDRESS; the count dword follows at +0x09).
+    pub list: Far,
+    /// +0x09 — the entry count dword (the loop's unsigned `ja` bound).
+    pub count: u32,
+    /// +0x15/+0x17 — the cached engine popup id (0:0 = none; the
+    /// create's dx:ax overwrites it).
+    pub popup: Far,
+    /// +0x19/+0x1b — the owner far (1a18; the create packet passes the
+    /// field's ADDRESS, rec.base+0x19).
+    pub owner: Far,
+    /// +0x1d — gate word 1 (must be nonzero, asm 1af7).
+    pub gate_a: u16,
+    /// +0x1f — gate word 2 (must be nonzero, asm 1b01).
+    pub gate_b: u16,
+    /// +0x21 — the selection-count word the commit pushes as `+1`
+    /// (16-bit wrap; the record copy is NOT stored back).
+    pub sel_count: u16,
+}
+
+/// `FUN_10d0_1ae2` — the pose/verb popup commit (asm
+/// 10d0:0x1ae2-0x1c35) over the game-popup registry slots of the
+/// [`PopupApi`] trait. See the block comment above for the body law.
+pub fn popup_commit_1ae2(api: &mut dyn PopupApi, rec: &mut CommitRec) {
+    // asm 1af7-1b06: the gates — proceed only when BOTH are nonzero.
+    if rec.gate_a == 0 || rec.gate_b == 0 {
+        return;
+    }
+    // asm 1b0f-1b2e: the cached-dispose (+0x234) when the id != 0:0.
+    if rec.popup != Far::NULL {
+        api.popup_dispose_234(rec.popup);
+    }
+    // asm 1b31-1b63: the create (+0x230, 22 bytes); dx:ax → +0x15/+0x17.
+    rec.popup = api.popup_create_230(
+        Far {
+            off: rec.base.off.wrapping_add(0x19),
+            seg: rec.base.seg,
+        },
+        0,
+        CREATE_HELP_1FB4,
+        CREATE_TEMPLATE_1338,
+        rec.base,
+        CREATE_STYLE,
+    );
+    // asm 1b67-1b84: id == 0 → the report path, then return (the dead
+    // second epilogue at 1b85-1b8b carries no effect).
+    if rec.popup == Far::NULL {
+        api.popup_report_1963(REPORT_MSG_1FB5);
+        return;
+    }
+    // asm 1b8c-1baa: the +0x04 hide gate — byte == 0 hides.
+    if rec.shown == 0 {
+        api.popup_hide_23c(rec.popup);
+    }
+    // asm 1bad-1c0d: the item loop — dword i in 0..count (unsigned).
+    let items = Far {
+        off: rec.base.off.wrapping_add(5),
+        seg: rec.base.seg,
+    };
+    let mut i: u32 = 0;
+    while i < rec.count {
+        let entry: PoseEntry = api.pose_entry_0ec1(items, i);
+        api.popup_add_item_244(rec.popup, entry.pose_id, entry.word);
+        i += 1;
+    }
+    // asm 1c0f-1c2c: the count commit (+0x250) — `+0x21 + 1` with the
+    // 16-bit `inc ax` wrap; the record word itself is not written.
+    api.popup_count_commit_250(rec.popup, rec.sel_count.wrapping_add(1));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1506,5 +1668,311 @@ mod tests {
         popup_dtor_1d01(&mut api, &Popup { base: Far::NULL, ..p }, 1);
         assert_eq!(api.calls[3], Call::Counter { delta: -1 });
         assert_eq!(api.calls.len(), 4);
+    }
+
+    // -------------------------------------------------------------------
+    // popup_commit_1ae2 (FUN_10d0_1ae2) — the seven law steps,
+    // hand-computed against asm 10d0:0x1ae2-0x1c35. The packet
+    // arithmetic: rec at 0x1188:0x4e20 → items field address
+    // 0x1188:0x4e25 (+5), owner field address 0x1188:0x4e39 (+0x19);
+    // the create packet's 11 pushed words (22 bytes, `add sp,0x16`) =
+    // [04 00 | 88 11 | 20 4e | 38 13 | d0 10 | c0 11 | b4 1f | 00 00 |
+    //   88 11 | 39 4e].
+    // -------------------------------------------------------------------
+    use std::collections::VecDeque;
+
+    /// Every external call the commit body can make, recorded verbatim.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    enum MenuCall {
+        Create230 { words: [u16; 11] },
+        Dispose234 { popup: Far },
+        Hide23c { popup: Far },
+        AddItem244 { popup: Far, pose_id: u16, word: u16 },
+        Commit250 { popup: Far, count: u16 },
+        Report1963 { msg: Far },
+        Entry0ec1 { list: Far, index: u32 },
+    }
+
+    #[derive(Default)]
+    struct MenuRec {
+        calls: Vec<MenuCall>,
+        /// popup_create_230's dx:ax answer (NULL = the report path).
+        create: Far,
+        /// pose_entry_0ec1 answers, front-popped per fetch.
+        entries: VecDeque<PoseEntry>,
+    }
+
+    impl PopupApi for MenuRec {
+        fn alloc_402a(&mut self, _size: u16) -> Option<Far> {
+            unreachable!("1ae2 never allocates")
+        }
+        fn popup_init_0a1c(&mut self, _this: Far, _wa: u16, _wc: u16) {
+            unreachable!("1ae2 never inits")
+        }
+        fn popup_show_4(&mut self, _arg0: u16, _param_4: u16, _param_5: u16) -> Far {
+            unreachable!("1ae2 never shows")
+        }
+        fn api_attach_60(&mut self, _popup: Far, _this: Far) {
+            unreachable!("1ae2 never attaches")
+        }
+        fn popup_dispose_8(&mut self, _popup: Far) {
+            unreachable!("1ae2 never detaches")
+        }
+        fn popup_fini_0a80(&mut self, _this: Far, _zero: u16) {
+            unreachable!("1ae2 never finis")
+        }
+        fn free_3f8a(&mut self, _this: Far) {
+            unreachable!("1ae2 never frees")
+        }
+        fn counter_inc(&mut self) {
+            unreachable!("1ae2 never counts")
+        }
+        fn counter_dec(&mut self) {
+            unreachable!("1ae2 never counts")
+        }
+        fn popup_create_230(
+            &mut self,
+            items: Far,
+            zero: u16,
+            help: Far,
+            template: Far,
+            rec: Far,
+            style: u32,
+        ) -> Far {
+            // The verbatim packet, push order; the template pair sits
+            // seg-low/off-high (the asm 1b3a/1b3d patch order).
+            let words = [
+                style as u16,
+                (style >> 16) as u16,
+                rec.seg,
+                rec.off,
+                template.off,
+                template.seg,
+                help.seg,
+                help.off,
+                zero,
+                items.seg,
+                items.off,
+            ];
+            self.calls.push(MenuCall::Create230 { words });
+            self.create
+        }
+        fn popup_dispose_234(&mut self, popup: Far) {
+            self.calls.push(MenuCall::Dispose234 { popup });
+        }
+        fn popup_hide_23c(&mut self, popup: Far) {
+            self.calls.push(MenuCall::Hide23c { popup });
+        }
+        fn popup_add_item_244(&mut self, popup: Far, pose_id: u16, word: u16) {
+            self.calls.push(MenuCall::AddItem244 { popup, pose_id, word });
+        }
+        fn popup_count_commit_250(&mut self, popup: Far, count: u16) {
+            self.calls.push(MenuCall::Commit250 { popup, count });
+        }
+        fn popup_report_1963(&mut self, msg: Far) {
+            self.calls.push(MenuCall::Report1963 { msg });
+        }
+        fn pose_entry_0ec1(&mut self, list: Far, index: u32) -> PoseEntry {
+            self.calls.push(MenuCall::Entry0ec1 { list, index });
+            self.entries.pop_front().unwrap_or(PoseEntry {
+                base: Far::NULL,
+                pose_id: 0,
+                word: 0,
+            })
+        }
+    }
+
+    /// The hand-computed fixture record (actor+0x73 at 0x1188:0x4e20).
+    fn fixture() -> CommitRec {
+        CommitRec {
+            base: Far { off: 0x4e20, seg: 0x1188 },
+            shown: 1,
+            list: Far { off: 0x5100, seg: 0x10b8 },
+            count: 2,
+            popup: Far { off: 0x1234, seg: 0x10c0 },
+            owner: Far { off: 0x6000, seg: 0x10d0 },
+            gate_a: 7,
+            gate_b: 9,
+            sel_count: 0x41,
+        }
+    }
+
+    const POPUP_RET: Far = Far { off: 0x0001, seg: 0x10c0 };
+    const ITEMS_AT: Far = Far { off: 0x4e25, seg: 0x1188 }; // rec+5
+    const OWNER_AT: Far = Far { off: 0x4e39, seg: 0x1188 }; // rec+0x19
+
+    /// Law step 1 — the gates: +0x1d == 0 OR +0x1f == 0 returns with
+    /// ZERO calls (asm 1af7 je / 1b01 jne).
+    #[test]
+    fn commit_1ae2_gates() {
+        let mut r = fixture();
+        r.gate_a = 0;
+        let mut api = MenuRec::default();
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(api.calls.is_empty());
+
+        let mut r = fixture();
+        r.gate_b = 0;
+        let mut api = MenuRec::default();
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(api.calls.is_empty());
+
+        // Both nonzero → proceeds (the create is the first call).
+        let mut r = fixture();
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(matches!(api.calls[0], MenuCall::Dispose234 { .. }));
+    }
+
+    /// Law step 2 — the cached-dispose: a nonzero cached id disposes
+    /// FIRST (asm 1b0f-1b2e, `cmp dword [+0x15],0 / je 1b31`); a 0:0 id
+    /// skips it.
+    #[test]
+    fn commit_1ae2_cached_dispose() {
+        let mut r = fixture();
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(api.calls[0], MenuCall::Dispose234 { popup: Far { off: 0x1234, seg: 0x10c0 } });
+        assert!(matches!(api.calls[1], MenuCall::Create230 { .. }));
+
+        let mut r = fixture();
+        r.popup = Far::NULL;
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(matches!(api.calls[0], MenuCall::Create230 { .. }));
+    }
+
+    /// Law step 3 — the create packet verbatim: the 22 bytes (11 words,
+    /// push order) for rec = 0x1188:0x4e20, plus the callee-view args.
+    #[test]
+    fn commit_1ae2_create_packet() {
+        let mut r = fixture();
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        let MenuCall::Create230 { words } = api.calls[1] else {
+            panic!("expected Create230, got {:?}", api.calls[1]);
+        };
+        // dword 4 | rec seg/off | template off/seg (PTR32 1b3b →
+        // 0x1338, BASE 1b3e → sel 0x10d0) | DGROUP seg | help off
+        // 0x1fb4 | word 0 | items seg/off (rec+0x19 = 0x4e39).
+        assert_eq!(
+            words,
+            [0x0004, 0x0000, 0x1188, 0x4e20, 0x1338, 0x10d0, 0x11c0, 0x1fb4, 0x0000, 0x1188, 0x4e39]
+        );
+        // The id is stored off=ax seg=dx (asm 1b5c-1b63).
+        assert_eq!(r.popup, POPUP_RET);
+    }
+
+    /// Law step 4 — the id-0 report path: a 0:0 create answer reports
+    /// DGROUP:0x1fb5 to 10e0:0x1963 and RETURNS (no hide, no loop, no
+    /// commit; asm 1b67-1b84).
+    #[test]
+    fn commit_1ae2_id0_report() {
+        let mut r = fixture();
+        let mut api = MenuRec::default(); // create answers 0:0
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(api.calls.len(), 3); // dispose, create, report
+        assert_eq!(api.calls[2], MenuCall::Report1963 { msg: REPORT_MSG_1FB5 });
+        assert_eq!(REPORT_MSG_1FB5, Far { off: 0x1fb5, seg: DGROUP_SEG });
+        assert_eq!(r.popup, Far::NULL); // the 0:0 store still lands
+    }
+
+    /// Law step 5 — the hide gate: shown byte == 0 → +0x23c hide right
+    /// after the create (asm 1b8c-1baa); != 0 skips it.
+    #[test]
+    fn commit_1ae2_hide_gate() {
+        let mut r = fixture();
+        r.shown = 0;
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(api.calls[2], MenuCall::Hide23c { popup: POPUP_RET });
+        assert!(matches!(api.calls[3], MenuCall::Entry0ec1 { .. }));
+
+        let mut r = fixture();
+        r.shown = 1;
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(!api.calls.iter().any(|c| matches!(c, MenuCall::Hide23c { .. })));
+    }
+
+    /// Law step 6 — the item loop: fetches at i = 0..count ONLY
+    /// (unsigned `ja`, asm 1c01-1c0d) through the rec+5 address, each
+    /// entry's +8/+0xa reads pushed to +0x244 with the id far.
+    #[test]
+    fn commit_1ae2_item_loop() {
+        let mut r = fixture();
+        let mut api = MenuRec {
+            create: POPUP_RET,
+            entries: VecDeque::from([
+                PoseEntry { base: Far { off: 0x0a00, seg: 0x10b8 }, pose_id: 0x11, word: 0x22 },
+                PoseEntry { base: Far { off: 0x0a10, seg: 0x10b8 }, pose_id: 0x33, word: 0x44 },
+            ]),
+            ..Default::default()
+        };
+        popup_commit_1ae2(&mut api, &mut r);
+        let fetches: Vec<&MenuCall> =
+            api.calls.iter().filter(|c| matches!(c, MenuCall::Entry0ec1 { .. })).collect();
+        assert_eq!(fetches.len(), 2);
+        assert_eq!(fetches[0], &MenuCall::Entry0ec1 { list: ITEMS_AT, index: 0 });
+        assert_eq!(fetches[1], &MenuCall::Entry0ec1 { list: ITEMS_AT, index: 1 });
+        assert_eq!(api.calls[3], MenuCall::AddItem244 { popup: POPUP_RET, pose_id: 0x11, word: 0x22 });
+        assert_eq!(api.calls[5], MenuCall::AddItem244 { popup: POPUP_RET, pose_id: 0x33, word: 0x44 });
+
+        // count == 0 → zero fetches, the commit still fires.
+        let mut r = fixture();
+        r.count = 0;
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert!(!api.calls.iter().any(|c| matches!(c, MenuCall::Entry0ec1 { .. })));
+    }
+
+    /// Law step 7 — the count commit: `+0x21 + 1` with the 16-bit
+    /// `inc ax` wrap (asm 1c12-1c17), the popup id far first.
+    #[test]
+    fn commit_1ae2_count_commit() {
+        let mut r = fixture(); // sel_count 0x41
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(api.calls.last(), Some(&MenuCall::Commit250 { popup: POPUP_RET, count: 0x42 }));
+        assert_eq!(r.sel_count, 0x41); // never stored back
+
+        let mut r = fixture();
+        r.sel_count = 0xffff;
+        let mut api = MenuRec { create: POPUP_RET, ..Default::default() };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(api.calls.last(), Some(&MenuCall::Commit250 { popup: POPUP_RET, count: 0x0000 }));
+    }
+
+    /// The full seven-step order in one recording: gates → dispose →
+    /// create → hide (shown == 0) → fetch/add ×2 → commit, and nothing
+    /// else (asm call order + `add sp` pins).
+    #[test]
+    fn commit_1ae2_full_order() {
+        let mut r = fixture();
+        r.shown = 0;
+        let mut api = MenuRec {
+            create: POPUP_RET,
+            entries: VecDeque::from([
+                PoseEntry { base: Far { off: 0x0a00, seg: 0x10b8 }, pose_id: 0x11, word: 0x22 },
+                PoseEntry { base: Far { off: 0x0a10, seg: 0x10b8 }, pose_id: 0x33, word: 0x44 },
+            ]),
+            ..Default::default()
+        };
+        popup_commit_1ae2(&mut api, &mut r);
+        assert_eq!(
+            api.calls,
+            vec![
+                MenuCall::Dispose234 { popup: Far { off: 0x1234, seg: 0x10c0 } },
+                MenuCall::Create230 {
+                    words: [4, 0, 0x1188, 0x4e20, 0x1338, 0x10d0, 0x11c0, 0x1fb4, 0, 0x1188, 0x4e39]
+                },
+                MenuCall::Hide23c { popup: POPUP_RET },
+                MenuCall::Entry0ec1 { list: ITEMS_AT, index: 0 },
+                MenuCall::AddItem244 { popup: POPUP_RET, pose_id: 0x11, word: 0x22 },
+                MenuCall::Entry0ec1 { list: ITEMS_AT, index: 1 },
+                MenuCall::AddItem244 { popup: POPUP_RET, pose_id: 0x33, word: 0x44 },
+                MenuCall::Commit250 { popup: POPUP_RET, count: 0x42 },
+            ]
+        );
     }
 }

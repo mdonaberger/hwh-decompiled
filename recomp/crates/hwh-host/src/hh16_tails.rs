@@ -58,7 +58,7 @@
 //!   global fit recompute, `1888` handle free forwarder.
 //! * 1100 (4): `0649` "cult" tag + restart, `0b54` center delta (asm
 //!   returns only the halved y word — the x half is a dead store, asm
-//!   wins), `0bcc` union-into-clip helper, `0c50` add-scroll-region.
+//!   wins), `0bcc` intersect-into-clip helper, `0c50` add-scroll-region.
 //! * 1108 (3): `0128` scan group by ctrl-id, `01a1` scan group by item
 //!   id, `2124` the 0x7fb-byte secondary-window proc (message switch).
 //! * 1118 (3): `01ad` candidate path+open (−0x2b on failure), `101f`
@@ -191,10 +191,13 @@ pub trait Hh16TailsHost {
     /// `lcall 1098:04fb` — fetch the current clip rect into *out —
     /// 1100:0bcc@0c01 (add sp,4).
     fn clip_get_1098_04fb(&mut self, out: Far);
-    /// `lcall 1118:0de0` — the bounding-box merge (rects_union): pushes
-    /// (Far a, Far b, Far dst); AL at retf is observable (1100:0bcc/0c50
+    /// `lcall 1118:0de0` — the rect intersection (rects_intersect; the
+    /// bounding-box union is the sibling 1118:0d34): pushes (Far a, Far
+    /// b, Far dst); dst = {max(a0,b0), max(a1,b1), min(a2,b2),
+    /// min(a3,b3)} — non-empty iff dst3>dst1 && dst2>dst0 (AL=1; empty
+    /// zeroes dst, AL=0). AL at retf is observable (1100:0bcc/0c50
     /// test `or al,al`) — 1100:0bcc@0c18.
-    fn rects_union_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16;
+    fn rects_intersect_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16;
     /// `lcall 1128:1470` — scroll-region bounds query: pushes (Far this,
     /// Far pos, Far out) → void — 1100:0c27@0c44 (unemitted wrapper body).
     fn scroll_bounds_1128_1470(&mut self, this: Far, pos: Far, out: Far);
@@ -2663,9 +2666,9 @@ mod hh16_tails_tests {
         fn clip_get_1098_04fb(&mut self, out: Far) {
             self.events.push(format!("clip04fb({})", fs(out)));
         }
-        fn rects_union_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16 {
+        fn rects_intersect_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16 {
             self.events
-                .push(format!("union0de0({},{},{})", fs(a), fs(b), fs(dst)));
+                .push(format!("intersect0de0({},{},{})", fs(a), fs(b), fs(dst)));
             1
         }
         fn scroll_bounds_1128_1470(&mut self, this: Far, pos: Far, out: Far) {
@@ -5242,14 +5245,14 @@ pub fn FUN_1100_0b54(h: &mut dyn Hh16TailsHost, m: &mut FarMem, a: Far, b: Far) 
 /// / hh16_raw.c:35108 — the decomp scrambles both calls; asm wins): build
 /// the rect {w1+0xffed, w2, w1, w2+w3} at ss:bp-0xa, fetch the current
 /// clip rect into ss:bp-0x12 (fixup 1100:0c02 → 1098:04fb), and bound the
-/// union of (ss:bp-0x1a, clip) into the rect (fixup 1100:0c19 →
-/// 1118:0de0, callee params a/b/dst); returns the AL observable of
-/// 0de0's ax.
+/// intersection of (ss:bp-0x1a, clip) into the rect (fixup 1100:0c19 →
+/// 1118:0de0, callee params a/b/dst; AL=1 iff the intersection is
+/// non-empty); returns the AL observable of 0de0's ax.
 pub fn FUN_1100_0bcc(h: &mut dyn Hh16TailsHost, m: &mut FarMem, w1: u16, w2: u16, w3: u16) -> u8 {
     h.stack_check_1000_41cb(0x18); // asm 0x0bd6-0x0bdd
     let rect = ut_st(1, -0xa);
     let clip = ut_st(1, -0x12);
-    let uni = ut_st(1, -0x1a);
+    let isect = ut_st(1, -0x1a);
     // asm 0x0bde-0x0bf9: rect words (locals; far-staged for the calls)
     m.set_w(rect.disp(4), w1); // asm 0x0bde-0x0be3 ([bp-6])
     m.set_w(rect.disp(2), w2); // asm 0x0be4-0x0be9 ([bp-8])
@@ -5259,7 +5262,7 @@ pub fn FUN_1100_0bcc(h: &mut dyn Hh16TailsHost, m: &mut FarMem, w1: u16, w2: u16
     h.clip_get_1098_04fb(clip);
     // asm 0x0c09-0x0c1f: push ss:bp-0x1a, ss:bp-0x12, ss:bp-0xa;
     // lcall 1118:0de0; add sp,0xc — callee params (a, b, dst); AL out
-    let al = h.rects_union_1118_0de0(uni, clip, rect);
+    let al = h.rects_intersect_1118_0de0(isect, clip, rect);
     al as u8
     // asm 0x0c20-0x0c26: epilogue (ax = 0de0's ax)
 }
@@ -5352,8 +5355,8 @@ mod unlock_tails_tests {
         tags: Vec<(u32, u16)>,
         tag_ret: Far,
         handlers: Vec<u32>,
-        unions: Vec<(u32, u32, u32)>,
-        ret_union: u16,
+        intersects: Vec<(u32, u32, u32)>,
+        ret_intersect: u16,
         dirty_adds: Vec<(u32, u32, u16)>,
         dirty_ends: Vec<(u32, u32, u16)>,
         metrics: Vec<(u32, u32, u32, u16, u32)>,
@@ -5389,8 +5392,8 @@ mod unlock_tails_tests {
                 tags: Vec::new(),
                 tag_ret: Far::NULL,
                 handlers: Vec::new(),
-                unions: Vec::new(),
-                ret_union: 1,
+                intersects: Vec::new(),
+                ret_intersect: 1,
                 dirty_adds: Vec::new(),
                 dirty_ends: Vec::new(),
                 metrics: Vec::new(),
@@ -5441,9 +5444,9 @@ mod unlock_tails_tests {
         fn clip_get_1098_04fb(&mut self, out: Far) {
             let _ = out; // clip bytes pre-planted by the test (asm 1098:04fb)
         }
-        fn rects_union_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16 {
-            self.unions.push((k(a), k(b), k(dst)));
-            self.ret_union
+        fn rects_intersect_1118_0de0(&mut self, a: Far, b: Far, dst: Far) -> u16 {
+            self.intersects.push((k(a), k(b), k(dst)));
+            self.ret_intersect
         }
         fn scroll_bounds_1128_1470(&mut self, _this: Far, _pos: Far, _out: Far) {}
         fn dirty_add_1128_1390(&mut self, this: Far, pos: u32, flag: u16) {
@@ -6131,23 +6134,23 @@ mod unlock_tails_tests {
         assert_eq!(ret, 0x0002_0001); // dx:ax = (h1, h2), asm 0x0bbc-0x0bc6
     }
 
-    // ---- 1100 0bcc union (asm 0x0bcc-0x0c26) ----
+    // ---- 1100 0bcc intersect (asm 0x0bcc-0x0c26) ----
     #[test]
-    fn unlock_1100_0bcc_union() {
+    fn unlock_1100_0bcc_intersect() {
         let mut h = UtMock::new();
         let mut m = FarMem::default();
         let rect = ut_st(1, -0xa);
         let clip = ut_st(1, -0x12);
-        let uni = ut_st(1, -0x1a);
+        let isect = ut_st(1, -0x1a);
         // 1098:04fb's clip rect, pre-planted where clip_get would write
         for (i, w) in [10u16, 20, 30, 40].iter().enumerate() {
             m.set_w(clip.disp(i as u16 * 2), *w);
         }
         let ret = FUN_1100_0bcc(&mut h, &mut m, 100, 50, 5);
-        assert_eq!(ret, 1); // rects_union AL observable
+        assert_eq!(ret, 1); // rects_intersect AL observable
         assert_eq!(
-            h.unions,
-            vec![(k(uni), k(clip), k(rect))] // asm 0x0c09-0x0c1f (a, b, dst)
+            h.intersects,
+            vec![(k(isect), k(clip), k(rect))] // asm 0x0c09-0x0c1f (a, b, dst)
         );
         assert_eq!(m.w(rect), 81); // 100 + 0xffed (−19), asm 0x0bed
         assert_eq!(m.w(rect.disp(2)), 50); // asm 0x0be4
@@ -6174,7 +6177,7 @@ mod unlock_tails_tests {
             vec![(k(ut_st(2, -0xe)), 8, k(ut_st(2, -0xa)), 5, k(dg(0x32fc)))]
         );
         // fast delta: si = [bp-4] − [bp-8] = 0x108; 0bcc(0x108, 0x100, 0)
-        assert_eq!(h.unions.len(), 1);
+        assert_eq!(h.intersects.len(), 1);
         assert_eq!(h.dirty_adds, vec![(k(this), 0x100, 0)]); // asm 0x0cc7-0x0cda
         // end tick: lo = [bp-6]−[bp-0xa] = 0x10; hi = [bp-4]−[bp-8] = 0x108
         assert_eq!(h.dirty_ends, vec![(k(this), 0x0108_0010, 0)]); // asm 0x0cea-0xd06
@@ -6202,10 +6205,10 @@ mod unlock_tails_tests {
         // fail path: metric ax ≠ 0 → al=0 with no further calls
         h.metric_ax = 7;
         h.dirty_adds.clear();
-        h.unions.clear();
+        h.intersects.clear();
         let ret = FUN_1100_0c50(&mut h, &mut m, this, 3, 0);
         assert_eq!(ret, 0); // asm 0x0d12
-        assert!(h.dirty_adds.is_empty() && h.unions.is_empty());
+        assert!(h.dirty_adds.is_empty() && h.intersects.is_empty());
     }
 }
 
@@ -6988,7 +6991,7 @@ mod bbd_tests {
         fn sprite_get_10f0_4557(&mut self, _: [u16; 4], _: u16) -> u16 {
             0
         }
-        fn rects_union_1118_0de0(&mut self, _: Far, _: Far, _: Far) -> u16 {
+        fn rects_intersect_1118_0de0(&mut self, _: Far, _: Far, _: Far) -> u16 {
             0
         }
         fn scroll_metric_10c0_09c3(&mut self, _: Far, _: u32, _: Far, _: u16, _: Far) -> u16 {
