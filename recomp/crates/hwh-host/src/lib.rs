@@ -29,6 +29,7 @@ pub mod hh16_tails; // wave-31 HH16Tails lane: 17 decomp bodies + fixtures — c
 pub mod layers;
 pub mod maint;
 pub mod player;
+pub mod popup;
 pub mod rope;
 pub mod seg1000;
 pub mod seg1018;
