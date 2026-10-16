@@ -2147,6 +2147,20 @@ fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
             a.mouth = if a.mouth_flip { Some(viseme) } else { None };
         }
     }
+    // The window-end close (the user's 00:53/00:54: the farleft frozen
+    // on viseme 16480 for 51 straight ticks): the re-anchored windows
+    // end WITHOUT a trailing 999 (the session-close rides the last
+    // event), so the mouth record persisted Some after the audio
+    // stopped. An actor past his measured window = mouth closed (the
+    // baked face shows — the golden rest law).
+    let tick = player.tick;
+    for a in player.actors.iter_mut() {
+        if let Some((_, w1)) = flip_window(a.char_id) {
+            if tick > w1 {
+                a.mouth = None;
+            }
+        }
+    }
 }
 
 /// Synthesize one speak op's spans (run 20261011-1045 contract §5 text
