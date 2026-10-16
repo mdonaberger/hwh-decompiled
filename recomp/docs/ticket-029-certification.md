@@ -25,7 +25,15 @@
 > lanes were measurement-only — no code changed, every frozen gate held
 > (bioclass cmp exit 0 from a cold-start fresh render), and §6 gains the
 > restamped corpus table plus the cast-fair / philact / ArtieBase
-> dispositions. Sources:
+> dispositions. AMENDED 2026-10-16 (post-cert housekeeping; PROGRESS.md
+> Roadmap A.4): the gate has since grown to **1688 passed / 0 failed
+> across 34 suites** — hwh-host lib 1,427/0, and all 42 wave-34
+> `ignored` tests executed + asm-arbitrated at wave 35 (0 ignored since);
+> observed green on tree `49496a2c` (PROGRESS.md header + the wave-35
+> addendum). §6's corpus headline now stamps the current frozen matrix
+> (bioclass 7.7410 @1689 byte-identical · demo 4.7891 @181 · 005 7.4849
+> @281 · philned 6.1700 @506 · jjfood 10.1945 @435); the 265/0 and 299/0
+> stamps above remain the dated 2026-10-12/13 records. Sources:
 > `recomp/PROGRESS.md` (ledger + session addenda),
 > `golden/baselines/{bioclass,demo}.meta.json`,
 > `recomp/docs/golden-capture.md`, `tools/demo_registration_law.py`.
@@ -485,7 +493,7 @@ Decomp / cover-doc family (Ghidra garbles + annotation fictions):
 18. Rows 22-23 native recomp init replaces the CRT-only init/exit table
     walk — byte-equivalent for engine state (wave 9) — PROGRESS.md wave 9.
 
-## 6. Remaining surface [FINAL — corpus refresh as of 2026-10-13]
+## 6. Remaining surface [FINAL — corpus refresh as of 2026-10-16]
 
 - **Walk-stepper pair — LAW LANDED 2026-10-13 (WalkGeom; the scope note below is the pre-landing record)**: Walk = 0x0f /
   WalkTo = 0x10 job kinds are decoded and landed in
@@ -522,7 +530,12 @@ Decomp / cover-doc family (Ghidra garbles + annotation fictions):
 - **Corpus golden verification — FINAL 2026-10-13 (post-V100Scene CertFold
   refresh; per-play numbers as of the wave-17 LandLevers re-freeze —
   philned since 6.59 → 6.55 at the wave-18 CelBlink overlay, and the whole
-  table restamped by the wave-19 cert fold below)**: all three captured
+  table restamped by the wave-19 cert fold below)**: REFRESHED 2026-10-16 —
+  the per-play numbers below are the 2026-10-13 record; the CURRENT
+  frozen matrix (wave-20/21 re-freezes, pinned in
+  `golden/baselines/*.meta.json`) reads bioclass 7.7410 @1689 · demo
+  4.7891 @181 · 005 7.4849 @281 · philned 6.1700 @506 · jjfood 10.1945
+  @435, all pairs < 20. The 2026-10-13 record: all three captured
   corpus plays verified end-to-end through
   the LUT chain against the CURRENT re-renders
   (recomp/target/scene8/{play}-x1law + perframe, the wave-17 BgXFill

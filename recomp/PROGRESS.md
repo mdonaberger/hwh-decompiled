@@ -27,8 +27,8 @@
 > rows + the 2 wrapper-band rows) tracks functions with a
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
-> Verification state: `cargo +stable test --workspace` green (22 suites;
-> hwh-host lib 1,210/0 + 42 asm-arbitrated `ignored` at wave 34). Frozen
+> Verification state: `cargo +stable test --workspace` green (34 suites;
+> 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 7.7410 @1689 · demo
 > 4.7891 @181 · 005 7.4849 @281 · philned 6.1700 @506 · jjfood 10.1945
 > @435. Capture floor certified 2026-10-11: zero code-addressable video
@@ -77,10 +77,12 @@ final-state laws, evidence anchors, and open items.
   @281 · philned 6.1700 @506 · jjfood 10.1945 @435. Baseline perframe
   shas are pinned in `golden/baselines/*.meta.json`.
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
-  (homebrew rust 1.96 is dyld-broken against llvm 23). 22 suites; wave-29
-  close measured 866/0, wave 34 grew hwh-host lib to 1,210/0. Zero
-  TODO/FIXME/unimplemented in crate sources. Concurrent renders need
-  private `TMPDIR`s (span wavs collide).
+  (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
+  close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
+  all 42 `ignored` tests against the binaries → 0 ignored since; the
+  wave-14 close measured 1688/0 (hwh-host lib 1,427/0) on `49496a2c`.
+  Zero TODO/FIXME/unimplemented in crate sources. Concurrent renders
+  need private `TMPDIR`s (span wavs collide).
 
 ## Ledger
 
@@ -418,3 +420,16 @@ final-state laws, evidence anchors, and open items.
   recorder census depth (beyond 22ee/24cb/2dee), the token-chrome port
   verification, the seg-1000 FUN_1000_1f52 scan engine (0x518B, the
   shape-documented seam), FUN_1108_0bbd's untested pump exit path.
+
+## Session addendum 2026-10-16 (housekeeping) — header + cert-doc refresh; no code changed
+
+- Docs-only turn (Roadmap A.2-A.4 after `49496a2c`): the header
+  verification sentence + the Suite bullet corrected to the measured
+  present — 34 suites, 1688/0, hwh-host lib 1,427/0, 0 ignored since
+  wave 35 (the prior 1,210/0 + 42-ignored stamp was the wave-34 record).
+  `docs/ticket-029-certification.md` gained a dated 2026-10-16 amendment
+  (gate 1688/0 @34 suites; §6 corpus headline → the frozen wave-20/21
+  pins 005 7.4849 / philned 6.1700 / jjfood 10.1945); its 265/0 + 299/0
+  stamps remain dated records. Dashboard offline snapshot refreshed
+  (`./update-progress-page.sh`). No code changed; the 1688/0 suite +
+  18.24 play-gate evidence stands from `49496a2c`.
