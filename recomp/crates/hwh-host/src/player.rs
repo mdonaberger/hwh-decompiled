@@ -961,7 +961,13 @@ impl<'a> Player<'a> {
                     a.action_cel = Some(cel);
                 }
                 if run.finished() {
+                    // The program end = RETURN to the idle law (the
+                    // user's 01:25 "frozen in the last frame"): unlike
+                    // the mood pose-family (which holds — the golden
+                    // surprised beat), the ACTN activity = a transient
+                    // performance; its cels do not persist.
                     a.action = None;
+                    a.action_cel = None;
                 }
             }
         }
@@ -1467,31 +1473,12 @@ impl<'a> Player<'a> {
                         }
                     }
                     None => {
-                        // No expression: the golden rest = the baked
-                        // art only… EXCEPT the S4-verified rest state
-                        // (20166 eyes + 20190 arc) measured in the
-                        // golden's own windows. Keep it: the S4 locks
-                        // were measured against the golden directly.
-                        face.push((20166, base_tl.0 + 24, base_tl.1 + 30));
-                    }
-                }
-                match (speaking, mouth) {
-                    (true, Some(_vis)) => {
-                        // The talk-state mouth = the FIXED open shape
-                        // 20188: the golden's flips alternate 20188
-                        // (open) <-> 20180 (the closed line) at the word
-                        // boundaries — measured (the aligned template
-                        // match, the Stella window 1932-2014). The
-                        // open/close alternation = the flap (the SVSync
-                        // 1007 pairs; the mouth_flip parity gates the
-                        // patch upstream). The word-index shape cycle =
-                        // the disproven interim.
-                        face.push((20188, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
-                    }
-                    _ => {
-                        if expr.is_none() {
-                            face.push((20190, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
-                        }
+                        // No expression: the golden rest = the BAKED
+                        // detailed face of the family-7 cel (20702) —
+                        // the user's 9:32 PM screenshots: "her original
+                        // mouth is there so it's a weird glitch". The
+                        // 20166/20190 patches = removed at rest; only
+                        // the speak-state visemes patch.
                     }
                 }
                 for (pid, fx, fy) in face {
