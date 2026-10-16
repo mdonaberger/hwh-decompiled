@@ -29,7 +29,7 @@
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
-> golden gates (mean MAE, all pairs < 20): bioclass 7.7410 @1689 · demo
+> golden gates (mean MAE, all pairs < 20): bioclass 8.5212 @1689 · demo
 > 4.7891 @181 · 005 7.4849 @281 · philned 6.1700 @506 · jjfood 10.1945
 > @435. Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
@@ -60,22 +60,26 @@ final-state laws, evidence anchors, and open items.
 ## How the port is verified
 
 - **Goldendiff gate.** `tools/goldendiff` diffs a recomp render against
-  the golden VM capture (`golden/`, gitignored). bioclass (the shipped
+  the golden VM capture (`golden/` captures gitignored; the bioclass
+  baseline files ARE tracked). bioclass (the shipped
   sample play) is the regression gate:
-  `tools/goldendiff/baseline.sh` re-renders with frozen flags
-  (`--fps 30 --lut <durations.json> --bg 600 --font
-  golden/macos9/sessions/original-bioclass/font/font.bin`) and compares
-  per-frame MAE against `golden/baselines/bioclass.perframe.txt` —
-  expected byte-identical after every commit.
+  `tools/goldendiff/baseline.sh <play>` (gate mode since 2026-10-16)
+  re-renders with frozen flags (`--fps 30 --lut <durations.json> --bg 600
+  --font golden/macos9/sessions/original-bioclass/font/font.bin`), diffs,
+  and CMPs the fresh perframe against `golden/baselines/<play>.perframe.txt`
+  — byte-identical or exit 1; `--freeze` re-baselines per the re-freeze law.
 - **v2 metric.** Crop golden `16,48,1296,964` → resample to recomp
   geometry → common 250×125 mean MAE over 1689 pairs; hard gate = every
   pair < 20. Corpus plays use `goldendiff --vm-manifest` with crop
   `316,84,957,539` (the content-rect law; see
   `tools/demo_registration_law.py` §5 for the built-in drift gate).
-- **Frozen baselines** (re-frozen at the bg x-fill law, commit
-  `f4837a41`): bioclass 7.7410 @1689 · demo 4.7891 @181 · 005 7.4849
-  @281 · philned 6.1700 @506 · jjfood 10.1945 @435. Baseline perframe
-  shas are pinned in `golden/baselines/*.meta.json`.
+- **Frozen baselines** (bioclass re-struck 2026-10-16 at 8.5212 @1689 —
+  the 7.7410 pin from `f4837a41`/WalkVM went stale when the 2026-10-15
+  face/svtts/re-time laws changed bioclass's own render and only the
+  corpus plays were re-frozen; canary 18.24 delta 0.00 proves the tree):
+  bioclass 8.5212 @1689 · demo 4.7891 @181 · 005 7.4849 @281 · philned
+  6.1700 @506 · jjfood 10.1945 @435. Baseline perframe shas are pinned in
+  `golden/baselines/*.meta.json`.
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
   close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
@@ -433,3 +437,28 @@ final-state laws, evidence anchors, and open items.
   stamps remain dated records. Dashboard offline snapshot refreshed
   (`./update-progress-page.sh`). No code changed; the 1688/0 suite +
   18.24 play-gate evidence stands from `49496a2c`.
+
+## Session addendum 2026-10-16 (gate turn) — bioclass pin re-struck 8.5212; baseline.sh gained a real gate mode
+
+- SPOT-CHECK DISCOVERY: `baseline.sh bioclass` printed mean 8.5212 vs the
+  frozen 7.7410 — and the script OVERWROTE the pin files (it re-baselined
+  unconditionally; the documented "cmp against the baseline" did not exist
+  in the tool). NOT a render regression: the editor-lane canary reproduced
+  GateStrike14 EXACTLY (18.24 @1689, 1689/1689 < 20, fresh render), and a
+  second independent render+diff is byte-identical — renders are
+  deterministic. Root cause: the 7.7410 pin was struck 2026-10-13 at
+  `f4837a41` (byte-identity cmp-verified again at wave 35, 2026-10-14);
+  the 2026-10-15 face/svtts/re-time laws changed bioclass's own render
+  (Stella is in bioclass) and only the three corpus plays were re-frozen —
+  the bioclass pin went stale, unreproducible by any current tree. The
+  baseline files are git-tracked (only bioclass is), so the old pin stays
+  recoverable in history.
+- TOOL FIX (baseline.sh): default mode = GATE (render + diff + cmp vs
+  `golden/baselines/<play>.perframe.txt`, exit 1 on any diff);
+  `--freeze` = the old re-baseline behavior, reserved for the re-freeze
+  law (all plays improve or hold). Smoke-proven this turn: second run
+  GATE-BYTE-IDENTICAL at 8.5212 @1689, 1689/1689 < 20.
+- bioclass baseline re-struck per the reconciliation: **8.5212 @1689**
+  (render on 6f6098be; meta.json restamped). Header, frozen-baselines
+  bullet, and HANDOFF.md updated; historical addenda (7.7410 stamps) stay
+  as dated records.

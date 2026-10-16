@@ -1,8 +1,9 @@
 #!/bin/sh
 # baseline.sh — frozen goldendiff baseline procedure (ticket 030).
 #
-# Usage: tools/goldendiff/baseline.sh <play>     (bioclass is the only play
-#                                                 with a golden capture)
+# Usage: tools/goldendiff/baseline.sh <play> [--freeze]
+#   gate (default): render + diff + cmp vs the frozen baseline (exit 1 on diff)
+#   --freeze: overwrite the frozen baseline + meta (re-freeze law only)
 #
 # Procedure (MUST NOT drift; changes require re-baselining + AMENDMENT in
 # .taskloom/OBJECTIVE.md):
@@ -10,7 +11,9 @@
 #   2. goldendiff at 250x125 luminance (sips resampler is part of the
 #      procedure) with --start 396 (original playback start) and a
 #      disk-backed luma cache under recomp/target/gd-cache (gitignored).
-#   3. Write golden/baselines/<play>.perframe.txt + <play>.meta.json.
+#   3. --freeze writes golden/baselines/<play>.perframe.txt + <play>.meta.json;
+#      the default (gate) mode renders + diffs + CMPs against the frozen
+#      baseline instead — byte-identical or exit 1.
 #
 # Baseline numbers live in golden/baselines/. CHAIN: 54.4996 (fitted-camera
 # era) -> 54.2436 (font fix) -> 46.30 (slice 13c: camera REMOVED — decomp
@@ -50,10 +53,11 @@ case "$PLAY" in
     ;;
   *) echo "unknown play: $PLAY (no pinned flags yet)" >&2; exit 2 ;;
 esac
-
 OUT="golden/baselines"
 CACHE="recomp/target/gd-cache"
 RENDER="recomp/target/gd-render-$PLAY"
+MODE=check
+[ "${2:-}" = "--freeze" ] && MODE=freeze
 mkdir -p "$OUT" "$CACHE"
 
 echo "== render ($SCRIPT $FLAGS) =="
@@ -69,7 +73,21 @@ fi
 (cd recomp && ./target/release/goldendiff \
   "../$RENDER/frames" "../$GOLDEN" --start "$START" --cache "../$CACHE" \
   $CROP_ARGS \
-  --out "../$OUT/$PLAY.perframe.txt")
+  --out "../$RENDER/check.perframe.txt")
+
+# Gate check (default): the fresh perframe must be byte-identical to the
+# frozen baseline. --freeze re-baselines (re-freeze law: all plays improve
+# or hold; documented in PROGRESS.md).
+if [ "$MODE" = check ]; then
+  if cmp -s "$RENDER/check.perframe.txt" "$OUT/$PLAY.perframe.txt"; then
+    echo "GATE-BYTE-IDENTICAL: $PLAY perframe matches the frozen baseline"
+    exit 0
+  fi
+  echo "GATE-FAIL: $PLAY perframe differs from $OUT/$PLAY.perframe.txt" >&2
+  echo "  (re-baseline only per the re-freeze law; pass --freeze)" >&2
+  exit 1
+fi
+cp "$RENDER/check.perframe.txt" "$OUT/$PLAY.perframe.txt"
 
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo uncommitted)
 MEAN=$(sed -n 's/^pairs \([0-9]*\)$/pairs \1/p; s/^mean \([0-9.]*\)$/mean \1/p' \

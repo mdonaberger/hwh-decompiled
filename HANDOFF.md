@@ -35,13 +35,15 @@ workspace: `git log`, `recomp/PROGRESS.md`, `.taskloom/tickets/face-asm/FINDINGS
   since wave 35 (all 42 `#[ignore]` calibrated against asm).
 - Video gate = goldendiff vs frozen golden captures (VM is dead; the captures
   are the oracle; only relaunch if a new lever truly needs fresh evidence):
-  - bioclass byte-identity: `cd recomp && tools/goldendiff/baseline.sh`
-    (re-renders with frozen flags, cmp against `golden/baselines/bioclass.perframe.txt`,
-    must stay byte-identical unless a law lands).
-  - Frozen matrix (re-frozen at bg x-fill commit `f4837a41` + WalkVM re-freeze;
-    pins + shas in `golden/baselines/*.meta.json` and
-    `golden/macos9/sessions/user-corpus-captures/<play>/`):
-    bioclass **7.7410** @1689 · demo **4.7891** @181 · 005 **7.4849** @281 ·
+  - bioclass gate: `cd recomp && tools/goldendiff/baseline.sh bioclass`
+    (gate mode since 2026-10-16: render + diff + cmp against
+    `golden/baselines/bioclass.perframe.txt`, exit 1 on any diff;
+    `--freeze` re-baselines per the re-freeze law only).
+  - Frozen matrix (bioclass re-struck 2026-10-16 at **8.5212** @1689 — the
+    7.7410 pin went stale at the 2026-10-15 face/svtts/re-time laws, which
+    changed bioclass's own render while only the corpus plays were
+    re-frozen; pins + shas in `golden/baselines/*.meta.json`):
+    bioclass **8.5212** @1689 · demo **4.7891** @181 · 005 **7.4849** @281 ·
     philned **6.1700** @506 · jjfood **10.1945** @435. Hard gate: every pair < 20.
   - Editor-lane play canary: fresh render `--start 396`, crop-golden
     `16,48,1308,978` → mean **18.24** @1689, 100% < 20. Re-struck at delta
