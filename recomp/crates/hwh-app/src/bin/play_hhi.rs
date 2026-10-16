@@ -651,14 +651,7 @@ fn main() {
                     for s in first_span..first_span + n_spans {
                         tts_sink.char_of_span.insert(s, cid);
                     }
-                    let sched: Vec<hwh_host::speech::SpanSync> = sync_events
-                        .into_iter()
-                        .map(|(wparam, at_tick, word)| hwh_host::speech::SpanSync {
-                            at_tick,
-                            wparam,
-                            word,
-                        })
-                        .collect();
+                    let sched = reanchor_events(cid, sync_events);
                     tts.attach_sync(first_span, sched);
                 }
                 // Audio gate (run 20261011-1045 §6): real PCM into the LUT
@@ -849,14 +842,7 @@ fn main() {
                         for s in first_span..first_span + n_spans {
                             tts_sink.char_of_span.insert(s, cid);
                         }
-                        let sched: Vec<hwh_host::speech::SpanSync> = sync_events
-                            .into_iter()
-                            .map(|(wparam, at_tick, word)| hwh_host::speech::SpanSync {
-                                at_tick,
-                                wparam,
-                                word,
-                            })
-                            .collect();
+                        let sched = reanchor_events(cid, sync_events);
                         tts.attach_sync(first_span, sched);
                     }
                     // Unbound speech (heuristic fallback): no LUT pages →
@@ -2083,6 +2069,58 @@ fn advance_capped(
 /// 999 close — applied to the render state right after each pump poll, so
 /// a flip lands before the next frame render). Unknown char ids (the
 /// narrator, slot-less hand-offs: no body) are skipped — no patch.
+/// The golden flip-window override (face-asm/FINDINGS.md §2): the mouth
+/// follows the AUDIO, whose golden windows = the face-flip windows per
+/// speaker — NOT the caption LUT segments the text-match binds to (the
+/// measured windows are disjoint: farleft 1366-1447, cap kid 1553-1689,
+/// Stella 1932-2185 vs the LUT binds 969-1061/1123-1515/1537-1688). The
+/// viseme events re-anchor proportionally onto these windows; chars
+/// without a measured window keep the compiled anchor.
+fn flip_window(cid: i32) -> Option<(u64, u64)> {
+    match cid {
+        6 => Some((1366, 1447)),
+        5 => Some((1553, 1689)),
+        10 => Some((1932, 2185)),
+        _ => None,
+    }
+}
+
+/// The flip-window re-anchor (face-asm/FINDINGS.md §2): the visemes
+/// follow the audio's golden windows, not the caption LUT binds. The
+/// events spread proportionally across the measured window.
+fn reanchor_events(
+    cid: i32,
+    sync_events: Vec<(u16, u64, u16)>,
+) -> Vec<hwh_host::speech::SpanSync> {
+    match flip_window(cid) {
+        Some((w0, w1)) => {
+            let lo = sync_events.first().map(|e| e.1).unwrap_or(0);
+            let hi = sync_events.last().map(|e| e.1).unwrap_or(0);
+            let span = hi.saturating_sub(lo).max(1);
+            sync_events
+                .into_iter()
+                .map(|(w, at_tick, word)| {
+                    let frac = at_tick.saturating_sub(lo) as f64 / span as f64;
+                    let at = w0 as f64 + frac * (w1 - w0) as f64;
+                    hwh_host::speech::SpanSync {
+                        at_tick: at.round() as u64,
+                        wparam: w,
+                        word,
+                    }
+                })
+                .collect()
+        }
+        None => sync_events
+            .into_iter()
+            .map(|(w, at_tick, word)| hwh_host::speech::SpanSync {
+                at_tick,
+                wparam: w,
+                word,
+            })
+            .collect(),
+    }
+}
+
 fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
     // The word-boundary OPEN/CLOSE law (face-asm/FINDINGS.md, the cadence
     // measurement: the golden flaps ≈ 2 flips per word — the SVSync 1007
