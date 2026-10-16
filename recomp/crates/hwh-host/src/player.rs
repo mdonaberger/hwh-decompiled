@@ -430,6 +430,10 @@ pub fn select_actor_art(
     // the surprised beat 3150→3691+). The talk_family consumes whenever
     // set, talking or not; the talking/has_spoken branches = the fallback
     // when no op has pinned a family.
+    // The placement's pose = the INITIAL family (the op-18 record's pose
+    // field — the golden's listening Stella = family 7 = 20702, the cel
+    // match at t1400/1250: the best of all 20 family cels). It persists
+    // until an op changes it.
     let family = if let Some(f) = a.pose_family {
         f
     } else if let Some(f) = a.talk_family {
@@ -439,7 +443,10 @@ pub fn select_actor_art(
     } else if a.has_spoken {
         a.shot_pose
     } else {
-        1 // listening, never spoken
+        // The listening initial: the initial-state binding (the measured
+        // per-roster map — the golden's Stella idle = family 7 = 20702,
+        // the cel match at t1400/1250, the best of all 20 family cels).
+        hwh_logic::state_ops::pose_list_family(a.body, 0).unwrap_or(1)
     };
     // Mirror / frame: faces are FUN_1060_0563's token+0x14 byte, driven by the
     // speech poll chain FUN_1018_2150 (kind==1) → FUN_1170_18f9 slot loop →

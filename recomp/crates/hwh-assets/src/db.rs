@@ -496,6 +496,9 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         // A/B: the ACTN "lipstick" stream = the wrong cels; the family
         // binding = the applier law.
         (20, 8) => Some(3),
+        (20, 0) => Some(7), // bioclass: the listening idle = family 7 (20702) -
+                            // the cel match at t1400/1250, the best of all 20
+                            // family cels with the realized palette
         (20, 2) => Some(3), // Stella `<< 4 10 2 >>` @1637 → 20352+20354 @~1671
         (15, 3) => Some(3), // Susan `<< 2 5 3 >>` @1143 → 15352 @~1176
         (15, 2) => Some(1), // Susan `<< 4 5 2 >>` @1206 → revert 15152 @~1376
