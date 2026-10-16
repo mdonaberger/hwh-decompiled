@@ -53,8 +53,16 @@
 //! the seg-10c0 caller seams stay as the push-shape models), and the
 //! 0de0/0ed5 band (the FUN_10f0_3e52 callee) — all nine now landed
 //! below (sizes: 009e 0x38, 00d6 0x82, 0c32 0x3c, 0c6e 0x5a, 0cc8
-//! 0x36, 0cfe 0x36, 0d34 0xac, 0de0 0xf5, 0ed5 0x3b bytes). Still
-//! unread in this segment: 0f10+ (the next helper band) and 101f+.
+//! 0x36, 0cfe 0x36, 0d34 0xac, 0de0 0xf5, 0ed5 0x3b bytes). The
+//! 0f10+ band is likewise landed below (sizes: 0f10 0x4b, 0f5b 0x74,
+//! 0fcf 0x28, 0ff7 0x28, 1082 0x73 bytes) — none of them are
+//! engine-api vtable slots (the 1078 builder's seg-1118 block ends at
+//! +0x538 = 0x9b8; no `{off,0x1118}` far pair exists anywhere in the
+//! image; census in each doc comment). 101f/10f5 (the lerp core +
+//! the four-word rect lerp) live in [`crate::hh16_tails`] as
+//! `FUN_1118_101f`/`FUN_1118_10f5` (landed + tested there); with the
+//! 0f10+ band the segment is fully covered — the last body's retf is
+//! at 0x11c7 = the 0x11c8 segment extent.
 
 #![allow(non_snake_case)]
 
@@ -1092,6 +1100,148 @@ pub fn FUN_1118_0ed5(h: &mut dyn Seg1118Host, m: &mut FarMem, r: Far) -> u16 {
     } else {
         0 // asm 0f0a
     }
+}
+
+// ---------------------------------------------------------------------------
+// the 0f10+ helper band (raw ASM `1118:0f10-0x11c8` end of segment;
+// Ghidra emitted only 101f/10f5 of it — the rest is asm-ported here).
+// Vtable census: NONE of these are engine-api slots. The seg-1078
+// builder (`FUN_1078_036d`) stores its seg-1118 far block at vtable
+// +0x4f8..+0x538 with bodies 00d6..09b8 only (hh16_raw.c 15360-15390);
+// its 0b8b-0d40 stretch is the {0xffff,0} null-slot filler at
+// +0x1f0..+0x2a4; a whole-file scan finds zero `{off,0x1118}` far
+// pairs for any 0f10+ body and zero band-offset words anywhere in
+// seg 1078. Callers are plain cross-seg lcalls (NE reloc operands):
+// 0f10 ×13 — 1020:0x16c, 1058:{0x54a,0x5dd,0x7a7,0x99e,0xbaa,0xc23},
+// 1088:{0x187,0xb39,0xb84,0xbf5}, 10c0:0x63f, 10f0:0x3d60, 1128:0x5b0
+// (modeled as the `rects_measure_1118_0f10` / `rect_clip_0f10` env
+// seams); 0f5b ×2 — 1058:{0x11c6,0x133f}; 0ff7 ×1 — 1058:0x9d4; 0fcf
+// and 1082 — no callers found (linker-kept helpers). 101f is reached
+// only by the six intra-seg `push cs; call 0x101f` sites inside
+// 1082/10f5, 10f5 by 1098:0x368f.
+//
+// Frame law (byte-verified against the 1058 sites): a pushed dword
+// lands with its LOW word at [bp+6]; the last-pushed word is arg slot
+// [bp+6]. 0f10/0fcf/0ff7 take the packed point/delta dword at
+// [bp+6..9] (lo → x/rect[+0], hi → y/rect[+2]) and the rect far at
+// [bp+0xa..0xc]; 0f5b is mirrored (rect far at [bp+6], point dword at
+// [bp+0xa..0xd]).
+// ---------------------------------------------------------------------------
+
+/// `FUN_1118_0f10(x, y, rect) -> ax` (raw ASM `1118:0f10-0f5a`, 0x4b
+/// bytes) — the point-in-rect probe: 1 iff `rect[+2] <= y` (signed, asm
+/// 0f24-0f2b jg), `rect[+6] >= y` (0f30-0f37 jl), `rect[+0] <= x`
+/// (0f3c-0f42 jg), `rect[+4] >= x` (0f47-0f4e jl) — all four inclusive
+/// — else 0 (`mov ax,1` at 0f50 / `xor ax,ax` at 0f55; full ax, the
+/// callers test al). `x`/`y` arrive as one pushed dword at [bp+6..9]
+/// (lo = x, hi = y — the 10c0:063e/1128:05af sites 66-push the point);
+/// the rect far sits at [bp+0xa..0xc].
+pub fn FUN_1118_0f10(h: &mut dyn Seg1118Host, m: &mut FarMem, x: u16, y: u16, rect: Far) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0f1a-0f20
+    if (m.w(at(rect, 2)) as i16) <= (y as i16) // asm 0f21-0f2b
+        && (m.w(at(rect, 6)) as i16) >= (y as i16) // asm 0f2d-0f37
+        && (m.w(rect) as i16) <= (x as i16) // asm 0f39-0f42
+        && (m.w(at(rect, 4)) as i16) >= (x as i16)
+    {
+        // asm 0f44-0f4e
+        1 // asm 0f50-0f53
+    } else {
+        0 // asm 0f55
+    }
+}
+
+/// `FUN_1118_0f5b(rect, x, y) -> dx:ax` (raw ASM `1118:0f5b-0fce`, 0x74
+/// bytes) — clamp the point into the rect, in edges: `if rect[+2] > y →
+/// y = rect[+2]` (asm 0f6c-0f7f), `if rect[+6] <= y → y = rect[+6] − 1`
+/// (0f82-0f96, the dec), then mirrored for x (0f99-0fc1). Returns ax =
+/// the clamped y and dx = `cdq(y) | x` (asm 0fc4-0fc8: the sign word of
+/// y OR'd with x — the Borland dword return whose high word is only
+/// meaningful in its low bits). The 1058:0x11c6 consumer repacks
+/// `{lo = ax, hi = dx}`.
+pub fn FUN_1118_0f5b(h: &mut dyn Seg1118Host, m: &mut FarMem, rect: Far, x: u16, y: u16) -> u32 {
+    h.stack_check_1000_41cb(0); // asm 0f65-0f6b
+    let mut x = x;
+    let mut y = y;
+    if (m.w(at(rect, 2)) as i16) > (y as i16) {
+        // asm 0f6f-0f7f
+        y = m.w(at(rect, 2));
+    }
+    if (m.w(at(rect, 6)) as i16) <= (y as i16) {
+        // asm 0f85-0f96
+        y = m.w(at(rect, 6)).wrapping_sub(1);
+    }
+    if (m.w(rect) as i16) > (x as i16) {
+        // asm 0f9f-0faa
+        x = m.w(rect);
+    }
+    if (m.w(at(rect, 4)) as i16) <= (x as i16) {
+        // asm 0fb0-0fc1
+        x = m.w(at(rect, 4)).wrapping_sub(1);
+    }
+    // asm 0fc4-0fc8: mov ax,[bp+0xc]; cdq; or dx,[bp+0xa]
+    let dx = (((y as i16 as i32) >> 16) as u16) | x;
+    ((dx as u32) << 16) | y as u32
+}
+
+/// `FUN_1118_0fcf(rect, delta)` (raw ASM `1118:0fcf-0ff6`, 0x28 bytes)
+/// — the rect-origin shift by a packed dword delta: `rect[+2] +=
+/// delta.hi` (asm 0fe0-0fe6, y) and `rect[+0] += delta.lo` (0fea-0ff0,
+/// x), wrapping 16-bit — the +4/+6 words are NOT touched (unlike
+/// [`FUN_1118_0cfe`]'s full move). No callers found in the reloc census
+/// (linker-kept twin of [`FUN_1118_0ff7`]). Frame: delta dword at
+/// [bp+6..9], rect far at [bp+0xa..0xc].
+pub fn FUN_1118_0fcf(h: &mut dyn Seg1118Host, m: &mut FarMem, rect: Far, delta: u32) {
+    h.stack_check_1000_41cb(0); // asm 0fd9-0fdf
+    m.set_w(
+        at(rect, 2),
+        m.w(at(rect, 2)).wrapping_add((delta >> 16) as u16),
+    ); // asm 0fe0-0fe6 (hi → y)
+    m.set_w(rect, m.w(rect).wrapping_add(delta as u16)); // asm 0fea-0ff0 (lo → x)
+}
+
+/// `FUN_1118_0ff7(rect, delta)` (raw ASM `1118:0ff7-101e`, 0x28 bytes)
+/// — the negative twin: `rect[+2] -= delta.hi; rect[+0] -= delta.lo`
+/// (asm 1008-1018), +4/+6 untouched. Caller 1058:0x9d4 pushes the delta
+/// dword from the record's +0x14 field and the rect far (ss local)
+/// last.
+pub fn FUN_1118_0ff7(h: &mut dyn Seg1118Host, m: &mut FarMem, rect: Far, delta: u32) {
+    h.stack_check_1000_41cb(0); // asm 0ffd-0x1003
+    m.set_w(
+        at(rect, 2),
+        m.w(at(rect, 2)).wrapping_sub((delta >> 16) as u16),
+    ); // asm 0x1008-0x100e (hi → y)
+    m.set_w(rect, m.w(rect).wrapping_sub(delta as u16)); // asm 0x1012-0x1018 (lo → x)
+}
+
+/// `FUN_1118_1082(dst, a, b)` (raw ASM `1118:1082-10f4`, 0x73 bytes) —
+/// the corner lerp: `dst[+2] = 101f(dst[+2], a[+2], a[+6], b[+2],
+/// b[+6])` (asm call 0x10b7) then `dst[+0] = 101f(dst[+0], a[+0],
+/// a[+4], b[+0], b[+4])` (0x10e5) — the +4/+6 words are untouched (the
+/// linker-kept twin of [`crate::hh16_tails::FUN_1118_10f5`], which
+/// lerps all four; no callers found in the reloc/e8 census). The lerp
+/// core is the landed, tested [`crate::hh16_tails::FUN_1118_101f`].
+pub fn FUN_1118_1082(h: &mut dyn Seg1118Host, m: &mut FarMem, dst: Far, a: Far, b: Far) {
+    h.stack_check_1000_41cb(0); // asm 0x108c-0x1092
+    m.set_w(
+        at(dst, 2),
+        crate::hh16_tails::FUN_1118_101f(
+            m.w(at(dst, 2)) as i16,
+            m.w(at(a, 2)) as i16,
+            m.w(at(a, 6)) as i16,
+            m.w(at(b, 2)) as i16,
+            m.w(at(b, 6)) as i16,
+        ),
+    ); // asm 0x1093-0x10c2 (call 0x10b7, add sp,0xa, store +2)
+    m.set_w(
+        dst,
+        crate::hh16_tails::FUN_1118_101f(
+            m.w(dst) as i16,
+            m.w(a) as i16,
+            m.w(at(a, 4)) as i16,
+            m.w(b) as i16,
+            m.w(at(b, 4)) as i16,
+        ),
+    ); // asm 0x10c4-0x10f2 (call 0x10e5, store +0)
 }
 
 #[cfg(test)]
@@ -2834,5 +2984,237 @@ mod tests {
             m.set_w(p, v);
         }
         assert_eq!(FUN_1118_0ed5(&mut h, &mut m, r), 0);
+    }
+
+    // ---- 0f10 (the point-in-rect probe) ----
+
+    fn plant_rect(m: &mut FarMem, r: Far, l: u16, t: u16, rt: u16, b: u16) {
+        m.set_w(r, l);
+        m.set_w(at(r, 2), t);
+        m.set_w(at(r, 4), rt);
+        m.set_w(at(r, 6), b);
+    }
+
+    /// asm 0f21-0f53 with rect (10,20,110,60): every interior and
+    /// boundary point → 1.
+    #[test]
+    fn point_hit_interior_and_edges() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        for (x, y) in [(50u16, 40u16), (10, 20), (110, 20), (10, 60), (110, 60), (50, 20), (50, 60), (10, 40), (110, 40)] {
+            assert_eq!(FUN_1118_0f10(&mut h, &mut m, x, y, r), 1, "hit ({x},{y})");
+        }
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string(); 9]);
+    }
+
+    /// Each edge rejects one step out, per arm: top (0f28 jg), bottom
+    /// (0f34 jl), left (0f3f jg), right (0f4b jl).
+    #[test]
+    fn point_miss_each_arm() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 50, 19, r), 0); // y < top
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 50, 61, r), 0); // y > bottom
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 9, 40, r), 0); // x < left
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 111, 40, r), 0); // x > right
+    }
+
+    /// SIGNED: rect (−10,−20,10,20) wraps to 0xfff6/0xffec/0x000a/
+    /// 0x0014; the origin hits (1) and −32768 misses (0) — an unsigned
+    /// compare would flip both.
+    #[test]
+    fn point_hit_compares_are_signed() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 0xfff6, 0xffec, 0x000a, 0x0014);
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 0, 0, r), 1);
+        assert_eq!(FUN_1118_0f10(&mut h, &mut m, 0x8000, 0, r), 0);
+    }
+
+    // ---- 0f5b (the clamp-into-rect) ----
+
+    /// asm 0f6c-0fc8 with the point already inside: no clamp; the
+    /// return packs dx = 0|50 = 50, ax = 40 → 0x0032_0028.
+    #[test]
+    fn clamp_inside_untouched() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 50, 40), 0x0032_0028);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+    }
+
+    /// Both coords clamp up to the left/top edges: (5,2) → (10,20) →
+    /// 0x000a_0014. The y arm (0f6f-0f7f) runs before the x arm
+    /// (0f9f-0faa) — same result here either way.
+    #[test]
+    fn clamp_up_to_top_left() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 5, 2), 0x000a_0014);
+    }
+
+    /// Both coords clamp down to right−1/bottom−1 (the dec law at
+    /// 0f95/0fc0): (200,100) → (109,59) → 0x006d_003b; the exact bottom
+    /// edge y=60 already decs (60 <= 60) → (50,59) → 0x0032_003b, while
+    /// the exact top y=20 stays (20 > 20 is false) → 0x0032_0014.
+    #[test]
+    fn clamp_down_minus_one_and_edges() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 200, 100), 0x006d_003b);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 50, 60), 0x0032_003b);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 50, 20), 0x0032_0014);
+    }
+
+    /// SIGNED + the cdq pollution: negative rect, point (−11,−21)
+    /// clamps to (−10,−20) = (0xfff6, 0xffec); cdq(0xffec) = 0xffff and
+    /// `or 0xfff6` keeps 0xffff → the dword 0xffff_ffec.
+    #[test]
+    fn clamp_signed_and_cdq_high_word() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 0xfff6, 0xffec, 0x000a, 0x0014);
+        assert_eq!(FUN_1118_0f5b(&mut h, &mut m, r, 0xfff5, 0xffeb), 0xffff_ffec);
+    }
+
+    // ---- 0fcf / 0ff7 (the packed-delta rect shifts) ----
+
+    /// asm 0fe0-0ff0: delta {lo=5 → x, hi=7 → y} on (10,20,110,60) →
+    /// (15,27,110,60) — the ORIGIN moves, +4/+6 stay (the asm has no
+    /// +4/+6 stores); the negative twin 1008-1018 → (5,13,110,60).
+    #[test]
+    fn rect_shift_by_packed_delta() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        FUN_1118_0fcf(&mut h, &mut m, r, 0x0007_0005);
+        assert_eq!(m.w(r), 15);
+        assert_eq!(m.w(at(r, 2)), 27);
+        assert_eq!(m.w(at(r, 4)), 110);
+        assert_eq!(m.w(at(r, 6)), 60);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+        plant_rect(&mut m, r, 10, 20, 110, 60);
+        FUN_1118_0ff7(&mut h, &mut m, r, 0x0007_0005);
+        assert_eq!(m.w(r), 5);
+        assert_eq!(m.w(at(r, 2)), 13);
+        assert_eq!(m.w(at(r, 4)), 110);
+        assert_eq!(m.w(at(r, 6)), 60);
+    }
+
+    /// Wrapping 16-bit: 0fcf with lo = 0xffff (−1) on x = 0 → 0xffff;
+    /// 0ff7 with hi = 0x8000 on y = 0x0005 → 0x8005 (the asm add/sub
+    /// carry is discarded).
+    #[test]
+    fn rect_shift_wraps() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, r, 0, 5, 0, 5);
+        FUN_1118_0fcf(&mut h, &mut m, r, 0x0000_ffff);
+        assert_eq!(m.w(r), 0xffff);
+        plant_rect(&mut m, r, 0, 5, 0, 5);
+        FUN_1118_0ff7(&mut h, &mut m, r, 0x8000_0000);
+        assert_eq!(m.w(at(r, 2)), 0x8005);
+    }
+
+    // ---- 1082 (the corner lerp) ----
+
+    /// asm 0x1093-0x10f2: dst +2 and +0 lerp from a to b (the corner
+    /// pair), +4/+6 keep their planted sentinels. dst=(0,0), a=(0,0)->
+    /// (10,10), b=(20,20)->(40,40): 101f(0, 0, 10, 20, 40) = 20 for
+    /// both lanes → dst (20,20,0xbeef,0xbeef).
+    #[test]
+    fn corner_lerp_writes_only_plus0_plus2() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let dst = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let a = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, dst, 0, 0, 0xbeef, 0xbeef);
+        plant_rect(&mut m, a, 0, 0, 10, 10);
+        plant_rect(&mut m, b, 20, 20, 40, 40);
+        FUN_1118_1082(&mut h, &mut m, dst, a, b);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+        assert_eq!(m.w(dst), 20);
+        assert_eq!(m.w(at(dst, 2)), 20);
+        assert_eq!(m.w(at(dst, 4)), 0xbeef);
+        assert_eq!(m.w(at(dst, 6)), 0xbeef);
+    }
+
+    /// Hand-computed mid-lerp: dst=(5,7), a=(0,2)->(10,12), b=(20,22)->
+    /// (40,42). Lane +0: num = (5−0)·(20−40) = −100, den = (0−10) =
+    /// −10, q = 10, +20 → 30. Lane +2: num = (7−2)·(22−42) = −100, den
+    /// = (2−12) = −10, q = 10, +22 → 32.
+    #[test]
+    fn corner_lerp_midpoint_hand_computed() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let dst = Far {
+            off: 0x2000,
+            seg: 0x3000,
+        };
+        let a = Far {
+            off: 0x2100,
+            seg: 0x3000,
+        };
+        let b = Far {
+            off: 0x2200,
+            seg: 0x3000,
+        };
+        plant_rect(&mut m, dst, 5, 7, 0, 0);
+        plant_rect(&mut m, a, 0, 2, 10, 12);
+        plant_rect(&mut m, b, 20, 22, 40, 42);
+        FUN_1118_1082(&mut h, &mut m, dst, a, b);
+        assert_eq!(m.w(dst), 30);
+        assert_eq!(m.w(at(dst, 2)), 32);
     }
 }

@@ -54,10 +54,11 @@
 //!     wells, 1178:1d4a = the decomp-pinned `actor+8 = 0` store),
 //!     0x1b1a (popup rebuild: 0cad ×3, 1178:1d29 = `actor+8 = event`,
 //!     the +0xfa art clear, the 18b2 loop over event+8, 1c36/1ae2/
-//!     23d0, the 0f2b relay), and 0x2583 (focused-token caret: the
+//!     23d0, the 0f2b relay), 0x2583 (focused-token caret: the
 //!     0cad AL gate, resolved[0x17] law, 11df index, kind1 → 1150:057f
-//!     / kind2 → 1148:2dee with mode = idx==1?2:1). Remaining
-//!     unported: ONLY 0x269c-0x278f (244 B, see below). The 0x17bc-
+//!     / kind2 → 1148:2dee with mode = idx==1?2:1), and 0x269c
+//!     (movie-install handler, landed 2026-10-16 — see below). The
+//!     0x17bc-
 //!     0x187d block is NOT a wrapper — it is the EMITTED
 //!     FUN_1018_17bc (popup1_caption_17bc); the raw-asm body confirms
 //!     the decomp (sel+0xe resolve, in-place capitalize via 3212,
@@ -66,18 +67,31 @@
 //!     0x1020:0x0b5b = FUN_1020_0b5b; 0x1b4d → cite 1178:1d29 =
 //!     FUN_1178_1d29, decomp :33531).
 //!
-//! The one REMAINING unemitted body, `0x269c-0x278f` (244 B): an
-//! editor-shell event-handler callback (reached only through the far
-//! function-pointer tables at 1018:0x294a — reloc 0x0988 BASE →
-//! 1018:269c). Decoded but NOT portable 1:1: after the skipped EH
-//! scaffolding (`mov ax/bx; lcall 11b0:0` scope registration + the
-//! [bp-0x1c] try-state stores — the compiler residue the established
-//! ports skip), the body gates on `2a1c(4f50)` AL, writes DGROUP:0x14,
-//! then calls 1000:402a / 1070:10f6(.,0xca) / WIN87EM!860 / 11b0:030b /
-//! an indirect `lcall es:[bx]` vtable slot, and RETURNS `[bp-0x28]`
-//! while also ARGING `[bp-8]` — two locals the body NEVER writes (the
-//! writers live in the EH scope table / omitted editor code). A 1:1
-//! port would have to invent their values; honest remain.
+//! The last REMAIN unemitted body, `0x269c-0x278f` (244 B), is LANDED
+//! below as [`movie_install_269c`] — the help-topic movie-install
+//! handler. Evidence that closed it (wave-13 gate turn):
+//!   * Reach = far-callback REGISTRATION, not a call: relocs 0x0985
+//!     (BASE) + 0x0988 (OFF16) at `push seg; push 0x269c` (asm
+//!     0x0984-0x0989, t1=4 → entry 8 = cite 1018) inside the
+//!     1018:0x0984-0x09a0 block that pushes help-topic ids 0x39f/0x3a0/
+//!     0x3a1 + a dword into `les bx,[0x4f0c]; lcall es:[bx+0x360]`
+//!     (`add sp,0xe`, cdecl — the handler reads NO stack args).
+//!   * The "[bp-0x28] return" gloss was the EH chain-unlink: `11b0:0000`
+//!     (entry 59, the BC++ RTL/EH seg) builds the context block at
+//!     caller_bp + descriptor[+4] — descriptor 1018:0x2676, +4 = 0xffd8
+//!     → block at [bp-0x28]; block+0 ← DGROUP:0x14 (chain head), [0x14]
+//!     ← &block, block+0xc = the context index (the body's 0xe/6/0x1e/
+//!     0x16 try-states). Both exits' `mov ax,[bp-0x28]; mov ss:[0x14],
+//!     ax` = the unlink; `sub/add dword ss:[0x10]` = the live-object
+//!     tally the block+0x1a/0x1c fields save/restore.
+//!   * [bp-8] (block+0x20, above the init's +0..+0x1c stores) = the
+//!     never-bound catch index — written by no reachable path, IDENTICAL
+//!     residue in the EMITTED twin FUN_1098_0716 (same skeleton
+//!     byte-for-byte; its asm 0x079f/0x07be read it too) — dropped at
+//!     the modeled call shape per the landed 0716-family law.
+//! Modeled: [`Seg1018Api::try_install_11b0_0000`] / `alloc_1000_402a` /
+//! `movie_ctor_1070_10f6` / `set_movie_1030_035c` / `trace_11b0_030b` /
+//! `vcall_w3_slot0` / `tally_add` + the [0x4f58] in-out dword.
 //!
 //! The rest of the 0x269c-0x2907 band is EMITTED and ported (2790 →
 //! slot_text_show_2790, 27c0 → slot_text_hide_27c0, 2857/28b9 →
@@ -455,6 +469,63 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     /// 0x2479-0x247f and repeats; NE relocs keep it unrelocated — the
     /// body never reads it).
     fn global_far_4f38(&mut self) -> Far;
+
+    // ── the 269c movie-install handler's callees (the seg-1098
+    //    0716-family laws, mirrored one declaration per callee) ──
+
+    /// `FUN_1000_4106` — the frame stack check/alloc (269c asm 0x26a6-
+    /// 0x26ab, ax = 0x26; the callee relocates its own return address —
+    /// pure frame, no writer of the locals). Default no-op.
+    fn stack_check_1000_4106(&mut self, _n: u16) {}
+
+    /// `11b0:0000` — the Borland EH context install (269c asm
+    /// 0x26ae-0x26b9: ax = cite 1018 → es, bx = 0x2676 → the scope
+    /// descriptor; the callee reads es:[bx+4] = 0xffd8 and builds the
+    /// context block at caller_bp − 0x28: block+0 ← DGROUP:0x14 (the
+    /// chain head), [0x14] ← &block, block+0xc = the context index the
+    /// body drives with 6/0xe/0x16/0x1e, block+0x1a/0x1c ← DGROUP:0x10/
+    /// 0x12). Default no-op — the block is unlinked on every exit.
+    fn try_install_11b0_0000(&mut self, _seg: u16, _desc: u16) {}
+
+    /// `FUN_1000_402a(bytes)` → dx:ax — malloc (269c asm 0x26db-0x26e2,
+    /// 0x26 bytes; the 50b8 out-of-memory retry loop is inside).
+    fn alloc_1000_402a(&mut self, bytes: u16) -> Far;
+
+    /// `FUN_1070_10f6(obj: far, kind: word)` — the movie-record ctor
+    /// (269c asm 0x26f4-0x2702: (p, 0xca), 6 bytes cleaned; the callee
+    /// self-allocs 0x26 on a null obj, runs FUN_1030_025c(obj, kind, 1,
+    /// 2, 0xffff) + the field stamps, tally +1 inside — decomp :12377).
+    fn movie_ctor_1070_10f6(&mut self, obj: Far, kind: u16);
+
+    /// `FUN_1030_035c(obj: far)` → ax — the api+0x3e0 movie install
+    /// (269c asm 0x2720-0x272d; decomp :9466: slot +0x3e0 gets
+    /// (0x1000, obj+4, obj+6, obj+8), returns *(obj+0x10)). The
+    /// [0x4f58] dword is the host's in-out slot — the body reloads it
+    /// AFTER the call.
+    fn set_movie_1030_035c(&mut self, obj: Far) -> u16;
+
+    /// `11b0:030b(container: far, index: word, 0)` → ax — the host
+    /// trace (269c asm 0x273f-0x274f; `add dword ss:[0x10], ax` after).
+    /// The 0716-family law: the middle word is the never-bound catch
+    /// index ([bp-8], written by no reachable path — identical residue
+    /// in the emitted FUN_1098_0716, asm 0x079f) — dropped at the
+    /// modeled call shape.
+    fn trace_11b0_030b(&mut self, zero: u32, obj: Far) -> u16;
+
+    /// container vtable slot 0, 3-word pack (269c asm 0x275e-0x276f:
+    /// `les bx,[bp-0xa]; les bx,es:[bx]; lcall es:[bx]` with
+    /// (container, the same unbound [bp-8] index, 3) — index dropped).
+    fn vcall_w3_slot0(&mut self, this: Far);
+
+    /// the DGROUP:0x10 live-object tally dword (seg-1108/1198 law;
+    /// 269c: −3 after the ctor at asm 0x2705, + ax after the trace at
+    /// asm 0x2753).
+    fn tally_add(&mut self, d: i32);
+
+    /// dword store/load for the [0x4f58] in-out slot (asm 0x2719-0x271d
+    /// word pair, 0x2730 `mov eax,[0x4f58]`, 0x2779-0x2781 clear).
+    fn put_dword(&mut self, p: Far, v: u32);
+    fn get_dword(&self, p: Far) -> u32;
 }
 
 // ── The 17 ports ─────────────────────────────────────────────────────────
@@ -1248,6 +1319,85 @@ pub fn focused_token_caret_2583(api: &mut dyn Seg1018Api) {
     }
 }
 
+/// Seg-1018 selector (the 269c EH descriptor lives here).
+pub const SEG_1018: u16 = 0x1018;
+
+/// Unemitted `1018:0x269c-0x278f` (244 B) — the help-topic movie-install
+/// handler. The 0x269c-0x2907 band's last unemitted body; the rest is
+/// emitted+ported (2790/27c0/2857/28b9), 0x265a-0x269b is the scope/
+/// name-pointer data band.
+///
+/// Caller shape (the reach — the prior "0x294a table" gloss, pinned to
+/// the relocs): registered as a far CALLBACK, never called by a direct
+/// fixup. The registration lives in the still-unported 1018:0x0984-0x09a0
+/// block: `push 0x269c` (reloc 0x0988 OFF16, t1=4 → entry 8 = cite 1018)
+/// + `push seg` (reloc 0x0985 BASE, same target) + `push 0x39f/0x3a0/
+/// 0x3a1` (help-topic ids — the s_…_doesn_t_work topic family, 0x12
+/// stride) + one dword arg, into `les bx,[0x4f0c]; lcall es:[bx+0x360]`
+/// (the host engine object captured by `_SCRIPTMAIN`), `add sp,0xe` —
+/// cdecl: the DISPATCHER cleans, the handler reads NO stack args ([bp+6…]
+/// never read; frame = far/no-arg callback). Zero xrefs of every other
+/// channel: no t1=8/t2=0x269c record in any segment of MAIN16+HH16, no
+/// near jcc/call/jmp in entry 8, no fallthrough (the 0x265a band is
+/// data), not in the 3-ordinal export table.
+///
+/// Body 1:1 (all stubs NE-reloc-resolved, seg-8 block):
+///   * stack check 0x26 (asm 0x26a6-0x26ab → 1000:4106 — the allocate-
+///     and-relocate-return-address helper, no local writer).
+///   * EH install (asm 0x26ae-0x26b9 → 11b0:0000, descriptor
+///     1018:0x2676): block at [bp-0x28] (descriptor+4 = 0xffd8), block+0
+///     ← DGROUP:0x14 (the context-chain head), [0x14] ← &block,
+///     block+0xc ← 0 = the context index the body drives with
+///     0xe/6/0x1e/0x16 (asm 0x26ef/0x270c/0x2759/0x2772). BOTH exits'
+///     `mov ax,[bp-0x28]; mov ss:[0x14],ax` (asm 0x26cd-0x26d3 /
+///     0x2782-0x2788) is the chain UNLINK — the prior row's "returns
+///     [bp-0x28]" gloss was the misread; there is no return value. The
+///     `sub/add dword ss:[0x10]` (asm 0x2705/0x2753) = the live-object
+///     tally (block+0x1a/0x1c save/restore it in the init).
+///   * `obj = alloc(0x26)` (asm 0x26db-0x26e2 → 1000:402a); null → skip
+///     the ctor (asm 0x26ed je 0x2713) but STILL store + install.
+///   * obj ok → try 0xe, `movie_ctor_1070_10f6(obj, 0xca)` (asm
+///     0x26ef-0x2702, reloc 0x26fe; decomp :12377), tally −3 (asm
+///     0x2705), try 6.
+///   * `[0x4f58] = obj` (asm 0x2713-0x271d word pair), `set_movie_
+///     1030_035c(obj)` (asm 0x2720-0x272d, reloc 0x2729), reload
+///     `cur = [0x4f58]` (asm 0x2730-0x2737).
+///   * cur != 0 → try 0x1e, `trace_11b0_030b(0, cur)` → tally += ax
+///     (asm 0x273f-0x2756), vtable slot 0 (cur, <index>, 3) (asm
+///     0x275e-0x276f), try 0x16.
+///   * `[0x4f58] = 0` (asm 0x2779-0x2781), unlink, `retf`.
+///
+/// The index word ([bp-8], block+0x20 — ABOVE the init's +0..+0x1c
+/// stores) is the never-bound catch variable: written by no reachable
+/// path in evidence. Identical residue in the EMITTED twin
+/// `FUN_1098_0716` (same skeleton byte-for-byte — malloc 0x26, ctor,
+/// [0x4f58] stash, 1030:035c, trace, vtbl0(.,.,3), tally deltas, unlink;
+/// asm 0x079f/0x07be read [bp-8] there too) — the landed 0716-family
+/// law drops it at the modeled call shape.
+pub fn movie_install_269c(api: &mut dyn Seg1018Api) {
+    api.stack_check_1000_4106(0x26); // asm 0x26a6-0x26ab
+    api.try_install_11b0_0000(SEG_1018, 0x2676); // asm 0x26ae-0x26b9
+    let obj = api.alloc_1000_402a(0x26); // asm 0x26db-0x26e2
+    if obj != Far::NULL {
+        // asm 0x26eb-0x2711: the try-protected ctor arm.
+        api.movie_ctor_1070_10f6(obj, 0xca); // asm 0x26f4-0x2702
+        api.tally_add(-3); // asm 0x2705
+    }
+    let slot = Far { off: 0x4f58, seg: DGROUP_SEG };
+    api.put_dword(slot, (obj.off as u32) | ((obj.seg as u32) << 16)); // asm 0x2713-0x271d
+    let _ = api.set_movie_1030_035c(obj); // asm 0x2720-0x272d
+    let raw = api.get_dword(slot); // asm 0x2730-0x2737
+    let cur = Far { off: raw as u16, seg: (raw >> 16) as u16 };
+    if cur != Far::NULL {
+        // asm 0x2738-0x2777: the try-protected notify arm.
+        let n = api.trace_11b0_030b(0, cur); // asm 0x273f-0x274f
+        api.tally_add(n as i32); // asm 0x274f-0x2758
+        api.vcall_w3_slot0(cur); // asm 0x275e-0x276f
+    }
+    api.put_dword(slot, 0); // asm 0x2779-0x2781
+    // asm 0x2782-0x278f: the EH unlink + retf (no return value).
+}
+
 /// Unemitted `1018:0x1a40-0x1b19` — the popup teardown (218 B). Frame:
 /// far actor @bp+6.
 ///
@@ -1443,6 +1593,13 @@ mod tests {
         Commit1ae2(Far),
         EntryF0e { roster: Far, index: u32 },
         Popup0d71 { w: [u16; 4], rect: [u32; 5] },
+        // 269c movie-install callees
+        Alloc402a(u16),
+        Ctor10f6(Far, u16),
+        Set035c(Far),
+        Trace030b(u32, Far),
+        Vslot0(Far),
+        Tally(i32),
     }
 
     struct Rec {
@@ -1472,6 +1629,12 @@ mod tests {
         cfg4f28: [(u16, u16); 4],
         cfg4f18: [u32; 4],
         records_f0e: Vec<(Far, u16, u16)>,
+        // 269c rig state
+        alloc_fail: bool,
+        next_alloc: u16,
+        tally: i32,
+        ret035c: (u16, u16),
+        ret030b: u16,
     }
 
     impl Default for Rec {
@@ -1508,6 +1671,11 @@ mod tests {
                     (Far { off: 0x3000, seg: 0x1058 }, 0, 0),
                     (Far { off: 0x4000, seg: 0x1058 }, 0, 0),
                 ],
+                alloc_fail: false,
+                next_alloc: 0x6000,
+                tally: 0,
+                ret035c: (0, 0),
+                ret030b: 0,
             }
         }
     }
@@ -1685,6 +1853,45 @@ mod tests {
         fn global_far_4f38(&mut self) -> Far {
             self.calls.push(Call::G4f38);
             self.g4f38
+        }
+        fn alloc_1000_402a(&mut self, bytes: u16) -> Far {
+            self.calls.push(Call::Alloc402a(bytes));
+            if self.alloc_fail {
+                return Far::NULL;
+            }
+            let b = Far { off: self.next_alloc, seg: 0x1c00 };
+            self.next_alloc += bytes;
+            b
+        }
+        fn movie_ctor_1070_10f6(&mut self, obj: Far, kind: u16) {
+            self.calls.push(Call::Ctor10f6(obj, kind));
+        }
+        fn set_movie_1030_035c(&mut self, obj: Far) -> u16 {
+            self.calls.push(Call::Set035c(obj));
+            // The host install leaves its container id in the [0x4f58]
+            // in-out slot (the body reloads it right after the call).
+            let cur = Far { off: self.ret035c.0, seg: self.ret035c.1 };
+            self.poke_dword(Far { off: 0x4f58, seg: DGROUP_SEG }, 0, (cur.off as u32) | ((cur.seg as u32) << 16));
+            self.ret035c.0
+        }
+        fn trace_11b0_030b(&mut self, zero: u32, obj: Far) -> u16 {
+            self.calls.push(Call::Trace030b(zero, obj));
+            self.ret030b
+        }
+        fn vcall_w3_slot0(&mut self, this: Far) {
+            self.calls.push(Call::Vslot0(this));
+        }
+        fn tally_add(&mut self, d: i32) {
+            self.calls.push(Call::Tally(d));
+            self.tally += d;
+        }
+        fn put_dword(&mut self, p: Far, v: u32) {
+            self.poke_dword(p, 0, v);
+        }
+        fn get_dword(&self, p: Far) -> u32 {
+            (0..4).fold(0u32, |acc, k| {
+                acc | ((self.byte_at(p, k as u16) as u32) << (k * 8))
+            })
         }
     }
 
@@ -2819,6 +3026,74 @@ mod tests {
         popup_rebuild_1b1a(&mut r, &mut a, event);
         assert_eq!(r.count(|c| matches!(c, Call::Cad0cad(_))), 2); // head + tail
         assert!(!r.calls.iter().any(|c| matches!(c, Call::Menu1c36(_, _))));
+    }
+
+    // ── unemitted >0x100: 269c (the help-topic movie-install handler) ──
+
+    #[test]
+    fn movie_install_269c_installs_and_notifies() {
+        // Hand-computed happy path: obj = alloc(0x26) → (0x6000,0x1c00);
+        // ctor (obj, 0xca); tally −3; [0x4f58] = obj; the set_movie host
+        // leaves container (0x0b00,0x1098) in the in-out slot; the reload
+        // reads it; trace → 0x42; tally −3+0x42 = 0x3f; vtbl slot0 on the
+        // container; the slot ends cleared (asm 0x2779-0x2781).
+        let obj = Far { off: 0x6000, seg: 0x1c00 };
+        let cont = Far { off: 0x0b00, seg: 0x1098 };
+        let slot = Far { off: 0x4f58, seg: DGROUP_SEG };
+        let mut r = Rec::default();
+        r.ret035c = (cont.off, cont.seg);
+        r.ret030b = 0x42;
+        movie_install_269c(&mut r);
+        assert_eq!(
+            r.calls,
+            vec![
+                Call::Alloc402a(0x26),
+                Call::Ctor10f6(obj, 0xca),
+                Call::Tally(-3),
+                Call::Set035c(obj),
+                Call::Trace030b(0, cont),
+                Call::Tally(0x42),
+                Call::Vslot0(cont),
+            ]
+        );
+        assert_eq!(r.tally, -3 + 0x42);
+        assert_eq!(r.get_dword(slot), 0);
+    }
+
+    #[test]
+    fn movie_install_269c_alloc_fail_still_installs_null() {
+        // asm 0x26ed `je 0x2713`: the ctor/tally arm is skipped, but the
+        // (0,0) still goes through the [0x4f58] store + the 035c install
+        // (asm 0x2713-0x272d); the reload is null → no trace/vtbl
+        // (asm 0x273d `je 0x2779`).
+        let mut r = Rec::default();
+        r.alloc_fail = true;
+        movie_install_269c(&mut r);
+        assert_eq!(
+            r.calls,
+            vec![Call::Alloc402a(0x26), Call::Set035c(Far::NULL)]
+        );
+        assert_eq!(r.tally, 0);
+        assert_eq!(r.get_dword(Far { off: 0x4f58, seg: DGROUP_SEG }), 0);
+    }
+
+    #[test]
+    fn movie_install_269c_null_container_skips_notify() {
+        // set_movie leaves [0x4f58] = 0 → the reload fails the cur arm
+        // (asm 0x273d); only the ctor arm + tally −3 ran.
+        let obj = Far { off: 0x6000, seg: 0x1c00 };
+        let mut r = Rec::default();
+        movie_install_269c(&mut r);
+        assert_eq!(
+            r.calls,
+            vec![
+                Call::Alloc402a(0x26),
+                Call::Ctor10f6(obj, 0xca),
+                Call::Tally(-3),
+                Call::Set035c(obj),
+            ]
+        );
+        assert_eq!(r.tally, -3);
     }
 }
 

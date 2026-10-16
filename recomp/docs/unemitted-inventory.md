@@ -28,6 +28,13 @@ Counts = portable source-level bodies (prologue-bearing, retf-terminated, cohere
 ## C. Totals
 HH16/UNLOCK ≈ 335 (1000:17, 1018:8, 1020:40, 10f0:122, 10f8:54, 10e0+10e8:32, 1128+10c0:62); MAIN16 ≈ 173 (1008:2, 1070:42, 1098+1128:66, 10f8:18, 10e0/10e8:5, 1190+11b0:27, 1198:~3, tails bands:~10). GRAND TOTAL ≈ 508 portable unemitted bodies.
 
+Wave-13 closure (2026-10-16): MAIN16 1018:0x269c-0x278f — the last
+">0x100 wrapper-remain" body — landed as `movie_install_269c`
+(seg1018.rs; help-topic movie-install handler, reach = the 0x0985/0x0988
+registration relocs, EH chain-unlink + never-bound catch index decoded,
+3 hand-computed tests). The BigWrappers band (0x1a40/0x1b1a/0x2583 +
+the 15 small relays) is in the same closure.
+
 ## D. Proposed ≤10-lane split (biggest first)
 1. HH16 10f0 — 122 (DGROUP twin map already in hh16_10f0.rs)
 2. MAIN16 1128+1098 — 66 (show-open dispatcher anchor)
