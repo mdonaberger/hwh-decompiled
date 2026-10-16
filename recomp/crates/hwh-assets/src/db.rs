@@ -499,6 +499,11 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         (20, 0) => Some(7), // bioclass: the listening idle = family 7 (20702) -
                             // the cel match at t1400/1250, the best of all 20
                             // family cels with the realized palette
+        (15, 0) => Some(4), // bioclass: the cap kid listening = 15452 — DOUBLE-
+                            // confirmed: the cel match (256.15, the best of 20)
+                            // AND the clean gate -0.142 (the cap kid band); the
+                            // panicked/guilty mood beats hold the SAME cel (the
+                            // mood = no cel swap for this body)
         // NOTE: the (15,0)->4 / (16,0)->6 / (11,0)->4 sweep rows were
         // REVERTED — the gate showed the cap kid -0.142 but the farleft
         // +0.118 and Stella +0.439: 11402's footprint overlaps Stella's
