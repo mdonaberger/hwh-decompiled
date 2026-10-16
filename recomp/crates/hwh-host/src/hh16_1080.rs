@@ -483,9 +483,13 @@ pub trait Seg1080Host {
     /// 1128:0f01(w62ce, w62d0, prev_ax) -> ax. asm 0x0e1c-0x0e2c.
     fn popup_pre_1128_0f01(&mut self, a: u16, b: u16, prev: u16) -> u16;
     /// 10c0:02ec(17 words) -> dx:ax popup id. asm 0x0e2c-0x0e5b
-    /// (`add sp,0x22`; the `push 0`/`push 0xffff` pair at 0x0e38-0x0e3e is
-    /// fixup-patched to the far pointer 10c0:0000 — INTERNAL fixup @0x0e39
-    /// + IMPORT type-5 @0x0e3c; `zero` is the `66 6a 00` dword 0).
+    /// (`add sp,0x22` = 17 words; the `push 0`/`push 0xffff` pair at
+    /// 0x0e38-0x0e3e is fixup-patched to the far pointer 10c0:0000 —
+    /// PTR32 offset fixup @0x0e39 + BASE segment fixup @0x0e3c, reloc
+    /// rows t1=25 t2=0; `zero` is the `66 6a 00` dword 0; `style` is the
+    /// ninth [bp+0x18] dword pushed at 0x0e31; `prev_c79` is the 0x0e1b
+    /// push — the 1098:0c79 ax that survives the 1128:0f01 call and
+    /// closes the packet).
     #[allow(clippy::too_many_arguments)]
     fn popup_create_02ec(
         &mut self,
@@ -499,9 +503,10 @@ pub trait Seg1080Host {
         h: u16,
         win: FarPtr,
         zero: u32,
-        j: u32,
+        style: u32,
         k: u16,
         l: u16,
+        prev_c79: u16,
     ) -> u32;
     /// 1090:0000(out ss:bp-8 cell, word, word) — asm 0x1012-0x1022.
     fn begin_1090_0000(&mut self, a: u16, b: u16);
@@ -1193,6 +1198,12 @@ pub fn fun_1080_0dac(host: &mut dyn Seg1080Host, id: u32) {
 /// popup — free slot (0d52), 1098:0c79 → 1128:0f01 → 10c0:02ec chain
 /// seeded from the DGROUP default words, store {id, target} in the slot,
 /// announce via 0dac. Returns the id dword (0 when no slot).
+///
+/// Nine params (22 bytes at the only caller, MAIN16 10d0:1b31-1b59
+/// `add sp,0x16`): (a,b) = items far (rec+0x19), c = 0, (d,e) = help far
+/// (MAIN16 DGROUP:0x1fb4, ""), target = the template far (10d0:0x1338 —
+/// stored into the registry row, never pushed on), (g,h) = rec far,
+/// style = dword 4 ([bp+0x18], pushed into the 02ec packet at 0x0e31).
 pub fn fun_1080_0de4(
     host: &mut dyn Seg1080Host,
     st: &mut Seg1080State,
@@ -1204,6 +1215,7 @@ pub fn fun_1080_0de4(
     target: u32,
     g: u16,
     h: u16,
+    style: u32,
 ) -> u32 {
     // asm 0x0df6-0x0dfb: FUN_1080_0d52; [bp-6] dword = 0
     let slot = fun_1080_0d52(st);
@@ -1216,11 +1228,12 @@ pub fn fun_1080_0de4(
         // asm 0x0e2c-0x0e5b: FUN_10c0_02ec(17 words)
         let r = host.popup_create_02ec(
             a, b, c, d, e, slot, g, h,
-            FarPtr::new(0x10c0, 0x0000), // fixups @0x0e39/@0x0e3c
+            FarPtr::new(0x10c0, 0x0000), // PTR32 @0x0e39 + BASE @0x0e3c
             0,                           // `66 6a 00` dword 0
-            target,
+            style,                       // dword [bp+0x18] (asm 0x0e31)
             st.popup_word,
             p2,
+            p1, // the 0x0e1b push — 17th packet word
         );
         // asm 0x0e5c-0x0e67: mov [bp-4],dx; mov [bp-6],ax; cmp dword,0
         if r != 0 {
@@ -2241,9 +2254,9 @@ mod tests {
             self.events.push(Ev::PreF01(a, b, prev));
             0x22
         }
-        fn popup_create_02ec(&mut self, a: u16, b: u16, c: u16, d: u16, e: u16, slot: u16, g: u16, h: u16, win: FarPtr, zero: u32, j: u32, k: u16, l: u16) -> u32 {
+        fn popup_create_02ec(&mut self, a: u16, b: u16, c: u16, d: u16, e: u16, slot: u16, g: u16, h: u16, win: FarPtr, zero: u32, style: u32, k: u16, l: u16, prev_c79: u16) -> u32 {
             self.events.push(Ev::Create02ec(format!(
-                "{a},{b},{c},{d},{e},{slot},{g},{h},{},{zero},{j},{k},{l}",
+                "{a},{b},{c},{d},{e},{slot},{g},{h},{},{zero},{style},{k},{l},{prev_c79}",
                 Mock::s(win)
             )));
             self.create_02ec
@@ -2546,22 +2559,23 @@ mod tests {
         assert_eq!(fun_1080_0d52(&st), 0xffff);
 
         // Happy create: exact 02ec arg chain (asm 0x0e0b-0x0e5b) with the
-        // DGROUP defaults seeded and the 0x10c0:0000 win ptr.
+        // DGROUP defaults seeded, the 0x10c0:0000 win ptr, the [bp+0x18]
+        // style dword in the packet (target is stored, never pushed) and
+        // both ax results closing the 17-word packet.
         let mut m = Mock::default();
         let mut st = Seg1080State::default();
         st.popup_defaults = [0x11, 0x22, 0x33, 0x44];
         st.popup_word = 0x66;
         m.create_02ec = 0x5566_7788;
         m.name_0582 = "popup name".into();
-        let id = fun_1080_0de4(&mut m, &mut st, 1, 2, 3, 4, 5, 0xaabb_ccdd, 7, 8);
+        let id = fun_1080_0de4(&mut m, &mut st, 1, 2, 3, 4, 5, 0xaabb_ccdd, 7, 8, 4);
         assert_eq!(id, 0x5566_7788);
         assert_eq!(st.popups[0], PopupSlot { id: 0x5566_7788, target: 0xaabb_ccdd });
         assert!(m.events.contains(&Ev::PreC79(0x33, 0x44)));
         assert!(m.events.contains(&Ev::PreF01(0x11, 0x22, 0x11)));
         assert!(m.events.contains(&Ev::Create02ec(format!(
-            "1,2,3,4,5,0,7,8,{},0,{},102,34",
+            "1,2,3,4,5,0,7,8,{},0,4,102,34,17",
             Mock::s(FarPtr::new(0x10c0, 0)),
-            0xaabb_ccdd_u32
         ))));
         // 0dac announce: 0582(id) → 1020:0c15(name) (asm 0x0dbe-0x0dda).
         assert!(m.events.contains(&Ev::Name0582(0x5566_7788)));
@@ -2570,14 +2584,14 @@ mod tests {
         let mut m2 = Mock::default();
         let mut st2 = Seg1080State::default();
         m2.create_02ec = 0;
-        assert_eq!(fun_1080_0de4(&mut m2, &mut st2, 1, 2, 3, 4, 5, 6, 7, 8), 0);
+        assert_eq!(fun_1080_0de4(&mut m2, &mut st2, 1, 2, 3, 4, 5, 6, 7, 8, 4), 0);
         assert_eq!(st2.popups[0], PopupSlot::default());
         assert!(!m2.events.iter().any(|e| matches!(e, Ev::Name0582(..))));
         // No free slot → body exits before any host call (asm 0x0e07 jl).
         let mut st3 = Seg1080State::default();
         st3.popups.iter_mut().for_each(|p| p.id = 1);
         let mut m3 = Mock::default();
-        assert_eq!(fun_1080_0de4(&mut m3, &mut st3, 1, 2, 3, 4, 5, 6, 7, 8), 0);
+        assert_eq!(fun_1080_0de4(&mut m3, &mut st3, 1, 2, 3, 4, 5, 6, 7, 8, 4), 0);
         assert!(m3.events.is_empty());
     }
 
