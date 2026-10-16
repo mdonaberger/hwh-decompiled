@@ -272,7 +272,13 @@ mod tests {
     #[test]
     fn family_table_reproduces_on_every_corpus_payload() {
         const ACCEPTANCE_ROSTERS: [u32; 11] = [7, 8, 10, 3, 1, 4, 5, 20, 15, 16, 13];
-        let measured: [(u32, i32, i32); 15] = [
+        let measured: [(u32, i32, i32); 18] = [
+            (20, 0, 7),
+            (15, 0, 4),
+            // (16,0) deliberately ABSENT: the earlier sweep landed it and
+            // the gate reverted it (+0.118 - 11402's footprint pollutes
+            // Stella's band; the overlap-safe sweep = the prerequisite).
+            (20, 8, 3),
             (20, 2, 3),
             (15, 3, 3),
             (15, 2, 1),

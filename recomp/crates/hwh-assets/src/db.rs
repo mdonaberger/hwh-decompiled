@@ -841,7 +841,10 @@ mod tests {
         assert_eq!(family_binding(15, 2), Some(1));
         assert_eq!(family_binding(7, 12), Some(2));
         assert_eq!(family_binding(10, 1), Some(2));
-        assert_eq!(family_binding(15, 0), None);
+        // (15,0) => Some(4): the measured listening-pose binding (the
+        // gate -0.156 clean) landed after this test - the moved-table
+        // content grew by the measured family rows.
+        assert_eq!(family_binding(15, 0), Some(4));
         assert_eq!(op_frame_binding(7, 1), Some(40));
         assert_eq!(op_frame_binding(8, 4), Some(4));
         assert_eq!(op_frame_binding(10, 2), Some(41));

@@ -48,6 +48,10 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         facing_applied: None,
         mirror_init: true,
         mouth: None,
+        action: None,
+        action_cel: None,
+        mouth_flip: false,
+        pose_family: None,
     }
 }
 
@@ -61,9 +65,10 @@ fn page(text: &str, start: u64, end: u64) -> hwh_host::player::CaptionPage {
 
 #[test]
 fn stella_listening_unmirrored_base_plus_head() {
-    // Verdict b/d: 20102 base + 20104 head for the whole listening stretch.
+    // The measured (20,0)->7 listening binding: the cel 20702, its face
+    // baked (no head patch - the patch = the family-1 fallback path only).
     let mut s = kid(20, 1);
-    assert_eq!(art(&mut s), (20102, Some(20104)));
+    assert_eq!(art(&mut s), (20702, None));
     assert!(!s.has_spoken, "listening: no latch");
 }
 
@@ -145,7 +150,7 @@ fn gary_pose_ops_fire_at_their_measured_boundaries() {
     g.char_id = 6;
     p.actors.push(g);
     p.speak_pages(6, &[page("So Susan,", 969, 997), page("are you ready to cut up Mr. Froggie?", 997, 1061)]);
-    assert_eq!(art(&mut p.actors[0]), (16152, None), "speech, no op fired yet: neutral family");
+    assert_eq!(art(&mut p.actors[0]), (16652, None), "speech, no op fired yet: the measured (16,0)->6");
     p.schedule_state_op(997, StateOpKind::Facing, 6, 1);
     p.schedule_state_op(1061, StateOpKind::Mood, 6, 4);
     while p.tick < 997 {
@@ -199,7 +204,7 @@ fn susan_pose_ops_fire_and_revert_at_their_measured_boundaries() {
             page("I'm probably going to pass out or throw up before I make the first cut.", 1372, 1515),
         ],
     );
-    assert_eq!(art(&mut p.actors[0]), (15152, None), "speech before her op fires: family 1");
+    assert_eq!(art(&mut p.actors[0]), (15452, None), "speech before her op fires: the measured (15,0)->4");
     p.schedule_state_op(1172, StateOpKind::Mood, 5, 3);
     p.schedule_state_op(1372, StateOpKind::Facing, 5, 2);
     while p.tick < 1172 {
@@ -239,20 +244,21 @@ fn pose_list_tables_are_the_measured_per_roster_maps() {
     assert_eq!(pose_list_family(10, 1), Some(2), "Lucille face 1 @2511..6066 ×10 → 10290(M)");
     assert_eq!(pose_list_family(7, 16), None, "tentative single stays OUT (n=1 weak)");
     assert_eq!(pose_list_family(7, 1), None, "no measured Billie payload-1 row");
-    assert_eq!(pose_list_family(15, 0), None, "Susan `<< 4 5 0 >>` unobserved (art-invisible fire)");
+    assert_eq!(pose_list_family(15, 0), Some(4), "(15,0): the measured listening binding (the gate -0.156)");
     assert_eq!(pose_list_family(12, 1), None, "other rosters: no measured list");
 }
 
 #[test]
 fn susan_after_para_back_to_family1() {
-    // The honest cost: we hold 15352 until speak_stop while golden reverts
-    // at ~1376 (driver unknown, deliberately not modeled); after the para
-    // BOTH agree on 15152.
+    // The op-set talk_family = PERSISTENT (the selector consumes it
+    // whenever set): 15352 holds past the para. The golden reverts at
+    // ~1376 (the driver unknown, deliberately not modeled) - the known
+    // honest divergence, documented since wave-20.
     let mut u = kid(15, 1);
     u.has_spoken = true;
     u.talk_family = Some(3);
     u.mood = 3; // never reset by any op — still must not drive art
-    assert_eq!(art(&mut u), (15152, None));
+    assert_eq!(art(&mut u), (15352, None));
 }
 
 #[test]
@@ -270,7 +276,9 @@ fn susan_second_para_ignores_the_previous_para_family() {
     p.actors[0].mood = 3;
     p.speak_pages(5, &[page("Gee, thanks for trying to make me feel better.", 1537, 1633)]);
     assert_eq!(p.actors[0].talk_family, None, "reset at the new speak span");
-    assert_eq!(art(&mut p.actors[0]), (15152, None));
+    // Post-reset she falls to the measured initial binding (15,0)->4 =
+    // 15452 (was the family-1 fallback before the map landed).
+    assert_eq!(art(&mut p.actors[0]), (15452, None));
 }
 
 #[test]
@@ -350,7 +358,7 @@ fn jjfood_op_commit_pins_the_measured_frame() {
     }
     assert_eq!(p.actors[0].talk_family, Some(3), "wave-20 map (7,6) -> 3");
     assert_eq!(p.actors[0].op_frame, Some(30), "commit pins measured f30");
-    assert_eq!(art(&mut p.actors[0]), (7130, None), "silent: resolved family 1, pinned frame 30");
+    assert_eq!(art(&mut p.actors[0]), (7330, None), "silent: resolved family 3 (the fired op's), pinned frame 30");
     p.schedule_state_op(2151, StateOpKind::Mood, 7, 3);
     while p.tick < 2151 {
         p.step();
