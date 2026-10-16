@@ -358,3 +358,48 @@ final-state laws, evidence anchors, and open items.
 - CALIBRATED expectations recorded with their asm cites inline in the tests.
 - Coverage: 100.0% of decomp-defined functions (1,957/1,957); asm-only
   unemitted bands landed (wave 34); ledger 66/66 = 100.0%.
+
+## Session addendum 2026-10-16 (editor lane, waves 39-40) - MAIN16.DLL rebuild begun; the byte-exact save + the document model + the 1108 band
+
+- THE EDITOR ARCHITECTURE (3 recon agents): MAIN16.DLL = the creator engine
+  (39,443 lines, 797 fns), dispatched via GetProcAddress("_SCRIPTMAIN")
+  @hh16_raw.c:25102; the save format = .hhi ITSELF (the writer strings
+  byte-match parse.rs's reader); the editor reuses everything below the
+  frame loop through a ~170-entry engine vtable (the thing-blit chain, the
+  single Im08 decoder, the MoviSnd audio); the 0x5648 play loop =
+  play-exclusive. Full law base in face-asm/FINDINGS.md (the EDITOR-LANE
+  RECON + the svtts AMENDMENT).
+- SVTTS LANE CLOSED: SVTextToPhon = ABSENT (the prior target = a phantom -
+  hh16's DGROUP slot, never read). The ret-N ABI law (7 exports verified);
+  the phoneme table = stride 0x1a x 256 rows direct-indexed by phone code
+  (seg1:+0x8ee0), six sign-extended u16 fields/phone + the coarticulation
+  pass (next row).
+- THE BYTE-EXACT SAVE (661c8573 + ByteProof): write_hhi(parse(bytes)) ==
+  bytes for BOTH shipped plays - bioclass 6255/6255, demo 3285/3285
+  (independent probe + cmp). The emit laws corpus-anchored per section;
+  the raw-text capture fields (raw_tail/raw_prefixes/raw_tails/trailing/
+  orphan) landed in the AST (23e91c63) - bioclass's 2482B act-1 script
+  now survives the round trip.
+- THE DOCUMENT MODEL (f11ddb8d + 2b7c6ad0): EditorDoc with add_char (the
+  133e gate law) + record_op (the 25025 bounds law); every recorder-
+  emitted opcode has an AST variant (the census: 22ee=7, 24cb=2, 2dee=19
+  + the 196e shapes); the save-side geometry = RECOMPUTE-AT-SAVE (the
+  decomp law: the recorder funnel never touches geometry; the loader =
+  the linear scan), fixpoint + landmark-anchored, stale-not-guessed.
+- THE SEG-1108 BAND COMPLETE (ad399c3c + 73867a02 + 690b3e81): the
+  FUN_1108_0000 family, 1f39, the 1028 wrapper band, ALL SIX audio bodies
+  (1fa4/22fd/26cf/29ea/2b20/2d19) + the census-folded tails, 0bbd (the
+  0x137c sDlogCreate window builder + the jump-table loader), FUN_1000_337d
+  (the scanf wrapper). 50+ hand-computed tests. 1018:00cb CORRECTED =
+  KERNEL!ord 203 (not a function). tools/ne_relocs.py = the NE reloc law
+  (t1<=7 imports, t1>=8 internal cites; the Borland seg-reloc variant).
+- THE END-TO-END PROOF: open bioclass -> record_op -> recompute -> save ->
+  reparse -> recompute -> rewrite = byte-identical fixpoint; the unmutated
+  byte-exact invariant holds.
+- FLOOR: suite 1553 passed / 0 failed (34 suites); the play gate 18.24
+  +/-0.00 struck THREE times through the editor landings (GateStrike
+  x2 + the parent). The play surface untouched.
+- REMAIN (the editor lane): the popup system (the law unmapped), the
+  recorder census depth (beyond 22ee/24cb/2dee), the token-chrome port
+  verification, the seg-1000 FUN_1000_1f52 scan engine (0x518B, the
+  shape-documented seam), FUN_1108_0bbd's untested pump exit path.
