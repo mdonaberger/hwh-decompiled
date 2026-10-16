@@ -496,9 +496,16 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         // A/B: the ACTN "lipstick" stream = the wrong cels; the family
         // binding = the applier law.
         (20, 8) => Some(3),
-        (20, -1) => Some(8), // bioclass: the TALK pose = family 8 (20802, the
-                            // hands-clasped talk gesture) - the cel match at
-                            // her speak beat (2550): 222.97 vs 20702's 224.92
+        (15, -1) => Some(4), // bioclass: the cap kid's TALK = the same 15452 -
+                            // the persistent pose family (the match at the
+                            // talk beat t1600: 256.15, the best of 20); the
+                            // mouths = the viseme patches, not the cel swap
+        (16, -1) => Some(6), // bioclass: the farleft's TALK = the same 16502
+                            // (the match at the talk beat t1400: 149.64, the
+                            // strongest of the sweep)
+        // (20,-1) => 8 was REVERTED: the gate +0.157 on her talk band - the
+        // cel match favored 20802 weakly but the render = worse; Stella's
+        // talk pose = the remaining measured question.
         (20, 0) => Some(7), // bioclass: the listening idle = family 7 (20702) -
                             // the cel match at t1400/1250, the best of all 20
                             // family cels with the realized palette
