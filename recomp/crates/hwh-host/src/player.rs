@@ -578,7 +578,8 @@ pub fn mouth_sprite_id(
 fn talk_patch_offset(body: u32) -> Option<(i32, i32)> {
     match body {
         16 => Some((148, 66)),
-        15 => Some((106, 77)),
+        // Susan: the frown line at stage (491,132); origin (385,43) - the +12px off her nose (the user's 00:57)
+        15 => Some((105, 89)),
         _ => None,
     }
 }
