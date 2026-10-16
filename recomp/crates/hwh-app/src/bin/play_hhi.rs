@@ -843,7 +843,19 @@ fn main() {
                         for s in first_span..first_span + n_spans {
                             tts_sink.char_of_span.insert(s, cid);
                         }
-                        let sched = reanchor_events(cid, sync_events);
+                        // Sidecar mode: para_sync is already in this
+                        // mode's own re-timed tick space — the golden
+                        // flip-window override applies to the GATE path
+                        // only (the gate = the golden 1:1; the sidecar =
+                        // the stretched holds = a different space).
+                        let sched: Vec<hwh_host::speech::SpanSync> = sync_events
+                            .into_iter()
+                            .map(|(wparam, at_tick, word)| hwh_host::speech::SpanSync {
+                                at_tick,
+                                wparam,
+                                word,
+                            })
+                            .collect();
                         tts.attach_sync(first_span, sched);
                     }
                     // Unbound speech (heuristic fallback): no LUT pages →
