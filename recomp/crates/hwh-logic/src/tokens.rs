@@ -275,7 +275,7 @@ fn decode_record(inner: &str) -> Command {
             .split("\\0")
             .next()
             .unwrap_or("");
-        return Command::Title { style, text: hwh_hhi::unescape(title_text) };
+        return Command::Title { style, text: hwh_hhi::unescape(title_text), post: String::new() };
     }
 
     if inner.starts_with("8 ") || inner.starts_with("8\t") {

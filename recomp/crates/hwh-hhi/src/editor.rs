@@ -43,10 +43,82 @@
 //! `Chunk::body_offset`/`body_len`, the `Map` slots' absolute spans and
 //! the header's `total_length`/`chunk_length` all describe the buffer the
 //! play was parsed from. [`crate::write_hhi`] re-serializes from the AST
-//! (emitting Map slots verbatim), so the fields above are stale until the
-//! save-side recompute, which lives outside this crate.
+//! (emitting Map slots verbatim), so the fields above are stale until
+//! [`recompute`] runs.
+//!
+//! # The save-side recompute law ([`recompute`])
+//!
+//! **The 1994 engine recomputes at save; it does not maintain the
+//! geometry incrementally per edit.** Decomp evidence:
+//!
+//! - The editor's mutation path never touches byte geometry. Every stage
+//!   operation funnels through `FUN_1148_1829` (`main16_raw.c:24681`) →
+//!   gate `FUN_1148_133e` (`:24338`) → append `FUN_1148_196e` (`:24728`)
+//!   or the EventToken constructor `FUN_1148_1b16` (`:24911`), which
+//!   formats each recorded token with the `<< %hd %hd %hd %hd %hd >>`
+//!   template (`s_<<__hd__hd__hd__hd__hd_>>_11c0_1b7f`, referenced at
+//!   `main16_raw.c:25000`) into a token array. No function on that path
+//!   reads or writes a Map span or a header length. (The UI dialog layer
+//!   above the save — e.g. `FUN_1138_02d2`, `main16_raw.c:21643`, the
+//!   Save-As dialog constructor — only wires menu handlers; the pooled
+//!   11c0 string tables it stores carry the emitter templates, not the
+//!   law.)
+//! - The loader is a linear scan of the whole text buffer
+//!   (`FUN_1148_11e1`, `main16_raw.c:24180`; the
+//!   `token is not in textbuffer` error at `:24290`), so Map position in
+//!   the file is irrelevant and the spans are absolute raw-buffer
+//!   offsets (parse.rs module docs, ticket 007/008).
+//!
+//! The saved buffer itself is the proof of what the save recomputes.
+//! Both shipped plays were saved by MAIN16's editor; measuring their
+//! bytes against their own header fields gives one uniform law
+//! (demo.hhi 3285 bytes, bioclass.hhi 6255 bytes, byte-verified):
+//!
+//! - `Header` field 1 `total_length` = the raw byte offset of the FIRST
+//!   `\r\nMap:` line — the length of the header + cast + chunk-script
+//!   region that precedes the Map directory (demo: 3047 = the
+//!   `\r\nMap:` at 3047; bioclass: 566 = the `\r\nMap:` at 566).
+//! - `Header` field 2 `chunk_length` = the emitted length of the FIRST
+//!   Map section's line prefix + slot table (demo: `[3047..3284)` =
+//!   237; bioclass: `[566..806)` = 240 — in both files exactly the
+//!   `\r\nMap: ` prefix plus the slot groups, excluding any inline
+//!   script riding the Map line's raw tail).
+//! - Map type-1 slot (charId *k*) = the FULL raw span of the
+//!   `\r\nChar: *k*` line, from its leading `\r\n` to the next
+//!   `\r\n` (demo `<<128 35 0 1>>`, bioclass `<<128 34 0 1>>`).
+//! - Map type-2 slot = the script region: from the first `\r\nChunk:`
+//!   line start to the first `\r\nMap:` line start, or to
+//!   end-of-content (the buffer minus the trailing sentinel) when the
+//!   chunks outlast the directory (demo `<<551 2496 0 2>>` ends at
+//!   3047 = the Map line; bioclass `<<3524 2730 0 2>>` ends at 6254 =
+//!   pre-sentinel EOF).
+//! - Map type-4 slot = the NEXT Map line's span (offset = its `\r\n`
+//!   start, length = line start through the end of its slot table —
+//!   bioclass Map 1 `<<3287 237 0 4>>` = `[3287..3524)`); the LAST
+//!   section carries offset `-1` and its own span by the same rule
+//!   (bioclass Map 2 `<<-1 237 0 4>>`). demo's on-disk sentinel value
+//!   (235, keyword-anchored) deviates from bioclass's line-anchored
+//!   237 by exactly the `\r\n` — the two shipped saves disagree on
+//!   that one value; recompute uses the line-anchored rule uniformly,
+//!   which is the rule demo's own `chunk_length` (237) agrees with.
+//!
+//! [`recompute`] derives every field above from the CURRENT content by
+//! serializing the document (`write_hhi`), measuring the produced
+//! buffer — the same scan-your-own-output move as the original save —
+//! and writing the values back. Because field 1/2 digit widths shift
+//! every downstream offset, the derive-and-measure step iterates to a
+//! fixpoint (bounded; sane documents converge in 1–2 passes).
+//!
+//! Scope: geometry only. The raw captures (`Header::padding`,
+//! `Chunk::raw_prefixes`/`raw_tails`, `MapSection::raw_tail`,
+//! `Play::trailing`) are CONTENT, not geometry, and are left as
+//! captured; the current emitter does not read them back. Type-2 slot
+//! *membership* (which section carries the slot) is preserved — the
+//! corpus pairing is file-specific (demo: the Map follows the chunks;
+//! bioclass: the Map precedes its act), so only slot VALUES are
+//! recomputed, never added or dropped.
 
-use crate::model::{CharDef, Command, CuedCommand, Play};
+use crate::model::{CharDef, Command, CuedCommand, MapSlot, Play};
 
 /// Why an editor mutation was rejected.
 ///
@@ -125,11 +197,366 @@ impl EditorDoc {
         self.doc.chunks[chunk_ix].commands.push(cue);
         Ok(())
     }
+
+    /// Recompute the save-side geometry of the wrapped play
+    /// ([`recompute`]).
+    pub fn recompute(&mut self) {
+        recompute(&mut self.doc);
+    }
+}
+
+/// Maximum derive-and-measure passes. Each pass can only grow the header
+/// field digit widths toward their final size, so sane documents converge
+/// in 1–2 passes; the cap only guards pathological width oscillation.
+const RECOMPUTE_PASSES: usize = 16;
+
+/// Recompute the save-side offset/length geometry of `doc` in place: the
+/// header `total_length`/`chunk_length`, every `MapSlot` offset/length,
+/// `Chunk::body_offset`/`body_len` and `MapSection::line_offset` — all
+/// derived from the document's CURRENT content per the law in the module
+/// docs. Leaves the raw content captures untouched. If the mutated
+/// document cannot be serialized back into a parsable buffer (a writer
+/// invariant violation), the document is left unchanged.
+pub fn recompute(doc: &mut Play) {
+    for _ in 0..RECOMPUTE_PASSES {
+        let raw = crate::write_hhi(doc);
+        let measured = match measure(&raw, doc) {
+            Some(m) => m,
+            // serialize→parse is a writer invariant (writer.rs round-trip
+            // tests); an unparsable buffer means corrupt doc state — do
+            // not guess geometry for it.
+            None => return,
+        };
+        let converged = geometry_eq(doc, &measured);
+        apply(doc, measured);
+        if converged {
+            return;
+        }
+    }
+}
+
+/// The geometry measured off one serialized buffer, keyed to the doc's
+/// section/chunk identity.
+#[derive(Clone, Debug)]
+struct Geometry {
+    total_length: i32,
+    chunk_length: i32,
+    /// Per map section (in `Play::map_sections` order): the section's
+    /// slots with recomputed offset/length values.
+    slots: Vec<Vec<MapSlot>>,
+    /// Per chunk: (body_offset, body_len) in the normalized space of the
+    /// measured buffer.
+    chunk_bodies: Vec<(usize, usize)>,
+    /// Per map section: the line offset in the normalized space.
+    line_offsets: Vec<usize>,
+}
+
+fn geometry_eq(doc: &Play, g: &Geometry) -> bool {
+    doc.header.fields[1] == g.total_length
+        && doc.header.fields[2] == g.chunk_length
+        && doc.chunks.iter().map(|c| (c.body_offset, c.body_len)).eq(g.chunk_bodies.iter().copied())
+        && doc
+            .map_sections
+            .iter()
+            .map(|s| s.line_offset)
+            .eq(g.line_offsets.iter().copied())
+        && doc
+            .map_sections
+            .iter()
+            .map(|s| s.slots.as_slice())
+            .eq(g.slots.iter().map(|v| v.as_slice()))
+}
+
+fn apply(doc: &mut Play, g: Geometry) {
+    doc.header.fields[1] = g.total_length;
+    doc.header.fields[2] = g.chunk_length;
+    for (chunk, (offset, len)) in doc.chunks.iter_mut().zip(g.chunk_bodies) {
+        chunk.body_offset = offset;
+        chunk.body_len = len;
+    }
+    for (ix, section) in doc.map_sections.iter_mut().enumerate() {
+        section.line_offset = g.line_offsets[ix];
+        section.slots = g.slots[ix].clone();
+    }
+    // Keep the flattened slot view consistent with the per-section view.
+    doc.map = doc
+        .map_sections
+        .iter()
+        .flat_map(|s| s.slots.iter().copied())
+        .collect();
+}
+
+/// Measure one serialized buffer: parse it back (the reader is the
+/// coordinate authority — the same buffer-scanning move as the original
+/// save) and derive the save law's values from the produced bytes.
+///
+/// Sections and chunks are matched back to `doc` by their positions in
+/// the emitted text (the writer orders sections by offset; the caller's
+/// order defines the identity).
+fn measure(raw: &[u8], doc: &Play) -> Option<Geometry> {
+    let parsed = match crate::parse(raw) {
+        Ok(p) => p,
+        Err(_) => return None,
+    };
+    // normalized→raw position map: `parse` measures in normalized space
+    // (`\r\n`/`\r` → `\n`), MapSlot/header values live in raw space.
+    let norm_to_raw = norm_to_raw_map(raw);
+
+    // Map sections in WRITTEN order (the writer sorts by line offset).
+    // Written order is stable across the fixpoint because the mutation
+    // paths (add_char/record_op) only insert inside one section.
+    let mut order: Vec<usize> = (0..doc.map_sections.len()).collect();
+    order.sort_by_key(|&ix| (doc.map_sections[ix].line_offset, ix));
+    if parsed.map_sections.len() != order.len() {
+        return None;
+    }
+
+    // Raw start of each section's `\r\nMap:` line: parse's line_offset
+    // points at the `Map:` keyword (normalized); step back over the
+    // line end and convert to raw space.
+    let mut line_starts_raw = Vec::with_capacity(order.len());
+    for &ix in &order {
+        let kw_norm = parsed.map_sections[ix].line_offset;
+        match raw_of_norm(&norm_to_raw, kw_norm) {
+            Some(kw_raw) => line_starts_raw.push(kw_raw.saturating_sub(2)),
+            None => return None,
+        }
+    }
+
+    // Where each section's slot table ends in raw space: `Map: ` plus the
+    // emitted slot groups `<<o l c t>> `.
+    let table_ends_raw: Vec<usize> = line_starts_raw
+        .iter()
+        .map(|&start| slot_table_end(raw, start))
+        .collect();
+
+    // End of content (the trailing sentinel is not part of any section).
+    let content_end = raw.len() - parsed.trailing.len();
+
+    // Header field 1: total_length = the first Map line's raw start.
+    let total_length = line_starts_raw.first().copied().unwrap_or(content_end) as i32;
+    // Header field 2: chunk_length = the FIRST section's emitted
+    // line+table length.
+    let chunk_length = match (line_starts_raw.first(), table_ends_raw.first()) {
+        (Some(&start), Some(&end)) => (end - start) as i32,
+        _ => 0,
+    };
+
+    // Map slot values. Slot identity = (written section position, slot
+    // position); only offset/length change.
+    let mut slots: Vec<Vec<MapSlot>> = doc.map_sections.iter().map(|s| s.slots.clone()).collect();
+    for (written_ix, &doc_ix) in order.iter().enumerate() {
+        let parsed_slots = &parsed.map_sections[written_ix].slots;
+        if slots[doc_ix].len() != parsed_slots.len() {
+            return None;
+        }
+        // The next section's line span (type-4 target); for the last
+        // section the target is the section itself (offset -1).
+        let next_in_text = if written_ix + 1 < line_starts_raw.len() {
+            Some((line_starts_raw[written_ix + 1], table_ends_raw[written_ix + 1], false))
+        } else if !line_starts_raw.is_empty() {
+            Some((line_starts_raw[written_ix], table_ends_raw[written_ix], true))
+        } else {
+            None
+        };
+        let script_span = script_region(raw, content_end, &line_starts_raw);
+        let mut char_spans: Vec<(i32, usize, usize)> = Vec::new();
+        for slot_ix in 0..slots[doc_ix].len() {
+            let parsed_slot = parsed_slots[slot_ix];
+            let value = match parsed_slot.slot_type {
+                // The full raw span of this cast member's Char line.
+                1 => {
+                    if char_spans.is_empty() {
+                        char_spans = char_line_spans(raw);
+                    }
+                    char_spans
+                        .iter()
+                        .find(|(id, _, _)| *id == parsed_slot.char_id)
+                        .map(|&(_, start, end)| MapSlot {
+                            offset: start as i32,
+                            length: (end - start) as i32,
+                            ..parsed_slot
+                        })
+                }
+                // The script region (see the module docs for the law).
+                2 => Some(MapSlot {
+                    offset: script_span.map(|(s, _)| s as i32).unwrap_or(-1),
+                    length: script_span.map(|(s, e)| (e - s) as i32).unwrap_or(0),
+                    ..parsed_slot
+                }),
+                // The next (or own, last section) Map line's span.
+                4 => next_in_text.map(|(start, end, is_last)| MapSlot {
+                    offset: if is_last { -1 } else { start as i32 },
+                    length: (end - start) as i32,
+                    ..parsed_slot
+                }),
+                // No corpus evidence for other slot types: keep parsed
+                // identity, leave the stale value.
+                _ => Some(parsed_slot),
+            };
+            match value {
+                Some(v) => slots[doc_ix][slot_ix] = v,
+                // A type-1 slot whose cast member is missing: the slot
+                // table is inconsistent with the cast — refuse to guess.
+                None => return None,
+            }
+        }
+    }
+
+    // Chunk bodies and section line offsets, straight off the reparse
+    // (the reader's normalized coordinates). Written chunk rank ↔ doc
+    // chunk via the same offset ordering the writer used.
+    let mut chunk_bodies = vec![(0usize, 0usize); doc.chunks.len()];
+    if parsed.chunks.len() != doc.chunks.len() {
+        return None;
+    }
+    let mut chunk_order: Vec<usize> = (0..doc.chunks.len()).collect();
+    chunk_order.sort_by_key(|&ix| (doc.chunks[ix].body_offset, ix));
+    for (rank, &doc_ix) in chunk_order.iter().enumerate() {
+        chunk_bodies[doc_ix] = (parsed.chunks[rank].body_offset, parsed.chunks[rank].body_len);
+    }
+    let line_offsets = order
+        .iter()
+        .map(|&doc_ix| parsed.map_sections[written_of(doc_ix, &order)].line_offset)
+        .collect();
+
+    Some(Geometry {
+        total_length,
+        chunk_length,
+        slots,
+        chunk_bodies,
+        line_offsets,
+    })
+}
+
+/// `doc_ix` (index into `doc.map_sections`) → its written-order position.
+fn written_of(doc_ix: usize, order: &[usize]) -> usize {
+    order.iter().position(|&w| w == doc_ix).unwrap_or(doc_ix)
+}
+
+/// One entry per byte: normalized position → raw position.
+fn norm_to_raw_map(raw: &[u8]) -> Vec<u32> {
+    let mut map = Vec::with_capacity(raw.len() + 1);
+    let mut i = 0;
+    while i < raw.len() {
+        map.push(i as u32);
+        if raw[i] == b'\r' && raw.get(i + 1) == Some(&b'\n') {
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    map.push(raw.len() as u32);
+    map
+}
+
+fn raw_of_norm(map: &[u32], norm: usize) -> Option<usize> {
+    map.get(norm).copied().map(|v| v as usize)
+}
+
+/// The slot table of the section whose `\r\nMap:` line starts at `start`:
+/// `Map: ` plus consecutive `<<o l c t>group ` groups. Returns the raw
+/// end position (just past the last group's trailing space).
+fn slot_table_end(raw: &[u8], start: usize) -> usize {
+    let mut pos = start + b"Map: ".len();
+    loop {
+        let group = group_end(raw, pos);
+        match group {
+            Some(end) => pos = end,
+            None => return pos,
+        }
+    }
+}
+
+/// End of one `<<o l c t>> ` group at `pos`, or `None`.
+fn group_end(raw: &[u8], pos: usize) -> Option<usize> {
+    if raw.get(pos) != Some(&b'<') || raw.get(pos + 1) != Some(&b'<') {
+        return None;
+    }
+    let mut end = pos + 2;
+    for field in 0..4 {
+        if field > 0 {
+            if raw.get(end) != Some(&b' ') {
+                return None;
+            }
+            end += 1;
+        }
+        end = token_end(raw, end)?;
+    }
+    if raw.get(end) != Some(&b'>') || raw.get(end + 1) != Some(&b'>') {
+        return None;
+    }
+    end += 2;
+    if raw.get(end) == Some(&b' ') {
+        end += 1;
+    }
+    Some(end)
+}
+
+/// End (exclusive) of the integer token starting at `pos`.
+fn token_end(raw: &[u8], pos: usize) -> Option<usize> {
+    let mut end = pos;
+    if raw.get(end) == Some(&b'-') {
+        end += 1;
+    }
+    let digits_start = end;
+    while matches!(raw.get(end), Some(c) if c.is_ascii_digit()) {
+        end += 1;
+    }
+    if end == digits_start {
+        return None;
+    }
+    Some(end)
+}
+
+/// Raw spans of every top-level `\r\nChar: <slot> ` line: (slot, start,
+/// end). Command bodies separate records with bare `\r`, so a
+/// `\r\nChar: ` sequence only occurs at a cast line.
+fn char_line_spans(raw: &[u8]) -> Vec<(i32, usize, usize)> {
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while let Some(off) = find(raw, b"\r\nChar: ", i) {
+        let num_start = off + b"\r\nChar: ".len();
+        let num_end = token_end(raw, num_start).unwrap_or(num_start);
+        let slot: i32 = std::str::from_utf8(&raw[num_start..num_end])
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(-1);
+        let end = find(raw, b"\r\n", num_end).unwrap_or(raw.len());
+        spans.push((slot, off, end));
+        i = end;
+    }
+    spans
+}
+
+/// The script region: from the first `\r\nChunk: ` line start to the
+/// first Map line start AFTER it — or end-of-content when the chunks
+/// outlast the directory (bioclass's act rides to the sentinel; demo's
+/// script ends at its following Map line).
+fn script_region(raw: &[u8], content_end: usize, map_starts: &[usize]) -> Option<(usize, usize)> {
+    let start = find(raw, b"\r\nChunk: ", 0)?;
+    let end = map_starts
+        .iter()
+        .copied()
+        .find(|&m| m > start)
+        .unwrap_or(content_end)
+        .min(content_end);
+    Some((start, end.max(start)))
+}
+
+fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
+    if from >= haystack.len() {
+        return None;
+    }
+    haystack[from..]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| p + from)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{EditError, EditorDoc};
+    use super::{EditError, EditorDoc, recompute};
     use crate::model::{CharDef, Command, Play};
     use crate::{parse, write_hhi};
 
@@ -141,6 +568,20 @@ mod tests {
              Char: 0 0 Narrator\\0 1 0 1 0 0 0 \r\n\
              Chunk: 0 \r<< 5 1538 >>A quiet hum.";
         parse(SOURCE).expect("minimal fixture parses")
+    }
+
+    /// A play WITH a Map directory, shaped like demo.hhi's tail: two cast
+    /// lines, one chunk body, then the Map line carrying two type-1 cast
+    /// slots, the type-2 script slot and the type-4 sentinel. All slot
+    /// offset/length values are zeroed — stale on purpose; recompute owns
+    /// the real values.
+    fn mapped_play() -> Play {
+        const SOURCE: &[u8] = b"Header: 110 0 0 5 0 2 1 0 0 \r\n\
+             Char: 0 0 Narrator\\0 1 0 1 0 0 0\r\n\
+             Char: 1 1 Gus\\0 1 11 8 7 0 9\r\n\
+             Chunk: 0 \r<< 5 1538 >>A quiet hum.\r\n\
+             Map: <<0 0 0 1>> <<0 0 1 1>> <<0 0 0 2>> <<-1 0 0 4>> ";
+        parse(SOURCE).expect("mapped fixture parses")
     }
 
     fn zoe() -> CharDef {
@@ -167,6 +608,7 @@ mod tests {
         doc.add_char(zoe()).expect("fresh slot is accepted");
 
         let written = write_hhi(&doc.into_play());
+        let written = String::from_utf8_lossy(&written).into_owned();
         let reparsed = parse(written.as_bytes()).expect("mutated play re-parses");
 
         let added = reparsed
@@ -210,6 +652,7 @@ mod tests {
             .expect("chunk 0 exists");
 
         let written = write_hhi(&doc.into_play());
+        let written = String::from_utf8_lossy(&written).into_owned();
         assert!(written.contains("<< 2 3 4 >>"), "mood record serialized: {written}");
         assert!(written.contains("<< 19 3 2 >>"), "action record serialized: {written}");
 

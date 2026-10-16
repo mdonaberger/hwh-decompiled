@@ -1320,7 +1320,7 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
             }
         }
         Command::Shot { fields } => player.shot(fields),
-        Command::Title { style, text } => player.title(*style, text),
+        Command::Title { style, text, .. } => player.title(*style, text),
         Command::Opening { scene_key, open, title, placements, .. } => {
             // The v100 opening token, in engine order: the scene-set
             // FIRST (field A IS the scene key — direct SCNE address,
@@ -3547,7 +3547,8 @@ mod tests {
         }));
         assert!(stage_op_defers(&hwh_hhi::Command::Title {
             style: 9,
-            text: "The Next Day At School...".into()
+            text: "The Next Day At School...".into(),
+            post: String::new()
         }));
         assert!(!stage_op_defers(&sound));
         assert!(!stage_op_defers(&pose));
@@ -3680,7 +3681,7 @@ mod tests {
             .iter()
             .map(|ev| match ev {
                 DrainEvent::Op(hwh_hhi::Command::Shot { .. }) => "shot".into(),
-                DrainEvent::Op(hwh_hhi::Command::Title { style, text }) => {
+                DrainEvent::Op(hwh_hhi::Command::Title { style, text, .. }) => {
                     format!("title{style} {text}")
                 }
                 DrainEvent::Op(_) => "op".into(),

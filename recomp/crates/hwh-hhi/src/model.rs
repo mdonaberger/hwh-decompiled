@@ -86,19 +86,66 @@ pub struct OpeningPlacement {
 /// One inline `<< opcode args >>` command from a chunk body.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    Shot { fields: Vec<i32> },                    // 18
-    Title { style: i32, text: String },           // 9
-    Sound { resource_id: i32 },                   // 5
-    Speak { char_id: i32 },                       // 7 — following text belongs to this speaker
-    WordReplace { surface: String, replacement: String }, // 17
-    Pose { char_id: i32, pose: i32 },             // 1
-    Mood { char_id: i32, mood: i32 },             // 2
-    MoveTo { char_id: i32, x: i32, y: i32 },      // 3
-    Facing { char_id: i32, facing: i32 },         // 4
-    Beat { beat: i32 },                           // 13
-    Animate { char_id: i32, dx: i32, dy: i32, mode: i32 }, // 15
-    Visibility { char_id: i32, state: i32 },      // 16
-    Action { char_id: i32, count: i32 },          // 19
+    Shot {
+        fields: Vec<i32>,
+    }, // 18
+    /// Op 9. `text` = the title with `\s` unescaped and any leading `\r`
+    /// escape stripped; `post` = the record's verbatim bytes from after the
+    /// style integer to the record end (trimmed of the `<<`/`>>` delimiters'
+    /// outer whitespace) — the optional leading `\r` escape, the `\0`
+    /// terminator, and everything the engine ignores after it (corpus:
+    /// ` \rFriends\sForever?\0 0`, ` Biology\sClass\0 0`). The writer
+    /// re-emits `post` verbatim when present so a save is byte-exact; empty
+    /// for hand-built records.
+    Title {
+        style: i32,
+        text: String,
+        post: String,
+    }, // 9
+    Sound {
+        resource_id: i32,
+    }, // 5
+    Speak {
+        char_id: i32,
+    }, // 7 — following text belongs to this speaker
+    WordReplace {
+        surface: String,
+        replacement: String,
+    }, // 17
+    Pose {
+        char_id: i32,
+        pose: i32,
+    }, // 1
+    Mood {
+        char_id: i32,
+        mood: i32,
+    }, // 2
+    MoveTo {
+        char_id: i32,
+        x: i32,
+        y: i32,
+    }, // 3
+    Facing {
+        char_id: i32,
+        facing: i32,
+    }, // 4
+    Beat {
+        beat: i32,
+    }, // 13
+    Animate {
+        char_id: i32,
+        dx: i32,
+        dy: i32,
+        mode: i32,
+    }, // 15
+    Visibility {
+        char_id: i32,
+        state: i32,
+    }, // 16
+    Action {
+        char_id: i32,
+        count: i32,
+    }, // 19
     /// The version-100 opening token
     /// `<< 8 sceneKey open Title\0 count (slot x y)×count >>` (wave-12
     /// scout decode): the play's scene-set, title card, and opening
@@ -116,14 +163,20 @@ pub enum Command {
         open: i32,
         title: String,
         placements: Vec<OpeningPlacement>,
-    },                                            // 8
+    }, // 8
     /// The version-100 per-slot two-state toggle `<< 12 slot state >>`
     /// (state ∈ {1,2} corpus-wide): bracketing around the slot's own
     /// speech; the immediate per-slot field write is the decode
     /// candidate. The visual law is UNRESOLVED (handler unlocated) —
     /// the port logs the write and changes no art.
-    SlotState { slot: i32, state: i32 },          // 12
-    Unknown { opcode: i32, args: Vec<i32> },
+    SlotState {
+        slot: i32,
+        state: i32,
+    }, // 12
+    Unknown {
+        opcode: i32,
+        args: Vec<i32>,
+    },
 }
 
 /// A command plus the free text that follows it (the spoken line / narration).
@@ -140,8 +193,14 @@ pub struct Chunk {
     /// not part of any section).
     pub body_len: usize,
     pub commands: Vec<CuedCommand>,
+    /// Raw bytes between the chunk index and the body's first byte,
+    /// verbatim in RAW file coordinates: typically ` \r` (v110: the body
+    /// starts on the next line) or ` ` (v100: the body rides the chunk
+    /// line). Empty for hand-built chunks — the writer then falls back to
+    /// the version-derived ` \r` separator law.
+    pub line_tail: Vec<u8>,
     /// Raw body bytes BEFORE each command's `<<`, parallel to `commands`
-    /// (normalized coordinates, verbatim otherwise): entry *i* holds the
+    /// (raw file coordinates, verbatim): entry *i* holds the
     /// bytes between the previous command's `>>` (or the body start for
     /// *i* = 0) and this command's `<<` — the inter-command separators the
     /// old AST dropped, plus any free text that trails the previous
@@ -149,10 +208,11 @@ pub struct Chunk {
     /// original separators, spacing, and `\s`/`\0` escapes.
     pub raw_prefixes: Vec<Vec<u8>>,
     /// Raw body bytes AFTER each command's `>>` up to the next `<<` (for
-    /// the last command: to the body end), parallel to `commands`. Entry
-    /// *i* equals `raw_prefixes[i + 1]` by construction; keeping both lets
-    /// the writer emit either per-command trailing text or per-command
-    /// leading separators without re-deriving either.
+    /// the last command: to the body end), parallel to `commands`, in raw
+    /// file coordinates. Entry *i* equals `raw_prefixes[i + 1]` by
+    /// construction; keeping both lets the writer emit either per-command
+    /// trailing text or per-command leading separators without re-deriving
+    /// either.
     pub raw_tails: Vec<Vec<u8>>,
 }
 
@@ -183,11 +243,11 @@ pub struct MapSection {
     pub slots: Vec<MapSlot>,
     /// Raw bytes after the last captured slot group through to just before
     /// the next section's line-end (the next `Map:`/`Chunk:` line, or the
-    /// [`Play::trailing`] sentinel) — normalized coordinates, verbatim
-    /// otherwise. This is where a version-110 act's script rides inline on
-    /// its Map line: bioclass.hhi carries 2482 bytes of free text with
-    /// inline commands after the slot table, bare-`\r`-separated in the
-    /// raw file, that the old AST dropped entirely.
+    /// [`Play::trailing`] sentinel) — RAW file coordinates, verbatim. This
+    /// is where a version-110 act's script rides inline on its Map line:
+    /// bioclass.hhi carries the act's free text with inline commands after
+    /// the slot table, bare-`\r`-separated in the raw file, that the old
+    /// AST dropped entirely.
     pub raw_tail: Vec<u8>,
 }
 
@@ -195,6 +255,14 @@ pub struct MapSection {
 #[derive(Clone, Debug, Default)]
 pub struct Play {
     pub header: Header,
+    /// The orphan bytes between the `Header:` line and the first section
+    /// line (`Char:`/`Map:`/`Chunk:`), RAW file coordinates, verbatim:
+    /// bioclass.hhi carries a stray `Ma` line there (`...\r\nMa\r\nChar:`),
+    /// preceded by its own `\r\n` and followed by none — the writer emits
+    /// it verbatim between the padding block and the first section's
+    /// leading `\r\n`. Empty for clean files (demo.hhi) and hand-built
+    /// docs.
+    pub orphan: Vec<u8>,
     pub chars: Vec<CharDef>,
     pub chunks: Vec<Chunk>,
     /// All Map slots in file order (flattened across sections).

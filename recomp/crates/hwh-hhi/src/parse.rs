@@ -26,14 +26,16 @@
 //! starts at the `<<` following the index, not after the newline.
 //!
 //! Raw-text preservation (the byte-exact-save prerequisite): the bytes the
-//! field grammar does not consume are captured verbatim at parse time —
+//! field grammar does not consume are captured verbatim at parse time, in
+//! RAW file coordinates — `Header::padding`, [`Play::orphan`] (the stray
+//! bytes between the Header line and the first section line),
 //! `MapSection::raw_tail` (everything after a Map line's last slot through
 //! to the next section, where a v110 act's script rides inline),
-//! `Chunk::raw_prefixes`/`raw_tails` (the inter-command separators and
-//! per-command trailing text), and `Play::trailing` (the final `\x00`
-//! sentinel). Like `Header::padding` these are normalized-space bytes;
-//! only the line-end bytes normalization collapsed differ from the raw
-//! file (`\r`/`\r\n` read as `\n`).
+//! `Chunk::line_tail`/`raw_prefixes`/`raw_tails` (the chunk-line tail, the
+//! inter-command separators and per-command trailing text), and
+//! [`Play::trailing`] (the final `\x00` sentinel). The writer re-emits these
+//! spans verbatim, so a save reproduces the original line ends (`\r\n` vs
+//! bare `\r`) and filler bytes exactly.
 
 use crate::model::{CharDef, Chunk, Command, CuedCommand, Header, MapSection, MapSlot, Play};
 
@@ -77,10 +79,41 @@ pub fn normalize_endings(raw: &[u8]) -> Vec<u8> {
 }
 
 /// Parse a complete play. Offsets in the returned structures are relative to
-/// the normalized buffer (use [`normalize_endings`] to reproduce it).
+/// the normalized buffer (use [`normalize_endings`] to reproduce it); the
+/// raw-capture fields (`Header::padding`, [`Play::orphan`],
+/// [`Chunk::line_tail`]/`raw_prefixes`/`raw_tails`, `MapSection::raw_tail`,
+/// [`Play::trailing`]) hold RAW file coordinates, verbatim.
 pub fn parse(raw: &[u8]) -> Result<Play, ParseError> {
     let norm = normalize_endings(raw);
-    parse_normalized(&norm)
+    let rmap = raw_offset_map(raw);
+    parse_normalized(&norm, raw, &rmap)
+}
+
+/// Normalized→raw offset map: entry *i* is the raw offset of normalized
+/// byte *i*, entry `norm.len()` is `raw.len()`. Normalization maps each
+/// `\r\n`/`\r` onto one `\n`, so consecutive entries may be 1 or 2 apart
+/// and every raw byte belongs to exactly one normalized byte.
+pub(crate) fn raw_offset_map(raw: &[u8]) -> Vec<usize> {
+    let mut map = Vec::with_capacity(raw.len() + 1);
+    let mut i = 0usize;
+    while i < raw.len() {
+        map.push(i);
+        if raw[i] == b'\r' {
+            i += 1; // the \r maps onto the normalized \n …
+            if i < raw.len() && raw[i] == b'\n' {
+                i += 1; // … and a CRLF absorbs its \n
+            }
+        } else {
+            i += 1;
+        }
+    }
+    map.push(raw.len());
+    map
+}
+
+/// The raw bytes image of normalized span `[a, b)`.
+pub(crate) fn raw_span<'a>(raw: &'a [u8], map: &[usize], a: usize, b: usize) -> &'a [u8] {
+    &raw[map[a]..map[b]]
 }
 
 /// Split into lines on `\n` with their offsets in the given buffer.
@@ -103,16 +136,22 @@ fn decode(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
+fn parse_normalized(buf: &[u8], raw: &[u8], rmap: &[usize]) -> Result<Play, ParseError> {
     let lines = lines_with_offsets(buf);
     if lines.is_empty() {
-        return Err(ParseError { offset: 0, message: "empty file".into() });
+        return Err(ParseError {
+            offset: 0,
+            message: "empty file".into(),
+        });
     }
 
     // ── Header ──
     let (hdr_off, hdr_line) = lines[0];
     if !hdr_line.starts_with(b"Header:") {
-        return Err(ParseError { offset: hdr_off, message: "missing Header: line".into() });
+        return Err(ParseError {
+            offset: hdr_off,
+            message: "missing Header: line".into(),
+        });
     }
     let mut nums = [0i32; 9];
     let mut filled = 0usize;
@@ -132,7 +171,10 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
         }
         *slot = decode(&hdr_line[start..scan])
             .parse()
-            .map_err(|_| ParseError { offset: hdr_off + start, message: "bad header number".into() })?;
+            .map_err(|_| ParseError {
+                offset: hdr_off + start,
+                message: "bad header number".into(),
+            })?;
         filled += 1;
     }
     if filled < 7 {
@@ -143,12 +185,22 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
     }
     // Padding block: raw bytes after the last numeric field to end of line
     // (the 0xF1-filled block). scanf consumes the trailing separator, so skip
-    // whitespace before capturing.
+    // whitespace before capturing. RAW coordinates: demo-style filler is
+    // not UTF-8 and the writer emits the block byte-exactly.
     while scan < hdr_line.len() && hdr_line[scan].is_ascii_whitespace() {
         scan += 1;
     }
-    let padding = hdr_line[scan.min(hdr_line.len())..].to_vec();
-    let header = Header { fields: nums, padding };
+    let padding = raw_span(
+        raw,
+        rmap,
+        hdr_off + scan.min(hdr_line.len()),
+        hdr_off + hdr_line.len(),
+    )
+    .to_vec();
+    let header = Header {
+        fields: nums,
+        padding,
+    };
 
     // ── Characters ──
     let mut chars = Vec::new();
@@ -162,7 +214,10 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                 .unwrap_or("0")
                 .trim()
                 .parse()
-                .map_err(|_| ParseError { offset: off, message: "bad Char slot".into() })?;
+                .map_err(|_| ParseError {
+                    offset: off,
+                    message: "bad Char slot".into(),
+                })?;
             let display_id = parts.next().unwrap_or("").trim().to_string();
             // Field 2 numerically: the v100 art-body carrier (cast law).
             let cast_id: u32 = display_id.parse().unwrap_or(0);
@@ -199,11 +254,32 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
     // stops before it.
     let trailing: Vec<u8> = if buf.last() == Some(&0) {
         let start = buf.iter().rposition(|&b| b == 0).unwrap_or(buf.len());
-        buf[start..].to_vec()
+        raw[rmap[start]..].to_vec()
     } else {
         Vec::new()
     };
     let content_end = buf.len() - trailing.len();
+    // The orphan span: everything between the Header line's line-end and
+    // the first section line (`Char:`/`Map:`/`Chunk:`), RAW coordinates.
+    // bioclass.hhi carries a stray `Ma` line there. The span excludes the
+    // line-end before the first section (the section emitters supply their
+    // own leading `\r\n`) but includes the Header line's own line-end, so
+    // verbatim emission reproduces `...\r\nMa` before the next `\r\nChar:`.
+    let orphan: Vec<u8> = match lines
+        .iter()
+        .position(|(_, line)| {
+            strip_prefix_bytes(line, b"Char:").is_some()
+                || strip_prefix_bytes(line, b"Map:").is_some()
+                || strip_prefix_bytes(line, b"Chunk:").is_some()
+        })
+        .filter(|&ix| ix > 0)
+    {
+        Some(ix) => {
+            let first_start = lines[ix].0;
+            raw_span(raw, rmap, lines[0].0 + lines[0].1.len(), first_start - 1).to_vec()
+        }
+        None => Vec::new(),
+    };
     // Section line starts (`Map:`/`Chunk:`) — the span boundary every
     // section runs to (minus its line-end).
     let section_starts: Vec<usize> = lines
@@ -238,11 +314,17 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                 scan += 1;
             }
             if scan == digits_start {
-                return Err(ParseError { offset: off, message: "bad Chunk index".into() });
+                return Err(ParseError {
+                    offset: off,
+                    message: "bad Chunk index".into(),
+                });
             }
             let index: i32 = decode(&rest[num_start..scan])
                 .parse()
-                .map_err(|_| ParseError { offset: off, message: "bad Chunk index".into() })?;
+                .map_err(|_| ParseError {
+                    offset: off,
+                    message: "bad Chunk index".into(),
+                })?;
             // Body starts after this line's newline — except in v100 plays,
             // where the body rides on the header line and begins at the
             // first `<<` following the chunk index.
@@ -250,6 +332,9 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                 Some(rel) => off + "Chunk:".len() + scan + rel,
                 None => off + line.len() + 1,
             };
+            // The chunk-line tail: raw bytes between the index and the body
+            // (` \r` v110 / ` ` v100), emitted verbatim by the writer.
+            let line_tail = raw_span(raw, rmap, off + "Chunk:".len() + scan, body_offset).to_vec();
             // Body ends where the next Map:/Chunk: line starts; the newline
             // before it is the body's last byte boundary (excluded). The
             // trailing sentinel (if any) ends the file's last section.
@@ -259,9 +344,21 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
             }
             .min(content_end);
             let body_len = body_end.saturating_sub(body_offset);
-            let (commands, raw_prefixes, raw_tails) =
-                parse_chunk_commands(&buf[body_offset..body_offset + body_len]);
-            chunks.push(Chunk { index, body_offset, body_len, commands, raw_prefixes, raw_tails });
+            let (commands, raw_prefixes, raw_tails) = parse_chunk_commands(
+                &buf[body_offset..body_offset + body_len],
+                raw,
+                rmap,
+                body_offset,
+            );
+            chunks.push(Chunk {
+                index,
+                body_offset,
+                body_len,
+                line_tail,
+                commands,
+                raw_prefixes,
+                raw_tails,
+            });
         }
     }
 
@@ -278,10 +375,15 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
             let mut slots = Vec::new();
             while let Some(rel) = text[pos..].find("<<") {
                 let start = pos + rel;
-                let Some(end_rel) = text[start..].find(">>") else { break };
+                let Some(end_rel) = text[start..].find(">>") else {
+                    break;
+                };
                 let end = start + end_rel + 2;
                 let inner = &text[start + 2..start + end_rel];
-                let nums: Vec<i32> = inner.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                let nums: Vec<i32> = inner
+                    .split_whitespace()
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
                 if nums.len() >= 4 {
                     slots.push(MapSlot {
                         offset: nums[0],
@@ -304,13 +406,25 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
             }
             .min(content_end)
             .max(off + last_slot_end);
-            let raw_tail = buf[off + last_slot_end..tail_end].to_vec();
+            let raw_tail = raw_span(raw, rmap, off + last_slot_end, tail_end).to_vec();
             map.append(&mut slots.clone());
-            map_sections.push(MapSection { line_offset: off, slots, raw_tail });
+            map_sections.push(MapSection {
+                line_offset: off,
+                slots,
+                raw_tail,
+            });
         }
     }
 
-    Ok(Play { header, chars, chunks, map, map_sections, trailing })
+    Ok(Play {
+        header,
+        orphan,
+        chars,
+        chunks,
+        map,
+        map_sections,
+        trailing,
+    })
 }
 
 fn strip_prefix_bytes<'a>(line: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
@@ -323,7 +437,12 @@ fn strip_prefix_bytes<'a>(line: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
 
 // ── Chunk command parsing (ported from hhi-reader) ──────────────────────────
 
-fn parse_chunk_commands(body: &[u8]) -> (Vec<CuedCommand>, Vec<Vec<u8>>, Vec<Vec<u8>>) {
+fn parse_chunk_commands(
+    body: &[u8],
+    raw: &[u8],
+    rmap: &[usize],
+    base: usize,
+) -> (Vec<CuedCommand>, Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let chunk = &decode(body);
     let mut result: Vec<CuedCommand> = Vec::new();
     let mut raw_prefixes: Vec<Vec<u8>> = Vec::new();
@@ -339,8 +458,9 @@ fn parse_chunk_commands(body: &[u8]) -> (Vec<CuedCommand>, Vec<Vec<u8>>, Vec<Vec
             // previous `>>` (or the body start). The cleaned-text assembly
             // below may drop it (whitespace-only runs carry no words); the
             // raw capture keeps it — these are the inter-command
-            // separators the old AST dropped.
-            raw_prefixes.push(chunk[pos..cmd_start].as_bytes().to_vec());
+            // separators the old AST dropped. RAW coordinates via the
+            // normalized→raw map (body-local `pos` + `base`).
+            raw_prefixes.push(raw_span(raw, rmap, base + pos, base + cmd_start).to_vec());
             // The previous command's raw tail is the same span.
             if let Some(last_tail) = raw_tails.last_mut() {
                 *last_tail = raw_prefixes.last().expect("just pushed").clone();
@@ -376,7 +496,7 @@ fn parse_chunk_commands(body: &[u8]) -> (Vec<CuedCommand>, Vec<Vec<u8>>, Vec<Vec
             // Remaining text — also the last command's raw tail (verbatim,
             // unlike the trimmed text view below).
             if let Some(last_tail) = raw_tails.last_mut() {
-                *last_tail = chunk[pos..].as_bytes().to_vec();
+                *last_tail = raw_span(raw, rmap, base + pos, base + chunk.len()).to_vec();
             }
             let rest = chunk[pos..].trim();
             if !rest.is_empty() {
@@ -403,22 +523,37 @@ fn parse_command(inner: &str) -> Command {
         let rest = &inner[3..];
         let parts: Vec<&str> = rest.splitn(2, "\\0").collect();
         let surface = unescape(parts[0].trim());
-        let replacement = if parts.len() > 1 { unescape(parts[1].trim()) } else { String::new() };
-        return Command::WordReplace { surface, replacement };
+        let replacement = if parts.len() > 1 {
+            unescape(parts[1].trim())
+        } else {
+            String::new()
+        };
+        return Command::WordReplace {
+            surface,
+            replacement,
+        };
     }
 
     if inner.starts_with("9 ") {
-        // << 9 style \rTitle\0 alignment >>
+        // << 9 style [\r]Title\0 … >> — everything after the style integer
+        // is captured verbatim (`post`): the optional leading `\r` escape,
+        // the `\0` terminator, and the trailing bytes the engine ignores
+        // (corpus: ` \rFriends\sForever?\0 0`, ` Biology\sClass\0 0`).
         let rest = &inner[2..];
-        let parts: Vec<&str> = rest.splitn(2, ' ').collect();
-        let style: i32 = parts[0].trim().parse().unwrap_or(0);
-        let title_raw = parts.get(1).copied().unwrap_or("");
-        let title_text = title_raw
+        let style_end = rest.find(' ').unwrap_or(rest.len());
+        let style: i32 = rest[..style_end].parse().unwrap_or(0);
+        let post = rest[style_end..].to_string();
+        let title_text = post
+            .trim_start_matches(' ')
             .trim_start_matches("\\r")
             .split("\\0")
             .next()
             .unwrap_or("");
-        return Command::Title { style, text: unescape(title_text) };
+        return Command::Title {
+            style,
+            text: unescape(title_text),
+            post,
+        };
     }
 
     if inner.starts_with("8 ") || inner.starts_with("8\t") {
@@ -434,29 +569,71 @@ fn parse_command(inner: &str) -> Command {
     }
 
     // All other commands: space-separated integers.
-    let nums: Vec<i32> = inner.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+    let nums: Vec<i32> = inner
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
 
     if nums.is_empty() {
-        return Command::Unknown { opcode: -1, args: vec![] };
+        return Command::Unknown {
+            opcode: -1,
+            args: vec![],
+        };
     }
 
     let opcode = nums[0];
     let args = &nums[1..];
 
     match opcode {
-        18 => Command::Shot { fields: args.to_vec() },
-        5 => Command::Sound { resource_id: args.first().copied().unwrap_or(0) },
-        7 => Command::Speak { char_id: args.first().copied().unwrap_or(0) },
-        1 => Command::Pose { char_id: arg(args, 0), pose: arg(args, 1) },
-        2 => Command::Mood { char_id: arg(args, 0), mood: arg(args, 1) },
-        3 => Command::MoveTo { char_id: arg(args, 0), x: arg(args, 1), y: arg(args, 2) },
-        4 => Command::Facing { char_id: arg(args, 0), facing: arg(args, 1) },
+        18 => Command::Shot {
+            fields: args.to_vec(),
+        },
+        5 => Command::Sound {
+            resource_id: args.first().copied().unwrap_or(0),
+        },
+        7 => Command::Speak {
+            char_id: args.first().copied().unwrap_or(0),
+        },
+        1 => Command::Pose {
+            char_id: arg(args, 0),
+            pose: arg(args, 1),
+        },
+        2 => Command::Mood {
+            char_id: arg(args, 0),
+            mood: arg(args, 1),
+        },
+        3 => Command::MoveTo {
+            char_id: arg(args, 0),
+            x: arg(args, 1),
+            y: arg(args, 2),
+        },
+        4 => Command::Facing {
+            char_id: arg(args, 0),
+            facing: arg(args, 1),
+        },
         13 => Command::Beat { beat: arg(args, 0) },
-        15 => Command::Animate { char_id: arg(args, 0), dx: arg(args, 1), dy: arg(args, 2), mode: arg(args, 3) },
-        16 => Command::Visibility { char_id: arg(args, 0), state: arg(args, 1) },
-        19 => Command::Action { char_id: arg(args, 0), count: arg(args, 1) },
-        12 => Command::SlotState { slot: arg(args, 0), state: arg(args, 1) },
-        _ => Command::Unknown { opcode, args: args.to_vec() },
+        15 => Command::Animate {
+            char_id: arg(args, 0),
+            dx: arg(args, 1),
+            dy: arg(args, 2),
+            mode: arg(args, 3),
+        },
+        16 => Command::Visibility {
+            char_id: arg(args, 0),
+            state: arg(args, 1),
+        },
+        19 => Command::Action {
+            char_id: arg(args, 0),
+            count: arg(args, 1),
+        },
+        12 => Command::SlotState {
+            slot: arg(args, 0),
+            state: arg(args, 1),
+        },
+        _ => Command::Unknown {
+            opcode,
+            args: args.to_vec(),
+        },
     }
 }
 
@@ -475,10 +652,7 @@ fn parse_opening(rest: &str) -> Option<Command> {
     // empty tokens from consecutive separators can't poison the parse.
     let mut it = rest.trim_start().splitn(2, char::is_whitespace);
     let scene_key = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
-    let mut it = it
-        .next()?
-        .trim_start()
-        .splitn(2, char::is_whitespace);
+    let mut it = it.next()?.trim_start().splitn(2, char::is_whitespace);
     let open = it.next().unwrap_or("").trim().parse::<i32>().ok()?;
     let tail = it.next()?.trim_start();
     let term = tail.find("\\0")?;
@@ -498,5 +672,10 @@ fn parse_opening(rest: &str) -> Option<Command> {
         });
         idx += 3;
     }
-    Some(Command::Opening { scene_key, open, title, placements })
+    Some(Command::Opening {
+        scene_key,
+        open,
+        title,
+        placements,
+    })
 }

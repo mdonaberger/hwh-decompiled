@@ -27,12 +27,15 @@
 //! fields for the integer commands, and the `\s`-escaped `\0`-terminated
 //! scanf tokens for the string commands (9/8/17).
 //!
-//! The header padding block is stored raw (`Header.padding`); a `.hhi`'s
-//! padding can carry non-UTF-8 filler bytes (demo.hhi pads with 0xF1), and
-//! [`String`] cannot hold those, so the padding goes through
-//! `String::from_utf8_lossy`. Field-level data is unaffected; demo-style
-//! filler therefore round-trips as replacement characters (bioclass-style
-//! padding — NULs, control bytes and ASCII — is byte-exact).
+//! Byte-exact save: every byte the field grammar does not consume is
+//! captured at parse time in RAW file coordinates (`Header::padding`,
+//! `Play::orphan`, `Chunk::line_tail`/`raw_prefixes`/`raw_tails`,
+//! `MapSection::raw_tail`, `Play::trailing`) and re-emitted verbatim, so a
+//! save reproduces the original line ends (`\r\n` vs bare `\r`) and filler
+//! bytes exactly. [`write_hhi`] therefore returns `Vec<u8>`. Sections carry
+//! a LEADING `\r\n` (that is how the emitter strings are written; every
+//! section line in both shipped plays is preceded by `\r\n`), so the file
+//! ends with the last section's content and no trailing newline.
 
 use crate::model::{Command, MapSection, Play};
 
@@ -41,19 +44,24 @@ fn escape(s: &str) -> String {
     s.replace(' ', "\\s")
 }
 
+/// Append UTF-8 text to the byte buffer.
+fn push_str(out: &mut Vec<u8>, s: &str) {
+    out.extend_from_slice(s.as_bytes());
+}
+
 /// Right-justify `value` to `width` (printf `%*d` semantics: wider values
 /// print in full, never truncated).
-fn push_padded(out: &mut String, value: i32, width: usize) {
+fn push_padded(out: &mut Vec<u8>, value: i32, width: usize) {
     let s = value.to_string();
     for _ in s.len()..width {
-        out.push(' ');
+        out.push(b' ');
     }
-    out.push_str(&s);
+    push_str(out, &s);
 }
 
 /// One `<< … >>` command record.
-fn write_command(out: &mut String, cmd: &Command) {
-    out.push_str("<<");
+fn write_command(out: &mut Vec<u8>, cmd: &Command) {
+    push_str(out, "<<");
     match cmd {
         // Corpus-decoded shot emitter: `<< %2hd …` with width 3 at record
         // positions 5, 6, 12 and 18 (position 1 = the opcode; e.g. bioclass
@@ -62,25 +70,35 @@ fn write_command(out: &mut String, cmd: &Command) {
             const WIDE: [usize; 21] = [
                 2, 2, 2, 2, 3, 3, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 3, 2, 2, 2,
             ];
-            out.push(' ');
+            out.push(b' ');
             push_padded(out, 18, WIDE[0]);
             for (i, field) in fields.iter().enumerate() {
-                out.push(' ');
+                out.push(b' ');
                 push_padded(out, *field, WIDE.get(i + 1).copied().unwrap_or(2));
             }
-            out.push_str(" >>");
+            push_str(out, " >>");
         }
-        Command::Title { style, text } => {
-            // `<< 9 style \rTitle\0 … >>` — the engine strips one leading
-            // `\r` escape and reads to the `\0`; nothing after it re-parses.
-            out.push_str(&format!(" 9 {style} \\r{}\\0 >>", escape(text)));
+        Command::Title { style, text, post } => {
+            // `<< 9 style [\r]text\0 … >>` — the engine strips one leading
+            // `\r` escape and reads to the `\0`; the bytes after the style
+            // integer (`post`, captured verbatim at parse) carry the escape
+            // and the ignored tail. Hand-built records render from `text`.
+            if post.is_empty() {
+                push_str(out, &format!(" 9 {style} \\r{}\\0 >>", escape(text)));
+            } else {
+                push_str(out, &format!(" 9 {style}{post} >>"));
+            }
         }
         Command::WordReplace {
             surface,
             replacement,
         } => {
-            // `<< 17 surface\0 replacement\0 >>`
-            out.push_str(&format!(" 17 {}\\0{}\\0 >>", escape(surface), escape(replacement)));
+            // `<< 17 surface\0 replacement\0 >>` — one separator space
+            // between the two scanf tokens (corpus: `minute\s\0 menete\0`).
+            push_str(
+                out,
+                &format!(" 17 {}\\0 {}\\0 >>", escape(surface), escape(replacement)),
+            );
         }
         Command::Opening {
             scene_key,
@@ -91,30 +109,33 @@ fn write_command(out: &mut String, cmd: &Command) {
             // `<< 8 sceneKey open Title\0 count (slot x y)×count >>` — no
             // `\r` before the title: parse_opening keeps any prefix in the
             // text, so the stored title must re-emit verbatim.
-            out.push_str(&format!(
-                " 8 {scene_key} {open} {}\\0 {}",
-                escape(title),
-                placements.len()
-            ));
+            push_str(
+                out,
+                &format!(
+                    " 8 {scene_key} {open} {}\\0 {}",
+                    escape(title),
+                    placements.len()
+                ),
+            );
             for p in placements {
-                out.push_str(&format!(" {} {} {}", p.slot, p.x, p.y));
+                push_str(out, &format!(" {} {} {}", p.slot, p.x, p.y));
             }
-            out.push_str(" >>");
+            push_str(out, " >>");
         }
-        Command::Speak { char_id } => out.push_str(&format!(" 7 {char_id} >>")),
-        Command::Sound { resource_id } => out.push_str(&format!(" 5 {resource_id} >>")),
-        Command::Beat { beat } => out.push_str(&format!(" 13 {beat} >>")),
+        Command::Speak { char_id } => push_str(out, &format!(" 7 {char_id} >>")),
+        Command::Sound { resource_id } => push_str(out, &format!(" 5 {resource_id} >>")),
+        Command::Beat { beat } => push_str(out, &format!(" 13 {beat} >>")),
         Command::Pose { char_id, pose } => {
-            out.push_str(&format!(" 1 {char_id} {pose} >>"));
+            push_str(out, &format!(" 1 {char_id} {pose} >>"));
         }
         Command::Mood { char_id, mood } => {
-            out.push_str(&format!(" 2 {char_id} {mood} >>"));
+            push_str(out, &format!(" 2 {char_id} {mood} >>"));
         }
         Command::MoveTo { char_id, x, y } => {
-            out.push_str(&format!(" 3 {char_id} {x} {y} >>"));
+            push_str(out, &format!(" 3 {char_id} {x} {y} >>"));
         }
         Command::Facing { char_id, facing } => {
-            out.push_str(&format!(" 4 {char_id} {facing} >>"));
+            push_str(out, &format!(" 4 {char_id} {facing} >>"));
         }
         Command::Animate {
             char_id,
@@ -122,65 +143,91 @@ fn write_command(out: &mut String, cmd: &Command) {
             dy,
             mode,
         } => {
-            out.push_str(&format!(" 15 {char_id} {dx} {dy} {mode} >>"));
+            push_str(out, &format!(" 15 {char_id} {dx} {dy} {mode} >>"));
         }
         Command::Visibility { char_id, state } => {
-            out.push_str(&format!(" 16 {char_id} {state} >>"));
+            push_str(out, &format!(" 16 {char_id} {state} >>"));
         }
         Command::Action { char_id, count } => {
-            out.push_str(&format!(" 19 {char_id} {count} >>"));
+            push_str(out, &format!(" 19 {char_id} {count} >>"));
         }
         Command::SlotState { slot, state } => {
-            out.push_str(&format!(" 12 {slot} {state} >>"));
+            push_str(out, &format!(" 12 {slot} {state} >>"));
         }
         Command::Unknown { opcode, args } => {
-            out.push_str(&format!(" {opcode}"));
+            push_str(out, &format!(" {opcode}"));
             for arg in args {
-                out.push_str(&format!(" {arg}"));
+                push_str(out, &format!(" {arg}"));
             }
-            out.push_str(" >>");
+            push_str(out, " >>");
         }
     }
 }
 
-/// A chunk body: command records separated by bare `\r`, each immediately
-/// followed by its free text. The reader trims separator line ends off the
-/// text, so this re-parses to the identical command/text pairing.
-fn write_chunk_body(out: &mut String, chunk: &crate::model::Chunk) {
+/// A chunk body. Parsed chunks (raw spans present, one per command) emit
+/// each command's captured leading bytes verbatim, then the rendered
+/// record; the last command's captured tail (its trailing free text up to
+/// the next section) closes the body — `raw_tails[i] == raw_prefixes[i+1]`,
+/// so the tails are emitted once, at the end. Hand-built chunks fall back
+/// to the printf law: command records separated by bare `\r`, each
+/// immediately followed by its free text.
+fn write_chunk_body(out: &mut Vec<u8>, chunk: &crate::model::Chunk) {
+    if chunk.raw_prefixes.len() == chunk.commands.len()
+        && chunk.raw_tails.len() == chunk.commands.len()
+    {
+        for (i, (cmd, _)) in chunk.commands.iter().enumerate() {
+            out.extend_from_slice(&chunk.raw_prefixes[i]);
+            write_command(out, cmd);
+        }
+        if let Some(tail) = chunk.raw_tails.last() {
+            out.extend_from_slice(tail);
+        }
+        return;
+    }
     let mut first = true;
     for (cmd, text) in &chunk.commands {
         if !first {
-            out.push('\r');
+            out.push(b'\r');
         }
         first = false;
         write_command(out, cmd);
         if let Some(text) = text {
-            out.push_str(text);
+            push_str(out, text);
         }
     }
 }
 
-/// Serialize a parsed play back to `.hhi` text in the creator engine's
-/// printf grammar. Sections are emitted in original file order
-/// (`MapSection::line_offset` / `Chunk::body_offset`).
-pub fn write_hhi(doc: &Play) -> String {
-    let mut out = String::new();
+/// Serialize a parsed play back to `.hhi` bytes in the creator engine's
+/// printf grammar — byte-for-byte what [`crate::parse`] read, for any file
+/// saved by the creator. Sections are emitted in original file order
+/// (`MapSection::line_offset` / `Chunk::body_offset`); the bytes the field
+/// grammar does not consume are re-emitted verbatim from the raw-capture
+/// fields.
+pub fn write_hhi(doc: &Play) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut s = String::new();
 
     // Header: nine fields, each followed by one space (`Header: %hd %ld %ld
-    // %hd ` + `%hd `×5), then the padding block verbatim.
-    out.push_str("Header:");
+    // %hd ` + `%hd `×5), then the padding block verbatim (raw bytes — it can
+    // carry non-UTF-8 filler), then the orphan span (bioclass's stray `Ma`
+    // line), also verbatim.
+    s.push_str("Header:");
     for field in &doc.header.fields {
-        out.push(' ');
-        out.push_str(&field.to_string());
+        s.push(' ');
+        s.push_str(&field.to_string());
     }
-    out.push(' ');
-    out.push_str(&String::from_utf8_lossy(&doc.header.padding));
+    s.push(' ');
+    out.extend_from_slice(s.as_bytes());
+    out.extend_from_slice(&doc.header.padding);
+    out.extend_from_slice(&doc.orphan);
 
-    // Cast definitions.
+    // Cast definitions. Both shipped plays end the line on the costume
+    // column — no trailing space after the last `%hd`.
     for c in &doc.chars {
-        out.push_str("\r\nChar: ");
-        out.push_str(&format!(
-            "{} {} {}\\0 {} {} {} {} {} {} ",
+        s.clear();
+        s.push_str("\r\nChar: ");
+        s.push_str(&format!(
+            "{} {} {}\\0 {} {} {} {} {} {}",
             c.slot,
             c.display_id,
             c.raw_name,
@@ -191,6 +238,7 @@ pub fn write_hhi(doc: &Play) -> String {
             c.reserved,
             c.costume
         ));
+        out.extend_from_slice(s.as_bytes());
     }
 
     // Chunks and Map sections interleaved in original file order.
@@ -210,28 +258,53 @@ pub fn write_hhi(doc: &Play) -> String {
     for (_, item) in items {
         match item {
             Section::Map(section) => {
-                out.push_str("\r\nMap: ");
-                for slot in &section.slots {
-                    out.push_str(&format!(
-                        "<<{} {} {} {}>> ",
+                s.clear();
+                s.push_str("\r\nMap: ");
+                out.extend_from_slice(s.as_bytes());
+                for (i, slot) in section.slots.iter().enumerate() {
+                    s.clear();
+                    s.push_str(&format!(
+                        "<<{} {} {} {}>>",
                         slot.offset, slot.length, slot.char_id, slot.slot_type
                     ));
+                    out.extend_from_slice(s.as_bytes());
+                    // Slots ride `>>`-space separated; after the last one the
+                    // captured raw tail carries the spacing when present
+                    // (a script tail, or the single space before the
+                    // sentinel / section break).
+                    if i + 1 < section.slots.len() || section.raw_tail.is_empty() {
+                        out.push(b' ');
+                    }
                 }
+                out.extend_from_slice(&section.raw_tail);
             }
             Section::Chunk(chunk) => {
-                out.push_str("\r\nChunk: ");
-                out.push_str(&chunk.index.to_string());
-                out.push(' ');
-                // Version-100 plays ride the body on the chunk line; the
-                // v110 writer emits a bare `\r` separator first.
-                if doc.header.fields[0] != 100 {
-                    out.push('\r');
+                s.clear();
+                s.push_str("\r\nChunk: ");
+                s.push_str(&chunk.index.to_string());
+                out.extend_from_slice(s.as_bytes());
+                // Chunk-line tail: the captured raw bytes between the index
+                // and the body (` \r` v110 / ` ` v100); the version-derived
+                // separator is the hand-built fallback.
+                if chunk.line_tail.is_empty() {
+                    s.clear();
+                    s.push(' ');
+                    out.extend_from_slice(s.as_bytes());
+                    // Version-100 plays ride the body on the chunk line; the
+                    // v110 writer emits a bare `\r` separator first.
+                    if doc.header.fields[0] != 100 {
+                        out.push(b'\r');
+                    }
+                } else {
+                    out.extend_from_slice(&chunk.line_tail);
                 }
                 write_chunk_body(&mut out, chunk);
             }
         }
     }
 
+    // The EOF sentinel, verbatim (the creator's final `\x00`).
+    out.extend_from_slice(&doc.trailing);
     out
 }
 
@@ -284,15 +357,14 @@ mod tests {
         let first = parse(&load("bioclass.hhi")).expect("bioclass.hhi parses");
         let written = write_hhi(&first);
 
-        // The written text opens with the writer-string prefix shape.
-        let first_line: String = written.lines().next().unwrap_or("").into();
-        println!("written first line: {first_line:?}");
+        // The written bytes open with the writer-string prefix shape.
         assert!(
-            written.starts_with("Header: 110 "),
-            "written text must open with `Header: 110 ` prefix, got {first_line:?}"
+            written.starts_with(b"Header: 110 "),
+            "written text must open with `Header: 110 ` prefix, got {:?}",
+            &written[..48.min(written.len())]
         );
 
-        let second = parse(written.as_bytes()).expect("rewritten bioclass.hhi parses");
+        let second = parse(&written).expect("rewritten bioclass.hhi parses");
 
         assert_eq!(first.header.fields, second.header.fields, "header fields");
         assert_eq!(
@@ -304,29 +376,39 @@ mod tests {
         // First Char line in full (the ticket's named assertion).
         let a = &first.chars[0];
         let b = &second.chars[0];
-        assert_eq!((a.slot, &a.name, a.gender, a.body_type, a.costume),
-                   (b.slot, &b.name, b.gender, b.body_type, b.costume),
-                   "first Char line");
+        assert_eq!(
+            (a.slot, &a.name, a.gender, a.body_type, a.costume),
+            (b.slot, &b.name, b.gender, b.body_type, b.costume),
+            "first Char line"
+        );
         assert_eq!(first.chunks.len(), second.chunks.len(), "chunk count");
         for (x, y) in first.chunks.iter().zip(second.chunks.iter()) {
             assert_eq!(x.index, y.index, "chunk index");
             assert_eq!(x.commands, y.commands, "chunk commands + free text");
         }
-        assert_eq!(first.map_sections.len(), second.map_sections.len(), "map section count");
+        assert_eq!(
+            first.map_sections.len(),
+            second.map_sections.len(),
+            "map section count"
+        );
         assert_map_equal(&first.map, &second.map, "map slots");
     }
 
-    /// demo.hhi rides the same grammar; its 0xF1 padding filler is not
-    /// UTF-8 and goes through `from_utf8_lossy`, so the padding block is
-    /// excluded from the equality while every field must round-trip.
+    /// demo.hhi rides the same grammar. Its 0xF1 padding filler is not
+    /// UTF-8; the padding block is captured raw and re-emitted byte-exactly,
+    /// so the whole file round-trips (fields asserted individually anyway).
     #[test]
     fn demo_round_trip_fields() {
         let first = parse(&load("demo.hhi")).expect("demo.hhi parses");
         let written = write_hhi(&first);
-        assert!(written.starts_with("Header: 110 "), "prefix shape");
-        let second = parse(written.as_bytes()).expect("rewritten demo.hhi parses");
+        assert!(written.starts_with(b"Header: 110 "), "prefix shape");
+        let second = parse(&written).expect("rewritten demo.hhi parses");
 
         assert_eq!(first.header.fields, second.header.fields, "header fields");
+        assert_eq!(
+            first.header.padding, second.header.padding,
+            "padding block byte-exact"
+        );
         assert_eq!(first.header.total_length(), second.header.total_length());
         assert_eq!(first.chars.len(), second.chars.len(), "char count");
         assert_chars_equal(&first.chars, &second.chars, "chars");
@@ -335,6 +417,30 @@ mod tests {
             assert_eq!(x.commands, y.commands, "chunk commands + free text");
         }
         assert_map_equal(&first.map, &second.map, "map slots");
+    }
+
+    /// The byte-exact save, file 1 of 2: `write_hhi(parse(bytes)) == bytes`.
+    #[test]
+    fn bioclass_save_is_byte_exact() {
+        let bytes = load("bioclass.hhi");
+        let play = parse(&bytes).expect("bioclass.hhi parses");
+        assert_eq!(
+            write_hhi(&play),
+            bytes,
+            "write_hhi(parse(bioclass)) == bioclass.hhi"
+        );
+    }
+
+    /// The byte-exact save, file 2 of 2: `write_hhi(parse(bytes)) == bytes`.
+    #[test]
+    fn demo_save_is_byte_exact() {
+        let bytes = load("demo.hhi");
+        let play = parse(&bytes).expect("demo.hhi parses");
+        assert_eq!(
+            write_hhi(&play),
+            bytes,
+            "write_hhi(parse(demo)) == demo.hhi"
+        );
     }
 
     /// The v100 opening token re-parses to the same Opening command.
@@ -346,8 +452,11 @@ mod tests {
              \r\nMap: <<128 34 0 1>> <<-1 205 0 4>> ";
         let first = parse(raw).expect("v100 snippet parses");
         let written = write_hhi(&first);
-        let second = parse(written.as_bytes()).expect("rewritten snippet parses");
-        assert_eq!(first.chunks[0].commands, second.chunks[0].commands, "opening token");
+        let second = parse(&written).expect("rewritten snippet parses");
+        assert_eq!(
+            first.chunks[0].commands, second.chunks[0].commands,
+            "opening token"
+        );
         assert_map_equal(&first.map, &second.map, "map slots");
     }
 }

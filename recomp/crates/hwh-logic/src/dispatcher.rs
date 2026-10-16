@@ -115,7 +115,7 @@ impl ParaHooks for HostHooks<'_> {
             hwh_hhi::Command::Action { char_id, count } => self.host.action(*char_id, *count),
             hwh_hhi::Command::Sound { resource_id } => self.host.sound_play(*resource_id),
             hwh_hhi::Command::Shot { fields } => self.host.shot(fields),
-            hwh_hhi::Command::Title { style, text } => self.host.title(*style, text),
+            hwh_hhi::Command::Title { style, text, .. } => self.host.title(*style, text),
             hwh_hhi::Command::Opening { scene_key, open, title, placements, .. } => {
                 // The v100 opening token, in engine order: the scene-set
                 // FIRST (field A IS the scene key — direct SCNE address,
