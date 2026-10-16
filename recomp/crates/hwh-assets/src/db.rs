@@ -499,6 +499,12 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         (20, 0) => Some(7), // bioclass: the listening idle = family 7 (20702) -
                             // the cel match at t1400/1250, the best of all 20
                             // family cels with the realized palette
+        // NOTE: the (15,0)->4 / (16,0)->6 / (11,0)->4 sweep rows were
+        // REVERTED — the gate showed the cap kid -0.142 but the farleft
+        // +0.118 and Stella +0.439: 11402's footprint overlaps Stella's
+        // band, polluting both the sweep and the render. The overlap-safe
+        // sweep (the ink mask excluding the occluded pixels) = the
+        // prerequisite for the re-measure.
         (20, 2) => Some(3), // Stella `<< 4 10 2 >>` @1637 → 20352+20354 @~1671
         (15, 3) => Some(3), // Susan `<< 2 5 3 >>` @1143 → 15352 @~1176
         (15, 2) => Some(1), // Susan `<< 4 5 2 >>` @1206 → revert 15152 @~1376
