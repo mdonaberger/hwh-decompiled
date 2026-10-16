@@ -43,11 +43,12 @@ workspace: `git log`, `recomp/PROGRESS.md`, `.taskloom/tickets/face-asm/FINDINGS
     reconciliation; pins + shas in `golden/baselines/`, corpus refs
     recomp/target/w26/):
     bioclass **8.5219** @1689 · demo **4.8437** @181 · 005
-    **7.5154** @281 · philned **6.0825** @506 · jjfood **10.0589**
+    **7.5154** @281 · philned **6.0825** @506 · jjfood **9.87**
     @435. Hard gate: every pair < 20. (wave-27: 8a99e8ab's blit_frame
     translate split reverted — the index-0 translate is UNIFORM; that
-    commit was the bisected source of demo's 9.63 drift; all five plays
-    green or law-reconciled, bioclass + jjfood CMP_EXIT=0.)
+    commit was the bisected source of demo's 9.63 drift; the revert also
+    improved jjfood 10.0589→9.87; bioclass CMP_EXIT=0, all five plays
+    green or law-reconciled.)
   - Editor-lane play canary: fresh render `--start 396`, crop-golden
     `16,48,1308,978` → mean **18.24** @1689, 100% < 20. Re-struck at delta
     0.00 through every editor landing (last: GateStrike14 on this tree).
@@ -196,7 +197,7 @@ and collide across lanes — cite hashes, not wave numbers.
    runner; roster-6 base side LEFT + park family/frame rows (6354
    renders); walk-end-restage latch promotion; the per-thing act
    timescale (jjfood τ=5, strict 7-lock fit); Face = PlaySnd verbatim
-   (01:18 law) at zero ticks. jjfood **10.0589** · philned **6.0825**.
+   (01:18 law) at zero ticks. jjfood **9.87** · philned **6.0825**.
    **The demo/005 reconciliation: CLOSED 2026-10-16 (wave-27)** —
    git-bisected to 8a99e8ab (the blit_frame translate split); reverted
    to the UNIFORM index-0 translate law; demo 9.63→**4.8437**, 005
@@ -217,8 +218,13 @@ and collide across lanes — cite hashes, not wave numbers.
    TTS + a play-anchored full-play capture — capture work, not recomp code.
 
 ### C. Editor-lane remains (MAIN16.DLL creator engine)
-1. `FUN_1000_1f52` scan engine (0x518B) — shape-documented seam, not decoded.
-2. `FUN_1108_0bbd` untested pump exit path.
+1. ~~`FUN_1000_1f52` scan engine~~ CLOSED 2026-10-16 (wave-28): it is
+   the Borland RTL `__scanf` core, ported 1:1 (`fn_1000_1f81` +
+   tests); the callers (337d/1108_0000/1120_14e8) are unemitted
+   wrappers at shape level (FINDINGS wave-28 amendment).
+2. ~~`FUN_1108_0bbd` untested pump exit path~~ CLOSED 2026-10-16
+   (wave-28): the three exit legs pinned by hand-computed tests
+   (+3, hwh-host 1458/0).
 3. Recorder census depth beyond 22ee=7 / 24cb=2 / 2dee=19 (+ the 196e shapes).
 4. Token-chrome port verification (the 902/903/938 strips are editor-UI
    furniture; verify the port renders them where the editor shows them).

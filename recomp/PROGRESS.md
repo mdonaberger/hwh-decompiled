@@ -30,7 +30,7 @@
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
-> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 10.0589
+> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 9.87
 > @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
 > reverted — the index-0 translate is UNIFORM; demo's +33 arcade band
 > was that commit, bisected; the +0.05/+0.03 residuals vs the old
@@ -81,8 +81,9 @@ final-state laws, evidence anchors, and open items.
   **8.5219** @1689 (the op-1 act law; +0.0007 on 5 rows vs the 8.5212
   gate-turn pin — 3 laugh arm-timing rows = the measured_fire_page
   standing TODO, 1 row improved by the Faces-free cry cadence) ·
-  philned **6.0825** @506 · jjfood **10.0589** @435 (both improved under
-  the op-1/ACT + roster-6 park law; refs target/w26/*-w26.perframe.txt).
+  philned **6.0825** @506 · jjfood **9.87** @435 (both improved under
+  the op-1/ACT + roster-6 park law and the wave-27 translate revert;
+  refs target/w26/).
   demo **4.8437** @181 · 005 **7.5154** @281 (wave-27 re-strike after
   the reconciliation: the 8a99e8ab blit_frame translate split was
   FIRST-BAD by git bisect on the demo chain — its sprite-only index-0
@@ -576,11 +577,16 @@ final-state laws, evidence anchors, and open items.
 - LANDED: blit_frame passes translate0=true again (one flag + the
   comment); the bg-blit pin test's row markers shifted off the sentinel
   (index 0 is never a data marker). Gates: bioclass CMP_EXIT=0 · demo
-  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood CMP_EXIT=0 vs
-  the wave-26 ref — ALL five plays green or law-reconciled; demo/005
-  pins re-struck (the +0.055/+0.031 residuals vs the old pins = the
-  wave-36/37 law-backed residue, byte-level attributed by the first
-  bisect pass). Suite **1695/0**.
+  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood **9.87** @435
+  (CORRECTED 2026-10-16 PM: the original addendum cited "jjfood
+  CMP_EXIT=0" from the STALE Oct-14 gate-run.log — bg_62's stream
+  truncated before jjfood and it was never measured that turn; the
+  fresh chain run measures 9.87, an IMPROVEMENT from 10.0589 — the
+  translate revert also corrects jjfood's index-0 backdrop pixels; ref
+  target/w26/jjfood-w27.perframe.txt). demo/005 pins re-struck (the
+  +0.055/+0.031 residuals vs the old pins = the wave-36/37 law-backed
+  residue, byte-level attributed by the first bisect pass). Suite
+  **1695/0**.
 - FLEET NOTE: 3 of 4 subagents died on inference-admission errors this
   turn (model pool saturated); the bisect + pixel attribution were run
   parent-direct per the standing rule. 005's two op-1 records verified

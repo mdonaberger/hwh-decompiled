@@ -7819,5 +7819,71 @@ mod bbd_tests {
         assert!(!s.contains("user114"), "{s}");
         assert_eq!(s.matches("getmsg").count(), 2, "{s}"); // no dispatch loop
     }
+
+    // -- the pump GetMessage-false continuation (asm 0x1df8 `je 0x1ebb`) --
+    // getmsg==0 → `continue`: the `while [0x3306] != 0` condition is
+    // re-checked (0x3306 = the client, nonzero) and GetMessage is called
+    // again; no dispatch band runs. Pins the FALSE leg distinct from the
+    // getmsg==1 dispatch path (the 2nd getmsg panics under the smoke).
+    #[test]
+    fn bbd_pump_getmsg_false_continues() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        let mut h = spin_h();
+        h.getmsg = 0; // the inert host's FALSE: the loop must continue
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err()); // the spin on the 2nd getmsg
+        let s = h.evs();
+        // the false return never reaches the 0x1e4a dispatch band
+        assert!(!s.contains("user90"), "{s}");
+        assert!(!s.contains("user113"), "{s}");
+        assert!(!s.contains("user114"), "{s}");
+        // the condition re-check fired: a 2nd GetMessage before the panic
+        assert_eq!(s.matches("getmsg").count(), 2, "{s}");
+    }
+
+    // -- the client-self ancestor leg (asm 0x1dfe-0x1e1c → 0x1e4a) --
+    // b82(client, mh) with mh == the client: `or si,si` (nonzero) then
+    // `cmp si,di` equal → true on the FIRST leg, straight to dispatch —
+    // no swallow band. The 2nd b82 (tool3) is never consulted.
+    #[test]
+    fn bbd_pump_client_self_dispatch() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        m.set_w(BBD_MSG, 0x4444); // MSG.hwnd == the client (0x4444)
+        m.set_w(BBD_MSG.disp(2), 0x201); // an out-of-range id (no swallow)
+        let mut h = spin_h();
+        h.getmsg = 1;
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err()); // the spin on the 2nd getmsg
+        let s = h.evs();
+        // the client-self leg lands the 0x1e4a dispatch (ord90 == 0 → 113/114)
+        assert!(s.contains("user90(fffe:ffa4,17476)"), "{s}");
+        assert!(s.contains("user113(fffe:ffa4)"), "{s}");
+        assert!(s.contains("user114(fffe:ffa4)"), "{s}");
+        assert_eq!(s.matches("getmsg").count(), 2, "{s}");
+    }
+
+    // -- the dispatch suppression on ord90 != 0 (asm 0x1e4a-0x1e6b) --
+    // user_ord_90 returns nonzero → the `if == 0` guard is false → the
+    // user113/user114 pair is skipped; the loop still re-polls getmsg.
+    #[test]
+    fn bbd_pump_90_nonzero_suppresses() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        m.set_w(BBD_MSG, 0); // MSG.hwnd 0: both b82 legs false → fall-through
+        m.set_w(BBD_MSG.disp(2), 0x201);
+        let mut h = spin_h();
+        h.getmsg = 1;
+        h.ord90_rv = 1; // nonzero → suppress user113/user114
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err()); // the spin on the 2nd getmsg
+        let s = h.evs();
+        assert!(s.contains("user90(fffe:ffa4,17476)"), "{s}");
+        assert!(!s.contains("user113"), "{s}");
+        assert!(!s.contains("user114"), "{s}");
+        assert_eq!(s.matches("getmsg").count(), 2, "{s}");
+    }
+
 }
 
