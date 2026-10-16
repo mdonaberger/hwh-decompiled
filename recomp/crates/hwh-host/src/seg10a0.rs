@@ -2002,6 +2002,24 @@ pub fn hh16_1483() -> u16 {
     0
 }
 
+/// `FUN_10a0_14b1` (raw ASM `14b1-14c7`; Ghidra-unemitted — the next raw
+/// entry after the landed 1483 stub) — **the editor vtable +0x554 entry**
+/// (byte-verified: the 1078 builder stores `mov word es:[bx+0x554],
+/// 0xffff` at 0x18eb with the seg/off fixups at operands 0x18e9/0x18f0
+/// both → 10a0:14b1; neighbor +0x550 → 10a0:13d8's run). No-arg stub:
+/// the Borland prologue, `xor ax,ax` + `lcall 1000:41cb` (reloc operand
+/// 0x14be; probe 0 — omitted per the module trace-prologue law), then
+/// `xor ax,ax` → **returns 0** (asm 0x14c2-0x14c4). MAIN16 = FUN_10e0_1a6d,
+/// the **fatal-error reporter** (main16_raw.c:18286): it pushes the far
+/// `s_Fatal____s__11c0_2073` format, the far `s_Click_on_the_Theater_
+/// button_and_t_11c0_11b7 + 9` prefix and the two caller words, then
+/// reads nothing back — the engine side of the ResProxy/`report` fatal
+/// funnel answers the FATAL hook with a flat 0 (the +0x54c ERROR twin
+/// is [`hh16_1483`]).
+pub fn hh16_14b1() -> u16 {
+    0
+}
+
 /// `FUN_10a0_14ec` (hh16_raw.c:23544-23587) — build the facade:
 /// integrity init; `obj = FUN_1000_415e(0x13)`; when non-zero
 /// `FUN_1048_0000(obj)`; store at 0x6c64; install the name via slot +4
@@ -2688,6 +2706,15 @@ mod tests {
     #[test]
     fn vtable_54c_stub_returns_zero() {
         assert_eq!(hh16_1483(), 0);
+    }
+
+    /// asm 14b1-14c7: prologue + probe-0 stack check (omitted) +
+    /// `xor ax,ax` — the vtable +0x554 entry (the FUN_10e0_1a6d fatal
+    /// reporter's engine side, main16_raw.c:18286) answers 0 and reads
+    /// nothing.
+    #[test]
+    fn vtable_554_fatal_stub_returns_zero() {
+        assert_eq!(hh16_14b1(), 0);
     }
 
     #[test]

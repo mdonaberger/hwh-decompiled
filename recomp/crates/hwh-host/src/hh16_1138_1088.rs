@@ -2201,6 +2201,10 @@ pub struct Seg1088State {
     pub def_display: u32,
     /// `0x6356/0x5a3e` — default display seg cell (13ff).
     pub def_display_seg: u16,
+    /// `0x62d6/0x62d8` dword — the main window object (seg10a0's
+    /// `window_obj` law: 0378/052e/1205 read, 10ce writes); 0198's
+    /// method-dispatch receiver.
+    pub window_obj: u32,
     /// `0xf74/0x862` — the 0c43 trace-string handle.
     pub trace_f74: u16,
 }
@@ -3449,6 +3453,12 @@ pub trait Seg1078Host {
     /// `push 0; push 6; lcall 1110:1607` (asm 0x1b3a-0x1b43) — the
     /// post-idle nudge, a=6 b=0 (the 10b0 shape, @0x030c there).
     fn idle_1607(&mut self, a: u16, b: u16);
+    /// 0198's window-object vtable **slot +0x38** dispatch (`lcall
+    /// es:[bx+0x38]`, asm 0x1bf) — callee view (this = the window obj
+    /// far, arg = the caller's far). `callee` = the far read from
+    /// `*(*window_obj+1)+0x38` (the body's two `les` walks, passed for
+    /// the test to pin the walk math).
+    fn win_vt_38(&mut self, callee: FarPtr, this: FarPtr, arg: FarPtr);
 }
 
 /// `fun_1078_1adc` (Ghidra-unemitted; asm 0x1adc-0x1b1f) — the scene-mode
@@ -3483,6 +3493,34 @@ pub fn fun_1078_1b20(host: &mut dyn Seg1078Host, st: &mut Seg1088State) {
 /// `set_scene_mode(0)` only (0x1b5b-0x1b61); no 1110:1607 tail.
 pub fn fun_1078_1b4a(host: &mut dyn Seg1078Host, st: &mut Seg1088State) {
     fun_1078_1adc(host, st, 0);
+}
+
+/// `fun_1078_0198` (Ghidra-unemitted; asm 0198-01c9) — the editor-vtable
+/// **+0x280 entry** (builder store `mov word es:[bx+0x280], 0xffff` at
+/// 1078:0x0df6, seg fixup operand 0x0dfb → 1078:0198). Probe, then the
+/// window-object method dispatch: pushes the far arg ([bp+8]/[bp+6])
+/// and the window obj (ds:[0x62d8]/[0x62d6]), `les bx,[0x62d6]` (asm
+/// 0x1b7), `les bx,es:[bx+1]` (0x1bb — the smart-far vtable far at the
+/// ODD-offset object law), `lcall es:[bx+0x38]` (0x1bf), `add sp,8`
+/// (0x1c3). No null guard in the asm — the dispatch runs on whatever
+/// the window_obj dword holds. MAIN16: FUN_1098_0282 (main16_raw.c:
+/// 15280) feeds it the far staged at ss:[bp-0x1a] by its own 01d9 call
+/// (the voice-unavailable / full-version message band); `add sp,4` on
+/// the site = ONE far arg.
+pub fn fun_1078_0198(host: &mut dyn Seg1078Host, st: &mut Seg1088State, arg: FarPtr) {
+    // asm 0x1b7: les bx,[0x62d6] — the window obj far (off low, seg high)
+    let this = FarPtr::new((st.window_obj >> 16) as u16, st.window_obj as u16);
+    // asm 0x1bb: les bx,es:[bx+1] — the vtable far at the odd-offset object law
+    let vt = host.mem_ref().r32(FarPtr::new(this.seg, this.off.wrapping_add(1)));
+    // asm 0x1bf: lcall es:[bx+0x38] — the slot +0x38 callee far
+    let callee = host
+        .mem_ref()
+        .r32(FarPtr::new((vt >> 16) as u16, (vt as u16).wrapping_add(0x38)));
+    host.win_vt_38(
+        FarPtr::new((callee >> 16) as u16, callee as u16),
+        this,
+        arg,
+    );
 }
 
 // ===========================================================================
@@ -4316,6 +4354,12 @@ mod tests {
         fn idle_1607(&mut self, a: u16, b: u16) {
             self.log.push(format!("1607({a},{b})"));
         }
+        fn win_vt_38(&mut self, callee: FarPtr, this: FarPtr, arg: FarPtr) {
+            self.log.push(format!(
+                "vt38({:04x}:{:04x}, this={:04x}:{:04x}, arg={:04x}:{:04x})",
+                callee.seg, callee.off, this.seg, this.off, arg.seg, arg.off
+            ));
+        }
     }
 
     #[test]
@@ -4359,6 +4403,28 @@ mod tests {
         assert_eq!(h.log[1], "1784");
         assert_eq!(h.log[2], "00aa(0x2280170)");
         assert_eq!(h.log.len(), 3, "direct helper call never reaches 1607");
+    }
+
+    /// asm 0198-01c9 (+0x280): the window-obj far = (0x1188:0x9000)
+    /// packed 0x11889000; its odd-offset vtable far at obj+1 =
+    /// 0x1188:0x9100; slot +0x38 callee far = 0x1188:0x9200. The dispatch
+    /// carries (this = the window obj, arg) with NO null guard.
+    #[test]
+    fn window_method_0198_walks_the_odd_offset_vtable() {
+        let mut h = H1078::default();
+        let mut st = Seg1088State::default();
+        st.window_obj = 0x1188_9000;
+        // *window_obj+1 (the far read at asm 0x1bb) = 0x1188:0x9100
+        h.mem.w16(FarPtr::new(0x1188, 0x9001), 0x9100);
+        h.mem.w16(FarPtr::new(0x1188, 0x9003), 0x1188);
+        // *(vt+0x38) (the far read at asm 0x1bf) = 0x1188:0x9200
+        h.mem.w16(FarPtr::new(0x1188, 0x9138), 0x9200);
+        h.mem.w16(FarPtr::new(0x1188, 0x913a), 0x1188);
+        fun_1078_0198(&mut h, &mut st, FarPtr::new(0x11c0, 0x139e));
+        assert_eq!(
+            h.log,
+            vec!["vt38(1188:9200, this=1188:9000, arg=11c0:139e)"]
+        );
     }
 }
 

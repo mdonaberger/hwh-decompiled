@@ -5002,6 +5002,56 @@ pub fn FUN_1090_1853(
 }
 
 // ---------------------------------------------------------------------------
+// seg 10c0 (NE row 32, file 0x55400) — the string-move pair the 1100 band
+// calls (0a30's 0d2e; 0b11's 0e81). Landed separately in
+// hh16_1128_10c0.rs over its own state model; these are the (h, m) ports
+// the seg-1100 band drives, mirroring the 10c8 treatment above.
+// ---------------------------------------------------------------------------
+
+/// `FUN_10c0_0d2e(dst, src)` (hh16:26357 / unlock:26169; asm 0d2e-0d69):
+/// probe, `1120:103c(dst, src, *src + 1)` — the length byte + chars of
+/// the length-prefixed string at `src` → `dst`; ax = dst.off.
+pub fn FUN_10c0_0d2e(h: &mut dyn Hh16TailsHost, m: &mut FarMem, dst: Far, src: Far) {
+    h.stack_check_1000_41cb(0); // asm 0x0d38-0x0d3a: probe
+    // asm 0x0d44-0x0d5b: push dst far; push src far; push *src+1 (word)
+    let n = m.b(src) as u16 + 1;
+    for i in 0..n {
+        let v = m.b(src.disp(i));
+        m.set_b(dst.disp(i), v);
+    }
+}
+
+/// `FUN_10c0_0e81(src, dst, cap)` (Ghidra-unemitted; asm 0e81-0edd):
+/// probe, `len = (u16)(byte)*src`; `len = min(len, cap-1)` (the signed
+/// word `lea ax,[di-1]; cmp ax,si; jge` at 0x0ea1-0x0ea6); the reloc
+/// lcall → `1120:103c(dst, src+1, len)` (operand 0x0ec2); `dst[len] =
+/// 0` (0x0ec9-0x0ece); returns dx:ax = dst far (the 0b11 caller
+/// discards it).
+pub fn FUN_10c0_0e81(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    src: Far,
+    dst: Far,
+    cap: u16,
+) -> Far {
+    h.stack_check_1000_41cb(0); // asm 0x0e8d: probe
+    let mut len = m.b(src) as u16; // asm 0x0e97-0x0e9f: al = *src; ah = 0
+    // asm 0x0ea1-0x0eab: cap-1 < len (signed word) → len = cap-1
+    if (cap.wrapping_sub(1) as i16) < len as i16 {
+        len = cap.wrapping_sub(1);
+    }
+    // asm 0x0ead-0x0ec6: push len (sign-extended dword); push dst far;
+    // push src+1 far; lcall 1120:103c; add sp,0xc
+    for i in 0..len {
+        let v = m.b(src.disp(i + 1));
+        m.set_b(dst.disp(i), v);
+    }
+    // asm 0x0ec9-0x0ece: dst[len] = 0
+    m.set_b(dst.disp(len), 0);
+    dst // asm 0x0ed2-0x0ed7: dx = dst.seg, ax = dst.off
+}
+
+// ---------------------------------------------------------------------------
 // seg 1100 (UN row 37 file 0x5bc00 len 0xe35 / HH16 row 33 file 0x5da00 len
 // 0xe4c — the binaries diverge past this body) — the palette/rect band.
 // ---------------------------------------------------------------------------
@@ -5016,8 +5066,153 @@ pub fn FUN_1100_0649(h: &mut dyn Hh16TailsHost, m: &mut FarMem, id: u16) {
     h.stack_check_1000_41cb(0); // asm 0x0653-0x0659
     // asm 0x065a-0x066a: push id; push 0x74756c63; lcall 10c0:1302; add sp,6
     let handler = h.tag_register_10c0_1302(0x7475_6c63, id);
-    // asm 0x066b-0x0673: push dx; push ax; call 0x5fc; add sp,4
+    // asm 0x065b-0x0673: push dx; push ax; call 0x5fc; add sp,4
     h.cult_handler_1100_05fc(handler);
+}
+
+/// `'TEXT'` — the dword literal 092d pushes for the 1018:14d8 fetch
+/// (asm 0x094b; little-endian bytes `54 45 58 54`).
+pub const LIT_TEXT: u32 = 0x5458_4554;
+/// `'STR#'` — the dword literal 0acb pushes (asm 0x0ae0); the 10a0:1bf7
+/// twin shares it (seg10a0's `LIT_STR_HASH`), and its finder is the SAME
+/// 1018:14d8 seam with the index walking 1100:0a30.
+pub const LIT_STR_HASH: u32 = 0x2352_5453;
+
+/// `FUN_1100_092d(id, dest, size)` (Ghidra-unemitted; asm 092d-095c + the
+/// near helper 095d-0a2f) — the editor-vtable **+0x4c8 entry** (byte-
+/// verified: the 1078 builder stores `mov word es:[bx+0x4c8], 0xffff` at
+/// 0x1698, seg/off fixups 0x1696/0x169d → 1100:092d; neighbor +0x4cc →
+/// 1100:0b11). Body: probe, push (size dword, dest far, id), push the
+/// `'TEXT'` dword (0x094b), `push cs; call 0x95d` (0x0952-0x0953), `add
+/// sp,0xe`. The helper: `1018:14d8('TEXT', id)` → the node far; nil →
+/// `dest[0] = 0` (0x0a21); else `len = 1120:0e33(node)`, `cap = min(len,
+/// size-1)` (the signed dword `jge` at 0x09af), the 1120:0fd1 NDEBUG stub
+/// (0x09c5), the payload far = `*(node)` (0x09cd-0x09d4), the byte loop
+/// `dest[i] = payload[i]` for `si < cap` (0x09dc-0x09f5, `movsx`-signed),
+/// `dest[cap] = 0` (0x09f7-0x09fd), then `1120:0fe6` (unlock, 0x0a07) +
+/// `10c0:1450` (free, 0x0a15). MAIN16: FUN_1080_254a (main16_raw.c:14591)
+/// — the 'TEXT'-fetch error twin of the +0x4cc fetch: empty dest → the
+/// +0x54c error arm + FUN_10e0_1a6d.
+pub fn FUN_1100_092d(h: &mut dyn Hh16TailsHost, m: &mut FarMem, id: u16, dest: Far, size: u32) {
+    h.stack_check_1000_41cb(0); // asm 0x0939: probe
+    text_copy_095d(h, m, id, dest, size); // asm 0x0952-0x0956: push cs; call 0x95d; add sp,0xe
+}
+
+/// The 092d near helper (asm 095d-0a2f): fetch `'TEXT'` #id, copy
+/// `min(len, size-1)` payload bytes into `dest`, NUL-terminate, release.
+fn text_copy_095d(h: &mut dyn Hh16TailsHost, m: &mut FarMem, id: u16, dest: Far, size: u32) {
+    h.stack_check_1000_41cb(0xc); // asm 0x096a: probe
+    // asm 0x0970-0x097c: push id; push 'TEXT'; lcall 1018:14d8; add sp,6
+    let node = h.res_fetch_1018_14d8(LIT_TEXT, id);
+    if node == Far::NULL {
+        // asm 0x0985-0x098a → 0x0a21-0x0a24: dest[0] = 0
+        m.set_b(dest, 0);
+        return;
+    }
+    // asm 0x098e-0x09a5: len = 1120:0e33(node) (dx:ax → [bp-0xe])
+    let len = h.rope_len_1120_0e33(node);
+    // asm 0x09a9-0x09bb: cap = min(len, size-1) (signed dword jge)
+    let cap = if (size.wrapping_sub(1) as i32) < len as i32 {
+        size.wrapping_sub(1)
+    } else {
+        len
+    };
+    // asm 0x09bf-0x09ca: lcall 1120:0fd1(node); add sp,4 (result discarded)
+    let _ = h.rope_lock_1120_0fd1(node);
+    // asm 0x09cd-0x09d4: payload = *(far*)(node+0) → [bp-0xa]
+    let payload = far_at(m, node);
+    // asm 0x09d8-0x09f5: the byte loop, `movsx eax,si; cmp; jl` signed
+    let mut si: u16 = 0;
+    while (si as i32) < cap as i32 {
+        let b = m.b(payload.disp(si));
+        m.set_b(dest.disp(si), b);
+        si += 1;
+    }
+    // asm 0x09f7-0x09fd: dest[cap word] = 0
+    m.set_b(dest.disp(cap as u16), 0);
+    // asm 0x0a01-0x0a1c: 1120:0fe6 (unlock) then 10c0:1450 (free)
+    h.rope_unlock_1120_0fe6(node);
+    h.rope_free_10c0_1450(node);
+}
+
+/// `FUN_1100_0b11(id, index, buf, cap)` (Ghidra-unemitted; asm 0b11-0b53)
+/// — the editor-vtable **+0x4cc entry** (builder stores at 0x16a9/0x16a2,
+/// fixups 0x16a7/0x16ae → 1100:0b11). The STR# string fetch: probe (0x100
+/// scratch at ss:bp-0x102), `call 0xacb` (0x0b30 — fetch string #index of
+/// 'STR#' #id into the scratch, length-prefixed), then `lcall 10c0:0e81`
+/// (fixup operand 0x0b46 — Pascal scratch → C `buf`, capped at `cap-1`,
+/// NUL-terminated; its dx:ax buf far is discarded by both MAIN16 sites).
+/// NOT the 0b54 centering math — that is the separate landed
+/// [`FUN_1100_0b54`] body. MAIN16: FUN_1080_24e6 (main16_raw.c:14566,
+/// empty-buf → the +0x54c error arm) and FUN_1080_25e5 (:14644 — the
+/// "Trying to take an offstage character" census counting strings until
+/// an empty one).
+pub fn FUN_1100_0b11(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    id: u16,
+    index: u16,
+    buf: Far,
+    cap: u16,
+) {
+    h.stack_check_1000_41cb(0x100); // asm 0x0b1e: probe
+    let scratch = ut_st(2, -0x102); // the 0x100-byte ss:bp-0x102 local
+    str_fetch_0acb(h, m, scratch, id, index); // asm 0x0b23-0x0b33: call 0xacb; add sp,8
+    // asm 0x0b36-0x0b4b: push cap, buf.seg, buf.off, ss, scratch → 10c0:0e81
+    let _ = FUN_10c0_0e81(h, m, scratch, buf, cap);
+}
+
+/// The 0b11 near helper (asm 0acb-0b10; the 10a0:1bf7 twin's body with
+/// the finder in-segment): `1018:14d8('STR#', id)` → the node far, then
+/// the 0a30 list walk into `dest`.
+fn str_fetch_0acb(h: &mut dyn Hh16TailsHost, m: &mut FarMem, dest: Far, id: u16, index: u16) {
+    h.stack_check_1000_41cb(4); // asm 0x0ad8: probe
+    // asm 0x0add-0x0aeb: push id; push 'STR#'; lcall 1018:14d8; add sp,6
+    let node = h.res_fetch_1018_14d8(LIT_STR_HASH, id);
+    // asm 0x0af4-0x0b07: push index, node.seg, node.off, dest.seg,
+    // dest.off; call 0xa30; add sp,0xa (no nil check in the asm)
+    str_walk_0a30(h, m, dest, node, index);
+}
+
+/// The STR# list walker (asm 0a30-0aca; near-shared by the 10a0:1bf7
+/// twin — its `lcall` fixup 10a0:0x1c2f cites 1100:0a30): `list =
+/// *(node)`; `count = *(u16*)list`; cursor = list+2; walk `index-1`
+/// `(len+1)` strides; `10c0:0d2e(dest, cursor)` copies the length byte +
+/// chars; `10c8:0206(dest+1, dest[0])` re-arms the copied string (the
+/// quotes-1 wrapper). Out-of-range index → `dest[0] = 0` (0x0abc).
+fn str_walk_0a30(h: &mut dyn Hh16TailsHost, m: &mut FarMem, dest: Far, node: Far, index: u16) {
+    h.stack_check_1000_41cb(0xa); // asm 0x0a3d: probe
+    // asm 0x0a4e-0x0a52: les bx,[bp-6]; les bx,es:[bx] — list = *(node)
+    let list = far_at(m, node);
+    // asm 0x0a54-0x0a57: count = *(u16*)list → [bp-8]
+    let count = m.w(list);
+    // asm 0x0a5a-0x0a6b: cursor = (list.off + 2, list.seg) → [bp-0xc/-0xa]
+    let mut cur = Far {
+        off: list.off.wrapping_add(2),
+        seg: list.seg,
+    };
+    // asm 0x0a6d/0x0a72: cmp si,1 jl / cmp si,[bp-8] jg → 0x0abc
+    if index < 1 || index > count {
+        m.set_b(dest, 0); // asm 0x0abc-0x0abf: dest[0] = 0
+        return;
+    }
+    // asm 0x0a77-0x0a8b: ax = si; si--; while ax > 1 { cur += [cur]+1 }
+    let mut si = index;
+    loop {
+        let ax = si;
+        si -= 1;
+        if ax <= 1 {
+            break;
+        }
+        let step = m.b(cur) as u16 + 1; // 0x0a7c-0x0a81: al=[cur]; ah=0; inc ax
+        cur.off = cur.off.wrapping_add(step); // 0x0a82: add [bp-0xc],ax
+    }
+    // asm 0x0a8d-0x0a9e: lcall 10c0:0d2e(dest, cur); add sp,8
+    FUN_10c0_0d2e(h, m, dest, cur);
+    // asm 0x0aa1-0x0ab7: len = dest[0]; push len, dest.seg, dest.off+1;
+    // lcall 10c8:0206 (the quotes-1 wrapper); add sp,6
+    let len = m.b(dest) as u16;
+    FUN_10c8_0206(h, m, dest.disp(1), len, 1);
 }
 
 /// `FUN_1100_0b54(a, b)` (asm 0x0b54-0x0bcb; decomp unlock_raw.c:34887 /
@@ -5169,6 +5364,11 @@ mod unlock_tails_tests {
         layouts: Vec<(u32, [u16; 4], u32, [u16; 4], u32, u16, u32)>,
         engine_f6: u32,
         engine_127: u32,
+        res_rv: Far,
+        fetches: Vec<(u32, u16)>,
+        rope_len_rv: u32,
+        rope_unlocks: Vec<(u16, u16)>,
+        rope_frees: Vec<(u16, u16)>,
     }
 
     impl UtMock {
@@ -5201,6 +5401,11 @@ mod unlock_tails_tests {
                 layouts: Vec::new(),
                 engine_f6: 0,
                 engine_127: 0,
+                res_rv: Far::NULL,
+                fetches: Vec::new(),
+                rope_len_rv: 0,
+                rope_unlocks: Vec::new(),
+                rope_frees: Vec::new(),
             }
         }
     }
@@ -5274,17 +5479,22 @@ mod unlock_tails_tests {
             _f: u16,
         ) {
         }
-        fn res_fetch_1018_14d8(&mut self, _res: u32, _tag: u16) -> Far {
-            Far::NULL
+        fn res_fetch_1018_14d8(&mut self, res: u32, tag: u16) -> Far {
+            self.fetches.push((res, tag));
+            self.res_rv
         }
         fn rope_len_1120_0e33(&mut self, _rope: Far) -> u32 {
-            0
+            self.rope_len_rv
         }
         fn rope_lock_1120_0fd1(&mut self, _rope: Far) -> Far {
             Far::NULL
         }
-        fn rope_unlock_1120_0fe6(&mut self, _rope: Far) {}
-        fn rope_free_10c0_1450(&mut self, _rope: Far) {}
+        fn rope_unlock_1120_0fe6(&mut self, rope: Far) {
+            self.rope_unlocks.push((rope.seg, rope.off));
+        }
+        fn rope_free_10c0_1450(&mut self, rope: Far) {
+            self.rope_frees.push((rope.seg, rope.off));
+        }
         fn handle_free_1120_0833(&mut self, _seg: u16, _off: u16) {}
         fn handle_drop_1120_0ddd(&mut self, _seg: u16, _off: u16) {}
         fn cell_alloc_10a8_04ae(&mut self, _bytes: u32) -> Far {
@@ -5781,6 +5991,128 @@ mod unlock_tails_tests {
         FUN_1100_0649(&mut h, &mut m, 7);
         assert_eq!(h.tags, vec![(0x7475_6c63, 7)]); // asm 0x065d: push 0x74756c63
         assert_eq!(h.handlers, vec![k(f(0x9999))]); // asm 0x066b-0x0673
+    }
+
+    // ---- 1100 092d 'TEXT' fetch (asm 092d-0a2f, the +0x4c8 entry) ----
+    /// Node = 0x3000:0x4000, its payload far = 0x3000:0x5000 holding
+    /// "HI!"; len scripted 7, size 4 → cap = min(7, 3) = 3 → dest =
+    /// "HI!" + NUL; then unlock + free on the node far, in that order.
+    #[test]
+    fn text_fetch_092d_caps_at_size_minus_one() {
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        let node = f(0x4000);
+        h.res_rv = node;
+        h.rope_len_rv = 7;
+        m.set_w(node, 0x5000); // *(node) = payload far (off, seg)
+        m.set_w(node.disp(2), 0x3000);
+        for (i, c) in b"HI!".iter().enumerate() {
+            m.set_b(f(0x5000).disp(i as u16), *c);
+        }
+        let dest = f(0x0100);
+        FUN_1100_092d(&mut h, &mut m, 0x2a, dest, 4);
+        assert_eq!(h.fetches, vec![(LIT_TEXT, 0x2a)]); // asm 0x0970-0x0978
+        let got: Vec<u8> = (0..4).map(|i| m.b(dest.disp(i))).collect();
+        assert_eq!(got, b"HI!\0"); // cap 3 + dest[3] = 0 (asm 0x09dc-0x09fd)
+        assert_eq!(h.rope_unlocks, vec![(0x3000, 0x4000)]); // asm 0x0a07
+        assert_eq!(h.rope_frees, vec![(0x3000, 0x4000)]); // asm 0x0a15, AFTER the unlock
+    }
+
+    /// asm 0x0985-0x098a → 0x0a21: a nil node (res_fetch NULL) writes
+    /// dest[0] = 0 and never reaches the len/lock/unlock/free chain.
+    #[test]
+    fn text_fetch_092d_nil_node_empties_dest() {
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        let dest = f(0x0100);
+        FUN_1100_092d(&mut h, &mut m, 0x2a, dest, 8);
+        assert_eq!(m.b(dest), 0);
+        assert!(h.rope_unlocks.is_empty() && h.rope_frees.is_empty());
+    }
+
+    // ---- 1100 0b11 'STR#' fetch (asm 0acb-0b53, the +0x4cc entry) ----
+    /// List at 0x2000:0x5200: count 3, strings `[3]ABC [2]DE [4]FGHI`.
+    /// index 2 → one (3+1) stride → cursor at `[2]DE`; 0d2e copies the
+    /// length byte + chars into the scratch; 0206 (quotes=1) translates
+    /// the chars through the CP table; 0e81 caps at 0x100 and lands
+    /// "de\0" in buf (the test CP law maps c → c−0x80).
+    #[test]
+    fn str_fetch_0b11_walks_the_list_and_converts() {
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        for c in 0u16..0x100 {
+            m.set_b(dg(0x1f08 + c), (c.wrapping_sub(0x80) & 0xff) as u8);
+        }
+        let node = f(0x4000);
+        h.res_rv = node;
+        let list = f(0x5200);
+        m.set_w(node, 0x5200); // *(node) = the list far
+        m.set_w(node.disp(2), 0x3000);
+        m.set_w(list, 3); // count
+        // exact layout: s1 at list+2 = [03 41 42 43], s2 at list+6 =
+        // [02 44 45], s3 at list+9 = [04 46 47 48 49]
+        let raw: &[u8] = b"\x03ABC\x02DE\x04FGHI";
+        for (i, b) in raw.iter().enumerate() {
+            m.set_b(list.disp(2 + i as u16), *b);
+        }
+        let buf = f(0x0200);
+        FUN_1100_0b11(&mut h, &mut m, 0x33, 2, buf, 0x100);
+        assert_eq!(h.fetches, vec![(LIT_STR_HASH, 0x33)]); // asm 0x0add-0x0ae6
+        let got: Vec<u8> = (0..3).map(|i| m.b(buf.disp(i))).collect();
+        // 'D' 0x44 → 0xc4, 'E' 0x45 → 0xc5 through the planted CP table
+        assert_eq!(got, vec![0xc4, 0xc5, 0]);
+        // the scratch keeps the length-prefixed copy 0d2e made (asm
+        // 0x0a99) BEFORE 0206 translated the chars in place
+        let scratch = ut_st(2, -0x102);
+        assert_eq!((m.b(scratch), m.b(scratch.disp(1))), (2, 0xc4));
+    }
+
+    /// asm 0x0a6d/0x0a72 → 0x0abc: index 0 (and index count+1 = 4)
+    /// leaves the scratch empty, so 0e81 NULs buf[0] — the census loop's
+    /// stop mark (main16_raw.c:14644 counts until the empty fetch).
+    #[test]
+    fn str_fetch_0b11_out_of_range_index_empties_buf() {
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        let node = f(0x4000);
+        h.res_rv = node;
+        let list = f(0x5200);
+        m.set_w(node, 0x5200);
+        m.set_w(node.disp(2), 0x3000);
+        m.set_w(list, 3);
+        let raw: &[u8] = b"\x03ABC\x02DE\x04FGHI";
+        for (i, b) in raw.iter().enumerate() {
+            m.set_b(list.disp(2 + i as u16), *b);
+        }
+        let buf = f(0x0200);
+        FUN_1100_0b11(&mut h, &mut m, 0x33, 4, buf, 0x100);
+        assert_eq!(m.b(buf), 0);
+    }
+
+    /// The 10c0 pair directly: 0d2e copies the length byte + chars
+    /// (asm 0x0d44-0x0d5b, `*src + 1` through 1120:103c); 0e81 caps the
+    /// Pascal src at cap-1 (asm 0x0ea1 signed word jge), converts and
+    /// NULs (0x0ec9).
+    #[test]
+    fn seg_10c0_string_pair_laws() {
+        let mut h = UtMock::new();
+        let mut m = FarMem::default();
+        let src = f(0x30);
+        let dst = f(0x40);
+        m.set_b(src, 3);
+        m.set_b(src.disp(1), b'a');
+        m.set_b(src.disp(2), b'b');
+        m.set_b(src.disp(3), b'c');
+        FUN_10c0_0d2e(&mut h, &mut m, dst, src);
+        let got: Vec<u8> = (0..4).map(|i| m.b(dst.disp(i))).collect();
+        assert_eq!(got, b"\x03abc"); // length byte rides along
+        let buf = f(0x50);
+        FUN_10c0_0e81(&mut h, &mut m, src, buf, 3);
+        let got: Vec<u8> = (0..3).map(|i| m.b(buf.disp(i))).collect();
+        assert_eq!(got, b"ab\0"); // len = min(3, 3-1) = 2 + NUL
+        FUN_10c0_0e81(&mut h, &mut m, src, buf, 9);
+        let got: Vec<u8> = (0..4).map(|i| m.b(buf.disp(i))).collect();
+        assert_eq!(got, b"abc\0"); // len = min(3, 8) = 3 + NUL
     }
 
     // ---- 1100 0b54 halves (asm 0x0b54-0x0bcb) ----

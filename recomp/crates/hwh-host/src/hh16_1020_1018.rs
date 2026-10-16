@@ -1911,6 +1911,41 @@ pub fn unlock_set_201d(st: &mut DgroupState, v: u16) {
     st.un_cell_5a30 = v; // 202e-2033
 }
 
+/// `FUN_1020_1dec` (Ghidra-unemitted; asm 1dec-1e0a) — the editor-vtable
+/// **+0x78 entry** (byte-verified: the 1078 builder stores `mov word
+/// es:[bx+0x78], 0xffff` at 0x0557 with the seg/off fixups at operands
+/// 0x555/0x55b both → 1020:1dec; neighbor +0x7c → 1020:1e55). The HH16
+/// twin of [`unlock_getter_1f14`]: rec → far ptr at rec+0x14 → the word
+/// it addresses; the null-guard returns 0 (dead tail 1e0b-1e10). MAIN16
+/// reads the thing's first cel word through it: `(+0x78)(thing.off,
+/// thing.seg)` — FUN_1008_03c3 (main16_raw.c:5675, result → rec+4) and
+/// FUN_1050_1c91 (:11815, result → rec+0xc).
+pub fn FUN_1020_1dec(h: &mut dyn Seg1020Host, rec: u32) -> u16 {
+    if rec == 0 {
+        return 0; // dead tail 1e0b-1e10
+    }
+    let p = far32(read_u32(h, far_add(far32(rec), 0x14))); // 1e00-1e04
+    let w = h.mem_read(p, 2);
+    u16::from_le_bytes([w[0], w[1]])
+}
+
+/// `FUN_1020_1e55` (Ghidra-unemitted; asm 1e55-1e82) — the editor-vtable
+/// **+0x7c entry** (builder stores at 0x0566/0x0560, fixups 0x564/0x56a →
+/// 1020:1e55). The HH16 twin of [`unlock_getter_1f7d`]: the dword at
+/// rec+0x18, returned dx:ax via the `shld edx,eax,0x10` rebuild (ax
+/// already holds the low word). Frame reserve 4 (`mov ax,4`, asm 0x1e5f);
+/// the dword local ss:[bp-6] is a dead spill of ds:[0xff8] (asm 0x1e67-
+/// 0x1e6b — only the dead unwind tail 1e83-1e92 ever reads it back, the
+/// UNLOCK twin's tail reads ds:[0x8e6] instead). MAIN16 site: FUN_1050_19d6
+/// (main16_raw.c:10651) passes the far thing at param_1+0x6c/0x6e and
+/// discards the return.
+pub fn FUN_1020_1e55(h: &mut dyn Seg1020Host, rec: u32) -> u32 {
+    if rec == 0 {
+        return 0; // dead tail 1e83-1e92 loads ds:[0xff8]
+    }
+    read_u32(h, far_add(far32(rec), 0x18)) // 1e6f-1e77
+}
+
 // =====================================================================
 // seg 1018 — ported bodies
 // =====================================================================
@@ -1932,6 +1967,30 @@ pub fn FUN_1018_0e30(st: &DgroupState) -> u16 {
 /// 1018:0e48-0e62) — set the cursor-shape cache word ds:[0xf74].
 pub fn FUN_1018_0e48(st: &mut DgroupState, v: u16) {
     st.cursor_f74 = v; // 0e59-0e5c
+}
+
+/// `FUN_1018_1800` (Ghidra-unemitted; asm 1800-1820) — the editor-vtable
+/// **+0x5a8 entry** (builder stores `mov word es:[bx+0x5a8], 0xffff` at
+/// 1078:0x1a50, seg/off fixups 0x1a4e/0x1a55 → 1018:1800; the +0x5ac
+/// neighbor is the 1821 twin → 10a8:04ae — NOT this body, and NOT the
+/// mouse band). Pure forwarder: probe, `push dword [bp+6]` (size), the
+/// reloc lcall → **10a8:03dd** (operand 0x1816), `add sp,4` → dx:ax =
+/// the streamable block. MAIN16: FUN_1010_0073 (main16_raw.c:6727) — the
+/// demo-nag band re-allocates the block it just freed through +0x5b0
+/// (DAT_11c0_4f14 = (+0x5a8)(...)).
+pub fn FUN_1018_1800(h: &mut dyn Seg1020Host, size: u32) -> u32 {
+    h.stream_open_03dd(size) // asm 0x1815: lcall 10a8:03dd
+}
+
+/// `FUN_1018_1842` (Ghidra-unemitted; asm 1842-1864) — the editor-vtable
+/// **+0x5b0 entry** (builder stores at 1078:0x1a72/0x1a6b, fixups
+/// 0x1a70/0x1a77 → 1018:1842). Pure forwarder: probe, `push [bp+8];
+/// push [bp+6]` (the block far), the reloc lcall → **1120:0ddd**
+/// (operand 0x185a — dispose-handle), `add sp,4`; void. MAIN16:
+/// FUN_1010_0073 (main16_raw.c:6720) disposes DAT_11c0_4f14 then zeroes
+/// it before the MessageBox + re-alloc.
+pub fn FUN_1018_1842(h: &mut dyn Seg1020Host, block: u32) {
+    h.dispose_handle_0ddd(block) // asm 0x1859: lcall 1120:0ddd
 }
 
 /// `FUN_1018_11a4` (hh16_raw.c:5937-5960 | unlock_raw.c:5712-5735; asm
@@ -3406,6 +3465,43 @@ mod tests {
         assert_eq!(unlock_get_2005(&st), 0);
         unlock_set_201d(&mut st, 0x777);
         assert_eq!(unlock_get_2005(&st), 0x777);
+    }
+
+    /// asm 1dec-1e0a (the +0x78 vtable entry): rec → far@+0x14 → word;
+    /// asm 1e55-1e82 (the +0x7c entry): the dword@+0x18, dx:ax order;
+    /// null-guard = the dead tails' zero (1e0b / 1e83).
+    #[test]
+    fn vtable_78_7c_getters_match_the_dead_tail_law() {
+        let mut h = Fake::new();
+        let rec = lp(-0x30);
+        h.put(far_add(rec, 0x14), &pack(lp(-0x38)).to_le_bytes());
+        h.put(lp(-0x38), &0xbeefu16.to_le_bytes());
+        h.put(far_add(rec, 0x18), &0xdead_beefu32.to_le_bytes());
+        // 1e04: mov ax,es:[bx] off the rec+0x14 far; 1e77: shld rebuilds
+        // dx = high word (dx:ax = 0xdead_beef)
+        assert_eq!(FUN_1020_1dec(&mut h, pack(rec)), 0xbeef);
+        assert_eq!(FUN_1020_1e55(&mut h, pack(rec)), 0xdead_beef);
+        // dead tails: 1e0b xor ax,ax / 1e83 loads ds:[0xff8] — the guard
+        // returns 0 (the house law unlock_getter_1f14/1f7d)
+        assert_eq!(FUN_1020_1dec(&mut h, 0), 0);
+        assert_eq!(FUN_1020_1e55(&mut h, 0), 0);
+    }
+
+    /// asm 1800-1820 / 1842-1864: the pure forwarders into 10a8:03dd
+    /// (size dword → far) and 1120:0ddd (block far → void), with the
+    /// exact dword/word push shapes from the sites (main16_raw.c:6720/
+    /// 6727: dispose then re-alloc into DAT_11c0_4f14).
+    #[test]
+    fn vtable_5a8_5b0_forwarders_keep_the_block_shapes() {
+        let mut h = Fake::new();
+        h.streams.push(0x0804_0200); // scripted 10a8:03dd dx:ax
+        assert_eq!(FUN_1018_1800(&mut h, 0x800), 0x0804_0200);
+        assert_eq!(h.log[0], "stream03dd 0x800 -> 0x8040200");
+        FUN_1018_1842(&mut h, 0x0804_0200);
+        assert_eq!(h.log[1], "dispose 0x8040200");
+        // the 1842 word-push order ([bp+8] then [bp+6]) packs the SAME
+        // dword (off low, seg high) — 0x1859 hands 1120:0ddd one far
+        assert_eq!(u16::from_le_bytes(0x0804_0200u32.to_le_bytes()[..2].try_into().unwrap()), 0x0200);
     }
 
     #[test]

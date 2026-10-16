@@ -3,40 +3,56 @@
 //!
 //! The editor-lane vtable audit (.taskloom/tickets/face-asm/FINDINGS.md,
 //! "VTABLE AUDIT") ranks vtable **+0x504 = the seg-1118 disk-IO band**.
-//! Byte-verified against the builder (`FUN_1078_036d`, HH16 seg 1078):
-//! the `mov word ptr es:[bx+0x504], 0xffff` store at 1078:0x179c carries
-//! the NE reloc → **1118:01fd** (its neighbors: +0x500 → 1118:01ad, landed
-//! in [`crate::hh16_tails::FUN_1118_01ad`]; +0x508 → 1118:0256, unported).
+//! Byte-verified against the builder (`FUN_1078_036d`, hh16_raw.c
+//! 15360-15390): the +0x4fc..+0x538 slot block stores the far table
 //!
-//! 01fd is the third member of the `FUN_1118_00d6/01ad` family
-//! (hh16_raw.c:38999/39040): build a candidate game-file path with the
-//! 1118:009e path builder, then `_lopen`-probe it and hand the handle to
-//! the caller. Family import ordinals (NE relocs, module 4 = KERNEL):
-//! 01ad@0x1e2 → ord 0x4a = OpenFile(path, ofstruct, 0x200); 01fd@0x235 →
-//! **ord 0x55 = _lopen(path, mode)** (3-word push = far path + mode word,
-//! handle in ax with 0xffff = failure — the Win3.1 KERNEL export table:
-//! 81 _lclose, 83 _lcreat, 84 _llseek, 85 _lopen; 0158's create-probe
-//! pair ord 0x53/0x51 and 0256's `_lclose` at 0x272 cohere with the same
-//! shapes). The +0x508 follower (`1118:0256` = `_lclose([bp+6])` when !=
-//! -1) closes exactly the handle 01fd stores — MAIN16's chain at
-//! main16_raw.c:9302-9306 runs "if the +0x504 probe returned 0, call
-//! +0x508".
+//! | slot    | body  | role |
+//! |---------|-------|------|
+//! | +0x4f8  | 00d6  | OpenFile 0x4000 probe — pre-existing seam
+//! (`crate::hh16_1110::Seg1110Host::rope_render_00d6`) |
+//! | +0x4fc  | 0158  | create-probe (`_lcreat`+`_lclose`) |
+//! | +0x500  | 01ad  | landed ([`crate::hh16_tails::FUN_1118_01ad`]) |
+//! | +0x504  | 01fd  | landed (below, `_lopen` probe) |
+//! | +0x508  | 0256  | `_lclose([bp+6])` release |
+//! | +0x50c  | 027d  | file size (3× `_llseek`, position preserved) |
+//! | +0x510  | 0312  | seek (mode 1/3/else → whence 0/1/2) |
+//! | +0x514  | 03a2  | tell (`_llseek(h,0,1)` → *out) |
+//! | +0x518  | 03f2  | read-through-cell (KERNEL.349 `_hread`) |
+//! | +0x51c  | 0457  | write-through-cell (KERNEL.350 `_hwrite`) |
+//! | +0x520  | 009e  | path builder — pre-existing seam
+//! ([`Seg1118Host::path_build_1118_009e`]) |
+//! | +0x524  | 0bdd  | save-forwarder (DGROUP {0xffff,0} filter, no ext) |
+//! | +0x528  | 0c07  | save-forwarder (NULL ext far) |
+//! | +0x52c  | 0809  | open-file driver forwarder (fixed title ds:0x3ae1) |
+//! | +0x530  | 0985  | save-file driver forwarder (fixed title ds:0x3b64) |
+//! | +0x534  | 0836  | the GetOpenFileName driver |
+//! | +0x538  | 09b8  | the GetSaveFileName driver |
 //!
-//! Consumers (MAIN16 editor, `(**(DAT_11c0_4f0c + 0x504))`):
-//! main16_raw.c:8586 (mode index 3 → table word 0x0012), :8601 (index 1 →
-//! 0x0020), :9302 (+ the 0x508 release). The engine-side caller is the
-//! seg-1080 rope walk — [`crate::hh16_1080::fun_1080_0c11`] asm
-//! 0x0c60-0x0c76 pushes `(c, d, 1, e, f)` and cleans 0xa bytes, modeled
-//! by the [`crate::hh16_1080::Seg1080Host::rope_resolve_01fd`] seam.
+//! All 15 new bodies land here. The intra-seg callees 04b0 (the
+//! drop-first-char blanking copy) and 050f (the CommDlgExtendedError
+//! reporter) are not vtable entries but are ported 1:1 because the
+//! drivers reach them through `push cs; call rel16`. The MAIN16 editor
+//! sites confirm the arities: +0x4fc main16_raw.c:9219 (far path), +0x508
+//! :8684/:9307 (handle word), +0x50c :9356 (handle + out far), +0x51c
+//! :9068 (hfile + cell far + buf far), +0x52c :15310 (filt far + rec
+//! far), +0x538 :15357 (title/name/ext/rec far quartet).
 //!
-//! Remain (honest): only the +0x504 entry is ported here. Still
-//! unported in seg 1118: 00d6 (OpenFile 0x4000 probe — a seam at
-//! [`crate::hh16_1110::Seg1110Host::rope_render_00d6`]), 00f0/0158/0256/
-//! 027d (the rest of the disk-IO band), and the 009e path builder body
-//! (kept as the exact-shape seam [`Seg1118Host::path_build_1118_009e`],
-//! same as its landed call sites in [`crate::hh16_tails`]; its own body
-//! is a 9-word relay into the landed [`crate::seg_final::FUN_1118_0000`]
-//! name resolver).
+//! Import ordinals (NE relocs, module 4 = KERNEL, reloc-pinned): 81
+//! `_lclose` (0193, 0271), 83 `_lcreat` (0186), 84 `_llseek` (029e, 02b8,
+//! 02d3, 0352, 03c2), 349 `_hread` (0414), 350 `_hwrite` (0479); module
+//! COMMDLG: 1 GetOpenFileName (0961), 2 GetSaveFileName (0bb6), 26
+//! CommDlgExtendedError (0521); module USER: 1 MessageBox (0919, 0ba4).
+//! The Win3.1 KERNEL export table: 81 _lclose, 83 _lcreat, 84 _llseek,
+//! 85 _lopen, 349 _hread, 350 _hwrite.
+//!
+//! Remain (honest): seg 1118 still holds 00d6/00f0 (the OpenFile band,
+//! seam-modeled in [`crate::hh16_1110`]) and the 009e path-builder body
+//! (the exact-shape seam [`Seg1118Host::path_build_1118_009e`]); the
+//! rect-helper band 0c32/0c6e/0cc8/0cfe/0d34 (NOT vtable entries — the
+//! seg-1078 engine calls them directly; modeled at
+//! [`crate::hh16_1128_10c0`] which cites `FUN_1118_0c32`), and the next
+//! band 0de0/0ed5+ (the FUN_10f0_3e52 callee, another slice — bodies not
+//! yet read).
 
 #![allow(non_snake_case)]
 
@@ -58,24 +74,138 @@ pub const LOPEN_MODE_TABLE: [u16; 5] = [0x0000, 0x0020, 0x0011, 0x0012, 0x0042];
 /// The table's DGROUP base (the `disp16` in `push word ptr [bx+0x37b2]`).
 pub const LOPEN_MODE_TABLE_DGROUP: u16 = 0x37b2;
 
-/// Exact-push-shape host surface for [`FUN_1118_01fd`]'s externals
-/// (house seam law, cf. [`crate::hh16_tails::Hh16TailsHost`]).
-pub trait Seg1118Host {
-    /// `mov ax,0x100` + `lcall 1000:41cb` (asm 0x207-0x20a; reloc operand
-    /// 0x20b → cite 1000:41cb) — the Borland stack-check prologue
-    /// (event-only).
-    fn stack_check_1000_41cb(&mut self, _n: u16) {}
-    /// `push cs; call 0x9e` (asm 0x21b-0x21f, `add sp,8`) — the path
-    /// builder body (FUN_1118_009e): callee args
-    /// `src={off=[x+6],seg=[x+8]}, dst far` — the same-shape seam as
-    /// [`crate::hh16_tails::Hh16TailsHost::path_build_1118_009e`]
-    /// (1118:01ad@01c4-01cc, 1050:136f@139b-13a3).
-    fn path_build_1118_009e(&mut self, _src: Far, _dst: Far) {}
-    /// `lcall 0,0xffff` (asm 0x234; reloc operand 0x235 → KERNEL!ord0x55
-    /// = `_lopen(path: far, mode: word) -> ax`, 0xffff = failure) — the
-    /// callee pops its 6 argument bytes.
-    fn lopen_kernel_85(&mut self, path: Far, mode: u16) -> u16;
+/// DGROUP 0x37bc/0x37be — the null far `{0xffff, 0x0000}` (bytes ff ff 00
+/// 00, image 0x70400+0x37bc) used as the default filter source by
+/// [`FUN_1118_09b8`]'s ext==NULL branch and by [`FUN_1118_0bdd`].
+pub const DG_NULL_FAR_OFF: u16 = 0x37bc;
+pub const DG_NULL_FAR_SEG: u16 = 0x37be;
+
+/// DGROUP 0x15cd — the default-extension string: byte-verified NUL
+/// (empty), the lpstrDefExt-style far both drivers store at ds:0x8d80.
+pub const DG_DEFEXT_STR: u16 = 0x15cd;
+
+/// ds:0x8d58 — the 0x48-byte GetOpen/SaveFileName parameter block both
+/// drivers build. Cell map (every store is anchored to the asm):
+/// +0x00 dword 0x48; +0x04 word hwnd; +0x08 far filter; +0x14 dword 1
+/// (start on filter #1); +0x18 far file buffer; +0x1c dword 0x104; +0x28
+/// far defext (ds:0x15cd); +0x2c far initial dir; +0x30 dword flags
+/// (open 0x180c / save 0x880e); +0x36 word (dialog-written, the >0xfc
+/// too-long test); +0x38 dword (save only: the ext far).
+pub const DG_OFN: u16 = 0x8d58;
+pub const DG_OFN_HWND: u16 = 0x8d5c;
+pub const DG_OFN_FILTER: u16 = 0x8d60;
+pub const DG_OFN_FILTERIDX: u16 = 0x8d6c;
+pub const DG_OFN_FILE: u16 = 0x8d70;
+pub const DG_OFN_MAXFILE: u16 = 0x8d74;
+pub const DG_OFN_DEFEXT: u16 = 0x8d80;
+pub const DG_OFN_INITDIR: u16 = 0x8d84;
+pub const DG_OFN_FLAGS: u16 = 0x8d88;
+pub const DG_OFN_FILEEXT: u16 = 0x8d8e;
+pub const DG_OFN_CUSTEXT: u16 = 0x8d90;
+
+/// Flag dwords the drivers store at ds:0x8d88 (asm 08e4 open / 0b0c save).
+pub const OFN_FLAGS_OPEN: u32 = 0x180c;
+pub const OFN_FLAGS_SAVE: u32 = 0x880e;
+
+/// DGROUP 0x37d8 — the `"?"` fallback name for an unmapped commdlg error
+/// (pre-set at asm 052c-052f, kept when the 37-entry scan misses).
+pub const DG_CDERR_UNKNOWN: u16 = 0x37d8;
+
+/// DGROUP 0x3ac1 — `wsprintf` format `"CommDlgExtendedError = %ld (%s)"`
+/// (byte-verified), the 0702-06ff fmt far of [`FUN_1118_050f`].
+pub const DG_CDERR_FMT: u16 = 0x3ac1;
+
+/// The 37-entry dispatch of [`FUN_1118_050f`] (asm 054a-0566): the case
+/// values are the cs:0x72b dword table (byte-verified: CDERR 0x0000-0xc,
+/// PDERR 0x1000-0x100c, CFERR 0x2000-0x2002, FNERR 0x3000-0x3003, FRERR
+/// 0x4000-0x4001, CCERR 0x5000, and 0xffff), the offsets are the DGROUP
+/// strings each jump handler stores at [bp-0xa] (asm 056a-06f2, all read
+/// from the disassembly; the strings themselves byte-verified in the
+/// DGROUP image).
+pub const CDERR_NAME_TABLE: [(u32, u16); 37] = [
+    (0x0000, 0x37ee), // CDERR_GENERALCODES
+    (0x0001, 0x3801), // CDERR_STRUCTSIZE
+    (0x0002, 0x3812), // CDERR_INITIALIZATION
+    (0x0003, 0x3827), // CDERR_NOTEMPLATE
+    (0x0004, 0x3838), // CDERR_NOHINSTANCE
+    (0x0005, 0x384a), // CDERR_LOADSTRFAILURE
+    (0x0006, 0x385f), // CDERR_FINDRESFAILURE
+    (0x0007, 0x3874), // CDERR_LOADRESFAILURE
+    (0x0008, 0x3889), // CDERR_LOCKRESFAILURE
+    (0x0009, 0x389e), // CDERR_MEMALLOCFAILURE
+    (0x000a, 0x38b4), // CDERR_MEMLOCKFAILURE
+    (0x000b, 0x38c9), // CDERR_NOHOOK
+    (0x000c, 0x38d6), // CDERR_REGISTERMSGFAIL
+    (0x1000, 0x38ec), // PDERR_PRINTERCODES
+    (0x1001, 0x38ff), // PDERR_SETUPFAILURE
+    (0x1002, 0x3912), // PDERR_PARSEFAILURE
+    (0x1003, 0x3925), // PDERR_RETDEFFAILURE
+    (0x1004, 0x3939), // PDERR_LOADDRVFAILURE
+    (0x1005, 0x394e), // PDERR_GETDEVMODEFAIL
+    (0x1006, 0x3963), // PDERR_INITFAILURE
+    (0x1007, 0x3975), // PDERR_NODEVICES
+    (0x1008, 0x3985), // PDERR_NODEFAULTPRN
+    (0x1009, 0x3998), // PDERR_DNDMMISMATCH
+    (0x100a, 0x39ab), // PDERR_CREATEICFAILURE
+    (0x100b, 0x39c1), // PDERR_PRINTERNOTFOUND
+    (0x100c, 0x39d7), // PDERR_DEFAULTDIFFERENT
+    (0x2000, 0x39ee), // CFERR_CHOOSEFONTCODES
+    (0x2001, 0x3a04), // CFERR_NOFONTS
+    (0x2002, 0x3a12), // CFERR_MAXLESSTHANMIN
+    (0x3000, 0x3a27), // FNERR_FILENAMECODES
+    (0x3001, 0x3a3b), // FNERR_SUBCLASSFAILURE
+    (0x3002, 0x3a51), // FNERR_INVALIDFILENAME
+    (0x3003, 0x3a67), // FNERR_BUFFERTOOSMALL
+    (0x4000, 0x3a7c), // FRERR_FINDREPLACECODES
+    (0x4001, 0x3a93), // FRERR_BUFFERLENGTHZERO
+    (0x5000, 0x3aaa), // CCERR_CHOOSECOLORCODES
+    (0xffff, 0x37da), // CDERR_DIALOGFAILURE
+];
+
+/// The drivers' fixed DGROUP string offsets (all byte-verified in the
+/// image): 0x3ae1/0x3b64 = the empty open/save titles, 0x3ae3/0x3b70 =
+/// the "file name too long" texts, 0x3b4a = "Open File" and 0x3bb5 =
+/// "Save File As..." captions, 0x3b54/0x3bc5 = the "GetOpenFileName" /
+/// "GetSaveFileName" report labels, 0x3b66 = " Files" (the filter
+/// description suffix), 0x3b6d = "*." (the pattern prefix).
+pub const DG_OPEN_TITLE: u16 = 0x3ae1;
+pub const DG_OPEN_LONG: u16 = 0x3ae3;
+pub const DG_OPEN_CAPTION: u16 = 0x3b4a;
+pub const DG_OPEN_LABEL: u16 = 0x3b54;
+pub const DG_SAVE_TITLE: u16 = 0x3b64;
+pub const DG_SAVE_FILES: u16 = 0x3b66;
+pub const DG_DOTSTAR: u16 = 0x3b6d;
+pub const DG_SAVE_LONG: u16 = 0x3b70;
+pub const DG_SAVE_CAPTION: u16 = 0x3bb5;
+pub const DG_SAVE_LABEL: u16 = 0x3bc5;
+
+/// Seg-1118's own selector (`push cs` far partners; pinned: selector base
+/// 0x1000 + NE entry 36 − 1, cf. tools/dis_ne.py `_PINNED_BASE`).
+pub const SEG1118_CS: u16 = 0x1023;
+
+fn dg(off: u16) -> Far {
+    Far {
+        off,
+        seg: DGROUP_SEG,
+    }
 }
+
+fn ss(off: u16) -> Far {
+    Far {
+        off,
+        seg: SS_FRAME,
+    }
+}
+
+/// bp-relative frame slots used by the band (the SS_FRAME slot law:
+/// `Far{off: 0 - disp, seg: SS_FRAME}`, cf. the 01fd port below).
+const FRM_PATH_102: u16 = 0xfefe; // bp-0x102
+const FRM_DIR_202: u16 = 0xfdfe; // bp-0x202
+const FRM_FILE_306: u16 = 0xfcfa; // bp-0x306
+const FRM_FILT_106: u16 = 0xfefa; // bp-0x106 (save filter build)
+const FRM_SAVE_A_30A: u16 = 0xfcf6; // bp-0x30a (save file buffer)
+const FRM_SAVE_B_206: u16 = 0xfdfa; // bp-0x206 (save dir buffer)
+const FRM_TXT_72: u16 = 0xff8e; // bp-0x72 (050f wsprintf buffer)
 
 /// `FUN_1118_01fd(a, b, c, out)` (raw ASM `1118:01fd-0255`; Ghidra
 /// never emitted it — vtable +0x504) — build the candidate path from the
@@ -123,21 +253,713 @@ pub fn FUN_1118_01fd(
     }
 }
 
+/// Exact-push-shape host surface for the seg-1118 band
+/// (house seam law, cf. [`crate::hh16_tails::Hh16TailsHost`]). Every
+///KERNEL/COMMDLG/USER ordinal = the reloc-pinned import; the cs-cite
+/// helpers (1000:/1050:/10a0:/10c0:) = the cite-pinned lcall targets.
+pub trait Seg1118Host {
+    /// `mov ax,0x100` + `lcall 1000:41cb` (asm 0x207-0x20a; reloc operand
+    /// 0x20b → cite 1000:41cb) — the Borland stack-check prologue
+    /// (event-only).
+    fn stack_check_1000_41cb(&mut self, _n: u16) {}
+    /// `push cs; call 0x9e` (asm 0x21b-0x21f, `add sp,8`) — the path
+    /// builder body (FUN_1118_009e): callee args
+    /// `src={off=[x+6],seg=[x+8]}, dst far` — the same-shape seam as
+    /// [`crate::hh16_tails::Hh16TailsHost::path_build_1118_009e`]
+    /// (1118:01ad@01c4-01cc, 1050:136f@139b-13a3).
+    fn path_build_1118_009e(&mut self, _src: Far, _dst: Far) {}
+    /// `lcall 0,0xffff` (asm 0x234; reloc operand 0x235 → KERNEL!ord0x55
+    /// = `_lopen(path: far, mode: word) -> ax`, 0xffff = failure) — the
+    /// callee pops its 6 argument bytes.
+    fn lopen_kernel_85(&mut self, path: Far, mode: u16) -> u16;
+    /// KERNEL!ord0x53 = `_lcreat(path: far, attrib: word) -> ax` (asm
+    /// 017e-018a, reloc operand 0x187; callee pops 6 bytes). 0xffff =
+    /// failure.
+    fn lcreat_kernel_83(&mut self, path: Far, attrib: u16) -> u16;
+    /// KERNEL!ord0x51 = `_lclose(handle: word)` (asm 0192-0197 / 0270-0275,
+    /// reloc operands 0x194/0x272; callee pops 2 bytes).
+    fn lclose_kernel_81(&mut self, handle: u16);
+    /// KERNEL!ord0x54 = `_llseek(handle: word, off: dword, whence: word)
+    /// -> dx:ax` (reloc operands 0x29f/0x2b9/0x2d4/0x353/0x3c3; callee
+    /// pops 8 bytes). 0xffffffff = failure.
+    fn llseek_kernel_84(&mut self, handle: u16, off: u32, whence: u16) -> u32;
+    /// KERNEL!ord0x15d(349) = `_hread(handle: word, buf: far, count:
+    /// dword) -> dx:ax` bytes read (asm 0414, reloc operand 0x415).
+    fn hread_kernel_349(&mut self, handle: u16, buf: Far, count: u32) -> u32;
+    /// KERNEL!ord0x15e(350) = `_hwrite(handle: word, buf: far, count:
+    /// dword) -> dx:ax` bytes written (asm 0479, reloc operand 0x47a).
+    fn hwrite_kernel_350(&mut self, handle: u16, buf: Far, count: u32) -> u32;
+    /// `lcall 10c0:0e35` (asm 0859/09d7) — `FUN_10c0_0e35(src: far,
+    /// dst: far) -> far`, the counted→NUL copy (ported as
+    /// [`crate::hh16_1128_10c0::Seg10c0::FUN_10c0_0e35`]; both drivers
+    /// discard the returned far).
+    fn counted_to_nul_10c0_0e35(&mut self, _src: Far, _dst: Far) -> Far {
+        Far::default()
+    }
+    /// `lcall 10c0:0ede` (asm 094c/0b58) — `FUN_10c0_0ede(dst: far, src:
+    /// far) -> far`, the NUL→counted copy (count byte at dst[0], body
+    /// 10c0:0ede-0f31; the returned far is discarded at both sites).
+    fn nul_to_counted_10c0_0ede(&mut self, _dst: Far, _src: Far) -> Far {
+        Far::default()
+    }
+    /// `lcall 1000:1410` (asm 087c/0a9c) — `memset(dst: far, val: word,
+    /// len: word)`, callee pops 8 bytes (the same-shape seam as
+    /// [`crate::hh16_tails::Hh16TailsHost::memset_1000_1410`]).
+    fn memset_1000_1410(&mut self, _dst: Far, _val: u16, _len: u16) {}
+    /// `lcall 1000:15dc` (asm 08af/08fc/0a28/0acf) — `strlen(s: far) ->
+    /// ax` with the {0,0}→0 NULL guard (body 1000:15dc-15fe).
+    fn str_len_1000_15dc(&mut self, s: Far) -> u16;
+    /// `lcall 1000:156c` (asm 0a08/0a46/0b8c) — `strcpy(dst: far, src:
+    /// far)` copying through the NUL (body 1000:156c-1596).
+    fn str_copy_1000_156c(&mut self, _dst: Far, _src: Far) {}
+    /// `lcall 1000:14b6` (asm 0a1a/0a5a) — `strcat(dst: far, src: far)`
+    /// appending through the NUL (body 1000:14b6-14f6).
+    fn str_cat_1000_14b6(&mut self, _dst: Far, _src: Far) {}
+    /// `lcall 10a0:1241` (asm 088d/0909/0aad/0b94) — the owner-window
+    /// fetch feeding the OFN hwnd word and the MessageBox hwnd (ported
+    /// body: [`crate::seg10a0::hh16_1241`]).
+    fn hwnd_10a0_1241(&mut self) -> u16 {
+        0
+    }
+    /// USER!ord0x1 = `MessageBox(hwnd, text: far, caption: far, ty: word)`
+    /// (asm 0919/0ba4, reloc operands 0x91a/0ba5; callee pops 16 bytes;
+    /// the return is discarded at both sites). Same-shape seam as
+    /// [`crate::hh16_10a8::PopupApi::user_message_box`].
+    fn msgbox_user_1(&mut self, _hwnd: u16, _text: Far, _caption: Far, _ty: u16) {}
+    /// COMMDLG!ord0x1 = `GetOpenFileName(ofn: far) -> ax` (asm 0961, reloc
+    /// operand 0x962; callee pops 4 bytes).
+    fn get_open_file_name_commdlg_1(&mut self, ofn: Far) -> u16;
+    /// COMMDLG!ord0x2 = `GetSaveFileName(ofn: far) -> ax` (asm 0bb6, reloc
+    /// operand 0x0bb7; callee pops 4 bytes).
+    fn get_save_file_name_commdlg_2(&mut self, ofn: Far) -> u16;
+    /// COMMDLG!ord0x1a(26) = `CommDlgExtendedError() -> dx:ax` (asm 0521,
+    /// reloc operand 0x522; no args). 0 = "no error" (silent return).
+    fn commdlg_ext_error_26(&mut self) -> u32;
+    /// `lcall 1000:32f7` (asm 0707) — the vararg `wsprintf`: pushes
+    /// `(name far, code dword, fmt far, dst far)` right-to-left into
+    /// `wsprintf(dst, fmt, code: %ld, name: %s)` (ported body:
+    /// [`crate::hh16_1000::FUN_1000_32f7`]; the `add sp,0x10` cleanup).
+    fn wsprintf_ld_s_1000_32f7(&mut self, _dst: Far, _fmt: Far, _code: u32, _name: Far) {}
+    /// `lcall 1050:19ba` (asm 071c) — the report sink
+    /// `fn_1050_19ba(w: word, f1: far, text: far)` (pushes 0, label, buf;
+    /// `add sp,0xa`; same-shape seams:
+    /// [`crate::hh16_10a8::PopupApi::fn_1050_19ba`],
+    /// [`crate::hh16_1128_10c0`]'s `fatal_1050_19ba`).
+    fn report_1050_19ba(&mut self, _w: u16, _f1: Far, _text: Far) {}
+}
+
+/// `FUN_1118_0158(a, b)` (raw ASM `1118:0158-01ac`; vtable +0x4fc; the
+/// MAIN16 site main16_raw.c:9219 passes the far path) — build the
+/// candidate path from the `{off=a, seg=b}` far source into the
+/// 0x102-byte ss:bp-0x102 buffer via the 009e builder, `_lcreat` it with
+/// attribute 0, and map failure: handle 0xffff → 0xffd5 (−43); otherwise
+/// `_lclose` the created handle (the file stays on disk — the probe) and
+/// return 0.
+pub fn FUN_1118_0158(h: &mut dyn Seg1118Host, m: &mut FarMem, a: u16, b: u16) -> u16 {
+    h.stack_check_1000_41cb(0x100); // asm 0162-0168
+    let _ = m; // the body never touches memory (asm 0162-01ac)
+    let path = ss(FRM_PATH_102); // asm 016b-0170: push ss; lea ax,[bp-0x102]
+    h.path_build_1118_009e(Far { off: a, seg: b }, path); // asm 0171-017b
+    let handle = h.lcreat_kernel_83(path, 0); // asm 017e-018a (attrib = push 0)
+    if handle == 0xffff {
+        // asm 018d-0190 je → 01a2
+        return 0xffd5; // asm 01a2
+    }
+    h.lclose_kernel_81(handle); // asm 0192-0197
+    0 // asm 0198 xor ax,ax
+}
+
+/// `FUN_1118_0256(handle)` (raw ASM `1118:0256-027c`; vtable +0x508; the
+/// MAIN16 sites main16_raw.c:8684/:9307 release the [`FUN_1118_01fd`]
+/// handle) — `_lclose([bp+6])` when the handle is not −1; always
+/// returns 0.
+pub fn FUN_1118_0256(h: &mut dyn Seg1118Host, m: &mut FarMem, handle: u16) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0260-0266: xor ax,ax + lcall 41cb
+    let _ = m;
+    if handle != 0xffff {
+        // asm 026b-026e jne
+        h.lclose_kernel_81(handle); // asm 0270-0275
+    }
+    0 // asm 0276
+}
+
+/// `FUN_1118_027d(handle, out)` (raw ASM `1118:027d-0311`; vtable +0x50c;
+/// MAIN16 site main16_raw.c:9356) — the file-size probe: 0xffda (−38) for
+/// a bad handle; else `_llseek(h,0,SEEK_CUR)` saves the position,
+/// `_llseek(h,0,SEEK_END)` reads the size, `_llseek(h,pos,SEEK_SET)`
+/// restores (any 0xffffffff → 0xffdc (−36), the size store skipped on
+/// restore failure); on success `*out = size` (dword) and 0.
+pub fn FUN_1118_027d(h: &mut dyn Seg1118Host, m: &mut FarMem, handle: u16, out: Far) -> u16 {
+    h.stack_check_1000_41cb(8); // asm 0287-028d
+    if handle == 0xffff {
+        return 0xffda; // asm 0293-0296 → 0307
+    }
+    let pos = h.llseek_kernel_84(handle, 0, 1); // asm 0298-02a1
+    if pos == 0xffff_ffff {
+        return 0xffdc; // asm 02a9-02b0 → 02e7
+    }
+    let size = h.llseek_kernel_84(handle, 0, 2); // asm 02b2-02bc
+    if size == 0xffff_ffff {
+        return 0xffdc; // asm 02c3-02ca → 02e7
+    }
+    let restored = h.llseek_kernel_84(handle, pos, 0); // asm 02cc-02d6
+    if restored == 0xffff_ffff {
+        return 0xffdc; // asm 02d8-02e5 → 02e7
+    }
+    m.set_d(out, size); // asm 02f2-02f9
+    0 // asm 02fd
+}
+
+/// `FUN_1118_0312(handle, mode, off)` (raw ASM `1118:0312-03a1`; vtable
+/// +0x510) — the seek: 0xffda for a bad handle; mode word 1 → whence
+/// FILE_BEGIN(0), 3 → FILE_CURRENT(1), anything else → FILE_END(2) (asm
+/// 0331-0344); a failed `_llseek` maps to 0xffd9 (−39) only when whence
+/// is END and the signed dword offset is > 0 (seek past EOF), else
+/// 0xffd8 (−40); success → 0.
+pub fn FUN_1118_0312(h: &mut dyn Seg1118Host, m: &mut FarMem, handle: u16, mode: u16, off: u32) -> u16 {
+    h.stack_check_1000_41cb(2); // asm 031c-0322
+    let _ = m;
+    if handle == 0xffff {
+        return 0xffda; // asm 032c-032f → 0396
+    }
+    let whence = match mode {
+        1 => 0u16,        // asm 0331-0338
+        3 => 1,           // asm 033a-0342
+        _ => 2,           // asm 0344
+    };
+    let r = h.llseek_kernel_84(handle, off, whence); // asm 034a-0356
+    if r == 0xffff_ffff {
+        // asm 0360-0364
+        if whence == 2 && (off as i32) > 0 {
+            // asm 0366-0371 (cmp …,0 / jle — signed dword)
+            return 0xffd9; // asm 0373
+        }
+        return 0xffd8; // asm 037f
+    }
+    0 // asm 038b
+}
+
+/// `FUN_1118_03a2(handle, out)` (raw ASM `1118:03a2-03f1`; vtable +0x514)
+/// — the tell: 0xffda for a bad handle; else `_llseek(h,0,SEEK_CUR)` and
+/// `*out = pos` (dword, stored BEFORE the failure test — asm 03c7-03d8);
+/// 0xffdc when the seek returned −1, else 0.
+pub fn FUN_1118_03a2(h: &mut dyn Seg1118Host, m: &mut FarMem, handle: u16, out: Far) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 03ac-03b2
+    if handle == 0xffff {
+        return 0xffda; // asm 03b7-03ba → 03ea
+    }
+    let pos = h.llseek_kernel_84(handle, 0, 1); // asm 03bc-03c6
+    m.set_d(out, pos); // asm 03c7-03ce
+    if pos == 0xffff_ffff {
+        0xffdc // asm 03d4-03db
+    } else {
+        0 // asm 03e3
+    }
+}
+
+/// `FUN_1118_03f2(hfile, cell, buf)` (raw ASM `1118:03f2-0456`; vtable
+/// +0x518; MAIN16 site main16_raw.c:9068 feeds it the read-count cell) —
+/// read through the count cell: `count = *cell` (dword), `got =
+/// _hread(hfile, buf, count)`; 0xffdc when got is 0xffffffff; otherwise
+/// the status is 0 (full) / 0xffd9 (−39, short); the cell ALWAYS receives
+/// `got` (asm 0442-0449), and the saved status is returned (asm 044d).
+pub fn FUN_1118_03f2(h: &mut dyn Seg1118Host, m: &mut FarMem, hfile: u16, cell: Far, buf: Far) -> u16 {
+    h.stack_check_1000_41cb(6); // asm 03fc-0402
+    let count = m.d(cell); // asm 040d-0413: push dword es:[bx]
+    let got = h.hread_kernel_349(hfile, buf, count); // asm 0414-0418
+    // asm 041f-043d: both failure paths fall into the shared tail at
+    // 043f — the cell ALWAYS receives got (asm 0442-0449), even on −1.
+    let status = if got == 0xffff_ffff {
+        0xffdc
+    } else if count != got {
+        0xffd9
+    } else {
+        0
+    };
+    m.set_d(cell, got); // asm 0442-0449
+    status // asm 044d
+}
+
+/// `FUN_1118_0457(hfile, cell, buf)` (raw ASM `1118:0457-04af`; vtable
+/// +0x51c; MAIN16 site main16_raw.c:9068's neighbour for writes) — write
+/// through the count cell: `count = *cell`, `put = _hwrite(hfile, buf,
+/// count)`; the status is 0 only when `*cell == put` (the compare runs
+/// against the UNTOUCHED cell — asm 0484-048f), else 0xffdc (−36; there
+/// is no separate short-write code here); the cell then ALWAYS receives
+/// `put` (asm 049b-04a2).
+pub fn FUN_1118_0457(h: &mut dyn Seg1118Host, m: &mut FarMem, hfile: u16, cell: Far, buf: Far) -> u16 {
+    h.stack_check_1000_41cb(6); // asm 0461-0467
+    let count = m.d(cell); // asm 0472-0478
+    let put = h.hwrite_kernel_350(hfile, buf, count); // asm 0479-047e
+    let status = if count != put { 0xffdc } else { 0 }; // asm 0484-0496
+    m.set_d(cell, put); // asm 049b-04a2
+    status // asm 04a6
+}
+
+/// `FUN_1118_04b0(src, dst)` (raw ASM `1118:04b0-050e`; not a vtable
+/// entry — the drivers reach it through `push cs; call 0x4b0` at 086e and
+/// 0a8e) — the drop-first-char blanking copy: `first = *src`; the loop
+/// walks `src+1..` and for each non-NUL `c` stores `if c == first {0}
+/// else {c}` into dst (asm 04d5-04f1), then terminates dst with a NUL
+/// (asm 0501). The first character itself is never copied — it keys the
+/// blanking. An empty source stores a single NUL (the loop's first test
+/// reads src+1, which the {0xffff,0} null-far callers plant as 0).
+pub fn FUN_1118_04b0(h: &mut dyn Seg1118Host, m: &mut FarMem, src: Far, dst: Far) {
+    h.stack_check_1000_41cb(4); // asm 04ba-04c0
+    let first = m.b(src); // asm 04c8 (dl — read through the PRE-increment far)
+    let mut sp = Far {
+        off: src.off.wrapping_add(1), // asm 04c5: inc word ptr [bp+6]
+        seg: src.seg,
+    };
+    let mut dp = dst; // asm 04cb-04cf
+    loop {
+        let c = m.b(sp); // asm 04f8-04fb (the loop test leads)
+        if c == 0 {
+            break;
+        }
+        m.set_b(dp, if c == first { 0 } else { c }); // asm 04d5-04f1
+        dp.off = dp.off.wrapping_add(1); // asm 04f2
+        sp.off = sp.off.wrapping_add(1); // asm 04f5
+    }
+    m.set_b(dp, 0); // asm 0501-0504
+}
+
+/// `FUN_1118_050f(label)` (raw ASM `1118:050f-072a`; not a vtable entry —
+/// the drivers reach it through `push cs; call 0x50f` at 0978/0bcf with
+/// the cs:0x3b54/cs:0x3bc5 label far) — the CommDlgExtendedError
+/// reporter: `code = CommDlgExtendedError()`; 0 → silent return (asm
+/// 0534-0541); otherwise scan the 37-entry cs:0x72b case table (the
+/// `loop cx=0x25` at 054a-055f; the Borland cswitch dispatch at
+/// 0562-0566 selects one of the 37 handlers at 056a-06f2), each storing
+/// its name offset (unknown codes keep the ds:0x37d8 `"?"` preset), then
+/// `wsprintf(ss:bp-0x72, "CommDlgExtendedError = %ld (%s)", code, name)`
+/// (asm 06f4-070f) and the report sink `fn_1050_19ba(0, label, buf)` (asm
+/// 070f-0721).
+pub fn FUN_1118_050f(h: &mut dyn Seg1118Host, m: &mut FarMem, label: Far) {
+    h.stack_check_1000_41cb(0x70); // asm 0519-051f
+    let code = h.commdlg_ext_error_26(); // asm 0521-0529
+    if code == 0 {
+        return; // asm 0534-0541 (silent)
+    }
+    let mut name = DG_CDERR_UNKNOWN; // asm 052c-052f preset
+    for (c, off) in CDERR_NAME_TABLE {
+        // asm 054a-055f
+        if c == code {
+            name = off;
+            break;
+        }
+    }
+    let buf = ss(FRM_TXT_72); // asm 0703-0706: lea ax,[bp-0x72]
+    h.wsprintf_ld_s_1000_32f7(
+        buf,
+        dg(DG_CDERR_FMT),
+        code,
+        dg(name),
+    ); // asm 06f4-070f (name seg = ds at 056a.. per handler)
+    h.report_1050_19ba(0, label, buf); // asm 070f-0721
+    let _ = m;
+}
+
+/// The shared ds:0x8d58 parameter-block init of the open driver (asm
+/// 0874-08e4).
+fn ofn_init_open(h: &mut dyn Seg1118Host, m: &mut FarMem, dir: Far, file: Far, filtbuf: Far) {
+    h.memset_1000_1410(dg(DG_OFN), 0, 0x48); // asm 0874-0881
+    m.set_d(dg(DG_OFN), 0x48); // asm 0884
+    m.set_w(dg(DG_OFN_HWND), h.hwnd_10a0_1241()); // asm 088d-0892
+    m.set_w(dg(DG_OFN_FILTER), filtbuf.off); // asm 0895-089d
+    m.set_w(dg(DG_OFN_FILTER + 2), SS_FRAME);
+    m.set_d(dg(DG_OFN_FILTERIDX), 1); // asm 08a0
+    if h.str_len_1000_15dc(dir) > 0 {
+        // asm 08a9-08b9
+        m.set_w(dg(DG_OFN_INITDIR), dir.off); // asm 08bb-08c3
+        m.set_w(dg(DG_OFN_INITDIR + 2), SS_FRAME);
+    }
+    m.set_w(dg(DG_OFN_FILE), file.off); // asm 08c6-08ce
+    m.set_w(dg(DG_OFN_FILE + 2), SS_FRAME);
+    m.set_d(dg(DG_OFN_MAXFILE), 0x104); // asm 08d1
+    m.set_w(dg(DG_OFN_DEFEXT), DG_DEFEXT_STR); // asm 08da-08e2
+    m.set_w(dg(DG_OFN_DEFEXT + 2), DGROUP_SEG);
+    m.set_d(dg(DG_OFN_FLAGS), OFN_FLAGS_OPEN); // asm 08e4
+}
+
+/// `FUN_1118_0836(dir_src, filt, rec)` (raw ASM `1118:0836-0984`; vtable
+/// +0x534) — the GetOpenFileName driver. `dir_src` (the 0809 forwarder
+/// pins it to ds:0x3ae1 = "") is counted→NUL copied into ss:bp-0x202; the
+/// `filt` far is blanking-copied (04b0) into ss:bp-0x102; the ds:0x8d58
+/// block is built (flags 0x180c, file buffer ss:bp-0x306, its first byte
+/// pre-NULled at 0848); then the loop: `rec[0] != 0` → done;
+/// `GetOpenFileName(ds:0x8d58)` FALSE → report path; TRUE →
+/// `strlen(file) > 0xff` → the "too long" MessageBox and another dialog,
+/// else the record fill (`rec[0]=1`, `rec+1 word = 1`, `rec+3 dword = 0`,
+/// `10c0:0ede(rec+7, file)` = the NUL→counted path at rec+7). A FALSE
+/// exit with `rec[0]==0` reports through [`FUN_1118_050f`] with the
+/// cs:0x3b54 label.
+pub fn FUN_1118_0836(
+    h: &mut dyn Seg1118Host,
+    m: &mut FarMem,
+    dir_src: Far,
+    filt: Far,
+    rec: Far,
+) {
+    h.stack_check_1000_41cb(0x304); // asm 0840-0846
+    let file = ss(FRM_FILE_306);
+    let dir = ss(FRM_DIR_202);
+    let filtbuf = ss(FRM_PATH_102);
+    m.set_b(file, 0); // asm 0848
+    let _ = h.counted_to_nul_10c0_0e35(dir_src, dir); // asm 084d-085d
+    FUN_1118_04b0(h, m, filt, filtbuf); // asm 0861-0871 (push cs; call 0x4b0)
+    ofn_init_open(h, m, dir, file, filtbuf);
+    m.set_b(rec, 0); // asm 08ed-08f0
+    // asm 0954 loop head (entered by the 08f4 jmp)
+    loop {
+        if m.b(rec) != 0 {
+            break; // asm 0954-095b → 096a (done)
+        }
+        if h.get_open_file_name_commdlg_1(dg(DG_OFN)) != 0 {
+            // asm 095d-0968 → 08f6
+            let n = h.str_len_1000_15dc(file); // asm 08f6-0901
+            if n > 0xff {
+                // asm 0904 (cmp ax,0xff; jbe → fill)
+                let hwnd = h.hwnd_10a0_1241(); // asm 0909
+                h.msgbox_user_1(hwnd, dg(DG_OPEN_LONG), dg(DG_OPEN_CAPTION), 0x10); // asm 0909-0919
+                continue; // asm 091e → 0954
+            }
+            m.set_b(rec, 1); // asm 0920-0923
+            m.set_w(
+                Far {
+                    off: rec.off.wrapping_add(1),
+                    seg: rec.seg,
+                },
+                1,
+            ); // asm 0927-092a
+            m.set_d(
+                Far {
+                    off: rec.off.wrapping_add(3),
+                    seg: rec.seg,
+                },
+                0,
+            ); // asm 0930-0933
+            let _ = h.nul_to_counted_10c0_0ede(
+                Far {
+                    off: rec.off.wrapping_add(7), // asm 093c-093f: ax = rec+7
+                    seg: rec.seg,
+                },
+                file,
+            ); // asm 0946-0951
+            break; // → 0954 → done
+        }
+        break; // asm 0966-0968: dialog FALSE → 096a
+    }
+    if m.b(rec) == 0 {
+        // asm 096a-0971
+        FUN_1118_050f(h, m, Far {
+            off: DG_OPEN_LABEL,
+            seg: SEG1118_CS,
+        }); // asm 0973-097b
+    }
+}
+
+/// `FUN_1118_0809(filt, rec)` (raw ASM `1118:0809-0835`; vtable +0x52c;
+/// the MAIN16 site main16_raw.c:15310 pushes the filter far and the
+/// ss-local record far) — the open-driver forwarder: `push
+/// [bp+0xc],[bp+0xa],[bp+8],[bp+6], ds, 0x3ae1; push cs; call 0x836; add
+/// sp,0xc` — i.e. [`FUN_1118_0836`] with the fixed empty title source
+/// ds:0x3ae1, `filt` as the filter source and `rec` as the record.
+pub fn FUN_1118_0809(h: &mut dyn Seg1118Host, m: &mut FarMem, filt: Far, rec: Far) {
+    h.stack_check_1000_41cb(0); // asm 0813-0819
+    FUN_1118_0836(h, m, dg(DG_OPEN_TITLE), filt, rec); // asm 081a-082f
+}
+
+/// `FUN_1118_09b8(title, name, ext, rec)` (raw ASM `1118:09b8-0bdc`;
+/// vtable +0x538; the MAIN16 site main16_raw.c:15357 pushes all four
+/// fars) — the GetSaveFileName driver. `title` (the 0985 forwarder pins
+/// it to ds:0x3b64 = "") and `name` are counted→NUL copied into
+/// ss:bp-0x206 / ss:bp-0x30a. If the `ext` far is non-NULL (the dword
+/// test at 09f3) the ss:bp-0x106 filter is built as `<ext> Files\0*. <ext>\0`
+/// (str_copy ext, strcat " Files", `ptr = bp-0x105 + strlen`, str_copy
+/// "*." at ptr, strcat ext — asm 09fc-0a70); otherwise 04b0 blank-copies
+/// the DGROUP null far (asm 0a7f-0a91). The ds:0x8d58 block gets flags
+/// 0x880e, the filter/file/dirs fars, the defext ds:0x15cd and the ext
+/// far dword at +0x38 (asm 0a94-0b13). Loop: `rec[0]=0` first; each pass
+/// NULs file[0xff] (asm 0b1f); when the dialog-written word ds:0x8d8e is
+/// > 0xfc the too-long fixup runs (zero the defext far, ensure a dot at
+/// file[0xfb] when file[0xfa] isn't one, append the ext at file[0xfb/0xfc],
+/// the "name too long" MessageBox — asm 0b24-0ba4); else the record fill
+/// through 10c0:0ede(rec+7, file) (asm 0b2c-0b58). `GetSaveFileName`
+/// FALSE with `rec[0]==0` reports through [`FUN_1118_050f`] with the
+/// cs:0x3bc5 label (asm 0bca-0bd2).
+pub fn FUN_1118_09b8(
+    h: &mut dyn Seg1118Host,
+    m: &mut FarMem,
+    title: Far,
+    name: Far,
+    ext: Far,
+    rec: Far,
+) {
+    h.stack_check_1000_41cb(0x308); // asm 09c2-09c8
+    let file_a = ss(FRM_SAVE_A_30A);
+    let dir_b = ss(FRM_SAVE_B_206);
+    let filt_c = ss(FRM_FILT_106);
+    let _ = h.counted_to_nul_10c0_0e35(name, file_a); // asm 09cb-09db
+    let _ = h.counted_to_nul_10c0_0e35(title, dir_b); // asm 09df-09ef
+    // asm 09f3-09f8: the dword test is on the PUSHED FAR VALUE
+    // (cmp dword [bp+0xe], 0), not on the memory it points to.
+    let ext_val = (ext.seg as u32) << 16 | ext.off as u32;
+    if ext_val != 0 {
+        h.str_copy_1000_156c(filt_c, ext); // asm 09fc-0a08
+        h.str_cat_1000_14b6(filt_c, dg(DG_SAVE_FILES)); // asm 0a10-0a1a
+        let n = h.str_len_1000_15dc(filt_c); // asm 0a22-0a2d
+        let ptr = Far {
+            off: (0u16.wrapping_sub(0x105)).wrapping_add(n), // asm 0a30-0a34: lea dx,[bp-0x105]; add ax,dx
+            seg: SS_FRAME,                                   // asm 0a36
+        };
+        h.str_copy_1000_156c(ptr, dg(DG_DOTSTAR)); // asm 0a3c-0a46
+        h.str_cat_1000_14b6(ptr, ext); // asm 0a4e-0a58
+    } else {
+        // asm 0a7f-0a91: 04b0(dst = ss:bp-0x106, src = DGROUP:{0xffff,0})
+        FUN_1118_04b0(
+            h,
+            m,
+            Far {
+                off: m.w(dg(DG_NULL_FAR_OFF)),
+                seg: m.w(dg(DG_NULL_FAR_SEG)),
+            },
+            filt_c,
+        );
+    }
+    // asm 0a94-0b13: the save OFN init
+    h.memset_1000_1410(dg(DG_OFN), 0, 0x48); // asm 0a94-0aa1
+    m.set_d(dg(DG_OFN), 0x48); // asm 0aa4
+    m.set_w(dg(DG_OFN_HWND), h.hwnd_10a0_1241()); // asm 0aad-0ab2
+    m.set_w(dg(DG_OFN_FILTER), filt_c.off); // asm 0ab5-0abd
+    m.set_w(dg(DG_OFN_FILTER + 2), SS_FRAME);
+    m.set_d(dg(DG_OFN_FILTERIDX), 1); // asm 0ac0
+    if h.str_len_1000_15dc(dir_b) > 0 {
+        // asm 0ac9-0ad9
+        m.set_w(dg(DG_OFN_INITDIR), dir_b.off); // asm 0adb-0ae3
+        m.set_w(dg(DG_OFN_INITDIR + 2), SS_FRAME);
+    }
+    m.set_w(dg(DG_OFN_FILE), file_a.off); // asm 0ae6-0aee
+    m.set_w(dg(DG_OFN_FILE + 2), SS_FRAME);
+    m.set_d(dg(DG_OFN_MAXFILE), 0x104); // asm 0af1
+    m.set_d(dg(DG_OFN_CUSTEXT), ext_val); // asm 0afa-0b00 (mov eax,[bp+0xe])
+    m.set_w(dg(DG_OFN_DEFEXT), DG_DEFEXT_STR); // asm 0b02-0b0a
+    m.set_w(dg(DG_OFN_DEFEXT + 2), DGROUP_SEG);
+    m.set_d(dg(DG_OFN_FLAGS), OFN_FLAGS_SAVE); // asm 0b0c
+    m.set_b(rec, 0); // asm 0b15-0b18
+    // asm 0b1c: jmp 0xba9 — the FIRST entry is the check; the 0b1f body
+    // runs only after a successful dialog (the 0bbd jne 0xb1f back-edge).
+    loop {
+        if m.b(rec) != 0 {
+            break; // asm 0ba9-0bb0 → 0bc1 (done)
+        }
+        if h.get_save_file_name_commdlg_2(dg(DG_OFN)) == 0 {
+            break; // asm 0bb2-0bbd: FALSE → 0bc1
+        }
+        // asm 0b1f: the post-dialog pass
+        m.set_b(
+            Far {
+                off: file_a.off.wrapping_add(0xff), // asm 0b1f: byte [bp-0x20b]
+                seg: SS_FRAME,
+            },
+            0,
+        );
+        if m.w(dg(DG_OFN_FILEEXT)) > 0xfc {
+            // asm 0b24-0b2a → fixup 0b62
+            m.set_d(dg(DG_OFN_DEFEXT), 0); // asm 0b62 (dword store zeroes off+seg)
+            let mut si: u16 = 0xfb; // asm 0b6b
+            let dot_check = Far {
+                off: file_a.off.wrapping_add(0xfa), // asm 0b6e: [bp+si-0x30b]
+                seg: SS_FRAME,
+            };
+            if m.b(dot_check) != b'.' {
+                // asm 0b73-0b76
+                let dot_at = Far {
+                    off: file_a.off.wrapping_add(0xfb), // asm 0b78: [bp+si-0x30a]
+                    seg: SS_FRAME,
+                };
+                m.set_b(dot_at, b'.');
+                si = 0xfc; // asm 0b7d: inc si
+            }
+            h.str_copy_1000_156c(
+                Far {
+                    off: file_a.off.wrapping_add(si), // asm 0b89: lea ax,[bp-0x30a]; add ax,si
+                    seg: SS_FRAME,
+                },
+                ext,
+            ); // asm 0b7e-0b8c
+            let hwnd = h.hwnd_10a0_1241(); // asm 0b94
+            h.msgbox_user_1(hwnd, dg(DG_SAVE_LONG), dg(DG_SAVE_CAPTION), 0x10); // asm 0b94-0ba4
+            continue; // asm 0ba4 falls into 0ba9 (rec still 0 → another dialog)
+        }
+        // asm 0b2c-0b58: the record fill
+        m.set_b(rec, 1);
+        m.set_w(
+            Far {
+                off: rec.off.wrapping_add(1),
+                seg: rec.seg,
+            },
+            1,
+        );
+        m.set_d(
+            Far {
+                off: rec.off.wrapping_add(3),
+                seg: rec.seg,
+            },
+            0,
+        );
+        let _ = h.nul_to_counted_10c0_0ede(
+            Far {
+                off: rec.off.wrapping_add(7),
+                seg: rec.seg,
+            },
+            file_a,
+        );
+        // asm 0ba9: rec[0] != 0 now → the next check breaks
+    }
+    if m.b(rec) == 0 {
+        // asm 0bc1-0bc8
+        FUN_1118_050f(h, m, Far {
+            off: DG_SAVE_LABEL,
+            seg: SEG1118_CS,
+        }); // asm 0bca-0bd2
+    }
+}
+
+/// `FUN_1118_0985(name, ext, rec)` (raw ASM `1118:0985-09b7`; vtable
+/// +0x530) — the save-driver forwarder: pushes the six arg words plus
+/// `ds:0x3b64` and `push cs; call 0x9b8; add sp,0x10` — i.e.
+/// [`FUN_1118_09b8`] with the fixed empty title ds:0x3b64.
+pub fn FUN_1118_0985(h: &mut dyn Seg1118Host, m: &mut FarMem, name: Far, ext: Far, rec: Far) {
+    h.stack_check_1000_41cb(0); // asm 098f-0995
+    FUN_1118_09b8(h, m, dg(DG_SAVE_TITLE), name, ext, rec); // asm 0996-09b1
+}
+
+/// `FUN_1118_0bdd(rec)` (raw ASM `1118:0bdd-0c06`; vtable +0x524) — the
+/// no-extension save forwarder: `push [bp+0x12],[bp+0x10],[0x37be],
+/// [0x37bc]; push cs; call 0x809; add sp,8` — [`FUN_1118_0809`] with the
+/// filter source read from the DGROUP null far `{off=[0x37bc],
+/// seg=[0x37be]}` (byte-verified {0xffff, 0}) and the record far taken
+/// from arg slots [bp+0x10]/[bp+0x12] (the body reads no lower slots).
+pub fn FUN_1118_0bdd(h: &mut dyn Seg1118Host, m: &mut FarMem, rec: Far) {
+    h.stack_check_1000_41cb(0); // asm 0be7-0bed
+    let filt = Far {
+        off: m.w(dg(DG_NULL_FAR_OFF)),
+        seg: m.w(dg(DG_NULL_FAR_SEG)),
+    };
+    FUN_1118_0809(h, m, filt, rec); // asm 0bee-0c00
+}
+
+/// `FUN_1118_0c07(f1, f2)` (raw ASM `1118:0c07-0c31`; vtable +0x528) —
+/// the NULL-extension save forwarder: `push [bp+0x10],[bp+0xe], dword 0,
+/// [bp+0xc],[bp+0xa]; push cs; call 0x985; add sp,0xc` — [`FUN_1118_0985`]
+/// with `name = {off=[bp+0xa], seg=[bp+0xc]}`, `ext = {0,0}` (the o32
+/// `push 0` at 0c1e) and `rec = {off=[bp+0xe], seg=[bp+0x10]}`.
+pub fn FUN_1118_0c07(h: &mut dyn Seg1118Host, m: &mut FarMem, f1: Far, f2: Far) {
+    h.stack_check_1000_41cb(0); // asm 0c11-0c17
+    let _ = m;
+    FUN_1118_0985(h, m, f1, Far::default(), f2); // asm 0c18-0c2b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
 
-    /// Records the exact-call shape and answers _lopen from a script.
+    /// Records the exact-call shape and scripts the externals.
     struct Host {
         events: Vec<String>,
-        lopen_rv: std::collections::VecDeque<u16>,
+        lopen_rv: VecDeque<u16>,
+        lcreat_rv: VecDeque<u16>,
+        llseek_rv: VecDeque<u32>,
+        hread_rv: VecDeque<u32>,
+        hwrite_rv: VecDeque<u32>,
+        strlen_rv: VecDeque<u16>,
+        /// GetOpen/SaveFileName scripts. Each entry = one dialog run: it
+        /// may write a file name through the block's file-cell far (the
+        /// real COMMDLG side), may set the dialog-written word, and
+        /// returns ax. The writes are stashed here and drained against
+        /// the FarMem by [`Host::drain_dialog_writes`].
+        dialog: VecDeque<Dialog>,
+        pending: VecDeque<(Far, Option<&'static str>, Option<u16>)>,
+        ext_err: VecDeque<u32>,
+    }
+
+    struct Dialog {
+        file: Option<&'static str>,
+        fileext: Option<u16>,
+        ret: u16,
+    }
+
+    impl Dialog {
+        fn ok(file: &'static str) -> Self {
+            Self {
+                file: Some(file),
+                fileext: None,
+                ret: 1,
+            }
+        }
+        /// A successful dialog with no observable side-effect writes
+        /// (plant any FILEEXT value in the test prelude instead — the
+        /// drain lands after the body returns).
+        fn ok_only() -> Self {
+            Self {
+                file: None,
+                fileext: None,
+                ret: 1,
+            }
+        }
+        fn fail() -> Self {
+            Self {
+                file: None,
+                fileext: None,
+                ret: 0,
+            }
+        }
     }
 
     impl Host {
         fn new() -> Self {
             Self {
                 events: Vec::new(),
-                lopen_rv: std::collections::VecDeque::new(),
+                lopen_rv: VecDeque::new(),
+                lcreat_rv: VecDeque::new(),
+                llseek_rv: VecDeque::new(),
+                hread_rv: VecDeque::new(),
+                hwrite_rv: VecDeque::new(),
+                strlen_rv: VecDeque::new(),
+                dialog: VecDeque::new(),
+                pending: VecDeque::new(),
+                ext_err: VecDeque::new(),
+            }
+        }
+
+        /// The dialog body (the real COMMDLG side, scripted): write the
+        /// picked name through the block's file-cell far, set the
+        /// dialog-written word, return ax. The trait method has no
+        /// &mut FarMem, so the writes are stashed; the test drains them.
+        fn run_dialog(&mut self, ofn: Far) -> u16 {
+            let d = self.dialog.pop_front().unwrap_or(Dialog::fail());
+            self.pending
+                .push_back((ofn, d.file, d.fileext));
+            d.ret
+        }
+
+        fn drain_dialog_writes(&mut self, m: &mut FarMem) {
+            while let Some((_, file, fileext)) = self.pending.pop_front() {
+                if let Some(text) = file {
+                    let cell = m.w(dg(DG_OFN_FILE));
+                    let seg = m.w(dg(DG_OFN_FILE + 2));
+                    let mut p = Far { off: cell, seg };
+                    for b in text.bytes() {
+                        m.set_b(p, b);
+                        p.off = p.off.wrapping_add(1);
+                    }
+                    m.set_b(p, 0);
+                }
+                if let Some(w) = fileext {
+                    m.set_w(dg(DG_OFN_FILEEXT), w);
+                }
             }
         }
     }
@@ -159,6 +981,108 @@ mod tests {
             ));
             self.lopen_rv.pop_front().unwrap_or(0xffff)
         }
+        fn lcreat_kernel_83(&mut self, path: Far, attrib: u16) -> u16 {
+            self.events.push(format!(
+                "lcreat({:#x}:{:#x}, attrib={:#x})",
+                path.seg, path.off, attrib
+            ));
+            self.lcreat_rv.pop_front().unwrap_or(0xffff)
+        }
+        fn lclose_kernel_81(&mut self, handle: u16) {
+            self.events.push(format!("lclose({:#x})", handle));
+        }
+        fn llseek_kernel_84(&mut self, handle: u16, off: u32, whence: u16) -> u32 {
+            self.events.push(format!(
+                "llseek({:#x}, off={:#x}, whence={})",
+                handle, off, whence
+            ));
+            self.llseek_rv.pop_front().unwrap_or(0xffff_ffff)
+        }
+        fn hread_kernel_349(&mut self, handle: u16, buf: Far, count: u32) -> u32 {
+            self.events.push(format!(
+                "hread({:#x}, buf={:#x}:{:#x}, count={:#x})",
+                handle, buf.seg, buf.off, count
+            ));
+            self.hread_rv.pop_front().unwrap_or(0xffff_ffff)
+        }
+        fn hwrite_kernel_350(&mut self, handle: u16, buf: Far, count: u32) -> u32 {
+            self.events.push(format!(
+                "hwrite({:#x}, buf={:#x}:{:#x}, count={:#x})",
+                handle, buf.seg, buf.off, count
+            ));
+            self.hwrite_rv.pop_front().unwrap_or(0xffff_ffff)
+        }
+        fn str_len_1000_15dc(&mut self, s: Far) -> u16 {
+            let n = self.strlen_rv.pop_front().unwrap_or(0);
+            self.events
+                .push(format!("strlen({:#x}:{:#x})={}", s.seg, s.off, n));
+            n
+        }
+        fn str_copy_1000_156c(&mut self, dst: Far, src: Far) {
+            self.events.push(format!(
+                "strcpy({:#x}:{:#x} <- {:#x}:{:#x})",
+                dst.seg, dst.off, src.seg, src.off
+            ));
+        }
+        fn str_cat_1000_14b6(&mut self, dst: Far, src: Far) {
+            self.events.push(format!(
+                "strcat({:#x}:{:#x} <- {:#x}:{:#x})",
+                dst.seg, dst.off, src.seg, src.off
+            ));
+        }
+        fn hwnd_10a0_1241(&mut self) -> u16 {
+            self.events.push("hwnd".to_string());
+            0xbeef
+        }
+        fn msgbox_user_1(&mut self, hwnd: u16, text: Far, caption: Far, ty: u16) {
+            self.events.push(format!(
+                "msgbox({:#x}, {:#x}:{:#x}, {:#x}:{:#x}, {:#x})",
+                hwnd, text.seg, text.off, caption.seg, caption.off, ty
+            ));
+        }
+        fn memset_1000_1410(&mut self, dst: Far, val: u16, len: u16) {
+            self.events
+                .push(format!("memset({:#x}:{:#x}, {}, {:#x})", dst.seg, dst.off, val, len));
+        }
+        fn counted_to_nul_10c0_0e35(&mut self, src: Far, dst: Far) -> Far {
+            self.events.push(format!(
+                "0e35(src={:#x}:{:#x}, dst={:#x}:{:#x})",
+                src.seg, src.off, dst.seg, dst.off
+            ));
+            dst
+        }
+        fn nul_to_counted_10c0_0ede(&mut self, dst: Far, src: Far) -> Far {
+            self.events.push(format!(
+                "0ede(dst={:#x}:{:#x}, src={:#x}:{:#x})",
+                dst.seg, dst.off, src.seg, src.off
+            ));
+            dst
+        }
+        fn get_open_file_name_commdlg_1(&mut self, ofn: Far) -> u16 {
+            self.events.push(format!("getopen({:#x}:{:#x})", ofn.seg, ofn.off));
+            self.run_dialog(ofn)
+        }
+        fn get_save_file_name_commdlg_2(&mut self, ofn: Far) -> u16 {
+            self.events.push(format!("getsave({:#x}:{:#x})", ofn.seg, ofn.off));
+            self.run_dialog(ofn)
+        }
+        fn commdlg_ext_error_26(&mut self) -> u32 {
+            let c = self.ext_err.pop_front().unwrap_or(0);
+            self.events.push(format!("exterr({:#x})", c));
+            c
+        }
+        fn wsprintf_ld_s_1000_32f7(&mut self, dst: Far, fmt: Far, code: u32, name: Far) {
+            self.events.push(format!(
+                "wsprintf({:#x}:{:#x}, {:#x}:{:#x}, {:#x}, {:#x}:{:#x})",
+                dst.seg, dst.off, fmt.seg, fmt.off, code, name.seg, name.off
+            ));
+        }
+        fn report_1050_19ba(&mut self, w: u16, f1: Far, text: Far) {
+            self.events.push(format!(
+                "report({}, {:#x}:{:#x}, {:#x}:{:#x})",
+                w, f1.seg, f1.off, text.seg, text.off
+            ));
+        }
     }
 
     /// Plant the byte-verified DGROUP image around the mode table.
@@ -179,6 +1103,8 @@ mod tests {
         off: 0x1234,
         seg: 0x3000,
     };
+
+    // ---- the landed 01fd suite (unchanged) ----
 
     /// asm 0x207-0x24d with c=1 (the 1080 walk's push): probe 0x100, the
     /// 009e src/det shapes, mode = DGROUP[0x37b4] = 0x0020, handle 3 →
@@ -288,5 +1214,818 @@ mod tests {
         let r = FUN_1118_01fd(&mut h, &mut m, 0x10, 0x11, 2, OUT);
         assert_eq!(r, 0);
         assert_eq!(m.w(OUT), 0x17);
+    }
+
+    // ---- 0158 ----
+
+    /// asm 0162-01a1: probe 0x100, the 009e path build into ss:bp-0x102,
+    /// _lcreat(path, 0) → 0x17 → _lclose(0x17) → 0.
+    #[test]
+    fn create_probe_ok_closes_and_returns_zero() {
+        let mut h = Host::new();
+        h.lcreat_rv.push_back(0x17);
+        let mut m = FarMem::default();
+        let r = FUN_1118_0158(&mut h, &mut m, 0xaaa, 0xbbb);
+        assert_eq!(r, 0);
+        assert_eq!(
+            h.events,
+            vec![
+                "stkchk(0x100)".to_string(),
+                "009e(src=0xbbb:0xaaa, dst=0xfffe:0xfefe)".to_string(),
+                "lcreat(0xfffe:0xfefe, attrib=0x0)".to_string(),
+                "lclose(0x17)".to_string(),
+            ]
+        );
+    }
+
+    /// asm 018d-01ac: _lcreat 0xffff → 0xffd5 (−43), NO _lclose.
+    #[test]
+    fn create_probe_failure_maps_ffd5() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = FUN_1118_0158(&mut h, &mut m, 0, 0);
+        assert_eq!(r, 0xffd5);
+        assert!(h.events.iter().all(|e| !e.starts_with("lclose")));
+    }
+
+    // ---- 0256 ----
+
+    /// asm 0260-027c: stack check n=0; handle 5 → _lclose(5); return 0.
+    #[test]
+    fn close_release_valid_handle() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = FUN_1118_0256(&mut h, &mut m, 5);
+        assert_eq!(r, 0);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string(), "lclose(0x5)".to_string()]);
+    }
+
+    /// asm 026b-026e: handle −1 skips the close; still 0.
+    #[test]
+    fn close_minus_one_is_noop() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = FUN_1118_0256(&mut h, &mut m, 0xffff);
+        assert_eq!(r, 0);
+        assert_eq!(h.events, vec!["stkchk(0x0)".to_string()]);
+    }
+
+    // ---- 027d ----
+
+    /// asm 0287-0306: (h,0,1)→0x40, (h,0,2)→0x400, (h,0x40,0)→0x40 →
+    /// *out = 0x400, return 0. The restore carries the SAVED position.
+    #[test]
+    fn size_ok_restores_position() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0x40);
+        h.llseek_rv.push_back(0x400);
+        h.llseek_rv.push_back(0x40);
+        let mut m = FarMem::default();
+        let r = FUN_1118_027d(&mut h, &mut m, 7, OUT);
+        assert_eq!(r, 0);
+        assert_eq!(m.d(OUT), 0x400);
+        assert_eq!(
+            h.events,
+            vec![
+                "stkchk(0x8)".to_string(),
+                "llseek(0x7, off=0x0, whence=1)".to_string(),
+                "llseek(0x7, off=0x0, whence=2)".to_string(),
+                "llseek(0x7, off=0x40, whence=0)".to_string(),
+            ]
+        );
+    }
+
+    /// asm 0293-0296 → 0307: handle −1 → 0xffda, no seeks, no write.
+    #[test]
+    fn size_bad_handle_ffda() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        m.set_d(OUT, 0xdead);
+        let r = FUN_1118_027d(&mut h, &mut m, 0xffff, OUT);
+        assert_eq!(r, 0xffda);
+        assert_eq!(m.d(OUT), 0xdead);
+        assert_eq!(h.events, vec!["stkchk(0x8)".to_string()]);
+    }
+
+    /// asm 02a9-02b0: the first probe fails → 0xffdc, no further seeks.
+    #[test]
+    fn size_first_probe_fail_ffdc() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        m.set_d(OUT, 1);
+        let r = FUN_1118_027d(&mut h, &mut m, 7, OUT);
+        assert_eq!(r, 0xffdc);
+        assert_eq!(m.d(OUT), 1); // the size store never ran
+        assert_eq!(h.events.len(), 2); // stkchk + exactly one seek
+    }
+
+    /// asm 02d8-02e5: the restore fails → 0xffdc, *out untouched.
+    #[test]
+    fn size_restore_fail_ffdc() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0x40);
+        h.llseek_rv.push_back(0x400);
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        m.set_d(OUT, 0x11);
+        let r = FUN_1118_027d(&mut h, &mut m, 7, OUT);
+        assert_eq!(r, 0xffdc);
+        assert_eq!(m.d(OUT), 0x11);
+    }
+
+    // ---- 0312 ----
+
+    /// asm 0331-0344: mode 1→whence 0, 3→whence 1, 2→whence 2, 7→whence 2
+    /// (the catch-all else).
+    #[test]
+    fn seek_mode_map() {
+        for (mode, whence) in [(1u16, 0u16), (3, 1), (2, 2), (7, 2)] {
+            let mut h = Host::new();
+            h.llseek_rv.push_back(0);
+            let mut m = FarMem::default();
+            let r = FUN_1118_0312(&mut h, &mut m, 7, mode, 0x10);
+            assert_eq!(r, 0);
+            assert!(
+                h.events.last().unwrap()
+                    == &format!("llseek(0x7, off=0x10, whence={whence})"),
+                "mode={mode}"
+            );
+        }
+    }
+
+    /// asm 0366-0373: whence==2 (mode 2) and signed off 0x10 > 0 → 0xffd9.
+    #[test]
+    fn seek_end_past_ffd9() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        let r = FUN_1118_0312(&mut h, &mut m, 7, 2, 0x10);
+        assert_eq!(r, 0xffd9);
+    }
+
+    /// asm 036a-037f: whence==2 but off 0 (jle) → 0xffd8.
+    #[test]
+    fn seek_end_zero_off_ffd8() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        let r = FUN_1118_0312(&mut h, &mut m, 7, 2, 0);
+        assert_eq!(r, 0xffd8);
+    }
+
+    /// asm 0366-037f: whence==0 (mode 1) failure → 0xffd8 (no 0xffd9 law).
+    #[test]
+    fn seek_begin_fail_ffd8() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        let r = FUN_1118_0312(&mut h, &mut m, 7, 1, 0x10);
+        assert_eq!(r, 0xffd8);
+    }
+
+    /// asm 032c-032f → 0396: bad handle → 0xffda, no seek.
+    #[test]
+    fn seek_bad_handle_ffda() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let r = FUN_1118_0312(&mut h, &mut m, 0xffff, 1, 0);
+        assert_eq!(r, 0xffda);
+        assert_eq!(h.events, vec!["stkchk(0x2)".to_string()]);
+    }
+
+    // ---- 03a2 ----
+
+    /// asm 03ac-03e9: (h,0,1) → 0x87654321 → *out, return 0.
+    #[test]
+    fn pos_ok() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0x8765_4321);
+        let mut m = FarMem::default();
+        let r = FUN_1118_03a2(&mut h, &mut m, 7, OUT);
+        assert_eq!(r, 0);
+        assert_eq!(m.d(OUT), 0x8765_4321);
+    }
+
+    /// asm 03c7-03db: the store runs BEFORE the −1 test — *out = 0xffffffff
+    /// AND 0xffdc.
+    #[test]
+    fn pos_fail_still_writes_ffdc() {
+        let mut h = Host::new();
+        h.llseek_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        m.set_d(OUT, 9);
+        let r = FUN_1118_03a2(&mut h, &mut m, 7, OUT);
+        assert_eq!(r, 0xffdc);
+        assert_eq!(m.d(OUT), 0xffff_ffff);
+    }
+
+    /// asm 03b7-03ba → 03ea: bad handle → 0xffda, *out untouched.
+    #[test]
+    fn pos_bad_handle_no_write() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        m.set_d(OUT, 0x77);
+        let r = FUN_1118_03a2(&mut h, &mut m, 0xffff, OUT);
+        assert_eq!(r, 0xffda);
+        assert_eq!(m.d(OUT), 0x77);
+    }
+
+    // ---- 03f2 / 0457 ----
+
+    const CELL: Far = Far {
+        off: 0x2000,
+        seg: 0x4000,
+    };
+    const BUF: Far = Far {
+        off: 0x5000,
+        seg: 0x6000,
+    };
+
+    /// asm 03fc-044d: count=*cell=0x100, _hread(h,BUF,0x100)→0x100 → 0.
+    #[test]
+    fn hread_full() {
+        let mut h = Host::new();
+        h.hread_rv.push_back(0x100);
+        let mut m = FarMem::default();
+        m.set_d(CELL, 0x100);
+        let r = FUN_1118_03f2(&mut h, &mut m, 9, CELL, BUF);
+        assert_eq!(r, 0);
+        assert_eq!(m.d(CELL), 0x100);
+        assert_eq!(
+            h.events.last().unwrap(),
+            "hread(0x9, buf=0x6000:0x5000, count=0x100)"
+        );
+    }
+
+    /// asm 042b-043d: short read → 0xffd9; the cell receives the SHORT
+    /// count (asm 0442-0449).
+    #[test]
+    fn hread_short_ffd9() {
+        let mut h = Host::new();
+        h.hread_rv.push_back(0x80);
+        let mut m = FarMem::default();
+        m.set_d(CELL, 0x100);
+        let r = FUN_1118_03f2(&mut h, &mut m, 9, CELL, BUF);
+        assert_eq!(r, 0xffd9);
+        assert_eq!(m.d(CELL), 0x80);
+    }
+
+    /// asm 041f-0426: _hread −1 → 0xffdc; the cell still receives −1.
+    #[test]
+    fn hread_error_ffdc() {
+        let mut h = Host::new();
+        h.hread_rv.push_back(0xffff_ffff);
+        let mut m = FarMem::default();
+        m.set_d(CELL, 0x100);
+        let r = FUN_1118_03f2(&mut h, &mut m, 9, CELL, BUF);
+        assert_eq!(r, 0xffdc);
+        assert_eq!(m.d(CELL), 0xffff_ffff);
+    }
+
+    /// asm 040d-0413: the count pushed to KERNEL.349 comes FROM the cell,
+    /// not from an argument.
+    #[test]
+    fn hread_count_comes_from_the_cell() {
+        let mut h = Host::new();
+        h.hread_rv.push_back(7);
+        let mut m = FarMem::default();
+        m.set_d(CELL, 0x1234);
+        let _ = FUN_1118_03f2(&mut h, &mut m, 9, CELL, BUF);
+        assert!(h.events.last().unwrap().ends_with("count=0x1234)"));
+    }
+
+    /// asm 0457-04a9: count=*cell=0x40, _hwrite→0x40 → 0; cell unchanged.
+    #[test]
+    fn hwrite_full() {
+        let mut h = Host::new();
+        h.hwrite_rv.push_back(0x40);
+        let mut m = FarMem::default();
+        m.set_d(CELL, 0x40);
+        let r = FUN_1118_0457(&mut h, &mut m, 9, CELL, BUF);
+        assert_eq!(r, 0);
+        assert_eq!(m.d(CELL), 0x40);
+    }
+
+    /// asm 0484-04a2: mismatch (incl. −1) → 0xffdc — NO separate
+    /// short-write code; the cell receives what _hwrite returned.
+    #[test]
+    fn hwrite_mismatch_ffdc() {
+        for put in [0xffff_ffffu32, 0x20] {
+            let mut h = Host::new();
+            h.hwrite_rv.push_back(put);
+            let mut m = FarMem::default();
+            m.set_d(CELL, 0x40);
+            let r = FUN_1118_0457(&mut h, &mut m, 9, CELL, BUF);
+            assert_eq!(r, 0xffdc);
+            assert_eq!(m.d(CELL), put);
+        }
+    }
+
+    // ---- 04b0 ----
+
+    /// asm 04c2-0504 hand-computed on src "aXaY\0": first='a'; the copy
+    /// walks src+1 → dst = 'X', 0, 'Y', then the final NUL.
+    #[test]
+    fn blanking_copy_law() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let src = Far {
+            off: 0x100,
+            seg: 0x10,
+        };
+        for (i, b) in b"aXaY\0".iter().enumerate() {
+            m.set_b(
+                Far {
+                    off: src.off + i as u16,
+                    seg: src.seg,
+                },
+                *b,
+            );
+        }
+        let dst = Far {
+            off: 0x200,
+            seg: 0x10,
+        };
+        FUN_1118_04b0(&mut h, &mut m, src, dst);
+        let got: Vec<u8> = (0..4)
+            .map(|i| m.b(Far { off: dst.off + i, seg: dst.seg }))
+            .collect();
+        assert_eq!(got, vec![b'X', 0, b'Y', 0]);
+        assert_eq!(h.events, vec!["stkchk(0x4)".to_string()]);
+    }
+
+    /// No duplicate of the first char → the plain tail copy: "abc\0" →
+    /// "bc\0" (the first char is never copied).
+    #[test]
+    fn blanking_copy_plain() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let src = Far {
+            off: 0x100,
+            seg: 0x10,
+        };
+        for (i, b) in b"abc\0".iter().enumerate() {
+            m.set_b(
+                Far {
+                    off: src.off + i as u16,
+                    seg: src.seg,
+                },
+                *b,
+            );
+        }
+        let dst = Far {
+            off: 0x200,
+            seg: 0x10,
+        };
+        FUN_1118_04b0(&mut h, &mut m, src, dst);
+        let got: Vec<u8> = (0..3)
+            .map(|i| m.b(Far { off: dst.off + i, seg: dst.seg }))
+            .collect();
+        assert_eq!(got, vec![b'b', b'c', 0]);
+    }
+
+    /// asm 04f8-0504: src[0]=0 and src[1]=0 → the loop never stores; dst[0]
+    /// = the final NUL only. (The {0xffff,0} null-far callers read 0s.)
+    #[test]
+    fn blanking_copy_empty() {
+        let mut h = Host::new();
+        let mut m = FarMem::default();
+        let src = Far {
+            off: 0x100,
+            seg: 0x10,
+        };
+        let dst = Far {
+            off: 0x200,
+            seg: 0x10,
+        };
+        m.set_b(
+            Far {
+                off: 0x101,
+                seg: 0x10,
+            },
+            0,
+        ); // unplanted reads 0 anyway
+        FUN_1118_04b0(&mut h, &mut m, src, dst);
+        assert_eq!(m.b(dst), 0);
+    }
+
+    // ---- 050f ----
+
+    const LABEL: Far = Far {
+        off: DG_OPEN_LABEL,
+        seg: SEG1118_CS,
+    };
+
+    /// asm 0521-0541: CommDlgExtendedError 0 → the silent retf (stkchk
+    /// 0x70 only, no wsprintf/report).
+    #[test]
+    fn zero_error_silent() {
+        let mut h = Host::new();
+        h.ext_err.push_back(0);
+        let mut m = FarMem::default();
+        FUN_1118_050f(&mut h, &mut m, LABEL);
+        assert_eq!(h.events, vec!["stkchk(0x70)".to_string(), "exterr(0x0)".to_string()]);
+    }
+
+    /// The byte-verified dispatch minus the dead 0x0000 slot: a zero
+    /// CommDlgExtendedError short-circuits at asm 0534-0541 BEFORE the
+    /// table scan, so the linker's 0x0000→0x37ee case is unreachable
+    /// (covered by `zero_error_silent`).
+    #[test]
+    fn all_37_names_dispatch() {
+        for (code, name) in CDERR_NAME_TABLE {
+            if code == 0x0000 {
+                continue;
+            }
+            let mut h = Host::new();
+            h.ext_err.push_back(code);
+            let mut m = FarMem::default();
+            FUN_1118_050f(&mut h, &mut m, LABEL);
+            assert_eq!(
+                h.events,
+                vec![
+                    "stkchk(0x70)".to_string(),
+                    format!("exterr({code:#x})"),
+                    format!(
+                        "wsprintf(0xfffe:0xff8e, 0x1150:0x3ac1, {code:#x}, 0x1150:{name:#x})"
+                    ),
+                    format!("report(0, 0x1023:0x3b54, 0xfffe:0xff8e)"),
+                ]
+            );
+        }
+    }
+
+    /// An unmapped code keeps the ds:0x37d8 "?" preset (asm 052c-052f,
+    /// the 055f no-match jmp).
+    #[test]
+    fn unknown_code_falls_back_to_question_mark() {
+        let mut h = Host::new();
+        h.ext_err.push_back(0x7fff);
+        let mut m = FarMem::default();
+        FUN_1118_050f(&mut h, &mut m, LABEL);
+        assert!(h.events[2].ends_with("0x1150:0x37d8)"));
+    }
+
+    // ---- 0809 / 0836 (the open driver) ----
+
+    /// asm 0874-0980: the dialog fails with rec[0]==0 → the 050f report
+    /// runs (here with CDERR 0x3002 → the FNERR_INVALIDFILENAME wsprintf
+    /// + the cs:0x3b54-labeled report).
+    #[test]
+    fn open_driver_fails_reports() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // dir ("" via the fixed title) → no initdir
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0x3002);
+        let mut m = FarMem::default();
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        let filt = Far {
+            off: 0x777,
+            seg: 0x1000,
+        };
+        FUN_1118_0809(&mut h, &mut m, filt, rec);
+        h.drain_dialog_writes(&mut m);
+        // block init (the memset, the 0x48 size, the hwnd, filter #1)
+        assert_eq!(m.d(dg(DG_OFN)), 0x48);
+        assert_eq!(m.w(dg(DG_OFN_HWND)), 0xbeef);
+        assert_eq!(m.w(dg(DG_OFN_FILTER)), FRM_PATH_102);
+        assert_eq!(m.w(dg(DG_OFN_FILTER + 2)), SS_FRAME);
+        assert_eq!(m.d(dg(DG_OFN_FILTERIDX)), 1);
+        assert_eq!(m.w(dg(DG_OFN_FILE)), FRM_FILE_306);
+        assert_eq!(m.d(dg(DG_OFN_MAXFILE)), 0x104);
+        assert_eq!(m.w(dg(DG_OFN_DEFEXT)), DG_DEFEXT_STR);
+        assert_eq!(m.d(dg(DG_OFN_FLAGS)), OFN_FLAGS_OPEN);
+        assert_eq!(m.w(dg(DG_OFN_INITDIR)), 0); // strlen(dir)=0 → unset
+        // the record stayed empty and the report ran with the cs label
+        assert_eq!(m.b(rec), 0);
+        assert!(h.events.contains(&"report(0, 0x1023:0x3b54, 0xfffe:0xff8e)".to_string()));
+        assert!(h.events.contains(&"getopen(0x1150:0x8d58)".to_string()));
+        // the fixed title fed the dir copy; the filter fed the blanking copy
+        assert!(h.events.contains(&"0e35(src=0x1150:0x3ae1, dst=0xfffe:0xfdfe)".to_string()));
+    }
+
+    /// asm 0874-0951 happy path: the dialog writes "x.hhi" (strlen 5 ≤
+    /// 0xff) → the record fill {flag 1, word 1, dword 0, 10c0:0ede(rec+7,
+    /// file)}; no report.
+    #[test]
+    fn open_driver_happy_path() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // dir
+        h.strlen_rv.push_back(5); // file after the dialog wrote it
+        h.dialog.push_back(Dialog::ok("x.hhi"));
+        let mut m = FarMem::default();
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0836(
+            &mut h,
+            &mut m,
+            dg(DG_OPEN_TITLE),
+            Far {
+                off: 0x777,
+                seg: 0x1000,
+            },
+            rec,
+        );
+        h.drain_dialog_writes(&mut m);
+        assert_eq!(m.b(rec), 1);
+        assert_eq!(
+            m.w(Far {
+                off: rec.off + 1,
+                seg: rec.seg
+            }),
+            1
+        );
+        assert_eq!(
+            m.d(Far {
+                off: rec.off + 3,
+                seg: rec.seg
+            }),
+            0
+        );
+        assert!(h.events.contains(&"0ede(dst=0x9000:0x8007, src=0xfffe:0xfcfa)".to_string()));
+        assert!(!h.events.iter().any(|e| e.starts_with("report")));
+        assert_eq!(h.events.iter().filter(|e| e.starts_with("getopen")).count(), 1);
+    }
+
+    /// asm 0904-091e: strlen(file) 0x120 > 0xff → the MessageBox(hwnd,
+    /// ds:0x3ae3, ds:0x3b4a, 0x10) and ANOTHER dialog; the second pass
+    /// writes a short name → the fill; one msgbox, two getopen calls.
+    #[test]
+    fn open_driver_too_long_reprompts() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // dir
+        h.strlen_rv.push_back(0x120); // first file (too long)
+        h.strlen_rv.push_back(6); // second file
+        h.dialog.push_back(Dialog::ok("longname.bin"));
+        h.dialog.push_back(Dialog::ok("ok.hhi"));
+        let mut m = FarMem::default();
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0836(&mut h, &mut m, dg(DG_OPEN_TITLE), Far { off: 0, seg: 0 }, rec);
+        h.drain_dialog_writes(&mut m);
+        assert_eq!(m.b(rec), 1);
+        assert!(h.events.contains(&"msgbox(0xbeef, 0x1150:0x3ae3, 0x1150:0x3b4a, 0x10)".to_string()));
+        assert_eq!(h.events.iter().filter(|e| e.starts_with("getopen")).count(), 2);
+        assert_eq!(h.events.iter().filter(|e| e.starts_with("msgbox")).count(), 1);
+        assert!(!h.events.iter().any(|e| e.starts_with("report")));
+    }
+
+    /// asm 08a9-08c3: strlen(dir) > 0 → the initial-dir far is planted.
+    #[test]
+    fn open_driver_initdir_when_dir_nonempty() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(3); // dir non-empty this time
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0);
+        let mut m = FarMem::default();
+        FUN_1118_0836(
+            &mut h,
+            &mut m,
+            dg(DG_OPEN_TITLE),
+            Far { off: 0, seg: 0 },
+            Far {
+                off: 0x8000,
+                seg: 0x9000,
+            },
+        );
+        h.drain_dialog_writes(&mut m);
+        assert_eq!(m.w(dg(DG_OFN_INITDIR)), FRM_DIR_202);
+        assert_eq!(m.w(dg(DG_OFN_INITDIR + 2)), SS_FRAME);
+    }
+
+    /// The +0x52c forwarder shape: the title source is the fixed
+    /// ds:0x3ae1 (asserted in open_driver_fails_reports via the 0e35
+    /// event) — here the +0x524 forwarder: the filter source comes from
+    /// the DGROUP null far and 04b0 really runs (empty copy).
+    #[test]
+    fn bdd_forwards_dgroup_null_far_to_809() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // dir
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0);
+        let mut m = FarMem::default();
+        m.set_w(dg(DG_NULL_FAR_OFF), 0xffff); // byte-verified image bytes
+        m.set_w(dg(DG_NULL_FAR_SEG), 0x0000);
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0bdd(&mut h, &mut m, rec);
+        h.drain_dialog_writes(&mut m);
+        // the blanking copy really stored the empty filter
+        assert_eq!(m.b(ss(FRM_PATH_102)), 0);
+        assert!(h.events.contains(&"getopen(0x1150:0x8d58)".to_string()));
+    }
+
+    // ---- 0985 / 09b8 (the save driver) ----
+
+    /// asm 09f3-0a70 with ext "hhi" at 0x1000:0x4000 and strlen(C) = 9
+    /// ("hhi Files"): ptr = (0x10000-0x105) + 9 = 0xff04 — the "*." +
+    /// ext lands exactly there; the block gets flags 0x880e and the ext
+    /// far at +0x38; the dialog success fills the record.
+    #[test]
+    fn save_driver_with_ext_builds_filter() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(9); // strlen(C) after the strcat
+        h.strlen_rv.push_back(0); // strlen(B) (empty title) → no initdir
+        h.dialog.push_back(Dialog::ok_only());
+        let mut m = FarMem::default();
+        m.set_w(dg(DG_OFN_FILEEXT), 0x50); // the dialog's ≤0xfc word
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0985(
+            &mut h,
+            &mut m,
+            Far {
+                off: 0x1541,
+                seg: 0x1000,
+            }, // the MAIN16 :15357 name far
+            Far {
+                off: 0x4000,
+                seg: 0x1000,
+            },
+            rec,
+        );
+        h.drain_dialog_writes(&mut m);
+        // the filter build push shapes (hand-computed pointers):
+        assert!(h.events.contains(&"strcpy(0xfffe:0xfefa <- 0x1000:0x4000)".to_string()));
+        assert!(h.events.contains(&"strcat(0xfffe:0xfefa <- 0x1150:0x3b66)".to_string()));
+        assert!(h.events.contains(&"strcpy(0xfffe:0xff04 <- 0x1150:0x3b6d)".to_string()));
+        assert!(h.events.contains(&"strcat(0xfffe:0xff04 <- 0x1000:0x4000)".to_string()));
+        // the block: save flags, the ext far at +0x38, the filter far
+        assert_eq!(m.d(dg(DG_OFN_FLAGS)), OFN_FLAGS_SAVE);
+        assert_eq!(m.d(dg(DG_OFN_CUSTEXT)), 0x1000_4000);
+        assert_eq!(m.w(dg(DG_OFN_FILTER)), FRM_FILT_106);
+        assert_eq!(m.w(dg(DG_OFN_FILE)), FRM_SAVE_A_30A);
+        assert_eq!(m.w(dg(DG_OFN_INITDIR)), 0);
+        // the record fill through rec+7
+        assert_eq!(m.b(rec), 1);
+        assert!(h.events.contains(&"0ede(dst=0x9000:0x8007, src=0xfffe:0xfcf6)".to_string()));
+        assert_eq!(h.events.iter().filter(|e| e.starts_with("getsave")).count(), 1);
+        assert!(!h.events.iter().any(|e| e.starts_with("report")));
+    }
+
+    /// asm 09f8/0a7f-0a91: ext == {0,0} → no filter build calls; 04b0
+    /// really blank-copies the DGROUP null far into ss:bp-0x106 (stores a
+    /// single NUL); the +0x38 ext far stores 0.
+    #[test]
+    fn save_driver_ext_null_uses_empty_filter() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // strlen(B)
+        h.dialog.push_back(Dialog::ok_only());
+        let mut m = FarMem::default();
+        m.set_w(dg(DG_NULL_FAR_OFF), 0xffff);
+        m.set_w(dg(DG_NULL_FAR_SEG), 0x0000);
+        m.set_w(dg(DG_OFN_FILEEXT), 0x10);
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0985(&mut h, &mut m, Far { off: 0x222, seg: 0x1000 }, Far::default(), rec);
+        h.drain_dialog_writes(&mut m);
+        assert!(!h.events.iter().any(|e| e.starts_with("strcpy") || e.starts_with("strcat")));
+        assert_eq!(m.b(ss(FRM_FILT_106)), 0);
+        assert_eq!(m.d(dg(DG_OFN_CUSTEXT)), 0);
+        assert_eq!(m.b(rec), 1);
+    }
+
+    /// asm 0b24-0ba4 with the dialog-written word 0x102 > 0xfc and
+    /// file[0xfa] != '.': the defext far zeroes, file[0xfb] gets the dot,
+    /// the ext copies to file+0xfc, the "Save File As..." MessageBox
+    /// fires, and the loop re-opens the dialog (the second script pass
+    /// fails → the report path with a silent commdlg error).
+    #[test]
+    fn save_driver_too_long_fixup() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // strlen(B)
+        h.dialog.push_back(Dialog::ok_only());
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0);
+        let mut m = FarMem::default();
+        // file[0xfa] = 'Q' (not a dot); the dialog's >0xfc word
+        m.set_b(
+            Far {
+                off: FRM_SAVE_A_30A + 0xfa,
+                seg: SS_FRAME,
+            },
+            b'Q',
+        );
+        m.set_w(dg(DG_OFN_FILEEXT), 0x102);
+        let rec = Far {
+            off: 0x8000,
+            seg: 0x9000,
+        };
+        FUN_1118_0985(&mut h, &mut m, Far { off: 0, seg: 0 }, Far::default(), rec);
+        h.drain_dialog_writes(&mut m);
+        // the fixup writes
+        assert_eq!(m.d(dg(DG_OFN_DEFEXT)), 0);
+        assert_eq!(
+            m.b(Far {
+                off: FRM_SAVE_A_30A + 0xfb,
+                seg: SS_FRAME
+            }),
+            b'.'
+        );
+        assert!(h.events.contains(&"strcpy(0xfffe:0xfdf2 <- 0x0:0x0)".to_string())); // A+0xfc
+        assert!(h.events.contains(&"msgbox(0xbeef, 0x1150:0x3b70, 0x1150:0x3bb5, 0x10)".to_string()));
+        assert_eq!(h.events.iter().filter(|e| e.starts_with("getsave")).count(), 2);
+        assert_eq!(m.b(rec), 0); // the second dialog failed → no fill
+    }
+
+    /// The dot-present variant: file[0xfa] == '.' → no dot write and the
+    /// ext lands at file+0xfb directly (si stays 0xfb).
+    #[test]
+    fn save_driver_fixup_dot_present() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0);
+        h.dialog.push_back(Dialog::ok_only());
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0);
+        let mut m = FarMem::default();
+        m.set_b(
+            Far {
+                off: FRM_SAVE_A_30A + 0xfa,
+                seg: SS_FRAME,
+            },
+            b'.',
+        );
+        m.set_w(dg(DG_OFN_FILEEXT), 0x102);
+        FUN_1118_0985(&mut h, &mut m, Far { off: 0, seg: 0 }, Far::default(), Far {
+            off: 0x8000,
+            seg: 0x9000,
+        });
+        h.drain_dialog_writes(&mut m);
+        assert!(h.events.contains(&"strcpy(0xfffe:0xfdf1 <- 0x0:0x0)".to_string())); // A+0xfb
+        assert_eq!(
+            m.b(Far {
+                off: FRM_SAVE_A_30A + 0xfb,
+                seg: SS_FRAME
+            }),
+            0 // the fixup never wrote the dot
+        );
+        assert!(h.events.iter().filter(|e| e.starts_with("msgbox")).count() == 1);
+    }
+
+    /// asm 0bc1-0bd2: the dialog fails with rec[0]==0 → the report runs
+    /// with the cs:0x3bc5 label.
+    #[test]
+    fn save_driver_fail_reports() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // strlen(B)
+        h.dialog.push_back(Dialog::fail());
+        h.ext_err.push_back(0x3002);
+        let mut m = FarMem::default();
+        FUN_1118_0985(&mut h, &mut m, Far { off: 0, seg: 0 }, Far::default(), Far {
+            off: 0x8000,
+            seg: 0x9000,
+        });
+        h.drain_dialog_writes(&mut m);
+        assert!(h.events.contains(&"exterr(0x3002)".to_string()));
+        assert!(h.events.contains(&"wsprintf(0xfffe:0xff8e, 0x1150:0x3ac1, 0x3002, 0x1150:0x3a51)".to_string()));
+        assert!(h.events.contains(&"report(0, 0x1023:0x3bc5, 0xfffe:0xff8e)".to_string()));
+    }
+
+    /// The +0x528 forwarder: 0c07(f1, f2) saves with the NULL ext far (the
+    /// o32 `push 0` at 0c1e) — the custext cell stores 0 and the filter
+    /// goes down the empty-copy branch.
+    #[test]
+    fn c07_saves_with_null_ext() {
+        let mut h = Host::new();
+        h.strlen_rv.push_back(0); // strlen(B)
+        h.dialog.push_back(Dialog::ok_only());
+        let mut m = FarMem::default();
+        m.set_w(dg(DG_NULL_FAR_OFF), 0xffff);
+        m.set_w(dg(DG_NULL_FAR_SEG), 0x0000);
+        m.set_w(dg(DG_OFN_FILEEXT), 0x10);
+        FUN_1118_0c07(
+            &mut h,
+            &mut m,
+            Far {
+                off: 0x222,
+                seg: 0x1000,
+            },
+            Far {
+                off: 0x8000,
+                seg: 0x9000,
+            },
+        );
+        h.drain_dialog_writes(&mut m);
+        assert_eq!(m.d(dg(DG_OFN_CUSTEXT)), 0);
+        assert_eq!(m.w(dg(DG_OFN_FILE)), FRM_SAVE_A_30A);
+        assert!(h.events.contains(&"0e35(src=0x1000:0x222, dst=0xfffe:0xfcf6)".to_string()));
+        assert_eq!(m.b(Far {
+            off: 0x8000,
+            seg: 0x9000
+        }), 1);
     }
 }
