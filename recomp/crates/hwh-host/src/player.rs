@@ -140,6 +140,12 @@ pub struct StageActor {
     /// the golden flaps ≈2 flips/word). Toggled per SVSync mouth event;
     /// true = the viseme patch shows, false = the baked mouth.
     pub mouth_flip: bool,
+    /// The mood-op pose-slot family (face-asm: the mood op swaps the
+    /// whole-body cel — the golden's surprised beat = family 3 held
+    /// 3150→3691+). PERSISTENT, unlike talk_family (which set_speak_state
+    /// clears per speak span — the two must not share a slot: the mood
+    /// cel survives the speech). Consumed by select_actor_art first.
+    pub pose_family: Option<i32>,
     /// Op-commit art frame (wave-20 jjfood frame law): the measured
     /// unmirrored frame pinned by a fired pose op (`op_commit_frame`),
     /// drawn instead of the base frame 2 while the commit stands; the
@@ -415,8 +421,17 @@ pub fn select_actor_art(
         }
     }
     let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
-    let family = if talking {
-        a.talk_family.unwrap_or(1)
+    // The pose-slot family = a PERSISTENT state (face-asm: the mood op
+    // swaps the whole-body cel and the golden holds it past the speech —
+    // the surprised beat 3150→3691+). The talk_family consumes whenever
+    // set, talking or not; the talking/has_spoken branches = the fallback
+    // when no op has pinned a family.
+    let family = if let Some(f) = a.pose_family {
+        f
+    } else if let Some(f) = a.talk_family {
+        f
+    } else if talking {
+        1
     } else if a.has_spoken {
         a.shot_pose
     } else {
@@ -1764,7 +1779,7 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.mood = mood;
             if let Some(f) = fam {
-                a.talk_family = Some(f);
+                a.pose_family = Some(f);
             }
         }
         self.log(&format!("mood {char_id} {mood}"));

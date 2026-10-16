@@ -337,6 +337,7 @@ fn main() {
             action: None,
             action_cel: None,
             mouth_flip: false,
+            pose_family: None,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
