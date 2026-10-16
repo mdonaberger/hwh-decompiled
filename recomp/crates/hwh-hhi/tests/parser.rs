@@ -419,3 +419,49 @@ fn v110_cast_keeps_the_same_nine_column_shape() {
     assert_eq!(susan.cast_id, 5);
     assert_eq!(susan.body_type, 6);
 }
+
+#[test]
+fn bioclass_raw_text_preservation() {
+    // The RoundTripProbe's three drops, now captured at parse time:
+    // (1) the Map-line free text — bioclass's entire act-1 script rides
+    //     inline after the slot table on the first Map line (bare-`\r`
+    //     separators in the raw file, so normalization splits it across
+    //     rows the old AST never attached anywhere);
+    // (2) the inter-command separators;
+    // (3) the trailing `\x00` sentinel.
+    let play = parse(&load("bioclass.hhi")).expect("bioclass.hhi parses");
+
+    // Map 1 tail: norm [790..3272) — after the last captured slot
+    // `<<3287 237 0 4>>` through to the next section (the second `Map:`
+    // line): 2482 bytes of act text plus its inline commands (`<< 7 12 >>`
+    // speaks, `<< 17 minutes\0 minetes\0 >>` word replace, ...). The probe
+    // reported "2484B": it counted the section-separator line-end byte(s)
+    // this convention leaves to the next section's leading `\r\n`.
+    let tail = &play.map_sections[0].raw_tail;
+    assert_eq!(tail.len(), 2482, "Map 1 raw tail carries the act-1 script");
+    assert!(tail.starts_with(b" ss. However"), "tail starts mid-script: {:?}", &tail[..48]);
+    assert!(tail.ends_with(b"<< 5 158 >>"), "tail keeps the act's inline commands");
+
+    // Map 2 tail: the single space after the sentinel slot's `>>`.
+    assert_eq!(play.map_sections[1].raw_tail, b" ".to_vec());
+
+    // Chunk 0 (act 2, the only explicit `Chunk:` body): every command
+    // carries its raw separator spans, parallel and tiling the body.
+    let chunk = &play.chunks[0];
+    assert_eq!(chunk.raw_prefixes.len(), chunk.commands.len(), "prefix per command");
+    assert_eq!(chunk.raw_tails.len(), chunk.commands.len(), "tail per command");
+    assert!(chunk.raw_prefixes[0].is_empty(), "body starts at the first `<<`");
+    assert!(
+        chunk.raw_prefixes.iter().skip(1).any(|p| !p.is_empty()),
+        "inter-command separators captured"
+    );
+    for (i, tail) in chunk.raw_tails.iter().enumerate().take(chunk.raw_tails.len() - 1) {
+        assert_eq!(tail, &chunk.raw_prefixes[i + 1], "tail[{i}] == prefix[{}]", i + 1);
+    }
+
+    // (3) The EOF sentinel is a Play-level field, and no longer pollutes
+    // the last command's text.
+    assert_eq!(play.trailing, b"\x00".to_vec());
+    let last = chunk.commands.last().expect("commands present");
+    assert_ne!(last.1.as_deref(), Some("\x00"), "sentinel out of the text field");
+}

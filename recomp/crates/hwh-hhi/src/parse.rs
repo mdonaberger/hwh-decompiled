@@ -24,6 +24,16 @@
 //! commands straight from the stream, so version-100 plays ride the body on
 //! the header line (`Chunk: 0 <<  8 26  1 Title... >>`); there the body
 //! starts at the `<<` following the index, not after the newline.
+//!
+//! Raw-text preservation (the byte-exact-save prerequisite): the bytes the
+//! field grammar does not consume are captured verbatim at parse time —
+//! `MapSection::raw_tail` (everything after a Map line's last slot through
+//! to the next section, where a v110 act's script rides inline),
+//! `Chunk::raw_prefixes`/`raw_tails` (the inter-command separators and
+//! per-command trailing text), and `Play::trailing` (the final `\x00`
+//! sentinel). Like `Header::padding` these are normalized-space bytes;
+//! only the line-end bytes normalization collapsed differ from the raw
+//! file (`\r`/`\r\n` read as `\n`).
 
 use crate::model::{CharDef, Chunk, Command, CuedCommand, Header, MapSection, MapSlot, Play};
 
@@ -183,9 +193,31 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
         }
     }
 
+    // ── Sections ──
+    // The trailing `\x00` sentinel (the creator's EOF terminator, e.g.
+    // bioclass's final `>>\x00`) belongs to no section; every section span
+    // stops before it.
+    let trailing: Vec<u8> = if buf.last() == Some(&0) {
+        let start = buf.iter().rposition(|&b| b == 0).unwrap_or(buf.len());
+        buf[start..].to_vec()
+    } else {
+        Vec::new()
+    };
+    let content_end = buf.len() - trailing.len();
+    // Section line starts (`Map:`/`Chunk:`) — the span boundary every
+    // section runs to (minus its line-end).
+    let section_starts: Vec<usize> = lines
+        .iter()
+        .filter(|(_, line)| {
+            strip_prefix_bytes(line, b"Map:").is_some()
+                || strip_prefix_bytes(line, b"Chunk:").is_some()
+        })
+        .map(|(off, _)| *off)
+        .collect();
+
     // ── Chunks (bodies + normalized byte offsets) ──
     let mut chunks = Vec::new();
-    for (idx, &(off, line)) in lines.iter().enumerate() {
+    for &(off, line) in &lines {
         if let Some(rest) = strip_prefix_bytes(line, b"Chunk:") {
             // scanf semantics: skip whitespace, then read an optionally
             // signed integer. The engine is a linear scan (main16_raw.c
@@ -219,19 +251,17 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                 None => off + line.len() + 1,
             };
             // Body ends where the next Map:/Chunk: line starts; the newline
-            // before it is the body's last byte boundary (excluded).
-            let mut body_end = buf.len();
-            for &(off2, line2) in &lines[idx + 1..] {
-                if strip_prefix_bytes(line2, b"Map:").is_some()
-                    || strip_prefix_bytes(line2, b"Chunk:").is_some()
-                {
-                    body_end = off2.saturating_sub(1);
-                    break;
-                }
+            // before it is the body's last byte boundary (excluded). The
+            // trailing sentinel (if any) ends the file's last section.
+            let body_end = match section_starts.iter().copied().find(|&s| s > off) {
+                Some(next) => next.saturating_sub(1),
+                None => content_end,
             }
+            .min(content_end);
             let body_len = body_end.saturating_sub(body_offset);
-            let commands = parse_chunk_commands(&buf[body_offset..body_offset + body_len]);
-            chunks.push(Chunk { index, body_offset, body_len, commands });
+            let (commands, raw_prefixes, raw_tails) =
+                parse_chunk_commands(&buf[body_offset..body_offset + body_len]);
+            chunks.push(Chunk { index, body_offset, body_len, commands, raw_prefixes, raw_tails });
         }
     }
 
@@ -241,11 +271,16 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
     for &(off, line) in &lines {
         if strip_prefix_bytes(line, b"Map:").is_some() {
             let text = decode(line);
-            let mut search = text.as_str();
+            let mut pos = 0usize;
+            // Tail starts after the `Map:` keyword when the line captures
+            // no slot at all.
+            let mut last_slot_end = "Map:".len();
             let mut slots = Vec::new();
-            while let Some(start) = search.find("<<") {
-                let Some(end) = search[start..].find(">>") else { break };
-                let inner = &search[start + 2..start + end];
+            while let Some(rel) = text[pos..].find("<<") {
+                let start = pos + rel;
+                let Some(end_rel) = text[start..].find(">>") else { break };
+                let end = start + end_rel + 2;
+                let inner = &text[start + 2..start + end_rel];
                 let nums: Vec<i32> = inner.split_whitespace().filter_map(|s| s.parse().ok()).collect();
                 if nums.len() >= 4 {
                     slots.push(MapSlot {
@@ -254,15 +289,28 @@ fn parse_normalized(buf: &[u8]) -> Result<Play, ParseError> {
                         char_id: nums[2],
                         slot_type: nums[3],
                     });
+                    last_slot_end = end;
                 }
-                search = &search[start + end + 2..];
+                pos = end;
             }
+            // Raw tail: everything after the last captured slot through to
+            // the next section's line-end (the next `Map:`/`Chunk:` line,
+            // or the trailing sentinel). A v110 act's script rides inline
+            // on its Map line after the slot table, so this tail is the
+            // act's free text plus its inline commands.
+            let tail_end = match section_starts.iter().copied().find(|&s| s > off) {
+                Some(next) => next.saturating_sub(1),
+                None => content_end,
+            }
+            .min(content_end)
+            .max(off + last_slot_end);
+            let raw_tail = buf[off + last_slot_end..tail_end].to_vec();
             map.append(&mut slots.clone());
-            map_sections.push(MapSection { line_offset: off, slots });
+            map_sections.push(MapSection { line_offset: off, slots, raw_tail });
         }
     }
 
-    Ok(Play { header, chars, chunks, map, map_sections })
+    Ok(Play { header, chars, chunks, map, map_sections, trailing })
 }
 
 fn strip_prefix_bytes<'a>(line: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
@@ -275,9 +323,11 @@ fn strip_prefix_bytes<'a>(line: &'a [u8], prefix: &[u8]) -> Option<&'a [u8]> {
 
 // ── Chunk command parsing (ported from hhi-reader) ──────────────────────────
 
-fn parse_chunk_commands(body: &[u8]) -> Vec<CuedCommand> {
+fn parse_chunk_commands(body: &[u8]) -> (Vec<CuedCommand>, Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let chunk = &decode(body);
     let mut result: Vec<CuedCommand> = Vec::new();
+    let mut raw_prefixes: Vec<Vec<u8>> = Vec::new();
+    let mut raw_tails: Vec<Vec<u8>> = Vec::new();
     let mut pos = 0;
     let bytes = chunk.as_bytes();
 
@@ -285,6 +335,16 @@ fn parse_chunk_commands(body: &[u8]) -> Vec<CuedCommand> {
         // Find next <<
         if let Some(rel) = chunk[pos..].find("<<") {
             let cmd_start = pos + rel;
+            // Raw separator span before this command: everything since the
+            // previous `>>` (or the body start). The cleaned-text assembly
+            // below may drop it (whitespace-only runs carry no words); the
+            // raw capture keeps it — these are the inter-command
+            // separators the old AST dropped.
+            raw_prefixes.push(chunk[pos..cmd_start].as_bytes().to_vec());
+            // The previous command's raw tail is the same span.
+            if let Some(last_tail) = raw_tails.last_mut() {
+                *last_tail = raw_prefixes.last().expect("just pushed").clone();
+            }
             // Text before this command belongs to the previous command
             if cmd_start > pos {
                 let between = &chunk[pos..cmd_start];
@@ -307,12 +367,17 @@ fn parse_chunk_commands(body: &[u8]) -> Vec<CuedCommand> {
                 let inner = &chunk[cmd_start + 2..cmd_start + end_rel];
                 let cmd = parse_command(inner);
                 result.push((cmd, None));
+                raw_tails.push(Vec::new());
                 pos = cmd_end;
             } else {
                 break;
             }
         } else {
-            // Remaining text
+            // Remaining text — also the last command's raw tail (verbatim,
+            // unlike the trimmed text view below).
+            if let Some(last_tail) = raw_tails.last_mut() {
+                *last_tail = chunk[pos..].as_bytes().to_vec();
+            }
             let rest = chunk[pos..].trim();
             if !rest.is_empty() {
                 if let Some(last) = result.last_mut() {
@@ -325,7 +390,7 @@ fn parse_chunk_commands(body: &[u8]) -> Vec<CuedCommand> {
         }
     }
 
-    result
+    (result, raw_prefixes, raw_tails)
 }
 
 fn parse_command(inner: &str) -> Command {

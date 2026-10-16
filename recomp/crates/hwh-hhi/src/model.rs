@@ -11,7 +11,7 @@
 /// Known fields (HHI_FORMAT.md): 0=version (110), 1=totalLength, 2=chunkLength,
 /// 3=sceneId, 4=reserved, 5=numChars, 6=flag. Fields 7–8 exist in the template;
 /// observed files carry `0 0`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Header {
     pub fields: [i32; 9],
     /// Raw bytes between the last numeric field and end-of-line (the
@@ -130,15 +130,30 @@ pub enum Command {
 pub type CuedCommand = (Command, Option<String>);
 
 /// A `Chunk: N` body: free text with inline commands.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Chunk {
     pub index: i32,
     /// Byte offset of the body's first byte in the source file — Map slot
     /// offsets index from here.
     pub body_offset: usize,
-    /// Byte length of the body.
+    /// Byte length of the body (the [`Play::trailing`] sentinel suffix is
+    /// not part of any section).
     pub body_len: usize,
     pub commands: Vec<CuedCommand>,
+    /// Raw body bytes BEFORE each command's `<<`, parallel to `commands`
+    /// (normalized coordinates, verbatim otherwise): entry *i* holds the
+    /// bytes between the previous command's `>>` (or the body start for
+    /// *i* = 0) and this command's `<<` — the inter-command separators the
+    /// old AST dropped, plus any free text that trails the previous
+    /// command. Unlike the cleaned `CuedCommand` text these bytes keep the
+    /// original separators, spacing, and `\s`/`\0` escapes.
+    pub raw_prefixes: Vec<Vec<u8>>,
+    /// Raw body bytes AFTER each command's `>>` up to the next `<<` (for
+    /// the last command: to the body end), parallel to `commands`. Entry
+    /// *i* equals `raw_prefixes[i + 1]` by construction; keeping both lets
+    /// the writer emit either per-command trailing text or per-command
+    /// leading separators without re-deriving either.
+    pub raw_tails: Vec<Vec<u8>>,
 }
 
 /// A `Map:` slot (`<<offset length charId slotType>>`).
@@ -161,15 +176,23 @@ pub struct MapSlot {
 /// right after the cast, a second Map before an explicit `Chunk: 0` line, and
 /// a first body with NO Chunk header (see parse.rs "Open question"). The
 /// loader (ticket 008) resolves pairing from the seg 11c0 decomp.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct MapSection {
     /// Byte offset of the `Map:` line start (normalized coordinates).
     pub line_offset: usize,
     pub slots: Vec<MapSlot>,
+    /// Raw bytes after the last captured slot group through to just before
+    /// the next section's line-end (the next `Map:`/`Chunk:` line, or the
+    /// [`Play::trailing`] sentinel) — normalized coordinates, verbatim
+    /// otherwise. This is where a version-110 act's script rides inline on
+    /// its Map line: bioclass.hhi carries 2482 bytes of free text with
+    /// inline commands after the slot table, bare-`\r`-separated in the
+    /// raw file, that the old AST dropped entirely.
+    pub raw_tail: Vec<u8>,
 }
 
 /// A fully parsed play.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Play {
     pub header: Header,
     pub chars: Vec<CharDef>,
@@ -178,6 +201,12 @@ pub struct Play {
     pub map: Vec<MapSlot>,
     /// Map sections with their positions (for loader-level pairing).
     pub map_sections: Vec<MapSection>,
+    /// The file's trailing sentinel: the final byte(s) after the last
+    /// section's content. The creator terminates every saved play with a
+    /// single `\x00` (both shipped plays end `>>\x00`); the old AST
+    /// dropped it. Empty for hand-built docs and files without the
+    /// sentinel.
+    pub trailing: Vec<u8>,
 }
 
 impl Play {
