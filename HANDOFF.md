@@ -179,17 +179,21 @@ and collide across lanes — cite hashes, not wave numbers.
    (philned 6.55 / jjfood 10.72 / 005 7.62 vs frozen 6.1700 / 10.1945 / 7.4849).
 
 ### B. Play-side video residual (the top metric lever)
-1. **Actor/cel realization owns the v100 corpus residual** (philned 6.17,
-   jjfood 10.19): philned Phil (char 4, art body 4) head/torso base cel
-   matches NO extracted art — dead ends documented (4101/4102 crown, 4103,
-   4104 head, 4105 torso, mirrored 4151-4156, ACTORS1 17xx). Eyes 4119 +
-   snout 4130 landed as body-4 idle overlays (pose==1 guard). Next lever:
-   design-level diff of the isolated VM pixels vs the 4104/4105 cel
-   families — suspect a cel-table off-by-one in the 4102/4106/4107/4152
-   families or an unwired thing-VM drawing path. Decomposition outputs:
-   `tools/corpus_residual_decomp3.py`. jjfood: Chuck/tail state→(member,
-   mirror) cel selection undecoded. (This absorbs the old "Artie multi-piece
-   composition" queue item.)
+1. **philned Phil base-cel question: CLOSED 2026-10-16 (FLOOR)** — the
+   B.1 fleet (4 agents + parent verification; FINDINGS.md "B.1
+   AMENDMENT") killed every fork: cel-table off-by-one REJECTED on
+   census data (`recomp/target/celcensus/`), engine id law EXACT
+   (no ±1, no head/torso split, no second path — main16_raw.c:6805 +
+   10941-10974), structural diff found NOTHING (best 34.15 vs ≤8 bar,
+   assemblies 37.35, stacks dead — `recomp/target/designdiff/`), and
+   philned.hhi is 12 KB of pure script. Phil's golden base art exists in
+   NO readable container — the ArtieBase FLOOR class, never-touch.
+   Eyes 4119 + snout 4130 idle overlays stand. **jjfood is now the top
+   metric lever**: mirror law decoded (+250 walk bias iff job+0x11 @
+   1178:0434-44; +50 twins authored; POSE side = speech axis). Landing
+   queue: the roster-6 restage side chain (FUN_1170_1c97 → 203d →
+   obj+0x54 → FUN_1020_0b5b) + POSE 600-603 / ACTN 601-605 dumps
+   (taildecode §5 spec), then ACTN-runner wiring for jjfood.
 2. **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
    anchors are frozen per-actor corpus DATA (no VM cast-table loader
    recovered); ctor speed literal is 20 (sole +0x2b writer) while corpus

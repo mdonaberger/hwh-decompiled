@@ -169,15 +169,26 @@ final-state laws, evidence anchors, and open items.
 - **Ledger: closed.** New rows appear only if a new decoded engine
   surface is discovered.
 - **Actor/cel realization owns the v100 corpus residual** (philned
-  6.17, jjfood 10.19; decomposition in `tools/corpus_residual_decomp3.py`
-  outputs). philned Phil's head/torso base cel matches NO extracted art —
-  documented dead ends: 4101/4102 (crown), 4103, 4104 (head, no sharp
-  lock), 4105 (torso), mirrored 4151-4156, ACTORS1 17xx poses. Eyes 4119
-  + snout 4130 landed as body-4 idle overlays (pose==1 guard). Next
-  lever: design-level diff of the isolated VM pixels against the
-  4104/4105 cel families — suspect a cel-table off-by-one in the
-  4102/4106/4107/4152 families or an unwired thing-VM drawing path.
-  jjfood: state→(member,mirror) cel selection for Chuck/tail undecoded.
+  6.17, jjfood 10.19; decomposition outputs in
+  `golden/macos9/sessions/user-corpus-captures/<play>/analysis/`).
+  philned Phil base-cel question CLOSED 2026-10-16 (B.1 fleet, 4
+  agents + parent verification; full law base in FINDINGS.md's B.1
+  amendment): the cel-table off-by-one suspicion is REJECTED (census
+  `recomp/target/celcensus/` — no neighbor of 4104/4105 has
+  half-compatible dims; 4101≡4102 / 4151≡4152 byte-identical aliases);
+  the engine id law is EXACT (idle pose literal 1 main16_raw.c:6805;
+  face ids `*1000+pose*100+{6,7,0x38,0x39}` 10941-10974; no ±1
+  anywhere; no head/torso split; idle things hold last-SetSprite state
+  — SetIdle hh16_raw.c:7676); the structural diff found NOTHING (best
+  single-cel 34.15 vs the ≤8 lock bar, best assembly 37.35, stacks
+  dead — `recomp/target/designdiff/`); the play file is 12 KB of pure
+  script. Phil's golden base art exists in NO readable container —
+  FLOOR (the ArtieBase class). Eyes 4119 + snout 4130 idle overlays
+  (pose==1 guard) stand. jjfood lever (the top open item): the
+  Chuck/tail lane — mirror law decoded (+250 = the walk-runner bias
+  1178:0434-44 iff job+0x11; +50 twins authored, no +50 literal in
+  main16; POSE side = the speech axis); the gap list + the
+  1c97→203d→0b5b restage-side chain = the next decode.
 - **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
   anchors are frozen per-actor corpus DATA (no VM cast-table loader
   recovered); the ctor speed literal is 20 (sole +0x2b writer, wave-25
@@ -462,3 +473,25 @@ final-state laws, evidence anchors, and open items.
   (render on 6f6098be; meta.json restamped). Header, frozen-baselines
   bullet, and HANDOFF.md updated; historical addenda (7.7410 stamps) stay
   as dated records.
+
+## Session addendum 2026-10-16 (B.1 fleet) — the Phil base-cel question CLOSED as floor; the jjfood mirror law decoded
+
+- FLEET (CelCensus, AsmDrawPath, DesignDiff, JjfoodTail; reports in
+  `recomp/target/{celcensus,designdiff,chucktail}/` + the FINDINGS.md
+  B.1 amendment): the cel-table off-by-one suspicion REJECTED on census
+  data (parent re-verified 4105 ≡ 4101-rows-68-200 at 99.97% alpha /
+  99.54% RGB); the engine idle id law verified EXACT against
+  main16_raw.c:6805 + 10941-10974 (parent re-read verbatim: no ±1, no
+  split, no second path); the structural diff: best single-cel 34.15 vs
+  the ≤8 lock bar, best assembly 37.35, stacks dead, corpus closure
+  1069 images all negative, philned.hhi = 12 KB pure script → Phil's
+  golden base art exists in NO readable container: FLOOR. The
+  silent-skip law anchor corrected → hh16_raw.c:33237-33242 +
+  33179-33192.
+- JJFOOD lane: the mirror law decoded (+250 walk-runner bias iff
+  job+0x11 @1178:0434-0443; +50 twins authored; POSE side = the speech
+  axis). The landing queue: the roster-6 restage side chain
+  (FUN_1170_1c97 → 203d → obj+0x54 → FUN_1020_0b5b) + the POSE 600-603
+  and ACTN 601-605 dumps (taildecode §5 spec). No render code changed
+  this turn; the bioclass gate re-proven byte-identical twice
+  (GATE-BYTE-IDENTICAL at 8.5212).
