@@ -496,6 +496,9 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         // A/B: the ACTN "lipstick" stream = the wrong cels; the family
         // binding = the applier law.
         (20, 8) => Some(3),
+        (20, -1) => Some(8), // bioclass: the TALK pose = family 8 (20802, the
+                            // hands-clasped talk gesture) - the cel match at
+                            // her speak beat (2550): 222.97 vs 20702's 224.92
         (20, 0) => Some(7), // bioclass: the listening idle = family 7 (20702) -
                             // the cel match at t1400/1250, the best of all 20
                             // family cels with the realized palette

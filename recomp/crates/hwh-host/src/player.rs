@@ -444,7 +444,9 @@ pub fn select_actor_art(
     } else if let Some(f) = a.talk_family {
         f
     } else if talking {
-        1
+        // The talk pose = the per-body measured map (the key -1 = the
+        // talk state; the bioclass Stella = family 8 = 20802).
+        hwh_logic::state_ops::pose_list_family(a.body, -1).unwrap_or(1)
     } else if a.has_spoken {
         a.shot_pose
     } else {
@@ -1482,6 +1484,7 @@ impl<'a> Player<'a> {
                     }
                 }
                 for (pid, fx, fy) in face {
+                    self.log(&format!("facedraw body {body} piece {pid} tl ({fx},{fy}) tick {}", self.tick));
                     if let Some(pdata) = self.lib.resource(b"Im08", pid) {
                         if let Some(p) = hwh_assets::im08::decode(pdata) {
                             self.layers.actor.buffer.blit_masked(
@@ -1511,6 +1514,10 @@ impl<'a> Player<'a> {
                         if let Some(pdata) = self.lib.resource(b"Im08", mid) {
                             if let Some(p) = hwh_assets::im08::decode(pdata) {
                                 let tl = (ax + ox, ay + oy);
+                                self.log(&format!(
+                                    "talkdraw body {body} id {mid} tl ({},{}) tick {}",
+                                    tl.0, tl.1, self.tick
+                                ));
                                 if std::env::var("HWH_TALK_MARKER").is_ok() {
                                     for yy in 0..8 {
                                         for xx in 0..8 {
