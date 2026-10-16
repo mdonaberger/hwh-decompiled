@@ -220,9 +220,11 @@ pub trait Hh16TailsHost {
     /// `lcall 1018:0717` — the landed idle-pump band call —
     /// 1008:1771@17b6 (7 words + ss block).
     fn idle_pump_1018_0717(&mut self, blk: Far, a: u16, b: u16, c: u16, d: u16, e: u16, f: u16);
-    /// `lcall 1018:14d8` — resource fetch: pushes (dword res, Far tag)
-    /// → dx:ax — 1008:1541 band / 1100:0860 band.
-    fn res_fetch_1018_14d8(&mut self, res: u32, tag: Far) -> Far;
+    /// `lcall 1018:14d8` — resource fetch: pushes (dword res, word tag)
+    /// → dx:ax (frame law 1018:14d8: si = [bp+0xa] is ONE word; the
+    /// 1fa4@0x204c site pushes si + 'BLTd' and cleans 6 bytes) —
+    /// 1008:1541 band / 1100:0860 band.
+    fn res_fetch_1018_14d8(&mut self, res: u32, tag: u16) -> Far;
     /// `lcall 1120:0e33` — rope length: pushes (Far rope) → dx:ax —
     /// 1100:0860 band.
     fn rope_len_1120_0e33(&mut self, rope: Far) -> u32;
@@ -419,6 +421,323 @@ pub trait Hh16TailsHost {
     /// `lcall 10e0:0bd2` — the 0x113 handler prologue call — 2124@0x944
     /// (unemitted dispatcher band; kept for the unemitted census follow-up).
     fn sysmenu_10e0_0bd2(&mut self);
+
+    // ---- 1108 audio-band internals (FUN_1108_0000 family + FUN_1108_1f39)
+    // + the seg-1028 wrapper band (AudioBand verdict slice) ----
+    /// `lcall 1000:15dc` — far strlen (the landed hh16_1110::strlen_15dc
+    /// law; census row, not re-ported) — FUN_1108_0000@0x002c → ax.
+    fn str_len_1000_15dc(&mut self, _s: Far) -> u16 {
+        0
+    }
+    /// `lcall 1000:337d` — the %hd-family int scanner (the FUN_1000_336e
+    /// ungetc band) — FUN_1108_0000@0x008d: pushes (ss buf far, ds fmt
+    /// far, three far outs) `add sp,0x14` → ax. The real wrapper body is
+    /// landed: `crate::hh16_1000::FUN_1000_337d` (drives the
+    /// `Seg1000ExeHost::scan_engine_1000_1f52` seam); this trait slot
+    /// stays for the tails-local hosts.
+    fn scan_1000_337d(&mut self, _buf: Far, _fmt: Far, _a: Far, _b: Far, _c: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0xb3(179) — GetSystemMetrics-family (idx 0/1 = CX/CYSCREEN
+    /// feed the (w−p)/2 centering math; 4/7/8 = the frame metrics in the
+    /// 0bbd band) — FUN_1108_00e0@0x00f3, FUN_1108_0104@0x0117.
+    fn get_system_metrics_179(&mut self, _idx: u16) -> u16 {
+        0
+    }
+    /// `lcall 1000:156c` — the far strcpy twin — FUN_1028_003d@0x0058
+    /// (dst ds:0x570e, src far; add sp,8), the 0bbd band@0x0c9a (dst ss
+    /// logfont, src ds:0x334a "Arial").
+    fn str_copy_1000_156c(&mut self, _dst: Far, _src: Far) {}
+    /// USER!ord 0x76(118) — RegisterWindowMessage-family: one far name →
+    /// ax — FUN_1028_0000@0x001c (ds:0x11da "AppEventMessage").
+    fn reg_window_msg_user_118(&mut self, _name: Far) -> u16 {
+        0
+    }
+    /// KERNEL!ord 0x24(36) — GetCurrentTask-family: no args → ax —
+    /// FUN_1028_0000@0x0024.
+    fn get_cur_task_kernel_36(&mut self) -> u16 {
+        0
+    }
+    /// USER!ord 0x74(116) — PostAppMessage-family: (task, msg, wparam,
+    /// lparam dword), callee-pops — FUN_1028_0000@0x0034.
+    fn post_app_msg_user_116(&mut self, _task: u16, _msg: u16, _wparam: u16, _lparam: u32) {}
+
+    // ---- 1108 window band (FUN_1108_0bbd, the sDlogCreate slice).
+    // Every shape below is the raw push sequence of its 0bbd call site,
+    // reloc-resolved via tools/ne_relocs.py seg_relocs_borland. Inert
+    // defaults per the house law; the bbd fixtures override to record.
+    // ----
+    /// USER!ord 0x39(57) — RegisterClass-family: one far WNDCLASS → ax
+    /// (class atom) — 0bbd@0x0c4b (ss:[bp-0xa8], the "blt db window
+    /// class" template) → [0x3308].
+    fn register_class_user_57(&mut self, _wc: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0xad(173) — LoadCursor-family: (hinst 0, dword id
+    /// 0x7f00 IDC_ARROW) → ax — 0bbd@0x0c23 (the o32 dword push at
+    /// 0x0c1d, PASCAL).
+    fn load_cursor_user_173(&mut self, _hinst: u16, _id: u32) -> u16 {
+        0
+    }
+    /// GDI!ord 0x39(57) — CreateFontIndirect-family: one far LOGFONT →
+    /// ax — 0bbd@0x0ca8 (ss:[bp-0x7c], the "Arial" logfont) → [0x331e].
+    fn create_font_indirect_gdi_57(&mut self, _lf: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x1c(28): (ax from the 10a0:1241 fetch, far rect) —
+    /// 0bbd@0x0cbb (the &ss:[bp-0x26] origin dword); ax dead.
+    fn user_ord_28(&mut self, _a: u16, _rect: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x9d(157): (ax) → ax → the dead [bp-0x1a] bool —
+    /// 0bbd@0x0cc6.
+    fn user_ord_157(&mut self, _a: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x11e(286) — GetDesktopWindow-family: no args → ax —
+    /// 0bbd@0x0e91 (the work-area clamp source).
+    fn get_desktop_window_user_286(&mut self) -> u16 {
+        0
+    }
+    /// USER!ord 0x20(32) — GetDC-family: (hwnd, far out rect) — fills
+    /// the 4-word work area at out — 0bbd@0x0e9c (ss:[bp-0x2e]).
+    fn get_dc_user_32(&mut self, _hwnd: u16, _out: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x29(41) — the classic 30-byte PASCAL CreateWindow:
+    /// (class far, text far, style dword, x, y, w, h, parent, id,
+    /// hinst, param dword) → ax. Sites: 0bbd@0x0f64 (STATIC frame),
+    /// 0x14f5/0x1611/0x174f/0x18e0/0x1a0c/0x1b69/0x1cdb (the per-opcode
+    /// ctl classes BUTTON/BUTTON/RADIO/LISTBOX/COMBOBOX/STATIC/EDIT —
+    /// DGROUP 0x33a2/0x33b2/0x33bf/0x33ce/0x33df/0x33ed/0x33f9).
+    #[allow(clippy::too_many_arguments)]
+    fn create_window_user_41(
+        &mut self,
+        _class: Far,
+        _text: Far,
+        _style: u32,
+        _x: u16,
+        _y: u16,
+        _w: u16,
+        _h: u16,
+        _parent: u16,
+        _id: u16,
+        _hinst: u16,
+        _param: u32,
+    ) -> u16 {
+        0
+    }
+    /// USER!ord 0x1c4(452) — the 34-byte PASCAL CreateWindowEx-family:
+    /// (exstyle dword, class far, text far, style dword, x, y, w, h,
+    /// parent, menu, hinst, param dword) → ax — 0bbd@0x0fef (exstyle
+    /// dword 1 from the o32 `push 1` at 0x0f96; class = ds:0x330a "blt
+    /// db window class"; text = the staged dialog title) → holder+0.
+    #[allow(clippy::too_many_arguments)]
+    fn create_window_ex_user_452(
+        &mut self,
+        _exstyle: u32,
+        _class: Far,
+        _text: Far,
+        _style: u32,
+        _x: u16,
+        _y: u16,
+        _w: u16,
+        _h: u16,
+        _parent: u16,
+        _menu: u16,
+        _hinst: u16,
+        _param: u32,
+    ) -> u16 {
+        0
+    }
+    /// USER!ord 0x88(136) — SetWindowLong-family: (hwnd, idx, far
+    /// value) — 0bbd@0x103c (client, 0, the rec far) — the wndproc's
+    /// this-pointer store.
+    fn set_window_long_user_136(&mut self, _hwnd: u16, _idx: u16, _v: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x6f(111) — SendMessage-family PASCAL: (hwnd, msg,
+    /// wparam, lparam dword) → ax — 0bbd: WM_SETFONT 0x30 sites
+    /// 0x1027/0x12aa/0x1524/0x1640/0x177e/0x1b98/0x1d0a, the BM_SETCHECK
+    /// 0x401 sites 0x1662/0x17a0, USER!124's sibling band.
+    fn send_message_user_111(&mut self, _hwnd: u16, _msg: u16, _wparam: u16, _lparam: u32) -> u32 {
+        0
+    }
+    /// USER!ord 0x7c(124) — UpdateWindow-family: (hwnd) — 0bbd@0x0f91
+    /// (the STATIC frame; USER.124 = UpdateWindow per 1130:091b ↔ decomp,
+    /// not wsprintf — wsprintf is USER.420).
+    fn update_window_user_124(&mut self, _hwnd: u16) {}
+    /// USER!ord 0x13(19): no args → ax (dead at 0bbd@0x1d8e).
+    fn user_ord_19(&mut self) -> u16 {
+        0
+    }
+    /// USER!ord 0xa(10): (hwnd, w, w, dword) → ax — 0bbd@0x1d9e
+    /// ([0x3306], 0x63, 0x6e, 0); ax == 0x63 is the OK atom compare.
+    fn user_ord_10(&mut self, _hwnd: u16, _a: u16, _b: u16, _c: u32) -> u16 {
+        0
+    }
+    /// USER!ord 0xd(13): no args → dx:ax (the atom base; +0x6e at
+    /// 0bbd@0x1ddd — inside the unreachable 0x1e72-0x1eba block; the
+    /// 0x1dcf site's ax is dead too).
+    fn user_ord_13(&mut self) -> u32 {
+        0
+    }
+    /// USER!ord 0x6c(108) — GetMessage-family PASCAL: (far msg, hwnd,
+    /// min, max) → ax — 0bbd@0x1df3 (ss:[bp-0x5c], 0, 0, 0). The host
+    /// must dispatch and eventually zero [0x3306]; the inert default
+    /// returns 0, which keeps the asm's pump spinning (the bbd fixtures
+    /// expect that spin).
+    fn get_message_user_108(&mut self, _msg: Far, _hwnd: u16, _min: u16, _max: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x5a(90) CDECL (caller pops; bare retf): C order (far
+    /// msg, hwnd) → ax — 0bbd@0x1e53 ([0x3306], ss:[bp-0x5c]).
+    fn user_ord_90(&mut self, _msg: Far, _hwnd: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x71(113): (far msg), callee-pops — 0bbd@0x1e61.
+    fn user_ord_113(&mut self, _msg: Far) {}
+    /// USER!ord 0x72(114) — DispatchMessage-family: (far msg),
+    /// callee-pops — 0bbd@0x1e6b.
+    fn user_ord_114(&mut self, _msg: Far) {}
+    /// KERNEL!ord 0x89(137) — FatalAppExit-family: (action, far text) —
+    /// 0bbd@0x109d (0, ds:0x3358 "Unable to allocate memory
+    /// (sDlogCreate)"); the asm falls through after the call.
+    fn fatal_app_exit_kernel_137(&mut self, _action: u16, _text: Far) {}
+    /// `lcall 1000:1410` CDECL: C order (far dst, val word, len word) —
+    /// the 0x32-byte template zeroing — 0bbd@0x0c6b (ss:[bp-0x8e], 0,
+    /// 0x32). The inert default cannot touch memory; the real body
+    /// writes len zero bytes.
+    fn memset_1000_1410(&mut self, _dst: Far, _val: u16, _len: u16) {}
+    /// `lcall 1000:14f8` CDECL: C order (far s, n) → far — the bounded
+    /// string dup — 0bbd@0x11d1 (ss:[bp-0xf2], 0x5c).
+    fn dup_1000_14f8(&mut self, _s: Far, _n: u16) -> Far {
+        Far::NULL
+    }
+    /// `lcall 1000:1600` CDECL: C order (far dst, far src, n) — the
+    /// bounded strncpy — 0bbd@0x11b6 (ss:[bp-0xf2], node+0x28, min).
+    fn strncpy_1000_1600(&mut self, _dst: Far, _src: Far, _n: u16) {}
+    /// `lcall 1080:0575` CDECL: (a, b) = the far rec's (off, seg) → ax
+    /// gate — 0bbd@0x1d75 (add sp,4). Mirrors the landed
+    /// hh16_1080::fun_1080_0575(host, st, a, b) shape.
+    fn spec_gate_1080_0575(&mut self, _a: u16, _b: u16) -> u16 {
+        0
+    }
+    /// `lcall 10c0:02ec` CDECL (add sp,0x22 = 17 words): C order (far
+    /// rect, di, far text, id, far rec, far lit 10c0:0000 (the
+    /// runtime-patched wndproc literal), dword, dword, hinst, hwnd,
+    /// word 0) → dx:ax far — 0bbd@0x125f (the op-0x1a sub-dialog
+    /// create). Push order at the site: 0, hwnd, hinst, dword 0, dword
+    /// 0, lit far, rec far, id, text far, di, rect far.
+    #[allow(clippy::too_many_arguments)]
+    fn cite_10c0_02ec(
+        &mut self,
+        _rect: Far,
+        _di: u16,
+        _text: Far,
+        _id: u16,
+        _rec: Far,
+        _lit: Far,
+        _d5: u32,
+        _d4: u32,
+        _hinst: u16,
+        _hwnd: u16,
+        _zero: u16,
+    ) -> Far {
+        Far::NULL
+    }
+    /// `lcall 10c0:0512` CDECL: (far ctl) → ax — 0bbd@0x1285 (the
+    /// op-0x1a result far) → rec16+0.
+    fn cite_10c0_0512(&mut self, _rec16: Far) -> u16 {
+        0
+    }
+
+    // --- the audio-band tail seams (SixBodies slice; each pinned by its
+    // NE reloc record + decomp name binding, see the seg-1108 tail band
+    // below for the per-site anchors) ---
+
+    /// USER!ord 0x16(22) — SetFocus: (hwnd) → ax — 1fa4@0x20f2 (after the
+    /// 10a0:1241 Mac-Window fetch); the 1110 wndproc site 0x1215 is the
+    /// decomp `SETFOCUS()` render that binds the ordinal.
+    fn set_focus_user_22(&mut self, _hwnd: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x22(34) — EnableWindow: (hwnd, on word) → prev-state ax —
+    /// FUN_1108_22fd@0x2347 (the 1028 twin `user_enable_window_1028_0025`
+    /// family in hh16_1128_10c0.rs pins the 0x22 ordinal).
+    fn enable_window_user_34(&mut self, _hwnd: u16, _on: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x23(35) — IsWindowEnabled: (hwnd) → state ax —
+    /// FUN_1108_22bf@0x22f1 (one word in, al state out).
+    fn is_window_enabled_user_35(&mut self, _hwnd: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x25(37) — SetWindowText: (hwnd, far text), callee-pops —
+    /// 26cf@0x27c3/0x288a/0x2864, 0a24-adjacent; the hh16_1128_10c0.rs
+    /// `user_set_window_text_1028_0025` twin pins the 0x25 ordinal.
+    fn set_window_text_user_37(&mut self, _hwnd: u16, _text: Far) {}
+    /// USER!ord 0x7d(125) — InvalidateRect: (hwnd, far rect, erase word),
+    /// callee-pops 8 bytes — 26cf@0x27ac/0x28d5; the 1098:10b2 site is the
+    /// decomp `INVALIDATERECT` render that binds the ordinal.
+    fn invalidate_rect_user_125(&mut self, _hwnd: u16, _rect: Far, _erase: u16) {}
+    /// USER!ord 0x2e(46) — GetParent: (hwnd) → ax — 0b82@0x0baa walk; the
+    /// 1110:0xdf8 site is the decomp `GETPARENT()` render at label 0xdfd.
+    fn get_parent_user_46(&mut self, _hwnd: u16) -> u16 {
+        0
+    }
+    /// USER!ord 0x32(50) — FindWindow: (far class, dword 0) → hwnd —
+    /// 10a0:1241@0x1260 ("Mac Window", ds:0x3c1e).
+    fn find_window_user_50(&mut self, _class: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x1a4(420) — wsprintf: (far buf, far fmt, …varargs),
+    /// caller-pops (cdecl) — 297b@0x2999 (fmt ds:0x3418 "%d"); the
+    /// 10e0:2d9c site is the decomp `_WSPRINTF()` render that binds the
+    /// ordinal. Only the one-word-arg site exists in this band.
+    fn wsprintf_user_420(&mut self, _buf: Far, _fmt: Far, _a: u16) -> u16 {
+        0
+    }
+    /// KERNEL!ord 0xcb(203) — the DebugBreak-family no-arg import —
+    /// 1fa4@0x2088 (the rope-record-too-big tripwire; no pushes, no
+    /// result use). Reloc record (t1=4, t2=0xcb); SeamDeps pinned the
+    /// import reading against the sibling (4,0x12)/(4,0x13)
+    /// GlobalLock/Unlock block.
+    fn debug_break_kernel_203(&mut self) {}
+    /// `lcall 10a8:060b` — the second 10a8 allocator (the 1fa4 record
+    /// allocs 0x28/0x16 + the 26cf op-0x16 buf alloc ride it; u32 byte
+    /// count → far). Real body landed in hh16_10a8.rs
+    /// `FUN_10a8_060b` (SeamDeps); this seam routes it.
+    fn cell_alloc_10a8_060b(&mut self, _bytes: u32) -> Far {
+        Far::NULL
+    }
+    /// `lcall 10c0:074e` — list put: (rec far, v dword) — 2d19@0x2db6
+    /// (v = the caller's far data packed), 0aa8@0x0af2/0x0b32 (v = the
+    /// ss split buf packed). Real body: hh16_1128_10c0.rs
+    /// `Seg10c0::FUN_10c0_074e` (SeamDeps).
+    fn list_put_10c0_074e(&mut self, _rec: Far, _v: u32) {}
+    /// `lcall 10c0:07e9` — list send: (rec far, idx word, s far) → al —
+    /// 246e@0x256a, 2c4f@0x2cf2, 25b0@0x2688. Real body:
+    /// hh16_1128_10c0.rs `Seg10c0::FUN_10c0_07e9`.
+    fn list_send_10c0_07e9(&mut self, _rec: Far, _idx: u16, _s: Far) -> u8 {
+        0
+    }
+    /// `lcall 10c0:082f` — ctl check: (rec far, idx word) — 29ea@0x2aca.
+    /// Real body: hh16_1128_10c0.rs `Seg10c0::FUN_10c0_082f`.
+    fn ctl_chk_10c0_082f(&mut self, _rec: Far, _idx: u16) {}
+    /// `lcall 10c0:085c` — list count: (rec far) → ax (0 on the -1
+    /// send, else high+1) — 2b20@0x2bd0, 246e@0x254a, 25b0@0x2668.
+    /// Real body: hh16_1128_10c0.rs `Seg10c0::FUN_10c0_085c`.
+    fn list_count_10c0_085c(&mut self, _rec: Far) -> u16 {
+        0
+    }
+    /// `lcall 10a0:1241` — the hidden "Mac Window" hwnd cache (ds
+    /// [0x1570]; FindWindow(ds:0x3c1e) on miss) — 1fa4@0x20ec, the 0bbd
+    /// exit@0x1dba. Real body landed in seg10a0.rs `hh16_1241`; the
+    /// decomp render is hh16_raw.c:23476.
+    fn mac_window_10a0_1241(&mut self) -> u16 {
+        0
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -561,6 +880,60 @@ pub fn FUN_1028_006d(h: &mut dyn Hh16TailsHost, op: u16) {
         }
         _ => {} // cases 1, 3 and default: straight to 0x00ab pop ds
     }
+}
+
+// ---------------------------------------------------------------------------
+// seg-1028 wrapper band (cite 0x1028 = NE table idx 6, file 0x13000,
+// len 0xf8; AudioBand dep list "fns 0x0000/0x003d/0x006d + tbl"): the
+// AppEventMessage plumbing the audio window rides on. 006d above is the
+// landed idle dispatch; 0000/003d post the message, 00b9 filters it.
+// DGROUP: [0x11d8] = the registered message id; ds:0x11da
+// "AppEventMessage"; ds:0x570e = the staged-text scratch (a NUL at rest).
+// The runtime-registered audio WndProc/filter pair (0bbd's WNDCLASS
+// lpfnWndProc = the 0xffff:0xffff literal patched by 10a0:1241) lands in
+// this band — that is why the verdict lists it as a dep.
+// ---------------------------------------------------------------------------
+
+/// `FUN_1028_0000(w)` (asm `0x0000-0x003c`): stack check 0; if
+/// [0x11d8] == 0, register the window message (USER!ord 0x76(118) with
+/// ds:0x11da "AppEventMessage") into [0x11d8]; then KERNEL!ord 0x24(36)()
+/// (the task id) and PostAppMessage-family USER!ord 0x74(116)(task,
+/// [0x11d8], w, 0:0) — pushed ax, [0x11d8], [bp+6], dword 0; callee-pops.
+pub fn FUN_1028_0000(h: &mut dyn Hh16TailsHost, m: &mut FarMem, w: u16) {
+    h.stack_check_1000_41cb(0); // asm 0x000a-0x000c (xor ax,ax)
+    if m.w(dg(0x11d8)) == 0 {
+        // asm 0x0011-0x0021: push ds:0x11da; lcall USER!118; [0x11d8] = ax
+        let ax = h.reg_window_msg_user_118(dg(0x11da));
+        m.set_w(dg(0x11d8), ax);
+    }
+    // asm 0x0024: lcall KERNEL!36 (no args) → ax
+    let task = h.get_cur_task_kernel_36();
+    // asm 0x0029-0x0034: push ax, [0x11d8], [bp+6], dword 0; lcall USER!116
+    h.post_app_msg_user_116(task, m.w(dg(0x11d8)), w, 0);
+}
+
+/// `FUN_1028_003d(x)` (asm `0x003d-0x006c`): stack check 0; copy `x`
+/// into the staged-text scratch (str_copy_1000_156c: pushes x far, then
+/// ds:0x570e — cdecl dst,src; add sp,8), then `push 0; push cs; call
+/// near 0x0000` — the AppEventMessage post with w = 0.
+pub fn FUN_1028_003d(h: &mut dyn Hh16TailsHost, m: &mut FarMem, x: Far) {
+    h.stack_check_1000_41cb(0); // asm 0x0047-0x0049
+    h.str_copy_1000_156c(dg(0x570e), x); // asm 0x004e-0x0058
+    FUN_1028_0000(h, m, 0); // asm 0x0060-0x0063: push 0; call 0x0000
+}
+
+/// `FUN_1028_00b9(msg) -> u16` (asm `0x00b9-0x00f7`; decomp :8048): the
+/// AppEventMessage filter — if [0x11d8] != 0 and msg->+2 == [0x11d8]
+/// (MSG.hwnd), dispatch msg->+4 through [`FUN_1028_006d`] (near call,
+/// asm 0x00e6) and return 1; else return 0.
+pub fn FUN_1028_00b9(h: &mut dyn Hh16TailsHost, m: &mut FarMem, msg: Far) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0x00c3-0x00c5
+    let want = m.w(dg(0x11d8));
+    if want != 0 && m.w(msg.disp(2)) == want {
+        FUN_1028_006d(h, m.w(msg.disp(4))); // asm 0x00de-0x00e8 (add sp,2)
+        return 1; // asm 0x00ec: mov al,1
+    }
+    0 // asm 0x00f2: mov al,0
 }
 
 // ---------------------------------------------------------------------------
@@ -933,6 +1306,1195 @@ pub fn FUN_1108_2124(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far) {
 }
 
 // ---------------------------------------------------------------------------
+// seg-1108 audio-band internals (AudioBand verdict slice): FUN_1108_0000
+// (0x0000-0x0127, four Borland bodies) + FUN_1108_1f39 (0x1f39-0x1fa3),
+// ported from the raw NE image — these ids are NOT in the decomp render.
+// All targets below are reloc-resolved (tools/ne_relocs.py: record
+// [operand_off:2][t1:2][t2:2][flags:2] directly after the segment data;
+// t1 <= 7 = import ordinal {1 COMMDLG, 2 DDEML, 3 GDI, 4 KERNEL,
+// 5 MMSYSTEM, 6 USER, 7 WIN87EM}, t1 >= 8 = internal cite 0x1000+8*(t1-1)
+// — the mod-6/ord-0x2a ShowWindow law decomp-proven at 2124@0x2141).
+// DGROUP strings (raw bytes): 0x3324 "%hd,%hd,%hd" (the scan fmt),
+// 0x8940 = the 0x100-byte staged-text scratch (NUL at rest), 0x3306
+// reposition flag, 0x330a "blt db window class", 0x3308 the audio class
+// atom, 0x3306-band per the 2124 law.
+// ---------------------------------------------------------------------------
+
+/// `FUN_1108_0000(src, out_a, out_b, out_c) -> u16` (asm `0x0000-0x009d`):
+/// stack check 0x108; len = str_len_1000_15dc(src); copy src's len+1
+/// bytes (through the NUL — the `cmp si,di; jle` bound) into the ss:
+/// bp-0x10a local, dropping every 0x20 byte (both cursors advance by
+/// WORD adds — the 16-bit wrap law); zero *out_a/*out_b/*out_c (one word
+/// each, zero order +0x12 → +0xe → +0xa); then scan_1000_337d(buf,
+/// DGROUP:0x3324 ("%hd,%hd,%hd"), out_a, out_b, out_c) — 0x14 bytes of
+/// pushed args (add sp,0x14) — and return its ax.
+pub fn FUN_1108_0000(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    src: Far,
+    out_a: Far,
+    out_b: Far,
+    out_c: Far,
+) -> u16 {
+    h.stack_check_1000_41cb(0x108); // asm 0x000a-0x0011 (mov ax,0x108)
+    // asm 0x0026-0x0034: push src far; lcall 1000:15dc; di = ax
+    let len = h.str_len_1000_15dc(src);
+    // asm 0x001c-0x0023: buf far = ss:bp-0x10a (the far at [bp-0xa]);
+    // SS_FRAME slot law: 0x10000 - 0x10a = 0xfef6
+    let buf = Far { off: 0xfef6, seg: SS_FRAME };
+    let mut cur = src; // the [bp-6] far cursor (WORD-advanced)
+    let mut dst = buf; // the [bp-0xa] far cursor (WORD-advanced)
+    // asm 0x0036-0x005b: si = 0; while si <= len (signed): al = *cur;
+    // cwde; if ax != 0x20 { *dst = al; dst.off++ }; cur.off++; si++
+    let mut si: u16 = 0;
+    while (si as i16) <= (len as i16) {
+        let al = m.b(cur);
+        if al != 0x20 {
+            m.set_b(dst, al);
+            dst.off = dst.off.wrapping_add(1);
+        }
+        cur.off = cur.off.wrapping_add(1);
+        si = si.wrapping_add(1);
+    }
+    // asm 0x005d-0x006e: *out_c = 0; *out_b = 0; *out_a = 0 (words)
+    m.set_w(out_c, 0);
+    m.set_w(out_b, 0);
+    m.set_w(out_a, 0);
+    // asm 0x0071-0x0092: push out_c/out_b/out_a fars, ds:0x3324, ss:buf;
+    // lcall 1000:337d; add sp,0x14 — ax flows to the caller
+    h.scan_1000_337d(buf, dg(0x3324), out_a, out_b, out_c)
+}
+
+/// `FUN_1108_009e(count, src) -> Far` (asm `0x009e-0x00df`): stack check
+/// 0; count = min(count, 0xff) (SIGNED — a negative count keeps the copy
+/// loop at zero iterations); copy `count` bytes from src into the DGROUP
+/// scratch at 0x8940 (word-indexed, 16-bit wrap), NUL at +count, and
+/// return ds:0x8940 (dx:ax).
+pub fn FUN_1108_009e(h: &mut dyn Hh16TailsHost, m: &mut FarMem, count: u16, src: Far) -> Far {
+    h.stack_check_1000_41cb(0); // asm 0x00a8-0x00ae (xor ax,ax)
+    let mut cx = count;
+    // asm 0x00b3-0x00b9: cmp cx,0xff; jle keep; cx = 0xff (signed)
+    if (cx as i16) > 0xff {
+        cx = 0xff;
+    }
+    // asm 0x00bc-0x00cf: si = 0; while si < cx (signed):
+    // [0x8940 + si] = src[si]
+    let mut si: u16 = 0;
+    while (si as i16) < (cx as i16) {
+        let b = m.b(Far { off: src.off.wrapping_add(si), seg: src.seg });
+        m.set_b(dg(0x8940u16.wrapping_add(si)), b);
+        si = si.wrapping_add(1);
+    }
+    // asm 0x00d1: mov byte [si-0x76c0],0 — NUL at 0x8940 + cx (word wrap)
+    m.set_b(dg(0x8940u16.wrapping_add(cx)), 0);
+    // asm 0x00d6-0x00d8: return ds:0x8940
+    Far { off: 0x8940, seg: DGROUP_SEG }
+}
+
+/// asm 0x00f8-0x00fe (`sub ax,[bp+6]; cdq; sub ax,dx; sar ax,1`): the
+/// signed (v − p) / 2 with C truncation toward zero.
+fn center_half(v: u16, p: u16) -> u16 {
+    let x = v.wrapping_sub(p) as i16 as i32;
+    ((x - (x >> 31)) >> 1) as u16
+}
+
+/// `FUN_1108_00e0(p) -> u16` (asm `0x00e0-0x0103`): stack check 0;
+/// get_system_metrics_179(0) (USER!ord 0xb3 — the CXSCREEN slot), then
+/// the signed (v − p) / 2 — the x-centering helper the 0bbd band calls
+/// for `-1` x fields (asm 0x0d6b `call 0xe0`).
+pub fn FUN_1108_00e0(h: &mut dyn Hh16TailsHost, p: u16) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0x00ea-0x00ec
+    center_half(h.get_system_metrics_179(0), p) // asm 0x00f1-0x00fe
+}
+
+/// `FUN_1108_0104(p) -> u16` (asm `0x0104-0x0127`): the CYSCREEN twin —
+/// get_system_metrics_179(1) — y-centering (the 0bbd band's asm 0x0db4).
+pub fn FUN_1108_0104(h: &mut dyn Hh16TailsHost, p: u16) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0x010e-0x0110
+    center_half(h.get_system_metrics_179(1), p) // asm 0x0115-0x0122
+}
+
+/// `FUN_1108_1f39(rec)` (asm `0x1f39-0x1fa3`): stack check 8; walk the
+/// thing list at [rec+0x10] (node stride = node.len word + 2 — the 0128
+/// law), freeing every node's +4 far handle through 1120:0833 (pushes
+/// seg, off — asm 0x1f7e/0x1f82, add sp,4) when the +4 dword is nonzero;
+/// the guard re-reads the count word at [[rec+0xc]]+4 every pass
+/// (`cmp …,si; jg` — signed).
+pub fn FUN_1108_1f39(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far) {
+    h.stack_check_1000_41cb(8); // asm 0x1f43-0x1f4a (mov ax,8)
+    // asm 0x1f4c-0x1f56: things = [rec+0x10] far (dword at [bp-0xa])
+    let mut things = m.d(rec.disp(0x10));
+    let grp = m.d(rec.disp(0xc));
+    let gfar = Far { off: grp as u16, seg: (grp >> 16) as u16 };
+    let mut si: u16 = 0;
+    loop {
+        // asm 0x1f8f-0x1f9a (loop tail): cmp [[rec+0xc]]+4, si; jg body
+        if (m.w(gfar.disp(4)) as i16) <= (si as i16) {
+            break;
+        }
+        let node = Far { off: things as u16, seg: (things >> 16) as u16 };
+        // asm 0x1f64-0x1f6d: len = [node]; things.off += len + 2 (WORD)
+        let len = m.w(node);
+        things = (things & 0xffff_0000)
+            | ((things as u16).wrapping_add(len).wrapping_add(2)) as u32;
+        // asm 0x1f73-0x1f8b: if [node+4] dword != 0 → 1120:0833(seg, off)
+        if m.d(node.disp(4)) != 0 {
+            h.handle_free_1120_0833(m.w(node.disp(6)), m.w(node.disp(4)));
+        }
+        // asm 0x1f8e: inc si
+        si = si.wrapping_add(1);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// REMAIN (AudioBand verdict, next slice): FUN_1108_0bbd (asm
+// `0x0bbd-0x1f38`, 0x137c bytes) — the sDlogCreate window builder +
+// thing-list loader. Unported here; the census for the follow-up slice:
+//   * 0x0bbd-0x0c58: WNDCLASS at ss:bp-0xa8 {style 8, proc 0xffff:0xffff
+//     (the runtime-patched literal), cbClsExtra 0, cbWndExtra 4, hInst
+//     [0x341c], hIcon 0, cursor = USER!ord 0xad(173)(0, 0x7f00), hbrBack
+//     6, menu 0:0, class ds:0x330a "blt db window class"} → USER!ord
+//     0x39(57) RegisterClass → [0x3308]; 0 → cite 10a0:1241 (the far-proc
+//     patcher; also 0x0c53/0x0cb0/0x0cc0/0x0f55/0x0fe0/0x1dba).
+//   * 0x0c58-0x105f: 0x32-byte memset via cite 1000:1410; record init
+//     {0xfff4, 0, 0x2bc, bytes 4/2/0x22}; logfont at ss:bp-0x7c with
+//     "Arial" (ds:0x334a) via cite 1000:156c; GDI!ord 0x39(57) font →
+//     [0x331e]; USER!ord 0x1c(28)/0x9d(157); the [[rec+0xc]] +0xa/+8/
+//     +0xe/+0xc rect into rec+0xe/+0x10/+0x12/+0x14; -1 fields centered
+//     via call 0xe0 / call 0x104; flags [bp-8] = 0x82000080 | 0xc00000;
+//     USER!ord 0xb3(179)(7)/(8) frame metrics → rec+0x1c/+0x1e; rec+0x14/
+//     +0x16 clamped to the work area (USER!ord 0x11e(286) GetDesktopWindow
+//     + USER!ord 0x20(32) GetDC); cite 10a0:1241; USER!ord 0x29(41);
+//     USER!ord 0x2a(42) ShowWindow(hwnd, 5); USER!ord 0x7c(124); the
+//     0x9e staged-text call (this family) with 0x18+[rec_c]; USER!ord
+//     0x1c4(452) CreateWindow → rec+8->+0 / [bp-0x12] / [0x3306];
+//     USER!ord 0x6f(111) SendMessage(hwnd, 0x30 WM_SETFONT, [0x331e], 0);
+//     USER!ord 0x88(136) SetWindowLong(hwnd, 0, rec); KERNEL!ord
+//     0x89(137) FatalAppExit(0, ds:0x3358 "Unable to allocate memory
+//     (sDlogCreate)") on the null alloc.
+//   * 0x1062-0x1d55: the thing-list loader loop (cursor [bp-0x18], stride
+//     node.len+2): alloc 0x16 bytes per node via cite 10a8:060b (the dep),
+//     FatalAppExit on null, then the per-opcode fill whose body drives
+//     cite 10c0:{074e, 07e9, 082f, 085c, 1450} and cite 1018:14d8 (the
+//     verdict's dep set).
+//   * 0x1d55-0x1f38: loop exit — cite 1080:0575(rec); ShowWindow([0x3306],
+//     5) USER!ord 0x2a(42); USER!ord 0x13(19); USER!ord 0xa(10) with
+//     (0x6e, 0x63, 0) atom args; abort path MessageBoxes (ds:0x33fe
+//     "Dialog timer not set", ds:0x3413 "DLOG") and the shared failure
+//     exit at 0x1efd.
+//   * The six AudioBand bodies (asm 0x1fa4/0x22fd/0x26cf/0x29ea/0x2b20/
+//     0x2d19) + their remaining deps (1120:0833 — landed —,
+//     10c0:{074e,07e9,082f,085c,1450}, 1000:15dc — landed above) close
+//     the verdict after 0bbd. NOTE: the verdict's "1018:00cb" dep does
+//     not exist — the record at operand 1108:0x2089 is (t1=4, t2=0xcb),
+//     which under the ne_relocs pinned guard (t1<=7 AND t2<=0x800 →
+//     import) decodes to KERNEL!ord 203(0xcb), the no-arg DebugBreak-
+//     family call: 1fa4 site 0x2088 `cmp word es:[res+4],0xff; jle
+//     0x209d; lcall KERNEL.203; push res far; lcall 10c0:1450`. No
+//     function entry exists at 1018:0xcb (row 4 prologues 0x0000/0x0089/
+//     0x01cb/…; 0xcb is mid-body of the 0x0089 body) and the sibling
+//     records (4,0x12)/(4,0x13) decode as KERNEL.18/19 GlobalLock/
+//     Unlock — the import reading is pinned.
+
+// ---------------------------------------------------------------------------
+// seg-1108 AUDIO-BAND TAIL BAND (SixBodies slice): the pre-0bbd helper
+// quad 0a24/0aa8/0b46/0b82 + FUN_1000_3d10 (atoi, seg 1000 — its only
+// in-band caller is 2938) + the per-thing action bodies 1fa4..2e34. All
+// ported from the raw NE image; imports bound via tools/ne_relocs.py and
+// named by the decomp render correlations documented per method above:
+//   USER.22 = SetFocus (1110:0x1215 ↔ SETFOCUS), USER.34/35 =
+//   EnableWindow/IsWindowEnabled (the 1028-twin names in
+//   hh16_1128_10c0.rs), USER.37 = SetWindowText (1028-twin
+//   user_set_window_text_1028_0025), USER.46 = GetParent (1110:0xdf8 ↔
+//   GETPARENT at label 0xdfd), USER.50 = FindWindow (10a0:1241 body),
+//   USER.111 = SendMessage (census + 1028-twin user_send_message_1028_006f),
+//   USER.125 = InvalidateRect (1098:0x10b2 ↔ INVALIDATERECT),
+//   USER.420 = wsprintf (10e0:0x2d9c ↔ _WSPRINTF), KERNEL.203 = the
+//   no-arg DebugBreak-family tripwire (SeamDeps-pinned import reading).
+// Calling convention: every body is `push cs; call near` (intra-segment
+// far) or a 1078:12bc-13f5 far-dispatch target; args Pascal-push order,
+// [bp+6] = first word. The per-thing record model: rec+4 = the ctrl far
+// handle, rec+0xe = the opcode word, rec+0x14 = the flags dword.
+// The opcode dispatch tables (cs:[bx+…] with bx = 2*(op − base)) decode
+// from the raw bytes and are inlined as `match` arms below; each arm
+// cites its raw case address.
+// ---------------------------------------------------------------------------
+
+/// `FUN_1000_3d10(s) -> u16` (asm `1000:3d0e-0x3d86`; decomp :4583): the
+/// atoi over the DGROUP ctype table at 0x4a73. No stack check. Skip
+/// leading bytes while `[0x4a73 + c] & 1` (do-while: at least one byte is
+/// consumed); '+' skips, '-' sets the sign; decimal digits accumulate
+/// `acc = acc*10 + d` in dx:ax (32-bit, the overflow path at 0x3d56
+/// keeps the same wrapping law); exit on the first non-digit; `dec bp;
+/// jl` negates the 32-bit acc only when '-' was seen; returns ax.
+pub fn FUN_1000_3d10(_h: &mut dyn Hh16TailsHost, m: &mut FarMem, s: Far) -> u16 {
+    let mut p = s;
+    let mut bl;
+    // asm 0x3d27-0x3d2e: do { bl = *si++; } while ([0x4a73 + bl] & 1)
+    loop {
+        bl = m.b(p);
+        p = p.disp(1);
+        if m.b(dg(0x4a73u16.wrapping_add(u16::from(bl)))) & 1 == 0 {
+            break;
+        }
+    }
+    // asm 0x3d30-0x3d41: bp = 0; '+' skips; '-' sets bp and skips
+    let mut neg = false;
+    if bl == 0x2b {
+        bl = m.b(p);
+        p = p.disp(1);
+    } else if bl == 0x2d {
+        neg = true;
+        bl = m.b(p);
+        p = p.disp(1);
+    }
+    // asm 0x3d42-0x3d74: digits; acc = acc*10 + d (32-bit wrap, the
+    // 0x3d56 path is the same wrapping law)
+    let mut acc: u32 = 0;
+    while (0x30..=0x39).contains(&bl) {
+        acc = acc
+            .wrapping_mul(10)
+            .wrapping_add(u32::from(bl - 0x30));
+        bl = m.b(p);
+        p = p.disp(1);
+    }
+    // asm 0x3d76-0x3d7f: dec bp; jl skips the neg; else neg dx:ax
+    if neg {
+        acc = (acc as i32).wrapping_neg() as u32;
+    }
+    acc as u16
+}
+
+/// `FUN_1108_0a24(hwnd, count, text, msg) -> u16` (asm `0x0a24-0x0aa7`):
+/// stack check 0x100; walk `count` bytes at far `text` splitting on '\\'
+/// (0x5c) into the ss:bp-0x102 buf (SS_FRAME slot 0xfefe); the NUL at
+/// [buf+si] is written on EVERY pass (asm 0x0a73, both paths); on a
+/// backslash with a nonempty segment: SendMessage(hwnd, msg, 0,
+/// lparam = the buf far) via USER!111 (asm 0x0a50-0x0a5e) and count it
+/// (di); the trailing partial segment flushes at 0x0a89. Returns di.
+pub fn FUN_1108_0a24(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    hwnd: u16,
+    mut count: u16,
+    mut text: Far,
+    msg: u16,
+) -> u16 {
+    h.stack_check_1000_41cb(0x100); // asm 0x0a2e-0x0a31 (mov ax,0x100)
+    let buf = Far { off: 0xfefe, seg: SS_FRAME };
+    let mut di: u16 = 0; // asm 0x0a38-0x0a3c
+    let mut si: u16 = 0;
+    // asm 0x0a7b-0x0a83: ax = [bp+8]; dec [bp+8]; or ax,ax; jne body
+    loop {
+        let ax = count;
+        count = count.wrapping_sub(1);
+        if ax == 0 {
+            break;
+        }
+        let c = m.b(text);
+        if c == 0x5c {
+            // asm 0x0a4c-0x0a66: si != 0 → send(buf far); di++; si = 0
+            if si != 0 {
+                h.send_message_user_111(
+                    hwnd,
+                    msg,
+                    0,
+                    (u32::from(SS_FRAME) << 16) | u32::from(buf.off),
+                );
+                di = di.wrapping_add(1);
+            }
+            si = 0;
+        } else {
+            // asm 0x0a68-0x0a72: buf[si] = c; si++
+            m.set_b(Far { off: buf.off.wrapping_add(si), seg: SS_FRAME }, c);
+            si = si.wrapping_add(1);
+        }
+        // asm 0x0a73-0x0a78: buf[si] = 0 (both paths); text.off++
+        m.set_b(Far { off: buf.off.wrapping_add(si), seg: SS_FRAME }, 0);
+        text.off = text.off.wrapping_add(1);
+    }
+    // asm 0x0a85-0x0a9d: trailing flush (si != 0 → send; di++)
+    if si != 0 {
+        h.send_message_user_111(
+            hwnd,
+            msg,
+            0,
+            (u32::from(SS_FRAME) << 16) | u32::from(buf.off),
+        );
+        di = di.wrapping_add(1);
+    }
+    di // asm 0x0a9d: mov ax,di
+}
+
+/// `FUN_1108_0aa8(rec16, count, text) -> u16` (asm `0x0aa8-0x0b45`):
+/// stack check 0x102; the 074e twin of 0a24 — split on '\\' into the ss:
+/// bp-0x104 buf (SS_FRAME 0xfefc); the FIRST nonempty segment is
+/// swallowed ([bp-4] starts 1, cleared on its backslash); every later
+/// nonempty segment goes to list_put_10c0_074e(rec16, the buf far packed)
+/// (asm 0x0ae6-0x0af7) — and the swallowed one ALSO counts in di (asm
+/// 0x0afa inc di runs on the flag-clear path). The trailing flush at
+/// 0x0b1c requires si != 0 AND the flag cleared. Returns di.
+pub fn FUN_1108_0aa8(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    rec16: Far,
+    mut count: u16,
+    mut text: Far,
+) -> u16 {
+    h.stack_check_1000_41cb(0x102); // asm 0x0ab2-0x0ab5 (mov ax,0x102)
+    let buf = Far { off: 0xfefc, seg: SS_FRAME };
+    let mut first = true; // asm 0x0abc: [bp-4] = 1
+    let mut di: u16 = 0;
+    let mut si: u16 = 0;
+    // asm 0x0b12-0x0b1a: ax = [bp+0xa]; dec; or ax,ax; jne body
+    loop {
+        let ax = count;
+        count = count.wrapping_sub(1);
+        if ax == 0 {
+            break;
+        }
+        let c = m.b(text);
+        if c == 0x5c {
+            if si != 0 {
+                if first {
+                    // asm 0x0adf-0x0ae4: flag = 0, jmp 0xafa (di++)
+                    first = false;
+                } else {
+                    // asm 0x0ae6-0x0af7: 10c0:074e(rec16, ss buf far)
+                    h.list_put_10c0_074e(
+                        rec16,
+                        (u32::from(SS_FRAME) << 16) | u32::from(buf.off),
+                    );
+                }
+                // asm 0x0afa: inc di (both paths)
+                di = di.wrapping_add(1);
+            }
+            si = 0;
+        } else {
+            m.set_b(Far { off: buf.off.wrapping_add(si), seg: SS_FRAME }, c);
+            si = si.wrapping_add(1);
+        }
+        // asm 0x0b0a-0x0b0f: buf[si] = 0; text.off++
+        m.set_b(Far { off: buf.off.wrapping_add(si), seg: SS_FRAME }, 0);
+        text.off = text.off.wrapping_add(1);
+    }
+    // asm 0x0b1c-0x0b3b: flush iff si != 0 && flag cleared; di++
+    if si != 0 && !first {
+        h.list_put_10c0_074e(
+            rec16,
+            (u32::from(SS_FRAME) << 16) | u32::from(buf.off),
+        );
+        di = di.wrapping_add(1);
+    }
+    di // asm 0x0b3b: mov ax,di
+}
+
+/// `FUN_1108_0b46(class, out, r0, r1, r2, r3)` (asm `0x0b46-0x0b81`):
+/// stack check 0; writes the four words `out[0]=r0, out[2]=r1, out[4]=r2,
+/// out[6]=r3` (asm order +2/+6/+0/+4). The `class` far at [bp+6] is
+/// NEVER read by the body — the 0bbd sites (e.g. 0x1467: ds:0x339b, ss
+/// buf, 2,0,0,0; add sp,0x10) push it for form; the signature carries it.
+pub fn FUN_1108_0b46(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    _class: Far,
+    out: Far,
+    r0: u16,
+    r1: u16,
+    r2: u16,
+    r3: u16,
+) {
+    h.stack_check_1000_41cb(0); // asm 0x0b50-0x0b52 (xor ax,ax)
+    m.set_w(out.disp(2), r1); // asm 0x0b57-0x0b5d
+    m.set_w(out.disp(6), r3); // asm 0x0b61-0x0b67
+    m.set_w(out, r0); // asm 0x0b6b-0x0b71
+    m.set_w(out.disp(4), r2); // asm 0x0b74-0x0b7a
+}
+
+/// `FUN_1108_0b82(a, b) -> bool` (asm `0x0b82-0x0bbc`): stack check 0;
+/// walk the GetParent chain: si = a, di = b; `or si,si` first (a == 0 →
+/// false), `cmp si,di` second (equal → true), else si = GetParent(si)
+/// (USER!ord 0x2e(46), asm 0x0ba9-0x0bab) and repeat. Returns si == di.
+pub fn FUN_1108_0b82(h: &mut dyn Hh16TailsHost, a: u16, b: u16) -> bool {
+    h.stack_check_1000_41cb(0); // asm 0x0b8e-0x0b8f (xor ax,ax)
+    let mut si = a; // asm 0x0b95
+    let di = b; // asm 0x0b98
+    loop {
+        // asm 0x0bb1: or si,si → 0 returns false
+        if si == 0 {
+            return false;
+        }
+        // asm 0x0b9d: cmp si,di → equal returns true
+        if si == di {
+            return true;
+        }
+        // asm 0x0ba9-0x0baf: si = USER!46(si)
+        si = h.get_parent_user_46(si);
+    }
+}
+
+/// `FUN_1108_1fa4(id, a, b) -> u8` (asm `0x1fa4-0x2123`): stack check
+/// 0xa; rec = 10a8:060b(0x28); null → 0. rec+8 = 10a8:060b(0x16); null →
+/// free rec via 1120:0833 and 0. Fill: rec+0 = 0 (dword), rec+0x20 = id,
+/// rec+0x14 = a, rec+0x16 = b, rec+0x22 = 0, rec+0x26 = 0, [[rec+8]+8] =
+/// 0, [[rec+8]+0] = 0. res = 1018:14d8(0x64544c42 'BLTd', id); null →
+/// close. rec+0xc = [res+0] (dword); if the word at [[rec+0xc]]+4 is
+/// signed > 0xff: KERNEL.203 (asm 0x2088), rope_free_10c0_1450(res),
+/// close (no 0bbd run). Else rec+0x10/0x12 = rec+0xe / [[rec+0xc]]+2+4
+/// (asm 0x209d-0x20bd); ok = FUN_1108_0bbd(rec) (asm 0x20c8, al);
+/// FUN_1108_1f39(rec); rope_free(res). Close: rec+0xc = 0 (dword), free
+/// rec via 1120:0833, rec = 0. Returns ok.
+pub fn FUN_1108_1fa4(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    id: u16,
+    a: u16,
+    b: u16,
+) -> u8 {
+    h.stack_check_1000_41cb(0xa); // asm 0x1fae-0x1fb1 (mov ax,0xa)
+    let mut flag: u8 = 0; // asm 0x1fba: [bp-0xb] = 0
+    let zero = Far::NULL;
+    // asm 0x1fbe-0x1fd4: rec = 10a8:060b(0x28); null → 0x2119 (return 0)
+    let mut rec = h.cell_alloc_10a8_060b(0x28);
+    if rec == zero {
+        return flag;
+    }
+    // asm 0x1fd8-0x1ff7: sub = 10a8:060b(0x16); rec+8 = sub; null → close
+    let sub = h.cell_alloc_10a8_060b(0x16);
+    m.set_w(rec.disp(8), sub.off); // asm 0x1fe3-0x1fea
+    m.set_w(rec.disp(0xa), sub.seg);
+    if m.d(rec.disp(8)) == 0 {
+        // asm 0x2103-0x2117: free rec; rec = 0; return 0
+        h.handle_free_1120_0833(rec.seg, rec.off);
+        return flag;
+    }
+    m.set_d(rec, 0); // asm 0x1ffb-0x2005: rec+0 = 0
+    m.set_w(rec.disp(0x20), id); // asm 0x2006-0x200c
+    m.set_w(rec.disp(0x14), a); // asm 0x200d-0x2016
+    m.set_w(rec.disp(0x16), b); // asm 0x2017-0x2020
+    m.set_w(rec.disp(0x22), 0); // asm 0x2021-0x2029
+    m.set_w(rec.disp(0x26), 0); // asm 0x202a-0x2032
+    let sub_at = Far { off: sub.off, seg: sub.seg };
+    m.set_w(sub_at.disp(8), 0); // asm 0x2033-0x203f: [[rec+8]+8] = 0
+    m.set_w(sub_at, 0); // asm 0x2040-0x204b: [[rec+8]+0] = 0
+    // asm 0x204c-0x2060: res = 1018:14d8('BLTd', id); null → close
+    let res = h.res_fetch_1018_14d8(0x6454_4c42, id);
+    if res == zero {
+        // asm 0x20f7-0x2117 (close): rec+0xc = 0; free rec
+        m.set_d(rec.disp(0xc), 0);
+        h.handle_free_1120_0833(rec.seg, rec.off);
+        return flag;
+    }
+    // asm 0x206a-0x2078: rec+0xc = [res+0] (dword)
+    let rope = Far { off: m.w(res), seg: m.w(res.disp(2)) };
+    m.set_d(rec.disp(0xc), m.d(res));
+    // asm 0x2079-0x209b: [[rec+0xc]]+4 signed > 0xff → KERNEL.203 +
+    // rope_free(res) + close (no 0bbd, no 1f39)
+    if (m.w(rope.disp(4)) as i16) > 0xff {
+        h.debug_break_kernel_203(); // asm 0x2088
+        h.rope_free_10c0_1450(res); // asm 0x208d-0x2098
+        m.set_d(rec.disp(0xc), 0); // asm 0x20f7-0x2102
+        h.handle_free_1120_0833(rec.seg, rec.off); // asm 0x2103-0x210d
+        return flag;
+    }
+    // asm 0x209d-0x20bd: rec+0x12 = rec+0xe;
+    // rec+0x10 = rec+0xc + [[rec+0xc]]+2 + 4
+    let ropelen = m.w(rope.disp(2));
+    m.set_w(rec.disp(0x12), m.w(rec.disp(0xe)));
+    m.set_w(rec.disp(0x10), m.w(rec.disp(0xc)).wrapping_add(ropelen).wrapping_add(4));
+    // asm 0x20c1-0x20da: flag = FUN_1108_0bbd(rec); FUN_1108_1f39(rec)
+    flag = FUN_1108_0bbd(h, m, rec);
+    FUN_1108_1f39(h, m, rec);
+    h.rope_free_10c0_1450(res); // asm 0x20de-0x20e9
+    // asm 0x20f7-0x2117 (close): rec+0xc = 0; free rec; rec = 0
+    m.set_d(rec.disp(0xc), 0);
+    h.handle_free_1120_0833(rec.seg, rec.off);
+    flag // asm 0x2119: mov al,[bp-0xb]
+}
+
+/// `FUN_1108_21ac(grp, id) -> u8` (asm `0x21ac-0x2227`): stack check 6;
+/// node = 01a1(grp, id); opcode ∈ {0xc, 0xd, 0xe} →
+/// SendMessage([ctrl+0], 0x400, 0, 0) == 1 sets the flag. Returns it.
+pub fn FUN_1108_21ac(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u8 {
+    h.stack_check_1000_41cb(6); // asm 0x21b6-0x21b9
+    let mut flag: u8 = 0; // asm 0x21be: [bp-7] = 0
+    let node = FUN_1108_01a1(h, m, grp, id); // asm 0x21c2-0x21d7
+    let op = m.w(node.disp(0xe)); // asm 0x21d8-0x21de
+    if op == 0xc || op == 0xd || op == 0xe {
+        // asm 0x21f0-0x221a: SendMessage(ctrl, 0x400, 0, 0) == 1 → flag
+        let hwnd = m.w(Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) });
+        if h.send_message_user_111(hwnd, 0x400, 0, 0) == 1 {
+            flag = 1; // asm 0x2216
+        }
+    }
+    flag // asm 0x221e: mov al,[bp-7]
+}
+
+/// `FUN_1108_2228(grp, id, on) -> u8` (asm `0x2228-0x22be`): 21ac plus —
+/// after the ==1 hit — SendMessage([ctrl+0], 0x401, (u8)on, 0) (asm
+/// 0x2296-0x22ac). Returns the same flag.
+pub fn FUN_1108_2228(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, on: u8) -> u8 {
+    h.stack_check_1000_41cb(6); // asm 0x2232-0x2235
+    let mut flag: u8 = 0;
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    if op == 0xc || op == 0xd || op == 0xe {
+        let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+        if h.send_message_user_111(m.w(ctrl), 0x400, 0, 0) == 1 {
+            flag = 1; // asm 0x2292
+            // asm 0x2296-0x22ac: SendMessage(ctrl, 0x401, (u8)on, 0)
+            h.send_message_user_111(m.w(ctrl), 0x401, u16::from(on), 0);
+        }
+    }
+    flag // asm 0x22b5
+}
+
+/// `FUN_1108_22bf(grp, id) -> u8` (asm `0x22bf-0x22fc`): stack check 4;
+/// no opcode gate — al = IsWindowEnabled([ctrl+0]) (USER!ord 0x23(35),
+/// asm 0x22ea-0x22f1).
+pub fn FUN_1108_22bf(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u8 {
+    h.stack_check_1000_41cb(4); // asm 0x22c9-0x22cc
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let ax = h.is_window_enabled_user_35(m.w(ctrl)); // asm 0x22ee-0x22f1
+    (ax & 0xff) as u8 // asm 0x22f6+: al kept (lea sp restores; ax's low byte flows)
+}
+
+/// `FUN_1108_22fd(grp, id, on) -> u8` (asm `0x22fd-0x2355`): stack check
+/// 6; prev = al of IsWindowEnabled([ctrl+0]) (0x232c-0x232f), then
+/// EnableWindow([ctrl+0], (u8)on) (USER!ord 0x22(34), asm 0x2337-0x2347).
+/// Returns prev.
+pub fn FUN_1108_22fd(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, on: u8) -> u8 {
+    h.stack_check_1000_41cb(6); // asm 0x2307-0x230a
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let prev = (h.is_window_enabled_user_35(m.w(ctrl)) & 0xff) as u8; // asm 0x232c-0x2334
+    // asm 0x2337-0x2347: EnableWindow(ctrl, zero-extended byte)
+    h.enable_window_user_34(m.w(ctrl), u16::from(on));
+    prev // asm 0x234c: mov al,[bp-7]
+}
+
+/// `FUN_1108_2356(grp, id) -> u16` (asm `0x2356-0x23cf`): stack check 4;
+/// si = 0; opcodes {0xc,0xd,0xe} → SendMessage([ctrl+0], 0x400, 0, 0)
+/// == 1 sets si = 0x8000 (asm 0x23bf). Returns si.
+pub fn FUN_1108_2356(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u16 {
+    h.stack_check_1000_41cb(4); // asm 0x2360-0x2363
+    let mut si: u16 = 0; // asm 0x2369
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    if op == 0xc || op == 0xd || op == 0xe {
+        let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+        if h.send_message_user_111(m.w(ctrl), 0x400, 0, 0) == 1 {
+            si = 0x8000; // asm 0x23bf
+        }
+    }
+    si // asm 0x23c6
+}
+
+/// `FUN_1108_23d0(grp, id, w) -> u16` (asm `0x23d0-0x246d`): 2356 plus —
+/// SendMessage([ctrl+0], 0x401, ([bp+0xc] & 0x8000) ? 1 : 0, 0) (asm
+/// 0x243c-0x245b). Returns the same si.
+pub fn FUN_1108_23d0(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, w: u16) -> u16 {
+    h.stack_check_1000_41cb(4); // asm 0x23da-0x23dd
+    let mut si: u16 = 0;
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    if op == 0xc || op == 0xd || op == 0xe {
+        let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+        if h.send_message_user_111(m.w(ctrl), 0x400, 0, 0) == 1 {
+            si = 0x8000; // asm 0x2439
+        }
+        // asm 0x243c-0x245b: SendMessage(ctrl, 0x401, bit15(w) ? 1 : 0, 0)
+        let arg: u16 = if w & 0x8000 != 0 { 1 } else { 0 };
+        h.send_message_user_111(m.w(ctrl), 0x401, arg, 0);
+    }
+    si // asm 0x2464
+}
+
+/// `FUN_1108_246e(grp, id, buf, max) -> u16` (asm `0x246e-0x2590`):
+/// stack check 4; si = di = 0xffff; node = 01a1; dispatch on the opcode
+/// through the 15-entry table at cs:0x2591 (op 0xc..0x1a, raw words
+/// `1f25 1f25 8425 8425 8425 8425 8425 b624 8425 8425 1f25 1f25 8425
+/// 8425 3b25`):
+///   * 0xc, 0xd, 0x16, 0x17 → 0x251f: si = SendMessage([ctrl+0], 0x0d
+///     WM_GETTEXT, max, lparam = buf) low word;
+///   * 0x13 → 0x24b6: unless flags & 0x20, di = SendMessage(0x409, 0, 0)
+///     low; if di >= 0: si = SendMessage(0x40b, di, 0) low, and if
+///     (i16)(si+1) >= max then si = 0xffff else si = SendMessage(0x40a,
+///     di, lparam = buf) low;
+///   * 0x1a → 0x253b: di = list_count_10c0_085c(the ctrl+4 field
+///     value); send list_send_10c0_07e9(inner, di, buf); si =
+///     str_len_1000_15dc(buf);
+///   * everything else (0xe..0x12, 0x14, 0x15, 0x18, 0x19, default) →
+///     0x2584: si stays 0xffff. Returns si.
+pub fn FUN_1108_246e(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    grp: Far,
+    id: u16,
+    buf: Far,
+    max: u16,
+) -> u16 {
+    h.stack_check_1000_41cb(4); // asm 0x2478-0x247b
+    let mut si: u16 = 0xffff; // asm 0x2482-0x2485
+    let mut di: u16 = 0xffff; // asm 0x2485
+    let node = FUN_1108_01a1(h, m, grp, id); // asm 0x2488-0x249d
+    let op = m.w(node.disp(0xe)); // asm 0x249e-0x24a4
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    match op {
+        // table slots 0, 1, 10, 11 → 0x251f (WM_GETTEXT)
+        0xc | 0xd | 0x16 | 0x17 => {
+            // asm 0x251f-0x2537: SendMessage(ctrl, 0xd, max, buf); si = ax
+            si = h.send_message_user_111(
+                m.w(ctrl),
+                0x0d,
+                max,
+                (u32::from(buf.seg) << 16) | u32::from(buf.off),
+            ) as u16;
+        }
+        // table slot 7 → 0x24b6
+        0x13 => {
+            let flags = m.d(node.disp(0x14)); // asm 0x24b6-0x24bf
+            if flags as u8 & 0x20 == 0 {
+                // asm 0x24c2-0x24d9: di = SendMessage(0x409, 0, 0) low
+                di = h.send_message_user_111(m.w(ctrl), 0x409, 0, 0) as u16;
+            }
+            // asm 0x24db-0x24dd: or di,di; jl 0x251d (return si = 0xffff)
+            if (di as i16) >= 0 {
+                // asm 0x24df-0x24f5: si = SendMessage(0x40b, di, 0) low
+                si = h.send_message_user_111(m.w(ctrl), 0x40b, di, 0) as u16;
+                // asm 0x24f7-0x24fd: (i16)(si+1) >= max → si = 0xffff
+                if ((si.wrapping_add(1)) as i16) >= (max as i16) {
+                    si = 0xffff; // asm 0x251a
+                } else {
+                    // asm 0x24ff-0x2516: si = SendMessage(0x40a, di, buf)
+                    si = h.send_message_user_111(
+                        m.w(ctrl),
+                        0x40a,
+                        di,
+                        (u32::from(buf.seg) << 16) | u32::from(buf.off),
+                    ) as u16;
+                }
+            }
+        }
+        // table slot 14 → 0x253b
+        0x1a => {
+            // asm 0x253b-0x2552: les bx,[bp-6]; les bx,es:[bx+4]; the
+            // ctrl+4 field value IS the list rec far
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            di = h.list_count_10c0_085c(inner);
+            // asm 0x2554-0x256f: 10c0:07e9(inner, di, buf) (result ignored)
+            h.list_send_10c0_07e9(inner, di, buf);
+            // asm 0x2572-0x2580: si = 1000:15dc(buf)
+            si = h.str_len_1000_15dc(buf);
+        }
+        // table slots 2..6, 8, 9, 12, 13 and the ja default → 0x2584
+        _ => {}
+    }
+    si // asm 0x2586: mov ax,si
+}
+
+/// `FUN_1108_25b0(grp, id) -> u16` (asm `0x25b0-0x26b0`): stack check
+/// 0x104 (the ss:bp-0x106 scratch = SS_FRAME 0xfefa); si = di = 0xffff;
+/// node = 01a1; dispatch through the 15-entry table at cs:0x26b1 (raw
+/// words `3a26 3a26 3a26 a426 a426 f725 a426 a426 a426 3a26 3a26 3a26
+/// a426 a426 5426`):
+///   * 0xc, 0xd, 0xe, 0x15, 0x16, 0x17 → 0x263a: di = SendMessage([ctrl
+///     +0], 0x0e WM_GETTEXTLENGTH, 0, 0) low;
+///   * 0x11 → 0x25f7: unless flags & 0x20, si = SendMessage(0x409, 0, 0)
+///     low; if si >= 0: di = SendMessage(0x40b, si, 0) low;
+///   * 0x1a → 0x2654: si = list_count_10c0_085c(the ctrl+4 field
+///     value); list_send_10c0_07e9(inner, si, ss scratch); di =
+///     str_len_1000_15dc(ss scratch);
+///   * everything else → 0x26a4. Returns di (NOT si).
+pub fn FUN_1108_25b0(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u16 {
+    h.stack_check_1000_41cb(0x104); // asm 0x25b9-0x25bc
+    let mut si: u16 = 0xffff; // asm 0x25c6
+    let mut di: u16 = 0xffff; // asm 0x25c3
+    let scratch = Far { off: 0xfefa, seg: SS_FRAME }; // ss:bp-0x106
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    match op {
+        // table slots 0, 1, 2, 9, 10, 11 → 0x263a (WM_GETTEXTLENGTH)
+        0xc | 0xd | 0xe | 0x15 | 0x16 | 0x17 => {
+            // asm 0x263a-0x2650: di = SendMessage(0xe, 0, 0) low
+            di = h.send_message_user_111(m.w(ctrl), 0x0e, 0, 0) as u16;
+        }
+        // table slot 5 → 0x25f7
+        0x11 => {
+            let flags = m.d(node.disp(0x14)); // asm 0x25f7-0x2600
+            if flags as u8 & 0x20 == 0 {
+                // asm 0x2603-0x261a: si = SendMessage(0x409, 0, 0) low
+                si = h.send_message_user_111(m.w(ctrl), 0x409, 0, 0) as u16;
+            }
+            // asm 0x261c-0x261e: or si,si; jl 0x2638 (return di)
+            if (si as i16) >= 0 {
+                // asm 0x2620-0x2636: di = SendMessage(0x40b, si, 0) low
+                di = h.send_message_user_111(m.w(ctrl), 0x40b, si, 0) as u16;
+            }
+        }
+        // table slot 14 → 0x2654
+        0x1a => {
+            m.set_b(scratch, 0); // asm 0x2654-0x2658: byte [bp-0x106] = 0
+            // asm 0x2659-0x268d: the ctrl+4 field value is the list rec
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            si = h.list_count_10c0_085c(inner);
+            // asm 0x2672-0x268d: 10c0:07e9(inner, si, ss scratch)
+            h.list_send_10c0_07e9(inner, si, scratch);
+            // asm 0x2690-0x269e: di = 1000:15dc(ss scratch)
+            di = h.str_len_1000_15dc(scratch);
+        }
+        // table slots 3, 4, 6, 7, 8, 12, 13 and the ja default → 0x26a4
+        _ => {}
+    }
+    di // asm 0x26a6: mov ax,di
+}
+
+/// `FUN_1108_26cf(rec, id, text)` (asm `0x26cf-0x291f`): stack check
+/// 0xc; node = 01a1(rec, id); dispatch through the 12-entry table at
+/// cs:0x2920 (op 0xc..0x17, raw words `1027 7a28 7a28 1629 1629 9228
+/// dc28 1629 1629 1629 cb27 cb27`):
+///   * 0xc → 0x2710: c = *text; if DGROUP[0x4a73 + (i8)c] & 2 → parse:
+///     FUN_1108_0000(text, ctrl+8, ctrl+0xa, ctrl+0xc) then
+///     InvalidateRect([ctrl+0], 0:0, 0); else if c == '#' → the same
+///     parse of text+1 + InvalidateRect; else SetWindowText([ctrl+0],
+///     text);
+///   * 0xd, 0xe → 0x287a: SetWindowText([ctrl+0], text);
+///   * 0xf, 0x10, 0x13, 0x14, 0x15 → 0x2916 (no-op);
+///   * 0x11 → 0x2892: holder = the far field at rec+8 → parse into
+///     holder+8/+0xa/+0xc, then InvalidateRect([0x3306], 0:0, 0);
+///   * 0x12 → 0x28dc: SendMessage([ctrl+0], 0x405, 0, 0); then
+///     FUN_1108_0a24([ctrl+0], str_len(text), text, 0x401);
+///   * 0x16, 0x17 → 0x27cb: len = str_len(text); 0 → done; buf =
+///     10a8:060b((u16)(str_len(text) + 0x65) zero-extended); null →
+///     done; copy text → buf turning every 0xd into 0xd,0xa, NUL
+///     terminates; SetWindowText([ctrl+0], buf); 1120:0833 frees buf.
+pub fn FUN_1108_26cf(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far, id: u16, text: Far) {
+    h.stack_check_1000_41cb(0xc); // asm 0x26d9-0x26dc
+    let node = FUN_1108_01a1(h, m, rec, id); // asm 0x26e1-0x26f7
+    let op = m.w(node.disp(0xe)); // asm 0x26f8-0x26fb
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let hwnd = m.w(ctrl);
+    match op {
+        // table slot 0 → 0x2710
+        0xc => {
+            let c = m.b(text); // asm 0x2710-0x2716
+            // asm 0x2717-0x271e: bx = (i8)c; test [0x4a73+bx], 2
+            let digit = m.b(dg(0x4a73u16.wrapping_add((c as i8) as i16 as u16))) & 2 != 0;
+            if digit {
+                // asm 0x2720-0x2753: parse into ctrl+8/+0xa/+0xc
+                FUN_1108_0000(
+                    h,
+                    m,
+                    text,
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(8), seg: m.w(ctrl.disp(6)) },
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(0xa), seg: m.w(ctrl.disp(6)) },
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(0xc), seg: m.w(ctrl.disp(6)) },
+                );
+                // asm 0x279d-0x27b1: InvalidateRect(hwnd, 0:0, 0)
+                h.invalidate_rect_user_125(hwnd, Far::NULL, 0);
+            } else if c == 0x23 {
+                // asm 0x2755-0x2795: '#' → parse text+1
+                let mut p = text;
+                p.off = p.off.wrapping_add(1); // asm 0x278e-0x2792
+                FUN_1108_0000(
+                    h,
+                    m,
+                    p,
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(8), seg: m.w(ctrl.disp(6)) },
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(0xa), seg: m.w(ctrl.disp(6)) },
+                    Far { off: m.w(ctrl.disp(4)).wrapping_add(0xc), seg: m.w(ctrl.disp(6)) },
+                );
+                h.invalidate_rect_user_125(hwnd, Far::NULL, 0);
+            } else {
+                // asm 0x27b3-0x27c3: SetWindowText(hwnd, text)
+                h.set_window_text_user_37(hwnd, text);
+            }
+        }
+        // table slots 1, 2 → 0x287a
+        0xd | 0xe => {
+            // asm 0x287a-0x288a: SetWindowText(hwnd, text)
+            h.set_window_text_user_37(hwnd, text);
+        }
+        // table slot 5 → 0x2892
+        0x11 => {
+            // asm 0x2892-0x28c9: holder = far field at rec+8 → parse into
+            // holder+8/+0xa/+0xc
+            let hoff = m.w(rec.disp(8));
+            let hseg = m.w(rec.disp(0xa));
+            FUN_1108_0000(
+                h,
+                m,
+                text,
+                Far { off: hoff.wrapping_add(8), seg: hseg },
+                Far { off: hoff.wrapping_add(0xa), seg: hseg },
+                Far { off: hoff.wrapping_add(0xc), seg: hseg },
+            );
+            // asm 0x28cc-0x28d9: InvalidateRect([0x3306], 0:0, 0)
+            h.invalidate_rect_user_125(m.w(dg(0x3306)), Far::NULL, 0);
+        }
+        // table slot 6 → 0x28dc
+        0x12 => {
+            // asm 0x28dc-0x28f3: SendMessage(hwnd, 0x405, 0, 0)
+            h.send_message_user_111(hwnd, 0x405, 0, 0);
+            // asm 0x28f4-0x2911: 0a24(hwnd, str_len(text), text, 0x401)
+            let len = h.str_len_1000_15dc(text);
+            FUN_1108_0a24(h, m, hwnd, len, text, 0x401);
+        }
+        // table slots 10, 11 → 0x27cb
+        0x16 | 0x17 => {
+            // asm 0x27cb-0x27db: len = str_len(text); 0 → done
+            if h.str_len_1000_15dc(text) == 0 {
+                return;
+            }
+            // asm 0x27df-0x2809: n = str_len(text); buf = 060b((u16)(n+0x65))
+            let n = h.str_len_1000_15dc(text);
+            let buf = h.cell_alloc_10a8_060b(u32::from(n.wrapping_add(0x65)));
+            if buf == Far::NULL {
+                return; // asm 0x280a-0x280f → 0x2877
+            }
+            let buf_far = Far { off: buf.off, seg: buf.seg };
+            let mut src = text; // the [bp+0xc] cursor (off in a word slot)
+            let mut dst = buf_far; // the [bp-0xe] cursor
+            // asm 0x2811-0x284b: while *src != 0 { 0xd → 0xd,0xa else copy }
+            loop {
+                let c = m.b(src);
+                if c == 0 {
+                    break;
+                }
+                if c == 0xd {
+                    m.set_b(dst, 0xd);
+                    dst.off = dst.off.wrapping_add(1);
+                    m.set_b(dst, 0xa);
+                } else {
+                    m.set_b(dst, c);
+                }
+                dst.off = dst.off.wrapping_add(1); // asm 0x283e
+                src.off = src.off.wrapping_add(1); // asm 0x2841
+            }
+            m.set_b(dst, 0); // asm 0x284d-0x2853
+            // asm 0x2854-0x2868: SetWindowText(hwnd, buf)
+            h.set_window_text_user_37(hwnd, buf_far);
+            // asm 0x2869-0x2876: 1120:0833 frees buf
+            h.handle_free_1120_0833(buf.seg, buf.off);
+        }
+        // table slots 3, 4, 7, 8, 9 → 0x2916 (no-op)
+        _ => {}
+    }
+}
+
+/// `FUN_1108_2938(grp, id) -> u16` (asm `0x2938-0x297a`): stack check
+/// 0x34; fetch up to 0x31 bytes of the item text into ss:bp-0x36 (SS_FRAME
+/// 0xfeca) via 246e, then return atoi (1000:3d10) of the buf.
+pub fn FUN_1108_2938(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u16 {
+    h.stack_check_1000_41cb(0x34); // asm 0x2942-0x2945
+    let buf = Far { off: 0xfeca, seg: SS_FRAME }; // ss:bp-0x36
+    // asm 0x294a-0x295e: 246e(grp, id, ss buf, 0x31); add sp,0xc
+    FUN_1108_246e(h, m, grp, id, buf, 0x31);
+    // asm 0x2961-0x296e: 1000:3d10(ss buf)
+    FUN_1000_3d10(h, m, buf)
+}
+
+/// `FUN_1108_297b(grp, id, value)` (asm `0x297b-0x29bc`): stack check
+/// 0x32; wsprintf(ss:bp-0x34, ds:0x3418 "%d", value) (USER!ord 0x1a4(420),
+/// caller cleans 0xa bytes), then 26cf(grp, id, ss buf) with the SS_FRAME
+/// slot 0xfecc.
+pub fn FUN_1108_297b(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, value: u16) {
+    h.stack_check_1000_41cb(0x32); // asm 0x2985-0x2988
+    let buf = Far { off: 0xfecc, seg: SS_FRAME }; // ss:bp-0x34
+    // asm 0x298d-0x299e: wsprintf(buf, ds:0x3418, value); add sp,0xa
+    h.wsprintf_user_420(buf, dg(0x3418), value);
+    // asm 0x29a1-0x29b3: 26cf(grp, id, ss buf); add sp,0xa
+    FUN_1108_26cf(h, m, grp, id, buf);
+}
+
+/// `FUN_1108_29bd() -> u16` (asm `0x29bd-0x29d4`): stack check 0; the
+/// always-true arm of the 1078 dispatch pair — returns 0xffff.
+pub fn FUN_1108_29bd(h: &mut dyn Hh16TailsHost) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0x29c7-0x29c9 (xor ax,ax)
+    0xffff // asm 0x29ce
+}
+
+/// `FUN_1108_29d5() -> u16` (asm `0x29d5-0x29e9`): stack check 0; the
+/// always-false twin — returns 0.
+pub fn FUN_1108_29d5(h: &mut dyn Hh16TailsHost) -> u16 {
+    h.stack_check_1000_41cb(0); // asm 0x29df-0x29e1 (xor ax,ax)
+    0 // the retf carries ax = 0
+}
+
+/// `FUN_1108_29ea(grp, id, sel) -> u16` (asm `0x29ea-0x2b1f`): stack
+/// check 0xa; si = sel, di = 0xffff, v = sel−1 ([bp-8]); node = 01a1;
+/// opcode arms:
+///   * 0x12: flags = node+0x14 (dword). bit 0x20 clear →
+///     SendMessage([ctrl+0], 0x406, 1, lparam = (u32)v); set →
+///     SendMessage([ctrl+0], 0x407, v, 0); on either, a result != −1
+///     (the 32-bit dx:ax compare, asm 0x2a62-0x2a6f) sets di = v+1;
+///   * 0x17: lo/hi = (sel >= 0) ? (sel, sel) : (0, 0xffff) (asm
+///     0x2ad4-0x2ae5); SendMessage([ctrl+0], 0x401, 0, lparam =
+///     (hi<<16)|lo) (asm 0x2aea-0x2b0c);
+///   * 0x1a: if the ctrl+4 dword != 0 → ctl_chk_10c0_082f(inner, si) (asm
+///     0x2aba-0x2acf);
+///   * default → straight to 0x2b13. Returns di.
+pub fn FUN_1108_29ea(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, sel: u16) -> u16 {
+    h.stack_check_1000_41cb(0xa); // asm 0x29f4-0x29f7
+    let si = sel; // asm 0x29fe
+    let mut di: u16 = 0xffff; // asm 0x2a01
+    let v = sel.wrapping_sub(1); // asm 0x2a04-0x2a07 ([bp-8])
+    let node = FUN_1108_01a1(h, m, grp, id); // asm 0x2a0a-0x2a1d
+    let op = m.w(node.disp(0xe)); // asm 0x2a20-0x2a26
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let hwnd = m.w(ctrl);
+    match op {
+        // arm 0x2a3b
+        0x12 => {
+            let flags = m.d(node.disp(0x14)); // asm 0x2a3b-0x2a43
+            if flags as u8 & 0x20 == 0 {
+                // asm 0x2a47-0x2a77: 0x406, wparam 1, lparam v
+                let r = h.send_message_user_111(hwnd, 0x406, 1, u32::from(v));
+                if r != 0xffff_ffff {
+                    di = v.wrapping_add(1); // asm 0x2a71-0x2a75
+                }
+            } else {
+                // asm 0x2a79-0x2aa7: 0x407, wparam v (word), lparam 0
+                let r = h.send_message_user_111(hwnd, 0x407, v, 0);
+                if r != 0xffff_ffff {
+                    di = v.wrapping_add(1); // asm 0x2aa1-0x2aa5
+                }
+            }
+        }
+        // arm 0x2ad4
+        0x17 => {
+            // asm 0x2ad4-0x2ae5: lo/hi pair (both = sel when sel >= 0)
+            let (lo, hi): (u16, u16) = if (si as i16) >= 0 {
+                (si, si)
+            } else {
+                (0, 0xffff)
+            };
+            // asm 0x2aea-0x2b0c: SendMessage(0x401, 0, (hi<<16)|lo)
+            h.send_message_user_111(
+                hwnd,
+                0x401,
+                0,
+                (u32::from(hi) << 16) | u32::from(lo),
+            );
+        }
+        // arm 0x2aa9
+        0x1a => {
+            // asm 0x2aa9-0x2ab8: gate on the ctrl+4 dword (the inner
+            // handle packed); the SAME field is the 082f rec arg
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            if m.d(ctrl.disp(4)) != 0 {
+                // asm 0x2aba-0x2acf: 10c0:082f(inner, si)
+                h.ctl_chk_10c0_082f(inner, si);
+            }
+        }
+        // arm 0x2b13 (default)
+        _ => {}
+    }
+    di // asm 0x2b15: mov ax,di
+}
+
+/// `FUN_1108_2b20(grp, id, sel) -> u16` (asm `0x2b20-0x2bed`): stack
+/// check 4; si = 0xffff, di = sel; node = 01a1; opcode arms:
+///   * 0x12: bit 0x20 clear → si = SendMessage([ctrl+0], 0x409, 0, 0)
+///     low, then si = (ax == 0xffff) ? 0xffff : ax+1 (asm 0x2b86-0x2b92);
+///     bit set → the 32-bit −1-guarded SendMessage(0x408, di, 0) and
+///     si = di+1 on hit (asm 0x2b95-0x2bbd);
+///   * 0x1a → 0x2bc1: ax = list_count_10c0_085c(the ctrl+4 field value)
+///     and RETURN it
+///     immediately (asm 0x2bd5-0x2be0 pops and retfs without touching si);
+///   * default → si stays 0xffff. Returns si (except the 0x1a early out).
+pub fn FUN_1108_2b20(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, sel: u16) -> u16 {
+    h.stack_check_1000_41cb(4); // asm 0x2b2a-0x2b2d
+    let mut si: u16 = 0xffff; // asm 0x2b34
+    let di = sel; // asm 0x2b37
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let hwnd = m.w(ctrl);
+    match op {
+        // arm 0x2b63
+        0x12 => {
+            let flags = m.d(node.disp(0x14)); // asm 0x2b63-0x2b6b
+            if flags as u8 & 0x20 == 0 {
+                // asm 0x2b6f-0x2b92: si = ax == 0xffff ? 0xffff : ax+1
+                let ax = h.send_message_user_111(hwnd, 0x409, 0, 0) as u16;
+                si = if ax == 0xffff { 0xffff } else { ax.wrapping_add(1) };
+            } else {
+                // asm 0x2b95-0x2bbd: 0x408 with the 32-bit −1 guard
+                let r = h.send_message_user_111(hwnd, 0x408, di, 0);
+                if r != 0xffff_ffff {
+                    si = di.wrapping_add(1); // asm 0x2bba-0x2bbd
+                }
+            }
+        }
+        // arm 0x2bc1: early return of the 085c ax
+        0x1a => {
+            // asm 0x2bc1-0x2be0: lcall 10c0:085c with the ctrl+4 field
+            // value; pop di/si; retf (ax kept)
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            return h.list_count_10c0_085c(inner);
+        }
+        _ => {}
+    }
+    si // asm 0x2be3: mov ax,si
+}
+
+/// `FUN_1108_2bee(grp, id) -> u16` (asm `0x2bee-0x2c4e`): stack check 4;
+/// si = 0xffff; node = 01a1; opcode 0x12 → si = SendMessage([ctrl+0],
+/// 0x411, 0, 0) low (asm 0x2c28-0x2c3f). Returns si.
+pub fn FUN_1108_2bee(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16) -> u16 {
+    h.stack_check_1000_41cb(4); // asm 0x2bf8-0x2bfb
+    let mut si: u16 = 0xffff; // asm 0x2c01
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    if op == 0x12 {
+        let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+        // asm 0x2c28-0x2c3f: SendMessage(0x411, 0, 0); si = ax
+        si = h.send_message_user_111(m.w(ctrl), 0x411, 0, 0) as u16;
+    }
+    si // asm 0x2c45: mov ax,si
+}
+
+/// `FUN_1108_2c4f(grp, id, sel, data, max) -> u16` (asm `0x2c4f-0x2d18`):
+/// stack check 6; di = sel, si = 0xffff, v = sel−1; node = 01a1; arms:
+///   * 0x12: si = SendMessage([ctrl+0], 0x40b, v, 0) low; if
+///     (i16)(si+1) >= max → si = 0xffff else si = SendMessage(0x40a, v,
+///     lparam = data) low (asm 0x2c98-0x2cd9);
+///   * 0x1a: list_send_10c0_07e9(inner, di, data) (asm 0x2cdc-0x2cf7),
+///     then si = str_len_1000_15dc(data) (asm 0x2cfa-0x2d08);
+///   * default → si = 0xffff. Returns si.
+pub fn FUN_1108_2c4f(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    grp: Far,
+    id: u16,
+    sel: u16,
+    data: Far,
+    max: u16,
+) -> u16 {
+    h.stack_check_1000_41cb(6); // asm 0x2c59-0x2c5c
+    let di = sel; // asm 0x2c63
+    let mut si: u16 = 0xffff; // asm 0x2c66
+    let v = sel.wrapping_sub(1); // asm 0x2c69-0x2c6c
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let hwnd = m.w(ctrl);
+    match op {
+        // arm 0x2c98
+        0x12 => {
+            // asm 0x2c98-0x2cb2: si = SendMessage(0x40b, v, 0) low
+            si = h.send_message_user_111(hwnd, 0x40b, v, 0) as u16;
+            // asm 0x2cb2-0x2cb8: (i16)(si+1) >= max → 0x2cd7 (si = 0xffff)
+            if ((si.wrapping_add(1)) as i16) >= (max as i16) {
+                si = 0xffff; // asm 0x2cd7
+            } else {
+                // asm 0x2cba-0x2cd5: si = SendMessage(0x40a, v, data)
+                si = h.send_message_user_111(
+                    hwnd,
+                    0x40a,
+                    v,
+                    (u32::from(data.seg) << 16) | u32::from(data.off),
+                ) as u16;
+            }
+        }
+        // arm 0x2cdc
+        0x1a => {
+            // asm 0x2cdc-0x2cf7: 10c0:07e9 with the ctrl+4 field value
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            h.list_send_10c0_07e9(inner, di, data);
+            // asm 0x2cfa-0x2d08: si = 1000:15dc(data)
+            si = h.str_len_1000_15dc(data);
+        }
+        _ => {}
+    }
+    si // asm 0x2d0e: mov ax,si
+}
+
+/// `FUN_1108_2d19(grp, id, sel, data) -> u16` (asm `0x2d19-0x2dcc`):
+/// stack check 6; di = sel, si = 0xffff, v = sel−1; node = 01a1; arms:
+///   * 0x12: msg = 0x401 when flags & 0x10 or di == 0x63 else 0x402 (asm
+///     0x2d62-0x2d93); SendMessage([ctrl+0], msg, v, lparam = data) →
+///     si = low (asm 0x2d94-0x2d9d);
+///   * 0x1a: list_put_10c0_074e(inner, data packed) (asm 0x2da1-0x2dbb);
+///   * default → si = 0xffff. Returns si.
+pub fn FUN_1108_2d19(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    grp: Far,
+    id: u16,
+    sel: u16,
+    data: Far,
+) -> u16 {
+    h.stack_check_1000_41cb(6); // asm 0x2d23-0x2d26
+    let di = sel; // asm 0x2d2d
+    let mut si: u16 = 0xffff; // asm 0x2d30
+    let v = sel.wrapping_sub(1); // asm 0x2d33-0x2d36
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+    let hwnd = m.w(ctrl);
+    match op {
+        // arm 0x2d62
+        0x12 => {
+            let flags = m.d(node.disp(0x14)); // asm 0x2d62-0x2d6c
+            // asm 0x2d6a-0x2d93: bit 0x10 or di == 0x63 → 0x401, else 0x402
+            let msg: u16 = if flags as u8 & 0x10 != 0 || di == 0x63 {
+                0x401
+            } else {
+                0x402
+            };
+            // asm 0x2d94-0x2d9d: SendMessage(msg, v, data); si = ax
+            si = h.send_message_user_111(
+                hwnd,
+                msg,
+                v,
+                (u32::from(data.seg) << 16) | u32::from(data.off),
+            ) as u16;
+        }
+        // arm 0x2da1
+        0x1a => {
+            // asm 0x2da1-0x2dbb: 10c0:074e with the ctrl+4 field value +
+            // the data far packed
+            let inner = Far { off: m.w(ctrl.disp(4)), seg: m.w(ctrl.disp(6)) };
+            h.list_put_10c0_074e(
+                inner,
+                (u32::from(data.seg) << 16) | u32::from(data.off),
+            );
+        }
+        _ => {}
+    }
+    si // asm 0x2dc2: mov ax,si
+}
+
+/// `FUN_1108_2dcd(grp, id, sel)` (asm `0x2dcd-0x2e33`): stack check 6;
+/// v = sel−1 (word dec, asm 0x2ddf-0x2de3); node = 01a1; opcode 0x12 →
+/// SendMessage([ctrl+0], 0x403, v, 0) (asm 0x2e0f-0x2e22); opcode 0x13 →
+/// nothing (asm 0x2e29). The asm returns whatever ax holds (the send
+/// result on the 0x12 arm, else the incoming ax) — modeled as no return;
+/// the 1078 dispatch discards it.
+pub fn FUN_1108_2dcd(h: &mut dyn Hh16TailsHost, m: &mut FarMem, grp: Far, id: u16, sel: u16) {
+    h.stack_check_1000_41cb(6); // asm 0x2dd7-0x2dda
+    let v = sel.wrapping_sub(1); // asm 0x2ddf-0x2de3
+    let node = FUN_1108_01a1(h, m, grp, id);
+    let op = m.w(node.disp(0xe));
+    if op == 0x12 {
+        let ctrl = Far { off: m.w(node.disp(4)), seg: m.w(node.disp(6)) };
+        // asm 0x2e0f-0x2e22: SendMessage(0x403, v, 0)
+        h.send_message_user_111(m.w(ctrl), 0x403, v, 0);
+    }
+    // asm 0x2e29/0x2e2b: nothing
+}
+
+/// `FUN_1108_2e34()` (asm `0x2e34-0x2e48`): stack check 0 and return —
+/// the last body of the segment (len 0x2e49).
+pub fn FUN_1108_2e34(h: &mut dyn Hh16TailsHost) {
+    h.stack_check_1000_41cb(0); // asm 0x2e3e-0x2e40 (xor ax,ax)
+}
+
+// ---------------------------------------------------------------------------
 // seg 10c8 (NE row 28, file 0x4ae00, len 0x1bac) — the charset translate
 // band. DGROUP: CP table at 0x1f08 (bytes[c] = translated); the kind-0
 // case table at cs:[bx+0x179] (raw words `0127 0130 0130 0130 0130 0130
@@ -1002,6 +2564,22 @@ mod hh16_tails_tests {
         events: Vec<String>,
         open_file_rv: u16,
         stricmp_rv: u16,
+        str_len_rv: u16,
+        scan_rv: u16,
+        metrics_rv: u16,
+        // audio-band tail seams (SixBodies)
+        send_rv: u32,
+        isenabled_rv: u16,
+        enable_prev_rv: u16,
+        parent_rv: u16,
+        findwin_rv: u16,
+        list_count_rv: u16,
+        mac_rv: u16,
+        alloc060b_null: bool,
+        alloc060b_null_from: u16,
+        alloc060b_ctr: u16,
+        res_fetch_rv: Far,
+        send_seq: Vec<u32>,
     }
 
     impl Default for Fx {
@@ -1010,6 +2588,21 @@ mod hh16_tails_tests {
                 events: Vec::new(),
                 open_file_rv: 0,
                 stricmp_rv: 1,
+                str_len_rv: 0,
+                scan_rv: 0,
+                metrics_rv: 0,
+                send_rv: 0,
+                isenabled_rv: 0,
+                enable_prev_rv: 0,
+                parent_rv: 0,
+                findwin_rv: 0,
+                list_count_rv: 0,
+                mac_rv: 0,
+                alloc060b_null: false,
+                alloc060b_null_from: 0,
+                alloc060b_ctr: 0,
+                res_fetch_rv: Far::NULL,
+                send_seq: Vec::new(),
             }
         }
     }
@@ -1113,9 +2706,85 @@ mod hh16_tails_tests {
                 fs(blk)
             ));
         }
-        fn res_fetch_1018_14d8(&mut self, res: u32, tag: Far) -> Far {
-            self.events.push(format!("res14d8({res:#x},{})", fs(tag)));
-            f(0x2222, 0x4000)
+        fn res_fetch_1018_14d8(&mut self, res: u32, tag: u16) -> Far {
+            self.events.push(format!("res14d8({res:#x},{tag})"));
+            self.res_fetch_rv
+        }
+        // --- audio-band tail seams (SixBodies) ---
+        fn set_focus_user_22(&mut self, hwnd: u16) -> u16 {
+            self.events.push(format!("focus22({hwnd})"));
+            0
+        }
+        fn enable_window_user_34(&mut self, hwnd: u16, on: u16) -> u16 {
+            self.events.push(format!("enable34({hwnd},{on})"));
+            self.enable_prev_rv
+        }
+        fn is_window_enabled_user_35(&mut self, hwnd: u16) -> u16 {
+            self.events.push(format!("isenabled35({hwnd})"));
+            self.isenabled_rv
+        }
+        fn set_window_text_user_37(&mut self, hwnd: u16, text: Far) {
+            self.events
+                .push(format!("settext37({hwnd},{})", fs(text)));
+        }
+        fn invalidate_rect_user_125(&mut self, hwnd: u16, rect: Far, erase: u16) {
+            self.events
+                .push(format!("inval125({hwnd},{},{erase})", fs(rect)));
+        }
+        fn get_parent_user_46(&mut self, hwnd: u16) -> u16 {
+            self.events.push(format!("parent46({hwnd})"));
+            self.parent_rv
+        }
+        fn find_window_user_50(&mut self, class: Far) -> u16 {
+            self.events.push(format!("findwin50({})", fs(class)));
+            self.findwin_rv
+        }
+        fn wsprintf_user_420(&mut self, buf: Far, fmt: Far, a: u16) -> u16 {
+            self.events
+                .push(format!("wspr420({},{},{a})", fs(buf), fs(fmt)));
+            0
+        }
+        fn debug_break_kernel_203(&mut self) {
+            self.events.push("dbgbrk203".into());
+        }
+        fn cell_alloc_10a8_060b(&mut self, bytes: u32) -> Far {
+            self.events.push(format!("alloc060b({bytes:#x})"));
+            self.alloc060b_ctr = self.alloc060b_ctr.wrapping_add(1);
+            if self.alloc060b_null
+                || (self.alloc060b_null_from != 0
+                    && self.alloc060b_ctr >= self.alloc060b_null_from)
+            {
+                return Far::NULL;
+            }
+            f(self.alloc060b_ctr.wrapping_mul(0x40), 0x7000)
+        }
+        fn list_put_10c0_074e(&mut self, rec: Far, v: u32) {
+            self.events.push(format!("list074e({},{v:#x})", fs(rec)));
+        }
+        fn list_send_10c0_07e9(&mut self, rec: Far, idx: u16, s: Far) -> u8 {
+            self.events
+                .push(format!("list07e9({},{idx},{})", fs(rec), fs(s)));
+            0
+        }
+        fn ctl_chk_10c0_082f(&mut self, rec: Far, idx: u16) {
+            self.events
+                .push(format!("ctlchk082f({},{idx})", fs(rec)));
+        }
+        fn list_count_10c0_085c(&mut self, rec: Far) -> u16 {
+            self.events.push(format!("list085c({})", fs(rec)));
+            self.list_count_rv
+        }
+        fn mac_window_10a0_1241(&mut self) -> u16 {
+            self.events.push("mac1241".into());
+            self.mac_rv
+        }
+        fn send_message_user_111(&mut self, hwnd: u16, msg: u16, wparam: u16, lparam: u32) -> u32 {
+            self.events
+                .push(format!("msg111({hwnd},{msg:#x},{wparam},{lparam:#x})"));
+            if !self.send_seq.is_empty() {
+                return self.send_seq.remove(0);
+            }
+            self.send_rv
         }
         fn rope_len_1120_0e33(&mut self, rope: Far) -> u32 {
             3
@@ -1126,7 +2795,41 @@ mod hh16_tails_tests {
         fn rope_unlock_1120_0fe6(&mut self, rope: Far) {}
         fn rope_free_10c0_1450(&mut self, rope: Far) {}
         fn handle_free_1120_0833(&mut self, seg: u16, off: u16) {
-            self.events.push(format!("hfree0833({seg:#x}:{off:#x})"));
+            self.events.push(format!("free1120_0833({seg:#x},{off:#x})"));
+        }
+        fn str_len_1000_15dc(&mut self, s: Far) -> u16 {
+            self.events.push(format!("len15dc({})", fs(s)));
+            self.str_len_rv
+        }
+        fn scan_1000_337d(&mut self, buf: Far, fmt: Far, a: Far, b: Far, c: Far) -> u16 {
+            self.events.push(format!(
+                "scan337d({},{},{},{},{})",
+                fs(buf),
+                fs(fmt),
+                fs(a),
+                fs(b),
+                fs(c)
+            ));
+            self.scan_rv
+        }
+        fn get_system_metrics_179(&mut self, idx: u16) -> u16 {
+            self.events.push(format!("gsm179({idx})"));
+            self.metrics_rv
+        }
+        fn str_copy_1000_156c(&mut self, dst: Far, src: Far) {
+            self.events.push(format!("copy156c({},{})", fs(dst), fs(src)));
+        }
+        fn reg_window_msg_user_118(&mut self, name: Far) -> u16 {
+            self.events.push(format!("regmsg118({})", fs(name)));
+            0x1234
+        }
+        fn get_cur_task_kernel_36(&mut self) -> u16 {
+            self.events.push("task36".into());
+            7
+        }
+        fn post_app_msg_user_116(&mut self, task: u16, msg: u16, wparam: u16, lparam: u32) {
+            self.events
+                .push(format!("post116({task},{msg:#x},{wparam},{lparam:#x})"));
         }
         fn handle_drop_1120_0ddd(&mut self, seg: u16, off: u16) {
             self.events.push(format!("hdrop0ddd({seg:#x}:{off:#x})"));
@@ -1622,6 +3325,1090 @@ mod hh16_tails_tests {
         }
         FUN_10c8_0206(&mut fx, mem, buf, 1, 0);
         assert_eq!(mem.b(buf), 0x20); // the forced flag=1 path
+    }
+
+    // ---- 1108 audio-band internals + the 1028 wrapper band ----
+
+    #[test]
+    fn fun_1108_0000_space_strip_scan() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let src = f(0x10, 0x2000);
+        for (i, b) in b"1, 2,3\0".iter().enumerate() {
+            mem.set_b(src.disp(i as u16), *b);
+        }
+        fx.str_len_rv = 6; // strlen("1, 2,3")
+        fx.scan_rv = 3;
+        let (oa, ob, oc) = (f(0x20, 0x2000), f(0x30, 0x2000), f(0x40, 0x2000));
+        mem.set_w(oa, 0x1111);
+        mem.set_w(ob, 0x2222);
+        mem.set_w(oc, 0x3333);
+        let rv = FUN_1108_0000(&mut fx, mem, src, oa, ob, oc);
+        assert_eq!(rv, 3);
+        // the ss:bp-0x10a buffer holds the space-stripped copy incl. NUL
+        let buf = f(0xfef6, SS_FRAME);
+        assert_eq!(mem.b(buf), b'1');
+        assert_eq!(mem.b(buf.disp(1)), b',');
+        assert_eq!(mem.b(buf.disp(2)), b'2');
+        assert_eq!(mem.b(buf.disp(3)), b',');
+        assert_eq!(mem.b(buf.disp(4)), b'3');
+        assert_eq!(mem.b(buf.disp(5)), 0); // the NUL is copied (si <= len)
+        // the outs are zeroed before the scanner runs
+        assert_eq!(mem.w(oa), 0);
+        assert_eq!(mem.w(ob), 0);
+        assert_eq!(mem.w(oc), 0);
+        assert_eq!(
+            fx.events,
+            vec![
+                "len15dc(2000:10)".to_string(),
+                "scan337d(fffe:fef6,1150:3324,2000:20,2000:30,2000:40)".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1108_009e_staged_copy() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let src = f(0, 0x2000);
+        for (i, b) in b"AUDIO\0".iter().enumerate() {
+            mem.set_b(src.disp(i as u16), *b);
+        }
+        assert_eq!(FUN_1108_009e(&mut fx, mem, 5, src), dg(0x8940));
+        for (i, b) in b"AUDIO".iter().enumerate() {
+            assert_eq!(mem.b(dg(0x8940 + i as u16)), *b);
+        }
+        assert_eq!(mem.b(dg(0x8945)), 0); // NUL at +count
+        // clamp: 0x1234 → 0xff (signed compare), copy stops at 0xff bytes
+        for i in 0..0x200u16 {
+            mem.set_b(src.disp(i), b'x');
+        }
+        FUN_1108_009e(&mut fx, mem, 0x1234, src);
+        assert_eq!(mem.b(dg(0x8940 + 0xfe)), b'x');
+        assert_eq!(mem.b(dg(0x8940 + 0xff)), 0); // NUL at +0xff
+        // negative count: zero copy iterations, NUL wraps to 0x893f
+        FUN_1108_009e(&mut fx, mem, 0xffff, src);
+        assert_eq!(mem.b(dg(0x893f)), 0);
+    }
+
+    #[test]
+    fn fun_1108_00e0_0104_center_half() {
+        let mut fx = Fx::default();
+        // (640 − 100) / 2 = 270
+        fx.metrics_rv = 640;
+        assert_eq!(FUN_1108_00e0(&mut fx, 100), 270);
+        assert_eq!(fx.events, vec!["gsm179(0)".to_string()]);
+        // C truncation: (10 − 13) / 2 = −1 (cdq; sub ax,dx; sar ax,1)
+        fx.events.clear();
+        fx.metrics_rv = 10;
+        assert_eq!(FUN_1108_00e0(&mut fx, 13), 0xffffu16);
+        // (7 − 0) / 2 = 3 (odd dividend truncates toward zero)
+        fx.events.clear();
+        fx.metrics_rv = 7;
+        assert_eq!(FUN_1108_00e0(&mut fx, 0), 3);
+        // 0104 = the CYSCREEN twin (idx 1): (480 − 0) / 2 = 240
+        fx.events.clear();
+        fx.metrics_rv = 480;
+        assert_eq!(FUN_1108_0104(&mut fx, 0), 240);
+        assert_eq!(fx.events, vec!["gsm179(1)".to_string()]);
+    }
+
+    #[test]
+    fn fun_1108_1f39_thing_free_walk() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let rec = f(0, 0x3000);
+        let grp = f(0, 0x3100);
+        // nodes in one segment block: n0 {len 0xe, ctrl 0:0},
+        // n1 {len 0xe, ctrl 4000:1234}, n2 {len 8, ctrl 5000:5678} —
+        // stride = len + 2 walks 0x3200:0 → :0x10 → :0x20
+        let n0 = f(0, 0x3200);
+        let n1 = n0.disp(0x10);
+        let n2 = n0.disp(0x20);
+        mem.set_w(n0, 0xe);
+        mem.set_w(n1, 0xe);
+        mem.set_d(n1.disp(4), 0x4000_1234);
+        mem.set_w(n2, 8);
+        mem.set_d(n2.disp(4), 0x5000_5678);
+        mem.set_d(rec.disp(0xc), ((grp.seg as u32) << 16) | grp.off as u32);
+        mem.set_d(rec.disp(0x10), ((n0.seg as u32) << 16) | n0.off as u32);
+        mem.set_w(grp.disp(4), 3);
+        FUN_1108_1f39(&mut fx, mem, rec);
+        // n0's ctrl is 0:0 → skipped; n1/n2 freed (seg, off push order)
+        assert_eq!(
+            fx.events,
+            vec![
+                "free1120_0833(0x4000,0x1234)".to_string(),
+                "free1120_0833(0x5000,0x5678)".to_string(),
+            ]
+        );
+        // the count guard is re-read per pass: count 2 walks n0/n1 only
+        fx.events.clear();
+        mem.set_w(grp.disp(4), 2);
+        FUN_1108_1f39(&mut fx, mem, rec);
+        assert_eq!(
+            fx.events,
+            vec!["free1120_0833(0x4000,0x1234)".to_string()]
+        );
+        // count 0 → no iterations
+        fx.events.clear();
+        mem.set_w(grp.disp(4), 0);
+        FUN_1108_1f39(&mut fx, mem, rec);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1028_0000_register_and_post() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        FUN_1028_0000(&mut fx, mem, 0x42);
+        assert_eq!(
+            fx.events,
+            vec![
+                "regmsg118(1150:11da)".to_string(),
+                "task36".to_string(),
+                "post116(7,0x1234,66,0x0)".to_string(),
+            ]
+        );
+        assert_eq!(mem.w(dg(0x11d8)), 0x1234);
+        // second call: the message id is already registered
+        fx.events.clear();
+        FUN_1028_0000(&mut fx, mem, 1);
+        assert_eq!(
+            fx.events,
+            vec!["task36".to_string(), "post116(7,0x1234,1,0x0)".to_string()]
+        );
+    }
+
+    #[test]
+    fn fun_1028_003d_stage_and_fire() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let x = f(0x80, 0x2000);
+        FUN_1028_003d(&mut fx, mem, x);
+        assert_eq!(
+            fx.events,
+            vec![
+                "copy156c(1150:570e,2000:80)".to_string(),
+                "regmsg118(1150:11da)".to_string(),
+                "task36".to_string(),
+                "post116(7,0x1234,0,0x0)".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1028_00b9_msg_filter() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let msg = f(0, 0x2100);
+        mem.set_w(dg(0x11d8), 0x99);
+        mem.set_w(msg.disp(2), 0x99);
+        mem.set_w(msg.disp(4), 2);
+        assert_eq!(FUN_1028_00b9(&mut fx, mem, msg), 1);
+        // op 2 dispatches through the landed 1028:006d → 10b0:0c3b
+        assert_eq!(fx.events, vec!["idle0c3b".to_string()]);
+        // hwnd mismatch → 0, no dispatch
+        fx.events.clear();
+        mem.set_w(msg.disp(2), 0x98);
+        assert_eq!(FUN_1028_00b9(&mut fx, mem, msg), 0);
+        assert!(fx.events.is_empty());
+        // unregistered message → 0 even on an hwnd match
+        fx.events.clear();
+        mem.set_w(msg.disp(2), 0x99);
+        mem.set_w(dg(0x11d8), 0);
+        assert_eq!(FUN_1028_00b9(&mut fx, mem, msg), 0);
+        assert!(fx.events.is_empty());
+    }
+
+    // -------------------------------------------------------------------
+    // Audio-band tail band (SixBodies): the 01a1 group staging helper +
+    // the per-body tests. Every expected value below is hand-computed
+    // against the raw asm anchors cited in the doc comments.
+    // -------------------------------------------------------------------
+
+    /// Stage a one-node group for the landed 01a1 lookup: grp+0xc = the
+    /// far count head (+4 = count word), grp+0x10 = the far node cursor,
+    /// node+0 = len word, node+4 = ctrl far, node+0xa = id, node+0xe =
+    /// opcode; ctrl+0 = hwnd.
+    fn stage_thing(
+        m: &mut FarMem,
+        grp: Far,
+        head: Far,
+        node: Far,
+        ctrl: Far,
+        id: u16,
+        op: u16,
+        hwnd: u16,
+    ) {
+        m.set_d(grp.disp(0xc), ((head.seg as u32) << 16) | head.off as u32);
+        m.set_d(grp.disp(0x10), ((node.seg as u32) << 16) | node.off as u32);
+        m.set_w(head.disp(4), 1);
+        m.set_w(node, 6); // the 01a1 stride: len + 2
+        m.set_d(node.disp(4), ((ctrl.seg as u32) << 16) | ctrl.off as u32);
+        m.set_w(node.disp(0xa), id);
+        m.set_w(node.disp(0xe), op);
+        m.set_w(ctrl, hwnd);
+    }
+
+    #[test]
+    fn fun_1000_3d10_atoi() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        // real ctype bytes at 0x4a73: ' ' = 0x81 (bit0 = skip class),
+        // digits = 0x12, '-'/'+' = 0x40, 'x' = 0x40 (DGROUP 0x4a93 dump)
+        mem.set_b(dg(0x4a73 + 0x20), 0x81);
+        for c in 0x30..=0x39 {
+            mem.set_b(dg(0x4a73 + c), 0x12);
+        }
+        mem.set_b(dg(0x4a73 + 0x2d), 0x40);
+        mem.set_b(dg(0x4a73 + 0x2b), 0x40);
+        mem.set_b(dg(0x4a73 + 0x78), 0x40);
+        let s = f(0x10, 0x2000);
+        for (i, b) in b"  -42x\0".iter().enumerate() {
+            mem.set_b(f(0x10 + i as u16, 0x2000), *b);
+        }
+        // asm 0x3d27: skips ' ' (& 1), '-' sets bp, digits accumulate,
+        // 'x' stops; dec bp; jl → negate → 0x10000-42 = 0xffd6
+        assert_eq!(FUN_1000_3d10(&mut fx, mem, s), 0xffd6);
+        // '+' skip and unsigned path: "+7" → 7
+        for (i, b) in b"+7\0".iter().enumerate() {
+            mem.set_b(f(0x20 + i as u16, 0x2000), *b);
+        }
+        assert_eq!(FUN_1000_3d10(&mut fx, mem, f(0x20, 0x2000)), 7);
+        // overflow wrap (the 0x3d56 law): 99999999999 wraps in 32 bits,
+        // return ax → 0xe7ff; '-' negates the truncated word → 0x1801
+        for (i, b) in b"-99999999999\0".iter().enumerate() {
+            mem.set_b(f(0x30 + i as u16, 0x2000), *b);
+        }
+        assert_eq!(FUN_1000_3d10(&mut fx, mem, f(0x30, 0x2000)), 0x1801);
+        assert!(fx.events.is_empty()); // no seams on the pure body
+    }
+
+    #[test]
+    fn fun_1108_0a24_backslash_split() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let text = f(0, 0x2000);
+        for (i, b) in b"ab\\cd\0".iter().enumerate() {
+            mem.set_b(f(i as u16, 0x2000), *b);
+        }
+        // "ab\cd", count 5: seg1 "ab" sent on the backslash (di=1),
+        // trailing "cd" flushed at exit (di=2); lparam = 0xfffe:fefe
+        assert_eq!(FUN_1108_0a24(&mut fx, mem, 7, 5, text, 0x401), 2);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(7,0x401,0,0xfffefefe)".to_string(),
+                "msg111(7,0x401,0,0xfffefefe)".to_string(),
+            ]
+        );
+        // the buf carries the trailing segment with the always-NUL
+        let buf = Far { off: 0xfefe, seg: SS_FRAME };
+        assert_eq!(mem.b(buf), b'c');
+        assert_eq!(mem.b(buf.disp(1)), b'd');
+        assert_eq!(mem.b(buf.disp(2)), 0);
+    }
+
+    #[test]
+    fn fun_1108_0aa8_first_segment_swallowed() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let rec16 = f(0x30, 0x9000);
+        let text = f(0, 0x2000);
+        // "x\y\z": first seg swallowed (di counts it), then "y" → 074e,
+        // trailing "z" flushed → 3
+        for (i, b) in b"x\\y\\z\0".iter().enumerate() {
+            mem.set_b(f(i as u16, 0x2000), *b);
+        }
+        assert_eq!(FUN_1108_0aa8(&mut fx, mem, rec16, 5, text), 3);
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("list074e({},0xfffefefc)", fs(rec16)),
+                format!("list074e({},0xfffefefc)", fs(rec16)),
+            ]
+        );
+        // "x\y": the flag is already cleared, so the trailing "y" flushes
+        fx.events.clear();
+        for (i, b) in b"x\\y\0".iter().enumerate() {
+            mem.set_b(f(0x10 + i as u16, 0x2000), *b);
+        }
+        assert_eq!(FUN_1108_0aa8(&mut fx, mem, rec16, 3, f(0x10, 0x2000)), 2);
+        assert_eq!(fx.events.len(), 1);
+        // "x": single segment, no backslash → swallowed, no flush, 0
+        fx.events.clear();
+        mem.set_b(f(0x20, 0x2000), b'x');
+        mem.set_b(f(0x21, 0x2000), 0);
+        assert_eq!(FUN_1108_0aa8(&mut fx, mem, rec16, 1, f(0x20, 0x2000)), 0);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_0b46_rect_write() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let out = f(0x60, 0x8000);
+        FUN_1108_0b46(&mut fx, mem, f(1, 0x2000), out, 0x11, 0x22, 0x33, 0x44);
+        // asm order +2/+6/+0/+4 lands the same four words
+        assert_eq!(mem.w(out), 0x11);
+        assert_eq!(mem.w(out.disp(2)), 0x22);
+        assert_eq!(mem.w(out.disp(4)), 0x33);
+        assert_eq!(mem.w(out.disp(6)), 0x44);
+    }
+
+    #[test]
+    fn fun_1108_0b82_parent_walk() {
+        let mut fx = Fx::default();
+        // equal → true with no walk (asm 0x0b9d before any USER!46)
+        assert!(FUN_1108_0b82(&mut fx, 5, 5));
+        assert!(fx.events.is_empty());
+        // zero ancestor → false, no walk (asm 0x0bb1 first)
+        assert!(!FUN_1108_0b82(&mut fx, 0, 3));
+        assert!(fx.events.is_empty());
+        // one hop: GetParent(5) = 4 == b → true
+        fx.parent_rv = 4;
+        assert!(FUN_1108_0b82(&mut fx, 5, 4));
+        assert_eq!(fx.events, vec!["parent46(5)".to_string()]);
+        // walk to zero → false
+        fx.events.clear();
+        fx.parent_rv = 0;
+        assert!(!FUN_1108_0b82(&mut fx, 5, 4));
+        assert_eq!(fx.events, vec!["parent46(5)".to_string()]);
+    }
+
+    #[test]
+    fn fun_1108_1fa4_record_happy_path() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        // allocs: rec = 0x7000:0x40, sub = 0x7000:0x80
+        let rec = f(0x40, 0x7000);
+        let sub = f(0x80, 0x7000);
+        // res fetch returns the rope carrier; [res+0] = the rope far
+        let res = f(0x10, 0x6000);
+        let rope = f(0x20, 0x6800);
+        fx.res_fetch_rv = res;
+        mem.set_d(res, ((rope.seg as u32) << 16) | rope.off as u32);
+        mem.set_w(rope.disp(2), 0x30); // → rec+0x10 = rec+0xc + 0x30 + 4
+        mem.set_w(rope.disp(4), 0xff); // the 0xff boundary passes (jle)
+        assert_eq!(FUN_1108_1fa4(&mut fx, mem, 0x77, 0x11, 0x22), 0);
+        assert_eq!(
+            fx.events,
+            vec![
+                "alloc060b(0x28)".to_string(),
+                "alloc060b(0x16)".to_string(),
+                "res14d8(0x64544c42,119)".to_string(),
+                "mac1241".to_string(),
+                "free1120_0833(0x7000,0x40)".to_string(),
+            ]
+        );
+        // the record fill law
+        assert_eq!(mem.w(rec.disp(0x20)), 0x77);
+        assert_eq!(mem.w(rec.disp(0x14)), 0x11);
+        assert_eq!(mem.w(rec.disp(0x16)), 0x22);
+        assert_eq!(mem.w(rec.disp(0x22)), 0);
+        assert_eq!(mem.w(rec.disp(0x26)), 0);
+        assert_eq!(mem.w(sub.disp(8)), 0);
+        assert_eq!(mem.w(sub), 0);
+        // rec+0xc's rope far and the rec+0x10/0x12 walk cursor are NOT
+        // observable after the call: 0bbd's loader re-parks the cursor and
+        // the close zero-parks rec+0xc before freeing the handle (the
+        // bbd_tests own the mid-run cursor law)
+        // close: rec+0xc zeroed + the rec handle freed
+        assert_eq!(mem.d(rec.disp(0xc)), 0);
+        // the 0bbd/1f39 band appends its own events after the res fetch;
+        // the close free is the trailing seam call
+        assert_eq!(
+            fx.events.last(),
+            Some(&format!("free1120_0833({:#x},{:#x})", rec.seg, rec.off))
+        );
+    }
+
+    #[test]
+    fn fun_1108_1fa4_rope_too_big_trips_kernel_203() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let res = f(0x10, 0x6000);
+        let rope = f(0x20, 0x6800);
+        fx.res_fetch_rv = res;
+        mem.set_d(res, ((rope.seg as u32) << 16) | rope.off as u32);
+        mem.set_w(rope.disp(4), 0x100); // signed > 0xff → the tripwire
+        assert_eq!(FUN_1108_1fa4(&mut fx, mem, 7, 0, 0), 0);
+        assert_eq!(
+            fx.events,
+            vec![
+                "alloc060b(0x28)".to_string(),
+                "alloc060b(0x16)".to_string(),
+                "res14d8(0x64544c42,7)".to_string(),
+                "dbgbrk203".to_string(),
+                "free1120_0833(0x7000,0x40)".to_string(),
+            ]
+        );
+        // close ran (rec+0xc zeroed) but no 0bbd/1f39 band calls
+        assert_eq!(mem.d(f(0x40, 0x7000).disp(0xc)), 0);
+    }
+
+    #[test]
+    fn fun_1108_1fa4_null_allocs() {
+        let mem = &mut FarMem::default();
+        // the record alloc itself null → straight out, no free
+        let mut fx = Fx::default();
+        fx.alloc060b_null_from = 1;
+        assert_eq!(FUN_1108_1fa4(&mut fx, mem, 7, 0, 0), 0);
+        assert_eq!(fx.events, vec!["alloc060b(0x28)".to_string()]);
+        // rec alloc ok, sub alloc null → the rec handle freed, 0
+        let mut fx = Fx::default();
+        fx.alloc060b_null_from = 2;
+        assert_eq!(FUN_1108_1fa4(&mut fx, mem, 7, 0, 0), 0);
+        assert_eq!(
+            fx.events,
+            vec![
+                "alloc060b(0x28)".to_string(),
+                "alloc060b(0x16)".to_string(),
+                "free1120_0833(0x7000,0x40)".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1108_21ac_2228_check_gate() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xd, 0x55);
+        // op 0xd ∈ {0xc,0xd,0xe}: SendMessage(0x400,0,0) == 1 → 1
+        fx.send_rv = 1;
+        assert_eq!(FUN_1108_21ac(&mut fx, mem, grp, 7), 1);
+        assert_eq!(fx.events, vec!["msg111(85,0x400,0,0x0)".to_string()]);
+        // 2228 adds the 0x401 with the zero-extended byte
+        fx.events.clear();
+        assert_eq!(FUN_1108_2228(&mut fx, mem, grp, 7, 0xa5), 1);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x400,0,0x0)".to_string(),
+                "msg111(85,0x401,165,0x0)".to_string(),
+            ]
+        );
+        // the send miss keeps the flag down and skips the 0x401
+        fx.events.clear();
+        fx.send_rv = 0;
+        assert_eq!(FUN_1108_2228(&mut fx, mem, grp, 7, 1), 0);
+        assert_eq!(fx.events, vec!["msg111(85,0x400,0,0x0)".to_string()]);
+        // opcode outside {0xc,0xd,0xe} → nothing at all
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x13, 0x55);
+        assert_eq!(FUN_1108_21ac(&mut fx, mem, grp, 7), 0);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_22bf_22fd_enable_law() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x99, 0x55);
+        // 22bf: no opcode gate — al of IsWindowEnabled
+        fx.isenabled_rv = 1;
+        assert_eq!(FUN_1108_22bf(&mut fx, mem, grp, 7), 1);
+        assert_eq!(fx.events, vec!["isenabled35(85)".to_string()]);
+        // 22fd: prev = the 35 result, then 34 with the zero-extended byte;
+        // the EnableWindow RETURN is discarded (asm keeps [bp-7])
+        fx.events.clear();
+        fx.isenabled_rv = 0x100; // only al flows
+        assert_eq!(FUN_1108_22fd(&mut fx, mem, grp, 7, 0xab), 0);
+        assert_eq!(
+            fx.events,
+            vec![
+                "isenabled35(85)".to_string(),
+                "enable34(85,171)".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1108_2356_23d0_check_state() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xc, 0x55);
+        fx.send_rv = 1;
+        assert_eq!(FUN_1108_2356(&mut fx, mem, grp, 7), 0x8000);
+        // 23d0: bit 15 of w selects the 0x401 wparam
+        fx.events.clear();
+        assert_eq!(FUN_1108_23d0(&mut fx, mem, grp, 7, 0x8000), 0x8000);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x400,0,0x0)".to_string(),
+                "msg111(85,0x401,1,0x0)".to_string(),
+            ]
+        );
+        fx.events.clear();
+        assert_eq!(FUN_1108_23d0(&mut fx, mem, grp, 7, 0x7fff), 0x8000);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x400,0,0x0)".to_string(),
+                "msg111(85,0x401,0,0x0)".to_string(),
+            ]
+        );
+        // opcode miss → 0, silent
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xe2, 0x55);
+        assert_eq!(FUN_1108_2356(&mut fx, mem, grp, 7), 0);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_246e_text_fetch_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        let buf = f(0x80, 0x5000);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xc, 0x55);
+        // op 0xc → WM_GETTEXT with (max, buf); returns the low word;
+        // lparam = the buf far packed
+        fx.send_rv = 0x2000_0007;
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 0x31), 7);
+        assert_eq!(
+            fx.events,
+            vec![format!("msg111(85,0xd,49,{:#x})", 0x5000_0080u32)]
+        );
+        // op 0x13 walk: 0x409 → di, 0x40b → si, the max bail, 0x40a
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x13, 0x55);
+        fx.events.clear();
+        fx.send_seq = vec![2, 3, 9];
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 9);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x409,0,0x0)".to_string(),
+                "msg111(85,0x40b,2,0x0)".to_string(),
+                format!("msg111(85,0x40a,2,{:#x})", ((buf.seg as u32) << 16) | buf.off as u32),
+            ]
+        );
+        // the max bail: si+1 >= max → 0xffff after only two sends
+        fx.events.clear();
+        fx.send_seq = vec![2, 9];
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 0xffff);
+        assert_eq!(fx.events.len(), 2);
+        // negative di after 0x409 → straight out with 0xffff
+        fx.events.clear();
+        fx.send_seq = vec![0x8002];
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 0xffff);
+        assert_eq!(fx.events.len(), 1);
+        // flags bit 0x20 keeps di at the 0xffff entry → exit, no sends
+        fx.events.clear();
+        fx.send_seq.clear();
+        m_set_flags(mem, node, 0x20);
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 0xffff);
+        assert!(fx.events.is_empty());
+        m_set_flags(mem, node, 0);
+        // op 0x1a: 085c → 07e9(inner, di, buf) → str_len(buf); the inner
+        // handle is the ctrl+4 field value
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        fx.events.clear();
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        fx.list_count_rv = 4;
+        fx.str_len_rv = 9;
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 9);
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("list085c({})", fs(inner)),
+                format!("list07e9({},4,{})", fs(inner), fs(buf)),
+                format!("len15dc({})", fs(buf)),
+            ]
+        );
+        // table miss (op 0x0f) → 0xffff, silent
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x0f, 0x55);
+        assert_eq!(FUN_1108_246e(&mut fx, mem, grp, 7, buf, 10), 0xffff);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_25b0_gettextlen_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xc, 0x55);
+        // op 0xc → WM_GETTEXTLENGTH, returns the low word in DI
+        fx.send_rv = 0xabcd_0021;
+        assert_eq!(FUN_1108_25b0(&mut fx, mem, grp, 7), 0x21);
+        assert_eq!(fx.events, vec!["msg111(85,0xe,0,0x0)".to_string()]);
+        // op 0x11 → the 0x409/0x40b walk, si as the index this time
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x11, 0x55);
+        fx.events.clear();
+        fx.send_seq = vec![2, 7];
+        assert_eq!(FUN_1108_25b0(&mut fx, mem, grp, 7), 7);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x409,0,0x0)".to_string(),
+                "msg111(85,0x40b,2,0x0)".to_string(),
+            ]
+        );
+        // negative si after 0x409 → return the 0xffff entry di
+        fx.events.clear();
+        fx.send_seq = vec![0xfffb];
+        assert_eq!(FUN_1108_25b0(&mut fx, mem, grp, 7), 0xffff);
+        assert_eq!(fx.events.len(), 1);
+        // op 0x1a → 085c, 07e9 into the ss scratch, str_len of it; the
+        // inner handle is the ctrl+4 field value
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        fx.events.clear();
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        fx.list_count_rv = 3;
+        fx.str_len_rv = 5;
+        assert_eq!(FUN_1108_25b0(&mut fx, mem, grp, 7), 5);
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("list085c({})", fs(inner)),
+                format!("list07e9({},3,{})", fs(inner), fs(f(0xfefa, SS_FRAME))),
+                format!("len15dc({})", fs(f(0xfefa, SS_FRAME))),
+            ]
+        );
+        // op 0x1a with flags bits is not gated here (no flags read on this
+        // arm) — but a table miss is silent:
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x10, 0x55);
+        assert_eq!(FUN_1108_25b0(&mut fx, mem, grp, 7), 0xffff);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_26cf_text_set_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xc, 0x55);
+        let text = f(0, 0x2000);
+        // ctype: digits = 0x12 (& 2 set), letters = 0x14
+        for c in 0x30..=0x39 {
+            mem.set_b(dg(0x4a73 + c), 0x12);
+        }
+        mem.set_b(dg(0x4a73 + 0x61), 0x14);
+        // digit lead → the 0000 parse into ctrl+8/+0xa/+0xc + invalidate
+        for (i, b) in b"1,2,3\0".iter().enumerate() {
+            mem.set_b(f(i as u16, 0x2000), *b);
+        }
+        fx.str_len_rv = 5;
+        FUN_1108_26cf(&mut fx, mem, grp, 7, text);
+        let c8 = f(0x48, 0x3200);
+        let ca = f(0x4a, 0x3200);
+        let cc = f(0x4c, 0x3200);
+        assert_eq!(
+            fx.events,
+            vec![
+                "len15dc(2000:0)".to_string(),
+                format!("scan337d({},{},{},{},{})", fs(f(0xfef6, SS_FRAME)), fs(dg(0x3324)), fs(f(0x8, 0)), fs(f(0xa, 0)), fs(f(0xc, 0))),
+                "inval125(85,0:0,0)".to_string(),
+            ]
+        );
+        // '#' lead → parse text+1
+        fx.events.clear();
+        for (i, b) in b"#4,5\0".iter().enumerate() {
+            mem.set_b(f(0x10 + i as u16, 0x2000), *b);
+        }
+        FUN_1108_26cf(&mut fx, mem, grp, 7, f(0x10, 0x2000));
+        assert_eq!(
+            fx.events,
+            vec![
+                "len15dc(2000:11)".to_string(), // the '#' consumed → src+1
+                format!("scan337d({},{},{},{},{})", fs(f(0xfef6, SS_FRAME)), fs(dg(0x3324)), fs(f(0x8, 0)), fs(f(0xa, 0)), fs(f(0xc, 0))),
+                "inval125(85,0:0,0)".to_string(),
+            ]
+        );
+        // plain text → SetWindowText only
+        fx.events.clear();
+        mem.set_b(f(0x20, 0x2000), b'a');
+        mem.set_b(f(0x21, 0x2000), 0);
+        FUN_1108_26cf(&mut fx, mem, grp, 7, f(0x20, 0x2000));
+        assert_eq!(
+            fx.events,
+            vec![format!("settext37(85,{})", fs(f(0x20, 0x2000)))]
+        );
+        // op 0xd → SetWindowText(hwnd, text)
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xd, 0x55);
+        FUN_1108_26cf(&mut fx, mem, grp, 7, text);
+        assert_eq!(fx.events, vec![format!("settext37(85,{})", fs(text))]);
+        // op 0x12 → 0x405 + the 0a24 backslash band (msg 0x401)
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        for (i, b) in b"x\\y\0".iter().enumerate() {
+            mem.set_b(f(0x30 + i as u16, 0x2000), *b);
+        }
+        fx.str_len_rv = 3;
+        FUN_1108_26cf(&mut fx, mem, grp, 7, f(0x30, 0x2000));
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x405,0,0x0)".to_string(),
+                format!("len15dc({})", fs(f(0x30, 0x2000))),
+                "msg111(85,0x401,0,0xfffefefe)".to_string(),
+                "msg111(85,0x401,0,0xfffefefe)".to_string(),
+            ]
+        );
+        // op 0x16 → len gate, alloc n+0x65, CRLF copy, settext, free
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x16, 0x55);
+        for (i, b) in b"a\rb\0".iter().enumerate() {
+            mem.set_b(f(0x40 + i as u16, 0x2000), *b);
+        }
+        fx.str_len_rv = 3;
+        FUN_1108_26cf(&mut fx, mem, grp, 7, f(0x40, 0x2000));
+        let buf = f(0x40, 0x7000); // the fixture's first alloc slot
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("len15dc({})", fs(f(0x40, 0x2000))),
+                format!("len15dc({})", fs(f(0x40, 0x2000))),
+                "alloc060b(0x68)".to_string(),
+                format!("settext37(85,{})", fs(buf)),
+                format!("free1120_0833({:#x},{:#x})", buf.seg, buf.off),
+            ]
+        );
+        // the copy turned 0x0d into 0x0d 0x0a and NUL-terminated
+        assert_eq!(mem.b(buf), b'a');
+        assert_eq!(mem.b(buf.disp(1)), 0x0d);
+        assert_eq!(mem.b(buf.disp(2)), 0x0a);
+        assert_eq!(mem.b(buf.disp(3)), b'b');
+        assert_eq!(mem.b(buf.disp(4)), 0);
+        // table miss (op 0x13) → silent
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x13, 0x55);
+        FUN_1108_26cf(&mut fx, mem, grp, 7, text);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_26cf_op11_holder_parse() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x11, 0x55);
+        // rec+8 = the holder far; parse lands at holder+8/+0xa/+0xc
+        let holder = f(0x60, 0x3300);
+        mem.set_d(grp.disp(8), ((holder.seg as u32) << 16) | holder.off as u32);
+        m_set_flag3306(mem, 0x77);
+        let text = f(0, 0x2000);
+        mem.set_b(text, b'5');
+        mem.set_b(text.disp(1), 0);
+        for c in 0x30..=0x39 {
+            mem.set_b(dg(0x4a73 + c), 0x12);
+        }
+        fx.str_len_rv = 1;
+        FUN_1108_26cf(&mut fx, mem, grp, 7, text);
+        let h8 = f(0x68, 0x3300);
+        let ha = f(0x6a, 0x3300);
+        let hc = f(0x6c, 0x3300);
+        assert_eq!(
+            fx.events,
+            vec![
+                "len15dc(2000:0)".to_string(),
+                format!("scan337d({},{},{},{},{})", fs(f(0xfef6, SS_FRAME)), fs(dg(0x3324)), fs(f(0x68, 0x3300)), fs(f(0x6a, 0x3300)), fs(f(0x6c, 0x3300))),
+                "inval125(119,0:0,0)".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1108_2938_297b_format_pair() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xc, 0x55);
+        for c in 0x30..=0x39 {
+            mem.set_b(dg(0x4a73 + c), 0x12);
+        }
+        // the 246e send does not fill the buf (the fixture is inert), so
+        // plant the buf the way the real WM_GETTEXT would
+        let buf = f(0xfeca, SS_FRAME);
+        mem.set_b(buf, b'4');
+        mem.set_b(buf.disp(1), b'2');
+        mem.set_b(buf.disp(2), 0);
+        assert_eq!(FUN_1108_2938(&mut fx, mem, grp, 7), 42);
+        assert_eq!(
+            fx.events,
+            vec![format!("msg111(85,0xd,49,{:#x})", 0xfffe_fecau64)]
+        );
+        // 297b: wsprintf(buf2, ds:0x3418 "%d", value) then 26cf(op 0xd)
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0xd, 0x55);
+        let buf2 = f(0xfecc, SS_FRAME);
+        FUN_1108_297b(&mut fx, mem, grp, 7, 0x2a);
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("wspr420({},{},42)", fs(buf2), fs(dg(0x3418))),
+                format!("settext37(85,{})", fs(buf2)),
+            ]
+        );
+    }
+
+    #[test]
+    fn fun_1108_29bd_29d5_2e34_trivia() {
+        let mut fx = Fx::default();
+        assert_eq!(FUN_1108_29bd(&mut fx), 0xffff);
+        assert_eq!(FUN_1108_29d5(&mut fx), 0);
+        FUN_1108_2e34(&mut fx);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_29ea_select_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        // flags bit 0x20 clear → 0x406 with wparam 1, lparam sel-1
+        m_set_flags(mem, node, 0);
+        fx.send_rv = 5;
+        assert_eq!(FUN_1108_29ea(&mut fx, mem, grp, 7, 10), 10);
+        assert_eq!(fx.events, vec!["msg111(85,0x406,1,0x9)".to_string()]);
+        // the −1 guard keeps di at 0xffff
+        fx.events.clear();
+        fx.send_rv = 0xffff_ffff;
+        assert_eq!(FUN_1108_29ea(&mut fx, mem, grp, 7, 10), 0xffff);
+        // bit set → 0x407 with wparam v (word), lparam 0
+        fx.events.clear();
+        m_set_flags(mem, node, 0x20);
+        fx.send_rv = 3;
+        assert_eq!(FUN_1108_29ea(&mut fx, mem, grp, 7, 10), 10);
+        assert_eq!(fx.events, vec!["msg111(85,0x407,9,0x0)".to_string()]);
+        // op 0x17: sel >= 0 → lparam (sel<<16)|sel; negative → 0xffff0000
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x17, 0x55);
+        FUN_1108_29ea(&mut fx, mem, grp, 7, 3);
+        assert_eq!(fx.events, vec!["msg111(85,0x401,0,0x30003)".to_string()]);
+        fx.events.clear();
+        assert_eq!(FUN_1108_29ea(&mut fx, mem, grp, 7, 0xfffc), 0xffff);
+        assert_eq!(fx.events, vec!["msg111(85,0x401,0,0xffff0000)".to_string()]);
+        // op 0x1a: the ctrl+4 gate — a nonzero inner handle sends
+        // 082f(inner, si)
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        FUN_1108_29ea(&mut fx, mem, grp, 7, 5);
+        assert_eq!(fx.events, vec![format!("ctlchk082f({},5)", fs(inner))]);
+        // zero gate → silent
+        fx.events.clear();
+        mem.set_w(ctrl.disp(4), 0);
+        mem.set_w(ctrl.disp(6), 0);
+        FUN_1108_29ea(&mut fx, mem, grp, 7, 5);
+        assert!(fx.events.is_empty());
+        // table default → 0xffff
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x99, 0x55);
+        assert_eq!(FUN_1108_29ea(&mut fx, mem, grp, 7, 5), 0xffff);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_2b20_count_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        m_set_flags(mem, node, 0);
+        // clear bit: si = (ax == 0xffff) ? 0xffff : ax+1
+        fx.send_rv = 3;
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 4);
+        assert_eq!(fx.events, vec!["msg111(85,0x409,0,0x0)".to_string()]);
+        fx.events.clear();
+        fx.send_rv = 0xffff;
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 0xffff);
+        // set bit: 0x408 with wparam sel and the 32-bit −1 guard
+        fx.events.clear();
+        m_set_flags(mem, node, 0x20);
+        fx.send_rv = 0xffff_ffff;
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 0xffff);
+        assert_eq!(fx.events, vec!["msg111(85,0x408,9,0x0)".to_string()]);
+        fx.events.clear();
+        fx.send_rv = 7;
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 10);
+        // op 0x1a: the early return carries the 085c ax verbatim; the rec
+        // arg is the ctrl+4 field value
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        fx.list_count_rv = 0x1234;
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 0x1234);
+        assert_eq!(fx.events, vec![format!("list085c({})", fs(inner))]);
+        // default → 0xffff
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x98, 0x55);
+        assert_eq!(FUN_1108_2b20(&mut fx, mem, grp, 7, 9), 0xffff);
+    }
+
+    #[test]
+    fn fun_1108_2bee_411_only() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        fx.send_rv = 0x1_0009;
+        assert_eq!(FUN_1108_2bee(&mut fx, mem, grp, 7), 9);
+        assert_eq!(fx.events, vec!["msg111(85,0x411,0,0x0)".to_string()]);
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x13, 0x55);
+        assert_eq!(FUN_1108_2bee(&mut fx, mem, grp, 7), 0xffff);
+        assert!(fx.events.is_empty());
+    }
+
+    #[test]
+    fn fun_1108_2c4f_selection_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        let data = f(0x70, 0x5200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        // 0x40b(v) → 4; 4+1 < 10 → 0x40a(v, data) → 8
+        fx.send_seq = vec![4, 8];
+        assert_eq!(FUN_1108_2c4f(&mut fx, mem, grp, 7, 5, data, 10), 8);
+        assert_eq!(
+            fx.events,
+            vec![
+                "msg111(85,0x40b,4,0x0)".to_string(),
+                format!("msg111(85,0x40a,4,{:#x})", ((data.seg as u32) << 16) | data.off as u32),
+            ]
+        );
+        // the bail: si+1 >= max → 0xffff after only the 0x40b
+        fx.events.clear();
+        fx.send_seq = vec![9];
+        assert_eq!(FUN_1108_2c4f(&mut fx, mem, grp, 7, 5, data, 10), 0xffff);
+        assert_eq!(fx.events.len(), 1);
+        // op 0x1a: 07e9(inner, di, data) then si = str_len(data)
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        fx.str_len_rv = 7;
+        assert_eq!(FUN_1108_2c4f(&mut fx, mem, grp, 7, 5, data, 10), 7);
+        assert_eq!(
+            fx.events,
+            vec![
+                format!("list07e9({},5,{})", fs(inner), fs(data)),
+                format!("len15dc({})", fs(data)),
+            ]
+        );
+        // default → 0xffff
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x97, 0x55);
+        assert_eq!(FUN_1108_2c4f(&mut fx, mem, grp, 7, 5, data, 10), 0xffff);
+    }
+
+    #[test]
+    fn fun_1108_2d19_msg_select_arms() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        let data = f(0x70, 0x5200);
+        let dpack = ((data.seg as u32) << 16) | data.off as u32;
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        // plain: flags&0x10 clear and sel != 0x63 → 0x402
+        m_set_flags(mem, node, 0);
+        fx.send_rv = 2;
+        assert_eq!(FUN_1108_2d19(&mut fx, mem, grp, 7, 5, data), 2);
+        assert_eq!(fx.events, vec!["msg111(85,0x402,4,0x52000070)".to_string()]);
+        // sel == 0x63 → 0x401; the send low word is the return either way
+        // (asm 0x2d94-0x2d9d: mov si, ax — send_rv stays 2)
+        fx.events.clear();
+        assert_eq!(FUN_1108_2d19(&mut fx, mem, grp, 7, 0x63, data), 2);
+        assert_eq!(fx.events, vec![format!("msg111(85,0x401,98,{dpack:#x})")]);
+        // flags bit 0x10 → 0x401 for any sel
+        fx.events.clear();
+        m_set_flags(mem, node, 0x10);
+        fx.send_rv = 1;
+        assert_eq!(FUN_1108_2d19(&mut fx, mem, grp, 7, 5, data), 1);
+        assert_eq!(fx.events, vec![format!("msg111(85,0x401,4,{dpack:#x})")]);
+        // op 0x1a: 074e with the inner handle + the data far packed
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x1a, 0x55);
+        let inner = f(0x50, 0x3200);
+        mem.set_w(ctrl.disp(4), inner.off);
+        mem.set_w(ctrl.disp(6), inner.seg);
+        FUN_1108_2d19(&mut fx, mem, grp, 7, 5, data);
+        assert_eq!(fx.events, vec![format!("list074e({},{dpack:#x})", fs(inner))]);
+        // default → 0xffff
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x96, 0x55);
+        assert_eq!(FUN_1108_2d19(&mut fx, mem, grp, 7, 5, data), 0xffff);
+    }
+
+    #[test]
+    fn fun_1108_2dcd_delete_arm() {
+        let mut fx = Fx::default();
+        let mem = &mut FarMem::default();
+        let grp = f(0, 0x3000);
+        let head = f(0x10, 0x3000);
+        let node = f(0x20, 0x3100);
+        let ctrl = f(0x40, 0x3200);
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x12, 0x55);
+        FUN_1108_2dcd(&mut fx, mem, grp, 7, 9);
+        assert_eq!(fx.events, vec!["msg111(85,0x403,8,0x0)".to_string()]);
+        // op 0x13 → nothing
+        fx.events.clear();
+        stage_thing(mem, grp, head, node, ctrl, 7, 0x13, 0x55);
+        FUN_1108_2dcd(&mut fx, mem, grp, 7, 9);
+        assert!(fx.events.is_empty());
+    }
+
+    // scripting shims for the staging helpers
+    fn m_set_flags(m: &mut FarMem, node: Far, flags: u32) {
+        m.set_d(node.disp(0x14), flags);
+    }
+    fn m_set_flag3306(m: &mut FarMem, v: u16) {
+        m.set_w(dg(0x3306), v);
     }
 }
 
@@ -2487,7 +5274,7 @@ mod unlock_tails_tests {
             _f: u16,
         ) {
         }
-        fn res_fetch_1018_14d8(&mut self, _res: u32, _tag: Far) -> Far {
+        fn res_fetch_1018_14d8(&mut self, _res: u32, _tag: u16) -> Far {
             Far::NULL
         }
         fn rope_len_1120_0e33(&mut self, _rope: Far) -> u32 {
@@ -3092,4 +5879,1610 @@ mod unlock_tails_tests {
 
 // TAILS_UNLOCK_APPEND_MARKER// TAILS_UNLOCK_APPEND_MARKER
 
+// ---------------------------------------------------------------------------
+// seg-1108 window band: FUN_1108_0bbd (asm `0x0bbd-0x1f38`, 0x137c bytes;
+// NOT in the decomp render) — the sDlogCreate window builder + thing-list
+// loader. Raw-asm port; every external is reloc-resolved via
+// tools/ne_relocs.py seg_relocs_borland (operand_off = call start + 1).
+// Jump table: `jmp word ptr cs:[bx+0x1f09]`, bx = 2*(op−3), op =
+// [node+0x0e]; the 24 word entries at 0x1f09 (raw bytes decode to
+// 0x1307, 0x1d26×9, 0x130a, 0x153d, 0x167b, 0x17b9, 0x17bc, 0x17bf,
+// 0x1810, 0x194d, 0x1a79, 0x1a7c, 0x1a7f, 0x1bb1, 0x1d22, 0x1d24,
+// 0x1122 — no-ops are direct/stub jumps to the loop tail 0x1d26).
+// DGROUP strings (raw bytes): 0x330a "blt db window class", 0x334a
+// "Arial", 0x3350 "STATIC", 0x3357 "", 0x3358 "Unable to allocate memory
+// (sDlogCreate)", 0x3380 "POPUP", 0x3386/0x338d/0x33a2/0x33b2/0x33bf
+// "BUTTON", 0x33a9 "CHECKBOX", 0x33b9 "RADIO", 0x33c6/0x33ce "LISTBOX",
+// 0x33d6/0x33df "COMBOBOX", 0x33e8 "TEXT", 0x33ed "STATIC",
+// 0x33f4/0x33f9 "EDIT", 0x33fe "Dialog timer not set", 0x3413 "DLOG";
+// the op-0x0c type-bit table = the DGROUP byte at 0x4a73+type (bit 1).
+// The WNDCLASS lpfnWndProc 0xffff:0xffff literal and the op-0x1a far
+// literal are load-time relocs: 1108:020c and 10c0:0000 (operands
+// 0x0bfa/0x0c00 and 0x1241/0x1244).
+// SS_FRAME slots (0x10000 − bp-disp, the house law): [bp-0xa8] WNDCLASS
+// → 0xff58, [bp-0x8e] 0x32-byte template → 0xff72, [bp-0x7c] LOGFONT →
+// 0xff84, [bp-0x5c] MSG → 0xffa4, [bp-0x3a] op-0x1a rect → 0xffc6,
+// [bp-0x26] origin dword → 0xffda, [bp-0x2e] work rect → 0xffd2,
+// [bp-0x22] measure block → 0xffde, [bp-0xf2] staged buffer → 0xff0e.
+// DEAD BLOCK (verified unreachable — 0x1de5/0x1e48/0x1e70 all jmp 0x1ebb
+// and nothing enters 0x1e72): 0x1e72-0x1eba, 0x49 bytes — a second
+// USER!13 atom fetch, `lcall 10e0:0bd2`, rec+0x24=4, rec+0x22=0x63 and
+// the cite 1080:05af spec-set (pushes [rec+0x24],[rec+0x22],rec far;
+// add sp,8). Omitted from the port; cited here so the census stays
+// complete. THE REMAIN block above (line ~1168) predates this slice.
+// ---------------------------------------------------------------------------
+
+/// ss:[bp-0xa8] — the WNDCLASS template.
+const BBD_WNDCLASS: Far = Far { off: 0xff58, seg: SS_FRAME };
+/// ss:[bp-0x8e] — the 0x32-byte dialog template (memset + inits).
+const BBD_TPL: Far = Far { off: 0xff72, seg: SS_FRAME };
+/// ss:[bp-0x7c] — the LOGFONT ("Arial").
+const BBD_LOGFONT: Far = Far { off: 0xff84, seg: SS_FRAME };
+/// ss:[bp-0x5c] — the pump MSG buffer.
+const BBD_MSG: Far = Far { off: 0xffa4, seg: SS_FRAME };
+/// ss:[bp-0x3a] — the op-0x1a rect block (y, x, y+h, x+w).
+const BBD_RECT: Far = Far { off: 0xffc6, seg: SS_FRAME };
+/// ss:[bp-0x26] — the origin dword copied from [0x3320].
+const BBD_ORIGIN: Far = Far { off: 0xffda, seg: SS_FRAME };
+/// ss:[bp-0x2e] — the 4-word work rect (USER!32 out).
+const BBD_WORKRECT: Far = Far { off: 0xffd2, seg: SS_FRAME };
+/// ss:[bp-0x22] — the 4-word measure block (0xb46 out).
+const BBD_MEASURE: Far = Far { off: 0xffde, seg: SS_FRAME };
+/// ss:[bp-0xf2] — the 0x5c-byte staged buffer (0x1600/0x14f8).
+const BBD_BUF: Far = Far { off: 0xff0e, seg: SS_FRAME };
+
+/// The common ctl-create tail (asm 0x1478-0x153a and the per-case
+/// copies 0x159b+/0x16d9+/0x1881+/0x19ad+/0x1af3+/0x1c65+): staged text
+/// = [`FUN_1108_009e`](FUN_1108_009e)(count=[node+0x26], src=node+0x28)
+/// unless `text` is pre-supplied (op-0x12/0x13 push a NULL dword text);
+/// USER!41 CreateWindow(class, text, style, x=[rec16+0xe]−m0,
+/// y=[rec16+0x10]−m1, w=[rec16+0x12]+m2, h=[rec16+0x14]+m3,
+/// parent=[holder], id=[node+0xa], hinst=[0x341c], 0) with m0..m3 = the
+/// ss:[bp-0x22] measure words; store ax at [rec16]; WM_SETFONT
+/// (0x30, [0x331e], 0) on success; caller does any extra SendMessage
+/// and the ShowWindow(5).
+#[allow(clippy::too_many_arguments)]
+fn bbd_ctl_create(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    class: Far,
+    text: Option<Far>,
+    node: Far,
+    rec16: Far,
+    style: u32,
+    holder: Far,
+) -> u16 {
+    let text = match text {
+        Some(t) => t,
+        None => FUN_1108_009e(h, m, m.w(node.disp(0x26)), node.disp(0x28)),
+    };
+    let ctl = h.create_window_user_41(
+        class,
+        text,
+        style,
+        m.w(rec16.disp(0xe)).wrapping_sub(m.w(BBD_MEASURE)),
+        m.w(rec16.disp(0x10)).wrapping_sub(m.w(BBD_MEASURE.disp(2))),
+        m.w(rec16.disp(0x12)).wrapping_add(m.w(BBD_MEASURE.disp(4))),
+        m.w(rec16.disp(0x14)).wrapping_add(m.w(BBD_MEASURE.disp(6))),
+        m.w(holder),
+        m.w(node.disp(0xa)),
+        m.w(dg(0x341c)),
+        0,
+    );
+    m.set_w(rec16, ctl);
+    if ctl != 0 {
+        // asm 0x150e/0x162d/0x177e/0x190f/0x1a2f/0x1b8c/0x1d01
+        h.send_message_user_111(ctl, 0x30, m.w(dg(0x331e)), 0);
+    }
+    ctl
+}
+
+/// `FUN_1108_0bbd(rec) -> al` (asm `0x0bbd-0x1f38`): the sDlogCreate
+/// window builder + thing-list loader. Registers "blt db window class"
+/// once ([0x3308]), builds the Arial font ([0x331e]), derives the
+/// dialog rect into the holder block (*(rec+8) — +0 client hwnd, +2
+/// frame hwnd, +0xe.. the rect words, +0x1c/+0x1e frame metrics),
+/// creates the STATIC frame (parent = the cached 10a0:1241 "Mac
+/// Window"), then the client via the 34-byte CreateWindowEx USER!452
+/// (exstyle 1, class "blt db window class", title = staged [grp+0x16 @
+/// grp+0x18]), stores rec via USER!136 SetWindowLong(client, 0, rec),
+/// then walks the thing list at [rec+0x10] (count = [[rec+0xc]]+4,
+/// stride = [node]+2) allocating a 0x16-byte ctl rec per node
+/// (10a8:060b; FatalAppExit KERNEL!137 on null, asm falls through) and
+/// dispatching [node+0x0e] through the 0x1f09 jump table. Returns al.
+pub fn FUN_1108_0bbd(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far) -> u8 {
+    h.stack_check_1000_41cb(0xf0); // asm 0x0bc7-0x0bca (mov ax,0xf0)
+    // asm 0x0bd1-0x0bdd: si = 0 (the group anchor); [bp-0x12] = 0 (the
+    // client hwnd); [bp-0x14] = 0 (the default-focus hwnd); [bp-0x19] =
+    // 0 (the result flag); [bp-0x1a] = bool (dead — written 0x0cd6,
+    // never read)
+    let mut si: u16 = 0;
+    let mut client: u16 = 0;
+    let mut focus: u16 = 0;
+    let mut flag: u8 = 0;
+    // asm 0x0be1-0x0be5: origin = dword [0x3320] → ss:[bp-0x26]
+    m.set_d(BBD_ORIGIN, m.d(dg(0x3320)));
+
+    // ---- the class frame (asm 0x0be9-0x0c5d) ----
+    if m.w(dg(0x3308)) == 0 {
+        // WNDCLASS at ss:[bp-0xa8]; the lpfnWndProc words carry the
+        // 0xffff:0xffff literals — load-patched to 1108:020c (reloc
+        // operands 0x0bfa/0x0c00).
+        let wc = BBD_WNDCLASS;
+        m.set_w(wc, 8); // 0x0bf0: style = CS_DBLCLKS
+        m.set_w(wc.disp(2), 0x020c); // 0x0bfc (patched offset)
+        m.set_w(wc.disp(4), 0x1108); // 0x0bf6 (patched segment)
+        m.set_w(wc.disp(6), 0); // 0x0c02: cbClsExtra
+        m.set_w(wc.disp(8), 4); // 0x0bf0-band: cbWndExtra = 4
+        m.set_w(wc.disp(0xa), m.w(dg(0x341c))); // 0x0c0e: hInstance
+        m.set_w(wc.disp(0xc), 0); // 0x0c15: hIcon
+        // 0x0c1b-0x0c28: LoadCursor(0, 0x7f00) — dword id push
+        let cursor = h.load_cursor_user_173(0, 0x7f00);
+        m.set_w(wc.disp(0xe), cursor);
+        m.set_w(wc.disp(0x10), 6); // 0x0c2c: hbrBackground = 6
+        m.set_d(wc.disp(0x12), 0); // 0x0c32: lpszMenuName 0:0
+        m.set_w(wc.disp(0x16), 0x330a); // 0x0c3f: class name offset
+        m.set_w(wc.disp(0x18), DGROUP_SEG); // 0x0c3b: class name seg
+        // 0x0c45-0x0c50: RegisterClass → [0x3308]
+        let atom = h.register_class_user_57(wc);
+        m.set_w(dg(0x3308), atom);
+        // 0x0c53: the Mac-Window fetch — ax dead here (kept for order)
+        let _ = h.mac_window_10a0_1241();
+    }
+    if m.w(dg(0x3308)) == 0 {
+        return flag; // asm 0x0c58-0x0c5d je 0x1efd (al = [bp-0x19] = 0)
+    }
+
+    // ---- the 0x32-byte template + the Arial font (asm 0x0c61-0x0cd6) ----
+    h.memset_1000_1410(BBD_TPL, 0, 0x32); // 0x0c61-0x0c72
+    m.set_w(BBD_TPL, 0xfff4); // 0x0c73
+    m.set_w(BBD_TPL.disp(2), 0); // 0x0c79
+    m.set_w(BBD_TPL.disp(8), 0x2bc); // 0x0c7f
+    m.set_b(BBD_TPL.disp(0xe), 4); // 0x0c85 byte [bp-0x80]
+    m.set_b(BBD_TPL.disp(0x10), 2); // 0x0c89 byte [bp-0x7e]
+    m.set_b(BBD_TPL.disp(0x11), 0x22); // 0x0c8d byte [bp-0x7d]
+    // 0x0c91-0x0c9d: str_copy_1000_156c(dst=ss:[bp-0x7c], src="Arial")
+    h.str_copy_1000_156c(BBD_LOGFONT, dg(0x334a));
+    // 0x0ca2-0x0cad: CreateFontIndirect → [0x331e]
+    m.set_w(dg(0x331e), h.create_font_indirect_gdi_57(BBD_LOGFONT));
+    // 0x0cb0-0x0cd6: Mac window; USER!28(ax, &origin); Mac window;
+    // USER!157(ax) → the dead [bp-0x1a] bool
+    let a1 = h.mac_window_10a0_1241();
+    let _ = h.user_ord_28(a1, BBD_ORIGIN);
+    let a2 = h.mac_window_10a0_1241();
+    let _flag157 = h.user_ord_157(a2);
+
+    // ---- the holder rect block (asm 0x0cd9-0x0f2a) ----
+    let holder = Far {
+        off: m.w(rec.disp(8)),
+        seg: m.w(rec.disp(0xa)),
+    };
+    let grp = Far {
+        off: m.w(rec.disp(0xc)),
+        seg: m.w(rec.disp(0xe)),
+    };
+    // 0x0cd9-0x0d43: holder+0xe/+0x10 = grp+0xa/+8; +0x12/+0x14 = the
+    // grp extents
+    m.set_w(holder.disp(0xe), m.w(grp.disp(0xa)));
+    m.set_w(holder.disp(0x10), m.w(grp.disp(8)));
+    m.set_w(
+        holder.disp(0x12),
+        m.w(grp.disp(0xe)).wrapping_sub(m.w(grp.disp(0xa))),
+    );
+    m.set_w(
+        holder.disp(0x14),
+        m.w(grp.disp(0xc)).wrapping_sub(m.w(grp.disp(8))),
+    );
+    // 0x0d47-0x0d8f: x ([bp-0xa])
+    let x: u16 = if m.w(holder.disp(0x14)) == 0xffff {
+        if m.w(holder.disp(0xe)) == 0xffff {
+            FUN_1108_00e0(h, m.w(holder.disp(0x12))) // 0x0d6b call 0xe0
+        } else {
+            m.w(holder.disp(0xe))
+        }
+    } else {
+        m.w(holder.disp(0x14)).wrapping_add(m.w(BBD_ORIGIN)) // + origin lo
+    };
+    // 0x0d90-0x0dd8: y ([bp-0xc]) — 0x0daf pushes holder+0x14 BEFORE the
+    // metric rewrite below (the pre-metric value)
+    let y: u16 = if m.w(holder.disp(0x16)) == 0xffff {
+        if m.w(holder.disp(0x10)) == 0xffff {
+            FUN_1108_0104(h, m.w(holder.disp(0x14))) // 0x0db4 call 0x104
+        } else {
+            m.w(holder.disp(0x10))
+        }
+    } else {
+        m.w(holder.disp(0x16)).wrapping_add(m.w(BBD_ORIGIN.disp(2)))
+    };
+    // 0x0dd9-0x0df6: the frame style dword [bp-8]
+    let mut style: u32 = 0x8200_0080;
+    if m.w(grp.disp(0x16)) != 0 {
+        style |= 0xc0_0000; // 0x0def
+    }
+    // 0x0df7-0x0e78: frame metrics (USER!179 idx 7/8) + the rewrites
+    let fw = h.get_system_metrics_179(7).wrapping_add(4);
+    m.set_w(holder.disp(0x1c), fw);
+    let fh = h.get_system_metrics_179(8).wrapping_add(4);
+    m.set_w(holder.disp(0x1e), fh);
+    m.set_w(holder.disp(0x14), x.wrapping_sub(fw).wrapping_sub(1));
+    m.set_w(holder.disp(0x16), y.wrapping_sub(fh).wrapping_sub(1));
+    m.set_w(
+        holder.disp(0x18),
+        m.w(holder.disp(0x12))
+            .wrapping_add(fw.wrapping_mul(2))
+            .wrapping_add(1),
+    );
+    m.set_w(
+        holder.disp(0x1a),
+        m.w(holder.disp(0x14))
+            .wrapping_add(fh.wrapping_mul(2))
+            .wrapping_add(1),
+    );
+    // 0x0e79-0x0e8d: the 0xc00000 taskbar add
+    if style & 0xc0_0000 != 0 {
+        let tb = h.get_system_metrics_179(4);
+        m.set_w(holder.disp(0x1a), m.w(holder.disp(0x1a)).wrapping_add(tb));
+    }
+    // 0x0e91-0x0ea0: work area = USER!32(GetDesktopWindow(), ss:[bp-0x2e])
+    let dt = h.get_desktop_window_user_286();
+    let _ = h.get_dc_user_32(dt, BBD_WORKRECT);
+    // 0x0ea1-0x0f2a: clamp to the work rect (signed word compares)
+    let mut r = m.w(holder.disp(0x14)).wrapping_add(m.w(holder.disp(0x18)));
+    let mut btm = m.w(holder.disp(0x16)).wrapping_add(m.w(holder.disp(0x1a)));
+    if (btm as i16) > (m.w(BBD_WORKRECT.disp(6)) as i16) {
+        let d = btm.wrapping_sub(m.w(BBD_WORKRECT.disp(6)));
+        m.set_w(holder.disp(0x16), m.w(holder.disp(0x16)).wrapping_sub(d));
+    }
+    if (r as i16) > (m.w(BBD_WORKRECT.disp(4)) as i16) {
+        let d = r.wrapping_sub(m.w(BBD_WORKRECT.disp(4)));
+        m.set_w(holder.disp(0x14), m.w(holder.disp(0x14)).wrapping_sub(d));
+    }
+    r = m.w(holder.disp(0x14));
+    btm = m.w(holder.disp(0x16));
+    if (btm as i16) < (m.w(BBD_WORKRECT.disp(2)) as i16) {
+        let d = m.w(BBD_WORKRECT.disp(2)).wrapping_sub(btm);
+        m.set_w(holder.disp(0x16), m.w(holder.disp(0x16)).wrapping_add(d));
+    }
+    if (r as i16) < (m.w(BBD_WORKRECT) as i16) {
+        let d = m.w(BBD_WORKRECT).wrapping_sub(r);
+        m.set_w(holder.disp(0x14), m.w(holder.disp(0x14)).wrapping_add(d));
+    }
+
+    // ---- the STATIC frame (asm 0x0f2b-0x0f95) ----
+    // 0x0f55: the Mac-Window call sits between the rect words and the
+    // parent push — its bare retf leaves the pushed words for the next
+    // PASCAL call, so its ax IS the CreateWindow parent.
+    let tool = h.mac_window_10a0_1241();
+    let frame = h.create_window_user_41(
+        dg(0x3350),   // 0x0f2b: "STATIC"
+        dg(0x3357),   // 0x0f2f: ""
+        0x8000_0000,  // 0x0f33
+        m.w(holder.disp(0x14)),
+        m.w(holder.disp(0x16)),
+        m.w(holder.disp(0x18)),
+        m.w(holder.disp(0x1a)),
+        tool, // 0x0f5a: parent = the cached hwnd
+        0,    // 0x0f5b
+        m.w(dg(0x341c)),
+        0,
+    );
+    m.set_w(holder.disp(2), frame); // 0x0f6b-0x0f70: holder+2
+    h.show_window_42(frame, 5); // 0x0f7b-0x0f86
+    h.update_window_user_124(frame); // 0x0f8d-0x0f91 USER!124
+
+    // ---- the client (asm 0x0f96-0x104d) ----
+    let title = FUN_1108_009e(h, m, m.w(grp.disp(0x16)), grp.disp(0x18));
+    let tool2 = h.mac_window_10a0_1241(); // 0x0fe0 (ax → the EX parent)
+    client = h.create_window_ex_user_452(
+        1, // 0x0f96: o32 `push 1` — exstyle dword
+        dg(0x330a), // 0x0f99: "blt db window class"
+        title, // 0x0fbe: the staged title (0x9e of grp+0x16 @ grp+0x18)
+        style, // 0x0fc0: dword [bp-8]
+        m.w(holder.disp(0x14)),
+        m.w(holder.disp(0x16)),
+        m.w(holder.disp(0x18)),
+        m.w(holder.disp(0x1a)),
+        tool2, // 0x0fe0-fetch, ax → parent
+        0,
+        m.w(dg(0x341c)),
+        0,
+    );
+    m.set_w(holder, client); // 0x0ff4-0x0ffb: holder+0
+    if client == 0 {
+        return flag; // 0x1008-0x104d: the early `mov al,0` retf
+    }
+    m.set_w(dg(0x3306), client); // 0x100e-0x1011
+    h.send_message_user_111(client, 0x30, m.w(dg(0x331e)), 0); // WM_SETFONT
+    h.set_window_long_user_136(client, 0, rec); // 0x102c-0x103c USER!136
+
+    // ---- the thing-list loader loop (asm 0x104e-0x1d63) ----
+    let mut cursor = m.d(rec.disp(0x10)); // [bp-0x18]
+    let mut i: u16 = 0; // [bp-4]
+    // 0x105f jmp 0x1d55: the condition runs first — [[rec+0xc]]+4 > i
+    while (m.w(grp.disp(4)) as i16) > (i as i16) {
+        // 0x1062-0x1075: node = cursor; stride = [node] + 2 (word add)
+        let node = Far {
+            off: cursor as u16,
+            seg: (cursor >> 16) as u16,
+        };
+        let len = m.w(node);
+        cursor = (cursor & 0xffff_0000)
+            | (cursor as u16).wrapping_add(len).wrapping_add(2) as u32;
+        // 0x1076-0x10a1: rec16 = cell_alloc(0x16) → node+4;
+        // FatalAppExit(0, "Unable to allocate memory (sDlogCreate)") on
+        // null — and the asm FALLS THROUGH (the 0:0 stores below are
+        // the observable continuation)
+        let rec16 = h.cell_alloc_10a8_060b(0x16);
+        m.set_w(node.disp(4), rec16.off);
+        m.set_w(node.disp(6), rec16.seg);
+        if m.d(node.disp(4)) == 0 {
+            h.fatal_app_exit_kernel_137(0, dg(0x3358));
+        }
+        // 0x10a2-0x1107: the 0x16-byte ctl rec init
+        m.set_w(rec16, 0);
+        m.set_w(rec16.disp(0xe), m.w(node.disp(0x1e)).wrapping_add(4));
+        m.set_w(rec16.disp(0x10), m.w(node.disp(0x1c)).wrapping_add(4));
+        m.set_w(
+            rec16.disp(0x12),
+            m.w(node.disp(0x22)).wrapping_sub(m.w(node.disp(0x1e))),
+        );
+        m.set_w(
+            rec16.disp(0x14),
+            m.w(node.disp(0x20)).wrapping_sub(m.w(node.disp(0x1c))),
+        );
+        // 0x110a-0x111d: op = [node+0x0e]; the cs:0x1f09 jump table
+        // (24 word entries, ops 3..0x1a; default → 0x1d26)
+        let op = m.w(node.disp(0xe));
+        let flags = m.d(node.disp(0x14));
+        match op {
+            0x03..=0x0b | 0x0f | 0x10 | 0x14 | 0x15 | 0x18 | 0x19 => {
+                // jump-table no-ops (direct 0x1d26 / stub jmps)
+            }
+            0x0c => {
+                // asm 0x130a-0x153a: BUTTON text-control
+                let mut st: u32 = 0x5400_0000;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000; // 0x131a test al,2
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000; // 0x1336 group anchor
+                }
+                let count = m.w(node.disp(0x26));
+                let ty = (m.b(node.disp(0x28)) as i8) as i16 as u16;
+                if count != 0 && m.b(dg(0x4a73u16.wrapping_add(ty))) & 2 != 0 {
+                    // 0x1359-0x13bd: |0xb; scan "a,b,c" into rec16+8/+a/+c
+                    st |= 0xb;
+                    let staged = FUN_1108_009e(h, m, count, node.disp(0x28));
+                    FUN_1108_0000(h, m, staged, rec16.disp(8), rec16.disp(0xa), rec16.disp(0xc));
+                    FUN_1108_0b46(h, m, dg(0x3386), BBD_MEASURE, 0, 0, 0, 0);
+                } else if count != 0 && ty == 0x23 {
+                    // 0x13d7-0x143c: '#' — same scan with staged+1 (0x1421)
+                    st |= 0xb;
+                    let staged = FUN_1108_009e(h, m, count, node.disp(0x28));
+                    FUN_1108_0000(h, m, staged.disp(1), rec16.disp(8), rec16.disp(0xa), rec16.disp(0xc));
+                    FUN_1108_0b46(h, m, dg(0x338d), BBD_MEASURE, 0, 0, 0, 0);
+                } else {
+                    if count == 0 && flags & 0x08 != 0 {
+                        st |= 1; // 0x144a test al,8
+                        FUN_1108_0b46(h, m, dg(0x3394), BBD_MEASURE, 2, 0, 0, 0);
+                    } else {
+                        FUN_1108_0b46(h, m, dg(0x339b), BBD_MEASURE, 2, 0, 0, 0);
+                    }
+                }
+                // shared path 0x1478-0x153a (class BUTTON ds:0x33a2)
+                let ctl = bbd_ctl_create(h, m, dg(0x33a2), None, node, rec16, st, holder);
+                if ctl != 0 {
+                    h.show_window_42(ctl, 5); // 0x1529-0x1536
+                }
+            }
+            0x0d => {
+                // asm 0x153d-0x1678: CHECKBOX-measure BUTTON
+                let mut st: u32 = 0x4400_0003;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000;
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x0400 != 0 {
+                    st |= 0x20; // 0x157e test ah,4
+                }
+                FUN_1108_0b46(h, m, dg(0x33a9), BBD_MEASURE, 0, 0, 0, 0); // CHECKBOX
+                let ctl = bbd_ctl_create(h, m, dg(0x33b2), None, node, rec16, st, holder);
+                if ctl != 0 {
+                    if m.w(rec16.disp(0x10)) & 0x8000 != 0 {
+                        // 0x1650-0x1662: BM_SETCHECK(0x401, 1, 0)
+                        h.send_message_user_111(ctl, 0x401, 1, 0);
+                    }
+                    h.show_window_42(ctl, 5); // 0x1667-0x1674
+                }
+            }
+            0x0e => {
+                // asm 0x167b-0x17b6: RADIO-measure BUTTON
+                let mut st: u32 = 0x4400_0004;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000;
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x0400 != 0 {
+                    st |= 0x20; // 0x17bc-band test ah,4
+                }
+                FUN_1108_0b46(h, m, dg(0x33b9), BBD_MEASURE, 0, 0, 0, 0); // RADIO
+                let ctl = bbd_ctl_create(h, m, dg(0x33bf), None, node, rec16, st, holder);
+                if ctl != 0 {
+                    if m.w(rec16.disp(0x10)) & 0x8000 != 0 {
+                        h.send_message_user_111(ctl, 0x401, 1, 0); // 0x1798
+                    }
+                    h.show_window_42(ctl, 5); // 0x17a5-0x17b2
+                }
+            }
+            0x11 => {
+                // asm 0x17bf-0x180d: parse "a,b,c" into holder+8/+a/+c —
+                // no window created
+                let staged = FUN_1108_009e(h, m, m.w(node.disp(0x26)), node.disp(0x28));
+                FUN_1108_0000(h, m, staged, holder.disp(8), holder.disp(0xa), holder.disp(0xc));
+            }
+            0x12 => {
+                // asm 0x1810-0x194a: LISTBOX
+                let mut st: u32 = 0x44a0_0041;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000;
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x20 != 0 {
+                    st |= 0x808; // 0x1850 test al,0x20
+                }
+                if flags & 0x10 != 0 {
+                    st |= 2; // 0x1864 test al,0x10
+                }
+                FUN_1108_0b46(h, m, dg(0x33c6), BBD_MEASURE, 0, 0xffff, 0, 0); // (0,-1,0,0)
+                let ctl = bbd_ctl_create(h, m, dg(0x33ce), Some(Far::NULL), node, rec16, st, holder);
+                if ctl != 0 {
+                    h.show_window_42(ctl, 5); // 0x191e-0x1921
+                    // 0x1925-0x1947: 0xa24(ctl, count, node text, 0x401)
+                    FUN_1108_0a24(h, m, ctl, m.w(node.disp(0x26)), node.disp(0x28), 0x401);
+                }
+            }
+            0x13 => {
+                // asm 0x194d-0x1a76: COMBOBOX
+                let mut st: u32 = 0x44a0_0203;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000;
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x10 != 0 {
+                    st |= 0x100; // 0x198d test al,0x10
+                }
+                FUN_1108_0b46(h, m, dg(0x33d6), BBD_MEASURE, 0, 0, 0, 0); // COMBOBOX
+                let ctl = bbd_ctl_create(h, m, dg(0x33df), Some(Far::NULL), node, rec16, st, holder);
+                if ctl != 0 {
+                    h.show_window_42(ctl, 5); // 0x1a3c-0x1a4d
+                    FUN_1108_0a24(h, m, ctl, m.w(node.disp(0x26)), node.disp(0x28), 0x403);
+                }
+            }
+            0x16 => {
+                // asm 0x1a7f-0x1bae: STATIC text (tri-state bits)
+                let mut st: u32 = 0x4400_0080;
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x0400 != 0 {
+                    // 0x1aa7 test ah,4 → |0
+                } else if flags & 0x0200 != 0 {
+                    st |= 2; // 0x1abb test ah,2
+                } else if flags & 0x0100 != 0 {
+                    st |= 1; // 0x1acf test ah,1
+                }
+                FUN_1108_0b46(h, m, dg(0x33e8), BBD_MEASURE, 0, 0xfffd, 0xffff, 0xfffd); // (0,-3,-1,-3)
+                let ctl = bbd_ctl_create(h, m, dg(0x33ed), None, node, rec16, st, holder);
+                if ctl != 0 {
+                    h.show_window_42(ctl, 5); // 0x1b98-0x1ba9
+                }
+            }
+            0x17 => {
+                // asm 0x1bb1-0x1d24: EDIT
+                let mut st: u32 = 0x4480_0000;
+                if flags & 0x02 != 0 {
+                    st |= 0x1_0000;
+                }
+                if m.w(node.disp(0xc)) != si {
+                    si = m.w(node.disp(0xc));
+                    st |= 0x2_0000;
+                }
+                if flags & 0x0400 != 0 {
+                    // 0x1bed test ah,4 → |0
+                } else if flags & 0x0200 != 0 {
+                    st |= 2;
+                } else if flags & 0x0100 != 0 {
+                    st |= 1;
+                }
+                if flags & 0x20 != 0 {
+                    st |= 0x44; // 0x1c2d test al,0x20
+                } else {
+                    st |= 0x80; // 0x1c34
+                }
+                if flags & 0x80 != 0 {
+                    st |= 0x20; // 0x1c48 test al,0x80
+                }
+                FUN_1108_0b46(h, m, dg(0x33f4), BBD_MEASURE, 6, 7, 5, 3); // EDIT
+                let ctl = bbd_ctl_create(h, m, dg(0x33f9), None, node, rec16, st, holder);
+                if ctl != 0 {
+                    h.show_window_42(ctl, 5); // 0x1cf7-0x1d1b
+                }
+            }
+            0x1a => {
+                // asm 0x1122-0x1304: the sub-dialog (POPUP) case
+                // 0x1122-0x115d: local rect words (y, x, y+h, x+w)
+                let rx = m.w(rec16.disp(0xe)); // [bp-0x38]
+                let ry = m.w(rec16.disp(0x10)); // [bp-0x3a]
+                let rxw = m.w(rec16.disp(0x12)).wrapping_add(rx); // [bp-0x34]
+                let ryh = m.w(rec16.disp(0x14)).wrapping_add(ry); // [bp-0x36]
+                // 0x1160-0x11a0: n = min(0x63, [node+0x26]) (signed)
+                let cnt = m.w(node.disp(0x26));
+                let n: u16 = if (0x63u16 as i16) >= (cnt as i16) { cnt } else { 0x63 };
+                // 0x11a3-0x11c7: strncpy(ss:[bp-0xf2], node+0x28, n); NUL
+                h.strncpy_1000_1600(BBD_BUF, node.disp(0x28), n);
+                m.set_b(BBD_BUF.disp(n), 0);
+                // 0x11c9-0x11ec: dup = 1000:14f8(buf, 0x5c); *dup = 0
+                let dup = h.dup_1000_14f8(BBD_BUF, 0x5c);
+                if dup != Far::NULL {
+                    m.set_b(dup, 0);
+                }
+                // 0x11ed-0x121a: measure POPUP + the rect adjust
+                FUN_1108_0b46(h, m, dg(0x3380), BBD_MEASURE, 0, 0, 0, 0);
+                m.set_w(BBD_RECT.disp(0), ry.wrapping_sub(m.w(BBD_MEASURE.disp(2))));
+                m.set_w(BBD_RECT.disp(2), rx.wrapping_add(m.w(BBD_MEASURE)));
+                m.set_w(BBD_RECT.disp(4), ryh.wrapping_add(m.w(BBD_MEASURE.disp(6))));
+                m.set_w(BBD_RECT.disp(6), rxw.wrapping_sub(m.w(BBD_MEASURE.disp(4))));
+                // 0x121d-0x1228: di = [node+0x24]; negative → 0
+                let mut di = m.w(node.disp(0x24));
+                if (di as i16) < 0 {
+                    di = 0;
+                }
+                // 0x122a-0x1264: the 17-word CDECL cite 10c0:02ec (the
+                // far literal 10c0:0000 = the runtime-patched wndproc)
+                let ctl = h.cite_10c0_02ec(
+                    BBD_RECT,
+                    di,
+                    BBD_BUF,
+                    m.w(node.disp(0xa)),
+                    rec,
+                    Far { off: 0, seg: 0x10c0 },
+                    0,
+                    0,
+                    m.w(dg(0x341c)),
+                    m.w(holder),
+                    0,
+                );
+                m.set_w(rec16.disp(4), ctl.off); // *(rec16+4) = result far
+                m.set_w(rec16.disp(6), ctl.seg);
+                // 0x1276-0x12bb: cite_10c0_0512(result) → rec16+0;
+                // WM_SETFONT; ShowWindow(5)
+                let hwnd = h.cite_10c0_0512(ctl);
+                m.set_w(rec16, hwnd);
+                h.send_message_user_111(hwnd, 0x30, m.w(dg(0x331e)), 0);
+                h.show_window_42(hwnd, 5);
+                // 0x12c0-0x1301: 0xaa8(rec16, count, node text); if the
+                // nonempty-segment count != 0 → list_del_10c0_082f(result, 1)
+                if FUN_1108_0aa8(h, m, rec16, m.w(node.disp(0x26)), node.disp(0x28)) != 0 {
+                    let cur = Far {
+                        off: m.w(rec16.disp(4)),
+                        seg: m.w(rec16.disp(6)),
+                    };
+                    h.ctl_chk_10c0_082f(cur, 1);
+                }
+            }
+            _ => {
+                // 0x1114 cmp bx,0x17; ja 0x1d26 — the table default
+                // (ops < 3 or > 0x1a) and the non-table opcodes 0/1/2
+            }
+        }
+        // 0x1d26-0x1d52: the default-focus select — the first created
+        // ctl whose +0x14 word has bit 1 wins [bp-0x14]
+        if focus == 0 && m.w(rec16) != 0 && (m.w(rec16.disp(0x14)) & 2) != 0 {
+            focus = m.w(rec16);
+        }
+        i = i.wrapping_add(1); // 0x1d52 inc [bp-4]
+    }
+
+    // ---- the exit band (asm 0x1d67-0x1f08) ----
+    if client == 0 {
+        return flag; // 0x1d67-0x1d6b je 0x1efd
+    }
+    // 0x1d6f-0x1d7f: the 1080:0575 spec gate
+    if h.spec_gate_1080_0575(rec.off, rec.seg) == 0 {
+        // 0x1ecc-0x1ef7: destroy both hwnds, zero them and [0x3306]
+        h.destroy_window_53(m.w(holder));
+        h.destroy_window_53(m.w(holder.disp(2)));
+        m.set_w(holder, 0);
+        m.set_w(dg(0x3306), 0);
+        return flag;
+    }
+    // 0x1d83-0x1d9e
+    h.show_window_42(m.w(dg(0x3306)), 5);
+    let _ = h.user_ord_19(); // 0x1d8e — ax dead
+    if h.user_ord_10(m.w(dg(0x3306)), 0x63, 0x6e, 0) != 0x63 {
+        // 0x1da8-0x1db7: throw(0, "DLOG", "Dialog timer not set")
+        h.throw_1050_19ba(0, dg(0x3413), dg(0x33fe));
+    }
+    // 0x1dba-0x1dcd: the Mac window; SetFocus([bp-0x14]) when set
+    let tool3 = h.mac_window_10a0_1241();
+    if focus != 0 {
+        let _ = h.set_focus_user_22(focus);
+    }
+    // 0x1dcf-0x1de5: USER!13 atom fetch (ax dead at this site). The
+    // following 0x1e72-0x1eba block is unreachable (see the banner).
+    let _ = h.user_ord_13();
+    // 0x1de8-0x1ec0: the message pump — while [0x3306] != 0
+    while m.w(dg(0x3306)) != 0 {
+        // 0x1de8-0x1df8: GetMessage(ss:[bp-0x5c], 0, 0, 0)
+        if h.get_message_user_108(BBD_MSG, 0, 0, 0) == 0 {
+            continue; // 0x1df8 je 0x1ebb → the condition
+        }
+        let mh = m.w(BBD_MSG); // the MSG.hwnd word at [bp-0x5c]
+        // 0x1dfe-0x1e1c: the ancestor-or-self filters
+        if FUN_1108_0b82(h, client, mh) {
+            // → 0x1e4a
+        } else if FUN_1108_0b82(h, tool3, mh) {
+            // 0x1e1e-0x1e46: swallow the sys-key id ranges
+            let id = m.w(BBD_MSG.disp(2)); // [bp-0x5a] = MSG.message
+            if (0x100..=0x108).contains(&id)
+                || (0x200..=0x209).contains(&id)
+                || (0xa0..=0xa9).contains(&id)
+            {
+                continue; // 0x1e48 jmp 0x1ebb
+            }
+        }
+        // 0x1e4a-0x1e6b: dispatch
+        if h.user_ord_90(BBD_MSG, m.w(dg(0x3306))) == 0 {
+            h.user_ord_113(BBD_MSG);
+            h.user_ord_114(BBD_MSG);
+        }
+    }
+    flag = 1; // 0x1ec4 mov byte [bp-0x19], 1
+    flag // 0x1efd-0x1f08: mov al, [bp-0x19]; retf
+}
+
+// ---------------------------------------------------------------------------
+// FUN_1108_0bbd fixtures (hand-computed against the raw asm). The mock
+// records every external the band makes; the pump tests lean on the
+// inert-host spin — the real host's GetMessage dispatches and zeroes
+// [0x3306]; a fixture can only prove the spin (2nd getmsg panics under
+// catch_unwind).
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod bbd_tests {
+    use super::*;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    struct Bb {
+        ev: Vec<String>,
+        class_atom: u16,
+        cursor_rv: u16,
+        font_rv: u16,
+        tool_rv: u16,
+        tool_calls: usize,
+        client_rv: u16,
+        ctl_rvs: Vec<u16>,
+        next_ctl: usize,
+        allocs: Vec<Far>,
+        alloc_cursor: usize,
+        gate_rv: u16,
+        ord10_rv: u16,
+        ord90_rv: u16,
+        getmsg: u16,
+        getmsg_n: u32,
+        smoke: bool,
+        metrics: BTreeMap<u16, u16>,
+        metric_calls: Vec<u16>,
+        dup_rv: Far,
+        c02ec_rv: Far,
+        c0512_rv: u16,
+        aa8_rv: u16,
+    }
+
+    impl Default for Bb {
+        fn default() -> Self {
+            Bb {
+                ev: Vec::new(),
+                class_atom: 0,
+                cursor_rv: 0,
+                font_rv: 0,
+                tool_rv: 0,
+                tool_calls: 0,
+                client_rv: 0,
+                ctl_rvs: Vec::new(),
+                next_ctl: 0,
+                allocs: Vec::new(),
+                alloc_cursor: 0,
+                gate_rv: 0,
+                ord10_rv: 0,
+                ord90_rv: 0,
+                getmsg: 0,
+                getmsg_n: 0,
+                smoke: false,
+                metrics: BTreeMap::new(),
+                metric_calls: Vec::new(),
+                dup_rv: Far::NULL,
+                c02ec_rv: Far::NULL,
+                c0512_rv: 0,
+                aa8_rv: 0,
+            }
+        }
+    }
+
+    fn f(o: u16, s: u16) -> Far {
+        Far { off: o, seg: s }
+    }
+    fn fs(p: Far) -> String {
+        format!("{:x}:{:x}", p.seg, p.off)
+    }
+
+    impl Bb {
+        fn with_ctls(mut self, rvs: &[u16]) -> Self {
+            self.ctl_rvs = rvs.to_vec();
+            self
+        }
+        fn with_allocs(mut self, fars: &[Far]) -> Self {
+            self.allocs = fars.to_vec();
+            self
+        }
+        fn evs(&self) -> String {
+            self.ev.join(" | ")
+        }
+    }
+
+    impl Hh16TailsHost for Bb {
+        // ---- required seams unused by this band (inert) ----
+        fn stricmp_1000_1598(&mut self, _: Far, _: Far) -> u16 {
+            0
+        }
+        fn alloc_1000_41b4(&mut self, _: u16) -> Far {
+            Far::NULL
+        }
+        fn sprite_get_10f0_4557(&mut self, _: [u16; 4], _: u16) -> u16 {
+            0
+        }
+        fn rects_union_1118_0de0(&mut self, _: Far, _: Far, _: Far) -> u16 {
+            0
+        }
+        fn scroll_metric_10c0_09c3(&mut self, _: Far, _: u32, _: Far, _: u16, _: Far) -> u16 {
+            0
+        }
+        fn tag_register_10c0_1302(&mut self, _: u32, _: u16) -> Far {
+            Far::NULL
+        }
+        fn res_fetch_1018_14d8(&mut self, _: u32, _: u16) -> Far {
+            Far::NULL
+        }
+        fn rope_len_1120_0e33(&mut self, _: Far) -> u32 {
+            0
+        }
+        fn rope_lock_1120_0fd1(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn cell_alloc_10a8_04ae(&mut self, _: u32) -> Far {
+            Far::NULL
+        }
+        fn heap_tight_1120_0284(&mut self) -> u16 {
+            0
+        }
+        fn local_1008_0xee(&mut self, _: Far) -> u16 {
+            0
+        }
+        fn local_1008_0x1fa(&mut self) -> u16 {
+            0
+        }
+        fn local_1008_0x177(&mut self, _: Far, _: u16, _: u32) -> u16 {
+            0
+        }
+        fn item_rect_1068_0c92(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn item_dur_1068_0d30(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn body_rec_1068_0bad(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn measure_1098_2d2b(&mut self, _: Far, _: Far, _: Far, _: u32, _: u16) -> u16 {
+            0
+        }
+        fn line_measure_1090_06d7(&mut self, _: u16, _: u16, _: Far, _: u16, _: u16, _: u16) -> u16 {
+            0
+        }
+        fn caption_1090_0860(
+            &mut self,
+            _: Far,
+            _: u16,
+            _: Far,
+            _: u16,
+            _: Far,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: Far,
+            _: u16,
+        ) {
+        }
+        fn render_1030_0a34(&mut self, _: u32, _: Far, _: u32, _: u32, _: Far, _: u32, _: Far, _: Far) {}
+        fn caption_layout_1090_104e(
+            &mut self,
+            _: Far,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: u32,
+        ) {
+        }
+        fn open_file(&mut self, _: Far, _: Far, _: u16) -> u16 {
+            0
+        }
+        fn free_1000_4a8f(&mut self, _: Far, _: u16) {}
+        fn far_copy_1000_480f(&mut self, _: Far, _: Far, _: u16) {}
+        fn push_by_value_1000_4831(&mut self, _: Far, _: u16) {}
+        fn free_1000_40be(&mut self, _: Far) {}
+        fn fmt_1000_32f7(&mut self, _: Far, _: Far, _: u16) {}
+        fn abort_1120_15b5(&mut self) {}
+        fn engine_api_1080_00f6(&mut self) {}
+        fn engine_api_1080_0127(&mut self) {}
+        fn spec_set_1080_05af(&mut self, _: Far, _: Far, _: u16) {}
+        fn wave_clear_10f0_24b9(&mut self, _: u16, _: u16, _: u16) {}
+        fn clip_get_1098_04fb(&mut self, _: Far) {}
+        fn scroll_bounds_1128_1470(&mut self, _: Far, _: Far, _: Far) {}
+        fn dirty_add_1128_1390(&mut self, _: Far, _: u32, _: u16) {}
+        fn dirty_end_1128_1402(&mut self, _: Far, _: u32, _: u16) {}
+        fn idle_pump_1018_0717(&mut self, _: Far, _: u16, _: u16, _: u16, _: u16, _: u16, _: u16) {}
+        fn rope_unlock_1120_0fe6(&mut self, _: Far) {}
+        fn rope_free_10c0_1450(&mut self, _: Far) {}
+        fn handle_free_1120_0833(&mut self, _: u16, _: u16) {}
+        fn handle_drop_1120_0ddd(&mut self, _: u16, _: u16) {}
+        fn cell_grow_10a8_03b1(&mut self, _: Far, _: u32) {}
+        fn walk_scan_1068_1980(&mut self, _: Far, _: Far, _: u16) {}
+        fn measure_fold_1098_2b8f(&mut self, _: Far, _: Far, _: u32, _: Far) {}
+        fn render_post_1030_1e95(&mut self, _: u32, _: u32, _: Far, _: Far) {}
+        fn slot_init_1090_0000(&mut self, _: Far, _: Far) {}
+        fn slot_post_1090_003a(&mut self, _: Far) {}
+        fn cult_handler_1100_05fc(&mut self, _: Far) {}
+        fn path_build_1118_009e(&mut self, _: Far, _: Far) {}
+        fn idle_10b0_0c15(&mut self, _: u16) {}
+        fn idle_10b0_0c3b(&mut self) {}
+        fn idle_10b0_0d1a(&mut self) {}
+        fn delete_object_69(&mut self, _: u16) {}
+        fn popup_defer_1080_05e7(&mut self, _: Far) {}
+        fn sysmenu_10e0_0bd2(&mut self) {}
+
+        // ---- recorded ----
+        fn throw_1050_19ba(&mut self, w: u16, a: Far, b: Far) {
+            self.ev.push(format!("throw19ba({w},{},{})", fs(a), fs(b)));
+        }
+        fn show_window_42(&mut self, hwnd: u16, cmd: u16) {
+            self.ev.push(format!("show42({hwnd},{cmd})"));
+        }
+        fn destroy_window_53(&mut self, hwnd: u16) {
+            self.ev.push(format!("destroy53({hwnd})"));
+        }
+        fn register_class_user_57(&mut self, wc: Far) -> u16 {
+            self.ev.push(format!("register_class({})", fs(wc)));
+            self.class_atom
+        }
+        fn load_cursor_user_173(&mut self, hinst: u16, id: u32) -> u16 {
+            self.ev.push(format!("load_cursor({hinst},{id:#x})"));
+            self.cursor_rv
+        }
+        fn create_font_indirect_gdi_57(&mut self, lf: Far) -> u16 {
+            self.ev.push(format!("create_font({})", fs(lf)));
+            self.font_rv
+        }
+        fn user_ord_28(&mut self, a: u16, rect: Far) -> u16 {
+            self.ev.push(format!("user28({a},{})", fs(rect)));
+            0
+        }
+        fn user_ord_157(&mut self, a: u16) -> u16 {
+            self.ev.push(format!("user157({a})"));
+            0
+        }
+        fn get_desktop_window_user_286(&mut self) -> u16 {
+            self.ev.push("desktop286".into());
+            0x11
+        }
+        fn get_dc_user_32(&mut self, hwnd: u16, out: Far) -> u16 {
+            self.ev.push(format!("getdc32({hwnd},{})", fs(out)));
+            0x22
+        }
+        fn create_window_user_41(
+            &mut self,
+            class: Far,
+            text: Far,
+            style: u32,
+            x: u16,
+            y: u16,
+            w: u16,
+            h: u16,
+            parent: u16,
+            id: u16,
+            hinst: u16,
+            param: u32,
+        ) -> u16 {
+            self.ev.push(format!(
+                "create41({},{},{style:#x},{x},{y},{w},{h},{parent},{id},{hinst},{param})",
+                fs(class),
+                fs(text)
+            ));
+            let i = self.next_ctl;
+            self.next_ctl += 1;
+            self.ctl_rvs.get(i).copied().unwrap_or(0)
+        }
+        fn create_window_ex_user_452(
+            &mut self,
+            exstyle: u32,
+            class: Far,
+            text: Far,
+            style: u32,
+            x: u16,
+            y: u16,
+            w: u16,
+            h: u16,
+            parent: u16,
+            menu: u16,
+            hinst: u16,
+            param: u32,
+        ) -> u16 {
+            self.ev.push(format!(
+                "createex452({exstyle},{},{},{style:#x},{x},{y},{w},{h},{parent},{menu},{hinst},{param})",
+                fs(class),
+                fs(text)
+            ));
+            self.client_rv
+        }
+        fn set_window_long_user_136(&mut self, hwnd: u16, idx: u16, v: Far) -> u16 {
+            self.ev.push(format!("setlong136({hwnd},{idx},{})", fs(v)));
+            0
+        }
+        fn send_message_user_111(&mut self, hwnd: u16, msg: u16, wparam: u16, lparam: u32) -> u32 {
+            self.ev
+                .push(format!("send111({hwnd},{msg:#x},{wparam},{lparam})"));
+            0
+        }
+        fn update_window_user_124(&mut self, hwnd: u16) {
+            self.ev.push(format!("update124({hwnd})"));
+        }
+        fn user_ord_19(&mut self) -> u16 {
+            self.ev.push("user19".into());
+            0
+        }
+        fn user_ord_10(&mut self, hwnd: u16, a: u16, b: u16, c: u32) -> u16 {
+            self.ev.push(format!("user10({hwnd},{a:#x},{b:#x},{c})"));
+            self.ord10_rv
+        }
+        fn user_ord_13(&mut self) -> u32 {
+            self.ev.push("user13".into());
+            0
+        }
+        fn get_message_user_108(&mut self, msg: Far, hwnd: u16, min: u16, max: u16) -> u16 {
+            self.ev.push(format!("getmsg({},{hwnd},{min},{max})", fs(msg)));
+            self.getmsg_n += 1;
+            if self.smoke && self.getmsg_n >= 2 {
+                panic!("bbd pump spin: the inert host never zeroes [0x3306]");
+            }
+            self.getmsg
+        }
+        fn user_ord_90(&mut self, msg: Far, hwnd: u16) -> u16 {
+            self.ev.push(format!("user90({},{hwnd})", fs(msg)));
+            self.ord90_rv
+        }
+        fn user_ord_113(&mut self, msg: Far) {
+            self.ev.push(format!("user113({})", fs(msg)));
+        }
+        fn user_ord_114(&mut self, msg: Far) {
+            self.ev.push(format!("user114({})", fs(msg)));
+        }
+        fn fatal_app_exit_kernel_137(&mut self, action: u16, text: Far) {
+            self.ev.push(format!("fatal137({action},{})", fs(text)));
+        }
+        fn memset_1000_1410(&mut self, dst: Far, val: u16, len: u16) {
+            self.ev.push(format!("memset1410({},{val},{len})", fs(dst)));
+        }
+        fn dup_1000_14f8(&mut self, s: Far, n: u16) -> Far {
+            self.ev.push(format!("dup14f8({},{n})", fs(s)));
+            self.dup_rv
+        }
+        fn strncpy_1000_1600(&mut self, dst: Far, src: Far, n: u16) {
+            self.ev
+                .push(format!("strncpy1600({},{},{n})", fs(dst), fs(src)));
+        }
+        fn get_system_metrics_179(&mut self, idx: u16) -> u16 {
+            self.metric_calls.push(idx);
+            self.metrics.get(&idx).copied().unwrap_or(0)
+        }
+        fn spec_gate_1080_0575(&mut self, a: u16, b: u16) -> u16 {
+            self.ev.push(format!("gate0575({a:x}:{b:x})"));
+            self.gate_rv
+        }
+        fn mac_window_10a0_1241(&mut self) -> u16 {
+            self.tool_calls += 1;
+            self.tool_rv
+        }
+        fn cell_alloc_10a8_060b(&mut self, bytes: u32) -> Far {
+            let i = self.alloc_cursor;
+            let rv = self.allocs.get(i).copied().unwrap_or(Far::NULL);
+            self.ev
+                .push(format!("alloc60b({bytes})={}", fs(rv)));
+            self.alloc_cursor += 1;
+            rv
+        }
+        fn ctl_chk_10c0_082f(&mut self, rec: Far, idx: u16) {
+            self.ev.push(format!("ctlchk82f({}, {idx})", fs(rec)));
+        }
+        fn set_focus_user_22(&mut self, hwnd: u16) -> u16 {
+            self.ev.push(format!("setfocus22({hwnd})"));
+            0
+        }
+        fn cite_10c0_02ec(
+            &mut self,
+            rect: Far,
+            di: u16,
+            text: Far,
+            id: u16,
+            rec: Far,
+            lit: Far,
+            d5: u32,
+            d4: u32,
+            hinst: u16,
+            hwnd: u16,
+            zero: u16,
+        ) -> Far {
+            self.ev.push(format!(
+                "c02ec({},{di},{},{id},{},{},{d5},{d4},{hinst},{hwnd},{zero})",
+                fs(rect),
+                fs(text),
+                fs(rec),
+                fs(lit)
+            ));
+            self.c02ec_rv
+        }
+        fn cite_10c0_0512(&mut self, rec16: Far) -> u16 {
+            self.ev.push(format!("c0512({})", fs(rec16)));
+            self.c0512_rv
+        }
+    }
+
+    /// The doc plant: rec 0x7000:0x9000 → holder 0x6000:0x0200, grp
+    /// 0x6000:0x0400, things 0x6000:0x1000; hinst [0x341c] = 0x4ab0.
+    fn plant_doc(m: &mut FarMem) -> (Far, Far, Far) {
+        let rec = f(0x9000, 0x7000);
+        m.set_d(rec.disp(8), 0x6000_0200);
+        m.set_d(rec.disp(0xc), 0x6000_0400);
+        m.set_d(rec.disp(0x10), 0x6000_1000);
+        m.set_w(dg(0x341c), 0x4ab0);
+        (rec, f(0x0200, 0x6000), f(0x0400, 0x6000))
+    }
+
+    fn spin_result(
+        h: Bb,
+        m: &mut FarMem,
+        rec: Far,
+    ) -> (Result<u8, Box<dyn std::any::Any + Send>>, Bb) {
+        let cell = std::cell::RefCell::new(h);
+        let out = catch_unwind(AssertUnwindSafe(|| {
+            FUN_1108_0bbd(&mut *cell.borrow_mut(), m, rec)
+        }));
+        (out, cell.into_inner())
+    }
+
+    fn spin_h() -> Bb {
+        Bb {
+            class_atom: 0x1234,
+            cursor_rv: 0x0bad,
+            font_rv: 0x0f00,
+            tool_rv: 0x2222,
+            client_rv: 0x4444,
+            ctl_rvs: vec![0x3333],
+            gate_rv: 1,
+            ord10_rv: 0x63,
+            smoke: true,
+            metrics: [(7u16, 100u16), (8, 80)].into_iter().collect(),
+            ..Default::default()
+        }
+    }
+
+    /// The shared happy-path plant: grp rect (50,100)-(250,400), no
+    /// taskbar style, empty thing list; the USER!32 work rect planted
+    /// as the bbox (left, top, right, bottom) = (−2000, −2000, 2000,
+    /// 2000) so the clamps no-op; holder+0x16 pre-set (the asm reads it
+    /// before any write). Returns (rec, holder, grp).
+    fn plant_happy(m: &mut FarMem) -> (Far, Far, Far) {
+        let (rec, holder, grp) = plant_doc(m);
+        m.set_w(grp.disp(8), 50);
+        m.set_w(grp.disp(0xa), 100);
+        m.set_w(grp.disp(0xc), 250);
+        m.set_w(grp.disp(0xe), 400);
+        m.set_w(grp.disp(0x16), 0);
+        m.set_w(grp.disp(4), 0);
+        m.set_w(holder.disp(0x16), 7);
+        m.set_w(BBD_WORKRECT, 0xf830); // left = −2000
+        m.set_w(BBD_WORKRECT.disp(2), 0xf830); // top = −2000
+        m.set_w(BBD_WORKRECT.disp(4), 2000); // right
+        m.set_w(BBD_WORKRECT.disp(6), 2000); // bottom
+        (rec, holder, grp)
+    }
+
+    // -- the class frame + font + metric math (asm 0x0be9-0x104d) --
+    #[test]
+    fn bbd_frame_constants_and_metric_math() {
+        let mut m = FarMem::default();
+        let (rec, holder, _grp) = plant_happy(&mut m);
+        let (out, h) = spin_result(spin_h(), &mut m, rec);
+        assert!(out.is_err(), "the inert-host pump must spin: {}", h.evs());
+
+        // class frame: [0x3308] = the RegisterClass atom
+        assert_eq!(m.w(dg(0x3308)), 0x1234);
+        let wc = BBD_WNDCLASS;
+        assert_eq!(m.w(wc), 8); // style CS_DBLCLKS
+        assert_eq!(m.w(wc.disp(2)), 0x020c); // wndproc off (load-patched)
+        assert_eq!(m.w(wc.disp(4)), 0x1108); // wndproc seg (load-patched)
+        assert_eq!(m.w(wc.disp(6)), 0); // cbClsExtra
+        assert_eq!(m.w(wc.disp(8)), 4); // cbWndExtra
+        assert_eq!(m.w(wc.disp(0xa)), 0x4ab0); // hInstance = [0x341c]
+        assert_eq!(m.w(wc.disp(0xc)), 0); // hIcon
+        assert_eq!(m.w(wc.disp(0xe)), 0x0bad); // LoadCursor(0, 0x7f00)
+        assert_eq!(m.w(wc.disp(0x10)), 6); // hbrBackground
+        assert_eq!(m.d(wc.disp(0x12)), 0); // menu 0:0
+        assert_eq!(m.w(wc.disp(0x16)), 0x330a); // "blt db window class"
+        assert_eq!(m.w(wc.disp(0x18)), DGROUP_SEG);
+        // font: CreateFontIndirect(logfont) → [0x331e]
+        assert_eq!(m.w(dg(0x331e)), 0x0f00);
+        // rect math (origin = dword [0x3320] = 0 — unplanted here):
+        // holder+0xe=100 +0x10=50 +0x12=400−100=300 +0x14=250−50=200;
+        // x = 200+0 = 200; y = 7+0 = 7; fw = 100+4 = 104; fh = 80+4 = 84;
+        // +0x14 = 200−104−1 = 95; +0x16 = 7−84−1 = −78;
+        // +0x18 = 300+208+1 = 509; +0x1a = REWRITTEN +0x14 (95)+168+1 = 264
+        assert_eq!(m.w(holder.disp(0x14)), 95);
+        assert_eq!(m.w(holder.disp(0x16)), 0xffb2); // 7−84−1 = −78
+        assert_eq!(m.w(holder.disp(0x18)), 509);
+        assert_eq!(m.w(holder.disp(0x1a)), 264); // 95+168+1 (rewritten +0x14)
+        assert_eq!(m.w(holder.disp(0x1c)), 104);
+        assert_eq!(m.w(holder.disp(0x1e)), 84);
+        assert_eq!(metric_indices(&h), vec![7, 8]); // no idx 4 (no 0xc00000)
+        // windows: frame → holder+2, client → holder+0 and [0x3306]
+        assert_eq!(m.w(holder), 0x4444);
+        assert_eq!(m.w(holder.disp(2)), 0x3333);
+        assert_eq!(m.w(dg(0x3306)), 0x4444);
+        // the event script
+        let s = h.evs();
+        assert!(
+            s.starts_with("load_cursor(0,0x7f00) | register_class(fffe:ff58) | "),
+            "{s}"
+        );
+        assert!(s.contains("memset1410(fffe:ff72,0,50)"), "{s}");
+        assert!(s.contains("create_font(fffe:ff84)"), "{s}");
+        assert!(s.contains("user28(8738,fffe:ffda)"), "{s}"); // the origin ref
+        assert!(
+            s.contains("create41(1150:3350,1150:3357,0x80000000,95,65458,509,264,8738,0,19120,0)"),
+            "{s}"
+        );
+        assert!(
+            s.contains("update124(13107)"),
+            "{s}"
+        );
+        assert!(
+            s.contains(
+                "createex452(1,1150:330a,1150:8940,0x82000080,95,65458,509,264,8738,0,19120,0)"
+            ),
+            "{s}"
+        );
+        assert!(s.contains("send111(17476,0x30,3840,0)"), "{s}");
+        assert!(s.contains("setlong136(17476,0,7000:9000)"), "{s}");
+        assert!(s.contains("show42(17476,5)"), "{s}");
+        assert!(s.contains("user10(17476,0x63,0x6e,0)"), "{s}");
+        assert!(!s.contains("setfocus22"), "{s}"); // no default-focus node
+        assert_eq!(h.tool_calls, 6); // 0c53/cb0/cc0/f55/fe0/dba
+        // the y word: 7 − 84 − 1 = −78 → the create y = 65434 ✓ (above)
+    }
+
+    fn metric_indices(h: &Bb) -> Vec<u16> {
+        h.metric_calls.clone()
+    }
+
+    // -- the work-area clamp (asm 0x0ea1-0x0f2a; the rect is a bbox:
+    // word0 = left, word1 = top, word2 = right, word3 = bottom) --
+    #[test]
+    fn bbd_workrect_clamp() {
+        let mut m = FarMem::default();
+        let (rec, holder, grp) = plant_doc(&mut m);
+        m.set_w(grp.disp(8), 50);
+        m.set_w(grp.disp(0xa), 100);
+        m.set_w(grp.disp(0xc), 250);
+        m.set_w(grp.disp(0xe), 400);
+        m.set_w(grp.disp(0x16), 0);
+        m.set_w(grp.disp(4), 0);
+        m.set_w(holder.disp(0x16), 7);
+        // work bbox (−2000, 0, 500, 480): the pre-clamp frame is
+        // (95, −78, 604, 13) → r0 = 604 > right 500 → x −= 104 → −9;
+        // btm0 = 13 ≤ 480; y = −78 < top 0 → y = 0; x = −9 ≥ left −2000
+        m.set_w(BBD_WORKRECT, 0xf830); // left = −2000
+        m.set_w(BBD_WORKRECT.disp(2), 0); // top = 0
+        m.set_w(BBD_WORKRECT.disp(4), 500); // right = 500
+        m.set_w(BBD_WORKRECT.disp(6), 480); // bottom = 480
+        let (out, h) = spin_result(spin_h(), &mut m, rec);
+        assert!(out.is_err());
+        // +0x14 = 300+0 −104−1 = 195 → 195 − (604−500) = −9 = 0xfff7
+        assert_eq!(m.w(holder.disp(0x14)), 0xfff7);
+        // y = 7−84−1 = −78 → pulled to the top 0
+        assert_eq!(m.w(holder.disp(0x16)), 0);
+        assert!(
+            h.evs().contains("create41(1150:3350,1150:3357,0x80000000,65527,0,509,264,8738,0,19120,0)"),
+            "{}",
+            h.evs()
+        );
+    }
+
+    // -- the −1 centering paths (asm 0x0d47-0x0dd8 via 0xe0/0x104) --
+    #[test]
+    fn bbd_centering_minus_one_paths() {
+        let mut m = FarMem::default();
+        let (rec, holder, grp) = plant_doc(&mut m);
+        // force every −1 branch: h=−1 (250−50 must wrap), x=−1, y=−1
+        m.set_w(grp.disp(8), 0xffff);
+        m.set_w(grp.disp(0xa), 0xffff);
+        m.set_w(grp.disp(0xc), 0xfffe);
+        m.set_w(grp.disp(0xe), 300);
+        m.set_w(grp.disp(0x16), 0);
+        m.set_w(grp.disp(4), 0);
+        m.set_w(holder.disp(0x16), 0xffff);
+        m.set_w(BBD_WORKRECT, 0xf830); // left = −2000
+        m.set_w(BBD_WORKRECT.disp(2), 0xf830); // top = −2000
+        m.set_w(BBD_WORKRECT.disp(4), 2000); // right
+        m.set_w(BBD_WORKRECT.disp(6), 2000); // bottom
+        let mut h = spin_h();
+        h.metrics.insert(0, 320);
+        h.metrics.insert(1, 240);
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err());
+        // holder+0xe = −1, +0x10 = −1, +0x12 = 300−(−1) = 301, +0x14 = −2+1 = −1
+        // x = 00e0(holder+0x12 = 301): (metrics0 320 − 301)/2 = 9
+        // y = 0104(holder+0x14 = −1): (metrics1 240 − (−1))/2 = 241/2 = 120
+        // +0x14 = 9−104−1 = −96 = 0xffa0; +0x16 = 120−84−1 = 35;
+        // +0x18 = 301+208+1 = 510; +0x1a = −96+168+1 = 73
+        assert_eq!(m.w(holder.disp(0x12)), 301);
+        assert_eq!(m.w(holder.disp(0x14)), 0xffa0);
+        assert_eq!(m.w(holder.disp(0x16)), 35);
+        assert_eq!(m.w(holder.disp(0x18)), 510);
+        assert_eq!(m.w(holder.disp(0x1a)), 73);
+        assert!(h.metric_calls.contains(&0) && h.metric_calls.contains(&1));
+        assert!(
+            h.evs()
+                .contains("create41(1150:3350,1150:3357,0x80000000,65440,35,510,73,8738,0,19120,0)"),
+            "{}",
+            h.evs()
+        );
+    }
+
+    // -- RegisterClass failure → the bare 0 return (asm 0x0c58-0x0c5d) --
+    #[test]
+    fn bbd_register_class_fail() {
+        let mut m = FarMem::default();
+        let (rec, _, _) = plant_doc(&mut m);
+        let h = Bb {
+            class_atom: 0,
+            ..Default::default()
+        };
+        let mut h = h;
+        let ret = FUN_1108_0bbd(&mut h, &mut m, rec);
+        assert_eq!(ret, 0);
+        // the class frame: LoadCursor first, then RegisterClass — then
+        // the bare return on the null atom
+        assert_eq!(
+            h.ev,
+            vec!["load_cursor(0,0x7f00)".to_string(), "register_class(fffe:ff58)".to_string()]
+        );
+        assert_eq!(h.tool_calls, 1); // the dead 0x0c53 fetch
+        assert_eq!(m.w(dg(0x3308)), 0);
+        assert_eq!(m.w(dg(0x331e)), 0); // no font work
+    }
+
+    // -- the null client early-out (asm 0x1008-0x104d) --
+    #[test]
+    fn bbd_client_null_early_out() {
+        let mut m = FarMem::default();
+        let (rec, holder, _grp) = plant_happy(&mut m);
+        let h = Bb {
+            class_atom: 0x1234,
+            ctl_rvs: vec![0x3333],
+            client_rv: 0,
+            ..Default::default()
+        };
+        let mut h = h;
+        let ret = FUN_1108_0bbd(&mut h, &mut m, rec);
+        assert_eq!(ret, 0);
+        assert_eq!(m.w(holder), 0);
+        assert_eq!(m.w(holder.disp(2)), 0x3333); // the frame still landed
+        assert_eq!(m.w(dg(0x3306)), 0); // untouched
+        let s = h.evs();
+        assert!(!s.contains("send111"), "{s}");
+        assert!(!s.contains("setlong136"), "{s}");
+        assert!(!s.contains("getmsg"), "{s}"); // no pump
+    }
+
+    // -- the loader walk over a synthetic 3-node list (asm 0x1062-0x1d63) --
+    #[test]
+    fn bbd_loader_walk_three_nodes() {
+        let mut m = FarMem::default();
+        let (rec, _holder, grp) = plant_happy(&mut m);
+        m.set_w(grp.disp(4), 3);
+        let base = 0x1000u16;
+        // the stride: the next node = node + [node] + 2 — node2 sits at
+        // 0x1000 + 0x2a + 2 = 0x102c, node3 at 0x102c + 0x30 + 2 = 0x105e
+        // node1 @0x1000: op 0x0d CHECKBOX-measure BUTTON, id 7, flags 0x400
+        m.set_w(f(base, 0x6000), 0x2a);
+        m.set_w(f(base + 0xa, 0x6000), 7);
+        m.set_w(f(base + 0xe, 0x6000), 0x0d);
+        m.set_d(f(base + 0x14, 0x6000), 0x0400);
+        m.set_w(f(base + 0x1c, 0x6000), 10);
+        m.set_w(f(base + 0x1e, 0x6000), 20);
+        m.set_w(f(base + 0x20, 0x6000), 60);
+        m.set_w(f(base + 0x22, 0x6000), 44);
+        // node2 @0x102c: op 0x12 LISTBOX, id 8, flags 0x30 (bits 5+4)
+        let n2 = base + 0x2c;
+        m.set_w(f(n2, 0x6000), 0x30);
+        m.set_w(f(n2 + 0xa, 0x6000), 8);
+        m.set_w(f(n2 + 0xe, 0x6000), 0x12);
+        m.set_d(f(n2 + 0x14, 0x6000), 0x30);
+        m.set_w(f(n2 + 0x1c, 0x6000), 30);
+        m.set_w(f(n2 + 0x1e, 0x6000), 40);
+        m.set_w(f(n2 + 0x20, 0x6000), 90);
+        m.set_w(f(n2 + 0x22, 0x6000), 84);
+        // node3 @0x105e: op 0x0c branch-D BUTTON, id 9, anchor 5
+        let n3 = n2 + 0x32;
+        m.set_w(f(n3, 0x6000), 0x28);
+        m.set_w(f(n3 + 0xa, 0x6000), 9);
+        m.set_w(f(n3 + 0xc, 0x6000), 5);
+        m.set_w(f(n3 + 0xe, 0x6000), 0x0c);
+        m.set_w(f(n3 + 0x1c, 0x6000), 14);
+        m.set_w(f(n3 + 0x1e, 0x6000), 24);
+        m.set_w(f(n3 + 0x20, 0x6000), 50);
+        m.set_w(f(n3 + 0x22, 0x6000), 78);
+        let allocs = [f(0x100, 0x5000), f(0x120, 0x5000), f(0x140, 0x5000)];
+        let (out, h) = spin_result(
+            spin_h()
+            .with_ctls(&[0x1111, 0x2222, 0x3333, 0x4444])
+            .with_allocs(&allocs),
+            &mut m,
+            rec,
+        );
+        assert!(out.is_err(), "{}", h.evs());
+        let s = h.evs();
+        // three 0x16 (22-byte) allocs, each stored at node+4
+        assert_eq!(s.matches("alloc60b(22)=").count(), 3, "{s}");
+        assert_eq!(m.d(f(0x1004, 0x6000)), 0x5000_0100);
+        assert_eq!(m.d(f(n2 + 4, 0x6000)), 0x5000_0120);
+        assert_eq!(m.d(f(n3 + 4, 0x6000)), 0x5000_0140);
+        // node1: rec16 (24,14,24,50); style 0x44000023 (flags ah&4 → 0x20);
+        // class ds:0x33b2; parent = the client; BM_SETCHECK suppressed
+        // (rec16+0x10 = 14, bit 0x8000 clear)
+        assert!(
+            s.contains("create41(1150:33b2,1150:8940,0x44000023,24,14,24,50,17476,7,19120,0)"),
+            "{s}"
+        );
+        assert!(s.contains("send111(8738,0x30,3840,0)"), "{s}");
+        assert!(s.contains("show42(8738,5)"), "{s}");
+        assert!(!s.contains("send111(8738,0x401"), "{s}");
+        // node2: rec16 (44,34,44,60); measure (0,-1,0,0) → y −(−1) = 35;
+        // style 0x44a00041|0x808|2 = 0x44a0084b; NULL text LISTBOX
+        assert!(
+            s.contains("create41(1150:33ce,0:0,0x44a0084b,44,35,44,60,17476,8,19120,0)"),
+            "{s}"
+        );
+        assert!(s.contains("show42(13107,5)"), "{s}");
+        // node3: rec16 (28,18,54,36); anchor 5 → |0x20000; measure (2,0,0,0)
+        // → x = 28−2 = 26; style 0x54000000|0x20000; class ds:0x33a2
+        assert!(
+            s.contains("create41(1150:33a2,1150:8940,0x54020000,26,18,54,36,17476,9,19120,0)"),
+            "{s}"
+        );
+        // the default-focus pick: node1's rec16+0x14 = 50 has bit 1 → 0x2222
+        assert!(s.contains("setfocus22(8738)"), "{s}");
+        assert_eq!(s.matches("setfocus22").count(), 1, "{s}");
+    }
+
+    // -- the alloc-null FatalAppExit fall-through (asm 0x108c-0x10a1) --
+    #[test]
+    fn bbd_alloc_null_falls_through() {
+        let mut m = FarMem::default();
+        let (rec, holder, grp) = plant_doc(&mut m);
+        m.set_w(grp.disp(4), 1);
+        m.set_w(f(0x1000, 0x6000), 6); // node len 6
+        m.set_w(f(0x100e, 0x6000), 0x03); // op 3 → the no-op case
+        // gate 0 → the destroy exit (no pump)
+        let mut h = Bb {
+            class_atom: 0x1234,
+            ctl_rvs: vec![0x3333],
+            client_rv: 0x4444,
+            gate_rv: 0,
+            metrics: [(7u16, 100u16), (8, 80)].into_iter().collect(),
+            ..Default::default()
+        };
+        let ret = FUN_1108_0bbd(&mut h, &mut m, rec);
+        assert_eq!(ret, 0);
+        let s = h.evs();
+        assert!(
+            s.contains("fatal137(0,1150:3358)"),
+            "the FatalAppExit text = 'Unable to allocate memory (sDlogCreate)': {s}"
+        );
+        // the asm falls through: the loop tail still ran, the destroy
+        // path closed both hwnds
+        assert!(s.contains("destroy53(17476)"), "{s}");
+        assert!(s.contains("destroy53(13107)"), "{s}");
+        assert_eq!(m.w(holder), 0);
+        assert_eq!(m.w(dg(0x3306)), 0);
+    }
+
+    // -- the throw on the atom mismatch (asm 0x1da3-0x1db7) --
+    #[test]
+    fn bbd_atom_mismatch_throws() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        let mut h = spin_h();
+        h.ord10_rv = 0; // ≠ 0x63 → throw(0, "DLOG", "Dialog timer not set")
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err());
+        assert!(
+            h.evs().contains("throw19ba(0,1150:3413,1150:33fe)"),
+            "{}",
+            h.evs()
+        );
+    }
+
+    // -- the spec-gate destroy exit (asm 0x1d6f-0x1ef7) --
+    #[test]
+    fn bbd_gate_zero_destroys() {
+        let mut m = FarMem::default();
+        let (rec, holder, _grp) = plant_happy(&mut m);
+        let mut h = spin_h();
+        h.gate_rv = 0;
+        h.smoke = false;
+        let ret = FUN_1108_0bbd(&mut h, &mut m, rec);
+        assert_eq!(ret, 0);
+        let s = h.evs();
+        assert!(s.contains("gate0575(9000:7000)"), "{s}");
+        assert!(s.contains("destroy53(17476)"), "{s}");
+        assert!(s.contains("destroy53(13107)"), "{s}");
+        assert_eq!(m.w(holder), 0);
+        assert_eq!(m.w(dg(0x3306)), 0);
+        assert!(!s.contains("getmsg"), "{s}"); // the pump never ran
+        assert!(!s.contains("show42(17476,5)"), "{s}"); // no reveal
+    }
+
+    // -- the op-0x1a sub-dialog case (asm 0x1122-0x1304) --
+    #[test]
+    fn bbd_op1a_subdialog() {
+        let mut m = FarMem::default();
+        let (rec, _holder, grp) = plant_doc(&mut m);
+        m.set_w(grp.disp(4), 1);
+        let base = 0x1000u16;
+        m.set_w(f(base, 0x6000), 0x2e);
+        m.set_w(f(base + 0xa, 0x6000), 3); // id
+        m.set_w(f(base + 0xe, 0x6000), 0x1a);
+        m.set_w(f(base + 0x1c, 0x6000), 10);
+        m.set_w(f(base + 0x1e, 0x6000), 20);
+        m.set_w(f(base + 0x20, 0x6000), 70);
+        m.set_w(f(base + 0x22, 0x6000), 50);
+        m.set_w(f(base + 0x24, 0x6000), 7); // di
+        m.set_w(f(base + 0x26, 0x6000), 5); // count
+        // "ab\cd": the backslash clears the 0xaa8 first-segment flag so
+        // the trailing "cd" flushes → di = 2 ≠ 0 → the ctl_chk gate fires
+        for (i, b) in b"ab\\cd".iter().enumerate() {
+            m.set_b(f(base + 0x28 + i as u16, 0x6000), *b);
+        }
+        m.set_b(f(0x0800, 0x6000), 0xff); // the dup target byte
+        let mut h = Bb {
+            class_atom: 0x1234,
+            cursor_rv: 0x0bad,
+            font_rv: 0x0f00,
+            tool_rv: 0x2222,
+            client_rv: 0x4444,
+            gate_rv: 0,
+            metrics: [(7u16, 100u16), (8, 80)].into_iter().collect(),
+            allocs: vec![f(0x100, 0x5000)],
+            dup_rv: f(0x0800, 0x6000),
+            c02ec_rv: f(0x0900, 0x6000),
+            c0512_rv: 0x7777,
+            aa8_rv: 2,
+            ..Default::default()
+        };
+        let ret = FUN_1108_0bbd(&mut h, &mut m, rec);
+        assert_eq!(ret, 0);
+        let s = h.evs();
+        // the bounded copy + NUL + dup
+        assert!(s.contains("strncpy1600(fffe:ff0e,6000:1028,5)"), "{s}");
+        assert_eq!(m.b(f(0x0800, 0x6000)), 0); // *dup = 0
+        // the rect block (y, x, y+h, x+w) after the POPUP measure
+        assert_eq!(m.w(BBD_RECT), 14);
+        assert_eq!(m.w(BBD_RECT.disp(2)), 24);
+        assert_eq!(m.w(BBD_RECT.disp(4)), 74); // 60+14
+        assert_eq!(m.w(BBD_RECT.disp(6)), 54); // 30+24
+        // the 17-word cite with the 10c0:0000 literal
+        assert!(
+            s.contains("c02ec(fffe:ffc6,7,fffe:ff0e,3,7000:9000,10c0:0,0,0,19120,17476,0)"),
+            "{s}"
+        );
+        assert_eq!(
+            m.d(f(0x104, 0x5000)),
+            0x6000_0900,
+            "rec16+4 = the result far; node+4 = {:x} alloc-ev {:?}",
+            m.d(f(0x1004, 0x6000)),
+            h.ev.iter().filter(|e| e.starts_with("alloc60b")).collect::<Vec<_>>()
+        ); // *(rec16+4) = the result far
+        assert_eq!(m.d(f(0x1004, 0x6000)), 0x5000_0100); // node+4 = the alloc far
+        assert!(s.contains("c0512(6000:900)"), "{s}");
+        assert_eq!(m.w(f(0x100, 0x5000)), 0x7777); // rec16+0 = the hwnd
+        assert!(s.contains("send111(30583,0x30,3840,0)"), "{s}");
+        assert!(s.contains("show42(30583,5)"), "{s}");
+        // 0xaa8 found segments → the ctl_chk delete on the result far
+        assert!(s.contains("ctlchk82f(6000:900, 1)"), "{s}");
+        // rec16+0x14 = 60 → bit 1 clear → no default focus
+        assert!(!s.contains("setfocus22"), "{s}");
+    }
+
+    // -- the pump dispatch path (asm 0x1dfe-0x1e6b, client-ancestor hit) --
+    #[test]
+    fn bbd_pump_dispatch_path() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        // the MSG the real GetMessage would have filled: hwnd 0, id 0x102
+        m.set_w(BBD_MSG, 0);
+        m.set_w(BBD_MSG.disp(2), 0x102);
+        let mut h = spin_h();
+        h.getmsg = 1; // the first call returns "got one"
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err()); // the spin on the 2nd getmsg
+        let s = h.evs();
+        // b82(client, 0) → false (a==0 → false per the 0b82 walk);
+        // b82(tool, 0) → false → the 0x1e4a dispatch band
+        assert!(s.contains("user90(fffe:ffa4,17476)"), "{s}");
+        assert!(s.contains("user113(fffe:ffa4)"), "{s}");
+        assert!(s.contains("user114(fffe:ffa4)"), "{s}");
+    }
+
+    // -- the pump swallow path (asm 0x1e0f-0x1e48, sys-key ranges) --
+    #[test]
+    fn bbd_pump_swallow_path() {
+        let mut m = FarMem::default();
+        let (rec, _holder, _grp) = plant_happy(&mut m);
+        m.set_w(BBD_MSG, 0x2222); // MSG.hwnd = the Mac window (tool3)
+        m.set_w(BBD_MSG.disp(2), 0x105); // in [0x100, 0x108]
+        let mut h = spin_h();
+        h.getmsg = 1;
+        let (out, h) = spin_result(h, &mut m, rec);
+        assert!(out.is_err());
+        let s = h.evs();
+        // b82(client, 0x2222) → the parent walk dies at 0 → false;
+        // b82(tool3, 0x2222) → a == b → true → 0x105 swallowed → continue
+        assert!(!s.contains("user90"), "{s}");
+        assert!(!s.contains("user113"), "{s}");
+        assert!(!s.contains("user114"), "{s}");
+        assert_eq!(s.matches("getmsg").count(), 2, "{s}"); // no dispatch loop
+    }
+}
 
