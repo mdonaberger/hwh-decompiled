@@ -408,6 +408,10 @@ fn self_sprite_exists(lib: &ResourceLibrary, id: i32) -> bool {
     lib.resource(b"Im08", id as i16).is_some()
 }
 
+fn a_dbg_pf(p: &Player, i: usize) -> Option<i32> { p.actors[i].pose_family }
+fn a_dbg_talking(p: &Player, i: usize) -> bool { p.actors[i].speaking }
+fn a_dbg_spoken(p: &Player, i: usize) -> bool { p.actors[i].has_spoken }
+
 pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
@@ -1233,6 +1237,10 @@ impl<'a> Player<'a> {
                 (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some())
             };
             let Some((id, head_id)) = sel else { continue };
+    if std::env::var("HWH_SEL_TRACE").is_ok() && char_id == 10 {
+        eprintln!("selt: tick {} char {} body {} pose_fam {:?} talking {} has_spoken {} family-dbg -> id {} at ({},{})",
+            self.tick, char_id, body, a_dbg_pf(self, ai), a_dbg_talking(self, ai), a_dbg_spoken(self, ai), id, acx, acy);
+    }
             if debug_actors && self.tick % 30 == 0 {
                 eprintln!("tick {}: draw actor {} body {} art {} head {:?} at scene ({},{})", self.tick, char_id, body, id, head_id, acx, acy);
             }
@@ -1780,6 +1788,12 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
             a.mood = mood;
             if let Some(f) = fam {
                 a.pose_family = Some(f);
+                // The mood = the newer command: clear the stale ACTN
+                // activity's held cel (the cry hold shadowed the
+                // surprised pose — the selector consumes action_cel
+                // first). The pose family = the draw source now.
+                a.action = None;
+                a.action_cel = None;
             }
         }
         self.log(&format!("mood {char_id} {mood}"));
