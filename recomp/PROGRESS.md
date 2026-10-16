@@ -28,9 +28,9 @@
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
-> 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
+> 1698/0 — hwh-host lib 1,458/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
-> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 9.87
+> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 9.8677
 > @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
 > reverted — the index-0 translate is UNIFORM; demo's +33 arcade band
 > was that commit, bisected; the +0.05/+0.03 residuals vs the old
@@ -81,7 +81,7 @@ final-state laws, evidence anchors, and open items.
   **8.5219** @1689 (the op-1 act law; +0.0007 on 5 rows vs the 8.5212
   gate-turn pin — 3 laugh arm-timing rows = the measured_fire_page
   standing TODO, 1 row improved by the Faces-free cry cadence) ·
-  philned **6.0825** @506 · jjfood **9.87** @435 (both improved under
+  philned **6.0825** @506 · jjfood **9.8677** @435 (both improved under
   the op-1/ACT + roster-6 park law and the wave-27 translate revert;
   refs target/w26/).
   demo **4.8437** @181 · 005 **7.5154** @281 (wave-27 re-strike after
@@ -96,7 +96,8 @@ final-state laws, evidence anchors, and open items.
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
   close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
   all 42 `ignored` tests against the binaries → 0 ignored since; the
-  wave-14 close measured 1688/0 (hwh-host lib 1,427/0) on `49496a2c`.
+  wave-14 close measured 1688/0 (lib 1,427/0) on `49496a2c`; wave-28
+grew the suite to 1698/0 (lib 1,458/0).
   Zero TODO/FIXME/unimplemented in crate sources. Concurrent renders
   need private `TMPDIR`s (span wavs collide).
 
@@ -577,11 +578,12 @@ final-state laws, evidence anchors, and open items.
 - LANDED: blit_frame passes translate0=true again (one flag + the
   comment); the bg-blit pin test's row markers shifted off the sentinel
   (index 0 is never a data marker). Gates: bioclass CMP_EXIT=0 · demo
-  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood **9.87** @435
+  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood **9.8677** @435
   (CORRECTED 2026-10-16 PM: the original addendum cited "jjfood
   CMP_EXIT=0" from the STALE Oct-14 gate-run.log — bg_62's stream
   truncated before jjfood and it was never measured that turn; the
-  fresh chain run measures 9.87, an IMPROVEMENT from 10.0589 — the
+  fresh chain run measures 9.8677 (all 435 rows differ: 409 improved /
+  26 worsened — the global backdrop law), an IMPROVEMENT from 10.0589 — the
   translate revert also corrects jjfood's index-0 backdrop pixels; ref
   target/w26/jjfood-w27.perframe.txt). demo/005 pins re-struck (the
   +0.055/+0.031 residuals vs the old pins = the wave-36/37 law-backed

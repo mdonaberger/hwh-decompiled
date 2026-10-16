@@ -43,11 +43,11 @@ workspace: `git log`, `recomp/PROGRESS.md`, `.taskloom/tickets/face-asm/FINDINGS
     reconciliation; pins + shas in `golden/baselines/`, corpus refs
     recomp/target/w26/):
     bioclass **8.5219** @1689 · demo **4.8437** @181 · 005
-    **7.5154** @281 · philned **6.0825** @506 · jjfood **9.87**
+    **7.5154** @281 · philned **6.0825** @506 · jjfood **9.8677**
     @435. Hard gate: every pair < 20. (wave-27: 8a99e8ab's blit_frame
     translate split reverted — the index-0 translate is UNIFORM; that
     commit was the bisected source of demo's 9.63 drift; the revert also
-    improved jjfood 10.0589→9.87; bioclass CMP_EXIT=0, all five plays
+    improved jjfood 10.0589→9.8677; bioclass CMP_EXIT=0, all five plays
     green or law-reconciled.)
   - Editor-lane play canary: fresh render `--start 396`, crop-golden
     `16,48,1308,978` → mean **18.24** @1689, 100% < 20. Re-struck at delta
@@ -197,7 +197,7 @@ and collide across lanes — cite hashes, not wave numbers.
    runner; roster-6 base side LEFT + park family/frame rows (6354
    renders); walk-end-restage latch promotion; the per-thing act
    timescale (jjfood τ=5, strict 7-lock fit); Face = PlaySnd verbatim
-   (01:18 law) at zero ticks. jjfood **9.87** · philned **6.0825**.
+   (01:18 law) at zero ticks. jjfood **9.8677** · philned **6.0825**.
    **The demo/005 reconciliation: CLOSED 2026-10-16 (wave-27)** —
    git-bisected to 8a99e8ab (the blit_frame translate split); reverted
    to the UNIFORM index-0 translate law; demo 9.63→**4.8437**, 005
