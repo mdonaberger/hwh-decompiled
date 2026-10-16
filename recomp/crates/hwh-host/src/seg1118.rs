@@ -1114,8 +1114,9 @@ pub fn FUN_1118_0ed5(h: &mut dyn Seg1118Host, m: &mut FarMem, r: Far) -> u16 {
 // seg 1078. Callers are plain cross-seg lcalls (NE reloc operands):
 // 0f10 ×13 — 1020:0x16c, 1058:{0x54a,0x5dd,0x7a7,0x99e,0xbaa,0xc23},
 // 1088:{0x187,0xb39,0xb84,0xbf5}, 10c0:0x63f, 10f0:0x3d60, 1128:0x5b0
-// (modeled as the `rects_measure_1118_0f10` / `rect_clip_0f10` env
-// seams); 0f5b ×2 — 1058:{0x11c6,0x133f}; 0ff7 ×1 — 1058:0x9d4; 0fcf
+// (the 10c0/1128/10f0 ports now route directly through the local
+// `rect_probe_0f10` helpers; the other segments remain unmodeled);
+// 0f5b ×2 — 1058:{0x11c6,0x133f}; 0ff7 ×1 — 1058:0x9d4; 0fcf
 // and 1082 — no callers found (linker-kept helpers). 101f is reached
 // only by the six intra-seg `push cs; call 0x101f` sites inside
 // 1082/10f5, 10f5 by 1098:0x368f.

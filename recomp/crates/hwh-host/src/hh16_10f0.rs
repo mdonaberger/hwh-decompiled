@@ -884,9 +884,6 @@ pub trait Seg10f0Api {
 
     // ── 1118/1120/1030/1090 misc ──
 
-    /// `FUN_1118_0f10(rect: far, delta: dword) -> al` — clip test
-    /// ([`hot_at_3cfe`] asm 0x3d5f).
-    fn rect_clip_0f10(&mut self, rect: Far, delta: u32) -> u8;
     /// `FUN_10a0_0b83(ptr: far, stride_b: word, base: far,
     /// stride_a: word, dest_a: far, dest_b: far, rect: far,
     /// dest_b2: far, flag: word)` — the hot-rect move blit
@@ -976,6 +973,49 @@ pub fn far_u8(api: &mut dyn Seg10f0Api, src: Far) -> u8 {
 /// Write a byte through [`Seg10f0Api::far_write`].
 pub fn set_far_u8(api: &mut dyn Seg10f0Api, dst: Far, v: u8) {
     api.far_write(dst, &[v]);
+}
+
+/// No-op [`crate::seg1118::Seg1118Host`] backing the direct `FUN_1118_0f10`
+/// probe: the landed body only touches `stack_check_1000_41cb` (defaulted),
+/// so the required KERNEL/COMMDLG/1000/USER methods are unreachable from
+/// `0f10` and answer with the house inert defaults.
+struct NoOpHost;
+impl crate::seg1118::Seg1118Host for NoOpHost {
+    fn lopen_kernel_85(&mut self, _p: crate::maint::Far, _m: u16) -> u16 { 0 }
+    fn lcreat_kernel_83(&mut self, _p: crate::maint::Far, _a: u16) -> u16 { 0 }
+    fn lclose_kernel_81(&mut self, _h: u16) {}
+    fn llseek_kernel_84(&mut self, _h: u16, _o: u32, _w: u16) -> u32 { 0 }
+    fn hread_kernel_349(&mut self, _h: u16, _b: crate::maint::Far, _c: u32) -> u32 { 0 }
+    fn hwrite_kernel_350(&mut self, _h: u16, _b: crate::maint::Far, _c: u32) -> u32 { 0 }
+    fn str_len_1000_15dc(&mut self, _s: crate::maint::Far) -> u16 { 0 }
+    fn str_copy_1000_156c(&mut self, _d: crate::maint::Far, _s: crate::maint::Far) {}
+    fn str_cat_1000_14b6(&mut self, _d: crate::maint::Far, _s: crate::maint::Far) {}
+    fn get_open_file_name_commdlg_1(&mut self, _o: crate::maint::Far) -> u16 { 0 }
+    fn get_save_file_name_commdlg_2(&mut self, _o: crate::maint::Far) -> u16 { 0 }
+    fn commdlg_ext_error_26(&mut self) -> u32 { 0 }
+    fn open_file_kernel_74(&mut self, _n: crate::maint::Far, _o: crate::maint::Far, _s: u16) -> u16 {
+        0
+    }
+}
+
+/// `FUN_1118_0f10` point-in-rect probe over the [`Seg10f0Api`] far model:
+/// transcribes the four rect words (`rect[+0..+8]`) into a scratch
+/// `hh16_tails::FarMem` (identical `seg<<16|off` packing) and runs the
+/// landed body [`crate::seg1118::FUN_1118_0f10`] — 1 iff the point
+/// `(x, y)` is inside the rect (all four edges inclusive), else 0.
+fn rect_probe_0f10(api: &mut dyn Seg10f0Api, rect: Far, x: u16, y: u16) -> u8 {
+    let r = crate::maint::Far { off: rect.off, seg: rect.seg };
+    let mut m = crate::hh16_tails::FarMem::default();
+    for i in 0..4u16 {
+        m.set_w(
+            crate::maint::Far {
+                off: rect.off.wrapping_add(i * 2),
+                seg: rect.seg,
+            },
+            far_u16(api, rect.disp(i * 2)),
+        );
+    }
+    crate::seg1118::FUN_1118_0f10(&mut NoOpHost, &mut m, x, y, r) as u8
 }
 
 // ── helpers over the sprite-slot table ──
@@ -3806,8 +3846,13 @@ pub fn hot_at_3cfe(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, 
     if far_u16(api, rec) != 1 {
         let rect = api.blit_dest_3e52(rec, ctx);
         if far_u8(api, rec.disp(2)) == 2 {
-            // asm 0x3d50: point local {x, y}; 0f10(rect, {y, x})
-            hit = api.rect_clip_0f10(dgm(0), u32::from(y) | (u32::from(x) << 16));
+            // asm 0x3d50-0x3d5f: the stage-object clip runs the landed
+            // seg1118::FUN_1118_0f10 over the DGROUP rect local (dgm(0)).
+            // The binary pushes the point as {lo = y, hi = x} — the mirror
+            // of the 1058/1128/10c0 packing (lo = x, hi = y) — so the
+            // frame law (lo -> x arg, hi -> y arg) lands the local y as
+            // the horizontal (x) probe arg and x as the vertical (y) arg.
+            hit = rect_probe_0f10(api, dgm(0), y, x);
         } else {
             let m = state.margin_2b52 as i16;
             let (x0, y0, x1, y1) =
@@ -5696,10 +5741,6 @@ mod tests {
             self.log.push(format!("0652({:x},{:?})", u32::from(cursor), rect));
             1
         }
-        fn rect_clip_0f10(&mut self, rect: Far, delta: u32) -> u8 {
-            self.log.push(format!("0f10({:x},{:#x})", u32::from(rect), delta));
-            1
-        }
         fn image_ctx_0436(&mut self) -> Far {
             self.log.push("0436()".into());
             Far::NULL
@@ -6940,12 +6981,24 @@ mod tests {
                 (2, &[2]),                // stage object → 0f10 clip test
             ],
         );
+        // asm 0x3d50-0x3d5f: the stage-object clip now runs the landed
+        // seg1118::FUN_1118_0f10 over the DGROUP rect local (dgm(0));
+        // seed a rect containing the point (x=6, y=5)
+        h.wr(dgm(0), &[0, 0, 0, 0, 10, 0, 10, 0]); // left/top/right/bottom
         assert_eq!(hot_at_3cfe(&mut h, &mut st, rec, 5, 6), 1);
         // fixture renders the stacked dwords: rec far {0x4000,0x3000},
         // pos far {0x900,0x3000} (from ctx_2b59)
         assert_eq!(h.log[0], "3e52(30004000,30000900)".to_string());
-        // asm 0x3d50-0x3d5f: 0f10(rect ss far, point dword {x=si, y=di})
-        assert_eq!(h.log[1], "0f10(11500000,0x60005)".to_string());
+        // swap-pinning asymmetric case: the binary push {lo = y, hi = x}
+        // lands x-arg = 5 (horizontal), y-arg = 6 (vertical);
+        // rect left=4/right=5 accepts x-arg=5, top=0/bottom=10 accepts
+        // y-arg=6 -> 1 (a non-swapped call probes x-arg=6 against
+        // right=5 and would return 0)
+        h.wr(dgm(0), &[4, 0, 0, 0, 5, 0, 10, 0]);
+        assert_eq!(hot_at_3cfe(&mut h, &mut st, rec, 5, 6), 1);
+        // negative: right edge 4 < 5 excludes the point → 0
+        h.wr(dgm(0), &[0, 0, 0, 0, 4, 0, 10, 0]);
+        assert_eq!(hot_at_3cfe(&mut h, &mut st, rec, 5, 6), 0);
     }
 
     #[test]

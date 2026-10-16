@@ -204,11 +204,15 @@ and collide across lanes — cite hashes, not wave numbers.
    7.58→**7.5154**, bioclass + jjfood byte-identical. Next levers: the
    act arm-at-text-position gap (measured_fire_page TODO), the walk
    bounded-opens, and the editor-lane remains (C.1-C.5).
-2. **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
-   anchors are frozen per-actor corpus DATA (no VM cast-table loader
-   recovered); ctor speed literal is 20 (sole +0x2b writer) while corpus
-   replays fit 8 — 2fps captures cannot arbitrate N; the collapse selector's
-   HH16-side queue path is exported-API driven with zero MAIN16 callers.
+2. **Walk bounded-opens + THE WALK LAW RESOLVED (2026-10-16, wave-29)**:
+   the walk op-list is SYNTHESIZED at arm time — the per-body triple
+   {body·1000+510, +104, +526} cycled with wait pacing (JJ
+   8510/8104/8526 = the golden locks; cel 8104 appears in ZERO ACTN
+   forks — decisive). The +250 bias = the complementary pose-2-bank
+   authoring base. LANDING SPEC READY (FINDINGS wave-29): synthesize
+   the triple at walk arm, draw action-cel-style, restore via the
+   walk-end restage. Still bounded-open: the speed literal (20 vs
+   corpus-fit 8) and the fill site's exact offset (unemitted).
 3. Caption page-clear timing inside LUT windows — unmodelable from merged
    page runs (boundaries discarded at build). Document-only; the wave-12
    "clear at next para start" caption law is DEAD (do not resurrect).
@@ -225,12 +229,15 @@ and collide across lanes — cite hashes, not wave numbers.
 2. ~~`FUN_1108_0bbd` untested pump exit path~~ CLOSED 2026-10-16
    (wave-28): the three exit legs pinned by hand-computed tests
    (+3, hwh-host 1458/0).
-3. Recorder census depth beyond 22ee=7 / 24cb=2 / 2dee=19 (+ the 196e shapes).
-4. Token-chrome port verification (the 902/903/938 strips are editor-UI
-   furniture; verify the port renders them where the editor shows them).
-5. Optional cleanup (wave-14 note): the `FUN_1118_0f10` caller seams in
-   `hh16_1128_10c0.rs` / `hh16_10f0.rs` still route through their env
-   traits — can be rewired to `seg1118::FUN_1118_0f10` to collapse the seams.
+3. ~~Recorder census depth~~ CLOSED 2026-10-16 (wave-29): every emit
+   site ported (the three-append surface + the direct-33a6 Shot bypass
+   + the 196e shapes); op 14 = a non-recorder residual (philned ×6,
+   Command::Unknown, round-trip safe).
+4. Token-chrome port verification (the 902/903/938 strips) — STILL
+   OPEN (the wave-29 agent died on model admission; re-dispatch).
+5. ~~`FUN_1118_0f10` seam collapse~~ CLOSED 2026-10-16 (wave-29): the
+   three env-trait seams rewired to direct seg1118 calls; the 10f0
+   site's mirrored point packing pinned by a swap test.
 
 ### D. UI shell (hwh-app is still a scaffold)
 Old tickets 024-027 unchecked: settings window, dialog manager, select

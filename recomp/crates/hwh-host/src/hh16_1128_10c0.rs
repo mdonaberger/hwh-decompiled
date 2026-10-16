@@ -183,6 +183,8 @@
 // FUN_* names kept verbatim from the decomp for ledger cross-reference.
 
 use crate::hh16_1120::{far, off_of, sel_of, Far, NIL};
+use crate::hh16_tails::FarMem as TailsFarMem;
+use crate::seg1118::Seg1118Host;
 use std::collections::BTreeMap;
 
 /// Far memory: the segment-model byte map (hh16_1120 law — unwritten
@@ -220,6 +222,46 @@ impl FarMem {
         self.w8(f + 2, c);
         self.w8(f + 3, d);
     }
+}
+
+/// No-op [`Seg1118Host`] backing the direct `FUN_1118_0f10` probe: the
+/// landed body only touches `stack_check_1000_41cb` (defaulted), so the
+/// 13 required KERNEL/COMMDLG/1000/USER methods are unreachable from
+/// `0f10` and answer with the house inert defaults.
+struct NoOpHost;
+impl Seg1118Host for NoOpHost {
+    fn lopen_kernel_85(&mut self, _p: crate::maint::Far, _m: u16) -> u16 { 0 }
+    fn lcreat_kernel_83(&mut self, _p: crate::maint::Far, _a: u16) -> u16 { 0 }
+    fn lclose_kernel_81(&mut self, _h: u16) {}
+    fn llseek_kernel_84(&mut self, _h: u16, _o: u32, _w: u16) -> u32 { 0 }
+    fn hread_kernel_349(&mut self, _h: u16, _b: crate::maint::Far, _c: u32) -> u32 { 0 }
+    fn hwrite_kernel_350(&mut self, _h: u16, _b: crate::maint::Far, _c: u32) -> u32 { 0 }
+    fn str_len_1000_15dc(&mut self, _s: crate::maint::Far) -> u16 { 0 }
+    fn str_copy_1000_156c(&mut self, _d: crate::maint::Far, _s: crate::maint::Far) {}
+    fn str_cat_1000_14b6(&mut self, _d: crate::maint::Far, _s: crate::maint::Far) {}
+    fn get_open_file_name_commdlg_1(&mut self, _o: crate::maint::Far) -> u16 { 0 }
+    fn get_save_file_name_commdlg_2(&mut self, _o: crate::maint::Far) -> u16 { 0 }
+    fn commdlg_ext_error_26(&mut self) -> u32 { 0 }
+    fn open_file_kernel_74(&mut self, _n: crate::maint::Far, _o: crate::maint::Far, _s: u16) -> u16 {
+        0
+    }
+}
+
+/// `FUN_1118_0f10` point-in-rect probe over the local [`FarMem`] model:
+/// transcribes the four rect words (`rect[+0..+8]`) into a scratch
+/// `hh16_tails::FarMem` (identical `seg<<16|off` packing) and runs the
+/// landed body [`crate::seg1118::FUN_1118_0f10`] — 1 iff the point
+/// `(x, y)` is inside the rect (all four edges inclusive), else 0.
+fn rect_probe_0f10(mem: &FarMem, rect: Far, x: u16, y: u16) -> u16 {
+    let r: crate::maint::Far = crate::maint::Far {
+        off: off_of(rect),
+        seg: sel_of(rect),
+    };
+    let mut m = TailsFarMem::default();
+    for i in 0..4u16 {
+        m.set_w(r.disp(i * 2), mem.r16(rect + (i as u32) * 2));
+    }
+    crate::seg1118::FUN_1118_0f10(&mut NoOpHost, &mut m, x, y, r)
 }
 
 // ---------------------------------------------------------------------
@@ -420,11 +462,6 @@ pub trait Seg1128Env {
     }
     /// `RectInRegion(h, ss:rect)` — GDI 0x1010:0xb5 (asm 06a7). Returns ax.
     fn gdi_rect_in_region_1010_00b5(&mut self, _h: u16, _rect: Far) -> u16 {
-        0
-    }
-    /// `FUN_1118_0f10(counts, v)` — rect-list hit test (asm 05af; the
-    /// callback target of the 05bb/0652 arms). Returns ax.
-    fn rects_measure_1118_0f10(&mut self, _counts: Far, _v: u32) -> u16 {
         0
     }
     /// `FUN_1118_0c6e(list_b, list_a)` — rect-list equality (asm 0741;
@@ -709,7 +746,7 @@ impl<E: Seg1128Env> Seg1128<E> {
     /// `FUN_1118_0f10(rec, v)` (lcall 05af, 8 bytes; pushes rec.seg,
     /// rec.off, then the dword). Returns ax.
     pub fn FUN_1128_0594(&mut self, v: u32, rec: Far) -> u16 {
-        self.env.rects_measure_1118_0f10(rec, v) // 05af
+        rect_probe_0f10(&self.mem, rec, (v & 0xffff) as u16, (v >> 16) as u16) // 05af
     }
 
     /// `FUN_1128_05bb` (asm 05bb-0620; ax=0x408) — region point test. Args
@@ -1848,10 +1885,6 @@ pub trait Seg10c0Env {
     fn user_create_window_1028_0029(&mut self, _args: [u16; 15]) -> u16 {
         0
     }
-    /// `FUN_1118_0f10(counts, v)` — rect-list hit test (asm 063e).
-    fn rects_measure_1118_0f10(&mut self, _counts: Far, _v: u32) -> u16 {
-        0
-    }
     /// `FUN_10a8_054e(bytes)` — dialog-record alloc (asm 0306, dword
     /// 0x11b). Returns dx:ax.
     fn dialog_alloc_10a8_054e(&mut self, _size: u32) -> Far {
@@ -2827,7 +2860,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
             return 0; // 0625/062e
         }
         let dst = far(sel_of(rec), off_of(rec) + 0x100); // 0630-0636
-        if self.env.rects_measure_1118_0f10(dst, v) & 0xff != 0 {
+        if rect_probe_0f10(&self.mem, dst, (v & 0xffff) as u16, (v >> 16) as u16) != 0 {
             1 // 064a
         } else {
             0 // 0651
@@ -3752,10 +3785,6 @@ mod tests {
             self.log.push(format!("rectinrgn {h} {r:#x}"));
             1
         }
-        fn rects_measure_1118_0f10(&mut self, c: Far, v: u32) -> u16 {
-            self.log.push(format!("measure0f10 {c:#x} {v}"));
-            1
-        }
         fn rects_equal_1118_0c6e(&mut self, b: Far, a: Far) -> u16 {
             self.log.push(format!("equal0c6e {b:#x} {a:#x}"));
             1
@@ -4059,10 +4088,6 @@ mod tests {
         fn user_create_window_1028_0029(&mut self, a: [u16; 15]) -> u16 {
             self.log.push(format!("createwin {a:?}"));
             self.hwnd
-        }
-        fn rects_measure_1118_0f10(&mut self, c: Far, v: u32) -> u16 {
-            self.log.push(format!("measure0f10 {c:#x} {v}"));
-            1
         }
         fn dialog_alloc_10a8_054e(&mut self, s: u32) -> Far {
             self.log.push(format!("dialog54e {s}"));
@@ -4782,8 +4807,12 @@ mod tests {
         st.FUN_1128_0504(far(1, 0), far(3, 0), 0x33, 0x44); // op 2 → draw_10d0_06d1 arm (default)
         st.FUN_1128_0534(far(1, 0), far(3, 0), 0x33, 0x44); // op 4
         st.FUN_1128_0564(far(1, 0), far(3, 0), 0x33, 0x44); // op 3
-        st.FUN_1128_0594(0x11223344, far(1, 0)); // asm 05af
-        assert_eq!(st.env.log[0], "measure0f10 0x10000 287454020"); // the dword rides verbatim (0x11223344)
+        // rect at far(1,0): rect[+0]=0x0040, rect[+2]=0x0002 (from the
+        // w32 above); seed the right/bottom edges so the landed 0f10
+        // probe (x = lo = 0x3344, y = hi = 0x1122) answers 1
+        st.mem.w16(far(1, 0) + 4, 0x4000); // rect[+4] >= x
+        st.mem.w16(far(1, 0) + 6, 0x2000); // rect[+6] >= y
+        assert_eq!(st.FUN_1128_0594(0x11223344, far(1, 0)), 1); // asm 05af -> seg1118::FUN_1118_0f10
     }
 
     #[test]
@@ -5058,16 +5087,17 @@ mod tests {
         assert_eq!(st.FUN_10c0_0512(NIL), 0); // asm 0536
         st.mem.w8(far(1, 0) + 0x10c, 1);
         st.mem.w8(far(1, 0), 1);
+        st.mem.w16(far(1, 0x100) + 4, 10); // rect[+4] >= x=9 (y=0): the 0f10 clip at dst=far(1,0x100)
         assert_eq!(st.FUN_10c0_060b(far(1, 0), 9), 1); // asm 063e → 064a
         st.FUN_10c0_06c3(far(1, 0), 1); // asm 06e2
-        assert_eq!(st.env.log[1], "enablewin 51 1");
+        assert_eq!(st.env.log[0], "enablewin 51 1");
         st.FUN_10c0_0724(far(1, 0)); // asm 0745
-        assert_eq!(st.env.log[2], "sendmsg 51 0x406 0 0");
+        assert_eq!(st.env.log[1], "sendmsg 51 0x406 0 0");
         st.FUN_10c0_074e(far(1, 0), 0x1234); // asm 0770
-        assert_eq!(st.env.log[3], "sendmsg 51 0x403 0 4660");
+        assert_eq!(st.env.log[2], "sendmsg 51 0x403 0 4660");
         st.env.sendmsg_ret = far(3, 0); // the 0x406 count → 3
         assert_eq!(st.FUN_10c0_0779(far(1, 0), far(5, 0)), 1); // fstrcmp default 0 → si=1
-        assert_eq!(st.env.log[5], "sendmsg 51 0x408 0 4026597440"); // asm 080f (idx-1=0, lparam = the ss local)
+        assert_eq!(st.env.log[4], "sendmsg 51 0x408 0 4026597440"); // asm 080f (idx-1=0, lparam = the ss local)
         assert_eq!(st.FUN_10c0_085c(far(1, 0)), 4); // sendmsg_ret 3 → 3+1 (asm 0894)
         assert_eq!(st.env.log.last(), Some(&"sendmsg 51 0x407 0 0".to_string())); // asm 087e
     }
