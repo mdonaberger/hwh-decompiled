@@ -39,15 +39,15 @@ workspace: `git log`, `recomp/PROGRESS.md`, `.taskloom/tickets/face-asm/FINDINGS
     (gate mode since 2026-10-16: render + diff + cmp against
     `golden/baselines/bioclass.perframe.txt`, exit 1 on any diff;
     `--freeze` re-baselines per the re-freeze law only).
-  - Frozen matrix (wave-26 re-strike 2026-10-16, after the Chuck/ACT
-    lane; pins + shas in `golden/baselines/*.meta.json`, corpus refs
+  - Frozen matrix (wave-27 re-strike 2026-10-16, after the demo/005
+    reconciliation; pins + shas in `golden/baselines/`, corpus refs
     recomp/target/w26/):
-    bioclass **8.5219** @1689 · demo **4.7891*** @181 · 005
-    **7.4849*** @281 · philned **6.0825** @506 · jjfood **10.0589**
-    @435. Hard gate: every pair < 20. (*demo/005 pins STALE-PRESERVED:
-    the PRE-CHANGE tree already measured 9.6337/7.5811 — pre-existing
-    drift from the 10-15/16 waves, byte-identical through wave-26; the
-    demo +33 tail = the TOP open reconciliation lane.)
+    bioclass **8.5219** @1689 · demo **4.8437** @181 · 005
+    **7.5154** @281 · philned **6.0825** @506 · jjfood **10.0589**
+    @435. Hard gate: every pair < 20. (wave-27: 8a99e8ab's blit_frame
+    translate split reverted — the index-0 translate is UNIFORM; that
+    commit was the bisected source of demo's 9.63 drift; all five plays
+    green or law-reconciled, bioclass + jjfood CMP_EXIT=0.)
   - Editor-lane play canary: fresh render `--start 396`, crop-golden
     `16,48,1308,978` → mean **18.24** @1689, 100% < 20. Re-struck at delta
     0.00 through every editor landing (last: GateStrike14 on this tree).
@@ -197,10 +197,12 @@ and collide across lanes — cite hashes, not wave numbers.
    renders); walk-end-restage latch promotion; the per-thing act
    timescale (jjfood τ=5, strict 7-lock fit); Face = PlaySnd verbatim
    (01:18 law) at zero ticks. jjfood **10.0589** · philned **6.0825**.
-   **The top open item is now the demo/005 stale-pin reconciliation**
-   (pre-existing drift 9.6337/7.5811, demo +33 tail — suspect the
-   wave-37 re-time vs the demo manifest pairing), then the act
-   arm-at-text-position gap (measured_fire_page TODO).
+   **The demo/005 reconciliation: CLOSED 2026-10-16 (wave-27)** —
+   git-bisected to 8a99e8ab (the blit_frame translate split); reverted
+   to the UNIFORM index-0 translate law; demo 9.63→**4.8437**, 005
+   7.58→**7.5154**, bioclass + jjfood byte-identical. Next levers: the
+   act arm-at-text-position gap (measured_fire_page TODO), the walk
+   bounded-opens, and the editor-lane remains (C.1-C.5).
 2. **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
    anchors are frozen per-actor corpus DATA (no VM cast-table loader
    recovered); ctor speed literal is 20 (sole +0x2b writer) while corpus

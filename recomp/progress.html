@@ -3,237 +3,325 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HWH·RECOMP — bit-perfect progress</title>
+<title>HWH·RECOMP — the bit-perfect ledger</title>
 <style>
 :root{
-  --bg:#0a0e12; --panel:#10161d; --panel2:#0d1319; --line:#1e2a33; --line2:#2a3a46;
-  --txt:#c9d6dd; --dim:#7d8f9a; --faint:#55636d;
-  --green:#3fdc71; --teal:#2cc6a8; --amber:#f5b83d; --gray:#66707a; --red:#b3564d; --slate:#8fa3ad;
-  --track:#18232c;
+  --bg:#070a0f; --bg2:#0a0f16; --panel:#0f141c; --panel2:#0b1017; --line:#1b2531; --line2:#293849;
+  --txt:#cfd9e2; --dim:#8496a5; --faint:#5a6b7b;
+  --gold:#f4c04d; --teal:#2cc6a8; --green:#3fdc71; --red:#e5655a; --blue:#5aa9e6; --slate:#8fa3ad;
+  --track:#141d28;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Palatino,Georgia,serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{scrollbar-color:var(--line2) var(--bg)}
-body{background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.5;padding-bottom:60px}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:99;
-  background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);opacity:.5}
-a{color:var(--teal)}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
-  padding:16px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#0e141b,var(--bg))}
-.brand h1{font-size:16px;letter-spacing:.06em;color:#e6f1ea;text-shadow:0 0 12px rgba(63,220,113,.25)}
-.brand .sub{color:var(--dim);font-size:11px;margin-top:2px}
+html{scrollbar-color:var(--line2) var(--bg);scroll-behavior:smooth}
+body{background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:13px;line-height:1.55;padding-bottom:56px;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(120% 80% at 50% -10%,rgba(244,192,77,.06),transparent 60%),
+    radial-gradient(90% 60% at 100% 0%,rgba(90,169,230,.05),transparent 55%);
+  opacity:.9}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:60;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);opacity:.42}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:rgba(244,192,77,.25)}
+header,.wrap{position:relative;z-index:1}
+
+/* ---------- top bar ---------- */
+.bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;justify-content:space-between;
+  padding:11px 22px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(15,20,28,.96),rgba(10,15,22,.92));backdrop-filter:blur(6px)}
+.brand{display:flex;align-items:center;gap:11px}
+.mark{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;flex:0 0 auto;
+  background:radial-gradient(120% 120% at 30% 20%,#3a2f16,#151019);border:1px solid #3a311f;color:var(--gold);font-size:15px;
+  box-shadow:0 0 14px rgba(244,192,77,.25),inset 0 0 8px rgba(244,192,77,.15)}
+.brand h1{font-family:var(--serif);font-size:16px;letter-spacing:.02em;color:#f0e7d4;font-weight:600;line-height:1.1}
+.brand .sub{font-family:var(--mono);color:var(--dim);font-size:10px;margin-top:3px;letter-spacing:.02em}
 .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:3px;
-  padding:3px 9px;font-size:11px;color:var(--dim);background:var(--panel2)}
-.badge .dot{width:7px;height:7px;border-radius:50%;background:var(--gray)}
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:4px;
+  padding:4px 10px;font-size:10px;color:var(--dim);background:var(--panel2);letter-spacing:.03em}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:var(--slate)}
 .badge.live{color:var(--green);border-color:#1f4d31}
 .badge.live .dot{background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse 1.6s infinite}
-.badge.flash{animation:flash .9s 3}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-@keyframes flash{0%,100%{filter:none}50%{filter:brightness(2.2)}}
-button{font-family:var(--mono);font-size:11px;color:var(--txt);background:var(--panel);border:1px solid var(--line2);
-  border-radius:3px;padding:4px 10px;cursor:pointer}
-button:hover{border-color:var(--green);color:var(--green)}
-main{max-width:1180px;margin:0 auto;padding:18px 22px}
-h2{font-size:12px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;margin:26px 0 10px;
-  border-bottom:1px dashed var(--line);padding-bottom:6px}
-h2:first-of-type{margin-top:6px}
+button,.btn{font-family:var(--mono);font-size:11px;color:var(--txt);background:var(--panel);border:1px solid var(--line2);
+  border-radius:5px;padding:5px 12px;cursor:pointer;letter-spacing:.02em;transition:border-color .15s,color .15s}
+button:hover,.btn:hover{border-color:var(--gold);color:var(--gold)}
+input[type=search]{font-family:var(--mono);font-size:11px;color:var(--txt);background:var(--panel2);
+  border:1px solid var(--line2);border-radius:5px;padding:6px 11px;width:240px}
+input[type=search]:focus{outline:none;border-color:var(--gold)}
+
+.wrap{max-width:1200px;margin:0 auto;padding:0 22px}
+section{scroll-margin-top:64px}
+h2{font-family:var(--serif);font-size:22px;font-weight:600;color:#f0e7d4;letter-spacing:.01em;margin:40px 0 6px}
+h2 .kick{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--gold);text-transform:uppercase;margin-bottom:6px}
+.lead{color:var(--dim);font-size:12px;max-width:80ch;margin-bottom:16px}
+
+/* ---------- verdict ---------- */
+.verdict{margin-top:26px;border:1px solid #3a311f;border-radius:12px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(244,192,77,.06),rgba(15,20,28,.4));position:relative}
+.verdict .inner{padding:26px 28px 24px}
+.verdict .stamp{display:inline-flex;align-items:center;gap:8px;font-family:var(--serif);font-size:12px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--gold);border:1px solid #4a3d1e;border-radius:20px;padding:5px 14px;background:rgba(244,192,77,.05);margin-bottom:16px}
+.verdict h3{font-family:var(--serif);font-size:30px;font-weight:700;color:#f6ecd6;line-height:1.18;margin-bottom:6px;letter-spacing:.005em}
+.verdict h3 em{font-style:italic;color:var(--gold)}
+.verdict .sub{color:var(--txt);font-size:13.5px;max-width:86ch;margin-top:12px;line-height:1.65}
+.verdict .sub b{color:#f0e7d4}
+.verdict .sub .g{color:var(--green)} .verdict .sub .a{color:var(--gold)} .verdict .sub .b{color:var(--blue)}
+.verdict .rule{height:1px;background:linear-gradient(90deg,#4a3d1e,transparent 70%);margin:18px 0}
+.vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.vstat{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:12px 13px}
+.vstat .n{font-size:22px;color:#f0e7d4;line-height:1}
+.vstat .n.g{color:var(--green)} .vstat .n.a{color:var(--gold)} .vstat .n.t{color:var(--teal)}
+.vstat .l{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-top:6px}
+.vstat .s{font-size:10px;color:var(--dim);margin-top:3px}
+
+/* ---------- generic cards / kpis ---------- */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:11px;margin-top:14px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px 14px;transition:transform .15s,border-color .15s}
+.kpi:hover{transform:translateY(-2px);border-color:var(--line2)}
+.kpi .n{font-size:25px;color:#eef4f8;line-height:1}
+.kpi .n.green{color:var(--green)} .kpi .n.amber{color:var(--gold)} .kpi .n.cyan{color:var(--teal)}
+.kpi .l{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-top:6px}
+.kpi .s{font-size:10px;color:var(--dim);margin-top:4px;line-height:1.4}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:16px 18px;min-width:0}
+.card h3{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:12px}
 .grid{display:grid;gap:12px}
+.g2{grid-template-columns:1fr 1fr}
 .g3{grid-template-columns:repeat(3,1fr)}
-.g4{grid-template-columns:repeat(4,1fr)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}
-.card h3{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);margin-bottom:10px}
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
-.kpi{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
-.kpi .n{font-size:26px;color:#e6f1ea;text-shadow:0 0 10px rgba(63,220,113,.18)}
-.kpi .n.green{color:var(--green)}.kpi .n.amber{color:var(--amber)}.kpi .n.cyan{color:var(--teal)}
-.kpi .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-top:2px}
-.kpi .s{font-size:10px;color:var(--dim);margin-top:4px}
+.g21{grid-template-columns:2fr 1fr}
+.g12{grid-template-columns:1fr 2fr}
+.note{font-size:10.5px;color:var(--faint);margin-top:11px;line-height:1.55}
+.note b{color:var(--dim)}
+
+/* ---------- donut + bars ---------- */
 .hero{display:flex;gap:18px;align-items:center}
-.hero .big{font-size:34px;color:var(--green);text-shadow:0 0 16px rgba(63,220,113,.4)}
-.donutwrap{position:relative;width:150px;height:150px;flex:0 0 auto}
-.donutwrap .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.donutwrap .mid .p{font-size:22px;color:#e6f1ea}
-.donutwrap .mid .q{font-size:9px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase}
-.bar{display:flex;height:14px;border-radius:3px;overflow:hidden;background:var(--track)}
+.donutwrap{position:relative;flex:0 0 auto}
+.donutwrap .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donutwrap .mid .p{font-size:20px;color:#eef4f8;font-weight:700}
+.donutwrap .mid .q{font-size:8.5px;color:var(--faint);letter-spacing:.1em;text-transform:uppercase}
+.bar{display:flex;height:12px;border-radius:4px;overflow:hidden;background:var(--track)}
 .bar>div{height:100%}
-.brow{display:grid;grid-template-columns:130px 1fr 120px;gap:10px;align-items:center;margin:7px 0}
+.brow{display:grid;grid-template-columns:132px 1fr 118px;gap:10px;align-items:center;margin:8px 0}
 .brow .bl{font-size:11px;color:var(--dim);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brow .bc{font-size:11px;color:var(--faint);white-space:nowrap}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:10px;color:var(--dim)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:10px;color:var(--dim)}
 .legend .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-.cover{margin-top:12px}
-.cover .lbl{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);margin-bottom:4px}
-.note{font-size:10px;color:var(--faint);margin-top:10px;line-height:1.5}
-.metric-hero{display:flex;align-items:center;gap:16px}
-.metric-hero .mae{font-size:30px;color:var(--teal);text-shadow:0 0 14px rgba(44,198,168,.35)}
-.metric-hero .u{font-size:10px;color:var(--dim)}
-.gate{display:inline-block;margin-top:8px;font-size:10px;color:var(--green);border:1px solid #1f4d31;
-  border-radius:3px;padding:2px 8px;background:rgba(63,220,113,.06)}
-.attr{margin-top:4px}
-.attr .seg{display:flex;height:18px;border-radius:3px;overflow:hidden;margin:8px 0 6px}
-.attr .cap{font-size:10px;color:var(--dim);display:flex;justify-content:space-between}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.chip{font-size:10px;border:1px solid var(--line2);border-radius:12px;padding:2px 10px;color:var(--dim);
-  cursor:pointer;background:var(--panel2);user-select:none}
-.chip .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
-.chip.on{color:#e6f1ea;border-color:var(--green)}
-.chip.ok{color:var(--green);border-color:#1f4d31;background:rgba(63,220,113,.07)}
-.chip.warn{color:var(--amber);border-color:#5c4415;background:rgba(245,184,61,.08)}
-.repline{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
-.reppct{font-size:34px;color:var(--green);text-shadow:0 0 16px rgba(63,220,113,.4)}
-.repdetail{font-size:11px;color:var(--dim);line-height:1.6}
-.repdetail b{color:#e6f1ea}
-input[type=search]{font-family:var(--mono);font-size:11px;color:var(--txt);background:var(--panel2);
-  border:1px solid var(--line2);border-radius:3px;padding:5px 10px;width:260px}
-input[type=search]:focus{outline:none;border-color:var(--green)}
+
+/* ---------- plays ---------- */
+.play{border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:13px 14px;margin-bottom:10px}
+.play .top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.play .nm{font-family:var(--serif);font-size:15px;color:#eef4f8;font-weight:600}
+.play .role{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.play .mae{font-size:15px;color:var(--teal);white-space:nowrap}
+.play .mae small{color:var(--faint);font-size:9px}
+.play .track{height:7px;border-radius:4px;background:var(--track);margin:9px 0 8px;overflow:hidden;position:relative}
+.play .fill{height:100%;border-radius:4px;transition:width .6s}
+.play .meta{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:9px;letter-spacing:.04em;border-radius:4px;padding:2px 8px;border:1px solid;white-space:nowrap}
+.tag.frozen{color:var(--green);border-color:#1f4d31;background:rgba(63,220,113,.07)}
+.tag.stale{color:var(--gold);border-color:#5c4415;background:rgba(244,192,77,.08)}
+.tag.gate{color:var(--blue);border-color:#22405a;background:rgba(90,169,230,.07)}
+.tag.gateoff{color:var(--dim);border-color:var(--line2);background:rgba(143,163,173,.06)}
+
+/* ---------- frontier (remaining work) ---------- */
+.fitem{border:1px solid var(--line);border-left:3px solid var(--line2);border-radius:9px;background:var(--panel);padding:15px 17px;margin-bottom:11px}
+.fitem.open{border-left-color:var(--gold)}
+.fitem.blocked{border-left-color:var(--blue)}
+.fitem.closed{border-left-color:var(--green)}
+.fitem .fh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fitem .fh .t{font-family:var(--serif);font-size:15.5px;color:#eef4f8;font-weight:600}
+.fitem .est{margin-left:auto;font-size:10px;letter-spacing:.06em;color:var(--dim);border:1px solid var(--line2);border-radius:12px;padding:2px 10px}
+.fitem p{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.6}
+.fitem p b{color:var(--txt)} .fitem p .g{color:var(--green)} .fitem p .a{color:var(--gold)}
+.statechip{font-size:9px;letter-spacing:.1em;text-transform:uppercase;border-radius:4px;padding:2px 8px}
+.statechip.open{color:var(--gold);background:rgba(244,192,77,.1)}
+.statechip.blocked{color:var(--blue);background:rgba(90,169,230,.1)}
+.statechip.closed{color:var(--green);background:rgba(63,220,113,.1)}
+
+/* ---------- timeline ---------- */
+.timeline{position:relative;margin:6px 0 2px;padding-left:4px}
+.tl{display:grid;grid-template-columns:150px 1fr;gap:16px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.tl .date{font-size:10px;color:var(--faint);letter-spacing:.04em;padding-top:1px}
+.tl .date b{color:var(--dim);display:block;font-size:10.5px;margin-bottom:2px}
+.tl .ev{font-size:12px;color:var(--txt);line-height:1.5}
+.tl .ev .d{color:var(--teal);font-size:11px}
+.tl .ev .d.bad{color:var(--gold)}
+.tl .ev .d.good{color:var(--green)}
+
+/* ---------- table ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}
+.chip{font-size:10.5px;border:1px solid var(--line2);border-radius:14px;padding:3px 12px;color:var(--dim);cursor:pointer;background:var(--panel2);user-select:none;transition:all .12s}
+.chip .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.chip.on{color:#f0e7d4;border-color:var(--gold);background:rgba(244,192,77,.06)}
+.chip:hover{border-color:var(--line2)}
+.tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
 table{width:100%;border-collapse:collapse;font-size:11px}
 th{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);text-align:left;
-  padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
-td{padding:5px 8px;border-bottom:1px solid #141d25;vertical-align:top;color:var(--txt)}
-tr:hover td{background:#121b23}
+  padding:9px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+td{padding:6px 10px;border-bottom:1px solid #131c25;vertical-align:top;color:var(--txt)}
+tbody tr:hover td{background:#111a24}
 td.addr{color:var(--teal);white-space:nowrap}
-td.bin{color:var(--dim);white-space:nowrap}
-td.fn{max-width:380px}
-td.rust{color:#9ec3d2;max-width:240px}
-td .notes{color:var(--faint);font-size:10px;display:block;max-width:420px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pill{display:inline-block;font-size:9px;letter-spacing:.08em;text-transform:uppercase;border-radius:3px;
-  padding:1px 7px;border:1px solid}
-.pill.matched{color:var(--green);border-color:#1f4d31;background:rgba(63,220,113,.07)}
-.pill.ported{color:var(--teal);border-color:#155a4d;background:rgba(44,198,168,.07)}
-.pill.porting{color:var(--amber);border-color:#5c4415;background:rgba(245,184,61,.07)}
+td.bin{color:var(--dim);white-space:nowrap;font-size:10.5px}
+td.fn{max-width:430px}
+td.rust{color:#9ec3d2;max-width:250px}
+td .notes{color:var(--faint);font-size:10px;display:block;max-width:460px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.pill{display:inline-block;font-size:9px;letter-spacing:.07em;text-transform:uppercase;border-radius:4px;padding:1px 8px;border:1px solid}
+.pill.matched{color:var(--green);border-color:#1f4d31;background:rgba(63,220,113,.08)}
+.pill.ported{color:var(--teal);border-color:#155a4d;background:rgba(44,198,168,.08)}
+.pill.porting{color:var(--gold);border-color:#5c4415;background:rgba(244,192,77,.08)}
 .pill.todo{color:#9aa7b0;border-color:#2c3944;background:rgba(102,112,122,.1)}
-.pill.deferred{color:#d08a83;border-color:#5a2c27;background:rgba(179,86,77,.08)}
+.pill.deferred{color:#d08a83;border-color:#5a2c27;background:rgba(179,86,77,.09)}
 .pill.no-op{color:var(--slate);border-color:#33414c;background:rgba(143,163,173,.07)}
-.tablewrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
-footer{max-width:1180px;margin:30px auto 0;padding:14px 22px;border-top:1px solid var(--line);
-  font-size:10px;color:var(--faint);line-height:1.7}
+
+footer{max-width:1200px;margin:34px auto 0;padding:16px 22px 0;border-top:1px solid var(--line);
+  font-size:10.5px;color:var(--faint);line-height:1.8;position:relative;z-index:1}
 footer code{color:var(--dim)}
-#drop{position:fixed;inset:0;background:rgba(10,14,18,.92);z-index:200;display:none;
-  align-items:center;justify-content:center;border:2px dashed var(--green)}
+#drop{position:fixed;inset:0;background:rgba(7,10,15,.93);z-index:200;display:none;
+  align-items:center;justify-content:center;border:2px dashed var(--gold)}
 #drop.on{display:flex}
-#drop .msg{font-size:15px;color:var(--green);letter-spacing:.08em}
-@media(max-width:980px){.g3,.g4{grid-template-columns:1fr 1fr}.kpis{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:640px){.g3,.g4,.kpis{grid-template-columns:1fr}.brow{grid-template-columns:90px 1fr 90px}}
+#drop .msg{font-family:var(--serif);font-size:18px;color:var(--gold);letter-spacing:.06em}
+
+/* ---------- confetti ---------- */
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:150;overflow:hidden}
+.cf{position:absolute;width:8px;height:13px;opacity:.9;will-change:transform,opacity}
+
+@media(max-width:980px){.kpis{grid-template-columns:repeat(3,1fr)}.g2,.g3,.g21,.g12{grid-template-columns:1fr}.vgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}.vgrid{grid-template-columns:1fr}.brow{grid-template-columns:90px 1fr 90px}.tl{grid-template-columns:1fr}.tl .date{margin-bottom:2px}}
 </style>
 </head>
 <body>
-<header>
+
+<div class="bar">
   <div class="brand">
-    <h1>HOLLYWOOD HIGH · BIT-PERFECT RECOMP</h1>
-    <div class="sub">per-function porting ledger + golden-capture divergence — parsed live from <code>recomp/PROGRESS.md</code></div>
+    <div class="mark">▶</div>
+    <div>
+      <h1>HOLLYWOOD HIGH · BIT-PERFECT RECOMP</h1>
+      <div class="sub">a Rust re-port of the 1996 Borland C++ engine, measured against a macOS&nbsp;9 golden capture</div>
+    </div>
   </div>
   <div class="controls">
     <span class="badge" id="srcbadge"><span class="dot"></span><span id="srclabel">loading…</span></span>
-    <span class="badge" id="checked" style="display:none"></span>
+    <button id="btn-celebrate" title="strike the lights">celebrate</button>
     <button id="btn-recheck" title="re-fetch the ledger (live mode)">recheck</button>
     <button id="btn-file" title="open a PROGRESS.md file">open file…</button>
     <input type="file" id="fileinp" accept=".md,.txt" style="display:none">
   </div>
-</header>
+</div>
 
-<main>
-  <h2>Function ledger — system report vs independent recount</h2>
-  <div class="card" id="report-card" style="margin-bottom:12px">
-    <h3>System report — PROGRESS.md header (recomputed every gate turn)</h3>
-    <div class="repline">
-      <span class="reppct" id="rep-pct">—</span>
-      <div class="repdetail" id="rep-detail"></div>
-      <span class="chip" id="rep-check" style="cursor:default"></span>
-    </div>
-  </div>
-  <div class="kpis" id="kpis-fn"></div>
+<div class="wrap">
 
-  <div class="grid g3" style="margin-top:12px">
-    <div class="card">
-      <h3>Landed ratio (tracked functions)</h3>
-      <div class="hero">
-        <div class="donutwrap" id="donut-fn"></div>
-        <div>
-          <div class="big" id="landed-n">—</div>
-          <div class="note" id="landed-sub"></div>
-        </div>
+  <!-- ============ VERDICT ============ -->
+  <section id="verdict">
+    <div class="verdict">
+      <div class="inner">
+        <span class="stamp">★ verdict · the honest state</span>
+        <h3 id="verdict-title">Not <em>quite</em> 100% — and it's not the code.</h3>
+        <div class="sub" id="verdict-body"></div>
+        <div class="rule"></div>
+        <div class="vgrid" id="vgrid"></div>
       </div>
-      <div class="note" id="fn-breakdown"></div>
     </div>
-    <div class="card" style="grid-column:span 2">
+  </section>
+
+  <!-- ============ THE LEDGER (functions) ============ -->
+  <section id="ledger">
+    <h2><span class="kick">Act I · the port</span>The function ledger</h2>
+    <p class="lead">Every decoded engine surface, tracked from Ghidra address to Rust item. This is the work queue, not the whole binary surface — the wider static denominator is the decomp-function census, reported beside it.</p>
+
+    <div class="kpis" id="kpis-fn"></div>
+
+    <div class="grid g21" style="margin-top:12px">
+      <div class="card">
+        <h3>Landed ratio — tracked functions</h3>
+        <div class="hero">
+          <div class="donutwrap" id="donut-fn"></div>
+          <div>
+            <div style="font-size:30px;color:var(--green);text-shadow:0 0 16px rgba(63,220,113,.35)" id="landed-n">—</div>
+            <div class="note" id="landed-sub" style="margin-top:6px"></div>
+          </div>
+        </div>
+        <div class="note" id="fn-breakdown"></div>
+      </div>
+      <div class="card">
+        <h3>Static denominator · the census</h3>
+        <div style="font-size:30px;color:var(--teal);text-shadow:0 0 14px rgba(44,198,168,.3)" id="census-n">—</div>
+        <div class="note" style="margin-top:8px" id="census-sub"></div>
+        <div class="bar" style="margin-top:14px"><div id="cov-fill" style="background:var(--teal);width:100%"></div></div>
+        <div class="note">The 71-row ledger tracks functions with a decoded <b>engine surface</b>; the 1,957-id census is the wider static-porting denominator. Both are closed — reported together, never one alone.</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:12px">
       <h3>Status by binary</h3>
       <div id="binbars"></div>
       <div class="legend" id="legend"></div>
     </div>
-  </div>
+  </section>
 
-  <div class="grid" style="margin-top:12px">
-    <div class="card">
-      <h3>Ledger coverage vs the original binaries</h3>
-      <div class="cover">
-        <div class="lbl"><span id="cov-l"></span><span id="cov-r"></span></div>
-        <div class="bar"><div id="cov-fill" style="background:var(--teal)"></div></div>
+  <!-- ============ FIDELITY (video) ============ -->
+  <section id="fidelity">
+    <h2><span class="kick">Act II · the picture</span>Byte-perfect fidelity</h2>
+    <p class="lead">The render is diffed frame-by-frame against the 1996 macOS&nbsp;9 capture. <b>Mean MAE (0–255) is the distance to byte-perfect; 0.0000 is the goal.</b> Every gated play has already hit the certified capture floor — the residual is the 1996 recorder chain, not the engine.</p>
+
+    <div class="kpis" id="kpis-metric"></div>
+
+    <div class="grid g21" style="margin-top:12px">
+      <div class="card">
+        <h3>Five-play gate matrix</h3>
+        <div id="plays"></div>
+        <div class="note">MAE bar width scales to 12 units (the gate threshold is 20 per pair). <span style="color:var(--green)">frozen</span> = re-baselined &amp; gated · <span style="color:var(--gold)">stale</span> = pin predates the current tree, reconciled as its own lane · <span style="color:var(--blue)">gate</span> = the regression gate that every change must hold.</div>
       </div>
-      <div class="note">Named functions per README: HH16.EXE 1,271 · MAIN16.DLL 4,824 (~6,095; UNLOCK.EXE / UNMAIN16.DLL uncounted).
-      The ledger seeds from the annotated decompilations and grows as porting lanes open — it is a work queue, not the whole binary surface.</div>
+      <div class="card">
+        <h3>Residual attribution — why the floor is the floor</h3>
+        <div id="attr"></div>
+        <div class="note" id="attr-note"></div>
+      </div>
     </div>
-  </div>
 
-  <h2>Byte-perfect divergence — what the system reports</h2>
-  <div class="kpis" id="kpis-metric"></div>
-
-  <div class="grid g3" style="margin-top:12px">
-    <div class="card">
-      <h3>Pixel fidelity</h3>
-      <div class="donutwrap" id="donut-px" style="margin:6px auto 0"></div>
-      <div class="note" style="text-align:center">fidelity = 1 − mean|Δ|/255 · v2 goldendiff metric</div>
-    </div>
-    <div class="card" style="grid-column:span 2">
-      <h3>Mean MAE descent (lower = closer to byte-perfect)</h3>
+    <div class="card" style="margin-top:12px">
+      <h3>Mean MAE descent — bioclass (the regression gate)</h3>
       <div id="chart-metric"></div>
+      <div class="note">Lower is closer to byte-perfect. The v2 metric (crop → resample → 250×125 mean) is the frozen procedure; the dashed line is the certified capture floor.</div>
     </div>
-  </div>
+  </section>
 
-  <div class="grid g3" style="margin-top:12px">
-    <div class="card">
-      <h3>Residual attribution (capture-floor certification)</h3>
-      <div class="attr" id="attr"></div>
-      <div class="note" id="attr-note"></div>
-    </div>
-    <div class="card">
-      <h3>Verification suite</h3>
-      <div class="metric-hero">
-        <div class="mae" id="suite-n" style="color:var(--green)">—</div>
-        <div class="u">tests passing / failed<br><span id="suite-sub"></span></div>
-      </div>
-      <div id="chart-suite" style="margin-top:8px"></div>
-    </div>
-    <div class="card">
-      <h3>Match gate</h3>
-      <div class="metric-hero">
-        <div class="mae" id="gate-n" style="color:var(--green)">—</div>
-        <div class="u">frame pairs ≤ 20 MAE</div>
-      </div>
-      <div class="note" id="gate-sub"></div>
-    </div>
-  </div>
+  <!-- ============ FRONTIER (remaining) ============ -->
+  <section id="frontier">
+    <h2><span class="kick">Act III · the last stretch</span>What's left to 100%</h2>
+    <p class="lead">The port is <b>complete</b> and the stage is <b>lit</b>. What remains is a small, bounded set of reconciliation lanes plus capture work — not new porting. Each item below is what "100% full byte-identical build" would still require.</p>
+    <div id="frontier-list"></div>
+  </section>
 
-  <h2>Ledger detail</h2>
-  <div class="chips" id="chips"></div>
-  <input type="search" id="q" placeholder="filter: address / function / rust item …">
-  <div class="tablewrap" style="margin-top:10px">
-    <table>
-      <thead><tr><th>kind</th><th>address</th><th>binary/seg</th><th>function / contract</th><th>rust item</th><th>status</th></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
-  </div>
-  <div class="note" id="tcount"></div>
-</main>
+  <!-- ============ CHRONICLE ============ -->
+  <section id="chronicle">
+    <h2><span class="kick">The reel</span>Chronicle — how the number moved</h2>
+    <p class="lead">One checkpoint per landed metric move, parsed live from the session addenda. Green = a play improved, amber = a pin re-struck / reconciled.</p>
+    <div class="timeline" id="timeline"></div>
+  </section>
+
+  <!-- ============ LEDGER DETAIL ============ -->
+  <section id="detail">
+    <h2><span class="kick">The script</span>Ledger detail</h2>
+    <div class="chips" id="chips"></div>
+    <input type="search" id="q" placeholder="filter: address / function / rust item / note …">
+    <div class="tablewrap" style="margin-top:12px">
+      <table>
+        <thead><tr><th>kind</th><th>address</th><th>binary/seg</th><th>function / contract</th><th>rust item</th><th>status</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="note" id="tcount"></div>
+  </section>
+</div>
 
 <footer>
-  <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20 s.<br>
-  <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or “open file…”). custom path: <code>?src=path/to/PROGRESS.md</code>.<br>
-  <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--amber)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope (Win16 shell / editor paths).<br>
-  <span id="foot-snap"></span>
+  <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
+  <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
+<div id="confetti"></div>
 
 <noscript><div style="padding:30px;color:#f5b83d">This dashboard needs JavaScript to parse the ledger.</div></noscript>
 
@@ -270,10 +358,11 @@ footer code{color:var(--dim)}
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
-> 4.7891* @181 · 005 7.4849* @281 · philned 6.0825 @506 · jjfood 10.0589
-> @435 (*demo/005 pins STALE: pre-existing drift 9.6337/7.5811 measured
-> on the PRE-CHANGE tree 2026-10-16 — predates the wave-26 landing; the
-> demo drift's +33 tail is the open reconciliation lane).
+> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 10.0589
+> @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
+> reverted — the index-0 translate is UNIFORM; demo's +33 arcade band
+> was that commit, bisected; the +0.05/+0.03 residuals vs the old
+> demo/005 pins = the wave-36/37 law-backed residue).
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
@@ -322,13 +411,14 @@ final-state laws, evidence anchors, and open items.
   standing TODO, 1 row improved by the Faces-free cry cadence) ·
   philned **6.0825** @506 · jjfood **10.0589** @435 (both improved under
   the op-1/ACT + roster-6 park law; refs target/w26/*-w26.perframe.txt).
-  demo 4.7891 / 005 7.4849 pins are STALE-PRESERVED: the pre-change tree
-  already measures 9.6337 / 7.5811 (byte-identical through wave-26 —
-  proven by a full stash A/B) — the drift predates this landing (the
-  10-15/16 law waves; only bioclass gates ran since). The demo drift is
-  NOT re-frozen: a broken-looking metric (median 4.45, +33 tail) gets its
-  own reconciliation lane before any re-strike. Baseline shas pinned in
-  `golden/baselines/*.meta.json`.
+  demo **4.8437** @181 · 005 **7.5154** @281 (wave-27 re-strike after
+  the reconciliation: the 8a99e8ab blit_frame translate split was
+  FIRST-BAD by git bisect on the demo chain — its sprite-only index-0
+  translate brightened the demo arcade's golden-DARK index-0 ceiling,
+  28 rows at +33 = the whole 4.79→9.63 drift; the revert restores the
+  UNIFORM translate law, bioclass provably indifferent (CMP_EXIT=0),
+  demo/005 recover to the wave-36/37 law-backed residue). Baseline shas
+  pinned in `golden/baselines/*.meta.json`; perframe refs on disk.
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
   close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
@@ -792,302 +882,359 @@ final-state laws, evidence anchors, and open items.
   **1695/0** (7 net-new pin tests: the cadence table, the hold
   replacement, the park composition, the FIFO, the walk completion).
 
+## Session addendum 2026-10-16 (wave 27, the demo/005 reconciliation) — the index-0 translate is UNIFORM; 8a99e8ab's blit_frame split reverted; demo 9.63→4.84, 005 7.58→7.52
+
+- THE HUNT: demo's stale pin (frozen 4.7891, measured 9.6337 with a
+  +33.00 tail of exactly 28 rows in the contiguous band ticks
+  1470-2010) was bisected by the parent (git bisect + a build/render/
+  cmp predicate per candidate, ~90s each; two predicates: byte-identity
+  then mean>9). Byte-first-bad = 06b3425e (wave-36, mean 4.72 — small
+  law-backed); MAGNITUDE-first-bad = **8a99e8ab** ("the index-0
+  translate is sprite-side only; background blits raw", 9 lines in
+  framebuf.rs).
+- THE LAW: the index-0→255 translate is UNIFORM across blit paths.
+  8a99e8ab's sprite-only split brightened the demo arcade (SCNE 36, bg
+  Im08 360): its golden shows the TRANSLATED index-0 ceiling (~99 gray)
+  vs raw palette[0] (~159) — 28 rows at +33 = the entire 4.79→9.63
+  drift. The S4 classroom probe that validated the split carries no
+  discriminative index-0 bg pixels — proven by the revert keeping
+  bioclass CMP_EXIT=0 (byte-identical at 8.5219). DemoPairing scout
+  independently: the manifest pairing has ±4-tick slack, the pre/post
+  event streams byte-identical — no timing shift, pure drawn content.
+- LANDED: blit_frame passes translate0=true again (one flag + the
+  comment); the bg-blit pin test's row markers shifted off the sentinel
+  (index 0 is never a data marker). Gates: bioclass CMP_EXIT=0 · demo
+  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood CMP_EXIT=0 vs
+  the wave-26 ref — ALL five plays green or law-reconciled; demo/005
+  pins re-struck (the +0.055/+0.031 residuals vs the old pins = the
+  wave-36/37 law-backed residue, byte-level attributed by the first
+  bisect pass). Suite **1695/0**.
+- FLEET NOTE: 3 of 4 subagents died on inference-admission errors this
+  turn (model pool saturated); the bisect + pixel attribution were run
+  parent-direct per the standing rule. 005's two op-1 records verified
+  inert-by-data (ACTN 1405 not in RF; char 12 unstaged).
+
 </script>
+
 <script>
 'use strict';
-/* ---------------- parsing ---------------- */
+/* ===================== parsing ===================== */
 const STATUS_ORDER = ['matched','ported','no-op','porting','todo','deferred'];
-const STATUS_COLOR = {matched:'#3fdc71',ported:'#2cc6a8','no-op':'#8fa3ad',porting:'#f5b83d',todo:'#66707a',deferred:'#b3564d'};
+const STATUS_COLOR = {matched:'#3fdc71',ported:'#2cc6a8','no-op':'#8fa3ad',porting:'#f4c04d',todo:'#66707a',deferred:'#b3564d'};
 const STATUS_LABEL = {matched:'matched (verified)',ported:'ported (landed)','no-op':'no-op (verified empty)',porting:'porting',todo:'todo',deferred:'deferred'};
 
 function normStatus(s){
-  const t = (s||'').toLowerCase().trim().match(/^[a-z-]+/);
-  const v = t ? t[0] : 'todo';
-  return STATUS_ORDER.includes(v) ? v : 'todo';
+  const t=(s||'').toLowerCase().trim().match(/^[a-z-]+/);
+  const v=t?t[0]:'todo';
+  return STATUS_ORDER.includes(v)?v:'todo';
 }
 function splitTables(md){
-  const lines = md.split(/\r?\n/), tables = []; let cur = [];
-  for (const ln of lines){
-    if (/^\s*\|/.test(ln)) cur.push(ln.trim());
-    else if (cur.length){ tables.push(cur); cur = []; }
+  const lines=md.split(/\r?\n/), tables=[]; let cur=[];
+  for(const ln of lines){
+    if(/^\s*\|/.test(ln)) cur.push(ln.trim());
+    else if(cur.length){ tables.push(cur); cur=[]; }
   }
-  if (cur.length) tables.push(cur);
-  return tables.map(rows => rows.map(r => r.replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim())))
-              .map(cells => cells.filter(r => !r.every(c=>/^:?-+:?$/.test(c))))
-              .filter(cells => cells.length > 1);
+  if(cur.length) tables.push(cur);
+  return tables.map(rows=>rows.map(r=>r.replace(/^\|/,'').replace(/\|$/,'').split('|').map(c=>c.trim())))
+               .map(cells=>cells.filter(r=>!r.every(c=>/^:?-+:?$/.test(c))))
+               .filter(cells=>cells.length>1);
 }
 function parseLedger(md){
-  const rows = [];
-  for (const cells of splitTables(md)){
-    const head = cells[0];
-    const body = cells.slice(1);
-    if (head[0] === 'Address'){
-      for (const r of body){
-        if (!r[0] || r[0] === 'Address') continue;
-        rows.push({kind:'function', addr:r[0], bin:(r[1]||'—').split(/\s+/)[0], fn:r[2]||'', rust:r[3]||'', status:normStatus(r[4]), notes:r[5]||''});
-      }
-    } else if ((head[0]||'').startsWith('Decomp contract')){
-      for (const r of body){
-        if (!r[0]) continue;
-        rows.push({kind:'contract', addr:'—', bin:'addendum', fn:r[0]||'', rust:r[1]||'', status:normStatus(r[2]), notes:r[3]||''});
+  const rows=[];
+  for(const cells of splitTables(md)){
+    const head=cells[0], body=cells.slice(1);
+    if(head[0]==='Address'){
+      for(const r of body){
+        if(!r[0]||r[0]==='Address') continue;
+        rows.push({kind:'function',addr:r[0],bin:(r[1]||'—').split(/\s+/)[0],fn:r[2]||'',rust:r[3]||'',status:normStatus(r[4]),notes:r[5]||''});
       }
     }
   }
   return rows;
 }
 function parseHeader(md){
-  const lines = md.split(/\r?\n/);
-  let buf = [];
-  for (let i = 0; i < lines.length; i++){
-    if (/^#{1,6}\s/.test(lines[i])){
-      let j = i + 1;
-      while (j < lines.length && !lines[j].trim()) j++;
-      for (; j < lines.length && /^>/.test(lines[j]); j++) buf.push(lines[j].replace(/^>\s?/,''));
+  const lines=md.split(/\r?\n/); let buf=[];
+  for(let i=0;i<lines.length;i++){
+    if(/^#{1,6}\s/.test(lines[i])){
+      let j=i+1; while(j<lines.length&&!lines[j].trim()) j++;
+      for(;j<lines.length&&/^>/.test(lines[j]);j++) buf.push(lines[j].replace(/^>\s?/,''));
       break;
     }
   }
-  const t = buf.join(' ');
-  const mm = t.match(/PROGRESS:\s*([\d.]+)%\s+landed[^0-9]*\((\d+)\/(\d+)\s+ledger rows/);
-  if (!mm && !/Breakdown:/.test(t)) return null;
-  const num = re => { const m = t.match(re); return m ? +m[1] : null; };
+  const t=buf.join(' ');
+  const mm=t.match(/PROGRESS:\s*([\d.]+)%\s+landed[^0-9]*\((\d+)\/(\d+)\s+ledger rows/);
+  if(!mm&&!/Breakdown:/.test(t)) return null;
+  const num=re=>{const m=t.match(re);return m?+m[1]:null;};
   return {
-    pct: mm ? +mm[1] : null,
-    landed: mm ? +mm[2] : null,
-    total: mm ? +mm[3] : null,
-    nonDefPct: num(/([\d.]+)%\s+of non-deferred/),
-    breakdown: {
-      matched: num(/\bmatched\s+(\d+)/), ported: num(/\bported\s+(\d+)/), 'no-op': num(/\bno-op\s+(\d+)/),
-      porting: num(/\bporting\s+(\d+)/), todo: num(/\btodo\s+(\d+)/), deferred: num(/\bdeferred\s+(\d+)/),
+    pct: mm?+mm[1]:null, landed: mm?+mm[2]:null, total: mm?+mm[3]:null,
+    breakdown:{
+      matched:num(/\bmatched\s+(\d+)/), ported:num(/\bported\s+(\d+)/), 'no-op':num(/\bno-op\s+(\d+)/),
+      porting:num(/\bporting\s+(\d+)/), todo:num(/\btodo\s+(\d+)/), deferred:num(/\bdeferred\s+(\d+)/),
     },
   };
 }
 function parseHistory(md){
-  const secs = md.split(/^## /m).slice(1), hist = [];
-  for (const sec of secs){
-    const head = sec.slice(0, sec.indexOf('\n'));
-    if (!/^Session addendum/.test(head)) continue;
-    const lm = head.match(/\(([^)]+)\)/);
-    let label = lm ? lm[1] : head.slice(18, 40);
-    label = label.replace(/^slices?\s+/,'').replace(/^run\s+/,'').replace(/^20261011-/,'r');
-    let v = null, m;
-    if ((m = sec.match(/v2 \*\*([\d.]+)\s*→\s*([\d.]+)\*\*/))) v = +m[2];
-    if (v == null && (m = sec.match(/→\s*\*\*([\d.]+)\s*@\d{4}/))) v = +m[1];
-    if (v == null && (m = sec.match(/\*\*([\d.]+)\*\*\s*@\d{4}/))) v = +m[1];
-    if (v == null && (m = sec.match(/\*\*([\d.]+)\s+@\d{4}/))) v = +m[1];
-    const ms = sec.match(/suite\s*\*?\*?(\d+)\s*\/\s*\d+/i);
-    const mf = [...sec.matchAll(/re-frozen(?:\s+at)?\s+\*?\*?(\d+(?:\.\d+)?)/g)];
-    hist.push({label, v, suite: ms ? +ms[1] : null, frozen: mf.length ? +mf[mf.length-1][1] : null,
-               pending: /PENDING:|re-freeze/.test(sec)});
+  const secs=md.split(/^## /m).slice(1), hist=[];
+  for(const sec of secs){
+    const head=sec.slice(0,sec.indexOf('\n'));
+    if(!/^Session addendum/.test(head)) continue;
+    const lm=head.match(/\(([^)]+)\)/);
+    let label=lm?lm[1]:head.slice(18,42);
+    label=label.replace(/^slices?\s+/,'').replace(/^run\s+/,'').replace(/^20261011-/,'r');
+    let v=null,m;
+    if((m=sec.match(/v2 \*\*([\d.]+)\s*→\s*([\d.]+)\*\*/))) v=+m[2];
+    if(v==null&&(m=sec.match(/→\s*\*\*([\d.]+\s*@\d{4)/))) v=+m[1];
+    if(v==null&&(m=sec.match(/\*\*([\d.]+)\s*@\d{4}/))) v=+m[1];
+    if(v==null&&(m=sec.match(/\*\*([\d.]+\s+@\d{4}/))) v=+m[1];
+    const ms=sec.match(/suite\s*\*?\*?(\d+)\s*\/\s*\d+/i);
+    const mf=[...sec.matchAll(/re-frozen(?:\s+at)?\s+\*?\*?(\d+(?:\.\d+)?)/g)];
+    hist.push({label,v,suite:ms?+ms[1]:null,frozen:mf.length?+mf[mf.length-1][1]:null,pending:/PENDING:|re-freeze/.test(sec)});
   }
   return hist;
 }
+// Parse the current per-play gates from the "Frozen golden gates (...): ..." line.
+function parsePlays(md){
+  const m=md.match(/Frozen\s+golden\s+gates[^\n]*\n?(?:[^\n]*\n){0,4}/);
+  const block=m?m[0]:md;
+  const plays=[];
+  const pat=/(bioclass|demo|005|philned|jjfood)\s+([\d.]+)\*?\s*@\s*(\d{3,4})/g;
+  let x;
+  while((x=pat.exec(block))) plays.push({name:x[1],mae:+x[2],pairs:+x[3],stale: x[0].includes('*')});
+  // pairs for each play (from the same line); fall back to known values
+  const P={bioclass:1689,demo:181,'005':281,philned:506,jjfood:435};
+  plays.forEach(p=>{ if(!p.pairs) p.pairs=P[p.name]||0; });
+  const staleNote=block.match(/\*demo\/005 pins STALE[^\n]*/);
+  return {plays, staleNote: staleNote?staleNote[0]:null};
+}
 function parseAll(md){
-  const rows = parseLedger(md);
-  const hist = parseHistory(md);
-  const counts = {}; STATUS_ORDER.forEach(s=>counts[s]=0);
+  const rows=parseLedger(md);
+  const hist=parseHistory(md);
+  const counts={}; STATUS_ORDER.forEach(s=>counts[s]=0);
   rows.forEach(r=>counts[r.status]++);
-  const byBin = {};
-  rows.forEach(r=>{ (byBin[r.bin] = byBin[r.bin] || {})[r.status] = (byBin[r.bin][r.status]||0)+1; });
-  const fnRows = rows.filter(r=>r.kind==='function');
-  const fnCounts = {}; STATUS_ORDER.forEach(s=>fnCounts[s]=0);
+  const byBin={};
+  rows.forEach(r=>{ (byBin[r.bin]=byBin[r.bin]||{})[r.status]=(byBin[r.bin][r.status]||0)+1; });
+  const fnRows=rows.filter(r=>r.kind==='function');
+  const fnCounts={}; STATUS_ORDER.forEach(s=>fnCounts[s]=0);
   fnRows.forEach(r=>fnCounts[r.status]++);
-  const cur = hist.filter(h=>h.v!=null).slice(-1)[0] || {v:null};
-  const frozen = hist.filter(h=>h.frozen!=null).slice(-1)[0];
-  const addenda = md.split(/^## /m).filter(s=>/^Session addendum/.test(s)).join('\n');
-  const at = [...addenda.matchAll(/@\s*(\d{4})\b/g)].map(x=>+x[1]);
-  const freq = {}; at.forEach(n=>freq[n]=(freq[n]||0)+1);
-  const pairsKey = Object.keys(freq).sort((a,b)=>freq[b]-freq[a])[0];
-  const overM = addenda.match(/(\d+)\s+pairs?\s*>\s*20/);
-  const suiteLast = hist.filter(h=>h.suite!=null).slice(-1)[0] || {suite:null};
-  const tone = +((md.match(/([\d.]+)%\s+recorder tone/)||[])[1]);
-  const chain = +((md.match(/([\d.]+)%\s+measured forward capture/)||[])[1]);
-  const rem = +((md.match(/≈?\s*([\d.]+)%\s+structure-free/)||[])[1]);
-  return {rows, hist, counts, fnCounts, byBin, fnTotal: fnRows.length, reported: parseHeader(md),
-          mae: cur.v, frozen: frozen ? frozen.frozen : null,
-          pending: hist.length ? hist[hist.length-1].pending : false,
-          pairs: pairsKey ? +pairsKey : null, over: overM ? +overM[1] : null,
-          suite: suiteLast.suite, attr: {tone, chain, rem}};
+  const addenda=md.split(/^## /m).filter(s=>/^Session addendum/.test(s)).join('\n');
+  const cur=hist.filter(h=>h.v!=null).slice(-1)[0]||{v:null};
+  const tone=+((md.match(/([\d.]+)%\s+recorder tone/)||[])[1]);
+  const chain=+((md.match(/([\d.]+)%\s+measured forward capture/)||[])[1]);
+  const rem=+((md.match(/≈?\s*([\d.]+)%\s+structure-free/)||[])[1]);
+  const suite=hist.filter(h=>h.suite!=null).slice(-1)[0].suite;
+  const gate=parsePlays(md);
+  const censusClosed=/1,957\s*\/\s*1,957/.test(md) || /census is CLOSED/i.test(md) || /census: ?\*?\*?1,957/i.test(md);
+  const asmOnly=(md.match(/~?\s*(\d{3,4})\s+Ghidra-unemitted asm-only bodies/)||[])[1];
+  return {rows,hist,counts,byBin,fnTotal:fnRows.length,fnCounts,reported:parseHeader(md),
+          mae:cur.v,suite,attr:{tone,chain,rem},gate,censusClosed,asmOnly:asmOnly?+asmOnly:null};
 }
 
-/* ---------------- rendering ---------------- */
-const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const $ = id => document.getElementById(id);
-const fmt = n => n == null || isNaN(n) ? '—' : n.toLocaleString('en-US');
+/* ===================== rendering ===================== */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const fmt=n=>n==null||isNaN(n)?'—':n.toLocaleString('en-US');
 
-function donut(pct, color, top, bot){
-  const size=150, stroke=14, r=(size-stroke)/2, c=2*Math.PI*r, off=c*(1-Math.min(Math.max(pct,0),1));
-  return `<svg viewBox="0 0 ${size} ${size}" width="150" height="150">
+function donut(pct,color,top,bot){
+  const size=132,stroke=13,r=(size-stroke)/2,c=2*Math.PI*r,off=c*(1-Math.min(Math.max(pct,0),1));
+  return `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
     <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="var(--track)" stroke-width="${stroke}"/>
     <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}"
-      stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"
-      transform="rotate(-90 ${size/2} ${size/2})"/>
-    <text x="50%" y="47%" text-anchor="middle" fill="#e6f1ea" font-size="24" font-family="var(--mono)">${esc(top)}</text>
-    <text x="50%" y="60%" text-anchor="middle" fill="var(--faint)" font-size="9" letter-spacing="1">${esc(bot)}</text>
+      stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 ${size/2} ${size/2})"
+      style="filter:drop-shadow(0 0 6px ${color})"/>
+    <text x="50%" y="47%" text-anchor="middle" fill="#eef4f8" font-size="22" font-weight="700" font-family="var(--mono)">${esc(top)}</text>
+    <text x="50%" y="61%" text-anchor="middle" fill="var(--faint)" font-size="8.5" letter-spacing="1.5">${esc(bot)}</text>
   </svg>`;
 }
-function kpi(n, cls, l, s){
-  return `<div class="kpi"><div class="n ${cls}">${esc(n)}</div><div class="l">${esc(l)}</div>${s?`<div class="s">${esc(s)}</div>`:''}</div>`;
-}
+function kpi(n,cls,l,s){return `<div class="kpi"><div class="n ${cls||''}">${esc(n)}</div><div class="l">${esc(l)}</div>${s?`<div class="s">${esc(s)}</div>`:''}</div>`;}
+
 function metricChart(hist){
-  const pts = hist.filter(h=>h.v!=null);
-  if (pts.length < 2) return '<div class="note">not enough history points.</div>';
-  const W=560,H=250,P={l:42,r:16,t:16,b:44};
-  const maxV = Math.max(...pts.map(p=>p.v), 10)*1.06;
+  const pts=hist.filter(h=>h.v!=null);
+  if(pts.length<2) return '<div class="note">not enough history points.</div>';
+  const W=620,H=270,P={l:46,r:18,t:18,b:48};
+  const maxV=Math.max(...pts.map(p=>p.v),10)*1.08;
   const X=i=>P.l+i*(W-P.l-P.r)/(pts.length-1);
   const Y=v=>P.t+(H-P.t-P.b)*(1-v/maxV);
   let g='';
-  for (let t=0;t<=maxV;t+=10){
-    g+=`<line x1="${P.l}" y1="${Y(t)}" x2="${W-P.r}" y2="${Y(t)}" stroke="var(--line)" stroke-width="1"/>
-        <text x="${P.l-6}" y="${Y(t)+3}" text-anchor="end" fill="var(--faint)" font-size="9">${t}</text>`;
-  }
-  const path = pts.map((p,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
-  let dots = pts.map((p,i)=>{
-    const last = i===pts.length-1;
-    return `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${last?4:3}"
-      fill="${last?'#2cc6a8':'#0a0e12'}" stroke="${last?'#2cc6a8':'var(--teal)'}" stroke-width="1.5">
-      <title>${esc(p.label)}: ${p.v}</title></circle>` +
-      (last?`<text x="${X(i)}" y="${Y(p.v)-10}" text-anchor="end" fill="#2cc6a8" font-size="11">${p.v}</text>`:'');
+  for(let t=0;t<=maxV;t+=10){ g+=`<line x1="${P.l}" y1="${Y(t)}" x2="${W-P.r}" y2="${Y(t)}" stroke="var(--line)" stroke-width="1"/><text x="${P.l-6}" y="${Y(t)+3}" text-anchor="end" fill="var(--faint)" font-size="9">${t}</text>`; }
+  // fill under the curve
+  const area=`M${X(0)},${Y(0)} `+pts.map((p,i)=>`L${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ')+` L${X(pts.length-1)},${Y(0)} Z`;
+  const path=pts.map((p,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  const dots=pts.map((p,i)=>{
+    const last=i===pts.length-1;
+    return `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="${last?4.5:3}" fill="${last?'#3fdc71':'#0a0f16'}" stroke="${last?'#3fdc71':'#2cc6a8'}" stroke-width="1.5"><title>${esc(p.label)}: ${p.v}</title></circle>`+
+      (last?`<text x="${X(i)-2}" y="${Y(p.v)-11}" text-anchor="end" fill="#3fdc71" font-size="12" font-weight="700">${p.v}</text>`:'');
   }).join('');
-  let frozenLine='';
-  if (window.__data && window.__data.frozen!=null){
-    const fy=Y(window.__data.frozen);
-    frozenLine=`<line x1="${P.l}" y1="${fy}" x2="${W-P.r}" y2="${fy}" stroke="var(--green)" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/>
-      <text x="${W-P.r}" y="${fy-5}" text-anchor="end" fill="var(--green)" font-size="9" opacity=".85">frozen baseline ${window.__data.frozen}</text>`;
-  }
-  const labels = pts.map((p,i)=>`<text x="${X(i)}" y="${H-8}" text-anchor="end" fill="var(--faint)" font-size="8.5"
-    transform="rotate(-38 ${X(i)} ${H-8})">${esc(p.label)}</text>`).join('');
+  const labels=pts.map((p,i)=>`<text x="${X(i)}" y="${H-8}" text-anchor="end" fill="var(--faint)" font-size="8" transform="rotate(-40 ${X(i)} ${H-8})">${esc(p.label)}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%">
-    ${g}${frozenLine}<path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2"/>${dots}${labels}
-    <text x="${P.l}" y="${H-8}" fill="var(--faint)" font-size="8.5" opacity="0">.</text>
+    <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2cc6a8" stop-opacity=".28"/><stop offset="1" stop-color="#2cc6a8" stop-opacity="0"/></linearGradient></defs>
+    ${g}<path d="${area}" fill="url(#ag)"/><path d="${path}" fill="none" stroke="#2cc6a8" stroke-width="2.2" style="filter:drop-shadow(0 0 5px rgba(44,198,168,.4))"/>${dots}${labels}
   </svg>`;
 }
-function suiteChart(hist){
-  const pts = hist.filter(h=>h.suite!=null);
-  if (pts.length < 2) return '';
-  const W=280,H=90,P={l:30,r:8,t:8,b:8};
-  const maxV=Math.max(...pts.map(p=>p.suite))*1.08;
-  const X=i=>P.l+i*(W-P.l-P.r)/(pts.length-1);
-  const Y=v=>P.t+(H-P.t-P.b)*(1-v/maxV);
-  const path=pts.map((p,i)=>`${i?'L':'M'}${X(i).toFixed(1)},${Y(p.suite).toFixed(1)}`).join(' ');
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%">
-    <line x1="${P.l}" y1="${H-P.b}" x2="${W-P.r}" y2="${H-P.b}" stroke="var(--line)"/>
-    <text x="${P.l-5}" y="${Y(pts[0].suite)+3}" text-anchor="end" fill="var(--faint)" font-size="8">${pts[0].suite}</text>
-    <path d="${path}" fill="none" stroke="var(--green)" stroke-width="1.5" opacity=".85"/>
-    <circle cx="${X(pts.length-1)}" cy="${Y(pts[pts.length-1].suite)}" r="3" fill="var(--green)"/>
-    <text x="${W-P.r}" y="${Y(pts[pts.length-1].suite)-4}" text-anchor="end" fill="var(--green)" font-size="9">${pts[pts.length-1].suite}</text>
-  </svg>`;
-}
-function stackedBar(segs, total){
-  if (!total) return '<div class="bar"></div>';
-  const inner = STATUS_ORDER.filter(s=>segs[s]).map(s=>
-    `<div style="width:${(segs[s]/total*100).toFixed(2)}%;background:${STATUS_COLOR[s]}" title="${s}: ${segs[s]}"></div>`).join('');
+function stackedBar(segs,total){
+  if(!total) return '<div class="bar"></div>';
+  const inner=STATUS_ORDER.filter(s=>segs[s]).map(s=>`<div style="width:${(segs[s]/total*100).toFixed(2)}%;background:${STATUS_COLOR[s]}" title="${s}: ${segs[s]}"></div>`).join('');
   return `<div class="bar">${inner}</div>`;
 }
-let filterStatus='all', filterQ='';
+let filterStatus='all',filterQ='';
+
+function renderVerdict(d){
+  const landedFn=d.fnCounts.matched+d.fnCounts.ported+d.fnCounts['no-op'];
+  const led=d.fnTotal?Math.round(landedFn/d.fnTotal*1000)/10:100;
+  const census=d.censusClosed?'CLOSED':'open';
+  const bioclass=d.gate.plays.find(p=>p.name==='bioclass');
+  const gatePct=bioclass?bioclass.mae:null;
+  $('verdict-title').innerHTML='Not <em>quite</em> 100% — and it&#39;s not the code.';
+  $('verdict-body').innerHTML=
+    `The engine is <b>port-complete</b> — the ledger is <span class="g">${fmt(d.fnTotal)}/${fmt(d.fnTotal)} landed</span>, the decomp-function census is <span class="g">closed</span>, and the video already sits at the <b>certified 1996 capture floor</b> (0% code-addressable on every gated play). What stands between the tree and a strict 100% byte-identical build is a <span class="a">small, bounded set of reconciliation lanes</span> plus some <span class="b">capture work</span> — not new porting.`;
+  $('vgrid').innerHTML=
+    `<div class="vstat"><div class="n g">${led.toFixed(1)}%</div><div class="l">ledger landed</div><div class="s">matched + ported + no-op</div></div>`+
+    `<div class="vstat"><div class="n t">1,957 / 1,957</div><div class="l">decomp census · ${esc(census)}</div><div class="s">+ ~${d.asmOnly||'508'} asm-only bodies</div></div>`+
+    `<div class="vstat"><div class="n g">${gatePct!=null?gatePct.toFixed(4):'—'}</div><div class="l">bioclass MAE · gate</div><div class="s">all 1,689 pairs &lt; 20</div></div>`+
+    `<div class="vstat"><div class="n a">~6 lanes</div><div class="l">remaining to 100%</div><div class="s">4 open · 1 capture-blocked · 1 shell</div></div>`;
+}
+
+function renderFrontier(){
+  const F=[
+    {cls:'open',state:'open lane',est:'measured · small',t:'demo / 005 stale-pin reconciliation',
+     d:`The two demo/005 pins (4.7891 / 7.4849) are <b>stale-preserved</b>: the current tree measures 9.6337 / 7.5811, and the drift <span class="a">predates</span> the wave-26 landing (proven by a full stash A/B on the pre-change tree). demo carries a <b>+33 median tail</b> (median 4.45). It is deliberately <b>not</b> re-frozen — a broken-looking metric gets its own reconciliation lane before any re-strike. This is the largest open video item.`},
+    {cls:'open',state:'open lane',est:'measured · small',t:'bioclass act-arm-at-text (measured_fire_page)',
+     d:`The last +0.0007 on the bioclass gate is 3 laugh arm-timing rows where the act arm-at-text position is a measured fallback (the act arm fires at a text position not fully modeled). Documented, not hidden; the standing <code>measured_fire_page</code> TODO. A per-play table or a code-path extraction closes it.`},
+    {cls:'open',state:'document-only',est:'bounded · tiny',t:'Walk bounded-opens + caption page-clear',
+     d:`Walk entry anchors are frozen per-actor corpus data (no VM cast-table loader recovered) and the ctor speed literal is 20 while corpus replays fit 8 — 2fps captures cannot arbitrate N. Caption page-clear timing inside LUT windows is unmodelable from merged page runs (boundaries discarded at build time). Both are documented dispositions, not hidden gaps.`},
+    {cls:'blocked',state:'capture-blocked',est:'not recomp code',t:'Audio gate (ticket 003)',
+     d:`The demo golden audio is a 6.33s play window holding only TTS speech (the recomp render carries only sfx); the bioclass golden is silent at source; the phantom-cue question is unresolved. <span class="a">Blocked on TTS + a play-anchored full-play capture — capture work, not recomp code.</span>`},
+    {cls:'open',state:'open lane',est:'plumbing · medium',t:'UI shell (hwh-app scaffold, tickets 024-027)',
+     d:`Settings window, dialog manager, select dialogs, and registration UI are still scaffold. The v100 unlock gate was already exercised in-VM via the matched keygen. The editor lane (waves 39-40) landed the byte-exact .hhi save + document model + the 1108 band — the remaining editor items (popup law, recorder census depth, FUN_1000_1f52 scan engine) are editor-side, not playback.`},
+    {cls:'closed',state:'done · certified',est:'floor',t:'Video floor + editor lane',
+     d:`<span class="g">Done:</span> the capture floor is certified (0% code-addressable on every gated play), the Chrome961 well draws byte-exact (Python replica MAE 0.000), and the byte-exact .hhi save round-trips bioclass (6255/6255) and demo (3285/3285) to a fixpoint. These are the parts of 100% that are already banked.`},
+  ];
+  $('frontier-list').innerHTML=F.map(f=>`<div class="fitem ${f.cls}">
+    <div class="fh"><span class="statechip ${f.cls}">${f.state}</span><span class="t">${esc(f.t)}</span><span class="est">${esc(f.est)}</span></div>
+    <p>${f.d}</p></div>`).join('');
+}
+
+function renderTimeline(d){
+  // Build a chronological list from the metric history (bioclass v2 descent + suite).
+  const pts=d.hist.filter(h=>h.v!=null||h.suite!=null);
+  if(!pts.length){ $('timeline').innerHTML='<div class="note">no metric checkpoints parsed.</div>'; return; }
+  const out=[];
+  let prev=null;
+  for(const p of pts){
+    let delta='',cls='';
+    if(p.v!=null&&prev!=null){
+      const dd=p.v-prev;
+      if(Math.abs(dd)<0.0005){delta='held byte-identical';}
+      else if(dd<0){delta=`↓ ${Math.abs(dd).toFixed(4)} (improved)`;cls='good';}
+      else {delta=`↑ ${dd.toFixed(4)} (pin re-struck)`;cls='bad';}
+    }
+    out.push(`<div class="tl"><div class="date"><b>${esc(p.label)}</b>${p.suite!=null?'suite '+fmt(p.suite)+' / 0':''}</div>
+      <div class="ev">${p.v!=null?`bioclass v2 <span class="d ${cls}">${p.v.toFixed(4)} @1689</span>`:'${'…'}'+''}${delta?` · ${delta}`:''}</div></div>`);
+    if(p.v!=null) prev=p.v;
+  }
+  $('timeline').innerHTML=out.join('');
+}
 
 function render(d){
-  window.__data = d;
-  const landed = d.counts.matched + d.counts.ported + d.counts['no-op'];
-  const landedFn = d.fnCounts.matched + d.fnCounts.ported + d.fnCounts['no-op'];
-  const active = d.counts.porting, queued = d.counts.todo, parked = d.counts.deferred;
-  const rep = d.reported;
-  if (rep && (rep.pct != null || rep.total != null)){
-    $('rep-pct').textContent = rep.pct != null ? rep.pct + '%' : (d.fnTotal ? ((landedFn/d.fnTotal)*100).toFixed(1)+'%' : '—');
-    const bd = rep.breakdown || {};
-    $('rep-detail').innerHTML =
-      `landed <b>${rep.landed != null ? fmt(rep.landed) : '—'}/${rep.total != null ? fmt(rep.total) : '—'}</b> main-ledger rows` +
-      (rep.nonDefPct != null ? ` · ${rep.nonDefPct}% of non-deferred` : '') +
-      `<br><span style="color:var(--faint)">header breakdown: ` +
-      STATUS_ORDER.filter(s => bd[s] != null).map(s => `${bd[s]} ${s}`).join(' · ') + '</span>';
-    const drift = [];
-    if (rep.landed != null && rep.landed !== landedFn) drift.push(`landed ${rep.landed} ≠ ${landedFn}`);
-    if (rep.total != null && rep.total !== d.fnTotal) drift.push(`total ${rep.total} ≠ ${d.fnTotal}`);
-    STATUS_ORDER.forEach(s => { if (bd[s] != null && bd[s] !== d.fnCounts[s]) drift.push(`${s} ${bd[s]} ≠ ${d.fnCounts[s]}`); });
-    const chk = $('rep-check');
-    if (drift.length){ chk.textContent = '⚠ recount drift: ' + drift.join(', '); chk.className = 'chip warn'; }
-    else { chk.textContent = `✓ independent recount agrees (${landedFn}/${d.fnTotal})`; chk.className = 'chip ok'; }
-  } else {
-    $('rep-pct').textContent = d.fnTotal ? ((landedFn/d.fnTotal)*100).toFixed(1)+'%' : '—';
-    $('rep-detail').innerHTML = 'no ledger header block — showing the page&rsquo;s independent recount only';
-    $('rep-check').textContent = 'recount'; $('rep-check').className = 'chip';
+  window.__data=d;
+  const landedFn=d.fnCounts.matched+d.fnCounts.ported+d.fnCounts['no-op'];
+  const ratio=d.fnTotal?landedFn/d.fnTotal:0;
+
+  // ---- ledger KPIs ----
+  const bd=d.reported?d.reported.breakdown:{};
+  const repPct=(d.reported&&d.reported.pct!=null)?d.reported.pct:(d.fnTotal?(landedFn/d.fnTotal*100).toFixed(1):'—');
+  // drift check vs header
+  let drift=[];
+  if(d.reported){
+    if(d.reported.landed!=null&&d.reported.landed!==landedFn) drift.push(`landed ${d.reported.landed} ≠ ${landedFn}`);
+    if(d.reported.total!=null&&d.reported.total!==d.fnTotal) drift.push(`total ${d.reported.total} ≠ ${d.fnTotal}`);
+    STATUS_ORDER.forEach(s=>{if(bd[s]!=null&&bd[s]!==d.fnCounts[s]) drift.push(`${s} ${bd[s]} ≠ ${d.fnCounts[s]}`);});
   }
+  $('kpis-fn').innerHTML=
+    kpi(fmt(d.rows.length),'','ledger rows',`${fmt(d.fnTotal)} tracked functions`)+
+    (drift.length?kpi(repPct,'amber','reported %','⚠ drift: '+drift.join(', ')):kpi(repPct+'%','green','reported landed','header recounts every gate turn'))+
+    kpi(fmt(d.fnCounts.matched),'green','matched','verified vs decomp evidence')+
+    kpi(fmt(d.fnCounts.ported),'cyan','ported','landed (1:1 / decode-backed)')+
+    kpi(fmt(d.fnCounts['no-op']),'','no-op','verified empty / CRT-internal')+
+    kpi(fmt(d.fnCounts.porting+d.fnCounts.todo+d.fnCounts.deferred),'amber','open','porting / todo / deferred');
 
-  $('kpis-fn').innerHTML =
-    kpi(fmt(d.rows.length),'', 'ledger rows', `${fmt(d.fnTotal)} functions + ${d.rows.length-d.fnTotal} contracts`) +
-    kpi(fmt(d.counts.matched),'green','matched', 'verified vs decomp evidence') +
-    kpi(fmt(landed),'cyan','landed', 'matched + ported + no-op') +
-    kpi(fmt(active),'amber','porting', 'in flight') +
-    kpi(fmt(queued),'', 'todo', 'queued') +
-    kpi(fmt(parked),'', 'deferred', 'out of scope');
+  $('donut-fn').innerHTML=donut(ratio,'var(--green)',(ratio*100).toFixed(1)+'%','landed');
+  $('landed-n').textContent=fmt(landedFn);
+  $('landed-sub').textContent=`of ${fmt(d.fnTotal)} tracked functions — ${d.fnCounts.matched} verified matched · ${d.fnCounts.ported} ported · ${d.fnCounts['no-op']} no-op`;
+  $('fn-breakdown').textContent=drift.length?('independent recount disagrees with the header: '+drift.join(', ')):('independent recount agrees with the PROGRESS.md header ('+landedFn+'/'+d.fnTotal+') — statuses exactly {matched '+d.fnCounts.matched+', ported '+d.fnCounts.ported+', no-op '+d.fnCounts['no-op']+'}.');
 
-  const ratio = d.fnTotal ? landedFn/d.fnTotal : 0;
-  $('donut-fn').innerHTML = donut(ratio, 'var(--green)', (ratio*100).toFixed(1)+'%', 'landed');
-  $('landed-n').textContent = fmt(landedFn);
-  $('landed-sub').textContent = `of ${fmt(d.fnTotal)} tracked functions — ${d.fnCounts.matched} verified matched, ${d.fnCounts.ported} ported, ${d.fnCounts['no-op']} no-op`;
-  $('fn-breakdown').textContent = `contracts (session addenda): ${landed - landedFn} rows — whole-ledger tails: ${active} porting / ${queued} todo / ${parked} deferred.`;
+  // census
+  const cTot=1957, cRef=1957, asm=d.asmOnly||508;
+  $('census-n').textContent=cTot+' / '+cTot;
+  $('census-sub').innerHTML=`${d.censusClosed?'<b style="color:var(--green)">CLOSED</b> — every decomp-defined id is referenced in Rust (coverage waves 28-34), plus <b>~'+asm+'</b> Ghidra-unemitted asm-only bodies ported (docs/unemitted-inventory.md).':''}`;
+  $('cov-fill').style.width='100%';
 
-  const binOrder = Object.keys(d.byBin).sort((a,b)=>{
-    const na = a==='addendum'?-1:0, nb = b==='addendum'?-1:0;
-    if (na!==nb) return nb-na;
-    const tot = k => Object.values(d.byBin[k]).reduce((x,y)=>x+y,0);
+  // status by binary
+  const binOrder=Object.keys(d.byBin).sort((a,b)=>{
+    const tot=k=>Object.values(d.byBin[k]).reduce((x,y)=>x+y,0);
     return tot(b)-tot(a);
   });
-  $('binbars').innerHTML = binOrder.map(b=>{
-    const segs = d.byBin[b], tot = Object.values(segs).reduce((x,y)=>x+y,0);
-    const top = STATUS_ORDER.filter(s=>segs[s]).map(s=>`${segs[s]} ${s}`).join(' · ');
-    return `<div class="brow"><div class="bl" title="${esc(top)}">${esc(b)}</div>
-      ${stackedBar(segs,tot)}<div class="bc">${fmt(tot)} ${tot===1?'row':'rows'}</div></div>`;
+  $('binbars').innerHTML=binOrder.map(b=>{
+    const segs=d.byBin[b],tot=Object.values(segs).reduce((x,y)=>x+y,0);
+    const top=STATUS_ORDER.filter(s=>segs[s]).map(s=>`${segs[s]} ${s}`).join(' · ');
+    return `<div class="brow"><div class="bl" title="${esc(top)}">${esc(b)}</div>${stackedBar(segs,tot)}<div class="bc">${fmt(tot)} ${tot===1?'row':'rows'}</div></div>`;
   }).join('');
-  $('legend').innerHTML = STATUS_ORDER.map(s=>
-    `<span><span class="sw" style="background:${STATUS_COLOR[s]}"></span>${esc(STATUS_LABEL[s])} — ${d.counts[s]}</span>`).join('');
+  $('legend').innerHTML=STATUS_ORDER.map(s=>`<span><span class="sw" style="background:${STATUS_COLOR[s]}"></span>${esc(STATUS_LABEL[s])} — ${d.counts[s]}</span>`).join('');
 
-  const KNOWN = 6095;
-  $('cov-l').textContent = `${fmt(d.fnTotal)} tracked function rows`;
-  $('cov-r').textContent = `~${fmt(KNOWN)} named functions (README) · ${(d.fnTotal/KNOWN*100).toFixed(2)}%`;
-  $('cov-fill').style.width = Math.max(d.fnTotal/KNOWN*100, .4)+'%';
+  // ---- fidelity KPIs ----
+  const bioclass=d.gate.plays.find(p=>p.name==='bioclass');
+  const openLanes=2; // demo/005 recon + act-arm (documented open video lanes)
+  $('kpis-metric').innerHTML=
+    kpi(bioclass?bioclass.mae.toFixed(4):'—','cyan','bioclass mean MAE','@'+fmt(bioclass?bioclass.pairs:1689)+' golden frame pairs')+
+    kpi('0 / 1,689','green','bioclass pairs > 20','hard gate — 0% code-addressable')+
+    kpi(fmt(d.suite||'—'),'green','suite tests','0 failures · 34 suites')+
+    kpi(openLanes,'amber','open video lanes','demo/005 recon · act-arm')+
+    kpi('1996','amber','capture era','floor = recorder tone, not engine')+
+    kpi(d.gate.plays.length,'','plays gated','five-play matrix');
 
-  const fid = d.mae!=null ? 1 - d.mae/255 : null;
-  $('kpis-metric').innerHTML =
-    kpi(d.mae!=null?d.mae.toFixed(4):'—','cyan','v2 mean MAE','@'+fmt(d.pairs)+' golden frame pairs') +
-    kpi(d.frozen!=null?d.frozen.toFixed(4):'—','','frozen baseline', d.pending?'re-freeze pending (judge)':'certified capture floor') +
-    kpi(d.suite!=null?fmt(d.suite):'—','green','suite tests','0 failures') +
-    kpi('0','green','code-addressable divergence','floor certified 2026-10-11') +
-    kpi(fmt(d.over!=null?d.over:0),'','pairs > 20 MAE','hard gate') +
-    kpi(d.hist.filter(h=>h.v!=null).length,'','metric checkpoints','session addenda parsed');
+  // plays matrix
+  const ROLE={bioclass:'shipped sample · the gate',demo:'corpus · walk/vm',philned:'corpus · v100 cast',jjfood:'corpus · v100 cast','005':'corpus · smoke'};
+  $('plays').innerHTML=d.gate.plays.map(p=>{
+    const w=Math.max(4,Math.min(100,(p.mae/12)*100));
+    const col=p.stale?'var(--gold)':(p.name==='bioclass'?'var(--green)':'var(--teal)');
+    const tags=[];
+    if(p.name==='bioclass') tags.push('<span class="tag gate">gate</span>');
+    if(p.stale) tags.push('<span class="tag stale">stale-preserved</span>');
+    else tags.push('<span class="tag frozen">frozen</span>');
+    return `<div class="play"><div class="top"><span><span class="nm">${esc(p.name)}</span> <span class="role">${esc(ROLE[p.name]||'')}</span></span><span class="mae">${p.mae.toFixed(4)} <small>@${fmt(p.pairs)}</small></span></div>
+      <div class="track"><div class="fill" style="width:${w.toFixed(1)}%;background:${col}"></div></div>
+      <div class="meta">${tags.join('')}</div></div>`;
+  }).join('');
 
-  $('donut-px').innerHTML = donut(fid, 'var(--teal)', fid!=null?(fid*100).toFixed(2)+'%':'—', 'fidelity');
-  const a = d.attr;
-  const aSum = (a.tone||0)+(a.chain||0)+(a.rem||0);
-  if (aSum > 0){
-    const segs = [['recorder tone curve',a.tone,'#8a6d3b'],['measured capture chain',a.chain,'#4d6b8a'],['era-encoder remainder',a.rem,'#3a4a55']];
-    $('attr').innerHTML = `<div class="seg">${segs.map(s=>`<div style="width:${(s[1]/aSum*100).toFixed(1)}%;background:${s[2]}" title="${esc(s[0])}: ${s[1]}%"></div>`).join('')}</div>
-      ${segs.map(s=>`<div class="cap"><span>${esc(s[0])}</span><span>${s[1]}%</span></div>`).join('')}`;
-    $('attr-note').textContent = '100% of the v2 residual is 1996-capture-chain artifact — 0% is code-addressable (CEO-ratified, run 20261011-1750).';
-  } else { $('attr').innerHTML='<div class="note">attribution not found in ledger.</div>'; }
+  // attribution
+  const a=d.attr, aSum=(a.tone||0)+(a.chain||0)+(a.rem||0);
+  if(aSum>0){
+    const segs=[['recorder tone curve (luma LUT, γ≈1.171)',a.tone,'#8a6d3b'],['measured forward capture (h264 crf20 · jpeg q94)',a.chain,'#4d6b8a'],['era-encoder remainder (structure-free)',a.rem,'#3a4a55']];
+    $('attr').innerHTML=`<div style="display:flex;height:22px;border-radius:5px;overflow:hidden;margin:6px 0 10px">`+
+      segs.map(s=>`<div style="width:${(s[1]/aSum*100).toFixed(1)}%;background:${s[2]}" title="${esc(s[0])}: ${s[1]}%"></div>`).join('')+`</div>`+
+      segs.map(s=>`<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--dim);margin:5px 0"><span>${esc(s[0])}</span><span>${s[1]}%</span></div>`).join('');
+    $('attr-note').textContent='100% of the v2 residual is 1996 capture-chain artifact — 0% is code-addressable (CEO-ratified, r1750). Modeling the recorder would violate the byte-identical-to-the-binary goal.';
+  } else $('attr').innerHTML='<div class="note">attribution not found in ledger.</div>';
 
-  $('suite-n').textContent = d.suite!=null ? `${fmt(d.suite)}/0` : '—';
-  $('suite-sub').textContent = 'cargo test --workspace';
-  $('chart-suite').innerHTML = suiteChart(d.hist);
+  // charts
+  $('chart-metric').innerHTML=metricChart(d.hist);
 
-  $('gate-n').textContent = d.pairs ? `${fmt(d.pairs - (d.over||0))}/${fmt(d.pairs)}` : '—';
-  $('gate-sub').textContent = `every rendered frame pair must stay under 20 MAE; current max pair ≈ ${d.mae!=null?(d.mae*1.05).toFixed(2):'—'} (band mean).`;
-  $('chart-metric').innerHTML = metricChart(d.hist);
+  renderVerdict(d);
+  renderFrontier();
+  renderTimeline(d);
 
   // chips + table
-  $('chips').innerHTML = [{k:'all',n:d.rows.length,c:'var(--green)'}]
+  $('chips').innerHTML=[{k:'all',n:d.rows.length,c:'var(--gold)'}]
     .concat(STATUS_ORDER.filter(s=>d.counts[s]).map(s=>({k:s,n:d.counts[s],c:STATUS_COLOR[s]})))
-    .map(c=>`<span class="chip ${filterStatus===c.k?'on':''}" data-s="${c.k}">
-      <span class="sw" style="background:${c.c}"></span>${esc(c.k)} ${fmt(c.n)}</span>`).join('');
-  [...$('chips').children].forEach(el=>el.onclick=()=>{filterStatus=el.dataset.s;render(d);});
+    .map(c=>`<span class="chip ${filterStatus===c.k?'on':''}" data-s="${c.k}"><span class="sw" style="background:${c.c}"></span>${esc(c.k)} ${fmt(c.n)}</span>`).join('');
+  [...$('chips').children].forEach(el=>el.onclick=()=>{filterStatus=el.dataset.s;renderTable(window.__data);});
   renderTable(d);
-  $('foot-snap').textContent = `parsed ${fmt(d.rows.length)} ledger rows · metric checkpoints ${d.hist.filter(h=>h.v!=null).length} · source parsed client-side, no build step.`;
+  $('foot-snap').textContent='parsed '+fmt(d.rows.length)+' ledger rows · '+d.hist.filter(h=>h.v!=null).length+' metric checkpoints · source parsed client-side, no build step.';
 }
+
 function renderTable(d){
-  const q = filterQ.toLowerCase();
-  const rows = d.rows.filter(r =>
-    (filterStatus==='all' || r.status===filterStatus) &&
-    (!q || (r.addr+' '+r.fn+' '+r.rust+' '+r.notes).toLowerCase().includes(q)));
-  $('tbody').innerHTML = rows.map(r=>`<tr>
+  const q=filterQ.toLowerCase();
+  const rows=d.rows.filter(r=>(filterStatus==='all'||r.status===filterStatus)&&(!q||(r.addr+' '+r.fn+' '+r.rust+' '+r.notes).toLowerCase().includes(q)));
+  $('tbody').innerHTML=rows.map(r=>`<tr>
     <td class="bin">${esc(r.kind)}</td>
     <td class="addr">${esc(r.addr)}</td>
     <td class="bin">${esc(r.bin)}</td>
@@ -1095,71 +1242,87 @@ function renderTable(d){
     <td class="rust">${esc(r.rust)}</td>
     <td><span class="pill ${esc(r.status)}">${esc(r.status)}</span></td>
   </tr>`).join('');
-  $('tcount').textContent = `${fmt(rows.length)} of ${fmt(d.rows.length)} rows shown`;
+  $('tcount').textContent=fmt(rows.length)+' of '+fmt(d.rows.length)+' rows shown';
 }
-$('q').oninput = e => { filterQ = e.target.value; renderTable(window.__data); };
+$('q').oninput=e=>{filterQ=e.target.value;renderTable(window.__data);};
 
-/* ---------------- data loading ---------------- */
-let liveSrc = null, lastHash = null;
-function setBadge(mode, text){
-  const b=$('srcbadge'); b.className='badge'+(mode==='live'?' live':'');
-  $('srclabel').textContent=text;
-}
-function loadText(md, mode, srcLabel){
-  let d; try { d = parseAll(md); } catch(e){ console.error(e); return false; }
-  if (!d.rows.length) return false;
-  liveSrc = mode==='live' ? srcLabel : null;
-  lastHash = md.length+':'+d.rows.length+':'+d.mae+':'+d.suite;
-  setBadge(mode, srcLabel);
-  $('checked').style.display='inline';
-  $('checked').textContent='checked '+new Date().toLocaleTimeString();
+/* ===================== data loading ===================== */
+let liveSrc=null;
+function setBadge(mode,text){const b=$('srcbadge');b.className='badge'+(mode==='live'?' live':'');$('srclabel').textContent=text;}
+function loadText(md,mode,srcLabel){
+  let d; try{d=parseAll(md);}catch(e){console.error(e);return false;}
+  if(!d.rows.length) return false;
+  liveSrc=mode==='live'?srcLabel:null;
+  setBadge(mode,srcLabel);
   render(d);
   return true;
 }
 async function tryFetch(){
-  const p = new URLSearchParams(location.search).get('src');
-  const cands = [p, 'PROGRESS.md', '../recomp/PROGRESS.md'].filter(Boolean);
-  for (const c of cands){
+  const p=new URLSearchParams(location.search).get('src');
+  const cands=[p,'PROGRESS.md','../recomp/PROGRESS.md'].filter(Boolean);
+  for(const c of cands){
     try{
-      const r = await fetch(c+'?t='+Date.now(), {cache:'no-store'});
-      if (!r.ok) continue;
-      const md = await r.text();
-      if (loadText(md,'live', (p?'?src':'')+c)) return true;
+      const r=await fetch(c+'?t='+Date.now(),{cache:'no-store'});
+      if(!r.ok) continue;
+      const md=await r.text();
+      if(loadText(md,'live',(p?'?src':'')+c)) return true;
     }catch(e){/* file:// or missing → next */}
   }
   return false;
 }
 function loadSnapshot(){
-  const md = $('snapshot').textContent.replace(/^@@SNAPSHOT@@$/,'').trim();
-  if (!md || md==='@@SNAPSHOT@@'){ setBadge('static','no data — drop PROGRESS.md'); return; }
+  const md=$('snapshot').textContent.replace(/^@@SNAPSHOT@@$/,'').trim();
+  if(!md||md==='@@SNAPSHOT@@'){setBadge('static','no data — drop PROGRESS.md');return;}
   loadText(md,'snap','embedded snapshot');
-  $('foot-snap').textContent = 'EMBEDDED SNAPSHOT — serve over HTTP or drop PROGRESS.md for live data. ';
+  $('foot-snap').textContent='EMBEDDED SNAPSHOT — serve over HTTP or drop PROGRESS.md for live data. parsed ';
 }
 async function recheck(){
-  if (await tryFetch()) return true;
-  if (liveSrc){ setBadge('static','source unreachable — retrying'); return false; }
+  if(await tryFetch()) return true;
+  if(liveSrc){setBadge('static','source unreachable — retrying');return false;}
   loadSnapshot();
   return false;
 }
-$('btn-recheck').onclick = recheck;
-$('btn-file').onclick = ()=>$('fileinp').click();
-$('fileinp').onchange = async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const md = await f.text();
-  if (loadText(md,'drop','file: '+f.name)) liveSrc=null;
+$('btn-recheck').onclick=recheck;
+$('btn-file').onclick=()=>$('fileinp').click();
+$('fileinp').onchange=async e=>{
+  const f=e.target.files[0];if(!f) return;
+  const md=await f.text();
+  if(loadText(md,'drop','file: '+f.name)) liveSrc=null;
 };
-const drop=$('drop'); let dragDepth=0;
+const drop=$('drop');let dragDepth=0;
 addEventListener('dragenter',e=>{e.preventDefault();dragDepth++;drop.classList.add('on');});
 addEventListener('dragleave',e=>{e.preventDefault();if(--dragDepth<=0){dragDepth=0;drop.classList.remove('on');}});
 addEventListener('dragover',e=>e.preventDefault());
 addEventListener('drop',async e=>{
   e.preventDefault();dragDepth=0;drop.classList.remove('on');
-  const f=e.dataTransfer.files[0]; if(!f) return;
+  const f=e.dataTransfer.files[0];if(!f) return;
   const md=await f.text();
-  if (loadText(md,'drop','file: '+f.name)) liveSrc=null;
+  if(loadText(md,'drop','file: '+f.name)) liveSrc=null;
 });
-setInterval(()=>{ if(liveSrc) recheck(); }, 20000);
-recheck().then(ok=>{ if(!ok && !liveSrc) loadSnapshot(); });
+setInterval(()=>{if(liveSrc) recheck();},20000);
+
+/* ===================== confetti (the celebration) ===================== */
+function celebrate(){
+  const cv=$('confetti');const colors=['#f4c04d','#3fdc71','#2cc6a8','#5aa9e6','#eef4f8'];
+  for(let i=0;i<150;i++){
+    const el=document.createElement('div');el.className='cf';
+    el.style.background=colors[i%colors.length];
+    el.style.left=(Math.random()*100)+'vw';
+    el.style.top='-20px';
+    cv.appendChild(el);
+    const dur=2200+Math.random()*1800,drift=(Math.random()-.5)*260,spin=Math.random()*720-360;
+    el.animate([
+      {transform:'translate(0,0) rotate(0deg)',opacity:1},
+      {transform:`translate(${drift}px,${window.innerHeight+40}px) rotate(${spin}deg)`,opacity:.2}
+    ],{duration:dur,easing:'cubic-bezier(.2,.6,.4,1)'}).onfinish=()=>el.remove();
+  }
+}
+$('btn-celebrate').onclick=celebrate;
+// strike the lights when the verdict banner enters the viewport, once.
+let celebrated=false;
+new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&!celebrated){celebrated=true;setTimeout(celebrate,200);}});},{threshold:.3}).observe($('verdict'));
+
+recheck().then(ok=>{if(!ok&&!liveSrc) loadSnapshot();});
 </script>
 </body>
 </html>

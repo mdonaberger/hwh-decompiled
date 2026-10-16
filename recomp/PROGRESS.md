@@ -30,10 +30,11 @@
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
-> 4.7891* @181 · 005 7.4849* @281 · philned 6.0825 @506 · jjfood 10.0589
-> @435 (*demo/005 pins STALE: pre-existing drift 9.6337/7.5811 measured
-> on the PRE-CHANGE tree 2026-10-16 — predates the wave-26 landing; the
-> demo drift's +33 tail is the open reconciliation lane).
+> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 10.0589
+> @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
+> reverted — the index-0 translate is UNIFORM; demo's +33 arcade band
+> was that commit, bisected; the +0.05/+0.03 residuals vs the old
+> demo/005 pins = the wave-36/37 law-backed residue).
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
@@ -82,13 +83,14 @@ final-state laws, evidence anchors, and open items.
   standing TODO, 1 row improved by the Faces-free cry cadence) ·
   philned **6.0825** @506 · jjfood **10.0589** @435 (both improved under
   the op-1/ACT + roster-6 park law; refs target/w26/*-w26.perframe.txt).
-  demo 4.7891 / 005 7.4849 pins are STALE-PRESERVED: the pre-change tree
-  already measures 9.6337 / 7.5811 (byte-identical through wave-26 —
-  proven by a full stash A/B) — the drift predates this landing (the
-  10-15/16 law waves; only bioclass gates ran since). The demo drift is
-  NOT re-frozen: a broken-looking metric (median 4.45, +33 tail) gets its
-  own reconciliation lane before any re-strike. Baseline shas pinned in
-  `golden/baselines/*.meta.json`.
+  demo **4.8437** @181 · 005 **7.5154** @281 (wave-27 re-strike after
+  the reconciliation: the 8a99e8ab blit_frame translate split was
+  FIRST-BAD by git bisect on the demo chain — its sprite-only index-0
+  translate brightened the demo arcade's golden-DARK index-0 ceiling,
+  28 rows at +33 = the whole 4.79→9.63 drift; the revert restores the
+  UNIFORM translate law, bioclass provably indifferent (CMP_EXIT=0),
+  demo/005 recover to the wave-36/37 law-backed residue). Baseline shas
+  pinned in `golden/baselines/*.meta.json`; perframe refs on disk.
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
   close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
@@ -551,3 +553,35 @@ final-state laws, evidence anchors, and open items.
   restamped); corpus refs target/w26/*-w26.perframe.txt. Suite
   **1695/0** (7 net-new pin tests: the cadence table, the hold
   replacement, the park composition, the FIFO, the walk completion).
+
+## Session addendum 2026-10-16 (wave 27, the demo/005 reconciliation) — the index-0 translate is UNIFORM; 8a99e8ab's blit_frame split reverted; demo 9.63→4.84, 005 7.58→7.52
+
+- THE HUNT: demo's stale pin (frozen 4.7891, measured 9.6337 with a
+  +33.00 tail of exactly 28 rows in the contiguous band ticks
+  1470-2010) was bisected by the parent (git bisect + a build/render/
+  cmp predicate per candidate, ~90s each; two predicates: byte-identity
+  then mean>9). Byte-first-bad = 06b3425e (wave-36, mean 4.72 — small
+  law-backed); MAGNITUDE-first-bad = **8a99e8ab** ("the index-0
+  translate is sprite-side only; background blits raw", 9 lines in
+  framebuf.rs).
+- THE LAW: the index-0→255 translate is UNIFORM across blit paths.
+  8a99e8ab's sprite-only split brightened the demo arcade (SCNE 36, bg
+  Im08 360): its golden shows the TRANSLATED index-0 ceiling (~99 gray)
+  vs raw palette[0] (~159) — 28 rows at +33 = the entire 4.79→9.63
+  drift. The S4 classroom probe that validated the split carries no
+  discriminative index-0 bg pixels — proven by the revert keeping
+  bioclass CMP_EXIT=0 (byte-identical at 8.5219). DemoPairing scout
+  independently: the manifest pairing has ±4-tick slack, the pre/post
+  event streams byte-identical — no timing shift, pure drawn content.
+- LANDED: blit_frame passes translate0=true again (one flag + the
+  comment); the bg-blit pin test's row markers shifted off the sentinel
+  (index 0 is never a data marker). Gates: bioclass CMP_EXIT=0 · demo
+  **4.8437** · 005 **7.5154** · philned 6.0825 · jjfood CMP_EXIT=0 vs
+  the wave-26 ref — ALL five plays green or law-reconciled; demo/005
+  pins re-struck (the +0.055/+0.031 residuals vs the old pins = the
+  wave-36/37 law-backed residue, byte-level attributed by the first
+  bisect pass). Suite **1695/0**.
+- FLEET NOTE: 3 of 4 subagents died on inference-admission errors this
+  turn (model pool saturated); the bisect + pixel attribution were run
+  parent-direct per the standing rule. 005's two op-1 records verified
+  inert-by-data (ACTN 1405 not in RF; char 12 unstaged).
