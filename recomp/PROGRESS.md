@@ -620,3 +620,25 @@ grew the suite to 1698/0 (lib 1,458/0).
   @ 1108:020c, hh16_raw.c:35333-35973) + the inventory's false
   "ported" claim to correct. C.4 died twice on model admission
   (chronic saturation).
+
+## Session addendum 2026-10-16 (wave 30 correction, review-driven) — JJ never drew: the charge law diverges on his verified walk; gate.sh stale refs fixed
+
+- THE TELL (advisory-verified): char 8 (JJ) emitted ZERO walk_cel
+  events — his `move 8 262 39` @4590 COLLAPSED (the collapse path never
+  arms a cel program) while the golden holds his q2 walk locks across
+  4596-4686: the golden SPREAD the move the port collapses. A
+  CHARGE-LAW divergence (not a lookup bug). Tiffanie's triple drew in
+  that window instead (her move @4590 spread).
+- THE SPLIT: JJ's window worsened +0.184 from TIFFANIE's overlapping
+  cels (the mechanism stays unproven on the verified actor); Lucille =
+  wash; the 2000-2500 band IMPROVED (−0.151) and 005 improved exactly
+  one row (tick 3411, −1.301) — positive walk-cel data points.
+- V2 prerequisites named: the charge-law census (golden spread-vs-
+  collapse per move; JJ 4590 = the type case) + the walk-cel census
+  (which windows golden-show walk art). Patch v1 preserved at
+  recomp/target/walkcel/.
+- GATE.SH REFS FIXED: the philned/jjfood gate cmps compared the STALE
+  wave-21 refs — structurally CMP_FAILing since wave-26 (explains
+  bg_62's philned/jjfood CMP_FAILs; the values were always at-pin);
+  now pointing at the w26/w27 refs; the pre-fix script kept as
+  gate.sh.bak-w21refs.
