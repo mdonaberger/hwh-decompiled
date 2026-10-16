@@ -1417,13 +1417,17 @@ impl<'a> Player<'a> {
                     }
                 }
                 match (speaking, mouth) {
-                    (true, Some(vis)) => {
-                        // S2 talk law: the mouth run = field*10+{8..14}
-                        // (field 2018 → the 7 visemes 20188-20194), the
-                        // frame driven by the SVSync word events; the
-                        // rest smile 20190 is frame 2 of the same run.
-                        let v = (vis % 7) as i16;
-                        face.push((20188 + v, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
+                    (true, Some(_vis)) => {
+                        // The talk-state mouth = the FIXED open shape
+                        // 20188: the golden's flips alternate 20188
+                        // (open) <-> 20180 (the closed line) at the word
+                        // boundaries — measured (the aligned template
+                        // match, the Stella window 1932-2014). The
+                        // open/close alternation = the flap (the SVSync
+                        // 1007 pairs; the mouth_flip parity gates the
+                        // patch upstream). The word-index shape cycle =
+                        // the disproven interim.
+                        face.push((20188, base_tl.0 + mxo, base_tl.1 + MOUTH.1));
                     }
                     _ => {
                         if expr.is_none() {
