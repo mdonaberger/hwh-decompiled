@@ -6,6 +6,8 @@
 pub mod format;
 pub mod model;
 pub mod parse;
+pub mod writer;
 
 pub use model::{CharDef, Chunk, Command, CuedCommand, Header, MapSlot, OpeningPlacement, Play};
 pub use parse::{parse, unescape, ParseError};
+pub use writer::write_hhi;
