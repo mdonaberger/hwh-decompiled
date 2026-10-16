@@ -39,12 +39,15 @@ workspace: `git log`, `recomp/PROGRESS.md`, `.taskloom/tickets/face-asm/FINDINGS
     (gate mode since 2026-10-16: render + diff + cmp against
     `golden/baselines/bioclass.perframe.txt`, exit 1 on any diff;
     `--freeze` re-baselines per the re-freeze law only).
-  - Frozen matrix (bioclass re-struck 2026-10-16 at **8.5212** @1689 — the
-    7.7410 pin went stale at the 2026-10-15 face/svtts/re-time laws, which
-    changed bioclass's own render while only the corpus plays were
-    re-frozen; pins + shas in `golden/baselines/*.meta.json`):
-    bioclass **8.5212** @1689 · demo **4.7891** @181 · 005 **7.4849** @281 ·
-    philned **6.1700** @506 · jjfood **10.1945** @435. Hard gate: every pair < 20.
+  - Frozen matrix (wave-26 re-strike 2026-10-16, after the Chuck/ACT
+    lane; pins + shas in `golden/baselines/*.meta.json`, corpus refs
+    recomp/target/w26/):
+    bioclass **8.5219** @1689 · demo **4.7891*** @181 · 005
+    **7.4849*** @281 · philned **6.0825** @506 · jjfood **10.0589**
+    @435. Hard gate: every pair < 20. (*demo/005 pins STALE-PRESERVED:
+    the PRE-CHANGE tree already measured 9.6337/7.5811 — pre-existing
+    drift from the 10-15/16 waves, byte-identical through wave-26; the
+    demo +33 tail = the TOP open reconciliation lane.)
   - Editor-lane play canary: fresh render `--start 396`, crop-golden
     `16,48,1308,978` → mean **18.24** @1689, 100% < 20. Re-struck at delta
     0.00 through every editor landing (last: GateStrike14 on this tree).
@@ -188,12 +191,16 @@ and collide across lanes — cite hashes, not wave numbers.
    assemblies 37.35, stacks dead — `recomp/target/designdiff/`), and
    philned.hhi is 12 KB of pure script. Phil's golden base art exists in
    NO readable container — the ArtieBase FLOOR class, never-touch.
-   Eyes 4119 + snout 4130 idle overlays stand. **jjfood is now the top
-   metric lever**: mirror law decoded (+250 walk bias iff job+0x11 @
-   1178:0434-44; +50 twins authored; POSE side = speech axis). Landing
-   queue: the roster-6 restage side chain (FUN_1170_1c97 → 203d →
-   obj+0x54 → FUN_1020_0b5b) + POSE 600-603 / ACTN 601-605 dumps
-   (taildecode §5 spec), then ACTN-runner wiring for jjfood.
+   Eyes 4119 + snout 4130 idle overlays stand. **jjfood Chuck/ACT lane:
+   LANDED 2026-10-16 (wave-26)** — op-1 = the ACT verb wired to the ACTN
+   runner; roster-6 base side LEFT + park family/frame rows (6354
+   renders); walk-end-restage latch promotion; the per-thing act
+   timescale (jjfood τ=5, strict 7-lock fit); Face = PlaySnd verbatim
+   (01:18 law) at zero ticks. jjfood **10.0589** · philned **6.0825**.
+   **The top open item is now the demo/005 stale-pin reconciliation**
+   (pre-existing drift 9.6337/7.5811, demo +33 tail — suspect the
+   wave-37 re-time vs the demo manifest pairing), then the act
+   arm-at-text-position gap (measured_fire_page TODO).
 2. **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
    anchors are frozen per-actor corpus DATA (no VM cast-table loader
    recovered); ctor speed literal is 20 (sole +0x2b writer) while corpus

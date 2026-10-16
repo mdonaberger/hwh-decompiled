@@ -193,6 +193,7 @@ pub fn base_side_is_right(body: u32) -> Option<bool> {
         8 => Some(false),  // J.J.: LEFT (14/14 clean rows)
         10 => Some(false), // Lucille: LEFT (15/15 clean rows)
         3 => Some(false),  // Tiffanie: LEFT weak (1/1 twin row, lying cel)
+        6 => Some(false),  // Chuck: LEFT (chuckmeasure REPORT §0: 41/41 clean golden pre-3675 rows on base-decade LEFT files — idle 6101/6102, talk 6131/6134, park 6304 never contradicted; 107/107 parked rows on the +50 twin 6354 once the op-12 latch applies, occl-aware NCC 0.992 ×11 windows ticks 4641-6471; POSE 600-603 side words all = 2 (actndump) — the same side-word↔side polarity the seven earlier rosters showed (side 1 ⇔ base RIGHT, side 2 ⇔ base LEFT, perfect correlation))
         1 => Some(true),   // philned Ned: RIGHT (4/5; residual @3125 SPK row)
         4 => Some(false),  // philned Phil: LEFT (19/19)
         5 => Some(true),   // philned Charlotte: RIGHT (10/10)
@@ -248,6 +249,8 @@ mod tests {
         assert_eq!(base_side_is_right(8), Some(false), "J.J. walks in leftward");
         assert_eq!(base_side_is_right(10), Some(false), "Lucille walks in leftward");
         assert_eq!(base_side_is_right(3), Some(false), "Tiffanie LEFT (weak)");
+        // chuckmeasure (REPORT §0/§1, warm-mass proxy P1 + anatomy P2):
+        assert_eq!(base_side_is_right(6), Some(false), "Chuck base-decade LEFT (6304 −0.0342; twin 6354 mirror-exact)");
         // philned (FacingLand join, philned_join.py × locks_ph.json):
         assert_eq!(base_side_is_right(1), Some(true), "Ned");
         assert_eq!(base_side_is_right(4), Some(false), "Phil");

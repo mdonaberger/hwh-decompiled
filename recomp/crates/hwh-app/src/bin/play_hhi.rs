@@ -207,6 +207,16 @@ fn main() {
     );
 
     let mut player = Player::new(&lib, pal);
+    // The act lane's SetCel divisor (the act thing's timescale — per-
+    // play corpus pacing data, actn_run::ACTN_CEL_TICKS_JJFOOD): jjfood
+    // measures 5 (the strict 7-lock q1_speech_cels fit); the default 1
+    // = the zero-init semantics + wave-36's bioclass human review.
+    if Path::new(&script)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().contains("jjfood"))
+    {
+        player.actn_cel_ticks = hwh_host::actn_run::ACTN_CEL_TICKS_JJFOOD;
+    }
     // TTS seam (ticket 002 / run 20261011-0036): the seg-1130 loader behind
     // NullHost — no engine binary in this environment, so the deterministic
     // path exercises the full cue/event pipeline with LUT-timed
@@ -336,6 +346,8 @@ fn main() {
             mouth: None,
             action: None,
             action_cel: None,
+            pending_acts: Vec::new(),
+            slot_pose: None,
             mouth_flip: false,
             pose_family: None,
         });
@@ -1226,9 +1238,10 @@ impl WalkDriver {
     /// step N lands on the target and the completion free (1020:1865-18b5)
     /// drops the slot (the api+0x2c notify has no further host effect).
     /// The op-list runner ticks one record beside the VM (1178:03c8).
-    /// Returns (char_id, x, y) per landed step for the caller to write
-    /// through the Player abspos seam.
-    fn tick(&mut self, now: u64) -> Vec<(i32, i32, i32)> {
+    /// Returns (landed steps as (char_id, x, y) for the caller to write
+    /// through the Player abspos seam, completed char_ids — the walk-end
+    /// restage class, `Player::walk_end_restage`).
+    fn tick(&mut self, now: u64) -> (Vec<(i32, i32, i32)>, Vec<i32>) {
         let mut landed = Vec::new();
         let mut done: Vec<i32> = Vec::new();
         for slot in &mut self.active {
@@ -1253,7 +1266,7 @@ impl WalkDriver {
             }
         }
         self.active.retain(|w| !done.contains(&w.char_id));
-        landed
+        (landed, done)
     }
 }
 
@@ -1525,6 +1538,7 @@ fn dispatch_actions(
         walks: &'w mut WalkDriver,
         slots: &'q mut SlotDrain,
         charge: u64,
+        silent_para: bool,
     }
 
     impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_, '_> {
@@ -1579,6 +1593,21 @@ fn dispatch_actions(
                 }
                 hwh_hhi::Command::MoveTo { char_id, x, y } => {
                     self.apply_move_to(*char_id, *x, *y);
+                }
+                // A Facing op reaching HERE fell through the measured-
+                // fire-page gate. The silent-para slot commit (wave-26;
+                // jjfood's `<<4 6 2>>` park) applies ONLY when the para
+                // has no caption pages at all — structurally unfireable
+                // by the armed machinery. Paged paras without a measured
+                // row keep the HEAD no-op (demo's Matt band is the
+                // falsifier: committing there = +33 MAE bands). Armed
+                // op-4s never reach this arm (dispatch_para enqueues
+                // them into the SlotDrain before immediate).
+                hwh_hhi::Command::Facing { char_id, facing } => {
+                    apply_action(self.player, action);
+                    if self.silent_para {
+                        self.player.commit_slot_pose(*char_id, *facing);
+                    }
                 }
                 _ => apply_action(self.player, action),
             }
@@ -1680,6 +1709,12 @@ fn dispatch_actions(
             if n >= 0 && n as u64 <= self.charge {
                 self.walks.clear(char_id);
                 apply_action(self.player, &hwh_hhi::Command::MoveTo { char_id, x, y });
+                // The collapsed walk still COMPLETES inside the arming
+                // pass (the catch-up burst drains the whole job) — the
+                // walk-end restage fires here, with the same strict-`<`
+                // guard (a same-tick op-12 latch, e.g. JJ's `12 8 1`,
+                // `3 8 262 39`, `12 8 2` @4590, must not promote).
+                self.player.walk_end_restage(char_id);
                 self.walks.trace.push(format!(
                     "collapse\t{}\t{char_id}\t{n}\t{}\t{}",
                     self.player.tick,
@@ -1715,6 +1750,13 @@ fn dispatch_actions(
         walks,
         slots,
         charge: charge_ticks,
+        // A para with NO bound caption pages = structurally unfireable by
+        // the SlotDrain machinery — the ONLY case where the immediate
+        // Facing commit applies (wave-26e; jjfood's silent para-23 park).
+        // A paged para whose op merely lacks a measured_fire_page row
+        // (demo Matt's turn-away) keeps the HEAD no-op — the frozen
+        // baselines are the golden truth for those.
+        silent_para: sched.is_none(),
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
@@ -2065,10 +2107,19 @@ fn advance_capped(
             frames.push(player.buffers.final_frame.pixels.clone());
         }
         player.step();
-        for (char_id, x, y) in walks.tick(player.tick) {
+        let (lands, walk_done) = walks.tick(player.tick);
+        for (char_id, x, y) in lands {
             // The 1020:1b03 prop-6 land (player seam): one write per
             // drained ABSPOS record.
             player.abspos(char_id, x, y);
+        }
+        for char_id in walk_done {
+            // The walk-end restage (wave-26): the completion notify
+            // consumes the slot's pending op-12 latch immediately
+            // (chuckmeasure REPORT §4 — twin ≤3771 < stop 3810; park
+            // 4716 < stop 4740). The first-speech-stop promotion stays
+            // verbatim for every non-move case.
+            player.walk_end_restage(char_id);
         }
         tts.advance_tick();
         tts.poll(tts_sink);
@@ -3778,16 +3829,22 @@ mod tests {
         walks.arm(3, (237, 54), (115, 50), 100, "animate");
         assert!(walks.active(3).is_some());
         // The arming tick itself steps nothing.
-        assert!(walks.tick(100).is_empty());
+        assert!(walks.tick(100).0.is_empty());
         let mut last = None;
+        let mut completions = 0;
         for t in 101..=115 {
-            let landed = walks.tick(t);
+            let (landed, done) = walks.tick(t);
             assert_eq!(landed.len(), 1, "exactly one step on tick {t}");
+            if !done.is_empty() {
+                completions += 1;
+                assert_eq!(done, vec![3], "the walk-end completion names slot 3 (tick {t})");
+            }
             last = Some(landed[0]);
         }
+        assert_eq!(completions, 1, "exactly one completion, on the final step tick");
         assert_eq!(last, Some((3, 115, 50)), "step 15 lands on the target");
         assert!(walks.active(3).is_none(), "completed: slot freed");
-        assert!(walks.tick(116).is_empty(), "no steps after completion");
+        assert!(walks.tick(116).0.is_empty(), "no steps after completion");
         // Trace: 1 arm + 15 steps, the last marked i=15 n=15.
         let kinds: Vec<&str> =
             walks.trace.iter().map(|r| r.split('\t').next().unwrap()).collect();

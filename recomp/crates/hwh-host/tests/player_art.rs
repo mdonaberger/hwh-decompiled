@@ -50,6 +50,8 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         mouth: None,
         action: None,
         action_cel: None,
+        pending_acts: Vec::new(),
+        slot_pose: None,
         mouth_flip: false,
         pose_family: None,
     }

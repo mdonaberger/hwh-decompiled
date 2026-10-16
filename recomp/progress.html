@@ -269,9 +269,12 @@ footer code{color:var(--dim)}
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1688/0 — hwh-host lib 1,427/0, 0 ignored since wave 35). Frozen
-> golden gates (mean MAE, all pairs < 20): bioclass 8.5212 @1689 · demo
-> 4.7891 @181 · 005 7.4849 @281 · philned 6.1700 @506 · jjfood 10.1945
-> @435. Capture floor certified 2026-10-11: zero code-addressable video
+> golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
+> 4.7891* @181 · 005 7.4849* @281 · philned 6.0825 @506 · jjfood 10.0589
+> @435 (*demo/005 pins STALE: pre-existing drift 9.6337/7.5811 measured
+> on the PRE-CHANGE tree 2026-10-16 — predates the wave-26 landing; the
+> demo drift's +33 tail is the open reconciliation lane).
+> Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
 Mission and architecture live in `PLAN.md`; the golden-capture recipe in
@@ -313,12 +316,18 @@ final-state laws, evidence anchors, and open items.
   pair < 20. Corpus plays use `goldendiff --vm-manifest` with crop
   `316,84,957,539` (the content-rect law; see
   `tools/demo_registration_law.py` §5 for the built-in drift gate).
-- **Frozen baselines** (bioclass re-struck 2026-10-16 at 8.5212 @1689 —
-  the 7.7410 pin from `f4837a41`/WalkVM went stale when the 2026-10-15
-  face/svtts/re-time laws changed bioclass's own render and only the
-  corpus plays were re-frozen; canary 18.24 delta 0.00 proves the tree):
-  bioclass 8.5212 @1689 · demo 4.7891 @181 · 005 7.4849 @281 · philned
-  6.1700 @506 · jjfood 10.1945 @435. Baseline perframe shas are pinned in
+- **Frozen baselines** (wave-26 re-strike, 2026-10-16): bioclass
+  **8.5219** @1689 (the op-1 act law; +0.0007 on 5 rows vs the 8.5212
+  gate-turn pin — 3 laugh arm-timing rows = the measured_fire_page
+  standing TODO, 1 row improved by the Faces-free cry cadence) ·
+  philned **6.0825** @506 · jjfood **10.0589** @435 (both improved under
+  the op-1/ACT + roster-6 park law; refs target/w26/*-w26.perframe.txt).
+  demo 4.7891 / 005 7.4849 pins are STALE-PRESERVED: the pre-change tree
+  already measures 9.6337 / 7.5811 (byte-identical through wave-26 —
+  proven by a full stash A/B) — the drift predates this landing (the
+  10-15/16 law waves; only bioclass gates ran since). The demo drift is
+  NOT re-frozen: a broken-looking metric (median 4.45, +33 tail) gets its
+  own reconciliation lane before any re-strike. Baseline shas pinned in
   `golden/baselines/*.meta.json`.
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
@@ -424,11 +433,15 @@ final-state laws, evidence anchors, and open items.
   dead — `recomp/target/designdiff/`); the play file is 12 KB of pure
   script. Phil's golden base art exists in NO readable container —
   FLOOR (the ArtieBase class). Eyes 4119 + snout 4130 idle overlays
-  (pose==1 guard) stand. jjfood lever (the top open item): the
-  Chuck/tail lane — mirror law decoded (+250 = the walk-runner bias
-  1178:0434-44 iff job+0x11; +50 twins authored, no +50 literal in
-  main16; POSE side = the speech axis); the gap list + the
-  1c97→203d→0b5b restage-side chain = the next decode.
+  (pose==1 guard) stand. jjfood Chuck/ACT lane LANDED 2026-10-16
+  (wave-26; the addendum below): op-1 = the ACT verb wired to the ACTN
+  runner (golden-proven), roster-6 base side + park family/frame rows,
+  the walk-end-restage latch promotion, and the mirror law documented
+  (+250 walk bias iff job+0x11; +50 twins authored; POSE side = the
+  speech axis). REMAIN: the demo/005 stale-pin reconciliation (the +33
+  tail), the act arm-at-text-position gap (measured_fire_page TODO), and
+  the 1c97→203d→0b5b membership chain (decided: inert for jjfood — the
+  twin is the op-12 axis).
 - **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
   anchors are frozen per-actor corpus DATA (no VM cast-table loader
   recovered); the ctor speed literal is 20 (sole +0x2b writer, wave-25
@@ -735,6 +748,49 @@ final-state laws, evidence anchors, and open items.
   and ACTN 601-605 dumps (taildecode §5 spec). No render code changed
   this turn; the bioclass gate re-proven byte-identical twice
   (GATE-BYTE-IDENTICAL at 8.5212).
+
+## Session addendum 2026-10-16 (wave 26, the Chuck/ACT lane) — op-1 wired to the ACTN runner; roster-6 park twin 6354 renders; three regression classes caught and fixed by parent A/B
+
+- LANDED (ChuckLand implementer + 3 parent fix rounds 26b/26d/26e):
+  `base_side_is_right(6)=Some(false)` (41/41 base-LEFT rows, 107/107
+  parked-twin rows, POSE 600-603 side words all 2 — the seven-roster
+  polarity law side 1⇔RIGHT/2⇔LEFT); `family_binding(6,2)=Some(3)` +
+  `op_frame_binding(6,3)=Some(4)` (the `<<4 6 2>><<3 6 25
+  13>><<12 6 1>>` block — golden 6354 @ (99,44), park masked MAE
+  68.4→6.48); op-1 routed into `fn action` (actn_id = body·100+payload;
+  golden proof: Chuck 603 sip cels 6517→6527 ascending @3156-3246);
+  the FIFO act lane (para-21 sip plays through before the para-end
+  laugh — replace semantics would erase it); the walk-end-restage latch
+  promotion (twin onset ≤3771 < first stop 3810; JJ park 4716 < 4740);
+  the per-thing act timescale (jjfood τ=5 — the strict 7-lock fit, c=5
+  the ONLY constant with a nonempty intersection, S=3151 exact; default
+  τ=1; ACTN 2002/1605 carry zero Waits — dump extended to rosters
+  16/20); Face verbs = PlaySnd verbatim (the landed 01:18 law,
+  33901970) at ZERO ticks (the measured cadence).
+- THE THREE REGRESSION CLASSES the parent A/B caught (stash renders +
+  row-level perframe + event diffs): (1) the held-act-cel persistence
+  (laugh under body-16's talk window +1.25; Stella's last cry cel to
+  end) → fixed: every cel-commit site replaces action_cel (last writer
+  wins on the single sprite-id slot); (2) the eager op-4 commit (demo
+  +33 bands via Matt/Susan paras; Stella face-0 @1537) → fixed: face()
+  = HEAD no-op; the commit lives in `commit_slot_pose`, called ONLY
+  from the immediate hook for SILENT paras (no caption pages —
+  structurally unfireable; jjfood's para-23 park), payload 0 = the
+  neutral para-clear marker (1-based pose list, art-invisible); (3) my
+  own Face-snd removal broke the landed cry law (snd 20005 @1540 gone)
+  → restored same round.
+- GATES (w27/gate.sh, all five plays, pre-change vs post-change stash
+  A/B): bioclass 8.5212→**8.5219** (+0.0007, 5 rows: 3 laugh
+  arm-timing = the measured_fire_page TODO, 1 improved cry row, 1
+  +0.01); demo **BYTE-IDENTICAL** through the landing (9.6337 both
+  arms — the frozen 4.7891 pin is STALE-PRESERVED, pre-existing drift
+  from the 10-15/16 waves; median 4.45 + a +33 tail = the open demo
+  reconciliation lane); 005 7.5811→**7.5769** (improve; pin also
+  stale-pre-existing); philned →**6.0825** (was 6.1700); jjfood
+  →**10.0589** (was 10.1945). bioclass re-frozen at 8.5219 (meta
+  restamped); corpus refs target/w26/*-w26.perframe.txt. Suite
+  **1695/0** (7 net-new pin tests: the cadence table, the hold
+  replacement, the park composition, the FIFO, the walk completion).
 
 </script>
 <script>

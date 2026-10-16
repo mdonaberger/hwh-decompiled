@@ -99,10 +99,14 @@ pub struct StageActor {
     pub y: i32,
     pub z: i32,
     pub visible: bool,
-    /// op-1 pose value — RECORDED ONLY. Pixel-measured (slice 33c
-    /// instrument, /tmp/s38_art_timeline.json verdict c): Gary's op-1
-    /// pose-5 @~1038 does NOT change the drawn art, so this field never
-    /// feeds sprite selection (see `shot_pose`).
+    /// op-1 pose value — the ACT VERB payload. Wave-26: op-1 IS the act
+    /// verb (the value also feeds the body4 idle-overlay predicate as
+    /// before); the stored number rides along for that consumer while
+    /// the payload arms ACTN `body*100 + payload` through `arm_act`.
+    /// Pixel-measured (slice 33c instrument, /tmp/s38_art_timeline.json
+    /// verdict c): Gary's demo op-1 pose-5 @~1038 does NOT change the
+    /// drawn art — demo carries ZERO op-1 records, so nothing renders
+    /// there (see `shot_pose`).
     pub pose: i32,
     /// Pose family from the SHOT record tuple (cue 18 `(slot,x,y,pose,
     /// mood,z)`) — the art-driving pose. bioclass: Gary 2, Stella 1,
@@ -136,6 +140,28 @@ pub struct StageActor {
     /// The action's current authored cel (absolute Im08 id), overriding
     /// the family/frame selection while the program runs.
     pub action_cel: Option<i32>,
+    /// The FIFO act lane (wave-26): act verbs append their decoded
+    /// ActionRun here (`arm_act`); the runner starts the next program
+    /// the tick after the current finishes. The queue is the thing-
+    /// stream transcription law — a program's records APPEND after the
+    /// in-flight ones (walk.rs RECORD BINDING). Golden jjfood: para 21
+    /// carries `<<1 6 3>>` mid-text AND `<<1 6 4>>` at its end; the sip
+    /// (603) visibly runs (q1_speech_cels 3156-3246) while the laugh's
+    /// cels first show at 3501+ — replace semantics would erase 603.
+    pub pending_acts: Vec<crate::actn_run::ActionRun>,
+    /// The op-4 pose-slot commit, PERSISTENT form (wave-26): the
+    /// immediate-path `face()` lands (family, unmirrored frame) here
+    /// and select_actor_art consumes it with top precedence. The golden
+    /// jjfood timeline pins the persistence: JJ's `face 8 3` @1140
+    /// still draws family-3 art at 2151 — after Billie's AND Lucille's
+    /// speeches — and Chuck's `face 6 2` park holds 6354 from 3771 to
+    /// the capture end through every later speech. The FIRED path
+    /// (bioclass measured_fire_page ops) keeps its `talk_family` +
+    /// `op_frame` speech-scoped semantics verbatim (the frozen 33e
+    /// contract; Gary's pointing reverts when the next para starts).
+    /// Open op (mirrors `op_frame`/`facing_applied`): restage survival
+    /// is unmodeled/unmeasured.
+    pub slot_pose: Option<(i32, u32)>,
     /// The word-boundary flap parity (the 1007 open/close alternation —
     /// the golden flaps ≈2 flips/word). Toggled per SVSync mouth event;
     /// true = the viseme patch shows, false = the baked mouth.
@@ -394,9 +420,14 @@ pub fn cast_body(play_version: i32, c: &CharDef, lib: &ResourceLibrary) -> u32 {
 ///
 ///
 ///
-/// op-1 never appears here: it is RECORDED ONLY (`fn pose` stores a.pose)
-/// and per 33e-RE NEVER becomes a job (op-1 is absent from every pending
-/// route and from the seg52:0x16bb fire table).
+/// op-1 IS the act verb (wave-26 correction): the earlier "RECORDED
+/// ONLY, per 33e-RE NEVER becomes a job" comment was CORPUS-SCOPED —
+/// demo carries zero op-1 records — and is REFUTED by the jjfood
+/// golden cel timeline (Chuck para 21: `<<1 6 3>>` visibly plays the
+/// ACTN 603 "sip from coconut" cel sequence, recomp/target/chucktail/
+/// q1_speech_cels.json 3156-3246) and the 14 bioclass op-1 records.
+/// `fn pose` routes the payload into the same ACTN machinery as op-19
+/// (`fn action`, actn_id = body*100 + payload).
 ///
 /// TIMELINE (33d): playback ticks track the golden recording — speak spans
 /// fire at ticks 1/969/1123/1537 via the durations.json LUT. The pose ops
@@ -439,7 +470,15 @@ pub fn select_actor_art(
     // base it DOUBLED the head over the idle, per the user's 9:08 PM
     // screenshot). The body base = the normal family/frame law; the
     // mood cel = the HEAD overlay slot.
-    let family = if let Some(f) = a.pose_family {
+    // wave-26 jjfood frame law: an op-driven pose-family commit pins the
+    // measured unmirrored frame (`op_commit_frame` → a.op_frame); the
+    // mirror window draws its +50 twin. The IMMEDIATE op-4 commit
+    // (`slot_pose`) outranks everything: it is the persistent pose-slot
+    // commit (the golden park/JJ-2151 rows — see the field doc).
+    let (family, base_frame): (i32, u32) = if let Some((f, fr)) = a.slot_pose {
+        (f, fr)
+    } else {
+        let family = if let Some(f) = a.pose_family {
         f
     } else if let Some(f) = a.talk_family {
         f
@@ -454,6 +493,8 @@ pub fn select_actor_art(
         // per-roster map — the golden's Stella idle = family 7 = 20702,
         // the cel match at t1400/1250, the best of all 20 family cels).
         hwh_logic::state_ops::pose_list_family(a.body, 0).unwrap_or(1)
+    };
+    (family, a.op_frame.unwrap_or(2))
     };
     // Mirror / frame: faces are FUN_1060_0563's token+0x14 byte, driven by the
     // speech poll chain FUN_1018_2150 (kind==1) → FUN_1170_18f9 slot loop →
@@ -495,7 +536,6 @@ pub fn select_actor_art(
     // measured unmirrored frame (`op_commit_frame` → a.op_frame); the
     // mirror window draws its +50 twin. Without a pin this collapses to
     // the frozen 2/52 base law byte-for-byte.
-    let base_frame: u32 = a.op_frame.unwrap_or(2);
     let frame: u32 = if mirrored { base_frame + 50 } else { base_frame };
     // The mood pose_family = the HEAD swap: the base stays the normal
     // family/frame law (the body cel), the mood cel = the HEAD overlay
@@ -664,6 +704,11 @@ pub struct Player<'a> {
     pub events: Vec<(u64, String)>,
     /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
     pub pending_state_ops: Vec<PendingStateOp>,
+    /// The act lane's SetCel divisor (the act thing's timescale; the
+    /// per-play corpus pacing data — see
+    /// `actn_run::ACTN_CEL_TICKS_JJFOOD`). Default 1 = the zero-init
+    /// semantics; play_hhi pins jjfood to 5 at startup.
+    pub actn_cel_ticks: u32,
     /// Opening-staging latch (the 1c97 membership law's phase gate): the
     /// play's FIRST staging event — the op-8 opening for v100 plays, or
     /// the first op-18 shot for v110 plays (their pre-Speak para plays at
@@ -812,6 +857,62 @@ impl<'a> Player<'a> {
             a.visible = true;
         }
     }
+
+    /// The walk-end restage (wave-26 timing refinement, chuckmeasure
+    /// REPORT §4): the walk-job completion notify (api+0x2c at
+    /// 1178:07e7, after the Nth apply) RESTAGES the slot — the stored
+    /// op-12 latch consumes HERE, earlier than the defer-to-next-
+    /// speech-stop rule (`speak_stop`, kept verbatim for non-move
+    /// cases; the restage is FUN_1170_1e55 → 0563 reading the facing
+    /// state). Measured falsifiers: Chuck's twin 6354 shows ≤3771 <
+    /// 3810 (the first stop after his 3675 park op-3/op-12 pair); JJ's
+    /// park restage lands 4716 < 4740. The strict `<` keeps a same-
+    /// tick latch unpromoted (the op@2685 own-tick falsifier shape).
+    /// A collapsed move (the dispatch-pass catch-up burst) completes
+    /// AT its dispatch tick — same rule, same guard.
+    pub fn walk_end_restage(&mut self, char_id: i32) {
+        let now = self.tick;
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            if a.facing_at < now {
+                if let Some(right) = a.facing {
+                    a.facing_applied = Some(right);
+                }
+            }
+            // wave-26b: the restage repaints the sprite-table id slot —
+            // a held act cel does not survive it (last writer wins).
+            a.action_cel = None;
+        }
+        self.log(&format!("walk_end_restage {char_id}"));
+    }
+
+    /// The silent-para op-4 commit (wave-26): the immediate path's
+    /// slot_pose — play_hhi calls this ONLY for a Facing op that fell
+    /// through the measured-fire-page gate (no caption pages to schedule
+    /// it; jjfood's `<<4 6 2>>` park). PAYLOAD 0 = the neutral
+    /// para-clear marker, ART-INVISIBLE (the pose list is 1-based;
+    /// Susan `<<4 5 0>>` "fires art-invisible" per db.rs) — never
+    /// commits. Unmapped payloads change nothing (the v110 no-op).
+    pub fn commit_slot_pose(&mut self, char_id: i32, facing: i32) {
+        if facing == 0 {
+            return;
+        }
+        let fam = self
+            .actors
+            .iter()
+            .find(|a| a.char_id == char_id)
+            .and_then(|a| pose_list_family(a.body, facing).map(|f| (f, a.body)));
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            if let Some((f, body)) = fam {
+                // The unmirrored frame pin rides the same (body, family)
+                // table as the fired path; unmapped families keep the
+                // frozen base frame 2.
+                a.slot_pose = Some((f, op_commit_frame(body, f).unwrap_or(2)));
+                // wave-26b: the commit REPLACES any held act cel (the
+                // sprite-table id slot is single — last writer wins).
+                a.action_cel = None;
+            }
+        }
+    }
     pub fn new(lib: &'a ResourceLibrary, pal: Palette256) -> Self {
         // Palette indices: band = darkest entry; caption yellow = nearest to
         // the measured caption RGB.
@@ -879,6 +980,7 @@ impl<'a> Player<'a> {
             mix: Vec::new(),
             events: Vec::new(),
             pending_state_ops: Vec::new(),
+            actn_cel_ticks: 1,
             opening_staged: false,
             compositor: CompositorState::default(),
         }
@@ -913,6 +1015,43 @@ impl<'a> Player<'a> {
         self.log(&format!("state_op_arm {:?} {char_id} payload {payload} @ tick {fire_tick}", kind));
     }
 
+    /// The act verbs' shared arm (wave-26): op-1 (`Command::Pose`) and
+    /// op-19 (`Command::Action`) both decode ACTN `body*100 + payload`
+    /// and APPEND the runner onto the actor's FIFO act lane (the
+    /// thing-stream transcription law; `StageActor::pending_acts`). The
+    /// ACTN id keys on the BODY (the roster), not the char slot.
+    /// Absent resource/record = the logged no-op (the corpus op-1
+    /// payload space is the roster's authored ACTN list).
+    fn arm_act(&mut self, char_id: i32, payload: i32, verb: &str) {
+        let body = self
+            .actors
+            .iter()
+            .find(|a| a.char_id == char_id)
+            .map(|a| a.body as i16)
+            .unwrap_or(char_id as i16);
+        let actn_id = body * 100 + payload as i16;
+        if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
+            if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
+                if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+                    let nops = rec.ops.len();
+                    let name = rec.name.clone();
+                    a.pending_acts.push(crate::actn_run::ActionRun {
+                        pending_snd: None,
+                        ops: rec.ops,
+                        pc: 0,
+                        wait: 0,
+                        cel_ticks: self.actn_cel_ticks,
+                    });
+                    self.log(&format!(
+                        "{verb} {char_id} {payload} -> ACTN {actn_id} \"{name}\" ({nops} ops) [queued]"
+                    ));
+                    return;
+                }
+            }
+        }
+        self.log(&format!("{verb} {char_id} {payload}"));
+    }
+
     /// Apply one drained state op (33e-RE fire method seg52:0x16bb): the
     /// payload goes through the per-roster pose-list map; op-2 additionally
     /// records the mood. An unmapped payload changes nothing (the observed
@@ -932,13 +1071,16 @@ impl<'a> Player<'a> {
             }
             if let Some(f) = fam {
                 a.talk_family = Some(f);
-                // wave-20 frame law: the commit pins the measured unmirrored
+                // wave-26 frame law: the commit pins the measured unmirrored
                 // frame for (body, family) on the jjfood table — family-1
                 // commits included (golden 7140/8104 ride op-driven family-1
                 // spans); unmapped bodies/pairs and every base-path draw
                 // keep the 2/52 law byte-identically. Mirror draws +50 via
                 // the 51-99 twin law in select_actor_art.
                 a.op_frame = op_commit_frame(a.body, f);
+                // wave-26b: the commit REPLACES any held act cel (the
+                // sprite-table id slot is single — last writer wins).
+                a.action_cel = None;
             }
         }
         self.log(&format!(
@@ -953,13 +1095,21 @@ impl<'a> Player<'a> {
         self.tick += 1;
         let tick = self.tick;
 
-        // ACTN action programs: one runner op per tick (the seg-1178
-        // pacing law); SetCel pins the whole-body art. Program end keeps
-        // the last cel HELD — the engine's thing cel persists until the
-        // next anim command (golden: the lipstick beat holds 3150→3691+,
-        // never returning to idle).
+        // ACTN action programs at the measured cadence (actn_run: 5
+        // ticks per SetCel, Face verbs free, Wait verbatim — the
+        // q1_speech_cels.json law); SetCel pins the whole-body art. The
+        // FIFO lane starts the queued program the tick after the
+        // current one finishes. Program end returns to the idle law
+        // (the user's 01:25 "frozen in the last frame"): unlike the
+        // mood pose-family (which holds — the golden surprised beat),
+        // the ACTN activity = a transient performance; its cels do not
+        // persist.
         let mut fired_snds: Vec<i16> = Vec::new();
+
         for a in self.actors.iter_mut() {
+            if a.action.is_none() && !a.pending_acts.is_empty() {
+                a.action = Some(a.pending_acts.remove(0));
+            }
             if let Some(run) = a.action.as_mut() {
                 if let Some(cel) = run.tick() {
                     a.action_cel = Some(cel);
@@ -1792,6 +1942,14 @@ impl<'a> Player<'a> {
             a.speaking = mine; // 0563(+0x14, 1) for the speaker — mirror window opens (1b03 33040)
             a.talk_family = None;
             a.op_frame = None; // wave-20: the frame pin rides the family reset
+            // wave-26b: the held act cel loses the sprite-table id slot
+            // to the speak's talk-family commit (boring last-writer-
+            // wins: every cel-commit source writes the SAME id slot —
+            // the act SetCel 1020:083c → 10f0:28db, the pose commit
+            // 10d0:1ae2 → :33139, the restage 0186). The golden band:
+            // Gary's held ACTN-1605 laugh cel under his 1383-1429 talk
+            // window — golden shows the talk-family base.
+            a.action_cel = None;
             if mine {
                 a.first_para = !a.has_spoken;
                 a.has_spoken = true;
@@ -1809,7 +1967,11 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             a.pose = pose;
         }
-        self.log(&format!("pose {char_id} {pose}"));
+        // op-1 = the act verb (wave-26): the payload composes the ACTN
+        // id exactly like op-19's count — golden-proven on jjfood
+        // (`1 6 3` plays ACTN 603 "sip from coconut", q1_speech_cels
+        // 3156-3246; philned `1 4 4` → ACTN 404).
+        self.arm_act(char_id, pose, "pose");
     }
     fn mood(&mut self, char_id: i32, mood: i32) {
         // The mood op does NOT run the ACTN activity programs (A/B-proven
@@ -1830,11 +1992,13 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
             if let Some(f) = fam {
                 a.pose_family = Some(f);
                 // The mood = the newer command: clear the stale ACTN
-                // activity's held cel (the cry hold shadowed the
-                // surprised pose — the selector consumes action_cel
-                // first). The pose family = the draw source now.
+                // activity's held cel AND its queue (the cry hold
+                // shadowed the surprised pose — the selector consumes
+                // action_cel first). The pose family = the draw source
+                // now.
                 a.action = None;
                 a.action_cel = None;
+                a.pending_acts.clear();
             }
         }
         self.log(&format!("mood {char_id} {mood}"));
@@ -1865,6 +2029,18 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         for m in dump {
             self.log(&m);
         }
+        // HEAD semantics verbatim (wave-26d revert): face() NEVER
+        // commits here. The armed path (play_hhi's SlotDrain) fires the
+        // family commit through the state-op machinery (talk_family,
+        // speech-scoped, measured page) and its host.face call is the
+        // calibration dump ONLY — an immediate slot_pose commit here
+        // broke demo (+33 bands: Susan/Gary op-4s committed at para
+        // ticks, the slot_pose tier then blocking the fired path) and
+        // bioclass (Stella face-0 @1537). The SILENT-PARA commit (the
+        // jjfood park: sched = None, the pending machinery structurally
+        // cannot fire) lives in [`Player::commit_slot_pose`], called by
+        // play_hhi's immediate hook — the only caller that knows the op
+        // fell through the gate.
         self.log(&format!("face {char_id} {facing}"));
     }
     fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
@@ -1885,37 +2061,14 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         // The act op = the ACTN activity program (face-asm §6): the
         // payload indexes the roster's ACTN list (roster*100 + count —
         // e.g. "action 10 2" = ACTN 2002 "cry"). The runner plays the
-        // authored cel stream: one op per tick, Wait holds, the last
-        // SetCel HELD (the seg-1178 law; actn_run.rs).
+        // authored cel stream at the measured cadence (actn_run), and
+        // the program QUEUES behind any in-flight act (the thing-stream
+        // transcription is FIFO; golden jjfood para 21 plays the sip
+        // 603 through before the para-end laugh 604 — the queue doc on
+        // `StageActor::pending_acts`).
         // The ACTN id keys on the BODY (the roster), not the char slot:
         // "action 10 2" = char 10 = body 20 -> ACTN 2002 "cry".
-        let body = self
-            .actors
-            .iter()
-            .find(|a| a.char_id == char_id)
-            .map(|a| a.body as i16)
-            .unwrap_or(char_id as i16);
-        let actn_id = body * 100 + count as i16;
-        if let Some(d) = self.lib.resource(b"ACTN", actn_id) {
-            if let Some(rec) = hwh_assets::actn::decode_actn(actn_id, d) {
-                if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
-                    let nops = rec.ops.len();
-                    let name = rec.name.clone();
-                    a.action = Some(crate::actn_run::ActionRun {
-                        pending_snd: None,
-                        ops: rec.ops,
-                        pc: 0,
-                        wait: 0,
-                    });
-                    a.action_cel = None;
-                    self.log(&format!(
-                        "action {char_id} {count} -> ACTN {actn_id} \"{name}\" ({nops} ops)"
-                    ));
-                    return;
-                }
-            }
-        }
-        self.log(&format!("action {char_id} {count}"));
+        self.arm_act(char_id, count, "action");
     }
     fn sound_play(&mut self, resource_id: i32) {
         self.play_snd(resource_id as i16);
@@ -2158,7 +2311,6 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("speak_stop {char_id}"));
     }
 }
-
     // ---- CelBlink wave 18: body-4 (Phil) idle face overlay ----
 
     /// Overlay pieces for body 4 in the pristine idle state, as
@@ -2581,6 +2733,7 @@ mod tests {
 
     use super::{CompositorKind, CompositorState, StageActor};
     use hwh_logic::dispatch::HostDispatch as _;
+    use hwh_logic::state_ops::StateOpKind;
 
     fn actor(char_id: i32) -> StageActor {
         StageActor {
@@ -2605,6 +2758,8 @@ mod tests {
             mouth: None,
             action: None,
             action_cel: None,
+            pending_acts: Vec::new(),
+            slot_pose: None,
             mouth_flip: false,
             pose_family: None,
         }
@@ -2820,6 +2975,246 @@ mod tests {
         assert_eq!(art_at(3126), twin, "applied RIGHT after 2691 → twin (the 3831-class rows)");
         assert_eq!(art_at(3981), base, "applied LEFT at the 3915 stop (the un-mirror)");
         assert_eq!(art_at(4341), twin, "applied RIGHT at the 4185 stop");
+    }
+
+    // ---- wave-26 jjfood Chuck/ACT lane (chuckmeasure REPORT; the
+    // ---- park composition, the op-1 act verb, the walk-end restage)
+
+    /// The park composition: the op-4 `<<4 6 2>>` commit (immediate
+    /// path, para 23 is silent) + the op-12 `<<12 6 1>>` latch consumed
+    /// by the walk-end restage draw the +50 twin 6354 at the EXACT
+    /// golden TL. Golden anchors (chuckmeasure REPORT §0/§2/§3): park
+    /// rec (25,13) = the op-3 target reproduced to the pixel; 6354
+    /// anchor (15,17); K = (59,14); golden TL (99,44), NCC 0.992 ×11
+    /// windows (ticks 4641-6471).
+    #[test]
+    fn chuck_park_composes_family_frame_and_twin_into_6354_at_the_golden_tl() {
+        let mut p = test_player();
+        let mut a = actor(6);
+        a.body = 6;
+        a.x = 25;
+        a.y = 13;
+        p.actors.push(a);
+        // `<<4 6 2>>` @3675 (the para-23 dispatch): family 3, frame 4
+        // into the PERSISTENT slot (it must survive every later speak
+        // start — golden 6354 holds through 6501).
+        p.tick = 3674;
+        p.commit_slot_pose(6, 2);
+        {
+            let a = p.actors.iter().find(|a| a.char_id == 6).unwrap();
+            assert_eq!(a.slot_pose, Some((3, 4)), "family_binding(6,2) + op_frame_binding(6,3)");
+            assert_eq!(a.talk_family, None, "the immediate path keeps the fired-path slots untouched");
+        }
+        // Pre-latch draw = the UNMIRRORED park file 6304 (the base
+        // decade Chuck wears through 3675 — 41/41 clean golden rows).
+        {
+            let lib = p.lib;
+            let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
+            let a = &mut p.actors[idx];
+            assert_eq!(super::select_actor_art(lib, a).expect("art").0, 6304);
+        }
+        // `<<12 6 1>>` @3675 → RIGHT latch; the walk-out (37 steps,
+        // 3676-3712 in the replay trace) completes at 3712 → the
+        // restage consumes the latch (twin ≤3771 < stop 3810).
+        p.slot_state(6, 1);
+        assert_eq!(p.actors[0].facing_applied, None, "recorded, not rendered");
+        p.tick = 3712;
+        p.walk_end_restage(6);
+        assert_eq!(p.actors[0].facing_applied, Some(true));
+        // The persistence law: another actor's speak start must NOT
+        // clear the park commit (golden keeps 6354 through every later
+        // speech, 3771 → capture end).
+        p.set_speak_state(8);
+        {
+            let a = p.actors.iter().find(|a| a.char_id == 6).unwrap();
+            assert_eq!(a.slot_pose, Some((3, 4)), "the park survives other actors' speak spans");
+            assert_eq!(a.talk_family, None, "the fired-path slots still clear scene-wide");
+        }
+        {
+            let lib = p.lib;
+            let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
+            let a = &mut p.actors[idx];
+            let (base_id, overlay) = super::select_actor_art(lib, a).expect("art");
+            assert_eq!(base_id, 6354, "mirrored (RIGHT vs base LEFT) + frame 4+50");
+            assert_eq!(overlay, None);
+        }
+        // The golden TL: rec + sprite anchor + ACTOR_K, verbatim-anchor
+        // law (net TL = record_xy + sprite_anchor + K; K=(59,14)).
+        let d = p.lib.resource(b"Im08", 6354).expect("6354 in ACTORS1");
+        let img = hwh_assets::im08::decode(&d).expect("6354 decodes");
+        assert_eq!((img.anchor_x, img.anchor_y), (15, 17), "the measured park anchor");
+        assert_eq!(
+            (25 + img.anchor_x as i32 + super::ACTOR_K.0, 13 + img.anchor_y as i32 + super::ACTOR_K.1),
+            (99, 44),
+            "the golden parked-left TL (chuckmeasure §2)"
+        );
+    }
+
+    /// The walk-end restage guard rails: a latch promotes at a LATER
+    /// walk completion (Chuck 3675→3712), a same-tick latch does NOT
+    /// (JJ's `12 8 1`,`3 8 262 39`,`12 8 2` all dispatch @4590 — the
+    /// own-tick falsifier shape), and the first-speech-stop rule stays
+    /// verbatim for the non-move case.
+    #[test]
+    fn walk_end_restage_promotes_later_latches_only_and_stop_rule_stands() {
+        let mut p = test_player();
+        let mut chuck = actor(6);
+        chuck.body = 6;
+        p.actors.push(chuck);
+        let mut jj = actor(8);
+        jj.body = 8;
+        p.actors.push(jj);
+        // Chuck: latch @3675, walk completes @3712 → applied.
+        p.tick = 3675;
+        p.slot_state(6, 1);
+        p.tick = 3712;
+        p.walk_end_restage(6);
+        assert_eq!(
+            p.actors.iter().find(|a| a.char_id == 6).unwrap().facing_applied,
+            Some(true),
+            "facing_at 3675 < 3712: the restage consumes the latch"
+        );
+        // JJ: same-tick latch + collapsed move @4590 → NOT promoted.
+        p.tick = 4590;
+        p.slot_state(8, 2);
+        p.walk_end_restage(8);
+        assert_eq!(
+            p.actors.iter().find(|a| a.char_id == 8).unwrap().facing_applied,
+            None,
+            "strict <: the own-tick restage must not promote (op@2685 falsifier shape)"
+        );
+        // …and the verbatim stop rule promotes it at the first later
+        // stop (4740-class), art-invisible for JJ (base LEFT) but the
+        // LATCH state is the pinned surface.
+        p.tick = 4740;
+        p.speak_stop(8);
+        assert_eq!(
+            p.actors.iter().find(|a| a.char_id == 8).unwrap().facing_applied,
+            Some(false)
+        );
+    }
+
+    /// op-1 = the act verb: `pose 6 3` arms ACTN 603 onto the FIFO lane
+    /// and the measured cadence draws the sip (5 ticks per SetCel,
+    /// Faces free — q1_speech_cels.json locks #1/#4/#7/#10 at 3156/
+    /// 3171/3186/3201). The store still rides for the body4 overlay
+    /// predicate. The para-end `pose 6 4` (the laugh) QUEUES behind.
+    #[test]
+    fn op1_pose_arms_actn603_on_the_queue_at_the_measured_cadence() {
+        let mut p = test_player();
+        let mut a = actor(6);
+        a.body = 6;
+        p.actors.push(a);
+        p.actn_cel_ticks = 5; // the jjfood pin (the q1_speech_cels law)
+        p.tick = 3105; // the para-21 dispatch tick (jjfood-A events)
+        p.pose(6, 3);
+        assert_eq!(p.actors[0].pose, 3, "the store rides along");
+        assert!(p.actors[0].action.is_none(), "armed to the lane, not started");
+        assert_eq!(p.actors[0].pending_acts.len(), 1, "the sip is queued");
+        assert!(
+            p.events.iter().any(|(_, m)| m
+                .contains("pose 6 3 -> ACTN 603 \"sip from coconut\" (25 ops) [queued]")),
+            "the arm log names the decoded program"
+        );
+        // Para-end laugh queues behind (the golden never lets it erase
+        // the sip — replace semantics would).
+        p.pose(6, 4);
+        assert_eq!(p.actors[0].pending_acts.len(), 2);
+        // The first drain tick draws the walk rest 6516 (@3106); the
+        // cadence then steps one cel per 5 ticks.
+        p.step(); // tick 3106
+        assert_eq!(p.actors[0].action_cel, Some(6516), "SetCel #0 at arm+1");
+        for _ in 0..4 {
+            p.step(); // 3107-3110 hold
+        }
+        assert_eq!(p.actors[0].action_cel, Some(6516), "the 5-tick hold");
+        p.step(); // 3111: Face 6005 (free) + SetCel #1
+        assert_eq!(p.actors[0].action_cel, Some(6517), "golden 3156 lock = #1 (5 ticks/cel)");
+        for _ in 0..4 {
+            p.step();
+        }
+        assert_eq!(p.actors[0].action_cel, Some(6517));
+        p.step(); // 3116
+        assert_eq!(p.actors[0].action_cel, Some(6518), "SetCel #2");
+        // The Face verbs never DRAW (the 60xx face-piece ids are
+        // RF-absent as Im08 — the silent skip) and each fires its snd
+        // verbatim: tag 1 = PlaySnd, the landed 01:18 cry law (33901970
+        // — ACTN 2002's Face op plays snd 20005).
+        assert!(
+            p.events.iter().any(|(_, m)| m == "sound_play 6005"),
+            "the Face verb's snd drains (the 01:18 law)"
+        );
+        assert!(p.actors[0].action_cel != Some(6005), "no face id ever draws");
+    }
+
+    /// The FIFO lane runs the queued program AFTER the current one
+    /// finishes (the thing-stream transcription law): the laugh's first
+    /// cel 6529 draws the tick after the sip's last hold.
+    #[test]
+    fn queued_act_starts_after_the_running_program_finishes() {
+        let mut p = test_player();
+        let mut a = actor(6);
+        a.body = 6;
+        p.actors.push(a);
+        p.actn_cel_ticks = 5; // the jjfood pin (the q1_speech_cels law)
+        p.tick = 3105;
+        p.pose(6, 3);
+        p.pose(6, 4);
+        // The sip: 20 SetCels × 5 ticks, drawn arm+1..arm+96; the last
+        // hold ends at arm+100 (tick 3205) and the lane advances.
+        for _ in 0..100 {
+            p.step();
+        }
+        assert_eq!(p.tick, 3205);
+        assert_eq!(p.actors[0].action_cel, None, "the sip finished: idle law");
+        assert!(p.actors[0].action.is_none());
+        p.step(); // 3206: the laugh pops; Face 6019 (free) + SetCel
+        assert_eq!(p.actors[0].action_cel, Some(6529), "the laugh starts (golden 3501+ 6530 CAND window)");
+        assert_eq!(p.actors[0].pending_acts.len(), 0);
+    }
+
+    /// wave-26b (parent review): the held act cel occupies the SAME
+    /// sprite-table id slot every cel-commit source writes (act SetCel
+    /// 1020:083c → 10f0:28db; pose commit 10d0:1ae2 → :33139; restage
+    /// 0186) — boring last-writer-wins. A laugh's last cel must NOT
+    /// hold under a later commit: the speak's talk-family reset, the
+    /// fired-op commit, the immediate slot_pose, and the walk-end
+    /// restage all replace the base draw.
+    #[test]
+    fn held_act_cel_is_replaced_by_any_later_commit() {
+        let mut p = test_player();
+        let mut gary = actor(6);
+        gary.body = 16;
+        gary.x = -102;
+        gary.y = 43;
+        p.actors.push(gary);
+        // A finished ACTN 1605 "laugh" holds its last cel (16591).
+        p.actors[0].action_cel = Some(16591);
+        let held = art_of(&mut p, 6).0;
+        assert_eq!(held, 16591, "the act cel draws while it holds");
+        // (1) the speak's talk-family reset replaces it.
+        p.set_speak_state(6);
+        assert_eq!(p.actors[0].action_cel, None, "speak_start replaces the hold");
+        assert_ne!(art_of(&mut p, 6).0, 16591, "the family law draws after the speak");
+        // (2) the fired-op commit replaces it (re-hold first).
+        p.actors[0].action_cel = Some(16591);
+        p.tick = 3675;
+        p.schedule_state_op(3675, StateOpKind::Facing, 6, 2);
+        p.step(); // drains at 3676; (16,2) is unmapped → no commit → hold stands
+        assert_eq!(p.actors[0].action_cel, Some(16591), "an unmapped fire is not a commit");
+        p.actors[0].action_cel = Some(16591);
+        p.schedule_state_op(3676, StateOpKind::Facing, 6, 1);
+        p.step(); // (16,1) → family 2 — the commit lands
+        assert_eq!(p.actors[0].action_cel, None, "the fired commit replaces the hold");
+        // (3) the immediate slot_pose commit replaces it.
+        p.actors[0].action_cel = Some(16591);
+        p.commit_slot_pose(6, 1);
+        assert_eq!(p.actors[0].action_cel, None);
+        assert_eq!(p.actors[0].slot_pose, Some((2, 2)), "family_binding(16,1)=2, unmapped frame → base 2");
+        // (4) the walk-end restage replaces it.
+        p.actors[0].action_cel = Some(16591);
+        p.walk_end_restage(6);
+        assert_eq!(p.actors[0].action_cel, None);
     }
 
     #[test]

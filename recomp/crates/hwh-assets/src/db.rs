@@ -540,6 +540,12 @@ pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
         (8, 0) => Some(1),  // J.J. face 0 @2691,3126,4341 → 8104/8154(M) (silent post-speech)
         (8, 3) => Some(3),  // J.J. face 3 @1551,1596,2151,3831 → 8354(M) (silent post-speech)
         (10, 1) => Some(2), // Lucille face 1 @2511..6066 ×10 → 10290(M) parked twin (silent post-speech)
+        // wave-26 jjfood Chuck park (chuckmeasure REPORT §0/§4; the raw
+        // block `<<4 6 2>><<3 6 25 13>><<12 6 1>>`, hhi/jjfood.hhi bytes
+        // ~2508-2534): the op-4 face/pose payload 2 commits family 3 —
+        // the golden parked cel is 6354 = the 63xx family-3 mirrored
+        // member (twin of frame 4; 6304↔6354 mirror-exact, REPORT §1).
+        (6, 2) => Some(3),
         _ => None,          // unobserved (e.g. Susan `<< 4 5 0 >>` neutral
                             // entry fires art-invisible at her para clear)
     }
@@ -602,6 +608,11 @@ pub fn op_frame_binding(roster: u32, family: i32) -> Option<u32> {
         (7, 1) | (7, 2) => Some(40), // 7140 @2151,2691,3126,3621,3831 / 7240 @3981,4341,5166
         (7, 3) => Some(30),          // 7330 @1476,1551,1596,1821
         (8, 1) | (8, 2) | (8, 3) | (8, 4) => Some(4), // 8104/8204/8304/8404 — every measured J.J. cel is f04
+        // wave-26 jjfood Chuck park (chuckmeasure REPORT §2/§3): the
+        // golden parked cel 6354 = family 3 frame 54 — the +50 twin of
+        // the unmirrored frame 4 (6304↔6354 mirror-exact, REPORT §1);
+        // the mirror window draws the twin once the op-12 latch applies.
+        (6, 3) => Some(4),
         (10, 2) => Some(41), // 10241 @1596/@2151 (MAE 9.56/9.54, D-ratio ≈4.9; 10240 unranked in sweep_c/sweep/sweep_b top-4/5)
         (10, 3) => Some(40), // 10340 @1821 — the parked mirrored lock 10290 @2511+ twins to f40, NOT f41 (facing-id pair wrinkle: jjcel REPORT §10.2)
         _ => None,           // unmeasured (e.g. Lucille family 1): base law stands
@@ -849,6 +860,15 @@ mod tests {
         assert_eq!(op_frame_binding(8, 4), Some(4));
         assert_eq!(op_frame_binding(10, 2), Some(41));
         assert_eq!(op_frame_binding(13, 2), None);
+        // wave-26 Chuck park rows: the op-4 payload-2 commit rides
+        // family 3 to the unmirrored frame 4; the applied op-12 latch
+        // (payload 1 = RIGHT vs base LEFT, `base_side_is_right(6)`)
+        // draws the +50 twin 6354 — golden park 4641-6471 ×11, NCC
+        // 0.992 (chuckmeasure REPORT §0/§3).
+        assert_eq!(family_binding(6, 2), Some(3));
+        assert_eq!(op_frame_binding(6, 3), Some(4));
+        assert_eq!(family_binding(6, 1), None, "unmeasured Chuck family-1 commit keeps the base law");
+        assert_eq!(op_frame_binding(6, 1), None);
     }
 
     /// The descriptor list laws: ACTN 1-based (fetcher literal 7 =

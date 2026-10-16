@@ -61,6 +61,8 @@ fn player_with_demo_pair() -> Player<'static> {
             mouth: None,
             action: None,
             action_cel: None,
+            pending_acts: Vec::new(),
+            slot_pose: None,
             mouth_flip: false,
             pose_family: None,
         });
