@@ -49,14 +49,40 @@
 //!     +0xfb), 0x1a01 (resolve-and-return), 0x1a29 (return-0), 0x2104
 //!     (actor[0x10/0x12] += word pair), 0x212d/0x2236 (→2150/2259
 //!     thunks), 0x2466/0x248d/0x24b4/0x24db (→2502 with DGROUP far var
-//!     0x4f38 + kind 0..3). Reported, NOT ported (>0x100): 0x1a40-0x1b19,
-//!     0x1b1a-0x1c8b, 0x2583-0x2659, and the 0x269c-0x2907 tail. The
-//!     0x17bc-0x187d block is NOT a wrapper — it is the EMITTED
-//!     FUN_1018_17bc (popup1_caption_17bc); the raw-asm body confirms the
-//!     decomp (sel+0xe resolve, in-place capitalize via 3212, popup1
-//!     0d71). All stub targets below are NE-reloc-resolved (e.g. 0x1300 →
-//!     cite 0x1000:0x0d71 = FUN_1008_0d71; 0x18b9 → cite 0x1020:0x0b5b =
-//!     FUN_1020_0b5b).
+//!     0x4f38 + kind 0..3), and the three >0x100 bodies — 0x1a40
+//!     (popup teardown: 1968/1ae2 on +0x48 and +0x73, three POPUP_RECT
+//!     wells, 1178:1d4a = the decomp-pinned `actor+8 = 0` store),
+//!     0x1b1a (popup rebuild: 0cad ×3, 1178:1d29 = `actor+8 = event`,
+//!     the +0xfa art clear, the 18b2 loop over event+8, 1c36/1ae2/
+//!     23d0, the 0f2b relay), and 0x2583 (focused-token caret: the
+//!     0cad AL gate, resolved[0x17] law, 11df index, kind1 → 1150:057f
+//!     / kind2 → 1148:2dee with mode = idx==1?2:1). Remaining
+//!     unported: ONLY 0x269c-0x278f (244 B, see below). The 0x17bc-
+//!     0x187d block is NOT a wrapper — it is the EMITTED
+//!     FUN_1018_17bc (popup1_caption_17bc); the raw-asm body confirms
+//!     the decomp (sel+0xe resolve, in-place capitalize via 3212,
+//!     popup1 0d71). All stub targets below are NE-reloc-resolved (e.g.
+//!     0x1300 → cite 0x1000:0x0d71 = FUN_1008_0d71; 0x18b9 → cite
+//!     0x1020:0x0b5b = FUN_1020_0b5b; 0x1b4d → cite 1178:1d29 =
+//!     FUN_1178_1d29, decomp :33531).
+//!
+//! The one REMAINING unemitted body, `0x269c-0x278f` (244 B): an
+//! editor-shell event-handler callback (reached only through the far
+//! function-pointer tables at 1018:0x294a — reloc 0x0988 BASE →
+//! 1018:269c). Decoded but NOT portable 1:1: after the skipped EH
+//! scaffolding (`mov ax/bx; lcall 11b0:0` scope registration + the
+//! [bp-0x1c] try-state stores — the compiler residue the established
+//! ports skip), the body gates on `2a1c(4f50)` AL, writes DGROUP:0x14,
+//! then calls 1000:402a / 1070:10f6(.,0xca) / WIN87EM!860 / 11b0:030b /
+//! an indirect `lcall es:[bx]` vtable slot, and RETURNS `[bp-0x28]`
+//! while also ARGING `[bp-8]` — two locals the body NEVER writes (the
+//! writers live in the EH scope table / omitted editor code). A 1:1
+//! port would have to invent their values; honest remain.
+//!
+//! The rest of the 0x269c-0x2907 band is EMITTED and ported (2790 →
+//! slot_text_show_2790, 27c0 → slot_text_hide_27c0, 2857/28b9 →
+//! token_exit_art_2857/token_enter_art_28b9); 0x265a-0x269b and
+//! 0x2908+ are reloc'd data tables.
 //!
 //! Zero render delta: infrastructure module — nothing consumes it (lib.rs
 //! gains one `pub mod` line), exactly like [`crate::maint`].
@@ -265,6 +291,18 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     /// exactly 6 bytes cleaned).
     fn fn_2b64(&mut self, far: Far, mode: u16);
 
+    /// `FUN_1148_2dee(far, word)` — 2583 kind2 arm (asm 0x260a-0x2626;
+    /// 6 bytes cleaned; arg1 = dword DAT_11c0_4f50, word = the mode).
+    /// The decomp frame is garbled (main16_raw.c:26234 "Stack frame is
+    /// not setup normally") — modeled at call shape, like fn_045b/04ed.
+    fn fn_2dee(&mut self, far: Far, mode: u16);
+
+    /// `FUN_1150_057f(far, far, word)` — 2583 kind1 arm (asm
+    /// 0x262a-0x264c; 0xa bytes cleaned; args = dword DAT_11c0_4f50,
+    /// the 0cad return, the mode; the decomp body shows the editor-glue
+    /// string pushes — same garbled-frame hop law).
+    fn fn_057f(&mut self, far: Far, resolved: Far, mode: u16);
+
     /// `FUN_1148_24cb(far, word)` — 2259 kind2 (asm 0x235c-0x236a; word =
     /// rec[8]).
     fn fn_24cb(&mut self, actor: Far, id: u16);
@@ -291,7 +329,8 @@ pub trait Seg1018Api: crate::maint::MaintApi {
     /// the return is the far struct whose +4 dword counts the entries.
     fn fn_1176(&mut self, event: Far) -> (u16, u16);
 
-    /// `FUN_1058_11df(event)` → ax — 1427 (asm 0x144f-0x1455).
+    /// `FUN_1058_11df(event)` → ax — 1427 (asm 0x144f-0x1455); 2583's
+    /// kind index (asm 0x25e6-0x25f2, arg = the 0cad return).
     fn fn_11df(&mut self, event: Far) -> u16;
 
     /// `FUN_1058_11fb(event)` → ax — 1427 (asm 0x1460-0x1466); delta law
@@ -1153,6 +1192,186 @@ pub fn global_show_24db(api: &mut dyn Seg1018Api) {
     global_show_mode_2502(api, far, 3);
 }
 
+/// Unemitted `1018:0x2583-0x2659` — the focused-token caret (215 B).
+/// Works entirely on dword `DAT_11c0_4f50` (the focused-token global);
+/// the actor record is never touched.
+///
+/// Body 1:1 (all stubs NE-reloc-resolved, seg-8 block):
+///   * `0cad(4f50)` — the AL gate: al != 0 → return (asm 0x2596-0x25b1;
+///     reloc 0x259f → 1138:0cad; `or al,al; je` continues the body).
+///     NOTE the PROGRESS-row gloss "1158:2a1c(4f50) gate" was wrong —
+///     no 2a1c reloc exists in this body; the gate is this 0cad AL.
+///   * `0cad(4f50)` again → the resolved far (dx:ax → [bp-4:bp-6]) (asm
+///     0x25b2-0x25c7, reloc 0x25bb); `(0,0)` → return (asm 0x25c8).
+///   * `resolved[0x17] == 0` → return (asm 0x25d1-0x25e4; the word14
+///     read law — [`EVENT_KIND`] — on the arg's far target).
+///   * `si = 11df(resolved)` (asm 0x25e6-0x25f4, reloc 0x25ed);
+///     `kind = compositor_word_14()` (asm 0x25f6-0x25fe, `les
+///     bx,[0x4f4c]` — the maint law).
+///   * `mode = si == 1 ? 2 : 1` (asm 0x260a-0x2617 / 0x262a-0x2637).
+///   * kind 2 → `2dee(4f50, mode)` (asm 0x2617-0x2626, reloc 0x2621 →
+///     1148:2dee; 6 bytes cleaned); kind 1 → `057f(4f50, resolved,
+///     mode)` (asm 0x2637-0x264c, reloc 0x2647 → 1150:057f; 0xa bytes
+///     cleaned); other kinds → nothing (asm 0x2608/0x2650). The
+///     PROGRESS-row mapping ("kind1 → 2dee / kind2 → 057f") is
+///     inverted vs the relocs — the asm above is the law.
+///
+/// No return contract (the kind arms leave ax = mode, the gate exits
+/// leave the tested words — no caller-visible ax law), so the port is
+/// void, [`add_pos_2104`] precedent.
+pub fn focused_token_caret_2583(api: &mut dyn Seg1018Api) {
+    // asm 0x2583-0x2593: skipped __stkchk (ax = 4); asm 0x2595 push si /
+    // 0x25aa pop si — saved and never used, no Rust counterpart.
+    let g = api.global_actor_4f50();
+    // asm 0x2596-0x25a8: the AL gate — nonzero returns.
+    if api.cad_0cad(g).0 & 0xff != 0 {
+        return; // asm 0x25aa-0x25b1 epilogue
+    }
+    // asm 0x25b2-0x25d0: re-resolve; (0,0) → return.
+    let ret = api.cad_0cad(g);
+    let resolved = Far { off: ret.0, seg: ret.1 };
+    if resolved.off == 0 && resolved.seg == 0 {
+        return; // asm 0x25cd je 0x2652
+    }
+    // asm 0x25d1-0x25e4: resolved[0x17] == 0 → return.
+    if api.far_word_at(resolved, EVENT_KIND) == 0 {
+        return; // asm 0x25e4 jne 0x2652
+    }
+    // asm 0x25e6-0x25fe: the kind index, then the compositor kind.
+    let index = api.fn_11df(resolved);
+    let kind = api.compositor_word_14();
+    let mode: u16 = if index == 1 { 2 } else { 1 };
+    match kind {
+        2 => api.fn_2dee(g, mode),           // asm 0x260a-0x2628
+        1 => api.fn_057f(g, resolved, mode), // asm 0x262a-0x264e
+        _ => {}                              // asm 0x2608/0x2650 → exit
+    }
+}
+
+/// Unemitted `1018:0x1a40-0x1b19` — the popup teardown (218 B). Frame:
+/// far actor @bp+6.
+///
+/// Body 1:1 (all stubs NE-reloc-resolved, seg-8 block):
+///   * `1968(actor+0x48)` + `1ae2(actor+0x48)` (asm 0x1a51-0x1a72,
+///     relocs 0x1a5c/0x1a6e) — create+commit the pose-menu container;
+///   * three `0d71` wells on the +0x3c/+0x3e, +0x40/+0x42, +0x44/+0x46
+///     pairs with the 6× o32-push shape (0,0,0,-1,0,0) — callee view
+///     (pair.0, pair.1, 0, 0, [`POPUP_RECT`]) (asm 0x1a75-0x1ae1,
+///     relocs 0x1a93/0x1ab8/0x1add → 1008:0d71; `add sp,0x1c` each) —
+///     the maint [`crate::maint::POPUP_RECT`] law at three new sites;
+///   * `1968(actor+0x73)` + `1ae2(actor+0x73)` (asm 0x1ae4-0x1b05,
+///     relocs 0x1aef/0x1b01);
+///   * `1178:1d4a(actor)` — decomp-pinned pure store
+///     `*(far*)(actor+8) = 0` (main16_raw.c:33543-33553; asm 0x1b08-
+///     0x1b13, reloc 0x1b0f; the decomp's only other instruction is the
+///     skipped `__stkchk`), so the port clears [`TokenActor::thing`]
+///     directly — the [`add_pos_2104`] no-api law for pure stores.
+pub fn popup_teardown_1a40(api: &mut dyn Seg1018Api, actor: &mut TokenActor) {
+    // asm 0x1a4a-0x1a50: skipped __stkchk (ax = 0).
+    let pose_menu = menu_container(actor);
+    api.menu_create_1968(pose_menu); // asm 0x1a51-0x1a60
+    api.menu_commit_1ae2(pose_menu); // asm 0x1a63-0x1a72
+    // asm 0x1a75-0x1ae1: the three clear wells. The six o32 pushes are
+    // callee words w3/w4 = 0 plus POPUP_RECT (0, -1, 0, 0, 0) — the
+    // maint `popup_apply_0d71` shape at 0x1c bytes cleaned.
+    api.popup_apply_0d71(actor.popup1.0, actor.popup1.1, 0, 0, POPUP_RECT);
+    api.popup_apply_0d71(actor.popup2.0, actor.popup2.1, 0, 0, POPUP_RECT);
+    api.popup_apply_0d71(actor.menu_popup.0, actor.menu_popup.1, 0, 0, POPUP_RECT);
+    let thing_menu = menu_mode_base(actor);
+    api.menu_create_1968(thing_menu); // asm 0x1ae4-0x1af3
+    api.menu_commit_1ae2(thing_menu); // asm 0x1af6-0x1b05
+    // asm 0x1b08-0x1b13: FUN_1178_1d4a — *(far*)(actor+8) = 0.
+    actor.thing = Far::default();
+}
+
+/// Unemitted `1018:0x1b1a-0x1c8b` — the popup rebuild (370 B). Frame:
+/// far actor @bp+6, far event @bp+0xa. The wave-24 "stubs unresolved"
+/// note is resolved: every lcall is reloc+decomp-pinned. Returns the
+/// 0f2b relay's ax (asm 0x1c82 — the epilogue follows without an ax
+/// write; the 0f2b contract pins it at 0).
+///
+/// Body 1:1:
+///   * `0cad(event)` → resolved [bp-8:bp-0xa] (asm 0x1b2c-0x1b3f,
+///     reloc 0x1b33 → 1138:0cad);
+///   * `1178:1d29(actor, event)` — decomp-pinned pure store
+///     `*(far*)(actor+8) = event` (main16_raw.c:33531-33541; asm
+///     0x1b40-0x1b53, reloc 0x1b4d → 1178:1d29) → the port stores
+///     [`TokenActor::thing`] directly (the [`add_pos_2104`] law);
+///   * `actor[0xfa] == 0` → the art clear: `api+0x34` SetImage with the
+///     +0x27 record's own words and id `actor[0x36]` (asm 0x1b5f-0x1b94:
+///     base = actor+0x27, pushes [bx+0xa]/[bx+8]/[bp-0xc], `les
+///     bx,[0x4f0c]; lcall es:[bx+0x34]`), then record byte +0xe = 0
+///     (asm 0x1b94; the maint api_set_image_34 law) — the port touches
+///     [`TokenActor::token_image`] directly;
+///   * `1968(event+8)` header + `1968(actor+0x48)` (asm 0x1b99-0x1bb7,
+///     reloc 0x1bb3 → 10d0:1968): the container far is event+8 (asm
+///     0x1b99-0x1ba7 [bp-0x12:bp-0x14]);
+///   * loop `i = 0..*(dword*)(event+0xc)`: `0f0e(event+8, i)` then
+///     `18b2(actor+0x48, elem+0x19)` (asm 0x1bba-0x1c10, relocs
+///     0x1bd7 → 10b8:0f0e / 0x1bf9 → 10d0:18b2; count at header+4 =
+///     event+0xc, unsigned `ja` — the 0ded loop law);
+///   * `resolved != 0` → `0cad(event)` again, then
+///     `1c36(actor+0x48, resolved2[0x15])` (asm 0x1c12-0x1c45, relocs
+///     0x1c20 → 1138:0cad / 0x1c3f → 10d0:1c36);
+///   * `1ae2(actor+0x48)` (asm 0x1c46-0x1c56, reloc 0x1c51);
+///   * `23d0(actor)` — intra-segment `push cs; call` (asm 0x1c5e-0x1c65)
+///     → the real Rust call [`pose_menu_setup_23d0`];
+///   * `0cad(event)` a third time — 6 bytes pushed: the far plus a word
+///     0 (asm 0x1c66 `push 0`) whose cleanup is DEFERRED into the next
+///     call's `add sp,0xa` (asm 0x1c73 cleans 4, 0x1c82 cleans 8 + the
+///     carried 2) — the word is 0f2b's third frame slot;
+///   * `0f2b(actor, resolved3, 0)` — intra-segment `push cs; call` (asm
+///     0x1c7e-0x1c82) → [`Seg1018Api::relay_0f2b`] with index 0.
+pub fn popup_rebuild_1b1a(
+    api: &mut dyn Seg1018Api,
+    actor: &mut TokenActor,
+    event: Far,
+) -> u16 {
+    // asm 0x1b24-0x1b2b: skipped __stkchk (ax = 0x1e).
+    let resolved = {
+        let r = api.cad_0cad(event); // asm 0x1b2c-0x1b37
+        Far { off: r.0, seg: r.1 }
+    };
+    // asm 0x1b40-0x1b53: FUN_1178_1d29 — *(far*)(actor+8) = event.
+    actor.thing = event;
+    // asm 0x1b54-0x1b98: the +0xfa art clear.
+    if actor.image_gate == 0 {
+        // asm 0x1b5f-0x1b66: id = actor[0x36]; 0x1b7b-0x1b8d: the api
+        // +0x34 SetImage with the +0x27 record's own words; 0x1b94:
+        // record byte +0xe = 0.
+        api.api_set_image_34(actor.token_image.w8, actor.token_image.wa, actor.art_id);
+        actor.token_image.done = 0;
+    }
+    // asm 0x1b99-0x1bb7: the list header far = event+8; 1968(actor+0x48).
+    let list = Far { off: event.off.wrapping_add(8), seg: event.seg };
+    api.menu_create_1968(menu_container(actor));
+    // asm 0x1bba-0x1c10: while i < *(dword*)(header+4) — unsigned.
+    let mut i: u32 = 0;
+    while i < api.far_dword_at(list, 4) {
+        // asm 0x1bc4-0x1bda: 0f0e(event+8, i); 0x1be4-0x1bfd: label =
+        // elem+0x19 (offset-only add), 18b2(actor+0x48, label).
+        let (elem, _w8, _wa) = api.entry_record_f0e(list, i);
+        api.menu_append_18b2(
+            menu_container(actor),
+            Far { off: elem.off.wrapping_add(0x19), seg: elem.seg },
+        );
+        i += 1; // asm 0x1c00
+    }
+    // asm 0x1c12-0x1c45: resolved != 0 → re-resolve + 1c36 flag arm.
+    if resolved.off != 0 || resolved.seg != 0 {
+        let r = api.cad_0cad(event); // asm 0x1c19-0x1c24
+        let flag = api.far_word_at(Far { off: r.0, seg: r.1 }, 0x15); // asm 0x1c2d-0x1c30
+        api.menu_open_1c36(menu_container(actor), flag);
+    }
+    api.menu_commit_1ae2(menu_container(actor)); // asm 0x1c46-0x1c56
+    pose_menu_setup_23d0(api, actor); // asm 0x1c5e-0x1c65 push cs; call 0x23d0
+    // asm 0x1c66-0x1c82: the third resolve (word-0 residue healed at
+    // 0x1c82), then the 0f2b relay.
+    let r = api.cad_0cad(event);
+    let resolved3 = Far { off: r.0, seg: r.1 };
+    api.relay_0f2b(actor.base, resolved3, 0) // asm 0x1c76-0x1c82
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1179,6 +1398,8 @@ mod tests {
         F045b(Far, Far),
         F04ed(Far, Far),
         F2b64(Far, u16),
+        F2dee(Far, u16),
+        F057f(Far, Far, u16),
         F24cb(Far, u16),
         F1d80(Far, u16),
         A43(u16, u16),
@@ -1340,6 +1561,12 @@ mod tests {
         }
         fn fn_045b(&mut self, actor: Far, far: Far) {
             self.calls.push(Call::F045b(actor, far));
+        }
+        fn fn_2dee(&mut self, far: Far, mode: u16) {
+            self.calls.push(Call::F2dee(far, mode));
+        }
+        fn fn_057f(&mut self, far: Far, resolved: Far, mode: u16) {
+            self.calls.push(Call::F057f(far, resolved, mode));
         }
         fn fn_04ed(&mut self, far: Far, far2: Far) {
             self.calls.push(Call::F04ed(far, far2));
@@ -2409,6 +2636,189 @@ mod tests {
                 Call::F2b64(Far { off: 0x4f50, seg: 0x11c0 }, mode),
             ]
         );
+    }
+
+    // ── unemitted >0x100: 2583 ──
+
+    /// 2583 works on the 4f50 global only; give the resolves a NULL-low
+    /// AL (gate passes) and a non-null far (0x0a00, 0x1138).
+    fn caret_rec() -> Rec {
+        let mut r = Rec::default();
+        r.g4f50 = Far { off: 0x4f50, seg: 0x11c0 };
+        r.ret0cad = (0x0a00, 0x1138); // al = 0x00 → the AL gate passes
+        r
+    }
+
+    #[test]
+    fn focused_token_caret_2583_gates_and_dispatches() {
+        let g = Far { off: 0x4f50, seg: 0x11c0 };
+        let res = Far { off: 0x0a00, seg: 0x1138 };
+
+        // Full path, kind 2 → 2dee(4f50, 1) — index 3 != 1 → mode 1.
+        let mut r = caret_rec();
+        r.poke_word(res, EVENT_KIND, 1); // resolved[0x17] != 0 → continue
+        r.ret11df = 3;
+        r.kind14 = 2;
+        focused_token_caret_2583(&mut r);
+        assert_eq!(
+            r.calls,
+            vec![
+                Call::G4f50,
+                Call::Cad0cad(g),           // AL gate (0 → continue)
+                Call::Cad0cad(g),           // the resolve
+                Call::WordAt(res, 0x17),    // the == 0 exit law
+                Call::F11df(res),           // index 3
+                Call::Comp14,               // kind = 2
+                Call::F2dee(g, 1),          // mode = 3 == 1 ? 2 : 1
+            ]
+        );
+
+        // Kind 1 → 057f(4f50, res, 2) — index 1 → mode 2.
+        let mut r = caret_rec();
+        r.poke_word(res, EVENT_KIND, 1);
+        r.ret11df = 1;
+        r.kind14 = 1;
+        focused_token_caret_2583(&mut r);
+        assert!(r.calls.contains(&Call::F057f(g, res, 2)));
+        assert!(!r.calls.iter().any(|c| matches!(c, Call::F2dee(_, _))));
+
+        // Other kinds → no dispatch beyond the reads.
+        let mut r = caret_rec();
+        r.poke_word(res, EVENT_KIND, 1);
+        r.kind14 = 7;
+        focused_token_caret_2583(&mut r);
+        assert_eq!(r.calls.len(), 6); // G4f50, 2×Cad, WordAt, 11df, Comp14
+
+        // AL gate set (al = 0xa0) → single resolve, nothing else.
+        let mut r = Rec::default();
+        r.g4f50 = g; // default ret0cad (0x0aa0, 0x1138) has al != 0
+        focused_token_caret_2583(&mut r);
+        assert_eq!(r.calls, vec![Call::G4f50, Call::Cad0cad(g)]);
+
+        // Resolved (0,0) → the two resolves only.
+        let mut r = caret_rec();
+        r.ret0cad = (0, 0);
+        focused_token_caret_2583(&mut r);
+        assert_eq!(r.calls, vec![Call::G4f50, Call::Cad0cad(g), Call::Cad0cad(g)]);
+
+        // resolved[0x17] == 0 → the [0x17] exit law.
+        let mut r = caret_rec();
+        r.poke_word(res, EVENT_KIND, 0);
+        focused_token_caret_2583(&mut r);
+        assert_eq!(
+            r.calls,
+            vec![
+                Call::G4f50,
+                Call::Cad0cad(g),
+                Call::Cad0cad(g),
+                Call::WordAt(res, 0x17),
+            ]
+        );
+    }
+
+    // ── unemitted >0x100: 1a40 ──
+
+    #[test]
+    fn popup_teardown_1a40_clears_and_detaches() {
+        let mut r = Rec::default();
+        let mut a = actor();
+        popup_teardown_1a40(&mut r, &mut a);
+        assert_eq!(
+            r.calls,
+            vec![
+                // pose-menu container (+0x48) create + commit.
+                Call::Menu1968(Far { off: 0x8048, seg: 0x1188 }),
+                Call::Commit1ae2(Far { off: 0x8048, seg: 0x1188 }),
+                // three clear wells — callee (pair, 0, 0, POPUP_RECT).
+                Call::Popup0d71 { w: [0x14, 0x28, 0, 0], rect: POPUP_RECT },
+                Call::Popup0d71 { w: [0x3c, 0x50, 0, 0], rect: POPUP_RECT },
+                Call::Popup0d71 { w: [0x64, 0x78, 0, 0], rect: POPUP_RECT },
+                // thing-menu container (+0x73) create + commit.
+                Call::Menu1968(Far { off: 0x8073, seg: 0x1188 }),
+                Call::Commit1ae2(Far { off: 0x8073, seg: 0x1188 }),
+            ]
+        );
+        // 1178:1d4a: the actor's +8 far detaches to (0,0).
+        assert_eq!(a.thing, Far::default());
+        // The 1d4a store is the only structural write (decomp :33543).
+        assert_eq!(a.token_image, SlotTarget { w8: 0x0ab8, wa: 0x1188, done: 1 });
+    }
+
+    // ── unemitted >0x100: 1b1a ──
+
+    #[test]
+    fn popup_rebuild_1b1a_rebuilds_and_relays() {
+        let event = Far { off: 0x2000, seg: 0x1058 };
+        let list = Far { off: 0x2008, seg: 0x1058 }; // event + 8
+        let res = Far { off: 0x0a00, seg: 0x1138 };
+
+        let mut r = Rec::default();
+        r.ret0cad = (res.off, res.seg); // all three resolves return `res`
+        r.poke_word(res, 0x15, 0x33); // the 1c36 flag
+        r.poke_dword(list, 4, 2); // *(dword*)(event+0xc) = 2 entries
+        r.records_f0e = vec![
+            (Far { off: 0x1000, seg: 0x1058 }, 0, 0),
+            (Far { off: 0x2000, seg: 0x1058 }, 0, 0),
+        ];
+        let mut a = actor();
+        assert_eq!(popup_rebuild_1b1a(&mut r, &mut a, event), 0);
+        assert_eq!(
+            r.calls,
+            vec![
+                Call::Cad0cad(event), // the head resolve
+                // +0xfa clear → the +0x27 record SetImage + done clear.
+                Call::SetImage34 { w8: 0x0ab8, wa: 0x1188, id: 0x999 },
+                Call::Menu1968(Far { off: 0x8048, seg: 0x1188 }),
+                // the two-entry 18b2 loop (labels at elem+0x19); the
+                // header count re-reads at entry and after each inc.
+                Call::DwordAt(list, 4),
+                Call::EntryF0e { roster: list, index: 0 },
+                Call::Append18b2(Far { off: 0x8048, seg: 0x1188 }, Far { off: 0x1019, seg: 0x1058 }),
+                Call::DwordAt(list, 4),
+                Call::EntryF0e { roster: list, index: 1 },
+                Call::Append18b2(Far { off: 0x8048, seg: 0x1188 }, Far { off: 0x2019, seg: 0x1058 }),
+                Call::DwordAt(list, 4),
+                // resolved != 0 → re-resolve + the 1c36 flag arm.
+                Call::Cad0cad(event),
+                Call::WordAt(res, 0x15),
+                Call::Menu1c36(Far { off: 0x8048, seg: 0x1188 }, 0x33),
+                Call::Commit1ae2(Far { off: 0x8048, seg: 0x1188 }),
+                // 23d0: count 0 → create + count + commit of +0x73.
+                Call::Menu1968(Far { off: 0x8073, seg: 0x1188 }),
+                Call::C1c3f,
+                Call::Commit1ae2(Far { off: 0x8073, seg: 0x1188 }),
+                // the third resolve, then the 0f2b relay (index = the
+                // deferred word 0).
+                Call::Cad0cad(event),
+                Call::Relay0f2b { actor: Far { off: 0x8000, seg: 0x1188 }, event: res, index: 0 },
+            ]
+        );
+        // 1178:1d29: the actor's +8 far now holds the event.
+        assert_eq!(a.thing, event);
+        // The art clear consumed the record's done byte.
+        assert_eq!(a.token_image.done, 0);
+
+        // +0xfa set → no SetImage, done byte untouched.
+        let mut r = Rec::default();
+        r.ret0cad = (res.off, res.seg);
+        r.poke_word(res, 0x15, 0x33);
+        r.poke_dword(list, 4, 0);
+        let mut a = actor();
+        a.image_gate = 1;
+        assert_eq!(popup_rebuild_1b1a(&mut r, &mut a, event), 0);
+        assert!(r.calls.contains(&Call::Cad0cad(event)));
+        assert_eq!(a.token_image.done, 1);
+        assert!(r.calls.contains(&Call::Relay0f2b { actor: a.base, event: res, index: 0 }));
+
+        // resolved (0,0) → no re-resolve / 1c36 arm.
+        let mut r = Rec::default();
+        r.ret0cad = (0, 0);
+        r.poke_dword(list, 4, 0);
+        let mut a = actor();
+        a.image_gate = 1;
+        popup_rebuild_1b1a(&mut r, &mut a, event);
+        assert_eq!(r.count(|c| matches!(c, Call::Cad0cad(_))), 2); // head + tail
+        assert!(!r.calls.iter().any(|c| matches!(c, Call::Menu1c36(_, _))));
     }
 }
 

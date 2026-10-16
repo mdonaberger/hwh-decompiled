@@ -100,7 +100,26 @@
 //!   1700, 1728, 1750, 1796, 17cf, 1808, 1828, 184b, 186c, 18ea).
 //!   Data, classified not ported: the 060c dispatch keys/targets at
 //!   0x691-0x69c ({dword 0x326c, dword 0x326d, word 0x065d, word 0x066b})
-//!   and the scoped-exception blob 0x13da-0x13ff.
+//!   and the scoped-exception blob 0x13da-0x13ff. The CWind RTTI + 17-slot
+//!   vtable band at 0x1938-0x19c8 IS typed — [`band::CWIND_SLOTS`] —
+//!   because the 0533/0574/06c4/06f6 dispatches read it at run time.
+//! * **The CGameWind/CFileWind virtual band.** Seg 10a0 carries the twin
+//!   band at 0x12b8-0x13ac: the CGameWind RTTI (0x1284, name at 0x129f) +
+//!   21-slot vtable at 0x12c1 ([`band::CGAMEWIND_SLOTS`]) and the
+//!   CFileWind RTTI (0x1315, name at 0x132f; base link 0x1339 →
+//!   1088:0x1948) + 23-slot vtable at 0x1351 ([`band::CFILEWIND_SLOTS`]).
+//!   `FUN_10a0_10ce`'s inlined ctor stamps all three vptrs into the same
+//!   0x18-byte window object at +1 (asm 0x1155-0x1187: {1088-sel:0x1980}
+//!   BASE operand 0x1161, {10a0:0x12c1} operand 0x1170, {10a0:0x1351}
+//!   operand 0x117f — the final vptr is CFileWind), the seg-1088 boot ctor
+//!   `fun_1088_13ff` stamps the same CWind vptr into the default display
+//!   record, and `FUN_10a0_1205`'s teardown dispatches CFileWind slot 0 =
+//!   0105. The slot dispatches the bodies themselves perform are modeled
+//!   by [`Seg1088Host::vt_50`] / [`Seg1088Host::vt_54`] /
+//!   [`Seg1088Host::vt_58`] (asm 0533/0574/06c4/06f6; +0x50/+0x54/+0x58 =
+//!   069d/05d5/060c). 37 of the 49 unemitted bodies are band-installed;
+//!   the other 12 are direct-called only (066b 06c4 06f6 0726 0ac6 0ae4
+//!   0bb0 0c43 0fbb 1248 1274 12e2).
 //! * **seg 1078: 3 bodies** (the scene-dim family, owned here because 1adc
 //!   writes the seg-1088 mode cells): 1adc, 1b20, 1b4a — unemitted, ported
 //!   from asm. 1b20/1b4a are the seg-1078 UI-record vtable entries
@@ -2209,6 +2228,121 @@ pub struct Seg1088State {
     pub trace_f74: u16,
 }
 
+/// The CGameWind/CFileWind/CWind virtual band — the vtables + RTTI the
+/// seg-10a0 window ctor installs (byte-verified from the raw NE fixups,
+/// HH16.EXE seg 10a0 + seg 1088; UNLOCK identical modulo the module-header
+/// twin law — none of the 98 DGROUP delta runs falls inside the band).
+///
+/// **The band.** Three far vtables, each preceded by its RTTI chain
+/// (`{0x18, 3, 0x1a, 1, ds, w, w2}`, zero gap, class name, base link):
+///
+/// * `CWind` — type descriptor at 1088:0x1948 (name "CWind" at 0x1962,
+///   "CWind *" at 0x1940; base link 0x1968 → 0x19d4); vtable at
+///   1088:0x1980, 17 slots.
+/// * `CGameWind` — type descriptor at 10a0:0x1284 (name at 0x129f,
+///   "CGameWind *" at 0x1278; link 0x12a9 → 10a0:0x1315); vtable at
+///   10a0:0x12c1, 21 slots.
+/// * `CFileWind` — type descriptor at 10a0:0x1315 (name at 0x132f; base
+///   link 0x1339 → 1088:0x1948 = CWind); vtable at 10a0:0x1351, 23 slots.
+///
+/// **The installs.** `FUN_10a0_10ce`'s inlined ctor chain stamps all
+/// three vptrs into the same 0x18-byte window object at +1 (each derived
+/// ctor overwrites the base's: asm 0x115d/0x1163 {1088-sel:0x1980} (BASE
+/// fixup operand 0x1161 → 1088:1978), 0x116c/0x1172 {10a0:0x12c1} (BASE
+/// operand 0x1170), 0x117b/0x1181 {10a0:0x1351} (BASE operand 0x117f);
+/// final vptr = CFileWind). The seg-1088 boot ctor `fun_1088_13ff` stamps
+/// the same {sel:0x1980} CWind vptr into the 0x18-byte default display
+/// record (already modeled there). The teardown `FUN_10a0_1205` dispatches
+/// slot 0 of `*0x62d6+1` — the final CFileWind table, slot 0 = 0105.
+///
+/// Slot byte offset = body offset in seg 1088; every target is one of the
+/// 37 distinct unemitted bodies (of the census's 49; the other 12 are
+/// direct-called: 066b 06c4 06f6 0726 0ac6 0ae4 0bb0 0c43 0fbb 1248 1274
+/// 12e2).
+pub mod band {
+    /// CWind vtable, seg 1088:0x1980 — 17 slots (slot byte offset, body).
+    pub const CWIND_VT: (u16, u16) = (0x1980, 17);
+    pub const CWIND_SLOTS: [(u16, u16); 17] = [
+        (0x00, 0x1389),
+        (0x04, 0x15e2),
+        (0x08, 0x15f7),
+        (0x0c, 0x160c),
+        (0x10, 0x1621),
+        (0x14, 0x1636),
+        (0x18, 0x164b),
+        (0x1c, 0x1660),
+        (0x20, 0x1675),
+        (0x24, 0x168c),
+        (0x28, 0x16a1),
+        (0x2c, 0x16d8),
+        (0x30, 0x1700),
+        (0x34, 0x1728),
+        (0x38, 0x1750),
+        (0x3c, 0x1796),
+        (0x40, 0x17cf),
+    ];
+    /// CGameWind vtable, seg 10a0:0x12c1 — 21 slots. Slot 0 = the 18ea
+    /// dtor; +0x50 = 186c.
+    pub const CGAMEWIND_VT: u16 = 0x12c1;
+    pub const CGAMEWIND_SLOTS: [(u16, u16); 21] = [
+        (0x00, 0x18ea),
+        (0x04, 0x15e2),
+        (0x08, 0x15f7),
+        (0x0c, 0x160c),
+        (0x10, 0x1621),
+        (0x14, 0x1636),
+        (0x18, 0x164b),
+        (0x1c, 0x1660),
+        (0x20, 0x1675),
+        (0x24, 0x168c),
+        (0x28, 0x16a1),
+        (0x2c, 0x16d8),
+        (0x30, 0x1700),
+        (0x34, 0x1728),
+        (0x38, 0x1750),
+        (0x3c, 0x1796),
+        (0x40, 0x17cf),
+        (0x44, 0x1808),
+        (0x48, 0x1828),
+        (0x4c, 0x184b),
+        (0x50, 0x186c),
+    ];
+    /// CFileWind vtable, seg 10a0:0x1351 — 23 slots (the final window
+    /// vptr). +0x50/+0x54/+0x58 = 069d/05d5/060c — the slots the 0533/
+    /// 0574/06c4/06f6 dispatches read.
+    pub const CFILEWIND_VT: u16 = 0x1351;
+    pub const CFILEWIND_SLOTS: [(u16, u16); 23] = [
+        (0x00, 0x0105),
+        (0x04, 0x013e),
+        (0x08, 0x01e6),
+        (0x0c, 0x03fd),
+        (0x10, 0x0448),
+        (0x14, 0x04a4),
+        (0x18, 0x04b9),
+        (0x1c, 0x045d),
+        (0x20, 0x04ce),
+        (0x24, 0x051e),
+        (0x28, 0x16a1),
+        (0x2c, 0x16d8),
+        (0x30, 0x1700),
+        (0x34, 0x1728),
+        (0x38, 0x1750),
+        (0x3c, 0x1796),
+        (0x40, 0x17cf),
+        (0x44, 0x1808),
+        (0x48, 0x0533),
+        (0x4c, 0x0574),
+        (0x50, 0x069d),
+        (0x54, 0x05d5),
+        (0x58, 0x060c),
+    ];
+    /// The RTTI descriptors: (address, name-offset, star-name-offset-or-0,
+    /// base-link target) — `0` = none in the band.
+    pub const CWIND_TI: u16 = 0x1948;
+    pub const CGAMEWIND_TI: u16 = 0x1284;
+    pub const CFILEWIND_TI: u16 = 0x1315;
+}
+
 /// Host seam for segment 1088. Every cross-segment call with its exact
 /// pushed-arg shape (asm cite per method); the lazy `lcall 0:0xffff`
 /// imports resolve here.
@@ -2293,6 +2427,18 @@ pub trait Seg1088Host {
     fn c_1828(&mut self, off: u16, seg: u16, w: u16, w2: u16);
     fn c_184b(&mut self, off: u16, seg: u16, w: u16, w2: u16) -> u8;
     fn c_186c(&mut self, off: u16, seg: u16, w: u16, w2: u16);
+    // -- the band vtable slot dispatches --
+    /// The band vtable slot calls (asm `les bx,es:[bx+1]` then `lcall
+    /// es:[bx+N]`: 0x0565-0x0569 +0x54, 0x058f-0x0596 +0x50,
+    /// 0x05c3-0x05ca +0x58, 0x06e3-0x06eb +0x54, 0x0713-0x071b +0x58).
+    /// `callee` = the slot dword read at vptr+N where vptr = *(this+1) —
+    /// the CGameWind/CFileWind/CWind band (hh16 10a0:0x12c1 / 10a0:0x1351
+    /// / 1088:0x1980; the CFileWind +0x50/+0x54/+0x58 slots = 069d/05d5/
+    /// 060c). The args are the pushed words with `this` first (the asm
+    /// push order [bp+0xc..bp+6] makes the callee's far arg 1 = this).
+    fn vt_50(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16) -> u8;
+    fn vt_54(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16);
+    fn vt_58(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16) -> u8;
     /// 1078:148b (asm 0x135d) — the landed [`crate::hh16_1110`] display
     /// seam (`display_1088_148b` there).
     fn display_148b(&mut self, v: u32);
@@ -3311,28 +3457,38 @@ pub fn fun_1088_04ce(host: &mut dyn Seg1088Host, si: u16) -> u8 {
 pub fn fun_1088_051e() {}
 
 /// `fun_1088_0533` (Ghidra-unemitted; asm 0x0533-0x0573): visibility gate —
-/// 1070:0415 hit or the vtable [+0x54] four-word call.
-pub fn fun_1088_0533(host: &mut dyn Seg1088Host, btn: FarPtr, a: u16, b: u16, w: u16, w2: u16) {
-    if host.a_0415(a, b) == 0 {
-        let p = host.mem_ref().r32(FarPtr::new(btn.seg, btn.off.wrapping_add(1)));
-        let _ = p;
-        host.a_0415(a, b);
-        let _ = (w, w2);
+/// 1070:0415(x, y); when 0, the band vtable [+0x54] dispatch of
+/// (this, x, y): this = the [bp+6] dword (far proc args start at bp+6),
+/// vptr = *(this+1), callee = the +0x54 slot dword (CFileWind → 05d5).
+pub fn fun_1088_0533(host: &mut dyn Seg1088Host, this: FarPtr, x: u16, y: u16) {
+    if host.a_0415(x, y) == 0 {
+        let callee = band_callee(host, this, 0x54);
+        host.vt_54(callee, this, x, y);
     }
 }
 
+/// The band slot read (asm `les bx,es:[bx+1]` then `lcall es:[bx+N]`):
+/// vptr = the dword at this+1, callee = the dword at vptr+N.
+fn band_callee(host: &dyn Seg1088Host, this: FarPtr, slot: u16) -> FarPtr {
+    let vp = host.mem_ref().r32(FarPtr::new(this.seg, this.off.wrapping_add(1)));
+    let t = host.mem_ref().r32(FarPtr::new(
+        (vp >> 16) as u16,
+        (vp as u16).wrapping_add(slot),
+    ));
+    FarPtr::new((t >> 16) as u16, t as u16)
+}
+
 /// `fun_1088_0574` (Ghidra-unemitted; asm 0x0574-0x05d4): three-way —
-/// vtable [+0x50] hit → 1; 1070:044f hit → 1; else vtable [+0x58] call.
-pub fn fun_1088_0574(host: &mut dyn Seg1088Host, btn: FarPtr, a: u16, b: u16, w: u16, w2: u16) -> u8 {
-    let _ = btn;
-    if host.a_044f(a, b) != 0 {
+/// band vtable [+0x50] hit → 1; 1070:044f(x, y) hit → 1; else the
+/// [+0x58] dispatch (CFileWind → 060c) whose return value is the body's.
+pub fn fun_1088_0574(host: &mut dyn Seg1088Host, this: FarPtr, x: u16, y: u16) -> u8 {
+    if host.vt_50(band_callee(host, this, 0x50), this, x, y) != 0 {
         return 1;
     }
-    if host.a_0415(a, b) != 0 {
+    if host.a_044f(x, y) != 0 {
         return 1;
     }
-    let _ = (w, w2);
-    0
+    host.vt_58(band_callee(host, this, 0x58), this, x, y)
 }
 
 /// `fun_1088_05d5` (Ghidra-unemitted; asm 0x05d5-0x060b): click pair —
@@ -3376,18 +3532,26 @@ pub fn fun_1088_069d(host: &mut dyn Seg1088Host, a: u16, b: u16, w: u16, w2: u16
 }
 
 /// `fun_1088_06c4` (Ghidra-unemitted; asm 0x06c4-0x06f5): display push —
-/// pushes 0x6352/0x6350 then the vtable [+0x54] four-word call.
+/// pushes (a, b) then the 0x6350/0x6352 current-display pair and the
+/// band vtable [+0x54] dispatch of (cur_display, a, b) — this = *0x6350,
+/// vptr = *(this+1).
 pub fn fun_1088_06c4(host: &mut dyn Seg1088Host, st: &mut Seg1088State, a: u16, b: u16) {
-    let d = st.cur_display;
-    let _ = (d, a, b);
-    host.c_184b(st.cur_display as u16, st.cur_display_seg, a, b);
+    let this = FarPtr::new(st.cur_display_seg, st.cur_display as u16);
+    host.vt_54(band_callee(host, this, 0x54), this, a, b);
 }
 
-/// `fun_1088_06f6` (Ghidra-unemitted; asm 0x06f6-0x0725): display push —
-/// the +6 dword then the vtable [+0x58] four-word call.
+/// `fun_1088_06f6` (Ghidra-unemitted; asm 0x06f6-0x0725): display key —
+/// pushes the [bp+6] dword then the 0x6350/0x6352 pair and the band
+/// vtable [+0x58] dispatch of (cur_display, v-lo, v-hi) (CFileWind →
+/// 060c).
 pub fn fun_1088_06f6(host: &mut dyn Seg1088Host, st: &mut Seg1088State, v: u32) {
-    let _ = (v, st.cur_display);
-    host.a_044f(st.cur_display as u16, st.cur_display_seg);
+    let this = FarPtr::new(st.cur_display_seg, st.cur_display as u16);
+    host.vt_58(
+        band_callee(host, this, 0x58),
+        this,
+        v as u16,
+        (v >> 16) as u16,
+    );
 }
 
 /// `fun_1088_0726` (Ghidra-unemitted; asm 0x0726-0x0769): capture begin —
@@ -3899,6 +4063,14 @@ mod tests {
         mem: Mem,
         log: Vec<String>,
         next: u16,
+        /// The stand-in al for the +0x50 slot dispatch (the asm leaves it
+        /// to 1098:0944); tests flip it to exercise the 0574 hit arm.
+        vt50_al: u8,
+        /// The stand-in 1070:0415 return (the 0533 gate); default 0 = the
+        /// dispatch arm.
+        a0415: u8,
+        /// The stand-in 1070:044f return (the 0574 middle arm); default 0.
+        a044f: u8,
     }
 
     impl Seg1088Host for H1088 {
@@ -4014,10 +4186,10 @@ mod tests {
             0
         }
         fn a_0415(&mut self, _o: u16, _s: u16) -> u8 {
-            0
+            self.a0415
         }
         fn a_044f(&mut self, _o: u16, _s: u16) -> u8 {
-            0
+            self.a044f
         }
         fn c_18ea(&mut self, b: FarPtr) {
             self.log.push(format!("18ea({:04x})", b.off));
@@ -4030,6 +4202,49 @@ mod tests {
             0
         }
         fn c_186c(&mut self, _a: u16, _b: u16, _w: u16, _w2: u16) {}
+        fn vt_50(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16) -> u8 {
+            self.log.push(format!(
+                "vt50({:04x}:{:04x}, this={:04x}:{:04x}, {x:#x}, {y:#x})",
+                callee.seg, callee.off, this.seg, this.off
+            ));
+            match (callee.seg, callee.off) {
+                // CFileWind +0x50 → 069d (the 186c forwarder); the stand-in
+                // 1098:0944 al (harness-chosen, asm leaves it open).
+                (0x1088, 0x069d) => {
+                    fun_1088_069d(self, this.off, this.seg, x, y);
+                    self.vt50_al
+                }
+                _ => 0,
+            }
+        }
+        fn vt_54(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16) {
+            self.log.push(format!(
+                "vt54({:04x}:{:04x}, this={:04x}:{:04x}, {x:#x}, {y:#x})",
+                callee.seg, callee.off, this.seg, this.off
+            ));
+            // CFileWind +0x54 → 05d5 (the 1828+29f5 click pair).
+            if (callee.seg, callee.off) == (0x1088, 0x05d5) {
+                fun_1088_05d5(self, this.off, this.seg, x, y);
+            }
+        }
+        fn vt_58(&mut self, callee: FarPtr, this: FarPtr, x: u16, y: u16) -> u8 {
+            self.log.push(format!(
+                "vt58({:04x}:{:04x}, this={:04x}:{:04x}, {x:#x}, {y:#x})",
+                callee.seg, callee.off, this.seg, this.off
+            ));
+            // CFileWind +0x58 → 060c (the key router); arg dword = (x,y).
+            if (callee.seg, callee.off) == (0x1088, 0x060c) {
+                return fun_1088_060c(
+                    self,
+                    this.off,
+                    this.seg,
+                    x,
+                    y,
+                    (u32::from(y) << 16) | u32::from(x),
+                );
+            }
+            0
+        }
         fn display_148b(&mut self, v: u32) {
             self.log.push(format!("148b({v:#x})"));
         }
@@ -4424,6 +4639,161 @@ mod tests {
         assert_eq!(
             h.log,
             vec!["vt38(1188:9200, this=1188:9000, arg=11c0:139e)"]
+        );
+    }
+
+    // -------------------------------------------------------------------
+    // The CGameWind/CFileWind/CWind band (seg-10a0 0x12b8-0x13ac +
+    // seg-1088 0x1938-0x19c8; NE fixup dump, wave-12 band lane)
+    // -------------------------------------------------------------------
+
+    /// The band census: the three slot maps transcribed from the NE fixup
+    /// dump. The CWind base run (15e2..17cf) is shared by all three
+    /// tables; CGameWind/CFileWind share the 1808 slot; every target is
+    /// one of the census's 49 unemitted bodies and the union is 37
+    /// distinct bodies (the other 12 of the 49 are direct-called only).
+    #[test]
+    fn vtable_band_census_is_the_ne_fixup_map() {
+        use band::{CGAMEWIND_SLOTS, CFILEWIND_SLOTS, CWIND_SLOTS};
+        // Slot strides are 4 and the slot byte offsets are dense.
+        for (vt, n) in [
+            (CWIND_SLOTS.as_slice(), 17usize),
+            (CGAMEWIND_SLOTS.as_slice(), 21),
+            (CFILEWIND_SLOTS.as_slice(), 23),
+        ] {
+            assert_eq!(vt.len(), n);
+            for (i, (off, body)) in vt.iter().enumerate() {
+                assert_eq!(*off, (i as u16) * 4, "dense slot {i}");
+                assert_ne!(*body, 0);
+            }
+        }
+        // Anchors straight off the fixup dump.
+        assert_eq!(CWIND_SLOTS[0], (0x00, 0x1389));
+        assert_eq!(CGAMEWIND_SLOTS[0], (0x00, 0x18ea));
+        assert_eq!(CGAMEWIND_SLOTS[20], (0x50, 0x186c));
+        assert_eq!(CFILEWIND_SLOTS[0], (0x00, 0x0105));
+        assert_eq!(CFILEWIND_SLOTS[20], (0x50, 0x069d));
+        assert_eq!(CFILEWIND_SLOTS[21], (0x54, 0x05d5));
+        assert_eq!(CFILEWIND_SLOTS[22], (0x58, 0x060c));
+        // The shared base runs.
+        assert_eq!(CWIND_SLOTS[1..], CGAMEWIND_SLOTS[1..17]);
+        assert_eq!(CGAMEWIND_SLOTS[10..17], CFILEWIND_SLOTS[10..17]);
+        // The 37-distinct-union / 49-census law.
+        let census49: &[u16] = &[
+            0x0105, 0x013e, 0x01e6, 0x03fd, 0x0448, 0x045d, 0x04a4, 0x04b9, 0x04ce, 0x051e,
+            0x0533, 0x0574, 0x05d5, 0x060c, 0x066b, 0x069d, 0x06c4, 0x06f6, 0x0726, 0x0ac6,
+            0x0ae4, 0x0bb0, 0x0c43, 0x0fbb, 0x1248, 0x1274, 0x12e2, 0x1389, 0x15e2, 0x15f7,
+            0x160c, 0x1621, 0x1636, 0x164b, 0x1660, 0x1675, 0x168c, 0x16a1, 0x16d8, 0x1700,
+            0x1728, 0x1750, 0x1796, 0x17cf, 0x1808, 0x1828, 0x184b, 0x186c, 0x18ea,
+        ];
+        assert_eq!(census49.len(), 49);
+        let mut union: Vec<u16> = CWIND_SLOTS
+            .iter()
+            .chain(CGAMEWIND_SLOTS.iter())
+            .chain(CFILEWIND_SLOTS.iter())
+            .map(|(_, b)| *b)
+            .collect();
+        union.sort_unstable();
+        union.dedup();
+        assert_eq!(union.len(), 37, "37 distinct vtable bodies");
+        for b in &union {
+            assert!(census49.contains(b), "{b:#x} in the census 49");
+        }
+    }
+
+    /// asm 0x0533-0x0573: 0415(x, y) == 0 gates the band [+0x54] dispatch
+    /// of (this, x, y). Seeded with the REAL band bytes: vptr = CFileWind
+    /// {10a0:0x1351}, slot +0x54 (at 0x13a5) = {1088:0x05d5}.
+    #[test]
+    fn band_0533_gates_then_dispatches_slot_54_to_05d5() {
+        let mut h = H1088::default();
+        let this = FarPtr::new(0x6000, 0x200);
+        h.mem.w32(FarPtr::new(this.seg, this.off.wrapping_add(1)), (0x10a0u32 << 16) | 0x1351);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x54), (0x1088u32 << 16) | 0x05d5);
+        fun_1088_0533(&mut h, this, 0x11, 0x22);
+        assert_eq!(
+            h.log,
+            vec!["vt54(1088:05d5, this=6000:0200, 0x11, 0x22)"]
+        );
+        // The gate arm: a non-zero 0415 hit suppresses the dispatch
+        // (asm 0x552 or al,al / 0x554 jne 0x570).
+        let mut h = H1088::default();
+        h.a0415 = 1;
+        fun_1088_0533(&mut h, this, 0x11, 0x22);
+        assert!(h.log.is_empty());
+    }
+
+    /// asm 0x0574-0x05d4: the three-way — [+0x50] (069d) al hit returns 1
+    /// before anything else; then 044f(x, y); then the [+0x58] dispatch
+    /// (060c) whose return is the body's. Real band bytes: slots +0x50
+    /// (0x13a1) = {1088:0x069d}, +0x58 (0x13a9) = {1088:0x060c}.
+    #[test]
+    fn band_0574_walks_50_then_44f_then_58() {
+        let mut h = H1088::default();
+        let this = FarPtr::new(0x6000, 0x200);
+        h.mem.w32(FarPtr::new(this.seg, this.off.wrapping_add(1)), (0x10a0u32 << 16) | 0x1351);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x50), (0x1088u32 << 16) | 0x069d);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x58), (0x1088u32 << 16) | 0x060c);
+        // Arm 1: the +0x50 al hit short-circuits (asm 0x059d-0x05a1).
+        h.vt50_al = 1;
+        assert_eq!(fun_1088_0574(&mut h, this, 0x33, 0x44), 1);
+        assert_eq!(
+            h.log,
+            vec!["vt50(1088:069d, this=6000:0200, 0x33, 0x44)"]
+        );
+        // Arms 2+3: 044f miss falls through to the +0x58 dispatch; 060c
+        // runs with arg dword = (x, y) packed and ends at the 2a27 default
+        // (asm 0x067e..0x0690), returning its al.
+        h = H1088::default();
+        h.mem.w32(FarPtr::new(this.seg, this.off.wrapping_add(1)), (0x10a0u32 << 16) | 0x1351);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x50), (0x1088u32 << 16) | 0x069d);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x58), (0x1088u32 << 16) | 0x060c);
+        assert_eq!(fun_1088_0574(&mut h, this, 0x33, 0x44), 0);
+        assert_eq!(
+            h.log,
+            vec![
+                "vt50(1088:069d, this=6000:0200, 0x33, 0x44)",
+                "vt58(1088:060c, this=6000:0200, 0x33, 0x44)",
+                "2a27(0x440033)",
+            ]
+        );
+        // Arm 2 alone: the +0x50 dispatch still runs first (asm 0x0585) —
+        // its al misses, the 044f hit returns 1 with no +0x58 (asm
+        // 0x05a3-0x05b8).
+        let mut h = H1088::default();
+        h.mem.w32(FarPtr::new(this.seg, this.off.wrapping_add(1)), (0x10a0u32 << 16) | 0x1351);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x50), (0x1088u32 << 16) | 0x069d);
+        h.a044f = 1;
+        assert_eq!(fun_1088_0574(&mut h, this, 0x33, 0x44), 1);
+        assert_eq!(
+            h.log,
+            vec!["vt50(1088:069d, this=6000:0200, 0x33, 0x44)"]
+        );
+    }
+
+    /// asm 0x06c4-0x06f5 / 0x06f6-0x0725: the 0x6350/0x6352 current
+    /// display is the dispatch this — +0x54 of (display, a, b) and +0x58
+    /// of (display, v-lo, v-hi).
+    #[test]
+    fn band_06c4_06f6_dispatch_the_current_display_vtable() {
+        let mut h = H1088::default();
+        let mut st = Seg1088State::default();
+        st.cur_display = (0x6000u32 << 16) | 0x200;
+        st.cur_display_seg = 0x6000;
+        h.mem.w32(FarPtr::new(0x6000, 0x201), (0x10a0u32 << 16) | 0x1351);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x54), (0x1088u32 << 16) | 0x05d5);
+        h.mem.w32(FarPtr::new(0x10a0, 0x1351 + 0x58), (0x1088u32 << 16) | 0x060c);
+        fun_1088_06c4(&mut h, &mut st, 0x55, 0x66);
+        fun_1088_06f6(&mut h, &mut st, (0x8899u32) << 16 | 0x7788);
+        assert_eq!(
+            h.log,
+            vec![
+                "vt54(1088:05d5, this=6000:0200, 0x55, 0x66)",
+                "vt58(1088:060c, this=6000:0200, 0x7788, 0x8899)",
+                // 060c: 184b stand-in misses, the arg dword = (v-lo, v-hi)
+                // misses the {0x326c, 0x326d} keys → the 2a27 default.
+                "2a27(0x88997788)",
+            ]
         );
     }
 }

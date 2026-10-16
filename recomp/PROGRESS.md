@@ -1,17 +1,24 @@
 # PROGRESS.md — per-function porting ledger
 
-> **PROGRESS: 100.0% landed** (66/66 ledger rows `matched|ported|no-op`;
-> 100.0% of all rows — wave-35 recount: three historical rows were merged
-> away; statuses re-verified per row). Breakdown: matched 20 · ported 43 ·
-> no-op 3 · porting 0 · todo 0 · deferred 0.
+> **PROGRESS: 100.0% landed** (69/69 ledger rows `matched|ported|no-op`;
+> 71/71 of all table rows — wave-12 gate recount: the two new 1018
+> wrapper-band rows sit outside the `FUN_`/`—` denominator and are both
+> `ported`, the remain row flipped by the seg1018 relay landing
+> (0x1a40/0x1b1a/0x2583; residual 0x269c-0x278f noted in-row).
+> Breakdown: matched 21 · ported 45 · no-op 3 · porting 0 · todo 0 ·
+> deferred 0.
 > Recount rule (standing): this header is recomputed after every gate turn
 > from the main ledger table only (`^| FUN_` / `^| — ` rows, column-5
-> status). Last recount 2026-10-15 (rewrite audit): 69 rows, statuses
-> exactly {matched 22, ported 44, no-op 3}.
+> status). Last recount 2026-10-16 (wave-12 gate turn): 69 rows, statuses
+> exactly {matched 21, ported 45, no-op 3}. Prior recount 2026-10-15
+> (rewrite audit): {matched 22, ported 44, no-op 3} — the one landed flip
+> since is FUN_10d0_1ae2 matched→ported (popup_commit_1ae2, wave 11);
+> wave 12 added the two wrapper rows only.
 > Scope beyond the ledger: the decomp-function census is CLOSED — all
 > 1,957 decomp-defined ids are referenced in Rust (coverage waves 28-34),
 > plus ~508 Ghidra-unemitted asm-only bodies ported per
-> `docs/unemitted-inventory.md`. The 69-row table tracks functions with a
+> `docs/unemitted-inventory.md`. The 71-row table (69 `FUN_`/`—` ledger
+> rows + the 2 wrapper-band rows) tracks functions with a
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (22 suites;
@@ -116,7 +123,7 @@ final-state laws, evidence anchors, and open items.
 | FUN_1018_0f2b | MAIN16 1018 | per-actor enter/exit maintenance (SetImage swaps, latches) — NOT the main loop | hwh-host::maint (token_enter_exit_0f2b) | ported | Wave-24 capstone port (0f2b-0x1273). Art ids resolved: 0x386/0x387/0x3aa = Im08 902/903/938 (MAIN.RF) — 628×48 chrome strips dressing the narrator-face object; the caller is seg-1188's compositor dispatcher (unemitted code, capstone-cited @MAIN16 file 0x7be93). IdleCapture (62 VM frames): the strips are never visible in theater idle/play/post-play — the visible well is static 961/962 furniture; the 902 family lives in the editor UI. |
 | FUN_1018_0ded | MAIN16 1018 | pose/verb pop-up MENU builder (player shell) | hwh-host::maint (pose_verb_menu_0ded) | ported | Wave-24 port (6743-6848). The wave-10 "zero callers" claim is retracted: the unemitted 1018:0x1274-0x130c block calls it @0x129e, reachable from the seg-1188 compositor. Dormant in the chrome-less headless recomp. |
 | 1018 wrapper band | MAIN16 1018 | 15 unemitted per-event relays ≤0x100 B: 1274 (menu-commit: 0ded + 0cad==event gate + 1c36 + 0d71), 166e (0cad+1427), 177a (UNconditional 0f2b relay), 187e/190b (0f2b relays gated on 1020:0b5b index-of / dword==), 196a (show/hide latch dispatcher gating 1cb1/2259/2150/1eb6 on +0xfa/+0xfe/+0xff/+0xfb), 1a01 (resolve), 1a29 (ret 0), 2104 (+0x10/+0x12 += pair), 212d/2236 (2150/2259 thunks), 2466/248d/24b4/24db (2502 + DGROUP far var 4f38 + kind 0..3) | hwh-host::seg1018 (menu_commit_1274 … global_show_24db) | ported | Raw-asm-only bodies (census-only in the decomp); every stub NE-reloc-resolved (0x1300→1000:0d71, 0x18b9→1020:0b5b, 0cad/1c36/4106); 9 hand-computed tests; TokenActor gains +0x10/12 pos_delta + +0xfb menu_up_latch; 0f2b/0ded relays are api hops (MaintApi::fn_1427 law — maint structs never materialized). |
-| 1018 wrapper remain | MAIN16 1018 | unemitted >0x100 B, reported not ported: 0x1a40-0x1b19 (218 B popup teardown/rebuild: 10d0:1968(actor+0x48) + 10d0:1ae2(actor+0x48), 3× 1008:0d71 wells (rect dwords [0,−1,0]) on +0x3c/+0x40/+0x44, 1968(actor+0x73) + 1ae2(actor+0x73), 1178:1d4a(actor)), 0x1b1a-0x1c8b (370 B, stubs unresolved), 0x2583-0x2659 (215 B focused-token caret: 1158:2a1c(4f50) gate + 0cad(4f50) + resolved[0x17]==0 law + compositor kind1 → 1148:2dee(4f50, mode) / kind2 → 1150:057f(mode, resolved, 4f50), mode = idx==1?2:1), 0x269c-0x2907 tail (0x269c: helper(4f50) al→DGROUP[0x14]; 0x26c2+: 0x26-arg call, [bp-0x1c]=0xe, 0xca-arg call — editor glue, stubs unresolved) | — | reported | Byte ranges from the linear sweep (code 0x0ded-0x2907; head 0x0-0xdec and tail 0x2908-0x2e0e are NE tables/strings). 0x17bc-0x187d is the EMITTED FUN_1018_17bc, not a wrapper — raw asm corroborates the landed popup1_caption_17bc. |
+| 1018 wrapper remain | MAIN16 1018 | unemitted >0x100 B — LANDED 2026-10-16 (BigWrappers; every stub reloc+decomp-resolved, 3 hand-computed tests in seg1018.rs): 0x1a40-0x1b19 (218 B popup teardown: `popup_teardown_1a40` — 1968/1ae2 on +0x48 and +0x73, 3× 1008:0d71 wells (w3/w4=0 + POPUP_RECT) on +0x3c/+0x3e, +0x40/+0x42, +0x44/+0x46, 1178:1d4a = decomp :33543 `actor+8=0` → thing=(0,0)), 0x1b1a-0x1c8b (370 B popup rebuild: `popup_rebuild_1b1a` — 0cad(event)×3, 1178:1d29 = decomp :33531 `actor+8=event`, +0xfa art clear (api+0x34 on the +0x27 record + done=0), 1968(actor+0x48), 18b2 loop 0..*(dword*)(event+0xc) over header event+8 (labels elem+0x19), resolved!=0 → 1c36(actor+0x48, res[0x15]), 1ae2, 23d0(actor), 0f2b relay (index = the deferred word-0 push; Borland heals the 2-byte residue at add sp,0xa)), 0x2583-0x2659 (215 B focused-token caret: `focused_token_caret_2583` — 0cad(4f50) AL gate (the earlier 2a1c gloss was wrong: no 2a1c reloc in the body), resolved (0,0) exit, resolved[0x17]==0 exit, 11df(res) index, kind1 → 1150:057f(4f50, res, mode) / kind2 → 1148:2dee(4f50, mode) — the earlier row had the two arms inverted vs the relocs; mode = idx==1?2:1) | — | ported | REMAIN 0x269c-0x278f only (244 B): editor-shell handler reached solely via the 0x294a far-fn-pointer tables (reloc 0x0988); after the skipped EH scaffolding (mov ax/bx; lcall 11b0:0 scope reg + [bp-0x1c] try-state) it gates 2a1c(4f50) AL → DGROUP[0x14], then 1000:402a / 1070:10f6(.,0xca) / WIN87EM!860 / 11b0:030b / indirect lcall es:[bx] — and RETURNS [bp-0x28] while ARGING [bp-8], two locals the body never writes (EH-scope writers not in evidence) → not 1:1 portable without inventing values. The rest of the 0x269c-0x2907 band = EMITTED+ported (2790/27c0/2857/28b9); 0x265a-0x269b + 0x2908+ = data tables (code 0x0ded-0x2907; head 0x0-0xdec and tail 0x2908-0x2e0e are NE tables/strings). 0x17bc-0x187d is the EMITTED FUN_1018_17bc, not a wrapper — raw asm corroborates the landed popup1_caption_17bc. |
 | FUN_1008_0ef8 | MAIN16 1008 | api forwarder → handler 1020:0a75 sets thing+0x34 = −2 (args ignored) | hwh-host::anim (spread flag) + hwh_logic::walk + WalkDriver | ported | thing+0x34=−2 IS the walk spread flag. Wave-23: the walk job defers the SetCel op-list through the ported thing-VM (wait −1 per step = one step/tick even at timescale 0); burst_walk pins the pacing law. Not a sound op (33u). |
 | FUN_1008_100d | MAIN16 1008 | api forwarder → 1020:0bf6 sets thing+0x32 = word (SetThingSync, run-enable gate) | hwh-host::anim (thing+0x32) | ported | Zero arithmetic; caller FUN_1148_3d8d treats nonzero AL as done. |
 | FUN_1008_103c | MAIN16 1008 | api forwarder → 1020:1dec pure getter *(u16*)*(far*)(thing+0x14) | hwh-host::anim (thing+0x14) | ported | Cel descriptor first word; the dword arg is never read; caller discards the return. |

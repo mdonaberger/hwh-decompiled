@@ -310,7 +310,10 @@ pub trait MaintApi {
 
     /// `FUN_1008_0d71(w1, w2, w3, w4, d0..d4)` — the pop-up apply.
     /// Caller cleans 0x1c bytes (asm 0x0f8e/0x1240/0x1266/0x0ed0). The
-    /// five dwords are [`POPUP_RECT`] at all four sites. Sites:
+    /// five dwords are [`POPUP_RECT`] at all four sites — and at the
+    /// three unemitted 1018:0x1a40 teardown wells too (asm 0x1a75-
+    /// 0x1ae1; six o32 pushes = w3/w4 = 0 + this same rect; pairs
+    /// +0x3c/+0x3e, +0x40/+0x42, +0x44/+0x46). Sites:
     /// 0f2b head (w=this[0x44], this[0x46], event[0x21], event[0x23];
     /// reloc 0xf8a → 1008:0d71), the two enter pop-ups (w=this[0x3c],
     /// this[0x3e], 0x1d8, DGROUP / this[0x40], this[0x42], 0x1d9, DGROUP;

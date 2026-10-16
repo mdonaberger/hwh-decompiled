@@ -2077,10 +2077,10 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         tpl[4] = 0xffff; // [bp-0x48] 005a
         tpl[5] = 0xffff; // [bp-0x46] 005f
         tpl[7] = 9; // [bp-0x42] 0069
-        tpl[12] = 0xffff; // [bp-0x36] 008c
-        tpl[13] = 1; // [bp-0x34] 0087
-        tpl[14] = 0xffff; // [bp-0x32] 0091
-        tpl[15] = 1; // [bp-0x30] 008d
+        tpl[13] = 0xffff; // [bp-0x36] 008c
+        tpl[14] = 0xffff; // [bp-0x34] 0082
+        tpl[15] = 1; // [bp-0x32] 0091
+        tpl[16] = 1; // [bp-0x30] 0087
         let mut zoom = 0u8; // [bp-0x24] 0034
         let mut auto = 0u8; // [bp-0x23] 0030
         if flags & 0x10 != 0 {
@@ -2089,8 +2089,8 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         }
         tpl[7] = 0xc; // 009b
         tpl[6] = 3; // 00a0 [bp-0x44]
-        tpl[11] |= 1; // 00a5 [bp-0x38]
-        tpl[11] |= 0x10; // 00a9
+        tpl[12] |= 1; // 00a5 [bp-0x38]
+        tpl[12] |= 0x10; // 00a9
         let out = self.scratch(0x50); // ss:bp-0x2e (00ae)
         let tpl_far = self.scratch(0x60); // ss:bp-0x50 (00c0)
         for (i, v) in tpl.iter().enumerate() {
@@ -2176,9 +2176,8 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         if name_dst != NIL {
             // 01f2
             self.env.strcpy_1000_156c(name_dst, rec); // 0205
-            {
-                // 0210: the strcpy api's far result gates the concat
-                let _ = name_dst;
+            if self.mem.r8(name_dst) != 0 {
+                // 0210: the copied count byte gates the concat + callback
                 self.env.strcat_1000_14b6(far(0, DG10C0_S_1D54), rec); // 0220
                 if flags == 0 {
                     // 0228
@@ -2192,7 +2191,10 @@ impl<E: Seg10c0Env> Seg10c0<E> {
                         (w111 >> 16) as u16,
                         w111 as u16,
                     ); // 0243
-                    si = self.mem.r16(local + 4).wrapping_sub(self.mem.r16(local)); // 0249-024f
+                    si = self
+                        .mem
+                        .r16(local + 6)
+                        .wrapping_sub(self.mem.r16(local + 2)); // 0249-024f ([bp-4]-[bp-8])
                 }
             }
         }
@@ -2211,10 +2213,16 @@ impl<E: Seg10c0Env> Seg10c0<E> {
 
     /// `FUN_10c0_02ec` (asm 02ec-04d7; ax=0x42) — the scene-window
     /// create. Args `(a: Far [bp+6..8], flags: u16 [bp+0xa], name: Far
-    /// [bp+0xc..0x10], origin: u32 [bp+0x10..0x14], cb: Far
-    /// [bp+0x14..0x18], w111: u32 [bp+0x18..0x1c], w115: u32
-    /// [bp+0x1c..0x20], pad: u16 [bp+0x20], menu: u16 [bp+0x22],
-    /// parent_seg: u16 [bp+0x24], hdc: u16 [bp+0x26])`:
+    /// [bp+0xc..0x10], parent_off: u16 [bp+0x10], origin: u32
+    /// [bp+0x12..0x16], cb: Far [bp+0x16..0x1a], w111: u32
+    /// [bp+0x1a..0x1e], w115: u32 [bp+0x1e..0x22], menu: u16 [bp+0x22],
+    /// parent_seg: u16 [bp+0x24], hdc: u16 [bp+0x26])` — the word-shift
+    /// is pinned by the 01dc push (036e-039f: 17 words, `add sp,0x22`,
+    /// [bp+0x10] NOT pushed): callee origin = ([bp+0x12],[bp+0x14]), cb =
+    /// ([bp+0x16],[bp+0x18]), w111 = ([bp+0x1a],[bp+0x1c]), w115 = dword
+    /// [bp+0x1e], out = ss:[bp-0x12]; the host site (1080:0e2c-0e5b)
+    /// lands its PTR32 10c0:0000 wndproc pair (reloc @0x0e39/0x0e3c)
+    /// exactly on the cb slots:
     /// `alloc = FUN_10a8_054e(0x11b)` (lcall 0306 → [bp-6]/[bp-4]); when
     /// the DGROUP font word 0x1d52 is 0 (0314): zero the 0x32-byte LOGFONT
     /// template (FUN_1000_1410(0x32, 0, ss:bp-0x44), 0324), fill it
@@ -2227,13 +2235,16 @@ impl<E: Seg10c0Env> Seg10c0<E> {
     /// (03ab): `GetViewportOrgEx(hdc, ss:[bp-0xa])` (03b9), `si += [bp-0xa],
     /// di += [bp-8]` (03be/03c1), `GetWindowOrgEx(hdc, ss:[bp-0xa])`
     /// (lcall 1010:01db, 03cc), `si -= [bp-0xa], di -= [bp-8]` (03d1/03d4);
-    /// `CREATEWINDOW(ds, ds:0x1d5c, name far, style 0x44210003, x=si,
-    /// y=di, w=[bp-0xc]−[bp-0x10], h=0xc8, parent far=(parent_seg,
-    /// origin.lo), menu, param dword 0)` (lcall 1028:0029, 03ff — 15
+    /// `CREATEWINDOW(ds, ds:0x1d5c, name far, style 0x44210003, x=di,
+    /// y=si, w=[bp-0xc]−[bp-0x10], h=0xc8, parent far=(parent_seg,
+    /// parent_off), menu, param dword 0)` (lcall 1028:0029, 03ff — 15
     /// words) → `alloc[0x119]` (0407); 0 → `FUN_1120_0833(alloc)` + return
-    /// 0 (041d-042d); `SENDMESSAGE(alloc[0x119], 0x30, 0, 0)` (0441),
-    /// `(…, 0x413, 0, cwde(width−6))` (0461), `(…, 0x413, −1, cwde(width−
-    /// 6))` (047d); the WINDOWPLACEMENT at [bp-0x28] (0482-04b3) →
+    /// 0 (041d-042d); `SENDMESSAGE(alloc[0x119], 0x30, DGROUP 0x1d52, 0)`
+    /// (0441), `(…, 0x413, 0, cwde([bp-0xe]−[bp-0x12]−6))` (0461),
+    /// `(…, 0x413, −1, cwde([bp-0xe]−[bp-0x12]−6))` (047d); the
+    /// WINDOWPLACEMENT at [bp-0x28] (0482-04b3: rc = ([bp-0x10],
+    /// [bp-0x12], [bp-0xc], [bp-0x12]+0xc8) read from memory, not the
+    /// register-adjusted si/di) →
     /// `SetWindowPlacement(alloc[0x119], ss:tpl)` (lcall 1028:0173,
     /// 04c3). Returns dx:ax = alloc.
     #[allow(clippy::too_many_arguments)]
@@ -2242,11 +2253,11 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         a: Far,
         flags: u16,
         name: Far,
+        parent_off: u16,
         origin: u32,
         cb: Far,
         w111: u32,
         w115: u32,
-        _pad: u16,
         menu: u16,
         parent_seg: u16,
         hdc: u16,
@@ -2274,7 +2285,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         let out = self.scratch(0x50); // ss:bp-0x12 (036f)
         self.FUN_10c0_01dc(alloc, a, flags, name, origin, cb, w111, w115, out); // 039f
         let mut x = self.mem.r16(out); // di = [bp-0x12] 03a8
-        let mut y = self.mem.r16(out + 4); // si = [bp-0x10] 03a5
+        let mut y = self.mem.r16(out + 2); // si = [bp-0x10] 03a5
         if hdc != 0 {
             // 03ab
             let org = self.scratch(0x60); // ss:bp-0xa (03b5)
@@ -2288,12 +2299,12 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         let w = self
             .mem
             .r16(out + 6)
-            .wrapping_sub(self.mem.r16(out + 4)); // 03e9-03ec ([bp-0xc]-[bp-0x10])
+            .wrapping_sub(self.mem.r16(out + 2)); // 03e9-03ec ([bp-0xc]-[bp-0x10])
         let hwnd = self.env.user_create_window_1028_0029([
             0, // 03d7 push ds
             Self::DG10C0_S_1D5C, // 03d8-03da class ds:0x1d5c
-            self.mem.r16(name + 2), // 03db name.seg ([bp+0xe])
-            self.mem.r16(name), // 03de name.off ([bp+0xc])
+            sel_of(name), // 03db name.seg ([bp+0xe] — the arg value, not a deref)
+            off_of(name), // 03de name.off ([bp+0xc])
             0x0003, // 03e1 style lo (0x44210003)
             0x4421, // 03e4 style hi
             y, // 03e7 si
@@ -2301,7 +2312,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
             w, // 03ef [bp-0xc]-[bp-0x10]
             0xc8, // 03f0
             parent_seg, // 03f3 [bp+0x24] parent.seg
-            origin as u16, // 03f6 [bp+0x10] parent.off (origin low word)
+            parent_off, // 03f6 [bp+0x10] parent.off (the independent word, not origin.lo)
             menu, // 03f9 [bp+0x22]
             0, // 03fc param dword
             0,
@@ -2314,8 +2325,8 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         }
         let font = self.dg_font; // 043a [0x1d52]
         self.env.user_send_message_1028_006f(hwnd, 0x30, font, 0); // 0441 (wparam=font word, lparam dword 0)
-        let sw = ((self.mem.r16(out + 6).wrapping_sub(self.mem.r16(out + 4)) as i16)
-            .wrapping_sub(6)) as i32 as u32; // 0453-045f (sub, cwde, +(-6))
+        let sw = ((self.mem.r16(out + 4).wrapping_sub(self.mem.r16(out)) as i16)
+            .wrapping_sub(6)) as i32 as u32; // 0453-045f ([bp-0xe]-[bp-0x12], cwde, -6)
         self.env.user_send_message_1028_006f(hwnd, 0x413, 0, sw); // 0461
         self.env.user_send_message_1028_006f(hwnd, 0x413, 0xffff, sw); // 047d (push -1)
         let pl = self.scratch(0x70); // ss:bp-0x28 (04bf)
@@ -2324,10 +2335,11 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         self.mem.w16(pl + 4, 0); // 048c [bp-0x24]
         self.mem.w16(pl + 0xa, 0); // 0491 [bp-0x1e]
         self.mem.w16(pl + 0xc, 0); // 0496 [bp-0x1c]
-        self.mem.w16(pl + 0xe, y); // 049b [bp-0x1a] = si ([bp-0x10])
-        self.mem.w16(pl + 0x10, x); // 04a1 [bp-0x18] = di ([bp-0x12])
-        self.mem.w16(pl + 0x12, w); // 04a7 [bp-0x16] = [bp-0xc]
-        self.mem.w16(pl + 0x14, x.wrapping_add(0xc8)); // 04b0 [bp-0x14] = [bp-0x12]+0xc8
+        self.mem.w16(pl + 0xe, self.mem.r16(out + 2)); // 049b [bp-0x1a] = [bp-0x10] (memory, unadjusted)
+        self.mem.w16(pl + 0x10, self.mem.r16(out)); // 04a1 [bp-0x18] = [bp-0x12]
+        self.mem.w16(pl + 0x12, self.mem.r16(out + 6)); // 04a7 [bp-0x16] = [bp-0xc]
+        self.mem
+            .w16(pl + 0x14, self.mem.r16(out).wrapping_add(0xc8)); // 04b0 [bp-0x14] = [bp-0x12]+0xc8
         self.env.user_set_window_placement_1028_0173(hwnd, pl); // 04c3
         alloc // 04c8-04ce
     }
@@ -4939,6 +4951,9 @@ mod tests {
     #[test]
     fn fun_10c0_01dc_record_init() {
         let mut st = seg10();
+        st.mem.w8(far(6, 0), 1); // asm 0210: the copied count byte gates strcat+cb
+        st.mem.w16(SCR + 0x42, 0x11); // [bp-8]
+        st.mem.w16(SCR + 0x46, 0x35); // [bp-4] → si = 0x35-0x11 = 0x24
         st.FUN_10c0_01dc(
             far(1, 0),
             far(5, 0x20),
@@ -4964,7 +4979,7 @@ mod tests {
         assert_eq!(st.mem.r8(r + 0x10c), 1); // asm 0291
         assert_eq!(st.env.log[3], "copy480f 0x10100 0x50020 8"); // asm 02aa
         assert_eq!(st.env.log[4], "copy480f 0x80000 0x50020 8"); // asm 02d0
-        assert_eq!(st.mem.r16(far(8, 2)), 0); // out+2 = rec+0x106 (0)
+        assert_eq!(st.mem.r16(far(8, 2)), 0x24); // out+2 = rec+0x106 = 0+si (asm 02dd)
     }
 
     #[test]
@@ -4972,18 +4987,24 @@ mod tests {
         let mut st = seg10();
         st.env.hwnd = 0x777;
         st.env.alloc_ret = far(0x2e01, 0);
+        st.mem.w8(far(6, 0), 1); // asm 0210 gate byte (name=far(6,0))
+        st.mem.w16(SCR + 0x42, 0x11); // 01dc [bp-8]
+        st.mem.w16(SCR + 0x46, 0x35); // 01dc [bp-4] → si = 0x24
+        st.mem.w16(SCR + 0x50, 0x11); // out[0] ([bp-0x12])
+        st.mem.w16(SCR + 0x54, 0x33); // out[4] ([bp-0xe])
+        st.mem.w16(SCR + 0x56, 0x44); // out[6] ([bp-0xc])
         st.FUN_10c0_02ec(
-            far(5, 0x20),
-            0,
-            far(6, 0),
-            far(9, 8),
-            far(7, 0x500),
-            0x1111,
-            0x2222,
-            0,
-            0x99,
-            0xaa,
-            0,
+            far(5, 0x20), // a
+            0, // flags
+            far(6, 0), // name
+            8, // parent_off [bp+0x10]
+            9, // origin u32 [bp+0x12]
+            far(7, 0x500), // cb
+            0x1111, // w111
+            0x2222, // w115
+            0x99, // menu
+            0xaa, // parent_seg
+            0, // hdc
         );
         assert_eq!(st.env.log[0], "dialog54e 283"); // asm 0306 (0x11b)
         assert_eq!(
@@ -4999,13 +5020,34 @@ mod tests {
             format!("mkfont {:#x}", SCR + 0x60) // asm 035d
         );
         assert_eq!(st.dg_font, 0x300); // [0x1d52] seeded
-        // 01dc chain
+        // 01dc chain (gate open: the copied name byte is 1, flags=0)
         assert_eq!(st.env.log[4], "strcpy156c 0x60000 0x2e010000"); // asm 0205 via 039f
-        // create window with the class ds:0x1d5c and the font message chain
+        assert_eq!(st.env.log[5], "strcat14b6 0x1d54 0x2e010000"); // asm 0220
+        assert_eq!(
+            st.env.log[6],
+            format!("recb 0x70500 {:#x} 0x2e010000 0x11 0x2222 0x0 0x1111", SCR + 0x40)
+        ); // asm 0243
+        // create window with the class ds:0x1d5c and the font message chain.
+        // Hand-computed from the seeds: x=di=out[0]=0x11=17, y=si=out[2]=
+        // rec[0x106]=0x24=36 (01dc wrote it back), w=[bp-0xc]−[bp-0x10]=
+        // 0x44−0x24=32, h=200; parent=(0xaa, 8), menu=0x99.
         let lw = st.env.log.iter().find(|l| l.starts_with("createwin")).unwrap();
         assert!(lw.contains("7516")); // class off 0x1d5c
+        assert!(
+            lw.contains("[0, 7516, 6, 0, 3, 17441, 36, 17, 32, 200, 170, 8, 153, 0, 0]"),
+            "lw={lw}"
+        );
         assert!(st.env.log.iter().any(|l| l == "sendmsg 1911 0x30 768 0")); // asm 0441 (h=alloc[0x119]=0x777, wparam=font)
+        // 0x413 lparam = [bp-0xe]−[bp-0x12]−6 = 0x33−0x11−6 = 28 (asm 0453-045f)
+        assert!(st.env.log.iter().any(|l| l == "sendmsg 1911 0x413 0 28")); // asm 0461
+        assert!(st.env.log.iter().any(|l| l == "sendmsg 1911 0x413 65535 28")); // asm 047d
         assert_eq!(st.mem.r16(far(0x2e01, 0) + 0x119), 0x777); // asm 0407
+        // WINDOWPLACEMENT rc from raw memory (asm 049b-04b3): (out[2], out[0],
+        // out[6], out[0]+0xc8) = (36, 17, 68, 217)
+        assert_eq!(st.mem.r16(SCR + 0x7e), 36); // pl+0xe = [bp-0x10]
+        assert_eq!(st.mem.r16(SCR + 0x80), 17); // pl+0x10 = [bp-0x12]
+        assert_eq!(st.mem.r16(SCR + 0x82), 68); // pl+0x12 = [bp-0xc]
+        assert_eq!(st.mem.r16(SCR + 0x84), 217); // pl+0x14 = [bp-0x12]+0xc8
     }
 
     #[test]

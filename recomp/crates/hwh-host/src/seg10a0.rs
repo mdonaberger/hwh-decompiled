@@ -52,7 +52,12 @@
 //!    17 vtable slots the 15xx/1xxx wrappers forward, scene creation 10ce
 //!    (the player.rs SCENE_AT law chain: FUN_1088_00b9 → window+0x14 →
 //!    DGROUP 0x62d2), init 0f5a / teardown 102a, and the Mac-window cache
-//!    1241.
+//!    1241. The 10ce ctor also carries the inlined CGameWind/CFileWind
+//!    vptr stores (asm 0x1155-0x1187: {1088-sel:0x1980} → {10a0:0x12c1} →
+//!    {10a0:0x1351} into the window object at +1) and the seg carries
+//!    their vtable band 0x12b8-0x13ac — the CGameWind (21-slot, 0x12c1)
+//!    and CFileWind (23-slot, 0x1351) tables over 1088 bodies, census in
+//!    [`crate::hh16_1138_1088::band`].
 //!
 //! The brief's "walk completion callback 1dab" does not exist in seg 10a0
 //! of any decomp or the raw bytes: `1dab` is far **1058**:1dab (the walk
