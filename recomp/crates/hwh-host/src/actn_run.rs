@@ -12,6 +12,10 @@
 use hwh_assets::actn::{ActnOp, RunnerTag, runner_tag};
 
 pub struct ActionRun {
+    /// Op-1 PlaySnd args (the `snd ` ids), set by the Face arm and
+    /// drained by the caller each tick (the runner holds no player
+    /// reference - the 1994-simple pending slot).
+    pub pending_snd: Option<i16>,
     pub ops: Vec<ActnOp>,
     pub pc: usize,
     pub wait: u32,
@@ -30,7 +34,14 @@ impl ActionRun {
             self.pc += 1;
             match runner_tag(op.op) {
                 Some(RunnerTag::SetCel) => return Some(op.arg as i32),
-                Some(RunnerTag::Face) => {} // the decade selector: talk_family already set
+                Some(RunnerTag::Face) => {
+                    // Op-1 = PlaySnd: the arg = the `snd ` resource id,
+                    // stored verbatim (the actn.rs load-law). The cry
+                    // program's 20005 = "cry" - the user's 01:18 (the
+                    // throat-clear 803 = the script's own op-5 cue).
+                    self.pending_snd = Some(op.arg as i16);
+                    return None; // the Face op consumes the tick
+                }
                 Some(RunnerTag::Wait) => {
                     self.wait = op.arg.saturating_sub(1) as u32;
                     return None;

@@ -958,10 +958,14 @@ impl<'a> Player<'a> {
         // the last cel HELD — the engine's thing cel persists until the
         // next anim command (golden: the lipstick beat holds 3150→3691+,
         // never returning to idle).
+        let mut fired_snds: Vec<i16> = Vec::new();
         for a in self.actors.iter_mut() {
             if let Some(run) = a.action.as_mut() {
                 if let Some(cel) = run.tick() {
                     a.action_cel = Some(cel);
+                }
+                if let Some(s) = run.pending_snd.take() {
+                    fired_snds.push(s);
                 }
                 if run.finished() {
                     // The program end = RETURN to the idle law (the
@@ -973,6 +977,9 @@ impl<'a> Player<'a> {
                     a.action_cel = None;
                 }
             }
+        }
+        for s in fired_snds {
+            self.play_snd(s);
         }
 
         // 1. Seg 1120 is the far-heap manager (hwh-host::heap), not a timer queue — no per-tick heartbeat (33r).
@@ -1895,6 +1902,7 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                     let nops = rec.ops.len();
                     let name = rec.name.clone();
                     a.action = Some(crate::actn_run::ActionRun {
+                        pending_snd: None,
                         ops: rec.ops,
                         pc: 0,
                         wait: 0,
