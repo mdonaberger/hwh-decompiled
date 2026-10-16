@@ -136,6 +136,10 @@ pub struct StageActor {
     /// The action's current authored cel (absolute Im08 id), overriding
     /// the family/frame selection while the program runs.
     pub action_cel: Option<i32>,
+    /// The word-boundary flap parity (the 1007 open/close alternation —
+    /// the golden flaps ≈2 flips/word). Toggled per SVSync mouth event;
+    /// true = the viseme patch shows, false = the baked mouth.
+    pub mouth_flip: bool,
     /// Op-commit art frame (wave-20 jjfood frame law): the measured
     /// unmirrored frame pinned by a fired pose op (`op_commit_frame`),
     /// drawn instead of the base frame 2 while the commit stands; the

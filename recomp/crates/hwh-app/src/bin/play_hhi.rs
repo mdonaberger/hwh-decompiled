@@ -336,6 +336,7 @@ fn main() {
             mouth: None,
             action: None,
             action_cel: None,
+            mouth_flip: false,
         });
         player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
     }
@@ -2083,9 +2084,16 @@ fn advance_capped(
 /// a flip lands before the next frame render). Unknown char ids (the
 /// narrator, slot-less hand-offs: no body) are skipped — no patch.
 fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
+    // The word-boundary OPEN/CLOSE law (face-asm/FINDINGS.md, the cadence
+    // measurement: the golden flaps ≈ 2 flips per word — the SVSync 1007
+    // = a word open/close boundary pair, forwarded to the vtable+0x6c
+    // viseme drawer). The mouth OPENS on one boundary (the viseme patch)
+    // and CLOSES on the next (the baked face shows) — the flap. The
+    // per-actor parity tracks the alternation within the span.
     for (cid, viseme) in tts_sink.take_mouth() {
         if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
-            a.mouth = Some(viseme);
+            a.mouth_flip = !a.mouth_flip;
+            a.mouth = if a.mouth_flip { Some(viseme) } else { None };
         }
     }
 }
