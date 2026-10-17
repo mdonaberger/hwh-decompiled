@@ -1391,3 +1391,83 @@ code touched; pins untouched.
 - NEXT QUEUE: the wave-40 mouth census; the word-sync act clock; the
   005 geometry retry (CloudMounter still offline); ticket-003
   phantom-cue audio check.
+
+## Session addendum 2026-10-17 (wave 40) — THE MOUTH CENSUS LANDED (664 jjfood + 254 philned locks); the selector premise INVERTED: the shipped engine DROPS the viseme; word-sync verdict 3151; per-body silent states are census facts
+
+- THE CENSUS (agents CensusJJ + Philned, artifacts `target/w40-census/`):
+  `jjfood.mouth_table.csv` = 1460 rows (292 frames × 5 corpus bodies),
+  **664 locks** (NCC 0.9190..0.9952, match24 ≥ 0.95 on 664/664), all five
+  bodies lock under the `body*1000+fam*100+{30-44,80-94}` grammar (G4/w39
+  satisfied — not bodies-6/8-specific); `philned.mouth_table.csv` = 254
+  locks (body 1 Ned 202 @ up to 0.9984, body 4 Phil 52; **body 2 Sid =
+  zero locks, the open philned thread**). Self-test: all five w38-f3
+  REDERIVE rows reproduce through the pipeline to 4 decimals. Parent
+  re-verified the gate stats from the CSV (664/401-ambiguous/8130×16/0
+  frame-6/0 outside-grammar — exact).
+- GATES: G1 PASS · **G2 FAILS AS WORDED — the real finding**: 40 idle rows
+  show band-corroborated NON-zero mouths on silent actors (Billie/Lucille/
+  Tiffanie HOLD v10-class pieces across gaps and even pre-speech; Billie v5
+  fam2 on the end card) while bodies 6/8 do show the v0 rest class —
+  per-body silent-state behavior is a census fact the port must reproduce,
+  NOT "close = v0". G5 PASS (8/10 fam flips within one census frame of a
+  durations.json boundary; 2 mid-speech fam changes exist — JJ@1431 inside
+  his seg4 monologue, Lucille@1626 — the law may swap fam mid-segment).
+  G6 carried: 401/664 locks byte-twin-ambiguous (w40-twin: fam4≡fam1
+  pixel-identical 300/300 cells; 8130≡8430 md5-identical — the mood fam is
+  NEVER uniquely decodable from mouth pixels; only equivalence classes, or
+  fam via anchor shift on the 434 re-anchored cells). G3 (anchor law) PASS
+  at ±0 on 262/262 strict rows (w40-twin independent chain); philned G3
+  unverified.
+- THE SELECTOR DECODE (agent Selector, `target/w40-selector/FINDINGS.md`)
+  — **premise INVERTED**: the +0x6c slot HAS a default implementation
+  (MAIN16 `10b0:0c13`) and it **discards the viseme word**: parent-verified
+  in raw bytes (file 0x39e24 = seg base 0x39200 + 0xc24 — the agent's cite
+  is exact): `cmp dword [0x4f50],0; je out; push [0x4f52]/[0x4f50]; lcall;
+  or al,al; je out; … jne out; push 8; push pair; lcall` — a clip/sound
+  INTERRUPT on the global focus object, **[bp+8] never read**. The 1007
+  intake is real (WndProc `0x1140:0x8da`: viseme = `word es:[lparam+8]` →
+  FUN_1080_0545 → `*0x1938`+0x6c) but the viseme dies there in the shipped
+  build; no module computes a mouth-strip id (byte-exhaustive scans; the
+  sole `*100+K` builder FUN_10d0_12da's +6 = the 4-slot pose menu, census
+  contains zero frame-6 locks → stays dead). Law shapes for wave-41:
+  **L4 word-flap** (1008 word event → +0x5c slot 10b0:0d26 → engine api
+  `es:[0x4f0c+0x268]` with (0x1000, word, 0x12c, ds:0x1c31, 0) — the
+  UNDECODED draw-site candidate) vs L3 table-lookup (SVTTS-mediated, the
+  0x3c5c precedent). Segment-mapping laws recorded in the FINDINGS (HH16
+  raw cite = decomp name +0x10; ne_relocs flag semantics INVERTED for this
+  format; MAIN16 export table at file 0x298/0x2d0).
+- THE WORD-SYNC VERDICT (agent SyncMap, `target/w40-sync/`): jjfood pi21
+  sidecar synthesis reproduced BYTE-EXACT (222,200 + 234,194 B); the sip's
+  word boundary (`guess?` close, the bind-space law) lands at **3151 exact
+  on the k20-scaled clock** (unscaled 3142 ≈ HEAD's old 3141); laugh = the
+  window-end clamp 3495 exact. Word-sync act clock = **FEASIBLE BUT
+  REDUNDANT — do not build** (1007 carries a viseme not a word id; no true
+  word timings exist anywhere — SVTTS absent, `say` exposes no word clock;
+  the byte law dominates on the one observable). RATELAND stage-2 k-fill
+  stays GO from this evidence if ever contested.
+- THE JJ VISIBILITY DEFECT (census anomaly, parent-confirmed in
+  w39-rateland/jjfood.events.jsonl): the port emits exactly ONE visibility
+  event — `visibility 8 0` @ tick 4935 — while the census proves JJ is
+  VISIBLE AND SPEAKING through seg24 (ticks 4971-5571) at a NEW origin
+  (321,53), mouth locks 0.9897/m24 1.0 (band 8304-class corroboration).
+  The port hides JJ one full segment early; his walk (not an exit — Lucille
+  @2280 likewise = a RETURN to (34,50)) is misread. Wave-41 spec lane.
+- ANOMALIES recorded for wave-41: Chuck pixel-absent after 3675 and
+  Tiffanie after 4590 (staged exits — a visibility/cast law, not mouth);
+  Tiffanie shifts origin (398,43)→(411,42) to deliver; Lucille's speaking
+  block (407,31) t1566-2271 then return.
+- FLEET/TOOLS NOTE: 4 lanes delivered (1 died on admission, relaunched).
+  **Housekeeping discovery: `tools/dis_ne.py`, `tools/ne_relocs.py`, and
+  ALL pre-w36 `target/` wave artifacts were purged from disk (never
+  git-tracked; disk 93% full) — their laws survive in PROGRESS.md and the
+  w40-selector FINDINGS; new raw-NE work should re-derive from
+  `target/w40-selector/exports_ne.py` (validates against the 0x8c000
+  DGROUP string anchor) or capstone direct. CloudMounter STILL offline
+  (/Volumes has no Mac-session volume) — the 005/Matt body byte-lock stays
+  blocked. No source edits this wave; pins untouched (read-only census
+  wave per the F1 discipline).
+- NEXT QUEUE: wave-41 = the api+0x268 word-path decode + the census
+  law-fit (L4 vs L3 vs per-body silent states); the philned Sid census;
+  the JJ visibility fix spec; then the mouth landing ticket (the port sets
+  a.mouth but renders none — and the ORIGINAL also drops the viseme, so
+  the landing shape must match whatever actually draws the golden mouths).
