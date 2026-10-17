@@ -1251,8 +1251,10 @@ code touched; pins untouched.
   emitter slot +0x28 has zero far-call sites; FUN_10f0_04c1's callers
   are all seg-10f0-internal scene machinery. `play_snd_cue`'s SCNE
   stage block is therefore NOT engine law and is REMOVABLE — but
-  pin-neutral (all five frozen plays' op-5 ids < 1500; only demo's
-  1538/1544 use it, under bg_override), so its removal is a separate
+  pin-neutral in the five pinned renders (demo's 1538/1544 are the only
+  ids that reach the block, and demo's gate flags carry `--bg 600`, so
+  bg_override suppresses the switch there; the unpinned case rests on
+  the shot-op-coincidence argument), so its removal is a separate
   decode-arbitrated landing, queued. Corollary for ticket 003: the
   engine produces NO cue audio for demo's `<<5 1538>>` at t0 — any
   ambience is SCNE[8:10] at scene entry (the phantom-cue prediction).
