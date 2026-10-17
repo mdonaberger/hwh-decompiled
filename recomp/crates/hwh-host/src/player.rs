@@ -1227,9 +1227,16 @@ impl<'a> Player<'a> {
     /// mixes at `max(its dispatch anchor, the mix cursor)`, never at the
     /// pump tick). Everything else is the `play_snd` law verbatim: the
     /// MISSING log, saturating add of the LE sample pairs (no clip
-    /// stacking), the `sound_play {id}` log, and the scene-backdrop law
-    /// (FUN_10f0_04c1, main16_raw.c:18492). Returns the number of samples
+    /// stacking), the `sound_play {id}` log. Returns the number of samples
     /// written (0 when the resource is missing — nothing to hold).
+    ///
+    /// Wave-36 sfx decode (recomp/target/w36-sfx/FINDINGS.md): the
+    /// engine's sound path plays `snd {id}` VERBATIM with zero stage
+    /// side effects — ACTN Face op -> api+0x30 -> thing-VM op4 ->
+    /// LoadResource('snd ', id) (HH16 10e0:039d); an exhaustive scan
+    /// found NO >=1500 band compare in either binary's code. The
+    /// SCNE-band stage law lives only in the op-5 cue lane
+    /// ([`Player::play_snd_cue`]).
     pub fn play_snd_at(&mut self, id: i16, sample_pos: usize) -> usize {
         let Some(pcm) = self.lib.snd(id) else {
             self.log(&format!("sound {id} MISSING"));
@@ -1253,10 +1260,20 @@ impl<'a> Player<'a> {
             }
         }
         self.log(&format!("sound_play {id}"));
-        // Stage-backdrop law (hwh_logic::shot module docs): a scene
-        // ambience sound (SCNE band, id = 1500+scene) switches the
-        // backdrop to the scene's Im08 family (FUN_10f0_04c1,
-        // main16_raw.c:18492). Plain sfx (<1500) never touches the stage.
+        n
+    }
+
+    /// The scripted scene-sound cue lane (op-5 `<<5 id>>`): the
+    /// [`Player::play_snd_at`] mix law plus the SCNE-band stage law,
+    /// whose engine-side op-5 handler body is still undecoded (wave 36
+    /// decoded only the api/ACTN sfx lane, which is stage-clean). Kept
+    /// verbatim from the pre-wave-36 `play_snd_at` so frozen op-5
+    /// behavior is preserved by construction: a scene ambience sound
+    /// (SCNE band, id = 1500+scene) switches the backdrop to the
+    /// scene's Im08 family (FUN_10f0_04c1, main16_raw.c:18492). Plain
+    /// sfx (<1500) never touches the stage.
+    pub fn play_snd_cue(&mut self, id: i16, sample_pos: usize) -> usize {
+        let n = self.play_snd_at(id, sample_pos);
         if let Some(scene_id) = hwh_logic::shot::scene_sound_scene(i32::from(id)) {
             if self.bg_id.is_some() && self.bg_override {
                 self.log(&format!("scene sound {id} (bg override active)"));

@@ -83,6 +83,10 @@ pub fn shot_feature_id(fields: &[i32]) -> Option<i32> {
 ///
 /// SCNE ambience band: id = 1500 + scene (SCNE[8:10]). Ids below it are
 /// ordinary `snd ` resources and leave the stage untouched.
+/// Wave-36 caveat: the ENGINE's sound path has no band check at all
+/// (`snd {id}` plays verbatim, HH16 10e0:039d — w36-sfx/FINDINGS.md);
+/// this mapping models the op-5 script-cue lane only
+/// (`Player::play_snd_cue`).
 pub fn scene_sound_scene(sound_id: i32) -> Option<i32> {
     (sound_id >= 1500).then(|| sound_id - 1500)
 }
