@@ -1,0 +1,367 @@
+{
+ "play": "philned.hhi",
+ "source": "VM capture golden/macos9/sessions/user-corpus-captures/philned (515 1280x768 JPGs at 2 fps in 0.5 s stride from capture start 1791871332.300; no per-frame timestamps file); times anchored to the philned click (epoch 1791871336.6185532 = tick 0); W34 per-page regeneration (tools/corpus_pages_lut.py): one segment per VM caption page, ASCENDING start order",
+ "playback_start_s": 0,
+ "segments": [
+  {
+   "text": "Phil and Ned have strayed from their group touring the",
+   "start": 10.0,
+   "end": 14.0,
+   "dur": 4.0
+  },
+  {
+   "text": "International Space Lab.",
+   "start": 14.0,
+   "end": 15.0,
+   "dur": 1.0
+  },
+  {
+   "text": "Phil, a science nerd,",
+   "start": 15.0,
+   "end": 17.0,
+   "dur": 2.0
+  },
+  {
+   "text": "managed to figure out the computer code to the space shuttle door lock.",
+   "start": 17.0,
+   "end": 21.5,
+   "dur": 4.5
+  },
+  {
+   "text": "Ned, a champion roller-blader and major doofus,",
+   "start": 21.5,
+   "end": 25.0,
+   "dur": 3.5
+  },
+  {
+   "text": "convinced Phil to use his skills to take the shuttle out for a joy ride.",
+   "start": 25.0,
+   "end": 30.0,
+   "dur": 5.0
+  },
+  {
+   "text": "This is awesome, dude.",
+   "start": 30.0,
+   "end": 32.0,
+   "dur": 2.0
+  },
+  {
+   "text": "Just look at all this neat sonar stuff.",
+   "start": 32.5,
+   "end": 35.0,
+   "dur": 2.5
+  },
+  {
+   "text": "It's radar, doofus.",
+   "start": 35.0,
+   "end": 37.5,
+   "dur": 2.5
+  },
+  {
+   "text": "We shouldn't have come in here.",
+   "start": 37.5,
+   "end": 39.5,
+   "dur": 2.0
+  },
+  {
+   "text": "Too late, dude. Let's take her for a spin.",
+   "start": 39.5,
+   "end": 43.0,
+   "dur": 3.5
+  },
+  {
+   "text": "We'll be back before anybody knows we're gone.",
+   "start": 43.0,
+   "end": 46.0,
+   "dur": 3.0
+  },
+  {
+   "text": "I have a feeling I'm going to regret this. ",
+   "start": 46.0,
+   "end": 49.0,
+   "dur": 3.0
+  },
+  {
+   "text": "Come on, Phil. Live a little. ",
+   "start": 49.0,
+   "end": 52.5,
+   "dur": 3.5
+  },
+  {
+   "text": "Well, maybe I won't get the engine started.",
+   "start": 52.5,
+   "end": 56.0,
+   "dur": 3.5
+  },
+  {
+   "text": "I did it. I don't believe it.",
+   "start": 58.5,
+   "end": 61.0,
+   "dur": 2.5
+  },
+  {
+   "text": "I knew you could do it. You pilot and I'll set the course. ",
+   "start": 61.0,
+   "end": 64.5,
+   "dur": 3.5
+  },
+  {
+   "text": "That sector looks good.",
+   "start": 65.0,
+   "end": 66.5,
+   "dur": 1.5
+  },
+  {
+   "text": "Let's go there.",
+   "start": 66.5,
+   "end": 67.5,
+   "dur": 1.0
+  },
+  {
+   "text": "You idiot.",
+   "start": 71.0,
+   "end": 72.0,
+   "dur": 1.0
+  },
+  {
+   "text": "Can't you see we're headed right into the path of a meteor shower?",
+   "start": 72.0,
+   "end": 76.0,
+   "dur": 4.0
+  },
+  {
+   "text": "Sorry, Phil. I flunked map-reading in the Boy Scouts. ",
+   "start": 78.5,
+   "end": 82.5,
+   "dur": 4.0
+  },
+  {
+   "text": "Don't touch anything. Leave the piloting to me. ",
+   "start": 82.5,
+   "end": 86.5,
+   "dur": 4.0
+  },
+  {
+   "text": "Come in shuttle bug. You have entered Snootian space.",
+   "start": 89.0,
+   "end": 93.0,
+   "dur": 4.0
+  },
+  {
+   "text": "Do you wish to request landing privleges on Planet Snoot?",
+   "start": 93.0,
+   "end": 96.5,
+   "dur": 3.5
+  },
+  {
+   "text": "Yes. ",
+   "start": 96.5,
+   "end": 97.5,
+   "dur": 1.0
+  },
+  {
+   "text": "No. ",
+   "start": 97.5,
+   "end": 98.5,
+   "dur": 1.0
+  },
+  {
+   "text": "Come on, Phil. Don't be such a reptile. Let me beam down to the surface.",
+   "start": 98.5,
+   "end": 104.5,
+   "dur": 6.0
+  },
+  {
+   "text": "I hear they have a Great Galaxies Amusement Park there.",
+   "start": 104.5,
+   "end": 107.5,
+   "dur": 3.0
+  },
+  {
+   "text": "Well, don't be too long.",
+   "start": 107.5,
+   "end": 110.0,
+   "dur": 2.5
+  },
+  {
+   "text": "We've only got half a tank of fuel left to get back home.",
+   "start": 110.0,
+   "end": 114.5,
+   "dur": 4.5
+  },
+  {
+   "text": "Beam me, dude. ",
+   "start": 114.5,
+   "end": 116.0,
+   "dur": 1.5
+  },
+  {
+   "text": "Two hours pass. ",
+   "start": 122.0,
+   "end": 123.5,
+   "dur": 1.5
+  },
+  {
+   "text": "Oh no, I fell asleep.\rWhere's Ned? ",
+   "start": 128.0,
+   "end": 132.0,
+   "dur": 4.0
+  },
+  {
+   "text": "Wow, what a trip! ",
+   "start": 132.0,
+   "end": 134.0,
+   "dur": 2.0
+  },
+  {
+   "text": "What took you so long? ",
+   "start": 134.0,
+   "end": 135.5,
+   "dur": 1.5
+  },
+  {
+   "text": "Sorry, Phil. I spent too much time at the Photon-o-Tron.",
+   "start": 136.0,
+   "end": 140.5,
+   "dur": 4.5
+  },
+  {
+   "text": "I'm just a little dizzy from the light show.",
+   "start": 143.0,
+   "end": 145.5,
+   "dur": 2.5
+  },
+  {
+   "text": "I don't know why I put up with you. You're so spacey. ",
+   "start": 145.5,
+   "end": 149.5,
+   "dur": 4.0
+  },
+  {
+   "text": "Thank you. Why don't you relax and let me pilot us back to the space pad? ",
+   "start": 149.5,
+   "end": 154.5,
+   "dur": 5.0
+  },
+  {
+   "text": "Ok. ",
+   "start": 154.5,
+   "end": 155.5,
+   "dur": 1.0
+  },
+  {
+   "text": "Oh my gosh. ",
+   "start": 160.5,
+   "end": 162.0,
+   "dur": 1.5
+  },
+  {
+   "text": "What's the matter? ",
+   "start": 162.0,
+   "end": 163.0,
+   "dur": 1.0
+  },
+  {
+   "text": "A large meteor is heading right for the space lab.",
+   "start": 163.0,
+   "end": 167.0,
+   "dur": 4.0
+  },
+  {
+   "text": "According to my calculations, it will hit the lab in a half hour.",
+   "start": 167.0,
+   "end": 171.5,
+   "dur": 4.5
+  },
+  {
+   "text": "Wow, dude. Major bummer. Wait a second.",
+   "start": 172.0,
+   "end": 174.5,
+   "dur": 2.5
+  },
+  {
+   "text": "If these",
+   "start": 176.0,
+   "end": 177.0,
+   "dur": 1.0
+  },
+  {
+   "text": "lazer weapons work,",
+   "start": 177.5,
+   "end": 181.5,
+   "dur": 4.0
+  },
+  {
+   "text": "I can blast that rock out of the sky.",
+   "start": 181.5,
+   "end": 182.5,
+   "dur": 1.0
+  },
+  {
+   "text": "Here goes. Smokin, dude.",
+   "start": 184.5,
+   "end": 186.5,
+   "dur": 2.0
+  },
+  {
+   "text": "You did it. I guess playing video games is good for something. ",
+   "start": 186.5,
+   "end": 191.0,
+   "dur": 4.5
+  },
+  {
+   "text": "Congratulations, boys. You just saved Space Lab from disaster.",
+   "start": 194.5,
+   "end": 200.5,
+   "dur": 6.0
+  },
+  {
+   "text": "I've been beamed over to escort you\rback for a heroes welcome.",
+   "start": 200.5,
+   "end": 205.0,
+   "dur": 4.5
+  },
+  {
+   "text": "You mean we're not going to get detention? ",
+   "start": 205.5,
+   "end": 208.0,
+   "dur": 2.5
+  },
+  {
+   "text": "We'll overlook it this time. ",
+   "start": 208.5,
+   "end": 211.0,
+   "dur": 2.5
+  },
+  {
+   "text": "I'm going to phone home with the good news. ",
+   "start": 211.5,
+   "end": 214.5,
+   "dur": 3.0
+  },
+  {
+   "text": "Excellent, dude. ",
+   "start": 215.0,
+   "end": 216.5,
+   "dur": 1.5
+  },
+  {
+   "text": "And I have to admit, you were right,",
+   "start": 217.0,
+   "end": 219.5,
+   "dur": 2.5
+  },
+  {
+   "text": "it did turn out to be an excellent space adventure.",
+   "start": 219.5,
+   "end": 222.5,
+   "dur": 3.0
+  }
+ ],
+ "notes": [
+  "Wave-34 per-page regeneration of durations.json (the frozen merged durations.json is UNTOUCHED - the baselines bind it). Same 005-method caption-ink scan, but every VM caption page keeps its own segment: 55 pages at XOR-flip > 0.45 (+4 sub-threshold >30 px short pages). The merge of these pages per para reproduces the merged LUT's windows exactly (tool-validated).",
+  "Reading law (inherited): onset = first frame showing the caption; end = first frame showing the band cleared or flipped; +/-0.5 s at 2 fps. Page grouping uses the merged LUT's own windows (merge = [first onset, last end] per para, tool-validated); page texts are contiguous byte ranges of the para text split at the sentence/clause/word tier boundary nearest each measured flip's byte proportion (the VM page count exceeds the 76-byte chop-span count, so the chop cannot name these pages). One-page paras carry the whole para text (the philned \\r pages show both lines on ONE page).",
+  "Order law: segments ASCENDING by start (the wave-34 binding walk consumes a para's pages in order; bind_para_segments anchors on the first page and extends while each next page's text is contained in the para).",
+  "Interior band blanks now real: a blank gap between two pages of one para renders as two segments with a gap (the merged order law covered it with text)."
+ ]
+}

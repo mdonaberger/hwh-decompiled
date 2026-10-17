@@ -86,21 +86,6 @@ struct LutSegment {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (script, out_dir) = (args[1].clone(), args[2].clone());
-    // THE OP-1 ACT-LAW SCOPE (wave-30 ArmAtText): the plays whose golden
-    // act timing the law is MEASURED against — bioclass's para-end laugh
-    // rows (the 1370-1372 band) and jjfood's S=3151 sip + the 3501+
-    // para-end laugh. philned/005's acts are UNMEASURED: their
-    // user-corpus captures are click-anchored, and re-timing philned's
-    // acts there smeared 486 rows (6.0825→7.2720, w32-arm/philned2) —
-    // those keep the frozen dispatch-tick act arming until their act
-    // windows are censused.
-    let act_law = {
-        let stem = Path::new(&script)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        ACT_LAW_PLAYS.contains(&stem)
-    };
     let frame_fps: u32 = args
         .iter()
         .position(|a| a == "--fps")
@@ -220,6 +205,32 @@ fn main() {
         scene.acts.len(),
         scene.word_replacements.len()
     );
+    // THE OP-1 ACT-LAW SCOPE (wave-30 ArmAtText), widened wave-34: the
+    // WINDOW-QUALITY PREDICATE (window_quality_clock) passes for per-page
+    // LUTs — every VM caption page keeps its own segment — and those
+    // plays run the SPEECH-SPAN clock end to end (acts + derived state).
+    // Plays that fail the predicate keep the wave-32 render-forced scopes
+    // as the FROZEN FALLBACK: ACT_LAW_PLAYS = the plays whose golden act
+    // timing the window-clock law is MEASURED against (bioclass's
+    // para-end laugh rows, the 1370-1372 band; jjfood's S=3151 sip + the
+    // 3501+ para-end laugh); the derived-state fallback is header
+    // fields[0] >= 110 (the dispatch site below).
+    let act_law = {
+        let stem = Path::new(&script)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        window_quality_clock(lut.len(), speak_para_count(&scene))
+            || ACT_LAW_PLAYS.contains(&stem)
+    };
+    let window_clock_play = window_quality_clock(lut.len(), speak_para_count(&scene));
+    if window_clock_play {
+        println!(
+            "window-quality predicate: PASS ({} LUT segments > {} speak paras) — speech-span clock, interior page boundaries",
+            lut.len(),
+            speak_para_count(&scene)
+        );
+    }
 
     let mut player = Player::new(&lib, pal);
     // The act lane's SetCel divisor (the act thing's timescale — per-
@@ -586,12 +597,58 @@ fn main() {
                     .end_tick
                     .saturating_sub(pages[0].start_tick);
                 if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    // wave 37 caption sync: each caption page opens when
+                    // its OWN line audio plays. Pages re-time from the
+                    // serialized cursor — the first page opens after this
+                    // para's front-sound holds complete, every page lasts
+                    // max(its LUT window, its synthesized audio), and the
+                    // page's PCM mixes at its own window. The LUT windows
+                    // become minimum durations; the golden-page text and
+                    // the flip windows ride along verbatim.
+                    // wave 34: the per-page synthesis happens BEFORE the
+                    // dispatch so the speech-span clock (the para's
+                    // synthesized speech duration) is known when the act
+                    // law and the state-op gate arm — synthesis is pure
+                    // (no player state), so the dispatch ordering vs the
+                    // mix is unchanged.
+                    let vt = voice_type_for(&scene, cid);
+                    let pending = PACING.load(std::sync::atomic::Ordering::Relaxed);
+                    let cursor0 = player
+                        .tick
+                        .max(MIX_CURSOR
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                            .div_ceil(SAMPLES_PER_TICK as u64))
+                        + pending;
+                    let mut page_pcm: Vec<(String, Option<Vec<u8>>, Vec<(u16, u64, u16)>)> =
+                        Vec::with_capacity(pages.len());
+                    let mut speech_ticks: u64 = 0;
+                    for page in pages.iter() {
+                        let (n, pcm, sync) = synth_span_pcm(&mut *synth, &scene, &page.text, vt);
+                        speech_ticks += pcm
+                            .as_ref()
+                            .map(|p| {
+                                (p.len() / 2 + SAMPLES_PER_TICK - 1) as u64
+                                    / SAMPLES_PER_TICK as u64
+                            })
+                            .unwrap_or(0);
+                        page_pcm.push((n, pcm, sync));
+                    }
+                    let speech_window = if window_clock_play && speech_ticks > 0 {
+                        Some((cursor0, cursor0 + speech_ticks))
+                    } else {
+                        None
+                    };
+                    if let Some((s, e)) = speech_window {
+                        println!("speech clock: act {ai} para {pi} speech {speech_ticks} ticks -> act window [{s},{e}]");
+                    }
                     dispatch_actions(
                         &mut player,
                         &scene,
                         ai,
                         pi,
                         Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
+                        window_clock_play,
+                        speech_window,
                         if first_speech {
                             None
                         } else {
@@ -604,26 +661,10 @@ fn main() {
                         &mut pending_acts,
                         act_law,
                     );
-                    // wave 37 caption sync: each caption page opens when
-                    // its OWN line audio plays. Pages re-time from the
-                    // serialized cursor — the first page opens after this
-                    // para's front-sound holds complete, every page lasts
-                    // max(its LUT window, its synthesized audio), and the
-                    // page's PCM mixes at its own window. The LUT windows
-                    // become minimum durations; the golden-page text and
-                    // the flip windows ride along verbatim.
-                    let vt = voice_type_for(&scene, cid);
-                    let pending = PACING.load(std::sync::atomic::Ordering::Relaxed);
-                    let mut cursor = player
-                        .tick
-                        .max(MIX_CURSOR
-                            .load(std::sync::atomic::Ordering::Relaxed)
-                            .div_ceil(SAMPLES_PER_TICK as u64))
-                        + pending;
+                    let mut cursor = cursor0;
                     let mut npages: Vec<CaptionPage> = Vec::with_capacity(pages.len());
                     para_normalized.clear();
-                    for page in pages.iter() {
-                        let (n, pcm, sync) = synth_span_pcm(&mut *synth, &scene, &page.text, vt);
+                    for (page, (n, pcm, sync)) in pages.iter().zip(page_pcm.into_iter()) {
                         let audio = pcm
                             .as_ref()
                             .map(|p| {
@@ -754,12 +795,35 @@ fn main() {
                 // contract; state ops ride the 33e armed slots).
                 // Sidecar mode dispatched above (before the line mixed).
                 if !PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                    // wave 34 speech-span clock: the para's synthesized
+                    // speech duration (the sidecar's PCM) anchored at the
+                    // para's speech start — the engine's actn/state
+                    // records pace with the SPEECH stream, and the
+                    // per-page LUT's caption window adds the human
+                    // click-idle the engine never sees.
+                    let speech_ticks = pcm
+                        .as_ref()
+                        .map(|p| {
+                            (p.len() / 2 + SAMPLES_PER_TICK - 1) as u64
+                                / SAMPLES_PER_TICK as u64
+                        })
+                        .unwrap_or(0);
+                    let speech_window = if window_clock_play && speech_ticks > 0 {
+                        Some((pages[0].start_tick, pages[0].start_tick + speech_ticks))
+                    } else {
+                        None
+                    };
+                    if let Some((s, e)) = speech_window {
+                        println!("speech clock: act {ai} para {pi} speech {speech_ticks} ticks -> act window [{s},{e}]");
+                    }
                     dispatch_actions(
                         &mut player,
                         &scene,
                         ai,
                         pi,
                         Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
+                        window_clock_play,
+                        speech_window,
                         if first_speech {
                             None
                         } else {
@@ -882,6 +946,8 @@ fn main() {
                     &scene,
                     ai,
                     pi,
+                    None,
+                    window_clock_play,
                     None,
                     None,
                     &mut fades,
@@ -1801,6 +1867,15 @@ fn dispatch_actions(
     ai: usize,
     pi: usize,
     sched: Option<(&[u64], (u64, u64))>,
+    // The play passed the window-quality predicate (per-page LUT) —
+    // enables the speech-span clock and the interior-boundary state
+    // derivation for this play.
+    window_clock_play: bool,
+    // The para's SPEECH-SPAN clock (wave 34: the synthesized speech PCM
+    // duration anchored at the para's speech start) for window-quality
+    // plays; `None` keeps the bound caption window as the law input (the
+    // wave-32 frozen behavior).
+    speech_window: Option<(u64, u64)>,
     deferred: Option<&mut Vec<DrainEvent>>,
     fades: &mut TransitionPlayer,
     walks: &mut WalkDriver,
@@ -2052,25 +2127,35 @@ fn dispatch_actions(
     // The SLICE 33e gate, now DERIVED (wave-30 ArmAtText — the measured
     // table is retired): every paged op-2/op-4 arms at its snap-to-
     // boundary arm-timing fire; the para's record offsets come from the
-    // token stream (Para::action_offsets). SCOPE (render-verified
-    // 2026-10-17, w32-arm): the derived arming is the law for the
-    // script-paced captures (bioclass byte-equal to the measured table,
-    // demo 28/28 moved rows improved, 005 improved) — the caption
-    // windows there carry the speech clock. The click-anchored
-    // user-corpus captures (jjfood, philned) don't: deriving there
-    // REGRESSED jjfood 9.8677→9.9817 (236 rows) — those plays keep the
-    // frozen per-class behavior (op-2 immediate at dispatch, op-4 head
-    // no-op). Header version ≥ 110 separates exactly {bioclass, demo,
-    // 005} from {jjfood, philned} in the corpus. The op-1 ACT law
-    // (`act_law`) is independently scoped — see ACT_LAW_PLAYS.
-    let derived_state = scene.play.header.fields[0] >= 110;
+    // token stream (Para::action_offsets). SCOPE (wave 34): the
+    // WINDOW-QUALITY PREDICATE (`window_quality_clock`) passes for
+    // per-page LUTs and those plays derive with the SPEECH-SPAN clock
+    // (`speech_window`) snapped to the MEASURED interior page boundaries
+    // the per-page LUT restored — the wave-33 decode: the merged
+    // para-level LUTs lost every interior boundary, which is what threw
+    // head-position ops to the window end and regressed jjfood
+    // 9.8677→9.9817 (236 rows, w32-arm). A speech-clock para whose
+    // schedule still carries only [onset, clear] (single VM page) has NO
+    // faithful drain point — those paras keep the frozen per-class
+    // behavior (op-2 immediate at dispatch, op-4 head no-op). Plays that
+    // FAIL the predicate keep the wave-32 render-forced fallback:
+    // header fields[0] >= 110 separates exactly {bioclass, demo, 005}
+    // from {jjfood, philned} in the merged corpus. The op-1 ACT law
+    // (`act_law`) shares the predicate; its fallback is ACT_LAW_PLAYS.
+    let derived_state =
+        window_clock_play || scene.play.header.fields[0] >= 110;
     let text_len = scene.acts[ai].paras[pi].text_bytes.len() as u32;
     let gate = move |kind: StateOpKind, _char_id: i32, _payload: i32, offset: u32| -> Option<u64> {
         if !derived_state {
             return None;
         }
         let (boundaries, window) = sched?;
-        Some(snap_state_fire(arm_text_tick(offset, text_len, window), window, boundaries))
+        if speech_window.is_some() && !speech_clock_para_snapable(boundaries) {
+            // no interior boundary (single-page para) → frozen immediate
+            return None;
+        }
+        let clock = speech_window.unwrap_or(window);
+        Some(snap_state_fire(arm_text_tick(offset, text_len, clock), window, boundaries))
     };
     let mut hooks = PlayerHooks {
         player,
@@ -2083,11 +2168,61 @@ fn dispatch_actions(
         // the SlotDrain machinery — the ONLY case where the immediate
         // Facing commit applies (wave-26e; jjfood's silent para-23 park).
         silent_para: sched.is_none(),
-        act_window: if act_law { sched.map(|(_, w)| w) } else { None },
+        act_window: if act_law {
+            sched.map(|(_, w)| speech_window.unwrap_or(w))
+        } else {
+            None
+        },
         text_len,
         pending_acts,
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
+}
+
+/// THE WINDOW-QUALITY PREDICATE (wave 34, W34-WINDOWCLOCK step 3): the
+/// LUT resolves BELOW para granularity — strictly more caption segments
+/// than speak paras — so some paras bind multi-page measured schedules
+/// (per-page segmentation available). The wave-33 decode (w33-v100
+/// READOUT): a merged para-level LUT conflates the engine's speech clock
+/// with human click-idle (window = speech + idle) and loses every
+/// interior drain boundary (the state-op snap throws head-position ops
+/// to the window end — jjfood 9.8378→9.9817), while a per-page LUT
+/// restores both. The census the predicate encodes: every merged LUT has
+/// segments == paras (philned 37/37, jjfood 25/25, 005 25/25) and so does
+/// every script-paced LUT (bioclass 15/15, demo 19/19 — already inside
+/// the wave-32 fallback scopes), so ONLY the per-page regenerations pass
+/// (philned-pages 59 > 37, jjfood-pages 47 > 25). Plays that fail the
+/// predicate keep the wave-32 scopes as the frozen fallback (header
+/// fields[0] >= 110 for derived state, ACT_LAW_PLAYS for the act law;
+/// regression numbers in those sites' comments).
+fn window_quality_clock(lut_segments: usize, speak_paras: usize) -> bool {
+    lut_segments > speak_paras
+}
+
+/// The speech-clock STATE-OP gate needs an INTERIOR drain boundary (the
+/// 33e drain law fires on page-onset pump re-entries). A para whose
+/// schedule carries only [onset, clear] — a single VM page — has no
+/// faithful drain point, so its ops keep the frozen immediate behavior
+/// (the wave-34 per-para fallback; boundaries = per-page onsets + the
+/// window-end clear, so >= 3 entries ⟺ at least one interior onset).
+fn speech_clock_para_snapable(boundaries: &[u64]) -> bool {
+    boundaries.len() >= 3
+}
+
+/// The play's text-bearing speak paras — the population the LUT binding
+/// walks (paras with a speaker and non-empty text; the same count the
+/// bind table reports bound+unbound against).
+fn speak_para_count(scene: &SceneToken) -> usize {
+    scene
+        .acts
+        .iter()
+        .map(|a| {
+            a.paras
+                .iter()
+                .filter(|p| p.speaker.is_some() && !p.raw_text().trim().is_empty())
+                .count()
+        })
+        .sum()
 }
 
 /// THE ARM-TIMING LAW (wave 30, FINDINGS.md ArmAtText — the measured
@@ -3201,9 +3336,10 @@ mod tests {
         apply_action, arm_text_tick, bind_para_segments, cue_window_overlaps, decode_fade_op,
         dispatch_fade_op, fallback_hold_ticks, first_words, json_escape, mix_speech_extending,
         next_page_onset, norm_text, paginate_segment, parse_durations_json, render_events_jsonl,
-        sec_to_tick, snap_state_fire, stage_op_defers, trailing_fire_ticks, walk_instant, DrainEvent,
-        LutSegment, WalkDriver, WalkProfile, CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING,
-        PACING_ON, RENDER_CLAMP_TICK, SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
+        sec_to_tick, snap_state_fire, speech_clock_para_snapable, stage_op_defers,
+        trailing_fire_ticks, walk_instant, DrainEvent, LutSegment, WalkDriver, WalkProfile,
+        CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON, RENDER_CLAMP_TICK,
+        SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC, window_quality_clock,
     };
     use hwh_logic::walk::DEFAULT_THING_SPEED;
     use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
@@ -3668,6 +3804,79 @@ mod tests {
             3495,
             "the para-end laugh at the window end"
         );
+    }
+
+    /// THE WAVE-34 WINDOW-QUALITY PREDICATE census: merged para-level
+    /// LUTs and the script-paced LUTs all carry segments == paras (the
+    /// render logs' bind tables: philned 37, jjfood 25, 005 25, bioclass
+    /// 15, demo 19) — ONLY the per-page regenerations pass (philned
+    /// 59 > 37, jjfood 47 > 25). Plays that fail keep the wave-32 scopes
+    /// (header >= 110 / ACT_LAW_PLAYS) as the frozen fallback.
+    #[test]
+    fn window_quality_predicate_separates_merged_from_per_page_luts() {
+        assert!(!window_quality_clock(37, 37), "philned merged");
+        assert!(!window_quality_clock(25, 25), "jjfood merged; 005");
+        assert!(!window_quality_clock(15, 15), "bioclass script-paced");
+        assert!(!window_quality_clock(19, 19), "demo script-paced");
+        assert!(!window_quality_clock(10, 12), "fewer segments than paras");
+        assert!(window_quality_clock(59, 37), "philned-pages");
+        assert!(window_quality_clock(47, 25), "jjfood-pages");
+    }
+
+    /// THE WAVE-34 SPEECH-SPAN CLOCK — the philned "go bonkers" falsifier
+    /// bracket (w33-v100 READOUT, PIL scan of the golden capture, crop
+    /// 316,84,957,539): the ACTN 102 burst first shows between f00290
+    /// (tick 4205, quiet) and f00291 (tick 4220, burst), running to 4295.
+    /// Dispatch 4080, record offset 68, text_len 105 (incl. the 15-byte
+    /// `<< 2 1 6 >>` record): fire = 4080 + round_hu(L_s·68/105) lands in
+    /// (4205, 4220] iff the speech span L_s ∈ (193, 216] — the original
+    /// SVTTS spoke this line in 6.4-7.2 s. The measured per-page LUT
+    /// window is [4080, 4365] = 285 ticks (speech + human click-idle);
+    /// the merged window-clock fires at 4265 (late), the frozen dispatch
+    /// at 4080 (early) — neither scope hits the bracket.
+    ///
+    /// RENDER-VERIFIED LANDING (w34-clock/philned): the sidecar's own PCM
+    /// for this para measures 222 ticks — the para's AST record offset is
+    /// 70 (`Para::action_offsets`; the w33 readout's 68 used a
+    /// stream-start 2 bytes earlier) — fire = 4080 +
+    /// round_hu(222·70/105) = 4228, events.jsonl pose tick 4228 EXACT.
+    /// The bracket needs L_s ∈ (187.5, 210] at offset 70: the sidecar
+    /// voice speaks this line ~8-12 ticks slower than the original's
+    /// bracket — a 0.3 s miss at 2 fps capture granularity. MEASURED
+    /// BRACKET, not a law failure: the same clock hits jjfood's para
+    /// events exactly (sip 3141 = 3105 + round_hu(297·16/137)).
+    #[test]
+    fn speech_span_clock_go_bonkers_bracket() {
+        for ls in 194u64..=216 {
+            let t = arm_text_tick(68, 105, (4080, 4080 + ls));
+            assert!(
+                (4206..=4220).contains(&t),
+                "speech span {ls} ticks -> fire {t}, outside golden (4205,4220]"
+            );
+        }
+        // Just outside: the bracket edges.
+        assert_eq!(arm_text_tick(68, 105, (4080, 4080 + 193)), 4205, "L_s 193: one short");
+        assert_eq!(arm_text_tick(68, 105, (4080, 4080 + 217)), 4221, "L_s 217: one past");
+        // The render-verified literals (w34-clock/philned.render.log).
+        assert_eq!(arm_text_tick(70, 105, (4080, 4080 + 222)), 4228, "sidecar speech 222 -> 4228");
+        for ls in 189u64..=210 {
+            let t = arm_text_tick(70, 105, (4080, 4080 + ls));
+            assert!(
+                (4206..=4220).contains(&t),
+                "offset-70 speech span {ls} -> fire {t}, outside golden (4205,4220]"
+            );
+        }
+    }
+
+    /// The wave-34 per-para STATE-OP fallback: a speech-clock para whose
+    /// schedule has only [onset, clear] (a single VM page) has no
+    /// interior drain boundary — its ops keep the frozen immediate
+    /// behavior; a multi-page schedule (>= 3 boundaries) snaps.
+    #[test]
+    fn speech_clock_state_gate_needs_an_interior_boundary() {
+        assert!(!speech_clock_para_snapable(&[4080, 4365]), "single page");
+        assert!(speech_clock_para_snapable(&[4080, 4220, 4290, 4365]), "multi page");
+        assert!(!speech_clock_para_snapable(&[]), "empty schedule");
     }
 
     /// The wave-22 SlotPort drain law over the REAL jjfood op-12 stream:

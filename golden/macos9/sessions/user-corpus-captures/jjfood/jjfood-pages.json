@@ -1,0 +1,295 @@
+{
+ "play": "jjfood.hhi",
+ "source": "VM capture golden/macos9/sessions/user-corpus-captures/jjfood/frames (443 1280x768 JPGs at 2 fps, QEMU mac9 desktop, per-frame epochs in frames/timestamps.tsv); times anchored to the jjfood click (epoch 1791871916.760363 = tick 0); W34 per-page regeneration (tools/corpus_pages_lut.py): one segment per VM caption page, ASCENDING start order",
+ "playback_start_s": 0,
+ "segments": [
+  {
+   "text": "What seems to be the problem, miss? ",
+   "start": 22.5,
+   "end": 25.0,
+   "dur": 2.5
+  },
+  {
+   "text": "Somebody switched the menu today.",
+   "start": 25.0,
+   "end": 29.5,
+   "dur": 4.5
+  },
+  {
+   "text": "Instead of hamburgers, we've\rgot eyeballs for lunch.",
+   "start": 29.5,
+   "end": 32.0,
+   "dur": 2.5
+  },
+  {
+   "text": "Calm down, dear. What's your name? ",
+   "start": 34.0,
+   "end": 36.5,
+   "dur": 2.5
+  },
+  {
+   "text": "Billie. ",
+   "start": 36.5,
+   "end": 37.5,
+   "dur": 1.0
+  },
+  {
+   "text": "Well, Billie,",
+   "start": 38.0,
+   "end": 39.0,
+   "dur": 1.0
+  },
+  {
+   "text": "You can be my assistant, today. I'm Jay Jay Oxnard, Food Inspector.",
+   "start": 39.0,
+   "end": 43.5,
+   "dur": 4.5
+  },
+  {
+   "text": "My speciality is food crimes.",
+   "start": 43.5,
+   "end": 45.0,
+   "dur": 1.5
+  },
+  {
+   "text": "I'll solve this case before your food gets cold.",
+   "start": 45.0,
+   "end": 47.5,
+   "dur": 2.5
+  },
+  {
+   "text": "Principal Skinner, send in the suspects one by one.",
+   "start": 47.5,
+   "end": 50.5,
+   "dur": 3.0
+  },
+  {
+   "text": "And you are? ",
+   "start": 52.0,
+   "end": 53.0,
+   "dur": 1.0
+  },
+  {
+   "text": "Lucille.",
+   "start": 53.0,
+   "end": 54.0,
+   "dur": 1.0
+  },
+  {
+   "text": "I happen to be the cook around here.",
+   "start": 54.0,
+   "end": 57.0,
+   "dur": 3.0
+  },
+  {
+   "text": "Alright, Lucille. What's your beef? Got any grudges against the students?",
+   "start": 57.0,
+   "end": 61.0,
+   "dur": 4.0
+  },
+  {
+   "text": "Too many food fights, perhaps?",
+   "start": 61.0,
+   "end": 63.5,
+   "dur": 2.5
+  },
+  {
+   "text": "She yells at us for getting food on the floor. ",
+   "start": 63.5,
+   "end": 66.5,
+   "dur": 3.0
+  },
+  {
+   "text": "She's a liar. I never yell at the students. It's against school policy. ",
+   "start": 66.5,
+   "end": 72.5,
+   "dur": 6.0
+  },
+  {
+   "text": "All right,",
+   "start": 72.5,
+   "end": 73.0,
+   "dur": 0.5
+  },
+  {
+   "text": "Stand against the wall while I interrogate the other suspects.",
+   "start": 73.5,
+   "end": 76.0,
+   "dur": 2.5
+  },
+  {
+   "text": "She left a bad taste in my mouth. ",
+   "start": 80.0,
+   "end": 83.0,
+   "dur": 3.0
+  },
+  {
+   "text": "We'll take suspect number two, now. ",
+   "start": 87.5,
+   "end": 89.5,
+   "dur": 2.0
+  },
+  {
+   "text": "That's Chuck. He's the biology teacher.",
+   "start": 91.0,
+   "end": 95.0,
+   "dur": 4.0
+  },
+  {
+   "text": "The fumes in his classroom give me a headache.",
+   "start": 95.0,
+   "end": 98.5,
+   "dur": 3.5
+  },
+  {
+   "text": "Are you into organic food, dude? ",
+   "start": 101.0,
+   "end": 103.5,
+   "dur": 2.5
+  },
+  {
+   "text": "How'd you guess?",
+   "start": 103.5,
+   "end": 105.0,
+   "dur": 1.5
+  },
+  {
+   "text": "Kids are so squeamish, today.",
+   "start": 108.5,
+   "end": 111.5,
+   "dur": 3.0
+  },
+  {
+   "text": "When I was in\rhigh school, I really liked dissecting frogs. Those were the good ole days.",
+   "start": 111.5,
+   "end": 116.5,
+   "dur": 5.0
+  },
+  {
+   "text": "All right, go stand next to Lucille and trade recipes for frog legs. ",
+   "start": 118.5,
+   "end": 122.5,
+   "dur": 4.0
+  },
+  {
+   "text": "We're ready for suspect number three. ",
+   "start": 125.5,
+   "end": 127.0,
+   "dur": 1.5
+  },
+  {
+   "text": "Who's the classy lady? ",
+   "start": 129.0,
+   "end": 130.5,
+   "dur": 1.5
+  },
+  {
+   "text": "That's Tiffanie, the art teacher. She's a vegetarian. ",
+   "start": 130.5,
+   "end": 135.5,
+   "dur": 5.0
+  },
+  {
+   "text": "Hello, Tiffanie.",
+   "start": 135.5,
+   "end": 137.0,
+   "dur": 1.5
+  },
+  {
+   "text": "Haven't I seen you picketing at the annual meat eater's convention?",
+   "start": 137.0,
+   "end": 139.5,
+   "dur": 2.5
+  },
+  {
+   "text": "You're a disgusting excuse for a food inspector. ",
+   "start": 145.5,
+   "end": 149.0,
+   "dur": 3.5
+  },
+  {
+   "text": "Thank you, it's part of my charm. You can go stand next to the others. ",
+   "start": 149.0,
+   "end": 153.0,
+   "dur": 4.0
+  },
+  {
+   "text": "The suspense is eating me up.",
+   "start": 158.0,
+   "end": 160.5,
+   "dur": 2.5
+  },
+  {
+   "text": "Who did it?",
+   "start": 163.0,
+   "end": 164.5,
+   "dur": 1.5
+  },
+  {
+   "text": "Alimentary, my dear Billie. It was a conspiracy.",
+   "start": 164.5,
+   "end": 167.5,
+   "dur": 3.0
+  },
+  {
+   "text": "They all decided to teach you a\rlesson.",
+   "start": 167.5,
+   "end": 169.0,
+   "dur": 1.5
+  },
+  {
+   "text": "Lucille obviously got",
+   "start": 169.0,
+   "end": 170.0,
+   "dur": 1.0
+  },
+  {
+   "text": "the frog parts from Chuck who was angry because you kids",
+   "start": 170.0,
+   "end": 173.0,
+   "dur": 3.0
+  },
+  {
+   "text": "ditched his class.",
+   "start": 173.0,
+   "end": 174.5,
+   "dur": 1.5
+  },
+  {
+   "text": "Tiffanie, a confirmed vegetarian,",
+   "start": 174.5,
+   "end": 176.5,
+   "dur": 2.0
+  },
+  {
+   "text": "helped them because she wanted to gross you out so you'd stop",
+   "start": 176.5,
+   "end": 179.0,
+   "dur": 2.5
+  },
+  {
+   "text": "eating animal protein.",
+   "start": 179.0,
+   "end": 180.0,
+   "dur": 1.0
+  },
+  {
+   "text": "Got to go to my next assignment.",
+   "start": 182.0,
+   "end": 184.0,
+   "dur": 2.0
+  },
+  {
+   "text": "Bone appeteat.",
+   "start": 185.5,
+   "end": 186.5,
+   "dur": 1.0
+  }
+ ],
+ "notes": [
+  "Wave-34 per-page regeneration of durations.json (the frozen merged durations.json is UNTOUCHED - the baselines bind it). Same 005-method caption-ink scan, but every VM caption page keeps its own segment: 47 pages at XOR-flip > 0.45 (+0 sub-threshold >30 px short pages). The merge of these pages per para reproduces the merged LUT's windows exactly (tool-validated).",
+  "Reading law (inherited): onset = first frame showing the caption; end = first frame showing the band cleared or flipped; +/-0.5 s at 2 fps. Page grouping uses the merged LUT's own windows (merge = [first onset, last end] per para, tool-validated); page texts are contiguous byte ranges of the para text split at the sentence/clause/word tier boundary nearest each measured flip's byte proportion (the VM page count exceeds the 76-byte chop-span count, so the chop cannot name these pages). One-page paras carry the whole para text (the philned \\r pages show both lines on ONE page).",
+  "Order law: segments ASCENDING by start (the wave-34 binding walk consumes a para's pages in order; bind_para_segments anchors on the first page and extends while each next page's text is contained in the para).",
+  "Interior band blanks now real: a blank gap between two pages of one para renders as two segments with a gap (the merged order law covered it with text)."
+ ]
+}

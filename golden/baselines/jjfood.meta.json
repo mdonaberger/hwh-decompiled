@@ -1,10 +1,11 @@
 {
   "play": "jjfood",
-  "mean_mae": 9.7092,
+  "mean_mae": 9.6952,
   "pairs": 435,
-  "date": "2026-10-17T06:44:16Z",
-  "commit": "(wave-33 tree)",
+  "date": "2026-10-17T07:54:11Z",
+  "commit": "(wave-34 tree)",
   "engine": "svtts-sidecar",
-  "play_hhi_sha256_16": "4189fba821ec0703",
-  "why": "walk-v2 landing + engine-class provenance"
+  "play_hhi_sha256_16": "cc1942f0f8b9c1a3",
+  "why": "wave-34 window clock: speech-span act clock + interior state boundaries",
+  "lut": "per-pages LUT (window_quality_clock predicate active)"
 }

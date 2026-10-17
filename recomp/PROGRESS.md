@@ -29,14 +29,20 @@
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
 > 1721/0 — hwh-host crate 1,470/0 = lib 1,449 + 21 integration; 0 ignored
-> since wave 35). Frozen golden gates (mean MAE, all pairs < 20; demo
-> carries 2 known capture outliers @ticks 0/300; bioclass 0/1689 > 20):
+> since wave 35). Frozen golden gates (mean MAE; bioclass is the <20
+> hard gate, 0/1689 > 20; demo carries 2 known capture outliers @ticks
+> 0/300 and philned 2 @ticks 5/20 — all four byte-stable since their
+> strikes):
 > bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 7.4340 @281 · philned
-> 6.0825 @506 · jjfood 9.7092 @435 (wave-33 re-freeze: WALK V2 landed
-> (jjfood −0.1286) + the freeze-provenance correction — the wave-32
-> baselines were struck from an uncommitted-binary render; baselines now
-> engine-gated (svtts-sidecar banner assert) + binary-sha-pinned in
-> golden/baselines/*.meta.json).
+> 6.0418 @506 · jjfood 9.6952 @435 (wave-34: the WINDOW CLOCK landed —
+> per-page corpus LUTs + the speech-span act clock + the window-quality
+> predicate un-scope the arm-timing law; philned/jjfood re-frozen,
+> bioclass/demo/005 byte-identical; suite 1724/0; wave-33 beneath it:
+> walk v2 + the freeze-provenance correction, engine-gated +
+> sha-pinned baselines).
+> (baselines are engine-gated — svtts-sidecar banner assert — and
+> binary-sha-pinned in golden/baselines/*.meta.json).
+
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
@@ -140,7 +146,7 @@ grew the suite to 1698/0 (lib 1,458/0).
 | FUN_1068_3cdd | HH16.EXE 1068 | rope node split-at-byte-offset | hwh-host::rope (FUN_1068_3cdd) | ported | Wave-23 1:1 (14044-14325): fresh piece, tail block copy, 17b8 resplit, per-line rect alloc with retry, off==0 span-owner inherit, span re-point + empty-span law. |
 | FUN_1068_4e4e | HH16.EXE 1068 | char-index → (x,y,line-height) layout mapper | hwh-host::rope (FUN_1068_4e4e) | ported | Wave-23 from 14326-14501: absolute index, per-piece rect compose (−10000 slots skipped), measured-width accumulation, limit budget, return x − last width. Ghidra interleaves the position-record and node register pools (decomp-ambiguous renders resolved by consuming arithmetic). |
 | FUN_10c0_0667 | MAIN16 10c0 | ResProxy::load registry dispatch | hwh-assets::resproxy | ported | Wave-24 capstone decode (handlers are ASM-only): 12-fourcc compare chain @10c0:0b5c (VOX snd MOOD ROLE SCNE POSE sndF ACTN EXPR ACTR AMBT HBBY) + 13-word handler table @0b8c with 0xffff sentinel; per-type proxy alloc sizes; no-match → "Bad proxy type". Editor resource shell (MAIN16-only; nothing in HH16/UNLOCK/UNMAIN16). |
-| FUN_10c0_134c | HH16.EXE 10c0 | walk: set mode global, call active-thing vt+0x64 with (x,y) — move-op cluster entry | hwh_logic::walk (stepper) + hwh-host::anim + play_hhi::WalkDriver | ported | Wave-13: cadence 1178:0624 N=trunc(dist/speed) (x87 chop at 1000:0ce7), per-step x_i=x0+Δ·i/N 16-bit C-trunc, i=1..=N INCLUSIVE, ONE step/engine-tick; ctor 10a8:025c (+0x11 cel selector, +0x2b speed, +0x2d N); completion api+0x2c. Charge law: collapse iff N ≤ the dispatch pass's speech charge, else spread. Direction law: op-15 target = staged + Δ (recorder stores the staged→pin delta); start = per-actor offstage entry anchor (frozen corpus data). |
+| FUN_10c0_134c | HH16.EXE 10c0 | walk: set mode global, call active-thing vt+0x64 with (x,y) — move-op cluster entry | hwh_logic::walk (stepper) + hwh-host::anim + play_hhi::WalkDriver | ported | Wave-13: cadence 1178:0624 N=trunc(dist/speed) (x87 chop at 1000:0ce7), per-step x_i=x0+Δ·i/N 16-bit C-trunc, i=1..=N INCLUSIVE, ONE step/engine-tick; ctor 1178:025c (+0x11 cel selector, +0x2b speed literal 20 byte-verified `26 c7 47 2b 14 00` @1178:02e7 — wave-34 corrected from the earlier 10a8:025c cite; +0x2d N); completion api+0x2c. Charge law: collapse iff N ≤ the dispatch pass's speech charge, else spread. Direction law: op-15 target = staged + Δ (recorder stores the staged→pin delta); direction = sign(x1−x0), no side-byte law (the side byte selects only the recorder text, 11c0:1b48/1b63 via 10a8:0320 — wave-34); start = the thing's LIVE position (executor 10a8:0556, visible-thing path @10a8:057f-058b) else the offstage entry getter — per-play data, never cross-play (wave-34 005 slot-bleed fix spec at target/w34-geom/FIX-SPEC.md). |
 | FUN_10d0_18b2 | MAIN16 10d0 | pose-list node alloc (0x10) + insert via FUN_1020_095b(thing+5) | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | Pose-list machinery (33p data law; NOT 'expression list'). |
 | FUN_10d0_1968 | MAIN16 10d0 | pose-list drain/reset (thing+5/+9, counter thing+0x21→0) | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | |
 | FUN_10d0_1ae2 | MAIN16 10d0 | pose-list commit: api +0x230/+0x23c/+0x244 per-entry {+8 pose id, +10 word} | hwh-host::seg1058::popup_commit_1ae2 + hwh_logic::state_ops::pose_list_family | ported | Per-entry {+0x1e,+0x24} = the DB RefArray law; the family column is measured (six pairs incl. (13,1)→2, Matt 13252 turn-away) — no RF source. LANDED 2026-10-16: the body 1:1 over the game-popup registry (the FINDINGS POPUP TEMPLATE LAW's seven steps; 8 hand-computed tests; reloc-resolved create packet + report/fetch targets per the FINDINGS LANDED note). |
@@ -848,7 +854,7 @@ grew the suite to 1698/0 (lib 1,458/0).
   `target/w33-baby/`): the port walks char 3 as the stock body-19
   baby-in-highchair (cel 19102, MAE 0.00/NCC 1.000 lock, one static cel
   slid, zero cycling; the body-19 triple 19510/19526 exists but never
-  draws); the golden shows a CUSTOM man absent from all 4,531 shipped
+  draws); the golden shows a man that locked NO shipped cel (SUPERSEDED 2026-10-17 wave-34 by the CAST-LAW decode: the art IS stock — see the wave-34 addendum; the man = Matt family 13, resolved by SLOT arithmetic the port's name-keyed cast_body misses; originally misread as absent from all 4,531 shipped
   cels (best mae 19.10 @ NCC 0.000 = degenerate) — user-corpus art
   outside the ISO banks. Stacked: mirrored geometry (enters x734 vs
   golden off-left; script `<<3 3 -72 69>><<3 3 257 68>>` = enter
@@ -861,3 +867,176 @@ grew the suite to 1698/0 (lib 1,458/0).
   (qwen saturation) — all relaunched on the task pool and delivered.
   Ledger recount: 71 rows, statuses {matched 21 · ported 47 · no-op 3}
   — unchanged.
+
+- CORRECTION (2026-10-17, wave-34, CustomCast2 decode): the "custom
+  user-corpus art outside the ISO" attribution above is SUPERSEDED. The
+  v110 cast law is pure SLOT arithmetic — sprite family =
+  ACTR[9+slot+1] (FUN_1170_2010 key `*(cast+0x18)+slot+1`,
+  main16_raw.c:33278; family `*(ACTR_rec+8)*1000` :33213); the NAME is
+  never consulted and body_type is editor-picker junk. 005 renamed four
+  slots (slot 3 = "Double O 5" is MATT family 13; char 1 = Gus family
+  11 — head cel 13104 locks the golden head zNCC 0.865/0.844; 20/20
+  prediction check across all plays). The port's name-keyed cast_body()
+  (player.rs:388) falls back to body_type 19 (Baby) on renamed names —
+  THAT is the entire wrong-art defect. No user-cast storage exists in
+  the product (ISO = 19 data files; Mac install = 8 items; the corpus
+  plays are Theatrix's own 1997/98 submission-archive downloads,
+  CRC-verified). The Walker band's wrong-art + the JjfoodResid cast
+  backbone both route to W35-CASTLAW (the slot-law port). Honest
+  residual: golden Matt/Gus bodies never byte-lock a Win cel (the Mac
+  build's body renders differ; heads lock) — the CloudMounter Mac
+  session volume was offline at decode time; reconnect to finish.
+
+## Session addendum 2026-10-17 (wave 34, W34-WINDOWCLOCK agent A) — the speech-span window clock LANDED: per-page corpus LUTs + the window-quality predicate un-scope the arm-timing law from its render-forced gates; philned 6.0418, jjfood 9.6952, bioclass byte-identical, demo holds; the go-bonkers falsifier measured at 4228 (bracket (4205,4220], miss = the sidecar voice rate, not the law)
+
+- THE PREDICATE (`window_quality_clock`, play_hhi.rs): LUT segments >
+  speak paras ⟺ per-page segmentation available. Census: every merged
+  LUT has segments == paras (philned 37/37, jjfood 25/25, 005 25/25,
+  bioclass 15/15, demo 19/19 — the corpus LUTs merge pages 1:1 per para
+  and the script-paced LUTs transcribe 1:1), so ONLY the per-page
+  regenerations pass (philned-pages 59 > 37, jjfood-pages 47 > 25).
+  Plays that fail keep the wave-32 scopes as the frozen fallback
+  (derived state: header fields[0] >= 110; acts: ACT_LAW_PLAYS) —
+  bioclass/demo/005 render UNTOUCHED (bioclass CMP_EXIT=0 byte-identical
+  at 8.5206; demo 4.6981 = pin exactly).
+- PER-PAGE LUTs (NEW files, the frozen merged durations.json untouched —
+  the baselines bind it): golden/macos9/sessions/user-corpus-captures/
+  {philned/philned-pages.json (59 segments), jjfood/jjfood-pages.json
+  (47)}. Regenerated by tools/corpus_pages_lut.py with the SAME 005-method
+  caption-ink scan the merged LUTs document (ink (213,216,148) dist<45,
+  rows 394..412/413..439 x cols 330..950, on >60px, supplemental >30px
+  short pages, XOR-flip >0.45 page runs, end = first clear/flip frame —
+  `clear_frame` validated against ALL 37+25 merged windows). philned:
+  55 strong runs + the 4 documented short pages = 59; jjfood 47. Pages
+  grouped per para by the merged windows themselves (merge = [first
+  onset, last end]); page texts = contiguous byte ranges split at the
+  sentence/clause/word tier nearest each measured flip's byte proportion
+  (the VM page count EXCEEDS the 76-byte chop-span count — 59 vs 53
+  philned, 47 vs 40 jjfood — the original pages per clause: band-crop
+  crops confirm "Phil, a science nerd," etc.; see
+  target/w34-clock/para0_pages.png). Interior drain boundaries return ->
+  snap_state_fire faithful without the version gate.
+- SPEECH-SPAN ACT CLOCK (wave-33 decode landed): for predicate plays the
+  law window = the para's SYNTHESIZED SPEECH duration (the sidecar PCM,
+  ceil(len/2/735) ticks) anchored at the para's speech start — sidecar
+  mode synthesizes per-page BEFORE dispatch (pure, ordering-safe);
+  default mode reuses the existing pre-dispatch pcm. The state-op gate
+  arms over the speech span snapped to MEASURED page boundaries; a para
+  whose schedule is single-page ([onset, clear] only) has no interior
+  drain point and keeps the frozen immediate behavior per-para
+  (`speech_clock_para_snapable`).
+- GATES (PRIVATE recomp/target/w34-clock/, own TMPDIR + gd-cache; suite
+  1724/0 = 1721 + 3 new law tests): bioclass **CMP_EXIT=0 byte-identical
+  8.5206** · demo **4.6981 @181 = pin** · philned **6.0418 @506 (pin
+  6.0825, −0.0407; 84 rows moved, 68 imp / 16 reg)** · jjfood **9.6952
+  @435 (pin 9.7092, −0.0140; 164 rows moved, 91 imp / 73 reg)**. Derived
+  state + act law UNSCOPED on both corpus plays via the predicate.
+- THE FALSIFIER MEASURED (w33-v100's golden bracket (4205,4220]):
+  philned's "go bonkers" para — per-page window [4080,4365] splits into
+  VM pages [4080,4215]+[4290,4365] (the band TRULY BLANKS 4215-4290);
+  the sidecar's own PCM = 222 ticks -> act window [4080,4302]; AST
+  record offset 70 (Para::action_offsets; the w33 readout's 68 used a
+  stream-start 2 bytes earlier) -> fire = 4080 + round_hu(222·70/105) =
+  **4228, events.jsonl EXACT**. Golden burst starts in (4205,4220] —
+  the landing is 8 ticks late = LESS THAN ONE 0.5s capture frame; the
+  bracket needs L_s ∈ (187.5,210] at offset 70, the sidecar voice
+  speaks it in 222. The act ROWS confirm the landing: 4220 −0.47,
+  4235 −0.09, 4250 −0.36, 4265 −0.36, 4280 −0.36 vs the pin. The miss
+  is the SIDEcar voice rate on this line (the same clock hits jjfood's
+  sip EXACTLY: 3141 = 3105 + round_hu(297·16/137); sip rows −0.17..
+  −0.57). Known cost, named: jjfood's PARA-END laugh fires at the
+  render's speech end (3416) where the original's window/speech ends
+  3495 — the sidecar speaks that para 93 ticks faster than the original
+  (rows 3501-3546 +1.66); a per-play speech-rate census (the w33
+  hand-off's ACTN-timescale census sibling) is the follow-up lever.
+- philned's remaining +0.19x6 band (5345-5435) rides the newly derived
+  state ops (fires 975/1050/1185/1290/1380/1755... at measured page
+  onsets; slot fires 21 -> 47) — net philned still improves.
+- WALK CHARGE untouched (charge_ticks stays the para's bound caption
+  span — the walk v2 collapse law is gated on it; same conflation the
+  w33 readout flagged, deliberately not touched this wave).
+
+## Session addendum 2026-10-17 (wave 34, fleet B-E + parent gate) — the op-0b caller law + the dis_ne table fix; the 005 geometry laws; THE CAST-LAW decode (slot arithmetic, no custom art); the jjfood residual decomposition; five-way CMP_EXIT=0 re-freeze
+
+- PARENT GATE (engine-gated, pages LUTs wired into gate.sh): bioclass
+  **8.5206 CMP_EXIT=0** · demo **4.6981 CMP_EXIT=0** · 005 **7.4340
+  CMP_EXIT=0** (predicate-inert by design) · philned **6.0418 @506** ·
+  jjfood **9.6952 @435** — all five improve-or-hold; philned/jjfood
+  re-frozen (max-pairs: philned keeps its 2 documented capture outliers
+  @ticks 5/20, jjfood 12.14 < 20); suite **1724/0** parent-ran. The
+  arm-timing law is now UNSCOPED on both corpus plays via the structural
+  predicate — the ≥110/ACT_LAW_PLAYS gates remain only as fallback for
+  merged-LUT plays.
+- THE dis_ne TABLE BUG (agent Op0bCaller, `target/w34-tau/`):
+  tools/dis_ne.py pins MAIN16's segment table at ne+0x20/base 5 — the
+  TRUE table is at **ne+0x40, base 1** (the word at ne+0x22 is the
+  non-resident-name LENGTH, misread as a row); entry 57 = cite 0x11c0
+  flags 0x0d61 = DGROUP (file 0x8c000, len 0x5196). All prior code
+  anchors still verified (the 4-row shift was masked). Corrected decoder
+  at `target/w34-tau/ne34.py` (NOT yet merged into tools/dis_ne.py —
+  needs a dedicated verification pass; use ne34.py for new MAIN16
+  decodes).
+- THE OP-0B CALLER LAW (Op0bCaller): job vtable @1178:09c2 {1050:2a14,
+  NULL, 1178:0308 dtor, 1178:0361 dispatch}, vptr proven by the
+  callback lcall @1058:1de9-1dec. Dispatch `cmp si,-1` @1178:0376:
+  phase −1 → **ARM_ZERO** (payload 0, api+0xfc(1,id) only); both program
+  setups (05bf/0624) call **ARM_TEN 080e** (payload 10 + walk-art
+  attach); the op-10 event carries callback 1058:1dab re-entering
+  dispatch(phase+1…−1). Pacing: the wait builder NEGATES
+  (`imul ax,ax,-1` @1020:1cde), every cel/pos record appends a trailing
+  wait(-1) (@1020:1b5c/1c1e/1cb4), and only negative waits scale by τ
+  (hh16_raw.c:7386-7391) → τ=10 paces 10 ticks/wait — reconciling the
+  v2 pacer's 30-45+ holds (k×10) but NOT the 2-tick translation steps
+  (reachable τ ∈ {0,6,10} ⇒ {1 total, 6/step, 10/step}; the 5× tension
+  has two candidate collapses + the exact re-measure named in
+  `target/w34-tau/NEXT-TICKET-FROM-CALLER.md`). VERDICT: the τ=2
+  measured stand-in STAYS; the v2-spec discriminator rewrites from "τ
+  value" to ARM CLASS (10=deferred/paced, 0=instant collapse, 6=unpaced
+  default).
+- THE 005 GEOMETRY LAWS (agent Walk005Geom, `target/w34-geom/`): (1)
+  START = cross-play slot bleed — walk.rs:452-459 keys entry anchors by
+  SLOT only (char 3 → 734 = another play's Tiffanie anchor); the engine
+  takes FROM = the thing's LIVE position (executor 10a8:0556
+  disassembled, visible-thing path @057f-058b) else the offstage
+  getter; 005's char 3 pins at (-72,69) per the script itself. (2)
+  DIRECTION = sign(x1−x0), no side-byte law (the side byte selects only
+  the recorder text, 11c0:1b48/1b63). (3) CLOCK = op-15/op-3 fire at
+  dispatch ungated + τ=0 pacing vs golden's measured 114-tick release
+  at half rate; 005's LUT covers only 5 segments (the +204 absolute
+  drift = unbound-heuristic timeline). Chaining is CORRECT (each op
+  arms from the thing's current position); char 1 = the frozen
+  charge-law collapse class (N≤45), DISTINCT from the deferred set.
+  FIX-SPEC.md filed (play-keyed entries + τ=2 profile + release data),
+  gated by walk-trace probes not MAE. Walk-ctor cite corrected in the
+  ledger (1178:025c, speed literal 20 byte-verified @1178:02e7).
+- THE CAST-LAW DECODE (agent CustomCast2, `target/w34-cast/`) —
+  SUPERSEDES the w33 "custom art" reading: v110 sprite family =
+  **ACTR[9+slot+1]** pure slot arithmetic (FUN_1170_2010 key
+  `*(cast+0x18)+slot+1` main16_raw.c:33278; family `*(ACTR_rec+8)*1000`
+  :33213); the NAME is never consulted; body_type is editor-picker
+  junk. 005 renamed four slots (slot 3 "Double O 5" = MATT family 13,
+  head lock zNCC 0.865/0.844, 20/20 prediction check; char 1 = Gus
+  family 11). The port's name-keyed cast_body() (player.rs:388) falls
+  back to body_type 19 (Baby) on renamed names — the entire wrong-art
+  defect. NO user-cast storage exists in the product (ISO 19 files; Mac
+  install 8 items; the corpus plays are Theatrix's own 1997/98
+  submission-archive downloads, CRC-verified). W35-CASTLAW = the
+  slot-law port + 005 re-diff. Honest residual: golden Matt/Gus BODIES
+  never byte-lock a Win cel (Mac body renders differ; heads lock) —
+  the CloudMounter Mac-session volume was offline; reconnect to finish.
+- THE JJFOOD RESIDUAL DECOMPOSITION (agent JjfoodResid,
+  `target/w34-resid/`; row MAEs replicate the frozen perframe at max
+  delta 0.0000 on 435/435): port region holds 7.92 of the 9.7092 mean
+  (82%); every row ≈ 1.40 chrome + 0.229·S + 0.197·D. TOP
+  CODE-ADDRESSABLE LEVER = the ACTN cel-CONTENT law (~150-160 rows,
+  35-37%, expected −0.5..−0.9: fire timing proven right, both engines
+  park static in DIFFERENT art — para-long cel mismatch, placement
+  exact); co-lever = the cast-law backbone (≈ −0.6..−1.0, routes to
+  W35-CASTLAW); band E = talk-state base-cel class (largest dynamic
+  elevation); WINDOWCLOCK's interior blanks validated 20/20 but carry
+  only ≈ −0.05; walk residuals ≈ −0.02; band I = capture alignment
+  (not addressable). Next-ticket leverage order: ACTN content >
+  CASTLAW > talk-state cel > speech-rate.
+- FLEET NOTE: 1 scout death (503 after 10 retries) — relaunched on the
+  task pool and delivered. Ledger recount: 71 rows, statuses {matched
+  21 · ported 47 · no-op 3} — unchanged.
