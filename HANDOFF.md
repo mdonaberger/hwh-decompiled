@@ -170,17 +170,14 @@ and collide across lanes — cite hashes, not wave numbers.
 ## Roadmap — everything still to do
 
 ### A. Immediate housekeeping (do first)
-1. Wave 14 is COMMITTED: `49496a2c` (2026-10-16 11:08, Mitch's sweep). The
-   suite (1688/0) and the play gate (18.24 @1689, delta 0.00) were verified
-   on exactly this tree before the commit. Nothing pending — first live
-   action is A.2/A.4 below.
-2. Refresh the offline dashboard: `cd recomp && ./update-progress-page.sh`.
-3. Header hygiene during the next recount: the verification-state sentence
-   still says "hwh-host lib 1,210/0 + 42 ignored at wave 34" — actual:
-   1,427/0 lib, 0 ignored (wave 35).
-4. Cert doc refresh (`recomp/docs/ticket-029-certification.md`): suite line
-   is 299/0 (2026-10-13) vs actual 1688/0; §6 corpus table stale
-   (philned 6.55 / jjfood 10.72 / 005 7.62 vs frozen 6.1700 / 10.1945 / 7.4849).
+1. ~~Wave 14 committed~~ DONE: `49496a2c` verified (suite 1688/0 + play
+   gate 18.24 delta 0.00) on that exact tree.
+2. ~~Refresh the offline dashboard~~ DONE 2026-10-16 (and rebuilt the
+   same day: the dashboard now embeds BOTH PROGRESS.md and this file,
+   parses the roadmap live as the frontier section).
+3. ~~Header hygiene~~ DONE: the verification-state sentence recount.
+4. ~~Cert doc refresh~~ DONE: the 2026-10-16 amendment (gate 1688→1695→
+   1710/0 + the §6 corpus refresh).
 
 ### B. Play-side video residual (the top metric lever)
 1. **philned Phil base-cel question: CLOSED 2026-10-16 (FLOOR)** — the
