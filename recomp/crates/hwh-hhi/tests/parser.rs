@@ -24,7 +24,7 @@ fn load(name: &str) -> Vec<u8> {
 fn count_commands(play: &hwh_hhi::Play) -> std::collections::HashMap<String, usize> {
     let mut counts = std::collections::HashMap::new();
     for chunk in &play.chunks {
-        for (cmd, _) in &chunk.commands {
+        for (cmd, ..) in &chunk.commands {
             let key = match cmd {
                 Command::Shot { .. } => "18",
                 Command::Title { .. } => "9",
@@ -133,7 +133,7 @@ fn demo_hhi_wordreplace_escaped_spaces() {
         .chunks
         .iter()
         .flat_map(|c| c.commands.iter())
-        .filter_map(|(cmd, _)| match cmd {
+        .filter_map(|(cmd, ..)| match cmd {
             Command::WordReplace { surface, replacement } => Some((surface.clone(), replacement.clone())),
             _ => None,
         })
@@ -259,7 +259,7 @@ fn example_hhi_v100_op_streams() {
             .chunks
             .iter()
             .flat_map(|c| c.commands.iter())
-            .filter_map(|(cmd, _)| match cmd {
+            .filter_map(|(cmd, ..)| match cmd {
                 Command::Opening { title, .. } => Some(title.as_str()),
                 _ => None,
             })

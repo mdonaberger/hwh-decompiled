@@ -198,7 +198,7 @@ impl EditorDoc {
                 chunks: self.doc.chunks.len(),
             });
         }
-        let cue: CuedCommand = (cmd, None);
+        let cue: CuedCommand = (cmd, None, 0);
         self.doc.chunks[chunk_ix].commands.push(cue);
         Ok(())
     }
@@ -728,12 +728,14 @@ mod tests {
         let reparsed = parse(written.as_bytes()).expect("mutated play re-parses");
         let commands = &reparsed.chunks[0].commands;
         assert_eq!(
-            commands[0],
+            (commands[0].0.clone(), commands[0].1.clone()),
             (Command::Sound { resource_id: 1538 }, Some("A quiet hum.".into())),
             "the pre-existing command and its cue are preserved as the prefix"
         );
-        assert_eq!(commands[1], (Command::Mood { char_id: 3, mood: 4 }, None));
-        assert_eq!(commands[2], (Command::Action { char_id: 3, count: 2 }, None));
+        assert_eq!(commands[1].0, Command::Mood { char_id: 3, mood: 4 });
+        assert_eq!(commands[1].1, None);
+        assert_eq!(commands[2].0, Command::Action { char_id: 3, count: 2 });
+        assert_eq!(commands[2].1, None);
         assert_eq!(commands.len(), 3);
     }
 

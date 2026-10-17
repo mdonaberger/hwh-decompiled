@@ -175,7 +175,7 @@ fn write_chunk_body(out: &mut Vec<u8>, chunk: &crate::model::Chunk) {
     if chunk.raw_prefixes.len() == chunk.commands.len()
         && chunk.raw_tails.len() == chunk.commands.len()
     {
-        for (i, (cmd, _)) in chunk.commands.iter().enumerate() {
+        for (i, (cmd, ..)) in chunk.commands.iter().enumerate() {
             out.extend_from_slice(&chunk.raw_prefixes[i]);
             write_command(out, cmd);
         }
@@ -185,7 +185,7 @@ fn write_chunk_body(out: &mut Vec<u8>, chunk: &crate::model::Chunk) {
         return;
     }
     let mut first = true;
-    for (cmd, text) in &chunk.commands {
+    for (cmd, text, _) in &chunk.commands {
         if !first {
             out.push(b'\r');
         }
@@ -453,10 +453,17 @@ mod tests {
         let first = parse(raw).expect("v100 snippet parses");
         let written = write_hhi(&first);
         let second = parse(&written).expect("rewritten snippet parses");
-        assert_eq!(
-            first.chunks[0].commands, second.chunks[0].commands,
-            "opening token"
-        );
+        // The arm-timing offsets (CuedCommand.2) ride the source byte
+        // positions — the rewritten snippet reflows the header, so the
+        // commands compare on (command, cue text) only.
+        let cmds = |p: &crate::model::Play| -> Vec<_> {
+            p.chunks[0]
+                .commands
+                .iter()
+                .map(|(c, t, _)| (c.clone(), t.clone()))
+                .collect()
+        };
+        assert_eq!(cmds(&first), cmds(&second), "opening token");
         assert_map_equal(&first.map, &second.map, "map slots");
     }
 }

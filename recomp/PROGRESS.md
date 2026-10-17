@@ -28,13 +28,16 @@
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
-> 1710/0 — hwh-host lib 1,470/0, 0 ignored since wave 35). Frozen
-> golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
-> 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 9.8677
-> @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
-> reverted — the index-0 translate is UNIFORM; demo's +33 arcade band
-> was that commit, bisected; the +0.05/+0.03 residuals vs the old
-> demo/005 pins = the wave-36/37 law-backed residue).
+> 1711/0 — hwh-host crate 1,470/0 = lib 1,449 + 21 integration; 0 ignored
+> since wave 35). Frozen
+> golden gates (mean MAE, all pairs < 20; demo carries 2 known capture
+> outliers @ticks 0/300, unchanged since its strike): bioclass 8.5207 @1689
+> · demo 4.6981 @181 · 005 7.4344 @281 · philned 6.0825 @506 ·
+> jjfood 9.8378 @435 (wave-32 re-strike: the ARM-TIMING LAW landed —
+> fire = window_start + round_half_up(window_len·record_offset/text_len);
+> ALL FIVE improve-or-hold, philned byte-frozen; bioclass's 3 laugh rows
+> each −0.66 = the retired measured_fire_page TODO; demo 28/28 moved rows
+> improved; prior wave-27 provenance below).
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
@@ -670,9 +673,12 @@ grew the suite to 1698/0 (lib 1,458/0).
 ## Session addendum 2026-10-16 (wave 31 final, CelCensus3) — THE TRIPLE IS DEAD AS A GENERAL LAW: the golden walks on standing art
 
 - THE DECISIVE NEGATIVE (celcensus3/REPORT.md, 252 sweeps/139
-  windows): ZERO +510/+526 locks anywhere; 104-only locks are
-  non-diagnostic (8104 = the stand head). Per-actor walk art = POSE/
-  STAND variants (Tiffanie 3500, Chuck 6304/6537, Lucille
+  windows): zero +510/+526 locks OUTSIDE JJ's 4590 deferral window —
+  inside it the 8510/8104/8526 cycle is REAL and window-exclusive
+  (census.json: jj-cycle-1/b8 carries 8526 top-4/5 in all 13 entries;
+  jj-post-disarm/b8 has 8510 top-1 in 7/8, mae 18.15 at tick 4596);
+  104-only locks are non-diagnostic (8104 = the stand head).
+  Per-actor walk art = POSE/STAND variants (Tiffanie 3500, Chuck 6304/6537, Lucille
   10130/10304) — never the pose-5 triple; the v1 regression explained
   at id level. Pacing SLOW (30-45+ tick holds; one-record-per-tick
   refuted). The walk-in-place class exists ONLY in JJ's 4590
@@ -683,3 +689,83 @@ grew the suite to 1698/0 (lib 1,458/0).
   never the synthesized triple; bioclass/demo untouched. The 1994
   reading: the actors walk on standing/pose art with a slow pose
   cycle — no dedicated walk bank exists.
+
+- CORRECTION (2026-10-17, wave-32, parent-verified): the wave-31
+  commit message + the addendum's original sentence ("ZERO +510/+526
+  locks anywhere") overshot the census's own data. Accurate doctrine:
+  the {+510,+104,+526} FORMULA is dead as a UNIVERSAL law; walk art
+  is per-actor walk-family banks — JJ {8510,8104,8526} true ONLY in
+  his 4590 deferral window (the v2 gate rule stands: per-actor
+  MEASURED tables, never the synthesized triple); elsewhere
+  Tiffanie 3500-bank, Chuck 6304/6537, Lucille 10130/10304;
+  104-only locks never gate; slot pacing stays slow.
+
+## Session addendum 2026-10-17 (wave 32) — THE ARM-TIMING LAW LANDED (all five improve-or-hold); C.4 closed CLEAN; τ defaults to 6; walk v2 spec filed
+
+- ARM-TIMING LANDED (agent ArmTiming; readout `target/w32-arm/READOUT.md`):
+  `fire = window_start + round_half_up(window_len·record_offset/
+  assembled_text_len)` — record_offset = byte distance from the para's
+  opening Speak record to the record's own `<<`, counting text AND
+  intervening record bytes (pure AST metadata `CuedCommand` 3-tuple;
+  both byte-exact save round-trips hold 6255/6255 + 3285/3285). State
+  ops (op-2/op-4) snap the law tick to the first compositor page
+  boundary strictly after it (chop splits excluded — Susan's "Index 3,
+  NOT 2" trap); op-1 acts fire at the raw law tick in the page walk;
+  `measured_fire_page` RETIRED. Test literals: S=3151 EXACT (jjfood sip
+  16/137), laugh 3495, all five 33e-RE boundaries 997/1061/1172/1372/
+  1515 + Stella 1671.
+- GATES (parent re-ran gate.sh + suite): **bioclass 8.5207 @1689** (the
+  3 laugh rows each −0.66) · **demo 4.6981 @181** (28/28 moved rows
+  improved, ticks 4230-4710) · **005 7.4344 @281** · **jjfood 9.8378
+  @435** · **philned 6.0825 byte-frozen (CMP_EXIT=0)**. Suite **1711/0**
+  (parent aggregate ×3; hwh-host crate 1,470/0 = lib 1,449 + 21
+  integration — the wave-31 "lib 1,470" was the crate total). Baselines
+  re-frozen per the re-freeze law (ALL plays improve-or-hold; demo keeps
+  its 2 known capture outliers @ticks 0/300, values unchanged); bioclass
+  post-freeze gate GATE-BYTE-IDENTICAL; jjfood w26 ref re-struck;
+  philned ref re-struck metric-identical (4 rows, ±0.9 = the wave-31
+  charge-law rewrite, script-scoped).
+- SCOPES (render-forced, each citing its regression): derived STATE-OP
+  arming = header version ≥ 110 (the click-anchored v100 corpus keeps
+  frozen per-class behavior — universal regressed jjfood 9.9817); the
+  op-1 ACT law = `ACT_LAW_PLAYS = {bioclass, jjfood}` (unscoped
+  regressed philned 7.2720, act cels smear under click pacing). op-19
+  re-timing deliberately NOT landed (frozen; next slice after an
+  act-window census). Un-scoping = a future v100 text-assembly decode.
+- C.4 CLOSED CLEAN (agent ChromeC4b, third attempt — two died on model
+  admission): `token_enter_exit_0f2b` instruction-level 1:1 vs raw asm
+  (21 relocs resolved; the 1188:0x1493 caller frame verified; all three
+  1018 relays byte-faithful; maint 14/14 + seg1018 31/31 green). Four
+  doc-cite nits fixed in-tree (stale 0x33e intermediate, dangling 0x0fad,
+  `push si` not `push es` @0x1508, fn_130d arg order). Art ids
+  0x386/0x387/0x3aa = Im08 902/903/938 confirmed arithmetic-identical.
+- τ LAW (agent TauWriter): thing timescale +0x36 is written ONLY in
+  HH16 — zero displacement-encoded stores in all 57 MAIN16 code
+  segments (byte scan + capstone agree; the two decomp +0x36 hits =
+  folded-base decoys). Writers: AnimateIdle op-0xb handler 1080:0ed5
+  (hh16_raw.c:7512, payload = the op record's word); thing ctor seeds
+  +0x36 from ds:[0x6348], which the engine sets to **6** at init
+  (hh16_raw.c:23316) and scene reset (:25015). **τ default = 6, not 0 —
+  τ=0 is opt-in via a script op-0b record** (wave-26's jjfood ACT τ=5
+  is exactly such a payload; the port's ThingVm op11 handler is the
+  same law). The walk-v2 discriminator (WALK_OPEN_36) therefore lives
+  in per-thing act-stream data, not alloc defaults. [INFERENCE flag:
+  the ctor store is FINDINGS-cited, not re-derived from ctor asm.]
+- TRACE-COLUMNS VERIFIED (agent TraceCols): `collapse 4590 8 8 27` =
+  tick/char/N=8/charge (emitter play_hhi.rs:1718-1722) — NOT
+  coordinates; JJ stood at (192,41), Δ=(70,−2), N=trunc(70.03/8)=8≤27;
+  speed 8 (DEFAULT_THING_SPEED; no ~1 fallback). The chargecensus
+  conclusions STAND (golden never collapses; JJ@4590 = deferred
+  spread); the advisory's FROM-coords reading refuted at the emitter.
+- WALK V2 SPEC FILED: `target/walkcel/v2-spec.md` (agent WalkV2Spec) —
+  per-actor measured banks (JJ 8519-zone+8104 window-exclusive;
+  Tiffanie 3500; Chuck 6537/6304; Lucille 10130/10304/10330), two-phase
+  scheduling (pacer at dispatch at the START rec + measured-release
+  translation), half-rate via τ=2 op-0b semantics, gates + v1-negative
+  probes, the 1994 pose-cycle reading, WALK_OPEN_36 named open.
+  Cross-note (parent, ACT dump): JJ's window ids overlap ACTN content
+  (ACTN 803 "act cool" opens 8519; 802 cycles the 8510-8517 zone) —
+  consistent with roster-art reuse; the census's no-single-ACTN-program
+  negative stands.
+- Ledger recount: 71 rows, statuses {matched 21 · ported 47 · no-op 3}
+  — unchanged (69-denominator {21,45,3} + the 2 wrapper rows).

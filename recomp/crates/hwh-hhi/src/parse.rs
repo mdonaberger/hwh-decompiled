@@ -486,7 +486,7 @@ fn parse_chunk_commands(
                 let cmd_end = cmd_start + end_rel + 2;
                 let inner = &chunk[cmd_start + 2..cmd_start + end_rel];
                 let cmd = parse_command(inner);
-                result.push((cmd, None));
+                result.push((cmd, None, (base + cmd_start) as u32));
                 raw_tails.push(Vec::new());
                 pos = cmd_end;
             } else {

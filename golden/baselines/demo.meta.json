@@ -1,0 +1,352 @@
+{
+  "play": "demo",
+  "date": "2026-10-13T19:20:00Z",
+  "commit": "1a8f19b5",
+  "render_flags": "play_hhi demo.hhi -> golden/macos9/sessions/recomp-demo-hhi-lut: fps 30, tick_rate 30, stage 640x455, bg Im08 600 override (pin; the op-18 36 cut re-sets 600 in bioclass), font original-bioclass/font/font.bin, --lut demo-original/durations.json (19 segments, 19/19 speak ops bound, 0 unbound), --capture-start-frame 0 (demo LUT is click-anchored), --render-clamp-tick 8490; coverage ticks 0..4829 (4830 frames; last caption ends 161.0 s, manifest tail 4830..8490 has no play content)",
+  "diff_start": 0,
+  "resampler": "sips bmp crop 316,84,957,539 -> --resampleHeightWidth 455 640 -> sips --resampleHeightWidth 125 250 (frozen; u8 luma cache)",
+  "pairs": 181,
+  "mean_mae": 4.7891,
+  "notes": [
+    "WAVE-20 RE-FREEZE (2026-10-13, JCFire lane): baseline re-stamped on the current tree via the canonical baseline procedure (manual replication of tools/goldendiff/baseline.sh steps 1-3 \u2014 the script's case block only pins bioclass): play_hhi ../demo.hhi --fps 30 --bg 600 --font ../golden/macos9/sessions/original-bioclass/font/font.bin --lut ../golden/macos9/sessions/demo-original/durations.json --capture-start-frame 0 --render-clamp-tick 8490 (4830 frames/141 events/19-19 bound, identical to the frozen receipt), goldendiff --vm-manifest ../golden/macos9/sessions/demo-vm-capture/vm_manifest.tsv --crop-golden 316,84,957,539. Old frozen (wave-17, f4837a41) mean 4.8894 -> new 4.7891 @181 skipped 6, <20: 179/181. Drift = accepted post-freeze lanes (waves 18-20: x1law/cast/tone/state-op law; demo contains no op-2/op-4 state ops, so the wave-20 fire table is unreachable here \u2014 verified by key audit); perframe superseded sha256 d3c111482ffe16d99a10ebddc608e393e441f78f1b85a958f880b23fa832da85.",
+    "WAVE-7 (2026-10-12, LUT re-bind to VM frame evidence): durations.json re-windowed from the capture frames under the kept-frame dedup law (a manifest frame is kept only when it differs from the previous kept frame, so every cited tick is the FIRST frame showing that content; onset = first caption frame, end = first clear/flip frame). All 19 segments re-windowed, fabricated 'The Next Day At School...' caption segment deleted (the title is a stage op), trailing empty-text segment replaced by its real text (Let's see how much he likes peanut butter...). Every old->new window with frame cites is documented in the LUT notes[] array.",
+    "WAVE-7 ORDER LAW: play_hhi paginate_segment extends a segment's window to its array-successor's onset whenever that onset > end_tick (direct-flip convention). Segments are now sorted by DESCENDING start, so every successor onset <= end_tick: windows end exactly at end_tick and the VM's true blank spans (0-10.5, 29.5-31, 34.5-36.5, 95.5-96, 104.5-122.5, 153.5-157, 161+) render blank. This also fixed the two pre-existing extension leaks (monologue held to 930 and Hello held to 1095 where the VM clears at 885/1035).",
+    "WAVE-7 TRIO EXACT: line 11 speech_stop + stage clear tick 3135, title2 'The Next Day At School...' tick 3180, school shot feature 20 tick 3240 - vs VM 3135/3180/3242 (<= 2 ticks, was 2913/2958/3018). The wave-6 'clear/black window 45.69 (n=2)' residual is gone: clear/title pairs now 15.89/18.35 (black-on-black).",
+    "WAVE-7 UNBIND REVERSED BY EVIDENCE: the handoff plan to leave 'Hey man, what's going on?' and 'You should know!...' unbound was wrong - the frames show both captions display in the school scene at ticks 3675..3765 and 3765..3945 (f00119/f00124/f00133), AFTER the school cut, not before it. All 19 speak lines bind, 0 unbound, no heuristic captions. School captions re-windowed: Hey man what's going on 3675-3765, You should know 3765-3945, Hey man I'm sorry 3945-4095, Okay we're cool 4095-4230, Me too! 4230-4260, Oh by the way 4260-4605, Let's see 4710-4830 (the old LUT had the school block shifted one caption slot early).",
+    "WAVE-7 RESULT: pairs 181 (render now covers 4830), mean 31.5918, median 33.15, <20: 2/181 (tick 3135 = 15.89, 3180 = 18.35). Progression: 112.05 -> 73.41 -> 48.58 -> 39.90 -> 37.56 -> 34.99 -> 31.59. Per-window means: living 36.5, phone-call captions 33-36 (standing Im08-vs-movie art residual, unchanged class), clear/title 17.1, school 27.16 (n=68). Remaining known deltas: sub-page marquee blanks (VM blanks the band 45-47 ticks between pages of Bye! Gary / Oh. Well / Bye. Who does; LUT pages tile proportionally) and stage-art residual.",
+    "supersedes the RED baseline: heuristic render recomp-demo-hhi, pairs 6, mean 112.0517, 640x320 pre-canvas-fix",
+    "supersedes the same render under the stage-interior crop 386,106,886,355: pairs 180, mean 73.4078 / median 76.54. The golden chain now crops the WHOLE game window 310,60,962,548 (652x488; demo-vm-capture/meta.txt GEOMETRY-V2) with bioclass-v2 chain semantics (crop -> sips 455x640 -> 250x125), so the caption band is inside both sides; recomp side unchanged",
+    "SHOT LAW (FINAL, VM-proven with NCC >= 0.44 over realized-palette Im08 luma): op-18 field0 is the shot's SCENE KEY, scene = field0 + 24, backdrop = Im08 family scene*10 \u2014 demo confirmations 11->35 bathroom 350, 12->36 arcade 360, 14->38 living room 380, 20->44 school locker 440, 36->60 classroom 600; 68 -> SCNE 92 = nonexistent -> STAGE CLEAR (VM black 3135..3227). The direct mapping (field0 as raw SCNE id) is refuted by SCNE 14 = \"mad scientist's lab\" (VM shows living room) and by bioclass: 36 -> SCNE 36 = arcade would break the byte-identical classroom render. The earlier op-5 SCENE-SOUND law (sound id >= 1500 -> scene) is REFUTED as the cut driver: its two demo cues (1538, 1544) co-fire with shot ops mapping to the same scenes, so it looked co\u2026",
+    "player.shot() now cuts on the SCNE table (the scene inventory; all 51 SCNE records carry their Im08 family): SCNE present -> set_bg_id(scene*10), absent -> stage cleared (bg/spots/fg cleared). MAIN.RF's Im08 9xx band is unrelated prop sprites (Im08 920 is a 25x35 prop) \u2014 never test scene existence against the backdrop family",
+    "bioclass byte-identity re-verified AFTER the shot-law change (two gate runs, diff exit 0 vs golden/baselines/bioclass.perframe.txt, 1689 pairs mean 7.94): the op-18 36 cut re-sets the pinned 600 via 60 -> 600, so --bg 600 renders are unaffected. cargo test --workspace 0 failed",
+    "the earlier caption-channel finding is REFUTED as a comparison-crop artifact: the stage-interior crop mapped stage 386,106,886,355 onto the whole 640x455 canvas, so golden captions (desktop rows 397..409) fell OUTSIDE the crop while recomp captions (canvas rows 278..331) fell INSIDE, faking a DEMO-below-stage vs BIOCLASS-on-stage divergence. Engine law: NO per-play caption channel exists - BOTH plays draw captions in the SAME fixed band below the port (demo stage-relative 291..303; bioclass port-relative 293..305); the bioclass whole-window crop keeps them inside on both sides (canvas y0=311 match). Renderer deliberately unchanged",
+    "WAVE-5 SCNE close-up discrimination (2026-10-12): the phone/arcade/bath close-up windows are NOT alternate art. Multi-scale luma-NCC of VM stage crops vs realized-palette Im08 backdrops: arcade@1560 vs 360 = 0.8161, bath@1200 vs 350 = 0.6442, living@315 vs 380 = 0.8654 \u2014 ALL at scale 1.0 offset (0,0). School@3242 = 440 + the FULL-FRAME 441 overlay (500x250@(11,7)); the 440-alone 1.8x-scale NCC bump was an occlusion artifact (montage-verified). The 'close-up/zoom framing channel' in the residual note above is REFUTED as a separate art/zoom channel: the engine blit is pure translation (FUN_10f0_3e52, no StretchBlt in the decomp); close-up windows draw the same +0 backdrop 1:1 and the residual there is actors + overlay detail",
+    "WAVE-5 Im08 variant roles (byte-proven, all 51 SCENES families, `scne_decode.py --dump`): +0 = 500x250@(11,7) backdrop (family 24: 500x247), +1 = bottom-anchored fg overlay (351 counter 421x232@(90,25), 361 arcade 500x246@(11,11), 381 phone table 439x85@(11,173), 441 full-frame, 601 desk 500x92@(11,165)), +2/+3 = 92x46@(0,0) scene-picker thumbnails; families 63..66 have no +1. Only +0/+1 are used in playback",
+    "WAVE-6 (2026-10-12): TWO LAWS LANDED. (1) RESTAGE: an op-18 shot's placement list IS the complete onstage cast \u2014 every unlisted actor goes offstage; [68,0] rests everyone (engine validation strings in FUN_1158_24f1; VM census: every demo window shows exactly the staged character; bioclass 3-kid staging). Fixed the bath-window occlusion (stale Gary from the living shot painted over Lilly \u2014 the wave-5 'MATT vs LILLY' note was that occlusion misread; roster law slot+10 was always correct). (2) TRAILING-DRAIN: after speech completion, deferred stage events pace in stream order \u2014 first Op at speech_end, each sound after the first Op charges its PCM drain (len/2/SAMPLES_PER_TICK), each Title pushes style\u00d730 hold. Demo trio 2913/2958/3018 vs VM 3135/3180/3242 was relative-EXACT, absolute gap = LUT read-time; closed by WAVE-7.",
+    "WAVE-8 FLOOR DECOMPOSITION (2026-10-12, tools/demo_floor_analysis.py): the demo chain floor is ~1 MAE unit (~3-4% of school-window 27.16), NOT the residual. Byte-exact chain replication (rows 300/4605/4830 delta 0.0000); identical-truth deep-hold pairs are exactly 0.0000 MAE (f00186/f00188 at 111 s, f00187/f00188 at 59.5 s) so QEMU HMP screendump + JPG q85 noise is chain-invisible (fresh q85 generation shifts the chain only 0.152); chain two-path resample 0.386. The fully-static blank span rows 4605-4665 sit at observed 26.39 = systematic MAE(R, mu_hold) 26.15 + capture 0.69. Region split of the systematic term (640x455 display space): window chrome 14.5 (~54%: top title-bar strip 10.87 with G-R offset -56, side 2.05, bottom 1.62 with offset -144), stage art/actor structure 11.39 (~43%, tone offset only +1.6), caption band blank 0.77. Per-pair spread TIGHT: school window std 0.394, 68/68 rows within +/-2. VM caption ink timeline ON 3675-4590 / OFF 4605-4665 / ON 4710-4800 / OFF 4830+ matches the LUT windows exactly and REFUTES meta.txt 'f0163 last caption cleared' (f00163 = tick 4440 still shows 879 ink px); the single +0.44 row 4605 is the end_tick-inclusive caption boundary (recomp ink 516 px at 004605, 25 px at 004608), not floor. Verdict: 31.59 is ~96% realization difference (chrome rendering + stage art) - named and code/art-addressable, unlike a capture floor; compare bioclass certified floor 7.94 = 46.8% recorder tone + 13.7% capture loss + ~39% era-encoder. See recomp/docs/golden-capture.md section 8.",
+    "WAVE-9 STAGE-TERM DECOMPOSITION (2026-10-12, tools/demo_stage_term.py): the wave-8 stage term (port share 11.4-11.6) decomposes into named levers. Chain gate exact (3242/3990/4590/4620 delta 0.0000). DOMINANT: stage-port display mapping - render content rect (69,22)+500x249 vs VM-metric interior (74.6,42.9)+490x232 (content 2.0% too wide, 7.3% too tall, 5.6 px left, 20.9 px up); resampling R onto the VM rect collapses port mean|d| 29.2-29.7 -> 9.38 (fit NCC 0.879/0.917 vs identity control 0.636), recovering 7.72-7.93 MAE; the wave-5 441@(11,7) hot top sliver (+47.8) was this y-offset, not overlay wiring (sliver -> 6.55 post-alignment, left 21.9 -> 9.85). Actor vertical placement follows the same global mapping (center dy -11.5/-12.0); actor HORIZONTAL carries per-sprite deltas (Gary +16.6, Matt -25.5 mid px) = anchor_x lever (VM effective 2*ax: Gary ~2.8 vs render 18; Matt ~84.4 vs 51). Mirror 0563 REFUTED (mirrored sweep loses for both actors: 39.4 vs 29.9, 52.8 vs 38.3). Caption increment 0.71 with R ink +17% and bbox 2-3 px up-left (font metrics). Post-L1 residual 3.66 = actor boxes ~1.6 (incl. L2 error) + bare realization ~2.0-2.4",
+    "WAVE-10 STAGE-TERM RE-MEASURE UNDER THE LIVE CROP (2026-10-12, tools/demo_stage_term.py -> stage_term_wave10 key): every wave-9 lever re-measured in the live baseline metric (crop 316,84,957,539; chain gate delta 0.0000 on 3242/3990/4590/4620 vs the pinned live rows). L1 ABSORBED: with 1:1 canvas registration the VM port interior is (70,22)+500x249 vs render code rect (69,21)+502x252; port share collapses 11.59 -> 5.27 (4620) and top chrome 10.87 -> 0.37. The free fit (69,22)+501x249, NCC 0.880/0.919, recovers only 1.40/1.51 share, and the decomposition probe shows the gain is RESAMPLING, not geometry: +/-1 px translations are flat (11.98-12.28), 501w->500 bilinear is the whole gain (12.05 -> 8.77), 502w->500 = 10.73. Residual law named, NOT landed: render port content spans 501-502 canvas cols vs golden 500 content cols (~0.4% scale excess; renderer face = SCENE_CLIP 69..571 vs golden content 69..569, bioclass-verified, untouched); only a two-sided port-interior refinement (golden 386,106,886,355 <-> recomp 69,21,571,273, both -> 500x249) could absorb ~1.3-1.4 share. L2 REAL and state-level: actor center deltas survive at 1:1 registration (Gary +16.0, Matt -26.0 mid px horizontal, dy 0/0; wave-9 old-metric: +16.6/-25.5) - world-x placement, not display mapping; HWH_DEBUG_ACTORS=1 dump recorded in golden-capture.md wave-10. L4: caption ink bboxes now within 1 px (G (166,313,470,325) 625 px vs R (166,312,470,324) 751 px, +20.2% ink at the same extents) => glyph realization (stroke/advance in text.rs), not placement; no data fix (font.bin is original). L5/L6 stay refuted. NO goldendiff change; baseline UNCHANGED (mean 5.4161, 181 pairs, skipped 6).",
+    "WAVE-9 CHROME DISCRIMINATION + CROP FIX (2026-10-12): baseline crop moves 310,60,962,548 -> 316,84,957,539 (canvas-registered window-content rect; title bar, etched side stripes, bottom bevel/border excluded) - the bioclass-v2 AMENDMENT-2 law ('removes the OS-chrome penalty') applied to demo. VERDICT: the wave-8 top-chrome term (10.87) is OS CHROME, not game art. VM title bar rows 60-80 are a Mac OS 9 Platinum bar: y60 black 1.6, y61 white 254, y62-64 flat 204, y65-75 pinstripes alternating 238/119, y76-79 204, y80 shadow 153, G-R~0 throughout; BOTH captures title their windows with the OPENED FILE NAME (demo 'DEMO.HHI'; bioclass 2x 'BioClass.h...' = BIOCLASS.HHI truncated) so the bar is OS SetWTitle furniture, impossible for fixed art; no MAIN.RF Im08 candidate matches a 650x20 gray pinstripe bar (Theatre top_958 640x23 dark valance mean RGB 12.5/4.9/4.6, 959/960 70x250, 961/962 subtitle/bottom, 902/903/938 enter/exit swaps 628x48). Wave-8's '-56 G-R tone offset' refuted: it was the mean luma delta of bright-bar vs black canvas, not a palette offset; GEOMETRY-V2's '[254,204,204,153] bevel color' was a misread 4-px luma PROFILE (white/gray/gray/shadow etched line, horizontal rows 61-80 AND vertical cols 311-314/957-960). Crop derivation: VM landmarks registered to canvas (scene top border row 105 -> 21, well top 356 -> 272/273); y-extent exactly 455 = canvas height (no rescale); 108-rect x 6-tick sweep through the exact frozen chain picked (316,84,957,539) 4.8802 (surface flat, +/-1 px ~ +/-0.3 MAE). RESULT (same 181 pairs, skipped 6): mean 31.5918 -> 5.4161 (-82.9%), median 5.17, <20: 179/181; per-phase (LUT windows): living intro 0..315 47.74 -> 30.98 (true art/actor residual, unchanged class), every other window 32-36.5 -> 4.5-5.9, school (3242..4890, n=69) 27.1562 -> 5.2990; the chrome terms (top 10.87 / side 2.05 / bottom 1.62) leave the metric entirely and most of wave-8 'stage art structure 11.39' is revealed as golden-side 488->455 squeeze misregistration. Remaining structured residual (renderer-side, stage lane, NOT this crop law): both VM captures draw a 1-px port frame luma ~134 RGB~(135,136,105) at rows 104/355 x cols ~390..880 plus verticals cols 385/886 rows 105..354; the recomp canvas has no frame rows and is asymmetric (col 569/570 bright ~108, col 69 dark 8-19). GATES: scratch re-render with rebuilt play_hhi (frozen flags) byte-identical to recomp-demo-hhi-lut/frames (4830 md5s equal); bioclass dry run cmp-identical vs golden/baselines/bioclass.perframe.txt (7.94, 1689 pairs); cargo test --workspace 0 failed (179 passed). tools/demo_floor_analysis.py stays pinned to wave-8 CROP (310,60,962,548) - a historical wave-8 record, expected to abort against this baseline.",
+    "WAVE-13 (2026-10-13): op-12 visual swap (slot_talk talk/idle art swap per the 0698/0758 law, VM-measured in philned), per-instance facing (mirror_init per the 1c97 membership law; Gary 16102), pose_list (13,1)\u21922 \u2014 demo 5.2629\u21925.1766 (delta = Op12Facing alone; WalkStepper frame-neutral in demo: its 2 walk rows collapse under charge 90 = byte-same legacy apply). Walk-stepper PORTED (rows 52/64 deferred\u2192ported): walk.rs 0624 interpolator + 03c8 runner; THE CHARGE LAW: a walk collapses to instant iff N\u2264speech charge (predicts the golden census: bioclass N=11/demo N=30,35 collapse; jjfood spreads); jjfood oracle reproduced in-render (zero snaps). Suite 292/0.",
+    "WAVE-17 BG X-FILL LAW (2026-10-13, corpus-resid3): the scene bg is drawn 1:1 (500 cols) at canvas x=70 \u2014 port interior [70..570), frame cols 69/570 stay chrome. The prior 500->502 fill at x=69 lagged 1 source col from canvas col 321 rightward (floor((c-69)*500/502)==c-70 only while the lag < 1 col), so every bg feature right of col ~321 sat +1px right of the VM. Evidence: subpixel column registration (philned t2510 + 11 statics, jjfood 4 statics) - delta-0 left half, +1.00 right half, boundary col 321 exact; port-frame landmarks 385/886 -> canvas 69/570 identity; supersedes the wave-10 L1 '0.4% scale excess' naming (that residual WAS this law). Five-play matrix (frozen flags/LUTs): bioclass 7.9396->7.741 @1689, demo 5.1766->4.8894 @181 skipped 6, 005 7.6929->7.4864 @281 (6.69 @353 full coverage), philned 7.2104->6.59 @506, jjfood 11.0182->10.72 @435. All five improved; all baselines re-frozen on the law-backed improvement (CEO ruling 2026-10-13). demo.perframe.txt re-frozen."
+  ],
+  "floor_decomposition": {
+    "date": "2026-10-12",
+    "tool": "tools/demo_floor_analysis.py",
+    "chain_replication": "rows 300/4605/4830 delta 0.0000 vs frozen perframe",
+    "chain_floor_terms": {
+      "capture_self_noise_conservative": 0.69,
+      "capture_self_noise_deep_hold": 0.45,
+      "capture_self_noise_idealized_long_pairs": 0.0,
+      "two_path_resample": 0.386,
+      "fresh_jpg_q85_generation": 0.152,
+      "total_floor_estimate_mae": "0.9-1.2 (~3-4% of school-window 27.16)"
+    },
+    "systematic_static_span": {
+      "observed_fully_static_rows_4605_4665": 26.39,
+      "systematic_mae_R_vs_mu_hold": 26.15,
+      "stage_art_structure": 11.39,
+      "window_chrome_total": 14.54,
+      "window_chrome_top": 10.87,
+      "window_chrome_side": 2.05,
+      "window_chrome_bottom": 1.62,
+      "caption_band_blank": 0.77
+    },
+    "school_window_spread": {
+      "n": 68,
+      "mean": 27.1562,
+      "std": 0.394,
+      "min": 26.2383,
+      "max": 27.5143,
+      "rows_within_2_of_mean": "68/68",
+      "caption_on_rows_mean": 27.33,
+      "no_caption_rows_mean": 26.55
+    },
+    "vm_caption_ink_timeline": "OFF 3242-3660, ON 3675-4590, OFF 4605-4665, ON 4710-4800, OFF 4830+",
+    "caption_boundary_finding": "LUT end_tick-inclusive windows match the VM ink timeline; meta.txt 'f0163 last caption cleared' refuted (f00163 = tick 4440, 879 ink px); row 4605 +0.44 = boundary convention (recomp 004605 ink 516 px vs VM blank), one row of 181",
+    "verdict": "NOT floor-dominated: floor ~1 MAE, ~96% of the static-span 26.39 is systematic realization difference (window chrome ~54% + stage art structure ~43%), tight per-pair spread (std 0.394). Code/art-addressable components named: window-chrome rendering, stage art/actor placement, caption boundary convention. Compare bioclass certified floor 7.9396 (46.8% recorder tone + 13.7% capture loss + ~39% era-encoder)."
+  },
+  "stage_term": {
+    "date": "2026-10-12",
+    "tool": "tools/demo_stage_term.py",
+    "metric_space": "WAVE-8 frozen crop (310,60,962,548) 640x455 mid display; recorded before the WAVE-9 crop law (316,84,957,539) landed - raw MAE values below are old-metric records, rect constants and deltas transfer",
+    "chain_replication": "rows 3242/3990/4590/4620 delta 0.0000 vs wave-8 perframe rows",
+    "analysis_ticks": {
+      "3400": "f00114 (dedup-held 3242..3614) vs 003397.png, Gary alone, caption OFF",
+      "3990": "f00136 vs 003987.png, Gary+Matt, caption ON",
+      "4620": "f00174 vs 004617.png, Matt alone, caption OFF (fully-static span)"
+    },
+    "region_split_mae_share_tick4620": {
+      "stage_port": 11.59,
+      "top_chrome": 10.87,
+      "side_chrome": 2.05,
+      "bottom_chrome": 1.62,
+      "caption_band": 0.79,
+      "reproduces_wave8": true
+    },
+    "actor_boxes_mid_px": {
+      "vm_gary": [
+        249,
+        97,
+        303,
+        237
+      ],
+      "vm_matt": [
+        328,
+        100,
+        397,
+        237
+      ],
+      "r_gary": [
+        262,
+        82,
+        320,
+        229
+      ],
+      "r_matt": [
+        294,
+        84,
+        380,
+        229
+      ],
+      "method": "signed A/B self-diffs (f00114 vs f00174 differ only by staged cast)"
+    },
+    "port_geometry_fit": {
+      "vm_metric_interior": "(74.6,42.9)+490x232",
+      "render_content_rect": "(69,22)+500x249 (code port rect (69,21)+502x252)",
+      "fit_ncc": [
+        0.879,
+        0.917
+      ],
+      "identity_control_ncc": 0.636,
+      "port_mean_absdiff_pre_post": [
+        29.17,
+        9.38
+      ],
+      "recovered_share_3400_4620": [
+        7.72,
+        7.93
+      ]
+    },
+    "actor_x_deltas_after_mapping_mid_px": {
+      "gary": 16.6,
+      "matt": -25.5,
+      "vertical_follows_global_mapping": true
+    },
+    "sub_levers": [
+      {
+        "lever": "L1 stage-port display mapping",
+        "share": 7.8,
+        "pointer": "player.rs SCENE_AT (69,21) / port blit 502x250 / SCENE_CLIP (69,21,571,273) vs VM-metric (74.6,42.9)+490x232",
+        "experiment": "draw port at (75,43) 490x232, re-render school window, expect port share 11.59 -> ~3.7"
+      },
+      {
+        "lever": "L2 per-sprite anchor_x placement",
+        "share": "<=1.6",
+        "pointer": "placement FUN_10f0_3e52 + ACTOR_K(59,14) + 2*anchor (player.rs:818); VM effective 2*ax Gary ~2.8 / Matt ~84.4 vs render 18/51",
+        "experiment": "HWH_DEBUG_ACTORS=1 dump active cel ids+anchors vs VM boxes"
+      },
+      {
+        "lever": "L3 actor art realization (cel/palette/resample)",
+        "share": "entangled in L2 residual",
+        "evidence": "post-alignment masked MAE 23.9/31.5, NCC ~0.5"
+      },
+      {
+        "lever": "L4 caption text metrics",
+        "share": 0.71,
+        "pointer": "R ink bbox (166,312)-(470,324) vs G (169,314)-(465,325), +17% ink px, 2-3 px up-left",
+        "experiment": "font metric/spacing compare at 3990"
+      },
+      {
+        "lever": "L5 mirror FUN_1060_0563",
+        "share": 0.0,
+        "verdict": "RULED OUT (mirrored sweep loses both: 39.4 vs 29.9, 52.8 vs 38.3)"
+      },
+      {
+        "lever": "L6 441 overlay position",
+        "share": 0.0,
+        "verdict": "RULED OUT as independent lever (top sliver 53.0 -> 6.55 after L1)"
+      }
+    ],
+    "residual_after_L1": {
+      "port_share": 3.66,
+      "split": "actor boxes ~1.6 (incl. L2 error) + bare realization ~2.0-2.4"
+    },
+    "interplay_with_wave9_crop_law": "ChromeLaw's crop fix removes the golden-side 488->455 squeeze; L1 names the renderer-side face of the same geometry error (port drawn at (69,21)+502x252 instead of the VM-metric port rect) plus per-sprite anchor_x, so both laws point at wave-10 landing L1/L2 on the renderer",
+    "verdict": "Stage term 11.4-11.6 (old metric) decomposed: port display-geometry mapping dominant (~7.8, one-rect change), then per-sprite anchor_x (<=1.6) and caption metrics (0.71); mirror and 441-overlay levers refuted. Wave-10 order: L1, L2, L4, re-measure L3."
+  },
+  "stage_term_wave10": {
+    "date": "2026-10-12",
+    "tool": "tools/demo_stage_term.py",
+    "metric_space": "live baseline metric (crop 316,84,957,539) 640x455 mid display; supersedes the raw MAE values in the stage_term key (kept as the wave-9 old-metric record)",
+    "chain_replication": "rows 3242/3990/4590/4620 delta 0.0000 vs live perframe rows (WAVE10_PINNED in-script)",
+    "analysis_ticks": {
+      "3400": "f00114 vs 003397.png, gary-alone-static",
+      "3990": "f00136 vs 003987.png, both-actors-caption",
+      "4620": "f00174 vs 004617.png, matt-alone-static (fully-static span)",
+      "3242": "f00114 vs 003241.png, school-cut-onset dynamic (chain row 4.4641)",
+      "4605": "f00173 vs 004606.png, caption-clear boundary dynamic (chain row 5.1636)"
+    },
+    "region_split_mae_share": {
+      "tick4620": {
+        "stage_port": 5.267,
+        "top_chrome": 0.368,
+        "side_chrome": 0.526,
+        "bottom_chrome": 0.046,
+        "caption_band_blank": 0.813
+      },
+      "tick3990": {
+        "stage_port": 6.148,
+        "caption_band_on": 1.465
+      },
+      "chrome_dressing_total": "0.94 vs 14.5 under the wave-8 metric (-93.5%)"
+    },
+    "port_geometry_fit": {
+      "vm_port_interior": "(70,22)+500x249",
+      "render_content_rect": "(69,22)+501x249 (code rect (69,21)+502x252)",
+      "fit_ncc": [
+        0.88,
+        0.919
+      ],
+      "identity_ncc": [
+        0.867,
+        0.896
+      ],
+      "port_mean_absdiff_pre_post": [
+        12.05,
+        8.77
+      ],
+      "recovered_share_3400_4620": [
+        1.399,
+        1.513
+      ],
+      "l1_decomposition": "translations +/-1 px flat (11.98-12.28); 501w->500 bilinear = whole gain (8.77); 502w->500 = 10.73 => residual is a ~0.4% render-side scale excess, NOT a rect/mapping law"
+    },
+    "actor_boxes_mid_px": {
+      "vm_gary": [
+        250,
+        82,
+        300,
+        177
+      ],
+      "vm_gary_note": "cluster split under the no-squeeze chain; head/torso cluster only",
+      "vm_matt": [
+        328,
+        84,
+        398,
+        229
+      ],
+      "r_gary": [
+        262,
+        82,
+        320,
+        229
+      ],
+      "r_matt": [
+        294,
+        84,
+        380,
+        229
+      ],
+      "center_delta_mid_px": {
+        "gary_x": 16.0,
+        "matt_x": -26.0,
+        "dy": [
+          0,
+          0
+        ]
+      },
+      "masked_sweep": {
+        "gary": "best (0,0) MAE 18.97 NCC 0.609",
+        "matt": "best (+1,0) MAE 31.63 NCC 0.494",
+        "mirror_control": "loses both"
+      }
+    },
+    "caption_ink_tick3990": {
+      "g_bbox": [
+        166,
+        313,
+        470,
+        325
+      ],
+      "g_px": 625,
+      "r_bbox": [
+        166,
+        312,
+        470,
+        324
+      ],
+      "r_px": 751,
+      "ink_ratio": 1.202,
+      "verdict": "bboxes within 1 px; +20% ink at same extents = glyph realization (text.rs), not placement"
+    },
+    "sub_levers_wave10": [
+      {
+        "lever": "L1 stage-port display mapping",
+        "share": "1.4-1.5 (was 7.8 old-metric)",
+        "verdict": "ABSORBED by the wave-9 crop fix; residual = ~0.4% render-side scale excess, named (SCENE_CLIP 69..571 vs golden content 69..569), bioclass-verified so untouched"
+      },
+      {
+        "lever": "L2 per-sprite anchor_x placement",
+        "share": "<=1.6",
+        "verdict": "CONFIRMED real at 1:1 registration, state-level (world x), dy 0; dump named for next wave"
+      },
+      {
+        "lever": "L3 actor art realization",
+        "share": "entangled in L2 residual",
+        "evidence": "post-fit masked MAE 19.4/30.8, NCC 0.613/0.519"
+      },
+      {
+        "lever": "L4 caption text metrics",
+        "share": "1.465 on / 0.813 blank band",
+        "verdict": "CONFIRMED as glyph realization (+20% ink, bbox within 1 px); named for text lane, no data fix"
+      },
+      {
+        "lever": "L5 mirror",
+        "verdict": "stays REFUTED (mirror control loses both)"
+      },
+      {
+        "lever": "L6 441 overlay position",
+        "verdict": "stays REFUTED (post-fit slivers: left 8.35, top 6.56 - flat, no @(11,7) signature)"
+      }
+    ],
+    "verdict": "Port term 11.59 -> 5.27 with the crop fix; L1 mapping law ABSORBED (residual = realization + named 0.4% scale excess); L2/L4 named precisely for their lanes; NO goldendiff or renderer change; baseline unchanged (mean 5.4161)"
+  },
+  "registration_law": {
+    "date": "2026-10-12",
+    "tool": "tools/demo_registration_law.py",
+    "metric_space": "R->VM raw 1280x768 under the 1:1 content-rect law raw=(316+x,84+y); 40x40 luma patches, SAD search +/-14 px, quality gates sad<20 / margin>1.5, actors/masks excluded; 3 frames / 2 scenes / 156 accepted patches",
+    "law": {
+      "port_band": "canvas y <~271: raw=(317+x,84+y) school-shot (+1,0); the living window reads (-1..0,0) - the +/-1 x term is PER-SHOT (wave-10 L2 family); dy = 0",
+      "well_band": "canvas y >~272: raw=(316+x,82+y) global (0,-2), sub-pixel -1.96..-2.03, all scenes, both demo captures",
+      "verdict": "piecewise-constant; NO y-dependent warp; the pooled fitted slope -0.0044/px is entirely the well-band step; per-patch residual <=1 px under the two-level model",
+      "histograms": {
+        "f00174_004617_tick4620": "n=60 {('port',1,0):49, ('port',-1,0):3, ('port',0,0):1, ('well',0,-2):7}",
+        "f00114_003241_tick3242": "n=63 {('port',1,0):52, ('port',-1,0):3, ('port',0,0):1, ('well',0,-2):7}",
+        "f00004_000316_tick315": "n=33 {('port',0,0):9, ('port',-1,0):14, ('well',-5,1):3, ('well',0,-2):7}"
+      }
+    },
+    "anchorlaw_refutation": "AnchorLaw's +16.8@head/+2.0@desk lie exactly on dy_ww(y) = 24 - (33/455)*y (+16.80 at y=99.3, +2.00 at y=303.4) - the displacement of the SUPERSEDED whole-window placement (652x488 GEOMETRY-V2 window rect; 488/455 = 1.0725) against the true 455-row content rect; an analysis-placement artifact, not a chain or renderer property. +16.8 exists nowhere in the measured law",
+    "provenance_1_0725": "wave-8 demo chain --crop-golden 310,60,962,548 -> sips --resampleHeightWidth 455 640 = 488 raw rows per 455 canvas rows; removed by the wave-9 crop law (316,84,957,539); survives only in stale records: demo-vm-capture/meta.txt GEOMETRY-V2 (warning note added), demo_floor_analysis.py module-default CROP (pinned wave-8 record, unmodified), meta notes history",
+    "arbitration": {
+      "sips_vertical": "REFUTED - synthetic 1280x768 line grid through the exact frozen chain: 12 vertical line centers deviate a CONSTANT +0.50 px, zero y-dependence",
+      "crop_641_to_640": "CONFIRMED, horizontal-only, sub-threshold - horizontal devs +0.45..-0.45 = the 641->640 squeeze; vertical untouched",
+      "jpg_screendump": "REFUTED - wave-8 identical-truth deep-hold pairs (f00186/187/188) at MAE exactly 0.0000 (deterministic chain)",
+      "window_interior": "MEASURED, no vertical scale - content rows 81..542; window interior 641x462 = canvas 640x455 at (316,84) 1:1 + 1 col + 7 margin rows; port frame raw rows 104/355 cols 385/886",
+      "wrong_analysis_geometry": "CONFIRMED owner of AnchorLaw's numbers (the dy_ww fingerprint)"
+    },
+    "bioclass_cross_check": "original-bioclass p01000 vs gd-render-bioclass 001000 under (16+2x,48+2y): {('port',0,+1):9, ('port',-1,+1):8, ('port',+1,+1):2, ('well',0,-1):2} - the same -2 relative port<->well offset under a different capture chain and play",
+    "crop_ab": "26 stratified ticks (incl. pinned 3242/3990/4590/4620) through the exact frozen chain: V0 (316,84,957,539) max drift vs frozen perframe 0.0000 [gate]; V1 y-2 +1.9540, V2 x+1 +1.7329, V3 both +3.4761 - every 'corrected' variant LOSES",
+    "decision": "NO chain, renderer, goldendiff, or metric change; the law is landed as documentation + tool + stale-geometry warning; baseline UNCHANGED (mean 5.4161, 181 pairs); demo.perframe.txt byte-identical (sha256 8dd99204...)"
+  },
+  "chain": [
+    {
+      "date": "2026-10-17",
+      "wave": 32,
+      "from": 4.8437,
+      "to": 4.6981,
+      "why": "arm-timing law landing (PROGRESS wave-32); all five improve-or-hold; law literals S=3151 + five 33e-RE boundaries"
+    }
+  ],
+  "mean": 4.6981
+}

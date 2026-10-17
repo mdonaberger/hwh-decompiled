@@ -179,8 +179,12 @@ pub enum Command {
     },
 }
 
-/// A command plus the free text that follows it (the spoken line / narration).
-pub type CuedCommand = (Command, Option<String>);
+/// A command plus the free text that follows it (the spoken line / narration),
+/// plus the command's byte offset in the NORMALIZED source buffer (the `<<`
+/// of the record) — pure AST metadata for the arm-timing law (wave 30: the
+/// record's speech-paced fire tick derives from its position in the act
+/// text); the writer ignores it.
+pub type CuedCommand = (Command, Option<String>, u32);
 
 /// A `Chunk: N` body: free text with inline commands.
 #[derive(Clone, Debug, Default)]

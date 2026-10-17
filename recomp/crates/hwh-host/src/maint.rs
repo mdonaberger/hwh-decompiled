@@ -63,8 +63,8 @@
 //!     (`push cs; call 0xded`, args = (this, the+8 far field +8, word
 //!     [bp+0xe] the body never reads)), and the seg-1188 compositor
 //!     far-calls that function at fixup seg50+0x151b with the SAME 5-word
-//!     frame as the 0f2b row at seg50+0x1493 (disasm 0x1511-0x151f:
-//!     `push es; push es:[bx+0x22]; push es:[bx+0x20]; lcall; add sp,0xa`).
+//!     frame as the 0f2b row at seg50+0x1493 (disasm 0x1508-0x151f:
+//!     `push si; push es; push es:[bx+0x22]; push es:[bx+0x20]; lcall; add sp,0xa`).
 //!     seg50+0x11b0 → `FUN_1018_130d` (an exit-tail callee) is the third
 //!     compositor row. So 0ded is decomp-dormant but asm-reachable through
 //!     the compositor's unemitted dispatch surface.
@@ -180,9 +180,8 @@ pub const POLL_WORDS: u16 = 0xb6;
 /// (decomp :6985-6986/:7119-7120; asm 0x0fc1/0x0fc6, 0x10df/0x10e4).
 pub const ART_MODE_ARGS: u16 = 0xc6;
 /// actor+0xf9 — the ENTERED byte latch: enter skips its sequence when set
-/// and (re)sets it (:6981/:7077; asm 0x0fad... 0x10d0/0x1217); exit clears
-/// it only when set (:7114-7115; asm 0x0fad? — 0x10d0 is enter; exit is
-/// 0x0fab/0x0fb6).
+/// and (re)sets it (:6981/:7077; asm 0x10d0/0x1217); exit clears
+/// it only when set (:7114-7115; asm 0x0fab/0x0fb6).
 pub const ENTERED_LATCH: u16 = 0xf9;
 /// actor+0xfa — the image gate byte: gates the token-image SetImage on
 /// enter (:7012; asm 0x1123) and the 1a68+SetImage pair on exit
@@ -376,8 +375,8 @@ pub trait MaintApi {
     /// reloc 0x10b3; decomp :7222).
     fn sel_0740(&mut self, event: Far, index: u16) -> (u16, u16);
 
-    /// `FUN_1018_130d(sel: far=(dx:ax), actor)` (asm 0x10ba-0x10c7;
-    /// decomp :7229). Also compositor-reached (fixup seg50+0x11b0).
+    /// `FUN_1018_130d(actor, sel: far=(dx:ax))` (asm 0x10ba-0x10c7;
+    /// decomp :7229; asm pushes actor as arg1 [bp+6]). Also compositor-reached (fixup seg50+0x11b0).
     fn fn_130d(&mut self, sel: Far, actor: Far);
 
     /// `FUN_10d0_1968(container: far)` — create the menu
@@ -448,7 +447,7 @@ pub trait MaintApi {
 /// Returns ax = 0 (both paths end `xor ax,ax`, asm 0x1269).
 ///
 /// Structure 1:1 with the asm:
-///   * `event.base == NULL` → no-op (asm 0x0f42 `je 0x33e` → 0x1269).
+///   * `event.base == NULL` → no-op (asm 0x0f42 `je 0x1269`).
 ///   * head: 1c36(actor+0x48, event[0x15]) then 0d71 head apply.
 ///   * `event[0x17] == 0` → [`enter`], else [`exit`] (module docs).
 pub fn token_enter_exit_0f2b(
@@ -1250,7 +1249,7 @@ mod tests {
         let mut ev = event(0);
         ev.base = Far::NULL;
         assert_eq!(token_enter_exit_0f2b(&mut api, &mut a, &mut s, &ev, 0), 0);
-        assert!(api.calls.is_empty(), "asm 0x0f42 `je 0x33e` skips everything");
+        assert!(api.calls.is_empty(), "asm 0x0f42 `je 0x1269` skips everything");
         assert_eq!(a.entered_latch, 0);
     }
 

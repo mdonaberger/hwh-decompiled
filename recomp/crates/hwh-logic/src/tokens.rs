@@ -49,6 +49,20 @@ pub struct Para {
     pub text_bytes: Vec<u8>,
     /// Stage commands attached to this para, in ActionSet order.
     pub actions: Vec<Command>,
+    /// The arm-timing offsets (wave-30 law) parallel to `actions`: for each
+    /// action record, its byte distance from the para's TEXT-STREAM START
+    /// (the first byte after the para-opening `<< 7 charId >>` record) to
+    /// the record's own `<<`, counting EVERY byte in between — text
+    /// fragments verbatim AND the intervening record bytes. The para's
+    /// assembled text length is `text_bytes.len()` (the speech clock the
+    /// offsets divide into). The engine walks the para byte stream and
+    /// records each state/act op when the stream reaches it; the speech
+    /// clock maps that stream position onto the para's window
+    /// (fire = window_start + round_hu(window_len · offset / text_len),
+    /// FINDINGS.md ArmAtText: reproduces jjfood S=3151 exactly and all five
+    /// 33e-RE bioclass fire boundaries). Records before the first Speak
+    /// (act-head debris paras) carry offset 0.
+    pub action_offsets: Vec<u32>,
 }
 
 /// The compiled play: header facts + cast + acts.
@@ -112,7 +126,7 @@ impl SceneToken {
         // carries none).
         let mut word_replacements = Vec::new();
         for chunk in &play.chunks {
-            for (cmd, _) in &chunk.commands {
+            for (cmd, ..) in &chunk.commands {
                 if let Command::WordReplace { surface, replacement } = cmd {
                     word_replacements.push((surface.clone(), replacement.clone()));
                 }
@@ -156,6 +170,7 @@ fn ensure_para(paras: &mut Vec<Para>, region: SubString, act_char: i32) {
             text: SubString { start: region.start, end: region.start },
             text_bytes: Vec::new(),
             actions: Vec::new(),
+            action_offsets: Vec::new(),
         });
     }
 }
@@ -207,6 +222,10 @@ fn compile_act(raw: &[u8], region: SubString, act_char: i32) -> Result<Vec<Para>
     // naming slot records was a stale index and never plays.
     let mut paras: Vec<Para> = Vec::new();
     let mut pos = 0usize;
+    // The para text-stream start (wave-30 arm-timing offsets): the first
+    // byte after the para-opening Speak record. `None` before any Speak —
+    // act-head debris records (pre-Speak) carry offset 0.
+    let mut stream_start: Option<usize> = None;
     while let Some(rel) = act_text[pos..].find("<<") {
         let rs = pos + rel;
         bind_fragment(&mut paras, &act_text[pos..rs], region.start + pos);
@@ -221,11 +240,13 @@ fn compile_act(raw: &[u8], region: SubString, act_char: i32) -> Result<Vec<Para>
         let cmd = decode_record(inner);
         match &cmd {
             Command::Speak { char_id } => {
+                stream_start = Some(region.start + re);
                 paras.push(Para {
                     speaker: Some(*char_id),
                     text: SubString { start: region.start, end: region.start },
                     text_bytes: Vec::new(),
                     actions: Vec::new(),
+                    action_offsets: Vec::new(),
                 });
             }
             Command::WordReplace { surface, .. } => {
@@ -237,7 +258,17 @@ fn compile_act(raw: &[u8], region: SubString, act_char: i32) -> Result<Vec<Para>
             }
             c => {
                 ensure_para(&mut paras, region, act_char);
-                paras.last_mut().unwrap().actions.push(c.clone());
+                let para = paras.last_mut().unwrap();
+                // The offset = the byte distance from the para's
+                // text-stream start to this record's `<<` — text fragments
+                // AND intervening record bytes, verbatim (the engine walks
+                // the para byte stream; FINDINGS.md ArmAtText). The offset
+                // is meaningless until a Speak opened the stream; those
+                // act-head records carry 0.
+                para.action_offsets.push(
+                    stream_start.map_or(0, |ss| (region.start + rs).saturating_sub(ss) as u32),
+                );
+                para.actions.push(c.clone());
             }
         }
         pos = re;

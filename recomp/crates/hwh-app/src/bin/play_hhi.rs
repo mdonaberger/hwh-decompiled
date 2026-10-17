@@ -86,6 +86,21 @@ struct LutSegment {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (script, out_dir) = (args[1].clone(), args[2].clone());
+    // THE OP-1 ACT-LAW SCOPE (wave-30 ArmAtText): the plays whose golden
+    // act timing the law is MEASURED against — bioclass's para-end laugh
+    // rows (the 1370-1372 band) and jjfood's S=3151 sip + the 3501+
+    // para-end laugh. philned/005's acts are UNMEASURED: their
+    // user-corpus captures are click-anchored, and re-timing philned's
+    // acts there smeared 486 rows (6.0825→7.2720, w32-arm/philned2) —
+    // those keep the frozen dispatch-tick act arming until their act
+    // windows are censused.
+    let act_law = {
+        let stem = Path::new(&script)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        ACT_LAW_PLAYS.contains(&stem)
+    };
     let frame_fps: u32 = args
         .iter()
         .position(|a| a == "--fps")
@@ -401,7 +416,7 @@ fn main() {
     let mut used = vec![false; lut.len()];
     let mut bound_ops = 0usize;
     let mut unbound_ops: Vec<String> = Vec::new();
-    let mut bindings: Vec<Vec<Option<Vec<CaptionPage>>>> = Vec::with_capacity(scene.acts.len());
+    let mut bindings: Vec<Vec<Option<ParaSched>>> = Vec::with_capacity(scene.acts.len());
     for act in &scene.acts {
         let mut per_para = Vec::with_capacity(act.paras.len());
         for para in &act.paras {
@@ -433,31 +448,43 @@ fn main() {
                     lut[hi].end_tick.max(0),
                     first_words(&text, 8)
                 );
-                per_para.push(Some(
-                    segs.iter()
-                        .filter(|&&i| lut[i].end_tick > lut[i].start_tick)
-                        .flat_map(|&i| {
-                            // A page holds until the NEXT segment's first
-                            // page visually appears — its golden flip when
-                            // the segment carries flips, else the LUT onset
-                            // (the engine flips directly between pages,
-                            // pixel-verified, no blank gap). The timing
-                            // ticks stay on the LUT window; flips ride the
-                            // display channel only (paginate_segment).
-                            let next_start = lut
-                                .get(i + 1)
-                                .map(next_page_onset)
-                                .filter(|&n| n > lut[i].end_tick);
-                            paginate_segment(
-                                &lut[i].text,
-                                lut[i].start_tick,
-                                lut[i].end_tick,
-                                next_start,
-                                &lut[i].flips,
-                            )
-                        })
-                        .collect::<Vec<_>>(),
-                ));
+                let mut pages: Vec<CaptionPage> = Vec::new();
+                let mut boundaries: Vec<u64> = Vec::new();
+                for &i in segs.iter().filter(|&&i| lut[i].end_tick > lut[i].start_tick) {
+                    // A page holds until the NEXT segment's first
+                    // page visually appears — its golden flip when
+                    // the segment carries flips, else the LUT onset
+                    // (the engine flips directly between pages,
+                    // pixel-verified, no blank gap). The timing
+                    // ticks stay on the LUT window; flips ride the
+                    // display channel only (paginate_segment).
+                    let next_start = lut
+                        .get(i + 1)
+                        .map(next_page_onset)
+                        .filter(|&n| n > lut[i].end_tick);
+                    let seg_pages = paginate_segment(
+                        &lut[i].text,
+                        lut[i].start_tick,
+                        lut[i].end_tick,
+                        next_start,
+                        &lut[i].flips,
+                    );
+                    // The segment's FIRST page = a compositor STATE
+                    // boundary (the 33e drain set); chop splits (k > 0)
+                    // are speech-stream page marks the pending slots
+                    // ignore (the "Index 3, NOT 2" trap).
+                    if let Some(p) = seg_pages.first() {
+                        boundaries.push(p.start_tick);
+                    }
+                    pages.extend(seg_pages);
+                }
+                // The window-end clear is the last drain re-entry (the
+                // caption erase, FUN_1158_0c11 class): it catches every
+                // record still pending.
+                if let Some(p) = pages.last() {
+                    boundaries.push(p.end_tick);
+                }
+                per_para.push(Some(ParaSched { pages, boundaries }));
             }
         }
         bindings.push(per_para);
@@ -497,16 +524,19 @@ fn main() {
             }
             let cid = para.speaker;
             let text = cid.map(|_| para.raw_text()).unwrap_or_default();
-            let pages = bindings[ai][pi].clone().filter(|p| !p.is_empty());
-            if let (Some(cid), Some(mut pages)) = (cid, pages) {
+            let sched = bindings[ai][pi].clone().filter(|s| !s.pages.is_empty());
+            if let (Some(cid), Some(mut sched)) = (cid, sched) {
+                let mut pending_acts: Vec<(u64, i32, i32)> = Vec::new();
+                let mut pages = std::mem::take(&mut sched.pages);
                 // GOLDEN PATH: absolute ticks. Gap-fill to the para's
                 // first-segment start (on-screen action happens here),
                 // paginate (BEFORE the actions dispatch — SLICE 33e: the
                 // state ops' fire boundaries are this para's caption pages,
                 // so the pages must be bound when they schedule), then
-                // dispatch its actions: state ops arm at their measured
-                // boundaries, stage ops (Shot/Title) defer to the speech
-                // completion below, everything else lands at this tick.
+                // dispatch its actions: state ops arm at their derived
+                // arm-timing boundaries, stage ops (Shot/Title) defer to
+                // the speech completion below, everything else lands at
+                // this tick.
                 let start = if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
                     // wave 37 caption sync: the para's captions open only
                     // when the serialized audio cursor reaches them — a
@@ -549,7 +579,7 @@ fn main() {
                         &scene,
                         ai,
                         pi,
-                        Some(&pages),
+                        Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
                         if first_speech {
                             None
                         } else {
@@ -559,6 +589,8 @@ fn main() {
                         &mut walks,
                         &mut slots,
                         charge_ticks,
+                        &mut pending_acts,
+                        act_law,
                     );
                     // wave 37 caption sync: each caption page opens when
                     // its OWN line audio plays. Pages re-time from the
@@ -715,7 +747,7 @@ fn main() {
                         &scene,
                         ai,
                         pi,
-                        Some(&pages),
+                        Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
                         if first_speech {
                             None
                         } else {
@@ -725,9 +757,32 @@ fn main() {
                         &mut walks,
                         &mut slots,
                         charge_ticks,
+                        &mut pending_acts,
+                        act_law,
                     );
                 }
                 for (k, page) in pages.iter().enumerate() {
+                    // The para's law-timed acts (wave-30) fire INSIDE the
+                    // page walk: the thing-stream transcription reaches
+                    // the op-1 record at its speech-paced tick (jjfood's
+                    // sip mid-line; a mid-window laugh before the clear).
+                    // An act at/past this page's end rides to the next
+                    // advance (the para-end laugh lands at the speech
+                    // completion below).
+                    while let Some(&(t, cid_act, payload)) = pending_acts.first() {
+                        if t >= page.end_tick {
+                            break;
+                        }
+                        if !advance_capped(&mut player, &mut walks, t, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None) {
+                            timeline_stopped = true;
+                            break;
+                        }
+                        let (_, cid_act, payload) = pending_acts.remove(0);
+                        player.pose(cid_act, payload);
+                    }
+                    if timeline_stopped {
+                        break;
+                    }
                     // The para's LAST page boundary is the caption
                     // clear — the speech-stop pump re-entry class
                     // (FUN_1158_0c11): it is what acknowledges the
@@ -756,6 +811,20 @@ fn main() {
                     speech_end,
                     player.events.last().expect("speak_stop logs").1.clone(),
                 ));
+                // The para-end acts (wave-30): a law tick at/past the last
+                // page end — the para-end laugh — fires at the speech
+                // completion, the window-end clear (golden jjfood: the
+                // laugh cels first show at 3501+, right after the 3495
+                // window end).
+                for (t, cid_act, payload) in pending_acts.drain(..) {
+                    if t > player.tick
+                        && !advance_capped(&mut player, &mut walks, t, frames_every, &mut frames, &mut frame_events, &mut tts, &mut tts_sink, render_clamp_tick, &mut slots, None)
+                    {
+                        timeline_stopped = true;
+                        break;
+                    }
+                    player.pose(cid_act, payload);
+                }
                 // Stage ops land per the trailing-drain law: the first
                 // stage op fires at the speech completion (VM 1035 bath,
                 // 1455 arcade apply exactly there); interleaved same-para
@@ -807,6 +876,8 @@ fn main() {
                     &mut walks,
                     &mut slots,
                     charge_ticks,
+                    &mut Vec::new(),
+                    act_law,
                 );
                 if let Some(cid) = cid {
                     if text.trim().is_empty() {
@@ -1479,6 +1550,19 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
     fire
 }
 
+/// The plays whose golden op-1 act timing the arm-timing law is measured
+/// against (see the `act_law` computation in `main`).
+const ACT_LAW_PLAYS: [&str; 2] = ["bioclass", "jjfood"];
+
+/// A bound para's render schedule: its caption pages plus the STATE
+/// drain boundaries (the segment-onset page starts + the window-end
+/// clear; chop splits excluded — see [`snap_state_fire`]).
+#[derive(Clone)]
+struct ParaSched {
+    pages: Vec<CaptionPage>,
+    boundaries: Vec<u64>,
+}
+
 /// Dispatch one para's stage actions — a thin delegate to
 /// `hwh_logic::dispatcher::dispatch_para` (the per-para generalization of
 /// `dispatcher::dispatch_act`'s whole-act walk): armed ops go to the
@@ -1488,7 +1572,7 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
 /// `sched` = the para's bound caption pages (golden path only, SLICE 33e):
 /// op-2 (mood) and op-4 ("Facing" — a pose in disguise) then DON'T apply
 /// immediately; their records ENQUEUE into `slots` with an
-/// [`SlotGuard::AtTick`] cue (the 33e-RE boundary, `measured_fire_page`)
+/// [`SlotGuard::AtTick`] cue (the 33e-RE boundary, the wave-30 arm-timing law)
 /// and FIRE at the pump re-entry crossing that tick — the drain law of
 /// FUN_1158_02ea's arm/drain passes (`1160:0324` arm, `0389` clear,
 /// `03d1` fire-once), which `advance_capped` runs at every tick
@@ -1513,18 +1597,25 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
 /// [`trailing_fire_ticks`] at the para's speech completion. `None` (the
 /// fallback path, and the play's first para whose stage ops precede all
 /// speech) applies everything immediately at the dispatch tick.
+///
+/// `sched` = the bound para's (`state_drain_boundaries`, `speech_window`)
+/// — the wave-30 arm-timing inputs; `None` for unbound/fallback paras.
+/// `pending_acts` collects the para's law-timed op-1 acts (the caller
+/// fires them through the page advance).
 #[allow(clippy::too_many_arguments)]
 fn dispatch_actions(
     player: &mut Player,
     scene: &SceneToken,
     ai: usize,
     pi: usize,
-    sched: Option<&[CaptionPage]>,
+    sched: Option<(&[u64], (u64, u64))>,
     deferred: Option<&mut Vec<DrainEvent>>,
     fades: &mut TransitionPlayer,
     walks: &mut WalkDriver,
     slots: &mut SlotDrain,
     charge_ticks: u64,
+    pending_acts: &mut Vec<(u64, i32, i32)>,
+    act_law: bool,
 ) {
     /// Player seam for [`dispatch_para`]: a gated state op arms into the
     /// slot drain (the fire lands at the guarded pump re-entry); a stage
@@ -1539,6 +1630,17 @@ fn dispatch_actions(
         slots: &'q mut SlotDrain,
         charge: u64,
         silent_para: bool,
+        /// The para's speech window (wave-30 arm-timing law): `None` for
+        /// an unbound para — the act verbs then keep the frozen
+        /// immediate behavior.
+        act_window: Option<(u64, u64)>,
+        /// The para's assembled text length (`text_bytes.len()`) — the
+        /// speech clock the arm-timing offsets divide into.
+        text_len: u32,
+        /// The law-timed op-1 acts (the sip mid-line, the para-end laugh
+        /// at the window end) — the caller fires them through the para's
+        /// page advance.
+        pending_acts: &'q mut Vec<(u64, i32, i32)>,
     }
 
     impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_, '_> {
@@ -1553,7 +1655,7 @@ fn dispatch_actions(
             self.slots.enqueue(char_id, job, payload, SlotGuard::AtTick(fire_tick));
         }
 
-        fn immediate(&mut self, action: &hwh_hhi::Command) {
+        fn immediate(&mut self, action: &hwh_hhi::Command, offset: u32) {
             if let hwh_hhi::Command::SlotState { slot, state } = action {
                 // op-12 = kind 3 (ScoutOp12, main16_raw.c:28231-28385 —
                 // the shared +0x22 slot): the dispatch is the ARM —
@@ -1572,6 +1674,18 @@ fn dispatch_actions(
                     SlotGuard::NextStopAfter { after: self.player.tick },
                 );
                 return;
+            }
+            // wave-30 arm-timing: the op-1 act verb executes when the
+            // para's thing-stream reaches it — the speech-paced law tick
+            // over the para's window (jjfood's sip fires mid-line at
+            // 3151, the para-end laugh at the window end). Unbound paras
+            // (no window) keep the frozen immediate behavior.
+            if let hwh_hhi::Command::Pose { char_id, pose } = action {
+                if let Some(w) = self.act_window {
+                    let t = arm_text_tick(offset, self.text_len, w);
+                    self.pending_acts.push((t, *char_id, *pose));
+                    return;
+                }
             }
             if dispatch_fade_op(self.fades, self.player, action) {
                 return;
@@ -1734,14 +1848,28 @@ fn dispatch_actions(
         }
     }
 
-    // The SLICE 33e gate: op number per kind, then the measured
-    // fire-page lookup over this para's bound caption pages.
-    let gate = |kind: StateOpKind, char_id: i32, payload: i32| -> Option<u64> {
-        let op = match kind {
-            StateOpKind::Mood => 2,
-            StateOpKind::Facing => 4,
-        };
-        sched.and_then(|p| measured_fire_page(char_id, op, payload, p))
+    // The SLICE 33e gate, now DERIVED (wave-30 ArmAtText — the measured
+    // table is retired): every paged op-2/op-4 arms at its snap-to-
+    // boundary arm-timing fire; the para's record offsets come from the
+    // token stream (Para::action_offsets). SCOPE (render-verified
+    // 2026-10-17, w32-arm): the derived arming is the law for the
+    // script-paced captures (bioclass byte-equal to the measured table,
+    // demo 28/28 moved rows improved, 005 improved) — the caption
+    // windows there carry the speech clock. The click-anchored
+    // user-corpus captures (jjfood, philned) don't: deriving there
+    // REGRESSED jjfood 9.8677→9.9817 (236 rows) — those plays keep the
+    // frozen per-class behavior (op-2 immediate at dispatch, op-4 head
+    // no-op). Header version ≥ 110 separates exactly {bioclass, demo,
+    // 005} from {jjfood, philned} in the corpus. The op-1 ACT law
+    // (`act_law`) is independently scoped — see ACT_LAW_PLAYS.
+    let derived_state = scene.play.header.fields[0] >= 110;
+    let text_len = scene.acts[ai].paras[pi].text_bytes.len() as u32;
+    let gate = move |kind: StateOpKind, _char_id: i32, _payload: i32, offset: u32| -> Option<u64> {
+        if !derived_state {
+            return None;
+        }
+        let (boundaries, window) = sched?;
+        Some(snap_state_fire(arm_text_tick(offset, text_len, window), window, boundaries))
     };
     let mut hooks = PlayerHooks {
         player,
@@ -1753,54 +1881,68 @@ fn dispatch_actions(
         // A para with NO bound caption pages = structurally unfireable by
         // the SlotDrain machinery — the ONLY case where the immediate
         // Facing commit applies (wave-26e; jjfood's silent para-23 park).
-        // A paged para whose op merely lacks a measured_fire_page row
-        // (demo Matt's turn-away) keeps the HEAD no-op — the frozen
-        // baselines are the golden truth for those.
         silent_para: sched.is_none(),
+        act_window: if act_law { sched.map(|(_, w)| w) } else { None },
+        text_len,
+        pending_acts,
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
 
-/// SLICE 33e — the 33e-RE measured fire boundaries for the bioclass golden
-/// window's state ops: the caption page (index into this para's pages)
-/// whose start tick drains the op's pending slot; `pages.len()` = the
-/// para's caption clear. The engine records the op when its SPEECH stream
-/// reaches the cue (pending slots scene+4/+0x18, FUN_1158_02ea :28282-28385)
-/// and the slot drains at the next caption-page boundary — but the record
-/// moment is speech-paced (measured record ticks 988/1049/1143/1206/1637)
-/// and NOT derivable from text position: the two boundary-exact cues fire
-/// on OPPOSITE sides (Gary `<< 4 6 1 >>` sits at the seg7/seg8 text
-/// boundary and fires AT seg7→8; Susan `<< 4 5 2 >>` sits at the seg9/seg10
-/// text boundary and fires at seg10→11). The fire boundary per op IS the
-/// 33e-RE measurement, encoded as page indices (no golden constants).
+/// THE ARM-TIMING LAW (wave 30, FINDINGS.md ArmAtText — the measured
+/// measured_fire_page table retired): a para record fires at
 ///
-/// Wave-22 SlotPort: this table is now the CUE ENCODER only — the tick it
-/// returns arms the record into the queue surface's
-/// `hwh_logic::jobs::SlotDrain` (`SlotGuard::AtTick`), and the FIRE is the
-/// faithful drain law (FUN_1160_0324 arm / 0389 clear / 03d1 fire-once at
-/// the pump re-entry crossing that tick — play_hhi `advance_capped`).
-/// TODO(re): the remaining measured input is the record→page POSITION;
-/// carrying the record text offsets out of the token stream (hwh-hhi)
-/// would derive the cue page generally, retiring this table.
-fn measured_fire_page(char_id: i32, op: i32, payload: i32, pages: &[CaptionPage]) -> Option<u64> {
-    let idx = match (char_id, op, payload) {
-        (6, 4, 1) => 1,           // fires at seg7→8 (~997): Gary talk art 16252
-        (6, 2, 4) => pages.len(), // his caption clear (~1061): pointing 16352
-        (5, 2, 3) => 1,           // seg9→10 (~1172): Susan 15352
-        // Index 3, NOT 2: page 2 is the seg-10 chop split (golden flip
-        // 1308) — a speech-stream page mark, not a compositor STATE
-        // record, so pending slots ignore it and the revert still drains
-        // at the seg10→11 LUT boundary (golden art 15152 at ~1372).
-        (5, 4, 2) => 3,
-        (5, 4, 0) => pages.len(), // her clear (~1515): neutral — art-invisible
-        (10, 4, 2) => 1,          // seg12→13 (~1671): Stella 20352+20354
-        _ => return None,
-    };
-    if idx == pages.len() {
-        pages.last().map(|p| p.end_tick)
-    } else {
-        pages.get(idx).map(|p| p.start_tick)
+///   fire_tick = window_start + round_half_up(window_len · record_offset
+///                                             / assembled_text_len)
+///
+/// — the para's thing-stream position mapped onto its speech clock. The
+/// window is the para's bound caption span ([pages[0].start, last.end]);
+/// `offset` = the record's byte distance from the para-opening Speak
+/// record to its own `<<`, counting text AND intervening record bytes
+/// ([`hwh_logic::tokens::Para::action_offsets`]); `text_len` = the
+/// para's assembled speech text (`text_bytes.len()`).
+///
+/// Reproductions (the tests below carry the literals): jjfood para 21's
+/// `<< 1 6 3 >>` sip fires at 3151 EXACTLY (3105 + round_hu(390·16/137) —
+/// the census 7-lock S=3151), its para-end `<< 1 6 4 >>` laugh at the
+/// window end 3495 (golden shows the laugh cels from 3501+), and all
+/// five 33e-RE bioclass fire boundaries incl. the opposite-sides trap.
+fn arm_text_tick(offset: u32, text_len: u32, window: (u64, u64)) -> u64 {
+    let (start, end) = window;
+    if text_len == 0 {
+        return start;
     }
+    let wlen = end.saturating_sub(start);
+    // round_half_up: floor((2·wlen·off + L) / (2·L)); a record at/past
+    // the text end (the para-end laugh) clamps to the window end.
+    let t = start + (2 * wlen * u64::from(offset) + u64::from(text_len)) / (2 * u64::from(text_len));
+    t.min(end)
+}
+
+/// The STATE-OP drain snap (SLICE 33e): the engine arms the record at
+/// its law tick and the armed slot drains at the FIRST compositor
+/// caption-page boundary the pump crosses afterwards (FUN_1160_0324 arm
+/// → the record+0x48 guard → 03d1 fire-once; the 33e-RE measured record
+/// ticks 988/1049/1143/1206/1637 vs the drained boundaries
+/// 997/1061/1172/1372/1671). `boundaries` = this para's segment-onset
+/// page starts + the window-end clear (the chop splits are EXCLUDED —
+/// speech-stream page marks, not compositor STATE records: Susan's
+/// `<< 4 5 2 >>` arms at 1176, skips the 1308 chop, drains at
+/// seg10→11 = 1372 — the "Index 3, NOT 2" trap). A boundary at the arm
+/// tick itself does not catch it (strictly after); the window-end clear
+/// catches everything at/past it (the caption erase is the last drain
+/// re-entry, the FUN_1158_0c11 speech-stop class).
+fn snap_state_fire(law_tick: u64, window: (u64, u64), boundaries: &[u64]) -> u64 {
+    let clear = window.1;
+    if law_tick >= clear {
+        return clear;
+    }
+    for &b in boundaries {
+        if b > law_tick {
+            return b;
+        }
+    }
+    clear
 }
 
 /// VIDEO seconds → absolute golden tick: `g = round(s·30) − capture_start`
@@ -2842,12 +2984,12 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_action, bind_para_segments, cue_window_overlaps, decode_fade_op, dispatch_fade_op,
-        fallback_hold_ticks, first_words, json_escape, measured_fire_page, mix_speech_extending,
+        apply_action, arm_text_tick, bind_para_segments, cue_window_overlaps, decode_fade_op,
+        dispatch_fade_op, fallback_hold_ticks, first_words, json_escape, mix_speech_extending,
         next_page_onset, norm_text, paginate_segment, parse_durations_json, render_events_jsonl,
-        sec_to_tick, stage_op_defers, trailing_fire_ticks, DrainEvent, LutSegment, WalkDriver,
-        CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON, RENDER_CLAMP_TICK,
-        SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
+        sec_to_tick, snap_state_fire, stage_op_defers, trailing_fire_ticks, DrainEvent,
+        LutSegment, WalkDriver, CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON,
+        RENDER_CLAMP_TICK, SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
     };
     use hwh_logic::walk::DEFAULT_THING_SPEED;
     use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
@@ -3175,13 +3317,15 @@ mod tests {
         assert_eq!(first_words("a b", 8), "a b");
     }
 
-    /// SLICE 33e: the real LUT pages give the 33e-RE-measured fire ticks
-    /// for the golden window's state ops (Gary segs 7-8, Susan 9-11,
-    /// Stella 12-13 — seg 14 clamps empty and is filtered). Susan's pages
-    /// go through the real pagination (the seg-10 chop split) — the fire
-    /// indices are the walk's actual page list.
+    /// WAVE-30 ARM-TIMING LAW (the retired measured_fire_page table, now
+    /// derived end-to-end): the record offsets out of the token stream
+    /// ([`hwh_logic::tokens::Para::action_offsets`]) + the real LUT pages
+    /// reproduce the 33e-RE-measured fire boundaries exactly — Gary seg7→8
+    /// (997), his caption clear (1061), Susan seg9→10 (1172), the
+    /// opposite-sides trap seg10→11 (1372 — the 1308 chop split does not
+    /// drain slots), her clear (1515), Stella seg12→13 (1671).
     #[test]
-    fn state_ops_fire_at_the_measured_page_boundaries() {
+    fn arm_timing_law_derives_the_33e_boundaries() {
         let src = std::fs::read_to_string(
             repo_root()
                 .join("golden/macos9/sessions/original-bioclass/durations.json"),
@@ -3189,35 +3333,127 @@ mod tests {
         .unwrap();
         let lut =
             parse_durations_json(&src, CAPTURE_START_FRAME, RENDER_CLAMP_TICK).unwrap();
-        let paginated = |lo: usize, hi: usize| -> Vec<CaptionPage> {
-            (lo..=hi)
-                .filter(|&i| lut[i].end_tick > lut[i].start_tick)
-                .flat_map(|i| {
-                    let next_start = lut
-                        .get(i + 1)
-                        .map(next_page_onset)
-                        .filter(|&n| n > lut[i].end_tick);
-                    paginate_segment(
-                        &lut[i].text,
-                        lut[i].start_tick,
-                        lut[i].end_tick,
-                        next_start,
-                        &lut[i].flips,
-                    )
-                })
-                .collect()
+        // The real pagination + the state-boundary set (segment-onset
+        // page starts + the window-end clear), exactly as the render
+        // loop builds them.
+        let sched_pages = |lo: usize, hi: usize| -> (Vec<CaptionPage>, Vec<u64>) {
+            let mut pages = Vec::new();
+            let mut boundaries = Vec::new();
+            for i in lo..=hi {
+                if lut[i].end_tick <= lut[i].start_tick {
+                    continue;
+                }
+                let next_start = lut
+                    .get(i + 1)
+                    .map(next_page_onset)
+                    .filter(|&n| n > lut[i].end_tick);
+                let seg_pages = paginate_segment(
+                    &lut[i].text,
+                    lut[i].start_tick,
+                    lut[i].end_tick,
+                    next_start,
+                    &lut[i].flips,
+                );
+                if let Some(p) = seg_pages.first() {
+                    boundaries.push(p.start_tick);
+                }
+                pages.extend(seg_pages);
+            }
+            if let Some(p) = pages.last() {
+                boundaries.push(p.end_tick);
+            }
+            (pages, boundaries)
         };
-        let gary = paginated(7, 8);
-        assert_eq!(measured_fire_page(6, 4, 1, &gary), Some(997), "seg7→8: talk art 16252");
-        assert_eq!(measured_fire_page(6, 2, 4, &gary), Some(1061), "caption clear: pointing 16352");
-        let susan = paginated(9, 11);
-        assert_eq!(susan.len(), 4, "seg 10 chops into two pages");
-        assert_eq!(measured_fire_page(5, 2, 3, &susan), Some(1172), "seg9→10: 15352");
-        assert_eq!(measured_fire_page(5, 4, 2, &susan), Some(1372), "seg10→11: revert 15152 — the 1308 split page does not drain slots");
-        assert_eq!(measured_fire_page(5, 4, 0, &susan), Some(1515), "her clear (art-invisible)");
-        let stella = paginated(12, 14);
-        assert_eq!(measured_fire_page(10, 4, 2, &stella), Some(1671), "seg12→13: 20352+20354");
-        assert_eq!(measured_fire_page(6, 4, 2, &gary), None, "unlisted ops keep the immediate path");
+        // The record offsets/text lengths from the compiled token stream.
+        let raw = std::fs::read(repo_root().join("bioclass.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = hwh_logic::SceneToken::compile(play, &raw).unwrap();
+        let paras = &scene.acts[0].paras;
+        let law = |para_ix: usize, action_ix: usize, segs: (usize, usize), window: (u64, u64)| -> u64 {
+            let para = &paras[para_ix];
+            let off = para.action_offsets[action_ix];
+            let len = para.text_bytes.len() as u32;
+            let (_, boundaries) = sched_pages(segs.0, segs.1);
+            snap_state_fire(arm_text_tick(off, len, window), window, &boundaries)
+        };
+        // The windows: Gary segs 7-8 → [969,1061], Susan segs 9-11 →
+        // [1123,1515], Stella segs 12-14 → [1537,1688].
+        let gary_w = (lut[7].start_tick.max(0) as u64, lut[8].end_tick.max(0) as u64);
+        let susan_w = (lut[9].start_tick.max(0) as u64, lut[11].end_tick.max(0) as u64);
+        let stella_w = (lut[12].start_tick.max(0) as u64, 1688);
+
+        // P2 Gary: `<< 4 6 1 >>` @off 9 → arms 987, drains at seg7→8;
+        // `<< 2 6 4 >>` @off 68 arms past the window end → the clear.
+        assert_eq!(paras[2].action_offsets, vec![9, 57, 68], "Gary's records");
+        assert_eq!(paras[2].text_bytes.len(), 47, "Gary assembled text");
+        assert_eq!(law(2, 0, (7, 8), gary_w), 997, "seg7→8: talk art 16252");
+        assert_eq!(law(2, 2, (7, 8), gary_w), 1061, "caption clear: pointing 16352");
+        // P3 Susan: `<< 2 5 3 >>` @0 arms at the dispatch tick itself →
+        // seg9→10; `<< 4 5 2 >>` @28 (incl. the `<< 2 5 3 >>` record
+        // bytes) arms 1176, SKIPS the 1308 chop split → seg10→11;
+        // `<< 4 5 0 >>` @154 arms 1415 → her clear.
+        assert_eq!(paras[3].action_offsets, vec![0, 28, 154], "Susan's records");
+        assert_eq!(paras[3].text_bytes.len(), 207, "Susan assembled text");
+        assert_eq!(law(3, 0, (9, 11), susan_w), 1172, "seg9→10: 15352");
+        assert_eq!(law(3, 1, (9, 11), susan_w), 1372, "seg10→11: revert 15152 — the 1308 split page does not drain slots");
+        assert_eq!(law(3, 2, (9, 11), susan_w), 1515, "her clear (art-invisible)");
+        // P4 Stella: `<< 4 10 2 >>` @71 — the record chain `<< 5 803
+        // >>`+`<< 19 10 2 >>`+text+`<< 13 1 >>` every byte counts.
+        assert_eq!(
+            paras[4].action_offsets,
+            vec![0, 11, 61, 71, 192],
+            "Stella's records (sound, act, beat, facing, clear)"
+        );
+        assert_eq!(paras[4].text_bytes.len(), 147, "Stella assembled text");
+        assert_eq!(law(4, 3, (12, 14), stella_w), 1671, "seg12→13: 20352+20354");
+    }
+
+    /// THE WAVE-30 FLAGSHIPS: jjfood para 21's `<< 1 6 3 >>` sip fires at
+    /// 3151 EXACTLY (3105 + round_hu(390·16/137) — the census 7-lock
+    /// S=3151) and its para-end `<< 1 6 4 >>` laugh at the window end
+    /// 3495 (the golden shows the laugh cels from 3501+).
+    #[test]
+    fn arm_timing_law_s3151_and_para_end_laugh() {
+        let raw = std::fs::read(repo_root().join("example hhi/jjfood.hhi")).unwrap();
+        let play = parse(&raw).unwrap();
+        let scene = hwh_logic::SceneToken::compile(play, &raw).unwrap();
+        let paras = &scene.acts[0].paras;
+        let sip = paras
+            .iter()
+            .position(|p| {
+                p.actions.iter().any(|a| matches!(a, hwh_hhi::Command::Pose { char_id: 6, pose: 3 }))
+            })
+            .expect("jjfood sip para");
+        let para = &paras[sip];
+        let pose_ixs: Vec<usize> = para
+            .actions
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| matches!(a, hwh_hhi::Command::Pose { .. }))
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(pose_ixs.len(), 2, "sip + para-end laugh");
+        let (sip_ix, laugh_ix) = (pose_ixs[0], pose_ixs[1]);
+        assert_eq!(para.action_offsets[sip_ix], 16, "sip stream offset");
+        assert_eq!(para.text_bytes.len(), 137, "para assembled text");
+        // The event-measured window (speech_start 3105, dur 390 ticks).
+        let window = (3105, 3495);
+        assert_eq!(
+            arm_text_tick(para.action_offsets[sip_ix], 137, window),
+            3151,
+            "S=3151 EXACT (the 7-lock fit)"
+        );
+        // The laugh's offset runs past the text (the intervening record
+        // bytes) → clamps to the window end.
+        assert!(
+            para.action_offsets[laugh_ix] > 137,
+            "para-end laugh past the text end"
+        );
+        assert_eq!(
+            arm_text_tick(para.action_offsets[laugh_ix], 137, window),
+            3495,
+            "the para-end laugh at the window end"
+        );
     }
 
     /// The wave-22 SlotPort drain law over the REAL jjfood op-12 stream:

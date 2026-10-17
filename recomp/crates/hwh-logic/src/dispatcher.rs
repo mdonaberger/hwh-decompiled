@@ -41,9 +41,12 @@ pub trait ParaHooks {
     /// same drain through the play-side hook (their guard is the
     /// speech-stop class — see play_hhi `dispatch_actions`).
     fn arm_state_op(&mut self, fire_tick: u64, kind: StateOpKind, char_id: i32, payload: i32);
-    /// An ordinary action (or a state op with no measured boundary):
-    /// issue it immediately.
-    fn immediate(&mut self, action: &hwh_hhi::Command);
+    /// An ordinary action (or a state op with no derived boundary):
+    /// issue it immediately. `offset` = the action record's arm-timing
+    /// offset in the para's text stream ([`crate::tokens::Para::
+    /// action_offsets`]; the wave-30 law's stream position — consumers
+    /// without a speech window ignore it).
+    fn immediate(&mut self, action: &hwh_hhi::Command, offset: u32);
 }
 
 /// The actions that ride as state ops (SLICE 33e): op-2 Mood and op-4
@@ -60,7 +63,7 @@ fn state_op(action: &hwh_hhi::Command) -> Option<(StateOpKind, i32, i32)> {
 
 /// Walk ONE para's actions in ActionSet order — the per-para half of
 /// [`dispatch_act`]'s walk. Each op-2/op-4 state op consults `gate`
-/// (kind, char_id, payload → fire tick): `Some` arms via
+/// (kind, char_id, payload, stream offset → fire tick): `Some` arms via
 /// [`ParaHooks::arm_state_op`] (the arm pass — the record waits in the
 /// queue surface's [`hwh_logic::jobs::SlotDrain`] for the guarded
 /// boundary), `None` falls through to
@@ -71,17 +74,18 @@ pub fn dispatch_para(
     scene: &SceneToken,
     act_index: usize,
     para_index: usize,
-    gate: &dyn Fn(StateOpKind, i32, i32) -> Option<u64>,
+    gate: &dyn Fn(StateOpKind, i32, i32, u32) -> Option<u64>,
 ) {
     let para = &scene.acts[act_index].paras[para_index];
-    for action in &para.actions {
+    for (i, action) in para.actions.iter().enumerate() {
+        let offset = para.action_offsets.get(i).copied().unwrap_or(0);
         if let Some((kind, char_id, payload)) = state_op(action) {
-            if let Some(fire_tick) = gate(kind, char_id, payload) {
+            if let Some(fire_tick) = gate(kind, char_id, payload, offset) {
                 hooks.arm_state_op(fire_tick, kind, char_id, payload);
                 continue;
             }
         }
-        hooks.immediate(action);
+        hooks.immediate(action, offset);
     }
 }
 
@@ -100,7 +104,7 @@ impl ParaHooks for HostHooks<'_> {
         }
     }
 
-    fn immediate(&mut self, action: &hwh_hhi::Command) {
+    fn immediate(&mut self, action: &hwh_hhi::Command, _offset: u32) {
         match action {
             hwh_hhi::Command::Pose { char_id, pose } => self.host.pose(*char_id, *pose),
             hwh_hhi::Command::Mood { char_id, mood } => self.host.mood(*char_id, *mood),
@@ -163,7 +167,7 @@ pub fn dispatch_act(
     act_index: usize,
     empty_speech: EmptySpeech,
 ) {
-    let no_gate = |_: StateOpKind, _: i32, _: i32| -> Option<u64> { None };
+    let no_gate = |_: StateOpKind, _: i32, _: i32, _: u32| -> Option<u64> { None };
     let act = &scene.acts[act_index];
     for pi in 0..act.paras.len() {
         {
