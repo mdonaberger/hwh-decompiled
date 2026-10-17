@@ -318,7 +318,7 @@ footer code{color:var(--dim)}
 <footer>
   <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
   <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
-  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 7372ef50</span>
+  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ e43e2169</span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
@@ -365,8 +365,13 @@ footer code{color:var(--dim)}
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
 :> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
-:> 6.0421 @506 · jjfood 9.6012 @435 (wave-41: OP-16 DEFERS TO SPEECH
-:> COMPLETION — the engine para phase machine FUN_1158_2daa +0x92,
+:> **5.9712** @506 · jjfood **9.5444** @435 (wave-42: THE MOUTH LANDING —
+:> the w41 selector law drawn via api+0x0c SET_CEL semantics with the G3
+:> anchor law, class-cache holds, fam = op-4 k+1, and the play-keyed
+:> census data-carry; jjfood −0.0567 / philned −0.0709, both past the
+:> w41-ceiling expectation; bioclass/demo/005 CMP_EXIT=0 by construction
+:> — the generic fallback built+A/B'd but UNWIRED per the hard byte
+:> gate). Wave-41: OP-16 DEFERS TO SPEECH COMPLETION
 :> golden-arbitrated by the w40 census (JJ mouth-locked 4971-5571 while
 :> the port hid him at 4935); jjfood −0.0786, visibility fires at 5595 =
 :> the speech completion; demo +0.0130 = the law's blast radius (both
@@ -1891,6 +1896,87 @@ code touched; pins untouched.
   005 geometry retry (CloudMounter STILL offline); ticket-003 stays
   capture-blocked (the session wavs are real — head 2.5s digitally
   silent — but play-anchored alignment needs the fresh capture).
+
+## Session addendum 2026-10-17 (wave 42) — THE MOUTH OVERLAY LANDED (jjfood 9.5444, philned 5.9712 — both past the measured ceiling); the demo-exit law golden-confirmed; the act PAGE-CLOCK law decoded (5-for-5); Chuck/Tiffanie absence = draw-order + park-cel defects; the talk-cel twin law tabled
+
+- THE MOUTH LANDING (agent MouthLand; parent re-gated all five plays
+  independently): the w41 selector law (`id = body*1000 + fam*100 +
+  (mirrored?80:30) + v20*5 + class`) drawn at the G3 anchor position
+  (`mouth_TL = record+K + mouth_anchor`, ±0 on 262/262), the class-cache
+  hold law (silent actors HOLD; one draw per class change), fam = op-4
+  k+1 re-read per draw (sourced from the state-op timeline, never the
+  twin-ambiguous census fam column), and ONE facing probe feeding both
+  the body twin and the mouth half (the 355/355 census coupling). The
+  data-carry (`mouth/mouth_data.rs`, generated from the w40 census G1
+  rows: 154 jjfood + 102 philned events) is PLAY-KEYED (WalkProfile
+  precedent) — bioclass/demo/005 render byte-identical by construction
+  (parent-verified CMP_EXIT=0 ×3). **jjfood 9.6012 → 9.5444 (−0.0567)**
+  — every speech window improved (b6 −0.092, b7 −0.078, b8 −0.074);
+  **philned 6.0421 → 5.9712 (−0.0709)**, mid-band of the ceiling
+  calibration. The generic class-0 fallback was BUILT, unit-pinned,
+  A/B'd on bioclass (327/1688 rows shift, −0.0005, ZERO worsened) and
+  **deliberately UNWIRED** — it breaks the byte-identical pin, and a
+  byte pin can only hold by not changing (re-baselining bioclass onto it
+  is a parent freeze-law decision, deferred). Suite **1732/0** (+7 law
+  tests: the selector worked-rows, JUMP42, the G3 identity, the cache
+  law, the draw gate, the fallback, stream integrity). jjfood/philned
+  re-frozen with provenance. Named residuals: Lucille's post-exit fam-1
+  rest (the restage mood reset, +0.038 bounded), philned's 157
+  v20-boundary rows (frame-gap class, net strongly positive).
+- THE DEMO-EXIT LAW GOLDEN-CONFIRMED (agent DemoExitCensus,
+  `target/w42-demoexit/`): Gary (cid 6, body 16 ACTORS3) band-locks
+  0.9985 at ALL 21 ticks 4260-4590 with LIVE fam-3 mouth cels cycling
+  (16331/16332/16334 byte-distinct — the census grammar extends beyond
+  ACTORS1), exits in a one-frame rest transition AT 4605 exactly, absent
+  at 4620; Matt locks through 4830. **The op-16 speech-completion law is
+  golden-true on demo** — the +0.0130 wave-41 cost is presence-ART (the
+  port's Gary = a non-piece leaning composite, never locks), routed to
+  the cel lanes. Also: the port's own render drops Gary's box content
+  exactly at 4605 = the deferral at golden parity.
+- THE ACT PAGE-CLOCK LAW (agent ActTailTiming, `target/w42-acttail/`):
+  the 6493 late fire explained term-by-term (the act law rides the
+  k-scaled SYNTH window [4935,6617], not the page clock; 4935 +
+  round_hu(1682·328/354) = 6493 exact; the "sound charge" theory was
+  numerology). The census verdict: EVERY census-verifiable mid-para act
+  fires at the PRECEDING CAPTION PAGE's completion — pickup (5406→5421
+  bend, ACTN 801 = Face 8001 + SetCel 8505-08 + Wait 3), sip 3151,
+  fries 4185, laugh 3495, fam op 1431 — **5-for-5 within one census
+  frame**. FIX-SPEC Option A (thread sched.pages into dispatch_actions;
+  page-law fire with a cumulative-text assert) + Option B (one-line
+  clock fix, MAE-neutral). ALSO CORRECTS w41-visjj §7.2: golden moves JJ
+  to (321,53) at ~4716 (walk 4596-4716) — the port's 4590 arm ≈ the
+  golden walk start; only the ACT was late. Wave-43 landing candidate
+  (bioclass A/B = go/no-go; expected −0.005..−0.01 + the bend rows).
+- CHUCK/TIFFANIE ABSENCE CLOSED AS NON-DEFECT + TWO REAL DEFECTS FOUND
+  (agent ChuckTiffAbsence, `target/w42-absence/`): both actors ARE
+  drawn and parked — census-law NCC at the exact op-3+K+anchor TLs
+  (Chuck head 6354 0.512/m24 0.723, Tiffanie 3354 0.599/0.779,
+  constant every band) under PARTIAL occlusion (~50%/~69% visible; the
+  w40 "locks nothing" was the 0.82 bar under occlusion). No hide path
+  exists (op-12 has no visibility semantics; the 0x5648 ring draws
+  everything). REAL DEFECTS: (1) the port sorts actors ASC
+  (player.rs:1461) where the golden stacks REVERSE-CAST (newest cast
+  member BOTTOM; the f209 discriminator: Chuck-over-Tiffanie 0.639 vs
+  0.123 — DESC beats ASC on every walker); (2) Tiffanie's park cel =
+  fam3 (3354/3352) in golden vs fam1 in port + the park BODY rows
+  (6355/3355) omitted. Spec `target/w42-absence/NEXT-TICKET.md`
+  (jjfood-only, ~−0.01..−0.05/row [INFERENCE]).
+- THE TALK-CEL TWIN LAW TABLED FOR WAVE-43 (agent TalkStateCel,
+  `target/w42-talkcel/`): talking actors show the SAME stand-art grammar
+  as idle (`{body}{fam}{2|4}` + the +50 twin) with fam = the op-4 k+1
+  timeline and **twin = the facing record, NEVER `speaking`** — 11/21
+  census windows diverge (band E is MIRROR-ONLY: golden JJ talks at
+  8352(M) while the port draws 8302(U) at self-lock NCC 1.0); the w37
+  MAP band-E lever (8102→8104) was a broken-chain artifact — the real
+  fix is the twin flip + the fam timeline (player.rs:562/603, db.rs:534,
+  state_ops.rs:190). Ceiling −0.0147 band-E / ≈−0.03 realized-class.
+  philned out of table scope (its census carries mouth locks only).
+- NEXT QUEUE (wave-43): the talk-cel twin/fam landing (behind its own
+  whole-render A/B — the same sites MouthLand just touched, sequenced);
+  the act page-clock landing (Option A); the draw-order DESC + park-cel
+  spec; Lucille's restage fam reset; the bioclass fallback freeze-law
+  decision; the 005 geometry retry (CloudMounter STILL offline);
+  ticket-003 still capture-blocked.
 
 </script>
 

@@ -28,6 +28,7 @@ pub mod hh16_tails; // wave-31 HH16Tails lane: 17 decomp bodies + fixtures — c
                     // clean, module gate green (the earlier deferral note is stale)
 pub mod layers;
 pub mod maint;
+pub mod mouth; // W42 mouth overlay: the w41-api selector law + the census data-carry
 pub mod player;
 pub mod popup;
 pub mod rope;

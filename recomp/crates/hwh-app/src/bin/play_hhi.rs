@@ -370,6 +370,9 @@ fn main() {
             // Mouth viseme (speech-sync slice): sidecar sync sets it; the
             // static paths stay None (byte-identical gate).
             mouth: None,
+            mouth_v20: 0,
+            mouth_class: None,
+            mouth_fam: None,
             action: None,
             action_cel: None,
             pending_acts: Vec::new(),
@@ -430,6 +433,20 @@ fn main() {
         .is_some_and(|n| n.to_string_lossy().contains("jjfood"))
     {
         walks.profile = hwh_logic::walk::WalkProfile::jjfood();
+    }
+    // W42 mouth overlay (the mouth lane's per-play data — the same
+    // play-keyed corpus-data shape): the two census plays carry the w40
+    // census streams (bar-row join, gen_mouth_data.py) through the
+    // decoded engine law; EVERY other play keeps the frozen toggle path
+    // byte-for-byte (the bioclass hard byte gate; the generic fallback's
+    // A/B broke the pin — target/w42-mouth/LANDING-READOUT.md).
+    if let Some(law) = hwh_host::mouth::profile_for(Path::new(&script)) {
+        law.stage_all(&mut player.actors);
+        player.mouth_law = Some(law);
+        player.log(&format!(
+            "mouth law up: streams {} bodies",
+            law.streams.len()
+        ));
     }
     let mut speeches: Vec<SpeechSpan> = Vec::new();
 
@@ -2020,12 +2037,17 @@ fn dispatch_actions(
                 // jjfood's `<<4 6 2>>` park) applies ONLY when the para
                 // has no caption pages at all — structurally unfireable
                 // by the armed machinery. Paged paras without a measured
-                // row keep the HEAD no-op (demo's Matt band is the
-                // falsifier: committing there = +33 MAE bands). Armed
-                // op-4s never reach this arm (dispatch_para enqueues
-                // them into the SlotDrain before immediate).
+                // row keep the HEAD no-op for BODY art (demo's Matt band
+                // is the falsifier: committing there = +33 MAE bands).
+                // W42 mouth overlay: the ENGINE's op-4 always writes the
+                // record's mood field regardless (the census's fam flips
+                // at unmeasured paras — Billie's k=2/k=0, lawfit §4), so
+                // the fallen-through write feeds the MOUTH fam only; the
+                // armed op-4s never reach this arm (dispatch_para
+                // enqueues them into the SlotDrain before immediate).
                 hwh_hhi::Command::Facing { char_id, facing } => {
                     apply_action(self.player, action);
+                    self.player.mouth_fam_write(*char_id, *facing);
                     if self.silent_para {
                         self.player.commit_slot_pose(*char_id, *facing);
                     }
@@ -2717,6 +2739,27 @@ fn reanchor_events(
 }
 
 fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
+    // W42 mouth overlay: census-profile plays consume the DATA streams,
+    // not the sidecar word events (the golden measurement IS the data;
+    // the engine law's class cache holds across silence — the census's
+    // 99.1% silent-hold law). Events land after the step INTO the tick
+    // and before that tick's render.
+    if let Some(law) = player.mouth_law {
+        let tick = player.tick;
+        if law.fallback_words {
+            // The generic engine-law path: live 1007 words stage the
+            // actor's authored rest (the flat class-0 phonemizer; the
+            // cache then holds it — no flaps).
+            for (cid, _word) in tts_sink.take_mouth() {
+                if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == cid) {
+                    law.word_fallback(a);
+                }
+            }
+        } else {
+            law.advance(&mut player.actors, tick);
+        }
+        return;
+    }
     // The word-boundary OPEN/CLOSE law (face-asm/FINDINGS.md, the cadence
     // measurement: the golden flaps ≈ 2 flips per word — the SVSync 1007
     // = a word open/close boundary pair, forwarded to the vtable+0x6c

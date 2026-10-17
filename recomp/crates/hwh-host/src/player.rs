@@ -236,7 +236,24 @@ pub struct StageActor {
     /// 1130:08da-08f2, 999 done 1130:086d-08c8). Draw rides the
     /// per-sprite verbatim-anchor law — the cels carry real face anchors
     /// (body 20 fam 1: x 214-217, y 104-109).
+    ///
+    /// Census-profile plays (`Player::mouth_law`) do NOT consume this
+    /// field: their patch state is the engine law below.
     pub mouth: Option<u16>,
+    /// W42 mouth overlay (the w41-api selector law, census-play data):
+    /// the per-utterance openness v20 (`(obj->0x55)->0x20`, 0..=2) —
+    /// staged rest v20 per the authored per-body law (lawfit §3), then
+    /// the data-carry's V20 events.
+    pub mouth_v20: u8,
+    /// The cached phoneme class (`cb2+0x99`, 0..=4; the change-cache
+    /// 1050:07ab — never reset by the 999 close, so silent actors HOLD).
+    /// `None` = not yet staged (no patch draws).
+    pub mouth_class: Option<u8>,
+    /// The op-4 mood write re-read per draw (w41-lawfit §4: fam = k+1).
+    /// Written by the op-4 fire ([`Player::fire_state_op`]'s Facing arm);
+    /// `None` = fam 1 (no op-4 seen). Sourced from the op-4 state-op
+    /// timeline — never from the census fam column (twin-ambiguous).
+    pub mouth_fam: Option<u8>,
 }
 
 
@@ -608,46 +625,52 @@ pub fn actor_mirrored(a: &StageActor) -> bool {
     }
 }
 
-/// The speaking actor's mouth patch sprite id (speech-sync slice): viseme
-/// `v` = Im08 `{body}{mood*100}{80+v}` — the dark open-mouth shape decade
-/// (body 20 fam 1 = 20180-20194, anchors 214-217×104-109; v0 closed,
-/// v7 widest). `mood` clamps into the preloaded 1..=4 domain (PLAN: talk
-/// mouths preloaded per mood 1-4; the mood*100 id builder decomp
-/// main16_raw.c:17502). The mirrored window draws the SAME decade: the
-/// nominal +50-fold twins `{30+v}` measured ALL-TRANSPARENT on the RF
-/// (facecomp FINDINGS.md — the mouth attach rect is that lane's open
-/// asm trail, api-table slot +0x30 → 1178:0484-04a8). Returns None when
-/// the play's RF lacks the cel (the draw then skips — no patch, never a
-/// substitute).
+/// The mouth patch sprite id — the decoded selector law (w41-api
+/// FINDINGS §3.3, parent-verified raw at 1050:07b5-07d1):
+///
+/// ```text
+/// id = body*1000 + fam*100 + (mirrored ? 80 : 30) + v20*5 + class
+/// ```
+///
+/// The 30/80 halves are the engine's unmirrored/mirrored viseme strips
+/// (K = 50 iff the actor's facing pair disagrees — the census locked 109
+/// mirrored rows; the 80-half art is REAL, and this supersedes the stale
+/// facecomp-era claim that the `{30+v}` twins measured ALL-TRANSPARENT —
+/// w40-twin §1/§3: 1200/1200 pieces present, both halves lock). v spans
+/// 0..=14 exactly as `v20*5 + class` (v20 ∈ 0..2, class ∈ 0..4).
+///
+/// Returns None when the play's RF lacks the cel (the draw then skips —
+/// no patch, never a substitute). The legacy toggle call passes
+/// `(fam = mood.clamp(1,4), v20 = 0, class = vis % 15, mirrored = true)`
+/// — the frozen bioclass ids `{body}{fam}{80+v}`, byte-identical to the
+/// pre-W42 expression.
 pub fn mouth_sprite_id(
     lib: &ResourceLibrary,
     body: u32,
-    mood: i32,
-    viseme: u16,
-    _mirrored: bool,
+    fam: i32,
+    v20: u8,
+    class: u8,
+    mirrored: bool,
 ) -> Option<i16> {
-    let fam = mood.clamp(1, 4) as u32;
-    let v = (viseme % 15) as u32;
-    let frame = 80 + v;
-    let id = body * 1000 + fam * 100 + frame;
-    if lib.resource(b"Im08", id as i16).is_some() {
-        Some(id as i16)
+    let id = crate::mouth::selector_id(body, fam, mirrored, v20, class);
+    if lib.resource(b"Im08", id).is_some() {
+        Some(id)
     } else {
         None
     }
 }
 
-/// Talk-patch origin offsets — the authored face-thing positions,
-/// recovered from the golden capture pending the talk anim record
-/// decode (face-asm/FINDINGS.md §2/§4/§6). The ASM draws the talk
-/// patch as its own thing at an anim-command position; the golden
-/// mouth-ink box TL minus the character origin (rec + ACTOR_K) IS
-/// that authored position for each body the capture covers:
-/// - body 16 (farleft): ink (105,123) − origin (−43,57) = (148,66)
-/// - body 15 (cap kid): ink (491,120) − origin (385,43) = (106,77)
-/// The nominal (unmirrored) placement is the correct one — the golden
-/// boxes match it while mirror_init is true for these actors (§4).
-/// Bodies absent from the table draw no patch (golden-evidence-gated).
+/// The legacy talk-patch offsets — the authored face-thing positions for
+/// the two bodies the toggle path serves (bioclass's farleft 16 and cap
+/// kid 15; face-asm/FINDINGS.md §2/§4/§6, recovered from the golden
+/// capture). The census-law path does NOT use this table: for bodies
+/// 1..10 the G3 anchor law measured the placement ±0 on 262/262 strict
+/// rows (w40-twin §2 — mouth_TL = record+K + mouth_anchor), and these
+/// 15/16 constants do NOT equal those anchors, so swapping them would
+/// move the bioclass patches and break its byte-identical pin (the W42
+/// hard byte gate; the engine law's own 15/16 draw position is the open
+/// decode). Bodies absent here draw no patch on the toggle path
+/// (golden-evidence-gated).
 fn talk_patch_offset(body: u32) -> Option<(i32, i32)> {
     match body {
         16 => Some((148, 66)),
@@ -757,6 +780,12 @@ pub struct Player<'a> {
     /// method order); `kind` stays None until the first apply because the
     /// play-open and seg-10e0 theater handlers have no recomp entry points.
     pub compositor: CompositorState,
+    /// W42 mouth overlay law ([`crate::mouth`]): `Some` = the census
+    /// data-carry drives the talk patch (the w41-api selector + the G3
+    /// anchor law + the class cache); `None` = the frozen toggle path
+    /// (bodies 15/16 golden offsets — the byte-identity gate for every
+    /// non-census play). Set once at play open (play_hhi).
+    pub mouth_law: Option<&'static crate::mouth::MouthProfile>,
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -944,6 +973,17 @@ impl<'a> Player<'a> {
         self.log(&format!("walk_cel_clear {char_id}"));
     }
 
+    /// W42 mouth overlay: the op-4 mood write the mouth selector
+    /// consumes (fam = k+1 re-read per draw, w41-lawfit §4) — every op-4
+    /// surfaces here, armed (via the [`StateOpKind::Facing`] fire) or
+    /// fallen through (the dispatch hook); the BODY-art fam timeline is
+    /// NOT touched (TalkStateCel's lane).
+    pub fn mouth_fam_write(&mut self, char_id: i32, k: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.mouth_fam = Some((k + 1).clamp(1, 4) as u8);
+        }
+    }
+
     /// The silent-para op-4 commit (wave-26): the immediate path's
     /// slot_pose — play_hhi calls this ONLY for a Facing op that fell
     /// through the measured-fire-page gate (no caption pages to schedule
@@ -952,6 +992,12 @@ impl<'a> Player<'a> {
     /// Susan `<<4 5 0>>` "fires art-invisible" per db.rs) — never
     /// commits. Unmapped payloads change nothing (the v110 no-op).
     pub fn commit_slot_pose(&mut self, char_id: i32, facing: i32) {
+        // W42 mouth overlay: the same op-4 payload feeds the mouth fam
+        // on the silent-para path too, BEFORE the facing==0 body-art
+        // guard — k=0 is a real fam-1 write for the mouth (the fam
+        // timeline is monotone in ops; the head art keeps its own
+        // art-invisible no-op).
+        self.mouth_fam_write(char_id, facing);
         if facing == 0 {
             return;
         }
@@ -1041,6 +1087,7 @@ impl<'a> Player<'a> {
             actn_cel_ticks: 1,
             opening_staged: false,
             compositor: CompositorState::default(),
+            mouth_law: None,
         }
     }
 
@@ -1125,7 +1172,17 @@ impl<'a> Player<'a> {
                 StateOpKind::Mood => {
                     a.mood = op.payload;
                 }
-                StateOpKind::Facing => {}
+                StateOpKind::Facing => {
+                    // W42 mouth overlay: the op-4 mood write re-read per
+                    // draw (w41-lawfit §4: the script op `<< 4 actor k >>`
+                    // sets the record's mood field; the mouth fam = k+1,
+                    // census-proven at the embedded fires — `<< 4 8 3 >>`
+                    // flips JJ to the fam-4 twin at census 1431). The
+                    // BODY-art fam timeline is NOT touched here — that is
+                    // TalkStateCel's lane; this write feeds the mouth
+                    // selector only.
+                    a.mouth_fam = Some((op.payload + 1).clamp(1, 4) as u8);
+                }
             }
             if let Some(f) = fam {
                 a.talk_family = Some(f);
@@ -1462,7 +1519,7 @@ impl<'a> Player<'a> {
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override) = {
+            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override, mouth_v20, mouth_class, mouth_fam) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
@@ -1473,8 +1530,12 @@ impl<'a> Player<'a> {
                 }
                 let idle_overlay = a.body == 4
                     && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
+                // W42 mouth overlay: ONE facing probe feeds BOTH the body
+                // twin (+50 frame above) and the mouth half (K=50) — the
+                // census's 355/355 joint locks; a second derivation here
+                // is the half-flip defect class to avoid.
                 let mirrored = actor_mirrored(a);
-                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some(), a.pose_family.is_some())
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some(), a.pose_family.is_some(), a.mouth_v20, a.mouth_class, a.mouth_fam)
             };
             let Some((id, head_id)) = sel else { continue };
     if std::env::var("HWH_SEL_TRACE").is_ok() && char_id == 10 {
@@ -1707,20 +1768,59 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
+            } else if let Some(law) = self.mouth_law.filter(|l| l.draws_for(body, mouth_class.is_some())) {
+                // W42 mouth overlay — the decoded engine law (w41-api
+                // §3.3, timing w41-lawfit §0/§3, position w40-twin G3):
+                // the face patch is its own thing at the BODY thing's
+                // record+K (ax, ay); its bitmap TL = record+K + its own
+                // anchor (= body_TL − body_anchor + mouth_anchor, ±0 on
+                // 262/262 strict census rows). The id assembles per draw
+                // (fam and K re-read — the fam rides a.mouth_fam from the
+                // op-4 timeline, K the same facing probe the body twin
+                // uses above). The class cache lives in the data state
+                // (mouth_class); silent actors HOLD (never reset by the
+                // 999 close). blit_masked cancels the piece anchor once,
+                // so dest = TL + anchor.
+                let class = mouth_class.unwrap_or(0);
+                let fam = i32::from(mouth_fam.unwrap_or(1));
+                if let Some(mid) = mouth_sprite_id(self.lib, body, fam, mouth_v20, class, mirrored) {
+                    if let Some(pdata) = self.lib.resource(b"Im08", mid) {
+                        if let Some(p) = hwh_assets::im08::decode(pdata) {
+                            // draw_tl returns the BLIT ARG (TL + anchor —
+                            // blit_masked cancels the piece anchor once),
+                            // so the net bitmap TL = record+K + anchor.
+                            let arg = crate::mouth::draw_tl(ax, ay, p.anchor_x, p.anchor_y);
+                            self.log(&format!(
+                                "mouthlaw body {body} id {mid} v20 {mouth_v20} class {class} fam {fam} mir {mirrored} tl ({},{}) tick {}",
+                                arg.0 - p.anchor_x as i32,
+                                arg.1 - p.anchor_y as i32,
+                                self.tick
+                            ));
+                            self.layers.actor.buffer.blit_masked(
+                                &p,
+                                arg,
+                                p.width.max(1),
+                                p.height.max(1),
+                                SCENE_CLIP,
+                            );
+                        }
+                    }
+                }
             } else if let Some((ox, oy)) = (!acting).then(|| talk_patch_offset(body)).flatten() {
-                // Talk-family viseme patch, ASM law shape (FINDINGS.md
-                // §5/§6): the face piece is its own thing drawn at
-                // dest = thing_xy + authored_position + header anchor
-                // (FUN_10f0_3e52 — pure translation, no mirror/scale).
-                // The authored per-body positions are recovered from the
-                // golden mouth-ink boxes (§2) pending the talk anim
-                // record decode; bodies without a golden-measured offset
-                // draw nothing (the art's own mouth shows, as in the
-                // golden rest state). blit_masked subtracts the piece's
-                // own anchor once, so dest = TL + anchor lands the
-                // bitmap at TL.
+                // Legacy talk-family viseme patch (bodies 15/16 — the
+                // non-census plays' byte-frozen path): the face piece is
+                // its own thing drawn at dest = thing_xy + authored_
+                // position + header anchor (FUN_10f0_3e52 — pure
+                // translation, no mirror/scale). blit_masked subtracts
+                // the piece's own anchor once, so dest = TL + anchor
+                // lands the bitmap at TL.
                 if let Some(vis) = mouth {
-                    if let Some(mid) = mouth_sprite_id(self.lib, body, mood, vis, false) {
+                    // Frozen bioclass ids: {body}{fam}{80 + vis%15} — the
+                    // law fn reproduces them byte-exactly at v20=0 with
+                    // the forced mirrored half (80).
+                    if let Some(mid) =
+                        mouth_sprite_id(self.lib, body, mood.clamp(1, 4), 0, (vis % 15) as u8, true)
+                    {
                         if let Some(pdata) = self.lib.resource(b"Im08", mid) {
                             if let Some(p) = hwh_assets::im08::decode(pdata) {
                                 let tl = (ax + ox, ay + oy);
@@ -2806,6 +2906,9 @@ mod tests {
             facing_applied: None,
             mirror_init: true,
             mouth: None,
+            mouth_v20: 0,
+            mouth_class: None,
+            mouth_fam: None,
             action: None,
             action_cel: None,
             pending_acts: Vec::new(),
