@@ -1,12 +1,12 @@
 {
   "play": "demo",
-  "date": "2026-10-13T19:20:00Z",
-  "commit": "1a8f19b5",
+  "date": "2026-10-17",
+  "commit": "b76170c9",
   "render_flags": "play_hhi demo.hhi -> golden/macos9/sessions/recomp-demo-hhi-lut: fps 30, tick_rate 30, stage 640x455, bg Im08 600 override (pin; the op-18 36 cut re-sets 600 in bioclass), font original-bioclass/font/font.bin, --lut demo-original/durations.json (19 segments, 19/19 speak ops bound, 0 unbound), --capture-start-frame 0 (demo LUT is click-anchored), --render-clamp-tick 8490; coverage ticks 0..4829 (4830 frames; last caption ends 161.0 s, manifest tail 4830..8490 has no play content)",
   "diff_start": 0,
   "resampler": "sips bmp crop 316,84,957,539 -> --resampleHeightWidth 455 640 -> sips --resampleHeightWidth 125 250 (frozen; u8 luma cache)",
   "pairs": 181,
-  "mean_mae": 4.7891,
+  "mean_mae": 4.6981,
   "notes": [
     "WAVE-20 RE-FREEZE (2026-10-13, JCFire lane): baseline re-stamped on the current tree via the canonical baseline procedure (manual replication of tools/goldendiff/baseline.sh steps 1-3 \u2014 the script's case block only pins bioclass): play_hhi ../demo.hhi --fps 30 --bg 600 --font ../golden/macos9/sessions/original-bioclass/font/font.bin --lut ../golden/macos9/sessions/demo-original/durations.json --capture-start-frame 0 --render-clamp-tick 8490 (4830 frames/141 events/19-19 bound, identical to the frozen receipt), goldendiff --vm-manifest ../golden/macos9/sessions/demo-vm-capture/vm_manifest.tsv --crop-golden 316,84,957,539. Old frozen (wave-17, f4837a41) mean 4.8894 -> new 4.7891 @181 skipped 6, <20: 179/181. Drift = accepted post-freeze lanes (waves 18-20: x1law/cast/tone/state-op law; demo contains no op-2/op-4 state ops, so the wave-20 fire table is unreachable here \u2014 verified by key audit); perframe superseded sha256 d3c111482ffe16d99a10ebddc608e393e441f78f1b85a958f880b23fa832da85.",
     "WAVE-7 (2026-10-12, LUT re-bind to VM frame evidence): durations.json re-windowed from the capture frames under the kept-frame dedup law (a manifest frame is kept only when it differs from the previous kept frame, so every cited tick is the FIRST frame showing that content; onset = first caption frame, end = first clear/flip frame). All 19 segments re-windowed, fabricated 'The Next Day At School...' caption segment deleted (the title is a stage op), trailing empty-text segment replaced by its real text (Let's see how much he likes peanut butter...). Every old->new window with frame cites is documented in the LUT notes[] array.",
@@ -339,14 +339,5 @@
     "crop_ab": "26 stratified ticks (incl. pinned 3242/3990/4590/4620) through the exact frozen chain: V0 (316,84,957,539) max drift vs frozen perframe 0.0000 [gate]; V1 y-2 +1.9540, V2 x+1 +1.7329, V3 both +3.4761 - every 'corrected' variant LOSES",
     "decision": "NO chain, renderer, goldendiff, or metric change; the law is landed as documentation + tool + stale-geometry warning; baseline UNCHANGED (mean 5.4161, 181 pairs); demo.perframe.txt byte-identical (sha256 8dd99204...)"
   },
-  "chain": [
-    {
-      "date": "2026-10-17",
-      "wave": 32,
-      "from": 4.8437,
-      "to": 4.6981,
-      "why": "arm-timing law landing (PROGRESS wave-32); all five improve-or-hold; law literals S=3151 + five 33e-RE boundaries"
-    }
-  ],
-  "mean": 4.6981
+  "why": "wave-32 arm-timing landing; all five improve-or-hold; see PROGRESS wave-32 addendum"
 }

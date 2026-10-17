@@ -80,7 +80,8 @@ final-state laws, evidence anchors, and open items.
   pair < 20. Corpus plays use `goldendiff --vm-manifest` with crop
   `316,84,957,539` (the content-rect law; see
   `tools/demo_registration_law.py` §5 for the built-in drift gate).
-- **Frozen baselines** (wave-26 re-strike, 2026-10-16): bioclass
+- **Frozen baselines** (wave-26/27 strikes — SUPERSEDED 2026-10-17 by
+  the wave-32 arm-timing re-freeze; current pins in the header): bioclass
   **8.5219** @1689 (the op-1 act law; +0.0007 on 5 rows vs the 8.5212
   gate-turn pin — 3 laugh arm-timing rows = the measured_fire_page
   standing TODO, 1 row improved by the Faces-free cry cadence) ·
@@ -93,8 +94,10 @@ final-state laws, evidence anchors, and open items.
   translate brightened the demo arcade's golden-DARK index-0 ceiling,
   28 rows at +33 = the whole 4.79→9.63 drift; the revert restores the
   UNIFORM translate law, bioclass provably indifferent (CMP_EXIT=0),
-  demo/005 recover to the wave-36/37 law-backed residue). Baseline shas
-  pinned in `golden/baselines/*.meta.json`; perframe refs on disk.
+  demo/005 recover to the wave-36/37 law-backed residue). Baseline
+  provenance (commit/date/flags/resampler) in `golden/baselines/*.meta.json`;
+  perframe refs on disk.
+
 - **Suite.** `cargo +stable test --workspace` — rustup stable only
   (homebrew rust 1.96 is dyld-broken against llvm 23). 34 suites; wave-29
   close measured 866/0, wave 34 hwh-host lib 1,210/0, wave 35 executed
@@ -676,7 +679,9 @@ grew the suite to 1698/0 (lib 1,458/0).
   windows): zero +510/+526 locks OUTSIDE JJ's 4590 deferral window —
   inside it the 8510/8104/8526 cycle is REAL and window-exclusive
   (census.json: jj-cycle-1/b8 carries 8526 top-4/5 in all 13 entries;
-  jj-post-disarm/b8 has 8510 top-1 in 7/8, mae 18.15 at tick 4596);
+  jj-post-disarm/b8 has 8510 rank-2 (top[1]) in 7/8 behind 8519, mae
+  18.15 at tick 4596 — the cycle rests on the move-batch decode +
+  window-exclusivity, not rank-1 pixel matches);
   104-only locks are non-diagnostic (8104 = the stand head).
   Per-actor walk art = POSE/STAND variants (Tiffanie 3500, Chuck 6304/6537, Lucille
   10130/10304) — never the pose-5 triple; the v1 regression explained
