@@ -315,6 +315,133 @@ impl OpList {
     }
 }
 
+/// The slot-hold of the walk-art bank pacer (v2-spec §2.2, §5 risk 2):
+/// one bank id holds 30-45+ ticks (celcensus3 §4 sampling note — the
+/// 15-tick golden cadence bounds slot holds ≥15 with ~2-4 slots per
+/// walk; v1's one-record-per-tick rotation drew ~10× too many slot
+/// changes and is CUT). 45 sits inside the measured 30-45+ band.
+pub const WALK_SLOT_HOLD: u64 = 45;
+
+/// One measured walk window (v2-spec §1 census tables + chargecensus
+/// §4): the release tick of the half-rate translation plus the window's
+/// walk-family bank. Pure per-play DATA — keyed (body, dispatch tick),
+/// never a code path (spec change item 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WalkMove {
+    /// The cast body the window is measured on (the §1 lookup key after
+    /// the driver's char_id → body resolution).
+    pub body: u32,
+    /// The port's decoded dispatch tick (the walk_trace arm/collapse
+    /// tick — the same ticks chargecensus §1 tables).
+    pub dispatch: u64,
+    /// The measured golden start/release of the translation (chargecensus
+    /// §4). release > dispatch = the DEFERRED class: the walk pins at the
+    /// START rec from dispatch+1 (phase 1: the bank pacer runs in place,
+    /// position pinned) and the translation releases at this tick (phase
+    /// 2, half rate). release ≤ dispatch = dispatch-anchored: the
+    /// translation runs from dispatch+1 pre-advanced by
+    /// floor((dispatch−release)/2) steps (the golden walk is already
+    /// running at dispatch — risk 3's start skew carried as data, not
+    /// chased with a law).
+    pub release: u64,
+    /// The window's §1 walk-family bank, census draw order. An EMPTY bank
+    /// (Billie's frame-poor windows; JJ@675's pre-dispatch walk) draws
+    /// nothing — the family law renders the window. 104-only locks never
+    /// gate a bank (celcensus3 §1 negative control); the +104 member
+    /// appears only where the census measured it inside the window.
+    pub bank: &'static [i16],
+}
+
+/// Per-play walk scheduling data (v2-spec §1-§2 data layer). The default
+/// is the FROZEN engine: no table, τ=0 — the dispatch charge law and the
+/// 1-step-per-tick spread, byte-frozen for every play but jjfood
+/// (bioclass/demo CMP gates; the charge-law split test pins the split).
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct WalkProfile {
+    /// The walk thing's timescale +0x36. MEASURED-RATE STAND-IN (wave-33
+    /// op-0b author census): the engine authors +0x36 only via op-0b —
+    /// payload 10 at the walk-art arm (1178:0832), payload 0 at the
+    /// instant arm (1178:0933), ctor default 6 — and never 2. τ=2 here
+    /// = the measured golden 4.07px/t half-rate (one 8.15px step per 2
+    /// ticks, duration ≈ 2N) realized through the VM's existing τ wait
+    /// law; the payload-10 arm's exact pacing composition is the open
+    /// decode (`WALK_OPEN_36` family). τ=0 = the frozen 1-step-per-tick
+    /// drain.
+    pub timescale: i32,
+    /// The per-move measured windows; empty = the frozen charge law.
+    pub moves: &'static [WalkMove],
+}
+
+impl WalkProfile {
+    /// The frozen default (explicit form of [`Default`]).
+    pub fn frozen() -> WalkProfile {
+        WalkProfile::default()
+    }
+
+    /// True when no per-play walk data is carried (the byte-frozen
+    /// dispatch behavior).
+    pub fn is_frozen(&self) -> bool {
+        self.moves.is_empty() && self.timescale == 0
+    }
+
+    /// The measured window for a dispatch: keyed (body, dispatch tick).
+    /// `None` = no window (the frozen charge law for a frozen profile;
+    /// a jjfood untabled dispatch spreads dispatch-anchored at τ=2 —
+    /// spec §3: within jjfood the collapse branch is gone entirely).
+    pub fn move_for(&self, body: u32, dispatch: u64) -> Option<&'static WalkMove> {
+        self.moves
+            .iter()
+            .find(|m| m.body == body && m.dispatch == dispatch)
+    }
+
+    /// jjfood — the measured table (chargecensus §4 release ticks +
+    /// celcensus3 §1 banks; v2-spec §1/§2.3, carried verbatim as
+    /// implementation targets until the op-list decode sources them —
+    /// `WALK_OPEN_36`). Release values are the §2.3 measured
+    /// start/release ticks; banks are the §1 per-window census ids in
+    /// draw order. Billie (body 7) is frame-poor (spec §3): no bank —
+    /// her windows schedule the position only.
+    pub fn jjfood() -> WalkProfile {
+        WalkProfile {
+            timescale: 2,
+            moves: &[
+                // B7 @0: edge-park through the title beat, first motion
+                // 126 (census §1 row 1: golden ~126-148 → ~180-201).
+                WalkMove { body: 7, dispatch: 0, release: 126, bank: &[] },
+                // J8 @675: golden walk 631→675 (arrival = speech_start
+                // 675, §4 delta −44); at dispatch the walk is 44/46
+                // done — skip 22 of N=23, one step lands at 676.
+                WalkMove { body: 8, dispatch: 675, release: 631, bank: &[] },
+                // L10 @1515: start ≈ speech_stop 1515 (the dispatch
+                // boundary, delta ≈0); 1551 lock = 10130.
+                WalkMove { body: 10, dispatch: 1515, release: 1515, bank: &[10130] },
+                // L10 @2280: exit walk_to, ≈0 skew; 2286 → 10330,
+                // 2301 → 10304.
+                WalkMove { body: 10, dispatch: 2280, release: 2281, bank: &[10330, 10304] },
+                // C6 @2685: start = speech_start 2625 +1 (delta −59);
+                // 2691 lock .976 = 6537.
+                WalkMove { body: 6, dispatch: 2685, release: 2626, bank: &[6537] },
+                // C6 @3675: +1; 3681 → 6304; arrival ~3750 = 2N.
+                WalkMove { body: 6, dispatch: 3675, release: 3676, bank: &[6304] },
+                // T3 @3810: −26; 3831/3846 → 3500.
+                WalkMove { body: 3, dispatch: 3810, release: 3784, bank: &[3500] },
+                // T3 @4590: deferred +26 (the twirl-glasses 7-op pose
+                // queued @4590); start-rec frames 3135/3144/3154
+                // (weak locks — spec risk 4: keep the ids, don't
+                // over-weight).
+                WalkMove { body: 3, dispatch: 4590, release: 4616, bank: &[3135, 3144, 3154] },
+                // J8 @4590: THE deferred window — cels in place at
+                // (192,41) from 4591 (8519 through ~4641+, 8104
+                // 4656-4686), release ~4690, arrival ~4707.
+                WalkMove { body: 8, dispatch: 4590, release: 4690, bank: &[8519, 8104] },
+                // B7 @4590: holds (124,71) through ~4725, walks to her
+                // speech_start 4740 boundary (arrival ≈4746).
+                WalkMove { body: 7, dispatch: 4590, release: 4726, bank: &[] },
+            ],
+        }
+    }
+}
+
 /// Per-actor offstage entry anchor x — the VM group's default entry field
 /// (+0x12; getter 1058:0500 reads it unconditionally for op-15 walks,
 /// side=0). Corpus-frozen values (see the module-header anchor law):
@@ -545,5 +672,75 @@ mod tests {
         let mut job = WalkJob::new(348, 17, -45, 35, 8);
         assert_eq!(job.n, 49);
         assert_eq!(job.step(), Some((340, 17)), "leftward, y step <1");
+    }
+
+    /// The v2 data layer (v2-spec §1): the frozen default carries no
+    /// table and τ=0; jjfood carries τ=2 and all ten measured windows,
+    /// keyed (body, dispatch tick).
+    #[test]
+    fn walk_profile_frozen_default_and_jjfood_table() {
+        let frozen = WalkProfile::frozen();
+        assert!(frozen.is_frozen());
+        assert_eq!(frozen.timescale, 0);
+        assert!(frozen.moves.is_empty());
+        assert_eq!(frozen.move_for(8, 4590), None, "frozen: no windows");
+
+        let jj = WalkProfile::jjfood();
+        assert!(!jj.is_frozen());
+        assert_eq!(jj.timescale, 2, "τ_walk = 2: the golden 4.07px/t half-rate");
+        assert_eq!(jj.moves.len(), 10, "all ten golden moves tabled");
+        // Every dispatch tick of the chargecensus §1 table, keyed by body.
+        for (body, dispatch) in [
+            (7u32, 0u64),
+            (8, 675),
+            (10, 1515),
+            (10, 2280),
+            (6, 2685),
+            (6, 3675),
+            (3, 3810),
+            (3, 4590),
+            (8, 4590),
+            (7, 4590),
+        ] {
+            assert!(
+                jj.move_for(body, dispatch).is_some(),
+                "window ({body}, {dispatch}) tabled"
+            );
+        }
+        assert_eq!(jj.move_for(8, 676), None, "non-dispatch ticks are untabled");
+        assert_eq!(jj.move_for(9, 4590), None, "unmeasured bodies are untabled");
+    }
+
+    /// The §1 measured banks ride the table verbatim (celcensus3 census
+    /// ids): JJ's 4590 window is window-EXCLUSIVE {8519, 8104}; the
+    /// frame-poor Billie windows carry NO bank (the family law renders);
+    /// Chuck's ids split per window (entrance 6537 vs walk-to 6304);
+    /// Tiffanie's 4590 start-rec frames keep the weak-lock ids (spec
+    /// risk 4).
+    #[test]
+    fn walk_profile_banks_are_the_measured_census_ids() {
+        let jj = WalkProfile::jjfood();
+        let m = |body: u32, dispatch: u64| jj.move_for(body, dispatch).unwrap();
+        assert_eq!(m(8, 4590).bank, &[8519, 8104]);
+        assert_eq!(m(8, 4590).release, 4690, "the ~4690 release pin");
+        assert_eq!(m(7, 4590).bank, &[], "Billie frame-poor: no bank");
+        assert_eq!(m(7, 4590).release, 4726);
+        assert_eq!(m(7, 0).bank, &[]);
+        assert_eq!(m(8, 675).bank, &[], "JJ@675 walks pre-dispatch: no bank");
+        assert_eq!(m(6, 2685).bank, &[6537]);
+        assert_eq!(m(6, 3675).bank, &[6304]);
+        assert_eq!(m(10, 1515).bank, &[10130]);
+        assert_eq!(m(10, 2280).bank, &[10330, 10304]);
+        assert_eq!(m(3, 3810).bank, &[3500]);
+        assert_eq!(m(3, 4590).bank, &[3135, 3144, 3154]);
+        assert_eq!(m(3, 4590).release, 4616);
+        // No synthesized {+510, +104, +526} triple anywhere (the v1
+        // regression is dead as data too — celcensus3 §1 negative).
+        for mv in jj.moves {
+            for cel in mv.bank {
+                assert_ne!(cel % 1000, 510);
+                assert_ne!(cel % 1000, 526);
+            }
+        }
     }
 }

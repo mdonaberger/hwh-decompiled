@@ -63,7 +63,15 @@ mkdir -p "$OUT" "$CACHE"
 echo "== render ($SCRIPT $FLAGS) =="
 (cd recomp && cargo run --release -p hwh-app --bin play_hhi -- \
   "../$SCRIPT" "../$RENDER" $FLAGS \
-  --font "../$FONT" --lut "../$LUT") | tail -1
+  --font "../$FONT" --lut "../$LUT") > "$RENDER/render.log" 2>&1
+tail -1 "$RENDER/render.log"
+# ENGINE GATE (2026-10-17, wave-33): a baseline may only be struck from a
+# sidecar-engine render. A mouth-blind fallback (espeak-ng/Null: the
+# svtts-sidecar binary absent) silently changes viseme frames — the wave-32
+# freeze carried an uncommitted-binary render and this assert is the
+# recurrence guard. Also proves the binary actually rebuilt from this tree.
+grep -q "SVTTS speech engine up" "$RENDER/render.log" \
+  || { echo "ENGINE-GATE-FAIL: sidecar engine did not come up (see $RENDER/render.log)"; exit 1; }
 
 echo "== diff (start=$START, golden crop: ${GOLDEN_CROP:-none}) =="
 CROP_ARGS=""
@@ -92,7 +100,8 @@ cp "$RENDER/check.perframe.txt" "$OUT/$PLAY.perframe.txt"
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo uncommitted)
 MEAN=$(sed -n 's/^pairs \([0-9]*\)$/pairs \1/p; s/^mean \([0-9.]*\)$/mean \1/p' \
   "$OUT/$PLAY.perframe.txt" | tr '\n' ' ')
-RENDER_FLAGS="$FLAGS --font $FONT --lut $LUT" GOLDEN_CROP="$GOLDEN_CROP" python3 - "$OUT/$PLAY.meta.json" "$PLAY" "$COMMIT" "$MEAN" "$START" <<'PYEOF'
+BIN_SHA=$(shasum -a 256 recomp/target/release/play_hhi | cut -c1-16)
+RENDER_FLAGS="$FLAGS --font $FONT --lut $LUT" GOLDEN_CROP="$GOLDEN_CROP" BIN_SHA="$BIN_SHA" python3 - "$OUT/$PLAY.meta.json" "$PLAY" "$COMMIT" "$MEAN" "$START" <<'PYEOF'
 import json, os, sys, datetime
 path, play, commit, mean, start = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(), sys.argv[5]
 pairs = int(mean[1]) if len(mean) > 1 else None
@@ -110,6 +119,8 @@ json.dump({
     "resampler": resampler,
     "pairs": pairs,
     "mean_mae": mae,
+    "engine": "svtts-sidecar",
+    "play_hhi_sha256_16": os.environ.get("BIN_SHA"),
 }, open(path, "w"), indent=2)
 print(f"baseline written: {path} (pairs={pairs}, mean={mae})")
 PYEOF

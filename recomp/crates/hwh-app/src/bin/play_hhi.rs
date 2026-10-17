@@ -28,7 +28,7 @@ use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
 use hwh_logic::speech::{chop, MAX_SPAN};
 use hwh_logic::state_ops::StateOpKind;
 use hwh_host::anim::ThingVm;
-use hwh_logic::walk::{OpList, WalkJob};
+use hwh_logic::walk::{OpList, WalkJob, WalkProfile, WALK_SLOT_HOLD};
 use hwh_logic::tokens::SceneToken;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -408,6 +408,18 @@ fn main() {
     // The armed walk slots (rows 52/64): the ported 1178:0624 stepper —
     // collapse-vs-spread per the dispatch pass's speech charge.
     let mut walks = WalkDriver::default();
+    // The walk lane's per-play data (v2-spec §1-§2 — the same per-play
+    // corpus-pacing shape as the act lane's ACTN_CEL_TICKS_JJFOOD pin
+    // above): jjfood carries the measured windows (chargecensus §4
+    // release ticks, celcensus3 §1 banks) and the τ=2 half-rate; every
+    // other play keeps the frozen τ=0 engine (the bioclass/demo/005/
+    // philned byte-frozen gates).
+    if Path::new(&script)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().contains("jjfood"))
+    {
+        walks.profile = hwh_logic::walk::WalkProfile::jjfood();
+    }
     let mut speeches: Vec<SpeechSpan> = Vec::new();
 
     // Pre-bind every speak op, in WALK order (segments are consumed in
@@ -1097,11 +1109,14 @@ fn main() {
     // frames merge into tick order (see render_events_jsonl).
     let ev = render_events_jsonl(&player.events, &speeches, &frame_events);
     std::fs::write(out.join("events.jsonl"), ev).unwrap();
-    // walk_trace.tsv (rows 52/64 verifier): every walk the charge law
-    // collapsed (`collapse` rows: tick, char, N, charge, site) and every
-    // spread walk's arm + per-tick steps (`arm` rows: tick, char, x0, y0,
-    // x1, y1, N, site; `step` rows: tick, char, x, y, i, N). Compare the
-    // spread windows against the jjfood golden walk oracle.
+    // walk_trace.tsv (rows 52/64 verifier): every walk the dispatch
+    // instant decision collapsed (`collapse` rows: tick, char, N, charge,
+    // site), every spread walk's arm + per-tick steps (`arm` rows: tick,
+    // char, x0, y0, x1, y1, N, site; `step` rows: tick, char, x, y, i, N)
+    // plus the v2 lane (`walk_cel` rows: tick, char, bank id — §1 bank
+    // pacer draws only; `release` rows: tick, char — the release
+    // crossing). Compare the spread windows against the jjfood golden
+    // walk oracle.
     if !walks.trace.is_empty() {
         let mut tsv = String::from("kind\ttick\tchar\trest...\n");
         tsv.push_str(&walks.trace.join("\n"));
@@ -1143,6 +1158,18 @@ fn actor_pos(player: &Player, char_id: i32) -> Option<(i32, i32)> {
         .map(|a| (a.x, a.y))
 }
 
+/// The actor's cast body id — the §1 data-layer lookup key (char_id →
+/// body, then (body, dispatch tick) against the play's
+/// [`WalkProfile`]). `None` = no actor for the char (the caller keeps
+/// the current position).
+fn actor_body(player: &Player, char_id: i32) -> Option<u32> {
+    player
+        .actors
+        .iter()
+        .find(|a| a.char_id == char_id)
+        .map(|a| a.body)
+}
+
 /// One armed walk slot (the engine's 0x22 walk job) in the playback.
 ///
 /// Transport (wave-23 WalkVM): the step POSITIONS ride the ported HH16
@@ -1163,36 +1190,94 @@ fn actor_pos(player: &Player, char_id: i32) -> Option<(i32, i32)> {
 /// op1 anchor echo would land (0,0), and on every corpus spread walk the
 /// placement write is the same-position no-op the frozen w21 perframes
 /// pin (bounded open: entry-anchor visibility reconciliation).
+///
+/// v2 scheduling (v2-spec §2): a tabled window arms TWO phases — phase 1
+/// pins the actor at the START rec (the VM stays gated through
+/// `hold_until` = the measured release) while the §1 bank pacer draws the
+/// window's walk art in place; phase 2 releases the translation at
+/// `hold_until`+1 at the profile timescale (τ=2 → one step per 2 ticks,
+/// duration ≈ 2N). A dispatch-anchored window (release ≤ dispatch) arms
+/// pre-advanced: the steps the golden already walked sit in `job.i`, the
+/// program bakes the remainder, and the pacer runs ON the moving window.
 struct WalkState {
     char_id: i32,
     job: WalkJob,
+    /// The actor's stage position per the walk law: the LAST LANDED
+    /// step (the pump wrote it through the abspos seam), initialized at
+    /// the arm's from-point. The golden-past steps of a pre-advanced
+    /// arm (`job.i` starting at the skip) were never landed in the
+    /// port — the same-tick op-15→op-3 retarget must chain from HERE
+    /// (the port's truthful position), not from `job.position(job.i)`,
+    /// or the pair would collapse instead of walking entry→pin as ONE
+    /// walk (the v1 anchor law).
+    cur: (i16, i16),
     /// Player tick that armed (or re-targeted) the job: step i lands at
     /// armed_tick + i (ONE step per engine tick — the VM drain paces it).
     armed_tick: u64,
+    /// The release pin (v2 phase 1): the VM program is not drained while
+    /// now ≤ hold_until — the position stays PINNED at the start rec.
+    /// = armed_tick for every non-tabled arm (frozen plays,
+    /// dispatch-anchored windows) → the exact frozen drain shape.
+    hold_until: u64,
+    /// True when the arm came from a release > dispatch window (the
+    /// deferred class): the release crossing drops the pacer's held cel
+    /// (the family law draws the walk/stand art through the
+    /// translation).
+    deferred: bool,
+    /// The window's §1 walk-family bank (census order). Empty = no
+    /// draws; the family law renders the window.
+    bank: Vec<i16>,
+    /// Pacer state: the next bank index and the tick it draws.
+    pace_ix: usize,
+    pace_next: u64,
+    /// Whether the pacer has drawn at all (only then does the release
+    /// crossing carry a clear).
+    paced: bool,
+    /// The release crossing emitted (once).
+    cleared: bool,
     /// The actor's walk thing: the ABSPOS program drained by the pump.
     vm: ThingVm,
     /// The 1178:03c8 op-list runner state (corpus: no recovered records).
     list: OpList,
 }
 
+impl WalkState {
+    /// The last tick the bank pacer may draw: the release pin for the
+    /// deferred class (the art STOPS at release — golden JJ@4701 is
+    /// family stand mid-corridor), unbounded for dispatch-anchored
+    /// walks (the art rides the moving window to the walk end, where
+    /// the restage clears it).
+    fn art_stop(&self) -> u64 {
+        if self.deferred {
+            self.hold_until
+        } else {
+            u64::MAX
+        }
+    }
+}
+
 /// The playback's armed walk slots — the ported MAIN16 walk stepper
 /// (1178:0624, PROGRESS rows 52/64). Arms on op-15 walk-bys and op-3
-/// walk-tos whose cadence N = trunc(dist/speed) exceeds the dispatch
-/// pass's speech lag (THE CHARGE LAW, 2026-10-13 — the lag input is the
-/// scene's speech span; the queue pump's catch-up drains a whole ≤lag
-/// cadence inside the arming pass, which is exactly the frozen instant
-/// behavior). Bioclass/demo walk paras carry the verse speech well over
-/// their N (12/15/24/9 vs 27-82-tick charges) → collapse = byte-frozen
-/// gates; jjfood's textless walk cues charge the 900ms floor (27 ticks)
-/// under N=49/38/31 → spread ONE step per tick through the VM drain, the
-/// golden walk oracle (A f19-f22, C+D f112-f170, F+E f243-f261). Landed
-/// positions return to the pump, which writes them through the Player
-/// abspos seam (the 1020:1b03 prop-6 equivalent); `trace` records the
-/// whole walk history as TSV rows for the oracle comparison.
+/// walk-tos. Frozen profile (every play but jjfood): the dispatch pass's
+/// speech lag collapses N ≤ lag walks to the instant delta (THE CHARGE
+/// LAW, 2026-10-13 — byte-frozen bioclass/demo gates) and spreads the
+/// rest ONE step per tick. jjfood (`WalkProfile::jjfood`): every walk
+/// spreads per the measured §2.3 table — deferred windows pin at the
+/// START rec until the measured release, everything runs at the τ=2
+/// half-rate (duration ≈ 2N, the golden 4.07px/t), and the §1 bank
+/// pacer draws the window's walk art. Landed positions return to the
+/// pump, which writes them through the Player abspos seam (the
+/// 1020:1b03 prop-6 equivalent); `trace` records the whole walk history
+/// as TSV rows for the oracle comparison (arm/collapse/step plus the v2
+/// walk_cel/release rows).
 #[derive(Default)]
 struct WalkDriver {
     active: Vec<WalkState>,
     trace: Vec<String>,
+    /// The per-play walk data (frozen by default; jjfood pinned at
+    /// construction — the same per-play corpus-pacing shape as the act
+    /// lane's `ACTN_CEL_TICKS_JJFOOD`).
+    profile: WalkProfile,
 }
 
 /// The driver's per-walk VmHost: collects the ABSPOS lands (the op6
@@ -1205,8 +1290,13 @@ struct WalkVmHost {
 }
 
 impl hwh_host::anim::VmHost for WalkVmHost {
-    fn load_anim(&mut self, _vm: &mut ThingVm, _id: u16, x: i16, y: i16) -> bool {
+    fn load_anim(&mut self, vm: &mut ThingVm, _id: u16, x: i16, y: i16) -> bool {
         self.loads.push((x, y));
+        // The pump's abspos write repaints the walk thing — the
+        // renderer-side +0x2e clear (the sticky-dirty gate would
+        // otherwise hold the drain open every tick and defeat the τ=2
+        // pacing; the frozen τ=0 path never reads the flag).
+        vm.clear_dirty();
         false
     }
     fn dispose_anim(&mut self, _vm: &mut ThingVm) {}
@@ -1250,16 +1340,17 @@ impl WalkDriver {
         }
     }
 
-    /// The in-flight walk's current interpolated position (the job owns
-    /// the walker until it lands — `position(job.i)`; the actor state
-    /// lags by construction because steps write back per tick). None =
+    /// The in-flight walk's current interpolated position — the last
+    /// step the pump actually LANDED ([`WalkState::cur`]; the actor
+    /// state lags by construction because steps write back per tick).
+    /// A pre-advanced arm reports its from-point until a real step
+    /// lands (the golden-past skips never wrote the stage). None =
     /// no walk in flight; the caller falls back to the actor position.
     fn current_pos(&self, char_id: i32) -> Option<(i16, i16)> {
-        self
-            .active
+        self.active
             .iter()
             .find(|w| w.char_id == char_id)
-            .map(|w| w.job.position(w.job.i))
+            .map(|w| w.cur)
     }
 
     /// Arm or re-target the walk (op-3 re-arms slot 0x22): replaces any
@@ -1268,33 +1359,83 @@ impl WalkDriver {
     /// lands the walker exactly on the refined target). The speed is
     /// read once from the actor's thing (+0x2b — job+0x2b, :06ef→job+0x2d
     /// @0705); the program bakes the ABSPOS step table at arm.
-    fn arm(&mut self, char_id: i32, from: (i32, i32), to: (i32, i32), now: u64, why: &str) {
+    ///
+    /// v2 (per-play [`WalkProfile`]): a tabled (body, dispatch) window
+    /// arms with the measured release pin, the §1 bank, and the profile
+    /// timescale; a release before dispatch pre-advances the job by
+    /// floor((dispatch−release)/2) steps (the golden walk is already
+    /// running — the skipped steps ride `job.i`, the program bakes the
+    /// remainder). Untabled arms (and the whole frozen profile) keep
+    /// the exact v1 shape: hold_until = armed_tick, no pin, no bank,
+    /// τ=0.
+    fn arm(&mut self, char_id: i32, from: (i32, i32), to: (i32, i32), now: u64, why: &str, body: u32) {
         let (x0, y0) = (sat_i16(from.0), sat_i16(from.1));
         let (x1, y1) = (sat_i16(to.0), sat_i16(to.1));
         let speed = self.thing_speed(char_id);
         let n = WalkJob::steps_between(x0, y0, x1, y1, speed);
         self.trace
             .push(format!("arm\t{now}\t{char_id}\t{x0}\t{y0}\t{x1}\t{y1}\t{n}\t{why}"));
-        let job = WalkJob::new(x0, y0, x1, y1, speed);
+        let window = self.profile.move_for(body, now);
+        let (hold_until, skip, bank, deferred) = match window {
+            Some(m) => {
+                let skip = if m.release < now {
+                    ((now - m.release) / 2).min((n.max(0)) as u64) as i16
+                } else {
+                    0
+                };
+                (now.max(m.release), skip, m.bank.to_vec(), m.release > now)
+            }
+            None => (now, 0, Vec::new(), false),
+        };
+        let mut job = WalkJob::new(x0, y0, x1, y1, speed);
+        // The past steps of a release < dispatch window are already
+        // drained: i counts them so the trace and the completion stay
+        // in step with the golden schedule.
+        job.i = skip;
         // The 1178:0624 transport baked into the thing program: one
-        // ABSPOS + wait(-1) per interpolated step (api+0x1c loop).
+        // ABSPOS + wait(-1) per interpolated step (api+0x1c loop) — the
+        // skipped steps are not baked. The profile timescale (τ=2 for
+        // jjfood) multiplies each trailing wait: one step per 2 ticks.
         let mut vm = ThingVm::new();
-        for (x, y) in job.steps() {
+        vm.set_timescale(self.profile.timescale);
+        for (x, y) in job.steps().into_iter().skip(skip as usize) {
             vm.abspos(x, y, now as i64);
         }
+        // The dispatch tick IS the host clock (the B7@0 window appends
+        // with now == clock == 0 — the append-time `now > clock` arm
+        // can't fire): force the first-drain rebase so the τ pacing
+        // gates against the wall.
+        vm.arm_sync();
         let list = OpList::new(Vec::new(), false);
+        let pace_next = now + 1; // the pacer draws from the tick after arm
         if let Some(slot) = self.active.iter_mut().find(|w| w.char_id == char_id) {
             slot.job = job;
+            slot.cur = (x0, y0);
             slot.vm = vm;
             slot.list = list;
             slot.armed_tick = now;
+            slot.hold_until = hold_until;
+            slot.deferred = deferred;
+            slot.bank = bank;
+            slot.pace_ix = 0;
+            slot.pace_next = pace_next;
+            slot.paced = false;
+            slot.cleared = false;
         } else {
             self.active.push(WalkState {
                 char_id,
                 job,
+                cur: (x0, y0),
+                armed_tick: now,
+                hold_until,
+                deferred,
+                bank,
+                pace_ix: 0,
+                pace_next,
+                paced: false,
+                cleared: false,
                 vm,
                 list,
-                armed_tick: now,
             });
         }
     }
@@ -1303,41 +1444,92 @@ impl WalkDriver {
         self.active.retain(|w| w.char_id != char_id);
     }
 
-    /// ONE engine tick: every due walk drains exactly one record group
-    /// from its thing VM (the op6 step lands; the trailing wait(-1)
-    /// defers the next pass — 1020:1709-1770 with the zeroed timescale),
-    /// step N lands on the target and the completion free (1020:1865-18b5)
-    /// drops the slot (the api+0x2c notify has no further host effect).
-    /// The op-list runner ticks one record beside the VM (1178:03c8).
+    /// ONE engine tick. Every due walk first runs the §1 bank pacer
+    /// (one draw per [`WALK_SLOT_HOLD`] — in place at the START rec
+    /// during a release pin, on the moving window for dispatch-anchored
+    /// walks; an RF-absent id silently skips at the draw seam
+    /// `Player::set_walk_cel`), then — past the release pin — drains
+    /// exactly one record group from its thing VM (the op6 step lands;
+    /// the trailing wait(-1) defers the next pass — 1020:1709-1770; the
+    /// profile τ scales it: τ=2 → one step per 2 ticks), step N lands on
+    /// the target and the completion free (1020:1865-18b5) drops the
+    /// slot (the api+0x2c notify has no further host effect). The
+    /// op-list runner ticks one record beside the VM (1178:03c8).
     /// Returns (landed steps as (char_id, x, y) for the caller to write
-    /// through the Player abspos seam, completed char_ids — the walk-end
-    /// restage class, `Player::walk_end_restage`).
-    fn tick(&mut self, now: u64) -> (Vec<(i32, i32, i32)>, Vec<i32>) {
+    /// through the Player abspos seam, the walk-cel effects
+    /// (char_id, Some(bank id) = draw / None = the release clear) — the
+    /// action_cel commit, completed char_ids — the walk-end restage
+    /// class, `Player::walk_end_restage`).
+    fn tick(&mut self, now: u64) -> (Vec<(i32, i32, i32)>, Vec<(i32, Option<i16>)>, Vec<i32>) {
         let mut landed = Vec::new();
+        let mut cels: Vec<(i32, Option<i16>)> = Vec::new();
         let mut done: Vec<i32> = Vec::new();
         for slot in &mut self.active {
             if now <= slot.armed_tick {
                 continue;
             }
-            let mut host = WalkVmHost {
-                loads: Vec::new(),
-            };
-            slot.vm.tick(now as i64, &mut host);
-            for (x, y) in host.loads {
-                slot.job.i += 1;
-                landed.push((slot.char_id, i32::from(x), i32::from(y)));
-                self.trace.push(format!(
-                    "step\t{now}\t{}\t{x}\t{y}\t{}\t{}",
-                    slot.char_id, slot.job.i, slot.job.n
-                ));
+            // The §1 bank pacer: slots hold WALK_SLOT_HOLD ticks
+            // (30-45+ measured; v1's per-tick rotation is CUT).
+            if !slot.bank.is_empty() && now >= slot.pace_next && now <= slot.art_stop() {
+                let cel = slot.bank[slot.pace_ix % slot.bank.len()];
+                slot.pace_ix += 1;
+                slot.pace_next += WALK_SLOT_HOLD;
+                slot.paced = true;
+                self.trace
+                    .push(format!("walk_cel\t{now}\t{}\t{cel}", slot.char_id));
+                cels.push((slot.char_id, Some(cel)));
             }
-            slot.list.tick();
-            if slot.vm.is_idle() || slot.job.i >= slot.job.n {
-                done.push(slot.char_id);
+            if now > slot.hold_until {
+                // The release crossing (deferred windows, once): the
+                // pacer stops — its held id drops so the family law
+                // draws the walk/stand art through the translation
+                // (golden JJ@4701: family stand 8354 mid-corridor).
+                if slot.deferred && !slot.cleared {
+                    slot.cleared = true;
+                    self.trace
+                        .push(format!("release\t{now}\t{}", slot.char_id));
+                    if slot.paced {
+                        cels.push((slot.char_id, None));
+                    }
+                }
+                let mut host = WalkVmHost {
+                    loads: Vec::new(),
+                };
+                slot.vm.tick(now as i64, &mut host);
+                for (x, y) in host.loads {
+                    slot.job.i += 1;
+                    slot.cur = (x, y);
+                    landed.push((slot.char_id, i32::from(x), i32::from(y)));
+                    self.trace.push(format!(
+                        "step\t{now}\t{}\t{x}\t{y}\t{}\t{}",
+                        slot.char_id, slot.job.i, slot.job.n
+                    ));
+                }
+                slot.list.tick();
+                // The drop: BOTH the translation and the runner done
+                // (the v1 parked-phase drain condition; the list is the
+                // vestigial empty runner, always done).
+                if (slot.vm.is_idle() || slot.job.i >= slot.job.n) && slot.list.is_done() {
+                    done.push(slot.char_id);
+                }
             }
         }
         self.active.retain(|w| !done.contains(&w.char_id));
-        (landed, done)
+        (landed, cels, done)
+    }
+}
+
+/// The dispatch instant decision (v2-spec §3): a TABLED window collapses
+/// to the instant delta only when the measured translation has fully
+/// elapsed by dispatch (release + 2N ≤ dispatch — the golden walk is
+/// already over, e.g. JJ@675 arrives at speech_start 675); within a
+/// tabled profile (jjfood) an untabled walk NEVER collapses ("only
+/// jjfood loses the collapse branch") — it spreads dispatch-anchored.
+/// The FROZEN profile keeps the byte-frozen charge law verbatim.
+fn walk_instant(profile: &WalkProfile, body: u32, tick: u64, n: i16, charge: u64) -> bool {
+    match profile.move_for(body, tick) {
+        Some(m) => m.release.saturating_add(2 * (n.max(0)) as u64) <= tick,
+        None => profile.is_frozen() && n >= 0 && (n as u64) <= charge,
     }
 }
 
@@ -1734,10 +1926,13 @@ fn dispatch_actions(
         /// START = the actor's per-actor offstage entry anchor
         /// (hwh_logic::walk::corpus_entry_x — op-15 parses side=0 → the
         /// 1058:0500 getter, group +0x12; unlisted slots keep the current
-        /// position). The dispatch pass's speech charge collapses short
-        /// walks to the instant delta — the engine's catch-up burst drains
-        /// a whole ≤charge cadence inside the arming pass, which is
-        /// exactly the frozen instant `animate`.
+        /// position). The dispatch instant decision ([`walk_instant`])
+        /// collapses short walks to the instant delta under the frozen
+        /// charge law — the engine's catch-up burst drains a whole ≤charge
+        /// cadence inside the arming pass, which is exactly the frozen
+        /// instant `animate` (bioclass/demo byte-frozen); jjfood's tabled
+        /// windows arm instead (the measured release pin + τ=2 half
+        /// rate).
         fn apply_animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
             let Some(cur) = actor_pos(self.player, char_id) else {
                 apply_action(
@@ -1770,7 +1965,8 @@ fn dispatch_actions(
                 sat_i16(staged.1 - dy),
                 speed,
             );
-            if n >= 0 && n as u64 <= self.charge {
+            let body = actor_body(self.player, char_id).unwrap_or(0);
+            if walk_instant(&self.walks.profile, body, self.player.tick, n, self.charge) {
                 apply_action(
                     self.player,
                     &hwh_hhi::Command::Animate { char_id, dx, dy, mode },
@@ -1787,6 +1983,7 @@ fn dispatch_actions(
                 (staged.0 + dx, staged.1 - dy),
                 self.player.tick,
                 "animate",
+                body,
             );
             self.player.log(&format!("animate {char_id} {dx} {dy} {mode}"));
         }
@@ -1798,9 +1995,11 @@ fn dispatch_actions(
         /// exactly on the refined target; the same-pass op-15→op-3 pair
         /// therefore walks entry-anchor→pin as ONE walk — the oracle's
         /// single N=49 walk-in); a fresh walk-to arms from the actor's
-        /// position. The charge collapse keeps the frozen instant
-        /// `move_to` (bioclass/demo pins: N≈0 against the collapsed
-        /// delta).
+        /// position. The dispatch instant decision ([`walk_instant`])
+        /// keeps the frozen instant `move_to` under the charge law
+        /// (bioclass/demo pins: N≈0 against the collapsed delta);
+        /// jjfood's tabled windows arm instead (the measured release pin
+        /// + τ=2 half rate — e.g. JJ@4590 pins at (192,41) to 4690).
         fn apply_move_to(&mut self, char_id: i32, x: i32, y: i32) {
             let cur = self
                 .walks
@@ -1820,7 +2019,8 @@ fn dispatch_actions(
                 sat_i16(y),
                 speed,
             );
-            if n >= 0 && n as u64 <= self.charge {
+            let body = actor_body(self.player, char_id).unwrap_or(0);
+            if walk_instant(&self.walks.profile, body, self.player.tick, n, self.charge) {
                 self.walks.clear(char_id);
                 apply_action(self.player, &hwh_hhi::Command::MoveTo { char_id, x, y });
                 // The collapsed walk still COMPLETES inside the arming
@@ -1843,6 +2043,7 @@ fn dispatch_actions(
                 (x, y),
                 self.player.tick,
                 if retarget { "pin-retarget" } else { "walk_to" },
+                body,
             );
             self.player.log(&format!("move {char_id} {x} {y}"));
         }
@@ -2249,11 +2450,24 @@ fn advance_capped(
             frames.push(player.buffers.final_frame.pixels.clone());
         }
         player.step();
-        let (lands, walk_done) = walks.tick(player.tick);
+        let (lands, walk_cels, walk_done) = walks.tick(player.tick);
         for (char_id, x, y) in lands {
             // The 1020:1b03 prop-6 land (player seam): one write per
             // drained ABSPOS record.
             player.abspos(char_id, x, y);
+        }
+        for (char_id, cel) in walk_cels {
+            // The walk-cel effects (the §1 bank pacer / the release
+            // crossing): a bank id lands on the action_cel slot — drawn
+            // next render through select_actor_art's precedence
+            // (verbatim; an RF-absent id falls through to the family
+            // law, the loader's silent skip). The None crossing and the
+            // walk-end restage below both restore the family law (last
+            // writer wins).
+            match cel {
+                Some(cel) => player.set_walk_cel(char_id, cel),
+                None => player.clear_walk_cel(char_id),
+            }
         }
         for char_id in walk_done {
             // The walk-end restage (wave-26): the completion notify
@@ -2987,9 +3201,9 @@ mod tests {
         apply_action, arm_text_tick, bind_para_segments, cue_window_overlaps, decode_fade_op,
         dispatch_fade_op, fallback_hold_ticks, first_words, json_escape, mix_speech_extending,
         next_page_onset, norm_text, paginate_segment, parse_durations_json, render_events_jsonl,
-        sec_to_tick, snap_state_fire, stage_op_defers, trailing_fire_ticks, DrainEvent,
-        LutSegment, WalkDriver, CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON,
-        RENDER_CLAMP_TICK, SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
+        sec_to_tick, snap_state_fire, stage_op_defers, trailing_fire_ticks, walk_instant, DrainEvent,
+        LutSegment, WalkDriver, WalkProfile, CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING,
+        PACING_ON, RENDER_CLAMP_TICK, SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
     };
     use hwh_logic::walk::DEFAULT_THING_SPEED;
     use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
@@ -4062,15 +4276,16 @@ mod tests {
     fn walk_driver_steps_one_per_tick_and_completes() {
         let mut walks = WalkDriver::default();
         // 15-tick walk (demo pair), armed at tick 100.
-        walks.arm(3, (237, 54), (115, 50), 100, "animate");
+        walks.arm(3, (237, 54), (115, 50), 100, "animate", 3);
         assert!(walks.active(3).is_some());
         // The arming tick itself steps nothing.
         assert!(walks.tick(100).0.is_empty());
         let mut last = None;
         let mut completions = 0;
         for t in 101..=115 {
-            let (landed, done) = walks.tick(t);
+            let (landed, cels, done) = walks.tick(t);
             assert_eq!(landed.len(), 1, "exactly one step on tick {t}");
+            assert!(cels.is_empty(), "the frozen profile draws no walk cels");
             if !done.is_empty() {
                 completions += 1;
                 assert_eq!(done, vec![3], "the walk-end completion names slot 3 (tick {t})");
@@ -4100,15 +4315,15 @@ mod tests {
     #[test]
     fn walk_arm_bakes_abspos_program_at_thing_speed() {
         let mut walks = WalkDriver::default();
-        walks.arm(10, (-47, 22), (348, 17), 50, "animate");
+        walks.arm(10, (-47, 22), (348, 17), 50, "animate", 10);
         let slot = walks.active(10).expect("armed");
         assert_eq!(slot.job.n, 49, "N at the thing-speed init 8 (Δ(395,−5))");
         assert_eq!(slot.vm.speed(), 8, "thing +0x2b init (1058:0874 default)");
         // SetSpeed (1058:088b) writes the thing mirror the next job reads.
         let mut walks2 = WalkDriver::default();
-        walks2.arm(10, (-47, 22), (348, 17), 50, "animate");
+        walks2.arm(10, (-47, 22), (348, 17), 50, "animate", 10);
         walks2.set_thing_speed(10, 16);
-        walks2.arm(10, (-47, 22), (348, 17), 51, "re-arm");
+        walks2.arm(10, (-47, 22), (348, 17), 51, "re-arm", 10);
         // The re-arm derived N from the 16 speed: trunc(395.03/16) = 24
         // (the doc's speed-16 law; the pin could never produce it).
         assert_eq!(walks2.active(10).expect("re-armed").job.n, 24);
@@ -4124,11 +4339,11 @@ mod tests {
     #[test]
     fn walk_driver_retargets_in_flight_and_clears() {
         let mut walks = WalkDriver::default();
-        walks.arm(10, (-47, 22), (348, 17), 50, "animate");
+        walks.arm(10, (-47, 22), (348, 17), 50, "animate", 10);
         walks.tick(51);
         walks.tick(52);
         // Pin retarget mid-flight: new job from the current position.
-        walks.arm(10, (-39, 22), (348, 17), 52, "pin-retarget");
+        walks.arm(10, (-39, 22), (348, 17), 52, "pin-retarget", 10);
         let slot = walks.active(10).expect("still armed");
         assert_eq!(
             WalkJob::steps_between(-39, 22, 348, 17, DEFAULT_THING_SPEED),
@@ -4137,6 +4352,304 @@ mod tests {
         );
         walks.clear(10);
         assert!(walks.active(10).is_none());
+    }
+
+    /// The dispatch instant decision ([`walk_instant`]): the frozen
+    /// profile keeps the byte-frozen charge law (N ≤ charge collapses);
+    /// a tabled window collapses ONLY when the measured translation has
+    /// fully elapsed by dispatch (JJ@675: release 631 + 2·23 = 677 >
+    /// 675 → arms; a walk over before dispatch → instant); an untabled
+    /// walk under a tabled profile never collapses (spec §3: only
+    /// jjfood loses the collapse branch).
+    #[test]
+    fn walk_instant_splits_frozen_charge_law_from_tabled_windows() {
+        let frozen = WalkProfile::frozen();
+        // The bioclass/demo shape: N=12 under a 27-tick charge collapses.
+        assert!(walk_instant(&frozen, 8, 1000, 12, 27));
+        assert!(!walk_instant(&frozen, 8, 1000, 49, 27), "N=49 spreads");
+        // Same relation, jjfood profile, UNtabled dispatch: never
+        // instant — jjfood spreads (the golden never collapses).
+        let jj = WalkProfile::jjfood();
+        assert!(!walk_instant(&jj, 9, 1000, 12, 27), "untabled jjfood: no collapse");
+        // JJ@675 (release 631, N=23): 631 + 46 = 677 > 675 → arms with
+        // the 22-step pre-advance.
+        assert!(!walk_instant(&jj, 8, 675, 23, 75));
+        // A window whose walk is fully over by dispatch IS instant
+        // (the golden actor already stands at the target) — probed on a
+        // window with the same J8@675 geometry dispatched past its
+        // arrival.
+        let past = WalkProfile {
+            timescale: 2,
+            moves: &[hwh_logic::walk::WalkMove {
+                body: 8,
+                dispatch: 700,
+                release: 631,
+                bank: &[],
+            }],
+        };
+        assert!(walk_instant(&past, 8, 700, 23, 75), "release 631 + 46 = 677 ≤ 700");
+        assert!(!walk_instant(&past, 8, 676, 23, 75), "677 > 676: still running");
+        // The 4590 pileup: JJ N=8 (release 4690 → arms), Billie N=10
+        // (release 4726 → arms), Tiffanie N=31 (release 4616 → arms).
+        assert!(!walk_instant(&jj, 8, 4590, 8, 27));
+        assert!(!walk_instant(&jj, 7, 4590, 10, 27));
+        assert!(!walk_instant(&jj, 3, 4590, 31, 27));
+        // The six port-spread moves stay spreads.
+        for (body, tick, n) in [(10u32, 1515u64, 49i16), (10, 2280, 49), (6, 2685, 49), (6, 3675, 37), (3, 3810, 49)] {
+            assert!(!walk_instant(&jj, body, tick, n, 27), "{body}@{tick} arms");
+        }
+    }
+
+    /// THE v2 flagship (v2-spec §2.2, chargecensus §2): JJ@4590 arms
+    /// two-phase — the position is PINNED (no lands) from 4591 through
+    /// the 4690 release while the §1 bank pacer draws {8519, 8104} in
+    /// place on 45-tick slot holds (3 draws ≤ the ~3-transition probe),
+    /// the release crossing emits the clear, and the translation then
+    /// drains one step per 2 ticks (τ=2): first step 4691, step 8
+    /// (N=8) on the target at 4705, slot freed at the walk end (the
+    /// restage ≈4707 probe, NOT at the 4590 dispatch).
+    #[test]
+    fn walk_v2_deferred_two_phase_jj4590() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::jjfood();
+        walks.arm(8, (192, 41), (262, 39), 4590, "move_to", 8);
+        let slot = walks.active(8).expect("armed");
+        assert_eq!(slot.job.n, 8, "Δ(70,−2) at speed 8");
+        assert_eq!(slot.hold_until, 4690, "the measured release pin");
+        assert!(slot.deferred);
+        assert_eq!(slot.bank, vec![8519, 8104]);
+        // Phase 1: pinned — zero lands through 4690; the pacer draws
+        // 8519 @4591, 8104 @4636, 8519 @4681 (the census order: 8519
+        // through ~4641, 8104 4656-4686, 15-tick phase unresolvable).
+        let mut draws: Vec<(u64, i16)> = Vec::new();
+        let mut released = false;
+        for t in 4591..=4690 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(lands.is_empty(), "pinned: no translation at {t}");
+            assert!(done.is_empty(), "the pin holds the slot at {t}");
+            for (_, cel) in cels {
+                draws.push(match cel {
+                    Some(c) => (t, c),
+                    None => {
+                        assert!(!released, "one clear");
+                        released = true;
+                        (t, -1)
+                    }
+                });
+            }
+        }
+        assert!(!released, "the clear waits for the release");
+        assert_eq!(
+            draws,
+            vec![(4591, 8519), (4636, 8104), (4681, 8519)],
+            "three bank draws, 45-tick holds, bank ids only"
+        );
+        // Phase 2: the release crossing at 4691 — clear + the first
+        // step, then one step per 2 ticks to the target.
+        let (lands, cels, _) = walks.tick(4691);
+        assert_eq!(lands.len(), 1, "first translation step at 4691");
+        assert_eq!((lands[0].1, lands[0].2), (200, 41), "step 1 = (192,41)+(70,−2)·1/8");
+        assert_eq!(cels, vec![(8, None)], "the release crossing drops the held cel");
+        let mut steps: Vec<(u64, i32, i32)> = vec![(4691, lands[0].1, lands[0].2)];
+        let mut free_tick = None;
+        for t in 4692..=4730 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(cels.is_empty(), "no draws past the release");
+            for (_, x, y) in lands {
+                steps.push((t, x, y));
+            }
+            if !done.is_empty() {
+                free_tick = Some(t);
+            }
+        }
+        // τ=2: eight steps at 4691, 4693, …, 4705; step 8 lands ON the
+        // target (262,39); the slot frees at the walk end (≈4707 probe).
+        assert_eq!(steps.len(), 8);
+        for (k, (t, _, _)) in steps.iter().enumerate() {
+            assert_eq!(*t, 4691 + 2 * k as u64, "step {} at +{} (τ=2)", k + 1, 2 * k);
+        }
+        assert_eq!((steps[7].1, steps[7].2), (262, 39), "step 8 lands on the target");
+        assert_eq!(free_tick, Some(4705), "restage at the walk end, not the 4590 dispatch");
+        // The trace carries the v2 rows: 1 arm + 3 walk_cel + 1 release
+        // + 8 steps, bank ids only (the §4 probe).
+        let kinds: Vec<&str> =
+            walks.trace.iter().map(|r| r.split('\t').next().unwrap()).collect();
+        assert_eq!(kinds.iter().filter(|k| **k == "walk_cel").count(), 3);
+        assert_eq!(kinds.iter().filter(|k| **k == "release").count(), 1);
+        for row in walks.trace.iter().filter(|r| r.starts_with("walk_cel\t")) {
+            let cel: i16 = row.split('\t').nth(3).unwrap().parse().unwrap();
+            assert!(
+                cel == 8519 || cel == 8104,
+                "walk_cel rows carry bank ids only: {cel}"
+            );
+        }
+    }
+
+    /// The dispatch-anchored class (release ≤ dispatch): Chuck's 2685
+    /// walk-in arms pre-advanced — the golden walk (release 2626) is
+    /// already running at dispatch, so 29 of N=49 steps ride `job.i`,
+    /// the program bakes the remainder, the first drain lands step 30
+    /// at 2686 (= 2626 + 2·30, the golden schedule), the bank pacer
+    /// draws 6537 on the moving window (the .976 lock @2691), and the
+    /// half-rate drain arrives at 2724 (= release + 2N).
+    #[test]
+    fn walk_v2_armed_skips_past_release_chuck2685() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::jjfood();
+        walks.arm(6, (723, 21), (328, 16), 2685, "animate", 6);
+        let slot = walks.active(6).expect("armed");
+        assert_eq!(slot.job.n, 49);
+        assert_eq!(slot.job.i, 29, "the golden walk is 29 steps old at dispatch");
+        assert_eq!(slot.hold_until, 2685, "release ≤ dispatch: no pin");
+        assert!(!slot.deferred);
+        assert_eq!(slot.bank, vec![6537]);
+        // Tick 2686: step 30 lands AND the pacer draws (draw-before-step,
+        // the walker draws the current SetCel as it steps).
+        let (lands, cels, _) = walks.tick(2686);
+        assert_eq!(cels, vec![(6, Some(6537))]);
+        assert_eq!(lands.len(), 1);
+        assert_eq!(walks.active(6).expect("armed").job.i, 30);
+        // Half rate: the next step two ticks later; N=49 completes at
+        // 2686 + 2·19 = 2724 = release + 2N.
+        assert!(walks.tick(2687).0.is_empty(), "τ=2: the odd tick is gated");
+        let (lands, _, _) = walks.tick(2688);
+        assert_eq!(lands.len(), 1, "step 31 at 2688");
+        let mut last_land = None;
+        let mut free_tick = None;
+        for t in 2689..=2740 {
+            let (lands, _, done) = walks.tick(t);
+            for l in lands {
+                last_land = Some((t, l.1, l.2));
+            }
+            if !done.is_empty() {
+                free_tick = Some(t);
+            }
+        }
+        assert_eq!(free_tick, Some(2724), "arrival = release + 2N = 2724");
+        assert_eq!(last_land, Some((2724, 328, 16)), "step 49 lands on the pin");
+        // One bank draw total (38-tick window < 2 holds).
+        let draws = walks.trace.iter().filter(|r| r.starts_with("walk_cel\t")).count();
+        assert_eq!(draws, 1);
+    }
+
+    /// The same-pass op-15→op-3 pair (v1 anchor law: ONE walk
+    /// entry→pin): the same-tick retarget chains from the arm's
+    /// from-point, not from the pre-advanced `job.i` — the golden-past
+    /// steps never landed on the port stage. (The Chuck@2685 regression
+    /// this pins: current_pos reporting position(29) = (490,21) made
+    /// the retarget derive N=20 ≤ charge 27 → the dispatch COLLAPSED
+    /// the walk at 2685, teleporting Chuck mid-entrance.)
+    #[test]
+    fn walk_v2_same_tick_retarget_chains_from_the_from_point() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::jjfood();
+        walks.arm(6, (723, 21), (328, 16), 2685, "animate", 6);
+        assert_eq!(
+            walks.current_pos(6),
+            Some((723, 21)),
+            "nothing landed: the retarget sees the from-point"
+        );
+        // The op-3 retarget arm at the same tick: the full walk again,
+        // with the window pre-advance reapplied.
+        walks.arm(6, (723, 21), (328, 16), 2685, "pin-retarget", 6);
+        let slot = walks.active(6).expect("armed");
+        assert_eq!(slot.job.n, 49);
+        assert_eq!(slot.job.i, 29, "skip = (2685−2626)/2, unchanged by the re-arm");
+        // Mid-flight (a step landed), current_pos tracks the lands.
+        walks.tick(2686);
+        assert_eq!(
+            walks.current_pos(6),
+            walks.active(6).map(|s| s.cur),
+            "the landed step carries the position"
+        );
+    }
+
+    /// The @0 dispatch window (B7@0): the arm appends with
+    /// now == clock == 0 so the append-time sync arm can't fire — the
+    /// forced `arm_sync` must still rebase the VM at the first drain,
+    /// or the τ=2 waits accumulate on a clock pinned at ~0 and the walk
+    /// runs one step per tick (the trace's restage-149 bug: arrival 149
+    /// instead of 127 + 2·23 ≈ 171-173).
+    #[test]
+    fn walk_v2_dispatch_zero_arms_sync_and_paces_half_rate() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::jjfood();
+        walks.arm(7, (-67, 56), (124, 71), 0, "move_to", 7);
+        // The pin holds the whole title beat.
+        for t in 1..=126 {
+            let (lands, _, _) = walks.tick(t);
+            assert!(lands.is_empty(), "pinned at {t}");
+        }
+        let (lands, _, _) = walks.tick(127);
+        assert_eq!(lands.len(), 1, "step 1 at the release crossing");
+        assert!(walks.tick(128).0.is_empty(), "τ=2 gates the odd tick despite dispatch 0");
+        let (lands, _, _) = walks.tick(129);
+        assert_eq!(lands.len(), 1, "step 2 at 129");
+        // …and the walk completes at release + 2N, not release + N.
+        let mut free_tick = None;
+        for t in 130..=200 {
+            let (_, _, done) = walks.tick(t);
+            if !done.is_empty() {
+                free_tick = Some(t);
+                break;
+            }
+        }
+        assert_eq!(free_tick, Some(171), "release 126 + 2·23 = 172 (±1 tick)");
+    }
+
+    /// Billie@4590 (the frame-poor deferred window): the position pins
+    /// at her start rec through the 4726 release with NO walk cels (no
+    /// bank — the family law renders), then the N=10 translation runs
+    /// half-rate to her 4746 arrival.
+    #[test]
+    fn walk_v2_deferred_no_bank_billie4590() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::jjfood();
+        walks.arm(7, (124, 71), (206, 78), 4590, "move_to", 7);
+        let slot = walks.active(7).expect("armed");
+        assert_eq!(slot.job.n, 10);
+        assert_eq!(slot.hold_until, 4726);
+        assert!(slot.bank.is_empty(), "Billie is frame-poor: no bank");
+        for t in 4591..=4726 {
+            let (lands, cels, _) = walks.tick(t);
+            assert!(lands.is_empty() && cels.is_empty(), "pinned, artless at {t}");
+        }
+        let mut steps = 0;
+        let mut free_tick = None;
+        for t in 4727..=4760 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(cels.is_empty());
+            steps += lands.len();
+            if !done.is_empty() {
+                free_tick = Some(t);
+            }
+        }
+        assert_eq!(steps, 10, "N=10 half-rate steps");
+        assert_eq!(free_tick, Some(4745), "release 4726 + 2N = 4746 (±1 tick)");
+    }
+
+    /// The same-geometry walk under the FROZEN profile vs the v2 profile
+    /// on the SAME arm site: frozen keeps the v1 shape byte-for-byte —
+    /// hold_until = armed_tick (no pin), τ=0 (one step per tick), no
+    /// bank, no release row (the bioclass/demo/005/philned gate).
+    #[test]
+    fn walk_v2_frozen_profile_keeps_the_v1_shape() {
+        let mut walks = WalkDriver::default();
+        assert!(walks.profile.is_frozen());
+        walks.arm(10, (-47, 22), (348, 17), 50, "animate", 10);
+        let slot = walks.active(10).expect("armed");
+        assert_eq!(slot.hold_until, 50);
+        assert!(!slot.deferred);
+        assert!(slot.bank.is_empty());
+        assert_eq!(slot.job.i, 0, "no pre-advance without a window");
+        // One step per tick from 51; no cels, no release rows ever.
+        for t in 51..=60 {
+            let (lands, cels, _) = walks.tick(t);
+            assert_eq!(lands.len(), 1, "τ=0: one step at {t}");
+            assert!(cels.is_empty());
+        }
+        assert!(!walks.trace.iter().any(|r| r.starts_with("release\t")));
+        assert!(!walks.trace.iter().any(|r| r.starts_with("walk_cel\t")));
     }
 
     /// The serialized-law scan: a sorted sweep over the cue mix windows —

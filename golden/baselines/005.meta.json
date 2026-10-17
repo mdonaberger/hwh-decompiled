@@ -1,17 +1,19 @@
 {
   "play": "005",
-  "date": "2026-10-17",
-  "commit": "b76170c9",
+  "date": "2026-10-17T06:44:16Z",
+  "commit": "(wave-33 tree)",
   "render_flags": "play_hhi example hhi/005.hhi: fps 30 (no --bg pin: 005 cuts scenes via the shot law, wave-13), font original-bioclass/font/font.bin, --lut golden/macos9/sessions/user-corpus-captures/005-lut/durations.json (25 segments, 25/25 speak ops bound, 0 unbound), --capture-start-frame 0, --render-clamp-tick 20000; coverage 4200 frames/4200 ticks (140.0 s), 157 events",
   "diff_start": 0,
   "resampler": "sips bmp crop 316,84,957,539 -> --resampleHeightWidth 455 640 -> sips --resampleHeightWidth 125 250 (frozen; u8 luma cache)",
   "golden": "golden/macos9/sessions/user-corpus-captures/005-lut/ (vm_manifest.tsv 353 rows; frames/ 4200 JPGs)",
   "pairs": 281,
-  "mean_mae": 7.4344,
+  "mean_mae": 7.434,
   "skipped": 72,
   "notes": [
     "WAVE-20 FIRST CANONICAL FREEZE (2026-10-13, JCFire lane): 005 previously lived as the wave-13-era reference golden/macos9/sessions/user-corpus-captures/005-lut/005.perframe.txt (pairs 281, mean 8.5942, frozen pre-wave-14 unlock/pre-wave-17 bg law, sha256 0adfc86eb7c938800e20406d54b2948c2128cce6f62ec55b81c2621ac6527def). Re-frozen via the canonical baseline procedure (manual replication of tools/goldendiff/baseline.sh steps 1-3 \u2014 the script's case block only pins bioclass), following the DOCUMENTED frozen 005 commands (golden-capture.md wave-13 + wave-17 five-play matrix): play_hhi ../example hhi/005.hhi --fps 30 --font ../golden/macos9/sessions/original-bioclass/font/font.bin --lut ../golden/macos9/sessions/user-corpus-captures/005-lut/durations.json --capture-start-frame 0 --render-clamp-tick 20000 (NO --bg, NO --idle-tail), then goldendiff --vm-manifest ../golden/macos9/sessions/user-corpus-captures/005-lut/vm_manifest.tsv --crop-golden 316,84,957,539. Old 8.5942 -> new 7.4849 @281 skipped 72, <20: 281/281 (median 8.64). Corroboration: wave-17's own matrix measured 7.4864 @281 on this tree's laws (delta 0.0015 = the documented sub-0.005 run-noise class); an --bg 600 A/B control rendered pixel-identical (same 7.4849), so the delta is not a flag drift. The wave-20 op-2/op-4 fire table is unreachable in 005 (no (char,op,payload) key matches \u2014 key audit); drift vs wave-17 = accepted post-freeze lanes. The refreshed 005-lut/005.perframe.txt is byte-identical to this file.",
     "PROVENANCE (wave-13, unchanged): geometry content rect (316,84,957,539) independently measured for this boot; LUT from caption-band ink (25 segments, 1:1 with the 25 speech paras); vm_manifest = 353 rows, pre-click rows excluded; skipped 72 = static VM tail 140.2..175.7 s (render-coverage convention). Structural channels documented in golden-capture.md wave-13 (93-131 s wrong-scene stretch, shot-offset transients, 7-11 channel floor)."
   ],
-  "why": "wave-32 arm-timing landing; all five improve-or-hold; see PROGRESS wave-32 addendum"
+  "why": "engine-class provenance (freeze-era binary uncommitted; sidecar 955-class)",
+  "engine": "svtts-sidecar",
+  "play_hhi_sha256_16": "4189fba821ec0703"
 }

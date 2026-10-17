@@ -318,7 +318,7 @@ footer code{color:var(--dim)}
 <footer>
   <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
   <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
-  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ b76170c9</span>
+  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ ab432d88</span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
@@ -357,16 +357,15 @@ footer code{color:var(--dim)}
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
-> 1711/0 — hwh-host crate 1,470/0 = lib 1,449 + 21 integration; 0 ignored
-> since wave 35). Frozen
-> golden gates (mean MAE, all pairs < 20; demo carries 2 known capture
-> outliers @ticks 0/300, unchanged since its strike): bioclass 8.5207 @1689
-> · demo 4.6981 @181 · 005 7.4344 @281 · philned 6.0825 @506 ·
-> jjfood 9.8378 @435 (wave-32 re-strike: the ARM-TIMING LAW landed —
-> fire = window_start + round_half_up(window_len·record_offset/text_len);
-> ALL FIVE improve-or-hold, philned byte-frozen; bioclass's 3 laugh rows
-> each −0.66 = the retired measured_fire_page TODO; demo 28/28 moved rows
-> improved; prior wave-27 provenance below).
+> 1721/0 — hwh-host crate 1,470/0 = lib 1,449 + 21 integration; 0 ignored
+> since wave 35). Frozen golden gates (mean MAE, all pairs < 20; demo
+> carries 2 known capture outliers @ticks 0/300; bioclass 0/1689 > 20):
+> bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 7.4340 @281 · philned
+> 6.0825 @506 · jjfood 9.7092 @435 (wave-33 re-freeze: WALK V2 landed
+> (jjfood −0.1286) + the freeze-provenance correction — the wave-32
+> baselines were struck from an uncommitted-binary render; baselines now
+> engine-gated (svtts-sidecar banner assert) + binary-sha-pinned in
+> golden/baselines/*.meta.json).
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
@@ -1103,6 +1102,94 @@ grew the suite to 1698/0 (lib 1,458/0).
   negative stands.
 - Ledger recount: 71 rows, statuses {matched 21 · ported 47 · no-op 3}
   — unchanged (69-denominator {21,45,3} + the 2 wrapper rows).
+
+## Session addendum 2026-10-17 (wave 33) — WALK V2 LANDED (jjfood 9.7092); the freeze-provenance incident + the engine gate; op-19 CLOSED dispatch-immediate; op-0b authors {10, 0}; the v100 window-clock decode
+
+- WALK V2 LANDED (agent WalkV2; readout `target/w33-walk2/READOUT.md`):
+  per-actor measured banks + the release table as pure DATA
+  (`WalkProfile`/`WalkMove`, hwh-logic/src/walk.rs — keyed (body,
+  dispatch tick), no char_id==8 paths, v1's synthesized rotation CUT);
+  two-phase deferred scheduling (position pinned at the START rec
+  through the measured release via `hold_until`, then half-rate
+  translation; negative-skew windows carried as pre-advance data);
+  45-tick bank pacer (≤3 SetCel draws/window); only jjfood loses the
+  collapse branch — bioclass/demo/005/philned keep the byte-frozen
+  charge law. En-route fixes: the walk VM's sticky dirty flag
+  (renderer-side clear at the pump's abspos land), dispatch-tick-0
+  `arm_sync` (Billie@0 restage 149→171 = release+2N), same-tick
+  op-15→op-3 retarget chaining from the last LANDED step. τ=2 documented
+  as the measured stand-in per the op-0b census (below). Probes: zero
+  collapses, bank-ids-only walk_cel rows, JJ@4590 pinned through 4690,
+  arrival 4705, 3 draws; the 4596-4686 rows improve −3.7…−4.7 each.
+- THE FREEZE-PROVENANCE INCIDENT (parent forensic, ~2h): WalkV2 flagged
+  the wave-32 bioclass/005 baselines as non-reproducing. Chain of
+  evidence: (1) renders cluster by BINARY GENERATION, not tree — the
+  freeze-era binary (ArmTiming's 00:30 build) = 976-talkdraw class,
+  every later build = 955; the committed source reproduces 955 (three
+  independent builds incl. a full cargo-clean rebuild) → the wave-32
+  freeze was struck from an UNCOMMITTED intermediate binary; (2) the
+  svtts-sidecar hardlink vanished from target/release (~02:21-03:28,
+  --bin-scoped builds never restore it) → silent espeak/Null fallback =
+  MOUTH-BLIND renders (0 talkdraws) that still write plausible numbers;
+  (3) WalkV2's own 02:21 binary had stale-incremental pixel drift
+  (identical events, differing frames) — resolved by the full clean
+  rebuild. Renders remain deterministic per binary. LANDINGS: gate.sh +
+  baseline.sh now ASSERT "SVTTS speech engine up" per render
+  (ENGINE-GATE-FAIL); meta.json carries engine + play_hhi sha256-16;
+  all five refs consolidated into golden/baselines/ (jjfood/philned
+  moved off the w26 refs). Wave-33 re-freeze (parent-ran gate, engine
+  gate green): **bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 7.4340
+  @281 · philned 6.0825 @506 · jjfood 9.7092 @435** — all five
+  improve-or-hold vs the wave-32 pins; suite **1721/0**; five-way
+  CMP_EXIT=0 post-freeze.
+- OP-19 CLOSED DISPATCH-IMMEDIATE (agent ActWindowC2,
+  `target/w33-act/OP19-CENSUS.md`): six op-19 records corpus-wide
+  (philned/jjfood zero); every golden-visible op-19 footprint fires AT
+  the para dispatch tick (bioclass 1537 cry park-shift @1537; 005
+  2102/3556 whole-sprite changes); the window-end coincidences in
+  demo's windows are op-2/op-4 state fires already landed; demo 4260 is
+  offstage audio-only (unfalsifiable on the video capture). Do NOT join
+  the op-1 act law. The arm-timing lane is now fully dispositioned.
+- OP-0B AUTHOR CENSUS (agent Op0bDump2, `target/w33-tau/`): the .hhi
+  plays contain ZERO 13-byte records ("proto+0x40 canned records"
+  refuted — the ctor opens an EMPTY streamable, stream_open_03dd(0));
+  exactly ONE op-0b author exists (api+0x20 = 1020:1dc1, push 0xb @
+  1dd9, payload = (i16)arg); MAIN16 reaches it from exactly TWO sites:
+  **1178:0832 appends 10 (the walk-art arm) · 1178:0933 appends 0 (the
+  instant arm)**. τ=2 is REFUTED as a record payload; ctor default 6
+  asm-verified (1020:0744-0751, ds:[0x6348]=6). Open: which caller site
+  fires when (the DGROUP/vtable decode, `target/w33-tau/NEXT-TICKET.md`);
+  ACTN τ=5 (actn_run.rs:50) vs ctor 6 = 1-tick open; port ThingVm::new
+  τ=0 (anim.rs:179) vs engine 6 = flagged divergence.
+- V100 WINDOW-CLOCK DECODE (agent V100Text2, `target/w33-v100/`): the
+  arm-timing scope discriminator = the para window's ANCHOR CLASS (LUT
+  provenance), NOT format version — header ≥110 was coincidence. v100
+  assembly is version-uniform (jjfood still hits 3151 exactly); the
+  click-anchored window = caption-ink onset→clear = speech + human
+  idle (philned "go bonkers": dispatch 125-140 early, law 45-60 late,
+  golden truth in (4205,4220] ⇒ speech span ≈ 193-216 vs click window
+  285); merged caption pages (59→37 segments) strip the state snap's
+  interior boundaries (005 survives the ≥110 gate BY ACCIDENT — its
+  fire traces are byte-identical). Un-scope path = W34-WINDOWCLOCK:
+  per-caption-page corpus LUTs + speech-span act clock + window-quality
+  predicate replacing ≥110.
+- 005 WALKER DECODED — WRONG ART, NOT FLOOR (agent BabyCensus005b,
+  `target/w33-baby/`): the port walks char 3 as the stock body-19
+  baby-in-highchair (cel 19102, MAE 0.00/NCC 1.000 lock, one static cel
+  slid, zero cycling; the body-19 triple 19510/19526 exists but never
+  draws); the golden shows a CUSTOM man absent from all 4,531 shipped
+  cels (best mae 19.10 @ NCC 0.000 = degenerate) — user-corpus art
+  outside the ISO banks. Stacked: mirrored geometry (enters x734 vs
+  golden off-left; script `<<3 3 -72 69>><<3 3 257 68>>` = enter
+  off-left, walk right), ~115 ticks late, 2× fast; char 1 corroborates
+  (instant collapse @3555). Celcensus3's §5b null EXPLAINED. New lane:
+  the custom-cast pipeline (Char recipe → art resolution on the VM
+  disk) gates every user-corpus play; the walk-job direction/start bug
+  is a separate decode.
+- FLEET NOTE: 4/5 scout-pool dispatches died on inference admission
+  (qwen saturation) — all relaunched on the task pool and delivered.
+  Ledger recount: 71 rows, statuses {matched 21 · ported 47 · no-op 3}
+  — unchanged.
 
 </script>
 

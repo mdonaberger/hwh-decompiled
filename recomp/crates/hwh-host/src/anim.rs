@@ -204,9 +204,48 @@ impl ThingVm {
         self.speed = speed;
     }
 
+    /// The thing timescale dword +0x36. Provenance (wave-33 op-0b author
+    /// census, `target/w33-tau/READOUT-Op0bDump2.md`): the engine's ONLY
+    /// +0x36 writer is api+0x20 = 1020:1dc1 (op-0b), called from exactly
+    /// 1178:0832 (payload 10, the walk-art arm) and 1178:0933 (payload
+    /// 0, the instant arm); the ctor seeds 6 from ds:[0x6348]
+    /// (1020:0744-0751). No path authors 2 — this setter is the port's
+    /// MEASURED-RATE STAND-IN, not an op-0b parity claim: the walk arm
+    /// pins it from the play's [`hwh_logic::walk::WalkProfile`] (τ=2 =
+    /// the golden 4.07px/t half-rate, duration ≈ 2N; τ=0 = the frozen
+    /// instant drain, the ChargeLawASM law). The exact pacing
+    /// composition of a payload-10 arm is the open decode
+    /// (`WALK_OPEN_36` family).
+    pub fn set_timescale(&mut self, timescale: i32) {
+        self.timescale = timescale;
+    }
+
     /// Thing speed (word +0x2b).
     pub fn speed(&self) -> i16 {
         self.speed
+    }
+
+    /// The renderer-side +0x2e clear: dirty is sticky until a renderer
+    /// repaints the thing (the drain gate's third disjunct — line-845
+    /// law). The playback's walk pump IS the walk thing's renderer (the
+    /// abspos land paints the new anchor), so the walk host clears it as
+    /// it consumes each load; without the clear the sticky flag would
+    /// hold the gate open every tick and defeat the τ≥1 pacing (the
+    /// ChargeLawASM half-rate).
+    pub fn clear_dirty(&mut self) {
+        self.dirty = false;
+    }
+
+    /// Force the +0x31 sync-arm byte (1020:1a67-1a96): the first drain
+    /// rebases clock = wall now exactly once. The append-time arm needs
+    /// `now > clock`; a walk armed AT tick 0 (B7@0) appends with
+    /// now == clock == 0 and would never arm — its τ-scaled waits would
+    /// accumulate on a clock pinned ~0 ticks behind the wall and the
+    /// gate would never close (one step per tick). The walk arm calls
+    /// this after baking the program: the dispatch tick IS the host
+    /// clock. No-op for every arm whose now > 0 already armed it.
+    pub fn arm_sync(&mut self) {
+        self.sync_arm = true;
     }
 
     /// The program completed: the drain's cursor==count free ran

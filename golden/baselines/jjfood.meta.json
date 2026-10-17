@@ -1,0 +1,10 @@
+{
+  "play": "jjfood",
+  "mean_mae": 9.7092,
+  "pairs": 435,
+  "date": "2026-10-17T06:44:16Z",
+  "commit": "(wave-33 tree)",
+  "engine": "svtts-sidecar",
+  "play_hhi_sha256_16": "4189fba821ec0703",
+  "why": "walk-v2 landing + engine-class provenance"
+}

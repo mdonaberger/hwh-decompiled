@@ -885,6 +885,33 @@ impl<'a> Player<'a> {
         self.log(&format!("walk_end_restage {char_id}"));
     }
 
+    /// The walk cel (the v2 bank pacer's draw — see
+    /// [`hwh_logic::walk::WalkProfile`]): lands on the actor's
+    /// action_cel, drawn through select_actor_art's action_cel
+    /// precedence (verbatim — the id is absolute; an RF-absent id falls
+    /// through to the normal family law, the loader law's silent skip).
+    /// Last-writer-wins (the wave-26 law): a family/speech commit or
+    /// the ACTN lane replaces it; `walk_end_restage` restores the family
+    /// law.
+    pub fn set_walk_cel(&mut self, char_id: i32, cel: i16) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.action_cel = Some(i32::from(cel));
+        }
+        self.log(&format!("walk_cel {char_id} {cel}"));
+    }
+
+    /// The release-side clear of the walk cel (v2-spec §2.2: at the
+    /// release tick the pacer STOPS — the family law draws the walk/stand
+    /// art through the half-rate translation, golden JJ@4701 = family
+    /// stand 8354 mid-corridor). Same last-writer-wins surface as
+    /// [`Player::set_walk_cel`].
+    pub fn clear_walk_cel(&mut self, char_id: i32) {
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.action_cel = None;
+        }
+        self.log(&format!("walk_cel_clear {char_id}"));
+    }
+
     /// The silent-para op-4 commit (wave-26): the immediate path's
     /// slot_pose — play_hhi calls this ONLY for a Facing op that fell
     /// through the measured-fire-page gate (no caption pages to schedule
@@ -3092,6 +3119,52 @@ mod tests {
             p.actors.iter().find(|a| a.char_id == 8).unwrap().facing_applied,
             Some(false)
         );
+    }
+
+    /// The v2 walk-cel seam: `set_walk_cel` lands the measured bank id on
+    /// the action_cel slot and draws it VERBATIM through
+    /// select_actor_art's precedence (the q2 JJ locks 8519 @4596, 8104
+    /// @4656); an RF-absent id silently skips to the family law (the
+    /// loader law); `clear_walk_cel` (the release crossing) and
+    /// `walk_end_restage` both restore the family law (last-writer-wins,
+    /// wave-26).
+    #[test]
+    fn walk_cel_draws_verbatim_and_release_restores_family() {
+        let mut p = test_player();
+        let mut a = actor(8);
+        a.body = 8; // JJ
+        a.x = 192;
+        a.y = 41;
+        p.actors.push(a);
+        let pre = art_of(&mut p, 8).0;
+        // The bank ids draw verbatim — the authored cel id is absolute.
+        p.set_walk_cel(8, 8519);
+        assert_eq!(art_of(&mut p, 8).0, 8519, "the bank cel draws verbatim");
+        p.set_walk_cel(8, 8104);
+        assert_eq!(art_of(&mut p, 8).0, 8104, "the 8104 slot (4656-4686)");
+        // The release crossing clears the held cel → the family law
+        // resumes (the translation walks on standing art, golden 4701
+        // = 8354 family stand).
+        p.clear_walk_cel(8);
+        assert_eq!(p.actors[0].action_cel, None);
+        assert_eq!(art_of(&mut p, 8).0, pre, "the release restores the family law");
+        // The RF-absent id (the census's +510 gap) skips to the family
+        // law (the loader's silent skip).
+        let mut c = actor(6);
+        c.body = 6;
+        c.x = 25;
+        c.y = 13;
+        p.actors.push(c);
+        let cpre = art_of(&mut p, 6).0;
+        p.set_walk_cel(6, 6510);
+        assert_eq!(p.actors[1].action_cel, Some(6510), "the slot holds the absent id");
+        assert_eq!(art_of(&mut p, 6).0, cpre, "6510 is RF-absent: the family law draws");
+        // The walk-end restage also clears a held bank cel.
+        p.set_walk_cel(6, 6537);
+        assert_eq!(art_of(&mut p, 6).0, 6537, "6537 draws verbatim");
+        p.walk_end_restage(6);
+        assert_eq!(p.actors[1].action_cel, None);
+        assert_eq!(art_of(&mut p, 6).0, cpre, "the restage restores the pre-walk draw");
     }
 
     /// op-1 = the act verb: `pose 6 3` arms ACTN 603 onto the FIFO lane
