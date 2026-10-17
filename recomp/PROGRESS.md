@@ -38,10 +38,9 @@
 > per-page corpus LUTs + the speech-span act clock + the window-quality
 > predicate un-scope the arm-timing law; philned/jjfood re-frozen,
 > bioclass/demo/005 byte-identical; suite 1724/0; wave-33 beneath it:
-> walk v2 + the freeze-provenance correction, engine-gated +
-> sha-pinned baselines).
-> (baselines are engine-gated — svtts-sidecar banner assert — and
-> binary-sha-pinned in golden/baselines/*.meta.json).
+> walk v2 + the freeze-provenance correction. Baselines are engine-gated
+> (svtts-sidecar banner assert) and binary-sha-pinned in
+> golden/baselines/*.meta.json.
 
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
@@ -976,6 +975,21 @@ grew the suite to 1698/0 (lib 1,458/0).
   at `target/w34-tau/ne34.py` (NOT yet merged into tools/dis_ne.py —
   needs a dedicated verification pass; use ne34.py for new MAIN16
   decodes).
+  MERGED 2026-10-17 (w35): tools/dis_ne.py now reads MAIN16's table from
+  ne+0x22/base 1 (HH16/UNLOCK pins untouched; CLI unchanged; dated header
+  note in the tool). Sweep `target/w35-disne/` (sweep.log + sweep_disne.py):
+  37 corpus cites — 34 resolve IDENTICALLY under both laws, 3 newly
+  resolvable (0x11b0 EH seg ×2, 0x11c0 DGROUP), 0 changed; junk rows 1-4
+  byte-match the w33 wording. Byte-level corrections to the lines above:
+  ne+0x20 = the module-import COUNT (14; dword ne+0x2C = 0x2e1 →
+  "\x0aMAIN16.DLL" non-resident table), not "non-resident-name LENGTH";
+  DGROUP carries 135 reloc records at the code-seg law (+4; 134 full +
+  the 135th EOF-truncated by 2 bytes; every t1 ∈ 1..57; fl=3 PTR32
+  far-pointer initializers, e.g. DGROUP:0x2cc0 → 0x1170:0x132e), not
+  0 records. DGROUP identity string-proven:
+  0x2b06 "Attempt to insert a nil token in Show::insertTokenGeneral",
+  0x2cc8 "Bad instruction type in ActionSequence::runStage", 0x4f0c BSS
+  zeros (the popup.rs:3 runtime api slot).
 - THE OP-0B CALLER LAW (Op0bCaller): job vtable @1178:09c2 {1050:2a14,
   NULL, 1178:0308 dtor, 1178:0361 dispatch}, vptr proven by the
   callback lcall @1058:1de9-1dec. Dispatch `cmp si,-1` @1178:0376:
@@ -1040,3 +1054,89 @@ grew the suite to 1698/0 (lib 1,458/0).
 - FLEET NOTE: 1 scout death (503 after 10 retries) — relaunched on the
   task pool and delivered. Ledger recount: 71 rows, statuses {matched
   21 · ported 47 · no-op 3} — unchanged.
+
+## Wave-35 addendum — W35-SPEECHRATE (sidecar voice-rate census)
+The rate law is PER-VOICE, measured over 109 bound paras (five LUT plays: philned 37,
+jjfood 25, 005 25, demo 19, bioclass 4-of-19 bound): golden window / sidecar PCM
+medians per voiceType span 0.415 (vt12) .. 1.316 (vt10) with the SAME ratio
+reproducing across independent plays and capture types (vt5 0.816 in 005 AND demo;
+vt7 0.421 across 005/demo/philned; vt1 1.054 bioclass+philned) — not one constant,
+not load-dependent, and NOT the DGROUP 0x3c5c table (corr +0.24; that table
+byte-decodes from HH16.EXE file offset 0x7405c as [0,8,11,15,13,33,38,18,27,23,21],
+11 entries, dispatched via SVSync-1008 → FUN_1130_0814 → FUN_1080_0487; the app's
+rate writer FUN_1198_1147 special-cases only vt1→7/2→0/3→0 — the per-personality
+rates lived in the absent SVTTS.dll, so a measured table is data-carried like
+WalkProfile). Both w34 residuals reconcile: go-bonkers = vt23 (bracket
+k∈[0.848,0.949), rec. 0.897 → fire 4213 in (4205,4220]); jjfood laugh = vt20
+(k = 390/311 = 1.254 → fire 3495) — corrections read "recomp/target/w35-rate/".
+STALE-NUMBER FIXES vs the w34 handoff: laugh-para sidecar = 311 (not 297), fast-by
+79 (not 93); the sip fires at 3141 = 3105 + round_hu(311·16/137) exactly (the 297
+arithmetic gave 3140). Known cost of k20: the same para's sip moves 3141→3151 (+10)
+— mid-para acts may pace on word sync, not linear fraction (act-clock lane question).
+Fix spec (DO-NOT-LAND, expected deltas + verifier checklist):
+w35-rate/FIX-SPEC.md; next ticket w35-rate/NEXT-TICKET.md (W35-RATELAND → VERIFIER).
+New tool kept: crates/hwh-app/src/bin/rate_census.rs (the census measurement bin,
+validated 50/62 byte-exact vs the w34 render logs, ≤+3 ticks elsewhere). No engine
+code touched; pins untouched.
+
+## Session addendum 2026-10-17 (wave 35, fleet) — THE SLOT-CAST LAW LANDED (005 7.4340 → 7.1074; a latent scene-sound i16 bug exposed); dis_ne MERGED (37-cite sweep, 0 changed); the ACTN content law REVERSED (no end-latch — the frame-4 base); the per-voice rate table
+
+- W35-CASTLAW LANDED (agent CastLaw, `target/w35-cast/`): cast_body()'s
+  v110 branch is now pure slot arithmetic — key = 9+slot+1, family =
+  the ACTR record's +8 field WHICH IS THE RECORD'S OWN ID
+  (FUN_1068_0e9a stores the fetch key at +8; every imul-0x64 proves
+  it), asserted against the live ACTR registry; names + body_type
+  non-authoritative (the name-keyed actr_by_name path DELETED). Gates:
+  bioclass **8.5206 CMP_EXIT=0** · jjfood **9.6952 byte-identical**
+  (canonical names ⇒ provably untouched) · suite **1725/0** (three
+  test classes incl. 005's renamed slots 1/3/6/12 → 11/13/16/22) ·
+  **005 7.4340 → 7.1074** (walker band 4.3272→3.0355, 26/26 rows
+  improve-or-hold; Matt draws at the old walk path's +75px offset =
+  the geometry lane's residual). NO 005 re-freeze yet.
+- LATENT BUG EXPOSED (root-caused, NOT landed): 005's +515.49 block
+  (18 rows @3936-4191) = ACTN 2201's sfx 22001 → play_snd_at's
+  `id>=1500 → id−1500` predicate → scene "20501" → `205010 as i16` =
+  8402 → Im08 8402 drawn over the 68-token black clear where golden
+  stays black. CastLaw's A/B (slot 12 held at the old body) rendered
+  **5.2729 @281 all<20** — the slot law's own effect is ≈ −2.16; the
+  one-line SCNE-existence guard is queued (expected 005 ≈ 5.27).
+- W35-DISNE MERGED (agent DisneMerge, `target/w35-disne/`):
+  tools/dis_ne.py now reads the true MAIN16 segment table (ne+0x22 =
+  0x40, base 1; the old ne+0x20 word = the module-import COUNT 14,
+  not a length). Regression sweep: 53 overlapping rows byte-identical
+  (the 4-row shift was masked — 0 code cites changed); 37 PROGRESS/
+  FINDINGS cites = 34 SAME + 3 previously-OUT-OF-RANGE now reachable
+  (11b0:0000/030b entry 55 @0x86a00; 11c0:2b06 = DGROUP); DGROUP
+  decodes (135 reloc records, 134 full + 1 EOF-truncated; fl=3
+  PTR32 far-pointer initializers) and is string-proven ("Attempt to
+  insert a nil token…", "Bad instruction type…").
+- W35-ACTN (agent ActnContent, `target/w35-actn/`) — the end-latch
+  premise REVERSED: NO end/latch field exists (183/183 ACTN records
+  consume exactly their bytes; census bin kept as
+  hwh-assets/examples/actn_end_field.rs). The act end = api+0x2c →
+  thing+0x34=−2 (a pure state store; runner jump table @1178:0x564);
+  the act cels draw on a TRANSIENT layer and the actor's family base
+  re-asserts — golden parks the x104-class UNMIRRORED FRAME-4 base
+  (Chuck tree 6102/6104 @0.676; JJ dog 8104) + face detail overlays
+  (tree shades 6000, dog 8000 — never drawn by the port). The port's
+  defect = select_actor_art's v100 frame-2/mirrored default (6152
+  @0.697 self-lock, twins 0.278). FIX-SPEC F1 (base_frame 2→4,
+  mirror = op-12 latch only; expected −0.4..−0.7) + F2 (philned
+  re-measure guard) + F3 (the face-detail lane) — NOT landed
+  (CastLaw owned the wave's tree).
+- W35-SPEECHRATE (agent SpeechRate, `target/w35-rate/`): the rate law
+  is PER-VOICE CONSTANTS (109 bound paras; each voice reproduces its
+  golden/PCM ratio across independent plays — vt5 0.816 in 005+demo,
+  vt7 0.421 across three; spread 0.415..1.316). Both anchors
+  reconcile: go-bonkers Ned vt23 k=0.897 → fire 4213 DEAD-CENTER in
+  (4205,4220]; the jjfood laugh Chuck vt20 — the sidecar speaks 311
+  ticks (the handoff's 297 was stale) → k=1.254 → fire 3495 EXACTLY;
+  the sip corroborates 3141 = 3105+round_hu(311·16/137). Engine
+  truth: the 0x3c5c table does NOT encode rates (asm-proven;
+  per-personality rates lived in the absent SVTTS.dll) — the table is
+  data-carried. FIX-SPEC filed with one bounded cost flagged (the
+  same para's sip moves 3141→3151: mid-para acts may pace on word
+  sync, not linear fraction — both rows' numbers recorded).
+- WALK-005 GEOMETRY (agent Walk005L): rebased on the CastLaw tree and
+  in flight at wave close — its gates land next wave with the
+  scene-sound guard.

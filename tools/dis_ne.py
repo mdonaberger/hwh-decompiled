@@ -7,6 +7,25 @@ Usage:
 
 Prints capstone 16-bit disassembly with seg:off labels. Prior lanes'
 /tmp/hh dumps are gone; this re-derives them from the binaries on demand.
+
+2026-10-17 (wave-34 discovery merged, ticket W35-DISNE): MAIN16.DLL's
+segment-table law corrected after agent Op0bCaller's find
+(recomp/target/w34-tau/ne34.py). The TRUE table-offset word is ne+0x22
+(= 0x40 for MAIN16; the standard NE segment-table-offset field);
+ne+0x20 is the module-reference (import) COUNT (0x000e = 14 imports --
+the w34 readout mislabeled it "non-resident name length"), which the
+old pin misread as the first table row. The old law
+(rel 0x20, base 5) decoded 4 junk rows (header bytes) and placed true row
+k at old row k+4, so every code cite resolved to the same file offset --
+the 4-row shift was MASKED, which is why all w23+ anchors kept verifying.
+What actually changes: entries 54-57 (cites 0x11a8..0x11c0) become
+resolvable; entry 57 = cite 0x11c0, flags 0x0d61 (DATA) = the DGROUP
+(file 0x8c000, len 0x5196, zero reloc records).
+Masked-shift caveat: any older note citing MAIN16 TABLE ENTRY NUMBERS is
+off by 4 (old entry k == true entry k-4 for k >= 5; old rows 1-4 are
+junk). seg:off cites never touch the entry numbering and are unaffected.
+Regression sweep: recomp/target/w35-disne/ (every corpus code cite
+identical under both laws; only the DGROUP-dependent reads change).
 """
 import struct
 import sys
@@ -15,16 +34,17 @@ import capstone
 
 
 # Empirically pinned segment-table offsets (ne-relative), verified against
-# the decomp annotations (hh16 seg5@0xea00/seg8@0x15800), known cites
-# (MAIN16 1148@0x63600, 1178 runner bytes, 1190@0x7da00), and the
+# the decomp annotations (hh16 seg5@0xea00/seg8@0x15800) and the
 # unlock_loader module cites (UNLOCK 10b0@0x42e00 = entry 27,
-# 1080@0x33c00 = entry 21). The two Borland linkers place the table-offset
-# field differently; the probe fallback disambiguates any other file.
-_PINNED_TABLE_REL = {"HH16.exe": 0x40, "MAIN16.DLL": 0x20, "UNLOCK.EXE": 0x20}
+# 1080@0x33c00 = entry 21). MAIN16.DLL is NOT pinned: per the 2026-10-17
+# header note its true table-offset word lives at ne+0x22 (read dynamically
+# in ne_segments). The probe fallback disambiguates any other file.
+_PINNED_TABLE_REL = {"HH16.exe": 0x40, "UNLOCK.EXE": 0x20}
 # Runtime selector base: HH16 cite 0x1000 -> table idx 1; MAIN16 cite
-# 0x1000 -> table idx 5 (MAIN16's first four table entries are autodata);
-# UNLOCK likewise 0x1000 -> idx 5, so cite 10b0 -> entry 27, 1080 -> 21.
-_PINNED_BASE = {"HH16.exe": 1, "MAIN16.DLL": 5, "UNLOCK.EXE": 5}
+# 0x1000 -> true-table idx 1 (the old base 5 existed only to absorb the
+# 4-row shift of the mispinned table); UNLOCK likewise 0x1000 -> idx 5, so
+# cite 10b0 -> entry 27, 1080 -> 21.
+_PINNED_BASE = {"HH16.exe": 1, "MAIN16.DLL": 1, "UNLOCK.EXE": 5}
 
 
 def ne_segments(data, name=""):
@@ -33,7 +53,13 @@ def ne_segments(data, name=""):
     ne = e_lfanew
     seg_count = struct.unpack_from("<H", data, ne + 0x1C)[0]
     align_shift = struct.unpack_from("<H", data, ne + 0x32)[0] or 9
-    rel = _PINNED_TABLE_REL.get(name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+    stem = name.rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    if stem == "MAIN16.DLL":
+        # True table-offset field (w34/ne34.py law). The word at ne+0x20 is
+        # the non-resident-name LENGTH, not a table offset.
+        rel = struct.unpack_from("<H", data, ne + 0x22)[0]
+    else:
+        rel = _PINNED_TABLE_REL.get(stem)
     if rel is None:
         best = None
         for cand in range(0x1C, 0x61, 2):

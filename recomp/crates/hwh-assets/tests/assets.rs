@@ -143,34 +143,49 @@ fn mask_region_parses_for_actor_sprites() {
 }
 
 #[test]
-fn actr_lookup_by_character_name() {
-    // Ticket 016 slice 31: the ACTR resource id IS the sprite family,
-    // keyed by the character's default name (the MAIN16 loader pushes
-    // name + 'ACTR' and uses id×100 as the sprite-id base).
+fn actr_roster_ids_are_sprite_families() {
+    // Ticket 016 slice 31 (roster census) + wave-35 CASTLAW correction:
+    // the ACTR resource id IS the sprite family, but the engine keys it
+    // by SLOT ARITHMETIC `base(9) + slot + 1` (FUN_1170_2010, decomp
+    // main16_raw.c:33278; family = *(ACTR_rec+8)×1000 at :33213 where +8
+    // is the record's own id) — the NAME is never consulted. The
+    // name→id table below is the shipped roster layout the slot law
+    // indexes (slot 1 → 11 "Gus" … slot 12 → 22 "Ed").
     let lib = match load_library() {
         Some(l) => l,
         None => return,
     };
     let expect = [
-        ("Gus", 11),
-        ("Lilly", 12),
-        ("Matt", 13),
-        ("Jenny", 14),
-        ("Susan", 15),
-        ("Gary", 16),
-        ("Ruth", 17),
-        ("Glenn", 18),
-        ("Baby", 19),
-        ("Stella", 20),
-        ("Anna", 21),
-        ("Ed", 22),
+        (11, "Gus"),
+        (12, "Lilly"),
+        (13, "Matt"),
+        (14, "Jenny"),
+        (15, "Susan"),
+        (16, "Gary"),
+        (17, "Ruth"),
+        (18, "Glenn"),
+        (19, "Baby"),
+        (20, "Stella"),
+        (21, "Anna"),
+        (22, "Ed"),
     ];
-    for (name, family) in expect {
+    for (family, name) in expect {
+        assert!(
+            lib.resource(b"ACTR", family).is_some(),
+            "ACTR {family} must exist in the roster"
+        );
         assert_eq!(
-            lib.actr_by_name(name),
-            Some(family),
-            "ACTR {name} must resolve to family {family}"
+            lib.resource_name(b"ACTR", family).as_deref(),
+            Some(name),
+            "ACTR {family} must be the {name} record"
         );
     }
-    assert_eq!(lib.actr_by_name("Sternwell"), None, "no ACTR for Sternwell");
+    // Roster census (w34 recon, RF maps all four banks + MAIN): 23
+    // records, ids 0-22, contiguous — every slot key 10..=22 lands.
+    let ids = lib.ids(b"ACTR");
+    assert_eq!(
+        ids,
+        (0..=22).collect::<Vec<i16>>(),
+        "roster = 23 records (0 Narrator + 1-10 ACTORS1 + 11-15 ACTORS2 + 16-18 ACTORS3 + 19-22 ACTORS4)"
+    );
 }

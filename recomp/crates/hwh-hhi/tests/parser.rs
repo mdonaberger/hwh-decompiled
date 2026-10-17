@@ -405,9 +405,10 @@ fn v100_cast_ids_carry_the_art_body() {
 #[test]
 fn v110_cast_keeps_the_same_nine_column_shape() {
     // v110 Char lines carry the identical column shape; the roster law
-    // (slot+10 / ACTR-by-name) consumes name/body_type, not cast_id. Gus
-    // body 11 happens to equal its roster; Susan body 6 ≠ family 15
-    // proves the column is a designer picker.
+    // (family = ACTR[base(9) + slot + 1], wave-35 CASTLAW) consumes only
+    // the SLOT — cast_id, name, and body_type are all non-authoritative
+    // for v110 art. Gus body 11 happens to equal its roster; Susan body
+    // 6 ≠ family 15 proves the column is a designer picker.
     let play = parse(&load("demo.hhi")).unwrap();
     assert_eq!(play.header.version(), 110);
     let gus = play.char_by_slot(1).unwrap();

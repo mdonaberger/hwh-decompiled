@@ -354,12 +354,29 @@ pub struct CompositorState {
 /// through FUN_1068_0dfc @12287, family = DB record +8 ×1000), split by
 /// play header version:
 ///
-/// * **v110 plays** (`demo`/`bioclass`/`005`): the cast DB is the ACTR
-///   roster keyed by the character name — id IS the family (ACTR 11
-///   "Gus", 15 "Susan", 16 "Gary", 20 "Stella"; the stock roster = 9 +
-///   slot + 1 = slot+10, row 37). The Char-line body_type is a designer
-///   picker, not the family (demo Susan body 6 vs family 15); names
-///   without an ACTR fall back to it (Mr. Sternwell — never placed).
+/// * **v110 plays** (`demo`/`bioclass`/`005`): family = the ACTR roster
+///   record at `base(9) + slot + 1` — PURE SLOT ARITHMETIC (wave-35
+///   CASTLAW; supersedes the wave-31 name-keyed reading). The record's
+///   +8 field IS its own id — the streamable Read FUN_1068_0e9a stores
+///   the `[bp+0xa]` fetch key at +0x8 and every id-composition `imul
+///   ax,ax,0x64` multiplies it (hwh-assets::db) — so family == ACTR
+///   resource id == key: slot 1 → ACTR 11 Gus … slot 12 → ACTR 22 Ed.
+///   The Char line's NAME is never consulted (005 renames slots
+///   1/3/6/12 to "Double O 4"/"Double O 5"/"John-Luke Pe air"/"Dr X"
+///   and still draws Gus 11/Matt 13/Gary 16/Ed 22 — golden head cel
+///   13104 zNCC 0.865, recomp/target/w34-cast/READOUT.md), and the
+///   body_type column is designer picker junk in ALL plays (demo Matt
+///   body 20, bioclass Gary body 23, 005 slot-3 body 19/slot-9 body 27
+///   — values at or beyond the roster), never a family id. demo/
+///   bioclass keep every stock name in its canonical slot, so the
+///   name==slot coincidence made the name-keyed reading LOOK right
+///   there. Out-of-range key (the FUN_1170_2101 count-1 < key guard):
+///   the engine draws the raw constant sprite pair 7/8 (FUN_1170_1e55's
+///   else arm, no ×1000 composition) — unreachable in the corpus (v110
+///   slots top at 12 → key 22 = the roster top). Slot 0 is the
+///   narrator: no stage sprite (the engine's sprite creator runs only
+///   for staged cast members; ACTR 0 is the MAIN.RF voice record, and
+///   the play_hhi cast loop skips body 0).
 /// * **v100 plays** (`philned`/`jjfood`/…): the play's cast sheet
 ///   carries its own art body — the Char line's castId column IS the
 ///   sprite family (ACTR 0 "Narrator" + ACTR 1-10 ACTORS1 customs make
@@ -371,9 +388,25 @@ pub struct CompositorState {
 ///   renders humans.
 pub fn cast_body(play_version: i32, c: &CharDef, lib: &ResourceLibrary) -> u32 {
     if play_version >= 110 {
-        lib.actr_by_name(&c.name)
-            .map(|f| f as u32)
-            .unwrap_or(c.body_type)
+        match c.slot {
+            // Narrator: no stage sprite (ACTR 0 is the voice roster).
+            0 => 0,
+            // FUN_1170_2010: key = *(cast+0x18) + slot + 1 (base 9);
+            // FUN_1170_1e55: family = *(ACTR_rec + 8) ×1000 where +8 IS
+            // the record's own id (FUN_1068_0e9a stores the fetch key
+            // there), i.e. family == the ACTR resource id == key. The
+            // FUN_1170_2101 guard (key > roster top) draws raw 7/8.
+            slot => {
+                let key = 9 + slot + 1;
+                if lib.resource(b"ACTR", i16::try_from(key).unwrap_or(i16::MAX))
+                    .is_some()
+                {
+                    key as u32
+                } else {
+                    7
+                }
+            }
+        }
     } else {
         c.cast_id
     }

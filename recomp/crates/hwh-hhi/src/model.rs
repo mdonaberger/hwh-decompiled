@@ -47,8 +47,9 @@ impl Header {
 /// actor's sprite family DIRECTLY in this field (FUN_1170_2010 with the
 /// v100 cast seeding — philned Phil 4 → Alligator 4106, Sid 2 → 2106,
 /// Ned 1 → Hippie Rat 1106, golden-verified), while v110 plays resolve
-/// the ACTR roster instead (slot+10 on the stock cast; the split lives
-/// in `hwh-host::player::cast_body`).
+/// the ACTR roster instead (family = ACTR[base(9) + slot + 1], pure
+/// slot arithmetic — FUN_1170_2010, decomp main16_raw.c:33278; the
+/// split lives in `hwh-host::player::cast_body`).
 #[derive(Clone, Debug)]
 pub struct CharDef {
     pub slot: i32,
@@ -62,7 +63,10 @@ pub struct CharDef {
     pub name: String,
     /// 1 = male, 2 = female.
     pub gender: u32,
-    /// Selects the Im08 sprite range (actor resource-ID scheme).
+    /// Designer picker column — NEVER the sprite family (demo Matt body
+    /// 20, bioclass Gary body 23, 005 slot-9 "Baby" body 27: values at
+    /// or beyond the 23-record roster; the v110 family comes from slot
+    /// arithmetic, the v100 family from cast_id — `cast_body`).
     pub body_type: u32,
     /// TTS voice profile 1–10.
     pub voice_type: u32,

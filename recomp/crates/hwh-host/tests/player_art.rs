@@ -318,29 +318,81 @@ fn speak_lifecycle_matches_caption() {
 
 #[test]
 fn cast_body_version_split() {
-    // The cast→family law (FUN_1170_2010, row 37, plus the golden split):
-    // v110 plays resolve the ACTR roster by name (Gus→11, Gary→16 — the
-    // stock roster = slot+10); v100 plays carry the art body DIRECTLY in
-    // the Char-line castId column (philned Phil 4 → Alligator family 4,
-    // Sid 2, Ned 1 → Hippie Rat; golden-verified 2026-10-13). A v110
-    // name without an ACTR falls back to the designer body_type.
+    // The cast→family law (FUN_1170_2010 decomp main16_raw.c:33278 + the
+    // golden split): v110 plays resolve family = ACTR[base(9)+slot+1] by
+    // SLOT — the name and the Char-line body_type are never consulted
+    // (wave-35 CASTLAW; recomp/target/w34-cast/READOUT.md). v100 plays
+    // carry the art body DIRECTLY in the Char-line castId column
+    // (golden-verified 2026-10-13). Three classes:
+    //
+    // 1. canonical v110 names (demo — the name==slot coincidence class):
     let v110 = parse(&std::fs::read(repo_root().join("demo.hhi")).unwrap()).unwrap();
     let gus = v110.char_by_slot(1).unwrap();
     assert_eq!(gus.name, "Gus");
     assert_eq!(cast_body(v110.header.version(), gus, lib()), 11);
     let gary = v110.char_by_slot(6).unwrap();
     assert_eq!(cast_body(v110.header.version(), gary, lib()), 16);
+    // Slot 0 = narrator: no stage sprite (ACTR 0 is the voice record).
+    assert_eq!(cast_body(v110.header.version(), v110.char_by_slot(0).unwrap(), lib()), 0);
+    // body_type is designer picker junk, not the family (Susan 6 vs 15).
+    let susan = v110.char_by_slot(5).unwrap();
+    assert_eq!(susan.body_type, 6);
+    assert_eq!(cast_body(v110.header.version(), susan, lib()), 15);
 
+    // 2. renamed v110 slots (005 — the divergent class; slot arithmetic
+    //    must win over the missing roster names):
+    let five = parse(&std::fs::read(repo_root().join("example hhi/005.hhi")).unwrap()).unwrap();
+    assert_eq!(five.header.version(), 110);
+    // slot 3 "Double O 5" → Matt 13 (body_type 19/Baby ignored — THE
+    // wrong-art defect the name law produced).
+    let dbl5 = five.char_by_slot(3).unwrap();
+    assert_eq!(dbl5.name, "Double O 5");
+    assert_eq!(dbl5.body_type, 19);
+    assert_eq!(cast_body(five.header.version(), dbl5, lib()), 13);
+    // slot 1 "Double O 4" → Gus 11 (body_type 16 ignored).
+    let dbl4 = five.char_by_slot(1).unwrap();
+    assert_eq!(dbl4.name, "Double O 4");
+    assert_eq!(cast_body(five.header.version(), dbl4, lib()), 11);
+    // slot 6 "John-Luke Pe air" → Gary 16; slot 12 "Dr X" → Ed 22.
+    assert_eq!(
+        cast_body(five.header.version(), five.char_by_slot(6).unwrap(), lib()),
+        16
+    );
+    assert_eq!(
+        cast_body(five.header.version(), five.char_by_slot(12).unwrap(), lib()),
+        22
+    );
+    // Canonical keepers resolve identically (slot 9 "Baby" → 19 even
+    // though its body_type 27 is beyond the roster).
+    assert_eq!(
+        cast_body(five.header.version(), five.char_by_slot(9).unwrap(), lib()),
+        19
+    );
+
+    // 3. v100 cast-sheet bodies (philned/jjfood — castId IS the family;
+    //    jjfood's names are all canonical and its numbers never move).
     let v100 =
         parse(&std::fs::read(repo_root().join("example hhi/philned.hhi")).unwrap()).unwrap();
+    assert_eq!(v100.header.version(), 100);
     let phil = v100.char_by_slot(4).unwrap();
     assert_eq!(phil.name, "Phil");
     assert_eq!(phil.body_type, 17); // designer picker — NOT the family
-    assert_eq!(cast_body(v100.header.version(), phil, lib()), 4);
+    assert_eq!(cast_body(v100.header.version(), phil, lib()), 4); // sprite 4106
     let sid = v100.char_by_slot(2).unwrap();
     assert_eq!(cast_body(v100.header.version(), sid, lib()), 2);
     let ned = v100.chars.iter().find(|c| c.name == "Ned").unwrap();
     assert_eq!(cast_body(v100.header.version(), ned, lib()), 1);
+    let jj = parse(&std::fs::read(repo_root().join("example hhi/jjfood.hhi")).unwrap()).unwrap();
+    assert_eq!(jj.header.version(), 100);
+    for slot in [7, 8, 10, 6, 3] {
+        let c = jj.char_by_slot(slot).unwrap();
+        assert_eq!(c.cast_id, slot as u32, "jjfood castId == slot");
+        assert_eq!(
+            cast_body(jj.header.version(), c, lib()),
+            c.cast_id as u32,
+            "jjfood slot {slot} keeps its cast-sheet body"
+        );
+    }
 }
 #[test]
 fn jjfood_op_commit_pins_the_measured_frame() {
