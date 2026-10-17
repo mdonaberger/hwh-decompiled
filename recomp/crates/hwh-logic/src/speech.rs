@@ -434,6 +434,30 @@ impl CueQueue {
     }
 }
 
+/// Per-voiceType speech-rate scale: original speech ≈ k_vt × sidecar PCM
+/// (W35-SPEECHRATE, 109 bound paras; recomp/target/w35-rate/READOUT.md).
+/// Engine truth: the per-personality rate was SVTTS.dll data (absent from
+/// the iso); FUN_1198_1147 special-cases only vt 1/2/3; the DGROUP 0x3c5c
+/// table (HH16.EXE 0x7405c) correlates r=+0.24 — not the rate.
+/// Stage 1 (W38-RATELAND): act-anchored entries only. Full measured table
+/// (voice_rates.csv): k1 1.054, k2 1.115, k5 0.816, k7 0.421, k8 0.952,
+/// k10 1.316, k11 0.549, k12 0.415, k14 0.539, k17 0.421, k18 0.550,
+/// k21 0.876 — stage 2, gated on the mid-para word-sync question.
+pub const VOICE_RATE: [f64; 27] = [
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, // [0..9]
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, // [10..19]
+    1.254, // [20] Chuck (jjfood pi21 laugh): 390/311 act anchor
+    1.0,   // [21]
+    1.0,   // [22]
+    0.897, // [23] Ned (philned pi27 go-bonkers): act bracket, centers fire 4213
+    1.0, 1.0, 1.0, // [24..26] unobserved
+];
+
+/// k for a voiceType; 1.0 for vt ≤ 0, ≥ table len, or unobserved.
+pub fn voice_rate_for(vt: i32) -> f64 {
+    VOICE_RATE.get(vt as usize).copied().unwrap_or(1.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{chop, find_boundary, is_punct_class, normalize_for_speech,
@@ -734,5 +758,15 @@ mod tests {
         // space; the ' ' between the sentences resets the flag so "End."
         // keeps its single dot.
         assert_eq!(normalize_for_speech("Hello - world. End.."), "Hello , world. End. ");
+    }
+
+    #[test]
+    fn voice_rate_table_stage1() {
+        use super::voice_rate_for;
+        assert_eq!(voice_rate_for(20), 1.254);
+        assert_eq!(voice_rate_for(23), 0.897);
+        for vt in [0, 1, 2, 5, 7, 11, 14, 21, 27, -3] {
+            assert_eq!(voice_rate_for(vt), 1.0, "vt {vt} stays 1.0 in stage 1");
+        }
     }
 }

@@ -28,22 +28,25 @@
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 :> Verification state: `cargo +stable test --workspace` green (35 result
-:> lines = 30 binaries + 5 doc-test blocks; 1723/0 — the wave-38 op-5
-:> stage-block removal deleted one dead test; hwh-host crate 1,471/0
-:> = lib 1,450 + 21 integration; 0 ignored since wave 35).
+:> lines = 30 binaries + 5 doc-test blocks; 1725/0 — wave 39 RATELAND
+:> added `voice_rate_table_stage1` + `speech_clock_scales_by_voice_rate`;
+:> hwh-host crate 1,471/0 = lib 1,450 + 21 integration; 0 ignored since
+:> wave 35).
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
 :> bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 5.2729 @281 · philned
-:> 6.0418 @506 · jjfood 9.6952 @435 (wave-36: the ACTN sfx ROUTE GUARD —
-:> `snd {id}` plays VERBATIM, NO ≥1500 band check in code; 005 re-frozen
-:> 7.4340→5.2729 all<20, the other four byte-identical. Wave-34: WINDOW CLOCK —
-> per-page corpus LUTs + the speech-span act clock + the window-quality
-> predicate un-scope the arm-timing law; philned/jjfood re-frozen,
-> bioclass/demo/005 byte-identical; suite 1724/0; wave-33 beneath it:
-> walk v2 + the freeze-provenance correction. Baselines are engine-gated
-> (svtts-sidecar banner assert) and binary-sha-pinned in
-> golden/baselines/*.meta.json.
+:> 6.0421 @506 · jjfood 9.6798 @435 (wave-39: RATELAND stage-1 — the
+:> per-voice speech-rate scale k20 1.254 / k23 0.897 on the window-clock
+:> act/state clock only; philned go-bonkers 4228→4213 into the PIL golden
+:> bracket (+0.0003 = 2 opposite-sign rows at 2fps granularity, director
+:> ruling: the 23-para census + bracket beat sub-noise MAE), jjfood laugh
+:> 3416→3495 golden-exact (−0.0154); bioclass/demo/005 byte-identical,
+:> provably unreachable (predicate fail + no vt20/vt23 paras). Wave-36:
+:> the ACTN sfx ROUTE GUARD — `snd {id}` plays VERBATIM, NO ≥1500 band
+:> check in code. Wave-34: WINDOW CLOCK. Baselines are engine-gated
+:> (svtts-sidecar banner assert) and binary-sha-pinned in
+:> golden/baselines/*.meta.json.
 
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
@@ -1325,3 +1328,66 @@ code touched; pins untouched.
 - NEXT QUEUE: W38-RATELAND execution (ticket ready); the mouth-overlay
   census/decode lane; the 005 geometry retry (art-gated by
   CloudMounter, still offline); ticket-003 phantom-cue audio check.
+
+## Session addendum 2026-10-17 (wave 39) — RATELAND stage-1 LANDED: the per-voice speech-rate scale; philned/jjfood re-frozen; the mouth lane scoped
+
+- THE LANDING (5-agent fleet + parent; ticket
+  `target/w38-rate/TICKET.md`, readout `target/w39-rateland/READOUT.md`):
+  `VOICE_RATE` stage-1 in hwh-logic/src/speech.rs — k20 = 1.254 (Chuck,
+  the 390/311 jjfood laugh anchor), k23 = 0.897 (Ned, the w35 census
+  median over 23 vt23 paras; act-bracket corroborated), all else 1.0 —
+  applied ONLY at the two `speech_window` constructions (play_hhi.rs
+  site A sidecar-pacing / site B frozen fallback): original speech ≈
+  k_vt × sidecar PCM; the act/state CLOCK scales, audio placement
+  untouched. Engine truth carried in the table docs: the per-personality
+  rate was SVTTS.dll data (absent from the iso); FUN_1198_1147
+  special-cases only vt 1/2/3; the DGROUP 0x3c5c table correlates
+  r = +0.24 — not the rate.
+- EVENT PROOFS: philned go-bonkers 4228 → **4213** (PIL golden bracket
+  (4205,4220], center; events.jsonl). jjfood sip 3141 → **3151** and
+  laugh 3416 → **3495 golden-exact** — every ticket prediction landed.
+- THE PHILNED +0.0003 RULING (on the record): the whole 506-pair render
+  moved exactly 2 rows (4220: 4.5933→4.9801; 4235: 5.0572→4.7876;
+  net +0.117 summed) — the fire crossed one 2fps capture frame and the
+  two golden rows split opposite ways. Sub-noise MAE vs the 23-para
+  census + the direct PIL bracket: the binary wins; re-frozen
+  6.0418 → 6.0421 with the 2-row table in philned.meta.json. NOT a
+  per-para special case (the ticket's only prohibition) — the uniform
+  per-voice law.
+- JJFOOD −0.0154 (9.6952 → **9.6798**, re-frozen): the laugh band
+  3501–3546 −0.99×3/−0.89 (the w34 +1.66 regression collapsing exactly
+  as measured); sip cost +0.171 (bounded ≤ +0.4 ✓, and the following
+  rows 3156–3246 net-IMPROVED); vt23 collateral within the ≤~35-tick
+  bound everywhere. 18 rows better / 10 worse, net −6.69.
+- BYTE GATES: bioclass/demo/005 all CMP_EXIT=0 at exact pins — the
+  stage-1 edit is provably unreachable there (window predicate fails:
+  15/15, 19/19, 25/25 segments == paras; AND zero bound vt20/vt23 paras
+  — bioclass bound vt set is {1,14,21,22}, the ticket's "{1,8,14,21}"
+  had vt8 wrong (unbound-only), w39-census D1). Suite **1725/0** (+2
+  tests; bracket test gained the 199→4213 expectation; stale doc
+  297·16/137 → 311·16/137 — 297 gives 3140, provably stale).
+- PRE-FLIGHT DISCIPLINE (w39-preflight): the post-wave-38 tree was
+  re-proven to reproduce 4228/3141/3416 and both pins Δ0.0000 BEFORE
+  the edit — the landing's deltas are attributable to RATELAND alone.
+- MOUTH LANE SCOPED (w39-mouth/FINDINGS.md, no landing per F1's
+  lesson): all mouth families live in ACTORS1.RF (grammar
+  body*1000+mood*100+frame; strips frames 30–44 / 80–94, v=0..14 —
+  matching the port's word.min(14) clamp; bodies 1–10 × fams 1–4,
+  ~1200 pieces; existing tooling covers everything). Census FEASIBLE
+  from the two corpus plays' manifests + the 1:1 NCC chain. Selector
+  decode target: thing-vtable slot +0x6c (viseme) via SVSync 1007 —
+  FUN_1130_0832 (hh16_raw.c:42782–42907) → FUN_1080_0545/0487/04e9
+  thunks; FUN_10d0_12da's +6 constant = the falsification gate; NO
+  *100+30+v arithmetic exists anywhere (the add is behind the +0x6c
+  dispatch). The port sets a.mouth but renders none — the landing gap
+  is real. Wave-40 census (6 gates incl. 8130/8430 twins, fam flips)
+  then wave-41 decode (hand-simulated selector must reproduce the
+  census exactly).
+- STAGE 2 GATED: the full measured table (k7 0.421, k12 0.415, …)
+  waits on the mid-para word-sync question — jjfood pi21's sip sits at
+  9.2% of the 390-tick window for 11.7% of the text; no linear scale
+  lands sip + laugh together (the accepted +10). Mechanism candidate:
+  SVSync 1007 word-boundary sync.
+- NEXT QUEUE: the wave-40 mouth census; the word-sync act clock; the
+  005 geometry retry (CloudMounter still offline); ticket-003
+  phantom-cue audio check.

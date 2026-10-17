@@ -634,13 +634,15 @@ fn main() {
                         page_pcm.push((n, pcm, sync));
                     }
                     let speech_window = if window_clock_play && speech_ticks > 0 {
-                        Some((cursor0, cursor0 + speech_ticks))
+                        // W38-RATELAND: the original spoke k_vt × the sidecar
+                        // PCM duration — scale the act/state CLOCK only.
+                        let k = hwh_logic::speech::voice_rate_for(vt);
+                        let ticks = (speech_ticks as f64 * k).round() as u64;
+                        println!("speech clock: act {ai} para {pi} speech {ticks} ticks (k_vt {k}) -> act window [{},{}]", cursor0, cursor0 + ticks);
+                        Some((cursor0, cursor0 + ticks))
                     } else {
                         None
                     };
-                    if let Some((s, e)) = speech_window {
-                        println!("speech clock: act {ai} para {pi} speech {speech_ticks} ticks -> act window [{s},{e}]");
-                    }
                     dispatch_actions(
                         &mut player,
                         &scene,
@@ -809,13 +811,15 @@ fn main() {
                         })
                         .unwrap_or(0);
                     let speech_window = if window_clock_play && speech_ticks > 0 {
-                        Some((pages[0].start_tick, pages[0].start_tick + speech_ticks))
+                        // W38-RATELAND: same per-voice scale on the frozen
+                        // fallback's clock (site B; audio path untouched).
+                        let k = hwh_logic::speech::voice_rate_for(vt);
+                        let ticks = (speech_ticks as f64 * k).round() as u64;
+                        println!("speech clock: act {ai} para {pi} speech {ticks} ticks (k_vt {k}) -> act window [{},{}]", pages[0].start_tick, pages[0].start_tick + ticks);
+                        Some((pages[0].start_tick, pages[0].start_tick + ticks))
                     } else {
                         None
                     };
-                    if let Some((s, e)) = speech_window {
-                        println!("speech clock: act {ai} para {pi} speech {speech_ticks} ticks -> act window [{s},{e}]");
-                    }
                     dispatch_actions(
                         &mut player,
                         &scene,
@@ -3850,7 +3854,7 @@ mod tests {
     /// voice speaks this line ~8-12 ticks slower than the original's
     /// bracket — a 0.3 s miss at 2 fps capture granularity. MEASURED
     /// BRACKET, not a law failure: the same clock hits jjfood's para
-    /// events exactly (sip 3141 = 3105 + round_hu(297·16/137)).
+    /// events exactly (sip 3141 = 3105 + round_hu(311·16/137)).
     #[test]
     fn speech_span_clock_go_bonkers_bracket() {
         for ls in 194u64..=216 {
@@ -3865,6 +3869,9 @@ mod tests {
         assert_eq!(arm_text_tick(68, 105, (4080, 4080 + 217)), 4221, "L_s 217: one past");
         // The render-verified literals (w34-clock/philned.render.log).
         assert_eq!(arm_text_tick(70, 105, (4080, 4080 + 222)), 4228, "sidecar speech 222 -> 4228");
+        // W38-RATELAND: k23 = 0.897, round(222·0.897) = 199 — the render
+        // expectation (philned go-bonkers fire 4213, bracket center).
+        assert_eq!(arm_text_tick(70, 105, (4080, 4080 + 199)), 4213, "k23 render 199 -> 4213");
         for ls in 189u64..=210 {
             let t = arm_text_tick(70, 105, (4080, 4080 + ls));
             assert!(
@@ -3872,6 +3879,22 @@ mod tests {
                 "offset-70 speech span {ls} -> fire {t}, outside golden (4205,4220]"
             );
         }
+    }
+
+    /// W38-RATELAND stage 1: the k20/vt20 scale widens jjfood para 21's
+    /// clock — round(311·1.254) = 390, the golden window [3105, 3495]. The
+    /// sip (offset 16, text 137) moves +10 to 3151 (the accepted
+    /// regression); the para-end laugh (offset past the text) still clamps
+    /// to the window end 3495 = golden exact.
+    #[test]
+    fn speech_clock_scales_by_voice_rate() {
+        let k = hwh_logic::speech::voice_rate_for(20);
+        let ticks = (311f64 * k).round() as u64;
+        assert_eq!(ticks, 390, "round(311·1.254) = 390");
+        let window = (3105, 3105 + ticks);
+        assert_eq!(window, (3105, 3495));
+        assert_eq!(arm_text_tick(16, 137, window), 3151, "the sip's +10");
+        assert_eq!(arm_text_tick(200, 137, window), 3495, "the para-end laugh clamps");
     }
 
     /// The wave-34 per-para STATE-OP fallback: a speech-clock para whose
