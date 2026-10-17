@@ -62,6 +62,7 @@ fn player_with_demo_pair() -> Player<'static> {
             mouth_v20: 0,
             mouth_class: None,
             mouth_fam: None,
+            facing_record: None,
             action: None,
             action_cel: None,
             pending_acts: Vec::new(),

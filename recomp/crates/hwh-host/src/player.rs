@@ -254,6 +254,15 @@ pub struct StageActor {
     /// `None` = fam 1 (no op-4 seen). Sourced from the op-4 state-op
     /// timeline — never from the census fam column (twin-ambiguous).
     pub mouth_fam: Option<u8>,
+    /// W43 talk-cel: the census FACING RECORD state (the golden K series
+    /// — the same probe that picks the mouth decade; 355/355 joint-lock
+    /// law with the body twin). `Some(_)` = this play/body carries a
+    /// record (wired by [`crate::talkcel::TalkCelProfile::stage_all`],
+    /// advanced per draw tick); while the actor SPEAKS it selects the
+    /// base-vs-+50 twin in [`select_actor_art`]/[`actor_mirrored`], never
+    /// `speaking`. `None` = the frozen path (every non-census play and
+    /// uncovered body — the v110 + applied-latch laws run verbatim).
+    pub facing_record: Option<bool>,
 }
 
 
@@ -496,6 +505,7 @@ fn a_dbg_spoken(p: &Player, i: usize) -> bool { p.actors[i].has_spoken }
 pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
+    fam_record: bool,
 ) -> Option<(i16, Option<i16>)> {
     // The ACTN action program's authored cel is absolute (face-asm §6):
     // the SetCel stream swaps the whole-body art verbatim — no family,
@@ -506,6 +516,21 @@ pub fn select_actor_art(
         }
     }
     let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
+    // W43 talk-cel (census plays, SPEC w42-talkcel §2 failure 3): while
+    // the actor SPEAKS, the talk fam = the op-4 `k+1` mood record
+    // ([`StageActor::mouth_fam`]) re-read per draw — the static
+    // slot/db commits are the SILENT-park fallback only (their own
+    // "silent post-speech" comments; the golden fam timeline moves
+    // through the speech spans). Gated by `fam_record` (the per-play
+    // census-fam-evidence switch: jjfood only — philned has no body-band
+    // locks, SPEC §7) and the per-body record wiring (`facing_record`).
+    // The FRAME law is untouched (`a.op_frame` pin or the frozen 2/52 —
+    // the 2-vs-4 step is band-unresolvable, SPEC §1).
+    let record_fam = if talking && fam_record {
+        a.facing_record.and_then(|_| a.mouth_fam).map(i32::from)
+    } else {
+        None
+    };
     // The pose-slot family = a PERSISTENT state (face-asm: the mood op
     // swaps the whole-body cel and the golden holds it past the speech —
     // the surprised beat 3150→3691+). The talk_family consumes whenever
@@ -525,7 +550,9 @@ pub fn select_actor_art(
     // mirror window draws its +50 twin. The IMMEDIATE op-4 commit
     // (`slot_pose`) outranks everything: it is the persistent pose-slot
     // commit (the golden park/JJ-2151 rows — see the field doc).
-    let (family, base_frame): (i32, u32) = if let Some((f, fr)) = a.slot_pose {
+    let (family, base_frame): (i32, u32) = if let Some(fam) = record_fam {
+        (fam, a.op_frame.unwrap_or(2))
+    } else if let Some((f, fr)) = a.slot_pose {
         (f, fr)
     } else {
         let family = if let Some(f) = a.pose_family {
@@ -578,9 +605,22 @@ pub fn select_actor_art(
     // Phil @1055 / Ned @2955-3225 / Charlotte @5840 — PhilnedCel §5).
     let v110_mirrored =
         a.speaking || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
-    let mirrored = match a.facing_applied.zip(base_side_is_right(a.body)) {
-        Some((right, base_right)) => right != base_right,
-        None => v110_mirrored,
+    // W43 talk-cel (SPEC w42-talkcel §1/§2): for a census body carrying
+    // the FACING RECORD, the SPEAKING twin = the record state — never
+    // `speaking` (the v110 fallback mirrors JJ's first window where the
+    // golden is unmirrored and unmirrors the later M spans) and never
+    // the op-12 applied-latch timeline (which diverges from the golden
+    // facing series — SPEC §2 failure 2). The record is the census bar
+    // `mirror` series, the SAME probe as the mouth decade (355/355). A
+    // covered body's SILENT draws keep the applied-latch/v110 law
+    // verbatim (no silent-span census bounds; the park belongs to the
+    // w42-absence lane).
+    let mirrored = match a.facing_record {
+        Some(record) if a.speaking => record,
+        _ => match a.facing_applied.zip(base_side_is_right(a.body)) {
+            Some((right, base_right)) => right != base_right,
+            None => v110_mirrored,
+        },
     };
     // wave-20 jjfood frame law: an op-driven pose-family commit pins the
     // measured unmirrored frame (`op_commit_frame` → a.op_frame); the
@@ -614,14 +654,20 @@ pub fn select_actor_art(
 
 /// The mirror half of [`select_actor_art`]'s sprite-selection law, computed
 /// standalone for the mouth-patch draw (which cannot reuse the (base,
-/// overlay) pair). Same expression, same inputs: an applied op-12 latch
-/// contradicts the body's authored base side; otherwise the v110 own-speak
-/// window (plus the 13/15/16 `mirror_init` instrument exception).
+/// overlay) pair). Same expression, same inputs — the W43 talk-cel facing
+/// record for a covered body's SPEAKING draws (the single probe: the body
+/// twin and the mouth decade 30↔80 MUST move together, census 355/355);
+/// otherwise an applied op-12 latch contradicts the body's authored base
+/// side; otherwise the v110 own-speak window (plus the 13/15/16
+/// `mirror_init` instrument exception).
 pub fn actor_mirrored(a: &StageActor) -> bool {
     let v110_mirrored = a.speaking || (matches!(a.body, 13 | 15 | 16) && a.mirror_init);
-    match a.facing_applied.zip(base_side_is_right(a.body)) {
-        Some((right, base_right)) => right != base_right,
-        None => v110_mirrored,
+    match a.facing_record {
+        Some(record) if a.speaking => record,
+        _ => match a.facing_applied.zip(base_side_is_right(a.body)) {
+            Some((right, base_right)) => right != base_right,
+            None => v110_mirrored,
+        },
     }
 }
 
@@ -786,6 +832,11 @@ pub struct Player<'a> {
     /// (bodies 15/16 golden offsets — the byte-identity gate for every
     /// non-census play). Set once at play open (play_hhi).
     pub mouth_law: Option<&'static crate::mouth::MouthProfile>,
+    /// W43 talk-cel law ([`crate::talkcel`]): `Some` = the census facing
+    /// record drives the SPEAKING body twin (+ the per-play fam-record
+    /// switch); `None` = the frozen twin/fam path (the byte-identity gate
+    /// for every non-census play). Set once at play open (play_hhi).
+    pub talkcel_law: Option<&'static crate::talkcel::TalkCelProfile>,
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -1088,6 +1139,7 @@ impl<'a> Player<'a> {
             opening_staged: false,
             compositor: CompositorState::default(),
             mouth_law: None,
+            talkcel_law: None,
         }
     }
 
@@ -1517,6 +1569,9 @@ impl<'a> Player<'a> {
         // (HWH_ACT_FR / HWH_ACT_SHOTPOSE, deleted).
         let mut order: Vec<usize> = (0..self.actors.len()).collect();
         order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
+        // W43 talk-cel: the per-play fam-record switch (the op-4 k+1 talk
+        // fam override; jjfood only — see the profile).
+        let fam_record = self.talkcel_law.is_some_and(|l| l.fam_record);
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
             let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override, mouth_v20, mouth_class, mouth_fam) = {
@@ -1524,7 +1579,7 @@ impl<'a> Player<'a> {
                 if !a.visible {
                     continue;
                 }
-                let sel = select_actor_art(self.lib, a);
+                let sel = select_actor_art(self.lib, a, fam_record);
                 if sel.is_none() && debug_actors {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
@@ -2909,6 +2964,7 @@ mod tests {
             mouth_v20: 0,
             mouth_class: None,
             mouth_fam: None,
+            facing_record: None,
             action: None,
             action_cel: None,
             pending_acts: Vec::new(),
@@ -3001,7 +3057,7 @@ mod tests {
         let lib = p.lib;
         let idx = p.actors.iter().position(|a| a.char_id == slot).unwrap();
         let a = &mut p.actors[idx];
-        super::select_actor_art(lib, a).expect("art resolves")
+        super::select_actor_art(lib, a, false).expect("art resolves")
     }
 
     #[test]
@@ -3031,6 +3087,97 @@ mod tests {
         p.slot_state(4, 2);
         assert_eq!(p.actors.iter().find(|a| a.char_id == 4).unwrap().facing, Some(false));
         assert_eq!(p.actors.iter().find(|a| a.char_id == 1).unwrap().facing, None);
+    }
+
+    // ---- W43 talk-cel: the census facing record + the op-4 k+1 talk fam
+    // (recomp/target/w43-talkcel; the SPEC w42-talkcel §1 law landed)
+
+    /// The record selects the SPEAKING twin for a covered body: JJ's
+    /// first window (675-750) is golden-UNMIRRORED while the v110
+    /// `speaking⇒mirror` fallback drew it mirrored (SPEC §2 failure 1),
+    /// and band E (1710-1905) is golden-MIRRORED while the applied-latch
+    /// timeline drew it unmirrored (failure 2).
+    #[test]
+    fn facing_record_selects_the_speaking_twin() {
+        let mut p = test_player();
+        p.actors.push(actor(8));
+        p.actors[0].body = 8; // J.J., base LEFT (the helper defaults body 15)
+        let a = &mut p.actors[0];
+        a.speaking = true;
+        a.facing_record = Some(false);
+        let lib = p.lib;
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base % 100, 2, "record U: the base file (the 675-750 fix)");
+        let a = &mut p.actors[0];
+        a.facing_record = Some(true);
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base % 100, 52, "record M: the +50 twin (the band-E fix)");
+    }
+
+    /// The record never touches a SILENT draw (no silent-span census
+    /// bounds; the park path belongs to the w42-absence lane): the
+    /// applied-latch/v110 laws stand verbatim off-speech.
+    #[test]
+    fn facing_record_holds_only_while_speaking() {
+        let mut p = test_player();
+        p.actors.push(actor(8));
+        p.actors[0].body = 8; // J.J. (the helper defaults body 15)
+        let a = &mut p.actors[0];
+        a.facing_record = Some(true); // the record says M (e.g. post-4590 hold)
+        let lib = p.lib;
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base % 100, 2, "silent + no latch: the base file stands");
+        // Uncovered body (demo Matt): speaking still rides v110 verbatim.
+        p.actors.push(actor(13));
+        let a = &mut p.actors[1];
+        a.body = 13;
+        a.speaking = true;
+        a.facing_record = None;
+        a.mirror_init = false;
+        let (base, _) = super::select_actor_art(lib, a, false).expect("art");
+        assert_eq!(base % 100, 52, "v110 speaking⇒mirror for uncovered bodies");
+    }
+
+    /// The talk fam re-reads the op-4 k+1 mood record per draw and
+    /// outranks the static slot commit WHILE SPEAKING; the slot/db
+    /// commits stay the silent-park fallback (their own "silent
+    /// post-speech" comments). Gated by the per-play fam_record switch.
+    #[test]
+    fn talk_fam_record_outranks_the_slot_commit_while_speaking() {
+        let mut p = test_player();
+        p.actors.push(actor(8));
+        p.actors[0].body = 8; // J.J. (the helper defaults body 15)
+        let a = &mut p.actors[0];
+        a.speaking = true;
+        a.facing_record = Some(false); // the per-body record wiring (jjfood)
+        a.slot_pose = Some((3, 4)); // the JJ @1140 db commit (silent-park state)
+        a.mouth_fam = Some(2); // `<< 4 8 1 >>` → fam 2 (the 1140-1515 lever)
+        let lib = p.lib;
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base / 100 % 10, 2, "record fam 2 beats the pinned slot 3");
+        let a = &mut p.actors[0];
+        let (base, _) = super::select_actor_art(lib, a, false).expect("art");
+        assert_eq!(base / 100 % 10, 3, "fam_record off: the frozen slot path");
+        let a = &mut p.actors[0];
+        a.speaking = false;
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base / 100 % 10, 3, "silent: the slot/db park fallback stands");
+    }
+
+    /// No op-4 seen yet (`mouth_fam` None): the talk fam falls through to
+    /// the frozen chain (JJ's 675-750 head draws fam 1/3 per the old
+    /// path — the census head rows 1131-1176 show the same fam-3 hold).
+    #[test]
+    fn talk_fam_record_none_falls_through_to_the_frozen_chain() {
+        let mut p = test_player();
+        p.actors.push(actor(8));
+        p.actors[0].body = 8; // J.J. (the helper defaults body 15)
+        let a = &mut p.actors[0];
+        a.speaking = true;
+        a.talk_family = Some(3);
+        let lib = p.lib;
+        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        assert_eq!(base / 100 % 10, 3, "None record: the frozen talk_family");
     }
 
     #[test]
@@ -3164,7 +3311,7 @@ mod tests {
             let lib = p.lib;
             let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
             let a = &mut p.actors[idx];
-            assert_eq!(super::select_actor_art(lib, a).expect("art").0, 6304);
+            assert_eq!(super::select_actor_art(lib, a, false).expect("art").0, 6304);
         }
         // `<<12 6 1>>` @3675 → RIGHT latch; the walk-out (37 steps,
         // 3676-3712 in the replay trace) completes at 3712 → the
@@ -3187,7 +3334,7 @@ mod tests {
             let lib = p.lib;
             let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
             let a = &mut p.actors[idx];
-            let (base_id, overlay) = super::select_actor_art(lib, a).expect("art");
+            let (base_id, overlay) = super::select_actor_art(lib, a, false).expect("art");
             assert_eq!(base_id, 6354, "mirrored (RIGHT vs base LEFT) + frame 4+50");
             assert_eq!(overlay, None);
         }

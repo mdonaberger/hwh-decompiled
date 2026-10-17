@@ -29,6 +29,7 @@ pub mod hh16_tails; // wave-31 HH16Tails lane: 17 decomp bodies + fixtures — c
 pub mod layers;
 pub mod maint;
 pub mod mouth; // W42 mouth overlay: the w41-api selector law + the census data-carry
+pub mod talkcel; // W43 talk-cel law: the census facing record + the op-4 k+1 talk fam
 pub mod player;
 pub mod popup;
 pub mod rope;

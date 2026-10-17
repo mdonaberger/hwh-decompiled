@@ -1,12 +1,12 @@
 {
- "commit": "e43e2169",
- "date": "2026-10-17T19:46:27Z",
+ "commit": "125f5c50",
+ "date": "2026-10-17T21:30:24Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.9712,
- "note": "wave-42 (THE MOUTH LANDING: selector id = body*1000+fam*100+(mirrored?80:30)+v20*5+class via api+0x0c SET_CEL, G3 anchor law, class-cache hold, fam=op-4 k+1; play-keyed census data-carry \u2014 bioclass/demo/005 byte-identical by construction)",
+ "mean_mae": 5.9407,
+ "note": "wave-43 (TALK-CEL TWIN/FAM: twin = the facing record while speaking (never a speaking flag), fam = the op-4 k+1 record re-read; play-keyed facing_data census carry; one facing probe shared with the mouth)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "e637b55eb16a723b",
+ "play_hhi_sha256_16": "13b6328d28d126c1",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }

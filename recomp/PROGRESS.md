@@ -36,7 +36,12 @@
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
 :> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
-:> **5.9712** @506 · jjfood **9.5444** @435 (wave-42: THE MOUTH LANDING —
+:> **5.9407** @506 · jjfood **9.4872** @435 (wave-43: TALK-CEL TWIN/FAM —
+:> twin = the facing record while speaking (never a speaking flag), fam
+:> = the op-4 k+1 record re-read, play-keyed facing_data census carry;
+:> jjfood −0.0572 (Chuck 6152→6102 park twin @0.999, JJ 675 −1.35) /
+:> philned −0.0305; bioclass/demo/005 CMP_EXIT=0 parent-verified).
+:> Wave-42: THE MOUTH LANDING —
 :> the w41 selector law drawn via api+0x0c SET_CEL semantics with the G3
 :> anchor law, class-cache holds, fam = op-4 k+1, and the play-keyed
 :> census data-carry; jjfood −0.0567 / philned −0.0709, both past the
@@ -1648,3 +1653,77 @@ code touched; pins untouched.
   spec; Lucille's restage fam reset; the bioclass fallback freeze-law
   decision; the 005 geometry retry (CloudMounter STILL offline);
   ticket-003 still capture-blocked.
+
+## Session addendum 2026-10-17 (wave 43) — THE TALK-CEL TWIN/FAM LANDED (jjfood 9.4872, philned 5.9407); the ring law engine-verified (tail-append + slot-ASC restage re-stamp); the 15/16 mouth law = authored deltas; the restage = record swap; the residual re-ranked
+
+- THE TALK-CEL LANDING (agent TalkCelLand; parent re-gated all five):
+  twin = the FACING RECORD while speaking (never a `speaking` flag);
+  fam = the op-4 k+1 record re-read per draw, outranking slot/db commits
+  while speaking (scoped jjfood-only on body-band evidence; philned has
+  mouth locks only). Data-carry `talkcel/facing_data.rs` (the census bar
+  rows, the mouth_data precedent); ONE facing expression shared by
+  select_actor_art + actor_mirrored so the body twin and the mouth
+  decade move together by construction. **jjfood 9.5444 → 9.4872
+  (−0.0572)** — Chuck's park twin 6152→6102 @0.999 probe-verified, JJ's
+  early windows −1.35; **philned 6.0421→5.9407 via w42 (−0.0305 total;
+  the agent's A/B hit a render-length env confound — the parent's render
+  runs the full 9182 ticks and improves 10/10 covered Ned rows)**;
+  bioclass/demo/005 CMP_EXIT=0 (byte-identical, parent-verified). Suite
+  **1739/0** (+7). jjfood/philned re-frozen with provenance.
+- THE MASKING FINDING (parent-acknowledged, wave-44 decision): JJ's
+  `pose_family=Some(3)` mood-head overlay (the bioclass-derived HEAD
+  swap from `<< 2 8 5 >>` @~1050) paints the unmirrored 8302 close-up
+  over his correctly-mirrored base from ~1050 to play end — band E is
+  PRE==POST pixel-identical at JJ's box (the twin law flips the base
+  8102→8152 underneath, compose-trace-verified). The golden shows
+  full-body fam3 talk art — the overlay-vs-census reconciliation
+  (suppress during speech spans, or give it the record's fam/twin) is
+  one bounded census decision.
+- THE RING LAW ENGINE-VERIFIED (agent RingOrder, `target/w43-ring/`):
+  ring insert = APPEND AT TAIL (HH16 1020:062a via MAIN16 1008:069b =
+  api+0x04), pump walks HEAD-FORWARD (1020:0f29-103b) → oldest = BOTTOM,
+  newest = TOP, no z anywhere; the observable golden law = **slot-ASC
+  re-stamped at every restage** (Chuck-over-Tiffanie survives her f330
+  restage — reconciling the w42-absence census claim); 8-row overlap
+  table (5 golden + 3 probes) + per-play blast radius. Landing ticket
+  W43-RING-LAND (replace player.rs's z sort with ring_seq emulation).
+  BONUS: `insertTokenGeneral`'s engine slot obj+0x90 = the HIT TEST
+  (1020:13b) — the port's `api_8c_apply` label is wrong, shape faithful.
+- THE 15/16 MOUTH LAW (agent Face1516, `target/w43-face1516/`): the
+  1050:0762 path is per-actor body-id-BLIND (one of FIVE face holders at
+  cb2+0x46..0x82); the facecomp "api+0x30 places the face piece" claim
+  REFUTED (cmd {4, id, 0,0,0,1} carries no coordinates); position =
+  thing pos + PER-ACTOR AUTHORED DELTA (FUN_1050_267e, cb2+0x91/0x93) +
+  anchor — the census bodies' deltas are 0 (G3 ±0), bodies 15/16 carry
+  ≈(+4,+15)/(−8,+14). Golden NCC: G3 off (+4..15) AND legacy off
+  (±15) — the legacy table is a fit-time ORIGIN-DRIFT artifact (the
+  source's own "+12px off her nose" note). Unification = a
+  delta data-carry, NOT a table swap. Freeze verdict: keep bioclass
+  frozen (the fallback question stays deferred; positions unchanged
+  under it either way).
+- THE RESTAGE DECODE (agent RestageFam, `target/w43-restage/`): the
+  engine NEVER writes fam=1 in place (exhaustive store scan) — Lucille's
+  post-exit fam-1 rest is a RECORD SWAP: the off-stage→return path
+  re-runs actor staging (actor+0x31 ← castentry+0x2c, default pose fam
+  1, authored v20, facing re-init); on-stage walk-ends KEEP fam
+  (Billie/Tiffanie/JJ census counterexamples). Census-pinned to
+  (2376,2406]. `10d0:115e` ASSERTS `rec+8 % 100 == fam-1` — the op-4
+  law inside the binary. Play-Δ only −0.002 — wave-44 polish, not a
+  lever.
+- THE RESIDUAL RE-RANKED (agent MouthResid, `target/w43-resid/`): the
+  twin/fam bound INTACT at the new pin (−0.1555 → measured −0.0572);
+  the op-16 buy was one-band (band A −0.646×53), the mouth an
+  every-band buy (band E −0.140/row, b6/b7/b8 −0.07..−0.09). NEW
+  FRONTIER: the **scattered/parked class = 51.1% of the jjfood pin**
+  (incl. the 60-row idle-tail plateau 5616-6501 = 13.4% — outside every
+  w34 band) — needs a PARKED-STATE CENSUS before any >0.10 claim;
+  philned's two boot outliers t=5/t=20 = 0.141 play (2.4%); demo
+  presence-art −0.0168; caption mass 0.572 decode-frozen. Lucille's
+  restage = −0.002 (deprioritized); walk rows sub-threshold.
+- NEXT QUEUE (wave-44): the mood-head overlay reconciliation (the
+  masking decision, census-bounded); the ring_seq landing (engine
+  law + overlap table ready); the parked-state census (the 51% class);
+  the act page-clock landing (Option A, still firing 6493 in w42-gate
+  events); Lucille's restage event + the 15/16 delta data-carry;
+  philned's boot outliers; the 005 geometry retry (CloudMounter STILL
+  offline); ticket-003 capture-blocked.

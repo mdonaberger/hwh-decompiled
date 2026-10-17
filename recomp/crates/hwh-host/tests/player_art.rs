@@ -51,6 +51,7 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         mouth_v20: 0,
         mouth_class: None,
         mouth_fam: None,
+        facing_record: None,
         action: None,
         action_cel: None,
         pending_acts: Vec::new(),
@@ -61,7 +62,7 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
 }
 
 fn art(a: &mut StageActor) -> (i16, Option<i16>) {
-    select_actor_art(lib(), a).expect("art resolves for golden-cast bodies")
+    select_actor_art(lib(), a, false).expect("art resolves for golden-cast bodies")
 }
 
 fn page(text: &str, start: u64, end: u64) -> hwh_host::player::CaptionPage {

@@ -373,6 +373,7 @@ fn main() {
             mouth_v20: 0,
             mouth_class: None,
             mouth_fam: None,
+            facing_record: None,
             action: None,
             action_cel: None,
             pending_acts: Vec::new(),
@@ -446,6 +447,19 @@ fn main() {
         player.log(&format!(
             "mouth law up: streams {} bodies",
             law.streams.len()
+        ));
+    }
+    // W43 talk-cel: the census FACING RECORD (the body twin / mouth K
+    // single probe) + the per-play fam-record switch. The same play-keyed
+    // scoping as the mouth law: every non-census play keeps the frozen
+    // twin/fam path byte-for-byte (the bioclass hard byte gate).
+    if let Some(law) = hwh_host::talkcel::profile_for(Path::new(&script)) {
+        law.stage_all(&mut player.actors);
+        player.talkcel_law = Some(law);
+        player.log(&format!(
+            "talkcel law up: streams {} bodies fam_record {}",
+            law.streams.len(),
+            law.fam_record
         ));
     }
     let mut speeches: Vec<SpeechSpan> = Vec::new();
@@ -2739,6 +2753,13 @@ fn reanchor_events(
 }
 
 fn apply_mouth_updates(player: &mut Player, tts_sink: &mut TtsSink) {
+    // W43 talk-cel: advance the census facing record after the step INTO
+    // the tick and before that tick's render (the same slot as the mouth
+    // law below — the frame at `tick` carries the state). Plays without a
+    // profile never wired one; this is a no-op for them.
+    if let Some(law) = player.talkcel_law {
+        law.advance(&mut player.actors, player.tick);
+    }
     // W42 mouth overlay: census-profile plays consume the DATA streams,
     // not the sidecar word events (the golden measurement IS the data;
     // the engine law's class cache holds across silence — the census's
