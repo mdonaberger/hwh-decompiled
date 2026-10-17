@@ -330,9 +330,10 @@ fn main() {
         let ch = scene.play.char_by_slot(cid);
         // Family selection — the version-split cast law
         // (hwh-host::player::cast_body): v110 plays resolve the ACTR
-        // roster by name (slice 31; slot+10 on the stock cast), v100
-        // plays carry the art body DIRECTLY in the Char line's castId
-        // column (philned Phil → Alligator 4106, golden-verified).
+        // roster by SLOT (base 9 + slot + 1; FUN_1170_2010 — names and
+        // body_type never participate, wave-35 CASTLAW), v100 plays
+        // carry the art body DIRECTLY in the Char line's castId column
+        // (philned Phil → Alligator 4106, golden-verified).
         let body = match ch {
             Some(c) => hwh_host::player::cast_body(scene.play.header.version(), c, player.lib),
             None => 0,

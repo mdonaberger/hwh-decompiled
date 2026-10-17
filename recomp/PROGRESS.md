@@ -1140,3 +1140,31 @@ code touched; pins untouched.
 - WALK-005 GEOMETRY (agent Walk005L): rebased on the CastLaw tree and
   in flight at wave close — its gates land next wave with the
   scene-sound guard.
+
+## Session addendum 2026-10-17 (wave 35, wrap-up) — the "part-1 is red" claim RESOLVED as a worktree-data false alarm; the 005 geometry landing HELD BACK on the MAE gate
+
+- THE FALSE ALARM (parent forensic, closed): an isolated-worktree test run
+  at 38445817 reported play_hhi 32/5 RED, suggesting the scoped part-1
+  commit did not stand alone. Root cause: GIT WORKTREES DO NOT CARRY
+  GITIGNORED DATA — five play_hhi tests legitimately read the golden
+  captures (golden/macos9/**) and the RF resources (iso_extract/**);
+  symlinking BOTH into the worktree turns the same commit 37/0 GREEN
+  (verified end-to-end). 38445817 STANDS; no healing commit needed.
+  METHODOLOGY LAW (standing): any worktree-based suite verification of
+  this repo MUST link golden/macos9 + iso_extract first; live-tree
+  `cargo clean -p hwh-app` + re-run independently confirmed 37/0.
+- THE 005 GEOMETRY LANDING HELD BACK (agent Walk005L, artifacts
+  `target/w35-geom/`): on the CastLaw tree the geometry fixes
+  REGRESS 005 — combined 7.1074 → 7.1233 (+0.016; geometry-only
+  variant 7.4556) — failing the improve-or-hold gate exactly as the
+  art-vs-geometry risk predicted (Matt's golden body never byte-locks a
+  Win cel, so right-place-wrong-art scores worse). The walk.rs/anim.rs
+  edits were reverted clean; the FIX-SPEC stays filed for a future
+  landing AFTER the Mac-session body-art question resolves (the
+  CloudMounter volume) or the scene-sound guard changes the band. The
+  residual play_hhi.rs diff (the cast-law call-site comment) lands with
+  this wrap-up.
+- NEXT QUEUE (unchanged): the asm-anchored SCNE/sfx dispatch decode
+  (the ≥1500 id class — engine law, not a guard), ACTN F1 (the
+  frame-4 base, expected jjfood −0.4..−0.7), the per-voice rate table,
+  and the Walk005L agent's final readout when it delivers.
