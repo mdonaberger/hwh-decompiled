@@ -42,9 +42,9 @@
 //! SCNE bundles its `snd ` at id 1500+scene_id (SCNE[8:10]; SCENES2.RF
 //! carries snd 1535..1552 for scenes 35..52). In the demo both >=1500
 //! cues (`<<5 1538>>`, `<<5 1544>>`) co-fire with shot ops 14/20 that map
-//! to the same scenes (38/44), so the op-5 cut is redundant there; the
-//! recomp keeps it behind bg_override for the bioclass pin (play_hhi
-//! `--bg`). Scene -> Im08 transform: FUN_10f0_04c1 (main16_raw.c:18491-
+//! to the same scenes (38/44); wave-38 DELETED the op-5 stage cut —
+//! the engine has no op-5 handler (w37-op5/FINDINGS.md). Scene ->
+//! Im08 transform: FUN_10f0_04c1 (main16_raw.c:18491-
 //! 18492) preloads SCNE `p1` and Im08 `p1*10 .. p1*10+9` — family =
 //! scene*10, variant digit 0..3 (+0 = 500x250 backdrop anchor at (11,7);
 //! +1 = foreground overlay; +2/+3 = 92x46 scene-picker thumbnails,
@@ -79,17 +79,7 @@ pub fn shot_feature_id(fields: &[i32]) -> Option<i32> {
     fields.first().copied()
 }
 
-/// The scene addressed by a scene-sound cue (op 5), `None` for plain sfx.
-///
-/// SCNE ambience band: id = 1500 + scene (SCNE[8:10]). Ids below it are
-/// ordinary `snd ` resources and leave the stage untouched.
-/// Wave-36 caveat: the ENGINE's sound path has no band check at all
-/// (`snd {id}` plays verbatim, HH16 10e0:039d — w36-sfx/FINDINGS.md);
-/// this mapping models the op-5 script-cue lane only
-/// (`Player::play_snd_cue`).
-pub fn scene_sound_scene(sound_id: i32) -> Option<i32> {
-    (sound_id >= 1500).then(|| sound_id - 1500)
-}
+
 
 /// Decode shot-op fields into actor placements.
 ///
@@ -158,16 +148,6 @@ mod tests {
         assert_eq!(shot_scene(68), 92, "stage clear: SCNE 92 does not exist");
     }
 
-    #[test]
-    fn scene_sound_addresses_the_stage() {
-        // SCNE ambience band: 1500+scene (SCNE[8:10]).
-        assert_eq!(scene_sound_scene(1538), Some(38)); // 'living room'
-        assert_eq!(scene_sound_scene(1544), Some(44)); // 'school locker'
-        assert_eq!(scene_sound_scene(1511), Some(11)); // 'spaceship'
-        assert_eq!(scene_sound_scene(1026), None, "bioclass sfx: no stage change");
-        assert_eq!(scene_sound_scene(1122), None, "demo dialog sfx");
-        assert_eq!(scene_sound_scene(1123), None);
-    }
 
     #[test]
     fn bg_family_mapping() {

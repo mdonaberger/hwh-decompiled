@@ -696,7 +696,6 @@ pub struct Player<'a> {
     pub layers: SceneLayers,
     pub spots: Option<SpotRegistry>,
     pub bg_id: Option<i16>,
-    pub bg_override: bool,
     pub fg_overlay: Option<i16>,
     pub fg_scene_pos: Option<(i16, i16)>,
     pub bg: Option<Im08Image>,
@@ -1026,7 +1025,6 @@ impl<'a> Player<'a> {
             layers: SceneLayers::new(STAGE_W, STAGE_H, 255),
             spots: None,
             bg_id: None,
-            bg_override: false,
             fg_overlay: None,
             fg_scene_pos: None,
             bg: None,
@@ -1234,9 +1232,9 @@ impl<'a> Player<'a> {
     /// engine's sound path plays `snd {id}` VERBATIM with zero stage
     /// side effects — ACTN Face op -> api+0x30 -> thing-VM op4 ->
     /// LoadResource('snd ', id) (HH16 10e0:039d); an exhaustive scan
-    /// found NO >=1500 band compare in either binary's code. The
-    /// SCNE-band stage law lives only in the op-5 cue lane
-    /// ([`Player::play_snd_cue`]).
+    /// found NO >=1500 band compare in either binary's code. Wave-38:
+    /// the op-5 cue lane is ALSO stage-clean — the engine has no op-5
+    /// handler at all (w37-op5/FINDINGS.md); every sound is this law.
     pub fn play_snd_at(&mut self, id: i16, sample_pos: usize) -> usize {
         let Some(pcm) = self.lib.snd(id) else {
             self.log(&format!("sound {id} MISSING"));
@@ -1263,32 +1261,6 @@ impl<'a> Player<'a> {
         n
     }
 
-    /// The scripted scene-sound cue lane (op-5 `<<5 id>>`): the
-    /// [`Player::play_snd_at`] mix law plus the SCNE-band stage law,
-    /// whose engine-side op-5 handler body is still undecoded (wave 36
-    /// decoded only the api/ACTN sfx lane, which is stage-clean). Kept
-    /// verbatim from the pre-wave-36 `play_snd_at` so frozen op-5
-    /// behavior is preserved by construction: a scene ambience sound
-    /// (SCNE band, id = 1500+scene) switches the backdrop to the
-    /// scene's Im08 family (FUN_10f0_04c1, main16_raw.c:18492). Plain
-    /// sfx (<1500) never touches the stage.
-    pub fn play_snd_cue(&mut self, id: i16, sample_pos: usize) -> usize {
-        let n = self.play_snd_at(id, sample_pos);
-        if let Some(scene_id) = hwh_logic::shot::scene_sound_scene(i32::from(id)) {
-            if self.bg_id.is_some() && self.bg_override {
-                self.log(&format!("scene sound {id} (bg override active)"));
-                return n;
-            }
-            let base = hwh_logic::shot::scne_bg_family(scene_id) as i16;
-            if self.lib.resource(b"Im08", base).is_some() {
-                self.set_bg_id(base);
-                self.log(&format!("bg Im08 {base} (scene sound {id})"));
-            } else {
-                self.log(&format!("scene sound {id}: no Im08 family {base}"));
-            }
-        }
-        n
-    }
 
     /// Set the scene background by Im08 id, refresh the spot registry and
     /// the fg overlay candidate (family+1).
@@ -2208,8 +2180,9 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         // FIELD 0 IS THE SHOT'S SCENE KEY: the stage cuts to SCNE
         // feature+24 (Im08 family scene*10); a feature with no scene
         // (68 -> 92) CLEARS the stage — VM-proven, see
-        // hwh_logic::shot module docs. The bg_override pin (--bg) rides
-        // play_snd only; a shot cut to the pinned scene re-sets the same
+        // hwh_logic::shot module docs. Wave-38: the --bg pin is a plain
+        // set_bg_id (the SCNE stage block is gone — no engine op-5
+        // handler); a shot cut to the pinned scene re-sets the same
         // backdrop, so pinned renders stay byte-identical. Wave 5: no
         // camera/case law — the SCNE body (name/long blocks, [A,X,A,Y]
         // trailer) has no reader in the recovered decomp; the close-up

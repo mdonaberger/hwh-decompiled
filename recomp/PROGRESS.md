@@ -28,8 +28,9 @@
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 :> Verification state: `cargo +stable test --workspace` green (35 result
-:> lines = 30 binaries + 5 doc-test blocks; 1724/0 — hwh-host crate
-:> 1,471/0 = lib 1,450 + 21 integration; 0 ignored since wave 35).
+:> lines = 30 binaries + 5 doc-test blocks; 1723/0 — the wave-38 op-5
+:> stage-block removal deleted one dead test; hwh-host crate 1,471/0
+:> = lib 1,450 + 21 integration; 0 ignored since wave 35).
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
@@ -1263,3 +1264,64 @@ code touched; pins untouched.
   (decode-backed, pin-neutral); the 005 geometry retry (unblocked by
   w36, art-gated by CloudMounter); F3 overlays re-derivation; ticket
   003 phantom-cue check.
+
+## Session addendum 2026-10-17 (wave 38) — the op-5 SCNE stage block REMOVED (no engine handler); RATELAND ticketed; F3 dead, mouth-overlay lane live
+
+- THE LANDING (5-agent fleet; w38-census + w38-pinproof): the wave-36
+  `play_snd_cue` SCNE stage block is DELETED — the engine has no op-5
+  handler at all (w37-op5), so every sound is the verbatim
+  `play_snd_at` law. `play_snd_cue` itself deleted (its body had
+  collapsed to a delegation — a second name for one law); both
+  play_hhi callers repointed; `scene_sound_scene` + its test deleted
+  (`scne_bg_family` SURVIVES — shot/opening consumers); `bg_override`
+  died with the block's sole read (field+init+write removed; `--bg`
+  remains a plain `set_bg_id` pin). Pin-neutrality PROVEN per play:
+  census — only demo carries ≥1500 op-5 ids (1538@tick 315,
+  1544@tick 2880); demo's gate flags carry `--bg 600` → the early
+  return fired before any switch (events.jsonl:328/:2961 — the two
+  "(bg override active)" lines, gone in the post-removal render while
+  "bg Im08 600 (override)" persists); the other four plays' op-5 ids
+  all < 1500 (bioclass max 1128, 005 1014, philned 1128, jjfood
+  1004) — block unreachable. GATE: all five CMP_EXIT=0, GATE-DONE,
+  banners up; suite 1723/0 (−1 = the dead test, zero failures).
+  BONUS HAZARD CLOSED [w38-pinproof §4]: unpinned, a kept block would
+  have mis-rendered demo ticks 2880-3240 (cue 1544 precedes shot 20's
+  bg 440 by 360 ticks) — removal closes the hazard rather than
+  creating one. Audio/pacing untouched by construction (the block ran
+  after `n`; MIX_CURSOR/CUE_WINDOWS/PACING key off `n` only).
+- W38-RATELAND TICKETED (w38-rate/TICKET.md, executable next wave):
+  stage-1 per-voice rate constants `[20]=1.254, [23]=0.897`, else 1.0,
+  data-carried like WalkProfile; applied ONLY inside the two
+  `window_clock_play` speech_window constructions (the window-clock
+  plays; vt in scope at both); bracket recomputed at integer ticks —
+  k23 ∈ [0.851,0.946], round(222·0.897)=199 → pose fires 4213 ∈
+  (4205,4220] ✓; jjfood laugh 3416→3495 golden-exact, sip 3141→3151
+  accepted (≤1 frame from w34's frame-diff preference). Byte gates
+  double-protected: bioclass/demo/005 fail the window predicate AND
+  carry no vt20/vt23 paras (census CSVs) — k provably unreachable.
+- THE COUPLING VERDICT (w38-pacing/VERDICT.md, armrate.py replicates
+  the fire law and reproduces every literature anchor): rates couple
+  to act/state fire pages THROUGH window_len ONLY — fire =
+  window_start + round_hu(len·off/text); the fraction inputs are pure
+  script bytes; window start stays LUT-owned. Sensitivity: 16/47
+  records move, 10 cross caption-page boundaries (the phi27 pose
+  4228→4213 into the golden bracket; the pi21 sip across 3150 by 1
+  tick — golden truth split 3141/3151, ≤1 frame). The walk/τ law is
+  rate-IMMUNE (charge_ticks = LUT span; the w34 re-measure needs no
+  rate term). Transcription correction: philned pi27 = off/L=68/102
+  (not 70/105).
+- F3 DEAD, SUCCESSOR LIVE (w38-f3/REDERIVE.md, the 1:1 chain — base
+  rows reproduce w37-asm's published NCCs exactly, proving the
+  instrument): Im08 6000/6001/8000/8001 are 80×48 solid UI portrait
+  plates (no mask section; the only engine `body*1000+1` site is the
+  cast-card UI spawn FUN_1170_1e55, not the stage) — F3 as spec'd is
+  CLOSED. The re-derived REAL lever: golden composites a TALK-MOUTH
+  piece over every measured theater actor row — tree park 6132
+  (0.9916), JJ idle 8130 (0.9765), JJ speech 8389 viseme (0.9865),
+  mask 1.0 at 1:1; anchor law `mouth_TL − mouth_anchor = body_TL −
+  body_anchor` (tree (387,30), JJ (251,55)). The port draws none
+  (player.rs:1718). No landing ticket per F1's lesson — the per-tick
+  viseme census + the mouth-selector decode come first.
+- NEXT QUEUE: W38-RATELAND execution (ticket ready); the mouth-overlay
+  census/decode lane; the 005 geometry retry (art-gated by
+  CloudMounter, still offline); ticket-003 phantom-cue audio check.

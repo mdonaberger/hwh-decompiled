@@ -298,7 +298,6 @@ fn main() {
     }
     if bg_id > 0 {
         player.set_bg_id(bg_id);
-        player.bg_override = true;
         player.log(&format!("bg Im08 {bg_id} (override)"));
     }
     if let Some(i) = args.iter().position(|a| a == "--viewport") {
@@ -1640,13 +1639,14 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
             if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
                 // The engine's dispatch seam truncates the resource id
                 // (`play_snd(resource_id as i16)`, player.rs sound_play)
-                // — mirrored here; play_snd_cue (the op-5 SCNE-band
-                // stage law) logs MISSING itself.
+                // — mirrored here; play_snd_at (the verbatim snd law,
+                // w37-op5: no op-5 stage handler exists) logs MISSING
+                // itself.
                 let id = *resource_id as i16;
                 let spt = SAMPLES_PER_TICK as u64;
                 let anchor =
                     (player.tick * spt).max(MIX_CURSOR.load(std::sync::atomic::Ordering::Relaxed));
-                let n = player.play_snd_cue(id, anchor as usize) as u64;
+                let n = player.play_snd_at(id, anchor as usize) as u64;
                 let after = anchor + n;
                 MIX_CURSOR.fetch_max(after, std::sync::atomic::Ordering::Relaxed);
                 if let Ok(mut w) = CUE_WINDOWS.lock() {
@@ -1660,11 +1660,11 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
                     std::sync::atomic::Ordering::Relaxed,
                 );
             } else {
-                // Wave-36 law: the op-5 SCNE stage law rides the cue
-                // lane (play_snd_cue), not the engine's verbatim api
-                // sound_play (no stage side effect — w36-sfx/FINDINGS.md).
+                // Wave-38 law: the op-5 cue is the verbatim snd law —
+                // the engine has no op-5 handler (w37-op5/FINDINGS.md);
+                // the wave-36 SCNE stage block is deleted.
                 let spt = SAMPLES_PER_TICK as usize;
-                player.play_snd_cue(*resource_id as i16, player.tick as usize * spt);
+                player.play_snd_at(*resource_id as i16, player.tick as usize * spt);
             }
         }
         Command::Shot { fields } => player.shot(fields),
