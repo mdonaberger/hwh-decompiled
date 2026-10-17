@@ -170,7 +170,7 @@ as the processors).
 | `4` | `<< 4 slot facing >>` | `<< 4 6 2 >>` | **Set facing/orientation** — `0` = front, `1` = left, `2` = right, `3` = back (approx). Serializer pushes (4, slot, facing). |
 | `13` | `<< 13 n >>` | `<< 13 1 >>` | **Action/beat** — triggers a character action or timing beat. Serializer pushes (13, n). |
 | `15` | `<< 15 slot dx dy mode >>` | `<< 15 3 237 54 0 >>` | **Animate movement** — moves character by delta (dx, dy) with animation mode. Serializer: `<< %hd %hd %hd %hd %hd >>` pushed as (15, slot, dx, dy, mode). A nonzero `mode` byte is also what generates the "enters from offstage left/right" UI description strings (MAIN16.DLL file `0x38351`-`0x3835d`) — they are display text, not positioning logic. |
-| `16` | `<< 16 state slot >>` | `<< 16 0 6 >>` | **Set visibility** — `state` `0` = becomes invisible, `1` = becomes visible, applied to `slot`. Note the argument order: serializer pushes (16, state, slot). |
+| `16` | `<< 16 slot state >>` | `<< 16 8 0 >>` | **Set visibility** — `state` `0` = becomes invisible, `1` = becomes visible, applied to `slot`. Argument order is **(slot, state)** — proven from all 6 corpus instances (w41-visjj; the earlier "(16, state, slot)" note here was backwards, as was the example). A para-TAIL cast in/out stage direction: the engine applies it at the para's SPEECH COMPLETION (FUN_1158_2daa +0x92 "becomes visible/invisible", main16_raw.c:30228-30242), not at dispatch. |
 | `19` | `<< 19 slot state >>` | `<< 19 3 2 >>` | **Set actor state** — records `state` for actor `slot` (serializer pushes (19, slot, state); recorded by editor recorder `FUN_1148_2dee`). Previously mis-documented as an action-sequence count. |
 
 **Coordinate space:** op-18 and op-3 `x`,`y` values are raw signed
