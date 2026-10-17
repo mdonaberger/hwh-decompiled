@@ -891,6 +891,32 @@ fn main() {
                     speech_end,
                     player.events.last().expect("speak_stop logs").1.clone(),
                 ));
+                // Stage ops land per the trailing-drain law: the first
+                // stage op fires at the speech completion (VM 1035 bath,
+                // 1455 arcade apply exactly there); interleaved same-para
+                // sounds charge their PCM length; a Title holds `style`
+                // seconds; a following stage op fires when the hold ends
+                // (VM trio: clear 3135 → title 3180 = +1122's 45 ticks →
+                // school 3240 ≈ measured 3242 = +2s hold of `<<9 2 …>>`).
+                // ORDER (w41-visjj): the speech-completion stage ops apply
+                // BEFORE the para-end acts drain — the engine's phase
+                // machine (FUN_1158_2daa +0x92) consumes the visibility
+                // record at the completion itself, while the acts are
+                // armed jobs that fire at their own law ticks; draining a
+                // late act first drags the clock past every stage-op fire
+                // tick (jjfood para 40: the act's 6493 stamp vs the hide
+                // at the 5595 completion — the census hides JJ 5571-5586).
+                let mut trailing = trailing_fire_ticks(&deferred_stage, speech_end);
+                let split = trailing
+                    .iter()
+                    .position(|(fire_tick, _)| *fire_tick > player.tick)
+                    .unwrap_or(trailing.len());
+                for (fire_tick, cmd) in trailing.drain(..split) {
+                    let _ = fire_tick;
+                    if !dispatch_fade_op(&mut fades, &mut player, cmd) {
+                        apply_action(&mut player, cmd);
+                    }
+                }
                 // The para-end acts (wave-30): a law tick at/past the last
                 // page end — the para-end laugh — fires at the speech
                 // completion, the window-end clear (golden jjfood: the
@@ -905,14 +931,9 @@ fn main() {
                     }
                     player.pose(cid_act, payload);
                 }
-                // Stage ops land per the trailing-drain law: the first
-                // stage op fires at the speech completion (VM 1035 bath,
-                // 1455 arcade apply exactly there); interleaved same-para
-                // sounds charge their PCM length; a Title holds `style`
-                // seconds; a following stage op fires when the hold ends
-                // (VM trio: clear 3135 → title 3180 = +1122's 45 ticks →
-                // school 3240 ≈ measured 3242 = +2s hold of `<<9 2 …>>`).
-                for (fire_tick, cmd) in trailing_fire_ticks(&deferred_stage, speech_end) {
+                // Trailing ops paced past the completion (sound charges,
+                // Title holds) fire after the acts, on their law ticks.
+                for (fire_tick, cmd) in trailing.drain(..) {
                     if fire_tick > player.tick
                         && !advance_capped(
                             &mut player,
@@ -1747,14 +1768,23 @@ fn dispatch_fade_op(
     true
 }
 
-/// The stage channel (op-18 Shot, op-9 Title): the only kinds the pump
-/// law defers to the para's speech completion. Sounds, poses/moves and
-/// the state ops stay at the dispatch tick (the frozen bioclass
-/// contract; state ops ride the 33e armed slots regardless).
+/// The stage channel (op-18 Shot, op-9 Title, op-16 Visibility): the kinds
+/// the pump law defers to the para's speech completion. Op-16 has no
+/// armed-slot kind (the seg-1160 arm chain switches only on
+/// {4,0x13,2,3/0xf/0x10,0xe}, main16_raw.c:28231-28385); the engine
+/// consumes it in the para phase machine FUN_1158_2daa's +0x92 branch
+/// ("becomes visible/invisible", main16_raw.c:30228-30242) which hands the
+/// record to the para pump FUN_1158_02ea — the completion envelope, not
+/// dispatch. Golden proof: jjfood hides JJ at 4935 (his 22s speech head)
+/// while the census holds him mouth-locked 4971-5571 (w41-visjj). Sounds,
+/// poses/moves and the state ops stay at the dispatch tick (the frozen
+/// bioclass contract; state ops ride the 33e armed slots regardless).
 fn stage_op_defers(action: &hwh_hhi::Command) -> bool {
     matches!(
         action,
-        hwh_hhi::Command::Shot { .. } | hwh_hhi::Command::Title { .. }
+        hwh_hhi::Command::Shot { .. }
+            | hwh_hhi::Command::Title { .. }
+            | hwh_hhi::Command::Visibility { .. }
     )
 }
 
@@ -4302,7 +4332,19 @@ mod tests {
         let text0 = p0.speaker.map(|_| p0.raw_text()).unwrap_or_default();
         let pages0 = bind(&text0, &mut used);
         assert!(!pages0.is_empty(), "narration binds seg 0");
-        assert!(p0.actions.iter().any(stage_op_defers), "opening shot/title");
+        // (op-16 Visibility now defers too — w41-visjj; the shot timing
+        // assertions below are Shot/Title-specific VM measurements.)
+        let is_shot_title = |a: &hwh_hhi::Command| {
+            matches!(a, hwh_hhi::Command::Shot { .. } | hwh_hhi::Command::Title { .. })
+        };
+        assert!(
+            p0.actions.iter().any(is_shot_title),
+            "opening shot/title"
+        );
+        assert!(
+            p0.actions.iter().any(stage_op_defers),
+            "opening stage op still defers"
+        );
         assert_eq!(lut[pages0[0]].start_tick, 315, "first speech start");
 
         // Paras 1..: every shot-carrying para defers to its own window end.
@@ -4315,7 +4357,7 @@ mod tests {
             if pages.is_empty() {
                 continue; // unbound (P12 empty handoff): fallback, no deferral
             }
-            if p.actions.iter().any(stage_op_defers) {
+            if p.actions.iter().any(is_shot_title) {
                 shot_ends.push(window_end(&pages));
             }
         }
@@ -4325,7 +4367,37 @@ mod tests {
             Some(&3135),
             "school pair: both stage ops at P17's re-bound (VM-measured) window end"
         );
-        assert_eq!(shot_ends.len(), 7, "P1,P4,P7,P8,P9,P10,P11 carry stage ops");
+        assert_eq!(shot_ends.len(), 7, "P1,P4,P7,P8,P9,P10,P11 carry shots");
+
+        // The w41-visjj law extension: op-16 Visibility defers with the
+        // stage channel (engine: para phase machine +0x92, no armed-slot
+        // kind). Demo carries exactly two hides — the mid-play exit and
+        // the final curtain — each now firing at its para's window end.
+        let mut used_v = vec![false; lut.len()];
+        let mut vis_ends: Vec<u64> = Vec::new();
+        for (_, p) in paras.iter() {
+            let text = p.speaker.map(|_| p.raw_text()).unwrap_or_default();
+            let pages = bind(&text, &mut used_v);
+            if pages.is_empty() {
+                continue;
+            }
+            if p
+                .actions
+                .iter()
+                .any(|a| matches!(a, hwh_hhi::Command::Visibility { .. }))
+            {
+                vis_ends.push(window_end(&pages));
+            }
+        }
+        assert_eq!(vis_ends.len(), 2, "demo hides: mid-play exit + final curtain");
+        assert!(
+            vis_ends.windows(2).all(|w| w[0] < w[1]),
+            "hide fires ordered"
+        );
+        assert!(
+            vis_ends.last().copied().unwrap_or(0) > 3000,
+            "final curtain hide lands at the play tail"
+        );
     }
     /// THE TRAILING-DRAIN LAW (wave 6): a para's deferred stage events
     /// pace in stream order — the first stage op at the speech completion

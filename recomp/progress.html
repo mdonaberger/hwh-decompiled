@@ -318,7 +318,7 @@ footer code{color:var(--dim)}
 <footer>
   <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
   <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
-  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 3992c31d</span>
+  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 7372ef50</span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
@@ -364,16 +364,18 @@ footer code{color:var(--dim)}
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
-:> bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 5.2729 @281 · philned
-:> 6.0421 @506 · jjfood 9.6798 @435 (wave-39: RATELAND stage-1 — the
-:> per-voice speech-rate scale k20 1.254 / k23 0.897 on the window-clock
-:> act/state clock only; philned go-bonkers 4228→4213 into the PIL golden
-:> bracket (+0.0003 = 2 opposite-sign rows at 2fps granularity, director
-:> ruling: the 23-para census + bracket beat sub-noise MAE), jjfood laugh
-:> 3416→3495 golden-exact (−0.0154); bioclass/demo/005 byte-identical,
-:> provably unreachable (predicate fail + no vt20/vt23 paras). Wave-36:
-:> the ACTN sfx ROUTE GUARD — `snd {id}` plays VERBATIM, NO ≥1500 band
-:> check in code. Wave-34: WINDOW CLOCK. Baselines are engine-gated
+:> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
+:> 6.0421 @506 · jjfood 9.6012 @435 (wave-41: OP-16 DEFERS TO SPEECH
+:> COMPLETION — the engine para phase machine FUN_1158_2daa +0x92,
+:> golden-arbitrated by the w40 census (JJ mouth-locked 4971-5571 while
+:> the port hid him at 4935); jjfood −0.0786, visibility fires at 5595 =
+:> the speech completion; demo +0.0130 = the law's blast radius (both
+:> hides at their paras' speech stops 4605/4830), demo-exit census check
+:> queued wave-42; bioclass/005/philned CMP_EXIT=0 byte-identical.
+:> Wave-39: RATELAND stage-1 — the per-voice speech-rate scale k20 1.254
+:> / k23 0.897 on the window-clock act/state clock only. Wave-36: the
+:> ACTN sfx ROUTE GUARD — `snd {id}` plays VERBATIM, NO ≥1500 band check
+:> in code. Wave-34: WINDOW CLOCK. Baselines are engine-gated
 :> (svtts-sidecar banner assert) and binary-sha-pinned in
 :> golden/baselines/*.meta.json.
 
@@ -1800,6 +1802,95 @@ code touched; pins untouched.
   the JJ visibility fix spec; then the mouth landing ticket (the port sets
   a.mouth but renders none — and the ORIGINAL also drops the viseme, so
   the landing shape must match whatever actually draws the golden mouths).
+
+## Session addendum 2026-10-17 (wave 41) — THE MOUTH SELECTOR DECODED (1050:0762: id = base + 30 + v20·5 + class, drawn via api+0x0c SET_CEL); op-16 LANDED at speech completion (jjfood 9.6012); the census law-fit closes 918/918
+
+- THE SELECTOR (agent ApiWord268, `target/w41-api/FINDINGS.md`; parent
+  re-verified the arithmetic + the 42-entry table in raw bytes at file
+  0x1B562/0x1B617): the live 1008 word path is WndProc `1140:0x8f7` →
+  `FUN_1130_0814` (word table `0x3c5c+w*2` = per-word PHONEME codes, not
+  "voice params") → thunk `1090:0x487` → MAIN16 `10b0:0a74` (slot +0x5c
+  default; the w40 L4 prose had walked one slot too far — `10b0:0d26` is
+  the +0x50 MENU-REBUILD default) → `1050:06c1` → **`1050:0762`**:
+  `id = base + 30 + v20*5 + class` with `class = JUMP42[phoneme] ∈ 0..4`
+  (42-entry jump table `1050:0x817`; >41 → "Bad phoneme" + class 4),
+  `v20 = word at (obj->0x55)->0x20 ∈ 0..2`, `base = K +
+  actor[0x17]*1000 + bodyrec[0x1e]*100`, `K = 50 iff actor[0x37] !=
+  actor[0x35]` (the mirror halves 80-94), committed through
+  **api+0x0c = SET_CEL** (`1030:1b35` → the 13-byte thing command queue,
+  cmd 1 = set cel id / cmd 3 = set cel −1). The class cache `cb2+0x99`
+  suppresses no-change redraws and the 999 close NEVER resets it. The
+  base writer `1050:1dfd` RE-READS fam per call (the G5 flip source).
+  `v = v20*5 + class` spans exactly 0..14 — the census strip grammar
+  verbatim. **api+0x268 REFUTED as the mouth site (twice over)**: it is
+  the Help-menu AppendMenu ("Hollywood High Help" at MAIN16 DGROUP
+  0x8DC31; 0x12c = a menu kind code, not a duration).
+- THE LAW-FIT (agent LawFit, `target/w41-lawfit/FINDINGS.md`; built the
+  per-word tables for all 62 paras, anchor `guess?` = 3151 exact): all
+  **918/918** census bar rows decompose as `v = half + v20*5 + class`
+  with v20 STABLE per utterance and class changing 0.17-0.83/word (the
+  cache signature); the port's SVSync-1007 toggle law scores 8/169
+  (chance) — REFUTED; 12/23 jjfood speaker windows have ZERO rest rows
+  (p≈2e-7 vs the close-draw prediction). **Silent holds = (last v20,
+  cached class): 550/555 = 99.1% exact**; the 5 misses are staging
+  events. Billie's pre-speech 7140 = the AUTHORED rest cel at v20=2
+  (art-inspected parted-lip neutral, distinct from closed 7130); bodies
+  6/8 rest at v20=0. FAM LAW: script op `<< 4 actor k >>` sets fam =
+  k+1 at act-clock offsets — all 8 G5 boundary flips are para-prefix
+  ops, both mid-speech exceptions (JJ@1431, Lucille@1626) are embedded
+  ops, byte-located. HONEST BOUND: per-word class identity is SVTTS
+  data, absent from the iso — the census arbitrates shape (100%), never
+  per-word classes; a wave-42 phonemizer stand-in must be validated on
+  reproduction %, not fitted row-by-row.
+- THE PHILNED CENSUS COMPLETED (agent PhilnedSid, `target/w41-sid/`):
+  **Sid (body 2) NEVER APPEARS in the philned capture** — exhaustive
+  515-frame × 379-piece full-canvas stride-1 sweep, global max +0.5919
+  (a console-button speck), zero frames at even the weak class;
+  instrument cross-checked 3/3 wave-40 rows to 4 decimals. philned's
+  falsification set = bodies 1/4/5, body-2 rows permanently
+  ABSENT-with-evidence. The FFT-NCC blowup guards (texture floor std≥8,
+  var<25→−1) recorded for all future sweeps.
+- THE MOUTH-CEILING MEASUREMENT (agent MouthCeiling,
+  `target/w41-ceiling/CEILING.md`; one jjfood render, pre-fix pin
+  reproduced CMP_EXIT=0, bit-exact python replica of the goldendiff
+  chain incl. its BMP orientation flip): a PERFECT census-piece landing
+  = jjfood −0.0409 (264/284 touched rows improve); the absolute in-box
+  bound −0.239; realized/bound = 17.1% = the empirical capture-chain
+  attenuation; philned ≈ −0.04..−0.08. **The mouth landing is a
+  bottom-rank METRIC lever (fidelity case, not MAE)**; the stale
+  `mouth_sprite_id` doc ("+50 twins {30+v} ALL-TRANSPARENT") is refuted
+  by the census (172 unmirrored 30+v locks) — correct at landing.
+- THE OP-16 LANDING (agent VisJJ spec + parent execution + gate A/B):
+  `stage_op_defers` now matches `Command::Visibility` (one arm) AND the
+  golden path's drain order swapped — the speech-completion stage ops
+  apply BEFORE the para-end acts drain (the first attempt fired the
+  hide at tick 6502: para-40's act law tick 6493 dragged the clock past
+  every fire tick; probe #2 caught it; the engine's phase machine
+  consumes the record AT the completion). Argument order confirmed
+  (slot, state); HHI_FORMAT.md:172 is backwards. GATES: bioclass/005/
+  philned CMP_EXIT=0 · **jjfood 9.6798 → 9.6012** (visibility at 5595 =
+  speech completion; band 4941-5406 −0.92/row as predicted) · demo
+  4.6981 → **4.7111** (+0.0130 = the law's blast radius, both hides at
+  their paras' speech stops 4605/4830; director ruling: the engine law,
+  golden-arbitrated on the census play, wins; the demo-exit census
+  check is queued wave-42). Suite **1725/0** (38 play_hhi tests; the
+  demo stage-op test now carries the deferral + 2-hide assertions).
+  jjfood/demo re-frozen with full provenance (engine, bin sha, note).
+- OPEN THREADS filed: the v20 writer (`obj->0x55->0x20` — no script-op
+  correlation found), the [0x35]/[0x37] facing-pair writers, the
+  per-word phoneme stream (SVTTS data, absent — the wave-42 landing
+  models it like WalkProfile/RATELAND: data-carried + validated on
+  reproduction %), Chuck@3675/Tiffanie@4590 golden absence (CONFIRMED
+  not off-stage-target — on-canvas targets, no hide ops; cast/occlusion
+  law, own ticket), the para-tail move/act timing defect (golden moves
+  JJ ~4971, the port's act fires 6493), the demo-exit census.
+- NEXT QUEUE (wave-42): THE MOUTH LANDING (the selector + class map +
+  v20 + cache semantics + op-4 fam + staging resets; the G3 anchor law
+  replaces the 2-body talk_patch_offset table; talk-state cel band E is
+  the co-lever); the demo-exit census; the para-tail act timing; the
+  005 geometry retry (CloudMounter STILL offline); ticket-003 stays
+  capture-blocked (the session wavs are real — head 2.5s digitally
+  silent — but play-anchored alignment needs the fresh capture).
 
 </script>
 

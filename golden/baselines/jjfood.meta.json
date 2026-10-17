@@ -1,11 +1,15 @@
 {
-  "play": "jjfood",
-  "mean_mae": 9.6798,
-  "pairs": 435,
-  "date": "2026-10-17T12:28:51Z",
-  "commit": "(wave-39 tree)",
-  "engine": "svtts-sidecar",
-  "play_hhi_sha256_16": "b4cda69aba481ac3",
-  "why": "W38-RATELAND k20=1.254: laugh 3416->3495 golden exact + k23 collateral; sip 3141->3151 (+0.17 bounded); net -6.69 summed over 435 rows",
-  "lut": "per-pages LUT (window_quality_clock predicate active)"
+ "commit": "7372ef50",
+ "date": "2026-10-17T18:09:53Z",
+ "diff_start": 0,
+ "engine": "svtts-sidecar",
+ "golden_crop": "316,84,957,539",
+ "lut": "per-pages LUT (window_quality_clock predicate active)",
+ "mean_mae": 9.6012,
+ "note": "wave-41 (op-16 defers to speech completion; engine para phase machine FUN_1158_2daa +0x92, golden-arbitrated by the w40 census: jjfood JJ mouth-locked 4971-5571 while the port hid him at 4935)",
+ "pairs": 435,
+ "play": "jjfood",
+ "play_hhi_sha256_16": "13509095867a3a96",
+ "render_flags": "--fps 30 --bg 600 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --capture-start-frame 0 --render-clamp-tick 6501 --idle-tail --font golden/macos9/sessions/original-bioclass/font/font.bin",
+ "why": "W38-RATELAND k20=1.254: laugh 3416->3495 golden exact + k23 collateral; sip 3141->3151 (+0.17 bounded); net -6.69 summed over 435 rows"
 }
