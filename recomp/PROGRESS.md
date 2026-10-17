@@ -666,3 +666,20 @@ grew the suite to 1698/0 (lib 1,458/0).
   WM_TIMER/jumptable laws, 12 pins, the inventory corrected. Suite
   **1710/0** (+12). The D-lane is now FULLY accounted: no unported
   decodable bodies remain.
+
+## Session addendum 2026-10-16 (wave 31 final, CelCensus3) — THE TRIPLE IS DEAD AS A GENERAL LAW: the golden walks on standing art
+
+- THE DECISIVE NEGATIVE (celcensus3/REPORT.md, 252 sweeps/139
+  windows): ZERO +510/+526 locks anywhere; 104-only locks are
+  non-diagnostic (8104 = the stand head). Per-actor walk art = POSE/
+  STAND variants (Tiffanie 3500, Chuck 6304/6537, Lucille
+  10130/10304) — never the pose-5 triple; the v1 regression explained
+  at id level. Pacing SLOW (30-45+ tick holds; one-record-per-tick
+  refuted). The walk-in-place class exists ONLY in JJ's 4590
+  deferral window. 005@3411 = the creeping baby (no lock in 10,576
+  cels; unresolved).
+- THE FINAL V2 GATE RULE: per-actor MEASURED walk art (celcensus3
+  census.json) on armed walks, the deferred class at the START rec;
+  never the synthesized triple; bioclass/demo untouched. The 1994
+  reading: the actors walk on standing/pose art with a slow pose
+  cycle — no dedicated walk bank exists.
