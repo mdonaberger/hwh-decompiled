@@ -356,7 +356,7 @@ footer code{color:var(--dim)}
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
 > Verification state: `cargo +stable test --workspace` green (34 suites;
-> 1698/0 — hwh-host lib 1,458/0, 0 ignored since wave 35). Frozen
+> 1710/0 — hwh-host lib 1,470/0, 0 ignored since wave 35). Frozen
 > golden gates (mean MAE, all pairs < 20): bioclass 8.5219 @1689 · demo
 > 4.8437 @181 · 005 7.5154 @281 · philned 6.0825 @506 · jjfood 9.8677
 > @435 (wave-27 re-strike: the 8a99e8ab blit_frame translate split
@@ -970,6 +970,30 @@ grew the suite to 1698/0 (lib 1,458/0).
   bg_62's philned/jjfood CMP_FAILs; the values were always at-pin);
   now pointing at the w26/w27 refs; the pre-fix script kept as
   gate.sh.bak-w21refs.
+
+## Session addendum 2026-10-16 (wave 31, the charge law REWRITTEN + SDLOGWINPROC ported) — the timescale law; the golden never collapses; the half-rate walk
+
+- THE ENGINE LAW (ChargeLawASM): instant-drain iff the thing's
+  TIMESCALE +0x36 == 0 (ticks = |payload| × +0x36; the pump's
+  drain-until-idle loop 10b0:07b5 pumps the whole program when every
+  trailing wait adds zero); +0x36 ≥ 1 → one step per timer tick. The
+  port's speech-lag classifier REFUTED (no engine counterpart). The
+  +0x36 writer = the open decode.
+- THE CENSUS (ChargeCensus2, recomp/target/chargecensus/REPORT.md):
+  the golden NEVER collapses (the port misclassifies 4/10 jjfood
+  moves as teleports); the golden walk rate = 4.07 px/tick = one
+  8.15px step per 2 ticks (duration ≈ 2N) — HALF the port's rate,
+  converging with the timescale law at +0x36=2; JJ@4590 = cel cycle
+  in place from dispatch + translation DEFERRED ~100 ticks (two
+  separately scheduled phases); start ticks script-internal (the
+  measured release table = §4); bioclass/demo collapses byte-frozen →
+  any fix is script-scoped. V2 spec composed (arm-at-dispatch +
+  deferred release + half-rate + the triple).
+- SDLOGWINPROC @ 1108:020c PORTED (SDLOGPort2): 1:1 from raw asm
+  (extent corrected to 0x20c..0xa22), reloc-resolved calls, the
+  WM_TIMER/jumptable laws, 12 pins, the inventory corrected. Suite
+  **1710/0** (+12). The D-lane is now FULLY accounted: no unported
+  decodable bodies remain.
 
 </script>
 

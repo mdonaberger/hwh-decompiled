@@ -27,7 +27,7 @@
 //! ([`crate::hh16_1000::DGROUP_SEG`]); every DGROUP cell below is a far
 //! address `{seg: 0x1150, off}` in the shared [`FarMem`].
 //!
-//! # Census (50 decomp bodies ported here; 3 aliases in hh16_1080.rs)
+//! # Census (51 decomp bodies ported here; 3 aliases in hh16_1080.rs)
 //!
 //! * 1008 (4): `075e` visible-things probe (near), `0f82` record search
 //!   by name prefix, `11a4` record search by id, `120e` record +2 word.
@@ -59,8 +59,9 @@
 //! * 1100 (4): `0649` "cult" tag + restart, `0b54` center delta (asm
 //!   returns only the halved y word — the x half is a dead store, asm
 //!   wins), `0bcc` intersect-into-clip helper, `0c50` add-scroll-region.
-//! * 1108 (3): `0128` scan group by ctrl-id, `01a1` scan group by item
-//!   id, `2124` the 0x7fb-byte secondary-window proc (message switch).
+//! * 1108 (4): `0128` scan group by ctrl-id, `01a1` scan group by item
+//!   id, `2124` the 0x7fb-byte secondary-window proc (message switch),
+//!   `020c` SDLOGWINPROC — the blt-db wndproc (wave-35 D-lane).
 //! * 1118 (3): `01ad` candidate path+open (−0x2b on failure), `101f`
 //!   the lerp core, `10f5` 4-edge rect lerp.
 //!
@@ -741,6 +742,95 @@ pub trait Hh16TailsHost {
     fn mac_window_10a0_1241(&mut self) -> u16 {
         0
     }
+
+    // ---- SDLOGWINPROC band seams (wave-35 D-lane; SDLOGWINPROC
+    // 0x20c..0xa22, decomp hh16_raw.c:35333). Every shape is the raw push
+    // sequence of its call site; import identities are the decomp renders
+    // (GETWINDOWLONG/KILLTIMER/SETTIMER/BEGINPAINT/ENDPAINT/SETRECT/
+    // DRAWFOCUSRECT/DEFWINDOWPROC) with the fixup ordinals cited; internal
+    // cites are seg_relocs_borland-resolved. ----
+    /// USER!ord 0x87(135) — GetWindowLong-family: (hwnd, idx 0) → dx:ax
+    /// far — SDLOGWINPROC@0x226 (the wndproc rec fetch; every message).
+    /// Sibling of the 0bbd band's SetWindowLong ord 136.
+    fn get_window_long_user_135(&mut self, _hwnd: u16, _idx: u16) -> Far {
+        Far::NULL
+    }
+    /// USER!ord 0xc(12) — KillTimer-family PASCAL callee-pops: (hwnd,
+    /// 0x63) — SDLOGWINPROC@0x94c (the WM_TIMER reset) and 0x9c8
+    /// (WM_DESTROY).
+    fn kill_timer_user_12(&mut self, _hwnd: u16, _id: u16) {}
+    /// USER!ord 0xa(10) — SetTimer-family PASCAL callee-pops: (hwnd, id,
+    /// timeout, proc dword) → ax — SDLOGWINPROC@0x98a (hwnd = ds:[0x3306],
+    /// id 0x63, timeout 0x64, proc 0:0); ax must come back 0x63 or the
+    /// s_Dialog_timer_not_set fatal fires (the 0bbd band's user_ord_10
+    /// site is the same shape with timeout 0x6e).
+    fn set_timer_user_10(&mut self, _hwnd: u16, _id: u16, _timeout: u16, _proc: u32) -> u16 {
+        0
+    }
+    /// USER!ord 0x27(39) — BeginPaint-family PASCAL callee-pops: (hwnd,
+    /// far ps) → ax — SDLOGWINPROC@0x7db (ps = ss:[bp-0x60]); ax is the
+    /// hdc the import also stores at ps+0.
+    fn begin_paint_user_39(&mut self, _hwnd: u16, _ps: Far) -> u16 {
+        0
+    }
+    /// USER!ord 0x28(40) — EndPaint-family PASCAL callee-pops: (hwnd,
+    /// far ps) — SDLOGWINPROC@0x939.
+    fn end_paint_user_40(&mut self, _hwnd: u16, _ps: Far) {}
+    /// USER!ord 0x48(72) — SetRect-family PASCAL callee-pops: (far rect,
+    /// l, t, r, b) — SDLOGWINPROC@0x70d (0, 0, [ctrl+0x12], [ctrl+0x14])
+    /// and 0x7bc (4, 4, w−8, h−8).
+    fn set_rect_user_72(&mut self, _rect: Far, _l: u16, _t: u16, _r: u16, _b: u16) {}
+    /// USER!ord 0x1d2(466) — DrawFocusRect-family PASCAL callee-pops:
+    /// (hdc, far rect) — SDLOGWINPROC@0x7cc (the ODS_FOCUS ring).
+    fn draw_focus_rect_user_466(&mut self, _hdc: u16, _rect: Far) {}
+    /// USER!ord 0x6b(107) — DefWindowProc-family PASCAL callee-pops:
+    /// (hwnd, msg, wparam, lparam dword) → ax — SDLOGWINPROC@0x9dc (the
+    /// unhandled-message tail; the retf 0xa pops the proc's own args).
+    fn def_window_proc_user_107(&mut self, _hwnd: u16, _msg: u16, _wparam: u16, _lparam: u32) -> u16 {
+        0
+    }
+    /// `lcall 1098:0b24` — the offscreen-canvas builder: push order
+    /// verbatim (dword 0, hdc word, word 0), add sp,8 → dx:ax far —
+    /// SDLOGWINPROC@0x7e9 (WM_PAINT, ps.hdc) and 0x65b (DRAWITEM,
+    /// [dis+0xc]).
+    fn cite_1098_0b24(&mut self, _zero: u32, _hdc: u16, _zero2: u16) -> Far {
+        Far::NULL
+    }
+    /// `call 1098:16d0` — the pt-rect stager: pushes (Far pt, Far out),
+    /// add sp,8 — SDLOGWINPROC@0x840 (pt = ss:[bp-0x2a] = the
+    /// {4, 4, [holder+0x14]+4, [holder+0x12]+4} block, out = ss:[bp-0x6e]).
+    fn cite_1098_16d0(&mut self, _pt: Far, _out: Far) {}
+    /// `lcall 1098:1744` — the staged-rect finisher: pushes (Far a),
+    /// add sp,4 — SDLOGWINPROC@0x911 (a = ss:[bp-0x6e]).
+    fn cite_1098_1744(&mut self, _a: Far) {}
+    /// `lcall 10f0:2a0f` — the sel-word brush fetch: pushes (w sel),
+    /// add sp,2 → dx:ax far — SDLOGWINPROC@0x6b0 (DRAWITEM state sel),
+    /// 0x87d (the animation-record [holder+8]).
+    fn cite_10f0_2a0f(&mut self, _sel: u16) -> Far {
+        Far::NULL
+    }
+    /// `lcall 10f0:1688` — the canvas draw: pushes (canvas.seg,
+    /// canvas.off, dword flags, sel.seg, sel.off), add sp,0xc —
+    /// SDLOGWINPROC@0x6ce (flags 0:32) and 0x89b (flags 0x00040004).
+    fn cite_10f0_1688(&mut self, _canvas: Far, _flags: u32, _sel: Far) {}
+    /// `lcall 10f0:370a` — the draw post: pushes (w sel), add sp,2 —
+    /// SDLOGWINPROC@0x6d9 and 0x8ae.
+    fn cite_10f0_370a(&mut self, _sel: u16) {}
+    /// `lcall 1098:0be7` — the canvas release: pushes (canvas.seg,
+    /// canvas.off), add sp,4 — SDLOGWINPROC@0x6e7 and 0x92c.
+    fn cite_1098_0be7(&mut self, _canvas: Far) {}
+    /// `lcall 10c0:05af` — the op-0x1a node cite: pushes (dword 0 tag,
+    /// far{off=[ctrl+4], seg=[ctrl+6]}), add sp,8 → dx:ax —
+    /// SDLOGWINPROC@0x8f6 (the WM_PAINT node walk).
+    fn cite_10c0_05af(&mut self, _rec: Far, _tag: u32) -> Far {
+        Far::NULL
+    }
+    /// `lcall 1080:05af` (the four-word shape) — the spec-table setter at
+    /// the 0x20c body's 12 sites: push order verbatim ([rec+0x24],
+    /// [rec+0x22], rec.seg, rec.off), add sp,8. The landed twin
+    /// hh16_1080::fun_1080_05af forwards (a, b, c, d) verbatim to api
+    /// slot +0x74.
+    fn spec_w4_1080_05af(&mut self, _a: u16, _b: u16, _c: u16, _d: u16) {}
 }
 
 // ---------------------------------------------------------------------------
@@ -1214,9 +1304,11 @@ pub fn FUN_1118_10f5(h: &mut dyn Hh16TailsHost, m: &mut FarMem, dst: Far, a: Far
 // DGROUP: [0x3306] reposition flag, [0x331e] cached gdi object
 // (the decomp's `s_blt_db_window_class_1150_330a + 0x14` additive render
 // = 0x341e is a Ghidra artifact — asm 0x2192 reads [0x331e]; asm wins).
-// NOTE: the unemitted window-proc at 0x20c..0x2124 (the big message
-// dispatcher with the cs:0xa06/0x9fc jump tables) is NOT one of the
-// wave-31 decomp ids — its FUN_ tokens stay in the unemitted census.
+// NOTE (updated wave-35 D-lane): the window-proc at 0x20c — SDLOGWINPROC,
+// decomp :35333, the big message dispatcher with the cs:0x9fc/0xa06 jump
+// tables — is PORTED below beside the sDlogCreate band. Its true extent
+// is 0x20c..0xa22 (0x2124 is FUN_1108_2124's start, past the 0a24/0aa8/
+// 0b46/0b82/0bbd bands).
 // ---------------------------------------------------------------------------
 
 /// `FUN_1108_0128(grp, id)` (asm `0x0128-0x01a0`; decomp :35272): scan a
@@ -6891,6 +6983,454 @@ pub fn FUN_1108_0bbd(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far) -> u8 
 }
 
 // ---------------------------------------------------------------------------
+// SDLOGWINPROC (asm 0x020c..0xa22, decomp hh16_raw.c:35333) — the blt-db
+// window-class wndproc (the D-lane find: the ONE unported dialog-manager
+// body; the seg banner above used to list it as unemitted). Prologue at
+// 0x20c lands on the decomp annotation (base 3); retf 0xa at 0x9b2/0x9f9
+// = the standard 10-byte PASCAL wndproc block: hwnd=[bp+0xe], msg=
+// [bp+0xc], wparam=[bp+0xa], lparam={lo=[bp+6] (Win16: hwndCtl / the
+// MEASUREITEMSTRUCT-DRAWITEMSTRUCT far off), hi=[bp+8] (the notify code /
+// the far seg)} — pinned by the 0x2c leg (writes MIS+6/+8 through the
+// [bp+6] far) and the 0x111 leg (scans the group by [bp+6].lo, switches
+// [bp+6].hi over the BN_ {1,2,4,5} / EN_ 0x100..0x602 codes).
+//
+// Frame: 0x6c stack check; rec = GetWindowLong(hwnd, 0) for EVERY message
+// (no null early-out — the legs run with rec = 0:0 too); rec+0x24 = 0 on
+// every entry. Switch (raw cmp order): 0x2c, 0x10, 2, 0xf, 0x2b, 0x202,
+// 0x111, 0x113, 0x205, default → DefWindowProc.
+//
+// WM_COMMAND (0x293): node = FUN_1108_0128(rec, hwndCtl); miss → 1.
+// rec+0x22 = [node+0xa]; op = [node+0xe]; (op−0xc) > 0xe → 1. Jump table
+// cs:[bx+0xa06] (op 0xc..0x1a, raw words 320/37d/3b2/52c/52c/52c/46d/
+// 2ea/4b5/4b7/52c/4b9/52a/52c/2ea): op 0xc → notify 0: rec+0x24=1, spec,
+// [node+0x14]&4 → rec+0x26=[node+0xa] + FUN_1108_2124(rec); op 0xd →
+// notify 0: rec+0x24=1, spec; op 0xe → notify 0: group-broadcast
+// SendMessage([sib.ctrl+0], 0x401, 0, 0) over the [node+0xc] group, then
+// SendMessage(hwndCtl, 0x401, 1, 0), rec+0x24=1, spec; op 0x12 → inner
+// table cs:[bx+0x9fc] on notify−1 (1,2 → rec+0x24=1, spec; 3 → 1; 4 → 1
+// (no spec); 5 → rec+0x24=3, spec); op 0x13/0x1a → notify 9: rec+0x24=1,
+// spec; op 0x17 → 0x100/0x400/0x500/0x501/0x601/0x602 → 1, 0x300 →
+// rec+0x24=2 spec, 0x200 → rec+0x24=3 spec; ops 0xf/0x10/0x11/0x14/
+// 0x15/0x16/0x18/0x19 → 1. The "spec" is the 8-byte 1080:05af site (push
+// [rec+0x24], [rec+0x22], rec.seg, rec.off — the landed fun_1080_05af
+// four-word slot +0x74 forward).
+//
+// 0x202/0x205 (0x531): rec+0x24=1; walk [rec+0x10] (stride [node]+2,
+// count [[rec+0xc]]+4); [node+0xe]==0x11 → rec+0x22=[node+0xa], spec,
+// [node+0x14]&4 → rec+0x26=[node+0xa] + FUN_1108_2124(rec).
+//
+// 0x2c (0x5cb): node = FUN_1108_01a1(rec, wparam); hit → MIS+6 = ctrl+0x12,
+// MIS+8 = ctrl+0x14.
+//
+// 0x2b (0x61d): node = FUN_1108_0128(rec, [dis+0xa]); miss → 1. canvas =
+// 1098:0b24(0, dis.hDC, 0); sel = dis.itemState&4 ? ctrl+0xc : &1 ?
+// ctrl+0xa : ctrl+8; 10f0:2a0f(sel) → 10f0:1688(canvas, 0:32, brush) →
+// 10f0:370a(sel) → 1098:0be7(canvas); SetRect(rect, 0, 0, ctrl+0x12,
+// ctrl+0x14). 0x714..0x78a (the GDI!87/45/61/28 brush-arm) is
+// UNREACHABLE — nothing jumps to 0x714 (0x712 is `eb 77 jmp 0x78b`) and
+// the decomp skips it too. dis.itemState&0x10 → SetRect(rect, 4, 4,
+// w−8, h−8) + DrawFocusRect(dis.hDC, rect).
+//
+// 0xf (0x7d5): BeginPaint(hwnd, ps) → 1098:0b24(0, ps.hdc, 0); pt block
+// ss:[bp-0x2a] = {4, 4, [holder+0x14]+4, [holder+0x12]+4} (holder =
+// [rec+8]); 1090:0000(canvas, ss:[bp-0x30]); 1098:16d0(pt, ss:[bp-0x6e]);
+// rec/[rec+8]/[holder+8] gate → 10f0:2a0f([holder+8]) → 10f0:1688(canvas,
+// 0x00040004, brush) → 10f0:370a([holder+8]); walk [rec+0x10] —
+// [node+0xe]==0x1a → 10c0:05af({[ctrl+4],[ctrl+6]}, 0); 1098:1744(
+// ss:[bp-0x6e]); 1090:003a(ss:[bp-0x30]); 1098:0be7(canvas);
+// EndPaint(hwnd, ps).
+//
+// 0x10 (0x9b7): FUN_1108_2124(rec). 2 (0x9c7): KillTimer(hwnd, 0x63).
+// 0x113 (0x944): 10e0:0bd2(); KillTimer(hwnd, 0x63); rec+0x24=4;
+// rec+0x22=0x63; spec; SetTimer([0x3306], 0x63, 0x64, 0) — ax != 0x63 →
+// throw_1050_19ba(0, ds:0x3330 "Dialog timer not set", ds:0x3345) (the
+// decomp s_Dialog_timer_not_set fatal); return 0. Default (0x9d1):
+// DefWindowProc(hwnd, msg, wparam, lparam). Every other leg → 1.
+// ---------------------------------------------------------------------------
+
+/// ss-frame slot offsets ([bp-N] → SS_FRAME:0x10000−N, house law).
+fn sd_slot(n: u16) -> Far {
+    Far {
+        off: 0u16.wrapping_sub(n),
+        seg: SS_FRAME,
+    }
+}
+
+/// dword → far (the [bp+6] lparam pair, [node+4] ctrl cursor, …).
+fn sd_far(v: u32) -> Far {
+    Far {
+        off: v as u16,
+        seg: (v >> 16) as u16,
+    }
+}
+
+/// The blt-db window-class wndproc (asm `0x020c..0xa22`; decomp
+/// :35333). `hwnd`/`msg`/`wparam`/`lparam` are the 10-byte PASCAL block
+/// (hwnd=[bp+0xe], msg=[bp+0xc], wparam=[bp+0xa], lparam.lo=[bp+6],
+/// lparam.hi=[bp+8]). Returns the ax the retf leaves (0 for the WM_TIMER
+/// arm, DefWindowProc's ax on default, 1 otherwise).
+pub fn SDLOGWINPROC(
+    h: &mut dyn Hh16TailsHost,
+    m: &mut FarMem,
+    hwnd: u16,
+    msg: u16,
+    wparam: u16,
+    lparam: u32,
+) -> u16 {
+    h.stack_check_1000_41cb(0x6c); // asm 0x216-0x21d (mov ax,0x6c)
+    // asm 0x21e-0x22b: di = hwnd; GetWindowLong(di, 0) → rec (dx:ax)
+    let rec = h.get_window_long_user_135(hwnd, 0);
+    // asm 0x231-0x23b: rec != 0 → word [rec+0x24] = 0
+    if rec != Far::NULL {
+        m.set_w(rec.disp(0x24), 0);
+    }
+    // asm 0x241-0x290: the raw cmp/jump tree (same set, same order)
+    match msg {
+        0x2c => {
+            // ---- WM_MEASUREITEM (0x5cb) ----
+            // 0x5cb-0x5d8: [bp-0x12] = wparam; [bp-0xa] = lparam (MIS far)
+            let mis = sd_far(lparam);
+            // 0x5d9-0x5e6: FUN_1108_01a1(rec, wparam)
+            let node = FUN_1108_01a1(h, m, rec, wparam);
+            if node != Far::NULL {
+                // 0x5f6-0x616: MIS+6/+8 = [ctrl+0x12]/[ctrl+0x14]
+                let ctrl = sd_far(m.d(node.disp(4)));
+                m.set_w(mis.disp(6), m.w(ctrl.disp(0x12)));
+                m.set_w(mis.disp(8), m.w(ctrl.disp(0x14)));
+            }
+            // 0x61a jmp 0x9ec
+        }
+        0x2b => {
+            // ---- WM_DRAWITEM (0x61d) ----
+            let dis = sd_far(lparam); // [bp-6] ([bp-0x12] = wparam is dead)
+            // 0x62b-0x645: FUN_1108_0128(rec, [dis+0xa] hwndItem)
+            let node = FUN_1108_0128(h, m, rec, m.w(dis.disp(0xa)));
+            if node == Far::NULL {
+                return 1; // 0x64a je 0x7d2 → 0x9ec
+            }
+            let ctrl = sd_far(m.d(node.disp(4)));
+            // 0x64e-0x667: canvas = 1098:0b24(0:32, dis.hDC, 0)
+            let canvas = h.cite_1098_0b24(0, m.w(dis.disp(0xc)), 0);
+            // 0x670-0x6a9: sel = state&4 ? [ctrl+0xc] : state&1 ?
+            // [ctrl+0xa] : [ctrl+8]
+            let st = m.b(dis.disp(8));
+            let sel = if st & 4 != 0 {
+                m.w(ctrl.disp(0xc))
+            } else if st & 1 != 0 {
+                m.w(ctrl.disp(0xa))
+            } else {
+                m.w(ctrl.disp(8))
+            };
+            // 0x6ac-0x6bb: brush = 10f0:2a0f(sel)
+            let brush = h.cite_10f0_2a0f(sel);
+            // 0x6bd-0x6d3: 10f0:1688(canvas, 0:32, brush)
+            h.cite_10f0_1688(canvas, 0, brush);
+            // 0x6d5-0x6de: 10f0:370a(sel); 0x6e0-0x6ea: 1098:0be7(canvas)
+            h.cite_10f0_370a(sel);
+            h.cite_1098_0be7(canvas);
+            // 0x6ee-0x711: SetRect(ss:[bp-0x34], 0, 0, +0x12, +0x14)
+            let rect = sd_slot(0x34);
+            h.set_rect_user_72(rect, 0, 0, m.w(ctrl.disp(0x12)), m.w(ctrl.disp(0x14)));
+            // 0x714..0x78a (the GDI!87/45/61/28 arm) is unreachable —
+            // 0x712 is `jmp 0x78b` and nothing targets 0x714.
+            // 0x78b-0x7d1: itemState & 0x10 → the focus ring
+            if m.b(dis.disp(8)) & 0x10 != 0 {
+                h.set_rect_user_72(
+                    rect,
+                    4,
+                    4,
+                    m.w(ctrl.disp(0x12)).wrapping_sub(8),
+                    m.w(ctrl.disp(0x14)).wrapping_sub(8),
+                );
+                h.draw_focus_rect_user_466(m.w(dis.disp(0xc)), rect);
+            }
+            // 0x7d2 jmp 0x9ec
+        }
+        0x10 => {
+            // ---- WM_CLOSE (0x9b7): FUN_1108_2124(rec) ----
+            FUN_1108_2124(h, m, rec);
+        }
+        0x0f => {
+            // ---- WM_PAINT (0x7d5) ----
+            let ps = sd_slot(0x60);
+            // 0x7d5-0x7df: BeginPaint(hwnd, &ps) → ax (also ps+0)
+            let ps_hdc = h.begin_paint_user_39(hwnd, ps);
+            // 0x7e0-0x7f5: canvas = 1098:0b24(0, [bp-0x60], 0)
+            let canvas = h.cite_1098_0b24(0, ps_hdc, 0);
+            // 0x7f6-0x821: pt block {[bp-0x2a..-0x22]} (holder = [rec+8])
+            let holder = sd_far(m.d(rec.disp(8)));
+            let pt = sd_slot(0x2a);
+            m.set_w(pt, 4); // 0x7f6 [bp-0x2a] = 4
+            m.set_w(pt.disp(2), 4); // 0x80c [bp-0x28] = 4
+            m.set_w(
+                pt.disp(4),
+                m.w(holder.disp(0x14)).wrapping_add(4), // 0x806 [bp-0x26]
+            );
+            m.set_w(
+                pt.disp(6),
+                m.w(holder.disp(0x12)).wrapping_add(4), // 0x81f [bp-0x24]
+            );
+            // 0x822-0x834: FUN_1090_0000(canvas, ss:[bp-0x30])
+            let slot = sd_slot(0x30);
+            h.slot_init_1090_0000(canvas, slot);
+            // 0x835-0x846: 1098:16d0(pt, ss:[bp-0x6e])
+            let out = sd_slot(0x6e);
+            h.cite_1098_16d0(pt, out);
+            // 0x847-0x8b4: rec && [rec+8] && [holder+8] → the
+            // animation-record draw band
+            if rec != Far::NULL && m.d(rec.disp(8)) != 0 && m.w(holder.disp(8)) != 0 {
+                let a_sel = m.w(holder.disp(8)); // 0x878
+                let a_brush = h.cite_10f0_2a0f(a_sel); // 0x87d
+                h.cite_10f0_1688(canvas, 0x0004_0004, a_brush); // 0x89b
+                h.cite_10f0_370a(a_sel); // 0x8ae
+            }
+            // 0x8b5-0x909: walk [rec+0x10]; op 0x1a nodes → 10c0:05af
+            let mut cur = m.d(rec.disp(0x10));
+            let mut i: u16 = 0;
+            loop {
+                let head = sd_far(m.d(rec.disp(0xc)));
+                if i >= m.w(head.disp(4)) {
+                    break; // 0x905-0x909: cmp [[rec+0xc]]+4, si; jle
+                }
+                let node = sd_far(cur);
+                cur = cur.wrapping_add(u32::from(m.w(node)) + 2); // 0x8cd-0x8d6
+                if m.w(node.disp(0xe)) == 0x1a {
+                    // 0x8e3-0x8fa: cite({[ctrl+4],[ctrl+6]}, dword 0)
+                    let ctrl = sd_far(m.d(node.disp(4)));
+                    let inner = Far {
+                        off: m.w(ctrl.disp(4)),
+                        seg: m.w(ctrl.disp(6)),
+                    };
+                    h.cite_10c0_05af(inner, 0);
+                }
+                i += 1; // 0x8fd
+            }
+            // 0x90b-0x93d: 1744(out); 003a(slot); 0be7(canvas); EndPaint
+            h.cite_1098_1744(out);
+            h.slot_post_1090_003a(slot);
+            h.cite_1098_0be7(canvas);
+            h.end_paint_user_40(hwnd, ps);
+            // 0x93e jmp 0x9ec
+        }
+        0x02 => {
+            // ---- WM_DESTROY (0x9c7): KillTimer(hwnd, 0x63) ----
+            h.kill_timer_user_12(hwnd, 0x63);
+        }
+        0x202 | 0x205 => {
+            // ---- WM_LBUTTONUP / WM_RBUTTONUP (0x531) ----
+            m.set_w(rec.disp(0x24), 1); // 0x531-0x539
+            // 0x53a-0x5c6: the op-0x11 walk
+            let mut cur = m.d(rec.disp(0x10));
+            let mut i: u16 = 0;
+            loop {
+                let head = sd_far(m.d(rec.disp(0xc)));
+                if i >= m.w(head.disp(4)) {
+                    break; // 0x5c2-0x5c6
+                }
+                let node = sd_far(cur);
+                cur = cur.wrapping_add(u32::from(m.w(node)) + 2); // 0x54a-0x55b
+                if m.w(node.disp(0xe)) == 0x11 {
+                    // 0x568-0x58f: rec+0x22 = [node+0xa]; the spec site
+                    m.set_w(rec.disp(0x22), m.w(node.disp(0xa)));
+                    h.spec_w4_1080_05af(
+                        m.w(rec.disp(0x24)),
+                        m.w(rec.disp(0x22)),
+                        rec.seg,
+                        rec.off,
+                    );
+                    // 0x592-0x5b7: [node+0x14] & 4 → rec+0x26 + teardown
+                    if m.d(node.disp(0x14)) & 4 != 0 {
+                        m.set_w(rec.disp(0x26), m.w(node.disp(0xa)));
+                        FUN_1108_2124(h, m, rec);
+                    }
+                }
+                i += 1; // 0x5ba
+            }
+            // 0x5c8 jmp 0x9ec
+        }
+        0x111 => {
+            // ---- WM_COMMAND (0x293) ----
+            let ctl = lparam as u16; // [bp-0x10] = hwndCtl (lparam.lo)
+            let notify = (lparam >> 16) as u16; // [bp-0x16] = notify code
+            // 0x2a4-0x2b1: node = FUN_1108_0128(rec, hwndCtl)
+            let node = FUN_1108_0128(h, m, rec, ctl);
+            if node == Far::NULL {
+                return 1; // 0x2bf-0x2c1 jmp 0x9ec
+            }
+            // 0x2c4-0x2ce: rec+0x22 = [node+0xa]
+            m.set_w(rec.disp(0x22), m.w(node.disp(0xa)));
+            // 0x2d2-0x2e7: op = [node+0xe]; (op−0xc) > 0xe → LAB_09ec;
+            // jump table cs:[bx+0xa06] (raw words pinned from the image)
+            let op = m.w(node.disp(0xe));
+            if op.wrapping_sub(0xc) > 0xe {
+                return 1; // 0x2df ja 0x52c → 0x9ec
+            }
+            match op {
+                0xc => {
+                    // 0x320: notify 0 → rec+0x24=1; spec; flags&4 → 2124
+                    if notify == 0 {
+                        m.set_w(rec.disp(0x24), 1); // 0x329
+                        h.spec_w4_1080_05af(
+                            m.w(rec.disp(0x24)),
+                            m.w(rec.disp(0x22)),
+                            rec.seg,
+                            rec.off,
+                        ); // 0x332-0x34b
+                        if m.d(node.disp(0x14)) & 4 != 0 {
+                            // 0x34e-0x373
+                            m.set_w(rec.disp(0x26), m.w(node.disp(0xa)));
+                            FUN_1108_2124(h, m, rec);
+                        }
+                    }
+                }
+                0xd => {
+                    // 0x37d: notify 0 → rec+0x24=1; spec
+                    if notify == 0 {
+                        m.set_w(rec.disp(0x24), 1); // 0x386
+                        h.spec_w4_1080_05af(
+                            m.w(rec.disp(0x24)),
+                            m.w(rec.disp(0x22)),
+                            rec.seg,
+                            rec.off,
+                        ); // 0x38f-0x3a8
+                    }
+                }
+                0xe => {
+                    // 0x3b2: notify 0 → the group-radio broadcast
+                    if notify == 0 {
+                        let group = m.w(node.disp(0xc)); // [bp-0x14]
+                        if group != 0 {
+                            // 0x3cc-0x42f: walk; sibs with +0xc == group
+                            let mut cur = m.d(rec.disp(0x10));
+                            let mut i: u16 = 0;
+                            loop {
+                                let head = sd_far(m.d(rec.disp(0xc)));
+                                if i >= m.w(head.disp(4)) {
+                                    break; // 0x424-0x42f
+                                }
+                                let n = sd_far(cur);
+                                cur = cur.wrapping_add(u32::from(m.w(n)) + 2);
+                                if m.w(n.disp(0xc)) == group
+                                    && m.w(n.disp(0xa)) != m.w(node.disp(0xa))
+                                {
+                                    // 0x40c-0x41e: SendMessage([ctrl+0],
+                                    // 0x401, 0, 0)
+                                    let c = sd_far(m.d(n.disp(4)));
+                                    h.send_message_user_111(m.w(c), 0x401, 0, 0);
+                                }
+                                i += 1; // 0x423
+                            }
+                        }
+                        // 0x431-0x440: SendMessage(hwndCtl, 0x401, 1, 0)
+                        h.send_message_user_111(ctl, 0x401, 1, 0);
+                        m.set_w(rec.disp(0x24), 1); // 0x441-0x448
+                        h.spec_w4_1080_05af(
+                            m.w(rec.disp(0x24)),
+                            m.w(rec.disp(0x22)),
+                            rec.seg,
+                            rec.off,
+                        ); // 0x44d-0x463
+                    }
+                }
+                0x12 => {
+                    // 0x46d: inner table cs:[bx+0x9fc] on notify−1 (raw:
+                    // 47d/47d/4b1/4af/488)
+                    match notify {
+                        1 | 2 => {
+                            // 0x47d: rec+0x24=1 → 0x491 spec
+                            m.set_w(rec.disp(0x24), 1);
+                            h.spec_w4_1080_05af(
+                                m.w(rec.disp(0x24)),
+                                m.w(rec.disp(0x22)),
+                                rec.seg,
+                                rec.off,
+                            );
+                        }
+                        5 => {
+                            // 0x488: rec+0x24=3 → 0x491 spec
+                            m.set_w(rec.disp(0x24), 3);
+                            h.spec_w4_1080_05af(
+                                m.w(rec.disp(0x24)),
+                                m.w(rec.disp(0x22)),
+                                rec.seg,
+                                rec.off,
+                            );
+                        }
+                        _ => {} // 0/3/4/>5 → 0x4b1/0x4af → LAB_09ec
+                    }
+                }
+                0x13 | 0x1a => {
+                    // 0x2ea: notify 9 → rec+0x24=1; spec
+                    if notify == 9 {
+                        m.set_w(rec.disp(0x24), 1); // 0x2f4
+                        h.spec_w4_1080_05af(
+                            m.w(rec.disp(0x24)),
+                            m.w(rec.disp(0x22)),
+                            rec.seg,
+                            rec.off,
+                        ); // 0x2fd-0x316
+                    }
+                }
+                0x17 => {
+                    // 0x4b9: the EN_* law (0x100 → 1; 0x200 → 3+spec;
+                    // 0x300 → 2+spec; 0x400/0x500/0x501/0x601/0x602/other
+                    // → 1)
+                    match notify {
+                        0x200 => {
+                            m.set_w(rec.disp(0x24), 3); // 0x4f0
+                            h.spec_w4_1080_05af(
+                                m.w(rec.disp(0x24)),
+                                m.w(rec.disp(0x22)),
+                                rec.seg,
+                                rec.off,
+                            ); // 0x504-0x51d
+                        }
+                        0x300 => {
+                            m.set_w(rec.disp(0x24), 2); // 0x4fb
+                            h.spec_w4_1080_05af(
+                                m.w(rec.disp(0x24)),
+                                m.w(rec.disp(0x22)),
+                                rec.seg,
+                                rec.off,
+                            ); // 0x504-0x51d
+                        }
+                        _ => {} // 0x4ee/0x4d6/0x4dd/0x522/0x524 → LAB_09ec
+                    }
+                }
+                _ => {} // 0xf/0x10/0x11/0x14/0x15/0x16/0x18/0x19 → no-ops
+            }
+            // 0x52e jmp 0x9ec
+        }
+        0x113 => {
+            // ---- WM_TIMER (0x944) — the timer reset law ----
+            h.sysmenu_10e0_0bd2(); // 0x944 bare lcall 10e0:0bd2
+            h.kill_timer_user_12(hwnd, 0x63); // 0x949-0x950
+            m.set_w(rec.disp(0x24), 4); // 0x951-0x959
+            m.set_w(rec.disp(0x22), 0x63); // 0x95a-0x962
+            h.spec_w4_1080_05af(
+                m.w(rec.disp(0x24)),
+                m.w(rec.disp(0x22)),
+                rec.seg,
+                rec.off,
+            ); // 0x963-0x97e
+            // 0x97f-0x991: SetTimer([0x3306], 0x63, 0x64, 0:0) → ax
+            let t = h.set_timer_user_10(m.w(dg(0x3306)), 0x63, 0x64, 0);
+            if t != 0x63 {
+                // 0x994-0x9a3: throw(0, ds:0x3330, ds:0x3345) — the
+                // s_Dialog_timer_not_set fatal
+                h.throw_1050_19ba(0, dg(0x3330), dg(0x3345));
+            }
+            return 0; // 0x9a6-0x9b4: xor dx,ax; retf 0xa
+        }
+        _ => {
+            // ---- default (0x9d1): DefWindowProc(hwnd, msg, wp, lp) ----
+            return h.def_window_proc_user_107(hwnd, msg, wparam, lparam);
+        }
+    }
+    1 // 0x9ec-0x9f9: xor dx,dx; mov ax,1; retf 0xa
+}
+
+// ---------------------------------------------------------------------------
 // FUN_1108_0bbd fixtures (hand-computed against the raw asm). The mock
 // records every external the band makes; the pump tests lean on the
 // inert-host spin — the real host's GetMessage dispatches and zeroes
@@ -7885,5 +8425,684 @@ mod bbd_tests {
         assert_eq!(s.matches("getmsg").count(), 2, "{s}");
     }
 
+}
+
+// ---------------------------------------------------------------------------
+// SDLOGWINPROC fixtures (hand-computed against the raw asm 0x20c..0xa22).
+// Node layout mirrors the group law the 0128/01a1 scans read: stride =
+// [node]+2 (0x16+2 = 0x18), +4 ctrl far, +0xa item id, +0xc group,
+// +0xe op, +0x14 flags dword; count = [[rec+0xc]]+4; per-node ctrls at
+// 0x3000:0xa00+k*0x20. The spec sites record the raw four words
+// ([rec+0x24], [rec+0x22], rec.seg, rec.off) the landed fun_1080_05af
+// would forward to api slot +0x74.
+// ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod sdlog_tests {
+    use super::*;
+
+    const REC: Far = Far {
+        off: 0x100,
+        seg: 0x4000,
+    };
+    const HEAD: Far = Far {
+        off: 0x800,
+        seg: 0x3000,
+    };
+
+    fn f(o: u16, s: u16) -> Far {
+        Far { off: o, seg: s }
+    }
+    fn fs(p: Far) -> String {
+        format!("{:x}:{:x}", p.seg, p.off)
+    }
+    fn pk(o: u16, s: u16) -> u32 {
+        u32::from(o) | u32::from(s) << 16
+    }
+
+    /// (op, item id, group id, flags dword, inner ctrl hwnd)
+    type Node = (u16, u16, u16, u32, u16);
+
+    fn plant(m: &mut FarMem, nodes: &[Node]) {
+        m.set_d(REC.disp(0xc), pk(HEAD.off, HEAD.seg));
+        m.set_w(HEAD.disp(4), nodes.len() as u16);
+        let mut cur = 0x900u16;
+        for (k, &(op, id, group, flags, ctrl0)) in nodes.iter().enumerate() {
+            let n = f(cur, 0x3000);
+            let c = f(0xa00 + (k as u16) * 0x20, 0x3000);
+            m.set_w(n, 0x16);
+            m.set_d(n.disp(4), pk(c.off, c.seg));
+            m.set_w(n.disp(0xa), id);
+            m.set_w(n.disp(0xc), group);
+            m.set_w(n.disp(0xe), op);
+            m.set_d(n.disp(0x14), flags);
+            m.set_w(c, ctrl0); // [ctrl+0] — the 0128 key
+            m.set_w(c.disp(8), 0x11); // [ctrl+8] sel
+            m.set_w(c.disp(0xa), 0x22); // [ctrl+0xa] sel
+            m.set_w(c.disp(0xc), 0x33); // [ctrl+0xc] sel
+            m.set_w(c.disp(0x12), 0x1c8); // [ctrl+0x12]
+            m.set_w(c.disp(0x14), 0x30); // [ctrl+0x14]
+            cur += 0x18;
+        }
+        m.set_d(REC.disp(0x10), pk(0x900, 0x3000));
+    }
+
+    struct Sx {
+        ev: Vec<String>,
+        gwl: Far,
+        set_timer_rv: u16,
+        defwp_rv: u16,
+        ps_hdc: u16,
+        b24: Far,
+        brush: Far,
+    }
+
+    impl Default for Sx {
+        fn default() -> Self {
+            Sx {
+                ev: Vec::new(),
+                gwl: REC,
+                set_timer_rv: 0x63,
+                defwp_rv: 0,
+                ps_hdc: 0x21,
+                b24: f(0x30, 0x5000),
+                brush: f(0x40, 0x5100),
+            }
+        }
+    }
+
+    impl Sx {
+        fn evs(&self) -> String {
+            self.ev.join(" | ")
+        }
+    }
+
+    impl Hh16TailsHost for Sx {
+        // ---- required seams unused by this band (inert) ----
+        fn stricmp_1000_1598(&mut self, _: Far, _: Far) -> u16 {
+            0
+        }
+        fn alloc_1000_41b4(&mut self, _: u16) -> Far {
+            Far::NULL
+        }
+        fn sprite_get_10f0_4557(&mut self, _: [u16; 4], _: u16) -> u16 {
+            0
+        }
+        fn rects_intersect_1118_0de0(&mut self, _: Far, _: Far, _: Far) -> u16 {
+            0
+        }
+        fn scroll_metric_10c0_09c3(
+            &mut self,
+            _: Far,
+            _: u32,
+            _: Far,
+            _: u16,
+            _: Far,
+        ) -> u16 {
+            0
+        }
+        fn tag_register_10c0_1302(&mut self, _: u32, _: u16) -> Far {
+            Far::NULL
+        }
+        fn res_fetch_1018_14d8(&mut self, _: u32, _: u16) -> Far {
+            Far::NULL
+        }
+        fn rope_len_1120_0e33(&mut self, _: Far) -> u32 {
+            0
+        }
+        fn rope_lock_1120_0fd1(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn cell_alloc_10a8_04ae(&mut self, _: u32) -> Far {
+            Far::NULL
+        }
+        fn heap_tight_1120_0284(&mut self) -> u16 {
+            0
+        }
+        fn local_1008_0xee(&mut self, _: Far) -> u16 {
+            0
+        }
+        fn local_1008_0x1fa(&mut self) -> u16 {
+            0
+        }
+        fn local_1008_0x177(&mut self, _: Far, _: u16, _: u32) -> u16 {
+            0
+        }
+        fn item_rect_1068_0c92(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn item_dur_1068_0d30(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn body_rec_1068_0bad(&mut self, _: Far) -> Far {
+            Far::NULL
+        }
+        fn measure_1098_2d2b(&mut self, _: Far, _: Far, _: Far, _: u32, _: u16) -> u16 {
+            0
+        }
+        fn line_measure_1090_06d7(&mut self, _: u16, _: u16, _: Far, _: u16, _: u16, _: u16) -> u16 {
+            0
+        }
+        fn caption_1090_0860(
+            &mut self,
+            _: Far,
+            _: u16,
+            _: Far,
+            _: u16,
+            _: Far,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: Far,
+            _: u16,
+        ) {
+        }
+        fn render_1030_0a34(&mut self, _: u32, _: Far, _: u32, _: u32, _: Far, _: u32, _: Far, _: Far) {
+        }
+        fn caption_layout_1090_104e(
+            &mut self,
+            _: Far,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u16,
+            _: u32,
+            _: u16,
+            _: u32,
+        ) {
+        }
+        fn open_file(&mut self, _: Far, _: Far, _: u16) -> u16 {
+            0
+        }
+        fn free_1000_4a8f(&mut self, _: Far, _: u16) {}
+        fn far_copy_1000_480f(&mut self, _: Far, _: Far, _: u16) {}
+        fn push_by_value_1000_4831(&mut self, _: Far, _: u16) {}
+        fn free_1000_40be(&mut self, _: Far) {}
+        fn fmt_1000_32f7(&mut self, _: Far, _: Far, _: u16) {}
+        fn abort_1120_15b5(&mut self) {}
+        fn engine_api_1080_00f6(&mut self) {}
+        fn engine_api_1080_0127(&mut self) {}
+        fn spec_set_1080_05af(&mut self, _: Far, _: Far, _: u16) {}
+        fn wave_clear_10f0_24b9(&mut self, _: u16, _: u16, _: u16) {}
+        fn clip_get_1098_04fb(&mut self, _: Far) {}
+        fn scroll_bounds_1128_1470(&mut self, _: Far, _: Far, _: Far) {}
+        fn dirty_add_1128_1390(&mut self, _: Far, _: u32, _: u16) {}
+        fn dirty_end_1128_1402(&mut self, _: Far, _: u32, _: u16) {}
+        fn idle_pump_1018_0717(&mut self, _: Far, _: u16, _: u16, _: u16, _: u16, _: u16, _: u16) {}
+        fn rope_unlock_1120_0fe6(&mut self, _: Far) {}
+        fn rope_free_10c0_1450(&mut self, _: Far) {}
+        fn handle_free_1120_0833(&mut self, _: u16, _: u16) {}
+        fn handle_drop_1120_0ddd(&mut self, _: u16, _: u16) {}
+        fn cell_grow_10a8_03b1(&mut self, _: Far, _: u32) {}
+        fn walk_scan_1068_1980(&mut self, _: Far, _: Far, _: u16) {}
+        fn measure_fold_1098_2b8f(&mut self, _: Far, _: Far, _: u32, _: Far) {}
+        fn render_post_1030_1e95(&mut self, _: u32, _: u32, _: Far, _: Far) {}
+        fn cult_handler_1100_05fc(&mut self, _: Far) {}
+        fn path_build_1118_009e(&mut self, _: Far, _: Far) {}
+        fn idle_10b0_0c15(&mut self, _: u16) {}
+        fn idle_10b0_0c3b(&mut self) {}
+        fn idle_10b0_0d1a(&mut self) {}
+        fn delete_object_69(&mut self, handle: u16) {
+            self.ev.push(format!("delobj69({handle:x})"));
+        }
+        fn popup_defer_1080_05e7(&mut self, rec: Far) {
+            self.ev.push(format!("popup({})", fs(rec)));
+        }
+        fn sysmenu_10e0_0bd2(&mut self) {
+            self.ev.push("sysmenu".to_string());
+        }
+        fn throw_1050_19ba(&mut self, w: u16, a: Far, b: Far) {
+            self.ev.push(format!("throw({w},{},{})", fs(a), fs(b)));
+        }
+        fn show_window_42(&mut self, hwnd: u16, cmd: u16) {
+            self.ev.push(format!("show42({hwnd:x},{cmd})"));
+        }
+        fn destroy_window_53(&mut self, hwnd: u16) {
+            self.ev.push(format!("destroy53({hwnd:x})"));
+        }
+
+        // ---- the band's seams (recording) ----
+        fn get_window_long_user_135(&mut self, hwnd: u16, idx: u16) -> Far {
+            self.ev.push(format!("gwl({hwnd:x},{idx})"));
+            self.gwl
+        }
+        fn kill_timer_user_12(&mut self, hwnd: u16, id: u16) {
+            self.ev.push(format!("killtimer({hwnd:x},{id:x})"));
+        }
+        fn set_timer_user_10(&mut self, hwnd: u16, id: u16, timeout: u16, proc: u32) -> u16 {
+            self.ev
+                .push(format!("settimer({hwnd:x},{id:x},{timeout:x},{proc:x})"));
+            self.set_timer_rv
+        }
+        fn begin_paint_user_39(&mut self, hwnd: u16, ps: Far) -> u16 {
+            self.ev.push(format!("begin({hwnd:x},{})", fs(ps)));
+            self.ps_hdc
+        }
+        fn end_paint_user_40(&mut self, hwnd: u16, ps: Far) {
+            self.ev.push(format!("endpaint({hwnd:x},{})", fs(ps)));
+        }
+        fn set_rect_user_72(&mut self, rect: Far, l: u16, t: u16, r: u16, b: u16) {
+            self.ev
+                .push(format!("setrect({},{l:x},{t:x},{r:x},{b:x})", fs(rect)));
+        }
+        fn draw_focus_rect_user_466(&mut self, hdc: u16, rect: Far) {
+            self.ev.push(format!("focus({hdc:x},{})", fs(rect)));
+        }
+        fn def_window_proc_user_107(&mut self, hwnd: u16, msg: u16, wparam: u16, lparam: u32) -> u16 {
+            self.ev
+                .push(format!("defwp({hwnd:x},{msg:x},{wparam},{lparam:x})"));
+            self.defwp_rv
+        }
+        fn cite_1098_0b24(&mut self, zero: u32, hdc: u16, zero2: u16) -> Far {
+            self.ev.push(format!("b24({zero},{hdc:x},{zero2})"));
+            self.b24
+        }
+        fn cite_1098_16d0(&mut self, pt: Far, out: Far) {
+            self.ev
+                .push(format!("i16d0({},{})", fs(pt), fs(out)));
+        }
+        fn cite_1098_1744(&mut self, a: Far) {
+            self.ev.push(format!("i744({})", fs(a)));
+        }
+        fn cite_10f0_2a0f(&mut self, sel: u16) -> Far {
+            self.ev.push(format!("i2a0f({sel:x})"));
+            self.brush
+        }
+        fn cite_10f0_1688(&mut self, canvas: Far, flags: u32, sel: Far) {
+            self.ev.push(format!(
+                "i688({},{flags:x},{})",
+                fs(canvas),
+                fs(sel)
+            ));
+        }
+        fn cite_10f0_370a(&mut self, sel: u16) {
+            self.ev.push(format!("i70a({sel:x})"));
+        }
+        fn cite_1098_0be7(&mut self, canvas: Far) {
+            self.ev.push(format!("ibe7({})", fs(canvas)));
+        }
+        fn cite_10c0_05af(&mut self, rec: Far, tag: u32) -> Far {
+            self.ev.push(format!("c05af({},{tag:x})", fs(rec)));
+            self.brush
+        }
+        fn spec_w4_1080_05af(&mut self, a: u16, b: u16, c: u16, d: u16) {
+            self.ev.push(format!("w4({a:x},{b:x},{c:x},{d:x})"));
+        }
+        fn send_message_user_111(&mut self, hwnd: u16, msg: u16, wparam: u16, lparam: u32) -> u32 {
+            self.ev
+                .push(format!("send({hwnd:x},{msg:x},{wparam},{lparam:x})"));
+            0
+        }
+        fn slot_init_1090_0000(&mut self, a: Far, out: Far) {
+            self.ev.push(format!("slotinit({},{})", fs(a), fs(out)));
+        }
+        fn slot_post_1090_003a(&mut self, a: Far) {
+            self.ev.push(format!("slotpost({})", fs(a)));
+        }
+    }
+
+    /// The holder for the 2124-teardown pins: [rec+8] → holder
+    /// {0x55aa, 0x66bb}, [holder+8] = the animation record, [0x331e] the
+    /// cached gdi object.
+    fn plant_holder(m: &mut FarMem) -> Far {
+        let holder = f(0x400, 0x4000);
+        m.set_d(REC.disp(8), pk(holder.off, holder.seg));
+        m.set_w(holder, 0x55aa);
+        m.set_w(holder.disp(2), 0x66bb);
+        m.set_w(holder.disp(8), 0x55);
+        m.set_w(dg(0x331e), 0x77);
+        holder
+    }
+
+    fn teardown_evs() -> String {
+        // FUN_1108_2124(rec) with the holder planted: show42(holder),
+        // destroy53(holder+2), [holder+2]=0, popup(rec),
+        // destroy53(holder), [0x3306]=0, [holder]=0, delobj69([0x331e])
+        "show42(55aa,0) | destroy53(66bb) | popup(4000:100) | destroy53(55aa) | delobj69(77)"
+            .to_string()
+    }
+
+    // -- the head law: GetWindowLong every message + the rec+0x24 reset --
+    #[test]
+    fn sdlog_head_fetch_and_reset() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        m.set_w(REC.disp(0x24), 0xbeef); // dirt from a previous message
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 2, 0, 0);
+        assert_eq!(rv, 1);
+        assert_eq!(h.evs(), "gwl(3f,0) | killtimer(3f,63)");
+        assert_eq!(m.w(REC.disp(0x24)), 0); // the 0x238 reset
+    }
+
+    // -- the WM_TIMER reset law (0x944): rv == 0x63 keeps the fatal off --
+    #[test]
+    fn sdlog_timer_reset_law_ok() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        m.set_w(dg(0x3306), 0x4434); // 17476
+        let mut h = Sx::default();
+        h.set_timer_rv = 0x63;
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x113, 0, 0);
+        assert_eq!(rv, 0); // the 0x113 leg returns 0
+        assert_eq!(
+            h.evs(),
+            "gwl(3f,0) | sysmenu | killtimer(3f,63) | \
+             w4(4,63,4000,100) | settimer(4434,63,64,0)"
+        );
+        assert_eq!(m.w(REC.disp(0x24)), 4); // 0x951
+        assert_eq!(m.w(REC.disp(0x22)), 0x63); // 0x95a
+        assert!(!h.evs().contains("throw"), "{}", h.evs());
+    }
+
+    // -- the fatal arm: SetTimer ax != 0x63 → the 0x3330 throw, still 0 --
+    #[test]
+    fn sdlog_timer_reset_law_fatal() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        m.set_w(dg(0x3306), 0x4434); // 17476
+        let mut h = Sx::default();
+        h.set_timer_rv = 0x99;
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x113, 0, 0);
+        assert_eq!(rv, 0);
+        let s = h.evs();
+        assert!(s.contains("settimer(4434,63,64,0)"), "{s}");
+        // the s_Dialog_timer_not_set funnel (ds:0x3330 / ds:0x3345)
+        assert!(s.contains("throw(0,1150:3330,1150:3345)"), "{s}");
+        assert_eq!(m.w(REC.disp(0x24)), 4);
+        assert_eq!(m.w(REC.disp(0x22)), 0x63);
+    }
+
+    // -- rec == 0:0: NO early-out — the head reset skips, the legs run --
+    #[test]
+    fn sdlog_null_rec_continues() {
+        let mut m = FarMem::default();
+        m.set_w(dg(0x3306), 0);
+        let mut h = Sx::default();
+        h.gwl = Far::NULL; // the GetWindowLong miss — no early-out exists
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x113, 0, 0);
+        assert_eq!(rv, 0);
+        // settimer(0, ...) — [0x3306] is 0; the spec site carries rec=0:0
+        assert_eq!(
+            h.evs(),
+            "gwl(3f,0) | sysmenu | killtimer(3f,63) | w4(4,63,0,0) | settimer(0,63,64,0)"
+        );
+        assert_eq!(h.set_timer_rv, 0x63);
+    }
+
+    // -- the 0x202/0x205 hit-test walk: op 0x11 nodes drive the law --
+    #[test]
+    fn sdlog_buttonup_walk() {
+        let mut m = FarMem::default();
+        plant(
+            &mut m,
+            &[
+                (0x11, 5, 0, 4, 0x1234), // the walker's target
+                (0x30, 6, 0, 4, 0x2222), // wrong op — skipped
+            ],
+        );
+        plant_holder(&mut m);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x202, 0, 0);
+        assert_eq!(rv, 1);
+        assert_eq!(m.w(REC.disp(0x24)), 1); // 0x531
+        assert_eq!(m.w(REC.disp(0x22)), 5); // [node+0xa]
+        assert_eq!(m.w(REC.disp(0x26)), 5); // flags & 4 → 0x5a8
+        assert_eq!(
+            h.evs(),
+            format!(
+                "gwl(3f,0) | w4(1,5,4000,100) | {}",
+                teardown_evs()
+            )
+        );
+        // WM_RBUTTONUP shares the arm
+        let mut m2 = FarMem::default();
+        plant(&mut m2, &[(0x11, 7, 0, 0, 0x1234)]); // flags 0 → no teardown
+        let mut h2 = Sx::default();
+        let rv2 = SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x205, 0, 0);
+        assert_eq!(rv2, 1);
+        assert_eq!(h2.evs(), "gwl(3f,0) | w4(1,7,4000,100)");
+        assert_eq!(m2.w(REC.disp(0x26)), 0);
+    }
+
+    // -- WM_MEASUREITEM: 01a1 by wparam; MIS+6/+8 = ctrl extents --
+    #[test]
+    fn sdlog_measureitem() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0x1a, 7, 0, 0, 0x1234)]);
+        let mis = f(0x200, 0x6000);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x2c, 7, pk(0x200, 0x6000));
+        assert_eq!(rv, 1);
+        assert_eq!(m.w(mis.disp(6)), 0x1c8); // [ctrl+0x12]
+        assert_eq!(m.w(mis.disp(8)), 0x30); // [ctrl+0x14]
+        assert_eq!(h.evs(), "gwl(3f,0)");
+        // the id miss leaves the MIS alone
+        let mut m2 = FarMem::default();
+        plant(&mut m2, &[(0x1a, 7, 0, 0, 0x1234)]);
+        let mut h2 = Sx::default();
+        let rv2 = SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x2c, 9, pk(0x200, 0x6000));
+        assert_eq!(rv2, 1);
+        assert_eq!(m2.w(mis.disp(6)), 0);
+        assert_eq!(m2.w(mis.disp(8)), 0);
+    }
+
+    // -- WM_DRAWITEM: the canvas/brush train + the focus ring --
+    #[test]
+    fn sdlog_drawitem() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        let dis = f(0x210, 0x6000);
+        // DRAWITEMSTRUCT: +0xa hwndItem = the 0128 key, +0xc hDC, +8 state
+        m.set_w(dis.disp(0xa), 0x1234);
+        m.set_w(dis.disp(0xc), 0x21);
+        m.set_b(dis.disp(8), 0x14); // ODS_SELECTED|ODS_FOCUS
+        let rect = f(0xffcc, 0xfffe);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x2b, 9, pk(0x210, 0x6000));
+        assert_eq!(rv, 1);
+        assert_eq!(
+            h.evs(),
+            "gwl(3f,0) | b24(0,21,0) | i2a0f(33) | i688(5000:30,0,5100:40) | \
+             i70a(33) | ibe7(5000:30) | \
+             setrect(fffe:ffcc,0,0,1c8,30) | \
+             setrect(fffe:ffcc,4,4,1c0,28) | focus(21,fffe:ffcc)"
+        );
+        let _ = rect;
+        // state 0 → sel = [ctrl+8], no focus ring; node miss → no calls
+        let mut m2 = FarMem::default();
+        plant(&mut m2, &[(0xc, 1, 0, 0, 0x1234)]);
+        m2.set_w(dis.disp(0xa), 0x9999);
+        let mut h2 = Sx::default();
+        let rv2 = SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x2b, 9, pk(0x210, 0x6000));
+        assert_eq!(rv2, 1);
+        assert_eq!(h2.evs(), "gwl(3f,0)");
+    }
+
+    // -- WM_COMMAND op 0xc: BN_CLICKED paints + the flags&4 teardown --
+    #[test]
+    fn sdlog_command_click() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 4, 0x1234)]);
+        plant_holder(&mut m);
+        let mut h = Sx::default();
+        // wparam = the control id (unread); lparam = {lo=hwndCtl, hi=0}
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0xbeef, 0x1234);
+        assert_eq!(rv, 1);
+        assert_eq!(m.w(REC.disp(0x22)), 1); // [node+0xa]
+        assert_eq!(m.w(REC.disp(0x24)), 1);
+        assert_eq!(m.w(REC.disp(0x26)), 1); // flags&4 → 0x364
+        assert_eq!(
+            h.evs(),
+            format!("gwl(3f,0) | w4(1,1,4000,100) | {}", teardown_evs())
+        );
+        // notify != 0 → the arm does nothing (rec+0x24 stays at the reset 0)
+        let mut m2 = FarMem::default();
+        plant(&mut m2, &[(0xc, 1, 0, 4, 0x1234)]);
+        let mut h2 = Sx::default();
+        let rv2 = SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x111, 0xbeef, 0x1234 | 0x1_0000);
+        assert_eq!(rv2, 1);
+        assert_eq!(h2.evs(), "gwl(3f,0)");
+        assert_eq!(m2.w(REC.disp(0x24)), 0);
+        assert_eq!(m2.w(REC.disp(0x22)), 1); // [node+0xa] — written at
+                                             // 0x2c4 before the op switch
+    }
+
+    // -- WM_COMMAND op 0xe: the group-radio broadcast --
+    #[test]
+    fn sdlog_command_group_radio() {
+        let mut m = FarMem::default();
+        plant(
+            &mut m,
+            &[
+                (0xe, 1, 5, 0, 0x1234), // clicked (hwndCtl 0x1234)
+                (0x0b, 2, 5, 0, 0x2222), // same group → BM_SETCHECK(0)
+                (0x0b, 3, 6, 0, 0x3333), // other group → untouched
+            ],
+        );
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234);
+        assert_eq!(rv, 1);
+        assert_eq!(m.w(REC.disp(0x24)), 1);
+        assert_eq!(
+            h.evs(),
+            "gwl(3f,0) | send(2222,401,0,0) | send(1234,401,1,0) | w4(1,1,4000,100)"
+        );
+    }
+
+    // -- WM_COMMAND the 0x12 / 0x13/0x1a / 0x17 notify laws + no-ops --
+    #[test]
+    fn sdlog_command_notify_laws() {
+        // op 0x12: 1|2 → 1+spec, 5 → 3+spec, 0/3/4/6 → nothing
+        for (notify, val) in [(1u32, 1u16), (2, 1), (5, 3)] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(0x12, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234 | notify << 16);
+            assert_eq!(m.w(REC.disp(0x24)), val, "0x12 notify {notify}");
+            assert!(h.evs().contains(&format!("w4({val:x},1,4000,100)")), "{}", h.evs());
+        }
+        for notify in [0u32, 3, 4, 6] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(0x12, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234 | notify << 16);
+            assert_eq!(m.w(REC.disp(0x24)), 0, "0x12 notify {notify}");
+            assert!(!h.evs().contains("w4"), "{}", h.evs());
+        }
+        // op 0x17: 0x300 → 2+spec; 0x200 → 3+spec; 0x100/0x400/0x501 → none
+        for (notify, val) in [(0x300u32, 2u16), (0x200, 3)] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(0x17, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234 | notify << 16);
+            assert_eq!(m.w(REC.disp(0x24)), val, "0x17 notify {notify:x}");
+        }
+        for notify in [0x100u32, 0x400, 0x500, 0x501, 0x601] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(0x17, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234 | notify << 16);
+            assert_eq!(m.w(REC.disp(0x24)), 0, "0x17 notify {notify:x}");
+            assert!(!h.evs().contains("w4"), "{}", h.evs());
+        }
+        // op 0x13/0x1a: notify 9 → 1+spec; 8 → none
+        for op in [0x13u16, 0x1a] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(op, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234 | 9 << 16);
+            assert_eq!(m.w(REC.disp(0x24)), 1, "{op}");
+            assert!(h.evs().contains("w4(1,1,4000,100)"), "{}", h.evs());
+            let mut m2 = FarMem::default();
+            plant(&mut m2, &[(op, 1, 0, 0, 0x1234)]);
+            let mut h2 = Sx::default();
+            SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x111, 0, 0x1234 | 8 << 16);
+            assert_eq!(m2.w(REC.disp(0x24)), 0, "{op}");
+            assert!(!h2.evs().contains("w4"), "{}", h2.evs());
+        }
+        // table no-ops (0x14/0x15/0x19) and the out-of-table default
+        for op in [0x14u16, 0x15, 0x19, 0x99] {
+            let mut m = FarMem::default();
+            plant(&mut m, &[(op, 1, 0, 0, 0x1234)]);
+            let mut h = Sx::default();
+            let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x1234);
+            assert_eq!(rv, 1, "{op}");
+            assert_eq!(h.evs(), "gwl(3f,0)", "{op}");
+        }
+        // the node miss: rec+0x22 untouched
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x111, 0, 0x777);
+        assert_eq!(rv, 1);
+        assert_eq!(h.evs(), "gwl(3f,0)");
+        assert_eq!(m.w(REC.disp(0x22)), 0);
+    }
+
+    // -- WM_PAINT: the full BeginPaint → EndPaint train --
+    #[test]
+    fn sdlog_paint_train() {
+        let mut m = FarMem::default();
+        plant(
+            &mut m,
+            &[
+                (0x1a, 1, 0, 0, 0x1234), // the cite node
+                (0x0c, 2, 0, 0, 0x2222), // skipped by the walk
+            ],
+        );
+        let holder = plant_holder(&mut m);
+        m.set_w(holder.disp(0x12), 0x64); // ctrl extents feed the pt block
+        m.set_w(holder.disp(0x14), 0xc8);
+        // the cite target: {[ctrl+4], [ctrl+6]}
+        let c0 = f(0xa00, 0x3000);
+        m.set_w(c0.disp(4), 0x30);
+        m.set_w(c0.disp(6), 0x5000);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0xf, 0, 0);
+        assert_eq!(rv, 1);
+        // pt = {4, 4, [holder+0x14]+4, [holder+0x12]+4} at ss:[bp-0x2a]
+        let pt = f(0xffd6, 0xfffe);
+        assert_eq!(
+            (m.w(pt), m.w(pt.disp(2)), m.w(pt.disp(4)), m.w(pt.disp(6))),
+            (4, 4, 0xcc, 0x68)
+        );
+        assert_eq!(
+            h.evs(),
+            "gwl(3f,0) | begin(3f,fffe:ffa0) | b24(0,21,0) | \
+             slotinit(5000:30,fffe:ffd0) | i16d0(fffe:ffd6,fffe:ff92) | \
+             i2a0f(55) | i688(5000:30,40004,5100:40) | i70a(55) | \
+             c05af(5000:30,0) | i744(fffe:ff92) | slotpost(fffe:ffd0) | \
+             ibe7(5000:30) | endpaint(3f,fffe:ffa0)"
+        );
+    }
+
+    // -- WM_CLOSE teardown + the DefWindowProc default (ax passthrough) --
+    #[test]
+    fn sdlog_close_and_default() {
+        let mut m = FarMem::default();
+        plant(&mut m, &[(0xc, 1, 0, 0, 0x1234)]);
+        plant_holder(&mut m);
+        let mut h = Sx::default();
+        let rv = SDLOGWINPROC(&mut h, &mut m, 0x3f, 0x10, 0, 0);
+        assert_eq!(rv, 1);
+        assert_eq!(h.evs(), format!("gwl(3f,0) | {}", teardown_evs()));
+        assert_eq!(m.w(f(0x400, 0x4000).disp(2)), 0); // [holder+2] zeroed
+        assert_eq!(m.w(dg(0x3306)), 0);
+        assert_eq!(m.w(dg(0x331e)), 0);
+        // the unhandled message: hwnd/msg/wparam/lparam verbatim, ax out
+        let mut m2 = FarMem::default();
+        plant(&mut m2, &[(0xc, 1, 0, 0, 0x1234)]);
+        let mut h2 = Sx::default();
+        h2.defwp_rv = 0x4321;
+        let rv2 = SDLOGWINPROC(&mut h2, &mut m2, 0x3f, 0x4711, 2, 0xdeadbeef);
+        assert_eq!(rv2, 0x4321);
+        assert_eq!(h2.evs(), "gwl(3f,0) | defwp(3f,4711,2,deadbeef)");
+    }
 }
 
