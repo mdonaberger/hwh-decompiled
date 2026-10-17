@@ -1217,3 +1217,47 @@ code touched; pins untouched.
   changed, exactly the wave-35 landing condition); ACTN F1 (the
   frame-4 base, expected jjfood −0.4..−0.7); the per-voice rate table;
   the op-5 cue handler decode (the one remaining undecoded sfx lane).
+
+## Session addendum 2026-10-17 (wave 37) — ACTN F1 REFUTED by whole-render A/B; the op-5 lane decoded (no handler exists)
+
+- F1 (the w35 FIX-SPEC's jjfood frame-4/unmirror base law) DOES NOT
+  LAND. Three law-shaped variants, each gated by the frozen jjfood
+  render (artifacts `target/w37-ab/`): HEAD 9.6952 · A (frame 4 +
+  unmirrored None-arm) **9.80** · B (frame 4 only) **9.83** · C
+  (unmirror only) **9.75** — every shape REGRESSES; the landed law
+  (frame 2 + the v110 speaking-mirror fallback) is the best fit. All
+  edits reverted; hwh-host lib 1450/0 re-verified post-revert; the
+  tree is byte-identical to `3b50ba36` (progress.html only).
+- WHY THE SPEC WAS WRONG (w37-asm/FINDINGS.md): the w35 §3 NCC tables
+  ran on a broken golden chain (`gold_640` resamples the whole
+  1280×768 desktop to 640×455 — locks land off-actor). Re-derived on
+  the 1:1 chain: park t3306 fits **6101/6102 (frame-2 unmirrored)
+  0.9179** ABOVE 6104's 0.9085; idle t936 = 8104 0.9135 (the one
+  frame-4 win, already pin-served); band E speech/listening rows are
+  Some-arm mirrored twins (t1836 = 8354(M) 0.8976) F1 cannot touch.
+  The engine pins NO v100 base-frame default anywhere (authored-data
+  verdict, anchors in FINDINGS §2); the base-art lever's whole ceiling
+  is ≈ −0.08 (w37-resid MAP.md) — the −0.4..−0.7 prediction was an
+  artifact of the broken chain. F2 stands as measured (w37-philned:
+  philned = 2/52 + speaking-mirror, per-play). FIX-SPEC carries the
+  dated REFUTED note; F3 (overlays 6000/8000) is the only live
+  sub-lane, re-derivation-gated.
+- THE OP-5 LANE DECODED (w37-op5/FINDINGS.md): the engine has NO op-5
+  sound-cue handler AT ALL — all four MAIN16 dispatch surfaces
+  enumerated (the 24f1 applier's vtable-only drain; the setting-job
+  executor kinds {2,3,4,7,e,f,10,12,13} with no 5, miss = bare
+  epilogue; dispatcher A's table without 5; the START-class kind-5 =
+  the UpdateStage-clear instruction, id never read); the VM op5
+  emitter slot +0x28 has zero far-call sites; FUN_10f0_04c1's callers
+  are all seg-10f0-internal scene machinery. `play_snd_cue`'s SCNE
+  stage block is therefore NOT engine law and is REMOVABLE — but
+  pin-neutral (all five frozen plays' op-5 ids < 1500; only demo's
+  1538/1544 use it, under bg_override), so its removal is a separate
+  decode-arbitrated landing, queued. Corollary for ticket 003: the
+  engine produces NO cue audio for demo's `<<5 1538>>` at t0 — any
+  ambience is SCNE[8:10] at scene entry (the phantom-cue prediction).
+- NEXT QUEUE (revised): the per-voice rate table (W35-RATELAND,
+  philned −1.66 potential); the play_snd_cue stage-block removal
+  (decode-backed, pin-neutral); the 005 geometry retry (unblocked by
+  w36, art-gated by CloudMounter); F3 overlays re-derivation; ticket
+  003 phantom-cue check.

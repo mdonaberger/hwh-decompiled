@@ -318,7 +318,7 @@ footer code{color:var(--dim)}
 <footer>
   <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
   <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
-  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 38445817</span>
+  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 3b50ba36</span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
@@ -356,14 +356,16 @@ footer code{color:var(--dim)}
 > rows + the 2 wrapper-band rows) tracks functions with a
 > decoded *engine surface*; the id census is the wider static-porting
 > denominator. Report both, never one alone.
-> Verification state: `cargo +stable test --workspace` green (34 suites;
-> 1721/0 — hwh-host crate 1,470/0 = lib 1,449 + 21 integration; 0 ignored
-> since wave 35). Frozen golden gates (mean MAE; bioclass is the <20
-> hard gate, 0/1689 > 20; demo carries 2 known capture outliers @ticks
-> 0/300 and philned 2 @ticks 5/20 — all four byte-stable since their
-> strikes):
-> bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 7.4340 @281 · philned
-> 6.0418 @506 · jjfood 9.6952 @435 (wave-34: the WINDOW CLOCK landed —
+:> Verification state: `cargo +stable test --workspace` green (35 result
+:> lines = 30 binaries + 5 doc-test blocks; 1724/0 — hwh-host crate
+:> 1,471/0 = lib 1,450 + 21 integration; 0 ignored since wave 35).
+:> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
+:> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
+:> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
+:> bioclass 8.5206 @1689 · demo 4.6981 @181 · 005 5.2729 @281 · philned
+:> 6.0418 @506 · jjfood 9.6952 @435 (wave-36: the ACTN sfx ROUTE GUARD —
+:> `snd {id}` plays VERBATIM, NO ≥1500 band check in code; 005 re-frozen
+:> 7.4340→5.2729 all<20, the other four byte-identical. Wave-34: WINDOW CLOCK —
 > per-page corpus LUTs + the speech-span act clock + the window-quality
 > predicate un-scope the arm-timing law; philned/jjfood re-frozen,
 > bioclass/demo/005 byte-identical; suite 1724/0; wave-33 beneath it:
@@ -541,10 +543,11 @@ grew the suite to 1698/0 (lib 1,458/0).
   runner (golden-proven), roster-6 base side + park family/frame rows,
   the walk-end-restage latch promotion, and the mirror law documented
   (+250 walk bias iff job+0x11; +50 twins authored; POSE side = the
-  speech axis). REMAIN: the demo/005 stale-pin reconciliation (the +33
-  tail), the act arm-at-text-position gap (measured_fire_page TODO), and
-  the 1c97→203d→0b5b membership chain (decided: inert for jjfood — the
-  twin is the op-12 axis).
+  speech axis). REMAIN: the act arm-at-text-position gap
+  (measured_fire_page TODO) and the 1c97→203d→0b5b membership chain
+  (decided: inert for jjfood — the twin is the op-12 axis); the
+  demo/005 stale-pin clause CLOSED 2026-10-17 (005 re-frozen 5.2729
+  under the wave-36 sfx route guard; demo pin already current).
 - **Walk bounded-opens** (documented in `walk.rs`, not hidden): entry
   anchors are frozen per-actor corpus DATA (no VM cast-table loader
   recovered); the ctor speed literal is 20 (sole +0x2b writer, wave-25
@@ -1497,6 +1500,52 @@ code touched; pins untouched.
   (the ≥1500 id class — engine law, not a guard), ACTN F1 (the
   frame-4 base, expected jjfood −0.4..−0.7), the per-voice rate table,
   and the Walk005L agent's final readout when it delivers.
+
+## Session addendum 2026-10-17 (wave 36) — the SCNE/sfx decode + the 005 re-freeze; the holding pattern broken
+
+- THE DECODE (5-agent org-task fleet; full anchors
+  `target/w36-sfx/FINDINGS.md`): the engine's sound path has NO ≥1500
+  band check anywhere in code — an exhaustive 0x5dc scan of HH16.exe +
+  MAIN16.DLL found zero code hits (2 raw `dc 05` bytes, both in
+  reloc/table data). ACTN Face op (tag 1) → api slot +0x30 (HH16
+  entry-16 fixup pair #12 → 1020:1cf8) → thing-VM op4 record {a=id} →
+  VM drain 1020:16b3 → 10e0:2bdf → waveAddMacSND 2c76 → FUN_10e0_039d →
+  LoadResource('snd ', id) VERBATIM (fourcc bytes at the call site).
+  For 005's ACTN 2201 the id 22001 = laugh_22001.wav (ACTORS4.RF);
+  zero stage side effect. The port's ≥1500→SCNE backdrop law had no
+  binary counterpart on the ACTN lane — the pre-wave-36 005 chain
+  (22001 → "scene 20501" → ×10 → i16 8402 → Im08 8402 over a black
+  clear = the +515.49 block) was a port artifact.
+- THE ROUTE GUARD (player.rs): `play_snd_at` = the engine-verbatim mix
+  law; the SCNE-band stage block moved VERBATIM to the new
+  `play_snd_cue` (the op-5 script-cue lane, whose engine handler body
+  is still undecoded — frozen op-5 behavior preserved by construction:
+  play_hhi's PACING and fallback branches both route the cue lane;
+  shot.rs carries the w36 caveat on `scene_sound_scene`). Census
+  (w36-portaudit): every ACTN Face arg in all five plays is ≥1500
+  (roster×1000 band) — only 005 (22001→8402) changed pixels under
+  pinned renders; philned's latent 23002→18412 site is closed by the
+  same guard; jjfood was already predicate-proof unpinned.
+- THE GATE (all-improve-or-hold law; gate.log `target/w36-ab/`):
+  bioclass 8.5206 CMP_EXIT=0 · demo 4.6981 CMP_EXIT=0 · philned
+  6.0418 CMP_EXIT=0 · jjfood 9.6952 CMP_EXIT=0 · 005 7.4340 →
+  **5.2729** @281, 281/281 < 20 (CMP_FAIL = the fix's fingerprint),
+  post-freeze re-render **CMP_EXIT=0**. Baseline re-frozen per the
+  w36-gateprep RUNBOOK (meta: pairs 281, mean 5.2729, engine
+  svtts-sidecar, play_hhi sha 6e66b7116e293b92). Event-level A/B:
+  `sound_play 22001` fires on both trees; `bg Im08 8402 (scene sound
+  22001)` exists ONLY on the clean tree — gone under the guard.
+- ALSO THIS WAVE: the suite certified 1724/0 pre-guard AND post-guard
+  (hwh-host 1,471 = lib 1,450 + 21 integration — the header stamp is
+  fixed); EnvSanity proved the harness clean (005 7.1074 exact,
+  bioclass CMP_EXIT=0, banners up); GatePrep documented that
+  baseline.sh pins only bioclass — the 005 freeze is the wave-20
+  manual-replication precedent, now runbooked. CloudMounter volume
+  STILL OFFLINE — the Matt/Gus body byte-lock check stays blocked.
+- NEXT QUEUE: the 005 geometry FIX-SPEC retry is UNBLOCKED (the band
+  changed, exactly the wave-35 landing condition); ACTN F1 (the
+  frame-4 base, expected jjfood −0.4..−0.7); the per-voice rate table;
+  the op-5 cue handler decode (the one remaining undecoded sfx lane).
 
 </script>
 
