@@ -170,7 +170,10 @@ pub struct StageActor {
     /// whole-body cel — the golden's surprised beat = family 3 held
     /// 3150→3691+). PERSISTENT, unlike talk_family (which set_speak_state
     /// clears per speak span — the two must not share a slot: the mood
-    /// cel survives the speech). Consumed by select_actor_art first.
+    /// cel survives the speech). Consumed by select_actor_art as a family
+    /// tier (below the talk record and slot_pose) — W44 census: a
+    /// whole-body base family, never a head-close-up overlay
+    /// (target/w44-overlay/CENSUS.md).
     pub pose_family: Option<i32>,
     /// Op-commit art frame (wave-20 jjfood frame law): the measured
     /// unmirrored frame pinned by a fired pose op (`op_commit_frame`),
@@ -627,24 +630,31 @@ pub fn select_actor_art(
     // mirror window draws its +50 twin. Without a pin this collapses to
     // the frozen 2/52 base law byte-for-byte.
     let frame: u32 = if mirrored { base_frame + 50 } else { base_frame };
-    // The mood pose_family = the HEAD swap: the base stays the normal
-    // family/frame law (the body cel), the mood cel = the HEAD overlay
-    // (the head-and-shoulders close-up 20302 — drawn as the base it
-    // doubled the head, the user's 9:08 PM screenshot).
-    let mood_head = a.pose_family.and_then(|f| Player::sprite_id(lib, a.body, f, 2));
-    let base = if mood_head.is_some() {
-        Player::sprite_id(lib, a.body, 1, frame)
-            .or_else(|| Player::sprite_id(lib, a.body, 1, base_frame))
-            .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?
-    } else {
-        Player::sprite_id(lib, a.body, family, frame)
-            .or_else(|| Player::sprite_id(lib, a.body, 1, frame))
-            .or_else(|| Player::sprite_id(lib, a.body, family, base_frame))
-            .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?
-    };
-    let overlay = if mood_head.is_some() {
-        mood_head
-    } else if a.body == 20 {
+    // W44 OVERLAY RECONCILIATION (census `target/w44-overlay/CENSUS.md`):
+    // the mood pose_family is a WHOLE-BODY family tier, NOT a head-close-up
+    // overlay. The wave-26-era reading (base forced to family 1 + the
+    // unmirrored {body}{fam}{2} cel drawn over it every draw) is falsified
+    // by the census: the overlay's fam3 art matched the golden only where
+    // the record/slot fam == 3 AND the facing == unmirrored (9 of 14 JJ
+    // windows divergent; Billie's early fam2 span; the fam1 slivers +
+    // anchor delta everywhere else). The bound family rides the EXISTING
+    // family tier above (record_fam > slot_pose > pose_family > ...), so
+    // the landed per-draw fam (talk record) and facing twin laws reach the
+    // pixels, and the +4/+54 head-and-shoulders cels need no separate law
+    // (measured pixel-crops of the +2/+52 cels at the same anchor —
+    // w44-overlay crop probe: 8104 in 8102 @MAE 2.8, 7104 in 7102 @0.1).
+    // bioclass census: the overlay law's home play shows the same
+    // whole-body swap (fam1 20102 @0.960 pre-op -> fam3 20352 @0.91 from
+    // the op through the mood-8 hold) and its port fires ZERO mood ops
+    // (no mood events -> pose_family None), so this path is inert there.
+    let base = Player::sprite_id(lib, a.body, family, frame)
+        .or_else(|| Player::sprite_id(lib, a.body, 1, frame))
+        .or_else(|| Player::sprite_id(lib, a.body, family, base_frame))
+        .or_else(|| Player::sprite_id(lib, a.body, 1, 2))?;
+    // The body-20 family overlay = the measured Stella pair law (the fam
+    // crop composited at the same top-left: 20152+20154, 20352+20354) —
+    // VERBATIM; bioclass is a frozen byte gate.
+    let overlay = if a.body == 20 {
         Player::sprite_id(lib, a.body, family, frame + 2)
     } else {
         None
