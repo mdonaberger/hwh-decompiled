@@ -2280,7 +2280,23 @@ impl<'a> Player<'a> {
                     .map(|(f, _)| f as i32)
                     .or_else(|| mouth_fam.map(i32::from))
                     .unwrap_or(1);
-                if let Some(mid) = mouth_sprite_id(self.lib, body, fam, mouth_v20, class, mirrored) {
+                // W55 PHILMOUTH — the Phil double-snout guard (target/
+                // w54-philopen FINDINGS §2–§3 row 3): while the body-4
+                // idle overlay draws its own snout 4130 at base_tl+(14,19)
+                // — the same `idle_overlay` flag the overlay draw above
+                // consumed, fam-arm exception included — the mouth-law
+                // face patch at the record+K position is a 12px-misaligned
+                // duplicate (4130 @ (186,131) over the overlay's (198,132);
+                // the census priced the overlap +3.3 Phil-block ≈ +0.054
+                // full-frame/row on the philned opening B-rows). The
+                // overlay owns the snout; this draw yields. Draw-only: the
+                // stream state (v20/class cache) keeps advancing, and the
+                // flag is body-4-only by construction — Ned (body 1) and
+                // the fox (body 5) are untouched.
+                if let Some(mid) = (!idle_overlay)
+                    .then(|| mouth_sprite_id(self.lib, body, fam, mouth_v20, class, mirrored))
+                    .flatten()
+                {
                     if let Some(pdata) = self.lib.resource(b"Im08", mid) {
                         if let Some(p) = hwh_assets::im08::decode(pdata) {
                             // draw_tl returns the BLIT ARG (TL + anchor —

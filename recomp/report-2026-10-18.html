@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HWH Recomp — Mission Report — Oct 18</title>
+<style>
+  :root{
+    --navy:#000080; --navy2:#0000aa; --desk:#007a7a; --desk2:#006a6a;
+    --silver:#c0c0c0; --silver2:#dfdfdf; --gray:#808080; --dkgray:#404040;
+    --ink:#000; --paper:#ffffe1;
+    --tx:#ffff9e; --txb:#ffff00; --cy:#57e7ea; --gn:#63e06b; --rd:#ff7a70; --mg:#ff8ae0;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Lucida Console","Courier New",monospace;
+  }
+  *{box-sizing:border-box}
+  html{background:#003c3c}
+  body{
+    margin:0; padding:18px 10px 40px;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.14) 0 2px, transparent 2px 4px),
+      radial-gradient(120% 90% at 50% 0%, var(--desk) 0%, var(--desk2) 55%, #00444a 100%);
+    font-family:var(--mono); color:var(--tx); font-size:13px; line-height:1.45;
+  }
+  .shell{max-width:1060px;margin:0 auto}
+
+  /* ---------- Win31 chrome ---------- */
+  .menubar{
+    display:flex;gap:2px;padding:2px 4px;background:var(--silver);
+    border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;
+    color:#000;font-size:12px;box-shadow:0 2px 0 rgba(0,0,0,.35);
+  }
+  .menubar span{padding:1px 7px;cursor:default}
+  .menubar span:hover{background:var(--navy);color:#fff}
+  .caption{
+    display:flex;align-items:center;gap:10px;margin-top:8px;
+    background:linear-gradient(90deg,#000060,#1414a8 55%,#000060);
+    border:2px solid;border-color:#7c7cf0 #000038 #000038 #7c7cf0;
+    padding:5px 8px;color:#fff;
+  }
+  .caption .t{font-weight:bold;letter-spacing:.06em;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .caption .d{margin-left:auto;font-size:11px;color:#c9c9ff;white-space:nowrap}
+  .btns{display:flex;gap:3px}
+  .btns i{width:16px;height:14px;background:var(--silver);border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;box-shadow:1px 1px 0 #000;display:block}
+  .btns i.x{background:#d33}
+
+  .panel{
+    background:var(--silver);color:#000;
+    border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;
+    box-shadow:3px 3px 0 rgba(0,0,0,.4);
+    margin:14px 0 0;
+  }
+  .panel>h2, .panel>.ph{
+    margin:0;padding:3px 10px;font-size:12px;font-weight:bold;letter-spacing:.08em;
+    background:linear-gradient(90deg,#000060,#1a1aa8);color:#fff;
+    display:flex;justify-content:space-between;align-items:baseline;
+  }
+  .panel>h2 small, .panel>.ph small{font-weight:normal;color:#b9b9ff;letter-spacing:0}
+  .pbody{padding:10px 12px}
+  .sunken{
+    background:var(--paper);color:#000;
+    border:2px solid;border-color:var(--gray) #fff #fff var(--gray);
+    padding:8px 10px;
+  }
+
+  /* ---------- stat tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px}
+  .tile{
+    background:var(--silver);color:#000;padding:8px 10px;
+    border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;
+    box-shadow:2px 2px 0 rgba(0,0,0,.35);
+  }
+  .tile .k{font-size:10px;letter-spacing:.12em;color:#00007a;font-weight:bold}
+  .tile .v{font-size:22px;font-weight:bold;color:var(--navy);line-height:1.15}
+  .tile .s{font-size:10px;color:#333}
+
+  /* ---------- table ---------- */
+  table{border-collapse:collapse;width:100%;font-size:12px;background:var(--paper);color:#000}
+  th{background:var(--navy);color:#fff;text-align:left;padding:4px 8px;font-size:11px;letter-spacing:.05em}
+  td{padding:4px 8px;border-bottom:1px solid #b9b98c;vertical-align:top}
+  tr:nth-child(even) td{background:#f2f2d2}
+  .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .ok{color:#006400;font-weight:bold}
+  .warn{color:#7a4a00;font-weight:bold}
+
+  .bar{display:grid;grid-template-columns:78px 1fr 150px;gap:8px;align-items:center;margin:7px 0;font-size:12px;color:#000}
+  .bar .n{text-align:right;white-space:nowrap}
+  .track{height:14px;position:relative;background:#e8e8c0;border:2px solid;border-color:var(--gray) #fff #fff var(--gray)}
+  .fill{position:absolute;inset:0 auto 0 0;
+    background:repeating-linear-gradient(90deg,#0a0 0 6px,#070 6px 8px)}
+  .ghost{position:absolute;inset:0 auto 0 0;border-right:2px solid #b00;
+    background:repeating-linear-gradient(90deg,rgba(180,0,0,.25) 0 4px,rgba(180,0,0,.10) 4px 8px)}
+  .bar .lbl{font-size:11px;white-space:nowrap}
+
+  /* ---------- terminal log ---------- */
+  .term{
+    background:#000060;color:var(--tx);
+    border:2px solid;border-color:var(--gray) #fff #fff var(--gray);
+    padding:10px 12px;font-size:12px;max-height:520px;overflow:auto;
+    text-shadow:0 0 6px rgba(255,255,140,.25);
+  }
+  .term .w{color:#fff;font-weight:bold}
+  .term .a{color:var(--cy)}
+  .term .g{color:var(--gn)}
+  .term .r{color:var(--rd)}
+  .term .m{color:var(--mg)}
+  .term div{padding:1px 0;border-bottom:1px dotted rgba(255,255,255,.07)}
+
+  /* ---------- frontier ---------- */
+  .frow{display:grid;grid-template-columns:26px 1fr 110px;gap:8px;padding:5px 6px;border-bottom:1px solid #9a9a70;align-items:start;font-size:12px;color:#000}
+  .frow:hover{background:#eaeac0}
+  .fp{font-weight:bold;text-align:center;border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;padding:0 2px;font-size:11px}
+  .owner{background:#f4c}; .spec{background:#cfe8cf}; .block{background:#e8d49a}
+  .data{background:#cfe0ef}; .floor{background:#d8d8d8}
+  .frow b{color:#00007a}
+  .bound{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+
+  /* ---------- 1994 chart ---------- */
+  .phase{display:grid;grid-template-columns:74px 1fr;gap:10px;padding:8px 4px;border-bottom:1px solid #9a9a70;font-size:12.5px;color:#111}
+  .phase:last-child{border-bottom:0}
+  .phase .pn{font-weight:bold;background:var(--navy);color:#ff0;text-align:center;padding:3px 0;border:2px solid;border-color:var(--gray) #fff #fff var(--gray)}
+  .phase b{color:#00007a}
+  pre.arch{
+    background:#000060;color:var(--cy);border:2px solid;border-color:var(--gray) #fff #fff var(--gray);
+    padding:10px 12px;font-size:11.5px;overflow:auto;margin:8px 0 0;line-height:1.35;text-shadow:0 0 6px rgba(87,231,234,.25)
+  }
+  blockquote.lore{
+    margin:10px 0 0;padding:8px 12px;background:#ffffc8;border-left:6px solid #000080;
+    color:#111;font-size:12.5px;font-style:italic
+  }
+
+  /* ---------- status bar ---------- */
+  .statusbar{
+    display:flex;gap:4px;margin-top:14px;background:var(--silver);color:#000;font-size:11px;
+    border:2px solid;border-color:#fff var(--gray) var(--gray) #fff;box-shadow:0 -2px 0 rgba(0,0,0,.3);
+  }
+  .statusbar span{padding:2px 10px;border:1px solid;border-color:var(--gray) #fff #fff var(--gray)}
+  .statusbar .grow{flex:1}
+
+  footer{margin-top:18px;color:#9fe8e8;font-size:11px;text-align:center;text-shadow:0 0 4px rgba(0,0,0,.5)}
+  code{background:#000060;color:var(--tx);padding:0 4px;font-size:12px}
+  .silver code{background:#e6e6c6;color:#000080}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- ======== menu bar ======== -->
+  <div class="menubar">
+    <span>▦ File</span><span>Edit</span><span>Search</span><span>View</span><span>Run</span>
+    <span>Debug</span><span>Tools</span><span>Options</span><span>Window</span><span><b>Help</b></span>
+  </div>
+
+  <!-- ======== caption ======== -->
+  <div class="caption">
+    <div class="t">HOLLYWOOD HIGH &mdash; BYTE-IDENTICAL RECOMPILATION &mdash; MISSION REPORT</div>
+    <div class="d">54 WAVES &middot; LEDGER CLOSED &middot; 2026-10-18</div>
+    <div class="btns"><i></i><i></i><i class="x"></i></div>
+  </div>
+
+  <!-- ======== stats ======== -->
+  <div class="panel">
+    <div class="ph">COMPILE STATUS <small>Linker: 1,957 symbols &middot; 0 unresolved</small></div>
+    <div class="pbody">
+      <div class="tiles">
+        <div class="tile"><div class="k">PORTING LEDGER</div><div class="v">71/71</div><div class="s">rows landed &middot; matched 21 &middot; ported 47 &middot; no-op 3</div></div>
+        <div class="tile"><div class="k">DECOMP CENSUS</div><div class="v">1,957</div><div class="s">/1,957 ids referenced &middot; + ~508 asm-only bodies</div></div>
+        <div class="tile"><div class="k">TEST SUITE</div><div class="v">1,765</div><div class="s">passed / 0 failed &middot; 0 ignored since w35</div></div>
+        <div class="tile"><div class="k">HARD GATE</div><div class="v">0/1689</div><div class="s">bioclass pairs over MAE 20 &middot; row-exact</div></div>
+        <div class="tile"><div class="k">BYTE-EXACT SAVE</div><div class="v">6255+3285</div><div class="s">.hhi round-trip bytes identical, both plays</div></div>
+        <div class="tile"><div class="k">NIGHT AUDIT</div><div class="v">0</div><div class="s">behavioral mismatches, waves 41&ndash;50 laws</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== golden gates ======== -->
+  <div class="panel">
+    <div class="ph">GOLDEN GATES &mdash; MEAN MAE (v2, 250&times;125) <small>frozen baselines &middot; engine-gated &middot; sha-pinned</small></div>
+    <div class="pbody">
+
+      <div class="bar"><div class="n">bioclass</div><div class="track"><div class="ghost" style="width:68%"></div><div class="fill" style="width:15.5%"></div></div><div class="lbl">37.46 &rarr; <b>8.5206</b> @1689</div></div>
+      <div class="bar"><div class="n">demo</div><div class="track"><div class="ghost" style="width:68%"></div><div class="fill" style="width:6.3%"></div></div><div class="lbl">37.56 &rarr; <b>3.4463</b> @181</div></div>
+      <div class="bar"><div class="n">005</div><div class="track"><div class="ghost" style="width:36%"></div><div class="fill" style="width:9.6%"></div></div><div class="lbl">20.06 &rarr; <b>5.2729</b> @281</div></div>
+      <div class="bar"><div class="n">philned</div><div class="track"><div class="ghost" style="width:65%"></div><div class="fill" style="width:9.0%"></div></div><div class="lbl">35.69 &rarr; <b>4.9472</b> @506</div></div>
+      <div class="bar"><div class="n">jjfood</div><div class="track"><div class="ghost" style="width:99%"></div><div class="fill" style="width:14.9%"></div></div><div class="lbl">54.71 &rarr; <b>8.1670</b> @435</div></div>
+      <p style="font-size:11px;color:#00007a;margin:8px 0 0">red tick = first measured mean &middot; green fill = current frozen pin &middot; scale = 55 MAE units</p>
+
+      <table style="margin-top:10px">
+        <tr><th>Play</th><th class="num">First</th><th class="num">Pin</th><th class="num">Pairs</th><th>Gate</th><th>Defining moment</th></tr>
+        <tr><td>bioclass</td><td class="num">37.46</td><td class="num"><b>8.5206</b></td><td class="num">1689</td><td class="ok">0 &gt; 20 &middot; row-exact</td><td>the project's regression anchor &mdash; never moved by a landing since w32</td></tr>
+        <tr><td>demo</td><td class="num">37.56</td><td class="num"><b>3.4463</b></td><td class="num">181</td><td class="ok">181/181 &lt; 20</td><td>T0 HOIST (w54) healed the last 2 rows &mdash; the capture-outlier class closes</td></tr>
+        <tr><td>005</td><td class="num">20.06</td><td class="num"><b>5.2729</b></td><td class="num">281</td><td class="ok">281/281 &lt; 20</td><td>sfx route guard (w36) &mdash; no &ge;1500 band exists in the engine</td></tr>
+        <tr><td>philned</td><td class="num">35.69</td><td class="num"><b>4.9472</b></td><td class="num">506</td><td class="warn">2 capture-floor rows (t5/t20)</td><td>op-14 VISIBILITY (w54) &mdash; a wave-19 doctrine corrected 35 waves later</td></tr>
+        <tr><td>jjfood</td><td class="num">54.71</td><td class="num"><b>8.1670</b></td><td class="num">435</td><td class="ok">max 12.14 &lt; 20</td><td>OVERLAY REMOVAL (w44): &minus;0.9085 &mdash; the project's largest single-lane buy</td></tr>
+      </table>
+      <p style="font-size:11px;color:#00007a;margin:8px 0 0">
+        Certified capture floor (r1750): residual = 46.8% recorder tone + 13.7% measured forward capture + ~39% era-encoder
+        remainder &rarr; <b>0% code-addressable</b>. Every pin above rides on top of that floor.
+      </p>
+    </div>
+  </div>
+
+  <!-- ======== build log ======== -->
+  <div class="panel">
+    <div class="ph">BUILD LOG &mdash; 54 WAVES OF DECODED LAW <small>every landing census-backed &middot; whole-render gated &middot; parent-verified</small></div>
+    <div class="pbody">
+      <div class="term">
+        <div><span class="w">waves 04-05</span> <span class="a">COMPOSITOR + PUMP LAW</span> &mdash; trigger law via reloc xrefs (8 far-call sites by kind); stage ops fire at speech completion. Demo stood up: 37.56 &rarr; 34.94</div>
+        <div><span class="w">wave&nbsp;09&nbsp;&nbsp;&nbsp;</span> <span class="a">CRT FINGERPRINTS</span> &mdash; BC++ FEED-magic EH registry + init-table walks decoded: pure Borland runtime, no engine surface. Fabrication purges (33f/r/t/q): no scaffold without a decoded contract</div>
+        <div><span class="w">wave&nbsp;13&nbsp;&nbsp;&nbsp;</span> <span class="a">WALK STEPPER</span> &mdash; N = trunc(dist/speed), one step/tick, i = 1..=N inclusive; 1c97 initial-facing membership law. Demo 5.18</div>
+        <div><span class="w">wave&nbsp;23&nbsp;&nbsp;&nbsp;</span> <span class="a">TEXT ROPE 1:1 + WalkVM</span> &mdash; seg-1068 piece-tree ported verbatim (incl. the broken-stack frame recovered from callee reads); walks execute through the thing-VM</div>
+        <div><span class="w">wave&nbsp;26&nbsp;&nbsp;&nbsp;</span> <span class="a">CHUCK / ACT LANE</span> &mdash; op-1 wired to the ACTN runner; roster-6 park twin 6354 renders; three regression classes caught by parent A/B</div>
+        <div><span class="w">wave&nbsp;27&nbsp;&nbsp;&nbsp;</span> <span class="a">THE BISECT</span> &mdash; index-0&rarr;255 translate is UNIFORM across blit paths; demo 9.63 &rarr; 4.84 recovered</div>
+        <div><span class="w">waves 28-34</span> <span class="a">COVERAGE CAMPAIGN</span> &mdash; the entire decomp surface ported beyond the ledger: <span class="g">1,957/1,957 ids closed</span> + ~508 Ghidra-unemitted asm-only bodies</div>
+        <div><span class="w">wave&nbsp;32&nbsp;&nbsp;&nbsp;</span> <span class="a">ARM-TIMING LAW</span> &mdash; fire = window_start + round_hu(len&middot;offset/text_len); all five plays improve-or-hold; measured_fire_page retired</div>
+        <div><span class="w">wave&nbsp;33&nbsp;&nbsp;&nbsp;</span> <span class="a">WALK V2 + ENGINE GATE</span> &mdash; per-actor measured walk banks; freeze-provenance incident &rarr; gate.sh ASSERTS &ldquo;SVTTS speech engine up&rdquo; on every render</div>
+        <div><span class="w">wave&nbsp;34&nbsp;&nbsp;&nbsp;</span> <span class="a">SPEECH-SPAN WINDOW CLOCK</span> &mdash; per-page corpus LUTs + window-quality predicate un-scope the arm-timing law</div>
+        <div><span class="w">wave&nbsp;35&nbsp;&nbsp;&nbsp;</span> <span class="a">SLOT-CAST LAW</span> &mdash; v110 sprite family = ACTR[9+slot+1]; the NAME is never consulted. 005's wrong-art defect: one fallback</div>
+        <div><span class="w">wave&nbsp;36&nbsp;&nbsp;&nbsp;</span> <span class="a">SFX ROUTE GUARD</span> &mdash; exhaustive 0x5dc scan: no &ge;1500 band check anywhere. 005 5.2729, all pairs &lt; 20</div>
+        <div><span class="w">waves 37-38</span> <span class="r">FALSIFIED BY OWN GATES</span> &mdash; ACTN F1 refuted by whole-render A/B; op-5 stage block deleted (no handler exists). Clean reverts, lessons banked</div>
+        <div><span class="w">wave&nbsp;39&nbsp;&nbsp;&nbsp;</span> <span class="a">RATELAND</span> &mdash; per-voice speech-rate scales k20 = 1.254, k23 = 0.897 (SVTTS data, absent from ISO &mdash; data-carried); laugh fires 3495 golden-exact</div>
+        <div><span class="w">wave&nbsp;41&nbsp;&nbsp;&nbsp;</span> <span class="a">MOUTH SELECTOR</span> &mdash; 1050:0762: id = base + 30 + v20&middot;5 + class via the 42-entry jump table, committed through api+0x0c SET_CEL; census law-fit closes 918/918</div>
+        <div><span class="w">wave&nbsp;42&nbsp;&nbsp;&nbsp;</span> <span class="a">MOUTH OVERLAY LANDS</span> &mdash; past the measured ceiling; act PAGE-CLOCK law decoded 5-for-5</div>
+        <div><span class="w">wave&nbsp;44&nbsp;&nbsp;&nbsp;</span> <span class="m">THE OVERLAY REMOVAL</span> &mdash; the &ldquo;mood head overlay&rdquo; falsified in both plays: crop-of-body art, not a head swap. jjfood <span class="g">9.4872 &rarr; 8.5787 (&minus;0.9085)</span></div>
+        <div><span class="w">waves 45-47</span> <span class="a">RING ORDER + EXTENT</span> &mdash; enter-at-top tail-append, slot-ASC re-stamp on boundary-crossing entrances only; demo's 37 rows recover, jjfood byte-proof</div>
+        <div><span class="w">wave&nbsp;48&nbsp;&nbsp;&nbsp;</span> <span class="a">COUNTER STACK + PRESENCE CARRY</span> &mdash; Tiffanie parks on the block-3 tableau; demo's cel_states timelines + ACTN write gate</div>
+        <div><span class="w">wave&nbsp;49&nbsp;&nbsp;&nbsp;</span> <span class="a">ACT PAGE-CLOCK LANDS</span> &mdash; acts fire at the preceding caption page completion; bioclass row-exact 0/1689 &mdash; the hard gate never moved</div>
+        <div><span class="w">wave&nbsp;50&nbsp;&nbsp;&nbsp;</span> <span class="a">DEMO FINISHED</span> &mdash; draw-then-hide pump deferral + phone-scene data carry; the gate itself caught couch3's t2912 flip. Demo 3.76</div>
+        <div><span class="w">wave&nbsp;51&nbsp;&nbsp;&nbsp;</span> <span class="a">FOX SPEC B + BAND-B</span> &mdash; philned &minus;0.633, the envelope realized; independent night audit of 8 law families: <span class="g">0 behavioral mismatches</span></div>
+        <div><span class="w">wave&nbsp;52&nbsp;&nbsp;&nbsp;</span> <span class="a">WALK DEFERS + PHONE FACE</span> &mdash; Lucille's entry anchor was +442 (offstage-RIGHT mirror law), not &minus;47; 65 divergent face frames &rarr; 0</div>
+        <div><span class="w">wave&nbsp;53&nbsp;&nbsp;&nbsp;</span> <span class="a">SPAN ARMS + EXIT RIDES</span> &mdash; plan-A's falsifier decoded as twin-harm, not block-harm; the probe gate caught jjfood's walk-bank ids as anchor illusions</div>
+        <div><span class="w">wave&nbsp;54&nbsp;&nbsp;&nbsp;</span> <span class="m">OP-14 VISIBILITY + T0 HOIST</span> &mdash; the &ldquo;fade zone&rdquo; was Ned leaving the stage; demo's opening cluster binds at tick 0. <span class="g">Demo 181/181 &lt; 20 &mdash; the outlier class closes</span></div>
+        <div><span class="w">editor&nbsp;&nbsp;&nbsp;</span> <span class="a">MAIN16 REBUILD BEGUN</span> &mdash; byte-exact save proven end-to-end: write(parse(bytes)) == bytes; document model + recorder opcodes as AST; end-to-end fixpoint holds</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== architecture ======== -->
+  <div class="panel">
+    <div class="ph">TARGET MAP &mdash; WIN16, NE SEGMENTS, BORLAND C++ <small>the binary is the spec</small></div>
+    <div class="pbody">
+<pre class="arch">
+HH16.EXE (front end)                MAIN16.DLL (creator + playback engine, 39,443 lines)
+ ├ win16shell  : WndProc 1:1        ├ _SCRIPTMAIN : 353-entry engine api table (decoded from fixups)
+ ├ clock       : WM_TIMER ~30fps    ├ thing-VM    : 13-byte records, ops 1-11, one step/tick
+ ├ heap        : far-heap, tags     ├ compositor  : ring walk draw order (NO z-sort anywhere)
+ │              0x1111/0x2222/...   ├ editor      : byte-exact .hhi save (round-trip proven)
+ └ TTS host    : SVTTS.dll&darr;        └ casts       : family = ACTR[9+slot+1] &mdash; names never read
+
+UNLOCK.EXE : keygen oracle (frozen, Win 6-K-7-B &rarr; M-C-B)   UNMAIN16.DLL : script-engine handshake
+
+ *.RF  Im08 sprites &middot; ACTN &middot; POSE &middot; SCNE        *.hhi  play scripts (the save format IS the play format)
+ SVTTS.DLL  <b>ABSENT FROM THE ISO</b> &mdash; per-voice rates + phoneme stream live only in the goldens
+
+ &mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash; RUST RECOMP &mdash;&mdash;&mdash;&mdash;&mdash;&mdash;&mdash;
+ hwh-host &middot; hwh-logic &middot; hwh-assets &middot; hwh-tts &middot; hwh-hhi &middot; hwh-app
+</pre>
+    </div>
+  </div>
+
+  <!-- ======== frontier ======== -->
+  <div class="panel">
+    <div class="ph">THE HONEST FRONTIER &mdash; WHAT'S REALISTICALLY TO GO <small>ranked by leverage &middot; bounds measured, not guessed</small></div>
+    <div class="pbody">
+      <div class="sunken">
+        <div class="frow"><div class="fp owner">O</div><div><b>PR-B &mdash; dither-index palette realization LUT.</b> Full 256-index census &times; 5 plays done; seed tables measured (60&rarr;cream universal, 252&rarr;raw-navy restore). Gated on the owner ruling: the metric chain's golden-side 641&rarr;640 squeeze (PR-A's engine truth is already decoded &mdash; fg_canvas = 59+anchor_x). <span class="silver"><code>jjfood &minus;1.55 &middot; bioclass &minus;0.19 &middot; philned &minus;0.13 &middot; demo &minus;0.08</code></span></div><div class="bound">jjfood &minus;1.55</div></div>
+        <div class="frow"><div class="fp owner">O</div><div><b>Bioclass &tau;-band.</b> Gary's laugh ACTN 1605 runs &tau;=1 in the port, &tau;=5 in the golden (the wave-26 jjfood precedent). GO packet fully specified incl. the first-bioclass-refreeze protocol &mdash; held for the owner: moving the byte-pin is policy, not law. <span class="silver"><code>expected &asymp; 8.477</code></span></div><div class="bound">&asymp;8.477</div></div>
+        <div class="frow"><div class="fp spec">S</div><div><b>JJ fam-pin DATA lane (wave-55).</b> The port's fam-3 pin derived exactly (mood-8 latch never cleared); golden census reproduced tick-exact 53/53. Eleven DeliveryFamStream rows through the landed read sites; four-gate safe by construction. <span class="silver"><code>bound &minus;0.17..&minus;0.22</code></span></div><div class="bound">&minus;0.17..0.22</div></div>
+        <div class="frow"><div class="fp spec">S</div><div><b>TITLE lane.</b> <code>title()</code> is a log-only stub &mdash; no title ink renders anywhere. Demo's school title (+2.68/row, the standing row), philned's opening epoch (0.109 deflated). Ink source: carve from the goldens, the Times-14 caption-atlas precedent. Census-first, no longer owner-gated.</div><div class="bound">~0.1..0.3</div></div>
+        <div class="frow"><div class="fp spec">S</div><div><b>philned opening mouth rows</b> &mdash; two data rows behind the title decode.</div><div class="bound">&minus;0.109</div></div>
+        <div class="frow"><div class="fp block">B</div><div><b>Audio gate (ticket 003).</b> The engine produces NO cue audio for demo's <code>&lt;&lt;5 1538&gt;&gt;</code> at t0 (the phantom-cue prediction); golden audio = 6.33s of TTS speech only. Blocked on TTS + a play-anchored full-play capture &mdash; capture work, not recomp code.</div><div class="bound">blocked</div></div>
+        <div class="frow"><div class="fp block">B</div><div><b>CloudMounter offline.</b> 005's golden Matt/Gus bodies never byte-lock a Win cel (heads lock at zNCC 0.865); the Mac-session volume holds the answer. The 005 geometry FIX-SPEC waits on it.</div><div class="bound">offline</div></div>
+        <div class="frow"><div class="fp data">D</div><div><b>Walk bounded-opens.</b> Entry anchors are frozen per-actor corpus DATA (no VM cast-table loader recovered); the ctor speed literal is 20 (byte-verified, sole +0x2b writer) while corpus replays fit 8 &mdash; 2fps captures cannot arbitrate N. Documented in <code>walk.rs</code>, not hidden.</div><div class="bound">open</div></div>
+        <div class="frow"><div class="fp data">D</div><div><b>Editor lane remainders.</b> The popup system (law unmapped), recorder census depth beyond 22ee/24cb/2dee, seg-1000 scan engine FUN_1000_1f52 (0x518B, shape-documented), 1108_0bbd's pump exit path.</div><div class="bound">open</div></div>
+        <div class="frow"><div class="fp data">D</div><div><b>UI shell.</b> hwh-app is a scaffold; tickets 024&ndash;027 (settings window, dialog manager, select dialogs, registration UI) unchecked &mdash; though all four DlgProcs are already ported 1:1 and the keygen is frozen.</div><div class="bound">4 tickets</div></div>
+        <div class="frow"><div class="fp floor">F</div><div><b>Caption page-clear timing</b> inside merged LUT windows &mdash; boundaries discarded at build time, unmodelable. Document-only.</div><div class="bound">doc-only</div></div>
+        <div class="frow"><div class="fp floor">F</div><div><b>Certified floor.</b> Recorder tone 46.8% + capture chain 13.7% + era-encoder ~39% = 0% code-addressable (CEO-ratified; modeling the recorder would betray the byte-identical goal). philned's t5/t20 click-latency pair is floor.</div><div class="bound">floor</div></div>
+      </div>
+      <p style="font-size:11px;color:#00007a;margin:8px 0 0">O = owner ruling pending &middot; S = spec ready / census-first &middot; B = blocked externally &middot; D = decode/data open &middot; F = floor &amp; document-only</p>
+    </div>
+  </div>
+
+  <!-- ======== 1994 chart ======== -->
+  <div class="panel">
+    <div class="ph">CONSULTANT'S CHART &mdash; THE 1994 BORLAND C++ DESK <small>how a Win16-era reverse engineer reads the road from here</small></div>
+    <div class="pbody">
+      <blockquote class="lore">
+        &ldquo;You don't reverse the program &mdash; you reverse the <b>compiler</b>, then the <b>runtime</b>, then the
+        <b>message loop</b>. What's left is the author's intent, and that's the small part.&nbsp;
+        We finished the first two in wave 9: FEED-magic EH chains, init-table walks, far-heap tags.
+        The third was the compositor pump. Everything since is the author's intent &mdash; and we're down to
+        its last data files.&rdquo;
+      </blockquote>
+
+      <div style="margin-top:10px">
+        <div class="phase"><div class="pn">PHASE 0</div><div><b>Rulings before laws.</b> Two gates are policy, not code: the metric chain's golden-side 641&rarr;640 squeeze (fix the chain and re-freeze all five pins, or play-gate the engine-correct x-base) and the first-bioclass-refreeze protocol. PR-B's &minus;1.55 and the &tau;-band both wait here. A 1994 shop calls this the <i>known-good reference build</i> decision &mdash; you don't move the reference the same night you move the code.</div></div>
+        <div class="phase"><div class="pn">PHASE 1</div><div><b>Land the spec'd data lanes.</b> JJ fam-pin (11 rows, four-gate safe), the title carve, philned's two mouth rows. These are afternoon landings on landed machinery &mdash; the DeliveryFamStream and face-data rails already exist. Sequenced, each with its own five-play A/B.</div></div>
+        <div class="phase"><div class="pn">PHASE 2</div><div><b>PR-B after the ruling.</b> The realization LUT is per-slot content, not a color transform (raw slots 3+60 share RGB yet realize differently &mdash; that's authored palette state, the kind you find in every 256-color game of the era). Seed tables are measured; r1750 compliance argued; bioclass checked first, globally second. Biggest single lever on the board.</div></div>
+        <div class="phase"><div class="pn">PHASE 3</div><div><b>The absent DLL problem.</b> SVTTS.dll never shipped in the ISO &mdash; per-voice rates and the per-word phoneme stream are gone the way shipped-with-source went away. 1994 answer: you can't disassemble a disk that isn't in the drive. Doctrine already proven twice (WalkProfile, RATELAND): carry <b>measured data</b>, validate on reproduction %, never fit row-by-row. The word-sync clock was ruled redundant on exactly this evidence.</div></div>
+        <div class="phase"><div class="pn">PHASE 4</div><div><b>Finish the editor lane.</b> Byte-exact save is proven &mdash; that was the hard evidence the document model is right. What remains (popup system, recorder census, the seg-1000 scan engine) is classic message-driven UI decode: DGROUP vtables, je-chain dispatchers, no jump tables where folklore claimed them. This is MAIN16's remaining surface and it's finite.</div></div>
+        <div class="phase"><div class="pn">PHASE 5</div><div><b>The shell, last.</b> OWL dialogs are plumbing &mdash; all four DlgProcs already sit ported 1:1. Wire tickets 024&ndash;027 against them and the keygen oracle. Ship the window dressing when the engine beneath it no longer moves.</div></div>
+      </div>
+
+      <div class="sunken" style="margin-top:10px">
+        <b style="color:#00007a">STANDING DOCTRINE &mdash; what 54 waves proved:</b>
+        <ol style="margin:6px 0 2px 18px;padding:0">
+          <li><b>Census first, always.</b> One probe is an anecdote; 252 sweeps over 139 windows is a law. F1's &minus;0.4..&minus;0.7 prediction died on a broken golden chain; the re-derivation cost a wave and saved the project from a wrong law.</li>
+          <li><b>The whole-render gate outranks the spec.</b> Three landings were falsified by their own gates (the Tiffanie exit, PR-A's first form, walk-cel v1) &mdash; reverted clean the same night, lessons banked. A law that can't survive its A/B was never a law.</li>
+          <li><b>Byte pins are the regression anchor.</b> bioclass's 0/1689 row-exact gate held through 22 consecutive landings. When the golden's own data is the only witness left (SVTTS, title ink), carry the data openly and print its provenance.</li>
+          <li><b>Never model the recorder.</b> 46.8% of the residual is the VCR, not the program. Chasing it betrays the goal &mdash; the CEO ruling stands.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======== status bar ======== -->
+  <div class="statusbar">
+    <span>F1 Help</span><span>F2 Save</span><span>F3 Open</span>
+    <span class="grow">&nbsp;Census-first mode &middot; engine gate: SVTTS UP &middot; 1,765/0 green</span>
+    <span>MAE &lt; 20</span><span>NUM</span><span>CAPS</span><span>1:1</span>
+  </div>
+
+  <footer>
+    hwh-decompiled &middot; recomp/report-2026-10-18.html &middot; sources: recomp/PROGRESS.md (waves 4&ndash;54), golden/baselines/*.meta.json<br>
+    Report both denominators, never one alone: 71-row engine-surface ledger &middot; 1,957-id decomp census.
+  </footer>
+</div>
+</body>
+</html>

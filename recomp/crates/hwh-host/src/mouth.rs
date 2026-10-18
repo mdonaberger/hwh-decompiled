@@ -473,6 +473,32 @@ mod tests {
         assert_eq!((a.mouth_v20, a.mouth_class), (0, Some(1)));
     }
 
+    /// The W55 epoch arm (target/w54-philopen FINDINGS §3 row 2): Ned's
+    /// stream stages at the title-epoch start t35 (the golden locks his
+    /// 1140 from 0.9388 through the whole byte-static epoch), not at the
+    /// tail arm t155 — which stays correct for the tail and must not
+    /// re-reset the state it armed.
+    #[test]
+    fn philned_body1_epoch_arm_stages_at_35() {
+        let mut a = actor(1);
+        assert!(!PHILNED_PROFILE.draws_for(1, a.mouth_class.is_some()));
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut a));
+        assert_eq!((a.mouth_v20, a.mouth_class), (2, None)); // armed, unstaged
+        for t in 1..=34 {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert!(!PHILNED_PROFILE.draws_for(1, a.mouth_class.is_some()));
+        // t35: the epoch arm stages the authored rest 1140 (v20 2 class 0)
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 35);
+        assert!(PHILNED_PROFILE.draws_for(1, a.mouth_class.is_some()));
+        assert_eq!((a.mouth_v20, a.mouth_class), (2, Some(0)));
+        // the t155 tail arm re-arms the same v20 (idempotent rest law)
+        for t in 36..=155 {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!((a.mouth_v20, a.mouth_class), (2, Some(0)));
+    }
+
     /// The fox stream (w45-foxmouth): unstaged until his first census row
     /// (t5840 — nothing draws while offstage/before it), the V20 arm at
     /// v20 1 with the same-frame class-3 first row (5188), the class walk

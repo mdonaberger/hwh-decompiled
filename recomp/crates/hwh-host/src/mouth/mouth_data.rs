@@ -9,6 +9,12 @@
 //! GATE EXCEPTION (ncc >= 0.84 & m24 >= 0.91, strip box, fam3 delivery
 //! anchor — see the cite at the events); regenerating from the w40
 //! census alone DROPS both appends.
+//! Body-1 epoch arm (35,true,2) hand-prepended by the W55 PHILMOUTH
+//! lane (target/w54-philopen FINDINGS §3 row 2): the golden locks Ned's
+//! 1140 from the title-epoch start (0.9388 through t35..290, one
+//! byte-static epoch), so his patch arms at t35, not t155 — the
+//! (155,true,2) arm stays correct for the tail. Regenerating from the
+//! w40 census alone DROPS this row.
 //!
 //! Source: the w40 mouth census bar rows (NCC >= 0.90 & match24 >= 0.95,
 //! the G1 gate) joined by tick — target/w40-census/{jjfood,philned}.mouth_table.csv;
@@ -211,6 +217,7 @@ pub static JJFOOD: &[MouthStream] = &[
 /// locks" negative was an instrument artifact).
 pub static PHILNED: &[MouthStream] = &[
     MouthStream { body: 1, init_v20: 2, evs: &[
+            (35, true, 2), // W55 PHILMOUTH epoch arm (see header; w54-philopen §3 row 2)
             (155, true, 2),
             (905, true, 1),
             (905, false, 1),
