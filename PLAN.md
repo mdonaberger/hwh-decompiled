@@ -79,9 +79,9 @@ feature-gated off. **Bit-perfect timing**: `goldencap` records the original's pe
 speech durations into a duration LUT; match mode replays those exact durations so the
 timeline stays frame-identical regardless of the audible engine.
 
-## Phases → tickets
+## Phases → tickets (the 2026-10 original plan — historical; see the ROADMAP below for the live state)
 
-Work is tracked as sequentially executable tickets in `tickets/NNN-slug.md`. Each has
+Work was tracked as sequentially executable tickets in `tickets/NNN-slug.md`. Each has
 background (with decomp addresses), tasks, acceptance criteria, verification commands,
 and checker notes for a reviewing model.
 
@@ -96,6 +96,108 @@ and checker notes for a reviewing model.
 | 6 — TTS | 019 trait · 020 piper · 021 espeak-ng · 022 kokoro · 023 duration LUT · 024 settings window | timeline frame-identical with modern voice |
 | 7 — UI | 025 dialog manager · 026 select/about dialogs · 027 registration | full user session matches |
 | 8 — Certification | 028 Mac OS 9 reference (optional) · 029 certification | 100% byte-clean runs + match report |
+
+## ROADMAP — 2026-10-18, post-wave-55 (supersedes the phase table above)
+
+> Written from the ledger state after wave 55 (see `recomp/PROGRESS.md`,
+> waves 4–55) and internalizing `recomp/report-2026-10-18.html` (the
+> independent agent's mission report — its phase framing, frontier
+> taxonomy, and standing doctrine are adopted here; its wave-54-era
+> numbers and two since-landed frontier rows are refreshed).
+>
+> **State**: pins bioclass 8.5206 · demo 3.4463 · 005 5.2729 · philned
+> 4.9335 · jjfood 7.8723; suite 1767/0; ledger 71/71 + the 1,957-id
+> decomp census closed; byte-exact .hhi save round-trip proven.
+
+### Phase 0 — Rulings before laws (owner; everything below waits on these)
+
+Two gates are policy, not code — a 1994 shop's *known-good reference
+build* decision: you don't move the reference the same night you move
+the code.
+
+1. **The metric-chain ruling** (`target/w48-fg/`): the frozen chain's
+   golden-side 641→640 squeeze mis-samples demo (PR-A's engine truth is
+   decoded and golden-verified on all 8 overlays: `fg_canvas =
+   (59+anchor_x, 14+anchor_y)`); fix the chain (a methodology change →
+   all five pins re-freeze) or play-gate the engine-correct x-base.
+   **PR-B (−1.55 jjfood estimate) waits on this.**
+2. **The first-bioclass-refreeze ruling**
+   (`target/w54-captionband/DECISION.md`, GO): Gary's laugh ACTN 1605 at
+   τ=1 vs the golden's τ=5; two hunks; bioclass's byte-pin is the
+   project's regression anchor — moving it is policy, not law.
+
+### Phase 1 — Land the spec'd data lanes (no ruling needed)
+
+- ~~JJ fam-pin rows~~ **landed w55** (jjfood −0.2947; the walk-boundary
+  pocket parked behind the `delivery_fam_at` gap ticket — the one new
+  engine decode this lane opened).
+- ~~philned opening mouth rows~~ **landed w55** (−0.0137; the rest of
+  the block belongs to the title lane).
+- **THE TITLE LANE** (fully censused w55, `target/w55-title/`): 8 cards
+  across 5 plays; one placement law (canvas x=320, top y=172, pitch 45,
+  leading `\r` = blank line, face (216,222,87)+shadow, z over actors);
+  the op-9 hold law CONFIRMED (style = hold seconds — MAIN.RF BLTd 208's
+  own `2/4/6/8/10 Seconds` menu; the port's trailing_fire_ticks already
+  implements it). Art = runtime glyph-cache text (no RF font); renderer
+  = a harvested 40-glyph title atlas or per-card ink masks (the
+  caption-atlas precedent). Bounds: **005 −0.197 (the headline) ·
+  philned −0.109 · demo −0.022 · jjfood −0.021 · bioclass 0.000
+  byte-flat**. Hazard/falsifier: 005's act-2 reprise card never displays
+  in the golden.
+- The `delivery_fam_at` gap ticket (one payload cannot restate both the
+  base and strip consumers at the walk boundary; ≈−0.005).
+
+### Phase 2 — PR-B after the ruling
+
+The per-slot realization LUT (per-slot CONTENT, not a color transform —
+raw slots 3+60 share RGB yet realize differently). Seed tables measured
+×5 plays (`target/w49-prb/`); r1750 compliance argued; **bioclass
+checked first, globally second**. Estimates: jjfood −1.55 · bioclass
+−0.19 · philned −0.13 · demo −0.08 · 005 inert. The single biggest
+lever on the board.
+
+### Phase 3 — The absent-DLL doctrine (standing, not a work item)
+
+SVTTS.dll never shipped in the ISO — per-voice rates and the per-word
+phoneme stream are golden-only. Doctrine (proven ×3: WalkProfile,
+RATELAND, the mouth class stream): **carry measured data openly, print
+its provenance, validate on reproduction %, never fit row-by-row.** The
+word-sync act clock was ruled redundant on this evidence.
+
+### Phase 4 — Finish the editor lane (MAIN16's remaining surface)
+
+Byte-exact save proven end-to-end (the document model is right). What
+remains is finite message-driven UI decode: the popup system (law
+unmapped), the recorder census beyond 22ee/24cb/2dee, the seg-1000 scan
+engine FUN_1000_1f52, 1108_0bbd's pump exit path.
+
+### Phase 5 — The shell, last
+
+OWL dialogs are plumbing; all four DlgProcs sit ported 1:1 and the
+keygen is frozen. Wire tickets 024–027 when the engine beneath stops
+moving. Blocked/external: ticket-003 audio (needs a play-anchored
+full-play capture), CloudMounter (005 geometry + the Matt/Gus body
+byte-lock).
+
+### Frontier taxonomy (O/S/B/D/F — keep every queue row classified)
+
+**O** owner ruling · **S** spec ready / census-first · **B** blocked
+externally · **D** decode/data open (documented, not hidden — e.g. the
+walk bounded-opens in `walk.rs`) · **F** floor & document-only (the
+r1750 certified capture floor: 46.8% recorder tone + 13.7% capture +
+~39% era-encoder = 0% code-addressable; never model the recorder).
+
+### Standing doctrine (what 55 waves proved)
+
+1. **Census first, always.** One probe is an anecdote; the sweeps are
+   the law. F1's −0.4..−0.7 prediction died on a broken golden chain.
+2. **The whole-render gate outranks the spec.** Three landings were
+   falsified by their own gates (the Tiffanie exit, PR-A's first form,
+   the exit-ride park rows) — reverted clean, each revert producing the
+   correct law on re-adjudication.
+3. **Byte pins are the regression anchor.** bioclass's 0/1689 row-exact
+   gate held through 24 consecutive landings.
+4. **Never model the recorder.** The CEO ruling stands.
 
 ## Key risks & mitigations
 

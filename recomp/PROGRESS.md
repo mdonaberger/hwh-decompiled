@@ -103,7 +103,12 @@
 > Capture floor certified 2026-10-11: zero code-addressable video
 > divergence (see the r1750 checkpoint below).
 
-Mission and architecture live in `PLAN.md`; the golden-capture recipe in
+Mission, architecture, and the LIVE ROADMAP (post-wave-55, phasing the
+owner rulings → data lanes → PR-B → editor lane → shell) live in
+`PLAN.md`; the independent agent's mission report is
+`recomp/report-2026-10-18.html` (wave-54-era snapshot — its two
+spec-ready frontier rows landed as wave 55, and its title bound is
+superseded by the w55 census); the golden-capture recipe in
 `docs/golden-capture.md`; the dashboard is `progress.html` (parses this
 file live; refresh its offline snapshot with `./update-progress-page.sh`).
 The pre-rewrite per-lane addenda — full decomp cites, A/B receipts, judge
