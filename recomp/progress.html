@@ -318,7 +318,7 @@ footer code{color:var(--dim)}
 <footer>
   <b>live</b> — serve the repo root: <code>python3 -m http.server 8000</code> → open <code>/recomp/progress.html</code>; the page re-fetches the ledger every 20&nbsp;s and re-parses everything (including this verdict) client-side. <b>offline</b> — double-click this file, then drag <code>recomp/PROGRESS.md</code> onto the page (or "open file…"); a snapshot is embedded below.<br>
   <b>statuses</b> — <span style="color:var(--green)">matched</span> verified vs decomp evidence · <span style="color:var(--teal)">ported</span> landed · <span style="color:var(--slate)">no-op</span> verified empty · <span style="color:var(--gold)">porting</span> in flight · <span style="color:#9aa7b0">todo</span> queued · <span style="color:#d08a83">deferred</span> out of scope. · <span id="foot-snap"></span>
-  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 51a03f87</span>
+  <br><span id="snap-meta">snapshot of PROGRESS.md + HANDOFF.md @ 97b17a93</span>
 </footer>
 
 <div id="drop"><div class="msg">DROP recomp/PROGRESS.md TO RE-PARSE</div></div>
@@ -365,7 +365,11 @@ footer code{color:var(--dim)}
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
 :> bioclass 8.5206 @1689 · demo **4.3370** @181 · 005 5.2729 @281 · philned
-:> **5.9332** @506 · jjfood **8.2492** @435 (wave-48: TIFFANIE'S COUNTER
+:> **5.9298** @506 · jjfood **8.2074** @435 (wave-49: THE ACT PAGE-CLOCK
+:> (acts fire at the preceding caption page completion, tail = min(LUT
+:> last page end, synth end); jjfood −0.0418 with bioclass row-exact
+:> 0/1689 — the hard gate never moved) + the fox cap/eyes overlay
+:> (philned −0.0034). Wave-48: TIFFANIE'S COUNTER
 :> STACK (jjfood −0.1801) + DEMO'S PRESENCE CARRY (demo −0.3741 — the
 :> cel_states timelines + the eye stream + the ACTN write gate); the
 :> three byte gates hold. Wave-47: THE RING EXTENT
@@ -2424,6 +2428,74 @@ code touched; pins untouched.
   exit-twin render timing; the phone-scene census; the delivery-pose
   fam band (band B); the 005 geometry retry (CloudMounter STILL
   offline); ticket-003 capture-blocked.
+
+## Session addendum 2026-10-18 (wave 49) — THE ACT PAGE-CLOCK LANDED (jjfood 8.2074, bioclass row-exact 0/1689 — the hard gate never moved); the fox overlay (philned 5.9298); the phone-scene census (demo's next −0.25..0.31); PR-B spec'd (jjfood −1.55 estimate, gated on the metric ruling)
+
+- THE ACT PAGE-CLOCK (agent ActClockLand; parent re-gated): Option A
+  landed — `para_record_text_offsets` (the compile_act mirror, asserted
+  == Para::action_offsets 39/39 + 24/24) + `act_page_fire` (records
+  delimit text fragments → each sits at a page boundary: before page-0
+  → window start; between → the preceding page end; past the last →
+  the speech completion; intra-page → proportional with a ±1-byte
+  guard). ONE DISCLOSED REFINEMENT: the tail rule = **min(last LUT page
+  end, synth speech end)** — only the min reproduces both census tails
+  (laugh 3495 byte-exact AND 806 4185). Probes census-exact: 806@4185,
+  307@4365, 801@5400 (+8001@5401); a THIRD storm-family para found and
+  fixed (para-35 act 4879→4815, golden agrees); sip 3150 (1-tick
+  disclosed, census 3151). **jjfood 8.2492 → 8.2074 (−0.0418)**;
+  **bioclass +0.0000 row-exact** (the page-clock fires where the byte
+  law already fired — the re-freeze question dissolved); demo/005/
+  philned 0-changed. Suite 1752/0.
+- THE FOX OVERLAY (agent FoxOverlayLand; parent re-gated): the foxeye
+  branch in the mouth-law arm — id = `{body}1{(mirrored?60:10)}` =
+  **5160 M / 5110 U** at the mouth draw_tl, gated body==5 inside the
+  philned profile; zero new data (the twin rides the facing record);
+  105/116 eye rows id+TL exact ±0 vs the census.
+  **philned 5.9332 → 5.9298 (−0.0034**, 116/117 span rows; 11% of the
+  raw bound — the lane-history realization pattern); sha-manifest
+  byte-proofs on all four other plays. Flagged: the t6515-6665 M-eye
+  rows expose the silent-twin applied-latch divergence (SPEC B's
+  pre-census ticket, w49-specb-precen).
+- THE PHONE-SCENE CENSUS (agent PhoneScene, `target/w49-phone/`): the
+  pre-hallway storybook act (ticks 315-3135, 7 windows: couch 380 /
+  bedroom 350 / arcade 360) — every golden figure is a fam-4 ON-THE-
+  PHONE pose drawn as a 2-PIECE SPLIT COMPOSITE (head n04 + body n05
+  trims abutting 55+167=222) + eye overlays + flap mouths; the port
+  places every figure pixel-exact but draws generic fam-1 idle art
+  (16652 on speak — the same fallback class as the hallway). Ceiling
+  −0.758 play; collectable core ≈ **0.25-0.31** (paste-tests recover
+  33-41%). Spec sketch: data-carry rows on the W48 machinery (Option A
+  full-cel 16402/12402/13402-class ≈97.5% of the split; Option B the
+  byte-exact second-piece field).
+- THE DEMO WALK/EXIT SPECS (agent DemoWalk, `target/w49-demowalk/`):
+  (1) the walk window +0.857×5 = the landed cel_states OVER-BREADTH
+  (Matt's window draws unmirrored 13102 where golden+PRE draw 13152;
+  fix = one data line); the "13155 walk art" was a PHANTOM (a legs-only
+  crop locking 0.997 on any stand). (2) the exit twins eaten by the
+  pump order — the golden renders the twin ON the hide tick (the
+  WM_TIMER deferred-flush side); fix = defer the op-16 write into a
+  step()-top drain (draw-then-hide, GENERIC — five-play A/B mandatory).
+  Net ≈ −0.027 demo.
+- PR-B SPEC'D (agent PRBPrep, `target/w49-prb/`): the full 256-index
+  realization census × 5 plays; seed tables per play (jjfood
+  {60,33,95,116,138,143}; 005 {55,60,64,77,91}; demo 24 indices;
+  philned {2,4,60,91,108,116,130,252,253}; bioclass {3,11,32,53,187,193}
+  + 145/176 at (68,122,185)/(45,62,131)); the cross-play structure
+  (60→cream universal; 252→raw-navy restore near-universal; the
+  twin-color kicker: raw slots 3+60 share RGB yet realize differently —
+  per-slot content, not a color transform); the r1750 compliance
+  argument + risk register; the bioclass protocol measured through the
+  real frozen chain (arm-A −0.19). **Landing estimates: jjfood −1.55 ·
+  philned −0.13 · demo −0.08 · bioclass −0.19 · 005 inert by
+  construction** — the biggest remaining lever, GATED on the w48-fg
+  metric ruling. Two upstream instrument bugs fixed (exact
+  reserved_targets realize; the golden canvas origin).
+- NEXT QUEUE (wave-50): the OWNER RULINGS (the fg metric-chain fix vs
+  play-gate — PR-A + PR-B both wait on it); the phone-scene data-carry
+  (demo −0.25..0.31); the demo walk/exit fixes (one data line +
+  draw-then-hide); the fox SPEC B pre-census; the delivery-pose fam band
+  (band B); the 005 geometry retry (CloudMounter STILL offline);
+  ticket-003 capture-blocked.
 
 </script>
 

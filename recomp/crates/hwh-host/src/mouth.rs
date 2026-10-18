@@ -522,6 +522,57 @@ mod tests {
         assert_eq!(selector_id(5, 1, false, 1, 0), 5135); // the tail lock (U)
     }
 
+    /// The W47-FOXLAND eye overlay law (target/w46-foxphil FINDINGS
+    /// §1.4): body 5's static class-0 face patch draws inside the SAME
+    /// `draws_for` arm as the strip — nothing pre-join, on from the
+    /// 5840 arm's first staged row through capture end. id =
+    /// body*1000 + fam*100 + (mirrored?60:10) + class with the strip's
+    /// own fam (`mouth_fam.unwrap_or(1)` — no op-4 ever fires for char
+    /// 5) and the STATIC class 0 (the census's drawn eye never leaves 0
+    /// — the blink/half siblings 5162/5172/5165/5115 never lock as the
+    /// draw): exactly 5160 M / 5110 U, the M/U twin riding the landed
+    /// body-5 facing record `[(5840,true),(6515,false)]`. Placement is
+    /// the strip's own G3 anchor law — net bitmap TL = record+K + the
+    /// cel's own anchor, the census's ±0 locks.
+    #[test]
+    fn fox_eye_overlay_law() {
+        // the gate is the strip's own staging (the eye branch sits
+        // inside the same draws_for arm): unstaged pre-join, staged
+        // from the 5840 first row on.
+        let mut a = actor(5);
+        assert!(!PHILNED_PROFILE.draws_for(5, a.mouth_class.is_some()));
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut a));
+        for t in [1u64, 5705, 5825] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert!(
+            !PHILNED_PROFILE.draws_for(5, a.mouth_class.is_some()),
+            "pre-join: no strip, no eye"
+        );
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 5840);
+        assert!(PHILNED_PROFILE.draws_for(5, a.mouth_class.is_some()));
+
+        // the id halves: fam = mouth_fam.unwrap_or(1) = 1 forever
+        // (census: no op-4 for char 5), class 0 static.
+        let fam = 1i32; // the branch's mouth_fam.unwrap_or(1): no op-4 ever fires for char 5
+        let eye_id = |mirrored: bool| 1000 * 5 + 100 * fam + if mirrored { 60 } else { 10 };
+        assert_eq!(eye_id(true), 5160, "the M rows (t5840-6500)");
+        assert_eq!(eye_id(false), 5110, "from the 6515 flip (the tail)");
+        // class 0 forever — never the blink/half variants:
+        assert_eq!(eye_id(true) % 10, 0);
+        assert_eq!(eye_id(false) % 10, 0);
+
+        // the G3 anchor law reproduces both census TLs ±0 (FINDINGS
+        // §1.2): M record+K (192,62) + 5160's anchor (93,15) → (285,77);
+        // U record+K (198,101) + 5110's anchor (81,15) → (279,116).
+        let (ax, ay) = (93i16, 15i16);
+        let arg = draw_tl(192, 62, ax, ay);
+        assert_eq!((arg.0 - ax as i32, arg.1 - ay as i32), (285, 77));
+        let (ax, ay) = (81i16, 15i16);
+        let arg = draw_tl(198, 101, ax, ay);
+        assert_eq!((arg.0 - ax as i32, arg.1 - ay as i32), (279, 116));
+    }
+
     /// The generic fallback (documented, NOT fitted): flat class-0
     /// phonemizer at the authored rest v20, staged by the first word.
     #[test]

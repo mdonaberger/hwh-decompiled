@@ -2089,6 +2089,48 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
+                // W47-FOXLAND SPEC A — body 5's talking-eyes/cap overlay
+                // (target/w46-foxphil FINDINGS §1.4; census G1 locks on
+                // 116/117 span rows): the eye patch is its own thing at
+                // the BODY thing's record+K under the strip's own G3
+                // anchor law (`draw_tl`; ±0 measured on every locked
+                // row), drawn at the mouth law's own staging — the fox's
+                // stream arms at 5840 and holds through capture end, so
+                // the patch covers exactly the span rows and never fires
+                // pre-join. id = body*1000 + fam*100 + (mirrored?60:10)
+                // + class with the strip's own fam (no op-4 ever fires
+                // for char 5 → fam 1) and the STATIC class 0 (the drawn
+                // eye class never leaves 0 — speech, gap or tail):
+                // exactly 5160 M / 5110 U, the M/U twin riding the
+                // landed body-5 facing record via `mirrored` — zero new
+                // data. The near-twins (5171/5121) and the base
+                // byte-crops (5155/5105) are census-proven zero-draw
+                // (FINDINGS §1.2/§1.3) and stay undrawn. Gate: body 5
+                // under the mouth law is philned-only by construction
+                // (bioclass legacy toggle path, demo face-thing
+                // streams, jjfood's body set — structurally unreachable).
+                if body == 5 {
+                    let eye_id =
+                        (1000 * body as i32 + 100 * fam + if mirrored { 60 } else { 10 }) as i16;
+                    if let Some(pdata) = self.lib.resource(b"Im08", eye_id) {
+                        if let Some(p) = hwh_assets::im08::decode(pdata) {
+                            let arg = crate::mouth::draw_tl(ax, ay, p.anchor_x, p.anchor_y);
+                            self.log(&format!(
+                                "foxeye body {body} id {eye_id} mir {mirrored} tl ({},{}) tick {}",
+                                arg.0 - p.anchor_x as i32,
+                                arg.1 - p.anchor_y as i32,
+                                self.tick
+                            ));
+                            self.layers.actor.buffer.blit_masked(
+                                &p,
+                                arg,
+                                p.width.max(1),
+                                p.height.max(1),
+                                SCENE_CLIP,
+                            );
+                        }
+                    }
+                }
                 }
             } else if let Some((ox, oy)) = (!acting).then(|| talk_patch_offset(body)).flatten() {
                 // Legacy talk-family viseme patch (bodies 15/16 — the

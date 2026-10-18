@@ -489,10 +489,14 @@ fn main() {
     let mut used = vec![false; lut.len()];
     let mut bound_ops = 0usize;
     let mut unbound_ops: Vec<String> = Vec::new();
+    // The PAGE-CLOCK coordinate of every para record (w42-acttail
+    // Option A): computed once over the act's region; the act-law lane
+    // consumes it at dispatch.
+    let para_tcs = para_record_text_offsets(&raw, scene.acts[0].region);
     let mut bindings: Vec<Vec<Option<ParaSched>>> = Vec::with_capacity(scene.acts.len());
     for act in &scene.acts {
         let mut per_para = Vec::with_capacity(act.paras.len());
-        for para in &act.paras {
+        for (pi, para) in act.paras.iter().enumerate() {
             let text = para.speaker.map(|_| para.raw_text()).unwrap_or_default();
             let segs = if text.trim().is_empty() {
                 Vec::new()
@@ -557,7 +561,11 @@ fn main() {
                 if let Some(p) = pages.last() {
                     boundaries.push(p.end_tick);
                 }
-                per_para.push(Some(ParaSched { pages, boundaries }));
+                per_para.push(Some(ParaSched {
+                    pages,
+                    boundaries,
+                    record_tc: para_tcs[pi].clone(),
+                }));
             }
         }
         bindings.push(per_para);
@@ -698,7 +706,12 @@ fn main() {
                         &scene,
                         ai,
                         pi,
-                        Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
+                        Some((
+                            &sched.boundaries,
+                            &pages,
+                            (pages[0].start_tick, pages.last().unwrap().end_tick),
+                        )),
+                        &sched.record_tc,
                         window_clock_play,
                         speech_window,
                         if first_speech {
@@ -875,7 +888,12 @@ fn main() {
                         &scene,
                         ai,
                         pi,
-                        Some((&sched.boundaries, (pages[0].start_tick, pages.last().unwrap().end_tick))),
+                        Some((
+                            &sched.boundaries,
+                            &pages,
+                            (pages[0].start_tick, pages.last().unwrap().end_tick),
+                        )),
+                        &sched.record_tc,
                         window_clock_play,
                         speech_window,
                         if first_speech {
@@ -1022,6 +1040,7 @@ fn main() {
                     ai,
                     pi,
                     None,
+                    &[],
                     window_clock_play,
                     None,
                     None,
@@ -1912,6 +1931,9 @@ const ACT_LAW_PLAYS: [&str; 2] = ["bioclass", "jjfood"];
 struct ParaSched {
     pages: Vec<CaptionPage>,
     boundaries: Vec<u64>,
+    /// The para's record text positions ([`para_record_text_offsets`]),
+    /// keyed by stream offset — the act PAGE-CLOCK coordinate.
+    record_tc: Vec<(u32, u32)>,
 }
 
 /// Dispatch one para's stage actions — a thin delegate to
@@ -1949,17 +1971,21 @@ struct ParaSched {
 /// fallback path, and the play's first para whose stage ops precede all
 /// speech) applies everything immediately at the dispatch tick.
 ///
-/// `sched` = the bound para's (`state_drain_boundaries`, `speech_window`)
-/// — the wave-30 arm-timing inputs; `None` for unbound/fallback paras.
-/// `pending_acts` collects the para's law-timed op-1 acts (the caller
-/// fires them through the page advance).
+/// `sched` = the bound para's (`state_drain_boundaries`, bound caption
+/// `pages`, `window` span) — the wave-30 arm-timing inputs plus the
+/// w42-Option-A page schedule; `None` for unbound/fallback paras.
+/// `record_tc` = the para's record text positions (the PAGE-CLOCK
+/// coordinate, [`para_record_text_offsets`]); empty for unbound/fallback
+/// paras. `pending_acts` collects the para's law-timed op-1 acts (the
+/// caller fires them through the page advance).
 #[allow(clippy::too_many_arguments)]
 fn dispatch_actions(
     player: &mut Player,
     scene: &SceneToken,
     ai: usize,
     pi: usize,
-    sched: Option<(&[u64], (u64, u64))>,
+    sched: Option<(&[u64], &[CaptionPage], (u64, u64))>,
+    record_tc: &[(u32, u32)],
     // The play passed the window-quality predicate (per-page LUT) —
     // enables the speech-span clock and the interior-boundary state
     // derivation for this play.
@@ -1990,10 +2016,18 @@ fn dispatch_actions(
         slots: &'q mut SlotDrain,
         charge: u64,
         silent_para: bool,
-        /// The para's speech window (wave-30 arm-timing law): `None` for
-        /// an unbound para — the act verbs then keep the frozen
-        /// immediate behavior.
-        act_window: Option<(u64, u64)>,
+        /// The para's bound caption pages (the act PAGE-CLOCK law,
+        /// w42-acttail Option A): the op-1 act fires at the completion of
+        /// the caption page its stream position precedes
+        /// ([`act_page_fire`]). `None` keeps the frozen immediate
+        /// behavior (unbound paras / plays outside ACT_LAW_PLAYS).
+        act_pages: Option<&'q [CaptionPage]>,
+        /// The para's record text positions keyed by stream offset — the
+        /// page-clock coordinate for [`act_page_fire`].
+        record_tc: &'q [(u32, u32)],
+        /// The para's synthesized speech end — the tail-act cap of
+        /// [`act_page_fire`].
+        act_tail: Option<u64>,
         /// The para's assembled text length (`text_bytes.len()`) — the
         /// speech clock the arm-timing offsets divide into.
         text_len: u32,
@@ -2035,14 +2069,31 @@ fn dispatch_actions(
                 );
                 return;
             }
-            // wave-30 arm-timing: the op-1 act verb executes when the
-            // para's thing-stream reaches it — the speech-paced law tick
-            // over the para's window (jjfood's sip fires mid-line at
-            // 3151, the para-end laugh at the window end). Unbound paras
-            // (no window) keep the frozen immediate behavior.
+            // THE PAGE-CLOCK ACT LAW (w42-acttail Option A): the op-1
+            // act verb fires at the completion of the caption page its
+            // stream position precedes (jjfood's sip at page end 3150,
+            // the para-end laugh at the last page end 3495, ACTN 806 at
+            // 4185, ACTN 307 at her window start 4365, the para-36
+            // pickup at 5400 — no more 4488 storm / 6493 clock drag).
+            // Unbound paras and plays outside ACT_LAW_PLAYS keep the
+            // frozen immediate behavior.
             if let hwh_hhi::Command::Pose { char_id, pose } = action {
-                if let Some(w) = self.act_window {
-                    let t = arm_text_tick(offset, self.text_len, w);
+                if let Some(pages) = self.act_pages {
+                    let tc = match self.record_tc.binary_search_by_key(&offset, |&(o, _)| o) {
+                        Ok(i) => self.record_tc[i].1,
+                        // Unreachable: every action has a walked record.
+                        Err(_) => offset,
+                    };
+                    let t = act_page_fire(tc, self.text_len, pages, self.act_tail).unwrap_or_else(|| {
+                        // Page-text misalignment (w42 §6.1): the
+                        // para-level byte law over the BOUND caption
+                        // span — Option B's math, scoped per para.
+                        let window = (
+                            pages[0].start_tick,
+                            pages.last().map(|p| p.end_tick).unwrap_or(0),
+                        );
+                        arm_text_tick(offset, self.text_len, window)
+                    });
                     self.pending_acts.push((t, *char_id, *pose));
                     return;
                 }
@@ -2250,7 +2301,7 @@ fn dispatch_actions(
         if !derived_state {
             return None;
         }
-        let (boundaries, window) = sched?;
+        let (boundaries, _act_pages, window) = sched?;
         if speech_window.is_some() && !speech_clock_para_snapable(boundaries) {
             // no interior boundary (single-page para) → frozen immediate
             return None;
@@ -2269,11 +2320,15 @@ fn dispatch_actions(
         // the SlotDrain machinery — the ONLY case where the immediate
         // Facing commit applies (wave-26e; jjfood's silent para-23 park).
         silent_para: sched.is_none(),
-        act_window: if act_law {
-            sched.map(|(_, w)| speech_window.unwrap_or(w))
-        } else {
-            None
-        },
+        // THE PAGE-CLOCK ACT LAW scope (w42 Option A / w48-actstorm):
+        // the act lane reads the bound caption pages instead of the
+        // k-scaled speech window; the STATE-OP gate above keeps the
+        // wave-30/34 law (speech_window + snap) untouched. Plays outside
+        // ACT_LAW_PLAYS keep the frozen byte-law behavior (act_pages
+        // None → immediate).
+        act_pages: if act_law { sched.map(|(_, pages, _)| pages) } else { None },
+        record_tc,
+        act_tail: speech_window.map(|(_, end)| end),
         text_len,
         pending_acts,
     };
@@ -2354,6 +2409,144 @@ fn arm_text_tick(offset: u32, text_len: u32, window: (u64, u64)) -> u64 {
     // the text end (the para-end laugh) clamps to the window end.
     let t = start + (2 * wlen * u64::from(offset) + u64::from(text_len)) / (2 * u64::from(text_len));
     t.min(end)
+}
+
+/// The PAGE-CLOCK coordinate of every record a para carries — the
+/// assembled-text position at which the record sits in the para's VM
+/// stream (w42-acttail Option A). Mirror of `compile_act`'s walk
+/// (hwh-logic/src/tokens.rs): the raw bytes between records bind as
+/// `trim(fragment) + " "` (bind_fragment), an op-17 appends its surface
+/// (no joiner) to an open text, a Speak opens the next para and resets
+/// the count, and every other record attaches at the current count.
+/// Returns, per para, `(stream-relative offset, text position)` pairs
+/// parallel to `Para::actions` — the offset half must equal
+/// `Para::action_offsets` (asserted by the act-law tests).
+fn para_record_text_offsets(raw: &[u8], region: hwh_logic::SubString) -> Vec<Vec<(u32, u32)>> {
+    let Ok(act_text) = std::str::from_utf8(&raw[region.start..region.end]) else {
+        return Vec::new();
+    };
+    let mut paras: Vec<Vec<(u32, u32)>> = vec![Vec::new()];
+    let mut consumed: u32 = 0;
+    let mut stream_start: Option<usize> = None;
+    let mut pos = 0usize;
+    while let Some(rel) = act_text[pos..].find("<<") {
+        let rs = pos + rel;
+        // bind_fragment: the raw bytes since the previous record.
+        let frag = act_text[pos..rs].trim();
+        if !frag.is_empty() {
+            consumed += frag.len() as u32 + 1;
+        }
+        let Some(end_rel) = act_text[rs + 2..].find(">>") else {
+            break; // cut record at the region tail: debris, dropped
+        };
+        let re = rs + 2 + end_rel + 2;
+        let inner = act_text[rs + 2..rs + 2 + end_rel].trim();
+        if inner.starts_with("17 ") || inner.starts_with("17\t") {
+            // op-17 contributes its SURFACE form (no joiner) to an open
+            // text (compile_act's WordReplace arm).
+            let surface = inner[3..]
+                .splitn(2, "\\0")
+                .next()
+                .unwrap_or("")
+                .trim();
+            if consumed > 0 {
+                consumed += hwh_hhi::unescape(surface).len() as u32;
+            }
+        } else if inner.split_whitespace().filter_map(|t| t.parse::<i32>().ok()).next() == Some(7) {
+            // Speak: opens the NEXT para; the text stream (and the
+            // action-offset origin) restarts after this record.
+            paras.push(Vec::new());
+            consumed = 0;
+            stream_start = Some(region.start + re);
+        } else {
+            let off = stream_start.map_or(0, |ss| (region.start + rs).saturating_sub(ss) as u32);
+            paras.last_mut().expect("debris para exists").push((off, consumed));
+        }
+        pos = re;
+    }
+    // The trailing fragment (compile_act's post-loop bind): the act's
+    // closing text after the last record.
+    let frag = act_text[pos..].trim();
+    if !frag.is_empty() {
+        consumed += frag.len() as u32 + 1;
+    }
+    paras
+}
+
+/// THE PAGE-CLOCK ACT FIRE (w42-acttail Option A, w48-actstorm landing):
+/// an op-1 act record fires at the SPEECH COMPLETION OF THE CAPTION PAGE
+/// whose text precedes it in the para's VM stream — not at a para-level
+/// byte fraction of a (k-scaled) synthesized window. `tc` = the record's
+/// assembled-text position ([`para_record_text_offsets`]); records
+/// delimit text fragments, so each sits before page 0's text, at a page
+/// text boundary, or past the last page's text:
+///
+/// - before page 0's text → `pages[0].start_tick` (the para's window
+///   start — jjfood's ACTN 307 @4365),
+/// - at/between page k's text and page k+1's text → `pages[k].end_tick`
+///   (the page completion — the sip 3150, the pickup 5400, jjfood's
+///   ACTN 806 @4185),
+/// - past the last page's text → the last page's completion capped by
+///   `tail_cap` (the para's synthesized speech end; see below) — the
+///   speech completion (the para-end laugh 3495),
+/// - strictly inside a page's text (no census instance; spec'd per
+///   w42 §4.3) → an intra-page proportional law.
+///
+/// The tail cap: the ENGINE's last page ends at the speech completion,
+/// but our two estimators of that tick each overshoot on some paras —
+/// the per-page LUT bakes the human click-idle into its last measured
+/// window (jjfood para 21: caption clear 3555 vs golden laugh 3501+),
+/// and the k-scaled synthesized speech runs past the golden speech when
+/// the sidecar voice is slower than the original (jjfood para 28: synth
+/// 4488 vs golden speech end 4185). The measured caption clear and the
+/// calibrated speech end therefore bracket the completion from above;
+/// their min reproduces BOTH census tails (806 @4185, laugh @3495).
+///
+/// The census (w42 §3 + w48 SPEC §3): sip 3151, pickup ≈5415, fries
+/// 4185, laugh 3495, fam 1431 — five for five within one census frame —
+/// plus w48's 806 @4185 / 307 @4365.
+fn act_page_fire(tc: u32, text_len: u32, pages: &[CaptionPage], tail_cap: Option<u64>) -> Option<u64> {
+    // The page texts tile the para's assembled text (bind_fragment's
+    // `frag + " "` assembly): consumed page texts + 1 joiner each must
+    // sum to `text_bytes.len()`. One byte of drift either way is the
+    // corpus's observed transcription slack (para 29's raw-stream `\r`
+    // trimmed out of the LUT page; the +1 tail joiner) — beyond that the
+    // alignment is untrustworthy and the caller falls back to the
+    // para-level byte law over the bound span (w42 §6.1, Option B's
+    // math, scoped per para). The act-law tests pin the aligned corpus.
+    let total: usize = pages.iter().map(|p| p.text.len() + 1).sum();
+    if (total as i64 - text_len as i64).abs() > 1 {
+        return None;
+    }
+    let tc = u64::from(tc);
+    let mut s = 0u64;
+    for (k, page) in pages.iter().enumerate() {
+        let len = page.text.len() as u64;
+        let e = s + len;
+        if tc <= s {
+            // At/before this page's text: between page k-1's and page
+            // k's text (the window start before page 0's text).
+            return Some(if k == 0 {
+                page.start_tick
+            } else {
+                pages[k - 1].end_tick
+            });
+        }
+        if tc < e {
+            // Strictly inside page k's text: the intra-page
+            // proportional law (round half up).
+            let span = page.end_tick - page.start_tick;
+            return Some(page.start_tick + (2 * span * (tc - s) + len) / (2 * len));
+        }
+        s = e + 1;
+    }
+    // Past the last page's text: the speech completion (see the tail
+    // cap note above).
+    let last = pages.last()?;
+    Some(match tail_cap {
+        Some(cap) if cap < last.end_tick => cap.max(pages[0].start_tick),
+        _ => last.end_tick,
+    })
 }
 
 /// The STATE-OP drain snap (SLICE 33e): the engine arms the record at
@@ -3463,13 +3656,14 @@ fn json_value_after<'a>(obj: &'a str, key: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_action, arm_text_tick, bind_para_segments, cue_window_overlaps, decode_fade_op,
-        dispatch_fade_op, fallback_hold_ticks, first_words, json_escape, mix_speech_extending,
-        next_page_onset, norm_text, paginate_segment, parse_durations_json, render_events_jsonl,
-        sec_to_tick, snap_state_fire, speech_clock_para_snapable, stage_op_defers,
-        trailing_fire_ticks, walk_instant, DrainEvent, LutSegment, WalkDriver, WalkProfile,
-        CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING, PACING_ON, RENDER_CLAMP_TICK,
-        SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC, window_quality_clock,
+        act_page_fire, apply_action, arm_text_tick, bind_para_segments, cue_window_overlaps,
+        decode_fade_op, dispatch_fade_op, fallback_hold_ticks, first_words, json_escape,
+        mix_speech_extending, next_page_onset, norm_text, paginate_segment, para_record_text_offsets,
+        parse_durations_json, render_events_jsonl, sec_to_tick, snap_state_fire,
+        speech_clock_para_snapable, stage_op_defers, trailing_fire_ticks, walk_instant, DrainEvent,
+        LutSegment, WalkDriver, WalkProfile, CUE_WINDOWS, CAPTURE_START_FRAME, MIX_CURSOR, PACING,
+        PACING_ON, RENDER_CLAMP_TICK, SAMPLES_PER_TICK, SpeechSpan, TICKS_PER_SEC,
+        window_quality_clock,
     };
     use hwh_logic::walk::DEFAULT_THING_SPEED;
     use hwh_logic::jobs::{JobKind, SlotDrain, SlotGuard};
@@ -3888,10 +4082,13 @@ mod tests {
         assert_eq!(law(4, 3, (12, 14), stella_w), 1671, "seg12→13: 20352+20354");
     }
 
-    /// THE WAVE-30 FLAGSHIPS: jjfood para 21's `<< 1 6 3 >>` sip fires at
-    /// 3151 EXACTLY (3105 + round_hu(390·16/137) — the census 7-lock
-    /// S=3151) and its para-end `<< 1 6 4 >>` laugh at the window end
-    /// 3495 (the golden shows the laugh cels from 3501+).
+    /// THE WAVE-30 BYTE LAW (arm_text_tick, kept for the STATE-OP gate
+    /// and the plays outside ACT_LAW_PLAYS): jjfood para 21's `<< 1 6 3
+    /// >>` sip maps to 3151 over the k-scaled window (3105 + round_hu(
+    /// 390·16/137) — the census 7-lock S=3151) and its para-end `<< 1 6
+    /// 4 >>` laugh to the window end 3495. The ACT lane now fires by the
+    /// PAGE CLOCK instead (`act_page_clock_fires_the_census`: sip 3150,
+    /// laugh 3495).
     #[test]
     fn arm_timing_law_s3151_and_para_end_laugh() {
         let raw = std::fs::read(repo_root().join("example hhi/jjfood.hhi")).unwrap();
@@ -3934,6 +4131,188 @@ mod tests {
             3495,
             "the para-end laugh at the window end"
         );
+    }
+
+    /// THE PAGE-CLOCK ACT LAW (w42-acttail Option A, landed by
+    /// W48-ACTCLOCK): the corpus census, fired through the REAL jjfood
+    /// pages LUT + the `para_record_text_offsets` walk. The bound-para
+    /// mirror (walked record count + stream offsets ==
+    /// `Para::action_offsets`) is asserted for both ACT_LAW_PLAYS.
+    #[test]
+    fn act_page_clock_fires_the_census() {
+        let raw = std::fs::read(repo_root().join("example hhi/jjfood.hhi")).unwrap();
+        let scene = hwh_logic::SceneToken::compile(parse(&raw).unwrap(), &raw).unwrap();
+        let src = std::fs::read_to_string(
+            repo_root().join("golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json"),
+        )
+        .unwrap();
+        let lut = parse_durations_json(&src, 0, 6501).unwrap();
+        let tcs = para_record_text_offsets(&raw, scene.acts[0].region);
+        assert_eq!(tcs.len(), scene.acts[0].paras.len(), "para count mirror");
+        for (para, walked) in scene.acts[0].paras.iter().zip(&tcs) {
+            assert_eq!(walked.len(), para.actions.len(), "record count mirror");
+            for ((off, _), ao) in walked.iter().zip(&para.action_offsets) {
+                assert_eq!(*off, *ao, "offset mirror");
+            }
+        }
+
+        // Bound the paras exactly like the render (bind + paginate).
+        let mut used = vec![false; lut.len()];
+        let mut bound: Vec<Vec<CaptionPage>> = Vec::new();
+        for para in &scene.acts[0].paras {
+            let text = para.speaker.map(|_| para.raw_text()).unwrap_or_default();
+            let segs = if text.trim().is_empty() {
+                Vec::new()
+            } else {
+                bind_para_segments(&text, &lut, &mut used)
+            };
+            let mut pages: Vec<CaptionPage> = Vec::new();
+            for &i in segs.iter().filter(|&&i| lut[i].end_tick > lut[i].start_tick) {
+                let next_start = lut
+                    .get(i + 1)
+                    .map(next_page_onset)
+                    .filter(|&n| n > lut[i].end_tick);
+                pages.extend(paginate_segment(
+                    &lut[i].text,
+                    lut[i].start_tick,
+                    lut[i].end_tick,
+                    next_start,
+                    &lut[i].flips,
+                ));
+            }
+            bound.push(pages);
+        }
+        let fire = |pi: usize, pose: i32, tail: Option<u64>| -> u64 {
+            let para = &scene.acts[0].paras[pi];
+            let i = para
+                .actions
+                .iter()
+                .position(|a| matches!(a, hwh_hhi::Command::Pose { pose: p, .. } if *p == pose))
+                .expect("pose record");
+            let (off, tc) = tcs[pi][i];
+            act_page_fire(tc, para.text_bytes.len() as u32, &bound[pi], tail)
+                .unwrap_or_else(|| {
+                    arm_text_tick(
+                        off,
+                        para.text_bytes.len() as u32,
+                        (bound[pi][0].start_tick, bound[pi].last().unwrap().end_tick),
+                    )
+                })
+        };
+
+        // Para 28 (JJ "Hello, Tiffanie…"): ACTN 806 fires at the page
+        // completion 4185 — the w37-resid band-D census — NOT at the
+        // k-scaled synth end 4488 (the w47 storm).
+        assert_eq!(fire(28, 6, Some(4488)), 4185, "ACTN 806 @4185");
+        // Para 29 (her stare): the head record (tc 0) fires at her
+        // window start 4365 (the w48 window-start sub-law).
+        assert_eq!(fire(29, 7, Some(4627)), 4365, "ACTN 307 @4365");
+        // Para 36: the pickup at the "eating animal protein." page
+        // completion 5400 (golden fire window (5406,5421] minus the
+        // actn cel lead-in) — NOT 6493 (the 898-tick clock drag).
+        assert_eq!(fire(36, 1, Some(6617)), 5400, "ACTN 801 @5400");
+        // Its follow act rides the same page walk: 5520 ("Got to go…"
+        // page completion), out of the storm.
+        assert_eq!(fire(36, 8, Some(6617)), 5520, "ACTN 808 @5520");
+        // Para 21: the sip at page-0's completion 3150 (census 3151,
+        // within one frame) and the para-end laugh at the SPEECH
+        // completion 3495 — the tail cap (synth end < caption clear
+        // 3555) keeps the w38 anchor byte-exact.
+        assert_eq!(fire(21, 3, Some(3495)), 3150, "the sip 3150±1");
+        assert_eq!(fire(21, 4, Some(3495)), 3495, "the laugh 3495");
+        // Without the cap the LUT's click-idle end would overshoot —
+        // the cap is what pins the tail.
+        assert_eq!(fire(21, 4, None), 3555, "uncapped = caption clear");
+        // Para 2 (bioclass-shared law shape, jjfood instance): the tail
+        // act is unchanged (both laws clamp to the last page end).
+        assert_eq!(fire(19, 1, None), 2955, "para-19 tail unchanged");
+    }
+
+    /// The walk is a faithful mirror of `compile_act`'s assembly: the
+    /// walked consumed total equals `text_bytes.len()` (bioclass para 4:
+    /// 147 = 147, INCLUDING the op-17-free fragment walk and the
+    /// trailing fragment).
+    #[test]
+    fn record_text_walk_consumed_matches_text_bytes() {
+        for (hhi, lut_path, cs, clamp) in [
+            (
+                "example hhi/jjfood.hhi",
+                "golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json",
+                0,
+                6501u64,
+            ),
+            (
+                "bioclass.hhi",
+                "golden/macos9/sessions/original-bioclass/durations.json",
+                CAPTURE_START_FRAME,
+                RENDER_CLAMP_TICK,
+            ),
+        ] {
+            let raw = std::fs::read(repo_root().join(hhi)).unwrap();
+            let scene = hwh_logic::SceneToken::compile(parse(&raw).unwrap(), &raw).unwrap();
+            let src = std::fs::read_to_string(repo_root().join(lut_path)).unwrap();
+            let _lut = parse_durations_json(&src, cs, clamp).unwrap();
+            let tcs = para_record_text_offsets(&raw, scene.acts[0].region);
+            for (pi, para) in scene.acts[0].paras.iter().enumerate() {
+                assert_eq!(
+                    tcs[pi].len(),
+                    para.actions.len(),
+                    "{hhi} para {pi} record count"
+                );
+                for ((off, _), ao) in tcs[pi].iter().zip(&para.action_offsets) {
+                    assert_eq!(*off, *ao, "{hhi} para {pi} offset mirror");
+                }
+            }
+        }
+        // The bioclass para-4 stream (the w42 33e chain: sound, act,
+        // beat, facing, clear): the walk's consumed totals reconstruct
+        // the assembled text EXACTLY (fragments + joiners; the LUT's
+        // truncated caption pages are what misalign, not the walk).
+        let raw = std::fs::read(repo_root().join("bioclass.hhi")).unwrap();
+        let scene = hwh_logic::SceneToken::compile(parse(&raw).unwrap(), &raw).unwrap();
+        let tcs = para_record_text_offsets(&raw, scene.acts[0].region);
+        assert_eq!(
+            tcs[4],
+            vec![(0, 0), (11, 0), (61, 37), (71, 37), (192, 147)],
+            "Stella's chain: the act sits BEFORE page-0 text (tc 0)"
+        );
+        assert_eq!(scene.acts[0].paras[4].text_bytes.len(), 147);
+    }
+
+    /// `act_page_fire`'s rules on synthetic schedules: head/between/
+    /// tail/cap/intra plus the misalignment guard.
+    #[test]
+    fn act_page_fire_rules() {
+        let page = |text: &str, s: u64, e: u64| CaptionPage {
+            text: text.to_string(),
+            start_tick: s,
+            end_tick: e,
+            flip_window: None,
+        };
+        let pages = [
+            page("How'd you guess?", 3105, 3150),
+            page("Kids are so squeamish, today.", 3150, 3345),
+        ];
+        // tc 0 = before page-0 text → window start.
+        assert_eq!(act_page_fire(0, 47, &pages, None), Some(3105));
+        // tc 17 = page-1 text start → page 0's completion.
+        assert_eq!(act_page_fire(17, 47, &pages, None), Some(3150));
+        // tc 46 = page-1 text end → page 1's completion (the tail rule
+        // via the boundary walk).
+        assert_eq!(act_page_fire(46, 47, &pages, None), Some(3345));
+        // tc 47 = past the last text → the speech completion, capped by
+        // the synthesized speech end when it precedes the caption clear.
+        assert_eq!(act_page_fire(47, 47, &pages, None), Some(3345));
+        assert_eq!(act_page_fire(47, 47, &pages, Some(3300)), Some(3300));
+        // The cap never lands before the window start.
+        assert_eq!(act_page_fire(47, 47, &pages, Some(100)), Some(3105));
+        // Strictly inside page-0's text (no census instance): the
+        // intra-page proportional law, round half up.
+        assert_eq!(act_page_fire(8, 47, &pages, None), Some(3105 + (2 * 45 * 8 + 16) / 32));
+        // Misalignment beyond ±1 → None (the caller falls back to the
+        // para-level byte law).
+        let truncated = [page("short", 100, 200)];
+        assert_eq!(act_page_fire(0, 50, &truncated, None), None);
     }
 
     /// THE WAVE-34 WINDOW-QUALITY PREDICATE census: merged para-level
@@ -4002,10 +4381,10 @@ mod tests {
     }
 
     /// W38-RATELAND stage 1: the k20/vt20 scale widens jjfood para 21's
-    /// clock — round(311·1.254) = 390, the golden window [3105, 3495]. The
-    /// sip (offset 16, text 137) moves +10 to 3151 (the accepted
-    /// regression); the para-end laugh (offset past the text) still clamps
-    /// to the window end 3495 = golden exact.
+    /// clock — round(311·1.254) = 390, the golden window [3105, 3495].
+    /// The scale still drives the STATE-OP gate and the out-of-scope
+    /// act fallback; the ACT lane's page clock consumes only its END
+    /// (the tail cap — the laugh stays at 3495).
     #[test]
     fn speech_clock_scales_by_voice_rate() {
         let k = hwh_logic::speech::voice_rate_for(20);

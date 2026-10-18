@@ -1,12 +1,12 @@
 {
- "commit": "b76bfe72",
- "date": "2026-10-18T02:03:16Z",
+ "commit": "97b17a93",
+ "date": "2026-10-18T07:34:24Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.9332,
- "note": "wave-47 (RING EXTENT LAW: the slot-ASC re-stamp fires only on boundary-crossing entrance completions - FUN_1170_1d5a's join trigger; move_to/shot never restage. jjfood byte-proof holds; demo recovers its 37 rows to the pre-ring order; philned -0.0001)",
+ "mean_mae": 5.9298,
+ "note": "wave-49 (the fox cap/eyes overlay: 5160 M / 5110 U at the mouth draw_tl, zero new data; 116/117 span rows improve)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "61b2b6f496613159",
+ "play_hhi_sha256_16": "455b2769d8d3f1a4",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }
