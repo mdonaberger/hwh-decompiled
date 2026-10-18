@@ -21,20 +21,75 @@
 
 use super::DeliveryFamStream;
 
-/// jjfood body 3 — the delivery window (t4341 → the 4590 walk release).
-pub static JJFOOD: &[DeliveryFamStream] = &[DeliveryFamStream {
-    body: 3,
-    evs: &[
-        // The delivery band 3304: holds to the release row. First census
-        // frame showing the state (no manifest tick inside the
-        // (4326,4341] flip interval — nothing left uncollected).
-        (4341, 3, 4),
-        // The release = her walk tick (`pose 3 8` @4590, `walk_cel 3135`
-        // @4591). Coverage ends here for BOTH consumers (see the module
-        // doc); the payload restates the frozen-path pixels.
-        (4590, 1, 1),
-    ],
-}];
+/// jjfood — the delivery fam-band timelines: body 3 (the W50 band-B
+/// delivery window) + body 8 (the W55 JJ fam-pin timeline,
+/// target/w54-jjfam).
+pub static JJFOOD: &[DeliveryFamStream] = &[
+    DeliveryFamStream {
+        body: 3,
+        evs: &[
+            // The delivery band 3304: holds to the release row. First census
+            // frame showing the state (no manifest tick inside the
+            // (4326,4341] flip interval — nothing left uncollected).
+            (4341, 3, 4),
+            // The release = her walk tick (`pose 3 8` @4590, `walk_cel 3135`
+            // @4591). Coverage ends here for BOTH consumers (see the module
+            // doc); the payload restates the frozen-path pixels.
+            (4590, 1, 1),
+        ],
+    },
+    DeliveryFamStream {
+        body: 8,
+        evs: &[
+            // The golden's fam3 LEAD (966, one beat ahead of the port's
+            // @1020 record write; byte-today from 1020). First census frame
+            // showing the state (no manifest tick inside (951,966]).
+            (966, 3, 2),
+            // In-speech fam2 (8202): the port holds the record's fam3 to 1305.
+            (1176, 2, 2),
+            // In-speech fam4 (8402): the port holds fam2 to 1515.
+            (1431, 4, 2),
+            // The long fam3 hold: restates the record/pose fam3 byte-today
+            // and repairs the 1521–1551 8354 op_frame-pin skew (golden 8352).
+            (1515, 3, 2),
+            // Speech 2625–2685 + the fam4 TAIL HOLD past the @2685 face-0
+            // stop (golden 8402 through 2721; the frozen path diverges
+            // 2691–2721).
+            (2625, 4, 2),
+            // THE face-0 reset block (8152 mirrored ×69): the port's
+            // pose_family latch pins fam3 here — the whole parked/listener
+            // defect.
+            (2736, 1, 2),
+            // In-speech fam4, mirrored (8452; speech 3765–3810).
+            (3771, 4, 2),
+            // The post-speech fam3 hold: restates the frozen record/pose
+            // pixels.
+            (3816, 3, 2),
+            // The second face-0 block (8152 mirrored); coverage ENDS at
+            // the 4590 walk boundary — see the terminal row below.
+            (4071, 1, 2),
+            // TERMINAL at the walk boundary (tick 4590, never returned):
+            // coverage ends here so the WHOLE walk tail runs the frozen
+            // path byte-exact. The A/B proved the spec's original
+            // 4746/4821 terminal unshieldable: the piecewise-constant law
+            // carries [4071,·) payloads across the walk span, the walk pin
+            // cel clears at 4691 (gd-render events.jsonl walk_cel_clear 8
+            // @4691) so the family law + the strip consumer (whose fam
+            // also feeds the strip anchor) consult the tier through
+            // [4691,4746), and the @4705 arrival restage flips the frozen
+            // slot fam mid-span — one (fam,frame) payload cannot restate
+            // BOTH consumers byte-today there (the base wants fam3, the
+            // strip rides the record's fam1; A/B: 2 worsened strip rows
+            // +0.2792 and ~150 moving frames). Ending at 4590 keeps the
+            // walk, the sfx pocket and band A byte-frozen exactly per the
+            // spec's frozen-zone invariant; the pocket's 5 class ticks
+            // (8104→8304, 4746–4806) stay uncollected until a
+            // gap-expressing delivery law lands (an engine move — another
+            // lane's).
+            (4590, 1, 2),
+        ],
+    },
+];
 
 /// W53 span (target/w52-span FINDINGS §0b/§3, CONDITION B): philned
 /// body 4 — the golden LEADS the record. 4302 (43U) shows from t5030
@@ -55,3 +110,16 @@ pub static PHILNED: &[DeliveryFamStream] = &[DeliveryFamStream {
                       // law) — the fam arm takes over with the same pixels.
     ],
 }];
+
+// The W55 JJ fam-pin timeline rides `JJFOOD` above (the body-8 stream):
+// the golden fam timeline 3→2→4→3→4→1→4→3 on its own op beats
+// (target/w54-jjfam FINDINGS §4 + spec_rows.json), decoupled from the
+// port's op-fire timing exactly the way band-B did. `frame` = the
+// golden's base frame; the +50 twin stays the facing/applied-latch law's.
+// Play-keyed per body: bioclass/005 have no profile (the hard byte
+// gates), philned's and demo's `delivery` slices untouched; zero engine
+// moves — `fam_arms`, `mouth_data`, db.rs, the facing records and the
+// op-timing law are untouched. Coverage [966,4590): the matched spans
+// ride byte-today restaters ((1515,3,2), (3816,3,2)); the terminal row
+// ends coverage at the walk boundary so the walk, the sfx pocket and
+// band A run the frozen path byte-exact (see the terminal row's cite).

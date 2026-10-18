@@ -150,8 +150,9 @@ mod facing_data;
 
 mod delivery_data;
 
-/// jjfood — the w40 census facing records (bodies 3/6/7/8/10) plus the
-/// W50 band-B delivery fam-band timeline (body 3's delivery window).
+/// jjfood — the w40 census facing records (bodies 3/6/7/8/10), the W50
+/// band-B delivery fam-band timeline (body 3's delivery window), and the
+/// W55 JJ fam-pin timeline (body 8, target/w54-jjfam).
 pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::JJFOOD,
     fam_arms: &[
@@ -572,7 +573,9 @@ mod tests {
         assert_eq!(jj.delivery_fam_at(3, 4581), Some((3, 4)), "the act-override rows still hold");
         assert_eq!(jj.delivery_fam_at(3, 4590), None, "the release row ENDS coverage");
         assert_eq!(jj.delivery_fam_at(3, 4677), None);
-        assert!(jj.delivery_fam_at(8, 4400).is_none(), "uncovered body");
+        // W55: body 8 carries its own stream now — body 6 stays uncovered.
+        assert_eq!(jj.delivery_fam_at(8, 4400), Some((1, 2)), "JJ's face-0 block");
+        assert!(jj.delivery_fam_at(6, 4400).is_none(), "uncovered body");
         assert_eq!(
             jj.delivery_stream(3).unwrap().evs,
             &[(4341, 3, 4), (4590, 1, 1)],
@@ -581,6 +584,82 @@ mod tests {
         // Every other play carries no delivery rows.
         assert!(PHILNED_PROFILE.delivery_stream(3).is_none());
         assert!(DEMO_PROFILE.delivery_stream(3).is_none());
+    }
+
+    /// W55 JJ fam-pin timeline (target/w54-jjfam FINDINGS §4 +
+    /// spec_rows.json, as re-spun on the A/B evidence): the 9 in-window
+    /// spec rows land on the census ticks with byte-today restaters
+    /// carrying the matched spans, and the TERMINAL row ends coverage at
+    /// the 4590 walk boundary so the walk, the sfx pocket and band A run
+    /// the frozen path byte-exact (the original 4746/4821 terminal was
+    /// unshieldable: the walk pin cel clears at 4691 and the strip
+    /// consumer's fam feeds its anchor through [4691,4746) — one payload
+    /// cannot restate both consumers byte-today there; A/B: 2 worsened
+    /// strip rows + ~150 moving frames). Integrity: strictly sorted
+    /// ticks, valid fam/frame domains.
+    #[test]
+    fn jj_body8_fam_stream_tracks_the_census_and_releases_at_4590() {
+        let jj = &JJFOOD_PROFILE;
+        let st = jj.delivery_stream(8).expect("body 8 carried");
+        // The spec table (rows 1–9 verbatim) + the terminal at the walk
+        // boundary.
+        assert_eq!(
+            st.evs,
+            &[
+                (966, 3, 2),   // the fam3 lead (golden 8302 from 966)
+                (1176, 2, 2),  // in-speech fam2 (8202)
+                (1431, 4, 2),  // in-speech fam4 (8402)
+                (1515, 3, 2),  // the fam3 hold restater (fixes the 8354 skew)
+                (2625, 4, 2),  // speech + the fam4 tail hold (8402)
+                (2736, 1, 2),  // THE face-0 block (8152 mirrored)
+                (3771, 4, 2),  // in-speech fam4 mirrored (8452)
+                (3816, 3, 2),  // the post-speech fam3 restater
+                (4071, 1, 2),  // the second face-0 block (8152 mirrored)
+                (4590, 1, 2),  // TERMINAL — the walk tail stays frozen-path exact
+            ],
+            "the W55 spec table (walk-boundary terminal)"
+        );
+        // Integrity: strictly increasing ticks, valid domains.
+        assert!(st.evs.windows(2).all(|w| w[0].0 < w[1].0), "unsorted");
+        assert!(st.evs.iter().all(|e| (1..=4).contains(&e.1)), "fam domain");
+        assert!(st.evs.iter().all(|e| matches!(e.2, 2 | 4)), "frame domain");
+
+        // Frozen before the lead; every spec flip lands on its census tick;
+        // matched spans hold their restater payloads.
+        assert!(jj.delivery_fam_at(8, 950).is_none(), "pre-lead: the opening park");
+        assert!(jj.delivery_fam_at(8, 965).is_none());
+        assert_eq!(jj.delivery_fam_at(8, 966), Some((3, 2)), "the lead arms");
+        assert_eq!(jj.delivery_fam_at(8, 1026), Some((3, 2)), "byte-today past the @1020 record write");
+        assert_eq!(jj.delivery_fam_at(8, 1176), Some((2, 2)), "in-speech fam2");
+        assert_eq!(jj.delivery_fam_at(8, 1431), Some((4, 2)), "in-speech fam4");
+        assert_eq!(jj.delivery_fam_at(8, 1515), Some((3, 2)), "the hold restater (fixes 8354→8352)");
+        assert_eq!(jj.delivery_fam_at(8, 2616), Some((3, 2)));
+        assert_eq!(jj.delivery_fam_at(8, 2625), Some((4, 2)), "speech + the tail hold");
+        assert_eq!(jj.delivery_fam_at(8, 2721), Some((4, 2)), "the tail holds past the @2685 stop");
+        assert_eq!(jj.delivery_fam_at(8, 2736), Some((1, 2)), "THE face-0 block");
+        assert_eq!(jj.delivery_fam_at(8, 3756), Some((1, 2)));
+        assert_eq!(jj.delivery_fam_at(8, 3771), Some((4, 2)), "in-speech fam4 mirrored");
+        assert_eq!(jj.delivery_fam_at(8, 3816), Some((3, 2)), "the post-speech restater");
+        assert_eq!(jj.delivery_fam_at(8, 4071), Some((1, 2)), "the second face-0 block");
+        assert_eq!(jj.delivery_fam_at(8, 4589), Some((1, 2)), "the last covered tick");
+        // The TERMINAL row ends coverage at the walk boundary: the walk,
+        // the sfx pocket and band A all run the frozen path byte-exact.
+        assert_eq!(jj.delivery_fam_at(8, 4590), None, "the terminal row releases");
+        assert_eq!(jj.delivery_fam_at(8, 4691), None, "the walk span stays frozen");
+        assert_eq!(jj.delivery_fam_at(8, 4746), None, "the sfx pocket stays frozen");
+        assert_eq!(jj.delivery_fam_at(8, 4941), None, "band A (8304) stays frozen-path exact");
+        assert_eq!(jj.delivery_fam_at(8, 5601), None, "the ExitRideStream mirror beats untouched");
+
+        // Play-keyed / per-body: the other profiles carry no body-8 stream,
+        // and philned's own rows are byte-untouched.
+        assert!(PHILNED_PROFILE.delivery_stream(8).is_none());
+        assert!(DEMO_PROFILE.delivery_stream(8).is_none());
+        assert!(PHILNED_PROFILE.delivery_fam_at(8, 2000).is_none());
+        assert_eq!(
+            PHILNED_PROFILE.delivery_stream(4).unwrap().evs,
+            &[(5030, 3, 2), (5145, 3, 2)],
+            "philned's W53 span rows byte-untouched"
+        );
     }
 
     #[test]

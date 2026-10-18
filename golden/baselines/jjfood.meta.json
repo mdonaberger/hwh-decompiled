@@ -1,15 +1,15 @@
 {
- "commit": "041ad719",
- "date": "2026-10-18T15:14:56Z",
+ "commit": "46cc7788",
+ "date": "2026-10-18T17:55:01Z",
  "diff_start": 0,
  "engine": "svtts-sidecar",
  "golden_crop": "316,84,957,539",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 8.167,
- "note": "wave-53 (the ExitRideStream: JJ's 8354 mirror beats at 5601/5616 - the probe gate caught the spec's park-hold rows as anchor illusions)",
+ "mean_mae": 7.8723,
+ "note": "wave-55 (THE JJ FAM-PIN ROWS: 11 DeliveryFamStream rows through the landed read sites; 98 improve / 0 worsen; the walk-boundary pocket parked behind a gap-expressing engine ticket)",
  "pairs": 435,
  "play": "jjfood",
- "play_hhi_sha256_16": "4a23fa23d5982155",
+ "play_hhi_sha256_16": "62c919a00288a74a",
  "render_flags": "--fps 30 --bg 600 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --capture-start-frame 0 --render-clamp-tick 6501 --idle-tail --font golden/macos9/sessions/original-bioclass/font/font.bin",
  "why": "W38-RATELAND k20=1.254: laugh 3416->3495 golden exact + k23 collateral; sip 3141->3151 (+0.17 bounded); net -6.69 summed over 435 rows"
 }

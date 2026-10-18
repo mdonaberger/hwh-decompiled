@@ -1,12 +1,12 @@
 {
- "commit": "5c1aa3ea",
- "date": "2026-10-18T16:18:49Z",
+ "commit": "46cc7788",
+ "date": "2026-10-18T17:55:01Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 4.9472,
- "note": "wave-54 (OP-14 VISIBILITY: the fade zone = Ned's stage exit/return, the wave-19 doctrine corrected; 32 improve / 0 worsen, the effect window exactly the fade zone)",
+ "mean_mae": 4.9335,
+ "note": "wave-55 (the opening mouth rows: Ned's epoch arm (35,true,2) + the Phil double-snout guard; 68 improve / 0 worsen)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "c09ae40c525d5128",
+ "play_hhi_sha256_16": "62c919a00288a74a",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }
