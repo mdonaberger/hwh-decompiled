@@ -34,9 +34,26 @@
 //! ~tick 6975) and the lit cockpit runs straight through the modeled
 //! 16 s black hold — the real title never darkens the stage at these
 //! fires. The wave-12 render (15-tick luma ramps + black holds, "stage
-//! dims") darkened frames the original never darkens. Verdict: the
-//! channel is LOG-ONLY — op-14 dispatch records the call sequence and
-//! logs the event; frames are untouched.
+//! dims") darkened frames the original never darkens. Verdict (wave 17):
+//! the channel was landed LOG-ONLY — dispatch records the call sequence
+//! and logs the event; frames untouched.
+//!
+//! CORRECTED wave-54 (target/w53-fade): the luma half stands — no ramp,
+//! no black hold, no stage dim (window mean moves 42.87 → 42.51,
+//! sub-noise inside wave 17's own 42.36–45.95 band) — but the
+//! scene-port/window MEAN-LUMA instrument is structurally blind to a
+//! ~120×160 sprite toggle, and wave 17's own diff census SAW the toggle
+//! pairs (f239–f243, f271–f275) and misattributed them to "a caption
+//! flip"/"pose swaps". The Mac OS 9 golden rides the pair-1 fires with a
+//! cast-slot stage exit/enter: dispatch now applies
+//! `actor(sel).visible = dir != 0` at the dispatch tick (play_hhi
+//! `dispatch_fade_op`; philned `<< 14 1 0 >>` @3480 beams Ned out, `<<
+//! 14 1 1 >>` @3960 returns him at the same origin). "Frames untouched"
+//! survives only for fires whose sel-slot is offstage and for the sel-0
+//! audio class. The static reading above stands as written: no palette
+//! or framebuffer byte is mutated in seg 1028 — the visible semantic
+//! lives in the host verb (above MAIN16) or a sibling path the static
+//! decomp doesn't surface.
 
 /// Transition state byte stamped by `FUN_1028_14fa` (0x6e = 'n').
 pub const TRANSITION_BEGIN_STATE: u16 = 0x6e;

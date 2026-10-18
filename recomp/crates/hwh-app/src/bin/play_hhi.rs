@@ -52,15 +52,20 @@ const RENDER_CLAMP_TICK: u64 = 1688;
 /// the last demo-vm-capture manifest tick).
 
 /// Op-14 transition channel (wave 12, redecoded 2026-10-13 — fade.rs
-/// header): the seg-1028 target is a show/sound-wave api call
-/// ('SUND'/'Show' packet, `DAT_11c0_4f0c`+0x4fc) plus a scene-wide
-/// facing clear — NO palette or framebuffer mutation exists in seg 1028,
-/// and the philned golden shows zero visible stage change at the fires
-/// (port luma flat 80-89 through every fire window; 2 of 3 fire pairs
-/// land after the play's last real motion ~tick 6975). The wave-12
-/// render's 15-tick luma ramps + black holds darkened frames the real
-/// title never darkens, so op-14 is LOG-ONLY: dispatch records the call
-/// sequence and logs the event; frames are untouched.
+/// header; the visible semantic landed wave-54 per target/w53-fade): the
+/// seg-1028 target is a show/sound-wave api call ('SUND'/'Show' packet,
+/// `DAT_11c0_4f0c`+0x4fc) plus a scene-wide facing clear — NO palette or
+/// framebuffer mutation exists in seg 1028, and the golden has no luma
+/// ramp/black hold at the fires (the wave-17 mean-luma verdict stands).
+/// What the mean-luma instrument was blind to: the sel!=0 dispatch IS
+/// product-visible on the Mac OS 9 golden — a cast-slot stage exit/enter
+/// (philned `<< 14 1 0 >>` @3480 / `<< 14 1 1 >>` @3960: Ned beams out/
+/// in around the "Two hours pass." time-skip; same-origin instant
+/// return). Dispatch records the call sequence, logs the event, and
+/// applies `actor(sel).visible = dir != 0` at the dispatch tick; the
+/// wave-12 render's 15-tick luma ramps + black holds stay deleted. 2 of
+/// 3 fire pairs land after the play's last real motion ~tick 6975 (tail
+/// paras the para pump never drains — no dispatch, no toggle).
 
 /// One golden caption segment (durations.json), converted to absolute
 /// golden ticks at parse time.
@@ -231,6 +236,23 @@ fn main() {
             speak_para_count(&scene)
         );
     }
+    // W54 T0-HOIST scope (demo-only; target/w53-outliers FINDINGS §2a):
+    // demo embeds its act-0 opening cluster (op-8 place, shot 14 → Im08
+    // 380, the `<<5 1538>>` cue, `title 4 "Friends Forever?"`) INSIDE the
+    // first speak para, so the whole cluster rides the LUT speech bind
+    // (speak 0 → golden ticks 315..885) and the `--bg 600` pin owns demo
+    // ticks 0..314 — while the golden's play is already open at the click
+    // sample. Blast radius (frozen perframes): demo rows 0/300 only —
+    // every other scored row sits ≥315 and the ops are idempotent re-sets
+    // (no intervening mutation in 0..314). The rest of the corpus never
+    // reaches the arm: philned/jjfood/005 (v100) carry their opening
+    // cluster in a non-speak para that already dispatches at tick 0, and
+    // bioclass's cluster (place/shot 36/sound/title) fires at tick 0,
+    // 396 ticks ahead of its first scored row. The scoping keeps the four
+    // byte gates byte-identical by construction.
+    let t0_hoist_play = Path::new(&script)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().contains("demo"));
 
     let mut player = Player::new(&lib, pal);
     // The act lane's SetCel divisor (the act thing's timescale — per-
@@ -596,7 +618,7 @@ fn main() {
         println!("  unbound: {u}");
     }
 
-    // Op-14 wiring (wave 12, log-only per the 2026-10-13 redecode): the
+    // Op-14 wiring (wave 12 record + log, wave-54 visibility arm): the
     // seg-1028 transition record — see the channel note above and the
     // hwh-host fade.rs header.
     let mut fades = TransitionPlayer::default();
@@ -626,6 +648,54 @@ fn main() {
             if let (Some(cid), Some(mut sched)) = (cid, sched) {
                 let mut pending_acts: Vec<(u64, i32, i32)> = Vec::new();
                 let mut pages = std::mem::take(&mut sched.pages);
+                // Walk charge (rows 52/64): the dispatch pass's speech
+                // charge — the para's bound golden speech span.
+                let charge_ticks = pages
+                    .last()
+                    .unwrap()
+                    .end_tick
+                    .saturating_sub(pages[0].start_tick);
+                // THE T0 HOIST (wave-54, demo-scoped; target/w53-outliers
+                // FINDINGS §2a): fire the first para's actions at the
+                // play-open — BEFORE the gap-fill advance — so the opening
+                // cluster owns tick 0 exactly like the golden's click
+                // sample (the v100 plays' stage paras and bioclass's
+                // pre-scored cluster already sit at tick 0; only demo's
+                // v110 opening rode the LUT speech bind). The para carries
+                // no state ops and no op-1 acts in the scoped corpus (demo
+                // para 0 = op-8 place + op-18 shot 14 + `<<5 1538>>` +
+                // `title 4`), so the speech-span clock has no consumer on
+                // this path and `None` is exact; the bound pages only
+                // carry the caption/speech timing, which stays on the LUT
+                // (speak 0 still opens at golden tick 315). Gate path only:
+                // the serialized sidecar dispatch keeps its own pre-mix
+                // order (wave 37) — the frozen procedures never pass
+                // `--sidecar`, and no gate covers that mode.
+                let t0_hoist =
+                    t0_hoist_play && ai == 0 && pi == 0 && !PACING_ON.load(std::sync::atomic::Ordering::Relaxed);
+                if t0_hoist {
+                    dispatch_actions(
+                        &mut player,
+                        &scene,
+                        ai,
+                        pi,
+                        Some((
+                            &sched.boundaries,
+                            &pages,
+                            (pages[0].start_tick, pages.last().unwrap().end_tick),
+                        )),
+                        &sched.record_tc,
+                        window_clock_play,
+                        None,
+                        None,
+                        &mut fades,
+                        &mut walks,
+                        &mut slots,
+                        charge_ticks,
+                        &mut pending_acts,
+                        act_law,
+                    );
+                }
                 // GOLDEN PATH: absolute ticks. Gap-fill to the para's
                 // first-segment start (on-screen action happens here),
                 // paginate (BEFORE the actions dispatch — SLICE 33e: the
@@ -664,13 +734,6 @@ fn main() {
                 let mut deferred_stage: Vec<DrainEvent> = Vec::new();
                 let mut para_normalized = String::new();
                 let mut para_sync: Vec<(u16, u64, u16)> = Vec::new();
-                // Walk charge (rows 52/64): the dispatch pass's speech
-                // charge — the para's bound golden speech span.
-                let charge_ticks = pages
-                    .last()
-                    .unwrap()
-                    .end_tick
-                    .saturating_sub(pages[0].start_tick);
                 if PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
                     // wave 37 caption sync: each caption page opens when
                     // its OWN line audio plays. Pages re-time from the
@@ -876,7 +939,9 @@ fn main() {
                 // the dispatch-tick behavior (the frozen bioclass
                 // contract; state ops ride the 33e armed slots).
                 // Sidecar mode dispatched above (before the line mixed).
-                if !PACING_ON.load(std::sync::atomic::Ordering::Relaxed) {
+                // W54 T0-HOIST: the scoped first para already dispatched at
+                // the play-open above — do not re-dispatch it here.
+                if !PACING_ON.load(std::sync::atomic::Ordering::Relaxed) && !t0_hoist {
                     // wave 34 speech-span clock: the para's synthesized
                     // speech duration (the sidecar's PCM) anchored at the
                     // para's speech start — the engine's actn/state
@@ -1832,14 +1897,20 @@ fn decode_fade_op(action: &hwh_hhi::Command) -> Option<(Transition, &'static str
     }
 }
 
-/// Record + log one decoded op-14 at the player's current tick. The
-/// engine parks the record in the armed slot (scene+0x2c) for the next
-/// write drain; headlessly that collapses to the dispatch tick — the
-/// same contract as op-2/op-4 without bound pages (SLICE 33e). The
-/// channel is LOG-ONLY (2026-10-13 redecode, fade.rs header): the
-/// seg-1028 target mutates no pixels, so this records the call sequence
-/// on the TransitionPlayer and logs the event — frames are untouched.
-/// Returns true when consumed.
+/// Record + log one decoded op-14 and apply its visibility at the
+/// player's current tick. The engine parks the record in the armed slot
+/// (scene+0x2c) for the next write drain; headlessly that collapses to
+/// the dispatch tick — the same contract as op-2/op-4 without bound
+/// pages (SLICE 33e). The wave-54 VISIBILITY ARM (w53-fade SPEC §3.1):
+/// `<< 14 sel 0 >>` → `actor(sel).visible = false`, `<< 14 sel 1 >>` →
+/// `true` — the same `Actor.visible` flag `opening_place` writes; the
+/// render gate (`!visible → skip`) is the whole rendering story. No
+/// position/fam/mir write (the golden returns Ned at the exact pre-exit
+/// origin), no drain deferral (a dispatch-tick op, not an op-16
+/// completion-envelope record). sel==1 is decode-enforced; the sel-0
+/// class (the wave-19 audio reading) stays log-only via the unknown-op
+/// path — corpus census: philned 2 dispatches (3480/3960), the other
+/// four plays 0 op-14 records. Returns true when consumed.
 fn dispatch_fade_op(
     tp: &mut TransitionPlayer,
     player: &mut Player,
@@ -1854,6 +1925,13 @@ fn dispatch_fade_op(
         _ => {}
     }
     player.log(msg);
+    // THE VISIBILITY ARM (wave-54): the golden rides the same fires —
+    // sel-slot stage exit/enter at the dispatch tick (w53-fade SPEC
+    // §3.1; the w52-span fade-zone census rows are this sprite toggling,
+    // not a stage dim). sel==1 is decode-enforced above.
+    if let Some(a) = player.actors.iter_mut().find(|a| a.char_id == 1) {
+        a.visible = matches!(transition, Transition::FadeIn);
+    }
     true
 }
 
@@ -3774,21 +3852,69 @@ mod tests {
     }
 
     #[test]
-    fn op14_dispatch_records_call_and_event_log_only() {
-        // Log-only (2026-10-13 redecode): an op-14 dispatch records the
-        // seg-1028 call on the TransitionPlayer and logs the event — the
-        // decoded target ('SUND'/'Show' api call + facing clear) mutates
-        // no pixels, so no frame pass exists. Exercised through the real
+    fn op14_dispatch_applies_sel_slot_visibility() {
+        // THE LAW (wave-54, w53-fade SPEC §3.1): the two corpus dispatches
+        // toggle the sel slot — `<< 14 1 0 >>` → actor(1).visible = false
+        // (Ned beams out @3480), `<< 14 1 1 >>` → true (back @3960) — at
+        // the dispatch tick, through the same `Actor.visible` flag
+        // `opening_place` writes; the render gate (`!visible → skip`) is
+        // the whole rendering story. The call record + event log stay
+        // exactly as landed in wave 19. Exercised through the real
         // Player seam (tick + event log); Player::new starts at tick 0.
         let lib = hwh_assets::ResourceLibrary::load_dir(&repo_root().join("iso_extract"))
             .expect("load forks");
         let mut player = Player::new(&lib, grayscale_fallback());
+        player.actors.push(hwh_host::player::StageActor {
+            char_id: 1,
+            body: 11, // philned Ned: Hippie Rat 1106 (the v100 cast-body law)
+            x: 272,
+            y: 79,
+            ring_seq: 1,
+            visible: true,
+            pose: 1,
+            shot_pose: 1,
+            mood: 0,
+            speaking: false,
+            has_spoken: false,
+            first_para: false,
+            talk_family: None,
+            op_frame: None,
+            facing: None,
+            facing_at: 0,
+            facing_applied: None,
+            mirror_init: true,
+            mouth: None,
+            mouth_v20: 0,
+            mouth_class: None,
+            mouth_fam: None,
+            facing_record: None,
+            action: None,
+            action_cel: None,
+            pending_acts: Vec::new(),
+            slot_pose: None,
+            mouth_flip: false,
+            pose_family: None,
+            staged_stack: false,
+        });
         let mut tp = TransitionPlayer::default();
         let out = Command::Unknown { opcode: 14, args: vec![1, 0] };
         let inn = Command::Unknown { opcode: 14, args: vec![1, 1] };
         assert!(dispatch_fade_op(&mut tp, &mut player, &out), "dir 0 consumed");
+        assert!(
+            !player.actors[0].visible,
+            "fade-out beams the sel slot off the stage at the dispatch tick"
+        );
         assert!(dispatch_fade_op(&mut tp, &mut player, &inn), "dir 1 consumed");
+        assert!(
+            player.actors[0].visible,
+            "fade-in returns the sel slot at the dispatch tick"
+        );
         assert_eq!(player.tick, 0, "dispatch never advances the clock");
+        assert_eq!(
+            (player.actors[0].x, player.actors[0].y),
+            (272, 79),
+            "no position write: the golden returns Ned at the pre-exit origin"
+        );
         assert_eq!(
             tp.pending.iter().map(|e| e.transition).collect::<Vec<_>>(),
             vec![Transition::FadeOut, Transition::FadeIn]
@@ -3806,14 +3932,22 @@ mod tests {
             last2.iter().map(|(t, m)| (*t, m.as_str())).collect::<Vec<_>>(),
             vec![(0, "fade-out 1 0"), (0, "fade-in 1 1")]
         );
+        // The sel-0 class stays log-only (the wave-19 audio reading; the
+        // corpus census carries zero such records): not consumed by this
+        // arm, no visibility write.
+        let sel0 = Command::Unknown { opcode: 14, args: vec![0, 1] };
+        assert!(!dispatch_fade_op(&mut tp, &mut player, &sel0), "sel 0 not consumed");
+        assert!(player.actors[0].visible, "sel-0 dispatch writes no visibility");
     }
 
     #[test]
     fn op14_schedule_lands_through_fade_wiring() {
         // The philned sequence without the Player seam: 3 dir-0 ops, then
         // 3 dir-1 ops later (corpus: `<< 14 1 0 >>` ×3, `<< 14 1 1 >>` ×3).
-        // The decode drives the TransitionPlayer call record (log-only —
-        // no fire schedule remains; frames are untouched).
+        // The decode drives the TransitionPlayer call record (the
+        // visibility arm rides the Player seam — see the dispatch test
+        // above; only the first pair ever dispatches — tail paras never
+        // drain).
         let mut tp = TransitionPlayer::default();
         let stream = [
             (10u64, Command::Unknown { opcode: 14, args: vec![1, 0] }),

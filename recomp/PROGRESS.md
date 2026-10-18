@@ -33,10 +33,13 @@
 :> hwh-host crate 1,471/0 = lib 1,450 + 21 integration; 0 ignored since
 :> wave 35).
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
-:> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
-:> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
-:> bioclass 8.5206 @1689 · demo **3.7349** @181 · 005 5.2729 @281 · philned
-:> **5.0399** @506 · jjfood **8.1670** @435 (wave-53: THE SPAN ARMS +
+:> 0/1689 > 20; demo's former t0/t300 capture pair HEALED wave-54 —
+:> 181/181 < 20; philned keeps 2 capture-floor rows @ticks 5/20):
+:> bioclass 8.5206 @1689 · demo **3.4463** @181 · 005 5.2729 @281 · philned
+:> **4.9472** @506 · jjfood **8.1670** @435 (wave-54: OP-14 VISIBILITY
+:> (the fade zone = Ned's stage exit, a wave-19 doctrine corrected;
+:> philned −0.09) + THE T0 HOIST (demo's opening cluster fires at tick
+:> 0, −0.2886, the 2 rows heal). Wave-53: THE SPAN ARMS +
 :> EXIT RIDES — the fam_arms extension twin-first (philned −0.1931,
 :> 63/0); the ExitRideStream (demo −0.0224, jjfood −0.0030; the probe
 :> gate caught the spec's jjfood park-hold rows as anchor illusions).
@@ -2413,3 +2416,55 @@ code touched; pins untouched.
   cross-play); the jjfood fam-pin DATA lane (0.24 across parked +
   delivery); the philned opening block census (0.127); PR-B (−1.55,
   OWNER); the bioclass caption band (OWNER); ticket-003 blocked.
+
+## Session addendum 2026-10-18 (wave 54) — OP-14 VISIBILITY + THE T0 HOIST LANDED (philned 4.9472, demo 3.4463 — 181/181 <20, the capture-outlier class closes); the JJ fam-pin lane spec'd (−0.22); the philned opening = the TITLE EPOCH; the bioclass τ-band GO packet held for the owner
+
+- THE OP-14 LANDING (agent Op14Vis; parent re-gated): the visibility
+  arm per the w53-fade decode — `dispatch_fade_op` applies
+  `actor(slot=sel).visible = dir != 0` at dispatch; census-verified
+  philned-only (6 records / 2 dispatches in philned, 0 elsewhere); the
+  doc corrections landed with it (fade.rs header, golden-capture.md's
+  wave-17 note). **philned 5.0399 → 4.9472** (32 improve / 0 worsen;
+  the effect window exactly frames 003481-003960 = the fade zone).
+- THE T0 HOIST (agent DemoT0Hoist; parent re-gated): demo's v110
+  structure embeds act-0's opening cluster inside the first speak para
+  → it rode the LUT bind at 315 while the golden is open from tick 0.
+  The hoist fires the first para's dispatch_actions BEFORE the
+  gap-fill advance (gate path only; the sidecar path untouched; a
+  re-dispatch guard). The blast-radius table enumerated FIRST per play
+  (bioclass inert+unreachable; 005/philned/jjfood already fire at 0 —
+  no misbind). **demo 3.7349 → 3.4463 (−0.2886)** — exactly the 2
+  target rows (t0: 31.0→5.24, t300: 30.8→4.30); **demo is 181/181
+  <20** — the two "known capture outliers" HEALED (they were a
+  scheduling bind, not capture noise; the class closes).
+- THE JJ FAM-PIN LANE SPEC'D (agent JjFamData, `target/w54-jjfam/`):
+  the port's fam-3 pin derived exactly (the `mood 8 5` @1020 latch,
+  never cleared + the op-4 talking gate); the golden censused (18 runs;
+  fam1 blocks 2736-3756 + 4071-4926, in-speech fam2→fam4 beats); the
+  w53-scattered classes reproduced tick-exact (53/53). The spec: 11
+  static DeliveryFamStream rows through the two landed read sites;
+  bound −0.17..−0.22; four-gate safe by construction. WAVE-55.
+- THE PHILNED OPENING = THE TITLE EPOCH (agent PhilOpening,
+  `target/w54-philopen/`): the t65-275 block is two lines of TITLE INK
+  over both actors ("Phil and Ned's / Excellent Space Adventure",
+  ~92% overlapping actor art) — the port draws no title (the log-only
+  stub, now named by a THIRD play). The w53-scattered reading FALSIFIED
+  (ink contamination; Ned's true mouth 1140 = the port's own armed
+  id). Lever: the title lane (reclassified census-first, no longer
+  owner-gated — it obeys the same F1 discipline as every art lane) +
+  two mouth-data rows (−0.109 deflated).
+- THE BIOCLASS τ-BAND PACKET (agent CaptionBandPrep,
+  `target/w54-captionband/`): the band's mass = Gary's laugh ACTN 1605
+  at τ=1 in the port vs **τ=5 in the golden** (the wave-26 jjfood
+  precedent; the metric staircase maps cel-for-cel; the w53 caption
+  attribution refuted — both sides caption-blank). The GO packet: two
+  hunks + the fully-specified FIRST-BIOCLASS-REFREEZE protocol +
+  expected ≈8.477. **HELD FOR THE OWNER** — bioclass's byte-pin is the
+  project's regression anchor; moving it is policy, not law.
+- Suite 1765/0. philned + demo re-frozen (provenance note: the
+  jjfood/demo metas now carry this wave's commit).
+- NEXT QUEUE (wave-55): the JJ fam-pin rows (−0.22); the TITLE lane
+  census-first (demo's school title +2.68/row, philned's opening
+  0.109 — both need the ink source: carve from the goldens like the
+  caption atlas?); the philned opening mouth rows; PR-B (−1.55,
+  OWNER); the bioclass τ-band (OWNER); ticket-003 blocked.

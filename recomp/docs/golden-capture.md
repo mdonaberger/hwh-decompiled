@@ -1164,6 +1164,19 @@ reproduced byte-identical (7.9396 @1689, cmp vs
 byte-identical (constant is dead code there — zero op-14 in demo.hhi/
 bioclass.hhi, philned.hhi has exactly 6).
 
+**Wave-54 correction (target/w53-fade): "no fades" = no LUMA fades.** The
+luma verdict above stands (no ramp, no black hold, no stage dim), but the
+instrument — scene-port/window MEAN luma — is structurally blind to a
+~120×160 sprite toggle, and this wave's own diff census SAW the toggle
+pairs: f239–f243 ("out 3480") and f271–f275 ("in 3960") are Ned's (cast
+slot 1) stage exit/enter, misattributed above to "a caption flip"/"pose
+swaps" (the f266–f273 "fell asleep" caption rides the same zone). The
+op-14 sel!=0 dispatch IS product-visible on the golden; the law landed
+wave-54 as `actor(sel).visible = dir != 0` at the dispatch tick
+(`recomp/target/w54-op14/LANDING-READOUT.md`). The fire-window port-luma
+readings and the pair-2/3 tail observations stand (pairs 2/3 sit in tail
+paras that never dispatch — nothing toggles there).
+
 ### Wave 18 — 005 op-fire law: stage ops fire at the FOLLOWING para's speech start; LUT ends extended into the measured cut windows (2026-10-13, FireLag lane)
 
 The 005 fire-lag transient (wave 13: 8 rows ≥20 MAE, worst 47.63 at ticks
