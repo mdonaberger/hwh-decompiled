@@ -1,12 +1,12 @@
 {
- "commit": "a545238b",
- "date": "2026-10-18T12:43:18Z",
+ "commit": "041ad719",
+ "date": "2026-10-18T15:14:56Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.233,
- "note": "wave-52 (THE WALK DEFERS: WalkProfile::philned two-phase rows - c4@4635 spread + c1@4665 hold; the park-art piece rows on StagedStack; Lucille's entry anchor corrected +442)",
+ "mean_mae": 5.0399,
+ "note": "wave-53 (THE SPAN ARMS: the fam_arms extension into 3575-5835 twin-first - b4 4302U from 5030 + b1 12M from 5535; 63 improve / 0 worsen, the -0.22 envelope realized)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "9ae066e865f90126",
+ "play_hhi_sha256_16": "4a23fa23d5982155",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }

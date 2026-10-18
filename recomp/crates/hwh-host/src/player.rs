@@ -553,16 +553,20 @@ pub fn select_actor_art(
     }
     // SPEC B Lane 2 (w49-specb FINDINGS §Verdict.2/.3): the record-fam
     // consumption arms PER BODY — the SPEAKING leg at `talking_from`,
-    // the SILENT leg at `silent_from` (philned 5835 = the censused
-    // finale span: body 5's staging tick; pre-window silent rows run
-    // the frozen path, which is what keeps b4's 108 idle-cycle rows and
-    // b1's 4-row 13U window byte-identical). jjfood's arms are
+    // the SILENT leg at `silent_from` (philned body 5 5835 = the
+    // censused finale span — its staging tick). W53 span extension
+    // (target/w52-span FINDINGS §3): philned body 1's silent leg re-keys
+    // to 5535 (the record's 2→12 flip; golden 12M tail) and body 4 arms
+    // BOTH legs at 5145 (the record's 3→43 flip — the span census GO:
+    // golden 4302 silent AND speaking rows alike; the w49-specb mid-play
+    // NO-GO was the twin, CONDITION A (4890,false)). Pre-window rows run
+    // the frozen path, which keeps b4's park-variant rows (the w52
+    // park-art lane, mass-free) and b1's 4-row 13U window byte-identical.
+    // jjfood's arms are
     // (0, u64::MAX) per body: the gate reduces to the landed
     // `talking`-gated shape verbatim. philned body 1 talks full-window
     // (its speaking windows are pre-census fam-verified GO, verdict.3 —
-    // A/B: 18 pre-finale rows improve); philned bodies 4/5 arm both
-    // legs at 5835 (b4's mid-play speaking rows fail the arm —
-    // A/B-confirmed on his 5595 speech).
+    // A/B: 18 pre-finale rows improve).
     let arm = law.and_then(|l| l.fam_arm(a.body));
     let fam_talk = arm.is_some_and(|a| tick >= a.talking_from);
     let fam_silent = arm.is_some_and(|a| tick >= a.silent_from);
@@ -925,6 +929,32 @@ pub struct Player<'a> {
     /// the frozen family path (the byte-identity gate for every
     /// non-census play). Set once at play open (play_hhi).
     pub stack_law: Option<&'static crate::staged_stack::StagedStackProfile>,
+    /// W53 exit rides ([`crate::talkcel::exitride`]): `Some` = the
+    /// golden-only ride streams + the op-16 hide reroute (the ride's
+    /// `hide_at` first-hidden tick rides the step-top drain); `None` =
+    /// the frozen draw-then-hide path (the byte-identity gate for every
+    /// non-ride play — bioclass/005/philned). Set once at play open
+    /// (play_hhi).
+    pub exit_rides: Option<&'static crate::talkcel::exitride::ExitRideProfile>,
+    /// The armed ride runs (one per ride body; the census rides never
+    /// overlap). The park thing is captured at the ride's FIRST row
+    /// tick — JJ's ride begins at 5556, 39 ticks before his 5595 hide
+    /// dispatch: the golden ride is NOT dispatch-driven (the dispatch
+    /// only carries the hide).
+    ride_runs: Vec<RideRun>,
+    /// Deferred ride hides `(char_id, first_hidden_tick)` — drained on
+    /// the same step-top boundary as `pending_visibility`.
+    pending_ride_hides: Vec<(i32, u64)>,
+}
+
+/// One armed ride: the stream + the captured park thing + the current
+/// ride-bank slot (cleared at the hide — the action_cel last-writer
+/// surface restores the family law).
+struct RideRun {
+    ride: &'static crate::talkcel::exitride::ExitRide,
+    char_id: i32,
+    park: (i32, i32),
+    bank: Option<u8>,
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -1167,6 +1197,65 @@ impl<'a> Player<'a> {
         self.log(&format!("walk_cel {char_id} {cel}"));
     }
 
+    /// W53 exit-ride pump (the `pending_visibility` drain's sibling):
+    /// arm at each ride's FIRST measured row tick (capture the park
+    /// thing), then apply rows at their ticks — `thing := park +
+    /// (dx,dy)` (the drawn TL follows through the cel's authored
+    /// anchor; the probe gate validates the census TLs, SPEC R3) — and
+    /// flip the ride bank through the `set_walk_cel` slot (draws
+    /// verbatim; JJ's 8104→8154 at 5601 = the WALK_SLOT_HOLD pacer).
+    /// The hide itself rides the step-top drain (see `step`). Without
+    /// a profile both halves no-op — bioclass/005/philned byte-frozen.
+    fn exit_ride_tick(&mut self, tick: u64) {
+        let Some(profile) = self.exit_rides else { return };
+        for ride in profile.rides {
+            let Some(first) = ride.rows.first() else { continue };
+            if first.tick != tick
+                || self.ride_runs.iter().any(|r| r.ride.body == ride.body)
+            {
+                continue;
+            }
+            if let Some(a) = self.actors.iter().find(|a| a.body == ride.body) {
+                let park = (a.x, a.y);
+                self.ride_runs.push(RideRun {
+                    ride,
+                    char_id: a.char_id,
+                    park,
+                    bank: None,
+                });
+                self.log(&format!(
+                    "ride_arm body {} char {} park {:?}",
+                    ride.body, a.char_id, park
+                ));
+            }
+        }
+        let mut runs = std::mem::take(&mut self.ride_runs);
+        for run in runs.iter_mut() {
+            for row in run.ride.rows {
+                if row.tick != tick {
+                    continue;
+                }
+                if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == run.char_id) {
+                    a.x = run.park.0 + i32::from(row.dx);
+                    a.y = run.park.1 + i32::from(row.dy);
+                }
+                if let Some(b) = row.bank {
+                    if run.bank != Some(b) {
+                        if let Some(&cel) = profile.banks.get(usize::from(b)) {
+                            self.set_walk_cel(run.char_id, cel as i16);
+                            run.bank = Some(b);
+                        }
+                    }
+                }
+                self.log(&format!(
+                    "ride_row body {} c{} t{tick} thing +({},{})",
+                    run.ride.body, run.char_id, row.dx, row.dy
+                ));
+            }
+        }
+        self.ride_runs = runs;
+    }
+
     /// The release-side clear of the walk cel (v2-spec §2.2: at the
     /// release tick the pacer STOPS — the family law draws the walk/stand
     /// art through the half-rate translation, golden JJ@4701 = family
@@ -1292,6 +1381,9 @@ impl<'a> Player<'a> {
             events: Vec::new(),
             pending_state_ops: Vec::new(),
             pending_visibility: Vec::new(),
+            exit_rides: None,
+            ride_runs: Vec::new(),
+            pending_ride_hides: Vec::new(),
             actn_cel_ticks: 1,
             opening_staged: false,
             compositor: CompositorState::default(),
@@ -1415,8 +1507,8 @@ impl<'a> Player<'a> {
     }
 
     /// Advance the deterministic 30 Hz heartbeat by one tick.
-    /// Order: deferred visibility drain → pending state-op drain →
-    /// mixdown pad.
+    /// Order: deferred visibility drain → deferred ride-hide drain →
+    /// pending state-op drain → mixdown pad.
     pub fn step(&mut self) {
         // W50 draw-then-hide (target/w49-demowalk SPEC §3): drain the
         // deferred op-16 writes FIRST, before the tick increments — the
@@ -1437,8 +1529,40 @@ impl<'a> Player<'a> {
                 }
             }
         }
+        // W53 exit rides (target/w52-exitrides SPEC §3.3): the ride's
+        // deferred hide lands on the SAME boundary — `hide_at` is the
+        // first hidden tick, so the write drains on the step whose next
+        // render is exactly that frame (Gary's 4606 = dispatch+1: the
+        // landed deferral byte-exact, the same drain log; Matt 4860 /
+        // JJ 5631 defer further). The ride's bank slot clears with it
+        // (the action_cel last-writer surface restores the family law).
+        let mut kept_hides = Vec::new();
+        for (char_id, at) in std::mem::take(&mut self.pending_ride_hides) {
+            if at != self.tick + 1 {
+                kept_hides.push((char_id, at));
+                continue;
+            }
+            self.log(&format!("visibility_drain {char_id} false"));
+            if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+                a.visible = false;
+            }
+            if let Some(run) = self.ride_runs.iter().find(|r| r.char_id == char_id) {
+                if run.bank.is_some() {
+                    self.clear_walk_cel(char_id);
+                }
+            }
+            self.ride_runs.retain(|r| r.char_id != char_id);
+        }
+        self.pending_ride_hides = kept_hides;
         self.tick += 1;
         let tick = self.tick;
+
+        // W53 exit rides: arm each ride at its FIRST measured row (the
+        // golden ride is not dispatch-driven — JJ rides from 5556,
+        // before his 5595 hide dispatch) and apply the rows at their
+        // ticks: the thing write `park + (dx,dy)` lands pre-render, the
+        // bank slot rides set_walk_cel (the §1 walk-bank flip at 5601).
+        self.exit_ride_tick(tick);
 
         // ACTN action programs at the measured cadence (actn_run: 5
         // ticks per SetCel, Face verbs free, Wait verbatim — the
@@ -1777,7 +1901,9 @@ impl<'a> Player<'a> {
                 // face only 71%) — the 4119/4130 patches must not
                 // double-face that art: suppress unless the drawn family
                 // is the idle 41. Outside the armed window (every other
-                // play; philned pre-5835) the predicate is verbatim.
+                // play; philned pre-5145) the predicate is verbatim — and
+                // in-span the gate never fires anyway (Phil's mood is
+                // non-zero from the line-19 mood @3840, w52-span §5).
                 let idle_overlay = a.body == 4
                     && body4_idle_overlay_active(a.speaking, a.mood, a.pose)
                     && !(self
@@ -2668,6 +2794,27 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
     }
     fn visibility(&mut self, char_id: i32, state: i32) {
+        // W53 exit rides (target/w52-exitrides SPEC §3.3): a matching
+        // ride reroutes the hide through its stream — `hide_at` (the
+        // first hidden tick) rides the step-top drain instead of
+        // dispatch+1 (Gary's 4606 IS dispatch+1: the landed deferral
+        // byte-exact; Matt 4860 / JJ 5631 defer further). The dispatch
+        // log stays HERE at the dispatch tick — the record's tick is
+        // the page-clock datum, only the pixel write moves.
+        if state == 0 && self.exit_rides.is_some() {
+            let body = self
+                .actors
+                .iter()
+                .find(|a| a.char_id == char_id)
+                .map(|a| a.body);
+            if let Some(ride) =
+                body.and_then(|b| self.exit_rides.and_then(|p| p.ride_for_body(b)))
+            {
+                self.pending_ride_hides.push((char_id, ride.hide_at));
+                self.log(&format!("visibility {char_id} {state}"));
+                return;
+            }
+        }
         // W50 draw-then-hide (target/w49-demowalk SPEC §3): the write
         // defers to step()'s top drain — the boundary frame (the hide
         // tick itself) renders BEFORE the record's visibility surfaces
@@ -3697,13 +3844,16 @@ mod tests {
     }
 
     /// SPEC B Lane 2 (target/w50-foxspecb/SPEC.md; w49-specb FINDINGS
-    /// §Verdict.2/.3): the record-fam arms are PER BODY — silent Phil
-    /// draws the record block (43) inside the finale window and the
-    /// frozen idle (41) before it; his MID-PLAY speaking rows fail the
-    /// arm (the golden keeps his idle-cycle blocks through his 5595
-    /// speech — the s2 A/B), while Ned's speaking arm is full-window
-    /// (his pre-census fam GO); jjfood's silent draws keep the landed
-    /// park fallback at EVERY tick (no silent arm).
+    /// §Verdict.2/.3) as extended by the W53 span census (target/
+    /// w52-span FINDINGS §3): the record-fam arms are PER BODY — body 4
+    /// arms both legs at 5145 (the record's 3→43 flip; golden 4302
+    /// silent AND speaking rows alike once CONDITION A landed the twin
+    /// (4890,false) — the w49-specb mid-play NO-GO was twin-harm, not
+    /// block-harm), body 1 talks full-window (his pre-census fam GO)
+    /// with the silent arm re-keyed to 5535; before the arms the frozen
+    /// path runs byte-exact (the pre-5145 idle 41); jjfood's silent
+    /// draws keep the landed park fallback at EVERY tick (no silent
+    /// arm).
     #[test]
     fn philned_fam_arms_are_per_body_and_jjfood_never_arms_silently() {
         let mut p = test_player();
@@ -3717,19 +3867,19 @@ mod tests {
         let (base, _) =
             super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5000)
                 .expect("art");
-        assert_eq!(base / 100 % 10, 1, "pre-5835 silent: the frozen idle 41");
+        assert_eq!(base / 100 % 10, 1, "pre-5145 silent: the frozen idle 41");
         let a = &mut p.actors[0];
-        a.speaking = true; // his mid-play speeches fail the talking arm too
+        a.speaking = true; // his line-28 speech: record U (the (4890,false) row)
         let (base, _) =
             super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5600)
                 .expect("art");
-        assert_eq!(base / 100 % 10, 1, "mid-play speaking: the frozen path (the 5595 speech)");
+        assert_eq!(base / 100 % 10, 3, "span-armed speaking: the record 43 (w52-span GO)");
         let a = &mut p.actors[0];
         a.speaking = false;
         let (base, _) =
             super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5835)
                 .expect("art");
-        assert_eq!(base / 100 % 10, 3, "armed at 5835: silent Phil draws the record 43");
+        assert_eq!(base / 100 % 10, 3, "armed since 5145: silent Phil draws the record 43");
         // Ned: the talking arm IS full-window (his fam GO).
         let mut n = test_player();
         n.actors.push(actor(1));
@@ -3964,6 +4114,89 @@ mod tests {
             (99, 44),
             "the golden parked-left TL (chuckmeasure §2)"
         );
+    }
+
+    /// W53 exit rides: the pump arms at the FIRST measured row (not the
+    /// hide dispatch — JJ rides from 5556, 39 ticks before his 5595
+    /// dispatch), applies the thing rows verbatim, rides the bank
+    /// through the action_cel slot, and the `hide_at` drain hides with
+    /// the first hidden tick (Gary's 4606 = dispatch+1, the landed
+    /// deferral byte-exact; JJ's 5631 defers past the whole ride).
+    #[test]
+    fn exit_ride_pump_arms_at_first_row_and_defers_the_hide() {
+        // JJ: arm at 5556, the ride, the deferred hide at 5631.
+        let mut p = test_player();
+        p.exit_rides = Some(&crate::talkcel::exitride::JJFOOD);
+        let mut jj = actor(8);
+        jj.body = 8;
+        jj.x = 262;
+        jj.y = 39;
+        p.actors.push(jj);
+        while p.tick < 5600 {
+            p.step();
+        }
+        let a = &p.actors[0];
+        assert_eq!((a.x, a.y), (262, 39), "the park — the family law owns 5541–5600");
+        assert_eq!(a.action_cel, None, "no slot write before the ride");
+        // The 5595 hide dispatch reroutes to 5631 — the landed deferral
+        // would have hidden at 5596, before the ride.
+        p.visibility(8, 0);
+        assert!(p.pending_visibility.is_empty(), "the reroute suppresses the dispatch push");
+        assert_eq!(p.pending_ride_hides, vec![(8, 5631)]);
+        p.step(); // into 5601: arm (park captured) + the first ride row
+        let a = &p.actors[0];
+        assert_eq!((a.x, a.y), (283, 39), "the 5601 mirror row (+21: TL 414)");
+        assert_eq!(a.action_cel, Some(8354), "the +50 mirror pose carries the ride");
+        assert!(a.visible, "still riding at the flip");
+        while p.tick < 5616 {
+            p.step();
+        }
+        assert_eq!(
+            (p.actors[0].x, p.actors[0].y),
+            (346, 39),
+            "the 5616 stride row (+84: TL 477 through the 8354 anchor)"
+        );
+        assert!(p.actors[0].visible, "still riding");
+        while p.tick < 5631 {
+            p.step();
+        }
+        let a = &p.actors[0];
+        assert!(!a.visible, "hidden from 5631 (the drain at step-top 5630)");
+        assert_eq!(a.action_cel, None, "the bank slot clears with the hide");
+        assert!(p.ride_runs.is_empty(), "the run retires");
+
+        // Gary: the 4606 hide = dispatch+1 — the landed deferral's exact
+        // boundary, plus the one +21/+1 step ON the hide tick.
+        let mut g = test_player();
+        g.exit_rides = Some(&crate::talkcel::exitride::DEMO);
+        let mut gary = actor(6);
+        gary.body = 16;
+        gary.x = 116;
+        gary.y = 59;
+        g.actors.push(gary);
+        while g.tick < 4604 {
+            g.step();
+        }
+        g.visibility(6, 0);
+        assert_eq!(g.pending_ride_hides, vec![(6, 4606)]);
+        assert_eq!((g.actors[0].x, g.actors[0].y), (116, 59), "the park");
+        g.step(); // into 4605: the ride row applies, still visible
+        let a = &g.actors[0];
+        assert_eq!((a.x, a.y), (137, 59), "the +21 ride step (TL (328,85))");
+        assert!(a.visible, "the twin shows ON the hide tick (004606)");
+        g.step(); // into 4606: the drain hides
+        assert!(!g.actors[0].visible, "hidden from 4606 — the landed deferral");
+        assert!(g.ride_runs.is_empty(), "Gary's run retires at the hide");
+
+        // Frozen law: without a profile the dispatch keeps the landed
+        // push/drain verbatim.
+        let mut f = test_player();
+        f.actors.push(actor(9));
+        f.visibility(9, 0);
+        assert_eq!(f.pending_visibility, vec![(9, false)]);
+        assert!(f.pending_ride_hides.is_empty());
+        f.step();
+        assert!(!f.actors[0].visible, "the landed draw-then-hide stands");
     }
 
     /// The walk-end restage guard rails: a latch promotes at a LATER

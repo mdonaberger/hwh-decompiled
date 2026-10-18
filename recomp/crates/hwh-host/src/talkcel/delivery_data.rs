@@ -35,3 +35,23 @@ pub static JJFOOD: &[DeliveryFamStream] = &[DeliveryFamStream {
         (4590, 1, 1),
     ],
 }];
+
+/// W53 span (target/w52-span FINDINGS §0b/§3, CONDITION B): philned
+/// body 4 — the golden LEADS the record. 4302 (43U) shows from t5030
+/// (mid-line-28; pinned (5000,5030] — the manifest row 5015 is still
+/// golden 41-variant) while the record fam is 1 until the @5145 flip:
+/// the first 8 manifest rows (5030–5135) are not record-expressible.
+/// The delivery tier feeds (3,2) directly; the terminal row restates
+/// what the (W53-extended) record-fam arm draws from 5145 (fam 3, the
+/// frozen 2/52 frame) so the tail is byte-continuous. Phil speaks the
+/// whole window (line 28, 4890–5145); the twin law keys off the
+/// facing record (4890,false) → U — golden 4302U.
+pub static PHILNED: &[DeliveryFamStream] = &[DeliveryFamStream {
+    body: 4,
+    evs: &[
+        (5030, 3, 2), // the golden's 4302 lead (census 5030: 43U 0.584 vs
+                      // port 41M; recblock still 41)
+        (5145, 3, 2), // the record flip tick ENDS coverage (the delivery_fam_at
+                      // law) — the fam arm takes over with the same pixels.
+    ],
+}];

@@ -14,6 +14,16 @@
 //! target/w50-foxspecb/gen_specb_facing_rows.py from the w46-foxphil
 //! finale census (block_census_all.tsv) + the w49-specb-precen seam check
 //! (twin record twin-exact full-window: 0 mismatches / 449 rows).
+//! W53 span rows (philned b4 4890 / b1 5160+5315) appended from the
+//! w52-span census (target/w52-span FINDINGS §0a/§4 — CONDITION A, the
+//! twin must move to U first): the golden keeps Phil U through BOTH his
+//! span speeches (4895–5145, 5595–5730) while the record mir says M —
+//! plan-A's +0.41×10 falsifier decoded as twin-harm (4352 drawn against
+//! golden 4302) — and Ned U through his line-29 head (5165–5300). The
+//! b1 flip-back at 5315 bounds the U window to the golden-U rows: the
+//! 5315–5465 variant cycle is match-class (port piece 1154 == golden
+//! 1154; the variant carries no U/M evidence) and must keep its landed
+//! draw, and 5480+ is golden-M (13M talk-pose tail → 12M tail).
 use super::FacingStream;
 
 pub static JJFOOD: &[FacingStream] = &[
@@ -59,6 +69,14 @@ pub static PHILNED: &[FacingStream] = &[
         (1055, true),
         (1940, false),
         (2960, true),
+        (5160, false),  // W53 span census (target/w52-span FINDINGS §0a/§4):
+                        // golden U through his line-29 head (5165–5300,
+                        // 1101) while the record mir says M (T @5160) — the
+                        // (5160,false)-class.
+        (5315, true),   // the flip-back bounds the U window to the golden-U
+                        // rows: 5315–5465 is the match-class variant cycle
+                        // (port 1154 == golden 1154; no U/M evidence) and
+                        // 5480+ is golden-M (13M tail → the 12M tail).
         (6165, false),  // census f421 t6170 12U:1202@0.738 (his line-32
                         // speech start; U through capture end — w46 §2.2)
     ]},  // 202 bar rows,
@@ -66,6 +84,14 @@ pub static PHILNED: &[FacingStream] = &[
         body: 4,
         evs: &[
         (1055, true),
+        (4890, false),  // W53 span census (target/w52-span FINDINGS §0a/§4):
+                        // golden U through his line-28 speech (4895–5145
+                        // 41U/4101) AND his line-30 speech (5595–5730) — the
+                        // record mir says M on both (T @4815–5144,
+                        // @5595–5729); CONDITION A (the twin must move to U
+                        // first — plan-A drew 4352 against golden 4302).
+                        // Golden stays U, silent and speaking alike, to the
+                        // landed (6345,false) row — no flip-back in between.
         (6345, false),  // census f433 t6350 44U:4401@0.580 (line-34 speech;
                         // U holds through line 36 — w46 §2.2/§4)
     ]},  // 52 bar rows,

@@ -110,14 +110,16 @@ pub struct FamArm {
 /// override per body (see [`FamArm`]):
 ///   * jjfood bodies (0, u64::MAX): the landed talking-gated shape,
 ///     byte-exact — no silent arm;
-///   * philned body 1 (0, 5835): its speaking windows are pre-census
+///   * philned body 1 (0, 5535): its speaking windows are pre-census
 ///     fam-verified GO full-window (w49-specb FINDINGS verdict.3 — the
-///     fam-3/fam-2 windows align to the frame); silent from 5835;
-///   * philned bodies 4/5 (5835, 5835): the censused finale span —
-///     body 4's mid-play speaking rows fail the arm (the w49-specb
-///     NO-GO class, A/B-confirmed: the golden keeps his idle-cycle
-///     blocks through his 5595 speech), and the fox carries no op-4
-///     (the arm is inert there).
+///     fam-3/fam-2 windows align to the frame); silent from 5535 (the
+///     W53 span census — target/w52-span FINDINGS §3, 16 improving
+///     rows 5600–5825);
+///   * philned body 4 (5145, 5145) and body 5 (5835, 5835): body 4
+///     arms BOTH legs at the record's 3→43 flip (the W53 span census
+///     GO — golden 4302 silent AND speaking rows alike; the w49-specb
+///     mid-play NO-GO was the twin, CONDITION A (4890,false)), the fox
+///     keeps the finale span (the arm is inert there — no op-4).
 /// demo: empty — its fam/frame data rides `cel_states` verbatim.
 ///
 /// `cel_states` (W48 demo presence-art, target/w47-demopres FINDINGS
@@ -169,27 +171,45 @@ pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
 /// t5840, the U flip at t6515; the same documented body-2 negative).
 /// SPEC B (w50-foxspecb): the record fam arms here — `talking` rows
 /// play-wide (the w46 finale census: golden base == record fam on every
-/// speaking row it measured) and silent rows from 5835 (the censused
-/// finale span; the w49-specb pre-census NO-GO'd the full-window silent
-/// arm on body 4's 108 idle-cycling rows).
+/// speaking row it measured) and silent rows per the censused spans.
+/// W53 span extension (target/w52-span FINDINGS §3): body 1's silent
+/// arm re-keys to 5535 (the record's 2→12 flip; golden 12M from 5525 —
+/// the 5525 row is the pre-named ±1-frame class); body 4 arms BOTH
+/// legs at 5145 (the record's 3→43 flip — the span census GO: golden
+/// 4302 silent AND speaking rows alike through 3575–5835, the w49-specb
+/// mid-play NO-GO superseded once CONDITION A landed the twin at
+/// (4890,false)); body 5 keeps the finale span (5835). The golden's
+/// 8-row 5030–5145 lead rides the delivery tier (`delivery_data::
+/// PHILNED`, CONDITION B), not the record arm.
 pub static PHILNED_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::PHILNED,
     fam_arms: &[
         // Ned: the speaking arm is pre-census fam-verified full-window
-        // (w49-specb verdict.3); the silent arm keeps the finale gate.
-        FamArm { body: 1, talking_from: 0, silent_from: 5835 },
-        // Phil + the fox: the censused finale span, both legs (Phil's
-        // mid-play speaking rows fail the arm — the w49-specb NO-GO
-        // class; the fox carries no op-4, inert).
-        FamArm { body: 4, talking_from: 5835, silent_from: 5835 },
+        // (w49-specb verdict.3); the silent arm re-keys to the record's
+        // 2→12 flip @5535 (w52-span: 16 improving rows 5600–5825, 0
+        // worsening; golden 12M — the tail twin is M, never U).
+        FamArm { body: 1, talking_from: 0, silent_from: 5535 },
+        // Phil: the span census GO (w52-span FINDINGS §3) — golden 4302
+        // through the uncensused middle; the arm consumes the record's
+        // 3→43 from 5145. Mid-play rows before 5145 keep the frozen
+        // path (the park variants are the w52 park-art lane, mass-free).
+        // The fox carries no op-4 (the arm is inert there).
+        FamArm { body: 4, talking_from: 5145, silent_from: 5145 },
         FamArm { body: 5, talking_from: 5835, silent_from: 5835 },
     ],
     cel_states: &[],
-    delivery: &[],
+    delivery: delivery_data::PHILNED,
     actn_gate: false,
 };
 
 mod cel_data;
+
+/// W53 exit rides (target/w52-exitrides SPEC §3): the golden-only
+/// per-play ride streams + the op-16 hide reroute. demo + jjfood
+/// carry streams (`profile_for`, the WalkProfile filename convention);
+/// bioclass/005/philned are `None` — the visibility reroute and the
+/// step pump no-op and those plays stay byte-frozen.
+pub mod exitride;
 
 /// demo — the W48 presence-art timeline (bodies 16 Gary / 13 Matt; the
 /// w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.1) plus the
@@ -382,11 +402,13 @@ mod tests {
         assert!(!demo.cel_states.is_empty());
         assert!(demo.actn_gate, "the ACTN SetCel gate during own speech");
         assert!(profile_for(std::path::Path::new("/x/005.hhi")).is_none());
-        // The fam arms (SPEC B Lane 2): jjfood bodies talk full-window
-        // with NO silent arm (the landed shape, byte-exact); philned
-        // body 1 talks full-window (its pre-census fam GO) with the
-        // silent arm at the censused finale span; bodies 4/5 arm both
-        // legs at 5835; demo carries none.
+        // The fam arms (SPEC B Lane 2 + the W53 span extension):
+        // jjfood bodies talk full-window with NO silent arm (the landed
+        // shape, byte-exact); philned body 1 talks full-window (its
+        // pre-census fam GO) with the silent arm at 5535 (the record's
+        // 2→12 flip, w52-span); body 4 arms both legs at 5145 (the
+        // record's 3→43 flip, w52-span GO); body 5 keeps the finale
+        // span; demo carries none.
         let jj = profile_for(std::path::Path::new("/x/jjfood.hhi")).unwrap();
         let ph = profile_for(std::path::Path::new("/x/philned.hhi")).unwrap();
         for b in [3u32, 6, 7, 8, 10] {
@@ -396,16 +418,26 @@ mod tests {
         }
         assert_eq!(
             ph.fam_arm(1).map(|a| (a.talking_from, a.silent_from)),
-            Some((0, 5835)),
-            "Ned: full-window talking (verdict.3 GO) + the finale silent gate",
+            Some((0, 5535)),
+            "Ned: full-window talking (verdict.3 GO) + the 5535 silent arm (w52-span)",
         );
-        for b in [4u32, 5] {
-            assert_eq!(
-                ph.fam_arm(b).map(|a| (a.talking_from, a.silent_from)),
-                Some((5835, 5835)),
-                "b{b}: both legs at the censused finale span",
-            );
-        }
+        assert_eq!(
+            ph.fam_arm(4).map(|a| (a.talking_from, a.silent_from)),
+            Some((5145, 5145)),
+            "Phil: both legs at the record's 3→43 flip (w52-span GO)",
+        );
+        assert_eq!(
+            ph.fam_arm(5).map(|a| (a.talking_from, a.silent_from)),
+            Some((5835, 5835)),
+            "fox: the finale span (inert — no op-4)",
+        );
+        // The W53 span delivery row (CONDITION B): Phil's 5030–5145
+        // golden lead feeds (3,2) directly and ends at the record flip.
+        assert!(ph.delivery_fam_at(4, 5015).is_none(), "pre-lead: frozen path");
+        assert_eq!(ph.delivery_fam_at(4, 5030), Some((3, 2)), "the 4302 lead arms");
+        assert_eq!(ph.delivery_fam_at(4, 5135), Some((3, 2)), "the 8-row lead holds");
+        assert_eq!(ph.delivery_fam_at(4, 5145), None, "the record arm takes over");
+        assert!(ph.delivery_fam_at(1, 5100).is_none(), "uncovered body");
         assert!(demo.fam_arms.is_empty(), "demo: no fam arms");
         // The w43 record fields stay empty for jjfood/philned (their
         // censuses predate the demo timeline; philned's W52 park rows
@@ -449,7 +481,12 @@ mod tests {
         assert_eq!(demo.cel_state_at(13, 3765), Some((1, 52)), "13152 rest twin");
         assert_eq!(demo.cel_state_at(13, 3945), Some((2, 52)), "13252 talk art");
         assert_eq!(demo.cel_state_at(13, 4230), Some((1, 52)), "rest again");
-        assert_eq!(demo.cel_state_at(13, 4830), Some((3, 52)), "13352 exit twin");
+        // W53 exit-ride retime (target/w52-exitrides SPEC §3.2): the
+        // golden twin parks at 4665; `4830` stays Some((3,52)) by the
+        // extend-hold (the old row's tick was never the golden truth).
+        assert_eq!(demo.cel_state_at(13, 4650), Some((1, 52)), "the last rest row");
+        assert_eq!(demo.cel_state_at(13, 4665), Some((3, 52)), "13352 from 4665 (the park twin)");
+        assert_eq!(demo.cel_state_at(13, 4830), Some((3, 52)), "13352 holds to the hide");
         // Lily (12, W50 phone carry): her bedroom windows; the hold runs
         // past 2865 but she is never staged outside the phone act.
         assert_eq!(demo.cel_state_at(12, 1034), None);

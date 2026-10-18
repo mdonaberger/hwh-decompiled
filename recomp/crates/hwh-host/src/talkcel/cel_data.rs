@@ -8,7 +8,8 @@
 //! showing the state; the record holds between events (the golden is
 //! pixel-static inside every window — mean|d| 0.14/0.24 on the f114↔f152
 //! and f152↔f167 pairs). The frame is the ABSOLUTE art frame: the
-//! mirrored 51-99 twins (3765 rest 13152, the 4605/4830 exit twins) are
+//! mirrored 51-99 twins (3765 rest 13152, the 4605/4830 exit twins —
+//! Matt's re-keyed to 4665 by the W53 exit-ride retime) are
 //! encoded in the data and the family/mirror law is NOT applied on top.
 //!
 //! The ids decompose exactly as `{body}{fam}{frame}`:
@@ -25,8 +26,9 @@
 //!   the mirrored stand pixel-static; target/w49-demowalk SPEC §2),
 //!   13252 the (13,1)→2 talk commit his line 14 (the port's fired value
 //!   is lost to the same-tick set_speak_state teardown — the record is
-//!   per-draw data, immune to that lifecycle), 13352 his exit twin at
-//!   4830.
+//!   per-draw data, immune to that lifecycle), 13352 his exit twin —
+//!   W53-retimed to 4665 (the golden twin parks 165 ticks before the
+//!   4830 hide dispatch; target/w52-exitrides SPEC §3.2).
 //! Lily (12, W50 phone carry): 12402 the bedroom phone poses (her first
 //!   stream rows; body 12 is never staged in the hallway).
 //!
@@ -91,7 +93,13 @@ pub static DEMO: &[CelStateStream] = &[
                            //   the census cel is the fam-2 *52* twin — consistent with his
                            //   m6 eye decade: Matt's golden talk window is mirrored)
             (4230, 1, 52), // 13152 — rest again ("Me too!" + his line 18 stay rest art)
-            (4830, 3, 52), // 13352 — his speech-completion exit twin
+            // W53 exit-ride retime (target/w52-exitrides SPEC §3.2, the
+            // open w49-demowalk fix 3): the golden twin parks at 4665,
+            // 165 ticks BEFORE the 4830 hide dispatch (band 0.9966;
+            // 13152 drops to 0.5072). Extend-hold makes the old
+            // 4830 row redundant; `cel_state_at(13, 4830)` stays
+            // Some((3,52)) by the hold.
+            (4665, 3, 52), // 13352 — his exit twin from the park (the ride's art)
         ],
     }, // 12 census rows,
     // W50 phone carry: body 12 (Lily, the bedroom phone — the w49-phone

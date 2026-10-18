@@ -489,6 +489,15 @@ fn main() {
             law.stacks.len()
         ));
     }
+    // W53 exit rides: the golden-only per-play ride streams + the ride
+    // pump at the op-16 hide (target/w52-exitrides SPEC §3). The same
+    // play-keyed scoping as the laws above: demo + jjfood carry
+    // streams; every other play keeps the frozen draw-then-hide
+    // byte-for-byte (the bioclass hard byte gate).
+    if let Some(law) = hwh_host::talkcel::exitride::profile_for(Path::new(&script)) {
+        player.exit_rides = Some(law);
+        player.log(&format!("exit rides up: rides {} bodies", law.rides.len()));
+    }
     let mut speeches: Vec<SpeechSpan> = Vec::new();
 
     // Pre-bind every speak op, in WALK order (segments are consumed in
