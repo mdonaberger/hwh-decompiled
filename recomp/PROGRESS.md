@@ -36,7 +36,11 @@
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
 :> bioclass 8.5206 @1689 · demo **3.7640** @181 · 005 5.2729 @281 · philned
-:> **5.9298** @506 · jjfood **8.2074** @435 (wave-50: DEMO FINISHED —
+:> **5.2969** @506 · jjfood **8.1827** @435 (wave-51: FOX SPEC B +
+:> BAND-B — the twin facing rows + the finale-gated fam_arms plumbing +
+:> the latch start-leg promote (philned −0.633, the SPEC B envelope
+:> realized); the delivery fam3 band + visemes (jjfood −0.0247);
+:> controls byte-identical at every step. Wave-50: DEMO FINISHED —
 :> the draw-then-hide pump deferral (generic, four pins byte-exact) +
 :> the phone-scene data carry (the gate caught couch3's t2912 flip);
 :> demo −0.5730, 113 improve / 0 worsen. Wave-49: THE ACT PAGE-CLOCK
@@ -2221,3 +2225,60 @@ code touched; pins untouched.
   metric chain + CloudMounter); PR-B (−1.55 jjfood); W51-PHONE-FINE;
   the fox SPEC B landing (window-gated); the band-B pose rows; the
   walk-cel census class; ticket-003 (capture-blocked).
+
+## Session addendum 2026-10-18 (wave 51) — FOX SPEC B + BAND-B LANDED (philned 5.2969 = −0.633, the envelope realized); the phone-fine re-census; the walk census (Lucille's entry anchor FALSIFIED); the independent night audit: 0 behavioral mismatches
+
+- THE SEQUENCED LANDINGS (agent LaneOwner, 4 steps each with its own
+  five-play A/B; parent re-gated all five): STEP 1 the fox twin facing
+  rows full-window ((6165,false)/(6345,false); the pre-census's 0/449
+  mismatch law) — philned −0.0303. STEP 2 the fam plumbing as per-body
+  **fam_arms** (jjfood (0,MAX) = the landed shape verbatim; b1 (0,5835)
+  GO; b4/b5 finale-only) + the 4119/4130 idle-overlay gate —
+  **philned −0.5722** (132 improve; 6 worsened = decoded in-window
+  residuals). STEP 3 the latch start-leg promote, MOVED BY ITS OWN A/B
+  to `set_speak_state` (the render funnel — the SPEC's speak_start site
+  proved render-dead, zero events): the 11 fox-tail rows t6515-6665
+  collected + jjfood's 15 rows at 2736-2946; Lucille rides Billie's
+  START (the w43 attribution correction holds). STEP 4 the band-B
+  delivery rows (`delivery_data.rs`, the fam3 band + strip override + 3
+  viseme events) — jjfood −0.0247, the probe exact at the census TLs.
+  **philned 5.9298 → 5.2969 · jjfood 8.2074 → 8.1827**; the four
+  controls byte-identical at EVERY step; bioclass row-exact throughout.
+  Suite 1757/0. Both re-frozen. Two A/B-forced scope corrections
+  evidence-preserved (the SPEC's talking-arm gate falsified on Phil's
+  5595 speech; the promotion site).
+- THE PHONE-FINE RE-CENSUS (agent PhoneFine, `target/w51-phonefine/`):
+  the body tier is CLOSED (108/108 staged frames lock; zero missed
+  flips — couch3 was the only one); the FACE tier generalizes — the
+  golden draws eye+mouth overlays in ALL THREE couch windows (the w49
+  "baked couch face" was a search-window clip artifact; the face sits
+  at thing+181) and every mouth runs a flap cadence: 65/109 frames
+  diverge at the overlay tier, collectable **0.0134** (W52-PHONE-FACE
+  spec'd, frame-probe-gated: single-frame beats are slide-maskable).
+- THE WALK CENSUS (agent WalkCensus, `target/w51-walk/`): the
+  event-walk lane's datum — (1) **philned defers and spreads what the
+  port teleports** (c4@4635 walks 95 ticks past the port's collapse
+  with an unstaged head; c1@4665 the golden HOLDS at (213,65) while the
+  port jumps +145px): ceiling −0.087; (2) **Lucille's entry anchor is
+  +442 (offstage-RIGHT, the 790−348 mirror law), NOT −47** — the old
+  oracle's Event A was mislabeled; `corpus_entry_x(10)` stands
+  falsified; (3) four golden-only EXIT rides (Gary +21px @4605; Matt's
+  13352 lands t4800 one beat early then rides; JJ's 8104/8154 cycle
+  5556-5616); (4) a park-art pattern the family law doesn't draw
+  (frame-04 variants; −0.050); (5) bioclass's golden walks the port
+  never dispatches (the Gus walk-in prices −0.018). Holds verified:
+  demo school 7/7, J8@4590 deferred pin golden-exact.
+- THE INDEPENDENT NIGHT AUDIT (agent NightAudit, `target/w51-audit/`):
+  re-verified all eight landed law families (waves 41-50) against their
+  engine cites — **0 behavioral mismatches**; the asm spot-checks
+  reproduce. 5 should-fix doc findings — the F1-F3 stale ring-extent
+  docs (the superseded "re-stamp at every restage" wording in
+  player.rs/layers.rs that would re-create the demo 37-row falsifier if
+  trusted) + the README z-sort row + one wrong census count — ALL FIXED
+  this wave (comment-only); cosmetics recorded.
+- NEXT QUEUE (wave-52): W52-PHONE-FACE (0.0134 demo, frame-probe-
+  gated); the philned walk defers (−0.087) + the park-art pattern
+  (−0.050) + Lucille's corrected entry anchor; the LaneOwner NEXT-TICKET
+  span census (philned 3575-5835); the exit rides; the OWNER RULINGS
+  (the fg metric chain — PR-A/PR-B's −1.55 waits; CloudMounter);
+  ticket-003 capture-blocked.
