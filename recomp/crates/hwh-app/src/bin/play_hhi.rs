@@ -382,6 +382,9 @@ fn main() {
             slot_pose: None,
             mouth_flip: false,
             pose_family: None,
+            // W48 staged-stack: armed only at the walk-end restage whose
+            // record position IS the census park (the park-site law).
+            staged_stack: false,
         });
         player.log(&format!("cast {cid} body={body} (offstage)"));
     }
@@ -462,6 +465,20 @@ fn main() {
             "talkcel law up: streams {} bodies fam_record {}",
             law.streams.len(),
             law.fam_record
+        ));
+    }
+    // W48 staged-stack: the census PARKED stack (jjfood body 3 — base
+    // 3352 + the 3365 eye at the measured TL; the mouth strip is the
+    // mouth law's). The same play-keyed scoping as the two laws above:
+    // every other play keeps the frozen family path byte-for-byte (the
+    // bioclass hard byte gate). The stack arms at the walk-end restage
+    // whose record position IS the census park (85,19) — the park-site
+    // law in Player::walk_end_restage.
+    if let Some(law) = hwh_host::staged_stack::profile_for(Path::new(&script)) {
+        player.stack_law = Some(law);
+        player.log(&format!(
+            "staged stack law up: stacks {} bodies",
+            law.stacks.len()
         ));
     }
     let mut speeches: Vec<SpeechSpan> = Vec::new();

@@ -273,6 +273,14 @@ pub struct StageActor {
     /// `speaking`. `None` = the frozen path (every non-census play and
     /// uncovered body — the v110 + applied-latch laws run verbatim).
     pub facing_record: Option<bool>,
+    /// W48 staged-stack law ([`crate::staged_stack`]): `true` = the
+    /// covered body's PARKED draw is the census staged stack (the base cel
+    /// override + the eye overlay piece). Armed ONLY at the walk-end
+    /// restage whose record position equals the census park record
+    /// ([`crate::staged_stack::StagedStackProfile::arm_at_restage`]);
+    /// `false` = the frozen family path (every non-covered play/body —
+    /// the byte gates).
+    pub staged_stack: bool,
 }
 
 
@@ -515,7 +523,8 @@ fn a_dbg_spoken(p: &Player, i: usize) -> bool { p.actors[i].has_spoken }
 pub fn select_actor_art(
     lib: &ResourceLibrary,
     a: &mut StageActor,
-    fam_record: bool,
+    law: Option<&'static crate::talkcel::TalkCelProfile>,
+    tick: u64,
 ) -> Option<(i16, Option<i16>)> {
     // The ACTN action program's authored cel is absolute (face-asm §6):
     // the SetCel stream swaps the whole-body art verbatim — no family,
@@ -525,6 +534,23 @@ pub fn select_actor_art(
             return Some((cel as i16, None));
         }
     }
+    // W48 demo presence-art (target/w47-demopres FINDINGS §5.1): a
+    // covered body's WHOLE-ART TIMELINE is carried data — (fam, frame)
+    // states with the mirrored 51-99 twins already encoded; the
+    // family/mirror selection below is not consulted. This is what makes
+    // the talk fallback `pose_list_family(16,-1)` = 6 (the 16652 lean)
+    // unreachable for demo bodies without touching the load-bearing
+    // table row, and it is immune to the set_speak_state teardown that
+    // loses Matt's fired talk-family commit (the record is per-draw
+    // data). Ticks before a body's first state (the phone scenes) and
+    // every play whose profile carries no states (jjfood/philned; None =
+    // no profile at all) fall through to the frozen path byte-exact.
+    if let Some((fam, frame)) = law.and_then(|l| l.cel_state_at(a.body, tick)) {
+        if let Some(base) = Player::sprite_id(lib, a.body, fam as i32, frame) {
+            return Some((base, None));
+        }
+    }
+    let fam_record = law.is_some_and(|l| l.fam_record);
     let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
     // W43 talk-cel (census plays, SPEC w42-talkcel §2 failure 3): while
     // the actor SPEAKS, the talk fam = the op-4 `k+1` mood record
@@ -857,6 +883,12 @@ pub struct Player<'a> {
     /// switch); `None` = the frozen twin/fam path (the byte-identity gate
     /// for every non-census play). Set once at play open (play_hhi).
     pub talkcel_law: Option<&'static crate::talkcel::TalkCelProfile>,
+    /// W48 staged-stack law ([`crate::staged_stack`]): `Some` = the census
+    /// parked-stack correction (base override + eye overlay) arms at the
+    /// covered body's walk-end restage to the census park record; `None` =
+    /// the frozen family path (the byte-identity gate for every
+    /// non-census play). Set once at play open (play_hhi).
+    pub stack_law: Option<&'static crate::staged_stack::StagedStackProfile>,
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -1059,6 +1091,16 @@ impl<'a> Player<'a> {
             // a held act cel does not survive it (last writer wins).
             a.action_cel = None;
         }
+        // W48 staged-stack: the park site. The covered body whose
+        // post-walk record position IS the census park arms the staged
+        // stack (her tail park (85,19) @4677); every other restage — the
+        // 3881 ported spot (339,29), other bodies, other plays (no law) —
+        // stays byte-exact.
+        if let Some(law) = self.stack_law {
+            if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+                law.arm_at_restage(a);
+            }
+        }
         // W46-RINGPRIM: the slot-ASC re-stamp fires ONLY on
         // boundary-crossing ENTRANCE completions (the whole-cast restage
         // FUN_1170_1d5a runs when a walk JOINS from offstage — jjfood's
@@ -1218,6 +1260,7 @@ impl<'a> Player<'a> {
             compositor: CompositorState::default(),
             mouth_law: None,
             talkcel_law: None,
+            stack_law: None,
         }
     }
 
@@ -1350,6 +1393,14 @@ impl<'a> Player<'a> {
         // the ACTN activity = a transient performance; its cels do not
         // persist.
         let mut fired_snds: Vec<i16> = Vec::new();
+        // W48 demo presence-art (target/w47-demopres FINDINGS §5.4): the
+        // ACTN SetCel stream does not SURFACE while its owner speaks —
+        // only the CEL write is gated; the program keeps running so the
+        // sound ops (the cry's 16017, Matt's 1302 band) still fire at
+        // their measured ticks. Gated per play (`TalkCelProfile::
+        // actn_gate`, demo only — bioclass's measured cry cadence runs
+        // verbatim).
+        let actn_gate = self.talkcel_law.is_some_and(|l| l.actn_gate);
 
         for a in self.actors.iter_mut() {
             if a.action.is_none() && !a.pending_acts.is_empty() {
@@ -1357,7 +1408,9 @@ impl<'a> Player<'a> {
             }
             if let Some(run) = a.action.as_mut() {
                 if let Some(cel) = run.tick() {
-                    a.action_cel = Some(cel);
+                    if !(actn_gate && a.speaking) {
+                        a.action_cel = Some(cel);
+                    }
                 }
                 if let Some(s) = run.pending_snd.take() {
                     fired_snds.push(s);
@@ -1647,17 +1700,17 @@ impl<'a> Player<'a> {
         // instrument-derived art rule, replacing the 33a probe knobs
         // (HWH_ACT_FR / HWH_ACT_SHOTPOSE, deleted).
         let order = self.ring_order();
-        // W43 talk-cel: the per-play fam-record switch (the op-4 k+1 talk
-        // fam override; jjfood only — see the profile).
-        let fam_record = self.talkcel_law.is_some_and(|l| l.fam_record);
         for (i, &ai) in order.iter().enumerate() {
             let debug_actors = std::env::var("HWH_DEBUG_ACTORS").is_ok();
-            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override, mouth_v20, mouth_class, mouth_fam) = {
+            let (sel, acx, acy, char_id, body, idle_overlay, mouth, mood, speaking, mirrored, acting, slot_override, mouth_v20, mouth_class, mouth_fam, staged) = {
                 let a = &mut self.actors[ai];
                 if !a.visible {
                     continue;
                 }
-                let sel = select_actor_art(self.lib, a, fam_record);
+                // W43 talk-cel profile + the W48 demo art timeline: the
+                // per-play law (the fam-record switch and the demo cel
+                // states both key on it inside select_actor_art).
+                let sel = select_actor_art(self.lib, a, self.talkcel_law, self.tick);
                 if sel.is_none() && debug_actors {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
@@ -1668,9 +1721,23 @@ impl<'a> Player<'a> {
                 // census's 355/355 joint locks; a second derivation here
                 // is the half-flip defect class to avoid.
                 let mirrored = actor_mirrored(a);
-                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some(), a.pose_family.is_some(), a.mouth_v20, a.mouth_class, a.mouth_fam)
+                (sel, a.x, a.y, a.char_id, a.body, idle_overlay, a.mouth, a.mood, a.speaking, mirrored, a.action_cel.is_some(), a.pose_family.is_some(), a.mouth_v20, a.mouth_class, a.mouth_fam, a.staged_stack)
             };
-            let Some((id, head_id)) = sel else { continue };
+            let Some((mut id, head_id)) = sel else { continue };
+            // W48 staged-stack (census target/w47-tiffart §5 A2): the
+            // PARKED body draws the census stack base (3352), not the
+            // family law's block-1 twin (3152). The ACT lane keeps
+            // precedence — an in-flight program's cel is absolute (the
+            // twirl, once its clock lands), so the override rides the
+            // idle path only.
+            let stack = if staged && !acting {
+                self.stack_law.and_then(|l| l.stack(body))
+            } else {
+                None
+            };
+            if let Some(st) = stack {
+                id = st.base;
+            }
     if std::env::var("HWH_SEL_TRACE").is_ok() && char_id == 10 {
         eprintln!("selt: tick {} char {} body {} pose_fam {:?} talking {} has_spoken {} family-dbg -> id {} at ({},{})",
             self.tick, char_id, body, a_dbg_pf(self, ai), a_dbg_talking(self, ai), a_dbg_spoken(self, ai), id, acx, acy);
@@ -1777,6 +1844,31 @@ impl<'a> Player<'a> {
                             (ax + 2 * head.anchor_x as i32, ay + 2 * head.anchor_y as i32),
                             head.width.max(1),
                             head.height.max(1),
+                            SCENE_CLIP,
+                        );
+                    }
+                }
+            }
+            // W48 staged-stack eye overlay: the census piece 3365 at
+            // origin+(82,29) (the measured lock (226,62) = (144,33)+(82,29);
+            // SPEC §7.1 pins the measured TL over the disagreeing anchor
+            // tables). Same verbatim-anchor blit law as the mouth patch:
+            // blit_masked cancels the piece anchor once, so dest =
+            // TL + anchor. The overlay rides the idle path only (same
+            // precedence as the base override above — an in-flight act
+            // program owns the whole-body art).
+            if let Some(st) = stack {
+                let (pid, (ox, oy)) = st.eye;
+                if let Some(pdata) = self.lib.resource(b"Im08", pid) {
+                    if let Some(p) = hwh_assets::im08::decode(pdata) {
+                        self.layers.actor.buffer.blit_masked(
+                            &p,
+                            (
+                                ax + ox + p.anchor_x as i32,
+                                ay + oy + p.anchor_y as i32,
+                            ),
+                            p.width.max(1),
+                            p.height.max(1),
                             SCENE_CLIP,
                         );
                     }
@@ -1901,7 +1993,65 @@ impl<'a> Player<'a> {
                         }
                     }
                 }
-            } else if let Some(law) = self.mouth_law.filter(|l| l.draws_for(body, mouth_class.is_some())) {
+            } else if let Some(law) = self.mouth_law {
+                // W48 demo face-thing draw (target/w47-demopres FINDINGS
+                // §5.2/§5.3): the covered body's eye overlay + mouth patch
+                // draw straight from the census stream — piece id + the
+                // per-piece face-thing TL (record+K space). Placement is
+                // the base blit's own law (net TL = thing + the piece's
+                // own anchor — blit_masked cancels the anchor once, so
+                // dest = thing + 2*anchor), with the thing point mapped
+                // through the camera exactly like (ax, ay) above. The
+                // branch precedes the W42 selector path AND the legacy
+                // `talk_patch_offset` toggle: that table and its bioclass
+                // ids stay frozen — demo never reaches them. Ticks before
+                // the stream's first event draw nothing (the pre-hallway
+                // phone frames lock no overlay). jjfood/philned carry no
+                // face streams and fall to the selector path verbatim.
+                if let Some(ev) = law.face_at(body, self.tick) {
+                    // The face thing lives in the same record+K space the
+                    // base blit maps (ax, ay) from — same camera law.
+                    let map_pt = |px: i32, py: i32| -> (i32, i32) {
+                        match cam {
+                            Some((cx0, cy0, cw, ch)) => {
+                                let sx = scene_at.0 as f32 + (px as f32 - cx0) * 502.0 / cw;
+                                let sy = scene_at.1 as f32 + ((250.0 - py as f32) - cy0) * 252.0 / ch;
+                                (sx.round() as i32, sy.round() as i32)
+                            }
+                            None => (px, py),
+                        }
+                    };
+                    let mut pieces: [Option<(u16, i32, i32)>; 2] = [None, None];
+                    if let Some(eye) = ev.eye {
+                        let (fx, fy) = map_pt(ev.eye_thing.0, ev.eye_thing.1);
+                        pieces[0] = Some((eye, fx, fy));
+                    }
+                    if let Some(mouth) = ev.mouth {
+                        let (fx, fy) = map_pt(ev.mouth_thing.0, ev.mouth_thing.1);
+                        pieces[1] = Some((mouth, fx, fy));
+                    }
+                    for piece in pieces.into_iter().flatten() {
+                        let (pid, fx, fy) = piece;
+                        if let Some(pdata) = self.lib.resource(b"Im08", pid as i16) {
+                            if let Some(p) = hwh_assets::im08::decode(pdata) {
+                                self.log(&format!(
+                                    "facething body {body} piece {pid} tl ({fx},{fy}) tick {}",
+                                    self.tick
+                                ));
+                                self.layers.actor.buffer.blit_masked(
+                                    &p,
+                                    (
+                                        fx + 2 * p.anchor_x as i32,
+                                        fy + 2 * p.anchor_y as i32,
+                                    ),
+                                    p.width.max(1),
+                                    p.height.max(1),
+                                    SCENE_CLIP,
+                                );
+                            }
+                        }
+                    }
+                } else if law.draws_for(body, mouth_class.is_some()) {
                 // W42 mouth overlay — the decoded engine law (w41-api
                 // §3.3, timing w41-lawfit §0/§3, position w40-twin G3):
                 // the face patch is its own thing at the BODY thing's
@@ -1938,6 +2088,7 @@ impl<'a> Player<'a> {
                             );
                         }
                     }
+                }
                 }
             } else if let Some((ox, oy)) = (!acting).then(|| talk_patch_offset(body)).flatten() {
                 // Legacy talk-family viseme patch (bodies 15/16 — the
@@ -3091,6 +3242,7 @@ mod tests {
             slot_pose: None,
             mouth_flip: false,
             pose_family: None,
+            staged_stack: false,
         }
     }
 
@@ -3177,7 +3329,7 @@ mod tests {
         let lib = p.lib;
         let idx = p.actors.iter().position(|a| a.char_id == slot).unwrap();
         let a = &mut p.actors[idx];
-        super::select_actor_art(lib, a, false).expect("art resolves")
+        super::select_actor_art(lib, a, None, 0).expect("art resolves")
     }
 
     #[test]
@@ -3226,11 +3378,11 @@ mod tests {
         a.speaking = true;
         a.facing_record = Some(false);
         let lib = p.lib;
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base % 100, 2, "record U: the base file (the 675-750 fix)");
         let a = &mut p.actors[0];
         a.facing_record = Some(true);
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base % 100, 52, "record M: the +50 twin (the band-E fix)");
     }
 
@@ -3245,7 +3397,7 @@ mod tests {
         let a = &mut p.actors[0];
         a.facing_record = Some(true); // the record says M (e.g. post-4590 hold)
         let lib = p.lib;
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base % 100, 2, "silent + no latch: the base file stands");
         // Uncovered body (demo Matt): speaking still rides v110 verbatim.
         p.actors.push(actor(13));
@@ -3254,7 +3406,7 @@ mod tests {
         a.speaking = true;
         a.facing_record = None;
         a.mirror_init = false;
-        let (base, _) = super::select_actor_art(lib, a, false).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, None, 0).expect("art");
         assert_eq!(base % 100, 52, "v110 speaking⇒mirror for uncovered bodies");
     }
 
@@ -3273,14 +3425,14 @@ mod tests {
         a.slot_pose = Some((3, 4)); // the JJ @1140 db commit (silent-park state)
         a.mouth_fam = Some(2); // `<< 4 8 1 >>` → fam 2 (the 1140-1515 lever)
         let lib = p.lib;
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base / 100 % 10, 2, "record fam 2 beats the pinned slot 3");
         let a = &mut p.actors[0];
-        let (base, _) = super::select_actor_art(lib, a, false).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, None, 0).expect("art");
         assert_eq!(base / 100 % 10, 3, "fam_record off: the frozen slot path");
         let a = &mut p.actors[0];
         a.speaking = false;
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base / 100 % 10, 3, "silent: the slot/db park fallback stands");
     }
 
@@ -3296,7 +3448,7 @@ mod tests {
         a.speaking = true;
         a.talk_family = Some(3);
         let lib = p.lib;
-        let (base, _) = super::select_actor_art(lib, a, true).expect("art");
+        let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base / 100 % 10, 3, "None record: the frozen talk_family");
     }
 
@@ -3431,7 +3583,7 @@ mod tests {
             let lib = p.lib;
             let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
             let a = &mut p.actors[idx];
-            assert_eq!(super::select_actor_art(lib, a, false).expect("art").0, 6304);
+            assert_eq!(super::select_actor_art(lib, a, None, 0).expect("art").0, 6304);
         }
         // `<<12 6 1>>` @3675 → RIGHT latch; the walk-out (37 steps,
         // 3676-3712 in the replay trace) completes at 3712 → the
@@ -3454,7 +3606,7 @@ mod tests {
             let lib = p.lib;
             let idx = p.actors.iter().position(|a| a.char_id == 6).unwrap();
             let a = &mut p.actors[idx];
-            let (base_id, overlay) = super::select_actor_art(lib, a, false).expect("art");
+            let (base_id, overlay) = super::select_actor_art(lib, a, None, 0).expect("art");
             assert_eq!(base_id, 6354, "mirrored (RIGHT vs base LEFT) + frame 4+50");
             assert_eq!(overlay, None);
         }

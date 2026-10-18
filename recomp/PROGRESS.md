@@ -35,8 +35,11 @@
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
-:> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
-:> **5.9332** @506 · jjfood **8.4293** @435 (wave-47: THE RING EXTENT
+:> bioclass 8.5206 @1689 · demo **4.3370** @181 · 005 5.2729 @281 · philned
+:> **5.9332** @506 · jjfood **8.2492** @435 (wave-48: TIFFANIE'S COUNTER
+:> STACK (jjfood −0.1801) + DEMO'S PRESENCE CARRY (demo −0.3741 — the
+:> cel_states timelines + the eye stream + the ACTN write gate); the
+:> three byte gates hold. Wave-47: THE RING EXTENT
 :> LAW — the re-stamp fires only on boundary-crossing entrance
 :> completions; demo recovered 4.7111, philned 5.9332, jjfood byte-proof;
 :> PR-A reverted (demo +0.203 — the fg px derivation decode queued).
@@ -2029,3 +2032,66 @@ code touched; pins untouched.
   overlay + fam-tier plumbing (philned); the delivery-pose fam band;
   the doorway compositing law; the 005 geometry retry (CloudMounter
   STILL offline); ticket-003 capture-blocked.
+
+## Session addendum 2026-10-18 (wave 48) — TIFFANIE'S COUNTER STACK + DEMO'S PRESENCE CARRY LANDED (jjfood 8.2492, demo 4.3370); PR-A's engine truth decoded (the metric chain mis-samples demo — the owner's morning ruling); the act storm = the page clock on a second cluster; the doorway sandwich already port-faithful
+
+- TIFFANIE'S STAGED COUNTER STACK (agent TiffArtLand; parent re-gated):
+  a new play-keyed `staged_stack.rs` (the talkcel/mouthlaw pattern) pins
+  her parked draw to base **3352** (block-3 arms-crossed, mirrored) +
+  eye overlay **3365** at origin+(82,29), armed only at the walk-end
+  restage whose record position is the census park (85,19); an in-flight
+  ACTN cel keeps absolute precedence. The ghost is REPLACED by correct
+  art. **jjfood 8.4293 → 8.2492 (−0.1801)**, 122 rows improve / 0
+  worsen (tail t4746+ 118/118, −0.6505/row); acceptance probes: 3352
+  band 1.0000, 3152 collapsed 0.8502→0.1551; attribution T/G only,
+  M/P/R exactly 0.0000; the other four plays byte-identical. The act
+  clock (A1) deliberately NOT landed (would contaminate attribution);
+  W48-ACTCLOCK queued. Suite 1746→1748.
+- DEMO'S PRESENCE CARRY (agent DemoPresLand; parent re-gated):
+  `TalkCelProfile.cel_states` (per-body whole-art timelines: Gary
+  16102→16302-hold→16102→16152; Matt 13102→13152→**13252**→13152→13352 —
+  the (13,1)→2 talk commit restored, immune to the speak_stop teardown)
+  + the NEW face-thing draw class (`mouth/face_data.rs`: the eye
+  overlays + Gary's mouth patches at per-piece thing TLs — the true
+  anchors refute the "+26,0 offset" reading) + the ACTN SetCel write
+  gate while the owner speaks. **demo 4.7111 → 4.3370 (−0.3741)** of the
+  −0.6963 bound; 57 improve / 12 worsened (the walk window +0.86×5
+  spec-deferred to the walk lane); the other four plays byte-identical
+  (bioclass-inert by construction). Residuals: the exit twins are
+  data-carried but eaten by the same-tick visibility renders; the phone
+  scene uncensused.
+- PR-A'S ENGINE TRUTH (agents FgDeriv + DoorwayLaw, independent): the
+  fg overlay position law = **`fg_canvas = (59 + fg.anchor_x, 14 +
+  fg.anchor_y)`** (the Im08 header anchor at the ACTOR_K gworld origin);
+  golden-verified on ALL EIGHT overlays (jjfood 171, 005 371, bioclass
+  601, demo 381/351/361/441, philned 111) — every golden draws x=70/149
+  while the pin build draws 69/148 UNIFORMLY. The demo "+0.203" that
+  forced the w47b revert is a FROZEN-METRIC ARTIFACT: the chain's
+  golden-side 641→640 squeeze shifts bath content 149→148 on the bands
+  carrying ~73% of demo's ticks, while full-res RGB improves EVERY demo
+  band (t450 −0.43, t1200 −1.27, t3242 −1.88). The compositing sandwich
+  is ALREADY port-faithful (441's index-255 hole over the kids; the
+  "unclipped arm" was Gary's wrong cel through the hole) — the
+  compositing lever is ZERO. **OWNER RULING NEEDED (documented, not
+  unilaterally changed): fix the metric chain's golden-side squeeze
+  (a methodology change → all five pins re-freeze) vs play-gate the
+  engine-correct x-base** (target/w48-fg/ + w48-doorway/ carry both
+  options + the one-line spec).
+- THE ACT STORM = THE PAGE CLOCK, SECOND CLUSTER (agent ActStorm): the
+  4488 storm is the w42-acttail defect on paras 28/29 (JJ's ACTN 806 =
+  the para-TAIL record, offset == text_len → fire at the synthesized
+  window end; her 307 = a para-HEAD at 4423); the golden PLAYS 806 at
+  **4185** (the page completion — w37-resid band D is literally levered
+  on it) and 307 at 4365 (pixel-masked). The engine structurally never
+  holds an act past the window (the completion sweep's drop applies to
+  the 1160 STATE slots only) — NEVER add an act drop. The w42 Option A
+  landing is doubly-validated (W48-ACTCLOCK ticket ready).
+- Harness note: two lanes hit 100% disk mid-run reclaiming ~27 GB of
+  stale render-scratch TMPDIRs/worktrees — a `trap`-based cleanup in the
+  render harness is recommended (recorded in both readouts).
+- NEXT QUEUE (wave-49): W48-ACTCLOCK (the page-clock landing, bioclass
+  gate); the PR-A owner ruling; PR-B (the per-play realization LUT);
+  the fox overlay + fam-tier plumbing (philned); the demo walk window +
+  exit-twin render timing; the phone-scene census; the delivery-pose
+  fam band (band B); the 005 geometry retry (CloudMounter STILL
+  offline); ticket-003 capture-blocked.

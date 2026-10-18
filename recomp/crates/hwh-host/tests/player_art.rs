@@ -58,11 +58,12 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         slot_pose: None,
         mouth_flip: false,
         pose_family: None,
+        staged_stack: false,
     }
 }
 
 fn art(a: &mut StageActor) -> (i16, Option<i16>) {
-    select_actor_art(lib(), a, false).expect("art resolves for golden-cast bodies")
+    select_actor_art(lib(), a, None, 0).expect("art resolves for golden-cast bodies")
 }
 
 fn page(text: &str, start: u64, end: u64) -> hwh_host::player::CaptionPage {

@@ -25,14 +25,19 @@
 //!
 //! SCOPING (the bioclass hard byte gate + census evidence bounds):
 //! every law path here keys on per-body record data wired only for the
-//! two census plays (`profile_for`, the mouth filename convention). Plays
-//! without a profile (demo/bioclass/005) never see `facing_record` set
-//! and never pass `fam_record` — the v110 + applied-latch + db laws run
-//! verbatim, byte-identical. The FAM override is additionally gated per
-//! play (`TalkCelProfile::fam_record`): jjfood only — its windows are the
-//! census body-band fam evidence (SPEC §1.1); philned carries mouth-lock
-//! columns only (no body-band locks, SPEC §7), so its talk fam keeps the
-//! db/talk-family path (its F2 per-play 2/52 verdict stands).
+//! census plays (`profile_for`, the mouth filename convention). Plays
+//! without a profile (bioclass/005) never see `facing_record` set and
+//! never pass `fam_record` — the v110 + applied-latch + db laws run
+//! verbatim, byte-identical. demo (since W48) carries NO facing records
+//! and `fam_record: false`, so the record paths stay inert there too —
+//! its law is the `cel_states` art timeline + the `actn_gate` speech
+//! gate (FINDINGS §5.1/§5.4), consumed per draw by
+//! [`crate::player::select_actor_art`] and in `Player::step`. The FAM
+//! override is additionally gated per play (`TalkCelProfile::fam_record`):
+//! jjfood only — its windows are the census body-band fam evidence (SPEC
+//! §1.1); philned carries mouth-lock columns only (no body-band locks,
+//! SPEC §7), so its talk fam keeps the db/talk-family path (its F2
+//! per-play 2/52 verdict stands).
 //!
 //! The record selects the twin WHILE THE ACTOR SPEAKS (the talk-state cel
 //! law is about speaking draws; SPEC title/§0). Silent draws — the park,
@@ -56,12 +61,46 @@ pub struct FacingStream {
     pub evs: &'static [FacingEvT],
 }
 
+/// One generated demo art-timeline event: `(tick, fam, frame)` —
+/// piecewise-constant; the frame is the ABSOLUTE art frame (the mirrored
+/// 51-99 twins are already encoded in the data — the twin/mirror law is
+/// NOT applied on top). Sorted by tick per body
+/// (`cel_data.rs`, carried from `target/w47-demopres`).
+pub type CelStateEvT = (u64, u32, u32);
+
+/// One demo census body's whole-art timeline: the sorted state-change
+/// slice. The states are the measured per-window cels (the census body
+/// cel ids decompose exactly as `{body}{fam}{frame}`); the record holds
+/// between events, and ticks BEFORE a body's first event run the frozen
+/// family path (the pre-hallway phone scenes are not censused — data,
+/// not law, decides).
+pub struct CelStateStream {
+    pub body: u32,
+    pub evs: &'static [CelStateEvT],
+}
+
 /// Per-play talk-cel law. `fam_record` gates the op-4 `k+1` TALK-FAM
 /// override (jjfood: the census body-band fam windows, SPEC §1.1;
-/// philned: false — no body-band locks, the fam lane is unbounded there).
+/// philned: false — no body-band locks, the fam lane is unbounded there;
+/// demo: false — its fam/frame data rides `cel_states` verbatim).
+///
+/// `cel_states` (W48 demo presence-art, target/w47-demopres FINDINGS
+/// §5.1) carries the measured whole-art timeline for covered bodies:
+/// while the body has a state at the draw tick, [`crate::player::
+/// select_actor_art`] consumes it verbatim and the family/mirror
+/// selection below is not consulted — the talk-family fallback
+/// (`pose_list_family(16,-1)` = 6, the 16652 lean) becomes unreachable
+/// for covered bodies without touching the load-bearing table row.
+///
+/// `actn_gate` (W48, FINDINGS §5.4) gates the ACTN SetCel WRITE while
+/// the owner speaks: the action program keeps running (the sound ops
+/// still fire — the golden hears 16017/13004) but the cry art never
+/// surfaces. demo only; bioclass's measured cry cadence untouched.
 pub struct TalkCelProfile {
     pub streams: &'static [FacingStream],
     pub fam_record: bool,
+    pub cel_states: &'static [CelStateStream],
+    pub actn_gate: bool,
 }
 
 mod facing_data;
@@ -70,6 +109,8 @@ mod facing_data;
 pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::JJFOOD,
     fam_record: true,
+    cel_states: &[],
+    actn_gate: false,
 };
 
 /// philned — the w40 census facing records (bodies 1/4) plus the
@@ -78,12 +119,48 @@ pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
 pub static PHILNED_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::PHILNED,
     fam_record: false,
+    cel_states: &[],
+    actn_gate: false,
+};
+
+mod cel_data;
+
+/// demo — the W48 presence-art timeline (bodies 16 Gary / 13 Matt; the
+/// w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.1): the
+/// measured per-window cels incl. the exit twins (4605→16152,
+/// 4830→13352), plus the ACTN-during-speech cel gate (§5.4 — the cry
+/// must not surface during Gary's line; the sound ops still fire).
+pub static DEMO_PROFILE: TalkCelProfile = TalkCelProfile {
+    streams: &[],
+    fam_record: false,
+    cel_states: cel_data::DEMO,
+    actn_gate: true,
 };
 
 impl TalkCelProfile {
     /// The record for `body`, if this play carries one.
     pub fn stream(&self, body: u32) -> Option<&'static FacingStream> {
         self.streams.iter().find(|s| s.body == body)
+    }
+
+    /// The demo art-timeline stream for `body`, if this play carries one.
+    pub fn cel_stream(&self, body: u32) -> Option<&'static CelStateStream> {
+        self.cel_states.iter().find(|s| s.body == body)
+    }
+
+    /// The measured `(fam, frame)` art state for `body` at `tick`
+    /// (piecewise-constant: the last event at or before the tick).
+    /// `None` before the body's first event and for every uncovered
+    /// body/play — the frozen family path runs (byte-exact).
+    pub fn cel_state_at(&self, body: u32, tick: u64) -> Option<(u32, u32)> {
+        let st = self.cel_stream(body)?;
+        let lo = st.evs.partition_point(|e| e.0 <= tick);
+        if lo == 0 {
+            return None;
+        }
+        let (t, fam, frame) = st.evs[lo - 1];
+        debug_assert!(t <= tick);
+        Some((fam, frame))
     }
 
     /// Whether the talk-cel law owns `body` in this play (the twin record
@@ -124,7 +201,11 @@ impl TalkCelProfile {
 
 /// Play-keyed profile selection (the WalkProfile / mouth filename
 /// convention). `None` = the frozen talk-cel path, byte-exact for every
-/// non-census play (the bioclass/demo/005 hard byte gates).
+/// non-census play (the bioclass/005 hard byte gates). demo is a census
+/// play since W48 (the presence-art timeline + the ACTN speech gate,
+/// target/w47-demopres FINDINGS §5); its profile carries NO facing
+/// records and `fam_record: false`, so the w43 twin/fam path is inert
+/// there — the law rides `cel_states` instead.
 pub fn profile_for(script: &std::path::Path) -> Option<&'static TalkCelProfile> {
     let name = script
         .file_name()
@@ -134,6 +215,8 @@ pub fn profile_for(script: &std::path::Path) -> Option<&'static TalkCelProfile> 
         Some(&JJFOOD_PROFILE)
     } else if name.contains("philned") {
         Some(&PHILNED_PROFILE)
+    } else if name.contains("demo") {
+        Some(&DEMO_PROFILE)
     } else {
         None
     }
@@ -177,6 +260,7 @@ mod tests {
             slot_pose: None,
             mouth_flip: false,
             pose_family: None,
+            staged_stack: false,
         }
     }
 
@@ -185,7 +269,14 @@ mod tests {
         assert!(profile_for(std::path::Path::new("/x/jjfood.hhi")).is_some());
         assert!(profile_for(std::path::Path::new("/x/philned.hhi")).is_some());
         assert!(profile_for(std::path::Path::new("/x/bioclass.hhi")).is_none());
-        assert!(profile_for(std::path::Path::new("/x/demo.hhi")).is_none());
+        // W48: demo is a census play — its law is the art timeline
+        // (`cel_states`) + the ACTN speech gate, NOT the facing record;
+        // the w43 twin/fam path must stay inert there.
+        let demo = profile_for(std::path::Path::new("/x/demo.hhi")).expect("demo profile");
+        assert!(demo.streams.is_empty(), "no facing records for demo");
+        assert!(!demo.fam_record, "the op-4 fam override is jjfood-only");
+        assert!(!demo.cel_states.is_empty());
+        assert!(demo.actn_gate, "the ACTN SetCel gate during own speech");
         assert!(profile_for(std::path::Path::new("/x/005.hhi")).is_none());
         // The fam-record gate is jjfood-only (the census body-band fam
         // evidence; philned carries mouth locks only — SPEC §7).
@@ -193,6 +284,40 @@ mod tests {
         let ph = profile_for(std::path::Path::new("/x/philned.hhi")).unwrap();
         assert!(jj.fam_record);
         assert!(!ph.fam_record);
+        // The w43 record fields stay empty for jjfood/philned (their
+        // censuses predate the demo timeline).
+        assert!(jj.cel_states.is_empty() && !jj.actn_gate);
+        assert!(ph.cel_states.is_empty() && !ph.actn_gate);
+    }
+
+    /// The W48 demo art timeline resolves the pinned census states
+    /// (target/w47-demopres FINDINGS §2–§3), holds between events, and
+    /// carries the exit twins at the completion ticks.
+    #[test]
+    fn demo_cel_states_track_the_hallway_census() {
+        let demo = profile_for(std::path::Path::new("/x/demo.hhi")).unwrap();
+        // Gary (16): idle → the line-13 lean (HOLDS through Matt's line)
+        // → line-15 stand → the 4605 exit twin.
+        assert_eq!(demo.cel_state_at(16, 3241), None, "pre-hallway: frozen path");
+        assert_eq!(demo.cel_state_at(16, 3242), Some((1, 2)), "16102 idle");
+        assert_eq!(demo.cel_state_at(16, 3764), Some((1, 2)));
+        assert_eq!(demo.cel_state_at(16, 3765), Some((3, 2)), "16302 lean");
+        assert_eq!(demo.cel_state_at(16, 3945), Some((3, 2)), "HOLDS through Matt's line");
+        assert_eq!(demo.cel_state_at(16, 4095), Some((1, 2)), "16102 line 15");
+        assert_eq!(demo.cel_state_at(16, 4604), Some((1, 2)));
+        assert_eq!(demo.cel_state_at(16, 4605), Some((1, 52)), "16152 exit twin");
+        // Matt (13): entry stand → rest twin → HIS talk art → rest →
+        // the 4830 exit twin.
+        assert_eq!(demo.cel_state_at(13, 3644), None);
+        assert_eq!(demo.cel_state_at(13, 3645), Some((1, 2)), "13102 entry stand");
+        assert_eq!(demo.cel_state_at(13, 3765), Some((1, 52)), "13152 rest twin");
+        assert_eq!(demo.cel_state_at(13, 3945), Some((2, 52)), "13252 talk art");
+        assert_eq!(demo.cel_state_at(13, 4230), Some((1, 52)), "rest again");
+        assert_eq!(demo.cel_state_at(13, 4830), Some((3, 52)), "13352 exit twin");
+        // Uncovered bodies/profiles: nothing.
+        assert_eq!(demo.cel_state_at(12, 4000), None, "Lilly untouched");
+        assert!(JJFOOD_PROFILE.cel_states.is_empty());
+        assert_eq!(JJFOOD_PROFILE.cel_state_at(8, 4000), None);
     }
 
     #[test]

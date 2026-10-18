@@ -30,6 +30,7 @@ pub mod layers;
 pub mod maint;
 pub mod mouth; // W42 mouth overlay: the w41-api selector law + the census data-carry
 pub mod talkcel; // W43 talk-cel law: the census facing record + the op-4 k+1 talk fam
+pub mod staged_stack; // W48 staged-stack law: the census-pinned parked stack (jjfood body 3)
 pub mod player;
 pub mod popup;
 pub mod rope;

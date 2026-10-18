@@ -52,6 +52,7 @@ fn player_with_gus() -> Player<'static> {
         slot_pose: None,
         mouth_flip: false,
         pose_family: None,
+        staged_stack: false,
     });
     p
 }

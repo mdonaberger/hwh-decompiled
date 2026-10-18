@@ -69,6 +69,7 @@ fn player_with_demo_pair() -> Player<'static> {
             slot_pose: None,
             mouth_flip: false,
             pose_family: None,
+            staged_stack: false,
         });
     }
     p

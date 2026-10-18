@@ -1,15 +1,15 @@
 {
- "commit": "6e995890",
- "date": "2026-10-18T00:07:25Z",
+ "commit": "51a03f87",
+ "date": "2026-10-18T04:29:50Z",
  "diff_start": 0,
  "engine": "svtts-sidecar",
  "golden_crop": "316,84,957,539",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 8.4293,
- "note": "wave-45 (THE RING ORDER: enter-at-top tail-append + slot-ASC restage re-stamp replaces the z painter; 202 rows improve, 0 worsen)",
+ "mean_mae": 8.2492,
+ "note": "wave-48 (TIFFANIE'S STAGED COUNTER STACK: base 3352 block-3 + eye 3365 at her walk-end park; the ghost replaced by correct art; 122 rows improve, 0 worsen)",
  "pairs": 435,
  "play": "jjfood",
- "play_hhi_sha256_16": "99e2d0f87c324c25",
+ "play_hhi_sha256_16": "fce767617bab412b",
  "render_flags": "--fps 30 --bg 600 --lut golden/macos9/sessions/user-corpus-captures/jjfood/jjfood-pages.json --capture-start-frame 0 --render-clamp-tick 6501 --idle-tail --font golden/macos9/sessions/original-bioclass/font/font.bin",
  "why": "W38-RATELAND k20=1.254: laugh 3416->3495 golden exact + k23 collateral; sip 3141->3151 (+0.17 bounded); net -6.69 summed over 435 rows"
 }

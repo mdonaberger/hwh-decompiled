@@ -47,17 +47,73 @@ pub struct MouthStream {
     pub evs: &'static [MouthEvT],
 }
 
+/// One W48 demo face-thing event: the observed overlay state at a census
+/// tick — the eye piece id (None = no overlay drawn; the exit frames
+/// lock no eye piece and the pre-stream frames are junk-class) and the
+/// Gary mouth patch id (None = the baked closed mouth shows — the flap's
+/// off-frame). The thing TLs are the per-piece face-thing positions in
+/// record+K space, derived as `measured TL − piece anchor` (the same G3
+/// invariant the base blit consumes: net bitmap TL = thing + anchor).
+/// Piecewise-constant on the WHOLE row: every event restates the full
+/// face state (eye + mouth), and that state holds until the next event.
+pub struct FaceEv {
+    pub tick: u64,
+    pub eye: Option<u16>,
+    pub mouth: Option<u16>,
+    pub eye_thing: (i32, i32),
+    pub mouth_thing: (i32, i32),
+}
+
+/// One demo census body's face-thing stream (the eye overlays + the Gary
+/// mouth patch — one draw class, the face-thing pieces over the body;
+/// ticket W48-DEMOPRES-LAND). Matt carries NO mouth patch anywhere (every
+/// m3/m8-band lock is junk ≤0.55 — his mouth motion lives in the baked
+/// art); his `mouth` column is None in every event.
+pub struct FaceThingStream {
+    pub body: u32,
+    pub evs: &'static [FaceEv],
+}
+
 /// Per-play mouth law. `fallback_words` = the generic engine-law path for
 /// plays without census data (unwired; see the module header).
+///
+/// `face_things` (W48 demo presence-art, target/w47-demopres FINDINGS
+/// §5.2/§5.3) carries the demo face-thing draw data: covered bodies draw
+/// their eye overlay + mouth patch straight from the stream, in a branch
+/// that precedes the W42 selector path AND the legacy `talk_patch_offset`
+/// toggle (that table stays bioclass-frozen — never edited). Plays
+/// without face streams (jjfood/philned) run the selector path verbatim.
 pub struct MouthProfile {
     pub streams: &'static [MouthStream],
     pub fallback_words: bool,
+    pub face_things: &'static [FaceThingStream],
 }
 
 impl MouthProfile {
     /// The stream for `body`, if this play carries one.
     pub fn stream(&self, body: u32) -> Option<&'static MouthStream> {
         self.streams.iter().find(|s| s.body == body)
+    }
+
+    /// The W48 face-thing stream for `body`, if this play carries one.
+    pub fn face_stream(&self, body: u32) -> Option<&'static FaceThingStream> {
+        self.face_things.iter().find(|s| s.body == body)
+    }
+
+    /// The observed face-thing state for `body` at `tick`
+    /// (piecewise-constant: the last event at or before the tick).
+    /// `None` before the body's first event and for every uncovered
+    /// body/play — nothing draws (the pre-stream frames are junk-class
+    /// in the census: no overlay is locked there).
+    pub fn face_at(&self, body: u32, tick: u64) -> Option<&'static FaceEv> {
+        let st = self.face_stream(body)?;
+        let lo = st.evs.partition_point(|e| e.tick <= tick);
+        if lo == 0 {
+            return None;
+        }
+        let ev = &st.evs[lo - 1];
+        debug_assert!(ev.tick <= tick);
+        Some(ev)
     }
 
     /// Whether the census draw path owns `body` in this play.
@@ -127,6 +183,7 @@ impl MouthProfile {
 pub static JJFOOD_PROFILE: MouthProfile = MouthProfile {
     streams: mouth_data::JJFOOD,
     fallback_words: false,
+    face_things: &[],
 };
 
 /// philned — the w40 census streams (254 bar locks; bodies 1/4) plus the
@@ -137,6 +194,23 @@ pub static JJFOOD_PROFILE: MouthProfile = MouthProfile {
 pub static PHILNED_PROFILE: MouthProfile = MouthProfile {
     streams: mouth_data::PHILNED,
     fallback_words: false,
+    face_things: &[],
+};
+
+mod face_data;
+
+/// demo — the W48 presence-art face things (bodies 16 Gary / 13 Matt;
+/// the w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.2–§5.3):
+/// the eye overlays (Gary's m1 decade 16113/16115/16119, Matt's m6 decade
+/// 13167/13163/13160) plus Gary's m3 mouth patches (16140 rest / 16143
+/// line-13 / 16132 lines 15+17, the flap off-rows as None). Matt carries
+/// no mouth stream (baked art). No viseme-selector streams: demo's
+/// mouth law exists to own the face-thing draw and preempt the legacy
+/// toggle path for covered bodies.
+pub static DEMO_PROFILE: MouthProfile = MouthProfile {
+    streams: &[],
+    fallback_words: false,
+    face_things: face_data::DEMO,
 };
 
 /// The generic engine-law fallback for plays without census data: no
@@ -147,6 +221,7 @@ pub static PHILNED_PROFILE: MouthProfile = MouthProfile {
 pub static FALLBACK: MouthProfile = MouthProfile {
     streams: &[],
     fallback_words: true,
+    face_things: &[],
 };
 
 /// Play-keyed profile selection (the WalkProfile filename convention).
@@ -156,7 +231,10 @@ pub static FALLBACK: MouthProfile = MouthProfile {
 /// byte-identical pin (mean 8.5201 vs 8.5206, 327/1688 rows changed —
 /// every changed row happened to hold or improve, but the freeze law is
 /// CMP_EXIT=0, and re-baselining a pinned play is the parent's call).
-/// Evidence: `target/w42-mouth/LANDING-READOUT.md`.
+/// Evidence: `target/w42-mouth/LANDING-READOUT.md`. demo is a census play
+/// since W48 — its profile carries ONLY face-thing streams (no viseme
+/// selector streams, no fallback), so the selector/word paths are inert
+/// there; the law is the face-thing draw + toggle preemption.
 pub fn profile_for(script: &std::path::Path) -> Option<&'static MouthProfile> {
     let name = script
         .file_name()
@@ -166,6 +244,8 @@ pub fn profile_for(script: &std::path::Path) -> Option<&'static MouthProfile> {
         Some(&JJFOOD_PROFILE)
     } else if name.contains("philned") {
         Some(&PHILNED_PROFILE)
+    } else if name.contains("demo") {
+        Some(&DEMO_PROFILE)
     } else {
         None
     }
@@ -253,6 +333,7 @@ mod tests {
             slot_pose: None,
             mouth_flip: false,
             pose_family: None,
+            staged_stack: false,
         }
     }
 
@@ -461,12 +542,69 @@ mod tests {
         assert!(profile_for(std::path::Path::new("/x/jjfood.hhi")).is_some());
         assert!(profile_for(std::path::Path::new("/x/philned.hhi")).is_some());
         assert!(profile_for(std::path::Path::new("/x/bioclass.hhi")).is_none());
+        // W48: demo carries ONLY face-thing streams (no viseme selector
+        // streams, no fallback) — the selector/word paths stay inert.
+        let demo = profile_for(std::path::Path::new("/x/demo.hhi")).expect("demo profile");
+        assert!(demo.streams.is_empty() && !demo.fallback_words);
+        assert!(!demo.face_things.is_empty());
+    }
+
+    /// The W48 demo face-thing stream resolves the pinned census states
+    /// (target/w47-demopres FINDINGS §2–§3): the per-window eye decades +
+    /// Gary's mouth patches at the per-piece face-thing TLs, the flap
+    /// off-rows as None, and NO mouth for Matt anywhere.
+    #[test]
+    fn demo_face_things_track_the_hallway_census() {
+        let demo = profile_for(std::path::Path::new("/x/demo.hhi")).unwrap();
+        // Gary (16): rest face → the line-13 lean face → the closed patch
+        // at the LEANED thing at 3945 → line 15 → the flap rows → the
+        // exit drops the eyes.
+        let g = |t| demo.face_at(16, t).unwrap();
+        assert!(demo.face_at(16, 3241).is_none(), "pre-hallway: nothing");
+        let e = g(3242);
+        assert_eq!((e.eye, e.mouth), (Some(16113), Some(16140)));
+        assert_eq!((e.eye_thing, e.mouth_thing), ((175, 73), (175, 73)));
+        let e = g(3765);
+        assert_eq!((e.eye, e.mouth), (Some(16115), Some(16143)));
+        assert_eq!((e.eye_thing, e.mouth_thing), ((149, 73), (152, 72)));
+        let e = g(3945);
+        assert_eq!(e.eye, Some(16115), "the eyes HOLD the lean state");
+        assert_eq!((e.mouth, e.mouth_thing), (Some(16140), (152, 72)));
+        let e = g(4095);
+        assert_eq!((e.eye, e.mouth), (Some(16119), Some(16132)));
+        assert_eq!((e.eye_thing, e.mouth_thing), ((175, 73), (175, 73)));
+        assert_eq!(g(4230).mouth, None, "the flap's OFF frame");
+        assert_eq!(g(4260).eye, Some(16113), "A-state eyes back");
+        assert_eq!(g(4500).mouth, Some(16132), "the flap's ON frame");
+        assert_eq!(g(4590).mouth, None, "OFF again");
+        let e = g(4605);
+        assert_eq!((e.eye, e.mouth), (None, None), "the exit frame");
+        // Matt (13): the m6 eye decade, NO mouth anywhere.
+        let m = |t| demo.face_at(13, t).unwrap();
+        assert!(demo.face_at(13, 3764).is_none());
+        let e = m(3765);
+        assert_eq!((e.eye, e.mouth), (Some(13167), None));
+        assert_eq!(e.eye_thing, (174, 64));
+        let e = m(3945);
+        assert_eq!((e.eye, e.mouth), (Some(13163), None));
+        assert_eq!(e.eye_thing, (191, 66));
+        let e = m(4230);
+        assert_eq!((e.eye, e.mouth), (Some(13160), None));
+        assert_eq!(e.eye_thing, (174, 64));
+        assert_eq!(m(4830).eye, None, "the exit frame");
+        // Uncovered bodies/profiles.
+        assert!(demo.face_at(12, 4000).is_none(), "Lilly untouched");
+        assert!(JJFOOD_PROFILE.face_at(6, 4000).is_none());
     }
 
     /// Stream integrity: sorted ticks, valid domains, per-body identity.
     #[test]
     fn stream_integrity() {
-        for (play, prof) in [("jjfood", &JJFOOD_PROFILE), ("philned", &PHILNED_PROFILE)] {
+        for (play, prof) in [
+            ("jjfood", &JJFOOD_PROFILE),
+            ("philned", &PHILNED_PROFILE),
+            ("demo", &DEMO_PROFILE),
+        ] {
             for st in prof.streams {
                 assert!(st.evs.iter().map(|e| e.0).fold(u64::MIN, |a, b| b.max(a)) <= u64::MAX);
                 assert!(st.evs.windows(2).all(|w| w[0].0 <= w[1].0), "{play} unsorted");
@@ -479,6 +617,24 @@ mod tests {
                     "{play} class domain"
                 );
                 assert_eq!(st.init_v20, rest_v20(st.body), "{play} init mismatch");
+            }
+            for st in prof.face_things {
+                assert!(
+                    st.evs.windows(2).all(|w| w[0].tick <= w[1].tick),
+                    "{play} face stream unsorted"
+                );
+                // Matt carries no mouth anywhere; Gary's ids sit in his
+                // m3 patch band; the eye ids in the m1/m6 overlay bands.
+                for e in st.evs {
+                    if let Some(m) = e.mouth {
+                        assert_eq!(st.body, 16, "{play} unexpected mouth on body {}", st.body);
+                        assert!((16100..16200).contains(&m), "mouth id {m} off-band");
+                    }
+                    if let Some(eye) = e.eye {
+                        let band = 16000..16200;
+                        assert!(band.contains(&eye) || (13100..13200).contains(&eye), "eye id {eye}");
+                    }
+                }
             }
         }
     }
