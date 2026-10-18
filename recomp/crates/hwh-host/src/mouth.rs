@@ -129,8 +129,11 @@ pub static JJFOOD_PROFILE: MouthProfile = MouthProfile {
     fallback_words: false,
 };
 
-/// philned — the w40 census streams (254 bar locks; bodies 1/4; body 2
-/// ABSENT and body 5 never locks — w41-sid: no stream, documented).
+/// philned — the w40 census streams (254 bar locks; bodies 1/4) plus the
+/// w45-foxmouth body-5 extension (the fox: 24 events; the w41-sid "never
+/// locks" negative was an instrument artifact — the block-51 strips lock
+/// 0.980-0.994 under the w40 method at the known origins,
+/// target/w45-foxmouth/FINDINGS.md). Body 2 ABSENT (documented).
 pub static PHILNED_PROFILE: MouthProfile = MouthProfile {
     streams: mouth_data::PHILNED,
     fallback_words: false,
@@ -225,7 +228,7 @@ mod tests {
             body,
             x: 0,
             y: 0,
-            z: 0,
+            ring_seq: 0,
             visible: true,
             pose: 1,
             shot_pose: 1,
@@ -363,7 +366,7 @@ mod tests {
         assert!(JJFOOD_PROFILE.covers(8));
         assert!(!JJFOOD_PROFILE.covers(15)); // bioclass bodies stay legacy
         assert!(PHILNED_PROFILE.covers(1) && PHILNED_PROFILE.covers(4));
-        assert!(!PHILNED_PROFILE.covers(5)); // w41-sid: body 5 never locks
+        assert!(PHILNED_PROFILE.covers(5)); // w45-foxmouth: the strips lock
         assert!(!PHILNED_PROFILE.covers(2)); // body 2 ABSENT
 
         let mut a = actor(4);
@@ -378,6 +381,64 @@ mod tests {
         assert!(PHILNED_PROFILE.draws_for(4, a.mouth_class.is_some()));
         // the staged state holds through silence (his rest: v20 0)
         assert_eq!((a.mouth_v20, a.mouth_class), (0, Some(1)));
+    }
+
+    /// The fox stream (w45-foxmouth): unstaged until his first census row
+    /// (t5840 — nothing draws while offstage/before it), the V20 arm at
+    /// v20 1 with the same-frame class-3 first row (5188), the class walk
+    /// over his two spans, the HOLD through the silent gap (the golden
+    /// keeps the closed 5185 — mouth_census f420-f425) and through the
+    /// tail at class 0 — where the U-flipped decade probe turns the same
+    /// cached state into the census's tail lock 5135.
+    #[test]
+    fn census_fox_stream_gap_hold_and_tail() {
+        let mut a = actor(5);
+        assert!(!PHILNED_PROFILE.draws_for(5, a.mouth_class.is_some()));
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut a));
+        assert_eq!((a.mouth_v20, a.mouth_class), (0, None)); // armed, unstaged
+
+        // offstage/pre-join ticks draw nothing
+        for t in [1u64, 5705, 5825] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!(a.mouth_class, None);
+
+        // t5840: the arm (v20 1) + the same-frame first row 5188 = class 3
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 5840);
+        assert_eq!((a.mouth_v20, a.mouth_class), (1, Some(3)));
+        // the line-31 walk (census rows): 5855 -> 2, 6050 -> 4, 6140 -> 0
+        for t in [5855u64, 5870, 5885, 5900, 5915, 5930, 5945, 5960, 5975,
+                  5990, 6005, 6035, 6050] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!(a.mouth_class, Some(4)); // 6050: 5189
+        for t in [6065u64, 6095, 6140] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!((a.mouth_v20, a.mouth_class), (1, Some(0))); // 6140: 5185
+
+        // the silent gap HOLDS the closed class (the golden draws 5185
+        // through 6155-6230; the lawfit rest law already sits at class 0 —
+        // no events, the cache law's silent hold)
+        for t in 6155..=6250 {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!((a.mouth_v20, a.mouth_class), (1, Some(0)));
+
+        // line 33 (second origin, same M decade): 6260 -> 2 ... 6335 -> 0
+        for t in [6260u64, 6275, 6290, 6305, 6320, 6335] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!((a.mouth_v20, a.mouth_class), (1, Some(0)));
+        // the tail holds forever; the census tail lock 5135 is the SAME
+        // cached state under the flipped (U) decade probe
+        for t in [6515u64, 6905, 7580] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!((a.mouth_v20, a.mouth_class), (1, Some(0)));
+        assert_eq!(selector_id(5, 1, true, 1, 3), 5188); // the f399 first row
+        assert_eq!(selector_id(5, 1, true, 1, 0), 5185); // the gap/tail hold (M)
+        assert_eq!(selector_id(5, 1, false, 1, 0), 5135); // the tail lock (U)
     }
 
     /// The generic fallback (documented, NOT fitted): flat class-0

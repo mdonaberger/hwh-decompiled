@@ -1,9 +1,16 @@
 //! W42-MOUTH generated census data-carry — DO NOT hand-edit.
 //! Regenerate: `python3 target/w42-mouth/gen_mouth_data.py` (repo root),
 //! then copy this file over `crates/hwh-host/src/mouth/mouth_data.rs`.
+//! Body-5 (philned fox) appended by `python3
+//! target/w45-foxmouth/gen_body5_data.py` from the w45-foxmouth census —
+//! the same G1 gate; its .rs.part is inserted verbatim below.
 //!
 //! Source: the w40 mouth census bar rows (NCC >= 0.90 & match24 >= 0.95,
-//! the G1 gate) joined by tick — target/w40-census/{jjfood,philned}.mouth_table.csv.
+//! the G1 gate) joined by tick — target/w40-census/{jjfood,philned}.mouth_table.csv;
+//! body 5 from target/w45-foxmouth/mouth_census.json (the w41-sid "never
+//! locks" negative was an instrument artifact: under the w40 method at the
+//! known origins the block-51 strips lock 0.980-0.994 / match24 0.984-0.997
+//! — target/w45-foxmouth/FINDINGS.md).
 //! Per body: the authored rest v20 plus the tick-sorted events; bool = true
 //! for a V20 event (utterance-arm/staging v20 run start; class resets to 0,
 //! the lawfit §3 rest law), false for a Class event (observed piece class
@@ -179,8 +186,10 @@ pub static JJFOOD: &[MouthStream] = &[
         ] },
 ];
 
-/// philned census streams (95 events over 2 bodies; body 2 ABSENT, body 5
-/// never locks — w41-sid).
+/// philned census streams (119 events over 3 bodies; body 2 ABSENT —
+/// w41-sid; body 5 = the w45-foxmouth census extension, his two speech
+/// spans + the held closed rest through the gap/tail — the w41-sid "never
+/// locks" negative was an instrument artifact).
 pub static PHILNED: &[MouthStream] = &[
     MouthStream { body: 1, init_v20: 2, evs: &[
             (155, true, 2),
@@ -287,5 +296,31 @@ pub static PHILNED: &[MouthStream] = &[
             (3350, false, 3),
             (3380, false, 4),
             (3395, false, 3)
+        ] },
+    MouthStream { body: 5, init_v20: 0, evs: &[
+            (5840, true, 1),
+            (5840, false, 3),
+            (5855, false, 2),
+            (5870, false, 1),
+            (5885, false, 0),
+            (5900, false, 1),
+            (5915, false, 0),
+            (5930, false, 2),
+            (5945, false, 3),
+            (5960, false, 1),
+            (5975, false, 0),
+            (5990, false, 1),
+            (6005, false, 0),
+            (6035, false, 1),
+            (6050, false, 4),
+            (6065, false, 3),
+            (6095, false, 2),
+            (6140, false, 0),
+            (6260, false, 2),
+            (6275, false, 4),
+            (6290, false, 1),
+            (6305, false, 0),
+            (6320, false, 2),
+            (6335, false, 0)
         ] },
 ];

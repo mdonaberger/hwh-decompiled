@@ -1,7 +1,8 @@
 //! ScenePlayer — the headless playback engine (tickets 010/011/014/018 core).
 //!
 //! Implements [`hwh_logic::dispatch::HostDispatch`] against a 640x320 indexed
-//! stage: shot changes swap the background, actors composite by z-order, sound
+//! stage: shot changes swap the background, actors composite in the 0x5648
+//! ring draw order (`ring_seq` — the w43-ring SPEC slot-ASC stack law), sound
 //! cues schedule clips into an offline 22 kHz mixdown, speech records caption
 //! events. Timing is a deterministic tick stepper (30 ticks/sec, the WM_TIMER
 //! rate, `FUN_1098_015b`) — no wall clock anywhere.
@@ -97,7 +98,13 @@ pub struct StageActor {
     pub body: u32,
     pub x: i32,
     pub y: i32,
-    pub z: i32,
+    /// The actor's position in the engine's 0x5648 animation-thing ring
+    /// (w43-ring SPEC): ascending seq = draw order (head-first walk = oldest
+    /// BOTTOM, newest TOP). Stamped `++counter` at every stage entry (the
+    /// ctor's tail-append, HH16 1020:06c4-071e) and RE-STAMPED slot-ASC at
+    /// every restage (walk-end restage / op-3 place / op-18 shot — SPEC
+    /// §1.5, the golden stack law). There is NO z in the engine draw path.
+    pub ring_seq: u64,
     pub visible: bool,
     /// op-1 pose value — the ACT VERB payload. Wave-26: op-1 IS the act
     /// verb (the value also feeds the body4 idle-overlay predicate as
@@ -809,6 +816,9 @@ pub struct Player<'a> {
     /// playing art is painted over the backdrop every frame.
     pub projector_button: [Im08Image; 2],
     pub actors: Vec<StageActor>,
+    /// Monotone ring stamp counter (the 0x5648 ring position source; see
+    /// [`StageActor::ring_seq`] and [`Player::ring_restage`]).
+    pub ring_counter: u64,
     pub caption: Option<Caption>,
     pub tick: u64,
     pub mix: Vec<i16>,
@@ -974,9 +984,54 @@ impl<'a> Player<'a> {
     /// fields are untouched (wave-21 surface).
     pub fn abspos(&mut self, char_id: i32, x: i32, y: i32) {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            let entering = !a.visible;
             a.x = x;
             a.y = y;
             a.visible = true;
+            if entering {
+                // W43-RING: the first land of a walk-in (op-15 entry-anchor
+                // walk, the corpus entrances) is the thing's creation —
+                // tail-append, TOP until the next restage (SPEC §1.5/§6.2).
+                self.ring_enter(char_id);
+            }
+        }
+    }
+
+    /// The compose draw order: `ring_seq` ascending = the 0x5648 ring
+    /// head-forward walk (oldest BOTTOM first, newest TOP last; w43-ring
+    /// SPEC §1.3). Invisible actors ride along (seq 0 / stale) and skip at
+    /// the draw site.
+    pub fn ring_order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.actors.len()).collect();
+        order.sort_by_key(|i| self.actors[*i].ring_seq);
+        order
+    }
+
+    /// The ring TAIL-append (the ctor's enter path, HH16 1020:06c4-071e):
+    /// a thing created/staged mid-scene (op-8 opening placement, op-15
+    /// offstage walk-in, re-show) becomes the NEWEST — TOP until the next
+    /// restage re-stamps (SPEC §1.5).
+    fn ring_enter(&mut self, char_id: i32) {
+        self.ring_counter += 1;
+        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            a.ring_seq = self.ring_counter;
+        }
+    }
+
+    /// The restage re-stamp (w43-ring SPEC §1.5 — the law that keeps Chuck
+    /// over Tiffanie across her walk-end restage): at every restage event
+    /// (walk-end restage / op-3 place / op-18 shot) the onstage cast's ring
+    /// positions re-establish in SLOT-ASC order. The golden stack —
+    /// Tiffanie(3) bottom → Chuck(6) → Billie(7) → JJ(8) → Lucille(10) top —
+    /// is exactly slot-ASC and is stable across restages by construction.
+    fn ring_restage(&mut self) {
+        let mut slots: Vec<usize> = (0..self.actors.len()).collect();
+        slots.sort_by_key(|&i| self.actors[i].char_id);
+        for i in slots {
+            if self.actors[i].visible {
+                self.ring_counter += 1;
+                self.actors[i].ring_seq = self.ring_counter;
+            }
         }
     }
 
@@ -1004,6 +1059,11 @@ impl<'a> Player<'a> {
             // a held act cel does not survive it (last writer wins).
             a.action_cel = None;
         }
+        // W43-RING: the completion notify is a RESTAGE event — the whole
+        // onstage cast re-stamps slot-ASC (SPEC §1.5; golden rows 4-5:
+        // Chuck still over Tiffanie at f330 after her t4591-4677 walk,
+        // Lucille over Billie through her own t2280-2378 walk-out).
+        self.ring_restage();
         self.log(&format!("walk_end_restage {char_id}"));
     }
 
@@ -1140,6 +1200,7 @@ impl<'a> Player<'a> {
             backdrop,
             projector_button,
             actors: Vec::new(),
+            ring_counter: 0,
             caption: None,
             tick: 0,
             mix: Vec::new(),
@@ -1434,9 +1495,9 @@ impl<'a> Player<'a> {
     }
 
     /// Render the current state: dress the three layers (background →
-    /// actors by z → caption), flatten onto gDressed, promote to gFinal —
-    /// the original's two-surface flow with per-layer offscreen buffers
-    /// (tickets 010/011).
+    /// actors in ring order → caption), flatten onto gDressed, promote to
+    /// gFinal — the original's two-surface flow with per-layer offscreen
+    /// buffers (tickets 010/011).
     pub fn render(&mut self) {
         // gDressed starts as the stage background (black); the transparent
         // layers above it. Each layer starts fully transparent (index 255
@@ -1555,10 +1616,11 @@ impl<'a> Player<'a> {
                 },
             );
         }
-        // Actors: recomp-side painter order (stable ascending by shot z;
-        // the engine itself draws in 0x5648 ring insertion order — no
-        // z-sort exists in the binary). NO SCALING, ever: the original
-        // blit is pure translation — dest dims = sprite dims
+        // Actors: the engine's 0x5648 ring draw order emulated by
+        // `ring_seq` (the w43-ring SPEC: head-forward pump = oldest BOTTOM,
+        // newest TOP; slot-ASC stack re-stamped at every restage — the
+        // golden-measured law, w43-ring/SPEC.md §1-§2). NO SCALING, ever:
+        // the original blit is pure translation — dest dims = sprite dims
         // (FUN_10f0_3e52, hh16_raw.c:33546-33571) and no StretchBlt exists
         // anywhere in the recovered draw path. User-verified against the
         // original software: actors are never resized; they move in 2D only.
@@ -1577,8 +1639,7 @@ impl<'a> Player<'a> {
         // SLICE 33c sprite selection: select_actor_art (above) — the
         // instrument-derived art rule, replacing the 33a probe knobs
         // (HWH_ACT_FR / HWH_ACT_SHOTPOSE, deleted).
-        let mut order: Vec<usize> = (0..self.actors.len()).collect();
-        order.sort_by_key(|i| self.actors[*i].z); // recomp-side painter model (stable ascending); the engine has NO z-sort — its draw order is the 0x5648 ring insertion order (hh16_raw.c:6820-6906)
+        let order = self.ring_order();
         // W43 talk-cel: the per-play fam-record switch (the op-4 k+1 talk
         // fam override; jjfood only — see the profile).
         let fam_record = self.talkcel_law.is_some_and(|l| l.fam_record);
@@ -2219,10 +2280,22 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     }
     fn move_to(&mut self, char_id: i32, x: i32, y: i32) {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            let entering = !a.visible;
             a.x = x;
             a.y = y;
             a.visible = true;
+            if entering {
+                // W43-RING: an op-3 place of an offstage actor creates the
+                // thing (demo school: "Matt enters by explicit move") —
+                // tail-append TOP first, then the op-3 restage below lands
+                // him in slot order (SPEC §1.5).
+                self.ring_enter(char_id);
+            }
         }
+        // W43-RING: the op-3 place is a restage event (SPEC §1.5) — the
+        // whole onstage cast re-stamps slot-ASC. Idempotent with the
+        // collapsed path's immediately following walk_end_restage.
+        self.ring_restage();
         self.log(&format!("move {char_id} {x} {y}"));
     }
     fn face(&mut self, char_id: i32, facing: i32) {
@@ -2259,15 +2332,32 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     }
     fn animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            let entering = !a.visible;
             a.x += dx;
             a.y -= dy;
             a.visible = true;
+            if entering {
+                // W43-RING: a collapsed op-15 walk-in (the charge-law
+                // instant drain — bioclass/demo/005) creates the thing at
+                // the ring TAIL (TOP). NO restage here: the port's frozen
+                // collapsed path fires no completion notify, and the engine
+                // job drains with its notify in the same arming pass — the
+                // next restage event re-stamps (SPEC §1.5/§6.2).
+                self.ring_enter(char_id);
+            }
         }
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
     }
     fn visibility(&mut self, char_id: i32, state: i32) {
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+            let entering = state != 0 && !a.visible;
             a.visible = state != 0;
+            if entering {
+                // W43-RING: a re-show creates the thing at the TAIL
+                // (TOP) — [INFERENCE per SPEC §1.5; the corpus carries
+                // only hide events (jjfood `visibility 8 0`)].
+                self.ring_enter(char_id);
+            }
         }
         self.log(&format!("visibility {char_id} {state}"));
     }
@@ -2295,16 +2385,15 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     }
     fn shot(&mut self, fields: &[i32]) {
         let placed = hwh_logic::shot::shot_placements(fields);
-        for (slot, x, y, pose, mood, z) in placed.iter().copied() {
+        for (slot, x, y, pose, mood, _record_z) in placed.iter().copied() {
             if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == slot) {
                 a.x = x;
                 a.y = y;
                 a.shot_pose = pose;
                 a.mood = mood;
                 a.pose = pose;
-                a.z = z;
                 a.visible = true;
-                self.log(&format!("place slot {slot} at scene ({x},{y}) z={z}"));
+                self.log(&format!("place slot {slot} at scene ({x},{y})"));
             }
         }
         // THE SHOT RESTAGES THE STAGE. The record's placement list is
@@ -2326,6 +2415,10 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 a.visible = false;
             }
         }
+        // W43-RING: the shot op is a RESTAGE event (SPEC §1.5) — the new
+        // onstage cast re-stamps slot-ASC (the record z is never read by
+        // the engine draw path; see StageActor::ring_seq).
+        self.ring_restage();
         // PER-INSTANCE FACING (the 1170:1c97 membership law, restage
         // form): the placement list IS the membership — listed actors
         // face right (0563 param 0 → the +0x10 idle twin), everyone else
@@ -2454,6 +2547,9 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
             // actor-ref list starts ON-stage, facing right").
             a.mirror_init = false;
         }
+        // W43-RING: the opening placement CREATES the thing — tail-append
+        // in op-8 list order, TOP until the first restage (SPEC §1.5).
+        self.ring_enter(slot);
         self.log(&format!("place slot {slot} at scene ({x},{y}) (opening)"));
     }
     fn slot_state(&mut self, slot: i32, state: i32) {
@@ -2956,7 +3052,7 @@ mod tests {
             body: 15,
             x: 0,
             y: 0,
-            z: 0,
+            ring_seq: 0,
             visible: true,
             pose: 0,
             shot_pose: 1,
@@ -3617,6 +3713,79 @@ mod tests {
         assert!(
             p.actors.iter().all(|a| !a.mirror_init),
             "in-list slots start facing right (row-36 1c97 law)"
+        );
+    }
+
+    /// W43-RING: the draw order is `ring_seq` ASC — enter at the TOP
+    /// (tail-append), slot-ASC re-stamp at every restage (SPEC §1.5).
+    #[test]
+    fn ring_order_enters_top_and_restamps_slot_asc() {
+        let mut p = test_player();
+        // The jjfood wall cast, spawned INVISIBLE in roster order (the
+        // play_hhi cast spawn).
+        for slot in [7, 8, 10, 6, 3] {
+            let mut a = actor(slot);
+            a.visible = false;
+            p.actors.push(a);
+        }
+        let order = |p: &Player| {
+            let seqs = p.ring_order();
+            seqs.iter()
+                .filter(|&&i| p.actors[i].visible)
+                .map(|&i| p.actors[i].char_id)
+                .collect::<Vec<i32>>()
+        };
+        // Opening places: creation order = list order (JJ then Billie) —
+        // Billie (placed last) draws on top of JJ pre-restage.
+        p.opening_place(8, 379, 13);
+        p.opening_place(7, -67, 56);
+        assert_eq!(order(&p), vec![8, 7], "JJ (older) then Billie (newest = top)");
+        // A restage re-stamps the onstage cast SLOT-ASC: Billie(7) under JJ(8).
+        p.walk_end_restage(7);
+        assert_eq!(order(&p), vec![7, 8], "slot-ASC after restage: Billie(7) bottom, JJ(8) top");
+        // A mid-scene walk-in (Lucille, first abspos land) enters at TOP.
+        p.abspos(10, 395, 5);
+        assert_eq!(order(&p), vec![7, 8, 10], "walk-in enters at the top");
+        // Her walk-end restage re-stamps slot-ASC; she STAYS top (slot 10).
+        p.walk_end_restage(10);
+        assert_eq!(order(&p), vec![7, 8, 10], "post-restage slot-ASC");
+        // A LOWER-slot walk-in (Chuck 6) starts TOP, then the restage
+        // re-stamps him BOTTOM — the SPEC §2 row-7 flip.
+        p.abspos(6, 395, 5);
+        assert_eq!(order(&p), vec![7, 8, 10, 6], "Chuck newest: top during the walk");
+        p.walk_end_restage(6);
+        assert_eq!(
+            order(&p),
+            vec![6, 7, 8, 10],
+            "post-restage: Chuck(6) bottom, Billie(7), JJ(8), Lucille(10) top"
+        );
+    }
+
+    /// W43-RING: an op-18 shot restages — the record's cast re-stamps
+    /// slot-ASC regardless of placement order; offstage actors keep seq 0
+    /// (invisible, never drawn).
+    #[test]
+    fn shot_restage_stamps_record_cast_slot_asc() {
+        let mut p = test_player();
+        for slot in [6, 2] {
+            p.actors.push(actor(slot));
+        }
+        // Demo bath shot: ONLY Lilly (slot 2) placed; Gary (6) goes offstage.
+        p.shot(&[12, 1, 2, 156, 50, 1, 3, 4]);
+        assert_eq!(
+            p.ring_order().len(),
+            2,
+            "all actors listed in the order (invisible ones skip at draw)"
+        );
+        assert_eq!(p.actors[0].ring_seq, 0, "offstage Gary keeps seq 0");
+        assert!(p.actors[1].ring_seq > 0, "Lilly stamped by the restage");
+        // The school shot re-stages both: slot-ASC holds regardless of the
+        // record's list order (slot 2 listed LAST still draws FIRST).
+        p.shot(&[14, 2, 6, 116, 59, 1, 3, 2, 2, 115, 50, 1, 3, 4]);
+        assert!(
+            p.actors.iter().find(|a| a.char_id == 2).unwrap().ring_seq
+                < p.actors.iter().find(|a| a.char_id == 6).unwrap().ring_seq,
+            "slot 2 (Lilly) under slot 6 (Gary) regardless of list order"
         );
     }
 

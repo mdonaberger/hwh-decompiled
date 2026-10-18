@@ -44,7 +44,7 @@ fn player_with_demo_pair() -> Player<'static> {
             body,
             x: 57,
             y: 42,
-            z: 0,
+            ring_seq: 0,
             visible: true,
             pose: 1,
             shot_pose: 1,

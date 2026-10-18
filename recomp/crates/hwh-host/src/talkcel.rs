@@ -72,9 +72,9 @@ pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
     fam_record: true,
 };
 
-/// philned — the w40 census facing records (bodies 1/4; the same
-/// documented negatives as the mouth profile: body 2 ABSENT, body 5
-/// never locks — w41-sid).
+/// philned — the w40 census facing records (bodies 1/4) plus the
+/// w45-foxmouth body-5 extension (the fox: M from his first census row
+/// t5840, the U flip at t6515; the same documented body-2 negative).
 pub static PHILNED_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::PHILNED,
     fam_record: false,
@@ -152,7 +152,7 @@ mod tests {
             body,
             x: 0,
             y: 0,
-            z: 0,
+            ring_seq: 0,
             visible: true,
             pose: 1,
             shot_pose: 1,
@@ -224,6 +224,30 @@ mod tests {
         assert_eq!(jj.stream(6).unwrap().evs, &[(2736, false)]);
         // Billie never mirrors (246 bar rows, one all-false record).
         assert_eq!(jj.stream(7).unwrap().evs, &[(336, false)]);
+    }
+
+    #[test]
+    fn fox_record_opens_true_and_flips_at_the_census_rows() {
+        // w45-foxmouth: the fox's record = the strip-decade probe series
+        // (the 355/355 joint-lock law on his own rows) — M from his first
+        // census row (t5840, 5188@0.994), the U flip at t6515 (5135@0.981,
+        // the census-pinned flip-back w44-fox §4 bounded 6455..6680).
+        let mut a = actor(5);
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut a));
+        assert_eq!(a.facing_record, Some(false), "walk-in = base side");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 5825);
+        assert_eq!(a.facing_record, Some(false), "absent pre-join");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 5840);
+        assert_eq!(a.facing_record, Some(true), "his first M census row");
+        for t in [6140u64, 6245, 6330] {
+            PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), t);
+        }
+        assert_eq!(a.facing_record, Some(true), "holds through gap + line 33");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 6515);
+        assert_eq!(a.facing_record, Some(false), "the tail flip");
+        // the record gates SPEAKING draws only — his silent tail twin
+        // keeps the applied-latch law (actor_mirrored), which the census
+        // tail locks corroborate (U base 5101/02 + U strip 5135).
     }
 
     #[test]

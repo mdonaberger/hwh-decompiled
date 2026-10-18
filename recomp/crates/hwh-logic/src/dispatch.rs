@@ -198,7 +198,19 @@ pub trait InsertEngine {
     fn pred_1e56(&mut self, obj: TokenRef) -> bool;
 
     /// FUN_1008_112f(inner_thing, obj, pos) — api+0x8c
-    /// (`lcall es:[bx+0x8c]`, 1008:0x1159). Handler NOT recovered (residual).
+    /// (`lcall es:[bx+0x8c]`, 1008:0x1159). W43-RING byte decode (SPEC
+    /// §1.4): the api tables are `[0x4f0c]` = obj+0, `[0x4f10]` = obj+4
+    /// (proven by the ACTN Face op's `[0x4f0c]+0x30` and the `FUN_1078_036d`
+    /// ctor store order matching the HH16 entry-16 fixup block 1:1), so
+    /// +0x8c on `[0x4f10]` = **obj+0x90 = HH16 1020:13b = HIT TEST** —
+    /// `hit_test(thing, x, y) -> bool` (1020:0153-0190: thing sprite
+    /// presence, arg minus thing xy, masked pixel probe via 10f0:3cfe).
+    /// `pos` here is really the (x, y) pair's dword. The shape-level port
+    /// below stays faithful; only the "apply to the thing" READING was
+    /// wrong — 33a6 is the interactive "insert the token at the index of
+    /// the thing hit at (x,y)" funnel, NOT the actor stacking mechanism
+    /// (the stack is the 0x5648 ring: ctor tail-append + restage re-stamp,
+    /// w43-ring SPEC §1.2/§1.5).
     fn api_8c_apply(&mut self, obj: TokenRef, pos: i32);
 
     /// FUN_1008_0ec1(inner_thing, &out1, &out2) — api+0x58
@@ -214,7 +226,9 @@ pub trait InsertEngine {
 }
 
 /// FUN_1148_3b4b(scene, obj, pos) @346d/34d5: if the 1190:1e56 byte predicate
-/// holds, apply (obj, pos) to the thing via api+0x8c (funnel @3b6a-3b88).
+/// holds, funnel (obj, pos) through api+0x8c (@3b6a-3b88) — which is the
+/// HH16 HIT TEST (obj+0x90 = 1020:13b), not an apply: `pos` = the clicked
+/// (x, y) dword (w43-ring SPEC §1.4; the shape-level port stays faithful).
 fn apply_3b4b(engine: &mut dyn InsertEngine, obj: TokenRef, pos: i32) {
     if engine.pred_1e56(obj) {
         engine.api_8c_apply(obj, pos);

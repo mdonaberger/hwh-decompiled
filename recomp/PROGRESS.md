@@ -35,8 +35,14 @@
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
-:> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
-:> **5.9407** @506 · jjfood **8.5787** @435 (wave-44: THE OVERLAY
+:> bioclass 8.5206 @1689 · demo **4.7121** @181 · 005 5.2729 @281 · philned
+:> **5.9333** @506 · jjfood **8.4293** @435 (wave-45: THE RING ORDER —
+:> enter-at-top tail-append + slot-ASC restage re-stamp replaces the z
+:> painter, jjfood −0.1494 (202 improve / 0 worsen), the overlap table
+:> reproduced; the fox body-5 mouth carry, philned −0.0075; demo +0.0010
+:> = the restage primitive's corpus-underdetermined 37 rows — kept, the
+:> W45-RING-PRIMITIVE decode queued; bioclass/005 CMP_EXIT=0
+:> parent-verified). Wave-44: THE OVERLAY
 :> REMOVAL — the census falsifies the head-only mood overlay in both
 :> plays; pose_family rides the whole-body family tier under the landed
 :> record/facing laws; jjfood 9.4872 → 8.5787 = −0.9085, the project's
@@ -1801,5 +1807,73 @@ code touched; pins untouched.
   fox mouth/overlay extension (philned −0.19); the ring_seq landing
   (engine law + overlap table ready); the menu-gag revert + server-hand
   prop clock (the act page-clock family); the restage event + 15/16
+  deltas; the 005 geometry retry (CloudMounter STILL offline);
+  ticket-003 capture-blocked.
+
+## Session addendum 2026-10-17 (wave 45) — THE RING ORDER LANDED (jjfood 8.4293) + the fox mouth carry (philned 5.9333); both census conflicts adjudicated (Lucille = already-fixed; Chuck parked, Tiffanie exits); the prop clock refuted (backdrop art + palette realization are the real lane)
+
+- THE RING LANDING (agent RingLand; parent re-gated all five):
+  `StageActor::ring_seq` + `ring_counter` replace the z painter model —
+  enter-at-TOP (the HH16 1020:06c4 tail-append) at opening_place and the
+  first-visible transitions, slot-ASC re-stamp at walk_end_restage/shot/
+  move_to, compose = ring ASC (the head-forward pump); `Actor::z`
+  deleted end-to-end. The overlap table reproduced on the post render
+  (Chuck-over-Tiffanie 41.95→34.77; Lucille-over-Chuck 42.07→20.91, her
+  band 0.937 vs golden 0.89-class). **jjfood 8.5787 → 8.4293 (−0.1494,
+  202 improve / 0 worsen)**; bioclass HARD GATE holds (0 changed); 005
+  byte-inert incl. both walk windows; demo +0.0010 — the ONE
+  against-prediction datum: the f148/f165 hand-over-sleeve overlap sides
+  with the OLD order, so the restage PRIMITIVE is corpus-underdetermined
+  (jjfood row 4 and demo t3675 pull it opposite ways). Director ruling:
+  keep the law (−0.1494 vs +0.0010); the W45-RING-PRIMITIVE decode (the
+  1020:062a insert semantics + restage path) stays queued. Also landed:
+  the dispatch.rs insert-funnel correction (api+0x8c = the 1020:13b hit
+  test).
+- THE FOX MOUTH CARRY (agent FoxMouth): philned body 5 streams (24
+  mouth events + 2 facing flips; the w41-sid negative was pure
+  instrument artifact — G1-class locks 0.9806-0.9938 on 116/117 span
+  frames); the tail flip-back 5135 reproduces with ZERO extra events.
+  **philned 5.9407 → 5.9333**; byte-inert on every non-philned play
+  (control-build proven). The hands-band defect = PHIL's neighbor ink
+  (the port's body 4 sits ~25px into the fox box) — spec'd for a body-4
+  finale census, NOT hacked. The cap/eyes overlay family (5160/5121)
+  censused + spec'd, unlanded. NOTE: the philned chain's default clamp
+  (1688) predates the fox — full-session renders need --render-clamp-tick
+  9182 (documented).
+- THE LUCILLE ADJUDICATION (agent LucilleAdjud): BOTH readings
+  half-right — the port DID drop her base on the w43 tree, but the
+  suppressor was the retired mood_head branch: **the w44 overlay removal
+  already collected the −0.45** (post-landing: base 10252 @ (52,56)
+  occl-crop 0.832, tail rows −0.128). Lever STRUCK; position/cel/presence
+  now match golden. Instrument laws recorded: diff-cropped masks are
+  BANNED as presence evidence (circular); KNOWN[10] park origin (14,49)
+  (±3 windows from (34,50) provably can't reach TL (52,56)).
+- THE STAGED-EXIT ADJUDICATION (agent StagedExitAdjud): the conflict
+  SPLITS — **Chuck is PARKED** (w42 right: head-ink 90.3% match at the
+  law TL, presence window never closes, his 6380 overlay + body peek
+  strip real; his +0.209 half of FX-1 was menu-gag contamination) and
+  **Tiffanie EXITS** (w44-tail right: her box is byte-exact bare wall
+  from t4746; the 0.599 NCC was template-vs-wall correlation; the ghost
+  strip = 3390≡3490 byte twins fooling the self-lock). Her exit lands
+  between t4686-4746, decode-able via the post-walk slot records 22+23
+  @4935 (vs Chuck's single 17). Spec A filed (W45-TIFFEXIT: clear
+  char-3 visibility at the walk-end exit; +0.356 the real half).
+- THE PROP CLOCK REFUTED (agent PropClock): the counter/paws/board are
+  BAKED backdrop art (byte-identical to SCENES1 Im08 170; zero prop ops
+  in the script or events). The 5691 "freeze" dates were artifacts
+  (Lucille's pose + Billie's mouth close). The REAL render defects:
+  **PR-A** the port's backdrop sits 1px left of golden (sharp-sweep
+  minimum dx=+1 on 5 rects), **PR-B** the dither-index palette
+  realization (the navy/cyan checkerboard paints verbatim in the port
+  vs soft warm cream in golden — bioclass's signature is REVERSED, so
+  the realization LUT is capture-derived per play; bioclass byte gate
+  stays hard). Lane bound ≈ +0.4 play, realized +0.1..+0.2. w44-tail's
+  menu reading corrected (the two-column board's item text is identical
+  both sides; only the header-band dither differs).
+- NEXT QUEUE (wave-46): W45-TIFFEXIT (the char-3 walk-end exit,
+  +0.356); the ring-primitive decode (demo's 37 rows); PR-A/PR-B (the
+  backdrop offset + the per-play dither realization); the fox cap/eyes
+  overlay + Phil's finale position census; the act page-clock landing
+  (Option A, event-stream); the restage record-swap event + 15/16
   deltas; the 005 geometry retry (CloudMounter STILL offline);
   ticket-003 capture-blocked.

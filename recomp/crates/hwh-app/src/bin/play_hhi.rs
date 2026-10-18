@@ -325,7 +325,7 @@ fn main() {
             }
         }
     }
-    for (i, &cid) in placed.iter().enumerate() {
+    for &cid in placed.iter() {
         let ch = scene.play.char_by_slot(cid);
         // Family selection — the version-split cast law
         // (hwh-host::player::cast_body): v110 plays resolve the ACTR
@@ -349,7 +349,9 @@ fn main() {
             body,
             x: -300,
             y: 8, // view coords: 8px above the view floor (op-3 convention)
-            z: i as i32,
+            // Ring position 0 until the opening/shot/walk-in stamps it
+            // (StageActor::ring_seq — the w43-ring draw-order law).
+            ring_seq: 0,
             visible: false,
             pose: 1,
             shot_pose: 1, // real pose/mood arrive with the shot-op record
@@ -381,7 +383,7 @@ fn main() {
             mouth_flip: false,
             pose_family: None,
         });
-        player.log(&format!("cast {cid} body={body} (offstage) z={i}"));
+        player.log(&format!("cast {cid} body={body} (offstage)"));
     }
     }
 

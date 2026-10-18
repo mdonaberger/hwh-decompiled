@@ -17,11 +17,17 @@
 //!
 //! Z-order: the engine has NO z and NO sort. Draw order is the 0x5648
 //! circular ring walk (head first — hh16_raw.c:6820-6906, 7940-7979):
-//! plain insertion order, nothing else. `FUN_1020_1412` is the AnimateIdle
-//! thing-VM (slice 33o), not a z-sort — the old seg-1020 annotation
-//! "Objects with higher z-order are drawn later" was a wrong attribution.
-//! The recomp keeps its own stable ascending painter sort player-side
-//! (golden-validated; no engine counterpart).
+//! insertion order — ctor tail-append (HH16 1020:06c4-071e), so oldest
+//! BOTTOM, newest TOP. `FUN_1020_1412` is the AnimateIdle thing-VM (slice
+//! 33o), not a z-sort — the old seg-1020 annotation "Objects with higher
+//! z-order are drawn later" was a wrong attribution. The observable stack
+//! law (w43-ring SPEC §1.5): the ONSTAGE cast's ring positions are
+//! RE-STAMPED slot-ASC at every restage (walk-end restage / op-3 place /
+//! op-18 shot) — a mid-scene creation (offstage walk-in) enters at the TOP
+//! and stays there until the next restage. The recomp emulates exactly
+//! this with `StageActor::ring_seq` + `Player::ring_restage` (player.rs;
+//! the golden-validated jjfood stack: Tiffanie bottom → Chuck → Billie →
+//! JJ → Lucille top).
 
 use crate::framebuf::Frame;
 

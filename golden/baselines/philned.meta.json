@@ -1,12 +1,12 @@
 {
- "commit": "125f5c50",
- "date": "2026-10-17T21:30:24Z",
+ "commit": "6e995890",
+ "date": "2026-10-18T00:07:25Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.9407,
- "note": "wave-43 (TALK-CEL TWIN/FAM: twin = the facing record while speaking (never a speaking flag), fam = the op-4 k+1 record re-read; play-keyed facing_data census carry; one facing probe shared with the mouth)",
+ "mean_mae": 5.9333,
+ "note": "wave-45 (fox body-5 mouth/talkcel data-carry: the Charlotte spans + tail hold; every fox window improved)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "13b6328d28d126c1",
+ "play_hhi_sha256_16": "99e2d0f87c324c25",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }

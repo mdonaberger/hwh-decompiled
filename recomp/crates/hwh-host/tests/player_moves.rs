@@ -27,7 +27,7 @@ fn player_with_gus() -> Player<'static> {
         body: 11,
         x: 139,
         y: 86,
-        z: 0,
+        ring_seq: 0,
         visible: true,
         pose: 1,
         shot_pose: 1,

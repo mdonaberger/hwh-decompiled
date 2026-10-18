@@ -33,7 +33,7 @@ fn kid(body: u32, shot_pose: i32) -> StageActor {
         body,
         x: 0,
         y: 0,
-        z: 0,
+        ring_seq: 0,
         visible: true,
         pose: 1,
         shot_pose,
