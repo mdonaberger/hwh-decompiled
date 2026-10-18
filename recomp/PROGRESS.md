@@ -35,8 +35,12 @@
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
 :> 0/1689 > 20; demo carries 2 known capture outliers @ticks 0/300 and
 :> philned 2 @ticks 5/20 — all four byte-stable since their strikes):
-:> bioclass 8.5206 @1689 · demo **4.7121** @181 · 005 5.2729 @281 · philned
-:> **5.9333** @506 · jjfood **8.4293** @435 (wave-45: THE RING ORDER —
+:> bioclass 8.5206 @1689 · demo 4.7111 @181 · 005 5.2729 @281 · philned
+:> **5.9332** @506 · jjfood **8.4293** @435 (wave-47: THE RING EXTENT
+:> LAW — the re-stamp fires only on boundary-crossing entrance
+:> completions; demo recovered 4.7111, philned 5.9332, jjfood byte-proof;
+:> PR-A reverted (demo +0.203 — the fg px derivation decode queued).
+:> Wave-45: THE RING ORDER —
 :> enter-at-top tail-append + slot-ASC restage re-stamp replaces the z
 :> painter, jjfood −0.1494 (202 improve / 0 worsen), the overlap table
 :> reproduced; the fox body-5 mouth carry, philned −0.0075; demo +0.0010
