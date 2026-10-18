@@ -1584,10 +1584,10 @@ impl WalkDriver {
     /// (char_id, Some(bank id) = draw / None = the release clear) — the
     /// action_cel commit, completed char_ids — the walk-end restage
     /// class, `Player::walk_end_restage`).
-    fn tick(&mut self, now: u64) -> (Vec<(i32, i32, i32)>, Vec<(i32, Option<i16>)>, Vec<i32>) {
+    fn tick(&mut self, now: u64) -> (Vec<(i32, i32, i32)>, Vec<(i32, Option<i16>)>, Vec<(i32, bool)>) {
         let mut landed = Vec::new();
         let mut cels: Vec<(i32, Option<i16>)> = Vec::new();
-        let mut done: Vec<i32> = Vec::new();
+        let mut done: Vec<(i32, bool)> = Vec::new();
         for slot in &mut self.active {
             if now <= slot.armed_tick {
                 continue;
@@ -1634,11 +1634,14 @@ impl WalkDriver {
                 // (the v1 parked-phase drain condition; the list is the
                 // vestigial empty runner, always done).
                 if (slot.vm.is_idle() || slot.job.i >= slot.job.n) && slot.list.is_done() {
-                    done.push(slot.char_id);
+                    // W46-RINGPRIM: carry the boundary-crossing entrance
+                    // flag (source offstage) for the completion restage.
+                    let entered = slot.job.x0 < 0 || slot.job.x0 >= STAGE_W as i16;
+                    done.push((slot.char_id, entered));
                 }
             }
         }
-        self.active.retain(|w| !done.contains(&w.char_id));
+        self.active.retain(|w| !done.iter().any(|d| d.0 == w.char_id));
         (landed, cels, done)
     }
 }
@@ -2181,7 +2184,10 @@ fn dispatch_actions(
                 // walk-end restage fires here, with the same strict-`<`
                 // guard (a same-tick op-12 latch, e.g. JJ's `12 8 1`,
                 // `3 8 262 39`, `12 8 2` @4590, must not promote).
-                self.player.walk_end_restage(char_id);
+                // W46-RINGPRIM: the ring re-stamp rides the entered
+                // flag (source offstage) — the extent law.
+                let entered = cur.0 < 0 || cur.0 >= STAGE_W as i32;
+                self.player.walk_end_restage(char_id, entered);
                 self.walks.trace.push(format!(
                     "collapse\t{}\t{char_id}\t{n}\t{}\t{}",
                     self.player.tick,
@@ -2682,13 +2688,14 @@ fn advance_capped(
                 None => player.clear_walk_cel(char_id),
             }
         }
-        for char_id in walk_done {
+        for (char_id, entered) in walk_done {
             // The walk-end restage (wave-26): the completion notify
             // consumes the slot's pending op-12 latch immediately
             // (chuckmeasure REPORT §4 — twin ≤3771 < stop 3810; park
             // 4716 < stop 4740). The first-speech-stop promotion stays
-            // verbatim for every non-move case.
-            player.walk_end_restage(char_id);
+            // verbatim for every non-move case. The W46-RINGPRIM
+            // extent law: the ring re-stamp rides `entered` only.
+            player.walk_end_restage(char_id, entered);
         }
         tts.advance_tick();
         tts.poll(tts_sink);
@@ -4664,7 +4671,7 @@ mod tests {
             assert!(cels.is_empty(), "the frozen profile draws no walk cels");
             if !done.is_empty() {
                 completions += 1;
-                assert_eq!(done, vec![3], "the walk-end completion names slot 3 (tick {t})");
+                assert_eq!(done, vec![(3, false)], "the walk-end completion names slot 3 (tick {t}); not an entrance (source onstage)");
             }
             last = Some(landed[0]);
         }

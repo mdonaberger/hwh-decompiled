@@ -1047,7 +1047,7 @@ impl<'a> Player<'a> {
     /// tick latch unpromoted (the op@2685 own-tick falsifier shape).
     /// A collapsed move (the dispatch-pass catch-up burst) completes
     /// AT its dispatch tick — same rule, same guard.
-    pub fn walk_end_restage(&mut self, char_id: i32) {
+    pub fn walk_end_restage(&mut self, char_id: i32, entered: bool) {
         let now = self.tick;
         if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
             if a.facing_at < now {
@@ -1059,11 +1059,18 @@ impl<'a> Player<'a> {
             // a held act cel does not survive it (last writer wins).
             a.action_cel = None;
         }
-        // W43-RING: the completion notify is a RESTAGE event — the whole
-        // onstage cast re-stamps slot-ASC (SPEC §1.5; golden rows 4-5:
-        // Chuck still over Tiffanie at f330 after her t4591-4677 walk,
-        // Lucille over Billie through her own t2280-2378 walk-out).
-        self.ring_restage();
+        // W46-RINGPRIM: the slot-ASC re-stamp fires ONLY on
+        // boundary-crossing ENTRANCE completions (the whole-cast restage
+        // FUN_1170_1d5a runs when a walk JOINS from offstage — jjfood's
+        // entrances all walk from the offstage anchors x=-47/723/734).
+        // An onscreen→onscreen walk (demo Matt's school walk
+        // (237,54)→(115,50)) never re-stamps: the entry order stands
+        // (golden f148/f165 sides with the OLD order). Parks/places/
+        // shots leave the ring untouched (the previous w45 extent
+        // re-stamped too broadly — the demo 37-row falsifier).
+        if entered {
+            self.ring_restage();
+        }
         self.log(&format!("walk_end_restage {char_id}"));
     }
 
@@ -2285,17 +2292,15 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
             a.y = y;
             a.visible = true;
             if entering {
-                // W43-RING: an op-3 place of an offstage actor creates the
-                // thing (demo school: "Matt enters by explicit move") —
-                // tail-append TOP first, then the op-3 restage below lands
-                // him in slot order (SPEC §1.5).
+                // W43-RING: an op-3 place of an offstage actor creates
+                // the thing (demo school: "Matt enters by explicit
+                // move") — tail-append TOP first.
                 self.ring_enter(char_id);
             }
         }
-        // W43-RING: the op-3 place is a restage event (SPEC §1.5) — the
-        // whole onstage cast re-stamps slot-ASC. Idempotent with the
-        // collapsed path's immediately following walk_end_restage.
-        self.ring_restage();
+        // W46-RINGPRIM: the op-3 place is NOT a restage event — the ring
+        // order only changes at boundary-crossing entrance completions
+        // (walk_end_restage; FUN_1170_1d5a's join trigger).
         self.log(&format!("move {char_id} {x} {y}"));
     }
     fn face(&mut self, char_id: i32, facing: i32) {
@@ -2415,10 +2420,10 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 a.visible = false;
             }
         }
-        // W43-RING: the shot op is a RESTAGE event (SPEC §1.5) — the new
-        // onstage cast re-stamps slot-ASC (the record z is never read by
-        // the engine draw path; see StageActor::ring_seq).
-        self.ring_restage();
+        // W46-RINGPRIM: the shot op is NOT a restage event — the ring
+        // order only changes at boundary-crossing entrance completions
+        // (walk_end_restage). The placement list re-stages the CAST, not
+        // the ring; the record z is never read by the engine draw path.
         // PER-INSTANCE FACING (the 1170:1c97 membership law, restage
         // form): the placement list IS the membership — listed actors
         // face right (0563 param 0 → the +0x10 idle twin), everyone else
@@ -3425,7 +3430,7 @@ mod tests {
         p.slot_state(6, 1);
         assert_eq!(p.actors[0].facing_applied, None, "recorded, not rendered");
         p.tick = 3712;
-        p.walk_end_restage(6);
+        p.walk_end_restage(6, false);
         assert_eq!(p.actors[0].facing_applied, Some(true));
         // The persistence law: another actor's speak start must NOT
         // clear the park commit (golden keeps 6354 through every later
@@ -3474,7 +3479,7 @@ mod tests {
         p.tick = 3675;
         p.slot_state(6, 1);
         p.tick = 3712;
-        p.walk_end_restage(6);
+        p.walk_end_restage(6, false);
         assert_eq!(
             p.actors.iter().find(|a| a.char_id == 6).unwrap().facing_applied,
             Some(true),
@@ -3483,7 +3488,7 @@ mod tests {
         // JJ: same-tick latch + collapsed move @4590 → NOT promoted.
         p.tick = 4590;
         p.slot_state(8, 2);
-        p.walk_end_restage(8);
+        p.walk_end_restage(8, false);
         assert_eq!(
             p.actors.iter().find(|a| a.char_id == 8).unwrap().facing_applied,
             None,
@@ -3541,7 +3546,7 @@ mod tests {
         // The walk-end restage also clears a held bank cel.
         p.set_walk_cel(6, 6537);
         assert_eq!(art_of(&mut p, 6).0, 6537, "6537 draws verbatim");
-        p.walk_end_restage(6);
+        p.walk_end_restage(6, false);
         assert_eq!(p.actors[1].action_cel, None);
         assert_eq!(art_of(&mut p, 6).0, cpre, "the restage restores the pre-walk draw");
     }
@@ -3665,7 +3670,7 @@ mod tests {
         assert_eq!(p.actors[0].slot_pose, Some((2, 2)), "family_binding(16,1)=2, unmapped frame → base 2");
         // (4) the walk-end restage replaces it.
         p.actors[0].action_cel = Some(16591);
-        p.walk_end_restage(6);
+        p.walk_end_restage(6, false);
         assert_eq!(p.actors[0].action_cel, None);
     }
 
@@ -3740,20 +3745,26 @@ mod tests {
         p.opening_place(8, 379, 13);
         p.opening_place(7, -67, 56);
         assert_eq!(order(&p), vec![8, 7], "JJ (older) then Billie (newest = top)");
-        // A restage re-stamps the onstage cast SLOT-ASC: Billie(7) under JJ(8).
-        p.walk_end_restage(7);
-        assert_eq!(order(&p), vec![7, 8], "slot-ASC after restage: Billie(7) bottom, JJ(8) top");
+        // W46-RINGPRIM extent law: only a boundary-crossing ENTRANCE
+        // completion re-stamps. An onsite-source walk completion (false)
+        // leaves the ring untouched…
+        p.walk_end_restage(7, false);
+        assert_eq!(order(&p), vec![8, 7], "onsite walk-end: no re-stamp");
+        // …while an entrance completion (source offstage) re-stamps the
+        // onstage cast SLOT-ASC: Billie(7) under JJ(8).
+        p.walk_end_restage(7, true);
+        assert_eq!(order(&p), vec![7, 8], "entrance restage: slot-ASC (Billie bottom, JJ top)");
         // A mid-scene walk-in (Lucille, first abspos land) enters at TOP.
         p.abspos(10, 395, 5);
         assert_eq!(order(&p), vec![7, 8, 10], "walk-in enters at the top");
-        // Her walk-end restage re-stamps slot-ASC; she STAYS top (slot 10).
-        p.walk_end_restage(10);
+        // Her entrance completion re-stamps slot-ASC; she STAYS top (slot 10).
+        p.walk_end_restage(10, true);
         assert_eq!(order(&p), vec![7, 8, 10], "post-restage slot-ASC");
-        // A LOWER-slot walk-in (Chuck 6) starts TOP, then the restage
-        // re-stamps him BOTTOM — the SPEC §2 row-7 flip.
+        // A LOWER-slot walk-in (Chuck 6) starts TOP, then his entrance
+        // completion re-stamps him BOTTOM — the SPEC §2 row-7 flip.
         p.abspos(6, 395, 5);
         assert_eq!(order(&p), vec![7, 8, 10, 6], "Chuck newest: top during the walk");
-        p.walk_end_restage(6);
+        p.walk_end_restage(6, true);
         assert_eq!(
             order(&p),
             vec![6, 7, 8, 10],
@@ -3761,11 +3772,11 @@ mod tests {
         );
     }
 
-    /// W43-RING: an op-18 shot restages — the record's cast re-stamps
-    /// slot-ASC regardless of placement order; offstage actors keep seq 0
-    /// (invisible, never drawn).
+    /// W46-RINGPRIM: an op-18 shot does NOT restage the ring — the
+    /// placement list re-stages the CAST (visibility), and the ring order
+    /// only changes at boundary-crossing entrance completions.
     #[test]
-    fn shot_restage_stamps_record_cast_slot_asc() {
+    fn shot_does_not_restage_the_ring() {
         let mut p = test_player();
         for slot in [6, 2] {
             p.actors.push(actor(slot));
@@ -3778,14 +3789,14 @@ mod tests {
             "all actors listed in the order (invisible ones skip at draw)"
         );
         assert_eq!(p.actors[0].ring_seq, 0, "offstage Gary keeps seq 0");
-        assert!(p.actors[1].ring_seq > 0, "Lilly stamped by the restage");
-        // The school shot re-stages both: slot-ASC holds regardless of the
-        // record's list order (slot 2 listed LAST still draws FIRST).
+        assert_eq!(p.actors[1].ring_seq, 0, "Lilly placed but NOT ring-stamped (no restage)");
+        // The school shot stages both — still no ring write; their seqs
+        // arrive at their entrance completions (walk_end_restage true).
         p.shot(&[14, 2, 6, 116, 59, 1, 3, 2, 2, 115, 50, 1, 3, 4]);
-        assert!(
-            p.actors.iter().find(|a| a.char_id == 2).unwrap().ring_seq
-                < p.actors.iter().find(|a| a.char_id == 6).unwrap().ring_seq,
-            "slot 2 (Lilly) under slot 6 (Gary) regardless of list order"
+        assert_eq!(
+            p.actors.iter().find(|a| a.char_id == 2).unwrap().ring_seq,
+            0,
+            "the shot never writes ring_seq (w46-ringprim extent law)"
         );
     }
 
