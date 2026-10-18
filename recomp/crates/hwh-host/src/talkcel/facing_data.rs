@@ -10,7 +10,10 @@
 //! the pre-first-row state is false (walk-in facing = the authored base
 //! side, facing/REPORT.md). 355/355 joint-lock law: body twin == mouth
 //! decade == this record (w42-talkcel SPEC §1).
-
+//! SPEC-B finale rows (philned b1 6165 / b4 6345) appended by
+//! target/w50-foxspecb/gen_specb_facing_rows.py from the w46-foxphil
+//! finale census (block_census_all.tsv) + the w49-specb-precen seam check
+//! (twin record twin-exact full-window: 0 mismatches / 449 rows).
 use super::FacingStream;
 
 pub static JJFOOD: &[FacingStream] = &[
@@ -56,11 +59,15 @@ pub static PHILNED: &[FacingStream] = &[
         (1055, true),
         (1940, false),
         (2960, true),
+        (6165, false),  // census f421 t6170 12U:1202@0.738 (his line-32
+                        // speech start; U through capture end — w46 §2.2)
     ]},  // 202 bar rows,
     FacingStream {
         body: 4,
         evs: &[
         (1055, true),
+        (6345, false),  // census f433 t6350 44U:4401@0.580 (line-34 speech;
+                        // U holds through line 36 — w46 §2.2/§4)
     ]},  // 52 bar rows,
     FacingStream {
         body: 5,

@@ -27,17 +27,20 @@
 //! every law path here keys on per-body record data wired only for the
 //! census plays (`profile_for`, the mouth filename convention). Plays
 //! without a profile (bioclass/005) never see `facing_record` set and
-//! never pass `fam_record` — the v110 + applied-latch + db laws run
+//! never carry `fam_arms` — the v110 + applied-latch + db laws run
 //! verbatim, byte-identical. demo (since W48) carries NO facing records
-//! and `fam_record: false`, so the record paths stay inert there too —
+//! and empty `fam_arms`, so the record paths stay inert there too —
 //! its law is the `cel_states` art timeline + the `actn_gate` speech
 //! gate (FINDINGS §5.1/§5.4), consumed per draw by
 //! [`crate::player::select_actor_art`] and in `Player::step`. The FAM
-//! override is additionally gated per play (`TalkCelProfile::fam_record`):
-//! jjfood only — its windows are the census body-band fam evidence (SPEC
-//! §1.1); philned carries mouth-lock columns only (no body-band locks,
-//! SPEC §7), so its talk fam keeps the db/talk-family path (its F2
-//! per-play 2/52 verdict stands).
+//! override is additionally gated per play/body (`TalkCelProfile::
+//! fam_arms`): jjfood (talking-gated, no silent arm; its windows are the
+//! census body-band fam evidence, SPEC §1.1) and — since SPEC B —
+//! philned (body 1 speaks full-window per its pre-census fam GO;
+//! bodies 4/5 arm both legs at 5835, the censused finale span — the
+//! w49-specb pre-census gated exactly this window after body 4's 108
+//! pre-finale idle-cycling rows failed the full-window arm).
+//! demo: empty — its fam/frame data rides `cel_states` verbatim.
 //!
 //! The record selects the twin WHILE THE ACTOR SPEAKS (the talk-state cel
 //! law is about speaking draws; SPEC title/§0). Silent draws — the park,
@@ -79,10 +82,43 @@ pub struct CelStateStream {
     pub evs: &'static [CelStateEvT],
 }
 
-/// Per-play talk-cel law. `fam_record` gates the op-4 `k+1` TALK-FAM
-/// override (jjfood: the census body-band fam windows, SPEC §1.1;
-/// philned: false — no body-band locks, the fam lane is unbounded there;
-/// demo: false — its fam/frame data rides `cel_states` verbatim).
+/// One band-B delivery fam-band event: `(tick, fam, frame)`. The record
+/// holds between events; the TERMINAL row is the release (its tick ends
+/// the window — see [`TalkCelProfile::delivery_fam_at`]).
+pub type DeliveryFamEvT = (u64, u32, u32);
+
+/// The band-B delivery fam-band timeline (target/w50-bandb SPEC §2,
+/// Fix A option A: the dedicated static table). Consumed read-side,
+/// stateless, by BOTH band sites: [`crate::player::select_actor_art`]
+/// (the `(family, base_frame)` tier) and the mouth-strip draw (the fam
+/// override) — so the 4488 `face 3 2` op write is never fought.
+pub struct DeliveryFamStream {
+    pub body: u32,
+    pub evs: &'static [DeliveryFamEvT],
+}
+
+/// One body's record-fam arm windows (SPEC B Lane 2). `talking_from`
+/// gates the SPEAKING record-fam consumption, `silent_from` the SILENT
+/// consumption — both through capture end. `u64::MAX` = never.
+pub struct FamArm {
+    pub body: u32,
+    pub talking_from: u64,
+    pub silent_from: u64,
+}
+
+/// Per-play talk-cel law. `fam_arms` gates the op-4 `k+1` TALK-FAM
+/// override per body (see [`FamArm`]):
+///   * jjfood bodies (0, u64::MAX): the landed talking-gated shape,
+///     byte-exact — no silent arm;
+///   * philned body 1 (0, 5835): its speaking windows are pre-census
+///     fam-verified GO full-window (w49-specb FINDINGS verdict.3 — the
+///     fam-3/fam-2 windows align to the frame); silent from 5835;
+///   * philned bodies 4/5 (5835, 5835): the censused finale span —
+///     body 4's mid-play speaking rows fail the arm (the w49-specb
+///     NO-GO class, A/B-confirmed: the golden keeps his idle-cycle
+///     blocks through his 5595 speech), and the fox carries no op-4
+///     (the arm is inert there).
+/// demo: empty — its fam/frame data rides `cel_states` verbatim.
 ///
 /// `cel_states` (W48 demo presence-art, target/w47-demopres FINDINGS
 /// §5.1) carries the measured whole-art timeline for covered bodies:
@@ -98,28 +134,58 @@ pub struct CelStateStream {
 /// surfaces. demo only; bioclass's measured cry cadence untouched.
 pub struct TalkCelProfile {
     pub streams: &'static [FacingStream],
-    pub fam_record: bool,
+    /// The per-body record-fam arm windows (see [`FamArm`]).
+    pub fam_arms: &'static [FamArm],
     pub cel_states: &'static [CelStateStream],
+    /// W50 band-B (target/w50-bandb SPEC §2): the delivery fam-band
+    /// timelines (jjfood body 3's delivery window; every other play
+    /// empty). See [`TalkCelProfile::delivery_fam_at`].
+    pub delivery: &'static [DeliveryFamStream],
     pub actn_gate: bool,
 }
 
 mod facing_data;
 
-/// jjfood — the w40 census facing records (bodies 3/6/7/8/10).
+mod delivery_data;
+
+/// jjfood — the w40 census facing records (bodies 3/6/7/8/10) plus the
+/// W50 band-B delivery fam-band timeline (body 3's delivery window).
 pub static JJFOOD_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::JJFOOD,
-    fam_record: true,
+    fam_arms: &[
+        FamArm { body: 3, talking_from: 0, silent_from: u64::MAX },
+        FamArm { body: 6, talking_from: 0, silent_from: u64::MAX },
+        FamArm { body: 7, talking_from: 0, silent_from: u64::MAX },
+        FamArm { body: 8, talking_from: 0, silent_from: u64::MAX },
+        FamArm { body: 10, talking_from: 0, silent_from: u64::MAX },
+    ],
     cel_states: &[],
+    delivery: delivery_data::JJFOOD,
     actn_gate: false,
 };
 
 /// philned — the w40 census facing records (bodies 1/4) plus the
 /// w45-foxmouth body-5 extension (the fox: M from his first census row
 /// t5840, the U flip at t6515; the same documented body-2 negative).
+/// SPEC B (w50-foxspecb): the record fam arms here — `talking` rows
+/// play-wide (the w46 finale census: golden base == record fam on every
+/// speaking row it measured) and silent rows from 5835 (the censused
+/// finale span; the w49-specb pre-census NO-GO'd the full-window silent
+/// arm on body 4's 108 idle-cycling rows).
 pub static PHILNED_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: facing_data::PHILNED,
-    fam_record: false,
+    fam_arms: &[
+        // Ned: the speaking arm is pre-census fam-verified full-window
+        // (w49-specb verdict.3); the silent arm keeps the finale gate.
+        FamArm { body: 1, talking_from: 0, silent_from: 5835 },
+        // Phil + the fox: the censused finale span, both legs (Phil's
+        // mid-play speaking rows fail the arm — the w49-specb NO-GO
+        // class; the fox carries no op-4, inert).
+        FamArm { body: 4, talking_from: 5835, silent_from: 5835 },
+        FamArm { body: 5, talking_from: 5835, silent_from: 5835 },
+    ],
     cel_states: &[],
+    delivery: &[],
     actn_gate: false,
 };
 
@@ -135,8 +201,9 @@ mod cel_data;
 /// Gary's line; the sound ops still fire).
 pub static DEMO_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: &[],
-    fam_record: false,
+    fam_arms: &[],
     cel_states: cel_data::DEMO,
+    delivery: &[],
     actn_gate: true,
 };
 
@@ -146,9 +213,43 @@ impl TalkCelProfile {
         self.streams.iter().find(|s| s.body == body)
     }
 
+    /// The record-fam arm windows for `body`, if this play carries one.
+    pub fn fam_arm(&self, body: u32) -> Option<&'static FamArm> {
+        self.fam_arms.iter().find(|a| a.body == body)
+    }
+
     /// The demo art-timeline stream for `body`, if this play carries one.
     pub fn cel_stream(&self, body: u32) -> Option<&'static CelStateStream> {
         self.cel_states.iter().find(|s| s.body == body)
+    }
+
+    /// The delivery fam-band stream for `body`, if this play carries one.
+    pub fn delivery_stream(&self, body: u32) -> Option<&'static DeliveryFamStream> {
+        self.delivery.iter().find(|s| s.body == body)
+    }
+
+    /// The band-B delivery fam-BAND state for `body` at `tick`:
+    /// piecewise-constant `(fam, frame)` over the delivery window —
+    /// coverage is [first event, LAST event's tick). The terminal row is
+    /// the RELEASE: its tick ends the window and its payload restates the
+    /// frozen path's pixels (the byte-safety proof, target/w50-bandb SPEC
+    /// §2 — the band's 3101 ≡ 3102 identity; the strip must fall back to
+    /// the op-record fam so the tail keeps its fam-3 feed byte-today).
+    /// `None` before the window, at/after the release, and for every
+    /// uncovered body/play — the frozen path runs byte-exact.
+    pub fn delivery_fam_at(&self, body: u32, tick: u64) -> Option<(u32, u32)> {
+        let st = self.delivery_stream(body)?;
+        let last = st.evs.last()?;
+        if tick >= last.0 {
+            return None;
+        }
+        let lo = st.evs.partition_point(|e| e.0 <= tick);
+        if lo == 0 {
+            return None;
+        }
+        let (t, fam, frame) = st.evs[lo - 1];
+        debug_assert!(t <= tick && tick < last.0);
+        Some((fam, frame))
     }
 
     /// The measured `(fam, frame)` art state for `body` at `tick`
@@ -207,7 +308,7 @@ impl TalkCelProfile {
 /// non-census play (the bioclass/005 hard byte gates). demo is a census
 /// play since W48 (the presence-art timeline + the ACTN speech gate,
 /// target/w47-demopres FINDINGS §5); its profile carries NO facing
-/// records and `fam_record: false`, so the w43 twin/fam path is inert
+/// records and empty `fam_arms`, so the w43 twin/fam path is inert
 /// there — the law rides `cel_states` instead.
 pub fn profile_for(script: &std::path::Path) -> Option<&'static TalkCelProfile> {
     let name = script
@@ -277,16 +378,35 @@ mod tests {
         // the w43 twin/fam path must stay inert there.
         let demo = profile_for(std::path::Path::new("/x/demo.hhi")).expect("demo profile");
         assert!(demo.streams.is_empty(), "no facing records for demo");
-        assert!(!demo.fam_record, "the op-4 fam override is jjfood-only");
+        assert!(demo.fam_arms.is_empty(), "no fam arms outside the census-body plays");
         assert!(!demo.cel_states.is_empty());
         assert!(demo.actn_gate, "the ACTN SetCel gate during own speech");
         assert!(profile_for(std::path::Path::new("/x/005.hhi")).is_none());
-        // The fam-record gate is jjfood-only (the census body-band fam
-        // evidence; philned carries mouth locks only — SPEC §7).
+        // The fam arms (SPEC B Lane 2): jjfood bodies talk full-window
+        // with NO silent arm (the landed shape, byte-exact); philned
+        // body 1 talks full-window (its pre-census fam GO) with the
+        // silent arm at the censused finale span; bodies 4/5 arm both
+        // legs at 5835; demo carries none.
         let jj = profile_for(std::path::Path::new("/x/jjfood.hhi")).unwrap();
         let ph = profile_for(std::path::Path::new("/x/philned.hhi")).unwrap();
-        assert!(jj.fam_record);
-        assert!(!ph.fam_record);
+        for b in [3u32, 6, 7, 8, 10] {
+            let arm = jj.fam_arm(b).expect("jjfood arm");
+            assert_eq!(arm.talking_from, 0, "jjfood b{b}: the landed talking shape");
+            assert_eq!(arm.silent_from, u64::MAX, "jjfood b{b}: no silent arm");
+        }
+        assert_eq!(
+            ph.fam_arm(1).map(|a| (a.talking_from, a.silent_from)),
+            Some((0, 5835)),
+            "Ned: full-window talking (verdict.3 GO) + the finale silent gate",
+        );
+        for b in [4u32, 5] {
+            assert_eq!(
+                ph.fam_arm(b).map(|a| (a.talking_from, a.silent_from)),
+                Some((5835, 5835)),
+                "b{b}: both legs at the censused finale span",
+            );
+        }
+        assert!(demo.fam_arms.is_empty(), "demo: no fam arms");
         // The w43 record fields stay empty for jjfood/philned (their
         // censuses predate the demo timeline).
         assert!(jj.cel_states.is_empty() && !jj.actn_gate);
@@ -393,6 +513,71 @@ mod tests {
         // the record gates SPEAKING draws only — his silent tail twin
         // keeps the applied-latch law (actor_mirrored), which the census
         // tail locks corroborate (U base 5101/02 + U strip 5135).
+    }
+
+    /// W50 band-B (target/w50-bandb SPEC §2): the delivery fam-band
+    /// window — 3304 from 4341 (pre-speech: the whole defect), coverage
+    /// ENDS at the 4590 release for BOTH consumers (the strip's tail
+    /// fam-3 op-record feed stays byte-today; the band's release payload
+    /// restates the frozen-path pixels 3101 ≡ 3102).
+    #[test]
+    fn delivery_fam_band_tracks_the_jjfood_delivery_window() {
+        let jj = &JJFOOD_PROFILE;
+        assert!(jj.delivery_fam_at(3, 4326).is_none(), "pre-window: the frozen law verbatim");
+        assert!(jj.delivery_fam_at(3, 4340).is_none());
+        assert_eq!(jj.delivery_fam_at(3, 4341), Some((3, 4)), "the delivery band arms");
+        assert_eq!(
+            jj.delivery_fam_at(3, 4488),
+            Some((3, 4)),
+            "the face 3 2 op write is consistent (fam 3 both sides)"
+        );
+        assert_eq!(jj.delivery_fam_at(3, 4581), Some((3, 4)), "the act-override rows still hold");
+        assert_eq!(jj.delivery_fam_at(3, 4590), None, "the release row ENDS coverage");
+        assert_eq!(jj.delivery_fam_at(3, 4677), None);
+        assert!(jj.delivery_fam_at(8, 4400).is_none(), "uncovered body");
+        assert_eq!(
+            jj.delivery_stream(3).unwrap().evs,
+            &[(4341, 3, 4), (4590, 1, 1)],
+            "the two-row delivery table (the release payload = the frozen identity)"
+        );
+        // Every other play carries no delivery rows.
+        assert!(PHILNED_PROFILE.delivery_stream(3).is_none());
+        assert!(DEMO_PROFILE.delivery_stream(3).is_none());
+    }
+
+    #[test]
+    fn spec_b_finale_rows_land_on_the_op_ticks() {
+        // W50 SPEC B Lane 1 (target/w50-foxspecb/SPEC.md; the w46-foxphil
+        // finale census, seam-verified by the w49-specb pre-census — the
+        // twin record is twin-exact full-window, 0 mismatches / 449 rows):
+        // Ned's line-32 speech draws U from his own speech start (golden
+        // 12U from 6165/6170, census f421) and Phil's line-34 speech stays
+        // U through line 36 (golden 44U/41U, census f433) — the row also
+        // re-times the record past 6345, killing the post-line-36 M
+        // default the old (1055,true) hold implied while speaking.
+        assert_eq!(
+            PHILNED_PROFILE.stream(1).unwrap().evs.last(),
+            Some(&(6165, false)),
+            "Ned's line-32 speech U row",
+        );
+        assert_eq!(
+            PHILNED_PROFILE.stream(4).unwrap().evs.last(),
+            Some(&(6345, false)),
+            "Phil's line-34 speech U row",
+        );
+        let mut a = actor(1);
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut a));
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 2960);
+        assert_eq!(a.facing_record, Some(true), "pre-finale hold");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut a), 6165);
+        assert_eq!(a.facing_record, Some(false), "Ned U from his speech start");
+        let mut p = actor(4);
+        PHILNED_PROFILE.stage_all(std::slice::from_mut(&mut p));
+        assert_eq!(p.facing_record, Some(false), "pre-1055 walk-in");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut p), 1055);
+        assert_eq!(p.facing_record, Some(true), "the 1055 M window");
+        PHILNED_PROFILE.advance(std::slice::from_mut(&mut p), 6345);
+        assert_eq!(p.facing_record, Some(false), "Phil U from line 34 on");
     }
 
     #[test]

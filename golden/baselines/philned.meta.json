@@ -1,12 +1,12 @@
 {
- "commit": "97b17a93",
- "date": "2026-10-18T07:34:24Z",
+ "commit": "b3a367ba",
+ "date": "2026-10-18T10:57:32Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.9298,
- "note": "wave-49 (the fox cap/eyes overlay: 5160 M / 5110 U at the mouth draw_tl, zero new data; 116/117 span rows improve)",
+ "mean_mae": 5.2969,
+ "note": "wave-51 (FOX SPEC B: twin facing rows full-window + the fam_arms finale-gated plumbing + the latch start-leg promote in the render funnel; the 11 fox-tail rows collected)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "455b2769d8d3f1a4",
+ "play_hhi_sha256_16": "f1c6c89b5194ca6b",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }

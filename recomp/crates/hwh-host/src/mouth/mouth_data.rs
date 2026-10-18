@@ -4,6 +4,11 @@
 //! Body-5 (philned fox) appended by `python3
 //! target/w45-foxmouth/gen_body5_data.py` from the w45-foxmouth census —
 //! the same G1 gate; its .rs.part is inserted verbatim below.
+//! Body-3 delivery viseme beats (jjfood 4371/4416/4446) hand-appended by
+//! the W50 band-B lane (target/w50-bandb SPEC §3) under its documented
+//! GATE EXCEPTION (ncc >= 0.84 & m24 >= 0.91, strip box, fam3 delivery
+//! anchor — see the cite at the events); regenerating from the w40
+//! census alone DROPS both appends.
 //!
 //! Source: the w40 mouth census bar rows (NCC >= 0.90 & match24 >= 0.95,
 //! the G1 gate) joined by tick — target/w40-census/{jjfood,philned}.mouth_table.csv;
@@ -21,7 +26,21 @@ use super::{MouthEvT, MouthStream};
 /// jjfood census streams (148 events over 5 bodies).
 pub static JJFOOD: &[MouthStream] = &[
     MouthStream { body: 3, init_v20: 2, evs: &[
-            (666, true, 2)
+            (666, true, 2),
+            // W50 band-B Fix B (target/w50-bandb SPEC §3): the delivery
+            // viseme beats — v11 @4371, v12 @4416, the v10 hold @4446
+            // (the w47-bandb strip-box source). Hand-appended with the
+            // GATE EXCEPTION cite: source target/w47-bandb/cels.json,
+            // gate ncc >= 0.84 & m24 >= 0.91, strip box, fam3 delivery
+            // anchor — JPEG-limited 71x19 strips, below the plain G1
+            // NCC 0.90 leg that generated every landed stream. Do NOT
+            // regenerate body 3 under the plain G1 gate: it would
+            // silently drop these rows again (that is how they were
+            // lost in w40). Ids at fam 3 + v20 2 = 3341/3342/3340 —
+            // byte-twins of the census 3141/3142/3140.
+            (4371, false, 1),
+            (4416, false, 2),
+            (4446, false, 0)
         ] },
     MouthStream { body: 6, init_v20: 0, evs: &[
             (126, true, 0),

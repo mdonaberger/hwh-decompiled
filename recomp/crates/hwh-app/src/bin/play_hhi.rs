@@ -462,9 +462,9 @@ fn main() {
         law.stage_all(&mut player.actors);
         player.talkcel_law = Some(law);
         player.log(&format!(
-            "talkcel law up: streams {} bodies fam_record {}",
+            "talkcel law up: streams {} bodies fam_arms {}",
             law.streams.len(),
-            law.fam_record
+            law.fam_arms.len()
         ));
     }
     // W48 staged-stack: the census PARKED stack (jjfood body 3 — base

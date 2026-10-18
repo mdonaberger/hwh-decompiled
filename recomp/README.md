@@ -11,7 +11,7 @@ systems. See `../PLAN.md` and `../tickets/` for the plan and ticket queue.
 | `hwh-assets` | UNMAIN16.DLL + asset formats | .RF resource forks, Im08 sprites, clut/palette realization, snd/TEXT decode |
 | `hwh-hhi` | MAIN16.DLL seg 11c0 | `.hhi` plain-text play parser |
 | `hwh-logic` | MAIN16.DLL | token tree, opcode dispatch, speech orchestration (pure logic — no I/O, no pixels) |
-| `hwh-host` | HH16.EXE | framebuffer, layers/z-sort, tick queue, animation, movement, text, audio |
+| `hwh-host` | HH16.EXE | framebuffer, layers (ring draw order, w43/46), tick queue, animation, movement, text, audio |
 | `hwh-tts` | SVTTS.dll/SVTRAN.dll | TTS plugin trait + engines (subprocess-based) |
 | `hwh-app` | UNLOCK.EXE shell | binary: main loop, settings, golden-match mode |
 | `tools/goldencap` | — | capture the original (QEMU) into diffable sessions |

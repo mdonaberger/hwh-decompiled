@@ -101,9 +101,10 @@ pub struct StageActor {
     /// The actor's position in the engine's 0x5648 animation-thing ring
     /// (w43-ring SPEC): ascending seq = draw order (head-first walk = oldest
     /// BOTTOM, newest TOP). Stamped `++counter` at every stage entry (the
-    /// ctor's tail-append, HH16 1020:06c4-071e) and RE-STAMPED slot-ASC at
-    /// every restage (walk-end restage / op-3 place / op-18 shot — SPEC
-    /// §1.5, the golden stack law). There is NO z in the engine draw path.
+    /// ctor's tail-append, HH16 1020:06c4-071e) and re-stamped slot-ASC
+    /// ONLY at boundary-crossing ENTRANCE completions (the whole-cast
+    /// restage FUN_1170_1d5a; w46-ringprim — parks/places/shots never
+    /// restamp). There is NO z in the engine draw path.
     pub ring_seq: u64,
     pub visible: bool,
     /// op-1 pose value — the ACT VERB payload. Wave-26: op-1 IS the act
@@ -550,19 +551,33 @@ pub fn select_actor_art(
             return Some((base, None));
         }
     }
-    let fam_record = law.is_some_and(|l| l.fam_record);
+    // SPEC B Lane 2 (w49-specb FINDINGS §Verdict.2/.3): the record-fam
+    // consumption arms PER BODY — the SPEAKING leg at `talking_from`,
+    // the SILENT leg at `silent_from` (philned 5835 = the censused
+    // finale span: body 5's staging tick; pre-window silent rows run
+    // the frozen path, which is what keeps b4's 108 idle-cycle rows and
+    // b1's 4-row 13U window byte-identical). jjfood's arms are
+    // (0, u64::MAX) per body: the gate reduces to the landed
+    // `talking`-gated shape verbatim. philned body 1 talks full-window
+    // (its speaking windows are pre-census fam-verified GO, verdict.3 —
+    // A/B: 18 pre-finale rows improve); philned bodies 4/5 arm both
+    // legs at 5835 (b4's mid-play speaking rows fail the arm —
+    // A/B-confirmed on his 5595 speech).
+    let arm = law.and_then(|l| l.fam_arm(a.body));
+    let fam_talk = arm.is_some_and(|a| tick >= a.talking_from);
+    let fam_silent = arm.is_some_and(|a| tick >= a.silent_from);
     let talking = a.speaking; // 0563 window (op-12 is a facing latch, NOT talk art — REPORT §5)
     // W43 talk-cel (census plays, SPEC w42-talkcel §2 failure 3): while
     // the actor SPEAKS, the talk fam = the op-4 `k+1` mood record
     // ([`StageActor::mouth_fam`]) re-read per draw — the static
     // slot/db commits are the SILENT-park fallback only (their own
     // "silent post-speech" comments; the golden fam timeline moves
-    // through the speech spans). Gated by `fam_record` (the per-play
-    // census-fam-evidence switch: jjfood only — philned has no body-band
-    // locks, SPEC §7) and the per-body record wiring (`facing_record`).
+    // through the speech spans). Gated by the per-play/per-body fam
+    // arms (see the Lane 2 note above) and the per-body record wiring
+    // (`facing_record`); the SILENT leg adds the window arm.
     // The FRAME law is untouched (`a.op_frame` pin or the frozen 2/52 —
     // the 2-vs-4 step is band-unresolvable, SPEC §1).
-    let record_fam = if talking && fam_record {
+    let record_fam = if (talking && fam_talk) || fam_silent {
         a.facing_record.and_then(|_| a.mouth_fam).map(i32::from)
     } else {
         None
@@ -586,7 +601,19 @@ pub fn select_actor_art(
     // mirror window draws its +50 twin. The IMMEDIATE op-4 commit
     // (`slot_pose`) outranks everything: it is the persistent pose-slot
     // commit (the golden park/JJ-2151 rows — see the field doc).
-    let (family, base_frame): (i32, u32) = if let Some(fam) = record_fam {
+    // W50 band-B (target/w50-bandb SPEC §2 consumer 1): the delivery fam
+    // BAND timeline sits between the demo whole-art states and the
+    // record fam — (family, base_frame) fed directly, NOT gated on
+    // `talking` (the golden flips pre-speech — that is the whole
+    // defect). The mirror/frame law below applies as landed (Tiffanie
+    // is unmirrored through the window: 3304 stays 3304). Uncovered
+    // ticks (pre-4341; the 4590 release onward — the terminal row ends
+    // coverage) run the frozen path byte-exact.
+    let (family, base_frame): (i32, u32) = if let Some((f, fr)) =
+        law.and_then(|l| l.delivery_fam_at(a.body, tick))
+    {
+        (f as i32, fr)
+    } else if let Some(fam) = record_fam {
         (fam, a.op_frame.unwrap_or(2))
     } else if let Some((f, fr)) = a.slot_pose {
         (f, fr)
@@ -668,7 +695,7 @@ pub fn select_actor_art(
     // overlay. The wave-26-era reading (base forced to family 1 + the
     // unmirrored {body}{fam}{2} cel drawn over it every draw) is falsified
     // by the census: the overlay's fam3 art matched the golden only where
-    // the record/slot fam == 3 AND the facing == unmirrored (9 of 14 JJ
+    // the record/slot fam == 3 AND the facing == unmirrored (11 of 14 JJ
     // windows divergent; Billie's early fam2 span; the fam1 slivers +
     // anchor delta everywhere else). The bound family rides the EXISTING
     // family tier above (record_fam > slot_pose > pose_family > ...), so
@@ -1744,8 +1771,22 @@ impl<'a> Player<'a> {
                 if sel.is_none() && debug_actors {
                     eprintln!("tick {}: actor {} body {}: no idle sprite", self.tick, a.char_id, a.body);
                 }
+                // SPEC B Lane 2 (w46-foxphil FINDINGS §2.2/§4): inside the
+                // armed record-fam window the finale base draws the
+                // baked-face blocks 43/44 (4119's ink overlaps the 4302
+                // face only 71%) — the 4119/4130 patches must not
+                // double-face that art: suppress unless the drawn family
+                // is the idle 41. Outside the armed window (every other
+                // play; philned pre-5835) the predicate is verbatim.
                 let idle_overlay = a.body == 4
-                    && body4_idle_overlay_active(a.speaking, a.mood, a.pose);
+                    && body4_idle_overlay_active(a.speaking, a.mood, a.pose)
+                    && !(self
+                        .talkcel_law
+                        .and_then(|l| l.fam_arm(4))
+                        .is_some_and(|arm| {
+                            self.tick >= arm.talking_from || self.tick >= arm.silent_from
+                        })
+                        && !matches!(sel, Some((id, _)) if id / 100 % 10 == 1));
                 // W42 mouth overlay: ONE facing probe feeds BOTH the body
                 // twin (+50 frame above) and the mouth half (K=50) — the
                 // census's 355/355 joint locks; a second derivation here
@@ -2095,7 +2136,18 @@ impl<'a> Player<'a> {
                 // 999 close). blit_masked cancels the piece anchor once,
                 // so dest = TL + anchor.
                 let class = mouth_class.unwrap_or(0);
-                let fam = i32::from(mouth_fam.unwrap_or(1));
+                // W50 band-B (target/w50-bandb SPEC §2 consumer 2): the
+                // delivery timeline fam overrides the op-4 record at
+                // covered ticks — read-side/stateless, so the 4488
+                // `face 3 2` op write is never fought (fam 3 both
+                // sides). Coverage ends at the 4590 release row, so the
+                // tail keeps its fam-3 op-record feed byte-today.
+                let fam = self
+                    .talkcel_law
+                    .and_then(|l| l.delivery_fam_at(body, self.tick))
+                    .map(|(f, _)| f as i32)
+                    .or_else(|| mouth_fam.map(i32::from))
+                    .unwrap_or(1);
                 if let Some(mid) = mouth_sprite_id(self.lib, body, fam, mouth_v20, class, mirrored) {
                     if let Some(pdata) = self.lib.resource(b"Im08", mid) {
                         if let Some(p) = hwh_assets::im08::decode(pdata) {
@@ -2473,6 +2525,30 @@ impl<'a> Player<'a> {
         // method runs the 0563 mirror set (11a8:0b95 = this loop's
         // `speaking` leg) before the applier (11a8:0bf6, kind 2).
         self.apply_compositor_kind(CompositorKind::CharacterSpeech);
+        // SPEC B Lane 3 (w49-specb FINDINGS §2/§3): the compositor refresh
+        // FUN_1138_1f09 fires at BOTH speech legs; the port modeled only
+        // the stop. Promote every pending op-12 latch from the speech
+        // START too — the SAME strict `facing_at < now` guard as
+        // speak_stop, so within-tick order still falls out of the event
+        // loop (jjfood's op@1140 start logs BEFORE the op and stays
+        // skipped; op@2685 has no refresh by 2691). This is the FUNNEL
+        // both dispatch paths share — the para pacer's `speak_pages`
+        // (the render path: a philned render logs ZERO speak_start
+        // events) and `speak_start` — which is where the golden's
+        // refresh actually fires. Idempotent on already-applied values;
+        // inert on plays with no op-12 (`facing` stays None → no write).
+        // Pins: philned fox op@6495 promotes at the 6510 start (golden
+        // census row 6515, not the 6675 stop); jjfood Lucille op@2280
+        // promotes at Billie's 2400 start (the golden 2406 row — the
+        // w43 "applies on Billie's stop" attribution corrected).
+        let now = self.tick;
+        for a in &mut self.actors {
+            if a.facing_at < now {
+                if let Some(right) = a.facing {
+                    a.facing_applied = Some(right);
+                }
+            }
+        }
     }
 }
 
@@ -3391,6 +3467,98 @@ mod tests {
             "speak_stop must not fire the applier"
         );
     }
+
+    /// SPEC B Lane 3 (target/w50-foxspecb/SPEC.md; w49-specb FINDINGS
+    /// §2/§3): the compositor refresh fires at BOTH speech legs — the
+    /// start leg promotes every strictly-older pending op-12 latch, the
+    /// same strict `facing_at < now` guard as the stop leg. Pins: the
+    /// philned fox's op@6495 (face RIGHT, dispatched after his line-35
+    /// stop) must render by Phil's 6510 START (the golden census row
+    /// 6515), and jjfood's op@1140 dispatched at its own-tick start stays
+    /// skipped (in-log order; the measured (1476,1551] apply stands).
+    #[test]
+    fn speak_start_promotes_the_pending_latch_on_the_same_stop_guard() {
+        let mut p = test_player();
+        for slot in [4, 5] {
+            let mut a = actor(slot);
+            a.body = slot as u32; // v100 philned: slot == art body
+            p.actors.push(a);
+        }
+        // The fox's line-36 latch dispatches @6495 (payload 1 = face RIGHT).
+        p.tick = 6495;
+        p.slot_state(5, 1);
+        assert_eq!(
+            p.actors.iter().find(|a| a.body == 5).unwrap().facing_applied,
+            None,
+            "dispatch only records the latch"
+        );
+        // Phil's line-36 speech START @6510 — the compositor refresh leg.
+        p.tick = 6510;
+        p.speak_start(4, "phone home");
+        assert_eq!(
+            p.actors.iter().find(|a| a.body == 5).unwrap().facing_applied,
+            Some(true),
+            "the start-leg promotion: golden applies by the 6515 census row"
+        );
+        // Same-tick skip: a start AT the op tick must not see the op
+        // (the in-log start precedes the dispatch).
+        let mut q = test_player();
+        let mut a = actor(8);
+        a.body = 8; // J.J.
+        q.actors.push(a);
+        q.tick = 1140;
+        q.speak_start(7, "Billie's line");
+        q.slot_state(8, 1); // the op dispatches AFTER the start in-log
+        assert_eq!(
+            q.actors.iter().find(|a| a.body == 8).unwrap().facing_applied,
+            None,
+            "op@1140 skipped by the 1140 start (the measured falsifier)"
+        );
+        // A LATER refresh (the 1515 stop) renders it — the measured window.
+        q.tick = 1515;
+        q.speak_stop(7);
+        assert_eq!(
+            q.actors.iter().find(|a| a.body == 8).unwrap().facing_applied,
+            Some(true),
+            "applies in (1476,1551] as measured"
+        );
+        // Idempotence: a second promotion rewrites the same value.
+        q.tick = 1590;
+        q.speak_start(7, "again");
+        assert_eq!(
+            q.actors.iter().find(|a| a.body == 8).unwrap().facing_applied,
+            Some(true),
+            "idempotent on the applied value"
+        );
+        // The RENDER dispatch path: the para pacer's speak_pages routes
+        // through the same set_speak_state funnel — a philned render logs
+        // ZERO speak_start events, so the start leg must live in the
+        // funnel. Phil's 6510 start via speak_pages promotes the fox's
+        // @6495 latch identically.
+        let mut r = test_player();
+        for slot in [4, 5] {
+            let mut a = actor(slot);
+            a.body = slot as u32;
+            r.actors.push(a);
+        }
+        r.tick = 6495;
+        r.slot_state(5, 1);
+        r.tick = 6510;
+        r.speak_pages(
+            4,
+            &[super::CaptionPage {
+                text: "phone home".into(),
+                start_tick: 6510,
+                end_tick: 6674,
+                flip_window: None,
+            }],
+        );
+        assert_eq!(
+            r.actors.iter().find(|a| a.body == 5).unwrap().facing_applied,
+            Some(true),
+            "the speak_pages path promotes on the same guard"
+        );
+    }
     // ---- op-12 absolute stage facing (wave-21 law,
     // ---- recomp/target/facing/REPORT.md) + per-instance
     // ---- facing (1170:1c97 membership law)
@@ -3483,7 +3651,7 @@ mod tests {
     /// The talk fam re-reads the op-4 k+1 mood record per draw and
     /// outranks the static slot commit WHILE SPEAKING; the slot/db
     /// commits stay the silent-park fallback (their own "silent
-    /// post-speech" comments). Gated by the per-play fam_record switch.
+    /// post-speech" comments). Gated by the per-play/per-body fam arms.
     #[test]
     fn talk_fam_record_outranks_the_slot_commit_while_speaking() {
         let mut p = test_player();
@@ -3499,7 +3667,7 @@ mod tests {
         assert_eq!(base / 100 % 10, 2, "record fam 2 beats the pinned slot 3");
         let a = &mut p.actors[0];
         let (base, _) = super::select_actor_art(lib, a, None, 0).expect("art");
-        assert_eq!(base / 100 % 10, 3, "fam_record off: the frozen slot path");
+        assert_eq!(base / 100 % 10, 3, "no profile: the frozen slot path");
         let a = &mut p.actors[0];
         a.speaking = false;
         let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
@@ -3520,6 +3688,106 @@ mod tests {
         let lib = p.lib;
         let (base, _) = super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 0).expect("art");
         assert_eq!(base / 100 % 10, 3, "None record: the frozen talk_family");
+    }
+
+    /// SPEC B Lane 2 (target/w50-foxspecb/SPEC.md; w49-specb FINDINGS
+    /// §Verdict.2/.3): the record-fam arms are PER BODY — silent Phil
+    /// draws the record block (43) inside the finale window and the
+    /// frozen idle (41) before it; his MID-PLAY speaking rows fail the
+    /// arm (the golden keeps his idle-cycle blocks through his 5595
+    /// speech — the s2 A/B), while Ned's speaking arm is full-window
+    /// (his pre-census fam GO); jjfood's silent draws keep the landed
+    /// park fallback at EVERY tick (no silent arm).
+    #[test]
+    fn philned_fam_arms_are_per_body_and_jjfood_never_arms_silently() {
+        let mut p = test_player();
+        p.actors.push(actor(4));
+        p.actors[0].body = 4;
+        let a = &mut p.actors[0];
+        a.facing_record = Some(false); // the per-body record wiring
+        a.mouth_fam = Some(3); // Phil's finale op-4 record (the 43 blocks)
+        a.pose = 1;
+        let lib = p.lib;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5000)
+                .expect("art");
+        assert_eq!(base / 100 % 10, 1, "pre-5835 silent: the frozen idle 41");
+        let a = &mut p.actors[0];
+        a.speaking = true; // his mid-play speeches fail the talking arm too
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5600)
+                .expect("art");
+        assert_eq!(base / 100 % 10, 1, "mid-play speaking: the frozen path (the 5595 speech)");
+        let a = &mut p.actors[0];
+        a.speaking = false;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 5835)
+                .expect("art");
+        assert_eq!(base / 100 % 10, 3, "armed at 5835: silent Phil draws the record 43");
+        // Ned: the talking arm IS full-window (his fam GO).
+        let mut n = test_player();
+        n.actors.push(actor(1));
+        n.actors[0].body = 1;
+        let a = &mut n.actors[0];
+        a.facing_record = Some(false);
+        a.mouth_fam = Some(3); // `<< 4 1 2 >>` → fam 3 (the 975-1049 arm)
+        a.speaking = true;
+        let lib = n.lib;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::PHILNED_PROFILE), 1000)
+                .expect("art");
+        assert_eq!(base / 100 % 10, 3, "Ned's speaking arm is full-window (the fam-3 window)");
+        // jjfood: no silent arm at any tick (the landed shape).
+        let mut q = test_player();
+        q.actors.push(actor(8));
+        q.actors[0].body = 8; // J.J.
+        let a = &mut q.actors[0];
+        a.facing_record = Some(false);
+        a.slot_pose = Some((3, 4)); // the JJ @1140 db commit (silent-park state)
+        a.mouth_fam = Some(2);
+        let lib = q.lib;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 6000)
+                .expect("art");
+        assert_eq!(base / 100 % 10, 3, "jjfood silent: the park fallback stands (no arm)");
+    }
+
+    /// W50 band-B Fix A (target/w50-bandb SPEC §2 consumer 1): the
+    /// delivery band tier feeds (family, base_frame) directly, NOT
+    /// talking-gated — the golden flips pre-speech (4341, her speech
+    /// starts 4365) — and outranks the talking record fam; the release
+    /// (4590, terminal row) returns the frozen path. Tiffanie is
+    /// unmirrored through the window (record (3876,false)): 3304 stays
+    /// 3304 (no +50 twin).
+    #[test]
+    fn delivery_band_tier_feeds_3304_and_releases_at_4590() {
+        let mut p = test_player();
+        p.actors.push(actor(3));
+        p.actors[0].body = 3; // Tiffanie (the helper defaults body 15)
+        let a = &mut p.actors[0];
+        a.facing_record = Some(false); // the census record (3876,false)
+        a.mouth_fam = Some(1);
+        let lib = p.lib;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 4400)
+                .expect("art");
+        assert_eq!(base, 3304, "the delivery band at a covered silent tick");
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 4200)
+                .expect("art");
+        assert_ne!(base, 3304, "pre-window: the frozen path");
+        let a = &mut p.actors[0];
+        a.speaking = true; // her 4365 speech: the band outranks the record fam
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 4400)
+                .expect("art");
+        assert_eq!(base, 3304, "the band tier outranks the talking record fam");
+        let a = &mut p.actors[0];
+        a.speaking = false;
+        let (base, _) =
+            super::select_actor_art(lib, a, Some(&crate::talkcel::JJFOOD_PROFILE), 4590)
+                .expect("art");
+        assert_ne!(base, 3304, "the release returns the frozen path");
     }
 
     #[test]
