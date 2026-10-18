@@ -1877,3 +1877,82 @@ code touched; pins untouched.
   (Option A, event-stream); the restage record-swap event + 15/16
   deltas; the 005 geometry retry (CloudMounter STILL offline);
   ticket-003 capture-blocked.
+
+## Session addendum 2026-10-17 (wave 46) — the TIFFANIE EXIT FALSIFIED by the whole-render gate (golden keeps her visible in the ACTN-308 twirl pose; +0.356 unrealizable by suppression); ops 22/23 do not exist; the ring EXTENT law decoded; PR-A/PR-B both ENGINE laws; the fox/Phil block census; the board re-ranked
+
+- NO CODE CHANGED THIS WAVE (the one code lane was implemented, gated,
+  FALSIFIED, and reverted clean; tree at 50b43114, suite 1743/0
+  parent-verified).
+- THE OP-22/23 DECODE (agent TiffExitLand): script opcodes 22/23 DO NOT
+  EXIST corpus-wide (all seven plays ⊆ {1..19}); the w45-exit "records
+  22+23 @4935" were Tiffanie's DOUBLED `<<12 3 1>>` (adjacent @3194/
+  3206, the corpus-unique double) = the op-12 facing class all along.
+  There is no exit opcode class; op-16 is the corpus's only scripted
+  exit.
+- THE TIFFANIE EXIT FALSIFIED (the F1 law working): the mark→walk-end
+  hide landed exactly per spec (one visible gate, both ghosts killed,
+  mouthlaw body-3 stopped at 4676, JJ @5595 untouched) — and the gate
+  rejected it: **jjfood +0.0530** (121 rows worse; every suppression
+  subset loses) + a second falsifier (philned +0.3705: deferred ops
+  bypass immediate(), the adjacency latch false-marked Phil). The
+  re-adjudication: the golden KEEPS her visible through the tail — the
+  twirl-glasses pose (the queued `<<1 3 8>>` = ACTN 308) at her walk
+  target, counter-occluded ≈(185,110)-(265,215); the w45-exit "bare
+  wall" box (165,51)-(280,130) covered the menu band ABOVE her figure
+  and its 3390 "lock" was a menu-texture false positive (the 3390≡3490
+  twin again). Golden's tail == its tick-0 stage byte-exact. The real
+  lever = her tail ART (the ACTN-308 end cel + own anchor) — W46-TIFFART
+  ticketed (the +0.356 is not realizable by suppression; the ghost was
+  accidentally masking part of an FX-2-entangled +0.19/row delta).
+- THE RING EXTENT LAW (agent RingPrimitive): the primitives fully
+  decoded — ctor 1020:062a = unconditional tail-append; THREE write
+  shapes (obj+0x68 unlink+TAIL @0a99, obj+0x6c unlink+HEAD @0b01 — the
+  w43 SPEC's "both tail" was wrong for +0x6c, 0b71 = bookkeeping); the
+  whole-cast restage FUN_1170_1d5a = per-slot unlock+remove+re-create →
+  tail (slot-ASC re-stamp), driven by the cast-window loop (1018:2223 →
+  1170:18f9 → 1355). **The re-stamp fires only on boundary-crossing
+  ENTRANCE completions** (offscreen walks; jjfood's entrances all
+  qualify); demo's Matt school walk (onscreen→onscreen) never re-stamps
+  — the 37 rows prove it. Amendment spec: gate walk_end_restage's
+  ring_restage on walk-source-offstage; drop it from move_to/shot.
+  Expected: jjfood byte-identical, demo ≤4.7111 (37 rows recover),
+  others inert. WAVE-47 LANDING.
+- PR-A/PR-B = BOTH ENGINE LAWS (agent BackdropPalette): PR-A the 1px =
+  the FG OVERLAY's x anchor missing +1 (the overlay IS drawn — w45-prop
+  falsified again; index-exact in three plays: jjfood 171 min (70,122)
+  14.96 vs 32.86; demo 381; bioclass 601; the Δ0-above/Δ+1-below
+  discriminator rules out registration). One line (the fg None-arm's
+  `scene_at.0 + 1`). PR-B engine-side proven three ways (the corpus's
+  only palette IS clut999 — the binding is right; the recorder model is
+  impossible: monotone tone can't map R0→240 while R32→33, the 50%
+  checkerboard hull caps at slate, and the full-chain replica measures
+  (56,58,76) where golden shows (248,246,239)); the bioclass REVERSED
+  signature = the same law on different slots (16/0 px overlap). Landing
+  spec: PR-A first, then the per-play empirical realization LUT
+  (bioclass-checked before global; r1750 respected — no recorder
+  modeling).
+- THE FOX/PHIL BLOCK CENSUS (agent FoxPhilCensus): NO position delta —
+  the premise corrected; the ink = POSE BLOCK divergence (Ned golden
+  block 12 vs port 11; Phil 43/44 vs port 41) + mirror flaps. The port's
+  own mouth-record fams ALREADY equal the golden base-block timeline —
+  the base draw doesn't consume them (`record_fam` gated on
+  `talking && fam_record`, philned's flag false). Fox overlay = ZERO new
+  data (id `{body}1{(mirrored?60:10)+class}` inside the mouth branch;
+  116/117 rows; lever 0.022 ink-corrected). SPEC A (fox overlay) +
+  SPEC B (fam-tier plumbing + finale facing rows, 0.05-0.10) = the
+  W47-FOXLAND ticket.
+- THE BOARD RE-RANKED (agent ResidRerank): jjfood's scattered class
+  COLLAPSED −76% (213 rows/4.793 → 87/1.865); the pin's body is now the
+  floor class (177 rows, 35.9%) + chrome (16.6%); top-20 = band B
+  Tiffanie delivery (14/20). Movement accounting: overlay −0.9085
+  (9-90× its estimates), ring −0.1494 (11-55×), talkcel 37% of bound.
+  philned 65.9% cast-locked. **jjfood is within +0.21..0.41 of its
+  certified chain floor** once the in-flight trio (TIFFART, PR-A/B,
+  fox-box) lands. Queue gaps flagged: band B delivery census (hottest,
+  no owner), demo presence-art (never ticketed), philned ±1-frame runs.
+- NEXT QUEUE (wave-47): the ring-extent amendment (demo recovers,
+  jjfood byte-proof); PR-A (one line, bioclass freeze decision); PR-B
+  (per-play LUT, bioclass-checked); W47-FOXLAND (fox overlay + fam-tier
+  plumbing); W46-TIFFART (her ACTN-308 tail art); the act page-clock
+  landing (Option A, event-stream); the 005 geometry retry (CloudMounter
+  STILL offline); ticket-003 capture-blocked.
