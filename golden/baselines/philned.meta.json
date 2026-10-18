@@ -1,12 +1,12 @@
 {
- "commit": "b3a367ba",
- "date": "2026-10-18T10:57:32Z",
+ "commit": "a545238b",
+ "date": "2026-10-18T12:43:18Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 5.2969,
- "note": "wave-51 (FOX SPEC B: twin facing rows full-window + the fam_arms finale-gated plumbing + the latch start-leg promote in the render funnel; the 11 fox-tail rows collected)",
+ "mean_mae": 5.233,
+ "note": "wave-52 (THE WALK DEFERS: WalkProfile::philned two-phase rows - c4@4635 spread + c1@4665 hold; the park-art piece rows on StagedStack; Lucille's entry anchor corrected +442)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "f1c6c89b5194ca6b",
+ "play_hhi_sha256_16": "9ae066e865f90126",
  "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
 }

@@ -408,7 +408,8 @@ mod tests {
         }
         assert!(demo.fam_arms.is_empty(), "demo: no fam arms");
         // The w43 record fields stay empty for jjfood/philned (their
-        // censuses predate the demo timeline).
+        // censuses predate the demo timeline; philned's W52 park rows
+        // ride the staged-stack carrier, not the whole-art timeline).
         assert!(jj.cel_states.is_empty() && !jj.actn_gate);
         assert!(ph.cel_states.is_empty() && !ph.actn_gate);
     }

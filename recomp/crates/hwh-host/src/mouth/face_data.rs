@@ -39,11 +39,32 @@
 //! (101,66) flap beat at 1800, closed by 1860) and body 12's bedroom
 //! faces (12117 (112,34) / 12110 (114,32) eyes, the 12137 (114,59)
 //! bedroom2 flap at 2250, 12144 (116,61) open through bedroom3). Body
-//! 16's couch1/couch2 windows carry NO rows — the couch face is baked —
-//! but couch3 does (this lane's probe_couch3.py: the w49 census sampled
+//! 16's couch3 rows (this wave's probe_couch3.py: the w49 census sampled
 //! the window head only): eye 16113 thing (131,63) from 2865, the t2912
-//! flip to the lean eyes 16115 thing (97,54); no mouth (baked) anywhere
-//! in the phone act.
+//! flip to the lean eyes 16115 thing (97,54).
+//!
+//! W52 PHONE-FACE carry (target/w51-phonefine, `spec_rows.tsv` — 73
+//! frame-true rows, extend-only): the w49 "baked couch face" doctrine
+//! was a search-window clip artifact — the couch overlays sit at
+//! x ≈ thing+181–188, outside the w49 +140 face cap. EVERY phone figure
+//! draws eye+mouth overlays and every mouth runs a flap cadence the
+//! landed rows held as one state or none: the couch figure carries
+//! eye+mouth in ALL THREE couch windows (couch1 eye 16119 (124,65) /
+//! mouth thing (123,66); couch2 16113 (125,73) / (124,74); couch3 gains
+//! the measured mouth column (130,64) pre-flip, (100,53) post-flip),
+//! with frame-true beats couch 16140–16144 · arcade 13131–13134 ·
+//! bedroom 12132–12144 (every lock ≥ 0.9932, per-window mouth thing).
+//! Three landed holds are superseded BY EXTENSION (boundary rows after
+//! the landed row, never edits): bedroom2 closes at 2265, arcade at
+//! 1815, bedroom3 at 2730 plus the 12142 kind rows at 2745/2820. At the
+//! three same-tick supersede rows (16: 2865/2912, 13: 1470 — mouths the
+//! earlier censuses had as None/baked) the W51 row FOLLOWS the landed
+//! row: `MouthProfile::face_at` partition_points to the LAST ev ≤ tick,
+//! so the measured row wins and the landed row stays untouched (the w48
+//! discipline). Four spec rows are byte-identical to landed rows
+//! (12: 1035/2025/2250/2715; 13: 1800) and are not duplicated. The
+//! unused mouth column on None rows carries the window's census thing
+//! (the landed convention).
 
 use super::{FaceEv, FaceThingStream};
 
@@ -53,15 +74,132 @@ pub static DEMO: &[FaceThingStream] = &[
     FaceThingStream {
         body: 16,
         evs: &[
-            // W50 couch3 carry (probe_couch3.py, this lane): the couch
-            // face is BAKED in couch1/couch2 (best junk ≤0.59, re-verified
-            // on f00004/10/16/80/87) but couch3 draws overlays: eye 16113
-            // @ (304,90) — thing (131,63) = measured TL − anchor (173,27)
-            // — from the window head, switching at the t2912 flip to eye
-            // 16115 @ (271,82) — thing (97,54), the −26 LEAN offset (the
-            // same geometry as the hallway window-B lean). NO mouth
-            // anywhere in the phone act (the mouth band never locks —
-            // the baked mouth shows).
+            // W52 PHONE-FACE (target/w51-phonefine spec_rows.tsv): the
+            // couch figure draws eye+mouth overlays in ALL THREE couch
+            // windows — the W50 "couch1/couch2 baked, no mouth anywhere"
+            // reading was a +140 search-window clip artifact (the couch
+            // overlays live at x ≈ thing+181–188; W51's +230 re-sweep
+            // locks every row ≥ 0.9932). couch1: eye 16119 @ (298,92) —
+            // thing (124,65) — through the window, mouth at thing
+            // (123,66) with the flap beats 16144@930 · 16141@960/990 ·
+            // 16143@1005 (rest 16140).
+            FaceEv {
+                tick: 315,
+                eye: Some(16119),
+                mouth: Some(16140),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 930,
+                eye: Some(16119),
+                mouth: Some(16144),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 945,
+                eye: Some(16119),
+                mouth: Some(16140),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 960,
+                eye: Some(16119),
+                mouth: Some(16141),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 975,
+                eye: Some(16119),
+                mouth: Some(16140),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 990,
+                eye: Some(16119),
+                mouth: Some(16141),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 1005,
+                eye: Some(16119),
+                mouth: Some(16143),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            FaceEv {
+                tick: 1020,
+                eye: Some(16119),
+                mouth: Some(16140),
+                eye_thing: (124, 65),
+                mouth_thing: (123, 66),
+            },
+            // couch2 (2445-2714): eye 16113 @ (298,100) — thing (125,73)
+            // — mouth thing (124,74), beats 16142@2595 · 16141@2625/2670
+            // · 16143@2640/2685.
+            FaceEv {
+                tick: 2445,
+                eye: Some(16113),
+                mouth: Some(16140),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2595,
+                eye: Some(16113),
+                mouth: Some(16142),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2625,
+                eye: Some(16113),
+                mouth: Some(16141),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2640,
+                eye: Some(16113),
+                mouth: Some(16143),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2670,
+                eye: Some(16113),
+                mouth: Some(16141),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2685,
+                eye: Some(16113),
+                mouth: Some(16143),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            FaceEv {
+                tick: 2700,
+                eye: Some(16113),
+                mouth: Some(16140),
+                eye_thing: (125, 73),
+                mouth_thing: (124, 74),
+            },
+            // W50 couch3 carry (probe_couch3.py, this lane): eye 16113
+            // @ (304,90) — thing (131,63) = measured TL − anchor
+            // (173,27) — from the window head, switching at the t2912
+            // flip to eye 16115 @ (271,82) — thing (97,54), the −26 LEAN
+            // offset (the same geometry as the hallway window-B lean).
+            // The W50 "baked in couch1/couch2, NO mouth anywhere" reading
+            // was the same clip artifact — REFUTED by W51: the measured
+            // mouth rows follow at the same ticks and WIN the face_at
+            // tie (last ev ≤ tick); the landed rows stay untouched.
             FaceEv {
                 tick: 2865,
                 eye: Some(16113),
@@ -69,12 +207,124 @@ pub static DEMO: &[FaceThingStream] = &[
                 eye_thing: (131, 63),
                 mouth_thing: (123, 54),
             },
+            // W51 couch3 mouth column (supersedes the landed None at the
+            // same tick): rest 16140 @ (311,125) — thing (130,64) =
+            // TL − anchor (181,61); beats 16142@2880.
+            FaceEv {
+                tick: 2865,
+                eye: Some(16113),
+                mouth: Some(16140),
+                eye_thing: (131, 63),
+                mouth_thing: (130, 64),
+            },
+            FaceEv {
+                tick: 2880,
+                eye: Some(16113),
+                mouth: Some(16142),
+                eye_thing: (131, 63),
+                mouth_thing: (130, 64),
+            },
+            FaceEv {
+                tick: 2895,
+                eye: Some(16113),
+                mouth: Some(16140),
+                eye_thing: (131, 63),
+                mouth_thing: (130, 64),
+            },
             FaceEv {
                 tick: 2912,
                 eye: Some(16115),
                 mouth: None,
                 eye_thing: (97, 54),
                 mouth_thing: (123, 54),
+            },
+            // W51 lean-row mouth (supersedes the landed None at the same
+            // tick): mouth thing (100,53); the post-flip flap cycle
+            // 16144@2912 · 16140@2925/2970/3060/3090/3120 · 16142@2940/
+            // 2985 · 16141@2955/3030/3075 · 16143@3105.
+            FaceEv {
+                tick: 2912,
+                eye: Some(16115),
+                mouth: Some(16144),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 2925,
+                eye: Some(16115),
+                mouth: Some(16140),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 2940,
+                eye: Some(16115),
+                mouth: Some(16142),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 2955,
+                eye: Some(16115),
+                mouth: Some(16141),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 2970,
+                eye: Some(16115),
+                mouth: Some(16140),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 2985,
+                eye: Some(16115),
+                mouth: Some(16142),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3030,
+                eye: Some(16115),
+                mouth: Some(16141),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3060,
+                eye: Some(16115),
+                mouth: Some(16140),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3075,
+                eye: Some(16115),
+                mouth: Some(16141),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3090,
+                eye: Some(16115),
+                mouth: Some(16140),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3105,
+                eye: Some(16115),
+                mouth: Some(16143),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
+            },
+            FaceEv {
+                tick: 3120,
+                eye: Some(16115),
+                mouth: Some(16140),
+                eye_thing: (97, 54),
+                mouth_thing: (100, 53),
             },
             // Window A (3242-3764 staging + entry idle): eyes 16113 @
             // (348,100), mouth 16140 @ (356,134) — things (175,73)/(175,73).
@@ -171,13 +421,102 @@ pub static DEMO: &[FaceThingStream] = &[
             // W50 phone carry (target/w49-phone FINDINGS §2/§5.2): the
             // arcade window's face — eye 13117 @ (310,102) locked at
             // every census tick 1501–1860, thing (214,63) (measured TL −
-            // anchor (96,39), inventory13.json). The mouth is closed
-            // 1470–1710 except ONE flap beat: open 13132 @ (316,132)
-            // 0.9982 at 1800 (thing (215,66) = TL − anchor (101,66)),
-            // closed again by 1860 — carried at census granularity, the
-            // boundaries within (1710,1800)→(1800,1860).
+            // anchor (96,39), inventory13.json). The W50 "closed
+            // 1470–1710 except ONE flap beat at 1800" reading was census
+            // granularity — W51's frame sweep rows the whole cadence
+            // below (13131/13132/13134 beats, rest None at thing
+            // (215,64)); the landed rows stay untouched and the W51 row
+            // at 1470 supersedes the landed None at the same tick (the
+            // face_at tie goes to the last ev).
             FaceEv {
                 tick: 1470,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            // W51 arcade cadence (spec_rows.tsv): the golden mouth is
+            // OPEN at the window head — 13132 @ (316,132) 0.9982, thing
+            // (215,66) = TL − anchor (101,66).
+            FaceEv {
+                tick: 1470,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1485,
+                eye: Some(13117),
+                mouth: Some(13131),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1501,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1515,
+                eye: Some(13117),
+                mouth: Some(13131),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1530,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1545,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1560,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1575,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1590,
+                eye: Some(13117),
+                mouth: Some(13131),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1620,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1665,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1680,
                 eye: Some(13117),
                 mouth: None,
                 eye_thing: (214, 63),
@@ -190,8 +529,70 @@ pub static DEMO: &[FaceThingStream] = &[
                 eye_thing: (214, 63),
                 mouth_thing: (215, 66),
             },
+            // W51: the golden is CLOSED at 1815 (f00047) — the landed
+            // (1800, 13132) hold overdraws; superseded by extension.
+            FaceEv {
+                tick: 1815,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
             FaceEv {
                 tick: 1860,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            // W51: the cadence continues past the landed 1860 close —
+            // 13132@1890 · closed 1905 · 13131@1937 · 13134@1950 (the
+            // wide beat) · closed 1965 · 13132@1995 · closed 2010 to
+            // the window end.
+            FaceEv {
+                tick: 1890,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1905,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1937,
+                eye: Some(13117),
+                mouth: Some(13131),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1950,
+                eye: Some(13117),
+                mouth: Some(13134),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 1965,
+                eye: Some(13117),
+                mouth: None,
+                eye_thing: (214, 63),
+                mouth_thing: (215, 64),
+            },
+            FaceEv {
+                tick: 1995,
+                eye: Some(13117),
+                mouth: Some(13132),
+                eye_thing: (214, 63),
+                mouth_thing: (215, 66),
+            },
+            FaceEv {
+                tick: 2010,
                 eye: Some(13117),
                 mouth: None,
                 eye_thing: (214, 63),
@@ -239,10 +640,11 @@ pub static DEMO: &[FaceThingStream] = &[
     // W50 phone carry: body 12 (Lily, the bedroom phone — the w49-phone
     // census §§2/§5.2; her first stream rows). Anchors (inventory12.json):
     // 12117 (112,34) · 12110 (114,32) · 12137 (114,59) · 12144 (116,61).
-    // The unused mouth column carries the window's body thing, the
-    // established convention. The couch windows (body 16) carry NO face
-    // rows — the couch figure's face is fully baked (best junk 0.39) and
-    // body 16's stream correctly has no pre-3242 events.
+    // The unused mouth column carries the window's census thing, the
+    // established convention. W51 refuted the W50 "couch face fully
+    // baked" reading (a +140 search-window clip artifact — the couch
+    // overlays live at x ≈ thing+181–188): body 16 now carries
+    // couch1/couch2 face rows from 315/2445 (see that stream).
     FaceThingStream {
         body: 12,
         evs: &[
@@ -251,6 +653,37 @@ pub static DEMO: &[FaceThingStream] = &[
             // carry records the measured TL). Mouth none at 1095/1335.
             FaceEv {
                 tick: 1035,
+                eye: Some(12117),
+                mouth: None,
+                eye_thing: (184, 50),
+                mouth_thing: (181, 51),
+            },
+            // W51 bedroom1 cadence (spec_rows.tsv): 12132 @ (302,112)
+            // 0.9942 at 1170 — thing (185,49) — closed 1185, 12142 @
+            // 1425, closed 1440 to the window end.
+            FaceEv {
+                tick: 1170,
+                eye: Some(12117),
+                mouth: Some(12132),
+                eye_thing: (184, 50),
+                mouth_thing: (185, 49),
+            },
+            FaceEv {
+                tick: 1185,
+                eye: Some(12117),
+                mouth: None,
+                eye_thing: (184, 50),
+                mouth_thing: (181, 51),
+            },
+            FaceEv {
+                tick: 1425,
+                eye: Some(12117),
+                mouth: Some(12142),
+                eye_thing: (184, 50),
+                mouth_thing: (185, 49),
+            },
+            FaceEv {
+                tick: 1440,
                 eye: Some(12117),
                 mouth: None,
                 eye_thing: (184, 50),
@@ -266,8 +699,10 @@ pub static DEMO: &[FaceThingStream] = &[
                 mouth_thing: (192, 62),
             },
             // 2250: the flap's ON frame — open 12137 @ (310,119) 0.9943
-            // (thing (196,60)); the beat sits inside (2025,2250), carried
-            // hold-last-state to the window end (FINDINGS §5.3).
+            // (thing (196,60)); the beat sits inside (2025,2250). W51:
+            // the golden CLOSES at 2265 — the landed hold-last-state
+            // overdraws six frames; superseded by extension below (the
+            // 12137 beats at 2280/2340/2370/2400, closed between).
             FaceEv {
                 tick: 2250,
                 eye: Some(12110),
@@ -275,15 +710,115 @@ pub static DEMO: &[FaceThingStream] = &[
                 eye_thing: (195, 61),
                 mouth_thing: (196, 60),
             },
+            FaceEv {
+                tick: 2265,
+                eye: Some(12110),
+                mouth: None,
+                eye_thing: (195, 61),
+                mouth_thing: (192, 62),
+            },
+            FaceEv {
+                tick: 2280,
+                eye: Some(12110),
+                mouth: Some(12137),
+                eye_thing: (195, 61),
+                mouth_thing: (196, 60),
+            },
+            FaceEv {
+                tick: 2295,
+                eye: Some(12110),
+                mouth: None,
+                eye_thing: (195, 61),
+                mouth_thing: (192, 62),
+            },
+            FaceEv {
+                tick: 2340,
+                eye: Some(12110),
+                mouth: Some(12137),
+                eye_thing: (195, 61),
+                mouth_thing: (196, 60),
+            },
+            FaceEv {
+                tick: 2355,
+                eye: Some(12110),
+                mouth: None,
+                eye_thing: (195, 61),
+                mouth_thing: (192, 62),
+            },
+            FaceEv {
+                tick: 2370,
+                eye: Some(12110),
+                mouth: Some(12137),
+                eye_thing: (195, 61),
+                mouth_thing: (196, 60),
+            },
+            FaceEv {
+                tick: 2385,
+                eye: Some(12110),
+                mouth: None,
+                eye_thing: (195, 61),
+                mouth_thing: (192, 62),
+            },
+            FaceEv {
+                tick: 2400,
+                eye: Some(12110),
+                mouth: Some(12137),
+                eye_thing: (195, 61),
+                mouth_thing: (196, 60),
+            },
+            FaceEv {
+                tick: 2415,
+                eye: Some(12110),
+                mouth: None,
+                eye_thing: (195, 61),
+                mouth_thing: (192, 62),
+            },
             // bedroom3 (2715-2864): eye 12117 @ (301,87) 0.9988 — thing
             // (189,53); mouth open 12144 @ (306,113) 0.9932 — thing
-            // (190,52).
+            // (190,52). W51: the golden closes at 2730 and runs 12142
+            // (NOT 12144 — the kind correction) at 2745/2820, closed
+            // between; superseded by extension below.
             FaceEv {
                 tick: 2715,
                 eye: Some(12117),
                 mouth: Some(12144),
                 eye_thing: (189, 53),
                 mouth_thing: (190, 52),
+            },
+            FaceEv {
+                tick: 2730,
+                eye: Some(12117),
+                mouth: None,
+                eye_thing: (189, 53),
+                mouth_thing: (186, 54),
+            },
+            FaceEv {
+                tick: 2745,
+                eye: Some(12117),
+                mouth: Some(12142),
+                eye_thing: (189, 53),
+                mouth_thing: (190, 52),
+            },
+            FaceEv {
+                tick: 2790,
+                eye: Some(12117),
+                mouth: None,
+                eye_thing: (189, 53),
+                mouth_thing: (186, 54),
+            },
+            FaceEv {
+                tick: 2820,
+                eye: Some(12117),
+                mouth: Some(12142),
+                eye_thing: (189, 53),
+                mouth_thing: (190, 52),
+            },
+            FaceEv {
+                tick: 2835,
+                eye: Some(12117),
+                mouth: None,
+                eye_thing: (189, 53),
+                mouth_thing: (186, 54),
             },
         ],
     }, // 12 census rows,

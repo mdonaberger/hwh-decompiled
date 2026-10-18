@@ -541,7 +541,7 @@ pub fn select_actor_art(
     // family/mirror selection below is not consulted. This is what makes
     // the talk fallback `pose_list_family(16,-1)` = 6 (the 16652 lean)
     // unreachable for demo bodies without touching the load-bearing
-    // table row, and it is immune to the set_speak_state teardown that
+    // law, and it is immune to the set_speak_state teardown that
     // loses Matt's fired talk-family commit (the record is per-draw
     // data). Ticks before a body's first state (the phone scenes) and
     // every play whose profile carries no states (jjfood/philned; None =
@@ -1807,7 +1807,13 @@ impl<'a> Player<'a> {
                 None
             };
             if let Some(st) = stack {
-                id = st.base;
+                // W52: `base: None` keeps the current draw as the base
+                // (the philned park stacks composite the piece over the
+                // record-fam/family block the census confirms); `Some`
+                // overrides (the jjfood 3352 row verbatim).
+                if let Some(base) = st.base {
+                    id = base;
+                }
             }
     if std::env::var("HWH_SEL_TRACE").is_ok() && char_id == 10 {
         eprintln!("selt: tick {} char {} body {} pose_fam {:?} talking {} has_spoken {} family-dbg -> id {} at ({},{})",

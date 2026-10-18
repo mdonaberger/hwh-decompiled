@@ -1,6 +1,6 @@
 {
- "commit": "6dce5f73",
- "date": "2026-10-18T08:55:44Z",
+ "commit": "a545238b",
+ "date": "2026-10-18T12:43:18Z",
  "diff_start": 0,
  "engine": "svtts-sidecar",
  "floor_decomposition": {
@@ -40,8 +40,8 @@
   "vm_caption_ink_timeline": "OFF 3242-3660, ON 3675-4590, OFF 4605-4665, ON 4710-4800, OFF 4830+"
  },
  "golden_crop": "316,84,957,539",
- "mean_mae": 3.764,
- "note": "wave-50 (DEMO FINISHED: draw-then-hide pump deferral (generic, four pins byte-exact) + Matt's walk row + the phone-scene data carry (7 full-cel rows + faces incl. the couch3 t2912 flip the gate caught); 113 improve / 0 worsen)",
+ "mean_mae": 3.7573,
+ "note": "wave-52 (PHONE FACE: the 90-row face stream incl. the couch windows' thing+181 faces + every flap cadence; 65 divergent frames -> 0)",
  "notes": [
   "WAVE-20 RE-FREEZE (2026-10-13, JCFire lane): baseline re-stamped on the current tree via the canonical baseline procedure (manual replication of tools/goldendiff/baseline.sh steps 1-3 \u2014 the script's case block only pins bioclass): play_hhi ../demo.hhi --fps 30 --bg 600 --font ../golden/macos9/sessions/original-bioclass/font/font.bin --lut ../golden/macos9/sessions/demo-original/durations.json --capture-start-frame 0 --render-clamp-tick 8490 (4830 frames/141 events/19-19 bound, identical to the frozen receipt), goldendiff --vm-manifest ../golden/macos9/sessions/demo-vm-capture/vm_manifest.tsv --crop-golden 316,84,957,539. Old frozen (wave-17, f4837a41) mean 4.8894 -> new 4.7891 @181 skipped 6, <20: 179/181. Drift = accepted post-freeze lanes (waves 18-20: x1law/cast/tone/state-op law; demo contains no op-2/op-4 state ops, so the wave-20 fire table is unreachable here \u2014 verified by key audit); perframe superseded sha256 d3c111482ffe16d99a10ebddc608e393e441f78f1b85a958f880b23fa832da85.",
   "WAVE-7 (2026-10-12, LUT re-bind to VM frame evidence): durations.json re-windowed from the capture frames under the kept-frame dedup law (a manifest frame is kept only when it differs from the previous kept frame, so every cited tick is the FIRST frame showing that content; onset = first caption frame, end = first clear/flip frame). All 19 segments re-windowed, fabricated 'The Next Day At School...' caption segment deleted (the title is a stage op), trailing empty-text segment replaced by its real text (Let's see how much he likes peanut butter...). Every old->new window with frame cites is documented in the LUT notes[] array.",
@@ -67,7 +67,7 @@
  ],
  "pairs": 181,
  "play": "demo",
- "play_hhi_sha256_16": "cecb8fc72e4a10d1",
+ "play_hhi_sha256_16": "9ae066e865f90126",
  "registration_law": {
   "anchorlaw_refutation": "AnchorLaw's +16.8@head/+2.0@desk lie exactly on dy_ww(y) = 24 - (33/455)*y (+16.80 at y=99.3, +2.00 at y=303.4) - the displacement of the SUPERSEDED whole-window placement (652x488 GEOMETRY-V2 window rect; 488/455 = 1.0725) against the true 455-row content rect; an analysis-placement artifact, not a chain or renderer property. +16.8 exists nowhere in the measured law",
   "arbitration": {

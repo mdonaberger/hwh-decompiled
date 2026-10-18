@@ -431,14 +431,22 @@ fn main() {
     // The walk lane's per-play data (v2-spec §1-§2 — the same per-play
     // corpus-pacing shape as the act lane's ACTN_CEL_TICKS_JJFOOD pin
     // above): jjfood carries the measured windows (chargecensus §4
-    // release ticks, celcensus3 §1 banks) and the τ=2 half-rate; every
-    // other play keeps the frozen τ=0 engine (the bioclass/demo/005/
-    // philned byte-frozen gates).
+    // release ticks, celcensus3 §1 banks) and the τ=2 half-rate; philned
+    // carries the W52 walk-defer table (target/w51-walk FINDINGS lever
+    // 1: the two census defers + six collapse keepers) at the same τ=2;
+    // every other play keeps the frozen τ=0 engine (the bioclass/demo/
+    // 005 byte-frozen gates).
     if Path::new(&script)
         .file_name()
         .is_some_and(|n| n.to_string_lossy().contains("jjfood"))
     {
         walks.profile = hwh_logic::walk::WalkProfile::jjfood();
+    }
+    if Path::new(&script)
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().contains("philned"))
+    {
+        walks.profile = hwh_logic::walk::WalkProfile::philned();
     }
     // W42 mouth overlay (the mouth lane's per-play data — the same
     // play-keyed corpus-data shape): the two census plays carry the w40
@@ -2154,9 +2162,9 @@ fn dispatch_actions(
         /// collapses short walks to the instant delta under the frozen
         /// charge law — the engine's catch-up burst drains a whole ≤charge
         /// cadence inside the arming pass, which is exactly the frozen
-        /// instant `animate` (bioclass/demo byte-frozen); jjfood's tabled
-        /// windows arm instead (the measured release pin + τ=2 half
-        /// rate).
+        /// instant `animate` (bioclass/demo byte-frozen); jjfood's and
+        /// philned's tabled windows arm instead (the measured release
+        /// pin + τ=2 half rate).
         fn apply_animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
             let Some(cur) = actor_pos(self.player, char_id) else {
                 apply_action(
@@ -2165,12 +2173,16 @@ fn dispatch_actions(
                 );
                 return;
             };
-            // Entry law (2026-10-13, walk.rs anchor law): the op-15
+            // Entry law (2026-10-13, walk.rs anchor law; W52: Lucille's
+            // anchor corrected to 442 — target/w51-walk FINDINGS lever
+            // 3): the op-15
             // TARGET = STAGED + (dx, dy) (anchor calculators 1120:152a /
             // 1120:1472 via FUN_1148_27d6 decomp:25911, job+0x48) and
             // the spread-walk START = the per-actor default entry
             // anchor (op-15 parses side=0 → 1058:0500, group +0x12;
-            // corpus walk-ins #2/#3 enter offstage-RIGHT walking LEFT).
+            // every listed corpus walk-in now enters offstage-RIGHT
+            // walking LEFT — Lucille 442, Chuck 723, Tiffanie 734,
+            // Charlotte 528).
             // Unlisted slots keep the actor's current position both
             // ways — the frozen pre-law behavior (bioclass/demo walk
             // paras collapse inside the charge anyway).
@@ -5179,7 +5191,140 @@ mod tests {
         }
     }
 
-    /// THE v2 flagship (v2-spec §2.2, chargecensus §2): JJ@4590 arms
+    /// The W52 philned walk-defer land (target/w51-walk FINDINGS lever
+    /// 1): Phil's c4@4635 arms two-phase — pinned at the start rec
+    /// (72,88) from 4636 (the bank pacer draws the census head art 4182
+    /// on the 4636 slot; the 4681 slot is past the deferred art_stop),
+    /// the release crossing at 4671 drops the held cel and the
+    /// (72,88)→(318,108) ride drains one step per 2 ticks (N=30): first
+    /// step 4671, step 30 on the target at 4729 — the census's arrival
+    /// 4730 (±1 frame) instead of the frozen 4635 teleport.
+    #[test]
+    fn walk_v2_deferred_two_phase_philned_c4_4635() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::philned();
+        walks.arm(4, (72, 88), (318, 108), 4635, "move_to", 4);
+        let slot = walks.active(4).expect("armed");
+        assert_eq!(slot.job.n, 30, "Δ(246,20) at speed 8");
+        assert_eq!(slot.hold_until, 4670, "the census release pin");
+        assert!(slot.deferred);
+        assert_eq!(slot.bank, vec![4182]);
+        let mut draws: Vec<(u64, i16)> = Vec::new();
+        let mut released = false;
+        for t in 4636..=4670 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(lands.is_empty(), "pinned: no translation at {t}");
+            assert!(done.is_empty(), "the pin holds the slot at {t}");
+            for (_, cel) in cels {
+                draws.push(match cel {
+                    Some(c) => (t, c),
+                    None => {
+                        assert!(!released, "one clear");
+                        released = true;
+                        (t, -1)
+                    }
+                });
+            }
+        }
+        assert!(!released, "the clear waits for the release");
+        assert_eq!(draws, vec![(4636, 4182)], "one bank draw (4681 > art_stop 4670)");
+        let (lands, cels, _) = walks.tick(4671);
+        assert_eq!(lands.len(), 1, "first translation step at 4671");
+        assert_eq!((lands[0].1, lands[0].2), (80, 88), "step 1 = (72,88)+(246,20)·1/30");
+        assert_eq!(cels, vec![(4, None)], "the release crossing drops the held cel");
+        let mut steps = vec![(4671u64, lands[0].1, lands[0].2)];
+        let mut free_tick = None;
+        for t in 4672..=4740 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(cels.is_empty(), "no draws past the release");
+            for (_, x, y) in lands {
+                steps.push((t, x, y));
+            }
+            if !done.is_empty() {
+                free_tick = Some(t);
+            }
+        }
+        assert_eq!(steps.len(), 30, "τ=2: 30 steps at 4671, 4673, …, 4729");
+        assert_eq!((steps[29].1, steps[29].2), (318, 108), "step 30 lands on the target");
+        assert_eq!(free_tick, Some(4729), "restage at the ride end, not the 4635 dispatch");
+    }
+
+    /// The W52 HOLD (target/w51-walk FINDINGS lever 1): Ned's c1@4665 —
+    /// the port's op-3 (68,64) collapse was the +145 px teleport; the
+    /// tabled row pins him at the start rec (213,65) with the measured
+    /// hold art 1154 through the whole census window (draws at 4666 and
+    /// 4711, no lands), releases at 4740 (the −20 px stride lands the
+    /// golden 4745 frame), and the (213,65)→(68,64) translation then
+    /// drains N=18 at τ=2: step 1 at 4741 = (205,65), step 18 on the
+    /// target at 4775.
+    #[test]
+    fn walk_v2_philned_hold_gates_the_c1_4665_teleport() {
+        let mut walks = WalkDriver::default();
+        walks.profile = WalkProfile::philned();
+        walks.arm(1, (213, 65), (68, 64), 4665, "move_to", 1);
+        let slot = walks.active(1).expect("armed");
+        assert_eq!(slot.job.n, 18, "Δ(−145,−1) at speed 8");
+        assert_eq!(slot.hold_until, 4740);
+        assert!(slot.deferred);
+        assert_eq!(slot.bank, vec![1154]);
+        let mut draws: Vec<(u64, i16)> = Vec::new();
+        for t in 4666..=4740 {
+            let (lands, cels, done) = walks.tick(t);
+            assert!(lands.is_empty(), "THE HOLD: no translation at {t}");
+            assert!(done.is_empty(), "the pin holds the slot at {t}");
+            for (_, cel) in cels {
+                draws.push((t, cel.unwrap_or(-1)));
+            }
+        }
+        assert_eq!(
+            draws,
+            vec![(4666, 1154), (4711, 1154)],
+            "two in-place bank draws, the census hold art"
+        );
+        let (lands, cels, _) = walks.tick(4741);
+        assert_eq!(lands.len(), 1, "first translation step at 4741");
+        assert_eq!((lands[0].1, lands[0].2), (205, 65), "step 1 = (213,65)+(−145,−1)·1/18");
+        assert_eq!(cels, vec![(1, None)], "the release crossing drops the held cel");
+        let mut steps = vec![(4741u64, lands[0].1, lands[0].2)];
+        let mut last: Option<(i32, i32)> = None;
+        for t in 4742..=4790 {
+            let (lands, _, done) = walks.tick(t);
+            for (_, x, y) in lands {
+                steps.push((t, x, y));
+                last = Some((x, y));
+            }
+            if !done.is_empty() {
+                assert_eq!(steps.len(), 18, "the walk completes at the 18th step");
+                assert_eq!(last, Some((68, 64)), "step 18 lands on the target");
+                return;
+            }
+        }
+        panic!("the walk never completed");
+    }
+
+    /// The W52 tabled-window instant split for philned: the two defers
+    /// NEVER collapse (the teleport gate) while the six keepers collapse
+    /// at their traced N — the frozen parks byte-identical.
+    #[test]
+    fn walk_instant_philned_defers_never_collapse_keepers_do() {
+        let ph = WalkProfile::philned();
+        // The census defers (the traced n ≤ charge — the frozen law
+        // would have collapsed both).
+        assert!(!walk_instant(&ph, 4, 4635, 30, 30));
+        assert!(!walk_instant(&ph, 1, 4665, 18, 27));
+        // The keepers at their traced n (the w50-gate collapses).
+        assert!(walk_instant(&ph, 4, 4815, 12, 45));
+        assert!(walk_instant(&ph, 5, 5835, 49, 315));
+        assert!(walk_instant(&ph, 5, 5835, 12, 315), "the same-tick op-3 pin");
+        assert!(walk_instant(&ph, 1, 6165, 6, 75));
+        assert!(walk_instant(&ph, 5, 6255, 4, 75));
+        assert!(walk_instant(&ph, 4, 6345, 2, 90));
+        assert!(walk_instant(&ph, 1, 6450, 5, 45));
+        // An untabled philned dispatch spreads (the tabled-profile rule).
+        assert!(!walk_instant(&ph, 4, 9999, 5, 90));
+    }
+
+    /// The v2 flagship (v2-spec §2.2, chargecensus §2): JJ@4590 arms
     /// two-phase — the position is PINNED (no lands) from 4591 through
     /// the 4690 release while the §1 bank pacer draws {8519, 8104} in
     /// place on 45-tick slot holds (3 draws ≤ the ~3-transition probe),

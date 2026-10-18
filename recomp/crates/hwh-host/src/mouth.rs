@@ -200,19 +200,22 @@ pub static PHILNED_PROFILE: MouthProfile = MouthProfile {
 mod face_data;
 
 /// demo — the W48 presence-art face things (bodies 16 Gary / 13 Matt;
-/// the w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.2–§5.3)
-/// plus the W50 phone carry (body 12 Lily's bedroom faces + body 13's
-/// arcade face + body 16's couch3 face, target/w49-phone FINDINGS §5.2
-/// + this wave's probe_couch3.py — the census sampled the couch3 window
-/// head only): the eye overlays (Gary's m1 decade 16113/16115/16119,
-/// Matt's m6 decade 13167/13163/13160, Lily's 12117/12110, the arcade
-/// 13117, the couch3 16113→16115 lean flip) plus Gary's m3 mouth
-/// patches (16140 rest / 16143 line-13 / 16132 lines 15+17, the flap
-/// off-rows as None) and the phone mouth beats (12137/12144/13132).
-/// Matt carries no HALLWAY mouth stream (baked art); his arcade window
-/// carries the one measured 13132 flap beat. No viseme-selector
-/// streams: demo's mouth law exists to own the face-thing draw and
-/// preempt the legacy toggle path for covered bodies.
+/// the w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.2–§5.3),
+/// the W50 phone carry (body 12 Lily's bedroom faces + body 13's arcade
+/// face + body 16's couch3 face, target/w49-phone FINDINGS §5.2 +
+/// probe_couch3.py) and the W52 PHONE-FACE carry (target/w51-phonefine,
+/// 73 frame-true rows): the eye overlays (Gary's m1 decade
+/// 16113/16115/16119, Matt's m6 decade 13167/13163/13160, Lily's
+/// 12117/12110, the arcade 13117, the couch3 16113→16115 lean flip)
+/// plus Gary's m3 mouth patches (16140 rest / 16143 line-13 / 16132
+/// lines 15+17, the flap off-rows as None) and the phone mouth cadences
+/// (couch 16140–16144 in all three couch windows — the W50 "baked couch
+/// face" was a search-window clip artifact — arcade 13131/13132/13134,
+/// bedroom 12132/12137/12142/12144, with supersede-by-extension
+/// boundary rows at 1815/2265/2730). Matt carries no HALLWAY mouth
+/// stream (baked art). No viseme-selector streams: demo's mouth law
+/// exists to own the face-thing draw and preempt the legacy toggle path
+/// for covered bodies.
 pub static DEMO_PROFILE: MouthProfile = MouthProfile {
     streams: &[],
     fallback_words: false,
@@ -609,22 +612,51 @@ mod tests {
     /// The W48 demo face-thing stream resolves the pinned census states
     /// (target/w47-demopres FINDINGS §2–§3): the per-window eye decades +
     /// Gary's mouth patches at the per-piece face-thing TLs, the flap
-    /// off-rows as None, and NO mouth for Matt anywhere.
+    /// off-rows as None, and NO mouth for Matt in the HALLWAY windows.
+    /// W50: the phone carry. W51 (target/w51-phonefine): the frame-true
+    /// face tier — overlays in all three couch windows, the flap
+    /// cadences, the supersede-by-extension boundary rows.
     #[test]
     fn demo_face_things_track_the_hallway_census() {
         let demo = profile_for(std::path::Path::new("/x/demo.hhi")).unwrap();
-        // Gary (16): rest face → the line-13 lean face → the closed patch
-        // at the LEANED thing at 3945 → line 15 → the flap rows → the
-        // exit drops the eyes. W50: the couch3 face (16113 from the
-        // window head; the 2912 flip to the lean eyes 16115).
+        // Gary (16): the couch windows (W51: eye+mouth overlays in all
+        // three) → the line-13 lean face → the closed patch at the
+        // LEANED thing at 3945 → line 15 → the flap rows → the exit
+        // drops the eyes.
         let g = |t| demo.face_at(16, t).unwrap();
-        assert!(demo.face_at(16, 2864).is_none(), "couch1/2: baked face, no rows");
+        assert!(demo.face_at(16, 314).is_none(), "no rows before couch1");
+        let e = g(315);
+        assert_eq!(
+            (e.eye, e.mouth),
+            (Some(16119), Some(16140)),
+            "couch1: the overlays draw (the W50 'baked' reading was a clip artifact)"
+        );
+        assert_eq!((e.eye_thing, e.mouth_thing), ((124, 65), (123, 66)));
+        let e = g(930);
+        assert_eq!(e.mouth, Some(16144), "the couch1 flap beat");
+        let e = g(2445);
+        assert_eq!((e.eye, e.mouth), (Some(16113), Some(16140)), "couch2 head");
+        assert_eq!((e.eye_thing, e.mouth_thing), ((125, 73), (124, 74)));
         let e = g(2865);
-        assert_eq!((e.eye, e.mouth), (Some(16113), None), "couch3 head eye");
-        assert_eq!(e.eye_thing, (131, 63), "measured TL − anchor (173,27)");
+        assert_eq!(
+            (e.eye, e.mouth),
+            (Some(16113), Some(16140)),
+            "couch3 head eye + the W51 mouth (same-tick supersede: the W51 row follows the landed row)"
+        );
+        assert_eq!(
+            (e.eye_thing, e.mouth_thing),
+            ((131, 63), (130, 64)),
+            "measured TL − anchor (173,27)/(181,61)"
+        );
         let e = g(2912);
-        assert_eq!((e.eye, e.mouth), (Some(16115), None), "the flip to the lean eyes");
-        assert_eq!(e.eye_thing, (97, 54), "the −26 lean offset");
+        assert_eq!(
+            (e.eye, e.mouth),
+            (Some(16115), Some(16144)),
+            "the flip to the lean eyes + the lean mouth beat"
+        );
+        assert_eq!((e.eye_thing, e.mouth_thing), ((97, 54), (100, 53)));
+        let e = g(3105);
+        assert_eq!(e.mouth, Some(16143), "the late couch3 beat");
         let e = g(3242);
         assert_eq!((e.eye, e.mouth), (Some(16113), Some(16140)));
         assert_eq!((e.eye_thing, e.mouth_thing), ((175, 73), (175, 73)));
@@ -643,18 +675,30 @@ mod tests {
         assert_eq!(g(4590).mouth, None, "OFF again");
         let e = g(4605);
         assert_eq!((e.eye, e.mouth), (None, None), "the exit frame");
-        // Matt (13): the W50 arcade face → the m6 eye decade, NO
+        // Matt (13): the W51 arcade cadence → the m6 eye decade, NO
         // HALLWAY mouth anywhere.
         assert!(demo.face_at(13, 1469).is_none());
         let m = |t| demo.face_at(13, t).unwrap();
         let e = m(1470);
-        assert_eq!((e.eye, e.mouth), (Some(13117), None), "arcade eye");
-        assert_eq!(e.eye_thing, (214, 63));
+        assert_eq!(
+            (e.eye, e.mouth),
+            (Some(13117), Some(13132)),
+            "arcade eye + OPEN at the window head (the same-tick supersede)"
+        );
+        assert_eq!((e.eye_thing, e.mouth_thing), ((214, 63), (215, 66)));
+        let e = m(1501);
+        assert_eq!(e.mouth, None, "closed between beats");
         let e = m(1800);
-        assert_eq!((e.eye, e.mouth), (Some(13117), Some(13132)), "the one arcade flap beat");
+        assert_eq!((e.eye, e.mouth), (Some(13117), Some(13132)), "the landed beat");
         assert_eq!(e.mouth_thing, (215, 66));
-        let e = m(1860);
-        assert_eq!((e.eye, e.mouth), (Some(13117), None), "closed again by 1860");
+        let e = m(1815);
+        assert_eq!(
+            e.mouth,
+            None,
+            "the golden closes at 1815 (f00047) — the landed hold superseded by extension"
+        );
+        let e = m(1950);
+        assert_eq!(e.mouth, Some(13134), "the wide beat");
         let e = m(3765);
         assert_eq!((e.eye, e.mouth), (Some(13167), None));
         assert_eq!(e.eye_thing, (174, 64));
@@ -665,21 +709,35 @@ mod tests {
         assert_eq!((e.eye, e.mouth), (Some(13160), None));
         assert_eq!(e.eye_thing, (174, 64));
         assert_eq!(m(4830).eye, None, "the exit frame");
-        // Lily (12, W50 phone carry): the bedroom faces + the flap beats.
+        // Lily (12, W50 phone carry + the W51 cadences): the bedroom
+        // faces + the flap beats.
         assert!(demo.face_at(12, 1034).is_none());
         let l = |t| demo.face_at(12, t).unwrap();
         let e = l(1035);
         assert_eq!((e.eye, e.mouth), (Some(12117), None), "bedroom1 eye");
         assert_eq!(e.eye_thing, (184, 50), "measured TL − anchor (112,34)");
+        let e = l(1170);
+        assert_eq!(e.mouth, Some(12132), "bedroom1 beat");
+        assert_eq!(e.mouth_thing, (185, 49));
         let e = l(2025);
         assert_eq!((e.eye, e.mouth), (Some(12110), None), "bedroom2 eye, closed");
         assert_eq!(e.eye_thing, (195, 61));
         let e = l(2250);
         assert_eq!((e.eye, e.mouth), (Some(12110), Some(12137)), "the flap's ON frame");
         assert_eq!(e.mouth_thing, (196, 60));
+        let e = l(2265);
+        assert_eq!(
+            e.mouth,
+            None,
+            "the golden closes at 2265 (f00069) — the landed hold superseded by extension"
+        );
         let e = l(2715);
         assert_eq!((e.eye, e.mouth), (Some(12117), Some(12144)), "bedroom3 open");
         assert_eq!((e.eye_thing, e.mouth_thing), ((189, 53), (190, 52)));
+        let e = l(2745);
+        assert_eq!(e.mouth, Some(12142), "the kind correction (NOT the landed 12144)");
+        let e = l(2790);
+        assert_eq!(e.mouth, None, "closed between the 12142 beats");
         // Uncovered profiles.
         assert!(JJFOOD_PROFILE.face_at(6, 4000).is_none());
     }

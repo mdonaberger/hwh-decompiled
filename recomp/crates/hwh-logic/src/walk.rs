@@ -86,13 +86,21 @@
 //! anchor otherwise (@0591-05de) — op-15 parses side = (op==1) → 0, so
 //! the getter is 1058:0500 which reads the group's default entry x
 //! (+0x12) unconditionally (@0528; the +0x14 left/right selector variant
-//! 1058:046c serves op-1 enter records). Measured/derived entry anchors:
-//! Lucille −47 (measured cast default; enters offstage-LEFT walking
-//! RIGHT), Chuck 723, Tiffanie 734, Charlotte 528 (pin+395; philned bbox
-//! ≈523-573) — the right-side trio enters offstage-RIGHT walking LEFT
-//! and satisfies entry = 790 − |staged_x| (stage-designer mirror;
-//! [INFERENCE]). N stays side-invariant: |Δ| = 395.03 for all three
-//! jjfood walk-ins → N=49 at speed 8. The recorder text "enters from
+//! 1058:046c serves op-1 enter records). Measured/derived entry anchors
+//! (W52 CORRECTION, target/w51-walk FINDINGS lever 3 + the §3 L10@1515
+//! locks): Lucille 442 — she enters OFFSTAGE-RIGHT walking LEFT (the
+//! 790−348 mirror law against her pin; the golden crosses right→left and
+//! parks (348,17) by 1551, a ~45-tick ride that falsifies BOTH the old
+//! −47 left-side anchor and its N=49 walk — the −47 was the old oracle's
+//! mislabeled Event A; Billie is the corpus's left-entry walker, B7@0
+//! arms from (−67,56)), Chuck 723, Tiffanie 734, Charlotte 528
+//! (pin+395; philned bbox
+//! ≈523-573) — the right-side quartet enters offstage-RIGHT walking
+//! LEFT; Chuck/Tiffanie/Charlotte satisfy entry = 790 − |staged_x|
+//! (stage-designer mirror; [INFERENCE]), Lucille's is measured off her
+//! pin. N is side-invariant only within the 395 trio: |Δ| = 395.03 for
+//! Chuck/Tiffanie/Charlotte → N=49 at speed 8; Lucille's corrected
+//! walk-in is |Δ| = 94.13 → N=11. The recorder text "enters from
 //! offstage left/right" (11c0:1b48/1b63 via 10a8:0320) is replay TEXT
 //! only — chosen by the side byte, never drives geometry.
 //!
@@ -354,8 +362,9 @@ pub struct WalkMove {
 
 /// Per-play walk scheduling data (v2-spec §1-§2 data layer). The default
 /// is the FROZEN engine: no table, τ=0 — the dispatch charge law and the
-/// 1-step-per-tick spread, byte-frozen for every play but jjfood
-/// (bioclass/demo CMP gates; the charge-law split test pins the split).
+/// 1-step-per-tick spread, byte-frozen for every play but jjfood and
+/// philned (bioclass/demo/005 CMP gates; the charge-law split test pins
+/// the split).
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct WalkProfile {
     /// The walk thing's timescale +0x36. MEASURED-RATE STAND-IN (wave-33
@@ -386,8 +395,10 @@ impl WalkProfile {
 
     /// The measured window for a dispatch: keyed (body, dispatch tick).
     /// `None` = no window (the frozen charge law for a frozen profile;
-    /// a jjfood untabled dispatch spreads dispatch-anchored at τ=2 —
-    /// spec §3: within jjfood the collapse branch is gone entirely).
+    /// a tabled-profile untabled dispatch spreads dispatch-anchored at
+    /// τ=2 — spec §3: within a tabled play the collapse branch is gone
+    /// entirely, so every traced dispatch MUST be tabled — philned's
+    /// [`WalkProfile::philned`] keepers do exactly that).
     pub fn move_for(&self, body: u32, dispatch: u64) -> Option<&'static WalkMove> {
         self.moves
             .iter()
@@ -413,7 +424,11 @@ impl WalkProfile {
                 // done — skip 22 of N=23, one step lands at 676.
                 WalkMove { body: 8, dispatch: 675, release: 631, bank: &[] },
                 // L10 @1515: start ≈ speech_stop 1515 (the dispatch
-                // boundary, delta ≈0); 1551 lock = 10130.
+                // boundary, delta ≈0); 1551 lock = 10130. W52: with the
+                // corrected 442 entry the walk is RIGHT→LEFT, N=11,
+                // arrival ≈1537 — the golden's ~45-tick ride parking by
+                // 1551 (the census's falsifier against the −47 N=49
+                // shape; target/w51-walk FINDINGS lever 3).
                 WalkMove { body: 10, dispatch: 1515, release: 1515, bank: &[10130] },
                 // L10 @2280: exit walk_to, ≈0 skew; 2286 → 10330,
                 // 2301 → 10304.
@@ -440,6 +455,74 @@ impl WalkProfile {
             ],
         }
     }
+    /// philned — the W52 walk-defer land (target/w51-walk FINDINGS
+    /// lever 1, the §3 philned rows + the w50-gate trace's nine
+    /// collapses). τ=2 (the same measured golden 4.07px/t half-rate as
+    /// jjfood: the c4@4635 ride covers 246 px in 60 ticks). Two DEFERRED
+    /// windows carry the census's defers:
+    ///   * c4@4635 — the golden holds the 4190/4182 head at the start
+    ///     rec (72,88) and releases the (72,88)→(318,108) ride at 4670
+    ///     (first ride lock t4670, arrival 4730 = the census pin; 2N=60),
+    ///     where the frozen charge law teleports at the 4635 dispatch;
+    ///     the phase-1 bank draws the census's in-window head art 4182
+    ///     (the 0.996 lock at t4640). The pre-dispatch head rows
+    ///     (4595–4625) sit at/below the play floor — not carryable by a
+    ///     dispatch-keyed row.
+    ///   * c1@4665 — the golden HOLDS Ned at (213,65) through the whole
+    ///     probe window (the 1154 locks t4640–4730, the −20 px first
+    ///     stride at t4745) while the port's op-3 (68,64) collapse is
+    ///     +145 px off; the row gates the teleport (release 4740: the
+    ///     hold pins him at the start rec through 4730, then the
+    ///     (213,65)→(68,64) translation runs golden-side past the probe
+    ///     horizon — the census's "release beyond the horizon" bracket
+    ///     (4730, 4745] midpoint). Bank [1154] = the measured hold art.
+    /// The other six collapses are KEEPERS: the census verdicts call
+    /// their parks golden-exact (c4@4815/c5@5835/c5@6255 match,
+    /// c1@6165/c4@6345/c1@6450 position-exact wrong-cel — the park-ART
+    /// defect rides the talkcel lane, not the walk table), so each row's
+    /// release pins the FROZEN collapse arithmetic exactly: release +
+    /// 2N ≤ dispatch (the [`walk_instant`-equivalent] identity at the
+    /// data layer; N from [`WalkJob::steps_between`] at speed 8):
+    /// 4815: 4791+24=4815 ✓ · 5835: 5737+98=5835 ✓ (the op-15+op-3
+    /// same-tick pair, both collapse; the golden release bracket
+    /// [5735,5743] midpoint) · 6165: 6153+12=6165 ✓ · 6255: 6247+8=6255 ✓
+    /// · 6345: 6341+4=6345 ✓ · 6450: 6440+10=6450 ✓. An untabled philned
+    /// walk would spread (the tabled-profile rule) — every trace
+    /// dispatch is tabled, so the frozen behavior survives verbatim.
+    pub fn philned() -> WalkProfile {
+        WalkProfile {
+            timescale: 2,
+            moves: &[
+                // c4@4635: the deferred class — release 4670, arrival
+                // 4730 (census §3: the ride tl 189→434 t4670–4730).
+                WalkMove { body: 4, dispatch: 4635, release: 4670, bank: &[4182] },
+                // c1@4665: THE HOLD — the port's +145 px teleport gated;
+                // release 4740 (the −20 px stride lands the 4745 frame).
+                WalkMove { body: 1, dispatch: 4665, release: 4740, bank: &[1154] },
+                // c4@4815: collapse keeper (golden walk 4791–4815, parks
+                // (220,76); match(family) from the 4820 frame).
+                WalkMove { body: 4, dispatch: 4815, release: 4791, bank: &[] },
+                // c5@5835: collapse keeper — the op-15 walk-in + the
+                // same-tick op-3 pin both collapse (the golden rides
+                // 5743→5840; the port parks at the dispatch, the
+                // census's match(family-stand) from 5840).
+                WalkMove { body: 5, dispatch: 5835, release: 5737, bank: &[] },
+                // c1@6165: collapse keeper (parks (18,52); the golden
+                // ride 6140–6170, release bracket ≤6153 at the collapse
+                // edge).
+                WalkMove { body: 1, dispatch: 6165, release: 6153, bank: &[] },
+                // c5@6255: collapse keeper (parks (139,87); match from
+                // the 6260 frame).
+                WalkMove { body: 5, dispatch: 6255, release: 6247, bank: &[] },
+                // c4@6345: collapse keeper (parks (241,81); the wrong-cel
+                // residual is the park-art lever, talkcel lane).
+                WalkMove { body: 4, dispatch: 6345, release: 6341, bank: &[] },
+                // c1@6450: collapse keeper (parks (−17,74); the golden
+                // 1237 flick at 6455 is the arrival stride).
+                WalkMove { body: 1, dispatch: 6450, release: 6440, bank: &[] },
+            ],
+        }
+    }
 }
 
 /// Per-actor offstage entry anchor x — the VM group's default entry field
@@ -451,7 +534,11 @@ impl WalkProfile {
 /// entry point).
 pub fn corpus_entry_x(char_id: i32) -> Option<i16> {
     let x = match char_id {
-        10 => -47, // Lucille: measured cast default; enters offstage-LEFT
+        // Lucille: the w51-walk census falsified the old −47 (the old
+        // oracle's mislabeled Event A): the golden enters OFFSTAGE-RIGHT
+        // at the 790−348 mirror law and walks LEFT, parking (348,17) by
+        // 1551 (target/w51-walk FINDINGS lever 3 + §3 L10@1515 locks).
+        10 => 442,
         6 => 723,  // Chuck: pin 328 + 395; enters offstage-RIGHT
         3 => 734,  // Tiffanie: pin 339 + 395; enters offstage-RIGHT
         5 => 528,  // Charlotte (philned): pin 133 + 395; bbox ≈523-573
@@ -517,9 +604,13 @@ mod tests {
         assert_eq!(expected[14], (115, 50));
     }
 
-    /// jjfood walk-in Δ(395,5) from the Lucille cast default (−47,22):
-    /// dist=√156050≈395.0316 → N=49 at speed 8; one step per tick to
-    /// completion; step 49 lands on (348,17).
+    /// The 395-px walk-in pacing shape, staged on the Lucille anchor
+    /// arithmetic (the walk TARGET law: staged (−47,22) + (395,−5) =
+    /// the (348,17) pin): dist=√156050≈395.0316 → N=49 at speed 8; one
+    /// step per tick to completion; step 49 lands on (348,17). (The W52
+    /// correction moved her walk's START to the offstage-RIGHT entry
+    /// 442 — the pacing shape here is the entry-independent N=49 law
+    /// the Chuck/Tiffanie/Charlotte walk-ins still ride.)
     #[test]
     fn jjfood_walk_in_n49_steps_to_completion() {
         let mut job = WalkJob::new(-47, 22, 348, 17, 8);
@@ -619,18 +710,23 @@ mod tests {
 
     /// The op-15 walk-anchor law, all four corpus walk-ins: target =
     /// staged + (dx, dy) (player view: y −= dy), start = the per-actor
-    /// entry anchor (`corpus_entry_x`), N = trunc(|Δ|/8) = 49 for every
-    /// jjfood/philned walk-in. Direction flips with the entry side:
-    /// Lucille walks RIGHT from −47; Chuck/Tiffanie/Charlotte walk LEFT
-    /// from their right-side anchors.
+    /// entry anchor (`corpus_entry_x`), N = trunc(|Δ|/8) = 49 for the
+    /// 395 trio. Direction flips with the entry side: the W52-corrected
+    /// quartet (Lucille 442 per the w51-walk census) all walk LEFT from
+    /// offstage-RIGHT.
     #[test]
     fn op15_entry_anchor_law_walk_ins() {
         // Walk-in #1, Lucille (slot 10): staged (−47,22), pin (348,17).
-        assert_eq!(corpus_entry_x(10), Some(-47));
-        let mut job = WalkJob::new(-47, 22, -47 + 395, 22 - 5, 8);
-        assert_eq!(job.n, 49);
-        assert_eq!(job.step(), Some((-39, 22)), "rightward first step");
-        assert_eq!(job.step(), Some((-31, 22)), "Δy·2=−10/49 still 0");
+        // W52: the golden enters offstage-RIGHT at 442 walking LEFT —
+        // the census parks her (348,17) by 1551 after a ~45-tick ride,
+        // falsifying the old −47/N=49 shape (target/w51-walk FINDINGS
+        // lever 3).
+        assert_eq!(corpus_entry_x(10), Some(442));
+        let mut job = WalkJob::new(442, 22, -47 + 395, 22 - 5, 8);
+        assert_eq!(job.n, 11, "|Δ|=√(94²+5²)≈94.13 → N=11 at speed 8");
+        assert_eq!(job.step(), Some((434, 22)), "LEFTWARD first step");
+        assert_eq!(job.step(), Some((425, 22)), "Δx·2=−188/11 truncs to −17");
+        assert_eq!(job.position(11), (348, 17), "lands on the pin");
         // Walk-in #2, Chuck (slot 6): staged (−67,21), pin (328,16).
         assert_eq!(corpus_entry_x(6), Some(723));
         let mut job = WalkJob::new(723, 21, -67 + 395, 21 - 5, 8);
@@ -662,6 +758,68 @@ mod tests {
         assert_eq!(corpus_staged_pos(3), Some((-56, 34)));
         assert_eq!(corpus_staged_pos(5), Some((-262, 98)));
         assert_eq!(corpus_staged_pos(1), None);
+    }
+
+    /// The W52 philned table (target/w51-walk FINDINGS lever 1): two
+    /// DEFERRED windows carry the census's defers; the six keepers pin
+    /// the frozen collapse arithmetic at the data layer — release +
+    /// 2N ≤ dispatch (the walk_instant tabled-window identity, N =
+    /// [`WalkJob::steps_between`] at the corpus speed 8), edge-exact on
+    /// every traced n, so the keeper parks stay byte-identical.
+    #[test]
+    fn walk_profile_philned_defers_and_keepers() {
+        let ph = WalkProfile::philned();
+        assert!(!ph.is_frozen());
+        assert_eq!(ph.timescale, 2, "τ_walk = 2: the same measured half-rate");
+        assert_eq!(ph.moves.len(), 8, "all nine trace collapses (5835 pairs on one key)");
+        // Every w50-gate philned collapse, keyed (body, dispatch).
+        for (body, dispatch) in [
+            (4u32, 4635u64),
+            (1, 4665),
+            (4, 4815),
+            (5, 5835),
+            (1, 6165),
+            (5, 6255),
+            (4, 6345),
+            (1, 6450),
+        ] {
+            assert!(
+                ph.move_for(body, dispatch).is_some(),
+                "window ({body}, {dispatch}) tabled"
+            );
+        }
+        // The deferred class (release > dispatch).
+        let c4 = ph.move_for(4, 4635).unwrap();
+        assert_eq!(c4.release, 4670, "first ride lock t4670; 4670+2·30=4730 arrival");
+        assert_eq!(c4.bank, &[4182], "the in-window head art (the 0.996 lock at 4640)");
+        let c1 = ph.move_for(1, 4665).unwrap();
+        assert_eq!(c1.release, 4740, "THE HOLD: (213,65) through 4730, −20px by 4745");
+        assert_eq!(c1.bank, &[1154], "the measured hold art");
+        // The keepers: release + 2N ≤ dispatch with the traced N — the
+        // frozen collapse survives verbatim (n values are the w50-gate
+        // trace's, reproduced here from the endpoints).
+        let n = |from: (i16, i16), to: (i16, i16)| {
+            WalkJob::steps_between(from.0, from.1, to.0, to.1, DEFAULT_THING_SPEED)
+        };
+        let keepers = [
+            ((318, 108), (220, 76), 4u32, 4815u64, 12i16),
+            ((133, 48), (139, 87), 5, 6255, 4),
+            ((220, 76), (241, 81), 4, 6345, 2),
+            ((18, 52), (-17, 74), 1, 6450, 5),
+            ((68, 64), (18, 52), 1, 6165, 6),
+        ];
+        for (from, to, body, dispatch, traced_n) in keepers {
+            let m = ph.move_for(body, dispatch).unwrap();
+            assert_eq!(n(from, to), traced_n, "traced n for ({body}, {dispatch})");
+            assert!(
+                m.release.saturating_add(2 * traced_n.max(0) as u64) <= dispatch,
+                "keeper ({body}, {dispatch}) still collapses"
+            );
+        }
+        // The 5835 pair: the op-15's N=49 is the binding edge.
+        let m5 = ph.move_for(5, 5835).unwrap();
+        assert_eq!(n((528, 98), (133, 48)), 49, "the entry-anchored walk-in N");
+        assert!(m5.release + 2 * 49 <= 5835, "the op-15 collapse survives at N=49");
     }
 
     /// Walk-out B stays a from-current-pos walk (op-3 MoveTo, the

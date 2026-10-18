@@ -13,7 +13,9 @@
 //!
 //! The ids decompose exactly as `{body}{fam}{frame}`:
 //! Gary (16): 16402 the couch phone poses (W50 phone carry — his couch
-//!   windows; the couch face is baked, no overlays), 16102 idle/line-15
+//!   windows; the couch FACE overlays live in mouth/face_data.rs — W51
+//!   refuted the "baked couch face" reading, target/w51-phonefine),
+//!   16102 idle/line-15
 //!   stand, 16302 line-13 lean (HOLDS through Matt's line — t3945 golden
 //!   16302 while the port reverted to 16102), 16152 the speech-completion
 //!   exit twin at 4605.
