@@ -1956,3 +1956,72 @@ code touched; pins untouched.
   plumbing); W46-TIFFART (her ACTN-308 tail art); the act page-clock
   landing (Option A, event-stream); the 005 geometry retry (CloudMounter
   STILL offline); ticket-003 capture-blocked.
+
+## Session addendum 2026-10-17 (wave 47) — THE RING EXTENT LAW LANDED (demo recovers 4.7111, jjfood byte-proof); PR-A attempted + REVERTED by the improve-or-hold law (demo +0.203 — the fg px derivation differs per scene); Tiffanie's tail = the staged counter stack; demo reframed (doorway composite, −0.70 bound); band B decomposed
+
+- THE RING EXTENT LAW (parent-direct per w46-ringprim §4; suite 1743/0):
+  `walk_end_restage(char_id, entered)` — the slot-ASC re-stamp fires ONLY
+  on boundary-crossing ENTRANCE completions (source offstage; the
+  FUN_1170_1d5a join trigger); the move_to and shot restamps REMOVED
+  (the shot re-stages the CAST, never the ring). GATE, exactly as
+  predicted: **jjfood CMP_EXIT=0** (its restage gains were all
+  entrance-driven — the byte-proof holds), **demo 4.7121 → 4.7111** (the
+  37 rows recover to the pre-ring order), bioclass/005 CMP_EXIT=0,
+  philned −0.0001 (micro-improve). demo + philned re-frozen.
+- PR-A ATTEMPTED AND REVERTED (parent-direct; the improve-or-hold law
+  ruled): the fg overlay +1 anchor (`fg_scene_pos` arm) improves
+  bioclass −0.156, 005 −0.095, jjfood −0.016 — and **REGRESSES demo
+  +0.203** whole-render. Verdict: the +1 is not universal; the
+  fg_scene_pos px DERIVATION differs per scene (some authored px already
+  carry the offset). Reverted with the verdict comment in place; the
+  derivation decode queued (target/w46-pal/ + w47-pragate2 evidence).
+  (The first attempt patched the None-arm — measured inert on all five
+  plays, proving no pinned play draws via that arm.)
+- TIFFANIE'S TAIL = THE STAGED COUNTER STACK (agent TiffArt,
+  `target/w47-tiffart/`): ACTN 308 "twirl glasses" decodes as 7 ops
+  (SetCel 3567-3571 + Face 3010, no Waits; mirror twins 3817-3821) —
+  the twirl flashes ≈t4686-4746 and the tail settles on base **3352**
+  (block-3 arms-crossed idle, mirrored; torso NCC 0.9896/m24 1.000) +
+  eye **3365** (m24 1.000) + mouth 3390 — **byte-exact her tick-0
+  tableau figure**. The port parks 3152 (the WRONG BLOCK-1 twin); the
+  walk-cel hold + restage clobber the act cels; the staged body-3 state
+  was never block 3. The ghost pair is REPLACED by correct art (not
+  killed). FX-2 = 100% her art footprint; bound **+0.0949..+0.2149**.
+  Refutations: w46's "3390 menu false positive" (the region matched
+  tick-0 because tick 0 CONTAINS the same stack); an instrument bug
+  (`philned_common.piece` broken for 3352's torso — body-3 census must
+  use the extracted-PNG path).
+- DEMO REFRAMED (agent DemoPresence, `target/w47-demopres/`): the
+  hallway is a DOORWAY COMPOSITE — SCENES2 441 (classroom, transparent
+  doorway hole (245,32)-(414,228), NCC 0.9547) with 440 (lockers)
+  showing through, the kids between, 441's fg desk OVER them (the port
+  draws sprites unclipped — Gary's arm lies on the desk). Golden Gary =
+  static 3-layer composites per window (idle 16102+16113+16140; the
+  line-13 gesture body 16302; exit twin 16152); Matt's talk window draws
+  **13252 — the (13,1)→2 commit IS the golden law** (the port loses it
+  to the same-tick speak_stop teardown). Port defects: Gary talk draws
+  16652 (the bioclass family_binding fallback — w42's "non-piece
+  composite" was this REAL piece in the 16{5,6}xx band), the eye
+  overlays are drawn by NO port path, the ACTN cry cycles while golden
+  is static, the exit twins are skipped. w42's "−31,−19" was an
+  instrument artifact. **Bound −0.70 play over 69 hallway rows — 28×
+  the planning figure** (W48-DEMOPRES-LAND: the data-carry shape per
+  play + a face-thing eye stream + the doorway compositing law).
+- BAND B DECOMPOSED (agent BandBCensus, `target/w47-bandb/`): the
+  hottest rows (4341-4551, 14 of the top-20) = four stacked mechanisms
+  on the static floor: (1) JJ drawn 15px left (right cel 8154, wrong x),
+  (2) a PORT-ONLY post-speech act storm at her speech_stop @4488 (ACTN
+  806 + 307 — the golden plays neither), (3) her delivery pose never
+  switches to the fam3 BAND 3304 (decode: all unmirrored body-3 strips
+  are byte-identical across fams — the fam3 carrier is the band art,
+  and her origin never moved; the w40 "(411,42) shift" was bookkeeping),
+  (4) Lucille's contested residual. Deflated 0.06-0.08; a perfect
+  landing leaves band B at the chain floor. Ticket correction: the rows
+  run to 4551.
+- NEXT QUEUE (wave-48): W47-TIFFART-LAND (+0.09..+0.21 jjfood);
+  W48-DEMOPRES-LAND (−0.70 demo); the fg_scene_pos derivation decode
+  (PR-A re-land); PR-B (the per-play realization LUT); the act
+  page-clock landing (the band-B act storm + the 6493 clock); the fox
+  overlay + fam-tier plumbing (philned); the delivery-pose fam band;
+  the doorway compositing law; the 005 geometry retry (CloudMounter
+  STILL offline); ticket-003 capture-blocked.
