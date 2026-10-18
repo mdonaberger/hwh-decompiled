@@ -200,13 +200,19 @@ pub static PHILNED_PROFILE: MouthProfile = MouthProfile {
 mod face_data;
 
 /// demo — the W48 presence-art face things (bodies 16 Gary / 13 Matt;
-/// the w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.2–§5.3):
-/// the eye overlays (Gary's m1 decade 16113/16115/16119, Matt's m6 decade
-/// 13167/13163/13160) plus Gary's m3 mouth patches (16140 rest / 16143
-/// line-13 / 16132 lines 15+17, the flap off-rows as None). Matt carries
-/// no mouth stream (baked art). No viseme-selector streams: demo's
-/// mouth law exists to own the face-thing draw and preempt the legacy
-/// toggle path for covered bodies.
+/// the w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.2–§5.3)
+/// plus the W50 phone carry (body 12 Lily's bedroom faces + body 13's
+/// arcade face + body 16's couch3 face, target/w49-phone FINDINGS §5.2
+/// + this wave's probe_couch3.py — the census sampled the couch3 window
+/// head only): the eye overlays (Gary's m1 decade 16113/16115/16119,
+/// Matt's m6 decade 13167/13163/13160, Lily's 12117/12110, the arcade
+/// 13117, the couch3 16113→16115 lean flip) plus Gary's m3 mouth
+/// patches (16140 rest / 16143 line-13 / 16132 lines 15+17, the flap
+/// off-rows as None) and the phone mouth beats (12137/12144/13132).
+/// Matt carries no HALLWAY mouth stream (baked art); his arcade window
+/// carries the one measured 13132 flap beat. No viseme-selector
+/// streams: demo's mouth law exists to own the face-thing draw and
+/// preempt the legacy toggle path for covered bodies.
 pub static DEMO_PROFILE: MouthProfile = MouthProfile {
     streams: &[],
     fallback_words: false,
@@ -609,9 +615,16 @@ mod tests {
         let demo = profile_for(std::path::Path::new("/x/demo.hhi")).unwrap();
         // Gary (16): rest face → the line-13 lean face → the closed patch
         // at the LEANED thing at 3945 → line 15 → the flap rows → the
-        // exit drops the eyes.
+        // exit drops the eyes. W50: the couch3 face (16113 from the
+        // window head; the 2912 flip to the lean eyes 16115).
         let g = |t| demo.face_at(16, t).unwrap();
-        assert!(demo.face_at(16, 3241).is_none(), "pre-hallway: nothing");
+        assert!(demo.face_at(16, 2864).is_none(), "couch1/2: baked face, no rows");
+        let e = g(2865);
+        assert_eq!((e.eye, e.mouth), (Some(16113), None), "couch3 head eye");
+        assert_eq!(e.eye_thing, (131, 63), "measured TL − anchor (173,27)");
+        let e = g(2912);
+        assert_eq!((e.eye, e.mouth), (Some(16115), None), "the flip to the lean eyes");
+        assert_eq!(e.eye_thing, (97, 54), "the −26 lean offset");
         let e = g(3242);
         assert_eq!((e.eye, e.mouth), (Some(16113), Some(16140)));
         assert_eq!((e.eye_thing, e.mouth_thing), ((175, 73), (175, 73)));
@@ -630,9 +643,18 @@ mod tests {
         assert_eq!(g(4590).mouth, None, "OFF again");
         let e = g(4605);
         assert_eq!((e.eye, e.mouth), (None, None), "the exit frame");
-        // Matt (13): the m6 eye decade, NO mouth anywhere.
+        // Matt (13): the W50 arcade face → the m6 eye decade, NO
+        // HALLWAY mouth anywhere.
+        assert!(demo.face_at(13, 1469).is_none());
         let m = |t| demo.face_at(13, t).unwrap();
-        assert!(demo.face_at(13, 3764).is_none());
+        let e = m(1470);
+        assert_eq!((e.eye, e.mouth), (Some(13117), None), "arcade eye");
+        assert_eq!(e.eye_thing, (214, 63));
+        let e = m(1800);
+        assert_eq!((e.eye, e.mouth), (Some(13117), Some(13132)), "the one arcade flap beat");
+        assert_eq!(e.mouth_thing, (215, 66));
+        let e = m(1860);
+        assert_eq!((e.eye, e.mouth), (Some(13117), None), "closed again by 1860");
         let e = m(3765);
         assert_eq!((e.eye, e.mouth), (Some(13167), None));
         assert_eq!(e.eye_thing, (174, 64));
@@ -643,8 +665,22 @@ mod tests {
         assert_eq!((e.eye, e.mouth), (Some(13160), None));
         assert_eq!(e.eye_thing, (174, 64));
         assert_eq!(m(4830).eye, None, "the exit frame");
-        // Uncovered bodies/profiles.
-        assert!(demo.face_at(12, 4000).is_none(), "Lilly untouched");
+        // Lily (12, W50 phone carry): the bedroom faces + the flap beats.
+        assert!(demo.face_at(12, 1034).is_none());
+        let l = |t| demo.face_at(12, t).unwrap();
+        let e = l(1035);
+        assert_eq!((e.eye, e.mouth), (Some(12117), None), "bedroom1 eye");
+        assert_eq!(e.eye_thing, (184, 50), "measured TL − anchor (112,34)");
+        let e = l(2025);
+        assert_eq!((e.eye, e.mouth), (Some(12110), None), "bedroom2 eye, closed");
+        assert_eq!(e.eye_thing, (195, 61));
+        let e = l(2250);
+        assert_eq!((e.eye, e.mouth), (Some(12110), Some(12137)), "the flap's ON frame");
+        assert_eq!(e.mouth_thing, (196, 60));
+        let e = l(2715);
+        assert_eq!((e.eye, e.mouth), (Some(12117), Some(12144)), "bedroom3 open");
+        assert_eq!((e.eye_thing, e.mouth_thing), ((189, 53), (190, 52)));
+        // Uncovered profiles.
         assert!(JJFOOD_PROFILE.face_at(6, 4000).is_none());
     }
 
@@ -674,16 +710,16 @@ mod tests {
                     st.evs.windows(2).all(|w| w[0].tick <= w[1].tick),
                     "{play} face stream unsorted"
                 );
-                // Matt carries no mouth anywhere; Gary's ids sit in his
-                // m3 patch band; the eye ids in the m1/m6 overlay bands.
+                // The ids sit in their OWN body's decade (16xxx / 13xxx /
+                // 12xxx): Gary's m3 mouth patches + the m1/m6 eyes, Lily's
+                // bedroom eyes/mouths (W50), Matt's arcade 13117/13132.
+                let band = (st.body as i32 * 1000)..(st.body as i32 * 1000 + 200);
                 for e in st.evs {
                     if let Some(m) = e.mouth {
-                        assert_eq!(st.body, 16, "{play} unexpected mouth on body {}", st.body);
-                        assert!((16100..16200).contains(&m), "mouth id {m} off-band");
+                        assert!(band.contains(&(m as i32)), "{play} mouth id {m} off-band");
                     }
                     if let Some(eye) = e.eye {
-                        let band = 16000..16200;
-                        assert!(band.contains(&eye) || (13100..13200).contains(&eye), "eye id {eye}");
+                        assert!(band.contains(&(eye as i32)), "{play} eye id {eye} off-band");
                     }
                 }
             }

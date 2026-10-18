@@ -126,10 +126,13 @@ pub static PHILNED_PROFILE: TalkCelProfile = TalkCelProfile {
 mod cel_data;
 
 /// demo — the W48 presence-art timeline (bodies 16 Gary / 13 Matt; the
-/// w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.1): the
-/// measured per-window cels incl. the exit twins (4605→16152,
-/// 4830→13352), plus the ACTN-during-speech cel gate (§5.4 — the cry
-/// must not surface during Gary's line; the sound ops still fire).
+/// w47 hallway census, target/w47-demopres FINDINGS §2–§3/§5.1) plus the
+/// W50 phone carry (body 12 Lily's bedroom windows + the couch/arcade
+/// fam-4 phone poses + Gary's couch3 lean at 2912, target/w49-phone
+/// FINDINGS §5.1 + this wave's probe_couch3.py) and the walk-window fix
+/// (Matt's 3660→(1,52), target/w49-demowalk SPEC §2), plus the
+/// ACTN-during-speech cel gate (§5.4 — the cry must not surface during
+/// Gary's line; the sound ops still fire).
 pub static DEMO_PROFILE: TalkCelProfile = TalkCelProfile {
     streams: &[],
     fam_record: false,
@@ -296,9 +299,16 @@ mod tests {
     #[test]
     fn demo_cel_states_track_the_hallway_census() {
         let demo = profile_for(std::path::Path::new("/x/demo.hhi")).unwrap();
-        // Gary (16): idle → the line-13 lean (HOLDS through Matt's line)
-        // → line-15 stand → the 4605 exit twin.
-        assert_eq!(demo.cel_state_at(16, 3241), None, "pre-hallway: frozen path");
+        // Gary (16): W50 phone couch poses → idle → the line-13 lean
+        // (HOLDS through Matt's line) → line-15 stand → the 4605 exit
+        // twin.
+        assert_eq!(demo.cel_state_at(16, 314), None, "pre-phone: frozen path");
+        assert_eq!(demo.cel_state_at(16, 315), Some((4, 2)), "16402 couch1");
+        assert_eq!(demo.cel_state_at(16, 2445), Some((4, 2)), "couch2 restate");
+        assert_eq!(demo.cel_state_at(16, 2865), Some((4, 2)), "couch3 head");
+        assert_eq!(demo.cel_state_at(16, 2911), Some((4, 2)), "the phone pose holds to the flip");
+        assert_eq!(demo.cel_state_at(16, 2912), Some((3, 2)), "16302 lean (the couch3 flip, probe_couch3)");
+        assert_eq!(demo.cel_state_at(16, 3241), Some((3, 2)), "lean holds to the hallway restage");
         assert_eq!(demo.cel_state_at(16, 3242), Some((1, 2)), "16102 idle");
         assert_eq!(demo.cel_state_at(16, 3764), Some((1, 2)));
         assert_eq!(demo.cel_state_at(16, 3765), Some((3, 2)), "16302 lean");
@@ -306,16 +316,26 @@ mod tests {
         assert_eq!(demo.cel_state_at(16, 4095), Some((1, 2)), "16102 line 15");
         assert_eq!(demo.cel_state_at(16, 4604), Some((1, 2)));
         assert_eq!(demo.cel_state_at(16, 4605), Some((1, 52)), "16152 exit twin");
-        // Matt (13): entry stand → rest twin → HIS talk art → rest →
-        // the 4830 exit twin.
-        assert_eq!(demo.cel_state_at(13, 3644), None);
+        // Matt (13): arcade phone pose → entry stand → the W50 walk fix
+        // (13152 from 3660, the walk window t3675–3735) → rest twin →
+        // HIS talk art → rest → the 4830 exit twin.
+        assert_eq!(demo.cel_state_at(13, 1469), None);
+        assert_eq!(demo.cel_state_at(13, 1470), Some((4, 2)), "13402 arcade");
+        assert_eq!(demo.cel_state_at(13, 3644), Some((4, 2)), "arcade hold (offstage — never drawn)");
         assert_eq!(demo.cel_state_at(13, 3645), Some((1, 2)), "13102 entry stand");
+        assert_eq!(demo.cel_state_at(13, 3659), Some((1, 2)), "the pre-walk hold shrinks to 3645-3659");
+        assert_eq!(demo.cel_state_at(13, 3660), Some((1, 52)), "13152 from the walk window (SPEC §2)");
         assert_eq!(demo.cel_state_at(13, 3765), Some((1, 52)), "13152 rest twin");
         assert_eq!(demo.cel_state_at(13, 3945), Some((2, 52)), "13252 talk art");
         assert_eq!(demo.cel_state_at(13, 4230), Some((1, 52)), "rest again");
         assert_eq!(demo.cel_state_at(13, 4830), Some((3, 52)), "13352 exit twin");
-        // Uncovered bodies/profiles: nothing.
-        assert_eq!(demo.cel_state_at(12, 4000), None, "Lilly untouched");
+        // Lily (12, W50 phone carry): her bedroom windows; the hold runs
+        // past 2865 but she is never staged outside the phone act.
+        assert_eq!(demo.cel_state_at(12, 1034), None);
+        assert_eq!(demo.cel_state_at(12, 1035), Some((4, 2)), "12402 bedroom1");
+        assert_eq!(demo.cel_state_at(12, 2025), Some((4, 2)), "bedroom2");
+        assert_eq!(demo.cel_state_at(12, 2715), Some((4, 2)), "bedroom3");
+        // Uncovered profiles: nothing.
         assert!(JJFOOD_PROFILE.cel_states.is_empty());
         assert_eq!(JJFOOD_PROFILE.cel_state_at(8, 4000), None);
     }

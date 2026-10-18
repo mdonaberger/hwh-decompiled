@@ -851,6 +851,15 @@ pub struct Player<'a> {
     pub events: Vec<(u64, String)>,
     /// Pending state ops (SLICE 33e) awaiting their measured fire tick.
     pub pending_state_ops: Vec<PendingStateOp>,
+    /// W50 draw-then-hide: deferred op-16 visibility records (target/
+    /// w49-demowalk SPEC §3 — the golden renders the exit twin ON the
+    /// hide tick; the engine's script-side state change and the visible
+    /// frame sit on opposite sides of the WM_TIMER message-queue
+    /// boundary, FUN_1158_2daa +0x92 vs FUN_1098_015b). `visibility()`
+    /// pushes here instead of writing `a.visible`; `step()` drains at
+    /// its very top, so the write lands during the step T→T+1 — after
+    /// frame T's render, before frame T+1's.
+    pub pending_visibility: Vec<(i32, bool)>,
     /// The act lane's SetCel divisor (the act thing's timescale; the
     /// per-play corpus pacing data — see
     /// `actn_run::ACTN_CEL_TICKS_JJFOOD`). Default 1 = the zero-init
@@ -1255,6 +1264,7 @@ impl<'a> Player<'a> {
             mix: Vec::new(),
             events: Vec::new(),
             pending_state_ops: Vec::new(),
+            pending_visibility: Vec::new(),
             actn_cel_ticks: 1,
             opening_staged: false,
             compositor: CompositorState::default(),
@@ -1378,8 +1388,28 @@ impl<'a> Player<'a> {
     }
 
     /// Advance the deterministic 30 Hz heartbeat by one tick.
-    /// Order: pending state-op drain → mixdown pad.
+    /// Order: deferred visibility drain → pending state-op drain →
+    /// mixdown pad.
     pub fn step(&mut self) {
+        // W50 draw-then-hide (target/w49-demowalk SPEC §3): drain the
+        // deferred op-16 writes FIRST, before the tick increments — the
+        // write lands during this step T→T+1, i.e. after frame T's
+        // render (the exit twin shows on the hide tick) and before
+        // frame T+1's (hidden). The re-show side (ring_enter) rides the
+        // drain with the entering case.
+        for (char_id, visible) in std::mem::take(&mut self.pending_visibility) {
+            self.log(&format!("visibility_drain {char_id} {visible}"));
+            if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
+                let entering = visible && !a.visible;
+                a.visible = visible;
+                if entering {
+                    // W43-RING: a re-show creates the thing at the TAIL
+                    // (TOP) — [INFERENCE per SPEC §1.5; the corpus
+                    // carries only hide events (jjfood `visibility 8 0`)].
+                    self.ring_enter(char_id);
+                }
+            }
+        }
         self.tick += 1;
         let tick = self.tick;
 
@@ -2556,16 +2586,14 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
     }
     fn visibility(&mut self, char_id: i32, state: i32) {
-        if let Some(a) = self.actors.iter_mut().find(|a| a.char_id == char_id) {
-            let entering = state != 0 && !a.visible;
-            a.visible = state != 0;
-            if entering {
-                // W43-RING: a re-show creates the thing at the TAIL
-                // (TOP) — [INFERENCE per SPEC §1.5; the corpus carries
-                // only hide events (jjfood `visibility 8 0`)].
-                self.ring_enter(char_id);
-            }
-        }
+        // W50 draw-then-hide (target/w49-demowalk SPEC §3): the write
+        // defers to step()'s top drain — the boundary frame (the hide
+        // tick itself) renders BEFORE the record's visibility surfaces
+        // (demo's 4605/4830 exit twins; the show side defers
+        // identically). The log stays HERE at the dispatch tick — the
+        // record's tick is the page-clock datum, only the pixel write
+        // moves.
+        self.pending_visibility.push((char_id, state != 0));
         self.log(&format!("visibility {char_id} {state}"));
     }
     fn action(&mut self, char_id: i32, count: i32) {
