@@ -2022,6 +2022,15 @@ impl<'a> Player<'a> {
                             // MAE 36.17 vs 40.74 anchor-as-position / 37.04 off).
                             None => match self.fg_scene_pos {
                                 Some((px, py)) => (
+                                    // W46-PAL PR-A verdict (2026-10-17):
+                                    // the +1 improves bioclass/005/jjfood
+                                    // probes but REGRESSES demo +0.203
+                                    // whole-render — the fg_scene_pos px
+                                    // derivation differs per scene (some
+                                    // authored px already carry the offset).
+                                    // REVERTED pending that decode; the
+                                    // probe evidence lives in
+                                    // target/w46-pal/ + w47-pragate2.
                                     scene_at.0 + px as i32,
                                     scene_at.1 + py as i32,
                                     1.0,
