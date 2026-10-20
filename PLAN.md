@@ -97,34 +97,110 @@ and checker notes for a reviewing model.
 | 7 — UI | 025 dialog manager · 026 select/about dialogs · 027 registration | full user session matches |
 | 8 — Certification | 028 Mac OS 9 reference (optional) · 029 certification | 100% byte-clean runs + match report |
 
-## ROADMAP — 2026-10-18, post-wave-55 (supersedes the phase table above)
+## ROADMAP — 2026-10-19, post-wave-56 (supersedes the phase table above)
 
-> Written from the ledger state after wave 55 (see `recomp/PROGRESS.md`,
-> waves 4–55) and internalizing `recomp/report-2026-10-18.html` (the
+> Written from the ledger state after wave 56 (see `recomp/PROGRESS.md`,
+> waves 4–56) and internalizing `recomp/report-2026-10-18.html` (the
 > independent agent's mission report — its phase framing, frontier
-> taxonomy, and standing doctrine are adopted here; its wave-54-era
-> numbers and two since-landed frontier rows are refreshed).
+> taxonomy, and standing doctrine are adopted here; the report itself
+> remains a wave-54-era snapshot).
 >
-> **State**: pins bioclass 8.5206 · demo 3.4463 · 005 5.2729 · philned
-> 4.9335 · jjfood 7.8723; suite 1767/0; ledger 71/71 + the 1,957-id
-> decomp census closed; byte-exact .hhi save round-trip proven.
+> **State**: pins bioclass 8.5206 · demo 3.4365 · 005 5.1276 · philned
+> 4.9193 · jjfood 7.8723 (byte-held); suite 1779/0; ledger 71/71 + the
+> 1,957-id decomp census closed; byte-exact .hhi save round-trip proven.
 
-### Phase 0 — Rulings before laws (owner; everything below waits on these)
+### Landed — wave 56 (the title lane)
+
+The title lane landed per the w55 census (`target/w55-title/`): the
+placement law (canvas x=320 centered, top y=172, pitch 45, leading `\r`
+= blank line, face (216,222,87)+shadow, z over actors; op-9 style =
+hold seconds — the port's trailing_fire_ticks confirmed against the
+golden bracket), a harvested 40-glyph title atlas
+(`assets/title-atlas.bin`) through `hwh-host/src/title.rs`, stamped
+between the actor ring and the captions with the clear law at all four
+dispatch shapes and the beat tighten moved to op-FIRE. Two measured
+data rows ride it (the exitride/span-arm precedent):
+`title_measured_onset` (005 → 6, philned → 30 — the VM's click→paint
+latency) and `title_measured_clear_row` (demo → 300, 005 → 381 — the
+LUT binds caption ink onset, which trails the speech-start clear).
+Gates: **005 5.2729 → 5.1276 (25 improve / 0 worsen) · demo 3.4463 →
+3.4365 (2/0) · philned 4.9335 → 4.9193 (18/0) · jjfood 7.8723
+byte-held (0 rows moved) · bioclass 8.5206 byte-identical; suite
+1779/0; zero worsened rows corpus-wide.**
+
+The jjfood card is the pacing disposition: the golden span [6,126) ends
+at the para-1 move-op fire 126, but the port's v100 immediate model
+fires that cluster at tick 0, so under the beat-at-op-fire law the card
+window collapses to empty — the engine-truth card renders and jjfood
+byte-holds its baseline (A/B-proven). Expressing the golden span is the
+pacing lane's job (queue row 1): once it lands, the beat law composes
+to 126 with no title-side change. The census's two hazards retired by
+law, not suppression: 005's act-2 reprise paints the opening window
+(the header's own op-9 never dispatches); THE END fires at 4200, past
+the last scored row (4191).
+
+### The frontier queue (post-wave-56, priority order)
+
+Standing gate on every row that renders: the five-play improve-or-hold
+whole-render gate, and bioclass's 8.5206 byte pin — it moves only
+through the owner's refreeze protocol, never as a side effect.
+
+1. (`S`) **measured_fire_page pacing lane** — census at
+   `target/w57-pacing`; unlocks jjfood's card (the beat law then
+   composes to the golden's fire-126 span with zero title-side change),
+   the bioclass laugh arm rows, and the act arm gap (the wave-26 TODO).
+   Acceptance: the golden jjfood card span expressed; five-play
+   improve-or-hold, bioclass byte-identical.
+2. (`S`) **title carve-v2** — decision pending `target/w57-carve`: a
+   re-carve against the 250×125 metric (not raw FP+FN) if the lane is
+   worth another pass. Acceptance: closes part of 005's card-share
+   residual (the stamped card ~6.06 vs the census's post-clear floor
+   5.21); five-play improve-or-hold, bioclass byte-flat by
+   construction.
+3. (`S`) **`delivery_fam_at` pocket** — landing w57; the sentinel-row
+   mechanism spec'd in `.ultrawork/TICKET-w56-delivery-fam-gap.md`
+   (size S) covers the walk-boundary pocket (5 ticks, ≈−0.005) + the
+   4821 terminal that one payload cannot restate. Acceptance: coverage
+   through the 4590 walk boundary; five-play improve-or-hold, bioclass
+   byte-identical.
+4. (`O`) **PR-B — Mitch's metric ruling** — Phase 0.1 + Phase 2: the
+   per-slot realization LUT, the single biggest lever on the board
+   (jjfood −1.55 · bioclass −0.19 · philned −0.13 · demo −0.08 · 005
+   inert). Acceptance: lands bioclass-checked-first, globally second,
+   only after the ruling (fix the chain = a methodology change, all
+   five pins re-freeze); five-play improve-or-hold.
+5. (`O`) **bioclass τ-band — the first-bioclass-refreeze packet** —
+   Phase 0.2 (`target/w54-captionband/DECISION.md`, GO): Gary's laugh
+   ACTN 1605 at τ=1 vs the golden's τ=5; two hunks, expected ≈8.477.
+   Acceptance: the packet's fully-specified first-bioclass-refreeze
+   protocol executed under a gate PASS — moving the byte-pin is
+   policy, not law.
+6. (`B`) **ticket-003 audio** — capture-blocked: needs TTS + a
+   play-anchored full-play capture (the demo golden holds only a 6.33s
+   TTS-speech window). Capture work, not recomp code; no render gate.
+7. (`S`) **UI shell tickets 024–027** — settings window, dialog
+   manager, select dialogs, registration UI (Phase 5). Acceptance: the
+   full user session matches; wire when the engine beneath stops
+   moving.
+
+### Phase 0 — Rulings before laws (owner; they gate queue rows 4–5)
 
 Two gates are policy, not code — a 1994 shop's *known-good reference
 build* decision: you don't move the reference the same night you move
-the code.
+the code. Wave 56 proved the data lanes move without them (the title
+lane landed; bioclass byte-identical throughout).
 
 1. **The metric-chain ruling** (`target/w48-fg/`): the frozen chain's
    golden-side 641→640 squeeze mis-samples demo (PR-A's engine truth is
    decoded and golden-verified on all 8 overlays: `fg_canvas =
    (59+anchor_x, 14+anchor_y)`); fix the chain (a methodology change →
    all five pins re-freeze) or play-gate the engine-correct x-base.
-   **PR-B (−1.55 jjfood estimate) waits on this.**
+   **PR-B (−1.55 jjfood estimate) waits on this** (queue row 4).
 2. **The first-bioclass-refreeze ruling**
    (`target/w54-captionband/DECISION.md`, GO): Gary's laugh ACTN 1605 at
    τ=1 vs the golden's τ=5; two hunks; bioclass's byte-pin is the
-   project's regression anchor — moving it is policy, not law.
+   project's regression anchor — moving it is policy, not law
+   (queue row 5).
 
 ### Phase 1 — Land the spec'd data lanes (no ruling needed)
 
@@ -133,21 +209,19 @@ the code.
   engine decode this lane opened).
 - ~~philned opening mouth rows~~ **landed w55** (−0.0137; the rest of
   the block belongs to the title lane).
-- **THE TITLE LANE** (fully censused w55, `target/w55-title/`): 8 cards
-  across 5 plays; one placement law (canvas x=320, top y=172, pitch 45,
-  leading `\r` = blank line, face (216,222,87)+shadow, z over actors);
-  the op-9 hold law CONFIRMED (style = hold seconds — MAIN.RF BLTd 208's
-  own `2/4/6/8/10 Seconds` menu; the port's trailing_fire_ticks already
-  implements it). Art = runtime glyph-cache text (no RF font); renderer
-  = a harvested 40-glyph title atlas or per-card ink masks (the
-  caption-atlas precedent). Bounds: **005 −0.197 (the headline) ·
-  philned −0.109 · demo −0.022 · jjfood −0.021 · bioclass 0.000
-  byte-flat**. Hazard/falsifier: 005's act-2 reprise card never displays
-  in the golden.
+- ~~THE TITLE LANE~~ **landed w56** (the harvested 40-glyph atlas over
+  the censused placement law; the measured rows + the jjfood pacing
+  disposition — see Landed above). Realized vs the w55 census bounds:
+  005 −0.1453 of the −0.197 headline (the gap = the atlas's per-row
+  card-share fidelity vs the post-clear floor 5.21); philned −0.0142 ·
+  demo −0.0098; jjfood's −0.021 stays parked on the pacing lane
+  (queue row 1). Refinement if ever worth another pass: the carve-v2
+  (queue row 2).
 - The `delivery_fam_at` gap ticket (one payload cannot restate both the
-  base and strip consumers at the walk boundary; ≈−0.005).
+  base and strip consumers at the walk boundary; ≈−0.005) — queue
+  row 3, landing w57.
 
-### Phase 2 — PR-B after the ruling
+### Phase 2 — PR-B after the ruling (queue row 4)
 
 The per-slot realization LUT (per-slot CONTENT, not a color transform —
 raw slots 3+60 share RGB yet realize differently). Seed tables measured
@@ -171,7 +245,7 @@ remains is finite message-driven UI decode: the popup system (law
 unmapped), the recorder census beyond 22ee/24cb/2dee, the seg-1000 scan
 engine FUN_1000_1f52, 1108_0bbd's pump exit path.
 
-### Phase 5 — The shell, last
+### Phase 5 — The shell, last (queue rows 6–7)
 
 OWL dialogs are plumbing; all four DlgProcs sit ported 1:1 and the
 keygen is frozen. Wire tickets 024–027 when the engine beneath stops
@@ -187,7 +261,7 @@ walk bounded-opens in `walk.rs`) · **F** floor & document-only (the
 r1750 certified capture floor: 46.8% recorder tone + 13.7% capture +
 ~39% era-encoder = 0% code-addressable; never model the recorder).
 
-### Standing doctrine (what 55 waves proved)
+### Standing doctrine (what 56 waves proved)
 
 1. **Census first, always.** One probe is an anecdote; the sweeps are
    the law. F1's −0.4..−0.7 prediction died on a broken golden chain.
@@ -196,7 +270,8 @@ r1750 certified capture floor: 46.8% recorder tone + 13.7% capture +
    the exit-ride park rows) — reverted clean, each revert producing the
    correct law on re-adjudication.
 3. **Byte pins are the regression anchor.** bioclass's 0/1689 row-exact
-   gate held through 24 consecutive landings.
+   gate held through 25 consecutive landings (wave 56's title lane the
+   latest).
 4. **Never model the recorder.** The CEO ruling stands.
 
 ## Key risks & mitigations

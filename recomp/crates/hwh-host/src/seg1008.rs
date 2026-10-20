@@ -82,7 +82,7 @@ pub trait Seg1008Host {
     /// the 8-byte ss:stack block push (0548@056b: dx=ss, ax=lea [bp+0xa],
     /// cx=8 → landed twin crate::seg1000::FUN_1000_47eb family).
     fn block_push_1000_47eb(&mut self, src: Far, bytes: u16);
-    fn stack_check_1000_4106(&mut self, n: u16) {}
+    fn stack_check_1000_4106(&mut self, _n: u16) {}
 
     // engine imports
     /// `lcall 1008:059c` / near-call — the mover arm 1. Pinned call-order

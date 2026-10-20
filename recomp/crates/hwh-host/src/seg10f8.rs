@@ -172,60 +172,60 @@ pub trait Seg10f8Api {
     /// (asm 0x014d/0x0206/0x0c52/0x0ce2; landed twin
     /// crate::seg1108::FUN_1108_0e42 — its second arg is the far
     /// text pushed as a raw pair).
-    fn string_ctor_e42_1108(&mut self, place: Far, cstr: Far) {}
+    fn string_ctor_e42_1108(&mut self, _place: Far, _cstr: Far) {}
     /// `FUN_1108_0xfa8(this, other) -> dx:ax` — the copy ctor (asm
     /// 0x0075/0x009d; landed twin crate::seg1108::FUN_1108_0fa8).
-    fn string_copy_fa8_1108(&mut self, this: Far, other: Far) -> Far {
+    fn string_copy_fa8_1108(&mut self, this: Far, _other: Far) -> Far {
         this
     }
     /// `FUN_1108_0x1486(this, other) -> dx:ax` — append (asm
     /// 0x008d/0x0c69/0x0cb9/0x0cf9; landed twin).
-    fn string_append_1486_1108(&mut self, this: Far, other: Far) -> Far {
+    fn string_append_1486_1108(&mut self, this: Far, _other: Far) -> Far {
         this
     }
     /// `FUN_1108_0x10a6(dst, src)` — assign (asm 0x0c14; landed twin).
-    fn string_assign_10a6_1108(&mut self, dst: Far, src: Far) {}
+    fn string_assign_10a6_1108(&mut self, _dst: Far, _src: Far) {}
     /// `FUN_1108_0xf3c(this, mode)` — dtor, mode 2 (asm 0x00b9/0x0178/
     /// 0x0237/0x05e5/0x0ccc/0x0d08; landed twin).
-    fn string_dtor_f3c_1108(&mut self, this: Far, mode: u16) {}
+    fn string_dtor_f3c_1108(&mut self, _this: Far, _mode: u16) {}
     /// `FUN_1108_0x15e2(buf, cap: dword, pos: dword) -> dx:ax` — the
     /// bounded char fetch (asm 0x0482/0x04a7/0x04c9/0x04eb/0x05bb/
     /// 0x0614).
-    fn str_at_15e2_1108(&mut self, buf: Far, cap: u32, pos: u32) -> u32 {
+    fn str_at_15e2_1108(&mut self, _buf: Far, _cap: u32, _pos: u32) -> u32 {
         0
     }
     /// `FUN_1108_0x1d6a(dst, src, from: dword, to: dword)` — the
     /// substring copy (asm 0x0536).
-    fn substr_1d6a_1108(&mut self, dst: Far, src: Far, from: u32, to: u32) {}
+    fn substr_1d6a_1108(&mut self, _dst: Far, _src: Far, _from: u32, _to: u32) {}
     /// `FUN_1108_0x14fa(dst, src)` — the string copy ctor variant
     /// (asm 0x0547).
-    fn string_copy_14fa_1108(&mut self, dst: Far, src: Far) {}
+    fn string_copy_14fa_1108(&mut self, _dst: Far, _src: Far) {}
     /// `FUN_10c0_0x163a(name: far) -> dx:ax` — the prefs-engine
     /// record find (asm 0x0554).
-    fn find_10c0_163a(&mut self, name: Far) -> Far {
+    fn find_10c0_163a(&mut self, _name: Far) -> Far {
         Far::NULL
     }
     /// `FUN_1020_0x95b(elem, rec)` — the two-arg bind (asm 0x0599/
     /// 0x147a/0x16ce).
-    fn bind_1020_95b(&mut self, elem: Far, rec: Far) {}
+    fn bind_1020_95b(&mut self, _elem: Far, _rec: Far) {}
     /// `FUN_1020_0x9c9(list, item, idx: dword)` — the insert-at (asm
     /// 0x1438/0x16fe).
-    fn insert_1020_9c9(&mut self, list: Far, item: Far, idx: u32) {}
+    fn insert_1020_9c9(&mut self, _list: Far, _item: Far, _idx: u32) {}
     /// `FUN_1020_0xaa1(list, idx: dword) -> dx:ax` — the remove-at
     /// (asm 0x1327/0x13ad/0x1698).
-    fn remove_1020_aa1(&mut self, list: Far, idx: u32) -> Far {
+    fn remove_1020_aa1(&mut self, _list: Far, _idx: u32) -> Far {
         Far::NULL
     }
     /// `FUN_1100_0x39(at, 2)` — the array dispose (asm 0x0383).
-    fn dispose_1100_39(&mut self, at: Far, mode: u16) {}
+    fn dispose_1100_39(&mut self, _at: Far, _mode: u16) {}
     /// `FUN_1100_0x136b(at, 2)` — the array dispose variant (asm
     /// 0x05f4).
-    fn dispose_1100_136b(&mut self, at: Far, mode: u16) {}
+    fn dispose_1100_136b(&mut self, _at: Far, _mode: u16) {}
     /// `FUN_1090_0x1596(this, 0)` — the scene drop (asm 0x03a7).
-    fn scene_drop_1090_1596(&mut self, this: Far, mode: u16) {}
+    fn scene_drop_1090_1596(&mut self, _this: Far, _mode: u16) {}
     /// the element virtual dtor `lcall es:[bx+4]` on the deref'd
     /// vptr (asm 0x0352/0x0370).
-    fn vfree_4(&mut self, obj: Far) {}
+    fn vfree_4(&mut self, _obj: Far) {}
     /// the `[0x4f48]`/`[0x4f4a]` DGROUP record-DB far pair (asm
     /// 0x03e4/0x0413/0x07a8).
     fn db_pair(&mut self) -> Far {
@@ -233,52 +233,52 @@ pub trait Seg10f8Api {
     }
     /// `FUN_1028_0x602(db, kind: dword) -> ax` — the count (asm
     /// 0x03e8).
-    fn db_query_1028_602(&mut self, db: Far, kind: u16) -> u16 {
+    fn db_query_1028_602(&mut self, _db: Far, _kind: u16) -> u16 {
         0
     }
     /// `FUN_1028_0x6c4(db, x, kind: dword)` — the fetch (asm 0x041b).
-    fn db_fetch_1028_6c4(&mut self, db: Far, x: u16, kind: u16) {}
+    fn db_fetch_1028_6c4(&mut self, _db: Far, _x: u16, _kind: u16) {}
     /// `FUN_1028_0xe3e(db, w, kind: dword)` — the scene glue (asm
     /// 0x07b0).
-    fn db_scene_1028_e3e(&mut self, db: Far, w: u16, kind: u16) {}
+    fn db_scene_1028_e3e(&mut self, _db: Far, _w: u16, _kind: u16) {}
     /// `FUN_10b8_0xf0e(list, i: dword) -> dx:ax` — the 0x27-list
     /// record fetch (asm 0x09ba).
-    fn list_fetch_10b8_f0e(&mut self, list: Far, i: u32) -> Far {
+    fn list_fetch_10b8_f0e(&mut self, _list: Far, _i: u32) -> Far {
         Far::NULL
     }
     /// the engine +0x54c `Error: '%s'` slot, no varargs (asm
     /// 0x098e/0x0960-vari/0x0a13).
-    fn error_54c_0(&mut self, fmt: Far) {}
+    fn error_54c_0(&mut self, _fmt: Far) {}
     /// the +0x54c slot with two word varargs (asm 0x0936-0x0945:
     /// callee +0xa = di, +0xc = si).
-    fn error_54c_2(&mut self, fmt: Far, a: u16, b: u16) {}
+    fn error_54c_2(&mut self, _fmt: Far, _a: u16, _b: u16) {}
     /// the +0x54c slot with four dword varargs (asm 0x09cb-0x09fd:
     /// callee +0xa i, +0xe [rec+8], +0x12 [rec+8]+[rec+4]-1, +0x16
     /// [rec+4]).
-    fn error_54c_4d(&mut self, fmt: Far, i: u32, w: u32, sum: u32, len: u32) {}
+    fn error_54c_4d(&mut self, _fmt: Far, _i: u32, _w: u32, _sum: u32, _len: u32) {}
     /// `FUN_1000_3f8a(ptr)` — the far free (asm 0x03bb/0x188a/0x1a94).
-    fn far_free_3f8a(&mut self, p: Far) {}
+    fn far_free_3f8a(&mut self, _p: Far) {}
     /// `FUN_10c0_0x1510(dst, rec)` — the prefs-engine name fetch into
     /// the local (asm 0x0ca7).
-    fn find_name_10c0_1510(&mut self, dst: Far, rec: Far) {}
+    fn find_name_10c0_1510(&mut self, _dst: Far, _rec: Far) {}
     /// `FUN_11b0_0x30b(rec, 0) -> ax` — the registry release; the
     /// returned count feeds the tally (asm 0x1352-0x135e).
-    fn release_11b0_30b(&mut self, rec: Far, arg: u16) -> u16 {
+    fn release_11b0_30b(&mut self, _rec: Far, _arg: u16) -> u16 {
         0
     }
     /// the record virtual dtor `lcall es:[bx]` with mode 3 (asm
     /// 0x1369-0x137a).
-    fn vdtor_0(&mut self, rec: Far, mode: u16) {}
+    fn vdtor_0(&mut self, _rec: Far, _mode: u16) {}
     /// `FUN_1000_0x3bea(tmpl: far, a: 0x1d, b: 0, c: 0x10, h: dword)`
     /// — the thing-buffer release (asm 0x1a56-0x1a70; the k2 tf=4
     /// pair carries the 1040:0x235 template).
-    fn release_1000_3bea(&mut self, tmpl: Far, a: u16, b: u16, c: u16, h: u32) {}
+    fn release_1000_3bea(&mut self, _tmpl: Far, _a: u16, _b: u16, _c: u16, _h: u32) {}
     /// `FUN_1190_0122(p, 0)` — the streamable base dtor (asm 0x1a80;
     /// landed twin crate::seg1190_11b0::sub_dtor_0122).
-    fn base_dtor_1190_0122(&mut self, p: Far, mode: u16) {}
+    fn base_dtor_1190_0122(&mut self, _p: Far, _mode: u16) {}
     /// `FUN_10e0_191a(at, 0)` — the +0x18 sub-dtor (asm 0x1876;
     /// landed twin crate::seg10e0).
-    fn sub_dtor_10e0_191a(&mut self, at: Far, mode: u16) {}
+    fn sub_dtor_10e0_191a(&mut self, _at: Far, _mode: u16) {}
 }
 
 // ── helpers ──

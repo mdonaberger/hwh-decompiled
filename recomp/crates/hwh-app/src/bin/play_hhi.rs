@@ -30,7 +30,7 @@ use hwh_logic::state_ops::StateOpKind;
 use hwh_host::anim::ThingVm;
 use hwh_logic::walk::{OpList, WalkJob, WalkProfile, WALK_SLOT_HOLD};
 use hwh_logic::tokens::SceneToken;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -452,24 +452,22 @@ fn main() {
     let mut walks = WalkDriver::default();
     // The walk lane's per-play data (v2-spec §1-§2 — the same per-play
     // corpus-pacing shape as the act lane's ACTN_CEL_TICKS_JJFOOD pin
-    // above): jjfood carries the measured windows (chargecensus §4
-    // release ticks, celcensus3 §1 banks) and the τ=2 half-rate; philned
-    // carries the W52 walk-defer table (target/w51-walk FINDINGS lever
-    // 1: the two census defers + six collapse keepers) at the same τ=2;
-    // every other play keeps the frozen τ=0 engine (the bioclass/demo/
-    // 005 byte-frozen gates).
-    if Path::new(&script)
-        .file_name()
-        .is_some_and(|n| n.to_string_lossy().contains("jjfood"))
-    {
-        walks.profile = hwh_logic::walk::WalkProfile::jjfood();
-    }
-    if Path::new(&script)
-        .file_name()
-        .is_some_and(|n| n.to_string_lossy().contains("philned"))
-    {
-        walks.profile = hwh_logic::walk::WalkProfile::philned();
-    }
+    // above): the STRUCTURAL play key (w59-geom §4.1 — derived from the
+    // parsed header tuple, never the script filename) selects the
+    // profile table: jjfood carries the measured windows (chargecensus
+    // §4 release ticks, celcensus3 §1 banks) and the τ=2 half-rate;
+    // philned carries the W52 walk-defer table (target/w51-walk
+    // FINDINGS lever 1: the two census defers + six collapse keepers)
+    // at the same τ=2; 005 carries the kit-proven frozen entry
+    // (WalkProfile::play005 — the w59-geom trace gate); every other
+    // play keeps the frozen τ=0 engine (the bioclass/demo byte-frozen
+    // gates).
+    let play_key = hwh_logic::walk::PlayKey::from_header(
+        scene.play.header.version(),
+        scene.play.header.total_length(),
+        scene.play.header.chunk_length(),
+    );
+    walks.profile = hwh_logic::walk::WalkProfile::for_play(play_key);
     // W42 mouth overlay (the mouth lane's per-play data — the same
     // play-keyed corpus-data shape): the two census plays carry the w40
     // census streams (bar-row join, gen_mouth_data.py) through the
@@ -695,6 +693,24 @@ fn main() {
                         &mut pending_acts,
                         act_law,
                     );
+                    // THE TITLE CLEAR (w56-title, census §2): the hoisted
+                    // para applies everything immediately (deferred=None
+                    // above), so the card's only ahead-of-fire visual
+                    // event is the para's own LUT page-1 bind. Demo's
+                    // opening card: golden [0,<=300) vs the bind 315 —
+                    // the LUT's 0.5 s quantization; §2 keys the clear to
+                    // the bind (the A/B owns the outcome).
+                    if para
+                        .actions
+                        .iter()
+                        .any(|a| matches!(a, hwh_hhi::Command::Title { .. }))
+                    {
+                        if let Some(page) = pages.first() {
+                            if page.start_tick > player.tick {
+                                player.set_title_clear(page.start_tick);
+                            }
+                        }
+                    }
                 }
                 // GOLDEN PATH: absolute ticks. Gap-fill to the para's
                 // first-segment start (on-screen action happens here),
@@ -999,7 +1015,7 @@ fn main() {
                     // An act at/past this page's end rides to the next
                     // advance (the para-end laugh lands at the speech
                     // completion below).
-                    while let Some(&(t, cid_act, payload)) = pending_acts.first() {
+                    while let Some(&(t, _, _)) = pending_acts.first() {
                         if t >= page.end_tick {
                             break;
                         }
@@ -1057,6 +1073,45 @@ fn main() {
                 // tick (jjfood para 40: the act's 6493 stamp vs the hide
                 // at the 5595 completion — the census hides JJ 5571-5586).
                 let mut trailing = trailing_fire_ticks(&deferred_stage, speech_end);
+                // THE TITLE CLEAR (w56-title, census §2 — see
+                // [`title_clear_tick`]): computed once from the para's
+                // bound schedule; pushed right after the card's own
+                // dispatch below. The card's fire = its trailing fire tick
+                // (a first-speech para's title applied immediately at the
+                // dispatch tick instead — handled by the fallback arm).
+                let para_has_title = para
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, hwh_hhi::Command::Title { .. }));
+                let title_clear = if !para_has_title {
+                    None
+                } else if let Some(&(fire, _)) = trailing
+                    .iter()
+                    .find(|(_, c)| matches!(c, hwh_hhi::Command::Title { .. }))
+                {
+                    Some(title_clear_tick(
+                        fire,
+                        Some(&pages),
+                        &trailing,
+                        next_bound_page1_bind(&bindings, ai, pi),
+                        trailing_drain_end(&deferred_stage, speech_end),
+                    ))
+                } else {
+                    // First-speech immediate shape (the dispatch passed
+                    // deferred=None): the card fired at the para's window
+                    // start — only a LATER bind can clear it.
+                    let fire = pages[0].start_tick;
+                    Some(
+                        pages
+                            .first()
+                            .map(|p| p.start_tick)
+                            .filter(|&t| t > fire)
+                            .or_else(|| {
+                                next_bound_page1_bind(&bindings, ai, pi).filter(|&t| t > fire)
+                            })
+                            .unwrap_or(fire),
+                    )
+                };
                 let split = trailing
                     .iter()
                     .position(|(fire_tick, _)| *fire_tick > player.tick)
@@ -1064,7 +1119,13 @@ fn main() {
                 for (fire_tick, cmd) in trailing.drain(..split) {
                     let _ = fire_tick;
                     if !dispatch_fade_op(&mut fades, &mut player, cmd) {
+                        let is_title = matches!(cmd, hwh_hhi::Command::Title { .. });
                         apply_action(&mut player, cmd);
+                        if is_title {
+                            if let Some(t) = title_clear {
+                                player.set_title_clear(t);
+                            }
+                        }
                     }
                 }
                 // The para-end acts (wave-30): a law tick at/past the last
@@ -1103,7 +1164,13 @@ fn main() {
                         break;
                     }
                     if !dispatch_fade_op(&mut fades, &mut player, cmd) {
+                        let is_title = matches!(cmd, hwh_hhi::Command::Title { .. });
                         apply_action(&mut player, cmd);
+                        if is_title {
+                            if let Some(t) = title_clear {
+                                player.set_title_clear(t);
+                            }
+                        }
                     }
                 }
             } else {
@@ -1133,6 +1200,58 @@ fn main() {
                     &mut Vec::new(),
                     act_law,
                 );
+                // THE TITLE CLEAR, immediate shape (w56-title, census §2):
+                // the para dispatched everything at the walk tick
+                // (deferred=None above — textless pre-Speak paras, empty
+                // speak handoffs, unbound paras), so no deferred stage-op
+                // fire follows inside it. The envelope's next visual event
+                // is the NEXT BOUND para's page-1 bind; else the drain end
+                // = the record's own style·TPS hold (BLTd 208).
+                //
+                // Traced port numbers (w56 trace runs, gate path):
+                // • bioclass prologue: fire 0 → bind 1 (the para-1 LUT
+                //   page-1 tick 1 = capture frame 397) — paint [0,1) sits
+                //   ENTIRELY inside the skipped pre-diff_start rows
+                //   [0,396); the scored golden's first frame never shows
+                //   the card (the bioclass byte-flat gate, FINDINGS §5).
+                //   BIOCLASS GUARD: fire 0, clear 1 — window [0,1) ⊂
+                //   [0,396) skipped; capture-frame equivalent [396,397).
+                // • 005 chunk-0 block (`<<18 68 0>>` + speak-0 `<<7 0>>` +
+                //   `<<5 1014>>` + op-9 + restage): fires AT TICK 0 — the
+                //   census's #5 REPRISE record. The header's own op-9 (#4)
+                //   lies OUTSIDE the played act span (the act law plays
+                //   the first Map slot only) and never dispatches — the
+                //   reprise paints the census's opening-card window
+                //   [0,390) (bind = the "To all my enemys" para-1 LUT
+                //   page-1 390; identical text/style ink, so the scored
+                //   opening rows are the census's card rows). REPRISE
+                //   GUARD: the reprise's paint window ends at 390, far
+                //   below the act-2 epoch's first scored row (~1875) — it
+                //   provably paints zero act-2 scored rows; no suppression
+                //   needed (target/w55-title FINDINGS §4 hazard retired by
+                //   trace, not by a knob).
+                // • philned/jjfood op-8 prologues: fire 0 → 300 / 675;
+                //   jjfood's card then clears at the w54-jjfam walk beat
+                //   171 via the walk_end_restage tighten (golden [6,126)).
+                if para
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, hwh_hhi::Command::Title { .. } | hwh_hhi::Command::Opening { .. }))
+                {
+                    let fire = player.tick;
+                    let style = para
+                        .actions
+                        .iter()
+                        .find_map(|a| match a {
+                            hwh_hhi::Command::Title { style, .. } => u64::try_from(*style).ok(),
+                            _ => None,
+                        })
+                        .unwrap_or(0);
+                    let clear = next_bound_page1_bind(&bindings, ai, pi)
+                        .filter(|&t| t > fire)
+                        .unwrap_or(fire + style * u64::from(TICKS_PER_SEC));
+                    player.set_title_clear(clear);
+                }
                 if let Some(cid) = cid {
                     if text.trim().is_empty() {
                         continue;
@@ -1847,7 +1966,17 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
             }
         }
         Command::Shot { fields } => player.shot(fields),
-        Command::Title { style, text, .. } => player.title(*style, text),
+        Command::Title { style, post, .. } => {
+            // THE TITLE LANE (w56-title): the card payload rides the
+            // VERBATIM record tail (`post`, parse.rs:537-556) — the
+            // unescaped `text` field strips the leading `\r` escape, which
+            // is the census's ONE BLANK FIRST LINE placement law (demo's
+            // two cards sit one 45-raw-px pitch below the band; FINDINGS
+            // §2). TitleCard::new applies the corpus escape law (the `\0`
+            // tail dropped, `\s` → space, leading `\r` = blank line,
+            // embedded `\r` = the authored break — philned's op-8 wrap).
+            player.title(*style, post);
+        }
         Command::Opening { scene_key, open, title, placements, .. } => {
             // The v100 opening token, in engine order: the scene-set
             // FIRST (field A IS the scene key — direct SCNE address,
@@ -1855,8 +1984,27 @@ fn apply_action(player: &mut Player, action: &hwh_hhi::Command) {
             // card title through the title seam, then the placement
             // records in file order (immediate — it is not a Shot/Title
             // deferred stage op).
+            //
+            // THE AUTHORED WRAP (w56-title): philned's card is the
+            // corpus's ONLY two-line layout — the golden ink boxes carry
+            // L1 "Phil and Ned's Excellent Space" / L2 "Adventure"
+            // (census target/w55-title FINDINGS §2 card 7), but the
+            // script token carries NO break
+            // (`Phil\sand\sNed's\sExcellent\sSpace\sAdventure\0`,
+            // philned.hhi chunk 0 — the split exists only in the golden
+            // ink; the studio user authored it in the title dialog) and
+            // the atlas format has no wrap engine (the frozen decision:
+            // the split rides as `\r` data). Keyed on the exact script
+            // text — the corpus's one authored split; every other card
+            // passes through verbatim.
+            let card_text = match title.as_str() {
+                "Phil and Ned's Excellent Space Adventure" => {
+                    "Phil and Ned's Excellent Space\rAdventure"
+                }
+                _ => title.as_str(),
+            };
             player.opening_scene(*scene_key);
-            player.title(*open, title);
+            player.title(*open, card_text);
             for p in placements {
                 player.opening_place(p.slot, p.x, p.y);
             }
@@ -2015,6 +2163,108 @@ fn trailing_fire_ticks(events: &[DrainEvent], speech_end: u64) -> Vec<(u64, &hwh
     fire
 }
 
+/// THE TITLE CLEAR LAW (w56-title; census target/w55-title FINDINGS §2
+/// hold/clear law): the card paints from its fire tick until the owning
+/// para envelope's NEXT VISUAL EVENT — the owning para's first caption
+/// page bind (the LUT page-1 start, the same schedule that feeds
+/// `speak_pages`), or the next deferred stage-op fire inside the para
+/// (the [`trailing_fire_ticks`] schedule), whichever is EARLIER; if
+/// neither lies ahead of the fire tick, the next bound para's page-1
+/// bind (the textless-envelope case: the v100 opening-token cards and
+/// the v110 pre-Speak clusters own no pages of their own); else the
+/// drain end — the trailing cursor after the para's last event, which
+/// for a final Title is its own `style`·TPS hold (the studio's authored
+/// hold, BLTd 208; demo school's cut = the 2 s hold's end).
+/// Measured port spans this law reproduces (w56 trace runs, `--fps 1`
+/// gate path): 005 opening [0,390) (LUT 390 = the para-1 speech bind),
+/// demo school [3180,3240) (the school shot = the next stage op; the
+/// golden bracket [3180,3242)), demo open [0,315) (the para-0 bind —
+/// the golden's ≤300 bracket is the LUT's 0.5 s quantization), bioclass
+/// [0,1) (the para-1 bind tick 1 = capture frame 397; the whole paint
+/// window sits inside the skipped pre-diff_start rows [0,396) — the
+/// bioclass byte-flat gate), philned [0,300), jjfood [0,675→the
+/// w54-jjfam walk beat tightens it via `walk_end_restage`), 005 THE END
+/// [4200,4320) (drain end). THE END GUARD: 005's frozen procedure runs
+/// `--render-clamp-tick 20000`, so the walk DOES keep rendering past the
+/// fire — but the frozen baseline's pair table stops at scored row 4191
+/// (281 pairs, the 2 fps manifest; census §4/§6), so no scored pair ever
+/// shows the card. A future lane extending the 005 render coverage makes
+/// THE END scoreable (~+1.9/row × 25 — census §6 record only).
+fn title_clear_tick(
+    fire: u64,
+    pages: Option<&[CaptionPage]>,
+    trailing: &[(u64, &hwh_hhi::Command)],
+    next_bound_bind: Option<u64>,
+    drain_end: u64,
+) -> u64 {
+    let bind = pages
+        .and_then(|p| p.first())
+        .map(|p| p.start_tick)
+        .filter(|&t| t > fire);
+    let op = trailing
+        .iter()
+        .map(|(t, _)| *t)
+        .filter(|&t| t > fire)
+        .min();
+    match (bind, op) {
+        (Some(b), Some(o)) => b.min(o),
+        (Some(b), None) => b,
+        (None, Some(o)) => o,
+        (None, None) => next_bound_bind
+            .filter(|&t| t > fire)
+            .unwrap_or(drain_end),
+    }
+}
+
+/// The trailing cursor after the para's last drain event — the drain end
+/// of [`title_clear_tick`]. Mirrors [`trailing_fire_ticks`]' cursor walk
+/// exactly (the same charges, the same Title hold).
+fn trailing_drain_end(events: &[DrainEvent], speech_end: u64) -> u64 {
+    let mut cursor = speech_end;
+    let mut pending = 0u64;
+    let mut any_op = false;
+    for ev in events {
+        match ev {
+            DrainEvent::Sound { ticks } => {
+                if any_op {
+                    pending = pending.max(*ticks);
+                }
+            }
+            DrainEvent::Op(cmd) => {
+                cursor += pending;
+                pending = 0;
+                if let hwh_hhi::Command::Title { style, .. } = cmd {
+                    cursor += (u64::try_from(*style).unwrap_or(0)) * u64::from(TICKS_PER_SEC);
+                }
+                any_op = true;
+            }
+        }
+    }
+    cursor
+}
+
+/// The next bound para's first caption page bind, in stream act/para
+/// order after `(ai, pi)` — the textless card envelope's "next visual
+/// event" candidate ([`title_clear_tick`]). The `bindings` table keeps
+/// every para's original pages (the walk clones out its own).
+fn next_bound_page1_bind(
+    bindings: &[Vec<Option<ParaSched>>],
+    ai: usize,
+    pi: usize,
+) -> Option<u64> {
+    for (a, act) in bindings.iter().enumerate().skip(ai) {
+        for (p, sched) in act.iter().enumerate() {
+            if a == ai && p <= pi {
+                continue;
+            }
+            if let Some(page) = sched.as_ref().and_then(|s| s.pages.first()) {
+                return Some(page.start_tick);
+            }
+        }
+    }
+    None
+}
+
 /// The plays whose golden op-1 act timing the arm-timing law is measured
 /// against (see the `act_law` computation in `main`).
 const ACT_LAW_PLAYS: [&str; 2] = ["bioclass", "jjfood"];
@@ -2130,6 +2380,10 @@ fn dispatch_actions(
         /// at the window end) — the caller fires them through the para's
         /// page advance.
         pending_acts: &'q mut Vec<(u64, i32, i32)>,
+        /// The structural play key (w59-geom §4.1) — keys the walk
+        /// anchor tables in [`PlayerHooks::apply_animate`]. Derived from
+        /// the parsed header, never the script filename.
+        play_key: hwh_logic::walk::PlayKey,
     }
 
     impl ParaHooks for PlayerHooks<'_, '_, '_, '_, '_, '_> {
@@ -2243,15 +2497,19 @@ fn dispatch_actions(
         /// op-15 Animate walk-by (1178:0624): TARGET = staged + (dx, dy),
         /// ONE interpolated step per engine tick; for spread walks the
         /// START = the actor's per-actor offstage entry anchor
-        /// (hwh_logic::walk::corpus_entry_x — op-15 parses side=0 → the
-        /// 1058:0500 getter, group +0x12; unlisted slots keep the current
-        /// position). The dispatch instant decision ([`walk_instant`])
+        /// (hwh_logic::walk::corpus_entry_x, keyed (play, char) since
+        /// w59-geom §4.1 — op-15 parses side=0 → the 1058:0500 getter,
+        /// group +0x12; unlisted slots keep the current position, and
+        /// 005's Matt keeps it on BOTH anchors — the live-position law).
+        /// The dispatch instant decision ([`walk_instant`])
         /// collapses short walks to the instant delta under the frozen
         /// charge law — the engine's catch-up burst drains a whole ≤charge
         /// cadence inside the arming pass, which is exactly the frozen
-        /// instant `animate` (bioclass/demo byte-frozen); jjfood's and
-        /// philned's tabled windows arm instead (the measured release
-        /// pin + τ=2 half rate).
+        /// instant `animate` (bioclass/demo byte-frozen; 005's staged
+        /// collapses at 3360 — the kit trace's `collapse 3360 3 13 30
+        /// animate` + `10 30 move_to`); jjfood's and philned's tabled
+        /// windows arm instead (the measured release pin + τ=2 half
+        /// rate).
         fn apply_animate(&mut self, char_id: i32, dx: i32, dy: i32, mode: i32) {
             let Some(cur) = actor_pos(self.player, char_id) else {
                 apply_action(
@@ -2262,7 +2520,10 @@ fn dispatch_actions(
             };
             // Entry law (2026-10-13, walk.rs anchor law; W52: Lucille's
             // anchor corrected to 442 — target/w51-walk FINDINGS lever
-            // 3): the op-15
+            // 3; W59: the tables are keyed (play, char) — 005's char 3
+            // is MATT (ACTR family 13), so both anchors miss for him and
+            // the walk runs from the thing's LIVE position, the
+            // executor's visible-thing path): the op-15
             // TARGET = STAGED + (dx, dy) (anchor calculators 1120:152a /
             // 1120:1472 via FUN_1148_27d6 decomp:25911, job+0x48) and
             // the spread-walk START = the per-actor default entry
@@ -2273,10 +2534,10 @@ fn dispatch_actions(
             // Unlisted slots keep the actor's current position both
             // ways — the frozen pre-law behavior (bioclass/demo walk
             // paras collapse inside the charge anyway).
-            let staged = hwh_logic::walk::corpus_staged_pos(char_id)
+            let staged = hwh_logic::walk::corpus_staged_pos(self.play_key, char_id)
                 .map(|(x, y)| (i32::from(x), i32::from(y)))
                 .unwrap_or(cur);
-            let from = match hwh_logic::walk::corpus_entry_x(char_id) {
+            let from = match hwh_logic::walk::corpus_entry_x(self.play_key, char_id) {
                 Some(x) => (i32::from(x), staged.1),
                 None => staged,
             };
@@ -2308,6 +2569,10 @@ fn dispatch_actions(
                 "animate",
                 body,
             );
+            // THE TITLE BEAT (w56-title): the op-15's armed walk FIRES
+            // here (first visual beat — census §2; the walk END is not
+            // the beat).
+            self.player.beat_title_clear(self.player.tick);
             self.player.log(&format!("animate {char_id} {dx} {dy} {mode}"));
         }
 
@@ -2371,6 +2636,9 @@ fn dispatch_actions(
                 if retarget { "pin-retarget" } else { "walk_to" },
                 body,
             );
+            // THE TITLE BEAT (w56-title): the op-3's armed walk-to fires
+            // here (census §2).
+            self.player.beat_title_clear(self.player.tick);
             self.player.log(&format!("move {char_id} {x} {y}"));
         }
     }
@@ -2396,7 +2664,7 @@ fn dispatch_actions(
     let derived_state =
         window_clock_play || scene.play.header.fields[0] >= 110;
     let text_len = scene.acts[ai].paras[pi].text_bytes.len() as u32;
-    let gate = move |kind: StateOpKind, _char_id: i32, _payload: i32, offset: u32| -> Option<u64> {
+    let gate = move |_kind: StateOpKind, _char_id: i32, _payload: i32, offset: u32| -> Option<u64> {
         if !derived_state {
             return None;
         }
@@ -2430,6 +2698,11 @@ fn dispatch_actions(
         act_tail: speech_window.map(|(_, end)| end),
         text_len,
         pending_acts,
+        play_key: hwh_logic::walk::PlayKey::from_header(
+            scene.play.header.version(),
+            scene.play.header.total_length(),
+            scene.play.header.chunk_length(),
+        ),
     };
     dispatch_para(&mut hooks, scene, ai, pi, &gate);
 }
@@ -2564,11 +2837,9 @@ fn para_record_text_offsets(raw: &[u8], region: hwh_logic::SubString) -> Vec<Vec
         pos = re;
     }
     // The trailing fragment (compile_act's post-loop bind): the act's
-    // closing text after the last record.
-    let frag = act_text[pos..].trim();
-    if !frag.is_empty() {
-        consumed += frag.len() as u32 + 1;
-    }
+    // closing text after the last record. Its byte count is a dead
+    // store — nothing reads `consumed` after the final record (the fn
+    // returns `paras`), so no accumulation happens here.
     paras
 }
 

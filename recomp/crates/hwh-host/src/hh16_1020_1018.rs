@@ -144,7 +144,7 @@
 //!   animation record"@ds:0x10ec)` (strings byte-read at DGROUP file
 //!   0x71509/0x714ec) and returns 0:0. This is engine api slot **+0x4**
 //!   (`recomp/target/seg1088/api_table.json`), the slot the MAIN16 popup
-//!   wrapper calls "the popup show" (popup.rs / face-asm FINDINGS wave-41):
+//!   wrapper calls "the popup show" (popup.rs / target/w60-popup/FINDINGS.md §2.2):
 //!   the callee view there is `(1, param_4, param_5)` = `(id, pos_1a,
 //!   pos_18)`. UNLOCK twin: same offsets, instruction-identical, strings
 //!   ride −0x712 (0x9f7/0x9da).

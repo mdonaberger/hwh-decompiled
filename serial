@@ -1,0 +1,11 @@
+Z:\>echo GUEST-ALIVE
+GUEST-ALIVE
+Z:\>mount C /Users/mitch/.cache/hh-borland/tc
+Drive C is mounted as local directory /Users/mitch/.cache/hh-borland/tc/
+Z:\>mount D /Users/mitch/.cache/hh-borland/work
+Drive D is mounted as local directory /Users/mitch/.cache/hh-borland/work/
+Z:\>echo MOUNTS-DONE
+MOUNTS-DONE
+Z:\>D:
+D:\>probe.bat
+Stub error (2003): can't find dpmi16bi.ovl

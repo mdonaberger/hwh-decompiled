@@ -100,7 +100,7 @@ pub trait Seg1048Host {
     fn collapse_1048_0f50(&mut self, s: Far);
     /// `(*(stream +4 vt slot))(stream, i)` — the char getter 1350 consumes.
     fn vtable_getchar(&mut self, stream: Far, i: u16) -> u8;
-    fn stack_check_1000_4106(&mut self, n: u16) {}
+    fn stack_check_1000_4106(&mut self, _n: u16) {}
     fn tally_inc(&mut self);
     fn tally(&self) -> u32;
 
@@ -373,7 +373,7 @@ pub fn FUN_1048_1d3a(env: &mut dyn Seg1048Host, dg: &App1048Dgroup, shape: u16) 
     let mut c5 = 0u16; // [bp-6] @0x1d57
     let mut c4 = 0u16; // [bp-8] @0x1d5c
     let mut c7 = 0u16; // [bp-0xa] @0x1d61
-    let mut si = 0u16;
+    let si: u16;
     match shape.wrapping_sub(2) {
         0 => {
             // @0x1d7a: or di,di; jne 0x1d8d; push 0; push 0x7f00; lcall → di

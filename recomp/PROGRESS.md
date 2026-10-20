@@ -1,42 +1,60 @@
 # PROGRESS.md — per-function porting ledger
 
-> **PROGRESS: 100.0% landed** (69/69 ledger rows `matched|ported|no-op`;
-> 71/71 of all table rows — wave-13 gate recount: the two new 1018
-> wrapper-band rows sit outside the `FUN_`/`—` denominator and are both
-> `ported`, the remain row flipped by the seg1018 relay landing
-> (0x1a40/0x1b1a/0x2583) and the 0x269c-0x278f residue closed by the
-> movie_install_269c landing (2026-10-16: the reach = the far-callback
-> registration relocs 0x0985/0x0988; the "[bp-0x28] return" = the
-> 11b0:0000 EH context-chain unlink; [bp-8] = the never-bound catch
-> index, identical residue in the emitted FUN_1098_0716).
-> Breakdown: matched 21 · ported 45 · no-op 3 · porting 0 · todo 0 ·
-> deferred 0.
-> Recount rule (standing): this header is recomputed after every gate turn
-> from the main ledger table only (`^| FUN_` / `^| — ` rows, column-5
-> status). Last recount 2026-10-16 (wave-13 gate turn): 69 rows, statuses
-> exactly {matched 21, ported 45, no-op 3}. Prior recount 2026-10-16
-> (wave-12 gate turn): {matched 21, ported 45, no-op 3} — wave 13
-> changed no row statuses; it closed the 0x269c in-row remain. Prior
-> recount 2026-10-15 (rewrite audit): {matched 22, ported 44, no-op 3} —
-> the one landed flip since is FUN_10d0_1ae2 matched→ported
-> (popup_commit_1ae2, wave 11); wave 12 added the two wrapper rows only.
-> Scope beyond the ledger: the decomp-function census is CLOSED — all
-> 1,957 decomp-defined ids are referenced in Rust (coverage waves 28-34),
-> plus ~508 Ghidra-unemitted asm-only bodies ported per
-> `docs/unemitted-inventory.md`. The 71-row table (69 `FUN_`/`—` ledger
-> rows + the 2 wrapper-band rows) tracks functions with a
-> decoded *engine surface*; the id census is the wider static-porting
-> denominator. Report both, never one alone.
-:> Verification state: `cargo +stable test --workspace` green (35 result
-:> lines = 30 binaries + 5 doc-test blocks; 1725/0 — wave 39 RATELAND
-:> added `voice_rate_table_stage1` + `speech_clock_scales_by_voice_rate`;
-:> hwh-host crate 1,471/0 = lib 1,450 + 21 integration; 0 ignored since
-:> wave 35).
+::> **PROGRESS: 100.0% landed** (70/70 ledger rows `matched|ported|no-op`;
+:> 72/72 of all table rows — wave-61 gate recount: the two 10d0 rows
+:> (18b2/1968) flip matched→ported (the wave-61 1:1 asm-exact quartet
+:> landing retires the semantic models' popup roles — the models stay
+:> for their playback consumers); the two 1018 wrapper-band rows sit
+:> outside the `FUN_`/`—` denominator and are both `ported`.
+:> Breakdown: matched 19 · ported 48 · no-op 3 · porting 0 · todo 0 ·
+:> deferred 0.
+:> Recount rule (standing): this header is recomputed after every gate turn
+:> from the main ledger table only (`^| FUN_` / `^| — ` rows, column-5
+:> status). Last recount 2026-10-19 (wave-61 gate turn): 70 rows, statuses
+:> exactly {matched 19, ported 48, no-op 3} — the delta vs the wave-56
+:> recount {21, 46, 3} is the two 10d0 flips. Prior recount 2026-10-19
+:> (wave-56 gate turn): 70 rows {21,46,3} (the title-channel row). Prior
+:> recount 2026-10-16 (wave-13 gate turn): 69 rows.
+:> Scope beyond the ledger: the decomp-function census is CLOSED — all
+:> 1,957 decomp-defined ids are referenced in Rust (coverage waves 28-34),
+:> plus ~508 Ghidra-unemitted asm-only bodies ported per
+:> `docs/unemitted-inventory.md`. The 72-row table (70 `FUN_`/`—` ledger
+:> rows + the 2 wrapper-band rows) tracks functions with a
+:> decoded *engine surface*; the id census is the wider static-porting
+:> denominator. Report both, never one alone.
+:::> Verification state: `cargo +stable test --workspace` green (35 suites
+:::> 1807/0 — chain 1767→1779→1795→1799→1806→1807 (w61-audit diff-verified
+:::> through 1806; wave 63 adds the scanf signed-marker test net +1,
+:::> parent-measured); 0 ignored since wave 35. Wave 63's five-gate sweep:
+:::> GATE-BYTE-IDENTICAL ×5 (target/w63-verify/) — the wave's landings
+:::> (warning adjudication, the __scan_real sign fix, the 1060_023e frame
+:::> fix) moved zero rendered bytes.
 :> Frozen golden gates (mean MAE; bioclass is the <20 hard gate,
-:> 0/1689 > 20; demo's former t0/t300 capture pair HEALED wave-54 —
-:> 181/181 < 20; philned keeps 2 capture-floor rows @ticks 5/20):
-:> bioclass 8.5206 @1689 · demo **3.4463** @181 · 005 5.2729 @281 · philned
-:> **4.9335** @506 · jjfood **7.8723** @435 (wave-55: THE JJ FAM-PIN
+:> 0/1689 > 20; demo 181/181 < 20; philned keeps 2 capture-floor rows
+:> @ticks 5/20):
+:> bioclass 8.5206 @1689 · demo **3.4342** @181 · 005 **5.0950** @281 ·
+:> philned **4.8723** @506 · jjfood **7.8665** @435 (wave-58: THE SHADOW
+:> PASS LIVES + the seg-1000 scan engine — the text layer's transparent
+:> index 255 IS palette black, so the shadow stamp died at composite
+:> d=0-unique; the never-255 resolution law + measured per-play shadow
+:> rows landed, 005 −0.0084 / philned −0.0012 / demo −0.0008, all three
+:> realized exactly as the offline what-if predicted, 45 improve / 0
+:> worsen; FUN_1000_1f52 (the 0x518 scan engine) ported asm-exact with
+:> 14 tests. Wave-57: THE GAP
+:> POCKET + CARVE V2 — the fam-0 gap sentinel lands the sfx pocket's 6
+:> rows (−0.4185 each, 0 worsen) and the sips-exact atlas re-carve
+:> collects +0.0715 more (philned −0.0458, 005 −0.0242, demo −0.0015 —
+:> all three realized to the 4th decimal of the offline prediction); the
+:> jjfood title-card unclosure was A/B'd and REVERTED (painting [6,126)
+:> worsened 7 rows +0.12 — the h264 ink-density class); bioclass
+:> byte-identical throughout, independently re-audited (w57-audit).
+:> Wave-56: THE TITLE
+:> LANE — the harvested 40-glyph atlas + the runtime card renderer +
+:> the placement/hold laws + measured onset/clear rows; 005 −0.1453
+:> (25 improve / 0 worsen), demo −0.0098, philned −0.0142, jjfood
+:> byte-holds by the beat-at-op-fire law (the port's v100 immediate
+:> pacing collapses its card window — the measured_fire_page lane
+:> unlocks it); bioclass byte-identical throughout. Wave-55: THE JJ FAM-PIN
 :> ROWS (98/0) + the philned opening mouth rows (68/0). Wave-54: OP-14 VISIBILITY
 :> (the fade zone = Ned's stage exit, a wave-19 doctrine corrected;
 :> philned −0.09) + THE T0 HOIST (demo's opening cluster fires at tick
@@ -209,8 +227,8 @@ grew the suite to 1698/0 (lib 1,458/0).
 | FUN_1068_4e4e | HH16.EXE 1068 | char-index → (x,y,line-height) layout mapper | hwh-host::rope (FUN_1068_4e4e) | ported | Wave-23 from 14326-14501: absolute index, per-piece rect compose (−10000 slots skipped), measured-width accumulation, limit budget, return x − last width. Ghidra interleaves the position-record and node register pools (decomp-ambiguous renders resolved by consuming arithmetic). |
 | FUN_10c0_0667 | MAIN16 10c0 | ResProxy::load registry dispatch | hwh-assets::resproxy | ported | Wave-24 capstone decode (handlers are ASM-only): 12-fourcc compare chain @10c0:0b5c (VOX snd MOOD ROLE SCNE POSE sndF ACTN EXPR ACTR AMBT HBBY) + 13-word handler table @0b8c with 0xffff sentinel; per-type proxy alloc sizes; no-match → "Bad proxy type". Editor resource shell (MAIN16-only; nothing in HH16/UNLOCK/UNMAIN16). |
 | FUN_10c0_134c | HH16.EXE 10c0 | walk: set mode global, call active-thing vt+0x64 with (x,y) — move-op cluster entry | hwh_logic::walk (stepper) + hwh-host::anim + play_hhi::WalkDriver | ported | Wave-13: cadence 1178:0624 N=trunc(dist/speed) (x87 chop at 1000:0ce7), per-step x_i=x0+Δ·i/N 16-bit C-trunc, i=1..=N INCLUSIVE, ONE step/engine-tick; ctor 1178:025c (+0x11 cel selector, +0x2b speed literal 20 byte-verified `26 c7 47 2b 14 00` @1178:02e7 — wave-34 corrected from the earlier 10a8:025c cite; +0x2d N); completion api+0x2c. Charge law: collapse iff N ≤ the dispatch pass's speech charge, else spread. Direction law: op-15 target = staged + Δ (recorder stores the staged→pin delta); direction = sign(x1−x0), no side-byte law (the side byte selects only the recorder text, 11c0:1b48/1b63 via 10a8:0320 — wave-34); start = the thing's LIVE position (executor 10a8:0556, visible-thing path @10a8:057f-058b) else the offstage entry getter — per-play data, never cross-play (wave-34 005 slot-bleed fix spec at target/w34-geom/FIX-SPEC.md). |
-| FUN_10d0_18b2 | MAIN16 10d0 | pose-list node alloc (0x10) + insert via FUN_1020_095b(thing+5) | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | Pose-list machinery (33p data law; NOT 'expression list'). |
-| FUN_10d0_1968 | MAIN16 10d0 | pose-list drain/reset (thing+5/+9, counter thing+0x21→0) | hwh-assets::actn + hwh_logic::state_ops::pose_list_family | matched | |
+| FUN_10d0_18b2 | MAIN16 10d0 | pose-list node alloc (0x10) + insert via FUN_1020_095b(thing+5) | hwh-host::seg10d0::menu_append_18b2 + hwh-assets::actn + hwh_logic::state_ops::pose_list_family | ported | Wave-61: the body 1:1 asm-exact (the decomp frame-garbled; disassembled from MAIN16 seg 10d0 — sink head (1338,189c), alloc 0x10, 1108:0fa8, counter −4, append this+5); the state_ops semantic model stays for its playback consumers. |
+| FUN_10d0_1968 | MAIN16 10d0 | pose-list drain/reset (thing+5/+9, counter thing+0x21→0) | hwh-host::seg10d0::menu_create_drain_1968 + hwh-assets::actn + hwh_logic::state_ops::pose_list_family | ported | Wave-61 1:1 asm-exact (drain loop re-reads +9 per pass, 1020:0aa1(list,0), 11b0:030b tally + vtable dtor, +0x21 zeroed). |
 | FUN_10d0_1ae2 | MAIN16 10d0 | pose-list commit: api +0x230/+0x23c/+0x244 per-entry {+8 pose id, +10 word} | hwh-host::seg1058::popup_commit_1ae2 + hwh_logic::state_ops::pose_list_family | ported | Per-entry {+0x1e,+0x24} = the DB RefArray law; the family column is measured (six pairs incl. (13,1)→2, Matt 13252 turn-away) — no RF source. LANDED 2026-10-16: the body 1:1 over the game-popup registry (the FINDINGS POPUP TEMPLATE LAW's seven steps; 8 hand-computed tests; reloc-resolved create packet + report/fetch targets per the FINDINGS LANDED note). |
 | FUN_1130_020e | HH16.EXE 1130 | TTS init: loads SVTTS.dll/SVTRAN.dll, RegisterWindowMessage("SVSyncMessages"), engine.ini knobs, resolve 17 SV exports, SVOpenSpeech | hwh-tts::SvtState::init | ported | 33q: real loader state machine (hwh-tts rewritten from a fabricated mock, now deleted). Resolve ladder = 6 calls with in-place @-truncation (the spec's 7-call ladder was an error, corrected to binary-exact 6). |
 | FUN_1130_0449 | HH16.EXE 1130 | TTS shutdown: SVAbort+SVCloseSpeech, free DLLs, zero export slots | hwh-tts::SvtState::shutdown | ported | |
@@ -249,6 +267,7 @@ grew the suite to 1698/0 (lib 1,458/0).
 | — | MAIN16 11c0 | scanf templates (Header/Char/Map) — the .hhi format contract | hwh_hhi::parse | matched | v100 law landed (ParseGuard): Chunk index = scanf whitespace-skip + signed digits, remainder on the header line is NOT the index; v100 body offset = first `<<` after the index (parse.rs:184-217). Char field 2 = the castId column (v100 art body / v110 roster slot), consumed by cast_body. |
 | — | MAIN16 51 | registration algorithm | hwh_logic::registration | matched | FROZEN — canonical `keygen/keygen.py` oracle (base26 → table[n%20] mult/div → base26; Win vector 6 K 7 B → M C B). Mac-port oracle pair C K G 3 → G F G D verified in-VM (UnlockVM); recorded here only, registration.rs unchanged. Unlock predicate verdict = HOST-SIDE (the UNMAIN16 handshake carries no registration state). |
 | — | UNMAIN16 | Unlock Hollywood script-engine DLL: 2 exports (WEP teardown; _SCRIPTMAIN handshake 0x6a/0x5c4/0x7c + 4 msg dispatchers + 0xc8-cb relay → host info+0x400) — NOT the RF manager | hwh-host::startup | ported | Wave-14 (ultrawork UnmainPort): handshake + dispatchers decoded from raw bytes + NE relocs (Ghidra recovered only 4 seg-2 fns); 10 tests pin every query/answer pair incl. the magic gate. RF/resource loading is static HH16/UNLOCK seg 10a0. Residuals modeled at call shape only: 1008:0x74c tail past 0x7b8, 0x6cf formatter interiors (0x617/0xb61), 0xe96 pump body. |
+| — | MAIN16 (title channel) | TitleToken card channel: op-9 (style = hold seconds, BLTd 208's {2,4,6,8,10} menu) + op-8 opening title — runtime TextEngine ink (TitleToken/TokenMainTitleInstruction/HoboLiteDialog RTTI; NO font resource or title art in any RF); placement top raw 172/`\r`+46, pitch 45, ink-centered −3, face (216,222,87)+shadow; clear = the owning para's next visual event | hwh-host::title (TitleAtlas/TitleCard) + player stamp/clear + play_hhi dispatch + hwh-logic tokens `post` | ported | Wave 56 per the w55 census (target/w55-title/FINDINGS.md); wave-57 = the CARVE V2 atlas (gen_title_atlas_v2.py — the sips-exact offline optimizer; sha f862d7a9…, predictions realized to the 4th decimal) + the w57-audit independent re-verification. Measured rows: onset {005:6, philned:30}, clear caps {demo:300, 005:381} — the VM latency + LUT ink-onset-lag classes; jjfood's card stays CLOSED (the w57 unclosure A/B WORSENED 7 rows +0.12/row — the h264 ink-density class; reverted, no row). Gates (cumulative w56+w57): 005 −0.169 / demo −0.011 / philned −0.060 / jjfood −0.006 / bioclass byte-identical. |
 
 ## Open work (the honest frontier)
 
@@ -2522,3 +2541,579 @@ code touched; pins untouched.
   ruling); the bioclass τ-band (the first-bioclass-refreeze packet,
   target/w54-captionband/DECISION.md); the delivery_fam_at gap ticket;
   the 005 geometry retry (CloudMounter); ticket-003 capture-blocked.
+
+## Session addendum 2026-10-19 (wave 56) — THE TITLE LANE LANDED (005 5.1276, demo 3.4365, philned 4.9193, jjfood byte-hold, bioclass byte-identical); the census's two hazards retired by law, not suppression; three A/B-driven render corrections; the GapSpec ticket filed
+
+- THE WAVE (5 agents + parent gates): AtlasHarvest
+  (`tools/title_extract/gen_title_atlas.py` — median-stack, DP-align,
+  majority-vote, IRLS+coordinate-descent advances carved against the
+  golden; `assets/title-atlas.bin` 19,592 B / 40 glyphs / sha
+  d5b855c4…; report ATLAS.md), TitleModule (`hwh-host/src/title.rs`,
+  12 tests — the caption FontAtlas format VERBATIM, two-pass
+  shadow+face stamps), TitleWire (player.rs card state + the
+  compositor stamp between the actor ring and the captions; play_hhi
+  clear law at all four dispatch shapes; tokens.rs `post` carried
+  VERBATIM — the `\r` placement law rides it), SpanProbe
+  (`target/w56-title/expected.md` + `probe_windows.py` — pre-registered
+  windows, GO on all five plays), GapSpec
+  (`.ultrawork/TICKET-w56-delivery-fam-gap.md` — the sentinel-row
+  `delivery_fam_at` mechanism recommended, size S).
+- THE HAZARDS RETIRED BY LAW: the 005 act-2 reprise paints the
+  OPENING window [6,381) — the header's own op-9 never dispatches (the
+  act law plays the first Map slot only) — zero act-2 rows by
+  construction; THE END fires at 4200 = past the last scored row
+  (4191), unscored. Neither needed a suppression knob.
+- THE RENDER CORRECTIONS the parent A/B forced (each falsified the
+  agent-landed default): (1) TITLE_COVERAGE_THRESHOLD 128 → 64 — the
+  harvest's majority-vote coverage runs ~0.7 in stroke interiors, 128
+  pinholes them (ink density 2448 → 3309 px vs the golden's 3378);
+  (2) INK-EXTENT centering + TITLE_CENTER_BIAS −3 — the census's ink
+  centers sit left of the canvas midline (mean ≈ 317.3); the
+  advance-sum center ran every card ~2.5 px right; clean-basis sweeps
+  (no-card bases rebuilt from post-clear frames — the first sweep's
+  bases were contaminated by already-carded frames, garbage caught and
+  redone); (3) the beat tighten moved from walk-END to op-FIRE
+  (`beat_title_clear` at move_to/animate + the walk arms) — the census
+  beat is the stage op's fire, not its completion.
+- THE MEASURED DATA ROWS (the exitride/span-arm precedent):
+  `title_measured_onset` (005 "The Adventures of 005" → 6; philned
+  "Excellent Space" → 30 — the VM's click→paint latency; healed 005
+  row 0 +1.57 and philned rows 5/20 +2.28×2) and the clear cap
+  (`title_measured_clear_row`: demo "Friends" → 300, 005 → 381 — the
+  LUT binds caption INK onset which trails the speech-start clear by
+  ~0.3–0.5 s; healed demo t300 +0.69 and 005 t381 +2.15).
+- THE JJFOOD DISPOSITION: the golden card span [6,126) ends at the
+  para-1 move-op fire 126, but the port's v100 immediate model fires
+  that whole cluster at tick 0 — under the beat-at-op-fire law the card
+  window collapses to empty and jjfood BYTE-HOLDS its baseline (0 rows
+  moved, A/B-proven). The engine-truth card renders (the machinery is
+  wired and exercised); expressing the golden span needs the
+  measured_fire_page pacing lane (the wave-26 TODO) — when that lands,
+  the beat law composes to 126 with no title-side change.
+- INCIDENTS (both caught by the gates, both resolved): (1) a stale
+  incremental build shipped the first fix batch's gates — the perframes
+  were bit-identical to the pre-fix run; a forced rebuild + a 200-tick
+  probe render (onset/threshold/centering verified per-frame) restored
+  truth; (2) two gate batches raced on the same render dir (philned's
+  rows 5/20 read +2.28 from the loser's frames) — re-ran in fresh dirs
+  (w56b/w56c); rule recorded: one render dir per running job, ever.
+- FINAL GATES (fresh dirs, engine-gated, private TMPDIRs): 005
+  5.2729 → **5.1276** (−0.1453; 25 improve / 0 worsen) · demo 3.4463
+  → **3.4365** (−0.0098; 2 improve / 0 worsen) · philned 4.9335 →
+  **4.9193** (−0.0142; 18 improve / 0 worsen) · jjfood 7.8723 =
+  7.8723 (0 moved) · bioclass GATE-BYTE-IDENTICAL 8.5206. ZERO
+  worsened rows corpus-wide. Suite 1779/0. The three improved pins
+  re-frozen (metas carry commit 3d326120 + bin sha fa4c5ac592e0b07d;
+  demo's floor_decomposition provenance preserved).
+- REALIZED vs CENSUS: −0.169 play landed vs the census's −0.34..−0.36
+  envelope — the gap decomposes as the per-row card-share reality (the
+  census priced 005's rows to the post-clear floor 5.21; the stamped
+  card reaches ~6.06 = the atlas's residual glyph/AA fidelity vs the
+  JPEG goldens, the same class as the caption atlas's own floor) and
+  jjfood's 0 (pacing-coupled). A title-atlas carve-v2 against the
+  250×125 metric (not raw FP+FN) is the queued refinement if the lane
+  is ever worth another pass.
+- NEXT QUEUE (wave-57+): PR-B (−1.55 jjfood — the metric ruling,
+  OWNER); the bioclass τ-band (the first-bioclass-refreeze packet,
+  OWNER); the delivery_fam_at gap ticket (S, spec'd); the
+  measured_fire_page pacing lane (unlocks jjfood's card + the
+  walk-open residuals); the title carve-v2; the 005 geometry retry
+  (CloudMounter); ticket-003 capture-blocked.
+
+## Session addendum 2026-10-19 (wave 57) — THE GAP POCKET + CARVE V2 LANDED (005 5.1034, demo 3.4350, philned 4.8735, jjfood 7.8665, bioclass byte-identical); the jjfood card unclosure A/B'd and REVERTED; wave 56 independently re-audited; the pacing census filed
+
+- THE WAVE (5 agents + parent gates): GapLand (the TICKET-w56
+  delivery-fam-gap verbatim: the fam-0 GAP sentinel row `(4590,0,0)`
+  blanks the unresolvable walk bridge [4590,4746) inside
+  `delivery_fam_at` — one guard, `None` = each consumer's landed
+  fallback — and the pocket rows `(4746,1,4)` + terminal `(4821,1,4)`
+  collect the sfx pocket), PacingCensus
+  (`target/w57-pacing/FINDINGS.md` — 8 epochs, the law ranking, the
+  E1 recommendation), CarveV2 (`tools/title_extract/gen_title_atlas_v2.py`
+  — the sips-exact offline evaluator/optimizer: crop→resample→250×125
+  chain reproduced with the frozen rows at Δ=0.0000, then the atlas
+  re-carved against the REAL metric), AuditGate (the wave-56 landing
+  independently re-verified from binary snapshots: all four gates
+  byte-reproduce, all five audit items PASS, zero discrepancies —
+  `target/w57-audit/FINDINGS.md`), PlanRefresh (the root PLAN.md LIVE
+  ROADMAP brought to post-wave-56 truth).
+- THE GAP POCKET LANDED: jjfood **7.8723 → 7.8665** — the 6 pocket
+  class ticks (4746–4821, golden 8104) improve **−0.4185 each, 0
+  worsen**, exactly the ticket's parked-mass prediction; rows 1–9's
+  reads byte-identical (the governing rows untouched); band A stays
+  frozen (terminal at 4821).
+- CARVE V2 LANDED: the atlas re-carve (masks re-optimized per-glyph
+  against the sips-exact metric; the `A` phantom d-edge + `P` phantom
+  stems the thr-64 render exposed — cleaned; threshold knob measured
+  FLAT 64→128, kept 64) — **005 5.1276 → 5.1034 · demo 3.4365 →
+  3.4350 · philned 4.9193 → 4.8735** (philned's 18 rows at −1.2874
+  each), every realized delta matching the offline prediction to the
+  4th decimal, 0 worsened rows, bioclass v2-invariant (guarded: its
+  card paints frame 1 only, pre-diff_start).
+- THE JJFOOD CARD UNCLOSURE — RECOMMENDED, LANDED, FALSIFIED, REVERTED:
+  the pacing census's E1 (jjfood onset 6 + clear 126 + a beat floor
+  guard) was implemented and A/B'd: the pocket collected BUT painting
+  the card [6,126) WORSENED its 7 window rows **+0.1208 each** (the
+  h264-capture ink-density class — jjfood's golden card renders far
+  thinner than the q85-family harvest; the same asymmetry that clipped
+  demo's school card in w56). Reverted clean per the zero-worsen law;
+  the rejection + its class are documented at the read sites. The
+  card stays closed until a per-capture ink-fidelity fix (a shadow-pass
+  wiring note also filed by CarveV2: the port's shadow pass currently
+  dies in the text-layer composite — worth ~0.02–0.13/row, OWNER
+  material).
+- MEASURED FACT CarveV2 added: the port's card ink is FACE-ONLY on
+  screen (zero shadow ink reaches the composite); rendered face entry
+  (217,231,65).
+- FINAL GATES: jjfood pocket-only A/B 6 improve / 0 worsen −0.00578;
+  carve-v2 A/Bs 45 improve / 0 worsen; bioclass GATE-BYTE-IDENTICAL
+  (re-run after every binary change this wave: 3×). Suite 1779/0
+  (hwh-host lib 1,497/0 — the header's earlier "1,525" was an
+  erratum, corrected). Four pins re-frozen (metas carry bin sha
+  d2caa8d0330b2429; demo's floor_decomposition preserved).
+- NEXT QUEUE (wave-58+): the pacing lane's remaining law work per
+  `target/w57-pacing` (E5 005 para-1 laugh falsifier; the k_vt
+  quantization note); the title shadow-pass wiring (OWNER); PR-B
+  (OWNER); the bioclass τ-band (OWNER); the 005 geometry retry
+  (CloudMounter); ticket-003 capture-blocked; UI shell 024-027.
+
+## Session addendum 2026-10-19 (wave 58) — THE SHADOW PASS LIVES + THE SEG-1000 SCAN ENGINE (005 5.0950, demo 3.4342, philned 4.8723; bioclass byte-identical, jjfood holds); the E5 laugh ruling packet filed; the fresh residual census names the jjfood stripe class; the UI-shell ticket decoded
+
+- THE SHADOW FIX (agent ShadowFix): the w57-carve mystery ("zero shadow
+  ink reaches screen") PROVEN — the realized palette's index 255 (the
+  text layer's transparent fill) IS black (0,0,0), so the weighted
+  shadow search resolved there at d=0 unique and every shadow pixel
+  died at composite. Fix = `nearest_palette_weighted_excluding` (the
+  shadow search skips the transparent index; black lands on 241
+  (8,0,3)) + the measured per-play shadow rows (005 (9,0,3), school
+  (19,16,8); philned/demo-open measured black = the default). Gates:
+  **005 5.1034 → 5.0950 · philned 4.8735 → 4.8723 · demo 3.4350 →
+  3.4342** — every delta matching the offline what-if to the 4th
+  decimal (45 improve / 0 worsen); bioclass GATE-BYTE-IDENTICAL
+  (its card paints frame 1 only, pre-diff_start); jjfood holds (no
+  card window). Three pins re-frozen (bin sha a5b355be682dc33b).
+- THE SEG-1000 SCAN ENGINE (agent Seg1000Scan): FUN_1000_1f52 — the
+  editor lane's last named REMAIN — ported asm-exact
+  (`hwh-host/src/seg1000_scan.rs`, 14 hand-computed tests; the
+  decomp had mangled the body into the printf core; fresh disasm
+  proved the 0x518-byte prologue+format-walk shape). Three
+  landed-body divergences in the shared numeric tail found and
+  bridged in-module with asm cites. Suite 1795/0.
+- THE E5 LAUGH RULING PACKET (agent LaughE5, `target/w58-laugh/`):
+  005's golden DID run the para-1 pose+laugh — as the para-end act
+  armed in (591,653], hidden under the walker churn + the scene cut
+  (golden C0 static t396–591, C1 from t666); **τ=5 is refuted by
+  region evidence, the port's τ=1 is the only census-consistent
+  cadence** (this capture arbitrates the cel-flip question bioclass's
+  golden could not). The one-key landing (`ACT_LAW_PLAYS += "005"`)
+  is spec'd with an honest ledger: 13 rows heal (−1.0..−1.5), row 666
+  DISCLOSED-worsens (+0.8..+1.5, the slow-synth laugh under the cut)
+  — net ≈ −0.05 but NOT 0-worsen → **held for the owner's ruling**
+  (the zero-worsen law is not mine to waive; the RATELAND precedent
+  accepted +0.0003 sub-noise, this is +1.5 on one row).
+- THE FRESH RESIDUAL CENSUS (agent ResidCensus, `target/w58-resid/`):
+  the metric chain reproduced in Python+sips to Δ≤5e-5 before
+  attributing; residual is REALIZATION-dominated (backdrop 29.4% +
+  chrome 12.4% + actor-cel 14.8%; registration 0.00%; pacing ~0.3%).
+  NEW CLASS: **jjfood's title-bar stripe band = 13.8% of its play
+  mean** (constant 13.59 |d|, text-column-concentrated, static over
+  all 435 rows, 2.3× any other play's stripe — the h264 capture's own
+  chrome; the stripe-atlas lane is the ranked-1 next buy, realistic
+  −0.3..−0.65/row). HAZARD (inference, NOT exercised): the bioclass
+  pin's byte-reproducibility currently rides warm gd-cache entries;
+  a cold-cache recompute reproduces only to Δ≈5e-4 and would fail the
+  byte CMP — the cache is append-only and must stay warm until the
+  owner re-freezes (a cold-pin re-freeze is a 5-minute protocol when
+  wanted).
+- THE UI-SHELL TICKET (agent UiShellSpec,
+  `.ultrawork/TICKET-w58-ui-shell.md`): myth-busting recon — the four
+  "DlgProc" ports are logic-only (zero USER/GDI calls), NO ported
+  message loop exists, seg 1108 is the string class (ticket 025's
+  premise stale); five slices sequenced (S1 windowing host first —
+  zero RE unknowns, mechanically falsifiable), with the SCENE_AT
+  geometry law named as the sharpest constraint and 5 owner questions
+  (toolkit, api-handler binding, shell↔player shape, persistence,
+  sequencing) held for the morning.
+- NEXT QUEUE (wave-59+): the OWNER DOCKET (PR-B; the bioclass τ-band;
+  the E5 laugh ruling; the shadow/ink-fidelity scope; the UI-shell
+  questions) — then the jjfood stripe atlas (the ranked-1 buy), the
+  UI shell S1, the pacing lane's remaining epochs, ticket-003
+  (capture-blocked).
+
+## Session addendum 2026-10-19 (wave 59 — the intelligence wave) — the stripe mystery SOLVED (the cafeteria menu board, not chrome); waves 57-58 independently re-audited ALL-PASS; the pacing claims verdict-ed; the owner's morning docket compiled; the 005 geometry retry preflighted runnable
+
+- NO CODE CHANGED this wave (all five lanes read-only/target-only; the
+  crate tree is byte-identical to the wave-58 gates; suite re-run
+  1795/0 as the record). Five verdicts instead:
+- THE STRIPE MYSTERY SOLVED (agent StripeCensus, `target/w59-stripe/`):
+  the w58-resid "title-bar stripe" class is NOT window chrome — the
+  canvas-top band is each play's own backdrop top rows (005 brick,
+  demo wall, philned window frame at |d| 5.6-6.1), and jjfood's 13.59
+  outlier is the **cafeteria's painted MENU BOARD** ("Herbert Hoover
+  High Cafeteria / MENU") baked into backdrop Im08 170 (SCENES1.RF;
+  decoded in-census with the port's own im08/packbits/palette laws;
+  `--bg 600` is a classroom decoy — the play's scene-set keys 17→170).
+  `set_window_text_user_37` is a canvas-external no-op
+  (hh16_tails.rs:680-683) — no title-string surface exists.
+  Classification: BACKDROP REALIZATION, top-band slice — the port
+  paints the asset byte-faithfully but CRISP (zone std 87, 30 luma
+  darker) where the capture chain softened the same dither to cream
+  (std 40) = **the w57 ink-density class localized to a backdrop
+  zone**. The "stripe atlas" lane is SUPERSEDED (document-only); the
+  honest gated estimate −0.3..−0.7 stays OWNED by the ink-fidelity
+  lane (un-gated it re-runs the w57 rejection, +0.1208/row). FINDINGS
+  §5 hands the owner a keyed A/B spec (jjfood board zone via the
+  shadow-composite path + the per-capture ink row, acceptance vs the
+  measured blend curve, three falsifiers).
+- WAVES 57-58 RE-AUDITED (agent Audit58, `target/w59-audit/`): 5/5
+  gate checks GATE-BYTE-IDENTICAL (bioclass canonical + the four
+  corpus pins re-rendered from the frozen metas' flags — the w58
+  shadow rows inert on jjfood as claimed) + 4/4 audit items PASS; the
+  improved rows equal the offline what-ifs to the 4th decimal.
+  PROVENANCE ERRATUM (recorded, not rewritten): the w57 addendum's
+  "four pins carry bin sha d2caa8d0…" was wrong for jjfood — its meta
+  correctly carries the pocket-stage sha bd138690 (frozen before the
+  carve-v2 build); the current binary reproduces its pin
+  byte-identically (audit-proven).
+- THE PACING CLAIMS VERDICT-ED (agent KvVerify, `target/w59-kvt/`):
+  (a) philned k_vt 4228 STALE — RATELAND stage-1 landed it (k23 0.897;
+  the current pin fires 4215 ∈ (4205,4220]; the w57-E4 sentence is
+  superseded, cite PROGRESS:1417-1425); (b) 005 walker E6 mass 0.00
+  CONFIRMED (sub-resolution, flat to 0.02 through the 144-px sweep);
+  (c) the sip 3150/3151 quantization CONFIRMED real but sub-resolution
+  (falls between sampled rows; document-only); (d) E5 HARDENED — the
+  w58-laugh "defer to RATELAND" option is DEAD for para-1 (stage-2
+  k7=0.421 gives tail 684 > the 660 truncation edge; no k_vt row can
+  pull it below 660) → the E5 ruling reduces to accept/decline.
+- THE MORNING DOCKET (agent DocketMemo, `target/w59-docket/DOCKET.md`):
+  all seven owner items compiled decision-ready (commits sweep groups;
+  PR-B with the chain-fix-vs-play-gate framing; the τ-band GO packet +
+  the cold-cache re-freeze fold-in; E5 accept/decline; the
+  ink-fidelity scope incl. the menu-board lane; the UI Q1-Q5; the
+  cache hazard) — each with numbers, options, and a recommendation;
+  suggested order: commits → metric ruling → τ-band → E5 → ink → Q1/Q5.
+- THE 005 GEOMETRY RETRY PREFLIGHTED (agent GeomPreflight,
+  `target/w59-geom/`): the retry = the w34 FIX-SPEC walk anchors
+  (NOT a re-capture; the "CloudMounter" queue label was stale — the
+  w36 note had already unblocked it and the re-measurement never
+  ran). Both sides are on disk (the frozen render's walk_trace shows
+  the cross-play anchor defect live; the corrected shape survives in
+  the 005-lut kit) → a TRACE-GATED no-mount recipe exists (§4:
+  implement play-keyed anchors + the 005 profile → trace-equality →
+  one-render A/B with improve-or-hold branches). CloudMounter gates
+  only the Matt/Gus body-art byte-lock; separately the QEMU VM image
+  is absent — the blocker for ANY new capture incl. ticket-003.
+- NEXT QUEUE (wave-60+): the 005 geometry retry LANDING (the
+  trace-gated recipe — the one landable lane that needs no ruling);
+  then the OWNER DOCKET (target/w59-docket/DOCKET.md) rules the rest
+  (PR-B, τ-band, E5, ink-fidelity incl. the menu board, UI Q1-Q5).
+
+## Session addendum 2026-10-19 (wave 60) — THE 005 GEOMETRY RETRY MEASURED AND HELD (the recipe's worsen branch, executed clean); the PlayKey structure + the kit-proven trace law landed; the popup system censused; the night's code slop-reviewed; HANDOFF refreshed
+
+- THE GEOMETRY RETRY (agents GeomLand + BlastTable, parent-gated): the
+  w59-geom recipe implemented — the structural PlayKey (derived from
+  the parsed header tuple, all seven corpus headers cited), play-keyed
+  anchor tables, and the 005 WalkProfile entry. TWO recipe corrections
+  en route, both gate-proven: (1) the recipe's τ=2/release tokens are
+  ARITHMETICALLY IMPOSSIBLE (a tabled (3,3360) window needs R ≤ 3334 to
+  collapse the animate AND R ≥ 3359 to keep the first step at x=−64 —
+  empty set; one `release` field feeds both laws) — the 005 profile is
+  FROZEN, the kit trace is the ground truth; (2) the trace gate then
+  PASSED full-file (47 rows identical to the corrected kit trace: `arm
+  3360 3 -72 69 257 68 41 walk_to`, 41 steps, arrival 3401, char-1's
+  3555 charge unchanged). THE PIN A/B: **5.0950 → 5.0972 (+0.0022)** —
+  the arrival row 3411 heals to BlastTable's EXACT floor (−1.5512,
+  3.8795 → 2.3283) but the three mid-walk rows worsen +2.19 combined:
+  the w35 right-place-wrong-art signature, now MEASURED TWICE. Per the
+  recipe's branch table the runtime override is HELD (the slot table
+  verbatim for every play); the PlayKey structure, the trace law, and
+  4 new tests stay landed; the ruling packet at
+  `target/w60-blast/RULING.md` carries the owner's three options
+  (leave held [recommended] / accept +0.0022 for engine truth / unblock
+  the mount). Post-revert gates: **005 BYTE-IDENTICAL to the frozen
+  5.0950 pin; bioclass GATE-BYTE-IDENTICAL; suite 1799/0**.
+- THE POPUP CENSUS (agent PopupCensus, `target/w60-popup/`): the
+  editor's last unmapped system decoded at census level — the
+  _SCRIPTMAIN handshake stores TWO api objects (0x4f0c + 0x4f10) and
+  popups flow through three surfaces (the 1058 editor-record family,
+  the game-popup registry grid +0x230..+0x25c, the 1008 well-painter
+  forwarders); every popup function mapped with decomp cites; the
+  lifecycle law stated (PoseNode 0x2b / PopupRecord 0xf / RefArray +
+  the 20×8B HH16 slot table; the seven-step commit re-derived); gap
+  ≈600-800 lines, ALL unwired infrastructure (zero render delta) →
+  HOLD for the editor-shell lane. Notable: `face-asm/FINDINGS.md` —
+  the cite every landed popup module points at — DOES NOT EXIST on
+  this machine (working tree, git history, mdfind checked); the census
+  re-homes the POPUP TEMPLATE LAW and flags the dangling citation.
+- THE SLOP REVIEW (agent SlopReview, `target/w60-review/`): 1 BLOCKER
+  (title.rs carries ~8 stale player.rs line-cites from the night's
+  edits — cite symbols, refresh the ranges), 6 SHOULD (the
+  single-use `title_raw` field + wrapper; two dead-code pairs in
+  seg1000_scan + the carve tool; the duplicated measured-row keys;
+  the per-frame layout realloc; the stale/weak embedded-atlas test),
+  10 NIT — every finding with file:line + a concrete fix, zero edits
+  applied. QUEUED as the w61 cleanup micro-slice (BLOCKER first).
+- HANDOFF REFRESHED (agent HandoffRefresh): post-w59 truth incl. the
+  gd-cache append-only law, the never-touch list's six new entries,
+  the docket-first queue, and the w60 recipe pointer.
+- NEXT QUEUE (wave-61+): the slop-review cleanup micro-slice (B1 +
+  the SHOULDs — all behavior-neutral, gated by the byte pins); then
+  the OWNER DOCKET rules everything else (target/w59-docket/DOCKET.md
+  + target/w60-blast/RULING.md now in its set).
+
+## Session addendum 2026-10-19 (wave 61 — the pre-flight wave) — THE SLOP CLEANUP LANDED (behavior-neutral, all five gates byte-identical); the dangling face-asm cites repaired (15 across 6 files); the 10d0 QUARTET ported 1:1 (two ledger rows flip matched→ported); the night audited end-to-end; the mission report regenerated
+
+- THE SLOP CLEANUP (agent SlopFix): the w60-review findings applied
+  behavior-neutrally — B1 (all 9 stale player.rs cites in title.rs
+  refreshed, symbol-first so they cannot re-rot), S2/S3 (the dead-code
+  pairs deleted), S5 (the per-frame layout Vec hoisted into
+  `TitleCard.layout`, computed once at set_palette — zero per-frame
+  allocation), S6 (the embedded-atlas test hardened: exact count 40 +
+  key glyphs, panics on any missing corpus glyph), + N3/N4/N9/N5/N6/N7
+  and the two cheap Python nits. S1/S4 skipped per ticket (the
+  player.rs API surface — remaining for the owner); N1/N2/N8 recorded.
+- THE CITE REPAIR (agent CiteRepair): `face-asm/FINDINGS.md` — the
+  cite behind every landed popup module — DOES NOT EXIST on this
+  machine (confirmed again: tree, git history, mdfind); 15 dangling
+  cites across 6 files repaired (db.rs, actn_run.rs, hh16_1020_1018.rs,
+  popup.rs, seg1118.rs, player.rs ×10) — popup-law cites now point at
+  `target/w60-popup/FINDINGS.md` (the re-homed law); the rest became
+  self-contained law statements with the census/landed corroboration
+  named. Grep `face-asm` in crates/ → zero; zero code lines touched.
+- THE 10D0 QUARTET (agent QuartetPort): four bodies ported 1:1
+  asm-exact (the decomp frame-garbled — all four disassembled
+  instruction-for-instruction from MAIN16 seg 10d0 with Borland-reloc
+  annotations): `menu_append_18b2` (sink head, alloc 0x10, 1108:0fa8,
+  counter −4, append this+5), `menu_create_drain_1968` (drain re-reads
+  +9 per pass, 1020:0aa1, tally + vtable dtor, +0x21 zeroed),
+  `menu_mode_1a68` (the SHOW/HIDE latch, silent on same-state),
+  `menu_select_1c36` (movsx bounds, exact-ax renders, +0x250 commit).
+  6 new tests; UNWIRED (zero render delta); the 18b2/1968 LEDGER ROWS
+  FLIP matched→ported (the semantic models stay for playback; header
+  recount {19,48,3}).
+- THE NIGHT AUDIT (agent AuditNight, `target/w61-audit/`): claims
+  audit 4/4 PASS (the pins, the ledger parse, the suite arithmetic
+  1767→1779→1795→1799→1806 closed by diff-verified test counts, the
+  docket-vs-git group list) + all five gates re-run post-landing:
+  **GATE-BYTE-IDENTICAL ×5** — the cleanup wave moved not one rendered
+  byte corpus-wide. LOUD NOTE for the owner: the sweep commit is
+  outstanding (HEAD still 3d326120) — the entire w56-61 night is
+  working-tree state; the docket's group list is directly usable.
+- THE REPORT (agent ReportRefresh): `recomp/report-2026-10-19.html`
+  (43 KB self-contained) — the night's ledger, the solved mysteries,
+  the held/reverted decisions with their packets, the verification
+  state, and the seven-step morning path; every number traced.
+- FINAL STATE: suite **1806/0** (parent-measured); pins unchanged
+  (bioclass 8.5206 byte · demo 3.4342 · 005 5.0950 · philned 4.8723 ·
+  jjfood 7.8665); ledger 70/70 {19,48,3}. THE NIGHT (waves 56-61) IS
+  COMPLETE AND FULLY AUDITED; everything further awaits the owner
+  docket (target/w59-docket/DOCKET.md + target/w60-blast/RULING.md +
+  report-2026-10-19.html).
+
+## Session addendum 2026-10-19 (wave 62 — the hardening wave, CLOSED
+parent-side after a 429-blocked pool) — S1S4 hardening + N8 renames +
+cold-refreeze runbook landed; the warning sweep parent-verified with ONE
+test-cfg breakage found and fixed; PopupGapPort nothing-landed (429);
+suite 1806/0 re-measured count-neutral; bioclass BYTE-IDENTICAL
+re-confirmed
+
+- WAVE LAW (held): zero-render-delta (unwired static ports) or
+  behavior-identical (refactors) only — every metric-bearing item
+  stayed docket-gated. Nothing render-touching landed.
+- S1S4Land LANDED (behavior-identical hardening): player.rs title
+  members (the measured onset/clear row seams re-checked),
+  title.rs, talkcel.rs + talkcel/delivery_data.rs gap-sentinel.
+- N8Sweep LANDED: ~20 bare-hex renames in seg1000_scan.rs (the
+  w60-review N8 naming pass) — renames only, count-neutral (suite
+  proof below).
+- FreezeRunbook LANDED: `docs/cold-refreeze-runbook.md` (313 lines) —
+  the cold-cache re-freeze procedure for the gd-cache hazard
+  (w58-resid §5.1).
+- WarnSweep LANDED-BUT-PARKED → PARENT-VERIFIED: its transcript
+  (`history://WarnSweep`) shows the mechanical fixes applied across
+  hh16_1000/10f0/1128_10c0, seg10f8/1198/1190_11b0 (subagents),
+  seg1018/1048/10e0/1108, hh16_tails, seg1000, seg_final, jobs.rs,
+  startup.rs, seg1198 — parked mid-verification when the pool 429'd.
+  Parent verification found ONE breakage: seg1108.rs `fn key` deleted
+  as dead-in-the-non-test-build but live in the `#[cfg(test)]`
+  Fixture — RESTORED gated `#[cfg(test)]` (both build flavors clean).
+  Deferred set (player.rs, play_hhi.rs warnings) stays deferred.
+  Its REPORTED-not-fixed suspicions go to the owner review queue:
+  the `neg` float-scan sign flag computed-never-read
+  (hh16_1000.rs:1191/1193 — possible dropped-sign porting gap); the
+  a/b ambiguity in FUN_1060_023e's two zero-stores.
+- PopupGapPort: NOTHING LANDED (honest disposition) — the agent 429'd
+  27m47s in with zero work output; tree-verified: no +0x258/+0x25c,
+  no 1008-band additions anywhere (popup.rs's only diff is the w60
+  findings re-home). The popup-gap port stays future docket-gated
+  work.
+- THE IDLE SPAN (recorded honestly): 9+ segments / 300+ loop turns
+  with the pool 429-blocked (the reset window elapsed with no output
+  following) — zero fabricated progress; the tree held at
+  w62-partial until this parent-side close.
+- VERIFICATION (all parent-side, this close): build green (the 5
+  play_hhi warnings are WarnSweep's deferred file); suite **1806/0**
+  (35 suites — exactly the w61 count: N8 renames count-neutral, the
+  key-restore adds no tests; chain
+  1767→1779→1795→1799→1806→1806); then the FULL FIVE-GATE SWEEP
+  (`target/w62-verify/run-gates.sh`, the w61-audit script re-namespaced):
+  **GATE-BYTE-IDENTICAL ×5** — bioclass 1689/1689 <20 mean 8.52, demo
+  181 @3.4342, 005 281 @5.0950, philned 506 @4.8723, jjfood 435
+  @7.8665, every corpus mean matching its frozen pin to the 4th
+  decimal (all renders ENGINE_OK; the play_hhi sha delta across the
+  sweep = the whitespace-edit rebuild in baseline.sh's cargo run —
+  gate-identity held on both shas). Ledger unchanged: 70/70 {19,48,3};
+  pins unchanged.
+- POST-W62 STANDING: STOP all metric work — everything awaits the
+  owner docket (target/w59-docket/DOCKET.md, target/w60-blast/
+  RULING.md) and the morning commit sweep (HEAD still 3d326120; the
+  w56-62 night is working-tree state).
+
+## Session addendum 2026-10-19 (wave 63 — the hygiene wave, run while the
+owner reviewed the screenshot tour) — warnings adjudicated to ONE intentional
+marker; the __scan_real dropped-sign GAP fixed asm-exact; the 1060_023e frame
+settled; the popup tail + recorder census decoded; GATE-BYTE-IDENTICAL ×5
+
+- WAVE LAW (held): zero-render-delta or behavior-identical only — every
+  metric-bearing item stays docket-gated. Nothing render-touching landed
+  (five-gate proof below). Agent-pool incident: the org-smol backend
+  (qwen3.8-27b) was admission-saturated — 4 of 5 first-dispatch lanes died
+  with "inference request expired"; they were respawned on the default task
+  agent and all landed (ZeroStores survived 56 min on the saturated pool).
+- WARNADJUDICATE (agent WarnAdjudicate2): 19 build warnings → 1. Ten sites
+  fixed behavior-identically (the `Write` import drop, the `Some(&(t,_,_))`
+  pattern, `_kind`, the dead `consumed` final store in
+  `para_record_text_offsets`, the w44-dead `exo/mxo` block in player.rs
+  deleted with EYE/MOUTH kept for the live mouth-rest arm, five mechanical
+  mut removals). ONE ESCALATION, parent-verified in the asm: `menu_new_3159`
+  (hh16_10f0.rs:3549) — the NULL arm forwards `Far::NULL` where the binary
+  pushes the DGROUP:0x2eb7 far as the `a` slot (asm 0x3185-0x3189), the
+  non-NULL arm's `xlat_15dc(b)` call questions the pushed-arg shape, and the
+  Rust `_w` param is a phantom; the warning is LEFT as the marker (owner
+  review queue — a real porting-gap candidate in unwired editor UI).
+  Adjacent observation queued: `ensure_loaded_1a97` has an empty
+  `if has_img {}` block (possible dropped asm).
+- SCANREALSIGN (agent ScanRealSign2, ground truth re-derived): the w62
+  `neg` suspicion was a REAL GAP — the sign latch [bp-5] (`inc` @0x049d,
+  '-' only) feeds THREE consumers the port dropped: `fchs` @0x069b on the
+  finished x87 value, and the ±INF/±NaN constant select @0x06e2/0x0726.
+  Two corrections to the parent's own steer, both asm-proven and
+  byte-verified: (1) the marker gate polarity — [bp-7] is set by EITHER
+  sign ('+' jumps `je 0x74`→0x04a0 straight to the inc; '-' sets [bp-5]
+  first), and `cmp byte [bp-7],0 / je 0x04d3` @0x04bd means bare "INF"
+  (no sign) is a matching FAILURE while any sign ARMS the literal;
+  (2) the four constants are DGROUP dwords (fld has no cs override), file
+  0x7430a-0x7431f: +inf 0x7f800000 / -inf 0xff800000 / +qNaN 0x7fc00000 /
+  -qNaN 0xffc00000 — and the INF literal is exactly "INF" ('I'@0x04c3,
+  'N'@0x06c6, 'F'@0x06de), not "INFINITY". `int_value` deliberately NOT
+  negated (di is never sign-flipped; fchs touches only x87). Test
+  expectation "-3.5e2"→−350.0 corrected with the asm cite; new
+  signed-marker test seeds the four dwords. Unwired CRT band — zero
+  render delta by construction.
+- ZEROSTORES (agent ZeroStores): FUN_1060_023e's frame ambiguity settled
+  by disassembly + the caller 1060:0186 cross-check — SEVEN word args
+  ([bp+0xa..0x16]) after the far `this`; ctor_1058_1c58 callee order =
+  (buf, w_0a, w_0c, w_10, w_0e) (pushes 0e,10,0c,0a reversed); field
+  stores +0xe←w_14, +0x10←w_12, +0x12←w_16; the two byte-stores
+  (this+0x14, this+8) are LITERAL zeros (asm 02cb/02d3) — the old port's
+  6-param (e,f,c,d) ctor call was provably wrong. Bonus: the :892 `w`
+  unused-var was ANOTHER dropped passthrough — wired into
+  `op_1080_0619(this, w)` per asm 0089-0092 and pinned by test.
+- POPUP258DECODE (agent Popup258Decode2, read-only;
+  target/w60-popup/FINDINGS.md §8, parent byte-verified): +0x258 =
+  10a0:060d = the DGROUP:0x1556 latch store+reapply; +0x25c = 10a0:062c =
+  the latch read. 0x1556 is the "menu bar installed" byte, static init
+  0x01, sitting directly before the LOADMENU name "MenuBar" (0x1557;
+  binary bytes `01 "MenuBar\0"` confirmed at file 0x070400+0x1556).
+  ZERO MAIN16 consumers of +0x258/+0x25c (three censuses empty) — the
+  pair is engine-internal; port-ready contract sketched in the addendum.
+- RECORDERCENSUS (agent RecorderCensus2, read-only;
+  target/w63-recorder/FINDINGS.md): the recorder-coverage claim CONFIRMED
+  with ZERO GAPS — every recorder-emittable op kind has an AST variant, a
+  parse/write round trip, and a playback row. Correction: the editor-lane
+  addendum's "22ee=7, 24cb=2, 2dee=19" counts are op-kind BYTES, not
+  distinct-kind counts. The w62 "census depth" REMAIN resolves: 2b64 =
+  kind 4, 27d6 = the funnel bypass (direct 10a8_081e, playback kind 3);
+  grep-closure = 4 callsites of 1829 + 1 of 081e, no sixth emitter.
+  RECOMPUTE-AT-SAVE holds (no recorder writes stage geometry; 27d6's Δ
+  rides the record +0x48). Residuals: the round-trip test covers ops
+  2/19 only (~20 ln to extend); FUN_1148_1e81/FUN_1170_0b88 decoded but
+  unported (~150-250 ln, unwired editor-UI band).
+- THE SCREENSHOT TOUR (parent, user-awake priority):
+  `recomp/screenshot-tour-2026-10-19.html` (2.6 MB self-contained) — 27
+  golden↔recomp side-by-sides across all five gate plays at landmark +
+  best/worst ticks, 9 auto-hotspot zooms (eyes/mouths/ink), the honest
+  editor status, and 3 original-app VM reference captures (the editor
+  main window with Script/Edit Scene/Theater, character select, boot
+  desktop). Fresh renders from the w62-gated binary + frozen flags;
+  opens the owner's human-feedback loop (play+tick → lane).
+- VERIFICATION (parent): build warnings 19→1 (the intentional escalation
+  marker); suite **1807/0** (measured twice parent-side); five-gate sweep
+  `target/w63-verify/run-gates.sh`: **GATE-BYTE-IDENTICAL ×5** — bioclass
+  1689/1689 <20 mean 8.52 · demo 181 @3.4342 · 005 281 @5.0950 · philned
+  506 @4.8723 · jjfood 435 @7.8665, every pin to the 4th decimal. Ledger
+  recount unchanged: 72 rows {19, 48+2 wrapper, 3}. HEAD still 3d326120 —
+  the w56-63 night remains working-tree state for the owner's commit
+  sweep.
+- NEXT QUEUE: the menu_new_3159 escalation (the DGROUP:0x2eb7 NULL-arm
+  far — small asm-exact fix, unwired); the owner feedback off the tour;
+  then the standing docket (target/w59-docket/DOCKET.md +
+  target/w60-blast/RULING.md).
+
+## Session addendum 2026-10-19 (wave 64 — the src/ readability pass,
+owner-directed) — every census id in src/ renamed to a stable human name
+(the FUN_ alias kept as the permanent crosswalk); the 1994 Borland C++
+contract written; actor_manager.cpp converted as the pilot
+
+- WHAT LANDED (src/ only — ZERO recomp/ crate changes, so no suite or
+  gate runs apply; verification below is the src/ crosswalk itself):
+  - `src/BCPP-STYLE.md` — the rendering contract: the 1994 Borland lens
+    (BC++ 4.x, large model, far pointers, RTL LINKED NOT AUTHORED —
+    RTL-internal bodies become `// Borland RTL — <name>; linked, not
+    authored` census entries, never fake app code), the naming law
+    (binary strings > Rust port names > ledger laws > census roles >
+    fresh body-read names marked `[NAMED 2026-10-19]`), and the
+    evidence-line format `// Name @ seg:off (FUN_xxxx_yyyy)` that keeps
+    Ghidra/asm/Rust cross-referencing mechanical forever.
+  - ALL 13 non-empty src/ files renamed (5 agent lanes + parent
+    re-audits): 935 evidence lines, 882 distinct ids, **zero
+  within-binary name conflicts** (parent-checked; the 17 same-spelling
+    overlaps are cross-binary twins — 142 seg-1000 UNLOCK/HH16 spellings
+    are the shared BC++ RTL band, byte-identical linked code).
+  - MID-WAVE CONTRACT AMENDMENT (parent broadcast): the FUN_ namespace
+    is PER BINARY — the map json built from the whole Rust tree can hand
+    a lane a wrong-binary candidate (UNLOCK seg-1000 ≠ HH16 seg-1000 ≠
+    MAIN16's). Lane A caught 4 such names on re-audit (ShowError,
+    InstallFpe, SpeechStart, MemsetWrapDst); lanes B-E validated every
+    candidate against their file's binary.
+  - LAW CORRECTIONS the pass surfaced (census labels overridden, notes
+    kept): seg-1048 is the text/ctype family (IsPunct/IsSpace...), not
+    "WM_* handlers"; seg-1028 (MAIN16) = SceneResource FadeIn/Out — the
+    LEDGER's binary column on rows FUN_1028_155f/15fe says HH16.EXE but
+    the cites are main16_raw.c (erratum, rows should read MAIN16);
+    window_manager's seg-1030 span-list family + seg-1080 (HH16)
+    api-slot/popup-registry forwarders; borland_runtime's DGROUP cell
+    corrections (SignalHandlers, NewHandlerFar, DblMaxConst...);
+    FUN_1008_0ef8 keeps the map name SoundPlay but the w23 walk-spread
+    law disagreement is recorded at the entry.
+  - THE PILOT (src/sprite/actor_manager.cpp, 341 → 1,314 lines): real
+    1994 Borland C++ — `#ifndef __BORLANDC__` period-shim block, far
+    typedefs with pinned offsets (ActorToken 0x59 with the +0x41/+0x43
+    DB far pair, PoseNode 0x2b, MenuEntryNode 0x4a, PopupRecord 0xf,
+    SpriteCache law indices), `#define` caps with evidence comments,
+    `register` in the blit path, 55 law-cited bodies 1:1 from
+    main16_raw.c/hh16_raw.c (the 1058 accessor family, the popup
+    ctor/dtor pair with the w60 §2.2 raw-asm corrections, all 17 of the
+    10d0 menu family incl. MenuOpen's verbatim AH<<8 garbage-register
+    path, BlitDest/BlitMasked with the measured axis law), and 22
+    honest `[UNVERIFIED — census only]` stubs. `g++ -fsyntax-only`
+    clean. Mass conversion of the remaining files is wave 65+, gated
+    on the owner's read of the pilot.
+- ARTIFACTS: recomp/target/w64-rename-map.json (id→rust-name map,
+  1068/1389 pre-named), recomp/target/w64-crossbinary-ids.json (the 142
+  UNLOCK/HH16 seg-1000 twin spellings). src/util/resource_manager.cpp
+  is EMPTY (0 bytes, pre-existing) — flagged, untouched.
+- NEXT: owner reads the pilot + names sample; wave 65 = mass Borland
+  conversion file-by-file (scene_manager and script_editor are the
+  richest), the FUN_1028 ledger erratum fix, and the empty
+  resource_manager.cpp decision (fill or delete).

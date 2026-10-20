@@ -138,10 +138,10 @@ pub trait Seg1198Host {
     fn string_0f3c_1108_0f3c(&mut self, word: u16, src: Far);
     /// `mov ax,0xffff; mov bx,0xffff; lcall 11b0:0000` — __try frame
     /// install (asm 0f32..0f3c; landed twin crate::seg1190_11b0 0000).
-    fn try_install_11b0_0000(&mut self, ax: u16, bx: u16) {}
+    fn try_install_11b0_0000(&mut self, _ax: u16, _bx: u16) {}
     /// `mov ax,0x1e; lcall 1000:4106` — Borland stack check, event-only
     /// (house law: omitted bodies, pinned order).
-    fn stack_check_1000_4106(&mut self, n: u16) {}
+    fn stack_check_1000_4106(&mut self, _n: u16) {}
     /// `inc dword ss:[0x10]` — the live-object tally (0315/06f1/1043/1540/
     /// 1652/194b).
     fn tally_inc(&mut self);
@@ -149,7 +149,7 @@ pub trait Seg1198Host {
     /// `dec dword ss:[0x10]` — the dtor-side tally (asm 07f0/0b6f).
     fn tally_dec(&mut self);
     /// `FUN_1000_3f8a(ptr)` — the far free (asm 0826/0ba4/1a94).
-    fn free_1000_3f8a(&mut self, ptr: Far) {}
+    fn free_1000_3f8a(&mut self, _ptr: Far) {}
     /// `mov byte-al, es:[bx+N]` — the byte read behind the 09c3 guard
     /// (`get_byte` at a displacement).
     fn get_byte_off(&self, p: Far, disp: u16) -> u8 {
@@ -158,18 +158,18 @@ pub trait Seg1198Host {
 
     // ---- wave-34 unemitted-band callees (asm cite per method) ----
     /// `FUN_1198_0701(this, 0)` — the 0xc8c member teardown (asm 0814).
-    fn dtor_1198_0701(&mut self, this: Far, mode: u16) {}
+    fn dtor_1198_0701(&mut self, _this: Far, _mode: u16) {}
     /// `FUN_1088_0x315(at: far)` — the array init (asm 0aba).
-    fn array_init_1088_315(&mut self, at: Far) {}
+    fn array_init_1088_315(&mut self, _at: Far) {}
     /// `FUN_1088_0x39(at: far, 2)` — the array dispose (asm 0b96).
-    fn array_dispose_1088_39(&mut self, at: Far, mode: u16) {}
+    fn array_dispose_1088_39(&mut self, _at: Far, _mode: u16) {}
     /// `FUN_10b8_0xec1(list: far, i: dword) -> dx:ax` — the list fetch
     /// (asm 0a85/0ad8).
-    fn fetch_10b8_ec1(&mut self, list: Far, i: u32) -> Far {
+    fn fetch_10b8_ec1(&mut self, _list: Far, _i: u32) -> Far {
         Far::NULL
     }
     /// `FUN_1020_0x95b(list, item)` — the append (asm 0af6).
-    fn bind_1020_95b(&mut self, list: Far, item: Far) {}
+    fn bind_1020_95b(&mut self, _list: Far, _item: Far) {}
     /// the DGROUP world pair `[0x4f4c]`/`[0x4f4e]` (asm 0895-089d et al).
     fn voice_world_pair(&mut self) -> Far {
         Far::NULL
@@ -180,49 +180,49 @@ pub trait Seg1198Host {
     }
     /// `FUN_1188_0x2125(world, payload, mode)` — kind 0xffffffff/arm-0
     /// handler, 5 pushes (asm 0886-08a2).
-    fn voice_1188_2125(&mut self, world: Far, payload: Far, mode: u16) {}
+    fn voice_1188_2125(&mut self, _world: Far, _payload: Far, _mode: u16) {}
     /// `FUN_1188_0x1419(world, payload, mode)` — kind 3 (asm 08a8-08c7).
-    fn voice_1188_1419(&mut self, world: Far, payload: Far, mode: u16) {}
+    fn voice_1188_1419(&mut self, _world: Far, _payload: Far, _mode: u16) {}
     /// `FUN_1058_0x71c(mode) -> dx:ax` — kind 2 phase 1 (asm 08cd-08e4).
-    fn fn_1058_71c(&mut self, mode: u16) -> u32 {
+    fn fn_1058_71c(&mut self, _mode: u16) -> u32 {
         0
     }
     /// `FUN_1188_0x1113(world, payload, r)` — kind 2 phase 2 (asm
     /// 08e7-0901).
-    fn voice_1188_1113(&mut self, world: Far, payload: Far, r: u32) {}
+    fn voice_1188_1113(&mut self, _world: Far, _payload: Far, _r: u32) {}
     /// `FUN_1188_0x1cf9(world, payload, payload+0x39, mode)` — kinds
     /// 7/0xe/0x10 (asm 0907-0935).
-    fn voice_1188_1cf9(&mut self, world: Far, payload: Far, extra: Far, mode: u16) {}
+    fn voice_1188_1cf9(&mut self, _world: Far, _payload: Far, _extra: Far, _mode: u16) {}
     /// `FUN_1058_0x764(mode) -> dx:ax` — kind 0x13 phase 1 (asm
     /// 093b-0955).
-    fn fn_1058_764(&mut self, mode: u16) -> u32 {
+    fn fn_1058_764(&mut self, _mode: u16) -> u32 {
         0
     }
     /// `FUN_1188_0xd9c(world, payload, r)` — kind 0x13 phase 2 (asm
     /// 0957-096f).
-    fn voice_1188_d9c(&mut self, world: Far, payload: Far, r: u32) {}
+    fn voice_1188_d9c(&mut self, _world: Far, _payload: Far, _r: u32) {}
     /// `FUN_1058_0x11df(mode) -> ax` — kind 0xf phase 1 (asm 0975-098f).
-    fn fn_1058_11df(&mut self, mode: u16) -> u16 {
+    fn fn_1058_11df(&mut self, _mode: u16) -> u16 {
         0
     }
     /// `FUN_1188_0x1e96(world, payload, r)` — kind 0xf phase 2 (asm
     /// 0990-09a8).
-    fn voice_1188_1e96(&mut self, world: Far, payload: Far, r: u16) {}
+    fn voice_1188_1e96(&mut self, _world: Far, _payload: Far, _r: u16) {}
     /// `FUN_1188_0x1ec4(world, payload, flag)` — kind 4 (asm 09ad-09ff).
-    fn voice_1188_1ec4(&mut self, world: Far, payload: Far, flag: u16) {}
+    fn voice_1188_1ec4(&mut self, _world: Far, _payload: Far, _flag: u16) {}
     /// `FUN_1138_0x1ff8(world, at)` — the 10e0 mode-1 scene arm (asm
     /// 1109-1120).
-    fn scene_1138_1ff8(&mut self, world: Far, at: Far) {}
+    fn scene_1138_1ff8(&mut self, _world: Far, _at: Far) {}
     /// `FUN_1158_0x2ce3(world, at)` — the 10e0 mode-3 scene arm (asm
     /// 1127-113e).
-    fn scene_1158_2ce3(&mut self, world: Far, at: Far) {}
+    fn scene_1158_2ce3(&mut self, _world: Far, _at: Far) {}
 }
 
-/// Sparse far-memory state + tally (BTreeMap model — house standard).
+/// Sparse far-memory state (BTreeMap model — house standard); the
+/// live-object tally lives host-side via [`Seg1198Host::tally_inc`].
 #[derive(Default)]
 pub struct Seg1198State {
     far: std::collections::BTreeMap<u32, u8>,
-    tally: u32,
 }
 
 fn key(p: Far) -> u32 {

@@ -10,11 +10,11 @@
  * pairs indexed by challenge % 20, using 32-bit signed x86 arithmetic.
  *
  * Key exports:
- *   - hash_lookup (0x10C2) — Core mathematical transformation
- *   - base26_to_num (0x1215) — Decode challenge string to integer
- *   - num_to_base26 (0x114D) — Encode integer to response string
- *   - generateResponse (0x0B4D) — Full challenge→response pipeline
- *   - validateRegistration (0x0F4B) — Verify and persist registration
+ *   - HashLookup @ 0x10C2 (FUN_1190_10c2) — Core mathematical transformation
+ *   - DecodeBase26 @ 0x1215 (FUN_1190_1215) — Decode challenge string to integer
+ *   - EncodeBase26 @ 0x114D (FUN_1190_114d) — Encode integer to response string
+ *   - Serial @ 0x0B4D (FUN_1190_0b4d) — Full challenge→response pipeline
+ *   - VersionProbe @ 0x0F4B (FUN_1190_0f4b) — Verify and persist registration
  *
  * Persistence: Registration state is stored in theatrix.ini via
  * GetPrivateProfileString / WritePrivateProfileString.
@@ -86,8 +86,7 @@ uint32_t& dialogVTable       = *reinterpret_cast<uint32_t*>(0x11c0 + 0x4f50);
 // ========================================================================
 
 /*
- * RegObject_ctor — Construct a registration object
- * Address: 1190:0000
+ * StateCtor @ 1190:0000 (FUN_1190_0000) — Construct a registration object
  *
  * Allocates (if param_1 is null) and initializes a registration object.
  * Sets the vtable pointer and calls the base class constructor.
@@ -95,7 +94,7 @@ uint32_t& dialogVTable       = *reinterpret_cast<uint32_t*>(0x11c0 + 0x4f50);
  * param_1: pointer to registration object (or null to allocate)
  * Returns: pointer to the initialized object
  */
-undefined2* __cdecl16far FUN_1190_0000(undefined2* param_1)
+undefined2 __cdecl16far StateCtor(undefined2* param_1)
 {
     // Stack setup
     stackCheck(/* DS */);
@@ -119,15 +118,14 @@ done:
 
 
 /*
- * RegObject_dtor — Destroy a registration object
- * Address: 1190:0058
+ * StateDtor @ 1190:0058 (FUN_1190_0058) — Destroy a registration object
  *
  * Cleans up the registration object. If param_2 & 1, also frees memory.
  *
  * param_1: pointer to registration object
  * param_2: flags (bit 0 = free memory)
  */
-void __cdecl16far FUN_1190_0058(undefined2* param_1, uint param_2)
+void __cdecl16far StateDtor(undefined2* param_1, uint param_2)
 {
     stackCheck(/* DS */);
 
@@ -148,16 +146,15 @@ void __cdecl16far FUN_1190_0058(undefined2* param_1, uint param_2)
 
 
 /*
- * RegObject_ctorWithParam — Construct registration object with extra param
- * Address: 1190:00be
+ * SubCtor @ 1190:00be (FUN_1190_00be) — Construct registration object with extra param
  *
- * Same as RegObject_ctor but stores an additional 32-bit parameter.
+ * Same as StateCtor but stores an additional 32-bit parameter.
  *
  * param_1: pointer to registration object (or null to allocate)
  * param_2: initialization parameter stored at offset +4
  * Returns: pointer to the initialized object
  */
-undefined2* __cdecl16far FUN_1190_00be(undefined2* param_1, undefined4 param_2)
+undefined2 __cdecl16far SubCtor(undefined2* param_1, undefined4 param_2)
 {
     stackCheck(/* DS */);
 
@@ -167,7 +164,7 @@ undefined2* __cdecl16far FUN_1190_00be(undefined2* param_1, undefined4 param_2)
     }
 
     // Call base constructor
-    FUN_1190_0000(param_1);
+    StateCtor(param_1);
 
     // Set vtable and type tag
     param_1[1] = vtable_base;
@@ -182,13 +179,12 @@ done:
 
 
 /*
- * RegObject_dtorWithParam — Destroy registration object (extended variant)
- * Address: 1190:0122
+ * SubDtor @ 1190:0122 (FUN_1190_0122) — Destroy registration object (extended variant)
  *
  * param_1: pointer to registration object
  * param_2: flags (bit 0 = free memory)
  */
-void __cdecl16far FUN_1190_0122(undefined2* param_1, uint param_2)
+void __cdecl16far SubDtor(undefined2* param_1, uint param_2)
 {
     stackCheck(/* DS */);
 
@@ -197,7 +193,7 @@ void __cdecl16far FUN_1190_0122(undefined2* param_1, uint param_2)
         *param_1 = 0x183;
 
         // Call base destructor
-        FUN_1190_0058(param_1, 0);
+        StateDtor(param_1, 0);
 
         if (param_2 & 1) {
             GlobalFree(param_1);
@@ -211,12 +207,11 @@ void __cdecl16far FUN_1190_0122(undefined2* param_1, uint param_2)
 // ========================================================================
 
 /*
- * getRegistrationState — Check if the app is registered
- * Address: 1190:03e4
+ * EndFlag @ 1190:03e4 (FUN_1190_03e4) — Check if the app is registered
  *
  * Returns: DAT_11c0_3644 (0 = demo mode, 1 = registered)
  */
-undefined __cdecl16far FUN_1190_03e4(void)
+undefined __cdecl16far EndFlag(void)
 {
     stackCheck(/* DS */);
     return RegGlobals::isRegistered;
@@ -224,12 +219,11 @@ undefined __cdecl16far FUN_1190_03e4(void)
 
 
 /*
- * resetRegistration — Mark as unregistered (demo mode)
- * Address: 1190:03fc
+ * EndBatch @ 1190:03fc (FUN_1190_03fc) — Mark as unregistered (demo mode)
  *
  * Sets registration flag to 0 and triggers UI update via engine callback.
  */
-void __cdecl16far FUN_1190_03fc(void)
+void __cdecl16far EndBatch(void)
 {
     stackCheck(/* DS */);
     RegGlobals::isRegistered = 0;
@@ -241,12 +235,11 @@ void __cdecl16far FUN_1190_03fc(void)
 
 
 /*
- * setRegistration — Mark as registered (full version)
- * Address: 1190:041f
+ * BeginBatch @ 1190:041f (FUN_1190_041f) — Mark as registered (full version)
  *
  * Triggers engine update callback, then sets registration flag to 1.
  */
-void __cdecl16far FUN_1190_041f(void)
+void __cdecl16far BeginBatch(void)
 {
     stackCheck(/* DS */);
 
@@ -263,8 +256,7 @@ void __cdecl16far FUN_1190_041f(void)
 // ========================================================================
 
 /*
- * checkFeatureAccess — Check if a feature is available in current mode
- * Address: 1190:0442
+ * CheckFeatureAccess @ 1190:0442 (FUN_1190_0442) — Check if a feature is available in current mode
  *
  * Iterates over feature items, checking each against the registration
  * state. Returns a combined result indicating whether the requested
@@ -275,7 +267,7 @@ void __cdecl16far FUN_1190_041f(void)
  *           [1]: count of items to check
  * Returns: combined result (bit 8 set = feature locked in demo mode)
  */
-undefined2 __cdecl16far FUN_1190_0442(undefined4* param_1)
+undefined2 __cdecl16far CheckFeatureAccess(undefined4* param_1)
 {
     stackCheck(/* DS */);
 
@@ -304,8 +296,8 @@ undefined2 __cdecl16far FUN_1190_0442(undefined4* param_1)
 // ========================================================================
 
 /*
- * initRegistrationDialog — Initialize the registration dialog structure
- * Address: 1190:05a0
+ * StateDump @ 1190:05a0 (FUN_1190_05a0) — Initialize the registration dialog structure
+ * (the old "initRegistrationDialog" label lost to the map — seg1190_11b0.rs calls this state_dump)
  *
  * Creates and initializes a dialog structure with:
  * - MarkerFeltThin_Plain font (the game's signature font)
@@ -314,7 +306,7 @@ undefined2 __cdecl16far FUN_1190_0442(undefined4* param_1)
  *
  * param_1: pointer to dialog structure to initialize
  */
-void __cdecl16far FUN_1190_05a0(undefined2* param_1)
+void __cdecl16far StateDump(undefined2* param_1)
 {
     stackCheck(/* DS */);
 
@@ -355,12 +347,11 @@ void __cdecl16far FUN_1190_05a0(undefined2* param_1)
 
 
 /*
- * stub_06a4 — Empty stub function
- * Address: 1190:06a4
+ * Report @ 1190:06a4 (FUN_1190_06a4) — Empty stub function
  *
  * No-op. Called during registration dialog lifecycle but does nothing.
  */
-void __cdecl16far FUN_1190_06a4(void)
+void __cdecl16far Report(void)
 {
     stackCheck(/* DS */);
     return;
@@ -372,8 +363,7 @@ void __cdecl16far FUN_1190_06a4(void)
 // ========================================================================
 
 /*
- * readRegKey — Read registration key from theatrix.ini
- * Address: 1190:0746
+ * IniRead @ 1190:0746 (FUN_1190_0746) — Read registration key from theatrix.ini
  *
  * Reads a string value from the "Registration" section of theatrix.ini
  * using GetPrivateProfileString. The string is written to param_2.
@@ -383,7 +373,7 @@ void __cdecl16far FUN_1190_06a4(void)
  * param_3: buffer size
  * Returns: 0 (result is written to param_2)
  */
-undefined2 __cdecl16far FUN_1190_0746(undefined2 param_1, undefined* param_2, undefined2 param_3)
+undefined2 __cdecl16far IniRead(undefined2 param_1, undefined* param_2, undefined2 param_3)
 {
     stackCheck(/* DS */);
 
@@ -415,8 +405,7 @@ undefined2 __cdecl16far FUN_1190_0746(undefined2 param_1, undefined* param_2, un
 
 
 /*
- * writeRegKey — Write registration key to theatrix.ini
- * Address: 1190:07d9
+ * IniWrite @ 1190:07d9 (FUN_1190_07d9) — Write registration key to theatrix.ini
  *
  * Writes a string value to the "Registration" section of theatrix.ini
  * using WritePrivateProfileString.
@@ -426,7 +415,7 @@ undefined2 __cdecl16far FUN_1190_0746(undefined2 param_1, undefined* param_2, un
  * param_3: value selector (far pointer segment)
  * Returns: true if successful
  */
-bool __cdecl16far FUN_1190_07d9(undefined2 param_1, undefined2 param_2, undefined2 param_3)
+bool __cdecl16far IniWrite(undefined2 param_1, undefined2 param_2, undefined2 param_3)
 {
     stackCheck(/* DS */);
 
@@ -455,8 +444,8 @@ bool __cdecl16far FUN_1190_07d9(undefined2 param_1, undefined2 param_2, undefine
 // ========================================================================
 
 /*
- * computeRegOffset — Compute registration validation offset
- * Address: 1190:0877
+ * DateChain @ 1190:0877 (FUN_1190_0877) — Compute registration validation offset
+ * (map/port name date_chain_0877 wins over the old "computeRegOffset" label)
  *
  * Performs a complex arithmetic calculation on dialog dimensions to
  * derive a validation offset. Uses signed 32-bit arithmetic consistent
@@ -470,7 +459,7 @@ bool __cdecl16far FUN_1190_07d9(undefined2 param_1, undefined2 param_2, undefine
  *
  * Returns: computed offset value (16-bit)
  */
-undefined2 __cdecl16far FUN_1190_0877(void)
+undefined2 __cdecl16far DateChain(void)
 {
     // Manual stack frame setup (non-standard calling convention)
     int sp = /* ESP */;
@@ -502,20 +491,19 @@ undefined2 __cdecl16far FUN_1190_0877(void)
 // ========================================================================
 
 /*
- * regenerateKey — Regenerate the registration key
- * Address: 1190:0af2
+ * Today @ 1190:0af2 (FUN_1190_0af2) — Regenerate the registration key
  *
  * Called when the registration key needs to be refreshed.
  * Gets the current dialog context, retrieves the stored challenge,
  * and recalculates the key offset.
  */
-void __cdecl16far FUN_1190_0af2(void)
+void __cdecl16far Today(void)
 {
     stackCheck(/* DS */);
 
     auto dialog = getCurrentDialog();
     auto challenge = getStoredChallenge();
-    FUN_1190_0877(/* dialog dimensions */);
+    DateChain(/* dialog dimensions */);
 }
 
 
@@ -524,8 +512,8 @@ void __cdecl16far FUN_1190_0af2(void)
 // ========================================================================
 
 /*
- * generateResponse — Generate a response code from the challenge
- * Address: 1190:0b4d
+ * Serial @ 1190:0b4d (FUN_1190_0b4d) — Generate a response code from the challenge
+ * (map/port name serial_0b4d wins over the old "generateResponse" label)
  *
  * This is the main entry point for the keygen algorithm:
  *   1. Read the stored challenge from theatrix.ini
@@ -536,17 +524,17 @@ void __cdecl16far FUN_1190_0af2(void)
  *
  * Returns: the registration key value (16-bit)
  */
-undefined2 __cdecl16far FUN_1190_0b4d(void)
+undefined2 __cdecl16far Serial(void)
 {
     stackCheck(/* DS */);
     RegGlobals::registrationKey = 0;
 
     // Step 1: Try to read existing key from INI
-    int hasKey = readRegKey(/* ... */);
+    int hasKey = IniRead(/* ... */);
 
     if (hasKey == 0) {
         // Step 2: No stored key — decode the challenge string
-        uint16_t decoded = base26_to_num(/* challenge string */);
+        uint16_t decoded = DecodeBase26(/* challenge string */);
         RegGlobals::registrationKey = decoded;
     }
 
@@ -564,10 +552,10 @@ undefined2 __cdecl16far FUN_1190_0b4d(void)
     }
 
     // Step 4: Encode the key as a base-26 response string
-    num_to_base26(/* output buffer */, RegGlobals::registrationKey);
+    EncodeBase26(/* output buffer */, RegGlobals::registrationKey);
 
     // Step 5: Persist to INI
-    writeRegKey(/* key string */);
+    IniWrite(/* key string */);
 
     return (undefined2)RegGlobals::registrationKey;
 }
@@ -578,22 +566,22 @@ undefined2 __cdecl16far FUN_1190_0b4d(void)
 // ========================================================================
 
 /*
- * validateRegistration — Validate and process a registration attempt
- * Address: 1190:0f4b
+ * VersionProbe @ 1190:0f4b (FUN_1190_0f4b) — Validate and process a registration attempt
+ * (map/port name version_probe_1190_0f4b wins over the old "validateRegistration" label)
  *
  * This is the main validation function called when the user enters
  * a response code. It:
  *   1. Generates the expected challenge code
  *   2. Reads the stored response from INI
- *   3. Decodes the stored response via base26_to_num
- *   4. Calls hash_lookup to compute the expected response
+ *   3. Decodes the stored response via DecodeBase26
+ *   4. Calls HashLookup to compute the expected response
  *   5. Compares the user's response with the expected one
  *   6. If valid, persists the registration and returns the response string
  *
  * param_1: a seed value derived from the challenge display
  * Returns: pointer to the response string (or null if invalid)
  */
-char* __cdecl16far FUN_1190_0f4b(long param_1)
+char* __cdecl16far VersionProbe(long param_1)
 {
     stackCheck(/* DS */);
 
@@ -607,14 +595,14 @@ char* __cdecl16far FUN_1190_0f4b(long param_1)
         RegGlobals::storedChallenge = 0;
 
         // Generate the expected response for this installation
-        generateResponse();
+        Serial();
 
         // Read the stored challenge string from INI
-        readRegKey(/* ... */);
+        IniRead(/* ... */);
 
         if (storedValue == nullptr) {
             // Decode the stored challenge as base-26
-            uint16_t decoded = base26_to_num(/* stored string */);
+            uint16_t decoded = DecodeBase26(/* stored string */);
             RegGlobals::storedChallenge = decoded;
         }
         RegGlobals::challengeLoaded = 1;
@@ -626,15 +614,15 @@ char* __cdecl16far FUN_1190_0f4b(long param_1)
         expectedHash = getExpectedHash(/* ... */);
     }
 
-    // Verify the response using hash_lookup
-    char valid = verifyResponse(/* challenge, expected, response_ptr */);
+    // Verify the response using HashLookup
+    char valid = Matches(/* challenge, expected, response_ptr */);
 
     if (valid) {
         // Response matches — regenerate the full key
-        regenerateKey();
+        Today();
 
         // Compute the offset for the response display
-        int offset = computeRegOffset(/* dialog dimensions */);
+        int offset = DateChain(/* dialog dimensions */);
 
         // Adjust display if needed
         if (responseStr == nullptr || offset <= 0) {
@@ -647,10 +635,9 @@ char* __cdecl16far FUN_1190_0f4b(long param_1)
 
 
 /*
- * verifyResponse — Verify a response against the expected hash
- * Address: 1190:1062
+ * Matches @ 1190:1062 (FUN_1190_1062) — Verify a response against the expected hash
  *
- * Calls hash_lookup(challenge) and compares the result with
+ * Calls HashLookup(challenge) and compares the result with
  * the upper 16 bits of param_2.
  *
  * param_1: challenge code (32-bit)
@@ -658,12 +645,12 @@ char* __cdecl16far FUN_1190_0f4b(long param_1)
  * param_3: output — set to the computed hash
  * Returns: 0x100 if match, 0 if mismatch (in upper byte)
  */
-uint __cdecl16far FUN_1190_1062(undefined4 param_1, ulong param_2, undefined2* param_3)
+uint __cdecl16far Matches(undefined4 param_1, ulong param_2, undefined2* param_3)
 {
     stackCheck(/* DS */);
 
     // Compute the hash of the challenge
-    uint hashResult = hash_lookup(param_1);
+    uint hashResult = HashLookup(param_1);
 
     // Store the computed hash
     *param_3 = (int)(param_2 >> 16);
@@ -681,8 +668,8 @@ uint __cdecl16far FUN_1190_1062(undefined4 param_1, ulong param_2, undefined2* p
 // ========================================================================
 
 /*
- * hash_lookup — Core registration hash function
- * Address: 1190:10c2
+ * HashLookup @ 1190:10c2 (FUN_1190_10c2) — Core registration hash function
+ * (law wins: registration.rs/keygen.py call this hash_lookup; the map's "fact_index_10c2" is dropped)
  *
  * This is the mathematical heart of the registration algorithm.
  *
@@ -720,10 +707,10 @@ uint __cdecl16far FUN_1190_1062(undefined4 param_1, ulong param_2, undefined2* p
  *
  * Note: Uses signed 32-bit x86 IMUL/IDIV semantics.
  *
- * param_1: challenge number (32-bit, from base26_to_num)
+ * param_1: challenge number (32-bit, from DecodeBase26)
  * Returns: 16-bit hash result
  */
-undefined2 __cdecl16far FUN_1190_10c2(long param_1)
+undefined2 __cdecl16far HashLookup(long param_1)
 {
     stackCheck(/* DS */);
 
@@ -749,12 +736,12 @@ undefined2 __cdecl16far FUN_1190_10c2(long param_1)
 // ========================================================================
 
 /*
- * identityReturn — Simply returns param_2
- * Address: 1190:1126
+ * Assign @ 1190:1126 (FUN_1190_1126) — Simply returns param_2
+ * (map/port name assign_1126 wins over the old "identityReturn" label)
  *
  * Used as a no-op transformation in some code paths.
  */
-undefined2 __cdecl16far FUN_1190_1126(undefined2 param_1, undefined2 param_2)
+undefined2 __cdecl16far Assign(undefined2 param_1, undefined2 param_2)
 {
     stackCheck(/* DS */);
     return param_2;
@@ -766,8 +753,8 @@ undefined2 __cdecl16far FUN_1190_1126(undefined2 param_1, undefined2 param_2)
 // ========================================================================
 
 /*
- * num_to_base26 — Convert an integer to a base-26 response string
- * Address: 1190:114d
+ * EncodeBase26 @ 1190:114d (FUN_1190_114d) — Convert an integer to a base-26 response string
+ * (law wins: registration.rs encode_base26; old "num_to_base26" was the keygen.py spelling)
  *
  * Converts a 32-bit integer to the custom base-26 alphabet string.
  * Digits are written right-to-left (LSB first), with spaces between
@@ -785,7 +772,7 @@ undefined2 __cdecl16far FUN_1190_1126(undefined2 param_1, undefined2 param_2)
  * param_2: value to encode (32-bit)
  * Returns: number of characters written
  */
-int __cdecl16far FUN_1190_114d(char* param_1, ulong param_2)
+int __cdecl16far EncodeBase26(char* param_1, ulong param_2)
 {
     stackCheck(/* DS */);
 
@@ -809,17 +796,17 @@ int __cdecl16far FUN_1190_114d(char* param_1, ulong param_2)
 // ========================================================================
 
 /*
- * charToBase26Index — Convert a character to its base-26 index
- * Address: 1190:11c2
+ * CharToIndex @ 1190:11c2 (FUN_1190_11c2) — Convert a character to its base-26 index
+ * (law wins: registration.rs char_to_index cites func_0033_11c2)
  *
  * Searches the alphabet string for the given character.
  * If the character has its bit 3 set (0x08), it's first converted
- * to lowercase via FUN_1000_3212.
+ * to lowercase via Upper (FUN_1000_3212).
  *
  * param_1: character to look up
  * Returns: index (0-25) or -1 if not found
  */
-int __cdecl16far FUN_1190_11c2(char param_1)
+int __cdecl16far CharToIndex(char param_1)
 {
     stackCheck(/* DS */);
 
@@ -846,8 +833,8 @@ int __cdecl16far FUN_1190_11c2(char param_1)
 // ========================================================================
 
 /*
- * base26_to_num — Convert a base-26 challenge string to an integer
- * Address: 1190:1215
+ * DecodeBase26 @ 1190:1215 (FUN_1190_1215) — Convert a base-26 challenge string to an integer
+ * (law wins: registration.rs decode_base26; the map's "hash_1215" is dropped)
  *
  * Reads characters left-to-right from the challenge string and
  * accumulates a 32-bit value. Each character is looked up in the
@@ -861,7 +848,7 @@ int __cdecl16far FUN_1190_11c2(char param_1)
  * param_1: null-terminated challenge string
  * Returns: decoded 32-bit integer
  */
-undefined2 __cdecl16far FUN_1190_1215(char* param_1)
+undefined2 __cdecl16far DecodeBase26(char* param_1)
 {
     stackCheck(/* DS */);
 
@@ -869,7 +856,7 @@ undefined2 __cdecl16far FUN_1190_1215(char* param_1)
 
     while (*param_1 != '\0') {
         // Look up the character in the alphabet
-        int digitValue = charToBase26Index(*param_1);
+        int digitValue = CharToIndex(*param_1);
 
         if (digitValue >= 0) {
             // Accumulate: result = result * 26 + digit
@@ -890,8 +877,8 @@ undefined2 __cdecl16far FUN_1190_1215(char* param_1)
 // ========================================================================
 
 /*
- * createRegistrationDialog — Build the registration dialog UI
- * Address: 1190:14de
+ * TstateCtor @ 1190:14de (FUN_1190_14de) — Build the registration dialog UI
+ * (map/port name tstate_ctor_14de wins over the old "createRegistrationDialog" label)
  *
  * Constructs the full registration dialog including:
  *   - Title: "Hollywood High\u2122 — hhi — HHI Hollywood High"
@@ -905,7 +892,7 @@ undefined2 __cdecl16far FUN_1190_1215(char* param_1)
  *
  * Returns: pointer to the created dialog structure
  */
-undefined2 __cdecl16far FUN_1190_14de(void)
+undefined2 __cdecl16far TstateCtor(void)
 {
     // Manual stack frame setup
     // [Complex function: ~130 lines of Ghidra output]
@@ -927,15 +914,15 @@ undefined2 __cdecl16far FUN_1190_14de(void)
 // ========================================================================
 
 /*
- * getRegistrationStatus — Check if the app is currently registered
- * Address: 1190:1888
+ * Probe1888 @ 1190:1888 (FUN_1190_1888) — Check if the app is currently registered
+ * (map/port probe_1888; suffix kept to distinguish from Probe194e)
  *
  * Checks the registration state and optionally triggers UI update.
  *
  * param_1: dialog pointer (offset 0x26 = registration flag)
  * Returns: packed result (upper byte = state, lower = dialog result)
  */
-undefined2 __cdecl16far FUN_1190_1888(undefined4 param_1)
+undefined2 __cdecl16far Probe1888(undefined4 param_1)
 {
     stackCheck(/* DS */);
 
@@ -955,8 +942,8 @@ undefined2 __cdecl16far FUN_1190_1888(undefined4 param_1)
 
 
 /*
- * openRegistrationFile — Open and validate the registration file
- * Address: 1190:194e
+ * Probe194e @ 1190:194e (FUN_1190_194e) — Open and validate the registration file
+ * (map/port probe_194e; suffix kept to distinguish from Probe1888)
  *
  * Opens the registration file, checks for the "This voice is unavailable"
  * marker, and sets up file I/O for reading/writing registration data.
@@ -965,7 +952,7 @@ undefined2 __cdecl16far FUN_1190_1888(undefined4 param_1)
  * param_1: registration context
  * Returns: true if the file was opened and validated successfully
  */
-bool __cdecl16far FUN_1190_194e(undefined4 param_1)
+bool __cdecl16far Probe194e(undefined4 param_1)
 {
     stackCheck(/* DS */);
 
@@ -994,8 +981,8 @@ bool __cdecl16far FUN_1190_194e(undefined4 param_1)
 // ========================================================================
 
 /*
- * processRegistrationEvent — Handle a registration dialog event
- * Address: 1190:1be4
+ * DeleteIndex @ 1190:1be4 (FUN_1190_1be4) — Handle a registration dialog event
+ * (map/port name delete_index_1be4 wins over the old "processRegistrationEvent" label)
  *
  * This is the main event handler for the registration dialog. It:
  *   1. Checks if an AppleEvent has been received
@@ -1008,7 +995,7 @@ bool __cdecl16far FUN_1190_194e(undefined4 param_1)
  * Uses non-standard stack frame (manual ESP manipulation).
  * This is the largest function in the segment (~300 lines of decompilation).
  */
-void __cdecl16far FUN_1190_1be4(void)
+void __cdecl16far DeleteIndex(void)
 {
     // [~300 lines of complex event handling]
     // Manages:
@@ -1025,10 +1012,10 @@ void __cdecl16far FUN_1190_1be4(void)
 // ========================================================================
 
 /*
- * clearModifiedFlag — Clear the "modified" flag on the registration dialog
- * Address: 1190:1de1
+ * ClearC @ 1190:1de1 (FUN_1190_1de1) — Clear the "modified" flag on the registration dialog
+ * (map/port clear_c_1de1; the "c" flag is the +0x43 byte HasC reads)
  */
-void __cdecl16far FUN_1190_1de1(undefined4 param_1)
+void __cdecl16far ClearC(undefined4 param_1)
 {
     stackCheck(/* DS */);
     *(uint8_t*)(param_1 + 0x43) = 0;
@@ -1036,12 +1023,12 @@ void __cdecl16far FUN_1190_1de1(undefined4 param_1)
 
 
 /*
- * getFileRef — Get the file reference from the registration object
- * Address: 1190:1dfe
+ * Id @ 1190:1dfe (FUN_1190_1dfe) — Get the file reference from the registration object
+ * (map/port id_1dfe wins over the old "getFileRef" label)
  *
  * Returns: 32-bit file reference stored at offset 0x3D
  */
-undefined2 __cdecl16far FUN_1190_1dfe(undefined4 param_1)
+undefined2 __cdecl16far Id(undefined4 param_1)
 {
     stackCheck(/* DS */);
     return *(undefined2*)(param_1 + 0x3D);
@@ -1049,10 +1036,10 @@ undefined2 __cdecl16far FUN_1190_1dfe(undefined4 param_1)
 
 
 /*
- * getDialogFlag1 — Get dialog flag at offset 0x41
- * Address: 1190:1e1e
+ * HasA @ 1190:1e1e (FUN_1190_1e1e) — Get dialog flag at offset 0x41
+ * (map/port has_a_1e1e wins over the old "getDialogFlag1" label)
  */
-undefined __cdecl16far FUN_1190_1e1e(undefined4 param_1)
+undefined __cdecl16far HasA(undefined4 param_1)
 {
     stackCheck(/* DS */);
     return *(undefined*)(param_1 + 0x41);
@@ -1060,10 +1047,10 @@ undefined __cdecl16far FUN_1190_1e1e(undefined4 param_1)
 
 
 /*
- * getDialogFlag2 — Get dialog flag at offset 0x42
- * Address: 1190:1e3a
+ * HasB @ 1190:1e3a (FUN_1190_1e3a) — Get dialog flag at offset 0x42
+ * (map/port has_b_1e3a wins over the old "getDialogFlag2" label)
  */
-undefined __cdecl16far FUN_1190_1e3a(undefined4 param_1)
+undefined __cdecl16far HasB(undefined4 param_1)
 {
     stackCheck(/* DS */);
     return *(undefined*)(param_1 + 0x42);
@@ -1071,10 +1058,10 @@ undefined __cdecl16far FUN_1190_1e3a(undefined4 param_1)
 
 
 /*
- * getModifiedFlag — Get the "modified" flag at offset 0x43
- * Address: 1190:1e56
+ * HasC @ 1190:1e56 (FUN_1190_1e56) — Get the "modified" flag at offset 0x43
+ * (map/port has_c_1e56 wins over the old "getModifiedFlag" label)
  */
-undefined __cdecl16far FUN_1190_1e56(undefined4 param_1)
+undefined __cdecl16far HasC(undefined4 param_1)
 {
     stackCheck(/* DS */);
     return *(undefined*)(param_1 + 0x43);

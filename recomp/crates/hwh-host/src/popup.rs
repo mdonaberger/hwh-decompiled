@@ -1,5 +1,6 @@
-//! Seg-1058 popup wrappers — the POPUP LAW (face-asm/FINDINGS.md,
-//! wave-41): the editor→engine popup flow through the MAIN16 api object
+//! Seg-1058 popup wrappers — the POPUP LAW (target/w60-popup/FINDINGS.md
+//! §1-3, re-homed wave-60 — the wave-41 findings doc is lost):
+//! the editor→engine popup flow through the MAIN16 api object
 //! (DGROUP:0x4f0c, `les bx,[0x4f0c]; lcall es:[bx+N]`).
 //!
 //! Sites (both read completely before porting — decomp AND raw asm):

@@ -49,6 +49,7 @@ pub mod seg1048;
 pub mod seg1170_1028;
 pub mod seg1190_11b0;
 pub mod seg1008;
+pub mod seg1000_scan; // W58: the HH16 seg-1000 FUN_1000_1f52 scanf engine (the 0x518-byte seam)
 pub mod seg1108;
 pub mod seg1198;
 pub mod seg1098_1128;
@@ -60,6 +61,7 @@ pub mod seg1120_tails;
 pub mod speech;
 pub mod startup;
 pub mod text;
+pub mod title; // W55 title lane: the census title cards over the stage (recomp/target/w55-title)
 pub mod unlock_loader;
 pub mod win16shell_1080;
 pub mod win16shell_hh16;

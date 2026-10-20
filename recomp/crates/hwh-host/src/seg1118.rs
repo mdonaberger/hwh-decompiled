@@ -1,8 +1,8 @@
 //! hwh-host::seg1118 — the HH16.EXE disk-IO wrapper band (seg 1118, NE
 //! entry 36, file 0x64800).
 //!
-//! The editor-lane vtable audit (.taskloom/tickets/face-asm/FINDINGS.md,
-//! "VTABLE AUDIT") ranks vtable **+0x504 = the seg-1118 disk-IO band**.
+//! The editor-lane vtable audit (the lost ticket findings doc — the
+//! audit survives here) ranks vtable **+0x504 = the seg-1118 disk-IO band**.
 //! Byte-verified against the builder (`FUN_1078_036d`, hh16_raw.c
 //! 15360-15390): the +0x4fc..+0x538 slot block stores the far table
 //!

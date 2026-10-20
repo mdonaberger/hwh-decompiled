@@ -1,12 +1,13 @@
 {
- "commit": "46cc7788",
- "date": "2026-10-18T17:55:01Z",
+ "commit": "3d326120",
+ "date": "2026-10-19T05:30:00Z",
  "engine": "svtts-sidecar",
  "lut": "per-pages LUT (window_quality_clock predicate active)",
- "mean_mae": 4.9335,
- "note": "wave-55 (the opening mouth rows: Ned's epoch arm (35,true,2) + the Phil double-snout guard; 68 improve / 0 worsen)",
+ "mean_mae": 4.8723,
+ "note": "wave-58 (the shadow pass: measured black default; 18 improve / 0 worsen, offline-predicted)",
  "pairs": 506,
  "play": "philned",
- "play_hhi_sha256_16": "62c919a00288a74a",
- "why": "W38-RATELAND k23=0.897: go-bonkers 4228->4213 (PIL golden bracket); +0.0003 = 2 rows opposite signs at 2fps granularity (4220 +0.3868, 4235 -0.2696) - director ruling: census (23 paras) + bracket beat sub-noise MAE"
+ "play_hhi_sha256_16": "a5b355be682dc33b",
+ "render_flags": "--fps 30 --bg 600 --lut golden/macos9/sessions/user-corpus-captures/philned/philned-pages.json --capture-start-frame 0 --render-clamp-tick 9182 --idle-tail --font golden/macos9/sessions/original-bioclass/font/font.bin",
+ "why": "shadow rows improve via target/gd-w58-philned A/B (row-exact outside the card windows); bioclass GATE-BYTE-IDENTICAL on the same binary"
 }

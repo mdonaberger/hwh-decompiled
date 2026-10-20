@@ -20,6 +20,32 @@
  * Segment 1030 contains the WinMain entry wrapper and initial window
  * creation logic.
  *
+ * NAMING PASS 2026-10-19 (wave 64, lane E) — evidence lines upgraded per
+ * src/BCPP-STYLE.md §Naming. Sources: recomp/target/w64-rename-map.json,
+ * recomp/PROGRESS.md ledger, recomp/target/w60-popup/FINDINGS.md, and the
+ * HH16-native port recomp/crates/hwh-host/src/hh16_1080.rs (1:1). The
+ * FUN_ id namespace is per-binary; every id in this file is HH16.EXE
+ * (raw: decomp/hh16_raw.c) unless a note says otherwise. Laws that
+ * overturned census glosses are flagged inline:
+ *   - SEGMENT 1080 (HH16) is NOT a widget/property layer. The HH16 port
+ *     proves it is three machines: (a) api-slot forwarders — each body
+ *     guards one slot of the engine api object and lcalls it
+ *     (slot +0x0c .. +0x78); (b) far-callback invokers (`lcall [bp+N]`
+ *     through an argument pointer); (c) the rect-slot/popup registry
+ *     (DGROUP 0x61e0..0x62d4, 8 rect slots, 20 popup slots) plus the
+ *     LoadLibrary search drivers. The census "OWL-like widget get/set"
+ *     model (and most of its per-entry labels) belongs to no HH16 body —
+ *     retired. MAIN16's own segment 1080 is a different module (the
+ *     dialog procs: RegistrationDlgProc etc., ledger rows 261-264); same
+ *     seg number, different binary, different names.
+ *   - SEGMENT 1030 is mixed: the window-class/WndProc trio the census
+ *     named is real (ledger rows 201/203), but FUN_1030_0000..0f3e are a
+ *     span/row record family (bodies read in hh16_raw.c:8069-8340) and
+ *     FUN_1030_0ed2 is a text-rope offset getter (ledger row 202).
+ *   - FUN_1098_015b's "advances animation frames" gloss is cover-doc
+ *     embellishment per ledger row 205: the callback is the deferred
+ *     rect-batch drain + palette-half reload.
+ *
  * String references:
  *   "blt_db_window_class" — registered window class name
  *   "WinMain" — entry point string
@@ -35,76 +61,85 @@
 #include <stdint.h>
 
 // ========================================================================
-// SEGMENT 1030: Window Creation & WinMain (16 functions)
+// SEGMENT 1030: Window Creation, WndProc, and Span/Row Records
+// (16 functions)
 // ========================================================================
 
-// FUN_1030_0000 @ 1030:0000 — Register window class
-//   Registers "blt_db_window_class" with the Windows kernel.
-//   Sets up WNDCLASS structure: style, wndproc, icon, cursor, brush,
-//   menu, and instance handle. Called during application initialization.
+// SpanListDrain @ 1030:0000 (FUN_1030_0000) — walk a linked list from
+//   +0x04, clearing each node's +0x17/+0x1b links and dispatching the
+//   list object's +0x1c method per node [NAMED 2026-10-19; body at
+//   hh16_raw.c:8069-8107]. (the old "Register window class" label was
+//   wrong — the body wins; the map's span_unlink/span_alloc candidates
+//   name this family.)
 
-// FUN_1030_007a @ 1030:007a — Create main application window
-//   Creates the Hollywood High main window with specified dimensions
-//   and style. Uses CREATEWINDOW API with the registered class name.
+// SpanNodeCtor @ 1030:007a (FUN_1030_007a) — allocate 8 bytes
+//   (FUN_1000_415e) and tag {method table far 0x1030:0x1fd5, dword 0}
+//   [NAMED 2026-10-19; body at hh16_raw.c:8109-8136]. (the old "Create
+//   main application window" label was wrong — the body wins.)
 
-// FUN_1030_03cb @ 1030:03cb — Window class initialization helper
-//   Large function (~60 lines). Sets up window class parameters
-//   including background brush, icon, and cursor assignments.
+// SpanRowCtor @ 1030:03cb (FUN_1030_03cb) — allocate a 0x59-byte row;
+//   format==0 fills the default text block at +0x0d..+0x18 (incl.
+//   0xffff,0xffff,0xffff,0,9), else FUN_1000_480f sprintf-renders into
+//   +0x0d; zeroes +0x04..+0x0b and +0x1c..+0x2c [NAMED 2026-10-19; body
+//   at hh16_raw.c:8138-8196]. (the old "Window class initialization
+//   helper" label was wrong — the body wins.)
 
-// FUN_1030_0557 @ 1030:0557 — Initialize window position/size
-//   Centers the main window on screen based on system metrics.
+// SpanRowCopy @ 1030:0557 (FUN_1030_0557) — same row ctor seeded from a
+//   source record (text at src+0x1a, word +0x08 <- src+0x10, dword +0x20
+//   <- src+0x40) [NAMED 2026-10-19; body at hh16_raw.c:8198-8235]. (the
+//   old "Initialize window position/size" label was wrong — the body
+//   wins.)
 
-// FUN_1030_081d @ 1030:081d — Get system display metrics
-//   Queries Win16 GetSystemMetrics for screen dimensions.
+// SetSpanOwner @ 1030:081d (FUN_1030_081d) — two dword stores at
+//   +0x12/+0x16 (map span_set_owner). (the old "Get system display
+//   metrics" label was wrong — the body wins.)
 
-// FUN_1030_084a @ 1030:084a — Set window title text
-//   Sets the main window title bar text.
+// SpanInsertAfter @ 1030:084a (FUN_1030_084a) — doubly link at +0x08 /
+//   +0x0c (map span_insert_after; body hh16_raw.c:8255-8286). (the old
+//   "Set window title text" label was wrong — the body wins.)
 
-// FUN_1030_08a7 @ 1030:08a7 — Show/hide window
-//   Shows or hides a window using ShowWindow API.
+// SpanUnlink @ 1030:08a7 (FUN_1030_08a7) — splice self out of the
+//   +0x08/+0x0c list (map span_unlink; body hh16_raw.c:8288-8320). (the
+//   old "Show/hide window" label was wrong — the body wins.)
 
-// FUN_1030_094a @ 1030:094a — Window resize handler
-//   Large function (~30 lines). Handles WM_SIZE message, updates
-//   internal window dimensions and triggers redraw.
+// WindowMoveHandler @ 1030:0a34 (FUN_1030_0a34) — census role: WM_MOVE
+//   handler, updates internal window position tracking (~60 lines).
+//   (census-sourced name; the span-family law proven for 081d-094a makes
+//   this reading doubtful — no body read this wave settles it.)
+//   [VERIFY]
 
-// FUN_1030_0a34 @ 1030:0a34 — Window move handler
-//   Large function (~60 lines). Handles WM_MOVE message, updates
-//   internal window position tracking.
+// SpanListFree @ 1030:094a (FUN_1030_094a) — free a whole span list
+//   (map free_span_list). (the old "Window resize handler" label was
+//   wrong — the body wins.)
 
-// FUN_1030_0be4 @ 1030:0be4 — Full window creation pipeline
-//   Large function (~150 lines). Complete window creation sequence:
-//   registers class, creates window, positions it, sets up
-//   double-buffering surfaces, and shows the window.
+// WindowClassCreate @ 1030:0be4 (FUN_1030_0be4) — main window class
+//   "blt_db_window_class" (ledger row 201: wave-26 1:1 port in
+//   win16shell_hh16.rs; census "full window creation pipeline" kept as
+//   the role).
 
-// FUN_1030_0ed2 @ 1030:0ed2 — Double-buffer initialization
-//   Creates offscreen bitmaps for double-buffered rendering.
-//   Allocates gFinal and gDressed DC/bitmap pairs.
+// RopeOffsetAt @ 1030:0ed2 (FUN_1030_0ed2) — text-rope offset getter:
+//   obj+0x12 far-ptr null-check -> FUN_1068_138a + *(int*)(obj+0x16);
+//   wave-23 1:1 (hh16_raw.c:8585-8601) — ledger row 202. (the old
+//   "Double-buffer initialization / gFinal+gDressed" label was wrong —
+//   the law wins.)
 
-// FUN_1030_0f3e @ 1030:0f3e — Double-buffer cleanup
-//   Large function (~120 lines). Releases all offscreen bitmap
-//   resources: gFinal, gDressed, and associated DCs/bitmaps.
+// SpanNextRefuse @ 1030:0f3e (FUN_1030_0f3e) — span walk helper that
+//   refuses when there is no next (map fun_1030_0f3e_without_next_refuses).
+//   (the old "Double-buffer cleanup" label was wrong — the map family
+//   wins.) [VERIFY]
 
-// FUN_1030_1378 @ 1030:1378 — Window procedure dispatcher
-//   Large function (~220 lines). Main WndProc — dispatches WM_*
-//   messages to appropriate handlers:
-//     WM_PAINT → trigger scene redraw
-//     WM_TIMER → advance animation frame
-//     WM_MOUSEMOVE → update cursor position
-//     WM_LBUTTONDOWN → scene click handler
-//     WM_LBUTTONUP → scene release handler
-//     WM_SIZE → resize handler
-//     WM_DESTROY → cleanup and PostQuitMessage
-//     Custom messages → engine-specific commands
+// WndProc @ 1030:1378 (FUN_1030_1378) — the main window procedure
+//   (ledger row 203: wave-26 1:1 port, win16shell_hh16.rs; census WM_*
+//   dispatch notes kept).
 
-// FUN_1030_1e95 @ 1030:1e95 — WM_PAINT handler
-//   Processes WM_PAINT by copying the offscreen buffer to the window.
-//   References: "Copy_gFinal_To_Window"
+// CopyGFinalToWindow @ 1030:1e95 (FUN_1030_1e95) — binary's own trace
+//   string "Copy_gFinal_To_Window" names it (naming law 2a).
 
-// FUN_1030_1ee7 @ 1030:1ee7 — WM_ERASEBKGND handler
-//   Prevents background erasure by returning TRUE (double-buffered).
+// WmEraseBkgnd @ 1030:1ee7 (FUN_1030_1ee7) — returns TRUE; the scene is
+//   double-buffered (census role).
 
-// FUN_1030_1f4f @ 1030:1f4f — WM_DESTROY handler
-//   Cleanup: releases resources and calls PostQuitMessage(0).
+// WmDestroy @ 1030:1f4f (FUN_1030_1f4f) — cleanup + PostQuitMessage(0)
+//   (census role).
 
 
 // ========================================================================
@@ -115,267 +150,406 @@
 // handle the Win16 message loop, window creation/destruction, painting,
 // timer events, mouse/keyboard input, and dialog management.
 
-// FUN_1098_0000 @ 1098:0000 — WndProc main entry
-//   Main window procedure. Dispatches messages to handlers.
+// WndProcMain @ 1098:0000 (FUN_1098_0000) — main window procedure entry
+//   (census role). [VERIFY]
 
-// FUN_1098_001f @ 1098:001f — Initialize window data
-//   Sets up window-private data on WM_NCCREATE/WM_CREATE.
+// WindowInitData @ 1098:001f (FUN_1098_001f) — sets up window-private
+//   data on WM_NCCREATE/WM_CREATE (census role). [VERIFY]
 
-// FUN_1098_0066 @ 1098:0066 — WM_CREATE handler
-//   Large function (~30 lines). Creates child controls, sets up
-//   double-buffering, initializes timers.
+// WmCreate @ 1098:0066 (FUN_1098_0066) — creates child controls, sets up
+//   double-buffering, initializes timers (census role). [VERIFY]
 
-// FUN_1098_00e1 @ 1098:00e1 — WM_PAINT BeginPaint/EndPaint wrapper
-//   Standard BeginPaint/EndPaint with offscreen buffer blit.
+// WmPaint @ 1098:00e1 (FUN_1098_00e1) — BeginPaint/EndPaint wrapper with
+//   the offscreen buffer blit (census role). [VERIFY]
 
-// FUN_1098_015b @ 1098:015b — WM_TIMER handler (animation tick)
-//   Large function (~80 lines). The main animation timer callback.
-//   Called at ~30fps (timer ID set during init). Advances animation
-//   frames, processes sprite movement, and triggers scene refresh.
+// WmTimer @ 1098:015b (FUN_1098_015b) — WM_TIMER ~30fps animation tick
+//   (ledger row 205). The body is the deferred rect-batch drain +
+//   palette-half reload (pending count *param_1+4, -1 sentinel; 8-byte
+//   rects hh16_raw.c:18554-18585; FUN_1120_1c90;
+//   "Too_many_rects_in_one_time_slice" cap, hh16_raw.c:18534-18616). The
+//   census's "advances animation frames / processes sprite movement"
+//   gloss was embellishment — movement is the thing-VM (FUN_1020_1412).
 
-// FUN_1098_03ad @ 1098:03ad — WM_LBUTTONDOWN handler
-//   Large function (~120 lines). Handles mouse click in scene area.
-//   Performs hit-testing against scene objects (actors, buttons),
-//   starts drag operations, and dispatches click events to the
-//   script engine.
+// WmLButtonDown @ 1098:03ad (FUN_1098_03ad) — hit-testing against scene
+//   objects, drag start, click events to the script engine (census
+//   role). [VERIFY]
 
-// FUN_1098_047d @ 1098:047d — WM_LBUTTONUP handler
-//   Ends drag operation, dispatches mouse-up event.
+// WmLButtonUp @ 1098:047d (FUN_1098_047d) — ends drag, dispatches
+//   mouse-up (census role). [VERIFY]
 
-// FUN_1098_0499 @ 1098:0499 — WM_RBUTTONDOWN handler
-//   Right-click handling (context menu trigger).
+// WmRButtonDown @ 1098:0499 (FUN_1098_0499) — right-click / context menu
+//   trigger (census role). [VERIFY]
 
-// FUN_1098_04c9 @ 1098:04c9 — WM_MOUSEMOVE handler
-//   Updates cursor position, handles drag tracking.
+// WmMouseMove @ 1098:04c9 (FUN_1098_04c9) — cursor position, drag
+//   tracking (census role). [VERIFY]
 
-// FUN_1098_04fb @ 1098:04fb — WM_KEYDOWN handler
-//   Large function (~30 lines). Processes keyboard input for
-//   scene interaction (arrow keys, shortcuts, etc.).
+// WmKeyDown @ 1098:04fb (FUN_1098_04fb) — keyboard for scene interaction
+//   (census role). [VERIFY]
 
-// FUN_1098_055f @ 1098:055f — WM_CHAR handler
-//   Processes character input for text entry.
+// WmChar @ 1098:055f (FUN_1098_055f) — character input (census role).
+//   [VERIFY]
 
-// FUN_1098_05cf @ 1098:05cf — WM_SIZE handler
-//   Resizes offscreen buffers to match new window size.
+// WmSize @ 1098:05cf (FUN_1098_05cf) — resizes offscreen buffers (census
+//   role). [VERIFY]
 
-// FUN_1098_0646 @ 1098:0646 — WM_COMMAND handler
-//   Large function (~100 lines). Dispatches menu and control
-//   notifications. Handles button clicks, scrollbar changes,
-//   and dialog results.
+// WmCommand @ 1098:0646 (FUN_1098_0646) — menu/control notifications,
+//   button clicks, scrollbar changes, dialog results (census role).
+//   [VERIFY]
 
-// FUN_1098_06f9 @ 1098:06f9 — WM_VSCROLL handler
-//   Vertical scrollbar message processing.
+// WmVScroll @ 1098:06f9 (FUN_1098_06f9) — vertical scrollbar (census
+//   role). [VERIFY]
 
-// FUN_1098_0740 @ 1098:0740 — WM_HSCROLL handler
-//   Large function (~100 lines). Horizontal scrollbar processing.
+// WmHScroll @ 1098:0740 (FUN_1098_0740) — horizontal scrollbar (census
+//   role). [VERIFY]
 
-// FUN_1098_0846 @ 1098:0846 — WM_SYSCOMMAND handler
-//   System menu command processing (close, minimize, etc.).
+// WmSysCommand @ 1098:0846 (FUN_1098_0846) — system menu commands
+//   (census role). [VERIFY]
 
-// FUN_1098_090d @ 1098:090d — WM_ACTIVATE handler
-//   Large function (~130 lines). Window activation/deactivation.
-//   Pauses/resumes animation and sound when focus changes.
+// WmActivate @ 1098:090d (FUN_1098_090d) — activation: pauses/resumes
+//   animation and sound (census role). [VERIFY]
 
-// FUN_1098_0a3c @ 1098:0a3c — WM_ENABLE handler
-//   Window enable/disable state change.
+// WmEnable @ 1098:0a3c (FUN_1098_0a3c) — enable/disable state (census
+//   role). [VERIFY]
 
-// FUN_1098_0a79 @ 1098:0a79 — WM_SETFOCUS handler
-//   Window gains keyboard focus.
+// WmSetFocus @ 1098:0a79 (FUN_1098_0a79) — keyboard focus gained (census
+//   role). [VERIFY]
 
-// FUN_1098_0ae1 @ 1098:0ae1 — WM_KILLFOCUS handler
-//   Window loses keyboard focus.
+// WmKillFocus @ 1098:0ae1 (FUN_1098_0ae1) — keyboard focus lost (census
+//   role). [VERIFY]
 
-// FUN_1098_0b24 @ 1098:0b24 — Create child button control
-//   Creates a BUTTON child window in the scene area.
+// ButtonCreate @ 1098:0b24 (FUN_1098_0b24) — creates a BUTTON child
+//   window in the scene area (census role; "BUTTON" string).
 
-// FUN_1098_0b82 @ 1098:0b82 — Create scrollbar control
-//   Large function (~30 lines). Creates a scrollbar child window.
+// ScrollbarCreate @ 1098:0b82 (FUN_1098_0b82) — creates a scrollbar
+//   child window (census role; "scrollbar" string).
 
-// FUN_1098_0be7 @ 1098:0be7 — Set scrollbar range
-//   Sets the min/max range of a scrollbar control.
+// ScrollbarSetRange @ 1098:0be7 (FUN_1098_0be7) — min/max range (census
+//   role). [VERIFY]
 
-// FUN_1098_0c3f @ 1098:0c3f — Set scrollbar position
-//   Moves the scrollbar thumb to the specified position.
+// ScrollbarSetPos @ 1098:0c3f (FUN_1098_0c3f) — thumb position (census
+//   role). [VERIFY]
 
-// FUN_1098_0c5b @ 1098:0c5b — Get scrollbar position
-//   Returns the current scrollbar thumb position.
+// ScrollbarGetPos @ 1098:0c5b (FUN_1098_0c5b) — current thumb position
+//   (census role). [VERIFY]
 
-// FUN_1098_0c79 @ 1098:0c79 — Show scrollbar control
-//   Shows or hides a scrollbar (ShowScrollBar API).
+// ScrollbarShow @ 1098:0c79 (FUN_1098_0c79) — ShowScrollBar wrapper
+//   (census role; consumed by the popup CREATE chain — w60-popup §2.4
+//   cites 1098:0c79 inside HH16 1080:0de4). [VERIFY]
 
-// FUN_1098_0d9f @ 1098:0d9f — Enable scrollbar arrows
-//   Enables or disables scrollbar arrows.
+// ScrollbarEnableArrows @ 1098:0d9f (FUN_1098_0d9f) — enable/disable
+//   arrows (census role). [VERIFY]
 
-// FUN_1098_0e11 @ 1098:0e11 — Invalidate window rectangle
-//   Marks a rectangle as needing repaint (InvalidateRect).
+// WindowInvalidate @ 1098:0e11 (FUN_1098_0e11) — InvalidateRect wrapper
+//   (census role). [VERIFY]
 
-// FUN_1098_0e39 @ 1098:0e39 — BitBlt helper (copy screen region)
-//   Large function (~35 lines). Copies a rectangular region from
-//   one DC to another using BitBlt. Used for double-buffer flip.
-//   References: "Refresh_Window"
+// RefreshWindow @ 1098:0e39 (FUN_1098_0e39) — BitBlt helper named by the
+//   binary's own trace string "Refresh_Window" (naming law 2a); the
+//   ledger row 215 says the render pass bounds its output through this.
 
-// FUN_1098_0f54 @ 1098:0f54 — Get window DC
-//   Returns the device context for a window.
+// GetWindowDC @ 1098:0f54 (FUN_1098_0f54) — thin Win16 wrapper (census
+//   role). [VERIFY]
 
-// FUN_1098_0f74 @ 1098:0f74 — Release window DC
-//   Releases a device context obtained by GetDC/GetWindowDC.
+// ReleaseDC @ 1098:0f74 (FUN_1098_0f74) — thin Win16 wrapper (census
+//   role). [VERIFY]
 
-// FUN_1098_1060 @ 1098:1060 — Create compatible DC
-//   Creates a memory DC compatible with the screen (for offscreen
-//   bitmap rendering).
+// CreateCompatibleDC @ 1098:1060 (FUN_1098_1060) — memory DC for
+//   offscreen rendering (census role). [VERIFY]
 
-// FUN_1098_10bd @ 1098:10bd — Create compatible bitmap
-//   Creates a bitmap compatible with the specified DC.
+// CreateCompatibleBitmap @ 1098:10bd (FUN_1098_10bd) — compatible bitmap
+//   (census role). References: "No room for animation record". [VERIFY]
 
-// FUN_1098_1192 @ 1098:1192 — Select GDI object
-//   Selects a GDI object (bitmap, pen, brush) into a DC.
+// SelectObject @ 1098:1192 (FUN_1098_1192) — GDI object into a DC
+//   (census role). [VERIFY]
 
-// FUN_1098_11f8 @ 1098:11f8 — Delete GDI object
-//   Large function (~30 lines). Deletes a GDI object to free resources.
+// DeleteGdiObject @ 1098:11f8 (FUN_1098_11f8) — ~30-line GDI delete
+//   (census role). [VERIFY]
 
-// FUN_1098_125e @ 1098:125e — Set window text
-//   Large function (~130 lines). Sets the text/title of a window.
-//   Handles text rendering setup for scene elements.
+// WindowSetText @ 1098:125e (FUN_1098_125e) — ~130-line text/title
+//   setter (census role; w60-popup notes it as a "GetPopupId returned
+//   invalid id" trace site, hh16_raw.c:19993). [VERIFY]
 
-// FUN_1098_14d0 @ 1098:14d0 — Dialog box creation
-//   Creates a modal dialog box from a dialog resource.
+// DialogCreate @ 1098:14d0 (FUN_1098_14d0) — modal dialog from a dialog
+//   resource (census role). [VERIFY]
 
-// FUN_1098_159d @ 1098:159d — Get dialog item text
-//   Large function (~50 lines). Retrieves text from a dialog control.
+// DlgItemGetText @ 1098:159d (FUN_1098_159d) — ~50-line text fetch
+//   (census role). [VERIFY]
 
-// FUN_1098_16d0 @ 1098:16d0 — Set dialog item text
-//   Sets text in a dialog control.
+// DlgItemSetText @ 1098:16d0 (FUN_1098_16d0) — set control text (census
+//   role). [VERIFY]
 
-// FUN_1098_170a @ 1098:170a — Check dialog button
-//   Sets the check state of a radio button or check box.
+// DlgItemCheck @ 1098:170a (FUN_1098_170a) — check radio/checkbox state
+//   (census role). [VERIFY]
 
-// FUN_1098_1744 @ 1098:1744 — Is dialog button checked
-//   Large function (~50 lines). Returns the check state of a button.
+// DlgItemIsChecked @ 1098:1744 (FUN_1098_1744) — ~50-line check-state
+//   query (census role). [VERIFY]
 
-// FUN_1098_1798 @ 1098:1798 — Enable dialog item
-//   Enables or disables a dialog control.
+// DlgItemEnable @ 1098:1798 (FUN_1098_1798) — enable/disable control
+//   (census role). [VERIFY]
 
-// FUN_1098_17ad @ 1098:17ad — Show dialog item
-//   Shows or hides a dialog control.
+// DlgItemShow @ 1098:17ad (FUN_1098_17ad) — show/hide control (census
+//   role). [VERIFY]
 
-// FUN_1098_17c2 @ 1098:17c2 — Set dialog item focus
-//   Sets focus to a dialog control.
+// DlgItemSetFocus @ 1098:17c2 (FUN_1098_17c2) — focus to a control
+//   (census role). [VERIFY]
 
-// FUN_1098_183d @ 1098:183d — Get dialog item rect
-//   Gets the screen rectangle of a dialog control.
+// DlgItemGetRect @ 1098:183d (FUN_1098_183d) — screen rect of a control
+//   (census role). [VERIFY]
 
-// FUN_1098_19ce @ 1098:19ce — Draw text helper
-//   Draws text into a DC with formatting options.
+// DrawTextHelper @ 1098:19ce (FUN_1098_19ce) — formatted text into a DC
+//   (census role). [VERIFY]
 
-// FUN_1098_1a01 @ 1098:1a01 — Fill rectangle
-//   Fills a rectangle with a brush via FillRect API.
+// FillRect @ 1098:1a01 (FUN_1098_1a01) — brush fill via FillRect (census
+//   role). [VERIFY]
 
-// FUN_1098_1a6e @ 1098:1a6e — Frame rectangle
-//   Draws a border around a rectangle.
+// FrameRect @ 1098:1a6e (FUN_1098_1a6e) — border around a rectangle
+//   (census role). [VERIFY]
 
-// FUN_1098_1ac5 @ 1098:1ac5 — Get text extent
-//   Calculates the width/height of a text string.
+// GetTextExtent @ 1098:1ac5 (FUN_1098_1ac5) — text width/height (census
+//   role). [VERIFY]
 
-// FUN_1098_1bb9 @ 1098:1bb9 — Set text color
-//   Sets the foreground text color in a DC.
+// SetTextColor @ 1098:1bb9 (FUN_1098_1bb9) — foreground text color
+//   (census role). [VERIFY]
 
-// FUN_1098_1c62 @ 1098:1c62 — Set background mode
-//   Sets the background mix mode (transparent/opaque) for text.
+// SetBkMode @ 1098:1c62 (FUN_1098_1c62) — background mix mode (census
+//   role). [VERIFY]
 
-// FUN_1098_1eca @ 1098:1eca — Set clip region
-//   Large function (~30 lines). Sets a clipping region in a DC.
-//   Used to restrict drawing to specific areas during partial redraws.
+// SetClipRegion @ 1098:1eca (FUN_1098_1eca) — ~30-line clip region for
+//   partial redraws (census role). [VERIFY]
 
-// FUN_1098_1fa3 @ 1098:1fa3 — Message loop (GetMessage/DispatchMessage)
-//   Large function (~30 lines). The main message pump.
-//   Loops calling GetMessage → TranslateMessage → DispatchMessage.
-//   Also handles idle-time processing and WM_QUIT detection.
+// MessagePump @ 1098:1fa3 (FUN_1098_1fa3) — the main message pump:
+//   GetMessage -> TranslateMessage -> DispatchMessage (ledger row 204:
+//   wave-26 1:1 port, win16shell_hh16.rs; census role kept).
 
 
 // ========================================================================
-// SEGMENT 1080: Widget/Property Access Layer (47 functions)
+// SEGMENT 1080 (HH16): API-Slot Forwarders, Callback Invokers, and the
+// Popup/Rect-Slot Registry (47 functions)
+//
+// (The law wins — see the file header. The census's "Widget/Property
+// Access Layer (OWL-like object model)" header and its get/set labels
+// belong to no HH16 body: the 1:1 HH16 port hh16_1080.rs shows slot
+// forwarders over the engine api object, far-callback invokers, and the
+// popup/rect-slot registry machinery. MAIN16's segment 1080 is a
+// different module with dialog procs — same seg number, different
+// binary. Several bodies (08c4/0815/0856/097f/0b10 and the 0cac/16ae/
+// 1708 family) are byte-identical twins shared with UNLOCK.EXE at the
+// same offsets (wave-31 ALIAS notes, hh16_1080.rs) — DGROUP immediates
+// differ by the +0x918 band.)
 // ========================================================================
 
-// Small get/set functions for window and widget properties. Each
-// function accesses a specific field in the widget data structure.
-// The consistent pattern suggests a Borland OWL-like object model.
+// ObjSlotCall0c @ 1080:0000 (FUN_1080_0000) — arg-object slot +0x0c
+//   call, default al=1 (hh16_1080.rs:571). (the old "Widget: constructor"
+//   label was wrong — the law wins.)
 
-// FUN_1080_0000 @ 1080:0000 — Widget: constructor
-//   Large function (~30 lines). Initializes widget base properties.
+// ObjSlotCall10 @ 1080:0035 (FUN_1080_0035) — arg-object slot +0x10
+//   call, void (hh16_1080.rs:582). (the old "Widget: destructor" label
+//   was wrong — the law wins.)
 
-// FUN_1080_0035 @ 1080:0035 — Widget: destructor
-//   Releases widget resources.
+// ApiSlotCall14 @ 1080:005c (FUN_1080_005c) — api slot +0x14 with a
+//   dword arg -> dx:ax; fires the deferred null-engine-api call first
+//   (hh16_1080.rs:591). (the old "Widget: get parent window" label was
+//   wrong — the law wins.)
 
-// FUN_1080_005c @ 1080:005c — Widget: get parent window
-// FUN_1080_00c0 @ 1080:00c0 — Widget: set parent window
-// FUN_1080_00f6 @ 1080:00f6 — Widget: get x position
-// FUN_1080_0127 @ 1080:0127 — Widget: set x position
-// FUN_1080_0150 @ 1080:0150 — Widget: get y position
-// FUN_1080_0177 @ 1080:0177 — Widget: set y position
-// FUN_1080_019e @ 1080:019e — Widget: get width
-// FUN_1080_01d5 @ 1080:01d5 — Widget: set width
+// ApiSlotCall18 @ 1080:00c0 (FUN_1080_00c0) — slot +0x18, (word, word,
+//   dword), void (hh16_1080.rs:612). (the old "Widget: set parent
+//   window" label was wrong — the law wins.)
 
-// FUN_1080_0347 @ 1080:0347 — Widget: get depth (z-order)
-//   Returns the z-order/depth index of the widget.
+// ApiSlotCall1c @ 1080:00f6 (FUN_1080_00f6) — double guard (api struct
+//   ptr and slot +0x1c), void (hh16_1080.rs:620). (the old "Widget: get
+//   x position" label was wrong — the law wins.)
 
-// FUN_1080_03cc @ 1080:03cc — Widget: set depth (z-order)
-// FUN_1080_0487 @ 1080:0487 — Widget: get visible flag
-// FUN_1080_04e9 @ 1080:04e9 — Widget: set visible flag
-// FUN_1080_0545 @ 1080:0545 — Widget: get enabled flag
-// FUN_1080_05af @ 1080:05af — Widget: set enabled flag
-// FUN_1080_05e7 @ 1080:05e7 — Widget: get clipped flag
-// FUN_1080_0619 @ 1080:0619 — Widget: set clipped flag
+// ApiSlotCall20 @ 1080:0127 (FUN_1080_0127) — slot +0x20, void
+//   (hh16_1080.rs:628). (the old "Widget: set x position" label was
+//   wrong — the law wins.)
 
-// FUN_1080_065d @ 1080:065d — Widget: draw callback dispatch
-//   Calls the segment-specific draw function. Used when the engine
-//   needs to draw a widget by its type code.
+// ObjSlotCall24 @ 1080:0150 (FUN_1080_0150) — arg-object slot +0x24,
+//   void (hh16_1080.rs:635). (the old "Widget: get y position" label was
+//   wrong — the law wins.)
 
-// FUN_1080_06b7 @ 1080:06b7 — Widget: get title text
-// FUN_1080_06fa @ 1080:06fa — Widget: set title text
+// ObjSlotCall28 @ 1080:0177 (FUN_1080_0177) — arg-object slot +0x28,
+//   void (hh16_1080.rs:643). (the old "Widget: set y position" label was
+//   wrong — the law wins.)
 
-// FUN_1080_07a6 @ 1080:07a6 — Widget: hit test
-//   Large function (~25 lines). Tests if a point (x,y) is inside
-//   the widget's bounding rectangle.
+// ApiSlotGet2c @ 1080:019e (FUN_1080_019e) — slot +0x2c, al, default 0
+//   (hh16_1080.rs:651). (the old "Widget: get width" label was wrong —
+//   the law wins.)
 
-// FUN_1080_0815 @ 1080:0815 — Widget: get bounding rect
-// FUN_1080_0856 @ 1080:0856 — Widget: set bounding rect
-// FUN_1080_08c4 @ 1080:08c4 — Widget: draw (main render entry)
-//   Large function (~50 lines). Main widget drawing function.
-//   Sets up DC, applies clip region, calls draw callback,
-//   and restores DC state.
+// ApiSlotGet30 @ 1080:01d5 (FUN_1080_01d5) — slot +0x30, al, default 1
+//   (hh16_1080.rs:660). (the old "Widget: set width" label was wrong —
+//   the law wins.)
 
-// FUN_1080_097f @ 1080:097f — Widget: get font
-// FUN_1080_0a15 @ 1080:0a15 — Widget: set font
-// FUN_1080_0a79 @ 1080:0a79 — Widget: get text color
-// FUN_1080_0b10 @ 1080:0b10 — Widget: draw text centered
-//   Large function (~80 lines). Draws text centered within the
-//   widget's bounding rectangle.
+// ApiSlotCall48 @ 1080:0347 (FUN_1080_0347) — slot +0x48, four words
+//   (hh16_1080.rs:736). (the old "Widget: get depth (z-order)" label was
+//   wrong — the law wins.)
 
-// FUN_1080_0cac @ 1080:0cac — Widget: get pen color
-// FUN_1080_0d2e @ 1080:0d2e — Widget: set pen color
-// FUN_1080_0d89 @ 1080:0d89 — Widget: get brush color
-// FUN_1080_0dac @ 1080:0dac — Widget: set brush color
+// ApiDeferredCall @ 1080:03cc (FUN_1080_03cc) — the deferred-call
+//   registrar: null engine api -> set the flag byte and park the dword
+//   at DGROUP 0x6164; else dispatch slot +0x50 (hh16_1080.rs:762).
+//   (the old "Widget: set depth (z-order)" label was wrong — the law
+//   wins.)
 
-// FUN_1080_0eaf @ 1080:0eaf — Widget: draw line
-//   Draws a line from (x1,y1) to (x2,y2) using the widget's pen.
+// ApiSlotCall5c @ 1080:0487 (FUN_1080_0487) — slot +0x5c, one word
+//   (hh16_1080.rs:798). (the old "Widget: get visible flag" label was
+//   wrong — the law wins.)
 
-// FUN_1080_0f2d @ 1080:0f2d — Widget: draw rectangle outline
-// FUN_1080_0fba @ 1080:0fba — Widget: fill rectangle
-// FUN_1080_0fff @ 1080:0fff — Widget: draw rounded rectangle
-//   Large function (~25 lines). Draws a rectangle with rounded corners.
+// ApiSlotCall64 @ 1080:04e9 (FUN_1080_04e9) — slot +0x64, void
+//   (hh16_1080.rs:814). (the old "Widget: set visible flag" label was
+//   wrong — the law wins.)
 
-// FUN_1080_106e @ 1080:106e — Widget: draw ellipse
-// FUN_1080_1117 @ 1080:1117 — Widget: invalidate (mark dirty)
-// FUN_1080_118b @ 1080:118b — Widget: update (force repaint)
+// ApiSlotCall6c @ 1080:0545 (FUN_1080_0545) — slot +0x6c, dword
+//   (hh16_1080.rs:829). (the old "Widget: get enabled flag" label was
+//   wrong — the law wins.)
 
-// FUN_1080_1525 @ 1080:1525 — Widget: get first child
-//   Returns the first child widget in the child list.
+// ApiSlotCall74 @ 1080:05af (FUN_1080_05af) — slot +0x74, four words,
+//   void (hh16_1080.rs:847). (the old "Widget: set enabled flag" label
+//   was wrong — the law wins.)
 
-// FUN_1080_15c9 @ 1080:15c9 — Widget: get next sibling
-// FUN_1080_15f2 @ 1080:15f2 — Widget: add child
-// FUN_1080_16ae @ 1080:16ae — Widget: remove child
-// FUN_1080_1708 @ 1080:1708 — Widget: bring to front
-// FUN_1080_1876 @ 1080:1876 — Widget: send to back
-// FUN_1080_1b62 @ 1080:1b62 — Widget: find by point
-//   Large function (~25 lines). Returns the topmost child widget
-//   that contains the given point (for mouse hit testing).
+// ApiSlotCall78 @ 1080:05e7 (FUN_1080_05e7) — slot +0x78, two words,
+//   void (hh16_1080.rs:855; map popup_defer_1080_05e7 is this same
+//   HH16-native reading). (the old "Widget: get clipped flag" label was
+//   wrong — the law wins.)
+
+// CallbackInvokeWord @ 1080:0619 (FUN_1080_0619) — far-callback invoker:
+//   `lcall [bp+N]` with one word (hh16_1080.rs:867; consumed by the
+//   1038 dispatch helpers Invoke/FUN_1038_0066). (the old "Widget: set
+//   clipped flag" label was wrong — the law wins.)
+
+// CallbackInvoke0 @ 1080:065d (FUN_1080_065d) — far-callback invoker,
+//   no args (hh16_1080.rs:882). (the census "Widget: draw callback
+//   dispatch" role survives as this same reading.)
+
+// CallbackInvokeBlocks @ 1080:06b7 (FUN_1080_06b7) — far(dword, blk8,
+//   blk8, word) with the two 1000:4831 register-arg probes before the
+//   call (hh16_1080.rs:909; map gport_draw_06b7/probe_block_4831). (the
+//   old "Widget: get title text" label was wrong — the law wins.)
+
+// CallbackInvoke4W @ 1080:06fa (FUN_1080_06fa) — far-callback invoker,
+//   four words (hh16_1080.rs:929). (the old "Widget: set title text"
+//   label was wrong — the law wins.)
+
+// SpecEntryRegister @ 1080:07a6 (FUN_1080_07a6) — register an {off, seg}
+//   value as a 6-byte spec entry unless any live entry probes busy or
+//   the table is full (20) (hh16_1080.rs:962). (the old "Widget: hit
+//   test" label was wrong — the law wins.)
+
+// SpecScanPumped @ 1080:0a15 (FUN_1080_0a15) — pump-paced scan for the
+//   first spec index whose 10a0:1609 probe misses (-1 sentinel);
+//   returns di (0 = the never-succeeded path's uninitialized register,
+//   header law note) (hh16_1080.rs:1022). (the old "Widget: set font"
+//   label was wrong — the law wins.)
+
+// SpecScanBare @ 1080:0a79 (FUN_1080_0a79) — the same scan without the
+//   pumps, probe 10a0:163e, keeping the last -1 in di (hh16_1080.rs:1047).
+//   (the old "Widget: get text color" label was wrong — the law wins.)
+
+// ExtensionString @ 1080:0815 (FUN_1080_0815) — extension word ->
+//   ".dll" / ".rf" / "" (hh16_1080.rs header; LoadLibrary search
+//   family; UNLOCK-shared body). (the old "Widget: get bounding rect"
+//   label was wrong — the law wins.)
+
+// Dos83Clamp @ 1080:0856 (FUN_1080_0856) — 8.3 clamp+append
+//   (hh16_1080.rs header; UNLOCK-shared body; map build_candidate).
+//   (the old "Widget: set bounding rect" label was wrong — the law
+//   wins.)
+
+// SpecCandidateProbe @ 1080:08c4 (FUN_1080_08c4) — candidate render +
+//   probe: (path, spec, index, token|None, w12, w14) -> probe word
+//   (hh16_1080.rs:300; body owned by the unlock_loader module — the
+//   HH16/UNLOCK same-offset twin). (the old "Widget: draw (main render
+//   entry)" label was wrong — the law wins.)
+
+// SpecProbeNoToken @ 1080:097f (FUN_1080_097f) — NULL-token probe shape
+//   (hh16_1080.rs:314; UNLOCK-shared; map path_spec_count). (the old
+//   "Widget: get font" label was wrong — the law wins.)
+
+// LoadLibraryDriver @ 1080:0b10 (FUN_1080_0b10) — the LoadLibrary search
+//   driver (hh16_1080.rs header:24; UNLOCK-shared body). (the old
+//   "Widget: draw text centered" label was wrong — the law wins.)
+
+// PromptSpecWalk @ 1080:0cac (FUN_1080_0cac) — registers the popup-mode
+//   cell (ds:0x61e0) then walks spec indices 1.. rendering the
+//   "Alternate Directory" prompt (10c0:0b96), piping through
+//   10a8:004f + 1050:1dc7 (hh16_1080.rs:1122; wave-31 HH16/UNLOCK
+//   byte-twin, DGROUP +0x918 band). (the old "Widget: get pen color"
+//   label was wrong — the law wins.)
+
+// PopupReset @ 1080:0d2e (FUN_1080_0d2e) — mode word 0x61e0 = 3 (the
+//   reset posture), HH16 10c0:097f reset, spec walk (w60-popup §2.4;
+//   hh16_1080.rs:1159). (the old "Widget: set pen color" label was
+//   wrong — the law wins.)
+
+// AnnounceForward @ 1080:0d89 (FUN_1080_0d89) — 1020:0c15 forwarder
+//   (hh16_1080.rs:1182; Paint in the scene lane). (the old "Widget: get
+//   brush color" label was wrong — the law wins.)
+
+// PopupAnnounce @ 1080:0dac (FUN_1080_0dac) — 10c0:0582 renders the
+//   popup name for the id, then 0d89 hands it to 1020:0c15
+//   (w60-popup §2.4; hh16_1080.rs:1190). (the old "Widget: set brush
+//   color" label was wrong — the law wins.)
+
+// DisposeGamePopup @ 1080:0eaf (FUN_1080_0eaf) — close the popup with
+//   this id: validate via 10c0:053c, trace-and-bail on an invalid id
+//   (binary's own strings "DisposeGamePopup" and "GetPopupId returned
+//   invalid id" — naming law 2a), else announce + 10c0:04d7 + clear the
+//   slot (w60-popup §2.4; hh16_1080.rs:1254). (the old "Widget: draw
+//   line" label was wrong — the law wins.)
+
+// PopupCloseAll @ 1080:0f2d (FUN_1080_0f2d) — close every live popup
+//   through 0eaf (w60-popup §2.4; hh16_1080.rs:1274). (the old "Widget:
+//   fill rectangle" label was wrong — the law wins.)
+
+// PopupFlush @ 1080:0fba (FUN_1080_0fba) — drive 10c0:06eb over every
+//   live popup (w60-popup §2.4; hh16_1080.rs:1296; map popup_06eb/
+//   flush_1080_0fba). (the old "Widget: draw rounded rectangle" label
+//   was wrong — the law wins.)
+
+// PopupShowAll @ 1080:0fff (FUN_1080_0fff) — 1090:0000 begin / 10c0:05af
+//   (SHOW) per live popup / 1090:003a end (w60-popup §2.4;
+//   hh16_1080.rs:1306). (the old "Widget: draw ellipse" label was wrong
+//   — the law wins.)
+
+// PopupMove @ 1080:106e (FUN_1080_106e) — move popup target: 10c0:0560
+//   delta + 06fa (w60-popup §2.4). (the old "Widget: invalidate (mark
+//   dirty)" label was wrong — the law wins.)
+
+// SlotMarker @ 1080:1117 (FUN_1080_1117) — no-op body (prologue + stack
+//   check only); the (slot, word) marker calls land in the host seam
+//   (hh16_1080.rs:1362, marker_1117: 1 on show paths, 0xffff on
+//   hide/clear). (the census "Widget: invalidate" role is retired.)
+
+// SlotObjectClear @ 1080:118b (FUN_1080_118b) — clear the rect slot's
+//   object ptr (0x6286/0x6288); fire the marker with 0xffff when the
+//   slot was active (hh16_1080.rs:1396). (the old "Widget: update
+//   (force repaint)" label was wrong — the law wins.)
+
+// SlotDispose @ 1080:1525 (FUN_1080_1525) — blit-out and free slot:
+//   1138:0000(0x10e0, 0x150f), guard slot, size via 1138:030b, credit
+//   the DGROUP:0x10 accumulator, vt[0](obj, 3) raise, clear the slot
+//   (hh16_1080.rs:1555). (the old "Widget: get first child" label was
+//   wrong — the law wins.)
+
+// SlotDisposeAll @ 1080:15c9 (FUN_1080_15c9) — 1525 over all 8 slots
+//   (hh16_1080.rs:1579). (the old "Widget: get next sibling" label was
+//   wrong — the law wins.)
+
+// SlotRouteAll @ 1080:15f2 (FUN_1080_15f2) — 1876 over all 8 slots (far
+//   call via fixup even though same-segment) (hh16_1080.rs:1587). (the
+//   old "Widget: add child" label was wrong — the law wins.)
+
+// SlotShow @ 1080:16ae (FUN_1080_16ae) — show: vt+0x5c, set active, fire
+//   the 1117 marker(1) (hh16_1080.rs:1618; wave-31 HH16/UNLOCK
+//   byte-twin). (the old "Widget: remove child" label was wrong — the
+//   law wins.)
+
+// SlotHide @ 1080:1708 (FUN_1080_1708) — hide: vt+0x60, clear active,
+//   marker(0xffff) (hh16_1080.rs:1641; wave-31 byte-twin). (the old
+//   "Widget: bring to front" label was wrong — the law wins.)
+
+// SlotRoute @ 1080:1876 (FUN_1080_1876) — route by flag_c: 1 -> show
+//   (16ae), 0 -> hide (1708); only for live, unflagged slots
+//   (hh16_1080.rs:1709). (the old "Widget: send to back" label was wrong
+//   — the law wins.)
+
+// SlotVt20 @ 1080:1b62 (FUN_1080_1b62) — vt+0x20(obj, dword, word,
+//   word) for a live slot (hh16_1080.rs:1838). (the old "Widget: find by
+//   point" label was wrong — the law wins.)

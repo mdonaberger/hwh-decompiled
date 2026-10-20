@@ -69,7 +69,8 @@ pub const VPTR_WORD_1108: u16 = 0x1108;
 
 /// The string-class tag (decomp render `s_out_of_memory_11c0_1dde + 5`).
 pub const TAG_STRING: u16 = 0x1de3;
-
+/// Far → BTreeMap key for the test `Fixture` (seg:off packed u32).
+#[cfg(test)]
 fn key(p: Far) -> u32 {
     ((p.seg as u32) << 16) | p.off as u32
 }
@@ -101,7 +102,7 @@ pub trait Seg1108Host {
     /// free (1000:3fa4) — 0f3c's buffer release.
     fn free_1000_3fa4(&mut self, p: Far);
     /// stack check (4106) — event-only (house law).
-    fn stack_check_1000_4106(&mut self, n: u16) {}
+    fn stack_check_1000_4106(&mut self, _n: u16) {}
 
     // ---- engine imports ----
     /// 1190:0000 streamable-base ctor (0e42/0fa8/12cc — landed twin
@@ -338,7 +339,7 @@ pub fn FUN_1108_1486(env: &mut dyn Seg1108Host, this: Far, other: Far) -> Far {
 /// new_len, buf = 4080(cap lo word) [OLD BUF NOT FREED — asm law];
 /// fstrcpy(buf, src); len = strlen(buf). Returns this.
 pub fn FUN_1108_10a6(env: &mut dyn Seg1108Host, this: Far, src: Far) -> Far {
-    let zero = Far::NULL;
+    let _zero = Far::NULL;
     if src.off == 0 && src.seg == 0 {
         env.put_dword(Far { off: this.off.wrapping_add(4), seg: this.seg }, 0);
         let buf = unpack(env.get_dword(Far { off: this.off.wrapping_add(8), seg: this.seg }));

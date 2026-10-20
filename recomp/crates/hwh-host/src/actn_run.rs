@@ -1,4 +1,6 @@
-//! ACTN action-program runner (face-asm/FINDINGS.md §5-6).
+//! ACTN action-program runner (self-contained law — the lost 2026-10-15
+//! findings doc's §5-6; the law text survives here and in the actn.rs/
+//! player.rs cites, re-derived from the golden capture).
 //!
 //! A mood op whose (body, mood) has an ACTN record — and, wave-26, the
 //! act verbs op-1/op-19 (`Command::Pose`/`Command::Action`, both the

@@ -296,17 +296,25 @@ fn decode_record(inner: &str) -> Command {
     }
 
     if inner.starts_with("9 ") {
-        // << 9 style \rTitle\0 alignment >>
+        // << 9 style \rTitle\0 alignment >> — `post` captures the raw tail
+        // VERBATIM (the leading `\r` escape, the `\s` escapes, the `\0`
+        // terminator and the trailing bytes), mirroring hwh_hhi's op-9
+        // parse (parse.rs:537-556). The w56-title lane's placement law
+        // rides the escape (leading `\r` = ONE blank first line — demo's
+        // two cards sit one 45-raw-px pitch below the band, census
+        // target/w55-title FINDINGS §2); the unescaped `text` field strips
+        // it, so the escape must reach the renderer through `post`.
         let rest = &inner[2..];
-        let parts: Vec<&str> = rest.splitn(2, ' ').collect();
-        let style: i32 = parts[0].trim().parse().unwrap_or(0);
-        let title_raw = parts.get(1).copied().unwrap_or("");
-        let title_text = title_raw
+        let style_end = rest.find(' ').unwrap_or(rest.len());
+        let style: i32 = rest[..style_end].trim().parse().unwrap_or(0);
+        let post = rest[style_end..].to_string();
+        let title_text = post
+            .trim_start_matches(' ')
             .trim_start_matches("\\r")
             .split("\\0")
             .next()
             .unwrap_or("");
-        return Command::Title { style, text: hwh_hhi::unescape(title_text), post: String::new() };
+        return Command::Title { style, text: hwh_hhi::unescape(title_text), post };
     }
 
     if inner.starts_with("8 ") || inner.starts_with("8\t") {

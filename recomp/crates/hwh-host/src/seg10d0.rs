@@ -1,7 +1,7 @@
 //! Seg-10d0 pose-list nodes + menu-entry nodes (MAIN16.DLL ordinal 27,
 //! runtime cite `10d0`, NE table entry 31, file `0x041c00`, len `0x1e3b`).
 //!
-//! Sources: decomp `decomp/main16_raw.c:17380-18034` (the twelve
+//! Sources: decomp `decomp/main16_raw.c:17380-18034` (the sixteen
 //! `FUN_10d0_*` bodies ported below) cross-checked instruction-for-
 //! instruction against capstone 16-bit disassembly of
 //! `iso_extract/MAIN16.DLL` seg 31 (1018-method: maint.rs header; cite
@@ -28,14 +28,18 @@
 //!     block +0x19..+0x1f, a word counter +0x21 and two far
 //!     callback/argument pairs +0x23/+0x27.
 //!
-//! # Coverage decisions (wave-28 grep rule)
+//! # Coverage decisions (wave-28 grep rule, updated wave 61)
 //!
-//! `FUN_10d0_18b2`, `FUN_10d0_1968`, `FUN_10d0_1a68`, `FUN_10d0_1ae2`,
-//! `FUN_10d0_1c36` already appear under `recomp/crates/`
-//! (hwh-host maint.rs trait edges `menu_append_18b2`/`menu_create_1968`/
-//! `menu_mode_1a68`/`menu_commit_1ae2`/`menu_open_1c36`, plus the
-//! hwh-assets db.rs / hwh-logic state_ops.rs commit-law models) and are
-//! NOT duplicated here; where a ported body calls them they appear in
+//! `FUN_10d0_1ae2` (the commit) stays ported in seg1058.rs
+//! (`popup_commit_1ae2`) and is NOT duplicated here. The other four
+//! former GAP bodies landed here in wave 61, body-exact from decomp +
+//! raw-NE asm: [`menu_append_18b2`], [`menu_create_drain_1968`],
+//! [`menu_mode_1a68`], [`menu_select_1c36`]. The maint.rs /
+//! seg1018.rs trait edges of the same names remain the (unwired)
+//! call edges of the 1018 builders; the hwh-assets db.rs /
+//! hwh-logic state_ops.rs `1968`/`1ae2` semantic models lose their
+//! popup roles to these 1:1 bodies (ledger rows to flip). Where a
+//! ported body calls a still-covered seam it appears in
 //! [`Seg10d0Api`] with the exact same shapes maint.rs documents.
 //! Everything else `FUN_10d0_*` in the decomp is ported below.
 //!
@@ -66,16 +70,30 @@
 //!   * `FUN_10d0_1c99`'s not-found return is `mov al,0` with `ah`
 //!     stale `0xff` from the failed search's `0xffff` — the decomp's
 //!     `0xff00` is reproduced exactly.
+//!   * The `18b2`/`1968` tails move the never-written frame local
+//!     `[bp-0x24]` to DGROUP:0x14 (`0x1936`/`0x1a0a` — Ghidra renders
+//!     it as the garbage `local_26` / `iVar6-0x26` stores); modeled as
+//!     the [`menu_append_18b2`] / [`menu_create_drain_1968`]
+//!     `stale_bp24` argument, the same residue as
+//!     [`copy_refarray_17c7`].
+//!   * `FUN_10d0_1c36`'s returns are `mov al,0/1` over a stale `ah`
+//!     (the index's high byte, or the +0x250 return's high byte) —
+//!     decomp's `(int8)(param_2 >> 8) << 8` / `CONCAT31` renders, the
+//!     same law as [`find_select_1c99`]'s `0xff00`.
 //!
-//! Caller census (NE fixups, tseg=27): 06d8 ← 1148:2c5c; 075a ←
-//! 1148:2d14; 0c6a ← 1148:2d5c; 0cc2 ← 1158:2b8b (+ internal 06d8/075a);
-//! 12da ← 1018:14ef; 1594 ← 1018:03b0/03c2/03d4; 1698 ← 1594/160c
-//! internal; 1706 ← 1018:0d1f/0d33/0d47/2baf + tail table `0x1e37`;
-//! 1a18 ← 1018:04b8/0511; 1a68 ← 1018 (six sites, maint.rs); 1c36 ←
-//! 1018 (six sites, maint.rs); 1c99 ← 1018:1333; 1d7b ← 1018:04d6/052f.
+//! Caller census (NE fixups, tseg=27; the 1018 entries re-verified
+//! wave 61 against MAIN16.DLL's seg-1018 Borland reloc block): 06d8 ←
+//! 1148:2c5c; 075a ← 1148:2d14; 0c6a ← 1148:2d5c; 0cc2 ← 1158:2b8b
+//! (+ internal 06d8/075a); 12da ← 1018:14ef; 1594 ← 1018:03b0/03c2/03d4;
+//! 1698 ← 1594/160c internal; 1706 ← 1018:0d1f/0d33/0d47/2baf + tail
+//! table `0x1e37`; 1a18 ← 1018:04b8/0511; 18b2 ← 1018:0e50/1bf9/2437;
+//! 1968 ← 1018:0e0a/1a5c/1aef/1bb3/23ee; 1a68 ←
+//! 1018:0818/1017/1110/1d8c/1da0/1fa9/2016/2802/2828; 1c36 ←
+//! 1018:0e76/0f5d/12d3/1c3f; 1c99 ← 1018:1333; 1d7b ← 1018:04d6/052f.
 //!
-//! Zero render delta: unwired infrastructure — lib.rs gains one
-//! `pub mod` line and nothing consumes it, exactly like maint.rs.
+//! Zero render delta: unwired infrastructure — the wave-61 quartet is
+//! body-porting only, no caller changes anywhere, exactly like the
+//! module's original landing.
 
 use crate::maint::Far;
 
@@ -107,6 +125,15 @@ pub const POSE_DESC_OFF: u16 = 0x1e2f;
 /// (fixup site `0x17dd`, typ5).
 pub const DGROUP_STACKFLAG_OFF: u16 = 0x1fb4;
 pub const BLOB_17B1_OFF: u16 = 0x17b1;
+/// `FUN_11b0_0000` head args of [`menu_append_18b2`] /
+/// [`menu_create_drain_1968`]: ax = the `10d0:1338` exception-context
+/// offset (typ5 fixups `0x18c4`/`0x197a` — the same word the commit
+/// packet pushes as its template offset, seg1058.rs step 3), bx = the
+/// per-body data-blob offsets (typ5 fixups `0x18c7` → `10d0:189c`,
+/// `0x197d` → `10d0:1952`).
+pub const EXC_CTX_1338_OFF: u16 = 0x1338;
+pub const BLOB_189C_OFF: u16 = 0x189c;
+pub const BLOB_1952_OFF: u16 = 0x1952;
 
 // Pose-node raw-layout offsets (byte offsets into [`PoseNode::raw`]).
 /// +0x00 tag; +0x02 descriptor; +0x04 mode byte (`pose_reset_1698`,
@@ -268,6 +295,37 @@ pub trait Seg10d0Api {
     /// api vtable slot +0x254 with the node's pop-up far handle
     /// (asm `0x1ddf-0x1df0`), returning ax (the pre-decrement count).
     fn popup_release_254(&mut self, popup: Far) -> u16;
+    /// `FUN_1020_0aa1(list: far, index: dword)` → removed entry far
+    /// (dx:ax; decomp :8195-8230): shifts the tail down, count −1;
+    /// out-of-range index aborts via `FUN_10e0_1a6d` and returns 0:0.
+    /// [`menu_create_drain_1968`]'s drain is this module's only caller.
+    fn list_remove_0aa1(&mut self, list: Far, index: u32) -> Far;
+    /// `FUN_11b0_030b(obj: far, flag: word)` → ax — the object-tally
+    /// helper (seg 11b0, no MAIN16 body; the seg1018.rs
+    /// `trace_11b0_030b` model, 269c asm `0x273f-0x274f`; here the
+    /// packed word is the literal `push 0` at `0x19b1`). The result
+    /// feeds `add dword ss:[0x10], eax` (`0x19c1-0x19c9`).
+    fn tally_030b(&mut self, obj: Far, flag: u16) -> u16;
+    /// The entry's class-dtor indirect far call, vtable slot 0 (asm
+    /// `0x19cb-0x19e1`: push literal 3, entry seg, entry off; `les
+    /// bx,[entry]; les bx,es:[bx]; lcall es:[bx]`; `add sp,6`) — the
+    /// same shape seg1018.rs models as `vcall_w3_slot0` (269c asm
+    /// `0x275e-0x276f`). The twin vtable load `[1]` (`0x19d8` decomp
+    /// `pcVar2`) is dead in the emitted code and unmodeled.
+    fn vcall_w3_slot0(&mut self, this: Far);
+    /// api object (`DAT_11c0_4f0c`, `les bx,[0x4f0c]`) vtable slot
+    /// +0x238 — SHOW with the committed pop-up far (asm `0x1a94-0x1aa8`:
+    /// `push [+0x17]; push [+0x15]; lcall es:[bx+0x238]; add sp,4`;
+    /// engine mirror `10c0:0657`, hh16_1128_10c0.rs). This slot's sole
+    /// MAIN16 consumer is the [`menu_mode_1a68`] arm.
+    fn popup_show_238(&mut self, popup: Far);
+    /// api vtable slot +0x23c — HIDE with the committed pop-up far
+    /// (asm `0x1abd-0x1ad1`; engine mirror `10c0:068d`).
+    fn popup_hide_23c(&mut self, popup: Far);
+    /// api vtable slot +0x250 — COUNT COMMIT with (pop-up far, index
+    /// word) (asm `0x1c72-0x1c8f`: push idx+1, [+0x17], [+0x15];
+    /// `lcall es:[bx+0x250]; add sp,6`; engine mirror `10c0:082f`).
+    fn popup_count_250(&mut self, popup: Far, index: u16) -> u16;
     /// Indirect far call through the node's +0x23 callback with the +0x27
     /// far argument (asm `0x1e06-0x1e18`: push [+0x29]; push [+0x27];
     /// `lcall es:[bx+0x23]`).
@@ -522,6 +580,163 @@ pub fn set_callbacks_1d7b(node: &mut PoseNode, callback: Far, arg: Far) {
         .copy_from_slice(&[arg.off.to_le_bytes(), arg.seg.to_le_bytes()].concat());
 }
 
+// ── Menu lifecycle: append / drain / latch / select (18b2/1968/1a68/1c36)
+
+/// `FUN_10d0_18b2` (decomp :17599-17626; asm `10d0:18b2-0x1943`): append
+/// one menu entry constructed from `item` to the container's interior
+/// list (`this+5`).
+///
+/// Order (all 1:1): head `FUN_11b0_0000(10d0:1338, 10d0:189c)`
+/// (`0x18c4-0x18cf`); alloc a `0x10` list node (`FUN_1000_402a`,
+/// `0x18cf-0x18d1`); on success `FUN_1108_0fa8(node, item)` (`0x18e3-
+/// 0x18f9`; the Borland try markers `[bp-0x18]=0xe/6` unmodeled, same
+/// as [`copy_refarray_17c7`]) and `sub dword ss:[0x10],4` (`0x18fc`);
+/// then — success or not — append the node far to `this+5`
+/// (`FUN_1020_095b`, `0x191e-0x1933`); tail: the stale frame local
+/// `[bp-0x24]` (never stored — Borland slop) to DGROUP:0x14
+/// (`0x1936-0x1939`).
+///
+/// Callers (NE PTR32 fixups, seg 1018): `0x0e50` (`FUN_1018_0ded`),
+/// `0x1bf9` (`popup_rebuild_1b1a` band), `0x2437` (`popup_teardown_1a40`
+/// band) — the maint.rs / seg1018.rs `menu_append_18b2` seam edges,
+/// unwired.
+pub fn menu_append_18b2(
+    api: &mut dyn Seg10d0Api,
+    container: &PoseNode,
+    item: Far,
+    stale_bp24: u16,
+) {
+    api.kitchen_sink_11b0(EXC_CTX_1338_OFF, BLOB_189C_OFF);
+    // asm 0x18cf-0x18e1: FUN_1000_402a(0x10) → [bp-6]/[bp-4]; `or ax,dx`
+    // / je skips the ctor arm when the alloc failed.
+    let node = api.heap_alloc_402a(LIST_NODE_ALLOC);
+    if let Some(n) = node {
+        // asm 0x18e3-0x18f9: FUN_1108_0fa8(node, [bp+0xa]/[bp+0xc]).
+        api.node_ctor_0fa8(n, item);
+        // asm 0x18fc: sub dword ss:[0x10], 4.
+        api.obj_counter_add(-4);
+    }
+    // asm 0x190a-0x1933: the node far (0:0 on alloc failure) is appended
+    // to this+5 unconditionally.
+    api.list_append_095b(container.list_base(), node.unwrap_or(Far { off: 0, seg: 0 }));
+    api.frame_word14_set(stale_bp24);
+}
+
+/// `FUN_10d0_1968` (decomp :17627-17716; asm `10d0:1968-0x1a17`): make
+/// the container reusable — drain the interior RefArray, then clear the
+/// selection word +0x21.
+///
+/// Loop law (asm entry `0x1985` → tail `0x19eb-0x19ff`): `les
+/// bx,[bp+6]; cmp dword es:[bx+9],0` re-reads the engine-side count
+/// every pass, and each pass removes index 0 (`FUN_1020_0aa1(this+5,
+/// 0)`, `0x1987-0x1999` — the o32 `push 0` index) whose in-range remove
+/// drops dword +4 by exactly one (decomp :8227), so the drain is
+/// exactly count passes; the mirror syncs that decrement. A removed
+/// 0:0 entry (`0x199c-0x19af` `cmp/je`) skips the dispose arms; a live
+/// entry gets `FUN_11b0_030b(entry, 0)` → ax (`0x19b1-0x19be`), the
+/// tally `add dword ss:[0x10], eax` (`0x19c1-0x19c9`), then the class
+/// dtor through vtable slot 0 with the literal-3 pack (`0x19cb-0x19e1`).
+/// Tail: selection word +0x21 = 0 (`0x1a01-0x1a08`); the stale
+/// `[bp-0x24]` → DGROUP:0x14 (`0x1a0a-0x1a0d`). Head
+/// `FUN_11b0_0000(10d0:1338, 10d0:1952)` (`0x197a-0x1980`).
+///
+/// Callers (NE PTR32 fixups, seg 1018): `0x0e0a` (`FUN_1018_0ded`),
+/// `0x1a5c`/`0x1aef` (teardown `1a40` band), `0x1bb3` (`popup_rebuild_
+/// 1b1a` band), `0x23ee` (`pose_menu_setup_23d0`); plus the in-segment
+/// [`pose_dtor_1706`] edge (asm `0x173c`, the
+/// [`Seg10d0Api::menu_create_1968`] seam).
+pub fn menu_create_drain_1968(
+    api: &mut dyn Seg10d0Api,
+    container: &mut PoseNode,
+    stale_bp24: u16,
+) {
+    api.kitchen_sink_11b0(EXC_CTX_1338_OFF, BLOB_1952_OFF);
+    let list = container.list_base();
+    while container.list_count() != 0 {
+        // asm 0x1987-0x1999: FUN_1020_0aa1(this+5, 0). Its in-range
+        // remove just dropped dword +4 by one (decomp :8227); the
+        // mirror — the engine-memory stand-in — keeps pace.
+        let entry = api.list_remove_0aa1(list, 0);
+        container.set_list_count(container.list_count() - 1);
+        if entry != Far::NULL {
+            // asm 0x19b1-0x19c9: FUN_11b0_030b(entry, 0) → tally ax.
+            let ax = api.tally_030b(entry, 0);
+            api.obj_counter_add(ax as i32);
+            // asm 0x19cb-0x19e1: vtable slot 0, literal-3 pack.
+            api.vcall_w3_slot0(entry);
+        }
+    }
+    // asm 0x1a01-0x1a08: mov word es:[bx+0x21], 0.
+    container.set_count21(0);
+    api.frame_word14_set(stale_bp24);
+}
+
+/// `FUN_10d0_1a68` (decomp :17743-17774; asm `10d0:1a68-0x1ae1`): the
+/// show/hide latch — write the mode byte +4 and flip the committed
+/// engine popup to match when its state would change.
+///
+/// Arms (asm `0x1a79-0x1ad1`; the decomp's nested ifs render these same
+/// two): committed id dword +0x15 == 0:0 → no call (`0x1a7c` `je`);
+/// `mode != 0 && old == 0` → api slot +0x238 SHOW (`0x1a94-0x1aa8`);
+/// `mode == 0 && old != 0` → api slot +0x23c HIDE (`0x1abd-0x1ad1`);
+/// otherwise silent. The byte store `mov byte es:[bx+4], al` lands on
+/// every path (`0x1ad4-0x1ada`).
+///
+/// Callers (NE PTR32 fixups, seg 1018): `0x0818`, `0x1017`, `0x1110`,
+/// `0x1d8c`, `0x1da0`, `0x1fa9`, `0x2016`, `0x2802`, `0x2828` — the
+/// maint.rs / seg1018.rs `menu_mode_1a68` seam edges, unwired.
+pub fn menu_mode_1a68(api: &mut dyn Seg10d0Api, container: &mut PoseNode, mode: u8) {
+    let popup = container.popup();
+    if popup != Far::NULL {
+        let old = container.mode();
+        if mode != 0 {
+            if old == 0 {
+                // asm 0x1a94-0x1aa8: SHOW(+0x238) with the cached id.
+                api.popup_show_238(popup);
+            }
+        } else if old != 0 {
+            // asm 0x1abd-0x1ad1: HIDE(+0x23c) with the cached id.
+            api.popup_hide_23c(popup);
+        }
+    }
+    container.raw[POSE_MODE] = mode;
+}
+
+/// `FUN_10d0_1c36` (decomp :17931-17962; asm `10d0:1c36-0x1c98`): store
+/// the selection word +0x21 and, when committed, push the selection to
+/// the engine (+0x250 COUNT COMMIT).
+///
+/// Bounds law (asm `0x1c48-0x1c57`): `mov si,[bp+0xa]; movsx eax,si;
+/// cmp eax,es:[bx+9]; jb ok` — the SIGN-extended index compared
+/// UNSIGNED against the count dword +9 (the [`find_1ce0`] loop law, so
+/// any index ≥ 0x8000 fails). Fail path returns `al = 0` over the
+/// stale `ah` = the index's high byte (`0x1c59`; the decomp's
+/// `(int8)(param_2 >> 8) << 8`). Success: `+0x21 = index` (`0x1c60-
+/// 0x1c63`); committed id ≠ 0:0 → api slot +0x250 with (id, +0x21 + 1)
+/// (`0x1c72-0x1c8f`, `add sp,6`); return `al = 1` over the stale `ah` =
+/// the +0x250 return's high byte, or the index's high byte when
+/// uncommitted (`0x1c92`; the decomp's `CONCAT31`).
+///
+/// Callers (NE PTR32 fixups, seg 1018): `0x0e76`, `0x0f5d`, `0x12d3`,
+/// `0x1c3f` — plus the in-segment [`find_select_1c99`] edge (asm
+/// `0x1ccd-0x1cd8`, the [`Seg10d0Api::menu_open_1c36`] seam).
+pub fn menu_select_1c36(api: &mut dyn Seg10d0Api, container: &mut PoseNode, index: u16) -> u16 {
+    // asm 0x1c48-0x1c57: movsx eax,si; cmp eax,[this+9]; jb ok — the
+    // 16-bit sign extension is exact (movsx), the compare unsigned.
+    if (index as i16 as i32) as u32 >= container.list_count() {
+        return index & 0xff00; // 0x1c59: mov al,0 — stale ah = index hi
+    }
+    container.set_count21(index); // 0x1c60-0x1c63: mov [this+0x21], si
+    // ax holds si from the movsx until the ret, so the uncommitted arm
+    // returns (index & 0xff00) | 1 (0x1c92 mov al,1).
+    let mut ax = index;
+    if container.popup() != Far::NULL {
+        // 0x1c72-0x1c8f: +0x250(id, idx+1); ax = the callee's ax.
+        ax = api.popup_count_250(container.popup(), container.count21().wrapping_add(1));
+    }
+    (ax & 0xff00) | 1
+}
+
 // ── Search + select (1ce0 / 1c99) ────────────────────────────────────────
 
 /// `FUN_10d0_1ce0` (decomp :17985-18010; asm `10d0:1ce0-0x1d7a`): first
@@ -662,6 +877,12 @@ mod tests {
         Sink11b0 { ax: u16, bx: u16 },
         Menu1968(Far),
         Menu1c36 { container: Far, index: u16 },
+        Remove0aa1 { list: Far, index: u32 },
+        Tally030b { obj: Far, flag: u16 },
+        VcallSlot0(Far),
+        Show238(Far),
+        Hide23c(Far),
+        Count250 { popup: Far, index: u16 },
         Counter(i32),
         Word14(u16),
     }
@@ -679,6 +900,12 @@ mod tests {
         opens: std::collections::VecDeque<u16>,
         /// scripted +0x254 results.
         releases: std::collections::VecDeque<u16>,
+        /// scripted 0aa1 removed-entry fars.
+        removes: std::collections::VecDeque<Far>,
+        /// scripted 030b tally results.
+        tallies: std::collections::VecDeque<u16>,
+        /// scripted +0x250 results.
+        counts: std::collections::VecDeque<u16>,
     }
 
     impl Rec {
@@ -751,6 +978,27 @@ mod tests {
         fn menu_open_1c36(&mut self, container: Far, index: u16) -> u16 {
             self.log.push(Call::Menu1c36 { container, index });
             self.opens.pop_front().unwrap_or(0)
+        }
+        fn list_remove_0aa1(&mut self, list: Far, index: u32) -> Far {
+            self.log.push(Call::Remove0aa1 { list, index });
+            self.removes.pop_front().unwrap_or(Far::NULL)
+        }
+        fn tally_030b(&mut self, obj: Far, flag: u16) -> u16 {
+            self.log.push(Call::Tally030b { obj, flag });
+            self.tallies.pop_front().unwrap_or(0)
+        }
+        fn vcall_w3_slot0(&mut self, this: Far) {
+            self.log.push(Call::VcallSlot0(this));
+        }
+        fn popup_show_238(&mut self, popup: Far) {
+            self.log.push(Call::Show238(popup));
+        }
+        fn popup_hide_23c(&mut self, popup: Far) {
+            self.log.push(Call::Hide23c(popup));
+        }
+        fn popup_count_250(&mut self, popup: Far, index: u16) -> u16 {
+            self.log.push(Call::Count250 { popup, index });
+            self.counts.pop_front().unwrap_or(0)
         }
         fn obj_counter_add(&mut self, delta: i32) {
             self.log.push(Call::Counter(delta));
@@ -1143,5 +1391,215 @@ mod tests {
         // the first argument never reaches the log.
         assert_eq!(api.log, vec![Call::Popup254(Far::NULL)]);
         assert_eq!(thing.count21(), 2);
+    }
+
+    /// A pose container with count/popup/count21/mode preset.
+    fn pose_container(off: u16, count: u32, popup: Far, count21: u16, mode: u8) -> PoseNode {
+        let mut n = PoseNode::new(Rec::far(off));
+        n.set_list_count(count);
+        n.set_popup(popup);
+        n.set_count21(count21);
+        n.raw[POSE_MODE] = mode;
+        n
+    }
+
+    // ── 18b2 ──
+
+    #[test]
+    fn menu_append_18b2_success_and_alloc_fail() {
+        // Success: asm 0x18b2-0x1943 order — sink head (10d0:1338,
+        // 10d0:189c), alloc 0x10, node ctor from item, counter −4,
+        // unconditional append to this+5, stale-word tail.
+        let mut api = Rec::default();
+        api.allocs.push_back(Some(Rec::far(0x7000)));
+        let item = Far { off: 0x0abc, seg: 0x10b8 };
+        let container = pose_container(0x2000, 1, Far::NULL, 0, 0);
+        menu_append_18b2(&mut api, &container, item, 0xaa);
+        assert_eq!(
+            api.log,
+            vec![
+                Call::Sink11b0 { ax: EXC_CTX_1338_OFF, bx: BLOB_189C_OFF },
+                Call::Alloc(LIST_NODE_ALLOC),
+                Call::NodeCtor0fa8 { node: Rec::far(0x7000), label: item },
+                Call::Counter(-4),
+                Call::Append095b { list: Rec::far(0x2005), node: Rec::far(0x7000) },
+                Call::Word14(0xaa),
+            ]
+        );
+        // Alloc failure (asm 0x18df or ax,dx / 0x18e1 je): the ctor and
+        // counter−4 are skipped but the 0:0 node is still appended.
+        let mut api = Rec::default();
+        api.allocs.push_back(None);
+        let container = pose_container(0x2000, 1, Far::NULL, 0, 0);
+        menu_append_18b2(&mut api, &container, item, 0);
+        assert_eq!(
+            api.log,
+            vec![
+                Call::Sink11b0 { ax: EXC_CTX_1338_OFF, bx: BLOB_189C_OFF },
+                Call::Alloc(LIST_NODE_ALLOC),
+                Call::Append095b { list: Rec::far(0x2005), node: Far { off: 0, seg: 0 } },
+                Call::Word14(0),
+            ]
+        );
+    }
+
+    // ── 1968 ──
+
+    #[test]
+    fn menu_create_drain_1968_drains_live_entries() {
+        // count = 2 → exactly two 0aa1(index 0) passes; each live entry
+        // is tallied (counter += ax) and dtor'd through vtable slot 0;
+        // selection +0x21 zeroed at the tail; mirror count reaches 0.
+        let mut api = Rec::default();
+        api.removes.push_back(Rec::far(0x8000));
+        api.removes.push_back(Rec::far(0x8100));
+        api.tallies.push_back(0x10);
+        api.tallies.push_back(0x18);
+        let mut container = pose_container(0x3000, 2, Far::NULL, 7, 0);
+        menu_create_drain_1968(&mut api, &mut container, 0x33);
+        assert_eq!(
+            api.log,
+            vec![
+                Call::Sink11b0 { ax: EXC_CTX_1338_OFF, bx: BLOB_1952_OFF },
+                Call::Remove0aa1 { list: Rec::far(0x3005), index: 0 },
+                Call::Tally030b { obj: Rec::far(0x8000), flag: 0 },
+                Call::Counter(0x10),
+                Call::VcallSlot0(Rec::far(0x8000)),
+                Call::Remove0aa1 { list: Rec::far(0x3005), index: 0 },
+                Call::Tally030b { obj: Rec::far(0x8100), flag: 0 },
+                Call::Counter(0x18),
+                Call::VcallSlot0(Rec::far(0x8100)),
+                Call::Word14(0x33),
+            ]
+        );
+        assert_eq!(container.list_count(), 0);
+        assert_eq!(container.count21(), 0);
+    }
+
+    #[test]
+    fn menu_create_drain_1968_skips_null_entries_and_empty_lists() {
+        // A removed 0:0 entry (asm 0x19aa cmp / 0x19af je) skips the
+        // tally/dtor arms but still consumed one drain pass.
+        let mut api = Rec::default();
+        api.removes.push_back(Far { off: 0, seg: 0 });
+        api.removes.push_back(Rec::far(0x9000));
+        api.tallies.push_back(4);
+        let mut container = pose_container(0x4000, 2, Far::NULL, 0xffff, 0);
+        menu_create_drain_1968(&mut api, &mut container, 0);
+        assert_eq!(
+            api.log,
+            vec![
+                Call::Sink11b0 { ax: EXC_CTX_1338_OFF, bx: BLOB_1952_OFF },
+                Call::Remove0aa1 { list: Rec::far(0x4005), index: 0 },
+                Call::Remove0aa1 { list: Rec::far(0x4005), index: 0 },
+                Call::Tally030b { obj: Rec::far(0x9000), flag: 0 },
+                Call::Counter(4),
+                Call::VcallSlot0(Rec::far(0x9000)),
+                Call::Word14(0),
+            ]
+        );
+        assert_eq!(container.count21(), 0);
+        // Empty container: sink + tail only; +0x21 still zeroed.
+        let mut api = Rec::default();
+        let mut container = pose_container(0x5000, 0, Far::NULL, 0x1234, 0);
+        menu_create_drain_1968(&mut api, &mut container, 0);
+        assert_eq!(
+            api.log,
+            vec![
+                Call::Sink11b0 { ax: EXC_CTX_1338_OFF, bx: BLOB_1952_OFF },
+                Call::Word14(0),
+            ]
+        );
+        assert_eq!(container.count21(), 0);
+    }
+
+    // ── 1a68 ──
+
+    #[test]
+    fn menu_mode_1a68_show_hide_arms() {
+        // 0→1 with a committed id: SHOW(+0x238) only, then the byte
+        // store (asm 0x1a94-0x1aa8 / 0x1ad4).
+        let mut api = Rec::default();
+        let mut container = pose_container(0x6000, 0, Rec::far(0xbeef), 0, 0);
+        menu_mode_1a68(&mut api, &mut container, 1);
+        assert_eq!(api.log, vec![Call::Show238(Rec::far(0xbeef))]);
+        assert_eq!(container.mode(), 1);
+        // 1→0: HIDE(+0x23c) only (asm 0x1abd-0x1ad1).
+        let mut api = Rec::default();
+        let mut container = pose_container(0x6000, 0, Rec::far(0xbeef), 0, 1);
+        menu_mode_1a68(&mut api, &mut container, 0);
+        assert_eq!(api.log, vec![Call::Hide23c(Rec::far(0xbeef))]);
+        assert_eq!(container.mode(), 0);
+        // Same-state writes stay silent: 0→0 and 1→1 issue no calls
+        // (the old/mode guard pairs at 0x1a8d-0x1a92 / 0x1aad-0x1abb).
+        let mut api = Rec::default();
+        let mut container = pose_container(0x6000, 0, Rec::far(0xbeef), 0, 0);
+        menu_mode_1a68(&mut api, &mut container, 0);
+        assert!(api.log.is_empty());
+        assert_eq!(container.mode(), 0);
+        let mut container = pose_container(0x6000, 0, Rec::far(0xbeef), 0, 1);
+        menu_mode_1a68(&mut api, &mut container, 1);
+        assert!(api.log.is_empty());
+        assert_eq!(container.mode(), 1);
+    }
+
+    #[test]
+    fn menu_mode_1a68_uncommitted_stores_only() {
+        // id dword +0x15 == 0:0 → no engine call in either direction
+        // (asm 0x1a7c je 0x1ad4); the byte store still lands.
+        let mut api = Rec::default();
+        let mut container = pose_container(0x6000, 0, Far::NULL, 0, 0);
+        menu_mode_1a68(&mut api, &mut container, 1);
+        assert!(api.log.is_empty());
+        assert_eq!(container.mode(), 1);
+        let mut api = Rec::default();
+        let mut container = pose_container(0x6000, 0, Far::NULL, 0, 1);
+        menu_mode_1a68(&mut api, &mut container, 0);
+        assert!(api.log.is_empty());
+        assert_eq!(container.mode(), 0);
+    }
+
+    // ── 1c36 ──
+
+    #[test]
+    fn menu_select_1c36_commit_and_ax_render() {
+        // In-range + committed: +0x21 = index, +0x250(id, index+1), and
+        // the ax render keeps the callee's ah over al=1 (0x4200 ret →
+        // 0x4201, asm 0x1c92 mov al,1).
+        let mut api = Rec::default();
+        api.counts.push_back(0x4200);
+        let mut container = pose_container(0x7000, 4, Rec::far(0xbeef), 0, 0);
+        let ax = menu_select_1c36(&mut api, &mut container, 2);
+        assert_eq!(ax, 0x4201);
+        assert_eq!(container.count21(), 2);
+        assert_eq!(api.log, vec![Call::Count250 { popup: Rec::far(0xbeef), index: 3 }]);
+        // In-range + uncommitted (id 0:0): no call; ah = the index's own
+        // high byte → (0x0234 & 0xff00) | 1 = 0x0201.
+        let mut api = Rec::default();
+        let mut container = pose_container(0x7000, 0x1000, Far::NULL, 0, 0);
+        let ax = menu_select_1c36(&mut api, &mut container, 0x0234);
+        assert_eq!(ax, 0x0201);
+        assert!(api.log.is_empty());
+        assert_eq!(container.count21(), 0x0234);
+    }
+
+    #[test]
+    fn menu_select_1c36_bounds_movsx_law() {
+        // asm 0x1c48-0x1c57: movsx eax,si vs the dword count, jb — an
+        // index ≥ 0x8000 sign-extends huge and fails; the fail path
+        // returns al=0 over the stale index ah (0x1234 → 0x1200).
+        let mut api = Rec::default();
+        let mut container = pose_container(0x7000, 0x1234, Rec::far(0xbeef), 9, 0);
+        assert_eq!(menu_select_1c36(&mut api, &mut container, 0x1234), 0x1200);
+        assert_eq!(container.count21(), 9); // untouched
+        assert!(api.log.is_empty());
+        // 0xfffc sign-extends to 0xfffffffc → fails; ax = 0xff00.
+        assert_eq!(menu_select_1c36(&mut api, &mut container, 0xfffc), 0xff00);
+        // Equal-to-count fails (jb, not jbe): index 4 vs count 4 → 0.
+        let mut container = pose_container(0x7000, 4, Far::NULL, 0, 0);
+        assert_eq!(menu_select_1c36(&mut api, &mut container, 4), 0);
+        // Boundary success: index 3 vs count 4 → (0 & 0xff00) | 1 = 1.
+        let mut container = pose_container(0x7000, 4, Far::NULL, 0, 0);
+        assert_eq!(menu_select_1c36(&mut api, &mut container, 3), 1);
     }
 }

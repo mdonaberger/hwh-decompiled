@@ -398,7 +398,7 @@ pub struct Gpps746 {
 /// 0760-076e; restore 07c0-07cc): `_WSPRINTF(buf, "ID%d", id)` (asm
 /// 0778-0789), then the [`Gpps746`] call, the buffer NUL-terminated
 /// at the returned count (asm 07b6-07bc). Returns (count, buffer).
-pub fn ini_read_0746(api: &mut dyn Seg1190Api, section: Far, key: Far, id: u16) -> (u16, Vec<u8>) {
+pub fn ini_read_0746(api: &mut dyn Seg1190Api, _section: Far, key: Far, id: u16) -> (u16, Vec<u8>) {
     let handle = api.hscope_594(Some(5));
     let key_id = api.wsprintf(Far { off: dgroup::S_ID_FMT, seg: DGROUP_SEG }, id);
     let (n, buf) = api.getprivateprofilestring(Gpps746 {
@@ -1491,19 +1491,19 @@ pub trait Seg1190Api {
 
     // ---- wave-34 unemitted-band callees (asm cite per method) ----
     /// `FUN_1000_3244(buf)` — the lower-case pass (asm 06ff-070a).
-    fn lower_3244(&mut self, buf: Far) {}
+    fn lower_3244(&mut self, _buf: Far) {}
     /// `FUN_1000_0fe4(a: far, b: far) -> dx:ax` — the file probe (asm
     /// 070d-071c; `or ax,dx` → bool at 071f).
     fn file_probe_fe4(&mut self, a: Far, b: Far) -> bool;
     /// `FUN_1108_0xfa8(this, other) -> dx:ax` — the string copy ctor
     /// (asm 01f2/021d; landed twin crate::seg1108::FUN_1108_0fa8;
     /// returns `this` per the landed body).
-    fn string_copy_ctor_fa8(&mut self, this: Far, other: Far) -> Far {
+    fn string_copy_ctor_fa8(&mut self, this: Far, _other: Far) -> Far {
         this
     }
     /// `FUN_1108_0x1486(this, other) -> dx:ax` — string append (asm
     /// 020a; landed twin crate::seg1108::FUN_1108_1486).
-    fn string_append_1486(&mut self, this: Far, other: Far) -> Far {
+    fn string_append_1486(&mut self, this: Far, _other: Far) -> Far {
         this
     }
     /// the `ss:[bp-0x12]` concat temp — the model cell handed to the
@@ -1513,51 +1513,51 @@ pub trait Seg1190Api {
     }
     /// the engine +0x3e0 box probe, 3 word args (asm 0c93-0ca3 /
     /// 0e59-0e69).
-    fn engine_box_3e0(&mut self, a: u16, b: u16, c: u16) {}
+    fn engine_box_3e0(&mut self, _a: u16, _b: u16, _c: u16) {}
     /// the engine +0x3e4 box flag, 2 word args (asm 0de5-0df4 /
     /// 0e0e-0e1d).
-    fn engine_box_3e4(&mut self, a: u16, b: u16) {}
+    fn engine_box_3e4(&mut self, _a: u16, _b: u16) {}
     /// the engine +0x3f8 box-text read `([bp+6], [bp+8], n, buf)` —
     /// the local buf comes back as the text (asm 0d6d-0d85 / 0ea3-
     /// 0ebb).
-    fn engine_box_3f8(&mut self, a: u16, b: u16, n: u16) -> Vec<u8> {
+    fn engine_box_3f8(&mut self, _a: u16, _b: u16, _n: u16) -> Vec<u8> {
         Vec::new()
     }
     /// the engine +0x400 label write `([bp+6], [bp+8], n, s)` (asm
     /// 0d06-0d1c / 0ef6-0f0c / 0f16-0f2b).
-    fn engine_label_400(&mut self, a: u16, b: u16, n: u16, s: Far) {}
+    fn engine_label_400(&mut self, _a: u16, _b: u16, _n: u16, _s: Far) {}
     /// `FUN_10e0_1963(msg)` — the +0x54c Error wrapper (asm 1697;
     /// landed twin crate::seg10e0).
-    fn err_report_1963(&mut self, msg: Far) {}
+    fn err_report_1963(&mut self, _msg: Far) {}
     /// `FUN_10e0_191a(at, mode)` — the +0x18 sub-dtor (asm 164d;
     /// landed twin crate::seg10e0).
-    fn sub_dtor_191a(&mut self, at: Far, mode: u16) {}
+    fn sub_dtor_191a(&mut self, _at: Far, _mode: u16) {}
     /// `FUN_1008_0x158f(this, mode)` — the close (asm 165d).
-    fn close_158f(&mut self, this: Far, mode: u16) {}
+    fn close_158f(&mut self, _this: Far, _mode: u16) {}
     /// `FUN_1008_0x19ec(src, tmp)` — the copy pre-pass (asm 16b9).
-    fn copy_19ec(&mut self, src: Far, tmp: Far) {}
+    fn copy_19ec(&mut self, _src: Far, _tmp: Far) {}
     /// `FUN_1198_0x13ec(job, producer, consumer, extra)` — the
     /// 8-word job-record make (asm 17ba-17d7; callee frame +6 job,
     /// +0xa producer, +0xe consumer, +0x12 the +1 dword).
-    fn job_open_13ec(&mut self, job: Far, producer: Far, consumer: Far, extra: u32) {}
+    fn job_open_13ec(&mut self, _job: Far, _producer: Far, _consumer: Far, _extra: u32) {}
     /// `FUN_1158_0xeec(world, obj, 1)` — the scene add (asm
     /// 17fb-1810).
-    fn scene_add_eec(&mut self, world: Far, obj: Far, flag: u16) {}
+    fn scene_add_eec(&mut self, _world: Far, _obj: Far, _flag: u16) {}
     /// the DGROUP world pair `[0x4f50]`/`[0x4f52]` (asm 1803/1807).
     fn world_pair(&mut self) -> Far {
         Far { off: 0, seg: 0 }
     }
     /// the object's vtable slot +0x3c dispatch (asm 1832-1842).
-    fn virtual_3c(&mut self, this: Far) -> u32 {
+    fn virtual_3c(&mut self, _this: Far) -> u32 {
         0
     }
     /// the object's vtable slot +0x40 dispatch (asm 185a-186a).
-    fn virtual_40(&mut self, this: Far) -> u32 {
+    fn virtual_40(&mut self, _this: Far) -> u32 {
         0
     }
     /// `FUN_1008_0x1632(this, path, b, c, d)` — the 9-word forward
     /// (asm 1eb6-1ed7).
-    fn forward_1632(&mut self, this: Far, path: Far, b: Far, c: Far, d: Far) {}
+    fn forward_1632(&mut self, _this: Far, _path: Far, _b: Far, _c: Far, _d: Far) {}
 }
 
 // ===========================================================================
@@ -2261,7 +2261,7 @@ pub fn post_1518(
     api: &mut dyn Seg11b0Api,
     mem: &mut FarMem,
     ctx: &mut Ctx,
-    frame: Far,
+    _frame: Far,
     this: Far,
     name: &[u8],
     arg16: u16,
@@ -2634,7 +2634,7 @@ pub fn drop_block_2cc3(api: &mut dyn Seg11b0Api, mem: &mut FarMem, ctx: &mut Ctx
             break;
         }
         let slot = mem.far(this, lo.wrapping_add(4));
-        let slot = if sticky != 0 { mem.far(slot, 0) } else { slot };
+        let _slot = if sticky != 0 { mem.far(slot, 0) } else { slot };
         let x = mem.far(this, lo);
         if mem.w(x, 8) & 2 != 0 {
             drop_2d42(api, mem, ctx, frame, x, 0, 0, 0, cx);
@@ -2663,7 +2663,7 @@ pub fn drop_2d42(api: &mut dyn Seg11b0Api, mem: &mut FarMem, ctx: &mut Ctx, fram
         post_far_2c51(api, mem, ctx, frame, x, 0, which);
         return;
     }
-    let mut rem = lo;
+    let mut _rem = lo;
     let chain = mem.far(x, if which != 0 { 0xc } else { 0xa });
     let mut p = chain;
     while p != Far::NULL {
@@ -2673,10 +2673,10 @@ pub fn drop_2d42(api: &mut dyn Seg11b0Api, mem: &mut FarMem, ctx: &mut Ctx, fram
         }
         if mem.w(slot, 8) & 2 != 0 {
             let ext = mem.w(slot, 0x1c) as u32;
-            if rem < ext {
+            if _rem < ext {
                 break;
             }
-            rem -= ext;
+            _rem -= ext;
         }
         p = Far { off: p.off.wrapping_add(8), seg: p.seg };
     }
@@ -2689,16 +2689,16 @@ pub fn drop_2d42(api: &mut dyn Seg11b0Api, mem: &mut FarMem, ctx: &mut Ctx, fram
             node = mem.far(n, 6);
         }
         let extent = (mem.w(node, 0x1a) as u32).wrapping_mul(count as u32);
-        if rem < extent {
+        if _rem < extent {
             break;
         }
-        rem -= extent;
+        _rem -= extent;
         if count <= 1 {
             drop_2d42(api, mem, ctx, frame, node, 0, 0, 0, 1);
         } else {
             drop_multi_3000(api, mem, ctx, frame, node, 0, 0, 0);
         }
-        rem = 0;
+        _rem = 0;
         n = Far { off: n.off.wrapping_sub(6), seg: n.seg };
     }
     drop_block_2cc3(api, mem, ctx, frame, x, 0, 0, 0);

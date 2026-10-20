@@ -3086,7 +3086,7 @@ pub fn load_and_lock_0c52(api: &mut dyn Seg10f0Api, state: &mut DgroupState, w: 
     if image_ready_0c15(api, state, size) != 0 {
         drain_08a0(api, state);
         lock_buf_0b95(api, state);
-        let bufobj = state.image_buf;
+        let _bufobj = state.image_buf;
     }
     Far::NULL
 }
@@ -3285,7 +3285,7 @@ pub fn ensure_loaded_1a97(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id:
     }
     let saved52 = far_u8(api, rec.disp(0x52));
     set_far_u8(api, rec.disp(0x52), 1);
-    let mut newbuf = Far::NULL;
+    let newbuf: Far;
     if has_link {
         let (ptr, buf) = get_sprite_0f44(api, state, rec, false, true);
         newbuf = buf;
@@ -3540,7 +3540,7 @@ pub fn menu_new_3159(
     api: &mut dyn Seg10f0Api,
     state: &mut DgroupState,
     menu: Far,
-    w: u16,
+    _w: u16,
     b: Far,
     x: u16,
     y: u16,
@@ -3577,7 +3577,7 @@ pub fn attach_31ed(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, i
     set_far_u32(api, rec.disp(0x40), u32::from(img));
     api.panel_load_0665(img, id);
     let sub = Far::from(far_u32(api, img.disp(6)));
-    let data = far_u32(api, sub.disp(0x21));
+    let _data = far_u32(api, sub.disp(0x21));
 }
 
 /// `FUN_10f0_32e6` — stage object sized from a point list (asm
@@ -4021,7 +4021,7 @@ pub fn set_offsets_447d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u
 /// [`gport_release_44c1`]`(rec, b, a, 0, 0, c)` — the second 4831
 /// block (ss:[bp-0xa]) is likewise never written in the binary and is
 /// modeled as zeros.
-pub fn stage_pos_45e4(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, a: u32, b: u32, c: u32) {
+pub fn stage_pos_45e4(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, rec: Far, a: u32, b: u32, c: u32) {
     let rect = [b, a];
     if far_u8(api, rec.disp(2)) == 2 {
         // asm 0x4627-0x463c: stage->0x40 gets the {b, a} 8-byte pair;
@@ -4096,7 +4096,7 @@ pub fn stage_read_478d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u1
 /// [`overlay_add_5f6a`]`(w, rect1)` and `node->0xa = w` stored over
 /// `node->8` (asm 0x48e8/0x48f9). Returns the node.
 pub fn sprite_make_47e9(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, w: u16) -> Far {
-    let di = w;
+    let _di = w;
     let rec = sprite_load_2a0f(api, state, id);
     if rec == Far::NULL {
         api.fatal_19ba(dgm(0x2ee0), dgm(0x2eea), 0);
@@ -4163,7 +4163,7 @@ pub fn stage_id_4906(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16)
 /// [`Seg10f0Api::panel_hide_50d3`]`(h)` when `flag`, else
 /// [`Seg10f0Api::panel_show_5110`]`(h)`; NULL → `no stage object`
 /// warning.
-pub fn stage_show_4978(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, flag: u8) {
+pub fn stage_show_4978(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, rec: Far, flag: u8) {
     let h = if far_u8(api, rec.disp(2)) == 2 {
         Far::from(far_u32(api, rec.disp(0x40)))
     } else {
@@ -4287,7 +4287,7 @@ pub fn stage_hit_4c1d(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Fa
 /// `FUN_10f0_4cdf` — stage redraw (asm 31:0x4cdf-0x4d39; UNLOCK
 /// 0x4c9d): `h = rec->0x40` (NULL → `no stage object` warn) →
 /// [`Seg10f0Api::panel_redraw_5766`]`(h)`.
-pub fn stage_redraw_4cdf(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far) {
+pub fn stage_redraw_4cdf(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, rec: Far) {
     let h = if far_u8(api, rec.disp(2)) == 2 {
         Far::from(far_u32(api, rec.disp(0x40)))
     } else {
@@ -4335,7 +4335,7 @@ pub fn stage_slide_4d6f(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: 
 /// [`rect_longs2_421d`] + [`Seg10f0Api::gport_save_486b`];
 /// [`Seg10f0Api::panel_move_4eb8`]`(h, ss rect, y, x)`; then when
 /// `rec->0x1a` set: [`Seg10f0Api::layer_flush_1744`] on the handle.
-pub fn stage_show_rect_4e11(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, pos: u32, dims: u32) {
+pub fn stage_show_rect_4e11(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, rec: Far, pos: u32, dims: u32) {
     let h = if far_u8(api, rec.disp(2)) == 2 {
         Far::from(far_u32(api, rec.disp(0x40)))
     } else {
@@ -4548,7 +4548,7 @@ pub fn layer_sync_5437(api: &mut dyn Seg10f0Api, rec: Far, id: u32) {
 /// ss:bp-0x7a (the parsed rect's fourth word — the ss frame image is
 /// the 0x22-byte line plus the object header; only the tail word
 /// escapes).
-pub fn parse_rect_5484(api: &mut dyn Seg10f0Api, state: &mut DgroupState, rec: Far, w: u16, out: Far) -> u16 {
+pub fn parse_rect_5484(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, rec: Far, w: u16, out: Far) -> u16 {
     api.rgn_init_0000(0xffff, 0xffff);
     api.stream_open_0260(dgm(0), 0);
     api.far_copy_480f(dgm(0), rec, 0x22);
@@ -4711,14 +4711,14 @@ pub fn panel_flag_58db(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u1
 /// rect)`, [`Seg10f0Api::panel_drag_51cb`]`(h, c, x, y)` → hit byte,
 /// `1090:003a` batch end.
 pub fn panel_drag_5935(api: &mut dyn Seg10f0Api, state: &mut DgroupState, id: u16, a: u16, b: u16, c: u16) -> u8 {
-    let mut hit = 0u8;
+    let hit: u8;
     let rec = get_stage_2b12(api, state, id);
     if rec == Far::NULL {
         return 0;
     }
     let h = Far::from(far_u32(api, rec.disp(0x40)));
     let rect = op_state_rect_438f(api, h, Far::from(u32::from(a) | (u32::from(b) << 16)));
-    let batch = api.batch_begin_0000(state.far_6316);
+    let _batch = api.batch_begin_0000(state.far_6316);
     api.gport_save_486b(h, rect);
     hit = api.panel_drag_51cb(h, c, a, b);
     api.batch_end_003a(dgm(0));
@@ -4889,7 +4889,7 @@ pub fn overlay_dispose_6056(api: &mut dyn Seg10f0Api, state: &mut DgroupState, n
 /// 31:0x6111-0x6182; UNLOCK 0x60cf): ordinal < 1 fires the `overlay
 /// ordinal` fatal; walks `head->4` chain matching `node->8 == ord`;
 /// NULL when exhausted.
-pub fn overlay_find_6111(api: &mut dyn Seg10f0Api, state: &mut DgroupState, ord: u16) -> Far {
+pub fn overlay_find_6111(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, ord: u16) -> Far {
     if (ord as i16) < 1 {
         api.fatal_19ba(dgm(0x31aa), dgm(0x31b8), ord);
     }
@@ -4922,7 +4922,7 @@ pub fn overlay_sprite_619e(api: &mut dyn Seg10f0Api, node: Far) -> u16 {
 /// chain; a cursor-flagged node (`node->0x18 != 0`) whose bound
 /// record's id word equals `id` and whose squared distance
 /// `(x-node->0x16)² + (y-node->0x14)² < 0x40` returns the node.
-pub fn overlay_near_61bd(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16, id: u16) -> Far {
+pub fn overlay_near_61bd(api: &mut dyn Seg10f0Api, _state: &mut DgroupState, x: u16, y: u16, id: u16) -> Far {
     let head = Far::from(far_u32(api, dgm(DG_OVERLAY_HEAD))); // les bx,[0x88a2]: deref the head var
     let mut p = Far::from(far_u32(api, head));
     while u32::from(p) != u32::from(head) {
@@ -5087,7 +5087,7 @@ pub fn overlay_add_remove_64d7(api: &mut dyn Seg10f0Api, state: &mut DgroupState
 /// `FUN_10f0_6689` — release overlay regions (asm 31:0x6689-0x66f0;
 /// UNLOCK 0x6647): [`Seg10f0Api::overlay_sweep_0a8a`] then walk the
 /// chain invalidating every `node->0x10` and zeroing it.
-pub fn overlay_release_6689(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
+pub fn overlay_release_6689(api: &mut dyn Seg10f0Api, _state: &mut DgroupState) {
     api.overlay_sweep_0a8a();
     let head = Far::from(far_u32(api, dgm(DG_OVERLAY_HEAD))); // les bx,[0x88a2]: deref the head var
     let mut p = Far::from(far_u32(api, head.disp(4)));
@@ -5200,7 +5200,7 @@ pub fn trail_idle_6a9e(api: &mut dyn Seg10f0Api, state: &mut DgroupState) {
 
 /// `FUN_10f0_6ac2` — trail move mark (asm 31:0x6ac2-0x6ae9; UNLOCK
 /// 0x6a80): [`trail_record_69e1`]`(2, x, y, w)`.
-pub fn trail_move_6ac2(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16, w: u16) {
+pub fn trail_move_6ac2(api: &mut dyn Seg10f0Api, state: &mut DgroupState, x: u16, y: u16, _w: u16) {
     trail_record_69e1(api, state, 2, x, y);
 }
 

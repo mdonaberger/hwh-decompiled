@@ -1181,7 +1181,7 @@ pub fn FUN_1050_141b(h: &mut dyn Hh16TailsHost, m: &mut FarMem, i: u16) -> Far {
 /// far string ref, defaulting a NULL `p` through the 1000:32f7 format
 /// funnel (dst ds:0x613a, fmt ds:0x1260, w) and writing the default back
 /// into the caller's stack slot ([bp+8]/[bp+0xa] — asm 1487-148b).
-pub fn FUN_1050_145c(h: &mut dyn Hh16TailsHost, m: &mut FarMem, w: u16, p: Far) -> Far {
+pub fn FUN_1050_145c(h: &mut dyn Hh16TailsHost, _m: &mut FarMem, w: u16, p: Far) -> Far {
     h.stack_check_1000_41cb(0);
     let mut p = p;
     // asm 0x146d-0x1472: cmp dword [bp+8],0; jne 0x148f
@@ -1850,7 +1850,7 @@ pub fn FUN_1108_1fa4(
     let mut flag: u8 = 0; // asm 0x1fba: [bp-0xb] = 0
     let zero = Far::NULL;
     // asm 0x1fbe-0x1fd4: rec = 10a8:060b(0x28); null → 0x2119 (return 0)
-    let mut rec = h.cell_alloc_10a8_060b(0x28);
+    let rec = h.cell_alloc_10a8_060b(0x28);
     if rec == zero {
         return flag;
     }
@@ -6417,6 +6417,8 @@ fn bbd_ctl_create(
 /// stride = [node]+2) allocating a 0x16-byte ctl rec per node
 /// (10a8:060b; FatalAppExit KERNEL!137 on null, asm falls through) and
 /// dispatching [node+0x0e] through the 0x1f09 jump table. Returns al.
+#[allow(unused_assignments)] // [bp-0x12] client is zeroed at entry exactly as the
+// binary does (asm 0x0bd1-0x0bdd); it is reassigned before any read
 pub fn FUN_1108_0bbd(h: &mut dyn Hh16TailsHost, m: &mut FarMem, rec: Far) -> u8 {
     h.stack_check_1000_41cb(0xf0); // asm 0x0bc7-0x0bca (mov ax,0xf0)
     // asm 0x0bd1-0x0bdd: si = 0 (the group anchor); [bp-0x12] = 0 (the

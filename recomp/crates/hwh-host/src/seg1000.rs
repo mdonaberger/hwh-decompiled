@@ -1884,7 +1884,7 @@ pub fn FUN_1000_1db6(env: &mut dyn Seg1000Host, args: &[u16], out: Far, fmt: Far
         let mut precision: i32 = -1;
         let mut pad_zero = false;
         let mut long_mode = false;
-        let mut conv = 0u8;
+        let conv: u8;
         loop {
             // asm 0x1e0d..0x1e23: `sub bl,0x20; cmp bl,0x60; jae 0x21b1`
             // guards the table read; a table case > 0x17 also routes to

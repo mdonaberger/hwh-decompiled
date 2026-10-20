@@ -356,6 +356,13 @@ fn dg_word(env: &mut dyn Seg1000ExeHost, disp: u16) -> u16 {
     let hi = env.dgroup_byte(disp.wrapping_add(1)) as u16;
     lo | (hi << 8)
 }
+/// DGROUP dword read (little-endian quad, asm `fld dword [disp]` — the
+/// ±INF/±NaN constants `__scan_real` loads at 0x06e9/0x06f0/0x072d/0x0734;
+/// dwords verified in the seg-43 DGROUP image, file 0x7430a-0x7431f:
+/// 0x7f800000/0xff800000/0x7fc00000/0xffc00000).
+fn dg_dword(env: &mut dyn Seg1000ExeHost, disp: u16) -> u32 {
+    dg_word(env, disp) as u32 | (dg_word(env, disp.wrapping_add(2)) as u32) << 16
+}
 fn dg_set_word(env: &mut dyn Seg1000ExeHost, disp: u16, v: u16) {
     env.dgroup_set_byte(disp, (v & 0xff) as u8);
     env.dgroup_set_byte(disp.wrapping_add(1), (v >> 8) as u8);
@@ -1162,12 +1169,23 @@ pub fn FUN_1000_0427() {}
 /// unlock_raw.c:612-789; asm 042c-0746, `ret 0x12`). Args: [bp+4] getc,
 /// [bp+6] ungetc, [bp+8..0xb] data far, [bp+0xc] width, [bp+0xe] arg,
 /// [bp+0x10/12] flags/out ptrs. Whitespace skip via CHAR_CLASS bit0
-/// (asm `test byte [bx+0x4a73],1` @0x0480); optional sign; optional
-/// 'I'/'N'/'F' → infinity marker (kind 3, decomp 0x69d), 'N'/'A'/'N' → NaN
-/// (kind 2); digits accumulate `uVar11 = 10*acc + d` with 0xfffe start and
-/// SCARRY overflow latch; the decimal point is `*ds:0x4a36`; 'E'/'e'
-/// exponent digits (`iVar12`, 0x1344 saturation with the 0x21 flag);
-/// consumes counted chars through getc, backs up via ungetc ([bp+6]).
+/// (asm `test byte [bx+0x4a73],1` @0x0480); optional sign: `[bp-5]` is
+/// the sign latch (`inc byte [bp-5]` @0x049d on '-' only — the decomp's
+/// `bVar3`), applied at 0x0694/0x069b (`cmp`/`fchs`) to the finished
+/// value and at 0x06e2/0x0726 to pick the negative INF/NaN dgroup
+/// dword; `[bp-7]` (`inc` @0x04a0 for BOTH signs: '-' falls through
+/// 0x049d→0x04a0, '+' jumps `je 0x74` 0x0497→0x04a0) ARMS the INF/NAN
+/// literal match — asm 0x04bd `cmp byte [bp-7],0` / `je 0x04d3` jumps
+/// to the digit loop on a ZERO gate, so "INF"/"NAN" without a sign is
+/// a matching failure while a sign enables the literal (decomp agrees:
+/// `if ((bVar2) && (bVar3))`); literals compare exactly 'I','N','F'
+/// (@0x04c3, 'N' @0x06c6, 'F' @0x06de) and 'N','A','N' (@0x04c7, 'A'
+/// @0x070a, 'N' @0x0722) — no "INFINITY" tail; digits accumulate
+/// `uVar11 = 10*acc + d` with 0xfffe
+/// start and SCARRY overflow latch; the decimal point is `*ds:0x4a36`;
+/// 'E'/'e' exponent digits (`iVar12`, 0x1344 saturation with the 0x21
+/// flag); consumes counted chars through getc, backs up via ungetc
+/// ([bp+6]).
 /// Returns the class word uVar9 (0 none / 1 int / 2 float / 3 inf);
 /// writes consumed-count += local_e and the status local_10 (1 = int,
 /// 2 = float, 0xffff = error) through [bp+0x10].
@@ -1188,18 +1206,38 @@ pub fn FUN_1000_042c(env: &mut dyn Seg1000ExeHost, io: &ScanIo, width: i32) -> S
         }
     };
     let mut width = width;
+    // Sign latch (asm [bp-5], `inc` @0x049d on '-' only; decomp bVar3)
+    // and marker gate (asm [bp-7], `inc` @0x04a0 — reached by BOTH
+    // signs: '-' falls through 0x049d→0x04a0, '+' jumps `je 0x74`
+    // 0x0497→0x04a0). [bp-5] negates the finished value (0x0694 `cmp` →
+    // 0x069b `fchs`) and picks the ±INF/±NaN constant (0x06e2/0x0726);
+    // [bp-7] ARMS the INF/NAN literal match (0x04bd `cmp byte
+    // [bp-7],0` / `je 0x04d3`: a zero gate jumps straight to the digit
+    // loop, so the literal is only tried after a sign).
     let mut neg = false;
+    let mut marker_gate = false;
     if c == b'+' as i32 || c == b'-' as i32 {
         neg = c == b'-' as i32;
+        marker_gate = true;
         width -= 1;
         if width > 0 {
             count += 1;
             c = env.cb_getc(io.getc, io.data);
         }
     }
-    // INFINITY / NAN markers (asm 0x04d8-0x0520 band)
-    if c == b'I' as i32 || c == b'N' as i32 {
-        let word: &[u8] = if c == b'I' as i32 { b"INFINITY" } else { b"NAN" };
+    // INFINITY / NAN literals (asm 0x06b2-0x0738 band, entered from
+    // 0x04c3/0x04c7 only while the [bp-7] gate is set). The asm compares
+    // exactly 'I','N','F' (0x04c3 + 'N' @0x06c6 + 'F' @0x06de — no
+    // "INFINITY" tail) and 'N','A','N' (0x04c7 + 'A' @0x070a + 'N'
+    // @0x0722). The latched sign picks the dgroup dword: neg →
+    // `fld dword [0x3f0e]` (0x06e9) else `[0x3f0a]` (0x06f0) for INF;
+    // neg → `[0x3f16]` (0x072d) else `[0x3f12]` (0x0734) for NAN.
+    // Constants verified in the seg-43 DGROUP image (file 0x7430a):
+    // +inf 0x7f800000, -inf 0xff800000, +qNaN 0x7fc00000, -qNaN
+    // 0xffc00000. Both flds converge on the 0x069d epilogue with the
+    // value parked on the x87 stack (`st.real` here).
+    if marker_gate && (c == b'I' as i32 || c == b'N' as i32) {
+        let word: &[u8] = if c == b'I' as i32 { b"INF" } else { b"NAN" };
         let mut ok = true;
         for &w in &word[1..] {
             count += 1;
@@ -1212,8 +1250,18 @@ pub fn FUN_1000_042c(env: &mut dyn Seg1000ExeHost, io: &ScanIo, width: i32) -> S
         }
         if ok {
             st.consumed = count;
-            st.status = 3; // inf marker (decomp LAB_1000_069d with kind 3)
+            // Port class word for the marker (the binary leaves the
+            // [bp+0x12] status word at its 0x044d init of 1 and returns
+            // only the parked x87 value; every port caller gates on
+            // status >= 1, so 3 stays observable but behavior-neutral).
+            st.status = 3;
             st.int_value = 0;
+            let bits = if c == b'I' as i32 {
+                dg_dword(env, if neg { 0x3f0e } else { 0x3f0a })
+            } else {
+                dg_dword(env, if neg { 0x3f16 } else { 0x3f12 })
+            };
+            st.real = f32::from_bits(bits) as f64;
             return st;
         }
     }
@@ -1293,7 +1341,13 @@ pub fn FUN_1000_042c(env: &mut dyn Seg1000ExeHost, io: &ScanIo, width: i32) -> S
     }
     st.consumed = count;
     st.int_value = mant;
-    st.real = v_pow10(mant as f64, exp10);
+    // 0x0694 `cmp byte [bp-5],0` → 0x069b `fchs`: after the mantissa
+    // fild (0x0674) and the 10^exp `fmulp` (0x0692), the latched sign
+    // negates the finished x87 value — the single value slot for both
+    // the int (status 1) and float (status 2) classes. The di/si
+    // accumulator is never sign-flipped (asm 0x05a1/0x05a4 store raw).
+    let r = v_pow10(mant as f64, exp10);
+    st.real = if neg { -r } else { r };
     // kind 2 = a float (dot or exponent seen), 1 = pure integer
     st.status = if dot_seen || c == b'e' as i32 || c == b'E' as i32 { 2 } else { 1 };
     st
@@ -1325,9 +1379,14 @@ pub struct ScanReal {
     /// the status word written to the caller's out ptr (1 int, 2 float,
     /// 0xffff error).
     pub out_status: i32,
-    /// integer accumulator (0xfffe-seeded).
+    /// digit accumulator (di, 0xfffe-seeded @0x0468). NOT sign-applied:
+    /// the asm `fchs` @0x069b touches only the x87 value; callers store
+    /// `real` for every class.
     pub int_value: i32,
-    /// the double value (0747-store path).
+    /// the value slot (x87 st0 at the 0x069d epilogue): the sign-applied
+    /// numeric (`fchs` @0x069b) or the ±INF/±NaN dgroup dword (`fld
+    /// [0x3f0a/0x3f0e]` @0x06f0/0x06e9, `[0x3f12/0x3f16]`
+    /// @0x0734/0x072d).
     pub real: f64,
 }
 
@@ -1394,7 +1453,7 @@ fn t_sig_hi(v: Tbyte) -> u16 {
 /// Port contract: writes up to 44 ASCII digits + sign into `digits`
 /// (buffer[43] = negative flag), returns the decimal exponent (or the
 /// 0x7fff/0x7ffe special markers).
-pub fn fn_1000_07ce(env: &mut dyn Seg1000ExeHost, v: Tbyte, kind: u16, _prec: u16, digits: &mut [u8; 44]) -> i32 {
+pub fn fn_1000_07ce(_env: &mut dyn Seg1000ExeHost, v: Tbyte, kind: u16, _prec: u16, digits: &mut [u8; 44]) -> i32 {
     let f = match kind & 0xfe {
         0 => v.to_f64() as f32 as f64,
         2 => v.to_f64(),
@@ -1533,7 +1592,7 @@ pub fn FUN_1000_0dd8(env: &mut dyn Seg1000ExeHost, rec: Far) -> u16 {
 /// `FUN_1000_0e08` @1000:0e08 — the power-of-ten fetch wrapper
 /// (hh16_raw.c:1017-1024; asm 0e08-0e18 `push bp; mov bp,sp; call 0x1112
 /// with [bp+0xc]=bp+1 arg`): forwards (exp, &local) to [`fn_1000_1112`].
-pub fn FUN_1000_0e08(env: &mut dyn Seg1000ExeHost, exp: i32) -> f64 {
+pub fn FUN_1000_0e08(_env: &mut dyn Seg1000ExeHost, exp: i32) -> f64 {
     fn_1000_1112(exp)
 }
 
@@ -1743,7 +1802,7 @@ pub fn FUN_1000_127e(env: &mut dyn Seg1000ExeHost, s: Far, c: u8) -> Far {
 /// else terminate at the first delim, advance the static, return the old
 /// head.
 pub fn FUN_1000_12cc(env: &mut dyn Seg1000ExeHost, s: Far, delims: Far) -> Far {
-    let stat = Far { off: 0x8e04, seg: DGROUP_SEG };
+    let _stat = Far { off: 0x8e04, seg: DGROUP_SEG };
     if s.off | s.seg != 0 {
         dg_set_far(env, 0x8e04, s);
     }
@@ -2349,6 +2408,8 @@ pub enum VarArg {
 /// pointer scan (0x20e5); b/c/d 'L'/'h'/'l' → flags 8/2/4; 14/15 'N'/'F'
 /// → the 0x20 far-data bit. Assignments counted in [bp-4]; the 0x50-block
 /// emit goes through the ungetc slot (the write callback).
+#[allow(unused_assignments)] // the [bp-6] consumed counter is rolled back on the
+// literal-mismatch exit exactly as the binary does; the port returns before reading it
 pub fn fn_1000_1f81(env: &mut dyn Seg1000ExeHost, fmt: Far, io: &ScanIo, args: &[VarArg]) -> u16 {
     let mut ai = 0usize;
     let mut assignments: u16 = 0;
@@ -2618,10 +2679,6 @@ pub fn fn_1000_1f81(env: &mut dyn Seg1000ExeHost, fmt: Far, io: &ScanIo, args: &
         let _ = (flags, width);
     }
 }
-fn emit(env: &mut dyn Seg1000ExeHost, io: &ScanIo, written: &mut u16, b: u8) {
-    let _ = env.cb_ungetc(io.ungetc, b as u16, io.data);
-    *written = written.wrapping_add(1);
-}
 
 fn int_to_str(v: u32, base: u32, upper: bool, neg: bool) -> Vec<u8> {
     let digits = if upper { b"0123456789ABCDEF" } else { b"0123456789abcdef" };
@@ -2755,7 +2812,7 @@ pub fn fn_1000_24ce(env: &mut dyn Seg1000ExeHost, fmt: Far, io: &ScanIo, args: &
         let v = match args.get(*ai) {
             Some(VarArg::Long(l)) => *l,
             Some(VarArg::W(w)) => *w as u64,
-            Some(VarArg::Far(f)) => (((f.seg as u64) << 16) | f.off as u64),
+            Some(VarArg::Far(f)) => (f.seg as u64) << 16 | f.off as u64,
             None => 0,
         };
         *ai += 1;
@@ -2981,7 +3038,7 @@ pub fn fn_1000_24ce(env: &mut dyn Seg1000ExeHost, fmt: Far, io: &ScanIo, args: &
                         body.push(*ch);
                     }
                 } else {
-                    let nd = dig.iter().position(|&d| d == 0).unwrap_or(18);
+                    let _nd = dig.iter().position(|&d| d == 0).unwrap_or(18);
                     let upper = c.is_ascii_uppercase();
                     if c == b'f' || c == b'F' {
                         // fixed
@@ -3047,24 +3104,6 @@ pub fn fn_1000_24ce(env: &mut dyn Seg1000ExeHost, fmt: Far, io: &ScanIo, args: &
     }
     FUN_1000_249a(env, io, &mut buf);
     written
-}
-fn long_to_buf(out: &mut [u8], v: i32, base: u8, upper: bool, neg: bool) -> usize {
-    let _ = (neg, upper);
-    let s = format!("{:o}", v.unsigned_abs() as u32); // placeholder base map
-    let _ = s;
-    let digits = if upper { b"0123456789ABCDEF" } else { b"0123456789abcdef" };
-    let mut v = v.unsigned_abs();
-    let mut n = 0;
-    loop {
-        out[n] = digits[(v % base as u32) as usize];
-        n += 1;
-        v /= base as u32;
-        if v == 0 {
-            break;
-        }
-    }
-    out[..n].reverse();
-    n
 }
 
 // =====================================================================
@@ -4106,7 +4145,7 @@ pub fn FUN_1000_46e0(env: &mut dyn Seg1000ExeHost, ptr: Far, owner: u16) {
 /// free(old); old.lo==0 (segment-only) → GLOBALUNLOCK+GLOBALREALLOC
 /// (owner|2)+GLOBALLOCK; both → alloc new, [`FUN_1000_445d`] min(size,
 /// old_size), [`FUN_1000_120a`] copy, [`FUN_1000_46e0`] free old.
-pub fn FUN_1000_4712(env: &mut dyn Seg1000ExeHost, old: Far, old_hi: Far, new: Far, new_hi: Far, owner: u16) -> Far {
+pub fn FUN_1000_4712(env: &mut dyn Seg1000ExeHost, old: Far, old_hi: Far, new: Far, _new_hi: Far, owner: u16) -> Far {
     if (old.off | old.seg) == 0 {
         return FUN_1000_4614(env, new.off, new.seg, owner);
     }
@@ -4340,11 +4379,10 @@ pub fn FUN_1000_4e0c(env: &mut dyn Seg1000ExeHost, path: Far, msg: Far) {
 /// else 0x1000 (the DGROUP/module-usage class).
 pub fn FUN_1000_4ec2(env: &mut dyn Seg1000ExeHost) -> u16 {
     let _ = env.get_current_task();
-    let mut flag = 0u16;
     let at = Far { off: 0x9000, seg: 0x7000 };
     env.far_set_word(at, 0, 0);
     let _ = env.enum_task_windows(0x4eab, at);
-    flag = env.far_word(at, 0).unwrap_or(0);
+    let flag = env.far_word(at, 0).unwrap_or(0);
     if flag == 0 {
         0x1000
     } else {
@@ -5446,7 +5484,83 @@ mod tests {
         f.feed_pos = 0;
         let r = FUN_1000_042c(&mut f, &io, 10);
         assert_eq!(r.status, 2);
-        assert!((r.real - 350.0).abs() < 1e-9);
+        // '-' latches [bp-5] (0x049d); after fmulp @0x0692 the 0x0694
+        // `cmp byte [bp-5],0` / 0x069b `fchs` negates the value → -350.0.
+        assert!((r.real + 350.0).abs() < 1e-9);
+    }
+
+    /// FUN_1000_042c sign laws: [bp-5] latch (`inc` @0x049d on '-' only)
+    /// applied by `fchs` @0x069b on the numeric path and by the ±INF/±NaN
+    /// dgroup dword picks (0x06e2/0x0726); [bp-7] gate armed by EITHER
+    /// sign (0x0497 `je 0x74`→0x04a0 / 0x049d fallthrough→0x04a0,
+    /// `je 0x04d3` on zero @0x04bd). DGROUP dwords verified in the
+    /// seg-43 image at file 0x7430a: 0x7f800000/0xff800000/0x7fc00000/
+    /// 0xffc00000.
+    #[test]
+    fn scanf_real_042c_sign_and_signed_markers() {
+        let mut f = Fixture::default();
+        f.dg.insert(0x4a36, b'.');
+        for (off, bits) in [
+            (0x3f0au16, 0x7f800000u32), // +inf  (file 0x7430a)
+            (0x3f0e, 0xff800000),       // -inf  (file 0x7430e)
+            (0x3f12, 0x7fc00000),       // +qNaN (file 0x74312)
+            (0x3f16, 0xffc00000),       // -qNaN (file 0x74316)
+        ] {
+            for k in 0u16..4 {
+                f.dg.insert(off + k, (bits >> (8 * k)) as u8);
+            }
+        }
+        let io = ScanIo { getc: 0x10, ungetc: 0x20, data: Far::NULL };
+        let mut run = |s: &str| {
+            f.feed = s.bytes().map(|b| b as i32).chain([-1]).collect();
+            f.feed_pos = 0;
+            FUN_1000_042c(&mut f, &io, 10)
+        };
+        // "-42": fchs @0x069b negates; no dot/exp → int class (status
+        // word stays at its 0x044d init 1). Consumed 3 ('-','4','2';
+        // the EOF getc is backed out by the 0x0612 `dec [bp-0xc]`).
+        let r = run("-42");
+        assert_eq!(r.status, 1);
+        assert_eq!(r.real, -42.0);
+        assert_eq!(r.consumed, 3);
+        // "+3.5": '+' jumps 0x0497→0x04a0, skipping the [bp-5] inc.
+        let r = run("+3.5");
+        assert_eq!(r.status, 2);
+        assert_eq!(r.real, 3.5);
+        // "-350.5": fchs after the 10^exp fmulp (0x0692→0x069b).
+        let r = run("-350.5");
+        assert_eq!(r.status, 2);
+        assert_eq!(r.real, -350.5);
+        // "42" regression: no sign, nothing negated.
+        let r = run("42");
+        assert_eq!(r.status, 1);
+        assert_eq!(r.int_value, 42);
+        assert_eq!(r.real, 42.0);
+        assert_eq!(r.consumed, 2);
+        // "-INF": gate armed + 'I' @0x04c3 → INF band; [bp-5]≠0 →
+        // `fld dword [0x3f0e]` @0x06e9 = -inf. Literal is exactly I-N-F
+        // ('N' @0x06c6, 'F' @0x06de) → consumed 4.
+        let r = run("-INF");
+        assert_eq!(r.status, 3);
+        assert!(r.real.is_infinite() && r.real.is_sign_negative());
+        assert_eq!((r.real as f32).to_bits(), 0xff800000);
+        assert_eq!(r.consumed, 4);
+        // "-NAN": 'N' @0x04c7 → NAN band; [bp-5]≠0 → `fld [0x3f16]`
+        // @0x072d = -qNaN 0xffc00000 ('A' @0x070a, 'N' @0x0722).
+        let r = run("-NAN");
+        assert_eq!(r.status, 3);
+        assert!(r.real.is_nan() && r.real.is_sign_negative());
+        assert_eq!((r.real as f32).to_bits(), 0xffc00000);
+        assert_eq!(r.consumed, 4);
+        // "+INF": '+' arms [bp-7] but not [bp-5] → +inf [0x3f0a] @0x06f0.
+        let r = run("+INF");
+        assert_eq!(r.status, 3);
+        assert_eq!((r.real as f32).to_bits(), 0x7f800000);
+        // Bare "INF": gate zero → 0x04bd `je 0x04d3` digit loop → 'I'
+        // ungets, status 0 (decomp `if ((bVar2) && (bVar3))`).
+        let r = run("INF");
+        assert_eq!(r.status, 0);
+        assert_eq!(r.consumed, 0);
     }
 
     #[test]

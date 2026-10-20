@@ -350,7 +350,6 @@ struct GuardedRecord {
     record: i32,
     char_id: i32,
     kind: JobKind,
-    payload: i32,
     guard: SlotGuard,
 }
 
@@ -390,7 +389,7 @@ impl SlotDrain {
         self.next_record += 1;
         let record = self.next_record;
         self.records.push((record, char_id, kind, payload));
-        self.guards.push(GuardedRecord { record, char_id, kind, payload, guard });
+        self.guards.push(GuardedRecord { record, char_id, kind, guard });
         record
     }
 

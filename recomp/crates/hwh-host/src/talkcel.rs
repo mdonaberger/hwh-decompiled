@@ -83,8 +83,10 @@ pub struct CelStateStream {
 }
 
 /// One band-B delivery fam-band event: `(tick, fam, frame)`. The record
-/// holds between events; the TERMINAL row is the release (its tick ends
-/// the window — see [`TalkCelProfile::delivery_fam_at`]).
+/// holds between events; `fam == 0` marks a GAP row (never a payload —
+/// [`TalkCelProfile::delivery_fam_at`] returns `None` across it); the
+/// TERMINAL row is the release (its tick ends the window — see
+/// [`TalkCelProfile::delivery_fam_at`]).
 pub type DeliveryFamEvT = (u64, u32, u32);
 
 /// The band-B delivery fam-band timeline (target/w50-bandb SPEC §2,
@@ -256,8 +258,10 @@ impl TalkCelProfile {
     /// frozen path's pixels (the byte-safety proof, target/w50-bandb SPEC
     /// §2 — the band's 3101 ≡ 3102 identity; the strip must fall back to
     /// the op-record fam so the tail keeps its fam-3 feed byte-today).
-    /// `None` before the window, at/after the release, and for every
-    /// uncovered body/play — the frozen path runs byte-exact.
+    /// `None` before the window, at/after the release, on a fam-0 GAP
+    /// row (the unresolvable-span sentinel — each consumer's own landed
+    /// fallback serves itself), and for every uncovered body/play — the
+    /// frozen path runs byte-exact.
     pub fn delivery_fam_at(&self, body: u32, tick: u64) -> Option<(u32, u32)> {
         let st = self.delivery_stream(body)?;
         let last = st.evs.last()?;
@@ -268,8 +272,15 @@ impl TalkCelProfile {
         if lo == 0 {
             return None;
         }
-        let (t, fam, frame) = st.evs[lo - 1];
-        debug_assert!(t <= tick && tick < last.0);
+        let (_, fam, frame) = st.evs[lo - 1];
+        if fam == 0 {
+            return None; // GAP row: every consumer falls back to its landed law
+        }
+        // Both window bounds hold BY CONSTRUCTION (w60-N1): the
+        // `tick >= last.0` early return above gives `tick < last.0`, and
+        // `partition_point` lands `lo - 1` on the last event at-or-before
+        // `tick` (`t <= tick`) — the former debug_assert could never
+        // fire, so it is a stated invariant, not a live check.
         Some((fam, frame))
     }
 
@@ -587,22 +598,27 @@ mod tests {
     }
 
     /// W55 JJ fam-pin timeline (target/w54-jjfam FINDINGS §4 +
-    /// spec_rows.json, as re-spun on the A/B evidence): the 9 in-window
-    /// spec rows land on the census ticks with byte-today restaters
-    /// carrying the matched spans, and the TERMINAL row ends coverage at
-    /// the 4590 walk boundary so the walk, the sfx pocket and band A run
-    /// the frozen path byte-exact (the original 4746/4821 terminal was
-    /// unshieldable: the walk pin cel clears at 4691 and the strip
-    /// consumer's fam feeds its anchor through [4691,4746) — one payload
-    /// cannot restate both consumers byte-today there; A/B: 2 worsened
-    /// strip rows + ~150 moving frames). Integrity: strictly sorted
-    /// ticks, valid fam/frame domains.
+    /// spec_rows.json) as completed by the W56 gap ticket
+    /// (TICKET-w56-delivery-fam-gap): rows 1–9 land on the census ticks
+    /// with byte-today restaters carrying the matched spans; the fam-0
+    /// GAP sentinel at 4590 blanks the unresolvable walk bridge
+    /// [4590,4746) — delivery_fam_at => None, so each consumer's landed
+    /// fallback serves itself (base: the record/latch law, the @4705
+    /// restage fam3; strip: mouth_fam, the record's fam1 — byte-today
+    /// per the w55 A/B, which measured 2 worsened strip rows +0.2792
+    /// and ~150 moving frames when the tier rode the bridge); the
+    /// pocket row collects the 5 sfx class ticks (8104→8304,
+    /// 4746–4806); the TERMINAL row at 4821 (never returned) ends
+    /// coverage so band A runs the frozen path byte-exact. Integrity:
+    /// strictly sorted ticks; gap rows are exactly (0, 0); real rows
+    /// keep the art domains.
     #[test]
-    fn jj_body8_fam_stream_tracks_the_census_and_releases_at_4590() {
+    fn jj_body8_fam_stream_tracks_the_census_gaps_the_bridge_and_releases_at_4821() {
         let jj = &JJFOOD_PROFILE;
         let st = jj.delivery_stream(8).expect("body 8 carried");
-        // The spec table (rows 1–9 verbatim) + the terminal at the walk
-        // boundary.
+        // The spec table (rows 1–9 verbatim) + the W56 tail: the fam-0
+        // GAP sentinel at the walk boundary, the sfx pocket row, and the
+        // terminal at the band-A boundary.
         assert_eq!(
             st.evs,
             &[
@@ -615,14 +631,23 @@ mod tests {
                 (3771, 4, 2),  // in-speech fam4 mirrored (8452)
                 (3816, 3, 2),  // the post-speech fam3 restater
                 (4071, 1, 2),  // the second face-0 block (8152 mirrored)
-                (4590, 1, 2),  // TERMINAL — the walk tail stays frozen-path exact
+                (4590, 0, 0),  // GAP sentinel — None across [4590,4746)
+                (4746, 1, 4),  // the sfx pocket (8104, fam1 frame4)
+                (4821, 1, 4),  // TERMINAL — band A stays frozen-path exact
             ],
-            "the W55 spec table (walk-boundary terminal)"
+            "the W55 spec table + the W56 gap/pocket tail"
         );
-        // Integrity: strictly increasing ticks, valid domains.
-        assert!(st.evs.windows(2).all(|w| w[0].0 < w[1].0), "unsorted");
-        assert!(st.evs.iter().all(|e| (1..=4).contains(&e.1)), "fam domain");
-        assert!(st.evs.iter().all(|e| matches!(e.2, 2 | 4)), "frame domain");
+        // The literal above IS the integrity record (w60-N2: with every
+        // row pinned verbatim, strictly increasing ticks and the art
+        // domains — real rows fam 1-4 / frame {2,4}, the gap row exactly
+        // (0, 0) — are its CONTENT, provable by reading it; re-asserting
+        // them can only fail if the literal already failed). Kept as
+        // executable doc: the gap-sentinel ENCODING law — fam 0 rides
+        // frame 0 and never otherwise.
+        assert!(
+            st.evs.iter().all(|e| (e.1 == 0) == (e.2 == 0)),
+            "the gap encoding is exactly fam 0 with frame 0"
+        );
 
         // Frozen before the lead; every spec flip lands on its census tick;
         // matched spans hold their restater payloads.
@@ -642,11 +667,23 @@ mod tests {
         assert_eq!(jj.delivery_fam_at(8, 3816), Some((3, 2)), "the post-speech restater");
         assert_eq!(jj.delivery_fam_at(8, 4071), Some((1, 2)), "the second face-0 block");
         assert_eq!(jj.delivery_fam_at(8, 4589), Some((1, 2)), "the last covered tick");
-        // The TERMINAL row ends coverage at the walk boundary: the walk,
-        // the sfx pocket and band A all run the frozen path byte-exact.
-        assert_eq!(jj.delivery_fam_at(8, 4590), None, "the terminal row releases");
-        assert_eq!(jj.delivery_fam_at(8, 4691), None, "the walk span stays frozen");
-        assert_eq!(jj.delivery_fam_at(8, 4746), None, "the sfx pocket stays frozen");
+        // The GAP row: EVERY tick of [4590,4746) reads None — the base
+        // falls to the record/latch law (the @4705 restage fam3), the
+        // strip to mouth_fam (the record's fam1); byte-today per the w55
+        // A/B (ticket §2/§6).
+        assert_eq!(jj.delivery_fam_at(8, 4590), None, "the gap opens at the walk boundary");
+        assert_eq!(jj.delivery_fam_at(8, 4691), None, "walk_cel_clear 8");
+        assert_eq!(jj.delivery_fam_at(8, 4705), None, "walk_end_restage 8");
+        assert_eq!(jj.delivery_fam_at(8, 4745), None, "the last gap tick");
+        // The sfx pocket: Some((1, 4)) — golden 8104 (fam1 frame4
+        // unmirrored) for the base; the strip's fam1 = the frozen record
+        // fam. 5 class ticks at stride 15.
+        assert_eq!(jj.delivery_fam_at(8, 4746), Some((1, 4)), "the pocket arms (8104)");
+        assert_eq!(jj.delivery_fam_at(8, 4806), Some((1, 4)), "the last class tick");
+        // The TERMINAL row ends coverage at the band-A boundary: band A
+        // incl. the wave-53 ExitRideStream mirror beats runs the frozen
+        // path byte-exact.
+        assert_eq!(jj.delivery_fam_at(8, 4821), None, "the terminal releases (its tick never returns)");
         assert_eq!(jj.delivery_fam_at(8, 4941), None, "band A (8304) stays frozen-path exact");
         assert_eq!(jj.delivery_fam_at(8, 5601), None, "the ExitRideStream mirror beats untouched");
 

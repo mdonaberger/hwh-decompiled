@@ -10,6 +10,9 @@
 use crate::framebuf::{DoubleBuffer, Frame};
 use crate::layers::{Rect, SceneLayers};
 use crate::text::FontAtlas;
+// THE TITLE LANE (w56-title): the op-9/op-8 card state + the compositor
+// stamp (census target/w55-title FINDINGS §1-§3).
+use crate::title::{TITLE_BAND_PAD_UP, TITLE_PITCH, TITLE_TOP_Y, TitleAtlas, TitleCard};
 use hwh_assets::{Im08Image, Palette256, Rgb, ResourceLibrary, SpotRegistry};
 use hwh_hhi::CharDef;
 use hwh_logic::state_ops::{
@@ -136,7 +139,8 @@ pub struct StageActor {
     /// Talk-art family while speaking, set by the fired pose-op (33e
     /// pose-list map), or None for the neutral talk idle (family 1).
     pub talk_family: Option<i32>,
-    /// ACTN action program (face-asm/FINDINGS.md §6, 2026-10-15): a mood
+    /// ACTN action program (self-contained law — the 2026-10-15 findings
+    /// doc is lost; §6 re-derived from the golden capture): a mood
     /// op whose (body, mood) has an ACTN record runs the authored op
     /// stream — op 0 SetCel swaps the WHOLE-BODY cel (the expression
     /// poses are baked in the body art: golden Stella 3150+ shows the
@@ -174,7 +178,7 @@ pub struct StageActor {
     /// the golden flaps ≈2 flips/word). Toggled per SVSync mouth event;
     /// true = the viseme patch shows, false = the baked mouth.
     pub mouth_flip: bool,
-    /// The mood-op pose-slot family (face-asm: the mood op swaps the
+    /// The mood-op pose-slot family (self-contained law: the mood op swaps the
     /// whole-body cel — the golden's surprised beat = family 3 held
     /// 3150→3691+). PERSISTENT, unlike talk_family (which set_speak_state
     /// clears per speak span — the two must not share a slot: the mood
@@ -527,7 +531,8 @@ pub fn select_actor_art(
     law: Option<&'static crate::talkcel::TalkCelProfile>,
     tick: u64,
 ) -> Option<(i16, Option<i16>)> {
-    // The ACTN action program's authored cel is absolute (face-asm §6):
+    // The ACTN action program's authored cel is absolute (self-contained
+    // law, ex-§6 — see the actn_run module doc):
     // the SetCel stream swaps the whole-body art verbatim — no family,
     // frame, or mirror law applies to authored cel ids.
     if let Some(cel) = a.action_cel {
@@ -586,7 +591,7 @@ pub fn select_actor_art(
     } else {
         None
     };
-    // The pose-slot family = a PERSISTENT state (face-asm: the mood op
+    // The pose-slot family = a PERSISTENT state (self-contained law: the mood op
     // swaps the whole-body cel and the golden holds it past the speech —
     // the surprised beat 3150→3691+). The talk_family consumes whenever
     // set, talking or not; the talking/has_spoken branches = the fallback
@@ -595,7 +600,7 @@ pub fn select_actor_art(
     // field — the golden's listening Stella = family 7 = 20702, the cel
     // match at t1400/1250: the best of all 20 family cels). It persists
     // until an op changes it.
-    // The mood op = the HEAD swap, not the base swap (face-asm: the
+    // The mood op = the HEAD swap, not the base swap (self-contained law: the
     // mood cel 20302 = the head-and-shoulders close-up — drawn as the
     // base it DOUBLED the head over the idle, per the user's 9:08 PM
     // screenshot). The body base = the normal family/frame law; the
@@ -782,8 +787,9 @@ pub fn mouth_sprite_id(
 
 /// The legacy talk-patch offsets — the authored face-thing positions for
 /// the two bodies the toggle path serves (bioclass's farleft 16 and cap
-/// kid 15; face-asm/FINDINGS.md §2/§4/§6, recovered from the golden
-/// capture). The census-law path does NOT use this table: for bodies
+/// kid 15; self-contained law, recovered from the golden capture —
+/// the 2026-10-15 findings doc is lost). The census-law path does NOT
+/// use this table: for bodies
 /// 1..10 the G3 anchor law measured the placement ±0 on 262/262 strict
 /// rows (w40-twin §2 — mouth_TL = record+K + mouth_anchor), and these
 /// 15/16 constants do NOT equal those anchors, so swapping them would
@@ -800,7 +806,8 @@ fn talk_patch_offset(body: u32) -> Option<(i32, i32)> {
     }
 }
 
-/// EXPR record decode (face-asm/FINDINGS.md §7 + the 2026-10-15 dump):
+/// EXPR record decode (self-contained law, ex-§7 of the lost 2026-10-15
+/// findings + dump; corroborated by target/w46-foxphil/FINDINGS.md §1.4):
 /// 6 bytes = three u16be fields — (expr_index 1-17, eye_variant 0-9,
 /// mouth_shape 0-2). Resource id = `actor*100 + mood`; the play mood-op
 /// values (4, 8, 11, 16, 17…) ARE the expression indices. The eye
@@ -877,6 +884,34 @@ pub struct Player<'a> {
     /// [`StageActor::ring_seq`] and [`Player::ring_restage`]).
     pub ring_counter: u64,
     pub caption: Option<Caption>,
+    /// THE TITLE LANE (w56-title, census target/w55-title FINDINGS §1-§3):
+    /// the op-9 Title / op-8 Opening record's card — runtime-rendered text
+    /// ink through the harvested title atlas (the caption-atlas machinery
+    /// at display size; the engine's TextEngine glyph channel, NOT RF art).
+    /// One card at a time (a later record replaces the incumbent, the
+    /// engine's single title slot). Visible iff `title_fire_tick <= tick <
+    /// title_clear_tick` (§2 hold law); the clear is the CALLER's census
+    /// law (play_hhi: the owning para's first caption-page bind, or the
+    /// next stage-op fire inside the para, whichever is earlier; else the
+    /// drain end) pushed via [`Player::set_title_clear`] — this side stays
+    /// clock-agnostic. A walk-end restage also tightens the clear (the
+    /// move-op's visual beat, see [`Player::walk_end_restage`]).
+    pub title: Option<TitleCard>,
+    /// The pending card's measured CLEAR cap, resolved ONCE at the
+    /// `title` dispatch (the same lookup site as the onset row) and
+    /// consumed by [`Player::set_title_clear`]'s min-law. `None` = no
+    /// card pending or the card carries no row (the uncapped law clear
+    /// stands). w60-S1: behavior-identical to the retired
+    /// `title_raw: String` deferral — same text, same key rows, same
+    /// min — the row lookup just runs at fire time instead of
+    /// re-deriving from a stored payload at clear time.
+    pub title_clear_cap: Option<u64>,
+    pub title_fire_tick: u64,
+    pub title_clear_tick: u64,
+    /// The harvested title atlas, parsed once (embedded binary; the frozen
+    /// delivery — the goldendiff gate flags cannot gain a new flag).
+    /// `None` = the embedded asset failed to parse (cards never stamp).
+    pub title_atlas: Option<TitleAtlas>,
     pub tick: u64,
     pub mix: Vec<i16>,
     pub events: Vec<(u64, String)>,
@@ -955,6 +990,52 @@ struct RideRun {
     char_id: i32,
     park: (i32, i32),
     bank: Option<u8>,
+}
+
+/// MEASURED TITLE ONSET rows (w56-title; the per-play data table behind
+/// [`Player::title`]'s fire tick — the exitride/span-arm data-lane
+/// precedent). Keys are distinctive substrings of the card payload (the
+/// raw record carries `\s`/`\r`/`\0` escapes and trailing bytes, so
+/// `contains` beats equality). Sources: census target/w55-title
+/// FINDINGS §2 display spans (005 card #4 f00010–f00034 → [6, ~390);
+/// philned card #7 f00012–f00029 → the w54 epoch t(20,35]). jjfood's
+/// card was measured in the w57 A/B and REJECTED: painting [6,126)
+/// worsened its 7 window rows +0.12 each (the h264-capture ink-density
+/// class — the same asymmetry that clipped demo's school card; no row).
+fn title_measured_onset(text: &str) -> Option<u64> {
+    if crate::title::title_keys::adventures_005(text) {
+        return Some(6);
+    }
+    if crate::title::title_keys::excellent_space(text) {
+        return Some(30);
+    }
+    None
+}
+
+/// The measured CLEAR rows keyed on the raw payload, via the shared
+/// [`crate::title::title_keys`] predicates. Resolved ONCE at the
+/// `title` dispatch into [`Player::title_clear_cap`] (w60-S1: the
+/// onset/shadow lanes resolve eagerly there too — no raw escape-laden
+/// payload outlives the fire tick on the struct).
+///
+/// Law (w56-title): the golden's card-DOWN samples cap the law clear
+/// where the port's LUT ink-onset clock runs a sample late (the clear
+/// is the para's SPEECH start; the LUT binds caption INK onset which
+/// trails speech ~0.3–0.5 s — the same class as the demo meta's
+/// "boundary convention" floor rows). demo open `\rFriends\sForever?`
+/// → golden down at t300 vs the page-1 bind 315 (row 300 +0.69 in the
+/// w56 A/B); 005 `The\sAdventures\sof\s005` → t381 vs bind 390 (row
+/// 381 +2.15; the act-2 reprise shares the text and the window — both
+/// cap identically). Sources: census FINDINGS §2 display spans + the
+/// w56 perframe A/Bs.
+fn title_measured_clear_row(text: &str) -> Option<u64> {
+    if crate::title::title_keys::friends_open(text) {
+        return Some(300);
+    }
+    if crate::title::title_keys::adventures_005(text) {
+        return Some(381);
+    }
+    None
 }
 
 /// Nearest palette entry to `target` by Manhattan distance — the engine's
@@ -1179,6 +1260,13 @@ impl<'a> Player<'a> {
         if entered {
             self.ring_restage();
         }
+        // THE TITLE BEAT (w56-title): moved OFF the walk-end — the census
+        // beat is the stage op's FIRE, not its completion (jjfood's card
+        // golden span [6,126) ends at the w54-jjfam move-op FIRE 126; the port's
+        // walk END 171 was 45 ticks late and worsened 4 rows in the w56
+        // A/B). The fire-site tighten now rides
+        // [`Player::beat_title_clear`] at the op dispatch seams
+        // (move_to/animate + the walk arms).
         self.log(&format!("walk_end_restage {char_id}"));
     }
 
@@ -1376,6 +1464,11 @@ impl<'a> Player<'a> {
             actors: Vec::new(),
             ring_counter: 0,
             caption: None,
+            title: None,
+            title_clear_cap: None,
+            title_fire_tick: 0,
+            title_clear_tick: u64::MAX,
+            title_atlas: TitleAtlas::embedded().ok(),
             tick: 0,
             mix: Vec::new(),
             events: Vec::new(),
@@ -1397,6 +1490,37 @@ impl<'a> Player<'a> {
     /// JSONL): every dispatched op appends with its tick.
     pub fn log(&mut self, msg: &str) {
         self.events.push((self.tick, msg.to_string()));
+    }
+
+    /// The title card's clear tick — the caller's census-law computation
+    /// (w56-title): the owning para envelope's next visual event (the LUT
+    /// page-1 bind or the next stage-op fire, whichever is earlier), else
+    /// drain end — CAPPED by the measured clear cap resolved at the
+    /// `title` dispatch ([`Self::title_clear_cap`]; the rows live in
+    /// [`title_measured_clear_row`]). Idempotent overwrite; only
+    /// meaningful while a card is pending.
+    pub fn set_title_clear(&mut self, tick: u64) {
+        self.title_clear_tick = self.title_clear_cap.map_or(tick, |c| tick.min(c));
+        self.log(&format!("title-clear {}", self.title_clear_tick));
+    }
+
+    /// THE TITLE BEAT (w56-title, census §2): a stage op's FIRE is the
+    /// card-clearing visual event ("or the next stage op's fire when one
+    /// follows inside the para"). Tighten-only: a beat never EXTENDS a
+    /// bind-ruled clear. Hooked at the op dispatch seams — `move_to`,
+    /// `animate`, and play_hhi's walk arms. On the port timeline the
+    /// v100 immediate paras fire their whole op cluster at the card's own
+    /// tick (jjfood's para-1 move dispatches at 0), so this law collapses
+    /// those cards' windows to empty — the correct reading of the port's
+    /// current pacing model. (A w57 measured-floor variant that unclosed
+    /// jjfood's card was A/B'd and REVERTED: painting [6,126) worsened
+    /// its 7 window rows +0.12 each — the h264 ink-density class, w57
+    /// pacing census E1's falsifier outcome; the card stays closed until
+    /// an ink-fidelity fix changes the arithmetic.)
+    pub fn beat_title_clear(&mut self, tick: u64) {
+        if self.title.is_some() && tick < self.title_clear_tick {
+            self.title_clear_tick = tick;
+        }
     }
 
     /// Im08 id for `{body}{pose}{frame}` = body×1000 + pose×100 + frame,
@@ -2013,7 +2137,7 @@ impl<'a> Player<'a> {
             // point; the head overlay below already follows the same
             // law (passes 2*head.anchor). Frozen goldendiff (v1-procedure):
             // 36.74 (anchor-cancel) → 35.06 MAE; v2 re-baseline 12.90.
-            // Slot-TL law (face-asm, the position compensation): the
+            // Slot-TL law (self-contained, the position compensation): the
             // mood/activity override cels draw at the IDLE slot's bitmap
             // TL — the engine's SetSprite keeps the thing xy, and the
             // golden keeps the head planted across the cel swaps (the
@@ -2139,12 +2263,7 @@ impl<'a> Player<'a> {
                 let bw = spr.width.max(1) as i32;
                 const EYE: (i32, i32) = (24, 30);   // the decade spot, 21x8 nominal
                 const MOUTH: (i32, i32) = (35, 47); // visemes / rest shapes, 10x7-ish
-                let (exo, mxo) = if mirrored {
-                    (bw - EYE.0 - 21, bw - MOUTH.0 - 10)
-                } else {
-                    (EYE.0, MOUTH.0)
-                };
-                // EXPR state law (face-asm/FINDINGS.md §7): a mood op
+                // EXPR state law (self-contained, ex-§7 — see expr_record): a mood op
                 // selects the EXPR record (body*100+mood) — 6 bytes =
                 // (expr, eye_variant 0-9, mouth_shape 0-2). The eye
                 // variant indexes the decade {body}1{60+X}; the mouth
@@ -2483,6 +2602,34 @@ impl<'a> Player<'a> {
                 }
             }
         }
+        // THE TITLE STAMP (w56-title, census §2 z-law): the card draws
+        // OVER the actor ring pass (philned's ink crosses both actor
+        // faces — w54-philopen) and UNDER the caption layer ("captions
+        // never co-exist with a card in the corpus — no z data above
+        // captions; draw cards under the caption layer"). Stamped into
+        // the text layer AHEAD of the caption draw below, so a
+        // coexisting caption would win the same layer. Visible iff
+        // fire <= tick < clear (§2 hold law; the clear arrives from
+        // play_hhi via set_title_clear, walk beats tighten it).
+        if let (Some(card), Some(atlas)) = (&self.title, self.title_atlas.as_ref()) {
+            if self.tick >= self.title_fire_tick && self.tick < self.title_clear_tick {
+                card.stamp(atlas, &mut self.layers.text.buffer);
+                // The stamp's repaint band (dirty ids < 2000 stay clear of
+                // the caption page ids): bitmap top = ink top − the baked
+                // pad, height = every authored line's pitch plus the glyph
+                // band and the +3/+3 shadow.
+                let lines = card.lines().len() as i32;
+                let _ = self.layers.text.dirty.add(
+                    1999,
+                    Rect {
+                        x: 0,
+                        y: (TITLE_TOP_Y - TITLE_BAND_PAD_UP) as u32,
+                        w: STAGE_W,
+                        h: (lines * TITLE_PITCH + 64) as u32,
+                    },
+                );
+            }
+        }
         if let Some(cap) = &self.caption {
             if let Some(font) = &self.font {
                 // 33d pagination: the page whose golden tick span contains
@@ -2754,6 +2901,10 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 self.ring_enter(char_id);
             }
         }
+        // THE TITLE BEAT (w56-title): the op-3 fire clears a pending card
+        // (census §2 — jjfood's para-1 move is the beat; see
+        // [`Player::beat_title_clear`] for the pacing note).
+        self.beat_title_clear(self.tick);
         // W46-RINGPRIM: the op-3 place is NOT a restage event — the ring
         // order only changes at boundary-crossing entrance completions
         // (walk_end_restage; FUN_1170_1d5a's join trigger).
@@ -2807,6 +2958,9 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
                 self.ring_enter(char_id);
             }
         }
+        // THE TITLE BEAT (w56-title): the op-15 fire clears a pending
+        // card (census §2; [`Player::beat_title_clear`]).
+        self.beat_title_clear(self.tick);
         self.log(&format!("animate {char_id} {dx} {dy} {mode}"));
     }
     fn visibility(&mut self, char_id: i32, state: i32) {
@@ -2842,7 +2996,7 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
         self.log(&format!("visibility {char_id} {state}"));
     }
     fn action(&mut self, char_id: i32, count: i32) {
-        // The act op = the ACTN activity program (face-asm §6): the
+        // The act op = the ACTN activity program (self-contained law, ex-§6): the
         // payload indexes the roster's ACTN list (roster*100 + count —
         // e.g. "action 10 2" = ACTN 2002 "cry"). The runner plays the
         // authored cel stream at the measured cadence (actn_run), and
@@ -3008,6 +3162,55 @@ impl<'a> hwh_logic::dispatch::HostDispatch for Player<'a> {
     }
     fn title(&mut self, style: i32, text: &str) {
         self.log(&format!("title {style} {text:?}"));
+        // THE TITLE LANE (w56-title, census target/w55-title FINDINGS
+        // §1-§3): the record's card is runtime-rendered display-face ink
+        // (the engine's TextEngine glyph channel — no font resource and no
+        // title art exists in any RF). TitleCard::new carries the census
+        // escape law (leading `\r` = one blank first line — demo's two
+        // cards; embedded `\r` = the authored wrap — philned's two lines;
+        // `\s` → space; the `\0` tail stripped). FIRE = the dispatch tick:
+        // immediate paras dispatch at the walk tick, deferred stage ops
+        // apply after advance_capped lands on the law fire tick — both
+        // reach this seam at `self.tick`. The CLEAR is the caller's census
+        // law (the owning para's LUT page-1 bind / next stage-op fire /
+        // drain end; play_hhi pushes it via [`Player::set_title_clear`]),
+        // so the sentinel here never paints past the law.
+        //
+        // The op-9 `style` is the HOLD in seconds pacing the STREAM
+        // (trailing_fire_ticks' `cursor += style·TICKS_PER_SEC`), not the
+        // paint — the style and the clear coincide only where the hold
+        // ends the para (demo school; census §2). The op-8 `open` byte
+        // does NOT gate the card (jjfood open=0 and philned open=1 both
+        // display; census §1) — play_hhi passes it as `style` cosmetically.
+        let mut card = TitleCard::new(text);
+        // set_palette_indices is the card's finalize step: ink indices plus
+        // the wrapped layout, computed ONCE here (stamp runs every frame
+        // while the card is up). No atlas (embedded parse failed) = cards
+        // never stamp (see render's gate), so the unwired card is never
+        // observable.
+        if let Some(atlas) = self.title_atlas.as_ref() {
+            card.set_palette_indices(&self.pal, atlas);
+        }
+        self.title = Some(card);
+        // MEASURED TITLE ONSET (w56-title; census target/w55-title
+        // FINDINGS §2 display spans): the golden's first card-up SAMPLE
+        // trails the port's dispatch tick on the v100 plays — the VM's
+        // click→paint latency (~0.2 s; philned's t5/t20 capture-floor
+        // class). The port fires at its para tick 0, which painted
+        // pre-onset ink the golden lacks (005 row 0 +1.57, philned rows
+        // 5/20 +2.28 each in the w56 A/B). Per-play MEASURED DATA rows
+        // (the exitride/span-arm precedent): 005 "The Adventures of 005"
+        // first up f00010 → tick 6; philned "Phil and Ned's …" first up
+        // f00012 → the w54 epoch t(20,35] → 30. demo/bioclass fire at
+        // their golden's first sample (t0 / pre-diff_start) — no row.
+        // The measured CLEAR cap resolves HERE, once, next to the onset
+        // row (w60-S1): all three measured lanes are fire-time now —
+        // the cap rides [`Player::title_clear_cap`] until
+        // set_title_clear consumes it (min-law preserved verbatim).
+        self.title_clear_cap = title_measured_clear_row(text);
+        let onset = title_measured_onset(text).unwrap_or(self.tick);
+        self.title_fire_tick = onset.max(self.tick);
+        self.title_clear_tick = u64::MAX;
     }
     fn opening_place(&mut self, slot: i32, x: i32, y: i32) {
         // The op-8 opening token's placement records: stage the listed

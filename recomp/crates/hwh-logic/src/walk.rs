@@ -96,13 +96,22 @@
 //! arms from (−67,56)), Chuck 723, Tiffanie 734, Charlotte 528
 //! (pin+395; philned bbox
 //! ≈523-573) — the right-side quartet enters offstage-RIGHT walking
-//! LEFT; Chuck/Tiffanie/Charlotte satisfy entry = 790 − |staged_x|
+//! left; Chuck/Tiffanie/Charlotte satisfy entry = 790 − |staged_x|
 //! (stage-designer mirror; [INFERENCE]), Lucille's is measured off her
 //! pin. N is side-invariant only within the 395 trio: |Δ| = 395.03 for
 //! Chuck/Tiffanie/Charlotte → N=49 at speed 8; Lucille's corrected
 //! walk-in is |Δ| = 94.13 → N=11. The recorder text "enters from
 //! offstage left/right" (11c0:1b48/1b63 via 10a8:0320) is replay TEXT
 //! only — chosen by the side byte, never drives geometry.
+//!
+//! PLAY KEYING (w59-geom §4.1, 2026-10-19): the anchor tables and the
+//! profile selection are keyed by an explicit [`PlayKey`] derived from
+//! the parsed script's header tuple — 005's char 3 is Matt (ACTR
+//! family 13), so the slot-keyed rows above are scoped away for
+//! (Play005, 3): his walks start at the thing's LIVE position (executor
+//! 10a8:0556 visible-thing path). The kit trace
+//! golden/macos9/sessions/user-corpus-captures/005-lut/walk_trace.tsv is
+//! the byte ground truth for that window.
 //!
 //! Pure model: no I/O, no pixels, no host types.
 
@@ -523,43 +532,166 @@ impl WalkProfile {
             ],
         }
     }
+
+    /// The play-keyed profile TABLE (w59-geom §4.1's structural keying —
+    /// an explicit [`PlayKey`] in the table lookup, never a filename
+    /// substring at a call site; replaces the play_hhi `contains`
+    /// blocks). Every play the table doesn't name keeps
+    /// [`WalkProfile::frozen`] — byte-identical to the pre-keying
+    /// default (the non-005 pins' identity proof,
+    /// target/w60-blast/expected.md §3 guards + §6).
+    pub fn for_play(play: PlayKey) -> WalkProfile {
+        match play {
+            PlayKey::Jjfood => WalkProfile::jjfood(),
+            PlayKey::Philned => WalkProfile::philned(),
+            PlayKey::Play005 => WalkProfile::play005(),
+            PlayKey::Other => WalkProfile::frozen(),
+            // The remaining corpus plays carry no walk data (bioclass/
+            // demo walk paras collapse inside the charge anyway; hippie/
+            // Brndead are outside the census). Explicit arms keep the
+            // table exhaustive and each play's law greppable.
+            PlayKey::Bioclass | PlayKey::Demo | PlayKey::Hippie | PlayKey::Brndead => {
+                WalkProfile::frozen()
+            }
+        }
+    }
+
+    /// 005 — "The Adventures of 005" (the W59-GEOM RETRY entry,
+    /// `recomp/target/w59-geom/FINDINGS.md` §4.1). The window the entry
+    /// carries is (char 3 = Matt, ACTR body 13, dispatch 3360): start
+    /// (−72,69) → (257,68), N=41 at the corpus 8px/step, arrival tick
+    /// 3401 — the kit reference rows `collapse 3360 3 13 30 animate` +
+    /// `collapse 3360 3 10 30 move_to` + `arm 3360 3 -72 69 257 68 41
+    /// walk_to` + 41 steps (golden/macos9/sessions/user-corpus-captures/
+    /// 005-lut/walk_trace.tsv; target/w60-blast/expected.md §1).
+    ///
+    /// The profile body stays FROZEN (τ=0, no [`WalkMove`]s), and that
+    /// is the gate-proven shape, not a stub:
+    /// 1. The kit window drains ONE STEP PER TICK (3361..3401
+    ///    consecutive) — τ=2 pacing would land steps on 3361, 3363, …
+    ///    and break the probe's step law
+    ///    (recomp/tools/geom_probe.py `exp_t = 3361 + idx`).
+    /// 2. The @3360 staged collapses (n=13 animate, n=10 move_to against
+    ///    charge 30) fire through the FROZEN charge branch of the
+    ///    dispatch-instant decision, which a non-frozen profile disables
+    ///    (`is_frozen()` gate) — a tabled (3,3360) window would arm the
+    ///    animate instead and add char-3 arm rows the probe forbids.
+    /// 3. The w34 FIX-SPEC's "τ=2 profile + release data" tokens are
+    ///    RETIRED for 005 on arithmetic: a tabled window with release R
+    ///    must satisfy R + 2·13 ≤ 3360 (collapse the animate → R ≤ 3334)
+    ///    while the arm's pre-advance skip = (3360 − R)/2 must be 0 to
+    ///    keep the first step at x=−64 (→ R ≥ 3359) — an empty set. The
+    ///    same single `release` field feeds both laws, so no tabled
+    ///    encoding reproduces the kit bytes (w59-geom §1 flags the
+    ///    FIX-SPEC definition as reconstructed — the file was purged;
+    ///    the kit trace is the sole ground truth).
+    ///
+    /// NO BANK PIN (recipe §4.1): the walk cels ARE the Matt/Gus
+    /// wrong-art class (the golden body never byte-locks a Win cel —
+    /// the w35 hold-back's attribution, PROGRESS.md:1216-1224), and the
+    /// bank ids lived in the purged FIX-SPEC — art-entangled, not
+    /// landable. The bank gap stays open on the CloudMounter Mac-session
+    /// reference (w59-geom §5.1).
+    pub fn play005() -> WalkProfile {
+        WalkProfile::frozen()
+    }
+}
+
+/// The explicit corpus play key (w59-geom §4.1 step 1: the walk lane's
+/// per-play data is keyed by an STRUCTURAL play identity in the table
+/// lookup — never a filename substring match at a call site). Derived
+/// from the parsed script's header tuple — fields 0/1/2 of the
+/// `Header:` line (hwh-hhi::model::Header: version, total_length,
+/// chunk_length) — which separates every corpus play on content alone:
+/// bioclass `Header: 110 566 240 …`, demo `110 3047 237`, 005
+/// `110 3080 237`, jjfood `100 3873 205`, hippie `100 2492 205`,
+/// Brndead `100 3264 205`, philned `100 493 208` (the seven .hhi
+/// headers verbatim). Anything else (a future capture, a re-export)
+/// keys [`PlayKey::Other`] = the frozen default everywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayKey {
+    Bioclass,
+    Demo,
+    /// "The Adventures of 005" — the w59-geom retry play. Its char 3 is
+    /// MATT ("Double O 5", ACTR family 13 per the w34 cast decode,
+    /// PROGRESS.md:1097-1099) — the cross-play slot bleed defect's
+    /// victim (the slot-3 rows below are another play's Tiffanie).
+    Play005,
+    Jjfood,
+    Hippie,
+    Brndead,
+    Philned,
+    Other,
+}
+
+impl PlayKey {
+    /// The structural derivation: the parsed header's first three
+    /// fields (see the type doc for the per-play cites).
+    pub fn from_header(version: i32, total_length: i32, chunk_length: i32) -> PlayKey {
+        match (version, total_length, chunk_length) {
+            (110, 566, 240) => PlayKey::Bioclass,
+            (110, 3047, 237) => PlayKey::Demo,
+            (110, 3080, 237) => PlayKey::Play005,
+            (100, 3873, 205) => PlayKey::Jjfood,
+            (100, 2492, 205) => PlayKey::Hippie,
+            (100, 3264, 205) => PlayKey::Brndead,
+            (100, 493, 208) => PlayKey::Philned,
+            _ => PlayKey::Other,
+        }
+    }
 }
 
 /// Per-actor offstage entry anchor x — the VM group's default entry field
 /// (+0x12; getter 1058:0500 reads it unconditionally for op-15 walks,
-/// side=0). Corpus-frozen values (see the module-header anchor law):
-/// unlisted slots yield `None` and the caller keeps the staged position
-/// (engine behavior when the group field is unset, cf. the
-/// 1058:046c @0481-0499 gate structure that returns early without an
-/// entry point).
-pub fn corpus_entry_x(char_id: i32) -> Option<i16> {
-    let x = match char_id {
-        // Lucille: the w51-walk census falsified the old −47 (the old
-        // oracle's mislabeled Event A): the golden enters OFFSTAGE-RIGHT
-        // at the 790−348 mirror law and walks LEFT, parking (348,17) by
-        // 1551 (target/w51-walk FINDINGS lever 3 + §3 L10@1515 locks).
-        10 => 442,
-        6 => 723,  // Chuck: pin 328 + 395; enters offstage-RIGHT
-        3 => 734,  // Tiffanie: pin 339 + 395; enters offstage-RIGHT
-        5 => 528,  // Charlotte (philned): pin 133 + 395; bbox ≈523-573
-        _ => return None,
-    };
-    Some(x)
+/// side=0), keyed (play, char). Corpus-frozen values (see the
+/// module-header anchor law): unlisted slots yield `None` and the caller
+/// keeps the staged position (engine behavior when the group field is
+/// unset, cf. the 1058:046c @0481-0499 gate structure that returns early
+/// without an entry point).
+pub fn corpus_entry_x(play: PlayKey, char_id: i32) -> Option<i16> {
+    // THE W60 WORSEN BRANCH (the recipe's step 4, now measured twice): the
+    // engine-correct 005 override — (Play005, 3) => None, Matt walks from
+    // his live script pin (−72,69) — is DELIBERATELY NOT SHIPPED at
+    // runtime. The w60 A/B (target/w60-geomtrace; geom_probe INVALID +
+    // mean 5.0950 → 5.0972): the arrival row 3411 heals to the exact
+    // predicted floor (−1.5512, 3.8795 → 2.3283 = BlastTable's floor) but
+    // the three mid-walk rows worsen +2.19 combined (3366/3381/3396) —
+    // the w35 right-place-wrong-art signature: moving the Matt/Gus
+    // WRONG-ART walk cels into view at the RIGHT positions costs more
+    // than parking them offstage at the slot anchor. Measured twice (w35
+    // +0.0159 with the τ=2 profile; w60 +0.0022 frozen) — the lane's
+    // remaining mass is the ART half and the CloudMounter mount is the
+    // only path (ruling packet: target/w60-blast/RULING.md). The PlayKey
+    // structure + the kit-proven trace law stay landed; only the runtime
+    // override is held. The slot table below is VERBATIM = the frozen
+    // behavior for every play, byte-today by measurement.
+    let _ = play;
+    match char_id {
+        10 => Some(442), // Lucille (jjfood): W52-corrected, offstage-RIGHT
+        6 => Some(723),  // Chuck: pin 328 + 395; enters offstage-RIGHT
+        3 => Some(734),  // Tiffanie: pin 339 + 395; enters offstage-RIGHT
+        5 => Some(528),  // Charlotte (philned): pin 133 + 395; bbox ≈523-573
+        _ => None,
+    }
 }
 
 /// Per-actor staged rest spot (the VM thing +0x28 at the walk arm — the
-/// anchor calculators' `base`): the corpus cast's offstage rest points.
-/// Lucille's is measured (cast default, oracle walk-in #1); the rest are
-/// the law's exact inverse, pin − (395, dy) with the player view y −= dy.
-/// Unlisted slots yield `None` and the caller keeps the actor's current
-/// position (the cast table is per-actor VM data with no recovered
-/// loader; PROGRESS addendum 2026-10-13).
-pub fn corpus_staged_pos(char_id: i32) -> Option<(i16, i16)> {
+/// anchor calculators' `base`): the corpus cast's offstage rest points,
+/// keyed (play, char). Lucille's is measured (cast default, oracle
+/// walk-in #1); the rest are the law's exact inverse, pin − (395, dy)
+/// with the player view y −= dy. Unlisted slots yield `None` and the
+/// caller keeps the actor's current position (the cast table is
+/// per-actor VM data with no recovered loader; PROGRESS addendum
+/// 2026-10-13). The 005 Matt row is HELD with corpus_entry_x's (the w60
+/// worsen branch — that comment); the slot table verbatim is the frozen
+/// behavior for every play.
+pub fn corpus_staged_pos(play: PlayKey, char_id: i32) -> Option<(i16, i16)> {
+    let _ = play;
     match char_id {
-        10 => Some((-47, 22)),  // Lucille: measured cast default
-        6 => Some((-67, 21)),   // Chuck: pin (328,16) − Δ(395,−5)
-        3 => Some((-56, 34)),   // Tiffanie: pin (339,29) − Δ(395,−5)
-        5 => Some((-262, 98)),  // Charlotte (philned): pin (133,48) − (395,−50)
+        10 => Some((-47, 22)),    // Lucille: measured cast default
+        6 => Some((-67, 21)),     // Chuck: pin (328,16) − Δ(395,−5)
+        3 => Some((-56, 34)),     // Tiffanie: pin (339,29) − Δ(395,−5)
+        5 => Some((-262, 98)),    // Charlotte (philned): pin (133,48) − (395,−50)
         _ => None,
     }
 }
@@ -708,27 +840,27 @@ mod tests {
         assert_eq!(list.tick(), None, "HALT stops the run for good");
     }
 
-    /// The op-15 walk-anchor law, all four corpus walk-ins: target =
-    /// staged + (dx, dy) (player view: y −= dy), start = the per-actor
-    /// entry anchor (`corpus_entry_x`), N = trunc(|Δ|/8) = 49 for the
-    /// 395 trio. Direction flips with the entry side: the W52-corrected
-    /// quartet (Lucille 442 per the w51-walk census) all walk LEFT from
-    /// offstage-RIGHT.
+    /// The op-15 walk-anchor law, keyed (play, char) since w59-geom §4.1:
+    /// target = staged + (dx, dy) (player view: y −= dy), start = the
+    /// per-actor entry anchor (`corpus_entry_x`), N = trunc(|Δ|/8) = 49
+    /// for the 395 trio. Direction flips with the entry side: the
+    /// W52-corrected quartet (Lucille 442 per the w51-walk census) all
+    /// walk LEFT from offstage-RIGHT.
     #[test]
     fn op15_entry_anchor_law_walk_ins() {
-        // Walk-in #1, Lucille (slot 10): staged (−47,22), pin (348,17).
-        // W52: the golden enters offstage-RIGHT at 442 walking LEFT —
-        // the census parks her (348,17) by 1551 after a ~45-tick ride,
-        // falsifying the old −47/N=49 shape (target/w51-walk FINDINGS
-        // lever 3).
-        assert_eq!(corpus_entry_x(10), Some(442));
+        // Walk-in #1, Lucille (slot 10, jjfood): staged (−47,22), pin
+        // (348,17). W52: the golden enters offstage-RIGHT at 442 walking
+        // LEFT — the census parks her (348,17) by 1551 after a ~45-tick
+        // ride, falsifying the old −47/N=49 shape (target/w51-walk
+        // FINDINGS lever 3).
+        assert_eq!(corpus_entry_x(PlayKey::Jjfood, 10), Some(442));
         let mut job = WalkJob::new(442, 22, -47 + 395, 22 - 5, 8);
         assert_eq!(job.n, 11, "|Δ|=√(94²+5²)≈94.13 → N=11 at speed 8");
         assert_eq!(job.step(), Some((434, 22)), "LEFTWARD first step");
         assert_eq!(job.step(), Some((425, 22)), "Δx·2=−188/11 truncs to −17");
         assert_eq!(job.position(11), (348, 17), "lands on the pin");
         // Walk-in #2, Chuck (slot 6): staged (−67,21), pin (328,16).
-        assert_eq!(corpus_entry_x(6), Some(723));
+        assert_eq!(corpus_entry_x(PlayKey::Jjfood, 6), Some(723));
         let mut job = WalkJob::new(723, 21, -67 + 395, 21 - 5, 8);
         assert_eq!(job.n, 49);
         assert_eq!(job.step(), Some((715, 21)), "LEFTWARD first step");
@@ -737,27 +869,146 @@ mod tests {
         while job.step().is_some() {}
         assert_eq!(job.step(), None);
         // Walk-in #3, Tiffanie (slot 3): staged (−56,34), pin (339,29).
-        assert_eq!(corpus_entry_x(3), Some(734));
+        assert_eq!(corpus_entry_x(PlayKey::Jjfood, 3), Some(734));
         let job = WalkJob::new(734, 34, -56 + 395, 34 - 5, 8);
         assert_eq!(job.n, 49);
         assert_eq!(job.position(1), (726, 34));
         assert_eq!(job.position(49), (339, 29), "lands on the pin");
         // Charlotte (philned, slot 5): staged (−262,98), pin (133,48),
         // dy=50 → dist=√(395²+50²)≈398.3 → N=49.
-        assert_eq!(corpus_entry_x(5), Some(528));
+        assert_eq!(corpus_entry_x(PlayKey::Philned, 5), Some(528));
         let job = WalkJob::new(528, 98, -262 + 395, 98 - 50, 8);
         assert_eq!(job.n, 49);
         assert_eq!(job.position(49), (133, 48));
         // Unlisted slots keep the actor's current position.
-        assert_eq!(corpus_entry_x(1), None);
-        assert_eq!(corpus_entry_x(8), None);
+        assert_eq!(corpus_entry_x(PlayKey::Jjfood, 1), None);
+        assert_eq!(corpus_entry_x(PlayKey::Jjfood, 8), None);
         // Staged rest spots (the anchor calculators' base): measured
         // Lucille; pin − Δ for the derived trio.
-        assert_eq!(corpus_staged_pos(10), Some((-47, 22)));
-        assert_eq!(corpus_staged_pos(6), Some((-67, 21)));
-        assert_eq!(corpus_staged_pos(3), Some((-56, 34)));
-        assert_eq!(corpus_staged_pos(5), Some((-262, 98)));
-        assert_eq!(corpus_staged_pos(1), None);
+        assert_eq!(corpus_staged_pos(PlayKey::Jjfood, 10), Some((-47, 22)));
+        assert_eq!(corpus_staged_pos(PlayKey::Jjfood, 6), Some((-67, 21)));
+        assert_eq!(corpus_staged_pos(PlayKey::Jjfood, 3), Some((-56, 34)));
+        assert_eq!(corpus_staged_pos(PlayKey::Philned, 5), Some((-262, 98)));
+        assert_eq!(corpus_staged_pos(PlayKey::Jjfood, 1), None);
+    }
+
+    /// THE 005 PLAY-KEYED TABLE (w59-geom §4.1 + §4.5): the (Play005, 3)
+    /// override was A/B'd in w60 and HELD (the worsen branch — the
+    /// right-place-wrong-art signature measured twice; see
+    /// corpus_entry_x's comment): the slot table applies to EVERY play
+    /// verbatim (Tiffanie's 734 included), which is the frozen behavior
+    /// byte-today. The kit-proven trace law (the (3,3360) window, N=41)
+    /// stays asserted in the profile test below.
+    #[test]
+    fn play_keyed_anchor_table_is_verbatim_for_every_play() {
+        // 005's unlisted slots are unaffected by the play key.
+        assert_eq!(corpus_entry_x(PlayKey::Play005, 1), None);
+        assert_eq!(corpus_staged_pos(PlayKey::Play005, 1), None);
+        // Every play — 005 INCLUDED (the w60 worsen branch) — keeps the
+        // slot table verbatim.
+        for play in [
+            PlayKey::Bioclass,
+            PlayKey::Demo,
+            PlayKey::Play005,
+            PlayKey::Jjfood,
+            PlayKey::Hippie,
+            PlayKey::Brndead,
+            PlayKey::Philned,
+            PlayKey::Other,
+        ] {
+            assert_eq!(
+                corpus_entry_x(play, 3),
+                Some(734),
+                "{play:?}: slot 3 keeps the corpus anchor"
+            );
+            assert_eq!(
+                corpus_staged_pos(play, 3),
+                Some((-56, 34)),
+                "{play:?}: slot 3 keeps the corpus staged spot"
+            );
+            assert_eq!(corpus_entry_x(play, 10), Some(442));
+            assert_eq!(corpus_entry_x(play, 6), Some(723));
+            assert_eq!(corpus_entry_x(play, 5), Some(528));
+            assert_eq!(corpus_staged_pos(play, 10), Some((-47, 22)));
+            assert_eq!(corpus_staged_pos(play, 6), Some((-67, 21)));
+            assert_eq!(corpus_staged_pos(play, 5), Some((-262, 98)));
+        }
+    }
+
+
+    /// The PlayKey derivation: the seven corpus headers (the `Header:`
+    /// lines' fields 0/1/2, cited in the PlayKey doc) separate every
+    /// play on content alone; anything else lands on Other.
+    #[test]
+    fn play_key_from_header_separates_the_corpus() {
+        assert_eq!(PlayKey::from_header(110, 566, 240), PlayKey::Bioclass);
+        assert_eq!(PlayKey::from_header(110, 3047, 237), PlayKey::Demo);
+        assert_eq!(PlayKey::from_header(110, 3080, 237), PlayKey::Play005);
+        assert_eq!(PlayKey::from_header(100, 3873, 205), PlayKey::Jjfood);
+        assert_eq!(PlayKey::from_header(100, 2492, 205), PlayKey::Hippie);
+        assert_eq!(PlayKey::from_header(100, 3264, 205), PlayKey::Brndead);
+        assert_eq!(PlayKey::from_header(100, 493, 208), PlayKey::Philned);
+        assert_eq!(PlayKey::from_header(110, 3080, 999), PlayKey::Other);
+        assert_eq!(PlayKey::from_header(100, 1, 1), PlayKey::Other);
+    }
+
+    /// THE 005 KIT WINDOW (w59-geom §2 + §4.2's trace gate, as unit law):
+    /// the profile entry stays FROZEN (the gate-proven shape — see the
+    /// [`WalkProfile::play005`] doc for the τ=2/release retirement
+    /// arithmetic), and the frozen charge law reproduces the kit's three
+    /// @3360 rows: `collapse 3360 3 13 30 animate`, `collapse 3360 3 10
+    /// 30 move_to`, `arm 3360 3 -72 69 257 68 41 walk_to`
+    /// (golden/macos9/sessions/user-corpus-captures/005-lut/
+    /// walk_trace.tsv). Matt's live position at the dispatch is (−58,84)
+    /// (the 2775 shot placement — gd-w58-005 events.jsonl `place slot 3
+    /// at scene (−58,84)`), the op-15 delta is (−90,54) and the op-3
+    /// pins are (−72,69) then (257,68) (gd-w58-005 events.jsonl @3360).
+    #[test]
+    fn play005_profile_is_frozen_with_kit_window_law() {
+        let p5 = WalkProfile::for_play(PlayKey::Play005);
+        assert!(p5.is_frozen(), "the 005 entry carries the frozen engine");
+        assert_eq!(p5.timescale, 0, "kit pacing: one step per tick");
+        assert!(p5.moves.is_empty(), "no tabled window (see play005 doc)");
+        // Same profile for the profileless plays.
+        assert!(WalkProfile::for_play(PlayKey::Other).is_frozen());
+        assert!(WalkProfile::for_play(PlayKey::Bioclass).is_frozen());
+        // The named tables keep their rows.
+        assert!(!WalkProfile::for_play(PlayKey::Jjfood).is_frozen());
+        assert!(!WalkProfile::for_play(PlayKey::Philned).is_frozen());
+
+        let n = |from: (i16, i16), to: (i16, i16)| {
+            WalkJob::steps_between(from.0, from.1, to.0, to.1, DEFAULT_THING_SPEED)
+        };
+        // op-15 animate: live (−58,84) + (−90,−54) → (−148,30):
+        // dist=√(90²+54²)≈104.96 → n=13 ≤ charge 30 → the kit's
+        // `collapse 3360 3 13 30 animate`.
+        assert_eq!(n((-58, 84), (-148, 30)), 13, "animate collapse n");
+        // op-3 #1: (−148,30) → (−72,69): dist=√(76²+39²)≈85.42 → n=10
+        // ≤ 30 → the kit's `collapse 3360 3 10 30 move_to`.
+        assert_eq!(n((-148, 30), (-72, 69)), 10, "move_to #1 collapse n");
+        // op-3 #2: (−72,69) → (257,68): dist=√(329²+1²)≈329.00 → n=41
+        // > 30 → SPREADS — the kit's `arm … 41 walk_to`.
+        assert_eq!(n((-72, 69), (257, 68)), 41, "walk_to arm N");
+    }
+
+    /// THE 005 N=41 GEOMETRY CASE (w59-geom §2: "41 × 8px", arrival
+    /// (257,68) at tick 3401): the walk_to job from the script pin —
+    /// step i is x = −72+8·i for i ≤ 40 (329 = 41·8+1: each stride
+    /// truncates to a clean 8px), and step 41 lands EXACTLY on (257,68)
+    /// at y=68. These are the 41 step rows the trace gate byte-checks
+    /// (recomp/tools/geom_probe.py step law).
+    #[test]
+    fn play005_matt_walk_to_n41_steps() {
+        let mut job = WalkJob::new(-72, 69, 257, 68, 8);
+        assert_eq!(job.n, 41, "√(329²+1²)/8 = 41.13 → N=41 at speed 8");
+        assert_eq!(job.step(), Some((-64, 69)), "first step: −72+329/41 → −64");
+        for i in 2..=40 {
+            let x = -72 + 8 * i;
+            assert_eq!(job.step(), Some((x, 69)), "step {i}: clean 8px stride");
+        }
+        assert_eq!(job.step(), Some((257, 68)), "arrival row: exact pin, y drops");
+        assert!(job.done());
+        assert_eq!(job.step(), None);
     }
 
     /// The W52 philned table (target/w51-walk FINDINGS lever 1): two

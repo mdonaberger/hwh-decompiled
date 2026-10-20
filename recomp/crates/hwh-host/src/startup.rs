@@ -55,6 +55,11 @@
 //!
 //! No floats, no dependencies.
 
+// The hex-named mirrors below (API_SLOT_0x70/0x74/0x78, MSG_0x3EA/0x3EF)
+// keep their binary offset/id spellings verbatim — renaming them would
+// break the asm/reloc cite correspondence — hence the scoped lint exception.
+#![allow(non_upper_case_globals)]
+
 /// Engine id stamped at api[0] (asm: `mov dword es:[bx], 0x6a`; host checks
 /// first, unlock_raw.c:24987).
 pub const ENGINE_ID: u16 = 0x6a;

@@ -2115,10 +2115,10 @@ impl<E: Seg10c0Env> Seg10c0<E> {
         tpl[15] = 1; // [bp-0x32] 0091
         tpl[16] = 1; // [bp-0x30] 0087
         let mut zoom = 0u8; // [bp-0x24] 0034
-        let mut auto = 0u8; // [bp-0x23] 0030
+        let mut _auto = 0u8; // [bp-0x23] 0030
         if flags & 0x10 != 0 {
             zoom = 1; // 003e
-            auto = 1; // 0042
+            _auto = 1; // 0042
         }
         tpl[7] = 0xc; // 009b
         tpl[6] = 3; // 00a0 [bp-0x44]
@@ -2903,7 +2903,7 @@ impl<E: Seg10c0Env> Seg10c0<E> {
                 0,
                 0,
             ); // 0794
-            ((u32::from(r) >> 16) as u16) // the count rides the far's high word
+            (u32::from(r) >> 16) as u16 // the count rides the far's high word
         };
         let local = self.scratch(0x40); // ss:bp-0x102 (07a2)
         let mut si = 1u16; // 079c

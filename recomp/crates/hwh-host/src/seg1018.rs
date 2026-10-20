@@ -1106,7 +1106,7 @@ pub fn configure_relay_166e(
 /// 0x178e-0x17b0: index, thing resolve (reloc 0x179d → 1138:0cad),
 /// actor, cs; `add sp,0xa`; `si += ax`; return si).
 pub fn enter_exit_177a(api: &mut dyn Seg1018Api, actor: &TokenActor, index: u16) -> u16 {
-    let mut si: u16 = 0; // asm 0x178c
+    let si: u16 = 0; // asm 0x178c
     let (ax, dx) = api.cad_0cad(actor.thing); // asm 0x1791-0x17a1
     let relayed = api.relay_0f2b(actor.base, Far { off: ax, seg: dx }, index); // asm 0x17a4-0x17b0
     si.wrapping_add(relayed) // asm 0x17b3-0x17b5

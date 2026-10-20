@@ -174,9 +174,10 @@ pub trait MainFinalApi {
     fn insert_1020_095b(&mut self, map: Far, e: Far);
     /// `push <...>; lcall 1020:0bc3` — list grow (decomp FUN_1020_0bc3).
     fn grow_1020_0bc3(&mut self, this: Far, cap2: u32);
-    /// `push hi; push lo; lcall 1058:1c58` — token-record ctor (decomp
-    /// FUN_1058_1c58); 6 words.
-    fn ctor_1058_1c58(&mut self, a: u16, b: u16, c: u16, d: u16, buf: Far);
+    /// push w_0e,w_10,w_0c,w_0a,buf.seg,buf.off (asm 0274..0286, `add sp,0xc`);
+    /// lcall 1058:1c58 (callee popup_ctor_1c58(this=buf,wa=w_0a,wc=w_0c,
+    /// we=w_10,w10=w_0e)); 4 words + buf.
+    fn ctor_1058_1c58(&mut self, w_0a: u16, w_0c: u16, w_10: u16, w_0e: u16, buf: Far);
     /// `lcall 1058:0b95` — scene-id probe (landed: crate::seg1050 law);
     /// al = id byte.
     fn probe_1058_0b95(&mut self, e: Far) -> u8;
@@ -321,27 +322,37 @@ pub fn FUN_1030_0461(api: &mut dyn MainFinalApi, this: Far, w2: u16, w3: u16, re
 
 /// `FUN_1060_023e` — the token-record builder (decomp line 11886; asm
 /// MAIN16 1060:023e..0x315). Probe 0x26 [0248]; try install (sel 0x1060,
-/// handler 1060:0228, lcall 11b0:0000) [0250..025b]; buf = alloc(0xf)
-/// [025b..0268]; non-null → ctor_1058_1c58(args..., buf) + tally −3
-/// [026f..0295]; [this+0xa/0xc] = buf [029c..0x2ab]; fields +0xe/+0x10/
-/// +0x12/+0x14(b)/+8(b) [02ad..02da]; obj = buf; vcall slot34(1, pair)
-/// through [0x4f0c] [02e7..02fc]; byte [buf+0xe] = 0 [02ff..0302].
-pub fn FUN_1060_023e(api: &mut dyn MainFinalApi, this: Far, a: u16, b: u16, c: u16, d: u16, e: u16, f: u16) {
+/// handler 1060:0228, lcall 11b0:0000) [0250..025a]; buf = alloc(0xf)
+/// [025b..0268]; non-null → ctor_1058_1c58(w_0a,w_0c,w_10,w_0e,buf) +
+/// tally −3 [026f..0295]; [this+0xa/0xc] = buf [029c..02a9]; fields
+/// +0xe ← w_14 / +0x10 ← w_12 / +0x12 ← w_16 [02b0..02c7]; literal
+/// byte-stores +0x14(b) / +8(b) [02cb..02d6]; obj = buf; vcall
+/// slot34(1, pair) through [0x4f0c] [02e7..02fc]; byte [buf+0xe] = 0
+/// [02ff..0306]; the 0307..030a ss:[0x14] chain restore is the Borland
+/// EH-epilogue (0716-family law: unmodeled). Seven word args after the
+/// far `this`: [bp+0xa..0x16] (w_0a, w_0c, w_0e, w_10, w_12, w_14,
+/// w_16) — the caller 1060:0186 pushes [bp+0x06..0x1a] (asm 01e5..01fd).
+pub fn FUN_1060_023e(api: &mut dyn MainFinalApi, this: Far, w_0a: u16, w_0c: u16, w_0e: u16, w_10: u16, w_12: u16, w_14: u16, w_16: u16) {
+    // Frame: [bp+0xa]=w_0a, [bp+0xc]=w_0c, [bp+0xe]=w_0e, [bp+0x10]=w_10,
+    // [bp+0x12]=w_12, [bp+0x14]=w_14, [bp+0x16]=w_16 (caller 1060:0186 pushes
+    // its [bp+0x06..0x1a], asm 01e5..01fd). The binary reads all seven:
+    // w_0a/w_0c/w_10/w_0e → ctor (asm 0274..0286); w_12/w_14/w_16 → fields
+    // (asm 02b0..02c7).
     api.stack_probe_1000_4106(0x26); // mov ax,0x26 (asm 0248..024e)
     api.try_install_11b0_0000(DGROUP16, Far { off: 0x228, seg: 0x1060 }); // asm 0250..025a (k2 → DS=0x11c0, k5 → handler 1060:0228)
     let buf = api.alloc_1000_402a(0xf); // push 0xf (asm 025b..0268)
     if buf != Far::NULL {
         // asm 026f..0295: guard 0xe → 6
-        api.ctor_1058_1c58(e, f, c, d, buf); // push [bp+0xe],[bp+0x10],[bp+0xc],[bp+0xa],buf (asm 0274..028b)
+        api.ctor_1058_1c58(w_0a, w_0c, w_10, w_0e, buf); // push [bp+0xe],[bp+0x10],[bp+0xc],[bp+0xa],buf.seg,buf.off; add sp,0xc (asm 0274..028b)
         api.bump_instance_tally(-3); // sub dword ss:[0x10],3 (asm 028e)
     }
     api.put_word(at(this, 0xa), buf.off); // asm 029f..02a9
     api.put_word(at(this, 0xc), buf.seg);
-    api.put_word(at(this, 0xe), f); // [bp+0x14] (asm 02b0..02b6)
-    api.put_word(at(this, 0x10), e); // [bp+0x12] (asm 02b7..02c0)
-    api.put_word(at(this, 0x12), d); // [bp+0x16] (asm 02c1..02ca)
-    api.put_byte(at(this, 0x14), 0); // asm 02cb..02d2
-    api.put_byte(at(this, 8), 0); // asm 02d3..02da
+    api.put_word(at(this, 0xe), w_14); // [bp+0x14] (asm 02b0..02b6)
+    api.put_word(at(this, 0x10), w_12); // [bp+0x12] (asm 02b7..02c0)
+    api.put_word(at(this, 0x12), w_16); // [bp+0x16] (asm 02c1..02c7)
+    api.put_byte(at(this, 0x14), 0); // mov byte es:[bx+0x14],0 (asm 02cb..02d2)
+    api.put_byte(at(this, 8), 0); // mov byte es:[bx+0x8],0 (asm 02d3..02d6)
     let obj = buf; // [bp-0x28] = eax (asm 02db..02e3)
     let pair = api.far_field(obj, 8); // les bx,[bp-0x28] (asm 02e9)
     let dir = api.dgroup_far(0x4f0c); // asm 02f4
@@ -525,7 +536,7 @@ pub fn FUN_1138_1395(api: &mut dyn MainFinalApi, this: Far, map: Far, out: Far) 
         }
     }
     // pass executor (asm 1585..1947 family): move the n-th class match
-    let mut exec = |api: &mut dyn MainFinalApi, class: u16, cnt: &mut u16, pass: &mut u16| {
+    let exec = |api: &mut dyn MainFinalApi, class: u16, cnt: &mut u16, pass: &mut u16| {
         let n = api.table_slot_55c(api.dgroup_far(0x4f0c), *cnt) + 1; // asm 158d..159d
         let mut di = 0u16;
         let mut si = 0u32;
@@ -746,9 +757,9 @@ pub trait HuFinalApi {
     /// block op (decomp FUN_1000_480f); HH16 clears 0xb bytes, UNLOCK
     /// 0x11 (build divergence, row-cited).
     fn rtl_480f(&mut self, seg: u16, off: u16, a: u16, b: u16, cx: u16);
-    /// `push <...>; lcall 1080:0619` — the channel op (decomp
-    /// FUN_1080_0619); (far) 6 bytes.
-    fn op_1080_0619(&mut self, a: Far);
+    /// `push w; push <far...>; lcall 1080:0619` — the channel op (decomp
+    /// FUN_1080_0619, `far(word)`); (far) 6 bytes + word 2.
+    fn op_1080_0619(&mut self, a: Far, w: u16);
     /// `push <ds>; push <off>; lcall cs:FUN_1038_0000` — the landed twin
     /// crate::hh16_tails::fun_1038_0000_zero_slot.
     fn zero_slot_1038_0000(&mut self, ds: u16, off: u16);
@@ -887,12 +898,12 @@ pub fn FUN_1030_0a34(api: &mut dyn HuFinalApi, p1: i32, p2: Far, p3: Far, idx: F
 /// `FUN_1038_0066` — the channel init (decomp hh16:9056 / unlock:8898;
 /// asm HH16 1038:0066..0xa8). Probe `xor ax,ax`; rtl_480f(ds, 0x11ea,
 /// [bp+0xc],[bp+0xe], cx=0xb) [0077..0084] — UNLOCK pushes 0xad8 and
-/// cx=0x11 (build divergence, row-cited); op_1080_0619(this) [0089..
-/// 0092]; zero_slot_1038_0000(ds, 0x11ea) [009a..009f].
+/// cx=0x11 (build divergence, row-cited); op_1080_0619(this, w) where
+/// w = [bp+0xa] [0089..0092]; zero_slot_1038_0000(ds, 0x11ea) [009a..009f].
 pub fn FUN_1038_0066(api: &mut dyn HuFinalApi, this: Far, w: u16, a: u16, b: u16) {
     api.stack_probe_1000_41cb(0); // xor ax,ax (asm 0070..0076)
     api.rtl_480f(DGROUP_HU, 0x11ea, a, b, 0xb); // push ds,0x11ea,[bp+0xe],[bp+0xc]; cx=0xb (asm 0077..0084)
-    api.op_1080_0619(this); // push [bp+0xa],[bp+8],[bp+6] (asm 0089..0092)
+    api.op_1080_0619(this, w); // push [bp+0xa] (=w),[bp+0x8],[bp+0x6] (asm 0089..0092)
     api.zero_slot_1038_0000(DGROUP_HU, 0x11ea); // push ds,0x11ea,cs (asm 009a..009f)
 }
 
@@ -1221,7 +1232,7 @@ pub fn FUN_1000_0654(api: &mut dyn UnmainApi, fmt: Far, va: &mut VaWordReader, c
         let mut prec: i32 = -1; // [bp-0xa] (asm 069c)
         let mut sign_c: u8 = 0; // [bp-0xb] (asm 0694)
         let mut state: u8 = 0; // ch (asm 068c)
-        'directive: loop {
+        loop {
             let idx = (c as u16).wrapping_sub(0x20) as usize;
             let cls = if idx < 0x60 { CLASS_70F[idx] as usize } else { 0x14 };
             let target = if cls <= 0x17 { JUMP_A81[cls] } else { 0xa4f };
@@ -1872,8 +1883,8 @@ mod tests {
         fn grow_1020_0bc3(&mut self, this: Far, cap2: u32) {
             self.log.push(format!("grow({:#x}:{:#x},{cap2:#x})", this.seg, this.off));
         }
-        fn ctor_1058_1c58(&mut self, a: u16, b: u16, c: u16, d: u16, buf: Far) {
-            self.log.push(format!("1c58({a:#x},{b:#x},{c:#x},{d:#x},{:#x}:{:#x})", buf.seg, buf.off));
+        fn ctor_1058_1c58(&mut self, w_0a: u16, w_0c: u16, w_10: u16, w_0e: u16, buf: Far) {
+            self.log.push(format!("1c58({w_0a:#x},{w_0c:#x},{w_10:#x},{w_0e:#x},{:#x}:{:#x})", buf.seg, buf.off));
         }
         fn probe_1058_0b95(&mut self, e: Far) -> u8 {
             self.log.push(format!("0b95({:#x}:{:#x})", e.seg, e.off));
@@ -1993,7 +2004,7 @@ mod tests {
         fn rtl_480f(&mut self, seg: u16, off: u16, a: u16, b: u16, cx: u16) {
             self.log.push(format!("480f({seg:#x},{off:#x},{a:#x},{b:#x},{cx})"));
         }
-        fn op_1080_0619(&mut self, a: Far) { self.log.push(format!("0619({:#x}:{:#x})", a.seg, a.off)); }
+        fn op_1080_0619(&mut self, a: Far, w: u16) { self.log.push(format!("0619({:#x}:{:#x},{w:#x})", a.seg, a.off)); }
         fn zero_slot_1038_0000(&mut self, ds: u16, off: u16) { self.log.push(format!("0000({ds:#x},{off:#x})")); }
         fn alloc_10a8_054e(&mut self, bytes: u32) -> Far {
             self.log.push(format!("054e({bytes:#x})"));
@@ -2208,17 +2219,17 @@ mod tests {
         f.alloc_ret = Some(BUF);
         f.sw(at(BUF, 8), 0x200); // the buffer's own pair fields (asm 02e9..02f4)
         f.sw(at(BUF, 0xa), 0x3000);
-        FUN_1060_023e(&mut f, SC, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6);
+        FUN_1060_023e(&mut f, SC, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7);
         assert_eq!(f.probes, vec![0x26]);
         assert_eq!(f.tally, -3); // asm 028e
         assert_eq!(f.w(at(SC, 0xa)), 0x200);
         assert_eq!(f.w(at(SC, 0xc)), 0x3000);
-        assert_eq!(f.w(at(SC, 0xe)), 0xa6);
-        assert_eq!(f.w(at(SC, 0x10)), 0xa5);
-        assert_eq!(f.w(at(SC, 0x12)), 0xa4);
-        assert_eq!(f.b(at(SC, 0x14)), 0);
-        assert_eq!(f.b(at(SC, 8)), 0);
-        assert!(f.calls().contains("1c58(0xa5,0xa6,0xa3,0xa4,"));
+        assert_eq!(f.w(at(SC, 0xe)), 0xa6); // w_14 (asm 02b0)
+        assert_eq!(f.w(at(SC, 0x10)), 0xa5); // w_12 (asm 02ba)
+        assert_eq!(f.w(at(SC, 0x12)), 0xa7); // w_16 (asm 02c4)
+        assert_eq!(f.b(at(SC, 0x14)), 0); // literal 0 (asm 02ce)
+        assert_eq!(f.b(at(SC, 8)), 0); // literal 0 (asm 02d6)
+        assert!(f.calls().contains("1c58(0xa1,0xa2,0xa4,0xa3,")); // w_0a,w_0c,w_10,w_0e (asm 0274..0286)
         assert!(f.calls().ends_with(&format!("vt34({DGROUP16:#x}:{:#x},1,0x3000:0x200)", 0x4f0c)));
         assert_eq!(f.b(at(BUF, 0xe)), 0);
     }
@@ -2489,7 +2500,7 @@ mod tests {
         FUN_1038_0066(&mut f, SC, 0x11, 0x22, 0x33);
         assert_eq!(f.probes, vec![0]);
         assert_eq!(f.calls(), format!(
-            "480f({DG_HU:#x},0x11ea,0x22,0x33,11);0619({:#x}:{:#x});0000({DG_HU:#x},0x11ea)", SC.seg, SC.off));
+            "480f({DG_HU:#x},0x11ea,0x22,0x33,11);0619({:#x}:{:#x},0x11);0000({DG_HU:#x},0x11ea)", SC.seg, SC.off));
     }
 
     // ---- 1050:1499 / 1696 ------------------------------------------------

@@ -27,7 +27,7 @@
 //! the lawfit §3 rest law), false for a Class event (observed piece class
 //! change at the first census frame showing it).
 
-use super::{MouthEvT, MouthStream};
+use super::MouthStream;
 
 /// jjfood census streams (148 events over 5 bodies).
 pub static JJFOOD: &[MouthStream] = &[

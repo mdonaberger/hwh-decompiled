@@ -399,10 +399,10 @@ pub trait Seg10e0Api {
     // ---- wave-34 unemitted-band callees (asm cite per method) ----
     /// `FUN_1000_0x2bdf(buf: far, fmt: far, code: word, a: far)` — the
     /// DOS-error formatter (asm 0x1ac3; the 1a98 local buffer).
-    fn fmt_1000_2bdf(&mut self, buf: Far, fmt: Far, code: u16, a: Far) {}
+    fn fmt_1000_2bdf(&mut self, _buf: Far, _fmt: Far, _code: u16, _a: Far) {}
     /// `FUN_1040_0xa50(obj: far, 0)` — the MOOD-proxy member teardown
     /// (asm 0x1273).
-    fn member_teardown_1040_a50(&mut self, obj: Far, mode: u16) {}
+    fn member_teardown_1040_a50(&mut self, _obj: Far, _mode: u16) {}
 }
 
 /// `FUN_10e0_0951` — theater dialog: disable the button bank per mode

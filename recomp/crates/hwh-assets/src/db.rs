@@ -490,7 +490,8 @@ impl MoodTables {
 /// dictionary's alias resolution applies before this table).
 pub fn family_binding(roster: u32, payload: i32) -> Option<i32> {
     match (roster, payload) {
-        // bioclass surprised beat (face-asm/FINDINGS.md, 2026-10-15):
+        // bioclass surprised beat (self-contained law — the 2026-10-15
+        // findings doc is lost; the golden A/B below re-derives it):
         // the mood-8 op @3150 → cel 20302 (the hand-at-cheek pose) held
         // to the capture end. The cel = family 3 frame 2 — the golden
         // A/B: the ACTN "lipstick" stream = the wrong cels; the family

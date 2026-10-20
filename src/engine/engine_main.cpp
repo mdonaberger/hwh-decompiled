@@ -5,9 +5,10 @@
  * Covers segment: 1000 (151 functions)
  *
  * This is the main executable module of Hollywood High. Segment 1000
- * contains the Win16 NE entry point, task initialization, module
- * registration, C runtime support (string/memory/float), Borland C++
- * exception handling, dynamic memory allocation, and error reporting.
+ * contains the Win16 NE entry point, task initialization, the Borland
+ * C++ 4.x runtime (init/exit tables, printf/scan engines, string/memory,
+ * x87 float, DOS wrappers, heap, exit/signal) and the app-side rope
+ * record table the editor text paths ride on.
  *
  * The entry point follows the standard Win16 pattern:
  *   1. INITTASK() — register with the Windows kernel
@@ -35,6 +36,16 @@
  *   "%02d/%02d/%04d-%02d:%02d:%02d"  (timestamp formatting)
  *
  * Raw Ghidra output: decomp/hh16_raw.c (segment 1000, lines 1-5700)
+ *
+ * NAMING PASS 2026-10-19 (wave 64, lane C): every entry below carries the
+ * contract evidence line `// <Name> @ <seg>:<off> (FUN_<seg>_<off>)`. The
+ * names follow the wave-30/34/58 1:1 asm-verified Rust ports
+ * (recomp/crates/hwh-host/src/hh16_1000.rs, hh16_tails.rs, seg1000_scan.rs)
+ * and the recomp/PROGRESS.md ledger. Where the old census label was a
+ * Ghidra CRT-guess (e.g. "fopen", "fprintf", "_fgetpos"), the decoded law
+ * wins and the old label is noted under the entry. Functions the binary
+ * links from the Borland RTL are marked `Borland RTL — ...; linked, not
+ * authored`.
  */
 
 #include <stdint.h>
@@ -58,55 +69,87 @@ typedef uint16_t    FARPROC;
 // ========================================================================
 // Global State — Segment 1150 (DGROUP / auto data segment)
 // ========================================================================
+// Decodes cross-checked against the DGROUP map in
+// recomp/crates/hwh-host/src/hh16_1000.rs (byte-verified). The
+// (DAT_1150_xxxx) aliases are the permanent Ghidra crosswalk.
 
-// DAT_1150_0030 — Last runtime error code
-// DAT_1150_0032 — System metrics: color depth flag (8 if VGA)
-// DAT_1150_0034 — System metrics: display type index
-// DAT_1150_0036 — System metrics: enhanced mode flag (1 if 386 enhanced)
-// DAT_1150_0038 — Startup: ES register (instance data segment)
-// DAT_1150_003a — Startup: DI register
-// DAT_1150_003c — Startup: SI register
-// DAT_1150_003e — Startup: BX register (cmdShow)
-// DAT_1150_0040 — Startup: hInstance (current instance handle)
-// DAT_1150_0042 — Windows version word (from INT 0x21, AH=30h)
-// DAT_1150_0045 — Memory allocator flags
-// DAT_1150_0049 — Module registration flag (0 = first instance)
-// DAT_1150_00b8 — INITAPP error flag
+// errno (DAT_1150_0030) — last runtime error code (RTL errno cell;
+//   the float band stores 0x21 EDOM / 0x22 ERANGE here)
+// WinFlagColorBits (DAT_1150_0032) — GetWinFlags latch: color depth
+//   flag (8 if VGA)
+// WinFlagProcessor (DAT_1150_0034) — GetWinFlags latch: display type
+//   / processor index
+// WinFlagEnhanced (DAT_1150_0036) — GetWinFlags latch: enhanced mode
+//   flag (1 if 386 enhanced)
+// TaskEntryEs (DAT_1150_0038) — startup latch: ES register (instance
+//   data segment)
+// TaskEntryDi (DAT_1150_003a) — startup latch: DI register
+// TaskEntrySi (DAT_1150_003c) — startup latch: SI register
+// TaskEntryBx (DAT_1150_003e) — startup latch: BX register (cmdShow)
+// TaskEntryDx (DAT_1150_0040) — startup latch: DX register. (The old
+//   "hInstance" gloss here is unverified — the ported entry latches
+//   ES/DI/SI/BX/DX, see hh16_1000.rs `entry`.)
+// DosVersion (DAT_1150_0042) — Windows version word (from INT 0x21, AH=30h)
+// HeapOwnerFlag (DAT_1150_0045) — memory allocator flags (consumer-heap
+//   owner flag)
+// ExitGate (DAT_1150_0049) — module registration flag (0 = first
+//   instance); the rust DGROUP map calls this the "exit gate"
+// InitAppErrorFlag (DAT_1150_00b8) — INITAPP error flag
 
-// DAT_1150_114b — Base string: "AnimateIdle  a >things " (used as DS:0000 offset sentinel)
-// DAT_1150_11da — String: "AppEventMessage" (application message identifier)
-// DAT_1150_3bc5 — String: "GetSaveFileName" (common dialog reference)
-// DAT_1150_3ea6 — Floating-point format string (for %e/%E specifiers)
-// DAT_1150_3f1a — Floating-point format string (for %f specifier)
-// DAT_1150_4a36 — Decimal separator character for printf
-// DAT_1150_4bc6 — String: "Runtime Error: Stack Overflow"
-// DAT_1150_4c30 — DLL registration count
-// DAT_1150_4c32 — DLL registration callback (inittable)
-// DAT_1150_4c36 — DLL pre-exit callback
-// DAT_1150_4c3a — DLL post-exit callback
-// DAT_1150_4c3e — DLL final cleanup flag
-// DAT_1150_4c60/4c62 — Current module path (far pointer)
-// DAT_1150_4c80 — Open file handle table (6 entries × 4 bytes)
-// DAT_1150_4c98 — File handle character identifiers (6 bytes)
-// DAT_1150_4dc4/4dc6 — Error log file path (far pointer)
-// DAT_1150_4e58/4e5c/4e5e/4e60 — Thunk jump table entries
-// DAT_1150_8e04 — strtok() internal state pointer
-// DAT_1150_8e2c/8e2e — Yield callback (idle-time processing)
-// DAT_1150_8e30/8e32 — Lock counter / semaphore
+// AnimateIdleSentinel (DAT_1150_114b) — Base string: "AnimateIdle
+//   a >things " (used as DS:0000 offset sentinel)
+// AppEventMessageName (DAT_1150_11da) — String: "AppEventMessage"
+//   (application message identifier)
+// GetSaveFileNameStr (DAT_1150_3bc5) — String: "GetSaveFileName"
+//   (common dialog reference)
+// DblMaxConst (DAT_1150_3ea6) — DBL_MAX exponent-bound constant used by
+//   the %e/%E double store check (old "format string" gloss was wrong —
+//   the ported range check reads DBL_MAX/FLT_MAX temp-real exponents
+//   0x43fe/0x407e, see hh16_1000.rs FUN_1000_01a4)
+// FltMaxConst (DAT_1150_3f1a) — FLT_MAX exponent-bound constant used by
+//   the %f float store check
+// DecimalPointChar (DAT_1150_4a36) — Decimal separator character for printf
+// StackOverflowMsg (DAT_1150_4bc6) — String: "Runtime Error: Stack Overflow"
+// ExitVectors (DAT_1150_4c30/4c32/4c36/4c3a/4c3c) — Borland exit vectors
+//   (DLL registration count/callback, pre-exit and post-exit callbacks;
+//   the atexit table hangs off 0x4c3c in descending pairs)
+// ExitReentryLatch (DAT_1150_4c3e) — DLL final cleanup flag (exit
+//   re-entry latch)
+// ProgramPathFar (DAT_1150_4c60/4c62) — Current module path (far pointer)
+// SignalHandlers (DAT_1150_4c80/4c82/4c84/4c86/4c88/4c8a) — the six
+//   signal handler words set by signal (FUN_1000_4b6f). (The old "open
+//   file handle table" gloss was wrong — the ported signal setter scans
+//   these words; see hh16_1000.rs.)
+// SignalNumbers (DAT_1150_4c98) — the six signal-number bytes
+//   (2,4,8,0xb,0xf,0x16 = SIGINT/SIGILL/SIGFPE/SIGSEGV/SIGTERM/SIGABRT);
+//   scanned by SignalIndex (FUN_1000_4b48)
+// ErrorLogPathFar (DAT_1150_4dc4/4dc6) — Error log file path (far pointer)
+// ThunkVectorSlots (DAT_1150_4e58/4e5c/4e5e/4e60) — Thunk jump table
+//   entries the 3e26-3e35 thunks jump through
+
+// StrtokSavePtr (DAT_1150_8e04) — strtok() internal state pointer
+// NewHandlerFar (DAT_1150_8e2c/8e2e) — the _new_handler far pointer
+//   malloc (FUN_1000_415e) calls on allocation failure. (The old "Yield
+//   callback" gloss was wrong — law: hh16_1000.rs new-handler far.)
+// SavedHandlerBlock (DAT_1150_8e30/8e32) — saved-handler block; freed by
+//   NewHandlerBlockFree (FUN_1000_4134). (The old "Lock counter /
+//   semaphore" gloss was wrong.)
 
 
 // ========================================================================
 // SECTION 1: Entry Point & Application Startup
 // ========================================================================
 
-// entry @ 1000:0000 — WinMain / program entry point
+// Entry @ 1000:0000 (FUN_1000_0000) — NE entry / Borland c0w startup
 //   Standard Win16 application startup. Called by the Windows kernel
-//   after loading the NE executable.
+//   after loading the NE executable. (The old "WinMain" label here was
+//   wrong — WinMain is FUN_1110_05be; see the wave-9 ledger.)
 //
 //   Flow:
-//     1. FUN_1138_0363(0) — Initialize Borland C++ runtime (heap, streams)
+//     1. EhRegistryInit (FUN_1138_0363) — BC++ exception/typeinfo
+//        registry init (pre-INITTASK; wave-9 law)
 //     2. INITTASK() — Register task with Windows kernel
-//     3. Store startup registers (ES, DI, SI, BX, hInstance)
+//     3. Store startup registers (ES, DI, SI, BX, DX)
 //     4. Zero-initialize BSS segment (0x401C bytes at 0x4EB6)
 //     5. WAITEVENT() — Wait for any pending events
 //     6. INITAPP() — Initialize application instance
@@ -114,41 +157,49 @@ typedef uint16_t    FARPROC;
 //        - Bit 0: VGA color mode → set color_depth = 8
 //        - Bit 10: 386 enhanced mode → set enhanced_flag = 1
 //        - Bits 1-3: processor type → display_type
-//     8. FUN_1000_011e() — Execute priority initialization table (ascending order)
-//     9. FUN_1110_05be() — Register DLL modules / window classes
-//    10. FUN_1000_4a0c() or FUN_1000_4a21() — Exit with INITTASK result
-//    11. FUN_1000_0162() — Execute priority termination table (descending order)
+//     8. RunInitTable (FUN_1000_011e) — Execute priority initialization
+//        table (ascending order)
+//     9. WinMain (FUN_1110_05be) — engine init: DLL paths, window
+//        classes, message loop
+//    10. exit (FUN_1000_4a0c) or ExitFlushOnly (FUN_1000_4a21) — Exit
+//        with INITTASK result
+//    11. RunExitTable (FUN_1000_0162) — Execute priority termination
+//        table (descending order)
 
-// FUN_1000_000c @ 1000:000c — Duplicate entry point (same body as entry)
+// EntryTwin @ 1000:000c (FUN_1000_000c) — Duplicate entry point (same
+//   body as Entry)
 //   This is a second entry point at offset 0x000c. The body is identical
 //   to the main entry — likely a Borland C++ linker artifact or
 //   the C startup preamble that jumps to WinMain proper.
 
-// FUN_1000_00f2 @ 1000:00f2 — Exit: run termination table
-//   Calls FUN_1000_0162() which executes the termination priority table
-//   in descending priority order. Used for clean application shutdown.
+// ExitFarTramp @ 1000:00f2 (FUN_1000_00f2) — far trampoline into the
+//   termination table (`push cs; call 0x162; retf 2`)
+//   Calls RunExitTable (FUN_1000_0162) which executes the termination
+//   priority table in descending priority order. Used for clean
+//   application shutdown.
 
-// FUN_1000_0104 @ 1000:0104 — No-op callback (DLL pre-termination stub)
-//   Empty function. Registered as a DLL pre-exit callback placeholder.
+// DllPreExitStub @ 1000:0104 (FUN_1000_0104) — no-op `retf` stub (DLL
+//   pre-termination placeholder)
 
-// FUN_1000_0105 @ 1000:0105 — No-op callback (DLL post-termination stub)
-//   Empty function. Registered as a DLL post-exit callback placeholder.
+// DllPostExitStub @ 1000:0105 (FUN_1000_0105) — no-op `retf` stub (DLL
+//   post-termination placeholder)
 
-// FUN_1000_0106 @ 1000:0106 — Final application exit
-//   Calls INT 0x21 (DOS), then FUN_1000_4a0c() to exit, then INT 0x21
+// FatalExit @ 1000:0106 (FUN_1000_0106) — the fatal-exit
+//   Calls INT 0x21 (DOS), then exit (FUN_1000_4a0c) to exit, then INT 0x21
 //   again. This is the "terminate and stay resident" / DOS exit sequence.
 //   The double INT 0x21 call ensures the application fully terminates
 //   in both Windows and real mode.
 
-// FUN_1000_011b @ 1000:011b — No-op near call
-//   Empty function. Possibly a breakpoint or debugger placeholder.
+// NopRetfStub @ 1000:011b (FUN_1000_011b) — no-op `retf` stub. Possibly
+//   a breakpoint or debugger placeholder.
 
 
 // ========================================================================
 // SECTION 2: Priority Initialization/Termination Tables
 // ========================================================================
 
-// FUN_1000_011e @ 1000:011e — Execute priority init table (ascending order)
+// RunInitTable @ 1000:011e (FUN_1000_011e) — Execute priority init table
+//   (ascending order)
 //   Iterates through an array of {flag, priority, callback} entries.
 //   Scans for the entry with the lowest priority byte, executes its
 //   callback, marks it as used (-1), and repeats until all entries
@@ -161,32 +212,42 @@ typedef uint16_t    FARPROC;
 //     [0]  char flag    — 0 = near call, 1 = far call with CS
 //     [1]  byte priority — lower = runs earlier
 //     [2:4] far pointer — callback function address
+//
+//   Wave-9 law: init table DGROUP:0x4e68..0x4e98 (8×6B) + exit table
+//   ..0x4eb6; all 13 targets Borland CRT (stdio, WIN87EM, _setargv0, EH
+//   pair, stack probes) + 2 app static writes. Every engine init runs
+//   inside WinMain (FUN_1110_05be) → native init is byte-equivalent; the
+//   walk is not ported.
 
-// FUN_1000_0162 @ 1000:0162 — Execute priority termination table (descending order)
-//   Same as FUN_1000_011e but selects the HIGHEST priority entry each
-//   iteration. This implements #pragma exit — functions with higher
-//   priority numbers run first during shutdown.
+// RunExitTable @ 1000:0162 (FUN_1000_0162) — Execute priority termination
+//   table (descending order)
+//   Same as RunInitTable (FUN_1000_011e) but selects the HIGHEST priority
+//   entry each iteration. This implements #pragma exit — functions with
+//   higher priority numbers run first during shutdown.
 
 
 // ========================================================================
-// SECTION 3: C Runtime — Formatted I/O (printf internals)
+// SECTION 3: C Runtime — printf float internals
 // ========================================================================
 
-// FUN_1000_01a4 @ 1000:01a4 — Float-to-string bounds check
-//   Validates the output buffer for printf float formatting. Sets
-//   error code DAT_1150_0030 = 0x22 if the output would overflow
-//   the buffer boundaries.
+// Borland RTL — RealStoreRangeCheck @ 1000:01a4 (FUN_1000_01a4);
+//   linked, not authored
+//   Validates the tbyte value against DBL_MAX/FLT_MAX temp-real exponent
+//   bounds before a float/double store. Sets errno (DAT_1150_0030) = 0x22
+//   on overflow or underflow-to-zero.
 //   Parameters:
-//     param_3 = 0 for %f format (uses buffer at 0x407e)
-//     param_3 != 0 for %e/%E format (uses GetSaveFileName buffer)
+//     param_3 = 0 for %f format (float bounds)
+//     param_3 != 0 for %e/%E format (double bounds)
 
-// FUN_1000_025a @ 1000:025a — Strip trailing zeros (printf float)
+// Borland RTL — GfmtTrimZeros @ 1000:025a (FUN_1000_025a); linked, not
+//   authored
 //   Removes trailing '0' characters from the formatted float output.
 //   Only strips if the character before the digit region is 'G' or 'g'
 //   (i.e., %g format specifier). Walks backward from BX until a non-'0'
 //   character or CX boundary is reached.
 
-// FUN_1000_027e @ 1000:027e — printf float format engine (%e/%E/%f/%g/%G)
+// Borland RTL — __realfmt @ 1000:027e (FUN_1000_027e); linked, not
+//   authored
 //   Large function (~200 lines). The core floating-point to string
 //   conversion engine for printf. Handles:
 //     - %e/%E: scientific notation (1.23e+04)
@@ -199,10 +260,12 @@ typedef uint16_t    FARPROC;
 //     param_4 = output buffer (far pointer)
 //     param_5 = field width
 
-// FUN_1000_0427 @ 1000:0427 — No-op (printf integer stub)
-//   Empty function. Placeholder for integer formatting path.
+// Borland RTL — PrintfIntStub @ 1000:0427 (FUN_1000_0427); linked, not
+//   authored
+//   `ret` stub. Placeholder in the integer formatting path.
 
-// FUN_1000_042c @ 1000:042c — printf scan/parse engine
+// Borland RTL — __scan_real @ 1000:042c (FUN_1000_042c); linked, not
+//   authored
 //   Large function (~200 lines). The main printf format string parser.
 //   Scans the format string character by character, handling:
 //     - Width specifiers
@@ -218,73 +281,86 @@ typedef uint16_t    FARPROC;
 //     param_6 = character count accumulator
 //     param_7 = output flags
 
-// FUN_1000_0747 @ 1000:0747 — No-op (float round stub)
-//   Empty function. Placeholder in the float formatting pipeline.
+// Borland RTL — X87Pop @ 1000:0747 (FUN_1000_0747); linked, not authored
+//   NOT a `ret` stub: asm `push bp; mov bp,sp; fstp st(0); pop bp; ret` —
+//   the x87 stack POP (drops ST(0)). The decomp body lost the `fstp`;
+//   asm wins (hh16_1000.rs correction).
 
-// FUN_1000_074f @ 1000:074f — Store formatted float result
+// Borland RTL — X87Store @ 1000:074f (FUN_1000_074f); linked, not authored
 //   Stores a formatted floating-point value based on format flags:
-//     - bit 2 set: double precision → calls FUN_1000_01a4 with %e buffer
+//     - bit 2 set: double precision → calls RealStoreRangeCheck with the
+//       %e buffer
 //     - bit 3 set: store raw 10-byte extended (Borland float format)
-//     - otherwise: single precision → calls FUN_1000_01a4 with %f buffer
+//     - otherwise: single precision → calls RealStoreRangeCheck with the
+//       %f buffer
 
-// FUN_1000_07ce @ 1000:07ce — printf format dispatch (jump table)
-//   Dispatches to the appropriate format handler based on a jump table
-//   at offset 0x7FE. The WARNING about unrecoverable jumptable
-//   indicates Ghidra couldn't fully resolve the switch statement.
-//   This is the main format specifier router (%d, %s, %f, %x, etc.)
+// Borland RTL — RealDigitsConvert @ 1000:07ce (FUN_1000_07ce); linked,
+//   not authored
+//   The decimal digit-string converter: tbyte value + kind + precision →
+//   up to 44 digits. (The census WARNING about the 0x7FE jump table was a
+//   Ghidra mis-attribution — the cs:0x2426 table belongs to the scan band.)
 
 
 // ========================================================================
 // SECTION 4: C Runtime — Floating Point Math
 // ========================================================================
 
-// FUN_1000_09ec @ 1000:09ec — BCD (Binary Coded Decimal) digit packer
+// Borland RTL — BcdPairPack @ 1000:09ec (FUN_1000_09ec); linked, not
+//   authored
 //   Converts a binary value (in DX) to packed BCD format. Used by
 //   the extended precision float conversion routines.
 //   Returns packed BCD in ES:DI and unpacked digits in AX.
 
-// FUN_1000_0a0a @ 1000:0a0a — Extended precision float-to-BCD conversion
-//   Converts a 10-byte Borland extended float to packed BCD digits.
-//   Handles special cases:
+// Borland RTL — TbyteToBcd @ 1000:0a0a (FUN_1000_0a0a); linked, not
+//   authored
+//   Converts a 10-byte Borland extended float to 18 packed BCD digits
+//   plus a sign byte. Handles special cases:
 //     - NaN / Infinity → fills with 0x99
 //     - Zero → fills with 0
-//   Uses FUN_1000_09ec repeatedly to pack each digit pair.
-//   The result is stored as 9 bytes of BCD data with sign bit.
+//   Uses BcdPairPack (FUN_1000_09ec) repeatedly to pack each digit pair.
 
-// FUN_1000_0cff @ 1000:0cff — pow2x / exp2 (2^x implementation)
-//   Computes 2^x using x87 FPU instructions:
-//     1. Multiply by log2(e) if base is e
+// Borland RTL — ExpCore @ 1000:0cff (FUN_1000_0cff); linked, not authored
+//   Computes 2^x (or e^x with the cl flag) using x87 FPU instructions:
+//     1. Multiply by log2(e) (fldl2e) if base is e
 //     2. Separate into integer and fraction parts via FSCALE
 //     3. Compute 2^fraction via F2XM1 (x87 instruction for 2^x-1)
 //     4. Recombine: result = 2^fraction * 2^integer
-//   The constant 1.442695040888963 is 1/ln(2) = log2(e).
+//   The constant 1.442695040888963 is 1/ln(2) = log2(e); fxam specials
+//   short-circuit (Zero→1, indefinite, |scaled|<0.5 fast path).
 
-// FUN_1000_0dd8 @ 1000:0dd8 — Check float format type
+// Borland RTL — RealModeValidate @ 1000:0dd8 (FUN_1000_0dd8); linked,
+//   not authored
 //   Returns 1 if param_1 is 4 (float) or 5 (double), 0 otherwise.
-//   Used by the printf engine to determine float argument size.
+//   Used by the store band to determine float argument size. (Wave-34:
+//   the zero slot is rec+0x16, not +0x2c — the decomp render was a
+//   4-byte-element artifact; asm `fstp qword es:[bx+0x16]` wins.)
 
-// FUN_1000_0e08 @ 1000:0e08 — printf rounding helper
-//   Delegates to FUN_1000_1112 (exponent rounding).
+// Borland RTL — Pow10Fetch @ 1000:0e08 (FUN_1000_0e08); linked, not
+//   authored
+//   Power-of-ten fetch wrapper. Delegates to ExpRound (FUN_1000_1112).
 
-// FUN_1000_0e18 @ 1000:0e18 — Raise floating-point exception
-//   Triggers a runtime error for invalid float operations.
-//   Sets error code DAT_1150_0030 = 0x21 (non-float) or 0x22 (float)
-//   depending on the error type (param_1 values 2,3,4 = float).
-//   Calls FUN_1000_32f7 (sprintf) and FUN_1000_4ef9 (error display).
+// Borland RTL — MatherrRaise @ 1000:0e18 (FUN_1000_0e18); linked, not
+//   authored
+//   The float format/errno/report engine (the matherr map): si ∈
+//   {2,3,4} (OVERFLOW/UNDERFLOW/TLOSS) → errno 0x22 (ERANGE), else 0x21
+//   (EDOM). Calls SprintfForward (FUN_1000_32f7) and RtlErrorReport
+//   (FUN_1000_4ef9) to display the error.
 
-// FUN_1000_0ed4 @ 1000:0ed4 — Extended float NaN/Inf handler
-//   Checks if a float value is NaN or Infinity (exponent range 0x4007-0x4008).
-//   If so, raises a float exception via FUN_1000_0e18 with type 3 or 4.
-//   Otherwise, falls through to FUN_1000_0cff (pow2x) for normal computation.
+// Borland RTL — RealOverflowDecide @ 1000:0ed4 (FUN_1000_0ed4); linked,
+//   not authored
+//   Checks if a float value is NaN or Infinity (exponent range
+//   0x4007-0x4008). If so, raises a float exception via MatherrRaise
+//   (FUN_1000_0e18) with type 3 or 4. Otherwise, falls through to
+//   ExpCore (FUN_1000_0cff) for normal computation.
 
-// FUN_1000_1112 @ 1000:1112 — Exponent rounding for printf
+// Borland RTL — ExpRound @ 1000:1112 (FUN_1000_1112); linked, not authored
 //   Rounds a printf exponent value:
 //     - Values outside [-0x1345, +0x1345] are clamped to 0
 //     - Within range: rounds to nearest multiple of 4096 (>> 13)
 //   This implements the "round to 4 digits" behavior for %e format.
 
-// FUN_1000_11dd @ 1000:11dd — Float-to-int rounding
-//   Rounds the x87 ST0 register to a 16-bit integer using ROUND().
+// Borland RTL — Ftol @ 1000:11dd (FUN_1000_11dd); linked, not authored
+//   Rounds the x87 ST0 register to a 16-bit integer (the ftol hook).
 //   Returns the rounded value as WORD. This is the (int) cast for
 //   Borland's extended precision float format.
 
@@ -293,311 +369,370 @@ typedef uint16_t    FARPROC;
 // SECTION 5: C Runtime — Memory & String Functions
 // ========================================================================
 
-// FUN_1000_120a @ 1000:120a — memcpy (far pointer variant)
-//   Copies param_3 bytes from param_2 to param_1.
+// Borland RTL — memcpy @ 1000:120a (FUN_1000_120a); linked, not authored
+//   Far memcpy, word-first. Copies param_3 bytes from param_2 to param_1.
 //   Handles odd alignment (copies odd byte first, then word-aligned).
 //   Returns param_1. Standard C memcpy semantics.
 
-// FUN_1000_1230 @ 1000:1230 — memset (far pointer variant)
-//   Fills param_2 bytes at param_1 with byte param_3.
-//   Handles odd alignment. Standard C memset semantics.
+// Borland RTL — memset @ 1000:1230 (FUN_1000_1230); linked, not authored
+//   Far memset with odd-start byte fill. Fills param_2 bytes at param_1
+//   with byte param_3. Standard C memset semantics.
 
-// FUN_1000_1258 @ 1000:1258 — _fmemset (far memset with swapped params)
-//   Wrapper around FUN_1000_1230 (memset) with Borland parameter ordering.
+// Borland RTL — MemsetForwarder @ 1000:1258 (FUN_1000_1258); linked, not
+//   authored
+//   Forwarder around memset (FUN_1000_1230) with Borland parameter
+//   ordering. (The old "_fmemset" label; the port shows a plain forwarder.)
 
-// FUN_1000_127e @ 1000:127e — strrchr (far pointer variant)
+// Borland RTL — fstrrchr @ 1000:127e (FUN_1000_127e); linked, not authored
 //   Searches backward from end of string for character param_3.
 //   Returns far pointer to last occurrence, or NULL.
-//   Uses FUN_1000_15dc (strlen) to determine string length.
+//   Uses strlen (FUN_1000_15dc) to determine string length.
 
-// FUN_1000_12cc @ 1000:12cc — strtok (far pointer variant)
+// Borland RTL — strtok @ 1000:12cc (FUN_1000_12cc); linked, not authored
 //   Tokenizes string param_1 using delimiter set param_3.
-//   Stores internal state in DAT_1150_8e04.
+//   Stores internal state in StrtokSavePtr (DAT_1150_8e04).
 //   Standard C strtok semantics: NULL return on no more tokens.
 
-// FUN_1000_1398 @ 1000:1398 — memcmp (far pointer variant)
+// Borland RTL — fstrncmp @ 1000:1398 (FUN_1000_1398); linked, not authored
 //   Compares param_3 bytes of param_1 and param_2.
 //   Returns difference of first non-matching bytes.
-//   Standard C memcmp semantics.
+//   (The old "memcmp" label was wrong — the port identifies fstrncmp.)
 
-// FUN_1000_13c2 @ 1000:13c2 — memcpy (alternate entry)
-//   Second memcpy implementation — identical to FUN_1000_120a.
-//   Possibly a compiler-generated duplicate for different calling conventions.
+// Borland RTL — MemcpyAlt @ 1000:13c2 (FUN_1000_13c2); linked, not
+//   authored
+//   Second memcpy entry — the +1-byte smart-prologue twin of memcpy
+//   (FUN_1000_120a); same bytes, anchored at start+1.
 
-// FUN_1000_13e8 @ 1000:13e8 — memset (alternate entry)
-//   Second memset implementation — identical to FUN_1000_1230.
-//   Borland C++ generates both __cdecl and __fastcall variants.
+// Borland RTL — MemsetAlt @ 1000:13e8 (FUN_1000_13e8); linked, not
+//   authored
+//   Second memset entry — twin of memset (FUN_1000_1230). Borland C++
+//   generates both __cdecl and __fastcall variants.
 
-// FUN_1000_1410 @ 1000:1410 — _fmemset (alternate entry)
-//   Wrapper around FUN_1000_13e8 (second memset) with swapped params.
+// Borland RTL — MemsetFwdAlt @ 1000:1410 (FUN_1000_1410); linked, not
+//   authored
+//   Twin of MemsetForwarder (FUN_1000_1258).
 
-// FUN_1000_1436 @ 1000:1436 — memmove (far pointer variant)
+// Borland RTL — memmove @ 1000:1436 (FUN_1000_1436); linked, not authored
 //   Copies param_5 bytes from param_1 to param_3, handling overlap.
 //   Detects overlap direction and copies forward or backward as needed.
 //   Standard C memmove semantics. This is the overlap-safe copy.
 
-// FUN_1000_148f @ 1000:148f — _fmemmove (far memmove with swapped params)
-//   Wrapper around FUN_1000_1436 (memmove) with Borland parameter ordering.
+// Borland RTL — MemmoveAlt @ 1000:148f (FUN_1000_148f); linked, not
+//   authored
+//   Twin of memmove (FUN_1000_1436) with Borland parameter ordering.
+//   (The old "_fmemmove" label.)
 
-// FUN_1000_14b6 @ 1000:14b6 — strcat (far pointer variant)
+// Borland RTL — strcat @ 1000:14b6 (FUN_1000_14b6); linked, not authored
 //   Appends string param_2 to the end of param_1.
 //   Scans param_1 for null terminator, then copies param_2.
 //   Returns param_1. Standard C strcat semantics.
 
-// FUN_1000_14f8 @ 1000:14f8 — strchr (far pointer variant)
+// Borland RTL — fstrchr @ 1000:14f8 (FUN_1000_14f8); linked, not authored
 //   Searches string param_1 for character param_2.
 //   Returns far pointer to first occurrence, or NULL.
 //   Standard C strchr semantics.
 
-// FUN_1000_153a @ 1000:153a — strcmp (far pointer variant)
+// Borland RTL — fstrcmp @ 1000:153a (FUN_1000_153a); linked, not authored
 //   Compares two far strings character by character.
 //   Returns <0, 0, or >0. Standard C strcmp semantics.
 
-// FUN_1000_156c @ 1000:156c — strcpy (far pointer variant)
+// Borland RTL — strcpy @ 1000:156c (FUN_1000_156c); linked, not authored
 //   Copies string param_2 to param_1 including null terminator.
 //   Returns param_1. Standard C strcpy semantics.
 
-// FUN_1000_1598 @ 1000:1598 — strcspn (far pointer variant)
-//   Returns the length of the initial segment of param_1 that does
-//   NOT contain any characters from param_2.
-//   Standard C strcspn semantics.
+// Borland RTL — stricmp @ 1000:1598 (FUN_1000_1598); linked, not authored
+//   Case-insensitive far string compare. (The old "strcspn" label was
+//   wrong — the landed port and the FUN_1008_0f82 name walk both call it
+//   as stricmp.)
 
-// FUN_1000_15dc @ 1000:15dc — strlen (far pointer variant)
+// Borland RTL — strlen @ 1000:15dc (FUN_1000_15dc); linked, not authored
 //   Returns the length of the far string param_1.
 //   Standard C strlen semantics.
 
-// FUN_1000_1600 @ 1000:1600 — strncat (far pointer variant)
-//   Appends at most param_3 characters from param_2 to param_1.
-//   Standard C strncat semantics.
-
-// FUN_1000_1634 @ 1000:1634 — strncmp (far pointer variant)
-//   Compares at most param_3 characters of two far strings.
-//   Standard C strncmp semantics.
-
-// FUN_1000_16a2 @ 1000:16a2 — strncpy (far pointer variant)
+// Borland RTL — strncpy @ 1000:1600 (FUN_1000_1600); linked, not authored
 //   Copies at most param_3 characters from param_2 to param_1.
-//   Pads with nulls if source is shorter than param_3.
-//   Standard C strncpy semantics.
+//   (The old "strncat" label was wrong — the landed port names strncpy.)
 
-// FUN_1000_1767 @ 1000:1767 — _fstrdup (far string duplicate)
-//   Duplicates a far string by allocating memory and copying.
-
-// FUN_1000_178c @ 1000:178c — _fstricmp (far case-insensitive compare)
-//   Case-insensitive string comparison. toupper/tolower conversion.
-
-// FUN_1000_17ab @ 1000:17ab — _fstrlwr (far string to lowercase)
-//   Converts all characters in string to lowercase in-place.
-
-// FUN_1000_17ca @ 1000:17ca — _fstrupr (far string to uppercase)
-//   Converts all characters in string to uppercase in-place.
-
-// FUN_1000_17e9 @ 1000:17e9 — _fstrnset (far string set N chars)
-//   Sets first param_3 characters of param_1 to param_2.
-
-// FUN_1000_1808 @ 1000:1808 — _fstrrev (far string reverse)
-//   Reverses the characters in a string in-place.
-
-// FUN_1000_1827 @ 1000:1827 — _fstrset (far string set all chars)
-//   Sets all characters of param_1 to param_2.
-
-// FUN_1000_185a @ 1000:185a — _fstrspn (far string span)
-//   Returns length of initial segment of param_1 consisting entirely
-//   of characters from param_2. Standard C strspn semantics.
-
-// FUN_1000_189a @ 1000:189a — strstr (far pointer variant)
+// Borland RTL — strstr @ 1000:1634 (FUN_1000_1634); linked, not authored
 //   Finds first occurrence of param_2 (substring) in param_1.
-//   Standard C strstr semantics.
+//   (The old "strncmp" label was wrong — the landed port names strstr.)
 
-// FUN_1000_18cd @ 1000:18cd — _fstrtol (far string to long)
-//   Large function (~65 lines). Converts string to long integer.
-//   Handles sign, base detection (0x for hex, 0 for octal), and
-//   overflow detection. Standard C strtol semantics.
+// GlobalAllocBind @ 1000:16a2 (FUN_1000_16a2) — the GlobalAlloc-family
+//   binder: GetModuleHandle("KERNEL") then GetProcAddress ×5 into the
+//   DGROUP 0x8e16..0x8e28 far slots (GlobalAlloc/GlobalFree/GlobalLock/
+//   GlobalUnlock/GlobalHandle); any failure → "Failure to find
+//   GlobalAlloc…%i" fatal via FatalPrintExit (FUN_1000_4f92). (The old
+//   "strncpy" label was wrong — law: hh16_1000.rs. This is the lazy-bind
+//   head the 1767-17e9 thunks call when their slots are empty.)
 
+// GlobalAllocThunk @ 1000:1767 (FUN_1000_1767) — KERNEL GlobalAlloc
+//   lazy-bound import thunk. (The old "_fstrdup" label was wrong — the
+//   band 1767-17e9 is the GlobalAlloc-family lazy thunk set filling the
+//   DGROUP 0x8e16..0x8e28 far slots.)
 
-// ========================================================================
-// SECTION 6: C Runtime — File I/O
-// ========================================================================
+// GlobalFreeThunk @ 1000:178c (FUN_1000_178c) — KERNEL GlobalFree
+//   lazy-bound import thunk. (Old label "_fstricmp" wrong.)
 
-// FUN_1000_1994 @ 1000:1994 — fopen / open file
-//   Opens a file using Win16 API. Sets up file handle in the
-//   internal table at DAT_1150_4c80.
+// GlobalLockThunk @ 1000:17ab (FUN_1000_17ab) — KERNEL GlobalLock
+//   lazy-bound import thunk. (Old label "_fstrlwr" wrong.)
 
-// FUN_1000_1a11 @ 1000:1a11 — fprintf / formatted file write
-//   Large function (~55 lines). Writes formatted output to a file
-//   using FUN_1000_042c (printf engine) with a file-write callback.
+// GlobalUnlockThunk @ 1000:17ca (FUN_1000_17ca) — KERNEL GlobalUnlock
+//   lazy-bound import thunk. (Old label "_fstrupr" wrong.)
 
-// FUN_1000_1b2b @ 1000:1b2b — fscanf / formatted file read
-//   Large function (~50 lines). Reads formatted input from a file.
+// GlobalHandleThunk @ 1000:17e9 (FUN_1000_17e9) — KERNEL GlobalHandle
+//   lazy-bound import thunk. (Old label "_fstrnset" wrong.)
 
-// FUN_1000_1c22 @ 1000:1c22 — printf / formatted console output
-//   Writes formatted output to standard output using the printf engine.
+// AllocLock @ 1000:1808 (FUN_1000_1808) — alloc+lock helper (old label
+//   "_fstrrev" wrong).
 
-// FUN_1000_1c76 @ 1000:1c76 — sprintf / formatted string write
-//   Writes formatted output to a string buffer.
+// RopeTableAlloc @ 1000:1827 (FUN_1000_1827) — the rope-table block
+//   alloc (old label "_fstrset" wrong).
 
-// FUN_1000_1cce @ 1000:1cce — vprintf / va_list console output
-//   Variable-argument version of printf.
+// RectSlotBlockCtor @ 1000:185a (FUN_1000_185a) — the 0x128 rect-slot
+//   block constructor (old label "_fstrspn" wrong).
 
-// FUN_1000_1ce6 @ 1000:1ce6 — vsprintf / va_list string write
-//   Variable-argument version of sprintf.
+// AllocLockUnlock @ 1000:189a (FUN_1000_189a) — alloc+lock+unlock chain
+//   (old label "strstr" wrong).
 
-// FUN_1000_1e7c @ 1000:1e7c — _dos_getdiskfree (disk space query)
-//   Wraps Win16 GetDiskFreeSpace to get disk geometry information.
-
-// FUN_1000_1e9a @ 1000:1e9a — _dos_getdrive (current drive)
-//   Returns the current DOS drive number.
-
-// FUN_1000_1ed8 @ 1000:1ed8 — _dos_setdrive (set current drive)
-//   Sets the current DOS drive and returns total number of drives.
-
-// FUN_1000_1eec @ 1000:1eec — _dos_getfileattr (get file attributes)
-//   Returns DOS file attributes for the specified path.
-
-// FUN_1000_1f04 @ 1000:1f04 — open (low-level file open)
-//   Large function (~20 lines). Opens a file with DOS INT 0x21/AH=3Dh.
-//   Handles mode flags (read, write, read-write, create, truncate).
-
-// FUN_1000_1f52 @ 1000:1f52 — _fstrerror (string error message)
-//   Returns a string describing the given error number.
-
-// FUN_1000_1f66 @ 1000:1f66 — sopen (shared file open)
-//   Opens a file with sharing flags. Wraps FUN_1000_1f04 (open)
-//   with additional share/access mode handling.
-
-// FUN_1000_1f81 @ 1000:1f81 — sprintf (string formatted write, full)
-//   Large function (~340 lines). Full implementation of sprintf
-//   that handles all format specifiers. Uses FUN_1000_042c for
-//   format parsing and FUN_1000_027e for float formatting.
+// RopeRecordCtor @ 1000:18cd (FUN_1000_18cd) — the rope-record
+//   constructor (old label "_fstrtol" wrong).
 
 
 // ========================================================================
-// SECTION 7: C Runtime — File Handle Table Management
+// SECTION 6: Rope Record Table & DOS Wrappers
+// (the old census labeled this band fopen/fprintf/fscanf/printf — those
+//  were Ghidra CRT guesses; the wave-30 port decoded the real bodies)
 // ========================================================================
 
-// FUN_1000_2452 @ 1000:2452 — _close (close file handle)
-//   Closes a file handle and clears its entry in the handle table.
+// RopeTableGrow @ 1000:1994 (FUN_1000_1994) — the rope-table grow
+//   (old label "fopen" wrong).
 
-// FUN_1000_2459 @ 1000:2459 — _commit (flush file to disk)
-//   Flushes file buffers using DOS INT 0x21/AH=68h.
+// RopeRecInsert @ 1000:1a11 (FUN_1000_1a11) — rope record
+//   insert-or-reuse (old label "fprintf" wrong).
 
-// FUN_1000_2462 @ 1000:2462 — _eof (test end-of-file)
-//   Returns 1 if the file position is at EOF, 0 otherwise.
+// RopeRecFetch @ 1000:1b2b (FUN_1000_1b2b) — rope record
+//   fetch-or-create (old label "fscanf" wrong).
 
-// FUN_1000_246a @ 1000:246a — _filelength (get file size)
-//   Returns the size of the file in bytes using DOS INT 0x21/AH=42h.
+// Borland RTL — StdStreamOpen @ 1000:1c22 (FUN_1000_1c22); linked, not
+//   authored
+//   The RTL std-stream opener (stdin/stdout/stderr setup). (Old label
+//   "printf" wrong.)
 
-// FUN_1000_2484 @ 1000:2484 — _getftime (get file timestamp)
-//   Returns the file's last-modified date and time.
+// Borland RTL — DiskChangeProbe @ 1000:1c76 (FUN_1000_1c76); linked, not
+//   authored
+//   Disk-change probe (old label "sprintf" wrong).
 
-// FUN_1000_2491 @ 1000:2491 — _lseek (seek in file)
-//   Moves file read/write pointer. Uses DOS INT 0x21/AH=42h.
+// Borland RTL — DosGetCurrentDisk @ 1000:1cce (FUN_1000_1cce); linked,
+//   not authored
+//   DOS AH=19h: current disk + 1 (old label "vprintf" wrong).
 
-// FUN_1000_249a @ 1000:249a — _read (read from file)
-//   Reads bytes from file into buffer. Uses DOS INT 0x21/AH=3Fh.
+// Borland RTL — DosSelectDisk @ 1000:1ce6 (FUN_1000_1ce6); linked, not
+//   authored
+//   DOS AH=0Eh: select disk, dl = drive−1 (old label "vsprintf" wrong).
 
-// FUN_1000_24ce @ 1000:24ce — _write (write to file)
-//   Large function (~400 lines!). Writes bytes to file using DOS
-//   INT 0x21/AH=40h. The large size suggests it handles text-mode
-//   translation (CR→CRLF expansion) and buffered I/O.
+// Borland RTL — DosChdir @ 1000:1e7c (FUN_1000_1e7c); linked, not
+//   authored
+//   DOS AH=3Bh chdir (old label "_dos_getdiskfree" wrong).
+
+// Borland RTL — DosErrorMap @ 1000:1e9a (FUN_1000_1e9a); linked, not
+//   authored
+//   The DOS error mapper (old label "_dos_getdrive" wrong).
+
+// Borland RTL — ErrnoSet @ 1000:1ed8 (FUN_1000_1ed8); linked, not
+//   authored
+//   errno setter wrapper (old label "_dos_setdrive" wrong).
+
+// Borland RTL — DosDevInfo @ 1000:1eec (FUN_1000_1eec); linked, not
+//   authored
+//   DOS AH=44h AL=00h device info → dx & 0x80 (old label
+//   "_dos_getfileattr" wrong).
+
+// Borland RTL — DosLseek @ 1000:1f04 (FUN_1000_1f04); linked, not
+//   authored
+//   DOS AH=42h lseek + the EOF-flag clear (old label "open" wrong).
+
+// ScanEngine @ 1000:1f52 (FUN_1000_1f52) — the `%`-family scanf engine
+//   (0x518 bytes, the wave-58 seam). (The old "_fstrerror" label was
+//   wrong — the decomp mangled the body into the printf core; the asm
+//   truth is the scan engine driving the shared format walker, see
+//   seg1000_scan.rs.)
+
+// VarargAdjust @ 1000:1f66 (FUN_1000_1f66) — the vararg return-address
+//   adjuster (`test byte [bp-1],0x20 → +4 : +2`). (The old "sopen" label
+//   was wrong — wave-34 law.)
+
+// ScanFormatWalk @ 1000:1f81 (FUN_1000_1f81) — the shared format walker
+//   (scanf and printf entries both drive it). Format-char class table is
+//   DGROUP:0x4670 with dispatch through the cs:0x2426 22-entry jump
+//   table. (The old "sprintf, ~340 lines" label was wrong.)
 
 
 // ========================================================================
-// SECTION 8: C Runtime — Misc Internal Helpers
+// SECTION 7: printf/scanf emit band (the old census labeled these DOS
+// _close/_commit/_eof/... — Ghidra guesses; wave-34 decoded the real
+// bodies)
 // ========================================================================
 
-// FUN_1000_292c @ 1000:292c — Full printf engine (with file I/O)
-//   Large function (~50 lines). Complete printf implementation that
-//   handles all format specifiers and writes to a file.
+// Borland RTL — HexOutWord @ 1000:2452 (FUN_1000_2452); linked, not
+//   authored
+//   DX:AX as FOUR hex chars (via HexOutByte twice). DAA hex-digit
+//   emitters: `add al,0x90; daa; adc al,0x40; daa`. (Old label "_close"
+//   wrong.)
 
-// FUN_1000_2a5a @ 1000:2a5a — scanf format parser
-//   Parses scanf-style format strings for input conversion.
+// Borland RTL — HexOutByte @ 1000:2459 (FUN_1000_2459); linked, not
+//   authored
+//   AL as TWO hex chars (`aam 0x10` splits nibbles). (Old label "_commit"
+//   wrong.)
 
-// FUN_1000_2b38 @ 1000:2b38 — sscanf (string scanf)
-//   Reads formatted input from a string buffer.
+// Borland RTL — HexOutNibble @ 1000:2462 (FUN_1000_2462); linked, not
+//   authored
+//   Nibble → hex ASCII. (Old label "_eof" wrong.)
 
-// FUN_1000_2db4 @ 1000:2db4 — _fstrnicmp (far case-insensitive compare N)
-//   Case-insensitive comparison of first N characters.
+// Borland RTL — SprintfFrame @ 1000:246a (FUN_1000_246a); linked, not
+//   authored
+//   The sprintf core frame (0x96 locals) feeding PrintfCore
+//   (FUN_1000_24ce). (Old label "_filelength" wrong.)
 
-// FUN_1000_2dd8 @ 1000:2dd8 — scanf (console formatted input)
-//   Large function (~65 lines). Reads formatted input from stdin.
+// Borland RTL — StrlenEsdi @ 1000:2484 (FUN_1000_2484); linked, not
+//   authored
+//   `repne scasb` strlen of ES:DI (`mov cx,0xffff; not cx; dec cx`).
+//   (Old label "_getftime" wrong.)
 
-// FUN_1000_2f82 @ 1000:2f82 — long double to string conversion
-//   Large function (~100 lines). Converts a Borland 10-byte extended
-//   float to a decimal string representation. Handles normalization,
-//   digit extraction, and exponent calculation.
+// Borland RTL — PutcBlock @ 1000:2491 (FUN_1000_2491); linked, not
+//   authored
+//   The 0x50-byte putc block writer + flush through [bp+0xe]. (Old label
+//   "_lseek" wrong.)
 
-// FUN_1000_32f7 @ 1000:32f7 — sprintf (minimal, inline)
-//   Minimal sprintf for internal runtime use. Writes formatted
-//   output to a stack buffer.
+// Borland RTL — BlockFlush @ 1000:249a (FUN_1000_249a); linked, not
+//   authored
+//   The block flush (len computed, then the emit). (Old label "_read"
+//   wrong.)
 
-// FUN_1000_3344 @ 1000:3344 — Float normalization helper
-//   Normalizes a floating-point value for printf output.
+// Borland RTL — PrintfCore @ 1000:24ce (FUN_1000_24ce); linked, not
+//   authored
+//   The `__printf` conversion core (~400 decomp lines): width/precision,
+//   c/s/d,i/o/x/p/e/f/g conversions, via __longtoa (FUN_1000_3a9a),
+//   HexOutWord (FUN_1000_2452), PutcBlock/BlockFlush. Returns the byte
+//   count. (Old label "_write" wrong.)
 
-// FUN_1000_336e @ 1000:336e — Float multiply helper
-//   Multiplies two float values during printf conversion.
 
-// FUN_1000_33cc @ 1000:33cc — Float division helper
-//   Large function (~90 lines). Divides float values for decimal
-//   digit extraction during printf %f conversion.
+// ========================================================================
+// SECTION 8: Stream emit & scan-support band (the old census labeled
+// these scanf/sscanf/sprintf/float-helpers — Ghidra guesses)
+// ========================================================================
 
-// FUN_1000_357a @ 1000:357a — _chmod (change file mode)
-//   Changes DOS file attributes using INT 0x21/AH=43h.
+// Borland RTL — FileFlushSeek @ 1000:292c (FUN_1000_292c); linked, not
+//   authored
+//   The FILE flush/seek reconciler: rec[9] != rec → 0xffff; level < 0 →
+//   FilePoolFlush (FUN_1000_2a5a) (flush all). (Old label "full printf
+//   engine" wrong.)
 
-// FUN_1000_359e @ 1000:359e — _close (close file, handle cleanup)
-//   Closes file and removes handle from internal table.
+// Borland RTL — FilePoolFlush @ 1000:2a5a (FUN_1000_2a5a); linked, not
+//   authored
+//   Flush the open-FILE pool: per record level<0 → the FileFlushSeek
+//   flush (old label "scanf format parser" wrong).
 
-// FUN_1000_35d6 @ 1000:35d6 — _creat (create file)
-//   Creates a new file with specified attributes.
+// Borland RTL — NewlineCount @ 1000:2b38 (FUN_1000_2b38); linked, not
+//   authored
+//   Newline count over a buffer (old label "sscanf" wrong).
 
-// FUN_1000_35f5 @ 1000:35f5 — _dup (duplicate file handle)
-//   Duplicates a file handle using DOS INT 0x21/AH=45h.
+// Borland RTL — PutcEntry @ 1000:2db4 (FUN_1000_2db4); linked, not
+//   authored
+//   putc entry (old label "_fstrnicmp" wrong).
 
-// FUN_1000_360b @ 1000:360b — _open (low-level file open)
-//   Large function (~90 lines). Full implementation of the low-level
-//   open() function. Handles file creation, sharing modes, and
-//   handle table management.
+// Borland RTL — PutcCore @ 1000:2dd8 (FUN_1000_2dd8); linked, not
+//   authored
+//   The putc core (old label "scanf" wrong).
 
-// FUN_1000_379a @ 1000:379a — sscanf (variable-argument version)
-//   Reads formatted input from string with va_list.
+// Borland RTL — fwrite @ 1000:2f82 (FUN_1000_2f82); linked, not authored
+//   fwrite: block write, text mode stops at error (old label "long
+//   double to string" wrong).
 
-// FUN_1000_3808 @ 1000:3808 — fputs (write string to file)
-//   Writes a string to the specified file handle.
+// Borland RTL — SprintfForward @ 1000:32f7 (FUN_1000_32f7); linked, not
+//   authored
+//   The sprintf forwarder (minimal internal sprintf).
 
-// FUN_1000_3890 @ 1000:3890 — fgets (read string from file)
-//   Reads a line from the specified file handle.
+// Borland RTL — ScanGetc @ 1000:3344 (FUN_1000_3344); linked, not
+//   authored
+//   The scanner's getc helper (`les bx,[bp+4]` + `inc word es:[bx]` on
+//   the caller's cursor variable). (Old label "float normalization"
+//   wrong.)
 
-// FUN_1000_392a @ 1000:392a — puts (write string to stdout)
-//   Writes a string followed by newline to stdout.
+// Borland RTL — ScanUngetc @ 1000:336e (FUN_1000_336e); linked, not
+//   authored
+//   The scanner's ungetc helper (old label "float multiply" wrong).
 
-// FUN_1000_395c @ 1000:395c — freopen (reopen file with new stream)
-//   Closes and reopens a file stream with a new path/mode.
+// Borland RTL — WriteCRLF @ 1000:33cc (FUN_1000_33cc); linked, not
+//   authored
+//   The CRLF-aware write: expands CR→CRLF in blocks (old label "float
+//   division" wrong).
 
-// FUN_1000_397d @ 1000:397d — setvbuf (set stream buffering)
-//   Large function (~50 lines). Controls buffering mode for a stream.
+// Borland RTL — DosFileAttrs @ 1000:357a (FUN_1000_357a); linked, not
+//   authored
+//   DOS AH=43h file attributes (old label "_chmod" — close, kept role).
 
-// FUN_1000_3a24 @ 1000:3a24 — fclose (close stream)
-//   Flushes and closes a file stream.
+// Borland RTL — DosClose @ 1000:359e (FUN_1000_359e); linked, not
+//   authored
+//   DOS AH=3Eh close (old label "_close" — close, kept role).
 
-// FUN_1000_3a42 @ 1000:3a42 — fflush (flush stream buffers)
-//   Flushes pending output to disk for the specified stream.
+// Borland RTL — DosCreat @ 1000:35d6 (FUN_1000_35d6); linked, not
+//   authored
+//   DOS AH=3Ch creat (old label "_creat" — close, kept role).
 
-// FUN_1000_3a9a @ 1000:3a9a — fread (read from stream)
-//   Large function (~70 lines). Reads blocks of data from stream
-//   into buffer. Handles text-mode CR stripping.
+// Borland RTL — DosCommit @ 1000:35f5 (FUN_1000_35f5); linked, not
+//   authored
+//   DOS AH=40h flush-write 0 bytes (commit) (old label "_dup" wrong).
 
-// FUN_1000_3b1a @ 1000:3b1a — _creat (create file, simplified)
-//   Creates a file using DOS services.
+// Borland RTL — open @ 1000:360b (FUN_1000_360b); linked, not authored
+//   `open`: full low-level open (~90 lines) — file creation, sharing
+//   modes, handle table management.
 
-// FUN_1000_3b3a @ 1000:3b3a — _tempnam (generate temp filename)
-//   Generates a unique temporary filename using the DOS temp path.
+// Borland RTL — DosOpenCore @ 1000:379a (FUN_1000_379a); linked, not
+//   authored
+//   DOS AH=3Dh open core (old label "sscanf (va_list)" wrong).
 
-// FUN_1000_3b69 @ 1000:3b69 — fwrite (write to stream)
-//   Large function (~210 lines). Writes blocks of data from buffer
-//   to stream. Handles text-mode CRLF expansion. Very large because
-//   Borland's implementation includes buffered write optimization.
+// Borland RTL — WriteDispatch @ 1000:3808 (FUN_1000_3808); linked, not
+//   authored
+//   The write dispatcher (old label "fputs" wrong).
 
-// FUN_1000_3d10 @ 1000:3d10 — atol (string to long)
-//   Converts a string to a long integer. Skips whitespace,
+// Borland RTL — DosIoctl @ 1000:3890 (FUN_1000_3890); linked, not
+//   authored
+//   DOS AH=44h ioctl (old label "fgets" wrong).
+
+// Borland RTL — tolower @ 1000:392a (FUN_1000_392a); linked, not authored
+//   tolower via the CHAR_CLASS table at ds:0x4a73 (old label "puts"
+//   wrong).
+
+// Borland RTL — Imul32 @ 1000:395c (FUN_1000_395c); linked, not authored
+//   IMUL32 (`imul bx` form) (old label "freopen" wrong).
+
+// Borland RTL — Div32 @ 1000:397d (FUN_1000_397d); linked, not authored
+//   The 32÷32 divide engine (old label "setvbuf" wrong).
+
+// Borland RTL — Shl32 @ 1000:3a24 (FUN_1000_3a24); linked, not authored
+//   SHL (old label "fclose" wrong).
+
+// Borland RTL — Imul16x16 @ 1000:3a42 (FUN_1000_3a42); linked, not
+//   authored
+//   The 16×16→32 IMUL engine (old label "fflush" wrong).
+
+// Borland RTL — __longtoa @ 1000:3a9a (FUN_1000_3a9a); linked, not
+//   authored
+//   `__longtoa`: radix and sign conversion for the printf/scanf engines.
+
+// Borland RTL — LtoaDec @ 1000:3b1a (FUN_1000_3b1a); linked, not
+//   authored
+//   Decimal `__ltoa` wrapper (old label "_creat (simplified)" wrong).
+
+// Borland RTL — RetStub @ 1000:3b3a (FUN_1000_3b3a); linked, not authored
+//   `ret` stub (old label "_tempnam" wrong).
+
+// Borland RTL — PrintfEmit @ 1000:3b69 (FUN_1000_3b69); linked, not
+//   authored
+//   The printf emit engine (old label "fwrite" wrong).
+
+// Borland RTL — atoi @ 1000:3d10 (FUN_1000_3d10); linked, not authored
+//   Converts a string to an integer. Skips whitespace,
 //   handles sign, reads decimal digits.
 
 
@@ -605,17 +740,18 @@ typedef uint16_t    FARPROC;
 // SECTION 9: Thunk Jump Table & Indirect Calls
 // ========================================================================
 
-// thunk_FUN_1000_027e @ 1000:3e26 — Thunk: printf float format
-//   Indirect jump through DAT_1150_4e58. Borland uses these thunks
-//   for runtime-linkable format handler dispatch.
+// thunk_FUN_1000_027e @ 1000:3e26 (FUN_1000_3e26) — Thunk: printf float
+//   format. Indirect jump through ThunkVectorSlots (DAT_1150_4e58).
+//   Borland uses these thunks for runtime-linkable format handler
+//   dispatch.
 
-// thunk_FUN_1000_042c @ 1000:3e2a — Thunk: printf scan engine
-//   Indirect jump through DAT_1150_4e5c.
+// thunk_FUN_1000_042c @ 1000:3e2a (FUN_1000_3e2a) — Thunk: printf scan
+//   engine. Indirect jump through DAT_1150_4e5c.
 
-// thunk_FUN_1000_074f @ 1000:3e2e — Thunk: float store
+// thunk_FUN_1000_074f @ 1000:3e2e (FUN_1000_3e2e) — Thunk: float store.
 //   Indirect jump through DAT_1150_4e5e.
 
-// thunk_FUN_1000_0747 @ 1000:3e32 — Thunk: float round
+// thunk_FUN_1000_0747 @ 1000:3e32 (FUN_1000_3e32) — Thunk: float round.
 //   Indirect jump through DAT_1150_4e60.
 
 
@@ -623,36 +759,45 @@ typedef uint16_t    FARPROC;
 // SECTION 10: Dynamic Memory Allocation (Borland Heap)
 // ========================================================================
 
-// FUN_1000_40be @ 1000:40be — heap_check (verify heap integrity)
-//   Delegates to FUN_1000_45f7 (heap walk) to validate the heap.
+// Borland RTL — FreeForwarder @ 1000:40be (FUN_1000_40be); linked, not
+//   authored
+//   Free forwarder: calls FreeEntry (FUN_1000_45f7). (The old
+//   "heap_check / heap walk" label was wrong — 40be/40d8/45f7 are the
+//   free chain, not heap validation.)
 
-// FUN_1000_40d8 @ 1000:40d8 — heap_check_node (verify single node)
-//   Wrapper around FUN_1000_40be (heap_check).
+// Borland RTL — FreeForwarderAlt @ 1000:40d8 (FUN_1000_40d8); linked,
+//   not authored
+//   Free forwarder twin (`call` form).
 
-// FUN_1000_4134 @ 1000:4134 — __heap_del (heap delete/release)
-//   Calls FUN_1000_45f7 (heap walk) on DAT_1150_8e30/8e32 if non-zero,
-//   then clears the pointer. Releases a heap block back to the system.
+// Borland RTL — NewHandlerBlockFree @ 1000:4134 (FUN_1000_4134); linked,
+//   not authored
+//   The new-handler block free: frees the SavedHandlerBlock
+//   (DAT_1150_8e30/8e32) via FreeEntry (FUN_1000_45f7) and clears the
+//   pointer.
 
-// FUN_1000_415e @ 1000:415e — malloc (memory allocate)
+// Borland RTL — malloc @ 1000:415e (FUN_1000_415e); linked, not authored
 //   Allocates param_1 bytes from the Borland heap. If the initial
-//   allocation fails, calls the _new_handler (DAT_1150_8e2c) and retries.
+//   allocation fails, calls NewHandlerFar (DAT_1150_8e2c) and retries.
 //   If param_1 is 0, adjusts to 1 (minimum allocation).
 
-// FUN_1000_41b4 @ 1000:41b4 — _new (C++ operator new)
-//   Wrapper around FUN_1000_415e (malloc). C++ new operator.
+// Borland RTL — NewForwarder @ 1000:41b4 (FUN_1000_41b4); linked, not
+//   authored
+//   `operator new` forwarder around malloc (FUN_1000_415e).
 
-// FUN_1000_41cb @ 1000:41cb — __stackcheck (stack overflow detection)
+// Borland RTL — __stkchk @ 1000:41cb (FUN_1000_41cb); linked, not
+//   authored (census-only in the port)
 //   Checks if the stack has overflowed. Compares current stack pointer
-//   against the stack limit. If overflow detected, calls FUN_1000_4f92
-//   with "Runtime Error: Stack Overflow" message.
+//   against the stack limit. If overflow detected, raises
+//   FatalPrintExit (FUN_1000_4f92) with StackOverflowMsg
+//   (DAT_1150_4bc6).
 //   This function is called at the entry of nearly every function in
 //   segments 1018+ (visible as the "s_AnimateIdle" sentinel check).
 
-// FUN_1000_41fe @ 1000:41fe — __getstacklimit (get stack base)
-//   Returns the current stack limit via func_0x100041f4().
-//   Used by __stackcheck to determine if stack space is sufficient.
+// Borland RTL — HeapCursorSync @ 1000:41fe (FUN_1000_41fe); linked, not
+//   authored
+//   The heap-cursor sync (old label "__getstacklimit" wrong).
 
-// FUN_1000_4263 @ 1000:4263 — __malloc_helper (heap block allocator)
+// Borland RTL — __Alloc @ 1000:4263 (FUN_1000_4263); linked, not authored
 //   Large function (~120 lines). The core heap allocation engine.
 //   Implements a best-fit allocator with free block coalescing:
 //     1. Aligns requested size to 4-byte boundary
@@ -670,137 +815,179 @@ typedef uint16_t    FARPROC;
 //     [20:24] free space offset
 //     [24:28] free space limit
 
-// FUN_1000_43f5 @ 1000:43f5 — __heap_free (release heap block)
-//   Large function (~40 lines). Returns a block to the free list.
-//   Handles block coalescing (merging adjacent free blocks).
-//   Updates the free list linked list pointers.
+// Borland RTL — FreeListCarve @ 1000:43f5 (FUN_1000_43f5); linked, not
+//   authored
+//   Large function (~40 lines). The free-list carve: returns a block to
+//   the free list, handling block coalescing (merging adjacent free
+//   blocks) and updating the free list linked list pointers.
 
-// FUN_1000_445d @ 1000:445d — _msize (get allocation size)
-//   Returns the size of an allocated heap block. Reads from the
-//   block header at offset -4.
+// Borland RTL — Msize @ 1000:445d (FUN_1000_445d); linked, not authored
+//   Block size query: returns the size of an allocated heap block. Reads
+//   from the block header at offset -4.
 
-// FUN_1000_4473 @ 1000:4473 — free (memory deallocate)
-//   Returns a block to the heap. Calls __heap_free.
+// Borland RTL — free @ 1000:4473 (FUN_1000_4473); linked, not authored
+//   The free core. Returns a block to the heap.
 
-// FUN_1000_4533 @ 1000:4533 — LOCALALLOC wrapper (Win16 local heap alloc)
-//   Allocates from the local heap using the Win16 LOCALALLOC API.
+// Borland RTL — GlobalAllocLock @ 1000:4533 (FUN_1000_4533); linked, not
+//   authored
+//   GLOBALALLOC+GLOBALLOCK (old label "LOCALALLOC wrapper" wrong).
 
-// FUN_1000_456d @ 1000:456d — LOCALFREE wrapper (Win16 local heap free)
-//   Frees a block from the Win16 local heap.
+// Borland RTL — GlobalUnlockFree @ 1000:456d (FUN_1000_456d); linked,
+//   not authored
+//   GLOBALHANDLE+unlock+free (old label "LOCALFREE wrapper" wrong).
 
-// FUN_1000_4584 @ 1000:4584 — _memavl (get available memory)
-//   Returns the amount of available heap memory.
+// Borland RTL — GlobalHandleSize @ 1000:4584 (FUN_1000_4584); linked,
+//   not authored
+//   GLOBALHANDLE+GLOBALSIZE (old label "_memavl" wrong).
 
-// FUN_1000_4598 @ 1000:4598 — LOCALALLOC (Win16 kernel call)
-//   Direct call to Win16 LOCALALLOC for small allocations (< 0xFFF0).
+// Borland RTL — MallocEntry @ 1000:4598 (FUN_1000_4598); linked, not
+//   authored
+//   malloc entry (old label "LOCALALLOC kernel call" wrong).
 
-// FUN_1000_45b4 @ 1000:45b4 — GLOBALALLOC (Win16 kernel call)
-//   Direct call to Win16 GLOBALALLOC for large allocations.
+// Borland RTL — ReallocEntry @ 1000:45b4 (FUN_1000_45b4); linked, not
+//   authored
+//   realloc entry (old label "GLOBALALLOC kernel call" wrong).
 
-// FUN_1000_45d6 @ 1000:45d6 — GLOBALFREE (Win16 kernel call)
-//   Frees a global memory block.
+// Borland RTL — CallocEntry @ 1000:45d6 (FUN_1000_45d6); linked, not
+//   authored
+//   calloc entry (old label "GLOBALFREE kernel call" wrong).
 
-// FUN_1000_45f7 @ 1000:45f7 — __heap_walk (heap traversal)
-//   Walks the heap block list for integrity checking.
+// Borland RTL — FreeEntry @ 1000:45f7 (FUN_1000_45f7); linked, not
+//   authored
+//   free entry (old label "__heap_walk" wrong).
 
-// FUN_1000_4614 @ 1000:4614 — _expand (resize in-place)
-//   Attempts to resize a heap block without moving it.
+// Borland RTL — AllocCoreWrap @ 1000:4614 (FUN_1000_4614); linked, not
+//   authored
+//   Alloc core wrapper (old label "_expand" wrong).
 
-// FUN_1000_465b @ 1000:465b — _freect (free count for size)
-//   Returns how many blocks of the given size can be allocated.
+// Borland RTL — CallocCore @ 1000:465b (FUN_1000_465b); linked, not
+//   authored
+//   calloc core (old label "_freect" wrong).
 
-// FUN_1000_46e0 @ 1000:46e0 — _heapadd (add memory to heap)
-//   Adds a block of memory to the runtime heap.
+// Borland RTL — FreeCoreWrap @ 1000:46e0 (FUN_1000_46e0); linked, not
+//   authored
+//   Free core wrapper (old label "_heapadd" wrong).
 
-// FUN_1000_4712 @ 1000:4712 — _heapset (fill free blocks)
-//   Fills free heap blocks with a sentinel value for debugging.
+// Borland RTL — ReallocCore @ 1000:4712 (FUN_1000_4712); linked, not
+//   authored
+//   Realloc core (~50 lines): allocates new block, copies data, frees
+//   old block if necessary (old label "_heapset" wrong).
 
-// FUN_1000_480f @ 1000:480f — _heapmin (minimize heap)
-//   Returns unused heap memory to the operating system.
+// Borland RTL — FarWordCopy @ 1000:480f (FUN_1000_480f); linked, not
+//   authored
+//   The far word copy (old label "_heapmin" wrong).
 
-// FUN_1000_4831 @ 1000:4831 — realloc (resize allocation)
-//   Large function (~50 lines). Resizes a heap allocation. Allocates
-//   new block, copies data, frees old block if necessary.
+// Borland RTL — PushByValue @ 1000:4831 (FUN_1000_4831); linked, not
+//   authored
+//   The push-by-value helper for struct arguments (old label "realloc"
+//   wrong).
 
 
 // ========================================================================
-// SECTION 11: Module Registration & DLL Management
+// SECTION 11: Exit, EH Hooks & Module Registration
 // ========================================================================
 
-// FUN_1000_4986 @ 1000:4986 — __GETDS (get data segment)
-//   Returns the current data segment register value.
-//   Used in far functions to set up DS for data access.
+// Borland RTL — ExitVecStub @ 1000:4986 (FUN_1000_4986); linked, not
+//   authored
+//   The empty exit-vector stub (old label "__GETDS" wrong).
 
-// FUN_1000_498b @ 1000:498b — __exit (exit with cleanup)
+// Borland RTL — ExitCore @ 1000:498b (FUN_1000_498b); linked, not
+//   authored
 //   Large function (~40 lines). Full application exit sequence:
 //     1. Calls all registered DLL cleanup callbacks
 //     2. Flushes and closes all open file handles
-//     3. Calls the termination priority table
+//     3. Calls RunExitTable (FUN_1000_0162) — the termination priority
+//        table
 //     4. Calls registered DLL post-exit callbacks
-//     5. Calls FUN_1000_0106 (final DOS exit)
+//     5. Calls FatalExit (FUN_1000_0106) — final DOS exit
 
-// FUN_1000_4a0c @ 1000:4a0c — _exit (exit without cleanup)
-//   Calls FUN_1000_498b (full exit) with flag=0 (no DLL cleanup).
+// Borland RTL — exit @ 1000:4a0c (FUN_1000_4a0c); linked, not authored
+//   `exit(code)`: calls ExitCore (FUN_1000_498b) with flag=0 (no DLL
+//   cleanup). (Old label "_exit".)
 
-// FUN_1000_4a21 @ 1000:4a21 — _cexit (exit with DLL cleanup)
-//   Calls FUN_1000_498b (full exit) with flag=1 (DLL cleanup).
+// Borland RTL — ExitFlushOnly @ 1000:4a21 (FUN_1000_4a21); linked, not
+//   authored
+//   Flush-only exit: calls ExitCore (FUN_1000_498b) with flag=1 (DLL
+//   cleanup). (Old label "_cexit".)
 
-// FUN_1000_4a6b @ 1000:4a6b — __CXXExceptionHandlerSetup
-//   Sets up C++ exception handling for a function:
+// Borland RTL — EhFrameInstall @ 1000:4a6b (FUN_1000_4a6b); linked, not
+//   authored
+//   The EH try-frame setup:
 //     - Saves current exception handler chain
-//     - Sets new handler from FUN_1138_35cc
+//     - Sets new handler from FrameHandler3 (FUN_1138_35cc)
 //     - Initializes exception state to 0
 //     - Uses CATCH() to establish the catch block
 
-// FUN_1000_4a8f @ 1000:4a8f — __CXXExceptionUnwind
-//   C++ exception unwinding:
+// Borland RTL — EhFrameUnwind @ 1000:4a8f (FUN_1000_4a8f); linked, not
+//   authored
+//   The EH rethrow/teardown:
 //     - Checks if handler chain has changed
 //     - If so, restores previous handler
-//     - Calls FUN_1138_273b for stack unwinding
+//     - Calls FrameHandlerRestore (FUN_1138_273b) for stack unwinding
 //     - Uses THROW() to propagate the exception
+//   (The 4aa2 interior is the rethrow re-entry: its `lcall` resolves to
+//   EhUnwindStack 1138:1a93, with FrameHandler3/FrameHandlerRestore
+//   around it — wave-34 law.)
 
 
 // ========================================================================
 // SECTION 12: Runtime Error Handling & Utility
 // ========================================================================
 
-// FUN_1000_4b48 @ 1000:4b48 — _fdevindex (find device handle)
-//   Searches the 6-entry file handle table (DAT_1150_4c98) for the
-//   given device character. Returns index (0-5) or -1 if not found.
+// Borland RTL — SignalIndex @ 1000:4b48 (FUN_1000_4b48); linked, not
+//   authored
+//   The signal-number index: scans SignalNumbers (DAT_1150_4c98) for the
+//   given signal number. Returns index (0-5) or -1 if not found.
+//   (The old "_fdevindex (find device handle)" label was wrong — the
+//   scanned table is the signal table, not a device table.)
 
-// FUN_1000_4b6f @ 1000:4b6f — _fgetpos (get file position)
-//   Gets the current position in a file stream. Returns -1 and sets
-//   error code 0x13 if the handle is not found in the device table.
+// Borland RTL — signal @ 1000:4b6f (FUN_1000_4b6f); linked, not authored
+//   The signal handler setter (the Borland `signal()`): installs a
+//   handler into SignalHandlers (DAT_1150_4c80+2*i). WinMain installs
+//   the FPE handler here at startup. (The old "_fgetpos" label was
+//   wrong — see the wave-9/30 law and the WinMain init step.)
 
-// FUN_1000_4daa @ 1000:4daa — __timestamp (generate date/time string)
+// Borland RTL — DateStamp @ 1000:4daa (FUN_1000_4daa); linked, not
+//   authored
 //   Creates a timestamp string using format "%02d/%02d/%04d-%02d:%02d:%02d".
-//   Uses FUN_1000_5344 (get time) and FUN_1000_535d (get date).
+//   Uses DosGetDate (FUN_1000_5344) and DosGetTime (FUN_1000_535d).
 //   Returns far pointer to the formatted timestamp at 0x8EBA.
 
-// FUN_1000_4e0c @ 1000:4e0c — __logerror (write error to log file)
-//   Creates or opens the error log file, writes a timestamp and
-//   error message, then closes the file.
+// Borland RTL — ErrorLogAppend @ 1000:4e0c (FUN_1000_4e0c); linked, not
+//   authored
+//   The error-log appender. Creates or opens the error log file, writes
+//   a timestamp and error message, then closes the file.
 
-// FUN_1000_4ec2 @ 1000:4ec2 — __getexedialog (check for EXE dialogs)
-//   Uses ENUMTASKWINDOWS to check if any windows exist for the
-//   current task. Returns 0x1000 if no windows, 0x2000 if windows exist.
-//   This determines whether to use MessageBox or log-file for errors.
+// Borland RTL — MultiTaskProbe @ 1000:4ec2 (FUN_1000_4ec2); linked, not
+//   authored
+//   The multi-task probe. Uses ENUMTASKWINDOWS to check if any windows
+//   exist for the current task. Returns 0x1000 if no windows, 0x2000 if
+//   windows exist. This determines whether to use MessageBox or log-file
+//   for errors.
 
-// FUN_1000_4ef9 @ 1000:4ef9 — __runtimeerror (display runtime error)
-//   Displays a runtime error message. Either:
+// Borland RTL — RtlErrorReport @ 1000:4ef9 (FUN_1000_4ef9); linked, not
+//   authored
+//   The RTL error reporter. Displays a runtime error message. Either:
 //     - Shows a MessageBox with the error (if no log file configured)
-//     - Writes to the error log file (if DAT_1150_4dc4 is set)
+//     - Writes to the error log file (if ErrorLogPathFar is set)
 //   Extracts the module path for display in the message title.
 
-// FUN_1000_4f92 @ 1000:4f92 — __fatalerror (fatal error + exit)
-//   Displays a runtime error via FUN_1000_4ef9, then calls
-//   FUN_1000_4a21 (_cexit) to terminate the application.
+// Borland RTL — FatalPrintExit @ 1000:4f92 (FUN_1000_4f92); linked, not
+//   authored
+//   Print + flush-exit: displays a runtime error via RtlErrorReport
+//   (FUN_1000_4ef9), then calls ExitFlushOnly (FUN_1000_4a21) to
+//   terminate the application.
 
-// FUN_1000_4fb4 @ 1000:4fb4 — No-op (DLL init stub)
-//   Empty function. Registered as a DLL initialization callback.
+// Borland RTL — FlushStub @ 1000:4fb4 (FUN_1000_4fb4); linked, not
+//   authored
+//   The empty flush stub. (The old "DLL init stub" gloss; the port shows
+//   an empty flush hook.)
 
-// FUN_1000_5344 @ 1000:5344 — _dos_gettime (get DOS time)
-//   Returns the current time via DOS INT 0x21/AH=2Ch.
+// Borland RTL — DosGetDate @ 1000:5344 (FUN_1000_5344); linked, not
+//   authored
+//   DOS AH=2Ah get date. (The old annotation had this id labeled
+//   _dos_gettime — the port shows 5344 = get date, 535d = get time.)
 
-// FUN_1000_535d @ 1000:535d — _dos_getdate (get DOS date)
-//   Returns the current date via DOS INT 0x21/AH=2Ah.
+// Borland RTL — DosGetTime @ 1000:535d (FUN_1000_535d); linked, not
+//   authored
+//   DOS AH=2Ch get time.

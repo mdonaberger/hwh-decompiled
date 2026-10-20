@@ -68,25 +68,18 @@ pub static JJFOOD: &[DeliveryFamStream] = &[
             // The second face-0 block (8152 mirrored); coverage ENDS at
             // the 4590 walk boundary — see the terminal row below.
             (4071, 1, 2),
-            // TERMINAL at the walk boundary (tick 4590, never returned):
-            // coverage ends here so the WHOLE walk tail runs the frozen
-            // path byte-exact. The A/B proved the spec's original
-            // 4746/4821 terminal unshieldable: the piecewise-constant law
-            // carries [4071,·) payloads across the walk span, the walk pin
-            // cel clears at 4691 (gd-render events.jsonl walk_cel_clear 8
-            // @4691) so the family law + the strip consumer (whose fam
-            // also feeds the strip anchor) consult the tier through
-            // [4691,4746), and the @4705 arrival restage flips the frozen
-            // slot fam mid-span — one (fam,frame) payload cannot restate
-            // BOTH consumers byte-today there (the base wants fam3, the
-            // strip rides the record's fam1; A/B: 2 worsened strip rows
-            // +0.2792 and ~150 moving frames). Ending at 4590 keeps the
-            // walk, the sfx pocket and band A byte-frozen exactly per the
-            // spec's frozen-zone invariant; the pocket's 5 class ticks
-            // (8104→8304, 4746–4806) stay uncollected until a
-            // gap-expressing delivery law lands (an engine move — another
-            // lane's).
-            (4590, 1, 2),
+            // GAP row (fam 0 = sentinel, never returned as a payload): unresolvable
+            // boundary [4590,4746) — walk pin to walk_end_restage @4705 to the pocket
+            // edge. delivery_fam_at => None; base falls to the record/latch law (the
+            // restage fam3), strip falls to mouth_fam (record fam1) — byte-today,
+            // per the w55 A/B evidence (2 worsened strip rows +0.2792 otherwise).
+            (4590, 0, 0),
+            // The sfx pocket (golden 8104 unmirrored; the port's op_frame pin already
+            // agrees on frame 4): collects the 5 class ticks 8104→8304.
+            (4746, 1, 4),
+            // TERMINAL at the band-A boundary (never returned): band A incl. the
+            // wave-53 ExitRideStream rows runs the frozen path byte-exact.
+            (4821, 1, 4),
         ],
     },
 ];
@@ -119,7 +112,10 @@ pub static PHILNED: &[DeliveryFamStream] = &[DeliveryFamStream {
 // Play-keyed per body: bioclass/005 have no profile (the hard byte
 // gates), philned's and demo's `delivery` slices untouched; zero engine
 // moves — `fam_arms`, `mouth_data`, db.rs, the facing records and the
-// op-timing law are untouched. Coverage [966,4590): the matched spans
-// ride byte-today restaters ((1515,3,2), (3816,3,2)); the terminal row
-// ends coverage at the walk boundary so the walk, the sfx pocket and
-// band A run the frozen path byte-exact (see the terminal row's cite).
+// op-timing law are untouched. Coverage [966,4821) with the fam-0 GAP
+// sentinel blanking the unresolvable walk bridge [4590,4746) — each
+// consumer's landed fallback serves itself (see the gap row's cite).
+// The matched spans ride byte-today restaters ((1515,3,2), (3816,3,2)),
+// the pocket row collects the 5 sfx class ticks (8104→8304, 4746–4806),
+// and the 4821 terminal row ends coverage at the band-A boundary (see
+// the terminal row's cite).
