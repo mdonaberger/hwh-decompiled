@@ -19,7 +19,10 @@ def parse_ne(path):
         "nseg": struct.unpack("<H", d[e+0x1c:e+0x1e])[0],
         "modrefs": struct.unpack("<H", d[e+0x1e:e+0x20])[0],
         "flags": struct.unpack("<H", d[e+0x24:e+0x26])[0],
-        "heapstack": struct.unpack("<I", d[e+0x30:e+0x34])[0],
+        # canonical NE layout: initial heap size @0x10, initial stack size @0x12
+        # (NE+0x30/0x32 are movable-entry-count / alignment shift, NOT heap/stack)
+        "heap": struct.unpack("<H", d[e+0x10:e+0x12])[0],
+        "stack": struct.unpack("<H", d[e+0x12:e+0x14])[0],
         "dllflags": struct.unpack("<H", d[e+0x2e:e+0x30])[0],
         "entry_cs": d[e+0x16], "entry_ip": struct.unpack("<H", d[e+0x14:e+0x16])[0],
         "auto": struct.unpack("<H", d[e+0x0a:e+0x0c])[0],
@@ -51,8 +54,6 @@ def seg_attr(flags):
 
 def gen(target, name, out, dll=False):
     h, segs = parse_ne(target)
-    heap = h["heapstack"] & 0xFFFF
-    stack = (h["heapstack"] >> 16) & 0xFFFF
     L = []
     L.append(f"# {name}.DEF — derived from {os.path.basename(target)}'s NE tables")
     L.append(f"# (src2/tools/gen_def.py; {h['nseg']} segments, entry cs={h['entry_cs']} ip={hex(h['entry_ip'])})")
@@ -62,8 +63,8 @@ def gen(target, name, out, dll=False):
         L.append(f"NAME {name}")
     L.append("DESCRIPTION 'Hollywood High'")
     L.append("EXETYPE WINDOWS")
-    L.append(f"STACKSIZE {stack if stack else 0x2000:#x}")
-    L.append(f"HEAPSIZE  {heap if heap else 0x1000:#x}")
+    L.append(f"STACKSIZE {h['stack']:#x}")
+    L.append(f"HEAPSIZE  {h['heap']:#x}")
     L.append("")
     L.append("SEGMENTS")
     for s in segs:

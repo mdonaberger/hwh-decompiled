@@ -1,0 +1,108 @@
+; SEG27A.ASM - leading scaffold segments SEG02C..SEG25C (24 placeholders).
+; Ordinal cushion for the seg-27 link: boot-4 MAP law - the pre-band
+; contributes ONE physical segment (the merged _TEXT: C0DL + EXT27
+; -zC_TEXT + SKELD16 -zC_TEXT + EXT27A; the -zC_TEXT SKELD merge
+; removed the phase-C second physical) - so 25 leading stubs (24 here
+; + SEG26C in SEG27AO) put the band at ord 27 with DGROUP last at 57,
+; once the six lib-pull stubs keep CWL's _TEXTB/_TEXTC out (§7).
+; SCAFFOLD: each segment is one never-called retf byte; retires as the
+; real MAIN16 ords are authored (Phase D).
+        .286
+
+SEG02C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh                         ; retf - never called (scaffold)
+SEG02C  ENDS
+
+SEG03C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh                         ; retf - never called (scaffold)
+SEG03C  ENDS
+
+SEG04C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG04C  ENDS
+
+SEG05C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG05C  ENDS
+
+SEG06C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG06C  ENDS
+
+SEG07C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG07C  ENDS
+
+SEG08C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG08C  ENDS
+
+SEG09C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG09C  ENDS
+
+SEG10C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG10C  ENDS
+
+SEG11C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG11C  ENDS
+
+SEG12C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG12C  ENDS
+
+SEG13C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG13C  ENDS
+
+SEG14C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG14C  ENDS
+
+SEG15C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG15C  ENDS
+
+SEG16C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG16C  ENDS
+
+SEG17C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG17C  ENDS
+
+SEG18C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG18C  ENDS
+
+SEG19C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG19C  ENDS
+
+SEG20C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG20C  ENDS
+
+SEG21C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG21C  ENDS
+
+SEG22C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG22C  ENDS
+
+SEG23C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG23C  ENDS
+
+SEG24C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG24C  ENDS
+
+SEG25C  SEGMENT WORD PUBLIC 'CODE'
+        DB 0CBh
+SEG25C  ENDS
+
+        END

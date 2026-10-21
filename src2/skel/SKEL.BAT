@@ -1,0 +1,28 @@
+@echo off
+echo SKEL-START > D:\SKEL.LOG
+if not exist D:\SKEL\HH16S.RSP echo NO-STAGE >> D:\SKEL.LOG
+if not exist D:\SKEL\HH16S.RSP goto done
+if not exist D:\SKEL\OBJ md D:\SKEL\OBJ >nul
+if not exist D:\SKEL\MAP md D:\SKEL\MAP >nul
+del D:\SKEL\OBJ\*.OBJ >nul
+del D:\SKEL\MAP\*.MAP >nul
+del D:\SKEL\*.EXE D:\SKEL\*.DLL >nul
+rem ---- stub compiles (HELLO precedent tuple; -WD = DLL variant) ----
+C:\BORLAND\BIN\BCC.EXE -ml -W -c -IC:\BORLAND\INCLUDE -oD:\SKEL\OBJ\SKELW16.OBJ D:\SKEL\SKELW.C >> D:\SKEL.LOG
+if not exist D:\SKEL\OBJ\SKELW16.OBJ echo FAIL CC-EXE >> D:\SKEL.LOG
+C:\BORLAND\BIN\BCC.EXE -ml -WD -c -IC:\BORLAND\INCLUDE -oD:\SKEL\OBJ\SKELD16.OBJ D:\SKEL\SKELD.C >> D:\SKEL.LOG
+if not exist D:\SKEL\OBJ\SKELD16.OBJ echo FAIL CC-DLL >> D:\SKEL.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL\SKELSEG.ASM, D:\SKEL\OBJ\SKELSEG.OBJ >> D:\SKEL.LOG
+if not exist D:\SKEL\OBJ\SKELSEG.OBJ echo FAIL ASM-EXE >> D:\SKEL.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL\SKELSEGD.ASM, D:\SKEL\OBJ\SKELSEGD.OBJ >> D:\SKEL.LOG
+if not exist D:\SKEL\OBJ\SKELSEGD.OBJ echo FAIL ASM-DLL >> D:\SKEL.LOG
+rem ---- gate links: segstubs (order) + single-section CODE DEFs ----
+C:\BORLAND\BIN\TLNK71.EXE @D:\SKEL\HH16S.RSP >> D:\SKEL.LOG
+if not exist D:\SKEL\HH16.EXE echo FAIL LNK-HH16 >> D:\SKEL.LOG
+C:\BORLAND\BIN\TLNK71.EXE @D:\SKEL\UNLKS.RSP >> D:\SKEL.LOG
+if not exist D:\SKEL\UNLOCK.EXE echo FAIL LNK-UNLK >> D:\SKEL.LOG
+C:\BORLAND\BIN\TLNK71.EXE @D:\SKEL\MAIN16S.RSP >> D:\SKEL.LOG
+if not exist D:\SKEL\MAIN16.DLL echo FAIL LNK-M16 >> D:\SKEL.LOG
+echo SKEL-DONE >> D:\SKEL.LOG
+:done
+exit

@@ -1,0 +1,4 @@
+-ml -WD -O1 -a- -c -D_WINDOWS -w -w-asm -xc -X -zC_TEXT -zR_DATA -N -3
+-IC:\BORLAND\INCLUDE
+-nD:\GEN
+D:\GEN\ACTR10D0.CPP
