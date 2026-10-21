@@ -58,8 +58,17 @@ _ZUnitMethods LABEL BYTE
         DD FAR PTR @PoseRecDestroy$qnvus   ; entry[2] -> 0x1105
         DD FAR PTR @PoseRecSetup$qnvusl    ; entry[3] -> 0x115e
         DD FAR PTR @PoseRecNoop$qv         ; entry[4] -> 0x120c
-        DD FAR PTR @PoseRecGetMinus1$qv    ; entry[5] -> 0x1221
+        DD FAR PTR @PoseRecGetMinus1$qv     ; entry[5] -> 0x1221
         DB 0                            ; the target's trailing byte
                                         ; (keeps B's start at 0x1338)
+        PUBLIC __ZUMEND
+__ZUMEND LABEL BYTE                     ; band 0x1338: the table end =
+                                        ; MEI1380B's first byte — the
+                                        ; POP1AE2 create-packet's
+                                        ; template constant pair (the
+                                        ; target's 0xffff:0xffff NE
+                                        ; relocs resolve HERE); the
+                                        ; public carries the mangled
+                                        ; spelling POP1AE2.C++ emits
 SEG27   ENDS
         END

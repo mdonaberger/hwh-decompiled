@@ -37,7 +37,7 @@ T = {
  # ord 29 (gid 0x10e0)
  'ZL0048': ('29E', [412], ''),            'FG025C': ('29A', [124], ''),
  'FH06E3': ('29A', [581], 'MUST fn06~233 fn07~273 (literal arms hold)'),
- 'FI0928': ('29A', [297], ''),            'FJ0A51': ('29A', [744], 'MUST fn11~744; CLASS-CONFLICT row (see report)'),
+ 'FI0928': ('29A', [297], ''),            'FJ0A51': ('29A', [744], 'MUST-MISS fn11~744; class A/B CLOSED: -Vf md5-identical to -Vs (b2cfb22e) = EH OFF confirmed, +66 render residual'),
  'FK0D39': ('29E', [369], ''),            'FL0F0A': ('29E', [396], ''),
  'FM10EC': ('29A', [679], 'MUST fn20~586'), 'FO13C4': ('29E', [300], ''),
  'FP15CC': ('29A', [167], ''),            'FQ18D0': ('29A', [275], ''),

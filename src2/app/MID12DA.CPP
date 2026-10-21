@@ -82,9 +82,10 @@ typedef MenuEntryNode far *ENTRYNODE;
 WORD far MenuId(ENTRYNODE node)
 {
     SHORT div;
-    WORD id;
+    SHORT id;
 
     div = *(SHORT far *)((char far *)node + 8) / 100;
-    id = (WORD)(div * 1000 + (*(WORD far *)((char far *)node + 0x1e)) * 100 + 6);
+    id = (SHORT)(div * 1000
+                 + (*(WORD far *)((char far *)node + 0x1e)) * 100 + 6);
     return id;
 }

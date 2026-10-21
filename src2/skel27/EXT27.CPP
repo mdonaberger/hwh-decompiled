@@ -193,8 +193,12 @@ LONG far PosePair7(void far *node) { return 0L; }
 void far ListAppendStr(void far *list, LONG v) { }
 void far Warn29(void far *str) { }
 void far PoseDone7(void far *node) { }
-WORD far RefArrayCall727(void far *vtbl, WORD slot, void far *item)
+WORD far RefArrayCall727(void far *vtbl, WORD slot, LONG item)
     { return 0; }
+                             /* item is a LONG value in MEI1380A's
+                              * deref-call render (the target pushes
+                              * es:[bx+2]/es:[bx] word pair); the stub
+                              * follows the caller's mangled name */
 void far RefArrayDrop7(void far *vtbl, WORD w, WORD a, WORD b) { }
 
 /* seg-28:0x02e2 ListOpen28 + MenuAppendAll — GE160C */

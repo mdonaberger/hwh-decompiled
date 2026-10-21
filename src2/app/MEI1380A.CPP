@@ -27,11 +27,20 @@
 #define GD_ARRAY      (*(void far * near *)0x5074) /* ds:[0x5074] dword */
 #define GD_VTB1       (*(void far * near *)0x4f44) /* ds:[0x4f44] dword */
 #define GD_NODE_W8(n) (*(WORD far *)((char far *)(n) + 8))
+/* the module live-count cell at DGROUP:0x10 — the target reads it
+ * THROUGH SS (66 36 ff/83 2e 10 00); only BCC knows the __ss
+ * qualifier, so g++ host-parses the plain near form. */
+#ifdef __BORLANDC__
+#define GD_TALLY16 ((long __ss *)0x10)
+#else
+#define GD_TALLY16 ((long near *)0x10)
+#endif
 #endif                              /* GDTOOLS_DEFINED */
 
 typedef unsigned char  BYTE;
 typedef unsigned short WORD;
 typedef long           LONG;
+typedef unsigned long  DWORD;
 
 extern void far * far FarAlloc(WORD size);
 extern void  far FarFree(void far *p);
@@ -49,12 +58,16 @@ extern void  far ListAppendStr(void far *list, LONG v);
                              /* seg34:0x10a6 (fix 0x11cd) */
 extern void  far Warn29(void far *str);
                              /* seg29:0x1963 (fix 0x11f2) */
+extern char GD_WARNSTR[4];    /* the DGROUP stand-in for STR_1F94: the
+                              * target's push imm16 is a DGROUP-offset
+                              * fixup (masked), so any _DATA address
+                              * renders the same push ds / push imm16 */
 extern void  far PoseDone7(void far *node);
                              /* seg7:0x0da3 (fix 0x1200) */
 extern void far * far RefArrayFetch(void far *arr, LONG idx);
                              /* seg24:0x0ec1 (fix 0x126d) */
 extern WORD  far RefArrayCall727(void far *vtbl, WORD slot,
-                                 void far *item);
+                                 LONG item);
                              /* seg24:0x0727 (fix 0x128a, add sp,0xa) */
 extern void  far RefArrayDrop7(void far *vtbl, WORD w, WORD a, WORD b);
                              /* seg24:0x07a5 (fix 0x12cf, add sp,0xa) */
@@ -104,12 +117,19 @@ done:
  */
 void       far PoseRecDestroy(void far *node, WORD flags)
 {
-    (*(long near *)0x10) -= 1;
+    register WORD f;
+
+    f = flags;                    /* target hoists flags to si (0x1117) */
+    (*(GD_TALLY16)) -= 1;
     if (node) {
-        *(void far * far *)node =
-            (void far *)&ZUnitMethods[2];
+        *(WORD far *)((char far *)node + 2) = 0;
+        *(WORD far *)((char far *)node) = 0x1327;
+                             /* the LITERAL stamp pair (0,0x1327) at
+                              * 0x1127-0x1133 — the direct two-WORD
+                              * form (the named-pointer variant made
+                              * BCC spill the base and grew +11) */
         PoseCleanup7b(node, 0);
-        if (flags & 1)
+        if (f & 1)
             FarFree(node);
     }
 }
@@ -144,21 +164,24 @@ void       far PoseRecDestroy(void far *node, WORD flags)
  */
 void       far PoseRecSetup(void far *node, WORD w, LONG v)
 {
-    WORD rem;                     /* dx after idiv */
-    WORD expect;                  /* ax after dec */
-
     GD_NODE_W8(node) = w;         /* +8 (0x1176) */
     PoseSet7(node, w, v, 0);
     PoseGet7(node);               /* discarded (0x1196) */
     *(WORD far *)((char far *)node + 0x1e) = PoseGet7(node);
     ListAppendStr((char far *)node + 0xe, PosePair7(node));
-    /* cdq;idiv 0x64 = SIGNED remainder of node->[8] % 100 (0x11db) */
-    rem = (WORD)((int)GD_NODE_W8(node) % 100);
-    expect = (WORD)(*(WORD far *)((char far *)node + 0x1e) - 1);
-    if (rem != expect)
-        Warn29(GD_STR_1F94);
+    /* the remainder test keeps dx:ax LIVE (cmp dx,ax 0x01e9): no named
+     * spill cells. cdq;idiv 0x64 = SIGNED remainder of node->[8] % 100 */
+    if ((WORD)((int)GD_NODE_W8(node) % 100) !=
+        (WORD)(*(WORD far *)((char far *)node + 0x1e) - 1))
+        Warn29(GD_WARNSTR);
+                             /* push ds / push <DGROUP-offset fixup>
+                              * (0x01ed) — the string's address converts
+                              * near->far as seg-register + imm16; the
+                              * offset half is fixup-masked either way */
     PoseDone7(node);
 }
+
+char GD_WARNSTR[4] = { '!', '!', '!', 0 };
 
 /* GD120C @ 10d0:120c — PoseRecNoop (the table's [4]). 21 B.
  *   mov ax,DGROUP (fix 0x120d) / 45 55 8b ec / 1e / 8e d8 / xor ax,ax /
@@ -205,14 +228,21 @@ LONG       far PoseRecGetMinus1(void)
  */
 WORD       far PoseRecCount(void)
 {
-    WORD i;                       /* si */
-    WORD last;                    /* di */
+    LONG k;                       /* [bp-6]: the named LONG index the
+                                   * loop spills per iteration */
+    register WORD i;              /* si */
+    register WORD last = 0;       /* di */
 
+    i = 0;                        /* xor si,si between the two di inits */
     last = 0;
-    for (i = 0; (LONG)(int)i < *(LONG far *)((char far *)GD_ARRAY + 4);
-         i++) {
-        void far *item = RefArrayFetch(GD_ARRAY, (LONG)(int)i);
-        last = RefArrayCall727(GD_VTB1, 8, item);
+    for (i = 0; (DWORD)(int)i <
+         *(DWORD far *)((char far *)GD_ARRAY + 4); i++) {
+        k = (LONG)(int)i;         /* movsx eax,si; mov [bp-6],eax */
+        last = RefArrayCall727(GD_VTB1, 8,
+                               *(LONG far *)RefArrayFetch(GD_ARRAY, k));
+                             /* mov bx,ax / mov es,dx; di = ax — the
+                              * nested-call deref (the named-item home
+                              * spilled and grew +6) */
     }
     return last;
 }

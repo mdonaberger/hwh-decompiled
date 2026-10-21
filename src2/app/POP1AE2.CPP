@@ -158,9 +158,19 @@ typedef struct {
  * of its address carry NE relocs in the target (0xffff:0xffff
  * placeholders at 0x1b3a/0x1b3d) — the draft's literal 0x1338/0x10d0
  * were plain immediates, a real byte error. */
+#ifndef __BORLANDC__
+#define FP_OFF(fp)     ((unsigned)(fp))
+#define FP_SEG(fp)     ((unsigned)((unsigned long)(void far *)(fp) >> 16))
+#endif
 static char sHelp[] = "";
 static char sErr[] = "Can't get popup from engine in PopupMenu::set";
-extern char far PopupTemplate[];
+extern char far _ZUMEND[];
+                             /* ZUM27's end label = band 0x1338: the
+                              * template constant pair home (the
+                              * DT27 stand-in retired with this
+                              * re-home, cutover-prep sec.6.7); the
+                              * TASM public carries the mangled
+                              * __ZUMEND spelling this extern emits */
 
 extern void  far   ReportError(char far *msg);
                              /* FUN_1000_4106 — the target pushes ds then
@@ -236,7 +246,7 @@ void far PopupCommit(POSENODE node)
             FP_OFF((char far *)node + 0x19), FP_SEG(node), /* items */
             0,                                             /* extra word */
             (char far *)sHelp,                             /* help (ds) */
-            (char far *)PopupTemplate,                     /* template */
+            (char far *)_ZUMEND,                           /* template */
             FP_OFF(node), FP_SEG(node), 4);                /* node, style */
         if (node->popupId == 0) {                          /* 4 */
             ReportError((char far *)sErr);
