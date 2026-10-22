@@ -1194,6 +1194,263 @@ resource_manager.cpp` is an empty file.
   narrows to xmsg/xalloc-class retail EH-core TUs (direct16 anchor
   confirmed). No commits.
 
+- 2026-10-21 (loop session 4: the convergence loop's first passes + the
+  76-unit compile window scored + P1 roll 5 + the DGROUP S1 plan,
+  agents ConvergeLoop/CompilePrep/P1Roll5/DgroupS1)
+  **(i) THE CONVERGENCE LOOP, session 1**
+  (src2/target/converge-loop-2026-10-21.md; the loop ticket updated
+  incrementally): band 7,518 → **7,410** (Σ 7,378 + 32 pads) — the band
+  SHRINKS as over-renders land exact; span-exactness is the metric, and
+  at full convergence Σ 7,673 + 66 pads = 7,739. **Batch 2a CLOSED:
+  MEI1380A total-exact at 635** — nine cells closed through four ABGC
+  probe boots + one honest revert (the named-pointer variants regressed
+  635→652→reverted): live dx:ax remainder compare, the DGROUP-static
+  Warn29 arg, flags→si hoist, `__ss` tally, the literal (0,0x1327)
+  stamp pair, the named-LONG loop-index spill, movsx+jb, xor-order,
+  di=ax; FIVE functions byte-exact; Destroy +3/Count −2/MenuId −1
+  named open. **THE ZUM WINDOW IS LIVE IN-BAND**: the pad byte (0x00)
+  after the odd-ended A, the 24/24 byte-equal table at the realized
+  seam (final link 0x11fa), four PTR32 self-fixups → seg 0x1B at the
+  realized function offsets — director re-verified all four against
+  the realized reloc table. **Batch 3 — the DT27+POP1AE2 couple CLOSED
+  in one boot**: DT27 112 B exact, the template re-homed to ZUM27's
+  `__ZUMEND` = band 0x1338, the −92 arithmetic-exact. New standing
+  data: −Vs ≡ −Vf at code level (the +60 = EH data blocks only);
+  `__ss` works but not beside `near`; BCC mangles `extern char far X[]`
+  → `__X` (TASM publics must match); zero-undefineds is
+  mangled-name-sensitive (two taints hit, both fixed same-boot).
+  **Open +360, fully re-named** (GA04C4 −123, MEI1380B −64, GD0E90
+  −58, GA0048 −54, GC0CDA −38, MCD1968 −36, GB0BE1 −3, MTC0C6A −4, the
+  12 fix-table deltas) → **the EH-machinery ticket**
+  (src2/target/eh-mach-2026-10-21.md): the resisting class (ladder
+  {0x16,0xe}, inline park, per-function 60-B EH blocks, lea mode);
+  first move = the ___InitExceptBlocks block-unit study + pricing
+  B-under-−Vs (540+60 = 600 vs 604).
+  **(ii) THE 76-UNIT COMPILE WINDOW**
+  (src2/target/compile-window-2026-10-21.md): census of all 162 app
+  files → 76 uncompiled units (72 drafts + 4 re-renders, staleness
+  md5-proven; P1Roll5's live ord-32 slice + the _SCRIPTMAIN lane
+  excluded); the kit (CMPWIN.BAT + 5 RSPs: EH -Vf, app -Vs, MC3A0 the
+  CC24 -WS tuple; 8.3-audit, 74-char lines, 76 FAIL gates); booted
+  between band boots (~18 s, 76/76 OBJs clean). **Scores:
+  TT025C 564 vs 561 (+3, was +333 — the placement-law render
+  CONVERGED)**; MC3A0 R5 module 5,809 (pred 5,834, target 5,765;
+  Raise 377/377, Menu 2,160/2,161, Popup 253/253 exact); WS0995 exact
+  1,270; **the varargs collapse CONFIRMED on five modules** (FD07BA
+  −327, EB0B10 −252, EC1354 −236, EG1CA2 −140, ED1814 −84) — the named
+  next-pass rows; RP0667 969 (−300, inside the priced EH residual);
+  PL0FF3 469 (−413, the priced cleanup arm); 13 trio placements all
+  exactly 550 (determinism). Director verified the kit files + the
+  headline rows from the .json.
+  **(iii) P1 ROLL 5** (src2/target/p1-roll5-2026-10-21.md): ords 32–35
+  censused ZERO unclassified (7,124/7,496/7,659/8,886 — director
+  verified == the NE slen for every ord; 180 fn spans; 0 x87; all
+  1,345 fixup records internal). **Two census laws**: the retf-scan
+  operand artifact (4 spans corrected by linear disassembly), and
+  ROLL4'S IMPORT TEST WAS WRONG (word@+4 bit0 = an odd ordinal, not
+  the import bit — the import bit is rflags byte1 bit0; census5.py
+  implements the correct law; the no-imports conclusion held). Named:
+  ord 34 hosts the Z-trio callee set (real bodies now drafted).
+  81 new drafts (HH..HZ, IA..IZ, KA..KY, ZQ..ZW) — director
+  parse-checked 79/79 enumerable, all clean. Remainder: 36, 37, 40–56.
+  **(iv) DGROUP S1** (src2/target/dgroup-s1-2026-10-21.md +
+  dgroup-s1-boot): the discriminator CLOSED host-side off the surviving
+  DGPRB probe: **stype 3 = PTR32** — the loader patches offset AND
+  segment words (4 B), not 16-bit-offset; the near-pointer law
+  mechanized (near initializers = static bytes, no record; far (-ml) =
+  the record class); 144/140 = far-pointer site counts; **Δ4 =
+  Theatrix's two far pointers** (0x1C2/0x1C6/0x6FA/0x6FE); block 1 =
+  [0x00B8,0x07CA) exactly 1,810 B. All 140 shared records pair H↔U
+  under the block-anchored shift chain; init Δ = 2,030 exactly; BSS
+  16,414/16,116 (Δ298 = the named open cell). Staged: src2/twin/
+  {DGDDE,DGDDS,DGDDT,DGREC}.CPP (4/4 parse-clean, director-verified) +
+  both DEFs rewritten TLINK-safe (CRLF, STACKSIZE 8192) +
+  src2/tools/dgroup_fixups.py (L1–L6 green on both targets — director
+  re-ran). Director-lane: dgroup_map.py's stype-3 mask corrected to
+  PTR32 (the mask delta = exactly 144×2 B) + dgroup-map.json
+  regenerated.
+  **NEXT:** (1) the EH-machinery ticket (eh-mach-2026-10-21.md): the
+  ___InitExceptBlocks block-unit study, the resisting class, the
+  B-under-−Vs pricing, then the +360 work list (GA04C4 −123 first);
+  (2) the varargs re-render pass (the five collapsed modules);
+  (3) P1Roll6 = ords 36–37 then 40–45; (4) the DGROUP first link per
+  dgroup-s1-boot (BSS Δ298 audit, blocks-2–8 owning TUs, the chain-
+  order rule); (5) the method-table authoring ticket (DT27's 96
+  masked cells). No commits.
+
+- 2026-10-21 (loop session 5: EH machinery identified + the TWIN first
+  link BYTE-EXACT — band 7,410 → 7,590, −149 remains). All four lanes
+  re-dispatched after the 429 reset; every claim director-verified
+  tool-side. **(i) TWIN FIRST LINK CLOSED** (eh-mach-boot, boot 4 of 4;
+  DgroupLink kit): block-1 window [0x00B8,0x07CA) **BYTE-EXACT vs
+  HH16** (director re-compared directly: 1794 equal / 0 differ / 16
+  masked = exactly the 4 PTR32 operands 0x01C2/0x01C6/0x06FA/0x06FE);
+  DGREC's five near self-words link-RESOLVED on both twins; **full-DEF
+  form links** (DEF cell closed; DGSIMPLE fallbacks L1–L4 as the priced
+  control); fixup classes 61 vs 144 (the tail = CWL-6.5 CRT sites).
+  **−0x42 ROOT-CAUSED: the target's C0W is the RTL 8.0 (BCRTL8) drop**
+  — boot 3 linked BCRTL8's C0W.ASM and its ord-1 _TEXT head came out
+  byte-identical to the target's; dgDdeZero corrected 266 →
+  [0x00BA,0x01C2) = **264 B** (the staged value double-counted C0W's
+  CGFail word). Disk-truth final products (13:33 boots, director
+  re-ran dgroup_fixups): DGH16 slen 4452/table 61, DGUNL 2644/57, both
+  L1–L4 OK. **(ii) THE EH BLOCK UNIT IDENTIFIED** (probe matrix
+  QAA–QAF + work/ehblock.py): unit = the FUNCTION with a tracked
+  construction (block immediately before its code, one per function,
+  QAD); cell = the tracked construction (2nd same-class object = the
+  10-B 0400deff variant, QAB); **−Vs ≡ −Vf code; the +60 tuple delta =
+  the in-segment 60-B TypeDescriptor tail** the cells point at (B 600
+  vs 540, GA04C4 1726 vs 1666, GD0E90 610 vs 550 — exactly +60 each);
+  try/catch emits a DIFFERENT descriptor class (QAC); dtor definition
+  neutral (QAF). The target's aggregated 3-cell blocks + entry runs +
+  the ord-4 external TD pool (String/String* at 0x2908/0x294a —
+  MAIN16 carries NO in-band MenuEntry TD) are
+  compiler-machinery-unreachable at BCC 4.52 source level (16 probe
+  generations on record) — the same RTL-8.0-generation story as C0W.
+  The {0x16} rung, inline-park, and lea-epilogue cells likewise showed
+  no new emission: machinery-grade evidence, named resistant.
+  **(iii) −Vs RIDES LANDED gate-clean** (zero-undefineds each; tuple
+  flips only): MEI1380B 540→600 (tgt 604, −4), GA04C4 1666→1726 (tgt
+  1789, −63), GD0E90 550→610 (tgt 608, +2 overshoot accepted);
+  MEI1380A 635 total-exact untouched; GA0048 held at −54 (−Vs would
+  overshoot +6); GC0CDA unflippable (no tracked class). Band
+  **7,590** = Σ 7,558 + 32 pads (director re-read slen 0x1da6 from the
+  realized link); remaining **−149**. ZUM 24/24 at the new realized
+  seam [0x1272,0x128A) + 4 stype-3 self-fixups. EXT27A.ASM gained the
+  plain-form MenuEntry ctor/dtor alias publics (first −Vs boot taint
+  caught + fixed on record); GA04C4's pre-existing host-parse defect
+  fixed (__BORLANDC__-guarded, BCC bytes unchanged). Step-4 correctly
+  not attempted (band < 7,739). **(iv) VARARGS = EH MACHINERY**
+  (varargs-fix, host-side zero-VM): the five "collapsed" modules'
+  target fns open with the ___InitExceptBlock registration trio
+  (`b8 ffff bb ffff 9a ffff0000`) + +8-stepping state ladders + park
+  tails + in-_TEXT EH table runs; all five window OBJs measured
+  trio-ABSENT; the held controls (FE0B9B/FR19E3) are exactly the non-EH
+  fns — the collapse was never a varargs-ABI effect. Five in-repo-
+  proven source laws re-landed parse-clean on {FD07BA,EB0B10,EC1354,
+  ED1814,EG1CA2} (director re-ran 5× exit 0): INSERT1 dtor-locals,
+  MA18B2 new-arms, MCD1968 armed deletes, DGROUP array args (−2/site),
+  far-ptr locals. Six flagged cells: **WD05F9 + FT03F9 SAME class**
+  (director byte-verified: seg31 trio @0x060b + park
+  `8b 46 c4 36 a3 14 00` @0x08af exact; FT03F9 −21 = trio 11 + 2
+  ladders 10); FH06E3/FA0039/FM10EC/FC0396 NOT the class (over-render/
+  census-accounting, evidence quoted). Staged handoff rows V1–V6/E2 for
+  the next compile window (expected spans −327/−252/−236/−140/−84).
+  **(v) P1ROLL6** (ords 36/37/40–45): **zero unclassified bytes across
+  all eight segments** — 350 spans, every checksum == ledger length
+  (e.g. ord45 5104+1684 = 6788), x87 = 0; director re-ran census6.py
+  exit 0 and 51/51 parse-clean. **ord 45 = MAIN16's first
+  import-bearing segment**: 25 sites, KERNEL 15/18/19/20 + USER
+  60/137/138/139/141/142; import-decode law: word4 = 0-BASED modref
+  (Borland), word@+6 = import ordinal; modrefs KERNEL/USER/WIN87EM
+  (WIN87EM unsited). 6 retf-operand artifacts resolved (ord44 ×5,
+  ord45 ×1; one "residue" = fn10's 36-B cs-jump TABLE). **ord43+ord44
+  = ONE TU** (shared EH cell 0x2c14); ord43 fn14 reads [0x2106]==0x2c
+  — the ZUM27 build-tag's runtime reader. 19 new drafts + NZ1796
+  (ord42's 31 tail spans) + 10 inherited parse repairs. MAIN16 segment
+  census COMPLETE through ord 45; remainder ords 46–56 (60,325 B).
+  **NEXT:** (1) **the RTL 8.0 adoption window** — Director DECISION:
+  ADOPT; the byte-identical products require BCRTL8's C0W + lib set
+  (DGROUP head + C0W _TEXT are in the product md5s; the 61-vs-144
+  fixup tail sits on exactly that); band flow moves to RTL8 next
+  session with a regression gate on every landed span. (2) The
+  remaining −149: GA0048 −54 on the fresh seam; GC0CDA −38 priced
+  behind the TD-pool/entry-run question; small cells + fix-table
+  deltas (368 vs 429). (3) The V1–V6/E2 staged probes + the five
+  varargs re-renders through the next CMPWIN boot. (4) The DGD* TU
+  completion (~298 B Theatrix buffers; closure = MAP _BSS rows = 298)
+  then blocks-2–8 owner TUs (ords 8/23/24/33/35). (5) P1Roll7 =
+  ords 46–56. (6) The method-table authoring ticket (DT27's 96 masked
+  cells) + the fix-table method ticket. No commits.
+
+- 2026-10-21 (loop session 6: RTL 8.0 adopted into the band + Δ298
+  closed in source + DT27 landed + THE P1 CENSUS CLOSED — all 57
+  MAIN16 segments, zero unclassified). All four lanes
+  director-verified tool-side. **(i) RTL8 ADOPTION LANDED GATE-CLEAN**
+  (rtl8-adopt, 3 boots): band link C0DL.OBJ (6.5) → in-gate TASM
+  product of BCRTL8's C0D.ASM (src2/skel27/C0DG.ASM verbatim, the
+  DGDGATE twin law). **DLL-startup finding: MAIN16.DLL carries a C0D
+  and it is the RTL 8.0 drop** — 'Borland C++ - Copyright 1995' +
+  KERNEL/FREELIBRARY trio at BCRTL8's _DATA offsets (director
+  re-compared DGROUP seg57 vs realized: Copyright-1995 both sides at
+  0x5c, C0D block 77/81 raw-equal with the 4 diff bytes = one fixup
+  dword at 0x88 — masked-identical). **BCRTL8 ships no compiled
+  libs** — C0D is the only link-level RTL8 piece; CRT-tail stays on
+  CWL/CRTLDLL/IMPORT/MATHWL + the SKELD27.C __LockDLL stub.
+  Improvements: ord-1 LibEntry head byte-exact through offset 25
+  (first divergence now 26 = BeginBSS DGROUP operand). **Regression
+  gate PASS, zero reverts** — all ten rows held (MEI1380A 635,
+  MEI1380B 600, GA04C4 1726, GD0E90 610, GA0048 550, GC0CDA 236,
+  DT27 112, ZUM 24/24, TT025C 564, MC3A0 5809 — the last two
+  record-identical except THEADR/LNAMES path bytes). **(ii) CMPWIN2**
+  (one boot, ten cells): FD07BA −327 → **+12 LANDED** (1000 vs 988),
+  EC1354 −236 → **−8 LANDED** (968 vs 976); EB0B10 +169 / ED1814
+  +208 / EG1CA2 +163 OVERSHOT — the arming fired (trios now present
+  in every designed fn; old OBJs had zero); the overshoot is PRICED
+  machinery mass (per-object cells + per-function blocks vs the
+  target's aggregated 3-cell form), not render residual. Probes: V1
+  A-wins +107 (dtor-first refuted), V2 A-wins +105, V3 span-neutral
+  (EXTDEF name only), E2 +88 (≈+90 confirmed, A already −8), V5 −91 /
+  V5B −66 (the armed-fn prices), V4 trio form measured, V6 closed via
+  CWL/CRTLDLL publics. **GA0048 NOT landed**: −Vs = 610 again (+6) —
+  the TD-tail arithmetic is compiler-side; link-level RTL8 provably
+  cannot touch it. Stays −Vf 550 (−54). **(iii) Δ298 CLOSED IN SOURCE**
+  (dgd-author + RTL8Adopt's in-gate DGD-BSS-1 boot): boundary-law
+  correction tool-proven via the C0W BSS-clear loop — HH16 ord1
+  `bf b6 4e`/`b9 d2 8e` @0x46/0x49, UNLOCK `bf c8 46`/`b9 ba 85` —
+  BSS = [0x4EB6,0x8ED2)/[0x46C8,0x85BA), 16,412/16,114, Δ298 EXACT
+  (director re-read the bytes); the [0x4EB4,0x4EB6) lead pair is
+  _DATA, so **DGDDE.CPP owns the whole Δ298**: dgDdeHead[2] @BSS+0 +
+  dgDdeBuf[296] @BSS+2 (director parse-verified). DGD-BSS-1 boot: all
+  6 checkpoints green — DGH16 _BSS 009C→01C6 (+298 exact), _BSSEND
+  128E, block-1 window 1810/0 HELD, DGH16 slen 4452+298 = **4750**
+  table 61 L1–L4 OK (director re-ran), DGUNL control 009C. eh-mach
+  §1's DGUNL "2576" was a transcription error (2644 is the boot
+  truth). Seven blocks-2–8 owner-TU skeletons drafted parse-clean
+  (SCN0035/RU00ABE/RA01367/WN00BCC/WM0041B/WM005BE/WM01479 — gid
+  0x1038 = scene_manager per the work-queue pins; blk7 corrected to
+  215 B msg@0x35C0; blk5 = char[9] "WINR"). **(iv) DT27 LANDED +
+  FIX-TABLE METHOD** (method-table): the 96 masked cells = 24 far-ptr
+  sites × 4 B (23 method-table slots + tail; slot [1] @0x0dd8 is a
+  raw NULL, no fixup, already exact). 6 intra-band slots + tail landed
+  in DT27.ASM as EXTRN :FAR + DD FAR PTR (single POINTER records); 17
+  cross-seg slots stay byte-exact placeholders (defer to cutover);
+  import thunks measured ZERO both sides. **Boot 3 absorbed it:
+  fixups 368 → 375 (Δ61 → Δ54), the prediction EXACT, no SELECTOR
+  rows, DT27 112 preserved** (director re-ran fix_census.py: 375/429,
+  CRT +171, EHCORE −21, PTR32 SELF −23, OFFSET SELF −13, seg04 −50,
+  seg34 −50). New tool src2/tools/fix_census.py (DGROUP auto-pairing
+  57/28, EHCORE detect seg55 via 18 trio votes, per-t2 attribution).
+  chkstk 52↔52 count-exact pair closes via RTL8; RefDestructorCount
+  ×15 = DGROUP-near (EXT27A decision pending). **(v) P1 CENSUS
+  CLOSED** (p1-roll7): ords 46–56 = **80,560 B / 613 spans, zero
+  unclassified, zero defs-off-prologue** (ledger-143 authoritative —
+  the 60,325 figure in roll-6 §5 was wrong; director re-summed
+  ledger-143: 80,560 confirmed). New laws: class-3 prologue (ords
+  55/56 = the RTL8 EH machine: Throw @0x18c9, 945-B throw, 991-B
+  catch, 958-B unwind — rendered from the staged RTL8 COMMON16 set at
+  cutover, not hand-authored); **ord48 FP-patch imports (20 records,
+  flg 0x0705 — WIN87EM NOW SITED** at the FWAIT bytes of the 490-B
+  fpu tween fn); ord51 imports (KERNEL 128×2/129, USER 420×2).
+  ord53/54 share EH cell 0x3cfc. 20 retf artifacts registered
+  (PJ1160's 1218-B scene-script loader; OV025C's 892-B ctor). 31 new
+  drafts OQ…PW — parse 31/31 exit 0 (director sampled + ledger-143
+  re-sum). **Coverage 613/613, MAIN16 P1 census COMPLETE: all 57 ords,
+  437,285 B total.** src2/app now 327 TUs. **NEXT:** (1) the
+  TD-pool/entry-run/aggregated-block machinery decision — the three
+  priced overshoots (+169/+208/+163) and EHCORE −21/seg04 −50 sit on
+  it; the target's ord-4 TD pool (0x2908/0x294a) and RTL8's ords
+  55/56 are the sources of truth; (2) band-span candidates FD07BA +12
+  / EC1354 −8 (ords 26/28 modules — the band link's next absorption);
+  (3) EXT27A's RefDestructorCount DGROUP-near decision (15 rows) +
+  the additive-store 0x04-flag law (15 sites, zero-size) + menu-table
+  stamps; (4) the cutover widening: ords 24–45 drafts → compile
+  windows per the roll-6/7 presets (TPATH 24..56 complete), then
+  HH16/UNLOCK EXE-side; (5) the ord-24 raw-capstone pass DGDAuthor
+  flagged; (6) seg-1 CRT spine (19,900/20,272 = 98.2%) after the
+  lib-set residual. Band standing: 7,590 (Σ 7,558 + 32 pads; −149),
+  fixups 375/429 (Δ54). No commits.
+
 ## MAIN16.DLL (57 segments — fill at phase 3 start)
 
 ## UNLOCK.EXE (43 segments — twin of HH16; inherits its rows. Corrected

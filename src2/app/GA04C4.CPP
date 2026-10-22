@@ -86,6 +86,14 @@ extern void  far ErrBox2(void far *a, void far *b);
 #ifndef MK_FP
 #define MK_FP(s,o) ((void far *)(((unsigned long)(s) << 16) | (unsigned)(o)))
 #endif
+/* host-parse spellings (eh-mach 2026-10-21; POP1AE2 precedent): BCC keeps
+   its FP_OFF/FP_SEG macros and the _DS pseudo-variable — the guard makes
+   these visible to the mandated g++ host parse only. */
+#if !defined(__BORLANDC__)
+#define FP_OFF(fp) ((unsigned)(unsigned long)(fp))
+#define FP_SEG(fp) ((unsigned)(((unsigned long)(fp) >> 16) & 0xffff))
+#define _DS 0
+#endif
 #define STR_1F74   MK_FP(_DS, 0x1f74)   /* @0x09db */
 #define STR_1F76   MK_FP(_DS, 0x1f76)   /* @0x0b2c */
 #define FAR_8_1BF3 MK_FP(8, 0x1bf3)     /* @0x0b4f/0x0b52 (OFF+SEL pair) */

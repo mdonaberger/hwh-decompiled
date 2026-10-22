@@ -74,105 +74,200 @@ extern void far * far EntryQuery(void far *obj, void far *key);
 extern void       far EntryRelease(void far *obj, WORD flag);
                              /* seg34:0x0f3c */
 extern void       far DynListPurge(void far *lst);
-                             /* seg34:0x1668 (FUN_1108_1668) */
+                             /* seg34:0x1668 (FUN_1108_1668); the 4-B
+                              * one-arg lcall at 0x014d3 - NOT a vcall */
 extern void       far DynListDtor(void far *lst, WORD flag);
                              /* seg34:0x0f3c shared list-dtor cell */
-extern void       far CastInit(void far *p, WORD tag, WORD n);
-                             /* seg21:0x1884 (FUN_10a0_1884) */
+extern void       far CastInit(void far *p, WORD tag, LONG n);
+                             /* seg21:0x1884 (FUN_10a0_1884); add sp,0xa
+                              * - n rides as the cwde'd dword */
 extern void       far CastDrop(void far *p, WORD flag);
                              /* seg21:0x18fa */
 extern void       far CastBind(void far *dup, void far *src);
                              /* seg21:0x1962 */
-extern WORD       far CastCount(void);
-                             /* fn18 @ 0x19c1 (same TU) */
-extern void       far ListTrim(void far *lst, WORD keep);
-                             /* the vcall +4 trim cited at 0x014c4
-                              * (list delete-one on the +0x54 list) */
+extern int        far CastCount(void);
+                             /* fn18 @ 0x19c1 (same TU). SIGNED int:
+                              * the (LONG) widening is the cwde (66 98)
+                              * + push eax (66 50), the GA04C4 law */
+
+/* the embedded-list member class: the +0x44/+0x54 members are list
+ * OBJECTS (each carries its own vt - the vcall slots 4) with count
+ * at member+4 (0x48/0x58) and sizeof 0x10 so l54 lands at +0x54 */
+class CastList {
+public:
+    virtual void far v00(void);
+    virtual void far * far v04(LONG n);
+    LONG count;                          /* member+4 = 0x48/0x58 */
+    BYTE _pad[8];                        /* sizeof 0x10 */
+};
+
+/* the 0x64-byte cast object: the two list members land at +0x44 and
+ * +0x54 (0x44 + 0x10) - the vcall this-pointers are the MEMBER
+ * addresses (push [bp+8],[bp+6]+0x44) with the vt fetched through
+ * them (les bx,es:[bx+0x44]) */
+class CastRec {
+public:
+    BYTE _head[0x44];
+    CastList l44;                        /* +0x44 */
+    CastList l54;                        /* +0x54 */
+};
+
+/* ---- the varargs/EH re-render law (varargs-fix 2026-10-21) ---- */
+class TLBuf {                             /* the 14-B TextList cell:
+                                          * ctor = TextListInit(this,src)
+                                          * dtor = EntryRelease(this,2).
+                                          * CastNew's l1 target shape is
+                                          * ctor 0x01449 / query 0x0145a /
+                                          * RELEASE 0x01471 mid-body - the
+                                          * scope closes right there */
+public:
+    TLBuf(void far *src) { TextListInit(this, src); }
+    ~TLBuf()             { EntryRelease(this, 2); }
+private:
+    BYTE _pad[14];
+};
+
+extern char EC_FMTE40[4];                /* ds:0x1e40 - the DGROUP-array
+                                          * law (push ds / push imm16) */
 
 #define gInstCount (*(LONG near *)0x10)
 
-void far * far CastNew(LONG tag, LONG a, LONG b);
-void       far CastFree(void far *p, WORD flag);
-void far * far CastDup(void far *p, LONG src);
-void       far CastFieldSet(void far *p, LONG src, LONG a);
-
 void far * far CastNew(LONG tag, LONG a, LONG b)
 {
-    void far *p;                        /* [bp+6] */
-    void far *l1, *l2;                  /* [bp-0x12] */
+    void far *l1;                        /* [bp-0x12] */
+    void far *aslot;                     /* [bp-0x34]: the a copy */
+    void far *bslot;                     /* [bp-0x38]: the b copy */
+    LONG  tally;                         /* priced */
 
-    p = (void far *)0L;
-    if (p == (void far *)0L) {
-        p = FarAlloc(0x64);             /* 0x01378 */
-        if (p == (void far *)0L)
-            return p;
+    if (tag == 0L) {                     /* 66 83 7e 06 00 */
+        tag = (LONG)FarAlloc(0x64);      /* 0x01378 -> [bp+6/8] */
     }
-    CastInit(p, 0x11, (WORD)CastCount());       /* 0x0139f */
-    *(void far * far *)p = (void far *)0x1f93L;      /* vt1 */
-    *(void far * far *)((char far *)p + 0x18) =
-        (void far *)0x1fefL;                         /* vt2 */
-    TextListInit((char far *)p + 0x44, (void far *)0L);
-    TextListInit((char far *)p + 0x54, (void far *)0L);
-    EntryAdopt((char far *)p + 0x44, *(void far * far *)&a);
-    /* the +0x48 seed row: delete-one + the space-char scan */
-    {
-        void far *seed = EntryQuery((char far *)p + 0x44, &l2);
-        if (*(BYTE far *)seed != 0x20) {
-            TextListInit(&l1, MK_FP(0 /*ds*/, 0x1e40)); /* 0x0144a */
-            EntryQuery((char far *)p + 0x44, &l1);
-            EntryRelease(&l1, 2);
+    if (tag != 0L) {                     /* or ax,dx; je 0x14ed (the
+                                          * alloc-fail path still falls
+                                          * to the tally inc) */
+        CastInit(*(void far * far *)&tag, 0x11, (LONG)CastCount());
+                             /* 0x0139f; add sp,0xa */
+        /* the vt pair stores are TWO word stores each
+         * (0x13a7..0x13be): seg-clear word first, then the offset */
+        {
+            void far *p = *(void far * far *)&tag;
+            *(WORD far *)((char far *)p + 2) = 0;
+            *(WORD far *)((char far *)p) = 0x1f93;
+            *(WORD far *)((char far *)p + 0x1a) = 0;
+            *(WORD far *)((char far *)p + 0x18) = 0x1fef;
+            /* the two 8-B list inits (0x13c4..0x13eb) */
+            TextListInit((char far *)p + 0x44, (void far *)0L);
+            TextListInit((char far *)p + 0x54, (void far *)0L);
+            /* the +0x44 adopt: the a slot copy + the *(a+8) deref
+             * (0x13ee..0x1410) */
+            aslot = *(void far * far *)&a;
+            EntryAdopt((char far *)p + 0x44,
+                       *(void far * far *)((char far *)aslot + 8));
+            /* the count-1 member vcall (0x1413..0x1434): the slot-4
+             * vt of the +0x44 list object */
+            {
+                void far *seed = ((CastRec far *)p)->l44.v04(
+                    ((CastRec far *)p)->l44.count - 1L);
+                if ((int)(signed char)*(BYTE far *)seed != 0x20) {
+                             /* mov al,es:[bx]; cwde; cmp ax,0x20
+                              * (0x143b..0x1442) */
+                    TLBuf l1(EC_FMTE40);
+                             /* 0x01449 ctor (add sp,8; the DGROUP-array
+                              * law on the fmt arg) */
+                    EntryQuery((char far *)p + 0x44, &l1);
+                             /* 0x0145a; add sp,8 */
+                }        /* l1 dtor = EntryRelease(&l1,2) 0x01471 */
+            }
+            /* the +0x54 adopt: the b slot copy + the *(b+8) deref
+             * (0x01480..0x014a2) */
+            bslot = *(void far * far *)&b;
+            EntryAdopt((char far *)p + 0x54,
+                       *(void far * far *)((char far *)bslot + 8));
+            /* the 0x1e clamp (0x014a5..0x014e2) */
+            if (((CastRec far *)p)->l54.count > 0x1e) {
+                             /* 66 26 83 7f 58 1e; jbe */
+                *(BYTE far *)((CastRec far *)p)->l54.v04(0x1eL) = 0;
+                             /* 66 6a 1e push; vcall slot 4; the
+                              * result [0] = 0 (0x014cf) */
+                DynListPurge((char far *)p + 0x54);
+                             /* 0x014d3; add sp,4 - the plain 4-B
+                              * lcall on &l54 */
+            }
+            *(BYTE far *)((char far *)p + 0x41) = 0;   /* 0x014e8 */
         }
     }
-    EntryAdopt((char far *)p + 0x54, *(void far * far *)&b);
-    if (*(LONG far *)((char far *)p + 0x58) > 0x1e) {   /* 0x014a8 */
-        ListTrim((char far *)p + 0x54, 0x1e);           /* vcall+4 */
-        DynListPurge((char far *)p + 0x54);             /* 0x014dd */
-    }
-    *(BYTE far *)((char far *)p + 0x41) = 0;            /* 0x014e8 */
-    gInstCount += 1;
-    return p;
+    gInstCount += 1;                     /* 0x014ed (ALL paths) */
+    return *(void far * far *)&tag;
 }
+
+char EC_FMTE40[4] = { 0, 0, 0, 0 };      /* ds:0x1e40 stand-in */
 
 void far CastFree(void far *p, WORD flag)
 {
-    register WORD f = flag;
-    gInstCount -= 1;
-    if (p == (void far *)0L)
+    register WORD f = flag;              /* push si; mov si,[bp+0xa] */
+    gInstCount -= 1;                     /* 66 36 ff 0e 1000 */
+    if (p == (void far *)0L)             /* 66 83 7e 06 00; je */
         return;
-    *(void far * far *)p = (void far *)0x1f93L;
-    *(void far * far *)((char far *)p + 0x18) = (void far *)0x1fefL;
-    DynListDtor((char far *)p + 0x54, 2);
-    DynListDtor((char far *)p + 0x44, 2);
-    CastDrop(p, 0);
-    if (f & 1)
-        FarFree(p);
+    *(WORD far *)((char far *)p + 2) = 0;        /* 0x01529 */
+    *(WORD far *)((char far *)p) = 0x1f93;
+    *(WORD far *)((char far *)p + 0x1a) = 0;     /* 0x01537 */
+    *(WORD far *)((char far *)p + 0x18) = 0x1fef;
+    DynListDtor((char far *)p + 0x54, 2);  /* 0x01546; add sp,6 */
+    DynListDtor((char far *)p + 0x44, 2);  /* 0x0155a; add sp,6 */
+    CastDrop(p, 0);                      /* 0x0156e; add sp,6 */
+    if (f & 1)                           /* test si,1 */
+        FarFree(p);                      /* 0x01584; add sp,4 */
 }
 
+/* STAGED (probe row E2): CastDup's arm is the new-expression shape
+ * (FarAlloc 0x64 + null test + push-cs CastNew ctor + the -0x15 tally
+ * inside the arm), but the ctor IS this TU's CastNew - an in-TU
+ * out-of-line member definition would emit its own PUBDEF function.
+ * The probe prices: static-ctor binding vs free-ctor form. */
 void far * far CastDup(void far *p, LONG src)
 {
-    void far *dup;                      /* [bp-0x28] */
+    void far *dup;                       /* [bp-4/6], the FarAlloc cell */
+    void far *res;                       /* [bp-0x26/0x28] */
+    void far *lcell;                     /* [bp-0x2a/0x2c] (p+0x44) */
+    void far *lcell2;                    /* [bp-0x2e/0x30] (p+0x54) */
+    LONG  tally;                         /* priced */
 
-    dup = (void far *)src;
-    if (dup == (void far *)0L) {
-        dup = FarAlloc(0x64);           /* 0x015df */
+    if (src == 0L) {                     /* 66 83 7e 0a 00; jne 0x1635 */
+        dup = FarAlloc(0x64);            /* 0x015df -> [bp-4/6] */
         if (dup != (void far *)0L) {
-            CastNew(*(LONG far *)&dup, 0,
-                    *(LONG far *)&p);   /* 0x015f8 (a=+0x54 path) */
+            CastNew(*(LONG far *)&dup,   /* push-cs call 0x01613;
+                                          * add sp,0xc = (dup, p+0x44,
+                                          * p+0x54) 12 B */
+                    (LONG)((char far *)p + 0x44),
+                    (LONG)((char far *)p + 0x54));
+            gInstCount -= 0x15;          /* 66 36 83 2e 1000 15 */
         }
+        res = dup;                       /* dx/ax -> [bp-0x26/28] */
+    } else {
+        res = *(void far * far *)&src;   /* 66 8b 46 0a */
     }
-    CastBind(dup, p);                   /* 0x01643 */
-    EntryAdopt((char far *)p + 0x44, (char far *)dup + 0x44);
-    EntryAdopt((char far *)p + 0x54, (char far *)dup + 0x54);
-    return dup;
+    CastBind(res, p);                    /* 0x01649; add sp,8 */
+    /* the two adopts deref slot+8 (0x01651..0x016a6) */
+    lcell = (char far *)p + 0x44;
+    EntryAdopt((char far *)res + 0x44,
+               *(void far * far *)((char far *)lcell + 8));
+    lcell2 = (char far *)p + 0x54;
+    EntryAdopt((char far *)res + 0x54,
+               *(void far * far *)((char far *)lcell2 + 8));
+    return res;                          /* park [bp-0x24] (priced) */
 }
 
 void far CastFieldSet(void far *p, LONG src, LONG a)
 {
-    void far *l1;                       /* [bp-0x12] */
+    void far *l1;                        /* [bp-0x12] */
+    LONG  tally;                         /* [bp-0x16] += 4: 0x01778 */
 
-    EntryQuery((char far *)src + 0x44, &l1);    /* 0x01728 */
-    EntryQuery(p, &l1);                         /* 0x01744 */
-    EntryRelease(p, 2);
-    /* [bp-0x16] += 4 (0x01778) - the trio-shared tally epilogue */
+    EntryQuery((char far *)((char far *)src + 0x44), &l1);
+                             /* 0x01728; add sp,8 */
+    EntryQuery(p, &l1);                  /* 0x01744; add sp,8 */
+    EntryRelease(p, 2);                  /* 0x0176b; add sp,6 - the
+                                          * dx:ax ret-save pair rides
+                                          * the ladder (priced) */
+    tally += 4;                          /* 0x01778 add/adc */
     (void)a;
 }

@@ -32,6 +32,10 @@ extern void  far MenuCleanup9(void far *node, WORD flag);
                              /* seg9:0x0a50 (fix 0x082d) */
 extern void  far FarFree(void far *p);
                              /* seg1:0x3f8a (fix 0x0841) */
+extern void far * far MenuEntryMethods[];
+                             /* the DT27 menu method table (band data;
+                              * the stamps anchor its base, entries [2]
+                              * / [25] = the dtor / popup cells) */
 
 /* GB07E5 @ 10d0:07e5 — MenuEntryDtor. Byte walk:
  *   mov ax,DGROUP (fix 0x07e6) / 45 55 8b ec / 1e / 8e d8 / xor ax,ax /
@@ -57,11 +61,16 @@ void far MenuEntryDtor(void far *node, WORD flags)
 {
     (*(long near *)0x10) -= 1;     /* 66 36 ff 0e 10 00 @0x07fa */
     if (node) {
-        *(void far * far *)node = (void far *)0xddcL;
-                             /* renders imm 0xddc + seg-27 OFF fixup
-                              * (0x080a/0x0810) — the DT27 table entry */
+        *(void far * far *)node =
+            (void far *)&MenuEntryMethods[2];
+                             /* the DT27 table entry [2] (0x0ddc): the
+                              * far-static address renders the additive
+                              * pair (imm + SEGMENT fixup @0x080e, the
+                              * GA025C PoseClassMethods law) */
         *(void far * far *)((char far *)node + 0x18) =
-            (void far *)0xe38L;    /* 0x0818/0x081e — the popup cell */
+            (void far *)&MenuEntryMethods[25];
+                             /* the popup cell = tail slot [25] (0xe38),
+                              * fix @0x081c — same law */
         MenuCleanup9(node, 0);
         if (flags & 1)
             FarFree(node);

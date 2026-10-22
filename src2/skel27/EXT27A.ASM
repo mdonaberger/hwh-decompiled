@@ -23,6 +23,10 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @__RefDestructorCount$qv
         PUBLIC  ___InitExceptBlocks
         PUBLIC  ___ExitExceptBlocks
+        PUBLIC  @MenuEntry@$bctr$qnv
+        PUBLIC  @MenuEntry@$bdtr$qv
+        EXTRN   @MenuEntry@0$bctr$qnv:FAR
+        EXTRN   @MenuEntry@0$bdtr$qv:FAR
 F_CHKSTK@:
         DB 0CBh                         ; retf - inert (scaffold)
 @__RefDestructorCount$qv:
@@ -31,5 +35,13 @@ ___InitExceptBlocks:
         DB 0CBh                         ; retf - inert (scaffold)
 ___ExitExceptBlocks:
         DB 0CBh                         ; retf - inert (scaffold)
+; eh-mach 2026-10-21: the -Vs TypeDescriptor tail demands the PLAIN
+; ctor/dtor spellings (no vtable-adjust @0); EXT27.CPP's stub class
+; carries the virtual-dtor @0 forms. Far-jmp aliases bind the plain
+; spellings to the same code (+10 B ord-1 physical, recorded).
+@MenuEntry@$bctr$qnv:
+        jmp     FAR PTR @MenuEntry@0$bctr$qnv
+@MenuEntry@$bdtr$qv:
+        jmp     FAR PTR @MenuEntry@0$bdtr$qv
 _TEXT   ENDS
         END

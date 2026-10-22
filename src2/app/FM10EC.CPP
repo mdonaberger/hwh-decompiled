@@ -35,14 +35,17 @@ typedef unsigned char  BYTE;
 typedef unsigned short WORD;
 typedef unsigned long  LONG;
 
-extern void       far MenuSetCell(void far *fld, void far *mb,
-                                  WORD en);
-                             /* seg12:0x1a58 (FUN_1058_1a58) */
-extern void       far MenuSetCell2(void far *fld, void far *mb,
-                                   WORD en);
-                             /* seg12:0x1a8e (FUN_1058_1a8e) */
+extern void       far MenuSetCell(void far *fld, WORD en);
+                             /* seg12:0x1a58 (FUN_1058_1a58) - (far fld,
+                              * WORD en) = 6-B call (add sp,6); the mb
+                              * pair the R1 draft pushed is NOT in the
+                              * target ABI */
+extern void       far MenuSetCell2(void far *fld, WORD en);
+                             /* seg12:0x1a8e (FUN_1058_1a8e); 6-B call */
 extern void       far ScriptSend19(void far *p, WORD arg);
-                             /* fn19 @ 0x10ae (same TU) */
+                             /* fn19 @ 0x10ae (same TU in the target;
+                              * our split renders lcall, +1 code B
+                              * priced); add sp,6 */
 extern void       far PlayPing(void far *h);
                              /* seg44:0x2046 via the [0x4f50] pair */
 extern void       far ScriptWinShow(void far *w, WORD mode);
@@ -51,27 +54,33 @@ extern void       far ScriptWinShow(void far *w, WORD mode);
 #define FLD(base, off) ((char far *)(base) + (off))
 #define MenuHnd  (*(void far * near *)0x4f50)
 #define ScriptW  (*(void far * near *)0x4f4c)
+/* the mode word is read INLINE per arm in the target (les bx,[bp+6];
+ * cmp word es:[bx+0x14],K) - NO hoisted local (the R1 hoist cost the
+ * per-arm les/cmp shape and the +22 drift) */
+#define MODE (*(WORD far *)((char far *)mb + 0x14))
 
 BYTE far MenuBaseEnable(void far *mb, BYTE on, WORD dead)
 {
-    WORD mode = *(WORD far *)((char far *)mb + 0x14);
-
     (void)dead;
-    MenuSetCell (FLD(mb, 0x8f), mb, (WORD)(on && mode == 2));
-    MenuSetCell (FLD(mb, 0x85), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0x8f), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0x85), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0x5d), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0x67), mb, (WORD)(on && mode == 1));
-    MenuSetCell2(FLD(mb, 0x7b), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0x71), mb, (WORD)(on && mode != 3));
-    MenuSetCell2(FLD(mb, 0x99), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0xa3), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0xad), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0xb7), mb, (WORD)(on && mode == 2));
-    MenuSetCell2(FLD(mb, 0xc1), mb, (WORD)(on && mode == 2));
+    /* the 13 arms, each: cmp byte [bp+0xa],0 / jcc / les+cmp mode,K /
+     * jcc / mov ax,1 / jmp / xor ax,ax / push ax, then the 6-B call.
+     * Polarity per arm from the jcc: jne = require on==0, je =
+     * require on!=0; arm 8's mode compare is INVERTED (je skips). */
+    MenuSetCell (FLD(mb, 0x8f), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell (FLD(mb, 0x85), (WORD)((on != 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x8f), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x85), (WORD)((on != 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x5d), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x67), (WORD)((on == 0 && MODE == 1) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x7b), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x71), (WORD)((on == 0 && MODE != 3) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0x99), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0xa3), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0xad), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0xb7), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
+    MenuSetCell2(FLD(mb, 0xc1), (WORD)((on == 0 && MODE == 2) ? 1 : 0));
     ScriptSend19(mb, dead);             /* 0x1328 (p=[bp+6], arg=[bp+c]) */
-    return 1;                           /* 0x132f */
+    return 1;                           /* mov ax,1 0x132f */
 }
 
 void far MenuPing(void)

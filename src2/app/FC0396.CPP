@@ -91,7 +91,12 @@ void far ListStub17(void)
 
 void far ListAddRawW(void far *lst, LONG item)
 {
-    ListAddRaw(lst, item);              /* 0x0529 */
+    LONG local = item;                  /* [bp-6]: the slot copy
+                                         * (66 8b 46 0a -> 66 89 46 fa,
+                                         * 0x0517) - the CHK(4) frame and
+                                         * the 66 ff 76 fa dword push
+                                         * ride on it (0x051f) */
+    ListAddRaw(lst, local);             /* 0x0529; add sp,8 */
 }
 
 LONG far ListGet0(void far *lst)

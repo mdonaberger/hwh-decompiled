@@ -159,8 +159,10 @@ typedef struct {
  * placeholders at 0x1b3a/0x1b3d) — the draft's literal 0x1338/0x10d0
  * were plain immediates, a real byte error. */
 #ifndef __BORLANDC__
-#define FP_OFF(fp)     ((unsigned)(fp))
-#define FP_SEG(fp)     ((unsigned)((unsigned long)(void far *)(fp) >> 16))
+/* host-parse spellings: pointer->unsigned long is a legal conversion;
+ * the direct pointer->unsigned cast is not, on the host toolchain */
+#define FP_OFF(fp)     ((unsigned)(unsigned long)(fp))
+#define FP_SEG(fp)     ((unsigned)(((unsigned long)(fp) >> 16) & 0xffff))
 #endif
 static char sHelp[] = "";
 static char sErr[] = "Can't get popup from engine in PopupMenu::set";

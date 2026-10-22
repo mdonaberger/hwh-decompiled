@@ -33,19 +33,44 @@ if not exist D:\SKEL27\OBJ\GF1DCB.OBJ echo FAIL CC-GF1DCB >> D:\SKEL27.LOG
 rem ---- band modules: EH tuple, 7 TUs (-Vf, no -Vs) ----
 C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27CUTEH.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\GA0048.OBJ echo FAIL CC-GA0048 >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\GA04C4.OBJ echo FAIL CC-GA04C4 >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\GD0E90.OBJ echo FAIL CC-GD0E90 >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\MEI1380A.OBJ echo FAIL CC-MEI1380A >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\MEI1380B.OBJ echo FAIL CC-MEI1380B >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\MAA17C7.OBJ echo FAIL CC-MAA17C7 >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\MA18B2.OBJ echo FAIL CC-MA18B2 >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\MCD1968.OBJ echo FAIL CC-MCD1968 >> D:\SKEL27.LOG
+rem ---- MEI1380B rides the -Vs tuple (eh-mach 2026-10-21: -Vs = -Vf code
+rem ---- + the 60-B TypeDescriptor tail; B span 540 -> 600 vs target 604) ----
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27EHVS.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\MEI1380B.OBJ echo FAIL CC-MEI1380B >> D:\SKEL27.LOG
+rem ---- GA04C4 + GD0E90 ride -Vs too (eh-mach: GD0E90 550->610 vs 608,
+rem ---- GA04C4 1666->1726 vs 1789; plain-form MenuEntry aliases in EXT27A) ----
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27EHVS2.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\GA04C4.OBJ echo FAIL CC-GA04C4 >> D:\SKEL27.LOG
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27EHVS3.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\GD0E90.OBJ echo FAIL CC-GD0E90 >> D:\SKEL27.LOG
 rem ---- extern-resolution stub TU (ord-1 band, -zC_TEXT, -w-par law) ----
 C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27STB.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\EXT27.OBJ echo FAIL CC-EXT27 >> D:\SKEL27.LOG
+rem ---- band-span landings (band-span 2026-10-21): EC1354 = the ord-26
+rem ---- module (census gid 0x10c8, slice 976 B), FD07BA = the ord-28
+rem ---- module (gid 0x10d8, slice 988 B); own segments via -zCSEG26C /
+rem ---- -zCSEG28C, the CMPWIN2 cells are the span evidence (968/1000)
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27EC.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\EC1354.OBJ echo FAIL CC-EC1354 >> D:\SKEL27.LOG
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27FD.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\FD07BA.OBJ echo FAIL CC-FD07BA >> D:\SKEL27.LOG
 rem ---- DLL entry stub (phase-C SKELD shape) ----
 C:\BORLAND\BIN\BCC.EXE -ml -WD -c -IC:\BORLAND\INCLUDE -zC_TEXT -oD:\SKEL27\OBJ\SKELD16.OBJ D:\SKEL27\SKELD27.C >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\SKELD16.OBJ echo FAIL CC-SKELD16 >> D:\SKEL27.LOG
+rem ==== the RTL 8.0 C0D (rtl8-adopt 2026-10-21): MAIN16.DLL's _DATA renders
+rem ==== 'Copyright 1995' + the KERNEL/FREELIBRARY string trio (DGROUP
+rem ==== 0x47/0x4e, iso re-read) = BCRTL8's C0D.ASM verbatim; stock C0DL.OBJ
+rem ==== is the 6.5 drop ('Copyright 1994', no trio). cwd=D:\SKEL27\INC so
+rem ==== RULES.ASI resolves to the staged RTL8 COMMON16 set (the twin law,
+rem ==== DGDGATE.BAT); __LockDLL still resolves from the SKELD27.C stub.
+cd D:\SKEL27\INC
+C:\BORLAND\BIN\TASM.EXE /D__LARGE__ /D__WINDOWS__ D:\SKEL27\C0DG.ASM, D:\SKEL27\OBJ\C0D.OBJ >> D:\SKEL27.LOG
+cd D:\
+if not exist D:\SKEL27\OBJ\C0D.OBJ echo FAIL TASM-C0D >> D:\SKEL27.LOG
 rem ---- TASM scaffold: cushions + the two seam/tail stubs + data ----
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\EXT27A.ASM, D:\SKEL27\OBJ\EXT27A.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\EXT27A.OBJ echo FAIL ASM-EXT27A >> D:\SKEL27.LOG
@@ -53,6 +78,10 @@ C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\SEG27A.ASM, D:\SKEL27\OBJ\SEG27A.OBJ >>
 if not exist D:\SKEL27\OBJ\SEG27A.OBJ echo FAIL ASM-SEG27A >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\SEG27AO.ASM, D:\SKEL27\OBJ\SEG27AO.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\SEG27AO.OBJ echo FAIL ASM-SEG27AO >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\SEG26PAD.ASM, D:\SKEL27\OBJ\SEG26PAD.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\SEG26PAD.OBJ echo FAIL ASM-SEG26PAD >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\SEG28PAD.ASM, D:\SKEL27\OBJ\SEG28PAD.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\SEG28PAD.OBJ echo FAIL ASM-SEG28PAD >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\SEG27B.ASM, D:\SKEL27\OBJ\SEG27B.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\SEG27B.OBJ echo FAIL ASM-SEG27B >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\PCM27.ASM, D:\SKEL27\OBJ\PCM27.OBJ >> D:\SKEL27.LOG

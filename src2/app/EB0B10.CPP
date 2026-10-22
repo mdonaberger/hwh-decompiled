@@ -80,46 +80,83 @@ typedef unsigned char  BYTE;
 typedef unsigned short WORD;
 typedef unsigned long  LONG;
 
+#include <stddef.h>                      /* size_t/NULL: the host
+                                         * parse gate; BCC's size_t
+                                         * is the same unsigned int */
+
 #ifndef MK_FP
 #define MK_FP(seg,ofs) ((void far *)(((unsigned long)(seg) << 16) | \
                                      (unsigned)(ofs)))
-#define FP_OFF(fp)     ((unsigned)(fp))
 #define FP_SEG(fp)     ((unsigned)((unsigned long)(void far *)(fp) >> 16))
+#ifdef __BORLANDC__
+#define FP_OFF(fp)     ((unsigned)(fp))
+#else
+/* host-parse gate: the 64-bit host pointer cannot narrow to unsigned;
+ * BCC renders FP_OFF of a far-ptr lvalue as the direct offset-cell
+ * read (the [bp-0x80] push) - the byte law is identical either way */
+#define FP_OFF(fp)     ((unsigned)((unsigned long)(void far *)(fp) & 0xFFFFu))
+#endif
 #endif
 
-extern void       far TextListInit(void far *buf, void far *src);
-                             /* seg34:0x0e42 */
-extern void       far EntryAdopt(void far *dst, void far *src);
-                             /* seg34:0xe42 8-word form */
+extern void far * far TextListInit(void far *buf, void far *src);
+                             /* seg34:0x0e42; add sp,8 - the return is
+                              * stored for the tmp-slot trios
+                              * (dx:ax -> [bp-0x96]/[bp-0x8e]) */
 extern void far * far EntryQuery(void far *obj, void far *key);
                              /* seg34:0x1486 */
 extern void       far EntryRelease(void far *obj, WORD flag);
                              /* seg34:0x0f3c */
 extern LONG       far RecSeek(void far *a, void far *b, WORD c,
-                              LONG d);
-                             /* seg2:0xec1 (FUN_1008_0ec1) */
-extern void       far RecRead(void far *buf, WORD h1, LONG h2,
-                              LONG a, LONG b, LONG c, LONG d, LONG e);
-                             /* seg2:0xbde (FUN_1008_0bde), add sp,0x1c */
-extern LONG       far RecFind(void far *out, WORD h1, LONG h2,
-                              LONG pos, LONG a, LONG b);
-                             /* seg2:0x1165 (FUN_1008_1165) */
-extern void       far RecCtor(void far *rec, void far *buf, LONG a,
-                              LONG b, LONG c, WORD sseg, WORD n);
-                             /* seg1:0x47eb (FUN_1000_47eb) */
+                              WORD d);
+                             /* seg2:0xec1 (FUN_1008_0ec1); add sp,0xc:
+                              * pushes 0x0b77..0x0b84 = ss:&[bp-0x7a]
+                              * (deepest), ss:&[bp-0x76], [bp-0x80]
+                              * (FP_SEG), [bp-0x82] (FP_OFF) */
+extern void       far RecRead(WORD hlo, WORD hhi, void far *rec,
+                              LONG pos, LONG hi2, LONG z1, LONG z2,
+                              LONG z3);
+                             /* seg2:0xbde (FUN_1008_0bde); add sp,0x1c =
+                              * 28 B: pushes 0x0bc4..0x0be2 = 66 6a 00
+                              * x3 (deepest), dword [bp-0x7a], dword
+                              * [bp-0x76], ss:&[bp-0xb4], [bp-0x80],
+                              * [bp-0x82] - the THREE dwords are the
+                              * zero tail args */
+extern LONG       far RecFind(WORD hlo, WORD hhi, LONG pos,
+                              LONG neg1, LONG zero);
+                             /* seg2:0x1165 (FUN_1008_1165); add sp,0x10
+                              * = 16 B; returns LONG -> [bp-0x72]
+                              * (mov [bp-0x70],dx 0x0c1e) - NO out
+                              * pointer arg */
+extern void       far RecCtor(void far *rec, LONG z1, LONG z2,
+                              LONG z3, void far *buf);
+                             /* seg1:0x47eb (FUN_1000_47eb); the target
+                              * block 0x0cd0..0x0ce8 stages 0L,0L,0L,buf
+                              * (16 B) with the rec in dx:ax + cx=0x22
+                              * register cells (FLAG: the dx:ax/cx
+                              * staging is BCC-owned; the cdecl render
+                              * pushes rec as the 5th slot, +4 stack) */
 extern void far * far FarAllocW(WORD cb);  /* FUN_1000_4080 */
 extern void       far FarFree(void far *p);/* FUN_1000_3f8a */
 extern void far * far FarAlloc(WORD cb);   /* FUN_1000_402a */
-extern WORD       far RecIsEmpty(void far *rec);
-                             /* seg51:0x0442 (FUN_1190_0442) */
-extern void       far MsgSend29(LONG a, LONG b);
-                             /* seg29:0x1963 (FUN_10e0_1963) - the
-                              * ds:0x1dec 2-dword send */
-extern void far * far ThingRefAdd(void far *a, void far *b);
-                             /* fn20 @ 0x19ee (same TU, far) */
-extern void       far ThingStrCopy(void far *a, void far *b,
-                                   void far *buf, WORD n);
-                             /* fn21 @ 0x1a0e (same TU, far) */
+extern BYTE       far RecIsEmpty(void far *rec);
+                             /* seg51:0x0442 (FUN_1190_0442); the test
+                              * is or al,al (0x0e91) = BYTE return */
+extern void       far MsgSend29(void far *lit);
+                             /* seg29:0x1963 (FUN_10e0_1963); ONE far
+                              * literal arg: push ds; push 0x1dec;
+                              * add sp,4 (0x0e29..0x0e32) */
+extern int        far ThingRefAdd(void far *a);
+                             /* fn20 @ 0x19ee (trioB TU -> true lcall
+                              * 0x0d72); ONE far arg (add sp,4) - the
+                              * byte evidence, not the 2-arg guess;
+                              * ax -> di */
+extern void       far ThingStrCopy(void far *a, void far *buf,
+                                   LONG n);
+                             /* fn21 @ 0x1a0e (trioB TU -> lcall);
+                              * add sp,0xc: pushes 0x0d95..0x0da4 =
+                              * 66 0f bf c7 movsx di (deepest),
+                              * [bp-0x7c], [bp-0x7e], [bp-0x70],
+                              * [bp-0x72] = (found, buf, movsx n) */
 extern void far * far ThingRefNew4(void far *p, WORD tag,
                                    void far *a, void far *b,
                                    LONG flags);
@@ -132,113 +169,262 @@ extern void       far CachePut(void far *p);
                              /* seg7:0x035c (FUN_1030_035c) */
 extern WORD       far ObjDrop(void far *p, WORD flag);
                              /* seg55:0x030b (FUN_11b0_030b) */
-extern void       far ObjFree(void far *p, WORD flag);
-                             /* the es:[bx] dtor vcall */
-extern WORD       far ObjSize(void far *o);      /* vt +0x10 */
-extern void       far ObjAssign(void far *o);    /* vt +0x14 */
 extern void       far EntryAddCh(void far *l, WORD ch);
                              /* seg34:0x11fd - (word, ss:buf) 6-byte */
+
+/* ---- the varargs/EH re-render law (varargs-fix 2026-10-21) ----------
+ * CacheLoad is the segment's biggest EH-armed function (target trio at
+ * 0x0b24 + nine {6..0x46} state ladders + the park tail). The staged
+ * draft armed nothing. Shapes: INSERT1 dtor-carrying locals (l1/l2),
+ * MCD1968 armed delete (cell2), MEI1380A DGROUP array (0x1dec), and
+ * the far-pointer-handle law: the target keeps `handle` as the two
+ * word cells [bp-0x80]/[bp-0x82] and pushes them DIRECTLY at every
+ * RecSeek/RecRead/RecFind call - a `LONG handle` + FP_OFF/FP_SEG
+ * re-expands (mov eax/shr 0x10/movzx/push eax) at every site. */
+class TLBuf {                             /* the 14-B TextList cell:
+                                          * ctor = TextListInit(this,src)
+                                          * dtor = EntryRelease(this,2)
+                                          * - l1/l2's target releases are
+                                          * the TAIL calls 0x0fa5/0x0fb4,
+                                          * exactly the scope end */
+public:
+    TLBuf(void far *src) { TextListInit(this, src); }
+    ~TLBuf()             { EntryRelease(this, 2); }
+private:
+    BYTE _pad[14];
+};
+
+extern char EB_MSGDEC[4];                /* ds:0x1dec - the MsgSend29
+                                          * DGROUP-array law */
+
+/* the two branch constructions (0x0ee8/0x0ea3) as new-expression
+ * arms (MA18B2 law): the target's FarAlloc(0x36)/(0x26) + or ax,dx;
+ * je null tests + the ctor calls (ThingRefNew4 = DX025C's fn03,
+ * SceneApply27 = GA025C - both EXTERNAL TUs, so the declared-only
+ * ctor binding is the MA18B2 form) + the tallies INSIDE the arms +
+ * the 0x36/0x26/0x2e/0x1e ladder stores around them */
+class ThingRefObj {
+public:
+    ThingRefObj(WORD tag, void far *a, void far *b, LONG f);
+                             /* = ThingRefNew4(this, tag, a, b, f) */
+    ~ThingRefObj();          /* handed to the cache - never run here */
+    void far * far operator new(size_t cb); /* = FarAlloc(0x36) */
+private:
+    BYTE _body[0x36];
+};
+class SceneObj {
+public:
+    SceneObj(WORD tag, LONG f);          /* = SceneApply27(this,tag,f) */
+    ~SceneObj();
+    void far * far operator new(size_t cb); /* = FarAlloc(0x26) */
+private:
+    BYTE _body[0x26];
+};
 
 #define gCache (*(void far * near *)0x4f58)
 #define SceneRec (*(void far * near *)0x4f50)
 #define gTally (*(LONG near *)0x10)
+
+char EB_MSGDEC[4] = { 0, 0, 0, 0 };      /* ds:0x1dec stand-in */
 
 #define FL_SEEK2 2u
 #define FL_SIZE  1u
 #define FL_TYPE  4u
 #define FL_EMPTY 8u
 
+/* the vtable-object class for the found-record vcalls:
+ * slot 0x10 = size (0x0c46), slot 0x14 = assign (0x0cf9), slot 0 =
+ * the dtor/free vcall (0x0f8f); BCC renders the double-les + lcall
+ * es:[bx+slot] form when the object pointer is a local slot */
+class RecVt {
+public:
+    /* NO virtual dtor here: this class's vtable slot layout is LIVE
+     * (slot 0 = v00 the free vcall, 0x10 = size10, 0x14 = assign14 -
+     * the 0x0c46/0x0cf9/0x0f8f vcalls); a declared dtor would shift
+     * every slot. The cell2 free's ARM is probe row V1 (the delete
+     * spelling needs the dtor-last layout proof); ED1814/EG1CA2 use
+     * the armed-delete law on their dtor-only RecVt variants. */
+    virtual void far v00(WORD flag);
+    virtual void far v04(void);
+    virtual void far v08(void);
+    virtual void far v0c(void);
+    virtual WORD  far size10(void);
+    virtual void  far assign14(void);
+};
+
+/* the 34-byte (0x22) date-record staged at [bp-0xd6] before the
+ * RecCtor call (17 word stores, 0x0c6a..0x0cca, IN THE TARGET'S
+ * STORE ORDER) */
+struct Rec34 {
+    WORD f[17];
+};
+
 void far * far CacheLoad(void far *self, LONG name)
 {
     BYTE  rec[0x1e];                    /* [bp-0xb4] */
-    void far *l1, *l2;                  /* [bp-0x12], [bp-0x22] */
+    void far *tmp32, *tmp42;            /* [bp-0x32], [bp-0x42] */
+    void far *a1, *a2;                  /* [bp-0x92], [bp-0x8a] (the
+                                        * buf slot copies) */
+    void far *q1, *q2;                  /* [bp-0x96], [bp-0x8e] (the
+                                        * TextListInit returns) */
     LONG  flags = 0;                    /* [bp-0x86] */
-    WORD  done = 0;                     /* [bp-0x6e] */
-    WORD  wrapped = 0;                  /* [bp-0x6d] */
+    WORD  done = 0;                     /* [bp-0x6e] BYTE cell */
+    BYTE  wrapped = 0;                  /* [bp-0x6d] BYTE cell */
     LONG  pos, hi;                      /* [bp-0x76], [bp-0x7a] */
-    LONG  handle;                       /* [bp-0x82] */
+    void far *handle;                   /* [bp-0x80]/[bp-0x82]: the FAR
+                                         * POINTER local - the target
+                                         * pushes its two word cells
+                                         * directly at every Rec call */
     void far *found;                    /* [bp-0x72] */
     void far *buf;                      /* [bp-0x7e] */
-    register WORD i, n;
+    struct Rec34 r34;                   /* [bp-0xd6] */
     void far *cell;                     /* [bp-0x46]/[bp-0x4a] */
+    void far *cell2;                    /* [bp-0x4e] (the gCache copy) */
+    register int i, n;
 
-    TextListInit(&l1, (void far *)0);   /* 0x0b34 */
-    TextListInit(&l2, (void far *)0);   /* 0x0b44 */
-    handle = *(LONG far *)((char far *)SceneRec + 0x66); /* 0x0b60 */
+    TLBuf l1((void far *)0L);           /* 0x0b34 ctor (add sp,8) -
+                                         * the INSERT1 armed object */
+    TLBuf l2((void far *)0L);           /* 0x0b44 ctor (add sp,8) */
+    handle = *(void far * far *)((char far *)SceneRec + 0x66); /* 0x0b60 */
     RecSeek(&hi, &pos, FP_OFF(handle), FP_SEG(handle));  /* 0x0b77 */
     if (pos == hi)
-        flags |= FL_SEEK2;              /* 0x0b9a */
-    if (pos + 0x1e <= hi) {             /* 0x0ba0 */
+        flags |= FL_SEEK2;              /* 66 83 8e .. 02 */
+    if (pos + 0x1e <= hi) {             /* 66 8b/c3/cmp/jg */
         wrapped = 1;
         flags |= FL_SIZE;
         hi = pos + 0x1d;
     }
-    RecRead(rec, FP_OFF(handle), FP_SEG(handle), pos, hi, 0, 0, 0);
+    RecRead(FP_OFF(handle), FP_SEG(handle), &rec[0], pos, hi,
+            0L, 0L, 0L);                /* 0x0bc4; add sp,0x1c */
     i = 0;
     done = 0;
     for (;;) {                          /* 0x0bf3 loop */
-        if (*(WORD far *)(rec + i) == (WORD)0xfffa) {
-            /* tag char path (the 0xfffa word test at 0x0bf8) */
-            found = (void far *)RecFind(&found, FP_OFF(handle),
+        if ((WORD)(int)(signed char)rec[i] == (WORD)0xfffa) {
+            /* the tag test: mov al; cwde; cmp ax,0xfffa; jne
+             * (0x0bf3..0x0bfb) - the signed-char WORD compare */
+            found = (void far *)RecFind(FP_OFF(handle),
                                         FP_SEG(handle),
-                                        pos + (LONG)(int)i, -1, 0);
+                                        pos + (LONG)i, -1L, 0L);
+            /* 0x0bff; add sp,0x10; result dx:ax -> [bp-0x72] */
             if (found == (void far *)0L) {
-                MsgSend29(0x1dec, 0);   /* 0x0e29 (ds:0x1dec) */
+                MsgSend29(EB_MSGDEC);    /* 0x0e29: push ds; push imm16
+                                          * (the DGROUP-array law) */
             } else if (*(LONG far *)((char far *)found + 4) == 0x11) {
-                n = ObjSize(found);     /* vcall +0x10 */
-                buf = FarAllocW(n + 1);
+                n = ((RecVt far *)found)->size10();
+                             /* 0x0c3a: push found pair, double les,
+                              * lcall es:[bx+0x10], add sp,4 -> di */
+                buf = FarAllocW(n + 1);  /* lea ax,[di+1] */
                 if (buf != (void far *)0L) {
-                    RecCtor(&rec[0], buf, 0, 0, 0, FP_SEG(&rec[0]),
-                            0x22);
-                    ObjAssign(found);   /* vcall +0x14 */
-                    EntryAdopt(&l1, (void far *)0);
-                    *(void far * far *)&cell = EntryQuery(&l1, found);
-                    EntryRelease(&l1, 2);
-                    ThingRefAdd(found, cell);
-                    buf = FarAllocW(n + 1);
-                    ThingStrCopy(found, cell, buf, i);
-                    EntryAdopt(&l2, (void far *)0);
-                    EntryQuery(&l2, found);
-                    EntryRelease(&l2, 2);
+                    /* THE 17-WORD RECORD BUILD (0x0c6a..0x0cca):
+                     * individual field stores in the target's
+                     * scrambled store order */
+                    r34.f[0] = 0;
+                    r34.f[1] = 0;
+                    r34.f[2] = 0;
+                    r34.f[3] = 0xffff;
+                    r34.f[4] = 0xffff;
+                    r34.f[5] = 0xffff;
+                    r34.f[6] = 0;
+                    r34.f[7] = 9;
+                    r34.f[8] = 0;
+                    r34.f[9] = 0;
+                    r34.f[10] = 0;
+                    r34.f[11] = 0;
+                    r34.f[14] = 0xffff;
+                    r34.f[16] = 1;
+                    r34.f[13] = 0xffff;
+                    r34.f[15] = 1;
+                    r34.f[12] = 0;
+                    RecCtor(&r34, 0L, 0L, 0L, buf);
+                             /* 0x0cd0..0x0ce8: 0L,0L,0L,buf staged;
+                              * the rec rides dx:ax + cx=0x22 (FLAG
+                              * register cells; the cdecl render
+                              * pushes &r34 as the last slot and
+                              * cleans add sp,0x14 here) */
+                    ((RecVt far *)found)->assign14();
+                             /* 0x0ced..0x0cfd: the shared-cleanup
+                              * vcall (add sp,0x36 = RecCtor's 16 +
+                              * found 4 + the 34-B by-value rec the
+                              * target stages via dx:ax/cx - PRICED) */
+                    a1 = buf;            /* mov eax -> [bp-0x92] */
+                    q1 = TextListInit(&tmp32, a1);
+                             /* 0x0d0e; add sp,8; dx:ax -> [bp-0x96] */
+                    EntryQuery(&l1, q1); /* 0x0d2b; add sp,8 */
+                    EntryRelease(&tmp32, 2);  /* 0x0d40; add sp,6 */
                 }
-                if (buf != (void far *)0L)
-                    FarFree(buf);       /* 0x0d56 */
+                if (buf != (void far *)0L) {
+                    FarFree(buf);        /* 0x0d56; add sp,4 */
+                    buf = (void far *)0L;    /* 66 c7 .. 00000000 */
+                }
+                n = (int)ThingRefAdd(found);
+                             /* 0x0d6c: ONE far arg (add sp,4);
+                              * ax -> di */
+                buf = FarAllocW(n + 1);  /* 0x0d7c */
+                if (buf != (void far *)0L) {
+                    ThingStrCopy(found, buf, (LONG)n);
+                             /* 0x0d95; add sp,0xc (movsx n) */
+                    a2 = buf;            /* mov eax -> [bp-0x8a] */
+                    q2 = TextListInit(&tmp42, a2);
+                             /* 0x0dbd; add sp,8; -> [bp-0x8e] */
+                    EntryQuery(&l2, q2); /* 0x0dda; add sp,8 */
+                    EntryRelease(&tmp42, 2);  /* 0x0def; add sp,6 */
+                }
             } else {
-                flags |= FL_TYPE;       /* 0x0e1d */
-                done = 1;
+                flags |= FL_TYPE;        /* or dword,4 (0x0e1d) */
+                done = 1;                /* mov byte [bp-0x6e],1 */
             }
         } else {
-            EntryAddCh(&l2, rec[i]);    /* 0x0e37/0x0e41 */
-            EntryAddCh(&l1, rec[i]);
+            EntryAddCh(&l2, rec[i]);     /* 0x0e37; add sp,6 */
+            EntryAddCh(&l1, rec[i]);     /* 0x0e41; add sp,6 */
         }
         i++;
         if (done || i >= 0x1e || rec[i] == 0 ||
-            rec[i] == 0xd || rec[i] == 0xa)
-            break;                      /* 0x0e80 jne 0xbf3 */
+            (WORD)(int)(signed char)rec[i] == (WORD)0xd ||
+            (WORD)(int)(signed char)rec[i] == (WORD)0xa)
+            break;                       /* 0x0e80 jne 0xbf3 */
     }
-    if (!RecIsEmpty(&l2))               /* 0x0e84 */
-        flags |= FL_EMPTY;
-    if (flags == 0) {                   /* 0x0e9b je 0xee8 */
-        cell = FarAlloc(0x36);          /* 0x0ee8 */
-        if (cell != (void far *)0L) {
-            ThingRefNew4(cell, 0xd1, l1, l2, flags);  /* 0x0f19 */
-            gTally -= 0xb;
+    if (!RecIsEmpty(&l2))                /* or al,al (0x0e91) */
+        flags |= FL_EMPTY;               /* or dword,8 */
+    if (flags == 0) {                    /* 0x0ee8 branch */
+        ThingRefObj far *t = new ThingRefObj(0xd1, &l1, &l2, flags);
+                             /* 0x0eea alloc (push 0x36, add sp,2);
+                              * or ax,dx; je 0xf2e; ARM 0x36; ctor =
+                              * the push-cs fn03 call 0x0f19 (add
+                              * sp,0x12); DISARM 0x2e */
+        if (t != NULL)
+            gTally -= 0xb;               /* 0x0f20, inside the arm */
+        cell = t;                        /* dx/ax -> [bp-0x48/0x4a] */
+    } else {                             /* 0x0ea3 branch */
+        SceneObj far *sc = new SceneObj(0xd2, flags);
+                             /* 0x0ea5 alloc (push 0x26, add sp,2);
+                              * or ax,dx; je 0xee0; ARM 0x26; ctor =
+                              * 0x0eca (add sp,0xa); DISARM 0x1e */
+        if (sc != NULL)
+            gTally -= 7;                 /* 0x0ed2, inside the arm */
+        cell = sc;                       /* dx/ax -> [bp-0x44/0x46] */
+    }
+    gCache = cell;                       /* 0x0f34 */
+    CachePut(gCache);                    /* 0x0f3b; add sp,4 */
+    if (gCache != (void far *)0L) {      /* 0x0f4b */
+        cell2 = gCache;                  /* mov eax -> [bp-0x4e] */
+        if (cell2 != (void far *)0L) {   /* 0x0f5b */
+            gTally += (LONG)(unsigned)ObjDrop(cell2, 0);
+                             /* 0x0f62; add sp,6; movzx eax,ax;
+                              * add dword ss:[0x10] */
+            delete (RecVt far *)cell2;   /* 0x0f81: the ARMED DELETE
+                              * (MCD1968 law): flag-3 virtual deleting
+                              * dtor through the les-chain vcall,
+                              * arm/disarm states around it */
+            gCache = (void far *)0L;     /* 66 c7 06 .. 00000000 */
         }
-    } else {
-        cell = FarAlloc(0x26);          /* 0x0ea3 */
-        if (cell != (void far *)0L) {
-            SceneApply27(cell, 0xd2, flags);          /* 0x0eca */
-            gTally -= 7;
-        }
     }
-    gCache = cell;                      /* 0x0f34 */
-    CachePut(gCache);                   /* 0x0f3b */
-    if (gCache != (void far *)0L) {     /* 0x0f4b */
-        gTally += ObjDrop(gCache, 0);   /* 0x0f62 */
-        ObjFree(gCache, 3);             /* 0x0f81 */
-        gCache = (void far *)0L;        /* 0x0f9c */
-    }
-    EntryRelease(&l2, 2);
-    EntryRelease(&l1, 2);
-    return gCache;
+    /* l1/l2 dtors = EntryRelease(&l2,2) 0x0fa5, EntryRelease(&l1,2)
+     * 0x0fb4 - the scope-end releases, compiler-emitted in the
+     * target's own order (l2 first: reverse completion) */
+    return gCache;                       /* 0x0fc3: the target parks
+                                          * [bp-0x6c] -> ss:[0x14] and
+                                          * leaves dx:ax at the junk
+                                          * pair - PRICED (the park
+                                          * cell; our render loads the
+                                          * gCache pair, +6 B) */
 }

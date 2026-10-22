@@ -32,59 +32,71 @@ typedef unsigned char  BYTE;
 typedef unsigned short WORD;
 typedef unsigned long  LONG;
 
-extern void       far MenuField2(void far *fld, void far *mb);
-                             /* seg24:0x071c (FUN_10b8_071c) */
-extern void       far MenuField1(void far *fld, void far *mb);
-                             /* seg12:0x1bb9 (FUN_1058_1bb9) */
-extern void       far MenuField1b(void far *fld, void far *mb);
-                             /* seg12:0x1b29 (FUN_1058_1b29) */
-extern void       far MenuField2b(void far *fld, void far *mb);
-                             /* seg24:0x0788 (FUN_10b8_0788) */
+extern void       far MenuField2(void far *fld);
+                             /* seg24:0x071c (FUN_10b8_071c) - ONE far
+                              * arg (the push blocks are mov ax,[bp+6];
+                              * add ax,OFF; push [bp+8]; push ax;
+                              * lcall; add sp,4 = 18 B per site; the
+                              * mb pair the R1 draft pushed is NOT in
+                              * the target ABI - the +168 over-render) */
+extern void       far MenuField1(void far *fld);
+                             /* seg12:0x1bb9 (FUN_1058_1bb9); 1-arg */
+extern void       far MenuField1b(void far *fld);
+                             /* seg12:0x1b29 (FUN_1058_1b29); 1-arg */
+extern void       far MenuField2b(void far *fld);
+                             /* seg24:0x0788 (FUN_10b8_0788); 1-arg */
 extern void       far MenuBaseRefresh(void far *mb);
-                             /* seg48:0x1d4a (FUN_1178_1d4a cell) */
+                             /* seg48:0x1d4a (FUN_1178_1d4a cell);
+                              * 1-arg (push [bp+8]; push [bp+6];
+                              * add sp,4 at 0x07ba) */
 
 #define FLD(base, off) ((char far *)(base) + (off))
 
 void far MenuBaseArm(void far *mb, LONG a)
 {
     (void)a;
-    MenuField2(FLD(mb, 0x27), mb);      /* 0x06f3.. */
-    MenuField2(FLD(mb, 0x39), mb);
-    MenuField2(FLD(mb, 0x4b), mb);
-    MenuField1(FLD(mb, 0x7b), mb);      /* 0x0724 */
-    MenuField1(FLD(mb, 0x71), mb);
-    MenuField1(FLD(mb, 0x8f), mb);
-    MenuField1(FLD(mb, 0x99), mb);
-    MenuField1(FLD(mb, 0xa3), mb);
-    MenuField1(FLD(mb, 0xad), mb);
-    MenuField1(FLD(mb, 0xb7), mb);
-    MenuField1(FLD(mb, 0xc1), mb);      /* 0x07a8 */
+    /* fn06's TRUE offset row (0x06f4..0x07b7): 0x67, 0x5d, 0x71,
+     * 0x7b, 0x8f, 0x85, 0x99, 0xa3, 0xad, 0xb7, 0xc1 - ELEVEN sites;
+     * the R1 draft had fn07's 0x27/0x39/0x4b head here by mistake */
+    MenuField1(FLD(mb, 0x67));
+    MenuField1(FLD(mb, 0x5d));
+    MenuField1(FLD(mb, 0x71));
+    MenuField1(FLD(mb, 0x7b));
+    MenuField1(FLD(mb, 0x8f));
+    MenuField1(FLD(mb, 0x85));
+    MenuField1(FLD(mb, 0x99));
+    MenuField1(FLD(mb, 0xa3));
+    MenuField1(FLD(mb, 0xad));
+    MenuField1(FLD(mb, 0xb7));
+    MenuField1(FLD(mb, 0xc1));
     MenuBaseRefresh(mb);                /* 0x07ba */
 }
 
 void far MenuBaseArm2(void far *mb, LONG a)
 {
     (void)a;
-    MenuField2(FLD(mb, 0x27), mb);      /* 0x07dd */
-    MenuField2(FLD(mb, 0x39), mb);
-    MenuField2(FLD(mb, 0x4b), mb);
-    MenuField1b(FLD(mb, 0x67), mb);     /* 0x0813 */
-    MenuField1b(FLD(mb, 0x5d), mb);
-    MenuField1b(FLD(mb, 0x71), mb);
-    MenuField1b(FLD(mb, 0x7b), mb);
-    MenuField1b(FLD(mb, 0x8f), mb);
-    MenuField1b(FLD(mb, 0x85), mb);
-    MenuField1b(FLD(mb, 0x99), mb);
-    MenuField1b(FLD(mb, 0xa3), mb);
-    MenuField1b(FLD(mb, 0xad), mb);
-    MenuField1b(FLD(mb, 0xb7), mb);
-    MenuField1b(FLD(mb, 0xc1), mb);     /* 0x08c7 */
+    /* fn07 = 0x27, 0x39, 0x4b, then the eleven 0x67..0xc1
+     * (0x07dd..0x08d6) - FOURTEEN 1-arg sites */
+    MenuField2(FLD(mb, 0x27));          /* 0x07dd */
+    MenuField2(FLD(mb, 0x39));
+    MenuField2(FLD(mb, 0x4b));
+    MenuField1b(FLD(mb, 0x67));         /* 0x0813 */
+    MenuField1b(FLD(mb, 0x5d));
+    MenuField1b(FLD(mb, 0x71));
+    MenuField1b(FLD(mb, 0x7b));
+    MenuField1b(FLD(mb, 0x8f));
+    MenuField1b(FLD(mb, 0x85));
+    MenuField1b(FLD(mb, 0x99));
+    MenuField1b(FLD(mb, 0xa3));
+    MenuField1b(FLD(mb, 0xad));
+    MenuField1b(FLD(mb, 0xb7));
+    MenuField1b(FLD(mb, 0xc1));         /* 0x08c7 */
 }
 
 void far MenuBaseGray(void far *mb, LONG a)
 {
     (void)a;
-    MenuField2b(FLD(mb, 0x27), mb);     /* 0x08ee */
-    MenuField2b(FLD(mb, 0x39), mb);
-    MenuField2b(FLD(mb, 0x4b), mb);
+    MenuField2b(FLD(mb, 0x27));         /* 0x08ee */
+    MenuField2b(FLD(mb, 0x39));
+    MenuField2b(FLD(mb, 0x4b));
 }

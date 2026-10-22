@@ -61,89 +61,164 @@ typedef unsigned long  LONG;
 #endif
 
 extern void far * far FarAlloc(WORD cb);
-extern void       far TextListInit(void far *buf, void far *src);
+extern void far * far TextListInit(void far *buf, void far *src);
+                             /* seg34:0x0e42; the +0x44/+0x54 init calls
+                              * (add sp,8); the 0x01dcc/0x01e9c calls
+                              * store the result ([bp-0x5a]/[bp-0x62]) */
 extern void       far EntryAdopt(void far *dst, void far *src);
-                             /* seg34:0x10a6 */
+                             /* seg34:0x10a6; add sp,8 */
 extern void       far EntryRelease(void far *obj, WORD flag);
-extern void       far DynListFetch(void far *lst, WORD idx,
-                                   void far *out);
-                             /* seg34:0x1c0f */
-extern WORD       far CastInit(void far *p, WORD tag, WORD n);
-                             /* seg21:0x1884 */
-extern WORD       far CastCount(void);
-                             /* fn18 */
-extern WORD       far ScanFields(void far *out, LONG src,
-                                 void far *fmt, ...);
-                             /* seg1:0x2c65 (FUN_1000_2c65); add
-                              * sp,0x14 = 6 stack words after the
-                              * (off,seg,ds:fmt) head */
-extern void       far ErrBuild7(void far *out, LONG a, LONG b,
-                                LONG c, WORD n, void far *lit, LONG d);
-                             /* seg54:0x0eeb */
-extern void       far RecFail10(void far *rec, WORD sseg,
-                                void far *lit);
-                             /* seg55:0x18c9 */
+                             /* seg34:0x0f3c; add sp,6 */
+extern void far * far DynListFetch(void far *lst);
+                             /* seg34:0x1c0f - the 4-B call (push the
+                              * this+0x44/0x54 pair, add sp,4); the
+                              * result dx:ax -> [bp-0x50] */
+extern void       far CastInit(void far *p, WORD tag, LONG n);
+                             /* seg21:0x1884; add sp,0xa - n rides as
+                              * the cwde'd dword (66 50) */
+extern int        far CastCount(void);
+                             /* fn18 @ 0x19c1 - SIGNED int: the (LONG)
+                              * widening is the cwde (66 98); the
+                              * target calls it push-cs (0x01cde, same
+                              * trioB TU) - our split renders lcall
+                              * (+1 code B, priced) */
+extern WORD       far ScanFields(LONG key, void far *fmt,
+                                 void far *out, void far *ra,
+                                 void far *rb);
+                             /* seg1:0x2c65 (FUN_1000_2c65); add sp,0x14
+                              * = 20 B: pushes 0x01d69..0x01d83 = &r2
+                              * (deepest), &r1, &out, ds:0x1e52, dword
+                              * [bp-0x52/0x54] (the rec->[8] key) */
+extern void       far errFmt1(void far *rec);
+                             /* seg54:0x0eeb; the 4-B interleave call
+                              * (add sp,4) of the staged error block */
+extern void       far RecFail10(void far *rec, WORD z1, WORD lit,
+                                LONG z2, WORD ffff, WORD z3, WORD five,
+                                WORD z4, WORD z5, LONG z6);
+                             /* seg55:0x18c9; add sp,0x1a - THE 13-WORD
+                              * errFmt2-family ABI; here with the
+                              * 0x19d1 literal (0x01dbc) */
+extern char EG_FMTE52[4];                /* ds:0x1e52 - the ScanFields
+                                          * fmt DGROUP-array law */
 extern WORD       far ObjDrop(void far *p, WORD flag);
-                             /* seg55:0x30b */
-extern void       far ObjFree(void far *p);
+                             /* seg55:0x30b; add sp,6; result movzx'd
+                              * into the tally (0x01e6d) */
 
 #define gInstCount (*(LONG near *)0x10)
 
-/* the DGROUP template records (copied by the rep movsw pairs at
- * 0x01d3d..0x01d5c; byte content lives in DGROUP 0x1e00/0x1e20) */
-extern BYTE near TplRec1[31];            /* DGROUP 0x1e00 */
-extern BYTE near TplRec2[31];            /* DGROUP 0x1e20 */
+/* the 31-byte template record (rep movsw cx=0xf + movsb) */
+struct Rec31 {
+    BYTE b[31];
+};
+
+/* the vtable-object class for the freed-list dtor vcalls (slot 0,
+ * the es:[bx] form at 0x01e8a/0x01f5a); the MCD1968 armed-delete law
+ * renders them as `delete` (arm/disarm states around the vcall).
+ * STAGED (probe row V2): l1/l2 here CONSUME TextListInit's return
+ * into the separate q1/q2 cells ([bp-0x5a]/[bp-0x62]), so the plain
+ * TLBuf guard cannot express them - the ctor-return-forward spelling
+ * is the probe. The 6/0xe/0x16/0x1e/0x26/0x2e ladder at [bp-0x3c]
+ * rides the ObjDrop/delete/adopt regions. */
+class RecVt {
+public:
+    virtual ~RecVt();                    /* the MCD1968 armed-delete
+                                          * law: the deleting-dtor
+                                          * vcall (slot 0, flag 3) is
+                                          * `delete`'s render, and the
+                                          * dtor-carrying class arms
+                                          * the region */
+    virtual void far v00(WORD flag);
+};
 
 void far * far CastImport(void far *p, LONG rec)
 {
-    BYTE  r1[31], r2[31];               /* [bp-0x86], [bp-0xa6] */
-    BYTE  l1[14], l2[14];               /* [bp-0x4c], [bp-0x26] */
-    BYTE  err[10];                      /* [bp-0x56] */
+    struct Rec31 r1, r2;                /* [bp-0x86], [bp-0xa6] */
+    BYTE  out[14];                      /* [bp-0x4c] */
+    BYTE  l1[14], l2[14];               /* [bp-0x12], [bp-0x26] */
+    BYTE  errrec[10];                   /* [bp-0x56] */
     WORD  nf;                           /* [bp-0x4a] */
     void far *cell;                     /* [bp-0x50] */
-    LONG  tally;                        /* [bp-0x3c] */
-    WORD  i;
+    void far *cellA, *cellB;            /* [bp-0x5e], [bp-0x66]: the
+                                         * release-path copies */
+    void far *q1, *q2;                  /* [bp-0x5a], [bp-0x62] */
+    void far *d1, *d2;                  /* [bp-0x16], [bp-0x2a] */
+    LONG  key;                          /* [bp-0x54]: rec->[8] */
+    LONG  tally;                        /* [bp-0x3c] ladder cell rides
+                                         * here (priced) */
 
-    p = (void far *)0L;
-    if (p == (void far *)0L) {
-        p = FarAlloc(0x64);             /* 0x01cc8 */
-        if (p == (void far *)0L)
-            return p;
+    if (p == (void far *)0L) {          /* 66 83 7e 06 00 */
+        p = FarAlloc(0x64);             /* 0x01cc8 -> [bp+6/8] */
     }
-    CastInit(p, 0x11, (WORD)CastCount());        /* 0x01cee */
-    *(void far * far *)p = (void far *)0x1f93L;
-    *(void far * far *)((char far *)p + 0x18) = (void far *)0x1fefL;
-    TextListInit((char far *)p + 0x44, (void far *)0L);
-    TextListInit((char far *)p + 0x54, (void far *)0L);
-    for (i = 0; i < 31; i++) {          /* the rep movsw x2 */
-        r1[i] = TplRec1[i];             /* 0x01d3d..0x01d4c */
-        r2[i] = TplRec2[i];             /* 0x01d4d..0x01d5c */
+    if (p != (void far *)0L) {          /* or ax,dx; je 0x1f6f -> the
+                                         * tally inc on ALL paths */
+        CastInit(p, 0x11, (LONG)CastCount());    /* 0x01cee */
+        /* the vt pair stores are TWO word stores each
+         * (0x01cf6..0x01d0d) */
+        *(WORD far *)((char far *)p + 2) = 0;
+        *(WORD far *)((char far *)p) = 0x1f93;
+        *(WORD far *)((char far *)p + 0x1a) = 0;
+        *(WORD far *)((char far *)p + 0x18) = 0x1fef;
+        TextListInit((char far *)p + 0x44, (void far *)0L);
+                             /* 0x01d20; add sp,8 */
+        TextListInit((char far *)p + 0x54, (void far *)0L);
+                             /* 0x01d35; add sp,8 */
+        /* THE BLOCK MOVES (0x01d3d..0x01d5c): BCC renders the struct
+         * assignments as si=imm / lea di / push ss pop es / cld /
+         * mov cx,0xf / rep movsw / movsb */
+        r1 = *(struct Rec31 far *)MK_FP(0 /*ds*/, 0x1e00);
+                             /* fetches, not arg pushes: the MK_FP form
+                              * is the byte law here (les/lds reads) */
+        r2 = *(struct Rec31 far *)MK_FP(0 /*ds*/, 0x1e20);
+        key = *(LONG far *)((char far *)rec + 8); /* 66 8b -> -0x54 */
+        nf = ScanFields(key, EG_FMTE52, &out[0], &r1, &r2);
+                             /* 0x01d84; add sp,0x14 - the fmt arg is
+                              * push ds; push imm16 (DGROUP-array law) */
+                             /* 0x01d84; add sp,0x14 -> [bp-0x4a] */
+        if (nf != 3) {                  /* cmp [bp-0x4a],3; je */
+            errFmt1(&errrec[0]);        /* 0x01dac; add sp,4 */
+            RecFail10(&errrec[0], 0, 0x19d1, 0L, 0xffff, 0, 5,
+                      0, 0, 0L);
+                             /* 0x01dbf; add sp,0x1a - THE 13-WORD
+                              * errFmt2-family ABI (the PL0FF3 law) */
+        }
+        q1 = TextListInit(&l1[0], &r1); /* 0x01dd7; add sp,8;
+                                         * -> [bp-0x5a] */
+        EntryAdopt((char far *)p + 0x44,
+                   *(void far * far *)((char far *)q1 + 8));
+                             /* 0x01de5: the q1+8 deref, add sp,8 */
+        EntryRelease(&l1[0], 2);        /* 0x01e09; add sp,6 */
+        cell = DynListFetch((char far *)p + 0x44);
+                             /* 0x01e1b; add sp,4 -> [bp-0x50] */
+        cellA = cell;                   /* 66 8b -> [bp-0x5e] */
+        EntryAdopt((char far *)p + 0x44,
+                   *(void far * far *)((char far *)cellA + 8));
+                             /* 0x01e34; add sp,8 */
+        d1 = cell;                      /* 66 8b -> [bp-0x16] */
+        if (d1 != (void far *)0L) {     /* 0x01e56 */
+            tally += (LONG)(unsigned)ObjDrop(d1, 0);
+            delete (RecVt far *)d1;     /* 0x01e8a: the ARMED DELETE */
+        }
+        q2 = TextListInit(&l2[0], &r2); /* 0x01ea7; add sp,8;
+                                         * -> [bp-0x62] */
+        EntryAdopt((char far *)p + 0x54,
+                   *(void far * far *)((char far *)q2 + 8));
+                             /* 0x01eb5; add sp,8 */
+        EntryRelease(&l2[0], 2);        /* 0x01ed9; add sp,6 */
+        cell = DynListFetch((char far *)p + 0x54);
+                             /* 0x01eeb; add sp,4 -> [bp-0x50] */
+        cellB = cell;                   /* 66 8b -> [bp-0x66] */
+        EntryAdopt((char far *)p + 0x54,
+                   *(void far * far *)((char far *)cellB + 8));
+                             /* 0x01f04; add sp,8 */
+        d2 = cell;                      /* 66 8b -> [bp-0x2a] */
+        if (d2 != (void far *)0L) {     /* 0x01f26 */
+            tally += (LONG)(unsigned)ObjDrop(d2, 0);
+            delete (RecVt far *)d2;     /* 0x01f5a: the ARMED DELETE */
+        }
+        *(BYTE far *)((char far *)p + 0x41) = 0; /* 0x01f67 */
     }
-    nf = ScanFields(l1, *(LONG far *)((char far *)&rec + 8),
-                    MK_FP(0 /*ds*/, 0x1e52), r2, r1);
-    if (nf != 3) {                      /* 0x01d8f */
-        ErrBuild7(err, 0, 0, 0, 5, MK_FP(0 /*seg8*/, 0x1a05), 0);
-        RecFail10(err, FP_SEG(err), MK_FP(0 /*seg8*/, 0x19d1));
-    }
-    TextListInit((void far *)&l1[0], r1);        /* 0x01dcc */
-    EntryAdopt((char far *)p + 0x44, l1);
-    EntryRelease((void far *)&l1[0], 2);
-    DynListFetch((char far *)p + 0x44, *(WORD far *)&rec, &cell);
-    EntryAdopt((char far *)p + 0x44, cell);
-    if (cell != (void far *)0L) {
-        tally += ObjDrop(cell, 0);
-        ObjFree(cell);
-    }
-    TextListInit((void far *)&l2[0], r2);        /* 0x01e9c */
-    EntryAdopt((char far *)p + 0x54, l2);
-    EntryRelease((void far *)&l2[0], 2);
-    DynListFetch((char far *)p + 0x54, *(WORD far *)&rec, &cell);
-    EntryAdopt((char far *)p + 0x54, cell);
-    if (cell != (void far *)0L) {
-        tally += ObjDrop(cell, 0);
-        ObjFree(cell);
-    }
-    *(BYTE far *)((char far *)p + 0x41) = 0;     /* 0x01f67 */
-    gInstCount += 1;
-    return p;
+    gInstCount += 1;                    /* 0x01f6f (ALL paths) */
+    return p;                           /* park [bp-0x48] (priced) */
 }
+
+char EG_FMTE52[4] = { 0, 0, 0, 0 };      /* ds:0x1e52 stand-in */

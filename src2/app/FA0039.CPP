@@ -58,13 +58,18 @@ extern LONG       far ListFind(void far *lst, LONG item);
                               * pops 8 (the fn02 no-add-sp site) */
 extern WORD       far ListApp1x(void far *lst, LONG item);
                              /* seg5:0x0aa1 (FUN_1020_0aa1) */
-extern void       far ListApp2(void far *lst, LONG a, LONG b);
-                             /* seg5:0x09c9 (FUN_1020_09c9) */
+extern void       far ListApp2x(void far *lst, WORD a, WORD b,
+                                LONG c);
+                             /* seg5:0x09c9 (FUN_1020_09c9); fn07's true
+                              * callee: pushes 66 ff 76 0e (dword c,
+                              * deepest), [bp+0xc], [bp+0xa], [bp+8],
+                              * [bp+6] = add sp,0xc - the R1 draft
+                              * recursed into ITSELF here */
 extern void far * far FarAllocW(WORD cb);  /* FUN_1000_4080 */
 extern void       far FarFree(void far *p);/* FUN_1000_3f8a */
 extern WORD       far ObjDrop(void far *p, WORD flag);
-                             /* seg55:0x030b */
-extern void       far ObjFree(void far *p);
+                             /* seg55:0x030b; the result movzx'd into
+                              * the tally (0x0160) */
 
 #define gInstCount (*(LONG near *)0x10)
 
@@ -74,7 +79,8 @@ void far SpriteListDtor(void far *lst, WORD flag)
     gInstCount -= 1;                    /* 0x004e */
     if (lst == (void far *)0L)          /* 0x0054 je 0x8d */
         return;
-    *(void far * far *)lst = (void far *)0x1e27L;  /* vt seg27:0x1e1f */
+    *(WORD far *)((char far *)lst + 2) = 0;     /* 0x005b */
+    *(WORD far *)((char far *)lst) = 0x1e27;    /* vt seg27:0x1e1f */
     ListDtor(lst, 0);                   /* 0x0069 */
     if (f & 1)
         FarFree(lst);                   /* 0x007f */
@@ -96,23 +102,34 @@ void far ListPoke(void far *lst, LONG item)
     ListFind(lst, item);                /* 0x00fa, add sp,8 */
 }
 
+/* the vtable-object class for the freed-item dtor vcalls (slot 0,
+ * the es:[bx] form at 0x017d) */
+class RecVt {
+public:
+    virtual void far v00(WORD flag);
+};
+
 void far ListDrain(void far *lst)
 {
     LONG i;                             /* [bp-0x28] */
-    void far *item;
+    void far *item;                     /* [bp-6]: the loaded slot pair */
+    LONG  tally;                        /* the ss:[0x10] adds ride here */
 
-    for (i = 0; ; i++) {                /* 0x012b */
+    /* top-tested: the target emits i=0 then `jmp guard` (0x012b) with
+     * the body below - the classic BCC for-loop shape */
+    for (i = 0; i < *(LONG far *)((char far *)lst + 4); i++) {
+                             /* guard 0x018e: eax = lst->[4]; cmp; ja */
         item = *(void far * far *)
                ((char far *)*(void far * far *)((char far *)lst + 8)
-                + (WORD)(i * 4));       /* 0x012d shl ax,2 */
-        if (item != (void far *)0L) {   /* 0x0149 */
-            ObjDrop(item, 0);
-            ObjFree(item);
+                + (WORD)(i * 4));       /* 0x012d shl ax,2 -> [bp-6] */
+        if (item != (void far *)0L) {   /* 66 83 7e fa 00 */
+            tally += (LONG)(unsigned)ObjDrop(item, 0);
+                             /* 0x0150; add sp,6; movzx; add [0x10] */
+            ((RecVt far *)item)->v00(3);    /* 0x0177 the es:[bx]
+                                             * vcall; add sp,6 */
         }
-        if (i >= *(LONG far *)((char far *)lst + 4))
-            break;                      /* 0x019a ja */
     }
-    *(LONG far *)((char far *)lst + 4) = 0;   /* 0x019f */
+    *(LONG far *)((char far *)lst + 4) = 0;   /* 0x019f (66 c7) */
 }
 
 void far ListAssign(void far *dst, LONG src)
@@ -149,7 +166,9 @@ WORD far ListApp1(void far *lst, LONG item)
     return ListApp1x(lst, item);        /* 0x02a9 forwarder */
 }
 
-void far ListApp2(void far *lst, LONG a, LONG b)
+void far ListApp2(void far *lst, WORD a, WORD b, LONG c)
 {
-    ListApp2(lst, a, b);                /* 0x02d6 forwarder */
+    ListApp2x(lst, a, b, c);            /* 0x02d6 forwarder (add
+                                         * sp,0xc) - the R1 draft
+                                         * recursed into ITSELF */
 }

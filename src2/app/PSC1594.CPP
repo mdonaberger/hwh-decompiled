@@ -69,7 +69,7 @@ typedef PoseNode far *POSENODE;
 #define POSE_METHODS   0x1e47
 
 /* the pose method table at 10d0:0x1e47 */
-extern WORD far PoseMethods[];
+extern void far * far PoseMethods[];
 
 /* cross-module surface (FUN_ ids are the permanent crosswalk).
  * ROUND-2/3 FIX (appc 2026-10-20): the list-family helpers take ONE
@@ -109,8 +109,12 @@ POSENODE far PoseCtor(POSENODE node)
     if ((node = (POSENODE)FarAlloc(POSE_NODE_SIZE)) == NULL)
         goto done;                    /* the failed-alloc arm */
     BaseInit(node);
-    node->methodOff = FP_OFF(PoseMethods);   /* +2, METHOD FIRST */
-    node->tag       = POSE_TAG;              /* +0, tag second */
+    *(void far * far *)node =
+        (void far *)&PoseMethods[2];
+                             /* the pose method cell (target 0x1e37 =
+                              * _PoseMethods base + 8): the far-static
+                              * address renders the additive pair (imm
+                              * + SEGMENT fix, the GA025C law) */
     ListCtor((char far *)node + 5);
     PoseReset(node);
 done:

@@ -70,7 +70,7 @@ typedef PoseNode far *POSENODE;
 #define POSE_TAG       0x1e37
 #define POSE_METHODS   0x1e47
 
-extern WORD far PoseMethods[];                 /* 10d0:1e47 */
+extern void far * far PoseMethods[];           /* 10d0:1e47 */
 
 /* the popup API table pointer: DGROUP:0x4f0c holds a far pointer to
  * the engine's API vtable; the calls dispatch through it
@@ -121,8 +121,13 @@ void far PoseDtor(POSENODE node, WORD mode)
 
     (*(long near *)0x10) -= 1;
     if (node != NULL) {
-        node->methodOff = FP_OFF(PoseMethods);   /* +2, METHOD FIRST */
-        node->tag       = POSE_TAG;              /* +0, tag second */
+        *(void far * far *)node =
+            (void far *)&PoseMethods[2];
+                             /* the pose method cell (target 0x1e37 =
+                              * _PoseMethods base + 8): the far-static
+                              * address renders the additive pair (imm
+                              * + SEGMENT fix @0x172d-region, the GA025C
+                              * PoseClassMethods law) */
         MenuCreateDrain(node);
         if (*(long far *)&node->popupId != 0L)
             APIV->Dispose(node->popupId, node->popupSeg);
