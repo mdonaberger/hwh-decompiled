@@ -88,9 +88,12 @@ extern void       far ErrAssert29(void far *cell);
 #define DG_2769 ((void far *)0x2769L)  /* ds:0x2769 */
 #define DG_279a ((void far *)0x279aL)  /* ds:0x279a */
 
-static LONG far FindBy95(void far *w, LONG key);   /* fn42 (LM1814) */
-static void far ScreenPos(void far *w, WORD a, WORD b);     /* fn36 */
-static void far ScreenPos2(void far *w, WORD a, WORD b);    /* fn37 */
+extern void far * far FindBy95(void far *w, LONG key);
+                             /* fn42 (LM1814) - the landed spelling */
+extern void      far ScreenPos(void far *w, WORD a, WORD b);
+                             /* fn36 (LL1472) - the landed spelling */
+extern void      far ScreenPos2(void far *w, WORD a, WORD b);
+                             /* fn37 (LL1472) - the landed spelling */
 
 void far ThingSetPos(void far *w, LONG key, WORD dx, WORD dy)
 {

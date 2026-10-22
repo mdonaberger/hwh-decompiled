@@ -39,10 +39,11 @@
  *   tally += 4; return [bp-0x30].
  * fn27 [0x0ae4,0x0b9b) 183 B - SpriteJoin(this, src LONG): CHK(0x3e);
  *   EH ON (cell [bp-0x34], ladders 6/0xe/0x16); the DOUBLE combine:
- *   MenuEntryInitList(&[bp-0x12], src+0x2c, ds:0x1ff2, src+0x1c)
- *   push cs; call 0x0737 (fn22 = the trio InitKey1) 0x0b24..0x0b28
- *   (add sp,0xc); MenuEntryInitList([bp-0x12], [bp-0x22]) push cs;
- *   call 0x05a6 (fn20 = trio InitList1) 0x0b34..0x0b38; EntryRelease
+ *   MenuEntryInitKey1(this, ds:0x1ff2, src+0x2c) push cs; call 0x0737
+ *   (fn22 = the trio InitKey1, the LANDED 3-arg $qnvt1t1 form, 001-r1)
+ *   0x0b24..0x0b28 (add sp,0xc); MenuEntryInitList1(&l2, &l1,
+ *   src+0x1c) push cs; call 0x05a6 (fn20 = trio InitList1, the LANDED
+ *   3-arg form) 0x0b34..0x0b38; EntryRelease
  *   ([bp-0x12], 2) lcall seg34:0xf3c 0x0b3b..0x0b47; ladder 0xe;
  *   EntryQuery(this, [bp-0x22]) lcall seg34:0xfa8 0x0b4f..0x0b5f;
  *   ladder 0x16; EntryRelease([bp-0x22], 2) 0x0b62..0x0b7b; tally
@@ -118,21 +119,24 @@ extern void far * far EntryQuery(void far *obj, void far *key);
 extern void       far EntryRelease(void far *obj, WORD flag);
                              /* seg34:0x0f3c */
 extern void far * far MenuEntryInitList1(void far *node,
-                              void far *list);
-                             /* fn20 @ 0x05a6 (trio TU ZJ05A6): fn27's
-                              * push block 0x0b2b..0x0b35 = &l2 (last),
-                              * ss, &l1 (deepest) = (l2, l1) 8 B; the
-                              * add sp,0xc also swallows 4 B of the
-                              * InitKey1 block's carried dirt */
+                              void far *list, void far *key);
+                             /* fn20 @ 0x05a6 (trio TU ZJ05A6) - THE
+                              * LANDED GA0048 FORM ($qnvt1t1, 131 B,
+                              * target-matched; the band is the law,
+                              * 001-r1): THREE far slots = 12 B, add
+                              * sp,0xc cleans its OWN 12. fn27's site
+                              * is (l2, l1, src+0x1c) - the 8-B
+                              * reading's "carried dirt" pair is the
+                              * key arg */
 extern void far * far MenuEntryInitKey1(void far *node,
-                              void far *key2, void far *fmt,
-                              void far *key1);
-                             /* fn22 @ 0x0737: fn27's block 0x0b06..0x0b24
-                              * pushes (deepest first) src+0x2c pair,
-                              * ds:0x1ff2, src+0x1c pair, ss:&[bp-0x12],
-                              * push cs; call - FOUR far slots = 16 B
-                              * (add sp,0xc cleans 12 here; the rest
-                              * rides to the next add) */
+                              void far *dead, void far *key);
+                             /* fn22 @ 0x0737 - THE LANDED GA0048 FORM
+                              * ($qnvt1t1): (node, dead, key) with the
+                              * middle slot never read (GA0048's
+                              * `dead` law) = (this, FD_FMT_E2,
+                              * src+0x2c); the 4-arg reading's k2 slot
+                              * is List1's key, pushed at ITS site.
+                              * Spelling verbatim HC13D5/FX0A1E */
 
 /* ---- the varargs/EH re-render law (varargs-fix 2026-10-21) ----------
  * The window proved fn25/fn26/fn27 carry the target's EH registration
@@ -307,15 +311,19 @@ void far SpriteFmt(void far *p, LONG src)
 
 class TLKey {                             /* fn27's [bp-0x12] key cell:
                                           * ctor = MenuEntryInitKey1
-                                          * (this, k2, fmt, k1), dtor =
+                                          * (this, dead, key) - THE
+                                          * LANDED 3-ARG FORM (001-r1;
+                                          * dead = the FD_FMT_E2 slot,
+                                          * pushed but never read,
+                                          * GA0048's law), dtor =
                                           * EntryRelease(this,2) - the
                                           * target releases it mid-body
                                           * at 0x0b3b, so its scope
                                           * CLOSES there (INSERT1: the
                                           * dtor is the release) */
 public:
-    TLKey(void far *k2, void far *fmt, void far *k1)
-        { MenuEntryInitKey1(this, k2, fmt, k1); }
+    TLKey(void far *fmt, void far *k1)
+        { MenuEntryInitKey1(this, fmt, k1); }
     ~TLKey()                              { EntryRelease(this, 2); }
 private:
     BYTE _pad[14];
@@ -327,19 +335,34 @@ void far * far SpriteJoin(void far *p, LONG src)
                                           * releases it EXPLICITLY at
                                           * 0x0b62 (outside l1's scope) */
     void far *r;
+    void far *key2;                      /* src+0x1c = the landed List1
+                                          * key arg: the NAMED LOCAL
+                                          * pins the temp-slot render
+                                          * (mov/mov/add + slot stores,
+                                          * then push [bp-x] pair - the
+                                          * shape the target carries;
+                                          * a call-site expression
+                                          * renders 10 B register-direct
+                                          * and the segment sheds 11 B,
+                                          * the 001-r1 CMPWIN3 finding) */
     LONG  tally;                         /* [bp-0x26] += 4: 0x0b83 */
 
+    key2 = (char far *)((char far *)src + 0x1c);
+
     {
-        TLKey l1((char far *)((char far *)src + 0x1c),
-                 FD_FMT_E2,
+        TLKey l1(FD_FMT_E2,
                  (char far *)((char far *)src + 0x2c));
-                             /* 0x0b06..0x0b28: FOUR far slots;
-                              * push cs; call 0x737; add sp,0xc -
-                              * FD_FMT_E2 = the DGROUP-array law
-                              * (push ds / push imm16) */
-        MenuEntryInitList1(&l2[0], &l1); /* 0x0b2b..0x0b38: (l2, l1);
-                                          * push cs; call 0x5a6;
-                                          * add sp,0xc */
+                             /* 0x0b06..0x0b28: THREE far slots (the
+                              * landed Key1 form: this, dead=FD_FMT_E2,
+                              * key=src+0x2c); push cs; call 0x737;
+                              * add sp,0xc - FD_FMT_E2 = the DGROUP-array
+                              * law (push ds / push imm16) */
+        MenuEntryInitList1(&l2[0], &l1, key2);
+                             /* 0x0b2b..0x0b38: (l2, l1, key2) - the
+                              * landed List1 form, THREE far slots = 12
+                              * B (add sp,0xc cleans its own 12); push
+                              * cs; call 0x5a6 - the 8-B reading's
+                              * "carried dirt" pair is the key arg */
     }                                    /* l1 dtor = EntryRelease(&l1,2)
                                           * 0x0b3b; add sp,6 */
     r = EntryQuery(p, &l2[0]);           /* 0x0b4f; add sp,8 */

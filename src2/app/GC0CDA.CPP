@@ -27,6 +27,14 @@
  *
  * DATA lands: the 0xddc/0xe38 stamps = DT27's table cells (immediates
  * here, as in GB07E5). The ds:0x1f88 string = DGROUP (nothing lands).
+ *
+ * LANDED-BY-TASM (2026-10-22, session 10): this TU's production path
+ * is src2/skel27/GC0CDAT.ASM (both fns + the near-call edge; the
+ * #include payload MCI0CC2.CPP retires with it). This file stays as
+ * the derivation record ONLY. First .386/USE16 ladder cell; ErrBox2
+ * rides an EXT27A scaffold public until EHCORE lands; the seg-8
+ * literal selectors + the 0xdd4 method-pointer cells are literal
+ * (G2 ledger). See ladder-cells-2-3-2026-10-22.md.
  */
 
 #include <stddef.h>

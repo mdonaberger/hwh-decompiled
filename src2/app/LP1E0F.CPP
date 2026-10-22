@@ -48,10 +48,12 @@ extern void       far ErrAssert29(void far *cell);
 
 #define DG_28d0 ((void far *)0x28d0L)  /* ds:0x28d0 */
 
-static WORD far Unk17(void far *w, void far *pair, WORD w2, WORD h);
-                             /* fn17 (LJ0D84) */
-extern LONG       far FindBy95(void far *w, LONG key);
-                             /* fn42 (LM1814) */
+extern void      far ThingSetPos(void far *w, LONG key, WORD dx,
+                                 WORD dy);
+                             /* fn@0x0d84 (LJ0D84) - the landed spelling
+                              * of the old "Unk17" target */
+extern void far * far FindBy95(void far *w, LONG key);
+                             /* fn42 (LM1814) - the landed spelling */
 
 WORD far SumSelAll(void far *w, WORD a, WORD dy)
 {
@@ -61,7 +63,9 @@ WORD far SumSelAll(void far *w, WORD a, WORD dy)
 
     pair = Fetch40Cad(*(void far * far *)((char far *)w + 8));
                                         /* 0x1e35 add sp,4 */
-    si += Unk17(w, pair, dy, a);        /* 0x1e45 push cs, add sp,0xa */
+    ThingSetPos(w, *(LONG far *)&pair, dy, a);
+                                        /* 0x1e45 push cs, add sp,0xa
+                                         * (the definer is void - priced) */
     for (i = 0; *(LONG far *)((char far *)w + 0x1c) > i; i += 1L) {
                                         /* 0x1ea3-0x1eaf */
         item = Fetch24((char far *)w + 0x18, i);     /* 0x1e6d */
@@ -81,7 +85,8 @@ WORD far SumSelList(void far *w, void far *lst, WORD a, WORD dy)
 
     pair = Fetch40Cad(*(void far * far *)((char far *)w + 8));
                                         /* 0x1ee2 add sp,4 */
-    si += Unk17(w, pair, dy, a);        /* 0x1ef2 push cs, add sp,0xa */
+    ThingSetPos(w, *(LONG far *)&pair, dy, a);
+                                        /* 0x1ef2 push cs, add sp,0xa */
     while (*(LONG far *)((char far *)lst + 4) > i) { /* 0x1f5b-0x1f67 */
         item = Fetch24x(lst, i);        /* 0x1f17 add sp,8 */
         pair = (void far *)FindBy95(w, (LONG)item);  /* 0x1f27 */
@@ -104,7 +109,8 @@ WORD far SumKeyed(void far *w, LONG key, WORD a, WORD dy)
         ErrAssert29(DG_28d0);           /* 0x1fb1 */
     cad = Fetch40Cad(*(void far * far *)((char far *)w + 8));
                                         /* 0x1fc6 add sp,4 */
-    si += Unk17(w, cad, dy, a);         /* 0x1fd6 push cs, add sp,0xa */
+    ThingSetPos(w, *(LONG far *)&cad, dy, a);
+                                        /* 0x1fd6 push cs, add sp,0xa */
     si += Op11_098f(pair,
                     (void far *)(unsigned)
                     *(LONG far *)((char far *)pair + 0x95),

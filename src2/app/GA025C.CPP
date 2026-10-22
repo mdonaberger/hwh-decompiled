@@ -3,6 +3,14 @@
  * the G27A run (five functions + the class method table)
  * Hollywood High (1996) by Theatrix Interactive
  *
+ * LANDED-BY-TASM (session 13): this TU's render is retired from the
+ * band link by src2/skel27/GA025CT.ASM (the pose-class ladder cell,
+ * 543 B = 515 code + the 28-B method table folded in; predictor 0
+ * hard diffs, 28/28 record sites exact). Residual classes closed:
+ * si-frame inversion, pop-cx, or->cmp re-test, ss-prefix drop,
+ * 74-00 empty-if, the PCM27 fill. See
+ * src2/target/ord27-residuals-2026-10-22.md.
+ *
  * gap-tickets 2026-10-21. decomp: no FUN_10d0_ bodies at any of these
  * offsets (Ghidra skipped the prefix) — capstone byte-walk only.
  *
@@ -91,6 +99,11 @@ extern void  far PoseMode7(void far *node, WORD mode, WORD val);
 #ifndef MK_FP
 #define MK_FP(seg,ofs) ((void far *)(((unsigned long)(seg) << 16) | \
                           (unsigned)(ofs)))
+#endif
+#if !defined(__BORLANDC__)
+#define _DS 0                    /* host-parse guard (session 13): the
+                             * mandated g++ line has no Borland dos.h
+                             * _DS; value inert under the host parse */
 #endif
 #define STR_DEFAULT  MK_FP(_DS, 0x1e5c)   /* ds 0x1e5c @0x02d7 */
 #define STR_BIT0     MK_FP(_DS, 0x1e7d)   /* ds 0x1e7d @0x02f3 */

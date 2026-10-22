@@ -751,3 +751,148 @@ corpus `src2/skel/PROBE/P1–P25`.
   REGISTER LAW — explains every si/di divergence while keeping
   Eval/Commit's real ones. All three staged in MC3A0.CPP R4 and
   resolved by the owner-shapes compile window's A/B cells.
+
+## Session-7 laws (2026-10-21/22, org run 20261021-2219 — agents
+## LaneABand/LaneAFix/LaneCExt27a; director-verified)
+
+- **THE ADDITIVE-STAMP SIZE LAW (correction to method-table §4(d)):**
+  the address-constant stamp conversion (`= (void far *)&Table;` vs a
+  literal immediate) is NOT zero-size on BCC 4.52 — measured GB07E5
+  +6 / PSC1594 −3 / GE160C +3 / PSD1706 −3 (CMPWIN3, md5-proven the
+  only 4 TUs differing). The four conversions were REVERTED to the
+  last-green sources; the +5 additive OFFSET records they bought are
+  re-booked onto the eh-td packet's M3 cell (in-gate TASM additive
+  stamps). Same-encoding claim ("same c7 encoding") was wrong.
+- **THE TLINK 7.1 TD/THUNK-BANK LAW:** at DLL segment landings TLINK
+  7.1.30.1 SYNTHESIZES EH TypeDescriptors + plain-form dtor thunks for
+  a landing's local classes — bytes present in NO input OBJ and NO lib
+  (byte-proven), and ABSENT from the target (0 hits). Naive landing:
+  SEG26C 976→1114 (+138), SEG28C 988→1208 (+220). Preemptable in-set:
+  declare the classes with virtual dtors (stub-class form) so BCC
+  emits the near forms, + EXT27A plain-form aliases (the MenuEntry
+  pattern) → SEG26C lands 976 EXACT. Residual class: the synthesized
+  `__tpdsc__[<class> far*]` (22 B on SEG28C) has NO in-set emitter
+  (even MenuEntry's far* form is synthesized) — retirement = the
+  compiler-side @$xt$ TD pool at cutover (eh-td-decision (b)).
+- **THE NAMED-LOCAL TEMP-SLOT LAW:** a named local argument copy
+  (`key2`) forces BCC's temp-slot arg-store pattern; an anonymous
+  expression argument lets BCC compute register-direct (−11 B on
+  FD07BA fn23). When a render is short by ~5–15 B at an arg-setup
+  window, check for a missing named-local slot copy first (LEDETA
+  diff locates it in one pass).
+- **KIT HYGIENE:** RUNCMPWIN3.SH shipped polling CMPWIN2.LOG /
+  inventoring CMPWIN2/OBJ while its BAT wrote CMPWIN3.* — the copier
+  defect class. Rule: any new RUNCMPWINn.SH must be grep-audited for
+  the predecessor's names before first boot (fix landed pre-boot this
+  time; the CMPWIN4 kit was authored against the FIXED template).
+
+## Session-8 laws (2026-10-22, org run 20261022-0104 — agents
+## LaneAG1/LaneBCollapse/LaneCTtT4; director-verified)
+
+- **BC5-IN-DOS CAPABILITY + THE M1 REFUTATION:** BC 5.02's 16-bit
+  BCC.EXE (PE32 console, 32rtm DOS extender) runs under dosbox-x PLAIN
+  DOS (not Win3.1) once 32RTM.EXE (+DPMI32VM) is staged beside it from
+  the TASM 5.0 BIN tree; it accepts the full 4.52 app-band flag map
+  verbatim. Its EH codegen is the SAME CLASS as 4.5x -Vs (per-fn
+  ___Init/ExitExceptBlocks lcalls, in-band 60-B TD, zero @$xt$ EXTDEFs,
+  no aggregated 3-record form, no trio bytes; GA0048 691 vs 604 target)
+  — the aggregated-form lever does NOT exist in any acquired compiler;
+  the TASM ladder owns the class. Full proof: g1-chain-2026-10-22.md.
+- **THE UN-FOLD LAW (B1):** a "missing" module already folded inside a
+  band TU lands by CUT (duplicate-public law) + re-render — the band
+  TOTAL moves by (render − fold-fragment), not +module: T1 moved the
+  band 7,590 → 7,586 while GA04C4 dropped 1,726 → 1,593 and the new
+  G27B row read 128/130. Check folds before booking band arithmetic.
+- **THE G27B −2 = POP-CX CLASS, byte-pinned:** cand `9a…59 / 75 12` vs
+  target `9a…83 c4 02 / 75 14` — the 11th mirrored site of the standing
+  codegen class; the ColorIndex near-call rewrite (`90 0e e8 rel16`)
+  and the `66 36 ff 06 10 00` __ss counter render correctly.
+- **M4 LANDED:** the BCRTL8 H_CHKSTK.ASM in-gate swap closes the chkstk
+  52↔52 pair to a single-t2 row (the real body at 0x0bc1); the EXT27A
+  stub public drops 44→43; __errorExitBox resolves from CWL.LIB.
+- **SHIM HYGIENE:** /tmp/hhshim is session-transient and its dos.h lacks
+  `__ss` — parse gates fail spuriously across sessions. The canonical
+  shim (with __ss/__emit__/segment keyword nulls) belongs in the repo
+  (e.g. src2/viab/shim/) — queued for the next session's kit pass.
+
+## Session-9 laws (org run 20261022-0212; M3/CMPWIN5 + the ladder boot)
+
+- **M3 — THE st5/PTR32 IMPOSSIBILITY:** TASM (5.0, every switch
+  spelling tried, CMPWIN5 probe set) cannot emit a FIXUPP location
+  type 5 record: every `DD`-family spelling renders loc=3; `DD OFFSET
+  farExt` produces a FIXUPP32 (0x9D) record that TLINK /Twd fatally
+  rejects. Corollary: TLINK /Twd also REQUIRES a program entry point.
+  st5/off16-additive cells are therefore authored as raw bytes — and
+  that is EXACT: the target's file image carries the placeholder
+  values (FF FF / FF FF 00 00) at those sites; the loader patches over
+  identical bytes (verified in the GA48T boot: 10 st5 cells raw-exact).
+- **THE LADDER BOOT LAW (GA48T, proven):** a whole BCC-TU zone lands
+  as ONE TASM module: blocks as DB runs (placeholder bytes = the
+  target's own image bytes), fns instruction-level, `mov ax, DGROUP`
+  (group symbol; C0DG __GetDGROUP form) and `mov ax, SEG label` for
+  the sel cells, `call FAR PTR` for ptr32; `push cs; call NEAR PTR`
+  for the intra-TU edges (rel16 resolves at link; no NE record on
+  either side — matches the target). Realized vs parked-image
+  difference is confined to the DGROUP selector cells: TLINK writes
+  its own DGROUP ordinal where the original parked FF FF — masked
+  both sides by seg_cmp, byte-diff 6/604.
+- **THE SEL-HEAD MAP (ord 26):** sel-class records targeting the
+  module's own segment enumerate the class-TD heads: ord-26 heads at
+  0x0000 (registrants 0x5b/0x12d/0x1ec/0x449/0x5d7/0x6d8/0xb25 = TU-1)
+  and the shared cluster [0x10c0,0x1138) (heads 0x10c0 + 0x10dc;
+  0x10dc registrants 0x1137..0x1cb7 = TU-2). Registration crosses TU
+  spans by CLASS, not by module file — the head cluster lands as its
+  own contribution (H26HEAD law, ZUM27 seam-stub class).
+- **CMPWIN5 NUMBERS (accept):** 14/14 OBJs, ord37 externs exact; the
+  M3 probe set rides the CMPWIN5 kit (dosbox-x-cmpwin5.conf +
+  CMPW5A1/E1.RSP).
+- **PACKET REFRAME:** cmpwin4's per-FN pricing undercounts the ladder
+  authoring unit — EB0B10/ED1814/EG1CA2 are members of two ~4-KB
+  TU-zones (ladder-batch2-2026-10-22.md §0); near-call edges
+  (`push cs; call near`) are the TU-membership proof.
+
+## Session-10 laws (org run 20261022-0438; MEI1380T + GC0CDAT)
+
+- **THE .386/USE16 LADDER LAW (GC0CDAT, proven):** 386-form zones
+  assemble under `.386` + an explicit `SEGMENT WORD USE16` (a bare
+  .386 defaults USE32 and would fork the segdef merge). Under it the
+  66-prefix forms (`cwde`, `push eax`, `cmp dword ptr [bp+6],0`,
+  `mov eax,es:[bx+8]`, `inc dword ptr ss:[10h]`), `push dword ptr 0`
+  (66 6a 00), and the long conditional (0f 84 rel16, auto-chosen
+  when disp>127) all render target-exact. TASM SHORTENS what BCC
+  left long: imm16 pushes that fit imm8 (68 00 00 / 68 ff ff) must
+  be DB runs.
+- **THE DGROUP-CELL RESIDUE:** after every ladder boot, each zone's
+  only raw diffs vs the parked target image are the `mov ax, DGROUP`
+  selector cells (3 in GA48T/MEI1380T, 2 in GC0CDAT) — TLINK writes
+  its own DGROUP value where the original parked FF FF. Masked both
+  sides by seg_cmp; expected and closed.
+- **SCAFFOLD-PUBLIC EXTENSION LAW:** a ladder callee into an
+  unlanded segment with no existing scaffold public (ErrBox2 =
+  seg55:0x18c9) gains an inert retf stub in EXT27A (the
+  ___InitExceptBlocks precedent) rather than a literal 9a — keeps
+  the record class AND resolution; ord-1 physical +1 B per stub,
+  recorded in the stub-public count.
+- **FIXUP-CENSUS LADDER ARITHMETIC:** zone swap moves cand_fixups by
+  (emitted − old-render-realized); realized counts come from the
+  pre-boot cand DLL zone spans, never from OBJ FIXUPP parsing
+  (TLINK's record selection differs — e.g. GA48T zone 37→20,
+  MEI-B+GC0CDA 46→30).
+
+## Session-11 laws (org run 20261022-0500; the four stragglers)
+
+- **THE -3 FUSED-DWORD CLASS:** BCC -3 fuses adjacent far-pair pushes
+  and vt word-stores into 66-prefixed dword ops (66 26 ff 77 44 /
+  66 26 c7 07) where the target uses two word forms; it also drops
+  the ss: prefix on inc/dec dword [0x10] and re-derives null tests
+  (66 83 cmp vs or ax,dx). These classes are author-side (ladder),
+  not flag-side — no switch combination reverts them.
+- **THE PREDICTOR-SOURCE LAW:** a predictor whose encoding table
+  hand-copies immediates can mask source typos (GE160CT's 0E37h/
+  1E37h — caught only by the post-boot raw-zone diff). Parse
+  immediates from the ASM text, or ALWAYS run the raw-zone diff
+  after boot (it is the mandatory second gate either way).
+- **RECORD-NEUTRAL SWAPS EXIST:** a straggler cell can be byte-exact
+  while fix_census stays flat (old renders often carried the records
+  with wrong bytes) — the census delta must be derived per zone, not
+  assumed.

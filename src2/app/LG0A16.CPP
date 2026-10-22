@@ -54,7 +54,8 @@ extern void       far Op12_1ea6(void far *r);
 extern void far * far Fetch24(void far *arr, LONG idx);
                              /* seg24:0x0ec1 add sp,8 */
 
-static void far WalkAll(void far *w);  /* fn51 (LO1ACE) */
+extern void      far WalkAll(void far *w);
+                             /* fn51 (LO1ACE) - the landed spelling */
 
 void far ResetGizmo(void far *w)
 {

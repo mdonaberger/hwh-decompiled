@@ -114,13 +114,11 @@ void far * far MenuEntryFormat(void far *node, void far *src);
  * caller (MenuEntryDup) — so the merged TU's emission order matches the
  * target: Z-triple [0x04c4,0x06d8), MenuEntryFromItem [0x075a,0x07e5),
  * Dup [0x0871,0x091c), Build [0x0982,0x0ab2), Format [0x0afa,0x0be1).
- * (The target interposes MenuEntryCtor [0x06d8,0x075a) — FOLDED below
- * (cutover-prep 2026-10-21): the probe TU src2/viab/ACTR10D0.CPP's body
- * now sits between the Z-triple and the include, matching the target
- * emission order 0x04c4 -> 0x06d8 -> 0x075a -> 0x0871; the probe OBJ +
- * RSP line retire. The MenuEntryNode typedef is guard-defined here and
- * MNE075A.CPP carries the same guard — exactly one definition survives
- * in the merged TU, and both files still compile standalone.)
+ * (T1 2026-10-22: MenuEntryCtor [0x06d8,0x075a) UN-FOLDED to its own TU
+ * src2/app/G27B06D8.CPP at the pinned RSP slot between GA04C4.OBJ and
+ * GB07E5.OBJ — the target's module order; the duplicate-public law
+ * forbids both. The MenuEntryNode typedef guard stays: MNE075A.CPP
+ * carries the same guard — exactly one definition survives.)
  */
 
 /* GA04C4 @ 10d0:04c4 — the Z1 twin, unit 2. Byte-identical to GA0048
@@ -180,96 +178,13 @@ void far * far MenuEntryInitKey2(void far *node, void far *dead,
     return r;
 }
 
-/* ---- FOLDED: ACTR10D0 (the phase-3 probe TU, cutover-prep 2026-10-21)
- * ---- MenuEntryCtor @ 10d0:06d8 (FUN_10d0_06d8), 130 B [0x06d8,0x075a),
- * 94.44% recorded at OBJ level, zero placement drift through the
- * closer boots. The probe TU's body verbatim (its extern surface and
- * the guard-defined node typedef included); the viab file and its RSP
- * line retire at the cutover. Emission position: between the Z-triple
- * and MNE075A — the target order. */
-#ifndef MENU_ENTRY_NODE_DEFINED
-#define MENU_ENTRY_NODE_DEFINED
-typedef struct {
-    WORD tag;        /* +0x00 = 0x0ddc */
-    WORD methodOff;  /* +0x02 FP_OFF of the menu method table (10d0:0dd4) */
-    BYTE _04[0x14];  /* +0x04..+0x17 base-ctor business */
-    WORD tag2;       /* +0x18 = 0x0e38 */
-    WORD methodOff2; /* +0x1a same method table */
-    BYTE _1c[0x28];  /* +0x1c..+0x43 */
-    WORD thingOff;   /* +0x44 the thing far pointer (EntryBaseCtor) */
-    WORD thingSeg;   /* +0x46 */
-    WORD w48;        /* +0x48 the extra word */
-} MenuEntryNode;
-typedef MenuEntryNode far *ENTRYNODE;
-#endif                              /* MENU_ENTRY_NODE_DEFINED */
-
-#ifndef MENU_ENTRY_TAGS_DEFINED
-#define MENU_ENTRY_TAGS_DEFINED
-#define MENU_ENTRY_SIZE 0x4a
-#define MENU_ENTRY_TAG  0xddc
-#define MENU_ENTRY_TAG2 0xe38
-#endif                              /* MENU_ENTRY_TAGS_DEFINED */
-
-/* cross-module surface (FUN_ ids are the permanent crosswalk) */
-extern void far * far FarAlloc(WORD cb);                 /* FUN_1000_402a */
-extern void far EntryBaseCtor(WORD nodeOff, WORD nodeSeg,
-                              WORD thingOff, WORD thingSeg,
-                              WORD what, LONG colorIdx); /* FUN_1040_09ac */
-extern int  far ColorIndex(void);                        /* FUN_10d0_0cc2,
-                             same segment but called FAR; SIGNED int
-                             (the (long) widening is a cwde) */
-extern WORD far MenuEntryMethods[];                      /* 10d0:0x0dd4 */
-
-/* MenuEntryCtor @ 10d0:06d8 (FUN_10d0_06d8) — menu-entry node ctor
- * (0x4a, tags 0xddc/0xe38): FarAlloc when null, EntryBaseCtor (stores
- * the thing far at +0x44), then the tag/method-table words and the
- * +0x48 extra word. Every arm bumps the module live-object count.
- * The tag/method stores are written in BYTE order (method word first,
- * tag second) — the decomp statement order; see adaptation 1.
- *
- * NUDGE LEDGER (gen-bake closing iteration, 2026-10-21; base = refined
- * app-band tuple with -Z-):
- *   N1 comma-join (+2 methodOff, +0 tag) into one expression — goal: kill
- *      the extra `les bx,[bp+6]` G6 emits between the pair (target holds
- *      bx across exactly this pair; separate statements reload under -Z-).
- *      Result: NO EFFECT — HJK5 (nudged) _TEXT is byte-identical to GEN6:
- *      still 5 les (extra one between +2/+0). Under -Z-, BCC reloads the
- *      far pointer per store-through regardless of statement grouping.
- *      Target's 4-les shape implies -Z ON with the cache dying at each
- *      FP_OFF evaluation — not reachable by source grouping. */
-ENTRYNODE far MenuEntryCtor(ENTRYNODE node, WORD thingOff, WORD thingSeg,
-                            WORD extra)
-{
-    if (node == NULL) {
-        if ((node = (ENTRYNODE)FarAlloc(MENU_ENTRY_SIZE)) == NULL)
-            goto done;                    /* the failed-alloc arm */
-    }
-    EntryBaseCtor(FP_OFF(node), FP_SEG(node), thingOff, thingSeg, 4,
-                  (LONG)ColorIndex());
-    node->methodOff  = FP_OFF(MenuEntryMethods),
-    node->tag        = MENU_ENTRY_TAG;    /* NUDGE 1 (2026-10-21, gen-bake):
-                        comma-joined so the +2/+0 pair is ONE expression —
-                        under -Z- the reload-elimination pass is off and the
-                        separate statements made BCC emit an EXTRA
-                        `les bx,[bp+6]` between the pair (target holds
-                        bx across exactly this pair); one statement may let
-                        codegen chain the two es: stores. */
-    node->methodOff2 = FP_OFF(MenuEntryMethods);
-    node->tag2       = MENU_ENTRY_TAG2;
-    node->w48        = extra;
-done:
-    (*(long near *)0x10) += 1;            /* the module live-object count
-                                             at DGROUP:0x10 — near-cast,
-                                             hard offset, ss-relative */
-    return node;
-}
-/* ---- end FOLDED ACTR10D0 ---- */
 
 /* the drafted unit-mate: menuentryfromitem (MNE075A, 93.28% recorded).
- * Included HERE — AFTER the Z-triple and the folded MenuEntryCtor,
- * before its first caller (MenuEntryDup) — so the merged TU's emission
- * order matches the target: Z-triple [0x04c4,0x06d8), MenuEntryCtor
- * [0x06d8,0x075a), MenuEntryFromItem [0x075a,0x07e5), Dup [0x0871,
+ * Included HERE — AFTER the Z-triple, before its first caller
+ * (MenuEntryDup) — so the merged TU's emission order matches the
+ * target modulo the interposed modules: Z-triple [0x04c4,0x06d8),
+ * MenuEntryCtor [0x06d8,0x075a — G27B06D8.OBJ, its own TU since T1
+ * 2026-10-22], MenuEntryFromItem [0x075a,0x07e5), Dup [0x0871,
  * 0x091c), Build [0x0982,0x0ab2), Format [0x0afa,0x0be1). The earlier
  * include position (module head) was the merged-module misalignment
  * artifact the gap27 preset priced at 1.14 (gate-window §4.3). */
@@ -459,9 +374,10 @@ void far * far MenuEntryFormat(void far *node, void far *src)
  * - GB0AFA: the double-les deref (0x0b1e-0x0b24); add sp,0xe (0x0b3a);
  *   the -1 test (0x0b40); ErrBox2's add sp,0x1a (0x0b75).
  * - MNE075A rides the merged module at its TARGET position: the include
- *   now sits between the folded MenuEntryCtor and MenuEntryDup
- *   (cutover-prep 2026-10-21) — emission order 0x04c4 Z-triple ->
- *   0x06d8 ctor -> 0x075a fromitem -> 0x0871 Dup. The former
+ *   sits directly after the Z-triple (T1 2026-10-22: the ctor UN-FOLDED
+ *   to G27B06D8.OBJ at the pinned RSP slot between GA04C4.OBJ and
+ *   GB07E5.OBJ) — emission 0x04c4 Z-triple -> 0x075a fromitem ->
+ *   0x0871 Dup. The former
  *   module-head include position was the merged-module misalignment
  *   artifact the gap27 preset priced at 1.14 (gate-window §4.3).
  */

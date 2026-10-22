@@ -65,10 +65,11 @@ typedef struct {
 typedef PoseNode far *POSENODE;
 
 #define POSE_NODE_SIZE 0x2b
-#define POSE_TAG       0x1e37
-#define POSE_METHODS   0x1e47
+/* POSE_TAG retires (session-12 stamps): the tag rides the cast
+ * index below — [2] = base+8 = 0x1e37 at target placement */
 
-/* the pose method table at 10d0:0x1e47 */
+/* the pose method table — target base 10d0:0x1e2f (fix_census t2;
+ * the 0x1e47 spelling was the stale band-placement value) */
 extern void far * far PoseMethods[];
 
 /* cross-module surface (FUN_ ids are the permanent crosswalk).
@@ -106,15 +107,25 @@ extern void  far   PoseReset(void far *node);      /* FUN_10d0_1698 */
  * ss:[0x10] [F]; mov dx,[bp+8]; mov ax,[bp+6]; retf. */
 POSENODE far PoseCtor(POSENODE node)
 {
-    if ((node = (POSENODE)FarAlloc(POSE_NODE_SIZE)) == NULL)
-        goto done;                    /* the failed-alloc arm */
+    if (node == NULL) {              /* session-13 residuals: the head
+                             * test (cmp dword [bp+6],0; jne 0x15c0 =
+                             * +7) — the GA025C PoseCreate shape; the
+                             * target tests the incoming param BEFORE
+                             * allocating (fdiff vs the 11:48 build) */
+        node = (POSENODE)FarAlloc(POSE_NODE_SIZE);
+        if (node == NULL)
+            goto done;                /* the failed-alloc arm */
+    }
     BaseInit(node);
     *(void far * far *)node =
         (void far *)&PoseMethods[2];
-                             /* the pose method cell (target 0x1e37 =
-                              * _PoseMethods base + 8): the far-static
-                              * address renders the additive pair (imm
-                              * + SEGMENT fix, the GA025C law) */
+                             /* session-12 stamps (ext27a row 7a):
+                              * target 0x15ce-0x15da — les; [bx+2]<-0
+                              * +ADDITIVE OFFSET(&_PoseMethods);
+                              * [bx]<-lit(0x1e37 = &[2]); the old
+                              * FP_OFF form link-resolved the operand
+                              * cell (0x1e0e-class literal, no record,
+                              * extra les) */
     ListCtor((char far *)node + 5);
     PoseReset(node);
 done:

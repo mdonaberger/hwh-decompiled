@@ -73,7 +73,8 @@ extern void       far ErrAssert29(void far *cell);
 #define DG_284e ((void far *)0x284eL)  /* ds:0x284e */
 #define DG_2879 ((void far *)0x2879L)  /* ds:0x2879 */
 
-static LONG far FindBy95(void far *w, LONG key);   /* fn42 (LM1814) */
+extern void far * far FindBy95(void far *w, LONG key);
+                             /* fn42 (LM1814) - the landed spelling */
 
 WORD far True1(void)
 {

@@ -122,12 +122,17 @@ void       far PoseRecDestroy(void far *node, WORD flags)
     f = flags;                    /* target hoists flags to si (0x1117) */
     (*(GD_TALLY16)) -= 1;
     if (node) {
-        *(WORD far *)((char far *)node + 2) = 0;
-        *(WORD far *)((char far *)node) = 0x1327;
-                             /* the LITERAL stamp pair (0,0x1327) at
-                              * 0x1127-0x1133 — the direct two-WORD
-                              * form (the named-pointer variant made
-                              * BCC spill the base and grew +11) */
+        *(void far * far *)node =
+            (void far *)&ZUnitMethods[2];
+                             /* session-12 stamps (ext27a row 6b): the
+                              * address-constant far*-store idiom (the
+                              * G27B06D8/PoseRecCreate law) — target
+                              * 0x1127-0x1133: les; [bx+2]<-0 +ADDITIVE
+                              * OFFSET(&_ZUnitMethods); [bx]<-lit(0x1327
+                              * = base+8 = &[2]). The old two-WORD
+                              * literal form parked the right 00 00
+                              * bytes but emitted NO record and kept
+                              * the extra les between the stores */
         PoseCleanup7b(node, 0);
         if (f & 1)
             FarFree(node);

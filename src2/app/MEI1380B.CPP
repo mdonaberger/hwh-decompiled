@@ -10,6 +10,13 @@
  * seven->MenuId->table->trio. The R4/ROUND-5/ROUND-6 derivation notes
  * live in src2/app/MEI1380.CPP (census record) — the render rules
  * below are unchanged from it.
+ *
+ * LANDED-BY-TASM (2026-10-22, session 10): this zone's production
+ * path is src2/skel27/MEI1380T.ASM — the GA48T twin (byte-identical
+ * internal layout). This file stays as the derivation record ONLY;
+ * the last -Vs tuple (S27EHVS) retired with the landing. Boot: band
+ * 7,640→7,682; zone raw-exact mod 3 DGROUP loader cells. See
+ * ladder-cells-2-3-2026-10-22.md.
  */
 
 #include <stddef.h>

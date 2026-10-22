@@ -1,6 +1,6 @@
 ; G27FT.ASM - the cutover tail stub: the band's last 28 B
-; [0x1e1f,0x1e3b). Replaces G27F.ASM (147 B) at the cutover: GF1DA8.OBJ
-; + GF1DCB.OBJ claim [0x1da8,0x1e1f); this stub carries
+; [0x1e1f,0x1e3b). Replaces G27F.ASM (147 B) at the cutover: GF1DA8T.OBJ
+; + GF1DCBT.OBJ claim [0x1da8,0x1e1f); this stub carries
 ;   [0x1e1f,0x1e2f) 16 B  - the 3-far-cell tail fragment
 ;                          {s4:2ca3 type-desc, s28:0039, s28:0106}
 ;                          (gap-tickets 2026-10-21 sec.2.3, owner
@@ -13,15 +13,31 @@
 ;                          module start. GE160C stamps &entry[2]
 ;                          (0x1e37) as a LITERAL (no EXTDEF), so the
 ;                          public here is documentation, not a demand.
-; SCAFFOLD: byte content is fill; the tables' real content retires with
-; the data-table authoring ticket (DgroupTicket lane). The ODD 28-B end
-; keeps the band ending odd at 0x1e3b (the target's parity).
+; SESSION-15 (g1-plus5): (a) SEGDEF WORD->BYTE — the target seam at
+; 0x1e1f is UNPADDED (GF1DCBT ends odd 0x1e1f; this cell starts ODD);
+; WORD alignment made TLINK pad it (the +5's pad #3... see the doc).
+; (b) the 0CB FILL replaced by the TARGET's own image bytes verbatim
+; (the pad law: verbatim = 100%-target-truth): the target's unmasked
+; cells here are the two 4-B zero runs at +4 and +20; everything else
+; is PTR32 record cells (5 records: 0x1e1f s4:2ca3, 0x1e27 s28:0039,
+; 0x1e2b s28:0106, 0x1e2f s4:2b91, 0x1e37 s27:1706) which seg_cmp
+; masks — those records stay G2 literal-debt rows (gap-tickets 2.3).
+; The ODD 28-B end keeps the band ending odd at 0x1e3b (the target's
+; parity). LINK ORDER LAW: this OBJ must be the LAST SEG27 slot
+; (after GF1DCBT.OBJ) — it was wired between MF1CE0T and SC1D7B,
+; parking 28 B of fill at 0x1d7b where SetCallbacks lives (session-14's
+; 191 shift-class ranges); the RSP move is documented in
+; src2/target/g1-plus5-2026-10-22.md (the CEO's wiring step).
         .286
-SEG27   SEGMENT WORD PUBLIC 'CODE'
-        DB 16 dup(0CBh)                 ; tail fragment fill
+SEG27   SEGMENT BYTE PUBLIC 'CODE'
         PUBLIC _PoseMethods
+        DB 0FFh,0FFh,000h,000h          ; 0x1e1f tail fragment cell 1 (s4:2ca3)
+        DB 000h,000h,000h,000h          ; 0x1e23 NULL gap (unmasked: MUST be zeros)
+        DB 0FFh,0FFh,000h,000h          ; 0x1e27 tail fragment cell 2 (s28:0039)
+        DB 0FFh,0FFh,000h,000h          ; 0x1e2b tail fragment cell 3 (s28:0106)
 _PoseMethods     LABEL WORD
-        DB 12 dup(0CBh)                 ; pose table span; fill retires
-                                        ; with the pose-table ticket
+        DB 0FFh,0FFh,000h,000h          ; 0x1e2f entry[0] (s4:2b91)
+        DB 000h,000h,000h,000h          ; 0x1e33 entry[1] NULL (unmasked: zeros)
+        DB 0FFh,0FFh,000h,000h          ; 0x1e37 entry[2] (s27:1706 PoseReset)
 SEG27   ENDS
         END

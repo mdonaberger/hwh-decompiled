@@ -109,8 +109,10 @@ extern void       far apiSlot68(void far *pair);
 #define gInstCount (*(LONG near *)0x10)   /* ss:[0x10] */
 #define gWorld     (*(void far * near *)0x5084)  /* [0x5084] dword */
 
-static void far Sel48(void far *rec, void far *w);   /* fn48 (LN1996) */
-static void far ShowTl(void far *w, WORD on);        /* fn13 (LG0A16) */
+extern void      far Sel48(void far *rec, void far *w);
+                             /* fn48 (LN1996) - the landed spelling */
+extern void      far ShowTl(void far *w, WORD on);
+                             /* fn13 (LG0A16) - the landed spelling */
 
 void far * far WorldCreate(void far *w, WORD x, WORD y, WORD wd,
                            WORD h, WORD id, WORD flag)

@@ -1,10 +1,20 @@
 ; SEG27B.ASM - trailing scaffold segments SEG28C..SEG56C (29 placeholders).
-; Placed AFTER the band so DGROUP lands last (auto seg = final ordinal).
+; PLACED AFTER the band so DGROUP lands last (auto seg = final ordinal).
 ; SCAFFOLD: never called; retires as the real MAIN16 ords are authored.
+; pq0e6e-farm 2026-10-22: SEG27B.OBJ JOINS the link (ord-50 landing) and
+; two cushion bytes retire per the SEG27AO empty-SEGDEF law (the real
+; module lands; the empty SEGDEF keeps the physical as the merge anchor):
+;   SEG28C - FD07BA.OBJ + SEG28PAD.OBJ own it (986 + 2 = the held 988
+;     content; realized 1010 with the far*-descriptor class); an intact
+;     cushion byte here would append behind the landing (1011).
+;   SEG50C - PQ0E6E.OBJ owns it (the CMPWIN5 literal-arms render,
+;     5,011 B _TEXT at census slice 4,788 = the +223 over-side row);
+;     an intact cushion byte would make SEG50C 5,012.
         .286
 
 SEG28C  SEGMENT WORD PUBLIC 'CODE'
-        DB 0CBh
+                                        ; the stub byte RETIRES - FD07BA
+                                        ; + SEG28PAD are the landing
 SEG28C  ENDS
 
 SEG29C  SEGMENT WORD PUBLIC 'CODE'
@@ -92,7 +102,9 @@ SEG49C  SEGMENT WORD PUBLIC 'CODE'
 SEG49C  ENDS
 
 SEG50C  SEGMENT WORD PUBLIC 'CODE'
-        DB 0CBh
+                                        ; the stub byte RETIRES - PQ0E6E
+                                        ; (ord 50, gid 0x1188) is the
+                                        ; landing; SEG50C = its 5,011 B
 SEG50C  ENDS
 
 SEG51C  SEGMENT WORD PUBLIC 'CODE'

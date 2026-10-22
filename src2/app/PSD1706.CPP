@@ -67,10 +67,13 @@ typedef struct {
 typedef PoseNode far *POSENODE;
 
 #define POSE_NODE_SIZE 0x2b
-#define POSE_TAG       0x1e37
-#define POSE_METHODS   0x1e47
+/* POSE_TAG retires (session-12 stamps): the tag rides the cast
+ * index below — [2] = base+8 = 0x1e37 at target placement */
 
-extern void far * far PoseMethods[];           /* 10d0:1e47 */
+extern void far * far PoseMethods[];     /* target base 10d0:0x1e2f
+                             * (fix_census t2; 0x1e47 was the stale
+                             * band-placement value); 4-B elements
+                             * so [2] carries the 0x1e37 tag */
 
 /* the popup API table pointer: DGROUP:0x4f0c holds a far pointer to
  * the engine's API vtable; the calls dispatch through it
@@ -123,11 +126,10 @@ void far PoseDtor(POSENODE node, WORD mode)
     if (node != NULL) {
         *(void far * far *)node =
             (void far *)&PoseMethods[2];
-                             /* the pose method cell (target 0x1e37 =
-                              * _PoseMethods base + 8): the far-static
-                              * address renders the additive pair (imm
-                              * + SEGMENT fix @0x172d-region, the GA025C
-                              * PoseClassMethods law) */
+                             /* session-12 stamps (ext27a row 7c):
+                              * target 0x172b-0x1734 — les; [bx+2]<-0
+                              * +ADDITIVE OFFSET(&_PoseMethods);
+                              * [bx]<-lit(0x1e37 = &[2]) */
         MenuCreateDrain(node);
         if (*(long far *)&node->popupId != 0L)
             APIV->Dispose(node->popupId, node->popupSeg);

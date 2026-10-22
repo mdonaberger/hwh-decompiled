@@ -1451,6 +1451,391 @@ resource_manager.cpp` is an empty file.
   lib-set residual. Band standing: 7,590 (Σ 7,558 + 32 pads; −149),
   fixups 375/429 (Δ54). No commits.
 
+- 2026-10-22 (loop session 7, org run 20261021-2219 — ords-26/28
+  absorption + the EH/TD decision + the EXT27A decision + the CMPWIN4
+  backlog window; six workers, every acceptance number director-
+  re-derived tool-side). **(i) ORDS 26/28 ABSORBED**
+  (band-absorb-2026-10-21.md + 001-r1; 5 boots). RUNCMPWIN3.SH's
+  copier defect (polling CMPWIN2.LOG/inventoring CMPWIN2/OBJ) fixed
+  pre-boot. CMPWIN3 green: FD07BA **986** (the −14 trim + the key2
+  named-local temp-slot law — a named local argument copy forces the
+  temp-slot store pattern vs register-direct, −11 B, LEDATA-verified),
+  EC1354 **968**, TT025C 564. **THE ADDITIVE-STAMP SIZE LAW
+  FALSIFIED**: the §4(d) address-constant conversion is NOT zero-size
+  on BCC 4.52 (GB07E5 +6/PSC1594 −3/GE160C +3/PSD1706 −3) → the four
+  conversions REVERTED (md5 == last-green), the +5 additive records
+  re-booked on eh-td M3 (in-gate TASM stamps); method-table §4(c)/(d)
+  carry in-file dated corrections. 17 EXT27 stub gaps + 2 FD07BA
+  extern syncs closed → **zero undefineds**. **THE TLINK 7.1
+  TD/THUNK-BANK LAW** (new): at DLL segment landings TLINK synthesizes
+  EH TypeDescriptors + plain-form dtor thunks for the landing's local
+  classes — bytes present in NO input OBJ/lib (byte-proven) and ABSENT
+  from the target (0 hits); naive landing = SEG26C 1114 (+138) /
+  SEG28C 1208 (+220); preempted in-set via virtual-dtor stub classes +
+  EXT27A plain aliases (the MenuEntry pattern) → **SEG26C = 976
+  TARGET-EXACT**; SEG28C = 1010 = 988+2 pad+**22-B residual**
+  (`__tpdsc__[spriteobj far*]` — no in-set emitter exists even for
+  MenuEntry's far* form; retirement ticket = eh-td (b) compiler-side
+  @$xt$ at the G2 cutover). Standing: SEG27 band **7,590**
+  (decomposition re-derived: 7,560 content + 30 appended), fixups
+  **375/429**, pads 48/0, ten regression rows hold (635/600/1726/610/
+  550/236/112/24/564/5809). **(ii) THE EH/TD MACHINERY DECISION**
+  (eh-td-decision-2026-10-21.md, 372 lines + json; zero open verdicts):
+  (a) aggregated 3-cell blocks/entry runs = **BC5 codegen, M1-gated**
+  (the cache's bc502 BC5/BIN/BCC.EXE, 'Copyright 1995'; RTL8-staged-
+  render and −Vf-hybrid REFUTED — BCRTL8 EXCEPT/WIN16 ships
+  XXASSTUB.ASM only, host-verified); (b) ord-4 TD pool = **@$xt$
+  publics compiler-side**, TASM pool-TU fallback reproduces bytes but
+  not consumers; (c) EHCORE −21 / PTR32 SELF −23 / OFFSET SELF −13 /
+  seg04 −50 all decomposed to (a)/(b)+2 render rows; (d) chkstk 52↔52
+  closes via BCRTL8 H_CHKSTK.ASM in-gate (M4 byte-gate; on-disk
+  verified); (e) gate order G1 band → G2 cutover → G3 EXE side.
+  Pricing: overshoots **+540 → 0**, band rows net +24, −202 B TD mass
+  retires to ord 4, band closes **7,739** at G1. Six measurement cells
+  M1–M6 + boot cells B1–B4 with acceptance numbers (M1: GA0048 == 604
+  etc.). **(iii) THE EXT27A DECISION** (ext27a-decision-2026-10-21.md):
+  RefDestructorCount ×15 = the **RTL8 DGROUP:0x10 anchor** (DTRCOUNT.C
+  `_DestructorCount` · C0W.ASM `__DestructorCount EQU 10H` · C0D.ASM
+  NULL-seg count slot, all on-disk verified); target = 14 fixup-free
+  near dword RMW forms, zero calls; our 15 stub-call fixups trace
+  GA04C4 ×9/GD0E90 ×3/MEI1380B ×3; landing arithmetic POINTER CRT
+  240→225, net Δ−54→−39. **RC1 tuple route tested DEAD in CMPWIN4**
+  (both -Vf and no-V leave the demand standing; S27CUTEH one-tuple
+  datum ⇒ source-content discriminator) — the mechanism rides
+  eh-td/G1 (RC2 on the next band boot). Stamp coverage 15/15 labeled
+  (2 paired, 5 staged, 8 open with owners, 4 seg08 annex at cutover).
+  method-table §4(c)'s "48 of 52 align" FALSIFIED (disjoint cells; does
+  not absorb the RDC difference). **(iv) CMPWIN4 — THE BACKLOG WINDOW
+  CLOSED** (cmpwin4-2026-10-21.md + json; census 178-never/34-stale
+  md5-proven; the session-6 backlog line missed the 32 roll-6a
+  inherited ord36-42 drafts: 131+32=163): CEO-approved option (b) =
+  **172 units** (161 never + 11 stale re-renders), ONE 19 s boot,
+  172/172 mass OBJs + 6/6 probes, zero FAILs, 9 class-pure mass cells
+  (the 101 EH/-Vf vs 71 app/-Vs split × the ≤23 law). **Scores: HELD
+  75 · NEAR 24 · COLLAPSED 55 · OVER 18.** Re-render laws: FD07BA 986
+  (key2 confirmed), FH06E3 581 exact, PL0FF3 469 / RP0667 969
+  deterministic, the varargs four overshoot as priced (+163..+208),
+  FC0396 −203 named. Families: ord51 getters 49/49 exact; PB114C
+  zero intra-class delta; PQ0E6E farm renders one shared 163-B body
+  (re-render row — the RP0667 literal-arms lesson); ord56 stubs
+  unscoreable (RTL8 lane). 10 extern diagnostics on 6 ord37 drafts
+  (micro-pass). appc_zone ORD46–56 presets landed (464/464 spans;
+  ord24x regression byte-identical). Tree hygiene: two abandoned
+  CMPW4V1/V2.RSP probe cells in skel27 stay unreferenced (a duplicate-
+  worker incident, resolved + logged in the org run log; kit authored
+  fresh). **NEXT:** (1) **M1 — the BC5 form-match boot** (eh-td G1:
+  GA0048 == 604, 3-record blocks, @$xt$ EXTDEFs, inline park, trio
+  bytes) — the campaign's biggest single lever (+540→0; band → 7,739);
+  (2) the collapse-class owner-shape pass (55 rows; worst OK1417
+  Scan2061 −2040, OH02EA −1602, PM0280 fn10 −1290); (3) RC2 + the
+  ord37 extern micro-pass; (4) seg-1 CRT spine after the lib-set
+  residual; (5) the ord-24 raw capstone; (6) then the G1→G2 cutover
+  widening (ords 24–56 wiring into the realized link), HH16/UNLOCK
+  EXE side last. Band standing: 7,590 (−149 to target 7,739, all
+  priced in eh-td); fixups 375/429. No commits.
+
+- 2026-10-22 (loop session 8, org run 20261022-0104 — THE M1 RULING +
+  the G27B un-fold + M4 + the collapse batch-1 re-renders; three
+  workers, every number director-re-derived). **(i) M1 RAN AND RULED:
+  BC5 CODEGEN REFUTED — ALL FIVE CHECKS FAIL** (g1-chain-2026-10-22.md;
+  2 boots): BC 5.02's 16-bit BCC.EXE proven runnable under plain-DOS
+  dosbox-x (32RTM.EXE staged from the TASM 5.0 BIN; full app-band flag
+  map accepted verbatim), but its EH codegen is the SAME CLASS as 4.5x
+  -Vs — GA0048 _TEXT **691 ≠ 604** (4.52: 610 -Vs / 550 -Vf), per-fn
+  ___Init/ExitExceptBlocks lcalls + in-band 60-B TD + **zero @$xt$
+  EXTDEFs** + no aggregated 3-record form + no trio bytes; GA04C4-TU
+  1957 ≠ 1659; parser cross-validated on the 4.52 band OBJs. **eh-td
+  (a)'s production path is now option (ii), the period-TASM ladder**
+  (≈5.5 KB authored, same target numbers by construction) — the packet
+  carries dated corrections; B3/B4's boot slots become the ladder's
+  cells. **(ii) B1/T1 GREEN ON CORRECTED GATES** (boot 3; t1-t4-
+  staging's C1 correction: the G27B ctor was already folded in
+  GA04C4.OBJ — T1 is an UN-FOLD + re-render, the packet's ≈7,720 was
+  wrong): **band 7,586** (SEG27 0x1DA2) · GA04C4 1,726→**1,593** ·
+  new row **G27B06D8 128/130** (the −2 = the pop-cx class, byte-pinned
+  `9a…59/75 12` vs `9a…83 c4 02/75 14`; the `66 36 ff 06 10 00` __ss
+  counter + the ColorIndex near-call rewrite render) · **fixups 377**
+  (Δ−52) · additive 4→**6** (the 2 stamp stores image-0000 + fixup) ·
+  OFFSET SELF −13→**−11** · pads 33 (content Σ 7,553) · zero
+  undefineds · ten regression rows hold (GA04C4 judged at its re-based
+  1,593; TT025C 564 / MC3A0 5809). C2: the unarmed 18th fn is
+  MenuEntryDup (eh-mach2 §4 mis-attribution; the staged T4 patch
+  targets Dup; parks with the ladder). TDPSTUB.ASM staged (the ladder's
+  @$xt$ pool wiring; 6 publics per §2b). **(iii) M4 LANDED** (rode
+  boot 3): the BCRTL8 H_CHKSTK.ASM in-gate swap closes chkstk 52↔52 to
+  a **single-t2 row** (the real body at 0x0bc1), EXT27A 44→43,
+  __errorExitBox from CWL.LIB as priced. **(iv) COLLAPSE BATCH-1
+  RE-RENDERED** (collapse-rerenders-2026-10-22.md; host-only): 8 modules
+  transcribed from the fndump instruction rows under the band-fixes
+  laws — OK1417 (the 2,061-B Scan2061), OH02EA (the 2,176-B walk),
+  PM0280 fn8/9/10 (the 1,311-B loader chain), PQ0E6E (~31 literal
+  sibling handlers replacing the shared 163-B body), OO2F79 fn47,
+  OM22E2 fn26-28, NX133D, OP39BE fn48/49 — parse 14/14 clean, all
+  predicted off COLLAPSED onto the NEAR band (|d| ≈ −100..−290, priced
+  residuals). The 10 ord37 extern diagnostics resolved (6 TUs; the
+  SumBands→SetBand self-TU + Unk17→ThingSetPos migrations); LO1ACE's
+  WalkAll `static` dropped (director-applied, parse-clean). CMPWIN5
+  candidate list staged. **NEXT (session 9):** (1) **the TASM ladder
+  opener** — eh-td (a) option (ii): author the aggregated 3-cell EH
+  blocks + entry runs + TD pool wiring per TDPSTUB/T4 (unparked, Dup-
+  targeted), land B3's slots with the same target numbers (604/1,659/
+  274/604; PTR32 SELF → 57; fill 32→10 parity; the −202 in-band TD
+  mass retires); (2) CMPWIN5 (the 8 re-renders + ord37 six + the
+  remaining backlog rides); (3) T5/T6 stragglers (GB07E5 −12 · GB0C18
+  −6 · GE160C −3 · GB0BE1 −3) + the 13 additive stamps → band content
+  7,673 + fill 66 = **7,739** → the ord-27 seg_cmp 100% exit gate; (4)
+  the repo shim (parse-gate hygiene, TOOLCHAIN session-8 note); (5) G2
+  widening per the corrected packet. Band standing: **7,586** (−153 to
+  7,739; the TASM ladder owns −149 of it via the re-based rows);
+  fixups **377/429**. No commits.
+
+- 2026-10-22 (loop session 9, org run 20261022-0212 — THE LADDER
+  LANDS): **(i) CMPWIN5 ACCEPT** (14/14 OBJs; ord37 externs exact) and
+  **the M3 ruling**: TASM cannot emit st5/PTR32 — every DD spelling
+  renders loc=3; `DD OFFSET farExt` → FIXUPP32 0x9D which TLINK /Twd
+  fatally rejects; TLINK /Twd also demands a program entry point.
+  **(ii) LANE A: GA48T.ASM** (org-slow worker, readout lost to the
+  model-cap reset — CEO verified everything tool-side instead):
+  GA0048's whole 604-B zone [0,0x25c) as ONE period-TASM module;
+  CEO per-byte prediction = 0 hard diffs (480/480 unmasked cells
+  equal; 39 zone records class-matched site-for-site; target file
+  bytes at masked sites ARE the placeholder values — the ladder's raw
+  DBs are image-identical). **(iii) WAVE-2 BOOT (RUNCUT ~9 s): band
+  7,586→7,640 = 0x1DD8 exact; fixups 377→360/429 (zone 37→20; the
+  −69 gap = 10 st5 M3-backlog + 9 seg4-TD defers + 50 unlanded-band);
+  pad_check 48/0; zero undefineds both links; zone raw diff = 6
+  loader cells (the 3 DGROUP selector halves — TLINK writes its own
+  DGROUP value where the target parks FF FF); downstream −54 shift
+  closed to 0; ten regression rows hold with GA0048 550→604 (GA48T).
+  Evidence: ga0048-ladder-2026-10-22.md. THE LADDER METHOD IS PROVEN.
+  **(iv) BATCH-2 PACKETS** (CEO-side, ladder-batch2-2026-10-22.md):
+  the reframe — ord-26's armed structure is TWO ~4-KB TU-zones (TU-1
+  [0,0xfd3) w/ EB0B10's fn09; TU-2 [0x10dc,0x1f8b) w/ ED1814+EG1CA2
+  + fn18 CastCount (near-call proven same-TU)) + a shared TD-head
+  cluster [0x10c0,0x1138) — not five independent cells; GC0CDA
+  [0xcc2,0xdd4) 274 B standalone trivial; MEI1380B [0x1338,0x1594)
+  604 B = GA0048's twin (recommended session-10 opener). Full record
+  inventories + interleave answers + estimates per module in the doc.
+  **NEXT (session 10):** (1) MEI1380B ladder clone (−4 + retires the
+  -Vs tuple); (2) GC0CDA (+38); (3) TU-2 ladder + H26HEAD; (4) TU-1
+  ladder; (5) PQ0E6E farm + T5/T6 stragglers + 13 additive stamps →
+  **G1 exit (seg_cmp ord-27 100%)**; then G2 cutover. Band standing:
+  **7,640** (−99 to 7,739); fixups **360/429**. No commits.
+
+- 2026-10-22 (loop session 10, org run 20261022-0438 — THE LADDER
+  ROLLS, CEO-side): model lanes capped to 15:57 EDT → both cells
+  CEO-authored/verified. **(i) MEI1380T** — the Z-trio zone
+  [0x1338,0x1594) 604 B, byte-layout twin of GA0048's zone (same
+  internal offsets); predictor 0 hard diffs, 20 fixups at target
+  sites; **the last -Vs tuple retires** (S27EHVS.RSP deleted;
+  eh-mach2's 60-B TD-tail special case dead). **(ii) GC0CDAT** — the
+  creator TU [0xcc2,0xdd4) 274 B (ColorIndex + MenuEntryCreate,
+  EH:NONE), the FIRST .386/USE16 ladder cell (66-prefix forms + long
+  je render exact; BCC imm16 push forms as DBs); predictor 0 hard
+  diffs, 10 fixups; ErrBox2 (seg55:0x18c9) gains an EXT27A inert
+  scaffold public (44th, +1 B ord-1); 5 literal records to the G2
+  ledger (sel 27:0xdd4 ×2 + seg-8 literal pairs). **(iii) ONE BOOT
+  WINDOW**: band 7,640→**7,682** (0x1E02); MEI-B zone raw-exact mod
+  3 DGROUP loader cells (cand 0x12e2, shift −86); GC0CDA zone
+  raw-exact mod 2 (cand 0xc6a, −88); GA48T zone unchanged (relink
+  idempotent); fixups **344/429** (−46 old +30 new; record debt
+  +16); pads 48/0; zero undefineds; rows MEI1380T 604 · GC0CDAT 274,
+  others hold. Evidence: ladder-cells-2-3-2026-10-22.md. **NEXT
+  (session 11):** (1) TU-2 ladder + H26HEAD (tickets 003, staged);
+  (2) TU-1 ladder (004); (3) PQ0E6E farm + T5/T6 stragglers + 13
+  additive stamps → **G1 exit**; then G2. Band standing: **7,682**
+  (−57 to 7,739); fixups **344/429**. No commits.
+
+- 2026-10-22 (loop session 11, org run 20261022-0500 — THE STRAGGLERS
+  CLOSE, CEO-side): model lanes still capped → all host-side.
+  **(i) ORD-26 RE-BASELINE** (blocking finding): cand SEG26C 976 B is
+  parked content at offset 0 — no positional correctness exists in
+  ord-26 (G2-side); EC1354 (fns 13-16, renders 976 exact) sits INSIDE
+  the packet's "TU-2" span and is its own TU (calls fn18 FAR) →
+  batch-2 §6 errata; session-10 tickets 003/004 rescoped to per-TU
+  ord-26 cells (TU-EB = fn09+fn@0x25c by near-call; TU-EG = fn18+
+  fn25 by near-call; the trio TU; the 0x1137-zone TU; H26HEAD
+  [0x10c0,0x1138)). **(ii) THE FOUR STRAGGLERS → LADDER CELLS
+  4-7**: GB07E5T [0x7e5,0x84d) 104 B · GB0BE1T [0xbe1,0xc18) 55 B ·
+  GB0C18T [0xc18,0xc6a) 82 B · GE160CT [0x160c,0x1698) 140 B — the
+  -3 fused-dword/ss-prefix/si-save/stamped-vt/add-sp classes authored
+  (all standalone, EH-less); predictor 0 hard diffs each (4/3/4/7
+  fixups; 3 literal sel records to the G2 ledger); S27CA tuple
+  18→14; ONE boot window: band 7,682→**7,706** (0x1E1A exact); zones
+  raw-exact mod one DGROUP loader cell each; fixups **344/429**
+  net-zero (old renders carried the records with wrong bytes); pads
+  48/0; zero undefineds. GE160CT vt-immediate typo (0E37h vs 1E37h)
+  escaped the hand-table predictor, caught by the post-boot
+  raw-zone diff — the predictor-source law recorded (TOOLCHAIN
+  session-11). CPP annotations ×4. Evidence:
+  ladder-cells-4-7-2026-10-22.md. **NEXT (session 12):** (1) PQ0E6E
+  literal-arms farm (the ~31 sibling handlers); (2) the 13 additive
+  stamps → **band 7,739 → G1 exit (seg_cmp ord-27 100%)**; (3) then
+  the record-debt adjudications (st5/seg4-TD/seg-8 literals) and the
+  ord-26 per-TU ladder per the rescoped tickets. Band standing:
+  **7,706** (−33 to 7,739); fixups **344/429**. No commits.
+
+- 2026-10-22 (loop session 12, org run 20261022-1030 — THE STAMPS
+  CLOSE + THE FARM FINDS ITS TRUE HOME + the 05:18 wiring repaired;
+  four workers + CEO, every number director-re-derived). **(i) THE
+  ADDITIVE STAMPS LANDED** (stamps-session12-2026-10-22.md): the
+  ext27a §7 census re-derived live — stale in rows 2/3/6/7 (GB07E5/
+  GC0CDA now TASM literals; the ZUM stamps live in MEI1380A; 7b is
+  GE160CT); "13 stamps" reframed = 5 BCC cast edits + 5 TASM-literal
+  G2 rows + 4 seg08 cutover riders + 1 cand-extra (popupcommit — a
+  different class, POP1AE2's lane). All 5 edits landed (MNE075A
+  in-lane; MEI1380A/PSC1594/PSD1706 as CEO-approved fences), and
+  boot-proven BYTE-EXACT MAP-anchored (stamp cells 00 00, img-0000
+  records, offset-half literals placement-shifted per law):
+  fixups **344→349 = +5 exact**; stamp-class 6→11. **(ii) THE PQ0E6E
+  RULING — THE G1 LEDGER CORRECTED** (pq0e6e lane): PQ0E6E is an
+  **ord-50 TU** (ledger gid 4488/9,128 B; fndump bin main16_ord50),
+  NOT a band row — the session-9..11 "PQ0E6E arms" term in the band
+  arithmetic was a MISATTRIBUTION (struck; the band −33 re-books to
+  render residuals + fill). The CMPWIN5 literal-arms render (5,011 B,
+  68 EXTDEFs) LANDED as its own physical **SEG50C** via -zCSEG50C +
+  67 EXT27.CPP stubs (machine-verified vs the OBJ EXTDEF set);
+  **cseg 29→57** (= target's 57); cand ord-50 = 5,011/9,128 B. **(iii)
+  THE 05:18 UNBOOTED WIRING REPAIRED, 3 LADDER CELLS BOOTED**: the
+  tree carried never-booted half-wiring from session 11's tail —
+  MM1A68T (122 B) / MF1CE0T (155 B) / GF1DCBT (84 B) staged 05:18
+  with no assemble cells, dup link lines, FS1C99/GF1DCB.cpp dropped
+  from S27CA by block-cascade, and both link RSPs broken (PqFarm's
+  lines appended AFTER the exe-name comma + the lost MAP lines →
+  TLINK fatals). CEO fix-forward: FS1C99 restored, TASM cells wired
+  with FAIL gates, dedup, comma+map-line grammar restored; boot GREEN:
+  all three zones **raw-exact mod the DGROUP loader pair** (cand
+  0x1a60/0x1cba/0x1dc4); additive 26 = 18 + 5 stamps + 3 ladder
+  DGROUP anchors (fully attributed); zero undefineds; pads 48/0. **(iv)
+  ORD-26 STAGED** (ladder-ord26-session12-2026-10-22.md): H26HEAD
+  [0x10c0,0x1138) 120 B + CASTTU (TU-EG fn18+fn25) 1,482 B, predictor
+  0 hard diffs each (immediates parsed from source — caught 1 typo +
+  1 encoding law); UNWIRED by design (the EXT27.CPP @CastCount$qv
+  stub must retire at wiring). **(v) RECORD-DEBT MAP**
+  (record-debt-2026-10-22.md): R1 st5 ×20 = M3-ladder-workaround
+  LANDED (census-absent forever — G2 ord-27 census acceptance reads
+  429−20); R2 seg4-TD ×18 → G2 cutover + TDPSTUB; R3/R3b literals →
+  G2 (additive → 19↔19 at cutover); R4 +16 reconciled pure aggregate;
+  R5 OFFSET DGROUP −52 = t1-attribution artifact, closes at G2; repo
+  shim = DONE (src2/viab/shim/shim.h; the gate line's -I/tmp/hhshim
+  spelling is the one-line residue). **NEXT (session 13):** (1) the
+  ord-27 render residuals → content 7,673 + fill 66 = 7,739 (GA025C's
+  first-div @0x026d class heads the list; PSD1706's +3 les straggler;
+  the −Vs pair's priced deficits); (2) wire H26HEAD + CASTTU (retire
+  the EXT27 CastCount stub) + boot; (3) the G2 cutover widening per
+  record-debt R2/R3 (TDPSTUB @$xt$ pool, seg-8 literals); (4) the P3
+  census segments (MAIN16 ord 57 + the DGROUPs). Band standing:
+  **7,704** (−35 to 7,739; stamps −9 + ladder +7); fixups **349/429**;
+  cseg 57. No commits.
+
+- 2026-10-22 (loop session 13, org run 20261022-1217 — FIRST-DIV
+  MOVED + ORD-26 GOES POSITIONAL + THE P3 CENSUS RESHAPES PHASE D;
+  four workers + CEO, boot green FIRST TRY, every number
+  director-re-derived). **(i) THE ORD-27 RESIDUALS DECOMPOSED AND TWO
+  FAMILIES CLOSED** (ord27-residuals-2026-10-22.md): the −35 = content
+  −1 + fill −34 (the fill law holds — eh-td §5.4 arithmetic stands:
+  end-state 7,673+66=7,739; fill is derivative, no independent work
+  item). The 0x026d class = the si-frame — the 1994 compiler made
+  OPPOSITE register choices in PoseCreate vs PoseDestroy (no single
+  source shape; ladder cell per the M1/M3 law). Landed: **GA025CT**
+  (543 B = 515 code + the 28-B method table folded as ONE
+  contribution, retiring PCM27's link slot; predictor 0 hard diffs,
+  28/28 records site-exact), **MTC0C6AT** (EntryMatches 88 B, 0 hard
+  diffs), PSC1594.CPP's missing head null-test (+7, parse-gated);
+  MEI/ZUM's −4 split named (one 660-B contribution vs cand 632+24).
+  **(ii) ORD-26 WIRED + BOOTED** (wire-ord26 lane): H26HEAD + CASTTU
+  in SEG26C (the plan's head-first group; SEG26PAD 976−968=8 exact);
+  the EXT27 @CastCount$qv stub retired; **the 5-EXTRN catch** —
+  CASTTU's ScanFields/DynListFetch/ObjDrop/IsAlpha/IsDigit demands had
+  NO provider (guaranteed undefined-symbol fatal) — five scaffold
+  publics added, mangles byte-proven against cached probe OBJs.
+  **(iii) BOOT WINDOW 2 GREEN FIRST TRY**: band SEG27 **7,714** (−25;
+  predicted 7,712, inside the ±3 law), **first-div 0x026d → 0x048e**
+  (the parked-table wildcard class; everything below raw-exact),
+  byte-equal **13.31% → 19.17%**, SEG26C **2,578 B exact-as-predicted**
+  (ord-26's first positional structure; 2,578/8,191), fixups **351
+  exact**, zero undefineds, pads 48/0, cseg 57; all four new cells
+  raw-zone PASS mod DGROUP loader pairs + the documented seam cells.
+  **(iv) THREE MORE ORD-26 CELLS STAGED** (ladder-ord26-session13):
+  TUEB26 (fn@0x25c + fn09, 1,628 B), TRIO26 (the unit-1 trio 604 B —
+  **proven byte-twin of ord-27's GA48T zone**, D26[0:0x25c]==D27's,
+  same 39-site layout), TU1137 (190 B, ZUM27 seam byte); predictor 0
+  hard diffs each, cross-validated by reproducing the landed cells'
+  own counts (GA48T 39=20+16+3 etc.); parked unwired — wiring step 0b:
+  CASTTU needs 2 PUBLIC lines (ThingRefAdd/ThingStrCopy) + 10 EXT27
+  binding stubs. **(v) THE P3 CENSUS** (p3-census-2026-10-22.md):
+  **MAIN16 ord 57 IS THE DLL's DGROUP** (ne_autodata=57, flags
+  0x0D61, 3,425 B on disk + BSS; the "~19.7 KB resident resources"
+  note dies — resource table EMPTY), taking **2,212 fixups from 54
+  segments — it gates every MAIN16 app segment**; the .hhi scanf
+  templates are string literals inside it (62 format strings). HH16/
+  UNLOCK ords 3/28/41 = same-code re-laid twins (zero genuine-variant
+  bytes; the deltas are 2-byte DGROUP-offset immediates — pin the
+  DGROUP layout and all three close at once); ord 41 = a BC++
+  classlib band (xalloc/xmsg/TStringRef) shared by ALL THREE binaries
+  (MAIN16 ord 56 = 99.08% masked-equal → one classlib source serves
+  three targets); PLAN §3's "16 byte-identical incl 41" is an erratum
+  (positional-identical set = {7,15,27,42}). **Phase-D order now:
+  DGROUP layouts first** (ord-43 pair + MAIN16 ord 57), then ord-41
+  pilot → ord 28 → ord 3. **NEXT (session 14):** (1) the −25's four
+  ladder-scale lanes (GA04C4-family −72 whole-call restructure; POP1AE2
+  +FS1C99 −32 function-set re-attribution; PSD/MAA −25; MCD1968 +72 /
+  MA18B2 +5 / GD0E90 +2 overshoot shaves) → content 7,673, fill
+  follows → **G1 exit**; (2) wire TUEB26/TRIO26/TU1137 (CASTTU 2
+  PUBLICs + 10 EXT27 stubs) + boot → SEG26C 5,000+/8,191; (3) the
+  DGROUP-layout lane opens (the P3 census's order flip); (4) G2
+  cutover per record-debt R2/R3. Band standing: **7,714** (−25);
+  fixups **351/429**; SEG26C 2,578/8,191. No commits.
+
+- 2026-10-22 (loop session 14, org run 20261022-1320 — THE G1 ENDGAME
+  BOOT: 61.32% + ord-26 at 5,000/8,191; four workers + CEO, boot green
+  after 3 fix-forwards, every number director-re-derived). **(i) THE
+  −25's FOUR LANES ALL AUTHORED** — 11 new cells, every one predictor
+  0 hard diffs: **GA04C4T** (1,948 B — the whole menuEntry family
+  [0x47c,0xc18) as ONE cell, absorbing the GB07E5T/GB0BE1T slots; the
+  target's intra-family near-calls carry no records ⇒ one 1994
+  physical module; the −72 decomposed to zero) + **GD0E90T** (608 B);
+  **MEIFUSE** (660 B — the MEI+ZUM one-contribution fold, far-statics
+  law; MEI1380T gains the MEIBBLK cross-cell label); **MCD1968T**
+  (176 B); **MA18B2T** (182 B); **PSDT** (157 B); **MAAT** (271 B, a
+  BYTE-SEGDEF — the PSD/MAA seam is unpadded, a new target fact);
+  **POPFST** (340 B — retiring the popupcommit cand-extra via a REAL
+  `dw OFFSET __ZUMEND` record); **FS1C99T** (170 B, first zero-debt
+  cell) + the ord-26 batch (**TUEB26** 1,628 B wired with CASTTU's 2
+  PUBLIC aliases + 12 EXT27 stubs — the doc's zero-stub-work list was
+  4-for-12 wrong, fixed by C++ overloading; **TRIO26** 604 B;
+  **TU1137** 190 B). **THE POP/FS RE-ATTRIBUTION ANSWERED NEGATIVE**:
+  eh-mach2's "POP stretch carries FS's block" was a tiling artifact
+  (the physical boundary is 0x1c36 not the 0x1c99 public) — TWO
+  contributions exactly matching our slots; the debt was render. **THE
+  −Vs/-Vf EH TUPLE RETIRES ENTIRELY** — every ord-27 TU is now either
+  BCC-exact or a TASM cell. **(ii) BOOT WINDOW 3 GREEN** after 3 CEO
+  fix-forwards (TASM syntax classes the predictors can't see: `0x`
+  literals + bare `[hex]` forms → the proven `ds:[0xxxxh]` spelling ×16
+  lines; CASTTU PUBLIC-without-definition → LABEL FAR aliases; GA04C4T
+  `@FarFree$qv` → the provider's `$qnv` spelling): S27-DONE, zero
+  FAIL/Fatal/undefineds. **(iii) THE GATE NUMBERS**: band SEG27
+  **7,744** (+5 OVER 7,739 — content converged, a 5-B tail overshoot
+  remains), byte-equal **19.17% → 61.32%**, first-div 0x048e →
+  **0x0704** (23.2% in), **SEG26C 2,578 → 5,000 EXACT-AS-PREDICTED**
+  (61% of ord-26's 8,191), fixups **351 → 261** (the debt records →
+  the G2 ledger as designed), pads 48/0, cseg 57. **G1 exit NOT
+  reached**: seg_cmp reports 191 divergent ranges — the raw-zone read
+  shows they are SHIFT-CLASS: the cand's GF1DCBT epilogue lands ~19 B
+  past where the target parks the G27FT tail-fragment data ⇒ one +5
+  upstream contribution overshoot cascades; [0x1ce0,0x1e3b) compares
+  CLEAN positionally. **NEXT (session 15):** (1) the MAP contribution
+  walk to find the +5 (the lanes' stream-walk method; suspect list:
+  a pad/parity cell, one cell's SEGDEF alignment, the G27FT fragment
+  placement); fix → boot → the 191 ranges should collapse to
+  true-residual or zero → **G1 exit (seg_cmp ord-27 100%)**; (2) the
+  raw-zone second gate over the 12 new cells once aligned; (3) ord-26
+  continues (SEG26C 5,000/8,191 — the EC1354-stays-BCC + remaining
+  gaps); (4) the DGROUP-layout lane + G2 cutover per the P3 census
+  order. Band standing: **7,744** (+5 over 7,739); fixups **261/429**
+  (cand-side; the 168-record delta = the G2 debt ledger); SEG26C
+  5,000/8,191. No commits.
+
 ## MAIN16.DLL (57 segments — fill at phase 3 start)
 
 ## UNLOCK.EXE (43 segments — twin of HH16; inherits its rows. Corrected

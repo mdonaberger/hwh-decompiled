@@ -69,10 +69,13 @@ extern void far * far Fetch40C72(void far *handle);
 extern void far * far Fetch40Cad(void far *handle);
                              /* seg40:0x0cad add sp,4 */
 
-static WORD far SumBands(void far *w, void far *pair, WORD w2, WORD h);
-                             /* fn8 */
-static WORD far Unk17(void far *w, void far *pair, WORD w2, WORD h);
-                             /* fn17 (LJ0D84) */
+#define CS_GID   ((WORD)0x1120)      /* the push-cs VALUE (ord37 gid) */
+extern void      far ThingSetPos(void far *w, LONG key, WORD dx,
+                                 WORD dy);
+                             /* fn@0x0d84 (LJ0D84) - the landed spelling
+                              * of the old "Unk17" target */
+
+WORD far SetBand(void far *w, void far *e, WORD cs);
 
 #define DG_270d ((void far *)0x270dL)  /* ds:0x270d */
 
@@ -100,9 +103,10 @@ WORD far SumRanges(void far *w, void far *lst, WORD w2, WORD h)
     return di;                          /* 0x07b4 */
 }
 
-WORD far SetBand(void far *w, void far *e)
+WORD far SetBand(void far *w, void far *e, WORD cs)
 {
     WORD r = 0;                         /* [bp-4] */
+    (void)cs;                           /* [bp+0xe] the pushed-cs word */
     void far *rsrc;                     /* [bp-8] = this+0x3a */
 
     if ((char far *)e == (char far *)0L) {           /* 0x07d7 */
@@ -160,12 +164,16 @@ WORD far Measure3(void far *w, WORD w2, WORD h, WORD flag)
 
     pair = Fetch40C72(*(void far * far *)((char far *)w + 8));
                                         /* 0x09b1 add sp,4 */
-    si += SumBands(w, pair, w2, h);     /* 0x09c1 push cs, add sp,0xa */
+    si += SetBand(w, pair, CS_GID);     /* 0x09c1 push cs, add sp,0xa */
     pair = Fetch40C72(*(void far * far *)((char far *)w + 8));
                                         /* 0x09d9 (the +8/+a handle) */
-    si += SumBands(w, pair, w2, h);     /* 0x09e0 push cs, add sp,0xa */
+    si += SetBand(w, pair, CS_GID);     /* 0x09e0 push cs, add sp,0xa */
     pair = Fetch40Cad(*(void far * far *)((char far *)w + 8));
                                         /* 0x09f5 add sp,4 */
-    si += Unk17(w, pair, w2, h);        /* 0x0a06 push cs, add sp,0xa */
+    ThingSetPos(w, *(LONG far *)&pair, w2, h);
+                                        /* 0x0a06 push cs, add sp,0xa
+                                         * (the definer is void; the
+                                         * census si+=ax rides its ax
+                                         * residue - priced) */
     return si;                          /* 0x0a0e */
 }

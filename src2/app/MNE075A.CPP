@@ -18,6 +18,14 @@
 #include <stddef.h>                     /* NULL */
 #include <dos.h>                        /* FP_OFF, FP_SEG */
 
+/* host-parse spellings (the G27B06D8.CPP guard): BCC keeps its
+ * FP_OFF/FP_SEG macros — the guard makes these visible to the
+ * mandated g++ host parse only (inert under BCC). */
+#if !defined(__BORLANDC__)
+#define FP_OFF(fp) ((unsigned)(unsigned long)(fp))
+#define FP_SEG(fp) ((unsigned)(((unsigned long)(fp) >> 16) & 0xffff))
+#endif
+
 typedef unsigned char  BYTE;
 typedef unsigned short WORD;
 typedef long           LONG;
@@ -44,8 +52,9 @@ typedef MenuEntryNode far *ENTRYNODE;
 #endif                              /* MENU_ENTRY_NODE_DEFINED */
 
 #define MENU_ENTRY_SIZE 0x4a
-#define MENU_ENTRY_TAG  0xddc
-#define MENU_ENTRY_TAG2 0xe38
+/* the tag constants retire (session-12 stamps): the tags ride the
+ * cast indices below — [2] = base+8 = 0x0ddc, [25] = base+0x64 =
+ * 0x0e38 at target placement (the G27B06D8 law) */
 
 /* cross-module surface (FUN_ ids are the permanent crosswalk) */
 extern void far * far FarAlloc(WORD cb);                 /* FUN_1000_402a */
@@ -55,15 +64,22 @@ extern void far EntryBaseCtor(WORD nodeOff, WORD nodeSeg,
 extern int  far ColorIndex(void);                        /* FUN_10d0_0cc2,
                              same segment but called FAR (push cs; call),
                              SIGNED int (the (long) widening is a cwde) */
-extern WORD far MenuMethods[];                           /* 10d0:0x0dd4 */
+extern void far * far MenuMethods[];                  /* 10d0:0x0dd4 —
+                             DT27's _MenuMethods alias cell; 4-B
+                             elements so [2]/[25] carry the tags */
 
 /* MenuEntryFromItem @ 10d0:075a (FUN_10d0_075a) — menu-entry node from
  * an existing item: the thing far comes from item+0x44/+0x46 (the bytes
  * push es:[item+0x46] then es:[item+0x44] into EntryBaseCtor's 3/4th
- * args) and +0x48 from item+0x48. (the census's "load sprite resource"
- * label was wrong.) The tag/method stores are written in BYTE order
- * (method word first, tag second) — 0x07ad method -> 0x07b3 tag,
- * 0x07bb method2 -> 0x07c1 tag2. */
+ * args) and +0x48 from item+0x48. (the census's "load sprite
+ * resource" label was wrong.) The tag/method stores are the STAMP PAIRS
+ * (session-12, ext27a §7 row 1): the address-constant far*-store
+ * idiom (G27B06D8.CPP:123-129, boot-proven boot-3) renders
+ * 0x07a9-0x07c6 verbatim — les; [bx+2]<-0 +ADDITIVE OFFSET
+ * (&_MenuMethods); [bx]<-lit(tag) per pair — and lands the two
+ * additive (0x04) OFFSET records at 0x07b1/0x07bf (the old
+ * FP_OFF form rendered 4 les + link-resolved literals: no
+ * records, operand cells 0x0d92-class). */
 ENTRYNODE far MenuEntryFromItem(ENTRYNODE node, ENTRYNODE item)
 {
     if (node == NULL) {
@@ -72,10 +88,16 @@ ENTRYNODE far MenuEntryFromItem(ENTRYNODE node, ENTRYNODE item)
     }
     EntryBaseCtor(FP_OFF(node), FP_SEG(node),
                   item->thingOff, item->thingSeg, 4, (LONG)ColorIndex());
-    node->methodOff  = FP_OFF(MenuMethods);
-    node->tag        = MENU_ENTRY_TAG;
-    node->methodOff2 = FP_OFF(MenuMethods);
-    node->tag2       = MENU_ENTRY_TAG2;
+    *(void far * far *)node =
+        (void far *)&MenuMethods[2];
+                             /* target 0x07a9-0x07b7: les; [bx+2]<-0
+                              * +ADDITIVE OFFSET(&_MenuMethods);
+                              * [bx]<-lit (tag 0x0ddc at target
+                              * placement) */
+    *(void far * far *)((char far *)node + 0x18) =
+        (void far *)&MenuMethods[25];
+                             /* target 0x07b8-0x07c6: the +0x18 pair
+                              * (tag2 0x0e38 at target placement) */
     node->w48        = item->w48;
 done:
     (*(long near *)0x10) += 1;            /* the module live-object count

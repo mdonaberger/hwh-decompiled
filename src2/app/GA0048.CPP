@@ -42,6 +42,14 @@
  * (0x00d7/0x0196/0x0255 `8d 66 fe`) are the target's own bytes — the
  * per-function lea mode of this generation (NEW-1 TU-global mode was
  * FALSIFIED in ROUND-6; no pairing obligation follows from them).
+ *
+ * LANDED-BY-TASM (2026-10-22, session 9): this zone's production path
+ * is src2/skel27/GA48T.ASM — the whole 604 B as ONE period-TASM module
+ * (the M1 ruling: no acquired compiler emits the aggregated EH form).
+ * This file stays as the derivation record ONLY; it no longer stages
+ * (S27CUTEH tuple trimmed to 6 TUs; GA48T.OBJ holds the S27CUT slot).
+ * Boot numbers: band 7,586→7,640; zone [0,0x25c) raw-exact except 6
+ * loader cells. See ga0048-ladder-2026-10-22.md.
  */
 
 #include <stddef.h>

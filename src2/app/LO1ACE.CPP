@@ -104,7 +104,7 @@ WORD far ThingCall(void far *w, LONG key, WORD a, WORD b, WORD c)
                                         /* 0x1b1c add sp,0xa */
 }
 
-static void far WalkAll(void far *w)
+void far WalkAll(void far *w)
 {
     void far *rsrc;
 

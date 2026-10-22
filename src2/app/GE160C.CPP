@@ -1,4 +1,8 @@
 /*
+ * LANDED-BY-TASM (2026-10-22, session 11): this fn's production path
+ * is src2/skel27/GE160CT.ASM (the -3 codegen classes authored).
+ * This file stays as the derivation record ONLY; it retired from
+ * the S27CA compile tuple. See ladder-cells-4-7-2026-10-22.md.
  * GE160C.CPP — MAIN16.DLL seg 27 (gid 0x10d0), the pose factory that
  * opens G27E ([0x160c,0x1698))
  * Hollywood High (1996) by Theatrix Interactive
@@ -35,10 +39,6 @@ extern void  far BaseInit(void far *node);     /* seg29:0x18d0 */
 extern void  far ListOpen28(void far *field);  /* seg28:0x02e2 */
 extern void  far PoseReset(void far *node);    /* 10d0:0x1698 (PSR1698) */
 extern void  far MenuAppendAll(void far *node, WORD a, WORD b);
-extern void far * far PoseMethods[];
-                             /* the G27FT pose method table (band tail;
-                              * the stamp anchors its base, entry [2] =
-                              * PoseReset's slot) */
                              /* 10d0:0x17c7 (MAA17C7 Y1) */
 
 /* GE160C @ 10d0:160c — PoseCreate (the G27E factory). Byte walk:
@@ -67,12 +67,8 @@ void far * far PoseCreateE(void far *node, WORD a, WORD b)
             goto done;
     }
     BaseInit(node);
-    *(void far * far *)node =
-        (void far *)&PoseMethods[2];
-                             /* the pose method cell (target 0x1e37 =
-                              * _PoseMethods base + 8): the far-static
-                              * address renders the additive pair (imm +
-                              * SEGMENT fix 0x164d, the GA025C law) */
+    *(void far * far *)node = (void far *)0x1e37L;
+                             /* imm 0x1e37 + seg-27 OFF fixup 0x164d */
     ListOpen28((char far *)node + 5);
     PoseReset(node);
     MenuAppendAll(node, a, b);

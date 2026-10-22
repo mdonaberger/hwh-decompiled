@@ -2,6 +2,12 @@
  * MTC0C6A.CPP — MAIN16.DLL seg 27 (gid 0x10d0), the pose/verb menu family
  * Hollywood High (1996) by Theatrix Interactive
  *
+ *
+ * LANDED-BY-TASM (session 13): retired from the band link by
+ * src2/skel27/MTC0C6AT.ASM (88 B; predictor 0 hard diffs, 3/3 record
+ * sites). Classes closed: the fused-dword push (66 26 ff 77 44 -> two
+ * word pushes) and the lea-sp,[bp-2] epilogue. See
+ * src2/target/ord27-residuals-2026-10-22.md.
  * Phase-D draft — EntryMatches @ 10d0:0c6a (FUN_10d0_0c6a)
  *
  *   span [0x0c6a,0x0cc2)  88 B   (retf at 0x0cc1)

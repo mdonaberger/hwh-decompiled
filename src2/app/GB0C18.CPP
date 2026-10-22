@@ -1,4 +1,8 @@
 /*
+ * LANDED-BY-TASM (2026-10-22, session 11): this fn's production path
+ * is src2/skel27/GB0C18T.ASM (the -3 codegen classes authored).
+ * This file stays as the derivation record ONLY; it retired from
+ * the S27CA compile tuple. See ladder-cells-4-7-2026-10-22.md.
  * GB0C18.CPP — MAIN16.DLL seg 27 (gid 0x10d0), the popup remove+hide pair
  * Hollywood High (1996) by Theatrix Interactive
  *
