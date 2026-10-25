@@ -29,15 +29,18 @@
 ; 191 shift-class ranges); the RSP move is documented in
 ; src2/target/g1-plus5-2026-10-22.md (the CEO's wiring step).
         .286
+        EXTRN   @Op28_0039$qnv:FAR   ; fixpar2 demand
+        EXTRN   @Op28_0106$qnv:FAR   ; fixpar2 demand
+        EXTRN   @PoseDtor$qn8PoseNode:FAR   ; fixpar2 demand
 SEG27   SEGMENT BYTE PUBLIC 'CODE'
         PUBLIC _PoseMethods
         DB 0FFh,0FFh,000h,000h          ; 0x1e1f tail fragment cell 1 (s4:2ca3)
         DB 000h,000h,000h,000h          ; 0x1e23 NULL gap (unmasked: MUST be zeros)
-        DB 0FFh,0FFh,000h,000h          ; 0x1e27 tail fragment cell 2 (s28:0039)
-        DB 0FFh,0FFh,000h,000h          ; 0x1e2b tail fragment cell 3 (s28:0106)
+        DD      FAR PTR @Op28_0039$qnv                  ; 0x1e27 st3 -> (28,0x0039) EMITTED (fixpar2)
+        DD      FAR PTR @Op28_0106$qnv                  ; 0x1e2b st3 -> (28,0x0106) EMITTED (fixpar2)
 _PoseMethods     LABEL WORD
         DB 0FFh,0FFh,000h,000h          ; 0x1e2f entry[0] (s4:2b91)
         DB 000h,000h,000h,000h          ; 0x1e33 entry[1] NULL (unmasked: zeros)
-        DB 0FFh,0FFh,000h,000h          ; 0x1e37 entry[2] (s27:1706 PoseReset)
+        DD      FAR PTR @PoseDtor$qn8PoseNode           ; 0x1e37 st3 -> (27,0x1706) EMITTED (fixpar2)
 SEG27   ENDS
         END

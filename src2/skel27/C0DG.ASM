@@ -32,14 +32,20 @@ ifdef	__LARGE__
 ifndef	_BUILDRTLDLL
                 extrn GETMODULEHANDLE:far
                 extrn GETPROCADDRESS:far
-                extrn __LockDLL:DIST
+; 002-r2 (2026-10-23): `extrn __LOCKDLL:DIST` DELETED - the symbol
+; debt-converts (no resolver: CRTLDLL dropped; ABS0 AT-seg fataled
+; TLINK; the target slot needs no fixup - see the DB law at :234).
 else
 		extrn ___cg_init:DIST
 		extrn ___cg_exit:DIST
 		extrn __CG_QUIET:DIST
 endif
 endif
-                extrn __setupio:near    ;required!
+; G8-r2 law (2026-10-23, measured): the stock `extrn __setupio:near`
+; lib-pull line is DELETED. The r1 /ml flip made it live-mixed and it
+; pulled CWL setupio.c (+6 INITDATA: its near-02 self-registration) and
+; setvbuf.c (+4 zero _DATA); the target carries neither (14 SE entries,
+; _DATA ends 0x4eb4).
 
                 public LibEntry         ;Entry point for the DLL
                 publicdll WEP
@@ -67,7 +73,10 @@ __ScanTodVector label word
 
 _FPSEG          segment
                 public __FPVector
-__FPVector      dd      0
+; G8 law (2026-10-23, measured): the target's FPSEG at [0x4eb4,0x4eb8) is
+; `26 16 00 00` - TLINK places _FPSEG right after the _DATA chain ends, so
+; the value must be 0x1626, not the placeholder 0.
+__FPVector      dd      001626h
                 ends
 
 _DATA           segment
@@ -118,6 +127,30 @@ _abend          dw      1               ;If LibEntry is called gets set to
 CopyRight       db      'Borland C++ - Copyright 1995 Borland Intl.',0
                 ends
 
+; 029-corridor-fix (2026-10-23, org 20261023-2124): BYTE, not the TASM
+; WORD default. The _TEXT PHYSICAL takes its alignment from the FIRST
+; contributor - C0D - and TLINK pads a WORD-physical's close to even:
+; the session-28 vacate let _TEXT close ODD for the first time (chain
+; ends 24,581 = 0x6005) and the 21:22 boot rendered 24,582 with ONE
+; trailing 00 at 0x6005 (the pad). The vendor's _TEXT closes odd, so
+; the physical must be BYTE. Internal per-contribution pads are
+; per-segdef (boot-proven: every band/corridor landing is
+; target-exact); only the end pad disappears.
+; 001-flags-seams CORRECTION (2026-10-23, org 20261023-2235,
+; tool-measured): the physical-close theory above is REFUTED - the
+; 22:33 boot still rendered 24,582 with the bare (TASM-default WORD)
+; _TEXT, and the target itself CARRIES C0D's word-align zero at 411
+; (our seg-1 is byte-equal through 0x6004), so the physical stays
+; WORD and closes nothing. THE MEASURED LAW: TLINK pads a
+; contribution's END to even when that contribution's own SEGDEF is
+; WORD+ and its placed end is odd; BYTE-declared contributions never
+; pad (seg-2 proof: seven +1s exactly at the odd-placement-ends of
+; the WORD-declared S2* cells; seg-1 proof: the WORD cells here end
+; even and never pad). The ord-1 +1 is therefore S1TIMEB's pad -
+; _TEXT SEGMENT WORD PUBLIC 'CODE' over [0x54f0,0x6005) ending 24,581
+; ODD - and the fix is S1TIMEB -> BYTE (CEO routing; not this file).
+; This bare `_TEXT segment` STAYS: C0D ends 412 (even) and the
+; zero at 411 is target-true.
 _TEXT           segment
 
 LibEntry        proc far
@@ -209,14 +242,34 @@ endif
 
                 mov     ax,ds
                 mov     es,ax
-                mov     si,offset DGROUP:InitStart      ;si = start of table
-                mov     di,offset DGROUP:InitEnd        ;di = end of table
+; 001 lane-1 (2026-10-23, org 20261023-1136): the target bakes DGROUP
+; 0x4eb2/0x4ee8 here - the shipped init SE span [0x4eb2,0x4ee8), 9
+; records (DGROUP bytes raw-0-equal across [0x4eb2,0x4f0c); the SE
+; far entries ride seg57 st3 records, near entries are raw-baked). The
+; scaffold's InitStart/InitEnd symbols sit at 0x4eb8/0x4f00 (the stub
+; span). 001-s1-fpconv FLIP (2026-10-23, org 20261023-1236): LANDED -
+; the wild-call hazard is retired at this session's cutover (EXT27
+; retires; lane 6's S1STR2 carries the seg1:0x1626 real body), so the
+; DB-verbatim rows replace the symbolic pair (the boot-green 5-B-debt
+; state ends; image-exact bake):
+                DB      0BEh,0B2h,04Eh                  ;mov si,->0x4eb2
+                DB      0BFh,0E8h,04Eh                  ;mov di,->0x4ee8
 
                 call    Initialize
                 mov     _abend, 0                       ; Set LibEntry called
 
                 ;invoke the C routine to do any special initialization
 @@Main:         call    LIBMAIN         ;invoke the 'C' routine (result in AX)
+                ; 001 lane-1 debt law (2026-10-23): the target bakes the
+                ; far-call placeholder 9a ff ff 00 00 here + an st3
+                ; internal record -> (2,0x1daa) (LibEntry's LIBMAIN). This
+                ; call is LIVE at every boot - a literal placeholder would
+                ; far-call 0000:FFFF - so the real `call LIBMAIN` stays;
+                ; TLINK resolves it near against the scaffold stub
+                ; (90 0e e8 rel16, no record - the L8 rewrite class) and
+                ; the 5-B image diff self-heals when seg 2 lands with the
+                ; LIBMAIN provider at 0x1daa. Filed lane-coordination debt,
+                ; NOT a G2 record debt.
                 or  ax, ax
 
 ifdef	__LARGE__
@@ -224,7 +277,12 @@ ifndef	_BUILDRTLDLL
                 jz  @@LibMainRet
 
                 push    ax
-                call    __LockDLL
+                DB      090h, 00Eh, 0E8h, 0D5h, 04Fh
+                ; 002-r2 law: iso MAIN16 seg1 rel 0x7e-0x82 = the
+                ; RESOLVED dual-flavor lock call (nop/push cs/call
+                ; +0x4FD5 -> lock routine at seg1 rel 0x5058; NO
+                ; fixup record at the slot). DB-verbatim - identical
+                ; 5 B to the emitted `call __LOCKDLL` far slot.
                 mov 	__LockRTLHandle, ax
                 push	ds
 		mov	ax, OFFSET KERNELSTRING
@@ -274,7 +332,15 @@ __cleanup       PROC    DIST
                 mov     es,ax
                 push    si
                 push    di
-                mov     si,offset DGROUP:ExitStart
+; 001 lane-1 (2026-10-23): ExitStart DB-verbatim = the target bake
+; 0x4ee8 (exit SE span [0x4ee8,0x4f0c), 6 records; ExitEnd symbolic
+; already emits 0x4f0c both sides). BOOT-SAFE NOW: every callee in the
+; flipped span is already executed by today's init walk (0x16c4,
+; 0x3685, 0x3843, 0x4000 - the cand seg57 records bind them to
+; boot-proven stubs); the flip only moves them from the init walk to
+; the exit walk (the shipped grouping). The far entries ride seg57
+; st3 records; near entries are raw-baked offsets.
+                DB      0BEh,0E8h,04Eh                  ;mov si,->0x4ee8 (was offset DGROUP:ExitStart)
                 mov     di,offset DGROUP:ExitEnd
                 call    Cleanup
                 pop     di
@@ -324,6 +390,16 @@ endif
 
                 push    nParam
                 call    __WEP
+                ; 001 lane-1 debt law (2026-10-23): the target bakes
+                ; 9a ff ff 00 00 + st3 internal -> (2,0x1dd1) here (WEP's
+                ; __WEP call). Same live-path class as the @@Main LIBMAIN
+                ; debt: real call kept (boot-safe near resolution against
+                ; the scaffold stub), self-heals when seg 2 lands.
+                ; The `call __cexit` two rows down carries the same class
+                ; as a 2-B rel16 operand debt: the target resolved it near
+                ; to seg1 0x579a (90 0e e8 a8 48); ours resolves near to
+                ; the stub provider (90 0e e8 46 1a today) and self-heals
+                ; when the exit-signal lane lands the real __cexit body.
                 push    ax
                 call    __cexit         ; perform cleanup without exiting
 

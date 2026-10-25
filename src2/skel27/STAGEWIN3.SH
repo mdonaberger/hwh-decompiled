@@ -10,7 +10,7 @@
 # Boot: sh src2/skel27/RUNCMPWIN3.SH
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 APP=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/app
 mkdir -p "$W/CMPWIN3/OBJ" "$W/CMPWIN3/SRC"
 for f in FD07BA EC1354 GB07E5 PSC1594 GE160C PSD1706 TT025C; do

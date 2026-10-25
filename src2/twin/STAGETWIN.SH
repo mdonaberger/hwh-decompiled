@@ -7,7 +7,7 @@
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
 TWIN=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/twin
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 mkdir -p "$W/TWIN/OBJ" "$W/TWIN/SRC" "$W/TWIN/DEF"
 # the staged TU kit (DgroupS1, parse-clean 4/4) + the WinMain fix
 for f in DGDDE.CPP DGDDS.CPP DGDDT.CPP DGREC.CPP; do
@@ -19,7 +19,7 @@ cp "$SDIR/DGMAIN.C" "$W/TWIN/SRC/"
 # from the band's RTL 6.5 flow (TASM.CFG pins C:\BCRTL\RTLINC\COMMON16)
 cp "$SDIR/C0WG.ASM" "$W/TWIN/SRC/"
 mkdir -p "$W/TWIN/INC"
-cp /Users/mitch/.cache/hh-borland/win31/Win/BCRTL8/RTLINC/COMMON16/* "$W/TWIN/INC/"
+cp /Users/mitch/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BCRTL8/RTLINC/COMMON16/* "$W/TWIN/INC/"
 # RSPs: compile cell + 4 link cells (2 full-DEF + 2 P19S-fallback)
 cp "$SDIR"/DGCMP.RSP "$SDIR"/DGH16.RSP "$SDIR"/DGUNL.RSP \
   "$SDIR"/DGH16B.RSP "$SDIR"/DGUNLB.RSP "$W/TWIN/"
@@ -52,5 +52,5 @@ echo "--- staged manifest (md5) ---"
   done
 printf "%s  DGDGATE.BAT\n" "$(md5 -q "$W/DGDGATE.BAT")"
 echo "--- next: sh src2/build/run_vm.sh TWIN/DGDONE.FLG 600 ; then ---"
-echo "---   python3 src2/tools/dgroup_fixups.py exe ~/.cache/hh-borland/work/TWIN/DGH16.EXE ---"
-echo "---   python3 src2/tools/dgroup_fixups.py exe ~/.cache/hh-borland/work/TWIN/DGUNL.EXE ---"
+echo "---   python3 src2/tools/dgroup_fixups.py exe ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/TWIN/DGH16.EXE ---"
+echo "---   python3 src2/tools/dgroup_fixups.py exe ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/TWIN/DGUNL.EXE ---"

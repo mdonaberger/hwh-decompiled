@@ -30,6 +30,8 @@
 ; walk): EMITTED 20 (st2 DGROUP x3, st2 SELF x3, st3 x14: chkstk x3,
 ; ___InitExceptBlocks x3, seg34 @EntryInit10$qnvt1 x2, @EntryQuery$
 ; qnvt1 x1, @EntryRelease$qnvus x3, @TextListInit$qnvt1 x2);
+; [001-r1: the 3 st2 DGROUP rows RESTORED to literal b8 ff ff - image
+; law L9; records re-filed to the G2 ledger -> EMITTED 17]
 ; NOT EMITTABLE 10 (st5: module chains 0x36/0x3e/0x46, per-fn chains
 ; 0x110/0x118 + 0x1cf/0x1d7, trio `mov bx` cells 0x5e/0x130/0x1ef - M3
 ; law, raw FF FF = the target's own bytes); DEFER-RAW 9 (the block TD
@@ -116,7 +118,7 @@ TR26BLK LABEL WORD                     ; s26:0x0000 (the st2-SELF anchor
 
 ; ===== [0x0048,0x00de) trio-A (150 B) =====
 TR48A:
-        mov     ax, DGROUP             ; 0x0048 b8 +st2(DGROUP)@0x0049
+        DB      0B8h,0FFh,0FFh                          ; 0x0048 armed-mov imm-literal debt (57,0x1dde) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                     ; 0x004b 45 (the -ml far frame)
         push    bp                     ; 0x004c 55
         mov     bp, sp                 ; 0x004d 8b ec
@@ -204,7 +206,7 @@ TRDEBLK LABEL WORD                     ; s26:0x00de
 
 ; ===== [0x011a,0x019d) trio-B (131 B) =====
 TR11A:
-        mov     ax, DGROUP             ; 0x011a b8 +st2@0x011b
+        DB      0B8h,0FFh,0FFh                          ; 0x011a armed-mov imm-literal debt (57,0x1dde) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x011d
         push    bp                     ; 0x011e
         mov     bp, sp                 ; 0x011f
@@ -287,7 +289,7 @@ TRD9BLK LABEL WORD                     ; s26:0x019d
 
 ; ===== [0x01d9,0x025c) trio-C (131 B) =====
 TR1D9:
-        mov     ax, DGROUP             ; 0x01d9 b8 +st2@0x01da
+        DB      0B8h,0FFh,0FFh                          ; 0x01d9 armed-mov imm-literal debt (57,0x1dde) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x01dc
         push    bp                     ; 0x01dd
         mov     bp, sp                 ; 0x01de

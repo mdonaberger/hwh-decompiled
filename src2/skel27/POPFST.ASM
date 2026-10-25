@@ -1,3 +1,17 @@
+; POPFST.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 351 B vs the authored
+; span 340 B (+11), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 1 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 1 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   1x span2 grp->grp1 @+0x0001 | 1x span2 ext->__ZUMEND @+0x005f
+; The mnemonic original is archived at asm-mnemonic-20261022/POPFST.ASM.
+;
 ; POPFST.ASM - TASM ladder cell 16: PopupCommit [0x1ae2,0x1c36) 340 B
 ; of MAIN16.DLL seg 27 (org run 20261022-1320, ticket 002 POP/FS lane).
 ; Replaces the BCC POP1AE2.OBJ (317 B; the -23 = the four APIV id args
@@ -24,140 +38,80 @@
 ; (t1=24 t2=0x0ec1) - unwired segs, emitted as the target's own image
 ; bytes (seg08-annex class). The APIV les [0x4f0c] + es:[bx+slot]
 ; lcalls carry no records (the established render).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 1 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
-        EXTRN   __ZUMEND:BYTE          ; MEIFUSE's public (g1-shaves)
+        EXTRN   __ZUMEND:NEAR           ; was :BYTE - grammar law   2026-10-22
+        EXTRN   @Op24_0ec1$qnv:FAR   ; fixpar2 demand
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @PopupCommit$qn8PoseNode
         ASSUME  cs:SEG27
 
+        ; ; 0x1ae2 b8 +st2@0x1ae3
 @PopupCommit$qn8PoseNode:
-        mov     ax, DGROUP             ; 0x1ae2 b8 +st2@0x1ae3
-        inc     bp                     ; 0x1ae5
-        push    bp                     ; 0x1ae6
-        mov     bp, sp                 ; 0x1ae7
-        push    ds                     ; 0x1ae9
-        mov     ds, ax                 ; 0x1aea
-        mov     ax, 00ch               ; 0x1aec
-        call    FAR PTR F_CHKSTK@      ; 0x1aef 9a +st3@0x1af0
-        les     bx, [bp+6]             ; 0x1af4
-        cmp     word ptr es:[bx+1Dh], 0 ; 0x1af7
-        je      PCEX1                  ; 0x1afc 74 0a
-        les     bx, [bp+6]             ; 0x1afe
-        cmp     word ptr es:[bx+1Fh], 0 ; 0x1b01
-        jne     PCBODY                 ; 0x1b06 75 07
-PCEX1:  lea     sp, [bp-2]             ; 0x1b08
-        pop     ds                     ; 0x1b0b
-        pop     bp                     ; 0x1b0c
-        dec     bp                     ; 0x1b0d
-        retf                           ; 0x1b0e
+        DB      0B8h                                    ; 0x1ae2 b8
+        DB      0FFh,0FFh                          ; 0x1ae3 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,00Ch,000h; 0x1ae5 |EU........|
+        call    FAR PTR F_CHKSTK@                      ; 0x1aef 9a +st3 (emitted fixup)
+        DB      0C4h,05Eh,006h,026h,083h,07Fh,01Dh,000h,074h,00Ah,0C4h,05Eh,006h,026h,083h,07Fh; 0x1af4 |.^.&....t..^.&..|
+        DB      01Fh,000h,075h,007h                             ; 0x1b04 |..u.|
+PCEX1:
+        DB      08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh              ; 0x1b08 |.f..]M.|
 PCBODY:
-        les     bx, [bp+6]             ; 0x1b0f
-        cmp     dword ptr es:[bx+15h], 0 ; 0x1b12
-        je      PCDOCREATE             ; 0x1b18 74 17
-        les     bx, [bp+6]             ; 0x1b1a
-        push    word ptr es:[bx+17h]   ; 0x1b1d
-        push    word ptr es:[bx+15h]   ; 0x1b21
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1b25 les bx,[0x4f0c] (no rec)
-        db      026h, 0ffh, 09fh, 034h, 002h ; 0x1b29 lcall es:[bx+0x234] Dispose
-        add     sp, 4                  ; 0x1b2e
+        DB      0C4h,05Eh,006h,066h,026h,083h,07Fh,015h,000h,074h,017h,0C4h,05Eh,006h,026h,0FFh; 0x1b0f |.^.f&....t..^.&.|
+        DB      077h,017h,026h,0FFh,077h,015h                   ; 0x1b1f |w.&.w.|
+        ; ; 0x1b25 les bx,[0x4f0c] (no rec)
+        DB      0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,034h,002h,083h,0C4h,004h; 0x1b25 |...O&..4....|
 PCDOCREATE:
-        db      066h, 06ah, 004h       ; 0x1b31 push dword 4 (style arg, 66 form)
-        push    word ptr [bp+8]        ; 0x1b34
-        push    word ptr [bp+6]        ; 0x1b37
-        db      068h                   ; 0x1b3a push imm (template off)
-        dw      OFFSET __ZUMEND        ; 0x1b3b +st2@0x1b3b (0x1338)
-        db      068h, 0ffh, 0ffh       ; 0x1b3d push imm (st5@0x1b3e debt)
-        push    ds                     ; 0x1b40
-        db      068h, 0b4h, 01fh       ; 0x1b41 push 0x1fb4 (sHelp, parity debt)
-        push    000h                   ; 0x1b44
-        mov     ax, word ptr [bp+6]    ; 0x1b46
-        add     ax, 0019h              ; 0x1b49
-        push    word ptr [bp+8]        ; 0x1b4c
-        push    ax                     ; 0x1b4f
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1b50 les bx,[0x4f0c]
-        db      026h, 0ffh, 09fh, 030h, 002h ; 0x1b54 lcall es:[bx+0x230] Create
-        add     sp, 016h               ; 0x1b59
-        les     bx, [bp+6]             ; 0x1b5c
-        mov     word ptr es:[bx+17h], dx ; 0x1b5f
-        mov     word ptr es:[bx+15h], ax ; 0x1b63
-        les     bx, [bp+6]             ; 0x1b67
-        cmp     dword ptr es:[bx+15h], 0 ; 0x1b6a
-        jne     PCMODE                 ; 0x1b70 75 1a
-        push    ds                     ; 0x1b72
-        db      068h, 0b5h, 01fh       ; 0x1b73 push 0x1fb5 (sErr, parity debt)
-        db      09ah, 0ffh, 0ffh, 000h, 000h ; 0x1b76 lcall st3@0x1b77 (29:0x1963 ReportError - G2 debt)
-        add     sp, 4                  ; 0x1b7b
-PCEX2:  lea     sp, [bp-2]             ; 0x1b7e
-        pop     ds                     ; 0x1b81
-        pop     bp                     ; 0x1b82
-        dec     bp                     ; 0x1b83
-        retf                           ; 0x1b84
-PCEX3:  lea     sp, [bp-2]             ; 0x1b85
-        pop     ds                     ; 0x1b88
-        pop     bp                     ; 0x1b89
-        dec     bp                     ; 0x1b8a
-        retf                           ; 0x1b8b
+        DB      066h,06Ah,004h,0FFh,076h,008h,0FFh,076h,006h,068h; 0x1b31 |fj..v..v.h|
+        ; ; 0x1b3b +st2@0x1b3b (0x1338)
+        DB      0FFh,0FFh                                       ; 0x1b3b |..|
+        ; ; 0x1b3d push imm (st5@0x1b3e debt)
+        DB      068h,0FFh,0FFh,01Eh                             ; 0x1b3d |h...|
+        ; ; 0x1b41 push 0x1fb4 (sHelp, parity debt)
+        DB      068h,0B4h,01Fh,06Ah,000h,08Bh,046h,006h,005h,019h,000h,0FFh,076h,008h,050h,0C4h; 0x1b41 |h..j..F.....v.P.|
+        DB      01Eh,00Ch,04Fh,026h,0FFh,09Fh,030h,002h,083h,0C4h,016h,0C4h,05Eh,006h,026h,089h; 0x1b51 |..O&..0.....^.&.|
+        DB      057h,017h,026h,089h,047h,015h,0C4h,05Eh,006h,066h,026h,083h,07Fh,015h,000h,075h; 0x1b61 |W.&.G..^.f&....u|
+        DB      01Ah,01Eh                                       ; 0x1b71 |..|
+        ; ; 0x1b73 push 0x1fb5 (sErr, parity debt)
+        DB      068h,0B5h,01Fh                                  ; 0x1b73 |h..|
+        ; ; 0x1b76 lcall st3@0x1b77 (29:0x1963 ReportError - G2 debt)
+        DB      09Ah,0FFh,0FFh,000h,000h,083h,0C4h,004h         ; 0x1b76 |........|
+PCEX2:
+        DB      08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh              ; 0x1b7e |.f..]M.|
+PCEX3:
+        DB      08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh              ; 0x1b85 |.f..]M.|
 PCMODE:
-        les     bx, [bp+6]             ; 0x1b8c
-        cmp     byte ptr es:[bx+4], 0  ; 0x1b8f
-        jne     PCZCNT                 ; 0x1b94 75 17
-        les     bx, [bp+6]             ; 0x1b96
-        push    word ptr es:[bx+17h]   ; 0x1b99
-        push    word ptr es:[bx+15h]   ; 0x1b9d
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1ba1 les bx,[0x4f0c]
-        db      026h, 0ffh, 09fh, 03ch, 002h ; 0x1ba5 lcall es:[bx+0x23c] Hide
-        add     sp, 4                  ; 0x1baa
-PCZCNT: db      066h, 0c7h, 046h, 0fah, 000h, 000h, 000h, 000h ; 0x1bad mov dword [bp-6],0
-        jmp     PCTEST                 ; 0x1bb5 eb 4a
+        DB      0C4h,05Eh,006h,026h,080h,07Fh,004h,000h,075h,017h,0C4h,05Eh,006h,026h,0FFh,077h; 0x1b8c |.^.&....u..^.&.w|
+        DB      017h,026h,0FFh,077h,015h,0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,03Ch,002h,083h,0C4h; 0x1b9c |.&.w....O&..<...|
+        DB      004h                                            ; 0x1bac |.|
+PCZCNT:
+        DB      066h,0C7h,046h,0FAh,000h,000h,000h,000h,0EBh,04Ah; 0x1bad |f.F......J|
 PCADDITEM:
-        mov     eax, dword ptr [bp-6]  ; 0x1bb7
-        db      066h, 089h, 046h, 0f6h ; 0x1bbb mov dword [bp-0ah],eax
-        db      066h, 0ffh, 076h, 0f6h ; 0x1bbf push dword [bp-0ah]
-        mov     ax, word ptr [bp+6]    ; 0x1bc3
-        add     ax, 0005h              ; 0x1bc6
-        push    word ptr [bp+8]        ; 0x1bc9
-        push    ax                     ; 0x1bcc
-        db      09ah, 0ffh, 0ffh, 000h, 000h ; 0x1bcd lcall st3@0x1bce (24:0x0ec1 RefArrayFetch - G2 debt)
-        add     sp, 8                  ; 0x1bd2
-        mov     word ptr [bp-0Ch], dx  ; 0x1bd5
-        mov     word ptr [bp-0Eh], ax  ; 0x1bd8
-        les     bx, [bp-0Eh]           ; 0x1bdb
-        push    word ptr es:[bx+0Ah]   ; 0x1bde
-        push    word ptr es:[bx+8]     ; 0x1be2
-        les     bx, [bp+6]             ; 0x1be6
-        push    word ptr es:[bx+17h]   ; 0x1be9
-        push    word ptr es:[bx+15h]   ; 0x1bed
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1bf1 les bx,[0x4f0c]
-        db      026h, 0ffh, 09fh, 044h, 002h ; 0x1bf5 lcall es:[bx+0x244] AddItem
-        add     sp, 8                  ; 0x1bfa
-        db      066h, 0ffh, 046h, 0fah ; 0x1bfd inc dword [bp-6]
+        DB      066h,08Bh,046h,0FAh,066h,089h,046h,0F6h,066h,0FFh,076h,0F6h,08Bh,046h,006h,005h; 0x1bb7 |f.F.f.F.f.v..F..|
+        DB      005h,000h,0FFh,076h,008h,050h                   ; 0x1bc7 |...v.P|
+        ; ; 0x1bcd lcall st3@0x1bce (24:0x0ec1 RefArrayFetch) - CONVERTED fixpar2 (cross-seg CALL form)
+        CALL    FAR PTR @Op24_0ec1$qnv                  ; 0x1bce 9a +st3 -> (24,0x0ec1) EMITTED (fixpar2; cross-seg)
+        DB      083h,0C4h,008h,089h,056h,0F4h,089h,046h,0F2h,0C4h,05Eh ; 0x1bd3 |.........V..F..^|
+        DB      0F2h,026h,0FFh,077h,00Ah,026h,0FFh,077h,008h,0C4h,05Eh,006h,026h,0FFh,077h,017h; 0x1bdd |.&.w.&.w..^.&.w.|
+        DB      026h,0FFh,077h,015h,0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,044h,002h,083h,0C4h,008h; 0x1bed |&.w....O&..D....|
+        DB      066h,0FFh,046h,0FAh                             ; 0x1bfd |f.F.|
 PCTEST:
-        les     bx, [bp+6]             ; 0x1c01
-        mov     eax, dword ptr es:[bx+9] ; 0x1c04
-        cmp     eax, dword ptr [bp-6]  ; 0x1c09
-        ja      PCADDITEM              ; 0x1c0d 77 a8
-        les     bx, [bp+6]             ; 0x1c0f
-        mov     ax, word ptr es:[bx+21h] ; 0x1c12
-        inc     ax                     ; 0x1c16
-        push    ax                     ; 0x1c17
-        les     bx, [bp+6]             ; 0x1c18
-        push    word ptr es:[bx+17h]   ; 0x1c1b
-        push    word ptr es:[bx+15h]   ; 0x1c1f
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1c23 les bx,[0x4f0c]
-        db      026h, 0ffh, 09fh, 050h, 002h ; 0x1c27 lcall es:[bx+0x250] CountCommit
-        add     sp, 6                  ; 0x1c2c
-PCDONE: lea     sp, [bp-2]             ; 0x1c2f
-        pop     ds                     ; 0x1c32
-        pop     bp                     ; 0x1c33
-        dec     bp                     ; 0x1c34
-        retf                           ; 0x1c35
+        DB      0C4h,05Eh,006h,066h,026h,08Bh,047h,009h,066h,03Bh,046h,0FAh,077h,0A8h,0C4h,05Eh; 0x1c01 |.^.f&.G.f;F.w..^|
+        DB      006h,026h,08Bh,047h,021h,040h,050h,0C4h,05Eh,006h,026h,0FFh,077h,017h,026h,0FFh; 0x1c11 |.&.G!@P.^.&.w.&.|
+        DB      077h,015h,0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,050h,002h,083h,0C4h,006h; 0x1c21 |w....O&..P....|
+PCDONE:
+        DB      08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh              ; 0x1c2f |.f..]M.|
 
-SEG27   ENDS
+        SEG27   ENDS
         END

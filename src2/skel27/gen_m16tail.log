@@ -1,0 +1,24 @@
+  O53_06FB.ASM: mint @Op53_09a7$qnv @ 0x09a7 (label above row, no split)
+  O53_06FB.ASM: mint @Op53_0947$qnv @ 0x0947 (label above row, no split)
+  O53_13C0.ASM: mint @Op53_1676$qnv @ 0x1676 (label above row, no split)
+  O8_190F.ASM: PUBLIC @Op8_19d1$qnv stands
+  O8_190F.ASM: PUBLIC @Op8_1a05$qnv stands
+  O8_1A20.ASM: PUBLIC @Op8_1bbf$qnv stands
+  O8_1A20.ASM: PUBLIC @Op8_1bf3$qnv stands
+  O53_025C.ASM: rows 0x02a4-0x02b2 rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_025C.ASM: rows 0x030c-0x0328 rebuilt (1 cut(s), 2 -> 3 lines)
+  O53_04D4.ASM: rows 0x0530-0x053e rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_04D4.ASM: rows 0x058e-0x05aa rebuilt (1 cut(s), 2 -> 3 lines)
+  O53_0A00.ASM: rows 0x0c56-0x0c64 rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_0A00.ASM: rows 0x0c64-0x0c72 rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_0CB2.ASM: rows 0x0cce-0x0cf8 rebuilt (2 cut(s), 3 -> 5 lines)
+  O53_10A5.ASM: rows 0x11c7-0x11d5 rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_10A5.ASM: rows 0x11de-0x11ec rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_13C0.ASM: rows 0x151e-0x152c rebuilt (1 cut(s), 1 -> 2 lines)
+  O53_13C0.ASM: rows 0x153c-0x154a rebuilt (1 cut(s), 1 -> 3 lines)
+  O53_025C.ASM: +EXTRN @Op53_09a7$qnv
+  O53_04D4.ASM: +EXTRN @Op53_0947$qnv
+  O53_0A00.ASM: +EXTRN @Op53_1676$qnv
+  O53_0CB2.ASM: +EXTRN @Op53_1676$qnv
+  O53_10A5.ASM: +EXTRN @Op8_1bbf$qnv, @Op8_1bf3$qnv
+  O53_13C0.ASM: +EXTRN @Op8_19d1$qnv, @Op8_1a05$qnv

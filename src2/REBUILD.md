@@ -20,15 +20,15 @@ resource_manager.cpp` is an empty file.
 | 4 | 1018 | 7998 | engine/* + maint band | todo | |
 | 5 | 1020 | 15689 | scene_composition (RefArray/scene) | todo | same code re-laid-out vs twin (twin_local) — size-match problem, NOT a variant |
 | 6 | 1028 | 248 | census 1028 band | todo | |
-| 7 | 1030 | 8219 | window_manager (span list) | todo | twin match 8200/8219 |
+| 7 | 1030 | 8219 | window_manager (span list) | BYTE-EQUAL | session 22 (skel43 boot 02:5x): 0 raw diffs both EXEs; 9-cell H/U chain wired; 10 (40,*) scaffold sites; ord-7's TLINK same-segment thunk form is the target's own flavor |
 | 8 | 1038 | 8151 | census | todo | |
-| 9 | 1040 | 11903 | census (seg1040) | todo | twin match 11899/11903 |
+| 9 | 1040 | 11903 | census (seg1040) | BYTE-EQUAL | session 23 (skel43 boot 03:5x): 0 raw diffs both EXEs; wired-flags band 0x1d50 == target at all 7 sites; twin match 11899/11903 |
 | 10 | 1048 | 7836 | census (text/ctype family) | todo | twin match 7832/7836 |
 | 11 | 1050 | 7680 | census (prefs band) | todo | |
 | 12 | 1058 | 6693 | actor_manager (token family) | todo | |
 | 13 | 1060 | 27621 | actor_manager (records) | todo | twin match 27603/27621 |
 | 14 | 1068 | 26256 | animation.cpp (rope) | todo | twin match 26254/26256 |
-| 15 | 1070 | 3341 | census | todo | |
+| 15 | 1070 | 3341 | census | BYTE-EQUAL | session 22: 0 raw diffs both EXEs; 5-span H/U chain wired at ord 15; 18 offset-pinned @Op15_* PUBLICs; EXT43 +10 |
 | 16 | 1078 | 7386 | census (api table ctor) | todo | twin 7301B |
 | 17 | 1080 | 7474 | window_manager (api-slot/popup registry) | todo | |
 | 18 | 1088 | 6628 | census | todo | |
@@ -40,7 +40,7 @@ resource_manager.cpp` is an empty file.
 | 24 | 10b8 | 8103 | actor_manager (RefArrayBase) | todo | |
 | 25 | 10c0 | 7999 | actor_manager (list control) | todo | |
 | 26 | 10c8 | 7084 | census | todo | |
-| 27 | 10d0 | 4610 | actor_manager (menu family) | todo | |
+| 27 | 10d0 | 4610 | actor_manager (menu family) | BYTE-EQUAL | session 22 (EXE side): 0 raw diffs both EXEs; 6-cell H/U chain; 11 SELF-CALL RE-BIND debts (TLINK same-segment far-call law); MAIN16 ord 27 separately BYTE-EQUAL since session 21 |
 | 28 | 10d8 | 4011 | actor_manager | todo | |
 | 29 | 10e0 | 11756 | census | todo | |
 | 30 | 10e8 | 2451 | census | todo | |
@@ -51,15 +51,12 @@ resource_manager.cpp` is an empty file.
 | 35 | 1110 | 7290 | census (WinMain) | todo | same code re-laid-out vs twin (twin_local: −72B shift, 76.5% local) |
 | 36 | 1118 | 4552 | census | todo | |
 | 37 | 1120 | 8140 | animation.cpp (far heap) | todo | |
-| 38 | 1128 | 5748 | census | todo | |
+| 38 | 1128 | 5748 | census | BYTE-EQUAL | session 22: 0 raw diffs both EXEs; 6-cell H/U chain (6 twin-delta clusters); 59 import far calls parked @OpIMP_ umbrella (COMMDLG/GDI); 9 SELF-CALL debts |
 | 39 | 1130 | 2879 | census (TTS — src/sound EMPTY) | todo | atlas gap |
-| 40 | 1138 | 15716 | borland_runtime (EH/RTTI RTL) | rtl-by-link | |
-| 41 | 1140 | 3128 | census | todo | |
-| 42 | 1148 | 16 | census | todo | |
+| 40 | 1138 | 15716 | census (g2-queue 2026-10-22) | BYTE-EQUAL | session 22 boot-verified: 0 raw diffs HH16 + UNLOCK (the ord-55 triple fully inherited); twin-delta classes A/B (+0x1AE/-0x640) wired |
+| 41 | 1140 | 3128 | census | BYTE-EQUAL | session 22 boot-verified: 0 raw diffs HH16 + UNLOCK; U-set (UN = M16 -0x634 x22 / -0x63C x3) landed; S41CU retired |
+| 42 | 1148 | 16 | census | BYTE-EQUAL | session 22: island wired standalone (FAR_DATA class law), 16 B, flags 0x0c51 == target exactly; lands at cand ord 44 while CWL bands hold 42/43 (trajectory) |
 | 43 | 1150 | 36562 | DGROUP (data) | todo | derived from .DEF + data segs; the ONE genuine twin variant — DATA, not code: HH16 36,562B vs UNLOCK 34,234B string tables |
-<!-- drift: row 40 atlas-source "borland_runtime (EH/RTTI RTL)" + status rtl-by-link predate the ledger (ledger notes ord 40 = NO ATLAS); not moved — atlas column is out of scope. Row 1 note "20582/21366 match vs UNLOCK twin" not re-derived from ledger (twin% 96.13 = 19488/20272 fixup-masked comparable); kept verbatim per task rules. Row 42 note "see raw table for len" removed — it referenced the previously-missing bytes cell, now 16 per ledger. -->
-
-## Session log
 
 - 2026-10-19 (pre-flight): plan written; TLINK 7.1 correction recorded;
   dosbox-x installed; BC++ 4.52 ISO downloading; ne_cmp.py written.
@@ -1836,6 +1833,316 @@ resource_manager.cpp` is an empty file.
   (cand-side; the 168-record delta = the G2 debt ledger); SEG26C
   5,000/8,191. No commits.
 
+- 2026-10-22 (loop session 15, org run 20261022-1431 — ★ **G1 EXIT:
+  MAIN16 ord-27 BYTE-EQUAL** ★; four workers + CEO, every number
+  director-re-derived). **(i) THE +5 RECONCILED AND THE HIDDEN BLOCKERS
+  CLOSED** (g1-plus5-2026-10-22.md): the MAP walk split the +5 = **+2
+  MEIFUSE** (two `cdq` that TASM renders `66 99` — fixed to `cwd`, the
+  semantically correct 16-bit form) + **+3 = three 1-B TLINK word-align
+  seam pads** at the target's unpadded ODD tail seams (0x1d7b/0x1dcb/
+  0x1e1f) — G27FT + GF1DCBT flipped to BYTE SEGDEFs, new **SC1D7BT**
+  (45 B), **G27FT moved to the last link slot**. TWO hidden 0-B classes
+  the shift had masked: **TLINK's same-seg far-call rewrite** (`9a` →
+  `90 0e e8`) hit 5 bound sites — session-14's unattributed first-div
+  0x0704 was the first — six sites now park as literals (the PTR32
+  literal-debt convention; new **GF1DA8T** 35 B); and **GA04C4T's
+  masked callee error** (0x0704/0x0786 called @EntryMatches but the
+  target datum is 27:0xcc2 = @ColorIndex$qv) — new **PSC1594T** (120 B)
+  closes its four shift-hidden render classes. **(ii) THE GATE**:
+  wiring applied by CEO (PSC1594T/SC1D7BT/GF1DA8T slots; G27FT last;
+  S27CA down to PSR1698+MTL1A18 — 30 of ord-27's 32 modules are now
+  TASM cells); boot S27-DONE zero errors; **`seg_cmp` ord-27: 7,739 B
+  EXACT, 100.0% of non-fixup bytes (6,321/6,321), 0 divergent
+  ranges** — fixups 259/429 (the 170-record delta = the documented G2
+  debt: st5 ×20 census-absent, TD-pool defers, seg-8 literals, the six
+  literal parks — all re-bind at the G2 cutover). pads 48/0.
+  **(iii) THE DGROUP SPEC** (dgroup-main16-spec-2026-10-22.md): ord 57
+  = **20,886 B entirely on disk** (slen == minalloc; the "3,425 + BSS"
+  note was a flags-word misread — P3-census erratum); 38 contiguous
+  blocks Σ=20,886 asserted programmatically, every block owned
+  (596 strings incl the 62 .hhi literals; 135 in-seg POINTER cells =
+  9 table runs; head decodes byte-exact vs staged C0DG.ASM); 2,318
+  consumer records = 2,212 cross-seg + 106 self; cand holds the
+  byte-exact head + sys_errlist (48/48 strings, shifted); the 7-step
+  link-order authoring plan with per-block gates. **(iv) Z1b RULED
+  DEAD END** (seg1-z1b-2026-10-22.md): the CRTLDLL lead's 51 diffs =
+  DGROUP-offset immediates only (zero code-shape), both 4.52 and 5.02
+  members score identically, Theatrix regenerated the EH band — the
+  pad stays per the pad law (211/211 today, no measured byte lost);
+  **seg-1's residual reframed: 366 of 372 differ bytes are
+  DGROUP-offset immediates → Phase A merges into the DGROUP lane**;
+  seg-1 stands 98.2%; EXIT's latent unrelocated `call far 0:0` @0x4990
+  flagged (its fix + the 5-B byte-match are one A/B). **(v) ORD-26
+  GAPS MAPPED** (ord26-gaps-2026-10-22.md): 3,191 B = five spans, all
+  classified; **T349A64** (1,819 B) + **TU11F6** (350 B) authored
+  0-hard-diffs, parked; predicted SEG26C **7,169** on wiring; the
+  EC1354 straddle ([0x349,0xa64) rides EC1354's TU?) = the next CEO
+  ruling. **NEXT (session 16):** (1) wire T349A64 + TU11F6 → boot →
+  SEG26C 7,169/8,191; the EC1354-straddle ruling decides the last
+  1,022-B code span; (2) the DGROUP lane opens for authoring (the
+  7-step plan — it also closes seg-1's 366 B and the ord-43 trio);
+  (3) the G2 record-debt ledger execution begins as DGROUP blocks
+  land (the 170 ord-27 records re-bind); (4) then ords 24–56 widen per
+  the work queue. **Standing: ord-27 BYTE-EQUAL (G1 CLOSED); SEG26C
+  5,000/8,191; seg-1 98.2%; 32 TASM cells + 2 BCC TUs hold ord-27.**
+  No commits.
+
+- 2026-10-22 (loop session 16, org run 20261022-1540 — ORD-26 TO 87.5% +
+  THE DGROUP LANE OPENS + THE STRADDLE RULED; four workers + CEO, boot
+  green, every number director-re-derived). **(i) ORD-26 BATCH 3 WIRED +
+  BOOTED**: T349A64 (1,819 B) + TU11F6 (350 B) + 17 EXT27 stubs
+  (mangle-law calibrated 8/8) + 1 EXT27A literal; two machine-forced CEO
+  rulings — **T349A64 rides link A only** (its @CastNew binds EC1354's
+  in-band public; a stub would dup-fatal; B stays the pre-band evidence
+  artifact at 4,374) and **@ScenePair6$qnvt1t2t3 is BCC-mangle-impossible
+  → EXT27A literal public** (the RefDestructorCount class). Boot:
+  **SEG26C 5,000 → 7,170/8,191 (87.5%**; predicted 7,169, +1 parity).
+  **(ii) THE EC1354 STRADDLE RULED** (ec1354-straddle-2026-10-22.md;
+  3 instruments: near-call closure — TU-EC1354 = {0x1354, 0x1507,
+  0x15bb} ONLY, fn@0x1706 + ED1814 are call-graph isolates; the
+  block-weld law 7-for-7; render probes — the BCC render is structurally
+  wrong, 13–32-B anchored runs, not shape-tweakable): **CEO disposition
+  (b)** — ladder [0x1354,0x16be) 874 B, retire EC1354.OBJ + SEG26PAD;
+  **TU1724.ASM authored** (the straddle span [0x1724,0x19c1), 669 B,
+  0 hard diffs, 31 records); ord-26's endgame = **8,191 EXACT
+  all-cells** (verified programmatically; remaining = the 874-B reladder
+  + 353 B G2-data: 237 descriptor + 116 vt-tail); the batch2 §6
+  trio-weld erratum recorded. **(iii) THE DGROUP LANE OPENED**
+  (dgroup-steps-2026-10-22.md): 3 cells landed byte-gated (DG2C90T 105 +
+  DG3D28T 258 + DG3E2AT 8 — blocks 6-tail/16+17/18), CEO-grafted after
+  C0D.OBJ per the RSP order law; boot: **DGROUP 1,646 → 2,018 EXACT as
+  predicted** (target 20,886; wall-1 block 4 [0x87,0x23f7) is where all
+  52 of ord-27's DGROUP-offset debt t2s live — steps 1-2 re-bind none
+  yet); new law: **block 7 starts ODD (0x2cf9)** → BYTE SEGDEF. **(iv)
+  G2 OPENS — ORD 56 PICKED** (g2-next-2026-10-22.md): the classlib band
+  (3,128 B), **triple byte-twin 98.40%** across MAIN16-56/HH16-41/
+  UNLOCK-41 (one cell set serves three binaries = 9,384 B/pass) and
+  **DGROUP-record-FREE** (zero dependency on the DGROUP lane; the 50 raw
+  diff bytes = 25 DGROUP-immediate runs → literal-debt rows); census: 19
+  far member fns, one 12-fn TU cluster (2,033 B) + 7 singletons;
+  **T0000E8 (232 B) + TA2DE8 (187 B)** gated 0-hard, parked; predicted
+  14.18% non-fixup on wiring (from 0.0%). **(v) BOOT 4 GATES**: zero
+  errors; **ord-27 anchor HOLDS (7,739 / 100.0% / 0 diffs)**; pads 48/0.
+  **NEXT (session 17):** (1) the 874-B EC1354 reladder (ticket staged,
+  003-fast) + wire TU1724 → boot → **ord-26 8,191 EXACT = the second
+  segment gate**; (2) DGROUP steps 3-4 (wall-1 block 4 — the 52-t2
+  unlock + seg-1's 366 B ride it); (3) ord-56's cluster TU (2,033 B,
+  58.6%) + the two islands; (4) wire ord-56's parked cells. **Standing:
+  ord-27 BYTE-EQUAL (anchor); SEG26C 7,170/8,191; DGROUP 2,018/20,886;
+  ord-56 0→14.18% staged; 42 TASM cells total.** No commits.
+
+- 2026-10-22 (loop session 17, org run 20261022-1613 — ★★ **ORD-26
+  BYTE-EQUAL — THE SECOND GATE** ★★ + DGROUP wall-1 landed; four
+  workers + CEO, NINE boots, every fix source-level, every number
+  director-re-derived). **(i) THE EC1354 RELADDER EXECUTED**
+  (EC1354L 874 B first-shot gated; TU1724 re-sliced to its TU-true
+  771 B; the 353-B G2-data spans landed as DGFD3T 237 + DG1F8BT 116;
+  EC1354.OBJ + SEG26PAD retired; T349A64 rejoined link B — the
+  A-only deviation died with the in-cell @CastNew binding). **(ii)
+  THE CEO DEBUG TRAIL TO 8,191** (9 boots, all fix-forward at source
+  level): the `les word ptr` syntax class ×17; **EXT27A +4 literal
+  publics** (EntryQuery$t1t1 / DynListPurge$t1 / CastBind$t1t1 /
+  Op34_1a28$t1 — the session's law: **BCC 4.52 COMPRESSES consecutive
+  repeated class type codes (t1t1→t1); scalars uncompressed** —
+  confirmed by the WireOrd26B2 calibration + OBJ dumps);
+  **TUEB26 SPLIT A/B** (one OBJ cannot express the target interleave —
+  TLINK concatenates an OBJ's same-name contributions adjacently; the
+  T349A64-between-spans zone order needs two OBJs; the weld's raw-DB
+  rel16 stays correct — target addresses unchanged); **BYTE SEGDEF
+  ×4** (T349A64/DGFD3T/CASTTU/DG1F8BT — odd-start cells; the +5 oversize
+  = parity pads at their seams); **4 far-call literal parks**
+  (0x0930/0x0d72/0x0da7/0x138e — TLINK's same-seg `9a`→`90 0e e8`
+  rewrite; the g1-plus5 law; datums to the G2 literal ledger).
+  **GATE: seg_cmp ord-26 = 8,191 B EXACT, 100.0% (6,891/6,891), 0
+  divergent ranges; ord-27 anchor HOLDS; pads 48/0.** **(iii) DGROUP
+  WALL-1 + ZEROS-A LANDED** (dgroup-wall1 doc): 6 carrier cells tiling
+  [0x87,0x24f9) 9,329 B exactly, all byte-gated; the 52-t2 map derived
+  (five unlock PUBLICs: sSelNoSpeak/sPoseFmt3/sPoseTypeMis/sEmpty1FB4/
+  ZA1 — all of ord-27's DGROUP debt lives in wall-1); boot: **DGROUP
+  2,018 → 11,344** (predicted 11,348, −4 pad tolerance; 54.3% of
+  20,886); **premise corrected: seg-1's 366 B live in HH16's own
+  ord-43**, not MAIN16's wall-1 (probe-string-proven; they close at
+  the HH16 ord-43 landing). **(iv) ORD-56 CLUSTER AUTHORED**
+  (T00E8A2D 2,373 B — closure forces the merged form incl the
+  type-descriptor island; 0 hard diffs, 95 records; predicted 88.83%
+  on wiring; TA2DE8 needs BYTE SEGDEF) + **ORD-50 CENSUSED**
+  (4,117 → 3,952 B / 15 spans; **law-grade: ord-50's head [0,0x25c)
+  is byte-identical to ord-26/27's GA48T zone — one cell renders three
+  segments**; T50TRIO 604 + T4421D4 163 gated; the farm OBJ publicly
+  owns PO1D87's relay — PO1D87.CPP ruled dead draft). **NEXT
+  (session 18):** (1) wire ord-56's set (T0000E8 → T00E8A2D → TA2DE8
+  BYTE-SEGDEF + the tail cell [0xae8,0xc38) 419 B first) → the
+  triple-twin gate; (2) wire T50TRIO/T4421D4 + 2 EXT27 stubs; (3)
+  DGROUP wall-2a (the next spec step, ticket 005 staged); (4) then
+  the queue: ord-28's FD07BA standing check, the P2 mass per
+  work-queue. **Standing: ord-26 + ord-27 BOTH BYTE-EQUAL (two of 57
+  segments); DGROUP 11,344/20,886; ord-56 88.83% staged; ord-50
+  5,779-B set staged; 50 TASM cells total.** No commits.
+
+- 2026-10-22 (loop session 19, org run 20261022-1753 — ★★ **ORD-56
+  BYTE-EQUAL — THE THIRD GATE** ★★ + WALL-2a/2b LANDED + THE
+  _STKOVRMSG/obj_gate LAWS; four parallel lanes + CEO, three boots,
+  every fix source-level). **(i) THE TWIN WIRING** (lane 001): ord-56's
+  tail re-measured **336 B** (the "419" was a mislabel; 232+2,373+187+
+  336 = 3,128 closes exactly) = TAE8C38 (five −Vs TypeDescriptor blocks);
+  SEG56→SEG56C rename (the SEG27B merge-anchor law), TA2DE8 BYTE SEGDEF,
+  ord-50 wired T50TRIO→PQ0E6E→T4421D4 into SEG50C + 2 EXT27A stubs.
+  **(ii) THE _STKOVRMSG RULING** (CEO-measured, lane-002-cross-validated):
+  HCHK27G's 30-B "Runtime Error: Stack Overflow" rode H_CHKSTK.OBJ at RSP
+  position 5 into the DGROUP HEAD at 0x88 — the target carries it at
+  **0x4a14** (RTL data links AFTER app data) — wall-1 was landed but +30
+  displaced. RULING: H_CHKSTK.OBJ = last explicit OBJ in both RSPs
+  (length invariant; seg-1 not held; anchors untouched). **(iii) BOOT-1
+  FAIL→fix**: TA2DE8 8× TASM "Illegal immediate" — the 14 bare `[4C3xh]`
+  literals need the `ds:` law (6 loads had silently assembled as
+  IMMEDIATES — the "[Constant] assumed to mean immediate constant"
+  warning class); CEO-fixed, boot-2 green. **(iv) BOOT-2 adjudication**:
+  anchors 100%/0-div; DGROUP **13,286 EXACT as predicted** (wall-1+2a
+  windows byte-exact); SEG50C **5,779 exact** (first divergence 0x25c as
+  predicted — the PQ0E6E farm zone is render-parked, BCC codegen);
+  **ord-56 MISSED 3,118/3,128** → correction 001-r1: OMF truth proved
+  only T00E8A2D drifted (10 B: 3× `6a ff` short-push vs `68 ff ff` + 4×
+  DGROUP-load immediate-vs-memory forms; TA2DE8/TAE8C38 were exact —
+  positional diff smears displacement); converted DB-verbatim (40 labels,
+  59 mnemonic far calls, EXTDEF set verified 59/59 vs the target's NE
+  fixup table). **NEW LAW: `src2/skel27/obj_gate.py`** — a cell is gated
+  only when its TASM-emitted OBJ bytes (OMF LEDATA/LIDATA + FIXUPP chain
+  law) equal the target slice; the python emulator gate is DEAD (TASM's
+  encoder picks different legal forms). **(v) WALL-2a + WALL-2b** (lanes
+  002/005): DG24F9T 1,943 B ONE carrier (no zero seam ≥8 B; the ticket's
+  "1,887" corrected); wall-2b = SIX carriers [0x2cf9,0x3d28) 4,143 B
+  (DG2CF9T/2DFBT/3660T/3674T/38CBT/3CCDT; 13 gates ALL PASS; 0
+  records originate in-range; the lib-tail decomposition corrected:
+  _FD_FMT_E4/E2 precede _stkovrmsg@0x2e0c, then __streams 1,468 B).
+  **(vi) BOOT-3 — ALL GREEN: ord-26 100.0%/0-div · ord-27 100.0%/0-div ·
+  ORD-56 3,128 B EXACT 100.0% 0-div (obj_gate chain GATED 0, TASM
+  truth) · DGROUP 17,428 exact-as-predicted, byte-exact prefix 15,930 B
+  = 76.3% of 20,886, first divergence 0x3e3a (law ≥0x3e32) · pads 48/0 ·
+  zero undefineds.** **(vii) G2 QUEUE** (lane 003): ord-28
+  dispositioned NOT closable (true slice standing 395/988 = 39.98%; the
+  36 SS-override law; 4,072 B unauthored across 7 modules); **the ord-55
+  TRIPLE discovered** — MAIN16-55 = HH16-40 = UNLOCK-40, 3× 15,716 B,
+  pairwise 99.76% (38 B in 19×2-B DGROUP-immediate runs) = **47,148 B
+  per pass, the new biggest lever** (its tail holds all three ord-56
+  providers); ord-39 censused (1,964 B); first cells T3C2FD64 (309 B) +
+  T25C294 (56 B) gated 0, parked. **(viii) G3 SPEC** (lane 004):
+  `hh16-ord43-spec-2026-10-22.md` — 58-block table Σ=36,562 asserted;
+  **seg-1 erratum: the residual is 334 B DGROUP-immediates + 32 B
+  `90 0e e8` stub-rel16, NOT 366** (seg1-z1b's classification carried 16
+  miscounted runs); skel43 harness plan (C0W/DGMAIN/@Tw widening of
+  src2/twin), M5′ re-scoped to an ord-28 A/B. **NEXT (session 20):**
+  (1) the RTL-tail reconciliation lane (ticket 006 staged: the 1,506-B
+  present-shifted lib data vs [0x3e32,0x5196) walls; _stkovrmsg final
+  home 0x4a14 = one more H_CHKSTK slot move); (2) the ord-55 triple lane
+  under the obj_gate law (47 KB/pass — biggest lever on the board);
+  (3) ord-39's 11-fn lane; (4) the EXE campaign per the ord-43 spec (G3
+  opens in parallel — disjoint kit). **Standing: ord-26 + ord-27 + ord-56
+  BYTE-EQUAL (three of 57; HH16-41/UNLOCK-41 inherit ord-56's cells);
+  DGROUP 17,428/20,886 byte-exact through 0x3e3a; ord-50 5,779/9,128
+  wired (farm parked); 61 TASM cells total.** No commits.
+
+- 2026-10-22 (loop session 20, org run 20261022-1903 — ★★ **ORD-39 +
+  ORD-55 BYTE-EQUAL (five of 57 held at once in ONE build) + G3 skel43
+  FIRST-BOOT GREEN + THE TOOLCHAIN-WIPE INCIDENT**; four authoring lanes
+  + megawire + restore, five boots). **(i) THE LANES**: rtl-3
+  (ticket 001) measured the reconciliation FIRST — the post-0x3e32 tail
+  = FD07BA 8 B (explicit OBJ, NOT lib) + H_CHKSTK 30 B + 1,468 B of
+  CWL members (files/files2/ioerror/perror/wcfncptr/atexit/exit/
+  setargv0/suballoc); the interleave is TLINK-unreachable ⇒ mechanism =
+  RTL8 recompiles (sources verified), and the identity closes exactly:
+  17,428 + 3,626 + 1,300 − 1,468 = 20,886; 20 carriers authored
+  (G1..G8 plan; G1 = +474 → 17,902). ord-55 (ticket 002): **100%
+  authored** — 10 cells, full-chain byte-exact, twin law measured at
+  all 57 sites (class A ×11 HH+0x1AE/UN−0x640; class B ×8 HH+0x3D74/
+  UN+0x345C), EXT55 surface enumerated. ord-39 (ticket 003): **100%**
+  — 16 cells, 99 records classified (21 emitted, 78 named debt).
+  skel43 (ticket 004): the G3 EXE kit built per the ord-43 spec §7 —
+  **CEO FIRST BOOT GREEN, skeleton PASS field-for-field** (39,544/
+  37,406 B, 4 segs, DGROUP 4,750/2,644 @0x0D51, seg-1 first-diff
+  +0x47, Gate B 61/57 L1–L4). **(ii) THE MEGAWIRE + BOOT**: all three
+  sets wired (SEG55C/SEG39C via the SEG27B pad-retire law; G1 graft);
+  CEO debug trail: **8.3 violations** (T006A0363-class 9-char basenames
+  invisible to DOS TASM → the T55B..T55I renames), premature
+  `PUBLIC @Op55_*` directives (TASM needs in-module definition; the
+  mangled-label grammar gap is a G2 queue item → commented, zero bytes
+  changed). **(iii) THE INCIDENT**: an external cleanup DELETED
+  ~/.cache/hh-borland/win31/ (the VM C: drive) + /tmp instruments
+  (19:19→20:30); work/ survived. RESTORED (ticket 007): all assets
+  re-downloaded (BC++ 4.52 ISO md5-pinned ✓), tree reassembled, PIF
+  XMS fix re-applied (corrected absolute-offset law) — EXCEPT the
+  original trimtab TASM (site dead, no Wayback) was substituted with
+  the qb40-retail TASM 5.0 build. **(iv) THE SUBSTITUTION IS
+  FUNCTIONALLY DIFFERENT (measured)**: the old mnemonic cells inflate
+  under it — T349A64 +27 B, EC1354L +16, TU1724 +8 … = exactly the
+  +125 (ord-26) / +122 (ord-27) regressions; DB-verbatim cells are
+  PROVABLY insensitive (**ords 39 + 55 + 56 all 100.0% / 0 divergent
+  in the same build**); DGROUP 16,626 (the lib-pull set also differs
+  — rides the rtl-3 G2–G6 corridors anyway). **(v) THE GATES
+  (final boot)**: ord-39 1,964 EXACT ✓ · ord-55 15,716 EXACT ✓ ·
+  ord-56 3,128 EXACT (held through the wipe + restore) ✓ · pads 48/0 ·
+  ords 26/27 REGRESSED toolchain-caused (sources unchanged — recovery
+  = exact-TASM re-acquisition OR the doctrine path: DB-verbatim
+  conversion of the ~3–4 KB of affected mnemonic cells, which kills
+  the toolchain dependency permanently). **NEXT (session 21):**
+  (1) the TASM decision (exact-build hunt vs conversion lane — the
+  conversion is the standing-doctrine path); (2) rtl-3 G2–G6 (the
+  RTL8 recompile corridors, _NFILE_=50 + _RTLDLL); (3) HH16/UNLOCK
+  ord-40 wiring proof (ord-55's cells serve both twins — needs the
+  skel43 widen pass); (4) the record-debt conversions (ord-27's 52
+  t2s; the @Op55_* PUBLIC grammar fix); (5) skel43's first band
+  widening per the runbook. **Standing: FIVE segments byte-equal in
+  one build (26+27 pending TASM recovery, 39+55+56 EXACT now);
+  DGROUP 20,886-plan proven to the byte; G3 open (skeleton PASS);
+  ~110 TASM cells total.** No commits.
+
+- 2026-10-22 (loop session 21, org run 20261022-2100 — ★★★ **THE
+  DGROUP LANDED + BOTH ANCHORS RECOVERED + G3'S FIRST REAL GATES**;
+  4 lanes + 1 correction + 1 CEO kit-fix, SIX boots). **(i) VM
+  RELOCATION**: a second sweep took work/SKEL43 (win31 intact); CEO
+  ruling — the whole VM tree moved to repo `.vm/` (51 files repointed,
+  gitignored); proof boot reproduced session-20 close exactly. **(ii)
+  ANCHOR RECOVERY** (lane 001): the substitute-TASM inflation root-caused
+  to ONE construct class — **branch-landing nop-fill** (`74 0e`→`74 10
+  90 90`, `eb 02`→`eb 03 90`); 22 mnemonic cells converted DB-verbatim
+  (mnemonic originals archived), chains predicted and GATED EXACT:
+  **ord-26 8,191 + ord-27 7,739 back to 100%/0-div** — the toolchain
+  dependency for the anchors is dead. **(iii) GRAMMAR + DEBT** (lane
+  004): obj_gate's ASM mode now accepts Borland-mangled labels (+EXTRN/
+  PUBLIC enforcement + `DW SEG|OFFSET` form + pinning law;
+  test_obj_gate.py 4/4); the six premature PUBLICs properly landed;
+  the ord-27 52-t2 census corrected (8+14+11+19) and **38 sites
+  converted** to `SEG <sym>` refs (masked-neutral proven three ways;
+  ord-27 fixups 205→243; ledger −170→−66). **(iv) RTL8 CORRIDORS**
+  (lane 002 + correction 002-r1): the nine member recompiles staged
+  (_NFILE_=50 verified, no _RTLDLL); boot exposed TWO laws — BCC
+  `-WD` without `-zC` names code segments `<MODULE>_TEXT` (the vendor
+  lib's own -zC_TEXT product is the proof) → fixed on all nine RSPs;
+  perror's true span is 720 B (plan's 726 a slip) → new 6-B seam cell
+  DG487AT. **(v) skel43 WIDEN** (lane 003 + CEO debug trail): 24
+  twin-variant cells (H/U ord-40 sets + H ord-41 set, all twin-delta
+  sites patched and gated 0); C0WG needed `/ml` (**the substitute
+  TASM's 3rd divergence class: EXTDEF case-folding**), the RSPs needed
+  `/P-` (default packing merged physicals), PADU's trailing SEG41C
+  cushion stole ordinal 40 (split into S41CU after the U-cells).
+  **(vi) FINAL GATES: MAIN16 cseg 57 restored; SIX segments at 100%/0-div
+  in ONE build — ord-26 · ord-27 · ord-39 · ord-55 · ord-56 · and
+  ord-57 DGROUP BYTE-EQUAL THROUGH THE ENTIRE TARGET RANGE** (21,056 B
+  cand, 20,886 common, 0 divergent; the 170-B overhang = the G8
+  residue: ATEXIT/EXIT/SUBALLOC corridors + DG4A6ET/EXIT-trio
+  retirement); pads 48/0. **EXE side: HH16 ord-40 (15,716) + ord-41
+  (3,128) + UNLOCK ord-40 (15,716) ALL 100%/0-div — G3's first real
+  byte gates.** **NEXT (session 22):** (1) G8 — the last three
+  corridors + retirements → DGROUP exactly 20,886 + the 0xd61 flags
+  row (open observation: cand 0xd21 vs target law, DEF lever noted);
+  (2) UNLOCK-41 set (the cells exist — pad-cushion law proven);
+  (3) the record-debt remainder (14 mnemonic-cell sites + PSR1698/
+  MTL1A18 BCC carriers; ledger −66); (4) the P2 mass (ord-28's 36-law,
+  ord-42's 16-B twin island, the ~45 open segments — ord-55/56/39
+  patterns now proven at scale); (5) skel43's next bands + M5′;
+  (6) file-level parity (entry tables, modrefs incl. WIN87EM, tails).
+  **Standing: MAIN16 5 segments + full-range DGROUP byte-equal;
+  HH16 2 + UNLOCK 1; the DGROUP lane is G8-from-closed.** No commits.
+
 ## MAIN16.DLL (57 segments — fill at phase 3 start)
 
 ## UNLOCK.EXE (43 segments — twin of HH16; inherits its rows. Corrected
@@ -1847,3 +2154,900 @@ genuine variant. The old "variant zones: 5, 23, 30(10e8), 34(1108),
 41(1140)" list was the positional-diff artifact — see twin-map.md.
 NOTE: ledger-143.{md,json} is authoritative for ord/gid/bytes; this
 table's back-half ord↔gid↔bytes cells predate it.)
+
+- 2026-10-23 (loop session 22, org run 20261022-2300 resumed — ★★★ **G8
+  CLOSED: DGROUP 20,886 B RAW-0 + SEVEN EXE SEGMENTS AT 0 RAW DIFFS IN
+  ONE BUILD + THE FIXUP-PARITY CLASS DISCOVERED**; 4 lanes, 8 boots,
+  6 correction rounds). **(i) RESUME**: the 23:00 dispatch died
+  pre-agent; only lane 002 (unlock41) had landed — CEO verified its 4
+  U-cells GATED 0 + BOOTED them: HH16-40/41 + UNLOCK-40/41 all differ 0
+  (15,716/3,128 ×2), Gate D 1,810 B 0, fixups 61/57. **(ii) G8 THE
+  HARD WAY** (3 correction rounds, each root-caused by measurement):
+  r0 — SUBALLOC compiled EMPTY (-U__DLL__ cannot clear -WD's predefined
+  __DLL__; fix = rtlvar v2 guard-free), the /ml case law (C0D's caps
+  publics vs BCC's mixed — one flip resolved __cexit/_errno/__terminate/
+  __checknull/__restorezero/__cleanup/__WinAllocFlag), the +2 `0d 00` =
+  CWL putc.c's `static char cr='\r'` (fix: in-kit PUTC.OBJ @0x487a +
+  DG487CT; DG487AT retired); r2 — the `;required!` LIB-PULL LAW: C0DG's
+  `extrn __setupio:near ;required!` went live post-/ml and pulled CWL
+  setupio.c (+6 INITDATA) → setvbuf.c (+4 zero _DATA) — the extrn
+  deleted (the target carries neither member); **__CG_QUIET = UNFIXED
+  DEBT IN THE TARGET ITSELF** (its exit zone [0x4986,0x4a52) carries
+  zero fixup records — the 1996 link shipped it unresolved). FINAL:
+  **ord-57 20,886 B, RAW DIFFER 0 over the entire range; STATE:
+  CLOSED; cseg 57; corridor GATE ALL PASS; ords 26/27/39/55/56 held at
+  100%/0-div**. **(iii) THE P2 MASS**: batch 2 (HH16/UNLOCK ords
+  27/7/38, 42 cells, 37,154 B) + batch 3 (MAIN16 ords 31/24 +
+  HH16/UNLOCK ord 9, 26 cells, 31,516 B) all authored+gated host-side;
+  CEO re-derived every gate (68 cell-chain runs, all GATED 0). Batch 1
+  (ords 28/42/15) landed earlier. **(iv) THE WIRING LANES** (3
+  correction rounds): the FAR_DATA CLASS LAW (class-'DATA' publics
+  auto-absorb into DGROUP — the ord-42 island landed standalone 16 B
+  flags 0x0c51 == target exactly at cand ord 44); the EXTRN∩PUBLIC
+  TASM rejection class (generator emitted both; 8 lines fixed); BYTE
+  SEGDEF at EVERY odd start (ord-27's +2 was a WORD-at-odd slip); the
+  TLINK SAME-SEGMENT FAR-CALL LAW (resolved-in-own-segment calls render
+  `0e e8 rel16 90` — the target uses BOTH flavors; 20 sites literal-
+  rendered as SELF-CALL RE-BIND debts, G2-restorable); the
+  unresolved-fixup law (TLINK drops the relocation, leaves zeros, and
+  STILL writes the EXE — only the LOG's Undefined lines expose it).
+  **FINAL skel43 BOOT: ords 7/15/27/38/40/41 ALL 0 RAW DIFFS in BOTH
+  EXEs + island 16 B 0x0c51; DGROUP 4,750/2,644; Gate B 61/57; Gate D
+  0; pads 48/0.** **(v) FILE-PARITY INVENTORY** (lane 004): the 976-B
+  MAIN16 tail = seg-57's fixup table to EOF (no signature block; the
+  EXE tails add the Windows resource section — HH16 10,412/UNLOCK
+  13,796 B + 272-B table, RC post-pass ticket); the nonres DESCRIPTION
+  fixed in all four DEFs (76-B target string; gen_def.py:64 revert
+  trap flagged); WIN87EM = drop CRTLDLL from the RSP libs (6 imports
+  from segment 1); _SCRIPTMAIN via __export EXPDEF (DEF EXPORTS closed
+  by the one-statement law); entry-table bytes predicted verbatim.
+  **(vi) THE FIXUP-PARITY CLASS (new, CEO-verified)**: segment images
+  byte-equal ≠ md5-equal — every segment's fixup TABLE must match
+  record-for-record (ord-26 380!194, ord-27 429!243, ord-57 135!109);
+  the masked sites must become real FIXUPP records; zero segments at
+  parity today. **Standing: MAIN16 ords 26/27/39/55/56/57 byte-equal
+  in one build (ord-57 fully raw); HH16 ords 7/15/27/38/40/41 + island
+  byte-equal (0 raw diffs) in one build; UNLOCK ords 7/15/27/38/40/41
+  + island same; MAIN16 ords 24/28/31 + HH16/UNLOCK ord 9 authored and
+  gated, parked unwired; ~150 TASM cells total.** No commits.
+
+- 2026-10-23 (loop session 23, org run 20261023-0226 — ★★ **SEG-31
+  BYTE-EQUAL + THE FIRST FIXUP-RECORD CONVERSIONS LANDED (ord-57
+  109→113) + EXE ord-9 WIRED IN BOTH EXEs + THE RC TAIL BANKED
+  MD5-EXACT**; 4 lanes, 429 lane-death, 2 CEO-direct corrections,
+  3 boots). **(i) THE 429**: all four lanes died at the usage wall
+  mid-flight; partial artifacts survived (FixPar conversions, skel43
+  ord-9, src2/rc/*). **(ii) EXE ord-9 ACCEPTED (003)**: skel43 boot
+  green — ord-9 11,903 B, 0 raw diffs BOTH EXEs; wired-flags band
+  0x1d50 == target at all 7 sites; island 0x0c51; Gate B 61/57; Gate
+  D 0. **(iii) DEF LAWS (CEO)**: S27.DEF CRLF REQUIRED between
+  statements (LF-only = Syntax error on statement 2); bare `DATA
+  PRELOAD` → ord-57 seg flags 0x0d61 exact (SINGLE/MOVEABLE
+  overshoots 0x0d71). **(iv) THE DUPLICATE RULING**: 002-r1 boot
+  fataled both TLINKs — C0DG's ABS0 AT-segment ("General error in
+  module C0DG near 0x677") + a true PUBDEF duplicate
+  `@Op51_06a4$qnv` (EXT27.CPP kit source owns it; the EXT27A stub
+  deleted). Ruling: membership scans must be record-type-checked —
+  `@__RefDestructorCount$qv` is EXTDEF demand (NOT a dup);
+  `@Op34_1a28$qnvt1` ≠ `$qnv` (suffix-distinct symbols); exactly ONE
+  true duplicate existed. **(v) `__LOCKDLL` DEBT-CONVERSION CONFIRMED
+  BY TARGET TRUTH**: iso seg1 rel 0x7b `74 26` jz, slot 0x7e resolved
+  dual-flavor `90 0e e8 d5 4f` with NO fixup record, lock routine `56
+  57 33 c0 5f 5e cb` at rel 0x5058, DGROUP refs `a3 41 00`/`b8 47
+  00` → C0DG's `extrn __LOCKDLL:DIST` deleted + call DB-rendered
+  verbatim (002-r2, CEO-direct). First boot caught a leaked `- `
+  comment prefix → TASM "Unknown character" ×3 — the edit-body
+  discipline law (comment rows start with `;` only). **(vi) BOOT
+  GREEN — SEG-31 BYTE-EQUAL**: both TLINKs 0 FAIL lines; MAIN16.DLL
+  125,728 B + M16B.MAP; undefined set = documented debts ONLY
+  {__CG_QUIET, sSelNoSpeak, sPoseFmt3, sPoseTypeMis, sEmpty1FB4};
+  **seg-31 (ord 31): 0 raw diffs — BYTE-EQUAL (was 58)**; seg-24
+  133→15 with len 3947==3947 — all 15 B = 3 sites × 5 B of the
+  dual-flavor form class (target `9a ff ff 00 00` + POINTER fixup vs
+  cand `90 0e e8 rel16`) → G2 record ledger; seg-57 DGROUP 20,886
+  raw-0, flags 0x0d61, corridor STATE: CLOSED; seg-1 scaffold 10,146
+  = 10,106+3+37 (one stub fewer than r1; CRT spine pending). CEO
+  re-verified the C0D slot post-boot in the candidate: seg1 0x7e =
+  `90 0e e8 d5 4f` verbatim. **(vii) FIXPAR BOOT-CONFIRMED (001)**:
+  ord-57 fixup records 109→113 exactly as predicted (+4 conversions
+  live; the L2 overwrite law proven safe in-link; corridor held);
+  ords 26/27 unchanged: 380!194, 429!243 (+186 each, queued next).
+  **(viii) RCRes ACCEPTED POSTHUMOUSLY (004)**: inventory 17 (hh16) +
+  22 (unlock) resources, all md5'd; `rc_emit verify` PASS both tags
+  (hh16 TABLE 272 B 3c081c0d…29 + TAIL 9,728 B 87d71d2d…65; unlock
+  TABLE 332 B 6299c17d…67 + TAIL 12,800 B abd04ff0…c9); `rc_emit
+  selftest` strip→merge round-trips to the exact target md5s (hh16
+  7c91ab60…97, unlock 05ad1eb9…bc); rc_author round-trips
+  MENUBAR/ABORTPRT/PRINTING/TOLSETUP/MENUBARACCEL; src2/rc/README.md
+  carries the integration law (resources ride path-B byte windows
+  OUTSIDE the TASM/BCC link; `rc_emit merge` applies at the skel43
+  cutover; path A audit-only). **Standing: MAIN16 ords
+  26/27/31/39/55/56/57 byte-equal in one build (31 newly; 57 raw-0 +
+  113/135 fixup records); ord-24 len-equal with a 15-B/3-site
+  dual-flavor residual queued on G2; HH16/UNLOCK ords
+  7/9/15/27/38/40/41 + island 0 raw diffs (9 newly); RC tails banked
+  md5-exact, merge integration pending.** No commits.
+
+- 2026-10-23 (loop session 24, org run 20261023-0906 — ★★★ **NINE
+  MAIN16 SEGMENTS BYTE-EQUAL IN ONE BUILD (24 + 28 newly) + THE RC
+  MERGE LANDED MD5-EXACT + THE SEG-1 SPINE MAPPED + LAWS L8/L9**; 4
+  lanes + 1 correction round, 3 boots, 1 CEO one-line fix).
+  **(i) FIXPAR2 + WIRE28**: ords 26/27 record conversions authored
+  (+22/+22, providers mapped tool-side, 12 offset-pinned mints);
+  ord-24's 3 dual-flavor sites attacked with a NEW encoding
+  (db 09Ah + DD FAR PTR = frame-0 DATA-form fixup, derived from
+  DT27's boot-proven bytes vs T0575878's fixdata 0x56); the ord-28
+  [0x07ba,0x0b9b) band re-authored as T7BAB9B.ASM (993 B DB-verbatim,
+  GATED 0; FD07BA+SEG28PAD retire from the link; chain law
+  1,978+993+2,089 = 5,060 EXACT) + the tail-four wired into both
+  links via the Wire28 prepared diff (BLOCKED-on-001 posture, applied
+  at landing; S27CUT.BAT ownership CEO-ratified).
+  **(ii) THE 10:30 BOOT — three failures, all root-caused**: (a) the
+  frame-0 hypothesis FALSIFIED at all 15 sites — TLINK's lcall
+  rewrite keys on the `9a` (and `ea`) OPCODE, not the fixup frame
+  method (**LAW L8**); (b) three mangled-name mismatches grew the
+  undefined set (TASM /ml: `FN0039` ≠ `@Op28_0039$qnv`; old-MAP
+  spelling `…Nodeus` ≠ `…Node`); (c) DGROUP −8 B corridor regression
+  — FD07BA.CPP's two 4-B zero stand-in arrays ([0x3e32,0x3e3a)) left
+  the link with its OBJ; plus ords 26/27 image regressions 37/135 B
+  (resolved-value writes over target `ff ff` placeholders).
+  **(iii) CEO LAW + CORRECTION 001-r1**: image parity outranks record
+  parity — revert every image-hostile conversion, keep only
+  image-neutral (**LAW L9**: only st3 POINTER conversions are
+  image-safe; OFFSET/st2 sites return to literals, records re-filed
+  on G2). Landed: 4 frame-0 reverts, 3 exact-spelling alias pins, the
+  8-B datum re-homed into DG3E2AT (GATED 0 at its new span), 56
+  st2-DGROUP armed-head sites restored, 28 image-neutral DDs kept.
+  First re-boot caught a correction typo (`@PoseMode7$qnvususus` —
+  the mnemonic archive spelling `$qnvusus` is authoritative; CEO
+  one-line fix). **(iv) THE 11:33 BOOT — GREEN**: undefined =
+  {__CG_QUIET} ONLY (the four s* demands retired — a SHRINK from the
+  session-23 five); MAIN16.DLL 127,776 B; **images 0 diffs: ords
+  24/26/27/28/31/39/55/56/57 (24 + 28 newly BYTE-EQUAL; 26/27
+  restored; 57 DGROUP 20,886/20,886 flags 0x0d61, corridor
+  CLOSED)**. Records: 24 107!196 (+89), 26 205!380 (+175), 27
+  208!429 (+221), 28 102!309 (+207), 57 113!135 (+22) — the
+  OFFSET-class and frame-0 residuals live on the G2 ledger
+  (src2/target/fixpar-2026-10-23.md §8–§10). **(v) RCMERGE**:
+  `rc_emit build` merges the REAL boot products — all four resource
+  windows md5 == target (TABLE @0x238 + TAIL @0x79a00/0x77200; the
+  build-vs-merge law: merge shifts the body without re-sector-
+  alignment; build splits at the first body sector, re-aligns
+  ds=1 0x400→0x600, lands the tail at the target absolute sector);
+  Gate E (ne_cmp rcgate) wired into RUN43.SH + RUNBOOK43 (CEO re-ran:
+  4/4 PASS exit 0, FAIL path proven on a corrupted copy); validate43
+  hardened — LOG-grep FAIL gate (seeded catch; TASM "Error messages:
+  None" excluded) + record-type-checked EXTRN∩PUBLIC sweep (117 OBJs,
+  503 EXTDEF + 335 PUBDEF, 0 violations; the OMF framing law: record
+  length INCLUDES the checksum). **(vi) SEG1SPINE CENSUS**:
+  src2/target/seg1-spine-manifest.{json,md} — seg-1 is PURE BORLAND
+  RUNTIME, zero game code (150 functions, 158 sixteen-B RLE bands
+  Σ=24,581, 13 authoring lanes); cand reconciled 508 B byte-equal +
+  9,638 stub + 14,435 target-only; **the headline: 123 WIN87EM
+  dynamic-80x87 dispatch-patch fixups (st5/alg3, sites on `9b`
+  FWAIT) — the cand carries ZERO alg=3 records anywhere** (ord-1 123
+  + ord-48 20 = the p1-roll7 class) — the one unproven emission
+  path, isolation-boot-gated before mass authoring (R1); every import
+  ordinal source-named from IMPORT.LIB; three data islands mapped
+  (1,508-B __realfmt, 901-B EH thunk park behind the 0x5058 lock
+  anchor, 18-B offset table); **R5: the 12 self-`9a` EH-table slots
+  are pre-bound thunks — G2 must not touch them**; M16B.MAP staleness
+  (ord-1 +2,224 / ord-28 +1,010) + entry-points 2-vs-1 flagged.
+  **Routed (session 25)**: EXT43.ASM Op7_* scaffold-public duplicates
+  vs landed real cells (RCMerge's archived-log find); seg-1 spine
+  authoring per the manifest; PTR32 loc=5 + OFFSET st=2 TASM form
+  study; 22 ord-57 TASM-blocked records; gen_def.py:64 revert trap =
+  owner item. **Standing: MAIN16 ords 24/26/27/28/31/39/55/56/57
+  byte-equal in one build (9 segments; 57 = DGROUP raw-0 corridor
+  CLOSED; undefined debt = {__CG_QUIET} only); HH16/UNLOCK ords
+  7/9/15/27/38/40/41 + island 0 raw diffs; RC tails merged
+  md5-exact with Gate E live; the seg-1 spine manifest ready for
+  authoring.** No commits.
+
+- 2026-10-23 (loop session 25, org run 20261023-1136 — ★★★ **THE
+  SEG-1 SPINE OPENS (lanes 1+2+4+5+6 landed, +6 records boot-proven)
+  + R1 RESOLVED: THE WIN87EM EMISSION LAW (BCC -f, 163 records
+  in-probe) + R4 SOLVED (_SCRIPTMAIN @2)**; 4 lanes + 2 correction
+  rounds, 4 boots). **(i) S1SPINE (lanes 1+2+5)**: S1DYNBND.ASM new
+  cell [0x1052,0x14b6) 1,124 B GATED 0 — its 6 KERNEL import fixups
+  (47 + 50×5) ride as REAL CALL FAR PTR rows (records free, image
+  placeholders `ff ff 00 00`), the 4 EH-reg sites literal + G2; lanes
+  1+2 measured at only 17 differing bytes — C0DG's ExitStart flip
+  live, InitStart/InitEnd prepared but lane-6-gated (the flip fires a
+  near call to seg1:0x1626 = wild until lane 6 lands — constraint
+  documented in-file); R4 = **_SCRIPTMAIN @2 = seg2:0x001e** (movable
+  CD 3F, flags 0x03; DEF spec: `publicdll _SCRIPTMAIN` via the
+  boot-proven WEP path, S27.DEF stays EXPORTS-free). **(ii)
+  S1STRINGS (lanes 4+6)**: S1STRMEM.ASM [0x0d14,0x1052) 830 B +
+  S1STR2.ASM [0x14b6,0x17a0) 746 B, both GATED 0 with a negative
+  control; the PUBLIC seam table delivered (16 offsets; @Op1_0e00
+  ×14, @Op1_14db ×67 the big demanders) for the caller-conversion
+  window; lane-5/6 seam cuts FUN_1000_13c1 mid-`les` (S1STR2 opens
+  with the operand bytes). **(iii) THE WIRING (CEO)**: all three
+  cells interim-inert-parked in lane order (4→5→6) inside RSP line 2
+  — first boot caught the **DOS 8.3 LAW** (S1DYNBIND.ASM = 10 chars;
+  TASM "Can't locate file" — renamed S1DYNBND); final _TEXT offsets
+  arrive at the lane-3 cutover when EXT27's [0x19c,0x1345) scaffold
+  retires. **BOOT 12:19 GREEN: undefined = {__CG_QUIET} only; ALL
+  NINE byte-equal ords held 0 diffs; ord-1 12,856 B scaffold,
+  records 239→245 (+6 EXACT as predicted), delta +28→+22.** **(iv)
+  R1 RESOLVED — THE EMISSION LAW (2 correction rounds)**: round 1
+  caught a TLINK RSP section-format bug (leading-comma lines swamped
+  the obj list — house `obj,exe`/map/libs/def format restored) +
+  4 undefined FP helpers; round 2 resolved them minimally (CWL
+  fpinit.ASM = FIDRQQ/FIERQQ/FIWRQQ, MATHWL ftol.ASM = F_FTOL@,
+  vanilla C0DL.OBJ for the 10 env names; full-link simulation 0
+  unresolved) + guarded the measurer (EOF page). **BOOT 12:33:
+  PROBE.DLL 16,772 B carries 163 alg3+st5 FP_PATCH records with the
+  EXACT t1↔shape correlation (4=fwait+ES ×10, 5=fwait+ESC ×133,
+  6=nop+fwait ×20 = ord-48's 20) — and the TASM hand-parked shapes
+  got ZERO (ord 4: 62 recs, alg3+st5=0). LAW: the WIN87EM dispatch
+  patches are BCC-COMPILER-emitted (`-f` FP code through the /Twd
+  link); lane 3 (s1-fp-convert, 123 records) = BCC -f source, NOT
+  hand-TASM.** Probe R6 note: no empty-name modref exists — the
+  empty string is TLINK's reserved first imported-name entry
+  (manifest errata). **(v) EXT43 DEDUP**: the four Op7_* scaffold
+  PUBDEFs deleted (EXT27A pattern; definition-only membership, no
+  stranded demand); **BOOT 12:34 skel43 GREEN: zero duplicated lines,
+  both EXEs written, wired ords 7/9/15/27/38/40/41 ALL 0 diffs,
+  island at cand ord-44 16 B 0x0c51 (trajectory)** — the fresh LOG
+  re-cleans the validate43 log gate. **Standing: MAIN16 ords
+  24/26/27/28/31/39/55/56/57 byte-equal held through the spine
+  landing; seg-1 scaffold 12,856/24,581 with lanes 1+2+4+5+6 cell-
+  authored (interim parked; EXT27 cutover pending lane 3); ord-1
+  records 245!267; the FP emission path proven; R4 solved; EXT43
+  clean; RC merge Gate E live.** No commits.
+
+- 2026-10-23 (loop session 26, org run 20261023-1236 — ★★★ **THE
+  EXT27 CUTOVER LANDS: SEG-1 [0x0,0x36d4) REAL (33 residual bytes) +
+  THE 123 WIN87EM FP_PATCH RECORDS LIVE + MODREFS EXACT + THE
+  DGROUP CORRIDOR HELD THROUGH THE PROJECT'S BIGGEST WIRING CHANGE**;
+  4 lanes, 6 correction rounds, 6 boots). **(i) THE BANDS LANDED**:
+  FpConv — [0x19c,0xd14) = PURE TOOLCHAIN OBJECTS (10 MATHWL members
+  extracted host-side by s1fp_census.py with pinned md5s + the
+  realcvt2 verbatim cell + 4 TLINK-emitted word-align pads; the 123
+  records reverse-proven as BCC FIXUPP "hints", 123 on-wait hints =
+  123 target records, per-owner census equal in all 10 owners);
+  S1Stdio — lane 7 as one 6,770-B GATED-0 cell (14 CWL members
+  byte-gate on _TEXT but their _DATA breaks ord-57 → DB cell per L9,
+  the measured member map banked as the upgrade path); CtypeHeap —
+  lanes 8+10 are ~89%/~9% literal CWL pulls: 14 extracted member
+  OBJs + 8 gated cells, tile-complete. **(ii) THE CUTOVER (CutOver)**:
+  the 159-row stranded-demand census (zero lib pull-hazard) + the
+  EXT27AM 163-public mint module (link-A-only; B keeps EXT27 as the
+  pre-band evidence artifact) + EXT27's [0x19c,0x1345) retirement +
+  final _TEXT offsets + the C0DG init-flip. **(iii) SIX CORRECTION
+  ROUNDS, FIVE NEW LAWS**: bare-hex literals need 0-prefix (1,977
+  operands; sonic lane died at ECONNREFUSED → CEO codemod, image
+  proven unchanged); TASM sources are ASCII-ONLY (the §/— class);
+  comment lines must keep their `;` (a `*` column-1 wrap = "Unknown
+  character"); **the BAT OBJ-WIPE law** (SKEL27.BAT l6 `del
+  OBJ\*.OBJ` kills staged members → the MEM/ holding dir + post-del
+  restore); **the TLINK /Twd READ-TIME EXTDEF ORDINAL law** (FIXUPP
+  targets validate against EXTDEFs declared SO FAR — append-after is
+  a "Bad object file record" fatal; the extractor now inserts after
+  the last EXTDEF + a strict record-chain walker gates every boundary/
+  checksum); **the WIN87EM GATE**: the shipped DLL carries ZERO
+  fpinit bytes — the fix is the definitions-only S1FPINI2.OBJ (9
+  absolute FI*QQ PUBDEFs + a bare __FPMATH EXTDEF pulling the modref)
+  — with no WIN87EM modref TLINK DROPS every FP hint (boot-4's
+  alg3=0); the D-half segdef zeroing law (declared-empty head segdefs
+  materialize zeros in DGROUP). **(iv) BOOT 5b (18:58) — THE
+  LANDING**: undefined = {__CG_QUIET} only; MAIN16.DLL 137,504 B;
+  **modrefs [KERNEL, USER, WIN87EM] == target; ord-1 alg3+st5 = 123
+  LIVE (t1 bin {5:123} vs the target's {4:10, 5:97, 6:16} = the
+  session-27 skew item); ord-1 prefix [0,0x36d4) = 33 residual bytes;
+  ord-57 DGROUP 20,886/20,886 0 DIFFS corridor CLOSED; ALL NINE
+  byte-equal ords held (24/26/27/28/31/39/55/56/57); ord-1 records
+  179!267 (+88 ledgered)**. ord-48's 20 alg3 records = the unwired
+  p1-roll7 segment (next session, not a regression).
+  **Standing: MAIN16 9 segments byte-equal held; seg-1 REAL to
+  0x36d4 (33 residual bytes) with the FP band record-true; lanes
+  9/11/12/13 + the seg-2 lane (_SCRIPTMAIN @2) remain; HH16/UNLOCK
+  wired ords + island unchanged; RC Gate E live.** No commits.
+
+- 2026-10-23 (loop session 27, org run 20261023-1902 — ★★ **ORD-48
+  BYTE-EQUAL (10th segment) + THE T1 CLASSES EXACT + SEG-1 FULLY
+  TILED 0x6005 + THE 317-B MINT-TAIL VACATE (SEG53C CARRIER)**; 4
+  lanes + 1 apply round, 2 boots). **(i) THE T1 SKEW WAS A TOOL
+  ARTIFACT**: the census compared the f1 flag byte vs the tgtA
+  esc-class field — corrected, both sides read {4:10, 5:97, 6:16}
+  IDENTICAL with all 123 tuples equal (0 image mismatches); ord-48
+  target bins {4:3, 5:13, 6:4} now meaningful. **(ii) EXTRACTOR v4**:
+  the PUBDEF spurious-NUL (TLINK offsets ×0x100) + the per-row
+  displacement double-count fixed — 17 of the 33 residual bytes;
+  3 spec'd (S1CTYPE members), 5 self-healing (seg-2 + lane-11
+  re-binds); the +88 record delta fully classified. **(iii) LANES
+  9+12 (S1Tables)**: S1REAL 1,524 B + S1EHTBL 914 B GATED 0, all 91
+  fixup sites literal→G2 per L9, R5 asserted (30 self-slots
+  byte-verbatim), the >255-char TASM line-limit hazard caught
+  pre-boot; a 16-record parity lever flagged (tuple-equal st3 via
+  existing publics). **(iv) LANES 11+13 (S1ExitTime)**: 5 cells +
+  GETDATE/SETDATE verbatim CWL members; **the real __errorBox body
+  landed** (paired EXT27AM mint retirement); lane 13 ends 0x6005 =
+  the seg-1 completion landmark; WIN87EM.225 proven name-unresolvable
+  (21,075 import COMENTs walked — ordinal-only). **(v) ORD-48**:
+  census gid 0x1178 (416 records, 20 alg3, zero real imports, zero
+  inbound refs = surface-free); 11 DB-verbatim cells tiling 7,666 B
+  EXACT; the compiled FP cutover kit (O48F3N/O48TW9N + hint
+  predictions) staged boot-gated, unwired this boot. **(vi) THE
+  WIRE-FINISH**: all four manifests + the mandatory vacate — the
+  317-B _TEXT scaffold tail (SKELD16+EXT27A+EXT27AM) re-homed into
+  SEG53C via link-A-only twins (the -zCSEG53C idiom; B byte-identical
+  inputs); modref-order fix (EXTRN __FPMATH in S1FPRCVT). First boot
+  fataled on the S1CTYPE FIXUPP disp-byte edit (an invalid target
+  form — the lane's own hedge); CEO reverted the one byte. **(vii)
+  BOOT 20:25 — GREEN**: undefined = {__CG_QUIET}; 151,840 B; modrefs
+  exact; **ord-48 0 diffs; ord-1 t1 bins == TARGET; corridor CLOSED;
+  all 10 byte-equal ords held**. RESIDUALS (session-28 opener):
+  ord-1 len 29,058 vs 24,581 (+4,477 corridor/pull _TEXT still to
+  vacate) + lanes 10–13 image drift 6,895 B/35 sites (0x44fb–0x5351
+  dense — the ATEXIT-swap/H_CHKSTK-drop composition decisions + G2
+  sites). **Standing: MAIN16 ords 24/26/27/28/31/39/48/55/56/57
+  byte-equal in one build (48 newly — 10 segments); seg-1 fully tiled
+  to 0x6005 with exact t1 classes; the O48 compiled cutover kit
+  staged; HH16/UNLOCK unchanged; RC Gate E live.** No commits.
+
+- 2026-10-23 (loop session 28, org run 20261023-2028 — ★★ **E=0: THE
+  EXTRACTION ERA ENDS (the remaining-segments program manifest) +
+  SEG-2 FULLY AUTHORED (12/12) + ORD-1 SMEAR ROOT-CAUSED + THE O48
+  CUTOVER KIT VERIFIED**; 4 lanes, 1 boot, 1 localized regression).
+  **(i) MASS-CENSUS (004)**: src2/target/segments-manifest.{json,md}
+  — **E=0 / M=7 (fragment-level, ident 0%) / H=39**: the
+  extraction-dominant assumption is measured FALSE for the whole
+  remaining set (extraction lived only in ord-1 81.2% and ord-55 93%,
+  both done); alg3=0 across all 46 remaining (the WIN87EM law closed
+  forward); Σ 334,644 B / 14,679 records; inbound hubs ord-34
+  (1,444) / ord-4 (1,356); the wave program W1 {3,36,43,22,5,16,46,54}
+  → W4 + the compiled-TU parallel track on 11 single-source-atlas
+  ords. **(ii) SEG-2 (003)**: the whole 7,799-B segment authored —
+  12/12 S2* cells GATED 0, 74 PUBLICs incl. LIBMAIN@0x1daa,
+  __WEP@0x1dd1, _SCRIPTMAIN; **R4 CORRECTED: the movable EP is
+  seg2:0x1e00 (session-25's 0x1e was a little-endian misread — the
+  decomp anchor `@1008:1e00` + ord-1's twin row prove it)**; 161
+  masked + 102 G2 rows; wiring + PUBLICDLL/EXPORTS DEF spec
+  delivered (wire pending the 12 EXTRN-name providers).
+  **(iii) ORD-1 PARITY (001)**: the 6,895-B drift was a LAYOUT SMEAR
+  — six lane-10 CWL members (WINMEM/F_SCOPY/H_SPUSH/N_SCOPY/
+  MOVEDATA/atexit) staged but never wired; wired in-band + everything
+  past 0x6005 vacated (H_CHKSTK dropped → DG4A14T verbatim cell;
+  ATEXIT swapped to the 50-B member; six corridor members
+  -zCSEG53C'd; 11 pull-root mints, EXT27AM 159→170, killing all 17
+  standing CWL pulls); **the target's `__cexit` corrected to 0x499a**
+  (the 0x579a note was wrong — rel16 math + the `___exit(0,1,0)` arg
+  shape). **(iv) O48 CUTOVER KIT (002)**: re-verification caught a
+  guaranteed LNK-A fatal (8 invented externs); closed 9/9 with
+  measured targets (O48Sqrt→`_sqrt` @0001:0BD8 per MAP; gO48Inst
+  emit-parked byte-true; `_O48Draw` minted in-cell re-gated; 5
+  EXT27AM retf mints spec'd — the dispatch trio has NO static
+  targets, runtime-populated); manifest exact, link-A-only, one-token
+  revert; hazards H2/H4/H5/H7 ledgered. **(v) BOOT 21:22**:
+  undefined = {__CG_QUIET}; **ord-1 24,581/24,582 (+1 byte)** with
+  t1 exact and the 10 byte-equal ords held; **REGRESSION (localized,
+  session-29 opener): DGROUP +2 zero bytes at 0x8a** shift the whole
+  span (+2 reconciles [0x8a,0x200); len unchanged) — a vacate
+  data-placement slip + the ord-1 +1. **Standing: 10 byte-equal ords
+  held through every landing; seg-1 structurally 24,581-exact; seg-2
+  authored (wire pending providers); O48 cutover manifest armed; the
+  sessions-29+ program manifest delivered (E=0: hand-celling waves +
+  the compiled-TU track).** No commits.
+
+- 2026-10-23 (loop session 29, org run 20261023-2124 — ★★★ **THE
+  CORRIDOR RE-CLOSED + SEG-2 LIVE + THE O48 COMPILED CUTOVER LIVE
+  (140 alg3 records) + WAVE W1 CELL-READY (8 segments)**; 4 lanes,
+  4 boots, 1 dosbox wedge). **(i) THE CORRIDOR FIX (001)**: both
+  slips root-caused to the session-28 ATEXIT member swap — its 2-B
+  `_DATA` (`__atexitcnt`) landed at DGROUP 0x88 (one module cannot
+  sit in two places) → split three ways: T48B8AT (50-B code twin,
+  PUBLIC `_atexit`) + DG4A6CT (the 2-B explicit-zero slot at its
+  corridor home 0x4a6c, PUBLIC `__atexitcnt`) + DG4F0ET (128-B BSS
+  twin, PUBLIC `__atexittbl`) — all GATED 0; the ord-1 +1 = the
+  _TEXT end pad (C0DG `segment BYTE` is ILLEGAL — line-18's
+  `ASSUME CS:_TEXT` auto-defines with defaults, so the vendor's bare
+  form is the law; **the ASSUME-auto-definition law**). **(ii) THE
+  COMPOSE (002)**: two latent link-fatals closed (SKELD27.C's C
+  `LibMain` duplicate vs S2TAIL's LIBMAIN — C side retired; the
+  EXT27AM __WEP mint retired atomically) + 4 seg-2 provider mints +
+  5 O48 mints; the entry-table prediction byte-exact-modulo-flags.
+  **(iii) WAVE W1 CELL-AUTHORED (003+004)**: ords 3/36/43/22/5 (5
+  cells, 11,590 B, 549 records reconciled) + ords 16/46/54 (20
+  cells, 10,827 B, census 21/21) — all GATED 0, tiling exact, wiring
+  manifests delivered (wiring = the session-30 composition call);
+  ord-54's anchor PUBLICs mint real offset-pinned providers with the
+  atomic scaffold retirement. **(iv) THREE CEO FIX CLASSES at the
+  boots**: S2TAIL's missing `EXTRN UNLOCKSEGMENT`; **`__cdecl16far`
+  is NOT a BCC keyword** (the O48 kit's declarations stripped —
+  cdecl is the -ml default); **`typedef struct far PT` is illegal**
+  (the far belongs at the pointer use-sites). One dosbox wedge
+  (killed, re-staged clean). **(v) BOOT 22:33 — GREEN**: undefined =
+  {__CG_QUIET}; 157,984 B; **corridor RE-CLOSED (20,886 raw-0, the
+  0x8a fix boot-proven)**; ALL 10 byte-equal ords held; **SEG-2 LIVE
+  at 7,806/7,799** (+7 seam debt); **O48 CUTOVER LIVE: alg3 = 140
+  total (ord-1 123 unchanged + ord-48 17/20; t1 {4:3,5:11,6:3} — 3
+  sites + the hazards iterate round remain)**; **the entry table ONE
+  BYTE from exact** (entry-2 flags 0x07 vs 0x00 — the PUBLICDLL
+  export bit; the DEF `EXPORTS _SCRIPTMAIN @2` route is the fix).
+  ord-1 24,582 (+1 pad debt). **Standing: 10 byte-equal ords held
+  through everything; seg-2 + O48-cutover live; W1 (8 segments,
+  ~22.4 KB) cell-ready for wiring; session-30 openers: the
+  entry-flags byte (DEF route), ord-2 +7 / ord-48 +4 seams, the 3
+  missing O48 records, the W1 composition + boot.** No commits.
+
+- 2026-10-23 (loop session 30, org run 20261023-2235 — ★★★ **13/57
+  BYTE-EQUAL + THE ENTRY TABLE EXACT + O48 alg3 20/20 WITH t1 ==
+  TARGET**; 4 lanes, 3 boots, 2 dosbox wedges, 3 CEO fixes).
+  **(i) THE FLAGS PREMISE DISPROVEN (001)**: session-29's "flags
+  0x07 vs 0x00" was ANOTHER little-endian misread — both flags are
+  0x03; the only entry diff was _SCRIPTMAIN's OFFSET (0x1e07 vs
+  0x1e00) = the ord-2 +7 seam itself. **THE TLINK END-PAD LAW**: a
+  contribution whose own SEGDEF is WORD+ gets its odd placed end
+  padded to even; BYTE never pads. Seg-2's +7 = seven odd-end WORD
+  cells → all 12 S2* cells flipped BYTE (re-gated 12/12); the DEF
+  EXPORTS route RETIRED (PUBLICDLL stays — the WEP twin proves the
+  directive). **(ii) THE W1 COMPOSITION (002 + CEO)**: W1a+W1b wired
+  (25 cells, link A only, band-address anchored); EXT27AV −14 /
+  EXT27AM −1 atomic; battery 33 OK; the 8 ownerless stub
+  retirements applied CEO-direct (SEG27A/B, the SEG48C law).
+  **(iii) THE O48 ITERATE (003)**: the 3 missing records = the kit's
+  INT-declaration flavor kept diffs in registers — the target uses
+  DOUBLE locals (each assignment fild+fstp forces the missing waits);
+  fixed in O48TW9N.C (+ the flag-test offset bug `this->[0x12]`);
+  H4 closed, H5a resolved, H2/H7 ledgered; the +4 seam byte-accounted
+  (172/490 SEGDEF lens). **(iv) W2 OPENS (004)**: ords 10+41 (11,261
+  B, rank 9-10) — 22 cells GATED 0, censuses 7/7, wiring manifests
+  delivered; the landed-EMITTED-only PUBLIC surface ratified.
+  **(v) CEO FIXES**: S1TIMEB `_TEXT` WORD→BYTE (the ord-1 +1 =
+  S1TIMEB's odd end; gated 0) + the `__O48Vt` BCC-underscore name
+  law (source `_O48Vt` renders EXTDEF `__O48Vt`; renamed to match the
+  cell mint). Two dosbox wedges (killed + retried clean). **(vi)
+  BOOT 23:26 — THE JUMP**: undefined = {__CG_QUIET}; 179,488 B;
+  **BYTE-EQUAL 13/57** — ords 16/36/46/54 newly EXACT (W1), the
+  prior 10 held; **entry table BYTE-EXACT** (the offset healed);
+  **O48 alg3 20/20 with t1 {4:3,5:13,6:4} == TARGET**; corridor
+  CLOSED held; ords 3/5/22/43 len-equal with 6-12 site diffs (the G2
+  class). Residuals (named): ord-1 +1 / ord-2 +1 (the
+  **FIRST-DECLARATION alignment law** — the physical takes the first
+  declaring module's form, so cell-level BYTE flips cannot heal them;
+  1-byte standing debts pending a first-declaration resolution),
+  ord-48 −18 (the compiled-TU swap seam), the W2a composition (8
+  segments... ords 10/41 cell-ready). **Standing: MAIN16 13/57
+  byte-equal in one build; entry machinery complete and exact; the
+  FP-patch program fully closed (143 records, t1 exact); W2 in
+  flight.** No commits.
+
+- 2026-10-24 (loop session 31, org run 20261023-2328 — ★★★ **19/57
+  BYTE-EQUAL + THE DW-OFFSET FOLD LAW + PAD LAW v2 + W2 IN FLIGHT
+  (4 more segments cell-ready)**; 4 lanes, 2 boots, 1 CEO mint
+  restore). **(i) THE PARTIALS HEAL (002)**: all 38 site-diffs were
+  ONE class — **the DW-OFFSET FOLD** (TASM constant-folds
+  same-segment offset-0 `DW OFFSET` refs: no record, `00 00` over
+  the target's `ff ff` placeholders); 19 sites re-rendered literal
+  (the SELF2_DEBT class), 5/5 cells re-gated with a negative control
+  → ords 3/5/22/43 BYTE-EQUAL at the boot. **(ii) PAD LAW v2
+  (001)**: TLINK extends a physical segment's running length at
+  EVERY declaring-module boundary INCLUDING zero-contribution
+  declarations — explains ord-1/ord-2/+24 uniformly; **ord-2 FIXED**
+  (SEG27A's empty SEG02C stub → BYTE; len 7,799 exact at the boot,
+  20 content diffs remain); **ord-1 PERMANENT-with-mechanism** (seven
+  empty WORD _TEXT declarations follow the chain; the corridor trio
+  are in-boot BCC products — three costed routes documented).
+  **(iii) ORD-48 RE-TILED (001)**: len 7,666 EXACT with alg3 20/20
+  and `_O48Vt`@0x9c2 untouched; the −18 was byte-accounted to the TU
+  sizes (F3N' 172+1, TW9N' 490); **the RE-TIRE step flagged**: the
+  two seam cells must re-tire to t[0x308,0x624)/t[0x80e,0x9c2) at
+  the convergence boot (589 diffs at this boot = the step not yet
+  executed). **(iv) W2 AUTHORING (003+004)**: ords 23/25 (13,340 B,
+  23 cells) + ords 9/45 (12,791 B, 24 cells) — all GATED 0, tilings
+  exact, censuses reconciled; ord-45 = the first import-bearing
+  ALL-PARKED landing (25 KERNEL/USER records parked verbatim); 2
+  banked laws (by_tgt internal-only reconcile; odd-total segments
+  need a BYTE last cell); duplicate-public retirements named
+  exact-line for the composition. **(v) W2a WIRED+LIVE (001)**:
+  22/22 cells, mints pinned, EXT27AM trios retired atomically →
+  **ords 10/41 BYTE-EQUAL at the boot**. CEO fix: the o48_cells.py
+  generator hazard FIRED (the wholesale rerun wiped the hand
+  `_O48Vt` mint — restored per the documented hazard). **(vi) BOOT
+  00:24 — 19/57**: undefined = {__CG_QUIET}; 190,240 B; ords
+  3/5/10/22/41/43 newly byte-equal, all priors held; corridor
+  CLOSED; FP program exact (143 records, t1 both segments).
+  **Standing: MAIN16 19/57 byte-equal; ords 2/48 at exact length
+  with named content work (20 render diffs / the re-tire step); 4
+  more segments cell-ready (23/25/9/45, ~26 KB); W2 remainder ~39
+  KB (ranks 15-20) then W3/W4.** No commits.
+
+- 2026-10-24 (loop session 32, org run 20261024-0025 — ★★★ **24/57
+  BYTE-EQUAL + W2 FULLY CELL-AUTHORED (ranks 1-20) + THE
+  RECORD-PARITY DISPOSITION COMPLETE (the last true unknown is one
+  probe boot away)**; 4 lanes, 1 boot). **(i) THE CONVERGENCE
+  (001)**: the ord-48 re-tire executed (tile 7,666 exact, the
+  `_O48Vt` mint md5-proven untouched); ord-2's 20 diffs healed (nine
+  SELF2-fold sites + the LIBMAIN render; 5/5 cells re-gated with a
+  negative control); W2b+W2c wired (47 cells, four stub retirements,
+  the EXT27AM/EXT27AV duplicate-public retirements; a w2b-manifest
+  EXT27A correction caught a would-be link-B fatal — the
+  retire-atomically-with-B rule). **(ii) BOOT 00:54 — 24/57**:
+  undefined = {__CG_QUIET}; 215,328 B; **ord-2 + ords 9/23/25/45
+  newly BYTE-EQUAL**; all priors held; corridor CLOSED; FP exact.
+  ord-48 → 7,648 = the predicted Case B (the C-side TU convergence —
+  land 172/490 — is the one precondition; alg3 20/20 held through).
+  **(iii) W2 RANKS 15-20 AUTHORED (002+003)**: ords 32/7/52 (39
+  cells, 20,133 B) + ords 19/49/6 (38 cells, 20,198 B) — all GATED
+  0, tilings exact, censuses 7/7+21/21; ord-7's hub answered by the
+  landed-EMITTED law (5 mints of 410 inbound); 2,004 more G2 debts
+  parked; ASCII-law self-catch precedent. **W2 IS NOW FULLY
+  CELL-AUTHORED at ranks 1-20; next = rank 21 (ord 38) + the ord-34
+  1,444-inbound hub.** **(iv) THE RECORD-PARITY DISPOSITION (004)**:
+  src2/tools/recprobe/ — the full-fidelity OMF walker + a 27-row
+  predicted-OBJ table + 19 probe rows + a scratch-link boot kit.
+  Findings: **A/A′ (cross-band st3 + the S1Tables 16+14 mint) =
+  READY** (boot-proven forms, no probe needed); **C1 (st2 armed) + D
+  (st5, ~300-400 rows) = grammar-proven, ONE probe boot for the
+  add-bit verdict** (the session-25 PROBE.DLL already shows the
+  mechanism split: non-additive st5 writes `ff ff` over following
+  bytes, additive keeps `00 00`); **M3 falsified for mov-imm** (the
+  kit's own S1FPINIT.OBJ carries loc=5 offset32 fixups with `00 00`
+  content — "TASM cannot st5" holds only for DD spellings);
+  **B/C2/E/F/G = PERMANENT debts with closing evidence** (L8
+  same-seg, GROUP-frame st2, TASM-form limits, the FOLD, R5
+  pre-bound). **Standing: 24/57 byte-equal; 6 more segments
+  cell-ready (32/7/52/19/49/6, ~40 KB, one composition away); the
+  record program's full disposition in hand — one probe boot decides
+  C1/D, the rest are permanent-with-proof.** No commits.
+
+- 2026-10-24 (loop session 33, org run 20261024-0109 — ★★★ **32/57
+  BYTE-EQUAL + THE RECORD PROGRAM GREEN-LIT (class D convertible,
+  probe-boot-proven) + THE EXE PROGRAM OPEN (26 twin cells)**; 4
+  lanes, 4 boots [2 skel27 + 2 recprobe-fix rounds + 1 measure]).
+  **(i) THE REC-PROBE BOOT (CEO, 3 fix rounds)**: the probe kit's own
+  authoring caught 4 classes (`;` comments in C, the reserved
+  `__FPVector` name, SEG-of-foreign-segment undeclarable, and
+  OFFSET-of-FAR-ext in a code seg = an UNASSEMBLABLE TASM form —
+  folding into the C2/E permanent disposition). Pass-1 DLL measured:
+  **st=PTR32 records EMIT from TASM DD forms WITH `ff ff` image
+  placeholders** + the additive alg=3 flavor preserves real following
+  bytes → **CLASS D (~300–400 parked st5 sites) CONVERTIBLE without
+  image drift — the record program's largest class GREEN-LIT**.
+  **(ii) THE ORD-48 CONVERGENCE (001)**: landed as source edits — 9
+  unique byte-run parks (F3N' 172: the null branch's `add sp,2` +
+  the vt-pair single-les; TW9N' 490: the dword copies, 3 dispatch
+  sites, the target's di-materialization + (h,y_i,x_i) arg order);
+  **7,666 exact by construction, alg3 20/20 preserved (all FP bands
+  stay compiled C)**; boot: 23 seam bytes remain.
+  **(iii) THE W2DE+W3A COMPOSITION (001+002)**: 104 cells wired
+  (W2D→W2E→W3A before T50TRIO, link A only; 8 stub retirements + 10
+  EXT27AV trios); the ord-34 hub (1,444 inbound) answered — 5
+  offset-pinned mints cover the 69 live EMITTED rows. **BOOT 02:05:
+  ords 6/7/19/20/21/32/33/34/38/49/52 LIVE + BYTE-EQUAL = 32/57**
+  (corridor + FP exact, all priors held). **(iv) W3B BANKED (003)**:
+  ords 33/20/21 (44 cells, 22,433 B) gated + manifest-delivered
+  (wired in the same boot — the manifest's pre-choreographed
+  retirement held). **(v) THE EXE PROGRAM OPENS (004)**: the census
+  manifest (43 ords, the direct twin metric — twin-map's thresholds
+  superseded); W-E1 = HH16/UNLOCK ords 19+26: **26 twin cells GATED 0
+  first-pass** (13.9 KB/binary; fixup tables identical 79/79 + 17/17;
+  2 delta clusters/binary); the wiring manifest delivered (the EXT43
+  +7/retire-1 union). **Standing: MAIN16 32/57 byte-equal; ord-48 23
+  seam bytes; W3 remaining ~2 segments' cells (ranks 27+) + 15
+  unwired; the record program's D-class conversion green-lit; the EXE
+  program open with its first composition pending.** No commits.
+
+- 2026-10-24 (loop session 34, org run 20261024-0207 — ★★ **THE EXE
+  PROGRAM LIVE (W-E1 booted byte-equal both binaries) + 97 MORE WAVE
+  CELLS BANKED + THE D-CLASS SELF-FALSIFICATION (st3-only honest
+  class; 72/72 island sites converted) + ord-48's seam root-cause**;
+  4 lanes, 1 boot). **(i) EXE W-E1 (001)**: the manifest applied
+  verbatim both binaries (26 cells + the PB2 pad split + the EXT43
+  +7/retire-1); **BOOT 02:23: HH16 + UNLOCK ords 19/26 BYTE-EQUAL
+  (6,795/7,084, 0 diffs each) → 9 wired ords + island per binary;
+  RC gates held** — the first EXE composition is on the board.
+  **(ii) ORD-48 SEAMS (002)**: all 23 = the TW9 slot-map A/B (BCC
+  places its unnamed fild temp below named locals + the register
+  handout swapped); the fix is source-only + length-neutral (a named
+  `int cvt` between dx/dy + `register int i`) — the frame map
+  becomes the target's exactly. W3C authored (ords 13/53/18, 36
+  cells GATED 0); **the ord-53 discovery: SEG53C is a 10-contributor
+  parking lot** whose full vacate the manifest choreographs (5
+  surviving publics, all __CG_QUIET-class relocs). **(iii) W3D
+  (003)**: ords 30/14/47 (41 cells, 24,002 B) gated + manifested;
+  **the W3B tail gap corrected: ords 51/37/12-hub/15 still
+  cell-less** (the next ticket w3e). **(iv) THE D-CLASS
+  SELF-FALSIFICATION (004)**: re-measuring the probe verdict row by
+  row showed its cited PTR32-placeholder rows were C0DL-prebuilt,
+  NOT TASM emissions — **the honest convertible class is st3 ONLY**
+  (call/DD FAR PTR forms; 4,457 rows mint-gated + 64 imports); the
+  ~942 armed-st5 + 1,409 armed-st2 rows are PERMANENT on the TASM
+  side (the compiled-TU track remains their only route). **72/72 st3
+  island sites converted image-identical** (S1REAL 24 + S1EHTBL 48,
+  real records, cells GATED 0). BLOCKER: the 15 mint publics must
+  land atomically before any link-A boot. **Standing: MAIN16 32/57
+  (the session-35 composition fully spec'd: mints + W3C wiring +
+  ord-53 vacate + the TW9 re-compile → 38+/57 potential); the EXE at
+  9+island/43 per binary with the twin classes ranked; the record
+  program's honest scope = st3 + imports.** No commits.
+
+- 2026-10-24 (loop session 35, org run 20261024-0252 — ★★★ **34/57
+  MAIN16 + THE EXE AT 10/43 BOTH BINARIES + 2,358 st3 RECORDS LIVE +
+  W3 FULLY CELL-AUTHORED**; 4 lanes, 2 boots). **(i) THE ATOMIC
+  COMPOSITION (001)**: the 15 mints landed at their named homes
+  (every cell re-gated 0, publics pinned); the @Op56_0304 re-home +
+  the EXT27A/AV trios retired atomically; W3C wired. **HEADLINE: the
+  ord-53 vacate TOOL-DISPROVEN** — the manifest's "5 surviving
+  publics" census was falsified (landing would un-land 869 B of
+  corridor data + orphan ~208 fixup-referenced names); held ON HOLD
+  with ord-53's first 7,383 B target-true. **(ii) W3 COMPLETE
+  (002)**: ords 51/37/12/15 — 59 cells GATED 0 (32,644 B); the
+  ord-12 hub = ALL-PARKED (zero live demand); ord-51 = 9 pinned
+  mints + the same-round retirements; **the W4 remainder enumerated:
+  10 ords / 110,320 B**. **(iii) W-E2 (003)**: ords 10+14 twin cells
+  (36 files, 34 KB/binary, first-pass GATED 0) wired; the EXT43
+  +17/−6 union; kit coverage 24.5% of code bytes per binary.
+  **(iv) THE st3 CONVERSIONS AT SCALE (004)**: **2,358 zero-mint
+  conversions across all 228 landed wave cells** (2,329 internal +
+  29 imports) — every cell re-gated byte-identical; the mint-needed
+  remainder spec'd (1,834 rows / 649 tuples; ord-4's 557 = the top
+  W4 parity target); +85 same-seg sites join the permanent classes;
+  the W1a ledgers' 132-row undercount folded in. **(v) BOOTS**:
+  skel27 — undefined = {__CG_QUIET}; 309,536 B; **34/57 byte-equal**
+  (ords 13/18 newly; the st3 records live with corridor CLOSED +
+  FP exact; ord-48 7,684 = the 2-lease residual; W3E's 4 ords
+  await their wiring round); skel43 — **ord-14 BYTE-EQUAL both
+  binaries (26,256 B!)**, ord-10 at 5 diffs (the delta-cluster
+  render class) → **10/43 per binary**. **Standing: MAIN16 34/57
+  (+4 wired-ready W3E ords = 38 at the next composition); the EXE
+  10/43/binary; W4 = 10 ords of authoring; the record program at
+  +2,358 records live, 1,834 spec'd.** No commits.
+
+- 2026-10-24 (loop session 36, org run 20261024-0401 — ★★★ **44/57
+  MAIN16 + THE EXE AT 13/43 BOTH BINARIES + THE FOLD LAWS CLOSED + W4
+  4/10 AUTHORED**; 4 recovery lanes + 2 fix lanes + 4 boots; recovered
+  from a mid-run API-429 triple-lane death). **(i) RECOVERY**: the
+  dead Wire36 lane's wiring HAD run (W3D 41 + W3E 59 cells ×3 files,
+  10 retirements); ExeW3 left 20 authored twin cells 2-wired;
+  St3Mint never started; WaveW4a accepted as-found. **(ii) ORDS
+  30/14/47 + 51/37/12/15 + 20/21/33 LIVE**: skel27 final boot **44/57**
+  (every wired landed segment flag-true; undefined={__CG_QUIET};
+  entry table/modrefs/res+nonres names equal). **(iii) NEW LAWS**:
+  NE flag 0x0100 = has-relocations (114/114; ≥1 emitted record sets
+  it — 10 image-neutral cross-seg DD conversions landed: 7 wave ords +
+  3 W3B ords); image-neutral record mints = **cross-seg DD slots
+  ONLY** (call slots fold at TASM-assembly when the EXTRN is
+  segment-scoped — house position after `.286` BEFORE `SEGMENT` — and
+  at TLINK-link when the target resolves same-seg; the ord-10 fold
+  generalized, 66 sites caught + reverted in-boot); obj_gate's
+  call-form mnemonic masking = a named blind spot (DD slots' 4-byte
+  render is the only fold-proof emission); st3_transform.py now
+  enforces the self-seg parking law (physical-segment derivation).
+  **(iv) EXE**: ord-10 re-classified (the fold, not delta-clusters) +
+  fixed; ords 8/28 authored+wired → **13/43 both binaries** (equal set
+  +{8,10,28}; EXT43 +26 mints/−4 retirements). **(v) RECORDS**:
+  397 mints/154 providers; 801 sites converted then 66 folds reverted
+  → census **2,564 → 3,299**; the emit_run hi-bug found+fixed.
+  **(vi) ORD-48**: the +18 root-caused to the byte (3 int→double
+  re-spills ×6 + frame byte; every lever tool-disproven) — LEDGERED
+  permanent in O48TW9N.C. **(vii) W4**: ords 8/4/17/11 authored (57
+  cells GATED 0, ALL-PARKED zero mints, censuses 7/7 ×4); remainder 6
+  ords / 68,457 B (w4c next). **Standing: MAIN16 44/57 (the 13
+  remainders all named: 9 unwired stubs, ord-1 +1, ord-48 +18,
+  ord-50 T50TRIO partial, ord-53 prefix-true + lot tail); the EXE
+  13/43/binary; W4 4/10 authored; record census 3,299 with the w3b
+  1,115 parked-debt + 1,025 unlanded-target rows the next tranches.**
+  No commits.
+
+- 2026-10-24 (loop session 37, org run 20261024-0705 — ★★★ **48/57
+  MAIN16 + THE EXE AT 15/43 BOTH + W4 6/10 + THE w3b DEBT RECONCILED**;
+  4 lanes, 2 boots, both first-try exact). **(i) THE W4 WIRE
+  COMPOSITION (001)**: ords 17/11/8/4 (57 cells, 41,863 B) wired in
+  uniform cost-rank order with the flags DD law same-round (+4
+  cross-seg conversions) and 4 stub retirements; battery green
+  (link-A 599→656 OBJs; union 0 MISSING; pads 48/0). **(ii) W4C
+  (003)**: ords 29 (rank 24) + 50 (rank 38) authored — **W4's first
+  mints** (ord-29's 27 live EMITTED demand rows → 2 offset-pinned
+  publics) and **ord-50 demystified** (PQ0E6E.OBJ already lands
+  5,011 B in SEG50C; its wire round retires the token atomically);
+  W4 6/10 (57,883 B), remainder 4 ords/52,437 B. **(iii) EXE WAVE-4
+  (002)**: ords 36+37 twins (22 cells) with ZERO fold sites
+  (tool-asserted — the session-36 laws pre-applied); EXT43 −32
+  scaffolds/+16 mints (incl. @OpIMP_0000); delta confinement proven
+  at byte level. **(iv) THE w3b RECORD TRANCHE (004)**: the 1,115
+  debt reconciled — **610 emitted** (479 cross-seg call + 131 DD, all
+  boot-proven image-neutral forms; 2 nearcall rows law-parked by the
+  tool mid-run) + 502 parked-with-reason (6 self-seg folds; 134
+  mint-class: 110 W4-owned homes / 22 unlanded targets / 2 O48-kit;
+  **362 two-byte rows — 221 st2 BASE16-selector + 141 st5
+  additive-OFFSET16 — with NO proven emission form, parked for a
+  form-class decision**) + 3 flags; 98 provider mints (42 cross-cell,
+  CEO-ratified demand-driven); 73/73 gates 0. **(v) BOOTS**:
+  skel27 **48/57** and skel43 **15/43 both** — first-try exact hits,
+  zero folds, undefined={__CG_QUIET}, the 610 emissions
+  image-neutral. **Standing: MAIN16 48/57 (9 remainders: ords
+  29/35/40/42/44 unwired, ord-1 +1, ord-48 +18, ord-50 PQ0E6E
+  partial, ord-53 prefix-true + lot tail); the EXE 15/43/binary;
+  record census 3,913; W4 6/10.** No commits.
+
+- 2026-10-24 (loop session 38, org run 20261024-0800 — ★★★ **50/57
+  MAIN16 + THE EXE AT 17/43 BOTH + W4 8/10 + THE 362-ROW FORM DECISION
+  CLOSED**; 4 lanes, 2 boots, both first-try exact). **(i) THE W4C
+  WIRE ROUND (001)**: ords 29+50 wired rank-in-band — the manifest's
+  retirement scope **tool-corrected** (T50TRIO 604 B + T4421D4 163 B
+  also land inside the O50 spans; all three SEG50C tokens retired
+  atomically) → **SEG50C fully resolved** (9,128 B, flags 0x1d50);
+  2 split-row DD conversions; ord-50's 6 ord-17 rows stay parked (5
+  call-form + 1 provider-less). **(ii) EXE WAVE-5 (002)**: ords 3+17
+  twins (26 cells); **the fold law fired live at authoring** (ord-17's
+  3 self-target 9a parked RAW — the law's first proactive use);
+  EXT43 −2 scaffolds/+26 mints; double interior pad split. **(iii)
+  W4D (003)**: ords 40+42 authored (28 cells; true ranks 43/45;
+  pre-flight clean); ord-42's pre-authorized mint CONFIRMED + landed
+  (@Op42_3b4b ×1 EMITTED demand); W4 8/10 (83,936 B); remainder ords
+  35 (rank 40) + 44 (rank 46, ×1 live demand @Op44_2c2b — mint on
+  authoring). **(iv) THE 362-ROW FORM DECISION (004, scratch-only)**:
+  **S2A (184 st2 add=0) TU-ONLY** (BCC fd-0x46 chain; 44 self-seg
+  rows FOLD-BOUND permanent in any track); **S2B (37 st2 add=1)
+  PROVISIONAL-EMITTABLE** via `EXTRN p:FAR` + `DW SEG p` (fd56
+  extidx, OBJ-side kit-proven; one boot probe spec'd); **S5 (141
+  st5 add=0) TU-ONLY** (TASM's only st5 form renders add=1 = drift).
+  **(v) BOOTS**: skel27 **50/57** (seg-53 lot tail 9,284 — the triple
+  retirement's 2-B side effect; prefix still 7,383/7,383 true);
+  skel43 **17/43 both** (the parked-RAW fold sites held). **Standing:
+  MAIN16 50/57 (7 remainders: ords 35/40/42/44 — 40/42
+  authored-unwired, 35/44 = w4e; ord-1 +1; ord-48 +18; ord-53
+  prefix-true + 1,901-B lot tail); the EXE 17/43/binary; record
+  census 3,915; W4 8/10.** No commits.
+
+- 2026-10-24 (loop session 39, org run 20261024-0900 — ★★★ **54/57
+  MAIN16 (ONLY THE 3 LEDGERED PERMANENTS REMAIN) + THE EXE AT 19/43
+  BOTH + W4 COMPLETE 10/10 + S2B RULED EMITTABLE**; 4 lanes, 5 boots).
+  **(i) W4E (002)**: ords 35+44 authored — **W4 authoring COMPLETE:
+  10/10 ords, 110,320/110,320 B, MAIN16 has zero cell-less ords**;
+  ord-44's pre-authorized mint @Op44_2c2b confirmed + gated; the
+  definitive final band order recomputed (29<50<17<35<11<8<40<4<42<44).
+  **(ii) THE FINAL WIRES (001 R1+R2)**: ords 40/42/35/44 wired in the
+  final rank order; ONE ratified deviation (ord-42's same-seg data-DD
+  flags fallback — its census had zero cross-seg candidates; the
+  DD-class is fold-proof, image byte-verified; carried forward as the
+  standing decision tree); link-A 725 OBJs; union 0 MISSING; census
+  law 20. **(iii) EXE WAVE-6 (003)**: ords 20 + 6 — **the fixdelta
+  form's first use** (per-binary EMITTED rows for ords whose fixup
+  tables differ between the twins) — boot-proven first try. **(iv)
+  THE S2B PROBE (004, 2 rounds + a CEO staging fix)**: boot-3 rules
+  **EMITTABLE — exit 0, control holds** (the 37 rows convert via the
+  code-position store/push/mov spellings); the round-2 re-derivation
+  produced a standing law — **base16 fixups render add=1 only from
+  CODE positions; DATA-position base16 drops at TLINK** (double-proven
+  vs RECPRB; form2b's D9 attribution corrected; S2A's 140
+  DGROUP-data rows independently re-closed BCC-only). **(v) BOOTS**:
+  skel27 **54/57** (the 3 remainders = exactly the ledgered
+  permanents: ord-1 +1, ord-48 +18, ord-53 prefix 7,383/7,383 true +
+  lot tail); skel43 **19/43 both**. **Standing: MAIN16 54/57 — the
+  segment program is COMPLETE except the 3 ledgered permanents (the
+  compiled-TU track closes them); the EXE 19/43/binary (~24 ords at
+  ~2/session); record census 3,919; S2B conversion lane open (+37);
+  S2A/S5 = 325 TU-ONLY rows.** No commits.
+
+- 2026-10-24 (loop session 40, org run 20261024-1000 — ★★★ **THE EXE
+  BATCH WAVE (6 ords/round) + S2B CONVERTED + THE TU TRACK OPENED +
+  FILE-LEVEL TAILS MAPPED**; 4 lanes, 2 boots + the session-41
+  correction boot). **(i) EXE WAVE-7 (001)**: ords 29/13/11/32/30/22
+  BATCHED in one round (82 cells, 121,330 B/pass, gate battery 82
+  pass / 0 fail) — the twin-onepass + fixdelta classes compose; EXT43
+  same-round reconcile (22 scaffolds retired, +181 mints → 283 inert
+  retfs); skel43 **25/43 both** first try. **(ii) S2B CONVERSION
+  (002)**: 37/37 sites converted via the code-position spellings (33
+  stores + 4 pushes), 14 offset-pinned provider mints, 21/21 gates,
+  pads 48/0, census +37 predicted. THE BOOT FALSIFIED THE SAME-CELL
+  SUBSET: **9 sites (the SEGDEF-target rows — §5's own flagged risk)
+  rendered `ff ff` vs iso `00 00` → 52/57**. Session-41 open: CEO
+  revert (9 rows back to park form; mints @Op33_063a/@Op33_1000
+  retired; 28 conversions + 12 mints stand; gates 21/33 rc=0; pads
+  48/0; census 5,347 = 5,319+28) — **NEW STANDING LAW: same-seg SEG
+  base16 FOLDS at TLINK; only the cross-cell extidx spelling is
+  emittable** (readout 002 CORRECTION). skel27 **54/57 RESTORED**.
+  **(iii) TU TRACK (003)**: 325 TU-ONLY rows = 186 clusters in 42
+  cells; ord-1's +1 = seven zero-contribution `_TEXT` WORD declarers;
+  ord-48's +18 = in-frame int→double re-spills; prototype
+  `src2/tu/TU48P.C` + TU48{P,Z,O,G}.RSP + the one-boot adjudication
+  spec. **(iv) FILE TAILS (004)**: RC Gate E dry-run GREEN (both EXEs
+  target-exact); MAIN16 can reach full-file MD5 FIRST (residue = ords
+  1/48/53 + 22 seg-57 DGROUP records; heap 0x1000 landed); EXE extras
+  = DOS-stub preloader (NE@0x250 vs 0x90) + 5 RC-pass NE rows;
+  relocation shadow MAIN16 −11,947. **Standing: MAIN16 54/57; EXE
+  25/43 both; census 5,347 records; pads 48/0; undefined
+  {__CG_QUIET}; S2B 28/37 live.** No commits.
+
+- 2026-10-24 (loop session 41, org run 20261024-1200 — ★★★ **EXE
+  29/43 BOTH + THE TU TRACK'S TWO QUESTIONS CLOSED NEGATIVE (BOOT
+  EVIDENCE) + THE S2B FOLD LAW**; 2 lanes, 2 boots + the session-40
+  correction boot). **(i) S2B CORRECTION (CEO, session-40 close)**:
+  the 10:05 boot falsified the same-cell/SEGDEF subset — **NEW LAW:
+  same-seg SEG base16 FOLDS at TLINK; only the cross-cell extidx
+  spelling emits**. 9 rows reverted to park form; mints
+  @Op33_063a/@Op33_1000 retired; 28 conversions + 12 mints stand
+  (+28 records, census 5,347); gates 21/33 rc=0; pads 48/0; skel27
+  **54/57 RESTORED** (readout 002 CORRECTION, run 20261024-1000).
+  **(ii) EXE WAVE-8 (001)**: ords 34/18/12/25 batched (48 cells,
+  66,338 B/pass, gates 48/48 0-drift, EXT43 0/0, first-appearance
+  ×42) — **NEW LAW: dead-tile splits** (>250-line fns with no
+  interior fn start bisect at fixup-window-safe points; 5 first
+  uses); skel43 **29/43 BOTH, FIRST TRY**. **(iii) TU48 PROBE (002,
+  ONE BOOT)**: adjudicator's 3 dialect bugs fixed (Borland PUBDEF
+  name-before-offset; NE scope = the TUCODA ord; register-agnostic
+  mechanism taxonomy) — verdict **NO-LEVER, gates green**: (a)
+  O48Iterate round-2 NEGATIVE — the shape×flag matrix never elides
+  BCC's below-frame temp re-spill (27 TRIPLE + 45 PAIR, 0 DIRECT;
+  si-routed `89 76 ea` → [bp-0x16]); **ord-48 +18 re-ledgers
+  PERMANENT**; (b) round-1 FALSIFIED — -Z shaves result-path reload
+  legs only (−21 B/6 fns; Z0 ≡ P0 at conversion sites; the +9
+  conversion floor does not exist; -O-/-G byte-identical no-ops);
+  (c) rider UNAVOIDABLE class-level (BCC empty-WORD decl emission
+  unconditional; -zC only renames the seat) — **ord-1 +1 re-ledgers
+  PERMANENT, all tracks**; (d) bonus: BCC -WD prologue emits the S2A
+  NE shape ×24. **Standing: MAIN16 54/57 (ord-53 tail + 22 seg-57
+  DGROUP records are the only reachable bytes; ords 1/48
+  probe-closed permanents); EXE 29/43 both (14 ords: relay-size band
+  + bespoke trio, then stub/RC tails); census 5,347; pads 48/0.**
+  No commits.
+
+- 2026-10-24 (loop session 42, org run 20261024-1400 — ★★★ **EXE
+  32/43 BOTH + SEG-57 DGROUP CLOSED (Δ0) + ORD-53 +249→+101 + THE
+  RELAY SPEC**; 3 lanes, 2 boots). **(i) EXE WAVE-9 (001)**: ords
+  4/21/24 batched (40 cells, 47,276 B/pass, gates 40/40 0-drift,
+  EXT43 415→477 retfs, dead-tile split reapplied at ord 4 @0x0979,
+  pads 48/0, ×42 proof) — skel43 **32/43 BOTH, FIRST TRY** (3rd
+  consecutive clean batch boot; coverage 90.5%). **(ii) M16 TAIL
+  (002)**: seg-57's +22 DGROUP rows LANDED as DD FAR PTR with 5
+  exact-offset provider-mint homes (O47_10EE/O47_12E0, S1REAL/HEAPA/
+  EXITB/EXITC/TIMEB) — **boot: ord-57 135/135 Δ0, table TIED**; the
+  ticket's 5 form-mismatches FALSIFIED as EXIT.OBJ/SETARGV0.OBJ
+  internal self-fixups (twin-authoring spec queued Q3); ord-53 B1
+  138/138 st3 rows (30 mints + 11 zero-mint) + B2 12/20 st2-add1 (8
+  same-module rows parked by the session-41 fold law, Q4) → boot
+  **records 301/402 (+101 remaining), len 9,277; file tail
+  976/976 B**; 3 lot scaffolds retired → ~2.1k records re-bind onto
+  1:0x4106/1:0x2c65/21:0x1884; census **5,347→5,517**; seg set held
+  **54/57**. Remainder queue Q1-Q6 (st5×54/st2-add0×55 TU-track;
+  Q3 EXIT/SETARGV0 twins; Q4 fold-law 8; +101 residual). **(iii)
+  RELAY SPEC (003)**: fn-count equality on all six relay ords; the
+  −68 B law corrected (17-step +240 staircase); ord 16 +85 = 5
+  HH16-only table-init rows; ord 5's UNLOCK-only 292-B block = a
+  re-encoded instance; recipe = per-side cell chains + per-binary
+  length-equality gate; batches **W-10a {33,23,16,35} → W-10b {5} →
+  W-10c {31}**. **Standing: MAIN16 54/57 (seg-57 CLOSED; ord-53
+  records +101 + lot vacate partial); EXE 32/43 both (unwired
+  {1,2,5,16,23,31,33,35,39,42,43}); census 5,517; pads 48/0.** No
+  commits.
+
+- 2026-10-24 (loop session 43, org run 20261024-1600 — ★★★ **EXE
+  36/43 BOTH (THE RELAY LAW LANDED) + SEG-57 FULLY TIED + ORD-53's
+  LANDABLE PROGRAM CLOSED + THE FINAL-FIVE SPEC**; 3 lanes, 2 boots).
+  **(i) EXE W-10a (001)**: generator family x660/gate660/union660/
+  ext43_w10/padord_w10 ported; relay ords 33/23/16/35 authored per-side
+  (48 cells, 45,114 B/pass, length-equality gate ×8 PASS, obj_gate
+  48/48, EXT43 477→524, 4 pads/binary; **per-side retirement law** —
+  a scaffold retires iff every DEMANDING side owns the offset);
+  skel43 **36/43 BOTH, FIRST TRY** (4th consecutive clean batch;
+  unwired {1,2,5,31,39,42,43}). **(ii) ORD-53 RESIDUAL (002)**: Q3 =
+  EXIT.OBJ/SETARGV0.OBJ TASM twins (XEXIT27/XSAV027; OMF law pinned:
+  FIXUPP frame datum iff fixdata bit6==0; vendor pairs retired) —
+  boot: **seg-57 FULLY TIED 135/135 equal, 5→0 form-mismatches**;
+  **NEW LAW P2**: TLINK folds a loc3 fixup at a 9A/EA site when its
+  EXTDEF target is same-segment — a 5-B image rewrite with NO NE
+  record (caught a silent 10-B seg-53 regression from the 11:51 boot;
+  both rows reverted, prefix restored to 7,383/7,383 TRUE at this
+  boot); Q4 parked ×8 STRUCTURAL (the pinning law + the P2 fold
+  family — same-seg targets non-emittable, cross-cell extidx cannot
+  pin outside the owner); residual 119 fully classified (54 st5 +
+  55 st2a0 TU-track + 8 Q4 + 2 P2) — **ord-53's landable record
+  program is CLOSED**; the lot (1,894 B beyond prefix) vacates with
+  the TU track. **(iii) FINAL-FIVE SPEC (003)**: ord 42 = S (island
+  landed at cand ord-44; fix = C0WG swap killing _TEXTB/_TEXTC);
+  ord 39 = M (atlas gap irrelevant — ftab 52/52 identical; W-E1
+  applies); ord 2 = M+S (UNL 179-B stub is CODE: 3 retf-blocks + 4
+  fixups; HH16 side carries export #1); ord 1 = M (stock C0W
+  EXTRN under-pull; corridor solved in src2/twin — 372-B floor, 334 B
+  closes only with ord-43); ord 43 = L solo (58-block table; 61/144
+  PTR rows; MAIN16 seg-57 laws transfer); FileTail recipe re-verified
+  (stub 0x250-vs-0x90; +0x3A+4 RC-tail rows). Sequencing F1 {42+39}
+  → F2 {43} → F3 {1} → F4 {2} → tail pass; 5 CEO decisions listed.
+  **Standing: MAIN16 54/57 (image diff = ords 1/48 + ord-53 lot;
+  record program CLOSED); EXE 36/43 both; census ~5,52x; pads 48/0.**
+  No commits.

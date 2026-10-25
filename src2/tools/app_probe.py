@@ -20,7 +20,7 @@ attributes the result to individual functions using the atlas's
 
 Usage:
   app_probe.py --target iso_extract/MAIN16.DLL --seg 27 \\
-               --candidate ~/.cache/hh-borland/work/MAIN16.EXE \\
+               --candidate ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/MAIN16.EXE \\
                --atlas src/sprite/actor_manager.cpp
 """
 import argparse

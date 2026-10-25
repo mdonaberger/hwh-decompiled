@@ -9,8 +9,8 @@ import struct
 import sys
 from collections import Counter
 
-CACHE = os.path.expanduser("~/.cache/hh-borland/work")
-LIBDIR = os.path.expanduser("~/.cache/hh-borland/bc45")  # resolved below
+CACHE = os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/work")
+LIBDIR = os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/bc45")  # resolved below
 
 
 def records(d, start=0):

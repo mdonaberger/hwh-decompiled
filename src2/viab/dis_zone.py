@@ -15,7 +15,7 @@ sys.path.insert(0, "/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/sr
 import omf_match as OM
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 
-WORK = "/Users/mitch/.cache/hh-borland/work/APPC"
+WORK = "/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/.vm/work/APPC"
 TPATH, TORD = "iso_extract/MAIN16.DLL", 27
 
 

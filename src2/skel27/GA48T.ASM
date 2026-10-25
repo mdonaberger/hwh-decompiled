@@ -25,6 +25,8 @@
 ;     st2 DGROUP x3   `mov ax, DGROUP`         (the C0DG __GetDGROUP
 ;                     form; realized precedent: cand ord-1 0x0114 =
 ;                     st2 t1=DGROUP t2=0 img 0000)
+;                     [001-r1: all 3 rows RESTORED to literal b8 ff ff
+;                     - image law L9; records re-filed to the G2 ledger]
 ;     st2 SELF    x3  `mov ax, SEG GA48BLK`    (base fixup -> SEGDEF
 ;                     SEG27; matches target t1=27 t2=0000 site-class)
 ;     st3 CRT     x14 `call FAR PTR <ext>`     (F_CHKSTK@ x3 = the M4
@@ -133,7 +135,7 @@ GA48BLK LABEL WORD                     ; s27:0x0000 (the st2-SELF anchor
 
 ; ===== [0x0048,0x00de) GA0048 MenuEntryInit1 (150 B) =====
 @MenuEntryInit1$qnvt1t1:
-        mov     ax, DGROUP             ; 0x0048 b8 +st2(DGROUP)@0x0049
+        DB      0B8h,0FFh,0FFh                          ; 0x0048 armed-mov imm-literal debt (57,0x1e5c) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                     ; 0x004b 45 (the -ml far frame)
         push    bp                     ; 0x004c 55
         mov     bp, sp                 ; 0x004d 8b ec
@@ -221,7 +223,7 @@ GA11ABLK LABEL WORD                   ; s27:0x00de
 
 ; ===== [0x011a,0x019d) GA011A MenuEntryInitList1 (131 B) =====
 @MenuEntryInitList1$qnvt1t1:
-        mov     ax, DGROUP             ; 0x011a b8 +st2@0x011b
+        DB      0B8h,0FFh,0FFh                          ; 0x011a armed-mov imm-literal debt (57,0x1e5c) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x011d
         push    bp                     ; 0x011e
         mov     bp, sp                 ; 0x011f
@@ -304,7 +306,7 @@ GA1D9BLK LABEL WORD                   ; s27:0x019d
 
 ; ===== [0x01d9,0x025c) GA01D9 MenuEntryInitKey1 (131 B) =====
 @MenuEntryInitKey1$qnvt1t1:
-        mov     ax, DGROUP             ; 0x01d9 b8 +st2@0x01da
+        DB      0B8h,0FFh,0FFh                          ; 0x01d9 armed-mov imm-literal debt (57,0x1e5c) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x01dc
         push    bp                     ; 0x01dd
         mov     bp, sp                 ; 0x01de

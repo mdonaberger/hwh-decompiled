@@ -16,7 +16,7 @@
 # Boot: sh src2/skel27/RUNCMPWIN5.SH
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 APP=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/app
 mkdir -p "$W/CMPWIN5/OBJ" "$W/CMPWIN5/PROBE" "$W/CMPWIN5/SRC"
 rm -rf "$W/CMPWIN5/SRC"/* 2>/dev/null || true

@@ -6,7 +6,7 @@
 # DOSBoxes. VM OWNERSHIP: LaneDBoot (per the 004 continuation contract).
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGEWIN4.SH" > /tmp/cmpwin4-stage.log 2>&1 || { echo "STAGE FAILED"; tail -20 /tmp/cmpwin4-stage.log; exit 9; }
 tail -5 /tmp/cmpwin4-stage.log
 pkill -9 -f dosbox-x 2>/dev/null || true

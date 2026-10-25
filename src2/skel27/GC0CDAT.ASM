@@ -1,3 +1,17 @@
+; GC0CDAT.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 278 B vs the authored
+; span 274 B (+4), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 8 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 8 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   2x span2 grp->grp1 @+0x0001 +0x0019
+; The mnemonic original is archived at asm-mnemonic-20261022/GC0CDAT.ASM.
+;
 ; GC0CDAT.ASM - the TASM ladder cell 3: the creator TU's whole zone,
 ; [0x0cc2,0x0dd4) = 274 B of MAIN16.DLL seg 27 (gid 0x10d0), authored
 ; as period TASM (ticket 002, org run 20261022-0438, 2026-10-22).
@@ -43,8 +57,13 @@
 ;
 ; SEGMENT: SEG27 WORD USE16 PUBLIC 'CODE'. 274 B even -> no parity
 ; pad. TASM cell: /ml /t (the DT27 line form).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 2 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
         EXTRN   @FarAlloc$qus:FAR
         EXTRN   @MenuInit9$qnvusl:FAR
@@ -53,132 +72,54 @@
         EXTRN   @ErrBox2$qnvt1t1:FAR
         EXTRN   @ThingFetch12$qus:FAR
 
-; zero-length DGROUP member + group def (the BCC-TU form; the
-; `mov ax, DGROUP` prologues need the group symbol in-module).
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @ColorIndex$qv
         PUBLIC  @MenuEntryCreate$qn13MENUENTRYNODEnv
         ASSUME  cs:SEG27
 
-; ===== [0x0cc2,0x0cda) @ColorIndex (24 B) =====
+        ; ; 0x0cc2 b8 +st2@0x0cc3
 @ColorIndex$qv:
-        mov     ax, DGROUP             ; 0x0cc2 b8 +st2@0x0cc3
-        inc     bp                     ; 0x0cc5
-        push    bp                     ; 0x0cc6
-        mov     bp, sp                 ; 0x0cc7
-        push    ds                     ; 0x0cc9
-        mov     ds, ax                 ; 0x0cca
-        xor     ax, ax                 ; 0x0ccc 33 c0 (frame 0)
-        call    FAR PTR F_CHKSTK@      ; 0x0cce 9a +st3@0x0ccf
-        mov     ax, 2                  ; 0x0cd3 b8 02 00
-        pop     ds                     ; 0x0cd6
-        pop     bp                     ; 0x0cd7
-        dec     bp                     ; 0x0cd8
-        retf                          ; 0x0cd9 cb
-
-; ===== [0x0cda,0x0dd4) @MenuEntryCreate (250 B) =====
+        DB      0B8h                                    ; 0x0cc2 b8
+        DB      0FFh,0FFh                           ; 0x0cc3 +st2 -> (57,0x1f74) sPoseFmt3 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x0cc5 |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x0cce 9a +st3 (emitted fixup)
+        DB      0B8h,002h,000h,01Fh,05Dh,04Dh,0CBh              ; 0x0cd3 |....]M.|
+        ; ; 0x0cda b8 +st2@0x0cdb
 @MenuEntryCreate$qn13MENUENTRYNODEnv:
-        mov     ax, DGROUP             ; 0x0cda b8 +st2@0x0cdb
-        inc     bp                     ; 0x0cdd
-        push    bp                     ; 0x0cde
-        mov     bp, sp                 ; 0x0cdf
-        push    ds                     ; 0x0ce1
-        mov     ds, ax                 ; 0x0ce2
-        mov     ax, 0Ch                ; 0x0ce4 frame 0xc
-        call    FAR PTR F_CHKSTK@      ; 0x0ce7 9a +st3@0x0ce8
-        cmp     dword ptr [bp+6], 0    ; 0x0cec 66 83 7e 06 00
-        jne     GCLLOOK                ; 0x0cf1 75 16
-        push    4Ah                    ; 0x0cf3 6a 4a (74)
-        call    FAR PTR @FarAlloc$qus  ; 0x0cf5 9a +st3@0x0cf6
-        add     sp, 2                  ; 0x0cfa
-        mov     word ptr [bp+8], dx    ; 0x0cfd 89 56 08
-        mov     word ptr [bp+6], ax    ; 0x0d00 89 46 06
-        or      ax, dx                 ; 0x0d03 0b c2
-        je      GCLRET                 ; 0x0d05 0f 84 b8 00 (386 long)
+        DB      0B8h                                    ; 0x0cda b8
+        DB      0FFh,0FFh                           ; 0x0cdb +st2 -> (57,0x1f74) sPoseFmt3 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,00Ch,000h; 0x0cdd |EU........|
+        call    FAR PTR F_CHKSTK@                      ; 0x0ce7 9a +st3 (emitted fixup)
+        DB      066h,083h,07Eh,006h,000h,075h,016h,06Ah,04Ah    ; 0x0cec |f.~..u.jJ|
+        call    FAR PTR @FarAlloc$qus                  ; 0x0cf5 9a +st3 (emitted fixup)
+        DB      083h,0C4h,002h,089h,056h,008h,089h,046h,006h,00Bh,0C2h,00Fh,084h,0B8h,000h; 0x0cfa |....V..F.......|
 GCLLOOK:
-        push    cs                     ; 0x0d09 0e
-        call    NEAR PTR @ColorIndex$qv ; 0x0d0a e8 b5 ff
-        cwde                         ; 0x0d0d 66 98
-        push    eax                    ; 0x0d0f 66 50
-        push    4                      ; 0x0d11 6a 04
-        push    word ptr [bp+8]        ; 0x0d13
-        push    word ptr [bp+6]        ; 0x0d16
-        call    FAR PTR @MenuInit9$qnvusl ; 0x0d19 9a +st3@0x0d1a
-        add     sp, 0Ah                ; 0x0d1e
-        les     bx, [bp+6]             ; 0x0d21 c4 5e 06
-        mov     word ptr es:[bx+2], 0  ; 0x0d24 26 c7 47 02 00 00
-                                        ; (sel 27:0x0dd4 - literal,
-                                        ; record retires at G2)
-        mov     word ptr es:[bx], 0DDCh ; 0x0d2a 26 c7 07 dc 0d
-        les     bx, [bp+6]             ; 0x0d2f
-        mov     word ptr es:[bx+1Ah], 0 ; 0x0d32 (sel 27:0x0dd4 -
-                                        ; literal)
-        mov     word ptr es:[bx+18h], 0E38h ; 0x0d38 26 c7 47 18 38 0e
-        les     bx, [bp+0Ah]           ; 0x0d3e c4 5e 0a
-        mov     eax, dword ptr es:[bx+8] ; 0x0d41 66 26 8b 47 08
-        mov     dword ptr [bp-0Ch], eax ; 0x0d46 66 89 46 f4
-        mov     ax, word ptr [bp+6]    ; 0x0d4a 8b 46 06
-        add     ax, 48h                ; 0x0d4d 05 48 00
-        push    word ptr [bp+8]        ; 0x0d50
-        push    ax                     ; 0x0d53
-        push    ss                     ; 0x0d54
-        lea     ax, [bp-8]             ; 0x0d55 8d 46 f8
-        push    ax                     ; 0x0d58
-        push    ss                     ; 0x0d59
-        lea     ax, [bp-6]             ; 0x0d5a 8d 46 fa
-        push    ax                     ; 0x0d5d
-        push    ds                     ; 0x0d5e 1e
-        push    1F88h                  ; 0x0d5f 68 88 1f (DGROUP str)
-        push    word ptr [bp-0Ah]      ; 0x0d62
-        push    word ptr [bp-0Ch]      ; 0x0d65
-        call    FAR PTR @LookupFmt$qnvlnust3t1 ; 0x0d68 +st3@0x0d69
-        add     sp, 14h                ; 0x0d6d
-        mov     word ptr [bp-4], ax    ; 0x0d70 89 46 fc
-        cmp     word ptr [bp-4], 3     ; 0x0d73 83 7e fc 03
-        je      GCLDONE                ; 0x0d77 74 32
-        push    dword ptr 0            ; 0x0d79 66 6a 00
-        push    0                      ; 0x0d7c 6a 00
-        push    0                      ; 0x0d7e 6a 00
-        push    5                      ; 0x0d80 6a 05
-        DB      68h,000h,000h          ; 0x0d82 push 0, imm16 form
-                                        ; (sel 8:0x1a05 - literal)
-        DB      68h,0FFh,0FFh          ; 0x0d85 push -1, imm16 form
-        push    dword ptr 0            ; 0x0d88 66 6a 00
-        push    ss                     ; 0x0d8b
-        lea     ax, [bp-0Eh]           ; 0x0d8c 8d 46 f2
-        push    ax                     ; 0x0d8f
-        call    FAR PTR @ErrBox54$qnvt1 ; 0x0d90 +st3@0x0d91
-        add     sp, 4                  ; 0x0d95
-        lea     ax, [bp-0Eh]           ; 0x0d98
-        push    ss                     ; 0x0d9b
-        push    ax                     ; 0x0d9c
-        DB      68h,000h,000h          ; 0x0d9d push 0, imm16 form
-                                        ; (sel 8:0x19d1 - literal)
-        push    19D1h                  ; 0x0da0 68 d1 19
-        call    FAR PTR @ErrBox2$qnvt1t1 ; 0x0da3 +st3@0x0da4
-        add     sp, 1Ah                ; 0x0da8
+        DB      00Eh,0E8h,0B5h,0FFh,066h,098h,066h,050h,06Ah,004h,0FFh,076h,008h,0FFh,076h,006h; 0x0d09 |....f.fPj..v..v.|
+        call    FAR PTR @MenuInit9$qnvusl              ; 0x0d19 9a +st3 (emitted fixup)
+        DB      083h,0C4h,00Ah,0C4h,05Eh,006h,026h,0C7h,047h,002h,000h,000h,026h,0C7h,007h,0DCh; 0x0d1e |....^.&.G...&...|
+        DB      00Dh,0C4h,05Eh,006h,026h,0C7h,047h,01Ah,000h,000h,026h,0C7h,047h,018h,038h,00Eh; 0x0d2e |..^.&.G...&.G.8.|
+        DB      0C4h,05Eh,00Ah,066h,026h,08Bh,047h,008h,066h,089h,046h,0F4h,08Bh,046h,006h,005h; 0x0d3e |.^.f&.G.f.F..F..|
+        DB      048h,000h,0FFh,076h,008h,050h,016h,08Dh,046h,0F8h,050h,016h,08Dh,046h,0FAh,050h; 0x0d4e |H..v.P..F.P..F.P|
+        DB      01Eh,068h,088h,01Fh,0FFh,076h,0F6h,0FFh,076h,0F4h; 0x0d5e |.h...v..v.|
+        call    FAR PTR @LookupFmt$qnvlnust3t1         ; 0x0d68 9a +st3 (emitted fixup)
+        DB      083h,0C4h,014h,089h,046h,0FCh,083h,07Eh,0FCh,003h,074h,032h,066h,06Ah,000h,06Ah; 0x0d6d |....F..~..t2fj.j|
+        DB      000h,06Ah,000h,06Ah,005h,068h,000h,000h,068h,0FFh,0FFh,066h,06Ah,000h,016h,08Dh; 0x0d7d |.j.j.h..h..fj...|
+        DB      046h,0F2h,050h                                  ; 0x0d8d |F.P|
+        call    FAR PTR @ErrBox54$qnvt1                ; 0x0d90 9a +st3 (emitted fixup)
+        DB      083h,0C4h,004h,08Dh,046h,0F2h,016h,050h,068h,000h,000h,068h,0D1h,019h; 0x0d95 |....F..Ph..h..|
+        call    FAR PTR @ErrBox2$qnvt1t1               ; 0x0da3 9a +st3 (emitted fixup)
+        DB      083h,0C4h,01Ah                                  ; 0x0da8 |...|
 GCLDONE:
-        push    word ptr [bp-8]        ; 0x0dab ff 76 f8
-        call    FAR PTR @ThingFetch12$qus ; 0x0dae +st3@0x0daf
-        add     sp, 2                  ; 0x0db3
-        les     bx, [bp+6]             ; 0x0db6
-        mov     word ptr es:[bx+46h], dx ; 0x0db9 26 89 57 46
-        mov     word ptr es:[bx+44h], ax ; 0x0dbd 26 89 47 44
+        DB      0FFh,076h,0F8h                                  ; 0x0dab |.v.|
+        call    FAR PTR @ThingFetch12$qus              ; 0x0dae 9a +st3 (emitted fixup)
+        DB      083h,0C4h,002h,0C4h,05Eh,006h,026h,089h,057h,046h,026h,089h,047h,044h; 0x0db3 |....^.&.WF&.GD|
 GCLRET:
-        inc     dword ptr ss:[0010h]   ; 0x0dc1 66 36 ff 06 10 00
-                                        ; (the __DestructorCount
-                                        ; DGROUP:0x10 anchor - RTL8)
-        mov     dx, word ptr [bp+8]    ; 0x0dc7
-        mov     ax, word ptr [bp+6]    ; 0x0dca
-        lea     sp, [bp-2]             ; 0x0dcd
-        pop     ds                     ; 0x0dd0
-        pop     bp                     ; 0x0dd1
-        dec     bp                     ; 0x0dd2
-        retf                          ; 0x0dd3 cb - zone ends
+        DB      066h,036h,0FFh,006h,010h,000h,08Bh,056h,008h,08Bh,046h,006h,08Dh,066h,0FEh,01Fh; 0x0dc1 |f6.....V..F..f..|
+        DB      05Dh,04Dh,0CBh                                  ; 0x0dd1 |]M.|
 
-SEG27   ENDS
+        SEG27   ENDS
         END

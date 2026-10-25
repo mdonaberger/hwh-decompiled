@@ -22,7 +22,7 @@ SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         ASSUME  cs:SEG27
 
 @MenuEntryUnlinkHide$qn13MENUENTRYNODE:
-        mov     ax, DGROUP             ; 0x0c18 b8 +st2@0x0c19
+        DB      0B8h,0FFh,0FFh                          ; 0x0c18 armed-mov imm-literal debt (57,0x1f74) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                     ; 0x0c1b
         push    bp                     ; 0x0c1c
         mov     bp, sp                 ; 0x0c1d

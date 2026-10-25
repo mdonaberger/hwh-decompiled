@@ -542,12 +542,12 @@ def main():
     ap.add_argument("--lib", action="append", default=None,
                     help="OMF .LIB/.OBJ to match (repeatable; defaults to the "
                          "BC++ 4.52 Windows-large tuple CWL+MATHWL+C0WL)")
-    ap.add_argument("--lst", default=os.path.expanduser("~/.cache/hh-borland/work/CWL.LST"))
+    ap.add_argument("--lst", default=os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/CWL.LST"))
     ap.add_argument("--log", default="src2/target/phase1-rtl-gate.txt")
     ap.add_argument("--target", action="append", default=None,
                     help="TAG:PATH:ORD (repeatable)")
     a = ap.parse_args()
-    LIBD = os.path.expanduser("~/.cache/hh-borland/win31/Win/BORLAND/LIB")
+    LIBD = os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BORLAND/LIB")
     libs = a.lib or [f"{LIBD}/CWL.LIB", f"{LIBD}/MATHWL.LIB", f"{LIBD}/C0WL.OBJ"]
     targets = a.target or ["HH16:iso_extract/HH16.EXE:1",
                            "UNLOCK:iso_extract/UNLOCK.EXE:1",

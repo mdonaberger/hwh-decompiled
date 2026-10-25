@@ -19,7 +19,7 @@ import omf_match as OM
 from capstone import Cs, CS_ARCH_X86, CS_MODE_16
 
 TARGET = "iso_extract/HH16.EXE"
-OBJDIR = os.path.expanduser("~/.cache/hh-borland/work/OBJ")
+OBJDIR = os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/OBJ")
 
 
 def target_side():

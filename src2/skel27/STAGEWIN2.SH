@@ -9,7 +9,7 @@
 # Boot: sh src2/skel27/RUNCMPWIN2.SH
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 APP=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/app
 mkdir -p "$W/CMPWIN2/OBJ" "$W/CMPWIN2/SRC"
 # the five re-renders + the price/must-hold rows

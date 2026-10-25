@@ -1,3 +1,17 @@
+; MA18B2T.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 185 B vs the authored
+; span 182 B (+3), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 5 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 5 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   1x span2 grp->grp1 @+0x0001 | 1x span2 ext->MEIBBLK @+0x0013
+; The mnemonic original is archived at asm-mnemonic-20261022/MA18B2T.ASM.
+;
 ; MA18B2T.ASM - the overshoot-shave cell 2 (g1-shaves 2026-10-22, ticket
 ; 003): MA18B2's whole zone, [0x18b2,0x1968) = 182 B of MAIN16.DLL seg 27
 ; (gid 0x10d0), authored as period TASM from the target bytes.
@@ -44,8 +58,13 @@
 ;     next zone's first opcode - union-masked).
 ; PUBLICS: the BCC OBJ's spelling verbatim (@MenuAppend$qn8PoseNodenv;
 ;     cand PUBDEF rel 0x24, the cell's public at rel 0 = target form).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 1 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
         EXTRN   ___InitExceptBlocks:FAR
         EXTRN   @MenuEntry@0$bnew$qui:FAR
@@ -53,90 +72,51 @@
         EXTRN   @MenuEntry@0$bctr$qnv:FAR
         EXTRN   MEIBBLK:FAR
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @MenuAppend$qn8PoseNodenv
         ASSUME  cs:SEG27
 
-; ===== [0x18b2,0x1944) @MenuAppend (146 B) =====
+        ; ; 0x18b2 b8 +st2@0x18b3
 @MenuAppend$qn8PoseNodenv:
-        mov     ax, DGROUP             ; 0x18b2 b8 +st2@0x18b3
-        inc     bp                     ; 0x18b5
-        push    bp                     ; 0x18b6
-        mov     bp, sp                 ; 0x18b7
-        push    ds                     ; 0x18b9
-        mov     ds, ax                 ; 0x18ba
-        mov     ax, 2Ah                ; 0x18bc frame 0x2a
-        call    FAR PTR F_CHKSTK@      ; 0x18bf 9a +st3@0x18c0
-        mov     ax, SEG MEIBBLK        ; 0x18c4 b8 +st2@0x18c5 (->0x1338)
-        mov     bx, 0FFFFh             ; 0x18c7 bb ff ff (st5 ->0x189c
-                                        ; not emittable; target bytes)
-        call    FAR PTR ___InitExceptBlocks ; 0x18ca 9a +st3@0x18cb
-        push    10h                    ; 0x18cf 6a 10 (alloc 0x10)
-        call    FAR PTR @MenuEntry@0$bnew$qui ; 0x18d1 9a +st3@0x18d2
-        add     sp, 2                  ; 0x18d6 (NOT pop cx)
-        mov     word ptr [bp-4], dx    ; 0x18d9
-        mov     word ptr [bp-6], ax    ; 0x18dc
-        or      ax, dx                 ; 0x18df 0b c2
-        je      MABTAIL                ; 0x18e1 74 27
-        mov     word ptr [bp-18h], 0Eh ; 0x18e3 state 0xe
-        push    word ptr [bp+0Ch]      ; 0x18e8 arg2.hi
-        push    word ptr [bp+0Ah]      ; 0x18eb arg2.lo
-        push    word ptr [bp-4]        ; 0x18ee obj.hi
-        push    word ptr [bp-6]        ; 0x18f1 obj.lo
-        call    FAR PTR @RefArrayAppend$qusususus ; 0x18f4 9a +st3@0x18f5
-        add     sp, 8                  ; 0x18f9
-        sub     dword ptr ss:[0010h], 4 ; 0x18fc 66 36 83 2e 10 00 04
-                                        ; (inline tally, ss-kept)
-        mov     word ptr [bp-18h], 6   ; 0x1903 state 6
-        jmp     MABTAIL                ; 0x1908 eb 00
+        DB      0B8h                                    ; 0x18b2 b8
+        DB      0FFh,0FFh                          ; 0x18b3 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,02Ah,000h; 0x18b5 |EU......*.|
+        call    FAR PTR F_CHKSTK@                      ; 0x18bf 9a +st3 (emitted fixup)
+        ; ; 0x18c4 b8 +st2@0x18c5 (->0x1338)
+        DB      0B8h,0FFh,0FFh                                  ; 0x18c4 |...|
+        ; ; 0x18c7 bb ff ff (st5 ->0x189c
+        DB      0BBh,0FFh,0FFh                                  ; 0x18c7 |...|
+        call    FAR PTR ___InitExceptBlocks            ; 0x18ca 9a +st3 (emitted fixup)
+        DB      06Ah,010h                                       ; 0x18cf |j.|
+        call    FAR PTR @MenuEntry@0$bnew$qui          ; 0x18d1 9a +st3 (emitted fixup)
+        ; ; 0x18d6 (NOT pop cx)
+        DB      083h,0C4h,002h,089h,056h,0FCh,089h,046h,0FAh,00Bh,0C2h,074h,027h,0C7h,046h,0E8h; 0x18d6 |....V..F...t'.F.|
+        DB      00Eh,000h                                       ; 0x18e6 |..|
+        ; ; 0x18e8 arg2.hi
+        DB      0FFh,076h,00Ch                                  ; 0x18e8 |.v.|
+        ; ; 0x18eb arg2.lo
+        DB      0FFh,076h,00Ah,0FFh,076h,0FCh,0FFh,076h,0FAh    ; 0x18eb |.v..v..v.|
+        call    FAR PTR @RefArrayAppend$qusususus      ; 0x18f4 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h,066h,036h,083h,02Eh,010h,000h,004h,0C7h,046h,0E8h,006h,000h,0EBh; 0x18f9 |...f6......F....|
+        DB      000h                                            ; 0x1909 |.|
 MABTAIL:
-        mov     dx, word ptr [bp-4]    ; 0x190a
-        mov     ax, word ptr [bp-6]    ; 0x190d
-        mov     word ptr [bp-26h], dx  ; 0x1910
-        mov     word ptr [bp-28h], ax  ; 0x1913
-        mov     eax, dword ptr [bp-28h] ; 0x1916 66 8b 46 d8 (the copy
-                                        ; through the [bp-2c] temp pair
-                                        ; - the cand elides it)
-        mov     dword ptr [bp-2Ch], eax ; 0x191a 66 89 46 d4
-        push    word ptr [bp-2Ah]      ; 0x191e
-        push    word ptr [bp-2Ch]      ; 0x1921
-        mov     ax, word ptr [bp+6]    ; 0x1924
-        add     ax, 5                  ; 0x1927
-        push    word ptr [bp+8]        ; 0x192a
-        push    ax                     ; 0x192d
-        call    FAR PTR @MenuEntry@0$bctr$qnv ; 0x192e 9a +st3@0x192f
-        add     sp, 8                  ; 0x1933
-        mov     ax, word ptr [bp-24h]  ; 0x1936
-        mov     word ptr ss:[0014h], ax ; 0x1939 36 a3 14 00 (inline park)
-        lea     sp, [bp-2]             ; 0x193d
-        pop     ds                     ; 0x1940
-        pop     bp                     ; 0x1941
-        dec     bp                     ; 0x1942
-        retf                           ; 0x1943 cb
+        DB      08Bh,056h,0FCh,08Bh,046h,0FAh,089h,056h,0DAh,089h,046h,0D8h,066h,08Bh,046h,0D8h; 0x190a |.V..F..V..F.f.F.|
+        DB      066h,089h,046h,0D4h,0FFh,076h,0D6h,0FFh,076h,0D4h,08Bh,046h,006h,005h,005h,000h; 0x191a |f.F..v..v..F....|
+        DB      0FFh,076h,008h,050h                             ; 0x192a |.v.P|
+        call    FAR PTR @MenuEntry@0$bctr$qnv          ; 0x192e 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h,08Bh,046h,0DCh                   ; 0x1933 |....F.|
+        ; ; 0x1939 36 a3 14 00 (inline park)
+        DB      036h,0A3h,014h,000h,08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh; 0x1939 |6....f..]M.|
+        ; ; 0x1944 TD -> seg4:0x294a
+        DB      0FFh,0FFh,000h,000h,08Fh,040h,0FAh,0FFh,000h,000h,000h,000h,000h,000h,000h,000h; 0x1944 |.....@..........|
+        DB      000h,000h,0DCh,0FFh,000h,000h,005h,000h,000h,000h,0FFh,0FFh,006h,000h,005h,000h; 0x1954 |................|
+        DB      000h,000h                                       ; 0x1964 |..|
+        ; ; 0x1966 st5 SELF -> 0x1944 (the
+        DB      0FFh,0FFh                                       ; 0x1966 |..|
 
-; ===== [0x1944,0x1968) the EH descriptor block (36 B, AFTER the fn) ====
-        DB 0FFh,0FFh,000h,000h         ; 0x1944 TD -> seg4:0x294a
-                                        ; (@$xt$9MenuEntry, deferred;
-                                        ; st3 literal-debt, G2)
-        DB 08Fh,040h                   ; 0x1948 flags word
-        DB 0FAh,0FFh                   ; 0x194a -6
-        DB 10 dup(000h)                ; 0x194c
-        DB 0DCh,0FFh                   ; 0x1956 -36
-        DB 000h,000h                   ; 0x1958
-        DB 005h,000h                   ; 0x195a
-        DB 000h,000h                   ; 0x195c
-        DB 0FFh,0FFh                   ; 0x195e
-        DB 006h,000h                   ; 0x1960
-        DB 005h,000h                   ; 0x1962
-        DB 000h,000h                   ; 0x1964
-        DB 0FFh,0FFh                   ; 0x1966 st5 SELF -> 0x1944 (the
-                                        ; overlap artifact: the record's
-                                        ; 4-B span runs into MCD1968T's
-                                        ; first opcode - union-masked)
-
-SEG27   ENDS
+        SEG27   ENDS
         END

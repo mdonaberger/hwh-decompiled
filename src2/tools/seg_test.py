@@ -18,7 +18,7 @@ build it in the VM. This tool makes the probe CHEAP:
 
 Usage:
   seg_test.py --target iso_extract/MAIN16.DLL --seg 27 \
-              --candidate ~/.cache/hh-borland/work/MAIN16.EXE
+              --candidate ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/MAIN16.EXE
   seg_test.py --target ... --seg 27 --candidate ... --functions FILE
               (a text file of "name  seg:off" lines to attribute zones)
 """

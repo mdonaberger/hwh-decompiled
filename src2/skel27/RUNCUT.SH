@@ -4,7 +4,7 @@
 # SKEL27.LOG for S27-DONE, kill, report FAIL/Fatal lines + outputs).
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGECUT.SH" > /tmp/s27cut-stage.log 2>&1 || { echo "STAGE FAILED"; exit 9; }
 tail -3 /tmp/s27cut-stage.log
 pkill -9 -f dosbox-x 2>/dev/null || true

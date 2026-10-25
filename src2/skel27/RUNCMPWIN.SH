@@ -5,7 +5,7 @@
 # VM OWNERSHIP: ConvergeLoop runs this (the only run_vm.sh lane today).
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGEWIN.SH" > /tmp/cmpwin-stage.log 2>&1 || { echo "STAGE FAILED"; exit 9; }
 tail -3 /tmp/cmpwin-stage.log
 pkill -9 -f dosbox-x 2>/dev/null || true

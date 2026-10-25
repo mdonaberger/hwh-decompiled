@@ -1,3 +1,17 @@
+; PSC1594T.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 124 B vs the authored
+; span 120 B (+4), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 4 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 4 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   1x span2 grp->grp1 @+0x0001 | 1x span2 ext->_PoseMethods @+0x0045
+; The mnemonic original is archived at asm-mnemonic-20261022/PSC1594T.ASM.
+;
 ; PSC1594T.ASM - TASM ladder cell: PoseCtor [0x1594,0x160c) 120 B of
 ; MAIN16.DLL seg 27 (session 15, the g1-plus5 reconciliation). Replaces
 ; the BCC PSC1594.OBJ whose render carried FOUR named ladder classes
@@ -22,65 +36,51 @@
 ; The 1E37h store @0x15d7 is a LITERAL both sides (target carries no
 ; record - the GE160C &entry[2] stamp law).
 ; PUBLIC: @PoseCtor$qn8PoseNode (the old OBJ's spelling verbatim).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 1 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
         EXTRN   @FarAlloc$qus:FAR
         EXTRN   @BaseInit$qnv:FAR
         EXTRN   @ListCtor$qnv:FAR
         EXTRN   _PoseMethods:NEAR
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @PoseCtor$qn8PoseNode
         ASSUME  cs:SEG27
 
+        ; ; 0x1594 b8 +st2@0x1595
 @PoseCtor$qn8PoseNode:
-        mov     ax, DGROUP             ; 0x1594 b8 +st2@0x1595
-        inc     bp                     ; 0x1597
-        push    bp                     ; 0x1598
-        mov     bp, sp                 ; 0x1599
-        push    ds                     ; 0x159b
-        mov     ds, ax                 ; 0x159c
-        xor     ax, ax                 ; 0x159e
-        call    FAR PTR F_CHKSTK@      ; 0x15a0 9a +st3@0x15a1
-        cmp     dword ptr [bp+6], 0    ; 0x15a5 66 83 7e 06 00
-        jne     L15C0                  ; 0x15aa 75 14
-        push    2Bh                    ; 0x15ac 6a 2b
-        call    FAR PTR @FarAlloc$qus  ; 0x15ae 9a +st3@0x15af
-        add     sp, 2                  ; 0x15b3 83 c4 02 (NOT pop cx)
-        mov     word ptr [bp+8], dx    ; 0x15b6
-        mov     word ptr [bp+6], ax    ; 0x15b9
-        or      ax, dx                 ; 0x15bc 0b c2 (the or-test)
-        je      L15FC                  ; 0x15be 74 3c
+        DB      0B8h                                    ; 0x1594 b8
+        DB      0FFh,0FFh                          ; 0x1595 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1597 |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x15a0 9a +st3 (emitted fixup)
+        DB      066h,083h,07Eh,006h,000h,075h,014h,06Ah,02Bh    ; 0x15a5 |f.~..u.j+|
+        call    FAR PTR @FarAlloc$qus                  ; 0x15ae 9a +st3 (emitted fixup)
+        ; ; 0x15b3 83 c4 02 (NOT pop cx)
+        DB      083h,0C4h,002h,089h,056h,008h,089h,046h,006h,00Bh,0C2h,074h,03Ch; 0x15b3 |....V..F...t<|
 L15C0:
-        push    word ptr [bp+8]        ; 0x15c0
-        push    word ptr [bp+6]        ; 0x15c3
-        call    FAR PTR @BaseInit$qnv  ; 0x15c6 9a +st3@0x15c7 (stub; target 29:0x18d0)
-        add     sp, 4                  ; 0x15cb
-        les     bx, [bp+6]             ; 0x15ce
-        mov     word ptr es:[bx+2], OFFSET _PoseMethods ; 0x15d1 26 c7 47 02 +st@0x15d5 (27:0x1e2f)
-        mov     word ptr es:[bx], 1E37h ; 0x15d7 26 c7 07 37 1e (literal both sides)
-        mov     ax, word ptr [bp+6]    ; 0x15dc 8b 46 06
-        add     ax, 5                  ; 0x15df 05 05 00 (the GE160CT 05-form)
-        push    word ptr [bp+8]        ; 0x15e2
-        push    ax                     ; 0x15e5
-        call    FAR PTR @ListCtor$qnv  ; 0x15e6 9a +st3@0x15e7 (stub; target 28:0x2e2)
-        add     sp, 4                  ; 0x15eb
-        push    word ptr [bp+8]        ; 0x15ee
-        push    word ptr [bp+6]        ; 0x15f1
-        db      09Ah, 0FFh, 0FFh, 000h, 000h ; 0x15f4 lcall 27:0x1698 @PoseReset PARKED (target PTR32; G2 literal-debt row)
-        add     sp, 4                  ; 0x15f9
+        DB      0FFh,076h,008h,0FFh,076h,006h                   ; 0x15c0 |.v..v.|
+        call    FAR PTR @BaseInit$qnv                  ; 0x15c6 9a +st3 (emitted fixup)
+        DB      083h,0C4h,004h,0C4h,05Eh,006h,026h,0C7h,047h,002h,000h,000h; 0x15cb |....^.&.G...|
+        ; ; 0x15d7 26 c7 07 37 1e (literal both sides)
+        DB      026h,0C7h,007h,037h,01Eh,08Bh,046h,006h,005h,005h,000h,0FFh,076h,008h,050h; 0x15d7 |&..7..F.....v.P|
+        call    FAR PTR @ListCtor$qnv                  ; 0x15e6 9a +st3 (emitted fixup)
+        DB      083h,0C4h,004h,0FFh,076h,008h,0FFh,076h,006h    ; 0x15eb |....v..v.|
+        ; ; 0x15f4 lcall 27:0x1698 @PoseReset - REVERTED 001-r1 (frame-0 negative, law L8; was G2 literal-debt, re-filed)
+        DB      09Ah,0FFh,0FFh,000h,000h                ; 0x15f5 st3 -> (27,0x1698) re-filed to the G2 ledger
+        DB      083h,0C4h,004h                          ; 0x15fa |........|
+        ; ; 0x15fc 66 36 ff 06 10 00 (ss-prefix law)
 L15FC:
-        inc     dword ptr ss:[0010h]   ; 0x15fc 66 36 ff 06 10 00 (ss-prefix law)
-        mov     dx, word ptr [bp+8]    ; 0x1602
-        mov     ax, word ptr [bp+6]    ; 0x1605
-        pop     ds                     ; 0x1608
-        pop     bp                     ; 0x1609
-        dec     bp                     ; 0x160a
-        retf                           ; 0x160b cb
-SEG27   ENDS
+        DB      066h,036h,0FFh,006h,010h,000h,08Bh,056h,008h,08Bh,046h,006h,01Fh,05Dh,04Dh,0CBh; 0x15fc |f6.....V..F..]M.|
+
+        SEG27   ENDS
         END

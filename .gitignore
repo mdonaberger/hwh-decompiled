@@ -525,3 +525,4 @@ golden/
 # The Rust bin targets live in src/bin/ — the generic bin/ rule swallows them
 !hwh-tts/src/bin/**
 !*/src/bin/**
+.vm/

@@ -1,0 +1,32 @@
+MENUAREA MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N", 0x3265
+        MENUITEM "&Open...\tCtrl+O", 0x3266
+        MENUITEM "&Close\tCtrl+W", 0x3267
+        MENUITEM SEPARATOR
+        MENUITEM "&Save\tCtrl+S", 0x3269
+        MENUITEM "Save &As...", 0x326a
+        MENUITEM SEPARATOR
+        MENUITEM "&Print...\tCtrl+P", 0x326d
+        MENUITEM "P&rint Setup...", 0x326c
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4", 0x326f
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Undo\tCtrl+Z", 0x32c9
+        MENUITEM SEPARATOR
+        MENUITEM "Cu&t\tCtrl+X", 0x32cb
+        MENUITEM "&Copy\tCtrl+C", 0x32cc
+        MENUITEM "&Paste\tCtrl+V", 0x32cd
+        MENUITEM "C&lear", 0x32ce
+        MENUITEM SEPARATOR
+        MENUITEM "Select &All\tCtrl+A", 0x32d0
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About Hollywood High...", 0x3201
+    END
+END

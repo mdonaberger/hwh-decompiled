@@ -24,7 +24,8 @@
 ;
 ; FIXUP AUTHORING (identical census to GA48T's zone):
 ;   EMITTED (20 records): st2 DGROUP x3 `mov ax, DGROUP` (0x1381/
-;     0x1453/0x1512); st2 SELF x3 `mov ax, SEG MEIBBLK` -> the head
+;     0x1453/0x1512) [001-r1: all 3 rows RESTORED to literal b8 ff ff -
+;     image law L9; records re-filed to the G2 ledger]; st2 SELF x3 `mov ax, SEG MEIBBLK` -> the head
 ;     label (0x1393/0x1465/0x1524); st3 x14: F_CHKSTK@ x3 (the M4
 ;     real body), ___InitExceptBlocks x3 (the trio lcall, EXT27A
 ;     scaffold today, seg55 at T3), and the seg34 Z-surface: Z1
@@ -118,7 +119,7 @@ MEIBBLK LABEL WORD                     ; the st2-SELF anchor label
 
 ; ===== [0x1380,0x1416) Z1 MenuEntryInit (150 B) =====
 @MenuEntryInit$qnvt1t1:
-        mov     ax, DGROUP             ; 0x1380 b8 +st2@0x1381
+        DB      0B8h,0FFh,0FFh                          ; 0x1380 armed-mov imm-literal debt (57,0x1fb4) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                     ; 0x1383
         push    bp                     ; 0x1384
         mov     bp, sp                 ; 0x1385
@@ -201,7 +202,7 @@ MEIBBLK LABEL WORD                     ; the st2-SELF anchor label
 
 ; ===== [0x1452,0x14d5) Z2 MenuEntryInitList (131 B) =====
 @MenuEntryInitList$qnvt1t1:
-        mov     ax, DGROUP             ; 0x1452 b8 +st2@0x1453
+        DB      0B8h,0FFh,0FFh                          ; 0x1452 armed-mov imm-literal debt (57,0x1fb4) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x1455
         push    bp                     ; 0x1456
         mov     bp, sp                 ; 0x1457
@@ -278,7 +279,7 @@ MEIBBLK LABEL WORD                     ; the st2-SELF anchor label
 
 ; ===== [0x1511,0x1594) Z3 MenuEntryInitWrap (131 B) =====
 @MenuEntryInitWrap$qnvt1t1:
-        mov     ax, DGROUP             ; 0x1511 b8 +st2@0x1512
+        DB      0B8h,0FFh,0FFh                          ; 0x1511 armed-mov imm-literal debt (57,0x1fb4) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                     ; 0x1514
         push    bp                     ; 0x1515
         mov     bp, sp                 ; 0x1516

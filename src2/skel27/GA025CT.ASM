@@ -1,3 +1,17 @@
+; GA025CT.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 557 B vs the authored
+; span 543 B (+14), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 19 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 19 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   5x span2 grp->grp1 @+0x0001 +0x011b +0x018c +0x01e2 +0x01fd | 4x span4 seg->seg2 @+0x0219 +0x021d +0x0221 +0x0229
+; The mnemonic original is archived at asm-mnemonic-20261022/GA025CT.ASM.
+;
 ; GA025CT.ASM - TASM ladder cell 9: the pose-class family
 ; [0x025c,0x045f) 515 B of MAIN16.DLL seg 27 (session-13 residuals).
 ; Replaces the BCC GA025C.OBJ (518 B; the +3 = si-frame +5 / pop-cx -2 /
@@ -27,8 +41,13 @@
 ; land at G2; seg_cmp masks both sides - stamps-session12 sec.5).
 ; Near-abs ds pushes (strings 0x1e5c/0x1e7d/0x1eb5/0x1efc/0x1f52,
 ; ss:[0x10]) carry no records (the established render).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 5 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
         EXTRN   @FarAlloc$qus:FAR
         EXTRN   @FarFree$qnv:FAR
@@ -39,247 +58,131 @@
         EXTRN   @PoseCleanup7$qnvus:FAR
         EXTRN   @PoseField7$qnvust1:FAR
         EXTRN   @PoseMode7$qnvusus:FAR
+        EXTRN   @Op26_1068$qnv:FAR   ; fixpar2 demand
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @PoseCreate$qnvusus
         PUBLIC  @PoseDestroy$qnvus
         PUBLIC  @PoseReset1$qnv
         PUBLIC  @PoseQuery99$qnvususus
         PUBLIC  @PoseNoop$qv
         ASSUME  cs:SEG27
-
-; --- PoseCreate @0x025c (272 B) --------------------------------------
-@PoseCreate$qnvusus:
-        mov     ax, DGROUP             ; 0x025c b8 +st2@0x025d
-        inc     bp                     ; 0x025f
-        push    bp                     ; 0x0260
-        mov     bp, sp                 ; 0x0261
-        push    ds                     ; 0x0263
-        mov     ds, ax                 ; 0x0264
-        xor     ax, ax                 ; 0x0266 (frame 0)
-        call    FAR PTR F_CHKSTK@      ; 0x0268 9a +st3@0x0269
-        cmp     dword ptr [bp+6], 0    ; 0x026d 66 83 7e 06 00
-        jne     PCINIT                 ; 0x0272 75 16
-        push    26h                    ; 0x0274 6a 26
-        call    FAR PTR @FarAlloc$qus  ; 0x0276 +st3@0x0277
-        add     sp, 2                  ; 0x027b 83 c4 02 (NOT pop cx)
-        mov     word ptr [bp+8], dx    ; 0x027e
-        mov     word ptr [bp+6], ax    ; 0x0281
-        or      ax, dx                 ; 0x0284 0b c2 (NOT cmp-reload)
-        je      PCDONE                 ; 0x0286 0f 84 d2 00 (long)
-PCINIT: push    -1                     ; 0x028a 6a ff
-        push    2                      ; 0x028c 6a 02
-        push    1                      ; 0x028e 6a 01
-        push    word ptr [bp+0Ah]      ; 0x0290 ff 76 0a
-        push    word ptr [bp+8]        ; 0x0293
-        push    word ptr [bp+6]        ; 0x0296
-        call    FAR PTR @PoseInit7$qnvusususus ; 0x0299 +st3@0x029a
-        add     sp, 0Ch                ; 0x029e
-        les     bx, [bp+6]             ; 0x02a1 c4 5e 06
-        mov     word ptr es:[bx+2], 0  ; 0x02a4 26 c7 47 02 00 00 (stamp A: literal, rec G2)
-        mov     word ptr es:[bx], 0467h ; 0x02aa 26 c7 07 67 04 (lit)
-        db      66h, 6ah, 00h          ; 0x02af push.d 0 (66 6a 00)
-        mov     ax, word ptr [bp+6]    ; 0x02b2
-        add     ax, 16h                ; 0x02b5
-        push    word ptr [bp+8]        ; 0x02b8
-        push    ax                     ; 0x02bb
-        call    FAR PTR @TextListInit$qnvt1 ; 0x02bc +st3@0x02bd
-        add     sp, 8                  ; 0x02c1
-        les     bx, [bp+6]             ; 0x02c4
-        mov     word ptr es:[bx+6], 0Eh ; 0x02c7
-        les     bx, [bp+6]             ; 0x02cd
-        mov     word ptr es:[bx+8], 0Dh ; 0x02d0
-        push    ds                     ; 0x02d6 1e
-        push    1E5Ch                  ; 0x02d7 68 5c 1e (near-abs, no rec)
-        mov     ax, word ptr [bp+6]    ; 0x02da
-        add     ax, 16h                ; 0x02dd
-        push    word ptr [bp+8]        ; 0x02e0
-        push    ax                     ; 0x02e3
-        call    FAR PTR @ListAppendStr$qnvt1 ; 0x02e4 +st3@0x02e5
-        add     sp, 8                  ; 0x02e9
-        test    byte ptr [bp+0Ch], 1   ; 0x02ec f6 46 0c 01 (memory, NOT si)
-        je      PCB2                   ; 0x02f0 74 16
-        push    ds                     ; 0x02f2
-        push    1E7Dh                  ; 0x02f3
-        mov     ax, word ptr [bp+6]    ; 0x02f6
-        add     ax, 16h                ; 0x02f9
-        push    word ptr [bp+8]        ; 0x02fc
-        push    ax                     ; 0x02ff
-        call    FAR PTR @ListAppendStr$qnvt1 ; 0x0300 +st3@0x0301
-        add     sp, 8                  ; 0x0305
-PCB2:   test    byte ptr [bp+0Ch], 4   ; 0x0308
-        je      PCB3                   ; 0x030c 74 16
-        push    ds                     ; 0x030e
-        push    1EB5h                  ; 0x030f
-        mov     ax, word ptr [bp+6]    ; 0x0312
-        add     ax, 16h                ; 0x0315
-        push    word ptr [bp+8]        ; 0x0318
-        push    ax                     ; 0x031b
-        call    FAR PTR @ListAppendStr$qnvt1 ; 0x031c +st3@0x031d
-        add     sp, 8                  ; 0x0321
-PCB3:   test    byte ptr [bp+0Ch], 2   ; 0x0324
-        je      PCB4                   ; 0x0328 74 16
-        push    ds                     ; 0x032a
-        push    1EFCh                  ; 0x032b
-        mov     ax, word ptr [bp+6]    ; 0x032e
-        add     ax, 16h                ; 0x0331
-        push    word ptr [bp+8]        ; 0x0334
-        push    ax                     ; 0x0337
-        call    FAR PTR @ListAppendStr$qnvt1 ; 0x0338 +st3@0x0339
-        add     sp, 8                  ; 0x033d
-PCB4:   test    byte ptr [bp+0Ch], 8   ; 0x0340
-        je      PCDONE                 ; 0x0344 74 16
-        push    ds                     ; 0x0346
-        push    1F52h                  ; 0x0347
-        mov     ax, word ptr [bp+6]    ; 0x034a
-        add     ax, 16h                ; 0x034d
-        push    word ptr [bp+8]        ; 0x0350
-        push    ax                     ; 0x0353
-        call    FAR PTR @ListAppendStr$qnvt1 ; 0x0354 +st3@0x0355
-        add     sp, 8                  ; 0x0359
-PCDONE: inc     dword ptr ss:[0010h]   ; 0x035c 66 36 ff 06 10 00 (WITH 36)
-        mov     dx, word ptr [bp+8]    ; 0x0362
-        mov     ax, word ptr [bp+6]    ; 0x0365
-        pop     ds                     ; 0x0368
-        pop     bp                     ; 0x0369
-        dec     bp                     ; 0x036a
-        retf                          ; 0x036b cb
-
-; --- PoseDestroy @0x036c (109 B) -------------------------------------
-@PoseDestroy$qnvus:
-        mov     ax, DGROUP             ; 0x036c b8 +st2@0x036d
-        inc     bp                     ; 0x036f
-        push    bp                     ; 0x0370
-        mov     bp, sp                 ; 0x0371
-        push    ds                     ; 0x0373
-        mov     ds, ax                 ; 0x0374
-        xor     ax, ax                 ; 0x0376
-        call    FAR PTR F_CHKSTK@      ; 0x0378 +st3@0x0379
-        push    si                     ; 0x037d 56 (target KEEPS the si cache)
-        mov     si, word ptr [bp+0Ah]  ; 0x037e 8b 76 0a
-        dec     dword ptr ss:[0010h]   ; 0x0381 66 36 ff 0e 10 00
-        cmp     dword ptr [bp+6], 0    ; 0x0387
-        je      PDOUT                  ; 0x038c 74 46
-        les     bx, [bp+6]             ; 0x038e
-        mov     word ptr es:[bx+2], 0  ; 0x0391 26 c7 47 02 00 00 (stamp B: literal, rec G2)
-        mov     word ptr es:[bx], 0467h ; 0x0397 26 c7 07 67 04
-        push    2                      ; 0x039c
-        mov     ax, word ptr [bp+6]    ; 0x039e
-        add     ax, 16h                ; 0x03a1
-        push    word ptr [bp+8]        ; 0x03a4
-        push    ax                     ; 0x03a7
-        call    FAR PTR @EntryRelease$qnvus ; 0x03a8 +st3@0x03a9
-        add     sp, 6                  ; 0x03ad
-        push    0                      ; 0x03b0 6a 00
-        push    word ptr [bp+8]        ; 0x03b2
-        push    word ptr [bp+6]        ; 0x03b5
-        call    FAR PTR @PoseCleanup7$qnvus ; 0x03b8 +st3@0x03b9
-        add     sp, 6                  ; 0x03bd
-        test    si, 1                  ; 0x03c0 f7 c6 01 00 (register form)
-        je      PDOUT                  ; 0x03c4 74 0e
-        push    word ptr [bp+8]        ; 0x03c6
-        push    word ptr [bp+6]        ; 0x03c9
-        call    FAR PTR @FarFree$qnv   ; 0x03cc +st3@0x03cd
-        add     sp, 4                  ; 0x03d1
-PDOUT:  pop     si                      ; 0x03d4 5e
-        pop     ds                     ; 0x03d5
-        pop     bp                     ; 0x03d6
-        dec     bp                     ; 0x03d7
-        retf                          ; 0x03d8
-
-; --- PoseReset1 @0x03d9 (86 B) ---------------------------------------
-@PoseReset1$qnv:
-        mov     ax, DGROUP             ; 0x03d9 b8 +st2@0x03da
-        inc     bp                     ; 0x03dc
-        push    bp                     ; 0x03dd
-        mov     bp, sp                 ; 0x03de
-        push    ds                     ; 0x03e0
-        mov     ds, ax                 ; 0x03e1
-        xor     ax, ax                 ; 0x03e3
-        call    FAR PTR F_CHKSTK@      ; 0x03e5 +st3@0x03e6
-        mov     ax, word ptr [bp+6]    ; 0x03ea
-        add     ax, 16h                ; 0x03ed
-        push    word ptr [bp+8]        ; 0x03f0
-        push    ax                     ; 0x03f3
-        push    0Ah                    ; 0x03f4 6a 0a
-        push    word ptr [bp+8]        ; 0x03f6
-        push    word ptr [bp+6]        ; 0x03f9
-        call    FAR PTR @PoseField7$qnvust1 ; 0x03fc +st3@0x03fd
-        add     sp, 0Ah                ; 0x0401
-        push    0                      ; 0x0404
-        push    1                      ; 0x0406
-        push    word ptr [bp+8]        ; 0x0408
-        push    word ptr [bp+6]        ; 0x040b
-        call    FAR PTR @PoseMode7$qnvusus ; 0x040e +st3@0x040f
-        add     sp, 8                  ; 0x0413
-        push    0                      ; 0x0416
-        push    3                      ; 0x0418
-        push    word ptr [bp+8]        ; 0x041a
-        push    word ptr [bp+6]        ; 0x041d
-        call    FAR PTR @PoseMode7$qnvusus ; 0x0420 +st3@0x0421
-        add     sp, 8                  ; 0x0425
-        mov     ax, 1                  ; 0x0428
-        pop     ds                     ; 0x042b
-        pop     bp                     ; 0x042c
-        dec     bp                     ; 0x042d
-        retf                          ; 0x042e
-
-; --- PoseQuery99 @0x042f (27 B) --------------------------------------
-@PoseQuery99$qnvususus:
-        mov     ax, DGROUP             ; 0x042f b8 +st2@0x0430
-        inc     bp                     ; 0x0432
-        push    bp                     ; 0x0433
-        mov     bp, sp                 ; 0x0434
-        push    ds                     ; 0x0436
-        mov     ds, ax                 ; 0x0437
-        xor     ax, ax                 ; 0x0439
-        call    FAR PTR F_CHKSTK@      ; 0x043b +st3@0x043c
-        cmp     word ptr [bp+0Eh], 63h ; 0x0440 83 7e 0e 63
-        db      74h, 00h               ; 0x0444 je +0 (degenerate; DB - the
-                                       ; target's own empty-if render)
-        pop     ds                     ; 0x0446
-        pop     bp                     ; 0x0447
-        dec     bp                     ; 0x0448
-        retf                          ; 0x0449
-
-; --- PoseNoop @0x044a (21 B) -----------------------------------------
-@PoseNoop$qv:
-        mov     ax, DGROUP             ; 0x044a b8 +st2@0x044b
-        inc     bp                     ; 0x044d
-        push    bp                     ; 0x044e
-        mov     bp, sp                 ; 0x044f
-        push    ds                     ; 0x0451
-        mov     ds, ax                 ; 0x0452
-        xor     ax, ax                 ; 0x0454
-        call    FAR PTR F_CHKSTK@      ; 0x0456 +st3@0x0457
-        pop     ds                     ; 0x045b
-        pop     bp                     ; 0x045c
-        dec     bp                     ; 0x045d
-        retf                          ; 0x045e
-
-; --- the class method table @0x045f (28 B; the TU's far-static tail).
-; FOLDS PCM27.ASM's 29-B fill out of the link (its public moves here;
-; EXT27.CPP:156 already refuses to stub it - no duplicate public; the
-; 29th zone byte 0x047b is TLINK's own pad, never authored). Target
-; records: 6 POINTER (0x045f s26:0x1068 / 0x0467 SELF 0x036c /
-; 0x046b SELF 0x03d9 / 0x046f SELF 0x042f / 0x0473 s7:0x03ae /
-; 0x0477 SELF 0x044a). EMITTED 4 (DD FAR PTR SELF, the DT27 law);
-; 2 PARKED LITERALS (entry[0] s26:0x1068 = the unwired ord-26 lane;
-; entry[5] s7:0x03ae = G2-side unnamed) -> G2 literal ledger, the
-; GC0CDAT seg08 precedent. Entry[1] NULL (no record, both sides).
         PUBLIC  _PoseClassMethods
-_PoseClassMethods LABEL DWORD
-        DD      0FFFFh                  ; 0x045f [0] s26:0x1068 PARKED (rec G2)
-        DD      0                       ; 0x0463 [1] NULL
-        DD      FAR PTR @PoseDestroy$qnvus   ; 0x0467 [2] SELF 0x036c
-        DD      FAR PTR @PoseReset1$qnv      ; 0x046b [3] SELF 0x03d9
-        DD      FAR PTR @PoseQuery99$qnvususus ; 0x046f [4] SELF 0x042f
-        DD      0FFFFh                  ; 0x0473 [5] s7:0x03ae PARKED (rec G2)
-        DD      FAR PTR @PoseNoop$qv    ; 0x0477 [6] SELF 0x044a
 
-SEG27   ENDS
+        ; ; 0x025c b8 +st2@0x025d
+@PoseCreate$qnvusus:
+        DB      0B8h                                    ; 0x025c b8
+        DB      0FFh,0FFh                         ; 0x025d +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x025f |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x0268 9a +st3 (emitted fixup)
+        DB      066h,083h,07Eh,006h,000h,075h,016h,06Ah,026h    ; 0x026d |f.~..u.j&|
+        call    FAR PTR @FarAlloc$qus                  ; 0x0276 9a +st3 (emitted fixup)
+        ; ; 0x027b 83 c4 02 (NOT pop cx)
+        DB      083h,0C4h,002h,089h,056h,008h,089h,046h,006h    ; 0x027b |....V..F.|
+        ; ; 0x0284 0b c2 (NOT cmp-reload)
+        DB      00Bh,0C2h,00Fh,084h,0D2h,000h                   ; 0x0284 |......|
+PCINIT:
+        DB      06Ah,0FFh,06Ah,002h,06Ah,001h,0FFh,076h,00Ah,0FFh,076h,008h,0FFh,076h,006h; 0x028a |j.j.j..v..v..v.|
+        call    FAR PTR @PoseInit7$qnvusususus         ; 0x0299 9a +st3 (emitted fixup)
+        DB      083h,0C4h,00Ch,0C4h,05Eh,006h                   ; 0x029e |....^.|
+        ; ; 0x02a4 26 c7 47 02 00 00 (stamp A: literal, rec G2)
+        DB      026h,0C7h,047h,002h,000h,000h                   ; 0x02a4 |&.G...|
+        ; ; 0x02aa 26 c7 07 67 04 (lit)
+        DB      026h,0C7h,007h,067h,004h,066h,06Ah,000h,08Bh,046h,006h,005h,016h,000h,0FFh,076h; 0x02aa |&..g.fj..F.....v|
+        DB      008h,050h                                       ; 0x02ba |.P|
+        call    FAR PTR @TextListInit$qnvt1            ; 0x02bc 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h,0C4h,05Eh,006h,026h,0C7h,047h,006h,00Eh,000h,0C4h,05Eh,006h,026h; 0x02c1 |....^.&.G....^.&|
+        DB      0C7h,047h,008h,00Dh,000h,01Eh                   ; 0x02d1 |.G....|
+        ; ; 0x02d7 68 5c 1e (near-abs, no rec)
+        DB      068h,05Ch,01Eh,08Bh,046h,006h,005h,016h,000h,0FFh,076h,008h,050h; 0x02d7 |h\..F.....v.P|
+        call    FAR PTR @ListAppendStr$qnvt1           ; 0x02e4 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h                                  ; 0x02e9 |...|
+        ; ; 0x02ec f6 46 0c 01 (memory, NOT si)
+        DB      0F6h,046h,00Ch,001h,074h,016h,01Eh,068h,07Dh,01Eh,08Bh,046h,006h,005h,016h,000h; 0x02ec |.F..t..h}..F....|
+        DB      0FFh,076h,008h,050h                             ; 0x02fc |.v.P|
+        call    FAR PTR @ListAppendStr$qnvt1           ; 0x0300 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h                                  ; 0x0305 |...|
+PCB2:
+        DB      0F6h,046h,00Ch,004h,074h,016h,01Eh,068h,0B5h,01Eh,08Bh,046h,006h,005h,016h,000h; 0x0308 |.F..t..h...F....|
+        DB      0FFh,076h,008h,050h                             ; 0x0318 |.v.P|
+        call    FAR PTR @ListAppendStr$qnvt1           ; 0x031c 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h                                  ; 0x0321 |...|
+PCB3:
+        DB      0F6h,046h,00Ch,002h,074h,016h,01Eh,068h,0FCh,01Eh,08Bh,046h,006h,005h,016h,000h; 0x0324 |.F..t..h...F....|
+        DB      0FFh,076h,008h,050h                             ; 0x0334 |.v.P|
+        call    FAR PTR @ListAppendStr$qnvt1           ; 0x0338 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h                                  ; 0x033d |...|
+PCB4:
+        DB      0F6h,046h,00Ch,008h,074h,016h,01Eh,068h,052h,01Fh,08Bh,046h,006h,005h,016h,000h; 0x0340 |.F..t..hR..F....|
+        DB      0FFh,076h,008h,050h                             ; 0x0350 |.v.P|
+        call    FAR PTR @ListAppendStr$qnvt1           ; 0x0354 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h                                  ; 0x0359 |...|
+PCDONE:
+        DB      066h,036h,0FFh,006h,010h,000h,08Bh,056h,008h,08Bh,046h,006h,01Fh,05Dh,04Dh,0CBh; 0x035c |f6.....V..F..]M.|
+        ; ; 0x036c b8 +st2@0x036d
+@PoseDestroy$qnvus:
+        DB      0B8h                                    ; 0x036c b8
+        DB      0FFh,0FFh                         ; 0x036d +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x036f |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x0378 9a +st3 (emitted fixup)
+        DB      056h,08Bh,076h,00Ah,066h,036h,0FFh,00Eh,010h,000h,066h,083h,07Eh,006h,000h,074h; 0x037d |V.v.f6....f.~..t|
+        DB      046h,0C4h,05Eh,006h                             ; 0x038d |F.^.|
+        ; ; 0x0391 26 c7 47 02 00 00 (stamp B: literal, rec G2)
+        DB      026h,0C7h,047h,002h,000h,000h,026h,0C7h,007h,067h,004h,06Ah,002h,08Bh,046h,006h; 0x0391 |&.G...&..g.j..F.|
+        DB      005h,016h,000h,0FFh,076h,008h,050h              ; 0x03a1 |....v.P|
+        call    FAR PTR @EntryRelease$qnvus            ; 0x03a8 9a +st3 (emitted fixup)
+        DB      083h,0C4h,006h,06Ah,000h,0FFh,076h,008h,0FFh,076h,006h; 0x03ad |...j..v..v.|
+        call    FAR PTR @PoseCleanup7$qnvus            ; 0x03b8 9a +st3 (emitted fixup)
+        DB      083h,0C4h,006h,0F7h,0C6h,001h,000h,074h,00Eh,0FFh,076h,008h,0FFh,076h,006h; 0x03bd |.......t..v..v.|
+        call    FAR PTR @FarFree$qnv                   ; 0x03cc 9a +st3 (emitted fixup)
+        DB      083h,0C4h,004h                                  ; 0x03d1 |...|
+PDOUT:
+        DB      05Eh,01Fh,05Dh,04Dh,0CBh                        ; 0x03d4 |^.]M.|
+        ; ; 0x03d9 b8 +st2@0x03da
+@PoseReset1$qnv:
+        DB      0B8h                                    ; 0x03d9 b8
+        DB      0FFh,0FFh                         ; 0x03da +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x03dc |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x03e5 9a +st3 (emitted fixup)
+        DB      08Bh,046h,006h,005h,016h,000h,0FFh,076h,008h,050h,06Ah,00Ah,0FFh,076h,008h,0FFh; 0x03ea |.F.....v.Pj..v..|
+        DB      076h,006h                                       ; 0x03fa |v.|
+        call    FAR PTR @PoseField7$qnvust1            ; 0x03fc 9a +st3 (emitted fixup)
+        DB      083h,0C4h,00Ah,06Ah,000h,06Ah,001h,0FFh,076h,008h,0FFh,076h,006h; 0x0401 |...j.j..v..v.|
+        call    FAR PTR @PoseMode7$qnvusus             ; 0x040e 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h,06Ah,000h,06Ah,003h,0FFh,076h,008h,0FFh,076h,006h; 0x0413 |...j.j..v..v.|
+        call    FAR PTR @PoseMode7$qnvusus             ; 0x0420 9a +st3 (emitted fixup)
+        DB      083h,0C4h,008h,0B8h,001h,000h,01Fh,05Dh,04Dh,0CBh; 0x0425 |.......]M.|
+        ; ; 0x042f b8 +st2@0x0430
+@PoseQuery99$qnvususus:
+        DB      0B8h                                    ; 0x042f b8
+        DB      0FFh,0FFh                         ; 0x0430 +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x0432 |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x043b 9a +st3 (emitted fixup)
+        DB      083h,07Eh,00Eh,063h,074h,000h,01Fh,05Dh,04Dh,0CBh; 0x0440 |.~.ct..]M.|
+        ; ; 0x044a b8 +st2@0x044b
+@PoseNoop$qv:
+        DB      0B8h                                    ; 0x044a b8
+        DB      0FFh,0FFh                         ; 0x044b +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x044d |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x0456 9a +st3 (emitted fixup)
+        DB      01Fh,05Dh,04Dh,0CBh                             ; 0x045b |.]M.|
+        ; ; 0x045f [0] s26:0x1068 PARKED (rec G2)
+_PoseClassMethods:
+        DB      0FFh,0FFh,000h,000h,000h,000h,000h,000h         ; 0x045f |........|
+        ; ; 0x0467 [2] SELF 0x036c
+        DD      FAR PTR @PoseDestroy$qnvus              ; 0x0467 st3 -> (27,0x036c) EMITTED (fixpar2)
+        ; ; 0x046b [3] SELF 0x03d9
+        DD      FAR PTR @PoseReset1$qnv                 ; 0x046b st3 -> (27,0x03d9) EMITTED (fixpar2)
+        ; ; 0x046f [4] SELF 0x042f
+        DD      FAR PTR @PoseQuery99$qnvususus          ; 0x046f st3 -> (27,0x042f) EMITTED (fixpar2)
+        ; ; 0x0473 [5] s7:0x03ae PARKED (rec G2)
+        DB      0FFh,0FFh,000h,000h                             ; 0x0473 |....|
+        ; ; 0x0477 [6] SELF 0x044a
+        DD      FAR PTR @PoseNoop$qv                    ; 0x0477 st3 -> (27,0x044a) EMITTED (fixpar2)
+
+        SEG27   ENDS
         END

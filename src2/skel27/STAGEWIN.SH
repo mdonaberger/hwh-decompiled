@@ -8,7 +8,7 @@
 # Touches ONLY work/CMPWIN/** and work/CMPWIN.BAT.
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 APP=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/app
 mkdir -p "$W/CMPWIN/OBJ" "$W/CMPWIN/SRC"
 # EH tuple (-Vf): 42 TUs

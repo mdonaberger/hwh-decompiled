@@ -61,6 +61,10 @@ def gen(target, name, out, dll=False):
         L.append(f"LIBRARY {name}")
     else:
         L.append(f"NAME {name}")
+    # REVERT TRAP (session 22, org 20261022-2300): this writes the
+    # placeholder DESCRIPTION 'Hollywood High' — re-running gen() CLOBBERS
+    # the hand-fixed 76-B target nonres DESCRIPTION in all four DEFs
+    # (HH16/UNLOCK/MAIN16 + stubs). Do NOT regenerate over the staged DEFs.
     L.append("DESCRIPTION 'Hollywood High'")
     L.append("EXETYPE WINDOWS")
     L.append(f"STACKSIZE {h['stack']:#x}")

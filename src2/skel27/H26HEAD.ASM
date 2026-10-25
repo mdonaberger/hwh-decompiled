@@ -28,6 +28,8 @@
 ;                     writes its own DGROUP value over the target's
 ;                     FF FF - the known 1-cell loader residual, the
 ;                     GA48T 3-cell class at 0x49/0x11b/0x1da).
+;                     [001-r1: row RESTORED to literal b8 ff ff - image
+;                     law L9; the record re-filed to the G2 ledger]
 ;     st3 CRT    x1   `call FAR PTR F_CHKSTK@` @0x1132 (1,0x4106 - the
 ;                     M4 real body, H_CHKSTK.OBJ).
 ;   DEFER-RAW (9 records, verbatim FF FF 00 00 = target image bytes):
@@ -54,6 +56,11 @@
         .286
 
         EXTRN   F_CHKSTK@:FAR
+        EXTRN   @Op26_1012$qnv:FAR   ; fixpar2 demand
+        EXTRN   T349:FAR   ; fixpar2 demand
+        EXTRN   T3CA:FAR   ; fixpar2 demand
+        EXTRN   T432:FAR   ; fixpar2 demand
+        EXTRN   T5C4:FAR   ; fixpar2 demand
 
 ; zero-length DGROUP member + group def = the exact form every BCC TU
 ; contributes (GA48T/GC0CDAT precedent); `mov ax, DGROUP` needs the
@@ -67,13 +74,13 @@ SEG26C  SEGMENT WORD PUBLIC 'CODE'
 
 ; ===== [0x10c0,0x10dc) head 1: seven dword slots (28 B) =====
 H26HD1  LABEL WORD                     ; s26:0x10c0 (anchor label)
-        DB 0FFh,0FFh,000h,000h         ; 0x10c0 -> (26,0x1012) st3 DEFER
+        DD      FAR PTR @Op26_1012$qnv                  ; 0x10c0 -> (26,0x1012) st3 EMITTED (fixpar2)
         DB 4 dup(000h)                 ; 0x10c4 inert slot (no record)
-        DB 0FFh,0FFh,000h,000h         ; 0x10c8 -> (26,0x0349) DEFER
-        DB 0FFh,0FFh,000h,000h         ; 0x10cc -> (26,0x03ca) DEFER
-        DB 0FFh,0FFh,000h,000h         ; 0x10d0 -> (26,0x0432) DEFER
+        DD      FAR PTR T349                            ; 0x10c8 -> (26,0x0349) EMITTED (fixpar2)
+        DD      FAR PTR T3CA                            ; 0x10cc -> (26,0x03ca) EMITTED (fixpar2)
+        DD      FAR PTR T432                            ; 0x10d0 -> (26,0x0432) EMITTED (fixpar2)
         DB 0FFh,0FFh,000h,000h         ; 0x10d4 -> (7,0x03ae)  DEFER
-        DB 0FFh,0FFh,000h,000h         ; 0x10d8 -> (26,0x05c4) DEFER
+        DD      FAR PTR T5C4                            ; 0x10d8 -> (26,0x05c4) EMITTED (fixpar2)
 
 ; ===== [0x10dc,0x1124) head 2: the GA48T-class module head (72 B) =====
 H26BLK  LABEL WORD                     ; s26:0x10dc
@@ -114,7 +121,7 @@ H26BLK  LABEL WORD                     ; s26:0x10dc
 
 ; ===== [0x1124,0x1138) the 0x1137-zone TU fn's registering head (20 B)
 ; ===== (prologue instructions; the fn's body continues in TU-(d)'s cell)
-        mov     ax, DGROUP             ; 0x1124 b8 +st2(DGROUP)@0x1125
+        DB      0B8h,0FFh,0FFh                          ; 0x1124 armed-mov imm-literal debt (57,0x1dde) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                     ; 0x1127 45 (the -ml far frame)
         push    bp                     ; 0x1128 55
         mov     bp, sp                 ; 0x1129 8b ec

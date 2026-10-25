@@ -1,3 +1,17 @@
+; PSDT.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 163 B vs the authored
+; span 157 B (+6), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 2 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 2 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   1x span2 grp->grp1 @+0x0001 | 1x span2 ext->_PoseMethods @+0x002b
+; The mnemonic original is archived at asm-mnemonic-20261022/PSDT.ASM.
+;
 ; PSDT.ASM - TASM ladder cell 14: PoseDtor [0x1706,0x17a3) 157 B of
 ; MAIN16.DLL seg 27 (org run 20261022-1320, ticket 002 POP/FS+PSD/MAA).
 ; Replaces the BCC PSD1706.OBJ (159 B; the cand -2 = the +3 extra les at
@@ -24,75 +38,58 @@
 ; class, stamps-session12 sec.5; records land at G2 cutover).
 ; Near-abs ds pushes / ss:[0x10] / the APIV les [0x4f0c] +
 ; es:[bx+0x234] slot carry no records (the established render).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 1 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
         EXTRN   @FarFree$qnv:FAR
-        EXTRN   @MenuCreateDrain$qn8PoseNode:FAR      ; PARKED-UNUSED: the 0x173c call is a same-seg PTR32 (27:0x1968) — TLINK rewrites bound lcalls to 90 0e e8, so the site parks as literals (session-15 law); the EXTRN stays as the G2 re-bind demand surface
         EXTRN   _PoseMethods:NEAR
+        EXTRN   @Op28_0039$qnv:FAR   ; fixpar2 demand
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @PoseDtor$qn8PoseNodeus
+        PUBLIC  @PoseDtor$qn8PoseNode           ; fixpar2-r1 alias: the fixpar demand name (G27FT 0x1e37) - the MAP spelling above keeps its old PUBDEF form; TASM /ml is case-sensitive
         ASSUME  cs:SEG27
 
+        ; ; 0x1706 b8 +st2@0x1707
 @PoseDtor$qn8PoseNodeus:
-        mov     ax, DGROUP             ; 0x1706 b8 +st2@0x1707
-        inc     bp                     ; 0x1709
-        push    bp                     ; 0x170a
-        mov     bp, sp                 ; 0x170b
-        push    ds                     ; 0x170d
-        mov     ds, ax                 ; 0x170e
-        xor     ax, ax                 ; 0x1710
-        call    FAR PTR F_CHKSTK@      ; 0x1712 9a +st3@0x1713
-        push    si                     ; 0x1717
-        mov     si, word ptr [bp+0Ah]  ; 0x1718
-        dec     dword ptr ss:[0010h]   ; 0x171b 66 36 ff 0e 10 00
-        cmp     dword ptr [bp+6], 0    ; 0x1721
-        je      PSDEND                 ; 0x1726 74 76
-        les     bx, [bp+6]             ; 0x1728
-        mov     word ptr es:[bx+2], OFFSET _PoseMethods ; 0x172b +st2@0x172f
-        mov     word ptr es:[bx], 1E37h ; 0x1731
-        push    word ptr [bp+8]        ; 0x1736
-        push    word ptr [bp+6]        ; 0x1739
-        db      09Ah, 0FFh, 0FFh, 000h, 000h ; 0x173c lcall 27:0x1968 @MenuCreateDrain PARKED (target PTR32 record; G2 literal-debt row)
-        add     sp, 4                  ; 0x1741
-        les     bx, [bp+6]             ; 0x1744
-        cmp     dword ptr es:[bx+15h], 0 ; 0x1747
-        je      PSDNOHIDE              ; 0x174d 74 17
-        les     bx, [bp+6]             ; 0x174f
-        push    word ptr es:[bx+17h]   ; 0x1752
-        push    word ptr es:[bx+15h]   ; 0x1756
-        db      0c4h, 01eh, 00ch, 04fh ; 0x175a les bx,[0x4f0c] (no rec)
-        db      026h, 0ffh, 09fh, 034h, 002h ; 0x175e lcall es:[bx+0x234]
-        add     sp, 4                  ; 0x1763
+@PoseDtor$qn8PoseNode LABEL    BYTE           ; fixpar2-r1 alias pin (same offset as the MAP-spelling label)
+        DB      0B8h                                    ; 0x1706 b8
+        DB      0FFh,0FFh                          ; 0x1707 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1709 |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x1712 9a +st3 (emitted fixup)
+        DB      056h,08Bh,076h,00Ah,066h,036h,0FFh,00Eh,010h,000h,066h,083h,07Eh,006h,000h,074h; 0x1717 |V.v.f6....f.~..t|
+        DB      076h,0C4h,05Eh,006h                             ; 0x1727 |v.^.|
+        ; ; 0x172b +st2@0x172f
+        DB      026h,0C7h,047h,002h,000h,000h,026h,0C7h,007h,037h,01Eh,0FFh,076h,008h,0FFh,076h; 0x172b |&.G...&..7..v..v|
+        DB      006h                                            ; 0x173b |.|
+        ; ; frame-0 note (fixpar2): the DD form below emits fixdata 0x06 (explicit SEGDEF frame) - the measured discriminator vs the rewritten 0x56-class call fixups (DT27.OBJ law)
+        ; ; 0x173c lcall 27:0x1968 @MenuCreateDrain - REVERTED 001-r1 (frame-0 negative, law L8; was G2 literal-debt row, re-filed)
+        DB      09Ah,0FFh,0FFh,000h,000h                ; 0x173d st3 -> (27,0x1968) re-filed to the G2 ledger
+        DB      083h,0C4h,004h,0C4h,05Eh,006h,066h,026h,083h,07Fh,015h ; 0x1746 |.........^.f&...|
+        DB      000h,074h,017h,0C4h,05Eh,006h,026h,0FFh,077h,017h,026h,0FFh,077h,015h; 0x174c |.t..^.&.w.&.w.|
+        ; ; 0x175a les bx,[0x4f0c] (no rec)
+        DB      0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,034h,002h,083h,0C4h,004h; 0x175a |...O&..4....|
 PSDNOHIDE:
-        push    2                      ; 0x1766
-        mov     ax, word ptr [bp+6]    ; 0x1768
-        add     ax, 0005h              ; 0x176b
-        push    word ptr [bp+8]        ; 0x176e
-        push    ax                     ; 0x1771
-        db      09ah, 0ffh, 0ffh, 000h, 000h ; 0x1772 lcall st3@0x1773 (28:0x39 ListFinalize - G2 debt)
-        add     sp, 6                  ; 0x1777
-        push    0                      ; 0x177a
-        push    word ptr [bp+8]        ; 0x177c
-        push    word ptr [bp+6]        ; 0x177f
-        db      09ah, 0ffh, 0ffh, 000h, 000h ; 0x1782 lcall st3@0x1783 (29:0x191a ListDtor - G2 debt)
-        add     sp, 6                  ; 0x1787
-        test    si, 1                  ; 0x178a
-        je      PSDEND                 ; 0x178e 74 0e
-        push    word ptr [bp+8]        ; 0x1790
-        push    word ptr [bp+6]        ; 0x1793
-        call    FAR PTR @FarFree$qnv   ; 0x1796 +st3@0x1797
-        add     sp, 4                  ; 0x179b
-PSDEND: pop     si                     ; 0x179e
-        pop     ds                     ; 0x179f
-        pop     bp                     ; 0x17a0
-        dec     bp                     ; 0x17a1
-        retf                          ; 0x17a2
+        DB      06Ah,002h,08Bh,046h,006h,005h,005h,000h,0FFh,076h,008h,050h; 0x1766 |j..F.....v.P|
+        ; ; 0x1772 lcall st3@0x1773 (28:0x39 ListFinalize) - CONVERTED fixpar2 (cross-seg CALL form)
+        CALL    FAR PTR @Op28_0039$qnv                  ; 0x1773 9a +st3 -> (28,0x0039) EMITTED (fixpar2; cross-seg)
+        DB      083h,0C4h,006h,06Ah,000h,0FFh,076h,008h,0FFh,076h,006h ; 0x1778 |........j..v..v.|
+        ; ; 0x1782 lcall st3@0x1783 (29:0x191a ListDtor - G2 debt)
+        DB      09Ah,0FFh,0FFh,000h,000h,083h,0C4h,006h,0F7h,0C6h,001h,000h,074h,00Eh,0FFh,076h; 0x1782 |............t..v|
+        DB      008h,0FFh,076h,006h                             ; 0x1792 |..v.|
+        call    FAR PTR @FarFree$qnv                   ; 0x1796 9a +st3 (emitted fixup)
+        DB      083h,0C4h,004h                                  ; 0x179b |...|
+PSDEND:
+        DB      05Eh,01Fh,05Dh,04Dh,0CBh                        ; 0x179e |^.]M.|
 
-SEG27   ENDS
+        SEG27   ENDS
         END

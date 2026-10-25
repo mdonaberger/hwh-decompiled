@@ -490,3 +490,71 @@ WORD  far O47_0f8f(void far *t, WORD w) { return 0; }
 WORD  far O4_187e(void far *t, WORD a, WORD b, WORD c) { return 0; }
 WORD  far O37_1f74(void far *t, WORD a, WORD b, WORD c) { return 0; }
 WORD  far O4_190b(void far *t, WORD a, WORD b, WORD c) { return 0; }
+
+/* ---- the ord-26 T349A64 binding stubs (ord26-gaps wiring, ticket 001
+ * org 20261022-1540; T3 law). T349A64.ASM (the mid-fns span
+ * [0x0349,0x0a64)) far-calls seventeen names with NO provider anywhere
+ * in the link (found by the s27_extdefs.py resolution sweep this
+ * window - the session-13 five-stub / session-13-eighteen class). The
+ * demand strings are the cell's EXTRNs VERBATIM (G2 binding names, no
+ * prior render): the DX025C/DY0432/DZ05C4/EA06C5 draft extern blocks
+ * spell OLDER shapes for three of them - @DynListOp$qnvt1us and
+ * @DynListAdd$qnvt1ususus each add the leading far handle pointer
+ * (the documented TUEB26 binding-name class; the drafts'
+ * (lst, op, ...) / (lst, op, a, b, buf) spellings ride as the
+ * SEPARATE overloads below), and strlen1's draft const-pointee drops
+ * the const token (the mangle carries none). Mangles below derive by
+ * the fresh-OBJ law of this file (scalars always inline; far pointer
+ * first use n<target>, repeat t<index> over ALL types in
+ * first-appearance order - machine-checked against the cell EXTRNs by
+ * this window's sweep script; FIRST fresh BCC compile happens in the
+ * CEO's window, the session-13 precedent). ONE of the cell's 18
+ * demands is deliberately NOT here: @ScenePair6$qnvt1t2t3 is
+ * BCC-mangle-impossible (t2/t3 repeats with no first-use introduction
+ * in the string - no C++ prototype can emit it; the draft's 4x void
+ * far* shape mangles $qnvt1t1t1), so it joins EXT27A.ASM's literal
+ * TASM publics (the F_CHKSTK@/__RefDestructorCount class) and rides
+ * BOTH links. @CastNew$qululul is also NOT here BY DESIGN: it is
+ * EC1354L.ASM's live public (26,0x1354) since session 17's ruling (b)
+ * retired EC1354.OBJ (before that it was EC1354.OBJ's) - a stub would
+ * duplicate-public-fatal BOTH links (the @CastCount$qv law), and the
+ * in-cell public is what retires the A-only T349A64 deviation: the
+ * cell rides S27CUT-B.RSP again. The ul-carrying spellings
+ * write unsigned long LONGHAND (this TU's own LONG stays signed; the
+ * EC1354/FD07BA law). Bodies inert far functions: the gate measures
+ * the ord-26 cells' drafted bytes, never calls these. */
+WORD far DynListOp(void far *lst, WORD op) { return 0; }
+WORD far DynListOp(void far *h, void far *key, WORD op) { return 0; }
+WORD far DynListFill(void far *lst, WORD op, WORD v) { return 0; }
+void far DynListSet(void far *h, WORD a, WORD b) { }
+void far DynListAdd(void far *h, void far *lst, WORD op, WORD a,
+                    WORD b) { }
+void far * far SceneGet(void far *h) { return (void far *)0L; }
+void far SceneReset(void far *h) { }
+void far SceneApply(void far *sc, void far *cmd) { }
+WORD far strlen1(BYTE far *s) { return 0; }
+WORD far strlen2(char far *s) { return 0; }
+void far Op51_1be4(unsigned long key, void far *h) { }
+void far Op51_06a4(void far *h) { }
+void far Op10_14df(void far *h, void far *lst) { }
+void far Op10_1599(BYTE c) { }
+void far Op2_0ef8(void far *h, unsigned long a, unsigned long b) { }
+void far Op2_10f9(void far *h, void far *lst, unsigned long v) { }
+void far Op42_3b4b(void far *h, void far *lst, unsigned long v) { }
+
+/* ---- the ord-26 TU1724 binding stubs (the straddle ruling (b)
+ * wiring, ticket 001 org 20261022-1613). TU1724.ASM (the re-sliced
+ * [0x16be,0x19c1) span) carries two NEW Op-law names with NO provider
+ * anywhere in the link (the s27_extdefs sweep class; the names were
+ * staged in the cell's EXTRN list at authoring, session 16):
+ *   @Op34_1a28$qnvt1 - ED1814's two (34,0x1a28) field probes (the
+ *     +0x44/+0x54 sites @0x183c/0x1854): far-ptr in / far-ptr out
+ *     (the DynListFetch $qnv shape + t1; per-site pushes cited in the
+ *     cell header).
+ *   @Op54_0f2e$qnv - the errFmt1-family 4-B-frame twin @0x193e
+ *     (CASTTU's (54,0xeeb) @errFmt1$qnv family; GA04C4T left its site
+ *     DB-debt - this spelling was adopted at the cell's authoring).
+ * Bodies inert far functions (the gate measures the ord-26 cells'
+ * drafted bytes, never calls these). */
+void far * far Op34_1a28(void far *fld) { return (void far *)0L; }
+void far Op54_0f2e(void far *rec) { }

@@ -5,7 +5,7 @@
 # VM OWNERSHIP: RTL8Adopt (the exclusive VM owner this session).
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGEWIN3.SH" > /tmp/cmpwin3-stage.log 2>&1 || { echo "STAGE FAILED"; exit 9; }
 tail -3 /tmp/cmpwin3-stage.log
 pkill -9 -f dosbox-x 2>/dev/null || true

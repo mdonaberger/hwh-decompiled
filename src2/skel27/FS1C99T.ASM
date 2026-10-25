@@ -1,3 +1,17 @@
+; FS1C99T.ASM - CONVERTED TO DB-VERBATIM 2026-10-22 (org run 20261022-2100,
+; ticket 001-task-anchor-recovery): the substituted TASM (qb40-retail 5.0)
+; re-encodes this mnemonic cell: boot OBJ segdef 176 B vs the authored
+; span 170 B (+6), the padded short-branch class (jcc/disp8
+; + 90h filler) and friends are TASM-build-sensitive. This body is now the
+; target bytes verbatim (the T00E8A2D law, session 19/21): DB lines carry the
+; exact target bytes (0FFh literal law), labels sit at their exact target
+; offsets, and ONLY the 2 far calls remain mnemonic (call FAR PTR =
+; 9a + 4 linker-supplied operand bytes). Records kept: 2 st3
+; far-call fixups, site-for-site vs the target NE PTR set. Records DROPPED
+; to the G2 record-debt ledger (sites ride raw per the exemplar law):
+;   2x span2 grp->grp1 @+0x0001 +0x0068
+; The mnemonic original is archived at asm-mnemonic-20261022/FS1C99T.ASM.
+;
 ; FS1C99T.ASM - TASM ladder cell 17: MenuOpen + FindSelect
 ; [0x1c36,0x1ce0) 170 B of MAIN16.DLL seg 27 (org run 20261022-1320,
 ; ticket 002 POP/FS lane). Replaces the BCC FS1C99.OBJ (161 B; the
@@ -32,102 +46,62 @@
 ; session-14 first-div 0x1cb9 cand read); record -> G2 literal-debt.
 ; The MenuOpen near call @0x1cd5 (0e e8) carries no record
 ; (intra-contribution label).
+
         .386
 
+; G2 t2-DEBT PAID 2026-10-22 (ticket 004-task-grammar-debt): 2 prologue
+; selector site(s) converted to `DW SEG <sym>` masked-operand refs - the st2
+; DGROUP records re-emit at the link; bytes unchanged outside the masked
+; operand pairs (gate-asserted); only the fixup ledger moves.
         EXTRN   F_CHKSTK@:FAR
-        EXTRN   @MenuFind$qn8PoseNodenc:FAR      ; PARKED-UNUSED (0x1cb7 parks as literals; MCD/PSDT session-15 law) - the G2 re-bind surface
 
-_DATA   SEGMENT WORD PUBLIC 'DATA'
-_DATA   ENDS
-DGROUP  GROUP _DATA
+        _DATA   SEGMENT WORD PUBLIC 'DATA'
+        _DATA   ENDS
+        DGROUP  GROUP _DATA
 
-SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
+        SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @MenuOpen$qn8PoseNodei
         PUBLIC  @FindSelect$qn8PoseNodenc
         ASSUME  cs:SEG27
 
+        ; ; 0x1c36 b8 +st2@0x1c37
 @MenuOpen$qn8PoseNodei:
 MNUOPEN:
-        mov     ax, DGROUP             ; 0x1c36 b8 +st2@0x1c37
-        inc     bp                     ; 0x1c39
-        push    bp                     ; 0x1c3a
-        mov     bp, sp                 ; 0x1c3b
-        push    ds                     ; 0x1c3d
-        mov     ds, ax                 ; 0x1c3e
-        xor     ax, ax                 ; 0x1c40
-        call    FAR PTR F_CHKSTK@      ; 0x1c42 9a +st3@0x1c43
-        push    si                     ; 0x1c47
-        mov     si, word ptr [bp+0Ah]  ; 0x1c48
-        db      066h, 00fh, 0bfh, 0c6h ; 0x1c4b movsx eax,si
-        les     bx, [bp+6]             ; 0x1c4f
-        cmp     eax, dword ptr es:[bx+9] ; 0x1c52
-        jb      MNUSET                 ; 0x1c57 72 07
-        mov     al, 0                  ; 0x1c59
-MNURET: pop     si                     ; 0x1c5b
-        pop     ds                     ; 0x1c5c
-        pop     bp                     ; 0x1c5d
-        dec     bp                     ; 0x1c5e
-        retf                           ; 0x1c5f
+        DB      0B8h                                    ; 0x1c36 b8
+        DB      0FFh,0FFh                          ; 0x1c37 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1c39 |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x1c42 9a +st3 (emitted fixup)
+        DB      056h,08Bh,076h,00Ah,066h,00Fh,0BFh,0C6h,0C4h,05Eh,006h,066h,026h,03Bh,047h,009h; 0x1c47 |V.v.f....^.f&;G.|
+        DB      072h,007h,0B0h,000h                             ; 0x1c57 |r...|
+MNURET:
+        DB      05Eh,01Fh,05Dh,04Dh,0CBh                        ; 0x1c5b |^.]M.|
 MNUSET:
-        les     bx, [bp+6]             ; 0x1c60
-        mov     word ptr es:[bx+21h], si ; 0x1c63
-        les     bx, [bp+6]             ; 0x1c67
-        cmp     dword ptr es:[bx+15h], 0 ; 0x1c6a
-        je      MNUAL1                 ; 0x1c70 74 20
-        les     bx, [bp+6]             ; 0x1c72
-        mov     ax, word ptr es:[bx+21h] ; 0x1c75
-        inc     ax                     ; 0x1c79
-        push    ax                     ; 0x1c7a
-        les     bx, [bp+6]             ; 0x1c7b
-        push    word ptr es:[bx+17h]   ; 0x1c7e
-        push    word ptr es:[bx+15h]   ; 0x1c82
-        db      0c4h, 01eh, 00ch, 04fh ; 0x1c86 les bx,[0x4f0c]
-        db      026h, 0ffh, 09fh, 050h, 002h ; 0x1c8a lcall es:[bx+0x250] CountCommit
-        add     sp, 6                  ; 0x1c8f
-MNUAL1: mov     al, 1                  ; 0x1c92
+        DB      0C4h,05Eh,006h,026h,089h,077h,021h,0C4h,05Eh,006h,066h,026h,083h,07Fh,015h,000h; 0x1c60 |.^.&.w!.^.f&....|
+        DB      074h,020h,0C4h,05Eh,006h,026h,08Bh,047h,021h,040h,050h,0C4h,05Eh,006h,026h,0FFh; 0x1c70 |t .^.&.G!@P.^.&.|
+        DB      077h,017h,026h,0FFh,077h,015h,0C4h,01Eh,00Ch,04Fh,026h,0FFh,09Fh,050h,002h,083h; 0x1c80 |w.&.w....O&..P..|
+        DB      0C4h,006h                                       ; 0x1c90 |..|
+MNUAL1:
+        DB      0B0h,001h                                       ; 0x1c92 |..|
 MNUTAIL:
-        pop     si                     ; 0x1c94
-        pop     ds                     ; 0x1c95
-        pop     bp                     ; 0x1c96
-        dec     bp                     ; 0x1c97
-        retf                           ; 0x1c98
-
+        DB      05Eh,01Fh,05Dh,04Dh,0CBh                        ; 0x1c94 |^.]M.|
+        ; ; 0x1c99 b8 +st2@0x1c9a
 @FindSelect$qn8PoseNodenc:
-        mov     ax, DGROUP             ; 0x1c99 b8 +st2@0x1c9a
-        inc     bp                     ; 0x1c9c
-        push    bp                     ; 0x1c9d
-        mov     bp, sp                 ; 0x1c9e
-        push    ds                     ; 0x1ca0
-        mov     ds, ax                 ; 0x1ca1
-        xor     ax, ax                 ; 0x1ca3
-        call    FAR PTR F_CHKSTK@      ; 0x1ca5 9a +st3@0x1ca6
-        push    si                     ; 0x1caa
-        push    word ptr [bp+0Ch]      ; 0x1cab
-        push    word ptr [bp+0Ah]      ; 0x1cae
-        push    word ptr [bp+8]        ; 0x1cb1
-        push    word ptr [bp+6]        ; 0x1cb4
-        db      09Ah, 0FFh, 0FFh, 000h, 000h ; 0x1cb7 lcall 27:0x1ce0 @MenuFind PARKED (target PTR32; G2 literal-debt row)
-        add     sp, 8                  ; 0x1cbc
-        mov     si, ax                 ; 0x1cbf
-        cmp     si, -1                 ; 0x1cc1
-        jne     FSOK                   ; 0x1cc4 75 07
-        mov     al, 0                  ; 0x1cc6
-FSRET:  pop     si                     ; 0x1cc8
-        pop     ds                     ; 0x1cc9
-        pop     bp                     ; 0x1cca
-        dec     bp                     ; 0x1ccb
-        retf                           ; 0x1ccc
-FSOK:   push    si                     ; 0x1ccd
-        push    word ptr [bp+8]        ; 0x1cce
-        push    word ptr [bp+6]        ; 0x1cd1
-        push    cs                     ; 0x1cd4
-        call    NEAR PTR MNUOPEN       ; 0x1cd5 e8 (no rec)
-        add     sp, 6                  ; 0x1cd8
-        pop     si                     ; 0x1cdb
-        pop     ds                     ; 0x1cdc
-        pop     bp                     ; 0x1cdd
-        dec     bp                     ; 0x1cde
-        retf                           ; 0x1cdf
+        DB      0B8h                                    ; 0x1c99 b8
+        DB      0FFh,0FFh                          ; 0x1c9a +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
+        DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1c9c |EU.....3.|
+        call    FAR PTR F_CHKSTK@                      ; 0x1ca5 9a +st3 (emitted fixup)
+        DB      056h,0FFh,076h,00Ch,0FFh,076h,00Ah,0FFh,076h,008h,0FFh,076h,006h; 0x1caa |V.v..v..v..v.|
+        ; ; frame-0 note (fixpar2): the DD form below emits fixdata 0x06 (explicit SEGDEF frame) - the measured discriminator vs the rewritten 0x56-class call fixups (DT27.OBJ law)
+        ; ; 0x1cb7 lcall 27:0x1ce0 @MenuFind - REVERTED 001-r1 (frame-0 negative, law L8; was G2 literal-debt row, re-filed)
+        DB      09Ah,0FFh,0FFh,000h,000h                ; 0x1cb8 st3 -> (27,0x1ce0) re-filed to the G2 ledger
+        DB      083h,0C4h,008h,08Bh,0F0h,083h,0FEh,0FFh,075h,007h,0B0h ; 0x1cc3 |.............u..|
+        DB      000h                                            ; 0x1cc7 |.|
+FSRET:
+        DB      05Eh,01Fh,05Dh,04Dh,0CBh                        ; 0x1cc8 |^.]M.|
+FSOK:
+        DB      056h,0FFh,076h,008h,0FFh,076h,006h,00Eh         ; 0x1ccd |V.v..v..|
+        ; ; 0x1cd5 e8 (no rec)
+        DB      0E8h,05Eh,0FFh,083h,0C4h,006h,05Eh,01Fh,05Dh,04Dh,0CBh; 0x1cd5 |.^....^.]M.|
 
-SEG27   ENDS
+        SEG27   ENDS
         END

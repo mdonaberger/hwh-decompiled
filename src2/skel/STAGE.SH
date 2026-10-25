@@ -2,12 +2,12 @@
 # STAGE.SH — host-side staging for the Phase C skeleton VM window.
 # Run this ONCE at window start (after director clearance), then boot with:
 #   dosbox-x -conf src2/skel/dosbox-x-skel.conf   (or the harness equivalent)
-# D: == ~/.cache/hh-borland/work  (verified mapping, phase3-viability-prep §7)
+# D: == ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work  (verified mapping, phase3-viability-prep §7)
 # Touches ONLY work/SKEL/** and work/SKEL.BAT — never D:\WBUILD.BAT,
 # D:\OBJ, D:\RSP, D:\CRT.*, the LINKONLY marker, or any CRT state.
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 mkdir -p "$W/SKEL/OBJ" "$W/SKEL/MAP" "$W/SKEL/DEF"
 cp "$SDIR/SKELW.C"      "$W/SKEL/"
 cp "$SDIR/SKELD.C"      "$W/SKEL/"

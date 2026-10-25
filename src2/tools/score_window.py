@@ -9,7 +9,7 @@ RecFail10) + the must-hold rows.
 
 Usage:
   python3 src2/tools/score_window.py [OBJ_DIR] [--json OUT]
-OBJ_DIR default: ~/.cache/hh-borland/work/CMPWIN/OBJ
+OBJ_DIR default: ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/CMPWIN/OBJ
 With no OBJs present, prints the target table (the pending state).
 
 Per-fn rows resolve from each OBJ's _TEXT PUBDEFs (far publics);
@@ -144,7 +144,7 @@ def fn_sizes(text_len, tp):
 # ---- scoring -----------------------------------------------------------
 def main():
     objdir = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('-') \
-        else os.path.expanduser('~/.cache/hh-borland/work/CMPWIN/OBJ')
+        else os.path.expanduser('~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/CMPWIN/OBJ')
     jsout = None
     if '--json' in sys.argv:
         jsout = sys.argv[sys.argv.index('--json') + 1]

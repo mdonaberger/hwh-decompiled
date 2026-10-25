@@ -3,7 +3,7 @@
 # (LDSHELL.EXE: the MAIN16.DLL load gate's shell, phasee-instruments doc).
 # Run at window start, then boot with any verified Win3.1 testbed launcher
 # (the window that runs this also gates; see loadgate.sh --dll).
-# D: == ~/.cache/hh-borland/work (verified mapping, phase3-viability-prep §7).
+# D: == ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work (verified mapping, phase3-viability-prep §7).
 # DOS 8.3 WALL (recovery-window law; boot-1 finding: the 9-char
 # LOADSHELL spelling is invisible to the guest — IF NOT EXIST never saw
 # the staged RSP): VM-pipeline names are LDSHELL.* under D:\LDSHELL.
@@ -12,7 +12,7 @@
 # D:\S27\*, D:\WBUILD*, D:\OBJ, D:\RSP, D:\CRT.*, or any other state.
 set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-W=~/.cache/hh-borland/work
+W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 rm -rf "$W/LDSHELL"
 mkdir -p "$W/LDSHELL/OBJ" "$W/LDSHELL/MAP" "$W/LDSHELL/DEF"
 cp "$SDIR/LOADSHELL.C"   "$W/LDSHELL/LDSHELL.C"
@@ -23,4 +23,4 @@ awk '{printf "%s\r\n", $0}' "$SDIR/LOADER.BAT" > "$W/LOADER.BAT"
 echo staged:
 ls -R "$W/LDSHELL"
 echo "--- after the VM link (LDSHELL.EXE in $W/LDSHELL/), gate: ---"
-echo "  ~/.cache/hh-borland/qemu/src/loadgate.sh LDSHELL.EXE --dll"
+echo "  ~/Developer/forge.mitch.science/hwh-decompiled/.vm/qemu/src/loadgate.sh LDSHELL.EXE --dll"

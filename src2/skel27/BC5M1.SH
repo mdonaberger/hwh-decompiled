@@ -8,9 +8,9 @@
 # kill, report FAIL/NO-BC5 lines + OBJ inventory. Serial boots only.
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 APP="/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/app"
-W31="$HOME/.cache/hh-borland/win31/Win/BORLAND/include"
+W31="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BORLAND/include"
 
 # ---- staging ----
 rm -rf "$WORK/BC5M1"
@@ -30,8 +30,8 @@ done
 # "ERROR: can't find 32RTM.EXE. It must be on the path to run this
 # program.") — staged from the TASM 5.0 BIN, the same 1995-96 Borland
 # set as the band's proven TLNK71; 32rtm loads DPMI32VM.OVL from PATH
-cp "$HOME/.cache/hh-borland/tasm50/tasm/BIN/32RTM.EXE" "$WORK/BC5M1/"
-cp "$HOME/.cache/hh-borland/tasm50/tasm/BIN/DPMI32VM.OVL" "$WORK/BC5M1/"
+cp "$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/tasm50/tasm/BIN/32RTM.EXE" "$WORK/BC5M1/"
+cp "$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/tasm50/tasm/BIN/DPMI32VM.OVL" "$WORK/BC5M1/"
 cp "$SDIR"/BC5M1A.RSP "$SDIR"/BC5M1B.RSP "$WORK/BC5M1/"
 awk '{printf "%s\r\n", $0}' "$SDIR/BC5M1.BAT" > "$WORK/BC5M1.BAT"
 

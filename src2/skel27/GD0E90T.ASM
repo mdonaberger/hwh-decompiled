@@ -19,7 +19,8 @@
 ; RECORDS (40 in target): EMITTED 21 = the DD cell + st2 DGROUP x3 +
 ;   st2 SELF x3 + st3 chkstk x3 + st3 ___InitExceptBlocks x3 + st3 seg34
 ;   x8 + st3 @EntryBoundedGet? no - seg34 set only. DEBT 19 = st5 self
-;   x10 + st3 seg4 TD x9.
+;   x10 + st3 seg4 TD x9. [001-r1: the 3 st2 DGROUP rows RESTORED to
+;   literal b8 ff ff - image law L9; records re-filed -> EMITTED 18].
 ;
 ; PUBLICS/EXTRNs: the GD0E90.OBJ spellings; .386 + USE16. 608 B even.
         .386
@@ -59,7 +60,7 @@ GDTD1:
         DB 004h, 000h, 0FFh, 0FFh, 00Eh, 000h   ; 0x0e84 [st5 t1=27 t2=0x0e56 DEBT]
         DB 005h, 000h, 004h, 000h, 0FFh, 0FFh   ; 0x0e8a [st5 t1=27 t2=0x0e64 DEBT]
 @MenuEntryInit3$qnvt1t1:
-        mov     ax, DGROUP                           ; 0x0e90 +st2 DGROUP
+        DB      0B8h,0FFh,0FFh                          ; 0x0e90 armed-mov imm-literal debt (57,0x1f94) RESTORED 001-r1 (image law: the mov form renders LEDATA b8 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         inc     bp                                   ; 0x0e93
         push    bp                                   ; 0x0e94
         mov     bp, sp                               ; 0x0e95
@@ -129,7 +130,7 @@ GDB2:
         DB 000h, 000h, 0FFh, 0FFh, 006h, 000h   ; 0x0f56 [st5 t1=27 t2=0x0f26 DEBT]
         DB 005h, 000h, 004h, 000h, 0FFh, 0FFh   ; 0x0f5c [st5 t1=27 t2=0x0f3e DEBT]
 @MenuEntryInitList3$qnvt1t1:
-        mov     ax, DGROUP                           ; 0x0f62 +st2 DGROUP
+        DB      0B8h,0FFh,0FFh                          ; 0x0f62 armed-mov imm-literal debt (57,0x1f94) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                                   ; 0x0f65
         push    bp                                   ; 0x0f66
         mov     bp, sp                               ; 0x0f67
@@ -194,7 +195,7 @@ GDB3:
         DB 000h, 000h, 0FFh, 0FFh, 006h, 000h   ; 0x1015 [st5 t1=27 t2=0x0fe5 DEBT]
         DB 005h, 000h, 004h, 000h, 0FFh, 0FFh   ; 0x101b [st5 t1=27 t2=0x0ffd DEBT]
 @MenuEntryInitKey3$qnvt1t1:
-        mov     ax, DGROUP                           ; 0x1021 +st2 DGROUP
+        DB      0B8h,0FFh,0FFh                          ; 0x1021 armed-mov imm-literal debt (57,0x1f94) RESTORED 001-r1 (image law; record re-filed to the G2 ledger)
         inc     bp                                   ; 0x1024
         push    bp                                   ; 0x1025
         mov     bp, sp                               ; 0x1026

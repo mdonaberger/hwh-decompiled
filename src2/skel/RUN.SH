@@ -2,7 +2,7 @@
 # RUN.SH — iterate the skeleton window (run_vm.sh discipline, SKEL.LOG-content poll).
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 # restage stageable inputs (idempotent; never touches CRT state)
 sh "$SDIR/STAGE.SH" > /dev/null
 pkill -9 -f dosbox-x 2>/dev/null || true

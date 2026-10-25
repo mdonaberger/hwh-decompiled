@@ -19,7 +19,7 @@ This tool recomputes the expected layout from three sources of truth:
 and reports every seam where they disagree.
 
 Usage:
-  pad_check.py [--objdir ~/.cache/hh-borland/work/OBJ]
+  pad_check.py [--objdir ~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/OBJ]
                [--order src2/target/seg1-order.txt]
                [--gensrc src2/build/gen_seg1.py]
 """
@@ -111,7 +111,7 @@ def obj_size(objdir, name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--objdir", default=os.path.expanduser(
-        "~/.cache/hh-borland/work/OBJ"))
+        "~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/OBJ"))
     ap.add_argument("--order", default=os.path.join(
         ROOT, "src2/target/seg1-order.txt"))
     ap.add_argument("--gensrc", default=os.path.join(

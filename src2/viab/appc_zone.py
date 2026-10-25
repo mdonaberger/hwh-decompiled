@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, "/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/tools")
 import omf_match as OM
 
-WORK = os.path.expanduser("~/.cache/hh-borland/work/APPC")
+WORK = os.path.expanduser("~/Developer/forge.mitch.science/hwh-decompiled/.vm/work/APPC")
 TPATH, TORD = "iso_extract/MAIN16.DLL", 27
 
 # file, zone-lo, zone-hi  (spans from src2/app/DRAFT-10d0.md)

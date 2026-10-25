@@ -6,7 +6,7 @@
 # M3 TASM probe cell); serial boots only; never two DOSBoxes.
 set -u
 SDIR="$(cd "$(dirname "$0")" && pwd)"
-WORK="$HOME/.cache/hh-borland/work"
+WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGEWIN5.SH" > /tmp/cmpwin5-stage.log 2>&1 || { echo "STAGE FAILED"; tail -20 /tmp/cmpwin5-stage.log; exit 9; }
 tail -5 /tmp/cmpwin5-stage.log
 pkill -9 -f dosbox-x 2>/dev/null || true

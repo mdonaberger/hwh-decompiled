@@ -1,0 +1,5 @@
+-ml -WD -Vf -Vs -O -Z- -a- -c -f -D_WINDOWS -w -w-asm -xc -X -zCTUCODA -zR_DATA -N -3
+-IC:\BORLAND\INCLUDE;D:\TU48
+-nD:\TU48\OBJ
+-oD:\TU48\OBJ\TU48P.OBJ
+D:\TU48\SRC\TU48P.C
