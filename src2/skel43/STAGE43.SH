@@ -183,9 +183,291 @@ cp "$TWIN/DGMAIN.C" "$W/SKEL43/SRC/"
 # --- U 0x0bd1/0x0f92; cells stay DB-verbatim. Ord 16's +85 = five
 # --- HH16-only 17-B table-init entries (c7 87 disp16 imm16) -
 # --- plain DB rows in the H cells (the relay spec section 1).
-for f in EXT43.ASM \
-         S43PA2AH.ASM S43PA2BH.ASM S43PB3AH.ASM S43PB4H.ASM \
-         S43PA2AU.ASM S43PA2BU.ASM S43PB3AU.ASM S43PB4U.ASM \
+# --- W-10b (ticket 001-exe-w10bc, run 20261027-1100): THE ORD-5 RELAY
+# --- TAKE - SEG05C 15,689/15,985 (H/U; 11+12 cells,
+# --- 31,674 B per pass; the resume kit 001-exe-w10bc
+# --- section 2 pre-measures, restored-instrument re-verify this
+# --- round). The bespoke UNLOCK-longer case: the U-only ~292-B
+# --- duplicated block U[0x17ad,0x18d1) rides DB-verbatim in the
+# --- U-side cells (targets exist in H's own fixups - a re-encoded
+# --- duplicate, not new logic). Zero fold parks (self-9a 0/0);
+# --- the 6-step staircase -1,-1,-212,+14,-95,-1 -> -296.
+# --- Geometry: the chains slot exactly where S43PA2B was (between
+# --- HC511F3E and H0000F8); S43PA2B RETIRES (SEG05C was its only
+# --- coverage since the W-9 head shrink) - DEF ordinal 5 by first
+# --- appearance; S43PA2BH/U retire records (files stay in
+# --- src2/skel43/). The pads are now THREE files per binary
+# --- (S43P{A2A,B3A,B4}{H,U}).
+# --- W-10c (ticket 001-exe-w10bc, run 20261027-1100): THE ORD-31
+# --- RELAY TAKE - SEG31C 27,522/27,282 (H/U; 20+20 cells,
+# --- 54,804 B per pass; the resume kit 001-exe-w10bc
+# --- section 2 pre-measures, restored-instrument re-verify this
+# --- round). The 17-step staircase (+240 cum; head +68 at
+# --- 0x048a); run1's +29 an optimizer-isolate fragment (the
+# --- REBUILD.md:182 precedent); IMP 93 H / 80 U into the landed
+# --- @OpIMP umbrellas; 5 shared + 206/206 mints (the heaviest
+# --- load); zero fold parks (self-9a 0/0).
+# --- Geometry: the chains slot exactly where S43PB3A was (after
+# --- H000061E/H061E993, before H00006BE); S43PB3A RETIRES (SEG31C
+# --- was its only coverage since the W-7 PB3 split) - DEF
+# --- ordinal 31 by first appearance; S43PB3AH/U retire records
+# --- (files stay in src2/skel43/). The pads are now TWO files
+# --- per binary (S43P{A2A,B4}{H,U}).
+# --- W-10d (ticket 003-exe-f1-39, run 20261027-1100): THE ORD-39
+# --- RELAY TAKE - SEG39C 2,879/2,879 (H/U; 2+2 cells,
+# --- 5,758 B per pass; fresh ground truth
+# --- gt_f1_39.py re-measures, ALL GREEN). THE ATLAS-GAP TWIN:
+# --- len delta +0, the shift staircase ONE local canceling
+# --- pair (-54@0x04aa +54@0x0559, sum +0, assert-locked);
+# --- elsewhere byte-aligned in place, differing in masked
+# --- non-fixup clusters only; fixup tables BYTE-IDENTICAL
+# --- (record-run
+# --- md5 edb3051742 both sides); fn starts 21/21 EQUAL (all
+# --- class 1E) - 21 shared + 0/0 mints, the lightest load;
+# --- all 52 st3 sites cross-seg; zero fold parks (self-9a
+# --- 0/0).
+# --- Geometry: the chains slot exactly where S43PB4 was (after
+# --- H23C1674/U23C1674, before H000006A/U000006A); S43PB4
+# --- RETIRES (SEG39C was its only coverage, the twin row) -
+# --- DEF ordinal 39 by first appearance; S43PB4H/U retire
+# --- records (files stay in src2/skel43/). The pads are now
+# --- ONE file per binary (S43PA2A{H,U}).
+# --- F1-42 (ticket 004-exe-f1-42, 20261027-1100, lane ExeF1b): the
+# --- C0W RTL leaf seed mint. The 7 unresolved C0W leaves
+# --- (__ExceptInit, _exit, __exit, __exitbuf, __exitfopen,
+# --- __exitopen, __setupio) mint inert in EXT43 (+7 B to ord-1);
+# --- the __ExceptInit seed's CWL C++-EH/typeinfo extraction dies:
+# --- _TEXTB/_TEXTC vanish, cseg 43, the 16-B island lands at
+# --- ord-42 (target slot; the F1-42 falsifier = the boot).
+# --- The C0W build is UNCHANGED (src2/twin/C0WG.ASM, the line-22
+# --- staging; the seed census, not the C0W, was the pull's root).
+
+# --- F4 (ticket 006-exe-f4-2, 20261027-1100, lane ExeF4 + CEO
+# --- wiring): the ord-2 SEG02C chains: HH16 6,085-B live chain
+# --- (4 cells) / UNLOCK 179-B stub trio (1 cell); the S43PA2A pads
+# --- RETIRE (the last pads; all ordinals 1..42 wired). The export
+# --- public @Op2_0289$qnv rides H00004CC (DEF EXPORTS pass =
+# --- ticket 008-task-filetail). Canonical FN0717 -> @Op4_0717$qnv
+# --- (H+U cells), FN0c76 -> @Op22_0c76$qnv (H): zero body bytes.
+
+# --- F2+F3 COMBINED (tickets 005-exe-f2-43 + 007-exe-f3-1, run
+# --- 20261027-1100, lane F2Wiring): the ord-43 DGROUP round + the
+# --- ord-1 band chain. F2: 112 authored cells (59 DGH / 53 DGU),
+# --- 11 falsifier stems stay records (cp-list excluded); 53/48
+# --- wired cells + the DGBSSH/DGBSSU _BSS sizing carriers
+# --- (16,108 zero B each) stage; 144/140 DD FAR PTR rows, 129/125
+# --- @Op43_* exact-offset pins; EXT43 +19 inert retfs (11 F2
+# --- truly-absent mints + 8 F3 new-scaffold; 476 -> 495). F3: the
+# --- 14-cell per-side band chain [0x09f7,0x5376), 148 band mints
+# --- per side, band-start 2,551 + 18,815 = 21,366 exact. DEF:
+# --- export rows gain the per-entry RESIDENT flag (both copies,
+# --- the drift guard holds). Battery: obj_gate --asm 101+2+28,
+# --- gate660{,b,c,d} + padord_w10e + union660* + pad_check 48/0
+# --- + union_f4_2 + gate_f4_2 + dgroup_fixups targets unchanged.
+for f in DGBSSH.ASM \
+         DGBSSU.ASM \
+         DGH00BA.ASM \
+         DGH01C2.ASM \
+         DGH01CA.ASM \
+         DGH06FA.ASM \
+         DGH0702.ASM \
+         DGH07CA.ASM \
+         DGH0832.ASM \
+         DGH0B6E.ASM \
+         DGH0C96.ASM \
+         DGH0F76.ASM \
+         DGH0F82.ASM \
+         DGH11EA.ASM \
+         DGH11FA.ASM \
+         DGH1380.ASM \
+         DGH15AB.ASM \
+         DGH18D2.ASM \
+         DGH1B8D.ASM \
+         DGH1BC4.ASM \
+         DGH1BC8.ASM \
+         DGH1F08.ASM \
+         DGH2B38.ASM \
+         DGH31F5.ASM \
+         DGH32FC.ASM \
+         DGH330A.ASM \
+         DGH34F5.ASM \
+         DGH3500.ASM \
+         DGH35B5.ASM \
+         DGH368C.ASM \
+         DGH377E.ASM \
+         DGH378E.ASM \
+         DGH37C0.ASM \
+         DGH3BD5.ASM \
+         DGH3C7C.ASM \
+         DGH3EC6.ASM \
+         DGH3EDE.ASM \
+         DGH3FDC.ASM \
+         DGH412C.ASM \
+         DGH41C1.ASM \
+         DGH4226.ASM \
+         DGH45B6.ASM \
+         DGH4758.ASM \
+         DGH4818.ASM \
+         DGH49BB.ASM \
+         DGH4A36.ASM \
+         DGH4A66.ASM \
+         DGH4B78.ASM \
+         DGH4C2F.ASM \
+         DGH4CA4.ASM \
+         DGH4DC3.ASM \
+         DGH4DFA.ASM \
+         DGH4E54.ASM \
+         DGH4E68.ASM \
+         DGH4EA4.ASM \
+         DGU00B8.ASM \
+         DGU0120.ASM \
+         DGU045C.ASM \
+         DGU0584.ASM \
+         DGU0864.ASM \
+         DGU0870.ASM \
+         DGU0AD8.ASM \
+         DGU0AEE.ASM \
+         DGU0C70.ASM \
+         DGU0E9F.ASM \
+         DGU11C6.ASM \
+         DGU1481.ASM \
+         DGU14B0.ASM \
+         DGU14B4.ASM \
+         DGU17F4.ASM \
+         DGU2424.ASM \
+         DGU2AE1.ASM \
+         DGU2BE8.ASM \
+         DGU2BF2.ASM \
+         DGU2DDD.ASM \
+         DGU2DE1.ASM \
+         DGU2E96.ASM \
+         DGU2E9D.ASM \
+         DGU2F8F.ASM \
+         DGU2FA0.ASM \
+         DGU2FD4.ASM \
+         DGU33E7.ASM \
+         DGU348E.ASM \
+         DGU36D8.ASM \
+         DGU36F0.ASM \
+         DGU37EE.ASM \
+         DGU393E.ASM \
+         DGU39D3.ASM \
+         DGU3A38.ASM \
+         DGU3DC8.ASM \
+         DGU3F6A.ASM \
+         DGU402A.ASM \
+         DGU41CD.ASM \
+         DGU4248.ASM \
+         DGU4278.ASM \
+         DGU438A.ASM \
+         DGU4441.ASM \
+         DGU44B6.ASM \
+         DGU45D5.ASM \
+         DGU460C.ASM \
+         DGU4666.ASM \
+         DGU467A.ASM \
+         DGU46B6.ASM \
+         H09F7D0A.ASM \
+         H0D0AF43.ASM \
+         HF4313C2.ASM \
+         H3C2189A.ASM \
+         H89A1F52.ASM \
+         HF52292C.ASM \
+         H92C2F82.ASM \
+         HF82360B.ASM \
+         H60B3D87.ASM \
+         HD874221.ASM \
+         H2214852.ASM \
+         H8524E0C.ASM \
+         HE0C52A5.ASM \
+         H2A55376.ASM \
+         U09F7D0A.ASM \
+         U0D0AF43.ASM \
+         UF4313C2.ASM \
+         U3C2189A.ASM \
+         U89A1F52.ASM \
+         UF52292C.ASM \
+         U92C2F82.ASM \
+         UF82360B.ASM \
+         U60B3D87.ASM \
+         UD874221.ASM \
+         U2214852.ASM \
+         U8524E0C.ASM \
+         UE0C52A5.ASM \
+         U2A55376.ASM \
+         EXT43.ASM \
+         H00004CC.ASM \
+         H04CCADB.ASM \
+         HADB1108.ASM \
+         H10817C5.ASM \
+         U0000B3.ASM \
+         H00006C2.ASM \
+         H06C2B3F.ASM \
+         U00006C2.ASM \
+         U06C2B3F.ASM \
+         H00004ED.ASM \
+         H04EDA51.ASM \
+         H0A51F44.ASM \
+         HF4414FB.ASM \
+         H4FB1A97.ASM \
+         HA97202A.ASM \
+         H02A268D.ASM \
+         H68D2B61.ASM \
+         HB613014.ASM \
+         H01435F2.ASM \
+         H5F23AD9.ASM \
+         HAD9421D.ASM \
+         H21D47E9.ASM \
+         H7E94D6F.ASM \
+         HD6F52AD.ASM \
+         H2AD57B0.ASM \
+         H7B05D4C.ASM \
+         HD4C634C.ASM \
+         H34C689D.ASM \
+         H89D6B82.ASM \
+         U00004A9.ASM \
+         U04A9A0D.ASM \
+         U0A0DF00.ASM \
+         UF0014B7.ASM \
+         U4B71A53.ASM \
+         UA531FE6.ASM \
+         UFE62649.ASM \
+         U6492B66.ASM \
+         UB6630C6.ASM \
+         U0C63625.ASM \
+         U6253D62.ASM \
+         UD624467.ASM \
+         U46748F8.ASM \
+         U8F84ED5.ASM \
+         UED55394.ASM \
+         U3945845.ASM \
+         U8455E40.ASM \
+         UE406349.ASM \
+         U34967F6.ASM \
+         U7F66A92.ASM \
+         H0000583.ASM \
+         H0583A75.ASM \
+         HA7510C9.ASM \
+         H0C91412.ASM \
+         H4121B72.ASM \
+         HB72206C.ASM \
+         H06C260F.ASM \
+         H60F2ACD.ASM \
+         HACD3561.ASM \
+         H5613BA7.ASM \
+         HBA73D49.ASM \
+         U0000583.ASM \
+         U0583A75.ASM \
+         UA7510C9.ASM \
+         U0C91412.ASM \
+         U4121B70.ASM \
+         UB702038.ASM \
+         U038240F.ASM \
+         U40F2940.ASM \
+         U9402BF5.ASM \
+         UBF53689.ASM \
+         U6893D58.ASM \
+         UD583E71.ASM \
          H000006A.ASM H55B.ASM H55C.ASM H55D.ASM H55E.ASM H55F.ASM \
          H55G.ASM H55H.ASM H55I.ASM H3C2FD64.ASM \
          H0000E8.ASM H00E8A2D.ASM HA2DE8.ASM HAE8C38.ASM \
@@ -359,11 +641,15 @@ done
 # --- files that left the cp list leave the staging tree; the record
 # --- copies stay in src2/skel43/ (this round: the S43PB2C/PB2F/PB3C/
 # --- PB3D pairs - the relay batch's four retirements).
-rm -f "$W/SKEL43/SRC/S43PB2EH.ASM" "$W/SKEL43/SRC/S43PB2EU.ASM" \
+rm -f "$W/SKEL43/SRC/S43PA2AH.ASM" "$W/SKEL43/SRC/S43PA2AU.ASM" \
+      "$W/SKEL43/SRC/S43PB2EH.ASM" "$W/SKEL43/SRC/S43PB2EU.ASM" \
       "$W/SKEL43/SRC/S43PB2CH.ASM" "$W/SKEL43/SRC/S43PB2CU.ASM" \
       "$W/SKEL43/SRC/S43PB2FH.ASM" "$W/SKEL43/SRC/S43PB2FU.ASM" \
       "$W/SKEL43/SRC/S43PB3CH.ASM" "$W/SKEL43/SRC/S43PB3CU.ASM" \
-      "$W/SKEL43/SRC/S43PB3DH.ASM" "$W/SKEL43/SRC/S43PB3DU.ASM"
+      "$W/SKEL43/SRC/S43PB3DH.ASM" "$W/SKEL43/SRC/S43PB3DU.ASM" \
+      "$W/SKEL43/SRC/S43PA2BH.ASM" "$W/SKEL43/SRC/S43PA2BU.ASM" \
+      "$W/SKEL43/SRC/S43PB3AH.ASM" "$W/SKEL43/SRC/S43PB3AU.ASM" \
+      "$W/SKEL43/SRC/S43PB4H.ASM" "$W/SKEL43/SRC/S43PB4U.ASM"
 # the RTL 8.0 C0W include set (COMMON16): cwd=D:\SKEL43\INC must resolve
 # RULES.ASI to the RTL8 set (the twin law, STAGETWIN.SH + DGDGATE.BAT)
 cp ~/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BCRTL8/RTLINC/COMMON16/* "$W/SKEL43/INC/"

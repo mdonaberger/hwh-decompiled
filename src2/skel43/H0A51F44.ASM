@@ -1,0 +1,214 @@
+; H0A51F44.ASM - HH16.EXE ord-31 cell [0x0a51,0x0f44) (1267 B of 27522; seg 31 gid 0x10f0, relay band; the H-side chain, correspondence by chain index).
+; ; RELAY-SIZE TWIN (re-measured this round, the exe_twin.py law + the
+;         relay_scope.py exact alignment): len HH16 27,522 / UNLOCK 27,282
+;         (delta +240); fn counts 211/211 EQUAL, span tables PER BINARY
+;         (correspondence by chain index); fixup tables 611/595 records;
+;         the size difference is a per-ord shift staircase of 17 localized
+;         step events +1@0x00ad +11@0x02a5 +27@0x032e +29@0x048a
+;         +20@0x26eb +1@0x26fe +11@0x28ac +2@0x291f +21@0x2994 +11@0x2e0e
+;         +13@0x2e6e +1@0x3732 +12@0x377d +27@0x37c9 +13@0x382f +11@0x3870
+;         +29@0x3a63; masked non-fixup twin delta 22140 B in [[20, 23],
+;         [34, 71], [127, 128], [156, 211], [227, 285], [298, 361], [374,
+;         427], [440, 519], [528, 569], [593, 629], [648, 716], [776,
+;         811], [819, 822], [830, 839], [847, 850], [860, 861], [869,
+;         878], [905, 911], [935, 936], [944, 950], [962, 963], [971,
+;         981], [989, 994], [1012, 1020], [1061, 1064], [1080, 1084],
+;         [1100, 1130], [1138, 1198], [1213, 1639], [1647, 1988], [2009,
+;         2516], [2524, 4305], [4313, 5515], [5523, 7002], [7010, 7974],
+;         [7984, 8032], [8040, 8086], [8094, 9186], [9194, 9394], [9411,
+;         9413], [9422, 10433], [10441, 11118], [11127, 11495], [11504,
+;         11555], [11563, 12170], [12178, 12187], [12197, 12334], [12344,
+;         12656], [12666, 12803], [12813, 13475], [13485, 13612], [13621,
+;         13622], [13632, 13671], [13679, 13869], [13878, 14017], [14025,
+;         14250], [14258, 17700], [17708, 17823], [17831, 18245], [18253,
+;         19754], [19762, 20190], [20198, 21414], [21424, 21540], [21548,
+;         21654], [21666, 24435], [24443, 25484], [25492, 26345], [26362,
+;         27278]] clusters.
+; ord-31 SPEC NOTE (readout 001-exe-w10bc sec 2): the 17-step staircase (head +68 at 0x048a, mid +55, +24, tail +93, cum +240) - run1's +29 is a compiler-fragment (optimizer-isolate) difference, not padding (the REBUILD.md:182 precedent); IMP 93 H / 80 U rows ride the landed @OpIMP umbrellas. Only 5 fn starts are shared (206+206 per-side) - the heaviest mint load of the relay band.
+; H bodies from HH16 bytes, U bodies from UNLOCK bytes (per-side cells, DB-verbatim from each binary's own iso window; EMITTED cross-segment rows carry that side's targets - the EXT43 union covers H u U).
+; Segment census: fns 211/211 EQUAL count, span tables per binary (H fn 25,145 B + runs 2,377; U fn 25,093 B + runs 2,189; checksum-true both); fixups 611 H / 595 U; by-stype H st2 4 / st3 506 / st5 101; U st2 4 / st3 503 / st5 88. THE RELAY LAW (readout 003-relay-scope): same function set re-laid-out per binary; per-side cells + the per-binary length-equality gate.
+; zone md5 d8fb41efbae982144f1c92a09572be53 fixups 22 span 1267 B
+; DEBT CLASSES (HH16 side): st3 -> (1,*) CRT x248, (11,*) x37, (13,*) x44, (17,*) x1, (18,*) x5, (19,*) x9, (20,*) x18, (21,*) x14, (22,*) x11, (23,*) x1, (25,*) x6, (27,*) x1, (29,*) x4, (3,*) x1, (30,*) x5, (35,*) x4, (36,*) x7, (37,*) x35, (38,*) x19, (4,*) x4, (40,*) x6, (5,*) x6, (7,*) x2, (8,*) x13 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op31_* set (x112)); IMP:x93 -> @OpIMP umbrellas (IMPORT#2/#3 band, 2 modref, landed, no IMPORT.LIB rows); ; ZERO self 9a far-calls (no fold sites); st5 x101 imm-lits (target-true, EXE DGROUP cutover rebind).
+; WIRING (applied same-round, ticket 001-exe-w10bc): TASM /ml /t; SEG31C group in the S43H16.RSP target-offset order (this chain slots exactly where the S43PB3A pad was - between the SEG30C chain's last cell (H000061E) and the SEG32C chain's first cell (H00006BE); ticket 001-exe-w10bc, the S43PB3A retirement - SEG31C was its only coverage since the W-7 PB3 split; DEF ordinal 31 by first appearance); BYTE SEGDEF at the 0x0a51 start; mints 12 (the relay mint law: every walked fn start of this side; the EXT43 @Op31_* scaffolds RETIRE - real providers land).
+; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w10bc, org run 20261027-1100, lane ExeW10bc. THE RELAY LAW: per-side chains, per-binary length-equality gate (readout 003-relay-scope). WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
+
+        .286
+
+        EXTRN   @Op11_19ba$qnv:FAR
+        EXTRN   @Op1_41cb$qnv:FAR
+        EXTRN   @Op23_103e$qnv:FAR
+        EXTRN   @Op27_103d$qnv:FAR
+        EXTRN   @Op37_0e33$qnv:FAR
+        EXTRN   @Op37_0fd1$qnv:FAR
+        EXTRN   @Op37_0fe6$qnv:FAR
+        EXTRN   @Op8_022a$qnv:FAR
+
+        PUBLIC  @Op31_0a51$qnv
+        PUBLIC  @Op31_0b3c$qnv
+        PUBLIC  @Op31_0b95$qnv
+        PUBLIC  @Op31_0bcf$qnv
+        PUBLIC  @Op31_0c15$qnv
+        PUBLIC  @Op31_0c52$qnv
+        PUBLIC  @Op31_0cb8$qnv
+        PUBLIC  @Op31_0cd1$qnv
+        PUBLIC  @Op31_0d0e$qnv
+        PUBLIC  @Op31_0d55$qnv
+        PUBLIC  @Op31_0dda$qnv
+        PUBLIC  @Op31_0ed7$qnv
+
+SEG31C  SEGMENT BYTE PUBLIC 'CODE'
+        ASSUME  cs:SEG31C
+
+FN0a51:
+@Op31_0a51$qnv:                          ; = FN0A51 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 008h, 000h ; 0x0a51
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0a5e 9a +st3 -> (1,0x41cb) EMITTED
+        DB 066h, 08bh, 046h, 006h, 066h, 03bh, 006h, 03ch, 02bh, 07eh, 034h, 066h, 081h ; 0x0a63
+        DB 07eh, 006h, 000h, 000h, 010h, 000h, 07fh, 01fh, 066h, 0a1h, 03ch, 02bh, 066h, 089h, 046h, 0f6h ; 0x0a70
+        DB 066h, 0ffh, 076h, 006h, 00eh, 0e8h, 068h, 0ffh, 083h, 0c4h, 004h, 066h, 0a1h, 03ch, 02bh, 066h ; 0x0a80
+        DB 03bh, 046h, 0f6h, 07eh, 002h, 0ebh, 0cch, 066h, 0c7h, 046h, 0fah, 0ffh, 0ffh, 0ffh, 0ffh, 0e9h ; 0x0a90
+        DB 08dh, 000h, 080h, 03eh, 050h, 02bh, 000h, 074h, 037h, 066h, 0a1h, 04ch, 02bh, 066h, 003h, 046h ; 0x0aa0
+        DB 006h, 066h, 03bh, 006h, 048h, 02bh, 07fh, 002h, 0ebh, 047h, 066h, 0a1h, 04ch, 02bh, 066h, 003h ; 0x0ab0
+        DB 046h, 006h, 066h, 03bh, 006h, 03ch, 02bh, 07eh, 011h, 066h, 08bh, 046h, 006h, 066h, 03bh, 006h ; 0x0ac0
+        DB 048h, 02bh, 07fh, 006h, 00eh, 0e8h, 034h, 0fdh, 0ebh, 004h, 00eh, 0e8h, 0eah, 0fch, 0ebh, 01fh ; 0x0ad0
+        DB 066h, 0a1h, 04ch, 02bh, 066h, 003h, 046h, 006h, 066h, 03bh, 006h, 03ch, 02bh, 07fh, 002h, 0ebh ; 0x0ae0
+        DB 010h, 066h, 0c7h, 006h, 04ch, 02bh, 000h, 000h, 000h, 000h, 0c6h, 006h, 050h, 02bh, 001h, 0ebh ; 0x0af0
+        DB 0a1h, 066h, 0a1h, 04ch, 02bh, 066h, 089h, 046h, 0fah, 066h, 08bh, 046h, 006h, 066h, 001h, 006h ; 0x0b00
+        DB 04ch, 02bh, 066h, 0a1h, 04ch, 02bh, 066h, 03bh, 006h, 03ch, 02bh, 07eh, 012h, 06ah, 000h, 01eh ; 0x0b10
+        DB 068h, 0d4h, 02ch, 01eh, 068h, 0b6h, 02ch    ; 0x0b20
+        CALL    FAR PTR @Op11_19ba$qnv                 ; 0x0b27 9a +st3 -> (11,0x19ba) EMITTED
+        DB 083h, 0c4h, 00ah, 08bh                      ; 0x0b2c
+        DB 056h, 0fch, 08bh, 046h, 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0b30
+FN0b3c:
+@Op31_0b3c$qnv:                          ; = FN0B3C (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h                      ; 0x0b3c
+        DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 008h, 000h ; 0x0b40
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0b49 9a +st3 -> (1,0x41cb) EMITTED
+        DB 066h, 0a1h                                  ; 0x0b4e
+        DB 092h, 088h, 066h, 089h, 046h, 0fah, 08ch, 05eh, 0f8h, 0c7h, 046h, 0f6h, 04eh, 088h, 0c4h, 05eh ; 0x0b50
+        DB 0fah, 066h, 08bh, 046h, 006h, 066h, 026h, 089h, 047h, 048h, 0c4h, 05eh, 0f6h, 066h, 08bh, 046h ; 0x0b60
+        DB 006h, 066h, 026h, 089h, 047h, 044h, 0c4h, 05eh, 006h, 066h, 08bh, 046h, 0fah, 066h, 026h, 089h ; 0x0b70
+        DB 047h, 044h, 0c4h, 05eh, 006h, 066h, 08bh, 046h, 0f6h, 066h, 026h, 089h, 047h, 048h, 08dh, 066h ; 0x0b80
+        DB 0feh, 01fh, 05dh, 04dh, 0cbh                ; 0x0b90
+FN0b95:
+@Op31_0b95$qnv:                          ; = FN0B95 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x0b95
+        DB 0c0h                                        ; 0x0ba0
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0ba1 9a +st3 -> (1,0x41cb) EMITTED
+        DB 066h, 083h, 03eh, 038h, 02bh, 000h, 074h, 018h, 066h, 083h ; 0x0ba6
+        DB 03eh, 044h, 02bh, 000h, 075h, 010h, 0ffh, 036h, 03ah, 02bh, 0ffh, 036h, 038h, 02bh ; 0x0bb0
+        CALL    FAR PTR @Op37_0fd1$qnv                 ; 0x0bbe 9a +st3 -> (37,0x0fd1) EMITTED
+        DB 083h, 0c4h, 004h, 066h, 0ffh, 006h, 044h, 02bh, 01fh, 05dh, 04dh, 0cbh ; 0x0bc3
+FN0bcf:
+@Op31_0bcf$qnv:                          ; = FN0BCF (the SEG31C wiring public, relay mint law)
+        DB 08ch                                        ; 0x0bcf
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0bd0
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0bdb 9a +st3 -> (1,0x41cb) EMITTED
+        DB 066h, 0ffh, 00eh, 044h, 02bh, 066h, 083h, 03eh, 038h, 02bh, 000h, 074h, 018h, 066h, 083h, 03eh ; 0x0be0
+        DB 044h, 02bh, 000h, 075h, 010h, 0ffh, 036h, 03ah, 02bh, 0ffh, 036h, 038h, 02bh ; 0x0bf0
+        CALL    FAR PTR @Op37_0fe6$qnv                 ; 0x0bfd 9a +st3 -> (37,0x0fe6) EMITTED
+        DB 083h, 0c4h, 004h, 066h, 083h, 03eh, 044h, 02bh, 000h, 075h, 004h, 00eh, 0e8h, 0ffh ; 0x0c02
+        DB 0fdh, 01fh, 05dh, 04dh, 0cbh                ; 0x0c10
+FN0c15:
+@Op31_0c15$qnv:                          ; = FN0C15 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x0c15
+        DB 0c0h                                        ; 0x0c20
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c21 9a +st3 -> (1,0x41cb) EMITTED
+        DB 066h, 08bh, 046h, 006h, 066h, 03bh, 006h, 03ch, 02bh, 07eh ; 0x0c26
+        DB 00bh, 066h, 0ffh, 076h, 006h, 00eh, 0e8h, 0b7h, 0fdh, 083h, 0c4h, 004h, 066h, 08bh, 046h, 006h ; 0x0c30
+        DB 066h, 03bh, 006h, 03ch, 02bh, 07fh, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 01fh, 05dh ; 0x0c40
+        DB 04dh, 0cbh                                  ; 0x0c50
+FN0c52:
+@Op31_0c52$qnv:                          ; = FN0C52 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0c52
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c5e 9a +st3 -> (1,0x41cb) EMITTED
+        DB 08bh, 046h, 006h, 0c1h, 0e0h, 003h, 005h, 01fh, 000h, 0bbh, 020h, 000h, 099h ; 0x0c63
+        DB 0f7h, 0fbh, 0c1h, 0e0h, 002h, 066h, 098h, 066h, 00fh, 0bfh, 056h, 008h, 066h, 00fh, 0afh, 0c2h ; 0x0c70
+        DB 0c4h, 05eh, 00ah, 066h, 026h, 089h, 007h, 0c4h, 05eh, 00ah, 066h, 026h, 0ffh, 037h, 00eh, 0e8h ; 0x0c80; e8 -> 0x0c15 intra-cell
+        DB 083h, 0ffh, 083h, 0c4h, 004h, 00ah, 0c0h, 074h, 017h, 00eh, 0e8h, 003h, 0fch, 00eh, 0e8h, 0f4h ; 0x0c90; e8 -> 0x0b95 intra-cell
+        DB 0feh, 0c4h, 01eh, 038h, 02bh, 026h, 08bh, 057h, 002h, 026h, 08bh, 007h, 01fh, 05dh, 04dh, 0cbh ; 0x0ca0
+        DB 033h, 0d2h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh ; 0x0cb0
+FN0cb8:
+@Op31_0cb8$qnv:                          ; = FN0CB8 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x0cb8
+        DB 08eh, 0d8h, 033h, 0c0h                      ; 0x0cc0
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0cc4 9a +st3 -> (1,0x41cb) EMITTED
+        DB 00eh, 0e8h, 002h, 0ffh, 01fh, 05dh, 04dh    ; 0x0cc9; e8 -> 0x0bcf intra-cell
+        DB 0cbh                                        ; 0x0cd0
+FN0cd1:
+@Op31_0cd1$qnv:                          ; = FN0CD1 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0cd1
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0cde 9a +st3 -> (1,0x41cb) EMITTED
+        DB 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 024h, 01dh, 083h, 0c4h, 002h, 089h, 056h ; 0x0ce3
+        DB 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 00ch, 0c4h, 05eh, 0fah, 066h, 08bh ; 0x0cf0
+        DB 046h, 008h, 066h, 026h, 089h, 047h, 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0d00
+FN0d0e:
+@Op31_0d0e$qnv:                          ; = FN0D0E (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h                                  ; 0x0d0e
+        DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0d10
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0d1b 9a +st3 -> (1,0x41cb) EMITTED
+        DB 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 0e7h, 01ch, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h ; 0x0d20
+        DB 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 012h, 0c4h, 05eh, 0fah, 026h, 08bh, 057h, 006h, 026h ; 0x0d30
+        DB 08bh, 047h, 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 033h, 0d2h, 033h, 0c0h, 08dh, 066h ; 0x0d40
+        DB 0feh, 01fh, 05dh, 04dh, 0cbh                ; 0x0d50
+FN0d55:
+@Op31_0d55$qnv:                          ; = FN0D55 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x0d55
+        DB 008h, 000h                                  ; 0x0d60
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0d62 9a +st3 -> (1,0x41cb) EMITTED
+        DB 0c4h, 05eh, 006h, 066h, 026h, 083h, 07fh, 008h, 000h ; 0x0d67
+        DB 075h, 061h, 033h, 0c0h, 089h, 046h, 0f6h, 089h, 046h, 0f8h, 0c4h, 05eh, 006h, 026h, 08bh, 047h ; 0x0d70
+        DB 010h, 089h, 046h, 0fch, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 00ch, 089h, 046h, 0fah, 0c4h, 05eh ; 0x0d80
+        DB 006h, 026h, 081h, 03fh, 02fh, 075h, 07fh, 016h, 0c4h, 05eh, 006h, 026h, 0ffh, 037h, 01eh, 068h ; 0x0d90
+        DB 017h, 02dh, 01eh, 068h, 0e5h, 02ch          ; 0x0da0
+        CALL    FAR PTR @Op11_19ba$qnv                 ; 0x0da6 9a +st3 -> (11,0x19ba) EMITTED
+        DB 083h, 0c4h, 00ah, 0c4h, 05eh                ; 0x0dab
+        DB 006h, 026h, 0ffh, 077h, 050h, 016h, 08dh, 046h, 0f6h, 050h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah ; 0x0db0
+        CALL    FAR PTR @Op27_103d$qnv                 ; 0x0dc0 9a +st3 -> (27,0x103d) EMITTED
+        DB 083h, 0c4h, 00ah, 0c4h, 05eh, 006h, 026h, 089h, 057h, 00ah, 026h ; 0x0dc5
+        DB 089h, 047h, 008h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0dd0
+FN0dda:
+@Op31_0dda$qnv:                          ; = FN0DDA (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x0dda
+        DB 0ech, 01eh, 08eh, 0d8h, 0b8h, 020h, 000h    ; 0x0de0
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0de7 9a +st3 -> (1,0x41cb) EMITTED
+        DB 0c4h, 05eh, 00ah, 026h                      ; 0x0dec
+        DB 0c4h, 01fh, 026h, 080h, 07fh, 00ah, 000h, 075h, 00fh, 0c4h, 05eh, 00ah, 026h, 08bh, 057h, 002h ; 0x0df0
+        DB 026h, 08bh, 007h, 005h, 00ch, 000h, 0ebh, 014h, 0c4h, 05eh, 00ah, 026h, 08bh, 057h, 002h, 026h ; 0x0e00
+        DB 08bh, 007h, 0c4h, 05eh, 00ah, 026h, 0c4h, 01fh, 026h, 003h, 047h, 01ch, 089h, 056h, 0e8h, 089h ; 0x0e10
+        DB 046h, 0e6h, 0c4h, 05eh, 00ah, 026h, 0c4h, 01fh, 026h, 080h, 07fh, 00ah, 000h, 075h, 016h, 0ffh ; 0x0e20
+        DB 076h, 00ch, 0ffh, 076h, 00ah                ; 0x0e30
+        CALL    FAR PTR @Op37_0e33$qnv                 ; 0x0e35 9a +st3 -> (37,0x0e33) EMITTED
+        DB 083h, 0c4h, 004h, 02dh, 00ch, 000h          ; 0x0e3a
+        DB 083h, 0dah, 000h, 0ebh, 00eh, 0c4h, 05eh, 00ah, 026h, 0c4h, 01fh, 026h, 08bh, 057h, 022h, 026h ; 0x0e40
+        DB 08bh, 047h, 020h, 003h, 046h, 0e6h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h ; 0x0e50
+        DB 0e8h, 089h, 056h, 0ech, 089h, 046h, 0eah, 066h, 08bh, 046h, 012h, 066h, 089h, 046h, 0eeh, 08bh ; 0x0e60
+        DB 046h, 010h, 08bh, 056h, 00eh, 003h, 056h, 0eeh, 015h, 000h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e0h ; 0x0e70
+        DB 003h, 046h, 0f0h, 089h, 046h, 0f4h, 089h, 056h, 0f2h, 0c4h, 05eh, 00ah, 026h, 0c4h, 01fh, 066h ; 0x0e80
+        DB 026h, 00fh, 0beh, 047h, 00bh, 066h, 089h, 046h, 0f6h, 0c4h, 05eh, 00ah, 026h, 0c4h, 01fh, 026h ; 0x0e90
+        DB 08bh, 047h, 004h, 089h, 046h, 0fah, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 050h, 089h, 046h, 0fch ; 0x0ea0
+        DB 016h, 08dh, 046h, 0deh, 050h                ; 0x0eb0
+        CALL    FAR PTR @Op23_103e$qnv                 ; 0x0eb5 9a +st3 -> (23,0x103e) EMITTED
+        DB 083h, 0c4h, 004h, 0ffh, 076h, 014h          ; 0x0eba
+        DB 0ffh, 076h, 012h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 088h, 0feh, 083h, 0c4h, 008h ; 0x0ec0; e8 -> 0x0d55 intra-cell
+        DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh    ; 0x0ed0
+FN0ed7:
+@Op31_0ed7$qnv:                          ; = FN0ED7 (the SEG31C wiring public, relay mint law)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0ed7
+        DB 0d8h, 0b8h, 008h, 000h                      ; 0x0ee0
+        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0ee4 9a +st3 -> (1,0x41cb) EMITTED
+        DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h    ; 0x0ee9
+        DB 040h, 066h, 089h, 046h, 0fah, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah ; 0x0ef0
+        CALL    FAR PTR @Op8_022a$qnv                  ; 0x0efb 9a +st3 -> (8,0x022a) EMITTED
+        DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 066h, 026h, 00fh, 0bfh, 047h, 050h, 0c4h, 05eh, 0fah, 026h ; 0x0f00
+        DB 0c4h, 01fh, 066h, 026h, 00fh, 0bfh, 057h, 004h, 066h, 00fh, 0afh, 0c2h, 066h, 089h, 046h, 0f6h ; 0x0f10
+        DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 066h, 0ffh, 076h, 0f6h, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah ; 0x0f20
+        DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0a0h, 0feh, 083h, 0c4h, 010h, 08dh, 066h, 0feh ; 0x0f30; e8 -> 0x0dda intra-cell
+        DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0f40
+
+; DEBT rows:
+;   0x0e7c st5 -> IMPORT#2:113 RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+;   0x0e5a st5 -> IMPORT#2:113 RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+
+SEG31C  ENDS
+        END

@@ -64,24 +64,20 @@ rem ---- link B resolves it from the persisted OBJ (staging is additive).
 rem ---- DLL entry stub (phase-C SKELD shape) ----
 C:\BORLAND\BIN\BCC.EXE -ml -WD -c -IC:\BORLAND\INCLUDE -zC_TEXT -oD:\SKEL27\OBJ\SKELD16.OBJ D:\SKEL27\SKELD27.C >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\SKELD16.OBJ echo FAIL CC-SKELD16 >> D:\SKEL27.LOG
-rem ---- SEG53C VACATE ON HOLD (001-atomic35, org 20261024-0252): the
-rem ---- SS1 drop is TOOL-DISPROVEN for this boot - the vacating set
-rem ---- carries 869 B of DGROUP-class _DATA/_INIT_/_EXIT_ (PERROR 720,
-rem ---- IOERROR 91, SETARGV0 43, EXIT 14, PUTC 1, SUBALLOC 0 + 12 INIT/
-rem ---- EXIT) and ~208 fixup-referenced publics (EXT27AV/AM front-end
-rem ---- family; the w3c-manifest sec.3 five-name census is falsified,
-rem ---- e.g. @BaseInit$qnv demanded by GE160CT+PSC1594T, provided in
-rem ---- link A ONLY by EXT27AM). Dropping the lot breaks the corridor
-rem ---- (-869 B DGROUP) and orphans the family. READOUT 001-atomic35
-rem ---- carries the one-pass forward kit.
-C:\BORLAND\BIN\BCC.EXE -ml -WD -c -IC:\BORLAND\INCLUDE -zCSEG53C -oD:\SKEL27\OBJ\SKELD53C.OBJ D:\SKEL27\SKELD27.C >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\SKELD53C.OBJ echo FAIL CC-SKELD53C >> D:\SKEL27.LOG
-rem ---- 005-wire-finish VACATE (org 20261023-1902): SKELD53C = the
-rem ---- LINK-A-ONLY SEG53C carrier of SKELD27.C's publics (__LockDLL
-rem ---- + LibMain; C0D's EXTDEFs bind by name, segment-free). SKELD16.OBJ
-rem ---- stays _TEXT for link B; link A links SKELD53C.OBJ from the RSP
-rem ---- TAIL (the PQ0E6E -zCSEG50C idiom: merges into SEG27B.OBJ's
-rem ---- stub-declared SEG53C physical, zero ordinal shift).
+rem ---- Q5 TRANCHE A (ticket 002-m16-q5-vacate, org run 20261027-1100):
+rem ---- the 001-atomic35 hold is LIFTED for 7 of the 9 lot members: the
+rem ---- DGROUP-class sides the hold protected are KEPT as DGROUP-side-
+rem ---- only TASM twins (PERROR 720, IOERROR 91, SETARGV0 43, EXIT 14,
+rem ---- PUTC 1, SUBALLOC 0 + the twins' 6+6 INIT/EXIT), only the SEG53C
+rem ---- code sides retire - every SEG53C public measured zero live
+rem ---- demand (readout 002 D2, re-verified 20261027 pre-edit). The
+rem ---- EXT27AV/EXT27AM front-end family is KEEP (36/100 live publics;
+rem ---- vacate only at TU-track completion). SKELD53C = the LINK-A-ONLY
+rem ---- SEG53C carrier of SKELD27.C's publics (__LockDLL + LibMain;
+rem ---- C0D's EXTDEFs bind by name, segment-free) - all sides measured
+rem ---- zero (D2: _DATA/_BSS 0+0), so it leaves WHOLE: the BCC line
+rem ---- retires, RSP line 207 drops the stem. SKELD16.OBJ stays _TEXT
+rem ---- for link B. SKELD27.C stays as the derivation record.
 rem ==== the RTL 8.0 C0D (rtl8-adopt 2026-10-21): MAIN16.DLL's _DATA renders
 rem ==== 'Copyright 1995' + the KERNEL/FREELIBRARY string trio (DGROUP
 rem ==== 0x47/0x4e, iso re-read) = BCRTL8's C0D.ASM verbatim; stock C0DL.OBJ
@@ -159,11 +155,13 @@ C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\S1TIMEB.ASM, D:\SKEL27\OBJ\S1TIMEB.OBJ 
 if not exist D:\SKEL27\OBJ\S1TIMEB.OBJ echo FAIL ASM-S1TIMEB >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\EXT27A.ASM, D:\SKEL27\OBJ\EXT27A.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\EXT27A.OBJ echo FAIL ASM-EXT27A >> D:\SKEL27.LOG
-rem ---- SEG53C VACATE ON HOLD (see the SKELD53C block above): the
-rem ---- EXT27AV/EXT27AM build pairs stay - they are link A's ONLY
-rem ---- providers of the ~200-name front-end family (GE160CT/PSC1594T
-rem ---- et al. demand it). Their @Op56_0304 stubs stay retired in-file
-rem ---- (the T00E8A2D re-home is atomic either way).
+rem ---- Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AV/EXT27AM build
+rem ---- pairs STAY - KEEP per the D2 census (36/100 live publics; the
+rem ---- w3c five-name census stays falsified, @BaseInit$qnv demanded by
+rem ---- GE160CT+PSC1594T, provided in link A ONLY by EXT27AM). Their
+rem ---- vacate is the parked TU-track (re-home to owner-cell mints).
+rem ---- Their @Op56_0304 stubs stay retired in-file (the T00E8A2D
+rem ---- re-home is atomic either way).
 rem ---- 005-wire-finish VACATE (org 20261023-1902): EXT27AV = the
 rem ---- LINK-A-ONLY SEG53C carrier twin of EXT27A (same publics/bodies;
 rem ---- B keeps EXT27A.OBJ as the pre-band evidence artifact, so
@@ -336,12 +334,18 @@ C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\FILES.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\FILES.OBJ echo FAIL CC-FILES >> D:\SKEL27.LOG
 C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\FILES2.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\FILES2.OBJ echo FAIL CC-FILES2 >> D:\SKEL27.LOG
-rem ---- SEG53C VACATE ON HOLD (001-atomic35): the IOERROR + PERROR BCC
-rem ---- pairs stay - PERROR alone carries 720 B of corridor _DATA.
-C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\IOERROR.RSP >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\IOERROR.OBJ echo FAIL CC-IOERROR >> D:\SKEL27.LOG
-C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\PERROR.RSP >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\PERROR.OBJ echo FAIL CC-PERROR >> D:\SKEL27.LOG
+rem ---- Q5 TRANCHE A (002-m16-q5-vacate): IOERROR.OBJ + PERROR.OBJ
+rem ---- RETIRE - XIOERR27.ASM (91 B _DATA, fixupless, publics
+rem ---- __doserrno/__dosErrorToSV, EXTDEFs _errno/__sys_nerr kept) and
+rem ---- XPERR27.ASM (720 B _DATA @DGROUP 0x45aa, publics
+rem ---- __sys_errlist/__sys_nerr, EXTDEFs __streams/_fputs/_errno kept)
+rem ---- are the DGROUP-side twins; SEG53C sides dropped (zero live
+rem ---- demand, readout 002 D2). IOERROR.RSP/PERROR.RSP stay as the
+rem ---- derivation records. TASM /ml /t.
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XIOERR27.ASM, D:\SKEL27\OBJ\XIOERR27.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\XIOERR27.OBJ echo FAIL ASM-XIOERR27 >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XPERR27.ASM, D:\SKEL27\OBJ\XPERR27.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\XPERR27.OBJ echo FAIL ASM-XPERR27 >> D:\SKEL27.LOG
 C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\WCFNCPTR.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\WCFNCPTR.OBJ echo FAIL CC-WCFNCPTR >> D:\SKEL27.LOG
 rem ---- Q3 TWIN (002-o53-resid, org 20261024-1600): SETARGV0.OBJ RETIRES
@@ -350,6 +354,9 @@ rem ---- _DATA + 6+6 B _INIT_/_EXIT_), with the two iso deltas: the SE
 rem ---- entries re-target @Op1_4ae8/@Op1_4a7b (iso 1:0x4ae8 / 1:0x4a7b)
 rem ---- so ord-57's 0x4ede/0x4f02 rows leave the vendor self-fixup form.
 rem ---- SETARGV0.RSP stays as the derivation record.
+rem ---- Q5 TRANCHE A (002-m16-q5-vacate): the XSAV027 SEG53C side
+rem ---- retires in place (it carried no publics; zero demand); the
+rem ---- _DATA/_INIT_/_EXIT_ sides and the EXTDEF set are untouched.
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XSAV027.ASM, D:\SKEL27\OBJ\XSAV027.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\XSAV027.OBJ echo FAIL ASM-XSAV027 >> D:\SKEL27.LOG
 rem ---- 001-ord1-parity (org 20261023-2028): ATEXIT.RSP RETIRES - the
@@ -364,8 +371,13 @@ rem ---- members' DGROUP/corridor bytes are untouched, their code parks
 rem ---- in the SEG53C placeholder instead of appending past 0x6005 -
 rem ---- with the 11 EXT27AM pull-root mints, the 17 standing CWL tail
 rem ---- pulls never fire: ord-1 = 24,581 EXACT.
-rem ---- SEG53C VACATE ON HOLD (001-atomic35): the SUBALLOC + PUTC BCC
-rem ---- pairs stay (PUTC 1 B corridor _DATA).
+rem ---- Q5 TRANCHE A (002-m16-q5-vacate): SUBALLOC.OBJ + PUTC.OBJ
+rem ---- RETIRE - XSUBAL27.ASM (6 B _BSS, public _SubAllocClientData,
+rem ---- no EXTDEFs) and XPUTC027.ASM (1 B _DATA @DGROUP 0x487a + 1 B
+rem ---- _BSS, no DGROUP publics, the 7 vendor EXTDEFs kept) are the
+rem ---- DGROUP-side twins; SEG53C sides dropped (zero live demand,
+rem ---- readout 002 D2). SUBALLOC.RSP/PUTC.RSP stay as derivation
+rem ---- records. TASM /ml /t.
 rem ---- Q3 TWIN (002-o53-resid, org 20261024-1600): EXIT.OBJ RETIRES -
 rem ---- XEXIT27.ASM is the byte-exact TASM twin (211 B SEG53C + 14 B
 rem ---- _DATA), with the iso delta: the _DATA trio re-targets
@@ -373,12 +385,16 @@ rem ---- @Op1_48ea (iso 1:0x48ea x3) so ord-57's 0x4a6e/72/76 rows leave
 rem ---- the vendor self-fixup form. EXIT.OBJ was __CG_QUIET's only
 rem ---- EXTDEF: the twin keeps the call, so the standing undefined set
 rem ---- holds. EXIT.RSP stays as the derivation record.
+rem ---- Q5 TRANCHE A (002-m16-q5-vacate): the XEXIT27 SEG53C side
+rem ---- retires in place (_exit/__exit/__c_exit zero demand); the
+rem ---- _DATA side and the full EXTDEF set (incl. __CG_QUIET) stay -
+rem ---- the standing undefined set {__CG_QUIET} is census-locked.
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XEXIT27.ASM, D:\SKEL27\OBJ\XEXIT27.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\XEXIT27.OBJ echo FAIL ASM-XEXIT27 >> D:\SKEL27.LOG
-C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\SUBALLOC.RSP >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\SUBALLOC.OBJ echo FAIL CC-SUBALLOC >> D:\SKEL27.LOG
-C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\PUTC.RSP >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\PUTC.OBJ echo FAIL CC-PUTC >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XSUBAL27.ASM, D:\SKEL27\OBJ\XSUBAL27.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\XSUBAL27.OBJ echo FAIL ASM-XSUBAL27 >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\XPUTC027.ASM, D:\SKEL27\OBJ\XPUTC027.OBJ >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\XPUTC027.OBJ echo FAIL ASM-XPUTC027 >> D:\SKEL27.LOG
 rem ---- the rtl8 corridor carriers (rtl-3 sec.4 cells + the DG4462T
 rem ---- seam + the G8 re-cuts/class cells + the DG487CT seam): TASM /ml /t.
 rem ---- All 27 compile every boot (OBJ truth for corridor_gate.py);

@@ -52,7 +52,10 @@ SEG35C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG35C
 
 FN0bd1:
-@Op35_0bd1$qnv:                          ; = FN0BD1 (the SEG35C wiring public, relay mint law)
+        PUBLIC  @WNDPROC$QPX6HWND__UIUIL
+@Op35_0bd1$qnv:
+@WNDPROC$QPX6HWND__UIUIL:
+                         ; = FN0BD1 (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 07ch, 000h ; 0x0bd1
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0bde 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 076h, 00eh, 08bh, 07eh, 00ch, 066h, 0c7h, 046h, 0cch, 000h ; 0x0be3

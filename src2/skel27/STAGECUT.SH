@@ -127,8 +127,16 @@ cp "$SDIR"/S1CTYPE.ASM "$SDIR"/S1CTP1.ASM "$SDIR"/S1CTP2.ASM \
   "$SDIR"/S1HEAPD.ASM "$SDIR"/S1HEAPE.ASM "$SDIR"/DG3E20T.ASM \
   "$SDIR"/EXT27AM.ASM \
   "$SDIR"/XEXIT27.ASM "$SDIR"/XSAV027.ASM "$W/SKEL27/"
-# SEG53C VACATE ON HOLD (001-atomic35, org 20261024-0252): the EXT27AM
-# staging row stays - readout 001-atomic35 carries the tool evidence.
+# Q5 TRANCHE A (ticket 002-m16-q5-vacate, org run 20261027-1100): the
+# four DGROUP-side twins stage with the scaffold - XIOERR27/XPERR27/
+# XPUTC027/XSUBAL27 (SEG53C sides ABSENT; the IOERROR/PERROR/SUBALLOC/
+# PUTC BCC pairs retire in S27CUT.BAT). The 001-atomic35 hold is
+# LIFTED for the 7 zero-demand members (readout 002 D2, re-verified
+# 20261027); EXT27AV/EXT27AM are KEEP (36/100 live publics; TU-track).
+cp "$SDIR"/XIOERR27.ASM "$SDIR"/XPERR27.ASM \
+  "$SDIR"/XPUTC027.ASM "$SDIR"/XSUBAL27.ASM "$W/SKEL27/"
+# Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AM staging row stays -
+# KEEP (100 live alias publics; the vacate is the parked TU-track).
 # seg-1 spine lanes 9+11+12+13 (org 20261023-1902, tickets 002/003):
 # S1REAL (the __realfmt island) + S1EHTBL (the EH park) + the S1EXIT*
 # exit band cells (S1EXITC = the REAL __errorBox; the EXT27AM mint
@@ -142,7 +150,8 @@ cp "$SDIR"/S1TIME/GETDATE.OBJ "$SDIR"/S1TIME/SETDATE.OBJ "$W/SKEL27/OBJ/"
 # 005-wire-finish VACATE (org 20261023-1902): EXT27AV = the LINK-A-ONLY
 # SEG53C carrier twin of EXT27A (B keeps EXT27A.OBJ; see EXT27AV.ASM).
 cp "$SDIR"/EXT27AV.ASM "$W/SKEL27/"
-# SEG53C VACATE ON HOLD (001-atomic35): the EXT27AV staging row stays.
+# Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AV staging row stays -
+# KEEP (36 live thunk publics; the vacate is the parked TU-track).
 # ord-48 landing (ticket 004-ord48): the 11 DB-verbatim SEG48C cells
 # (the O48F3N/O48TW9N BCC cutover stays UNWIRED this boot - kit parked).
 cp "$SDIR"/O48_0000.ASM "$SDIR"/O48_025C.ASM "$SDIR"/O48_0308.ASM \
@@ -442,10 +451,12 @@ cp "$SDIR"/S1CTYPE/*.OBJ "$SDIR"/S1HEAP/*.OBJ "$W/SKEL27/OBJ/"
 RTLSRC=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BCRTL8/SOURCE
 cp "$RTLSRC/IO/COMMON16/FILES.C" "$RTLSRC/IO/COMMON16/FILES2.C" \
   "$RTLSRC/IO/COMMON16/PERROR.C" "$W/SKEL27/SRC/"
-# SEG53C VACATE ON HOLD (001-atomic35, org 20261024-0252): the IOERROR/
-# PERROR/SETARGV0/EXIT/SUBALLOC/PUTC source-staging rows stay with their
-# BCC build pairs (869 B of DGROUP-class data + the __CG_QUIET EXTDEF);
-# readout 001-atomic35 carries the tool evidence and the forward kit.
+# Q5 TRANCHE A (ticket 002-m16-q5-vacate, org run 20261027-1100): the
+# IOERROR/PERROR/SUBALLOC/PUTC source-staging rows stay as the DERIVATION
+# RECORDS (the ATEXIT.RSP retirement precedent) - their vendor BCC build
+# pairs retire in S27CUT.BAT; the DGROUP-class data lands via the four
+# DGROUP-side twins staged above, and the __CG_QUIET EXTDEF stays via
+# XEXIT27 (the standing undefined set is census-locked).
 cp "$RTLSRC/IO/COMMON16/IOERROR.CAS" "$W/SKEL27/SRC/IOERROR.C"
 cp "$RTLSRC/IO/WIN16/WCFNCPTR.CPP" "$W/SKEL27/SRC/"
 # Q3 TWIN (002-o53-resid, org 20261024-1600): SETARGV0.C/EXIT.C stop
@@ -485,7 +496,9 @@ cp "$SDIR"/DG41A4T.ASM "$SDIR"/DG4426T.ASM "$SDIR"/DG4462T.ASM \
 cp "$SDIR"/FILES.RSP "$SDIR"/FILES2.RSP "$SDIR"/IOERROR.RSP \
   "$SDIR"/PERROR.RSP "$SDIR"/WCFNCPTR.RSP "$SDIR"/SETARGV0.RSP \
   "$SDIR"/EXIT.RSP "$SDIR"/SUBALLOC.RSP "$SDIR"/PUTC.RSP "$W/SKEL27/"
-# SEG53C VACATE ON HOLD (001-atomic35): the six .RSP staging rows stay.
+# Q5 TRANCHE A (002-m16-q5-vacate): the IOERROR.RSP/PERROR.RSP/SUBALLOC.RSP/
+# PUTC.RSP staging rows stay as derivation records (their BCC build pairs
+# retire in S27CUT.BAT); SETARGV0.RSP/EXIT.RSP stay per the Q3 precedent.
 # lane-3 fp band (001-s1-fpconv): the 10 MATHWL members extract
 # host-side (byte-exact TLIB-equivalent module streams; S1FPSCAN
 # loses its _SCNSEG record - see tool docstring) and the realcvt2

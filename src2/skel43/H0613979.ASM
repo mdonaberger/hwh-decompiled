@@ -99,7 +99,9 @@ FN06ff:
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0700
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x070b 9a +st3 -> (1,0x41cb) EMITTED
         DB 0a0h, 08ah, 050h, 01fh, 05dh, 04dh, 0cbh    ; 0x0710
-FN0717:
+        PUBLIC  @Op4_0717$qnv
+@Op4_0717$qnv:
+
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0717
         DB 0d8h, 0b8h, 086h, 000h                      ; 0x0720
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0724 9a +st3 -> (1,0x41cb) EMITTED

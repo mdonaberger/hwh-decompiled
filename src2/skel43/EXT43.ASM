@@ -111,12 +111,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op56_0304$qnv
 @Op56_0304$qnv:
         DB 0CBh                         ; retf - inert (scaffold (56,0x0304))
-        PUBLIC  @Op1_40be$qnv
-@Op1_40be$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x40be))
-        PUBLIC  @Op1_415e$qnv
-@Op1_415e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x415e))
         PUBLIC  @Op1_41cb$qnv
 @Op1_41cb$qnv:
         DB 0CBh                         ; retf - inert (scaffold (1,0x41cb))
@@ -152,12 +146,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; kit source owns the symbol; the scaffold stub is deleted.
 ; (0bf7/138a retired at their batch-2 site below; 14f8/1547 at the
 ; ord-9 union site below.)
-        PUBLIC  @Op1_480f$qnv
-@Op1_480f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x480f))
-        PUBLIC  @Op1_40d8$qnv
-@Op1_40d8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x40d8))
 ; @Op29_*/@Op11_*/@Op32_*/@Op22_* x22 RETIRED (dedup 2026-10-24,
 ; ticket 001-exe-w7): the REAL provider cells (this round's SEG29C/
 ; SEG11C/SEG32C/SEG22C chains; publics at exactly these offsets, all
@@ -290,9 +278,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; ord 26 park per the import-debt convention (no IMPORT.LIB rows;
 ; modrefs stay 2).  @Op26_01b8 retired above (real provider landed in
 ; the same wiring round).  Net after both edits: +6 B ord-1.
-        PUBLIC  @Op1_41b4$qnv
-@Op1_41b4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x41b4))
 ; (@Op20_* scaffold retired here too - ticket 003-exe-w6 dedup, law text at the first retirement site above.)
 ; W-E2 union (ticket 003-exe-w2, run 20261024-0252): +17 inert publics
 ; for the wired SEG10C/SEG14C cells - @Op18_12f7, @Op20_{0e39,10bd,
@@ -362,15 +347,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; DGROUP cutover.  Retirements this round: @Op8_{0352,0dd4,0ea1,0f03}
 ; (real SEG08C publics landed; sites above).  Net: 91 -> 113 inert
 ; retfs, +22 B ord-1.
-        PUBLIC  @Op1_11dd$qnv
-@Op1_11dd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x11dd))
-        PUBLIC  @Op1_156c$qnv
-@Op1_156c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x156c))
-        PUBLIC  @Op1_4a8f$qnv
-@Op1_4a8f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4a8f))
 ; (@Op11_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; @Op17_* x2 RETIRED (dedup 2026-10-24, ticket 002-exe-w5):
 ; the REAL SEG17C provider cells (this round's chain, 6 H/U cells per
@@ -402,36 +378,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; (32 scaffolds retired atomically with the real SEG36C/SEG37C publics
 ; - law at the first retirement site).
 
-        PUBLIC  @Op1_1410$qnv
-@Op1_1410$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1410))
-        PUBLIC  @Op1_148f$qnv
-@Op1_148f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x148f))
-        PUBLIC  @Op1_14b6$qnv
-@Op1_14b6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x14b6))
-        PUBLIC  @Op1_15dc$qnv
-@Op1_15dc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x15dc))
-        PUBLIC  @Op1_32f7$qnv
-@Op1_32f7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x32f7))
-        PUBLIC  @Op1_337d$qnv
-@Op1_337d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x337d))
-        PUBLIC  @Op1_4598$qnv
-@Op1_4598$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4598))
-        PUBLIC  @Op1_45b4$qnv
-@Op1_45b4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x45b4))
-        PUBLIC  @Op1_45d6$qnv
-@Op1_45d6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x45d6))
-        PUBLIC  @Op1_45f7$qnv
-@Op1_45f7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x45f7))
 ; (@Op20_* scaffold retired here too - ticket 003-exe-w6 dedup, law text at the first retirement site above.)
 ; (@Op21_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
@@ -467,15 +413,20 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; scaffolds retired atomically with the real SEG17C publics - law at
 ; the first retirement site).
 
-        PUBLIC  @Op1_12cc$qnv
-@Op1_12cc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x12cc))
-        PUBLIC  @Op1_48ac$qnv
-@Op1_48ac$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x48ac))
-        PUBLIC  @Op5_0c15$qnv
-@Op5_0c15$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x0c15))
+; @Op5_* x30 RETIRED (dedup 2026-10-27, ticket 001-exe-w10bc): the
+; REAL provider cells (this round's SEG05C relay chain; publics at
+; exactly these offsets on every demanding side - THE PER-SIDE
+; RETIREMENT LAW: the walk cut tables differ per binary, the relay
+; law; the relay mint law mints every walked fn start per side) own
+; these publics now (PINNING-law bound) - the scaffold PUBDEFs
+; would collide per link (TLINK "duplicated public", the
+; @Op7_*/@Op8_* dedup precedent). Retirement is ATOMIC with the
+; wiring round (retire-atomically-with-link law): the landed demand
+; keeps resolving the names per link, now to the real providers.
+; Law (record-type-checked over this file): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c), so
+; deletion cannot strand a demand. -30 B to the ord-1 _TEXT
+; physical.
 ; (@Op11_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; (@Op21_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
@@ -511,9 +462,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; 121 -> 124 inert retfs (16 @Op20_* scaffolds retired atomically with
 ; the real SEG20C publics - law at the first retirement site).
 
-        PUBLIC  @Op1_153a$qnv
-@Op1_153a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x153a))
 ; (@Op4_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; (@Op23_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
@@ -549,27 +497,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; 36/37/38/3) are the honest debt class - they retire when those
 ; providers' mint sets extend (the W-5/W-6 precedent).
 
-        PUBLIC  @Op1_0f43$qnv
-@Op1_0f43$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0f43))
-        PUBLIC  @Op1_10ce$qnv
-@Op1_10ce$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x10ce))
-        PUBLIC  @Op1_14f8$qnv
-@Op1_14f8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x14f8))
-        PUBLIC  @Op1_1c76$qnv
-@Op1_1c76$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1c76))
-        PUBLIC  @Op1_1e7c$qnv
-@Op1_1e7c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1e7c))
-        PUBLIC  @Op1_392a$qnv
-@Op1_392a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x392a))
-        PUBLIC  @Op1_3a5a$qnv
-@Op1_3a5a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3a5a))
         PUBLIC  @Op1_3a71$qnv
 @Op1_3a71$qnv:
         DB 0CBh                         ; retf - inert (scaffold (1,0x3a71))
@@ -577,27 +504,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 @Op3_2a91$qnv:
         DB 0CBh                         ; retf - inert (scaffold (3,0x2a91))
 ; (@Op4_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op5_0021$qnv
-@Op5_0021$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x0021))
-        PUBLIC  @Op5_062a$qnv
-@Op5_062a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x062a))
-        PUBLIC  @Op5_07bc$qnv
-@Op5_07bc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x07bc))
-        PUBLIC  @Op5_08e4$qnv
-@Op5_08e4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x08e4))
-        PUBLIC  @Op5_0eb7$qnv
-@Op5_0eb7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x0eb7))
-        PUBLIC  @Op5_20ba$qnv
-@Op5_20ba$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x20ba) HH16-side fixdelta)
-        PUBLIC  @Op5_21e2$qnv
-@Op5_21e2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x21e2) UNLOCK-side fixdelta)
+; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op8_0035$qnv
 @Op8_0035$qnv:
         DB 0CBh                         ; retf - inert (scaffold (8,0x0035))
@@ -895,90 +802,20 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op29_0e17$qnv
 @Op29_0e17$qnv:
         DB 0CBh                         ; retf - inert (scaffold (29,0x0e17))
-        PUBLIC  @Op31_2475$qnv
-@Op31_2475$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2475) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_24b9$qnv
-@Op31_24b9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x24b9) HH16-side fixdelta)
-        PUBLIC  @Op31_2994$qnv
-@Op31_2994$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2994) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_2a0f$qnv
-@Op31_2a0f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2a0f) HH16-side fixdelta)
-        PUBLIC  @Op31_315a$qnv
-@Op31_315a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x315a) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_31ed$qnv
-@Op31_31ed$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x31ed) HH16-side fixdelta)
-        PUBLIC  @Op31_3253$qnv
-@Op31_3253$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3253) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_32e6$qnv
-@Op31_32e6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x32e6) HH16-side fixdelta)
-        PUBLIC  @Op31_3371$qnv
-@Op31_3371$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3371) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_3404$qnv
-@Op31_3404$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3404) HH16-side fixdelta)
-        PUBLIC  @Op31_3d62$qnv
-@Op31_3d62$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3d62) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_3e52$qnv
-@Op31_3e52$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3e52) HH16-side fixdelta)
-        PUBLIC  @Op31_438d$qnv
-@Op31_438d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x438d) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_4467$qnv
-@Op31_4467$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x4467) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_447d$qnv
-@Op31_447d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x447d) HH16-side fixdelta)
-        PUBLIC  @Op31_4557$qnv
-@Op31_4557$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x4557) HH16-side fixdelta)
-        PUBLIC  @Op31_45ff$qnv
-@Op31_45ff$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x45ff) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_469d$qnv
-@Op31_469d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x469d) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_46ef$qnv
-@Op31_46ef$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x46ef) HH16-side fixdelta)
-        PUBLIC  @Op31_478d$qnv
-@Op31_478d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x478d) HH16-side fixdelta)
-        PUBLIC  @Op31_4f2b$qnv
-@Op31_4f2b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x4f2b) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_501b$qnv
-@Op31_501b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x501b) HH16-side fixdelta)
-        PUBLIC  @Op31_5f66$qnv
-@Op31_5f66$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5f66) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_6021$qnv
-@Op31_6021$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6021) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_6056$qnv
-@Op31_6056$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6056) HH16-side fixdelta)
-        PUBLIC  @Op31_6111$qnv
-@Op31_6111$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6111) HH16-side fixdelta)
-        PUBLIC  @Op31_6a5e$qnv
-@Op31_6a5e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6a5e) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_6b4e$qnv
-@Op31_6b4e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6b4e) HH16-side fixdelta)
+; @Op31_* x112 RETIRED (dedup 2026-10-27, ticket 001-exe-w10bc):
+; the REAL provider cells (this round's SEG31C relay chain; publics
+; at exactly these offsets on every demanding side - THE PER-SIDE
+; RETIREMENT LAW: the walk cut tables differ per binary, the relay
+; law; the relay mint law mints every walked fn start per side) own
+; these publics now (PINNING-law bound) - the scaffold PUBDEFs
+; would collide per link (TLINK "duplicated public", the
+; @Op7_*/@Op8_* dedup precedent). Retirement is ATOMIC with the
+; wiring round (retire-atomically-with-link law): the landed demand
+; keeps resolving the names per link, now to the real providers.
+; Law (record-type-checked over this file): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c), so
+; deletion cannot strand a demand. -112 B to the ord-1 _TEXT
+; physical.
 ; (@Op35_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
         PUBLIC  @Op36_01ad$qnv
 @Op36_01ad$qnv:
@@ -1025,9 +862,21 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op38_05bb$qnv
 @Op38_05bb$qnv:
         DB 0CBh                         ; retf - inert (scaffold (38,0x05bb))
-        PUBLIC  @Op39_0079$qnv
-@Op39_0079$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (39,0x0079))
+; @Op39_* x2 RETIRED (dedup 2026-10-27, ticket 003-exe-f1-39):
+; the REAL provider cells (this round's SEG39C relay chain; publics
+; at exactly these offsets on every demanding side - THE PER-SIDE
+; RETIREMENT LAW: the walk cut tables differ per binary, the relay
+; law - EQUAL here, the atlas-gap twin; the relay mint law mints
+; every walked fn start per side) own
+; these publics now (PINNING-law bound) - the scaffold PUBDEFs
+; would collide per link (TLINK "duplicated public", the
+; @Op7_*/@Op8_* dedup precedent). Retirement is ATOMIC with the
+; wiring round (retire-atomically-with-link law): the landed demand
+; keeps resolving the names per link, now to the real providers.
+; Law (record-type-checked over this file): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c), so
+; deletion cannot strand a demand. -2 B to the ord-1 _TEXT
+; physical.
 
 ; W-8 union (ticket 001-exe-w8, run 20261024-1200, tool-derived
 ; residual via x640_build.py): +158 inert publics for the wired
@@ -1038,70 +887,11 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; the honest debt class - they retire when those providers' mint sets
 ; extend (the W-5/W-6/W-7 precedent).
 
-        PUBLIC  @Op1_1600$qnv
-@Op1_1600$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1600))
-        PUBLIC  @Op1_3d10$qnv
-@Op1_3d10$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3d10))
         PUBLIC  @Op1_4a6b$qnv
 @Op1_4a6b$qnv:
         DB 0CBh                         ; retf - inert (scaffold (1,0x4a6b))
 ; (@Op4_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op5_0048$qnv
-@Op5_0048$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x0048))
-        PUBLIC  @Op5_013b$qnv
-@Op5_013b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x013b))
-        PUBLIC  @Op5_0916$qnv
-@Op5_0916$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x0916))
-        PUBLIC  @Op5_10b0$qnv
-@Op5_10b0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x10b0))
-        PUBLIC  @Op5_1321$qnv
-@Op5_1321$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x1321))
-        PUBLIC  @Op5_1412$qnv
-@Op5_1412$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x1412))
-        PUBLIC  @Op5_28ad$qnv
-@Op5_28ad$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x28ad) HH16-side fixdelta)
-        PUBLIC  @Op5_2939$qnv
-@Op5_2939$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2939) HH16-side fixdelta)
-        PUBLIC  @Op5_2987$qnv
-@Op5_2987$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2987) HH16-side fixdelta)
-        PUBLIC  @Op5_29c1$qnv
-@Op5_29c1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x29c1) HH16-side fixdelta)
-        PUBLIC  @Op5_29d5$qnv
-@Op5_29d5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x29d5) UNLOCK-side fixdelta)
-        PUBLIC  @Op5_29f5$qnv
-@Op5_29f5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x29f5) HH16-side fixdelta)
-        PUBLIC  @Op5_2a27$qnv
-@Op5_2a27$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2a27) HH16-side fixdelta)
-        PUBLIC  @Op5_2a61$qnv
-@Op5_2a61$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2a61) UNLOCK-side fixdelta)
-        PUBLIC  @Op5_2aaf$qnv
-@Op5_2aaf$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2aaf) UNLOCK-side fixdelta)
-        PUBLIC  @Op5_2ae9$qnv
-@Op5_2ae9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2ae9) UNLOCK-side fixdelta)
-        PUBLIC  @Op5_2b1d$qnv
-@Op5_2b1d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2b1d) UNLOCK-side fixdelta)
-        PUBLIC  @Op5_2b4f$qnv
-@Op5_2b4f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x2b4f) UNLOCK-side fixdelta)
+; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op6_0000$qnv
 @Op6_0000$qnv:
         DB 0CBh                         ; retf - inert (scaffold (6,0x0000))
@@ -1302,96 +1092,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op30_06d3$qnv
 @Op30_06d3$qnv:
         DB 0CBh                         ; retf - inert (scaffold (30,0x06d3))
-        PUBLIC  @Op31_144d$qnv
-@Op31_144d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x144d) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_1486$qnv
-@Op31_1486$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x1486) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_1491$qnv
-@Op31_1491$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x1491) HH16-side fixdelta)
-        PUBLIC  @Op31_14ca$qnv
-@Op31_14ca$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x14ca) HH16-side fixdelta)
-        PUBLIC  @Op31_1644$qnv
-@Op31_1644$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x1644) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_1688$qnv
-@Op31_1688$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x1688) HH16-side fixdelta)
-        PUBLIC  @Op31_2b35$qnv
-@Op31_2b35$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2b35) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_2b66$qnv
-@Op31_2b66$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2b66) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_2b91$qnv
-@Op31_2b91$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2b91) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_2bb0$qnv
-@Op31_2bb0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2bb0) HH16-side fixdelta)
-        PUBLIC  @Op31_2be1$qnv
-@Op31_2be1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2be1) HH16-side fixdelta)
-        PUBLIC  @Op31_2c0c$qnv
-@Op31_2c0c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2c0c) HH16-side fixdelta)
-        PUBLIC  @Op31_2cda$qnv
-@Op31_2cda$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2cda) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_2d55$qnv
-@Op31_2d55$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2d55) HH16-side fixdelta)
-        PUBLIC  @Op31_33b9$qnv
-@Op31_33b9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x33b9) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_344c$qnv
-@Op31_344c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x344c) HH16-side fixdelta)
-        PUBLIC  @Op31_3677$qnv
-@Op31_3677$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3677) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_370a$qnv
-@Op31_370a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x370a) HH16-side fixdelta)
-        PUBLIC  @Op31_376f$qnv
-@Op31_376f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x376f) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_3837$qnv
-@Op31_3837$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3837) HH16-side fixdelta)
-        PUBLIC  @Op31_46f9$qnv
-@Op31_46f9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x46f9) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_47e9$qnv
-@Op31_47e9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x47e9) HH16-side fixdelta)
-        PUBLIC  @Op31_5e7a$qnv
-@Op31_5e7a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5e7a) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_5f6a$qnv
-@Op31_5f6a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5f6a) HH16-side fixdelta)
-        PUBLIC  @Op31_60cd$qnv
-@Op31_60cd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x60cd) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_615f$qnv
-@Op31_615f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x615f) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_61bd$qnv
-@Op31_61bd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x61bd) HH16-side fixdelta)
-        PUBLIC  @Op31_6216$qnv
-@Op31_6216$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6216) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_624f$qnv
-@Op31_624f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x624f) HH16-side fixdelta)
-        PUBLIC  @Op31_6306$qnv
-@Op31_6306$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x6306) HH16-side fixdelta)
+; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
 ; (@Op33/35_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
         PUBLIC  @Op36_0d34$qnv
 @Op36_0d34$qnv:
@@ -1461,9 +1162,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op4_1b99$qnv
 @Op4_1b99$qnv:
         DB 0CBh                         ; retf - inert (scaffold (4,0x1b99))
-        PUBLIC  @Op5_13c3$qnv
-@Op5_13c3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x13c3))
+; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op10_0000$qnv
 @Op10_0000$qnv:
         DB 0CBh                         ; retf - inert (scaffold (10,0x0000))
@@ -1616,30 +1315,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op29_0599$qnv
 @Op29_0599$qnv:
         DB 0CBh                         ; retf - inert (scaffold (29,0x0599))
-        PUBLIC  @Op31_0000$qnv
-@Op31_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x0000))
-        PUBLIC  @Op31_008b$qnv
-@Op31_008b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x008b))
-        PUBLIC  @Op31_0c0e$qnv
-@Op31_0c0e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x0c0e) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_0c52$qnv
-@Op31_0c52$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x0c52) HH16-side fixdelta)
-        PUBLIC  @Op31_0c74$qnv
-@Op31_0c74$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x0c74) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_0cb8$qnv
-@Op31_0cb8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x0cb8) HH16-side fixdelta)
-        PUBLIC  @Op31_5e40$qnv
-@Op31_5e40$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5e40) UNLOCK-side fixdelta)
-        PUBLIC  @Op31_5f30$qnv
-@Op31_5f30$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5f30) HH16-side fixdelta)
+; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op32_0021$qnv
 @Op32_0021$qnv:
         DB 0CBh                         ; retf - inert (scaffold (32,0x0021))
@@ -1670,18 +1346,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; those providers' mint sets extend (the W-5/W-6/W-7/W-8/W-9
 ; precedent).
 
-        PUBLIC  @Op1_1598$qnv
-@Op1_1598$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1598))
-        PUBLIC  @Op1_1634$qnv
-@Op1_1634$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1634))
-        PUBLIC  @Op1_1f34$qnv
-@Op1_1f34$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x1f34))
-        PUBLIC  @Op1_4b6f$qnv
-@Op1_4b6f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4b6f))
         PUBLIC  @Op4_0e30$qnv
 @Op4_0e30$qnv:
         DB 0CBh                         ; retf - inert (scaffold (4,0x0e30))
@@ -1694,15 +1358,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op4_1bf0$qnv
 @Op4_1bf0$qnv:
         DB 0CBh                         ; retf - inert (scaffold (4,0x1bf0))
-        PUBLIC  @Op5_13f3$qnv
-@Op5_13f3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x13f3))
-        PUBLIC  @Op5_217f$qnv
-@Op5_217f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x217f) HH16-side relay demand)
-        PUBLIC  @Op5_22a7$qnv
-@Op5_22a7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (5,0x22a7) UNLOCK-side relay demand)
+; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op6_00b9$qnv
 @Op6_00b9$qnv:
         DB 0CBh                         ; retf - inert (scaffold (6,0x00b9))
@@ -1889,42 +1545,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op30_0715$qnv
 @Op30_0715$qnv:
         DB 0CBh                         ; retf - inert (scaffold (30,0x0715))
-        PUBLIC  @Op31_04a9$qnv
-@Op31_04a9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x04a9) UNLOCK-side relay demand)
-        PUBLIC  @Op31_04ed$qnv
-@Op31_04ed$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x04ed) HH16-side relay demand)
-        PUBLIC  @Op31_2673$qnv
-@Op31_2673$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x2673) UNLOCK-side relay demand)
-        PUBLIC  @Op31_26b7$qnv
-@Op31_26b7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x26b7) HH16-side relay demand)
-        PUBLIC  @Op31_36b4$qnv
-@Op31_36b4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x36b4) UNLOCK-side relay demand)
-        PUBLIC  @Op31_3748$qnv
-@Op31_3748$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x3748) HH16-side relay demand)
-        PUBLIC  @Op31_5c3d$qnv
-@Op31_5c3d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5c3d) UNLOCK-side relay demand)
-        PUBLIC  @Op31_5d2d$qnv
-@Op31_5d2d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x5d2d) HH16-side relay demand)
-        PUBLIC  @Op31_67d7$qnv
-@Op31_67d7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x67d7) UNLOCK-side relay demand)
-        PUBLIC  @Op31_67f6$qnv
-@Op31_67f6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x67f6) UNLOCK-side relay demand)
-        PUBLIC  @Op31_68c7$qnv
-@Op31_68c7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x68c7) HH16-side relay demand)
-        PUBLIC  @Op31_68e6$qnv
-@Op31_68e6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (31,0x68e6) HH16-side relay demand)
+; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
         PUBLIC  @Op32_1555$qnv
 @Op32_1555$qnv:
         DB 0CBh                         ; retf - inert (scaffold (32,0x1555))
@@ -1946,9 +1567,319 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op37_19ae$qnv
 @Op37_19ae$qnv:
         DB 0CBh                         ; retf - inert (scaffold (37,0x19ae))
-        PUBLIC  @Op39_0832$qnv
-@Op39_0832$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (39,0x0832))
+; (@Op39_* scaffolds retired here too - ticket 003-exe-f1-39 dedup, law text at the first retirement site above.)
+
+; W-10b union (ticket 001-exe-w10bc, run 20261027-1100, tool-derived
+; residual via x660b_build.py): inert publics for the ord-5 relay
+; SEG05C demand surface - the per-side offsets of the ord-5
+; staircase (the EXT43 union covers both sides of the link; each
+; link uses only its side's names). Names into the still-unlanded
+; ords (31/2/39/43) and landed providers at unminted offsets are
+; the honest debt class - they retire when those providers' mint
+; sets extend (the W-5..W-10a precedent).
+
+        PUBLIC  @Op8_0066$qnv
+@Op8_0066$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (8,0x0066))
+        PUBLIC  @Op17_0309$qnv
+@Op17_0309$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x0309))
+        PUBLIC  @Op17_0347$qnv
+@Op17_0347$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x0347))
+        PUBLIC  @Op17_0fff$qnv
+@Op17_0fff$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x0fff))
+        PUBLIC  @Op21_0225$qnv
+@Op21_0225$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x0225))
+        PUBLIC  @Op21_0270$qnv
+@Op21_0270$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x0270))
+        PUBLIC  @Op21_030f$qnv
+@Op21_030f$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x030f))
+        PUBLIC  @Op21_0378$qnv
+@Op21_0378$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x0378))
+        PUBLIC  @Op22_112c$qnv
+@Op22_112c$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (22,0x112c))
+        PUBLIC  @Op29_2bdf$qnv
+@Op29_2bdf$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (29,0x2bdf))
+; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
+
+; W-10c union (ticket 001-exe-w10bc, run 20261027-1100, tool-derived
+; residual via x660c_build.py): inert publics for the ord-31 relay
+; SEG31C demand surface - the per-side offsets of the 17-step
+; staircase (the EXT43 union covers both sides of the link; each
+; link uses only its side's names). Names into the still-unlanded
+; ords (2/39/43) and landed providers at unminted offsets are the
+; honest debt class - they retire when those providers' mint sets
+; extend (the W-5..W-10b precedent).
+
+        PUBLIC  @Op4_11f7$qnv
+@Op4_11f7$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (4,0x11f7))
+        PUBLIC  @Op4_15a1$qnv
+@Op4_15a1$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (4,0x15a1))
+        PUBLIC  @Op4_15f9$qnv
+@Op4_15f9$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (4,0x15f9))
+        PUBLIC  @Op8_0167$qnv
+@Op8_0167$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (8,0x0167))
+        PUBLIC  @Op13_0665$qnv
+@Op13_0665$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x0665))
+        PUBLIC  @Op13_1c39$qnv
+@Op13_1c39$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x1c39))
+        PUBLIC  @Op13_21f8$qnv
+@Op13_21f8$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x21f8))
+        PUBLIC  @Op13_486b$qnv
+@Op13_486b$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x486b))
+        PUBLIC  @Op13_49b5$qnv
+@Op13_49b5$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x49b5))
+        PUBLIC  @Op13_4e60$qnv
+@Op13_4e60$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x4e60))
+        PUBLIC  @Op13_4eb8$qnv
+@Op13_4eb8$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x4eb8))
+        PUBLIC  @Op13_50d3$qnv
+@Op13_50d3$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x50d3))
+        PUBLIC  @Op13_5110$qnv
+@Op13_5110$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5110))
+        PUBLIC  @Op13_5143$qnv
+@Op13_5143$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5143))
+        PUBLIC  @Op13_5170$qnv
+@Op13_5170$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5170))
+        PUBLIC  @Op13_519d$qnv
+@Op13_519d$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x519d))
+        PUBLIC  @Op13_51b4$qnv
+@Op13_51b4$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x51b4))
+        PUBLIC  @Op13_51cb$qnv
+@Op13_51cb$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x51cb))
+        PUBLIC  @Op13_51e2$qnv
+@Op13_51e2$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x51e2))
+        PUBLIC  @Op13_5271$qnv
+@Op13_5271$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5271))
+        PUBLIC  @Op13_5286$qnv
+@Op13_5286$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5286))
+        PUBLIC  @Op13_540a$qnv
+@Op13_540a$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x540a))
+        PUBLIC  @Op13_55c7$qnv
+@Op13_55c7$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x55c7))
+        PUBLIC  @Op13_5766$qnv
+@Op13_5766$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x5766))
+        PUBLIC  @Op13_57c4$qnv
+@Op13_57c4$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (13,0x57c4))
+        PUBLIC  @Op17_06b7$qnv
+@Op17_06b7$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x06b7))
+        PUBLIC  @Op18_0a8a$qnv
+@Op18_0a8a$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (18,0x0a8a))
+        PUBLIC  @Op18_0aa8$qnv
+@Op18_0aa8$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (18,0x0aa8))
+        PUBLIC  @Op18_0ac6$qnv
+@Op18_0ac6$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (18,0x0ac6))
+        PUBLIC  @Op20_170a$qnv
+@Op20_170a$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x170a))
+        PUBLIC  @Op20_1bb9$qnv
+@Op20_1bb9$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x1bb9))
+        PUBLIC  @Op20_1c62$qnv
+@Op20_1c62$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x1c62))
+        PUBLIC  @Op20_1cce$qnv
+@Op20_1cce$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x1cce))
+        PUBLIC  @Op20_2358$qnv
+@Op20_2358$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x2358))
+        PUBLIC  @Op20_276d$qnv
+@Op20_276d$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (20,0x276d))
+        PUBLIC  @Op21_04a7$qnv
+@Op21_04a7$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x04a7))
+        PUBLIC  @Op21_0b83$qnv
+@Op21_0b83$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x0b83))
+        PUBLIC  @Op21_149a$qnv
+@Op21_149a$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x149a))
+        PUBLIC  @Op21_18a2$qnv
+@Op21_18a2$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (21,0x18a2))
+        PUBLIC  @Op30_0865$qnv
+@Op30_0865$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (30,0x0865))
+        PUBLIC  @Op30_0886$qnv
+@Op30_0886$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (30,0x0886))
+        PUBLIC  @Op37_0436$qnv
+@Op37_0436$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (37,0x0436))
+
+; W-10d union (ticket 003-exe-f1-39, run 20261027-1100, tool-derived
+; residual via x660d_build.py): inert publics for the ord-39 relay
+; SEG39C demand surface - the 52 st3 cross-seg sites' 11 distinct
+; targets (the EXT43 union covers both sides of the link; each
+; link uses only its side's names). Names into the still-unlanded
+; ords (2/43) and landed providers at unminted offsets are the
+; honest debt class - they retire when those providers' mint sets
+; extend (the W-5..W-10c precedent).
+
+        PUBLIC  @Op17_0487$qnv
+@Op17_0487$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x0487))
+        PUBLIC  @Op17_04e9$qnv
+@Op17_04e9$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x04e9))
+        PUBLIC  @Op17_0545$qnv
+@Op17_0545$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (17,0x0545))
+
+; F1-42 RTL LEAF SEED MINTS (ticket 004-exe-f1-42, run
+; 20261027-1100, lane ExeF1b): the 7 names C0W demands that
+; have NO in-kit provider. Seed census (OMF walk, 544 OBJs):
+; sole demander C0W.OBJ; extraction law: an unresolved demand
+; naming a CWL module public pulls it (the C++ EH/typeinfo
+; chain = _TEXTB/_TEXTC, cseg 45). Resolution-only; inert
+; retf bodies; the gate windows never execute the band.
+; +7 B to the ord-1 _TEXT physical (merge anchor: name/class/
+; combine match C0W's -zC_TEXT contribution).
+        PUBLIC  __ExceptInit
+__ExceptInit:
+        DB 0CBh                         ; retf - inert (the EH-table init seed (xxv.cpp pull))
+        PUBLIC  _exit
+_exit:
+        DB 0CBh                         ; retf - inert (the CRT exit leaf (exit.cpp pull))
+        PUBLIC  __exit
+__exit:
+        DB 0CBh                         ; retf - inert (the CRT exit dispatcher)
+        PUBLIC  __exitbuf
+__exitbuf:
+        DB 0CBh                         ; retf - inert (the exit buffer flush)
+        PUBLIC  __exitfopen
+__exitfopen:
+        DB 0CBh                         ; retf - inert (the exit fopen table)
+        PUBLIC  __exitopen
+__exitopen:
+        DB 0CBh                         ; retf - inert (the exit open table)
+        PUBLIC  __setupio
+__setupio:
+        DB 0CBh                         ; retf - inert (the startup io seed (NEAR call site, retf body ledgered))
+
+; F2 union (ticket 005-exe-f2-43 wiring, run 20261027-1100,
+; lane F2Wiring): +11 inert publics for the wired ord-43 DGROUP
+; cells' EXTRN demands - the 12-mint census vs the wired PUBLIC
+; surface (cells + EXT43 + the F3 band cells) left exactly these
+; truly absent; @Op1_3f3c$mint is NOT here (the F3 band cells
+; HD874221/UD874221 publish it at the true offset). The
+; (1,*) fixup-table bytes park per the standing scaffold law
+; (the F3 boot re-binds; the full tie closes at the F3 landing).
+; +11 B to the ord-1 _TEXT physical.
+        PUBLIC  @Op1_4986$qnv
+@Op1_4986$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x4986); the CRT null-handler trio target x3)
+        PUBLIC  @Op1_3ebe$qnv
+@Op1_3ebe$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x3ebe); SE-table far entry)
+        PUBLIC  @Op1_4120$qnv
+@Op1_4120$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x4120); SE-table far entry)
+        PUBLIC  @Op1_4aee$qnv
+@Op1_4aee$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x4aee); the far-09 SETARGV-class target)
+        PUBLIC  @Op1_3f95$qnv
+@Op1_3f95$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x3f95); SE-table far exit entry)
+        PUBLIC  @Op1_4134$qnv
+@Op1_4134$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x4134); SE-table far exit entry)
+        PUBLIC  @Op1_4b29$qnv
+@Op1_4b29$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (1,0x4b29); SE-table far exit entry)
+        PUBLIC  @Op8_1484$qnv
+@Op8_1484$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (8,0x1484); the odd-couple seg-8 entry)
+        PUBLIC  @Op14_65c7$qnv
+@Op14_65c7$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (14,0x65c7); the odd-couple seg-14 entry)
+        PUBLIC  @Op40_0060$qnv
+@Op40_0060$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x0060); the seg-40 pair 1/2)
+        PUBLIC  @Op40_01b9$qnv
+@Op40_01b9$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x01b9); the seg-40 pair 2/2)
+; F3 union (ticket 007-exe-f3-1 wiring, same round): +8 inert
+; publics, the readout 008 sec 6 NEW-SCAFFOLD set (the band
+; cells' EXTRN demand vs the landed provider surface).
+; +8 B to the ord-1 _TEXT physical (476 -> 495 total).
+        PUBLIC  @Op40_03de$qnv
+@Op40_03de$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x03de); F3 new-scaffold set)
+        PUBLIC  @Op40_06d1$qnv
+@Op40_06d1$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x06d1); F3 new-scaffold set)
+        PUBLIC  @Op40_0778$qnv
+@Op40_0778$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x0778); F3 new-scaffold set)
+        PUBLIC  @Op40_1a93$qnv
+@Op40_1a93$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x1a93); F3 new-scaffold set)
+        PUBLIC  @Op40_273b$qnv
+@Op40_273b$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x273b); F3 new-scaffold set)
+        PUBLIC  @Op40_35cc$qnv
+@Op40_35cc$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (40,0x35cc); F3 new-scaffold set)
+        PUBLIC  @Op41_00e8$qnv
+@Op41_00e8$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (41,0x00e8); F3 new-scaffold set)
+        PUBLIC  @Op41_0304$qnv
+@Op41_0304$qnv:
+        DB 0CBh                         ; retf - inert (scaffold (41,0x0304); F3 new-scaffold set)
+
+; RE-CUT v3 (run 20261027-1100): 34 @Op1_* scaffold stubs RETIRED
+; (the F3 band cells mint those names at TRUE offsets; the collide
+; list is grep-verified ext43=1/band=2 x34 - the 2026-10-22 skel27
+; duplicate-public law; boot #1 falsifier: TLINK resolve-in-place left
+; the band unpulled). -34 B ord-1. The other 25 in-band scaffolds
+; stay (walk blind spots). +F_CHKSTK@ below (DGMAIN's sole CWL
+; object demand; zero CWL extraction after this).
+
+        PUBLIC  F_CHKSTK@
+F_CHKSTK@:
+        DB 0CBh                         ; retf - inert (leaf mint, -N stack check)
+
+; F2 union (ticket 005-exe-f2-43 wiring, run 20261027-1100,
 
 _TEXT   ENDS
         END

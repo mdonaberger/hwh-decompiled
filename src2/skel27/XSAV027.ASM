@@ -14,6 +14,14 @@
 ; __errorExitBox fold to the fixed seg). Publics, offsets
 ; and merge slots are the vendor's (RSP swap in place).
 ; TASM /ml /t.
+; Q5 TRANCHE A (ticket 002-m16-q5-vacate, org run
+; 20261027-1100): the SEG53C side retires - it carried no
+; publics and zero live demand (readout 002 D2, re-verified
+; 20261027 pre-edit). The _DATA 31 B + _INIT_/_EXIT_ 6+6 B
+; sides and their publics are untouched: load-bearing by
+; DGROUP parity (ord-57 rows 0x4a9c/0x4ede/0x4f02). The
+; EXTDEF set stays verbatim so the symbol census is
+; unchanged. RSP slot kept.
         .286
         EXTRN   GETMODULEFILENAME:FAR
         EXTRN   _free:FAR
@@ -36,43 +44,6 @@ _EXIT_ SEGMENT WORD PUBLIC 'EXITDATA'
         DB      001h, 002h    ; _EXIT_+0x00 (0x4f00)
         DD      FAR PTR @Op1_4a7b$qnv    ; _EXIT_+0x02 (0x4f02) EMITTED (o53resid) -> (1,0x4a7b)
 _EXIT_ ENDS
-SEG53C  SEGMENT WORD PUBLIC 'CODE'
-        DB      0B8h    ; 0x0000 (1 B)
-        DW      SEG _DATA    ; 0x0001
-        DB      045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 06Ah, 051h    ; 0x0003 (9 B)
-        CALL    FAR PTR _malloc    ; 0x000c
-        DB      059h, 089h, 016h    ; 0x0011 (3 B)
-        DW      OFFSET xa0d02    ; 0x0014
-        DB      0A3h    ; 0x0016 (1 B)
-        DW      OFFSET __argv0    ; 0x0017
-        DB      0A1h    ; 0x0019 (1 B)
-        DW      OFFSET __argv0    ; 0x001a
-        DB      00Bh, 006h    ; 0x001c (2 B)
-        DW      OFFSET xa0d02    ; 0x001e
-        DB      075h, 00Eh, 06Ah, 003h, 01Eh, 068h    ; 0x0020 (6 B)
-        DW      OFFSET xa0d04    ; 0x0026
-        CALL    FAR PTR __errorExitBox    ; 0x0028
-        DB      083h, 0C4h, 006h, 0FFh, 036h    ; 0x002d (5 B)
-        DW      OFFSET __hInstance    ; 0x0032
-        DB      0FFh, 036h    ; 0x0034 (2 B)
-        DW      OFFSET xa0d02    ; 0x0036
-        DB      0FFh, 036h    ; 0x0038 (2 B)
-        DW      OFFSET __argv0    ; 0x003a
-        DB      06Ah, 050h    ; 0x003c (2 B)
-        CALL    FAR PTR GETMODULEFILENAME    ; 0x003e
-        DB      01Fh, 05Dh, 04Dh, 0CBh, 0B8h    ; 0x0043 (5 B)
-        DW      SEG _DATA    ; 0x0048
-        DB      045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 0A1h    ; 0x004a (8 B)
-        DW      OFFSET __argv0    ; 0x0052
-        DB      00Bh, 006h    ; 0x0054 (2 B)
-        DW      OFFSET xa0d02    ; 0x0056
-        DB      074h, 010h, 0FFh, 036h    ; 0x0058 (4 B)
-        DW      OFFSET xa0d02    ; 0x005c
-        DB      0FFh, 036h    ; 0x005e (2 B)
-        DW      OFFSET __argv0    ; 0x0060
-        CALL    FAR PTR _free    ; 0x0062
-        DB      083h, 0C4h, 004h, 01Fh, 05Dh, 04Dh, 0CBh    ; 0x0067 (7 B)
-SEG53C  ENDS
 DGROUP  GROUP _DATA, _INIT_, _EXIT_
         PUBLIC  __argv0
         END

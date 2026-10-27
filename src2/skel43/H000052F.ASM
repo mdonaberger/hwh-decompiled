@@ -99,7 +99,10 @@ FN00d7:
         CALL    FAR PTR @Op17_00c0$qnv                 ; 0x0130 9a +st3 -> (17,0x00c0) EMITTED
         DB 083h, 0c4h, 008h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0135
 FN013f:
-@Op35_013f$qnv:                          ; = FN013F (the SEG35C wiring public, relay mint law)
+        PUBLIC  @DDECALLBACK$QUIUINX7HCONV__NX5HSZ__T4NX10HDDEDATA__ULUL
+@Op35_013f$qnv:
+@DDECALLBACK$QUIUINX7HCONV__NX5HSZ__T4NX10HDDEDATA__ULUL:
+                         ; = FN013F (the SEG35C wiring public, relay mint law)
         DB 08ch                                        ; 0x013f
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 058h, 000h ; 0x0140
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x014c 9a +st3 -> (1,0x41cb) EMITTED

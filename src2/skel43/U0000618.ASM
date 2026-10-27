@@ -92,7 +92,11 @@ FN01a1:
         DB 077h, 00ah, 075h, 00eh, 08bh, 056h, 0fch, 08bh, 046h, 0fah, 05eh, 08dh, 066h, 0feh, 01fh, 05dh ; 0x01e0
         DB 04dh, 0cbh, 041h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 00ch, 026h, 039h, 04fh, 004h, 07fh, 0c7h ; 0x01f0
         DB 033h, 0d2h, 033h, 0c0h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0200
-FN020c:
+        PUBLIC  @Op34_020c$qnv
+        PUBLIC  SDLOGWINPROC
+@Op34_020c$qnv:
+SDLOGWINPROC:
+
         DB 08ch, 0d0h, 090h, 045h                      ; 0x020c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 06ch, 000h ; 0x0210
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0219 9a +st3 -> (1,0x41cb) EMITTED
