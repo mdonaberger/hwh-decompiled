@@ -59,7 +59,7 @@
 SEG16C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG16C
 
-        DB 05eh, 006h, 026h, 0c7h                      ; 0x0eec
+        DB 006h, 026h, 0c7h                            ; 0x0eed (FX16-S1: head byte 0x0eec -> U0C0BEEC tail)
         DB 087h, 0beh, 002h, 000h, 000h, 026h, 0c7h, 087h, 0bch, 002h, 0ffh, 0ffh, 0c4h, 05eh, 006h, 026h ; 0x0ef0; st2@0x0ef3 (29,0x2bdf) RAW/DEBT; st5@0x0efa (29,0x2bdf) RAW/DEBT
         DB 0c7h, 087h, 0c2h, 002h, 000h, 000h, 026h, 0c7h, 087h, 0c0h, 002h, 0ffh, 0ffh, 0c4h, 05eh, 006h ; 0x0f00; st2@0x0f04 (29,0x270a) RAW/DEBT; st5@0x0f0b (29,0x270a) RAW/DEBT
         DB 026h, 0c7h, 087h, 0c6h, 002h, 000h, 000h, 026h, 0c7h, 087h, 0c4h, 002h, 0ffh, 0ffh, 0c4h, 05eh ; 0x0f10; st2@0x0f15 (29,0x0e17) RAW/DEBT; st5@0x0f1c (29,0x0e17) RAW/DEBT

@@ -19,7 +19,7 @@
 ; H bodies from HH16 bytes, U bodies from UNLOCK bytes (per-side cells, DB-verbatim from each binary's own iso window; EMITTED cross-segment rows carry that side's targets - the EXT43 union covers H u U).
 ; Segment census: fns 53/53 EQUAL count, span tables per binary (H fn 4,404 B + runs 2,886; U fn 4,389 B + runs 2,829; checksum-true both); fixups 250 H / 247 U; by-stype H st2 5 / st3 240 / st5 5; U st2 5 / st3 237 / st5 5. THE RELAY LAW (readout 003-relay-scope): same function set re-laid-out per binary; per-side cells + the per-binary length-equality gate.
 ; zone md5 78762564d62ba2f4af5d950ebf0bfa85 fixups 36 span 1232 B
-; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-calls PARKED RAW (the fold law: TLINK same-seg far-call fold defeats EMITTED, the W-3 ord-10 precedent); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
+; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-call seats: FIXUPPs LANDED by ext35fix.py (readout 025; the fold law defeated the EMITTED route - G1-plus5 0-B + BandDrift43-117 - and every explicit loc3 form at a 9a prebyte; the landing rides the TLINK /f inhibitor + the fd02 disp16=+1 compensation); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
 ; WIRING (applied same-round, ticket 001-exe-w10a): TASM /ml /t; SEG35C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PB3D pad was - between the SEG34C cells and the SEG36C cells; ticket 001-exe-w10a, the S43PB3D retirement - SEG35C was its only coverage since the W-8 split; DEF ordinal 35 by first appearance); BYTE SEGDEF at the 0x1565 start; mints 15 (the relay mint law: every walked fn start of this side; the EXT43 @Op35_* scaffolds RETIRE - real providers land).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w10a, org run 20261024-1600, lane ExeW10a. THE RELAY LAW: per-side chains, per-binary length-equality gate (readout 003-relay-scope). WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 
@@ -162,11 +162,11 @@ FN17b8:
         CALL    FAR PTR @Op1_41cb$qnv             ; 0x0260 9a +st3 -> (1,0x41cb) X2942
         DB 080h, 03eh, 03eh, 083h, 000h, 074h, 01fh    ; 0x17c9
         DB 00eh, 0e8h, 007h, 0fdh, 06ah, 000h          ; 0x17d0; e8 -> 0x14db cross-cell
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0272 9a +st3 -> (35,0x1bc5) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bc5$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0272 9a +st3 -> (35,0x1bc5) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bc5$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 002h, 0a8h, 080h                ; 0x17db
         DB 075h, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh, 0ebh, 015h, 06ah ; 0x17e0
         DB 001h                                        ; 0x17f0
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x028d 9a +st3 -> (35,0x1bc5) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bc5$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x028d 9a +st3 -> (35,0x1bc5) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bc5$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 002h, 0a8h, 080h, 075h, 005h, 0b8h, 001h, 000h ; 0x17f6
         DB 0ebh, 002h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh ; 0x1800
 FN1808:
@@ -176,7 +176,7 @@ FN1808:
         CALL    FAR PTR @Op1_41cb$qnv             ; 0x02b0 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 068h, 050h, 0c3h, 000h, 000h, 066h    ; 0x1819
         DB 068h, 0bdh, 00bh, 000h, 000h, 066h, 0ffh, 076h, 006h ; 0x1820
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x02c5 9a +st3 -> (35,0x1835) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1835$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x02c5 9a +st3 -> (35,0x1835) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1835$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h                                  ; 0x182e
         DB 00ch, 01fh, 05dh, 04dh, 0cbh                ; 0x1830
 FN1835:
@@ -214,7 +214,7 @@ FN190a:
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x1910
         CALL    FAR PTR @Op1_41cb$qnv             ; 0x03b2 9a +st3 -> (1,0x41cb) X2942
         DB 056h                                        ; 0x191b
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x03b8 9a +st3 -> (35,0x1bf6) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bf6$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x03b8 9a +st3 -> (35,0x1bf6) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1bf6$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 08bh, 0f0h, 0c4h, 05eh, 006h, 066h, 033h, 0c0h, 066h, 026h, 089h, 047h, 00ch, 0c4h, 05eh ; 0x1921
         DB 006h, 066h, 026h, 089h, 047h, 008h, 0c4h, 05eh, 006h, 066h, 026h, 089h, 047h, 004h, 0c4h, 05eh ; 0x1930
         DB 006h, 066h, 026h, 089h, 007h, 0f7h, 0c6h, 000h, 001h, 074h, 008h, 0c4h, 05eh, 006h, 026h, 080h ; 0x1940

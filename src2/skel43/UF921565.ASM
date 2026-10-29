@@ -19,7 +19,7 @@
 ; H bodies from HH16 bytes, U bodies from UNLOCK bytes (per-side cells, DB-verbatim from each binary's own iso window; EMITTED cross-segment rows carry that side's targets - the EXT43 union covers H u U).
 ; Segment census: fns 53/53 EQUAL count, span tables per binary (H fn 4,404 B + runs 2,886; U fn 4,389 B + runs 2,829; checksum-true both); fixups 250 H / 247 U; by-stype H st2 5 / st3 240 / st5 5; U st2 5 / st3 237 / st5 5. THE RELAY LAW (readout 003-relay-scope): same function set re-laid-out per binary; per-side cells + the per-binary length-equality gate.
 ; zone md5 a3f42b50e592267ff9b984ce5332e5d8 fixups 45 span 1491 B
-; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-calls PARKED RAW (the fold law: TLINK same-seg far-call fold defeats EMITTED, the W-3 ord-10 precedent); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
+; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-call seats: FIXUPPs LANDED by ext35fix.py (readout 025; the fold law defeated the EMITTED route - G1-plus5 0-B + BandDrift43-117 - and every explicit loc3 form at a 9a prebyte; the landing rides the TLINK /f inhibitor + the fd02 disp16=+1 compensation); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
 ; WIRING (applied same-round, ticket 001-exe-w10a): TASM /ml /t; SEG35C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PB3D pad was - between the SEG34C cells and the SEG36C cells; ticket 001-exe-w10a, the S43PB3D retirement - SEG35C was its only coverage since the W-8 split; DEF ordinal 35 by first appearance); WORD SEGDEF at the 0x0f92 start; mints 8 (the relay mint law: every walked fn start of this side; the EXT43 @Op35_* scaffolds RETIRE - real providers land).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w10a, org run 20261024-1600, lane ExeW10a. THE RELAY LAW: per-side chains, per-binary length-equality gate (readout 003-relay-scope). WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 ; DEAD-TILE SPLIT: this cell STARTS at a split-law point (the oversized fn continues from 0x0f92; DB-verbatim; per-side split table - the relay law).
@@ -80,7 +80,7 @@ SEG35C  SEGMENT WORD PUBLIC 'CODE'
         DB 0c1h, 0e0h, 010h, 066h, 00fh, 0ach, 0d0h, 010h, 066h, 089h, 046h, 006h, 08bh, 046h, 006h, 089h ; 0x0fa0
         DB 046h, 0e8h, 066h, 08bh, 046h, 006h, 066h, 0c1h, 0e8h, 010h, 089h, 046h, 0e6h, 056h, 016h, 08dh ; 0x0fb0; e8 -> 0x-64e6 cross-cell; e8 -> 0x-6735 cross-cell
         DB 046h, 0f4h, 050h, 00eh, 0e8h, 06ah, 0fbh, 083h, 0c4h, 006h, 016h, 08dh, 046h, 0e6h, 050h ; 0x0fc0; e8 -> 0x0b31 cross-cell
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x003e 9a +st3 -> (35,0x167c) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_167c$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x003e 9a +st3 -> (35,0x167c) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_167c$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 004h, 066h, 0ffh, 076h, 0e6h    ; 0x0fd4
         CALL    FAR PTR @Op12_00aa$qnv            ; 0x004a 9a +st3 -> (12,0x00aa) X2942
         DB 083h, 0c4h, 004h, 016h, 08dh, 046h, 0f4h, 050h, 00eh, 0e8h, 0ach, 0fbh, 083h, 0c4h, 004h, 0c6h ; 0x0fe0; e8 -> 0x0b98 cross-cell
@@ -90,16 +90,16 @@ SEG35C  SEGMENT WORD PUBLIC 'CODE'
         DB 0c7h, 006h                                  ; 0x100e
         DB 00ah, 02dh, 000h, 000h, 0e9h, 0aeh, 000h, 081h, 0ffh, 001h, 002h, 075h, 008h, 0c7h, 006h, 03ah ; 0x1010
         DB 083h, 001h, 000h, 0ebh, 004h, 0ffh, 006h, 03ah, 083h, 056h ; 0x1020
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0099 9a +st3 -> (35,0x13b8) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_13b8$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0099 9a +st3 -> (35,0x13b8) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_13b8$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h                                        ; 0x102f
         DB 0c4h, 002h, 00ah, 0c0h, 00fh, 084h, 08dh, 000h, 08bh, 046h, 006h, 089h, 046h, 0e8h, 066h, 08bh ; 0x1030; e8 -> 0x-645a cross-cell
         DB 046h, 006h, 066h, 0c1h, 0e8h, 010h, 089h, 046h, 0e6h ; 0x1040; e8 -> 0x-66a9 cross-cell
         CALL    FAR PTR GETMESSAGETIME            ; 0x00b8 9a +st3 -> USER.120 GETMESSAGETIME
         DB 066h, 0c1h                                  ; 0x104e
         DB 0e0h, 010h, 066h, 00fh, 0ach, 0d0h, 010h, 066h, 089h, 046h, 0f0h, 066h, 0ffh, 076h, 0f0h ; 0x1050
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x00ce 9a +st3 -> (35,0x1808) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1808$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x00ce 9a +st3 -> (35,0x1808) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1808$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 004h, 089h, 056h, 0eeh, 089h, 046h, 0ech, 0ffh, 076h, 00ah ; 0x1064
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x00df 9a +st3 -> (35,0x1b7b) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1b7b$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x00df 9a +st3 -> (35,0x1b7b) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1b7b$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 002h, 089h, 046h, 0eah, 056h, 016h, 08dh, 046h, 0f4h ; 0x1075
         DB 050h, 00eh, 0e8h, 0ach, 0fah, 083h, 0c4h, 006h, 016h, 08dh, 046h, 0e6h, 050h, 0ffh, 036h, 08eh ; 0x1080; e8 -> 0x0b31 cross-cell
         DB 00dh, 0ffh, 036h, 08ch, 00dh                ; 0x1090
@@ -108,9 +108,9 @@ SEG35C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 0ffh, 076h, 0eah, 066h, 0ffh, 076h, 0ech, 066h, 0ffh, 076h, 0e6h ; 0x10a0
         CALL    FAR PTR @Op12_00e8$qnv            ; 0x011b 9a +st3 -> (12,0x00e8) X2942
         DB 083h, 0c4h, 00ch, 016h, 08dh, 046h, 0f4h, 050h, 00eh, 0e8h, 0dbh, 0fah, 083h, 0c4h, 004h ; 0x10b1; e8 -> 0x0b98 cross-cell
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x012f 9a +st3 -> (35,0x13f3) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_13f3$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x012f 9a +st3 -> (35,0x13f3) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_13f3$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 0c6h, 046h, 0cbh, 000h, 0e9h, 016h, 002h    ; 0x10c5
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x013b 9a +st3 -> (35,0x1412) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1412$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x013b 9a +st3 -> (35,0x1412) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1412$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 0c6h, 046h, 0cbh, 000h, 0e9h, 00ah, 002h, 08bh, 05eh, 00ah, 083h, 0ebh, 021h, 083h, 0fbh ; 0x10d1
         DB 00dh, 077h, 046h, 003h, 0dbh, 02eh, 0ffh, 0a7h, 02ah, 013h, 0c7h, 046h, 00ah, 008h, 001h, 0ebh ; 0x10e0
         DB 03fh, 0c7h, 046h, 00ah, 009h, 001h, 0ebh, 038h, 0c7h, 046h, 00ah, 006h, 001h, 0ebh, 031h, 0c7h ; 0x10f0
@@ -118,7 +118,7 @@ SEG35C  SEGMENT WORD PUBLIC 'CODE'
         DB 005h, 001h, 0ebh, 01ch, 0c7h, 046h, 00ah, 002h, 001h, 0ebh, 015h, 0c7h, 046h, 00ah, 003h, 001h ; 0x1110
         DB 0ebh, 00eh, 0c7h, 046h, 00ah, 001h, 001h, 0ebh, 007h, 0c6h, 046h, 0cbh, 000h, 0e9h, 0b2h, 001h ; 0x1120
         DB 0ebh, 00eh, 066h, 0f7h, 046h, 006h, 000h, 000h, 000h, 080h, 074h, 002h, 0ebh, 03fh, 0ebh, 000h ; 0x1130
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x01af 9a +st3 -> (35,0x1c14) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1c14$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x01af 9a +st3 -> (35,0x1c14) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1c14$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 089h, 046h, 0eah, 056h, 016h, 08dh, 046h, 0f4h, 050h, 00eh, 0e8h ; 0x1145; e8 -> 0x0b31 cross-cell
         DB 0dfh, 0f9h, 083h, 0c4h, 006h, 083h, 07eh, 006h, 001h, 076h, 005h, 0b8h, 001h, 000h, 0ebh, 002h ; 0x1150
         DB 033h, 0c0h, 050h, 0ffh, 076h, 0eah, 0ffh, 076h, 00ah ; 0x1160

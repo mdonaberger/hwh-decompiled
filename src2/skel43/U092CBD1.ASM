@@ -19,7 +19,7 @@
 ; H bodies from HH16 bytes, U bodies from UNLOCK bytes (per-side cells, DB-verbatim from each binary's own iso window; EMITTED cross-segment rows carry that side's targets - the EXT43 union covers H u U).
 ; Segment census: fns 53/53 EQUAL count, span tables per binary (H fn 4,404 B + runs 2,886; U fn 4,389 B + runs 2,829; checksum-true both); fixups 250 H / 247 U; by-stype H st2 5 / st3 240 / st5 5; U st2 5 / st3 237 / st5 5. THE RELAY LAW (readout 003-relay-scope): same function set re-laid-out per binary; per-side cells + the per-binary length-equality gate.
 ; zone md5 1324703a700d6d6d8a09c9b8942eaf0d fixups 30 span 677 B
-; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-calls PARKED RAW (the fold law: TLINK same-seg far-call fold defeats EMITTED, the W-3 ord-10 precedent); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
+; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x74, (11,*) x3, (12,*) x11, (17,*) x3, (18,*) x8, (19,*) x1, (20,*) x7, (21,*) x3, (22,*) x7, (25,*) x2, (29,*) x8, (36,*) x1, (37,*) x3, (38,*) x10, (39,*) x1, (4,*) x1, (6,*) x1, (8,*) x6, (IMP,*) x73 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op35_* set (x20)); IMP:x73 -> @OpIMP umbrellas (IMPORT#1/#2/#3 band, 3 modref, landed, no IMPORT.LIB rows); ; 14 self 9a far-call seats: FIXUPPs LANDED by ext35fix.py (readout 025; the fold law defeated the EMITTED route - G1-plus5 0-B + BandDrift43-117 - and every explicit loc3 form at a 9a prebyte; the landing rides the TLINK /f inhibitor + the fd02 disp16=+1 compensation); st5 x5 imm-lits (target-true, EXE DGROUP cutover rebind).
 ; WIRING (applied same-round, ticket 001-exe-w10a): TASM /ml /t; SEG35C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PB3D pad was - between the SEG34C cells and the SEG36C cells; ticket 001-exe-w10a, the S43PB3D retirement - SEG35C was its only coverage since the W-8 split; DEF ordinal 35 by first appearance); WORD SEGDEF at the 0x092c start; mints 6 (the relay mint law: every walked fn start of this side; the EXT43 @Op35_* scaffolds RETIRE - real providers land).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w10a, org run 20261024-1600, lane ExeW10a. THE RELAY LAW: per-side chains, per-binary length-equality gate (readout 003-relay-scope). WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 
@@ -68,16 +68,16 @@ FN092c:
         DB      0ffh, 0ffh              ; 0x0031 +st2 -> (35,0x0000) X2942 (BandDrift43-117: was DW OFFSET @Op35_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
         DB 068h                                   ; 0x095f
         DB      0ffh, 0ffh                     ; 0x0034 +st5 -> (35,0x089b) X2942 (XSegRevert-113: was DW SEG @Op35_089b$qnv; ff ff placeholder + st5_sites.json loc5 row)
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0037 9a +st3 -> (35,0x1431) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1431$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0037 9a +st3 -> (35,0x1431) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_1431$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 083h, 0c4h, 004h, 00eh, 0e8h, 060h, 0feh    ; 0x0967; e8 -> 0x07ce cross-cell
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0043 9a +st3 -> (35,0x189d) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_189d$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0043 9a +st3 -> (35,0x189d) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_189d$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 089h, 016h, 038h, 083h, 0a3h, 036h, 083h, 0e9h, 0f5h, 000h, 016h, 08dh, 046h ; 0x0973
         DB 0c4h, 050h                                  ; 0x0980
         CALL    FAR PTR @Op1_4a6b$qnv             ; 0x0057 9a +st3 -> (1,0x4a6b) X2942
         DB 050h, 016h, 08dh, 046h, 0c4h, 050h          ; 0x0987
         CALL    FAR PTR @Op8_00d0$qnv             ; 0x0062 9a +st3 -> (8,0x00d0) X2942
         DB 083h, 0c4h, 006h, 00ah, 0c0h, 00fh, 085h, 0bdh, 000h ; 0x0992
-        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0070 9a +st3 -> (35,0x189d) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_189d$qnv; iso placeholder + st2_sites.json loc3 row)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0070 9a +st3 -> (35,0x189d) X2942 (BandDrift43-117: was CALL FAR PTR @Op35_189d$qnv; iso placeholder; ROW LANDED by ext35fix.py loc3 sidecar (readout 025: TLINK /f + fd02 EXT+disp16=+1))
         DB 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 00fh, 0bfh, 006h, 0d6h, 059h, 066h, 08bh, 016h, 036h ; 0x09a0
         DB 083h, 066h, 02bh, 056h, 0fah, 066h, 03bh, 0c2h, 07dh, 00eh, 066h, 00fh, 0bfh, 006h, 0d6h, 059h ; 0x09b0
         DB 066h, 003h, 046h, 0fah, 066h, 0a3h, 036h, 083h, 080h, 03eh, 007h, 02dh, 000h, 074h, 00eh, 066h ; 0x09c0

@@ -36,6 +36,16 @@ Subcommands:
                       absolute sector for TABLE md5 equality.  WINDOW
                       INVARIANT: TABLE md5 and TAIL md5 == the target's
                       (gated by validate43.py rcgate).
+  rebind TAG BOUND OUT  RC-rebind an ALREADY-BOUND candidate (TLINK+BRC
+                      boot product, any tail base) to the target's ABSOLUTE
+                      tail sector: inverse-BRC strip (table + bound tail),
+                      md5 round-trip proof of the strip, then the build
+                      transform.  readout 020 (G4 tail-base law): the DOS
+                      BRC bind lands the tail at the candidate's natural
+                      base (boot-38: -12/-10 sectors vs iso); whole-file
+                      parity needs the host transform (stub transplant +
+                      names splice + absolute-tail pad).  Accepts a raw
+                      resource-less input too (routes to build).
   selftest TAG TARGET strip -> merge -> assert md5(OUT) == md5(TARGET).
 
 Stub band (ticket 008-task-filetail, run 20261027-1100): the hh16 resource
@@ -419,6 +429,100 @@ def cmd_build(tag, cand, out):
             f"md5 {md5(out_d)}")
     return 0
 
+def cmd_rebind(tag, cand, out):
+    """RC-rebind an ALREADY-BOUND candidate to the target's absolute tail
+    sector (ticket G4, readout 020, run 20261029-1700).
+
+    The boot-38 DOS BRC bind proved the RC CONTENT law (tail md5 exact) but
+    places the tail at the candidate's own natural sector base (boot-38:
+    0x3C1 HH16 / 0x3AF UNLOCK = 12/10 sectors below the iso), and TLINK's
+    compact stub (NE@0x90) can never carry the target's 592-B stub — the
+    DOS path is structurally capped below whole-file parity.  rebind is the
+    cutover transform for the BOUND boot product:
+
+      1. inverse-BRC strip: remove the table [NE+0x24, NE+0x26) and the
+         bound tail [first_sector<<shift, EOF); shift NE+0x04/26/28/2A and
+         the file-absolute NE+0x2C down by table_len; NE+0x24 := resident
+         (the degenerate TLINK shape).  The segtable is untouched (the BRC
+         bind inserted the table inside the pre-body slack: body sector
+         unchanged, ds=0).
+      2. ROUND-TRIP PROOF: re-insert table+tail and md5-compare against the
+         input — any BRC bind shape this strip does not invert exactly is
+         refused before the build surgery runs.
+      3. cmd_build on the recovered raw candidate (stub transplant + target
+         names splice + absolute-tail pad + band/tail) -> OUT.
+
+    Accepts a resource-less input too (NE+0x24 == NE+0x26 degenerate) and
+    routes it straight to build, so the Gate E pair works with or without
+    the BRC phases."""
+    c = bytearray(open(cand, "rb").read())
+    ne = rd32(c, 0x3C)
+    if rd16(c, ne + 0x24) == rd16(c, ne + 0x26):
+        return cmd_build(tag, cand, out)
+    t0 = ne + rd16(c, ne + 0x24)
+    t1 = ne + rd16(c, ne + 0x26)
+    tbl, tail, inv = load_data(tag)
+    shift = inv["header"]["shift"]
+    T = len(tbl)
+    bound_tbl = bytes(c[t0:t1])
+    assert t1 - t0 == T, f"bound table {t1-t0} B != rendered {T} B"
+    assert md5(bound_tbl) != md5(tbl), \
+        "bound table already carries the iso-absolute offSectors"
+    # bound tail base straight out of the bound image's own table grammar
+    pos, first = t0 + 2, None
+    while True:
+        tid = rd16(c, pos)
+        if tid == 0:
+            break
+        cnt = rd16(c, pos + 2)
+        pos += 8
+        for _ in range(cnt):
+            off = rd16(c, pos)
+            if first is None or off < first:
+                first = off
+            pos += 12
+    tail_sec = first << shift
+    assert tail_sec == len(c) - len(tail), \
+        f"bound tail base {tail_sec:#x} != len(c)-tail {len(c)-len(tail):#x}"
+    raw = bytearray(c[:t0]) + bytearray(c[t1:tail_sec])
+    for off in (0x04, 0x26, 0x28, 0x2A):
+        struct.pack_into("<H", raw, ne + off, rd16(raw, ne + off) - T)
+    struct.pack_into("<H", raw, ne + 0x24, rd16(raw, ne + 0x26))
+    struct.pack_into("<I", raw, ne + 0x2C, rd32(raw, ne + 0x2C) - T)
+    # round-trip proof: raw + BOUND table + tail must rebuild the input
+    # byte-exact (the rendered table differs by the G4 offSector law itself)
+    rt = bytearray(raw[:t0]) + bound_tbl + bytearray(raw[t0:]) + bytearray(c[tail_sec:])
+    for off in (0x04, 0x26, 0x28, 0x2A):
+        struct.pack_into("<H", rt, ne + off, rd16(rt, ne + off) + T)
+    struct.pack_into("<H", rt, ne + 0x24, t0 - ne)
+    struct.pack_into("<I", rt, ne + 0x2C, rd32(rt, ne + 0x2C) + T)
+    assert md5(rt) == md5(c), "rebind strip does not invert the bound image"
+    # SLACK RESTORE (readout 020): the BRC bind consumed T bytes of the
+    # PRE-BODY ZERO PAD (body sector never moves under RC), so the raw
+    # above is T bytes short of its own segtab geometry: the body head
+    # sits at (b_sec<<shift) - T.  Re-insert T zero bytes at the nonres
+    # end (inside that pad) so the body returns to its declared sector;
+    # every header offset below nonres_end stays valid, and cmd_build's
+    # own pre-body pad absorbs the restored slack deterministically.
+    b_sec = min(rd16(raw, ne + rd16(raw, ne + 0x22) + i * 8)
+                for i in range(rd16(raw, ne + 0x1C)) if rd16(raw, ne + rd16(raw, ne + 0x22) + i * 8))
+    ins_at = rd32(raw, ne + 0x2C) + rd16(raw, ne + 0x20)
+    body_sec0 = b_sec << shift
+    assert t0 <= ins_at <= body_sec0 - T, \
+        f"slack restore point {ins_at:#x} outside [table {t0:#x}, body {body_sec0:#x})"
+    assert not any(raw[ins_at:body_sec0 - T]), "pre-body slack not all-zero"
+    raw = bytearray(raw[:ins_at]) + bytearray(T) + bytearray(raw[ins_at:])
+    tmp = out + ".rebind-raw.tmp"
+    open(tmp, "wb").write(raw)
+    try:
+        r = cmd_build(tag, tmp, out)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    print(f"[rebind {tag}] strip table {T} B @ {t0:#x} + tail {len(tail)} B "
+          f"@ {tail_sec:#x} -> raw {len(raw)} B md5 {md5(raw)} (round-trip OK)")
+    return r
+
 def _dump(tag, name, blob):
     p = os.path.join(DATA, f"selftest_{tag}_{name}.bin")
     open(p, "wb").write(blob)
@@ -462,6 +566,8 @@ def main():
         return cmd_merge(a[1], a[2], a[3])
     if a[0] == "build":
         return cmd_build(a[1], a[2], a[3])
+    if a[0] == "rebind":
+        return cmd_rebind(a[1], a[2], a[3])
     if a[0] == "selftest":
         return cmd_selftest(a[1], a[2])
     print(__doc__); return 2

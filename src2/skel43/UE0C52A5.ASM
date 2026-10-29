@@ -113,7 +113,7 @@ FN4ec2:
         DB 045h, 055h, 08bh, 0ech, 083h, 0ech, 002h, 056h, 057h, 0c7h, 046h, 0feh, 000h, 000h ; 0x4ec2
         CALL    FAR PTR GETCURRENTTASK           ; 0x4ed0 9a +st3 -> KERNEL.24 RELIT (step 2b; was REVERT2LIT)
         DB 050h, 068h ; 0x4ed5
-        DB      0ffh,0ffh                        ; 0x4ed7 st2 -> (1,0x4daa) SIDECAR (TailSeat129: the 117 A law, boot-20 falsifier img aa 4d baked)
+        DB      0ffh,0ffh                        ; 0x4ed7 st2 -> (1,0x4daa) SIDECAR (TailSeat129: the 117 A law, boot-20 falsifier img aa 4d baked; st2a0 P0 restamp, 021)
         DB 068h ; 0x4ed9
         DB      0ffh,0ffh                        ; 0x4eda st5 -> (1,0x4eab) SIDECAR (TailSeat129: the st5 fd56 law)
         DB 08dh, 046h, 0feh, 016h ; 0x4edc

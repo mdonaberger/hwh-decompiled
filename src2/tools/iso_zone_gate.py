@@ -97,6 +97,7 @@ def main(argv):
     OPOFF = {2: 4, 3: 1, 5: 1}
     SPANM = {2: 2, 3: 4, 5: 2}
     for path in cells:
+        name = os.path.basename(path)
         for mk in cell_markers(path):
             if mk["park"] is not None:
                 n_park += 1          # covered by obj_gate (unmasked)

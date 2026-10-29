@@ -231,4 +231,21 @@ _BSSEND ENDS
 
 DGROUP  GROUP   NULL, _DATA, _CONST, _FPSEG, _CVTSEG, _SCNSEG, _INIT_, _INITEND_, _EXIT_, _EXITEND_, _BSS, _BSSEND
 
-        END     C0WSTART
+; ENTRY LAW (ticket 026-entry-word-c, org run 20261029-1700, lane
+;         EntryWordC): BARE END - the C0WSTART END-label made this module
+;         the link's ONLY MODEND start-address carrier (TASM renders
+;         `END C0WSTART` as MODEND attrs c1h, frame/tgt = segidx 1,
+;         disp 0), so TLINK resolved CS:IP = 1:0x000C (seg-1 base 0x000c
+;         = the C0W seat after the 12-B INITCB pad) where the iso entry
+;         is 1:0x0000 = the pad's byte 0, the eb 0a "CGINITCB" trampoline
+;         jmp itself.  ZERO start-address carriers is TLINK-FATAL ("No
+;         program entry point", rig-measured) and TWO link with the
+;         FIRST RSP row winning - the entry label lives in CGPADU.ASM
+;         (`CGINIT:` + `END CGINIT`; CEO SPEC, twin CGPADH), this module
+;         stays bare.  The C0WSTART label itself STAYS (module-local,
+;         not public; the obj_gate label pin).  Rig: both full links
+;         render 1:0x0000; each product differs from its baseline link
+;         in exactly 1 byte (NE+0x14 low 0x0c -> 0x00); ne_cmp 43/43
+;         both; fixdiff ord-1 +0 (form 5 standing) and ord-31 3/0/10/582
+;         byte-held.
+        END

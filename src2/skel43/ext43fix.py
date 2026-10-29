@@ -48,13 +48,15 @@ def main():
             continue
         out += d[off:off+ln+3]
     if deleted == 0:
-        print("FATAL: no 0xA0 surplus record found (shape drift; re-census)")
-        return 2
-    cb = out.count(0xCB)
-    print(f"PATCHED: {len(rs)} -> {len(recs(bytes(out)))} records, "
-          f"{len(d)} -> {len(out)} B, CB census in OUT = {cb} (iso-true = 12)")
+        # Seg1TailScaffold (readout 013): the ORG-stripped source form
+        # emits no surplus record at all - a clean no-op pass.
+        print(f"NO-OP: no 0xA0 surplus record ({len(rs)} records, "
+              f"{len(d)} B) - zero-contribution source form, passing")
+    else:
+        cb = out.count(0xCB)
+        print(f"PATCHED: {len(rs)} -> {len(recs(bytes(out)))} records, "
+              f"{len(d)} -> {len(out)} B, CB census in OUT = {cb} (iso-true = 12)")
     open(dst, "wb").write(bytes(out))
     return 0
-
 if __name__ == "__main__":
     sys.exit(main())

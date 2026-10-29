@@ -318,17 +318,35 @@ def parse_obj(path):
                     tidx = c[p]
                     tkind = {0: "seg", 1: "grp", 2: "ext"}[targ & 3]
                     p += 1
+                if targ <= 2:
+                    # band-7 law (readout 016): target methods 0/1/2
+                    # (SEGIDX+D / GRPIDX+D / EXTIDX+D) carry a 16-bit
+                    # displacement trail - the subrecord is 6 B, not 4.
+                    # Without this consume the walk desyncs on the disp
+                    # bytes and every downstream mask is garbage.  Inert
+                    # for every disp-free module (B1-B6 + vendors: targ
+                    # is always 4/5/6 or 3/7 here).
+                    p += 2
                 if span is None:
                     m.notes.append(f"FIXUPP loc{loc} unspanned, site skipped")
                 elif last is None:
                     m.notes.append("FIXUPP before any data record, skipped")
                 else:
                     seg_i, off, dlen = last
-                    if mpo + span > dlen:
+                    if mpo >= dlen:
                         m.notes.append(
                             f"FIXUPP mpo 0x{mpo:x} outside data record "
                             f"({dlen}B), skipped")
                     else:
+                        if mpo + span > dlen:
+                            # band-5 law (readout 012): a fixup row
+                            # straddling the LEDATA end (the 0x303 st5
+                            # tail row, span 4 at 773-2) anchors only
+                            # its in-record part - clamp, don't skip.
+                            # The clamp is render-neutral for every
+                            # in-tree module (B1-B4 + vendors have no
+                            # end-straddlers; full-chain gate unchanged).
+                            span = dlen - mpo
                         m.fixups.setdefault(seg_i, []).append(
                             (off + mpo, span, tkind, tidx))
         # 0x80 THEADR / 0x88 COMENT / 0x9A GRPDEF / 0x8A MODEND: no state
@@ -377,7 +395,7 @@ LINE_GROUP = re.compile(r"^\s*\w+\s+GROUP\s", re.I)
 LINE_EXTRN = re.compile(r"^\s*EXTRN\s+(.+?)\s*$", re.I)
 LINE_PUBLIC = re.compile(r"^\s*PUBLIC\s+(.+?)\s*$", re.I)
 LINE_ASSUME = re.compile(r"^\s*ASSUME\b", re.I)
-LINE_END = re.compile(r"^\s*END\s*$", re.I)
+LINE_END = re.compile(r"^\s*END(\s+\S+)?\s*$", re.I)
 # TASM conditional-wrapper lines (IF/ELSE/ENDIF): structural, never
 # code - skipped for generality.  Never matches END (strict \s*END\s*$).
 LINE_COND = re.compile(r"^\s*(?:IF\b|ELSEIF\b|ELSE\b|ENDIF\b)", re.I)

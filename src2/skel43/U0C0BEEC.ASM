@@ -196,5 +196,6 @@ SEG16C  SEGMENT BYTE PUBLIC 'CODE'
 ;   0x0ee2 st2 -> (29,0x0599)
 ;   0x0ee9 st5 -> (29,0x0599)
 
+        DB 05eh                                        ; 0x0eec (FX16-S1 boundary shift: straddling F1 seat 0xee9 span 4)
 SEG16C  ENDS
         END

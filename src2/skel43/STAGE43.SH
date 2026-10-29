@@ -657,7 +657,7 @@ for f in DGBSSH.ASM \
          HFDA1549.ASM H54919CA.ASM H9CA1C7A.ASM \
          U000051F.ASM U051F92C.ASM U092CBD1.ASM U0BD1F92.ASM \
          UF921565.ASM U5651A35.ASM UA351C32.ASM \
-         U0918D0D.ASM U0000010.ASM; do
+         U0918D0D.ASM U0000010.ASM EXT43.ASM; do
   cp "$SDIR/$f" "$W/SKEL43/SRC/"
 done
 # --- retired-record prune (the W-7/W-8 precedent, explicit from W-9):

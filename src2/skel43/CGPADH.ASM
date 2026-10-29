@@ -13,7 +13,9 @@
 ;         from UNLOCK) per the C0WH/C0WU twin-cell law.
 ; FIXUPS: NONE - zero publics, zero EXTRNs, zero fixup records (the iso
 ;         seg-1 record census starts at 0x13, inside C0W's zone).  The
-;         pad owns the whole INITCB zone; no seat mints, no END code-start.
+;         ENTRY (026): CGINIT = the link's MODEND start-address carrier; the
+;         iso entry is 1:0x0000 = this jmp byte.  Exactly ONE carrier
+;         per link: C0WH/C0WU are bare END (026).
 ; ALIGNMENT: SEGDEF BYTE PUBLIC 'CODE' - matches C0W's own SEGDEF law
 ;         (C0WH header, SEGMENT BYTE first-definer paragraph).  No
 ;         DGROUP rows: the NULL/_DATA scaffold stays C0WH/C0WU's alone.
@@ -26,8 +28,9 @@
 _TEXT   SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
+CGINIT:
         DB 0ebh, 00ah, 043h, 047h, 049h, 04eh, 049h, 054h, 043h, 042h, 0b8h, 000h ; 0x0000
 
 _TEXT   ENDS
 
-        END
+        END     CGINIT

@@ -35,6 +35,12 @@ REPO="$(cd "$SDIR/../.." && pwd)"
 WORK="$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/work"
 sh "$SDIR/STAGE43.SH" > /tmp/s43-stage.log 2>&1 || { echo "STAGE FAILED"; exit 9; }
 tail -3 /tmp/s43-stage.log
+# FX16: the pre-TASM offset-pinned provider mints (024 §5.2 - the 90
+# F2 mint rows split the provider cells' DB rows at the target offsets;
+# idempotent, byte-plane asserted).
+python3 src2/skel43/ext16fix.py --mint --src "$WORK/SKEL43/SRC" \
+  --iso-h iso_extract/HH16.EXE --iso-u iso_extract/UNLOCK.EXE || {
+  echo "FATAL: FX16 mint pass failed (FX16-MINT class)"; exit 9; }
 pkill -9 -f dosbox-x 2>/dev/null || true
 i=0; while pgrep -f dosbox-x >/dev/null 2>&1; do i=$((i+1))
   [ $i -gt 50 ] && { echo "FATAL: dosbox-x will not die"; exit 9; }
@@ -91,6 +97,26 @@ python3 src2/skel43/st5_sidecar.py --work "$WORK/SKEL43/OBJ" || {
 # fd52+disp0); manifest = src2/skel43/st2_sites.json (246 sites).
 python3 src2/tools/st2_sidecar.py --work "$WORK/SKEL43/OBJ" || {
   echo "FATAL: ST2 sidecar injection failed (T2-INJ class)"; exit 9; }
+# 021: the T0 P0 restamp (the 5 seg-1 add-bit seats; iso add=0 law,
+# fd50 SEGDEF-target form; idempotent, seg==1 + cls=="a" seats only)
+python3 src2/skel43/st2a0_sidecar.py --work "$WORK/SKEL43/OBJ" || {
+  echo "FATAL: st2a0 restamp failed (A0-INJ class)"; exit 9; }
+# 023: the ord-3/12/21 parked-import-call rewrite (238 fd02 rows, 37
+# fd52 mov-imm16, 39 FP hints, 29 loc3, 29 st5-internal; 702-row
+# landing; site-keyed idempotence; the 8-row st2 OFFSET residual is
+# excluded atomically).
+python3 src2/skel43/ext31221fix.py --work "$WORK/SKEL43/OBJ" || {
+  echo "FATAL: ext31221fix injection failed (FT3-INJ class)"; exit 9; }
+# 025: the ord-35 loc3 far-call seat injector (28 sites, 6 stems,
+# 28 FIXUPP subrecords + 4 appended EXTDEF per binary; additive,
+# site-keyed idempotence; runs with the demand-adders, pre-mint).
+python3 src2/skel43/ext35fix.py --work "$WORK/SKEL43/OBJ" || {
+  echo "FATAL: EXT35 sidecar injection failed (T35-INJ class)"; exit 9; }
+# FX16: the ord-16 FIXUPP synth (F1 354H/349U, F2 48/42, F3 20/20;
+# 024 §5.3 - after the LAST demand-adder, before the re-mint;
+# idempotent; X-FIX refuse = boot abort).
+python3 src2/skel43/ext16fix.py --work "$WORK/SKEL43/OBJ" || {
+  echo "FATAL: FX16 sidecar injection failed (FX16-INJ class)"; exit 9; }
 # 117 V3: st2's EXTDEF demands postdate st5's mint pass - re-mint HERE
 # (the 110 law: mints run after the LAST demand-adding injector).
 python3 -c "import sys; sys.path.insert(0, 'src2/skel43'); import x_sidecar; x_sidecar.mint_rows(sys.argv[1])" "$WORK/SKEL43/OBJ" || {
@@ -144,11 +170,12 @@ echo "  python3 src2/tools/dgroup_fixups.py targets --iso iso_extract"
 echo "  --- F-FP record gate (readout 079) ---"
 echo "  python3 src2/tools/fixdiff.py /tmp/s43out/HH16.EXE iso_extract/HH16.EXE --ord 1"
 echo "  python3 src2/tools/fixdiff.py /tmp/s43out/DGUNL.EXE iso_extract/UNLOCK.EXE --ord 1"
-echo "  --- RC resource tail (Gate E, ticket 003-task-rcmerge) ---"
-echo "  python3 src2/rc/rc_emit.py build hh16 $WORK/SKEL43/HH16.EXE src2/rc/out/HH16.EXE"
-echo "  python3 src2/rc/rc_emit.py build unlock $WORK/SKEL43/DGUNL.EXE src2/rc/out/DGUNL.EXE"
+echo "  --- RC resource tail (Gate E; rebind supersedes build for bound inputs, readout 020 SS6) ---"
+echo "  python3 src2/rc/rc_emit.py rebind hh16 $WORK/SKEL43/HH16.EXE src2/rc/out/HH16.EXE"
+echo "  python3 src2/rc/rc_emit.py rebind unlock $WORK/SKEL43/DGUNL.EXE src2/rc/out/DGUNL.EXE"
+echo "  python3 src2/rc/rcgate.py src2/rc/out/HH16.EXE --iso iso_extract/HH16.EXE"
+echo "  python3 src2/rc/rcgate.py src2/rc/out/DGUNL.EXE --iso iso_extract/UNLOCK.EXE"
+echo "  python3 src2/tools/ne_cmp.py iso_extract/HH16.EXE src2/rc/out/HH16.EXE"
+echo "  python3 src2/tools/ne_cmp.py iso_extract/UNLOCK.EXE src2/rc/out/DGUNL.EXE"
 echo "  python3 src2/skel43/validate43.py rcgate"
 echo "  (window gate + MAP row checks: src2/skel43/RUNBOOK43.md G5/G4)"
-echo "  --- RC tail strict (readout 130 SS5: expect strict PASS, no --shift) ---"
-echo "  python3 src2/rc/rcgate.py /tmp/s43out/HH16.EXE --iso iso_extract/HH16.EXE"
-echo "  python3 src2/rc/rcgate.py /tmp/s43out/DGUNL.EXE --iso iso_extract/UNLOCK.EXE"

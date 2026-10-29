@@ -126,14 +126,14 @@ FN3d87:
 FN3e52:
 @Op1_3e52$qnv:                          ; = FN3E52 (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 083h, 0ech, 024h, 056h, 057h, 0b8h ; 0x3e52
-        DB      0ffh,0ffh                        ; 0x3e5c st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law - img ff ff + the st2 fd56 sidecar; the NE P-bit 4-vs-0 residual = the 117 s2b parked class)
+        DB      0ffh,0ffh                        ; 0x3e5c st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law - img ff ff + st2 fd56 + st2a0 restamp: fd50+segdisp (t2=base+disp-1 law) renders the iso 02 00 add=0 (021))
         DB 0bbh ; 0x3e5e
         DB      0ffh,0ffh                        ; 0x3e5f st5 -> (1,0x3e44) SIDECAR (TailSeat129: the st5 fd56 law)
         CALL    FAR PTR @Op40_3cdd$qnv                 ; 0x3e61 9a +st3 -> (40,0x3cdd) EMITTED
         DB 06ah, 000h, 06ah, 000h, 06ah, 000h, 06ah, 000h, 06ah, 005h ; 0x3e66
 ; e8 -> 0x3e85 intra-cell (from 0x3e70)
         DB 068h ; 0x3e70
-        DB      0ffh,0ffh                        ; 0x3e71 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law)
+        DB      0ffh,0ffh                        ; 0x3e71 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law; st2a0 P0 restamp, 021)
         DB 068h ; 0x3e73
         DB      0ffh,0ffh                        ; 0x3e74 st5 -> (1,0x3ed1) SIDECAR (TailSeat129: the st5 fd56 law)
         DB 06ah, 000h, 06ah, 000h, 0c7h, 046h, 0e8h, 006h, 000h, 01eh ; 0x3e76
@@ -151,7 +151,7 @@ FN3e52:
         DB 056h, 057h ; 0x3ebe
 ; e8 -> 0x40f2 intra-cell (from 0x3ec0)
         DB 068h ; 0x3ec0
-        DB      0ffh,0ffh                        ; 0x3ec1 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law)
+        DB      0ffh,0ffh                        ; 0x3ec1 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law; st2a0 P0 restamp, 021)
         DB 068h ; 0x3ec3
         DB      0ffh,0ffh                        ; 0x3ec4 st5 -> (1,0x3e52) SIDECAR (TailSeat129: the st5 fd56 law)
         DB 090h, 00eh, 0e8h, 027h, 002h, 083h, 0c4h, 004h, 05fh, 05eh ; 0x3ec6
@@ -181,7 +181,7 @@ FN3f3c:
 @Op1_3f3c$qnv:                          ; = FN3F3C (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech                      ; 0x3f3c
         DB 083h, 0ech, 022h, 056h, 057h, 0b8h ; 0x3f40
-        DB      0ffh,0ffh                        ; 0x3f46 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law)
+        DB      0ffh,0ffh                        ; 0x3f46 st2 -> (1,0x3e36) SIDECAR (TailSeat129: the 117 A law; st2a0 P0 restamp, 021)
         DB 0bbh ; 0x3f48
         DB      0ffh,0ffh                        ; 0x3f49 st5 -> (1,0x3f2e) SIDECAR (TailSeat129: the st5 fd56 law)
         CALL    FAR PTR @Op40_3cdd$qnv                 ; 0x3f4b 9a +st3 -> (40,0x3cdd) EMITTED
