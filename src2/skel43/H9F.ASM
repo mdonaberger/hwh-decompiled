@@ -4,6 +4,7 @@
 ; zone md5 731d2f0110803f1491d61c4cffe2bc1e fixups 14 span 1526 B
 ; DEBT CLASSES: st3 -> (1,*)x59 CRT scaffold; (37,*)x49 (8,*)x41 (22,*)x10 (25,*)(10,*) neighbor providers; IMP -> @OpIMP_0002$qnv umbrella (DDEML ord 113 x15; per-ord public mints from IMPORT.LIB at wiring); (9,*)x50 SELF = PUBLIC @Op9_<off>$qnv; st2/st5 -> DGROUP rebinds.
 ; WIRING (documented, NOT applied - CEO routes): TASM /ml /t; SEG09C group in both EXE RSPs target-offset order (retires the SEG09C cushion row); BYTE SEGDEF, odd-start law.
+; 001-ptr-restore (2026-10-29): +4 @Op9_ provider mints (LABEL BYTE + PUBLIC, 0 image bytes) - the seg-8 DD-table seats in H/U0581BD9 demand @Op9_1d11/1dc9/2047/2068.
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 003-task-p2-mass, org run 20261022-2300, lane P2Mass. PARKED UNWIRED.
 
         .286
@@ -18,7 +19,11 @@
         PUBLIC  @Op9_1ab1$qnv
         PUBLIC  @Op9_1aec$qnv
         PUBLIC  @Op9_1bf5$qnv
+        PUBLIC  @Op9_1d11$qnv
         PUBLIC  @Op9_1d92$qnv
+        PUBLIC  @Op9_1dc9$qnv
+        PUBLIC  @Op9_2047$qnv
+        PUBLIC  @Op9_2068$qnv
 
 SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG09C
@@ -82,6 +87,7 @@ FN1bf5:
         DB 012h, 066h, 026h, 0c7h, 007h, 000h, 000h, 000h, 000h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x1d00
         DB 0cbh                                        ; 0x1d10
 FN1d11:
+@Op9_1d11$qnv LABEL BYTE                        ; = 0x1d11 (XL0715 mint)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1d11
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1d1d 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 09fh, 014h, 001h, 026h, 080h, 03fh, 000h, 074h, 043h ; 0x1d22
@@ -101,6 +107,7 @@ FN1d92:
         DB 083h, 0bfh, 00ch, 001h, 000h, 074h, 00eh, 0c4h, 05eh, 006h, 026h, 0c4h, 09fh, 00ch, 001h, 026h ; 0x1db0
         DB 081h, 04fh, 016h, 000h, 020h, 01fh, 05dh, 04dh, 0cbh ; 0x1dc0
 FN1dc9:
+@Op9_1dc9$qnv LABEL BYTE                        ; = 0x1dc9 (XL0715 mint)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x1dc9
         DB 01eh, 08eh, 0d8h, 0b8h, 012h, 000h          ; 0x1dd0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1dd6 9a +st3 -> (1,0x41cb) EMITTED
@@ -147,12 +154,14 @@ FN1dc9:
         DB 010h, 001h, 083h, 0c4h, 00ah, 0c4h, 05eh, 00ah, 026h, 080h, 067h, 004h, 0fdh, 08bh, 0c6h, 05eh ; 0x2030
         DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh    ; 0x2040
 FN2047:
+@Op9_2047$qnv LABEL BYTE                        ; = 0x2047 (XL0715 mint)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x2047
         DB 0d8h, 033h, 0c0h                            ; 0x2050
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2053 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 00ah, 066h, 026h, 0c7h, 047h, 008h ; 0x2058
         DB 000h, 000h, 000h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x2060
 FN2068:
+@Op9_2068$qnv LABEL BYTE                        ; = 0x2068 (XL0715 mint)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x2068
         DB 08eh, 0d8h, 033h, 0c0h                      ; 0x2070
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2074 9a +st3 -> (1,0x41cb) EMITTED

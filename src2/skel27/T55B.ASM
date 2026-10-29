@@ -7,6 +7,9 @@
 ; 20261022-1903, lane Ord55Triple. WIRED 20261022 (ticket 006-task-megawire).
 ; MINTS 004-st3-mint (fn=0, data=2, record-demand asserted):
 ;   @Op55_006a$qnv@0x006a, @Op55_01c2$qnv@0x01c2
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @ObjDrop$qnvus@0x2a1 (iso-true 0037:030b)
+;   @TallyFree$qususus@0x2a1 (iso-true 0037:030b)
 
 
         .286
@@ -18,6 +21,8 @@
 
 SEG55C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG55C
+        PUBLIC  @ObjDrop$qnvus
+        PUBLIC  @TallyFree$qususus
 
 Z006A:
 @Op55_006a$qnv:
@@ -93,6 +98,9 @@ FN0234:
         DB 08Bh, 057h, 0FAh, 026h, 08Bh, 047h, 0F8h, 089h, 056h, 0FAh, 089h, 046h, 0F8h, 0C4h, 05Eh, 0F8h ; 0x02f2
         DB 026h, 08Bh, 047h, 01Ah, 05Fh, 05Eh, 0C9h, 04Dh, 0CBh ; 0x0302
 @Op55_030b$qnv LABEL BYTE                              ; fixpar/wire43: 11-cell far-call provider (55,0x30b)
+_O55_30b:
+@TallyFree$qususus:
+@ObjDrop$qnvus:
         DB 045h, 055h, 08Bh, 0ECh, 083h, 0ECh, 008h ; 0x030b
         DB 056h, 057h, 08Bh, 046h, 006h, 00Bh, 046h, 008h, 075h, 004h, 033h, 0C0h, 0EBh, 03Eh, 0C4h, 05Eh ; 0x0312
         DB 006h, 003h, 05Eh, 00Ah, 026h, 08Bh, 057h, 002h, 026h, 08Bh, 007h, 089h, 056h, 0FEh, 089h, 046h ; 0x0322
@@ -102,6 +110,6 @@ FN0234:
         DB 0CBh                                ; 0x0362
 
 SEG55C  ENDS
-        PUBLIC  @Op55_01b9$qnv, @Op55_030b$qnv
+        PUBLIC  @Op55_01b9$qnv, @Op55_030b$qnv, _O55_30b
         PUBLIC  @Op55_006a$qnv, @Op55_01c2$qnv
         END

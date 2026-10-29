@@ -24,8 +24,14 @@
         EXTRN   @Op31_2a0f$qnv:FAR
         EXTRN   @Op5_062a$qnv:FAR
         EXTRN   @Op5_20ba$qnv:FAR
+        EXTRN   @Op11_1194$qnv:FAR
 
         PUBLIC  @Op11_0000$qnv
+        PUBLIC  @Op11_008b$qnv
+        PUBLIC  @Op11_00f7$qnv
+        PUBLIC  @Op11_0148$qnv
+        PUBLIC  @Op11_0549$qnv
+        PUBLIC  @Op11_060e$qnv
 
 SEG11C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG11C
@@ -40,19 +46,23 @@ FN0000:
         DB 0c4h, 002h, 089h, 056h, 008h, 089h, 046h, 006h, 00bh, 0c2h, 074h, 04fh, 0ffh, 076h, 014h, 0ffh ; 0x0020
         DB 076h, 012h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x0030
         CALL    FAR PTR @Op28_0000$qnv                 ; 0x003b 9a +st3 -> (28,0x0000) EMITTED
-        DB 083h, 0c4h, 00ah, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 09ch ; 0x0040; st2@0x004a (11,0x1194) RAW/DEBT
+        DB 083h, 0c4h, 00ah, 0c4h, 05eh, 006h ; 0x0040
+        MOV     WORD PTR ES:[BX+2], SEG @Op11_1194$qnv   ; 0x004a +st2a1 -> (11,0x1194) EMITTED
+        DB 026h, 0c7h, 007h, 09ch ; 0x004c
         DB 011h, 0c4h, 05eh, 006h, 08bh, 046h, 010h, 026h, 089h, 047h, 023h, 08bh, 046h, 006h, 005h, 032h ; 0x0050
         DB 000h, 0ffh, 076h, 008h, 050h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0b9h, 008h, 000h ; 0x0060
         CALL    FAR PTR @Op1_480f$qnv                  ; 0x006e 9a +st3 -> (1,0x480f) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 031h, 000h, 066h, 036h, 0ffh, 006h, 010h ; 0x0073
         DB 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh ; 0x0080
 FN008b:
+@Op11_008b$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x008b
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x0090
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0097 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 00ah                      ; 0x009c
         DB 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h, 083h, 07eh, 006h, 000h, 074h, 045h, 0c4h, 05eh, 006h ; 0x00a0
-        DB 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 09ch, 011h, 0ffh, 076h, 008h, 0ffh, 076h ; 0x00b0; st2@0x00b4 (11,0x1194) RAW/DEBT
+        MOV     WORD PTR ES:[BX+2], SEG @Op11_1194$qnv   ; 0x00b4 +st2a1 -> (11,0x1194) EMITTED
+        DB 026h, 0c7h, 007h, 09ch, 011h, 0ffh, 076h, 008h, 0ffh, 076h ; 0x00b6
         DB 006h, 0c4h, 05eh, 006h, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 06ch, 083h, 0c4h, 004h, 06ah, 000h ; 0x00c0
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x00d0
         CALL    FAR PTR @Op28_0090$qnv                 ; 0x00d6 9a +st3 -> (28,0x0090) EMITTED
@@ -62,6 +72,7 @@ FN008b:
         DB 083h                                        ; 0x00ef
         DB 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh    ; 0x00f0
 FN00f7:
+@Op11_00f7$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x00f7
         DB 0d8h, 033h, 0c0h                            ; 0x0100
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0103 9a +st3 -> (1,0x41cb) EMITTED
@@ -71,6 +82,7 @@ FN00f7:
         DB 0c4h, 05eh, 006h, 08bh, 046h, 012h, 026h, 089h, 047h, 02dh, 0c4h, 05eh, 006h, 08bh, 046h, 014h ; 0x0130
         DB 026h, 089h, 047h, 02fh, 01fh, 05dh, 04dh, 0cbh ; 0x0140
 FN0148:
+@Op11_0148$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x0148
         DB 08eh, 0d8h, 0b8h, 024h, 000h                ; 0x0150
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0155 9a +st3 -> (1,0x41cb) EMITTED
@@ -154,6 +166,7 @@ FN0148:
         DB 026h, 089h, 057h, 048h, 026h, 089h, 047h, 046h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 031h, 001h ; 0x0530
         DB 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0540
 FN0549:
+@Op11_0549$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x0549
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                ; 0x0550
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0555 9a +st3 -> (1,0x41cb) EMITTED
@@ -176,6 +189,7 @@ FN0549:
         DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 066h, 026h, 0c7h, 047h, 046h, 000h, 000h ; 0x05f3
         DB 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 031h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x0600
 FN060e:
+@Op11_060e$qnv:
         DB 08ch, 0d0h                                  ; 0x060e
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0610
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x061a 9a +st3 -> (1,0x41cb) EMITTED

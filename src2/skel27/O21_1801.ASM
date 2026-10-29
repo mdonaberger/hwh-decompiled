@@ -13,6 +13,10 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 003-wave-w3b, org run 20261024-0109, lane WaveW3b.
 ; MINTS 004-recw3b (fn=3, data=0, record-demand asserted):
 ;   @Op21_18fa$qnv@0x18fa, @Op21_1962$qnv@0x1962, @Op21_19ce$qnv@0x19ce
+; MINTS 092-mintall16 (fn=0, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @CastInit$qnvusul@0x83 (iso-true 0015:1884)
+;   @CastDrop$qnvus@0xf9 (iso-true 0015:18fa)
+;   @CastBind$qnvt1t1@0x161 (iso-true 0015:1962)
 
 
         .286
@@ -29,11 +33,14 @@
         EXTRN   @Op51_167e$qnv:FAR
         EXTRN   @Op55_0000$qnv:FAR
 
-        PUBLIC  @Op21_1884$qnv
+        PUBLIC  @Op21_1884$qnv, _O21_1884
 SEG21C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG21C
 
-        PUBLIC  @Op21_18fa$qnv, @Op21_1962$qnv, @Op21_19ce$qnv
+        PUBLIC  @Op21_18fa$qnv, @Op21_1962$qnv, @Op21_19ce$qnv, _O21_18fa, _O21_1962, _O21_19ce
+        PUBLIC  @CastInit$qnvusul
+        PUBLIC  @CastDrop$qnvus
+        PUBLIC  @CastBind$qnvt1t1
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02eh, 000h      ; 0x1801 | st2@ (57,0x1b06) park @0x1802
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x180e st3@ (1,0x4106) EMITTED
@@ -51,6 +58,8 @@ SEG21C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x1872
         DB      01Fh, 05Dh, 04Dh, 0CBh  ; 0x1880
 @Op21_1884$qnv:
+_O21_1884:
+@CastInit$qnvusul:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h  ; 0x1884 | 0x1880 | st2@ (57,0x1b06) park @0x1885
         DB 033h, 0c0h                                                                        ; 0x188e
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1890 st3@ (1,0x4106) EMITTED
@@ -68,6 +77,8 @@ SEG21C  SEGMENT BYTE PUBLIC 'CODE'
         DB 047h, 018h, 074h, 01bh, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 03ch, 000h, 066h, 036h; 0x18de
         DB 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh; 0x18ec
 @Op21_18fa$qnv:
+_O21_18fa:
+@CastDrop$qnvus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x18fa | st2@ (57,0x1b06) park @0x18fb
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1906 st3@ (1,0x4106) EMITTED
         DB 056h, 08bh, 076h, 00ah, 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h, 083h, 07eh, 006h; 0x190b
@@ -84,6 +95,8 @@ SEG21C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x1955 st3@ (1,0x3f8a) EMITTED
         DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                    ; 0x195a
 @Op21_1962$qnv:
+_O21_1962:
+@CastBind$qnvt1t1:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h      ; 0x1962 | st2@ (57,0x1b06) park @0x1963
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x196f st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 00ah, 000h, 075h, 00eh, 01eh, 068h, 006h, 01bh                  ; 0x1974
@@ -96,6 +109,7 @@ SEG21C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h; 0x19be
         DB 0ffh, 0ffh                                                                        ; 0x19cc | st5@ (21,0x19b2) park @0x19cc
 @Op21_19ce$qnv:
+_O21_19ce:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 05ch, 000h      ; 0x19ce | st2@ (57,0x1b06) park @0x19cf
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x19db st3@ (1,0x4106) EMITTED
         DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh                                                ; 0x19e0 | st5@ (21,0x19c0) park @0x19e4; st2@ (21,0x1628) park @0x19e1

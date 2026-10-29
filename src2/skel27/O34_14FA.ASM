@@ -13,6 +13,8 @@
 ; MINTS 004-st3-mint (fn=5, data=0, record-demand asserted):
 ;   @Op34_14fa$qnv@0x14fa, @Op34_15e2$qnv@0x15e2, @Op34_163c$qnv@0x163c
 ;   @Op34_1668$qnv@0x1668, @Op34_16ba$qnv@0x16ba
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @DynListPurge$qnvt1@0x16e (iso-true 0022:1668)
 
 
         .286
@@ -29,6 +31,7 @@ SEG34C  SEGMENT WORD PUBLIC 'CODE'
 
         PUBLIC  @Op34_14fa$qnv, @Op34_15e2$qnv, @Op34_163c$qnv, @Op34_1668$qnv
         PUBLIC  @Op34_16ba$qnv
+        PUBLIC  @DynListPurge$qnvt1
 
 @Op34_14fa$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x14fa | st2@ (57,0x2398) park @0x14fb
@@ -69,6 +72,7 @@ SEG34C  SEGMENT WORD PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 066h, 026h, 0c7h, 047h, 004h, 000h, 000h, 000h, 000h, 0c4h, 05eh; 0x164d
         DB 006h, 026h, 0c4h, 05fh, 008h, 026h, 0c6h, 007h, 000h, 01fh, 05dh, 04dh, 0cbh     ; 0x165b
 @Op34_1668$qnv:
+@DynListPurge$qnvt1:
         DB 0b8h                                                                             ; 0x1668
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                  ; 0x1669 | st2@ (57,0x2398) park @0x1669
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1674 st3@ (1,0x4106) EMITTED

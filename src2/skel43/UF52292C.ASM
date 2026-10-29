@@ -41,9 +41,10 @@
         .286
 
         PUBLIC  @Op1_1f52$qnv
+        PUBLIC  @Op1_22ee$qnv
         PUBLIC  @Op1_246a$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN1f52:
@@ -114,7 +115,9 @@ FN1f52:
         DB 080h, 03ch, 05dh, 074h, 0d5h, 026h, 0ach, 02ah, 0c2h, 074h, 0e1h, 002h, 0d0h, 0d0h, 0c5h, 083h ; 0x22c0
         DB 0d7h, 000h, 008h, 06bh, 0d6h, 0feh, 0c8h, 075h, 0f4h, 0ebh, 0d1h, 0e9h, 0adh, 000h, 089h, 076h ; 0x22d0
 ; e8 -> 0x1f66 intra-cell (from 0x22e0)
-        DB 00ch, 081h, 066h, 0f6h, 0ffh, 07fh, 08bh, 076h, 0f6h, 0f6h, 046h, 0ffh, 001h, 075h, 003h, 0e8h ; 0x22e0
+        DB 00ch, 081h, 066h, 0f6h, 0ffh, 07fh, 08bh, 076h, 0f6h, 0f6h, 046h, 0ffh, 001h, 075h ; 0x22e0
+@Op1_22ee$qnv:                           ; = iso 0x22ee (the 017 §2.2 label-round Tier B public)
+        DB 003h, 0e8h ; 0x22ee
         DB 074h, 0fch, 04eh, 07ch, 059h, 0ffh, 046h, 0fah, 006h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh ; 0x22f0
         DB 056h, 004h, 083h, 0c4h, 004h, 007h, 00bh, 0c0h, 07ch, 059h, 096h, 08bh, 0deh, 0b1h, 003h, 0d3h ; 0x2300
         DB 0eeh, 0b9h, 007h, 001h, 022h, 0cbh, 0d2h, 0e5h, 084h, 06ah, 0d6h, 096h, 093h, 074h, 008h, 0f6h ; 0x2310

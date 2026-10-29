@@ -14,6 +14,8 @@
 ;   @Op7_0f37$qnv@0x0f37, @Op7_1036$qnv@0x1036
 ; MINTS 004-recw3b (fn=0, data=1, record-demand asserted):
 ;   @Op7_0fb1$qnv@0x0fb1
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @PosePair7$qnv@0x0 (iso-true 0007:0f37)
 
 
 
@@ -34,8 +36,10 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
 
         PUBLIC  @Op7_0f37$qnv, @Op7_1036$qnv
         PUBLIC  @Op7_0fb1$qnv
+        PUBLIC  @PosePair7$qnv
 
 @Op7_0f37$qnv:
+@PosePair7$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h, 000h     ; 0x0f37 | st2@ (57,0x04e4) park @0x0f38
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0f44 st3@ (1,0x4106) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 00bh, 0ffh, 083h, 0c4h, 004h, 089h; 0x0f49

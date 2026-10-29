@@ -18,11 +18,26 @@
         EXTRN   @Op40_0000$qnv:FAR
         EXTRN   @Op40_030b$qnv:FAR
         EXTRN   @Op7_0ed2$qnv:FAR
+        EXTRN   @Op13_690f$qnv:FAR
+        EXTRN   @Op14_0000$qnv:FAR
+        EXTRN   @Op14_660a$qnv:FAR
 
+        PUBLIC  @Op14_5125$qnv
+        PUBLIC  @Op14_531c$qnv
+        PUBLIC  @Op14_5496$qnv
+        PUBLIC  @Op14_5568$qnv
+        PUBLIC  @Op14_5576$qnv
+        PUBLIC  @Op14_57ca$qnv
+        PUBLIC  @Op14_57d8$qnv
+        PUBLIC  @Op14_57e6$qnv
+        PUBLIC  @Op14_580c$qnv
+        PUBLIC  @Op14_5af6$qnv
+        PUBLIC  @Op14_5b92$qnv
 SEG14C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG14C
 
 FN5125:
+@Op14_5125$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x5125
         DB 028h, 000h                                  ; 0x5130
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5132 9a +st3 -> (1,0x41cb) EMITTED
@@ -62,6 +77,7 @@ FN5125:
         DB 066h, 08bh, 046h, 0eeh, 066h, 026h, 001h, 047h, 020h, 0c4h, 05eh, 016h, 066h, 08bh, 046h, 0eeh ; 0x5300
         DB 066h, 026h, 001h, 047h, 024h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x5310
 FN531c:
+@Op14_531c$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x531c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 024h, 000h ; 0x5320
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5329 9a +st3 -> (1,0x41cb) EMITTED
@@ -93,6 +109,7 @@ FN531c:
         DB 083h, 0c4h, 01ch, 08dh                      ; 0x548c
         DB 066h, 0feh, 01fh, 05dh, 04dh, 0cbh          ; 0x5490
 FN5496:
+@Op14_5496$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x5496
         DB 0b8h, 00ch, 000h                            ; 0x54a0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x54a3 9a +st3 -> (1,0x41cb) EMITTED
@@ -108,15 +125,21 @@ FN5496:
         DB 0e9h, 0c4h, 05eh, 0f2h, 026h, 0c4h, 05fh, 014h, 026h, 080h, 07fh, 018h, 000h, 075h, 0cdh, 06ah ; 0x5530
         DB 000h, 0ffh, 076h, 0f4h, 0ffh, 076h, 0f2h, 0ffh, 076h, 0f8h, 0ffh, 076h, 0f6h, 00eh, 0e8h, 0f5h ; 0x5540; e8 -> 0x0a46 cross-cell
         DB 0b4h, 083h, 0c4h, 00ah, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 00eh, 0e8h, 0dfh, 0bch, 083h, 0c4h ; 0x5550; e8 -> 0x123d cross-cell
-        DB 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 08fh, 040h, 0fah, 0ffh ; 0x5560; st3@0x5568 (13,0x690f) RAW/DEBT
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h ; 0x5570
+        DB 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x5560
+@Op14_5568$qnv LABEL BYTE                        ; = 0x5568 (XL0715 mint)
+        DD      FAR PTR @Op13_690f$qnv                  ; 0x5568 +st3 -> (13,0x690f) EMITTED
+        DB 08fh, 040h, 0fah, 0ffh ; 0x556c
+        DB 000h, 000h, 000h, 000h, 000h, 000h ; 0x5570
+@Op14_5576$qnv LABEL BYTE                        ; = 0x5576 (XL0715 mint)
+        DB 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h ; 0x5576
         DB 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x5580; st5@0x558a (14,0x5568) RAW/DEBT
 FN558c:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x558c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 04eh, 000h ; 0x5590
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5599 9a +st3 -> (1,0x41cb) EMITTED
-        DB 0b8h, 0ffh                                  ; 0x559e; st2@0x559f (14,0x0000) RAW/DEBT
-        DB 0ffh, 0bbh, 0ffh, 0ffh                      ; 0x55a0; st5@0x55a2 (14,0x5576) RAW/DEBT
+        DB 0b8h ; 0x559e
+        DB      0ffh, 0ffh              ; 0x559f +st2 -> (14,0x0000) EMITTED (BandDrift43-117: was DW OFFSET @Op14_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
+        DB 0bbh, 0ffh, 0ffh ; 0x55a1
         CALL    FAR PTR @Op40_0000$qnv                 ; 0x55a4 9a +st3 -> (40,0x0000) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 083h, 07fh    ; 0x55a9
         DB 010h, 000h, 074h, 00dh, 0c4h, 05eh, 006h, 026h, 08bh, 057h, 012h, 026h, 08bh, 047h, 010h, 0ebh ; 0x55b0
@@ -154,17 +177,27 @@ FN558c:
         DB 0fah, 0c4h, 05eh, 0fah, 026h, 0c4h, 01fh, 026h, 0ffh, 01fh, 083h, 0c4h, 006h, 0c7h, 046h, 0e8h ; 0x5790; e8 -> 0x57a8 intra-cell
         DB 006h, 000h, 0ebh, 000h, 0c4h, 05eh, 0d4h, 066h, 026h, 083h, 07fh, 019h, 004h, 07ch, 00dh, 0ffh ; 0x57a0
         DB 076h, 0d6h, 0ffh, 076h, 0d4h, 00eh, 0e8h, 0d7h, 0aah, 083h, 0c4h, 004h, 08bh, 046h, 0dch, 036h ; 0x57b0; e8 -> 0x0290 cross-cell
-        DB 0a3h, 014h, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 087h, 020h ; 0x57c0; st3@0x57ca (13,0x690f) RAW/DEBT
-        DB 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 087h, 020h, 0f6h, 0ffh ; 0x57d0; st3@0x57d8 (14,0x660a) RAW/DEBT
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0d8h, 0ffh, 000h, 000h, 005h, 000h ; 0x57e0
+        DB 0a3h, 014h, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x57c0
+@Op14_57ca$qnv LABEL BYTE                        ; = 0x57ca (XL0715 mint)
+        DD      FAR PTR @Op13_690f$qnv                  ; 0x57ca +st3 -> (13,0x690f) EMITTED
+        DB 087h, 020h ; 0x57ce
+        DB 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x57d0
+@Op14_57d8$qnv LABEL BYTE                        ; = 0x57d8 (XL0715 mint)
+        DD      FAR PTR @Op14_660a$qnv                  ; 0x57d8 +st3 -> (14,0x660a) EMITTED
+        DB 087h, 020h, 0f6h, 0ffh ; 0x57dc
+        DB 000h, 000h, 000h, 000h, 000h, 000h ; 0x57e0
+@Op14_57e6$qnv LABEL BYTE                        ; = 0x57e6 (XL0715 mint)
+        DB 000h, 000h, 000h, 000h, 0d8h, 0ffh, 000h, 000h, 005h, 000h ; 0x57e6
         DB 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h ; 0x57f0; st5@0x57fa (14,0x57ca) RAW/DEBT
         DB 000h, 000h, 0ffh, 0ffh, 016h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x5800; st5@0x580a (14,0x57d8) RAW/DEBT
 FN580c:
+@Op14_580c$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x580c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 03eh, 000h ; 0x5810
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5819 9a +st3 -> (1,0x41cb) EMITTED
-        DB 0b8h, 0ffh                                  ; 0x581e; st2@0x581f (14,0x0000) RAW/DEBT
-        DB 0ffh, 0bbh, 0ffh, 0ffh                      ; 0x5820; st5@0x5822 (14,0x57e6) RAW/DEBT
+        DB 0b8h ; 0x581e
+        DB      0ffh, 0ffh              ; 0x581f +st2 -> (14,0x0000) EMITTED (BandDrift43-117: was DW OFFSET @Op14_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
+        DB 0bbh, 0ffh, 0ffh ; 0x5821
         CALL    FAR PTR @Op40_0000$qnv                 ; 0x5824 9a +st3 -> (40,0x0000) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h    ; 0x5829
         DB 01dh, 066h, 03bh, 046h, 00ah, 07ch, 007h, 066h, 083h, 07eh, 00eh, 000h, 07dh, 013h, 033h, 0d2h ; 0x5830
@@ -221,6 +254,7 @@ FN580c:
         DB 0ffh, 08bh, 056h, 0d6h, 08bh, 046h, 0d4h, 08bh, 05eh, 0d8h, 036h, 089h, 01eh, 014h, 000h, 08dh ; 0x5ae0
         DB 066h, 0feh, 01fh, 05dh, 04dh, 0cbh          ; 0x5af0
 FN5af6:
+@Op14_5af6$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x5af6
         DB 0b8h, 00ch, 000h                            ; 0x5b00
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5b03 9a +st3 -> (1,0x41cb) EMITTED
@@ -235,6 +269,7 @@ FN5af6:
         DB 0f4h, 089h, 046h, 0f2h, 066h, 083h, 07eh, 0f2h, 000h, 075h, 097h, 08dh, 066h, 0feh, 01fh, 05dh ; 0x5b80
         DB 04dh, 0cbh                                  ; 0x5b90
 FN5b92:
+@Op14_5b92$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 028h, 000h ; 0x5b92
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5b9f 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 00eh, 066h, 0b8h, 080h, 01ah, 006h, 000h, 066h, 026h, 089h ; 0x5ba4

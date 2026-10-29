@@ -5,6 +5,8 @@
 ; Session-19 LAW: DB-verbatim + far-call mnemonics only;
 ; gated by src2/skel27/obj_gate.py --asm. Ticket 002, run
 ; 20261022-1903, lane Ord55Triple. WIRED 20261022 (ticket 006-task-megawire).
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   ___InitExceptBlocks@0x0 (iso-true 0037:0000)
 
         .286
 
@@ -12,12 +14,16 @@
         EXTRN   @Op1_0113$qnv:FAR
         EXTRN   @Op1_48a6$qnv:FAR
 
+        PUBLIC  _O55_0000
 SEG55C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG55C
+        PUBLIC  ___InitExceptBlocks
 
 @Op55_0000$qnv LABEL BYTE                              ; fixpar/wire43: 11-cell far-call provider (55,0x0000)
 Z0000:
-        DB 08Eh, 0C0h, 08Bh, 0D3h, 08Bh, 0CDh, 026h, 08Bh, 05Fh, 004h, 003h, 0D9h, 036h, 089h, 057h, 006h ; 0x0000
+_O55_0000:
+___InitExceptBlocks:
+        DB      08Eh, 0C0h, 08Bh, 0D3h, 08Bh, 0CDh, 026h, 08Bh, 05Fh, 004h, 003h, 0D9h, 036h, 089h, 057h, 006h  ; 0x0000 | 0x0000
         DB 036h, 089h, 047h, 008h, 08Bh, 0C4h, 005h, 004h, 000h, 036h, 089h, 047h, 00Ah ; 0x0010
         call    FAR PTR @Op1_0113$qnv   ; 0x001d 9a +st3 -> (1,0x0113) EMITTED
         DB 036h, 089h, 047h, 00Eh, 036h, 089h, 077h, 010h, 036h, 0C7h, 047h, 002h, 0FFh, 0FFh, 036h, 0C7h ; 0x0022  ; st5 (55,0x2839) IMM-LIT/DEBT

@@ -1,4 +1,7 @@
 ; T0000E8.ASM - the MAIN16 ord-56 HEAD cell: fn@0x0000 (the TStringRef
+; MINTS 092-mintall16 (fn=1; the 114-name carrier-vacate mint, iso-true):
+;   @Op56_0000$qnv@0x0 (iso-true 0038:0000; FN00000 entry, same-address
+;    public law; gate = boot-#19 MAP re-grep 0038:0000 + TLINK undefined={} )
 ; assign/refcount body) + the xalloc/xmsg type-descriptor island,
 ; [0x0000,0x00e8) = 232 B of MAIN16.DLL seg 56 (gid 0x11b8, 3,128 B),
 ; authored as period TASM (ticket 004-task-g2-next-segment, org run
@@ -88,6 +91,8 @@ SEG56C  SEGMENT WORD PUBLIC 'CODE'
 
 ; ===== [0x0000,0x006d) fn@0x0000 - TStringRef assign (109 B) =====
 FN00000:
+        PUBLIC  @Op56_0000$qnv
+@Op56_0000$qnv:
         inc     bp                     ; 0x0000 45 (-V member frame head)
         push    bp                     ; 0x0001 55
         mov     bp, sp                 ; 0x0002 8b ec

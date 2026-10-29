@@ -36,6 +36,7 @@
         .286
 
         PUBLIC  @Op40_25e6$qnv
+        PUBLIC  @O40_25e6$qusus
 SEG40C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG40C
 
@@ -87,7 +88,8 @@ SEG40C  SEGMENT WORD PUBLIC 'CODE'
         DB 0f2h, 066h, 026h, 03bh, 047h, 004h, 07eh, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h ; 0x25d0
         DB      0C0h, 08Dh, 066h, 0FEh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x25de
 @Op40_25e6$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh  ; 0x25e6 | 0x25de | st2@ (57,0x2958) park @0x25e7
+@O40_25e6$qusus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh  ; 0x25e6 | 0x25e6 | 0x25de | st2@ (57,0x2958) park @0x25e7
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0c4h, 01eh, 00ch ; 0x25ec | st3@ (1,0x4106) park @0x25f3
         DB 04fh, 026h, 0ffh, 09fh, 094h, 002h, 0c4h, 05eh, 006h, 026h, 0c6h, 087h, 0bch, 000h ; 0x25fa
         DB 001h, 01fh, 05dh, 04dh, 0cbh                    ; 0x2608

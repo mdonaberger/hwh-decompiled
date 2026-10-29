@@ -41,10 +41,30 @@
 
         .286
 
+FP      MACRO   s1,b1,b2,b3,b4,b5,b6
+        DB      b1
+        IFNB    <b2>
+        DB      b2
+        ENDIF
+        IFNB    <b3>
+        DB      b3
+        ENDIF
+        IFNB    <b4>
+        DB      b4
+        ENDIF
+        IFNB    <b5>
+        DB      b5
+        ENDIF
+        IFNB    <b6>
+        DB      b6
+        ENDIF
+        ENDM
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op22_054e$qnv:FAR
         EXTRN   @Op37_0833$qnv:FAR
         EXTRN   @Op37_103c$qnv:FAR
+        EXTRN   @Op5_0000$qnv:FAR
+        EXTRN   @Op6_0000$qnv:FAR
 
 SEG20C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG20C
@@ -80,8 +100,14 @@ FN39f4:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x3a01 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 076h, 00ch, 08bh, 07eh, 00eh, 0ffh, 076h ; 0x3a06
         DB 016h, 0ffh, 076h, 014h, 057h, 056h, 00eh, 0e8h, 068h, 0ffh, 083h, 0c4h, 008h, 089h, 056h, 0fch ; 0x3a10; e8 -> 0x3982 intra-cell
-        DB 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 042h, 09bh, 0d9h, 006h, 04fh, 015h, 083h ; 0x3a20; st5@0x3a2a IMPORT#2:0 RAW/DEBT
-        DB 0ech, 008h, 09bh, 0ddh, 05eh, 0eeh, 06ah, 000h, 090h, 09bh, 0ffh, 076h, 01ah, 0ffh, 076h, 018h ; 0x3a30; st5@0x3a32 IMPORT#2:0 RAW/DEBT; st5@0x3a38 IMPORT#3:0 RAW/DEBT
+        DB 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 042h    ; 0x0131 (XL1628)
+        FP      @Op5_0000$qnv  09bh, 0d9h, 006h, 04fh, 015h   ; 0x3a2a x87 hint (XL1628)
+        DB 083h    ; 0x0140 (XL1628)
+        DB 0ech, 008h    ; 0x0141 (XL1628)
+        FP      @Op5_0000$qnv  09bh, 0ddh, 05eh, 0eeh   ; 0x3a32 x87 hint (XL1628)
+        DB 06ah, 000h    ; 0x0147 (XL1628)
+        FP      @Op6_0000$qnv  090h, 09bh, 0ffh, 076h, 01ah   ; 0x3a38 x87 hint (XL1628)
+        DB 0ffh, 076h, 018h    ; 0x014e (XL1628)
         DB 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 0ffh, 076h, 012h, 0ffh, 076h, 010h, 057h, 056h, 0ffh, 076h ; 0x3a40
         DB 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 02dh, 0fdh, 083h, 0c4h, 020h, 0ffh, 076h ; 0x3a50; e8 -> 0x3788 cross-cell
         DB 0fch, 0ffh, 076h, 0fah                      ; 0x3a60

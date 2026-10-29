@@ -12,6 +12,7 @@
         EXTRN   @Op40_0000$qnv:FAR
         EXTRN   @Op7_03cb$qnv:FAR
         EXTRN   @Op7_07b7$qnv:FAR
+        EXTRN   @Op7_1f7b$qnv:FAR
 
         PUBLIC  @Op19_0c7d$qnv
         PUBLIC  @Op19_0cdf$qnv
@@ -29,7 +30,9 @@ FN0c7d:
         DB 014h, 0ffh, 076h, 012h, 06ah, 001h, 066h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah ; 0x0c90
         DB 08bh, 046h, 006h, 005h, 050h, 000h, 0ffh, 076h, 008h, 050h, 0c4h, 05eh, 006h, 066h, 026h, 0ffh ; 0x0ca0
         DB 077h, 040h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0a4h, 0fbh, 083h, 0c4h, 01ah, 01fh ; 0x0cb0; e8 -> 0x0860 cross-cell
-        DB 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0a4h, 0ffh, 000h, 000h, 000h, 000h, 000h ; 0x0cc0; st3@0x0cc3 (7,0x1f7b) RAW/DEBT
+        DB 05dh, 04dh, 0cbh    ; 0x0043 (XL1628)
+        DD      FAR PTR @Op7_1f7b$qnv         ; 0x0cc3 DD +st3 (XL1628 X-plane)
+        DB 004h, 000h, 0a4h, 0ffh, 000h, 000h, 000h, 000h, 000h    ; 0x004a (XL1628)
         DB 000h, 000h, 000h, 000h, 000h, 086h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0cd0; st5@0x0cdd (19,0x0cc3) RAW/DEBT
 FN0cdf:
 @Op19_0cdf$qnv:                          ; = FN0CDF (the SEG19C wiring public)

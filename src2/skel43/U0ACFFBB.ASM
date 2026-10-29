@@ -55,19 +55,24 @@
         PUBLIC  @Op25_0d2e$qnv
         PUBLIC  @Op25_0d6a$qnv
         PUBLIC  @Op25_0e35$qnv
-        PUBLIC  @Op25_0ede$qnv
+        PUBLIC  @Op25_0ede$qnv, @Op25_0f96$qnv, @Op25_0c59$qnv, @Op25_0b6b$qnv, @Op25_0b3a$qnv, @Op25_0acf$qnv
+        PUBLIC  @Op25_0afc$qnv
+        PUBLIC  @Op25_0e81$qnv
+        PUBLIC  @Op25_0f32$qnv
 
 SEG25C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG25C
 
 FN0acf:
-        DB 08ch                                        ; 0x0acf
+@Op25_0acf$qnv:                         ; mint @ 0x0acf (XL1628 provider round)
+        DB 08ch    ; 0x0000 (XL1628)
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0ad0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0adb 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 0ffh, 036h, 052h, 016h ; 0x0ae0
         CALL    FAR PTR @Op11_198a$qnv                 ; 0x0af0 9a +st3 -> (11,0x198a) EMITTED
         DB 083h, 0c4h, 00ah, 01fh, 05dh, 04dh, 0cbh    ; 0x0af5
 FN0afc:
+@Op25_0afc$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x0afc
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0b00
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0b09 9a +st3 -> (1,0x41cb) EMITTED
@@ -77,7 +82,8 @@ FN0afc:
         CALL    FAR PTR @Op11_18ec$qnv                 ; 0x0b2b 9a +st3 -> (11,0x18ec) EMITTED
         DB 083h, 0c4h, 016h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0b30
 FN0b3a:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x0b3a
+@Op25_0b3a$qnv:                         ; mint @ 0x0b3a (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh    ; 0x006b (XL1628)
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x0b40
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0b46 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 00ch, 0ffh, 076h                ; 0x0b4b
@@ -85,7 +91,8 @@ FN0b3a:
         CALL    FAR PTR @Op11_1929$qnv                 ; 0x0b5f 9a +st3 -> (11,0x1929) EMITTED
         DB 083h, 0c4h, 00eh, 01fh, 05dh, 04dh, 0cbh    ; 0x0b64
 FN0b6b:
-        DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x0b6b
+@Op25_0b6b$qnv:                         ; mint @ 0x0b6b (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h    ; 0x009c (XL1628)
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x0b70
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0b77 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh                      ; 0x0b7c
@@ -118,7 +125,8 @@ FN0b96:
         DB 089h, 056h, 0f8h, 089h, 046h, 0f6h, 04eh, 066h, 083h, 07eh, 0f6h, 000h, 075h, 0a5h, 08bh, 0c7h ; 0x0c40
         DB 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0c50
 FN0c59:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x0c59
+@Op25_0c59$qnv:                         ; mint @ 0x0c59 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x018a (XL1628)
         DB 01eh, 08eh, 0d8h, 0b8h, 000h, 001h          ; 0x0c60
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c66 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 0beh, 001h, 000h, 0ebh                ; 0x0c6b
@@ -187,6 +195,7 @@ FN0e35:
         DB 003h, 0deh, 026h, 0c6h, 007h, 000h, 08bh, 056h, 00ch, 08bh, 046h, 00ah, 05eh, 01fh, 05dh, 04dh ; 0x0e70
         DB 0cbh                                        ; 0x0e80
 FN0e81:
+@Op25_0e81$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0e81
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0e8d 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 07eh, 00eh, 0c4h, 05eh, 006h, 026h, 08ah, 007h, 0b4h, 000h, 08bh ; 0x0e92
@@ -207,6 +216,7 @@ FN0ede:
         DB 05eh, 00ah, 026h, 088h, 00fh, 08bh, 056h, 00ch, 08bh, 046h, 00ah, 08dh, 066h, 0feh, 01fh, 05dh ; 0x0f20
         DB 04dh, 0cbh                                  ; 0x0f30
 FN0f32:
+@Op25_0f32$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0f32
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0f3e 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 0c7h, 006h, 04ah, 06ch, 0ffh, 0ffh, 0c7h, 006h, 048h, 06ch, 0ffh, 0ffh ; 0x0f43; st2@0x0f48 (25,0x0f32) RAW/DEBT; st5@0x0f4e (25,0x0fde) RAW/DEBT
@@ -224,7 +234,8 @@ FN0f32:
         DB 083h, 0c4h, 002h, 08bh                      ; 0x0f8c
         DB 0c6h, 05eh, 01fh, 05dh, 04dh, 0cbh          ; 0x0f90
 FN0f96:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0f96
+@Op25_0f96$qnv:                         ; mint @ 0x0f96 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h    ; 0x04c7 (XL1628)
         DB 033h, 0c0h                                  ; 0x0fa0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0fa2 9a +st3 -> (1,0x41cb) EMITTED
         CALL    FAR PTR @Op21_102a$qnv                 ; 0x0fa7 9a +st3 -> (21,0x102a) EMITTED

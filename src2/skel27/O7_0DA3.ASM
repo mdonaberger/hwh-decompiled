@@ -13,6 +13,10 @@
 ; MINTS 004-st3-mint (fn=4, data=0, record-demand asserted):
 ;   @Op7_0da3$qnv@0x0da3, @Op7_0dcf$qnv@0x0dcf, @Op7_0e5e$qnv@0x0e5e
 ;   @Op7_0ea1$qnv@0x0ea1
+; MINTS 092-mintall16 (fn=0, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @PoseDone7$qnv@0x0 (iso-true 0007:0da3)
+;   @PoseSet7$qnvuslus@0x2c (iso-true 0007:0dcf)
+;   @PoseGet7$qnv@0xbb (iso-true 0007:0e5e)
 
 
         .286
@@ -25,13 +29,18 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG07C
 
         PUBLIC  @Op7_0da3$qnv, @Op7_0dcf$qnv, @Op7_0e5e$qnv, @Op7_0ea1$qnv
+        PUBLIC  @PoseDone7$qnv
+        PUBLIC  @PoseSet7$qnvuslus
+        PUBLIC  @PoseGet7$qnv
 
 @Op7_0da3$qnv:
+@PoseDone7$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x0da3 | st2@ (57,0x04e4) park @0x0da4
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0daf st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 006h, 026h, 0ffh, 077h, 004h, 0c4h, 01eh, 00ch; 0x0db4
         DB 04fh, 026h, 0ffh, 09fh, 0d4h, 004h, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh     ; 0x0dc2
 @Op7_0dcf$qnv:
+@PoseSet7$qnvuslus:
         DB 0b8h                                                                             ; 0x0dcf
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 008h, 000h            ; 0x0dd0 | st2@ (57,0x04e4) park @0x0dd0
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0ddc st3@ (1,0x4106) EMITTED
@@ -48,6 +57,7 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 066h, 026h, 089h, 047h, 00ah, 05eh, 08dh, 066h, 0feh, 01fh, 05dh; 0x0e4e
         DB 04dh, 0cbh                                                                       ; 0x0e5c
 @Op7_0e5e$qnv:
+@PoseGet7$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x0e5e | st2@ (57,0x04e4) park @0x0e5f
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0e6a st3@ (1,0x4106) EMITTED
         DB 056h, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 00ch, 026h, 08bh, 077h, 00ah, 026h, 083h; 0x0e6f

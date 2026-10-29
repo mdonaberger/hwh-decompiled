@@ -11,12 +11,11 @@
 ; LEDATA), exactly like the vendor. TASM /ml /t.
         .286
         EXTRN   __streams:FAR
-        EXTRN   _fflush:FAR
-        EXTRN   ___write:FAR
+; 100-mintaudit: EXTRN _fflush/___write/_lseek/__rtl_write/_memcpy
+; DELETED - all unreferenced; the RTL 8.0 CWL pull they triggered
+; post-carrier-vacate grew seg-1 +3,683 (boot-19b regression). The
+; carriers had masked these names in-link until 092 retired them.
         EXTRN   __openfd:FAR
-        EXTRN   _lseek:FAR
-        EXTRN   __rtl_write:FAR
-        EXTRN   _memcpy:FAR
 _DATA	SEGMENT WORD PUBLIC 'DATA'
         DB      00Dh
 _DATA	ENDS

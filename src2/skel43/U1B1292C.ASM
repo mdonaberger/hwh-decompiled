@@ -46,8 +46,12 @@
         EXTRN   @Op1_395c$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_480f$qnv:FAR
-        EXTRN   @OpIMP_0001$qnv:FAR
+        EXTRN   CREATEFONTINDIRECT:FAR
+        EXTRN   GETBITMAPBITS:FAR
 
+        PUBLIC  @Op20_2302$qnv
+        PUBLIC  @Op20_2358$qnv
+        PUBLIC  @Op20_276d$qnv
 SEG20C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG20C
 
@@ -56,7 +60,7 @@ FN21b1:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x21bd 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 083h, 07fh, 004h, 000h, 074h, 025h, 0c4h, 05eh, 006h, 026h ; 0x21c2
         DB 0ffh, 077h, 004h, 066h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah ; 0x21d0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x21dd 9a +st3 -> IMPORT#1:74 EMITTED
+        CALL    FAR PTR GETBITMAPBITS                ; 0x21dd 9a +st3 -> IMPORT#1:74 EMITTED
         DB 00bh, 0c2h, 074h, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 01fh, 05dh, 04dh ; 0x21e2
         DB 0cbh, 0b0h, 000h, 01fh, 05dh, 04dh, 0cbh    ; 0x21f0
 FN21f7:
@@ -81,6 +85,7 @@ FN21f7:
         DB 05eh, 006h, 026h, 0ffh, 077h, 002h, 090h, 00eh, 0e8h, 0b1h, 00eh, 083h, 0c4h, 01ch, 01fh, 05dh ; 0x22f0; e8 -> 0x31ac cross-cell
         DB 04dh, 0cbh                                  ; 0x2300
 FN2302:
+@Op20_2302$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x2302
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x230e 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 06ah, 000h, 0ffh, 076h, 014h, 0ffh, 076h, 012h, 0c4h, 05eh, 012h, 026h ; 0x2313
@@ -89,6 +94,7 @@ FN2302:
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 007h ; 0x2340; e8 -> 0x2358 intra-cell
         DB 000h, 083h, 0c4h, 018h, 01fh, 05dh, 04dh, 0cbh ; 0x2350
 FN2358:
+@Op20_2358$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x2358
         DB 08eh, 0d8h, 0b8h, 010h, 000h                ; 0x2360
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2365 9a +st3 -> (1,0x41cb) EMITTED
@@ -191,6 +197,7 @@ FN2727:
         DB 083h, 0c4h, 008h, 0a1h, 0a2h, 00dh, 0ffh, 006h, 0a2h, 00dh, 005h ; 0x2755
         DB 019h, 000h, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 01fh, 05dh, 04dh, 0cbh ; 0x2760
 FN276d:
+@Op20_276d$qnv:
         DB 08ch, 0d0h, 090h                            ; 0x276d
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x2770
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2779 9a +st3 -> (1,0x41cb) EMITTED
@@ -231,7 +238,7 @@ FN283b:
         DB 050h                                        ; 0x2910
         CALL    FAR PTR @Op1_156c$qnv                  ; 0x2911 9a +st3 -> (1,0x156c) EMITTED
         DB 083h, 0c4h, 008h, 016h, 08dh, 046h, 0cah, 050h ; 0x2916
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x291e 9a +st3 -> IMPORT#1:57 EMITTED
+        CALL    FAR PTR CREATEFONTINDIRECT                ; 0x291e 9a +st3 -> IMPORT#1:57 EMITTED
         DB 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x2923
 
 ; DEBT rows:

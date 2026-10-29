@@ -34,6 +34,8 @@ SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         DB 088h, 017h, 066h, 0ffh, 046h, 0fah, 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 004h; 0x176f
         DB 066h, 03bh, 046h, 0fah, 077h, 0beh, 08bh, 056h, 008h, 08bh, 046h, 006h, 08dh, 066h; 0x177d
         DB 0feh, 01fh, 05dh, 04dh, 0cbh                                                     ; 0x178b
+        PUBLIC  _O34_1790                   ; T32MINT T2 re-home mint (readout 102): iso-true 34:0x1790 = base 0x1725 + idx 0x6b (iso demand record 53:0x1be4)
+_O34_1790:
 @Op34_1790$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh                             ; 0x1790 | st2@ (57,0x2398) park @0x1791
         DB 0d8h, 0b8h, 008h, 000h                                                            ; 0x1799

@@ -9,8 +9,6 @@
         .286
 
         EXTRN   @Op1_41cb$qnv:FAR
-        EXTRN   @Op27_0c56$qnv:FAR
-        EXTRN   @Op27_0cc4$qnv:FAR
 
 SEG27C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG27C

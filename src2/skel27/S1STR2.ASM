@@ -7,15 +7,22 @@
 ;   lane 6: head [0x14b6,0x14db) = 37 B tail of the lane-5 fn (pure bytes, the lane
 ;   cut); strcat..strstr cluster FUN_1000_14db at 0x14db; lane ends 0x17a0 (746 B).
 ; GATE: obj_gate.py --target iso_extract/MAIN16.DLL --ordinal 1 --asm src2/skel27/S1STR2.ASM=0x14b6-0x17a0
+; MINTS 092-mintall16 (fn=2, data=0; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_14db$qnv@0x25 (iso-true 0001:14db)
+;   @Op1_15d2$qnv@0x11c (iso-true 0001:15d2)
 
         .286
 
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:_TEXT
+        PUBLIC  @Op1_14db$qnv
+        PUBLIC  @Op1_15d2$qnv
 
         DB 05eh,0fch,08bh,046h,006h,026h,089h,007h,0c4h,05eh,0fch,08bh,056h,00ah,08bh,046h          ; 0x14b6
         DB 008h,026h,089h,057h,004h,026h,089h,047h,002h,0b8h,001h,000h,0ebh,002h,033h,0c0h          ; 0x14c6
-        DB 05fh,05eh,0c9h,04dh,0cbh,045h,055h,08bh,0ech,083h,0ech,00ch,056h,057h,08ch,05eh          ; 0x14d6
+        DB 05fh,05eh,0c9h,04dh,0cbh
+@Op1_14db$qnv:
+        DB 045h,055h,08bh,0ech,083h,0ech,00ch,056h,057h,08ch,05eh
         DB 0f8h,090h,00eh,0e8h,027h,0ech,08eh,0d8h,08ch,016h,078h,03fh,0a1h,05ah,03fh,00bh          ; 0x14e6
         DB 006h,05ch,03fh,075h,00bh,00eh,0e8h,0d8h,0fch,089h,016h,05ch,03fh,0a3h,05ah,03fh          ; 0x14f6
         DB 08bh,016h,05ch,03fh,0a1h,05ah,03fh,089h,056h,0f6h,089h,046h,0f4h,0ebh,074h,0c4h          ; 0x1506
@@ -30,7 +37,9 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 056h,0f4h,076h,003h,0e9h,078h,0ffh,00eh,0e8h,0dch,0fch,089h,056h,0feh,089h,046h          ; 0x1596
         DB 0fch,08bh,056h,0feh,08bh,046h,0fch,089h,016h,07ch,03fh,0a3h,07ah,03fh,0ffh,076h          ; 0x15a6
         DB 0feh,0ffh,076h,0fch,0ffh,076h,006h,00eh,0e8h,000h,0feh,083h,0c4h,006h,08eh,05eh          ; 0x15b6
-        DB 0f8h,08bh,056h,0feh,08bh,046h,0fch,05fh,05eh,0c9h,04dh,0cbh,056h,057h,08ch,016h          ; 0x15c6
+        DB 0f8h,08bh,056h,0feh,08bh,046h,0fch,05fh,05eh,0c9h,04dh,0cbh
+@Op1_15d2$qnv:
+        DB 056h,057h,08ch,016h
         DB 060h,03fh,0c7h,006h,05eh,03fh,010h,000h,08ch,016h,068h,03fh,0c7h,006h,066h,03fh          ; 0x15d6
         DB 016h,000h,08ch,016h,064h,03fh,0c7h,006h,062h,03fh,014h,000h,0c4h,01eh,05eh,03fh          ; 0x15e6
         DB 026h,0c7h,047h,002h,000h,000h,026h,0c7h,007h,000h,000h,0c4h,01eh,066h,03fh,026h          ; 0x15f6

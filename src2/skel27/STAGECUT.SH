@@ -40,12 +40,20 @@ cp "$SDIR/EXT27.CPP"    "$W/SKEL27/SRC/"
 # stage to SRC - S27CUT.BAT compiles them via the S48F3/S48TW9 RSPs and
 # S27CUT-A.RSP swaps the renditions in (B keeps the DB cells)
 cp "$APP"/O48F3N.C "$APP"/O48TW9N.C "$W/SKEL27/SRC/"
+# the seg-53 band-ladder TRANCHE-1 TUs RETIRE with the w3c ord-53
+# cutover (20261028, boot #15) - O53T32A-K leave the link (census: zero
+# surviving demand, readout 078); the SEG53C band renders from the ten
+# O53_* cells. Only the seat Times TU (O53T32Z.C, S27T3Z.RSP) stages on:
+cp "$SDIR"/O53T32Z.C "$W/SKEL27/SRC/"
+# the T3 wave stems (34 T33x TU sources) + the pilot TU (O53T25A.CPP)
+# RETIRE with the same cutover - the O53 cell chain owns SEG53C.
+cp "$SDIR"/O53T25CZ.C "$W/SKEL27/SRC/"
 # the RTL 8.0 C0D (rtl8-adopt 2026-10-21): the target MAIN16.DLL's DGROUP
 # carries BCRTL8's C0D signature ('Copyright 1995' @0x5c + KERNELSTRING
 # @0x47 + FREELIBRARYSTRING @0x4e); the band link swaps C0DL -> the
 # in-gate TASM product (S27CUT.BAT cell, cwd=D:\SKEL27\INC so RULES.ASI
 # resolves to the RTL8 COMMON16 set - the twin DGDGATE.BAT law)
-cp "$SDIR/C0DG.ASM" "$W/SKEL27/"
+cp "$SDIR/C0DG.ASM" "$SDIR/C0DG.RSP" "$W/SKEL27/"
 mkdir -p "$W/SKEL27/INC"
 cp /Users/mitch/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BCRTL8/RTLINC/COMMON16/* "$W/SKEL27/INC/"
 # scaffold: TASM segments, entry stub, DEF, RSPs, compile RSPs, batch
@@ -125,7 +133,6 @@ cp "$SDIR"/S1STDIO.ASM "$W/SKEL27/"
 cp "$SDIR"/S1CTYPE.ASM "$SDIR"/S1CTP1.ASM "$SDIR"/S1CTP2.ASM \
   "$SDIR"/S1HEAPA.ASM "$SDIR"/S1HEAPB.ASM "$SDIR"/S1HEAPC.ASM \
   "$SDIR"/S1HEAPD.ASM "$SDIR"/S1HEAPE.ASM "$SDIR"/DG3E20T.ASM \
-  "$SDIR"/EXT27AM.ASM \
   "$SDIR"/XEXIT27.ASM "$SDIR"/XSAV027.ASM "$W/SKEL27/"
 # Q5 TRANCHE A (ticket 002-m16-q5-vacate, org run 20261027-1100): the
 # four DGROUP-side twins stage with the scaffold - XIOERR27/XPERR27/
@@ -135,8 +142,9 @@ cp "$SDIR"/S1CTYPE.ASM "$SDIR"/S1CTP1.ASM "$SDIR"/S1CTP2.ASM \
 # 20261027); EXT27AV/EXT27AM are KEEP (36/100 live publics; TU-track).
 cp "$SDIR"/XIOERR27.ASM "$SDIR"/XPERR27.ASM \
   "$SDIR"/XPUTC027.ASM "$SDIR"/XSUBAL27.ASM "$W/SKEL27/"
-# Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AM staging row stays -
-# KEEP (100 live alias publics; the vacate is the parked TU-track).
+# EXT27AM stops staging - the carrier vacate (boot #19; census readout
+# 091 + the mintall16 lane): the ASM file stays in src2/skel27 as a
+# derivation record.
 # seg-1 spine lanes 9+11+12+13 (org 20261023-1902, tickets 002/003):
 # S1REAL (the __realfmt island) + S1EHTBL (the EH park) + the S1EXIT*
 # exit band cells (S1EXITC = the REAL __errorBox; the EXT27AM mint
@@ -147,11 +155,18 @@ cp "$SDIR"/S1REAL.ASM "$SDIR"/S1EHTBL.ASM "$W/SKEL27/"
 cp "$SDIR"/S1EXIT.ASM "$SDIR"/S1EXITB.ASM "$SDIR"/S1EXITC.ASM \
   "$SDIR"/S1TIME.ASM "$SDIR"/S1TIMEB.ASM "$W/SKEL27/"
 cp "$SDIR"/S1TIME/GETDATE.OBJ "$SDIR"/S1TIME/SETDATE.OBJ "$W/SKEL27/OBJ/"
-# 005-wire-finish VACATE (org 20261023-1902): EXT27AV = the LINK-A-ONLY
-# SEG53C carrier twin of EXT27A (B keeps EXT27A.OBJ; see EXT27AV.ASM).
-cp "$SDIR"/EXT27AV.ASM "$W/SKEL27/"
-# Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AV staging row stays -
-# KEEP (36 live thunk publics; the vacate is the parked TU-track).
+# EXT27AV stops staging - the carrier vacate (boot #19; census readout
+# 091 + the mintall16 lane): the cp row retires with the RSP tail row;
+# the ASM file stays in src2/skel27 as a derivation record.
+# the T1 mint module (the EXT27AM retf form; LINK-A-ONLY) rides the same
+# scaffold staging (009-m16-ladder T1, 20261027-1100)
+# T32MINT stops staging - the T2 re-home (boot #22; readout 102): all 13
+# minted publics re-homed iso-true in their owner cells (mirror census
+# orphan = 0, FIXUPP+EXTDEF closure); the cp row retires with the RSP
+# tail row; the ASM file stays in src2/skel27 as a derivation record
+# (the EXT27AV 092-4 law).
+# the EXT27AV staging-row KEEP note retires with the carrier vacate
+# (boot #19; readout 091 + mintall16).
 # ord-48 landing (ticket 004-ord48): the 11 DB-verbatim SEG48C cells
 # (the O48F3N/O48TW9N BCC cutover stays UNWIRED this boot - kit parked).
 cp "$SDIR"/O48_0000.ASM "$SDIR"/O48_025C.ASM "$SDIR"/O48_0308.ASM \
@@ -288,7 +303,7 @@ cp "$SDIR"/O13_0000.ASM "$SDIR"/O13_023E.ASM "$SDIR"/O13_046C.ASM \
   "$SDIR"/O13_0DD0.ASM "$SDIR"/O13_1015.ASM "$SDIR"/O13_1259.ASM \
   "$SDIR"/O13_1483.ASM "$SDIR"/O13_16BE.ASM "$SDIR"/O13_18F8.ASM \
   "$SDIR"/O13_1B3B.ASM \
-  "$SDIR"/O53_0000.ASM "$SDIR"/O53_025C.ASM "$SDIR"/O53_04D4.ASM \
+  "$SDIR"/O53_0000.ASM "$SDIR"/O53_04D4.ASM \
   "$SDIR"/O53_06FB.ASM "$SDIR"/O53_0A00.ASM "$SDIR"/O53_0CB2.ASM \
   "$SDIR"/O53_10A5.ASM "$SDIR"/O53_13C0.ASM "$SDIR"/O53_1732.ASM \
   "$SDIR"/O53_19B9.ASM \
@@ -297,6 +312,16 @@ cp "$SDIR"/O13_0000.ASM "$SDIR"/O13_023E.ASM "$SDIR"/O13_046C.ASM \
   "$SDIR"/O18_0F01.ASM "$SDIR"/O18_1162.ASM "$SDIR"/O18_138F.ASM \
   "$SDIR"/O18_1721.ASM "$SDIR"/O18_1948.ASM "$SDIR"/O18_1BDE.ASM \
   "$SDIR"/O18_1E06.ASM "$W/SKEL27/"
+# BCC pilot (readout 003, org 20261029-0900): the O53_025C TASM cell
+# retires (stays as a derivation record); the SEG53C 0x25c band TU rides
+# BCC. The ext53fix post-processor stages too (host window, RUNCUT).
+cp "$SDIR"/O53B025C.CPP "$W/SKEL27/SRC/"
+cp "$SDIR"/O53B025C.RSP "$W/SKEL27/"
+cp "$SDIR"/O53B0CB2.CPP "$W/SKEL27/SRC/"
+cp "$SDIR"/O53B0CB2.RSP "$W/SKEL27/"
+cp "$SDIR"/O53B0000.CPP "$W/SKEL27/SRC/"
+cp "$SDIR"/O53B0000.RSP "$W/SKEL27/"
+cp "$SDIR"/ext53fix.py "$W/SKEL27/"
 # wave-W3D landing (w3d-manifest sec.1, wired 001-wire36, org
 # 20261024-0401): the 41 DB-verbatim SEG30C/SEG14C/SEG47C cells (ords
 # 30/14/47, 7,351 + 7,953 + 8,698 B; ALL-PARKED form; the ONE mint
@@ -526,12 +551,20 @@ echo "member OBJ gate: 31/31 staged"
 mkdir -p "$W/SKEL27/MEM"
 cp "$W"/SKEL27/OBJ/*.OBJ "$W/SKEL27/MEM/"
 cp "$SDIR/S1FPRCVT.ASM" "$W/SKEL27/"
+# the T3-wave carves (T33CAR/T33GRG/T337CT ASM) RETIRE with the w3c
+# ord-53 cutover (20261028, boot #15): their windows render from the
+# O53 cells; the ASM files stay in src2/skel27 as derivation records.
 # M4 chkstk swap (g1-chain 2026-10-22): the RTL8 H_CHKSTK.ASM verbatim twin
-cp "$SDIR"/HCHK27G.ASM "$W/SKEL27/"
+cp "$SDIR"/HCHK27G.ASM "$SDIR"/HCHK27G.RSP "$W/SKEL27/"
 cp "$SDIR"/SKELD27.C "$W/SKEL27/"
 cp "$SDIR"/S27CA.RSP "$SDIR"/S27CUTEH.RSP "$SDIR"/S27EHVS2.RSP \
   "$SDIR"/S27EHVS3.RSP "$SDIR"/S27STB.RSP \
-  "$SDIR"/S27PQ.RSP "$SDIR"/S48F3.RSP "$SDIR"/S48TW9.RSP "$W/SKEL27/"
+  "$SDIR"/S27PQ.RSP "$SDIR"/S48F3.RSP "$SDIR"/S48TW9.RSP \
+  "$SDIR"/S27T3Z.RSP \
+  "$SDIR"/S27T3Z2.RSP "$W/SKEL27/"
+# S27T3{A..K}/S27T3{30A..37C}/S27T325A.RSP stop staging - the w3c ord-53
+# cutover (20261028, boot #15): the stem/pilot compile tuples retire with
+# the BCC rows (the RSP files stay in src2/skel27 as derivation records).
 # S27FD.RSP stops staging - the T7BAB9B band-cell cutover (ticket
 # 002-task-wire28): FD07BA no longer compiles (see the SRC loop note)
 # S27EC.RSP stops staging - the straddle ruling (b), org 20261022-1613

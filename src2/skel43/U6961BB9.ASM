@@ -44,17 +44,29 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_480f$qnv:FAR
         EXTRN   @Op36_0cc8$qnv:FAR
-        EXTRN   @OpIMP_0001$qnv:FAR
-        EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   CREATESOLIDBRUSH:FAR
+        EXTRN   DELETEOBJECT:FAR
+        EXTRN   FILLRECT:FAR
+        EXTRN   GETSTOCKOBJECT:FAR
+        EXTRN   INVERTRECT:FAR
 
+        PUBLIC  @Op20_1696$qnv
+        PUBLIC  @Op20_16d0$qnv
+        PUBLIC  @Op20_170a$qnv
+        PUBLIC  @Op20_1744$qnv
+        PUBLIC  @Op20_1798$qnv
+        PUBLIC  @Op20_17ad$qnv
         PUBLIC  @Op20_19ce$qnv
         PUBLIC  @Op20_1a01$qnv
         PUBLIC  @Op20_1a6e$qnv
+        PUBLIC  @Op20_1aa1$qnv
+        PUBLIC  @Op20_1ac5$qnv
 
 SEG20C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG20C
 
 FN1696:
+@Op20_1696$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x1696
         DB 033h, 0c0h                                  ; 0x16a0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x16a2 9a +st3 -> (1,0x41cb) EMITTED
@@ -62,12 +74,14 @@ FN1696:
         DB 0feh, 083h, 0c4h, 004h, 00ah, 0c0h, 074h, 014h, 06ah, 001h, 06ah, 000h, 066h, 06ah, 000h, 0ffh ; 0x16b0
         DB 076h, 00ch, 0ffh, 076h, 00ah, 00eh, 0e8h, 095h, 0fbh, 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh ; 0x16c0; e8 -> 0x125e cross-cell
 FN16d0:
+@Op20_16d0$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x16d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x16dc 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0b2h, 0feh, 083h, 0c4h, 004h, 00ah, 0c0h ; 0x16e1; e8 -> 0x159d cross-cell
         DB 074h, 014h, 06ah, 001h, 06ah, 000h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 066h, 06ah, 000h, 00eh ; 0x16f0
         DB 0e8h, 05bh, 0fbh, 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh ; 0x1700; e8 -> 0x125e cross-cell
 FN170a:
+@Op20_170a$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x170a
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x1710
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1716 9a +st3 -> (1,0x41cb) EMITTED
@@ -76,6 +90,7 @@ FN170a:
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 066h, 06ah, 000h, 00eh, 0e8h, 021h, 0fbh, 083h, 0c4h, 00ch ; 0x1730; e8 -> 0x125e cross-cell
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x1740
 FN1744:
+@Op20_1744$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1744
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1750 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 083h, 03fh, 000h, 074h, 036h, 0c4h, 05eh ; 0x1755
@@ -84,11 +99,13 @@ FN1744:
         DB 06ah, 000h, 066h, 06ah, 000h, 00eh, 0e8h, 0d5h, 0fah, 083h, 0c4h, 00ch, 0c4h, 05eh, 006h, 026h ; 0x1780; e8 -> 0x125e cross-cell
         DB 0c7h, 007h, 000h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x1790
 FN1798:
+@Op20_1798$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x1798
         DB 08eh, 0d8h, 033h, 0c0h                      ; 0x17a0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x17a4 9a +st3 -> (1,0x41cb) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x17a9
 FN17ad:
+@Op20_17ad$qnv:
         DB 08ch, 0d0h, 090h                            ; 0x17ad
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x17b0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x17b9 9a +st3 -> (1,0x41cb) EMITTED
@@ -102,9 +119,9 @@ FN17c2:
         DB 026h, 08bh, 047h, 006h, 089h, 046h, 0fah, 0c4h, 05eh, 006h, 026h, 08bh, 007h, 089h, 046h, 0f8h ; 0x17f0
         DB 0c4h, 05eh, 006h, 026h, 08bh, 047h, 004h, 089h, 046h, 0fch, 00bh, 0f6h, 074h, 015h, 0c4h, 01eh ; 0x1800
         DB 08ch, 00dh, 026h, 0ffh, 077h, 002h, 016h, 08dh, 046h, 0f6h, 050h, 056h ; 0x1810
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x181c 9a +st3 -> IMPORT#3:81 EMITTED
+        CALL    FAR PTR FILLRECT                ; 0x181c 9a +st3 -> IMPORT#3:81 EMITTED
         DB 0ebh, 012h, 0c4h, 01eh, 08ch, 00dh, 026h, 0ffh, 077h, 002h, 016h, 08dh, 046h, 0f6h, 050h ; 0x1821
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1830 9a +st3 -> IMPORT#3:82 EMITTED
+        CALL    FAR PTR INVERTRECT                ; 0x1830 9a +st3 -> IMPORT#3:82 EMITTED
         DB 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1835
 FN183d:
         DB 08ch, 0d0h, 090h                            ; 0x183d
@@ -144,7 +161,7 @@ FN19ce:
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h ; 0x19d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x19db 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 000h                                  ; 0x19e0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x19e2 9a +st3 -> IMPORT#1:87 EMITTED
+        CALL    FAR PTR GETSTOCKOBJECT                ; 0x19e2 9a +st3 -> IMPORT#1:87 EMITTED
         DB 089h, 046h, 0fch, 0ffh, 076h, 0fch, 0ffh, 076h, 008h ; 0x19e7
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 0cbh, 0fdh, 083h, 0c4h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x19f0; e8 -> 0x17c2 intra-cell
         DB 0cbh                                        ; 0x1a00
@@ -156,10 +173,10 @@ FN1a01:
         DB 00ah, 026h, 08bh, 057h, 002h, 0c1h, 0eah, 008h, 0c1h, 0e2h, 008h, 00bh, 0c2h, 066h, 00fh, 0b7h ; 0x1a20
         DB 0c0h, 0c4h, 05eh, 00ah, 026h, 08bh, 057h, 004h, 0c1h, 0eah, 008h, 066h, 00fh, 0b6h, 0d2h, 066h ; 0x1a30
         DB 0c1h, 0e2h, 010h, 066h, 00bh, 0c2h, 066h, 00dh, 000h, 000h, 000h, 002h, 066h, 050h ; 0x1a40
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1a4e 9a +st3 -> IMPORT#1:66 EMITTED
+        CALL    FAR PTR CREATESOLIDBRUSH                ; 0x1a4e 9a +st3 -> IMPORT#1:66 EMITTED
         DB 08bh, 0f0h, 056h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 062h, 0fdh ; 0x1a53; e8 -> 0x17c2 intra-cell
         DB 083h, 0c4h, 006h, 056h                      ; 0x1a60
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1a64 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x1a64 9a +st3 -> IMPORT#1:69 EMITTED
         DB 05eh, 01fh, 05dh, 04dh, 0cbh                ; 0x1a69
 FN1a6e:
 @Op20_1a6e$qnv:                          ; = FN1A6E (the SEG20C wiring public)
@@ -167,21 +184,23 @@ FN1a6e:
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h ; 0x1a70
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1a7b 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 004h                                  ; 0x1a80
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1a82 9a +st3 -> IMPORT#1:87 EMITTED
+        CALL    FAR PTR GETSTOCKOBJECT                ; 0x1a82 9a +st3 -> IMPORT#1:87 EMITTED
         DB 089h, 046h, 0fch, 0ffh, 076h, 0fch, 0ffh, 076h, 008h ; 0x1a87
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 02bh, 0fdh, 083h, 0c4h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x1a90; e8 -> 0x17c2 intra-cell
         DB 0cbh                                        ; 0x1aa0
 FN1aa1:
+@Op20_1aa1$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1aa1
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1aad 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 004h, 0fdh, 083h, 0c4h ; 0x1ab2; e8 -> 0x17c2 intra-cell
         DB 006h, 01fh, 05dh, 04dh, 0cbh                ; 0x1ac0
 FN1ac5:
+@Op20_1ac5$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x1ac5
         DB 002h, 000h                                  ; 0x1ad0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1ad2 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 004h                                  ; 0x1ad7
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1ad9 9a +st3 -> IMPORT#1:87 EMITTED
+        CALL    FAR PTR GETSTOCKOBJECT                ; 0x1ad9 9a +st3 -> IMPORT#1:87 EMITTED
         DB 089h, 046h                                  ; 0x1ade
         DB 0fch, 0ffh, 076h, 00ah, 0ffh, 076h, 0fch, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 04ch ; 0x1ae0; e8 -> 0x183d intra-cell
         DB 0fdh, 083h, 0c4h, 008h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1af0
@@ -194,11 +213,11 @@ FN1afb:
         DB 0eah, 008h, 0c1h, 0e2h, 008h, 00bh, 0c2h, 066h, 00fh, 0b7h, 0c0h, 0c4h, 05eh, 00ch, 026h, 08bh ; 0x1b20
         DB 057h, 004h, 0c1h, 0eah, 008h, 066h, 00fh, 0b6h, 0d2h, 066h, 0c1h, 0e2h, 010h, 066h, 00bh, 0c2h ; 0x1b30
         DB 066h, 00dh, 000h, 000h, 000h, 002h, 066h, 050h ; 0x1b40
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1b48 9a +st3 -> IMPORT#1:66 EMITTED
+        CALL    FAR PTR CREATESOLIDBRUSH                ; 0x1b48 9a +st3 -> IMPORT#1:66 EMITTED
         DB 08bh, 0f0h, 0ffh                            ; 0x1b4d
         DB 076h, 00ah, 056h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0e0h, 0fch, 083h, 0c4h, 008h ; 0x1b50; e8 -> 0x183d intra-cell
         DB 056h                                        ; 0x1b60
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x1b61 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x1b61 9a +st3 -> IMPORT#1:69 EMITTED
         DB 05eh, 01fh, 05dh, 04dh, 0cbh                ; 0x1b66
 FN1b6b:
         DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x1b6b

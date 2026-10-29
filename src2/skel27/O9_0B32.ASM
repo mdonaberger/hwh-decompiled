@@ -12,6 +12,8 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 004-wave-w2c, org run 20261023-2328, lane WaveW2c.
 ; MINTS 004-st3-mint (fn=2, data=1, record-demand asserted):
 ;   @Op9_0b32$qnv@0x0b32, @Op9_0c1a$qnv@0x0c1a, @Op9_0c31$qnv@0x0c31
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @MenuAssign9$qnvt1@0x0 (iso-true 0009:0b32)
 
 
         .286
@@ -35,9 +37,11 @@
 SEG09C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
-        PUBLIC  @Op9_0b32$qnv, @Op9_0c1a$qnv, @Op9_0c31$qnv
+        PUBLIC  @Op9_0b32$qnv, @Op9_0c1a$qnv, @Op9_0c31$qnv, _O9_0c1a
+        PUBLIC  @MenuAssign9$qnvt1
 
 @Op9_0b32$qnv:
+@MenuAssign9$qnvt1:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h      ; 0x0b32 | st2@ (57,0x050c) park @0x0b33
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0b3f st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 00ah, 000h, 075h, 00eh, 01eh, 068h, 00ch, 005h                  ; 0x0b44
@@ -74,6 +78,7 @@ SEG09C  SEGMENT WORD PUBLIC 'CODE'
         DB 018h, 000h, 05ch, 000h                                                            ; 0x0c12 | st2@ (57,0x050c) park @0x0c1b
         DD     FAR PTR @Op9_0c31$qnv                                                         ; 0x0c16 st3@ (9,0xc31) EMITTED
 @Op9_0c1a$qnv:
+_O9_0c1a:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0c1a
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0c26 st3@ (1,0x4106) EMITTED
         DB 0b0h, 001h, 01fh, 05dh, 04dh, 0cbh                                                ; 0x0c2b

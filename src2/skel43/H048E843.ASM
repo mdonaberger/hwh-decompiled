@@ -9,12 +9,6 @@
         .286
 
         EXTRN   @Op1_41cb$qnv:FAR
-        EXTRN   @Op27_090a$qnv:FAR
-        EXTRN   @Op27_094e$qnv:FAR
-        EXTRN   @Op27_0d4f$qnv:FAR
-        EXTRN   @Op27_0f03$qnv:FAR
-        EXTRN   @Op27_0f4e$qnv:FAR
-        EXTRN   @Op27_101a$qnv:FAR
         EXTRN   @Op36_0cfe$qnv:FAR
         EXTRN   @Op37_029c$qnv:FAR
         EXTRN   @Op37_0e6c$qnv:FAR

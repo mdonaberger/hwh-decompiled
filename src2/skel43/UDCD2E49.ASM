@@ -25,28 +25,32 @@
 
         .286
 
+        EXTRN   SENDMESSAGE:FAR
+
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
 
+        PUBLIC  @Op34_2dcd$qnv
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
+@Op34_2dcd$qnv:                         ; = the XL1628-requested provider mint (seg 34 offset 0x2dcd)
 FN2dcd:
         DB 08ch, 0d0h, 090h                            ; 0x2dcd
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h, 000h ; 0x2dd0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2dda 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 08bh                                        ; 0x2ddf
         DB 046h, 00ch, 048h, 089h, 046h, 0f8h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh ; 0x2de0
         DB 0e8h, 0aeh, 0d3h, 083h, 0c4h, 006h, 089h, 056h, 0fch, 089h, 046h, 0fah, 0c4h, 05eh, 0fah, 026h ; 0x2df0; e8 -> 0x01a1 cross-cell
         DB 08bh, 047h, 00eh, 03dh, 012h, 000h, 074h, 007h, 03dh, 013h, 000h, 074h, 01ch, 0ebh, 01ch, 0c4h ; 0x2e00
         DB 05eh, 0fah, 026h, 0c4h, 05fh, 004h, 026h, 0ffh, 037h, 068h, 003h, 004h, 0ffh, 076h, 0f8h, 066h ; 0x2e10
         DB 06ah, 000h                                  ; 0x2e20
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x2e22 9a +st3 -> IMPORT#3:111 EMITTED
+        CALL    FAR PTR SENDMESSAGE               ; 0x0056 9a +st3 -> USER.111 SENDMESSAGE
         DB 0ebh, 004h, 0ebh, 002h, 0ebh, 000h, 08dh, 066h, 0feh ; 0x2e27
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x2e30
 FN2e34:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x2e34
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2e40 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0074 9a +st3 -> (1,0x41cb) X2942
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x2e45
 
 SEG34C  ENDS

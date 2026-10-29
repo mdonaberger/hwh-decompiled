@@ -55,8 +55,31 @@
         EXTRN   @Op40_3cb6$qnv:FAR
         EXTRN   @Op40_3cdd$qnv:FAR
         EXTRN   @Op40_3d4e$qnv:FAR
+        EXTRN   @Op40_0778$qnv:FAR
+        EXTRN   @Op1_50a0$qnv:FAR
+        EXTRN   @Op1_5051$qnv:FAR
+        EXTRN   @Op1_15dc$qnv:FAR
+        EXTRN   @Op1_415e$qnv:FAR
+        EXTRN   @Op1_40be$qnv:FAR
+        EXTRN   @Op1_45f7$qnv:FAR
+        EXTRN   @Op1_13c2$qnv:FAR
+        EXTRN   @Op1_4598$qnv:FAR
+        EXTRN   @Op1_521f$qnv:FAR
+        EXTRN   @Op1_1410$qnv:FAR
+        EXTRN   @Op1_148f$qnv:FAR
+        EXTRN   @Op1_45b4$qnv:FAR
 
 ; zero-length DGROUP member + group def (the BCC-TU form)
+        PUBLIC  @Op41_01b0$qnv
+        PUBLIC  @Op41_028f$qnv
+        PUBLIC  @Op41_0257$qnv
+        PUBLIC  @Op41_0697$qnv
+        PUBLIC  @Op41_02d5$qnv
+        PUBLIC  @Op41_01c7$qnv
+        PUBLIC  @Op41_0215$qnv
+        PUBLIC  @Op41_00e8$qnv
+        PUBLIC  @Op41_0304$qnv
+        PUBLIC  @Op56_0304$qnv
 _DATA   SEGMENT WORD PUBLIC 'DATA'
 _DATA   ENDS
 DGROUP  GROUP _DATA
@@ -66,18 +89,19 @@ SEG41C  SEGMENT WORD PUBLIC 'CODE'
 
 ; ===== [0x00e8,...) fn1 - the xalloc-string build/throw (200 B, 9 rec) =====
 L00E8:
+@Op41_00e8$qnv:
         DB      045h,055h,08Bh,0ECh,083h,0ECh,022h,056h,057h,0B8h,0FFh,0FFh,0BBh,0FFh,0FFh; 0x00e8 |EU...."VW......|
         call    FAR PTR @Op40_3cdd$qnv          ; 0x00f7 9a +st3 (emitted fixup)
         DB      08Bh,046h,006h,00Bh,046h,008h,075h,012h,06Ah,004h; 0x00fc |.F..F.u.j.|
-        call    FAR PTR @Op1_402a$qnv           ; 0x0106 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_415e$qnv             ; 0x001f 9a +st3 -> (1,0x415e) X2942
         DB      059h,089h,056h,008h,089h,046h,006h,00Bh,0C2h,074h,075h; 0x010b |Y.V..F...tu|
 L0116:
         DB      06Ah,00Ch                                       ; 0x0116 |j.|
-        call    FAR PTR @Op1_402a$qnv           ; 0x0118 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_415e$qnv             ; 0x0031 9a +st3 -> (1,0x415e) X2942
         DB      059h,089h,056h,0FEh,089h,046h,0FCh,00Bh,0C2h,074h,053h,0C7h,046h,0EAh,00Eh,000h; 0x011d |Y.V..F...tS.F...|
         DB      06Ah,000h,06Ah,000h,06Ah,000h,06Ah,000h,08Bh,046h,00Ah,00Bh,046h,00Ch,074h,010h; 0x012d |j.j.j.j..F..F.t.|
         DB      0FFh,076h,00Ch,0FFh,076h,00Ah                   ; 0x013d |.v..v.|
-        call    FAR PTR @Op1_0f52$qnv           ; 0x0143 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_15dc$qnv             ; 0x005c 9a +st3 -> (1,0x15dc) X2942
         DB      083h,0C4h,004h,0EBh,002h                        ; 0x0148 |.....|
 L014D:
         DB      033h,0C0h                                       ; 0x014d |3.|
@@ -95,30 +119,58 @@ L018B:
         call    FAR PTR @Op40_3d4e$qnv          ; 0x01a0 9a +st3 (emitted fixup)
         DB      08Bh,056h,008h,08Bh,046h,006h,05Fh,05Eh,0C9h,04Dh,0CBh; 0x01a5 |.V..F._^.M.|
 ; ===== [0x01b0,...) island2 - raw TD tables (340 B, 8 rec) =====
-        DB      004h,000h,090h,020h,00Ah,000h,0FFh,0FFh,000h,000h,054h,053h,074h,072h,069h,06Eh; 0x01b0 |... ......TStrin|
-        DB      067h,052h,065h,066h,020h,02Ah,000h,004h,000h,003h,000h,026h,000h,0FFh,0FFh,007h; 0x01c0 |gRef *.....&....|
+@Op41_01b0$qnv:                          ; = iso 0x01b0 (the step-2b record-program public)
+        DB 004h, 000h, 090h, 020h, 00ah, 000h     ; 0x01b0
+        DD      FAR PTR @Op41_028f$qnv            ; 0x00ce dd +st3 -> (41,0x028f) X2942
+        DB 054h, 053h, 074h, 072h, 069h, 06eh     ; 0x01ba
+        DB 067h, 052h, 065h, 066h, 020h, 02Ah, 000h ; 0x01c0
+@Op41_01c7$qnv:                          ; = iso 0x01c7 (the step-2b record-program public)
+        DB 004h, 000h, 003h, 000h, 026h, 000h, 0FFh, 0FFh, 007h ; 0x01c7
         DB      000h,03Ah,000h,046h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h; 0x01d0 |.:.F............|
-        DB      000h,002h,000h,002h,000h,0FFh,0FFh,000h,000h,005h,000h,04Ah,000h,073h,074h,072h; 0x01e0 |...........J.str|
+        DB 000h, 002h, 000h, 002h, 000h           ; 0x01e0
+        DD      FAR PTR @Op1_5051$qnv             ; 0x00fd dd +st3 -> (1,0x5051) X2942
+        DB 005h, 000h, 04ah, 000h, 073h, 074h, 072h  ; 0x01e9
         DB      069h,06Eh,067h,03Ah,03Ah,06Ch,065h,06Eh,067h,074h,068h,065h,072h,072h,06Fh,072h; 0x01f0 |ing::lengtherror|
-        DB      000h,0FFh,0FFh,000h,000h,000h,000h,003h,000h,000h,000h,000h,000h,000h,000h,000h; 0x0200 |................|
-        DB      000h,000h,000h,000h,000h,006h,000h,003h,000h,026h,000h,0FFh,0FFh,007h,000h,02Eh; 0x0210 |.........&......|
+        DB 000h                                   ; 0x0200
+        DD      FAR PTR @Op41_0257$qnv            ; 0x0119 dd +st3 -> (41,0x0257) X2942
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0205
+        DB 000h, 000h, 000h, 000h, 000h ; 0x0210
+@Op41_0215$qnv:                          ; = iso 0x0215 (the step-2b record-program public)
+        DB 006h, 000h, 003h, 000h, 026h, 000h, 0FFh, 0FFh, 007h, 000h, 02Eh ; 0x0215
         DB      000h,03Ah,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,002h; 0x0220 |.:..............|
-        DB      000h,002h,000h,0FFh,0FFh,000h,000h,005h,000h,03Eh,000h,078h,061h,06Ch,06Ch,06Fh; 0x0230 |.........>.xallo|
-        DB      063h,000h,000h,0FFh,0FFh,000h,000h,000h,000h,003h,000h,000h,000h,000h,000h,000h; 0x0240 |c...............|
-        DB      000h,000h,000h,000h,000h,000h,000h,004h,000h,003h,000h,026h,000h,0FFh,0FFh,003h; 0x0250 |...........&....|
+        DB 000h, 002h, 000h                       ; 0x0230
+        DD      FAR PTR @Op1_50a0$qnv             ; 0x014b dd +st3 -> (1,0x50a0) X2942
+        DB 005h, 000h, 03eh, 000h, 078h, 061h, 06ch, 06ch, 06fh  ; 0x0237
+        DB 063h, 000h, 000h                       ; 0x0240
+        DD      FAR PTR @Op41_0257$qnv            ; 0x015b dd +st3 -> (41,0x0257) X2942
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0247
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0250
+@Op41_0257$qnv:                         ; = the X2942 provider mint (seg 41 offset 0x0257)
+        DB 004h, 000h, 003h, 000h, 026h, 000h, 0ffh, 0ffh, 003h  ; 0x0257
         DB      000h,02Ch,000h,030h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h; 0x0260 |.,.0............|
-        DB      000h,001h,000h,001h,000h,0FFh,0FFh,000h,000h,005h,000h,034h,000h,078h,06Dh,073h; 0x0270 |...........4.xms|
-        DB      067h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,00Ch; 0x0280 |g...............|
+        DB 000h, 001h, 000h, 001h, 000h           ; 0x0270
+        DD      FAR PTR @Op40_0778$qnv            ; 0x018d dd +st3 -> (40,0x0778) X2942
+        DB 005h, 000h, 034h, 000h, 078h, 06dh, 073h  ; 0x0279
+        DB 067h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0280
+@Op41_028f$qnv:                         ; = the X2942 provider mint (seg 41 offset 0x028f)
+        DB 00ch                                   ; 0x028f
         DB      000h,003h,000h,026h,000h,0FFh,0FFh,007h,000h,032h,000h,03Eh,000h,000h,000h,000h; 0x0290 |...&.....2.>....|
-        DB      000h,000h,000h,000h,000h,000h,000h,000h,000h,001h,000h,001h,000h,0FFh,0FFh,000h; 0x02a0 |................|
-        DB      000h,005h,000h,042h,000h,054h,053h,074h,072h,069h,06Eh,067h,052h,065h,066h,000h; 0x02b0 |...B.TStringRef.|
-        DB      000h,0FFh,0FFh,000h,000h,000h,000h,003h,000h,000h,000h,000h,000h,000h,000h,000h; 0x02c0 |................|
-        DB      000h,000h,000h,000h,000h,002h,000h,003h,000h,01Ah,000h,0FFh,0FFh,001h,000h,026h; 0x02d0 |...............&|
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 001h, 000h, 001h, 000h  ; 0x02a0
+        DD      FAR PTR @Op41_0697$qnv            ; 0x01c5 dd +st3 -> (41,0x0697) X2942
+        DB 005h, 000h, 042h, 000h, 054h, 053h, 074h, 072h, 069h, 06eh, 067h, 052h, 065h, 066h, 000h  ; 0x02b1
+        DB 000h                                   ; 0x02c0
+        DD      FAR PTR @Op41_02d5$qnv            ; 0x01d9 dd +st3 -> (41,0x02d5) X2942
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x02c5
+        DB 000h, 000h, 000h, 000h, 000h           ; 0x02d0
+@Op41_02d5$qnv:                         ; = the X2942 provider mint (seg 41 offset 0x02d5)
+        DB 002h, 000h, 003h, 000h, 01ah, 000h, 0ffh, 0ffh, 001h, 000h, 026h  ; 0x02d5
         DB      000h,02Ah,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,054h; 0x02e0 |.*.............T|
         DB      052h,065h,066h,065h,072h,065h,06Eh,063h,065h,000h,000h,000h,000h,000h,000h,000h; 0x02f0 |Reference.......|
         DB      000h,000h,000h,000h                             ; 0x0300 |....|
 ; ===== [0x0304,...) A (133 B, 7 rec) =====
 L0304:
+@Op56_0304$qnv:
+@Op41_0304$qnv:
         DB      045h,055h,08Bh,0ECh,083h,0ECh,01Eh,056h,057h,0B8h,0FFh,0FFh,0BBh,0FFh,0FFh; 0x0304 |EU.....VW......|
         call    FAR PTR @Op40_3cdd$qnv          ; 0x0313 9a +st3 (emitted fixup)
         call    FAR PTR @Op40_3cb6$qnv          ; 0x0318 9a +st3 (emitted fixup)
@@ -131,7 +183,7 @@ L0304:
         DB      006h                                            ; 0x0367 |.|
 L0368:
         DB      0F6h,046h,00Ah,001h,074h,00Eh,0FFh,076h,008h,0FFh,076h,006h; 0x0368 |.F..t..v..v.|
-        call    FAR PTR @Op1_3f8a$qnv           ; 0x0374 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_40be$qnv             ; 0x028d 9a +st3 -> (1,0x40be) X2942
         DB      083h,0C4h,004h                                  ; 0x0379 |...|
 L037C:
         DB      0FFh,076h,0E2h                                  ; 0x037c |.v.|
@@ -146,7 +198,9 @@ L03B7:
         DB      033h,0C0h                                       ; 0x03b7 |3.|
 L03B9:
         DB      00Bh,0C0h,075h,077h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,005h,068h,0FFh; 0x03b9 |..uwj.j.j.j.j.h.|
-        DB      0FFh,068h,0FFh,0FFh,06Ah,000h,06Ah,000h,0C7h,046h,0E6h,006h,000h,01Eh,068h,00Ch; 0x03c9 |.h..j.j..F....h@| ; TWIN UN 0x460C bound (M16 0x4C40)
+        DB 0ffh, 068h                             ; 0x03c9
+        DB      0ffh, 0ffh                     ; 0x02e3 +st5 -> (1,0x521f) X2942 (XSegRevert-113: was DW SEG @Op1_521f$qnv; ff ff placeholder + st5_sites.json loc5 row)
+        DB 06ah, 000h, 06ah, 000h, 0c7h, 046h, 0e6h, 006h, 000h, 01eh, 068h, 00ch  ; 0x03cd
         DB      046h,016h,08Dh,046h,0FCh,050h,090h,00Eh,0E8h,004h,0FDh,083h,0C4h,008h,08Dh,046h; 0x03d9 |L..F.P.........F|
         DB      0FCh,016h,050h,016h,08Dh,046h,0F8h,050h         ; 0x03e9 |..P..F.P|
         call    FAR PTR @Op40_060a$qnv          ; 0x03f1 9a +st3 (emitted fixup)
@@ -170,7 +224,9 @@ L046F:
         DB      033h,0C0h                                       ; 0x046f |3.|
 L0471:
         DB      00Bh,0C0h,075h,077h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,005h,068h,0FFh; 0x0471 |..uwj.j.j.j.j.h.|
-        DB      0FFh,068h,0FFh,0FFh,06Ah,000h,06Ah,000h,0C7h,046h,0E6h,006h,000h,01Eh,068h,02Ah; 0x0481 |.h..j.j..F....h^| ; TWIN UN 0x462A bound (M16 0x4C5E)
+        DB 0ffh, 068h                             ; 0x0481
+        DB      0ffh, 0ffh                     ; 0x039b +st5 -> (1,0x521f) X2942 (XSegRevert-113: was DW SEG @Op1_521f$qnv; ff ff placeholder + st5_sites.json loc5 row)
+        DB 06ah, 000h, 06ah, 000h, 0c7h, 046h, 0e6h, 006h, 000h, 01eh, 068h, 02ah  ; 0x0485
         DB      046h,016h,08Dh,046h,0FCh,050h,090h,00Eh,0E8h,04Ch,0FCh,083h,0C4h,008h,08Dh,046h; 0x0491 |L..F.P...L.....F|
         DB      0FCh,016h,050h,016h,08Dh,046h,0F8h,050h         ; 0x04a1 |..P..F.P|
         call    FAR PTR @Op40_060a$qnv          ; 0x04a9 9a +st3 (emitted fixup)
@@ -194,7 +250,9 @@ L0524:
         DB      033h,0C0h                                       ; 0x0524 |3.|
 L0526:
         DB      00Bh,0C0h,075h,077h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,000h,06Ah,005h,068h,0FFh; 0x0526 |..uwj.j.j.j.j.h.|
-        DB      0FFh,068h,0FFh,0FFh,06Ah,000h,06Ah,000h,0C7h,046h,0E6h,006h,000h,01Eh,068h,048h; 0x0536 |.h..j.j..F....h|| ; TWIN UN 0x4648 bound (M16 0x4C7C)
+        DB 0ffh, 068h                             ; 0x0536
+        DB      0ffh, 0ffh                     ; 0x0450 +st5 -> (1,0x521f) X2942 (XSegRevert-113: was DW SEG @Op1_521f$qnv; ff ff placeholder + st5_sites.json loc5 row)
+        DB 06ah, 000h, 06ah, 000h, 0c7h, 046h, 0e6h, 006h, 000h, 01eh, 068h, 048h  ; 0x053a
         DB      046h,016h,08Dh,046h,0FCh,050h,090h,00Eh,0E8h,097h,0FBh,083h,0C4h,008h,08Dh,046h; 0x0546 |L..F.P.........F|
         DB      0FCh,016h,050h,016h,08Dh,046h,0F8h,050h         ; 0x0556 |..P..F.P|
         call    FAR PTR @Op40_060a$qnv          ; 0x055e 9a +st3 (emitted fixup)
@@ -212,14 +270,14 @@ L05A1:
 ; ===== [0x05ae,...) E (233 B, 6 rec) =====
 L05AE:
         DB      045h,055h,08Bh,0ECh,056h,057h,08Bh,046h,006h,00Bh,046h,008h,075h,015h,06Ah,00Ch; 0x05ae |EU..VW.F..F.u.j.|
-        call    FAR PTR @Op1_402a$qnv           ; 0x05be 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_415e$qnv             ; 0x04d7 9a +st3 -> (1,0x415e) X2942
         DB      059h,089h,056h,008h,089h,046h,006h,00Bh,0C2h,075h,003h,0E9h,0A9h,000h; 0x05c3 |Y.V..F...u....|
 L05D1:
         DB      0C4h,05Eh,006h,026h,0C7h,007h,001h,000h,026h,0C7h,047h,00Ah,000h,000h,08Bh,046h; 0x05d1 |.^.&....&.G....F|
         DB      00Eh,003h,046h,014h,026h,089h,047h,006h,026h,08Bh,047h,006h,003h,046h,016h,050h; 0x05e1 |..F.&.G.&.G..F.P|
         DB      090h,00Eh,0E8h,03Bh,002h,059h,0C4h,05Eh,006h,026h,089h,047h,008h,026h,08Bh,047h; 0x05f1 |.....Y.^.&.G.&.G|
         DB      008h,040h,050h                                  ; 0x0601 |.@P|
-        call    FAR PTR @Op1_4552$qnv           ; 0x0604 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_4598$qnv             ; 0x051d 9a +st3 -> (1,0x4598) X2942
         DB      059h,0C4h,05Eh,006h,026h,089h,057h,004h,026h,089h,047h,002h,026h,08Bh,047h,002h; 0x0609 |Y.^.&.W.&.G.&.G.|
         DB      026h,00Bh,047h,004h,075h,00Ch,01Eh,068h,0C4h,043h; 0x0619 |&.G.u..h.J| ; TWIN UN 0x43C4 bound (M16 0x4A00)
         call    FAR PTR @Op40_045d$qnv          ; 0x0623 9a +st3 (emitted fixup)
@@ -227,10 +285,10 @@ L05D1:
 L062B:
         DB      0FFh,076h,00Eh,0FFh,076h,00Ch,0FFh,076h,00Ah,0C4h,05Eh,006h,026h,0FFh,077h,004h; 0x062b |.v..v..v..^.&.w.|
         DB      026h,0FFh,077h,002h                             ; 0x063b |&.w.|
-        call    FAR PTR @Op1_0e00$qnv           ; 0x063f 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_13c2$qnv             ; 0x0558 9a +st3 -> (1,0x13c2) X2942
         DB      083h,0C4h,00Ah,0FFh,076h,014h,0FFh,076h,012h,0FFh,076h,010h,0C4h,05Eh,006h,026h; 0x0644 |....v..v..v..^.&|
         DB      08Bh,047h,002h,003h,046h,00Eh,026h,0FFh,077h,004h,050h; 0x0654 |.G..F.&.w.P|
-        call    FAR PTR @Op1_0e00$qnv           ; 0x065f 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_13c2$qnv             ; 0x0578 9a +st3 -> (1,0x13c2) X2942
         DB      083h,0C4h,00Ah,0C4h,05Eh,006h,026h,0C4h,05Fh,002h,08Bh,046h,00Eh,003h,046h,014h; 0x0664 |....^.&._..F..F.|
         DB      003h,0D8h,026h,0C6h,007h,000h                   ; 0x0674 |..&...|
 L067A:
@@ -238,15 +296,16 @@ L067A:
         DB      08Bh,0D8h,08Eh,0C2h,026h,083h,007h,001h,026h,083h,057h,002h,000h,08Bh,056h,008h; 0x067f |....&...&.W...V.|
         DB      08Bh,046h,006h,05Fh,05Eh,05Dh,04Dh,0CBh         ; 0x068f |.F._^]M.|
 ; ===== [0x0697,...) F (98 B, 7 rec) =====
+@Op41_0697$qnv:                         ; = the X2942 provider mint (seg 41 offset 0x0697)
 L0697:
         DB      045h,055h,08Bh,0ECh,083h,0ECh,01Eh,056h,057h,0B8h,0FFh,0FFh,0BBh,0FFh,0FFh; 0x0697 |EU.....VW......|
         call    FAR PTR @Op40_3cdd$qnv          ; 0x06a6 9a +st3 (emitted fixup)
         call    FAR PTR @Op40_3cb6$qnv          ; 0x06ab 9a +st3 (emitted fixup)
         DB      08Bh,0D8h,08Eh,0C2h,026h,083h,02Fh,001h,026h,083h,05Fh,002h,000h,08Bh,046h,006h; 0x06b0 |....&./.&._...F.|
         DB      00Bh,046h,008h,074h,027h,0C4h,05Eh,006h,026h,0FFh,077h,004h,026h,0FFh,077h,002h; 0x06c0 |.F.t..^.&.w.&.w.|
-        call    FAR PTR @Op1_45b1$qnv           ; 0x06d0 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x05e9 9a +st3 -> (1,0x45f7) X2942
         DB      083h,0C4h,004h,0F6h,046h,00Ah,001h,074h,00Eh,0FFh,076h,008h,0FFh,076h,006h; 0x06d5 |....F..t..v..v.|
-        call    FAR PTR @Op1_3f8a$qnv           ; 0x06e4 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_40be$qnv             ; 0x05fd 9a +st3 -> (1,0x40be) X2942
         DB      083h,0C4h,004h                                  ; 0x06e9 |...|
 L06EC:
         DB      0FFh,076h,0E2h                                  ; 0x06ec |.v.|
@@ -259,7 +318,7 @@ L06EC:
         DB      012h,001h,059h,089h,046h,0E0h,0C4h,05Eh,006h,026h,08Bh,047h,008h,02Bh,046h,0E0h; 0x071d |..Y.F..^.&.G.+F.|
         DB      03Bh,006h,00Ah,046h,076h,027h,08Bh,046h,0E0h,040h,050h,026h,0FFh,077h,004h,026h; 0x072d |..>Lv..F.@P&.w.&| ; TWIN UN 0x460A bound (M16 0x4C3E)
         DB      0FFh,077h,002h                                  ; 0x073d |.w.|
-        call    FAR PTR @Op1_456e$qnv           ; 0x0740 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_45b4$qnv             ; 0x0659 9a +st3 -> (1,0x45b4) X2942
         DB      083h,0C4h,006h,0C4h,05Eh,006h,026h,089h,057h,004h,026h,089h,047h,002h,08Bh,046h; 0x0745 |....^.&.W.&.G..F|
         DB      0E0h,026h,089h,047h,008h                        ; 0x0755 |.&.G.|
 L075A:
@@ -272,7 +331,7 @@ L075A:
         DB      0C4h,05Eh,006h,026h,0FFh,077h,006h,090h,00Eh,0E8h,0AAh,000h,059h,089h,046h,0E0h; 0x077b |.^.&.w......Y.F.|
         DB      0C4h,05Eh,006h,026h,08Bh,047h,008h,02Bh,046h,0E0h,03Bh,006h,00Ah,046h,076h,027h; 0x078b |.^.&.G.+F...>Lv.| ; TWIN UN 0x460A bound (M16 0x4C3E)
         DB      08Bh,046h,0E0h,040h,050h,026h,0FFh,077h,004h,026h,0FFh,077h,002h; 0x079b |.F.@P&.w.&.w.|
-        call    FAR PTR @Op1_456e$qnv           ; 0x07a8 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_45b4$qnv             ; 0x06c1 9a +st3 -> (1,0x45b4) X2942
         DB      083h,0C4h,006h,0C4h,05Eh,006h,026h,089h,057h,004h,026h,089h,047h,002h,08Bh,046h; 0x07ad |....^.&.W.&.G..F|
         DB      0E0h,026h,089h,047h,008h                        ; 0x07bd |.&.G.|
 L07C2:
@@ -285,7 +344,7 @@ L07CF:
         call    FAR PTR @Op40_3cdd$qnv          ; 0x07de 9a +st3 (emitted fixup)
         DB      0C4h,05Eh,006h,08Bh,046h,00Ah,026h,089h,047h,008h,026h,08Bh,047h,008h,040h,050h; 0x07e3 |.^..F.&.G.&.G.@P|
         DB      026h,0FFh,077h,004h,026h,0FFh,077h,002h         ; 0x07f3 |&.w.&.w.|
-        call    FAR PTR @Op1_456e$qnv           ; 0x07fb 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_45b4$qnv             ; 0x0714 9a +st3 -> (1,0x45b4) X2942
         DB      083h,0C4h,006h,0C4h,05Eh,006h,026h,089h,057h,004h,026h,089h,047h,002h,026h,08Bh; 0x0800 |....^.&.W.&.G.&.|
         DB      047h,002h,026h,00Bh,047h,004h,075h,00Ch,01Eh,068h,0C4h,043h; 0x0810 |G.&.G.u..h.J| ; TWIN UN 0x43C4 bound (M16 0x4A00)
         call    FAR PTR @Op40_045d$qnv          ; 0x081c 9a +st3 (emitted fixup)
@@ -312,7 +371,7 @@ L0831:
 L08B9:
         DB      0C4h,05Eh,006h,026h,08Bh,047h,008h,02Bh,046h,0DAh,03Bh,006h,00Ah,046h,076h,05Fh; 0x08b9 |.^.&.G.+F...>Lv_| ; TWIN UN 0x460A bound (M16 0x4C3E)
         DB      026h,0F6h,047h,00Ah,001h,075h,058h,08Bh,046h,0DAh,040h,050h; 0x08c9 |&.G..uX.F.@P|
-        call    FAR PTR @Op1_4552$qnv           ; 0x08d5 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_4598$qnv             ; 0x07ee 9a +st3 -> (1,0x4598) X2942
         DB      059h,089h,056h,0E0h,089h,046h,0DEh,0C4h,05Eh,006h,026h,08Bh,047h,002h,026h,00Bh; 0x08da |Y.V..F..^.&.G.&.|
         DB      047h,004h,075h,00Ch,01Eh,068h,0C4h,043h         ; 0x08ea |G.u..h.J| ; TWIN UN 0x43C4 bound (M16 0x4A00)
         call    FAR PTR @Op40_045d$qnv          ; 0x08f2 9a +st3 (emitted fixup)
@@ -320,7 +379,7 @@ L08B9:
 L08FA:
         DB      083h,07Eh,00Ah,000h,074h,01Ch,0FFh,076h,00Ah,0C4h,05Eh,006h,026h,0FFh,077h,004h; 0x08fa |.~..t..v..^.&.w.|
         DB      026h,0FFh,077h,002h,0FFh,076h,0E0h,0FFh,076h,0DEh; 0x090a |&.w..v..v.|
-        call    FAR PTR @Op1_0e00$qnv           ; 0x0914 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_13c2$qnv             ; 0x082d 9a +st3 -> (1,0x13c2) X2942
         DB      083h,0C4h,00Ah                                  ; 0x0919 |...|
 L091C:
         DB      0C4h,05Eh,006h,08Bh,046h,0DAh,026h,089h,047h,008h,0EBh,011h; 0x091c |.^..F.&.G...|
@@ -334,17 +393,17 @@ L0956:
         DB      0C4h,05Eh,006h,026h,08Bh,047h,006h,02Bh,046h,00Ah,02Bh,046h,00Ch,050h,026h,08Bh; 0x0956 |.^.&.G.+F.+F.P&.|
         DB      047h,002h,003h,046h,00Ah,003h,046h,00Ch,026h,0FFh,077h,004h,050h,08Bh,046h,0DEh; 0x0966 |G..F..F.&.w.P.F.|
         DB      003h,046h,00Ah,003h,046h,012h,0FFh,076h,0E0h,050h; 0x0976 |.F..F..v.P|
-        call    FAR PTR @Op1_0ecd$qnv           ; 0x0980 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_148f$qnv             ; 0x0899 9a +st3 -> (1,0x148f) X2942
         DB      083h,0C4h,00Ah                                  ; 0x0985 |...|
 L0988:
         DB      083h,07Eh,012h,000h,074h,03Ch,08Bh,046h,00Eh,00Bh,046h,010h,074h,01Dh,0FFh,076h; 0x0988 |.~..t<.F..F.t..v|
         DB      012h,0FFh,076h,010h,0FFh,076h,00Eh,08Bh,046h,0DEh,003h,046h,00Ah,0FFh,076h,0E0h; 0x0998 |..v..v..F..F..v.|
         DB      050h                                            ; 0x09a8 |P|
-        call    FAR PTR @Op1_0ecd$qnv           ; 0x09a9 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_148f$qnv             ; 0x08c2 9a +st3 -> (1,0x148f) X2942
         DB      083h,0C4h,00Ah,0EBh,017h                        ; 0x09ae |.....|
 L09B3:
         DB      0FFh,076h,012h,06Ah,020h,08Bh,046h,0DEh,003h,046h,00Ah,0FFh,076h,0E0h,050h; 0x09b3 |.v.j .F..F..v.P|
-        call    FAR PTR @Op1_0e4e$qnv           ; 0x09c2 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_1410$qnv             ; 0x08db 9a +st3 -> (1,0x1410) X2942
         DB      083h,0C4h,008h                                  ; 0x09c7 |...|
 L09CA:
         DB      0C4h,05Eh,006h,08Bh,046h,0DCh,026h,089h,047h,006h,006h,0C4h,046h,0DEh,08Ch,0C2h; 0x09ca |.^..F.&.G...F...|
@@ -353,7 +412,7 @@ L09CA:
         DB      074h,024h                                       ; 0x09fa |t$|
 L09FC:
         DB      0C4h,05Eh,006h,026h,0FFh,077h,004h,026h,0FFh,077h,002h; 0x09fc |.^.&.w.&.w.|
-        call    FAR PTR @Op1_45b1$qnv           ; 0x0a07 9a +st3 (emitted fixup)
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x0920 9a +st3 -> (1,0x45f7) X2942
         DB      083h,0C4h,004h,0C4h,05Eh,006h,08Bh,056h,0E0h,08Bh,046h,0DEh,026h,089h,057h,004h; 0x0a0c |....^..V..F.&.W.|
         DB      026h,089h,047h,002h                             ; 0x0a1c |&.G.|
 L0A20:

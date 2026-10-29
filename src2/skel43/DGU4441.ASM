@@ -14,7 +14,7 @@
 ; obj_gate --asm 0-drift vs this binary's iso window.
         .286
         EXTRN   @Op1_4986$qnv:FAR
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
         DB 000h, 000h, 000h                            ; 0x4441
         DD      FAR PTR @Op1_4986$qnv                  ; 0x4444 -> (1,0x4986) EMITTED
         DD      FAR PTR @Op1_4986$qnv                  ; 0x4448 -> (1,0x4986) EMITTED

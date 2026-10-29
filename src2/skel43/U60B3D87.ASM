@@ -47,13 +47,17 @@
         PUBLIC  @Op1_3872$qnv
         PUBLIC  @Op1_3890$qnv
         PUBLIC  @Op1_392a$qnv
+        PUBLIC  @Op1_395c$qnv
         PUBLIC  @Op1_3a5a$qnv
+        PUBLIC  @Op1_3a24$qnv
         PUBLIC  @Op1_3a9a$qnv
+        PUBLIC  @Op1_3a71$qnv
         PUBLIC  @Op1_3b1a$qnv
         PUBLIC  @Op1_3b69$qnv
         PUBLIC  @Op1_3d10$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+        EXTRN   @Op1_1e62$qnv:FAR
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN360b:
@@ -82,8 +86,11 @@ FN360b:
         DB 0f6h, 046h, 00bh, 002h, 074h, 006h, 0ffh, 076h, 0f8h, 0e8h, 0c9h, 0feh, 0f6h, 046h, 0feh, 001h ; 0x3720
         DB 074h, 01eh, 0f6h, 046h, 00bh, 001h, 074h, 018h, 0f6h, 046h, 00ah, 0f0h, 074h, 012h, 06ah, 001h ; 0x3730
         DB 06ah, 001h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 02dh, 0feh, 083h, 0c4h, 008h ; 0x3740
-        DB 083h, 07eh, 0f8h, 000h, 07ch, 03ch, 0c7h, 006h, 04eh, 044h, 000h, 000h, 0c7h, 006h, 04ch, 044h ; 0x3750
-        DB 0ffh, 0ffh, 0f6h, 046h, 00bh, 003h, 074h, 005h, 0b8h, 000h, 010h, 0ebh, 002h, 033h, 0c0h, 08bh ; 0x3760
+        DB 083h, 07eh, 0f8h, 000h, 07ch, 03ch, 0c7h, 006h, 04eh, 044h ; 0x3750
+        DB      000h,000h                        ; 0x375a st2 +add1 -> (1,0x1e62) SIDECAR (TailSeat129: the 117 E law, boot-20 falsifier img 62 1e baked)
+        DB 0c7h, 006h, 04ch, 044h ; 0x375c
+        DB      0ffh,0ffh                        ; 0x3760 st5 -> (1,0x1e62) SIDECAR (TailSeat129: the st5 fd56 law)
+        DB 0f6h, 046h, 00bh, 003h, 074h, 005h, 0b8h, 000h, 010h, 0ebh, 002h, 033h, 0c0h, 08bh ; 0x3762
         DB 056h, 00ah, 081h, 0e2h, 0ffh, 0f8h, 00bh, 0c2h, 050h, 0f6h, 046h, 0feh, 001h, 074h, 004h, 033h ; 0x3770
         DB 0c0h, 0ebh, 003h, 0b8h, 000h, 001h, 05ah, 00bh, 0d0h, 08bh, 05eh, 0f8h, 003h, 0dbh, 089h, 097h ; 0x3780
         DB 0beh, 03dh, 08bh, 046h, 0f8h, 05fh, 05eh, 0c9h, 04dh, 0cbh ; 0x3790
@@ -133,7 +140,9 @@ FN392a:
         DB 045h, 055h, 08bh, 0ech, 056h, 057h          ; 0x392a
         DB 08bh, 056h, 006h, 083h, 0fah, 0ffh, 075h, 005h, 0b8h, 0ffh, 0ffh, 0ebh, 01ah, 08ah, 0c2h, 0b4h ; 0x3930
         DB 000h, 08bh, 0d8h, 0f6h, 087h, 085h, 042h, 008h, 074h, 009h, 08ah, 0c2h, 0b4h, 000h, 005h, 0e0h ; 0x3940
-        DB 0ffh, 0ebh, 004h, 08ah, 0c2h, 0b4h, 000h, 05fh, 05eh, 05dh, 04dh, 0cbh, 056h, 096h, 092h, 085h ; 0x3950
+        DB 0ffh, 0ebh, 004h, 08ah, 0c2h, 0b4h, 000h, 05fh, 05eh, 05dh, 04dh, 0cbh ; 0x3950
+@Op1_395c$qnv:                           ; = iso 0x395c (the 017 §2.2 label-round Tier B public)
+        DB 056h, 096h, 092h, 085h ; 0x395c
         DB 0c0h, 074h, 002h, 0f7h, 0e3h, 0e3h, 005h, 091h, 0f7h, 0e6h, 003h, 0c1h, 096h, 0f7h, 0e3h, 003h ; 0x3960
         DB 0d6h, 05eh, 0cbh, 059h, 00eh, 051h, 033h, 0c9h, 0ebh, 016h, 059h, 00eh, 051h, 0b9h, 001h, 000h ; 0x3970
         DB 0ebh, 00eh, 059h, 00eh, 051h, 0b9h, 002h, 000h, 0ebh, 006h, 059h, 00eh, 051h, 0b9h, 003h, 000h ; 0x3980
@@ -146,7 +155,9 @@ FN392a:
         DB 0fdh, 040h, 0e2h, 0e7h, 05bh, 0f7h, 0c3h, 002h, 000h, 074h, 006h, 08bh, 0c6h, 08bh, 0d7h, 0d1h ; 0x39f0
         DB 0ebh, 0f7h, 0c3h, 004h, 000h, 074h, 007h, 0f7h, 0dah, 0f7h, 0d8h, 083h, 0dah, 000h, 05fh, 05eh ; 0x3a00
         DB 05dh, 0cah, 008h, 000h, 0f7h, 0f3h, 0f7h, 0c7h, 002h, 000h, 074h, 001h, 092h, 033h, 0d2h, 0ebh ; 0x3a10
-        DB 0edh, 05bh, 00eh, 053h, 080h, 0f9h, 010h, 073h, 010h, 08bh, 0d8h, 0d3h, 0e0h, 0d3h, 0e2h, 0f6h ; 0x3a20
+        DB 0edh, 05bh, 00eh, 053h ; 0x3a20
+@Op1_3a24$qnv:                           ; = iso 0x3a24 (the 017 §2.2 label-round Tier B public)
+        DB 080h, 0f9h, 010h, 073h, 010h, 08bh, 0d8h, 0d3h, 0e0h, 0d3h, 0e2h, 0f6h ; 0x3a24
         DB 0d9h, 080h, 0c1h, 010h, 0d3h, 0ebh, 00bh, 0d3h, 0cbh, 080h, 0e9h, 010h, 092h, 033h, 0c0h, 0d3h ; 0x3a30
         DB 0e2h, 0cbh, 056h, 096h, 092h, 085h, 0c0h, 074h, 002h, 0f7h, 0e3h, 0e3h, 005h, 091h, 0f7h, 0e6h ; 0x3a40
         DB 003h, 0c1h, 096h, 0f7h, 0e3h, 003h, 0d6h, 05eh, 0c3h, 000h ; 0x3a50
@@ -154,7 +165,9 @@ FN3a5a:
 @Op1_3a5a$qnv:                          ; = FN3A5A (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 056h, 057h          ; 0x3a5a
         DB 08bh, 046h, 006h, 0c7h, 006h, 088h, 043h, 000h, 000h, 0a3h, 086h, 043h, 05fh, 05eh, 05dh, 04dh ; 0x3a60
-        DB 0cbh, 056h, 057h, 08bh, 00eh, 088h, 043h, 08bh, 01eh, 086h, 043h, 0bah, 05ah, 001h, 0b8h, 035h ; 0x3a70
+        DB 0cbh ; 0x3a70
+@Op1_3a71$qnv:                           ; = iso 0x3a71 (the 017 §2.2 label-round Tier B public)
+        DB 056h, 057h, 08bh, 00eh, 088h, 043h, 08bh, 01eh, 086h, 043h, 0bah, 05ah, 001h, 0b8h, 035h ; 0x3a71
 ; e8 -> 0x3a42 intra-cell (from 0x3a80)
         DB 04eh, 0e8h, 0beh, 0ffh, 005h, 001h, 000h, 083h, 0d2h, 000h, 089h, 016h, 088h, 043h, 0a3h, 086h ; 0x3a80
         DB 043h, 0a1h, 088h, 043h, 025h, 0ffh, 07fh, 05fh, 05eh, 0cbh ; 0x3a90
@@ -222,8 +235,8 @@ FN3d10:
         DB 05dh, 007h, 05fh, 05eh, 05dh, 04dh, 0cbh    ; 0x3d80
 
 ; DEBT rows:
-;   0x375a st2 -> (1,0x1e62) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x3760 st5 -> (1,0x1e62) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+;   0x375a st2 -> (1,0x1e62) EMITTED (step 2b record program)
+;   0x3760 st5 -> (1,0x1e62) EMITTED (step 2b record program)
 
 _TEXT  ENDS
         END

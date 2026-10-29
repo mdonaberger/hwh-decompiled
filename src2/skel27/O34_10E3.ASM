@@ -12,6 +12,8 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w3a, org run 20261024-0109, lane WaveW3a.
 ; MINTS 004-st3-mint (fn=1, data=0, record-demand asserted):
 ;   @Op34_11fd$qnv@0x11fd
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @EntryAddCh$qnvt1us@0x11a (iso-true 0022:11fd)
 
 
         .286
@@ -27,7 +29,8 @@
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
-        PUBLIC  @Op34_11fd$qnv
+        PUBLIC  @Op34_11fd$qnv, _O34_11fd
+        PUBLIC  @EntryAddCh$qnvt1us
 
         DB 0c4h, 05eh, 00ah, 026h, 080h, 03fh, 000h, 075h, 024h, 0c4h, 05eh, 006h, 066h, 026h; 0x10e3
         DB 0c7h, 047h, 004h, 000h, 000h, 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h; 0x10f1
@@ -57,6 +60,8 @@ SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x11e1 | st3@ (4,0x2908) park @0x11e1
         DB 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x11ef | st5@ (34,0x11e1) park @0x11fb
 @Op34_11fd$qnv:
+_O34_11fd:
+@EntryAddCh$qnvt1us:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 034h, 000h     ; 0x11fd | st2@ (57,0x2398) park @0x11fe
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x120a st3@ (1,0x4106) EMITTED
         DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh                                                ; 0x120f | st5@ (34,0x11ef) park @0x1213; st2@ (34,0x0be6) park @0x1210

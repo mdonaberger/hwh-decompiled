@@ -42,7 +42,9 @@
 
         PUBLIC  @Op1_2f82$qnv
         PUBLIC  @Op1_318c$qnv
+        PUBLIC  @Op1_326c$qnv
         PUBLIC  @Op1_32b2$qnv
+        PUBLIC  @Op1_328d$qnv
         PUBLIC  @Op1_32f7$qnv
         PUBLIC  @Op1_331e$qnv
         PUBLIC  @Op1_3344$qnv
@@ -57,7 +59,7 @@
         PUBLIC  @Op1_35d6$qnv
         PUBLIC  @Op1_35f5$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN2f82:
@@ -110,11 +112,19 @@ FN318c:
         DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 026h, 083h, 067h, 002h, 0f3h, 08bh, 05eh, 006h, 026h, 0c7h ; 0x3210
         DB 047h, 006h, 000h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 005h, 005h, 000h, 026h, 089h, 057h ; 0x3220
         DB 00ah, 026h, 089h, 047h, 008h, 026h, 089h, 057h, 00eh, 026h, 089h, 047h, 00ch, 083h, 07eh, 00eh ; 0x3230
-        DB 002h, 074h, 067h, 083h, 07eh, 010h, 000h, 076h, 061h, 0c7h, 006h, 046h, 044h, 000h, 000h, 0c7h ; 0x3240
-        DB 006h, 044h, 044h, 0ffh, 0ffh, 08bh, 046h, 00ah, 00bh, 046h, 00ch, 075h, 022h, 0ffh, 076h, 010h ; 0x3250
-        DB 090h, 00eh, 0e8h, 033h, 013h, 059h, 089h, 056h, 00ch, 089h, 046h, 00ah, 00bh, 0c2h, 074h, 00ah ; 0x3260
+        DB 002h, 074h, 067h, 083h, 07eh, 010h, 000h, 076h, 061h, 0c7h, 006h, 046h, 044h ; 0x3240
+        DB      000h,000h                        ; 0x324d st2 +add1 -> (1,0x3530) SIDECAR (TailSeat129: the same-module DW-OFFSET row TASM-bakes 30 35 + the SEGDEF fixup TLINK re-folds; the 117 E law sidecar renders the iso 02 04 tuple)
+        DB 0c7h ; 0x324f
+        DB 006h, 044h, 044h ; 0x3250
+        DB      0ffh,0ffh                        ; 0x3253 st5 -> (1,0x3530) SIDECAR (TailSeat129: the st5 fd56 law; the DW-SEG row rendered OFFSET to the cell start 1:2f82, the boot-20 falsifier)
+        DB 08bh, 046h, 00ah, 00bh, 046h, 00ch, 075h, 022h, 0ffh, 076h, 010h ; 0x3255
+        DB 090h, 00eh, 0e8h, 033h, 013h, 059h, 089h, 056h, 00ch, 089h, 046h, 00ah ; 0x3260
+@Op1_326c$qnv:                           ; = iso 0x326c (the 017 §2.2 label-round Tier B public)
+        DB 00bh, 0c2h, 074h, 00ah ; 0x326c
         DB 0c4h, 05eh, 006h, 026h, 083h, 04fh, 002h, 004h, 0ebh, 005h, 0b8h, 0ffh, 0ffh, 0ebh, 02dh, 0c4h ; 0x3270
-        DB 05eh, 006h, 08bh, 056h, 00ch, 08bh, 046h, 00ah, 026h, 089h, 057h, 00eh, 026h, 089h, 047h, 00ch ; 0x3280
+        DB 05eh, 006h, 08bh, 056h, 00ch, 08bh, 046h, 00ah, 026h, 089h, 057h, 00eh, 026h ; 0x3280
+@Op1_328d$qnv:                           ; = iso 0x328d (the 017 §2.2 label-round Tier B public)
+        DB 089h, 047h, 00ch ; 0x328d
         DB 026h, 089h, 057h, 00ah, 026h, 089h, 047h, 008h, 08bh, 046h, 010h, 026h, 089h, 047h, 006h, 083h ; 0x3290
         DB 07eh, 00eh, 001h, 075h, 005h, 026h, 083h, 04fh, 002h, 008h, 033h, 0c0h, 05fh, 05eh, 05dh, 04dh ; 0x32a0
         DB 0cbh, 000h                                  ; 0x32b0
@@ -215,8 +225,8 @@ FN35f5:
         DB 0d2h, 0b4h, 040h, 0cdh, 021h, 05fh, 05eh, 05dh, 0c2h, 002h, 000h ; 0x3600
 
 ; DEBT rows:
-;   0x3253 st5 -> (1,0x3530) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x324d st2 -> (1,0x3530) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+;   0x3253 st5 -> (1,0x3530) EMITTED (step 2b record program)
+;   0x324d st2 -> (1,0x3530) EMITTED (step 2b record program)
 
 _TEXT  ENDS
         END

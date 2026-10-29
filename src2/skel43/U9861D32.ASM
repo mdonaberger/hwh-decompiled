@@ -42,13 +42,31 @@
 
         .286
 
+        PUBLIC  @Op17_1986$qnv
+        PUBLIC  @Op17_19e0$qnv
+        PUBLIC  @Op17_1a51$qnv
+        PUBLIC  @Op17_1aa7$qnv
+        PUBLIC  @Op17_1b02$qnv
+        PUBLIC  @Op17_1b62$qnv
+        PUBLIC  @Op17_1bbe$qnv
+        PUBLIC  @Op17_1c77$qnv
+        PUBLIC  @Op17_1c94$qnv
+        PUBLIC  @Op17_1cb1$qnv
+        PUBLIC  @Op17_1ccf$qnv
+        PUBLIC  @Op17_1ce6$qnv
+
+        EXTRN   @Op11_1148$qnv:FAR
+        EXTRN   @Op11_1214$qnv:FAR
+        EXTRN   @Op11_1260$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
+        EXTRN   @Op28_0a68$qnv:FAR
 
 SEG17C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG17C
 
 FN1986:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x1986
+@Op17_1986$qnv:                         ; mint @ 0x1986 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h    ; 0x0000 (XL1628)
         DB 033h, 0c0h                                  ; 0x1990
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1992 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 03ch, 083h ; 0x1997
@@ -57,7 +75,8 @@ FN1986:
         DB 0ffh, 0b7h, 070h, 059h, 0ffh, 0b7h, 06eh, 059h, 08bh, 0deh, 06bh, 0dbh, 007h, 0c4h, 09fh, 06eh ; 0x19c0
         DB 059h, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 028h, 083h, 0c4h, 00ch, 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x19d0
 FN19e0:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x19e0
+@Op17_19e0$qnv:                         ; mint @ 0x19e0 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x005a (XL1628)
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x19ec 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 042h, 083h, 0feh, 008h, 07dh, 03dh, 08bh, 0deh ; 0x19f1
         DB 06bh, 0dbh, 007h, 08bh, 087h, 06eh, 059h, 00bh, 087h, 070h, 059h, 074h, 02eh, 0ffh, 076h, 00eh ; 0x1a00
@@ -67,7 +86,8 @@ FN19e0:
         DB 0c0h, 066h, 026h, 089h, 007h, 0c4h, 05eh, 008h, 066h, 026h, 089h, 007h, 05eh, 01fh, 05dh, 04dh ; 0x1a40
         DB 0cbh                                        ; 0x1a50
 FN1a51:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1a51
+@Op17_1a51$qnv:                         ; mint @ 0x1a51 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x00cb (XL1628)
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1a5d 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 038h, 083h, 0feh, 008h, 07dh, 033h, 08bh ; 0x1a62
         DB 0deh, 06bh, 0dbh, 007h, 08bh, 087h, 06eh, 059h, 00bh, 087h, 070h, 059h, 074h, 024h, 066h, 0ffh ; 0x1a70
@@ -75,7 +95,8 @@ FN1a51:
         DB 0deh, 06bh, 0dbh, 007h, 0c4h, 09fh, 06eh, 059h, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 038h, 083h ; 0x1a90
         DB 0c4h, 008h, 05eh, 01fh, 05dh, 04dh, 0cbh    ; 0x1aa0
 FN1aa7:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x1aa7
+@Op17_1aa7$qnv:                         ; mint @ 0x1aa7 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh    ; 0x0121 (XL1628)
         DB 0d8h, 033h, 0c0h                            ; 0x1ab0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1ab3 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 039h ; 0x1ab8
@@ -85,7 +106,8 @@ FN1aa7:
         DB 040h, 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh, 033h, 0d2h, 033h, 0c0h, 05eh, 01fh, 05dh ; 0x1af0
         DB 04dh, 0cbh                                  ; 0x1b00
 FN1b02:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1b02
+@Op17_1b02$qnv:                         ; mint @ 0x1b02 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x017c (XL1628)
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1b0e 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 042h, 083h, 0feh, 008h, 07dh, 03dh ; 0x1b13
         DB 08bh, 0deh, 06bh, 0dbh, 007h, 08bh, 087h, 06eh, 059h, 00bh, 087h, 070h, 059h, 074h, 02eh, 066h ; 0x1b20
@@ -94,6 +116,7 @@ FN1b02:
         DB 09fh, 06eh, 059h, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 01ch, 083h, 0c4h, 010h, 05eh, 01fh, 05dh ; 0x1b50
         DB 04dh, 0cbh                                  ; 0x1b60
 FN1b62:
+@Op17_1b62$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1b62
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1b6e 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 00bh, 0f6h, 07ch, 03eh, 083h, 0feh, 008h, 07dh, 039h ; 0x1b73
@@ -102,6 +125,7 @@ FN1b62:
         DB 070h, 059h, 0ffh, 0b7h, 06eh, 059h, 08bh, 0deh, 06bh, 0dbh, 007h, 0c4h, 09fh, 06eh, 059h, 026h ; 0x1ba0
         DB 0c4h, 01fh, 026h, 0ffh, 05fh, 020h, 083h, 0c4h, 00ch, 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x1bb0
 FN1bbe:
+@Op17_1bbe$qnv:
         DB 08ch, 0d0h                                  ; 0x1bbe
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1bc0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1bca 9a +st3 -> (1,0x41cb) EMITTED
@@ -123,18 +147,38 @@ FN1c5e:
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1c60
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1c6a 9a +st3 -> (1,0x41cb) EMITTED
         DB 033h                                        ; 0x1c6f
-        DB 0d2h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h ; 0x1c70; st3@0x1c7d (17,0x1ce6) RAW/DEBT
-        DB 000h, 043h, 04eh, 061h, 074h, 069h, 076h, 065h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h ; 0x1c80
-        DB 072h, 020h, 02ah, 000h, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 043h, 043h ; 0x1c90; st3@0x1c9a (11,0x1214) RAW/DEBT
+        DB 0d2h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh    ; 0x02ea (XL1628)
+@Op17_1c77$qnv:                         ; mint @ 0x1c77 (XL1628 provider round)
+        DB 004h, 000h, 090h, 020h, 00ah, 000h    ; 0x02f1 (XL1628)
+        DD      FAR PTR @Op17_1ce6$qnv        ; 0x1c7d DD +st3 (XL1628 X-plane)
+        DB 043h, 04eh, 061h, 074h, 069h, 076h, 065h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h    ; 0x02fb (XL1628)
+        DB 072h, 020h, 02ah, 000h    ; 0x030a (XL1628)
+@Op17_1c94$qnv:                         ; mint @ 0x1c94 (XL1628 provider round)
+        DB 004h, 000h, 090h, 020h, 00ah, 000h    ; 0x030e (XL1628)
+        DD      FAR PTR @Op11_1214$qnv        ; 0x1c9a DD +st3 (XL1628 X-plane)
+        DB 043h, 043h    ; 0x0318 (XL1628)
         DB 075h, 073h, 074h, 06fh, 06dh, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h, 072h, 020h, 02ah ; 0x1ca0
-        DB 000h, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 043h, 047h, 065h, 06eh, 065h ; 0x1cb0; st3@0x1cb7 (11,0x1148) RAW/DEBT
-        DB 072h, 069h, 063h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h, 072h, 020h, 02ah, 000h, 004h ; 0x1cc0
-        DB 000h, 010h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 043h, 053h, 063h, 072h, 06fh, 06ch, 06ch ; 0x1cd0; st3@0x1cd5 (11,0x1260) RAW/DEBT
-        DB 042h, 061h, 072h, 020h, 02ah, 000h, 02ah, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h ; 0x1ce0
+        DB 000h    ; 0x032a (XL1628)
+@Op17_1cb1$qnv:                         ; mint @ 0x1cb1 (XL1628 provider round)
+        DB 004h, 000h, 090h, 020h, 00ah, 000h    ; 0x032b (XL1628)
+        DD      FAR PTR @Op11_1148$qnv        ; 0x1cb7 DD +st3 (XL1628 X-plane)
+        DB 043h, 047h, 065h, 06eh, 065h    ; 0x0335 (XL1628)
+        DB 072h, 069h, 063h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h, 072h, 020h, 02ah, 000h    ; 0x033a (XL1628)
+@Op17_1ccf$qnv:                         ; mint @ 0x1ccf (XL1628 provider round)
+        DB 004h    ; 0x0349 (XL1628)
+        DB 000h, 010h, 020h, 00ah, 000h    ; 0x034a (XL1628)
+        DD      FAR PTR @Op11_1260$qnv        ; 0x1cd5 DD +st3 (XL1628 X-plane)
+        DB 043h, 053h, 063h, 072h, 06fh, 06ch, 06ch    ; 0x0353 (XL1628)
+        DB 042h, 061h, 072h, 020h, 02ah, 000h    ; 0x035a (XL1628)
+@Op17_1ce6$qnv:                         ; mint @ 0x1ce6 (XL1628 provider round)
+        DB 02ah, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h    ; 0x0360 (XL1628)
         DB 038h, 000h, 044h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1cf0
-        DB 002h, 000h, 002h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 048h, 000h, 043h, 04eh, 061h, 074h ; 0x1d00; st3@0x1d04 (28,0x0a68) RAW/DEBT
-        DB 069h, 076h, 065h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h, 072h, 000h, 000h, 0ffh, 0ffh ; 0x1d10; st3@0x1d1e (11,0x1260) RAW/DEBT
-        DB 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1d20
+        DB 002h, 000h, 002h, 000h    ; 0x037a (XL1628)
+        DD      FAR PTR @Op28_0a68$qnv        ; 0x1d04 DD +st3 (XL1628 X-plane)
+        DB 005h, 000h, 048h, 000h, 043h, 04eh, 061h, 074h    ; 0x0382 (XL1628)
+        DB 069h, 076h, 065h, 053h, 063h, 072h, 06fh, 06ch, 06ch, 042h, 061h, 072h, 000h, 000h    ; 0x038a (XL1628)
+        DD      FAR PTR @Op11_1260$qnv        ; 0x1d1e DD +st3 (XL1628 X-plane)
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h    ; 0x039c (XL1628)
         DB 000h, 000h                                  ; 0x1d30
 
 ; DEBT rows:

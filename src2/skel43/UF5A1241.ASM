@@ -46,6 +46,7 @@
         EXTRN   @Op20_0000$qnv:FAR
         EXTRN   @Op20_001f$qnv:FAR
         EXTRN   @Op20_0f74$qnv:FAR
+        EXTRN   @Op21_126f$qnv:FAR
         EXTRN   @Op23_0000$qnv:FAR
         EXTRN   @Op23_0110$qnv:FAR
         EXTRN   @Op23_07b5$qnv:FAR
@@ -67,10 +68,10 @@
         EXTRN   @Op4_165d$qnv:FAR
         EXTRN   @Op4_1b5d$qnv:FAR
         EXTRN   @Op4_1b99$qnv:FAR
-        EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   SETACTIVEWINDOW:FAR
 
         PUBLIC  @Op21_0f5a$qnv
-        PUBLIC  @Op21_102a$qnv
+        PUBLIC  @Op21_102a$qnv, @Op21_1205$qnv, @Op21_10ce$qnv, @Op21_1085$qnv
 
 SEG21C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG21C
@@ -139,15 +140,19 @@ FN102a:
         CALL    FAR PTR @Op20_001f$qnv                 ; 0x107c 9a +st3 -> (20,0x001f) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x1081
 FN1085:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x1085
+@Op21_1085$qnv:                         ; mint @ 0x1085 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h    ; 0x012b (XL1628)
         DB 0c0h                                        ; 0x1090
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1091 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c6h, 006h, 0cch, 059h, 001h, 0c6h, 006h, 0cbh, 059h, 001h ; 0x1096
-        DB 0c7h, 006h, 030h, 05ah, 006h, 000h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 087h, 020h ; 0x10a0; st3@0x10aa (21,0x126f) RAW/DEBT
+        DB 0c7h, 006h, 030h, 05ah, 006h, 000h, 01fh, 05dh, 04dh, 0cbh    ; 0x0146 (XL1628)
+        DD      FAR PTR @Op21_126f$qnv        ; 0x10aa DD +st3 (XL1628 X-plane)
+        DB 087h, 020h    ; 0x0154 (XL1628)
         DB 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h ; 0x10b0
         DB 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x10c0; st5@0x10cc (21,0x10aa) RAW/DEBT
 FN10ce:
-        DB 08ch, 0d0h                                  ; 0x10ce
+@Op21_10ce$qnv:                         ; mint @ 0x10ce (XL1628 provider round)
+        DB 08ch, 0d0h    ; 0x0174 (XL1628)
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02ah, 001h ; 0x10d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x10db 9a +st3 -> (1,0x41cb) EMITTED
         DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh          ; 0x10e0; st2@0x10e1 (21,0x10aa) RAW/DEBT; st5@0x10e4 (21,0x10b8) RAW/DEBT
@@ -184,11 +189,12 @@ FN10ce:
         CALL    FAR PTR @Op38_0f01$qnv                 ; 0x11e9 9a +st3 -> (38,0x0f01) EMITTED
         DB 083h, 0c4h                                  ; 0x11ee
         DB 004h, 050h                                  ; 0x11f0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x11f2 9a +st3 -> IMPORT#3:59 EMITTED
+        CALL    FAR PTR SETACTIVEWINDOW                ; 0x11f2 9a +st3 -> IMPORT#3:59 EMITTED
         DB 08bh, 046h, 0dch, 036h, 0a3h, 014h, 000h, 08dh, 066h ; 0x11f7
         DB 0feh, 01fh, 05dh, 04dh, 0cbh                ; 0x1200
 FN1205:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x1205
+@Op21_1205$qnv:                         ; mint @ 0x1205 (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h    ; 0x02ab (XL1628)
         DB 0c0h                                        ; 0x1210
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1211 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 083h, 03eh, 0beh, 059h, 000h, 074h, 01fh, 0ffh, 036h ; 0x1216

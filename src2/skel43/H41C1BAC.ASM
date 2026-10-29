@@ -8,6 +8,8 @@
 
         .286
 
+        PUBLIC  @Op26_141c$qnv
+
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op37_0e33$qnv:FAR
 
@@ -15,7 +17,8 @@ SEG26C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG26C
 
 FN141c:
-        DB 08ch, 0d0h, 090h, 045h                      ; 0x141c
+@Op26_141c$qnv:                         ; mint @ 0x141c (XL1628 provider round)
+        DB 08ch, 0d0h, 090h, 045h    ; 0x0000 (XL1628)
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h, 000h ; 0x1420
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1429 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h                                  ; 0x142e

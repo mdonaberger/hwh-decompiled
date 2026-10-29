@@ -43,6 +43,14 @@
         PUBLIC  @Op22_054e$qnv
         PUBLIC  @Op22_060b$qnv
         PUBLIC  @Op22_06c8$qnv
+        PUBLIC  @Op22_0689$qnv
+        PUBLIC  @Op22_06fa$qnv
+        PUBLIC  @Op22_0740$qnv
+        PUBLIC  @Op22_0763$qnv
+        PUBLIC  @Op22_0855$qnv
+        PUBLIC  @Op22_0885$qnv
+        PUBLIC  @Op22_08b6$qnv
+        PUBLIC  @Op22_08df$qnv
 
 SEG22C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG22C
@@ -119,6 +127,7 @@ FN064a:
         DB 083h, 0c4h, 004h, 08bh, 056h, 0fch, 08bh    ; 0x0679
         DB 046h, 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0680
 FN0689:
+@Op22_0689$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x0689
         DB 01eh, 08eh, 0d8h, 0b8h, 004h, 000h          ; 0x0690
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0696 9a +st3 -> (1,0x41cb) EMITTED
@@ -140,6 +149,7 @@ FN06c8:
         CALL    FAR PTR @Op8_0289$qnv                  ; 0x06eb 9a +st3 -> (8,0x0289) EMITTED
         DB 083h, 0c4h, 002h, 08bh, 0c6h, 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x06f0
 FN06fa:
+@Op22_06fa$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x06fa
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x0700
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0706 9a +st3 -> (1,0x41cb) EMITTED
@@ -156,6 +166,7 @@ FN071d:
         CALL    FAR PTR @Op37_0fbc$qnv                 ; 0x0734 9a +st3 -> (37,0x0fbc) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh    ; 0x0739
 FN0740:
+@Op22_0740$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0740
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x074c 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x0751
@@ -163,6 +174,7 @@ FN0740:
         DB 083h, 0c4h, 004h, 01fh                      ; 0x075c
         DB 05dh, 04dh, 0cbh                            ; 0x0760
 FN0763:
+@Op22_0763$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0763
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0770 9a +st3 -> (1,0x41cb) EMITTED
         CALL    FAR PTR @Op37_03cc$qnv                 ; 0x0775 9a +st3 -> (37,0x03cc) EMITTED
@@ -195,6 +207,7 @@ FN0820:
         DB 006h, 068h, 082h, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 076h, 0ffh, 083h, 0c4h ; 0x0840; e8 -> 0x07c4 intra-cell
         DB 006h, 01fh, 05dh, 04dh, 0cbh                ; 0x0850
 FN0855:
+@Op22_0855$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x0855
         DB 0c0h                                        ; 0x0860
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0861 9a +st3 -> (1,0x41cb) EMITTED
@@ -204,6 +217,7 @@ FN0855:
         DB 083h, 0c4h                                  ; 0x087e
         DB 004h, 01fh, 05dh, 04dh, 0cbh                ; 0x0880
 FN0885:
+@Op22_0885$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x0885
         DB 0c0h                                        ; 0x0890
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0891 9a +st3 -> (1,0x41cb) EMITTED
@@ -215,6 +229,7 @@ FN0885:
         DB 083h                                        ; 0x08af
         DB 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh          ; 0x08b0
 FN08b6:
+@Op22_08b6$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x08b6
         DB 033h, 0c0h                                  ; 0x08c0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x08c2 9a +st3 -> (1,0x41cb) EMITTED
@@ -223,6 +238,7 @@ FN08b6:
         DB 09ah, 0ffh, 0ffh, 000h, 000h           ; 0x08d3 9a ff ff 00 00 - st3 -> (22,0x0bb3) PARKED RAW (TLINK same-seg far-call fold defeats EMITTED)
         DB 083h, 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh    ; 0x08d8
 FN08df:
+@Op22_08df$qnv:
         DB 08ch                                        ; 0x08df
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x08e0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x08ec 9a +st3 -> (1,0x41cb) EMITTED

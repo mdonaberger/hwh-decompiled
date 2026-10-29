@@ -45,6 +45,9 @@
 ; verdicts.
 ; WORD SEGDEF (start 0x14f2 even).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 003-w4c, org run 20261024-0705, lane W4c.
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @Warn29$qnv@0x471 (iso-true 001d:1963)
+;   @Warn29$qnvt1@0x471 (iso-true 001d:1963)
 
         .286
 
@@ -55,6 +58,9 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG29C
 
         PUBLIC  @Op29_1963$qnv
+        PUBLIC  @BaseInit$qnv
+        PUBLIC  @Warn29$qnv
+        PUBLIC  @Warn29$qnvt1
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 026h, 000h, 09ah ; 0x14f2 | st2@ (57,0x2046) park @0x14f3
         DB 0ffh, 0ffh, 000h, 000h, 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh, 09ah, 0ffh, 0ffh, 000h ; 0x1500 | st3@ (55,0x0000) park @0x150b; st5@ (29,0x14cc) park @0x1508; st2@ (29,0x0000) park @0x1505; st3@ (1,0x4106) park @0x1500
@@ -94,6 +100,8 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
         DB 061h, 06ch, 06fh, 067h, 020h, 02ah, 000h, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh ; 0x16d0 | st3@ (29,0x16ef) park @0x16dd
         DB 0ffh, 000h, 000h, 054h, 069h, 074h, 06ch, 065h, 044h, 069h, 061h, 06ch, 06fh, 067h ; 0x16de
         DB      020h, 02Ah, 000h  ; 0x16ec | 0x16ec
+        PUBLIC  _O29_16ef                   ; T32MINT T2 re-home mint (readout 102): iso-true 29:0x16ef = base 0x14f2 + idx 0x1fd (iso demand records x2: 29:0x16dd, 53:0x1cab)
+_O29_16ef:
 @Op29_16ef$qnv:
         DB      016h, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 032h  ; 0x16ef
         DB 000h, 03eh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x16fa
@@ -129,7 +137,9 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 003h, 000h, 003h, 000h, 0ffh ; 0x189e | st3@ (36,0x05bd) park @0x18ab
         DB 0ffh, 000h, 000h, 005h, 000h, 03eh, 000h, 053h, 074h, 061h, 074h, 069h, 063h, 000h ; 0x18ac
         DB 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x18ba | st3@ (4,0x2c21) park @0x18bb
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh ; 0x18c8 | st2@ (57,0x2046) park @0x18d1
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x18c8 | the fn 0x18d0 seam park run
+@BaseInit$qnv:
+        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh ; 0x18d0 | st2@ (57,0x2046) park @0x18d1
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 066h, 083h, 07eh ; 0x18d6 | st3@ (1,0x4106) park @0x18dd
         DB 006h, 000h, 075h, 014h, 06ah, 004h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 002h ; 0x18e4 | st3@ (1,0x402a) park @0x18eb
         DB 089h, 056h, 008h, 089h, 046h, 006h, 00bh, 0c2h, 074h, 00eh, 0c4h, 05eh, 006h, 026h ; 0x18f2
@@ -142,6 +152,8 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
         DB 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh ; 0x1954 | st3@ (1,0x3f8a) park @0x1957
         DB 0cbh                                                                               ; 0x1962
 @Op29_1963$qnv:
+@Warn29$qnvt1:
+@Warn29$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x1963 | st3@ (1,0x4106) park @0x1970; st2@ (57,0x2046) park @0x1964
         DB 0ffh, 000h, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 01eh, 068h, 046h, 020h, 0c4h ; 0x1971
         DB 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 04ch, 005h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh ; 0x197f

@@ -15,6 +15,9 @@
         PUBLIC  @Op9_1711$qnv
         PUBLIC  @Op9_1881$qnv
         PUBLIC  @Op9_1989$qnv
+        PUBLIC  @Op9_192d$qnv
+        PUBLIC  @Op9_194c$qnv
+        PUBLIC  @Op9_196a$qnv
 
 SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG09C
@@ -63,18 +66,21 @@ FN1881:
         DB 0c4h, 008h, 0ebh, 009h, 0ebh, 007h, 0c4h, 05eh, 012h, 026h, 0c6h, 007h, 000h, 0ebh, 007h, 0c4h ; 0x1910
         DB 05eh, 012h, 026h, 0c6h, 007h, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1920
 FN192d:
+@Op9_192d$qnv:
         DB 08ch, 0d0h, 090h                            ; 0x192d
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1930
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1939 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh                                  ; 0x193e
         DB 00ah, 026h, 08bh, 057h, 002h, 026h, 08bh, 007h, 01fh, 05dh, 04dh, 0cbh ; 0x1940
 FN194c:
+@Op9_194c$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x194c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1950
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1958 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 00ah                            ; 0x195d
         DB 026h, 08ah, 047h, 004h, 0b4h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x1960
 FN196a:
+@Op9_196a$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x196a
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x1970
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1976 9a +st3 -> (1,0x41cb) EMITTED

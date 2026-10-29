@@ -47,6 +47,8 @@
 ; ptrs @0x17a3/@0x188e (t1=4 t2=0x294a, the EH type descriptors) +
 ; st5 PTR32 @0x18b0 - all emitted as the target's own image bytes
 ; (seg08-annex class; records land at G2).
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @MenuAppendAll$qnvusus@0x24 (iso-true 001b:17c7)
 
         .386
 
@@ -66,6 +68,7 @@
 
         SEG27   SEGMENT BYTE USE16 PUBLIC 'CODE'
         PUBLIC  @MenuAppendAll$qn8PoseNodenv
+        PUBLIC  @MenuAppendAll$qnvusus
         ASSUME  cs:SEG27
 
         DB      0FFh,0FFh,000h,000h,087h,020h,0FAh,0FFh,000h,000h,000h,000h,000h,000h,000h,000h; 0x17a3 |..... ..........|
@@ -73,6 +76,7 @@
         DB      000h,000h,0FFh,0FFh                             ; 0x17c3 |....|
         ; ; 0x17c7 b8 +st2@0x17c8
 @MenuAppendAll$qn8PoseNodenv:
+@MenuAppendAll$qnvusus:
         DB      0B8h                                    ; 0x17c7 b8
         DB      0FFh,0FFh                          ; 0x17c8 +st2 -> (57,0x1fb4) sEmpty1FB4 REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,032h,000h; 0x17ca |EU......2.|

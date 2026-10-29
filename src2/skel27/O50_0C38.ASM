@@ -34,11 +34,13 @@
         .286
 
         PUBLIC  @Op50_0c38$qnv
+        PUBLIC  @O50_0c38$qususus
 SEG50C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG50C
 
 @Op50_0c38$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x0c38 | 0x0c38 | st3@ (1,0x4106) park @0x0c45; st2@ (57,0x2e8c) park @0x0c39
+@O50_0c38$qususus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x0c38 | 0x0c38 | 0x0c38 | st3@ (1,0x4106) park @0x0c45; st2@ (57,0x2e8c) park @0x0c39
         DB 0ffh, 000h, 000h, 056h, 08bh, 076h, 00ah, 08bh, 0c6h, 003h, 0c0h, 0c4h, 05eh, 006h ; 0x0c46
         DB 003h, 0d8h, 026h, 083h, 07fh, 034h, 000h, 074h, 01bh, 01eh, 068h, 08ch, 02eh, 09ah ; 0x0c54
         DB 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 08bh, 0c6h, 003h, 0c0h, 0c4h, 05eh, 006h ; 0x0c62 | st3@ (29,0x1963) park @0x0c62

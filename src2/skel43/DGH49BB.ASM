@@ -37,7 +37,7 @@
         PUBLIC  @Op43_4a12$qnv
         PUBLIC  @Op43_4a13$qnv
         PUBLIC  @Op43_4a14$qnv
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
 @Op43_49bb$qnv:                                        ; 0x49bb provider
         DB 000h                                        ; 0x49bb
 @Op43_49bc$qnv:                                        ; 0x49bc provider

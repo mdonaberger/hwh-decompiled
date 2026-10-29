@@ -46,6 +46,7 @@
         EXTRN   @Op20_276d$qnv:FAR
 
         PUBLIC  @Op31_4ed5$qnv
+        PUBLIC  @Op31_5386$qnv
         PUBLIC  @Op31_4f2b$qnv
         PUBLIC  @Op31_4f88$qnv
         PUBLIC  @Op31_4fed$qnv
@@ -64,162 +65,164 @@ FN4ed5:
 @Op31_4ed5$qnv:                          ; = FN4ED5 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x4ed5
         DB 006h, 000h                                  ; 0x4ee0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x4ee2 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 0c6h, 046h, 0f9h, 000h, 0c4h, 05eh, 006h, 026h, 080h ; 0x4ee7
         DB 07fh, 002h, 002h, 075h, 00dh, 0c4h, 05eh, 006h, 026h, 08bh, 057h, 042h, 026h, 08bh, 047h, 040h ; 0x4ef0
         DB 0ebh, 004h, 033h, 0d2h, 033h, 0c0h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah ; 0x4f00
         DB 000h, 074h, 002h, 0ebh, 00ch, 01eh, 068h, 0f0h, 028h ; 0x4f10
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x4f19 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0045 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h                                  ; 0x4f1e
         DB 004h, 08ah, 046h, 0f9h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x4f20
 FN4f2b:
 @Op31_4f2b$qnv:                          ; = FN4F2B (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x4f2b
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x4f30
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x4f38 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0064 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h                            ; 0x4f3d
         DB 00eh, 0e8h, 053h, 0dbh, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh ; 0x4f40
         DB 0fah, 000h, 074h, 029h, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 012h, 0c4h ; 0x4f50
         DB 05eh, 0fah, 026h, 08bh, 057h, 042h, 026h, 08bh, 047h, 040h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x4f60
         DB 0cbh, 01eh, 068h, 00dh, 029h                ; 0x4f70
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x4f75 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x00a1 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h, 033h, 0d2h, 033h          ; 0x4f7a
         DB 0c0h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x4f80
 FN4f88:
 @Op31_4f88$qnv:                          ; = FN4F88 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x4f88
         DB 08eh, 0d8h, 0b8h, 004h, 000h                ; 0x4f90
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x4f95 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x00c1 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 0f6h          ; 0x4f9a
         DB 0dah, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h ; 0x4fa0
         DB 031h, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 01ah, 0c4h, 05eh, 0fah, 026h ; 0x4fb0
         DB 0ffh, 077h, 042h, 026h, 0ffh, 077h, 040h    ; 0x4fc0
-        CALL    FAR PTR @Op13_0905$qnv                 ; 0x4fc7 9a +st3 -> (13,0x0905) EMITTED
+        CALL    FAR PTR @Op13_0905$qnv            ; 0x00f3 9a +st3 -> (13,0x0905) X2942
         DB 083h, 0c4h, 004h, 08dh                      ; 0x4fcc
         DB 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 01eh, 068h, 02eh, 029h ; 0x4fd0
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x4fda 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0106 9a +st3 -> (11,0x1ac5) X2942
         DB 083h                                        ; 0x4fdf
         DB 0c4h, 004h, 033h, 0d2h, 033h, 0c0h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x4fe0
 FN4fed:
 @Op31_4fed$qnv:                          ; = FN4FED (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h                            ; 0x4fed
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x4ff0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x4ffa 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0126 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh                                        ; 0x4fff
         DB 076h, 006h, 00eh, 0e8h, 091h, 0dah, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h ; 0x5000
         DB 083h, 07eh, 0fah, 000h, 074h, 047h, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h ; 0x5010
         DB 030h, 066h, 06ah, 000h, 066h, 06ah, 000h, 066h, 06ah, 000h, 066h, 0ffh, 076h, 00ch, 066h, 06ah ; 0x5020
         DB 000h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h, 026h, 0ffh ; 0x5030
         DB 077h, 040h                                  ; 0x5040
-        CALL    FAR PTR @Op13_0929$qnv                 ; 0x5042 9a +st3 -> (13,0x0929) EMITTED
+        CALL    FAR PTR @Op13_0929$qnv            ; 0x016e 9a +st3 -> (13,0x0929) X2942
         DB 083h, 0c4h, 01ch, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x5047
         DB 0cbh, 01eh, 068h, 04dh, 029h                ; 0x5050
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x5055 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0181 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h, 033h, 0d2h, 033h          ; 0x505a
         DB 0c0h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x5060
 FN5068:
 @Op31_5068$qnv:                          ; = FN5068 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x5068
         DB 08eh, 0d8h, 0b8h, 004h, 000h                ; 0x5070
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5075 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01a1 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 016h          ; 0x507a
         DB 0dah, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h ; 0x5080
         DB 043h, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 02ch, 066h, 06ah, 000h, 066h ; 0x5090
         DB 06ah, 000h, 066h, 06ah, 000h, 066h, 0ffh, 076h, 00ch, 066h, 0ffh, 076h, 008h, 0ffh, 076h, 012h ; 0x50a0
         DB 0ffh, 076h, 010h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h, 026h, 0ffh, 077h, 040h ; 0x50b0
-        CALL    FAR PTR @Op13_0f8f$qnv                 ; 0x50be 9a +st3 -> (13,0x0f8f) EMITTED
+        CALL    FAR PTR @Op13_0f8f$qnv            ; 0x01ea 9a +st3 -> (13,0x0f8f) X2942
         DB 083h, 0c4h, 01ch, 0ebh, 00ch, 01eh, 068h, 06ch, 029h ; 0x50c3
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x50cc 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x01f8 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x50d1
 FN50db:
 @Op31_50db$qnv:                          ; = FN50DB (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x50db
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 00ch, 000h ; 0x50e0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x50e8 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0214 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h                            ; 0x50ed
         DB 00eh, 0e8h, 0a3h, 0d9h, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh ; 0x50f0
         DB 0fah, 000h, 074h, 04eh, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 037h, 016h ; 0x5100
         DB 08dh, 046h, 0f2h, 050h, 016h, 08dh, 046h, 0f6h, 050h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h ; 0x5110
         DB 026h, 0ffh, 077h, 040h                      ; 0x5120
-        CALL    FAR PTR @Op13_2269$qnv                 ; 0x5124 9a +st3 -> (13,0x2269) EMITTED
+        CALL    FAR PTR @Op13_2269$qnv            ; 0x0250 9a +st3 -> (13,0x2269) X2942
         DB 083h, 0c4h, 00ch, 0c4h, 05eh, 008h, 066h    ; 0x5129
         DB 08bh, 046h, 0f6h, 066h, 026h, 089h, 007h, 0c4h, 05eh, 00ch, 066h, 08bh, 046h, 0f2h, 066h, 026h ; 0x5130
         DB 089h, 007h, 0ebh, 00eh, 0ebh, 00ch, 01eh, 068h, 08fh, 029h ; 0x5140
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x514a 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0276 9a +st3 -> (11,0x1ac5) X2942
         DB 083h                                        ; 0x514f
         DB 0c4h, 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x5150
 FN5159:
 @Op31_5159$qnv:                          ; = FN5159 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x5159
         DB 01eh, 08eh, 0d8h, 0b8h, 004h, 000h          ; 0x5160
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5166 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0292 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h, 00eh, 0e8h                ; 0x516b
         DB 025h, 0d9h, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h ; 0x5170
         DB 074h, 034h, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 01dh, 066h, 0ffh, 076h ; 0x5180
         DB 00ch, 066h, 0ffh, 076h, 008h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h, 026h, 0ffh, 077h, 040h ; 0x5190
-        CALL    FAR PTR @Op13_22c3$qnv                 ; 0x51a0 9a +st3 -> (13,0x22c3) EMITTED
+        CALL    FAR PTR @Op13_22c3$qnv            ; 0x02cc 9a +st3 -> (13,0x22c3) X2942
         DB 083h, 0c4h, 00ch, 0ebh, 00ch, 01eh, 068h, 0b2h, 029h ; 0x51a5
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x51ae 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x02da 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x51b3
 FN51bd:
 @Op31_51bd$qnv:                          ; = FN51BD (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h                            ; 0x51bd
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 01ch, 000h ; 0x51c0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x51ca 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x02f6 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh                                        ; 0x51cf
         DB 076h, 006h, 00eh, 0e8h, 0c1h, 0d8h, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h ; 0x51d0
         DB 083h, 07eh, 0fah, 000h, 074h, 06bh, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h ; 0x51e0
         DB 054h, 016h, 08dh, 046h, 0e2h, 050h, 06ah, 000h, 066h, 0ffh, 076h, 010h, 066h, 0ffh, 076h, 00ch ; 0x51f0
         DB 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h, 026h, 0ffh, 077h, 040h ; 0x5200
-        CALL    FAR PTR @Op13_51e2$qnv                 ; 0x520b 9a +st3 -> (13,0x51e2) EMITTED
+        CALL    FAR PTR @Op13_51e2$qnv            ; 0x0337 9a +st3 -> (13,0x51e2) X2942
         DB 083h, 0c4h, 012h, 08bh, 046h, 0e2h, 089h, 046h, 0f2h, 08bh, 046h, 0e6h, 089h, 046h, 0f4h, 08bh ; 0x5210
         DB 046h, 0eah, 089h, 046h, 0f6h, 08bh, 046h, 0eeh, 089h, 046h, 0f8h, 016h, 08dh, 046h, 0f2h, 050h ; 0x5220
         DB 066h, 0ffh, 076h, 008h, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 00eh, 0e8h, 0bah, 0f6h, 083h, 0c4h ; 0x5230
         DB 00ch, 0ebh, 00eh, 0ebh, 00ch, 01eh, 068h, 0d5h, 029h ; 0x5240
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x5249 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0375 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h                                  ; 0x524e
         DB 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x5250
 FN5258:
 @Op31_5258$qnv:                          ; = FN5258 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x5258
         DB 08eh, 0d8h, 0b8h, 00ch, 000h                ; 0x5260
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5265 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0391 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 026h          ; 0x526a
         DB 0d8h, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h ; 0x5270
         DB 05ch, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 045h, 016h, 08dh, 046h, 0f2h ; 0x5280
         DB 050h, 016h, 08dh, 046h, 0f6h, 050h, 0ffh, 076h, 012h, 066h, 0ffh, 076h, 00eh, 066h, 0ffh, 076h ; 0x5290
         DB 00ah, 0ffh, 076h, 008h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 042h, 026h, 0ffh, 077h, 040h ; 0x52a0
-        CALL    FAR PTR @Op13_5271$qnv                 ; 0x52af 9a +st3 -> (13,0x5271) EMITTED
+        CALL    FAR PTR @Op13_5271$qnv            ; 0x03db 9a +st3 -> (13,0x5271) X2942
         DB 083h, 0c4h, 018h, 0c4h, 05eh, 014h, 066h, 08bh, 046h, 0f6h, 066h, 026h ; 0x52b4
         DB 089h, 007h, 0c4h, 05eh, 018h, 066h, 08bh, 046h, 0f2h, 066h, 026h, 089h, 007h, 0ebh, 00eh, 0ebh ; 0x52c0
         DB 00ch, 01eh, 068h, 0f8h, 029h                ; 0x52d0
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x52d5 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0401 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h, 08dh, 066h, 0feh          ; 0x52da
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x52e0
 FN52e4:
 @Op31_52e4$qnv:                          ; = FN52E4 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h ; 0x52e4
         DB 000h                                        ; 0x52f0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x52f1 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x041d 9a +st3 -> (1,0x41cb) X2942
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 09ah, 0d7h, 083h, 0c4h, 002h ; 0x52f6
         DB 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 033h, 0c4h, 05eh, 0fah ; 0x5300
         DB 066h, 026h, 083h, 07fh, 040h, 000h, 074h, 01ch, 066h, 00fh, 0bfh, 046h, 008h, 0c4h, 05eh, 0fah ; 0x5310
         DB 066h, 026h, 089h, 047h, 010h, 066h, 00fh, 0bfh, 046h, 00ah, 0c4h, 05eh, 0fah, 066h, 026h, 089h ; 0x5320
         DB 047h, 00ch, 0ebh, 00ch, 01eh, 068h, 020h, 02ah ; 0x5330
-        CALL    FAR PTR @Op11_1ac5$qnv                 ; 0x5338 9a +st3 -> (11,0x1ac5) EMITTED
+        CALL    FAR PTR @Op11_1ac5$qnv            ; 0x0464 9a +st3 -> (11,0x1ac5) X2942
         DB 083h, 0c4h, 004h                            ; 0x533d
         DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh    ; 0x5340
 FN5347:
 @Op31_5347$qnv:                          ; = FN5347 (the SEG31C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x5347
         DB 0d8h, 033h, 0c0h                            ; 0x5350
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x5353 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x047f 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 083h, 07eh, 006h, 000h, 074h, 015h, 0ffh ; 0x5358
         DB 076h, 00ch, 0ffh, 076h, 00ah                ; 0x5360
-        CALL    FAR PTR @Op20_276d$qnv                 ; 0x5365 9a +st3 -> (20,0x276d) EMITTED
+        CALL    FAR PTR @Op20_276d$qnv            ; 0x0491 9a +st3 -> (20,0x276d) X2942
         DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h          ; 0x536a
         DB 026h, 089h, 047h, 00ch, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0a4h, 0ffh ; 0x5370
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 086h, 0ffh, 000h, 000h, 005h, 000h ; 0x5380
+        DB 000h, 000h, 000h, 000h, 000h, 000h     ; 0x5380
+@Op31_5386$qnv:                         ; = the X2942 provider mint (seg 31 offset 0x5386)
+        DB 000h, 000h, 000h, 000h, 086h, 0ffh, 000h, 000h, 005h, 000h  ; 0x5386
         DB 000h, 000h, 0ffh, 0ffh                      ; 0x5390
 
 ; DEBT rows:

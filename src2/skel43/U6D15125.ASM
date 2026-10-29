@@ -15,14 +15,21 @@
         EXTRN   @Op7_081d$qnv:FAR
         EXTRN   @Op7_0ed2$qnv:FAR
         EXTRN   @Op7_18e8$qnv:FAR
+        EXTRN   @Op14_0000$qnv:FAR
+
+        PUBLIC  @Op14_46d1$qnv
+        PUBLIC  @Op14_4e4e$qnv
 
 SEG14C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG14C
 
 FN46d1:
+@Op14_46d1$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 064h, 000h ; 0x46d1
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x46de 9a +st3 -> (1,0x41cb) EMITTED
-        DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh          ; 0x46e3; st2@0x46e4 (14,0x0000) RAW/DEBT; st5@0x46e7 (14,0x469b) RAW/DEBT
+        DB 0b8h ; 0x46e3
+        DB      0ffh, 0ffh              ; 0x46e4 +st2 -> (14,0x0000) EMITTED (BandDrift43-117: was DW OFFSET @Op14_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
+        DB 0bbh, 0ffh, 0ffh ; 0x46e6
         CALL    FAR PTR @Op40_0000$qnv                 ; 0x46e9 9a +st3 -> (40,0x0000) EMITTED
         DB 066h, 083h                                  ; 0x46ee
         DB 07eh, 00eh, 000h, 07fh, 00eh, 08bh, 046h, 0d4h, 036h, 0a3h, 014h, 000h, 08dh, 066h, 0feh, 01fh ; 0x46f0
@@ -156,6 +163,7 @@ FN46d1:
         DB 083h, 0c4h, 010h                            ; 0x4e3d
         DB 08bh, 046h, 0d4h, 036h, 0a3h, 014h, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x4e40
 FN4e4e:
+@Op14_4e4e$qnv:
         DB 08ch, 0d0h                                  ; 0x4e4e
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 036h, 000h ; 0x4e50
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x4e5b 9a +st3 -> (1,0x41cb) EMITTED

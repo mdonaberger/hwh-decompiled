@@ -367,6 +367,28 @@ for f in DGBSSH.ASM \
          DGU4666.ASM \
          DGU467A.ASM \
          DGU46B6.ASM \
+         C0WH.ASM \
+         C0WU.ASM \
+         CGPADH.ASM \
+         CGPADU.ASM \
+         HH001.ASM \
+         HH002.ASM \
+         HH003.ASM \
+         HH004.ASM \
+         HH005.ASM \
+         HH006.ASM \
+         HH007.ASM \
+         HH008.ASM \
+         HH009.ASM \
+         UH001.ASM \
+         UH002.ASM \
+         UH003.ASM \
+         UH004.ASM \
+         UH005.ASM \
+         UH006.ASM \
+         UH007.ASM \
+         UH008.ASM \
+         UH009.ASM \
          H09F7D0A.ASM \
          H0D0AF43.ASM \
          HF4313C2.ASM \
@@ -384,6 +406,8 @@ for f in DGBSSH.ASM \
          U09F7D0A.ASM \
          U0D0AF43.ASM \
          UF4313C2.ASM \
+         UFPINI43.ASM \
+         HFPINI43.ASM \
          U3C2189A.ASM \
          U89A1F52.ASM \
          UF52292C.ASM \
@@ -395,7 +419,6 @@ for f in DGBSSH.ASM \
          U8524E0C.ASM \
          UE0C52A5.ASM \
          U2A55376.ASM \
-         EXT43.ASM \
          H00004CC.ASM \
          H04CCADB.ASM \
          HADB1108.ASM \
@@ -650,6 +673,31 @@ rm -f "$W/SKEL43/SRC/S43PA2AH.ASM" "$W/SKEL43/SRC/S43PA2AU.ASM" \
       "$W/SKEL43/SRC/S43PA2BH.ASM" "$W/SKEL43/SRC/S43PA2BU.ASM" \
       "$W/SKEL43/SRC/S43PB3AH.ASM" "$W/SKEL43/SRC/S43PB3AU.ASM" \
       "$W/SKEL43/SRC/S43PB4H.ASM" "$W/SKEL43/SRC/S43PB4U.ASM"
+# --- FP carrier pre-flight (readout 079, lane F3x87): the six FP-carrier
+# --- stems must carry EXACTLY the manifest's FP rows (count + sym + soff,
+# --- in manifest order) BEFORE any dosbox time is burned; the sidecar
+# --- injector keys off this manifest at run time (set -e aborts the
+# --- stage on the first drift).
+echo "--- FP carrier pre-flight (fp_sites.json vs stems) ---"
+python3 - "$SDIR" <<'PYEOF'
+import json, os, re, sys
+sdir = sys.argv[1]
+man = json.load(open(os.path.join(sdir, "fp_sites.json")))
+bad = 0
+for stem, st in sorted(man["stems"].items()):
+    txt = open(os.path.join(sdir, stem + ".ASM"), encoding="latin1").read()
+    got = re.findall(r"^\s+FP\s+(@Op\S+)\s.*?;\s*0x([0-9a-f]{4})\b",
+                     txt, re.M)
+    want = [(s["sym"], f"{s['soff']:04x}") for s in st["sites"]]
+    if got != want:
+        print(f"FP DRIFT: {stem}: {len(got)} rows != manifest "
+              f"{len(want)} (or sym/soff/order mismatch)")
+        bad = 1
+n = sum(len(s["sites"]) for s in man["stems"].values())
+print("FP carrier pre-flight:",
+      f"PASS {len(man['stems'])} stems, {n} sites" if not bad else "FAIL")
+sys.exit(1 if bad else 0)
+PYEOF
 # the RTL 8.0 C0W include set (COMMON16): cwd=D:\SKEL43\INC must resolve
 # RULES.ASI to the RTL8 set (the twin law, STAGETWIN.SH + DGDGATE.BAT)
 cp ~/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BCRTL8/RTLINC/COMMON16/* "$W/SKEL43/INC/"
@@ -662,6 +710,17 @@ cp "$SDIR/HH16.DEF" "$SDIR/UNLOCK.DEF" "$W/SKEL43/DEF/"
 # the 2-line fallback DEF (spec Â§7.1 DEF row keeps it as the control;
 # no skel43 RSP links it - the B-side stock-C0WL cells died at promotion)
 printf 'DATA PRELOAD MOVEABLE MULTIPLE\r\nSTACKSIZE 8192\r\n' > "$W/SKEL43/DEF/DGSIMPLE.DEF"
+# --- RC tail bind (readout 130, lane TailR, spec SS5): stage the two .RC
+# --- sources (CRLF repo copies, string-id pool law) + the bind-cell cwd
+# --- law: WORKOPT.DOS must sit in D:\ (the cwd at :link; rig-proven -
+# --- without it the 32RTM tools die silently in plain-DOS sessions).
+cp "$SDIR/HH16.RC" "$SDIR/UNLOCK.RC" "$W/SKEL43/"
+cp "$HOME/Developer/forge.mitch.science/hwh-decompiled/.vm/win31/Win/BORLAND/BIN/WORKOPT.DOS" "$W/SKEL43/"
+# --- RES\ staging (RC header law): the image sources BRCC reads for the
+# --- CURSOR/ICON statements. hh16 + unlock sets share C*.CUR, differ on
+# --- I*.ICO; RUN43's host window swaps RES\ between the bind phases.
+mkdir -p "$W/SKEL43/RES"
+cp "$SDIR/../rc/res/hh16/"* "$W/SKEL43/RES/"
 # --- COMMAND.COM CRLF law: the batch stages CRLF (repo copy stays LF)
 awk '{printf "%s\r\n", $0}' "$SDIR/S43.BAT" > "$W/SKEL43.BAT"
 # --- 8.3 audit: every staged base <=8 chars, unique case-folded

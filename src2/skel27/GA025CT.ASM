@@ -41,6 +41,8 @@
 ; land at G2; seg_cmp masks both sides - stamps-session12 sec.5).
 ; Near-abs ds pushes (strings 0x1e5c/0x1e7d/0x1eb5/0x1efc/0x1f52,
 ; ss:[0x10]) carry no records (the established render).
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @PoseCreate$qnvt1usus@0x0 (iso-true 001b:025c)
 
         .386
 
@@ -72,9 +74,11 @@
         PUBLIC  @PoseNoop$qv
         ASSUME  cs:SEG27
         PUBLIC  _PoseClassMethods
+        PUBLIC  @PoseCreate$qnvt1usus
 
         ; ; 0x025c b8 +st2@0x025d
 @PoseCreate$qnvusus:
+@PoseCreate$qnvt1usus:
         DB      0B8h                                    ; 0x025c b8
         DB      0FFh,0FFh                         ; 0x025d +st2 -> (57,0x1e5c) sSelNoSpeak REVERTED 001-r1 (image law: DW SEG renders linker-supplied 00 00 over the target's FF FF; record re-filed to the G2 ledger)
         DB      045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x025f |EU.....3.|

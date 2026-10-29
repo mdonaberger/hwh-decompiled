@@ -11,7 +11,7 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op37_0e33$qnv:FAR
 
-        PUBLIC  @Op26_0000$qnv
+        PUBLIC  @Op26_0000$qnv, @Op26_00ce$qnv
 
 SEG26C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG26C
@@ -39,7 +39,8 @@ FN008c:
         DB 010h, 083h, 0c4h, 004h, 066h, 0d1h, 0e8h, 066h, 050h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 002h ; 0x00b0; e8 -> 0x511f cross-cell
         DB 026h, 0ffh, 037h, 00eh, 0e8h, 039h, 0ffh, 083h, 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh ; 0x00c0; e8 -> 0x0000 intra-cell
 FN00ce:
-        DB 08ch, 0d0h                                  ; 0x00ce
+@Op26_00ce$qnv:                         ; mint @ 0x00ce (XL1628 provider round)
+        DB 08ch, 0d0h    ; 0x00ce (XL1628)
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x00d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x00db 9a +st3 -> (1,0x41cb) EMITTED
         DB 08bh, 056h, 00ah, 066h, 08bh, 046h, 006h, 066h, 089h, 046h, 0fah, 080h, 07eh, 00ch, 000h, 074h ; 0x00e0

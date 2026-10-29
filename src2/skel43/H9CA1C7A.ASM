@@ -25,6 +25,11 @@
 
         .286
 
+        EXTRN   GETASYNCKEYSTATE:FAR
+        EXTRN   GETKEYBOARDSTATE:FAR
+        EXTRN   GETKEYSTATE:FAR
+        EXTRN   SWAPMOUSEBUTTON:FAR
+
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
 
@@ -43,19 +48,19 @@ FN19ca:
 @Op35_19ca$qnv:                          ; = FN19CA (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x19ca
         DB 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h    ; 0x19d0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x19d7 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 057h, 08bh, 076h                      ; 0x19dc
         DB 006h, 056h                                  ; 0x19e0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x19e2 9a +st3 -> IMPORT#3:249 EMITTED
+        CALL    FAR PTR GETASYNCKEYSTATE          ; 0x0019 9a +st3 -> USER.249 GETASYNCKEYSTATE
         DB 08bh, 0f8h, 080h, 07eh, 00ah, 000h, 074h, 033h, 083h ; 0x19e7
         DB 0feh, 001h, 074h, 005h, 083h, 0feh, 002h, 075h, 029h, 06ah, 000h ; 0x19f0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x19fb 9a +st3 -> IMPORT#3:186 EMITTED
+        CALL    FAR PTR SWAPMOUSEBUTTON           ; 0x0032 9a +st3 -> USER.186 SWAPMOUSEBUTTON
         DB 089h, 046h, 0fch, 083h, 07eh, 0fch, 000h, 074h, 019h, 06ah, 001h ; 0x1a00
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1a0b 9a +st3 -> IMPORT#3:186 EMITTED
+        CALL    FAR PTR SWAPMOUSEBUTTON           ; 0x0042 9a +st3 -> USER.186 SWAPMOUSEBUTTON
         DB 083h, 0feh, 001h, 075h, 005h, 0beh, 002h, 000h, 0ebh, 008h, 083h, 0feh, 002h, 075h, 003h, 0beh ; 0x1a10
         DB 001h, 000h, 00bh, 0f6h, 07ch, 04ch, 081h, 0feh, 0ffh, 000h, 07fh, 046h, 0f6h, 084h, 057h, 08ch ; 0x1a20
         DB 002h, 075h, 014h, 056h                      ; 0x1a30
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1a34 9a +st3 -> IMPORT#3:106 EMITTED
+        CALL    FAR PTR GETKEYSTATE               ; 0x006b 9a +st3 -> USER.106 GETKEYSTATE
         DB 089h, 046h, 0fch, 08ah, 046h, 0fch, 00ch    ; 0x1a39
         DB 002h, 088h, 084h, 057h, 08ch, 0ebh, 022h, 0f7h, 0c7h, 001h, 000h, 074h, 005h, 080h, 0b4h, 057h ; 0x1a40
         DB 08ch, 001h, 08ah, 084h, 057h, 08ch, 0b4h, 000h, 025h, 001h, 000h, 089h, 046h, 0fch, 0f7h, 0c7h ; 0x1a50
@@ -65,7 +70,7 @@ FN1a7d:
 @Op35_1a7d$qnv:                          ; = FN1A7D (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h                            ; 0x1a7d
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 000h, 001h ; 0x1a80
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1a8a 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x00c1 9a +st3 -> (1,0x41cb) X2942
         DB 056h                                        ; 0x1a8f
         DB 033h, 0f6h, 080h, 07eh, 006h, 000h, 00fh, 084h, 096h, 000h, 06ah, 000h, 06ah, 000h, 06ah, 010h ; 0x1a90
         DB 00eh, 0e8h, 026h, 0ffh, 083h, 0c4h, 006h, 0a9h, 080h, 080h, 074h, 003h, 083h, 0ceh, 004h, 06ah ; 0x1aa0; e8 -> 0x19ca intra-cell
@@ -78,7 +83,7 @@ FN1a7d:
         DB 0a9h, 080h, 080h, 074h, 004h, 081h, 0ceh, 000h, 001h, 06ah, 000h, 06ah, 001h, 06ah, 014h, 00eh ; 0x1b10
         DB 0e8h, 0a7h, 0feh, 083h, 0c4h, 006h, 0a8h, 001h, 074h, 004h, 081h, 0ceh, 000h, 002h, 0ebh, 06bh ; 0x1b20; e8 -> 0x19ca intra-cell
         DB 016h, 08dh, 086h, 0feh, 0feh, 050h          ; 0x1b30
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1b36 9a +st3 -> IMPORT#3:222 EMITTED
+        CALL    FAR PTR GETKEYBOARDSTATE          ; 0x016d 9a +st3 -> USER.222 GETKEYBOARDSTATE
         DB 08ah, 086h, 00eh, 0ffh, 0b4h                ; 0x1b3b
         DB 000h, 0a9h, 080h, 080h, 074h, 003h, 083h, 0ceh, 004h, 08ah, 086h, 00fh, 0ffh, 0b4h, 000h, 0a9h ; 0x1b40
         DB 080h, 080h, 074h, 003h, 083h, 0ceh, 008h, 08ah, 086h, 0ffh, 0feh, 0b4h, 000h, 0a9h, 080h, 080h ; 0x1b50
@@ -91,13 +96,13 @@ FN1ba5:
 @Op35_1ba5$qnv:                          ; = FN1BA5 (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x1ba5
         DB 0c0h                                        ; 0x1bb0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1bb1 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01e8 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 001h, 00eh, 0e8h, 0c1h, 0feh, 083h, 0c4h, 002h, 01fh ; 0x1bb6; e8 -> 0x1a7d intra-cell
         DB 05dh, 04dh, 0cbh                            ; 0x1bc0
 FN1bc3:
 @Op35_1bc3$qnv:                          ; = FN1BC3 (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1bc3
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1bcf 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0206 9a +st3 -> (1,0x41cb) X2942
         DB 08bh, 05eh, 006h, 0bah, 080h, 000h, 0f6h, 0c3h, 004h, 074h, 004h, 081h ; 0x1bd4
         DB 0cah, 000h, 002h, 0f6h, 0c3h, 008h, 074h, 004h, 081h, 0cah, 000h, 008h, 0f6h, 0c3h, 001h, 074h ; 0x1be0
         DB 004h, 081h, 0e2h, 07fh, 0ffh, 0f6h, 0c3h, 002h, 074h, 004h, 081h, 0cah, 000h, 001h, 0f6h, 0c7h ; 0x1bf0
@@ -106,7 +111,7 @@ FN1c0d:
 @Op35_1c0d$qnv:                          ; = FN1C0D (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h                            ; 0x1c0d
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h ; 0x1c10
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1c1a 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0251 9a +st3 -> (1,0x41cb) X2942
         DB 08ah                                        ; 0x1c1f
         DB 046h, 006h, 050h, 00eh, 0e8h, 056h, 0feh, 083h, 0c4h, 002h, 089h, 046h, 0fch, 0ffh, 076h, 0fch ; 0x1c20; e8 -> 0x1a7d intra-cell
         DB 00eh, 0e8h, 08fh, 0ffh, 083h, 0c4h, 002h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1c30; e8 -> 0x1bc3 intra-cell
@@ -114,14 +119,14 @@ FN1c3e:
 @Op35_1c3e$qnv:                          ; = FN1C3E (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h                                  ; 0x1c3e
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1c40
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1c4a 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0281 9a +st3 -> (1,0x41cb) X2942
         DB 06ah                                        ; 0x1c4f
         DB 001h, 00eh, 0e8h, 0b8h, 0ffh, 083h, 0c4h, 002h, 01fh, 05dh, 04dh, 0cbh ; 0x1c50; e8 -> 0x1c0d intra-cell
 FN1c5c:
 @Op35_1c5c$qnv:                          ; = FN1C5C (the SEG35C wiring public, relay mint law)
         DB 08ch, 0d0h, 090h, 045h                      ; 0x1c5c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1c60
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1c68 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x029f 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 000h, 00eh                            ; 0x1c6d
         DB 0e8h, 09ah, 0ffh, 083h, 0c4h, 002h, 01fh, 05dh, 04dh, 0cbh ; 0x1c70; e8 -> 0x1c0d intra-cell
 

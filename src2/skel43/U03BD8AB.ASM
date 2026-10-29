@@ -37,7 +37,7 @@
         EXTRN   @Op29_0cc1$qnv:FAR
         EXTRN   @Op37_0833$qnv:FAR
         EXTRN   @Op5_13f3$qnv:FAR
-        EXTRN   @OpIMP_0002$qnv:FAR
+        EXTRN   FREELIBRARY:FAR
 
         PUBLIC  @Op23_03bd$qnv
         PUBLIC  @Op23_0401$qnv
@@ -149,7 +149,7 @@ FN067f:
         DB 066h, 083h, 07eh, 006h, 000h, 074h, 031h, 0c4h, 05eh, 006h, 026h, 083h, 07fh, 020h, 000h, 074h ; 0x0690
         DB 019h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 012h, 0ffh, 083h, 0c4h, 004h, 0c4h, 05eh ; 0x06a0; e8 -> 0x05bd intra-cell
         DB 006h, 026h, 0ffh, 077h, 020h                ; 0x06b0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x06b5 9a +st3 -> IMPORT#2:96 EMITTED
+        CALL    FAR PTR FREELIBRARY                ; 0x06b5 9a +st3 -> IMPORT#2:96 EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x06ba
         CALL    FAR PTR @Op37_0833$qnv                 ; 0x06c0 9a +st3 -> (37,0x0833) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh    ; 0x06c5

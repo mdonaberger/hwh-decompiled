@@ -38,7 +38,7 @@
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
-        PUBLIC  @Op34_1a28$qnvt1
+        PUBLIC  @Op34_1a28$qnvt1, _O34_1a28
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 00eh, 000h      ; 0x1907 | st2@ (57,0x2398) park @0x1908
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1914 st3@ (1,0x4106) EMITTED
@@ -64,6 +64,7 @@ SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h; 0x1a17
         DB 000h, 0ffh, 0ffh                                                                  ; 0x1a25 | st5@ (34,0x1a04) park @0x1a26
 @Op34_1a28$qnvt1:
+_O34_1a28:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02ch, 000h      ; 0x1a28 | st2@ (57,0x2398) park @0x1a29
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1a35 st3@ (1,0x4106) EMITTED
         DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh                                                ; 0x1a3a | st5@ (34,0x1a12) park @0x1a3e; st2@ (34,0x0be6) park @0x1a3b

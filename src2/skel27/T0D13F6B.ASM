@@ -7,6 +7,8 @@
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 003-task-p2-mass, org run 20261022-2300, lane P2Mass. PARKED UNWIRED.
 ; MINTS 004-st3-mint (fn=1, data=0, record-demand asserted):
 ;   @Op24_0e62$qnv@0x0e62
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @RefArrayFetch$qnvl@0x1ae (iso-true 0018:0ec1)
 
 
         .286
@@ -21,6 +23,7 @@
 
 SEG24C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG24C
+        PUBLIC  @RefArrayFetch$qnvl
 
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h ; 0x0d13; st3@0x0d13 (4,0x2dc7) RAW/DEBT; st3@0x0d1b (24,0x0cba) RAW/DEBT
 FN0d20:
@@ -32,7 +35,7 @@ FN0d20:
         DB 083h                                        ; 0x0d3f
         DB 0c4h, 002h, 089h, 056h, 008h, 089h, 046h, 006h, 00bh, 0c2h, 074h, 01ch, 0ffh, 076h, 008h, 0ffh ; 0x0d40
         DB 076h, 006h                                  ; 0x0d50
-        CALL    FAR PTR @Op24_0c62$qnv                 ; 0x0d52 9a +st3 -> (24,0x0c62) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0d52 9a +st3 -> (24,0x0c62) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h ; 0x0d57
         DB 002h, 000h, 000h, 026h, 0c7h, 007h, 063h, 00fh, 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h ; 0x0d60; st2@0x0d61 (24,0x0f5b) RAW/DEBT
         DB 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh ; 0x0d70
@@ -48,7 +51,7 @@ FN0d78:
         CALL    FAR PTR @Op1_3f8a$qnv                  ; 0x0db3 9a +st3 -> (1,0x3f8a) EMITTED
         DB 083h, 0c4h, 004h, 06ah, 000h, 0ffh, 076h, 008h ; 0x0db8
         DB 0ffh, 076h, 006h                            ; 0x0dc0
-        CALL    FAR PTR @Op24_0cba$qnv                 ; 0x0dc3 9a +st3 -> (24,0x0cba) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0dc3 9a +st3 -> (24,0x0cba) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h ; 0x0dc8
         DB 00eh, 0ffh, 076h, 008h, 0ffh, 076h, 006h    ; 0x0dd0
         CALL    FAR PTR @Op1_3f8a$qnv                  ; 0x0dd7 9a +st3 -> (1,0x3f8a) EMITTED
@@ -61,7 +64,7 @@ FN0de4:
         CALL    FAR PTR @Op1_402a$qnv                  ; 0x0dfe 9a +st3 -> (1,0x402a) EMITTED
         DB 083h, 0c4h, 002h, 089h, 056h, 008h, 089h, 046h, 006h, 00bh, 0c2h, 074h, 042h ; 0x0e03
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x0e10
-        CALL    FAR PTR @Op24_0c62$qnv                 ; 0x0e16 9a +st3 -> (24,0x0c62) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0e16 9a +st3 -> (24,0x0c62) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 004h, 0c4h, 05eh                ; 0x0e1b
         DB 006h, 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 063h, 00fh, 08bh, 046h, 00ah, 0c1h ; 0x0e20; st2@0x0e25 (24,0x0f5b) RAW/DEBT
         DB 0e0h, 002h, 050h                            ; 0x0e30
@@ -84,6 +87,7 @@ FN0e62:
         DB 0cbh                                        ; 0x0ec0
 FN0ec1:
 @Op24_0ec1$qnv LABEL BYTE                              ; fixpar/wire43 hub alias
+@RefArrayFetch$qnvl:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0ec1; st2@0x0ec2 (57,0x1d34) RAW/DEBT
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0ecd 9a +st3 -> (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 004h, 066h, 03bh, 046h, 00ah, 077h, 014h ; 0x0ed2

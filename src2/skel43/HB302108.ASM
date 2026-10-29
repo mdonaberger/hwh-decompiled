@@ -69,6 +69,9 @@
 
         .286
 
+        EXTRN   HMEMCPY:FAR
+        EXTRN   __AHSHIFT:FAR
+
         EXTRN   @Op11_19ba$qnv:FAR
         EXTRN   @Op1_1410$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
@@ -82,7 +85,7 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
 
 FN1b30:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1b30
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1b3c 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000d 9a +st3 -> (1,0x41cb) X2942
         DB 0a1h, 084h, 075h, 00bh, 006h, 086h, 075h, 075h, 008h, 0b0h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x1b41
         DB 0ebh, 05eh, 0ffh, 006h, 036h, 020h, 0a1h, 036h, 020h, 03dh, 006h, 000h, 07ch, 006h, 0c7h, 006h ; 0x1b50
         DB 036h, 020h, 000h, 000h, 066h, 0ffh, 036h, 088h, 075h, 01eh, 068h, 064h, 025h, 00eh, 0e8h, 08fh ; 0x1b60; e8 -> 0x0000 cross-cell
@@ -93,17 +96,17 @@ FN1b30:
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x1bb0
 FN1bb4:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1bb4
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1bc0 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0091 9a +st3 -> (1,0x41cb) X2942
         DB 00eh, 0e8h, 0e6h, 0feh, 068h, 000h, 008h, 06ah, 000h, 0ffh, 036h ; 0x1bc5; e8 -> 0x1aaf cross-cell
         DB 034h, 020h, 0ffh, 036h, 032h, 020h          ; 0x1bd0
-        CALL    FAR PTR @Op1_1410$qnv                  ; 0x1bd6 9a +st3 -> (1,0x1410) EMITTED
+        CALL    FAR PTR @Op1_1410$qnv             ; 0x00a7 9a +st3 -> (1,0x1410) X2942
         DB 083h, 0c4h, 008h, 066h, 0a1h                ; 0x1bdb
         DB 032h, 020h, 066h, 0a3h, 084h, 075h, 0ebh, 000h, 066h, 068h, 000h, 008h, 000h, 000h, 00eh, 0e8h ; 0x1be0; e8 -> 0x1b30 intra-cell
         DB 03eh, 0ffh, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh ; 0x1bf0
 FN1bf9:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x1bf9
         DB 01eh, 08eh, 0d8h, 0b8h, 004h, 000h          ; 0x1c00
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1c06 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x00d7 9a +st3 -> (1,0x41cb) X2942
         DB 0c4h, 05eh, 006h, 026h, 0f6h                ; 0x1c0b
         DB 047h, 038h, 020h, 00fh, 095h, 0c0h, 00fh, 084h, 099h, 000h, 066h, 083h, 03eh, 03ch, 020h, 000h ; 0x1c10
         DB 075h, 02fh, 066h, 068h, 000h, 040h, 000h, 000h ; 0x1c20
@@ -124,12 +127,14 @@ FN1bf9:
         DB 083h, 0c4h                                  ; 0x1cae
         DB 008h, 0ebh, 028h, 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 010h, 066h, 089h, 046h, 0fah, 0c4h ; 0x1cb0
         DB 05eh, 006h, 066h, 026h, 08bh, 047h, 014h, 066h, 00fh, 0a4h, 0c2h, 010h, 033h, 0dbh, 001h, 046h ; 0x1cc0
-        DB 0fah, 013h, 0dah, 0b9h, 0ffh, 0ffh, 0d3h, 0e3h, 001h, 05eh, 0fch, 08bh, 056h, 0fch, 08bh, 046h ; 0x1cd0; st5@0x1cd4 IMPORT#2:113 RAW/DEBT
+        DB 0fah, 013h, 0dah, 0b9h                 ; 0x1cd0
+        DB      0ffh, 0ffh                     ; 0x01a4 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e3h, 001h, 05eh, 0fch, 08bh, 056h, 0fch, 08bh, 046h  ; 0x1cd6
         DB 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1ce0
 FN1ce8:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x1ce8
         DB 08eh, 0d8h, 0b8h, 02eh, 000h                ; 0x1cf0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1cf5 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01c6 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 057h, 066h, 083h, 07eh, 010h          ; 0x1cfa
         DB 000h, 074h, 00bh, 0c4h, 05eh, 010h, 066h, 026h, 0c7h, 007h, 000h, 000h, 000h, 000h, 08bh, 05eh ; 0x1d00
         DB 006h, 0c1h, 0e3h, 002h, 08bh, 087h, 094h, 075h, 08bh, 097h, 092h, 075h, 089h, 046h, 0fch, 089h ; 0x1d10
@@ -153,42 +158,62 @@ FN1ce8:
         DB 0afh, 046h, 0deh, 066h, 099h, 066h, 0f7h, 07eh, 0e2h, 066h, 089h, 046h, 0e6h, 066h, 08bh, 046h ; 0x1e30
         DB 0e6h, 066h, 00fh, 0afh, 046h, 0d6h, 066h, 089h, 046h, 0f6h, 066h, 083h, 07eh, 0e2h, 001h, 00fh ; 0x1e40
         DB 085h, 088h, 001h, 066h, 083h, 07eh, 0dah, 001h, 075h, 059h, 033h, 0ffh, 0c7h, 046h, 0d0h, 000h ; 0x1e50
-        DB 000h, 0ebh, 044h, 08bh, 0c7h, 099h, 003h, 046h, 0f2h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h ; 0x1e60; st5@0x1e6d IMPORT#2:113 RAW/DEBT
+        DB 000h, 0ebh, 044h, 08bh, 0c7h, 099h, 003h, 046h, 0f2h, 083h, 0d2h, 000h, 0b9h  ; 0x1e60
+        DB      0ffh, 0ffh                     ; 0x033d +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h                                   ; 0x1e6f
         DB 0e2h, 003h, 056h, 0f4h, 08bh, 0d8h, 08eh, 0c2h, 026h, 08ah, 007h, 0b4h, 000h, 005h, 080h, 0ffh ; 0x1e70
         DB 0c1h, 0e0h, 007h, 050h, 08bh, 046h, 0d0h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h ; 0x1e80
-        DB 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 058h, 026h ; 0x1e90; st5@0x1e93 IMPORT#2:113 RAW/DEBT
+        DB 0d2h, 000h, 0b9h                       ; 0x1e90
+        DB      0ffh, 0ffh                     ; 0x0363 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 058h, 026h  ; 0x1e95
         DB 089h, 007h, 047h, 083h, 046h, 0d0h, 002h, 066h, 00fh, 0bfh, 0c7h, 066h, 03bh, 046h, 0eah, 07ch ; 0x1ea0
         DB 0b2h, 0ebh, 053h, 033h, 0ffh, 0c7h, 046h, 0d0h, 000h, 000h, 0ebh, 040h, 08bh, 0c7h, 099h, 003h ; 0x1eb0
-        DB 0c0h, 0d1h, 0d2h, 003h, 046h, 0f2h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h ; 0x1ec0; st5@0x1eca IMPORT#2:113 RAW/DEBT
+        DB 0c0h, 0d1h, 0d2h, 003h, 046h, 0f2h, 083h, 0d2h, 000h, 0b9h  ; 0x1ec0
+        DB      0ffh, 0ffh                     ; 0x039a +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h                 ; 0x1ecc
         DB 0f4h, 08bh, 0d8h, 08eh, 0c2h, 026h, 08bh, 007h, 050h, 08bh, 046h, 0d0h, 099h, 003h, 0c0h, 0d1h ; 0x1ed0
-        DB 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah, 08bh ; 0x1ee0; st5@0x1ee8 IMPORT#2:113 RAW/DEBT
+        DB 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h  ; 0x1ee0
+        DB      0ffh, 0ffh                     ; 0x03b8 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah, 08bh     ; 0x1eea
         DB 0d8h, 08eh, 0c2h, 058h, 026h, 089h, 007h, 047h, 083h, 046h, 0d0h, 002h, 066h, 00fh, 0bfh, 0c7h ; 0x1ef0
         DB 066h, 03bh, 046h, 0eah, 07ch, 0b6h, 0c7h, 046h, 0d0h, 001h, 000h, 0ebh, 07ah, 08bh, 046h, 0d0h ; 0x1f00
-        DB 048h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h ; 0x1f10; st5@0x1f1d IMPORT#2:113 RAW/DEBT
+        DB 048h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h  ; 0x1f10
+        DB      0ffh, 0ffh                     ; 0x03ed +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h                                   ; 0x1f1f
         DB 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 00fh, 0bfh, 007h, 066h, 050h, 08bh ; 0x1f20
-        DB 046h, 0d0h, 040h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h, 0ffh ; 0x1f30; st5@0x1f3f IMPORT#2:113 RAW/DEBT
-        DB 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 00fh, 0bfh, 007h, 066h ; 0x1f40
+        DB 046h, 0d0h, 040h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h  ; 0x1f30
+        DB      0ffh, 0ffh                     ; 0x040f +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 00fh, 0bfh, 007h, 066h  ; 0x1f41
         DB 08bh, 0d0h, 066h, 058h, 066h, 003h, 0c2h, 066h, 0bbh, 002h, 000h, 000h, 000h, 066h, 099h, 066h ; 0x1f50
         DB 0f7h, 0fbh, 066h, 050h, 08bh, 046h, 0d0h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h ; 0x1f60
-        DB 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 066h, 058h ; 0x1f70; st5@0x1f73 IMPORT#2:113 RAW/DEBT
+        DB 0d2h, 000h, 0b9h                       ; 0x1f70
+        DB      0ffh, 0ffh                     ; 0x0443 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 066h, 058h  ; 0x1f75
         DB 026h, 089h, 007h, 083h, 046h, 0d0h, 002h, 066h, 00fh, 0bfh, 046h, 0d0h, 066h, 08bh, 056h, 0e6h ; 0x1f80
         DB 066h, 083h, 0c2h, 0feh, 066h, 03bh, 0c2h, 00fh, 08ch, 072h, 0ffh, 08bh, 046h, 0d0h, 048h, 099h ; 0x1f90
-        DB 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h ; 0x1fa0; st5@0x1fab IMPORT#2:113 RAW/DEBT
+        DB 003h, 0c0h, 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h  ; 0x1fa0
+        DB      0ffh, 0ffh                     ; 0x047b +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h                       ; 0x1fad
         DB 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h, 026h, 08bh, 007h, 050h, 08bh, 046h, 0d0h, 099h, 003h, 0c0h ; 0x1fb0
-        DB 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah ; 0x1fc0; st5@0x1fc9 IMPORT#2:113 RAW/DEBT
+        DB 0d1h, 0d2h, 003h, 046h, 008h, 083h, 0d2h, 000h, 0b9h  ; 0x1fc0
+        DB      0ffh, 0ffh                     ; 0x0499 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah           ; 0x1fcb
         DB 08bh, 0d8h, 08eh, 0c2h, 058h, 026h, 089h, 007h, 0e9h, 07fh, 000h, 066h, 083h, 07eh, 0dah, 001h ; 0x1fd0
         DB 075h, 04fh, 033h, 0ffh, 0ebh, 03fh, 08bh, 0c7h, 099h, 003h, 046h, 0f2h, 083h, 0d2h, 000h, 0b9h ; 0x1fe0
-        DB 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 0f4h, 08bh, 0d8h, 08eh, 0c2h, 026h, 08ah, 007h, 0b4h, 000h ; 0x1ff0; st5@0x1ff0 IMPORT#2:113 RAW/DEBT
+        DB      0ffh, 0ffh                     ; 0x04c0 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 0f4h, 08bh, 0d8h, 08eh, 0c2h, 026h, 08ah, 007h, 0b4h, 000h  ; 0x1ff2
         DB 005h, 080h, 0ffh, 0c1h, 0e0h, 007h, 050h, 08bh, 0c7h, 099h, 003h, 0c0h, 0d1h, 0d2h, 003h, 046h ; 0x2000
-        DB 008h, 083h, 0d2h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h ; 0x2010; st5@0x2015 IMPORT#2:113 RAW/DEBT
+        DB 008h, 083h, 0d2h, 000h, 0b9h           ; 0x2010
+        DB      0ffh, 0ffh                     ; 0x04e5 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e2h, 003h, 056h, 00ah, 08bh, 0d8h, 08eh, 0c2h  ; 0x2017
         DB 058h, 026h, 089h, 007h, 047h, 066h, 00fh, 0bfh, 0c7h, 066h, 03bh, 046h, 0eah, 07ch, 0b7h, 0ebh ; 0x2020
         DB 029h, 066h, 083h, 07eh, 010h, 000h, 074h, 00dh, 0c4h, 05eh, 010h, 066h, 08bh, 046h, 0f2h, 066h ; 0x2030
         DB 026h, 089h, 007h, 0ebh, 015h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 0f4h, 0ffh, 076h ; 0x2040
         DB 0f2h, 066h, 0ffh, 076h, 0eeh                ; 0x2050
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x2055 9a +st3 -> IMPORT#2:348 EMITTED
+        CALL    FAR PTR HMEMCPY                   ; 0x0526 9a +st3 -> KERNEL.348 HMEMCPY
         DB 0ebh, 015h, 0ffh, 076h, 0f6h, 06ah          ; 0x205a
         DB 000h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h    ; 0x2060
-        CALL    FAR PTR @Op1_1410$qnv                  ; 0x2067 9a +st3 -> (1,0x1410) EMITTED
+        CALL    FAR PTR @Op1_1410$qnv             ; 0x0538 9a +st3 -> (1,0x1410) X2942
         DB 083h, 0c4h, 008h, 0ebh                      ; 0x206c
         DB 000h, 0c4h, 05eh, 0fah, 066h, 08bh, 046h, 0eeh, 066h, 026h, 001h, 047h, 014h, 0c4h, 05eh, 0fah ; 0x2070
         DB 066h, 026h, 08bh, 047h, 014h, 0c4h, 05eh, 0fah, 066h, 026h, 03bh, 047h, 020h, 07ch, 03bh, 08bh ; 0x2080

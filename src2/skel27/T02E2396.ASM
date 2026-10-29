@@ -8,6 +8,9 @@
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 003-task-p2-mass, org run 20261022-2300, lane P2Mass. PARKED UNWIRED.
 ; MINTS 004-st3-mint (fn=1, data=0, record-demand asserted):
 ;   @Op28_02e2$qnv@0x02e2
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @ListCtor$qnv@0x0 (iso-true 001c:02e2)
+;   @ListOpen28$qnv@0x0 (iso-true 001c:02e2)
 
 
         .286
@@ -21,9 +24,13 @@ SEG28C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG28C
 
         PUBLIC  @Op28_02e2$qnv
+        PUBLIC  @ListCtor$qnv
+        PUBLIC  @ListOpen28$qnv
 
 FN02e2:
 @Op28_02e2$qnv:
+@ListOpen28$qnv:
+@ListCtor$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                        ; 0x02e2
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x02ee 9a +st3 -> (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 010h ; 0x02f3

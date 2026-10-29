@@ -31,6 +31,8 @@
 
         PUBLIC  @Op4_2908$qnv
         PUBLIC  @Op4_294a$qnv
+        PUBLIC  _O4_2908
+        PUBLIC  _O4_294a
 SEG04C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG04C
 
@@ -41,14 +43,16 @@ SEG04C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 083h, 0c4h, 004h, 052h, 050h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h ; 0x28f1
         DB      0DBh, 0E5h, 083h, 0C4h, 008h, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x28ff | 0x28ff
 @Op4_2908$qnv:
-        DB      010h, 000h, 003h, 000h, 026h  ; 0x2908
+_O4_2908:
+        DB      010h, 000h, 003h, 000h, 026h  ; 0x2908 | 0x2908
         DB 000h, 000h, 000h, 077h, 010h, 02eh, 000h, 03ah, 000h, 000h, 000h, 000h, 000h, 000h ; 0x290d
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 004h, 000h, 004h, 000h, 0ffh, 0ffh, 000h ; 0x291b | st3@ (34,0x0f3c) park @0x2926
         DB 000h, 005h, 000h, 03eh, 000h, 053h, 074h, 072h, 069h, 06eh, 067h, 000h, 000h, 0ffh ; 0x2929 | st3@ (4,0x2a79) park @0x2936
         DB 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x2937
         DB      000h, 000h, 000h, 000h, 000h  ; 0x2945
 @Op4_294a$qnv:
-        DB      004h, 000h, 090h, 020h, 00Ah, 000h, 0FFh, 0FFh, 000h  ; 0x294a | 0x2945 | st3@ (4,0x2908) park @0x2950
+_O4_294a:
+        DB      004h, 000h, 090h, 020h, 00Ah, 000h, 0FFh, 0FFh, 000h  ; 0x294a | 0x294a | 0x2945 | st3@ (4,0x2908) park @0x2950
         DB 000h, 053h, 074h, 072h, 069h, 06eh, 067h, 020h, 02ah, 000h, 004h, 000h, 090h, 020h ; 0x2953
         DB 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 041h, 06eh, 069h, 06dh, 061h, 074h, 069h, 06fh ; 0x2961 | st3@ (4,0x2a35) park @0x2963
         DB 06eh, 020h, 02ah, 000h, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h ; 0x296f | st3@ (4,0x29ed) park @0x2979

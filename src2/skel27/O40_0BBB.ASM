@@ -32,14 +32,18 @@
 ; reconciliation, and the hub verdicts.
 ; BYTE SEGDEF (start 0x0bbb ODD - the odd-start law).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 003-w4d, org run 20261024-0800, lane W4d.
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @SceneGet$qnv@0xf2 (iso-true 0028:0cad)
 
         .286
 
         EXTRN   @Op20_1cd0$qnv:FAR
 
         PUBLIC  @Op40_0cad$qnv
+        PUBLIC  @O40_0cad$qususus
 SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG40C
+        PUBLIC  @SceneGet$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh; 0x0bbb | st3@ (1,0x4106) park @0x0bc8; st2@ (57,0x2958) park @0x0bbc
         DB 0ffh, 000h, 000h, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech; 0x0bc9 | st2@ (57,0x2958) park @0x0bd1
@@ -60,7 +64,9 @@ SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 0fah, 026h, 08bh, 057h, 066h, 026h, 08bh, 047h, 064h, 08dh, 066h, 0feh; 0x0c9b
         DB      01Fh, 05Dh, 04Dh, 0CBh  ; 0x0ca9
 @Op40_0cad$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h  ; 0x0cad | 0x0ca9 | st2@ (57,0x2958) park @0x0cae
+@O40_0cad$qususus:
+@SceneGet$qnv:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h  ; 0x0cad | 0x0cad | 0x0ca9 | st2@ (57,0x2958) park @0x0cae
         DB 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 066h, 026h, 083h, 07fh; 0x0cb7 | st3@ (1,0x4106) park @0x0cba
         DB 028h, 000h, 075h, 027h, 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 030h, 0c4h, 05eh; 0x0cc5
         DB 006h, 066h, 026h, 089h, 047h, 028h, 0c4h, 05eh, 006h, 066h, 026h, 083h, 07fh, 030h; 0x0cd3

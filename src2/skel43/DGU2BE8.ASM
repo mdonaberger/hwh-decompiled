@@ -9,7 +9,7 @@
 ;   Falsifier cells: NOT wired (C0WG.ASM owns the head).
 ; obj_gate --asm 0-drift vs this binary's iso window.
         .286
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
         DB 057h, 049h, 04eh, 052h, 000h, 000h, 000h, 000h ; 0x2be8
         DB 000h, 000h                                  ; 0x2bf0
 _DATA   ENDS

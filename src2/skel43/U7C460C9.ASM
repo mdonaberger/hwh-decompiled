@@ -25,10 +25,12 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op37_147c$qnv:FAR
 
+        PUBLIC  @Op13_57c4$qnv
 SEG13C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG13C
 
 FN57c4:
+@Op13_57c4$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 070h ; 0x57c4
         DB 000h                                        ; 0x57d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x57d1 9a +st3 -> (1,0x41cb) EMITTED

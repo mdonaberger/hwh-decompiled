@@ -8,10 +8,15 @@
 ;   DB [0x2cb4,0x2e62) ___write | chmoda.cas [0x2e62,0x2e85) | pad 0x2e85 | closea.cas [0x2e86,0x2ebd) | pad 0x2ebd |
 ;   DB [0x2ebe,0x3082) chmod/close-prims+open | opena.cas [0x3082,0x30f0) | writea.cas [0x30f0,0x3178) |
 ;   ioctl.cas [0x3178,0x3207) | pad 0x3207 | DB [0x3208,0x3212) dos_ioctl tail.
+; MINTS 092-mintall16 (fn=1, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_22ee$qnv@0xb4e (iso-true 0001:22ee)
+;   @RecFmt$qnvt1usus@0x143f (iso-true 0001:2bdf)
+;   @LookupFmt$qnvlnust3t1@0x14c5 (iso-true 0001:2c65)
+;   @ScanFields$qulnvt2t2t2@0x14c5 (iso-true 0001:2c65)
 
         .286
 
-        PUBLIC  @Op1_2c65$qnv
+        PUBLIC  @Op1_2c65$qnv, _O1_2c65
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 ; 002-r1 carrier public (manifest 001-s1-fpconv sec.E; measured: S1FPMTH1's
@@ -19,6 +24,10 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; below marks the byte; zero bytes changed (431 DB rows; obj_gate re-run
 ; stays 6,770 B / GATED 0).
         PUBLIC  _sprintf
+        PUBLIC  @Op1_22ee$qnv
+        PUBLIC  @RecFmt$qnvt1usus
+        PUBLIC  @LookupFmt$qnvlnust3t1
+        PUBLIC  @ScanFields$qulnvt2t2t2
 
         DB 55h, 8bh, 0ech, 56h, 57h, 8bh, 56h, 04h, 0bh, 0d2h, 7ch, 17h, 83h, 0fah, 58h, 7eh                    ; 0x17a0
         DB 03h, 0bah, 57h, 00h, 89h, 16h, 66h, 44h, 8bh, 0dah, 8ah, 87h, 68h, 44h, 98h, 8bh                    ; 0x17b0
@@ -200,7 +209,9 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 0ah, 26h, 8bh, 47h, 08h, 26h, 89h, 57h, 0eh, 26h, 89h, 47h, 0ch, 52h, 50h, 26h                    ; 0x22b0
         DB 8ah, 47h, 04h, 98h, 50h, 90h, 0eh, 0e8h, 0eah, 09h, 83h, 0c4h, 08h, 3bh, 46h, 0feh                    ; 0x22c0
         DB 74h, 14h, 0c4h, 5eh, 06h, 26h, 0f6h, 47h, 03h, 02h, 75h, 0ah, 26h, 83h, 4fh, 02h                    ; 0x22d0
-        DB 10h, 0b8h, 0ffh, 0ffh, 0ebh, 02h, 33h, 0c0h, 5fh, 5eh, 0c9h, 4dh, 0cbh, 00h, 45h, 55h                    ; 0x22e0
+        DB 10h,0b8h,0ffh,0ffh,0ebh,02h,33h,0c0h,5fh,5eh,0c9h,4dh,0cbh,00h
+@Op1_22ee$qnv:
+        DB 45h,55h
         DB 8bh, 0ech, 83h, 0ech, 08h, 56h, 57h, 0c7h, 46h, 0f8h, 00h, 00h, 0a1h, 0fch, 43h, 89h                    ; 0x22f0
         DB 46h, 0fah, 8ch, 5eh, 0feh, 0c7h, 46h, 0fch, 14h, 40h, 0ebh, 23h, 0c4h, 5eh, 0fch, 26h                    ; 0x2300
         DB 0f6h, 47h, 02h, 03h, 74h, 15h, 26h, 83h, 3fh, 00h, 74h, 0fh, 0ffh, 76h, 0feh, 53h                    ; 0x2310
@@ -349,6 +360,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 26h, 8bh, 1fh, 8eh, 0c0h, 26h, 0c6h, 07h, 00h, 8bh, 46h, 08h, 5fh, 5eh, 5dh, 0c2h                    ; 0x2bcd
         DB 0ah, 00h                                                                                    ; 0x2bdd
 _sprintf LABEL BYTE
+@RecFmt$qnvt1usus:
         DB 45h, 55h, 8bh, 0ech, 56h, 57h, 0c4h, 5eh, 06h, 26h, 0c6h, 07h, 00h, 68h                        ; 0x2bdf
         DB 9ah, 2bh, 16h, 8dh, 46h, 06h, 50h, 0ffh, 76h, 0ch, 0ffh, 76h, 0ah, 8dh, 46h, 0eh                    ; 0x2bed
         DB 50h, 0e8h, 51h, 0f1h, 5fh, 5eh, 5dh, 4dh, 0cbh, 45h, 55h, 8bh, 0ech, 56h, 57h, 0c4h                    ; 0x2bfd
@@ -359,6 +371,9 @@ _sprintf LABEL BYTE
         DB 04h, 8ah, 0c2h, 0b4h, 00h, 5fh, 5eh, 5dh, 0c3h, 55h, 8bh, 0ech, 56h, 57h, 0c4h, 5eh                    ; 0x2c4d
         DB      006h, 026h, 0FFh, 00Fh, 05Fh, 05Eh, 05Dh, 0C3h  ; 0x2c5d | 0x2c5d
 @Op1_2c65$qnv:
+_O1_2c65:
+@ScanFields$qulnvt2t2t2:
+@LookupFmt$qnvlnust3t1:
         DB      045h, 055h, 08Bh, 0ECh, 056h, 057h, 016h, 08Dh  ; 0x2c65
         DB 46h, 0eh, 50h, 0ffh, 76h, 0ch, 0ffh, 76h, 0ah, 16h, 8dh, 46h, 06h, 50h, 68h, 56h                    ; 0x2c6d
         DB 2ch, 68h, 2ch, 2ch, 0e8h, 0b6h, 0ebh, 83h, 0c4h, 10h, 5fh, 5eh, 5dh, 4dh, 0cbh, 45h                    ; 0x2c7d

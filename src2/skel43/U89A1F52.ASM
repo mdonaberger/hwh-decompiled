@@ -54,8 +54,9 @@
         PUBLIC  @Op1_1eec$qnv
         PUBLIC  @Op1_1f04$qnv
         PUBLIC  @Op1_1f34$qnv
+        PUBLIC  @Op1_1e62$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN189a:
@@ -184,7 +185,9 @@ FN1ce6:
         DB 006h, 0feh, 039h, 004h, 074h, 028h, 01eh, 068h, 0fch, 039h, 090h, 00eh, 0e8h, 0edh, 00ah, 083h ; 0x1e30
         DB 0c4h, 004h, 0ffh, 036h, 006h, 03ah, 0ffh, 036h, 004h, 03ah, 090h, 00eh, 0e8h, 0a8h, 027h, 083h ; 0x1e40
         DB 0c4h, 004h, 0c7h, 006h, 0fch, 039h, 000h, 000h, 0c7h, 006h, 002h, 03ah, 000h, 000h, 05fh, 05eh ; 0x1e50
-        DB 0c3h, 000h, 056h, 057h, 0bah, 002h, 000h, 0ebh, 00ah, 08bh, 0dah, 003h, 0dbh, 083h, 0bfh, 0beh ; 0x1e60
+        DB 0c3h, 000h ; 0x1e60
+@Op1_1e62$qnv:                          ; = iso 0x1e62 (the step-2b record-program public)
+        DB 056h, 057h, 0bah, 002h, 000h, 0ebh, 00ah, 08bh, 0dah, 003h, 0dbh, 083h, 0bfh, 0beh ; 0x1e62
         DB 03dh, 000h, 042h, 03bh, 016h, 0bch, 03dh, 072h, 0f0h, 05fh, 05eh, 0cbh ; 0x1e70
 FN1e7c:
 @Op1_1e7c$qnv:                          ; = FN1E7C (the ord-1 band wiring public, the band mint law)

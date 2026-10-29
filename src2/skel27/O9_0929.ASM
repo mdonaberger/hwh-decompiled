@@ -13,6 +13,10 @@
 ; MINTS 004-st3-mint (fn=4, data=0, record-demand asserted):
 ;   @Op9_09ac$qnv@0x09ac, @Op9_0a26$qnv@0x0a26, @Op9_0a50$qnv@0x0a50
 ;   @Op9_0ab8$qnv@0x0ab8
+; MINTS 092-mintall16 (fn=0, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @EntryBaseCtor$qusususususl@0x83 (iso-true 0009:09ac)
+;   @MenuCleanup9$qnvus@0x127 (iso-true 0009:0a50)
+;   @MenuInit9$qnvusl@0x18f (iso-true 0009:0ab8)
 
 
         .286
@@ -29,6 +33,9 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
         PUBLIC  @Op9_09ac$qnv, @Op9_0a26$qnv, @Op9_0a50$qnv, @Op9_0ab8$qnv
+        PUBLIC  @EntryBaseCtor$qusususususl
+        PUBLIC  @MenuCleanup9$qnvus
+        PUBLIC  @MenuInit9$qnvusl
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02eh, 000h      ; 0x0929 | st2@ (57,0x050c) park @0x092a
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0936 st3@ (1,0x4106) EMITTED
@@ -46,6 +53,7 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x099a
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x09a8
 @Op9_09ac$qnv:
+@EntryBaseCtor$qusususususl:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h                       ; 0x09ac | st2@ (57,0x050c) park @0x09ad
         DB 033h, 0c0h                                                                        ; 0x09b6
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x09b8 st3@ (1,0x4106) EMITTED
@@ -66,6 +74,7 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 044h, 066h, 03bh, 046h, 00ah, 075h, 005h; 0x0a37
         DB 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh                 ; 0x0a45
 @Op9_0a50$qnv:
+@MenuCleanup9$qnvus:
         DB 0b8h, 0ffh, 0ffh                                                                 ; 0x0a50 | st2@ (57,0x050c) park @0x0a51
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                              ; 0x0a53
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0a5c st3@ (1,0x4106) EMITTED
@@ -78,6 +87,7 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x0aab st3@ (1,0x3f8a) EMITTED
         DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                   ; 0x0ab0
 @Op9_0ab8$qnv:
+@MenuInit9$qnvusl:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh                                               ; 0x0ab8 | st2@ (57,0x050c) park @0x0ab9
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                                ; 0x0abe
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0ac4 st3@ (1,0x4106) EMITTED

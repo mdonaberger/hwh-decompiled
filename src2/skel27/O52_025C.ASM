@@ -21,13 +21,17 @@
         EXTRN   @Op1_4106$qnv:FAR
         EXTRN   @Op1_4862$qnv:FAR
 
+        PUBLIC  @O52_025c$qnvlususll
+        PUBLIC  @O52_0325$qnvus
 SEG52C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG52C
 
-        PUBLIC  @Op52_025c$qnv, @Op52_0325$qnv
+        PUBLIC  @Op52_025c$qnv, @Op52_0325$qnv, _O52_025c, _O52_0325
 
 @Op52_025c$qnv:
-        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x025c | st2@ (57,0x37fc) park @0x025d
+_O52_025c:
+@O52_025c$qnvlususll:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h  ; 0x025c | 0x025c | st2@ (57,0x37fc) park @0x025d
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0268 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 016h, 06ah, 019h                              ; 0x026d
         CALL   FAR PTR @Op1_402a$qnv                                                         ; 0x0276 st3@ (1,0x402a) EMITTED
@@ -45,7 +49,9 @@ SEG52C  SEGMENT WORD PUBLIC 'CODE'
         DB 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh; 0x0315
         DB 04dh, 0cbh                                                                       ; 0x0323
 @Op52_0325$qnv:
-        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x0325 | st2@ (57,0x37fc) park @0x0326
+_O52_0325:
+@O52_0325$qnvus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h  ; 0x0325 | 0x0325 | st2@ (57,0x37fc) park @0x0326
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0331 st3@ (1,0x4106) EMITTED
         DB 056h, 08bh, 076h, 00ah, 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h, 083h, 07eh, 006h; 0x0336
         DB 000h, 074h, 032h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h; 0x0344 | st2@ (52,0x040e) park @0x034e

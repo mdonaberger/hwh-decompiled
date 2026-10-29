@@ -48,7 +48,7 @@
         PUBLIC  @Op1_5344$qnv
         PUBLIC  @Op1_535d$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN52a5:
@@ -58,7 +58,7 @@ FN52a5:
         CALL    FAR PTR @Op40_3cb6$qnv                 ; 0x52b3 9a +st3 -> (40,0x3cb6) EMITTED
         DB 08bh, 0d8h, 08eh, 0c2h, 026h, 083h, 02fh, 001h ; 0x52b8
         DB 026h, 083h, 05fh, 002h, 000h, 06ah, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x52c0
-        CALL    FAR PTR @Op40_0778$qnv                 ; 0x52cd 9a +st3 -> (40,0x0778) EMITTED
+        CALL    FAR PTR @Op40_0778$qnv           ; 0x52cd 9a +st3 -> (40,0x0778) RELIT (step 2b; was REVERT2LIT)
         DB 083h, 0c4h, 006h, 0f6h, 046h, 00ah, 001h, 074h, 010h, 0ffh, 076h, 008h, 0ffh, 076h ; 0x52d2
         DB 006h, 090h, 00eh, 0e8h, 0d8h, 0edh, 083h, 0c4h, 004h, 0ebh, 004h, 0ebh, 002h, 033h, 0c0h, 05fh ; 0x52e0
         DB 05eh, 05dh, 04dh, 0cbh                      ; 0x52f0
@@ -69,7 +69,7 @@ FN52f4:
         CALL    FAR PTR @Op40_3cb6$qnv                 ; 0x5302 9a +st3 -> (40,0x3cb6) EMITTED
         DB 08bh, 0d8h, 08eh, 0c2h, 026h, 083h, 02fh, 001h, 026h ; 0x5307
         DB 083h, 05fh, 002h, 000h, 06ah, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x5310
-        CALL    FAR PTR @Op40_0778$qnv                 ; 0x531c 9a +st3 -> (40,0x0778) EMITTED
+        CALL    FAR PTR @Op40_0778$qnv           ; 0x531c 9a +st3 -> (40,0x0778) RELIT (step 2b; was REVERT2LIT)
         DB 083h, 0c4h, 006h, 0f6h, 046h, 00ah, 001h, 074h, 010h, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x5321
         DB 090h, 00eh, 0e8h, 089h, 0edh, 083h, 0c4h, 004h, 0ebh, 004h, 0ebh, 002h, 033h, 0c0h, 05fh, 05eh ; 0x5330
         DB 05dh, 04dh, 0cbh, 000h                      ; 0x5340

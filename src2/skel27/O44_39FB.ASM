@@ -65,8 +65,8 @@
 
         .286
 
-        PUBLIC  @Op44_4212$qnv
-        PUBLIC  @Op44_43ae$qnv
+        PUBLIC  @Op44_4212$qnv, _O44_4212
+        PUBLIC  @Op44_43ae$qnv, _O44_43ae
 SEG44C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG44C
 
@@ -219,6 +219,7 @@ SEG44C  SEGMENT BYTE PUBLIC 'CODE'
         DB 063h, 074h, 069h, 06fh, 06eh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h ; 0x41f7 | st3@ (44,0x4408) park @0x41fe
         DB      000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x4205 | 0x4205
 @Op44_4212$qnv:
+_O44_4212:
         DB      01Bh  ; 0x4212
         DB 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 03eh, 000h, 04ah, 000h, 000h ; 0x4213
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 003h, 000h, 003h ; 0x4221
@@ -251,6 +252,7 @@ SEG44C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x439b
         DB      000h, 000h, 000h, 000h, 000h  ; 0x43a9 | 0x43a9
 @Op44_43ae$qnv:
+_O44_43ae:
         DB      04Bh, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h  ; 0x43ae
         DB 010h, 040h, 000h, 04ch, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x43b7
         DB 000h, 000h, 000h, 007h, 000h, 007h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 050h ; 0x43c5 | st3@ (53,0x081b) park @0x43cc

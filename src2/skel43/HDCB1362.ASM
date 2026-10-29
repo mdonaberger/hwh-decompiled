@@ -54,10 +54,15 @@
         EXTRN   @Op8_00d0$qnv:FAR
         EXTRN   @Op8_022a$qnv:FAR
 
+        PUBLIC  @Op12_0dcb$qnv
+        PUBLIC  @Op12_0e8a$qnv
+        PUBLIC  @Op12_0ed7$qnv
+        PUBLIC  @Op12_0f43$qnv
 SEG12C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
 FN0dcb:
+@Op12_0dcb$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x0dcb
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 00ah, 000h ; 0x0dd0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0dd8 9a +st3 -> (1,0x41cb) EMITTED
@@ -74,13 +79,14 @@ FN0dcb:
         DB 06ah, 000h, 0ffh, 076h, 026h, 0ffh, 076h, 024h, 0ffh, 076h, 022h, 0ffh, 076h, 020h, 066h, 0ffh ; 0x0e30
         DB 076h, 01ch, 0ffh, 076h, 01ah, 0ffh, 076h, 018h, 0ffh, 076h, 016h, 0ffh, 076h, 014h, 0ffh, 076h ; 0x0e40
         DB 012h, 0ffh, 076h, 010h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 0f8h, 0ffh, 076h, 0f6h ; 0x0e50
-        DB 09ah, 0ffh, 0ffh, 000h, 000h           ; 0x0e60 9a ff ff 00 00 - st3 -> (12,0x0f43) PARKED RAW (TLINK same-seg far-call fold defeats EMITTED)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x0e61 9a ff ff 00 00 - st3 -> (12,0x0f43) (BandRec43-002 PARK-ALL per CEO final law: iso bytes 9a ff ff 00 00 kept, zero records; NOSMART fold falsified the CALL rows in-boot; st3_sites.json cls-f = unwired derivation)
         DB 083h, 0c4h, 026h, 088h, 046h, 0f5h, 066h, 083h, 07eh, 006h, 000h ; 0x0e65
         DB 074h, 00eh, 0ffh, 076h, 0f8h, 0ffh, 076h, 0f6h ; 0x0e70
         CALL    FAR PTR @Op38_0060$qnv                 ; 0x0e78 9a +st3 -> (38,0x0060) EMITTED
         DB 083h, 0c4h, 004h                            ; 0x0e7d
         DB 08ah, 046h, 0f5h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0e80
 FN0e8a:
+@Op12_0e8a$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x0e8a
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x0e90
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0e96 9a +st3 -> (1,0x41cb) EMITTED
@@ -90,6 +96,7 @@ FN0e8a:
         DB 0ffh, 076h, 008h, 066h, 06ah, 000h, 0ffh, 076h, 006h, 066h, 06ah, 000h, 00eh, 0e8h, 0fbh, 0feh ; 0x0ec0; e8 -> 0x0dcb intra-cell
         DB 083h, 0c4h, 026h, 01fh, 05dh, 04dh, 0cbh    ; 0x0ed0
 FN0ed7:
+@Op12_0ed7$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0ed7
         DB 0d8h, 0b8h, 004h, 000h                      ; 0x0ee0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0ee4 9a +st3 -> (1,0x41cb) EMITTED
@@ -104,6 +111,7 @@ FN0ed7:
         DB 00ah, 0c0h, 075h, 0b5h, 0b0h, 000h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh ; 0x0f34
         DB 05dh, 04dh, 0cbh                            ; 0x0f40
 FN0f43:
+@Op12_0f43$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 001h ; 0x0f43
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0f50 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 076h, 022h, 08bh, 07eh, 024h, 066h, 0a1h, 024h ; 0x0f55

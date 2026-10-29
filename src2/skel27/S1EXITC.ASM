@@ -43,6 +43,7 @@
         EXTRN   GETCURRENTTASK:FAR
         EXTRN   __FPMATH:FAR
         PUBLIC  __errorBox
+        PUBLIC  __errorExitBox
         PUBLIC  @Op1_4ae8$qnv
         PUBLIC  @Op1_4bc0$qnv
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
@@ -161,6 +162,11 @@ __errorBox:
         DB 000h,074h,015h,0ffh,076h,008h,0ffh,076h,006h,0ffh,036h,00ch,04ch,0ffh,036h,00ah ; 0x5013
         DB 04ch,00eh,0e8h,082h,0feh,083h,0c4h,008h,05fh,05eh,0c9h,04dh,0cbh ; 0x5023
 F5030_FATALPRINT:
+__errorExitBox:
+; 085-mint16: __errorExitBox = FUN_1000_5030 (decomp: __errorBox + exit;
+; the H_CHKSTK "Runtime Error: Stack Overflow" call target). Zero image
+; bytes; the EXT27AM carrier row (retf mint, errexit pull root) is
+; retired atomic (duplicate-public law).
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,076h,008h,0ffh,076h,006h,00eh,0e8h,057h,0ffh ; 0x5030
         DB 083h,0c4h,004h,0ffh,076h,00ah,090h,00eh,0e8h,03ah,0f9h,059h,05fh,05eh,05dh,04dh ; 0x5040
         DB 0cbh,000h ; 0x5050

@@ -11,7 +11,7 @@
 ; obj_gate --asm 0-drift vs this binary's iso window.
         .286
         PUBLIC  @Op43_2fd4$qnv
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
 @Op43_2fd4$qnv:                                        ; 0x2fd4 provider
         DB 07ch, 041h, 06ch, 06ch, 020h, 046h, 069h, 06ch, 065h, 073h, 020h, 028h ; 0x2fd4
         DB 02ah, 02eh, 02ah, 029h, 07ch, 02ah, 02eh, 02ah, 07ch, 000h, 03fh, 000h, 043h, 044h, 045h, 052h ; 0x2fe0

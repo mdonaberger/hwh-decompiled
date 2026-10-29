@@ -12,6 +12,7 @@
         EXTRN   @Op40_0000$qnv:FAR
         EXTRN   @Op7_03cb$qnv:FAR
         EXTRN   @Op7_07b7$qnv:FAR
+        EXTRN   @Op7_1f7b$qnv:FAR
 
         PUBLIC  @Op19_18c2$qnv
         PUBLIC  @Op19_1922$qnv
@@ -28,7 +29,9 @@ FN18c2:
         DB 06ah, 001h, 066h, 0ffh, 076h, 01eh, 0ffh, 076h, 01ch, 0ffh, 076h, 01ah, 0ffh ; 0x18d3
         DB 076h, 018h, 0ffh, 076h, 016h, 066h, 0ffh, 076h, 012h, 0ffh, 076h, 010h, 0ffh, 076h, 00eh, 0ffh ; 0x18e0
         DB 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 054h, 0ffh, 083h ; 0x18f0; e8 -> 0x1853 cross-cell
-        DB 0c4h, 01eh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0a4h, 0ffh, 000h, 000h ; 0x1900; st3@0x1906 (7,0x1f7b) RAW/DEBT
+        DB 0c4h, 01eh, 01fh, 05dh, 04dh, 0cbh    ; 0x003e (XL1628)
+        DD      FAR PTR @Op7_1f7b$qnv         ; 0x1906 DD +st3 (XL1628 X-plane)
+        DB 004h, 000h, 0a4h, 0ffh, 000h, 000h    ; 0x0048 (XL1628)
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 086h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h ; 0x1910
         DB 0ffh, 0ffh                                  ; 0x1920; st5@0x1920 (19,0x1906) RAW/DEBT
 FN1922:

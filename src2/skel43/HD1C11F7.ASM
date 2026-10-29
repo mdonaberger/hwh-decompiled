@@ -57,6 +57,9 @@
         EXTRN   @Op25_0ede$qnv:FAR
         EXTRN   @Op29_0cc1$qnv:FAR
 
+        PUBLIC  @Op4_0e30$qnv
+        PUBLIC  @Op4_0e48$qnv
+
 SEG04C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG04C
 
@@ -111,10 +114,12 @@ FN0e16:
         CALL    FAR PTR @Op21_15b0$qnv                 ; 0x0e27 9a +st3 -> (21,0x15b0) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0e2c
 FN0e30:
+@Op4_0e30$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0e30
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0e3c 9a +st3 -> (1,0x41cb) EMITTED
         DB 0a1h, 074h, 00fh, 01fh, 05dh, 04dh, 0cbh    ; 0x0e41
 FN0e48:
+@Op4_0e48$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x0e48
         DB 08eh, 0d8h, 033h, 0c0h                      ; 0x0e50
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0e54 9a +st3 -> (1,0x41cb) EMITTED

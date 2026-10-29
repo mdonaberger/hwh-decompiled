@@ -15,6 +15,7 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_480f$qnv:FAR
         EXTRN   @Op40_0000$qnv:FAR
+        EXTRN   @Op7_0000$qnv:FAR
         PUBLIC  @Op7_0be4$qnv
 
 SEG07C  SEGMENT WORD PUBLIC 'CODE'
@@ -25,7 +26,9 @@ FN0be4:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 04ah ; 0x0be4
         DB 000h                                        ; 0x0bf0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0bf1 9a +st3 -> (1,0x41cb) EMITTED
-        DB 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh          ; 0x0bf6; st2@0x0bf7 (7,0x0000) RAW/DEBT; st5@0x0bfa (7,0x0bce) RAW/DEBT
+        DB 0b8h ; 0x0bf6
+        DB      0ffh, 0ffh              ; 0x0bf7 +st2 -> (7,0x0000) EMITTED (BandDrift43-117: was DW OFFSET @Op7_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
+        DB 0bbh, 0ffh, 0ffh ; 0x0bf9
         CALL    FAR PTR @Op40_0000$qnv                 ; 0x0bfc 9a +st3 -> (40,0x0000) EMITTED
         DB 06ah, 059h                                  ; 0x0c01
         CALL    FAR PTR @Op1_415e$qnv                  ; 0x0c03 9a +st3 -> (1,0x415e) EMITTED

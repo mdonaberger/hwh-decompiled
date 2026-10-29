@@ -41,58 +41,58 @@ FN025c:
         DB 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h ; 0x0295; st2@0x029f (24,0x08dd) RAW/DEBT
         DB 000h, 026h, 0c7h, 007h, 0e5h, 008h, 066h, 06ah, 010h, 08bh, 046h, 006h, 005h, 006h, 000h, 0ffh ; 0x02a0
         DB 076h, 008h, 050h                            ; 0x02b0
-        CALL    FAR PTR @Op24_09e9$qnv                 ; 0x02b3 9a +st3 -> (24,0x09e9) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x02b3 9a +st3 -> (24,0x09e9) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 066h, 06ah, 010h, 08bh, 046h ; 0x02b8
         DB 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x02c0
-        CALL    FAR PTR @Op24_0b93$qnv                 ; 0x02c8 9a +st3 -> (24,0x0b93) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x02c8 9a +st3 -> (24,0x0b93) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h                            ; 0x02cd
         DB 066h, 06ah, 000h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x02d0
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x02dd 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x02dd 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 041h, 043h, 054h ; 0x02e2
         DB 052h, 066h, 06ah, 001h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x02f0
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x02fe 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x02fe 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 041h, 04dh ; 0x0303
         DB 042h, 054h, 066h, 06ah, 002h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0310
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x031f 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x031f 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 053h ; 0x0324
         DB 043h, 04eh, 045h, 066h, 06ah, 004h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0330
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0340 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0340 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h ; 0x0345
         DB 056h, 04fh, 058h, 020h, 066h, 06ah, 005h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h ; 0x0350
         DB 050h                                        ; 0x0360
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0361 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0361 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h ; 0x0366
         DB 007h, 052h, 04fh, 04ch, 045h, 066h, 06ah, 006h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h ; 0x0370
         DB 008h, 050h                                  ; 0x0380
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0382 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0382 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h ; 0x0387
         DB 0c7h, 007h, 048h, 042h, 042h, 059h, 066h, 06ah, 007h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh ; 0x0390
         DB 076h, 008h, 050h                            ; 0x03a0
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x03a3 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x03a3 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h ; 0x03a8
         DB 026h, 0c7h, 007h, 041h, 043h, 054h, 04eh, 066h, 06ah, 008h, 08bh, 046h, 006h, 005h, 012h, 000h ; 0x03b0
         DB 0ffh, 076h, 008h, 050h                      ; 0x03c0
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x03c4 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x03c4 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h    ; 0x03c9
         DB 066h, 026h, 0c7h, 007h, 050h, 04fh, 053h, 045h, 066h, 06ah, 009h, 08bh, 046h, 006h, 005h, 012h ; 0x03d0
         DB 000h, 0ffh, 076h, 008h, 050h                ; 0x03e0
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x03e5 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x03e5 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh          ; 0x03ea
         DB 0c2h, 066h, 026h, 0c7h, 007h, 04dh, 04fh, 04fh, 044h, 066h, 06ah, 00ah, 08bh, 046h, 006h, 005h ; 0x03f0
         DB 012h, 000h, 0ffh, 076h, 008h, 050h          ; 0x0400
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0406 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0406 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h                ; 0x040b
         DB 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 045h, 058h, 050h, 052h, 066h, 06ah, 00bh, 08bh, 046h, 006h ; 0x0410
         DB 005h, 012h, 000h, 0ffh, 076h, 008h, 050h    ; 0x0420
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0427 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0427 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh                      ; 0x042c
         DB 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 049h, 06dh, 030h, 038h, 066h, 06ah, 00ch, 08bh, 046h ; 0x0430
         DB 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0440
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0448 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0448 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h                            ; 0x044d
         DB 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 073h, 06eh, 064h, 020h, 066h, 06ah, 00eh, 08bh ; 0x0450
         DB 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0460
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x0469 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0469 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h                                  ; 0x046e
         DB 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0c7h, 007h, 073h, 06eh, 064h, 046h, 066h, 036h, 0ffh ; 0x0470
         DB 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh ; 0x0480
@@ -106,15 +106,15 @@ FN048d:
         DB 084h, 095h, 000h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 0e5h ; 0x04b0; st2@0x04ba (24,0x08dd) RAW/DEBT
         DB 008h, 033h, 0ffh, 0ebh, 032h, 066h, 00fh, 0bfh, 0c7h, 066h, 050h, 08bh, 046h, 006h, 005h, 006h ; 0x04c0
         DB 000h, 0ffh, 076h, 008h, 050h                ; 0x04d0
-        CALL    FAR PTR @Op24_0ad0$qnv                 ; 0x04d5 9a +st3 -> (24,0x0ad0) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x04d5 9a +st3 -> (24,0x0ad0) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 089h, 056h, 0fch          ; 0x04da
         DB 089h, 046h, 0fah, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 0c4h, 05eh, 0fah, 026h, 0c4h, 01fh, 026h ; 0x04e0
         DB 0ffh, 05fh, 004h, 083h, 0c4h, 004h, 047h, 083h, 0ffh, 010h, 07ch, 0c9h, 06ah, 002h, 08bh, 046h ; 0x04f0
         DB 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0500
-        CALL    FAR PTR @Op24_0b27$qnv                 ; 0x0508 9a +st3 -> (24,0x0b27) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0508 9a +st3 -> (24,0x0b27) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 006h                            ; 0x050d
         DB 06ah, 002h, 08bh, 046h, 006h, 005h, 006h, 000h, 0ffh, 076h, 008h, 050h ; 0x0510
-        CALL    FAR PTR @Op24_0947$qnv                 ; 0x051c 9a +st3 -> (24,0x0947) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x051c 9a +st3 -> (24,0x0947) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 006h, 06ah, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x0521
         CALL    FAR PTR @Op7_1334$qnv                  ; 0x052c 9a +st3 -> (7,0x1334) EMITTED
         DB 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x0531

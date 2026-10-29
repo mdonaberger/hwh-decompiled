@@ -90,6 +90,42 @@ decode, and its TLINK output vs target, 2026-10-22):
     T0000E8 `cc 10 56 01` = st3 @0x10 -> ext1, and T00E8A2D
     `cc 10 56 0e` = st3 @0x10 -> ext14 @Op55_3cdd$qnv — both matching
     the source call lines and the target NE fixup records exactly.
+
+  x87 FP-hint spelling (2026-10-27, lane FPx87Carrier, readout 054,
+    org run 20261027-1100): `FP <sym> <DB-bytes>` = the BCC FP-patch-
+    hint carrier row.  The image bytes are DB-verbatim (UNMASKED - the
+    hint is on-wait: TLINK emits the record but leaves the image bytes
+    untouched; the MAIN16 123-hint boot measured 0 image mismatches).
+    The sidecar FIXUPP is NOT assembled by TASM: the host-side sidecar
+    injector writes one subrecord per FP row into the staged OBJ -
+    b0 = 0xC4 | (row_offset >> 8), mpo = row_offset & 0xff, fd = 0x46,
+    1-B EXTDEF datum = the EXTDEF index of <sym> (the s1fp_census.py
+    L=1/fd=0x46 class, session-25 PROBEFP.OBJ <-> PROBE.DLL ord-3
+    boot proof).  TLINK renders it as NE `f1=05 f2=07` alg3+additive,
+    sited at the row offset, tgtA = the ordinal carrying <sym>'s
+    resolution, tgtB = 0.  <sym> must be an EXTRN or a cell label
+    (undefined FP target = GATE ERROR); the mint surface = the seg-N
+    offset-0 publics @Op2..6_0000 (052 §3.3/§3.4).  parse_obj already
+    decodes the 0xC4-class sidecars natively (loc field 1 -> span 2,
+    EXTDEF target datum).
+
+  FP-row TASM survival (2026-10-27, lane FPInject, readout 062): TASM
+    4.1 has NO FP row form - `FP <sym> <bytes>` measures `Illegal
+    instruction` (dosbox /tmp probe), and a `+`-concatenated macro file
+    assembles as SEPARATE modules (macro not visible).  The carrier
+    rows therefore ride as invocations of an `FP` MACRO defined once at
+    the top of each stem (TASM 4.1 splits macro arguments at commas AND
+    at the whitespace between <sym> and the byte list - measured; the
+    body is plain DB, so the row assembles to exactly the iso bytes
+    with no fixup).  eval_asm skips the whole `FP MACRO ... ENDM`
+    definition block (in_macro; LNAMES measured corrupted when the
+    lines ride inside `IF 0` blocks instead - TASM registered two
+    spurious names shifting SEGDEF name/class) and parses the
+    invocations: fprefs offset = row start = the sidecar mpo anchor,
+    bytes = the iso bytes exactly once, mask 0.  A site whose run
+    straddles a label line splits: FP row (bytes up to the label) +
+    label + plain DB row (the rest); the sidecar still anchors at the
+    FP row start.
 """
 import argparse
 import re
@@ -217,7 +253,14 @@ def parse_obj(path):
                 nm = c[p:p + nl].decode("latin1")
                 p += nl
                 off = struct.unpack_from("<H", c, p)[0]
-                p += 3  # off WORD + type idx
+                p += 2  # off WORD
+                # type index: OMF index encoding - 1 byte (<0x80) or
+                # 2 bytes (high bit set on the first). Was a flat +3/+4
+                # step that only survived TASM's single-entry records.
+                if p < len(c) and c[p] & 0x80:
+                    p += 2
+                else:
+                    p += 1
                 sname = m.segdefs.get(seg, {}).get("name", f"?s{seg}")
                 m.pubs.append((sname, off, nm))
         elif t in (0xA0, 0xA2):  # LEDATA / Borland LIDATA
@@ -335,6 +378,14 @@ LINE_EXTRN = re.compile(r"^\s*EXTRN\s+(.+?)\s*$", re.I)
 LINE_PUBLIC = re.compile(r"^\s*PUBLIC\s+(.+?)\s*$", re.I)
 LINE_ASSUME = re.compile(r"^\s*ASSUME\b", re.I)
 LINE_END = re.compile(r"^\s*END\s*$", re.I)
+# TASM conditional-wrapper lines (IF/ELSE/ENDIF): structural, never
+# code - skipped for generality.  Never matches END (strict \s*END\s*$).
+LINE_COND = re.compile(r"^\s*(?:IF\b|ELSEIF\b|ELSE\b|ENDIF\b)", re.I)
+# the 062 FP carrier macro definition: `FP MACRO s1,b1,...` opens a
+# definition block eval_asm skips wholesale (the body's DB b1 operands
+# are macro parameters, not cell bytes); ENDM closes it.
+LINE_MACDEF = re.compile(r"^\s*\w+\s+MACRO\b", re.I)
+LINE_ENDM = re.compile(r"^\s*ENDM\b", re.I)
 LINE_LABEL = re.compile(r"^\s*([@$?\w]+)\s+LABEL\s+(BYTE|WORD)\s*$", re.I)
 LINE_COLON = re.compile(r"^\s*([@$?\w]+):\s*$")
 LINE_CALL = re.compile(r"^\s*CALL\s+FAR\s+PTR\s+\S+\s*$", re.I)
@@ -344,6 +395,7 @@ LINE_MOVSEG = re.compile(
     r"^\s*MOV\s+WORD\s+PTR\s+ES:\[BX\+([0-9]+H?|[0-9A-Fa-f]+h)\]\s*,\s*"
     r"SEG\s+([@$?\w]+)\s*$", re.I)
 LINE_PUSHSEG = re.compile(r"^\s*PUSH\s+SEG\s+([@$?\w]+)\s*$", re.I)
+LINE_FP = re.compile(r"^\s*FP\s+([@$?\w]+)\s+(.+?)\s*$", re.I)
 LINE_DB = re.compile(r"^\s*DB\b", re.I)
 HEXNUM = re.compile(r"^\s*(?:0?[0-9A-F]+H|[0-9]+)\s*$", re.I)
 # the wiring-public name law: @Op<seg>_<hex4>$... pins the label to
@@ -444,24 +496,36 @@ def _def_label(labels, name, off, path, lineno):
 
 
 def eval_asm(path):
-    """DB-verbatim cell -> (image, mask, labels, publics, extrns).
-    Four mnemonics allowed: `call FAR PTR @ext` = 9a + 4 masked operand
+    """DB-verbatim cell -> (image, mask, labels, publics, extrns,
+    segrefs, fprefs).  Five mnemonics allowed ('FP' = the 054 x87
+    carrier): `call FAR PTR @ext` = 9a + 4 masked operand
     bytes; `DW SEG|OFFSET name` = 2 masked operand bytes (the debt-
     conversion fixup-operand data form); `DD [FAR PTR] name` = 4 masked
     operand bytes (the fixpar law); and the s2b code-position SEG
     spellings `MOV WORD PTR ES:[BX+d], SEG name` = 26 c7 47 d + 2
     masked and `PUSH SEG name` = 68 + 2 masked (probe s2b boot-3).
     Mangled symbol names accepted (ticket 004); PUBLIC names must be
-    cell labels, and both PUBLIC names and labels must be unique."""
+    cell labels, and both PUBLIC names and labels must be unique; FP
+    rows are DB-verbatim + a host-side-injected FIXUPP sidecar (see
+    the module docstring's x87 FP-hint spelling)."""
     img, mask, labels = bytearray(), [], {}
     publics, extrns, segrefs = [], [], []
+    fprefs = []
+    in_macro = False
     for lineno, raw in enumerate(open(path, encoding="latin1"), 1):
         line = strip_comment(raw).strip()
         if not line or re.match(r"^\.\d+$", line):
             continue
+        if in_macro:
+            if LINE_ENDM.match(line):
+                in_macro = False
+            continue
+        if LINE_MACDEF.match(line):
+            in_macro = True
+            continue
         if (LINE_SEG.match(line) or LINE_ENDS.match(line)
                 or LINE_GROUP.match(line) or LINE_ASSUME.match(line)
-                or LINE_END.match(line)):
+                or LINE_END.match(line) or LINE_COND.match(line)):
             continue
         m = LINE_EXTRN.match(line)
         if m:
@@ -516,6 +580,28 @@ def eval_asm(path):
             mask += [0, 1, 1]
             segrefs.append(m.group(1))
             continue
+        m = LINE_FP.match(line)
+        if m:
+            # 054 FP-hint carrier row: DB-verbatim bytes (unmasked,
+            # the on-wait law) + the row start recorded for the
+            # sidecar injector's mpo.  The FIXUPP subrecord itself is
+            # injected host-side, never assembled by TASM.
+            fprefs.append((m.group(1), len(img)))
+            data, msk = db_operands(m.group(2), path, lineno)
+            img += data
+            mask += msk
+            continue
+        m = LINE_FP.match(line)
+        if m:
+            # 054 FP-hint carrier row: DB-verbatim bytes (unmasked,
+            # the on-wait law) + the row start recorded for the
+            # sidecar injector's mpo.  The FIXUPP subrecord itself is
+            # injected host-side, never assembled by TASM.
+            fprefs.append((m.group(1), len(img)))
+            data, msk = db_operands(m.group(2), path, lineno)
+            img += data
+            mask += msk
+            continue
         if LINE_DB.match(line):
             data, msk = db_operands(line[2:], path, lineno)
             assert len(msk) == len(data)
@@ -536,7 +622,12 @@ def eval_asm(path):
         if nm not in labels and nm not in extrns:
             raise GateError(f"{path}: SEG target '{nm}' is neither an "
                             "EXTRN nor a label in this cell")
-    return bytes(img), mask, labels, pubmap, extrns, segrefs
+    for nm, off in fprefs:
+        if nm not in labels and nm not in extrns:
+            raise GateError(f"{path}: FP target '{nm}' (row 0x{off:x}) "
+                            "is neither an EXTRN nor a label in this "
+                            "cell")
+    return bytes(img), mask, labels, pubmap, extrns, segrefs, fprefs
 
 
 # ----------------------------------------------------------------- main
@@ -566,7 +657,8 @@ def main():
             if len(want) != hi - lo:
                 raise GateError(f"{spec}: range past segment end "
                                 f"({tlen} B)")
-            img, mask, labels, publics, extrns, segrefs = eval_asm(path)
+            img, mask, labels, publics, extrns, segrefs, fprefs = \
+                eval_asm(path)
             if len(img) != hi - lo:
                 print(f"  {path}: LENGTH {len(img)} != {hi - lo} "
                       f"-> NOT GATED")
@@ -585,6 +677,10 @@ def main():
             if segrefs:
                 print(f"    seg-refs {len(segrefs)} (s2b): "
                       f"{', '.join(segrefs)}")
+            if fprefs:
+                print(f"    FP refs {len(fprefs)}: "
+                      + ", ".join(f"{nm}@{off:#06x}"
+                                  for nm, off in fprefs))
             for nm, off in publics.items():
                 m = OPENAME.match(nm)
                 if not m:

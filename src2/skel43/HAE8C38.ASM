@@ -78,6 +78,16 @@
         .286
 
 ; zero-length DGROUP member + group def (the BCC-TU form)
+        PUBLIC  @Op41_0ae8$qnv
+        PUBLIC  @Op41_0b36$qnv
+        PUBLIC  @Op41_0b78$qnv
+        PUBLIC  @Op41_0bb0$qnv
+        PUBLIC  @Op41_0bea$qnv
+        EXTRN   @Op1_52f4$qnv:FAR
+        EXTRN   @Op41_0304$qnv:FAR
+        EXTRN   @Op40_0778$qnv:FAR
+        EXTRN   @Op1_52a5$qnv:FAR
+        EXTRN   @Op1_5256$qnv:FAR
 _DATA   SEGMENT WORD PUBLIC 'DATA'
 _DATA   ENDS
 DGROUP  GROUP _DATA
@@ -86,26 +96,44 @@ SEG41C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG41C
 
 ; ===== [0x0ae8,0x0c38) the tail TD blocks - raw DB, 8 debt slots =====
+@Op41_0ae8$qnv:                          ; = iso 0x0ae8 (the step-2b record-program public)
         DB      004h,000h,003h,000h,026h,000h,0FFh,0FFh,007h,000h,03Ah,000h,046h,000h,000h,000h ; 0x0ae8 |....&.....:.F...|
-        DB      000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,002h,000h,002h,000h,0FFh,0FFh ; 0x0af8 |................|  st3 -> (1,0x52fc)
-        DB      000h,000h,005h,000h,04Ah,000h,073h,074h,072h,069h,06Eh,067h,03Ah,03Ah,06Ch,065h ; 0x0b08 |....J.string::le|
-        DB      06Eh,067h,074h,068h,065h,072h,072h,06Fh,072h,000h,0FFh,0FFh,000h,000h,000h,000h ; 0x0b18 |ngtherror.......|  st3 -> (56,0x0b78)
-        DB      003h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,006h,000h ; 0x0b28 |................|
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 002h, 000h, 002h, 000h  ; 0x0af8
+        DD      FAR PTR @Op1_5256$qnv             ; 0x001e dd +st3 -> (1,0x5256) X2942
+        DB 005h, 000h, 04ah, 000h, 073h, 074h, 072h, 069h, 06eh, 067h, 03ah, 03ah, 06ch, 065h  ; 0x0b0a
+        DB 06eh, 067h, 074h, 068h, 065h, 072h, 072h, 06fh, 072h, 000h  ; 0x0b18
+        DD      FAR PTR @Op41_0b78$qnv            ; 0x003a dd +st3 -> (41,0x0b78) X2942
+        DB 000h, 000h                             ; 0x0b26
+        DB 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0b28
+@Op41_0b36$qnv:                          ; = iso 0x0b36 (the step-2b record-program public)
+        DB 006h, 000h ; 0x0b36
         DB      003h,000h,026h,000h,0FFh,0FFh,007h,000h,02Eh,000h,03Ah,000h,000h,000h,000h,000h ; 0x0b38 |..&.......:.....|
-        DB      000h,000h,000h,000h,000h,000h,000h,000h,002h,000h,002h,000h,0FFh,0FFh,000h,000h ; 0x0b48 |................|  st3 -> (1,0x534b)
-        DB      005h,000h,03Eh,000h,078h,061h,06Ch,06Ch,06Fh,063h,000h,000h,0FFh,0FFh,000h,000h ; 0x0b58 |..>.xalloc......|  st3 -> (56,0x0b78)
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 002h, 000h, 002h, 000h  ; 0x0b48
+        DD      FAR PTR @Op1_52a5$qnv             ; 0x006c dd +st3 -> (1,0x52a5) X2942
+        DB 005h, 000h, 03eh, 000h, 078h, 061h, 06ch, 06ch, 06fh, 063h, 000h, 000h  ; 0x0b58
+        DD      FAR PTR @Op41_0b78$qnv            ; 0x007c dd +st3 -> (41,0x0b78) X2942
         DB      000h,000h,003h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h ; 0x0b68 |................|
+@Op41_0b78$qnv:                          ; = iso 0x0b78 (the step-2b record-program public)
         DB      004h,000h,003h,000h,026h,000h,0FFh,0FFh,003h,000h,02Ch,000h,030h,000h,000h,000h ; 0x0b78 |....&.....,.0...|
-        DB      000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,001h,000h,001h,000h,0FFh,0FFh ; 0x0b88 |................|  st3 -> (55,0x0778)
-        DB      000h,000h,005h,000h,034h,000h,078h,06Dh,073h,067h,000h,000h,000h,000h,000h,000h ; 0x0b98 |....4.xmsg......|
-        DB      000h,000h,000h,000h,000h,000h,000h,000h,004h,000h,003h,000h,026h,000h,0FFh,0FFh ; 0x0ba8 |............&...|
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 001h, 000h, 001h, 000h  ; 0x0b88
+        DD      FAR PTR @Op40_0778$qnv            ; 0x00ae dd +st3 -> (40,0x0778) X2942
+        DB 005h, 000h, 034h, 000h, 078h, 06dh, 073h, 067h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0b9a
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0ba8
+@Op41_0bb0$qnv:                          ; = iso 0x0bb0 (the step-2b record-program public)
+        DB 004h, 000h, 003h, 000h, 026h, 000h, 0FFh, 0FFh ; 0x0bb0
         DB      003h,000h,02Eh,000h,032h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h ; 0x0bb8 |....2...........|
-        DB      000h,000h,001h,000h,001h,000h,0FFh,0FFh,000h,000h,005h,000h,036h,000h,073h,074h ; 0x0bc8 |............6.st|  st3 -> (56,0x0304)
+        DB 000h, 000h, 001h, 000h, 001h, 000h     ; 0x0bc8
+        DD      FAR PTR @Op41_0304$qnv            ; 0x00e6 dd +st3 -> (41,0x0304) X2942
+        DB 005h, 000h, 036h, 000h, 073h, 074h     ; 0x0bd2
         DB      072h,069h,06Eh,067h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h ; 0x0bd8 |ring............|
-        DB      000h,000h,004h,000h,003h,000h,026h,000h,0FFh,0FFh,007h,000h,03Ah,000h,046h,000h ; 0x0be8 |......&.....:.F.|
+        DB 000h, 000h ; 0x0be8
+@Op41_0bea$qnv:                          ; = iso 0x0bea (the step-2b record-program public)
+        DB 004h, 000h, 003h, 000h, 026h, 000h, 0FFh, 0FFh, 007h, 000h, 03Ah, 000h, 046h, 000h ; 0x0bea
         DB      000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,002h,000h,002h,000h ; 0x0bf8 |................|
-        DB      0FFh,0FFh,000h,000h,005h,000h,04Ah,000h,073h,074h,072h,069h,06Eh,067h,03Ah,03Ah ; 0x0c08 |......J.string::|  st3 -> (1,0x539a)
-        DB      06Fh,075h,074h,06Fh,066h,072h,061h,06Eh,067h,065h,000h,000h,0FFh,0FFh,000h,000h ; 0x0c18 |outofrange......|  st3 -> (56,0x0b78)
+        DD      FAR PTR @Op1_52f4$qnv             ; 0x0120 dd +st3 -> (1,0x52f4) X2942
+        DB 005h, 000h, 04ah, 000h, 073h, 074h, 072h, 069h, 06eh, 067h, 03ah, 03ah  ; 0x0c0c
+        DB 06fh, 075h, 074h, 06fh, 066h, 072h, 061h, 06eh, 067h, 065h, 000h, 000h  ; 0x0c18
+        DD      FAR PTR @Op41_0b78$qnv            ; 0x013c dd +st3 -> (41,0x0b78) X2942
         DB      000h,000h,003h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h ; 0x0c28 |................|
 
 SEG41C  ENDS

@@ -33,6 +33,7 @@
 
         .286
 
+        EXTRN   @Op10_14cc$qnv:FAR
         EXTRN   @Op1_40be$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op29_0cc1$qnv:FAR
@@ -43,7 +44,9 @@
         PUBLIC  @Op21_1c3d$qnv
         PUBLIC  @Op21_1c7d$qnv
         PUBLIC  @Op21_1caf$qnv
-        PUBLIC  @Op21_1d2d$qnv
+        PUBLIC  @Op21_1d2d$qnv, @Op21_1d5c$qnv
+        PUBLIC  @Op21_1bd2$qnv
+        PUBLIC  @Op21_1ce1$qnv
 
 SEG21C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG21C
@@ -65,6 +68,7 @@ FN1b9b:
         DB 0c4h, 01eh, 064h, 06ch, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 074h, 083h, 0c4h, 00ah, 01fh, 05dh ; 0x1bc0
         DB 04dh, 0cbh                                  ; 0x1bd0
 FN1bd2:
+@Op21_1bd2$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1bd2
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1bde 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 006h, 066h, 068h, 053h, 054h, 052h, 020h, 00eh, 0e8h, 092h, 0feh ; 0x1be3; e8 -> 0x1a82 cross-cell
@@ -105,6 +109,7 @@ FN1caf:
         DB 064h, 06ch, 026h, 0c4h, 01fh, 026h, 0ffh, 09fh, 09ch, 000h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh ; 0x1cd0
         DB 0cbh                                        ; 0x1ce0
 FN1ce1:
+@Op21_1ce1$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1ce1
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1ced 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 083h, 03eh, 064h, 06ch, 000h, 074h, 02fh, 0ffh, 036h, 066h, 06ch, 0ffh, 036h ; 0x1cf2
@@ -120,8 +125,12 @@ FN1d2d:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1d39 9a +st3 -> (1,0x41cb) EMITTED
         DB 08ah, 046h                                  ; 0x1d3e
         DB 006h, 050h, 0ffh, 036h, 066h, 06ch, 0ffh, 036h, 064h, 06ch, 0c4h, 01eh, 064h, 06ch, 026h, 0c4h ; 0x1d40
-        DB 01fh, 026h, 0ffh, 05fh, 008h, 083h, 0c4h, 006h, 01fh, 05dh, 04dh, 0cbh, 004h, 000h, 010h, 020h ; 0x1d50
-        DB 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 043h, 04dh, 061h, 063h, 052h, 04dh, 067h, 072h, 020h, 02ah ; 0x1d60; st3@0x1d62 (10,0x14cc) RAW/DEBT
+        DB 01fh, 026h, 0ffh, 05fh, 008h, 083h, 0c4h, 006h, 01fh, 05dh, 04dh, 0cbh    ; 0x01ec (XL1628)
+@Op21_1d5c$qnv:                         ; mint @ 0x1d5c (XL1628 provider round)
+        DB 004h, 000h, 010h, 020h    ; 0x01f8 (XL1628)
+        DB 00ah, 000h    ; 0x01fc (XL1628)
+        DD      FAR PTR @Op10_14cc$qnv        ; 0x1d62 DD +st3 (XL1628 X-plane)
+        DB 043h, 04dh, 061h, 063h, 052h, 04dh, 067h, 072h, 020h, 02ah    ; 0x0202 (XL1628)
         DB 000h                                        ; 0x1d70
 
 ; DEBT rows:

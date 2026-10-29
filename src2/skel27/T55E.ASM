@@ -7,6 +7,9 @@
 ; 20261022-1903, lane Ord55Triple. WIRED 20261022 (ticket 006-task-megawire).
 ; MINTS 004-st3-mint (fn=0, data=1, record-demand asserted):
 ;   @Op55_1921$qnv@0x1921
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @ErrBox2$qnvt1t1@0x9cc (iso-true 0037:18c9)
+;   @RecFail10$qnvususulusususususul@0x9cc (iso-true 0037:18c9)
 
 
         .286
@@ -20,11 +23,13 @@
 ; zero bytes (label only). RESTORED 2026-10-22 (ticket 004-task-grammar-
 ; debt): the gate's ASM grammar now parses mangled names and pins
 ; @Op55_<off>$qnv labels to their offsets.
-        PUBLIC  @Op55_18c9$qnv
+        PUBLIC  @Op55_18c9$qnv, _O55_18c9
         PUBLIC  @Op55_1921$qnv
 
 SEG55C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG55C
+        PUBLIC  @ErrBox2$qnvt1t1
+        PUBLIC  @RecFail10$qnvususulusususususul
 
 Z0EFD:
         DB 055h, 08Bh, 0ECh, 083h, 0ECh, 004h, 056h, 057h, 016h ; 0x0efd
@@ -208,6 +213,9 @@ FN1518:
         DB 090h, 00Eh, 0E8h, 08Ah, 024h, 05Fh, 05Eh, 0C9h, 04Dh, 0CBh ; 0x18bf  ; e8 -> 0x3d4e cross-cell
 FN18C9:
 @Op55_18c9$qnv:                         ; = FN18C9 (the ord-56 wiring public)
+_O55_18c9:
+@RecFail10$qnvususulusususususul:
+@ErrBox2$qnvt1t1:
         DB 045h, 055h, 08Bh, 0ECh, 083h, 0ECh, 006h, 056h, 057h, 089h, 06Eh, 0FAh, 08Bh, 05Eh, 0FAh, 036h ; 0x18c9
         DB 08Bh, 057h, 004h, 036h, 08Bh, 047h, 002h, 089h, 056h, 0FEh, 089h, 046h, 0FCh, 06Ah, 000h, 0FFh ; 0x18d9
         DB 076h, 0FEh, 0FFh, 076h, 0FCh, 0FFh, 076h, 01Eh, 0FFh, 076h, 01Ch, 0FFh, 076h, 01Ah, 0FFh, 076h ; 0x18e9

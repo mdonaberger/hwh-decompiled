@@ -13,6 +13,9 @@
 ; T50TRIO.OBJ); SEG27B.ASM's SEG54C stub byte retires (empty SEGDEF retained).
 ; WORD SEGDEF (start 0x0ea8 even).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 004-wave-w1b, org run 20261023-2124, lane WaveW1b.
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @ErrBox54$qnvt1@0x43 (iso-true 0036:0eeb)
+;   @errFmt1$qnv@0x43 (iso-true 0036:0eeb)
 
         .286
 
@@ -22,8 +25,10 @@
 SEG54C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG54C
 
-        PUBLIC  @Op54_0eeb$qnv
-        PUBLIC  @Op54_0f2e$qnv
+        PUBLIC  @Op54_0eeb$qnv, _O54_0eeb
+        PUBLIC  @Op54_0f2e$qnv, _O54_0f2e
+        PUBLIC  @ErrBox54$qnvt1
+        PUBLIC  @errFmt1$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0ea8 | st2@ (57,0x3d04) park @0x0ea9
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0eb4 st3@ (1,0x4106) EMITTED
@@ -33,6 +38,9 @@ SEG54C  SEGMENT WORD PUBLIC 'CODE'
         DB 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 022h, 0feh, 083h, 0c4h, 004h, 08bh, 056h; 0x0ed5
         DB 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh                                    ; 0x0ee3
 @Op54_0eeb$qnv:
+_O54_0eeb:
+@errFmt1$qnv:
+@ErrBox54$qnvt1:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0eeb | st2@ (57,0x3d04) park @0x0eec
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0ef7 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 001h                              ; 0x0efc
@@ -41,6 +49,7 @@ SEG54C  SEGMENT WORD PUBLIC 'CODE'
         DB 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0dfh, 0fdh, 083h, 0c4h, 004h, 08bh, 056h; 0x0f18
         DB 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh                                    ; 0x0f26
 @Op54_0f2e$qnv:
+_O54_0f2e:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0f2e | st2@ (57,0x3d04) park @0x0f2f
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0f3a st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 001h                              ; 0x0f3f

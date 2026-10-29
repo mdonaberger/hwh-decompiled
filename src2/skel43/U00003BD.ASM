@@ -54,7 +54,7 @@
         EXTRN   @Op4_0e30$qnv:FAR
         EXTRN   @Op4_0e48$qnv:FAR
         EXTRN   @Op5_10b0$qnv:FAR
-        EXTRN   @OpIMP_0002$qnv:FAR
+        EXTRN   GETPROCADDRESS:FAR
 
         PUBLIC  @Op23_0000$qnv
         PUBLIC  @Op23_001b$qnv
@@ -232,7 +232,7 @@ FN0373:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0373
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0380 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 006h, 01eh, 068h, 0f1h, 012h    ; 0x0385
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x038c 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS                ; 0x038c 9a +st3 -> IMPORT#2:50 EMITTED
         DB 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 075h, 012h, 06ah, 000h ; 0x0391
         DB 01eh, 068h, 013h, 013h, 01eh, 068h, 0fdh, 012h ; 0x03a0
         CALL    FAR PTR @Op11_19ba$qnv                 ; 0x03a8 9a +st3 -> (11,0x19ba) EMITTED

@@ -5,6 +5,15 @@
 ; DEBT CLASSES: st3 -> (1,*)x48 CRT scaffold; (57,*)x28 DGROUP EH/base (G2 rebind); (4,*)x11 TD pool (TDPSTUB); (34,*)(29,*)(13,*)(55,*)(7,*)(51,*)(23,*)(25,*)(5,*) neighbor providers; (24,*)x66 SELF = PUBLIC @Op24_<off>$qnv at wiring.
 ; WIRING (documented, NOT applied - CEO routes): TASM /ml /t; SEG24C group in S27 RSPs target-offset order; WORD SEGDEF.
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 003-task-p2-mass, org run 20261022-2300, lane P2Mass. PARKED UNWIRED.
+; MINTS 092-mintall16 (fn=8, data=0; the 114-name carrier-vacate mint, iso-true):
+;   @Op24_0947$qnv@0xcf (iso-true 0018:0947)
+;   @Op24_09e9$qnv@0x171 (iso-true 0018:09e9)
+;   @Op24_0ad0$qnv@0x258 (iso-true 0018:0ad0)
+;   @Op24_0b27$qnv@0x2af (iso-true 0018:0b27)
+;   @Op24_0b93$qnv@0x31b (iso-true 0018:0b93)
+;   @Op24_0c20$qnv@0x3a8 (iso-true 0018:0c20)
+;   @Op24_0c62$qnv@0x3ea (iso-true 0018:0c62)
+;   @Op24_0cba$qnv@0x442 (iso-true 0018:0cba)
 
         .286
 
@@ -24,6 +33,14 @@
 
 SEG24C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG24C
+        PUBLIC  @Op24_0947$qnv
+        PUBLIC  @Op24_09e9$qnv
+        PUBLIC  @Op24_0ad0$qnv
+        PUBLIC  @Op24_0b27$qnv
+        PUBLIC  @Op24_0b93$qnv
+        PUBLIC  @Op24_0c20$qnv
+        PUBLIC  @Op24_0c62$qnv
+        PUBLIC  @Op24_0cba$qnv
 
         DB 004h, 000h, 010h, 020h, 00ah, 000h, 0ffh, 0ffh ; 0x0878; st3@0x087e (24,0x089f) RAW/DEBT
         DB 000h, 000h, 044h, 079h, 06eh, 052h, 065h, 066h, 041h, 072h, 072h, 061h, 079h, 03ch, 052h, 065h ; 0x0880
@@ -44,6 +61,7 @@ FN08ea:
         DB 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h ; 0x0930
         DB 000h, 005h, 000h, 0ffh, 0ffh, 023h, 009h    ; 0x0940
 FN0947:
+@Op24_0947$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0947; st2@0x0948 (57,0x1c9e) RAW/DEBT
         DB 0d8h, 0b8h, 022h, 000h                      ; 0x0950
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0954 9a +st3 -> (1,0x4106) EMITTED
@@ -65,6 +83,7 @@ FN0947:
         DB 083h, 0c4h, 004h, 08bh, 046h, 0dch, 036h, 0a3h, 014h ; 0x09d7
         DB 000h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x09e0
 FN09e9:
+@Op24_09e9$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech    ; 0x09e9; st2@0x09ea (57,0x1c9e) RAW/DEBT
         DB 01eh, 08eh, 0d8h, 0b8h, 022h, 000h          ; 0x09f0
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x09f6 9a +st3 -> (1,0x4106) EMITTED
@@ -90,6 +109,7 @@ FN09e9:
         DB 083h, 0c4h, 004h, 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh, 046h, 0dch, 036h ; 0x0ab3
         DB 0a3h, 014h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0ac0
 FN0ad0:
+@Op24_0ad0$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0ad0; st2@0x0ad1 (57,0x1c9e) RAW/DEBT
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0adc 9a +st3 -> (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 004h, 066h, 03bh, 046h, 00ah, 077h, 00ch, 01eh ; 0x0ae1
@@ -103,6 +123,7 @@ FN0b12:
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0b1e 9a +st3 -> (1,0x4106) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0b23
 FN0b27:
+@Op24_0b27$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0b27; st2@0x0b28 (57,0x1c9e) RAW/DEBT
         DB 0d8h, 033h, 0c0h                            ; 0x0b30
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0b33 9a +st3 -> (1,0x4106) EMITTED
@@ -120,6 +141,7 @@ FN0b27:
         DB 083h, 0c4h, 004h, 05eh, 01fh                ; 0x0b8b
         DB 05dh, 04dh, 0cbh                            ; 0x0b90
 FN0b93:
+@Op24_0b93$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0b93; st2@0x0b94 (57,0x1c9e) RAW/DEBT
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0b9f 9a +st3 -> (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 00ch ; 0x0ba4
@@ -138,6 +160,7 @@ FN0b93:
         DB 083h, 0c4h, 004h                            ; 0x0c0d
         DB 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh ; 0x0c10
 FN0c20:
+@Op24_0c20$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0c20; st2@0x0c21 (57,0x1c9e) RAW/DEBT
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0c2c 9a +st3 -> (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 004h, 066h, 03bh, 046h, 00ah, 077h, 00ch, 01eh ; 0x0c31
@@ -147,6 +170,7 @@ FN0c20:
         DB 057h, 00ah, 026h, 08bh, 047h, 008h, 08bh, 05eh, 00ah, 0c1h, 0e3h, 002h, 003h, 0c3h, 01fh, 05dh ; 0x0c50
         DB 04dh, 0cbh                                  ; 0x0c60
 FN0c62:
+@Op24_0c62$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0c62; st2@0x0c63 (57,0x1d34) RAW/DEBT
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0c6e 9a +st3 -> (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 008h ; 0x0c73
@@ -158,6 +182,7 @@ FN0c62:
         DB 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 01bh, 00dh, 066h, 036h, 0ffh, 006h, 010h, 000h ; 0x0ca0; st2@0x0ca3 (24,0x0d13) RAW/DEBT
         DB 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh ; 0x0cb0
 FN0cba:
+@Op24_0cba$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh          ; 0x0cba; st2@0x0cbb (57,0x1d34) RAW/DEBT
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x0cc0
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0cc6 9a +st3 -> (1,0x4106) EMITTED

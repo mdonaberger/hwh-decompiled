@@ -6,6 +6,8 @@
 ; in-segment non-add OFFSET sites as DW OFFSET; DGROUP-IMM /
 ; st2-add / st5 PTR32 sites ride raw + tagged DEBT (G2 cutover).
 ; PROVIDERS (EXTRN demands):
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @RecSeek$qnvt1t1usus@0x150 (iso-true 0002:0ec1)
         EXTRN   @Op1_4106$qnv:FAR
 ; PUBLICS (entry names + cross-ordinal/cross-cell demands):
         PUBLIC  @Op2_0d71$qnv,@Op2_0dba$qnv,@Op2_0e2f$qnv,@Op2_0ec1$qnv
@@ -16,6 +18,7 @@ DGROUP  GROUP _DATA
 
 SEG02C SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG02C
+        PUBLIC  @RecSeek$qnvt1t1usus
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
 ; DEBT 0x0d72 f1=02h f2=00h op=ff ff -> (57,0x88) DGR_DEBT
@@ -58,6 +61,7 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      08Ah,046h,00Ah,050h,0C4h,05Eh,006h,026h,0FFh,077h,00Ch,026h,0FFh,077h,00Ah,0C4h; 0x0ea3
         DB      01Eh,010h,04Fh,026h,0FFh,05Fh,054h,083h,0C4h,006h,01Fh,05Dh,04Dh,0CBh; 0x0eb3
 @Op2_0ec1$qnv:
+@RecSeek$qnvt1t1usus:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x0ec1
         CALL    FAR PTR @Op1_4106$qnv
         DB      0FFh,076h,010h,0FFh,076h,00Eh,0FFh,076h,00Ch,0FFh,076h,00Ah,0C4h,05Eh,006h,026h; 0x0ed2

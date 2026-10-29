@@ -26,6 +26,7 @@
         EXTRN   _sprintf:FAR
         EXTRN   @Op45_0961$qnv:FAR
 
+        PUBLIC  @O10_0895$qv
 SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG10C
 
@@ -65,7 +66,8 @@ SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 044h, 066h, 03bh, 046h, 00ah, 075h, 005h; 0x087c
         DB 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh                 ; 0x088a
 @Op10_0895$qnv:
-        DB 0b8h, 0ffh, 0ffh                                                                 ; 0x0895 | st2@ (57,0x05ba) park @0x0896
+@O10_0895$qv:
+        DB      0B8h, 0FFh, 0FFh  ; 0x0895 | 0x0895 | st2@ (57,0x05ba) park @0x0896
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                              ; 0x0898
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x08a1 st3@ (1,0x4106) EMITTED
         DB 0b8h, 002h, 000h, 01fh, 05dh, 04dh, 0cbh                                         ; 0x08a6

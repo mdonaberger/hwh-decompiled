@@ -11,6 +11,18 @@
 
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_4831$qnv:FAR
+        EXTRN   @Op13_697f$qnv:FAR
+        EXTRN   @Op13_6b30$qnv:FAR
+        EXTRN   @Op13_6b9e$qnv:FAR
+        EXTRN   @Op15_0079$qnv:FAR
+        EXTRN   @Op15_0229$qnv:FAR
+        EXTRN   @Op15_02ac$qnv:FAR
+        EXTRN   @Op15_0463$qnv:FAR
+        EXTRN   @Op15_06de$qnv:FAR
+        EXTRN   @Op15_06f5$qnv:FAR
+        EXTRN   @Op15_0736$qnv:FAR
+        EXTRN   @Op15_0791$qnv:FAR
+        EXTRN   @Op1_488c$qnv:FAR
 
         PUBLIC  @Op15_099e$qnv
         PUBLIC  @Op15_09d6$qnv
@@ -27,6 +39,8 @@
         PUBLIC  @Op15_0c1c$qnv
         PUBLIC  @Op15_0c53$qnv
         PUBLIC  @Op15_0c8a$qnv
+        PUBLIC  @Op15_0cbd$qnv
+        PUBLIC  @Op15_0ce5$qnv
 
 SEG15C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG15C
@@ -159,12 +173,29 @@ FN0c8a:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c96 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h                ; 0x0c9b
         DB 074h, 017h, 066h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 0c4h, 05eh, 006h, 026h ; 0x0ca0
-        DB 0c4h, 01fh, 026h, 0ffh, 05fh, 010h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h ; 0x0cb0; st3@0x0cbd (13,0x697f) RAW/DEBT
-        DB 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x0cc0; st3@0x0cc5 (15,0x0229) RAW/DEBT; st3@0x0cc9 (15,0x02ac) RAW/DEBT; st3@0x0ccd (15,0x0463) RAW/DEBT
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x0cd0; st3@0x0cd1 (15,0x06de) RAW/DEBT; st3@0x0cd5 (15,0x06f5) RAW/DEBT; st3@0x0cd9 (15,0x0736) RAW/DEBT; st3@0x0cdd (15,0x0079) RAW/DEBT
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x0ce0; st3@0x0ce1 (15,0x0791) RAW/DEBT; st3@0x0ce5 (13,0x6b30) RAW/DEBT; st3@0x0ced (13,0x6b9e) RAW/DEBT
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x0cf0; st3@0x0cf1 (1,0x488c) RAW/DEBT; st3@0x0cf5 (1,0x488c) RAW/DEBT; st3@0x0cf9 (1,0x488c) RAW/DEBT; st3@0x0cfd (1,0x488c) RAW/DEBT
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x0d00; st3@0x0d01 (1,0x488c) RAW/DEBT; st3@0x0d05 (15,0x0079) RAW/DEBT; st3@0x0d09 (1,0x488c) RAW/DEBT
+        DB 0c4h, 01fh, 026h, 0ffh, 05fh, 010h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh ; 0x0cb0
+@Op15_0cbd$qnv LABEL BYTE                        ; = 0x0cbd (XL0715 mint)
+        DD      FAR PTR @Op13_697f$qnv                  ; 0x0cbd +st3 -> (13,0x697f) EMITTED
+        DB 000h, 000h, 000h, 000h ; 0x0cc1
+        DD      FAR PTR @Op15_0229$qnv                  ; 0x0cc5 +st3 -> (15,0x0229) EMITTED
+        DD      FAR PTR @Op15_02ac$qnv                  ; 0x0cc9 +st3 -> (15,0x02ac) EMITTED
+        DD      FAR PTR @Op15_0463$qnv                  ; 0x0ccd +st3 -> (15,0x0463) EMITTED
+        DD      FAR PTR @Op15_06de$qnv                  ; 0x0cd1 +st3 -> (15,0x06de) EMITTED
+        DD      FAR PTR @Op15_06f5$qnv                  ; 0x0cd5 +st3 -> (15,0x06f5) EMITTED
+        DD      FAR PTR @Op15_0736$qnv                  ; 0x0cd9 +st3 -> (15,0x0736) EMITTED
+        DD      FAR PTR @Op15_0079$qnv                  ; 0x0cdd +st3 -> (15,0x0079) EMITTED
+        DD      FAR PTR @Op15_0791$qnv                  ; 0x0ce1 +st3 -> (15,0x0791) EMITTED
+@Op15_0ce5$qnv LABEL BYTE                        ; = 0x0ce5 (XL0715 mint)
+        DD      FAR PTR @Op13_6b30$qnv                  ; 0x0ce5 +st3 -> (13,0x6b30) EMITTED
+        DB 000h, 000h, 000h, 000h ; 0x0ce9
+        DD      FAR PTR @Op13_6b9e$qnv                  ; 0x0ced +st3 -> (13,0x6b9e) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0cf1 +st3 -> (1,0x488c) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0cf5 +st3 -> (1,0x488c) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0cf9 +st3 -> (1,0x488c) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0cfd +st3 -> (1,0x488c) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0d01 +st3 -> (1,0x488c) EMITTED
+        DD      FAR PTR @Op15_0079$qnv                  ; 0x0d05 +st3 -> (15,0x0079) EMITTED
+        DD      FAR PTR @Op1_488c$qnv                  ; 0x0d09 +st3 -> (1,0x488c) EMITTED
 ; EXTRN demanded: @Op1_41cb$qnv, @Op1_4831$qnv
 ; DEBT rows:
 ;   0x0cbd st3 -> (13,0x697f)

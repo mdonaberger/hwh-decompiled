@@ -59,6 +59,9 @@ SEG05C  SEGMENT WORD PUBLIC 'CODE'
 
 FN0000:
 @Op5_0000$qnv:                          ; = FN0000 (the SEG05C wiring public, relay mint law)
+; FIDRQQ re-homed to the frame-0 ABSOLUTE public 05c32h (readout 091):
+; the segment-relative (5,0) form overflowed TLINK's fixup x438 (boot 8);
+; fp_sidecar.py synthesizes the S1FPINI2-shape absolute PUBDEF at window.
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0000
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000c 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c6h, 006h, 0eeh, 00fh, 001h, 08bh, 016h, 0f2h, 00fh, 0a1h, 0f0h, 00fh, 01fh, 05dh, 04dh ; 0x0011

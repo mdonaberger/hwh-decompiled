@@ -12,6 +12,10 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w2d, org run 20261024-0025, lane WaveW2d.
 ; MINTS 004-st3-mint (fn=2, data=0, record-demand asserted):
 ;   @Op7_0635$qnv@0x0635, @Op7_06ab$qnv@0x06ab
+; MINTS 092-mintall16 (fn=0, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @PoseMode7$qnvusus@0x0 (iso-true 0007:0584)
+;   @DynListSet$qnvusus@0x62 (iso-true 0007:05e6)
+;   @DynListAdd$qnvt1ususus@0xb1 (iso-true 0007:0635)
 
 
         .286
@@ -24,7 +28,11 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG07C
 
         PUBLIC  @Op7_0635$qnv, @Op7_06ab$qnv
+        PUBLIC  @PoseMode7$qnvusus
+        PUBLIC  @DynListSet$qnvusus
+        PUBLIC  @DynListAdd$qnvt1ususus
 
+@PoseMode7$qnvusus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0584 | st2@ (57,0x0392) park @0x0585
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0590 st3@ (1,0x4106) EMITTED
         DB 08ah, 046h, 00ch, 050h, 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h; 0x0595
@@ -34,14 +42,19 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x05c3 st3@ (1,0x4106) EMITTED
         DB 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h, 026h, 0ffh, 077h, 012h; 0x05c8
         DB 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 010h, 004h, 083h, 0c4h, 006h, 01fh, 05dh; 0x05d6
-        DB 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h; 0x05e4 | st2@ (57,0x0392) park @0x05e7
+        DB 04dh,0cbh
+@DynListSet$qnvusus:
+        DB 0b8h,0ffh,0ffh,045h,055h,08bh,0ech,01eh,08eh,0d8h,033h,0c0h
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x05f2 st3@ (1,0x4106) EMITTED
         DB 08ah, 046h, 00ch, 050h, 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h; 0x05f7
         DB 026h, 0ffh, 077h, 012h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 0ech, 003h, 083h; 0x0605
         DB 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h; 0x0613 | st3@ (4,0x294a) park @0x0619
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0e0h, 0ffh, 000h, 000h; 0x0621
         DB 005h, 000h, 000h, 000h, 0ffh, 0ffh                                               ; 0x062f
+        PUBLIC  _O7_0635                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x0635 = base 0x0584 + idx 0xb1 (iso demand records x5)
+_O7_0635:
 @Op7_0635$qnv:
+@DynListAdd$qnvt1ususus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh                                   ; 0x0635 | st2@ (57,0x0392) park @0x0636; st5@ (7,0x0619) park @0x0633
         DB 08eh, 0d8h, 0b8h, 01eh, 001h                                                      ; 0x063d | st2@ (7,0x0000) park @0x0648
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0642 st3@ (1,0x4106) EMITTED
@@ -55,6 +68,8 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 0c4h, 008h, 08bh, 056h, 008h, 08bh, 046h, 006h, 083h, 046h, 0fah, 004h, 083h; 0x068b
         DB 056h, 0fch, 000h, 08bh, 05eh, 0e0h, 036h, 089h, 01eh, 014h, 000h, 08dh, 066h, 0feh; 0x0699
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x06a7
+        PUBLIC  _O7_06ab                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x06ab = base 0x0584 + idx 0x127 (iso demand records x14)
+_O7_06ab:
 @Op7_06ab$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h                       ; 0x06ab | st2@ (57,0x0392) park @0x06ac
         DB 033h, 0c0h                                                                        ; 0x06b5

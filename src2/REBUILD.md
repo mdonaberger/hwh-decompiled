@@ -3051,3 +3051,60 @@ table's back-half ord↔gid↔bytes cells predate it.)
   **Standing: MAIN16 54/57 (image diff = ords 1/48 + ord-53 lot;
   record program CLOSED); EXE 36/43 both; census ~5,52x; pads 48/0.**
   No commits.
+
+- 2026-10-27 (session 45, org run 20261027-1100 — ★★★ **THE BCC
+  CORRIDOR PROVES OUT: FIRST FULL-TU BYTE PARITY (PILOT pair-walk 0,
+  ALL FOUR TUPLES rc=0) + LADDER TRANCHE-1 rc=0 + skel43 41/43 ×2 +
+  THE +20 PAD PLANE ATTRIBUTED**; 10 lanes, 6 boots).
+  **(i) EXE W-10b {5} / W-10c {31} LANDED** (001/002 boots): **EXE
+  38/43 BOTH**, unwired {1,2,39,42,43}; the x660b generator route
+  booted clean first try. **F1 {42,39}** (004/010): **40/43** (C0WG
+  swap landed ord-42; ord-39 = the ftab-island verdict applied).
+  **F4 {2}** (007/015): **41/43** (the 179-B stub authored as CODE).
+  **DEF EXPORTS** (013): entry tables EQUAL ×2 (H 4 exports/28 B, U
+  3/22 B) — boot-proven, offsets exact; the RESIDENT plane = TLINK
+  7.1.30.1 ignores DEF RESIDENT (tokenizes as a name) → resident
+  plane = rc_emit SURGERY (020/021).
+  **(ii) skel43 FIRST REAL LINK** (020, boot #3): **41/43 ×2**
+  (open = seg-1 + seg-43); rc_emit NAMES pass (021): built EXEs
+  carry the target's resident/nonres/modref/imported blocks VERBATIM
+  (resident EQUAL 5/4, entry EQUAL); UNOWNED 0. **Boot #4** (029):
+  the F2Delta CGFail dedup landed IN-LINK (op43_0120 @ 002B:0120; U
+  −2 B, first-diff 0x11c6 = prediction; H byte-identical = guard).
+  **+20/+20 ATTRIBUTED** (026): Σ wired-cell `_DATA` = target-exact;
+  the +20 = **TLINK link-time zero-pad events** (19/side: 1×+2,
+  18×+1) at cell seams — NOT authorable away in the cells; the
+  BYTE-seam falsifier (DGH18D2/DGU11C6 `WORD`→`BYTE`) landed gated
+  (031), rides boot #5 (pred H 36,584 / U 34,256, first-diffs
+  0x1b8d/0x1481). **027 retirement plan**: 495 mints → 462 (34 Tier-
+  A slid rows + 1 F_CHKSTK@; slide law `cand = iso − 0x839 +
+  pads_before`; 148/148 mints proven both binaries; the 435-row
+  fixup plane = 20 cand / 340 band RAW-DEBT).
+  **(iii) MAIN16 Q5 TRANCHE-A** (011): seg-53 re-tile exact, prefix
+  7,383 tie, **54/57** standing; the closure census pinned (025):
+  fixdiff --ord 53 = **283 / 119 / 0, DELTA +119** = the emission
+  contract (species table: OFFSET→57 ×39, PTR32→53 ×52, …).
+  **(iv) THE BCC CORRIDOR = THE LAW (014/023/024/034)**: the vendor's
+  band = BCC 4.52 `-WD` module families at SHARED DGROUP seats
+  (0x38cc ×31 rows, 0x3cfc ×8). Laws proven at boot: chkstk frame
+  (locals-sum, struct base bp−0x30, flag stores at in-frame offsets),
+  the 2-B loc5 slot = `WORD = (unsigned)&sym`, the **codegen axis
+  `-2`** (the vendor's 286-class add/adc pair; `-3` collapses to the
+  66h dword form), `-O-` unmerged arms, 0-len `_DATA` anchors →
+  prologue DS-load rides the first non-empty `_DATA` in the DGROUP
+  stream (the seat). **CMPWIN7 boot #5: TRANCHE-1 rc=0** — A 150/B
+  132/C 247 code + D/E 60 data + Z seat, ZERO masked diffs (024
+  §13). **CMPWIN6 boot #6: THE PILOT byte-MATCHES** — C source = the
+  corridor render (fn1-4 asm literals, C switch keeps dispatch +
+  `[epi][tbl]`, `jmp LCOMMON` eb-chain BCC-computed) → pair-walk
+  **232→0**; C/CB/CO/A ALL rc=0, LEDATA 652 = the iso window,
+  tuple-independent (034). The 119 rows = T1 14 / T2 8 / T3 87
+  (+10 park); fixdiff trajectory 297→305→392, +8 permanent (014 §4).
+  T1 link wiring (the A D B E C interleave + the Z seat + T32MINT
+  retf module + the sTimes3CFC slice retirement) = lane T1Wiring;
+  T2 authoring + the T3 decomposition = lanes T2Author/T3Plan
+  (in flight at session close).
+  **Standing: MAIN16 54/57 (ord-53 = the 119-row TU track, T1/T2/T3
+  spec'd); EXE 41/43 both (open = seg-1 {F3 band} + seg-43 {the
+  TLINK pad plane, falsifier queued}); census ~5,5xx; pads 48/0;
+  tree dirty, no commits.**

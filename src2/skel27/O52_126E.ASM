@@ -26,7 +26,7 @@
 SEG52C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG52C
 
-        PUBLIC  @Op52_13ec$qnv, @Op52_145d$qnv
+        PUBLIC  @Op52_13ec$qnv, @Op52_145d$qnv, _O52_13ec
 
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x126e | st3@ (4,0x294a) park @0x1278; st3@ (4,0x2908) park @0x126e
         DB 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x127c | st3@ (4,0x294a) park @0x1286
@@ -67,6 +67,7 @@ SEG52C  SEGMENT WORD PUBLIC 'CODE'
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x13da
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x13e8
 @Op52_13ec$qnv:
+_O52_13ec:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h                       ; 0x13ec | st2@ (57,0x3820) park @0x13ed
         DB 033h, 0c0h                                                                        ; 0x13f6
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x13f8 st3@ (1,0x4106) EMITTED

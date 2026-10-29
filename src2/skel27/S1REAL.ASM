@@ -44,6 +44,8 @@
 ;
 ; Gate: obj_gate.py --target iso_extract/MAIN16.DLL --ordinal 1 \
 ;   --asm S1REAL.ASM=0x36d4-0x3cc8   (expect GATED 0)
+; MINTS 092-mintall16 (fn=1, data=0; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_3bea$qnv@0x516 (iso-true 0001:3bea)
 
         .286
 ; 004-d-class conversions: EXTDEF union (the 15 mint publics
@@ -65,6 +67,7 @@
         PUBLIC  @Op1_3843$qnv
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:_TEXT
+        PUBLIC  @Op1_3bea$qnv
 
         DB 0ffh,026h,0a2h,04eh,0ffh,026h,0a6h,04eh,0ffh,026h,0a8h,04eh,0ffh,026h,0aah,04eh  ; 0x36d4
 ; 0x36e4 [st3 EMITTED (DD L38A2; the probe-D1/D7 form)]
@@ -229,7 +232,9 @@ L3933:
         DB 000h,084h,000h,085h,000h,086h,000h,087h,000h,0a4h,000h,0a5h,000h,006h,001h,007h  ; 0x3bb4
         DB 001h,024h,001h,025h,001h,04dh,03ah,05ah,03ah,06bh,03ah,082h,03ah,099h,03ah,0a7h  ; 0x3bc4
         DB 03ah,0b5h,03ah,0c4h,03ah,0d3h,03ah,0e1h,03ah,0efh,03ah,0feh,03ah,075h,03ah,08ch  ; 0x3bd4
-        DB 03ah,099h,03ah,0a7h,03ah,000h,045h,055h,08bh,0ech,083h,0ech,00eh,056h,057h,08bh  ; 0x3be4
+        DB 03ah,099h,03ah,0a7h,03ah,000h
+@Op1_3bea$qnv:
+        DB 045h,055h,08bh,0ech,083h,0ech,00eh,056h,057h,08bh
         DB 046h,006h,00bh,046h,008h,075h,007h,033h,0d2h,033h,0c0h,0e9h,0c0h,000h,08dh,046h  ; 0x3bf4
         DB 014h,08ch,056h,0feh,089h,046h,0fch,0f6h,046h,012h,001h,074h,017h,083h,046h,0fch  ; 0x3c04
         DB 004h,0c4h,05eh,0fch,026h,08bh,057h,0feh,026h,08bh,047h,0fch,089h,056h,0f8h,089h  ; 0x3c14

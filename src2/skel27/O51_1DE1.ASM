@@ -22,7 +22,7 @@
 SEG51C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG51C
 
-        PUBLIC  @Op51_1e72$qnv
+        PUBLIC  @Op51_1e72$qnv, _O51_1e72
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x1de1 | st3@ (1,0x4106) park @0x1dee; st2@ (57,0x3784) park @0x1de2
         DB 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 043h, 000h, 01fh, 05dh, 04dh ; 0x1def
@@ -36,6 +36,7 @@ SEG51C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 026h, 08ah, 047h ; 0x1e5f | st3@ (1,0x4106) park @0x1e63
         DB 043h, 01fh, 05dh, 04dh, 0cbh                                                      ; 0x1e6d
 @Op51_1e72$qnv:
+_O51_1e72:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh                              ; 0x1e72 | st2@ (57,0x3784) park @0x1e73
         DB 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah ; 0x1e7b | st3@ (1,0x4106) park @0x1e7f
         DB 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 03dh, 028h, 000h, 076h, 020h, 0c4h ; 0x1e89 | st3@ (1,0x0f52) park @0x1e8a

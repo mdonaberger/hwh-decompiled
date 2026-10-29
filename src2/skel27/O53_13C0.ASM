@@ -16,6 +16,11 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-ord48-w3a, org run 20261024-0207, lane Ord48W3a.
 ; MINTS 004-st3-mint (fn=1, data=2, record-demand asserted):
 ;   @Op53_13c0$qnv@0x13c0, @Op53_1654$qnv@0x1654, @Op53_16de$qnv@0x16de
+; MINTS 009-m16-ladder T1 (20261027-1100): _O53_16ea_rec@0x16ea,
+;   _O53_1714_rec@0x1714 - the TU-A/B/C pair-target label mints (the
+;   0x16ea label precedes the standing DD row; the 0x1714 label sits in
+;   a byte-identical DB-split of the 0x170a run; obj_gate 0-drift).
+;   Readout 028.
 
 
         .286
@@ -67,7 +72,11 @@
 SEG53C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG53C
 
+        PUBLIC  @Op53_141d$qnv, @Op53_142b$qnv, @Op53_16ea$qnv
+        PUBLIC  @Op53_16f8$qnv, @Op53_1706$qnv, @Op53_1714$qnv ; 111-lc54: st5 sidecar target mints (readout 111)
+
         PUBLIC  @Op53_13c0$qnv, @Op53_1654$qnv, @Op53_16de$qnv
+        PUBLIC  _O53_16ea_rec, _O53_1714_rec ; 009-m16-ladder T1 pair-target mints (0x16ea/0x1714)
 
 @Op53_13c0$qnv:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah  ; 0x13c0 | st2@ (57,0x38cc) park @0x13c1 | 0x13ce
@@ -85,10 +94,13 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
         DD      FAR PTR @Op4_2908$qnv    ; 0x140f EMITTED (m16tail) -> (4,0x2908)
         DB      004h  ; 0x1413
         DB      000h, 0EEh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x1414
+@Op53_141d$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x141d EMITTED (m16tail) -> (4,0x294a)
         DB      08Fh  ; 0x1421
-        DB 040h, 0eah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0cch; 0x1422
-        DB 0ffh, 000h, 000h, 005h, 000h, 010h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h; 0x1430 | st5@ (53,0x140f) park @0x1437
+        DB 040h, 0eah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x1422
+@Op53_142b$qnv:
+        DB 000h, 000h, 000h, 000h, 0cch; 0x142b
+        DB 0ffh, 000h, 000h, 005h, 000h, 010h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h; 0x1430 | st5@ (53,0x140f) park @0x1437 | 111-lc54 EXCLUDED: DD-species site (img ff ff 00 00 = DD = st3 != st5) - stays parked (104 §5 L-C)
         DB 000h, 0ffh, 0ffh, 00eh, 000h, 005h, 000h, 010h, 000h, 0ffh, 0ffh, 0b8h, 0ffh, 0ffh; 0x143e | st2@ (57,0x38cc) park @0x144a; st5@ (53,0x141d) park @0x1447
         DB      045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 04Ah, 004h, 09Ah  ; 0x144c
         DD      FAR PTR @Op1_4106$qnv    ; 0x1457 EMITTED (m16tail) -> (1,0x4106)
@@ -101,8 +113,8 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
         DB      0FFh, 076h, 006h, 09Ah  ; 0x1490
         DD      FAR PTR @Op21_1884$qnv    ; 0x1494 EMITTED (m16tail) -> (21,0x1884)
         DB      083h, 0C4h, 00Ah, 0C4h, 05Eh, 006h  ; 0x1498
-        DB 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 07eh, 016h, 0c4h, 05eh, 006h; 0x149e | st2@ (53,0x1676) park @0x14a2
-        DB 026h, 0c7h, 047h, 01ah, 000h, 000h, 026h, 0c7h, 047h, 018h, 0dah, 016h, 066h, 06ah; 0x14ac | st2@ (53,0x1676) park @0x14b0
+        DB 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 07eh, 016h, 0c4h, 05eh, 006h; 0x149e | st2@ (53,0x1676) park @0x14a2 | L-A CLOSED 108: same-mod SEG renders fd14-T4 tgtB=0x13c0 cell base (RECPRB errexit 0x16d6 -> tgt=1:16aa contrib base) != iso 1676 -> form-mismatch
+        DB 026h, 0c7h, 047h, 01ah, 000h, 000h, 026h, 0c7h, 047h, 018h, 0dah, 016h, 066h, 06ah; 0x14ac | st2@ (53,0x1676) park @0x14b0 | L-A CLOSED 108: same-mod SEG renders fd14-T4 tgtB=0x13c0 cell base (RECPRB errexit 0x16d6 -> tgt=1:16aa contrib base) != iso 1676 -> form-mismatch
         DB 000h, 08bh, 046h, 006h, 005h, 044h, 000h, 0ffh, 076h, 008h, 050h                  ; 0x14ba
         CALL   FAR PTR @Op34_0e42$qnv                                                        ; 0x14c5 st3@ (34,0xe42) EMITTED
         DB 083h, 0c4h, 008h, 08dh, 086h, 0b4h, 0fbh, 016h, 050h, 01eh, 068h, 0cch, 038h, 0b9h; 0x14ca
@@ -183,12 +195,19 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
 @Op53_16de$qnv:
         DB      08Bh, 0DCh, 036h, 083h, 047h, 004h, 0E8h, 0EAh  ; 0x16de | 0x1708
         DB      0FFh, 0FFh, 000h, 000h    ; 0x16e6 | st3@ (53,0x0cb2) park @0x16e6 (P2: TLINK folds a loc3 fixup at a 9A/EA site when the EXTDEF target is same-seg - no record + image rewrite; the 11:51 boot proof; o53resid)
+_O53_16ea_rec:
+@Op53_16ea$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x16ea EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x16ee
+@Op53_16f8$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x16f8 EMITTED (m16tail) -> (4,0x294a)
         DB      094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x16fc
+@Op53_1706$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x1706 EMITTED (m16tail) -> (4,0x294a)
-        DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x170a
+        DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x170a
+_O53_1714_rec:
+@Op53_1714$qnv:
+        DB      000h, 000h                                                              ; 0x1714 (T1 label mint: the byte-identical split of the former 12-B run)
         DB 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h ; 0x1716 | st5@ (53,0x16ea) park @0x1720
         DB 005h, 000h, 004h, 000h, 0ffh, 0ffh, 00eh, 000h, 005h, 000h, 004h, 000h, 0ffh, 0ffh ; 0x1724 | st5@ (53,0x1706) park @0x1730; st5@ (53,0x16f8) park @0x1728
 

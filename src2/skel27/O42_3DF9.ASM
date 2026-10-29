@@ -55,6 +55,8 @@
 SEG42C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG42C
 
+        PUBLIC  _O42_3df9                   ; T32MINT T2 re-home mint (readout 102): iso-true 42:0x3df9 = base 0x3df9 + idx 0x0 (cell base; iso demand record 53:0x1a8f)
+_O42_3df9:
 @Op42_3df9$qnv:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 012h, 000h, 09Ah  ; 0x3df9 | 0x3df9 | st2@ (57,0x2a6e) park @0x3dfa
         DB 0ffh, 0ffh, 000h, 000h, 066h, 0c7h, 046h, 0ech, 000h, 000h, 000h, 000h, 016h, 08dh ; 0x3e07 | st3@ (1,0x4106) park @0x3e07

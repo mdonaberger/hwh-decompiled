@@ -40,15 +40,26 @@
 
         .286
 
-        EXTRN   @OpIMP_0002$qnv:FAR
+
+        EXTRN   GLOBALALLOC:FAR
+        EXTRN   GLOBALFREE:FAR
+        EXTRN   GLOBALHANDLE:FAR
+        EXTRN   GLOBALLOCK:FAR
+        EXTRN   GLOBALREALLOC:FAR
+        EXTRN   GLOBALSIZE:FAR
+        EXTRN   GLOBALUNLOCK:FAR
 
         PUBLIC  @Op1_4221$qnv
         PUBLIC  @Op1_4263$qnv
         PUBLIC  @Op1_4473$qnv
         PUBLIC  @Op1_4533$qnv
+        PUBLIC  @Op1_4552$qnv
         PUBLIC  @Op1_4598$qnv
+        PUBLIC  @Op1_456e$qnv
         PUBLIC  @Op1_45b4$qnv
+        PUBLIC  @Op1_45b1$qnv
         PUBLIC  @Op1_45d6$qnv
+        PUBLIC  @Op1_4831$qnv
         PUBLIC  @Op1_45f7$qnv
         PUBLIC  @Op1_4614$qnv
         PUBLIC  @Op1_465b$qnv
@@ -56,7 +67,7 @@
         PUBLIC  @Op1_4712$qnv
         PUBLIC  @Op1_480f$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN4221:
@@ -130,25 +141,29 @@ FN4533:
         DB 055h, 08bh, 0ech, 083h, 0ech, 002h, 089h, 046h, 0feh, 08ch, 0d0h, 053h, 08ch ; 0x4533
         DB 0dbh, 03bh, 0c3h, 05bh, 0b8h, 002h, 000h, 074h, 003h, 00dh, 000h, 020h, 050h, 08bh, 046h, 0feh ; 0x4540
         DB 052h, 050h                                  ; 0x4550
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x4552 9a +st3 -> IMPORT#2:15 EMITTED
+@Op1_4552$qnv:                           ; = iso 0x4552 (the 017 §2.2 label-round Tier B public)
+        CALL    FAR PTR GLOBALALLOC              ; 0x4552 9a +st3 -> KERNEL.f RELIT (step 2b; was REVERT2LIT)
         DB 00bh, 0c0h, 074h, 00eh, 050h                ; 0x4557
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x455c 9a +st3 -> IMPORT#2:18 EMITTED
+        CALL    FAR PTR GLOBALLOCK               ; 0x455c 9a +st3 -> KERNEL.12 RELIT (step 2b; was REVERT2LIT)
         DB 00bh, 0c0h, 075h, 004h, 08bh, 0e5h, 05dh, 0cbh, 033h, 0d2h, 0ebh, 0f8h, 006h ; 0x4561
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x456e 9a +st3 -> IMPORT#2:21 EMITTED
+@Op1_456e$qnv:                           ; = iso 0x456e (the 017 §2.2 label-round Tier B public)
+        CALL    FAR PTR GLOBALHANDLE             ; 0x456e 9a +st3 -> KERNEL.15 RELIT (step 2b; was REVERT2LIT)
         DB 00bh, 0c0h, 074h, 00ch, 050h, 050h          ; 0x4573
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x4579 9a +st3 -> IMPORT#2:19 EMITTED
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x457e 9a +st3 -> IMPORT#2:17 EMITTED
+        CALL    FAR PTR GLOBALUNLOCK             ; 0x4579 9a +st3 -> KERNEL.13 RELIT (step 2b; was REVERT2LIT)
+        CALL    FAR PTR GLOBALFREE               ; 0x457e 9a +st3 -> KERNEL.11 RELIT (step 2b; was REVERT2LIT)
         DB 0cbh, 006h                                  ; 0x4583
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x4585 9a +st3 -> IMPORT#2:21 EMITTED
+        CALL    FAR PTR GLOBALHANDLE             ; 0x4585 9a +st3 -> KERNEL.15 RELIT (step 2b; was REVERT2LIT)
         DB 00bh, 0c0h, 074h, 007h, 050h                ; 0x458a
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x458f 9a +st3 -> IMPORT#2:20 EMITTED
+        CALL    FAR PTR GLOBALSIZE               ; 0x458f 9a +st3 -> KERNEL.14 RELIT (step 2b; was REVERT2LIT)
         DB 0cbh, 033h, 0d2h, 0cbh                      ; 0x4594
 FN4598:
 @Op1_4598$qnv:                          ; = FN4598 (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 056h, 057h, 0ffh, 036h ; 0x4598
 ; e8 -> 0x4614 intra-cell (from 0x45a0)
         DB 045h, 000h, 06ah, 000h, 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 068h, 000h, 083h, 0c4h, 006h, 05fh ; 0x45a0
-        DB 05eh, 05dh, 04dh, 0cbh                      ; 0x45b0
+        DB 05eh ; 0x45b0
+@Op1_45b1$qnv:                           ; = iso 0x45b1 (the 017 §2.2 label-round Tier B public)
+        DB 05dh, 04dh, 0cbh ; 0x45b1
 FN45b4:
 @Op1_45b4$qnv:                          ; = FN45B4 (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 056h, 057h, 0ffh, 036h, 045h, 000h, 06ah, 000h ; 0x45b4
@@ -203,15 +218,15 @@ FN4712:
 ; e8 -> 0x46e0 intra-cell (from 0x4740)
         DB 00eh, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 095h, 0ffh, 083h, 0c4h, 006h, 0e9h, 0b5h ; 0x4740
         DB 000h, 083h, 07eh, 006h, 000h, 075h, 03dh, 0ffh, 076h, 008h ; 0x4750
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x475a 9a +st3 -> IMPORT#2:21 EMITTED
+        CALL    FAR PTR GLOBALHANDLE             ; 0x475a 9a +st3 -> KERNEL.15 RELIT (step 2b; was REVERT2LIT)
         DB 089h                                        ; 0x475f
         DB 046h, 0feh, 00bh, 0c0h, 075h, 003h, 0e9h, 09dh, 000h, 050h ; 0x4760
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x476a 9a +st3 -> IMPORT#2:19 EMITTED
+        CALL    FAR PTR GLOBALUNLOCK             ; 0x476a 9a +st3 -> KERNEL.13 RELIT (step 2b; was REVERT2LIT)
         DB 0ffh                                        ; 0x476f
         DB 076h, 0feh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0b8h, 002h, 000h, 00bh, 006h, 045h, 000h, 050h ; 0x4770
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x4780 9a +st3 -> IMPORT#2:16 EMITTED
+        CALL    FAR PTR GLOBALREALLOC            ; 0x4780 9a +st3 -> KERNEL.10 RELIT (step 2b; was REVERT2LIT)
         DB 089h, 046h, 0feh, 00bh, 0c0h, 074h, 07ah, 050h ; 0x4785
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x478d 9a +st3 -> IMPORT#2:18 EMITTED
+        CALL    FAR PTR GLOBALLOCK               ; 0x478d 9a +st3 -> KERNEL.12 RELIT (step 2b; was REVERT2LIT)
 ; e8 -> 0x4614 intra-cell (from 0x4792)
         DB 0ebh, 076h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 00eh, 0e8h, 073h ; 0x4792
         DB 0feh, 083h, 0c4h, 006h, 089h, 056h, 0feh, 089h, 046h, 0fch, 00bh, 046h, 0feh, 074h, 057h, 0c4h ; 0x47a0
@@ -228,7 +243,9 @@ FN480f:
         DB 055h                                        ; 0x480f
         DB 08bh, 0ech, 056h, 057h, 01eh, 0c5h, 076h, 006h, 0c4h, 07eh, 00ah, 0fch, 0d1h, 0e9h, 0f3h, 0a5h ; 0x4810
         DB 013h, 0c9h, 0f3h, 0a4h, 01fh, 05fh, 05eh, 05dh, 0cah, 008h, 000h, 05bh, 02bh, 0e1h, 00eh, 0ebh ; 0x4820
-        DB 005h, 05bh, 007h, 02bh, 0e1h, 006h, 053h, 057h, 01eh, 08bh, 0fch, 083h, 0c7h, 008h, 08ch, 0d3h ; 0x4830
+        DB 005h ; 0x4830
+@Op1_4831$qnv:                           ; = iso 0x4831 (the 017 §2.2 label-round Tier B public)
+        DB 05bh, 007h, 02bh, 0e1h, 006h, 053h, 057h, 01eh, 08bh, 0fch, 083h, 0c7h, 008h, 08ch, 0d3h ; 0x4831
         DB 08eh, 0c3h, 08eh, 0dah, 096h, 0fch, 0d1h, 0e9h, 0f3h, 0a5h, 013h, 0c9h, 0f3h, 0a4h, 096h, 01fh ; 0x4840
         DB 05fh, 0cbh                                  ; 0x4850
 

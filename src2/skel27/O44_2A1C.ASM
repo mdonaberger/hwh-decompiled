@@ -63,15 +63,18 @@
 ; verdicts.
 ; WORD SEGDEF (start 0x2a1c even).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-w4e, org run 20261024-0900, lane W4e.
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @PopupHideThing44$qnvl@0x15d (iso-true 002c:2b79)
 
         .286
 
-        PUBLIC  @Op44_2a92$qnv
-        PUBLIC  @Op44_2c56$qnv
+        PUBLIC  @Op44_2a92$qnv, _O44_2a92
+        PUBLIC  @Op44_2c56$qnv, _O44_2c56, _O44_2c2b
 SEG44C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG44C
 
         PUBLIC  @Op44_2c2b$qnv
+        PUBLIC  @PopupHideThing44$qnvl
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x2a1c | st3@ (1,0x4106) park @0x2a29; st2@ (57,0x2c14) park @0x2a1d
         DB 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 026h, 080h, 0bfh, 080h, 000h, 000h, 075h, 012h ; 0x2a2a
@@ -83,6 +86,7 @@ SEG44C  SEGMENT WORD PUBLIC 'CODE'
         DB 04fh, 0ffh, 036h, 04ch, 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 00ah, 08dh ; 0x2a7e | st3@ (50,0x12e5) park @0x2a84
         DB      066h, 0FEh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x2a8c
 @Op44_2a92$qnv:
+_O44_2a92:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh  ; 0x2a92 | 0x2a8c | st2@ (57,0x2c14) park @0x2a93
         DB 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0ffh, 076h, 00eh, 0ffh, 076h ; 0x2a9a | st3@ (1,0x4106) park @0x2a9f
         DB 00ch, 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh, 0ffh, 036h, 04ch, 04fh, 09ah, 0ffh ; 0x2aa8 | st3@ (50,0x18b9) park @0x2ab5
@@ -99,7 +103,9 @@ SEG44C  SEGMENT WORD PUBLIC 'CODE'
         DB 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 050h, 0ffh ; 0x2b42 | st3@ (30,0x16ec) park @0x2b4a; st3@ (1,0x4106) park @0x2b45
         DB 076h, 00ch, 0ffh, 076h, 00ah, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 052h ; 0x2b50 | st3@ (12,0x071c) park @0x2b56
         DB 050h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh, 0ffh, 036h, 04ch ; 0x2b5e
-        DB 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 00eh, 01fh, 05dh, 04dh, 0cbh, 0b8h ; 0x2b6c | st3@ (50,0x1113) park @0x2b6e
+        DB 04fh,09ah,0ffh,0ffh,000h,000h,083h,0c4h,00eh,01fh,05dh,04dh,0cbh
+@PopupHideThing44$qnvl:
+        DB 0b8h
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh ; 0x2b7a | st3@ (1,0x4106) park @0x2b86; st2@ (57,0x2c14) park @0x2b7a
         DB 000h, 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 050h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah ; 0x2b88 | st3@ (27,0x0cc2) park @0x2b8b
         DB 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 052h, 050h, 0ffh, 076h, 00ch, 0ffh ; 0x2b96 | st3@ (12,0x0764) park @0x2b97
@@ -114,11 +120,13 @@ SEG44C  SEGMENT WORD PUBLIC 'CODE'
         DB 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh, 0ffh, 036h, 04ch, 04fh, 09ah, 0ffh, 0ffh ; 0x2c14 | st3@ (50,0x1a8e) park @0x2c20
         DB 000h, 000h, 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh ; 0x2c22
 @Op44_2c2b$qnv:
+_O44_2c2b:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x2c2b | st3@ (1,0x4106) park @0x2c38; st2@ (57,0x2c14) park @0x2c2c
         DB 0ffh, 000h, 000h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh, 0ffh ; 0x2c39
         DB 036h, 04ch, 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh ; 0x2c47 | st3@ (50,0x1727) park @0x2c4b
         DB      0CBh  ; 0x2c55
 @Op44_2c56$qnv:
+_O44_2c56:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah  ; 0x2c56 | 0x2c55 | st2@ (57,0x2c14) park @0x2c57
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh ; 0x2c63 | st3@ (1,0x4106) park @0x2c63
         DB 0ffh, 036h, 04ch, 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 008h, 01fh, 05dh ; 0x2c71 | st3@ (50,0x17ac) park @0x2c76

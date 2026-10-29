@@ -19,6 +19,11 @@
 
         .286
 
+        PUBLIC  @Op22_110e$qnv
+        PUBLIC  @Op22_0fff$qnv
+        PUBLIC  @Op22_10c5$qnv
+        PUBLIC  @Op22_112c$qnv
+
         EXTRN   @Op1_3a5a$qnv:FAR
         EXTRN   @Op1_3a71$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
@@ -27,7 +32,7 @@
         EXTRN   @Op25_0d2e$qnv:FAR
         EXTRN   @Op37_1498$qnv:FAR
         EXTRN   @Op8_0323$qnv:FAR
-        EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   GETTICKCOUNT:FAR
 
 SEG22C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG22C
@@ -63,6 +68,7 @@ FN0faf:
         DB 0ffh, 083h, 0c4h, 008h, 016h, 08dh, 086h, 0feh, 0feh, 050h, 00eh, 0e8h, 002h, 0feh, 083h, 0c4h ; 0x0fe0; e8 -> 0x0df0 cross-cell
         DB 004h, 0c6h, 006h, 0a2h, 068h, 001h, 0b0h, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0ff0
 FN0fff:
+@Op22_0fff$qnv:
         DB 08ch                                        ; 0x0fff
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 000h, 003h ; 0x1000
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x100c 9a +st3 -> (1,0x41cb) EMITTED
@@ -86,6 +92,7 @@ FN0fff:
         DB 0e8h, 03dh, 0fdh, 083h, 0c4h, 004h, 0c6h, 006h, 0a2h, 068h, 001h, 0b0h, 000h, 05eh, 08dh, 066h ; 0x10b0; e8 -> 0x0df0 cross-cell
         DB 0feh, 01fh, 05dh, 04dh, 0cbh                ; 0x10c0
 FN10c5:
+@Op22_10c5$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x10c5
         DB 0c0h                                        ; 0x10d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x10d1 9a +st3 -> (1,0x41cb) EMITTED
@@ -94,18 +101,20 @@ FN10c5:
         DB 077h, 01dh, 00eh, 0e8h, 009h, 0ffh, 083h, 0c4h, 002h, 0ebh, 00fh, 0c4h, 05eh, 006h, 066h, 026h ; 0x10f0; e8 -> 0x0fff intra-cell
         DB 0ffh, 077h, 01fh, 00eh, 0e8h, 0a8h, 0feh, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh ; 0x1100; e8 -> 0x0faf intra-cell
 FN110e:
-        DB 08ch, 0d0h                                  ; 0x110e
+@Op22_110e$qnv:                         ; mint @ 0x110e (XL1628 provider round)
+        DB 08ch, 0d0h    ; 0x01fb (XL1628)
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1110
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x111a 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah                                        ; 0x111f
         DB 094h, 00eh, 0e8h, 0dah, 0feh, 083h, 0c4h, 002h, 01fh, 05dh, 04dh, 0cbh ; 0x1120; e8 -> 0x0fff intra-cell
 FN112c:
+@Op22_112c$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x112c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x1130
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1139 9a +st3 -> (1,0x41cb) EMITTED
         DB 080h, 03eh                                  ; 0x113e
         DB 01ch, 012h, 000h, 075h, 013h                ; 0x1140
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1145 9a +st3 -> IMPORT#3:13 EMITTED
+        CALL    FAR PTR GETTICKCOUNT                ; 0x1145 9a +st3 -> IMPORT#3:13 EMITTED
         DB 050h                                        ; 0x114a
         CALL    FAR PTR @Op1_3a5a$qnv                  ; 0x114b 9a +st3 -> (1,0x3a5a) EMITTED
         DB 083h, 0c4h, 002h, 0c6h, 006h, 01ch, 012h, 001h ; 0x1150

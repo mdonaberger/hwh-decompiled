@@ -26,6 +26,21 @@
 
         .286
 
+        EXTRN   CLIENTTOSCREEN:FAR
+        EXTRN   CREATEFONTINDIRECT:FAR
+        EXTRN   CREATEWINDOW:FAR
+        EXTRN   CREATEWINDOWEX:FAR
+        EXTRN   GETDESKTOPWINDOW:FAR
+        EXTRN   GETMENU:FAR
+        EXTRN   GETSYSTEMMETRICS:FAR
+        EXTRN   GETWINDOWRECT:FAR
+        EXTRN   LOADCURSOR:FAR
+        EXTRN   REGISTERCLASS:FAR
+        EXTRN   SENDMESSAGE:FAR
+        EXTRN   SETWINDOWLONG:FAR
+        EXTRN   SHOWWINDOW:FAR
+        EXTRN   UPDATEWINDOW:FAR
+
         EXTRN   @Op1_1410$qnv:FAR
         EXTRN   @Op1_156c$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
@@ -33,6 +48,8 @@
         EXTRN   @Op22_060b$qnv:FAR
         EXTRN   @OpIMP_0001$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   @Op34_0000$qnv:FAR
+        EXTRN   @Op34_020c$qnv:FAR
 
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
@@ -40,38 +57,41 @@ SEG34C  SEGMENT BYTE PUBLIC 'CODE'
 FN0bbd:
         DB 08ch, 0d0h, 090h                            ; 0x0bbd
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 0f0h, 000h ; 0x0bc0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0bca 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 056h                                        ; 0x0bcf
         DB 057h, 033h, 0f6h, 0c7h, 046h, 0eeh, 000h, 000h, 0c7h, 046h, 0ech, 000h, 000h, 0c6h, 046h, 0e7h ; 0x0bd0
         DB 000h, 066h, 0a1h, 020h, 033h, 066h, 089h, 046h, 0dah, 083h, 03eh, 008h, 033h, 000h, 075h, 068h ; 0x0be0
-        DB 0c7h, 086h, 058h, 0ffh, 008h, 000h, 0c7h, 086h, 05ch, 0ffh, 0ffh, 0ffh, 0c7h, 086h, 05ah, 0ffh ; 0x0bf0; st2@0x0bfa (34,0x0000) RAW/DEBT
-        DB 0ffh, 0ffh, 0c7h, 086h, 05eh, 0ffh, 000h, 000h, 0c7h, 086h, 060h, 0ffh, 004h, 000h, 0a1h, 01ch ; 0x0c00; st5@0x0c00 (34,0x020c) RAW/DEBT
+        DB 0c7h, 086h, 058h, 0ffh, 008h, 000h, 0c7h, 086h, 05ch, 0ffh  ; 0x0bf0
+        DB      0ffh, 0ffh              ; 0x003d +st2 -> (34,0x0000) X2942 (BandDrift43-117: was DW OFFSET @Op34_0000$qnv; iso placeholder + st2_sites.json loc2 fd50 row)
+        DB 0c7h, 086h, 05ah, 0ffh                 ; 0x0bfc
+        DB      0ffh, 0ffh                     ; 0x0043 +st5 -> (34,0x020c) X2942 (XSegRevert-113: was DW SEG @Op34_020c$qnv; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0c7h, 086h, 05eh, 0ffh, 000h, 000h, 0c7h, 086h, 060h, 0ffh, 004h, 000h, 0a1h, 01ch  ; 0x0c02
         DB 034h, 089h, 086h, 062h, 0ffh, 0c7h, 086h, 064h, 0ffh, 000h, 000h, 06ah, 000h, 066h, 068h, 000h ; 0x0c10
         DB 07fh, 000h, 000h                            ; 0x0c20
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0c23 9a +st3 -> IMPORT#3:173 EMITTED
+        CALL    FAR PTR LOADCURSOR                ; 0x0067 9a +st3 -> USER.173 LOADCURSOR
         DB 089h, 086h, 066h, 0ffh, 0c7h, 086h, 068h, 0ffh ; 0x0c28
         DB 006h, 000h, 066h, 0c7h, 086h, 06ah, 0ffh, 000h, 000h, 000h, 000h, 08ch, 09eh, 070h, 0ffh, 0c7h ; 0x0c30
         DB 086h, 06eh, 0ffh, 00ah, 033h, 016h, 08dh, 086h, 058h, 0ffh, 050h ; 0x0c40
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0c4b 9a +st3 -> IMPORT#3:57 EMITTED
+        CALL    FAR PTR REGISTERCLASS             ; 0x008f 9a +st3 -> USER.57 REGISTERCLASS
         DB 0a3h, 008h, 033h                            ; 0x0c50
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x0c53 9a +st3 -> (21,0x1241) EMITTED
         DB 083h, 03eh, 008h, 033h, 000h, 00fh, 084h, 09ch ; 0x0c58
         DB 012h, 06ah, 032h, 06ah, 000h, 016h, 08dh, 086h, 072h, 0ffh, 050h ; 0x0c60
-        CALL    FAR PTR @Op1_1410$qnv                  ; 0x0c6b 9a +st3 -> (1,0x1410) EMITTED
+        CALL    FAR PTR @Op1_1410$qnv             ; 0x00af 9a +st3 -> (1,0x1410) X2942
         DB 083h, 0c4h, 008h, 0c7h, 086h, 072h, 0ffh, 0f4h, 0ffh, 0c7h, 086h, 074h, 0ffh, 000h, 000h, 0c7h ; 0x0c70
         DB 086h, 07ah, 0ffh, 0bch, 002h, 0c6h, 046h, 080h, 004h, 0c6h, 046h, 082h, 002h, 0c6h, 046h, 083h ; 0x0c80
         DB 022h, 01eh, 068h, 04ah, 033h, 016h, 08dh, 046h, 084h, 050h ; 0x0c90
-        CALL    FAR PTR @Op1_156c$qnv                  ; 0x0c9a 9a +st3 -> (1,0x156c) EMITTED
+        CALL    FAR PTR @Op1_156c$qnv             ; 0x00de 9a +st3 -> (1,0x156c) X2942
         DB 083h                                        ; 0x0c9f
         DB 0c4h, 008h, 016h, 08dh, 086h, 072h, 0ffh, 050h ; 0x0ca0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x0ca8 9a +st3 -> IMPORT#1:57 EMITTED
+        CALL    FAR PTR CREATEFONTINDIRECT        ; 0x00ec 9a +st3 -> GDI.57 CREATEFONTINDIRECT
         DB 0a3h, 01eh, 033h                            ; 0x0cad
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x0cb0 9a +st3 -> (21,0x1241) EMITTED
         DB 050h, 016h, 08dh, 046h, 0dah, 050h          ; 0x0cb5
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0cbb 9a +st3 -> IMPORT#3:28 EMITTED
+        CALL    FAR PTR CLIENTTOSCREEN            ; 0x00ff 9a +st3 -> USER.28 CLIENTTOSCREEN
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x0cc0 9a +st3 -> (21,0x1241) EMITTED
         DB 050h                                        ; 0x0cc5
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0cc6 9a +st3 -> IMPORT#3:157 EMITTED
+        CALL    FAR PTR GETMENU                   ; 0x010a 9a +st3 -> USER.157 GETMENU
         DB 00bh, 0c0h, 074h, 005h, 0b8h                ; 0x0ccb
         DB 001h, 000h, 0ebh, 002h, 033h, 0c0h, 088h, 046h, 0e6h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 00ch ; 0x0cd0
         DB 026h, 08bh, 047h, 00ah, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 089h, 047h, 00eh, 0c4h ; 0x0ce0
@@ -92,10 +112,10 @@ FN0bbd:
         DB 08bh, 047h, 016h, 003h, 046h, 0dch, 089h, 046h, 0f4h, 066h, 0c7h, 046h, 0f8h, 080h, 000h, 000h ; 0x0dd0
         DB 082h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 00ch, 026h, 083h, 07fh, 016h, 000h, 074h, 008h, 066h ; 0x0de0
         DB 081h, 04eh, 0f8h, 000h, 000h, 0c0h, 000h, 06ah, 007h ; 0x0df0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0df9 9a +st3 -> IMPORT#3:179 EMITTED
+        CALL    FAR PTR GETSYSTEMMETRICS          ; 0x023d 9a +st3 -> USER.179 GETSYSTEMMETRICS
         DB 005h, 004h                                  ; 0x0dfe
         DB 000h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 01ch, 06ah, 008h ; 0x0e00
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0e0a 9a +st3 -> IMPORT#3:179 EMITTED
+        CALL    FAR PTR GETSYSTEMMETRICS          ; 0x024e 9a +st3 -> USER.179 GETSYSTEMMETRICS
         DB 005h                                        ; 0x0e0f
         DB 004h, 000h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 01eh, 0c4h, 05eh, 006h, 08bh, 046h, 0f6h, 026h ; 0x0e10
         DB 02bh, 047h, 01ch, 048h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 014h, 0c4h, 05eh, 006h, 08bh, 046h ; 0x0e20
@@ -105,12 +125,12 @@ FN0bbd:
         DB 05fh, 008h, 026h, 08bh, 047h, 014h, 0c4h, 05eh, 006h, 026h, 08bh, 057h, 01eh, 003h, 0d2h, 003h ; 0x0e60
         DB 0c2h, 040h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 01ah, 066h, 0f7h, 046h, 0f8h, 000h, 000h, 0c0h ; 0x0e70
         DB 000h, 074h, 00eh, 06ah, 004h                ; 0x0e80
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0e85 9a +st3 -> IMPORT#3:179 EMITTED
+        CALL    FAR PTR GETSYSTEMMETRICS          ; 0x02c9 9a +st3 -> USER.179 GETSYSTEMMETRICS
         DB 0c4h, 05eh, 006h, 026h, 001h, 047h          ; 0x0e8a
         DB 01ah                                        ; 0x0e90
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0e91 9a +st3 -> IMPORT#3:286 EMITTED
+        CALL    FAR PTR GETDESKTOPWINDOW          ; 0x02d5 9a +st3 -> USER.286 GETDESKTOPWINDOW
         DB 050h, 016h, 08dh, 046h, 0d2h, 050h          ; 0x0e96
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0e9c 9a +st3 -> IMPORT#3:32 EMITTED
+        CALL    FAR PTR GETWINDOWRECT             ; 0x02e0 9a +st3 -> USER.32 GETWINDOWRECT
         DB 0c4h, 05eh, 006h, 026h, 08bh, 047h, 014h, 0c4h, 05eh, 006h, 026h, 003h, 047h, 018h, 089h ; 0x0ea1
         DB 046h, 0ceh, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 016h, 0c4h, 05eh, 006h, 026h, 003h, 047h, 01ah ; 0x0eb0
         DB 089h, 046h, 0d0h, 08bh, 046h, 0d0h, 03bh, 046h, 0d8h, 07eh, 00dh, 0c4h, 05eh, 006h, 08bh, 046h ; 0x0ec0
@@ -126,14 +146,14 @@ FN0bbd:
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x0f55 9a +st3 -> (21,0x1241) EMITTED
         DB 050h, 06ah, 000h, 0ffh, 036h, 01ch          ; 0x0f5a
         DB 034h, 066h, 06ah, 000h                      ; 0x0f60
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0f64 9a +st3 -> IMPORT#3:41 EMITTED
+        CALL    FAR PTR CREATEWINDOW              ; 0x03a8 9a +st3 -> USER.41 CREATEWINDOW
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h    ; 0x0f69
         DB 026h, 089h, 047h, 002h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 0ffh, 077h, 002h, 06ah ; 0x0f70
         DB 005h                                        ; 0x0f80
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0f81 9a +st3 -> IMPORT#3:42 EMITTED
+        CALL    FAR PTR SHOWWINDOW                ; 0x03c5 9a +st3 -> USER.42 SHOWWINDOW
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 0ffh, 077h ; 0x0f86
         DB 002h                                        ; 0x0f90
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0f91 9a +st3 -> IMPORT#3:124 EMITTED
+        CALL    FAR PTR UPDATEWINDOW              ; 0x03d5 9a +st3 -> USER.124 UPDATEWINDOW
         DB 066h, 06ah, 001h, 01eh, 068h, 00ah, 033h, 0c4h, 05eh, 006h ; 0x0f96
         DB 026h, 08bh, 047h, 00ch, 005h, 018h, 000h, 026h, 0ffh, 077h, 00eh, 050h, 0c4h, 05eh, 006h, 026h ; 0x0fa0
         DB 0c4h, 05fh, 00ch, 026h, 0ffh, 077h, 016h, 00eh, 0e8h, 0e3h, 0f0h, 083h, 0c4h, 006h, 052h, 050h ; 0x0fb0; e8 -> 0x009e cross-cell
@@ -141,15 +161,15 @@ FN0bbd:
         DB 077h, 016h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 018h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 01ah ; 0x0fd0
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x0fe0 9a +st3 -> (21,0x1241) EMITTED
         DB 050h, 06ah, 000h, 0ffh, 036h, 01ch, 034h, 066h, 06ah, 000h ; 0x0fe5
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x0fef 9a +st3 -> IMPORT#3:452 EMITTED
+        CALL    FAR PTR CREATEWINDOWEX            ; 0x0433 9a +st3 -> USER.452 CREATEWINDOWEX
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 089h, 007h, 089h, 046h ; 0x0ff4
         DB 0eeh, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 083h, 03fh, 000h, 074h, 035h, 08bh, 046h ; 0x1000
         DB 0eeh, 0a3h, 006h, 033h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 0ffh, 037h, 06ah, 030h ; 0x1010
         DB 0ffh, 036h, 01eh, 033h, 066h, 06ah, 000h    ; 0x1020
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x1027 9a +st3 -> IMPORT#3:111 EMITTED
+        CALL    FAR PTR SENDMESSAGE               ; 0x046b 9a +st3 -> USER.111 SENDMESSAGE
         DB 0c4h, 05eh, 006h, 026h                      ; 0x102c
         DB 0c4h, 05fh, 008h, 026h, 0ffh, 037h, 06ah, 000h, 066h, 0ffh, 076h, 006h ; 0x1030
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x103c 9a +st3 -> IMPORT#3:136 EMITTED
+        CALL    FAR PTR SETWINDOWLONG             ; 0x0480 9a +st3 -> USER.136 SETWINDOWLONG
         DB 0ebh, 00bh, 0b0h, 000h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0c4h, 05eh ; 0x1041
         DB 006h, 066h, 026h, 08bh, 047h, 010h, 066h, 089h, 046h, 0e8h, 0c7h, 046h, 0fch, 000h, 000h, 0e9h ; 0x1050; e8 -> 0x5723 cross-cell
         DB 0f3h, 00ch, 066h, 08bh, 046h, 0e8h, 066h, 089h, 046h, 0f0h, 0c4h, 05eh, 0f0h, 026h, 08bh, 007h ; 0x1060; e8 -> 0x-6632 cross-cell

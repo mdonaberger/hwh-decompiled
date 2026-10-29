@@ -24,8 +24,8 @@
 ; unchanged. RSP slot kept.
         .286
         EXTRN   GETMODULEFILENAME:FAR
-        EXTRN   _free:FAR
-        EXTRN   _malloc:FAR
+; 100-mintaudit: EXTRN _free/_malloc DELETED (unreferenced; the CWL-pull
+; class - their post-vacate lib search pulled the RTL block into seg-1)
         EXTRN   __errorExitBox:FAR
         EXTRN   __hInstance:FAR
         EXTRN   @Op1_4ae8$qnv:FAR

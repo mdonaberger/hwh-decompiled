@@ -9,6 +9,9 @@
 ; T50TRIO.OBJ); SEG27A.ASM's SEG10C stub byte retires (empty SEGDEF retained).
 ; BYTE SEGDEF (start 0x115f ODD - the odd-start law).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 004-wave-w2a, org run 20261023-2235, lane WaveW2a.
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @IsAlpha$quc@0x4a (iso-true 000a:11a9)
+;   @IsDigit$quc@0x89 (iso-true 000a:11e8)
 
         .286
 
@@ -16,6 +19,8 @@
 
 SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG10C
+        PUBLIC  @IsAlpha$quc
+        PUBLIC  @IsDigit$quc
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h      ; 0x115f | st2@ (57,0x05ea) park @0x1160
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x116c st3@ (1,0x4106) EMITTED
@@ -23,12 +28,15 @@ SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 002h, 00ah, 0c0h, 075h, 010h, 08ah, 046h, 006h, 050h, 09ah, 0ffh, 0ffh, 000h; 0x117f | st3@ (10,0x11a9) park @0x118a
         DB 000h, 083h, 0c4h, 002h, 00ah, 0c0h, 074h, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h; 0x118d
         DB 0c0h, 088h, 046h, 0fdh, 08ah, 046h, 0fdh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh; 0x119b
+@IsAlpha$quc:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x11a9 | st2@ (57,0x05ea) park @0x11aa
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x11b5 st3@ (1,0x4106) EMITTED
         DB 08ah, 056h, 006h, 08ah, 0c2h, 098h, 03dh, 061h, 000h, 07ch, 008h, 08ah, 0c2h, 098h; 0x11ba
         DB 03dh, 07ah, 000h, 07eh, 010h, 08ah, 0c2h, 098h, 03dh, 041h, 000h, 07ch, 00dh, 08ah; 0x11c8
         DB 0c2h, 098h, 03dh, 05ah, 000h, 07fh, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h; 0x11d6
-        DB 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h; 0x11e4 | st2@ (57,0x05ea) park @0x11e9
+        DB 01fh,05dh,04dh,0cbh
+@IsDigit$quc:
+        DB 0b8h,0ffh,0ffh,045h,055h,08bh,0ech,01eh,08eh,0d8h
         DB 033h, 0c0h                                                                        ; 0x11f2
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x11f4 st3@ (1,0x4106) EMITTED
         DB 08ah, 046h, 006h, 098h, 02dh, 030h, 000h, 08bh, 0d8h, 083h, 0fbh, 009h, 077h, 00bh; 0x11f9

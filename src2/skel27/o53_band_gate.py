@@ -173,18 +173,40 @@ def main():
     print("== STRUCTURE ==")
     print("segdefs:", {k: (v["name"], v["class"], v["len"])
                        for k, v in m.segdefs.items()})
+    # 035 §3.2 (T3 wiring): the 1,025-zero anchor moved from the
+    # pilot TU to the dedicated seat TU O53T25CZ.C.  Seat-OBJ mode
+    # (path name contains 25CZ): _DATA MUST be the 1,025 zeros,
+    # _TEXT 0-len (the 038 first-appearance law), no code expected.
+    # Pilot-OBJ mode: _DATA 0-LEN post-strip (accepted: 0-len = the
+    # strip law; 1,025 zeros = a legacy pre-strip OBJ, noted).
+    if "25CZ" in os.path.basename(OBJ):
+        dat = bytes(m.images[data]) if data is not None else b""
+        if dat != b"\x00" * 1025:
+            print(f"SEAT FAIL: _DATA not 1025 zeros (len {len(dat)})")
+            return 2
+        print("_DATA: 1025 zero bytes OK (the seat TU, [0x38cc,0x3ccd))")
+        txt = m.seg("_TEXT")
+        if txt is not None and m.segdefs[txt]["len"] != 0:
+            print(f"SEAT FAIL: _TEXT len {m.segdefs[txt]['len']} != 0 "
+                  "(the 038 first-appearance law)")
+            return 2
+        print("_TEXT: 0-len OK (the 038 first-appearance law)")
+        return 0
     if code is None or data is None:
         print("STRUCTURAL FAIL: SEG53C/_DATA missing")
         return 2
     img = bytes(m.images[code])
     dat = bytes(m.images[data])
-    if dat != b"\x00" * 1025:
+    if dat == b"\x00" * 1025:
+        print("_DATA: 1025 zero bytes (LEGACY pre-strip OBJ, 035 §3.2)")
+    elif len(dat) == 0:
+        print("_DATA: 0-LEN (post-strip, 035 §3.2 - the seat rides "
+              "O53T25CZ.C)")
+    else:
         nz = [k for k, v in enumerate(dat) if v]
-        print(f"CENSUS FAIL: _DATA not 1025 zeros (len {len(dat)}, "
+        print(f"CENSUS FAIL: _DATA not 0-len/1025 zeros (len {len(dat)}, "
               f"nonzero {nz[:8]})")
         rc = 2
-    else:
-        print("_DATA: 1025 zero bytes OK (the [0x38cc,0x3ccd) anchor)")
 
     print("\n== CENSUS ==")
     fx = census(m)

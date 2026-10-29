@@ -1,4 +1,8 @@
 ;[]------------------------------------------------------------[]
+; MINTS 092-mintall16 (fn=1; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_0113$qnv@0x113 (iso-true 0001:0113; __GetDGROUP entry; hand-
+;    proven byte map 0xc5..0x118, the @Op<seg>_<hex> name self-pins; gate =
+;    boot-#19 MAP re-grep 0001:0113 + TLINK undefined={} )
 ;|      C0D.ASM -- Start Up Code For Windows DLLs               |
 ;[]------------------------------------------------------------[]
 
@@ -441,6 +445,8 @@ ENDIF
 ;       Return default data segment in AX
 
 __GetDGROUP     PROC    FAR
+                PUBLIC  @Op1_0113$qnv
+@Op1_0113$qnv:
                 PUBLIC  __GetDGROUP
                 mov     ax, DGROUP
                 ret

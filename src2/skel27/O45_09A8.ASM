@@ -13,6 +13,8 @@
 ; MINTS 004-st3-mint (fn=5, data=0, record-demand asserted):
 ;   @Op45_09a8$qnv@0x09a8, @Op45_09ce$qnv@0x09ce, @Op45_09f7$qnv@0x09f7
 ;   @Op45_0a1d$qnv@0x0a1d, @Op45_0a40$qnv@0x0a40
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @PopupRemove45$qnvlus@0x0 (iso-true 002d:09a8)
 
 
         .286
@@ -24,8 +26,10 @@ SEG45C  SEGMENT WORD PUBLIC 'CODE'
 
         PUBLIC  @Op45_09a8$qnv, @Op45_09ce$qnv, @Op45_09f7$qnv, @Op45_0a1d$qnv
         PUBLIC  @Op45_0a40$qnv
+        PUBLIC  @PopupRemove45$qnvlus
 
 @Op45_09a8$qnv:
+@PopupRemove45$qnvlus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x09a8 | st2@ (57,0x2c3a) park @0x09a9
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x09b4 st3@ (1,0x4106) EMITTED
         DB 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 09ah, 0ffh, 0ffh, 000h, 000h; 0x09b9 | st3@ (12,0x0ad1) park @0x09c3

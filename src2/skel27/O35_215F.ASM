@@ -50,8 +50,8 @@
 
         EXTRN   @Op33_100c$qnv:FAR
 
-        PUBLIC  @Op35_2171$qnv
-        PUBLIC  @Op35_226a$qnv
+        PUBLIC  @Op35_2171$qnv, _O35_2171
+        PUBLIC  @Op35_226a$qnv, _O35_226a
 SEG35C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG35C
 
@@ -59,6 +59,7 @@ SEG35C  SEGMENT BYTE PUBLIC 'CODE'
         DD     FAR PTR @Op33_100c$qnv                                                        ; 0x2165 st3@ (33,0x100c) EMITTED
         DB      053h, 063h, 065h, 06Eh, 065h, 020h, 02Ah, 000h  ; 0x2169 | 0x2169
 @Op35_2171$qnv:
+_O35_2171:
         DB      004h, 000h, 090h, 020h, 00Ah, 000h  ; 0x2171
         DB 0ffh, 0ffh, 000h, 000h, 054h, 06fh, 06bh, 065h, 06eh, 050h, 06ch, 061h, 079h, 049h; 0x2177 | st3@ (35,0x2192) park @0x2177
         DB 06eh, 073h, 074h, 072h, 075h, 063h, 074h, 069h, 06fh, 06eh, 020h, 02ah, 000h, 019h; 0x2185
@@ -79,6 +80,7 @@ SEG35C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 060h, 000h, 0ffh, 0ffh, 000h, 000h, 08bh, 0dch, 036h, 083h, 047h, 004h, 0e8h; 0x2257 | st3@ (35,0x225e) park @0x225a
         DB      090h, 090h, 0E9h, 04Dh, 0E2h  ; 0x2265 | 0x2265
 @Op35_226a$qnv:
+_O35_226a:
         DB      019h, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h  ; 0x226a
         DB 010h, 038h, 000h, 044h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x2273
         DB 000h, 000h, 000h, 002h, 000h, 002h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 048h; 0x2281 | st3@ (52,0x0325) park @0x2288

@@ -2,6 +2,16 @@
 echo S27-START > D:\SKEL27.LOG
 if not exist D:\SKEL27\S27CA.RSP echo NO-STAGE >> D:\SKEL27.LOG
 if not exist D:\SKEL27\S27CA.RSP goto done
+rem ==== ST5 SIDECAR TWO-PHASE WINDOW (readout 111, lane LaneLC54): phase 1 =
+rem ==== BCC + TASM ONLY. The host-side injector st5_sidecar.py rewrites the
+rem ==== eight staged ord-53 cell OBJs (EXTDEF + loc5 FIXUPP sidecars,
+rem ==== manifest st5_sites.json; the 51 convertible rows of the 54-row iso
+rem ==== st5 census) BETWEEN the two boots, then stages S27LINK.GO; the
+rem ==== second boot jumps to :link for the TLINK cells. Without the GO
+rem ==== flag the link cells are unreachable - a FIXUPP sidecar injected
+rem ==== AFTER TLINK would be read by nothing (the skel43 F-FP law, 079),
+rem ==== and TASM itself never emits loc5 (104 §0 item 2).
+if exist D:\SKEL27\S27LINK.GO goto link
 if not exist D:\SKEL27\OBJ md D:\SKEL27\OBJ >nul
 del D:\SKEL27\OBJ\*.OBJ >nul
 del D:\SKEL27\*.DLL D:\SKEL27\*.MAP >nul
@@ -85,7 +95,7 @@ rem ==== is the 6.5 drop ('Copyright 1994', no trio). cwd=D:\SKEL27\INC so
 rem ==== RULES.ASI resolves to the staged RTL8 COMMON16 set (the twin law,
 rem ==== DGDGATE.BAT); __LockDLL still resolves from the SKELD27.C stub.
 cd D:\SKEL27\INC
-C:\BORLAND\BIN\TASM.EXE /ml /D__LARGE__ /D__WINDOWS__ D:\SKEL27\C0DG.ASM, D:\SKEL27\OBJ\C0D.OBJ >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE @D:\SKEL27\C0DG.RSP >> D:\SKEL27.LOG
 cd D:\
 if not exist D:\SKEL27\OBJ\C0D.OBJ echo FAIL TASM-C0D >> D:\SKEL27.LOG
 rem ---- TASM scaffold: cushions + the two seam/tail stubs + data ----
@@ -155,28 +165,28 @@ C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\S1TIMEB.ASM, D:\SKEL27\OBJ\S1TIMEB.OBJ 
 if not exist D:\SKEL27\OBJ\S1TIMEB.OBJ echo FAIL ASM-S1TIMEB >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\EXT27A.ASM, D:\SKEL27\OBJ\EXT27A.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\EXT27A.OBJ echo FAIL ASM-EXT27A >> D:\SKEL27.LOG
-rem ---- Q5 TRANCHE A (002-m16-q5-vacate): the EXT27AV/EXT27AM build
-rem ---- pairs STAY - KEEP per the D2 census (36/100 live publics; the
-rem ---- w3c five-name census stays falsified, @BaseInit$qnv demanded by
-rem ---- GE160CT+PSC1594T, provided in link A ONLY by EXT27AM). Their
-rem ---- vacate is the parked TU-track (re-home to owner-cell mints).
-rem ---- Their @Op56_0304 stubs stay retired in-file (the T00E8A2D
-rem ---- re-home is atomic either way).
-rem ---- 005-wire-finish VACATE (org 20261023-1902): EXT27AV = the
-rem ---- LINK-A-ONLY SEG53C carrier twin of EXT27A (same publics/bodies;
-rem ---- B keeps EXT27A.OBJ as the pre-band evidence artifact, so
-rem ---- EXT27A.ASM stays _TEXT byte-identical). Wire point: S27CUT-A.RSP
-rem ---- TAIL, not here - the carrier must not shift the ordinal map.
-C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\EXT27AV.ASM, D:\SKEL27\OBJ\EXT27AV.OBJ >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\EXT27AV.OBJ echo FAIL ASM-EXT27AV >> D:\SKEL27.LOG
-rem ---- 002-r1 (2026-10-23): the mint module - LINK-A-ONLY
-rem ---- (S27CUT-B.RSP never references it; minting inside EXT27A.ASM
-rem ---- would duplicate EXT27.OBJ's publics in link B and fatal LNK-B)
-rem ---- 005-wire-finish: 159 census mints (the __errorBox mint retired
-rem ---- 003-s1-exit-time, atomic with S1EXITC.OBJ); segment retargeted
-rem ---- _TEXT -> SEG53C (the scaffold-tail vacate; ord-1 is fully tiled)
-C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\EXT27AM.ASM, D:\SKEL27\OBJ\EXT27AM.OBJ >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\EXT27AM.OBJ echo FAIL ASM-EXT27AM >> D:\SKEL27.LOG
+rem ---- the carrier twins RETIRE (boot #19; the 114-name owner-cell mint
+rem ---- program, census readout 091 + the mintall16 lane): EXT27AV/EXT27AM
+rem ---- leave link A with every demanded public re-homed iso-true
+rem ---- (mirror census orphan = 0 at land time; 757 covered). EXT27A
+rem ---- stays (link B evidence state); T32MINT retired at the T2 re-home
+rem ---- (boot #22, readout 102).
+rem ---- The ASM files stay in src2/skel27 as derivation records.
+rem ---- 009-m16-ladder T1 (20261027-1100): the seg-53 demand-root mint
+rem ---- module (the EXT27AM retf form; LINK-A-ONLY - link B never links
+rem ---- it; per-mint census in T32MINT.ASM header)
+rem ---- T32MINT RETIRES (the T2 re-home, boot #22; readout 102): all 13
+rem ---- minted publics re-homed as zero-byte label mints at their
+rem ---- iso-true owner-cell seats (O7_025C x2, O7_03AE x3, O7_0584 x2,
+rem ---- O29_14F2, O34_1725, O42_2FAF, O42_3DF9, O43_0000, O53_1732;
+rem ---- mirror census orphan = 0, FIXUPP+EXTDEF closure; the 12-B
+rem ---- module + 1 seam pad leave seg-53, render 7,396 -> 7,383 EXACT).
+rem ---- T32MINT.ASM stays in src2/skel27 as the derivation record
+rem ---- (the EXT27AV/AM 092-4 law); the TASM+guard rows above retire.
+rem ---- the T3-wave carves (T33CAR/T33GRG/T337CT) RETIRE - the w3c
+rem ---- ord-53 cutover (20261028, boot #15): the O53 cell chain owns
+rem ---- SEG53C; the 333C/333G/337C windows render from O53_04D4/O53_06FB/
+rem ---- O53_1732 (readout 078).
 rem ---- the TASM ladder (ga0048-ladder 2026-10-22): GA0048's whole
 rem ---- 604-B zone [0,0x25c) as period TASM - the aggregated EH form
 rem ---- no compiler emits (M1); CEO-verified zero-diff vs target
@@ -319,7 +329,7 @@ rem ---- M4 chkstk swap (g1-chain 2026-10-22): the RTL8 H_CHKSTK.ASM real
 rem ---- body (HCHK27G.ASM, the C0DG twin law) — cwd=D:\SKEL27\INC so
 rem ---- RULES.ASI resolves to the staged RTL8 COMMON16 set
 cd D:\SKEL27\INC
-C:\BORLAND\BIN\TASM.EXE /ml /t /D__LARGE__ /D__WINDOWS__ D:\SKEL27\HCHK27G.ASM, D:\SKEL27\OBJ\H_CHKSTK.OBJ >> D:\SKEL27.LOG
+C:\BORLAND\BIN\TASM.EXE @D:\SKEL27\HCHK27G.RSP >> D:\SKEL27.LOG
 cd D:\
 if not exist D:\SKEL27\OBJ\H_CHKSTK.OBJ echo FAIL ASM-HCHK27G >> D:\SKEL27.LOG
 rem ---- the rtl8 member recompiles (rtl8-corridors 2026-10-22, G2-G6):
@@ -690,6 +700,24 @@ C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S48F3.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\O48F3N.OBJ echo FAIL CC-O48F3N >> D:\SKEL27.LOG
 C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S48TW9.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\O48TW9N.OBJ echo FAIL CC-O48TW9N >> D:\SKEL27.LOG
+rem ---- the seg-53 band-ladder TRANCHE-1 (ticket 009-m16-ladder, 014
+rem ---- sec.4; wired 20261027-1100): six BCC TUs via the S27T3 RSPs
+rem ---- (tuples = CMPW7T3{Z,A,B,C,D,E} verbatim - A/B/C -2, D/E/Z -3;
+rem ---- the S48F3 precedent needs one BCC line per tuple, since a BCC
+rem ---- response file is ONE merged command line - the per-TU -2/-3
+rem ---- tuples cannot share an invocation). The CUT OBJs must
+rem ---- md5-match .vm/work/CMPWIN7/OBJ (boot #5 baselines; include
+rem ---- path is the only known drift axis - the TUs carry no
+rem ---- #include).
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27T3Z.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\O53T32Z.OBJ echo FAIL CC-O53T32Z >> D:\SKEL27.LOG
+rem ---- the BCC stems RETIRE - the w3c ord-53 cutover (20261028, boot
+rem ---- #15): O53T32A-K + the 34 T33x stems + the O53T25A pilot all
+rem ---- leave the link (census: zero surviving demand, readout 078);
+rem ---- SEG53C renders from the ten O53_* cells. The seat TU row below
+rem ---- STAYS (O53T25CZ = the seg-57 seat, S27T3Z2.RSP).
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\S27T3Z2.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\O53T25CZ.OBJ echo FAIL CC-O53T25CZ >> D:\SKEL27.LOG
 rem ---- wave-W1B landing (ticket 004-wave-w1b wiring manifest, wired by
 rem ---- 002-w1-compose, org 20261023-2235): the 20 DB-verbatim SEG16C
 rem ---- (7)/SEG46C (6)/SEG54C (7) cells (target-offset order; RSP slot:
@@ -1247,8 +1275,17 @@ C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\O13_1B3B.ASM, D:\SKEL27\OBJ\O13_1B3B.OB
 if not exist D:\SKEL27\OBJ\O13_1B3B.OBJ echo FAIL ASM-O13_1B3B >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\O53_0000.ASM, D:\SKEL27\OBJ\O53_0000.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\O53_0000.OBJ echo FAIL ASM-O53_0000 >> D:\SKEL27.LOG
-C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\O53_025C.ASM, D:\SKEL27\OBJ\O53_025C.OBJ >> D:\SKEL27.LOG
-if not exist D:\SKEL27\OBJ\O53_025C.OBJ echo FAIL ASM-O53_025C >> D:\SKEL27.LOG
+rem ---- BCC pilot (readout 003, org 20261029-0900): the SEG53C 0x25c band
+rem ---- TU replaces the O53_025C TASM cell SAME-SLOT. The BCC product is
+rem ---- post-processed in the RUNCUT host window (ext53fix.py: corridor
+rem ---- $qnv EXTDEF renames + switch-table --adj + push-si --rot) into
+rem ---- O53B025F.OBJ, the link artifact.
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\O53B025C.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\O53B025C.OBJ echo FAIL CC-O53B025C >> D:\SKEL27.LOG
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\O53B0CB2.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\O53B0CB2.OBJ echo FAIL CC-O53B0CB2 >> D:\SKEL27.LOG
+C:\BORLAND\BIN\BCC.EXE @D:\SKEL27\O53B0000.RSP >> D:\SKEL27.LOG
+if not exist D:\SKEL27\OBJ\O53B0000.OBJ echo FAIL CC-O53B0000 >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\O53_04D4.ASM, D:\SKEL27\OBJ\O53_04D4.OBJ >> D:\SKEL27.LOG
 if not exist D:\SKEL27\OBJ\O53_04D4.OBJ echo FAIL ASM-O53_04D4 >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\O53_06FB.ASM, D:\SKEL27\OBJ\O53_06FB.OBJ >> D:\SKEL27.LOG
@@ -1892,6 +1929,9 @@ C:\BORLAND\BIN\TASM.EXE /ml /t D:\SKEL27\DT27.ASM, D:\SKEL27\OBJ\DT27.OBJ >> D:\
 if not exist D:\SKEL27\OBJ\DT27.OBJ echo FAIL ASM-DT27 >> D:\SKEL27.LOG
 rem ---- cutover links: A = 25 pre-band physicals (gate artifact); ----
 rem ---- B = 24 (the pre-band = 1-physical law evidence) ----
+if not exist D:\SKEL27\S27LINK.GO echo S27-COMPILED >> D:\SKEL27.LOG
+if not exist D:\SKEL27\S27LINK.GO goto done
+:link
 C:\BORLAND\BIN\TLNK71.EXE @D:\SKEL27\S27CUT-A.RSP >> D:\SKEL27.LOG
 if not exist D:\SKEL27\MAIN16.DLL echo FAIL LNK-A >> D:\SKEL27.LOG
 C:\BORLAND\BIN\TLNK71.EXE @D:\SKEL27\S27CUT-B.RSP >> D:\SKEL27.LOG

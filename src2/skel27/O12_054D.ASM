@@ -13,6 +13,8 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w3e, org run 20261024-0252, lane WaveW3e.
 ; MINTS 004-recw3b (fn=1, data=0, record-demand asserted):
 ;   @Op12_0641$qnv@0x0641
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @ThingFetch12$qus@0xf4 (iso-true 000c:0641)
 
 
         .286
@@ -21,6 +23,7 @@ SEG12C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
         PUBLIC  @Op12_0641$qnv
+        PUBLIC  @ThingFetch12$qus
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x054d | st3@ (1,0x4106) park @0x055a; st2@ (57,0x0620) park @0x054e
         DB 0ffh, 000h, 000h, 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 059h, 09ah, 0ffh ; 0x055b | st3@ (1,0x402a) park @0x0568
@@ -41,6 +44,7 @@ SEG12C  SEGMENT BYTE PUBLIC 'CODE'
         DB 00eh, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h ; 0x062d | st3@ (1,0x3f8a) park @0x0635
         DB 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                                ; 0x063b
 @Op12_0641$qnv:
+@ThingFetch12$qus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh                                    ; 0x0641 | st2@ (57,0x0620) park @0x0642
         DB 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 06ah, 001h, 0ffh, 076h, 006h ; 0x0649 | st3@ (1,0x4106) park @0x064e
         DB 0ffh, 036h, 04ah, 04fh, 0ffh, 036h, 048h, 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h ; 0x0657 | st3@ (6,0x06c4) park @0x0660

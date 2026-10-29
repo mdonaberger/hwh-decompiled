@@ -359,7 +359,7 @@ def cmd_build(tag, cand, out):
     # +0x20 nonres len, +0x2C nonres offset (file-absolute). Entry table
     # +0x08/+0x0A = 0/0 on both sides; +0x24 rides from the table-insert
     # above; segtab +0x22 and nseg +0x1C tie (0x40, 43).
-    for off in (0x26, 0x28, 0x2A, 0x04, 0x1E):
+    for off in (0x26, 0x28, 0x2A, 0x04, 0x1E, 0x38, 0x3A):
         struct.pack_into("<H", out_d, ne + off, rd16(t, tne + off))
     out_d[ne + 0x06] = t[tne + 0x06]
     out_d[ne + 0x20:ne + 0x22] = t[tne + 0x20:tne + 0x22]
@@ -379,10 +379,22 @@ def cmd_build(tag, cand, out):
     band = band_blob(tag) if tag in BAND else None
     band_lo = BAND[tag]["file_off"] if band else tail_sec
     pad2 = band_lo - len(out_d)
-    assert pad2 >= 0, "candidate body+fixups overrun the target tail sector"
-    out_d += b"\x00" * pad2
-    if band is not None:
-        out_d += band
+    # 043 §3 (X.0): at full parity hh16's seg-43 fixup table
+    # legitimately OVERLAPS the RC band window (target b_end 0x79754
+    # > band_lo 0x79400, 852 B) - the target band blob's head bytes
+    # ARE the table tail. Overlap is by design: prove built body ==
+    # band prefix over the overlap, splice the band from
+    # max(band_lo, b_end). Non-overlap path (pad2 >= 0) unchanged.
+    if band is not None and pad2 < 0:
+        assert -pad2 <= len(band), "overlap exceeds the band window"
+        assert bytes(out_d[band_lo:]) == band[:len(out_d) - band_lo], \
+            "table tail != band prefix at overlap"
+        out_d += band[len(out_d) - band_lo:]
+    else:
+        assert pad2 >= 0, "candidate body+fixups overrun the target tail sector"
+        out_d += b"\x00" * pad2
+        if band is not None:
+            out_d += band
     out_d += tail
     # STUB proof: the built image opens with the transplanted stub and the
     # NE signature at the rebased e_lfanew.
@@ -393,6 +405,11 @@ def cmd_build(tag, cand, out):
         "built word@0x0C != target"
     assert rd16(out_d, ne + 0x36) == RCROWS["word_0x36_target"], \
         "built word@0x36 != target"
+    # 040 §1 residue: +0x38 (RC-pass flag word) + +0x3A (first_res-4
+    # window word) ride the target raw (TLINK wrote them on the 1996
+    # link; the resource-less cand carries 0). Now spliced + proven.
+    assert rd16(out_d, ne + 0x38) == rd16(t, tne + 0x38), "built 0x38 != target"
+    assert rd16(out_d, ne + 0x3A) == rd16(t, tne + 0x3A), "built 0x3A != target"
     open(out, "wb").write(out_d)
     print(f"[build {tag}] stub {len(stub)} B (NE {cand_ne:#x}->{ne:#x}), "
           f"+table {T} B @ {res_pos:#x}, rcrows 2 B, body {B_c:#x}->{new_B:#x} "

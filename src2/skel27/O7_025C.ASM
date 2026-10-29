@@ -13,6 +13,12 @@
 ; MINTS 004-st3-mint (fn=4, data=0, record-demand asserted):
 ;   @Op7_025c$qnv@0x025c, @Op7_0303$qnv@0x0303, @Op7_035c$qnv@0x035c
 ;   @Op7_0399$qnv@0x0399
+; MINTS 092-mintall16 (fn=0, data=5; the 114-name carrier-vacate mint, iso-true):
+;   @PoseInit7$qnvt1ususus@0x0 (iso-true 0007:025c)
+;   @PoseInit7$qnvusususus@0x0 (iso-true 0007:025c)
+;   @DynListDtor$qnvus@0xa7 (iso-true 0007:0303)
+;   @PoseCleanup7$qnvus@0xa7 (iso-true 0007:0303)
+;   @CachePut$qnvt1@0x100 (iso-true 0007:035c)
 
 
         .286
@@ -25,8 +31,17 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG07C
 
         PUBLIC  @Op7_025c$qnv, @Op7_0303$qnv, @Op7_035c$qnv, @Op7_0399$qnv
+        PUBLIC  @PoseInit7$qnvt1ususus
+        PUBLIC  @PoseInit7$qnvusususus
+        PUBLIC  @DynListDtor$qnvus
+        PUBLIC  @PoseCleanup7$qnvus
+        PUBLIC  @CachePut$qnvt1
 
+        PUBLIC  _O7_025c                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x025c = base 0x025c + idx 0x0 (cell base; iso demand records x11)
+_O7_025c:
 @Op7_025c$qnv:
+@PoseInit7$qnvusususus:
+@PoseInit7$qnvt1ususus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x025c | st2@ (57,0x0392) park @0x025d
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0268 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 016h                              ; 0x026d
@@ -41,7 +56,11 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 00eh, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 010h, 001h, 000h, 0c4h, 05eh, 006h, 066h; 0x02dd
         DB 026h, 0c7h, 047h, 012h, 000h, 000h, 000h, 000h, 066h, 036h, 0ffh, 006h, 010h, 000h; 0x02eb
         DB 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh                       ; 0x02f9
+        PUBLIC  _O7_0303                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x0303 = base 0x025c + idx 0xa7 (iso demand records x13)
+_O7_0303:
 @Op7_0303$qnv:
+@PoseCleanup7$qnvus:
+@DynListDtor$qnvus:
         DB 0b8h, 0ffh, 0ffh, 045h                                                           ; 0x0303 | st2@ (57,0x0392) park @0x0304
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                    ; 0x0307
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x030f st3@ (1,0x4106) EMITTED
@@ -53,6 +72,7 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x034f st3@ (1,0x3f8a) EMITTED
         DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                   ; 0x0354
 @Op7_035c$qnv:
+@CachePut$qnvt1:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh                                               ; 0x035c | st2@ (57,0x0392) park @0x035d
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                                ; 0x0362
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0368 st3@ (1,0x4106) EMITTED

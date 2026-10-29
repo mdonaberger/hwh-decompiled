@@ -22,18 +22,21 @@
 SEG51C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG51C
 
-        PUBLIC  @Op51_1821$qnv, @Op51_1849$qnv, @Op51_1871$qnv
+        PUBLIC  @Op51_1821$qnv, @Op51_1849$qnv, @Op51_1871$qnv, _O51_1821, _O51_1849, _O51_1871
 
 @Op51_1821$qnv:
+_O51_1821:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x1821 | st3@ (1,0x4106) park @0x182e; st2@ (57,0x3784) park @0x1822
         DB 0ffh, 000h, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 0c4h, 05eh, 006h, 026h, 0c4h ; 0x182f
         DB 01fh, 026h, 0ffh, 05fh, 03ch, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh            ; 0x183d
 @Op51_1849$qnv:
+_O51_1849:
         DB 0b8h, 0ffh                                                                        ; 0x1849 | st2@ (57,0x3784) park @0x184a
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h ; 0x184b | st3@ (1,0x4106) park @0x1856
         DB 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 0c4h, 05eh, 006h, 026h, 0c4h, 01fh, 026h ; 0x1859
         DB 0ffh, 05fh, 040h, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh                        ; 0x1867
 @Op51_1871$qnv:
+_O51_1871:
         DB 0b8h, 0ffh, 0ffh, 045h                                                            ; 0x1871 | st2@ (57,0x3784) park @0x1872
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0b0h ; 0x1875 | st3@ (1,0x4106) park @0x187e
         DB 000h, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x1883 | st2@ (57,0x3784) park @0x1889

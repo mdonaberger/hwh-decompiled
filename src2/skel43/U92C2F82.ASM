@@ -52,7 +52,7 @@
         PUBLIC  @Op1_2dd8$qnv
         PUBLIC  @Op1_2f69$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN292c:

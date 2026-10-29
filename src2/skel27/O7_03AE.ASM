@@ -13,6 +13,10 @@
 ; MINTS 004-st3-mint (fn=5, data=0, record-demand asserted):
 ;   @Op7_03ae$qnv@0x03ae, @Op7_044c$qnv@0x044c, @Op7_0461$qnv@0x0461
 ;   @Op7_04db$qnv@0x04db, @Op7_0520$qnv@0x0520
+; MINTS 092-mintall16 (fn=0, data=3; the 114-name carrier-vacate mint, iso-true):
+;   @DynListOp$qnvt1us@0x12d (iso-true 0007:04db)
+;   @PoseField7$qnvust1@0x12d (iso-true 0007:04db)
+;   @DynListFill$qnvusus@0x172 (iso-true 0007:0520)
 
 
         .286
@@ -24,7 +28,12 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
 
         PUBLIC  @Op7_03ae$qnv, @Op7_044c$qnv, @Op7_0461$qnv, @Op7_04db$qnv
         PUBLIC  @Op7_0520$qnv
+        PUBLIC  @DynListOp$qnvt1us
+        PUBLIC  @PoseField7$qnvust1
+        PUBLIC  @DynListFill$qnvusus
 
+        PUBLIC  _O7_03ae                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x03ae = base 0x03ae + idx 0x0 (cell base; iso demand records x13)
+_O7_03ae:
 @Op7_03ae$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x03ae | st2@ (57,0x0392) park @0x03af
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x03ba st3@ (1,0x4106) EMITTED
@@ -56,7 +65,11 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h, 026h; 0x04ba
         DB 0ffh, 077h, 012h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 028h, 004h, 083h, 0c4h; 0x04c8
         DB 008h, 01fh, 05dh, 04dh, 0cbh                                                     ; 0x04d6
+        PUBLIC  _O7_04db                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x04db = base 0x03ae + idx 0x12d (iso demand records x9)
+_O7_04db:
 @Op7_04db$qnv:
+@PoseField7$qnvust1:
+@DynListOp$qnvt1us:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh                             ; 0x04db | st2@ (57,0x0392) park @0x04dc
         DB 0d8h, 0b8h, 004h, 000h                                                            ; 0x04e4
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x04e8 st3@ (1,0x4106) EMITTED
@@ -64,7 +77,10 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 0fch, 0ffh, 076h, 0fah, 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h; 0x04fb
         DB 026h, 0ffh, 077h, 012h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 000h, 004h, 083h; 0x0509
         DB 0c4h, 00ah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh                             ; 0x0517
+        PUBLIC  _O7_0520                    ; T32MINT T2 re-home mint (readout 102): iso-true 7:0x0520 = base 0x03ae + idx 0x172 (iso demand records x10)
+_O7_0520:
 @Op7_0520$qnv:
+@DynListFill$qnvusus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h                                                     ; 0x0520 | st2@ (57,0x0392) park @0x0521
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                          ; 0x0525
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x052c st3@ (1,0x4106) EMITTED

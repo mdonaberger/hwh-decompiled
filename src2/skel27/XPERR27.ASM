@@ -11,7 +11,7 @@
 ; LEDATA), exactly like the vendor. TASM /ml /t.
         .286
         EXTRN   __streams:FAR
-        EXTRN   _fputs:FAR
+; 100-mintaudit: EXTRN _fputs DELETED (unreferenced; CWL-pull class)
         EXTRN   _errno:FAR
 _DATA	SEGMENT WORD PUBLIC 'DATA'
 __sys_errlist:

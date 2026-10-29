@@ -43,18 +43,25 @@
 SEG53C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG53C
 
+        PUBLIC  @Op53_10a5$qnv, @Op53_10c1$qnv, @Op53_10cf$qnv
+        PUBLIC  @Op53_10dd$qnv, @Op53_126b$qnv, @Op53_1279$qnv ; 111-lc54: st5 sidecar target mints (readout 111)
+
         PUBLIC  @Op53_110b$qnv, @Op53_129f$qnv
 
+@Op53_10a5$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x10a5 EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x10a9
         DD      FAR PTR @Op4_294a$qnv    ; 0x10b3 EMITTED (m16tail) -> (4,0x294a)
         DB      08Fh, 040h, 0EAh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x10b7
+@Op53_10c1$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x10c1 EMITTED (m16tail) -> (4,0x294a)
         DB      094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x10c5
+@Op53_10cf$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x10cf EMITTED (m16tail) -> (4,0x294a)
         DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x10d3
+@Op53_10dd$qnv:
         DB 000h, 000h, 000h, 000h, 0cch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x10dd
-        DB 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h ; 0x10eb | st5@ (53,0x10b3) park @0x10f1
+        DB 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h ; 0x10eb | st5@ (53,0x10b3) park @0x10f1 | 111-lc54 EXCLUDED: DD-species site (img ff ff 00 00 = DD = st3 != st5) - stays parked (104 §5 L-C)
         DB 0ffh, 0ffh, 016h, 000h, 005h, 000h, 004h, 000h, 0ffh, 0ffh, 01eh, 000h, 005h, 000h ; 0x10f9 | st5@ (53,0x10c1) park @0x1101; st5@ (53,0x10a5) park @0x10f9
         DB 004h, 000h, 0ffh, 0ffh                                                            ; 0x1107
 @Op53_110b$qnv:
@@ -101,10 +108,13 @@ SEG53C  SEGMENT BYTE PUBLIC 'CODE'
         DD      FAR PTR @Op35_2171$qnv    ; 0x125d EMITTED (m16tail) -> (35,0x2171)
         DB      087h, 020h, 0FAh, 0FFh, 000h, 000h  ; 0x1261
         DB 000h, 000h, 000h, 000h                                                            ; 0x1267
+@Op53_126b$qnv:
         DD     FAR PTR @Op53_1654$qnv                                                        ; 0x126b st3@ (53,0x1654) EMITTED
-        DB 087h, 020h, 0f6h, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x126f
+        DB 087h, 020h, 0f6h, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x126f
+@Op53_1279$qnv:
+        DB 000h, 000h, 000h, 000h; 0x1279
         DB 0d8h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h; 0x127d
-        DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 016h, 000h; 0x128b | st5@ (53,0x125d) park @0x128d
+        DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 016h, 000h; 0x128b | st5@ (53,0x125d) park @0x128d | 111-lc54 EXCLUDED: DD-species site (img ff ff 00 00 = DD = st3 != st5) - stays parked (104 §5 L-C)
         DB 005h, 000h, 000h, 000h, 0ffh, 0ffh                                                ; 0x1299
 @Op53_129f$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02ah, 000h, 09ah; 0x129f | st2@ (57,0x38cc) park @0x12a0

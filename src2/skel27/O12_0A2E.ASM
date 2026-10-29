@@ -13,6 +13,8 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w3e, org run 20261024-0252, lane WaveW3e.
 ; MINTS 004-recw3b (fn=2, data=0, record-demand asserted):
 ;   @Op12_0b27$qnv@0x0b27, @Op12_0b95$qnv@0x0b95
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @EntryBoundedGet$qlus@0x183 (iso-true 000c:0bb1)
 
 
         .286
@@ -21,6 +23,7 @@ SEG12C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
         PUBLIC  @Op12_0b27$qnv, @Op12_0b95$qnv
+        PUBLIC  @EntryBoundedGet$qlus
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x0a2e | st3@ (1,0x4106) park @0x0a3b; st2@ (57,0x0620) park @0x0a2f
         DB 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 026h, 083h, 07fh, 017h, 000h, 075h, 005h, 0b8h ; 0x0a3c
@@ -53,7 +56,9 @@ SEG12C  SEGMENT WORD PUBLIC 'CODE'
 @Op12_0b95$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h                                                      ; 0x0b95 | st2@ (57,0x0620) park @0x0b96
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 0c4h, 05eh ; 0x0b9a | st3@ (1,0x4106) park @0x0ba2
-        DB 006h, 026h, 08ah, 047h, 03eh, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h ; 0x0ba8 | st2@ (57,0x0620) park @0x0bb2
+        DB 006h,026h,08ah,047h,03eh,01fh,05dh,04dh,0cbh
+@EntryBoundedGet$qlus:
+        DB 0b8h,0ffh,0ffh,045h,055h
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 008h, 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 056h ; 0x0bb6 | st3@ (1,0x4106) park @0x0bbf
         DB 08bh, 076h, 00ah, 00bh, 0f6h, 07ch, 012h, 066h, 00fh, 0bfh, 0c6h, 0c4h, 05eh, 006h ; 0x0bc4
         DB 026h, 0c4h, 05fh, 041h, 066h, 026h, 03bh, 047h, 044h, 076h, 00ah, 066h, 0c7h, 046h ; 0x0bd2

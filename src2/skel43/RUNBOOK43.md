@@ -63,17 +63,49 @@ EXT43 slim-down is a CEO call, not a kit edit. `validate43.py objs` and
 
 ## 2. Boot (CEO)
 
-`sh src2/skel43/RUN43.SH` — restages (P1), kills zombies, boots
-dosbox-x with `dosbox-x-s43.conf` (mount set = s27's: C=win31/Win,
-D=work; `WIN.COM D:\SKEL43.BAT`), polls `work/SKEL43.LOG` for
-`S43-DONE` (TMO 900 s), reaps, greps `FAIL|Fatal|Error|S43-DONE|
-NO-STAGE`, lists outputs, echoes the gate battery.
+`sh src2/skel43/RUN43.SH` — restages (P1), kills zombies, then runs the
+**FP-HINT TWO-PHASE WINDOW (readout 079)**:
+
+1. **Phase 1** — boots dosbox-x with `dosbox-x-s43.conf` (mount set =
+   s27's: C=win31/Win, D=work; `WIN.COM D:\SKEL43.BAT`); S43.BAT runs
+   BCC + TASM ONLY and stops at the phase gate (LOG line
+   `S43-COMPILED`; TMO 900 s).
+2. **Host window** — RUN43.SH runs
+   `python3 src2/skel43/fp_sidecar.py --work work/SKEL43/OBJ`
+   (the 438 x87 FP-hint EXTDEF+FIXUPP sidecars, manifest
+   `fp_sites.json`; any rc != 0 aborts — F-INJ).
+3. **Phase 2** — stages `S43LINK.GO`, boots again; S43.BAT jumps to
+   `:link` (TLINK cells), polls `S43-DONE`, reaps, greps
+   `FAIL|Fatal|Error|NO-STAGE`, removes the GO flag, lists outputs,
+   echoes the gate battery.
 
 Expected LOG shape (DGDGATE.BAT twin form): `S43-START`, five `CC-*`
-silent (no FAIL lines), TASM-C0W silent, both `LNK-*` silent,
-`S43-DONE`; `S43DONE.FLG` + `HH16.EXE` + `DGUNL.EXE` + both `.MAP` in
-`work/SKEL43/`. Twin reference: the 5-TU cell built well inside a 600 s
-window; 900 s is generous.
+silent (no FAIL lines), TASM-C0W silent, `S43-COMPILED`, then (phase 2
+LOG) both `LNK-*` silent, `S43-DONE`; `S43DONE.FLG` + `HH16.EXE` +
+`DGUNL.EXE` + both `.MAP` in `work/SKEL43/`. Twin reference: the 5-TU
+cell built well inside a 600 s window; 900 s is generous. F-FP boot
+predictions (readouts 079 §5 + 084 + 091): seg-1 `--ord 1` alg3 count
+= 219 band records (+73 head at step 5), tgtA distribution {5:187,
+6:16, 3:11, 4:4, 2:1} with tgtB = 0 on every band row, H≡U diff EMPTY.
+Boot-9 pins (091 — the ABSOLUTE definedness law; boots 7/8 falsified
+the relative forms): the sidecar EXTDEFs carry the FI*QQ hint names
+RESOLVED TO FRAME-0 ABSOLUTE PUBDEFs (FISRQQ 00632h / FICRQQ 00e32h /
+FIERQQ 01632h / FIDRQQ 05c32h / FIWRQQ 0a23dh — the canonical Borland
+frames; tA = ((abs >> 11) & 7) + 2 reproduces the iso t1 exactly),
+synthesized by fp_sidecar.py into the staged H0000583/U0000583 OBJs at
+window time (the ten provider stems keep only the @OpN_0000 mints).
+Expected: zero `Fixup overflow` rows in both MAPs; seg-1 LEN 21,366
+EXACT on BOTH EXEs (= the iso LEN); `fixdiff --ord 1` equal = 221
+(219 band + the 2 pre-#7 equals), DELTA +104; ne_cmp floor stays
+41/43 ×2 (seg-1 FLAGS 0x1d50!=0xd00 + first-diff +0x1 = the standing
+F1 plane; seg-43 unchanged).
+Boot-#10 pins (readout 095): seg-43 = **36,562 EXACT both EXEs**
+(the C0W _FPSEG/__FPVector +4 suppressed host-side at window time) →
+**ne_cmp 42/43**; all #9 results persist (219 band rows, five Abs
+FI*QQ, 0 overflow, modrefs 7v7). seg-1 stays 19,697 this boot — its
+21,366 EXACT (43/43) is the step-5 head wave (the [0x1a4,0x9f7) plane,
+2,131 B + the 73 head rows, has no owner cells yet; tiling table in
+readout 095 §1-2).
 
 ## 3. Gate A — NE header (structure)
 

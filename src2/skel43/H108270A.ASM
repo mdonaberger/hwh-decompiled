@@ -69,6 +69,13 @@
 
         .286
 
+        EXTRN   HMEMCPY:FAR
+        EXTRN   ISBADHUGEREADPTR:FAR
+        EXTRN   WAVEOUTOPEN:FAR
+        EXTRN   WAVEOUTPREPAREHEADER:FAR
+        EXTRN   WAVEOUTWRITE:FAR
+        EXTRN   __AHSHIFT:FAR
+
         EXTRN   @Op11_1ada$qnv:FAR
         EXTRN   @Op1_1410$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
@@ -79,17 +86,18 @@
         EXTRN   @Op37_0833$qnv:FAR
         EXTRN   @OpIMP_0002$qnv:FAR
 
+        PUBLIC  @Op29_262c$qnv
 SEG29C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG29C
 
 FN2108:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x2108
         DB 08eh, 0d8h, 0b8h, 018h, 000h                ; 0x2110
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2115 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 057h, 066h, 0c7h, 046h, 0eeh          ; 0x211a
         DB 000h, 000h, 000h, 000h, 0c7h, 046h, 0ech, 001h, 000h, 00eh, 0e8h, 082h, 0f9h, 066h, 068h, 000h ; 0x2120; e8 -> 0x1aaf cross-cell
         DB 040h, 000h, 000h                            ; 0x2130
-        CALL    FAR PTR @Op22_0689$qnv                 ; 0x2133 9a +st3 -> (22,0x0689) EMITTED
+        CALL    FAR PTR @Op22_0689$qnv            ; 0x002c 9a +st3 -> (22,0x0689) X2942
         DB 083h, 0c4h, 004h, 089h, 056h, 0f4h, 089h, 046h ; 0x2138
         DB 0f2h, 066h, 08bh, 046h, 0f2h, 066h, 089h, 046h, 0fah, 033h, 0ffh, 0e9h, 057h, 001h, 08dh, 045h ; 0x2140
         DB 001h, 08bh, 0f0h, 016h, 08dh, 046h, 0e6h, 050h, 066h, 068h, 000h, 040h, 000h, 000h, 0ffh, 076h ; 0x2150
@@ -100,24 +108,26 @@ FN2108:
         DB 02bh, 066h, 0a1h, 088h, 075h, 066h, 03bh, 046h, 0eeh, 07eh, 008h, 066h, 0a1h, 088h, 075h, 066h ; 0x21a0
         DB 089h, 046h, 0eeh, 066h, 0a1h, 032h, 020h, 066h, 0a3h, 084h, 075h, 0ffh, 076h, 0e8h, 0ffh, 076h ; 0x21b0; e8 -> 0x98bf cross-cell
         DB 0e6h, 066h, 0ffh, 076h, 0f6h                ; 0x21c0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x21c5 9a +st3 -> IMPORT#2:346 EMITTED
+        CALL    FAR PTR ISBADHUGEREADPTR          ; 0x00be 9a +st3 -> KERNEL.346 ISBADHUGEREADPTR
         DB 00bh, 0c0h, 075h, 004h, 0b0h, 001h          ; 0x21ca
         DB 0ebh, 02eh, 068h, 0d2h, 008h, 01eh, 068h, 063h, 026h, 01eh, 068h, 03ch, 026h, 0ffh, 076h, 0e8h ; 0x21d0; e8 -> 0x98e1 cross-cell
         DB 0ffh, 076h, 0e6h, 066h, 0ffh, 076h, 0f6h    ; 0x21e0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x21e7 9a +st3 -> IMPORT#2:346 EMITTED
+        CALL    FAR PTR ISBADHUGEREADPTR          ; 0x00e0 9a +st3 -> KERNEL.346 ISBADHUGEREADPTR
         DB 00bh, 0c0h, 075h, 005h                      ; 0x21ec
         DB 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 050h ; 0x21f0
-        CALL    FAR PTR @Op11_1ada$qnv                 ; 0x21f8 9a +st3 -> (11,0x1ada) EMITTED
+        CALL    FAR PTR @Op11_1ada$qnv            ; 0x00f1 9a +st3 -> (11,0x1ada) X2942
         DB 083h, 0c4h, 00ch                            ; 0x21fd
         DB 00ah, 0c0h, 00fh, 084h, 097h, 000h, 083h, 07eh, 0ech, 000h, 074h, 053h, 0c7h, 046h, 0ech, 000h ; 0x2200
         DB 000h, 0ebh, 000h, 0ffh, 036h, 086h, 075h, 0ffh, 036h, 084h, 075h, 0ffh, 076h, 0e8h, 0ffh, 076h ; 0x2210; e8 -> 0x991f cross-cell
         DB 0e6h, 066h, 0ffh, 076h, 0f6h                ; 0x2220
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x2225 9a +st3 -> IMPORT#2:348 EMITTED
+        CALL    FAR PTR HMEMCPY                   ; 0x011e 9a +st3 -> KERNEL.348 HMEMCPY
         DB 066h, 081h, 07eh, 0f6h, 000h, 040h          ; 0x222a
         DB 000h, 000h, 07dh, 029h, 0b8h, 000h, 040h, 02bh, 046h, 0f6h, 050h, 06ah, 000h, 08bh, 046h, 0f8h ; 0x2230
-        DB 08bh, 056h, 0f6h, 003h, 016h, 084h, 075h, 015h, 000h, 000h, 0b9h, 0ffh, 0ffh, 0d3h, 0e0h, 003h ; 0x2240; st5@0x224b IMPORT#2:113 RAW/DEBT
+        DB 08bh, 056h, 0f6h, 003h, 016h, 084h, 075h, 015h, 000h, 000h, 0b9h  ; 0x2240
+        DB      0ffh, 0ffh                     ; 0x0143 +st5 -> KERNEL.113 __AHSHIFT (XSegRevert-113: was DW SEG __AHSHIFT; ff ff placeholder + st5_sites.json loc5 row)
+        DB 0d3h, 0e0h, 003h                       ; 0x224d
         DB 006h, 086h, 075h, 050h, 052h                ; 0x2250
-        CALL    FAR PTR @Op1_1410$qnv                  ; 0x2255 9a +st3 -> (1,0x1410) EMITTED
+        CALL    FAR PTR @Op1_1410$qnv             ; 0x014e 9a +st3 -> (1,0x1410) X2942
         DB 083h, 0c4h, 008h, 0ebh, 03eh, 0ebh          ; 0x225a
         DB 016h, 0ffh, 036h, 08ch, 075h, 056h, 01eh, 068h, 098h, 026h, 066h, 068h, 000h, 080h, 000h, 000h ; 0x2260
         DB 00eh, 0e8h, 0a1h, 0ddh, 083h, 0c4h, 00ch, 066h, 08bh, 046h, 0f6h, 066h, 0bbh, 002h, 000h, 000h ; 0x2270; e8 -> 0x0015 cross-cell
@@ -132,13 +142,13 @@ FN2108:
 FN22dd:
         DB 08ch, 0d0h, 090h                            ; 0x22dd
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x22e0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x22e9 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01e2 9a +st3 -> (1,0x41cb) X2942
         DB 00eh, 0e8h                                  ; 0x22ee; e8 -> 0x2108 intra-cell
         DB 016h, 0feh, 01fh, 05dh, 04dh, 0cbh          ; 0x22f0
 FN22f6:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x22f6
         DB 033h, 0c0h                                  ; 0x2300
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2302 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01fb 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 057h, 0a1h, 084h, 075h, 00bh, 006h, 086h, 075h ; 0x2307
         DB 075h, 004h, 00eh, 0e8h, 0c7h, 0ffh, 0a1h, 084h, 075h, 00bh, 006h, 086h, 075h, 075h, 011h, 083h ; 0x2310; e8 -> 0x22dd intra-cell
         DB 03eh, 04ah, 020h, 006h, 07dh, 004h, 00eh, 0e8h, 08ah, 0f8h, 0ffh, 006h, 04ah, 020h, 0ebh, 006h ; 0x2320; e8 -> 0x1bb4 cross-cell
@@ -150,9 +160,9 @@ FN22f6:
 FN237f:
         DB 08ch                                        ; 0x237f
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x2380
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x238c 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0285 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 08bh, 076h, 00ah, 06ah, 010h          ; 0x2391
-        CALL    FAR PTR @Op1_4598$qnv                  ; 0x2397 9a +st3 -> (1,0x4598) EMITTED
+        CALL    FAR PTR @Op1_4598$qnv             ; 0x0290 9a +st3 -> (1,0x4598) X2942
         DB 083h, 0c4h, 002h, 089h                      ; 0x239c
         DB 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 075h, 010h, 0c7h, 006h, 026h, 020h ; 0x23a0
         DB 0ech, 003h, 0b0h, 000h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0c4h, 05eh, 0fah, 026h ; 0x23b0
@@ -162,33 +172,33 @@ FN237f:
         DB 05eh, 0fah, 066h, 026h, 00fh, 0b7h, 047h, 00ch, 0c4h, 05eh, 0fah, 066h, 026h, 00fh, 0afh, 047h ; 0x23f0
         DB 004h, 0c4h, 05eh, 0fah, 066h, 026h, 089h, 047h, 008h, 01eh, 068h, 024h, 020h, 06ah, 0ffh, 0ffh ; 0x2400
         DB 076h, 0fch, 0ffh, 076h, 0fah, 066h, 06ah, 000h, 066h, 06ah, 000h, 066h, 06ah, 001h ; 0x2410
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x241e 9a +st3 -> IMPORT#2:404 EMITTED
+        CALL    FAR PTR WAVEOUTOPEN               ; 0x0317 9a +st3 -> MMSYSTEM.404 WAVEOUTOPEN
         DB 00bh, 0c0h, 074h, 01eh, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah ; 0x2423
-        CALL    FAR PTR @Op1_45f7$qnv                  ; 0x242d 9a +st3 -> (1,0x45f7) EMITTED
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x0326 9a +st3 -> (1,0x45f7) X2942
         DB 083h, 0c4h, 004h, 0c7h, 006h, 026h, 020h, 0efh, 003h, 0b0h, 000h, 05eh, 08dh, 066h ; 0x2432
         DB 0feh, 01fh, 05dh, 04dh, 0cbh, 083h, 07eh, 00ch, 000h, 074h, 018h, 0ffh, 076h, 0fch, 0ffh, 076h ; 0x2440
         DB 0fah                                        ; 0x2450
-        CALL    FAR PTR @Op1_45f7$qnv                  ; 0x2451 9a +st3 -> (1,0x45f7) EMITTED
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x034a 9a +st3 -> (1,0x45f7) X2942
         DB 083h, 0c4h, 004h, 0b0h, 001h, 05eh, 08dh, 066h, 0feh, 01fh ; 0x2456
         DB 05dh, 04dh, 0cbh, 01eh, 068h, 024h, 020h, 06ah, 0ffh, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah ; 0x2460
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x246f 9a +st3 -> (21,0x1241) EMITTED
         DB 066h, 00fh, 0b7h, 0c0h, 066h, 050h, 066h, 06ah, 000h, 066h, 068h, 000h ; 0x2474
         DB 000h, 001h, 000h                            ; 0x2480
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x2483 9a +st3 -> IMPORT#2:404 EMITTED
+        CALL    FAR PTR WAVEOUTOPEN               ; 0x037c 9a +st3 -> MMSYSTEM.404 WAVEOUTOPEN
         DB 00bh, 0c0h, 074h, 022h, 0ffh, 076h, 0fch, 0ffh ; 0x2488
         DB 076h, 0fah                                  ; 0x2490
-        CALL    FAR PTR @Op1_45f7$qnv                  ; 0x2492 9a +st3 -> (1,0x45f7) EMITTED
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x038b 9a +st3 -> (1,0x45f7) X2942
         DB 083h, 0c4h, 004h, 00eh, 0e8h, 076h, 0e3h, 0c7h, 006h ; 0x2497; e8 -> 0x0814 cross-cell
         DB 026h, 020h, 0f1h, 003h, 0b0h, 000h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 076h ; 0x24a0
         DB 0fch, 0ffh, 076h, 0fah                      ; 0x24b0
-        CALL    FAR PTR @Op1_45f7$qnv                  ; 0x24b4 9a +st3 -> (1,0x45f7) EMITTED
+        CALL    FAR PTR @Op1_45f7$qnv             ; 0x03ad 9a +st3 -> (1,0x45f7) X2942
         DB 083h, 0c4h, 004h, 0c7h, 006h, 08eh, 075h    ; 0x24b9
         DB 001h, 000h, 0c7h, 006h, 03ah, 020h, 000h, 000h, 0ebh, 000h, 0b0h, 001h, 05eh, 08dh, 066h, 0feh ; 0x24c0
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x24d0
 FN24d4:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h ; 0x24d4
         DB 000h                                        ; 0x24e0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x24e1 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x03da 9a +st3 -> (1,0x41cb) X2942
         DB 083h, 03eh, 08eh, 075h, 000h, 075h, 01ah, 06ah, 000h, 0ffh ; 0x24e6
         DB 036h, 02ah, 020h, 066h, 068h, 0eeh, 056h, 000h, 000h, 00eh, 0e8h, 082h, 0feh, 083h, 0c4h, 008h ; 0x24f0; e8 -> 0x237f intra-cell
         DB 00ah, 0c0h, 075h, 003h, 0e9h, 0dbh, 000h, 0a1h, 082h, 075h, 0c1h, 0e0h, 005h, 005h, 064h, 076h ; 0x2500
@@ -199,10 +209,10 @@ FN24d4:
         DB 000h, 000h, 000h, 0c4h, 05eh, 0f8h, 066h, 026h, 0c7h, 047h, 014h, 000h, 000h, 000h, 000h, 066h ; 0x2550
         DB 00fh, 0bfh, 006h, 082h, 075h, 0c4h, 05eh, 0f8h, 066h, 026h, 089h, 047h, 00ch, 0c7h, 006h, 028h ; 0x2560
         DB 020h, 001h, 000h, 0ffh, 036h, 024h, 020h, 0ffh, 076h, 0fah, 0ffh, 076h, 0f8h, 06ah, 020h ; 0x2570
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x257f 9a +st3 -> IMPORT#2:406 EMITTED
+        CALL    FAR PTR WAVEOUTPREPAREHEADER      ; 0x0478 9a +st3 -> MMSYSTEM.406 WAVEOUTPREPAREHEADER
         DB 0ebh, 000h, 0ffh, 036h, 024h, 020h, 0ffh, 076h, 0fah, 0ffh, 076h, 0f8h ; 0x2584
         DB 06ah, 020h                                  ; 0x2590
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x2592 9a +st3 -> IMPORT#2:408 EMITTED
+        CALL    FAR PTR WAVEOUTWRITE              ; 0x048b 9a +st3 -> MMSYSTEM.408 WAVEOUTWRITE
         DB 089h, 046h, 0fch, 083h, 07eh, 0fch, 000h, 074h, 04bh ; 0x2597
         DB 0ebh, 028h, 01eh, 068h, 024h, 077h, 066h, 0ffh, 036h, 07eh, 075h, 0ffh, 036h, 082h, 075h, 0ffh ; 0x25a0
         DB 036h, 03ah, 020h, 0ffh, 076h, 0fah, 0ffh, 076h, 0f8h, 01eh, 068h, 036h, 027h, 066h, 068h, 080h ; 0x25b0
@@ -214,10 +224,11 @@ FN24d4:
         DB 036h, 082h, 075h, 01eh, 068h, 024h, 077h, 01eh, 068h, 084h, 027h, 066h, 068h, 080h, 008h, 000h ; 0x2600
         DB 000h, 00eh, 0e8h, 000h, 0dah, 083h, 0c4h, 00eh, 08bh, 01eh, 082h, 075h, 0c6h, 087h, 024h, 077h ; 0x2610; e8 -> 0x0015 cross-cell
         DB 050h, 0ebh, 000h, 0b0h, 001h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x2620
+@Op29_262c$qnv:                         ; = the XL1628-requested provider mint (seg 29 offset 0x262c)
 FN262c:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x262c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x2630
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2638 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0531 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 08bh, 04eh                            ; 0x263d
         DB 006h, 08bh, 076h, 008h, 083h, 0f9h, 001h, 07ch, 005h, 083h, 0f9h, 004h, 07eh, 005h, 05eh, 01fh ; 0x2640
         DB 05dh, 04dh, 0cbh, 00bh, 0f6h, 07eh, 02eh, 0bah, 001h, 000h, 0ebh, 022h, 03bh, 0d1h, 074h, 01dh ; 0x2650
@@ -227,7 +238,7 @@ FN262c:
         DB 04dh, 0cbh                                  ; 0x2690
 FN2692:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x2692
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x269f 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0598 9a +st3 -> (1,0x41cb) X2942
         DB 08bh, 05eh, 006h, 0c1h, 0e3h, 002h, 08bh, 087h, 094h, 075h, 08bh, 097h ; 0x26a4
         DB 092h, 075h, 089h, 046h, 0fch, 089h, 056h, 0fah, 0ebh, 013h, 0c4h, 05eh, 0fah, 026h, 080h, 04fh ; 0x26b0
         DB 038h, 010h, 0c4h, 05eh, 0fah, 066h, 026h, 08bh, 007h, 066h, 089h, 046h, 0fah, 066h, 083h, 07eh ; 0x26c0

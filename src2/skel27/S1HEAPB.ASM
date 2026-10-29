@@ -20,6 +20,10 @@
 ; [0x44d2,0x47c9).  Compile: TASM /ml /t (S27CUT.BAT lane line).
 ; WIRING (CEO applies): 0x44d2 even after the heap/farheap member run (ends 0x446d+101 = 0x44d2),
 ; before F_SCOPY.OBJ (lands 0x47c9 odd). Segdef BYTE.
+; MINTS 092-mintall16 (fn=3, data=0; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_4552$qnv@0x80 (iso-true 0001:4552)
+;   @Op1_456e$qnv@0x9c (iso-true 0001:456e)
+;   @Op1_45b1$qnv@0xdf (iso-true 0001:45b1)
 
         .286
 
@@ -29,6 +33,11 @@
         EXTRN   GLOBALUNLOCK:FAR
 _TEXT   SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
+
+        PUBLIC  @Op1_47c9$qnv
+        PUBLIC  @Op1_4552$qnv
+        PUBLIC  @Op1_456e$qnv
+        PUBLIC  @Op1_45b1$qnv
 
 
 F44D2_FARREAL2:
@@ -45,11 +54,13 @@ F44D2_FARREAL2:
         DB 083h,0c4h,00ah,05fh,05eh,05dh,04dh,0cbh ; 0x454a
 
 F4552_MALLOC:
+@Op1_4552$qnv:
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,036h,03dh,000h,06ah,000h,0ffh,076h,006h,090h ; 0x4552
         DB 00eh,0e8h,068h,000h ; 0x4562  ; e8 -> 0x45ce rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,006h,05fh,05eh,05dh,04dh,0cbh ; 0x4566
 
 F456E_FARREALT:
+@Op1_456e$qnv:
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,036h,03dh,000h,06ah,000h,0ffh,076h,00ah,0ffh ; 0x456e
         DB 076h,008h,0ffh,076h,006h,090h,00eh,0e8h,044h,001h ; 0x457e  ; e8 -> 0x46cc rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,00ah,05fh,05eh,05dh,04dh,0cbh,045h,055h,08bh,0ech,056h,057h,0ffh,036h ; 0x4588
@@ -58,6 +69,7 @@ F456E_FARREALT:
         DB 083h,0c4h,00ah,05fh,05eh,05dh,04dh,0cbh ; 0x45a9
 
 F45B1_FARFREE:
+@Op1_45b1$qnv:
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,036h,03dh,000h,0ffh,076h,008h,0ffh,076h,006h ; 0x45b1
         DB 090h,00eh,0e8h,0d4h,000h ; 0x45c1  ; e8 -> 0x469a rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,006h,05fh,05eh,05dh,04dh,0cbh ; 0x45c6
@@ -112,6 +124,11 @@ F46CC_FARREALC:
         DB 083h,0c4h,00ah,0ffh,076h,00eh,0ffh,076h,008h,0ffh,076h,006h,00eh,0e8h,0e5h,0feh ; 0x47a5  ; e8 -> 0x469a rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,006h,08bh,056h,0feh,08bh,046h,0fch,0ebh,004h,033h,0d2h,033h,0c0h,05fh ; 0x47b5
         DB 05eh,0c9h,04dh,0cbh ; 0x47c5
+@Op1_47c9$qnv:
+; 085-mint16 boundary mint: label at the piece end (offset 0x2f7 == span end
+; 0x47c9) - the F_SCOPY@/SCOPY@ byte (FSCOPY.OBJ's first byte, the seg-2
+; thunk demands' target). Zero image bytes; the EXT27AM carrier row
+; (scaffold (1,0x47c9)) is retired atomic (duplicate-public law).
 
 _TEXT   ENDS
         END

@@ -26,7 +26,7 @@ if [ "$(md5 -q "$W/CMPWIN6/SRC/O53T25A.CPP")" != "$cura" ]; then
   echo "STAGE INTEGRITY FAIL: O53T25A.CPP"; exit 9
 fi
 cp "$SDIR"/CMPW6T25.RSP "$SDIR"/CMPW6TO.RSP \
-   "$SDIR"/CMPW6TA.RSP "$W/CMPWIN6/"
+   "$SDIR"/CMPW6TA.RSP "$SDIR"/CMPW6TC.RSP "$W/CMPWIN6/"
 awk '{ printf "%s\r\n", $0 }' "$SDIR/CMPWIN6.BAT" > "$W/CMPWIN6.BAT"
 # 8.3 audit: every staged filename must be 8.3-safe
 bad=0
@@ -45,6 +45,7 @@ printf "%s  O53T25A.CPP\n" "$cura"
 printf "%s  CMPW6T25.RSP\n" "$(md5 -q "$W/CMPWIN6/CMPW6T25.RSP")"
 printf "%s  CMPW6TO.RSP\n" "$(md5 -q "$W/CMPWIN6/CMPW6TO.RSP")"
 printf "%s  CMPW6TA.RSP\n" "$(md5 -q "$W/CMPWIN6/CMPW6TA.RSP")"
+printf "%s  CMPW6TC.RSP\n" "$(md5 -q "$W/CMPWIN6/CMPW6TC.RSP")"
 printf "%s  CMPWIN6.BAT (CRLF)\n" "$(md5 -q "$W/CMPWIN6.BAT")"
 echo "--- next: sh src2/skel27/RUNCMPWIN6.SH (CEO-run boot); then ---"
 echo "--- python3 src2/skel27/o53_band_gate.py  (host-side dry gate) ---"

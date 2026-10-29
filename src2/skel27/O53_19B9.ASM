@@ -43,21 +43,26 @@
 SEG53C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG53C
 
+        PUBLIC  @Op53_1a12$qnv, @Op53_1a20$qnv, @Op53_1b66$qnv, @Op53_1b7e$qnv ; 111-lc54: st5 sidecar target mints (readout 111)
+
         PUBLIC  @Op53_19b9$qnv, @Op53_1a2e$qnv, @Op53_1b51$qnv, @Op53_1b8c$qnv
+        PUBLIC  @Op53_1cbb$qnv ; 104-g2record53: the Q4 0x1990 s2b SEG target
 
 @Op53_19b9$qnv:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah  ; 0x19b9 | st2@ (57,0x3cfc) park @0x19ba | 0x19c7
         DD      FAR PTR @Op1_4106$qnv    ; 0x19c6 EMITTED (m16tail) -> (1,0x4106)
         DB      056h, 08Bh, 076h, 00Ah, 066h, 036h, 0FFh, 00Eh, 010h, 000h, 066h  ; 0x19ca
-        DB 083h, 07eh, 006h, 000h, 074h, 032h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h; 0x19d5 | st2@ (53,0x1cbb) park @0x19e2
+        DB 083h, 07eh, 006h, 000h, 074h, 032h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h; 0x19d5 | st2@ (53,0x1cbb) park @0x19e2 | L-A CLOSED 108: same-mod SEG renders fd14-T4 tgtB=0x19b9 cell base (RECPRB errexit 0x16d6 -> tgt=1:16aa contrib base) != iso 1cbb -> form-mismatch
         DB 000h, 026h, 0c7h, 007h, 0c3h, 01ch, 06ah, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h; 0x19e3
         CALL   FAR PTR @Op7_0303$qnv                                                         ; 0x19f1 st3@ (7,0x303) EMITTED
         DB 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h, 0ffh, 076h; 0x19f6
         DB      006h, 09Ah  ; 0x1a04
         DD      FAR PTR @Op1_3f8a$qnv    ; 0x1a06 EMITTED (m16tail) -> (1,0x3f8a)
         DB      083h, 0C4h, 004h, 05Eh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x1a0a
+@Op53_1a12$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x1a12 EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x1a16
+@Op53_1a20$qnv:
         DB 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x1a20
 @Op53_1a2e$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 03ch, 000h, 09ah; 0x1a2e | st2@ (57,0x3cfc) park @0x1a2f
@@ -95,12 +100,15 @@ SEG53C  SEGMENT BYTE PUBLIC 'CODE'
         DB      09Ah  ; 0x1b5d
         DD      FAR PTR @Op1_4106$qnv    ; 0x1b5e EMITTED (m16tail) -> (1,0x4106)
         DB      01Fh, 05Dh, 04Dh, 0CBh  ; 0x1b62
+@Op53_1b66$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x1b66 EMITTED (m16tail) -> (4,0x2908)
         DB      004h  ; 0x1b6a
         DB      000h, 0EEh, 0FFh, 000h, 000h  ; 0x1b6b
         DD      FAR PTR @Op4_2908$qnv    ; 0x1b70 EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0DEh, 0FFh, 000h  ; 0x1b74
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0c0h, 0ffh, 000h, 000h, 005h ; 0x1b79
+        DB 000h, 000h, 000h, 000h, 000h; 0x1b79
+@Op53_1b7e$qnv:
+        DB 000h, 000h, 000h, 000h, 0c0h, 0ffh, 000h, 000h, 005h; 0x1b7e
         DB 000h, 000h, 000h, 0ffh, 0ffh                                                      ; 0x1b87
 @Op53_1b8c$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 03eh, 000h, 09ah; 0x1b8c | st2@ (57,0x3cfc) park @0x1b8d
@@ -135,6 +143,7 @@ SEG53C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op34_0f3c$qnv                                                        ; 0x1c9a st3@ (34,0xf3c) EMITTED
         DB 083h, 0c4h, 006h, 08bh, 046h, 0c0h, 036h, 0a3h, 014h, 000h, 05eh, 08dh, 066h, 0feh; 0x1c9f
         DB 01fh, 05dh, 04dh, 0cbh, 020h, 01ch, 025h, 01ch, 02ah, 01ch, 02fh, 01ch, 034h, 01ch; 0x1cad
+@Op53_1cbb$qnv:
         DD      FAR PTR @Op29_16ef$qnv    ; 0x1cbb EMITTED (m16tail) -> (29,0x16ef)
         DB      000h, 000h, 000h, 000h  ; 0x1cbf
         DD     FAR PTR @Op53_19b9$qnv                                                        ; 0x1cc3 st3@ (53,0x19b9) EMITTED

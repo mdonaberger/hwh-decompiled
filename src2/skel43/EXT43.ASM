@@ -45,78 +45,39 @@
         .286
 
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
-        PUBLIC  @Op1_0113$qnv
-@Op1_0113$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0113))
-        PUBLIC  @Op1_0dd6$qnv
-@Op1_0dd6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0dd6))
-        PUBLIC  @Op1_0e00$qnv
-@Op1_0e00$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0e00))
-        PUBLIC  @Op1_0e4e$qnv
-@Op1_0e4e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0e4e))
-        PUBLIC  @Op1_0ecd$qnv
-@Op1_0ecd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0ecd))
-        PUBLIC  @Op1_0ef4$qnv
-@Op1_0ef4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0ef4))
-        PUBLIC  @Op1_0f52$qnv
-@Op1_0f52$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0f52))
-        PUBLIC  @Op1_11d7$qnv
-@Op1_11d7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x11d7))
-        PUBLIC  @Op1_14db$qnv
-@Op1_14db$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x14db))
-        PUBLIC  @Op1_15d2$qnv
-@Op1_15d2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x15d2))
-        PUBLIC  @Op1_22ee$qnv
-@Op1_22ee$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x22ee))
-        PUBLIC  @Op1_326c$qnv
-@Op1_326c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x326c))
-        PUBLIC  @Op1_328d$qnv
-@Op1_328d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x328d))
-        PUBLIC  @Op1_3f8a$qnv
-@Op1_3f8a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3f8a))
-        PUBLIC  @Op1_3fa4$qnv
-@Op1_3fa4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3fa4))
-        PUBLIC  @Op1_402a$qnv
-@Op1_402a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x402a))
-        PUBLIC  @Op1_4552$qnv
-@Op1_4552$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4552))
-        PUBLIC  @Op1_456e$qnv
-@Op1_456e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x456e))
-        PUBLIC  @Op1_45b1$qnv
-@Op1_45b1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x45b1))
-        PUBLIC  @Op1_48a6$qnv
-@Op1_48a6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x48a6))
-        PUBLIC  @Op56_0000$qnv
-@Op56_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (56,0x0000))
-        PUBLIC  @Op56_0304$qnv
-@Op56_0304$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (56,0x0304))
-        PUBLIC  @Op1_41cb$qnv
-@Op1_41cb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x41cb))
-        PUBLIC  @Op1_4831$qnv
-@Op1_4831$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4831))
+; @Op1_0113$qnv scaffold stub RETIRED (the @Op1_0113 seat mint, org run
+; 20261027-1100 lane Op1Seat, readout 128 - the 122 Â§1.1 packet's last
+; mintable park): the REAL provider C0WH.ASM/C0WU.ASM owns this public
+; now - the seat co-label at (1,0x0113), the MAIN16 coordinate, inside
+; the C0W-true head zone (114's twins, zero byte inserts).  The header
+; law above ("G2 record-debt ledger re-binds every name to its real EXE
+; target when the providers land") is this retirement in action: the 4
+; demander far calls (H/U000006A + H/U3C2FD64, the seg-40 sites 0x001e/
+; 0x3cfb, 105's all-43-seg scan = the only (1,off<0x9f7) rows x2)
+; re-bind iso-true to (1,0x11b) = __GetDGROUP@0x11b in C0W (017 Â§5-b:
+; "iso site call â (1,0x0113); NOTE the iso census reads (1,0x11b)
+; there").  Atomic with the mint (the retire-atomically-with-link law):
+; leaving this PUBDEF up would collide per link (TLINK "duplicated",
+; the Ext43Dupe law).  Law (record-type-checked over this file +
+; repo-wide grep): the scaffold carried definition-only membership
+; (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has no EXTRN rows), so
+; deletion cannot strand a demand; the demand cells keep their EXTRN
+; rows (the declaration-only law; 127's measured dead-declaration
+; class).  -1 B to the ord-1 _TEXT physical: 13 -> 12 parks = the KEEP
+; law terminal state (8 CRT/CWL-shadow seeds + 4 @OpIMP import
+; umbrellas; the 21,366 close-out = 21,378 - 12).
+; @Op56_{0000, 0304}$qnv x2 scaffold stubs RETIRED (op56 mint
+; tail wave, EXT43 rows 51-56; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-41 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-41 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; @Op7_{0126,0177,0225,0ed2}$qnv scaffold stubs RETIRED (dedup 2026-10-23,
 ; ticket 004-ext43-dedup): the REAL SEG07C provider cells own these four
 ; publics - H00003CB.ASM/U00003CB.ASM (the FN0126/FN0177/FN0225 wiring
@@ -223,17 +184,27 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; EXTDEF 0x8c), so deletion cannot strand a demand. -32 B to the ord-1
 ; _TEXT physical.
         PUBLIC  @OpIMP_0001$qnv
-@OpIMP_0001$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (IMP,0x0001))
+@OpIMP_0001$qnv LABEL BYTE              ; park seat 0, module-relative (was a
+                                        ; retf body); seats STACK at $=0 (the
+                                        ; readout-013 fallback: TASM rendered
+                                        ; seg_len 0xC off the seat ORGs, the
+                                        ; boot-36 +12 tail) - combined seg-1
+                                        ; 0x5376 for every park.
         PUBLIC  @OpIMP_0003$qnv
-@OpIMP_0003$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (IMP,0x0003))
-        PUBLIC  @Op40_0000$qnv
-@Op40_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x0000); 007-r2 undefined-symbol class)
-        PUBLIC  @Op40_030b$qnv
-@Op40_030b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x030b); 007-r2 undefined-symbol class)
+@OpIMP_0003$qnv LABEL BYTE              ; park seat 1, module-relative (was a
+                                        ; retf body); combined seg-1 0x5376.
+; @Op40_{0000, 030b}$qnv x2 scaffold stubs RETIRED (op40 mint
+; tail wave, EXT43 rows 168-173; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-40 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-40 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; ord-9 union (ticket 003-task-wire9-exe, doc p2-mass3-2026-10-23): +11
 ; inert publics for the wired SEG09C cells - @Op1_{395c,3a24} CRT,
 ; @Op8_{0dd4,0ea1,0f03}, @Op10_{14f8,1547}, @Op25_{0d2e,0d6a},
@@ -244,12 +215,6 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; @Op9_*/@OpIMP_0002 EXTRN exists at link (modrefs stay 2; the per-ordinal
 ; import wiring mints from IMPORT.LIB at a later window per the
 ; file-parity law). +11 B to the ord-1 _TEXT physical.
-        PUBLIC  @Op1_395c$qnv
-@Op1_395c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x395c))
-        PUBLIC  @Op1_3a24$qnv
-@Op1_3a24$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3a24))
 ; @Op8_{0dd4,0ea1,0f03}$qnv RETIRED (dedup 2026-10-24, ticket 002-exe-w3):
 ; the REAL SEG08C provider cells (this round's ord-8 chain, H/UBD91173
 ; @0x0dd4+0x0ea1+0x0f03) own these publics now (PINNING-law bound) - the
@@ -300,27 +265,23 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; @Op8_0352$qnv RETIRED (dedup 2026-10-24, ticket 002-exe-w3; the real
 ; SEG08C cells H/U0000581 own this public - law text at the ord-9 union
 ; site above).
-        PUBLIC  @Op8_0b95$qnv
-@Op8_0b95$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0b95))
-        PUBLIC  @Op8_0c2a$qnv
-@Op8_0c2a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0c2a))
-        PUBLIC  @Op8_0d9a$qnv
-@Op8_0d9a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0d9a))
-        PUBLIC  @Op13_690f$qnv
-@Op13_690f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x690f))
-        PUBLIC  @Op13_6944$qnv
-@Op13_6944$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x6944))
-        PUBLIC  @Op13_69cb$qnv
-@Op13_69cb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x69cb))
-        PUBLIC  @Op13_6a59$qnv
-@Op13_6a59$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x6a59))
+; @Op8_{0b95,0c2a,0d9a} + @Op13_{690f,6944,69cb,6a59}$qnv scaffold stubs
+; RETIRED (dedup 2026-10-28, boot #11c TLINK 50x "duplicated", org run
+; 20261027-1100 lane Ext43Dupe): the REAL provider cells own these seven
+; publics now (PINNING-law bound) - @Op8_0b95 in H/U0581BD9 (label
+; 0x0b95), @Op8_0c2a/@Op8_0d9a in H/UBD91173 (0x0c2a/0x0d9a), the four
+; @Op13_* in H/U8EC6BE5 (0x690f/0x6944/0x69cb/0x6a59) - so the inert
+; scaffold PUBDEFs collided per link (TLINK "Error: ... duplicated",
+; the @Op7_*/@Op8_0352 dedup precedent).  Law (record-type-checked over
+; this file + repo-wide grep): the scaffolds carried definition-only
+; membership (PUBDEF 0x90, zero EXTDEF 0x8c - this file has no EXTRN
+; rows), so deletion cannot strand a demand; every wired demand cell
+; (H/U0000684, H/U1255DEC, H/U15817A2, H/U15B486B, H/U3916690,
+; H/U51A2ADF, H/U70A3EA7, H/U9H, H/UD30138A, H/UF3A2499, H/UCDD46D1)
+; already carries the EXTRN and resolves the name per link to the real
+; provider.  The EXT27A precedent (@Op51_06a4$qnv): the kit source owns
+; the symbol; the scaffold stub is deleted.  -7 B to the ord-1 _TEXT
+; physical.
 ; (@Op18_* scaffolds retired here too - ticket 001-exe-w8 dedup, law text at the first retirement site above.)
 ; (@Op20_* scaffold retired here too - ticket 003-exe-w6 dedup, law text at the first retirement site above.)
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
@@ -366,8 +327,8 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; (@Op29_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; (@Op36/37_* scaffolds retired here too - ticket 002-exe-w4 dedup, law text at the first retirement site above.)
         PUBLIC  @OpIMP_0002$qnv
-@OpIMP_0002$qnv:
-        DB 0CBh                         ; retf - inert (scaffold IMPORT#2 umbrella)
+@OpIMP_0002$qnv LABEL BYTE              ; park seat 2, module-relative (was a
+                                        ; retf body); combined seg-1 0x5376.
 ; W-4 union (ticket 002-exe-w4, run 20261024-0705, tool-derived residual
 ; via union3637.py): +16 inert publics for the wired SEG37C/SEG36C
 ; cells - @Op1_{1410,148f,14b6,15dc,32f7,337d,4598,45b4,45d6,45f7} CRT,
@@ -398,8 +359,8 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; deletion cannot strand a demand. -46 B to the ord-1 _TEXT
 ; physical.
         PUBLIC  @OpIMP_0000$qnv
-@OpIMP_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (IMP,0x0000); IMPORT#0 umbrella)
+@OpIMP_0000$qnv LABEL BYTE              ; park seat 3, module-relative (was a
+                                        ; retf body); combined seg-1 0x5376.
 
 ; W-5 union (ticket 002-exe-w5, run 20261024-0800, tool-derived residual
 ; via union317.py): +26 inert publics for the wired SEG03C/SEG17C cells
@@ -431,19 +392,31 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; (@Op21_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; (@Op25_* scaffolds retired here too - ticket 001-exe-w8 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op28_08fc$qnv
-@Op28_08fc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x08fc))
-        PUBLIC  @Op28_0925$qnv
-@Op28_0925$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0925))
+; @Op28_{08fc, 0925}$qnv x2 scaffold stubs RETIRED (op28 mint
+; tail wave, EXT43 rows 361-366; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-28 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-28 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; (@Op29_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op36_009e$qnv
-@Op36_009e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x009e))
-        PUBLIC  @Op36_00d6$qnv
-@Op36_00d6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x00d6))
+; @Op36_{009e, 00d6}$qnv x2 scaffold stubs RETIRED (op36 mint
+; tail wave, EXT43 rows 368-373; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-36 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-36 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 
 ; W-6 union (ticket 003-exe-w6, run 20261024-0900, tool-derived residual
 ; via x620_build.py): +19 inert publics for the wired SEG20C/SEG06C
@@ -466,27 +439,30 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; (@Op22_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
 ; (@Op23_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
 ; (@Op32_* scaffolds retired here too - ticket 001-exe-w7 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op36_0cc8$qnv
-@Op36_0cc8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x0cc8))
-        PUBLIC  @Op36_10f5$qnv
-@Op36_10f5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x10f5))
-        PUBLIC  @Op37_162f$qnv
-@Op37_162f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x162f))
-        PUBLIC  @Op37_1a7a$qnv
-@Op37_1a7a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1a7a))
-        PUBLIC  @Op37_1c90$qnv
-@Op37_1c90$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1c90))
-        PUBLIC  @Op37_1f11$qnv
-@Op37_1f11$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1f11))
-        PUBLIC  @Op37_1f68$qnv
-@Op37_1f68$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1f68))
+; @Op36_{0cc8, 10f5}$qnv x2 scaffold stubs RETIRED (op36 mint
+; tail wave, EXT43 rows 396-401; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-36 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-36 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op37_{162f, 1a7a, 1c90, 1f11, 1f68}$qnv x5 scaffold stubs RETIRED (op37 mint
+; wave, EXT43 rows 402-416; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-37 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-37 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 5/5 parks,
+; 0 gaps).
 
 ; W-7 union (ticket 001-exe-w7, run 20261024-1000, tool-derived
 ; residual via x630_build.py): +181 inert publics for the wired
@@ -497,311 +473,134 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; 36/37/38/3) are the honest debt class - they retire when those
 ; providers' mint sets extend (the W-5/W-6 precedent).
 
-        PUBLIC  @Op1_3a71$qnv
-@Op1_3a71$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3a71))
-        PUBLIC  @Op3_2a91$qnv
-@Op3_2a91$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2a91))
+; @Op3_{2a91}$qnv x1 scaffold stubs RETIRED (op3 mint
+; tail wave, EXT43 rows 424-426; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-3 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-3 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 ; (@Op4_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op8_0035$qnv
-@Op8_0035$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0035))
-        PUBLIC  @Op8_01fd$qnv
-@Op8_01fd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x01fd))
-        PUBLIC  @Op8_022a$qnv
-@Op8_022a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x022a))
-        PUBLIC  @Op8_0289$qnv
-@Op8_0289$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0289))
-        PUBLIC  @Op8_0323$qnv
-@Op8_0323$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0323))
-        PUBLIC  @Op8_1317$qnv
-@Op8_1317$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x1317))
-        PUBLIC  @Op8_1343$qnv
-@Op8_1343$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x1343))
-        PUBLIC  @Op8_135f$qnv
-@Op8_135f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x135f))
-        PUBLIC  @Op8_13ee$qnv
-@Op8_13ee$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x13ee))
-        PUBLIC  @Op11_1ac5$qnv
-@Op11_1ac5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x1ac5))
-        PUBLIC  @Op11_1ada$qnv
-@Op11_1ada$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x1ada))
+; @Op8_{0035, 01fd, 022a, 0289, 0323, 1317, 1343, 135f, 13ee}$qnv x9 scaffold stubs RETIRED (op8 mint
+; tail wave, EXT43 rows 429-455; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-8 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-8 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 9/9 parks,
+; 0 gaps).
+; @Op11_{1ac5, 1ada}$qnv x2 scaffold stubs RETIRED (op11 mint
+; tail wave, EXT43 rows 456-461; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-11 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-11 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; (@Op12_* scaffolds retired here too - ticket 001-exe-w8 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op13_0042$qnv
-@Op13_0042$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0042))
-        PUBLIC  @Op13_0313$qnv
-@Op13_0313$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0313))
-        PUBLIC  @Op13_0684$qnv
-@Op13_0684$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0684))
-        PUBLIC  @Op13_0856$qnv
-@Op13_0856$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0856))
-        PUBLIC  @Op13_0905$qnv
-@Op13_0905$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0905))
-        PUBLIC  @Op13_0929$qnv
-@Op13_0929$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0929))
-        PUBLIC  @Op13_0b02$qnv
-@Op13_0b02$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0b02))
-        PUBLIC  @Op13_0bc7$qnv
-@Op13_0bc7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0bc7))
-        PUBLIC  @Op13_0caa$qnv
-@Op13_0caa$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0caa))
-        PUBLIC  @Op13_0cc3$qnv
-@Op13_0cc3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0cc3))
-        PUBLIC  @Op13_0d89$qnv
-@Op13_0d89$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0d89))
-        PUBLIC  @Op13_0e88$qnv
-@Op13_0e88$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0e88))
-        PUBLIC  @Op13_0f29$qnv
-@Op13_0f29$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0f29))
-        PUBLIC  @Op13_0f8f$qnv
-@Op13_0f8f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0f8f))
-        PUBLIC  @Op13_1bed$qnv
-@Op13_1bed$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x1bed))
-        PUBLIC  @Op13_1dbd$qnv
-@Op13_1dbd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x1dbd))
-        PUBLIC  @Op13_2269$qnv
-@Op13_2269$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2269))
-        PUBLIC  @Op13_22c3$qnv
-@Op13_22c3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x22c3))
-        PUBLIC  @Op13_26f9$qnv
-@Op13_26f9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x26f9))
-        PUBLIC  @Op13_2781$qnv
-@Op13_2781$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2781))
-        PUBLIC  @Op13_2834$qnv
-@Op13_2834$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2834))
-        PUBLIC  @Op13_2a45$qnv
-@Op13_2a45$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2a45))
-        PUBLIC  @Op13_2adf$qnv
-@Op13_2adf$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2adf))
-        PUBLIC  @Op13_2d4e$qnv
-@Op13_2d4e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2d4e))
-        PUBLIC  @Op13_2fcc$qnv
-@Op13_2fcc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x2fcc))
-        PUBLIC  @Op13_30b4$qnv
-@Op13_30b4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x30b4))
-        PUBLIC  @Op13_3686$qnv
-@Op13_3686$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3686))
-        PUBLIC  @Op13_36a6$qnv
-@Op13_36a6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x36a6))
-        PUBLIC  @Op13_370a$qnv
-@Op13_370a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x370a))
-        PUBLIC  @Op13_39c9$qnv
-@Op13_39c9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x39c9))
-        PUBLIC  @Op13_3c24$qnv
-@Op13_3c24$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3c24))
-        PUBLIC  @Op13_3d5e$qnv
-@Op13_3d5e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3d5e))
-        PUBLIC  @Op13_3de1$qnv
-@Op13_3de1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3de1))
-        PUBLIC  @Op13_3e03$qnv
-@Op13_3e03$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3e03))
-        PUBLIC  @Op13_3e56$qnv
-@Op13_3e56$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x3e56))
-        PUBLIC  @Op13_4116$qnv
-@Op13_4116$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4116))
-        PUBLIC  @Op13_415b$qnv
-@Op13_415b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x415b))
-        PUBLIC  @Op13_4675$qnv
-@Op13_4675$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4675))
-        PUBLIC  @Op13_482a$qnv
-@Op13_482a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x482a))
-        PUBLIC  @Op13_483f$qnv
-@Op13_483f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x483f))
-        PUBLIC  @Op13_4856$qnv
-@Op13_4856$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4856))
-        PUBLIC  @Op13_4c63$qnv
-@Op13_4c63$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4c63))
-        PUBLIC  @Op14_0000$qnv
-@Op14_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x0000))
-        PUBLIC  @Op14_0bad$qnv
-@Op14_0bad$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x0bad))
-        PUBLIC  @Op14_0c92$qnv
-@Op14_0c92$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x0c92))
-        PUBLIC  @Op14_0d30$qnv
-@Op14_0d30$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x0d30))
-        PUBLIC  @Op14_0de7$qnv
-@Op14_0de7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x0de7))
-        PUBLIC  @Op14_10a6$qnv
-@Op14_10a6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x10a6))
-        PUBLIC  @Op14_141c$qnv
-@Op14_141c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x141c))
-        PUBLIC  @Op14_15f6$qnv
-@Op14_15f6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x15f6))
-        PUBLIC  @Op14_18e0$qnv
-@Op14_18e0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x18e0))
-        PUBLIC  @Op14_1930$qnv
-@Op14_1930$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x1930))
-        PUBLIC  @Op14_1980$qnv
-@Op14_1980$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x1980))
-        PUBLIC  @Op14_1aea$qnv
-@Op14_1aea$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x1aea))
-        PUBLIC  @Op14_1d72$qnv
-@Op14_1d72$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x1d72))
-        PUBLIC  @Op14_1f3a$qnv
-@Op14_1f3a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x1f3a))
-        PUBLIC  @Op14_2187$qnv
-@Op14_2187$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x2187))
-        PUBLIC  @Op14_2499$qnv
-@Op14_2499$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x2499))
-        PUBLIC  @Op14_42cd$qnv
-@Op14_42cd$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x42cd))
-        PUBLIC  @Op14_44fb$qnv
-@Op14_44fb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x44fb))
-        PUBLIC  @Op14_46d1$qnv
-@Op14_46d1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x46d1))
-        PUBLIC  @Op14_4e4e$qnv
-@Op14_4e4e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x4e4e))
-        PUBLIC  @Op14_5125$qnv
-@Op14_5125$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x5125))
-        PUBLIC  @Op14_531c$qnv
-@Op14_531c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x531c))
-        PUBLIC  @Op14_5496$qnv
-@Op14_5496$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x5496))
-        PUBLIC  @Op14_580c$qnv
-@Op14_580c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x580c))
-        PUBLIC  @Op14_5af6$qnv
-@Op14_5af6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x5af6))
-        PUBLIC  @Op14_5b92$qnv
-@Op14_5b92$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x5b92))
-        PUBLIC  @Op14_5dec$qnv
-@Op14_5dec$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x5dec))
-        PUBLIC  @Op17_03cc$qnv
-@Op17_03cc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x03cc))
-        PUBLIC  @Op17_0d2e$qnv
-@Op17_0d2e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0d2e))
-        PUBLIC  @Op20_1118$qnv
-@Op20_1118$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1118))
-        PUBLIC  @Op20_1aa1$qnv
-@Op20_1aa1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1aa1))
-        PUBLIC  @Op20_1eca$qnv
-@Op20_1eca$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1eca))
+; @Op13_{0042,0313,0684,0856,0905,0929,0b02,0bc7,0caa,0cc3,0d89,0e88,0f29,0f8f,1bed,1dbd,2269,22c3,26f9,2781,2834,2a45,2adf,2d4e,2fcc,30b4,3686,36a6,370a,39c9,3c24,3d5e,3de1,3e03,3e56,4116,415b,4675,482a,483f,4856,4c63}$qnv x42 scaffold stubs RETIRED (op13 mint wave,
+; EXT43 rows 466-591; org run 20261027-1100 lane MintWavesOp13
+; spec, readout 116): the REAL seg-13 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-13 fn entry
+; with its FN label + mint co-label in the owning band cell) - so the
+; inert scaffold PUBDEFs would collide per link (TLINK "duplicated",
+; the Ext43Dupe law). Law (record-type-checked over this file + repo-
+; wide grep): the scaffolds carried definition-only membership (PUBDEF
+; 0x90, zero EXTDEF 0x8c - EXT43 has no EXTRN rows), so deletion cannot
+; strand a demand; every demand stem already carries the EXTRN (115
+; census; 116 re-verified 63/63 parks, 0 gaps).
+; (@Op14_0000$qnv scaffold retired here too - dedup 2026-10-28, boot
+; #11c TLINK 50x "duplicated", org run 20261027-1100 lane Ext43Dupe;
+; the real SEG14C cell H/U00007DE owns the public at 0x0000; consumers
+; keep resolving via EXTRN - law text at the W-E2 retirement site above.)
+; @Op14_{0bad, 0c92, 0d30, 0de7, 10a6, 141c, 15f6, 18e0, 1930, 1980, 1aea, 1d72, 1f3a, 2187, 2499, 42cd, 44fb, 46d1, 4e4e, 5125, 531c, 5496, 580c, 5af6, 5b92, 5dec}$qnv x26 scaffold stubs RETIRED (op14 mint
+; wave, EXT43 rows 481-558; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-14 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-14 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 26/26 parks,
+; 0 gaps).
+; @Op17_{03cc, 0d2e}$qnv x2 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 559-564; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 2/2 parks,
+; 0 gaps).
+; @Op20_{1118,1aa1,1eca}$qnv x3 scaffold stubs RETIRED (op20 mint
+; wave, EXT43 rows 565-573; org run 20261027-1100 lane MintWavesOp20
+; spec, readout 119): the REAL seg-20 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-20 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 119) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 119 re-verified 44/44 parks,
+; 0 gaps).
 ; (@Op21_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op22_0185$qnv
-@Op22_0185$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0185))
-        PUBLIC  @Op22_04ae$qnv
-@Op22_04ae$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x04ae))
-        PUBLIC  @Op22_0689$qnv
-@Op22_0689$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0689))
-        PUBLIC  @Op22_06fa$qnv
-@Op22_06fa$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x06fa))
-        PUBLIC  @Op22_0740$qnv
-@Op22_0740$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0740))
-        PUBLIC  @Op22_0afe$qnv
-@Op22_0afe$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0afe))
-        PUBLIC  @Op22_0b85$qnv
-@Op22_0b85$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0b85))
-        PUBLIC  @Op22_0bdb$qnv
-@Op22_0bdb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0bdb))
-        PUBLIC  @Op22_0e38$qnv
-@Op22_0e38$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0e38))
-        PUBLIC  @Op22_0fff$qnv
-@Op22_0fff$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0fff))
+; @Op22_{0185, 04ae, 0689, 06fa, 0740, 0afe, 0b85, 0bdb, 0e38, 0fff}$qnv x10 scaffold stubs RETIRED (op22 mint
+; tail wave, EXT43 rows 515-544; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-22 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-22 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 10/10 parks,
+; 0 gaps).
 ; (@Op25_* scaffolds retired here too - ticket 001-exe-w8 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op28_0000$qnv
-@Op28_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0000))
-        PUBLIC  @Op28_0090$qnv
-@Op28_0090$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0090))
-        PUBLIC  @Op29_0e17$qnv
-@Op29_0e17$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0e17))
+; @Op28_{0000, 0090}$qnv x2 scaffold stubs RETIRED (op28 mint
+; tail wave, EXT43 rows 546-551; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-28 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-28 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op29_{0e17}$qnv x1 scaffold stubs RETIRED (op29 mint
+; tail wave, EXT43 rows 552-554; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-29 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-29 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 ; @Op31_* x112 RETIRED (dedup 2026-10-27, ticket 001-exe-w10bc):
 ; the REAL provider cells (this round's SEG31C relay chain; publics
 ; at exactly these offsets on every demanding side - THE PER-SIDE
@@ -817,51 +616,42 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; deletion cannot strand a demand. -112 B to the ord-1 _TEXT
 ; physical.
 ; (@Op35_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
-        PUBLIC  @Op36_01ad$qnv
-@Op36_01ad$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x01ad))
-        PUBLIC  @Op37_03cc$qnv
-@Op37_03cc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x03cc))
-        PUBLIC  @Op37_05e2$qnv
-@Op37_05e2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x05e2))
-        PUBLIC  @Op37_0606$qnv
-@Op37_0606$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0606))
-        PUBLIC  @Op37_062a$qnv
-@Op37_062a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x062a))
-        PUBLIC  @Op37_064e$qnv
-@Op37_064e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x064e))
-        PUBLIC  @Op37_0672$qnv
-@Op37_0672$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0672))
-        PUBLIC  @Op37_0d25$qnv
-@Op37_0d25$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0d25))
-        PUBLIC  @Op37_0d60$qnv
-@Op37_0d60$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0d60))
-        PUBLIC  @Op37_0d82$qnv
-@Op37_0d82$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0d82))
-        PUBLIC  @Op37_0da4$qnv
-@Op37_0da4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0da4))
-        PUBLIC  @Op37_0fbc$qnv
-@Op37_0fbc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0fbc))
-        PUBLIC  @Op37_1349$qnv
-@Op37_1349$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1349))
-        PUBLIC  @Op37_1498$qnv
-@Op37_1498$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x1498))
-        PUBLIC  @Op38_05bb$qnv
-@Op38_05bb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (38,0x05bb))
+; @Op36_{01ad}$qnv x1 scaffold stubs RETIRED (op36 mint
+; tail wave, EXT43 rows 570-572; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-36 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-36 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op37_{03cc, 05e2, 0606, 062a, 064e, 0672, 0d25, 0d60, 0d82, 0da4, 0fbc, 1349, 1498}$qnv x13 scaffold stubs RETIRED (op37 mint
+; wave, EXT43 rows 576-614; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-37 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-37 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 13/13 parks,
+; 0 gaps).
+; @Op38_{05bb}$qnv x1 scaffold stubs RETIRED (op38 mint
+; tail wave, EXT43 rows 585-587; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-38 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-38 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 ; @Op39_* x2 RETIRED (dedup 2026-10-27, ticket 003-exe-f1-39):
 ; the REAL provider cells (this round's SEG39C relay chain; publics
 ; at exactly these offsets on every demanding side - THE PER-SIDE
@@ -887,234 +677,165 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; the honest debt class - they retire when those providers' mint sets
 ; extend (the W-5/W-6/W-7 precedent).
 
-        PUBLIC  @Op1_4a6b$qnv
-@Op1_4a6b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4a6b))
 ; (@Op4_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
 ; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op6_0000$qnv
-@Op6_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (6,0x0000))
-        PUBLIC  @Op8_00d0$qnv
-@Op8_00d0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x00d0))
-        PUBLIC  @Op8_0105$qnv
-@Op8_0105$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0105))
-        PUBLIC  @Op8_0131$qnv
-@Op8_0131$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0131))
-        PUBLIC  @Op11_129e$qnv
-@Op11_129e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x129e))
-        PUBLIC  @Op11_13d9$qnv
-@Op11_13d9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x13d9))
-        PUBLIC  @Op11_179c$qnv
-@Op11_179c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x179c))
-        PUBLIC  @Op11_17d7$qnv
-@Op11_17d7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x17d7))
-        PUBLIC  @Op11_1878$qnv
-@Op11_1878$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x1878))
-        PUBLIC  @Op11_18b5$qnv
-@Op11_18b5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x18b5))
-        PUBLIC  @Op11_18ec$qnv
-@Op11_18ec$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x18ec))
-        PUBLIC  @Op11_1929$qnv
-@Op11_1929$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x1929))
-        PUBLIC  @Op11_195c$qnv
-@Op11_195c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x195c))
-        PUBLIC  @Op11_198a$qnv
-@Op11_198a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x198a))
-        PUBLIC  @Op17_00f6$qnv
-@Op17_00f6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x00f6))
-        PUBLIC  @Op17_0127$qnv
-@Op17_0127$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0127))
-        PUBLIC  @Op17_020c$qnv
-@Op17_020c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x020c))
-        PUBLIC  @Op17_0252$qnv
-@Op17_0252$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0252))
-        PUBLIC  @Op17_0298$qnv
-@Op17_0298$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0298))
-        PUBLIC  @Op17_0388$qnv
-@Op17_0388$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0388))
-        PUBLIC  @Op17_0415$qnv
-@Op17_0415$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0415))
-        PUBLIC  @Op17_044f$qnv
-@Op17_044f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x044f))
-        PUBLIC  @Op17_0575$qnv
-@Op17_0575$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0575))
-        PUBLIC  @Op17_05af$qnv
-@Op17_05af$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x05af))
-        PUBLIC  @Op17_05e7$qnv
-@Op17_05e7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x05e7))
-        PUBLIC  @Op17_065d$qnv
-@Op17_065d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x065d))
-        PUBLIC  @Op17_1bbe$qnv
-@Op17_1bbe$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x1bbe))
-        PUBLIC  @Op18_00f0$qnv
-@Op18_00f0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x00f0))
-        PUBLIC  @Op20_03ad$qnv
-@Op20_03ad$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x03ad))
-        PUBLIC  @Op20_047d$qnv
-@Op20_047d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x047d))
-        PUBLIC  @Op20_0499$qnv
-@Op20_0499$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0499))
-        PUBLIC  @Op20_04c9$qnv
-@Op20_04c9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x04c9))
-        PUBLIC  @Op20_0ae1$qnv
-@Op20_0ae1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0ae1))
-        PUBLIC  @Op20_0b24$qnv
-@Op20_0b24$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0b24))
-        PUBLIC  @Op20_0b82$qnv
-@Op20_0b82$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0b82))
-        PUBLIC  @Op20_0d9f$qnv
-@Op20_0d9f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0d9f))
-        PUBLIC  @Op20_0e11$qnv
-@Op20_0e11$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0e11))
-        PUBLIC  @Op20_0ee5$qnv
-@Op20_0ee5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0ee5))
-        PUBLIC  @Op20_0f34$qnv
-@Op20_0f34$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0f34))
-        PUBLIC  @Op20_1019$qnv
-@Op20_1019$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1019))
-        PUBLIC  @Op20_1679$qnv
-@Op20_1679$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1679))
-        PUBLIC  @Op20_1696$qnv
-@Op20_1696$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1696))
-        PUBLIC  @Op20_16d0$qnv
-@Op20_16d0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x16d0))
-        PUBLIC  @Op20_1744$qnv
-@Op20_1744$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1744))
-        PUBLIC  @Op20_1798$qnv
-@Op20_1798$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1798))
-        PUBLIC  @Op20_17ad$qnv
-@Op20_17ad$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x17ad))
-        PUBLIC  @Op20_1fa3$qnv
-@Op20_1fa3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1fa3))
-        PUBLIC  @Op20_1fdc$qnv
-@Op20_1fdc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1fdc))
-        PUBLIC  @Op20_202b$qnv
-@Op20_202b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x202b))
-        PUBLIC  @Op20_2302$qnv
-@Op20_2302$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x2302))
+; @Op6_0000 scaffold RETIRED (the FP-base re-home, 052 Â§3.3/Â§3.4 / readout
+; 054, org run 20261027-1100): the REAL SEG06C provider cells
+; (H0000F8/U0000F8) own the (6,0x0000) public at offset 0 now - the
+; duplicate-public law (the 2026-10-22 20:59 skel27 boot class) keeps this
+; scaffold from shadowing them. The far-call consumers (H04CEA16/HB4A1CDA/
+; U04CEA16/UAF51C85, CALL FAR PTR @Op6_0000$qnv) re-resolve to (6,0x0000)
+; iso-true on the next link; the x87 FP-hint sidecar targets the same
+; public (the seg-6 member of the @Op2..6_0000 FP base set). MUST land in
+; the same boot as the H0000F8/U0000F8 mints.
+; @Op8_{00d0, 0105, 0131}$qnv x3 scaffold stubs RETIRED (op8 mint
+; tail wave, EXT43 rows 624-632; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-8 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-8 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 3/3 parks,
+; 0 gaps).
+; @Op11_{129e, 13d9, 179c, 17d7, 1878, 18b5, 18ec, 1929, 195c, 198a}$qnv x10 scaffold stubs RETIRED (op11 mint
+; tail wave, EXT43 rows 633-662; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-11 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-11 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 10/10 parks,
+; 0 gaps).
+; @Op17_{00f6, 0127, 020c, 0252, 0298, 0388, 0415, 044f, 0575, 05af, 05e7, 065d, 1bbe}$qnv x13 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 753-791; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 13/13 parks,
+; 0 gaps).
+; @Op18_{00f0}$qnv x1 scaffold stubs RETIRED (op18 mint
+; tail wave, EXT43 rows 675-677; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-18 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-18 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op20_{03ad,047d,0499,04c9,0ae1,0b24,0b82,0d9f,0e11,0ee5,0f34,1019,1679,1696,16d0,1744,1798,17ad,1fa3,1fdc,202b,2302}$qnv x22 scaffold stubs RETIRED (op20 mint
+; wave, EXT43 rows 792-857; org run 20261027-1100 lane MintWavesOp20
+; spec, readout 119): the REAL seg-20 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-20 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 119) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 119 re-verified 44/44 parks,
+; 0 gaps).
 ; (@Op21_* scaffolds retired here too - ticket 001-exe-w9 dedup, law text at the first retirement site above.)
-        PUBLIC  @Op22_08b6$qnv
-@Op22_08b6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x08b6))
-        PUBLIC  @Op22_08df$qnv
-@Op22_08df$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x08df))
-        PUBLIC  @Op22_0944$qnv
-@Op22_0944$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0944))
+; @Op22_{08b6, 08df, 0944}$qnv x3 scaffold stubs RETIRED (op22 mint
+; tail wave, EXT43 rows 691-699; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-22 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-22 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 3/3 parks,
+; 0 gaps).
 ; (@Op23_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
-        PUBLIC  @Op25_0512$qnv
-@Op25_0512$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0512))
-        PUBLIC  @Op25_074e$qnv
-@Op25_074e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x074e))
-        PUBLIC  @Op25_07e9$qnv
-@Op25_07e9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x07e9))
-        PUBLIC  @Op25_082f$qnv
-@Op25_082f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x082f))
-        PUBLIC  @Op25_085c$qnv
-@Op25_085c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x085c))
-        PUBLIC  @Op25_11ff$qnv
-@Op25_11ff$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x11ff))
-        PUBLIC  @Op25_123d$qnv
-@Op25_123d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x123d))
-        PUBLIC  @Op29_0bd2$qnv
-@Op29_0bd2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0bd2))
-        PUBLIC  @Op30_01d3$qnv
-@Op30_01d3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x01d3))
-        PUBLIC  @Op30_02ec$qnv
-@Op30_02ec$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x02ec))
-        PUBLIC  @Op30_03c4$qnv
-@Op30_03c4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x03c4))
-        PUBLIC  @Op30_061e$qnv
-@Op30_061e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x061e))
-        PUBLIC  @Op30_06d3$qnv
-@Op30_06d3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x06d3))
+; @Op25_{0512, 074e, 07e9, 082f, 085c, 11ff, 123d}$qnv x7 scaffold stubs RETIRED (op25 mint
+; tail wave, EXT43 rows 701-721; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-25 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-25 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 7/7 parks,
+; 0 gaps).
+; @Op29_{0bd2}$qnv x1 scaffold stubs RETIRED (op29 mint
+; tail wave, EXT43 rows 722-724; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-29 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-29 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op30_{01d3, 02ec, 03c4, 061e, 06d3}$qnv x5 scaffold stubs RETIRED (op30 mint
+; tail wave, EXT43 rows 725-739; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-30 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-30 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 5/5 parks,
+; 0 gaps).
 ; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
 ; (@Op33/35_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
-        PUBLIC  @Op36_0d34$qnv
-@Op36_0d34$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x0d34))
-        PUBLIC  @Op36_0f5b$qnv
-@Op36_0f5b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x0f5b))
-        PUBLIC  @Op36_0ff7$qnv
-@Op36_0ff7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (36,0x0ff7))
-        PUBLIC  @Op37_0404$qnv
-@Op37_0404$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0404))
-        PUBLIC  @Op37_0419$qnv
-@Op37_0419$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0419))
-        PUBLIC  @Op37_153d$qnv
-@Op37_153d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x153d))
-        PUBLIC  @Op38_0fdb$qnv
-@Op38_0fdb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (38,0x0fdb))
+; @Op36_{0d34, 0f5b, 0ff7}$qnv x3 scaffold stubs RETIRED (op36 mint
+; tail wave, EXT43 rows 742-750; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-36 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-36 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 3/3 parks,
+; 0 gaps).
+; @Op37_{0404, 0419, 153d}$qnv x3 scaffold stubs RETIRED (op37 mint
+; wave, EXT43 rows 781-789; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-37 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-37 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 3/3 parks,
+; 0 gaps).
+; @Op38_{0fdb}$qnv x1 scaffold stubs RETIRED (op38 mint
+; tail wave, EXT43 rows 763-765; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-38 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-38 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 
 ; W-9 union (ticket 001-exe-w9, run 20261024-1400, tool-derived
 ; residual via x649_build.py): +93 inert publics for the wired
@@ -1126,214 +847,170 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; - they retire when those providers' mint sets extend (the
 ; W-5/W-6/W-7/W-8 precedent).
 
-        PUBLIC  @Op3_0d23$qnv
-@Op3_0d23$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x0d23))
-        PUBLIC  @Op3_107a$qnv
-@Op3_107a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x107a))
-        PUBLIC  @Op3_2280$qnv
-@Op3_2280$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2280))
-        PUBLIC  @Op3_2338$qnv
-@Op3_2338$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2338))
-        PUBLIC  @Op3_2360$qnv
-@Op3_2360$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2360))
-        PUBLIC  @Op3_255c$qnv
-@Op3_255c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x255c))
-        PUBLIC  @Op3_2584$qnv
-@Op3_2584$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2584))
-        PUBLIC  @Op3_2bb9$qnv
-@Op3_2bb9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (3,0x2bb9))
-        PUBLIC  @Op4_1648$qnv
-@Op4_1648$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x1648))
-        PUBLIC  @Op4_165d$qnv
-@Op4_165d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x165d))
-        PUBLIC  @Op4_1b5d$qnv
-@Op4_1b5d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x1b5d))
-        PUBLIC  @Op4_1b99$qnv
-@Op4_1b99$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x1b99))
+; @Op3_{0d23, 107a, 2280, 2338, 2360, 255c, 2584, 2bb9}$qnv x8 scaffold stubs RETIRED (op3 mint
+; tail wave, EXT43 rows 777-800; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-3 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-3 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 8/8 parks,
+; 0 gaps).
+; @Op4_{1648, 165d, 1b5d, 1b99}$qnv x4 scaffold stubs RETIRED (op4 mint
+; tail wave, EXT43 rows 801-812; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-4 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-4 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 4/4 parks,
+; 0 gaps).
 ; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op10_0000$qnv
-@Op10_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (10,0x0000))
-        PUBLIC  @Op10_1cce$qnv
-@Op10_1cce$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (10,0x1cce))
-        PUBLIC  @Op10_1ced$qnv
-@Op10_1ced$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (10,0x1ced))
-        PUBLIC  @Op11_19cf$qnv
-@Op11_19cf$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x19cf))
-        PUBLIC  @Op11_1a11$qnv
-@Op11_1a11$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (11,0x1a11))
+; (@Op10_0000$qnv scaffold retired here too - dedup 2026-10-28, boot
+; #11c TLINK 50x "duplicated", org run 20261027-1100 lane Ext43Dupe;
+; the real SEG10C cell H/U000057C owns the public at 0x0000; consumers
+; keep resolving via EXTRN - law text at the W-E2 retirement site above.)
+; @Op10_{1cce, 1ced}$qnv x2 scaffold stubs RETIRED (op10 mint
+; tail wave, EXT43 rows 818-823; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-10 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-10 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op11_{19cf, 1a11}$qnv x2 scaffold stubs RETIRED (op11 mint
+; tail wave, EXT43 rows 824-829; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-11 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-11 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; (@Op16_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
-        PUBLIC  @Op17_02ca$qnv
-@Op17_02ca$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x02ca))
-        PUBLIC  @Op17_063e$qnv
-@Op17_063e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x063e))
-        PUBLIC  @Op17_0a15$qnv
-@Op17_0a15$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0a15))
-        PUBLIC  @Op17_0a79$qnv
-@Op17_0a79$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0a79))
-        PUBLIC  @Op17_0c11$qnv
-@Op17_0c11$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0c11))
-        PUBLIC  @Op17_0fba$qnv
-@Op17_0fba$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0fba))
-        PUBLIC  @Op17_15f2$qnv
-@Op17_15f2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x15f2))
-        PUBLIC  @Op18_00b9$qnv
-@Op18_00b9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x00b9))
-        PUBLIC  @Op18_13ff$qnv
-@Op18_13ff$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x13ff))
-        PUBLIC  @Op20_0000$qnv
-@Op20_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0000))
-        PUBLIC  @Op20_001f$qnv
-@Op20_001f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x001f))
-        PUBLIC  @Op20_04fb$qnv
-@Op20_04fb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x04fb))
-        PUBLIC  @Op20_053d$qnv
-@Op20_053d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x053d))
-        PUBLIC  @Op20_0c95$qnv
-@Op20_0c95$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0c95))
-        PUBLIC  @Op20_0cb1$qnv
-@Op20_0cb1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0cb1))
-        PUBLIC  @Op20_0ced$qnv
-@Op20_0ced$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0ced))
-        PUBLIC  @Op20_0d29$qnv
-@Op20_0d29$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0d29))
-        PUBLIC  @Op20_0d75$qnv
-@Op20_0d75$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0d75))
-        PUBLIC  @Op20_1060$qnv
-@Op20_1060$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1060))
-        PUBLIC  @Op20_1ac5$qnv
-@Op20_1ac5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1ac5))
-        PUBLIC  @Op21_15db$qnv
-@Op21_15db$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x15db))
-        PUBLIC  @Op21_16a1$qnv
-@Op21_16a1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x16a1))
-        PUBLIC  @Op21_1725$qnv
-@Op21_1725$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x1725))
-        PUBLIC  @Op21_1873$qnv
-@Op21_1873$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x1873))
-        PUBLIC  @Op21_197b$qnv
-@Op21_197b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x197b))
-        PUBLIC  @Op21_19ba$qnv
-@Op21_19ba$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x19ba))
-        PUBLIC  @Op22_0763$qnv
-@Op22_0763$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0763))
+; @Op17_{02ca, 063e, 0a15, 0a79, 0c11, 0fba, 15f2}$qnv x7 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 945-965; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 7/7 parks,
+; 0 gaps).
+; @Op18_{00b9, 13ff}$qnv x2 scaffold stubs RETIRED (op18 mint
+; tail wave, EXT43 rows 843-848; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-18 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-18 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op20_{0000,001f,04fb,053d,0c95,0cb1,0ced,0d29,0d75,1060,1ac5}$qnv x11 scaffold stubs RETIRED (op20 mint
+; wave, EXT43 rows 1023-1055; org run 20261027-1100 lane MintWavesOp20
+; spec, readout 119): the REAL seg-20 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-20 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 119) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 119 re-verified 44/44 parks,
+; 0 gaps).
+; @Op21_{15db, 16a1, 1725, 1873, 197b, 19ba}$qnv x6 scaffold stubs RETIRED (op21 mint
+; tail wave, EXT43 rows 861-878; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-21 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-21 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 6/6 parks,
+; 0 gaps).
+; @Op22_{0763}$qnv x1 scaffold stubs RETIRED (op22 mint
+; tail wave, EXT43 rows 879-881; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-22 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-22 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 ; (@Op23_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
-        PUBLIC  @Op25_099b$qnv
-@Op25_099b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x099b))
-        PUBLIC  @Op25_1224$qnv
-@Op25_1224$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x1224))
-        PUBLIC  @Op25_134c$qnv
-@Op25_134c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x134c))
-        PUBLIC  @Op25_13e3$qnv
-@Op25_13e3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x13e3))
-        PUBLIC  @Op25_148e$qnv
-@Op25_148e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x148e))
-        PUBLIC  @Op25_14f4$qnv
-@Op25_14f4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x14f4))
-        PUBLIC  @Op25_158a$qnv
-@Op25_158a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x158a))
-        PUBLIC  @Op25_1a62$qnv
-@Op25_1a62$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x1a62))
-        PUBLIC  @Op25_1b8a$qnv
-@Op25_1b8a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x1b8a))
-        PUBLIC  @Op25_1c44$qnv
-@Op25_1c44$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x1c44))
-        PUBLIC  @Op25_1ed2$qnv
-@Op25_1ed2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x1ed2))
-        PUBLIC  @Op28_0e48$qnv
-@Op28_0e48$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0e48))
-        PUBLIC  @Op28_0e75$qnv
-@Op28_0e75$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0e75))
-        PUBLIC  @Op28_0e8f$qnv
-@Op28_0e8f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0e8f))
-        PUBLIC  @Op28_0f01$qnv
-@Op28_0f01$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0f01))
-        PUBLIC  @Op28_0f7d$qnv
-@Op28_0f7d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (28,0x0f7d))
-        PUBLIC  @Op29_0416$qnv
-@Op29_0416$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0416))
-        PUBLIC  @Op29_0599$qnv
-@Op29_0599$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0599))
+; @Op25_{099b, 1224, 134c, 13e3, 148e, 14f4, 158a, 1a62, 1b8a, 1c44, 1ed2}$qnv x11 scaffold stubs RETIRED (op25 mint
+; tail wave, EXT43 rows 883-915; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-25 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-25 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 11/11 parks,
+; 0 gaps).
+; @Op28_{0e48, 0e75, 0e8f, 0f01, 0f7d}$qnv x5 scaffold stubs RETIRED (op28 mint
+; tail wave, EXT43 rows 916-930; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-28 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-28 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 5/5 parks,
+; 0 gaps).
+; @Op29_{0416, 0599}$qnv x2 scaffold stubs RETIRED (op29 mint
+; tail wave, EXT43 rows 931-936; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-29 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-29 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op32_0021$qnv
-@Op32_0021$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x0021))
-        PUBLIC  @Op32_0088$qnv
-@Op32_0088$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x0088))
-        PUBLIC  @Op32_00f1$qnv
-@Op32_00f1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x00f1))
-        PUBLIC  @Op32_01ec$qnv
-@Op32_01ec$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x01ec))
-        PUBLIC  @Op32_02b6$qnv
-@Op32_02b6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x02b6))
-        PUBLIC  @Op32_0324$qnv
-@Op32_0324$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x0324))
+; @Op32_{0021, 0088, 00f1, 01ec, 02b6, 0324}$qnv x6 scaffold stubs RETIRED (op32 mint
+; tail wave, EXT43 rows 938-955; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-32 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-32 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 6/6 parks,
+; 0 gaps).
 ; (@Op33/35_* scaffolds retired here too - ticket 001-exe-w10a dedup, law text at the first retirement site above.)
 
 ; W-10a union (ticket 001-exe-w10a, run 20261024-1600, tool-derived
@@ -1346,227 +1023,164 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; those providers' mint sets extend (the W-5/W-6/W-7/W-8/W-9
 ; precedent).
 
-        PUBLIC  @Op4_0e30$qnv
-@Op4_0e30$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x0e30))
-        PUBLIC  @Op4_0e48$qnv
-@Op4_0e48$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x0e48))
-        PUBLIC  @Op4_177a$qnv
-@Op4_177a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x177a))
-        PUBLIC  @Op4_1bf0$qnv
-@Op4_1bf0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x1bf0))
+; @Op4_{0e30, 0e48, 177a, 1bf0}$qnv x4 scaffold stubs RETIRED (op4 mint
+; tail wave, EXT43 rows 968-979; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-4 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-4 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 4/4 parks,
+; 0 gaps).
 ; (@Op5_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op6_00b9$qnv
-@Op6_00b9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (6,0x00b9))
-        PUBLIC  @Op12_0056$qnv
-@Op12_0056$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x0056))
-        PUBLIC  @Op12_00aa$qnv
-@Op12_00aa$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x00aa))
-        PUBLIC  @Op12_00e8$qnv
-@Op12_00e8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x00e8))
-        PUBLIC  @Op12_0134$qnv
-@Op12_0134$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x0134))
-        PUBLIC  @Op12_016e$qnv
-@Op12_016e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x016e))
-        PUBLIC  @Op12_01a0$qnv
-@Op12_01a0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x01a0))
-        PUBLIC  @Op12_01d0$qnv
-@Op12_01d0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x01d0))
-        PUBLIC  @Op12_01fc$qnv
-@Op12_01fc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x01fc))
-        PUBLIC  @Op12_025b$qnv
-@Op12_025b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x025b))
-        PUBLIC  @Op12_0283$qnv
-@Op12_0283$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x0283))
-        PUBLIC  @Op17_0000$qnv
-@Op17_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0000))
-        PUBLIC  @Op17_0035$qnv
-@Op17_0035$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0035))
-        PUBLIC  @Op17_005c$qnv
-@Op17_005c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x005c))
-        PUBLIC  @Op17_00c0$qnv
-@Op17_00c0$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x00c0))
-        PUBLIC  @Op17_0150$qnv
-@Op17_0150$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0150))
-        PUBLIC  @Op17_0177$qnv
-@Op17_0177$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0177))
-        PUBLIC  @Op17_019e$qnv
-@Op17_019e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x019e))
-        PUBLIC  @Op17_01d5$qnv
-@Op17_01d5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x01d5))
-        PUBLIC  @Op17_0b10$qnv
-@Op17_0b10$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0b10))
-        PUBLIC  @Op17_0f2d$qnv
-@Op17_0f2d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0f2d))
-        PUBLIC  @Op17_0f71$qnv
-@Op17_0f71$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0f71))
-        PUBLIC  @Op17_106e$qnv
-@Op17_106e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x106e))
-        PUBLIC  @Op17_15c9$qnv
-@Op17_15c9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x15c9))
-        PUBLIC  @Op17_1b62$qnv
-@Op17_1b62$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x1b62))
-        PUBLIC  @Op18_0091$qnv
-@Op18_0091$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0091))
-        PUBLIC  @Op18_076a$qnv
-@Op18_076a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x076a))
-        PUBLIC  @Op18_0784$qnv
-@Op18_0784$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0784))
-        PUBLIC  @Op18_0799$qnv
-@Op18_0799$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0799))
-        PUBLIC  @Op18_148b$qnv
-@Op18_148b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x148b))
-        PUBLIC  @Op18_1511$qnv
-@Op18_1511$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x1511))
-        PUBLIC  @Op18_155a$qnv
-@Op18_155a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x155a))
-        PUBLIC  @Op18_159b$qnv
-@Op18_159b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x159b))
-        PUBLIC  @Op20_05cf$qnv
-@Op20_05cf$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x05cf))
-        PUBLIC  @Op20_0c3f$qnv
-@Op20_0c3f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x0c3f))
-        PUBLIC  @Op21_02db$qnv
-@Op21_02db$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x02db))
-        PUBLIC  @Op21_02f5$qnv
-@Op21_02f5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x02f5))
-        PUBLIC  @Op21_14ec$qnv
-@Op21_14ec$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x14ec))
-        PUBLIC  @Op21_1bd2$qnv
-@Op21_1bd2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x1bd2))
-        PUBLIC  @Op21_1ce1$qnv
-@Op21_1ce1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x1ce1))
-        PUBLIC  @Op22_0080$qnv
-@Op22_0080$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0080))
-        PUBLIC  @Op22_014e$qnv
-@Op22_014e$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x014e))
-        PUBLIC  @Op22_0855$qnv
-@Op22_0855$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0855))
-        PUBLIC  @Op22_0885$qnv
-@Op22_0885$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x0885))
-        PUBLIC  @Op22_10c5$qnv
-@Op22_10c5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x10c5))
-        PUBLIC  @Op25_09c3$qnv
-@Op25_09c3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x09c3))
-        PUBLIC  @Op25_0a3a$qnv
-@Op25_0a3a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0a3a) HH16-side relay demand)
-        PUBLIC  @Op25_0afc$qnv
-@Op25_0afc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0afc) HH16-side relay demand)
-        PUBLIC  @Op25_0e81$qnv
-@Op25_0e81$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0e81))
-        PUBLIC  @Op25_0f32$qnv
-@Op25_0f32$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0f32))
-        PUBLIC  @Op25_0fbb$qnv
-@Op25_0fbb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (25,0x0fbb))
-        PUBLIC  @Op29_0107$qnv
-@Op29_0107$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0107))
-        PUBLIC  @Op29_08ae$qnv
-@Op29_08ae$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x08ae))
-        PUBLIC  @Op29_0938$qnv
-@Op29_0938$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0938))
-        PUBLIC  @Op29_09be$qnv
-@Op29_09be$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x09be))
-        PUBLIC  @Op29_0db1$qnv
-@Op29_0db1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0db1))
-        PUBLIC  @Op29_0e8c$qnv
-@Op29_0e8c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0e8c))
-        PUBLIC  @Op29_0f9b$qnv
-@Op29_0f9b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x0f9b))
-        PUBLIC  @Op29_1157$qnv
-@Op29_1157$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x1157))
-        PUBLIC  @Op29_27fc$qnv
-@Op29_27fc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x27fc))
-        PUBLIC  @Op30_0053$qnv
-@Op30_0053$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x0053))
-        PUBLIC  @Op30_0715$qnv
-@Op30_0715$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x0715))
+; @Op6_{00b9}$qnv x1 scaffold stubs RETIRED (op6 mint
+; tail wave, EXT43 rows 981-983; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-6 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-6 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op12_{0056, 00aa, 00e8, 0134, 016e, 01a0, 01d0, 01fc, 025b, 0283}$qnv x10 scaffold stubs RETIRED (op12 mint
+; tail wave, EXT43 rows 984-1013; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-12 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-12 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 10/10 parks,
+; 0 gaps).
+; @Op17_{0000, 0035, 005c, 00c0, 0150, 0177, 019e, 01d5, 0b10, 0f2d, 0f71, 106e, 15c9, 1b62}$qnv x14 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 1137-1178; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 14/14 parks,
+; 0 gaps).
+; @Op18_{0091, 076a, 0784, 0799, 148b, 1511, 155a, 159b}$qnv x8 scaffold stubs RETIRED (op18 mint
+; tail wave, EXT43 rows 1026-1049; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-18 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-18 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 8/8 parks,
+; 0 gaps).
+; @Op20_{05cf,0c3f}$qnv x2 scaffold stubs RETIRED (op20 mint
+; wave, EXT43 rows 1275-1280; org run 20261027-1100 lane MintWavesOp20
+; spec, readout 119): the REAL seg-20 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-20 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 119) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 119 re-verified 44/44 parks,
+; 0 gaps).
+; @Op21_{02db, 02f5, 14ec, 1bd2, 1ce1}$qnv x5 scaffold stubs RETIRED (op21 mint
+; tail wave, EXT43 rows 1062-1076; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-21 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-21 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 5/5 parks,
+; 0 gaps).
+; @Op22_{0080, 014e, 0855, 0885, 10c5}$qnv x5 scaffold stubs RETIRED (op22 mint
+; tail wave, EXT43 rows 1077-1091; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-22 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-22 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 5/5 parks,
+; 0 gaps).
+; @Op25_{09c3, 0a3a, 0afc, 0e81, 0f32, 0fbb}$qnv x6 scaffold stubs RETIRED (op25 mint
+; tail wave, EXT43 rows 1092-1109; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-25 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-25 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 6/6 parks,
+; 0 gaps).
+; @Op29_{0107, 08ae, 0938, 09be, 0db1, 0e8c, 0f9b, 1157, 27fc}$qnv x9 scaffold stubs RETIRED (op29 mint
+; tail wave, EXT43 rows 1110-1136; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-29 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-29 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 9/9 parks,
+; 0 gaps).
+; @Op30_{0053, 0715}$qnv x2 scaffold stubs RETIRED (op30 mint
+; tail wave, EXT43 rows 1137-1142; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-30 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-30 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
-        PUBLIC  @Op32_1555$qnv
-@Op32_1555$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x1555))
-        PUBLIC  @Op32_1888$qnv
-@Op32_1888$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (32,0x1888))
-        PUBLIC  @Op37_0000$qnv
-@Op37_0000$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0000))
-        PUBLIC  @Op37_012f$qnv
-@Op37_012f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x012f))
-        PUBLIC  @Op37_15d9$qnv
-@Op37_15d9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x15d9))
-        PUBLIC  @Op37_16ba$qnv
-@Op37_16ba$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x16ba))
-        PUBLIC  @Op37_19ae$qnv
-@Op37_19ae$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x19ae))
+; @Op32_{1555, 1888}$qnv x2 scaffold stubs RETIRED (op32 mint
+; tail wave, EXT43 rows 1144-1149; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-32 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-32 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op37_{0000, 012f, 15d9, 16ba, 19ae}$qnv x5 scaffold stubs RETIRED (op37 mint
+; wave, EXT43 rows 1177-1191; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-37 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-37 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 5/5 parks,
+; 0 gaps).
 ; (@Op39_* scaffolds retired here too - ticket 003-exe-f1-39 dedup, law text at the first retirement site above.)
 
 ; W-10b union (ticket 001-exe-w10bc, run 20261027-1100, tool-derived
@@ -1578,36 +1192,66 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; the honest debt class - they retire when those providers' mint
 ; sets extend (the W-5..W-10a precedent).
 
-        PUBLIC  @Op8_0066$qnv
-@Op8_0066$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0066))
-        PUBLIC  @Op17_0309$qnv
-@Op17_0309$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0309))
-        PUBLIC  @Op17_0347$qnv
-@Op17_0347$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0347))
-        PUBLIC  @Op17_0fff$qnv
-@Op17_0fff$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0fff))
-        PUBLIC  @Op21_0225$qnv
-@Op21_0225$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x0225))
-        PUBLIC  @Op21_0270$qnv
-@Op21_0270$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x0270))
-        PUBLIC  @Op21_030f$qnv
-@Op21_030f$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x030f))
-        PUBLIC  @Op21_0378$qnv
-@Op21_0378$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x0378))
-        PUBLIC  @Op22_112c$qnv
-@Op22_112c$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (22,0x112c))
-        PUBLIC  @Op29_2bdf$qnv
-@Op29_2bdf$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (29,0x2bdf))
+; @Op8_{0066}$qnv x1 scaffold stubs RETIRED (op8 mint
+; tail wave, EXT43 rows 1173-1175; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-8 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-8 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op17_{0309, 0347, 0fff}$qnv x3 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 1332-1340; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 3/3 parks,
+; 0 gaps).
+; @Op21_{0225, 0270, 030f, 0378}$qnv x4 scaffold stubs RETIRED (op21 mint
+; tail wave, EXT43 rows 1188-1199; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-21 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-21 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 4/4 parks,
+; 0 gaps).
+; @Op22_{112c}$qnv x1 scaffold stubs RETIRED (op22 mint
+; tail wave, EXT43 rows 1200-1202; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-22 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-22 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op29_{2bdf}$qnv x1 scaffold stubs RETIRED (op29 mint
+; tail wave, EXT43 rows 1203-1205; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-29 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-29 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
 ; (@Op31_* scaffolds retired here too - ticket 001-exe-w10bc dedup, law text at the first retirement site above.)
 
 ; W-10c union (ticket 001-exe-w10bc, run 20261027-1100, tool-derived
@@ -1619,132 +1263,113 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; honest debt class - they retire when those providers' mint sets
 ; extend (the W-5..W-10b precedent).
 
-        PUBLIC  @Op4_11f7$qnv
-@Op4_11f7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x11f7))
-        PUBLIC  @Op4_15a1$qnv
-@Op4_15a1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x15a1))
-        PUBLIC  @Op4_15f9$qnv
-@Op4_15f9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (4,0x15f9))
-        PUBLIC  @Op8_0167$qnv
-@Op8_0167$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x0167))
-        PUBLIC  @Op13_0665$qnv
-@Op13_0665$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x0665))
-        PUBLIC  @Op13_1c39$qnv
-@Op13_1c39$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x1c39))
-        PUBLIC  @Op13_21f8$qnv
-@Op13_21f8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x21f8))
-        PUBLIC  @Op13_486b$qnv
-@Op13_486b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x486b))
-        PUBLIC  @Op13_49b5$qnv
-@Op13_49b5$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x49b5))
-        PUBLIC  @Op13_4e60$qnv
-@Op13_4e60$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4e60))
-        PUBLIC  @Op13_4eb8$qnv
-@Op13_4eb8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x4eb8))
-        PUBLIC  @Op13_50d3$qnv
-@Op13_50d3$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x50d3))
-        PUBLIC  @Op13_5110$qnv
-@Op13_5110$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5110))
-        PUBLIC  @Op13_5143$qnv
-@Op13_5143$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5143))
-        PUBLIC  @Op13_5170$qnv
-@Op13_5170$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5170))
-        PUBLIC  @Op13_519d$qnv
-@Op13_519d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x519d))
-        PUBLIC  @Op13_51b4$qnv
-@Op13_51b4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x51b4))
-        PUBLIC  @Op13_51cb$qnv
-@Op13_51cb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x51cb))
-        PUBLIC  @Op13_51e2$qnv
-@Op13_51e2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x51e2))
-        PUBLIC  @Op13_5271$qnv
-@Op13_5271$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5271))
-        PUBLIC  @Op13_5286$qnv
-@Op13_5286$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5286))
-        PUBLIC  @Op13_540a$qnv
-@Op13_540a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x540a))
-        PUBLIC  @Op13_55c7$qnv
-@Op13_55c7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x55c7))
-        PUBLIC  @Op13_5766$qnv
-@Op13_5766$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x5766))
-        PUBLIC  @Op13_57c4$qnv
-@Op13_57c4$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (13,0x57c4))
-        PUBLIC  @Op17_06b7$qnv
-@Op17_06b7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x06b7))
-        PUBLIC  @Op18_0a8a$qnv
-@Op18_0a8a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0a8a))
-        PUBLIC  @Op18_0aa8$qnv
-@Op18_0aa8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0aa8))
-        PUBLIC  @Op18_0ac6$qnv
-@Op18_0ac6$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (18,0x0ac6))
-        PUBLIC  @Op20_170a$qnv
-@Op20_170a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x170a))
-        PUBLIC  @Op20_1bb9$qnv
-@Op20_1bb9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1bb9))
-        PUBLIC  @Op20_1c62$qnv
-@Op20_1c62$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1c62))
-        PUBLIC  @Op20_1cce$qnv
-@Op20_1cce$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x1cce))
-        PUBLIC  @Op20_2358$qnv
-@Op20_2358$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x2358))
-        PUBLIC  @Op20_276d$qnv
-@Op20_276d$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (20,0x276d))
-        PUBLIC  @Op21_04a7$qnv
-@Op21_04a7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x04a7))
-        PUBLIC  @Op21_0b83$qnv
-@Op21_0b83$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x0b83))
-        PUBLIC  @Op21_149a$qnv
-@Op21_149a$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x149a))
-        PUBLIC  @Op21_18a2$qnv
-@Op21_18a2$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (21,0x18a2))
-        PUBLIC  @Op30_0865$qnv
-@Op30_0865$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x0865))
-        PUBLIC  @Op30_0886$qnv
-@Op30_0886$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (30,0x0886))
-        PUBLIC  @Op37_0436$qnv
-@Op37_0436$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (37,0x0436))
+; @Op4_{11f7, 15a1, 15f9}$qnv x3 scaffold stubs RETIRED (op4 mint
+; tail wave, EXT43 rows 1217-1225; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-4 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-4 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 3/3 parks,
+; 0 gaps).
+; @Op8_{0167}$qnv x1 scaffold stubs RETIRED (op8 mint
+; tail wave, EXT43 rows 1226-1228; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-8 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-8 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op13_{0665,1c39,21f8,486b,49b5,4e60,4eb8,50d3,5110,5143,5170,519d,51b4,51cb,51e2,5271,5286,540a,55c7,5766,57c4}$qnv x21 scaffold stubs RETIRED (op13 mint wave,
+; EXT43 rows 1563-1625; org run 20261027-1100 lane MintWavesOp13
+; spec, readout 116): the REAL seg-13 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-13 fn entry
+; with its FN label + mint co-label in the owning band cell) - so the
+; inert scaffold PUBDEFs would collide per link (TLINK "duplicated",
+; the Ext43Dupe law). Law (record-type-checked over this file + repo-
+; wide grep): the scaffolds carried definition-only membership (PUBDEF
+; 0x90, zero EXTDEF 0x8c - EXT43 has no EXTRN rows), so deletion cannot
+; strand a demand; every demand stem already carries the EXTRN (115
+; census; 116 re-verified 63/63 parks, 0 gaps).
+; @Op17_{06b7}$qnv x1 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 1393-1395; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 1/1 parks,
+; 0 gaps).
+; @Op18_{0a8a, 0aa8, 0ac6}$qnv x3 scaffold stubs RETIRED (op18 mint
+; tail wave, EXT43 rows 1252-1260; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-18 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-18 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 3/3 parks,
+; 0 gaps).
+; @Op20_{170a,1bb9,1c62,1cce,2358,276d}$qnv x6 scaffold stubs RETIRED (op20 mint
+; wave, EXT43 rows 1471-1488; org run 20261027-1100 lane MintWavesOp20
+; spec, readout 119): the REAL seg-20 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-20 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 119) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 119 re-verified 44/44 parks,
+; 0 gaps).
+; @Op21_{04a7, 0b83, 149a, 18a2}$qnv x4 scaffold stubs RETIRED (op21 mint
+; tail wave, EXT43 rows 1273-1284; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-21 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-21 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 4/4 parks,
+; 0 gaps).
+; @Op30_{0865, 0886}$qnv x2 scaffold stubs RETIRED (op30 mint
+; tail wave, EXT43 rows 1285-1290; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-30 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-30 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
+; @Op37_{0436}$qnv x1 scaffold stubs RETIRED (op37 mint
+; wave, EXT43 rows 1321-1323; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-37 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-37 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 1/1 parks,
+; 0 gaps).
 
 ; W-10d union (ticket 003-exe-f1-39, run 20261027-1100, tool-derived
 ; residual via x660d_build.py): inert publics for the ord-39 relay
@@ -1755,15 +1380,18 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; honest debt class - they retire when those providers' mint sets
 ; extend (the W-5..W-10c precedent).
 
-        PUBLIC  @Op17_0487$qnv
-@Op17_0487$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0487))
-        PUBLIC  @Op17_04e9$qnv
-@Op17_04e9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x04e9))
-        PUBLIC  @Op17_0545$qnv
-@Op17_0545$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (17,0x0545))
+; @Op17_{0487, 04e9, 0545}$qnv x3 scaffold stubs RETIRED (op17 mint
+; wave, EXT43 rows 1448-1456; org run 20261027-1100 lane MintWavesOp17
+; spec, readout 120): the REAL seg-17 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-17 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 120) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 120 re-verified 3/3 parks,
+; 0 gaps).
 
 ; F1-42 RTL LEAF SEED MINTS (ticket 004-exe-f1-42, run
 ; 20261027-1100, lane ExeF1b): the 7 names C0W demands that
@@ -1775,26 +1403,20 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 ; +7 B to the ord-1 _TEXT physical (merge anchor: name/class/
 ; combine match C0W's -zC_TEXT contribution).
         PUBLIC  __ExceptInit
-__ExceptInit:
-        DB 0CBh                         ; retf - inert (the EH-table init seed (xxv.cpp pull))
+__ExceptInit LABEL BYTE                 ; park seat 4, module-relative (was a
+                                        ; retf body); combined seg-1 0x5376
         PUBLIC  _exit
-_exit:
-        DB 0CBh                         ; retf - inert (the CRT exit leaf (exit.cpp pull))
+_exit       LABEL BYTE                  ; park seat 5, module-relative
         PUBLIC  __exit
-__exit:
-        DB 0CBh                         ; retf - inert (the CRT exit dispatcher)
+__exit      LABEL BYTE                  ; park seat 6, module-relative
         PUBLIC  __exitbuf
-__exitbuf:
-        DB 0CBh                         ; retf - inert (the exit buffer flush)
+__exitbuf   LABEL BYTE                  ; park seat 7, module-relative
         PUBLIC  __exitfopen
-__exitfopen:
-        DB 0CBh                         ; retf - inert (the exit fopen table)
+__exitfopen LABEL BYTE                  ; park seat 8, module-relative
         PUBLIC  __exitopen
-__exitopen:
-        DB 0CBh                         ; retf - inert (the exit open table)
+__exitopen  LABEL BYTE                  ; park seat 9, module-relative
         PUBLIC  __setupio
-__setupio:
-        DB 0CBh                         ; retf - inert (the startup io seed (NEAR call site, retf body ledgered))
+__setupio   LABEL BYTE                  ; park seat 10, module-relative
 
 ; F2 union (ticket 005-exe-f2-43 wiring, run 20261027-1100,
 ; lane F2Wiring): +11 inert publics for the wired ord-43 DGROUP
@@ -1805,67 +1427,70 @@ __setupio:
 ; (1,*) fixup-table bytes park per the standing scaffold law
 ; (the F3 boot re-binds; the full tie closes at the F3 landing).
 ; +11 B to the ord-1 _TEXT physical.
-        PUBLIC  @Op1_4986$qnv
-@Op1_4986$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4986); the CRT null-handler trio target x3)
-        PUBLIC  @Op1_3ebe$qnv
-@Op1_3ebe$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3ebe); SE-table far entry)
-        PUBLIC  @Op1_4120$qnv
-@Op1_4120$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4120); SE-table far entry)
-        PUBLIC  @Op1_4aee$qnv
-@Op1_4aee$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4aee); the far-09 SETARGV-class target)
-        PUBLIC  @Op1_3f95$qnv
-@Op1_3f95$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x3f95); SE-table far exit entry)
-        PUBLIC  @Op1_4134$qnv
-@Op1_4134$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4134); SE-table far exit entry)
-        PUBLIC  @Op1_4b29$qnv
-@Op1_4b29$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x4b29); SE-table far exit entry)
-        PUBLIC  @Op8_1484$qnv
-@Op8_1484$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (8,0x1484); the odd-couple seg-8 entry)
-        PUBLIC  @Op14_65c7$qnv
-@Op14_65c7$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (14,0x65c7); the odd-couple seg-14 entry)
-        PUBLIC  @Op40_0060$qnv
-@Op40_0060$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x0060); the seg-40 pair 1/2)
-        PUBLIC  @Op40_01b9$qnv
-@Op40_01b9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x01b9); the seg-40 pair 2/2)
+; @Op8_{1484}$qnv x1 scaffold stubs RETIRED (op8 mint
+; tail wave, EXT43 rows 1366-1368; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-8 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-8 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 1/1 parks,
+; 0 gaps).
+; @Op14_{65c7}$qnv x1 scaffold stubs RETIRED (op14 mint
+; wave, EXT43 rows 1456-1458; org run 20261027-1100 lane MintWavesOp14Op37
+; spec, readout 121): the REAL seg-14 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-14 fn entry
+; with its FN label + mint co-label in the owning band cell, per-park
+; pins in readout 121) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (115 census; 121 re-verified 1/1 parks,
+; 0 gaps).
+; @Op40_{0060, 01b9}$qnv x2 scaffold stubs RETIRED (op40 mint
+; tail wave, EXT43 rows 1426-1431; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-40 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-40 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 ; F3 union (ticket 007-exe-f3-1 wiring, same round): +8 inert
 ; publics, the readout 008 sec 6 NEW-SCAFFOLD set (the band
 ; cells' EXTRN demand vs the landed provider surface).
 ; +8 B to the ord-1 _TEXT physical (476 -> 495 total).
-        PUBLIC  @Op40_03de$qnv
-@Op40_03de$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x03de); F3 new-scaffold set)
-        PUBLIC  @Op40_06d1$qnv
-@Op40_06d1$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x06d1); F3 new-scaffold set)
-        PUBLIC  @Op40_0778$qnv
-@Op40_0778$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x0778); F3 new-scaffold set)
-        PUBLIC  @Op40_1a93$qnv
-@Op40_1a93$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x1a93); F3 new-scaffold set)
-        PUBLIC  @Op40_273b$qnv
-@Op40_273b$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x273b); F3 new-scaffold set)
-        PUBLIC  @Op40_35cc$qnv
-@Op40_35cc$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (40,0x35cc); F3 new-scaffold set)
-        PUBLIC  @Op41_00e8$qnv
-@Op41_00e8$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (41,0x00e8); F3 new-scaffold set)
-        PUBLIC  @Op41_0304$qnv
-@Op41_0304$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (41,0x0304); F3 new-scaffold set)
+; @Op40_{03de, 06d1, 0778, 1a93, 273b, 35cc}$qnv x6 scaffold stubs RETIRED (op40 mint
+; tail wave, EXT43 rows 1436-1453; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-40 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-40 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 6/6 parks,
+; 0 gaps).
+; @Op41_{00e8, 0304}$qnv x2 scaffold stubs RETIRED (op41 mint
+; tail wave, EXT43 rows 1454-1459; org run 20261027-1100 lane MintWavesTail
+; spec, readout 122): the REAL seg-41 provider cells own these publics
+; now (PINNING-law bound; every park = an iso-verified seg-41 fn entry
+; with its seat label + mint co-label in the owning band cell, per-park
+; pins in readout 122) - so the inert scaffold PUBDEFs would collide per
+; link (TLINK "duplicated", the Ext43Dupe law). Law (record-type-checked
+; over this file + repo-wide grep): the scaffolds carried
+; definition-only membership (PUBDEF 0x90, zero EXTDEF 0x8c - EXT43 has
+; no EXTRN rows), so deletion cannot strand a demand; every demand stem
+; already carries the EXTRN (122 Â§3; re-verified 2/2 parks,
+; 0 gaps).
 
 ; RE-CUT v3 (run 20261027-1100): 34 @Op1_* scaffold stubs RETIRED
 ; (the F3 band cells mint those names at TRUE offsets; the collide
@@ -1875,11 +1500,118 @@ __setupio:
 ; stay (walk blind spots). +F_CHKSTK@ below (DGMAIN's sole CWL
 ; object demand; zero CWL extraction after this).
 
+; ZERO-CONTRIBUTION LAW (boot-34 postmortem, CEO; org run 20261029-1700
+; lane Ext43Zero, readout 008): the 12 inert retfs = the seg-1 +12 B
+; (iso seg-1 = 21,366 with these 12 bytes ABSENT; the iso-true retfs at
+; the internal offsets ride the DB-verbatim cells). Module + name block
+; stay (the iso head block = this OBJ's records); bodies render as
+; ORG/LABEL park seats - ZERO emitted bytes, PUBDEFs SEGMENT-RELATIVE
+; (the EQU+PUBLIC interim rendered ABS PUBDEFs, unusable for far-call
+; resolution; ORG+LABEL renders the retf version's PUBDEF bytes
+; IDENTICALLY: 12 records, offsets 0..11 in file order, minus its
+; LEDATA). Seat measurement (readout 008, iso fixup tables, both
+; binaries): the fact's per-name iso-true seg-1 offsets DO NOT EXIST -
+; (a) the 4 @OpIMP umbrellas: ALL 707 wired demand rows carry iso
+; IMPORT fixups (tseg = 1-based modref: 0=COMMDLG 1=GDI 2=KERNEL
+; 3=USER, toff = ordinal; decode twin-verified on the C0W KERNEL/USER
+; pins INITTASK/WAITEVENT/INITAPP/MESSAGEBOX/GETWINFLAGS) - per-ordinal
+; split, no (1,X); (b) __ExceptInit: iso binds its sole demand site
+; (seg-1 0x13) cross-seg to (40,0x363); (c) the 6 CWL leaves
+; (_exit/__exit/__exitbuf/__exitfopen/__exitopen/__setupio): zero
+; demands in the linked set, no iso seg-1 truth; (d) F_CHKSTK@: the
+; iso-true chkstk = (1,0x41cb) (2174 HH16 / 2129 UNLOCK raw demanders,
+; decode-verified prologue shape), minted there as @Op1_41cb$qnv by
+; H/UD874221 - and BELOW this module's link base anyway (EXT43 links
+; LAST in _TEXT at base 0x5376 per S43H16.RSP:30/S43UNL.RSP:29, so
+; module-relative PUBDEF offsets cannot express any offset < 0x5376).
+; The parks therefore keep the boot-31 park seats: module-relative
+; 0..11 (file order), combined seg-1 0x5376..0x5381, exactly where the
+; boot-31 MAP showed them. The tail `ORG 00000h` pins the SEGDEF
+; seg_len at 0 under either TASM length semantics; the boot-time
+; TASM-truth gate must verify: NO LEDATA (or zero-length), SEGDEF
+; seg_len 0, 12 PUBDEFs at 0..11 - if TASM emits a 12-B zero LEDATA or
+; seg_len 0xC, strip the ORGs (labels at $=0) and re-gate.
+; GATE VERDICT (readout 013, org run 20261029-1700, lane Seg1TailScaffold):
+; the falsifier FIRED on the seg_len branch - TASM's length semantics are
+; MAX-COUNTER-REACHED (not final $): the staged 402-B EXT43.OBJ renders
+; SEGDEF seg_len 0xC (no LEDATA, 12 PUBDEFs at 0..11), TLINK sizes _TEXT
+; to the SUM of declared seg_lens = 21,366 + 12 = 21,378 and zero-fills
+; the tail (boot-36 HH16/DGUNL seg-1 = 21,378, bytes 21,366.. zero; iso
+; 21,366 - the +12 tail = this declared surplus, NOT data). THE
+; FALLBACK RAN: the 12 seat ORGs are STRIPPED above - every LABEL sits
+; at $=0, so max counter = 0 and seg_len renders 0 under EITHER
+; semantics; the 12 PUBDEF offsets render all 0 (12 single-entry
+; records, names unchanged - the head block is names-only and stays
+; byte-identical), and every park resolves at combined seg-1 0x5376 =
+; the segment-end seat (the iso-true close of _TEXT; the 707 umbrella +
+; CRT demands stay fixup-masked per the CEO zero-contribution law).
+; Boot-time TASM-truth gate (unchanged duty): NO LEDATA, SEGDEF
+; seg_len 0, 12 PUBDEFs at offset 0.
         PUBLIC  F_CHKSTK@
-F_CHKSTK@:
-        DB 0CBh                         ; retf - inert (leaf mint, -N stack check)
+F_CHKSTK@   LABEL BYTE                  ; park seat 11, module-relative (was a
+                                        ; retf body); combined seg-1 0x5376.
+                                        ; The iso-true chkstk seat (1,0x41cb) is
+                                        ; BELOW this module's link base 0x5376, so
+                                        ; it is unexpressible in module-relative
+                                        ; PUBDEF arithmetic; the true seat is
+                                        ; minted as @Op1_41cb$qnv in H/UD874221
+                                        ; (F_CHKSTK@ aliases the same fn).
+        ORG     00000h                 ; pin $ at 0 before ENDS (no-op after
+                                        ; the readout-013 ORG strip): under
+                                        ; either TASM SEGDEF-length semantics
+                                        ; (max counter reached OR final $) the
+                                        ; SEGDEF seg_len renders 0 - the module
+                                        ; can never grow _TEXT, not even by an
+                                        ; ORG-counter artifact.
 
 ; F2 union (ticket 005-exe-f2-43 wiring, run 20261027-1100,
 
+
+; XL0715 block (ticket XL0715 / segs 7-15 X lane, run 20261028, lane XLane0715):
+; +18 inert publics for the wired SEG07C..SEG15C cells' NEW X-row demands that
+; have NO in-kit provider yet (the park scaffold law; the 043 X-plane APPEND
+; round reaches record-count parity per seg at the next boot, and these parks
+; re-bind to the real providers by the name law when the owning cells mint
+; @Op1_488c (the F3-zone blind spot, 12 rows/side demand it) and the 17
+; @Op28_* call-table entries (seg-13's cross-band table, XLane1628's round
+; retires these atomically with its mints). Import demands (KERNEL.113
+; __AHSHIFT x15/side, seg-9) are NOT here: they resolve via IMPORT.LIB
+; members (the C0WG stock law; an inert scaffold here would shadow the real
+; import). +18 B to the ord-1 _TEXT physical.
+; @Op1_488c park RETIRED (2026-10-28, lane C0WTrue, the F3 round this note
+; scheduled): the mint LANDED at the iso-true offset in H/U8524E0C.ASM
+; (PUBLIC @Op1_488c$qnv + label at cell +0x3a = seg-1 0x488c, both sides
+; obj_gate GATED 0), so the 12 DD-seat rows/side in H/U0918D0D +
+; H/U0B4DFAB + H/U8EC6BE5 (seg-13/15) re-bind iso-true (1,0x488c) per
+; link and the load-bearing strand the Ext43Retire triple-audit feared
+; is closed.  -1 B to the ord-1 _TEXT physical (the XL0715 block is now
+; empty; the 420 remaining ord-1 parks are the standing provider-lane
+; ledger, F-EXT43 residual = 21,366 + 420 until their mints land).
+; (@Op28_0090 park RETIRED here too - boot #10 dedup 2026-10-28, org run
+; 20261027-1100 lane XLane0715fix: this block re-parked a name the
+; scaffold set above already owns (TASM "Symbol already defined
+; elsewhere", this file's second definition site). The (28,0x0090)
+; scaffold above keeps the public until XLane1628's seg-28 mint round
+; retires it atomically with its mints (the 2026-10-23 dedup law;
+; definition-only PUBDEF in this file, zero EXTDEF - no demand strands;
+; demands H0000653/H0B4DFAB/HCF81335 + U twins keep resolving per
+; link). -1 B to the ord-1 _TEXT physical.)
+; @Op28_{00d9,00fa,011a,015a,01c3,0219,031e,03b8,03ed,045d,04a8,0506}
+; x12 + @Op28_{0617,0728,07cd,086e} x4 parks RETIRED (dedup 2026-10-28,
+; boot #11c TLINK 50x "duplicated", org run 20261027-1100 lane
+; Ext43Dupe): the seg-28 mint round landed the real providers - the 12
+; in H/U0000617 (XL1628 provider round, PUBLIC line 30) and the 4 in
+; H/U0617B4D (XL0715 mints, PUBLIC line 30) - so the inert park PUBDEFs
+; collided per link (TLINK "Error: Op28_... duplicated", the @Op7_*/
+; @Op8_0352 dedup precedent; this is the retirement the @Op28_0090 note
+; above scheduled for the mint round).  Law (record-type-checked over
+; this file + repo-wide grep): the parks carried definition-only
+; membership (PUBDEF 0x90, zero EXTDEF 0x8c - this file has no EXTRN
+; rows), so deletion cannot strand a demand; every wired demand cell
+; (H/U0B4DFAB, H/UCF81335) already carries the EXTRN and resolves each
+; name per link to its mint.  The EXT27A precedent (@Op51_06a4$qnv):
+; the kit source owns the symbol; the scaffold stub is deleted.
+; -16 B to the ord-1 _TEXT physical (XL0715 block now parks @Op1_488c
+; only).
 _TEXT   ENDS
         END

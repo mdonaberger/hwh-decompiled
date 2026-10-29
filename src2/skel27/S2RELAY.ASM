@@ -22,8 +22,8 @@
         EXTRN   @Op55_0000$qnv:FAR
         EXTRN   @Op55_030b$qnv:FAR
 ; PUBLICS (entry names + cross-ordinal/cross-cell demands):
-        PUBLIC  @Op2_1509$qnv,@Op2_158f$qnv,@Op2_1632$qnv,@Op2_1793$qnv
-        PUBLIC  @Op2_17d2$qnv,@Op2_17f2$qnv,@Op2_18d8$qnv,@Op2_18ed$qnv
+        PUBLIC  @Op2_1509$qnv,@Op2_158f$qnv,@Op2_1632$qnv,@Op2_1793$qnv, _O2_1793
+        PUBLIC  @Op2_17d2$qnv,@Op2_17f2$qnv,@Op2_18d8$qnv,@Op2_18ed$qnv, _O2_17d2, _O2_17f2, _O2_18d8, _O2_18ed, _O2_1902, _O2_1919, _O2_1954, _O2_1b92
         PUBLIC  @Op2_1902$qnv,@Op2_1919$qnv,@Op2_1930$qnv,@Op2_193e$qnv
         PUBLIC  @Op2_1954$qnv,@Op2_19c8$qnv,@Op2_19d6$qnv,@Op2_19ec$qnv
         PUBLIC  @Op2_1b92$qnv
@@ -122,6 +122,7 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      07Ch,0A3h,0C4h,05Eh,006h,066h,08Bh,046h,016h,066h,026h,089h,047h,00Ch,05Eh,08Dh; 0x177d
         DB      066h,0FEh,01Fh,05Dh,04Dh,0CBh; 0x178d
 @Op2_1793$qnv:
+_O2_1793:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1793
         CALL    FAR PTR @Op1_4106$qnv
         DB      0C4h,05Eh,006h,066h,026h,083h,07Fh,008h,000h,074h,01Bh,0C4h,05Eh,006h,026h,0FFh; 0x17a4
@@ -130,10 +131,12 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      083h,0C4h,004h,033h,0D2h,01Fh,05Dh,04Dh,0CBh,0EBh,004h,033h,0D2h,033h,0C0h,01Fh; 0x17bf
         DB      05Dh,04Dh,0CBh; 0x17cf
 @Op2_17d2$qnv:
+_O2_17d2:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x17d2
         CALL    FAR PTR @Op1_4106$qnv
         DB      0C4h,05Eh,006h,026h,08Bh,057h,00Eh,026h,08Bh,047h,00Ch,01Fh,05Dh,04Dh,0CBh; 0x17e3
 @Op2_17f2$qnv:
+_O2_17f2:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,008h,000h; 0x17f2
         CALL    FAR PTR @Op1_4106$qnv
         DB      066h,083h,07Eh,02Ch,000h,074h,03Bh,0C4h,05Eh,006h,066h,026h,083h,07Fh,008h,000h; 0x1804
@@ -152,18 +155,22 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      007h,066h,0FFh,046h,0FAh,066h,08Bh,046h,0FAh,066h,03Bh,046h,038h,07Ch,0D0h,08Dh; 0x18c2
         DB      066h,0FEh,01Fh,05Dh,04Dh,0CBh; 0x18d2
 @Op2_18d8$qnv:
+_O2_18d8:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x18d8
         CALL    FAR PTR @Op1_4106$qnv
         DB      01Fh,05Dh,04Dh,0CBh; 0x18e9
 @Op2_18ed$qnv:
+_O2_18ed:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x18ed
         CALL    FAR PTR @Op1_4106$qnv
         DB      01Fh,05Dh,04Dh,0CBh; 0x18fe
 @Op2_1902$qnv:
+_O2_1902:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1902
         CALL    FAR PTR @Op1_4106$qnv
         DB      0B0h,001h,01Fh,05Dh,04Dh,0CBh; 0x1913
 @Op2_1919$qnv:
+_O2_1919:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1919
         CALL    FAR PTR @Op1_4106$qnv
         DB      0B0h,001h,01Fh,05Dh,04Dh,0CBh; 0x192a
@@ -175,6 +182,7 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      0DCh,0FFh,000h,000h,005h,000h,000h,000h,0FFh,0FFh,006h,000h,005h,000h,000h,000h; 0x1942
         DB      0FFh,0FFh; 0x1952
 @Op2_1954$qnv:
+_O2_1954:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,022h,000h; 0x1954
         CALL    FAR PTR @Op1_4106$qnv
         DB      0B8h; 0x1966
@@ -237,6 +245,7 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DB      08Bh,046h,00Ah,08Bh,05Eh,0DCh,036h,089h,01Eh,014h,000h,05Eh,08Dh,066h,0FEh,01Fh; 0x1b7f
         DB      05Dh,04Dh,0CBh; 0x1b8f
 @Op2_1b92$qnv:
+_O2_1b92:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1b92
         CALL    FAR PTR @Op1_4106$qnv
         DB      01Fh,05Dh,04Dh,0CBh; 0x1ba3

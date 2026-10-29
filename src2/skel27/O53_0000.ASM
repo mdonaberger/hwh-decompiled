@@ -29,12 +29,20 @@
 SEG53C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG53C
 
+        PUBLIC  @Op53_0000$qnv, @Op53_000e$qnv, @Op53_001c$qnv, @Op53_002a$qnv
+        PUBLIC  @Op53_00de$qnv, @Op53_00f6$qnv, @Op53_0104$qnv, @Op53_019d$qnv
+        PUBLIC  @Op53_01b5$qnv, @Op53_01c3$qnv ; 111-lc54: st5 sidecar target mints (readout 111)
+
+@Op53_0000$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x0000 EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0004
+@Op53_000e$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x000e EMITTED (m16tail) -> (4,0x294a)
         DB      094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0012
+@Op53_001c$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x001c EMITTED (m16tail) -> (4,0x294a)
         DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x0020
+@Op53_002a$qnv:
         DB 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x002a | st5@ (53,0x0000) park @0x0036
         DB 006h, 000h, 005h, 000h, 004h, 000h, 0ffh, 0ffh, 00eh, 000h, 005h, 000h, 004h, 000h; 0x0038 | st5@ (53,0x000e) park @0x003e
         DB 0ffh, 0ffh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02eh; 0x0046 | st2@ (57,0x38cc) park @0x0049; st5@ (53,0x001c) park @0x0046
@@ -56,12 +64,15 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 0c4h, 006h, 0c7h, 046h, 0dch, 00eh, 000h, 083h, 046h, 0eah, 004h, 083h, 056h; 0x00be
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x00cc
         DB      01Fh, 05Dh, 04Dh, 0CBh  ; 0x00da
+@Op53_00de$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x00de EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h  ; 0x00e2
         DD      FAR PTR @Op4_294a$qnv    ; 0x00e8 EMITTED (m16tail) -> (4,0x294a)
         DB      094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x00ec
+@Op53_00f6$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x00f6 EMITTED (m16tail) -> (4,0x294a)
         DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x00fa
+@Op53_0104$qnv:
         DB 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x0104 | st5@ (53,0x00de) park @0x0110
         DB 006h, 000h, 005h, 000h, 004h, 000h, 0ffh, 0ffh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh; 0x0112 | st2@ (57,0x38cc) park @0x011b; st5@ (53,0x00f6) park @0x0118
         DB      0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 02Eh, 000h, 09Ah  ; 0x0120
@@ -79,12 +90,15 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 0c4h, 006h, 0c7h, 046h, 0dch, 006h, 000h, 083h, 046h, 0eah, 004h, 083h, 056h; 0x017d
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x018b
         DB      01Fh, 05Dh, 04Dh, 0CBh  ; 0x0199
+@Op53_019d$qnv:
         DD      FAR PTR @Op4_2908$qnv    ; 0x019d EMITTED (m16tail) -> (4,0x2908)
         DB      004h, 000h, 0EEh, 0FFh, 000h, 000h  ; 0x01a1
         DD      FAR PTR @Op4_294a$qnv    ; 0x01a7 EMITTED (m16tail) -> (4,0x294a)
         DB      094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x01ab
+@Op53_01b5$qnv:
         DD      FAR PTR @Op4_294a$qnv    ; 0x01b5 EMITTED (m16tail) -> (4,0x294a)
         DB      0B4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x01b9
+@Op53_01c3$qnv:
         DB 000h, 000h, 000h, 000h, 0d0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x01c3 | st5@ (53,0x019d) park @0x01cf
         DB 006h, 000h, 005h, 000h, 004h, 000h, 0ffh, 0ffh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh; 0x01d1 | st2@ (57,0x38cc) park @0x01da; st5@ (53,0x01b5) park @0x01d7
         DB      0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 02Eh, 000h, 09Ah  ; 0x01df

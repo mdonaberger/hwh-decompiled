@@ -48,8 +48,11 @@ void far Op53Mode(WORD n);  /* fn4 (void: the return value rides AX via the
                                asm common; fn1 calls it through asm), defined
                                LAST so BCC emits it at 0x047d */
 
-/* the DGROUP _DATA anchor: the exclusive zero span [0x38cc,0x3ccd) */
-static char O53T25CZ[1025] = { 0 };
+/* THE SEAT STRIP (035 §3.2, T3 wiring): see O53T25C.CPP at the same
+ * site - the 1,025-zero _DATA anchor moved OUT to the seat TU
+ * O53T25CZ.C [0x38cc,0x3ccd); this variant's _DATA is now 0-LEN
+ * (the corridor fold-proof laws of fn3/fn4 untouched). */
+/* static char O53T25CZ[1025] = { 0 };  (now in O53T25CZ.C) */
 
 /*
  * fn1 @0x025c (148 B) - alloc-fill ctor: null this -> FarAlloc(0x1b),
@@ -132,7 +135,7 @@ LTAIL:
  * write, O52_0325(p, 0L), FarFree(p) iff flag & 1 (test si,1; the jz
  * shares the pop-si epilogue, skipping the add sp,4).
  */
-void far Op53Free(void far *p, WORD f)
+extern "C" void far Op53Free(void far *p, WORD f)   /* 063 §4 fork: the PUBDEF becomes _Op53Free at 53:02f0 (iso-true; T33GRG's DD @0x09af binds it) */
 {
     register WORD flag = f;
 
@@ -171,7 +174,7 @@ void far Op53Free(void far *p, WORD f)
  * at band 0xed = seg 0x349, so e9/eb targets land on the vendor's own
  * epilogue chain (arm1 e9 ce 00 -> 0x209, the eb 00 -> retf).
  */
-void far Op53Switch(void far *p)
+extern "C" void far Op53Switch(void far *p)         /* 063 §4 fork: the PUBDEF becomes _Op53Switch at 53:0349 (iso-true; T33GRG's DD @0x09b3 binds it) */
 {
     switch (*(WORD far *)((char far *)p + 0x19) - 1) {
     case 0:

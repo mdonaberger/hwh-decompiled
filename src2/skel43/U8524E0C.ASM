@@ -43,13 +43,22 @@
         EXTRN   @Op40_1a93$qnv:FAR
         EXTRN   @Op40_273b$qnv:FAR
         EXTRN   @Op40_35cc$qnv:FAR
-        EXTRN   @OpIMP_0002$qnv:FAR
+        EXTRN   CATCH:FAR
+        EXTRN   GETMODULEFILENAME:FAR
+        EXTRN   GETMODULEUSAGE:FAR
+        EXTRN   THROW:FAR
 
         PUBLIC  @Op1_4852$qnv
+        PUBLIC  @Op1_488c$qnv
+        PUBLIC  @Op1_48a6$qnv
         PUBLIC  @Op1_48ac$qnv
+        PUBLIC  @Op1_4986$qnv
         PUBLIC  @Op1_4954$qnv
+        PUBLIC  @Op1_4a6b$qnv
         PUBLIC  @Op1_498b$qnv
+        PUBLIC  @Op1_4aee$qnv
         PUBLIC  @Op1_4a0c$qnv
+        PUBLIC  @Op1_4b29$qnv
         PUBLIC  @Op1_4a21$qnv
         PUBLIC  @Op1_4a8f$qnv
         PUBLIC  @Op1_4aa2$qnv
@@ -61,7 +70,7 @@
         PUBLIC  @Op1_4d53$qnv
         PUBLIC  @Op1_4daa$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN4852:
@@ -71,11 +80,15 @@ FN4852:
 ; e8 -> 0x4852 intra-cell (from 0x4870)
         DB 0e8h, 0a8h, 0b8h, 08eh, 0d8h, 01eh, 068h, 0f6h, 043h, 090h, 00eh, 0e8h, 0d4h, 0ffh, 083h, 0c4h ; 0x4870
 ; e8 -> 0x4a0c intra-cell (from 0x4880)
-        DB 004h, 06ah, 001h, 090h, 00eh, 0e8h, 084h, 001h, 059h, 05fh, 05eh, 0c3h, 056h, 057h, 090h, 00eh ; 0x4880
+        DB 004h, 06ah, 001h, 090h, 00eh, 0e8h, 084h, 001h, 059h, 05fh, 05eh, 0c3h ; 0x4880
+@Op1_488c$qnv:                          ; = 0x488c (the F3 mint: the seg-13/15 DD-seat target, 089 SS7.4 ledger; retires the EXT43 park)
+        DB 056h, 057h, 090h, 00eh ; 0x488c
 ; e8 -> 0x4852 intra-cell (from 0x4890)
         DB 0e8h, 088h, 0b8h, 08eh, 0d8h, 01eh, 068h, 013h, 044h, 090h, 00eh, 0e8h, 0b4h, 0ffh, 083h, 0c4h ; 0x4890
 ; e8 -> 0x4a0c intra-cell (from 0x48a0)
-        DB 004h, 06ah, 001h, 090h, 00eh, 0e8h, 064h, 001h, 059h, 05fh, 05eh, 0cbh ; 0x48a0
+        DB 004h, 06ah, 001h, 090h, 00eh, 0e8h ; 0x48a0
+@Op1_48a6$qnv:                           ; = iso 0x48a6 (the 017 §2.2 label-round Tier B public)
+        DB 064h, 001h, 059h, 05fh, 05eh, 0cbh ; 0x48a6
 FN48ac:
 @Op1_48ac$qnv:                          ; = FN48AC (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech                      ; 0x48ac
@@ -97,13 +110,15 @@ FN4954:
         DB 045h, 055h, 08bh, 0ech, 056h, 057h, 083h, 03eh, 042h, 044h, 020h, 075h ; 0x4954
         DB 005h, 0b8h, 001h, 000h, 0ebh, 01bh, 08bh, 01eh, 042h, 044h, 0c1h, 0e3h, 002h, 08bh, 056h, 008h ; 0x4960
         DB 08bh, 046h, 006h, 089h, 097h, 024h, 085h, 089h, 087h, 022h, 085h, 0ffh, 006h, 042h, 044h, 033h ; 0x4970
-        DB 0c0h, 05fh, 05eh, 05dh, 04dh, 0cbh, 056h, 057h, 05fh, 05eh, 0cbh ; 0x4980
+        DB 0c0h, 05fh, 05eh, 05dh, 04dh, 0cbh ; 0x4980
+@Op1_4986$qnv:                           ; = iso 0x4986 (the 017 §2.2 label-round Tier B public)
+        DB 056h, 057h, 05fh, 05eh, 0cbh ; 0x4986
 FN498b:
 @Op1_498b$qnv:                          ; = FN498B (the ord-1 band wiring public, the band mint law)
         DB 055h, 08bh, 0ech, 056h, 057h                ; 0x498b
         DB 090h, 00eh, 0e8h, 01fh, 006h, 083h, 07eh, 008h, 000h, 075h, 044h, 08ch, 0d8h, 08ch, 0d2h, 03bh ; 0x4990
         DB 0c2h, 074h, 015h, 0ffh, 036h, 03ah, 000h    ; 0x49a0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x49a7 9a +st3 -> IMPORT#2:48 EMITTED
+        CALL    FAR PTR GETMODULEUSAGE           ; 0x49a7 9a +st3 -> KERNEL.30 RELIT (step 2b; was REVERT2LIT)
         DB 03dh, 001h, 000h, 07fh                      ; 0x49ac
         DB 02eh, 083h, 03eh, 050h, 044h, 000h, 075h, 027h, 0c7h, 006h, 050h, 044h, 001h, 000h, 0ebh, 00fh ; 0x49b0
         DB 0ffh, 00eh, 042h, 044h, 08bh, 01eh, 042h, 044h, 0c1h, 0e3h, 002h, 0ffh, 09fh, 022h, 085h, 083h ; 0x49c0
@@ -128,10 +143,13 @@ FN4a21:
 ; e8 -> 0x4852 intra-cell (from 0x4a50)
         DB 05eh, 0cbh, 056h, 057h, 01eh, 068h, 052h, 044h, 090h, 00eh, 0e8h, 0f5h, 0fdh, 083h, 0c4h, 004h ; 0x4a50
 ; e8 -> 0x4a21 intra-cell (from 0x4a60)
-        DB 06ah, 003h, 090h, 00eh, 0e8h, 0bah, 0ffh, 059h, 05fh, 05eh, 0cbh, 08bh, 0dch, 057h, 036h, 0c4h ; 0x4a60
+        DB 06ah, 003h, 090h, 00eh, 0e8h, 0bah, 0ffh, 059h, 05fh, 05eh, 0cbh ; 0x4a60
+@Op1_4a6b$qnv:                           ; = iso 0x4a6b (the 017 §2.2 label-round Tier B public)
+        DB 08bh, 0dch, 057h, 036h, 0c4h ; 0x4a6b
         DB 07fh, 004h, 036h, 0a1h, 014h, 000h, 026h, 089h, 045h, 014h, 006h, 050h ; 0x4a70
-        CALL    FAR PTR @Op40_35cc$qnv                 ; 0x4a7c 9a +st3 -> (40,0x35cc) EMITTED
-        DB 059h, 007h, 026h, 0c7h, 045h, 016h, 000h, 000h, 05fh, 0eah, 0ffh, 0ffh, 000h, 000h ; 0x4a81
+        CALL    FAR PTR @Op40_35cc$qnv           ; 0x4a7c 9a +st3 -> (40,0x35cc) RELIT (step 2b; was REVERT2LIT)
+        DB 059h, 007h, 026h, 0c7h, 045h, 016h, 000h, 000h, 05fh, 0eah ; 0x4a81
+        DD      FAR PTR CATCH                    ; 0x4a8b st3 -> KERNEL.37 EMITTED (step 2b)
 FN4a8f:
 @Op1_4a8f$qnv:                          ; = FN4A8F (the ord-1 band wiring public, the band mint law)
         DB 055h                                        ; 0x4a8f
@@ -140,20 +158,25 @@ FN4a8f:
 FN4aa2:
 @Op1_4aa2$qnv:                          ; = FN4AA2 (the ord-1 band wiring public, the band mint law)
         DB 055h, 08bh, 0ech, 0c7h, 046h, 002h, 000h, 000h, 05dh, 050h ; 0x4aa2
-        CALL    FAR PTR @Op40_1a93$qnv                 ; 0x4aac 9a +st3 -> (40,0x1a93) EMITTED
+        CALL    FAR PTR @Op40_1a93$qnv           ; 0x4aac 9a +st3 -> (40,0x1a93) RELIT (step 2b; was REVERT2LIT)
         DB 059h, 059h, 007h, 026h, 08bh, 045h, 014h, 036h, 0a3h, 014h, 000h, 006h, 050h ; 0x4ab1
-        CALL    FAR PTR @Op40_35cc$qnv                 ; 0x4abe 9a +st3 -> (40,0x35cc) EMITTED
+        CALL    FAR PTR @Op40_35cc$qnv           ; 0x4abe 9a +st3 -> (40,0x35cc) RELIT (step 2b; was REVERT2LIT)
         DB 059h, 007h, 03dh, 0ffh, 0ffh, 074h, 012h, 026h, 03bh, 045h, 016h, 074h, 00ch ; 0x4ac3
         DB 026h, 0ffh, 075h, 016h, 006h                ; 0x4ad0
-        CALL    FAR PTR @Op40_273b$qnv                 ; 0x4ad5 9a +st3 -> (40,0x273b) EMITTED
+        CALL    FAR PTR @Op40_273b$qnv           ; 0x4ad5 9a +st3 -> (40,0x273b) RELIT (step 2b; was REVERT2LIT)
         DB 059h, 007h, 09ch, 083h, 07eh, 006h          ; 0x4ada
-        DB 001h, 083h, 056h, 006h, 000h, 09dh, 08bh, 0e5h, 05dh, 0eah, 0ffh, 0ffh, 000h, 000h, 056h, 057h ; 0x4ae0
+        DB 001h, 083h, 056h, 006h, 000h, 09dh, 08bh, 0e5h, 05dh, 0eah ; 0x4ae0
+        DD      FAR PTR THROW                    ; 0x4aea st3 -> KERNEL.38 EMITTED (step 2b)
+@Op1_4aee$qnv:                           ; = iso 0x4aee (the 017 §2.2 label-round Tier B public)
+        DB 056h, 057h ; 0x4aee
         DB 06ah, 051h, 090h, 00eh, 0e8h, 0a1h, 0fah, 059h, 089h, 016h, 074h, 044h, 0a3h, 072h, 044h, 00bh ; 0x4af0
         DB 006h, 074h, 044h, 075h, 00eh, 06ah, 003h, 01eh, 068h, 076h, 044h, 090h, 00eh, 0e8h, 082h, 004h ; 0x4b00
         DB 083h, 0c4h, 006h, 0ffh, 036h, 03ah, 000h, 0ffh, 036h, 074h, 044h, 0ffh, 036h, 072h, 044h, 06ah ; 0x4b10
         DB 050h                                        ; 0x4b20
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x4b21 9a +st3 -> IMPORT#2:49 EMITTED
-        DB 05fh, 05eh, 0cbh, 056h, 057h, 0a1h, 072h, 044h, 00bh, 006h ; 0x4b26
+        CALL    FAR PTR GETMODULEFILENAME        ; 0x4b21 9a +st3 -> KERNEL.31 RELIT (step 2b; was REVERT2LIT)
+        DB 05fh, 05eh, 0cbh ; 0x4b26
+@Op1_4b29$qnv:                           ; = iso 0x4b29 (the 017 §2.2 label-round Tier B public)
+        DB 056h, 057h, 0a1h, 072h, 044h, 00bh, 006h ; 0x4b29
         DB 074h, 044h, 074h, 010h, 0ffh, 036h, 074h, 044h, 0ffh, 036h, 072h, 044h, 090h, 00eh, 0e8h, 0b6h ; 0x4b30
         DB 0fah, 083h, 0c4h, 004h, 05fh, 05eh, 0cbh, 000h ; 0x4b40
 FN4b48:
@@ -227,8 +250,8 @@ FN4daa:
         DB 0c4h, 016h, 08ch, 0dah, 0b8h, 0a2h, 085h, 05fh, 05eh, 0c9h, 04dh, 0cbh ; 0x4e00
 
 ; DEBT rows:
-;   0x4a8b st3 -> IMPORT#2:55 RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x4aea st3 -> IMPORT#2:56 RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+;   0x4a8b st3 -> IMPORT#2:55 EMITTED (step 2b record program)
+;   0x4aea st3 -> IMPORT#2:56 EMITTED (step 2b record program)
 
 _TEXT  ENDS
         END

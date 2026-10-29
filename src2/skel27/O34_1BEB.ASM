@@ -12,6 +12,8 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w3a, org run 20261024-0109, lane WaveW3a.
 ; MINTS 004-st3-mint (fn=2, data=1, record-demand asserted):
 ;   @Op34_1c0f$qnv@0x1c0f, @Op34_1d6a$qnv@0x1d6a, @Op34_1dc5$qnv@0x1dc5
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @DynListFetch$qnv@0x24 (iso-true 0022:1c0f)
 
 
         .286
@@ -27,12 +29,15 @@
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
-        PUBLIC  @Op34_1c0f$qnv, @Op34_1d6a$qnv, @Op34_1dc5$qnv
+        PUBLIC  @Op34_1c0f$qnv, @Op34_1d6a$qnv, @Op34_1dc5$qnv, _O34_1c0f
+        PUBLIC  @DynListFetch$qnv
 
         DB 0ffh, 0ffh, 000h, 000h, 087h, 020h, 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x1beb | st3@ (4,0x294a) park @0x1beb
         DB 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x1bf9
         DB 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh                                   ; 0x1c07
 @Op34_1c0f$qnv:
+_O34_1c0f:
+@DynListFetch$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh                                               ; 0x1c0f | st2@ (57,0x2398) park @0x1c10; st5@ (34,0x1beb) park @0x1c0d
         DB 0ech, 01eh, 08eh, 0d8h, 0b8h, 02ch, 000h                                          ; 0x1c15 | st2@ (34,0x0be6) park @0x1c22
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1c1c st3@ (1,0x4106) EMITTED

@@ -42,12 +42,15 @@
 ; reconciliation, and the hub verdicts.
 ; BYTE SEGDEF (start 0x2faf ODD - the odd-start law).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 003-w4d, org run 20261024-0800, lane W4d.
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @ScenePair6$qnvt1t2t3@0x338 (iso-true 002a:32e7)
 
         .286
 
         PUBLIC  @Op42_3205$qnv
 SEG42C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG42C
+        PUBLIC  @ScenePair6$qnvt1t2t3
 
         DB 06ah, 049h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 002h, 089h, 056h, 0fch, 089h ; 0x2faf | st3@ (1,0x402a) park @0x2fb2
         DB 046h, 0fah, 00bh, 0c2h, 074h, 02bh, 0c7h, 046h, 0e8h, 00eh, 000h, 08ah, 046h, 00eh ; 0x2fbd
@@ -92,6 +95,8 @@ SEG42C  SEGMENT BYTE PUBLIC 'CODE'
         DB 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 087h, 020h, 0fah, 0ffh, 000h, 000h, 000h, 000h ; 0x31df | st3@ (8,0x1a52) park @0x31e1
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h ; 0x31ed
         DB      0FFh, 0FFh, 006h, 000h, 005h, 000h, 000h, 000h, 0FFh, 0FFh  ; 0x31fb | st5@ (42,0x31e1) park @0x3203
+        PUBLIC  _O42_3205                   ; T32MINT T2 re-home mint (readout 102): iso-true 42:0x3205 = base 0x2faf + idx 0x256 (iso demand record 53:0x1c61)
+_O42_3205:
 @Op42_3205$qnv:
         DB      0B8h, 0FFh, 0FFh, 045h  ; 0x3205 | 0x31fb | st2@ (57,0x2a6e) park @0x3206
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 026h, 000h, 09ah, 0ffh, 0ffh, 000h, 000h ; 0x3209 | st3@ (1,0x4106) park @0x3213
@@ -109,7 +114,9 @@ SEG42C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 083h, 0c4h, 004h, 08bh, 046h, 0dch, 036h, 0a3h, 014h, 000h, 08dh, 066h, 0feh ; 0x32b1
         DB 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 087h, 020h, 0fah, 0ffh, 000h, 000h ; 0x32bf | st3@ (8,0x1b47) park @0x32c3
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h ; 0x32cd
-        DB 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh, 0b8h, 0ffh ; 0x32db | st2@ (57,0x2a6e) park @0x32e8; st5@ (42,0x32c3) park @0x32e5
+        DB 000h,000h,0ffh,0ffh,006h,000h,005h,000h,000h,000h,0ffh,0ffh
+@ScenePair6$qnvt1t2t3:
+        DB 0b8h,0ffh
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 026h, 000h, 09ah, 0ffh, 0ffh ; 0x32e9 | st3@ (1,0x4106) park @0x32f5
         DB 000h, 000h, 0b8h, 0ffh, 0ffh, 0bbh, 0ffh, 0ffh, 09ah, 0ffh, 0ffh, 000h, 000h, 066h ; 0x32f7 | st3@ (55,0x0000) park @0x3300; st5@ (42,0x32d1) park @0x32fd; st2@ (42,0x0000) park @0x32fa
         DB 06ah, 0ffh, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 02dh, 0e0h, 083h, 0c4h ; 0x3305

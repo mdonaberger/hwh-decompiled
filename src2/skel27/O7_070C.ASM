@@ -10,6 +10,8 @@
 ; SEG07C stub byte retires (empty SEGDEF retained).
 ; WORD SEGDEF (start 0x070c even).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w2d, org run 20261024-0025, lane WaveW2d.
+; MINTS 092-mintall16 (fn=0, data=1; the 114-name carrier-vacate mint, iso-true):
+;   @DynListOp$qnvus@0x11f (iso-true 0007:082b)
 
         .286
 
@@ -24,6 +26,7 @@
 
 SEG07C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG07C
+        PUBLIC  @DynListOp$qnvus
 
         DB 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x070c | st3@ (4,0x294a) park @0x070c
         DB 000h, 000h, 000h, 000h, 0e0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh; 0x071a | st5@ (7,0x070c) park @0x0726
@@ -50,7 +53,9 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h; 0x07fd | st2@ (57,0x0392) park @0x0800
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x080b st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h, 026h, 0ffh, 077h, 012h, 0c4h, 01eh, 00ch; 0x0810
-        DB 04fh, 026h, 0ffh, 09fh, 00ch, 004h, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh, 0b8h; 0x081e
+        DB 04fh,026h,0ffh,09fh,00ch,004h,083h,0c4h,004h,01fh,05dh,04dh,0cbh
+@DynListOp$qnvus:
+        DB 0b8h
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                  ; 0x082c | st2@ (57,0x0392) park @0x082c
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0837 st3@ (1,0x4106) EMITTED
         DB 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h, 026h, 0ffh, 077h, 012h; 0x083c

@@ -8,7 +8,7 @@
 ; Segment census (per binary): fns 48 H (4,220 B in fns) / 3 U (179 B in fns); fixups 182 H / 4 U; by-stype H st2 2 / st3 178 / st5 2; U st3 4. THE VARIANT LAW (readout 003-bespoke-scope sec 2): per-binary content, per-side cells, per-side gates (chain length + obj_gate 0-drift); the H chain mints EXACTLY the entry-table public @Op2_0289$qnv; the U trio mints none.
 ; zone md5 274c70e228bec38dd0f93ebbfb6f5660 fixups 4 span 179 B
 ; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x3, (4,*) x1 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; the trio mints none (UNLOCK seg 2 has no export)); IMP: none; ; ZERO self 9a far-calls (no fold sites); st5 x0 imm-lits (target-true, EXE DGROUP cutover rebind).
-; WIRING HANDOFF (NOT applied this round - ticket 006-exe-f4-2; wiring is the CEO round): TASM /ml /t; SEG02C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PA2A pad sits - the first OBJ after EXT43.OBJ in both RSPs, S43H16.RSP line 4 / S43UNL.RSP line 3; the S43PA2AH/S43PA2AU pads RETIRE in that round; DEF entry-table row for the HH16 side: WINNETSETUPDIALOGPROC @1 = (2,0x0289), served by this chain's public @Op2_0289$qnv; UNLOCK.DEF carries NO seg-2 export - entry table 3 movable, none in seg 2; ticket 006-exe-f4-2, wiring is the CEO round); WORD SEGDEF at the 0x0000 start; mints 0 (the entry-table mint law).
+; WIRING HANDOFF (NOT applied this round - ticket 006-exe-f4-2; wiring is the CEO round): TASM /ml /t; SEG02C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PA2A pad sits - the first OBJ after EXT43.OBJ in both RSPs, S43H16.RSP line 4 / S43UNL.RSP line 3; the S43PA2AH/S43PA2AU pads RETIRE in that round; DEF entry-table row for the HH16 side: WINNETSETUPDIALOGPROC @1 = (2,0x0289), served by this chain's public @Op2_0289$qnv; UNLOCK.DEF carries NO seg-2 export - entry table 3 movable, none in seg 2; ticket 006-exe-f4-2, wiring is the CEO round); WORD SEGDEF at the 0x0000 start; mints 1 (the @Op2_0000 offset-0 FP base, 052 Â§3.3 / readout 054; UNLOCK seg 2 has no entry-table export).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 006-exe-f4-2, org run 20261027-1100, lane ExeF4. THE VARIANT LAW: per-binary chains (HH16 live exported code vs UNLOCK stub trio), per-side obj_gate 0-drift + chain-length equality; wired by the CEO round (RSPs + S43.BAT + STAGE43.SH + DEF rows).
 
         .286
@@ -16,10 +16,16 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op4_0717$qnv:FAR
 
+        PUBLIC  @Op2_0000$qnv
+
 SEG02C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG02C
 
 FN0000:
+@Op2_0000$qnv:                          ; = FN0000 (the SEG02C offset-0 FP base, 052 Â§3.3 / readout 054)
+; FISRQQ re-homed to the frame-0 ABSOLUTE public 00632h (readout 091):
+; the segment-relative (2,0) form overflowed TLINK's fixup x438 (boot 8);
+; fp_sidecar.py synthesizes the S1FPINI2-shape absolute PUBDEF at window.
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 002h, 000h ; 0x0000
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000d 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c6h, 046h, 0fdh, 000h, 08ah, 046h, 0fdh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0012

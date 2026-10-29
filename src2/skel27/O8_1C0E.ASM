@@ -29,7 +29,7 @@
 
         .286
 
-        PUBLIC  @Op8_1fdf$qnv
+        PUBLIC  @Op8_1fdf$qnv, _O8_1fdf
 SEG08C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG08C
 
@@ -104,6 +104,7 @@ SEG08C  SEGMENT WORD PUBLIC 'CODE'
         DB 06fh, 06bh, 065h, 06eh, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h ; 0x1fc6 | st3@ (8,0x227d) park @0x1fcb
         DB      000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h  ; 0x1fd4 | 0x1fd4
 @Op8_1fdf$qnv:
+_O8_1fdf:
         DB      057h, 000h, 003h  ; 0x1fdf
         DB 000h, 026h, 000h, 000h, 000h, 077h, 010h, 032h, 000h, 03eh, 000h, 000h, 000h, 000h ; 0x1fe2
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 011h, 000h, 011h, 000h, 0ffh ; 0x1ff0 | st3@ (53,0x0cb2) park @0x1ffd

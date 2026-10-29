@@ -52,11 +52,16 @@
         PUBLIC  @Op25_1450$qnv
         PUBLIC  @Op25_1473$qnv
         PUBLIC  @Op25_17af$qnv
+        PUBLIC  @Op25_13e3$qnv
+        PUBLIC  @Op25_148e$qnv
+        PUBLIC  @Op25_14f4$qnv
+        PUBLIC  @Op25_158a$qnv
 
 SEG25C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG25C
 
 FN13e3:
+@Op25_13e3$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x13e3
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x13f0 9a +st3 -> (1,0x41cb) EMITTED
         DB 0a0h, 0a0h, 017h, 050h                      ; 0x13f5
@@ -92,6 +97,7 @@ FN1473:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x147f 9a +st3 -> (1,0x41cb) EMITTED
         DB 08ah, 046h, 006h, 0a2h, 0a0h, 017h, 01fh, 05dh, 04dh, 0cbh ; 0x1484
 FN148e:
+@Op25_148e$qnv:
         DB 08ch, 0d0h                                  ; 0x148e
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x1490
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x149b 9a +st3 -> (1,0x41cb) EMITTED
@@ -108,6 +114,7 @@ FN148e:
         DB 083h, 07eh, 0fah, 000h, 074h, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 08dh, 066h, 0feh ; 0x14e0
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x14f0
 FN14f4:
+@Op25_14f4$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h ; 0x14f4
         DB 000h                                        ; 0x1500
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1501 9a +st3 -> (1,0x41cb) EMITTED
@@ -122,6 +129,7 @@ FN14f4:
         DB 01fh, 08bh, 0c6h, 003h, 0c0h, 003h, 0d8h, 026h, 0c7h, 007h, 0ffh, 0ffh, 046h, 03bh, 0f7h, 07ch ; 0x1570
         DB 0e9h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1580
 FN158a:
+@Op25_158a$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x158a
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x1590
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1596 9a +st3 -> (1,0x41cb) EMITTED

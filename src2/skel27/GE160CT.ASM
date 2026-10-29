@@ -29,6 +29,11 @@
 ; (the in-band vt selector; seg-27 vt region unlanded, G2 ledger).
 ;
 ; PUBLIC: @PoseCreateE$qnvusus (old spelling).
+; MINTS 092-mintall16 (the 114-name carrier-vacate mint, iso-true):
+;   @PoseReset$qnv seated at 0x1698 (= cell end, 0x160c+0x8c; iso
+;   001b:1698). The label rides INSIDE SEG27 (a post-END label =
+;   absolute -> TASM "Can't make variable public"); the self-EXTRN
+;   retired (the 0x166c demand resolves intra-module = st3 self).
 
         .386
 
@@ -40,7 +45,6 @@
         EXTRN   @FarAlloc$qus:FAR
         EXTRN   @BaseInit$qnv:FAR
         EXTRN   @ListOpen28$qnv:FAR
-        EXTRN   @PoseReset$qnv:FAR
         EXTRN   @MenuAppendAll$qnvusus:FAR
 
         _DATA   SEGMENT WORD PUBLIC 'DATA'
@@ -49,6 +53,7 @@
 
         SEG27   SEGMENT WORD USE16 PUBLIC 'CODE'
         PUBLIC  @PoseCreateE$qnvusus
+        PUBLIC  @PoseReset$qnv
         ASSUME  cs:SEG27
 
         ; ; 0x160c b8 +st2@0x160d
@@ -69,12 +74,13 @@ GELIVE:
         DB      000h,0FFh,076h,008h,050h                        ; 0x1659 |..v.P|
         call    FAR PTR @ListOpen28$qnv                ; 0x165e 9a +st3 (emitted fixup)
         DB      083h,0C4h,004h,0FFh,076h,008h,0FFh,076h,006h    ; 0x1663 |....v..v.|
-        call    FAR PTR @PoseReset$qnv                 ; 0x166c 9a +st3 (emitted fixup)
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x166c 9a +st3 -> (27,0x1698) self (iso st3-internal @0x166d) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite `0e e8 rel16 90` breaks the disk image law; record to G2)
         DB      083h,0C4h,004h,0FFh,076h,00Ch,0FFh,076h,00Ah,0FFh,076h,008h,0FFh,076h,006h; 0x1671 |....v..v..v..v.|
-        call    FAR PTR @MenuAppendAll$qnvusus         ; 0x1680 9a +st3 (emitted fixup)
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x1680 9a +st3 -> (27,0x17c7) @MenuAppendAll$qnvusus (iso st3-internal @0x1681) RE-FILED 100-mintaudit law (CEO boot #20 residual: the 26-row sweep missed this one; TLINK same-seg far->near rewrite `0e e8 rel16` breaks the disk-image law; record to G2)
         DB      083h,0C4h,008h                                  ; 0x1685 |...|
 GELRET:
         DB      066h,036h,0FFh,006h,010h,000h,08Bh,056h,008h,08Bh,046h,006h,01Fh,05Dh,04Dh,0CBh; 0x1688 |f6.....V..F..]M.|
+@PoseReset$qnv:
 
         SEG27   ENDS
         END

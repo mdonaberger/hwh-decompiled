@@ -14,7 +14,7 @@
 ; Segment census: 54 fns (1E-class) 5,558 B + 34 runs 5,697 B = 11,255 checksum-true (both binaries, identical span tables); 359 fixups by-tgt 1:70 21:1 3:4 IMP:284; by-stype st2 2 / st3 309 / st5 48; 309 far-call sites.; 284 of the rows are IMPORT-band imm/call sites (@OpIMP umbrella; parked RAW where not 9a)
 ; zone md5 f8f9c3a5897efea62892e50910599789 fixups 48 span 1575 B
 ; DEBT CLASSES: st3 -> (1,*) CRT x70, (21,*) x1, (IMP,*) x238 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; zero standing @Op scaffolds - no publics this round); IMP:x284 -> @OpIMP umbrellas (IMPORT#0/#1/#2/#3 band, 4 modref, landed, no IMPORT.LIB rows); ; ZERO self 9a far-calls (no fold sites); st5 x48 imm-lits (target-true, EXE DGROUP cutover rebind).
-; WIRING (applied same-round, ticket 002-exe-w5): TASM /ml /t; SEG03C group in both EXE RSPs target-offset order (this chain slots between the shrunk S43PA2 pad (now SEG02C only) and the new S43PA2B pad (SEG04C..SEG06C); DEF ordinal 3 by first appearance); WORD SEGDEF at the 0x0000 start; mints 0 (zero standing scaffolds - zero publics).
+; WIRING (applied same-round, ticket 002-exe-w5): TASM /ml /t; SEG03C group in both EXE RSPs target-offset order (this chain slots between the shrunk S43PA2 pad (now SEG02C only) and the new S43PA2B pad (SEG04C..SEG06C); DEF ordinal 3 by first appearance); WORD SEGDEF at the 0x0000 start; mints 0 standing scaffolds + the @Op3_0000 offset-0 FP base (052 Â§3.3 / readout 054).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 002-exe-w5, org run 20261024-0800, lane ExeW5. WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 
         .286
@@ -25,10 +25,16 @@
         EXTRN   @OpIMP_0002$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
 
+        PUBLIC  @Op3_0000$qnv
+
 SEG03C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG03C
 
 FN0000:
+@Op3_0000$qnv:                          ; = FN0000 (the SEG03C offset-0 FP base, 052 Â§3.3 / readout 054)
+; FICRQQ re-homed to the frame-0 ABSOLUTE public 00e32h (readout 091):
+; the segment-relative (3,0) form overflowed TLINK's fixup x438 (boot 8);
+; fp_sidecar.py synthesizes the S1FPINI2-shape absolute PUBDEF at window.
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 008h, 000h ; 0x0000
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000d 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h, 006h, 056h, 066h, 06ah, 000h, 06ah, 001h ; 0x0012

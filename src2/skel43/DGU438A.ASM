@@ -13,7 +13,10 @@ _DATA   SEGMENT WORD PUBLIC 'DATA'
         DB 073h, 063h, 061h, 06eh, 066h, 020h, 03ah, 020h, 066h, 06ch, 06fh, 061h, 074h, 069h, 06eh, 067h ; 0x4390
         DB 020h, 070h, 06fh, 069h, 06eh, 074h, 020h, 066h, 06fh, 072h, 06dh, 061h, 074h, 073h, 020h, 06eh ; 0x43a0
         DB 06fh, 074h, 020h, 06ch, 069h, 06eh, 06bh, 065h, 064h, 000h, 057h, 049h, 04eh, 038h, 037h, 045h ; 0x43b0
-        DB 04dh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 04fh, 075h, 074h, 020h, 06fh, 066h ; 0x43c0
+        DB 04dh, 000h, 000h, 000h ; 0x43c0 (TailSeat129 CEO split: the @Dg43_43c4$qnv co-label seat)
+        PUBLIC  @Dg43_43c4$qnv
+@Dg43_43c4$qnv:
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 04fh, 075h, 074h, 020h, 06fh, 066h ; 0x43c4
         DB 020h, 06dh, 065h, 06dh, 06fh, 072h, 079h, 000h, 052h, 075h, 06eh, 074h, 069h, 06dh, 065h, 020h ; 0x43d0
         DB 045h, 072h, 072h, 06fh, 072h, 03ah, 020h, 053h, 074h, 061h, 063h, 06bh, 020h, 04fh, 076h, 065h ; 0x43e0
         DB 072h, 066h, 06ch, 06fh, 077h, 000h, 050h, 075h, 072h, 065h, 020h, 076h, 069h, 072h, 074h, 075h ; 0x43f0

@@ -56,6 +56,13 @@
 ;   EXT27.OBJ's live public; EXT27 retires from link A at this cutover).
 ; - @Fstrcmp$qnct1: the deferred S1STRMEM-public option (003-s1-strings)
 ;   was not taken; the mint stands until the CEO moves it.
+; - 6 mints RETIRED 085-mint16 (2026-10-28, atomic with the owner-cell
+;   landings; duplicate-public law): @BaseInit -> O29_14F2.ASM 0x18d0,
+;   __errorExitBox -> S1EXITC.ASM 0x5030, _Ord12Pair -> O12_1A8E.ASM
+;   0x1c58, @Op1_0f26 -> S1STRMEM.ASM 0x0f26, @Op1_47c9 -> S1HEAPB.ASM
+;   0x47c9 (piece-end boundary), @Op1_47eb -> HSPUSH.OBJ PUBDEF row
+;   (piece +6 = 0x47eb; image-neutral). The remaining +11/+9 rows stand
+;   until the whole-module vacate (078 step 2).
 ; EXT27AV.ASM's 8 alias EXTRNs resolve to this module's publics in
 ; link A (the far-jmp aliases jump FAR PTR across modules; both now in
 ; SEG53C). +170 B in the SEG53C carrier; the G2 record-debt ledger
@@ -67,9 +74,6 @@
 
 SEG53C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG53C
-        PUBLIC  @BaseInit$qnv
-@BaseInit$qnv:
-        DB 0CBh                         ; retf - inert (scaffold - EXT27 retirement)
         PUBLIC  @CachePut$qnvt1
 @CachePut$qnvt1:
         DB 0CBh                         ; retf - inert (scaffold - EXT27 retirement)
@@ -554,9 +558,11 @@ SEG53C  SEGMENT WORD PUBLIC 'CODE'
         DB 0CBh                         ; retf - inert (scaffold - EXT27 retirement)
 ; ---- 001-ord1-parity tail-vacate mints (2026-10-23, +11): the CWL
 ; ---- pull roots + the F_CHKSTK@ demand after the H_CHKSTK.OBJ drop.
-        PUBLIC  F_CHKSTK@
-F_CHKSTK@:
-        DB 0CBh                         ; retf - mint (chkstk demand root)
+; ---- 063 G2 iso-true lift (2026-10-27): the F_CHKSTK@ mint DELETED
+; ---- here - re-homed to S1HEAPA.ASM (the @Op1_4106$qnv seat, label
+; ---- mint in the same owner edit round). Module shrinks 171 -> 170 B;
+; ---- the downstream EXT27AM mint seats shift -1 B; T32MINT re-bases
+; ---- 0x1DD8 -> 0x1DD7.
 ; ---- 002-wire-compose mint retirement (2026-10-23, org 20261023-2124):
 ; ---- the __WEP mint DELETED - the real body lands seg2 0x1dd1 in
 ; ---- S2TAIL.ASM (PUBLIC __WEP, FUN_1008_1dd1 return-1 retf 2 stub).
@@ -565,9 +571,8 @@ F_CHKSTK@:
 ; ---- __WEP` demand re-binds to S2TAIL's body at link and renders the
 ; ---- target form 9a ff ff 00 00 + st3 -> (2,0x1dd1); the CWL wep.c
 ; ---- pull stays dead (the name is defined in-link either way).
-        PUBLIC  __errorExitBox
-__errorExitBox:
-        DB 0CBh                         ; retf - mint (errexit pull root)
+; ---- 085-mint16: the __errorExitBox retf row RETIRED - the real body
+; ---- labels S1EXITC.ASM 0x5030 (FUN_1000_5030); atomic (duplicate law).
         PUBLIC  _fflush
 _fflush:
         DB 0CBh                         ; retf - mint (fflush pull root)
@@ -610,9 +615,6 @@ _free:
         PUBLIC  _O48New
 _O48New:
         DB 0CBh                         ; retf - inert (scaffold (1,0x402a))
-        PUBLIC  _Ord12Pair
-_Ord12Pair:
-        DB 0CBh                         ; retf - inert (scaffold (12,0x1c58))
         PUBLIC  _O48Disp14
 _O48Disp14:
         DB 0CBh                         ; retf - inert (scaffold; slot DGROUP:0x4f20 runtime-populated)
@@ -622,15 +624,11 @@ _O48Disp1C:
         PUBLIC  _O48Disp2C
 _O48Disp2C:
         DB 0CBh                         ; retf - inert (scaffold; slot DGROUP:0x4f38 runtime-populated)
-        PUBLIC  @Op1_0f26$qnv
-@Op1_0f26$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x0f26); seg-2 demand)
-        PUBLIC  @Op1_47c9$qnv
-@Op1_47c9$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x47c9); FSCOPY member owns bytes)
-        PUBLIC  @Op1_47eb$qnv
-@Op1_47eb$qnv:
-        DB 0CBh                         ; retf - inert (scaffold (1,0x47eb); seg-2 demand)
+        ; 085-mint16 (2026-10-28): the @Op1_0f26/47c9/47eb retf trio RETIRED -
+        ; the real labels landed S1STRMEM.ASM 0x0f26, S1HEAPB.ASM 0x47c9
+        ; (piece-end boundary) and the HSPUSH.OBJ PUBDEF row (piece +6 =
+        ; 0x47eb). Atomic with the mints (duplicate-public law); trio
+        ; -3 B, module -6 B with the other three rows.
         ; 001-converge32 (org 20261024-0025, w2b-manifest sec.4): the
         ; @Op23_16d5$qnv inert trio RETIRED - O23_15E7.ASM (ord 23,
         ; 6,552 B) re-PUBLICs it at its true offset (0x16d5; the landed

@@ -21,6 +21,15 @@
 ; before WINMEM.OBJ (lands 0x446d odd). Segdef BYTE.
 ; MINTS 004-st3-mint (fn=0, data=1, record-demand asserted):
 ;   @Op1_3fbe$qnv@0x3fbe
+; MINTS 092-mintall16 (fn=3, data=5; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_3cc8$qnv@0x0 (iso-true 0001:3cc8)
+;   @FarFree$qnv@0x2c2 (iso-true 0001:3f8a)
+;   @FarFree$qnvt1@0x2c2 (iso-true 0001:3f8a)
+;   @Op1_3fa4$qnv@0x2dc (iso-true 0001:3fa4)
+;   @FarAlloc$qus@0x362 (iso-true 0001:402a)
+;   @MenuEntry@0$bnew$qui@0x362 (iso-true 0001:402a)
+;   @FarAllocW$qus@0x3b8 (iso-true 0001:4080)
+;   @Op1_4080$qnv@0x3b8 (iso-true 0001:4080)
 
 
         .286
@@ -31,13 +40,25 @@
         PUBLIC  @Op1_3f8a$qnv
         PUBLIC  @Op1_402a$qnv
         PUBLIC  @Op1_4106$qnv
+        PUBLIC  _O1_3f8a
+        PUBLIC  _O1_402a
+        PUBLIC  F_CHKSTK@
 _TEXT   SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
         PUBLIC  @Op1_3fbe$qnv
+        PUBLIC  @Op1_3cc8$qnv
+        PUBLIC  @FarFree$qnv
+        PUBLIC  @FarFree$qnvt1
+        PUBLIC  @Op1_3fa4$qnv
+        PUBLIC  @FarAlloc$qus
+        PUBLIC  @MenuEntry@0$bnew$qui
+        PUBLIC  @FarAllocW$qus
+        PUBLIC  @Op1_4080$qnv
 
 
 F3CC8_FARHEAP:
+@Op1_3cc8$qnv:
         DB 045h,055h,08bh,0ech,083h,0ech,01ch,056h,057h,0c7h,046h,0f4h,001h,000h,0c7h,046h ; 0x3cc8
         DB 0f2h,000h,000h ; 0x3cd8
         CALL    FAR PTR @Op55_3cb6$qnv
@@ -100,11 +121,15 @@ F3CC8_FARHEAP:
 
 F3F8A_FARFREE1:
 @Op1_3f8a$qnv:
-        DB      045h, 055h, 08Bh, 0ECh, 056h, 057h, 0FFh, 076h, 008h, 0FFh, 076h, 006h, 090h, 00Eh, 0E8h, 016h  ; 0x3f8a | 0x3f8a
+_O1_3f8a:
+@FarFree$qnvt1:
+@FarFree$qnv:
+        DB      045h, 055h, 08Bh, 0ECh, 056h, 057h, 0FFh, 076h, 008h, 0FFh, 076h, 006h, 090h, 00Eh, 0E8h, 016h  ; 0x3f8a | 0x3f8a | 0x3f8a
         DB 006h ; 0x3f9a  ; e8 -> 0x45b1 rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,004h,05fh,05eh,05dh,04dh,0cbh,000h ; 0x3f9b
 
 F3FA4_FARFREE2:
+@Op1_3fa4$qnv:
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,076h,008h,0ffh,076h,006h,090h,00eh,0e8h,0d5h ; 0x3fa4
         DB 0ffh ; 0x3fb4  ; e8 -> 0x3f8a rel16 (self-resolves at final layout; L8)
         DB 083h,0c4h,004h,05fh,05eh,05dh,04dh,0cbh,000h ; 0x3fb5
@@ -128,7 +153,10 @@ F4000_NEWRELSE:
 
 F402A_MALLOCRT:
 @Op1_402a$qnv:
-        DB      045h, 055h, 08Bh, 0ECh, 083h, 0ECh, 004h, 056h, 057h, 0C7h, 046h, 0FEh, 000h, 000h, 0C7h, 046h  ; 0x402a | 0x402a
+_O1_402a:
+@MenuEntry@0$bnew$qui:
+@FarAlloc$qus:
+        DB      045h, 055h, 08Bh, 0ECh, 083h, 0ECh, 004h, 056h, 057h, 0C7h, 046h, 0FEh, 000h, 000h, 0C7h, 046h  ; 0x402a | 0x402a | 0x402a
         DB 0fch,000h,000h,083h,07eh,006h,000h,074h,005h,08bh,046h,006h,0ebh,003h,0b8h,001h ; 0x403a
         DB 000h,089h,046h,006h,0ebh,008h,00eh,0e8h,0ach,0ffh ; 0x404a  ; e8 -> 0x4000 rel16 (self-resolves at final layout; L8)
         DB 0ffh,01eh,0b8h,050h,0ffh,076h,006h,090h,00eh,0e8h,0f2h,004h ; 0x4054  ; e8 -> 0x4552 rel16 (self-resolves at final layout; L8)
@@ -136,6 +164,8 @@ F402A_MALLOCRT:
         DB 0bah,050h,075h,0dch,08bh,056h,0feh,08bh,046h,0fch,05fh,05eh,0c9h,04dh,0cbh,000h ; 0x4070
 
 F4080_MALLOCW:
+@Op1_4080$qnv:
+@FarAllocW$qus:
         DB 045h,055h,08bh,0ech,056h,057h,0ffh,076h,006h,090h,00eh,0e8h,09ch,0ffh ; 0x4080  ; e8 -> 0x402a rel16 (self-resolves at final layout; L8)
         DB 059h,05fh,05eh,05dh,04dh,0cbh ; 0x408e
 
@@ -155,7 +185,8 @@ F40EA_REALLOCW:
 
 F4106_STKCHK:
 @Op1_4106$qnv:
-        DB      05Bh, 05Ah, 02Bh, 0C4h, 073h, 014h, 0F7h, 0D8h, 036h, 08Bh, 00Eh, 00Ah, 000h, 081h, 0C1h, 040h  ; 0x4106 | 0x4106
+F_CHKSTK@:
+        DB      05Bh, 05Ah, 02Bh, 0C4h, 073h, 014h, 0F7h, 0D8h, 036h, 08Bh, 00Eh, 00Ah, 000h, 081h, 0C1h, 040h  ; 0x4106 | 0x4106 | 0x4106
         DB 004h,03bh,0c1h,076h,005h,08bh,0e0h,052h,053h,0cbh,0b8h,003h,000h,050h,01eh,0b8h ; 0x4116
         DB 014h,04ah,050h,090h,00eh,0e8h,002h,00fh ; 0x4126  ; e8 -> 0x5030 rel16 (self-resolves at final layout; L8)
 

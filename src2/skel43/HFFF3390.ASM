@@ -45,8 +45,17 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_480f$qnv:FAR
         EXTRN   @Op36_0de0$qnv:FAR
-        EXTRN   @OpIMP_0001$qnv:FAR
-        EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   BITBLT:FAR
+        EXTRN   CREATEBITMAP:FAR
+        EXTRN   CREATECOMPATIBLEBITMAP:FAR
+        EXTRN   CREATECOMPATIBLEDC:FAR
+        EXTRN   DELETEOBJECT:FAR
+        EXTRN   GETBITMAPBITS:FAR
+        EXTRN   REALIZEPALETTE:FAR
+        EXTRN   SELECTOBJECT:FAR
+        EXTRN   SELECTPALETTE:FAR
+        EXTRN   SETDIBITS:FAR
+        EXTRN   SETVIEWPORTORGEX:FAR
 
 SEG20C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG20C
@@ -58,10 +67,10 @@ FN2fff:
         DB 056h, 057h, 08bh, 076h, 00ch, 0ffh, 076h, 010h, 0ffh, 076h, 00eh, 066h, 00fh, 0bfh, 0c6h ; 0x3011
         DB 066h, 050h, 066h, 00fh, 0bfh, 046h, 00ah, 066h, 050h, 016h, 08dh, 086h, 0d2h, 0fbh, 050h, 00eh ; 0x3020
         DB 0e8h, 0ffh, 0feh, 083h, 0c4h, 010h, 0ffh, 076h, 006h, 0ffh, 076h, 00ah, 056h ; 0x3030; e8 -> 0x2f32 cross-cell
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x303d 9a +st3 -> IMPORT#1:51 EMITTED
+        CALL    FAR PTR CREATECOMPATIBLEBITMAP                ; 0x303d 9a +st3 -> IMPORT#1:51 EMITTED
         DB 08bh, 0f8h, 00bh, 0ffh, 074h, 01ah, 0ffh, 076h, 008h, 057h, 06ah, 000h, 056h, 0ffh ; 0x3042
         DB 076h, 014h, 0ffh, 076h, 012h, 016h, 08dh, 086h, 0d2h, 0fbh, 050h, 06ah, 000h ; 0x3050
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x305d 9a +st3 -> IMPORT#1:440 EMITTED
+        CALL    FAR PTR SETDIBITS                ; 0x305d 9a +st3 -> IMPORT#1:440 EMITTED
         DB 08bh, 0c7h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x3062
 FN306d:
         DB 08ch, 0d0h, 090h                            ; 0x306d
@@ -71,25 +80,25 @@ FN306d:
         DB 057h, 0c4h, 05eh, 00eh, 026h, 08bh, 047h, 006h, 0c4h, 05eh, 00eh, 026h, 02bh, 047h, 002h, 089h ; 0x3080
         DB 046h, 0fch, 0c4h, 05eh, 00eh, 026h, 08bh, 047h, 004h, 0c4h, 05eh, 00eh, 026h, 02bh, 007h, 089h ; 0x3090
         DB 046h, 0fah, 0ffh, 076h, 006h                ; 0x30a0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x30a5 9a +st3 -> IMPORT#1:52 EMITTED
+        CALL    FAR PTR CREATECOMPATIBLEDC                ; 0x30a5 9a +st3 -> IMPORT#1:52 EMITTED
         DB 08bh, 0f0h, 00bh, 0f6h, 074h, 06ch          ; 0x30aa
         DB 056h, 0c4h, 05eh, 00eh, 026h, 08bh, 047h, 002h, 0f7h, 0d8h, 050h, 0c4h, 05eh, 00eh, 026h, 08bh ; 0x30b0
         DB 007h, 0f7h, 0d8h, 050h, 066h, 06ah, 000h    ; 0x30c0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x30c7 9a +st3 -> IMPORT#1:480 EMITTED
+        CALL    FAR PTR SETVIEWPORTORGEX                ; 0x30c7 9a +st3 -> IMPORT#1:480 EMITTED
         DB 056h, 0ffh, 076h, 00ch                      ; 0x30cc
         DB 06ah, 000h                                  ; 0x30d0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x30d2 9a +st3 -> IMPORT#3:282 EMITTED
+        CALL    FAR PTR SELECTPALETTE                ; 0x30d2 9a +st3 -> IMPORT#3:282 EMITTED
         DB 056h                                        ; 0x30d7
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x30d8 9a +st3 -> IMPORT#3:283 EMITTED
+        CALL    FAR PTR REALIZEPALETTE                ; 0x30d8 9a +st3 -> IMPORT#3:283 EMITTED
         DB 0ffh, 076h, 014h                            ; 0x30dd
         DB 0ffh, 076h, 012h, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 0fah, 0ffh, 076h, 0fch, 056h ; 0x30e0
         DB 0ffh, 076h, 006h, 00eh, 0e8h, 008h, 0ffh, 083h, 0c4h, 010h, 08bh, 0f8h, 00bh, 0ffh, 074h, 016h ; 0x30f0; e8 -> 0x2fff intra-cell
         DB 057h, 066h, 0ffh, 076h, 01ah, 0ffh, 076h, 018h, 0ffh, 076h, 016h ; 0x3100
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x310b 9a +st3 -> IMPORT#1:74 EMITTED
+        CALL    FAR PTR GETBITMAPBITS                ; 0x310b 9a +st3 -> IMPORT#1:74 EMITTED
         DB 057h                                        ; 0x3110
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3111 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x3111 9a +st3 -> IMPORT#1:69 EMITTED
         DB 056h                                        ; 0x3116
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3117 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x3117 9a +st3 -> IMPORT#1:69 EMITTED
         DB 05fh, 05eh, 08dh, 066h                      ; 0x311c
         DB 0feh, 01fh, 05dh, 04dh, 0cbh                ; 0x3120
 FN3125:
@@ -128,39 +137,39 @@ FN31ac:
         CALL    FAR PTR @Op1_480f$qnv                  ; 0x3273 9a +st3 -> (1,0x480f) EMITTED
         DB 08bh, 046h, 0f8h, 02bh, 046h, 0f4h, 089h, 046h ; 0x3278
         DB 0fch, 08bh, 046h, 0f6h, 02bh, 046h, 0f2h, 089h, 046h, 0fah, 0ffh, 076h, 006h ; 0x3280
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x328d 9a +st3 -> IMPORT#1:52 EMITTED
+        CALL    FAR PTR CREATECOMPATIBLEDC                ; 0x328d 9a +st3 -> IMPORT#1:52 EMITTED
         DB 08bh, 0f0h, 00bh, 0f6h, 00fh, 084h, 0edh, 000h, 083h, 07eh, 0fch, 000h, 00fh, 08eh ; 0x3292
         DB 0e5h, 000h, 083h, 07eh, 0fah, 000h, 00fh, 08eh, 0ddh, 000h, 080h, 07eh, 0edh, 000h, 074h, 015h ; 0x32a0
         DB 056h, 0c4h, 05eh, 00eh, 026h, 08bh, 047h, 002h, 0f7h, 0d8h, 050h, 0c4h, 05eh, 00eh, 026h, 08bh ; 0x32b0
         DB 007h, 0f7h, 0d8h, 0ebh, 010h, 056h, 0c4h, 05eh, 00eh, 026h, 08bh, 047h, 002h, 0f7h, 0d8h, 050h ; 0x32c0
         DB 08bh, 046h, 0f2h, 0f7h, 0d8h, 050h, 066h, 06ah, 000h ; 0x32d0
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x32d9 9a +st3 -> IMPORT#1:480 EMITTED
+        CALL    FAR PTR SETVIEWPORTORGEX                ; 0x32d9 9a +st3 -> IMPORT#1:480 EMITTED
         DB 056h, 0ffh                                  ; 0x32de
         DB 076h, 00ch, 06ah, 000h                      ; 0x32e0
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x32e4 9a +st3 -> IMPORT#3:282 EMITTED
+        CALL    FAR PTR SELECTPALETTE                ; 0x32e4 9a +st3 -> IMPORT#3:282 EMITTED
         DB 056h                                        ; 0x32e9
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x32ea 9a +st3 -> IMPORT#3:283 EMITTED
+        CALL    FAR PTR REALIZEPALETTE                ; 0x32ea 9a +st3 -> IMPORT#3:283 EMITTED
         DB 080h                                        ; 0x32ef
         DB 07eh, 0edh, 000h, 074h, 033h, 0c4h, 05eh, 01eh, 026h, 083h, 07fh, 004h, 000h, 075h, 020h, 0ffh ; 0x32f0
         DB 076h, 0eah, 0ffh, 076h, 0eeh, 06ah, 001h, 06ah, 008h, 0ffh, 076h, 014h, 0ffh, 076h, 012h ; 0x3300
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x330f 9a +st3 -> IMPORT#1:48 EMITTED
+        CALL    FAR PTR CREATEBITMAP                ; 0x330f 9a +st3 -> IMPORT#1:48 EMITTED
         DB 0c4h, 05eh, 01eh, 026h, 089h, 047h, 004h, 08bh, 0f8h, 0ebh, 007h, 0c4h ; 0x3314
         DB 05eh, 01eh, 026h, 08bh, 07fh, 004h, 0ebh, 017h, 0ffh, 076h, 0eah, 0ffh, 076h, 0fah, 06ah, 001h ; 0x3320
         DB 06ah, 008h, 0ffh, 076h, 014h, 0ffh, 076h, 012h ; 0x3330
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3338 9a +st3 -> IMPORT#1:48 EMITTED
+        CALL    FAR PTR CREATEBITMAP                ; 0x3338 9a +st3 -> IMPORT#1:48 EMITTED
         DB 08bh, 0f8h, 00bh                            ; 0x333d
         DB 0ffh, 074h, 03eh, 056h, 057h                ; 0x3340
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3345 9a +st3 -> IMPORT#1:45 EMITTED
+        CALL    FAR PTR SELECTOBJECT                ; 0x3345 9a +st3 -> IMPORT#1:45 EMITTED
         DB 089h, 046h, 0e8h, 0ffh, 076h, 006h          ; 0x334a; e8 -> 0xaa4e cross-cell
         DB 0ffh, 076h, 0f4h, 0ffh, 076h, 0f2h, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 056h, 0ffh, 076h, 0f4h ; 0x3350
         DB 0ffh, 076h, 0f2h, 066h, 0ffh, 076h, 016h    ; 0x3360
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3367 9a +st3 -> IMPORT#1:34 EMITTED
+        CALL    FAR PTR BITBLT                ; 0x3367 9a +st3 -> IMPORT#1:34 EMITTED
         DB 056h, 0ffh, 076h, 0e8h                      ; 0x336c; e8 -> 0x330c intra-cell
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3370 9a +st3 -> IMPORT#1:45 EMITTED
+        CALL    FAR PTR SELECTOBJECT                ; 0x3370 9a +st3 -> IMPORT#1:45 EMITTED
         DB 080h, 07eh, 0edh, 000h, 075h, 006h, 057h    ; 0x3375
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x337c 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x337c 9a +st3 -> IMPORT#1:69 EMITTED
         DB 056h                                        ; 0x3381
-        CALL    FAR PTR @OpIMP_0001$qnv                ; 0x3382 9a +st3 -> IMPORT#1:69 EMITTED
+        CALL    FAR PTR DELETEOBJECT                ; 0x3382 9a +st3 -> IMPORT#1:69 EMITTED
         DB 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x3387
 
 ; DEBT rows:

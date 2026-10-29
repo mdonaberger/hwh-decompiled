@@ -45,6 +45,10 @@
 ; PROVIDERS (EXTRN demanded by this cell's far calls):
         EXTRN   @Op1_0113$qnv:FAR
         EXTRN   @Op1_14db$qnv:FAR
+        EXTRN   @Op40_36f0$qnv:FAR
+        EXTRN   @Op1_1b2b$qnv:FAR
+        EXTRN   @Op40_2839$qnv:FAR
+        EXTRN   __GetDGROUP:FAR
 
 ; wiring 20261022 (ticket 006-task-megawire): the parked ord-56 cells'
 ; far records (10+12+12 at 3cb6/3cdd/3d4e) bind these publics at the
@@ -52,6 +56,8 @@
 ; task-grammar-debt): the gate's ASM grammar now parses mangled names
 ; and pins @Op40_<off>$qnv labels to their offsets.
         PUBLIC  @Op40_3cb6$qnv
+        PUBLIC  @Op40_3c7a$qnv
+        PUBLIC  @Op40_3c76$qnv
         PUBLIC  @Op40_3cdd$qnv
         PUBLIC  @Op40_3d4e$qnv
 
@@ -62,29 +68,41 @@ Z3C2F:
         DB 001h, 000h, 001h, 000h, 00Ah, 000h, 0FFh, 0FFh, 000h, 000h, 042h, 061h, 064h, 05Fh, 063h, 061h ; 0x3c2f
         DB 073h, 074h, 000h, 000h, 001h, 000h, 001h, 000h, 00Ah, 000h, 0FFh, 0FFh, 000h, 000h, 042h, 061h ; 0x3c3f
         DB 064h, 05Fh, 074h, 079h, 070h, 065h, 069h, 064h, 000h, 000h, 004h, 000h, 010h, 020h, 00Ah, 000h ; 0x3c4f
-        DB 0FFh, 0FFh, 000h, 000h, 074h, 079h, 070h, 065h, 069h, 06Eh, 066h, 06Fh, 020h, 02Ah, 000h, 0FFh ; 0x3c5f  ; st3 (55,0x3c7a) RAW/DEBT; st3 (55,0x3c7a) RAW/DEBT
-        DB 0FFh, 000h, 000h, 000h, 000h, 000h, 000h, 0FFh, 0FFh, 000h, 000h, 008h, 000h, 003h, 000h, 026h ; 0x3c6f  ; st3 (55,0x36f0) RAW/DEBT
+        DD      FAR PTR @Op40_3c7a$qnv            ; 0x0030 dd +st3 -> (40,0x3c7a) X2942
+        DB 074h, 079h, 070h, 065h, 069h, 06eh, 066h, 06fh, 020h, 02ah, 000h  ; 0x3c63
+        DD      FAR PTR @Op40_3c7a$qnv            ; 0x003f dd +st3 -> (40,0x3c7a) X2942
+        DB 000h, 000h, 000h, 000h                 ; 0x3c72
+@Op40_3c76$qnv:                         ; = the X2942 provider mint (seg 40 offset 0x3c76)
+        DD      FAR PTR @Op40_36f0$qnv            ; 0x0047 dd +st3 -> (40,0x36f0) X2942
+@Op40_3c7a$qnv:                         ; = the X2942 provider mint (seg 40 offset 0x3c7a)
+        DB 008h, 000h, 003h, 000h, 026h           ; 0x3c7a
         DB 000h, 000h, 000h, 073h, 010h, 030h, 000h, 034h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x3c7f
         DB 5 dup(000h)                         ; 0x3c8f
-        DB 001h, 000h, 001h, 000h, 0FFh, 0FFh, 000h, 000h, 005h, 000h, 038h, 000h, 074h, 079h, 070h, 065h ; 0x3c94  ; st3 (55,0x36f0) RAW/DEBT
+        DB 001h, 000h, 001h, 000h                 ; 0x3c94
+        DD      FAR PTR @Op40_36f0$qnv            ; 0x0069 dd +st3 -> (40,0x36f0) X2942
+        DB 005h, 000h, 038h, 000h, 074h, 079h, 070h, 065h  ; 0x3c9c
         DB 069h, 06Eh, 066h, 06Fh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x3ca4
         DB 000h, 000h                          ; 0x3cb4
 FN3CB6:
 @Op40_3cb6$qnv:                         ; = FN3CB6 (the ord-56 wiring public)
         DB 016h                                ; 0x3cb6
-        call    FAR PTR @Op1_14db$qnv   ; 0x3cb7 9a +st3 -> (1,0x14db) EMITTED
+        CALL    FAR PTR @Op1_1b2b$qnv             ; 0x0089 9a +st3 -> (1,0x1b2b) X2942
         DB 059h, 08Bh, 0D8h, 08Eh, 0C2h, 026h, 08Bh, 057h, 002h, 026h, 08Bh, 007h, 0CBh ; 0x3cbc
 FN3CC9:
         DB 016h                                ; 0x3cc9
-        call    FAR PTR @Op1_14db$qnv   ; 0x3cca 9a +st3 -> (1,0x14db) EMITTED
+        CALL    FAR PTR @Op1_1b2b$qnv             ; 0x009c 9a +st3 -> (1,0x1b2b) X2942
         DB 059h, 08Bh, 0D8h, 08Eh, 0C2h, 026h, 08Bh, 057h, 006h, 026h, 08Bh, 047h, 004h, 0CBh ; 0x3ccf
 FN3CDD:
 @Op40_3cdd$qnv:                         ; = FN3CDD (the ord-56 wiring public)
         DB 08Eh, 0C0h, 08Bh, 0D3h, 08Bh, 0CDh, 026h, 08Bh, 05Fh, 004h, 003h, 0D9h, 036h, 089h, 057h, 006h ; 0x3cdd
         DB 036h, 089h, 047h, 008h, 08Bh, 0C4h, 005h, 004h, 000h, 036h, 089h, 047h, 00Ah ; 0x3ced
-        call    FAR PTR @Op1_0113$qnv   ; 0x3cfa 9a +st3 -> (1,0x0113) EMITTED
-        DB 036h, 089h, 047h, 00Eh, 036h, 089h, 077h, 010h, 036h, 0C7h, 047h, 002h, 0FFh, 0FFh, 036h, 0C7h ; 0x3cff  ; st5 (55,0x2839) IMM-LIT/DEBT
-        DB 047h, 004h, 000h, 000h, 036h, 0C7h, 047h, 00Ch, 000h, 000h, 036h, 0C7h, 047h, 012h, 000h, 000h ; 0x3d0f  ; st2 (55,0x2839) IMM-LIT/DEBT
+        call    FAR PTR __GetDGROUP     ; 0x3cfa 9a +st3 -> (1,0x011b) EMITTED (the G2 MAIN16-coordinate re-bind law, 017 Â§5-b: the iso census target (1,0x11b) = __GetDGROUP@0x11b in C0W; the seat @Op1_0113$qnv mints at (1,0x0113) the MAIN16 coordinate, 122 Â§1.1; the @Op1_0113 EXTRN row is kept dead, the 127 law)
+        DB 036h, 089h, 047h, 00eh, 036h, 089h, 077h, 010h, 036h, 0c7h, 047h, 002h  ; 0x3cff
+        DB      0ffh, 0ffh                     ; 0x00dc +st5 -> (40,0x2839) X2942 (XSegRevert-113: was DW SEG @Op40_2839$qnv; ff ff placeholder + st5_sites.json loc5 row)
+        DB 036h, 0c7h                             ; 0x3d0d
+        DB 047h, 004h                             ; 0x3d0f
+        DB      000h, 000h              ; 0x00e2 +st2 -> (40,0x2839) X2942 (BandDrift43-117: was DW OFFSET @Op40_2839$qnv; iso placeholder + st2_sites.json loc2 fd52 disp0 row)
+        DB 036h, 0c7h, 047h, 00ch, 000h, 000h, 036h, 0c7h, 047h, 012h, 000h, 000h  ; 0x3d13
         DB 053h, 00Eh, 0E8h, 092h, 0FFh, 05Bh, 093h, 08Eh, 0C2h, 026h, 08Bh, 00Fh, 026h, 08Bh, 057h, 002h ; 0x3d1f  ; e8 -> 0x3cb6 intra-cell
         DB 08Bh, 0D8h, 036h, 089h, 04Fh, 01Ah, 036h, 089h, 057h, 01Ch, 053h, 00Eh, 0E8h, 08Bh, 0FFh, 05Bh ; 0x3d2f  ; e8 -> 0x3cc9 intra-cell
         DB 093h, 08Eh, 0C2h, 026h, 08Bh, 00Fh, 026h, 089h, 007h, 08Bh, 0D8h, 036h, 089h, 00Fh, 0CBh ; 0x3d3f

@@ -27,7 +27,7 @@
         EXTRN   @Op2_19ec$qnv:FAR
         EXTRN   @Op2_1b92$qnv:FAR
 ; PUBLICS (entry names + cross-ordinal/cross-cell demands):
-        PUBLIC  @Op2_1ba7$qnv,@Op2_1beb$qnv,@Op2_1c00$qnv,@Op2_1c15$qnv
+        PUBLIC  @Op2_1ba7$qnv,@Op2_1beb$qnv,@Op2_1c00$qnv,@Op2_1c15$qnv, _O2_1d86
         PUBLIC  @Op2_1c2a$qnv,@Op2_1c3f$qnv,@Op2_1c54$qnv,@Op2_1c6b$qnv
         PUBLIC  @Op2_1c82$qnv,@Op2_1cc0$qnv,@Op2_1cfe$qnv,@Op2_1d1a$qnv
         PUBLIC  @Op2_1d4a$qnv,@Op2_1d86$qnv,@Op2_1d9d$qnv,@Op2_1deb$qnv
@@ -149,6 +149,7 @@ SEG02C SEGMENT BYTE PUBLIC 'CODE'
         DD      @Op2_19ec$qnv
         DD      @Op2_1b92$qnv
 @Op2_1d86$qnv:
+_O2_1d86:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h; 0x1d86
         CALL    FAR PTR @Op1_4106$qnv
         DB      0B0h,001h,01Fh,05Dh,04Dh,0CBh; 0x1d97

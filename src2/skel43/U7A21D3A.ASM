@@ -16,8 +16,11 @@
         EXTRN   @Op20_1e01$qnv:FAR
         EXTRN   @Op37_147c$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   @Op10_1e29$qnv:FAR
 
         PUBLIC  @Op10_17a2$qnv
+        PUBLIC  @Op10_1cce$qnv
+        PUBLIC  @Op10_1ced$qnv
 
 SEG10C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG10C
@@ -146,14 +149,16 @@ FN1cb8:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1cc4 9a +st3 -> (1,0x41cb) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh, 000h                ; 0x1cc9
 FN1cce:
+@Op10_1cce$qnv:
         DB 08ch, 0d0h                                  ; 0x1cce
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1cd0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1cda 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah                                        ; 0x1cdf
         DB 002h                                        ; 0x1ce0
-        DB 09ah, 0ffh, 0ffh, 000h, 000h                ; 0x1ce1 9a ff ff 00 00 - st3 -> (10,0x1e29) PARKED RAW (TLINK same-seg far-call fold defeats EMITTED: it renders 90 0e e8 rel16 + drops the record; W3 boot 5-diff root cause)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x1ce2 9a ff ff 00 00 - st3 -> (10,0x1e29) (BandRec43-002 PARK-ALL per CEO final law: iso bytes 9a ff ff 00 00 kept, zero records; NOSMART fold falsified the CALL rows in-boot; st3_sites.json cls-f = unwired derivation)
         DB 083h, 0c4h, 002h, 01fh, 05dh, 04dh, 0cbh    ; 0x1ce6
 FN1ced:
+@Op10_1ced$qnv:
         DB 08ch, 0d0h, 090h                            ; 0x1ced
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1cf0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1cf9 9a +st3 -> (1,0x41cb) EMITTED

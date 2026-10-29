@@ -20,25 +20,39 @@
 
         .286
 
+        EXTRN   GETFREESPACE:FAR
+        EXTRN   GLOBALALLOC:FAR
+        EXTRN   GLOBALFREE:FAR
+        EXTRN   GLOBALHANDLE:FAR
+        EXTRN   GLOBALLOCK:FAR
+        EXTRN   GLOBALUNLOCK:FAR
+
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op1_4598$qnv:FAR
         EXTRN   @Op1_45d6$qnv:FAR
         EXTRN   @OpIMP_0002$qnv:FAR
 
+        PUBLIC  @Op37_0000$qnv
+        PUBLIC  @Op37_012f$qnv
         PUBLIC  @Op37_0269$qnv
         PUBLIC  @Op37_0284$qnv
         PUBLIC  @Op37_029c$qnv
+        PUBLIC  @Op37_03cc$qnv
+        PUBLIC  @Op37_0404$qnv
+        PUBLIC  @Op37_0419$qnv
+        PUBLIC  @Op37_0436$qnv
 
 SEG37C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG37C
 
 FN0000:
+@Op37_0000$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0000
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000d 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 002h, 066h, 068h, 0f8h, 0ffh, 000h, 000h ; 0x0012
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x001a 9a +st3 -> IMPORT#2:15 EMITTED
+        CALL    FAR PTR GLOBALALLOC               ; 0x001b 9a +st3 -> KERNEL.15 GLOBALALLOC
         DB 050h                                        ; 0x001f
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x0020 9a +st3 -> IMPORT#2:18 EMITTED
+        CALL    FAR PTR GLOBALLOCK                ; 0x0021 9a +st3 -> KERNEL.18 GLOBALLOCK
         DB 089h, 016h, 0f2h, 03bh, 0a3h, 0f0h, 03bh, 0a1h, 0f2h, 03bh, 08bh ; 0x0025
         DB 016h, 0f0h, 03bh, 083h, 0c2h, 0f8h, 0a3h, 0b2h, 08dh, 089h, 016h, 0b0h, 08dh, 066h, 0a1h, 0f0h ; 0x0030
         DB 03bh, 066h, 0a3h, 0b4h, 08dh, 066h, 083h, 03eh, 0f0h, 03bh, 000h, 074h, 022h, 066h, 0a1h, 0f0h ; 0x0040
@@ -50,7 +64,7 @@ FN0000:
 FN0098:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x0098
         DB 08eh, 0d8h, 0b8h, 004h, 000h                ; 0x00a0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x00a5 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x00a6 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 0a1h, 0ach, 08dh, 066h, 089h          ; 0x00aa
         DB 046h, 0fah, 0c4h, 05eh, 006h, 066h, 08bh, 046h, 0fah, 066h, 026h, 089h, 047h, 00ch, 0c4h, 05eh ; 0x00b0
         DB 006h, 026h, 08ch, 05fh, 00ah, 026h, 0c7h, 047h, 008h, 0a0h, 08dh, 0c4h, 05eh, 0fah, 066h, 08bh ; 0x00c0
@@ -59,28 +73,29 @@ FN0098:
 FN00e6:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x00e6
         DB 0b8h, 008h, 000h                            ; 0x00f0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x00f3 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x00f4 9a +st3 -> (1,0x41cb) X2942
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 008h ; 0x00f8
         DB 066h, 089h, 046h, 0fah, 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 00ch, 066h, 089h, 046h, 0f6h ; 0x0100
         DB 0c4h, 05eh, 0f6h, 066h, 08bh, 046h, 0fah, 066h, 026h, 089h, 047h, 008h, 0c4h, 05eh, 0fah, 066h ; 0x0110
         DB 08bh, 046h, 0f6h, 066h, 026h, 089h, 047h, 00ch, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0120
 FN012f:
+@Op37_012f$qnv:
         DB 08ch                                        ; 0x012f
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0130
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x013c 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x013d 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 083h, 03eh, 0f0h, 03bh, 000h, 074h, 06eh, 066h, 0a1h, 0f0h, 03bh, 066h, 089h, 046h ; 0x0141
         DB 0fah, 0ebh, 02ah, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 03fh, 0ffh, 074h, 01ch, 0c4h, 05eh, 0fah ; 0x0150
         DB 066h, 026h, 083h, 03fh, 000h, 074h, 012h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h, 002h, 026h, 0ffh ; 0x0160
         DB 037h, 090h, 00eh, 0e8h, 0bdh, 006h, 083h, 0c4h, 004h, 083h, 046h, 0fah, 008h, 08bh, 046h, 0fah ; 0x0170; e8 -> 0x0833 cross-cell
         DB 03bh, 006h, 0b0h, 08dh, 072h, 0cdh, 066h, 0a1h, 0f0h, 03bh, 066h, 0c1h, 0e8h, 010h, 050h ; 0x0180; e8 -> 0x519f cross-cell
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x018f 9a +st3 -> IMPORT#2:21 EMITTED
+        CALL    FAR PTR GLOBALHANDLE              ; 0x0190 9a +st3 -> KERNEL.21 GLOBALHANDLE
         DB 050h                                        ; 0x0194
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x0195 9a +st3 -> IMPORT#2:19 EMITTED
+        CALL    FAR PTR GLOBALUNLOCK              ; 0x0196 9a +st3 -> KERNEL.19 GLOBALUNLOCK
         DB 066h, 0a1h, 0f0h, 03bh, 066h, 0c1h          ; 0x019a
         DB 0e8h, 010h, 050h                            ; 0x01a0; e8 -> 0x51b3 cross-cell
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x01a3 9a +st3 -> IMPORT#2:21 EMITTED
+        CALL    FAR PTR GLOBALHANDLE              ; 0x01a4 9a +st3 -> KERNEL.21 GLOBALHANDLE
         DB 050h                                        ; 0x01a8
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x01a9 9a +st3 -> IMPORT#2:17 EMITTED
+        CALL    FAR PTR GLOBALFREE                ; 0x01aa 9a +st3 -> KERNEL.17 GLOBALFREE
         DB 066h, 0c7h                                  ; 0x01ae
         DB 006h, 0f0h, 03bh, 000h, 000h, 000h, 000h, 0ebh, 013h, 0a1h, 0a8h, 08dh, 005h, 010h, 000h, 0ffh ; 0x01b0
         DB 036h, 0aah, 08dh, 050h, 090h, 00eh, 0e8h, 06ah, 006h, 083h, 0c4h, 004h, 08ch, 0d8h, 039h, 006h ; 0x01c0; e8 -> 0x0833 cross-cell
@@ -88,7 +103,7 @@ FN012f:
         DB 05dh, 04dh, 0cbh                            ; 0x01e0
 FN01e3:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 00ch, 000h ; 0x01e3
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x01f0 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x01f1 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 0c7h, 046h, 0f6h, 000h, 000h, 000h, 000h, 066h, 0c7h, 046h ; 0x01f5
         DB 0f2h, 000h, 000h, 000h, 000h, 066h, 083h, 03eh, 0f0h, 03bh, 000h, 074h, 03fh, 066h, 0a1h, 0f0h ; 0x0200
         DB 03bh, 066h, 089h, 046h, 0fah, 0ebh, 02ch, 0c4h, 05eh, 0fah, 066h, 026h, 083h, 03fh, 0ffh, 074h ; 0x0210
@@ -101,34 +116,34 @@ FN0269:
 @Op37_0269$qnv:                          ; = FN0269 (the SEG37C wiring public)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x0269
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                ; 0x0270
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0275 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0276 9a +st3 -> (1,0x41cb) X2942
         DB 08bh, 046h, 006h, 0a3h, 0e6h, 03bh          ; 0x027a
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0280
 FN0284:
 @Op37_0284$qnv:                          ; = FN0284 (the SEG37C wiring public)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0284
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0290 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0291 9a +st3 -> (1,0x41cb) X2942
         DB 0a1h, 0e6h, 03bh, 01fh, 05dh, 04dh, 0cbh    ; 0x0295
 FN029c:
 @Op37_029c$qnv:                          ; = FN029C (the SEG37C wiring public)
         DB 08ch, 0d0h, 090h, 045h                      ; 0x029c
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x02a0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x02a8 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x02a9 9a +st3 -> (1,0x41cb) X2942
         DB 0a1h, 0e6h, 03bh                            ; 0x02ad
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x02b0
 FN02b4:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x02b4
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x02c0 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x02c1 9a +st3 -> (1,0x41cb) X2942
         DB 0c7h, 006h, 0e6h, 03bh, 000h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x02c5
 FN02cf:
         DB 08ch                                        ; 0x02cf
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x02d0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x02db 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x02dc 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 094h, 00eh, 0e8h, 083h, 0ffh, 083h, 0c4h, 002h, 01fh, 05dh, 04dh, 0cbh ; 0x02e0; e8 -> 0x0269 intra-cell
 FN02ed:
         DB 08ch, 0d0h, 090h                            ; 0x02ed
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x02f0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x02fa 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x02fb 9a +st3 -> (1,0x41cb) X2942
         DB 066h                                        ; 0x02ff
         DB 0a1h, 0b4h, 08dh, 066h, 089h, 046h, 0fah, 0ebh, 012h, 0c4h, 01eh, 0b4h, 08dh, 066h, 026h, 083h ; 0x0300
         DB 03fh, 0ffh, 075h, 002h, 0ebh, 023h, 083h, 006h, 0b4h, 08dh, 008h, 0a1h, 0b4h, 08dh, 03bh, 006h ; 0x0310
@@ -140,7 +155,7 @@ FN02ed:
 FN0365:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x0365
         DB 004h, 000h                                  ; 0x0370
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0372 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0373 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 0a1h, 0f0h, 03bh, 066h, 089h, 046h, 0fah, 0ebh ; 0x0377
         DB 01eh, 0c4h, 05eh, 0fah, 066h, 026h, 08bh, 007h, 066h, 03bh, 046h, 006h, 075h, 00dh, 08bh, 056h ; 0x0380
         DB 0fch, 08bh, 046h, 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 083h, 046h, 0fah, 008h, 08bh ; 0x0390
@@ -148,63 +163,67 @@ FN0365:
         DB 05dh, 04dh, 0cbh                            ; 0x03b0
 FN03b3:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x03b3
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x03bf 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x03c0 9a +st3 -> (1,0x41cb) X2942
         DB 00eh, 0e8h, 0ech, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x03c4; e8 -> 0x02b4 intra-cell
 FN03cc:
+@Op37_03cc$qnv:
         DB 08ch, 0d0h, 090h, 045h                      ; 0x03cc
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x03d0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x03d8 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x03d9 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 000h                                  ; 0x03dd
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x03df 9a +st3 -> IMPORT#2:169 EMITTED
+        CALL    FAR PTR GETFREESPACE              ; 0x03e0 9a +st3 -> KERNEL.169 GETFREESPACE
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x03e4
 FN03e8:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x03e8
         DB 08eh, 0d8h, 033h, 0c0h                      ; 0x03f0
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x03f4 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x03f5 9a +st3 -> (1,0x41cb) X2942
         DB 06ah, 000h                                  ; 0x03f9
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x03fb 9a +st3 -> IMPORT#2:169 EMITTED
+        CALL    FAR PTR GETFREESPACE              ; 0x03fc 9a +st3 -> KERNEL.169 GETFREESPACE
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0400
 FN0404:
+@Op37_0404$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0404
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0410 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0411 9a +st3 -> (1,0x41cb) X2942
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x0415
 FN0419:
+@Op37_0419$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x0419
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                ; 0x0420
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0425 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0426 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 08bh, 046h, 006h, 066h, 0a3h          ; 0x042a
         DB 0e8h, 03bh, 01fh, 05dh, 04dh, 0cbh          ; 0x0430; e8 -> 0x236e cross-cell
 FN0436:
+@Op37_0436$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0436
         DB 033h, 0c0h                                  ; 0x0440
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0442 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0443 9a +st3 -> (1,0x41cb) X2942
         DB 08bh, 016h, 0eeh, 03bh, 0a1h, 0ech, 03bh, 01fh, 05dh ; 0x0447
         DB 04dh, 0cbh                                  ; 0x0450
 FN0452:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0452
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x045e 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x045f 9a +st3 -> (1,0x41cb) X2942
         DB 066h, 083h, 03eh, 0e8h, 03bh, 000h, 074h, 015h, 066h, 0ffh, 076h, 006h, 0ffh ; 0x0463; e8 -> 0x04a4 intra-cell
         DB 01eh, 0e8h, 03bh, 083h, 0c4h, 004h, 00bh, 0c2h, 074h, 006h, 0b0h, 001h, 01fh, 05dh, 04dh, 0cbh ; 0x0470; e8 -> 0x-7851 cross-cell
         DB 0b0h, 000h, 01fh, 05dh, 04dh, 0cbh          ; 0x0480
 FN0486:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0486
         DB 0b8h, 006h, 000h                            ; 0x0490
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0493 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x0494 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 0c6h, 046h, 0f9h, 000h, 066h, 083h, 046h ; 0x0498
         DB 006h, 010h, 080h, 07eh, 00ch, 000h, 075h, 00fh, 066h, 081h, 07eh, 006h, 0ffh, 0ffh, 000h, 000h ; 0x04a0
         DB 077h, 005h, 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 088h, 046h, 0f9h, 080h, 07eh, 0f9h, 000h ; 0x04b0
         DB 074h, 022h, 080h, 07eh, 00ah, 000h, 074h, 00fh, 0ffh, 076h, 006h, 06ah, 001h ; 0x04c0
-        CALL    FAR PTR @Op1_45d6$qnv                  ; 0x04cd 9a +st3 -> (1,0x45d6) EMITTED
+        CALL    FAR PTR @Op1_45d6$qnv             ; 0x04ce 9a +st3 -> (1,0x45d6) X2942
         DB 083h, 0c4h, 004h, 0ebh, 00bh, 0ffh, 076h, 006h ; 0x04d2
-        CALL    FAR PTR @Op1_4598$qnv                  ; 0x04da 9a +st3 -> (1,0x4598) EMITTED
+        CALL    FAR PTR @Op1_4598$qnv             ; 0x04db 9a +st3 -> (1,0x4598) X2942
         DB 083h                                        ; 0x04df
         DB 0c4h, 002h, 0ebh, 03dh, 080h, 07eh, 00ah, 000h, 074h, 005h, 0b8h, 040h, 000h, 0ebh, 002h, 033h ; 0x04e0
         DB 0c0h, 00dh, 002h, 000h, 050h, 080h, 07eh, 00ch, 000h, 074h, 005h, 0b8h, 000h, 020h, 0ebh, 002h ; 0x04f0
         DB 033h, 0c0h, 05ah, 00bh, 0d0h, 052h, 066h, 0ffh, 076h, 006h ; 0x0500
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x050a 9a +st3 -> IMPORT#2:15 EMITTED
+        CALL    FAR PTR GLOBALALLOC               ; 0x050b 9a +st3 -> KERNEL.15 GLOBALALLOC
         DB 08bh                                        ; 0x050f
         DB 0f0h, 00bh, 0f6h, 074h, 008h, 056h          ; 0x0510
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x0516 9a +st3 -> IMPORT#2:18 EMITTED
+        CALL    FAR PTR GLOBALLOCK                ; 0x0517 9a +st3 -> KERNEL.18 GLOBALLOCK
         DB 0ebh, 004h, 033h, 0d2h, 033h                ; 0x051b
         DB 0c0h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 075h, 011h, 066h, 0ffh ; 0x0520
         DB 076h, 006h, 00eh, 0e8h, 01ch, 0ffh, 083h, 0c4h, 004h, 00ah, 0c0h, 00fh, 085h, 063h, 0ffh, 066h ; 0x0530; e8 -> 0x0452 intra-cell

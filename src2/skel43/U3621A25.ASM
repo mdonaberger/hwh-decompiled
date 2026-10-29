@@ -47,6 +47,9 @@
         EXTRN   @Op5_013b$qnv:FAR
         EXTRN   @Op8_0105$qnv:FAR
 
+        PUBLIC  @Op12_1781$qnv
+        PUBLIC  @Op12_1869$qnv
+        PUBLIC  @Op12_1911$qnv
 SEG12C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
@@ -166,6 +169,7 @@ SEG12C  SEGMENT WORD PUBLIC 'CODE'
         DB 0aah, 066h, 026h, 089h, 007h, 08ah, 046h, 08bh, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x1770
         DB 0cbh                                        ; 0x1780
 FN1781:
+@Op12_1781$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 010h, 000h ; 0x1781
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x178e 9a +st3 -> (1,0x41cb) EMITTED
         CALL    FAR PTR @Op38_0000$qnv                 ; 0x1793 9a +st3 -> (38,0x0000) EMITTED
@@ -186,7 +190,7 @@ FN1781:
         CALL    FAR PTR @Op36_0de0$qnv                 ; 0x17fc 9a +st3 -> (36,0x0de0) EMITTED
         DB 083h, 0c4h, 00ch, 00ah, 0c0h, 075h, 046h, 016h, 08dh, 046h, 0f6h, 050h, 0ffh, 076h, 00ch ; 0x1801
         DB 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h ; 0x1810
-        DB 09ah, 0ffh, 0ffh, 000h, 000h           ; 0x1819 9a ff ff 00 00 - st3 -> (12,0x1869) PARKED RAW (TLINK same-seg far-call fold defeats EMITTED)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x181a 9a ff ff 00 00 - st3 -> (12,0x1869) (BandRec43-002 PARK-ALL per CEO final law: iso bytes 9a ff ff 00 00 kept, zero records; NOSMART fold falsified the CALL rows in-boot; st3_sites.json cls-f = unwired derivation)
         DB 083h, 0c4h                                  ; 0x181e
         DB 00ch, 016h, 08dh, 046h, 0f6h, 050h, 0ffh, 076h, 0f4h, 0ffh, 076h, 0f2h ; 0x1820
         CALL    FAR PTR @Op38_0432$qnv                 ; 0x182c 9a +st3 -> (38,0x0432) EMITTED
@@ -199,6 +203,7 @@ FN1781:
         DB 083h, 0c4h, 004h, 08bh, 056h, 0f0h, 08bh    ; 0x1859
         DB 046h, 0eeh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1860
 FN1869:
+@Op12_1869$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x1869
         DB 01eh, 08eh, 0d8h, 0b8h, 008h, 000h          ; 0x1870
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1876 9a +st3 -> (1,0x41cb) EMITTED
@@ -206,7 +211,7 @@ FN1869:
         DB 007h, 089h, 046h, 0f6h, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 004h, 089h, 046h, 0f8h, 0c4h, 05eh ; 0x1880
         DB 00ah, 026h, 08bh, 007h, 089h, 046h, 0fah, 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 004h, 089h, 046h ; 0x1890
         DB 0fch, 016h, 08dh, 046h, 0f6h, 050h          ; 0x18a0
-        DB 09ah, 0ffh, 0ffh, 000h, 000h           ; 0x18a6 9a ff ff 00 00 - st3 -> (12,0x1911) PARKED RAW (TLINK same-seg far-call fold defeats EMITTED)
+        DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x18ef 9a ff ff 00 00 - st3 -> (12,0x1911) (BandRec43-002 PARK-ALL per CEO final law: iso bytes 9a ff ff 00 00 kept, zero records; NOSMART fold falsified the CALL rows in-boot; st3_sites.json cls-f = unwired derivation)
         DB 083h, 0c4h, 004h, 0c4h, 05eh                ; 0x18ab
         DB 00eh, 08bh, 046h, 0f8h, 026h, 089h, 007h, 0c4h, 05eh, 00eh, 08bh, 046h, 0fah, 026h, 089h, 047h ; 0x18b0
         DB 004h, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 002h, 089h, 046h, 0f6h, 0c4h, 05eh, 006h, 026h, 08bh ; 0x18c0
@@ -217,6 +222,7 @@ FN1869:
         DB 0c4h, 05eh, 00eh, 08bh, 046h, 0fah, 026h, 089h, 047h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh ; 0x1900
         DB 0cbh                                        ; 0x1910
 FN1911:
+@Op12_1911$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1911
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x191d 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 08bh, 047h, 002h, 0c4h, 05eh, 006h, 026h, 03bh, 007h, 07dh ; 0x1922

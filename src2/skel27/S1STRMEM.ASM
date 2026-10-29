@@ -12,6 +12,17 @@
 ;   @Op1_0fb0$qnv@0x0fb0
 ; MINTS 004-recw3b (fn=0, data=1, record-demand asserted):
 ;   @Op1_0f76$qnv@0x0f76
+; MINTS 085-mint16 (fn=1, EXT27AV carrier row retired atomic):
+;   @Op1_0f26$qnv@0x0f26 (fstrcpy seam; the seg-2 thunk demands re-home)
+; MINTS 092-mintall16 (fn=6, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_0dd6$qnv@0xc2 (iso-true 0001:0dd6)
+;   @Op1_0e00$qnv@0xec (iso-true 0001:0e00)
+;   @Op1_0e4e$qnv@0x13a (iso-true 0001:0e4e)
+;   @Op1_0ecd$qnv@0x1b9 (iso-true 0001:0ecd)
+;   @Fstrcmp$qnct1@0x1e0 (iso-true 0001:0ef4)
+;   @Op1_0ef4$qnv@0x1e0 (iso-true 0001:0ef4)
+;   @Op1_0f52$qnv@0x23e (iso-true 0001:0f52)
+;   @strlen1$qnuc@0x23e (iso-true 0001:0f52)
 
 
 
@@ -22,6 +33,15 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
 
         PUBLIC  @Op1_0fb0$qnv
         PUBLIC  @Op1_0f76$qnv
+        PUBLIC  @Op1_0f26$qnv
+        PUBLIC  @Op1_0dd6$qnv
+        PUBLIC  @Op1_0e00$qnv
+        PUBLIC  @Op1_0e4e$qnv
+        PUBLIC  @Op1_0ecd$qnv
+        PUBLIC  @Fstrcmp$qnct1
+        PUBLIC  @Op1_0ef4$qnv
+        PUBLIC  @Op1_0f52$qnv
+        PUBLIC  @strlen1$qnuc
 
         DB 045h,055h,08bh,0ech,056h,057h,08ch,0dah,0c4h,07eh,006h,0c5h,076h,00ah,08bh,04eh          ; 0x0d14
         DB 00eh,0d1h,0e9h,0fch,0f3h,0a5h,073h,001h,0a4h,08eh,0dah,08bh,056h,008h,08bh,046h          ; 0x0d24
@@ -35,14 +55,20 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 008h,08bh,046h,006h,003h,0c1h,089h,056h,0feh,089h,046h,0fch,0ebh,017h,0ffh,04eh          ; 0x0da4
         DB 0fch,0c4h,05eh,0fch,026h,08ah,007h,03ah,046h,00ah,075h,008h,08bh,056h,0feh,08bh          ; 0x0db4
         DB 046h,0fch,0ebh,009h,049h,00bh,0c9h,075h,0e5h,033h,0d2h,033h,0c0h,05fh,05eh,0c9h          ; 0x0dc4
-        DB 04dh,0cbh,045h,055h,08bh,0ech,056h,057h,01eh,08bh,046h,00eh,08bh,0c8h,0e3h,014h          ; 0x0dd4
+        DB 04dh,0cbh
+@Op1_0dd6$qnv:
+        DB 045h,055h,08bh,0ech,056h,057h,01eh,08bh,046h,00eh,08bh,0c8h,0e3h,014h
         DB 0c5h,076h,006h,0c4h,07eh,00ah,0fch,0f3h,0a6h,08ah,044h,0ffh,032h,0e4h,026h,08ah          ; 0x0de4
-        DB 04dh,0ffh,032h,0edh,01fh,02bh,0c1h,05fh,05eh,05dh,04dh,0cbh,045h,055h,08bh,0ech          ; 0x0df4
+        DB 04dh,0ffh,032h,0edh,01fh,02bh,0c1h,05fh,05eh,05dh,04dh,0cbh
+@Op1_0e00$qnv:
+        DB 045h,055h,08bh,0ech
         DB 056h,057h,08ch,0dah,0c4h,07eh,006h,0c5h,076h,00ah,08bh,04eh,00eh,0d1h,0e9h,0fch          ; 0x0e04
         DB 0f3h,0a5h,073h,001h,0a4h,08eh,0dah,08bh,056h,008h,08bh,046h,006h,05fh,05eh,05dh          ; 0x0e14
         DB 04dh,0cbh,045h,055h,08bh,0ech,056h,057h,0c4h,07eh,006h,08bh,04eh,00ah,08ah,046h          ; 0x0e24
         DB 00ch,08ah,0e0h,0fch,0f7h,0c7h,001h,000h,074h,004h,0e3h,009h,0aah,049h,0d1h,0e9h          ; 0x0e34
-        DB 0f3h,0abh,073h,001h,0aah,05fh,05eh,05dh,04dh,0cbh,045h,055h,08bh,0ech,056h,057h          ; 0x0e44
+        DB 0f3h,0abh,073h,001h,0aah,05fh,05eh,05dh,04dh,0cbh
+@Op1_0e4e$qnv:
+        DB 045h,055h,08bh,0ech,056h,057h
         DB 08ah,046h,00ah,050h,0ffh,076h,00ch,0ffh,076h,008h,0ffh,076h,006h,00eh,0e8h,0c1h          ; 0x0e54
         DB 0ffh,083h,0c4h,008h,08bh,056h,008h,08bh,046h,006h,05fh,05eh,05dh,04dh,0cbh,000h          ; 0x0e64
         DB 045h,055h,08bh,0ech,056h,057h,01eh,08bh,04eh,00ch,08bh,05eh,00ah,08bh,056h,008h          ; 0x0e74
@@ -50,15 +76,24 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 000h,0ebh,003h,0fch,033h,0c0h,0c5h,076h,006h,0c4h,07eh,00ah,08bh,04eh,00eh,00bh          ; 0x0e94
         DB 0c0h,074h,006h,003h,0f1h,04eh,003h,0f9h,04fh,0f7h,0c7h,001h,000h,074h,004h,0e3h          ; 0x0ea4
         DB 011h,0a4h,049h,02bh,0f0h,02bh,0f8h,0d1h,0e9h,0f3h,0a5h,073h,005h,003h,0f0h,003h          ; 0x0eb4
-        DB 0f8h,0a4h,0fch,01fh,05fh,05eh,05dh,04dh,0cbh,045h,055h,08bh,0ech,056h,057h,0ffh          ; 0x0ec4
+        DB 0f8h,0a4h,0fch,01fh,05fh,05eh,05dh,04dh,0cbh
+@Op1_0ecd$qnv:
+        DB 045h,055h,08bh,0ech,056h,057h,0ffh
         DB 076h,00eh,0ffh,076h,008h,0ffh,076h,006h,0ffh,076h,00ch,0ffh,076h,00ah,00eh,0e8h          ; 0x0ed4
         DB 08eh,0ffh,083h,0c4h,00ah,08bh,056h,008h,08bh,046h,006h,05fh,05eh,05dh,04dh,0cbh          ; 0x0ee4
+@Op1_0ef4$qnv:
+@Fstrcmp$qnct1:
         DB 045h,055h,08bh,0ech,056h,057h,08ch,0dah,0fch,033h,0c0h,08bh,0d8h,0c4h,07eh,00ah          ; 0x0ef4
         DB 08bh,0f7h,032h,0c0h,0b9h,0ffh,0ffh,0f2h,0aeh,0f7h,0d1h,08bh,0feh,0c5h,076h,006h          ; 0x0f04
         DB 0f3h,0a6h,08ah,044h,0ffh,026h,08ah,05dh,0ffh,02bh,0c3h,08eh,0dah,05fh,05eh,05dh          ; 0x0f14
-        DB 04dh,0cbh,045h,055h,08bh,0ech,056h,057h,0fch,0c4h,07eh,00ah,08bh,0f7h,032h,0c0h          ; 0x0f24
+        DB 04dh,0cbh                                                                            ; 0x0f24
+@Op1_0f26$qnv:
+        DB 045h,055h,08bh,0ech,056h,057h,0fch,0c4h,07eh,00ah,08bh,0f7h,032h,0c0h                ; 0x0f26
         DB 0b9h,0ffh,0ffh,0f2h,0aeh,0f7h,0d1h,01eh,08ch,0c0h,08eh,0d8h,0c4h,07eh,006h,0f3h          ; 0x0f34
-        DB 0a4h,01fh,08bh,056h,008h,08bh,046h,006h,05fh,05eh,05dh,04dh,0cbh,000h,045h,055h          ; 0x0f44
+        DB 0a4h,01fh,08bh,056h,008h,08bh,046h,006h,05fh,05eh,05dh,04dh,0cbh,000h
+@Op1_0f52$qnv:
+@strlen1$qnuc:
+        DB 045h,055h
         DB 08bh,0ech,056h,057h,0c4h,07eh,006h,033h,0c0h,03bh,046h,008h,075h,004h,03bh,0c7h          ; 0x0f54
         DB 074h,00ah,0fch,0b9h,0ffh,0ffh,0f2h,0aeh,091h,0f7h,0d0h,048h,05fh,05eh,05dh,04dh          ; 0x0f64
         DB 0cbh,000h                                                                               ; 0x0f74

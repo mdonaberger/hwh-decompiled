@@ -35,7 +35,7 @@
 ; Segment census: 73 fns (1E-class) 7,168 B + 10 runs 830 B = 7,998 checksum-true (both binaries, identical span tables); 258 fixups by-tgt 1:94 11:2 17:3 19:8 20:17 21:22 22:6 25:7 29:2 3:9 30:7 32:11 35:3 36:2 37:3 4:8 8:1 IMP:53; by-stype st3 258; 258 far-call sites.; 53 of the rows are IMPORT-band imm/call sites (@OpIMP umbrella; parked RAW where not 9a)
 ; zone md5 e1e343312aa679ab50d918a1efe2c4fe fixups 38 span 1555 B
 ; DEBT CLASSES: st3 -> (1,*) CRT x94, (11,*) x2, (17,*) x3, (19,*) x8, (20,*) x17, (21,*) x22, (22,*) x6, (25,*) x7, (29,*) x2, (3,*) x9, (30,*) x7, (32,*) x11, (35,*) x3, (36,*) x2, (37,*) x3, (8,*) x1, (IMP,*) x53 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op4_* set); IMP:x53 -> @OpIMP umbrellas (IMPORT#0/#1/#2/#3 band, 4 modref, landed, no IMPORT.LIB rows); ; 8 self 9a far-calls PARKED RAW (the fold law: TLINK same-seg far-call fold defeats EMITTED, the W-3 ord-10 precedent); st5 x0 imm-lits (target-true, EXE DGROUP cutover rebind).
-; WIRING (applied same-round, ticket 001-exe-w9): TASM /ml /t; SEG04C group in both EXE RSPs target-offset order (this chain slots between the SEG03C cells and the shrunk S43PA2B pad (now SEG05C only; ticket 001-exe-w9, the PA2B head shrink); DEF ordinal 4 by first appearance); WORD SEGDEF at the 0x0000 start; mints 1 (the EXT43 @Op4_* scaffolds RETIRE - real providers land).
+; WIRING (applied same-round, ticket 001-exe-w9): TASM /ml /t; SEG04C group in both EXE RSPs target-offset order (this chain slots between the SEG03C cells and the shrunk S43PA2B pad (now SEG05C only; ticket 001-exe-w9, the PA2B head shrink); DEF ordinal 4 by first appearance); WORD SEGDEF at the 0x0000 start; mints 2 (the EXT43 @Op4_* scaffolds RETIRE - real providers land; + the @Op4_0000 offset-0 FP base, 052 Â§3.3 / readout 054).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w9, org run 20261024-1400, lane ExeW9. WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 
         .286
@@ -47,17 +47,23 @@
         EXTRN   @OpIMP_0001$qnv:FAR
         EXTRN   @OpIMP_0002$qnv:FAR
         EXTRN   @OpIMP_0003$qnv:FAR
+        EXTRN   COMMDLGEXTENDEDERROR:FAR
 
+        PUBLIC  @Op4_0000$qnv
         PUBLIC  @Op4_03df$qnv
 
 SEG04C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG04C
 
 FN0000:
+@Op4_0000$qnv:                          ; = FN0000 (the SEG04C offset-0 FP base, 052 Â§3.3 / readout 054)
+; FIERQQ re-homed to the frame-0 ABSOLUTE public 01632h (readout 091):
+; the segment-relative (4,0) form overflowed TLINK's fixup x438 (boot 8);
+; fp_sidecar.py synthesizes the S1FPINI2-shape absolute PUBDEF at window.
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h, 000h ; 0x0000
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000d 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h                                        ; 0x0012
-        CALL    FAR PTR @OpIMP_0000$qnv                ; 0x0013 9a +st3 -> IMPORT#0:26 EMITTED
+        CALL    FAR PTR COMMDLGEXTENDEDERROR     ; 0x0013 9a +st3 -> COMMDLG.26 E2-REBIND (step 2a; was the @OpIMP park)
         DB 089h, 056h, 0fch, 089h, 046h, 0fah, 033h, 0f6h ; 0x0018
         DB 0ebh, 001h, 046h, 08bh, 0deh, 0c1h, 0e3h, 003h, 066h, 08bh, 087h, 06ah, 00bh, 066h, 03bh, 046h ; 0x0020
         DB 0fah, 074h, 00fh, 08bh, 0deh, 0c1h, 0e3h, 003h, 08bh, 087h, 06eh, 00bh, 00bh, 087h, 070h, 00bh ; 0x0030

@@ -65,7 +65,7 @@
 
         .286
 
-        PUBLIC  @Op44_0eec$qnv
+        PUBLIC  @Op44_0eec$qnv, _O44_0eec
 SEG44C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG44C
 
@@ -135,6 +135,7 @@ SEG44C  SEGMENT WORD PUBLIC 'CODE'
         DB 008h, 0ffh, 076h, 006h, 090h, 00eh, 0e8h, 0c5h, 01eh, 083h, 0c4h, 004h, 01fh, 05dh ; 0x0edc
         DB      04Dh, 0CBh  ; 0x0eea
 @Op44_0eec$qnv:
+_O44_0eec:
         DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 008h  ; 0x0eec | 0x0eea | st2@ (57,0x2c14) park @0x0eed
         DB 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 080h, 07eh, 00eh, 000h, 074h, 01fh, 066h, 08bh ; 0x0ef8 | st3@ (1,0x4106) park @0x0efa
         DB 046h, 00ah, 066h, 089h, 046h, 0fah, 0ffh, 076h, 0fch, 0ffh, 076h, 0fah, 08bh, 046h ; 0x0f06

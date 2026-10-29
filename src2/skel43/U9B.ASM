@@ -16,16 +16,21 @@
         EXTRN   @Op37_0fd1$qnv:FAR
         EXTRN   @Op37_103c$qnv:FAR
 
+        PUBLIC  @Op9_05b2$qnv
+        PUBLIC  @Op9_05e9$qnv
+        PUBLIC  @Op9_063e$qnv
 SEG09C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
 FN05b2:
+@Op9_05b2$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x05b2
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x05be 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 083h, 0bfh, 00ch, 001h, 000h, 074h, 016h, 0c4h ; 0x05c3
         DB 05eh, 006h, 026h, 0c4h, 09fh, 00ch, 001h, 08bh, 046h, 00ch, 08bh, 056h, 00ah, 026h, 089h, 047h ; 0x05d0
         DB 012h, 026h, 089h, 057h, 010h, 01fh, 05dh, 04dh, 0cbh ; 0x05e0
 FN05e9:
+@Op9_05e9$qnv:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x05e9
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                ; 0x05f0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x05f5 9a +st3 -> (1,0x41cb) EMITTED
@@ -38,6 +43,7 @@ FN0622:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x062e 9a +st3 -> (1,0x41cb) EMITTED
         DB 0a1h, 024h, 00bh, 0ffh, 006h, 024h, 00bh, 01fh, 05dh, 04dh, 0cbh ; 0x0633
 FN063e:
+@Op9_063e$qnv:
         DB 08ch, 0d0h                                  ; 0x063e
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 046h, 000h ; 0x0640
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x064b 9a +st3 -> (1,0x41cb) EMITTED

@@ -36,11 +36,13 @@
         .286
 
         PUBLIC  @Op40_260d$qnv
+        PUBLIC  @O40_260d$qusus
 SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG40C
 
 @Op40_260d$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x260d | 0x260d | st3@ (1,0x4106) park @0x261a; st2@ (57,0x2958) park @0x260e
+@O40_260d$qusus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x260d | 0x260d | 0x260d | st3@ (1,0x4106) park @0x261a; st2@ (57,0x2958) park @0x260e
         DB 0ffh, 000h, 000h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 090h, 002h, 0c4h, 05eh ; 0x261b
         DB 006h, 026h, 0c6h, 087h, 0bch, 000h, 000h, 01fh, 05dh, 04dh, 0cbh, 004h, 000h, 090h ; 0x2629
         DB 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 053h, 06eh, 064h, 04ch, 069h, 073h, 074h ; 0x2637 | st3@ (38,0x0a44) park @0x263a

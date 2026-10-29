@@ -69,6 +69,9 @@
 
         .286
 
+        EXTRN   POSTMESSAGE:FAR
+        EXTRN   _WSPRINTF:FAR
+
         EXTRN   @Op11_19ba$qnv:FAR
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op21_1241$qnv:FAR
@@ -80,7 +83,7 @@ SEG29C  SEGMENT WORD PUBLIC 'CODE'
 FN2c76:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x2c76
         DB 0b8h, 058h, 000h                            ; 0x2c80
-        CALL    FAR PTR @Op1_41cb$qnv                  ; 0x2c83 9a +st3 -> (1,0x41cb) EMITTED
+        CALL    FAR PTR @Op1_41cb$qnv             ; 0x000e 9a +st3 -> (1,0x41cb) X2942
         DB 056h, 057h, 08bh, 076h, 008h, 08bh, 07eh, 00ah ; 0x2c88
         DB 066h, 00fh, 0bfh, 0c7h, 066h, 050h, 066h, 00fh, 0bfh, 0c6h, 066h, 050h, 01eh, 068h, 0a9h, 028h ; 0x2c90
         DB 00eh, 0e8h, 05ch, 0d3h, 083h, 0c4h, 00ch, 0c7h, 006h, 020h, 020h, 000h, 000h, 083h, 03eh, 022h ; 0x2ca0; e8 -> 0x0000 cross-cell
@@ -100,10 +103,10 @@ FN2c76:
         CALL    FAR PTR @Op21_1241$qnv                 ; 0x2d77 9a +st3 -> (21,0x1241) EMITTED
         DB 050h, 0ffh, 036h, 016h                      ; 0x2d7c
         DB 020h, 06ah, 000h, 066h, 06ah, 000h          ; 0x2d80
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x2d86 9a +st3 -> IMPORT#3:110 EMITTED
+        CALL    FAR PTR POSTMESSAGE               ; 0x0111 9a +st3 -> USER.110 POSTMESSAGE
         DB 0ebh, 000h, 0ebh, 038h, 056h                ; 0x2d8b
         DB 0ffh, 076h, 006h, 01eh, 068h, 022h, 029h, 016h, 08dh, 046h, 0a6h, 050h ; 0x2d90
-        CALL    FAR PTR @OpIMP_0003$qnv                ; 0x2d9c 9a +st3 -> IMPORT#3:420 EMITTED
+        CALL    FAR PTR _WSPRINTF                 ; 0x0127 9a +st3 -> USER.420 _WSPRINTF
         DB 083h, 0c4h, 00ch, 056h, 01eh, 068h, 03fh, 029h, 016h, 08dh, 046h, 0a6h, 050h ; 0x2da1
         CALL    FAR PTR @Op11_19ba$qnv                 ; 0x2dae 9a +st3 -> (11,0x19ba) EMITTED
         DB 083h, 0c4h, 00ah, 057h, 0ffh, 076h, 012h, 0ffh, 076h, 010h, 0ffh, 076h, 00ch ; 0x2db3

@@ -29,7 +29,7 @@
         EXTRN   @Op43_4a6e$qnv:FAR
         EXTRN   @Op43_4a6f$qnv:FAR
         EXTRN   @Op43_4a70$qnv:FAR
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
         DD      FAR PTR @Op43_4a66$qnv                 ; 0x4a36 -> (43,0x4a66) EMITTED
         DD      FAR PTR @Op43_4a68$qnv                 ; 0x4a3a -> (43,0x4a68) EMITTED
         DD      FAR PTR @Op43_4a69$qnv                 ; 0x4a3e -> (43,0x4a69) EMITTED

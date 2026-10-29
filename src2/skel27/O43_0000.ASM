@@ -257,6 +257,8 @@ SEG43C SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op45_0536$qnv                                                          ; 0x08b1 st3@ (45,0x536) EMITTED
         DB 083h, 0c4h, 008h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h; 0x08b6
         DB 004h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh                                      ; 0x08c6
+        PUBLIC  _O43_08ce                   ; T32MINT T2 re-home mint (readout 102): iso-true 43:0x08ce = base 0x0000 + idx 0x8ce (iso demand records 47:0x1141, 53:0x1c79)
+_O43_08ce:
 @Op43_08ce$qnv:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,006h,000h ; 0x08ce
         CALL    FAR PTR @Op1_4106$qnv                       ; 0x08db st3@ (1,0x4106) EMITTED

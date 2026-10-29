@@ -34,10 +34,34 @@
 ; SEGMENT: _DATA WORD USE16 PUBLIC 'DATA' in DGROUP. TASM /ml /t.
 ; Labels local except __mathwhy (PUBLIC - the lane-3 demand provider,
 ; manifest 001 sec.E; the 6 DD targets resolve in-module).
+;
+; T1 TAIL RE-HOME (009-m16-ladder, wired 20261027-1100, lane T1Wiring):
+; the ex-DG3CCDT tail aData3D04 [0x3d04,0x3d08) + __huge_dble
+; [0x3d08,0x3d28) is PREPENDED below, verbatim bytes + publics. Why:
+; DG3CCDT retires to its pre-Times piece (ends 0x3cfc) and O53T32Z's
+; seat fills [0x3cfc,0x3d04); TLINK contributions are contiguous per
+; module, so this module - RSP-positioned right after Z - carries the
+; tail. 0x3d04 is even: the WORD SEGDEF pads nothing, the module's own
+; content keeps its exact offsets (__mathwhy stays 0x3d28), and the
+; aData3D04/__huge_dble publics land offset-identical. obj_gate range
+; 0x3d04-0x3d6c, 0 drift. Readout 028.
 
         .286
 
 _DATA   SEGMENT WORD PUBLIC 'DATA'
+
+; ===== [0x3d04,0x3d28) the ex-DG3CCDT tail (T1 re-home; verbatim)
+aData3D04 LABEL BYTE
+        PUBLIC  aData3D04
+        DB      0FFh,0FFh,07Fh,07Fh                           ; 0x3d04
+        PUBLIC  __huge_dble
+__huge_dble LABEL BYTE                                 ; DGROUP 0x3d08
+        DB      0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0EFh,07Fh ; 0x3d08 (DBL_MAX)
+        DB      0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FEh,07Fh ; 0x3d10
+        DB      000h,000h                                      ; 0x3d1a
+        DB      0C0h,07Fh                                      ; 0x3d1c
+        DB      000h,000h,000h,000h,000h,000h,000h             ; 0x3d1e
+        DB      080h,001h,000h                                 ; 0x3d25
 
 ; ===== [0x3d28,0x3d40) the 6-slot reason-string table (REAL self records)
         PUBLIC  __mathwhy

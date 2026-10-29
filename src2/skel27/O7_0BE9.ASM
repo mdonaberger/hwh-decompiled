@@ -12,6 +12,9 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w2d, org run 20261024-0025, lane WaveW2d.
 ; MINTS 004-st3-mint (fn=2, data=0, record-demand asserted):
 ;   @Op7_0ca8$qnv@0x0ca8, @Op7_0d36$qnv@0x0d36
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @PoseInit7b$qnv@0xbf (iso-true 0007:0ca8)
+;   @PoseCleanup7b$qnvus@0x14d (iso-true 0007:0d36)
 
 
         .286
@@ -27,6 +30,8 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG07C
 
         PUBLIC  @Op7_0ca8$qnv, @Op7_0d36$qnv
+        PUBLIC  @PoseInit7b$qnv
+        PUBLIC  @PoseCleanup7b$qnvus
 
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x0be9 | st3@ (4,0x294a) park @0x0bf3; st3@ (4,0x2908) park @0x0be9
         DB 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x0bf7 | st3@ (4,0x294a) park @0x0c01
@@ -49,6 +54,7 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x0c96
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x0ca4
 @Op7_0ca8$qnv:
+@PoseInit7b$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h                       ; 0x0ca8 | st2@ (57,0x04e4) park @0x0ca9
         DB 033h, 0c0h                                                                        ; 0x0cb2
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0cb4 st3@ (1,0x4106) EMITTED
@@ -64,6 +70,7 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         DB 026h, 0c7h, 047h, 00ah, 000h, 000h, 000h, 000h, 066h, 036h, 0ffh, 006h, 010h, 000h; 0x0d1e
         DB 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh                       ; 0x0d2c
 @Op7_0d36$qnv:
+@PoseCleanup7b$qnvus:
         DB 0b8h, 0ffh, 0ffh, 045h                                                           ; 0x0d36 | st2@ (57,0x04e4) park @0x0d37
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                    ; 0x0d3a
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0d42 st3@ (1,0x4106) EMITTED

@@ -51,6 +51,8 @@
 ;
 ; Gate: obj_gate ASM-mode GATED 0 vs iso_extract/MAIN16.DLL ord-1
 ; [0x1052,0x14b6).  Compile: TASM /ml /t (see S27CUT.BAT lane line).
+; MINTS 092-mintall16 (fn=1, data=0; the 114-name carrier-vacate mint, iso-true):
+;   @Op1_11d7$qnv@0x185 (iso-true 0001:11d7)
 
         .286
 
@@ -59,6 +61,7 @@
 
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:_TEXT
+        PUBLIC  @Op1_11d7$qnv
 
 F1052_EHBIND:
         DB 45h,55h,8bh,0ech,83h,0ech,02h,56h,57h,1eh,68h,7eh,3fh ; 0x1052
@@ -105,6 +108,7 @@ F11B8_EHALLOC:
         DB 45h,55h,8bh,0ech,56h,57h,6ah,00h,0ffh,76h,06h,6ah,42h,0eh,0e8h,4eh ; 0x11b8
         DB 0ffh,83h,0c4h,06h,50h,0eh,0e8h,8ah,0ffh,59h,5fh,5eh,5dh,4dh,0cbh ; 0x11c8
 F11D7_EHINST:
+@Op1_11d7$qnv:
         DB 45h,55h,8bh,0ech,83h,0ech,04h,56h,57h,0a1h,76h,3fh,6bh,0c0h,06h,6ah ; 0x11d7
         DB 00h,50h,68h,42h,20h,0eh,0e8h,27h,0ffh,83h,0c4h,06h,50h,0eh,0e8h,63h ; 0x11e7
         DB 0ffh,59h,89h,56h,0feh,89h,46h,0fch,8bh,56h,0feh,8bh,46h,0fch,5fh,5eh ; 0x11f7

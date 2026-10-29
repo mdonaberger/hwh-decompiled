@@ -8,7 +8,10 @@
 ;   Falsifier cells: NOT wired (C0WG.ASM owns the head).
 ; obj_gate --asm 0-drift vs this binary's iso window.
         .286
-_DATA   SEGMENT WORD PUBLIC 'DATA'
+; FALSIFIER (026 sec7 candidate; 031 boot-5): segdef WORD->BYTE at this seam's
+;   cell (paired flip with DGH18D2, twin seam). Payload DBs untouched; the OBJ
+;   change is SEGDEF attr 0x48->0x28 only (A=2 WORD -> A=1 BYTE, repo TASM law).
+_DATA   SEGMENT BYTE PUBLIC 'DATA'
         DB 074h, 068h, 078h, 000h, 02eh, 072h, 066h, 000h, 000h, 000h ; 0x11c6
         DB 067h, 06ch, 06fh, 062h, 061h, 06ch, 020h, 061h, 06ch, 072h, 065h, 061h, 064h, 079h, 020h, 061h ; 0x11d0
         DB 06ch, 06ch, 06fh, 063h, 061h, 074h, 065h, 064h, 000h, 04eh, 065h, 077h, 047h, 06ch, 06fh, 062h ; 0x11e0

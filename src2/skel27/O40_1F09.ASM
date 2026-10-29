@@ -32,11 +32,16 @@
 ; reconciliation, and the hub verdicts.
 ; BYTE SEGDEF (start 0x1f09 ODD - the odd-start law).
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 003-w4d, org run 20261024-0800, lane W4d.
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @SceneApply$qnvt1@0x141 (iso-true 0028:204a)
+;   @SceneReset$qnv@0x208 (iso-true 0028:2111)
 
         .286
 
 SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG40C
+        PUBLIC  @SceneApply$qnvt1
+        PUBLIC  @SceneReset$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x1f09 | st3@ (1,0x4106) park @0x1f16; st2@ (57,0x2958) park @0x1f0a
         DB 0ffh, 000h, 000h, 0c4h, 01eh, 04ch, 04fh, 026h, 08bh, 047h, 014h, 03dh, 001h, 000h ; 0x1f17
@@ -60,7 +65,9 @@ SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 002h, 066h, 098h, 0c4h, 05eh, 006h, 066h, 026h ; 0x2013 | st3@ (52,0x1147) park @0x2013
         DB 009h, 087h, 08ch, 000h, 06ah, 001h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 002h ; 0x2021 | st3@ (52,0x1147) park @0x2028
         DB 050h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 036h, 04eh, 04fh, 0ffh, 036h, 04ch ; 0x202f
-        DB 04fh, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 00ah, 01fh, 05dh, 04dh, 0cbh, 0b8h ; 0x203d | st3@ (50,0x1550) park @0x203f
+        DB 04fh,09ah,0ffh,0ffh,000h,000h,083h,0c4h,00ah,01fh,05dh,04dh,0cbh
+@SceneApply$qnvt1:
+        DB 0b8h
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 010h, 000h, 09ah, 0ffh ; 0x204b | st3@ (1,0x4106) park @0x2058; st2@ (57,0x2958) park @0x204b
         DB 0ffh, 000h, 000h, 056h, 057h, 080h, 03eh, 05ch, 04fh, 000h, 00fh, 084h, 0a1h, 000h ; 0x2059
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 03ch, 0ech, 083h, 0c4h, 004h, 089h ; 0x2067
@@ -75,7 +82,9 @@ SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         DB 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 028h, 003h, 083h, 0c4h, 006h, 08bh, 0f0h, 01eh ; 0x20e5
         DB 068h, 01fh, 02ah, 056h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 0c4h, 05eh ; 0x20f3 | st3@ (29,0x1a98) park @0x20f8
         DB 006h, 026h, 0c6h, 087h, 082h, 000h, 001h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh ; 0x2101
-        DB 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 010h ; 0x210f | st2@ (57,0x2958) park @0x2112
+        DB 04dh,0cbh
+@SceneReset$qnv:
+        DB 0b8h,0ffh,0ffh,045h,055h,08bh,0ech,01eh,08eh,0d8h,0b8h,010h
         DB 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h ; 0x211d | st3@ (1,0x4106) park @0x211f
         DB 0eeh, 0eah, 083h, 0c4h, 004h, 00ah, 0c0h, 075h, 007h, 08dh, 066h, 0feh, 01fh, 05dh ; 0x212b
         DB 04dh, 0cbh, 080h, 03eh, 05ch, 04fh, 000h, 074h, 075h, 0ffh, 076h, 008h, 0ffh, 076h ; 0x2139

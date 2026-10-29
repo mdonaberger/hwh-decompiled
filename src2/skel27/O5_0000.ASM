@@ -13,6 +13,9 @@
 ; MINTS 004-st3-mint (fn=4, data=0, record-demand asserted):
 ;   @Op5_02ea$qnv@0x02ea, @Op5_0343$qnv@0x0343, @Op5_0364$qnv@0x0364
 ;   @Op5_03a2$qnv@0x03a2
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @MenuEntry@0$bctr$qnv@0x95b (iso-true 0005:095b)
+;   @RefArrayRemoveAt$qnvl@0xaa1 (iso-true 0005:0aa1)
 
         EXTRN   @Op1_3f8a$qnv:FAR
         EXTRN   @Op1_402a$qnv:FAR
@@ -44,6 +47,8 @@ DGROUP  GROUP _DATA
 
 SEG05C SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG05C
+        PUBLIC  @MenuEntry@0$bctr$qnv
+        PUBLIC  @RefArrayRemoveAt$qnvl
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
         DB      0FFh,0FFh,000h,000h,004h,000h,0EEh,0FFh,000h,000h,000h,000h,000h,000h,0FFh,0FFh ; 0x0000 | st3@ (4,0x2908) PROV_DEBT
@@ -275,6 +280,7 @@ SEG05C SEGMENT WORD PUBLIC 'CODE'
         DB      017h,066h,06Ah,000h,0FFh,076h,00Ch,0FFh,076h,00Ah,0FFh,076h,008h,0FFh,076h,006h ; 0x093f
         DB      09Ah,0FFh,0FFh,000h,000h,083h,0C4h,00Ch,01Fh,05Dh,04Dh,0CBh ; 0x094f
 @Op5_095b$qnv:
+@MenuEntry@0$bctr$qnv:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h ; 0x095b
         CALL    FAR PTR @Op1_4106$qnv                       ; 0x0967 st3@ (1,0x4106) EMITTED
         DB      056h,0C4h,05Eh,006h,066h,026h,08Bh,047h,004h,0C4h,05Eh,006h,066h,026h,03Bh,047h ; 0x096c
@@ -301,6 +307,7 @@ SEG05C SEGMENT WORD PUBLIC 'CODE'
         DB      0D8h,08Bh,046h,00Ch,08Bh,056h,00Ah,026h,089h,047h,002h,026h,089h,017h,0C4h,05Eh ; 0x0a83
         DB      006h,066h,026h,0FFh,047h,004h,05Eh,08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh ; 0x0a93
 @Op5_0aa1$qnv:
+@RefArrayRemoveAt$qnvl:
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,0B8h,008h,000h ; 0x0aa1
         CALL    FAR PTR @Op1_4106$qnv                       ; 0x0aae st3@ (1,0x4106) EMITTED
         DB      056h,0C4h,05Eh,006h,066h,026h,08Bh,047h,004h,066h,03Bh,046h,00Ah,077h,016h,01Eh ; 0x0ab3

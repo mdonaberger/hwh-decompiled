@@ -40,7 +40,11 @@
 
         .286
 
-        EXTRN   @OpIMP_0002$qnv:FAR
+
+        EXTRN   @Op40_0060$qnv:FAR
+        EXTRN   @Op40_01b9$qnv:FAR
+        EXTRN   GETMODULEHANDLE:FAR
+        EXTRN   GETPROCADDRESS:FAR
 
         PUBLIC  @Op1_13c2$qnv
         PUBLIC  @Op1_13e8$qnv
@@ -48,7 +52,9 @@
         PUBLIC  @Op1_1436$qnv
         PUBLIC  @Op1_148f$qnv
         PUBLIC  @Op1_14b6$qnv
+        PUBLIC  @Op1_14db$qnv
         PUBLIC  @Op1_14f8$qnv
+        PUBLIC  @Op1_15d2$qnv
         PUBLIC  @Op1_153a$qnv
         PUBLIC  @Op1_156c$qnv
         PUBLIC  @Op1_1598$qnv
@@ -65,7 +71,7 @@
         PUBLIC  @Op1_1827$qnv
         PUBLIC  @Op1_185a$qnv
 
-_TEXT  SEGMENT WORD PUBLIC 'CODE'
+_TEXT  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:_TEXT
 
 FN13c2:
@@ -103,7 +109,9 @@ FN14b6:
 @Op1_14b6$qnv:                          ; = FN14B6 (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 056h, 057h, 0fch, 01eh, 0c4h, 07eh ; 0x14b6
         DB 006h, 08bh, 0d7h, 032h, 0c0h, 0b9h, 0ffh, 0ffh, 0f2h, 0aeh, 006h, 08dh, 075h, 0ffh, 0c4h, 07eh ; 0x14c0
-        DB 00ah, 0b9h, 0ffh, 0ffh, 0f2h, 0aeh, 0f7h, 0d1h, 02bh, 0f9h, 006h, 01fh, 007h, 087h, 0f7h, 0f7h ; 0x14d0
+        DB 00ah, 0b9h, 0ffh, 0ffh, 0f2h, 0aeh, 0f7h, 0d1h, 02bh, 0f9h, 006h ; 0x14d0
+@Op1_14db$qnv:                           ; = iso 0x14db (the 017 §2.2 label-round Tier B public)
+        DB 01fh, 007h, 087h, 0f7h, 0f7h ; 0x14db
         DB 0c6h, 001h, 000h, 074h, 002h, 0a4h, 049h, 0d1h, 0e9h, 0f3h, 0a5h, 073h, 001h, 0a4h, 092h, 08ch ; 0x14e0
         DB 0c2h, 01fh, 05fh, 05eh, 05dh, 04dh, 0cbh, 000h ; 0x14f0
 FN14f8:
@@ -131,7 +139,9 @@ FN1598:
         DB 0fch, 0c5h, 076h, 006h, 0c4h, 07eh, 00ah, 033h, 0c0h, 08bh, 0d8h, 0b9h, 07ah, 061h, 0ach, 026h ; 0x15a0
         DB 08ah, 01dh, 00ah, 0c0h, 074h, 01ch, 0aeh, 074h, 0f5h, 03ah, 0c5h, 072h, 006h, 03ah, 0c1h, 077h ; 0x15b0
         DB 002h, 02ch, 020h, 03ah, 0ddh, 072h, 007h, 03ah, 0d9h, 077h, 003h, 080h, 0ebh, 020h, 03ah, 0c3h ; 0x15c0
-        DB 074h, 0dch, 02bh, 0c3h, 08eh, 0dah, 05fh, 05eh, 05dh, 04dh, 0cbh, 000h ; 0x15d0
+        DB 074h, 0dch ; 0x15d0
+@Op1_15d2$qnv:                           ; = iso 0x15d2 (the 017 §2.2 label-round Tier B public)
+        DB 02bh, 0c3h, 08eh, 0dah, 05fh, 05eh, 05dh, 04dh, 0cbh, 000h ; 0x15d2
 FN15dc:
 @Op1_15dc$qnv:                          ; = FN15DC (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech                      ; 0x15dc
@@ -156,21 +166,21 @@ FN1634:
 FN16a2:
 @Op1_16a2$qnv:                          ; = FN16A2 (the ord-1 band wiring public, the band mint law)
         DB 045h, 055h, 08bh, 0ech, 083h, 0ech, 002h, 056h, 057h, 01eh, 068h, 03eh, 039h ; 0x16a2
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x16af 9a +st3 -> IMPORT#2:47 EMITTED
+        CALL    FAR PTR GETMODULEHANDLE          ; 0x16af 9a +st3 -> KERNEL.2f RELIT (step 2b; was REVERT2LIT)
         DB 089h, 046h, 0feh, 083h, 07eh, 0feh, 000h, 075h, 003h, 0e9h, 094h, 000h ; 0x16b4
         DB 0ffh, 076h, 0feh, 01eh, 068h, 045h, 039h    ; 0x16c0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x16c7 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS           ; 0x16c7 9a +st3 -> KERNEL.32 RELIT (step 2b; was REVERT2LIT)
         DB 089h, 016h, 000h, 085h                      ; 0x16cc
         DB 0a3h, 0feh, 084h, 0ffh, 076h, 0feh, 01eh, 068h, 051h, 039h ; 0x16d0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x16da 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS           ; 0x16da 9a +st3 -> KERNEL.32 RELIT (step 2b; was REVERT2LIT)
         DB 089h                                        ; 0x16df
         DB 016h, 004h, 085h, 0a3h, 002h, 085h, 0ffh, 076h, 0feh, 01eh, 068h, 05ch, 039h ; 0x16e0
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x16ed 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS           ; 0x16ed 9a +st3 -> KERNEL.32 RELIT (step 2b; was REVERT2LIT)
         DB 089h, 016h, 008h, 085h, 0a3h, 006h, 085h, 0ffh, 076h, 0feh, 01eh, 068h, 067h, 039h ; 0x16f2
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x1700 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS           ; 0x1700 9a +st3 -> KERNEL.32 RELIT (step 2b; was REVERT2LIT)
         DB 089h, 016h, 00ch, 085h, 0a3h, 00ah, 085h, 0ffh, 076h, 0feh, 01eh ; 0x1705
         DB 068h, 074h, 039h                            ; 0x1710
-        CALL    FAR PTR @OpIMP_0002$qnv                ; 0x1713 9a +st3 -> IMPORT#2:50 EMITTED
+        CALL    FAR PTR GETPROCADDRESS           ; 0x1713 9a +st3 -> KERNEL.32 RELIT (step 2b; was REVERT2LIT)
         DB 089h, 016h, 010h, 085h, 0a3h, 00eh, 085h, 0a1h ; 0x1718
         DB 0feh, 084h, 00bh, 006h, 000h, 085h, 074h, 024h, 0a1h, 002h, 085h, 00bh, 006h, 004h, 085h, 074h ; 0x1720
         DB 01bh, 0a1h, 006h, 085h, 00bh, 006h, 008h, 085h, 074h, 012h, 0a1h, 00ah, 085h, 00bh, 006h, 00ch ; 0x1730
@@ -226,15 +236,22 @@ FN185a:
         DB 045h, 055h, 08bh, 0ech, 083h, 0ech          ; 0x185a
 ; e8 -> 0x1808 intra-cell (from 0x1860)
         DB 004h, 056h, 057h, 068h, 028h, 001h, 00eh, 0e8h, 09eh, 0ffh, 059h, 089h, 056h, 0feh, 089h, 046h ; 0x1860
-        DB 0fch, 0c4h, 05eh, 0fch, 026h, 0c7h, 047h, 00ch, 000h, 000h, 026h, 0c7h, 047h, 00ah, 0ffh, 0ffh ; 0x1870
-        DB 0c4h, 05eh, 0fch, 026h, 0c7h, 047h, 010h, 000h, 000h, 026h, 0c7h, 047h, 00eh, 0ffh, 0ffh, 08bh ; 0x1880
+        DB 0fch, 0c4h, 05eh, 0fch, 026h, 0c7h, 047h, 00ch ; 0x1870
+        DB      000h,000h                        ; 0x1878 st2 +add1 -> (40,0x0060) SIDECAR (TailSeat129: the DW-OFFSET row TLINK71-folds, boot-20 falsifier img 60 00 no record; the 117 E law: img 00 00 + the st2 fd52+disp0 sidecar renders the iso 02 04 tuple)
+        DB 026h, 0c7h, 047h, 00ah ; 0x187a
+        DB      0ffh,0ffh                        ; 0x187e st5 -> (40,0x0060) SIDECAR (TailSeat129: the DW-SEG row renders OFFSET-add1, the 21-form class; the st5 fd56 law renders the iso 05 00 tuple)
+        DB 0c4h, 05eh, 0fch, 026h, 0c7h, 047h, 010h ; 0x1880
+        DB      000h,000h                        ; 0x1887 st2 +add1 -> (40,0x01b9) SIDECAR (TailSeat129: the 117 E law, same falsifier class as 0x1878)
+        DB 026h, 0c7h, 047h, 00eh ; 0x1889
+        DB      0ffh,0ffh                        ; 0x188d st5 -> (40,0x01b9) SIDECAR (TailSeat129: the st5 fd56 law)
+        DB 08bh ; 0x188f
         DB 056h, 0feh, 08bh, 046h, 0fch, 05fh, 05eh, 0c9h, 04dh, 0cbh ; 0x1890
 
 ; DEBT rows:
-;   0x188d st5 -> (40,0x01b9) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x1887 st2 -> (40,0x01b9) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x187e st5 -> (40,0x0060) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
-;   0x1878 st2 -> (40,0x0060) RAW (non-9a: st2/st5/imp ride DEBT, the kit law)
+;   0x188d st5 -> (40,0x01b9) EMITTED (step 2b record program)
+;   0x1887 st2 -> (40,0x01b9) EMITTED (step 2b record program)
+;   0x187e st5 -> (40,0x0060) EMITTED (step 2b record program)
+;   0x1878 st2 -> (40,0x0060) EMITTED (step 2b record program)
 
 _TEXT  ENDS
         END

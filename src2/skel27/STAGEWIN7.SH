@@ -1,9 +1,10 @@
 #!/bin/sh
 # STAGEWIN7.SH - host-side staging for the CMPWIN7 window (2026-10-27:
-# the ord-53 band-ladder TRANCHE 1, lane BccLadder).  Mirrors the
+# the ord-53 band-ladder TRANCHE 1+2, lane BccLadder).  Mirrors the
 # STAGEWIN6 discipline; touches ONLY work/CMPWIN7/** and
 # work/CMPWIN7.BAT (never the CMPWIN..CMPWIN6 trees, never the S27CUT
-# link inputs).  SIX TUs (O53T32Z/A/B/C/D/E.C), compile-only.
+# link inputs).  ELEVEN TUs (O53T32Z/A/B/C/D/E + the T2 six
+# O53T32F/I/G/J/H/K .C), compile-only.
 #   - staging integrity: staged copy md5 == repo source md5
 #   - 8.3 audit, per-OBJ FAIL gates live in the BAT
 #   - 126-col audit for every RSP
@@ -13,7 +14,7 @@ set -e
 SDIR="$(cd "$(dirname "$0")" && pwd)"
 W=~/Developer/forge.mitch.science/hwh-decompiled/.vm/work
 SRC=/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/src2/skel27
-STEMS="Z A B C D E"
+STEMS="Z A B C D E F I G J H K"
 mkdir -p "$W/CMPWIN7/OBJ" "$W/CMPWIN7/SRC"
 rm -rf "$W/CMPWIN7/SRC"/* "$W/CMPWIN7"/*.RSP 2>/dev/null || true
 for s in $STEMS; do

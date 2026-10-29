@@ -29,6 +29,13 @@
 ; GATED by obj_gate.py --asm (TASM-truth). Ticket 002-wave-w3a, org run 20261024-0109, lane WaveW3a.
 ; MINTS 004-st3-mint (fn=2, data=0, record-demand asserted):
 ;   @Op34_105a$qnv@0x105a, @Op34_10a6$qnv@0x10a6
+; MINTS 092-mintall16 (fn=0, data=6; the 114-name carrier-vacate mint, iso-true):
+;   @EntryRelease$qnvus@0x0 (iso-true 0022:0f3c)
+;   @EntryInit10$qnvt1@0x6c (iso-true 0022:0fa8)
+;   @RefArrayAppend$qusususus@0x6c (iso-true 0022:0fa8)
+;   @EntryAdopt$qnvt1@0x16a (iso-true 0022:10a6)
+;   @ListAppendStr$qnvl@0x16a (iso-true 0022:10a6)
+;   @ListAppendStr$qnvt1@0x16a (iso-true 0022:10a6)
 
 
         .286
@@ -41,15 +48,26 @@
         EXTRN   @Op1_4106$qnv:FAR
         EXTRN   @Op29_1a6d$qnv:FAR
 
+        PUBLIC  _O34_0f3c
+        PUBLIC  _O34_0fa8
+        PUBLIC  _O34_10a6
 SEG34C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
         PUBLIC  @Op34_0f3c$qnv
         PUBLIC  @Op34_0fa8$qnv
         PUBLIC  @Op34_105a$qnv, @Op34_10a6$qnv
+        PUBLIC  @EntryRelease$qnvus
+        PUBLIC  @EntryInit10$qnvt1
+        PUBLIC  @RefArrayAppend$qusususus
+        PUBLIC  @EntryAdopt$qnvt1
+        PUBLIC  @ListAppendStr$qnvl
+        PUBLIC  @ListAppendStr$qnvt1
 
 @Op34_0f3c$qnv:
-        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0f3c | st2@ (57,0x2398) park @0x0f3d
+_O34_0f3c:
+@EntryRelease$qnvus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h  ; 0x0f3c | 0x0f3c | st2@ (57,0x2398) park @0x0f3d
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0f48 st3@ (1,0x4106) EMITTED
         DB 056h, 08bh, 076h, 00ah, 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h, 083h, 07eh, 006h; 0x0f4d
         DB 000h, 074h, 045h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h; 0x0f5b | st2@ (34,0x1ddb) park @0x0f65
@@ -61,7 +79,10 @@ SEG34C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x0f9b st3@ (1,0x3f8a) EMITTED
         DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                    ; 0x0fa0
 @Op34_0fa8$qnv:
-        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0fa8 | st2@ (57,0x2398) park @0x0fa9
+_O34_0fa8:
+@RefArrayAppend$qusususus:
+@EntryInit10$qnvt1:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h  ; 0x0fa8 | 0x0fa8 | st2@ (57,0x2398) park @0x0fa9
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0fb4 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 010h                              ; 0x0fb9
         CALL   FAR PTR @Op1_402a$qnv                                                         ; 0x0fc2 st3@ (1,0x402a) EMITTED
@@ -89,7 +110,11 @@ SEG34C  SEGMENT WORD PUBLIC 'CODE'
         DB 026h, 08bh, 057h, 00ah, 026h, 08bh, 047h, 008h, 003h, 046h, 00ah, 01fh, 05dh, 04dh; 0x1097
         DB 0cbh                                                                             ; 0x10a5
 @Op34_10a6$qnv:
-        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h     ; 0x10a6 | st2@ (57,0x2398) park @0x10a7
+_O34_10a6:
+@ListAppendStr$qnvt1:
+@ListAppendStr$qnvl:
+@EntryAdopt$qnvt1:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 0B8h, 004h, 000h  ; 0x10a6 | 0x10a6 | st2@ (57,0x2398) park @0x10a7
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x10b3 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 00ah, 000h, 075h, 024h, 0c4h, 05eh, 006h, 066h, 026h, 0c7h, 047h; 0x10b8
         DB 004h, 000h, 000h, 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 026h, 0c6h; 0x10c6

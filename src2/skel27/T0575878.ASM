@@ -5,6 +5,9 @@
 ; DEBT CLASSES: st3 -> (1,*)x48 CRT scaffold; (57,*)x28 DGROUP EH/base (G2 rebind); (4,*)x11 TD pool (TDPSTUB); (34,*)(29,*)(13,*)(55,*)(7,*)(51,*)(23,*)(25,*)(5,*) neighbor providers; (24,*)x66 SELF = PUBLIC @Op24_<off>$qnv at wiring.
 ; WIRING (documented, NOT applied - CEO routes): TASM /ml /t; SEG24C group in S27 RSPs target-offset order; BYTE SEGDEF, odd-start law.
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 003-task-p2-mass, org run 20261022-2300, lane P2Mass. PARKED UNWIRED.
+; MINTS 092-mintall16 (fn=0, data=2; the 114-name carrier-vacate mint, iso-true):
+;   @RefArrayCall727$qnvusl@0x1b2 (iso-true 0018:0727)
+;   @RefArrayDrop7$qnvususus@0x230 (iso-true 0018:07a5)
 
         .286
 
@@ -22,6 +25,8 @@
 
 SEG24C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG24C
+        PUBLIC  @RefArrayCall727$qnvusl
+        PUBLIC  @RefArrayDrop7$qnvususus
 
 FN0575:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x0575; st2@0x0576 (57,0x1c9e) RAW/DEBT
@@ -32,7 +37,7 @@ FN0575:
         CALL    FAR PTR @Op55_0000$qnv                 ; 0x0592 9a +st3 -> (55,0x0000) EMITTED
         DB 066h, 0c7h, 046h, 0d8h, 000h, 000h, 000h, 000h, 066h ; 0x0597
         DB 00fh, 0bfh, 046h, 00ch, 066h, 050h, 08bh, 046h, 006h, 005h, 006h, 000h, 0ffh, 076h, 008h, 050h ; 0x05a0
-        CALL    FAR PTR @Op24_0ad0$qnv                 ; 0x05b0 9a +st3 -> (24,0x0ad0) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x05b0 9a +st3 -> (24,0x0ad0) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 089h, 056h, 0d6h, 089h, 046h, 0d4h, 033h, 0f6h ; 0x05b5
         DB 0ebh, 04ch, 066h, 00fh, 0bfh, 0c6h, 066h, 089h, 046h, 0cch, 066h, 0ffh, 076h, 0cch, 0ffh, 076h ; 0x05c0
         DB 0d6h, 0ffh, 076h, 0d4h                      ; 0x05d0
@@ -48,7 +53,7 @@ FN0575:
         DB 083h, 0c4h, 002h, 089h                      ; 0x062c
         DB 056h, 0fch, 089h, 046h, 0fah, 00bh, 0c2h, 074h, 043h, 0c7h, 046h, 0e8h, 00eh, 000h, 066h, 00fh ; 0x0630; e8 -> 0x064c intra-cell
         DB 0bfh, 046h, 00ch, 066h, 050h, 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0640
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x064f 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x064f 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 0ffh, 037h, 057h ; 0x0654
         DB 0ffh, 076h, 0fch, 0ffh, 076h, 0fah          ; 0x0660
         CALL    FAR PTR @Op25_0331$qnv                 ; 0x0666 9a +st3 -> (25,0x0331) EMITTED
@@ -74,12 +79,13 @@ FN06bb:
         DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh    ; 0x0720
 FN0727:
 @Op24_0727$qnv LABEL BYTE                              ; fixpar/wire43 hub alias
+@RefArrayCall727$qnvusl:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x0727; st2@0x0728 (57,0x1c9e) RAW/DEBT
         DB 0d8h, 0b8h, 006h, 000h                      ; 0x0730
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x0734 9a +st3 -> (1,0x4106) EMITTED
         DB 066h, 00fh, 0bfh, 046h, 00ah, 066h, 050h    ; 0x0739
         DB 08bh, 046h, 006h, 005h, 012h, 000h, 0ffh, 076h, 008h, 050h ; 0x0740
-        CALL    FAR PTR @Op24_0c20$qnv                 ; 0x074a 9a +st3 -> (24,0x0c20) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x074a 9a +st3 -> (24,0x0c20) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h                                        ; 0x074f
         DB 0c4h, 008h, 08bh, 0d8h, 08eh, 0c2h, 066h, 026h, 08bh, 007h, 066h, 089h, 046h, 0fah, 0ffh, 076h ; 0x0750
         DB 00eh, 0ffh, 076h, 00ch, 066h, 0ffh, 076h, 0fah, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 0c4h ; 0x0760
@@ -94,6 +100,7 @@ FN0781:
         DB 0ffh, 01fh, 05dh, 04dh, 0cbh                ; 0x07a0
 FN07a5:
 @Op24_07a5$qnv LABEL BYTE                              ; fixpar/wire43 hub alias
+@RefArrayDrop7$qnvususus:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h ; 0x07a5; st2@0x07a6 (57,0x1c9e) RAW/DEBT
         DB 004h, 000h                                  ; 0x07b0
         CALL    FAR PTR @Op1_4106$qnv                  ; 0x07b2 9a +st3 -> (1,0x4106) EMITTED
@@ -118,7 +125,7 @@ FN080c:
         DB 056h, 057h                                  ; 0x081e
         DB 033h, 0f6h, 0ebh, 046h, 066h, 00fh, 0bfh, 0c6h, 066h, 050h, 08bh, 046h, 006h, 005h, 006h, 000h ; 0x0820
         DB 0ffh, 076h, 008h, 050h                      ; 0x0830
-        CALL    FAR PTR @Op24_0ad0$qnv                 ; 0x0834 9a +st3 -> (24,0x0ad0) EMITTED
+        DB      09Ah,0FFh,0FFh,000h,000h               ; 0x0834 9a +st3 -> (24,0x0ad0) RE-FILED 100-mintaudit (TLINK same-seg far->near rewrite breaks the disk image law; record to G2)
         DB 083h, 0c4h, 008h, 089h, 056h, 0fch, 089h    ; 0x0839
         DB 046h, 0fah, 066h, 06ah, 000h, 056h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 0d7h, 0feh ; 0x0840; e8 -> 0x0727 intra-cell
         DB 083h, 0c4h, 00ah, 08bh, 0f8h, 066h, 00fh, 0bfh, 0c7h, 066h, 050h, 0ffh, 076h, 0fch, 0ffh, 076h ; 0x0850

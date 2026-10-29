@@ -36,7 +36,7 @@
 SEG08C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG08C
 
-        PUBLIC  @Op8_19d1$qnv, @Op8_1a05$qnv
+        PUBLIC  @Op8_19d1$qnv, @Op8_1a05$qnv, _O8_1a05, _O8_19d1
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh; 0x190f | st3@ (1,0x4106) park @0x191c; st2@ (57,0x04e4) park @0x1910
         DB 0ffh, 000h, 000h, 06ah, 002h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 015h, 0ffh, 036h; 0x191d
@@ -53,6 +53,7 @@ SEG08C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h; 0x19b7 | st3@ (1,0x4106) park @0x19c2
         DB 000h, 08bh, 016h, 03eh, 04fh, 0a1h, 03ch, 04fh, 01fh, 05dh, 04dh, 0cbh            ; 0x19c5
 @Op8_19d1$qnv:
+_O8_19d1:
         DB 001h, 000h                                                                        ; 0x19d1
         DB 003h, 000h, 01ah, 000h, 0ffh, 0ffh, 005h, 000h, 024h, 000h, 030h, 000h, 000h, 000h; 0x19d3
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 058h, 050h, 061h, 072h; 0x19e1
@@ -60,6 +61,7 @@ SEG08C  SEGMENT BYTE PUBLIC 'CODE'
         DD     FAR PTR @Op6_189f$qnv                                                         ; 0x19f5 st3@ (6,0x189f) EMITTED
         DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h            ; 0x19f9
 @Op8_1a05$qnv:
+_O8_1a05:
         DB 0b8h, 0ffh                                                                        ; 0x1a05 | st2@ (57,0x04e4) park @0x1a06
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h; 0x1a07 | st3@ (1,0x4106) park @0x1a12
         DB 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh                  ; 0x1a15

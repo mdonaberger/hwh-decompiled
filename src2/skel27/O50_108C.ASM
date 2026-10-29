@@ -38,6 +38,11 @@
         PUBLIC  @Op50_125b$qnv
         PUBLIC  @Op50_12a0$qnv
         PUBLIC  @Op50_1419$qnv
+        PUBLIC  @O50_11e5$qususus
+        PUBLIC  @O50_1220$qususus
+        PUBLIC  @O50_125b$qususus
+        PUBLIC  @O50_12a0$qususus
+        PUBLIC  @O50_1419$qususnv
 SEG50C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG50C
 
@@ -67,26 +72,30 @@ SEG50C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 07fh, 034h, 000h, 075h, 00ch, 01eh, 068h, 097h, 02fh, 09ah, 0ffh, 0ffh, 000h ; 0x11ce | st3@ (29,0x1963) park @0x11d9
         DB      000h, 083h, 0C4h, 004h, 05Eh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x11dc
 @Op50_11e5$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h  ; 0x11e5 | 0x11dc | st2@ (57,0x2e8c) park @0x11e6
+@O50_11e5$qususus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h  ; 0x11e5 | 0x11e5 | 0x11dc | st2@ (57,0x2e8c) park @0x11e6
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h, 000h, 056h, 08bh ; 0x11ea | st3@ (1,0x4106) park @0x11f2
         DB 076h, 00ah, 056h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 01eh, 026h, 0ffh, 077h, 01ch ; 0x11f8
         DB 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 08bh, 0d6h, 003h, 0d2h, 0c4h, 05eh ; 0x1206 | st3@ (37,0x1348) park @0x1207
         DB      006h, 003h, 0DAh, 026h, 001h, 047h, 034h, 05Eh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x1214
 @Op50_1220$qnv:
-        DB      0B8h, 0FFh  ; 0x1220 | 0x1214 | st2@ (57,0x2e8c) park @0x1221
+@O50_1220$qususus:
+        DB      0B8h, 0FFh  ; 0x1220 | 0x1220 | 0x1214 | st2@ (57,0x2e8c) park @0x1221
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh, 000h ; 0x1222 | st3@ (1,0x4106) park @0x122d
         DB 000h, 056h, 08bh, 076h, 00ah, 056h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 01eh, 026h ; 0x1230
         DB 0ffh, 077h, 01ch, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 08bh, 0d6h, 003h ; 0x123e | st3@ (37,0x13a1) park @0x1242
         DB 0d2h, 0c4h, 05eh, 006h, 003h, 0dah, 026h, 001h, 047h, 034h, 05eh, 01fh, 05dh, 04dh ; 0x124c
         DB      0CBh  ; 0x125a
 @Op50_125b$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah  ; 0x125b | 0x125a | st2@ (57,0x2e8c) park @0x125c
+@O50_125b$qususus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah  ; 0x125b | 0x125b | 0x125a | st2@ (57,0x2e8c) park @0x125c
         DB 0ffh, 0ffh, 000h, 000h, 056h, 08bh, 076h, 00ah, 09ah, 0ffh, 0ffh, 000h, 000h, 083h ; 0x1268 | st3@ (51,0x03fc) park @0x1271; st3@ (1,0x4106) park @0x1268
         DB 0feh, 0ffh, 074h, 021h, 056h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 01eh, 026h, 0ffh ; 0x1276
         DB 077h, 01ch, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 08bh, 0d6h, 003h, 0d2h ; 0x1284 | st3@ (37,0x13fa) park @0x1287
         DB 0c4h, 05eh, 006h, 003h, 0dah, 026h, 001h, 047h, 034h, 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x1292
 @Op50_12a0$qnv:
-        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x12a0 | 0x12a0 | st3@ (1,0x4106) park @0x12ad; st2@ (57,0x2e8c) park @0x12a1
+@O50_12a0$qususus:
+        DB      0B8h, 0FFh, 0FFh, 045h, 055h, 08Bh, 0ECh, 01Eh, 08Eh, 0D8h, 033h, 0C0h, 09Ah, 0FFh  ; 0x12a0 | 0x12a0 | 0x12a0 | st3@ (1,0x4106) park @0x12ad; st2@ (57,0x2e8c) park @0x12a1
         DB 0ffh, 000h, 000h, 056h, 08bh, 076h, 00ah, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0feh ; 0x12ae | st3@ (51,0x041f) park @0x12b6
         DB 0ffh, 074h, 021h, 056h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 01eh, 026h, 0ffh, 077h ; 0x12bc
         DB 01ch, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 08bh, 0d6h, 003h, 0d2h, 0c4h ; 0x12ca | st3@ (37,0x1436) park @0x12cc
@@ -114,7 +123,8 @@ SEG50C  SEGMENT WORD PUBLIC 'CODE'
         DB 0c6h, 066h, 050h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 00ah, 026h, 0ffh, 077h, 008h ; 0x13fe
         DB      09Ah, 0FFh, 0FFh, 000h, 000h, 083h, 0C4h, 008h, 05Eh, 01Fh, 05Dh, 04Dh, 0CBh  ; 0x140c | 0x140c | st3@ (40,0x1e2a) park @0x140d
 @Op50_1419$qnv:
-        DB      0B8h  ; 0x1419
+@O50_1419$qususnv:
+        DB      0B8h  ; 0x1419 | 0x1419
         DB 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh, 0ffh ; 0x141a | st3@ (1,0x4106) park @0x1426; st2@ (57,0x2e8c) park @0x141a
         DB 000h, 000h, 056h, 08bh, 076h, 00eh, 08bh, 0c6h, 003h, 0c0h, 0c4h, 05eh, 006h, 003h ; 0x1428
         DB 0d8h, 026h, 083h, 07fh, 034h, 000h, 074h, 01bh, 01eh, 068h, 02dh, 030h, 09ah, 0ffh ; 0x1436 | st3@ (29,0x1963) park @0x1443

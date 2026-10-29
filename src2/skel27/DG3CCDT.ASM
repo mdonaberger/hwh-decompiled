@@ -23,6 +23,20 @@
 ; blocks 7-15 -> DG3D28T). Erases the last interim parity pad: DG3D28T
 ; returns to its FINAL even 0x3d28; predicted DGROUP 17,428 (0x4414).
 ; Start ODD -> BYTE SEGDEF (the MAAT law). TASM /ml /t. No RSP edit from the authoring lane; the CEO grafts.
+;
+; RETIREMENT COMPLETE (009-m16-ladder T1, wired 20261027-1100, lane
+; T1Wiring): the module is NOW the pre-Times piece ONLY - [0x3ccd,0x3cfc)
+; = 47 B. The sTimes3CFC slice [0x3cfc,0x3d04) retired into O53T32Z
+; (BCC boot-#5 byte-exact seat payload; the Z seat fills the hole at
+; RSP line 18). aData3D04 [0x3d04,0x3d08) + __huge_dble [0x3d08,0x3d28)
+; RE-HOMED verbatim into DG3D28T.ASM (prepended ahead of the matherr
+; block): TLINK contributions are contiguous per module, so with the
+; slice gone the tail could NOT stay here - Z (slotted after this OBJ)
+; would land at 0x3d20 instead of the mandated 0x3cfc seat (kit line-18
+; bullet: "Z's 8-B _DATA must land at DGROUP 0x3cfc = right after
+; DG3CCDT's pre-Times piece ends"). The tail keeps its exact stream
+; offsets and publics in DG3D28T (0x3d04 is even = the WORD SEGDEF pads
+; nothing); all DGROUP bindings are offset-identical. Readout 028.
         .286
 _DATA   SEGMENT BYTE PUBLIC 'DATA'
         DB      'TITLE: ',0                                   ; 0x3ccd
@@ -31,21 +45,6 @@ _DATA   SEGMENT BYTE PUBLIC 'DATA'
         DB      068h,064h,020h,025h,068h,064h,020h,025h,073h,020h,025h,068h ; 0x3ced
         DB      064h                                           ; 0x3cf9
         DB      000h,000h                                      ; 0x3cfa
-sTimes3CFC LABEL BYTE
-        PUBLIC  sTimes3CFC
-        DB      'Times',0                                     ; 0x3cfc
-        DB      000h,000h                                      ; 0x3d02
-aData3D04 LABEL BYTE
-        PUBLIC  aData3D04
-        DB      0FFh,0FFh,07Fh,07Fh                           ; 0x3d04
-        PUBLIC  __huge_dble
-__huge_dble LABEL BYTE                                 ; DGROUP 0x3d08
-        DB      0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0EFh,07Fh ; 0x3d08 (DBL_MAX)
-        DB      0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FFh,0FEh,07Fh ; 0x3d10
-        DB      000h,000h                                      ; 0x3d1a
-        DB      0C0h,07Fh                                      ; 0x3d1c
-        DB      000h,000h,000h,000h,000h,000h,000h             ; 0x3d1e
-        DB      080h,001h,000h                                 ; 0x3d25
 _DATA   ENDS
 DGROUP  GROUP _DATA
         END

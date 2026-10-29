@@ -28,7 +28,42 @@
  *
  * q4/q1/q3 are PUBLIC (non-static, source-form): fn2 (O53T32B) references
  * &O53T_q4 as its pair seg-slot target (53:17ee).
+ *
+ * THE CLASS LAW (T1 wiring fix, readout 038: CUT boot-#1 segdef post-mortem):
+ * the tuple's -zRSEG53C names the initialized-data segment SEG53C but BCC
+ * classes it DATA and - the boot-1 killer - files it as a DGROUP GRPDEF
+ * member (D's OBJ: GRPDEF DGROUP={SEG53C/DATA,_BSS}), so TLINK merged the
+ * two 60-B tables into the DGROUP-side SEG53C seat: DGROUP +120 B at
+ * 57:0x4eb8 (seg-57 21,006 v iso 20,886).  The iso law: the tables live
+ * INSIDE the ord-53 CODE group (iso 53:0x17c8/0x1887, NO SEG53C/DATA
+ * DGROUP member exists in the target).  Class alone cannot fix this: any
+ * -zR-named segment rides the DGROUP GRPDEF regardless of class (-zT would
+ * drag the WHOLE merged SEG53C/CODE segment into DGROUP).  The BCC escape
+ * is the far-data path, documented BC++ 4.0 (User's Guide table 3.1:
+ * -zE = far-data SEGMENT, -zF = far-data CLASS, -zH default = NO group;
+ * Programmer's Guide p.200: -z* legal in #pragma option before the first
+ * real token).  Far-qualified statics + -zESEG53C -zFCODE emit
+ * SEG53C class CODE with NO DGROUP membership: TLINK merges the 60 B into
+ * SEG53C/CODE at this TU's RSP link seat (line 124, after O53T32A -> the
+ * iso 0x17c8 slot), DGROUP untouched.  -zR reverts to _DATA so the empty
+ * initialized-data segdef merges into the shared _DATA instead of minting
+ * a 0-len SEG53C/DATA ordinal (the SEG27B reservation law).  The static
+ * spelling keeps the closed WORD-cast form byte-for-byte (only the far
+ * storage qualifier is added); the initializer expressions, DD rows and
+ * publics are untouched.  The vendor's own iso records at these seats
+ * (PTR32 rows riding 2-B loc5 sites, o53_band_gate LOC_SPAN) are the
+ * far-compile precedent for the fixup forms.
  */
+
+/* T1 class fix (readout 038): must precede the first real token (BC++
+ * Programmer's Guide p.200: -z* is first-token-only in #pragma option).
+ * -zR_DATA: the empty initialized-data segdef reverts to the shared _DATA
+ *   (a 0-len SEG53C/DATA would mint its own ordinal - SEG27B law).
+ * -zESEG53C -zFCODE: far-data storage named SEG53C class CODE, NO group
+ *   (-zH default): TLINK merges the table into the ord-53 CODE group. */
+#pragma option -zR_DATA
+#pragma option -zESEG53C
+#pragma option -zFCODE
 
 typedef unsigned char  BYTE;
 typedef unsigned short WORD;
@@ -40,16 +75,16 @@ extern void far O4_294a(void);      /* 4:294a */
 typedef struct { void far *h; BYTE b[6]; }  O53T_R1;
 typedef struct { void far *h; BYTE b[10]; } O53T_R2;
 
-O53T_R1 O53T_q1  = { (void far *)O4_2908,
-                     { 0x04, 0x00, 0xee, 0xff, 0x00, 0x00 } };
-O53T_R2 O53T_q2  = { (void far *)O4_294a,
-                     { 0x94, 0x00, 0x06, 0x00, 0x00, 0x00,
-                       0x00, 0x00, 0x00, 0x00 } };
-O53T_R2 O53T_q3  = { (void far *)O4_294a,
-                     { 0xb4, 0x00, 0x06, 0x00, 0x00, 0x00,
-                       0x00, 0x00, 0x00, 0x00 } };
-BYTE O53T_q4[12] = { 0x00, 0x00, 0x00, 0x00, 0xd0, 0xff,
-                     0x00, 0x00, 0x05, 0x00, 0x00, 0x00 };
-WORD O53T_s5a = (unsigned)&O53T_q1;               /* st5 slot ->17c8 */
-BYTE O53T_q5[6]  = { 0x06, 0x00, 0x05, 0x00, 0x04, 0x00 };
-WORD O53T_s5b = (unsigned)&O53T_q3;               /* st5 slot ->17e0 */
+O53T_R1 far O53T_q1  = { (void far *)O4_2908,
+                         { 0x04, 0x00, 0xee, 0xff, 0x00, 0x00 } };
+O53T_R2 far O53T_q2  = { (void far *)O4_294a,
+                         { 0x94, 0x00, 0x06, 0x00, 0x00, 0x00,
+                           0x00, 0x00, 0x00, 0x00 } };
+O53T_R2 far O53T_q3  = { (void far *)O4_294a,
+                         { 0xb4, 0x00, 0x06, 0x00, 0x00, 0x00,
+                           0x00, 0x00, 0x00, 0x00 } };
+BYTE far O53T_q4[12] = { 0x00, 0x00, 0x00, 0x00, 0xd0, 0xff,
+                         0x00, 0x00, 0x05, 0x00, 0x00, 0x00 };
+WORD far O53T32D_s5a = (unsigned)&O53T_q1;           /* st5 slot ->17c8 */
+BYTE far O53T32D_q5[6]  = { 0x06, 0x00, 0x05, 0x00, 0x04, 0x00 };
+WORD far O53T32D_s5b = (unsigned)&O53T_q3;           /* st5 slot ->17e0 */
