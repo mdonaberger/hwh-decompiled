@@ -527,3 +527,4 @@ golden/
 !*/src/bin/**
 .vm/
 HANDOFF.md
+.stash/
