@@ -3474,3 +3474,21 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
 4. **ledger_gen.py = the generator** (CEO extended ORD_SPEC to all
    17 ●; --ord K emits ledger_K.json; chain walk refuses on stamped
    O44 chain SEG44C end 0x23dc vs 0x445a = lane fixing for T2).
+
+## Boot-23 landings (2026-10-30 14:31, run 20261030-1100; lane T2)
+
+1. **T2 {42,35,14} LANDED = full SIM/VM TIE**: file **520,656 B**,
+   VM md5 `ef96df71afcb4096a56a5762700d4833` == the lane's sim
+   product exactly (cell vintage = fresh TASM) = NEW canon.
+   ord-42 -> 440 eq / +1 (seam-straddle), **ord-35 -> 432 eq / +0
+   (PERFECT table)**, ord-14 -> 426 eq / +4 (P2fold). All landed
+   tranches byte-stable, 53/57 frozen, census 4/4, pads 3,
+   zone 41/3682/10 (park-rows 8707 = 8712-5: the 5 R-9A rows are
+   now zone-passing), tail 976/976, 54/57.
+2. **Generator law (022)**: the cell-chain walk must be FIXUPP-
+   agnostic (`ledger_gen.module_facts`: SEGDEF/LNAMES/PUBDEF frame
+   walk only) - obj_gate's inverted fd10 frame-datum reader silently
+   drops stamped cells from the chain (the SEG44C 0x23dc refuse).
+3. **Plane**: ● debt 6,590 -> 3,380 (T0-T2 landed 3,210; 15 rows
+   parked). T3 {15,4,12} = boot-24 (lane slice in flight), T4
+   {40,29,50,47}, T5 {37,51,17,11}, then the 5,129-row tail queue.
