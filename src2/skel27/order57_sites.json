@@ -667,7 +667,7 @@
    ],
    "contiguous": true
   },
-  "DG4EB8AT": {
+  "S57P1": {
    "lo": 20152,
    "members": [
     {
@@ -676,8 +676,8 @@
      "lo": 20152
     }
    ],
-   "n": 5,
-   "status": "frozen-serial",
+   "n": 2,
+   "status": "restamp",
    "sites": [
     {
      "soff": 20166,
@@ -686,55 +686,141 @@
     {
      "soff": 20160,
      "span": 4
-    },
-    {
-     "soff": 20172,
-     "span": 4
-    },
-    {
-     "soff": 20178,
-     "span": 4
-    },
-    {
-     "soff": 20184,
-     "span": 4
     }
    ],
    "cand_order": [
     20160,
-    20166,
-    20172,
-    20178,
-    20184
+    20166
    ],
    "iso_positions": [
     79,
-    80,
-    82,
-    87,
-    89
+    80
    ],
    "serial_positions": [
     79,
-    80,
-    81,
-    82,
+    80
+   ],
+   "contiguous": true
+  },
+  "S57P2": {
+   "lo": 20214,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20214
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20214,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20214
+   ],
+   "iso_positions": [
+    81
+   ],
+   "serial_positions": [
+    81
+   ],
+   "contiguous": true
+  },
+  "S57P3": {
+   "lo": 20172,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20172
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20172,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20172
+   ],
+   "iso_positions": [
+    82
+   ],
+   "serial_positions": [
+    82
+   ],
+   "contiguous": true
+  },
+  "S57P4": {
+   "lo": 20220,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20220
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20220,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20220
+   ],
+   "iso_positions": [
     83
    ],
-   "contiguous": false
+   "serial_positions": [
+    83
+   ],
+   "contiguous": true
   },
   "XEXIT27": {
-   "lo": 0,
-   "members": [],
-   "n": 3,
-   "status": "stub-foreign",
-   "sites": [],
-   "cand_order": [
-    19086,
-    19090,
-    19094
+   "lo": 19054,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 19054
+    }
    ],
-   "iso_positions": [],
+   "n": 3,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 19062,
+     "span": 4
+    },
+    {
+     "soff": 19058,
+     "span": 4
+    },
+    {
+     "soff": 19054,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    19054,
+    19058,
+    19062
+   ],
+   "iso_positions": [
+    84,
+    85,
+    86
+   ],
    "serial_positions": [
     84,
     85,
@@ -742,87 +828,145 @@
    ],
    "contiguous": true
   },
-  "XSAV027": {
-   "lo": 20188,
+  "S57Q1": {
+   "lo": 20176,
    "members": [
     {
-     "segdef": 2,
+     "segdef": 1,
      "k": 0,
-     "lo": 20188
-    },
+     "lo": 20176
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
     {
-     "segdef": 3,
+     "soff": 20178,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20178
+   ],
+   "iso_positions": [
+    87
+   ],
+   "serial_positions": [
+    87
+   ],
+   "contiguous": true
+  },
+  "S57Q2": {
+   "lo": 20224,
+   "members": [
+    {
+     "segdef": 1,
      "k": 0,
      "lo": 20224
     }
    ],
-   "n": 2,
-   "status": "frozen-serial",
+   "n": 1,
+   "status": "restamp",
    "sites": [
     {
      "soff": 20226,
      "span": 4
-    },
+    }
+   ],
+   "cand_order": [
+    20226
+   ],
+   "iso_positions": [
+    88
+   ],
+   "serial_positions": [
+    88
+   ],
+   "contiguous": true
+  },
+  "S57Q3": {
+   "lo": 20182,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20182
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20184,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20184
+   ],
+   "iso_positions": [
+    89
+   ],
+   "serial_positions": [
+    89
+   ],
+   "contiguous": true
+  },
+  "S57Q4": {
+   "lo": 20188,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20188
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
     {
      "soff": 20190,
      "span": 4
     }
    ],
    "cand_order": [
-    20190,
-    20226
+    20190
    ],
    "iso_positions": [
-    88,
     90
    ],
    "serial_positions": [
-    87,
-    88
+    90
    ],
-   "contiguous": false
+   "contiguous": true
   },
-  "DG4EB8BT": {
-   "lo": 20194,
+  "S57Q5": {
+   "lo": 20230,
    "members": [
     {
      "segdef": 1,
      "k": 0,
-     "lo": 20194
+     "lo": 20230
     }
    ],
-   "n": 3,
-   "status": "frozen-serial",
+   "n": 1,
+   "status": "restamp",
    "sites": [
     {
-     "soff": 20214,
-     "span": 4
-    },
-    {
-     "soff": 20220,
-     "span": 4
-    },
-    {
-     "soff": 20196,
+     "soff": 20232,
      "span": 4
     }
    ],
    "cand_order": [
-    20196,
-    20214,
-    20220
+    20232
    ],
    "iso_positions": [
-    81,
-    83,
-    134
-   ],
-   "serial_positions": [
-    89,
-    90,
     91
    ],
-   "contiguous": false
+   "serial_positions": [
+    91
+   ],
+   "contiguous": true
   },
   "DG4C9AT": {
    "lo": 19610,
@@ -1160,28 +1304,28 @@
    ],
    "contiguous": true
   },
-  "DG4F06XT": {
-   "lo": 20230,
+  "S57R": {
+   "lo": 20194,
    "members": [
     {
      "segdef": 1,
      "k": 0,
-     "lo": 20230
+     "lo": 20194
     }
    ],
    "n": 1,
-   "status": "frozen-serial",
+   "status": "restamp",
    "sites": [
     {
-     "soff": 20232,
+     "soff": 20196,
      "span": 4
     }
    ],
    "cand_order": [
-    20232
+    20196
    ],
    "iso_positions": [
-    91
+    134
    ],
    "serial_positions": [
     134

@@ -50,7 +50,12 @@ SEG30C  SEGMENT BYTE PUBLIC 'CODE'
         DB 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 01ah, 0ffh, 076h, 0f8h, 09ah, 0ffh, 0ffh ; 0x17cd | st3@ (12,0x0641) park @0x17d9; st3@ (55,0x18c9) park @0x17ce
         DB 000h, 000h, 083h, 0c4h, 002h, 0c4h, 05eh, 006h, 026h, 089h, 057h, 046h, 026h, 089h ; 0x17db
         DB 047h, 044h, 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h ; 0x17e9
-        DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h ; 0x17f7 | st3@ (8,0x1f55) park @0x17fe
+        DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; tail of the split row
+; MINTS T1Ledger16 (readout 021): @Op30_17fe$qnv - the seg-30 additive home (true-split at the standing row
+; start, zero image bytes, the 104 sec-2 edit class).
+        PUBLIC  @Op30_17fe$qnv
+@Op30_17fe$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h ; 0x17fe | st3@ (8,0x1f55) park @0x17fe
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x1805 | st3@ (2,0x17d2) park @0x1812; st3@ (51,0x1e72) park @0x180e; st3@ (2,0x1d86) park @0x180a; st3@ (30,0x122c) park @0x1806
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x1813 | st3@ (2,0x18d8) park @0x181e; st3@ (2,0x17f2) park @0x181a; st3@ (2,0x1793) park @0x1816
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x1821 | st3@ (2,0x1954) park @0x182e; st3@ (2,0x1919) park @0x182a; st3@ (2,0x1902) park @0x1826; st3@ (2,0x18ed) park @0x1822

@@ -17,6 +17,12 @@
 SEG15C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG15C
 
+; MINTS T1Ledger16 (readout 021): @Op15_0000$qnv - the seg-15 offset-0 cross anchor home
+; (zero image bytes: one PUBLIC + one LABEL line, the O8_0000
+; cell-start mint precedent).
+        PUBLIC  @Op15_0000$qnv
+@Op15_0000$qnv  LABEL   BYTE
+
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x0000 | st3@ (1,0x4106) park @0x000d; st2@ (57,0x07b6) park @0x0001
         DB 0ffh, 000h, 000h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 08fh, 040h, 0fah ; 0x000e | st3@ (14,0x11a2) park @0x0015
         DB 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h ; 0x001c

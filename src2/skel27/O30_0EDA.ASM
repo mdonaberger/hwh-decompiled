@@ -17,6 +17,12 @@
 SEG30C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG30C
 
+; MINTS T1Ledger16 (readout 021): @Op30_0eda$qnv - the seg-30 0x0eda additive (cell start) home
+; (zero image bytes: one PUBLIC + one LABEL line, the O8_0000
+; cell-start mint precedent).
+        PUBLIC  @Op30_0eda$qnv
+@Op30_0eda$qnv  LABEL   BYTE
+
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x0eda | st3@ (2,0x1d86) park @0x0ee6; st3@ (30,0x087c) park @0x0ee2; st3@ (8,0x1f11) park @0x0eda
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x0ee8 | st3@ (2,0x1793) park @0x0ef2; st3@ (2,0x17d2) park @0x0eee; st3@ (51,0x1e72) park @0x0eea
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x0ef6 | st3@ (2,0x1902) park @0x0f02; st3@ (30,0x0db1) park @0x0efe; st3@ (2,0x18d8) park @0x0efa; st3@ (2,0x17f2) park @0x0ef6

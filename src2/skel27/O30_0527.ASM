@@ -25,7 +25,12 @@ SEG30C  SEGMENT BYTE PUBLIC 'CODE'
         DB 001h, 06ah, 003h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h ; 0x0551 | st3@ (7,0x06ab) park @0x055b
         DB 083h, 0c4h, 008h, 048h, 08bh, 0f0h, 00bh, 0f6h, 07ch, 00fh, 056h, 0ffh, 076h, 0fch ; 0x055f
         DB 0ffh, 076h, 0fah, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 05eh, 08dh, 066h ; 0x056d | st3@ (12,0x08e6) park @0x0571
-        DB 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh ; 0x057b | st3@ (30,0x02d8) park @0x0588; st3@ (29,0x1779) park @0x0580
+        DB 0feh, 01fh, 05dh, 04dh, 0cbh ; tail of the split row
+; MINTS T1Ledger16 (readout 021): @Op30_0580$qnv - the seg-30 additive home (true-split at the standing row
+; start, zero image bytes, the 104 sec-2 edit class).
+        PUBLIC  @Op30_0580$qnv
+@Op30_0580$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh ; 0x0580 | st3@ (30,0x02d8) park @0x0588; st3@ (29,0x1779) park @0x0580
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x0589 | st3@ (30,0x0331) park @0x058c; st3@ (30,0x03f9) park @0x0590
         DD     FAR PTR @Op7_03ae$qnv ; 0x0594 st3@ (7,0x03ae) EMITTED
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h ; 0x0598 | st3@ (30,0x0527) park @0x0598; st3@ (4,0x2908) park @0x059c

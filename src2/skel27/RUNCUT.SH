@@ -89,7 +89,7 @@ python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {
   echo "FATAL: order57_stamp gen-manifest failed"; exit 9; }
 python3 src2/skel27/order57_stamp.py --cand "$CANON57" --outdir "$WORK/SKEL27/OBJ"
 rc=$?; [ $rc -le 2 ] || { echo "FATAL: order57_stamp rc $rc"; exit 9; }
-echo "order57_stamp rc=$rc (2 = 125/135 wall expected)"
+echo "order57_stamp rc=$rc (0 = 135/135 surgery tie expected, readout 020)"
 : > "$WORK/SKEL27/S27LINK.GO"
 
 echo "=== phase 2: TLINK (:link, S27-DONE) ==="

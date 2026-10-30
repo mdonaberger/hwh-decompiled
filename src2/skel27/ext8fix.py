@@ -71,6 +71,10 @@ REC_FIXUPP = 0x9C
 LOC_HEAD = {"st3": 0xCC, "st5": 0xD4, "st2": 0xC8}  # M=1 loc3/loc5/loc2
 
 
+class Refuse(Exception):
+    pass
+
+
 def omf_idx(i):
     assert 0 <= i <= 0x3FFF, f"OMF index {i:#x} > 14 bits"
     return bytes([i]) if i < 0x80 else bytes([(i >> 8) | 0x80, i & 0xFF])
@@ -160,11 +164,16 @@ def add_extdefs(recs, names):
     return have
 
 
-def add_stub_segdefs(recs, stubdefs):
+def add_stub_segdefs(recs, stubdefs, legacy=False):
     """Append stub SEGDEFs (+ GRPDEF for grouped stubs) before the first
     LEDATA.  Returns {stub name: module-local SEGDEF ordinal}.  Stub
     SEGDEFs are WORD PUBLIC (ACBP 0x28) - the BYTE form (0x08) is a
-    TLINK General-error (probe bisect, readout 010); zero length."""
+    TLINK General-error (probe bisect, readout 010); zero length.
+
+    legacy=True preserves the boot-20 ord-8 byte behavior (the LNAMES
+    index off-by-one that left the ord-8 stub rows form-mismatched at
+    t1=2 - the 021 finding); the ledger path uses corrected indices, or
+    TLINK cannot merge the DGROUP GRPDEF (the sim t1=58 falsifier)."""
     if not stubdefs:
         return {}
     tab = lnames_table(recs)
@@ -179,7 +188,8 @@ def add_stub_segdefs(recs, stubdefs):
     def nidx(name):
         if name in tab:
             return tab.index(name) + 1
-        return first + new_names.index(name) + 1
+        off = new_names.index(name)
+        return first + off + (1 if legacy else 0)
 
     ords = {}
     ins = next(k for k, (t, _) in enumerate(recs) if t == REC_LEDATA)
@@ -266,7 +276,7 @@ def inject(path, cell, man):
 
     # EXTDEFs (fold base + anchors + additive publics), then stubs
     extidx_of = add_extdefs(recs, sorted(cell["exts"]))
-    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
+    stub_ord = add_stub_segdefs(recs, cell["stubdefs"], legacy=True)
 
     # group sites per hosting LEDATA; ONE FIXUPP per chunk, iso order
     chunk = {}
@@ -328,14 +338,243 @@ def _dataoff(rec):
     return struct.unpack_from("<H", rec[1], 1)[0]
 
 
+# ------------------------------------------------------------------ ledger
+# The generalized ledger_<ord>.json injector (readout 015 sec 4, T1).  The
+# ledger schema: {ord, dgroup, iso, base, cells: [[b,e,name)], rows: [...],
+# mints, parked, probe_gates, dg_anchor, emission: "iso-sequence"}.  Rows
+# are one per iso record in ISO TABLE SEQUENCE; route "keep" = the standing
+# W4A row (never injected, but it splits the chunk stream: injected rows
+# with iso idx below it emit BEFORE the cell's own TASM FIXUPP records,
+# rows above emit AFTER - the sandwich that reproduces the per-cell iso
+# order); route "park" = probe-gated (never spliced, the t floor).
+
+def _hx(x):
+    return int(x, 16) if isinstance(x, str) else x
+
+
+def load_ledger(man):
+    """{stem: cellview} + module-level knobs from the ledger schema."""
+    cells = {}
+    for b, e, name in man["cells"]:
+        cells[name] = {"cell_start": b, "cell_end": e, "sites": [],
+                       "exts": set(), "stubdefs": [], "dg": False}
+    for r in man["rows"]:
+        if r["route"] in ("keep", "park"):
+            continue
+        gate = r.get("probe")
+        if gate and man.get("probe_gates", {}).get(gate) != "green":
+            raise Refuse(f"row {r['soff']} is probe-gated ({gate}) and the "
+                         f"gate is not green - park it in the ledger")
+        cv = cells[r["cell"]]
+        cv["sites"].append({
+            "idx": r["idx"], "soff": _hx(r["soff"]), "f1": _hx(r["f1"]),
+            "f2": _hx(r["f2"]), "t1": r["t1"], "t2": _hx(r["t2"]),
+            "word": _hx(r["word"]), "route": r["route"],
+            "disp": _hx(r.get("disp", 0)), "sym": r.get("sym"),
+            "anchor_pos": _hx(r.get("anchor_pos", 0)),
+        })
+        if r.get("sym"):
+            cv["exts"].add(r["sym"])
+        if r["route"] == "st2_dgroup_fd10":
+            cv["dg"] = True
+    for cv in cells.values():
+        if cv["dg"]:
+            cv["stubdefs"] = [{"name": "_DATA", "class": "DATA",
+                               "group": "DGROUP"}]
+        cv["exts"] = sorted(cv["exts"])
+    return cells
+
+
+def count_grpdefs(recs):
+    return sum(1 for t, _b in recs if t == 0x9A)
+
+
+def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor):
+    """Subrecord bytes, LEDATA-chunk sites in the manifest's ISO order.
+    skel27 render laws (probe /tmp/t1ledger16/probe, TLNK71 7.1.30.1,
+    flags /Twd /c /m /P-, C=0): t2 = word + anchor + disp (mod 2^16)."""
+    subs = bytearray()
+    for e in sites:
+        mpo = e["mpo"]
+        assert 0 <= mpo < 0x400, f"mpo {mpo:#x} >= 0x400"
+        hi = (mpo >> 8) & 3
+        lo = mpo & 0xFF
+        rt = e["route"]
+        if rt in ("st3_self_fd52", "st3_cross_fd52"):
+            subs += bytes([0xCC | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
+                + struct.pack("<H", e["disp"] & 0xFFFF)
+        elif rt in ("st5_self_fd52", "st5_cross_fd52"):
+            subs += bytes([0xD4 | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
+                + struct.pack("<H", e["disp"] & 0xFFFF)
+        elif rt == "st2_self_T0":
+            subs += bytes([0xC8 | hi, lo, 0x50, 1]) \
+                + struct.pack("<H", e["disp"] & 0xFFFF)
+        elif rt == "st2_add_fd56":
+            subs += bytes([0xC8 | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
+        elif rt == "st2_dgroup_fd10":
+            subs += bytes([0xC8 | hi, lo, 0x10]) + omf_idx(grpidx) \
+                + omf_idx(stub_ord["_DATA"]) \
+                + struct.pack("<H", e["disp"] & 0xFFFF)
+        else:
+            raise KeyError(rt)
+    return bytes(subs)
+
+
+def inject_ledger(path, cell, man, w4a_idx):
+    stem = os.path.basename(path)[:-4]
+    cell_start = cell["cell_start"]
+    sites = sorted(cell["sites"], key=lambda s: s["idx"])
+    for s in sites:
+        s["cellrel"] = s["soff"] - cell_start
+    data = open(path, "rb").read()
+    recs = parse_records(data)
+    m = obj_gate.parse_obj(path)
+
+    have_rels = set()
+    for seg_i, fxs in m.fixups.items():
+        for fx in fxs:
+            have_rels.add(fx[0])
+    clashes = sorted({s["cellrel"] for s in sites} & have_rels)
+    if clashes:
+        print(f"{stem}: fixups already at "
+              + ",".join(f"{c:#x}" for c in clashes)
+              + " - stem already injected, skipped")
+        return 0
+
+    img = m.images[1]
+    for s in sites:
+        w = struct.unpack_from("<H", img, s["cellrel"])[0]
+        assert w == s["word"], (f"{stem}: seat {s['soff']:#06x} image word "
+                                f"{w:#06x} != ledger {s['word']:#06x}")
+        rt = s["route"]
+        if rt == "st2_add_fd56":
+            pass
+        elif rt == "st2_self_T0":
+            assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
+        elif rt == "st2_dgroup_fd10":
+            assert s["disp"] == (s["t2"] - w - man.get("dg_anchor", 0)) \
+                & 0xFFFF
+        else:
+            assert s["disp"] == (s["t2"] - w - s["anchor_pos"]) & 0xFFFF
+
+    extidx_of = add_extdefs(recs, sorted(cell["exts"]))
+    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
+    grpidx = count_grpdefs(recs)
+
+    # group per hosting LEDATA; rows in ledger (iso) order
+    chunk = {}
+    for k, (t, body) in enumerate(recs):
+        if t != REC_LEDATA:
+            continue
+        off = struct.unpack_from("<H", body, 1)[0]
+        dlen = len(body) - 3
+        for s in sites:
+            if off <= s["cellrel"] < off + dlen:
+                s["mpo"] = s["cellrel"] - off
+                s["led_dlen"] = dlen
+                chunk.setdefault(k, []).append(s)
+    assert sum(len(v) for v in chunk.values()) == len(sites), \
+        f"{stem}: site LEDATA cover mismatch"
+
+    # existing FIXUPP runs after each LEDATA (TASM's own rows: the W4A)
+    def fixup_run(k):
+        run = []
+        for j in range(k + 1, len(recs)):
+            if recs[j][0] == REC_LEDATA:
+                break
+            if recs[j][0] == REC_FIXUPP:
+                run.append(j)
+        return run
+
+    ins = []  # (position, [sites]) - positions counted pre-insertion
+    for k in sorted(chunk):
+        rows = chunk[k]                      # ledger (iso) order, unsorted
+        run = fixup_run(k)
+        if not run:
+            ins.append((k + 1, rows))
+        else:
+            pre = [s for s in rows if s["idx"] < w4a_idx]
+            post = [s for s in rows if s["idx"] > w4a_idx]
+            if pre:
+                ins.append((run[0], pre))
+            if post:
+                ins.append((run[-1] + 1, post))
+    for pos, rows in sorted(ins, reverse=True):
+        subs = build_subs_ledger(rows, extidx_of, stub_ord, grpidx,
+                                 man.get("dg_anchor", 0))
+        recs[pos:pos] = [[REC_FIXUPP, subs]]
+
+    out = emit_records(recs)
+    open(path, "wb").write(out)
+
+    m2 = obj_gate.parse_obj(path)
+    got = {}
+    for seg_i, fxs in m2.fixups.items():
+        for fx in fxs:
+            got.setdefault(fx[0], []).append(fx)
+    ok = 0
+    for s in sites:
+        fxs = got.get(s["cellrel"])
+        assert fxs, f"{stem}: self-check miss at {s['cellrel']:#x}"
+        fx = fxs[0]
+        span = 2 if s["route"].startswith("st2") else 4
+        exp_span = min(span, s.get("led_dlen", 10**9) - s["mpo"])
+        assert fx[1] == exp_span, (f"{stem}: span {fx[1]} != {exp_span} "
+                                   f"at {s['soff']:#06x}")
+        if s["route"] == "st2_dgroup_fd10":
+            assert fx[2] == "seg", f"{stem}: DG tuple {fx}"
+        elif s["route"] == "st2_self_T0":
+            assert fx[2] == "seg" and fx[3] == 1, \
+                f"{stem}: T0 tuple {fx} at {s['soff']:#06x}"
+        else:
+            assert fx[2] == "ext" and m2.extdefs[fx[3] - 1] == s["sym"], \
+                (f"{stem}: ext tuple {fx} at {s['soff']:#06x}")
+        ok += 1
+    print(f"{stem}: injected {ok}/{len(sites)} ledger sidecars "
+          f"(EXTDEF +{len(cell['exts'])}, stubs {len(stub_ord)}, "
+          f"grp {grpidx}, {len(out)} B (was {len(data)})")
+    return ok
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", default=".vm/work/SKEL27/OBJ")
-    ap.add_argument("--manifest", default=os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "ext8_sites.json"))
+    ap.add_argument("--ord", type=int, default=None,
+                    help="ledger_<ord>.json manifest (the generalized "
+                         "ledger injector); default = the ord-8 pilot "
+                         "manifest ext8_sites.json")
+    ap.add_argument("--manifest", default=None)
     ap.add_argument("--stem", action="append", default=[])
     a = ap.parse_args()
+    if a.manifest is None:
+        if a.ord is not None:
+            a.manifest = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                f"ledger_{a.ord}.json")
+        else:
+            a.manifest = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)),
+                "ext8_sites.json")
     man = json.load(open(a.manifest))
+    ledger = "rows" in man and "cells" in man \
+        and isinstance(man.get("cells"), list)
+    if ledger:
+        cells = load_ledger(man)
+        # the W4A iso idx splits each hosted chunk's stream
+        w4a_idx = next(r["idx"] for r in man["rows"] if r["route"] == "keep")
+        stems = a.stem or sorted(cells)
+        total = 0
+        for stem in stems:
+            p = os.path.join(a.work, f"{stem}.OBJ")
+            if not os.path.exists(p):
+                sys.exit(f"missing staged OBJ: {p} (TASM the stems first)")
+            total += inject_ledger(p, cells[stem], man, w4a_idx)
+        n = sum(len(c["sites"]) for c in cells.values())
+        print(f"total: {total}/{n} ord-{man['ord']} ledger sidecar seats "
+              f"across {len(stems)} cells")
+        if total not in (0, n):
+            sys.exit(4)
+        return
     stems = a.stem or sorted(man["cells"])
     total = 0
     for stem in stems:

@@ -528,6 +528,16 @@ cp "$SDIR"/DG41A4T.ASM "$SDIR"/DG4426T.ASM "$SDIR"/DG4462T.ASM \
   "$SDIR"/DG4EB8AT.ASM "$SDIR"/DG4EB8BT.ASM "$SDIR"/DG4F06XT.ASM \
   "$SDIR"/DG4F0CBT.ASM "$SDIR"/DG4A14T.ASM \
   "$SDIR"/T48B8AT.ASM "$SDIR"/DG4A6CT.ASM "$SDIR"/DG4F0ET.ASM "$W/SKEL27/"
+# 020 seg-57 SURGERY (Surg57B16, org 20261030-1100): the 10 zone carriers +
+# the trimmed SETARGV0 twin - the vendor-partition-matched re-carriers that
+# close the ord-57 tail-band wall (readout 020): P1..P4/Q1..Q5/R own the
+# fixup-bearing runs of the retired DG4EB8AT/DG4EB8BT/DG4F06XT cells
+# (byte-verbatim vs iso; DD seats) under the C0D group skeleton (_CVTSEG /
+# _INIT_ / _INITEND_ / _EXIT_); XSAV027T keeps the _DATA 31 B + __argv0.
+# The retired three stay compiled above as gate artifacts (DG41A4T law).
+cp "$SDIR"/S57P1.ASM "$SDIR"/S57P2.ASM "$SDIR"/S57P3.ASM "$SDIR"/S57P4.ASM \
+  "$SDIR"/S57Q1.ASM "$SDIR"/S57Q2.ASM "$SDIR"/S57Q3.ASM "$SDIR"/S57Q4.ASM \
+  "$SDIR"/S57Q5.ASM "$SDIR"/S57R.ASM "$SDIR"/XSAV027T.ASM "$W/SKEL27/"
 # corridor-fix (ticket 001-corridor-fix, org 20261023-2124): the
 # ATEXIT member re-home cells ride the corridor cp block above
 # (T48B8AT band + DG4A6CT/DG4F0ET DGROUP); ATEXIT.OBJ stops being

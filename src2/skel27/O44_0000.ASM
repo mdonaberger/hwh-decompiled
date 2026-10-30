@@ -70,6 +70,12 @@
 SEG44C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG44C
 
+; MINTS T1Ledger16 (readout 021): @Op44_0000$qnv - the seg-44 offset-0 fold/anchor base home
+; (zero image bytes: one PUBLIC + one LABEL line, the O8_0000
+; cell-start mint precedent).
+        PUBLIC  @Op44_0000$qnv
+@Op44_0000$qnv  LABEL   BYTE
+
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0000 | st3@ (4,0x2908) park @0x0000
         DB 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x000e | st3@ (4,0x294a) park @0x000e
         DB 0ffh, 0ffh, 000h, 000h, 0b4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x001c | st3@ (4,0x294a) park @0x001c

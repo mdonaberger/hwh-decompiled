@@ -3419,3 +3419,29 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    ext8fix --ord; R-9A + R-DG probe verdicts; lands boot-22, readout
    021. Ownership disjoint; RUNCUT wiring for T1 = CEO-applied
    (readout 021) so boot-21 sees only the surgery files.
+
+## Boot-21 landings (2026-10-30 13:43, run 20261030-1100; lane Surg57B16)
+
+1. **THE WALL CLOSED: seg-57 tail band 135/135, tail 976/976**
+   (020 surgery = GO): 10 single-segment carriers S57P1-P4/Q1-Q5/R +
+   trimmed XSAV027T re-carry the retired DG4EB8AT/BT/F06XT/XSAV027
+   fixup-bearing runs under the C0D skeleton; XEXIT27 reseated before
+   DG4A7CT. LAW (new): DGROUP = per-segment-name instances
+   concatenated in reversed first-declarator (C0D) GRPDEF order;
+   zero-length skeleton members (_CVTSEG/_INITEND_) = free byte
+   containers at iso instance slots - dissolves the AT-cell
+   ordering-cycle (no new group names needed).
+2. **Boot-21 == 020 predictions exactly**: ne_cmp **54/57** (only
+   permanents 1/48/53 differ), tail **976/976**, ord-57 0/0/0/135
+   streams-equal; collateral frozen (ord-53 146/52/4/252, ord-8
+   3/0/21/407, census 4/4, pads 3 seams, zone 41/3682/10, extdefs
+   rc 0, LOG 74). File **501,712 B, +0 delta**, md5
+   `d1ae69db0ec89d5b23a1fe1d41a2d17b` = NEW canon (repinned
+   /tmp/m16base). order57_stamp v2 serial-sim printed rc=1
+   (KeyError 0x4A76, DG4A7CT site in the post-stamp sim walk -
+   cosmetic sim bug, TLINK ground truth ties; fix with the T1
+   landing).
+3. Remaining MAIN16 plane: ord-53 +146t/52c/4fm (P2 floor + the
+   session-43 class), ord-8 21 fm + 3 t (R-DG fd10 route, 021), T1
+   {44,30} 1,062 landed rows (R-9A parks 5 on o30), then T2-T5;
+   seg-1 +1 B / seg-48 +18 B permanents (M16PermDiag).

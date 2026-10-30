@@ -183,55 +183,82 @@ def module_image(data, lo, path="mod.OBJ"):
     return seg_idx, bytes(img)
 
 
-def stamp(data, sites, lo, path="stamped.OBJ"):
+def stamp(data, sites, lo, path="stamped.OBJ", members=None):
     """PORT of skel43 order_stamp.stamp: sites [(soff, span)] SEGMENT
-    offsets in ISO order.  Returns (newdata, norder).  Idempotence guard:
-    the module's current subrecord sequence already == sites -> return
-    (data, 0) unchanged (fixed point)."""
-    sites = [(s - lo, sp) for s, sp in sites]
-    # idempotence: current subrecord sequence == target sequence?
-    # (walked mpos are cell-relative: fresh TASM enums and stamped
-    # chunk-start enums are both 0 for these single-chunk cells)
-    cur_seq = [m for (_seg, _k, m, _fd, _raw) in module_subs(data, path)]
-    if cur_seq == [s for s, _sp in sites]:
-        return data, 0
+    offsets in ISO order.  Returns (newdata, norder).  v2 (020): the
+    idempotence check is PER MEMBER (seat - member lo == walked mpo);
+    a restamp rebuilds the single mismatched member's LEDATA+FIXUPP
+    spans in iso site order (v1 chunk law per block).  members = the
+    manifest member list [{segdef, k, lo}]; a legacy scalar-lo call is
+    the one-member form."""
+    members = members or [{"segdef": None, "k": 0, "lo": lo}]
+    mem_by_mk = {(m["segdef"], m["k"]): m for m in members}
     recs = parse_records(data)
-    first_data = next(i for i, (t, b) in enumerate(recs) if t == REC_LEDATA)
+    first_data = next(i for i, (t, b) in enumerate(recs)
+                      if t == REC_LEDATA)
     pre, rest = recs[:first_data], recs[first_data:]
-    seg_idx = rest[0][1][0]
-    img = bytearray()
+    cur_key = None
+    order = []                      # member first-appearance order
+    img = {}                        # (seg,k) -> bytearray
+    subs_by = {}                    # (seg,k) -> [(mpo, raw)]
+    kcount = {}
     for t, b in rest:
         if t == REC_LEDATA:
-            off = struct.unpack_from("<H", b, 1)[0]
-            if off != len(img) and off - lo != len(img):
-                raise SystemExit(
-                    f"{path}: LEDATA gap: enum 0x{off:x} at 0x{len(img):x}")
-            img += b[3:]
-    subs = []          # (abs site, raw); FIXUPP applies to most recent LEDATA
-    cur_off = None
-    for t, b in rest:
-        if t == REC_LEDATA:
-            off = struct.unpack_from("<H", b, 1)[0]
-            cur_off = off - lo if off >= lo else off
-            continue
-        if t != REC_FIXUPP:
-            continue
-        if cur_off is None:
-            raise SystemExit("FIXUPP before any LEDATA")
-        for _q0, _q1, mpo, _fd, raw in walk_subrecords(b):
-            subs.append((cur_off + mpo, raw))
-    got = sorted(a for a, _r in subs)
-    want = sorted(s for s, _sp in sites)
+            seg = b[0]
+            k = kcount.get(seg, 0)
+            kcount[seg] = k + 1
+            key = (seg, k)
+            if key not in img:
+                img[key] = bytearray()
+                subs_by[key] = []
+                order.append(key)
+            img[key] += b[3:]
+            cur_key = key
+        elif t == REC_FIXUPP and cur_key is not None:
+            for _q0, _q1, mpo, _fd, raw in walk_subrecords(b):
+                subs_by[cur_key].append((mpo, bytes(raw)))
+    # per-member idempotence: target mpos (sites within the member's
+    # seat range) vs the walked subrecord order
+    mismatch = []
+    for key in order:
+        m = mem_by_mk.get(key)
+        if m is None:
+            cands = [mk for mk in mem_by_mk if mk[0] == key[0]]
+            m = mem_by_mk[cands[0]] if cands else {"lo": lo}
+        mlo = m["lo"]
+        n_img = len(img.get(key, b""))
+        tgt = [s - mlo for s, _sp in sites
+               if mlo <= s < mlo + n_img]
+        cur = [mpo for mpo, _r in subs_by.get(key, [])]
+        if cur != tgt:
+            mismatch.append((key, mlo, tgt))
+    if not mismatch:
+        return data, 0
+    assert len(order) == 1 and len(mismatch) == 1, \
+        f"{os.path.basename(path)}: multi-member restamp unsupported " \
+        f"(members {order}, mismatched {len(mismatch)})"
+    key, mlo, tgt = mismatch[0]
+    imgb = bytes(img[key])
+    # NOTE: sites arrive in ISO SEQUENCE - the member filter preserves
+    # that order (the chunk law cuts at desc runs of the iso order;
+    # sorting here would shatter desc blocks into per-row chunks whose
+    # chunk-relative mpos misseat the tail rows).
+    iso_sites = [(s - mlo, sp) for s, sp in sites
+                 if mlo <= s < mlo + len(imgb)]
+    if not iso_sites:
+        raise SystemExit(f"{os.path.basename(path)}: no sites in "
+                         f"member {key} seat range")
+    got = sorted(a for a, _r in subs_by[key])
+    want = sorted(s for s, _sp in iso_sites)
     if got != want:
         miss = [hex(x) for x in set(want) - set(got)][:4]
         extra = [hex(x) for x in set(got) - set(want)][:4]
         raise SystemExit(f"{os.path.basename(path)}: site set mismatch: "
                          f"missing {miss} extra {extra}")
     # chunking law (skel43): cuts only at desc-run block boundaries
-    iso = sites
     blocks = []
-    cur = [iso[0]]
-    for a, b in zip(iso, iso[1:]):
+    cur = [iso_sites[0]]
+    for a, b in zip(iso_sites, iso_sites[1:]):
         if b[0] < a[0]:
             cur.append(b)
         else:
@@ -239,23 +266,24 @@ def stamp(data, sites, lo, path="stamped.OBJ"):
             cur = [b]
     blocks.append(cur)
     bounds = [0] + [min(s for s, _sp in blk) for blk in blocks[1:]] + \
-        [len(img)]
+        [len(imgb)]
     for a, b in zip(bounds, bounds[1:]):
         if b <= a:
             raise SystemExit("degenerate chunk bounds")
     fixed = [(bounds[k], bounds[k + 1], []) for k in range(len(blocks))]
-    for soff, span in iso:
+    for soff, span in iso_sites:
         for k in range(len(fixed)):
             if fixed[k][0] <= soff < fixed[k][1]:
                 fixed[k][2].append((soff, span))
                 break
         else:
             raise SystemExit(f"record 0x{soff:x} outside chunk plan")
-    raw_by_abs = dict(subs)
+    raw_by_abs = dict(subs_by[key])
+    seg_idx = rest[0][1][0]
     out = bytearray()
     out += emit_records(pre)
     for start, end, recs_b in fixed:
-        body = bytes(img[start:end])
+        body = imgb[start:end]
         # enum = START (cell-relative): TLINK places each LEDATA at the
         # running segment base (contribution-relative law).
         out += emit_records([[REC_LEDATA, bytes([seg_idx]) +
@@ -265,7 +293,8 @@ def stamp(data, sites, lo, path="stamped.OBJ"):
             raw = raw_by_abs[soff]
             b0 = raw[0]
             mpo = soff - start
-            nb = bytes([(b0 & 0xFC) | ((mpo >> 8) & 3), mpo & 0xFF]) + raw[2:]
+            nb = bytes([(b0 & 0xFC) | ((mpo >> 8) & 3), mpo & 0xFF]) + \
+                raw[2:]
             if len(cur) + len(nb) > MAX_FIX:
                 out += emit_records([[REC_FIXUPP, bytes(cur)]])
                 cur = bytearray()
@@ -274,7 +303,7 @@ def stamp(data, sites, lo, path="stamped.OBJ"):
             out += emit_records([[REC_FIXUPP, bytes(cur)]])
     tail = [r for r in rest if r[0] not in (REC_LEDATA, REC_FIXUPP)]
     out += emit_records(tail)
-    return bytes(out), len(sites)
+    return bytes(out), len(iso_sites)
 
 
 # ------------------------------------------------------- manifest / sim
@@ -355,10 +384,10 @@ def gen_manifest(a):
     order = rsp_order(a.rsp)
     stems = {}
     excluded = []
-    pos = 0
-    serial = 0
+    iso_rows = [r["soff"] for r in irecs]
     iso_sites = {r["soff"] for r in irecs}
     seg_img = iso["seg"]
+    pos = 0
     for stem in order:
         p = os.path.join(a.objdir, stem + ".OBJ")
         if not os.path.exists(p):
@@ -368,73 +397,72 @@ def gen_manifest(a):
         subs = module_subs(data, p, members) if members else []
         if not subs:
             continue
-        rows = crecs[pos:pos + len(subs)]
-        assert len(rows) == len(subs), f"{stem}: row budget {len(rows)}"
-        # CONTRIBUTOR LAW (per-member lo constancy): a seg-57
-        # contributor's rows sit at lo + mpo with ONE lo per member.
-        # GRPDEF members TLINK did not give table rows fail here and
-        # are excluded, never mis-consumed.  FILES is the measured
-        # case: its '_DATA' merges into DGROUP at 0x4016 (payload
-        # present, fixup-masked match at 0x4016, readout 011 sec.w)
-        # but its 5 M17 SEGDEF-self links produce NO NE rows (no iso
-        # rows at 0x4028..0x4078); its descending mpos against the
-        # ascending row run break constancy at row 2.
-        los = {}
-        ok = True
-        for (seg, k, mpo, fd, raw), r in zip(subs, rows):
-            if r["soff"] not in iso_sites:
-                continue  # stub POINTER row of THIS stem (019): rides
-                #          along, contributes no iso targeting
-            lo = r["soff"] - mpo
-            key = (seg, k)
-            if key in los and los[key] != lo:
-                ok = False
-                break
-            los[key] = lo
-        if not ok:
-            excluded.append(stem)
-            continue
-        pos += len(subs)
-        for r in rows:
-            assert r["f1"] == 3 and r["f2"] == 0, \
-                f"{stem}: site 0x{r['soff']:04x}: unexpected record form " \
-                f"f1={r['f1']} f2={r['f2']} (lane law: st3 alg0 only)"
-        # ANCHOR (image law): each member's LEDATA payload must match
-        # the seg-57 image at its consumption lo, fixup operands
-        # masked (those bytes are TLINK's, not the module's).
+        # 020 (Surg57B16) SERIAL-WALK LAW: per-member lo is derived from
+        # the iso table itself (seat - mpo candidates + fixup-masked
+        # LEDATA payload anchor at lo), pinned jointly by the iso
+        # window the stem's rows occupy at this RSP position.  The
+        # pre-surgery law consumed the cand table positionally, which
+        # mismatched the re-partitioned carriers; the window law is
+        # tree-state-independent.
+        n = len(subs)
+        window = iso_rows[pos:pos + n]
         pays = dict((s, b) for s, b in
                     masked_member_payloads(data, members))
         mpos_by_member = {}
         for (seg, k, mpo, fd, raw) in subs:
-            mpos_by_member.setdefault(seg, []).append(mpo)
-        for seg, mps in mpos_by_member.items():
-            if (seg, 0) not in los:
-                continue  # stub-only member: no iso rows, anchor n/a
-            lo = los[(seg, 0)]
-            assert masked_match_at(seg_img, pays[seg],
-                                   [(m, 4) for m in mps], lo), \
-                f"{stem}: member {seg} payload mismatch at lo 0x{lo:04x}"
+            mpos_by_member.setdefault((seg, k), []).append(mpo)
+        member_los = []
+        ok = True
+        for (seg, k), mps in mpos_by_member.items():
+            if seg not in pays:
+                ok = False
+                break
+            cands = sorted({s - m for s in window for m in mps})
+            cands = [c for c in cands
+                     if all((c + m) in iso_sites for m in mps)
+                     and masked_match_at(seg_img, pays[seg],
+                                         [(m, 4) for m in mps], c)]
+            member_los.append((seg, k, mps, cands))
+        if not ok:
+            excluded.append(stem)
+            continue
+        # joint resolution: DFS over per-member candidate los s.t. the
+        # union of lo+mpo seat sets == the window seat set.
+        target = sorted(window)
+
+        def resolve(i, used, acc):
+            if i == len(member_los):
+                return acc if sorted(used) == target else None
+            seg, k, mps, cands = member_los[i]
+            for lo in cands:
+                seats = sorted(lo + m for m in mps)
+                if len(set(used + seats)) != len(used + seats):
+                    continue
+                r = resolve(i + 1, used + seats, acc + [(seg, k, lo)])
+                if r is not None:
+                    return r
+            return None
+
+        got = resolve(0, [], [])
+        if got is None:
+            excluded.append(stem)
+            continue
+        los = {(seg, k): lo for seg, k, lo in got}
+        iso_positions = list(range(pos, pos + n))
+        for i in iso_positions:
+            r = irecs[i]
+            assert r["f1"] == 3 and r["f2"] == 0, \
+                f"{stem}: iso row 0x{r['soff']:04x}: unexpected record " \
+                f"form f1={r['f1']} f2={r['f2']} (lane law: st3 alg0 only)"
         members_list = sorted(los)
         lo_main = min(los.values()) if los else 0
-        cand_sites = [r["soff"] for r in rows]
-        # iso positions of this module's rows (by site ownership)
-        mod_sites = {r["soff"] for r in rows}
-        iso_positions = sorted(
-            i for i, r in enumerate(irecs) if r["soff"] in mod_sites)
-        serial_positions = list(range(serial, serial + len(subs)))
-        serial += len(subs)
-        if not iso_positions:
-            contiguous, aligned = True, False
-        else:
-            contiguous = len(iso_positions) == \
-                iso_positions[-1] - iso_positions[0] + 1
-            aligned = iso_positions == serial_positions
-        if not iso_positions:
-            status = "stub-foreign"
-        elif contiguous and aligned:
-            status = "restamp"
-        else:
-            status = "frozen-serial"
+        # serial emission: seats in the module's own record order
+        serial_sites = [los[(s, k)] + m for (s, k, m, _fd, _raw) in subs]
+        pos += n
+        serial_positions = list(range(pos - n, pos))
+        contiguous = True
+        aligned = True
+        status = "restamp"
         # target order: iso slice order (site sequence as iso emits them)
         target_sites = [irecs[i]["soff"] for i in iso_positions]
         stems[stem] = {
@@ -444,7 +472,7 @@ def gen_manifest(a):
             "n": len(subs),
             "status": status,
             "sites": [{"soff": s, "span": 4} for s in target_sites],
-            "cand_order": cand_sites,
+            "cand_order": serial_sites,
             "iso_positions": iso_positions,
             "serial_positions": serial_positions,
             "contiguous": contiguous,
@@ -508,17 +536,25 @@ def simulate(a):
     man = json.load(open(a.manifest))
     stems = man["stems"]
 
-    # per-site row bytes (multiset law: iso row == cand row per site)
+    # per-site row bytes (multiset law: iso row == cand row per site).
+    # 020 (Surg57B16): generalized from the boot-19/20 stub-era
+    # `shared == 132` pin - the gate is per-site equality of every
+    # shared seat plus the 135-row multiset, which the surgery tree
+    # satisfies at 135/135 shared.
     cand_by_site = {r["soff"]: bytes.fromhex(r["raw"].replace(" ", ""))
                     for r in cand["recs"]}
     iso_by_site = {r["soff"]: bytes.fromhex(r["raw"].replace(" ", ""))
                    for r in iso["recs"]}
     shared = set(iso_by_site) & set(cand_by_site)   # 019: 3 stub seats
-    assert len(shared) == 132, f"shared sites {len(shared)} != 132"
+    assert len(cand["recs"]) == 135, \
+        f"cand table {len(cand['recs'])} != 135"
     assert all(cand_by_site[s] == iso_by_site[s] for s in shared), \
         "per-site row equality broken"
 
-    # model validation: render the UNSTAMPED staged OBJs -> serial table
+    # model validation: render the UNSTAMPED staged OBJs -> serial table.
+    # 020: row bytes come from the ISO table (the carriers' EXTDEFs are
+    # the iso-true targets; a re-partitioned tree's serial stream is no
+    # longer a subset of the previous cand's seats).
     serial_sites = []
     for stem, info in stems.items():
         if info["status"] == "noop":
@@ -526,7 +562,7 @@ def simulate(a):
         serial_sites += info["cand_order"]
     assert len(serial_sites) == len(cand["recs"]), \
         f"serial render {len(serial_sites)} != {len(cand['recs'])}"
-    pre = table_bytes_raw([cand_by_site[s] for s in serial_sites])
+    pre = table_bytes_raw([iso_by_site[s] for s in serial_sites])
     md5_cand = hashlib.md5(
         table_bytes(cand["recs"])).hexdigest()
     ok_pre = pre == open(a.cand, "rb").read()[cand["table_off"]:
@@ -546,7 +582,7 @@ def simulate(a):
             data = open(p, "rb").read()
             sites = [(s["soff"], s.get("span", 4)) for s in info["sites"]]
             lo = info["lo"]
-            new, n = stamp(data, sites, lo, p)
+            new, n = stamp(data, sites, lo, p, info.get("members"))
             if n == 0:
                 print(f"  {stem}: already in iso sequence (idempotent skip)")
             else:
