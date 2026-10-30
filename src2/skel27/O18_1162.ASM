@@ -41,6 +41,10 @@ SEG18C  SEGMENT WORD PUBLIC 'CODE'
         DB 033h, 0c0h                                                                        ; 0x1181
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1183 st3@ (1,0x4106) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x1188
+; MINTS TQ2Ledger16 (readout 027): @Op18_118c$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op18_118c$qnv
+@Op18_118c$qnv:
         DD     FAR PTR @Op18_11a8$qnv                                                       ; 0x118c st3@ (18,0x11a8) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1190
         DD     FAR PTR @Op18_1082$qnv                                                       ; 0x1194 st3@ (18,0x1082) EMITTED

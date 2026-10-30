@@ -47,6 +47,10 @@ SEG18C  SEGMENT WORD PUBLIC 'CODE'
         DB 046h, 0f8h, 0c4h, 05eh, 0f8h, 026h, 08bh, 047h, 040h, 03bh, 046h, 006h, 075h, 009h; 0x1e8e
         DB 0c4h, 05eh, 0f8h, 026h, 08bh, 07fh, 008h, 0ebh, 006h, 046h, 03bh, 076h, 0fch, 07eh; 0x1e9c
         DB 0d7h, 08bh, 0c7h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh           ; 0x1eaa
+; MINTS TQ2Ledger16 (readout 027): @Op18_1eb6$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op18_1eb6$qnv
+@Op18_1eb6$qnv:
         DD     FAR PTR @Op18_1ece$qnv                                                       ; 0x1eb6 st3@ (18,0x1ece) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1eba
         DD     FAR PTR @Op18_1bde$qnv                                                       ; 0x1ebe st3@ (18,0x1bde) EMITTED

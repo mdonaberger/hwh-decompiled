@@ -48,6 +48,10 @@
 SEG26C  SEGMENT BYTE USE16 PUBLIC 'CODE'
 
 ; -- the far-vtable instance [0x1f8b,0x1ff3): 26 slots x 4 B --
+; MINTS TQ2Ledger16 (readout 027): @Op26_1f8b$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op26_1f8b$qnv
+@Op26_1f8b$qnv:
         DB 0FFh,0FFh,000h,000h          ; 0x1f8b [0]  -> (8,0x1cd5) RAW
         DB 000h,000h,000h,000h          ; 0x1f8f [1]  NULL (unpatched)
         DD      FAR PTR @CastFree$qnvus         ; 0x1f93 [2]  -> (26,0x1507) EMITTED (fixpar2)

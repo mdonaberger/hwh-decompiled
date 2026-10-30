@@ -372,6 +372,7 @@ def load_ledger(man):
             "word": _hx(r["word"]), "route": r["route"],
             "disp": _hx(r.get("disp", 0)), "sym": r.get("sym"),
             "anchor_pos": _hx(r.get("anchor_pos", 0)),
+            "cand_t2": _hx(r.get("cand_t2", 0)),
         })
         if r.get("sym"):
             cv["exts"].add(r["sym"])
@@ -459,7 +460,7 @@ def walk_subs(body):
                 p += 2 if x & 0x80 else 1
             if targ <= 2:
                 p += 2
-        except IndexError:
+        except (IndexError, struct.error):
             return
         if p > len(body):
             return
@@ -491,6 +492,10 @@ def inject_ledger(path, cell, man, w4a_idx):
     # idempotence via the local walk (obj_gate's FIXUPP reader desyncs on
     # fd10/fd14 frame-datum forms - the 021 finding): existing fixup at a
     # manifest cellrel -> already injected, skip loudly.
+    # FMr restamp seats: the TASM sub stays; only the LEDATA word is
+    # rewritten - excluded from the clash check by definition
+    fmr = [s for s in sites if s["route"] == "st2_datum_restamp"]
+    splice = [s for s in sites if s["route"] != "st2_datum_restamp"]
     have_rels = set()
     led_off = None
     for t, body in recs:
@@ -501,7 +506,7 @@ def inject_ledger(path, cell, man, w4a_idx):
             continue
         for _p0, _loc, _fd, _pend, mpo in walk_subs(body):
             have_rels.add(led_off + mpo)
-    clashes = sorted({s["cellrel"] for s in sites} & have_rels)
+    clashes = sorted({s["cellrel"] for s in splice} & have_rels)
     if clashes:
         print(f"{stem}: fixups already at "
               + ",".join(f"{c:#x}" for c in clashes)
@@ -510,6 +515,11 @@ def inject_ledger(path, cell, man, w4a_idx):
 
     for s in sites:
         w = struct.unpack_from("<H", img, s["cellrel"])[0]
+        if s["route"] == "st2_datum_restamp":
+            assert w == s["cand_t2"], (f"{stem}: FMr seat {s['soff']:#06x} "
+                                       f"word {w:#06x} != cand_t2 "
+                                       f"{s['cand_t2']:#06x}")
+            continue
         assert w == s["word"], (f"{stem}: seat {s['soff']:#06x} image word "
                                 f"{w:#06x} != ledger {s['word']:#06x}")
         rt = s["route"]
@@ -538,13 +548,29 @@ def inject_ledger(path, cell, man, w4a_idx):
             continue
         off = struct.unpack_from("<H", body, 1)[0]
         dlen = len(body) - 3
-        for s in sites:
+        for s in splice:
             if off <= s["cellrel"] < off + dlen:
                 s["mpo"] = s["cellrel"] - off
                 s["led_dlen"] = dlen
                 chunk.setdefault(k, []).append(s)
-    assert sum(len(v) for v in chunk.values()) == len(sites), \
+    assert sum(len(v) for v in chunk.values()) == len(splice), \
         f"{stem}: site LEDATA cover mismatch"
+    # FMr datum restamps: LEDATA word := iso t2, in place (S6/S7 law)
+    nfm = 0
+    for s in fmr:
+        for k, (t, body) in enumerate(recs):
+            if t not in (0xA0, 0xA2):
+                continue
+            off = struct.unpack_from("<H", body, 1)[0]
+            dlen = len(body) - 3
+            if off <= s["cellrel"] < off + dlen:
+                ba = bytearray(body)
+                rel = s["cellrel"] - off
+                ba[3 + rel:3 + rel + 2] = struct.pack("<H", s["t2"])
+                recs[k][1] = bytes(ba)
+                nfm += 1
+                break
+    assert nfm == len(fmr), f"{stem}: FMr cover {nfm}/{len(fmr)}"
 
     # existing FIXUPP runs after each LEDATA (TASM's own rows: the W4A)
     def fixup_run(k):
@@ -594,7 +620,7 @@ def inject_ledger(path, cell, man, w4a_idx):
             nsubs += 1
     ok = 0
     misses = 0
-    for s in sites:
+    for s in splice:
         ents = got.get(s["cellrel"])
         if not ents:
             # the local walk desyncs on some pre-existing TASM subrecord
@@ -620,11 +646,12 @@ def inject_ledger(path, cell, man, w4a_idx):
     # the splice itself is cover-asserted (all sites hosted, all subs
     # emitted); the walk-verified count is informational - the render
     # gate (fixdiff on the linked product) is the acceptance law
-    print(f"{stem}: injected {len(sites)}/{len(sites)} ledger sidecars "
-          f"(walk-verified {ok}, self-check skips {misses}, "
+    print(f"{stem}: injected {len(splice)+len(fmr)}/{len(splice)+len(fmr)} "
+          f"ledger sidecars (splice {len(splice)}, FMr {len(fmr)}, "
+          f"walk-verified {ok}, self-check skips {misses}, "
           f"EXTDEF +{len(cell['exts'])}, stubs {len(stub_ord)}, "
           f"grp {grpidx}, {len(out)} B (was {len(data)})")
-    return len(sites)
+    return len(splice) + len(fmr)
 
 
 def main():

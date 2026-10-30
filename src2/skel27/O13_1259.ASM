@@ -63,6 +63,10 @@ SEG13C  SEGMENT BYTE PUBLIC 'CODE'
         DB 068h, 045h, 06eh, 074h, 072h, 079h, 020h, 02ah, 03eh, 000h, 0ffh, 0ffh, 000h, 000h; 0x12fa | st3@ (4,0x2d35) park @0x1304
         DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x1308
         DB 000h, 000h                                                                        ; 0x1316
+; MINTS TQ2Ledger16 (readout 027): @Op13_1318$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op13_1318$qnv
+@Op13_1318$qnv:
         DD     FAR PTR @Op13_1328$qnv                                                        ; 0x1318 st3@ (13,0x1328) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x131c
         DD     FAR PTR @Op13_160b$qnv                                                        ; 0x1320 st3@ (13,0x160b) EMITTED
@@ -76,6 +80,10 @@ SEG13C  SEGMENT BYTE PUBLIC 'CODE'
         DB 079h, 03ch, 052h, 065h, 073h, 050h, 072h, 06fh, 078h, 079h, 03eh, 000h, 0ffh, 0ffh; 0x1358 | st3@ (4,0x2d35) park @0x1364
         DB 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x1366
         DB 000h, 000h, 000h, 000h                                                            ; 0x1374
+; MINTS TQ2Ledger16 (readout 027): @Op13_1378$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op13_1378$qnv
+@Op13_1378$qnv:
         DD     FAR PTR @Op13_1390$qnv                                                        ; 0x1378 st3@ (13,0x1390) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x137c
         DD     FAR PTR @Op13_112c$qnv                                                        ; 0x1380 st3@ (13,0x112c) EMITTED

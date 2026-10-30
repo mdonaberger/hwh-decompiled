@@ -59,7 +59,13 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 000h, 000h, 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h; 0x1441
         DB 0ffh, 076h, 006h                                                                  ; 0x144f
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x1452 st3@ (1,0x3f8a) EMITTED
-        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h; 0x1457 | st3@ (4,0x2bdb) park @0x145f
+        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS TQ2Ledger16 (readout 027): @Op7_145f$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op7_145f$qnv
+@Op7_145f$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h ; 0x1457 | st3@ (4,0x2bdb) park @0x145f
+
         DB 000h, 000h                                                                        ; 0x1465 | st3@ (4,0x2908) park @0x146c
         DD     FAR PTR @Op7_1406$qnv                                                         ; 0x1467 st3@ (7,0x1406) EMITTED
         DB 000h, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h; 0x146b | st3@ (4,0x2908) park @0x146c
@@ -173,6 +179,10 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         DB 033h, 0c0h                                                                        ; 0x1837
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1839 st3@ (1,0x4106) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x183e
+; MINTS TQ2Ledger16 (readout 027): @Op7_1842$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op7_1842$qnv
+@Op7_1842$qnv:
         DD     FAR PTR @Op7_185e$qnv                                                        ; 0x1842 st3@ (7,0x185e) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1846
         DD     FAR PTR @Op7_1779$qnv                                                        ; 0x184a st3@ (7,0x1779) EMITTED

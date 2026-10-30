@@ -28,6 +28,11 @@
 
 SEG18C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG18C
+; MINTS TQ2Ledger16 (readout 027): @Op18_0000$qnv - the seg offset-0 anchor
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op18_0000$qnv
+@Op18_0000$qnv  LABEL   BYTE
+
 
         PUBLIC  @Op18_0039$qnv
 

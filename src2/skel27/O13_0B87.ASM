@@ -89,6 +89,10 @@ SEG13C  SEGMENT BYTE PUBLIC 'CODE'
         DB 005h, 000h, 044h, 000h, 041h, 06dh, 062h, 069h, 065h, 06eh, 074h, 054h, 06fh, 06bh; 0x0cbf
         DB 065h, 06eh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h; 0x0ccd | st3@ (8,0x2153) park @0x0cd1
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h                        ; 0x0cdb
+; MINTS TQ2Ledger16 (readout 027): @Op13_0ce5$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op13_0ce5$qnv
+@Op13_0ce5$qnv:
         DD     FAR PTR @Op13_0c9d$qnv                                                        ; 0x0ce5 st3@ (13,0xc9d) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x0ce9 | st3@ (51,0x1e72) park @0x0cf5
         DD     FAR PTR @Op13_0940$qnv                                                        ; 0x0ced st3@ (13,0x940) EMITTED

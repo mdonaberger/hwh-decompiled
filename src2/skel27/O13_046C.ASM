@@ -63,6 +63,10 @@ SEG13C  SEGMENT WORD PUBLIC 'CODE'
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                              ; 0x05f3
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x05fc st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 08ah, 047h, 014h, 01fh, 05dh, 04dh, 0cbh                 ; 0x0601
+; MINTS TQ2Ledger16 (readout 027): @Op13_060c$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op13_060c$qnv
+@Op13_060c$qnv:
         DD     FAR PTR @Op13_0618$qnv                                                       ; 0x060c st3@ (13,0x618) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x0610
         DD     FAR PTR @Op13_00c8$qnv                                                       ; 0x0614 st3@ (13,0xc8) EMITTED

@@ -60,7 +60,13 @@ SEG07C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0837 st3@ (1,0x4106) EMITTED
         DB 0ffh, 076h, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 014h, 026h, 0ffh, 077h, 012h; 0x083c
         DB 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 0e8h, 003h, 083h, 0c4h, 006h, 01fh, 05dh; 0x084a
-        DB 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                       ; 0x0858 | st3@ (4,0x29a5) park @0x085a
+        DB 04dh, 0cbh ; pre-split piece
+; MINTS TQ2Ledger16 (readout 027): @Op7_085a$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op7_085a$qnv
+@Op7_085a$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0858 | st3@ (4,0x29a5) park @0x085a
+
         DD     FAR PTR @Op7_0303$qnv                                                        ; 0x0862 st3@ (7,0x303) EMITTED
         DD     FAR PTR @Op1_4862$qnv                                                        ; 0x0866 st3@ (1,0x4862) EMITTED
         DD     FAR PTR @Op7_0399$qnv                                                        ; 0x086a st3@ (7,0x399) EMITTED

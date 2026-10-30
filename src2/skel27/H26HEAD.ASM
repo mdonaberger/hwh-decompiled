@@ -74,6 +74,10 @@ SEG26C  SEGMENT WORD PUBLIC 'CODE'
 
 ; ===== [0x10c0,0x10dc) head 1: seven dword slots (28 B) =====
 H26HD1  LABEL WORD                     ; s26:0x10c0 (anchor label)
+; MINTS TQ2Ledger16 (readout 027): @Op26_10c0$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op26_10c0$qnv
+@Op26_10c0$qnv:
         DD      FAR PTR @Op26_1012$qnv                  ; 0x10c0 -> (26,0x1012) st3 EMITTED (fixpar2)
         DB 4 dup(000h)                 ; 0x10c4 inert slot (no record)
         DD      FAR PTR T349                            ; 0x10c8 -> (26,0x0349) EMITTED (fixpar2)

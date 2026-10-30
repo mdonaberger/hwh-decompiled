@@ -31,6 +31,10 @@
 SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG07C
 
+; MINTS TQ2Ledger16 (readout 027): @Op7_0a23$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op7_0a23$qnv
+@Op7_0a23$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x0a23 | st3@ (4,0x2cf1) park @0x0a23
         DD     FAR PTR @Op7_0876$qnv                                                        ; 0x0a2b st3@ (7,0x876) EMITTED
         DD     FAR PTR @Op7_08cf$qnv                                                        ; 0x0a2f st3@ (7,0x8cf) EMITTED

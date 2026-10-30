@@ -42,7 +42,23 @@ RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 # R-DG verdict: fd10 grp-frame route green (sim-proved in-tree, t1=57
 # f2=0 t2 exact); the anchor G = the zero-len _DATA stub's DGROUP
 # placement, sim-calibrated (render = word + G + disp, mod 2^16).
-DG_ANCHOR = 0x3E3A
+DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC}
+DG_ANCHOR_DEFAULT = 0x3E3A
+# Per-CELL DG anchors (TQ2, readout 027 generalization): a stub's _DATA
+# merge position is the module's running end AT ITS LINK POSITION; a cell
+# block straddling a _DATA-allocating module jumps.  Measured boot-28 sim
+# (fm delta = G_block - G_assumed, uniform per cell): O7_0000..O7_0BE9 =
+# 0x2DEF; O7_0DA3..O7_1406 = 0x38CB; ALL O13_* = 0x38CB.
+DG_ANCHORS_CELL = {}
+for _c in ("O7_0DA3", "O7_0F37", "O7_115E", "O7_12DC", "O7_1406"):
+    DG_ANCHORS_CELL[(7, _c)] = 0x38CB
+for _c in ("O7_0000", "O7_025C", "O7_03AE", "O7_0584", "O7_070C",
+           "O7_0876", "O7_0A23", "O7_0BE9"):
+    DG_ANCHORS_CELL[(7, _c)] = 0x2DEF
+for _c in ("O13_0000", "O13_023E", "O13_046C", "O13_06AA", "O13_0940",
+           "O13_0B87", "O13_0DD0", "O13_1015", "O13_1259", "O13_1483",
+           "O13_16BE", "O13_18F8", "O13_1B3B"):
+    DG_ANCHORS_CELL[(13, _c)] = 0x38CB
 # Sim-calibrated anchor drift: segments whose linked layout carries a
 # TLINK pad the cell-lens chain cannot see (readout 024: SEG53C +4 from
 # the O53_1732 cell on - the two o29 ->53 fm rows rendered anchor+4).
@@ -70,6 +86,11 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     47: {"seg": "SEG47C", "n_t": 353, "t": 352, "eq": 1},
     50: {"seg": "SEG50C", "n_t": 356, "t": 355, "eq": 1},
     51: {"seg": "SEG51C", "n_t": 306, "t": 305, "eq": 1},
+    # TQ2 (readout 027): non-● tail-queue ords
+    7:  {"seg": "SEG07C", "n_t": 355, "t": 189, "eq": 166},
+    18: {"seg": "SEG18C", "n_t": 387, "t": 182, "eq": 205},
+    13: {"seg": "SEG13C", "n_t": 392, "t": 179, "eq": 213},
+    26: {"seg": "SEG26C", "n_t": 380, "t": 175, "eq": 203, "fm": 2},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
@@ -322,7 +343,10 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
     anchored, _rel = anchored_sites(stems, ch, segname, objdir)
 
     T = load_ne(iso_path, ordn)
+    C_live = load_ne(base_path, ordn)
+    cand_by = {r["soff"]: r for r in C_live["recs"]}
     iso_md5 = _md5(iso_path)
+    n_fm = 0
     cell_of = []
     rows = []
     mints = []      # {name, cell, kind}
@@ -351,9 +375,14 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         cell_start = next(b for s, b, e in ch if s == cell)
         cellrel = r["soff"] - cell_start
         span = SPAN.get(r["stn"], 2)
+        cell_len = next(e - b for s2, b, e in ch if s2 == cell)
         seam = next((off for off, dlen in ledata_seams(cell, objdir)
                      if off < cellrel + span and cellrel < off), None)
-        if seam is not None and r["soff"] not in anchored:
+        # cell-end straddle: the seat word crosses into the next cell -
+        # the per-OBJ image cannot carry it (sim EC1354L rel 119/120,
+        # readout 027) - same park class as the chunk seam
+        if (seam is not None or cellrel + span > cell_len) \
+                and r["soff"] not in anchored:
             row = {"idx": r["idx"], "soff": f"0x{r['soff']:04x}",
                    "f1": f"0x{r['f1']:02x}", "f2": f"0x{r['f2']:02x}",
                    "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
@@ -369,6 +398,19 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
                "img": r["img"], "cell": cell}
         if r["soff"] in anchored:
+            crec = cand_by.get(r["soff"])
+            if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
+                    (r["f1"], r["f2"], r["t1"], r["t2"]) \
+                    and r["stn"] == 2 and not r["alg"] and not int(r["add"]):
+                # the census fm pair (OFFSET-self both sides): the TASM
+                # fd54 datum carries the wrong t2 - restamp the LEDATA
+                # word := iso t2 (the S6/S7 law), sub stays
+                row.update(family="FMr", route="park",
+                           cand_t2=f"0x{crec['t2']:04x}", foldsafe=False,
+                           probe="R-FMr", mints=[])
+                parked.append(row)
+                n_fm += 1
+                continue
             row.update(family="W4A", route="keep", foldsafe=True,
                        probe=None, mints=[])
             n_eq += 1
@@ -388,7 +430,9 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             rows.append(row)
             continue
         if r["t1"] == 57 and st == 2 and not add:
-            d = (r["t2"] + 1 - DG_ANCHOR) & 0xFFFF
+            g = DG_ANCHORS_CELL.get((ordn, row.get("cell")),
+                                    DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT))
+            d = (r["t2"] + 1 - g) & 0xFFFF
             row.update(family="DG", route="st2_dgroup_fd10",
                        disp=f"0x{d:04x}", foldsafe=True,
                        probe=None if PROBE_GATES["R-DG"] == "green"
@@ -451,10 +495,12 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
 
     # census reconciliation (the 015 sec-4 laws)
     n_inj = sum(1 for x in rows if x["route"] not in ("keep", "park"))
-    if n_inj + len(parked) != census["t"] or n_eq != census["eq"]:
-        raise Refuse(f"row census mismatch: inj {n_inj} + parked "
-                     f"{len(parked)} != t {census['t']} or eq {n_eq} != "
-                     f"{census['eq']}")
+    fm_c = census.get("fm", 0)
+    if n_inj + len(parked) != census["t"] + fm_c or n_eq != census["eq"]:
+        raise Refuse("row census mismatch: inj %d + parked %d "
+                     "!= t %d+fm %d or eq %d != %d"
+                     % (n_inj, len(parked), census["t"], fm_c,
+                        n_eq, census["eq"]))
     eqrow = next(x for x in rows if x["route"] == "keep")
     man = {
         "ord": ordn, "dgroup": 57,
@@ -471,13 +517,13 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                              "(-0x65/-0x15) and rewrites the image word at "
                              "soff+2 (probe S1-S5)" if p.get("family") ==
                              "P2fold" else
-                             "LEDATA chunk-seam straddle: the seat word "
-                             "crosses the chunk boundary and renders "
-                             "+0x100-corrupted (sim O44_0F4A 0x132d, "
-                             "readout 021)"))
+                             "straddle park: the seat word crosses a "
+                             "LEDATA chunk boundary (+0x100 class, 021) "
+                             "or the cell end (per-OBJ image limit, "
+                             "027)"))
                    for p in parked],
         "probe_gates": PROBE_GATES,
-        "dg_anchor": DG_ANCHOR,
+        "dg_anchor": DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT),
         "emission": "iso-sequence",
     }
     out = os.path.join(outdir, f"ledger_{ordn}.json")

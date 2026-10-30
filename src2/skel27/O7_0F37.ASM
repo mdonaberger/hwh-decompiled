@@ -69,6 +69,10 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 001h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 001h; 0x0ff6
         DB 0c4h, 05eh, 00ah, 066h, 026h, 08bh, 047h, 003h, 0c4h, 05eh, 006h, 066h, 026h, 089h; 0x1004
         DB 047h, 003h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh, 0cbh           ; 0x1012
+; MINTS TQ2Ledger16 (readout 027): @Op7_101e$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op7_101e$qnv
+@Op7_101e$qnv:
         DD     FAR PTR @Op7_1036$qnv                                                        ; 0x101e st3@ (7,0x1036) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1022
         DD     FAR PTR @Op7_0d36$qnv                                                        ; 0x1026 st3@ (7,0xd36) EMITTED

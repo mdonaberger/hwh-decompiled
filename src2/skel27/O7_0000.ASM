@@ -22,6 +22,11 @@
 
 SEG07C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG07C
+; MINTS TQ2Ledger16 (readout 027): @Op7_0000$qnv - the seg offset-0 anchor
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op7_0000$qnv
+@Op7_0000$qnv  LABEL   BYTE
+
 
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0000 | st3@ (4,0x2908) park @0x0000
         DB 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x000e | st3@ (4,0x294a) park @0x000e

@@ -3513,3 +3513,24 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    parked). T4 {40,29,50,47} = boot-25, T5 {37,51,17,11} = boot-26
    (lane slice batched); then the 5,129-row tail-of-queue (40
    non-● ords, same schema).
+
+## Boots 25+26: THE ● PROGRAM LANDED (2026-10-30 15:28/15:30, lanes 024/025)
+
+1. **boot-25 (T4 {40,29,50,47})**: 542,160 B, canon `1c677229…`
+   (VM md5 differed sim by cell vintage; per-ord exact): 40 +0/366,
+   29 +0/366 (ANCHOR_DRIFT law: SEG53C chain +4 TLINK pad),
+   50 +1/355 (seam), 47 +0/353.
+2. **boot-26 (T5 {37,51,17,11}) = 3rd SIM/VM MD5 TIE**: **551,888 B**
+   == sim, md5 `276b0406eacc39d6ce01637736ae81fa` = NEW canon.
+   37 +0/308, **51 +15/291 = FI import family LANDED** (IMPORT.LIB
+   binding: GETPRIVATEPROFILESTRING x2, WRITEPRIVATEPROFILESTRING,
+   _WSPRINTF x2; zero modref growth), 17 +0/301, 11 +0/264.
+   All 17 ledgers idempotent-0; ne_cmp 57/57 vs canon; tail 976.
+3. **● PLANE STATE**: 6,590 t-rows -> **45 t + 21 fm residual**
+   (parks: R-9A 40 rows {o30 5, o14 4, o15 11, o12 5, o51 15};
+   seam-straddle 4 {o44 1, o42 1, o50 1, o15-in-T3}; o8 3 POINTER->
+   53 stub-family; o8 21 fm). 54/57, tail 976/976, modrefs 3 equal.
+4. **Remaining plane**: file gap 595,408-551,888 = **43,520 B =
+   5,440 rows x 8** == (45 ● + 146 ord-53 + ~5,129 non-● + c-only)
+   fully reconciled. TQ1 {27,28,19,52} = boot-27 (lane in flight,
+   820t+5fm); then tail-queue tranches to the {1,48,53} permanents.

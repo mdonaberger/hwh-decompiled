@@ -34,6 +34,10 @@ SEG18C  SEGMENT BYTE PUBLIC 'CODE'
 
         PUBLIC  @Op18_0ce1$qnv
 
+; MINTS TQ2Ledger16 (readout 027): @Op18_0cc5$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op18_0cc5$qnv
+@Op18_0cc5$qnv:
         DD     FAR PTR @Op18_0ce1$qnv                                                        ; 0x0cc5 st3@ (18,0xce1) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x0cc9
         DD     FAR PTR @Op18_08fe$qnv                                                        ; 0x0ccd st3@ (18,0x8fe) EMITTED

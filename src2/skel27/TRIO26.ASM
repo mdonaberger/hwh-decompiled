@@ -65,6 +65,11 @@ DGROUP  GROUP _DATA
 
 SEG26C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG26C
+; MINTS TQ2Ledger16 (readout 027): @Op26_0000$qnv - the seg offset-0 anchor
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op26_0000$qnv
+@Op26_0000$qnv  LABEL   BYTE
+
 
 ; ===== [0x0000,0x0048) the unit-1 MODULE head (72 B) =====
 TR26BLK LABEL WORD                     ; s26:0x0000 (the st2-SELF anchor
