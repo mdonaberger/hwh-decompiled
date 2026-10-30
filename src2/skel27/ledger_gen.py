@@ -79,7 +79,7 @@ PROBE_GATES = {"R-9A": R9A, "R-DG": "green"}
 
 ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     4:  {"seg": "SEG04C", "n_t": 388, "t": 387, "eq": 1},
-    8:  {"seg": "SEG08C", "n_t": 431, "t": 430, "eq": 1},
+    8:  {"seg": "SEG08C", "n_t": 431, "t": 3, "eq": 407, "fm": 21},
     11: {"seg": "SEG11C", "n_t": 264, "t": 263, "eq": 1},
     12: {"seg": "SEG12C", "n_t": 378, "t": 377, "eq": 1},
     14: {"seg": "SEG14C", "n_t": 430, "t": 429, "eq": 1},
@@ -606,7 +606,7 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                 else:
                     row.update(family="FMr", route="park",
                                cand_t2=f"0x{crec['t2']:04x}",
-                               foldsafe=False, probe="R-FMr", mints=[],
+                               foldsafe=False, probe="R-FMr",
                                **common)
                     parked.append(row)
                 rows.append(row)
