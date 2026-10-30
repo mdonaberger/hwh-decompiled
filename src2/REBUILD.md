@@ -3391,3 +3391,31 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
   boot implicitly (STAGECUT copies staged cells) - CEO boots are
   serialized against lane staging: NO boot while a staging lane is
   mid-flight; lane landings = GO/NO-GO readouts first (019).
+
+## Boot-20 landings + skel43 byte-identical pair (2026-10-30 12:2x, run 20261030-1100)
+
+1. **Boot-20 = T0 + max-tail order LANDED** (clean tree, all 12
+   O8 cells + ext8fix + order57 stamps + 017 RSP): file 501,712 B,
+   md5 `c7ecad59318a9976d4477f442e1b2b54` = NEW canon (re-pinned
+   /tmp/m16base). Tail band **944/976** (592 seed -> 944; beats the
+   017 prediction 896 - the max-RSP wins the 132/135 seg-57 table).
+   seg-57 table md5 `04381f16...` == the stamp-sim's predicted md5 =
+   the pass-through law re-verified in the VM. ord-8 430t ->
+   **407 eq / 21 fm / 3 t** (residual = form pairs + POINTER->53 x3;
+   the 21 fm = the R-DG in-vivo falsifier arm, readout 021).
+   ord-53 252 eq / 146 t / 52 c / 4 fm = boot-19 identical
+   (ext8fix collateral deterministic). Census 4/4 untouched-MATCH,
+   pads 3 seams == seed, zone 10 drift == seed, extdefs rc 0,
+   SKEL27.LOG 74 Error = benign census.
+2. **skel43 boot-46 = the EXE PAIR byte-identical** (goal metric at
+   the new tree): HH16.EXE md5 `7c91ab60465478e6d21c131fcfa76497` ==
+   iso, UNLOCK (DGUNL) `05ad1eb9e04ccbb49fbef1b81a0353bc` == iso,
+   43/43 segs x2, F-FP ord-1 435/435 eq x2, rcgate G1-G8 PASS x2
+   (tail/table md5 == iso), validate43 + validate43 rcgate PASS,
+   dgroup L1-L4 x2, DGROUP 144/140 table counts.
+3. **Lanes in flight (CEO dispatch 12:2x)**: Surg57B16 = the 3-row
+   seg-57 wall via carrier surgery (HANDOFF-NOTE 5; lands boot-21,
+   readout 020). T1Ledger16 = ledger_gen + ledger_44/30.json +
+   ext8fix --ord; R-9A + R-DG probe verdicts; lands boot-22, readout
+   021. Ownership disjoint; RUNCUT wiring for T1 = CEO-applied
+   (readout 021) so boot-21 sees only the surgery files.

@@ -80,6 +80,16 @@ python3 src2/skel27/ext53fix.py "$WORK/SKEL27/OBJ/O53B1732.OBJ" "$WORK/SKEL27/OB
   echo "FATAL: ext53fix B9 failed (X-FIX class)"; exit 9; }
 python3 src2/skel27/ext53fix.py "$WORK/SKEL27/OBJ/O53B19B9.OBJ" "$WORK/SKEL27/OBJ/O53B9B9F.OBJ" --segalign 1 --rot 0x2f4:0x31e:0x26 --clonefix 0x1:0x76 --clonefix 0x1:0x199 --clonefix 0x1:0x1d4 --rawfixup 0x89:2:0x54:1:none --rawfixup 0x1e7:2:0x54:1:none --datum 0x1:0x430 --datum 0x76:0x430 --datum 0x199:0x430 --datum 0x1d4:0x430 --datum 0x89:0x1775 --datum 0x1e7:0x18d3 --pubdef '@Op53_19b9$qnv:0x0' --pubdef '@Op53_1a12$qnv:0x59' --pubdef '@Op53_1a20$qnv:0x67' --pubdef '@Op53_1a2e$qnv:0x75' --pubdef '@Op53_1b51$qnv:0x198' --pubdef '@Op53_1b66$qnv:0x1ad' --pubdef '@Op53_1b7e$qnv:0x1c5' --pubdef '@Op53_1b8c$qnv:0x1d3' --pubdef '@Op53_1cbb$qnv:0x302' || {
   echo "FATAL: ext53fix B10 failed (X-FIX class)"; exit 9; }
+echo "=== host window: ext8fix.py (O8LEDGER16 ord-8 ledger: 430 rows, 12 O8 cells, iso per-cell order) ==="
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --manifest src2/skel27/ext8_sites.json || {
+  echo "FATAL: ext8fix failed (ord-8 ledger)"; exit 9; }
+CANON57="${CANON57:-/tmp/m16base/MAIN16-ext8.dll}"
+[ -f "$CANON57" ] || CANON57="$WORK/SKEL27/MAIN16.DLL"
+python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {
+  echo "FATAL: order57_stamp gen-manifest failed"; exit 9; }
+python3 src2/skel27/order57_stamp.py --cand "$CANON57" --outdir "$WORK/SKEL27/OBJ"
+rc=$?; [ $rc -le 2 ] || { echo "FATAL: order57_stamp rc $rc"; exit 9; }
+echo "order57_stamp rc=$rc (2 = 125/135 wall expected)"
 : > "$WORK/SKEL27/S27LINK.GO"
 
 echo "=== phase 2: TLINK (:link, S27-DONE) ==="

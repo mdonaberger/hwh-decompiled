@@ -338,15 +338,19 @@ def gen_manifest(a):
     iso = load_ne(a.iso, ORD57)
     cand = load_ne(a.cand, ORD57)
     irecs, crecs = iso["recs"], cand["recs"]
-    assert len(irecs) == len(crecs) == 135, \
-        f"ord-57 counts {len(irecs)}/{len(crecs)} != 135"
+    assert len(irecs) == 135 and len(crecs) >= 135, \
+        f"ord-57 counts {len(irecs)}/{len(crecs)} (iso 135, cand >= 135)"
     # multiset law (fixdiff --ord 57 +0/135): per-site record equality
     iso_by_site = {r["soff"]: r for r in irecs}
     assert len(iso_by_site) == 135, "iso sites not unique"
-    for r in crecs:
-        w = iso_by_site[r["soff"]]
-        assert r["raw"] == w["raw"], \
-            f"site 0x{r['soff']:04x}: cand {r['raw']} != iso {w['raw']}"
+    # 138-row state (boot-19+, O8 LEDGER16 T0): the 3 new O8 cells' stub
+    # POINTER rows ride shared seats (0x4a8e/92/96) with iso-form rows =
+    # FOREIGN rows (readout 019); consumed positionally by the O8 stems.
+    iso_raw_at = {}
+    for r in irecs:
+        iso_raw_at.setdefault(r["soff"], set()).add(r["raw"])
+    foreign = sum(1 for r in crecs if r["soff"] not in iso_by_site)
+    assert len(crecs) == 135, f"cand table {len(crecs)} != 135"
 
     order = rsp_order(a.rsp)
     stems = {}
@@ -379,8 +383,8 @@ def gen_manifest(a):
         ok = True
         for (seg, k, mpo, fd, raw), r in zip(subs, rows):
             if r["soff"] not in iso_sites:
-                ok = False
-                break
+                continue  # stub POINTER row of THIS stem (019): rides
+                #          along, contributes no iso targeting
             lo = r["soff"] - mpo
             key = (seg, k)
             if key in los and los[key] != lo:
@@ -404,12 +408,14 @@ def gen_manifest(a):
         for (seg, k, mpo, fd, raw) in subs:
             mpos_by_member.setdefault(seg, []).append(mpo)
         for seg, mps in mpos_by_member.items():
+            if (seg, 0) not in los:
+                continue  # stub-only member: no iso rows, anchor n/a
             lo = los[(seg, 0)]
             assert masked_match_at(seg_img, pays[seg],
                                    [(m, 4) for m in mps], lo), \
                 f"{stem}: member {seg} payload mismatch at lo 0x{lo:04x}"
         members_list = sorted(los)
-        lo_main = min(los.values())
+        lo_main = min(los.values()) if los else 0
         cand_sites = [r["soff"] for r in rows]
         # iso positions of this module's rows (by site ownership)
         mod_sites = {r["soff"] for r in rows}
@@ -417,10 +423,15 @@ def gen_manifest(a):
             i for i, r in enumerate(irecs) if r["soff"] in mod_sites)
         serial_positions = list(range(serial, serial + len(subs)))
         serial += len(subs)
-        contiguous = len(iso_positions) == \
-            iso_positions[-1] - iso_positions[0] + 1
-        aligned = iso_positions == serial_positions
-        if contiguous and aligned:
+        if not iso_positions:
+            contiguous, aligned = True, False
+        else:
+            contiguous = len(iso_positions) == \
+                iso_positions[-1] - iso_positions[0] + 1
+            aligned = iso_positions == serial_positions
+        if not iso_positions:
+            status = "stub-foreign"
+        elif contiguous and aligned:
             status = "restamp"
         else:
             status = "frozen-serial"
@@ -502,7 +513,10 @@ def simulate(a):
                     for r in cand["recs"]}
     iso_by_site = {r["soff"]: bytes.fromhex(r["raw"].replace(" ", ""))
                    for r in iso["recs"]}
-    assert cand_by_site == iso_by_site, "per-site row equality broken"
+    shared = set(iso_by_site) & set(cand_by_site)   # 019: 3 stub seats
+    assert len(shared) == 132, f"shared sites {len(shared)} != 132"
+    assert all(cand_by_site[s] == iso_by_site[s] for s in shared), \
+        "per-site row equality broken"
 
     # model validation: render the UNSTAMPED staged OBJs -> serial table
     serial_sites = []
@@ -510,12 +524,14 @@ def simulate(a):
         if info["status"] == "noop":
             continue
         serial_sites += info["cand_order"]
-    assert len(serial_sites) == 135, f"serial render {len(serial_sites)}"
+    assert len(serial_sites) == len(cand["recs"]), \
+        f"serial render {len(serial_sites)} != {len(cand['recs'])}"
     pre = table_bytes_raw([cand_by_site[s] for s in serial_sites])
     md5_cand = hashlib.md5(
         table_bytes(cand["recs"])).hexdigest()
     ok_pre = pre == open(a.cand, "rb").read()[cand["table_off"]:
-                                             cand["table_off"] + 2 + 8 * 135]
+                                             cand["table_off"] +
+                                             2 + 8 * len(cand["recs"])]
     print(f"sim: serial render (staged OBJs, RSP x subrecord order) == "
           f"cand seg-57 table: {ok_pre} (md5 {hashlib.md5(pre).hexdigest()}"
           f" vs cand {md5_cand})")
