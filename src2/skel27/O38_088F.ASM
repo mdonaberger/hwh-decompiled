@@ -62,6 +62,10 @@ SEG38C  SEGMENT BYTE PUBLIC 'CODE'
         DB 046h, 0fah, 066h, 083h, 07eh, 0fah, 000h, 074h, 002h, 0ebh, 00ah, 046h, 0c4h, 05eh; 0x09b2
         DB 006h, 026h, 039h, 077h, 004h, 07fh, 0c4h, 08bh, 056h, 0fch, 08bh, 046h, 0fah, 05fh; 0x09c0
         DB 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh                                   ; 0x09ce
+; MINTS TQ5B (readout 028): @Op38_09d6$qnv @0x09d6 - the run-start
+; additive home (zero image bytes).
+        PUBLIC  @Op38_09d6$qnv
+@Op38_09d6$qnv  LABEL   BYTE
         DD     FAR PTR @Op38_09e6$qnv                                                       ; 0x09d6 st3@ (38,0x9e6) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x09da
         DD     FAR PTR @Op38_0cc1$qnv                                                       ; 0x09de st3@ (38,0xcc1) EMITTED
@@ -75,6 +79,9 @@ SEG38C  SEGMENT BYTE PUBLIC 'CODE'
         DB 079h, 03ch, 053h, 06eh, 064h, 046h, 06fh, 06ch, 064h, 065h, 072h, 03eh, 000h, 000h; 0x0a16
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x0a24 | st3@ (4,0x2d35) park @0x0a24
         DB 000h, 000h, 000h, 000h, 000h, 000h                                               ; 0x0a32
+; MINTS TQ5B (readout 028): @Op38_0a38$qnv @0x0a38 (zero image bytes).
+        PUBLIC  @Op38_0a38$qnv
+@Op38_0a38$qnv  LABEL   BYTE
         DD     FAR PTR @Op38_0a44$qnv                                                       ; 0x0a38 st3@ (38,0xa44) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x0a3c
         DD     FAR PTR @Op38_088f$qnv                                                       ; 0x0a40 st3@ (38,0x88f) EMITTED

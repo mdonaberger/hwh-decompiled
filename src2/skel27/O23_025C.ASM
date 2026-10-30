@@ -4,7 +4,10 @@
 ; DEBT CLASSES: ALL PARKED RAW (image law L9; the G2 record ledger re-binds).
 ; The segment carries ZERO alg3 WIN87EM sites (manifest census 0) and 4
 ; import record(s), ALL PARKED (USER names resolved from IMPORT.LIB IMPDEF):
-;   0x03a9 USER.160 (mr2) park
+;   0x03a9 USER.160 (mr2) FM -> DRAWMENUBAR (TQ3, readout 028: the kit
+;     IMPORT.LIB binds TRACKPOPUPMENU@USER.416; iso's USER.160 = the same
+;     slot the kit names DRAWMENUBAR, so the FM route = the binding-name
+;     swap - labels-only, image-neutral, the fd56 sub is untouched)
 ;   0x039e USER.60 (mr2) park
 ;   0x14fa USER.171 (mr2) park
 ;   0x14eb USER.60 (mr2) park
@@ -19,7 +22,7 @@
         EXTRN   @Op1_4106$qnv:FAR
         EXTRN   @Op29_1a6d$qnv:FAR
         EXTRN   GETACTIVEWINDOW:FAR
-        EXTRN   TRACKPOPUPMENU:FAR
+        EXTRN   DRAWMENUBAR:FAR
         EXTRN   @Op23_1825$qnv:FAR
         EXTRN   @Op23_1839$qnv:FAR
 
@@ -57,7 +60,7 @@ SEG23C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0398 st3@ (1,0x4106) EMITTED
         CALL   FAR PTR GETACTIVEWINDOW                                                       ; 0x039d st3@ import mr2 ord60 EMITTED (USER!60=GETACTIVEWINDOW via IMPORT.LIB)
         DB 089h, 046h, 0fch, 0ffh, 076h, 0fch                                                ; 0x03a2
-        CALL   FAR PTR TRACKPOPUPMENU                                                        ; 0x03a8 st3@ import mr2 ord160 EMITTED (USER!160=TRACKPOPUPMENU via IMPORT.LIB)
+        CALL   FAR PTR DRAWMENUBAR                                                           ; 0x03a8 st3@ import mr2 ord160 EMITTED (USER!160=DRAWMENUBAR via IMPORT.LIB; TQ3 FM binding swap)
         DB 066h, 06ah, 000h, 01eh, 068h, 0d7h, 01bh, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh; 0x03ad
         DB 054h, 003h, 083h, 0c4h, 008h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 094h, 002h; 0x03bb
         DB 06ah, 009h, 0ffh, 036h, 066h, 050h, 0ffh, 036h, 064h, 050h, 0c4h, 01eh, 00ch, 04fh; 0x03c9

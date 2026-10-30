@@ -43,6 +43,11 @@ SEG46C  SEGMENT WORD PUBLIC 'CODE'
 
         PUBLIC  @Op46_08f4$qnv
 
+; MINTS TQ5B (readout 028): @Op46_088c$qnv @0x088c - the cell-start
+; additive home (zero image bytes).
+        PUBLIC  @Op46_088c$qnv
+@Op46_088c$qnv  LABEL   BYTE
+
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x088c | st3@ (8,0x1e3f) park @0x088c
         DD     FAR PTR @Op46_0334$qnv                                                       ; 0x0894 st3@ (46,0x334) EMITTED
         DD     FAR PTR @Op2_1d86$qnv                                                         ; 0x0898 st3@ (2,0x1d86) EMITTED

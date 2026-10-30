@@ -53,6 +53,10 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op34_0f3c$qnv                                                        ; 0x16f0 st3@ (34,0xf3c) EMITTED
         DB 083h, 0c4h, 006h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 05eh, 08dh, 066h, 0feh; 0x16f5
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x1703
+; MINTS Tq3Ledger16 (readout 028): @Op9_1707$qnv - the additive home at
+; the standing DD row start (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op9_1707$qnv
+@Op9_1707$qnv:
         DD     FAR PTR @Op9_1723$qnv                                                        ; 0x1707 st3@ (9,0x1723) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x170b
         DD     FAR PTR @Op9_0f22$qnv                                                        ; 0x170f st3@ (9,0xf22) EMITTED

@@ -59,6 +59,9 @@ SEG49C  SEGMENT WORD PUBLIC 'CODE'
         DB 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h      ; 0x101b | st2@ (57,0x2e48) park @0x101d
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1028 st3@ (1,0x4106) EMITTED
         DB 0b8h, 003h, 000h, 01fh, 05dh, 04dh, 0cbh                                         ; 0x102d
+; MINTS TQ5B (readout 028): @Op49_1034$qnv @0x1034 (zero image bytes).
+        PUBLIC  @Op49_1034$qnv
+@Op49_1034$qnv  LABEL   BYTE
         DD     FAR PTR @Op25_192e$qnv                                                       ; 0x1034 st3@ (25,0x192e) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1038
         DD     FAR PTR @Op49_0957$qnv                                                       ; 0x103c st3@ (49,0x957) EMITTED

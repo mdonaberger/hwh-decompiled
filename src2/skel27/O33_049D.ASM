@@ -24,7 +24,7 @@
 SEG33C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG33C
 
-        PUBLIC  @Op33_0504$qnv, @Op33_0646$qnv
+        PUBLIC  @Op33_0504$qnv, @Op33_0646$qnv, @Op33_063a$qnv
 
         DB 000h, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h      ; 0x049d | st2@ (57,0x22bc) park @0x049f
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x04aa st3@ (1,0x4106) EMITTED
@@ -63,6 +63,9 @@ SEG33C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 000h, 000h, 0c4h, 05eh, 006h, 066h, 026h, 0c7h, 047h, 030h, 000h, 000h; 0x0616
         DB 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 034h, 001h, 0c4h, 05eh, 006h, 026h; 0x0624
         DB 0c6h, 047h, 035h, 000h, 01fh, 05dh, 04dh, 0cbh                                    ; 0x0632
+; MINTS TQ4Ledger16 (dev2 tail-of-queue, ord-33 additive home @0x063a - the
+; run start, zero image bytes, the 104 sec-2 edit class):
+@Op33_063a$qnv:
         DD     FAR PTR @Op33_0646$qnv                                                        ; 0x063a st3@ (33,0x646) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x063e
         DD     FAR PTR @Op33_0504$qnv                                                        ; 0x0642 st3@ (33,0x504) EMITTED

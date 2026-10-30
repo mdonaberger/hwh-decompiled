@@ -131,6 +131,32 @@ python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 19 || {
  echo "FATAL: ext8fix failed (ord-19 ledger)"; exit 9; }
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 52 || {
  echo "FATAL: ext8fix failed (ord-52 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 55 || {
+ echo "FATAL: ext8fix failed (ord-55 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 49 || {
+ echo "FATAL: ext8fix failed (ord-49 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 46 || {
+ echo "FATAL: ext8fix failed (ord-46 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 39 || {
+ echo "FATAL: ext8fix failed (ord-39 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 38 || {
+ echo "FATAL: ext8fix failed (ord-38 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 41 || {
+ echo "FATAL: ext8fix failed (ord-41 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 16 || {
+ echo "FATAL: ext8fix failed (ord-16 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 45 || {
+ echo "FATAL: ext8fix failed (ord-45 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 33 || {
+ echo "FATAL: ext8fix failed (ord-33 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 21 || {
+ echo "FATAL: ext8fix failed (ord-21 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 34 || {
+ echo "FATAL: ext8fix failed (ord-34 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 23 || {
+ echo "FATAL: ext8fix failed (ord-23 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 9 || {
+ echo "FATAL: ext8fix failed (ord-9 ledger)"; exit 9; }
 CANON57="${CANON57:-/tmp/m16base/MAIN16-ext8.dll}"
 [ -f "$CANON57" ] || CANON57="$WORK/SKEL27/MAIN16.DLL"
 python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {

@@ -61,11 +61,17 @@ SEG38C  SEGMENT WORD PUBLIC 'CODE'
         DB 066h, 00fh, 0bfh, 046h, 00ah, 066h, 050h, 08bh, 046h, 006h, 005h, 030h, 000h, 0ffh; 0x1609
         DB 076h, 008h, 050h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 008h, 08bh, 0d8h, 08eh; 0x1617 | st3@ (38,0x1821) park @0x161b
         DB 0c2h, 026h, 08bh, 007h, 01fh, 05dh, 04dh, 0cbh                                   ; 0x1625
+; MINTS TQ5B (readout 028): @Op38_162d$qnv @0x162d (zero image bytes).
+        PUBLIC  @Op38_162d$qnv
+@Op38_162d$qnv  LABEL   BYTE
         DD     FAR PTR @Op25_1a3a$qnv                                                       ; 0x162d st3@ (25,0x1a3a) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1631
         DD     FAR PTR @Op38_166f$qnv                                                       ; 0x1635 st3@ (38,0x166f) EMITTED
         DD     FAR PTR @Op38_1786$qnv                                                       ; 0x1639 st3@ (38,0x1786) EMITTED
         DD     FAR PTR @Op16_012b$qnv                                                       ; 0x163d st3@ (16,0x12b) EMITTED
+; MINTS TQ5B (readout 028): @Op38_1641$qnv @0x1641 (zero image bytes).
+        PUBLIC  @Op38_1641$qnv
+@Op38_1641$qnv  LABEL   BYTE
         DD     FAR PTR @Op25_1894$qnv                                                       ; 0x1641 st3@ (25,0x1894) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x1645
         DD     FAR PTR @Op38_1288$qnv                                                       ; 0x1649 st3@ (38,0x1288) EMITTED

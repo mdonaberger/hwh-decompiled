@@ -43,6 +43,10 @@ SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         DB 05eh, 006h, 026h, 0ffh, 077h, 012h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 00ah, 026h; 0x0bb9
         DB 0ffh, 077h, 008h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 05fh, 044h, 083h, 0c4h, 008h; 0x0bc7
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x0bd5
+; MINTS Tq3Ledger16 (readout 028): @Op34_0bd9$qnv - the additive home at
+; the standing DD row start (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op34_0bd9$qnv
+@Op34_0bd9$qnv:
         DD     FAR PTR @Op16_0a3e$qnv                                                       ; 0x0bd9 st3@ (16,0xa3e) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x0bdd | st3@ (4,0x2908) park @0x0be6
         DD     FAR PTR @Op34_0356$qnv                                                       ; 0x0be1 st3@ (34,0x356) EMITTED

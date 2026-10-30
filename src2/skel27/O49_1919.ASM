@@ -70,7 +70,12 @@ SEG49C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0b8h, 001h, 000h, 0ebh, 002h, 033h, 0c0h, 05bh, 007h, 026h, 088h, 047h, 048h, 0ffh; 0x19f0
         DB 076h, 0f8h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 002h, 0c4h, 05eh, 006h, 026h; 0x19fe | st3@ (12,0x0641) park @0x1a01
         DB 089h, 057h, 046h, 026h, 089h, 047h, 044h, 066h, 036h, 0ffh, 006h, 010h, 000h, 08bh; 0x1a0c
-        DB 056h, 008h, 08bh, 046h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh; 0x1a1a | st3@ (8,0x1d71) park @0x1a26
+        DB 056h, 008h, 08bh, 046h, 006h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh           ; 0x1a1a | st3@ (8,0x1d71) park @0x1a26
+; MINTS TQ5B (readout 028): @Op49_1a26$qnv @0x1a26 (true-split home;
+; zero image bytes - the tail word stays DB-verbatim).
+        PUBLIC  @Op49_1a26$qnv
+@Op49_1a26$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh                                                                       ; 0x1a26 (split tail)
         DB 000h, 000h, 000h, 000h, 000h, 000h                                                ; 0x1a28
         DD     FAR PTR @Op49_132a$qnv                                                        ; 0x1a2e st3@ (49,0x132a) EMITTED
         DD     FAR PTR @Op2_1d86$qnv                                                         ; 0x1a32 st3@ (2,0x1d86) EMITTED

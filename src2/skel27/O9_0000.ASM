@@ -23,6 +23,11 @@
 SEG09C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
+; MINTS Tq3Ledger16 (readout 028): @Op9_0000$qnv - the seg-9 offset-0
+; anchor (the amendment-A base-0 seat; zero image bytes).
+        PUBLIC  @Op9_0000$qnv
+@Op9_0000$qnv  LABEL   BYTE
+
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0000 | st2@ (57,0x04e4) park @0x0001
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x000c st3@ (1,0x4106) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 08fh, 040h, 0fah, 0ffh, 000h, 000h; 0x0011 | st3@ (8,0x1c29) park @0x0015

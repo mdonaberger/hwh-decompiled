@@ -123,6 +123,11 @@ FN27B0:
         DB 026h, 08Bh, 007h, 026h, 00Bh, 047h, 002h, 075h, 0A0h, 033h, 0D2h, 033h, 0C0h, 05Fh, 05Eh, 0C9h ; 0x2820
         DB 0C3h, 02Ah, 02Ah, 042h, 043h, 043h, 078h, 068h, 031h ; 0x2830
 FN2839:
+; MINTS TQ5B (readout 028): @Op55_2839$qnv @0x2839 - the additive home
+; (zero image bytes; FN2839 already labels this seat, the mint is the
+; qnv-spelled PUBLIC the cross-ord consumers demand).
+        PUBLIC  @Op55_2839$qnv
+@Op55_2839$qnv  LABEL   BYTE
         DB 045h, 055h, 08Bh, 0ECh, 083h, 0ECh, 038h, 056h, 057h, 08Bh, 046h, 006h, 089h, 046h, 0FEh, 08Bh ; 0x2839
         DB 046h, 00Ah, 089h, 046h, 0FCh, 08Bh, 056h, 00Eh, 08Bh, 046h, 00Ch, 089h, 056h, 0FAh, 089h, 046h ; 0x2849
         DB 0F8h, 08Bh, 05Eh, 0FEh, 036h, 08Bh, 057h, 01Ah, 036h, 08Bh, 047h, 018h, 089h, 056h, 0F6h, 089h ; 0x2859

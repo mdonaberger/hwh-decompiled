@@ -27,7 +27,7 @@
 SEG16C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG16C
 
-        PUBLIC  @Op16_0000$qnv, @Op16_0059$qnv, @Op16_00e1$qnv
+        PUBLIC  @Op16_0000$qnv, @Op16_0059$qnv, @Op16_00e1$qnv, @Op16_00cd$qnv
 
 @Op16_0000$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h           ; 0x0000 | st2@ (57,0x087e) park @0x0001
@@ -54,6 +54,9 @@ SEG16C  SEGMENT WORD PUBLIC 'CODE'
         DB 008h, 0c4h, 05eh, 006h, 066h, 026h, 0c7h, 047h, 004h, 000h, 000h, 000h, 000h, 066h; 0x00b0
         DB 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh; 0x00be
         DB 0cbh                                                                             ; 0x00cc
+; MINTS TQ4Ledger16 (dev2 tail-of-queue, ord-16 additive home @0x00cd - the
+; run start, zero image bytes, the 104 sec-2 edit class):
+@Op16_00cd$qnv:
         DD     FAR PTR @Op16_00e1$qnv                                                       ; 0x00cd st3@ (16,0xe1) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x00d1
         DD     FAR PTR @Op16_0000$qnv                                                       ; 0x00d5 st3@ (16,0x0) EMITTED

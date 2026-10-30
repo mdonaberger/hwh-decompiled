@@ -56,7 +56,12 @@ SEG37C  SEGMENT BYTE PUBLIC 'CODE'
         DB 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 00ah, 003h, 0f0h, 08bh, 0c6h, 05fh, 05eh ; 0x1feb | st3@ (11,0x098f) park @0x1fec
         DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh ; 0x1ff9 | st3@ (11,0x29a0) park @0x2006
         DB 0ffh, 000h, 000h, 043h, 068h, 061h, 072h, 061h, 063h, 074h, 065h, 072h, 049h, 06dh ; 0x2007
-        DB 061h, 067h, 065h, 020h, 02ah, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x2015 | st3@ (37,0x202b) park @0x201b
+        DB 061h, 067h, 065h, 020h, 02ah, 000h                                               ; 0x2015 | st3@ (37,0x202b) park @0x201b
+; MINTS TQ5B (readout 028): @Op37_201b$qnv @0x201b (true-split home;
+; zero image bytes - the tail stays DB-verbatim).
+        PUBLIC  @Op37_201b$qnv
+@Op37_201b$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x201b (split tail)
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 010h, 000h, 003h, 000h, 026h, 000h ; 0x2023 | st3@ (38,0x00ad) park @0x2027; st3@ (38,0x0235) park @0x2023
         DB 000h, 000h, 077h, 010h, 042h, 000h, 04eh, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x2031
         DB 000h, 000h, 000h, 000h, 000h, 000h, 006h, 000h, 006h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x203f | st3@ (38,0x0235) park @0x2049

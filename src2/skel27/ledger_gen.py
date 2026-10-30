@@ -45,7 +45,16 @@ RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
               # TQ1 (readout 026): the SEG27/28C early region and
               # SEG52C/SEG19C mid blocks measure 0x38CC (sim)
-              27: 0x38CC, 28: 0x38CC, 19: 0x38CC, 52: 0x38CC}
+              27: 0x38CC, 28: 0x38CC, 19: 0x38CC, 52: 0x38CC,
+              # TQ5B (readout 028): uniform fm delta 0x56E on every DG
+              # cell of 38/39/46/49 on the boot-31 probe link (round-1,
+              # G_assumed 0x3E3A) -> 0x3E3A - 0x56E = the TQ1/TQ3
+              # region anchor 0x38CC, uniform (no per-block split).
+              38: 0x38CC, 39: 0x38CC, 46: 0x38CC, 49: 0x38CC,
+              # TQ4 (probe 20261030): SEG41C/16C/45C/33C all measure
+              # 0x38CC (pass-1 fm delta uniform -0x56E on 214 DG rows,
+              # zero non-DG fm)
+              41: 0x38CC, 16: 0x38CC, 45: 0x38CC, 33: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
 # Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
 # the boot-26 sim tree): a stub's _DATA merge position is the running end
@@ -107,6 +116,36 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     52: {"seg": "SEG52C", "n_t": 333, "t": 193, "eq": 140, "fm": 0},
     # CEO-direct (dev2 census, 015 §4): ord-53 big-table ledger
     53: {"seg": "SEG53C", "n_t": 402, "t": 2, "eq": 400, "fm": 0},
+    # TQ3 (CEO tranche T3 = boot-29; REBUILD.md:3560): non-● tail-queue
+    # ords.  Counts = the fresh-TASM phase-1 OBJ vintage of
+    # /tmp/tailband16/census.json canon (the boot-28 census vintage law,
+    # REBUILD.md:3549), base DLL md5 35b52799, re-verified on a fresh
+    # phase-1 OBJ pass (2026-10-30 17:11, 764 OBJs): the OBJ-side FIXUPP
+    # record counts 248/122/103/171 == canon n_c exactly.
+    # The CEO's tranche row bill 672/666/545/498 (Σ 2,381) is the dev2
+    # row-count axis of REBUILD.md:3560; the census n_t axis below sums
+    # to 1,309 iso rows = 665 t + 644 keep + 1 fm-restamp (ord 23).
+    21: {"seg": "SEG21C", "n_t": 422, "t": 174, "eq": 248, "fm": 0},
+    34: {"seg": "SEG34C", "n_t": 287, "t": 165, "eq": 122, "fm": 0},
+    23: {"seg": "SEG23C", "n_t": 268, "t": 165, "eq": 102, "fm": 1},
+    9:  {"seg": "SEG09C", "n_t": 332, "t": 161, "eq": 171, "fm": 0},
+    # TQ5B (CEO tranche T5 = boot-31; dev2 tail-of-queue band): counts =
+    # /tmp/tailband16/census.json canon VERBATIM (no pinning needed —
+    # fixdiff vs boot-28 base 35b52799 agrees 5/5: 66/97, 155/189,
+    # 113/100, 78/21, 152/195 t/eq).
+    55: {"seg": "SEG55C", "n_t": 163, "t": 66,  "eq": 97},
+    49: {"seg": "SEG49C", "n_t": 344, "t": 155, "eq": 189},
+    46: {"seg": "SEG46C", "n_t": 213, "t": 113, "eq": 100},
+    39: {"seg": "SEG39C", "n_t": 99,  "t": 78,  "eq": 21},
+    38: {"seg": "SEG38C", "n_t": 347, "t": 152, "eq": 195},
+    # TQ4 (dev2 tail-of-queue band, fresh-phase-1 census 20261030):
+    # n_t = iso records (015 sec-4 axis; the steering's ~482/467/464/449
+    # = the CEO's tranche row bill, REBUILD.md:3562 - not the census
+    # axis; the gate = the census.json reconciliation, all four green)
+    41: {"seg": "SEG41C", "n_t": 293, "t": 107, "eq": 186, "fm": 0},
+    16: {"seg": "SEG16C", "n_t": 183, "t": 104, "eq": 79, "fm": 0},
+    45: {"seg": "SEG45C", "n_t": 289, "t": 148, "eq": 132, "fm": 9},
+    33: {"seg": "SEG33C", "n_t": 356, "t": 157, "eq": 199, "fm": 0},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
@@ -567,6 +606,35 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                "img": r["img"], "cell": cell}
         if r["soff"] in anchored:
             crec = cand_by.get(r["soff"])
+            if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
+                    (r["f1"], r["f2"], r["t1"], r["t2"]) and r["alg"] == 1:
+                # FMi (TQ4, ord-45): an anchored import-by-ordinal pair
+                # whose cell EXTDEF binds the WRONG IMPORT.LIB entry
+                # (measured: __MOD_TOOLHELP/__MOD_MMEDIA/__MOD_COMMDLG
+                # -> KERNEL 0x212/0x213/0x214 vs iso GLOBALLOCK/
+                # GLOBALUNLOCK/GLOBALSIZE 0x12/0x13/0x14, 9 seats in
+                # O45_0D24/O45_112E/O45_133D).  Closure = the T10 law
+                # restamp: re-point the fd56 sub's EXTDEF datum to the
+                # iso (modref, ordinal) entry name - in place, the seat
+                # keeps its stream position (the 026 fm law).
+                _led, _mpo, _loc, fd_old = subs_map[(cell, r["soff"])]
+                if fd_old != 0x56:
+                    raise Refuse(f"FMi seat {r['soff']:#x}: cand sub fd "
+                                 f"{fd_old:#04x} is not the fd56 import "
+                                 "form - park it (unmeasured class)")
+                word = int.from_bytes(
+                    led_img[cell][cellrel:cellrel + 2], "little")
+                row.update(family="FMi",
+                           route="st3_imp_fd56",
+                           restamp=True, sym=imp_name(r["t1"], r["t2"]),
+                           replace={"led": _led, "mpo": _mpo,
+                                    "old_fd": f"0x{fd_old:02x}"},
+                           disp="0x0000", foldsafe=True,
+                           probe=None, mints=[],
+                           word=f"0x{word:04x}")
+                n_fm += 1
+                rows.append(row)
+                continue
             if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
                     (r["f1"], r["f2"], r["t1"], r["t2"]) \
                     and r["stn"] == 2 and not r["alg"] and not int(r["add"]):

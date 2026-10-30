@@ -122,7 +122,13 @@ _O8_1fdf:
         DB 000h, 042h, 000h, 053h, 063h, 065h, 06eh, 065h, 054h, 06fh, 06bh, 065h, 06eh, 000h ; 0x2098
         DB 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x20a6 | st3@ (8,0x2153) park @0x20a7
         DB 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 047h, 000h, 0ffh, 0ffh, 000h, 000h, 057h ; 0x20b4 | st3@ (8,0x2197) park @0x20bd; st3@ (4,0x2908) park @0x20b7
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 067h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x20c2 | st3@ (8,0x21e9) park @0x20c3; st3@ (8,0x20dd) park @0x20cd
+        DB 000h, 0ffh, 0ffh, 000h, 000h, 067h, 000h, 000h, 000h, 000h, 000h ; 0x20c2 | st3@ (8,0x21e9) park @0x20c3
+; MINTS Tq3Ledger16 (readout 028): @Op8_20cd$qnv - the additive home AT
+; the fixup seat inside the standing DB row; the split is zero-image-byte
+; (the 104 sec-2 class, the O35_215F precedent).
+        PUBLIC  @Op8_20cd$qnv
+@Op8_20cd$qnv:
+        DB 0ffh, 0ffh, 000h ; 0x20cd | st3@ (8,0x20dd) park @0x20cd
         DB 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 010h ; 0x20d0 | st3@ (9,0x00ad) park @0x20d9; st3@ (9,0x0235) park @0x20d5
         DB 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 03eh, 000h, 04ah, 000h, 000h ; 0x20de
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 006h, 000h, 006h ; 0x20ec

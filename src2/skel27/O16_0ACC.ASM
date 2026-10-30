@@ -27,7 +27,7 @@
 SEG16C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG16C
 
-        PUBLIC  @Op16_0d4a$qnv
+        PUBLIC  @Op16_0d4a$qnv, @Op16_0da3$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 02eh, 000h      ; 0x0acc | st2@ (57,0x087e) park @0x0acd
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0ad9 st3@ (1,0x4106) EMITTED
@@ -110,7 +110,11 @@ SEG16C  SEGMENT WORD PUBLIC 'CODE'
         DB 000h, 000h, 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h; 0x0d85
         DB 0ffh, 076h, 006h                                                                  ; 0x0d93
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x0d96 st3@ (1,0x3f8a) EMITTED
-        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h; 0x0d9b | st3@ (15,0x1ced) park @0x0da3
+        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                                   ; 0x0d9b
+; MINTS TQ4Ledger16 (dev2 tail-of-queue, ord-16 additive home @0x0da3 - true-
+; split at +8, zero image bytes, the 104 sec-2 edit class):
+@Op16_0da3$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h                                                ; 0x0da3 tail of the split row | st3@ (15,0x1ced) park @0x0da3
         DB 000h, 000h                                                                       ; 0x0da9
         DD     FAR PTR @Op16_0d4a$qnv                                                       ; 0x0dab st3@ (16,0xd4a) EMITTED
 

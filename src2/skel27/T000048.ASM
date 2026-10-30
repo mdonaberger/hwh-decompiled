@@ -21,6 +21,11 @@
 SEG39C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG39C
 
+; MINTS TQ5B (readout 028): @Op39_0000$qnv - the seg offset-0 anchor
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op39_0000$qnv
+@Op39_0000$qnv  LABEL   BYTE
+
         DB 0FFh, 0FFh, 00h, 00h, 04h, 00h, 0EEh, 0FFh, 00h, 00h, 00h, 00h, 00h, 00h  ; 0x0000 | st3@0x0000 TDPSTUB debt (4,0x
         DB 0FFh, 0FFh, 00h, 00h, 94h, 00h, 06h, 00h, 00h, 00h, 00h, 00h, 00h, 00h  ; 0x000e | st3@0x000e TDPSTUB debt (4,0x29
         DB 0FFh, 0FFh, 00h, 00h, 0B4h, 00h, 06h, 00h, 00h, 00h, 00h, 00h, 00h, 00h  ; 0x001c | st3@0x001c TDPSTUB debt (4,0x2

@@ -85,6 +85,10 @@ _O34_1c0f:
 @Op34_1dc5$qnv:
         DB 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh                                   ; 0x1dc5 | st3@ (8,0x1b7b) park @0x1dcb
         DB 000h, 000h, 053h, 075h, 062h, 053h, 074h, 072h, 069h, 06eh, 067h, 020h, 02ah, 000h; 0x1dcd
+; MINTS Tq3Ledger16 (readout 028): @Op34_1ddb$qnv - the additive home at
+; the standing DB row start (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op34_1ddb$qnv
+@Op34_1ddb$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                    ; 0x1ddb | st3@ (4,0x2908) park @0x1ddb
         DD     FAR PTR @Op34_0f3c$qnv                                                        ; 0x1de3 st3@ (34,0xf3c) EMITTED
         DD     FAR PTR @Op34_105a$qnv                                                       ; 0x1de7 st3@ (34,0x105a) EMITTED

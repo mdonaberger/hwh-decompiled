@@ -109,6 +109,9 @@ SEG46C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op24_0727$qnv                                                        ; 0x0cfe st3@ (24,0x727) EMITTED
         DB 083h, 0c4h, 00ah, 089h, 046h, 0fch, 08bh, 046h, 0fch, 08dh, 066h, 0feh, 01fh, 05dh; 0x0d03
         DB 04dh, 0cbh                                                                       ; 0x0d11
+; MINTS TQ5B (readout 028): @Op46_0d13$qnv @0x0d13 (zero image bytes).
+        PUBLIC  @Op46_0d13$qnv
+@Op46_0d13$qnv  LABEL   BYTE
         DD     FAR PTR @Op25_1856$qnv                                                       ; 0x0d13 st3@ (25,0x1856) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x0d17
         DD     FAR PTR @Op46_0bb4$qnv                                                       ; 0x0d1b st3@ (46,0xbb4) EMITTED

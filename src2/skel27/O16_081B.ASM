@@ -31,7 +31,7 @@
 SEG16C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG16C
 
-        PUBLIC  @Op16_0844$qnv, @Op16_0867$qnv, @Op16_0956$qnv, @Op16_09b0$qnv
+        PUBLIC  @Op16_0844$qnv, @Op16_0867$qnv, @Op16_0956$qnv, @Op16_09b0$qnv, @Op16_0926$qnv
         PUBLIC  @Op16_09f6$qnv, @Op16_0a3e$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x081b | st2@ (57,0x087e) park @0x081c
@@ -63,6 +63,9 @@ SEG16C  SEGMENT BYTE PUBLIC 'CODE'
         DB 083h, 0c4h, 006h, 0c4h, 05eh, 006h, 026h, 08bh, 047h, 014h, 03dh, 002h, 000h, 074h; 0x0900
         DB 002h, 0ebh, 00fh, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 03dh, 0feh, 083h; 0x090e
         DB 0c4h, 004h, 0ebh, 002h, 0ebh, 000h, 01fh, 05dh, 04dh, 0cbh                       ; 0x091c
+; MINTS TQ4Ledger16 (dev2 tail-of-queue, ord-16 additive home @0x0926 - the
+; 390-B run start, zero image bytes, the 104 sec-2 edit class):
+@Op16_0926$qnv:
         DD     FAR PTR @Op16_0956$qnv                                                       ; 0x0926 st3@ (16,0x956) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x092a
         DD     FAR PTR @Op16_0552$qnv                                                       ; 0x092e st3@ (16,0x552) EMITTED

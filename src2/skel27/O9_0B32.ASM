@@ -54,7 +54,13 @@ SEG09C  SEGMENT WORD PUBLIC 'CODE'
         DB 08eh, 0d8h, 033h, 0c0h                                                            ; 0x0b9a
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0b9e st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 08bh, 057h, 046h, 026h, 08bh, 047h, 044h, 01fh, 05dh, 04dh; 0x0ba3
-        DB 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                              ; 0x0bb1 | st3@ (8,0x227d) park @0x0bb2
+        DB 0cbh                                                                             ; 0x0bb1 pre-split piece
+; MINTS Tq3Ledger16 (readout 028): @Op9_0bb2$qnv - the additive home AT
+; the fixup seat inside the standing DB row; the split is zero-image-byte
+; (the 104 sec-2 class, the O35_215F precedent).
+        PUBLIC  @Op9_0bb2$qnv
+@Op9_0bb2$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                    ; 0x0bb2 | st3@ (8,0x227d) park @0x0bb2
         DD     FAR PTR @Op9_0a50$qnv                                                         ; 0x0bba st3@ (9,0xa50) EMITTED
         DD     FAR PTR @Op2_1d86$qnv                                                         ; 0x0bbe st3@ (2,0x1d86) EMITTED
         DB 0ffh, 0ffh, 000h, 000h                                                            ; 0x0bc2 | st3@ (51,0x1e72) park @0x0bc2

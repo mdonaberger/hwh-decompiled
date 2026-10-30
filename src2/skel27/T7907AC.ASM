@@ -16,6 +16,10 @@
 SEG39C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG39C
 
+; MINTS TQ5B (readout 028): @Op39_0790$qnv @0x0790 (zero image bytes).
+        PUBLIC  @Op39_0790$qnv
+@Op39_0790$qnv  LABEL   BYTE
+
         DB 0FFh, 0FFh, 00h, 00h, 00h, 00h, 00h, 00h  ; 0x0790 | st3@0x0790 data debt (29,0x1735) @Op29_1735$qnv
         DB 0FFh, 0FFh, 00h, 00h                  ; 0x0798 | st3@0x0798 self far-entry debt (39,0x307)=FN0307, PUBLICs at wiri
         DB 0FFh, 0FFh, 00h, 00h                  ; 0x079c | st3@0x079c self far-entry debt (39,0x360)=FN0360, PUBLICs at wiri

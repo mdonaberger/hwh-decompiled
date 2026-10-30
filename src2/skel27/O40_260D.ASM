@@ -35,7 +35,7 @@
 
         .286
 
-        PUBLIC  @Op40_260d$qnv
+        PUBLIC  @Op40_260d$qnv, @Op40_2683$qnv, @Op40_2693$qnv, @Op40_26a3$qnv, @Op40_26b3$qnv
         PUBLIC  @O40_260d$qusus
 SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG40C
@@ -50,10 +50,20 @@ SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         DB 061h, 069h, 06eh, 074h, 065h, 06eh, 061h, 06eh, 063h, 065h, 052h, 065h, 063h, 06fh ; 0x2653
         DB 072h, 064h, 020h, 02ah, 000h, 004h, 000h, 090h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h ; 0x2661 | st3@ (35,0x226a) park @0x266c
         DB 000h, 054h, 06fh, 06bh, 065h, 06eh, 049h, 06eh, 073h, 074h, 072h, 075h, 063h, 074h ; 0x266f
-        DB 069h, 06fh, 06eh, 020h, 02ah, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x267d | st3@ (8,0x21e9) park @0x2683
-        DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h ; 0x268b | st3@ (41,0x1118) park @0x268f; st3@ (41,0x104b) park @0x268b; st3@ (20,0x1e39) park @0x2693
-        DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x2699 | st3@ (41,0x0b82) park @0x269f; st3@ (41,0x0ab5) park @0x269b; st3@ (20,0x1deb) park @0x26a3
-        DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x26a7 | st3@ (41,0x065e) park @0x26af; st3@ (41,0x0591) park @0x26ab; st3@ (20,0x1d91) park @0x26b3
+        DB 069h, 06fh, 06eh, 020h, 02ah, 000h                                                ; 0x267d
+; MINTS TQ4Ledger16 (dev2 tail-of-queue, ord-41 additive homes - the 0x10-stride
+; quad, true-splits at +6/+8/+10/+12, zero image bytes, the 104 sec-2 edit class):
+@Op40_2683$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                    ; 0x2683 tail of the split row | st3@ (8,0x21e9) park @0x2683
+        DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h                                    ; 0x268b
+@Op40_2693$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h                                                ; 0x2693 tail of the split row | st3@ (41,0x1118) park @0x268f; st3@ (41,0x104b) park @0x268b; st3@ (20,0x1e39) park @0x2693
+        DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h                        ; 0x2699
+@Op40_26a3$qnv:
+        DB 0ffh, 0ffh, 000h, 000h                                                            ; 0x26a3 tail of the split row | st3@ (41,0x0b82) park @0x269f; st3@ (41,0x0ab5) park @0x269b; st3@ (20,0x1deb) park @0x26a3
+        DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h            ; 0x26a7
+@Op40_26b3$qnv:
+        DB 0ffh, 0ffh                                                                        ; 0x26b3 tail of the split row | st3@ (41,0x065e) park @0x26af; st3@ (41,0x0591) park @0x26ab; st3@ (20,0x1d91) park @0x26b3
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x26b5 | st3@ (41,0x0106) park @0x26bf; st3@ (41,0x0039) park @0x26bb
 ; MINTS T4T5Ledger16 (readout 024/025): @Op40_26c3$qnv - additive home at
 ; the standing row start (zero image bytes).

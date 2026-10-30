@@ -483,6 +483,12 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor,
                 + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_add_fd56":
             subs += bytes([0xC8 | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
+        elif rt == "st3_imp_fd56":
+            # FMi (TQ4, ord-45): the fd56 import restamp - re-point the
+            # sub's EXTDEF datum to the iso (modref, ordinal) IMPORT.LIB
+            # entry (GLOBALLOCK/GLOBALUNLOCK/GLOBALSIZE vs the standing
+            # __MOD_TOOLHELP/__MOD_MMEDIA/__MOD_COMMDLG binds); T10 law.
+            subs += bytes([0xCC | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
         elif rt.endswith("_fi_fd52"):
             head = 0xD4 if rt.startswith("st5") else 0xCC
             subs += bytes([head | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
@@ -590,6 +596,10 @@ def inject_ledger(path, cell, man, w4a_idx):
                                 f"{w:#06x} != ledger {s['word']:#06x}")
         rt = s["route"]
         if rt == "st2_add_fd56":
+            pass
+        elif rt == "st3_imp_fd56":
+            # FMi: the ordinal rides the IMPORT.LIB binding (T10), not
+            # the seat word - no disp arithmetic to assert
             pass
         elif rt == "st2_self_T0":
             assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
@@ -805,6 +815,8 @@ def inject_ledger(path, cell, man, w4a_idx):
         elif s["route"] == "st2_self_T0":
             assert fd == 0x50, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_add_fd56":
+            assert fd == 0x56, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
+        elif s["route"] == "st3_imp_fd56":
             assert fd == 0x56, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"].endswith("_fi_fd52"):
             assert fd == 0x52, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
