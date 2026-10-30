@@ -198,7 +198,10 @@ FN17d7:
         DB 076h, 00eh, 066h, 06ah, 000h, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h ; 0x17f0
         DB 006h, 00eh, 0e8h, 0bdh, 0fdh, 083h, 0c4h, 014h, 01fh, 05dh, 04dh, 0cbh ; 0x1800; e8 -> 0x15c2 intra-cell
 FN180c:
-        DB 08ch, 0d0h, 090h, 045h                      ; 0x180c
+@Op11_180c$qnv LABEL BYTE
+        PUBLIC @Op11_180c$qnv
+        DB 08ch    ; 0x180c (mint @Op11_180c$qnv)
+        DB 0d0h, 090h, 045h    ; 0x180d
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1810
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1818 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 018h                            ; 0x181d
@@ -206,7 +209,10 @@ FN180c:
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 056h, 0feh ; 0x1830; e8 -> 0x1696 intra-cell
         DB 083h, 0c4h, 018h, 01fh, 05dh, 04dh, 0cbh    ; 0x1840
 FN1847:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x1847
+@Op11_1847$qnv LABEL BYTE
+        PUBLIC @Op11_1847$qnv
+        DB 08ch    ; 0x1847 (mint @Op11_1847$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh    ; 0x1848
         DB 0d8h, 033h, 0c0h                            ; 0x1850
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1853 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 010h, 0ffh, 076h, 00eh, 066h, 06ah ; 0x1858

@@ -2151,6 +2151,30 @@
     }
    ]
   },
+  "HFDD1576": {
+   "side": "H",
+   "binary": "iso_extract/HH16.EXE",
+   "ordinal": 24,
+   "cell": "FDD1576",
+   "cell_start": 4061,
+   "cell_end": 5494,
+   "sites": [
+    {
+     "idx": 0,
+     "soff": 5321,
+     "t1": 24,
+     "t2": 0,
+     "plain": true
+    },
+    {
+     "idx": 1,
+     "soff": 5379,
+     "t1": 24,
+     "t2": 0,
+     "plain": true
+    }
+   ]
+  },
   "U036D64C": {
    "side": "U",
    "binary": "iso_extract/UNLOCK.EXE",
@@ -3075,7 +3099,7 @@
    "ordinal": 16,
    "cell": "0C0BEEC",
    "cell_start": 3083,
-   "cell_end": 3820,
+   "cell_end": 3821,
    "sites": [
     {
      "idx": 322,
@@ -4090,7 +4114,7 @@
    "binary": "iso_extract/UNLOCK.EXE",
    "ordinal": 16,
    "cell": "EEC11CC",
-   "cell_start": 3820,
+   "cell_start": 3821,
    "cell_end": 4556,
    "sites": [
     {
@@ -4305,6 +4329,30 @@
      "t1": 18,
      "t2": 6520,
      "sym": "@Op18_1978$qnv"
+    }
+   ]
+  },
+  "UFDD1576": {
+   "side": "U",
+   "binary": "iso_extract/UNLOCK.EXE",
+   "ordinal": 24,
+   "cell": "FDD1576",
+   "cell_start": 4061,
+   "cell_end": 5494,
+   "sites": [
+    {
+     "idx": 0,
+     "soff": 5321,
+     "t1": 24,
+     "t2": 0,
+     "plain": true
+    },
+    {
+     "idx": 1,
+     "soff": 5379,
+     "t1": 24,
+     "t2": 0,
+     "plain": true
     }
    ]
   }

@@ -111,9 +111,9 @@ def walk_fixupps(recs):
                 if frame == 3:
                     q += 2
                 elif frame not in (4, 5):
-                    q += 1
+                    _d, q = obj_gate._rd_idx(body, q)
             if T == 0:
-                q += 1
+                _d, q = obj_gate._rd_idx(body, q)
             elif (targ & 3) == 3:
                 q += 2
             else:
@@ -160,7 +160,7 @@ def existing_seats(data):
             # the 16-bit displacement field rides ONLY fd=0x52, regardless of
             # the P bit; fd54/fd56 datums are index-only
             if targ in (0, 1, 2):
-                q += 1
+                _d, q = obj_gate._rd_idx(body, q)
                 if fd in (0x50, 0x52, 0x54):
                     q += 2
             else:
@@ -252,7 +252,7 @@ def inject(data, sites, variant):
                 d = int(mm.group(1), 16)
                 subs += bytes([spans and 1 or 1, d & 0xFF, (d >> 8) & 0xFF])
             else:
-                subs += bytes([idx[s["name"]]])
+                subs += obj_gate.omf_idx(idx[s["name"]])
                 if disp:
                     subs += b"\x00\x00"
         recs.insert(li + 1, [REC_FIXUPP, bytes(subs)])

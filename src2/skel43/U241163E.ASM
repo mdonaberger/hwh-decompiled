@@ -84,6 +84,7 @@
         PUBLIC  @Op21_1609$qnv, @Op21_14b1$qnv, @Op21_1483$qnv, @Op21_145f$qnv, @Op21_143b$qnv, @Op21_1417$qnv, @Op21_13d8$qnv, @Op21_13c3$qnv, @Op21_13ae$qnv, @Op21_1315$qnv, @Op21_1285$qnv, @Op21_126f$qnv
         PUBLIC  @Op21_149a$qnv
         PUBLIC  @Op21_14ec$qnv
+        PUBLIC  @Op21_14c8$qnv, @Op21_14d6$qnv
         PUBLIC  @Op21_15db$qnv
 
 SEG21C  SEGMENT BYTE PUBLIC 'CODE'
@@ -233,9 +234,12 @@ FN14b1:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x0270 (XL1628)
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x14bd 9a +st3 -> (1,0x41cb) EMITTED
         DB 033h, 0c0h, 01fh, 05dh, 04dh, 0cbh    ; 0x0281 (XL1628)
+@Op21_14c8$qnv:                         ; mint @ 0x14c8 (U-C pubdef re-pin)
         DD      FAR PTR @Op21_1d5c$qnv        ; 0x14c8 DD +st3 (XL1628 X-plane)
         DB 087h, 020h, 0fah, 0ffh    ; 0x028b (XL1628)
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h ; 0x14d0
+        DB 000h, 000h, 000h, 000h, 000h, 000h ; 0x14d0
+@Op21_14d6$qnv:                         ; mint @ 0x14d6 (U-C pubdef re-pin)
+        DB 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h ; 0x14d6
         DB 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x14e0; st5@0x14ea (21,0x14c8) RAW/DEBT
 FN14ec:
 @Op21_14ec$qnv:

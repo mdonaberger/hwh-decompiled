@@ -331,6 +331,10 @@ cp "$SDIR"/O53B10A5.CPP "$W/SKEL27/SRC/"
 cp "$SDIR"/O53B10A5.RSP "$W/SKEL27/"
 cp "$SDIR"/O53B13C0.CPP "$W/SKEL27/SRC/"
 cp "$SDIR"/O53B13C0.RSP "$W/SKEL27/"
+cp "$SDIR"/O53B1732.CPP "$W/SKEL27/SRC/"
+cp "$SDIR"/O53B1732.RSP "$W/SKEL27/"
+cp "$SDIR"/O53B19B9.CPP "$W/SKEL27/SRC/"
+cp "$SDIR"/O53B19B9.RSP "$W/SKEL27/"
 cp "$SDIR"/ext53fix.py "$W/SKEL27/"
 # wave-W3D landing (w3d-manifest sec.1, wired 001-wire36, org
 # 20261024-0401): the 41 DB-verbatim SEG30C/SEG14C/SEG47C cells (ords

@@ -95,14 +95,20 @@ FN12ed:
         DB 0ffh, 076h, 0fah, 00eh, 0e8h, 0fbh, 0fdh, 083h, 0c4h, 004h, 066h, 083h, 07eh, 0fah, 000h, 075h ; 0x1330; e8 -> 0x1132 cross-cell
         DB 0c6h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1340
 FN134a:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh          ; 0x134a
+@Op4_134a$qnv LABEL BYTE
+        PUBLIC @Op4_134a$qnv
+        DB 08ch    ; 0x134a (mint @Op4_134a$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh    ; 0x134b
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h          ; 0x1350
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1356 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 010h, 0ffh, 076h                ; 0x135b
         DB 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 066h, 0ffh, 076h, 006h, 06ah, 01ah, 00eh, 0e8h, 07ch ; 0x1360; e8 -> 0x12ed intra-cell
         DB 0ffh, 083h, 0c4h, 00eh, 01fh, 05dh, 04dh, 0cbh ; 0x1370
 FN1378:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x1378
+@Op4_1378$qnv LABEL BYTE
+        PUBLIC @Op4_1378$qnv
+        DB 08ch    ; 0x1378 (mint @Op4_1378$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh    ; 0x1379
         DB 08eh, 0d8h, 033h, 0c0h                      ; 0x1380
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1384 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 06ah    ; 0x1389
@@ -156,7 +162,10 @@ FN14d8:
         DB 083h, 0c4h, 00ah, 089h, 056h, 0fch, 089h, 046h, 0fah, 08bh, 056h, 0fch ; 0x1514
         DB 08bh, 046h, 0fah, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x1520
 FN152b:
-        DB 08ch, 0d0h, 090h, 045h, 055h                ; 0x152b
+@Op4_152b$qnv LABEL BYTE
+        PUBLIC @Op4_152b$qnv
+        DB 08ch    ; 0x152b (mint @Op4_152b$qnv)
+        DB 0d0h, 090h, 045h, 055h    ; 0x152c
         DB 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 006h, 000h ; 0x1530
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1538 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 08bh, 076h                            ; 0x153d

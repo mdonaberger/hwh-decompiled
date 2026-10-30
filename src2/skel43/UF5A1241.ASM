@@ -72,6 +72,7 @@
 
         PUBLIC  @Op21_0f5a$qnv
         PUBLIC  @Op21_102a$qnv, @Op21_1205$qnv, @Op21_10ce$qnv, @Op21_1085$qnv
+        PUBLIC  @Op21_10aa$qnv, @Op21_10b8$qnv
 
 SEG21C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG21C
@@ -146,9 +147,12 @@ FN1085:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1091 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c6h, 006h, 0cch, 059h, 001h, 0c6h, 006h, 0cbh, 059h, 001h ; 0x1096
         DB 0c7h, 006h, 030h, 05ah, 006h, 000h, 01fh, 05dh, 04dh, 0cbh    ; 0x0146 (XL1628)
+@Op21_10aa$qnv:                         ; mint @ 0x10aa (U-C pubdef re-pin)
         DD      FAR PTR @Op21_126f$qnv        ; 0x10aa DD +st3 (XL1628 X-plane)
         DB 087h, 020h    ; 0x0154 (XL1628)
-        DB 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h ; 0x10b0
+        DB 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x10b0
+@Op21_10b8$qnv:                         ; mint @ 0x10b8 (U-C pubdef re-pin)
+        DB 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h ; 0x10b8
         DB 005h, 000h, 000h, 000h, 0ffh, 0ffh, 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x10c0; st5@0x10cc (21,0x10aa) RAW/DEBT
 FN10ce:
 @Op21_10ce$qnv:                         ; mint @ 0x10ce (XL1628 provider round)

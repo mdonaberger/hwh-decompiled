@@ -64,40 +64,36 @@ def emit_records(recs):
 
 
 def walk_subrecords(body):
-    """FIXUPP payload -> [(pos, end, mpo, fd, raw)] with the obj_gate law."""
+    """FIXUPP payload -> [(pos, end, mpo, fd, raw)].
+    023-R2 (CEO applied): the st2a0-proven CONSERVATIVE walk law, byte-
+    identical to ext31221fix.walk_fixups (obj_gate-validated on all 34
+    touched OBJs; TLINK-rendered 702 rows iso-exact).  THREAD: bit7
+    clear = 1 B if bit6 else 2 B.  FIXUP: 3 + (frame byte iff
+    frame-method in (0,1,2)) + 1 + (datum: 0 B if P (fd&4) else 2 B)
+    = fd02/fd10 7 B, fd46 4 B, fd52 6 B.  The legacy fd-table walk
+    predates these classes = the boot-42b O-ST fatal; completeness
+    fix, not a softening: the set-equality assert + seq law stay."""
     out = []
     q = 0
-    while q < len(body):
+    n = len(body)
+    while q < n:
         b0 = body[q]
         if not (b0 & 0x80):
-            q += 1
+            q += 1 if b0 & 0x40 else 2
             continue
-        if q + 3 > len(body):
-            raise SystemExit("truncated FIXUPP subrecord")
+        if q + 3 > n:
+            return out
         fd = body[q + 2]
-        F, frame = (fd >> 7) & 1, (fd >> 4) & 7
+        fr = (fd >> 4) & 0xF
         T, targ = (fd >> 3) & 1, fd & 7
         p = q + 3
-        if F:
-            if frame == 3:
-                p += 2
-            elif frame not in (4, 5):
-                p += 1
+        if fr in (0, 1, 2):
+            _d, p = obj_gate._rd_idx(body, p)
         if T == 0:
-            # fd52 (EXTDEF + disp16, the 111 st5 law) = 6-byte record:
-            # datum = 1 idx + 2 disp = 3 bytes (113 §2: the walk added
-            # 1, misparsing every subrecord after an fd52). 117-era
-            # FIX: the disp16 class is fd 0x50/0x52 (the st2_sidecar
-            # law), NOT targ&3==2 - fd 0x56 (TASM's ext-call fixup,
-            # targ=6) is a 4-byte 1-B-datum record (18:22-boot
-            # validation `cc 10 56 0e`); the overbroad test sliced
-            # those raws at 6 B -> the stamped stream truncated
-            # under obj_gate's walk.
-            p += 3 if fd in (0x50, 0x52) else 1
-        elif (targ & 3) == 3:
-            p += 2
-        else:
+            _d, p = obj_gate._rd_idx(body, p)
+        elif (targ & 3) != 3:
             p += 1
+        p += 0 if fd & 4 else 2
         out.append((q, p, ((b0 & 3) << 8) | body[q + 1], fd, body[q:p]))
         q = p
     return out
@@ -165,6 +161,15 @@ def stamp(data, sites, lo, path="stamped.OBJ"):
             blocks.append(cur)
             cur = [b]
     blocks.append(cur)
+    # Chunk cuts = block MINIMA (measured on all 144 band cells: the
+    # vendor runs are disjoint + ascending, so run k's span
+    # [min_k, head_k] fits exactly in [min_k, min_{k+1})).  023-R3's
+    # run-HEAD variant mis-routes run tails into the prior chunk
+    # (stamped = run k-1, tail_k, head_k != manifest seq) = 96 order
+    # fatals measured on the 108 gate.  The degeneracy it targeted (a
+    # seat at offset 0 under lo=0) came from the refile walk's missing
+    # VINTAGE normalization (spurious 0-seats) - fixed at the source
+    # (refile_order_sites.py); the guard stays as the fail-stop.
     bounds = [0] + [min(s for s, _sp in blk) for blk in blocks[1:]] + [len(img)]
     for a, b in zip(bounds, bounds[1:]):
         if b <= a:

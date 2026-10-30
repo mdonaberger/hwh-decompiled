@@ -35,6 +35,7 @@
 
         PUBLIC  @Op21_07f6$qnv, @Op21_062c$qnv, @Op21_060d$qnv, @Op21_05a0$qnv
         PUBLIC  @Op21_04a7$qnv
+        PUBLIC  @Op21_0644$qnv, @Op21_0652$qnv
 
         EXTRN   @Op18_12f7$qnv:FAR
         EXTRN   @Op1_415e$qnv:FAR
@@ -149,9 +150,12 @@ FN062c:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0638 9a +st3 -> (1,0x41cb) EMITTED
         DB 0a0h, 056h, 015h                            ; 0x063d
         DB 01fh, 05dh, 04dh, 0cbh    ; 0x0255 (XL1628)
+@Op21_0644$qnv:                         ; mint @ 0x0644 (U-C pubdef re-pin)
         DD      FAR PTR @Op21_0848$qnv        ; 0x0644 DD +st3 (XL1628 X-plane)
         DB 087h, 020h, 0fah, 0ffh, 000h, 000h, 000h, 000h    ; 0x025d (XL1628)
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0650
+        DB 000h, 000h                                      ; 0x0650
+@Op21_0652$qnv:                         ; mint @ 0x0652 (U-C pubdef re-pin)
+        DB 000h, 000h, 000h, 000h, 0dch, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0652
         DB 006h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0660; st5@0x0666 (21,0x0644) RAW/DEBT
 FN0668:
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x0668

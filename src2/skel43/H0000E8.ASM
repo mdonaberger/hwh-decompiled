@@ -66,4 +66,13 @@ XMS56TDS LABEL WORD
         DB 005h, 000h, 034h, 000h, 078h, 06dh, 073h, 067h, 000h, 000h, 000h, 000h  ; 0x00d1
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x00dd
 SEG41C  ENDS
+
+; UA2 PROVIDER STUB (175 Ruling 3, readout 004-exe-ua2): zero-length
+; _TEXT stub - the IN-MODULE SEGDEF whose index datum the seat row's
+; fd50 form binds (the injected fd50 restamp: ua2_fix.py / ua2_sites.json).
+; TLINK name-merges it into the existing _TEXT physical (ord 1, created
+; by C0WH at the RSP head, long before this cell) base-0 and renders
+; (2,0,0,1,disp-1) = iso.  NOT a DGROUP member.  No bytes, no publics.
+_TEXT   SEGMENT BYTE PUBLIC 'CODE'
+_TEXT   ENDS
         END

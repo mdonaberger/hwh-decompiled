@@ -50,6 +50,15 @@ REC_FIXUPP = 0x9C
 REC_LEDATA = 0xA0
 
 
+def _rd_idx(c, p):
+    """THE 2-BYTE OMF INDEX LAW (fix wave 2.5): a 1-byte index datum is
+    the 2-byte [0x80|hi, lo] form iff >= 0x80.  Returns (value, next)."""
+    x = c[p]
+    if x & 0x80:
+        return ((x & 0x7F) << 8) | c[p + 1], p + 2
+    return x, p + 1
+
+
 def parse(data):
     recs, i = [], 0
     while i < len(data):
@@ -85,9 +94,17 @@ def _walk(body):
             return
         fd = body[i + 2]
         fr = (fd >> 4) & 0xF
-        ln = 3 + (1 if fr in (0, 1, 2) else 0) + 1 + (0 if fd & 4 else 2)
-        yield i, ln
-        i += ln
+        T, targ = (fd >> 3) & 1, fd & 7
+        j = i + 3
+        if fr in (0, 1, 2):
+            _d, j = _rd_idx(body, j)
+        if T == 0:
+            _d, j = _rd_idx(body, j)
+        elif (targ & 3) != 3:
+            j += 1
+        j += 0 if fd & 4 else 2
+        yield i, j - i
+        i = j
 
 
 def restamp(path, seats):

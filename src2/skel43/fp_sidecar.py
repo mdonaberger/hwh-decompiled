@@ -66,6 +66,61 @@ REC_FIXUPP = 0x9C
 REC_EXTDEF = 0x8C
 REC_LEDATA = 0xA0
 
+# THE 2-BYTE OMF INDEX LAW (campaign-wide, fix wave 2.5, 2026-10-29): a
+# 1-byte index datum (SEGDEF/GRPDEF/EXTDEF idx in a frame/target slot) is
+# emitted 2-byte [0x80|hi, lo] iff idx >= 0x80.  Probe evidence: TLINK
+# parses the 2-byte form (the iso vendor tables and the 152 trio's
+# 8-byte fd02 rows ARE 2-byte-form; index 1 = [80 01]).  A bare 1-byte
+# 0x80 = ILLEGAL: TLINK's parse consumes it as the 2-byte lead and
+# swallows the NEXT datum/disp byte -> shifted parse -> "Fixup overflow
+# ... target = Op1_41cb" + "General error in module" (boot-44c/45d/45e
+# anatomy; every FATAL maps to exactly one such row).
+def omf_idx(i):
+    """Encode one OMF index datum (the 2-byte form iff >= 0x80)."""
+    assert 0 <= i <= 0x3FFF, f"OMF index {i:#x} > 14 bits"
+    return bytes([i]) if i < 0x80 else bytes([(i >> 8) | 0x80, i & 0xFF])
+
+def rd_idx(b, p):
+    """Decode one index datum at p -> (value, next_offset)."""
+    x = b[p]
+    if x & 0x80:
+        return ((x & 0x7F) << 8) | b[p + 1], p + 2
+    return x, p + 1
+
+def walk_fixupps(body):
+    """THE canonical FIXUPP walk (TLINK's parse law, 2-byte-index aware).
+    Yield (p0, loc, fd, end, mpo) per subrecord.  frame datum: 1 byte iff
+    frame method in (0,1,2) (2 iff >= 0x80, the 2-byte index law), 2 bytes
+    iff F=0 and frame==3, else 0.  Target datum: 1 byte iff T=0 (2 iff
+    >= 0x80; methods 0/1/2 = seg/grp/ext idx, 4/5/6 = thread-indexed);
+    2 bytes iff T=1 and (targ&3)==3.  disp16 rides fds 0x02/0x04/0x10/
+    0x12/0x50/0x52/0xA6."""
+    p = 0
+    n = len(body)
+    while p < n:
+        b0 = body[p]
+        if not (b0 & 0x80):
+            p += 1
+            continue
+        p0 = p
+        loc = (b0 >> 2) & 0xF
+        mpo = ((b0 & 3) << 8) | body[p + 1]
+        fd = body[p + 2]
+        F, frame = (fd >> 7) & 1, (fd >> 4) & 7
+        T, targ = (fd >> 3) & 1, fd & 7
+        p += 3
+        if frame in (0, 1, 2):
+            _, p = rd_idx(body, p)
+        elif F == 0 and frame == 3:
+            p += 2
+        if T == 0:
+            _, p = rd_idx(body, p)
+        elif (targ & 3) == 3:
+            p += 2
+        if fd in (0x02, 0x04, 0x10, 0x12, 0x50, 0x52, 0xA6):
+            p += 2
+        yield p0, loc, fd, p, mpo
+
 # The TLINK FP-hint class law (readouts 084 + 091): the sidecar fixup
 # engages TLINK's emulation-hint path ONLY when the EXTDEF name is in
 # the Borland FI*QQ hint family (the name is how TLINK recognizes the
@@ -414,13 +469,13 @@ def inject(path, stem, man):
                     if frame == 3:
                         p += 2
                     elif frame not in (4, 5):
-                        p += 1
+                        _d, p = rd_idx(b, p)
                 if T == 0:
-                    p += 1
+                    _d, p = rd_idx(b, p)
                 elif (targ & 3) == 3:
                     p += 2
                 else:
-                    p += 1
+                    _d, p = rd_idx(b, p)
                 new = mpo - delta
                 assert 0 <= new < 0x400, \
                     (f"{path}: rebased mpo {new:#x} out of the 10-bit "
@@ -468,8 +523,8 @@ def inject(path, stem, man):
         subs = bytearray()
         for mpo, s in sorted(by_rec[k]):
             assert len(s["bytes"]) >= 2, "span-2 loc needs >=2 row bytes"
-            subs += bytes([0xC4 | ((mpo >> 8) & 3), mpo & 0xFF, 0x46,
-                           idx[_prov(s["sym"])]])
+            subs += bytes([0xC4 | ((mpo >> 8) & 3), mpo & 0xFF, 0x46])
+            subs += omf_idx(idx[_prov(s["sym"])])
         if subs:
             recs[k + 1:k + 1] = [[REC_FIXUPP, bytes(subs)]]
 

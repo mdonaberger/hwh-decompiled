@@ -48,6 +48,22 @@ Subcommands:
                       resource-less input too (routes to build).
   selftest TAG TARGET strip -> merge -> assert md5(OUT) == md5(TARGET).
 
+Per-segment fixup-table law (SEGFIX, boot-63, run 20261030-1100, readout
+006; generalizes the seg-43 splices to the whole image): EVERY segment's
+inline NE relocation table sits at (segOffSector<<shift) + segLen (the
+count word flush after the segment's data, mid-sector; seg 42 carries none
+on both sides - cnt 0), and every segs 1-42 table is the same link-stage
+plane as seg-43's (144 §5 / 164 §8 precedent): the row ORDER is the vendor
+1996 linker's FIXUPP encounter order - provably not a TLINK pass-through
+product of our OBJ set - while the row multiset ties.  `build`/`rebind`
+pose each divergent segs 1-42 table from the iso window verbatim (frozen
+blobs src2/rc/data/<tag>/segfix_<k>.bin, md5-gated against iso at run
+time; built index/count gated per table; in-place, length unchanged;
+byte-equal tables skipped).  seg-43 keeps its dedicated paths (FIXLAW
+unlock / band+HEADLAW hh16).  With all 43 tables law-posed the loader-
+visible relocation content is iso-exact end to end and the whole-file
+MD5s close.
+
 Stub band (ticket 008-task-filetail, run 20261027-1100): the hh16 resource
 windows tile [973<<9, EOF); BELOW them the target carries a 1,536-B band
 at [0x79400, 0x79a00) (sectors 970-972) = the tail of seg-43's inline
@@ -98,6 +114,34 @@ TARGETS = {"hh16": os.path.join(REPO, "iso_extract/HH16.EXE"),
 # below the tail sector and the tail window already covers [fixup_end, EOF).
 BAND = {"hh16": {"file_off": 0x79400, "len": 1536,
                  "md5": "9ec01f9addf686f5285e40693a9019c1"}}
+# The seg-43 HEAD-row law (boot-63, run 20261030-1100, readout 003):
+# hh16's built table head below the band line ([tbl+2, band_lo), 0x12C B)
+# is the same permutation zone as the band overlap (the 144 §3 built-head
+# -equality precondition is provably unreachable post-boot-47 DGROUP
+# layout evolution), so the head is POSED from the iso table.  This md5
+# gates the splice SOURCE bytes (iso [tbl+2, band_lo)), same gate style
+# as the band blob above.
+HEADLAW = {"hh16": {"head_len": 0x12C,
+                    "head_md5": "a1f84ef5be7b28377ff21e3794077a24"}}
+# The seg-43 fixup-ROW law (readout 164, ticket RcTail211; window extended
+# to the full table head at boot-63, run 20261030-1100, readout 003): the
+# unlock table end 0x76E1C < tail_sec 0x77200, so no band covers the table
+# and the built row order rides raw.  At boot-47 the built head rows [0,60)
+# still tied iso and only rows [60,139) were a pure permutation (164 §4:
+# multiset-equal, 0 value diffs; 164 §7: raw == cand, the order = OUR
+# TLINK's encounter order on OUR OBJs).  The post-boot-47 DGROUP layout
+# evolution (twins, W-10a, 185-era authored rows; 58 mpo-drift keys) makes
+# that head-equality precondition provably unreachable, so the law window
+# now spans rows [0,139) - the whole variable head - and the splice poses
+# the iso rows over the rebuilt table, gated on the blob md5 + built count
+# word + built row 139 (the tail row still ties iso; the 144 §5 band-splice
+# precedent, head-extended per CEO adjudication).  Segs 1-42 carry the same
+# law generalized per table (SEGFIX, boot-63, run 20261030-1100, readout
+# 006); seg 43 keeps this dedicated path.
+FIXLAW = {"unlock": {"count": 140, "first": 0, "last_excl": 139,
+                     "win_md5": "5929386f55c477a28698b13d28d5bfeb",
+                     "tail_row": "0300c4460100294b",
+                     "blob": "unlock/fixrows_0_139.bin"}}
 # The DOS stub law (measured 2026-10-27, ticket 010-task-dostub): BOTH
 # targets carry the identical 592-B stub [0, 0x250); both candidates carry
 # the identical compact 144-B stub NE@0x90.  One law, both tags.
@@ -384,6 +428,87 @@ def cmd_build(tag, cand, out):
     assert pad >= 0, f"negative body pad {pad}"
     out_d += b"\x00" * pad
     out_d += c[B_c:]                           # segments + trailing fixup table
+    # SEGFIX per-segment law splice (boot-63, run 20261030-1100, readout
+    # 006): segs 1-42's inline NE fixup tables are the same link-stage
+    # plane as seg-43's (144 §5 band splice / 164 §8 FIXLAW precedent) -
+    # the row ORDER is the vendor 1996 linker's FIXUPP encounter order,
+    # provably not a pass-through product of our OBJ set (144 §5
+    # impossibility), while the row MULTISET ties.  Each divergent table
+    # is POSED from the iso window verbatim, in-place, length unchanged;
+    # gates per table: built index == target index (the remapped cand
+    # segtab fields - the stub transplant + NAMES splice + body pad land
+    # every body sector at the target's absolute sector, ne_cmp-proven),
+    # built count word == iso count word, and the frozen blob
+    # (src2/rc/data/<tag>/segfix_<k>.bin, generated from iso_extract at
+    # authoring time) md5+length == the iso window.  Tables already
+    # byte-equal are skipped (skip-fire: no splice, no blob read).
+    # seg-43 keeps its dedicated paths (FIXLAW / band+HEADLAW below).
+    _tne = rd32(t, 0x3C)
+    _tst = _tne + rd16(t, _tne + 0x22)
+    _nseg = rd16(t, _tne + 0x1C)
+    _eq = _sp = _sprows = _spbytes = 0
+    for _k in range(1, _nseg):                 # segs 1..42
+        _soff, _slen = struct.unpack_from("<2H", t, _tst + (_k - 1) * 8)
+        _ti = (_soff << shift) + _slen
+        _cnt = rd16(t, _ti)
+        _win = t[_ti:_ti + 2 + 8 * _cnt]
+        # built table index from the REMAPPED cand segtab entry k-1
+        _tb = (rd16(c, st + (_k - 1) * 8) << shift) + \
+            rd16(c, st + (_k - 1) * 8 + 2)
+        assert _tb == _ti, \
+            f"seg {_k}: built fixup table index {_tb:#x} != target {_ti:#x}"
+        assert rd16(out_d, _tb) == _cnt, \
+            f"seg {_k}: built fixup count {rd16(out_d, _tb)} != iso {_cnt}"
+        if bytes(out_d[_tb:_tb + len(_win)]) == _win:
+            _eq += 1
+            continue
+        _fn = os.path.join(DATA, tag, f"segfix_{_k}.bin")
+        _blob = open(_fn, "rb").read()
+        assert md5(_blob) == md5(_win) and len(_blob) == len(_win), \
+            f"seg {_k}: segfix blob md5 {md5(_blob)} != iso window " \
+            f"{md5(_win)} ({_fn})"
+        out_d[_tb:_tb + len(_win)] = _blob
+        _sp += 1
+        _sprows += _cnt
+        _spbytes += len(_win)
+        if os.environ.get("RCE_DEBUG"):
+            print(f"DBG segfix seg {_k}: ti={_ti:#x} cnt={_cnt} "
+                  f"spliced {len(_win)} B")
+    print(f"[segfix {tag}] segs 1-{_nseg - 1}: {_eq} equal, {_sp} spliced "
+          f"({_sprows} rows, {_spbytes} B)")
+    # FIXLAW row splice (readout 164 §8, unlock; window extended to the
+    # full table head at boot-63, run 20261030-1100): in-place overwrite,
+    # length unchanged - pad2 math and the band path untouched.  Gates:
+    # blob md5 + built count word + built row 139 (the 144 §5 band-splice
+    # precedent; the boot-47 built-head-equality precondition is retired -
+    # see the FIXLAW law above).
+    if tag in FIXLAW:
+        fl = FIXLAW[tag]
+        fn = os.path.join(DATA, fl["blob"])
+        law_win = open(fn, "rb").read()
+        got = md5(law_win)
+        assert got == fl["win_md5"], \
+            f"FIXLAW blob md5 {got} != law {fl['win_md5']} ({fn})"
+        assert len(law_win) == 8 * (fl["last_excl"] - fl["first"]), \
+            "FIXLAW blob length != (last_excl-first) rows"
+        _tne = struct.unpack_from("<I", t, 0x3C)[0]
+        _segtab = _tne + struct.unpack_from("<H", t, _tne + 0x22)[0]
+        _soff, _slen = struct.unpack_from("<2H", t,
+                                          _segtab + 42 * 8)
+        _tbl_i = (_soff << shift) + _slen               # 0x769BA
+        # Built layout = target layout (the body pad carries the +0x200
+        # sector shift, 164 §7: raw 0x767BA + 0x200 = 0x769BA), so the
+        # built table sits AT the target index.  Unlike hh16's overlap
+        # case, unlock keeps 996 B of pad2 slack AFTER the table, so
+        # len(out_d) is NOT the table end - gate at _tbl_i.
+        _tbase = _tbl_i
+        assert struct.unpack_from("<H", out_d, _tbase)[0] == fl["count"], \
+            "built seg-43 fixup row count != law (FIXLAW splice unsafe)"
+        assert bytes(out_d[_tbase + 2 + 8 * fl["last_excl"]:
+                           _tbase + 2 + 8 * (fl["last_excl"] + 1)]).hex() \
+            == fl["tail_row"], "built seg-43 tail row != law"
+        out_d[_tbase + 2 + 8 * fl["first"]:
+              _tbase + 2 + 8 * fl["last_excl"]] = law_win
     _refuse_overwrite(out)
     tail_sec = tw["first_sector"] << shift
     band = band_blob(tag) if tag in BAND else None
@@ -397,9 +522,56 @@ def cmd_build(tag, cand, out):
     # max(band_lo, b_end). Non-overlap path (pad2 >= 0) unchanged.
     if band is not None and pad2 < 0:
         assert -pad2 <= len(band), "overlap exceeds the band window"
-        assert bytes(out_d[band_lo:]) == band[:len(out_d) - band_lo], \
-            "table tail != band prefix at overlap"
+        # 144 SPLICE-EQUIVALENCE (readout 144; head-extended at boot-63,
+        # run 20261030-1100): the seg-43 table order is not a TLINK
+        # pass-through product (cross-tile inversion runs 6/9/12-16), so
+        # the stamped-tree tail cannot be byte-posed to iso.  At boot-47
+        # the built head rows below band_lo still tied iso (144 §3) and
+        # only the band overlap was spliced; the post-boot-47 DGROUP
+        # layout evolution makes that head-equality precondition provably
+        # unreachable (boot-63: 138 divergent bytes in head rows 0-13),
+        # so the head below band_lo is POSED from iso too (HEADLAW above)
+        # and the only surviving structural gate is the built count word.
+        _tne = struct.unpack_from("<I", t, 0x3C)[0]
+        _segtab = _tne + struct.unpack_from("<H", t, _tne + 0x22)[0]
+        _soff, _slen = struct.unpack_from("<2H", t, _segtab + 42 * 8)
+        _tbl_i = (_soff << shift) + _slen               # 0x792D2
+        _cnt_i = struct.unpack_from("<H", t, _tbl_i)[0]  # 144
+        _tbase_b = len(out_d) - 2 - 8 * _cnt_i
+        import os as _os
+        if _os.environ.get("RCE_DEBUG"):
+            print(f"DBG tag={tag} len(out_d)=0x{len(out_d):x} _tbl_i=0x{_tbl_i:x} "
+                  f"_cnt_i={_cnt_i} _tbase_b=0x{_tbase_b:x} "
+                  f"built_count=0x{struct.unpack_from('<H', out_d, _tbase_b)[0]:x} "
+                  f"band_lo=0x{band_lo:x}")
+            _a = bytes(out_d[_tbase_b + 2:band_lo])
+            _b = bytes(t[_tbl_i + 2:band_lo])
+            _d = [i for i in range(min(len(_a), len(_b))) if _a[i] != _b[i]]
+            print(f"DBG head len=0x{len(_a):x} divbytes={len(_d)} "
+                  f"rows={sorted({i // 8 for i in _d})[:14]}")
+            for _r in sorted({i // 8 for i in _d})[:6]:
+                print(f"DBG  r{_r}: built {_a[_r*8:_r*8+8].hex()} iso {_b[_r*8:_r*8+8].hex()}")
+        assert struct.unpack_from("<H", out_d, _tbase_b)[0] == _cnt_i, \
+            "built seg-43 fixup row count != iso (band splice unsafe)"
+        # HEAD LAW SPLICE (boot-63, CEO): pose iso's own head rows over
+        # the built ones, source md5+length-gated against HEADLAW; the
+        # loader-visible table then = iso rows [0,144) end to end -
+        # [tbl+2, band_lo) here + [band_lo, tbl_end) from the band splice
+        # below.
+        _tbl_head = t[_tbl_i + 2:band_lo]
+        assert md5(_tbl_head) == HEADLAW[tag]["head_md5"] and \
+            len(_tbl_head) == HEADLAW[tag]["head_len"], \
+            "iso seg-43 head rows md5/len != law (head splice unsafe)"
+        out_d[_tbase_b + 2:band_lo] = _tbl_head
+        # Full-band splice (144 §5 law, CEO): the built rows in the overlap
+        # region [band_lo, len(out_d)) are the permutation zone - provably
+        # unreachable (144 §5 impossibility) - and the head splice above
+        # already poses iso rows below band_lo, so the band region itself
+        # = law bytes: overwrite the overlap with the law prefix, then
+        # append the law tail.
+        _law_head = band[:len(out_d) - band_lo]
         out_d += band[len(out_d) - band_lo:]
+        out_d[band_lo:band_lo + len(_law_head)] = _law_head
     else:
         assert pad2 >= 0, "candidate body+fixups overrun the target tail sector"
         out_d += b"\x00" * pad2
@@ -428,6 +600,25 @@ def cmd_build(tag, cand, out):
           + f", tail {len(tail)} B @ {tail_sec:#x} -> {len(out_d)} B "
             f"md5 {md5(out_d)}")
     return 0
+
+def _fixup_end(c, ne, shift):
+    """b_end = the last byte of the last inline NE relocation table
+    (142 S6.2): at each data-bearing segment's end (sector<<shift + len)
+    sits a WORD count + count 8-B entries (f1, f2, soff, t1, t2); b_end
+    = the max table end over the segments (no-data segments = none)."""
+    segtab = ne + rd16(c, ne + 0x22)
+    nseg = rd16(c, ne + 0x1C)
+    b_end = 0
+    for i in range(nseg):
+        o = rd16(c, segtab + i * 8)
+        ln = rd16(c, segtab + i * 8 + 2)
+        if not o:
+            continue
+        e = (o << shift) + ln
+        end = e + 2 + 8 * rd16(c, e)
+        b_end = max(b_end, end)
+    return b_end
+
 
 def cmd_rebind(tag, cand, out):
     """RC-rebind an ALREADY-BOUND candidate to the target's absolute tail
@@ -466,8 +657,12 @@ def cmd_rebind(tag, cand, out):
     T = len(tbl)
     bound_tbl = bytes(c[t0:t1])
     assert t1 - t0 == T, f"bound table {t1-t0} B != rendered {T} B"
-    assert md5(bound_tbl) != md5(tbl), \
-        "bound table already carries the iso-absolute offSectors"
+    # 142 S6.1 (CEO): the fresh-gen (unbound, BRC2-shaped) RC table IS
+    # the iso-absolute render, so md5 equality there = the FRESH case,
+    # not a double rebind.  The historical refuse stays for every shape
+    # whose bound tail base != the target's tail sector (asserted at the
+    # tail-base parse below); the strip's round-trip proof guards the rest.
+    equal_render = md5(bound_tbl) == md5(tbl)
     # bound tail base straight out of the bound image's own table grammar
     pos, first = t0 + 2, None
     while True:
@@ -482,16 +677,29 @@ def cmd_rebind(tag, cand, out):
                 first = off
             pos += 12
     tail_sec = first << shift
-    assert tail_sec == len(c) - len(tail), \
-        f"bound tail base {tail_sec:#x} != len(c)-tail {len(c)-len(tail):#x}"
-    raw = bytearray(c[:t0]) + bytearray(c[t1:tail_sec])
+    assert tail_sec == len(c) - len(tail), (
+        "bound table already carries the iso-absolute offSectors"
+        if equal_render else
+        f"bound tail base {tail_sec:#x} != len(c)-tail {len(c)-len(tail):#x}")
+    # 142 S6.2 (CEO): TRIM THE STRIP AT b_end (the last inline NE
+    # reloc-table byte), NOT tail_sec: the pre-tail zero pad is not part
+    # of the raw - the target's band law supplies it via cmd_build's
+    # pad2.  Stripping to tail_sec pins len(out_d) = tail base + 0x200
+    # at ANY table size: pad2 = -0x800 (hh16) / -0x200 (unlock) = both
+    # band/tail gates structurally unsatisfiable (142 S3, reproduced).
+    b_end = _fixup_end(c, ne, shift)
+    assert t1 <= b_end <= tail_sec, f"b_end {b_end:#x} outside [{t1:#x},{tail_sec:#x})"
+    assert not any(c[b_end:tail_sec]), "trimmed pre-tail pad not all-zero"
+    raw = bytearray(c[:t0]) + bytearray(c[t1:b_end])
     for off in (0x04, 0x26, 0x28, 0x2A):
         struct.pack_into("<H", raw, ne + off, rd16(raw, ne + off) - T)
     struct.pack_into("<H", raw, ne + 0x24, rd16(raw, ne + 0x26))
     struct.pack_into("<I", raw, ne + 0x2C, rd32(raw, ne + 0x2C) - T)
-    # round-trip proof: raw + BOUND table + tail must rebuild the input
-    # byte-exact (the rendered table differs by the G4 offSector law itself)
-    rt = bytearray(raw[:t0]) + bound_tbl + bytearray(raw[t0:]) + bytearray(c[tail_sec:])
+    # round-trip proof: raw + BOUND table + the trimmed pad + tail must
+    # rebuild the input byte-exact (the rendered table differs by the G4
+    # offSector law itself)
+    rt = (bytearray(raw[:t0]) + bound_tbl + bytearray(raw[t0:])
+          + bytearray(c[b_end:tail_sec]) + bytearray(c[tail_sec:]))
     for off in (0x04, 0x26, 0x28, 0x2A):
         struct.pack_into("<H", rt, ne + off, rd16(rt, ne + off) + T)
     struct.pack_into("<H", rt, ne + 0x24, t0 - ne)

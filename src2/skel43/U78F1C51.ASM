@@ -67,7 +67,9 @@ SEG04C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG04C
 
 FN178f:
-        DB 08ch                                        ; 0x178f
+@Op4_178f$qnv LABEL BYTE
+        PUBLIC @Op4_178f$qnv
+        DB 08ch    ; 0x178f (mint @Op4_178f$qnv)
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1790
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x179b 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 08bh, 046h, 006h, 066h, 083h, 0c0h, 010h, 066h, 050h ; 0x17a0
@@ -75,7 +77,10 @@ FN178f:
         DB 083h                                        ; 0x17af
         DB 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh          ; 0x17b0
 FN17b6:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x17b6
+@Op4_17b6$qnv LABEL BYTE
+        PUBLIC @Op4_17b6$qnv
+        DB 08ch    ; 0x17b6 (mint @Op4_17b6$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h    ; 0x17b7
         DB 033h, 0c0h                                  ; 0x17c0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x17c2 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 08bh, 046h, 006h, 066h, 083h, 0c0h, 010h, 066h ; 0x17c7
@@ -83,7 +88,10 @@ FN17b6:
         CALL    FAR PTR @Op22_060b$qnv                 ; 0x17d1 9a +st3 -> (22,0x060b) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh    ; 0x17d6
 FN17dd:
-        DB 08ch, 0d0h, 090h                            ; 0x17dd
+@Op4_17dd$qnv LABEL BYTE
+        PUBLIC @Op4_17dd$qnv
+        DB 08ch    ; 0x17dd (mint @Op4_17dd$qnv)
+        DB 0d0h, 090h    ; 0x17de
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x17e0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x17e9 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h                                  ; 0x17ee
@@ -91,28 +99,40 @@ FN17dd:
         CALL    FAR PTR @Op37_0833$qnv                 ; 0x17f4 9a +st3 -> (37,0x0833) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh    ; 0x17f9
 FN1800:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1800
+@Op4_1800$qnv LABEL BYTE
+        PUBLIC @Op4_1800$qnv
+        DB 08ch    ; 0x1800 (mint @Op4_1800$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x1801
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x180c 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 0ffh, 076h, 006h                      ; 0x1811
         CALL    FAR PTR @Op22_03dd$qnv                 ; 0x1815 9a +st3 -> (22,0x03dd) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh, 04dh          ; 0x181a
         DB 0cbh                                        ; 0x1820
 FN1821:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1821
+@Op4_1821$qnv LABEL BYTE
+        PUBLIC @Op4_1821$qnv
+        DB 08ch    ; 0x1821 (mint @Op4_1821$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x1822
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x182d 9a +st3 -> (1,0x41cb) EMITTED
         DB 066h, 0ffh, 076h, 006h                      ; 0x1832
         CALL    FAR PTR @Op22_04ae$qnv                 ; 0x1836 9a +st3 -> (22,0x04ae) EMITTED
         DB 083h, 0c4h, 004h, 01fh, 05dh                ; 0x183b
         DB 04dh, 0cbh                                  ; 0x1840
 FN1842:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1842
+@Op4_1842$qnv LABEL BYTE
+        PUBLIC @Op4_1842$qnv
+        DB 08ch    ; 0x1842 (mint @Op4_1842$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x1843
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x184e 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x1853
         CALL    FAR PTR @Op37_0ddd$qnv                 ; 0x1859 9a +st3 -> (37,0x0ddd) EMITTED
         DB 083h, 0c4h                                  ; 0x185e
         DB 004h, 01fh, 05dh, 04dh, 0cbh                ; 0x1860
 FN1865:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x1865
+@Op4_1865$qnv LABEL BYTE
+        PUBLIC @Op4_1865$qnv
+        DB 08ch    ; 0x1865 (mint @Op4_1865$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h    ; 0x1866
         DB 0c0h                                        ; 0x1870
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1871 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h          ; 0x1876
@@ -143,7 +163,10 @@ FN1888:
         DB 087h, 0dch, 04ch, 066h, 0a3h, 02ch, 04dh, 046h, 083h, 0feh, 00ah, 00fh, 08ch, 04fh, 0ffh, 05eh ; 0x1970
         DB 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh    ; 0x1980
 FN1987:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh ; 0x1987
+@Op4_1987$qnv LABEL BYTE
+        PUBLIC @Op4_1987$qnv
+        DB 08ch    ; 0x1987 (mint @Op4_1987$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh    ; 0x1988
         DB 0d8h, 033h, 0c0h                            ; 0x1990
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1993 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 07eh, 006h, 0ffh, 076h, 00ah ; 0x1998
@@ -161,7 +184,10 @@ FN1987:
         DB 07dh, 00eh, 08bh, 0deh, 0c1h, 0e3h, 003h, 066h, 08bh, 087h, 0dch, 04ch, 066h, 0a3h, 02ch, 04dh ; 0x1a10
         DB 05fh, 05eh, 01fh, 05dh, 04dh, 0cbh          ; 0x1a20
 FN1a26:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x1a26
+@Op4_1a26$qnv LABEL BYTE
+        PUBLIC @Op4_1a26$qnv
+        DB 08ch    ; 0x1a26 (mint @Op4_1a26$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h    ; 0x1a27
         DB 033h, 0c0h                                  ; 0x1a30
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1a32 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 0ffh, 036h ; 0x1a37
@@ -176,7 +202,10 @@ FN1a26:
         DB 066h, 02bh, 006h, 02ch, 04dh, 066h, 083h, 0f8h, 000h, 07dh, 00eh, 08bh, 0deh, 0c1h, 0e3h, 003h ; 0x1a80
         DB 066h, 08bh, 087h, 0dch, 04ch, 066h, 0a3h, 02ch, 04dh, 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x1a90
 FN1a9e:
-        DB 08ch, 0d0h                                  ; 0x1a9e
+@Op4_1a9e$qnv LABEL BYTE
+        PUBLIC @Op4_1a9e$qnv
+        DB 08ch    ; 0x1a9e (mint @Op4_1a9e$qnv)
+        DB 0d0h    ; 0x1a9f
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x1aa0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x1aaa 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h                                        ; 0x1aaf

@@ -32,12 +32,19 @@
 SEG08C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG08C
 
+; MINTS O8LEDGER16 (readout 010): the 0x2370 additive-public home - a true
+; split (zero image bytes; the cell-local fd56 additive row folds t2 = public).
+        PUBLIC  @Op8_2370$qnv, _O8_2370
+
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x2327 | st3@ (1,0x4106) park @0x2334; st2@ (57,0x04e4) park @0x2328
         DB 0ffh, 000h, 000h, 056h, 08bh, 076h, 00ah, 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h ; 0x2335
         DB 083h, 07eh, 006h, 000h, 074h, 022h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h, 000h ; 0x2343 | st2@ (8,0x2370) park @0x2350
         DB 000h, 026h, 0c7h, 007h, 078h, 023h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h ; 0x2351
         DB 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 05eh, 01fh ; 0x235f | st3@ (1,0x3f8a) park @0x2364
-        DB 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x236d | st3@ (8,0x2327) park @0x2378; st3@ (8,0x1c3f) park @0x2370
+        DB 05dh, 04dh, 0cbh ; 0x236d
+@Op8_2370$qnv:
+_O8_2370:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x2370 | st3@ (8,0x2327) park @0x2378; st3@ (8,0x1c3f) park @0x2370
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x237b | st3@ (1,0x4862) park @0x2388; st3@ (1,0x4862) park @0x2384; st3@ (1,0x4862) park @0x2380; st3@ (1,0x4862) park @0x237c
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 044h, 000h, 003h ; 0x2389 | st3@ (1,0x4862) park @0x2390; st3@ (1,0x4862) park @0x238c
         DB 000h, 026h, 000h, 000h, 000h, 077h, 010h, 02ch, 000h, 040h, 000h, 000h, 000h, 000h ; 0x2397

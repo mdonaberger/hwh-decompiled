@@ -12,11 +12,13 @@
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op7_0225$qnv:FAR
         EXTRN   @Op7_0ed2$qnv:FAR
+        PUBLIC  @Op15_0463$qnv
 
 SEG15C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG15C
 
 FN0463:
+@Op15_0463$qnv:                         ; = FN0463 (U-C pubdef re-pin @ 0x0463)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0463
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0470 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 080h, 07fh, 004h, 000h, 074h, 016h, 0c4h ; 0x0475

@@ -14,6 +14,7 @@
         PUBLIC  @Op28_0e8f$qnv
         PUBLIC  @Op28_0f01$qnv
         PUBLIC  @Op28_0f7d$qnv
+        PUBLIC  @Op28_0d6c$qnv
 
         EXTRN   @Op11_1260$qnv:FAR
         EXTRN   @Op17_1ce6$qnv:FAR
@@ -150,6 +151,7 @@ FN0d45:
         DB 0b4h, 000h, 050h                            ; 0x0d60
         CALL    FAR PTR ENABLEWINDOW                ; 0x0d63 9a +st3 -> IMPORT#3:34 EMITTED
         DB 01fh, 05dh, 04dh, 0cbh    ; 0x021b (XL1628)
+@Op28_0d6c$qnv:                         ; mint @ 0x0d6c (U-C pubdef re-pin)
         DD      FAR PTR @Op17_1ce6$qnv        ; 0x0d6c DD +st3 (XL1628 X-plane)
         DB 000h, 000h, 000h, 000h    ; 0x0223 (XL1628)
         DD      FAR PTR @Op28_0a68$qnv        ; 0x0d74 DD +st3 (XL1628 X-plane)

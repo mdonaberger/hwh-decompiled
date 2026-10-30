@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""ext8fix.py - the O8LEDGER16 ord-8 record ledger injector (host-side).
+
+Lands MAIN16.DLL's 430 missing ord-8 fixup records (readout 009 sec 4:
+430 target-only / 0 cand-only / 0 form-mismatch / 1 equal) as OBJ-sidecar
+FIXUPP subrecords in the 12 O8_* cells, in the ISO per-cell sequence (the
+080-orderlaw pass-through: TLINK emits each segment's NE table as the
+concatenation of the contributing OBJs' FIXUPP streams; iso's global
+ord-8 sequence is a 19-block vendor decomposition that does NOT factor
+through the 12-cell RSP chain, so the order axis closes per cell - each
+cell's injected subrecords ride in the iso relative order, chunked per
+hosting LEDATA, the TASM single-run convention).
+
+Runs in the CEO window AFTER TASM (the mints are TASM-real PUBLICs) and
+BEFORE the TLINK cells (the F-FP law: a sidecar TLINK already read is a
+no-op).  Opens each staged OBJ READ-WRITE, idempotent (a re-run splices
+0 and rewrites nothing).
+
+Render laws (probe-measured under the production flags /Twd /c /m /P-,
+rig /tmp/o8ledger16/probe, readout 010 sec 2 - the manifest `law` field):
+  P=0 subrecords (fd50/fd52) render t2 = word(seat,LE) + anchor + disp16
+  mod 2^16, fold constant C=0 (the /f -1 fold law is absent under the
+  production flags); fd56 renders t2 = public exact with the add bit set
+  (NE 02 04); t1 = the target's NE segment ordinal (EXTDEF datum: the
+  public's segment; SEGDEF datum: the module-local stub's merged
+  segment); loc1 (b0 0xC4) subrecords are DROPPED by TLINK - st2 rides
+  loc2 (0xC8); 6-B subrecords go bare (no 70 70 pads); zero-length stub
+  SEGDEFs must be WORD PUBLIC (ACBP 0x28) and join their segment via a
+  module GRPDEF (DGROUP for _DATA).
+
+Routes (ext8_sites.json):
+  st3_self_fd52   loc3 fd52 EXTDEF(@Op8_0000$qnv)  disp = t2 - word
+  st3_cross_fd52  loc3 fd52 EXTDEF(anchor sym)     disp = t2 - word
+  st5_self_fd52   loc5 fd52 EXTDEF(@Op8_0000$qnv)  disp = t2 - word
+  st2_self_T0     loc2 fd50 SEGDEF(01 self)        disp = t2 - word - cell_start
+  st2_dgroup_T0   loc2 fd50 SEGDEF(_DATA stub)     disp = t2 - word - stub_pos
+  st3_cross_stub  loc3 fd50 SEGDEF(SEG15C stub)    disp = t2 - word - stub_pos
+  st2_add_fd56    loc2 fd56 EXTDEF(@Op8_XXXX$qnv)  no disp (t2 = public)
+
+The injector:
+  1. parses the staged OBJ (src2/skel27/obj_gate.parse_obj, imported,
+     never edited) and refuses (rc 4) on any pre-existing fixup at a
+     manifest site (idempotence law) or on a missing fold/additive
+     public (the demand must be TASM-real or appends fail);
+  2. appends one EXTDEF record (the cell's manifest exts, deduped
+     against existing EXTDEFs) before the first LEDATA - the
+     EXTDEF-before-FIXUPP read-time ordinal law (REBUILD session 26);
+  3. appends the stub SEGDEFs (LNAMES entries reused when the cell
+     already carries the name; WORD PUBLIC ACBP 0x28) + one GRPDEF per
+     grouped stub (DGROUP), placed before the first LEDATA;
+  4. inserts one FIXUPP record after each hosting LEDATA carrying that
+     chunk's sites in iso sequence (ascending mpo - also the iso order
+     for every measured chunk), recompute-verified: the emitted bytes at
+     every site decode through obj_gate to (cellrel, span, kind, idx)
+     and the LEDATA image words at every seat equal the iso words;
+  5. self-checks and prints a per-cell ledger line.
+
+Usage:
+  python3 src2/skel27/ext8fix.py --work .vm/work/SKEL27/OBJ \
+      [--manifest src2/skel27/ext8_sites.json] [--stem O8_0000 ...]
+"""
+import argparse, json, os, struct, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import obj_gate  # parse_obj only, unmodified behavior
+
+REC_EXTDEF = 0x8C
+REC_LEDATA = 0xA0
+REC_FIXUPP = 0x9C
+
+LOC_HEAD = {"st3": 0xCC, "st5": 0xD4, "st2": 0xC8}  # M=1 loc3/loc5/loc2
+
+
+def omf_idx(i):
+    assert 0 <= i <= 0x3FFF, f"OMF index {i:#x} > 14 bits"
+    return bytes([i]) if i < 0x80 else bytes([(i >> 8) | 0x80, i & 0xFF])
+
+
+def parse_records(data):
+    recs, i = [], 0
+    while i < len(data):
+        t = data[i]
+        ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+        recs.append([t, data[i + 3:i + 3 + ln - 1]])
+        i += 3 + ln
+    assert i == len(data), "trailing bytes after MODEND"
+    return recs
+
+
+def emit_records(recs):
+    out = bytearray()
+    for t, body in recs:
+        chk = (-sum(body)) & 0xFF
+        out += bytes([t]) + struct.pack("<H", len(body) + 1) + body + bytes([chk])
+    return bytes(out)
+
+
+def lnames_count(recs):
+    n = 0
+    for t, body in recs:
+        if t == 0x96:
+            p = 0
+            while p < len(body):
+                ln = body[p]
+                p += 1 + ln
+                n += 1
+    return n
+
+
+def add_lnames(recs, names):
+    """Append one LNAMES record after the last existing one; returns the
+    first new name index (the OMF LNAMES stream is 1-based)."""
+    nb = bytearray()
+    for nm in names:
+        nb += bytes([len(nm)]) + nm.encode("latin1")
+    k = max((k for k, (t, _) in enumerate(recs) if t == 0x96), default=None)
+    recs[k + 1:k + 1] = [[0x96, bytes(nb)]]
+    return lnames_count(recs) - len(names) + 1
+
+
+def lnames_table(recs):
+    """Ordered [name] across all LNAMES records."""
+    out = []
+    for t, body in recs:
+        if t == 0x96:
+            p = 0
+            while p < len(body):
+                ln = body[p]
+                out.append(body[p + 1:p + 1 + ln].decode("latin1"))
+                p += 1 + ln
+    return out
+
+
+def extdef_names(body):
+    names, p = [], 0
+    while p < len(body):
+        nl = body[p]
+        names.append(body[p + 1:p + 1 + nl].decode("latin1"))
+        p += 1 + nl + 1
+    return names
+
+
+def add_extdefs(recs, names):
+    """Append one EXTDEF record before the first LEDATA (read-time
+    ordinal law); returns {name: 1-based index}."""
+    old = []
+    for t, body in recs:
+        if t == REC_EXTDEF:
+            old += extdef_names(body)
+    have = {n: i + 1 for i, n in enumerate(old)}
+    need = [n for n in names if n not in have]
+    for i, n in enumerate(need):
+        have[n] = len(old) + 1 + i
+    if need:
+        ins = next(k for k, (t, _) in enumerate(recs) if t == REC_LEDATA)
+        body = bytearray()
+        for n in need:
+            body += bytes([len(n)]) + n.encode("latin1") + b"\x00"
+        recs[ins:ins] = [[REC_EXTDEF, bytes(body)]]
+    return have
+
+
+def add_stub_segdefs(recs, stubdefs):
+    """Append stub SEGDEFs (+ GRPDEF for grouped stubs) before the first
+    LEDATA.  Returns {stub name: module-local SEGDEF ordinal}.  Stub
+    SEGDEFs are WORD PUBLIC (ACBP 0x28) - the BYTE form (0x08) is a
+    TLINK General-error (probe bisect, readout 010); zero length."""
+    if not stubdefs:
+        return {}
+    tab = lnames_table(recs)
+    nseg = sum(1 for t, _ in recs if t in (0x98, 0x99))
+    new_names = []
+    for sd in stubdefs:
+        for cand in (sd["name"], sd["class"], sd.get("group")):
+            if cand and cand not in tab and cand not in new_names:
+                new_names.append(cand)
+    first = add_lnames(recs, new_names) if new_names else None
+
+    def nidx(name):
+        if name in tab:
+            return tab.index(name) + 1
+        return first + new_names.index(name) + 1
+
+    ords = {}
+    ins = next(k for k, (t, _) in enumerate(recs) if t == REC_LEDATA)
+    blk = []
+    for sd in stubdefs:
+        nseg += 1
+        ords[sd["name"]] = nseg
+        body = bytes([0x28]) + struct.pack("<H", 0) + omf_idx(nidx(sd["name"])) \
+            + omf_idx(nidx(sd["class"])) + b"\x01"
+        blk.append([0x98, body])
+    for sd in stubdefs:
+        if sd.get("group"):
+            body = omf_idx(nidx(sd["group"])) + b"\xff" + omf_idx(ords[sd["name"]])
+            blk.append([0x9A, body])
+    recs[ins:ins] = blk
+    return ords
+
+
+def build_subs(sites, extidx_of, stub_ord, dataoff):
+    """Subrecord bytes for one LEDATA chunk's sites (mpo = cellrel -
+    dataoff; manifest order = iso order per cell; TASM ascending-mpo
+    convention coincides for every measured chunk)."""
+    subs = bytearray()
+    for e in sites:
+        mpo = e["mpo"]
+        assert 0 <= mpo < 0x400, f"mpo {mpo:#x} >= 0x400"
+        cls = e["route"].split("_")[0]
+        b0 = LOC_HEAD[cls] | ((mpo >> 8) & 3)
+        lo = mpo & 0xFF
+        if e["route"] == "st2_add_fd56":
+            subs += bytes([b0, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
+            continue
+        d = struct.pack("<H", e["disp"] & 0xFFFF)
+        if e["route"].endswith("_fd52"):
+            subs += bytes([b0, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) + d
+        elif e["route"] == "st2_self_T0":
+            subs += bytes([b0, lo, 0x50, 1]) + d
+        elif e["route"] == "st3_cross_stub":
+            subs += bytes([b0, lo, 0x50]) + omf_idx(stub_ord[e["stub"]]) + d
+        else:
+            raise KeyError(e["route"])
+    return bytes(subs)
+
+
+def inject(path, cell, man):
+    stem = os.path.basename(path)[:-4]
+    sites = sorted(cell["sites"], key=lambda s: s["idx"])
+    cell_start = cell["cell_start"]
+    for s in sites:
+        s["cellrel"] = s["soff"] - cell_start
+    data = open(path, "rb").read()
+    recs = parse_records(data)
+    m = obj_gate.parse_obj(path)
+
+    # idempotence: any existing fixup at a manifest cellrel -> already
+    # injected (or foreign debt) - refuse loudly, never double-splice.
+    have_rels = set()
+    for seg_i, fxs in m.fixups.items():
+        for fx in fxs:
+            have_rels.add(fx[0])
+    clashes = sorted({s["cellrel"] for s in sites} & have_rels)
+    if clashes:
+        print(f"{stem}: fixups already at "
+              + ",".join(f"{c:#x}" for c in clashes)
+              + " - stem already injected, skipped")
+        return 0
+
+    # seat words must be iso-true (the DB-verbatim image law) and the
+    # live disp must recompute from them (no stale-manifest-word class).
+    img = m.images[1]
+    for s in sites:
+        w = struct.unpack_from("<H", img, s["cellrel"])[0]
+        assert w == s["word"], (f"{stem}: seat {s['soff']:#06x} image "
+                                f"word {w:#06x} != manifest {s['word']:#06x}")
+        sp = man["stub_pos"][s["stub"]] if "stub" in s else None
+        if s["route"] == "st2_add_fd56":
+            pass
+        elif s["route"] == "st2_self_T0":
+            assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
+        elif "stub" in s:
+            assert s["disp"] == (s["t2"] - w - sp) & 0xFFFF
+        else:
+            assert s["disp"] == (s["t2"] - w - s.get("anchor_pos", 0)) & 0xFFFF
+
+    # EXTDEFs (fold base + anchors + additive publics), then stubs
+    extidx_of = add_extdefs(recs, sorted(cell["exts"]))
+    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
+
+    # group sites per hosting LEDATA; ONE FIXUPP per chunk, iso order
+    chunk = {}
+    for k, (t, body) in enumerate(recs):
+        if t != REC_LEDATA:
+            continue
+        off = struct.unpack_from("<H", body, 1)[0]
+        dlen = len(body) - 3
+        for s in sites:
+            if off <= s["cellrel"] < off + dlen:
+                s["mpo"] = s["cellrel"] - off
+                s["led_dlen"] = dlen
+                chunk.setdefault(k, []).append((s["mpo"], s))
+    assert sum(len(v) for v in chunk.values()) == len(sites), \
+        f"{stem}: site LEDATA cover mismatch"
+    for k in sorted(chunk, reverse=True):
+        rows = sorted(chunk[k])
+        subs = build_subs([s for _rel, s in rows], extidx_of, stub_ord,
+                          _dataoff(recs[k]))
+        recs[k + 1:k + 1] = [[REC_FIXUPP, subs]]
+
+    out = emit_records(recs)
+    open(path, "wb").write(out)
+
+    # self-check via the repo parser: every site surfaces with the right
+    # span and target kind; LEDATA images byte-identical.
+    m2 = obj_gate.parse_obj(path)
+    got = {}
+    for seg_i, fxs in m2.fixups.items():
+        for fx in fxs:
+            got.setdefault(fx[0], []).append(fx)
+    ok = 0
+    for s in sites:
+        fxs = got.get(s["cellrel"])
+        assert fxs, f"{stem}: self-check miss at {s['cellrel']:#x}"
+        fx = fxs[0]
+        span = {"st3": 4, "st5": 4, "st2": 2}[s["route"].split("_")[0]]
+        # band-5 law: a subrecord straddling its LEDATA end anchors only
+        # the in-record part (clamp; render-neutral, the 0x303 precedent)
+        exp_span = min(span, s.get("led_dlen", 10**9) - s["mpo"])
+        assert fx[1] == exp_span, (f"{stem}: span {fx[1]} != {exp_span} "
+                                   f"at {s['soff']:#06x}")
+        if "sym" in s:
+            assert fx[2] == "ext" and m2.extdefs[fx[3] - 1] == s["sym"], \
+                (f"{stem}: ext tuple {fx} at {s['soff']:#06x}")
+        elif "stub" in s:
+            assert fx[2] == "seg", f"{stem}: stub tuple {fx}"
+        else:
+            assert fx[2] == "seg" and fx[3] == 1, \
+                f"{stem}: T0 tuple {fx} at {s['soff']:#06x}"
+        ok += 1
+    print(f"{stem}: injected {ok}/{len(sites)} sidecars "
+          f"(EXTDEF +{len(cell['exts'])}, stubs {len(stub_ord)}, "
+          f"{len(out)} B (was {len(data)})")
+    return ok
+
+
+def _dataoff(rec):
+    return struct.unpack_from("<H", rec[1], 1)[0]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--work", default=".vm/work/SKEL27/OBJ")
+    ap.add_argument("--manifest", default=os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "ext8_sites.json"))
+    ap.add_argument("--stem", action="append", default=[])
+    a = ap.parse_args()
+    man = json.load(open(a.manifest))
+    stems = a.stem or sorted(man["cells"])
+    total = 0
+    for stem in stems:
+        p = os.path.join(a.work, f"{stem}.OBJ")
+        if not os.path.exists(p):
+            sys.exit(f"missing staged OBJ: {p} (TASM the stems first)")
+        total += inject(p, man["cells"][stem], man)
+    n = sum(len(c["sites"]) for c in man["cells"].values())
+    print(f"total: {total}/{n} ord-8 sidecar seats across {len(stems)} cells")
+    if total not in (0, n):
+        sys.exit(4)
+
+
+if __name__ == "__main__":
+    main()

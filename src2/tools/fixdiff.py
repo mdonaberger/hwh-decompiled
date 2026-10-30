@@ -187,8 +187,17 @@ def main():
                   f"tgt-seg={k[3]:3d}  x{v}")
 
     if a.json:
+        def _enc(o):
+            if isinstance(o, dict):
+                return {k: _enc(v) for k, v in o.items()}
+            if isinstance(o, (list, tuple)):
+                return [_enc(v) for v in o]
+            if isinstance(o, (bytes, bytearray)):
+                return o.hex()
+            return o
         with open(a.json, "w") as f:
-            json.dump({"ord": a.ord, "target": T, "cand": C}, f, indent=1)
+            json.dump({"ord": a.ord, "target": _enc(T), "cand": _enc(C)},
+                      f, indent=1)
         print(f"\nJSON written: {a.json}")
     return 0
 

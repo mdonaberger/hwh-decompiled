@@ -75,4 +75,13 @@ FN0187:
 ;   0x0435 st2 -> (42,0x0000)
 
 SEG27C  ENDS
+
+; UA2 PROVIDER STUB (175 Ruling 3, readout 004-exe-ua2): zero-length
+; FAR_DATA stub - the IN-MODULE SEGDEF whose index datum the seat row's
+; fd50 form binds (the injected fd50 restamp: ua2_fix.py / ua2_sites.json).
+; TLINK absorbs a 0-B SEGDEF into its class physical (the C0WH _FARDATA
+; precedent: rides ord 42's base, creates no physical, takes no ordinal)
+; and renders (2,0,0,42,disp-1) = iso.  No bytes, no publics, no group.
+_FARDATA SEGMENT PARA PUBLIC 'FAR_DATA'
+_FARDATA ENDS
         END

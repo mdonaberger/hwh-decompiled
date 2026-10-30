@@ -27,6 +27,8 @@ def records(d, start=0):
 def obj_symbols(path):
     """Return (module_name, segdefs[(name,class,align,comb,len)], extdefs, pubdefs)."""
     d = open(path, "rb").read()
+    if not d:
+        return None  # boot residue: 0-B retired-carve OBJs (T337CT class)
     start = 0
     if d[0] == 0xF0:  # lib: page through all modules
         out = []
@@ -135,7 +137,10 @@ def main():
         p = f"{base}/{rel}" if base != CACHE else f"{CACHE}/{rel}"
         if not os.path.exists(p):
             continue
-        mod, segs, exts, pubs = obj_symbols(p)
+        r = obj_symbols(p)
+        if r is None:  # 0-B residue / lib page: skip (pre-existing contract)
+            continue
+        mod, segs, exts, pubs = r
         print(f"=== {rel} ({alias or mod}) module={mod}")
         for name, cls, align, comb, seglen in segs:
             print(f"    SEG name={name!r} class={cls!r} align={align} comb={comb} len={seglen}")

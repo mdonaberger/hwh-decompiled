@@ -11,17 +11,23 @@
 
         EXTRN   @Op1_41cb$qnv:FAR
         EXTRN   @Op7_0126$qnv:FAR
+        PUBLIC  @Op15_06de$qnv
+        PUBLIC  @Op15_06f5$qnv
+        PUBLIC  @Op15_0736$qnv
+        PUBLIC  @Op15_0791$qnv
 
 SEG15C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG15C
 
 FN06de:
+@Op15_06de$qnv:                         ; = FN06de (U-C pubdef re-pin @ 0x06de)
         DB 08ch, 0d0h                                  ; 0x06de
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x06e0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x06ea 9a +st3 -> (1,0x41cb) EMITTED
         DB 033h                                        ; 0x06ef
         DB 0c0h, 01fh, 05dh, 04dh, 0cbh                ; 0x06f0
 FN06f5:
+@Op15_06f5$qnv:                         ; = FN06f5 (U-C pubdef re-pin @ 0x06f5)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h ; 0x06f5
         DB 0c0h                                        ; 0x0700
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0701 9a +st3 -> (1,0x41cb) EMITTED
@@ -30,6 +36,7 @@ FN06f5:
         DB 0ffh, 01fh, 05dh, 04dh, 0cbh, 0ebh, 00bh, 0c4h, 05eh, 006h, 026h, 08bh, 057h, 00dh, 026h, 08bh ; 0x0720
         DB 047h, 00bh, 01fh, 05dh, 04dh, 0cbh          ; 0x0730
 FN0736:
+@Op15_0736$qnv:                         ; = FN0736 (U-C pubdef re-pin @ 0x0736)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0736
         DB 033h, 0c0h                                  ; 0x0740
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0742 9a +st3 -> (1,0x41cb) EMITTED
@@ -40,6 +47,7 @@ FN0736:
         DB 006h, 026h, 0c4h, 05fh, 01fh, 026h, 003h, 047h, 040h, 026h, 013h, 057h, 042h, 01fh, 05dh, 04dh ; 0x0780
         DB 0cbh                                        ; 0x0790
 FN0791:
+@Op15_0791$qnv:                         ; = FN0791 (U-C pubdef re-pin @ 0x0791)
         DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0791
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x079d 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 01fh, 026h, 08bh, 047h, 008h, 026h, 00bh, 047h ; 0x07a2

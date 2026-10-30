@@ -191,7 +191,10 @@ FN03a0:
         DB 0a1h, 00ah, 00ch, 089h, 046h, 0fch, 08bh, 046h, 006h, 0a3h, 00ah, 00ch, 08bh, 046h ; 0x03b2
         DB 0fch, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x03c0
 FN03c8:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh ; 0x03c8
+@Op12_03c8$qnv LABEL BYTE
+        PUBLIC @Op12_03c8$qnv
+        DB 08ch    ; 0x03c8 (mint @Op12_03c8$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh    ; 0x03c9
         DB 08eh, 0d8h, 0b8h, 004h, 000h                ; 0x03d0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x03d5 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh          ; 0x03da
@@ -202,7 +205,10 @@ FN03c8:
         DB      09ah, 0ffh, 0ffh, 000h, 000h   ; 0x040f 9a ff ff 00 00 - st3 -> (12,0x0447) (BandRec43-002 PARK-ALL per CEO final law: iso bytes 9a ff ff 00 00 kept, zero records; NOSMART fold falsified the CALL rows in-boot; st3_sites.json cls-f = unwired derivation)
         DB 083h, 0c4h, 00ah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0413
 FN041d:
-        DB 08ch, 0d0h, 090h                            ; 0x041d
+@Op12_041d$qnv LABEL BYTE
+        PUBLIC @Op12_041d$qnv
+        DB 08ch    ; 0x041d (mint @Op12_041d$qnv)
+        DB 0d0h, 090h    ; 0x041e
         DB 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0420
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0429 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 000h                                  ; 0x042e

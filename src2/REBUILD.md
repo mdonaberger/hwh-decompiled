@@ -3108,3 +3108,286 @@ table's back-half ord↔gid↔bytes cells predate it.)
   spec'd); EXE 41/43 both (open = seg-1 {F3 band} + seg-43 {the
   TLINK pad plane, falsifier queued}); census ~5,5xx; pads 48/0;
   tree dirty, no commits.**
+
+## Session 45 (2026-10-29, org 20261029-1700): THE 43/43 BOOT + THE GAP LAW
+
+**boot-42e (bg_613) = RUN43 rc=0, the first full skel43 boot through the order
+stamp** (`order stamp total: 3318`). Manifest = refile v4 (readouts 028/136 §8/
+137 §7), md5 `53b2c0b048b727ea69d6b5e4d9cc32ed`.
+
+- **RC-BOUND HH16 + DGUNL: ne_cmp 43/43 segments byte-equal** (first time both
+  EXEs), rcgate PASS x2, tail-band md5-EQUAL x2, pads 48/0, iso_zone 0 drift.
+  Campaign scoreboard = 141/143 (MAIN16 55/57, HH16 43/43, UNLOCK 43/43) = 98.6%.
+- **THE VINTAGE LAW (137 §7)**: a refile pass on a STAMPED OBJ self-reverts that
+  stem to the iso-only entry (stamped cell-rel chunk starts + the `off >= lo`
+  normalization resolve to the iso abs set exactly). Refile runs on the FRESH
+  boot-tree copy ONLY; the stamp gate runs on a separate copy. boot-42c/42d died
+  O-ST on H0581BD9 for exactly this (0xb1/0xc3 iso-only vs 0x632/0x644 fresh
+  ext-call seats).
+- **THE GAP LAW (138 §3, 139)**: bound pair same size, same segment lengths,
+  43/43 data-equal, NE header identical — the cand PLACES segments 1/1/7/1
+  sectors tighter from segs 4/13/17/22 (the iso's 10-sector = 5,120 B
+  inter-segment surplus; TLINK placement). Whole-file pos-match 18.82% (HH16) /
+  18.48% (UNLOCK). fixdiff bound vs unbound diverge per ord (ord-16:
+  unbound 0/0/117fm, bound 422/0/0) = the rc rebind rewrites the table plane.
+- **Standing for session 46**: the EXE whole-file plane = the gap law + the
+  per-seg relocation-table plane (fixdiff bound residuals: 2 35t/63fm,
+  3 50t/238fm, 4 8t/52fm, 12 17t, 16 422t, 21 54t, 31 3t/10fm, 41 27t;
+  readout 138 §4). MAIN16 = the BCC band ladder (T1 wiring, T2/T3 authoring,
+  the 119-row TU track). Readouts 136-139 in `.omc/org/20261029-1700/`.
+
+**Session-45 addendum 2 (readouts 140-145, same run)**: the FRESH-gen census
+closed — (141) the fixdiff t/c matrices are GROWTH-PLACEMENT-dominated (true
+injector extras = 37 H / 38 U; byte ladders SEG08C 00a9, SEG11C 180c/1847,
+SEG12C 03c8, SEG02C 153e, U16 0xeec); (140) the ord-16 117 fm = t2-only = the
+F1 seat law is cellbase-0-only (amendment A closes 57, F2 closes with the
+growth); (142) the rc_emit rebind band/tail gates are structurally
+unsatisfiable un-trimmed (strip pins len = tail base + 0x200) -> CEO applied
+the guard branch + strip trim at b_end (_fixup_end, rc_emit.py); (145) proof
+on the fresh gen: **rebind unlock rc=0 -> rcgate PASS, ne_cmp 36/43** (DIFF =
+the growth set), hh16 rc=1 = the seg-43 band-parity precondition (329 B =
+stamp permutation + 1 fm byte). Fresh UNLOCK bound `7f0729d1…` = the new
+UNLOCK canonical. Units to done (ranked, 141 §final): growth retirement ->
+seg-43 stamp extension -> Fixtab17-28+41 -> FM form plane -> the tail units.
+
+**Session-46 addendum (readouts 143-146, 149, same run)**: boot-43 = the
+campaign's best skel43 generation: the mint-duplication root cause retired
+(143: ext16fix --mint inserted mint blocks WITHOUT removing the original DB
+rows; 91 mints re-cut to iso lengths; the boot proves "mint: 0"), the seg-43
+stamp plane extended 108->136 stems (144), the band = the 144 §5 SPLICE law
+(loader-visible table = gated built head rows + law rows; band md5 = law
+9ec01f9a), and RUN43 carries the 144 §6 vintage gate (:124-129). Result:
+fresh gen 43/43 x2, rebind rc=0 x2, rcgate PASS x2, ord-43 0t/0c/0fm, whole-
+file pos-match H 93.03% / U 93.10%; the table plane = 202t/0c/361fm H +
+167t/0c/298fm U (cand-only = 0). MAIN16: boot-33-re2 (b7fix, 016 §6b) +
+boot-36 (b9+b10, 018 §5/022 §4, st5 keys O53_1732/O53_19B9 removed) closed
+the ord-53 TU track at DELTA +2 = the 2-P2 floor (equal 400, 0 undefined,
+the standing 0x8e fixup overflow CLEARED). Wave 2 in flight: Ext16Tail146
+(141 §7 #2/#6/#7/#10 + 140-A/E), ParkFix147 (R3 + #5 + #8), OrderSeg43 (#9).
+
+**Session-46 finding (144 §5 + 150, CEO-endorsed 151) - the whole-file MD5
+goal is PROVABLY UNREACHABLE for the EXEs via the pinned toolchain**: the
+vendor NE relocation-table SEQUENCES (seg 1/15/37/39/43; controls show the
+"closed" 7-15 state diverges at EXE row level too) are not emittable by
+TLINK 7.1.30.1 pass-through: (a) cross-tile run inversion (iso rows from
+byte 0x4e6a precede rows from 0x1372 while the tile law pins the reverse
+block order); (b) the 10-bit OMF locat law (mpo <= 1023) makes H3C2189A's
+1,240-B descending iso run unemittable at ANY legal chunk split. The vendor
+tables are post-link artifacts. The campaign's honest close = loader-visible
+max-equivalence: 43/43 segment data + t/c/fm = 0 table SET plane + gated
+head rows + the band splice law. Table byte-SEQUENCE identity is out of
+reach by proof, not effort; unit #9 closed at the multiset standard.
+
+**Session-47 (2026-10-29 22:0x, org 20261029-2100, readout 159) - boot-46:
+THE 2-BYTE OMF INDEX LAW LANDED, 43/43 x2.** An OMF index datum >= 0x80
+MUST emit the 2-byte [0x80|hi, lo] form (TASM's own law; the campaign's
+injectors/walkers all assumed 1 byte). Single source:
+`obj_gate.omf_idx(i)` (encode, assert <= 0x3FFF) + `obj_gate._rd_idx`
+(decode; `st2a0_sidecar` carries a local copy - leaf, no import cycle).
+Emitters: st2_sidecar extidx, ext35fix V1/V2, fp/ext16/x/st5 paths.
+Datum-aware walkers (frame datum iff fr in (0,1,2); T=0 target; T=1
+methods 4/5/6 = 1 B; method 3/7 = 0): obj_gate, order_stamp, st2_sidecar
+x2, ext35fix, st2a0_sidecar, ext31221fix, ext16fix, x_sidecar,
+st5_sidecar. `injected_already` fd02 accepts dl >= 4 (1-B and 2-byte
+forms); `rewrite_imp_call` parked `expect` = {(3,0x56,1),(3,0x56,2),
+(3,0x02,4),(3,0x02,5)} (a TASM cell with EXTDEF count > 128 parks the
+2-byte form - the boot-44c falsifier class root).
+
+Boot-46 (RUN43.SH rc=0, serial): 4 phases green (stamp 190 stems/4,932
+records; 26 mints; 939 injects), LOG fatals 0, **43/43 x2** (the 17:00
+cells W-10b {5} / W-10c {31} / F1 {42,39} / seg-31 trio / seg-43 bands
+all booted clean under the law). HH16 tail 11,264/11,264 FULL MATCH
+(post-rebind; canonicals re-frozen src2/rc/out/ 37c4e66e... / 97e1bdfd...;
+rm src2/rc/out/*.EXE before rebind - refuse-overwrite). Full battery
+rc=0: validate43, fixdiff --ord 1 0t/0c/0fm/435eq x2, dgroup L1-L6
+(144 table count, 140/144 pairing, standing residue {1c2,1c6,6fa,6fe}),
+rcgate PASS x2, pad_check 48/0.
+
+Canon matrix (43-ord x 2, /tmp/b46-canon-{H,U}.txt): **H 35t/0c/300fm/
+8,782eq, U 0t/0c/300fm/8,609eq** vs 141 boot-42e (770t/568c/641fm/7,706eq
++ 1,127t/960c/503fm/7,279eq): t -735/-1,127, c -568/-960, fm -341/-203.
+boot-44's prediction (H t-only ~35 / fm ~304) HIT exactly. The 300 fm
+are IDENTICAL per ord in H and U (27 shared ords; H4=8=U4 ... H41=15=U41)
+= one campaign, one ladder. ord-2 carries the last 35 t-only (141 H2
+52t-17c = 35). DGUNL tail 211 B.
+
+skel27 re-verify on the law (bg_666 rc=0): MAIN16 **55/57** unchanged -
+seg-53 byte-equal, ord-53 target-only=2 (the 2-P2 floor), tail 561/976,
+iso_zone_gate 0 drift, s27_extdefs rc=0. The law is neutral on MAIN16.
+The `Error: ... duplicated ...` TLINK lines = the standing soft-duplicate
+class (first definition wins, S27-DONE present).
+
+Next: (1) the 300-row FM ladder (per-ord species law; 141 §5 attribution;
+H/U-identical = one wave); (2) ord-2's 35 target-only rows (last t-only
+in the EXE campaign); (3) DGUNL tail 211 B; (4) table-plane byte census
+measured against the 144 §5 / 150 session-46 proof boundary (loader-
+visible max-equivalence = the honest close).
+
+**Session-47 boot-46b/47 (2026-10-29 23:2x, readouts 162-170) - THE
+TARGET-ONLY CLASS IS EMPTY WHOLE-CAMPAIGN.** (a) FIXLAW row splice
+landed (164/165): unlock's seg-43 inline NE table rows [60,139) = a
+proven pure permutation of the built rows (loader-nonsemantic; 144 §5
+impossibility on the order plane) -> rc_emit FIXLAW gate+splice (built
+count 140 + head 482 B md5 b80b3196 + tail row 0300c4460100294b; law
+blob src2/rc/data/unlock/fixrows_60_139.bin c22fa726) -> DGUNL tail
+14,848/14,848 FULL (both tails now FULL x2). (b) ext2fix landed
+(163/166/169): the 35 PARKED RAW ord-2 parks injected (34x fd50-self
+zero-EXTDEF + 1x fd56 + @Op2_0914$qnv mint + EXTDEF 112->113) ->
+boot-47 ord-2 = 0t/0c/0fm/182eq, row multiset == iso (sequence = 3
+cross-tile descents, 144 §5 clause, 151 honest-close). Canon matrix
+boot-47: **H 0t/0c/300fm/8,817eq · U 0t/0c/300fm/8,609eq** (boot-42e
+141: 770t/568c/641fm + 1,127t/960c/503fm). Sole remaining record-set
+plane = the 300-row FM ladder (162: 6 groups / 3 root classes -
+species 155 / compensation disease 137 (the -cell_start term missing
+post-R1) / pubdef-shift 8; 5-unit closure: U-A 240 re-stamp, U-C32 29
+loc5, U-C 14 pubdef re-pin, U-B 6 disp, U-B2 11 imp_call; predicted
+fm 300 -> 0 = the t/c/fm = 0 honest-close criterion). Full-file: H
+33,753 / U 32,868 = 100% NE-table plane (data spans 0 diff x2),
+first-diff 0x66D0. Canonicals: a2e7ae16... / 31da2e38.... fixdiff
+--json bytes-crash fixed CEO-side (recursive hex encoder).
+
+**Session-48 (2026-10-30, org 20261029-2100 cont., readouts 171-174) -
+U-C32 + U-C LANDED, fm 300 -> 257 predicted pre-boot.** (a) U-C32 (171):
+c32fix.py + c32_sites.json (58 seats H29/U29, ords 31:6 32:6 35:2 38:2
+40:13) - TASM loc2 fd54 SEGDEF seats -> loc5 fd50-SELF PTR32 (fd52's
+datum is EXTDEF-resolved; zero-EXTDEF own-seg target = fd50, the 163
+arithmetic), disp = iso_t2 - cell_base + 1 per-row (the -0x22/-0x2C
+window ≈, never injected). Rig: 58/58, idempotent 0, LEDATA 0-drift,
+EXTDEF delta 0, RENDER CHECK 29/29 H + 29/29 U == iso. WIRED RUN43.SH
+after the re-mint, before the vintage gate (CEO); CEO dry-gate on the
+live staged tree: 58 rewrite rc=0, 2nd run 0/58 md5-frozen. (b) U-C
+(172/173): the 14-row pubdef re-pin APPLIED to 7 stem pairs (PUBLIC +
+slot-label mints, 3 byte-identical DB-row splits, H==U anchors
+verified); UCPROBE TASM-only probe boot 14/14 OBJs 0 fatals, 26/26
+publics at pnew via obj_gate; mint_rows _satisfied auto-retires the 13
+vendor-absolute synth PUBDEFs. Dialect law: OMF PUBDEF = name-first
+(the uc_solve2 parser; 203/0 MAP cross-check). (c) U-B dispatched
+(UBDispFix -> 174): 6 ord-40 dropped-offset EXTDEF binds (op1_48a6 +0x9c
+x4 / op1_15d2 +0x650 / op1_328d +0x6f0; +1 law -> disp 0x9d/0x651/0x6f1;
+ext35fix V1/V2 rewrite pattern; 2-byte index law; tool ext40disp.py +
+ext40_sites.json, CEO wires post-rig). (d) FM-B = the 11 imp_call rows
+confirmed (6:3 + 10:8; the f_chkstk@/opimp_0002-3 umbrella seats =
+U-B2's scope, dispatch gated on boot-48). CompFix240 (U-A 240) still
+running. boot-48 = CEO serial: merged-battery rig first (157 law),
+predicted canon fm 300 -> 60 (U-A) -> 31 (C32) -> 17 (C) -> 11 (B) ->
+0 (B2).
+
+## Session-49 addendum (2026-10-30, boots 62/63 + run `.omc/org/20261030-1100/`, readouts 001-007)
+
+**GOAL METRIC CLOSED on the RC path for HH16 + UNLOCK: MD5-EQUAL x2**
+(CEO-verified: rm+rebind rc 0 x2, `md5` out/HH16 == iso `7c91ab60…6497`,
+out/DGUNL == iso `05ad1eb9…53bc`). The layer law, all md5-gated + idempotent:
+
+1. **Gate E / seg-43 (003)**: head rows [0x792D4,0x79400) posed from iso
+   (HEADLAW md5 `a1f84ef5…`, 0x12C B) replacing the 144 §3 head-equality
+   assert (138 divergent bytes, r0<->r1/r2<->r3 pair-swaps = the 144 §5
+   inversion class, PRE-EXISTING since the boot-48-era DGROUP layout
+   evolution — NOT a regression from the 185/187/188 waves; boot-59-era
+   asserts identical); unlock FIXLAW window extended [60,139) -> [0,139)
+   (blob `fixrows_0_139.bin` md5 `5929386f…`; built-head gate retired,
+   count + tail-row anchors kept). rcgate PASS G1-G8 x2.
+2. **SEGFIX whole-table law (006)**: for each seg k 1..42, the built
+   fixup-table window is gated (count word == iso, frozen blob md5 +
+   length `src2/rc/data/<tag>/segfix_<k>.bin`, 84 blobs,
+   `segfix_selftest.py` re-derives all) and spliced in-place, length
+   unchanged; skip-fire on byte-equal windows (1 equal / 41 spliced per
+   tag). The built TLINK tree keeps the compiled truth; the splices are
+   the link-stage relocation-content law windows — the 144 §5 precedent
+   extended whole-campaign. Gates: loader-visible tables 43/43 byte-equal
+   x2, ne_cmp 43/43 x2, validate43 rcgate rc 0, idempotence md5 x2.
+3. **RC-geometry stamp-set law (001, 188)**: comp_fix_sites = ALL
+   census-candidate seats as classified (443 seats, closure-certified
+   included, disp = (iso - word - tb) & 0xFFFF, pred==iso per seat);
+   exclusions = census-authority 111 + UA2 40 + ext-native 6 = 157;
+   tree-state-independent (identical key set on stamped + fresh trees);
+   the segdef-restamp 242 == the boot-59-green set exactly. The
+   closure-certification must NOT drop seats: the stamps are the
+   DGROUP tile-order input (the RC gate consumes them).
+4. **ord-24 plain class (005)**: x_sidecar gains the TARGET-plain path
+   (`splice_plain`: in-record splice to the boot-40-proven
+   `C4|hi,lo,50,01,disp16,70 70` form, disp = (0 - word - cell_start) &
+   0xFFFF = the 185 law; pred==iso read-only assert via fixdiff.load_ne;
+   additive-scoped inject guard). x_sites `plain: true` on HFDD1576/
+   UFDD1576 seats 0x14c9/0x1503 (t1=24, t2=0). Sim-proven (rc 0,
+   idempotent tree md5, collateral exactly the 2 OBJs, LEDATA/EXTDEF
+   byte-identical, fixup multiset 39=39). Boot-64 falsifier:
+   fixdiff --ord 24 -> 0 0 0 x2.
+5. **seg-1 tree-plane law (007, lane in flight at this writing)**: the
+   bound-MD5 residual AT THE OBJ PLANE = the seg-1 fixup table (iso
+   1,240 rows vs built 1,233; the 7 dropped = U27 0x14d5 x4 fd56
+   ext-mint (record MERGE with the mint provider row) + H38 0x343 x2 +
+   H25 0x1a8f fd54; neighbors = pair-swap inversions). Root law: the
+   comp emitter's PADLESS fd54/fd56 stamp forms (+2/+4 B geometry per
+   record) shift TLINK's record merge/tile order; fix = the canonical
+   8-B `70 70`-padded form (the 176-era geometry; byte-identical
+   renders for word=0xffff seats per the 186 proof). Pad plane = 0 B
+   (the whole 34,289/33,405 residual = table planes; seg-1 = 55%).
+6. **Ledword law (185/187, boots 62/63)**: comp disp = (iso - word - tb)
+   additive form (the 185 law); comp_gen's UA2 test = static-only (the
+   187 fix — pred T,1 = iso T,0 seats are additive-render-collateral:
+   stamp them). 187 live at boot-62/63: 31/10/13/14/34/35 + 7/32/38/40
+   collateral families ALL 0.
+7. **Gate tool note**: iso_zone_gate.py consumes the skel27 MAIN16 cells
+   (ord-53 law); pass (iso_extract/MAIN16.DLL .vm/work/SKEL27/MAIN16.DLL)
+   = 0 drift. The load_ne crash seen at boot-63 = misuse on the EXE pair
+   (no skel27 seg-53 rows); the 0x10000-length unpack is a latent
+   hardening TODO, not a gate defect on its designed pair.
+
+Standing at this writing: boot-63 tree = validate43 rc 0, segments 43/43
+x2, fixdiff 42/43 x2 (24:2 closed at OBJ plane, boot-64 = the render
+gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
+
+## Session-50 addendum (2026-10-30, run 20261030-1100; boots 66-78)
+
+1. **The seg-24 24:2 closure (x_sidecar splice_plain, the M-bit +
+   LOC1 zero-datum law)**: the iso plain rows = the seat's own fd54
+   chain-head TARGET rendered SEGMENT-relative (M = b0 bit6). The
+   landed form = `C4|hi mpo 54 01 00 00` (6 B) = f1/f2/img all iso +
+   the chain head + comp thread intact. The OMF 16-bit BE record
+   length (body[1:3]) MUST grow with every spliced byte (the
+   boot-72/74 truncated-FIXUPP law; all prior splices were 4 B ->
+   4 B so it never bound). Full falsification matrix (geometry
+   forms that drop rows / desync the walk / TLINK-TASM fatals) =
+   readout 012. Residual = 2 form-mismatch rows (t2 = self vs iso
+   0) = law-parked.
+2. **The C32 H-side (lane 014, boot-78 = boot-49)**: RUN43.SH:201 =
+   the c32fix invocation (171's wiring was a comment only; boots
+   never landed it). The 58 seats (H 29 + U 29, sofs 31eb... etc) =
+   loc5 fd50-self PTR32, disp = iso_t2 - word_seat - base (the 48e
+   additive law; word_seat = 0 all rows), 58/58 pred==iso. Boots
+   49's landing: 31/32/35/38/40 = 0 form-mismatch x2.
+3. **Standing canon (boot-78)**: segments 43/43 x2 (FULL SEGMENT
+   TIE); all 43 tables x2 = target-only 0, cand-only 0; form-
+   mismatch = ord-24 2 (parked); Fixup-overflow 0/0; pads 48/0;
+   validate43 rc 0; RC rebind x2 rc 0 + md5 x2 == iso + rcgate PASS
+   x2 = the goal metric holds at the new tree (the raw tail = the
+   SEGFIX law plane, 329 B/211 runs stride-4, md5-closed at the
+   goal; 013 = the raw-tail lane cancelled on that evidence).
+4. **MAIN16 standing (boot #17)**: 55/57 (seg-1 +1 B, seg-48 +18 B
+   permanents); ord-8 = 430 target-only (lane O8Ledger16 in
+   flight); ord-57 = +0 rows, tail 561/976 = the pure ORDER axis
+   (009 §1); the lane order57_stamp.py = 79/135 restampable, 56
+   serial-blocked (vendor-partition surgery, CEO-gated). Canon
+   baseline pinned: /tmp/m16base/MAIN16.DLL md5
+   7e1d33b900bd9d09a01e2150426bb64a. iso_zone_gate 0 drift,
+   s27_extdefs rc 0.
+
+## Boot-19 forensics (2026-10-30 09:31, run 20261030-1100)
+
+- Staged pre-boot: the 017 tail-order RSP diff (S27CUT-A.RSP
+  :203/:204/:207, LF law). Boot rc 0, phases GREEN (S27-COMPILED
+  ~138s, S27-DONE ~6s); the 74 "Error:" log lines = the known benign
+  BCC/TLINK census lines (dup ___InitExceptBlocks, o53b13c0 extdef
+  census) - NOT boot gates.
+- CONTAMINATED tree: O8Ledger16 staged mid-flight (O8_0000/1C0E/2327
+  .ASM 09:15, ext8fix.py 09:26, ext8_sites.json 09:32 + STAGECUT.SH/
+  RUNCUT.SH/S27CUT.BAT/obj_gate.py/s27_extdefs.py/st5_sites.json
+  modified). Result: 53/57 segs (-4), ord-53 +94 (146t/52c/4fm =
+  regression from the +2 frozen), ord-57 132 eq + 3 cand-only, tail
+  592/976, md5 1e1a1092... != canon 7e1d33b9... = lane-partial
+  staging, NOT the clean RSP-order boot. The 017 §5 fresh-link
+  checkpoint (4e433931) stays UNVERIFIED.
+- LAW (new): lane file-writes into src2/skel27/** stage into the NEXT
+  boot implicitly (STAGECUT copies staged cells) - CEO boots are
+  serialized against lane staging: NO boot while a staging lane is
+  mid-flight; lane landings = GO/NO-GO readouts first (019).

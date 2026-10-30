@@ -56,6 +56,8 @@ import argparse, json, os, struct, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "skel27"))
 import obj_gate  # parse_obj only
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fp_sidecar  # omf_idx / rd_idx - the 2-byte OMF index law
 
 REC_FIXUPP = 0x9C
 REC_EXTDEF = 0x8C
@@ -136,13 +138,13 @@ def inject(data, sites):
                 if frame == 3:
                     q += 2
                 elif frame not in (4, 5):
-                    q += 1
+                    _d, q = fp_sidecar.rd_idx(body, q)
             if T == 0:
-                q += 1
+                _d, q = fp_sidecar.rd_idx(body, q)
             elif (targ & 3) == 3:
                 q += 2
             else:
-                q += 1
+                _d, q = fp_sidecar.rd_idx(body, q)
     # insert EXTDEF before the first LEDATA (fp_sidecar law)
     if newnames:
         body = bytearray()
@@ -188,7 +190,7 @@ def inject(data, sites):
             # (additive fold without compensation; XSegRevert render-law
             # flag, 110 addendum).  6-byte record.
             b0 = 0xD4 | ((mpo >> 8) & 3)
-            subs += bytes([b0, mpo & 0xFF, 0x52, idx[s["name"]], 0x01, 0x00])
+            subs += bytes([b0, mpo & 0xFF, 0x52]) + fp_sidecar.omf_idx(idx[s["name"]]) + bytes([0x01, 0x00])
         recs.insert(li + 1, [REC_FIXUPP, bytes(subs)])
     return emit_records(recs), len(todo)
 
@@ -258,13 +260,13 @@ def main():
                     if frame == 3:
                         q += 2
                     elif frame not in (4, 5):
-                        q += 1
+                        _d, q = fp_sidecar.rd_idx(b, q)
                 if T == 0:
-                    q += 1
+                    _d, q = fp_sidecar.rd_idx(b, q)
                 elif (targ & 3) == 3:
                     q += 2
                 else:
-                    q += 1
+                    _d, q = fp_sidecar.rd_idx(b, q)
                 if loc == 5 and fd in (0x52, 0x56):
                     got.add(led_off + mpo)
         if got != {s["rel"] for s in sites}:

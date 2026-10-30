@@ -30,13 +30,18 @@ FN0000:
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x000d 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c6h, 046h, 0fdh, 000h, 08ah, 046h, 0fdh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0012
 FN0020:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0020
+@Op2_0020$qnv LABEL BYTE
+        PUBLIC @Op2_0020$qnv
+        DB 08ch    ; 0x0020 (mint @Op2_0020$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x0021
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x002c 9a +st3 -> (1,0x41cb) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0c7h, 007h, 002h, 000h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 002h ; 0x0031
         DB 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 004h, 000h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h ; 0x0040
         DB 047h, 006h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 007h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x0050
 FN005f:
-        DB 08ch                                        ; 0x005f
+@Op2_005f$qnv LABEL BYTE
+        PUBLIC @Op2_005f$qnv
+        DB 08ch    ; 0x005f (mint @Op2_005f$qnv)
         DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 044h, 000h ; 0x0060
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x006c 9a +st3 -> (1,0x41cb) EMITTED
         DB 016h, 08dh, 046h, 0bah, 050h, 00eh, 0e8h, 0a6h, 0ffh, 083h, 0c4h, 004h, 0c7h, 046h, 0bch ; 0x0071; e8 -> 0x0020 intra-cell

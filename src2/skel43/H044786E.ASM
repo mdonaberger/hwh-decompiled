@@ -120,7 +120,10 @@ FN0447:
         DB 083h, 0c4h, 004h                            ; ; 0x67d
         DB 08bh, 046h, 0e0h, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; ; 0x680
 FN068c:
-        DB 08ch, 0d0h, 090h, 045h                      ; ; 0x68c
+@Op12_068c$qnv LABEL BYTE
+        PUBLIC @Op12_068c$qnv
+        DB 08ch    ; 0x068c (mint @Op12_068c$qnv)
+        DB 0d0h, 090h, 045h    ; 0x068d
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; ; 0x690
         CALL    FAR PTR @Op1_41cb$qnv                  ; ; 0x698 9a +st3 -> (1,0x41cb) EMITTED
         DB 06ah, 000h, 06ah                            ; ; 0x69d

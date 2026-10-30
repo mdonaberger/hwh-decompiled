@@ -49,14 +49,14 @@
 ; Segment census: fns 26/26 EQUAL count, span tables per binary (H fn 2,232 B + runs 5,154; U fn 2,227 B + runs 5,074; checksum-true both); fixups 757 H / 747 U; by-stype H st2 354 / st3 49 / st5 354; U st2 349 / st3 49 / st5 349. THE RELAY LAW (readout 003-relay-scope): same function set re-laid-out per binary; per-side cells + the per-binary length-equality gate.
 ; zone md5 f8bb3eb381be4520865afeea421dcaee fixups 87 span 736 B
 ; DEBT CLASSES (UNL side): st3 -> (1,*) CRT x29, (11,*) x2, (12,*) x1, (17,*) x1, (22,*) x3, (25,*) x1, (30,*) x1, (31,*) x1, (32,*) x2, (35,*) x2, (36,*) x2, (37,*) x3, (6,*) x1 (landed CRT band via EXT43 @Op1_* scaffolds; neighbor providers = EXT43 scaffolds; this round's real publics retire the @Op16_* set (x2)); IMP: none; ; ZERO self 9a far-calls (no fold sites); st5 x349 imm-lits (target-true, EXE DGROUP cutover rebind).
-; WIRING (applied same-round, ticket 001-exe-w10a): TASM /ml /t; SEG16C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PB2C pad was - between the SEG13C cells and the SEG17C cells; ticket 001-exe-w10a, the S43PB2C retirement - SEG16C was its only coverage; DEF ordinal 16 by first appearance); WORD SEGDEF at the 0x11cc start; mints 0 (the relay mint law: every walked fn start of this side; the EXT43 @Op16_* scaffolds RETIRE - real providers land).
+; WIRING (applied same-round, ticket 001-exe-w10a): TASM /ml /t; SEG16C group in the S43UNL.RSP target-offset order (this chain slots exactly where the S43PB2C pad was - between the SEG13C cells and the SEG17C cells; ticket 001-exe-w10a, the S43PB2C retirement - SEG16C was its only coverage; DEF ordinal 16 by first appearance); BYTE SEGDEF at the 0x11cc start (143 growth-retire: the FX16-S1 boundary shift starts this chain slot at odd 0x11cd after UEEC11CC's 735 B; WORD aligned made TLINK zero-pad +1 at 0x11cd - readout 143); mints 0 (the relay mint law: every walked fn start of this side; the EXT43 @Op16_* scaffolds RETIRE - real providers land).
 ; SESSION-19/20 LAW: DB-verbatim + far-call mnemonics only; gated by obj_gate.py --asm (TASM-truth). Ticket 001-exe-w10a, org run 20261024-1600, lane ExeW10a. THE RELAY LAW: per-side chains, per-binary length-equality gate (readout 003-relay-scope). WIRED same-round (RSPs + S43.BAT + STAGE43.SH).
 ; DEAD-TILE SPLIT: this cell STARTS at a split-law point (the oversized fn continues from 0x11cc; DB-verbatim; per-side split table - the relay law).
 ; DEAD-TILE SPLIT: this cell ENDS at a split-law point (the oversized fn continues in the next cell at 0x14ac; the split law: ticket 001-exe-w8, per-side fixup-window-safe bisection; cells stay DB-verbatim).
 
         .286
 
-SEG16C  SEGMENT WORD PUBLIC 'CODE'
+SEG16C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG16C
 
         DB 0beh, 003h, 000h, 000h                      ; 0x11cc; st2@0x11ce (22,0x02f2) RAW/DEBT

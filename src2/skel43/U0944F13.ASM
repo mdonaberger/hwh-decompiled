@@ -167,7 +167,10 @@ FN0c53:
         DB 083h                                        ; 0x0c6f
         DB 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh          ; 0x0c70
 FN0c76:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0c76
+@Op22_0c76$qnv LABEL BYTE
+        PUBLIC @Op22_0c76$qnv
+        DB 08ch    ; 0x0c76 (mint @Op22_0c76$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h    ; 0x0c77
         DB 0b8h, 002h, 000h                            ; 0x0c80
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c83 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 0ffh, 006h, 018h, 012h                ; 0x0c88

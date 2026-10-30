@@ -134,11 +134,11 @@ def extdef_names(body):
 def subrecord(variant, mpo, segidx, extidx, disp):
     b0 = 0xCC | ((mpo >> 8) & 3)          # M=1, loc=3
     if variant == "V1":
-        return bytes([b0, mpo & 0xFF, 0x02, segidx, extidx]) \
-            + struct.pack("<H", disp)
+        return (bytes([b0, mpo & 0xFF, 0x02]) + obj_gate.omf_idx(segidx)
+                + obj_gate.omf_idx(extidx) + struct.pack("<H", disp))
     if variant == "V2":
-        return bytes([b0, mpo & 0xFF, 0x00, segidx, segidx]) \
-            + struct.pack("<H", disp)
+        return (bytes([b0, mpo & 0xFF, 0x00]) + obj_gate.omf_idx(segidx)
+                + obj_gate.omf_idx(segidx) + struct.pack("<H", disp))
     raise SystemExit(f"unknown variant {variant}")
 
 
@@ -187,9 +187,9 @@ def inject(data, sites, variant, segidx=1):
                 if frame == 3:
                     q += 2
                 elif frame not in (4, 5):
-                    q += 1
+                    _d, q = obj_gate._rd_idx(body, q)
             if T == 0:
-                q += 1
+                _d, q = obj_gate._rd_idx(body, q)
             elif (targ & 3) == 3:
                 q += 2
             else:

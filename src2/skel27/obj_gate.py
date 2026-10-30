@@ -135,6 +135,21 @@ import sys
 LOC_SPAN = {0: 1, 1: 2, 2: 2, 3: 4, 4: 1, 5: 4}
 
 
+def _rd_idx(c, p):
+    """THE 2-BYTE OMF INDEX LAW (fix wave 2.5): a 1-byte index datum is
+    the 2-byte [0x80|hi, lo] form iff >= 0x80.  Returns (value, next)."""
+    x = c[p]
+    if x & 0x80:
+        return ((x & 0x7F) << 8) | c[p + 1], p + 2
+    return x, p + 1
+
+
+def omf_idx(i):
+    """Encode one OMF index datum (the 2-byte form iff >= 0x80)."""
+    assert 0 <= i <= 0x3FFF, f"OMF index {i:#x} > 14 bits"
+    return bytes([i]) if i < 0x80 else bytes([(i >> 8) | 0x80, i & 0xFF])
+
+
 class GateError(Exception):
     pass
 
@@ -300,7 +315,7 @@ def parse_obj(path):
                     if frame == 3:
                         p += 2
                     elif frame not in (4, 5):
-                        p += 1
+                        _d, p = _rd_idx(c, p)
                 if T == 0:
                     # Borland law (validated 2026-10-22 on the 18:22 boot
                     # T0000E8/T00E8A2D.OBJ, fixdata 0x56): 1-byte target
@@ -308,16 +323,14 @@ def parse_obj(path):
                     # (&3); NOT a thread number. e.g. `cc 10 56 0e` =
                     # st3 POINTER @0x10 -> EXTDEF 14 (@Op55_3cdd$qnv),
                     # matching the source's armed-trio call line.
-                    tidx = c[p]
+                    tidx, p = _rd_idx(c, p)
                     tkind = {0: "seg", 1: "grp", 2: "ext", 3: "abs"}[targ & 3]
-                    p += 1
                 elif (targ & 3) == 3:
                     tkind, tidx = "abs", struct.unpack_from("<H", c, p)[0]
                     p += 2
                 else:
-                    tidx = c[p]
+                    tidx, p = _rd_idx(c, p)
                     tkind = {0: "seg", 1: "grp", 2: "ext"}[targ & 3]
-                    p += 1
                 if targ <= 2:
                     # band-7 law (readout 016): target methods 0/1/2
                     # (SEGIDX+D / GRPIDX+D / EXTIDX+D) carry a 16-bit

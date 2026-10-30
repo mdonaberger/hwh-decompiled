@@ -75,7 +75,10 @@ FN0066:
         DB 083h, 0c4h, 006h, 01eh, 068h, 0d8h, 00ah, 00eh, 0e8h ; 0x0097; e8 -> 0x0000 intra-cell
         DB 05eh, 0ffh, 083h, 0c4h, 004h, 01fh, 05dh, 04dh, 0cbh ; 0x00a0
 FN00a9:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x00a9
+@Op8_00a9$qnv LABEL BYTE
+        PUBLIC @Op8_00a9$qnv
+        DB 08ch    ; 0x00a9 (mint @Op8_00a9$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech    ; 0x00aa
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                ; 0x00b0
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x00b5 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 0beh, 0d8h, 00ah, 0c4h          ; 0x00ba

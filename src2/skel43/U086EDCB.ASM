@@ -55,7 +55,10 @@ SEG12C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
 FN086e:
-        DB 08ch, 0d0h                                  ; 0x086e
+@Op12_086e$qnv LABEL BYTE
+        PUBLIC @Op12_086e$qnv
+        DB 08ch    ; 0x086e (mint @Op12_086e$qnv)
+        DB 0d0h    ; 0x086f
         DB 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 050h, 000h ; 0x0870
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x087b 9a +st3 -> (1,0x41cb) EMITTED
         DB 056h, 057h, 08bh, 076h, 00ch, 033h, 0ffh, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 014h, 026h, 08bh ; 0x0880
@@ -137,7 +140,10 @@ FN0a8d:
         DB 083h, 0c4h, 018h, 08dh, 066h, 0feh, 01fh, 05dh ; 0x0ac8
         DB 04dh, 0cbh                                  ; 0x0ad0
 FN0ad2:
-        DB 08ch, 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x0ad2
+@Op12_0ad2$qnv LABEL BYTE
+        PUBLIC @Op12_0ad2$qnv
+        DB 08ch    ; 0x0ad2 (mint @Op12_0ad2$qnv)
+        DB 0d0h, 090h, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h    ; 0x0ad3
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0ade 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 066h, 06ah, 000h, 0ffh, 076h, 008h, 0ffh ; 0x0ae3
         DB 076h, 006h, 00eh, 0e8h, 097h, 0ffh, 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh ; 0x0af0; e8 -> 0x0a8d intra-cell
@@ -185,7 +191,10 @@ FN0afd:
         DB 083h, 0c4h                                  ; 0x0c6e
         DB 008h, 08ah, 046h, 0e7h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; 0x0c70
 FN0c7c:
-        DB 08ch, 0d0h, 090h, 045h                      ; 0x0c7c
+@Op12_0c7c$qnv LABEL BYTE
+        PUBLIC @Op12_0c7c$qnv
+        DB 08ch    ; 0x0c7c (mint @Op12_0c7c$qnv)
+        DB 0d0h, 090h, 045h    ; 0x0c7d
         DB 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h ; 0x0c80
         CALL    FAR PTR @Op1_41cb$qnv                  ; 0x0c89 9a +st3 -> (1,0x41cb) EMITTED
         DB 0ffh, 076h                                  ; 0x0c8e

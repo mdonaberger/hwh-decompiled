@@ -82,6 +82,7 @@
         PUBLIC  @Op8_0997$qnv
         PUBLIC  @Op8_0a26$qnv
         PUBLIC  @Op8_0b95$qnv
+        PUBLIC  @Op8_0aa1$qnv
 
 SEG08C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG08C
@@ -225,6 +226,7 @@ FN0a26:
         DB 026h, 0ffh, 0b7h, 01ah, 001h, 026h, 0ffh, 0b7h, 018h, 001h, 0c4h, 05eh, 006h, 026h, 0c4h, 09fh ; ; 0xa80
         DB 018h, 001h, 026h, 0c4h, 01fh, 026h, 0ffh, 09fh, 0ach, 000h, 083h, 0c4h, 008h, 01fh, 05dh, 04dh ; ; 0xa90
         DB 0cbh ; 0x0aa0
+@Op8_0aa1$qnv LABEL BYTE                        ; = 0x0aa1 (U-C mint)
         DD      FAR PTR @Op8_0b95$qnv            ; 0x0aa1 -> (8,0x0b95) EMITTED
         DB 000h,000h,000h,000h ; 0x0aa5
         DD      FAR PTR @Op8_0bd9$qnv            ; 0x0aa9 -> (8,0x0bd9) EMITTED
