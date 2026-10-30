@@ -57,7 +57,13 @@ SEG07C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 000h, 000h, 000h, 058h, 04ch, 06fh, 061h, 064h, 052h, 065h, 073h, 000h; 0x0fc6
         DB 000h                                                                             ; 0x0fd4
         DD     FAR PTR @Op6_189f$qnv                                                        ; 0x0fd5 st3@ (6,0x189f) EMITTED
-        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0b8h, 0ffh; 0x0fd9 | st2@ (57,0x04e4) park @0x0fe6
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; pre-split piece
+; MINTS T2Ledger16 (readout 022): @Op7_0fe5$qnv - true-split at
+; the additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op7_0fe5$qnv
+@Op7_0fe5$qnv:
+        DB 0b8h, 0ffh ; 0x0fd9
+; | st2@ (57,0x04e4) park @0x0fe6
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                       ; 0x0fe7
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0ff1 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 001h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 001h; 0x0ff6

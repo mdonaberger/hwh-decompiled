@@ -87,6 +87,12 @@ python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 44 || {
   echo "FATAL: ext8fix failed (ord-44 ledger)"; exit 9; }
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 30 || {
   echo "FATAL: ext8fix failed (ord-30 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 42 || {
+  echo "FATAL: ext8fix failed (ord-42 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 35 || {
+  echo "FATAL: ext8fix failed (ord-35 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 14 || {
+  echo "FATAL: ext8fix failed (ord-14 ledger)"; exit 9; }
 CANON57="${CANON57:-/tmp/m16base/MAIN16-ext8.dll}"
 [ -f "$CANON57" ] || CANON57="$WORK/SKEL27/MAIN16.DLL"
 python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {

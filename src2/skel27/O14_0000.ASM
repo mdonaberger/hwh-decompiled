@@ -17,6 +17,11 @@
 SEG14C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG14C
 
+; MINTS T2Ledger16 (readout 022): @Op14_0000$qnv - the seg-14 offset-0 fold base
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op14_0000$qnv
+@Op14_0000$qnv  LABEL   BYTE
+
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x0000 | st3@ (1,0x4106) park @0x000d; st2@ (57,0x07b6) park @0x0001
         DB 0ffh, 000h, 000h, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech ; 0x000e | st2@ (57,0x07b6) park @0x0016
         DB 01eh, 08eh, 0d8h, 0b8h, 004h, 000h, 09ah, 0ffh, 0ffh, 000h, 000h, 066h, 08bh, 046h ; 0x001c | st3@ (1,0x4106) park @0x0023

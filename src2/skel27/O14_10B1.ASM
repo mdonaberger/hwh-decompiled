@@ -65,20 +65,37 @@ SEG14C  SEGMENT BYTE PUBLIC 'CODE'
         DB 06eh, 052h, 065h, 066h, 041h, 072h, 072h, 061h, 079h, 03ch, 045h, 078h, 070h, 072h ; 0x12c5
         DB 065h, 073h, 073h, 069h, 06fh, 06eh, 03eh, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h ; 0x12d3 | st3@ (4,0x2d35) park @0x12db
         DB 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x12e1
-        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x12ef | st3@ (14,0x1a67) park @0x12fb; st3@ (14,0x1bef) park @0x12f7; st3@ (14,0x12ff) park @0x12ef
+; MINTS T2Ledger16 (readout 022): @Op14_12ef$qnv - true-split at
+; the additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op14_12ef$qnv
+@Op14_12ef$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x12ef
+; | st3@ (14,0x1a67) park @0x12fb; st3@ (14,0x1bef) park @0x12f7; st3@ (14,0x12ff) park @0x12ef
         DB 000h, 000h, 010h, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 038h, 000h ; 0x12fd
         DB 044h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x130b
         DB 006h, 000h, 006h, 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 048h, 000h, 044h, 079h ; 0x1319 | st3@ (14,0x1bef) park @0x131d
         DB 06eh, 052h, 065h, 066h, 041h, 072h, 072h, 061h, 079h, 03ch, 050h, 06fh, 073h, 065h ; 0x1327
         DB 03eh, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h ; 0x1335 | st3@ (4,0x2d35) park @0x1337
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h ; 0x1343 | st3@ (14,0x135b) park @0x134b
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; pre-split piece
+; MINTS T2Ledger16 (readout 022): @Op14_134b$qnv - true-split at
+; the additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op14_134b$qnv
+@Op14_134b$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h ; 0x1343
+; | st3@ (14,0x135b) park @0x134b
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 010h, 000h, 003h, 000h ; 0x1351 | st3@ (14,0x150f) park @0x1357; st3@ (14,0x1697) park @0x1353
         DB 026h, 000h, 000h, 000h, 077h, 010h, 03ah, 000h, 046h, 000h, 000h, 000h, 000h, 000h ; 0x135f
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 006h, 000h, 006h, 000h, 0ffh, 0ffh ; 0x136d | st3@ (14,0x1697) park @0x1379
         DB 000h, 000h, 005h, 000h, 04ah, 000h, 044h, 079h, 06eh, 052h, 065h, 066h, 041h, 072h ; 0x137b
         DB 072h, 061h, 079h, 03ch, 041h, 063h, 074h, 069h, 06fh, 06eh, 03eh, 000h, 0ffh, 0ffh ; 0x1389 | st3@ (4,0x2d35) park @0x1395
         DB 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1397
-        DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x13a5 | st3@ (14,0x0d67) park @0x13b1; st3@ (14,0x13c1) park @0x13a9
+        DB 000h, 000h, 000h, 000h ; pre-split piece
+; MINTS T2Ledger16 (readout 022): @Op14_13a9$qnv - true-split at
+; the additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op14_13a9$qnv
+@Op14_13a9$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x13a5
+; | st3@ (14,0x0d67) park @0x13b1; st3@ (14,0x13c1) park @0x13a9
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x13b3 | st3@ (14,0x10c6) park @0x13bd; st3@ (14,0x10b1) park @0x13b9; st3@ (14,0x0e9a) park @0x13b5
         DB 060h, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 02ch, 000h, 038h, 000h ; 0x13c1
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 019h, 000h ; 0x13cf

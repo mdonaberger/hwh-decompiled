@@ -22,6 +22,11 @@
 SEG14C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG14C
 
+; MINTS T2Ledger16 (readout 022): @Op14_09c2$qnv - the seg-14 0x09c2 additive (cell start)
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op14_09c2$qnv
+@Op14_09c2$qnv  LABEL   BYTE
+
         PUBLIC  @Op14_09de$qnv
 
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x09c2 | st3@ (14,0x0966) park @0x09ce; st3@ (14,0x08f9) park @0x09ca; st3@ (14,0x09de) park @0x09c2

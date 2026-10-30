@@ -93,6 +93,56 @@ def _obj_path(stem, objdir):
     return p
 
 
+def module_facts(path):
+    """(segdefs {idx: dict}, pubs [(segname, off, name)]) via a record
+    FRAME walk only.  FIXUPP-agnostic: stamped cells (fd10 grp-frame
+    subs) desync obj_gate's inverted-F reader -> GateError -> the whole
+    cell silently skipped = the short-chain refusal (readout 022)."""
+    data = open(path, "rb").read()
+    names, segs, pubs = [], {}, []
+    i = 0
+    while i + 3 <= len(data):
+        t = data[i]
+        ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+        if ln < 1 or i + 3 + ln > len(data):
+            break
+        b = data[i + 3:i + 3 + ln - 1]
+        i += 3 + ln
+        if t == 0x96:
+            p = 0
+            while p < len(b):
+                nl = b[p]
+                names.append(b[p + 1:p + 1 + nl].decode("latin1"))
+                p += 1 + nl
+        elif t in (0x98, 0x99) and len(b) >= 6:
+            segs[len(segs) + 1] = {
+                "name": names[b[3] - 1] if b[3] <= len(names) else "?",
+                "class": names[b[4] - 1] if b[4] <= len(names) else "?",
+                "len": struct.unpack_from("<H", b, 1)[0],
+                "align": (b[0] >> 5) & 7,
+            }
+        elif t in (0x90, 0x91) and len(b) >= 2:
+            p = 1
+            si = b[p]
+            p += 1
+            if si == 0:
+                p += 2
+            while p + 1 < len(b):
+                nl = b[p]
+                p += 1
+                nm = b[p:p + nl].decode("latin1")
+                p += nl
+                off = struct.unpack_from("<H", b, p)[0]
+                p += 2
+                if p < len(b) and b[p] & 0x80:
+                    p += 2
+                else:
+                    p += 1
+                sn = segs.get(si, {}).get("name", f"?s{si}")
+                pubs.append((sn, off, nm))
+    return segs, pubs
+
+
 def build_chain(stems, segname, objdir):
     chain, pos = [], 0
     for stem in stems:
@@ -100,10 +150,10 @@ def build_chain(stems, segname, objdir):
         if not os.path.exists(p):
             continue
         try:
-            m = obj_gate.parse_obj(p)
+            segs, _pubs = module_facts(p)
         except Exception:
             continue
-        sd = next((v for v in m.segdefs.values()
+        sd = next((v for v in segs.values()
                    if v.get("name", "") == segname), None)
         if sd is None:
             continue
@@ -126,10 +176,10 @@ def pub_universe(stems, chains, objdir):
         if not os.path.exists(p):
             continue
         try:
-            m = obj_gate.parse_obj(p)
+            _segs, pubs = module_facts(p)
         except Exception:
             continue
-        for sn, off, nm in m.pubs:
+        for sn, off, nm in pubs:
             base = 0
             for st, b, _e in chains.get(sn, []):
                 if st == stem:
