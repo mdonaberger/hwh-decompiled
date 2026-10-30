@@ -3534,3 +3534,34 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    5,440 rows x 8** == (45 ● + 146 ord-53 + ~5,129 non-● + c-only)
    fully reconciled. TQ1 {27,28,19,52} = boot-27 (lane in flight,
    820t+5fm); then tail-queue tranches to the {1,48,53} permanents.
+
+## Boots 27+28: TQ1+TQ2 LANDED (2026-10-30 16:4x-17:0x, run 20261030-1100; lanes 016/015 + CEO-direct)
+
+1. **boot-27 (TQ1 {27,28,19,52} + TQ2 CEO-direct {7,18,13,26})**:
+   **561,616 B** (+9,728), canon `cf74e03878f5c7570f252b7e766d61f4`.
+   27 +10/419, 28 +4/301, 19 +17/363, 52 +5/320 (TQ1 lane GO);
+   7 +14/283 (fm 58), 18 +182/205, 13 +3/319 (fm 70), 26 +9/371.
+   21 ledger windows all clean (counts == generator gate); stamp
+   rc 0; tail 976/976; 54/57.
+2. **boot-28 (ord-18 restore atom)**: **563,152 B** (+1,536), canon
+   `35b5279970768919123cc32cab9c3880`. ord-18 +182 -> **+3/384**
+   (census 182/205 restored; LEDATA-word-law regen had miscounted
+   the 205 W4A seats as word-eq). LAW: census canon = FRESH-TASM
+   phase-1 OBJ vintage; injected-vintage regen shifts W4A counts
+   (26: 166+9/203 fresh vs 61+9/70 injected).
+3. **Generator laws final (015/016)**: UNIQ key = serial match;
+   per-cell merge (dgap27 family); P2 fold; FM route = GDE09GT
+   carrier (24: 1 row, 26: 2 rows landed); serial-ascending
+   injection (016 §3).
+4. **Plane after boot-28**: tail-band residual = 7:14fm58, 13:3fm70,
+   18:3, 19:17, 26:9, 27:10, 28:4, 52:5 = 65 t; o8 3t+21fm; 53
+   +146t/52c/4fm (52 cand-only = 12 O8/O53 modules absorb 42 seats;
+   bisect next); 57 0/135. File gap 595,408-563,152 = 32,256 B =
+   4,032 rows x 8. T3 {21,34,23,9} = 2,381 rows = boot-29 (lane
+   Tq3LaneF in flight; 21 carries 1 FM = GDE09GT solo debut).
+   Post-T3 tail-queue: {16,41,45,33,46,36,...} ~1,400 rows to the
+   {1,48,53} permanents.
+5. **Pool law (ops)**: lane models exhausted 5h pools ~17:00 (zai
+   glm-5.3-flash + glm-4.5 reset 2026-10-31 05:04; scout/org-smol
+   unconfigured; org-tiny 4K-ctx too small). Working pool =
+   org-default/org-slow. Lane relaunch ladder: org-default.
