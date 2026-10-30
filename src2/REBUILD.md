@@ -3492,3 +3492,8 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
 3. **Plane**: ● debt 6,590 -> 3,380 (T0-T2 landed 3,210; 15 rows
    parked). T3 {15,4,12} = boot-24 (lane slice in flight), T4
    {40,29,50,47}, T5 {37,51,17,11}, then the 5,129-row tail queue.
+5. **order57_stamp sim fixed** (CEO, post-boot-23): the post-stamp
+   sim walk was cand-keyed (`cand_by_site[s]` KeyError 0x4A76 on the
+   surgery tree); the 020 lane's iso-row authority (":554") was not
+   carried to :623. Now `iso_by_site.get(s, cand_by_site[s])` =
+   rc 0 / ACCEPTANCE md5 tie / 135-135 on the boot-23 tree.
