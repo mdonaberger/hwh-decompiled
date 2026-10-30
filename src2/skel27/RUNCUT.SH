@@ -83,6 +83,10 @@ python3 src2/skel27/ext53fix.py "$WORK/SKEL27/OBJ/O53B19B9.OBJ" "$WORK/SKEL27/OB
 echo "=== host window: ext8fix.py (O8LEDGER16 ord-8 ledger: 430 rows, 12 O8 cells, iso per-cell order) ==="
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --manifest src2/skel27/ext8_sites.json || {
   echo "FATAL: ext8fix failed (ord-8 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 44 || {
+  echo "FATAL: ext8fix failed (ord-44 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 30 || {
+  echo "FATAL: ext8fix failed (ord-30 ledger)"; exit 9; }
 CANON57="${CANON57:-/tmp/m16base/MAIN16-ext8.dll}"
 [ -f "$CANON57" ] || CANON57="$WORK/SKEL27/MAIN16.DLL"
 python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {

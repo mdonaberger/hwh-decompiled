@@ -39,9 +39,10 @@ from fixdiff import load_ne, SPAN  # noqa
 SKEL = os.path.dirname(os.path.abspath(__file__))
 RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 
-# R-DG verdict: fd10 grp-frame route green (sim-proved in-tree); the
-# anchor G = the zero-len _DATA stub's DGROUP placement (sim-calibrated).
-DG_ANCHOR = 0
+# R-DG verdict: fd10 grp-frame route green (sim-proved in-tree, t1=57
+# f2=0 t2 exact); the anchor G = the zero-len _DATA stub's DGROUP
+# placement, sim-calibrated (render = word + G + disp, mod 2^16).
+DG_ANCHOR = 0x3E3A
 # R-9A verdict: NO-GO (probe S1-S5) - fold-risk rows park.
 R9A = "no-go"
 PROBE_GATES = {"R-9A": R9A, "R-DG": "green"}
@@ -146,6 +147,23 @@ def anchored_sites(stems, ch, segname, objdir):
     return abs_, rel
 
 
+def ledata_seams(stem, objdir):
+    """[(off, dlen)] LEDATA chunk layout of the cell's staged OBJ - the
+    chunk-seam straddle law: a seat whose [mpo, mpo+span) crosses the
+    next LEDATA offset renders +0x100-corrupted (TLINK reads the seam
+    byte as 00; sim O44_0F4A soff 0x132d, readout 021) - park them."""
+    data = open(_obj_path(stem, objdir), "rb").read()
+    out, i = [], 0
+    while i < len(data):
+        t = data[i]
+        ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+        if t in (0xA0, 0xA2):
+            b = data[i + 3:i + 3 + ln - 1]
+            out.append((struct.unpack_from("<H", b, 1)[0], len(b) - 3))
+        i += 3 + ln
+    return out
+
+
 class Refuse(Exception):
     pass
 
@@ -234,6 +252,21 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         if cell is None:
             raise Refuse(f"iso site {r['soff']:#x} owns to no staged cell")
         cell_start = next(b for s, b, e in ch if s == cell)
+        cellrel = r["soff"] - cell_start
+        span = SPAN.get(r["stn"], 2)
+        seam = next((off for off, dlen in ledata_seams(cell, objdir)
+                     if off < cellrel + span and cellrel < off), None)
+        if seam is not None and r["soff"] not in anchored:
+            row = {"idx": r["idx"], "soff": f"0x{r['soff']:04x}",
+                   "f1": f"0x{r['f1']:02x}", "f2": f"0x{r['f2']:02x}",
+                   "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
+                   "img": r["img"], "cell": cell,
+                   "family": "seam", "route": "park", "foldsafe": False,
+                   "probe": None, "mints": [],
+                   "word": "0xffff"}
+            parked.append(row)
+            rows.append(row)
+            continue
         row = {"idx": r["idx"], "soff": f"0x{r['soff']:04x}",
                "f1": f"0x{r['f1']:02x}", "f2": f"0x{r['f2']:02x}",
                "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
@@ -327,9 +360,15 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         "rows": rows,
         "mints": mints,
         "parked": [dict(soff=p["soff"], cell=p["cell"],
-                        why="R-9A no-go: the 9A/EA loc3 fold corrupts t2 "
-                            "(-0x65/-0x15) and rewrites the image word at "
-                            "soff+2 (probe S1-S5)") for p in parked],
+                        why=("R-9A no-go: the 9A/EA loc3 fold corrupts t2 "
+                             "(-0x65/-0x15) and rewrites the image word at "
+                             "soff+2 (probe S1-S5)" if p.get("family") ==
+                             "P2fold" else
+                             "LEDATA chunk-seam straddle: the seat word "
+                             "crosses the chunk boundary and renders "
+                             "+0x100-corrupted (sim O44_0F4A 0x132d, "
+                             "readout 021)"))
+                   for p in parked],
         "probe_gates": PROBE_GATES,
         "dg_anchor": DG_ANCHOR,
         "emission": "iso-sequence",
