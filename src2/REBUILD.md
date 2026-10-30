@@ -3497,3 +3497,19 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    surgery tree); the 020 lane's iso-row authority (":554") was not
    carried to :623. Now `iso_by_site.get(s, cand_by_site[s])` =
    rc 0 / ACCEPTANCE md5 tie / 135-135 on the boot-23 tree.
+
+## Boot-24 landings (2026-10-30 14:50, run 20261030-1100; lane T3)
+
+1. **T3 {15,4,12} LANDED = 2nd SIM/VM MD5 TIE**: **530,384 B**
+   (+9,728), md5 `22bd1c78cf31502287f20fd6d1b8ce08` == sim.
+   ord-15 -> 406 eq / +11 (R-9A), **ord-4 -> 388 eq / +0 (perfect)**,
+   ord-12 -> 373 eq / +5. All tranches byte-stable; 53/57 frozen;
+   census 4/4; tail 976/976; 54/57; pads 3; zone 10 (8704 park);
+   extdefs rc 0.
+2. **stamp tool closed**: post-stamp sim walk is ISO-keyed
+   (`iso_by_site[s]`, the 020 lane's row authority) - rc 0
+   ACCEPTANCE at the boot invocation (boot-19-gen CANON57).
+3. **Plane**: ● debt 6,590 -> 2,639 (T0-T3 landed 2,889 + 27
+   parked). T4 {40,29,50,47} = boot-25, T5 {37,51,17,11} = boot-26
+   (lane slice batched); then the 5,129-row tail-of-queue (40
+   non-● ords, same schema).

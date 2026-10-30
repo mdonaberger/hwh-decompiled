@@ -31,7 +31,13 @@ SEG12C  SEGMENT BYTE PUBLIC 'CODE'
         DB 00ch, 001h, 000h, 0c4h, 05eh, 006h, 026h, 0c6h, 047h, 00eh, 000h, 01fh, 05dh, 04dh ; 0x1f8d
         DB 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah ; 0x1f9b | st2@ (57,0x0794) park @0x1f9d
         DB 0ffh, 0ffh, 000h, 000h, 0c4h, 05eh, 006h, 08bh, 046h, 00ah, 026h, 089h, 047h, 00ch ; 0x1fa9 | st3@ (1,0x4106) park @0x1fa9
-        DB 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x1fb7 | st3@ (12,0x1d01) park @0x1fc3; st3@ (4,0x2a35) park @0x1fbb
+        DB 01fh, 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS T3Ledger16 (readout 023): @Op12_1fbb$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op12_1fbb$qnv
+@Op12_1fbb$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x1fb7
+; | st3@ (12,0x1d01) park @0x1fc3; st3@ (4,0x2a35) park @0x1fbb
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h              ; 0x1fc5 | st3@ (12,0x1dfa) park @0x1fc7
 
 SEG12C  ENDS

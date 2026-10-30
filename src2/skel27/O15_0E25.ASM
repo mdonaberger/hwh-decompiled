@@ -19,6 +19,10 @@
 SEG15C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG15C
 
+; MINTS T3Ledger16 (readout 023): @Op15_0e25$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op15_0e25$qnv
+@Op15_0e25$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0e25 | st3@ (8,0x1f99) park @0x0e25
         DB 0ffh, 0ffh, 000h, 000h ; 0x0e2d | st3@ (15,0x0816) park @0x0e2d
         DD     FAR PTR @Op2_1d86$qnv ; 0x0e31 st3@ (2,0x1d86) EMITTED

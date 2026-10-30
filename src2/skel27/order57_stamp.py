@@ -620,8 +620,7 @@ def simulate(a):
                       f"{info['serial_positions'][:4]}"
                       f"{'...' if len(info['serial_positions']) > 4 else ''}"
                       f" (vendor-partition interleave; not stamped)")
-    post = table_bytes_raw([iso_by_site.get(s, cand_by_site[s])
-                            for s in post_sites])
+    post = table_bytes_raw([iso_by_site[s] for s in post_sites])
     md5_iso = hashlib.md5(table_bytes(iso["recs"])).hexdigest()
     md5_post = hashlib.md5(post).hexdigest()
     iso_tab = table_bytes(iso["recs"])

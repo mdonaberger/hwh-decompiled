@@ -58,6 +58,10 @@ SEG14C  SEGMENT BYTE PUBLIC 'CODE'
         DB 03eh, 000h, 041h, 063h, 074h, 069h, 06fh, 06eh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x1263 | st3@ (7,0x1036) park @0x126d
         DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x1271 | st3@ (14,0x1413) park @0x127d
         DB 000h, 000h, 020h, 000h, 0ffh, 0ffh, 000h, 000h, 02ch, 000h, 000h, 000h, 000h, 000h ; 0x127f | st3@ (4,0x2908) park @0x1283
+; MINTS T3Ledger16 (readout 023): @Op14_128d$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op14_128d$qnv
+@Op14_128d$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x128d | st3@ (15,0x00ad) park @0x1299; st3@ (15,0x0235) park @0x1295; st3@ (14,0x129d) park @0x128d
         DB 000h, 000h, 010h, 000h, 003h, 000h, 026h, 000h, 000h, 000h, 077h, 010h, 03eh, 000h ; 0x129b
         DB 04ah, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x12a9

@@ -40,7 +40,13 @@ SEG12C  SEGMENT WORD PUBLIC 'CODE'
         DB 08bh, 046h, 006h, 0c7h, 046h, 0dch, 016h, 000h, 052h, 050h, 06ah, 002h, 016h, 08dh ; 0x172e
         DB 046h, 0eeh, 050h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 0c7h, 046h, 0dch ; 0x173c | st3@ (34,0x0f3c) park @0x1740
         DB 00eh, 000h, 083h, 046h, 0eah, 004h, 083h, 056h, 0ech, 000h, 08bh, 046h, 0d0h, 036h ; 0x174a
-        DB 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh ; 0x1758 | st3@ (12,0x17cc) park @0x1764
+        DB 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS T3Ledger16 (readout 023): @Op12_1764$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op12_1764$qnv
+@Op12_1764$qnv:
+        DB 0ffh, 0ffh ; 0x1758
+; | st3@ (12,0x17cc) park @0x1764
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x1766 | st3@ (2,0x1d86) park @0x1770; st3@ (12,0x155e) park @0x176c
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x1774 | st3@ (2,0x17f2) park @0x1780; st3@ (2,0x1793) park @0x177c; st3@ (2,0x17d2) park @0x1778; st3@ (51,0x1e72) park @0x1774
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x1782 | st3@ (2,0x1902) park @0x178c; st3@ (2,0x18ed) park @0x1788; st3@ (2,0x18d8) park @0x1784

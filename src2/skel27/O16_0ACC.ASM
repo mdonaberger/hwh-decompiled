@@ -83,7 +83,13 @@ SEG16C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op34_0f3c$qnv                                                        ; 0x0cbb st3@ (34,0xf3c) EMITTED
         DB 083h, 0c4h, 006h, 0c7h, 046h, 0dch, 006h, 000h, 083h, 046h, 0eah, 004h, 083h, 056h; 0x0cc0
         DB 0ech, 000h, 08bh, 046h, 0d0h, 036h, 0a3h, 014h, 000h, 058h, 05ah, 08dh, 066h, 0feh; 0x0cce
-        DB 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h; 0x0cdc | st2@ (57,0x087e) park @0x0ce1
+        DB 01fh, 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS T3Ledger16 (readout 023): @Op16_0ce0$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op16_0ce0$qnv
+@Op16_0ce0$qnv:
+        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h ; 0x0cdc | st2@ (57,0x087e) park @0x0ce1
+
         DB 033h, 0c0h                                                                        ; 0x0cea
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0cec st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 008h                              ; 0x0cf1
