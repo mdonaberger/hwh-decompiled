@@ -43,6 +43,11 @@ RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 # f2=0 t2 exact); the anchor G = the zero-len _DATA stub's DGROUP
 # placement, sim-calibrated (render = word + G + disp, mod 2^16).
 DG_ANCHOR = 0x3E3A
+# Sim-calibrated anchor drift: segments whose linked layout carries a
+# TLINK pad the cell-lens chain cannot see (readout 024: SEG53C +4 from
+# the O53_1732 cell on - the two o29 ->53 fm rows rendered anchor+4).
+# (segname, drift-starts-at) -> anchor offsets >= start get +delta.
+ANCHOR_DRIFT = {"SEG53C": (0x1732, 4)}
 # R-9A verdict: NO-GO (probe S1-S5) - fold-risk rows park.
 R9A = "no-go"
 PROBE_GATES = {"R-9A": R9A, "R-DG": "green"}
@@ -91,6 +96,34 @@ def _obj_path(stem, objdir):
         if os.path.exists(q):
             return q
     return p
+
+
+_MODREF_DLL = {1: "KERNEL", 2: "USER"}   # the skel27 modref order
+
+
+def imp_name(modref, ordinal):
+    """The IMPORT.LIB entry name for (modref, ordinal) - the T10 law:
+    the EXTDEF binds via the RSP's IMPORT.LIB line and TLINK renders the
+    NE row (alg=1, modref, ordinal) from the lib binding."""
+    data = open(os.path.join(os.path.dirname(os.path.dirname(SKEL)),
+                             ".vm", "win31", "Win", "BORLAND", "LIB",
+                             "IMPORT.LIB"), "rb").read()
+    dll = _MODREF_DLL[modref]
+    for m in re.finditer(rb"\xa0\x01\x01", data):
+        p = m.end()
+        try:
+            sl = data[p]
+            sym = data[p + 1:p + 1 + sl].decode("latin1")
+            p += 1 + sl
+            dl = data[p]
+            dlln = data[p + 1:p + 1 + dl].decode("latin1")
+            p += 1 + dl
+            od = struct.unpack_from("<H", data, p)[0]
+        except Exception:
+            continue
+        if dlln.upper() == dll and od == ordinal:
+            return sym
+    raise Refuse(f"no IMPORT.LIB entry for {dll}:{ordinal}")
 
 
 def module_facts(path):
@@ -347,9 +380,13 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             if not add else 0
         word = 0xFFFF if (not add and r["img"].startswith("ff ff")) else word
         common = {"word": f"0x{word:04x}", "mints": []}
-        if alg:
-            raise Refuse(f"import-row species on ord {ordn} (idx {r['idx']})"
-                         " - FI is not a T1 family")
+        if alg == 1:
+            nm = imp_name(r["t1"], r["t2"])
+            row.update(family="FI", route=f"st{st}_fi_fd52", sym=nm,
+                       anchor_pos=0, disp="0x0001", foldsafe=True,
+                       probe=None, **common)
+            rows.append(row)
+            continue
         if r["t1"] == 57 and st == 2 and not add:
             d = (r["t2"] + 1 - DG_ANCHOR) & 0xFFFF
             row.update(family="DG", route="st2_dgroup_fd10",
@@ -386,6 +423,9 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                            probe=None, **common)
         elif st == 3:
             nm, off = pick_anchor(uni, r["t1"], r["t2"], base0_mint)
+            sn = segname_for(r["t1"])
+            if sn in ANCHOR_DRIFT and off >= ANCHOR_DRIFT[sn][0]:
+                off += ANCHOR_DRIFT[sn][1]
             d = (r["t2"] - word - off) & 0xFFFF
             row.update(family="F1b", route="st3_cross_fd52", sym=nm,
                        anchor_pos=off, disp=f"0x{d:04x}", foldsafe=True,
@@ -398,6 +438,9 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                        probe=None, **common)
         elif st == 5:
             nm, off = pick_anchor(uni, r["t1"], r["t2"], base0_mint)
+            sn = segname_for(r["t1"])
+            if sn in ANCHOR_DRIFT and off >= ANCHOR_DRIFT[sn][0]:
+                off += ANCHOR_DRIFT[sn][1]
             d = (r["t2"] - word - off) & 0xFFFF
             row.update(family="F1", route="st5_cross_fd52", sym=nm,
                        anchor_pos=off, disp=f"0x{d:04x}", foldsafe=True,

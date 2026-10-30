@@ -45,7 +45,13 @@ SEG17C  SEGMENT BYTE PUBLIC 'CODE'
         DB 068h, 000h, 001h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 056h, 057h, 00eh, 0e8h, 042h; 0x2695
         DB 0feh, 083h, 0c4h, 00ah, 05fh, 05eh, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh; 0x26a3 | st3@ (8,0x2197) park @0x26b0
         DB 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h; 0x26b1 | st3@ (18,0x0106) park @0x26bc; st3@ (18,0x0039) park @0x26b8
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h      ; 0x26bf | st3@ (17,0x030c) park @0x26c8; st3@ (17,0x26f0) park @0x26c0
+        DB 000h ; pre-split piece
+; MINTS T4T5Ledger16 (readout 025): @Op17_26c0$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op17_26c0$qnv
+@Op17_26c0$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x26bf | st3@ (17,0x030c) park @0x26c8; st3@ (17,0x26f0) park @0x26c0
+
         DD     FAR PTR @Op7_08cf$qnv                                                         ; 0x26cc st3@ (7,0x8cf) EMITTED
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh; 0x26d0 | st3@ (7,0x0977) park @0x26d8; st3@ (7,0x08f2) park @0x26d4; st3@ (7,0x09ff) park @0x26d0; st3@ (7,0x099a) park @0x26dc
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x26de | st3@ (48,0x1d29) park @0x26e8; st3@ (17,0x03ee) park @0x26e4; st3@ (7,0x09bb) park @0x26e0

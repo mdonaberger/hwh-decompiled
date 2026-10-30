@@ -62,7 +62,13 @@ SEG29C  SEGMENT BYTE PUBLIC 'CODE'
         DB 076h, 00ah, 0ffh, 076h, 008h, 056h, 01eh, 068h, 080h, 020h, 016h, 08dh, 086h, 07eh ; 0x1ab3
         DB 0ffh, 050h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 00eh, 016h, 08dh, 086h, 07eh ; 0x1ac1 | st3@ (1,0x2bdf) park @0x1ac4
         DB 0ffh, 050h, 00eh, 0e8h, 08eh, 0feh, 083h, 0c4h, 004h, 05eh, 08dh, 066h, 0feh, 01fh ; 0x1acf
-        DB 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x1add | st3@ (29,0x191a) park @0x1ae8; st3@ (4,0x2c69) park @0x1ae0
+        DB 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS T4T5Ledger16 (readout 024/025): @Op29_1ae0$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op29_1ae0$qnv
+@Op29_1ae0$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x1add | st3@ (29,0x191a) park @0x1ae8; st3@ (4,0x2c69) park @0x1ae0
+
         DB 000h                                            ; 0x1aeb
 
 SEG29C  ENDS

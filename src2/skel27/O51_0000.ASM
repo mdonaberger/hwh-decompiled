@@ -74,7 +74,13 @@ SEG51C  SEGMENT WORD PUBLIC 'CODE'
         DB 0c7h, 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 0b9h, 000h, 06ah, 000h, 0ffh, 076h ; 0x007e | st2@ (51,0x00b1) park @0x0081
         DB 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 006h, 0f7h, 0c6h ; 0x008c | st3@ (7,0x1406) park @0x0091
         DB 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h ; 0x009a | st3@ (1,0x3f8a) park @0x00a5
-        DB 000h, 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h ; 0x00a8 | st3@ (4,0x2a79) park @0x00b1
+        DB 000h, 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh ; pre-split piece
+; MINTS T4T5Ledger16 (readout 024/025): @Op51_00b1$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op51_00b1$qnv
+@Op51_00b1$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h ; 0x00a8 | st3@ (4,0x2a79) park @0x00b1
+
         DB 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h  ; 0x00b6 | st3@ (51,0x0058) park @0x00b9
 @Op51_00be$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h, 09ah, 0ffh ; 0x00be | st3@ (1,0x4106) park @0x00cb; st2@ (57,0x3644) park @0x00bf
@@ -93,6 +99,10 @@ SEG51C  SEGMENT WORD PUBLIC 'CODE'
         DB 090h, 00eh, 0e8h, 0f9h, 0feh, 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh ; 0x015a
         DB 0ffh, 076h, 008h, 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h ; 0x0168 | st3@ (1,0x3f8a) park @0x016f
         DB 05eh, 01fh, 05dh, 04dh, 0cbh ; 0x0176
+; MINTS T4T5Ledger16 (readout 024/025): @Op51_017b$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op51_017b$qnv
+@Op51_017b$qnv:
         DD     FAR PTR @Op6_1beb$qnv ; 0x017b st3@ (6,0x1beb) EMITTED
         DB 000h, 000h, 000h, 000h, 0ffh ; 0x017f | st3@ (51,0x0122) park @0x0183
         DB 0ffh, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h ; 0x0184 | st3@ (4,0x2908) park @0x0188

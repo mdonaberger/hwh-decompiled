@@ -76,7 +76,13 @@ SEG47C  SEGMENT BYTE PUBLIC 'CODE'
         DD     FAR PTR @Op13_0618$qnv ; 0x2144 st3@ (13,0x0618) EMITTED
         DB 041h ; 0x2148
         DB 06eh, 069h, 06dh, 061h, 074h, 069h, 06fh, 06eh, 042h, 075h, 074h, 074h, 06fh, 06eh ; 0x2149
-        DB 020h, 02ah, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x2157 | st3@ (47,0x061a) park @0x2162; st3@ (47,0x218a) park @0x215a
+        DB 020h, 02ah, 000h ; pre-split piece
+; MINTS T4T5Ledger16 (readout 024/025): @Op47_215a$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op47_215a$qnv
+@Op47_215a$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x2157 | st3@ (47,0x061a) park @0x2162; st3@ (47,0x218a) park @0x215a
+
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x2165 | st3@ (47,0x0f78) park @0x2172; st3@ (47,0x0f4b) park @0x216e; st3@ (7,0x09ff) park @0x216a; st3@ (47,0x0f34) park @0x2166
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x2173 | st3@ (7,0x09dc) park @0x217e; st3@ (7,0x09bb) park @0x217a; st3@ (47,0x10ee) park @0x2176
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0eah, 000h, 003h, 000h, 026h ; 0x2181 | st3@ (47,0x0941) park @0x2186; st3@ (47,0x082c) park @0x2182

@@ -27,6 +27,11 @@
 SEG33C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG33C
 
+; MINTS T4T5Ledger16 (readout 024/025): @Op33_0000$qnv - the seg offset-0 anchor
+; (zero image bytes: PUBLIC + LABEL at the cell start).
+        PUBLIC  @Op33_0000$qnv
+@Op33_0000$qnv  LABEL   BYTE
+
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0000 | st2@ (57,0x2200) park @0x0001
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x000c st3@ (1,0x4106) EMITTED
         DB 01fh, 05dh, 04dh, 0cbh                                                            ; 0x0011

@@ -45,7 +45,13 @@ _O51_1e72:
         DB 047h, 028h, 000h, 066h, 0ffh, 076h, 016h, 0ffh, 076h, 014h, 0ffh, 076h, 012h, 0ffh ; 0x1eb3
         DB 076h, 010h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h ; 0x1ec1
         DB 0ffh, 076h, 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 014h, 01fh, 05dh, 04dh ; 0x1ecf | st3@ (2,0x1632) park @0x1ed3
-        DB 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x1edd | st3@ (2,0x1d86) park @0x1eea; st3@ (51,0x15da) park @0x1ee6; st3@ (8,0x2394) park @0x1ede
+        DB 0cbh ; pre-split piece
+; MINTS T4T5Ledger16 (readout 024/025): @Op51_1ede$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op51_1ede$qnv
+@Op51_1ede$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x1edd | st3@ (2,0x1d86) park @0x1eea; st3@ (51,0x15da) park @0x1ee6; st3@ (8,0x2394) park @0x1ede
+
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x1eeb | st3@ (2,0x1793) park @0x1ef6; st3@ (2,0x17d2) park @0x1ef2; st3@ (51,0x1e72) park @0x1eee
         DB 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh ; 0x1ef9 | st3@ (2,0x1902) park @0x1f06; st3@ (2,0x18ed) park @0x1f02; st3@ (2,0x18d8) park @0x1efe; st3@ (2,0x17f2) park @0x1efa
         DB 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x1f07 | st3@ (51,0x167e) park @0x1f12; st3@ (2,0x1954) park @0x1f0e; st3@ (2,0x1919) park @0x1f0a

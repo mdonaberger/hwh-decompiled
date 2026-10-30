@@ -17,6 +17,10 @@
 SEG12C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG12C
 
+; MINTS T4T5Ledger16 (readout 024/025): @Op12_1dab$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op12_1dab$qnv
+@Op12_1dab$qnv:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 016h, 000h, 09ah ; 0x1dab | st2@ (57,0x0794) park @0x1dac
         DB 0ffh, 0ffh, 000h, 000h, 016h, 08dh, 046h, 0e8h, 050h, 0c4h, 01eh, 00ch, 04fh, 026h ; 0x1db9 | st3@ (1,0x4106) park @0x1db9
         DB 0ffh, 09fh, 0b0h, 002h, 083h, 0c4h, 004h, 066h, 08bh, 046h, 0eeh, 066h, 089h, 046h ; 0x1dc7

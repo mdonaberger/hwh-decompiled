@@ -57,7 +57,13 @@ SEG50C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 036h, 000h, 0ffh, 0ffh, 000h, 000h, 045h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x234c | st3@ (4,0x2a35) park @0x2356; st3@ (4,0x2a35) park @0x2350
         DB 054h, 000h, 0ffh, 0ffh, 000h, 000h, 063h, 000h, 0ffh, 0ffh, 000h, 000h, 072h, 000h ; 0x235a | st3@ (16,0x0a3e) park @0x2362; st3@ (4,0x2a35) park @0x235c
         DB 0ffh, 0ffh, 000h, 000h, 090h, 000h, 0ffh, 0ffh, 000h, 000h, 09ah, 000h, 000h, 000h ; 0x2368 | st3@ (13,0x0618) park @0x236e; st3@ (12,0x1c0f) park @0x2368
-        DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x2376 | st3@ (50,0x079e) park @0x2380; st3@ (23,0x1862) park @0x2378
+        DB 000h, 000h ; pre-split piece
+; MINTS T4T5Ledger16 (readout 024/025): @Op50_2378$qnv - true-split at the
+; additive home (zero image bytes, the 104 sec-2 class).
+        PUBLIC  @Op50_2378$qnv
+@Op50_2378$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x2376 | st3@ (50,0x079e) park @0x2380; st3@ (23,0x1862) park @0x2378
+
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x2384 | st3@ (7,0x08f2) park @0x238c; st3@ (7,0x09ff) park @0x2388; st3@ (7,0x08cf) park @0x2384; st3@ (7,0x0977) park @0x2390
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x2392 | st3@ (7,0x09dc) park @0x239c; st3@ (7,0x09bb) park @0x2398; st3@ (7,0x099a) park @0x2394
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h                                     ; 0x23a0 | st3@ (50,0x0b51) park @0x23a4; st3@ (50,0x0a2a) park @0x23a0

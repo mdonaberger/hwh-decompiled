@@ -55,6 +55,10 @@ SEG40C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x2699 | st3@ (41,0x0b82) park @0x269f; st3@ (41,0x0ab5) park @0x269b; st3@ (20,0x1deb) park @0x26a3
         DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x26a7 | st3@ (41,0x065e) park @0x26af; st3@ (41,0x0591) park @0x26ab; st3@ (20,0x1d91) park @0x26b3
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x26b5 | st3@ (41,0x0106) park @0x26bf; st3@ (41,0x0039) park @0x26bb
+; MINTS T4T5Ledger16 (readout 024/025): @Op40_26c3$qnv - additive home at
+; the standing row start (zero image bytes).
+        PUBLIC  @Op40_26c3$qnv
+@Op40_26c3$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x26c3 | st3@ (40,0x0a6f) park @0x26cf; st3@ (40,0x0bd0) park @0x26cb; st3@ (20,0x1d19) park @0x26c3
         DB 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x26d1 | st3@ (40,0x0bbb) park @0x26db; st3@ (40,0x0aa5) park @0x26d7; st3@ (40,0x0a90) park @0x26d3
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 01ch, 000h, 0ffh, 0ffh, 000h, 000h, 08bh, 0dch ; 0x26df | st3@ (40,0x26eb) park @0x26e7; st3@ (40,0x07bf) park @0x26df

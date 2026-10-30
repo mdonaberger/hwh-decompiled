@@ -411,6 +411,10 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor):
                 + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_add_fd56":
             subs += bytes([0xC8 | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
+        elif rt.endswith("_fi_fd52"):
+            head = 0xD4 if rt.startswith("st5") else 0xCC
+            subs += bytes([head | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
+                + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_dgroup_fd10":
             subs += bytes([0xC8 | hi, lo, 0x10]) + omf_idx(grpidx) \
                 + omf_idx(stub_ord["_DATA"]) \
@@ -516,6 +520,10 @@ def inject_ledger(path, cell, man, w4a_idx):
         elif rt == "st2_dgroup_fd10":
             assert s["disp"] == (s["t2"] - w - man.get("dg_anchor", 0)) \
                 & 0xFFFF
+        elif rt.endswith("_fi_fd52"):
+            # the T10 law: the NE row's modref/ordinal come from the
+            # IMPORT.LIB binding; disp is the fixed 1
+            assert s["disp"] == 1, f"{stem}: FI disp {s['disp']:#x}"
         else:
             assert s["disp"] == (s["t2"] - w - s["anchor_pos"]) & 0xFFFF
 
@@ -604,6 +612,8 @@ def inject_ledger(path, cell, man, w4a_idx):
             assert fd == 0x50, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_add_fd56":
             assert fd == 0x56, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
+        elif rt.endswith("_fi_fd52"):
+            assert fd == 0x52, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         else:
             assert fd == 0x52, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         ok += 1
