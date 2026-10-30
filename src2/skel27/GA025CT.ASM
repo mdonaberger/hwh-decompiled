@@ -176,6 +176,9 @@ PDOUT:
         DB      01Fh,05Dh,04Dh,0CBh                             ; 0x045b |.]M.|
         ; ; 0x045f [0] s26:0x1068 PARKED (rec G2)
 _PoseClassMethods:
+; MINTS TQ1 (readout 026): @Op27_045f$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op27_045f$qnv
+@Op27_045f$qnv  LABEL   BYTE
         DB      0FFh,0FFh,000h,000h,000h,000h,000h,000h         ; 0x045f |........|
         ; ; 0x0467 [2] SELF 0x036c
         DD      FAR PTR @PoseDestroy$qnvus              ; 0x0467 st3 -> (27,0x036c) EMITTED (fixpar2)

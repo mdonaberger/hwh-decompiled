@@ -253,6 +253,9 @@ PRCCOND:
         DB      026h,08Bh,057h,01Eh,06Bh,0D2h,064h,003h,0C2h,005h,006h,000h,089h,046h,0FAh,08Bh; 0x1306 |&.W.k.d......F..|
         DB      046h,0FAh,08Dh,066h,0FEh,01Fh,05Dh,04Dh,0CBh    ; 0x1316 |F..f..]M.|
 _ZUnitMethods:
+; MINTS TQ1 (readout 026): @Op27_131f$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op27_131f$qnv
+@Op27_131f$qnv  LABEL   BYTE
         DB      0FFh,0FFh,000h,000h,000h,000h,000h,000h         ; 0x131f |........|
         DD      FAR PTR @PoseRecDestroy$qnvus           ; 0x1327 st3 -> (27,0x1105) EMITTED (fixpar2)
         DD      FAR PTR @PoseRecSetup$qnvusl            ; 0x132b st3 -> (27,0x115e) EMITTED (fixpar2)

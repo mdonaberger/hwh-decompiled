@@ -10,6 +10,9 @@
         .286
 
 SEG28C  SEGMENT WORD PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op28_0cc6$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op28_0cc6$qnv
+@Op28_0cc6$qnv  LABEL   BYTE
         ASSUME  cs:SEG28C
 
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0cc6; st3@0x0cc6 (8,0x1d2b) RAW/DEBT; st3@0x0cce (28,0x0836) RAW/DEBT

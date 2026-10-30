@@ -33,12 +33,18 @@
         EXTRN   @Op28_0106$qnv:FAR   ; fixpar2 demand
         EXTRN   @PoseDtor$qn8PoseNode:FAR   ; fixpar2 demand
 SEG27   SEGMENT BYTE PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op27_1e1f$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op27_1e1f$qnv
+@Op27_1e1f$qnv  LABEL   BYTE
         PUBLIC _PoseMethods
         DB 0FFh,0FFh,000h,000h          ; 0x1e1f tail fragment cell 1 (s4:2ca3)
         DB 000h,000h,000h,000h          ; 0x1e23 NULL gap (unmasked: MUST be zeros)
         DD      FAR PTR @Op28_0039$qnv                  ; 0x1e27 st3 -> (28,0x0039) EMITTED (fixpar2)
         DD      FAR PTR @Op28_0106$qnv                  ; 0x1e2b st3 -> (28,0x0106) EMITTED (fixpar2)
 _PoseMethods     LABEL WORD
+; MINTS TQ1 (readout 026): @Op27_1e2f$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op27_1e2f$qnv
+@Op27_1e2f$qnv  LABEL   BYTE
         DB 0FFh,0FFh,000h,000h          ; 0x1e2f entry[0] (s4:2b91)
         DB 000h,000h,000h,000h          ; 0x1e33 entry[1] NULL (unmasked: zeros)
         DD      FAR PTR @PoseDtor$qn8PoseNode           ; 0x1e37 st3 -> (27,0x1706) EMITTED (fixpar2)

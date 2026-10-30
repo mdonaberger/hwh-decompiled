@@ -24,6 +24,9 @@
         PUBLIC  @Op28_0039$qnv   ; fixpar2-r1 alias: the fixpar demand name (PSDT 0x1773 / G27FT 0x1e27) - TASM /ml is case-sensitive, FN0039 != @Op28_0039$qnv
         PUBLIC  @Op28_0106$qnv   ; fixpar2-r1 alias: the fixpar demand name (G27FT 0x1e2b); same alias law as @Op28_0b9b$qnv
 SEG28C  SEGMENT WORD PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op28_0000$qnv (cell-start fold base; zero image bytes)
+        PUBLIC  @Op28_0000$qnv
+@Op28_0000$qnv  LABEL   BYTE
         ASSUME  cs:SEG28C
 
 FN0000:

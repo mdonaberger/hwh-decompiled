@@ -40,6 +40,9 @@
 ; template value IS band 0x1338 = the ZUM table end / MEI-B head).
         .286
 SEG27   SEGMENT WORD PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op27_0dd4$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op27_0dd4$qnv
+@Op27_0dd4$qnv  LABEL   BYTE
         PUBLIC _MenuEntryMethods
         PUBLIC _MenuMethods
         EXTRN   @MenuEntryDtor$qnvus:FAR        ; GB07E5   s27:0x07e5

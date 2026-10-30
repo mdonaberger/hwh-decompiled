@@ -51,9 +51,15 @@ SEG19C  SEGMENT BYTE PUBLIC 'CODE'
         DB 06ah, 003h, 0ffh, 076h, 006h, 0ffh, 036h, 04ah, 04fh, 0ffh, 036h, 048h, 04fh     ; 0x0791
         CALL   FAR PTR @Op6_06c4$qnv                                                        ; 0x079e st3@ (6,0x6c4) EMITTED
         DB 083h, 0c4h, 008h, 01fh, 05dh, 04dh, 0cbh                                         ; 0x07a3
+; MINTS TQ1 (readout 026): @Op19_07aa$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op19_07aa$qnv
+@Op19_07aa$qnv  LABEL   BYTE
         DD     FAR PTR @Op6_1aff$qnv                                                        ; 0x07aa st3@ (6,0x1aff) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x07ae
         DD     FAR PTR @Op19_07ef$qnv                                                       ; 0x07b2 st3@ (19,0x7ef) EMITTED
+; MINTS TQ1 (readout 026): @Op19_07b6$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op19_07b6$qnv
+@Op19_07b6$qnv  LABEL   BYTE
         DD     FAR PTR @Op6_19d7$qnv                                                        ; 0x07b6 st3@ (6,0x19d7) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x07ba
         DD     FAR PTR @Op19_0322$qnv                                                       ; 0x07be st3@ (19,0x322) EMITTED

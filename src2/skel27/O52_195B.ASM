@@ -46,15 +46,28 @@ SEG52C  SEGMENT BYTE PUBLIC 'CODE'
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x19c0 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 00eh, 026h, 0ffh, 077h, 00ch, 0c4h, 05eh, 006h; 0x19c5
         DB 026h, 0c4h, 05fh, 00ch, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 044h, 083h, 0c4h, 004h; 0x19d3
-        DB 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h           ; 0x19e1 | st3@ (44,0x42bc) park @0x19e5
+; MINTS TQ1 (readout 026): @Op52_19e5$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_19e5$qnv
+@Op52_19e5$qnv:
+        DB 01fh, 05dh, 04dh, 0cbh ; 0x19e1 | st3@ (44,0x42bc) park @0x19e5
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x19e1 | st3@ (44,0x42bc) park @0x19e5
         DD     FAR PTR @Op52_195b$qnv                                                       ; 0x19ed st3@ (52,0x195b) EMITTED
         DD     FAR PTR @Op52_19b4$qnv                                                       ; 0x19f1 st3@ (52,0x19b4) EMITTED
+; MINTS TQ1 (readout 026): @Op52_19f5$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_19f5$qnv
+@Op52_19f5$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x19f5 | st3@ (44,0x435e) park @0x19f5
         DD     FAR PTR @Op52_1662$qnv                                                       ; 0x19fd st3@ (52,0x1662) EMITTED
         DD     FAR PTR @Op52_16bb$qnv                                                       ; 0x1a01 st3@ (52,0x16bb) EMITTED
+; MINTS TQ1 (readout 026): @Op52_1a05$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_1a05$qnv
+@Op52_1a05$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x1a05 | st3@ (44,0x430e) park @0x1a05
         DD     FAR PTR @Op52_1550$qnv                                                       ; 0x1a0d st3@ (52,0x1550) EMITTED
         DD     FAR PTR @Op52_15a9$qnv                                                       ; 0x1a11 st3@ (52,0x15a9) EMITTED
+; MINTS TQ1 (readout 026): @Op52_1a15$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_1a15$qnv
+@Op52_1a15$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x1a15 | st3@ (35,0x2192) park @0x1a15
         DD     FAR PTR @Op52_145d$qnv                                                       ; 0x1a1d st3@ (52,0x145d) EMITTED
         DD     FAR PTR @Op52_14b6$qnv                                                       ; 0x1a21 st3@ (52,0x14b6) EMITTED

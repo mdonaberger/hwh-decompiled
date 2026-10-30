@@ -173,11 +173,30 @@ def add_stub_segdefs(recs, stubdefs, legacy=False):
     legacy=True preserves the boot-20 ord-8 byte behavior (the LNAMES
     index off-by-one that left the ord-8 stub rows form-mismatched at
     t1=2 - the 021 finding); the ledger path uses corrected indices, or
-    TLINK cannot merge the DGROUP GRPDEF (the sim t1=58 falsifier)."""
+    TLINK cannot merge the DGROUP GRPDEF (the sim t1=58 falsifier).
+
+    Idempotent (readout 026): a zero-len SEGDEF of the stub's name that
+    already exists in the module is REUSED (ordinal returned, nothing
+    appended) - a re-run must recompute identical sub bytes, not drift
+    the GRPDEF ordinals."""
     if not stubdefs:
         return {}
     tab = lnames_table(recs)
-    nseg = sum(1 for t, _ in recs if t in (0x98, 0x99))
+    existing = {}
+    nseg = 0
+    for t, body in recs:
+        if t in (0x98, 0x99):
+            nseg += 1
+            x = body[3]
+            ni = ((x & 0x7F) << 8) | body[4] if x & 0x80 else x
+            if ni <= len(tab) and not struct.unpack_from("<H", body, 1)[0]:
+                nm = tab[ni - 1]
+                existing.setdefault(nm, nseg)
+    ords = {sd["name"]: existing[sd["name"]]
+            for sd in stubdefs if sd["name"] in existing}
+    stubdefs = [sd for sd in stubdefs if sd["name"] not in existing]
+    if not stubdefs:
+        return ords
     new_names = []
     for sd in stubdefs:
         for cand in (sd["name"], sd["class"], sd.get("group")):
@@ -357,9 +376,13 @@ def load_ledger(man):
     cells = {}
     for b, e, name in man["cells"]:
         cells[name] = {"cell_start": b, "cell_end": e, "sites": [],
-                       "exts": set(), "stubdefs": [], "dg": False}
+                       "exts": set(), "stubdefs": [], "dg": False,
+                       "anchors": {}}
     for r in man["rows"]:
         if r["route"] in ("keep", "park"):
+            if r["route"] == "keep":
+                cv = cells[r["cell"]]
+                cv["anchors"][_hx(r["soff"]) - cv["cell_start"]] = r["idx"]
             continue
         gate = r.get("probe")
         if gate and man.get("probe_gates", {}).get(gate) != "green":
@@ -372,8 +395,15 @@ def load_ledger(man):
             "word": _hx(r["word"]), "route": r["route"],
             "disp": _hx(r.get("disp", 0)), "sym": r.get("sym"),
             "anchor_pos": _hx(r.get("anchor_pos", 0)),
+            "restamp": bool(r.get("restamp")),
+            "replace": r.get("replace"),
+            "dga": _hx(r.get("dga", 0)) or None,
             "cand_t2": _hx(r.get("cand_t2", 0)),
         })
+        if r.get("restamp") or r["route"] == "st2_datum_restamp":
+            # a restamped seat is an iso-order anchor too (its sub
+            # stays at its stream position)
+            cv["anchors"][_hx(r["soff"]) - cv["cell_start"]] = r["idx"]
         if r.get("sym"):
             cv["exts"].add(r["sym"])
         if r["route"] == "st2_dgroup_fd10":
@@ -390,10 +420,51 @@ def count_grpdefs(recs):
     return sum(1 for t, _b in recs if t == 0x9A)
 
 
-def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor):
+def led_hdr(body):
+    """(segidx, off, dlen) of a LEDATA body - the multi-segment law:
+    modules like the seg-27 BCC cells carry _DATA + the code seg, and
+    foreign chunks overlap target-seg offsets; every target-seg walk
+    must filter on the LEDATA's SEGDEF index.  Body = [segidx][off:2]
+    [data...]: dlen = len - 3 (1-B segidx) / len - 4 (2-B form)."""
+    x = body[0]
+    if x & 0x80:
+        return ((x & 0x7F) << 8) | body[1], \
+            struct.unpack_from("<H", body, 2)[0], len(body) - 4
+    return x, struct.unpack_from("<H", body, 1)[0], len(body) - 3
+
+
+def seg_index(recs, segname):
+    """Module-local SEGDEF ordinal of segname (None if absent) - the
+    fd50-T0 'self' target ordinal (literal 1 is only correct for
+    single-segment TASM cells; the BCC cells carry _DATA at 1)."""
+    names = []
+    for t, body in recs:
+        if t == 0x96:
+            p = 0
+            while p < len(body):
+                ln = body[p]
+                names.append(body[p + 1:p + 1 + ln].decode("latin1"))
+                p += 1 + ln
+    n = 0
+    for t, body in recs:
+        if t not in (0x98, 0x99):
+            continue
+        n += 1
+        x = body[3]
+        ni = ((x & 0x7F) << 8) | body[4] if x & 0x80 else x
+        if ni <= len(names) and names[ni - 1] == segname:
+            return n
+    return None
+
+
+def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor,
+                      t0_idx=1):
     """Subrecord bytes, LEDATA-chunk sites in the manifest's ISO order.
     skel27 render laws (probe /tmp/t1ledger16/probe, TLNK71 7.1.30.1,
-    flags /Twd /c /m /P-, C=0): t2 = word + anchor + disp (mod 2^16)."""
+    flags /Twd /c /m /P-, C=0): t2 = word + anchor + disp (mod 2^16).
+    t0_idx = the module-local SEGDEF ordinal of the cell's own segment
+    (the fd50-T0 self anchor; 1 on every TASM cell, 2 on the seg-27
+    BCC cells that carry _DATA first)."""
     subs = bytearray()
     for e in sites:
         mpo = e["mpo"]
@@ -408,7 +479,7 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor):
             subs += bytes([0xD4 | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_self_T0":
-            subs += bytes([0xC8 | hi, lo, 0x50, 1]) \
+            subs += bytes([0xC8 | hi, lo, 0x50]) + omf_idx(t0_idx) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_add_fd56":
             subs += bytes([0xC8 | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
@@ -471,48 +542,43 @@ def inject_ledger(path, cell, man, w4a_idx):
     stem = os.path.basename(path)[:-4]
     cell_start = cell["cell_start"]
     sites = sorted(cell["sites"], key=lambda s: s["idx"])
+    if not sites:
+        return 0            # keep-only cell: bytes stay untouched
+    fmr = [s for s in sites if s["route"] == "st2_datum_restamp"]
+    inj = [s for s in sites if not s.get("restamp")
+           and s["route"] != "st2_datum_restamp"]
+    rst = [s for s in sites if s.get("restamp")]
     for s in sites:
         s["cellrel"] = s["soff"] - cell_start
     data = open(path, "rb").read()
     recs = parse_records(data)
+    segname = man.get("seg")
+    want = seg_index(recs, segname) if segname else None
+    if segname and want is None:
+        raise Refuse(f"{stem}: module carries no {segname} SEGDEF")
+    if want is None:
+        want = 1          # legacy manifest: the single-seg TASM cells
 
-    # the seat image, from the LEDATA chunks directly (obj_gate's FIXUPP
-    # reader desyncs on fd10/fd14 forms and may GateError on boot-21
-    # cells - never imported into the ledger path)
+    # the seat image, from the TARGET segment's LEDATA chunks only
+    # (obj_gate's FIXUPP reader desyncs on fd10/fd14 forms and may
+    # GateError on boot-21 cells - never imported into the ledger path;
+    # the led_seg filter is the multi-segment law - BCC cells carry
+    # _DATA chunks whose offsets overlap the code chunk)
     img = bytearray()
     for t, body in recs:
         if t in (0xA0, 0xA2):
-            off = struct.unpack_from("<H", body, 1)[0]
-            d = body[3:]
+            si, off, dlen = led_hdr(body)
+            if si != want:
+                continue
+            d = body[len(body) - dlen:]
             if len(img) < off + len(d):
                 img.extend(bytes(off + len(d) - len(img)))
             img[off:off + len(d)] = d
     img = bytes(img)
 
-    # idempotence via the local walk (obj_gate's FIXUPP reader desyncs on
-    # fd10/fd14 frame-datum forms - the 021 finding): existing fixup at a
-    # manifest cellrel -> already injected, skip loudly.
-    # FMr restamp seats: the TASM sub stays; only the LEDATA word is
-    # rewritten - excluded from the clash check by definition
-    fmr = [s for s in sites if s["route"] == "st2_datum_restamp"]
-    splice = [s for s in sites if s["route"] != "st2_datum_restamp"]
-    have_rels = set()
-    led_off = None
-    for t, body in recs:
-        if t in (0xA0, 0xA2):
-            led_off = struct.unpack_from("<H", body, 1)[0]
-            continue
-        if t != REC_FIXUPP or led_off is None:
-            continue
-        for _p0, _loc, _fd, _pend, mpo in walk_subs(body):
-            have_rels.add(led_off + mpo)
-    clashes = sorted({s["cellrel"] for s in splice} & have_rels)
-    if clashes:
-        print(f"{stem}: fixups already at "
-              + ",".join(f"{c:#x}" for c in clashes)
-              + " - stem already injected, skipped")
-        return 0
-
+    # the render laws (word + disp asserts) hold for inject AND restamp;
+    # the FMr datum seats assert the PRE-state word == cand_t2 (the S6/S7
+    # law: LEDATA word := iso t2, sub stays)
     for s in sites:
         w = struct.unpack_from("<H", img, s["cellrel"])[0]
         if s["route"] == "st2_datum_restamp":
@@ -528,8 +594,8 @@ def inject_ledger(path, cell, man, w4a_idx):
         elif rt == "st2_self_T0":
             assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
         elif rt == "st2_dgroup_fd10":
-            assert s["disp"] == (s["t2"] - w - man.get("dg_anchor", 0)) \
-                & 0xFFFF
+            _dga = s.get("dga") or man.get("dg_anchor", 0)
+            assert s["disp"] == (s["t2"] - w - _dga) & 0xFFFF
         elif rt.endswith("_fi_fd52"):
             # the T10 law: the NE row's modref/ordinal come from the
             # IMPORT.LIB binding; disp is the fixed 1
@@ -537,40 +603,102 @@ def inject_ledger(path, cell, man, w4a_idx):
         else:
             assert s["disp"] == (s["t2"] - w - s["anchor_pos"]) & 0xFFFF
 
-    extidx_of = add_extdefs(recs, sorted(cell["exts"]))
-    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
-    grpidx = count_grpdefs(recs)
-
-    # group per hosting LEDATA; rows in ledger (iso) order
-    chunk = {}
-    for k, (t, body) in enumerate(recs):
-        if t != REC_LEDATA:
-            continue
-        off = struct.unpack_from("<H", body, 1)[0]
-        dlen = len(body) - 3
-        for s in splice:
-            if off <= s["cellrel"] < off + dlen:
-                s["mpo"] = s["cellrel"] - off
-                s["led_dlen"] = dlen
-                chunk.setdefault(k, []).append(s)
-    assert sum(len(v) for v in chunk.values()) == len(splice), \
-        f"{stem}: site LEDATA cover mismatch"
-    # FMr datum restamps: LEDATA word := iso t2, in place (S6/S7 law)
+    # FMr datum restamps: LEDATA word := iso t2, in place (seg-filtered;
+    # a multi-segment module's foreign chunks must not host the rewrite)
     nfm = 0
     for s in fmr:
         for k, (t, body) in enumerate(recs):
             if t not in (0xA0, 0xA2):
                 continue
-            off = struct.unpack_from("<H", body, 1)[0]
-            dlen = len(body) - 3
-            if off <= s["cellrel"] < off + dlen:
-                ba = bytearray(body)
-                rel = s["cellrel"] - off
-                ba[3 + rel:3 + rel + 2] = struct.pack("<H", s["t2"])
-                recs[k][1] = bytes(ba)
-                nfm += 1
-                break
+            si, off, dlen = led_hdr(body)
+            if si != want or not (off <= s["cellrel"] < off + dlen):
+                continue
+            ba = bytearray(body)
+            rel = s["cellrel"] - off
+            hdr = len(body) - dlen
+            ba[hdr + rel:hdr + rel + 2] = struct.pack("<H", s["t2"])
+            recs[k][1] = bytes(ba)
+            nfm += 1
+            break
     assert nfm == len(fmr), f"{stem}: FMr cover {nfm}/{len(fmr)}"
+
+    extidx_of = add_extdefs(recs, sorted(cell["exts"]))
+    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
+    grpidx = count_grpdefs(recs)
+
+    # target-seg fixup inventory AFTER the adds (they shift record
+    # indices): {cellrel: (rec_j, p0, pend, loc, fd)} - the local walk
+    # (obj_gate's reader desyncs on fd10/fd14 frame-datum forms, 021)
+    inv = {}
+    led_off = led_seg = None
+    for j, (t, body) in enumerate(recs):
+        if t in (0xA0, 0xA2):
+            led_seg, led_off, _d = led_hdr(body)
+            continue
+        if t != REC_FIXUPP or led_off is None or led_seg != want:
+            continue
+        for p0, loc, fd, pend, mpo in walk_subs(body):
+            inv[led_off + mpo] = (j, p0, pend, loc, fd)
+
+    # restamps: replace the cand subrecord IN PLACE (the fm closure,
+    # readout 026: the seat keeps its stream position, so the order
+    # axis is untouched; add-row would duplicate the seat -> c+1)
+    applied_rst = 0
+    per_rec = {}
+    for s in rst:
+        ent = inv.get(s["cellrel"])
+        if ent is None:
+            raise Refuse(f"{stem}: restamp seat {s['soff']:#06x} has no "
+                         "cand sub")
+        j, p0, pend, _loc, fd_old = ent
+        s["mpo"] = s["cellrel"] - s["replace"]["led"]
+        old = recs[j][1][p0:pend]
+        nb = build_subs_ledger([s], extidx_of, stub_ord, grpidx,
+                               man.get("dg_anchor", 0), t0_idx=want)
+        if old == nb:
+            continue    # idempotent: the seat is already iso-true
+        if fd_old != int(s["replace"]["old_fd"], 16):
+            raise Refuse(f"{stem}: restamp seat {s['soff']:#06x} cand fd "
+                         f"{fd_old:#04x} != manifest old_fd")
+        per_rec.setdefault(j, []).append((p0, pend, nb))
+        applied_rst += 1
+    for j, reps in per_rec.items():
+        b = recs[j][1]
+        for p0, pend, nb in sorted(reps, key=lambda e: e[0], reverse=True):
+            b = b[:p0] + nb + b[pend:]
+        recs[j][1] = b
+
+    if not inj and not applied_rst and not fmr:
+        print(f"{stem}: restamps already iso-true (0 applied) - idempotent")
+        return 0
+    if not inj and not applied_rst:
+        print(f"{stem}: restamped {len(rst)} + FMr {len(fmr)} already "
+              "iso-true - idempotent")
+        return len(fmr)
+
+    inj_clash = sorted({s["cellrel"] for s in inj} & set(inv))
+    if inj_clash:
+        print(f"{stem}: fixups already at "
+              + ",".join(f"{c:#x}" for c in inj_clash)
+              + " - stem already injected, skipped")
+        return 0
+
+    # group inj sites per hosting target-seg LEDATA; rows in ledger
+    # (iso) order
+    chunk = {}
+    for k, (t, body) in enumerate(recs):
+        if t != REC_LEDATA:
+            continue
+        si, off, dlen = led_hdr(body)
+        if si != want:
+            continue
+        for s in inj:
+            if off <= s["cellrel"] < off + dlen:
+                s["mpo"] = s["cellrel"] - off
+                s["led_dlen"] = dlen
+                chunk.setdefault(k, []).append(s)
+    assert sum(len(v) for v in chunk.values()) == len(inj), \
+        f"{stem}: site LEDATA cover mismatch"
 
     # existing FIXUPP runs after each LEDATA (TASM's own rows: the W4A)
     def fixup_run(k):
@@ -588,16 +716,52 @@ def inject_ledger(path, cell, man, w4a_idx):
         run = fixup_run(k)
         if not run:
             ins.append((k + 1, rows))
-        else:
-            pre = [s for s in rows if s["idx"] < w4a_idx]
-            post = [s for s in rows if s["idx"] > w4a_idx]
-            if pre:
-                ins.append((run[0], pre))
-            if post:
-                ins.append((run[-1] + 1, post))
+            continue
+        # N-keep interleave (readout 026): splice the chunk's rows into
+        # the run's record bodies at the iso-idx boundaries the standing
+        # subs define; with exactly one keep this degenerates to the
+        # T1 pre/post sandwich law byte-for-byte.
+        _si, off_k, _dl = led_hdr(recs[k][1])
+        anchors = []          # (rec_j, p0, pend, iso_idx) in stream order
+        for j in run:
+            n_a = 0
+            for p0, loc, fd, pend, mpo in walk_subs(recs[j][1]):
+                cr = off_k + mpo
+                aidx = cell["anchors"].get(cr)
+                if aidx is None:
+                    raise Refuse(f"{stem}: foreign fixup at {cr:#x} in "
+                                 "the sandwich run")
+                anchors.append((j, p0, pend, aidx))
+                n_a += 1
+            assert n_a, f"{stem}: unwalkable FIXUPP record {j} in the run"
+        gaps = [[] for _ in range(len(anchors) + 1)]
+        ai = 0
+        for s in rows:                       # iso order
+            while ai < len(anchors) and anchors[ai][3] < s["idx"]:
+                ai += 1
+            gaps[ai].append(s)
+        edits = []                           # (rec_j, pos, [sites])
+        if gaps[0]:
+            edits.append((run[0], 0, gaps[0]))
+        for gi in range(1, len(anchors)):
+            if gaps[gi]:
+                edits.append((anchors[gi][0], anchors[gi][1], gaps[gi]))
+        if gaps[len(anchors)]:
+            j = anchors[-1][0]
+            edits.append((j, len(recs[j][1]), gaps[len(anchors)]))
+        for j in {e[0] for e in edits}:
+            body = recs[j][1]
+            for _jj, pos, grows in sorted((e for e in edits if e[0] == j),
+                                          key=lambda e: e[1], reverse=True):
+                nb = build_subs_ledger(grows, extidx_of, stub_ord, grpidx,
+                                       man.get("dg_anchor", 0),
+                                       t0_idx=want)
+                body = body[:pos] + nb + body[pos:]
+            recs[j][1] = body
+
     for pos, rows in sorted(ins, reverse=True):
         subs = build_subs_ledger(rows, extidx_of, stub_ord, grpidx,
-                                 man.get("dg_anchor", 0))
+                                 man.get("dg_anchor", 0), t0_idx=want)
         recs[pos:pos] = [[REC_FIXUPP, subs]]
 
     out = emit_records(recs)
@@ -606,21 +770,25 @@ def inject_ledger(path, cell, man, w4a_idx):
     # self-check via the local walk (the 015 sec-3 form table; obj_gate's
     # FIXUPP reader is inverted on the frame datum and desyncs on fd10 -
     # the bytes themselves are TLINK-correct per the fd10 probe): every
-    # site surfaces at its mpo with the right loc/fd, plus one row per
-    # TASM's own subs, and the LEDATA images stay byte-identical.
+    # site surfaces at its cellrel with the right loc/fd, and the
+    # LEDATA images stay byte-identical.  Keyed by cellrel with the
+    # target-seg filter (multi-chunk cells can repeat raw mpos across
+    # chunks).
     data2 = open(path, "rb").read()
     recs2 = parse_records(data2)
     got = {}
-    nsubs = 0
+    led_off = led_seg = None
     for t, body in recs2:
-        if t != REC_FIXUPP:
+        if t in (0xA0, 0xA2):
+            led_seg, led_off, _d = led_hdr(body)
+            continue
+        if t != REC_FIXUPP or led_off is None or led_seg != want:
             continue
         for _p0, loc, fd, _pend, mpo in walk_subs(body):
-            got.setdefault(mpo, []).append((loc, fd))
-            nsubs += 1
+            got.setdefault(led_off + mpo, []).append((loc, fd))
     ok = 0
     misses = 0
-    for s in splice:
+    for s in sites:
         ents = got.get(s["cellrel"])
         if not ents:
             # the local walk desyncs on some pre-existing TASM subrecord
@@ -638,7 +806,7 @@ def inject_ledger(path, cell, man, w4a_idx):
             assert fd == 0x50, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_add_fd56":
             assert fd == 0x56, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
-        elif rt.endswith("_fi_fd52"):
+        elif s["route"].endswith("_fi_fd52"):
             assert fd == 0x52, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         else:
             assert fd == 0x52, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
@@ -646,12 +814,12 @@ def inject_ledger(path, cell, man, w4a_idx):
     # the splice itself is cover-asserted (all sites hosted, all subs
     # emitted); the walk-verified count is informational - the render
     # gate (fixdiff on the linked product) is the acceptance law
-    print(f"{stem}: injected {len(splice)+len(fmr)}/{len(splice)+len(fmr)} "
-          f"ledger sidecars (splice {len(splice)}, FMr {len(fmr)}, "
-          f"walk-verified {ok}, self-check skips {misses}, "
-          f"EXTDEF +{len(cell['exts'])}, stubs {len(stub_ord)}, "
-          f"grp {grpidx}, {len(out)} B (was {len(data)})")
-    return len(splice) + len(fmr)
+    print(f"{stem}: injected {len(inj)} + restamped {applied_rst} "
+          f"+ FMr {nfm} ledger sidecars (walk-verified {ok}, "
+          f"self-check skips {misses}, EXTDEF +{len(cell['exts'])}, "
+          f"stubs {len(stub_ord)}, grp {grpidx}, {len(out)} B "
+          f"(was {len(data)})")
+    return len(inj) + applied_rst + nfm
 
 
 def main():

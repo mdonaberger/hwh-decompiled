@@ -23,6 +23,9 @@
         EXTRN   @Op6_1ab3$qnv:FAR
 
 SEG19C  SEGMENT BYTE PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op19_17f5$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op19_17f5$qnv
+@Op19_17f5$qnv  LABEL   BYTE
         ASSUME  cs:SEG19C
 
         DD     FAR PTR @Op6_1ab3$qnv                                                         ; 0x17f5 st3@ (6,0x1ab3) EMITTED

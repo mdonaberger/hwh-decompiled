@@ -78,6 +78,9 @@ _DATA   ENDS
 DGROUP  GROUP _DATA
 
 SEG27   SEGMENT WORD PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op27_0000$qnv (cell-start fold base; zero image bytes)
+        PUBLIC  @Op27_0000$qnv
+@Op27_0000$qnv  LABEL   BYTE
         PUBLIC  @MenuEntryInit1$qnvt1t1
         PUBLIC  @MenuEntryInitList1$qnvt1t1
         PUBLIC  @MenuEntryInitKey1$qnvt1t1

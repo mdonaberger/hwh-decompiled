@@ -21,6 +21,9 @@
         EXTRN   @Op55_0000$qnv:FAR
 
 SEG19C  SEGMENT WORD PUBLIC 'CODE'
+; MINTS TQ1 (readout 026): @Op19_0000$qnv (cell-start fold base; zero image bytes)
+        PUBLIC  @Op19_0000$qnv
+@Op19_0000$qnv  LABEL   BYTE
         ASSUME  cs:SEG19C
 
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0000 | st3@ (4,0x2908) park @0x0000

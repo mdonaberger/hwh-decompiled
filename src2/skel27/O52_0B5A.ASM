@@ -61,12 +61,22 @@ SEG52C  SEGMENT WORD PUBLIC 'CODE'
         DB 050h, 0ffh, 036h, 04eh, 04fh, 0ffh, 036h, 04ch, 04fh, 09ah, 0ffh, 0ffh, 000h, 000h; 0x0c48 | st3@ (50,0x2055) park @0x0c52
         DB 083h, 0c4h, 00ah, 0ebh, 000h, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0feh, 0ffh; 0x0c56
         DB 0ffh, 0ffh, 0ffh, 0ffh, 0ffh, 0ffh, 012h, 000h, 000h, 000h, 005h, 00ch, 038h, 00ch; 0x0c64
-        DB 003h, 00ch, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                       ; 0x0c72 | st3@ (44,0x4164) park @0x0c74
+; MINTS TQ1 (readout 026): @Op52_0c74$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_0c74$qnv
+@Op52_0c74$qnv:
+        DB 003h, 00ch ; 0x0c72 | st3@ (44,0x4164) park @0x0c74
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0c72 | st3@ (44,0x4164) park @0x0c74
         DD     FAR PTR @Op52_0b5a$qnv                                                       ; 0x0c7c st3@ (52,0xb5a) EMITTED
         DD     FAR PTR @Op52_0bc6$qnv                                                       ; 0x0c80 st3@ (52,0xbc6) EMITTED
+; MINTS TQ1 (readout 026): @Op52_0c84$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_0c84$qnv
+@Op52_0c84$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x0c84 | st3@ (44,0x41bc) park @0x0c84
         DD     FAR PTR @Op52_07db$qnv                                                       ; 0x0c8c st3@ (52,0x7db) EMITTED
         DD     FAR PTR @Op52_0833$qnv                                                       ; 0x0c90 st3@ (52,0x833) EMITTED
+; MINTS TQ1 (readout 026): @Op52_0c94$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_0c94$qnv
+@Op52_0c94$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x0c94 | st3@ (44,0x4408) park @0x0c94
         DD     FAR PTR @Op52_0701$qnv                                                       ; 0x0c9c st3@ (52,0x701) EMITTED
         DD     FAR PTR @Op1_4862$qnv                                                        ; 0x0ca0 st3@ (1,0x4862) EMITTED

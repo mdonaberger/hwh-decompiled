@@ -42,13 +42,17 @@ RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 # R-DG verdict: fd10 grp-frame route green (sim-proved in-tree, t1=57
 # f2=0 t2 exact); the anchor G = the zero-len _DATA stub's DGROUP
 # placement, sim-calibrated (render = word + G + disp, mod 2^16).
-DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC}
+DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
+              # TQ1 (readout 026): the SEG27/28C early region and
+              # SEG52C/SEG19C mid blocks measure 0x38CC (sim)
+              27: 0x38CC, 28: 0x38CC, 19: 0x38CC, 52: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
-# Per-CELL DG anchors (TQ2, readout 027 generalization): a stub's _DATA
-# merge position is the module's running end AT ITS LINK POSITION; a cell
-# block straddling a _DATA-allocating module jumps.  Measured boot-28 sim
-# (fm delta = G_block - G_assumed, uniform per cell): O7_0000..O7_0BE9 =
-# 0x2DEF; O7_0DA3..O7_1406 = 0x38CB; ALL O13_* = 0x38CB.
+# Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
+# the boot-26 sim tree): a stub's _DATA merge position is the running end
+# AT THE MODULE'S LINK POSITION; a cell block straddling a _DATA-
+# allocating module jumps. fm delta = G_block - G_assumed, uniform per
+# carrier cell: O7_0000..O7_0BE9 = 0x2DEF; O7_0DA3..O7_1406 = 0x38CB;
+# ALL O13_* = 0x38CB (0x335D = the per-ord average of 7).
 DG_ANCHORS_CELL = {}
 for _c in ("O7_0DA3", "O7_0F37", "O7_115E", "O7_12DC", "O7_1406"):
     DG_ANCHORS_CELL[(7, _c)] = 0x38CB
@@ -59,6 +63,11 @@ for _c in ("O13_0000", "O13_023E", "O13_046C", "O13_06AA", "O13_0940",
            "O13_0B87", "O13_0DD0", "O13_1015", "O13_1259", "O13_1483",
            "O13_16BE", "O13_18F8", "O13_1B3B"):
     DG_ANCHORS_CELL[(13, _c)] = 0x38CB
+
+
+def dg_anchor_for(ordn, cell):
+    return DG_ANCHORS_CELL.get((ordn, cell),
+                               DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT))
 # Sim-calibrated anchor drift: segments whose linked layout carries a
 # TLINK pad the cell-lens chain cannot see (readout 024: SEG53C +4 from
 # the O53_1732 cell on - the two o29 ->53 fm rows rendered anchor+4).
@@ -87,10 +96,15 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     50: {"seg": "SEG50C", "n_t": 356, "t": 355, "eq": 1},
     51: {"seg": "SEG51C", "n_t": 306, "t": 305, "eq": 1},
     # TQ2 (readout 027): non-● tail-queue ords
-    7:  {"seg": "SEG07C", "n_t": 355, "t": 189, "eq": 166},
-    18: {"seg": "SEG18C", "n_t": 387, "t": 182, "eq": 205},
-    13: {"seg": "SEG13C", "n_t": 392, "t": 179, "eq": 213},
-    26: {"seg": "SEG26C", "n_t": 380, "t": 175, "eq": 203, "fm": 2},
+    7:  {"seg": "SEG07C", "n_t": 355, "t": 175, "eq": 180},
+    18: {"seg": "SEG18C", "n_t": 387, "t": 1, "eq": 386},
+    13: {"seg": "SEG13C", "n_t": 392, "t": 39, "eq": 353},
+    26: {"seg": "SEG26C", "n_t": 380, "t": 9, "eq": 369, "fm": 2},
+    # TQ1 (readout 026): non-● tail-queue ords (multi-keep ledgers)
+    27: {"seg": "SEG27",  "n_t": 429, "t": 223, "eq": 201, "fm": 5},
+    28: {"seg": "SEG28C", "n_t": 309, "t": 207, "eq": 102, "fm": 0},
+    19: {"seg": "SEG19C", "n_t": 386, "t": 197, "eq": 189, "fm": 0},
+    52: {"seg": "SEG52C", "n_t": 333, "t": 193, "eq": 140, "fm": 0},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
@@ -286,6 +300,156 @@ class Refuse(Exception):
     pass
 
 
+def walk_subs_bytes(body):
+    """(p0, loc, fd, pend, mpo) per FIXUPP subrecord - the 015 sec-3
+    form table (identical law to ext8fix.walk_subs; mirrored here so
+    the generator never imports the injector): frame datum iff frame
+    method in (0,1,2); target datum iff T=0 (1-B idx, method 3 = 2 B);
+    disp16 iff targ <= 2."""
+    p = 0
+    while p < len(body):
+        b0 = body[p]
+        if not (b0 & 0x80) or p + 3 > len(body):
+            p += 1
+            continue
+        p0 = p
+        loc = (b0 >> 2) & 0xF
+        mpo = ((b0 & 3) << 8) | body[p + 1]
+        fd = body[p + 2]
+        F, frame = (fd >> 7) & 1, (fd >> 4) & 7
+        T, targ = (fd >> 3) & 1, fd & 7
+        p += 3
+        try:
+            if frame in (0, 1, 2):
+                x = body[p]
+                p += 2 if x & 0x80 else 1
+            elif F == 0 and frame == 3:
+                p += 2
+            if T == 0:
+                x = body[p]
+                p += 2 if x & 0x80 else 1
+            elif (targ & 3) == 3:
+                p += 2
+            else:
+                x = body[p]
+                p += 2 if x & 0x80 else 1
+            if targ <= 2:
+                p += 2
+        except IndexError:
+            return
+        if p > len(body):
+            return
+        yield p0, loc, fd, p, mpo
+
+
+def anchored_subs(stems, ch, segname, objdir):
+    """{(stem, absoff): (led_off, mpo, loc, fd)} for every FIXUPP
+    subrecord the seg's staged OBJs carry FOR segname - the
+    FIXUPP-agnostic form-exact walk (obj_gate's inverted-F reader
+    desyncs on the fd10/fd14 forms these cells carry, readout 022; and
+    the fm restamp law needs the cand sub's exact form+seat, not just
+    its existence).  Only LEDATAs declaring segname's SEGDEF index
+    count: multi-segment modules (BCC cells carry _DATA + the code
+    seg) would otherwise pollute the seat map with foreign fixups."""
+    out = {}
+    for stem, base, _end in ch:
+        p = _obj_path(stem, objdir)
+        if not os.path.exists(p):
+            continue
+        data = open(p, "rb").read()
+        segs, _pubs = module_facts(p)
+        want = next((i for i, sd in segs.items()
+                     if sd.get("name", "") == segname), None)
+        if want is None:
+            continue
+        i, led, led_seg = 0, None, None
+        while i + 3 <= len(data):
+            t = data[i]
+            ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+            if ln < 1 or i + 3 + ln > len(data):
+                break
+            b = data[i + 3:i + 3 + ln - 1]
+            if t in (0xA0, 0xA2):
+                x = b[0]
+                if x & 0x80:
+                    led_seg = ((x & 0x7F) << 8) | b[1]
+                    led = struct.unpack_from("<H", b, 2)[0]
+                else:
+                    led_seg = x
+                    led = struct.unpack_from("<H", b, 1)[0]
+            elif t == 0x9C and led is not None and led_seg == want:
+                for p0, loc, fd, _pend, mpo in walk_subs_bytes(b):
+                    out[(stem, base + led + mpo)] = (led, mpo, loc, fd)
+            i += 3 + ln
+    return out
+
+
+def ledata_seams(stem, objdir):
+    """[(off, dlen)] LEDATA chunk layout of the cell's staged OBJ - the
+    chunk-seam straddle law: a seat whose [mpo, mpo+span) crosses the
+    next LEDATA offset renders +0x100-corrupted (TLINK reads the seam
+    byte as 00; sim O44_0F4A soff 0x132d, readout 021) - park them."""
+    data = open(_obj_path(stem, objdir), "rb").read()
+    out, i = [], 0
+    while i < len(data):
+        t = data[i]
+        ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+        if t in (0xA0, 0xA2):
+            b = data[i + 3:i + 3 + ln - 1]
+            out.append((struct.unpack_from("<H", b, 1)[0], len(b) - 3))
+        i += 3 + ln
+    return out
+
+
+class Refuse(Exception):
+    pass
+
+
+def led_images(stems, ch, segname, objdir):
+    """{stem: bytes} - the cell's merged LEDATA image for segname
+    (target-seg chunks only).  THE RENDER-WORD TRUTH: TLINK's fixup
+    equation consumes the LEDATA bytes at the seat, which on the BCC
+    fd54-self seats are 00 00 while the linked image is forced ff ff
+    (the M-law, 012 boots #68/#71; GD0E90T measured this run: the cand
+    row rendered t2 = base + 0 with LEDATA word 0)."""
+    out = {}
+    for stem, _base, _end in ch:
+        p = _obj_path(stem, objdir)
+        if not os.path.exists(p):
+            continue
+        data = open(p, "rb").read()
+        segs, _pubs = module_facts(p)
+        want = next((i for i, sd in segs.items()
+                     if sd.get("name", "") == segname), None)
+        if want is None:
+            continue
+        img = bytearray()
+        i = 0
+        while i + 3 <= len(data):
+            t = data[i]
+            ln = struct.unpack_from("<H", data[i + 1:i + 3])[0]
+            if ln < 1 or i + 3 + ln > len(data):
+                break
+            b = data[i + 3:i + 3 + ln - 1]
+            if t in (0xA0, 0xA2):
+                x = b[0]
+                if x & 0x80:
+                    si = ((x & 0x7F) << 8) | b[1]
+                    off = struct.unpack_from("<H", b, 2)[0]
+                    d = b[4:]
+                else:
+                    si = x
+                    off = struct.unpack_from("<H", b, 1)[0]
+                    d = b[3:]
+                if si == want:
+                    if len(img) < off + len(d):
+                        img.extend(bytes(off + len(d) - len(img)))
+                    img[off:off + len(d)] = d
+            i += 3 + ln
+        out[stem] = bytes(img)
+    return out
+
+
 def pick_anchor(uni, t1, t2, mint_base0):
     """The fd52/fd56 anchor public for target (t1, t2): exact-offset
     public first, else the highest single-def public below t2, else the
@@ -340,7 +504,9 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             if abs(end - want) > 0x40:
                 raise Refuse(f"chain {nm} end {end:#x} != base ord-{t1} "
                              f"seglen {want:#x} (name map)")
-    anchored, _rel = anchored_sites(stems, ch, segname, objdir)
+    subs_map = anchored_subs(stems, ch, segname, objdir)
+    anchored = {off for _s, off in subs_map}
+    led_img = led_images(stems, ch, segname, objdir)
 
     T = load_ne(iso_path, ordn)
     C_live = load_ne(base_path, ordn)
@@ -375,9 +541,9 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         cell_start = next(b for s, b, e in ch if s == cell)
         cellrel = r["soff"] - cell_start
         span = SPAN.get(r["stn"], 2)
-        cell_len = next(e - b for s2, b, e in ch if s2 == cell)
         seam = next((off for off, dlen in ledata_seams(cell, objdir)
                      if off < cellrel + span and cellrel < off), None)
+        cell_len = next(e - b for s2, b, e in ch if s2 == cell)
         # cell-end straddle: the seat word crosses into the next cell -
         # the per-OBJ image cannot carry it (sim EC1354L rel 119/120,
         # readout 027) - same park class as the chunk seam
@@ -402,14 +568,46 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
                     (r["f1"], r["f2"], r["t1"], r["t2"]) \
                     and r["stn"] == 2 and not r["alg"] and not int(r["add"]):
-                # the census fm pair (OFFSET-self both sides): the TASM
-                # fd54 datum carries the wrong t2 - restamp the LEDATA
-                # word := iso t2 (the S6/S7 law), sub stays
-                row.update(family="FMr", route="park",
-                           cand_t2=f"0x{crec['t2']:04x}", foldsafe=False,
-                           probe="R-FMr", mints=[])
-                parked.append(row)
-                n_fm += 1
+                # a form-mismatch pair at a live seat (OFFSET-non-add
+                # both sides).  Closure routes by the MEASURED cand sub
+                # form (anchored_subs; readout 026):
+                #   fd54 targ4 (SEGDEF-self, renders the cell base; the
+                #     LEDATA word does not feed it) -> FM FORM SWAP to
+                #     fd50-T0 + disp16 (fd55 = the boot-74 falsifier)
+                #   fd14 (GRPDEF-frame) -> FM form swap to the R-DG fd10
+                #   fd50 (disp-based) -> FM park (TQ2 TU11F6: the
+                #     word-edit law falsified on this class)
+                #   anything else -> FMr park (the datum-carry class)
+                _led, _mpo, _loc, fd_old = subs_map[(cell, r["soff"])]
+                word = int.from_bytes(
+                    led_img[cell][cellrel:cellrel + 2], "little")
+                common = {"word": f"0x{word:04x}", "mints": []}
+                if fd_old == 0x54 and (fd_old & 7) == 4:
+                    d = (r["t2"] - word - cell_start) & 0xFFFF
+                    row.update(family="FM", route="st2_self_T0",
+                               restamp=True,
+                               replace={"led": _led, "mpo": _mpo,
+                                        "old_fd": f"0x{fd_old:02x}"},
+                               disp=f"0x{d:04x}", foldsafe=True,
+                               probe=None, **common)
+                    n_fm += 1
+                elif fd_old == 0x14:
+                    g = dg_anchor_for(ordn, row.get("cell"))
+                    d = (r["t2"] - word - g) & 0xFFFF
+                    row.update(family="FM", route="st2_dgroup_fd10",
+                               restamp=True,
+                               replace={"led": _led, "mpo": _mpo,
+                                        "old_fd": f"0x{fd_old:02x}"},
+                               disp=f"0x{d:04x}", foldsafe=True,
+                               probe=None, **common)
+                    n_fm += 1
+                else:
+                    row.update(family="FMr", route="park",
+                               cand_t2=f"0x{crec['t2']:04x}",
+                               foldsafe=False, probe="R-FMr", mints=[],
+                               **common)
+                    parked.append(row)
+                rows.append(row)
                 continue
             row.update(family="W4A", route="keep", foldsafe=True,
                        probe=None, mints=[])
@@ -417,10 +615,17 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             rows.append(row)
             continue
         st, alg, add = r["stn"], r["alg"], int(r["add"])
-        word = int(r["img"].split(" ")[0] == "ff" and
-                   r["img"].split(" ")[1] == "ff" and 0xFFFF) \
-            if not add else 0
-        word = 0xFFFF if (not add and r["img"].startswith("ff ff")) else word
+        # the render word = the seat's LEDATA word (LE, the low word of
+        # the operand) - TLINK's fixup equation consumes the LEDATA
+        # bytes; on the TASM cells they equal the iso image bytes (DB-
+        # verbatim), on the BCC fd54-self seats the linked image is
+        # forced ff ff while the LEDATA stays 00 00 (the M-law,
+        # 012 boots #68/#71; GD0E90T measured, readout 026)
+        if add:
+            word = 0
+        else:
+            word = int.from_bytes(
+                led_img[cell][cellrel:cellrel + 2], "little")
         common = {"word": f"0x{word:04x}", "mints": []}
         if alg == 1:
             nm = imp_name(r["t1"], r["t2"])
@@ -430,13 +635,12 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             rows.append(row)
             continue
         if r["t1"] == 57 and st == 2 and not add:
-            g = DG_ANCHORS_CELL.get((ordn, row.get("cell")),
-                                    DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT))
-            d = (r["t2"] + 1 - g) & 0xFFFF
+            g = dg_anchor_for(ordn, row.get("cell"))
+            d = (r["t2"] - word - g) & 0xFFFF
             row.update(family="DG", route="st2_dgroup_fd10",
                        disp=f"0x{d:04x}", foldsafe=True,
                        probe=None if PROBE_GATES["R-DG"] == "green"
-                       else "R-DG", **common)
+                       else "R-DG", dga=f"0x{g:04x}", **common)
         elif st == 2 and add:
             nm = f"@Op{r['t1']}_{r['t2']:04x}$qnv"
             if nm not in uni and not any(x["name"] == nm for x in mints):
@@ -493,17 +697,23 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             raise Refuse(f"unclassified iso record {row}")
         rows.append(row)
 
-    # census reconciliation (the 015 sec-4 laws)
-    n_inj = sum(1 for x in rows if x["route"] not in ("keep", "park"))
-    fm_c = census.get("fm", 0)
-    if n_inj + len(parked) != census["t"] + fm_c or n_eq != census["eq"]:
-        raise Refuse("row census mismatch: inj %d + parked %d "
-                     "!= t %d+fm %d or eq %d != %d"
-                     % (n_inj, len(parked), census["t"], fm_c,
-                        n_eq, census["eq"]))
+    # census reconciliation (the 015 sec-4 laws; fm rows close by
+    # restamp - neither injectable nor parked nor eq)
+    n_inj = sum(1 for x in rows if x["route"] not in ("keep", "park")
+                and not x.get("restamp")
+                and x["route"] != "st2_datum_restamp")
+    # n_fm counts RESTAMPS only; fm-parks ride in parked (TQ2's
+    # arithmetic, generalized: inj + parks_t == t, restamps + parks_fm
+    # == fm  =>  inj + parked + n_fm == t + fm)
+    if n_inj + len(parked) + n_fm != census["t"] + census.get("fm", 0) \
+            or n_eq != census["eq"]:
+        raise Refuse(f"row census mismatch: inj {n_inj} + parked "
+                     f"{len(parked)} + fm-restamps {n_fm} != "
+                     f"t {census['t']} + fm {census.get('fm', 0)} "
+                     f"or eq {n_eq} != {census['eq']}")
     eqrow = next(x for x in rows if x["route"] == "keep")
     man = {
-        "ord": ordn, "dgroup": 57,
+        "ord": ordn, "dgroup": 57, "seg": segname,
         "iso": {"md5": iso_md5, "n_recs": len(rows),
                 "tbl_dt": census["tbl_dt"],
                 "eq_w4a": {"soff": eqrow["soff"],
@@ -517,10 +727,10 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                              "(-0x65/-0x15) and rewrites the image word at "
                              "soff+2 (probe S1-S5)" if p.get("family") ==
                              "P2fold" else
-                             "straddle park: the seat word crosses a "
-                             "LEDATA chunk boundary (+0x100 class, 021) "
-                             "or the cell end (per-OBJ image limit, "
-                             "027)"))
+                             "LEDATA chunk-seam straddle: the seat word "
+                             "crosses the chunk boundary and renders "
+                             "+0x100-corrupted (sim O44_0F4A 0x132d, "
+                             "readout 021)"))
                    for p in parked],
         "probe_gates": PROBE_GATES,
         "dg_anchor": DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT),
@@ -530,8 +740,8 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
     json.dump(man, open(out, "w"), indent=1)
     fam = collections.Counter(x["family"] for x in rows)
     print(f"ledger_{ordn}.json: {len(rows)} rows ({n_inj} injectable, "
-          f"{len(parked)} parked, {n_eq} keep); families {dict(fam)}; "
-          f"mints {len(mints)}")
+          f"{len(parked)} parked, {n_eq} keep, {n_fm} fm-restamp); "
+          f"families {dict(fam)}; mints {len(mints)}")
     return man
 
 

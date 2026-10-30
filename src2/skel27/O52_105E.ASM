@@ -58,7 +58,11 @@ SEG52C  SEGMENT WORD PUBLIC 'CODE'
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1153 st3@ (1,0x4106) EMITTED
         DB 08bh, 046h, 006h, 03dh, 001h, 000h, 074h, 00ch, 03dh, 002h, 000h, 074h, 00ch, 03dh; 0x1158
         DB 003h, 000h, 074h, 00bh, 0ebh, 00dh, 0bah, 007h, 000h, 0ebh, 008h, 033h, 0d2h, 0ebh; 0x1166
-        DB 004h, 033h, 0d2h, 0ebh, 000h, 08bh, 0c2h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h; 0x1174 | st3@ (44,0x4264) park @0x117f
+; MINTS TQ1 (readout 026): @Op52_117f$qnv (additive home at the standing row start; zero image bytes)
+        PUBLIC  @Op52_117f$qnv
+@Op52_117f$qnv:
+        DB 004h, 033h, 0d2h, 0ebh, 000h, 08bh, 0c2h, 01fh, 05dh, 04dh, 0cbh ; 0x1174 | st3@ (44,0x4264) park @0x117f
+        DB 0ffh, 0ffh, 000h ; 0x1174 | st3@ (44,0x4264) park @0x117f
         DB 000h, 000h, 000h, 000h, 000h                                                     ; 0x1182
         DD     FAR PTR @Op52_105e$qnv                                                       ; 0x1187 st3@ (52,0x105e) EMITTED
         DD     FAR PTR @Op52_10e0$qnv                                                       ; 0x118b st3@ (52,0x10e0) EMITTED
