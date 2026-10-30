@@ -47,10 +47,24 @@ DG_ANCHOR = 0x3E3A
 R9A = "no-go"
 PROBE_GATES = {"R-9A": R9A, "R-DG": "green"}
 
-ORD_SPEC = {
+ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
+    4:  {"seg": "SEG04C", "n_t": 388, "t": 387, "eq": 1},
     8:  {"seg": "SEG08C", "n_t": 431, "t": 430, "eq": 1},
+    11: {"seg": "SEG11C", "n_t": 264, "t": 263, "eq": 1},
+    12: {"seg": "SEG12C", "n_t": 378, "t": 377, "eq": 1},
+    14: {"seg": "SEG14C", "n_t": 430, "t": 429, "eq": 1},
+    15: {"seg": "SEG15C", "n_t": 417, "t": 416, "eq": 1},
+    17: {"seg": "SEG17C", "n_t": 301, "t": 300, "eq": 1},
+    29: {"seg": "SEG29C", "n_t": 366, "t": 365, "eq": 1},
     30: {"seg": "SEG30C", "n_t": 460, "t": 459, "eq": 1},
+    35: {"seg": "SEG35C", "n_t": 432, "t": 431, "eq": 1},
+    37: {"seg": "SEG37C", "n_t": 308, "t": 307, "eq": 1},
+    40: {"seg": "SEG40C", "n_t": 366, "t": 365, "eq": 1},
+    42: {"seg": "SEG42C", "n_t": 441, "t": 440, "eq": 1},
     44: {"seg": "SEG44C", "n_t": 610, "t": 609, "eq": 1},
+    47: {"seg": "SEG47C", "n_t": 353, "t": 352, "eq": 1},
+    50: {"seg": "SEG50C", "n_t": 356, "t": 355, "eq": 1},
+    51: {"seg": "SEG51C", "n_t": 306, "t": 305, "eq": 1},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 

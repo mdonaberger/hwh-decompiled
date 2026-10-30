@@ -3445,3 +3445,32 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    session-43 class), ord-8 21 fm + 3 t (R-DG fd10 route, 021), T1
    {44,30} 1,062 landed rows (R-9A parks 5 on o30), then T2-T5;
    seg-1 +1 B / seg-48 +18 B permanents (M16PermDiag).
+
+## Boot-22 landings (2026-10-30 14:17, run 20261030-1100; lane T1Ledger16)
+
+1. **T1 tranche {44,30} LANDED** (021 = GO): file **509,904 B**
+   (+8,192), md5 `d92c67afab4c01d2357039bd9745752d` = NEW canon
+   (repinned). ord-44 609t -> **609 eq / +1 parked** (chunk-seam
+   straddle renders +0x100 law); ord-30 459t -> **455 eq / +5
+   parked** (R-9A NO-GO: 9A/EA seats corrupt fd52 AND fd50, TLINK
+   rewrites the seat operand - seat-class, not target-class);
+   **R-DG GREEN = fd10 grp-frame+SEGDEF+disp16, anchor G=0x3e3a**
+   (all 94 DG rows iso-true; fd51/fd52->DG-public = the additive-bit
+   fm law from boot-20). 54/57, tail 976/976, collateral frozen
+   (8: 3/0/21/407, 53: 146/52/4/252, 57: 0/0/0/135), census 4/4,
+   pads 3, zone 41/3682/10, extdefs rc 0, LOG 74.
+2. **ext8fix regression class**: the lane's obj_gate-desync hardening
+   global-replaced `img = m.images[1]` into the LEGACY inject path
+   (NameError, boot-22 rc=9 first attempt; fixed :246, restored).
+   LAW: host-sim product md5 is only canonical at the SAME cell
+   vintage as the VM boot - the lane's 042005ad re-sim vs the VM's
+   d92c67af differed by the O8 cell stamp vintage only; per-ord
+   gates identical.
+3. **Plane state after T1**: ● t-only debt 6,590 -> 5,098 rows
+   (T0 430 + T1 1,062 landed, 6 parked). Remaining tranches T2
+   {42,35,14} (boot-23), T3 {15,4,12}, T4 {40,29,50,47}, T5
+   {37,51,17,11} + tail-of-queue 5,129 non-● rows; parks: o30 x5,
+   o44 x1, o14 x4 (R-9A), o51 x15, o15 x11, o12 x5 (T3/T5).
+4. **ledger_gen.py = the generator** (CEO extended ORD_SPEC to all
+   17 ●; --ord K emits ledger_K.json; chain walk refuses on stamped
+   O44 chain SEG44C end 0x23dc vs 0x445a = lane fixing for T2).
