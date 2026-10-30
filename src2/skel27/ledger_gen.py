@@ -105,6 +105,8 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     28: {"seg": "SEG28C", "n_t": 309, "t": 207, "eq": 102, "fm": 0},
     19: {"seg": "SEG19C", "n_t": 386, "t": 197, "eq": 189, "fm": 0},
     52: {"seg": "SEG52C", "n_t": 333, "t": 193, "eq": 140, "fm": 0},
+    # CEO-direct (dev2 census, 015 §4): ord-53 big-table ledger
+    53: {"seg": "SEG53C", "n_t": 402, "t": 2, "eq": 400, "fm": 0},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
