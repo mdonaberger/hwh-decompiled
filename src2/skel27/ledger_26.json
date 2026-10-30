@@ -1,9 +1,10 @@
 {
  "ord": 26,
  "dgroup": 57,
+ "seg": "SEG26C",
  "iso": {
   "md5": "e37efffc89caeb8ea4f185b397b7acb7",
-  "n_recs": 378,
+  "n_recs": 380,
   "tbl_dt": 1400,
   "eq_w4a": {
    "soff": "0x03ee",
@@ -115,10 +116,10 @@
    "cell": "T349A64",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -225,10 +226,10 @@
    "cell": "T349A64",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -365,10 +366,10 @@
    "cell": "TUEB26A",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -477,10 +478,10 @@
    "cell": "TRIO26",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -684,10 +685,10 @@
    "cell": "TRIO26",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -921,10 +922,10 @@
    "cell": "TRIO26",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -1209,10 +1210,10 @@
    "cell": "T349A64",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -1406,10 +1407,10 @@
    "cell": "T349A64",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -1678,10 +1679,10 @@
    "cell": "T349A64",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -1875,10 +1876,10 @@
    "cell": "TUEB26B",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe513",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -3205,10 +3206,10 @@
    "cell": "EC1354L",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -3312,6 +3313,29 @@
    "mints": []
   },
   {
+   "idx": 199,
+   "soff": "0x12c8",
+   "f1": "0x02",
+   "f2": "0x00",
+   "t1": 26,
+   "t2": "0x10dc",
+   "img": "ff ff",
+   "cell": "TU11F6",
+   "family": "FM",
+   "route": "st2_self_T0",
+   "restamp": true,
+   "replace": {
+    "led": 173,
+    "mpo": 37,
+    "old_fd": "0x54"
+   },
+   "disp": "0xfee6",
+   "foldsafe": true,
+   "probe": null,
+   "word": "0x0000",
+   "mints": []
+  },
+  {
    "idx": 200,
    "soff": "0x12c3",
    "f1": "0x03",
@@ -3337,10 +3361,10 @@
    "cell": "TU11F6",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -3504,6 +3528,29 @@
    "mints": []
   },
   {
+   "idx": 211,
+   "soff": "0x1209",
+   "f1": "0x02",
+   "f2": "0x00",
+   "t1": 26,
+   "t2": "0x10dc",
+   "img": "ff ff",
+   "cell": "TU11F6",
+   "family": "FM",
+   "route": "st2_self_T0",
+   "restamp": true,
+   "replace": {
+    "led": 0,
+    "mpo": 19,
+    "old_fd": "0x54"
+   },
+   "disp": "0xfee6",
+   "foldsafe": true,
+   "probe": null,
+   "word": "0x0000",
+   "mints": []
+  },
+  {
    "idx": 212,
    "soff": "0x1204",
    "f1": "0x03",
@@ -3529,10 +3576,10 @@
    "cell": "TU11F6",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -3764,10 +3811,10 @@
    "cell": "H26HEAD",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -4022,10 +4069,10 @@
    "cell": "TU1724",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -4341,10 +4388,10 @@
    "cell": "TU1724",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -4599,10 +4646,10 @@
    "cell": "EC1354L",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -4764,10 +4811,10 @@
    "cell": "EC1354L",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -4878,10 +4925,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5063,10 +5110,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5126,10 +5173,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5225,10 +5272,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5296,10 +5343,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5329,10 +5376,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5362,10 +5409,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -5395,10 +5442,10 @@
    "cell": "CASTTU",
    "family": "DG",
    "route": "st2_dgroup_fd10",
-   "g": "0x38cc",
    "disp": "0xe535",
    "foldsafe": true,
    "probe": null,
+   "dga": "0x38cc",
    "word": "0xffff",
    "mints": []
   },
@@ -6348,23 +6395,7 @@
    "mints": []
   }
  ],
- "mints": [
-  {
-   "name": "@Op26_10c0$qnv",
-   "cell": "H26HEAD",
-   "kind": "additive"
-  },
-  {
-   "name": "@Op26_0000$qnv",
-   "cell": "TRIO26",
-   "kind": "base0"
-  },
-  {
-   "name": "@Op26_1f8b$qnv",
-   "cell": "DG1F8BT",
-   "kind": "additive"
-  }
- ],
+ "mints": [],
  "parked": [
   {
    "soff": "0x0931",
@@ -6389,32 +6420,22 @@
   {
    "soff": "0x1352",
    "cell": "TU11F6",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
-  },
-  {
-   "soff": "0x12c8",
-   "cell": "TU11F6",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
-  },
-  {
-   "soff": "0x1209",
-   "cell": "TU11F6",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
+   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
   },
   {
    "soff": "0x11f4",
    "cell": "TU1137",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
+   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
   },
   {
    "soff": "0x1137",
    "cell": "H26HEAD",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
+   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
   },
   {
    "soff": "0x1da2",
    "cell": "CASTTU",
-   "why": "straddle park: the seat word crosses a LEDATA chunk boundary (+0x100 class, 021) or the cell end (per-OBJ image limit, 027)"
+   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
   },
   {
    "soff": "0x1ffb",
