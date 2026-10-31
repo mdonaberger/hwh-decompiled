@@ -419,6 +419,11 @@ def load_ledger(man):
             raise Refuse(f"row {r['soff']} is probe-gated ({gate}) and the "
                          f"gate is not green - park it in the ledger")
         cv = cells[r["cell"]]
+        # ParksFinal (20261031): an INJECT row anchors the sandwich too
+        # (incremental injection - an already-applied row's sub sits in
+        # the cell's FIXUPP run at its iso idx; new rows barrier around
+        # it exactly like a keep/restamp sub).
+        cv["anchors"].setdefault(rseat - cv["cell_start"], r["idx"])
         cv["sites"].append({
             "idx": r["idx"], "soff": rseat, "f1": _hx(r["f1"]),
             "f2": _hx(r["f2"]), "t1": r["t1"], "t2": _hx(r["t2"]),
@@ -430,6 +435,12 @@ def load_ledger(man):
             "dga": _hx(r.get("dga", 0)) or None,
             "cand_t2": _hx(r.get("cand_t2", 0)),
             "tseg": r.get("tseg"), "datum": _hx(r.get("datum", 0)),
+            # ParksFinal seam law (20261031): a cell-END straddling seat
+            # whose WORD crosses the module end reads its high byte as
+            # 0x00 (probe /tmp/pf/probe arm B4: word_read = word & 0xff,
+            # render +0x100 uncompensated) - the disp is computed from
+            # wordread, not the live LEDATA word.
+            "wordread": _hx(r.get("wordread", 0)) or None,
         })
         if r["route"] == "st2_cross_fd54":
             sd = {"name": r["tseg"], "class": "CODE"}
@@ -598,7 +609,7 @@ def inject_ledger(path, cell, man, w4a_idx):
     cell_start = cell["cell_start"]
     sites = sorted(cell["sites"], key=lambda s: s["idx"])
     if not sites:
-        return 0            # keep-only cell: bytes stay untouched
+        return 0, 0         # keep-only cell: bytes stay untouched
     fmr = [s for s in sites if s["route"] == "st2_datum_restamp"]
     inj = [s for s in sites if not s.get("restamp")
            and s["route"] != "st2_datum_restamp"]
@@ -635,6 +646,23 @@ def inject_ledger(path, cell, man, w4a_idx):
     # the FMr datum seats assert the PRE-state word == cand_t2 (the S6/S7
     # law: LEDATA word := iso t2, sub stays)
     for s in sites:
+        if s.get("wordread") and s["route"] not in ("st2_cross_fd54",):
+            # ParksFinal seam law: the seat WORD crosses the module end
+            # (the high byte lives in the NEXT cell) - the live unpack is
+            # impossible and the disp was computed from `wordread`
+            # (= word & 0xff, the zero-fill law, probe arm B4).
+            rt = s["route"]
+            if rt == "st2_self_T0":
+                assert s["disp"] == (s["t2"] - s["wordread"]
+                                     - cell_start) & 0xFFFF
+            elif rt == "st2_dgroup_fd10":
+                _dga = s.get("dga") or man.get("dg_anchor", 0)
+                assert s["disp"] == (s["t2"] - s["wordread"]
+                                     - _dga) & 0xFFFF
+            else:
+                assert s["disp"] == (s["t2"] - s["wordread"]
+                                     - s["anchor_pos"]) & 0xFFFF
+            continue
         w = struct.unpack_from("<H", img, s["cellrel"])[0]
         if s["route"] == "st2_datum_restamp":
             assert w == s["cand_t2"], (f"{stem}: FMr seat {s['soff']:#06x} "
@@ -665,16 +693,19 @@ def inject_ledger(path, cell, man, w4a_idx):
             # the seat word - no disp arithmetic to assert
             pass
         elif rt == "st2_self_T0":
-            assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
+            wr = s.get("wordread") or w
+            assert s["disp"] == (s["t2"] - wr - cell_start) & 0xFFFF
         elif rt == "st2_dgroup_fd10":
             _dga = s.get("dga") or man.get("dg_anchor", 0)
-            assert s["disp"] == (s["t2"] - w - _dga) & 0xFFFF
+            wr = s.get("wordread") or w
+            assert s["disp"] == (s["t2"] - wr - _dga) & 0xFFFF
         elif rt.endswith("_fi_fd52"):
             # the T10 law: the NE row's modref/ordinal come from the
             # IMPORT.LIB binding; disp is the fixed 1
             assert s["disp"] == 1, f"{stem}: FI disp {s['disp']:#x}"
         else:
-            assert s["disp"] == (s["t2"] - w - s["anchor_pos"]) & 0xFFFF
+            wr = s.get("wordread") or w
+            assert s["disp"] == (s["t2"] - wr - s["anchor_pos"]) & 0xFFFF
 
     # FMr datum restamps: LEDATA word := iso t2, in place (seg-filtered;
     # a multi-segment module's foreign chunks must not host the rewrite)
@@ -772,18 +803,28 @@ def inject_ledger(path, cell, man, w4a_idx):
 
     if not inj and not applied_rst and not fmr:
         print(f"{stem}: restamps already iso-true (0 applied) - idempotent")
-        return 0
+        return 0, 0
     if not inj and not applied_rst:
         print(f"{stem}: restamped {len(rst)} + FMr {len(fmr)} already "
               "iso-true - idempotent")
-        return len(fmr)
+        return len(fmr), len(fmr)
 
-    inj_clash = sorted({s["cellrel"] for s in inj} & set(inv))
-    if inj_clash:
-        print(f"{stem}: fixups already at "
-              + ",".join(f"{c:#x}" for c in inj_clash)
-              + " - stem already injected, skipped")
-        return 0
+    # ParksFinal (20261031): INCREMENTAL injection - rows whose cellrel
+    # already carries a sub stay untouched (idempotent per SEAT, not per
+    # stem), so a ledger that gained rows re-injects only the new seats.
+    # The chunk grouping + sandwich below then splice the new rows into
+    # the cell's existing FIXUPP runs at their iso-idx boundaries (the
+    # order axis is preserved by construction).
+    had = {s["cellrel"] for s in inj} & set(inv)
+    inj = [s for s in inj if s["cellrel"] not in had]
+    if not inj and not applied_rst and not fmr:
+        if had:
+            print(f"{stem}: {len(had)} seats already injected, 0 new - "
+                  "idempotent")
+        else:
+            print(f"{stem}: restamps already iso-true (0 applied) - "
+                  "idempotent")
+        return 0, 0
 
     # group inj sites per hosting target-seg LEDATA; rows in ledger
     # (iso) order
@@ -936,7 +977,8 @@ def inject_ledger(path, cell, man, w4a_idx):
           f"self-check skips {misses}, EXTDEF +{len(cell['exts'])}, "
           f"stubs {len(stub_ord)}, grp {grpidx}, {len(out)} B "
           f"(was {len(data)})")
-    return len(inj) + applied_rst + idem_rst + nfm
+    return (len(inj) + applied_rst + idem_rst + nfm,
+            len(inj) + applied_rst + idem_rst + nfm)
 
 
 def _obj_path(work, stem):
@@ -978,16 +1020,18 @@ def main():
         # the W4A iso idx splits each hosted chunk's stream
         w4a_idx = next(r["idx"] for r in man["rows"] if r["route"] == "keep")
         stems = a.stem or sorted(cells)
-        total = 0
+        total = elig = 0
         for stem in stems:
             p = _obj_path(a.work, stem)
             if not os.path.exists(p):
                 sys.exit(f"missing staged OBJ: {p} (TASM the stems first)")
-            total += inject_ledger(p, cells[stem], man, w4a_idx)
+            t, e = inject_ledger(p, cells[stem], man, w4a_idx)
+            total += t
+            elig += e
         n = sum(len(c["sites"]) for c in cells.values())
-        print(f"total: {total}/{n} ord-{man['ord']} ledger sidecar seats "
-              f"across {len(stems)} cells")
-        if total not in (0, n):
+        print(f"total: {total}/{elig} eligible of {n} manifest seats "
+              f"ord-{man['ord']} across {len(stems)} cells")
+        if total != elig or elig > n:
             sys.exit(4)
         return
     stems = a.stem or sorted(man["cells"])

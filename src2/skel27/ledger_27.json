@@ -1533,12 +1533,15 @@
    "t2": "0x0cc2",
    "img": "ff ff 00 00",
    "cell": "GA04C4T",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x0cc3"
   },
   {
    "idx": 84,
@@ -1646,12 +1649,15 @@
    "t2": "0x0cc2",
    "img": "ff ff 00 00",
    "cell": "GA04C4T",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x0cc3"
   },
   {
    "idx": 91,
@@ -4469,12 +4475,7 @@
    "cell": "GD0E90T",
    "family": "FM",
    "route": "st2_self_T0",
-   "restamp": true,
-   "replace": {
-    "led": 0,
-    "mpo": 496,
-    "old_fd": "0x54"
-   },
+   "restamp": false,
    "disp": "0x0004",
    "foldsafe": true,
    "probe": null,
@@ -4684,12 +4685,7 @@
    "cell": "GD0E90T",
    "family": "FM",
    "route": "st2_self_T0",
-   "restamp": true,
-   "replace": {
-    "led": 0,
-    "mpo": 305,
-    "old_fd": "0x54"
-   },
+   "restamp": false,
    "disp": "0x0004",
    "foldsafe": true,
    "probe": null,
@@ -4929,12 +4925,7 @@
    "cell": "GD0E90T",
    "family": "FM",
    "route": "st2_self_T0",
-   "restamp": true,
-   "replace": {
-    "led": 0,
-    "mpo": 95,
-    "old_fd": "0x54"
-   },
+   "restamp": false,
    "disp": "0x0004",
    "foldsafe": true,
    "probe": null,
@@ -5369,12 +5360,7 @@
    "cell": "PSR1698",
    "family": "FM",
    "route": "st2_dgroup_fd10",
-   "restamp": true,
-   "replace": {
-    "led": 0,
-    "mpo": 1,
-    "old_fd": "0x14"
-   },
+   "restamp": false,
    "disp": "0xe6e8",
    "foldsafe": true,
    "probe": null,
@@ -5390,12 +5376,15 @@
    "t2": "0x17c7",
    "img": "ff ff 00 00",
    "cell": "GE160CT",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x17c8"
   },
   {
    "idx": 311,
@@ -5406,12 +5395,15 @@
    "t2": "0x1698",
    "img": "ff ff 00 00",
    "cell": "GE160CT",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1699"
   },
   {
    "idx": 312,
@@ -5517,12 +5509,15 @@
    "t2": "0x1698",
    "img": "ff ff 00 00",
    "cell": "PSC1594T",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1699"
   },
   {
    "idx": 319,
@@ -6381,12 +6376,7 @@
    "cell": "MTL1A18",
    "family": "FM",
    "route": "st2_dgroup_fd10",
-   "restamp": true,
-   "replace": {
-    "led": 0,
-    "mpo": 1,
-    "old_fd": "0x14"
-   },
+   "restamp": false,
    "disp": "0xe6e8",
    "foldsafe": true,
    "probe": null,
@@ -6516,12 +6506,16 @@
    "t2": "0x1944",
    "img": "ff ff b8 ff",
    "cell": "MA18B2T",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x1945",
+   "wordread": "0xffff"
   },
   {
    "idx": 378,
@@ -6680,12 +6674,16 @@
    "t2": "0x188e",
    "img": "ff ff b8 ff",
    "cell": "MAAT",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x188f",
+   "wordread": "0xffff"
   },
   {
    "idx": 388,
@@ -6954,12 +6952,15 @@
    "t2": "0x1968",
    "img": "ff ff 00 00",
    "cell": "PSDT",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1969"
   },
   {
    "idx": 404,
@@ -7003,12 +7004,15 @@
    "t2": "0x1dcb",
    "img": "ff ff 00 00",
    "cell": "GF1DA8T",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1dcc"
   },
   {
    "idx": 407,
@@ -7148,12 +7152,15 @@
    "t2": "0x1ce0",
    "img": "ff ff 00 00",
    "cell": "FS1C99T",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op27_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1ce1"
   },
   {
    "idx": 416,
@@ -7402,58 +7409,7 @@
    "kind": "additive"
   }
  ],
- "parked": [
-  {
-   "soff": "0x0787",
-   "cell": "GA04C4T",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0705",
-   "cell": "GA04C4T",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x1681",
-   "cell": "GE160CT",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x166d",
-   "cell": "GE160CT",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x15f5",
-   "cell": "PSC1594T",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x1966",
-   "cell": "MA18B2T",
-   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
-  },
-  {
-   "soff": "0x18b0",
-   "cell": "MAAT",
-   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
-  },
-  {
-   "soff": "0x173d",
-   "cell": "PSDT",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x1dc0",
-   "cell": "GF1DA8T",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x1cb8",
-   "cell": "FS1C99T",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  }
- ],
+ "parked": [],
  "probe_gates": {
   "R-9A": "no-go",
   "R-DG": "green"

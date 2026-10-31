@@ -5670,12 +5670,17 @@
    "t2": "0x2f5a",
    "img": "ff ff 9a ff",
    "cell": "O42_2BA3",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op42_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0xa45b",
+   "wordread": "0x8aff",
+   "restamp": false
   },
   {
    "idx": 299,

@@ -5584,12 +5584,16 @@
    "t2": "0x1963",
    "img": "ff ff 00 00",
    "cell": "O50_1941",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1b",
+   "route": "st3_cross_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Warn29$qnvt1",
+   "anchor_pos": "0x1963",
+   "disp": "0x0001",
+   "wordread": "0xffff"
   },
   {
    "idx": 296,

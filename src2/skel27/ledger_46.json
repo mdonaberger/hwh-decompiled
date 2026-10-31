@@ -322,12 +322,15 @@
    "t2": "0x0cb3",
    "img": "ff ff 00 00",
    "cell": "O46_019D",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op46_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x0cb4"
   },
   {
    "idx": 17,
@@ -2009,12 +2012,15 @@
    "t2": "0x0cb3",
    "img": "ff ff 00 00",
    "cell": "O46_05D4",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op46_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x0cb4"
   },
   {
    "idx": 116,
@@ -2980,12 +2986,16 @@
    "t2": "0x0ab5",
    "img": "ff ff b8 ff",
    "cell": "O46_088C",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op46_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x0ab6",
+   "wordread": "0xffff"
   },
   {
    "idx": 176,
@@ -3633,23 +3643,7 @@
    "kind": "additive"
   }
  ],
- "parked": [
-  {
-   "soff": "0x02e8",
-   "cell": "O46_019D",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0840",
-   "cell": "O46_05D4",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0ad7",
-   "cell": "O46_088C",
-   "why": "LEDATA chunk-seam straddle: the seat word crosses the chunk boundary and renders +0x100-corrupted (sim O44_0F4A 0x132d, readout 021)"
-  }
- ],
+ "parked": [],
  "probe_gates": {
   "R-9A": "no-go",
   "R-DG": "green"

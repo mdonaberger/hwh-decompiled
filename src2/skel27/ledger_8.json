@@ -2526,11 +2526,21 @@
    "t2": "0x14fa",
    "img": "ff ff 00 00",
    "cell": "O8_0691",
-   "family": "W4A",
-   "route": "keep",
+   "family": "F1b",
+   "route": "st3_cross_fd52",
    "foldsafe": true,
    "probe": null,
-   "mints": []
+   "mints": [],
+   "sym": "@Op34_14fa$qnv",
+   "anchor_pos": 5370,
+   "disp": "0x0001",
+   "restamp": true,
+   "replace": {
+    "led": 0,
+    "old_fd": "0x52"
+   },
+   "word": "0xffff",
+   "wordread": "0xffff"
   },
   {
    "idx": 163,

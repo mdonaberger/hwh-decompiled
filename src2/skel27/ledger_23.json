@@ -1658,12 +1658,16 @@
    "t2": "0x040e",
    "img": "ff ff b8 ff",
    "cell": "O23_025C",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op23_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x040f",
+   "wordread": "0xffff"
   },
   {
    "idx": 94,
@@ -2862,12 +2866,16 @@
    "t2": "0x1254",
    "img": "ff ff b8 ff",
    "cell": "O23_0EB0",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op23_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x1255",
+   "wordread": "0xffff"
   },
   {
    "idx": 164,

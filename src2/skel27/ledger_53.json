@@ -2294,12 +2294,15 @@
    "t2": "0x13f7",
    "img": "ff ff 00 00",
    "cell": "O53B0A0F",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op53_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x13f8"
   },
   {
    "idx": 149,
@@ -4785,12 +4788,15 @@
    "t2": "0x0cb2",
    "img": "ff ff 00 00",
    "cell": "O53B13CF",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op53_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x0cb3"
   },
   {
    "idx": 315,
@@ -6188,16 +6194,6 @@
  ],
  "mints": [],
  "parked": [
-  {
-   "soff": "0x0c41",
-   "cell": "O53B0A0F",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x16e6",
-   "cell": "O53B13CF",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
   {
    "soff": "0x1cd3",
    "cell": "O53_19B9",

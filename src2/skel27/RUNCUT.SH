@@ -208,6 +208,12 @@ python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {
 python3 src2/skel27/order57_stamp.py --cand "$CANON57" --outdir "$WORK/SKEL27/OBJ"
 rc=$?; [ $rc -le 2 ] || { echo "FATAL: order57_stamp rc $rc"; exit 9; }
 echo "order57_stamp rc=$rc (0 = 135/135 surgery tie expected, readout 020)"
+echo "=== host window: fc9fix.py (ParksFinal /f cutover - the nine _TEXT far-call iso splices) ==="
+python3 src2/skel27/fc9fix.py "$WORK/SKEL27/OBJ" || {
+ echo "FATAL: fc9fix failed (/f cutover)"; exit 9; }
+echo "=== host window: fip48fix.py (ParksFinal - the 13 iso-side WIN87EM fd46 import clones) ==="
+python3 src2/skel27/fip48fix.py "$WORK/SKEL27/OBJ" || {
+ echo "FATAL: fip48fix failed"; exit 9; }
 : > "$WORK/SKEL27/S27LINK.GO"
 
 echo "=== phase 2: TLINK (:link, S27-DONE) ==="

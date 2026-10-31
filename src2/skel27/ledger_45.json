@@ -2151,12 +2151,16 @@
    "t2": "0x0cf0",
    "img": "ff ff b8 ff",
    "cell": "O45_0AAC",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op45_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x0cf1",
+   "wordread": "0xffff"
   },
   {
    "idx": 122,
@@ -2862,12 +2866,16 @@
    "t2": "0x0a80",
    "img": "ff ff b8 ff",
    "cell": "O45_09A8",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op45_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x0a81",
+   "wordread": "0xffff"
   },
   {
    "idx": 163,
@@ -4073,12 +4081,16 @@
    "t2": "0x12d1",
    "img": "ff ff b8 ff",
    "cell": "O45_112E",
-   "family": "seam",
-   "route": "park",
-   "foldsafe": false,
+   "family": "F1",
+   "route": "st5_self_fd52",
+   "foldsafe": true,
    "probe": null,
    "mints": [],
-   "word": "0xffff"
+   "word": "0xffff",
+   "sym": "@Op45_0000$qnv",
+   "anchor_pos": "0x0000",
+   "disp": "0x12d2",
+   "wordread": "0xffff"
   },
   {
    "idx": 235,

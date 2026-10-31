@@ -2716,12 +2716,15 @@
    "t2": "0x1697",
    "img": "ff ff 00 00",
    "cell": "O14_0BC7",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op14_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1698"
   },
   {
    "idx": 143,
@@ -2732,12 +2735,15 @@
    "t2": "0x1bef",
    "img": "ff ff 00 00",
    "cell": "O14_0BC7",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op14_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1bf0"
   },
   {
    "idx": 144,
@@ -2839,12 +2845,15 @@
    "t2": "0x1d5a",
    "img": "ff ff 00 00",
    "cell": "O14_0BC7",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op14_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1d5b"
   },
   {
    "idx": 150,
@@ -2855,12 +2864,15 @@
    "t2": "0x1802",
    "img": "ff ff 00 00",
    "cell": "O14_0BC7",
-   "family": "P2fold",
-   "route": "park",
-   "foldsafe": false,
-   "probe": "R-9A",
+   "family": "F1b",
+   "route": "st3_self_fd52",
+   "foldsafe": true,
+   "probe": null,
    "word": "0xffff",
-   "mints": []
+   "mints": [],
+   "sym": "@Op14_0000$qnv",
+   "anchor_pos": 0,
+   "disp": "0x1803"
   },
   {
    "idx": 151,
@@ -8052,28 +8064,7 @@
    "kind": "additive"
   }
  ],
- "parked": [
-  {
-   "soff": "0x0dcc",
-   "cell": "O14_0BC7",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0db8",
-   "cell": "O14_0BC7",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0cf3",
-   "cell": "O14_0BC7",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  },
-  {
-   "soff": "0x0cde",
-   "cell": "O14_0BC7",
-   "why": "R-9A no-go: the 9A/EA loc3 fold corrupts t2 (-0x65/-0x15) and rewrites the image word at soff+2 (probe S1-S5)"
-  }
- ],
+ "parked": [],
  "probe_gates": {
   "R-9A": "no-go",
   "R-DG": "green"
