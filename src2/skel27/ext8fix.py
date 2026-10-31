@@ -837,6 +837,18 @@ def inject_ledger(path, cell, man, w4a_idx):
     return len(inj) + applied_rst + idem_rst + nfm
 
 
+def _obj_path(work, stem):
+    """Staged OBJ path with the dosbox 8.3 fallback (ledger_gen._obj_path
+    law: O53B13C0F.OBJ and O53B13CF.OBJ both mangle to O53B13~1.OBJ)."""
+    p = os.path.join(work, f"{stem}.OBJ")
+    if os.path.exists(p):
+        return p
+    for n in (1, 2, 3, 4):
+        q = os.path.join(work, f"{stem[:6]}~{n}.OBJ")
+        if os.path.exists(q):
+            return q
+    return p
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--work", default=".vm/work/SKEL27/OBJ")
@@ -866,7 +878,7 @@ def main():
         stems = a.stem or sorted(cells)
         total = 0
         for stem in stems:
-            p = os.path.join(a.work, f"{stem}.OBJ")
+            p = _obj_path(a.work, stem)
             if not os.path.exists(p):
                 sys.exit(f"missing staged OBJ: {p} (TASM the stems first)")
             total += inject_ledger(p, cells[stem], man, w4a_idx)
@@ -879,7 +891,7 @@ def main():
     stems = a.stem or sorted(man["cells"])
     total = 0
     for stem in stems:
-        p = os.path.join(a.work, f"{stem}.OBJ")
+        p = _obj_path(a.work, stem)
         if not os.path.exists(p):
             sys.exit(f"missing staged OBJ: {p} (TASM the stems first)")
         total += inject(p, man["cells"][stem], man)
