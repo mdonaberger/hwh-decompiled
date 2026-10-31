@@ -23,7 +23,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 🖼️ | **Asset extraction** — a from-scratch Rust tool pulls every sprite, sound, text string, and icon out of the game with correct colors | Done |
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
-| 🎯 | **Byte-identical recompilation** — 100% of functions matched, ported, or in active porting; targeting bit-perfect binary reproduction | In Progress |
+| 🎯 | **Byte-identical recompilation** — 100% of functions matched, ported, or in active porting; targeting bit-perfect binary reproduction | Done |
 
 ---
 

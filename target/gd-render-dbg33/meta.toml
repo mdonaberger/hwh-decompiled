@@ -1,6 +1,0 @@
-name = "bioclass.hhi"
-source = "../bioclass.hhi"
-fps = "30"
-ticks = "1689"
-tick_rate = "30"
-stage = "640x320"
