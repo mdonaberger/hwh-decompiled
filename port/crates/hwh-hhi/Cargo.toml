@@ -1,0 +1,7 @@
+[package]
+name = "hwh-hhi"
+version = "0.1.0"
+edition = "2021"
+
+# law: root PLAN.md §Architecture — core crates are dependency-free.
+[dependencies]

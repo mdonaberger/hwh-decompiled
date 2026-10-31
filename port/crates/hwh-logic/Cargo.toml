@@ -1,0 +1,20 @@
+[package]
+name = "hwh-logic"
+version = "0.1.0"
+edition = "2021"
+
+# law: root PLAN.md §Architecture + readout 003 §1.1 charter — hwh-logic is
+# the MAIN16.DLL game-logic band (token walk, opcode dispatch, engine state).
+# Dependency-free apart from workspace siblings: hwh-assets (oracle codecs +
+# Im08/palette), hwh-hhi (Play/Command parse surface), hwh-host (framebuffer,
+# compositor, placement, pump, HeadlessHost). No window, no audio, no image
+# crates, no PRNG, no wall clock in logic (PLAN.md:25-31).
+
+[dependencies]
+hwh-assets = { path = "../hwh-assets" }
+hwh-hhi = { path = "../hwh-hhi" }
+hwh-host = { path = "../hwh-host" }
+
+[[bin]]
+name = "hwh-play"
+path = "src/bin/hwh-play.rs"

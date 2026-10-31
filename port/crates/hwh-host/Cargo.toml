@@ -1,0 +1,16 @@
+[package]
+name = "hwh-host"
+version = "0.1.0"
+edition = "2021"
+
+# law: root PLAN.md §Architecture — hwh-host is the engine host crate and is
+# dependency-free apart from workspace siblings (no winit, no softbuffer, no
+# image/audio crates). `cargo build -p hwh-host` must work offline.
+
+[dependencies]
+hwh-assets = { path = "../hwh-assets" }
+hwh-hhi = { path = "../hwh-hhi" }
+
+[[bin]]
+name = "hwh-host-check"
+path = "src/bin/hwh-host-check.rs"

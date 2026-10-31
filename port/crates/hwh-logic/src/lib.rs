@@ -1,0 +1,33 @@
+// law: hwh-logic — the P1 (c) dispatch crate (ticket 007): the MAIN16.DLL
+// game-logic band of readout 003 §1.1 — the .hhi token walk, the opcode
+// dispatch, and the engine state it maintains. The playback applier that
+// these modules re-implement is UNLOCATED in the decomp (HHI_FORMAT.md:249-266,
+// readout 003 §2.7 NOT-grounded #5): the decode laws here are the
+// serializer-verified opcode shapes of HHI_FORMAT.md §4 (MAIN16.DLL
+// 0x5561d + seg-11c0 scanf band, byte-exact per its own 2026-10-09 note)
+// plus the editor-recorder validation band (FUN_1148_1b16/1829/22ee/2b64/
+// 2dee, decomp/src/text/script_editor.cpp + sprite/actor_manager.cpp), and
+// the timing laws are the golden-anchor arithmetic of `timeline` (cited
+// there from golden/macos9/sessions/demo-original/durations.json).
+//
+// Determinism (PLAN.md:25-31, readout 003 §1.4): integer tick arithmetic
+// only (u16 wrap is behavior), no PRNG, no wall-clock reads. 16-bit
+// wrapping is behavior in state arithmetic too (PLAN.md:285).
+//
+// Dependency law: workspace siblings only (see Cargo.toml).
+
+pub mod cel_resolution;
+pub mod dispatch;
+pub mod state;
+pub mod timeline;
+
+pub use cel_resolution::{
+    actors_stem, design_of_slot, scene_stem, window_offset_of, CelResolver, MeasuredCel, PIN_X,
+    PIN_Y,
+};
+pub use dispatch::{apply, walk_play, ApplyError, WalkStats};
+pub use state::{ActorState, EngineState};
+pub use timeline::{
+    EventLog, Timeline, TimelineEvent, DRAIN_TITLE_DELAY_TICKS, PARA_STEP_TICKS, TICKS_PER_SECOND,
+    TITLE_HOLD_TICKS,
+};

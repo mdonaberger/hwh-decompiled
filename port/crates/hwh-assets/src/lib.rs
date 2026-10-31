@@ -1,0 +1,107 @@
+// law: port-authored glue (ticket 004 §2 lib.rs spec) over the ported law
+// modules. Opens the asset store: MAIN.RF clut 999 → palette realization
+// exactly once (palette.rs header for the realization law; README.md:84-90
+// for the outcome). Consumption-law seam: ResProxyLoad FUN_10c0_0667
+// (MAIN16) resolves the 12-fourcc proxy chain — decomp/src/engine/
+// scene_composition.cpp:261-266 — here reduced to typed lookups by
+// (stem, fourcc, id), which is all P0 needs.
+#![allow(dead_code)]
+
+pub mod byter;
+pub mod clut;
+pub mod im08;
+pub mod mac_roman;
+pub mod packbits;
+pub mod palette;
+pub mod png;
+pub mod rf;
+pub mod snd;
+pub mod text;
+pub mod wav;
+
+pub use im08::Im08Image;
+pub use palette::Rgb;
+pub use rf::Resource;
+pub use wav::WavData;
+
+use std::path::{Path, PathBuf};
+
+/// A parsed .RF resource fork: the file bytes plus its resource map.
+pub struct RfFile {
+    pub data: Vec<u8>,
+    pub resources: Vec<Resource>,
+}
+
+impl RfFile {
+    pub fn open(path: &Path) -> Result<RfFile, String> {
+        let data = std::fs::read(path)
+            .map_err(|e| format!("cannot read {}: {}", path.display(), e))?;
+        let resources = rf::parse_resource_map(&data)?;
+        Ok(RfFile { data, resources })
+    }
+
+    /// First resource of `type_code` with `id` (dumper semantics).
+    pub fn find(&self, type_code: &str, id: i16) -> Option<&Resource> {
+        self.resources
+            .iter()
+            .find(|r| r.type_code == type_code && r.id == id)
+    }
+
+    pub fn data_of(&self, res: &Resource) -> Option<Vec<u8>> {
+        rf::read_resource_data(&self.data, res)
+    }
+}
+
+/// The P0 asset store: repo root in, decoded assets out.
+pub struct Assets {
+    iso_dir: PathBuf, // the directory holding the .RF files (repo_root/iso_extract)
+    realized: [Rgb; 256],
+}
+
+impl Assets {
+    /// Open the asset store. `root` is the decompiled repo root (contains
+    /// `iso_extract/`). Loads MAIN.RF clut 999 and realizes the palette
+    /// exactly once.
+    pub fn open(root: &Path) -> Result<Assets, String> {
+        let iso_dir = root.join("iso_extract");
+        let main_rf = iso_dir.join("MAIN.RF");
+        if !main_rf.exists() {
+            return Err(format!(
+                "MAIN.RF not found at {} — set HWH_ROOT to the hwh-decompiled repo root",
+                main_rf.display()
+            ));
+        }
+        let clut = clut::get_clut(&main_rf, 999)
+            .ok_or_else(|| "clut 999 not found or undecodable in MAIN.RF".to_string())?;
+        Ok(Assets {
+            iso_dir,
+            realized: palette::realize(&clut),
+        })
+    }
+
+    /// The realized palette (256 entries). This is the rendering truth.
+    pub fn realized(&self) -> &[Rgb; 256] {
+        &self.realized
+    }
+
+    /// Parse one resource fork by stem, e.g. `rf("SCENES1")` → `SCENES1.RF`.
+    pub fn rf(&self, stem: &str) -> Result<RfFile, String> {
+        RfFile::open(&self.iso_dir.join(format!("{}.RF", stem)))
+    }
+
+    /// Decode an Im08 sprite by (stem, id) through the realized palette law.
+    pub fn im08(&self, stem: &str, id: i16) -> Option<Im08Image> {
+        let file = self.rf(stem).ok()?;
+        let res = file.find("Im08", id)?;
+        let data = file.data_of(res)?;
+        im08::decode(&data, &self.realized)
+    }
+
+    /// Decode a `snd ` resource by (stem, id) to PCM-ready WavData.
+    pub fn snd(&self, stem: &str, id: i16) -> Option<WavData> {
+        let file = self.rf(stem).ok()?;
+        let res = file.find("snd ", id)?;
+        let data = file.data_of(res)?;
+        snd::decode(&data)
+    }
+}

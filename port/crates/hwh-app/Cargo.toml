@@ -1,0 +1,16 @@
+[package]
+name = "hwh-app"
+version = "0.1.0"
+edition = "2021"
+
+# law: root PLAN.md §Architecture — hwh-app is the only crate allowed
+# window/audio deps. P0 window demo (ticket 004 §5).
+
+[dependencies]
+hwh-assets = { path = "../hwh-assets" }
+winit = "0.30"
+softbuffer = "0.4"
+
+[[bin]]
+name = "hwh-scene"
+path = "src/bin/hwh-scene.rs"
