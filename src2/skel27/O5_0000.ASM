@@ -47,10 +47,14 @@ DGROUP  GROUP _DATA
 
 SEG05C SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG05C
+; MINTS T8 (boot-32 tranche, lane Tq8): @Op5_0000$qnv, @Op5_0669$qnv, @Op5_0d8a$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op5_0000$qnv, @Op5_0669$qnv, @Op5_0d8a$qnv
         PUBLIC  @MenuEntry@0$bctr$qnv
         PUBLIC  @RefArrayRemoveAt$qnvl
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
+@Op5_0000$qnv  LABEL   BYTE
         DB      0FFh,0FFh,000h,000h,004h,000h,0EEh,0FFh,000h,000h,000h,000h,000h,000h,0FFh,0FFh ; 0x0000 | st3@ (4,0x2908) PROV_DEBT
         DB      000h,000h,094h,000h,006h,000h,000h,000h,000h,000h,000h,000h,0FFh,0FFh,000h,000h ; 0x0010
         DB      0B4h,000h,006h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,0D0h,0FFh ; 0x0020
@@ -202,6 +206,7 @@ SEG05C SEGMENT WORD PUBLIC 'CODE'
         DB 099h, 0f7h, 0fbh, 00bh, 0d2h, 074h, 00bh, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 01ah, 00eh, 000h; 0x0647
         DB 0ebh, 009h, 0c4h, 05eh, 006h, 026h, 0c7h, 047h, 01ah, 001h, 000h, 08dh, 066h, 0feh, 01fh, 05dh; 0x0657
         DB 04dh, 0cbh                                                                          ; 0x0667
+@Op5_0669$qnv  LABEL   BYTE
         DD     FAR PTR @Op5_0685$qnv                                                           ; 0x0669 st3@ (5,0x685) EMITTED
         DB 000h, 000h, 000h, 000h                                                                       ; 0x066d
         DD     FAR PTR @Op5_02ea$qnv                                                                    ; 0x0671 st3@ (5,0x2ea) EMITTED
@@ -370,7 +375,9 @@ SEG05C SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 0c4h, 008h, 089h, 056h, 0fch, 089h, 046h, 0fah, 066h, 083h, 07eh, 0fah, 0ffh, 075h, 01bh; 0x0d52
         DB 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 09ch, 0fbh; 0x0d62
         DB 083h, 0c4h, 008h, 066h, 0c7h, 046h, 0fah, 000h, 000h, 000h, 000h, 08bh, 056h, 0fch, 08bh, 046h; 0x0d72
-        DB 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0d82
+        DB 0fah, 08dh, 066h, 0feh, 01fh, 05dh, 04dh, 0cbh                   ; 0x0d82
+@Op5_0d8a$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                   ; 0x0d8a (split tail)
         DD     FAR PTR @Op5_07e8$qnv                                                           ; 0x0d92 st3@ (5,0x7e8) EMITTED
         DD     FAR PTR @Op24_0e62$qnv                                                                   ; 0x0d96 st3@ (24,0xe62) EMITTED
 

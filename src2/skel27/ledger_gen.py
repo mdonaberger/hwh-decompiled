@@ -66,7 +66,11 @@ DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
               # after the DG38CBT stub in the RSP - the same post-stub
               # region as TQ1/TQ3/TQ4/TQ5B; G = 0x38CC assumed (round-1
               # prior; calibrated on the /tmp/tq7probe link)
-              6: 0x38CC, 24: 0x38CC, 32: 0x38CC, 2: 0x38CC}
+              6: 0x38CC, 24: 0x38CC, 32: 0x38CC, 2: 0x38CC,
+              # S53 surgery (lane S53Surg, probe vD 20261030): the 8
+              # st2_dgroup_fd10 rows of ledger_53 measure G = 0x38CC
+              # (0x3E3A - 0x56E; disp 0xfec3 -> 0x0431)
+              53: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
 # Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
 # the boot-26 sim tree): a stub's _DATA merge position is the running end
@@ -165,6 +169,14 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     24: {"seg": "SEG24C", "n_t": 196, "t": 114, "eq": 82,  "fm": 0},
     32: {"seg": "SEG32C", "n_t": 270, "t": 116, "eq": 154, "fm": 0},
     2:  {"seg": "SEG02C", "n_t": 263, "t": 112, "eq": 151, "fm": 0},
+    # T8 (boot-32 target band, rig /tmp/tq8; fresh-phase-1 census
+    # 20261030): counts = /tmp/tailband16/census.json canon (t/eq axis
+    # 109/89, 92/73, 81/58, 64/64; fm 0 all four) - pending the phase-1
+    # OBJ-vintage reconciliation gate below.
+    54: {"seg": "SEG54C", "n_t": 198, "t": 109, "eq": 89},
+    22: {"seg": "SEG22C", "n_t": 165, "t": 92,  "eq": 73},
+    43: {"seg": "SEG43C", "n_t": 139, "t": 81,  "eq": 58},
+    5:  {"seg": "SEG05C", "n_t": 128, "t": 64,  "eq": 64},
     # T6 (boot-31 band, rig /tmp/tq6): the four unlanded big bands.
     # Counts = /tmp/tailband16/census.json canon, re-verified against
     # the boot-29 canon /tmp/m16base/MAIN16.DLL md5 3cc204da (575,440 B,

@@ -176,7 +176,10 @@ python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 48 || {
 # ord-53 window DISABLED (boot-30 negative atom: the 25 seats render at
 # iso-absent sites, c-only 52->77, t-only 146 unchanged; the wall = the
 # O53-carrier seat-absorption class = surgery lane, not a ledger atom)
-if [ -n "${ORD53_ENABLE:-}" ]; then
+# ord-53 window RESTORED (S53 surgery landed at source: S1 RSP name ->
+# O53B13CF.OBJ; S2 = DG_ANCHORS[53] 0x38CC; S3 = ledger_29 disp +4 x2;
+# set ORD53_DISABLE=1 to skip)
+if [ -z "${ORD53_DISABLE:-}" ]; then
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 53 || {
  echo "FATAL: ext8fix failed (ord-53 ledger)"; exit 9; }
 fi

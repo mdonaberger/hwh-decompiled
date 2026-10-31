@@ -32,9 +32,13 @@
 
 SEG54C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG54C
+; MINTS T8 (boot-32 tranche, lane Tq8): @Op54_0ccf$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op54_0ccf$qnv
 
         PUBLIC  @Op54_0d36$qnv, @Op54_0d9c$qnv, @Op54_0e02$qnv, @Op54_0e5b$qnv
 
+@Op54_0ccf$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                   ; 0x0ccf | st3@ (50,0x2300) park @0x0ccf
         DD     FAR PTR @Op54_05c3$qnv                                                       ; 0x0cd7 st3@ (54,0x5c3) EMITTED
         DD     FAR PTR @Op54_0930$qnv                                                       ; 0x0cdb st3@ (54,0x930) EMITTED

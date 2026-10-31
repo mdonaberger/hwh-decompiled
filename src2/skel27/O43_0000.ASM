@@ -42,8 +42,12 @@ DGROUP  GROUP _DATA
 
 SEG43C SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG43C
+; MINTS T8 (boot-32 tranche, lane Tq8): @Op43_0000$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op43_0000$qnv
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
+@Op43_0000$qnv  LABEL   BYTE
         DB      0FFh,0FFh,000h,000h,004h,000h,0EEh,0FFh,000h,000h,000h,000h,000h,000h,0FFh,0FFh ; 0x0000 | st3@ (4,0x2908) PROV_DEBT
         DB      000h,000h,094h,000h,006h,000h,000h,000h,000h,000h,000h,000h,0FFh,0FFh,000h,000h ; 0x0010
         DB      0B4h,000h,006h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,000h,0D0h,0FFh ; 0x0020
