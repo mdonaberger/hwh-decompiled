@@ -157,8 +157,13 @@ python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 23 || {
  echo "FATAL: ext8fix failed (ord-23 ledger)"; exit 9; }
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 9 || {
  echo "FATAL: ext8fix failed (ord-9 ledger)"; exit 9; }
+# ord-53 window DISABLED (boot-30 negative atom: the 25 seats render at
+# iso-absent sites, c-only 52->77, t-only 146 unchanged; the wall = the
+# O53-carrier seat-absorption class = surgery lane, not a ledger atom)
+if [ -n "$ORD53_ENABLE" ]; then
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 53 || {
  echo "FATAL: ext8fix failed (ord-53 ledger)"; exit 9; }
+fi
 CANON57="${CANON57:-/tmp/m16base/MAIN16-ext8.dll}"
 [ -f "$CANON57" ] || CANON57="$WORK/SKEL27/MAIN16.DLL"
 python3 src2/skel27/order57_stamp.py --gen-manifest --cand "$CANON57" || {
