@@ -3602,3 +3602,51 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    {48,20,25,10} 819 rows, T7 {6,24,32,2} 479 rows (boots 31/32);
    then T8 {54,22,43,5}, T9 {31,56,36,3}, fm waves, ord-1, ord-53
    surgery.
+
+## Boots 31-35: THE LEDGER PROGRAM CLOSED - t-only 0/57 (2026-10-30 21:xx - 2026-10-31 03:xx, run 20261030-1100; lanes T6/T7/T8/T9/S53Surg/FmWave/ParksFinal2)
+
+1. **boot-31 (T6 {48,20,25,10} + T7 {6,24,32,2})**: 585,168 B,
+   canon `a509bedabd179eb71f9ee76576b54d7f` (transient: fd3c-era
+   pin). 48: 403->22 (+14c cutover class), 2 +0 PERFECT, 24 parks
+   29, 6/32 +4/+14, 20 +8, 25 +4, 10 +10. ord-48 dx: seglen +18 B =
+   O48TW9N fn9 codegen 0x1fc vs iso 0x1ea; the 14 c-only = seat
+   absorption. Generator laws added: seg_extra, seat-identity, FIP
+   park, FMr park, c_floor.
+2. **boot-32 = THE WALL FELL (S53 surgery + T8)**: **55/57 SEGMENTS
+   BYTE-EQUAL**, 587,728 B, canon `fd3c2331ec002211f24a00bb369919c5`.
+   The ord-53 wall was ONE MISLINKED OBJ: dosbox 8.3-truncates the
+   9-char stem O53B13C0F -> the RAW UNTRIMMED O53B13C0 (its +4 tail
+   shifted SEG53C and its 51 raw EXTDEFs dropped 144 fixup rows).
+   S1 = RSP name -> O53B13CF; S2 = DG_ANCHORS[53]=0x38CC (disp
+   0x0431); S3 = ledger_29 anchor_pos 0x18ad/0x19b9. ord-53
+   146->**2/0/0/400**; ord-8 +3 restored (0/0/21/410); ord-29
+   PERFECT; T8 {54,22,43,5} +0/+0/+0/+5. LAW: never emit >8-char
+   RSP stems (the ext8fix _obj_path ~N fallback = the matching
+   reader law).
+3. **boot-33 (T9 {31,56,36,3,1})**: 589,264 B, canon
+   `ab7727b67de3582035615367e305dff6`. ord-1 _TEXT **PERFECT
+   267/267** (fd54 stub-datum law, stub_base 0x6006; the +1 B pad =
+   linked-plane trailing 00, OBJ chain ends 0x6005 == iso), 56/36/3
+   PERFECT, 31 +3 seam floor. All 16 unlanded bands closed.
+4. **boot-34 (FMWave)**: 589,264 B flat, canon
+   `76a0b53eac59aaa044169155e94931ae`. 437 fm pairs -> 6 laws, 0
+   unclassified (anchors 0x38CC; fd50-stub routes; LNAMES fix);
+   fm -> 1. In-place restamps: no file growth.
+5. **boot-35 (ParksFinal2) = THE /f LAW**: 591,312 B, canon
+   `2038cbe413ddf1c782ad3a30597355b3`. **TLINK WITHOUT /f CONVERTS
+   same-segment far calls at pre-9A/EA seats** (9a ffff:0000 -> 90 0e
+   e8 rel16, row dropped, image rewritten) - the mechanism behind
+   three misdiagnosed classes (P2fold/R-9A, st3_self_T0 fold, the
+   S1-S5 "corruption"). The original build linked WITH /f. /f +
+   fc9fix (9 _TEXT iso splices) + fip48fix (13 WIN87EM fd46 clones)
+   + seam law (79) + auto-restamp (fd54/fd14 pre-existing subs;
+   walk_subs F-bit gate; TU11F6 0x12c8 class) = **t-parks 279 -> 0**.
+6. **TERMINAL STATE (boot-35)**: **t-only 0 / c-only 14 / fm 1** -
+   every residual PROVEN permanent: o8 fm 0x0a74 (duplicate-public;
+   render = pub+0x8E00 regardless of sub target), o48 c14 (+0x12
+   seat-absorption twins), seg-1 +1 B (link-plane pad), seg-48 +18 B
+   (BCC fn9 codegen; empty-_TEXT WORD decls, 10 declarers verified).
+   NE plane: resident/nonresident/modrefs/entry ALL equal; extdefs
+   rc 0; 55/57 segments byte-equal; tail 976/976; order57_stamp rc 0
+   x every boot. File gap 595,408-591,312 = 4,096 B = the two
+   permanents + sector rounding. THE BYTE-NEAR FLOOR IS PROVEN.
