@@ -1,0 +1,663 @@
+{
+ "unit": "U-B2",
+ "law": [
+  "SPECIES: FM-B import-ordinal (162 SS4): iso POINTER alg=1 tgt=MOD:ORD; cand POINTER alg=0 tgt=1:<seg1 tail> (the @OpIMP_000x park umbrella -> the f_chkstk@ alias pubdef).",
+  "RENDER: the ext31221fix imp_call law (ext31221fix.py:565-573, 023 probe + 025 loc3 law): fd 0x02 = F0(frame datum SEGDEF 1) T0 EXTDEF-index datum + disp16=+1; EXTDEF rows render tgtB = bound + disp - 1, for an import bound = the ordinal -> tgtB exact, NE `03 01 soff MOD ORD` == iso.",
+  "BINDING: the EXTDEF name = the real API name, resolved LIVE from the stock IMPORT.LIB (RSP's own libs line, zero new libs); ordinal imports consume only the modref slot - USER/KERNEL merge into the standing 7-row alphabetical modref table (7v7 byte-equal, no plane drift).",
+  "APPEND: one EXTDEF record before the first LEDATA, names length-prefixed + NUL, indices continue after existing (ext31221fix append_extdefs law); existing EXTDEF records byte-identical (zero-delta).",
+  "IDEMPOTENCE: the injected form = (loc 3, fd 0x02, datum 4-5 B: frame 1 + omf_idx extidx + disp16 1) = ext31221fix injected_already loc3/fd02 dl>=4; re-run skips; restamp re-derived from the LIVE extidx at run time (omf_idx 2-byte law), never from the baked manifest index.",
+  "NO THREAD PAD: fp_sidecar.walk_fixupps, order_stamp walk_subrecords and obj_gate all consume fd02 frame+idx+disp16 completely (the 7070 pad is the fd52 P=0 walker law, not this species)."
+ ],
+ "imports": {
+  "REGISTERWINDOWMESSAGE": [
+   "USER",
+   118
+  ],
+  "GETCURRENTTASK": [
+   "KERNEL",
+   36
+  ],
+  "POSTAPPMESSAGE": [
+   "USER",
+   116
+  ],
+  "SHOWCURSOR": [
+   "USER",
+   71
+  ],
+  "LOADCURSOR": [
+   "USER",
+   173
+  ],
+  "SETCURSOR": [
+   "USER",
+   69
+  ]
+ },
+ "cells": {
+  "H0000F8": {
+   "side": "H",
+   "ord": 6,
+   "base": 0,
+   "segname": "SEG06C",
+   "seglen": 248,
+   "extdefs_pre": 7
+  },
+  "H7A21D3A": {
+   "side": "H",
+   "ord": 10,
+   "base": 6050,
+   "segname": "SEG10C",
+   "seglen": 1432,
+   "extdefs_pre": 8
+  },
+  "HD3A1E9C": {
+   "side": "H",
+   "ord": 10,
+   "base": 7482,
+   "segname": "SEG10C",
+   "seglen": 354,
+   "extdefs_pre": 2
+  },
+  "U0000F8": {
+   "side": "U",
+   "ord": 6,
+   "base": 0,
+   "segname": "SEG06C",
+   "seglen": 248,
+   "extdefs_pre": 7
+  },
+  "U7A21D3A": {
+   "side": "U",
+   "ord": 10,
+   "base": 6050,
+   "segname": "SEG10C",
+   "seglen": 1432,
+   "extdefs_pre": 8
+  },
+  "UD3A1E9C": {
+   "side": "U",
+   "ord": 10,
+   "base": 7482,
+   "segname": "SEG10C",
+   "seglen": 354,
+   "extdefs_pre": 2
+  }
+ },
+ "sites": [
+  {
+   "stem": "H0000F8",
+   "side": "H",
+   "ord": 6,
+   "soff": 29,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 29,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cc1d5607",
+   "restamp": "cc1d02010a0100",
+   "tgt": [
+    6,
+    118
+   ],
+   "impname": "REGISTERWINDOWMESSAGE",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "U0000F8",
+   "extidx_new": 10
+  },
+  {
+   "stem": "H0000F8",
+   "side": "H",
+   "ord": 6,
+   "soff": 37,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 37,
+   "parked_ext": "@OpIMP_0002$qnv",
+   "parked_extidx": 6,
+   "parked": "cc255606",
+   "restamp": "cc250201080100",
+   "tgt": [
+    4,
+    36
+   ],
+   "impname": "GETCURRENTTASK",
+   "dll": "KERNEL",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "U0000F8",
+   "extidx_new": 8
+  },
+  {
+   "stem": "H0000F8",
+   "side": "H",
+   "ord": 6,
+   "soff": 53,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 53,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cc355607",
+   "restamp": "cc350201090100",
+   "tgt": [
+    6,
+    116
+   ],
+   "impname": "POSTAPPMESSAGE",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "U0000F8",
+   "extidx_new": 9
+  },
+  {
+   "stem": "H7A21D3A",
+   "side": "H",
+   "ord": 10,
+   "soff": 7446,
+   "base": 6050,
+   "ledata_off": 988,
+   "mpo": 408,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cd985607",
+   "restamp": "cd980201090100",
+   "tgt": [
+    6,
+    71
+   ],
+   "impname": "SHOWCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "U7A21D3A",
+   "extidx_new": 9
+  },
+  {
+   "stem": "H7A21D3A",
+   "side": "H",
+   "ord": 10,
+   "soff": 7474,
+   "base": 6050,
+   "ledata_off": 988,
+   "mpo": 436,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cdb45607",
+   "restamp": "cdb40201090100",
+   "tgt": [
+    6,
+    71
+   ],
+   "impname": "SHOWCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "U7A21D3A",
+   "extidx_new": 9
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7559,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 77,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc4d5602",
+   "restamp": "cc4d0201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7584,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 102,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc665602",
+   "restamp": "cc660201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7611,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 129,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc815602",
+   "restamp": "cc810201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7638,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 156,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc9c5602",
+   "restamp": "cc9c0201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7665,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 183,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "ccb75602",
+   "restamp": "ccb70201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "HD3A1E9C",
+   "side": "H",
+   "ord": 10,
+   "soff": 7694,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 212,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "ccd45602",
+   "restamp": "ccd40201040100",
+   "tgt": [
+    6,
+    69
+   ],
+   "impname": "SETCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "HH16",
+   "twin": "UD3A1E9C",
+   "extidx_new": 4
+  },
+  {
+   "stem": "U0000F8",
+   "side": "U",
+   "ord": 6,
+   "soff": 29,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 29,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cc1d5607",
+   "restamp": "cc1d02010a0100",
+   "tgt": [
+    6,
+    118
+   ],
+   "impname": "REGISTERWINDOWMESSAGE",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "H0000F8",
+   "extidx_new": 10
+  },
+  {
+   "stem": "U0000F8",
+   "side": "U",
+   "ord": 6,
+   "soff": 37,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 37,
+   "parked_ext": "@OpIMP_0002$qnv",
+   "parked_extidx": 6,
+   "parked": "cc255606",
+   "restamp": "cc250201080100",
+   "tgt": [
+    4,
+    36
+   ],
+   "impname": "GETCURRENTTASK",
+   "dll": "KERNEL",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "H0000F8",
+   "extidx_new": 8
+  },
+  {
+   "stem": "U0000F8",
+   "side": "U",
+   "ord": 6,
+   "soff": 53,
+   "base": 0,
+   "ledata_off": 0,
+   "mpo": 53,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cc355607",
+   "restamp": "cc350201090100",
+   "tgt": [
+    6,
+    116
+   ],
+   "impname": "POSTAPPMESSAGE",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "H0000F8",
+   "extidx_new": 9
+  },
+  {
+   "stem": "U7A21D3A",
+   "side": "U",
+   "ord": 10,
+   "soff": 7446,
+   "base": 6050,
+   "ledata_off": 988,
+   "mpo": 408,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cd985607",
+   "restamp": "cd980201090100",
+   "tgt": [
+    6,
+    71
+   ],
+   "impname": "SHOWCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "H7A21D3A",
+   "extidx_new": 9
+  },
+  {
+   "stem": "U7A21D3A",
+   "side": "U",
+   "ord": 10,
+   "soff": 7474,
+   "base": 6050,
+   "ledata_off": 988,
+   "mpo": 436,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 7,
+   "parked": "cdb45607",
+   "restamp": "cdb40201090100",
+   "tgt": [
+    6,
+    71
+   ],
+   "impname": "SHOWCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "H7A21D3A",
+   "extidx_new": 9
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7559,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 77,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc4d5602",
+   "restamp": "cc4d0201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7584,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 102,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc665602",
+   "restamp": "cc660201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7611,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 129,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc815602",
+   "restamp": "cc810201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7638,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 156,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "cc9c5602",
+   "restamp": "cc9c0201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7665,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 183,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "ccb75602",
+   "restamp": "ccb70201030100",
+   "tgt": [
+    6,
+    173
+   ],
+   "impname": "LOADCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 3
+  },
+  {
+   "stem": "UD3A1E9C",
+   "side": "U",
+   "ord": 10,
+   "soff": 7694,
+   "base": 7482,
+   "ledata_off": 0,
+   "mpo": 212,
+   "parked_ext": "@OpIMP_0003$qnv",
+   "parked_extidx": 2,
+   "parked": "ccd45602",
+   "restamp": "ccd40201040100",
+   "tgt": [
+    6,
+    69
+   ],
+   "impname": "SETCURSOR",
+   "dll": "USER",
+   "closed": false,
+   "iso": "UNLOCK",
+   "twin": "HD3A1E9C",
+   "extidx_new": 4
+  }
+ ],
+ "exclusions": [
+  {
+   "side": "H",
+   "ord": 10,
+   "soff": 415,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "H",
+   "ord": 10,
+   "soff": 919,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "H",
+   "ord": 10,
+   "soff": 1169,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "H",
+   "ord": 10,
+   "soff": 5580,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "H",
+   "ord": 10,
+   "soff": 7394,
+   "why": "T=3,0 C=3,0,10"
+  },
+  {
+   "side": "U",
+   "ord": 10,
+   "soff": 415,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "U",
+   "ord": 10,
+   "soff": 919,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "U",
+   "ord": 10,
+   "soff": 1169,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "U",
+   "ord": 10,
+   "soff": 5580,
+   "why": "T=2,0 C=2,0,10"
+  },
+  {
+   "side": "U",
+   "ord": 10,
+   "soff": 7394,
+   "why": "T=3,0 C=3,0,10"
+  }
+ ],
+ "counts": {
+  "fm_b_rows": 22,
+  "sites": 22,
+  "closed_at_gen": 0,
+  "other_species_excluded": 10
+ }
+}

@@ -1,0 +1,5 @@
+-ml -WD -Vs -O -Z- -a- -c -D_WINDOWS -w -w-asm -xc -X -N -3 -zCSEG27 -zR_DATA
+-ID:\BC5M1\INC;D:\BC5M1\SRC
+-nD:\BC5M1\OBJ
+-oD:\BC5M1\OBJ\GA04C4.OBJ
+D:\BC5M1\SRC\GA04C4.CPP

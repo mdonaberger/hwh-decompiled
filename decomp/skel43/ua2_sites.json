@@ -1,0 +1,1417 @@
+{
+ "meta": {
+  "unit": "U-A2 cross-seg FM-A provider-stub closure (175 R3; 168 sec 2 deferral; readout 004-exe-ua2)",
+  "laws": [
+   "route ua2-stubseg-fd50: [b0][mpo][0x50][stubidx][disp16][70 70]; b0 preserved (loc2 + mpo hi bits)",
+   "185 render law (T0 P0 SEGDEF-target, additive, no -1): tgtB = (word_seat + tb + disp) & 0xFFFF; word_seat = the 2-B LE LEDATA image word at the seat (0xffff on all 40 seats); tb = the stub's contribution base in the TARGET physical from the side MAP segment table (_FARDATA -> FAR_DATA len 0 -> tb 0, disp = iso + 1 KEPT byte-identical; _TEXT -> name-merge -> tb = the _TEXT physical length (0x5376), disp REWRITTEN = (iso + 1 - tb) & 0xFFFF - the kept disp renders iso + tb, the observed-open fixdiff 41 rows; the rewrite closes them).  Law chain: st2a0 021 s2 same-seg calibration; c32fix boot 58/58; 147 probe U1/U2 fd50+stub under the production flags; vendor rows (own-seg bytes yet 42:0x0000 -> the base term is the TARGET-seg contribution)",
+   "NE add bit = 0 (the T0 SEGDEF render; 021 s2 rig matrix)",
+   "tgtA: _FARDATA (0 B) absorbs into the FAR_DATA physical = NE ord 42 (C0WH precedent, boot-50 MAP 002A:0000, no 44th physical); _TEXT (0 B) name-merges into NE ord 1 (created at the RSP head, S43H16.RSP lines 2-3)",
+   "stub SEGDEF: TASM-emitted from the edited stems (last declaration -> idx = len(segdefs)+1 at TASM time); the production gen refuses a stub-absent tree",
+   "176 live-regen: the gen accepts BOTH tree states - the pre-stamp ext16fix fd52 row AND the prior boot's ua2 fd50+stub stamp (idempotent regen; the t2 target is re-derived per row: a 185-law stamp renders iso, the word-blind 176 form kept disp = t2 + 1; the multiset assert judges end-to-end)",
+   "70 70 THREAD tail: the 021 s3.1 obj_gate walk-law pad",
+   "budget 156 s5: LEDATA + EXTDEF records byte-identical; the orphaned @Op42_0000/@Op1_0000 EXTDEFs stay defined-but-unreferenced (021 s3 precedent); the mints still land (ext16fix re-injects fd52 before ua2_fix each boot)"
+  ],
+  "stems": {
+   "H048E843": {
+    "ord": 27,
+    "target": 42,
+    "base0": "@Op42_0000$qnv",
+    "stub": {
+     "name": "_FARDATA",
+     "directive": "_FARDATA SEGMENT PARA PUBLIC 'FAR_DATA'"
+    }
+   },
+   "U048E843": {
+    "ord": 27,
+    "target": 42,
+    "base0": "@Op42_0000$qnv",
+    "stub": {
+     "name": "_FARDATA",
+     "directive": "_FARDATA SEGMENT PARA PUBLIC 'FAR_DATA'"
+    }
+   },
+   "H018748E": {
+    "ord": 27,
+    "target": 42,
+    "base0": "@Op42_0000$qnv",
+    "stub": {
+     "name": "_FARDATA",
+     "directive": "_FARDATA SEGMENT PARA PUBLIC 'FAR_DATA'"
+    }
+   },
+   "U018748E": {
+    "ord": 27,
+    "target": 42,
+    "base0": "@Op42_0000$qnv",
+    "stub": {
+     "name": "_FARDATA",
+     "directive": "_FARDATA SEGMENT PARA PUBLIC 'FAR_DATA'"
+    }
+   },
+   "H0000E8": {
+    "ord": 41,
+    "target": 1,
+    "base0": "@Op1_0000$qnv",
+    "stub": {
+     "name": "_TEXT",
+     "directive": "_TEXT SEGMENT BYTE PUBLIC 'CODE'"
+    }
+   },
+   "U0000E8": {
+    "ord": 41,
+    "target": 1,
+    "base0": "@Op1_0000$qnv",
+    "stub": {
+     "name": "_TEXT",
+     "directive": "_TEXT SEGMENT BYTE PUBLIC 'CODE'"
+    }
+   },
+   "H00E8A2D": {
+    "ord": 41,
+    "target": 1,
+    "base0": "@Op1_0000$qnv",
+    "stub": {
+     "name": "_TEXT",
+     "directive": "_TEXT SEGMENT BYTE PUBLIC 'CODE'"
+    }
+   },
+   "U00E8A2D": {
+    "ord": 41,
+    "target": 1,
+    "base0": "@Op1_0000$qnv",
+    "stub": {
+     "name": "_TEXT",
+     "directive": "_TEXT SEGMENT BYTE PUBLIC 'CODE'"
+    }
+   }
+  },
+  "n_seats": 40,
+  "per_side": {
+   "H": 20,
+   "U": 20
+  },
+  "generated_by": "gen_ua2_sites.py (live tree)"
+ },
+ "seats": [
+  {
+   "side": "H",
+   "stem": "H0000E8",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 10,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 0a 52 08 bb 4f",
+   "new_bytes": "c8 0a 50 03 45 fc 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 8,
+   "disp": 64581,
+   "target": {
+    "t1": 1,
+    "t2": 20410
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20410
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 10,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 0a 52 1d 1d 50",
+   "new_bytes": "c8 0a 50 03 a7 fc 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64679,
+   "target": {
+    "t1": 1,
+    "t2": 20508
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20508
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 920,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 98 52 1d f1 50",
+   "new_bytes": "cb 98 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 867,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 63 52 1d f1 50",
+   "new_bytes": "cb 63 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 736,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca e0 52 1d f1 50",
+   "new_bytes": "ca e0 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 683,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca ab 52 1d f1 50",
+   "new_bytes": "ca ab 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 550,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 26 52 1d f1 50",
+   "new_bytes": "ca 26 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 472,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 d8 52 1d f1 50",
+   "new_bytes": "c9 d8 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 108,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 6c 52 1d f1 50",
+   "new_bytes": "c8 6c 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 58,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 3a 52 1d f1 50",
+   "new_bytes": "c8 3a 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 945,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb b1 52 1d f1 50",
+   "new_bytes": "cb b1 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 882,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 72 52 1d f1 50",
+   "new_bytes": "cb 72 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 784,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 10 52 1d f1 50",
+   "new_bytes": "cb 10 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 680,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca a8 52 1d f1 50",
+   "new_bytes": "ca a8 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 570,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 3a 52 1d f1 50",
+   "new_bytes": "ca 3a 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H018748E",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 686,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca ae 52 02 01 00",
+   "new_bytes": "ca ae 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 2,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 607,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 5f 52 06 01 00",
+   "new_bytes": "ca 5f 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 545,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 21 52 06 01 00",
+   "new_bytes": "ca 21 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 483,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 e3 52 06 01 00",
+   "new_bytes": "c9 e3 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "H",
+   "stem": "H048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 421,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 a5 52 06 01 00",
+   "new_bytes": "c9 a5 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U0000E8",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 10,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 0a 52 08 bb 4f",
+   "new_bytes": "c8 0a 50 03 45 fc 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 8,
+   "disp": 64581,
+   "target": {
+    "t1": 1,
+    "t2": 20410
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20410
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 10,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 0a 52 1d 1d 50",
+   "new_bytes": "c8 0a 50 03 a7 fc 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64679,
+   "target": {
+    "t1": 1,
+    "t2": 20508
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20508
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 920,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 98 52 1d f1 50",
+   "new_bytes": "cb 98 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 867,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 63 52 1d f1 50",
+   "new_bytes": "cb 63 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 736,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca e0 52 1d f1 50",
+   "new_bytes": "ca e0 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 683,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca ab 52 1d f1 50",
+   "new_bytes": "ca ab 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 0,
+   "mpo": 550,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 26 52 1d f1 50",
+   "new_bytes": "ca 26 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 472,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 d8 52 1d f1 50",
+   "new_bytes": "c9 d8 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 108,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 6c 52 1d f1 50",
+   "new_bytes": "c8 6c 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 58,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c8 3a 52 1d f1 50",
+   "new_bytes": "c8 3a 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 945,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb b1 52 1d f1 50",
+   "new_bytes": "cb b1 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 882,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 72 52 1d f1 50",
+   "new_bytes": "cb 72 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 784,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "cb 10 52 1d f1 50",
+   "new_bytes": "cb 10 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 680,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca a8 52 1d f1 50",
+   "new_bytes": "ca a8 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U00E8A2D",
+   "ord": 41,
+   "seg": 2,
+   "ledata_off": 993,
+   "mpo": 570,
+   "word": 65535,
+   "tb": 21366,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 3a 52 1d f1 50",
+   "new_bytes": "ca 3a 50 03 7b fd 70 70",
+   "idx": 3,
+   "stub_source": "live",
+   "stub": {
+    "name": "_TEXT",
+    "class": "CODE",
+    "len": 0
+   },
+   "extidx": 29,
+   "disp": 64891,
+   "target": {
+    "t1": 1,
+    "t2": 20720
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 1,
+    "t2": 20720
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U018748E",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 686,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca ae 52 02 01 00",
+   "new_bytes": "ca ae 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 2,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 607,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 5f 52 06 01 00",
+   "new_bytes": "ca 5f 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 545,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "ca 21 52 06 01 00",
+   "new_bytes": "ca 21 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 483,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 e3 52 06 01 00",
+   "new_bytes": "c9 e3 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  },
+  {
+   "side": "U",
+   "stem": "U048E843",
+   "ord": 27,
+   "seg": 1,
+   "ledata_off": 0,
+   "mpo": 421,
+   "word": 65535,
+   "tb": 0,
+   "route": "ua2-stubseg-fd50",
+   "old_bytes": "c9 a5 52 06 01 00",
+   "new_bytes": "c9 a5 50 02 01 00 70 70",
+   "idx": 2,
+   "stub_source": "live",
+   "stub": {
+    "name": "_FARDATA",
+    "class": "FAR_DATA",
+    "len": 0
+   },
+   "extidx": 6,
+   "disp": 1,
+   "target": {
+    "t1": 42,
+    "t2": 0
+   },
+   "render_pred": {
+    "stn": 2,
+    "alg": 0,
+    "add": 0,
+    "t1": 42,
+    "t2": 0
+   }
+  }
+ ]
+}

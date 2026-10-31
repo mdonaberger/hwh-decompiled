@@ -1,0 +1,347 @@
+{
+ "1:0014": [
+  "PRINTDLG",
+  "COMMDLG",
+  20
+ ],
+ "3:0007": [
+  "SETSTRETCHBLTMODE",
+  "GDI",
+  7
+ ],
+ "3:0022": [
+  "BITBLT",
+  "GDI",
+  34
+ ],
+ "3:0023": [
+  "STRETCHBLT",
+  "GDI",
+  35
+ ],
+ "3:0026": [
+  "ESCAPE",
+  "GDI",
+  38
+ ],
+ "3:002d": [
+  "SELECTOBJECT",
+  "GDI",
+  45
+ ],
+ "3:0033": [
+  "CREATECOMPATIBLEBITMAP",
+  "GDI",
+  51
+ ],
+ "3:0034": [
+  "CREATECOMPATIBLEDC",
+  "GDI",
+  52
+ ],
+ "3:0035": [
+  "CREATEDC",
+  "GDI",
+  53
+ ],
+ "3:0044": [
+  "DELETEDC",
+  "GDI",
+  68
+ ],
+ "3:0045": [
+  "DELETEOBJECT",
+  "GDI",
+  69
+ ],
+ "3:0050": [
+  "GETDEVICECAPS",
+  "GDI",
+  80
+ ],
+ "3:0052": [
+  "GETOBJECT",
+  "GDI",
+  82
+ ],
+ "3:0057": [
+  "GETSTOCKOBJECT",
+  "GDI",
+  87
+ ],
+ "3:0168": [
+  "CREATEPALETTE",
+  "GDI",
+  360
+ ],
+ "3:0177": [
+  "GETSYSTEMPALETTEENTRIES",
+  "GDI",
+  375
+ ],
+ "3:0179": [
+  "STARTDOC",
+  "GDI",
+  377
+ ],
+ "3:017a": [
+  "ENDDOC",
+  "GDI",
+  378
+ ],
+ "3:017b": [
+  "STARTPAGE",
+  "GDI",
+  379
+ ],
+ "3:017c": [
+  "ENDPAGE",
+  "GDI",
+  380
+ ],
+ "3:017d": [
+  "SETABORTPROC",
+  "GDI",
+  381
+ ],
+ "3:01b7": [
+  "STRETCHDIBITS",
+  "GDI",
+  439
+ ],
+ "3:01b9": [
+  "GETDIBITS",
+  "GDI",
+  441
+ ],
+ "3:01ba": [
+  "CREATEDIBITMAP",
+  "GDI",
+  442
+ ],
+ "3:01bb": [
+  "SETDIBITSTODEVICE",
+  "GDI",
+  443
+ ],
+ "4:000f": [
+  "GLOBALALLOC",
+  "KERNEL",
+  15
+ ],
+ "4:0010": [
+  "GLOBALREALLOC",
+  "KERNEL",
+  16
+ ],
+ "4:0011": [
+  "GLOBALFREE",
+  "KERNEL",
+  17
+ ],
+ "4:0012": [
+  "GLOBALLOCK",
+  "KERNEL",
+  18
+ ],
+ "4:0013": [
+  "GLOBALUNLOCK",
+  "KERNEL",
+  19
+ ],
+ "4:0033": [
+  "MAKEPROCINSTANCE",
+  "KERNEL",
+  51
+ ],
+ "4:0034": [
+  "FREEPROCINSTANCE",
+  "KERNEL",
+  52
+ ],
+ "4:003a": [
+  "GETPROFILESTRING",
+  "KERNEL",
+  58
+ ],
+ "4:003c": [
+  "FINDRESOURCE",
+  "KERNEL",
+  60
+ ],
+ "4:003d": [
+  "LOADRESOURCE",
+  "KERNEL",
+  61
+ ],
+ "4:003e": [
+  "LOCKRESOURCE",
+  "KERNEL",
+  62
+ ],
+ "4:003f": [
+  "FREERESOURCE",
+  "KERNEL",
+  63
+ ],
+ "4:0041": [
+  "SIZEOFRESOURCE",
+  "KERNEL",
+  65
+ ],
+ "4:004a": [
+  "OPENFILE",
+  "KERNEL",
+  74
+ ],
+ "4:0051": [
+  "_LCLOSE",
+  "KERNEL",
+  81
+ ],
+ "4:0052": [
+  "_LREAD",
+  "KERNEL",
+  82
+ ],
+ "4:0054": [
+  "_LLSEEK",
+  "KERNEL",
+  84
+ ],
+ "4:0056": [
+  "_LWRITE",
+  "KERNEL",
+  86
+ ],
+ "4:0058": [
+  "LSTRCPY",
+  "KERNEL",
+  88
+ ],
+ "4:0071": [
+  "__AHSHIFT",
+  "KERNEL",
+  113
+ ],
+ "6:0001": [
+  "MESSAGEBOX",
+  "USER",
+  1
+ ],
+ "6:0016": [
+  "SETFOCUS",
+  "USER",
+  22
+ ],
+ "6:0017": [
+  "GETFOCUS",
+  "USER",
+  23
+ ],
+ "6:001c": [
+  "CLIENTTOSCREEN",
+  "USER",
+  28
+ ],
+ "6:0020": [
+  "GETWINDOWRECT",
+  "USER",
+  32
+ ],
+ "6:0021": [
+  "GETCLIENTRECT",
+  "USER",
+  33
+ ],
+ "6:0022": [
+  "ENABLEWINDOW",
+  "USER",
+  34
+ ],
+ "6:0035": [
+  "DESTROYWINDOW",
+  "USER",
+  53
+ ],
+ "6:0042": [
+  "GETDC",
+  "USER",
+  66
+ ],
+ "6:0044": [
+  "RELEASEDC",
+  "USER",
+  68
+ ],
+ "6:0045": [
+  "SETCURSOR",
+  "USER",
+  69
+ ],
+ "6:004b": [
+  "ISRECTEMPTY",
+  "USER",
+  75
+ ],
+ "6:004f": [
+  "INTERSECTRECT",
+  "USER",
+  79
+ ],
+ "6:0059": [
+  "CREATEDIALOG",
+  "USER",
+  89
+ ],
+ "6:005a": [
+  "ISDIALOGMESSAGE",
+  "USER",
+  90
+ ],
+ "6:005b": [
+  "GETDLGITEM",
+  "USER",
+  91
+ ],
+ "6:005c": [
+  "SETDLGITEMTEXT",
+  "USER",
+  92
+ ],
+ "6:006d": [
+  "PEEKMESSAGE",
+  "USER",
+  109
+ ],
+ "6:0071": [
+  "TRANSLATEMESSAGE",
+  "USER",
+  113
+ ],
+ "6:0072": [
+  "DISPATCHMESSAGE",
+  "USER",
+  114
+ ],
+ "6:00ad": [
+  "LOADCURSOR",
+  "USER",
+  173
+ ],
+ "6:011a": [
+  "SELECTPALETTE",
+  "USER",
+  282
+ ],
+ "6:011b": [
+  "REALIZEPALETTE",
+  "USER",
+  283
+ ],
+ "6:01a4": [
+  "_WSPRINTF",
+  "USER",
+  420
+ ]
+}

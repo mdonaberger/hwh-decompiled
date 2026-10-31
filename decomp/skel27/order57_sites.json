@@ -1,0 +1,1370 @@
+{
+ "ordinal": 57,
+ "law": "readout-009 sec.6 lane SEG57ORDER; RSP-order x per-module FIXUPP partition (TLINK pass-through, 080 sec.2); contributor test = per-member lo constancy (site - mpo) against the cand rows + fixup-masked member-payload anchor at lo in the seg-57 image; status restamp = iso slice contiguous AND at the module's serial interval; frozen-serial = vendor-partition interleave, unreachable by per-module restamp (readout 011 sec.w)",
+ "counts": {
+  "iso": 135,
+  "cand": 135
+ },
+ "excluded_grpdef_members": [
+  "FILES"
+ ],
+ "stems": {
+  "DG2C90T": {
+   "lo": 11408,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 11408
+    }
+   ],
+   "n": 13,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 11456,
+     "span": 4
+    },
+    {
+     "soff": 11452,
+     "span": 4
+    },
+    {
+     "soff": 11448,
+     "span": 4
+    },
+    {
+     "soff": 11444,
+     "span": 4
+    },
+    {
+     "soff": 11440,
+     "span": 4
+    },
+    {
+     "soff": 11436,
+     "span": 4
+    },
+    {
+     "soff": 11432,
+     "span": 4
+    },
+    {
+     "soff": 11428,
+     "span": 4
+    },
+    {
+     "soff": 11424,
+     "span": 4
+    },
+    {
+     "soff": 11420,
+     "span": 4
+    },
+    {
+     "soff": 11416,
+     "span": 4
+    },
+    {
+     "soff": 11412,
+     "span": 4
+    },
+    {
+     "soff": 11408,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    11408,
+    11412,
+    11416,
+    11420,
+    11424,
+    11428,
+    11432,
+    11436,
+    11440,
+    11444,
+    11448,
+    11452,
+    11456
+   ],
+   "iso_positions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "serial_positions": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "contiguous": true
+  },
+  "DG3D28T": {
+   "lo": 15620,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 15620
+    }
+   ],
+   "n": 6,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 15676,
+     "span": 4
+    },
+    {
+     "soff": 15672,
+     "span": 4
+    },
+    {
+     "soff": 15668,
+     "span": 4
+    },
+    {
+     "soff": 15664,
+     "span": 4
+    },
+    {
+     "soff": 15660,
+     "span": 4
+    },
+    {
+     "soff": 15656,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    15656,
+    15660,
+    15664,
+    15668,
+    15672,
+    15676
+   ],
+   "iso_positions": [
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ],
+   "serial_positions": [
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ],
+   "contiguous": true
+  },
+  "DG3E2AT": {
+   "lo": 15914,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 15914
+    }
+   ],
+   "n": 2,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 15918,
+     "span": 4
+    },
+    {
+     "soff": 15914,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    15914,
+    15918
+   ],
+   "iso_positions": [
+    19,
+    20
+   ],
+   "serial_positions": [
+    19,
+    20
+   ],
+   "contiguous": true
+  },
+  "XPERR27": {
+   "lo": 17834,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 17834
+    }
+   ],
+   "n": 48,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 18022,
+     "span": 4
+    },
+    {
+     "soff": 18018,
+     "span": 4
+    },
+    {
+     "soff": 18014,
+     "span": 4
+    },
+    {
+     "soff": 18010,
+     "span": 4
+    },
+    {
+     "soff": 18006,
+     "span": 4
+    },
+    {
+     "soff": 18002,
+     "span": 4
+    },
+    {
+     "soff": 17998,
+     "span": 4
+    },
+    {
+     "soff": 17994,
+     "span": 4
+    },
+    {
+     "soff": 17990,
+     "span": 4
+    },
+    {
+     "soff": 17986,
+     "span": 4
+    },
+    {
+     "soff": 17982,
+     "span": 4
+    },
+    {
+     "soff": 17978,
+     "span": 4
+    },
+    {
+     "soff": 17974,
+     "span": 4
+    },
+    {
+     "soff": 17970,
+     "span": 4
+    },
+    {
+     "soff": 17966,
+     "span": 4
+    },
+    {
+     "soff": 17962,
+     "span": 4
+    },
+    {
+     "soff": 17958,
+     "span": 4
+    },
+    {
+     "soff": 17954,
+     "span": 4
+    },
+    {
+     "soff": 17950,
+     "span": 4
+    },
+    {
+     "soff": 17946,
+     "span": 4
+    },
+    {
+     "soff": 17942,
+     "span": 4
+    },
+    {
+     "soff": 17938,
+     "span": 4
+    },
+    {
+     "soff": 17934,
+     "span": 4
+    },
+    {
+     "soff": 17930,
+     "span": 4
+    },
+    {
+     "soff": 17926,
+     "span": 4
+    },
+    {
+     "soff": 17922,
+     "span": 4
+    },
+    {
+     "soff": 17918,
+     "span": 4
+    },
+    {
+     "soff": 17914,
+     "span": 4
+    },
+    {
+     "soff": 17910,
+     "span": 4
+    },
+    {
+     "soff": 17906,
+     "span": 4
+    },
+    {
+     "soff": 17902,
+     "span": 4
+    },
+    {
+     "soff": 17898,
+     "span": 4
+    },
+    {
+     "soff": 17894,
+     "span": 4
+    },
+    {
+     "soff": 17890,
+     "span": 4
+    },
+    {
+     "soff": 17886,
+     "span": 4
+    },
+    {
+     "soff": 17882,
+     "span": 4
+    },
+    {
+     "soff": 17878,
+     "span": 4
+    },
+    {
+     "soff": 17874,
+     "span": 4
+    },
+    {
+     "soff": 17870,
+     "span": 4
+    },
+    {
+     "soff": 17866,
+     "span": 4
+    },
+    {
+     "soff": 17862,
+     "span": 4
+    },
+    {
+     "soff": 17858,
+     "span": 4
+    },
+    {
+     "soff": 17854,
+     "span": 4
+    },
+    {
+     "soff": 17850,
+     "span": 4
+    },
+    {
+     "soff": 17846,
+     "span": 4
+    },
+    {
+     "soff": 17842,
+     "span": 4
+    },
+    {
+     "soff": 17838,
+     "span": 4
+    },
+    {
+     "soff": 17834,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    17834,
+    17838,
+    17842,
+    17846,
+    17850,
+    17854,
+    17858,
+    17862,
+    17866,
+    17870,
+    17874,
+    17878,
+    17882,
+    17886,
+    17890,
+    17894,
+    17898,
+    17902,
+    17906,
+    17910,
+    17914,
+    17918,
+    17922,
+    17926,
+    17930,
+    17934,
+    17938,
+    17942,
+    17946,
+    17950,
+    17954,
+    17958,
+    17962,
+    17966,
+    17970,
+    17974,
+    17978,
+    17982,
+    17986,
+    17990,
+    17994,
+    17998,
+    18002,
+    18006,
+    18010,
+    18014,
+    18018,
+    18022
+   ],
+   "iso_positions": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68
+   ],
+   "serial_positions": [
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68
+   ],
+   "contiguous": true
+  },
+  "DG4888T": {
+   "lo": 18568,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 18568
+    }
+   ],
+   "n": 10,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 18604,
+     "span": 4
+    },
+    {
+     "soff": 18600,
+     "span": 4
+    },
+    {
+     "soff": 18596,
+     "span": 4
+    },
+    {
+     "soff": 18592,
+     "span": 4
+    },
+    {
+     "soff": 18588,
+     "span": 4
+    },
+    {
+     "soff": 18584,
+     "span": 4
+    },
+    {
+     "soff": 18580,
+     "span": 4
+    },
+    {
+     "soff": 18576,
+     "span": 4
+    },
+    {
+     "soff": 18572,
+     "span": 4
+    },
+    {
+     "soff": 18568,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    18568,
+    18572,
+    18576,
+    18580,
+    18584,
+    18588,
+    18592,
+    18596,
+    18600,
+    18604
+   ],
+   "iso_positions": [
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78
+   ],
+   "serial_positions": [
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78
+   ],
+   "contiguous": true
+  },
+  "S57P1": {
+   "lo": 20152,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20152
+    }
+   ],
+   "n": 2,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20166,
+     "span": 4
+    },
+    {
+     "soff": 20160,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20160,
+    20166
+   ],
+   "iso_positions": [
+    79,
+    80
+   ],
+   "serial_positions": [
+    79,
+    80
+   ],
+   "contiguous": true
+  },
+  "S57P2": {
+   "lo": 20214,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20214
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20214,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20214
+   ],
+   "iso_positions": [
+    81
+   ],
+   "serial_positions": [
+    81
+   ],
+   "contiguous": true
+  },
+  "S57P3": {
+   "lo": 20172,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20172
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20172,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20172
+   ],
+   "iso_positions": [
+    82
+   ],
+   "serial_positions": [
+    82
+   ],
+   "contiguous": true
+  },
+  "S57P4": {
+   "lo": 20220,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20220
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20220,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20220
+   ],
+   "iso_positions": [
+    83
+   ],
+   "serial_positions": [
+    83
+   ],
+   "contiguous": true
+  },
+  "XEXIT27": {
+   "lo": 19054,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 19054
+    }
+   ],
+   "n": 3,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 19062,
+     "span": 4
+    },
+    {
+     "soff": 19058,
+     "span": 4
+    },
+    {
+     "soff": 19054,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    19054,
+    19058,
+    19062
+   ],
+   "iso_positions": [
+    84,
+    85,
+    86
+   ],
+   "serial_positions": [
+    84,
+    85,
+    86
+   ],
+   "contiguous": true
+  },
+  "S57Q1": {
+   "lo": 20176,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20176
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20178,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20178
+   ],
+   "iso_positions": [
+    87
+   ],
+   "serial_positions": [
+    87
+   ],
+   "contiguous": true
+  },
+  "S57Q2": {
+   "lo": 20224,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20224
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20226,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20226
+   ],
+   "iso_positions": [
+    88
+   ],
+   "serial_positions": [
+    88
+   ],
+   "contiguous": true
+  },
+  "S57Q3": {
+   "lo": 20182,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20182
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20184,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20184
+   ],
+   "iso_positions": [
+    89
+   ],
+   "serial_positions": [
+    89
+   ],
+   "contiguous": true
+  },
+  "S57Q4": {
+   "lo": 20188,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20188
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20190,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20190
+   ],
+   "iso_positions": [
+    90
+   ],
+   "serial_positions": [
+    90
+   ],
+   "contiguous": true
+  },
+  "S57Q5": {
+   "lo": 20230,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20230
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20232,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20232
+   ],
+   "iso_positions": [
+    91
+   ],
+   "serial_positions": [
+    91
+   ],
+   "contiguous": true
+  },
+  "DG4C9AT": {
+   "lo": 19610,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 19610
+    }
+   ],
+   "n": 40,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 19766,
+     "span": 4
+    },
+    {
+     "soff": 19762,
+     "span": 4
+    },
+    {
+     "soff": 19758,
+     "span": 4
+    },
+    {
+     "soff": 19754,
+     "span": 4
+    },
+    {
+     "soff": 19750,
+     "span": 4
+    },
+    {
+     "soff": 19746,
+     "span": 4
+    },
+    {
+     "soff": 19742,
+     "span": 4
+    },
+    {
+     "soff": 19738,
+     "span": 4
+    },
+    {
+     "soff": 19734,
+     "span": 4
+    },
+    {
+     "soff": 19730,
+     "span": 4
+    },
+    {
+     "soff": 19726,
+     "span": 4
+    },
+    {
+     "soff": 19722,
+     "span": 4
+    },
+    {
+     "soff": 19718,
+     "span": 4
+    },
+    {
+     "soff": 19714,
+     "span": 4
+    },
+    {
+     "soff": 19710,
+     "span": 4
+    },
+    {
+     "soff": 19706,
+     "span": 4
+    },
+    {
+     "soff": 19702,
+     "span": 4
+    },
+    {
+     "soff": 19698,
+     "span": 4
+    },
+    {
+     "soff": 19694,
+     "span": 4
+    },
+    {
+     "soff": 19690,
+     "span": 4
+    },
+    {
+     "soff": 19686,
+     "span": 4
+    },
+    {
+     "soff": 19682,
+     "span": 4
+    },
+    {
+     "soff": 19678,
+     "span": 4
+    },
+    {
+     "soff": 19674,
+     "span": 4
+    },
+    {
+     "soff": 19670,
+     "span": 4
+    },
+    {
+     "soff": 19666,
+     "span": 4
+    },
+    {
+     "soff": 19662,
+     "span": 4
+    },
+    {
+     "soff": 19658,
+     "span": 4
+    },
+    {
+     "soff": 19654,
+     "span": 4
+    },
+    {
+     "soff": 19650,
+     "span": 4
+    },
+    {
+     "soff": 19646,
+     "span": 4
+    },
+    {
+     "soff": 19642,
+     "span": 4
+    },
+    {
+     "soff": 19638,
+     "span": 4
+    },
+    {
+     "soff": 19634,
+     "span": 4
+    },
+    {
+     "soff": 19630,
+     "span": 4
+    },
+    {
+     "soff": 19626,
+     "span": 4
+    },
+    {
+     "soff": 19622,
+     "span": 4
+    },
+    {
+     "soff": 19618,
+     "span": 4
+    },
+    {
+     "soff": 19614,
+     "span": 4
+    },
+    {
+     "soff": 19610,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    19610,
+    19614,
+    19618,
+    19622,
+    19626,
+    19630,
+    19634,
+    19638,
+    19642,
+    19646,
+    19650,
+    19654,
+    19658,
+    19662,
+    19666,
+    19670,
+    19674,
+    19678,
+    19682,
+    19686,
+    19690,
+    19694,
+    19698,
+    19702,
+    19706,
+    19710,
+    19714,
+    19718,
+    19722,
+    19726,
+    19730,
+    19734,
+    19738,
+    19742,
+    19746,
+    19750,
+    19754,
+    19758,
+    19762,
+    19766
+   ],
+   "iso_positions": [
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131
+   ],
+   "serial_positions": [
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131
+   ],
+   "contiguous": true
+  },
+  "DG4E84T": {
+   "lo": 20100,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20100
+    }
+   ],
+   "n": 2,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20100,
+     "span": 4
+    },
+    {
+     "soff": 20104,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20100,
+    20104
+   ],
+   "iso_positions": [
+    132,
+    133
+   ],
+   "serial_positions": [
+    132,
+    133
+   ],
+   "contiguous": true
+  },
+  "S57R": {
+   "lo": 20194,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 20194
+    }
+   ],
+   "n": 1,
+   "status": "restamp",
+   "sites": [
+    {
+     "soff": 20196,
+     "span": 4
+    }
+   ],
+   "cand_order": [
+    20196
+   ],
+   "iso_positions": [
+    134
+   ],
+   "serial_positions": [
+    134
+   ],
+   "contiguous": true
+  },
+  "DG3674T": {
+   "lo": 13940,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 13940
+    }
+   ],
+   "n": 0,
+   "status": "noop",
+   "sites": [],
+   "cand_order": [],
+   "iso_positions": [],
+   "serial_positions": [],
+   "contiguous": true
+  },
+  "DG38CBT": {
+   "lo": 14539,
+   "members": [
+    {
+     "segdef": 1,
+     "k": 0,
+     "lo": 14539
+    }
+   ],
+   "n": 0,
+   "status": "noop",
+   "sites": [],
+   "cand_order": [],
+   "iso_positions": [],
+   "serial_positions": [],
+   "contiguous": true
+  }
+ }
+}
