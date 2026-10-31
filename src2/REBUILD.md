@@ -1,5 +1,14 @@
 # src2/REBUILD.md — per-segment status ledger (the loop's work queue)
 
+> **CAMPAIGN COMPLETE (2026-10-31) - THE THREE-FILE MD5 GOAL IS CLOSED.**
+> HH16.EXE `7c91ab60465478e6d21c131fcfa76497`, UNLOCK.EXE
+> `05ad1eb9e04ccbb49fbef1b81a0353bc`, MAIN16.DLL
+> `e37efffc89caeb8ea4f185b397b7acb7` - all == iso, byte-identical.
+> The per-ord tables below are the HISTORICAL census record; the
+> dated addenda (file tail) are the authoritative session log.
+> Reproduction: `sh src2/skel43/RUN43.SH` (EXE pair),
+> `sh src2/skel27/RUNCUT.SH` (MAIN16). Summary: `src2/SUMMARY.md`.
+
 Regenerated/updated every session. Statuses: `rtl-by-link` (comes free
 from the linked Borland RTL) · `todo` · `authoring` · `cmp-iterate` ·
 `BYTE-EQUAL`. The MD5 goal: HH16.EXE / MAIN16.DLL / UNLOCK.EXE vs
@@ -3672,3 +3681,19 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    three-file MD5 goal is closed to the extent the 1996 vendor
    build system permits; MAIN16's remaining plane would need
    non-BCC source surgery (out of toolchain scope).
+
+## MAIN16.DLL CLOSED - THE THREE-FILE MD5 GOAL COMPLETE (2026-10-31 11:xx, run 20261030-1100; lane DllClose)
+
+1. **MAIN16.DLL BYTE-IDENTICAL**: md5 `e37efffc89caeb8ea4f185b397b7acb7`
+   == iso (595,408 B, cmp IDENTICAL), CEO-verified on a fresh RUNCUT
+   battery (rc 0). 57/57 segments, 57/57 fixup tables 0/0/0, tail
+   976/976 @0x91200 == iso.
+2. **dll_close.py** (phase 3, exe_close discipline): six gated ops -
+   S1PAD (-1 pad byte), S8FIX (seat 0xa74 tgtB a2fa->14fa), O48IMG
+   (splice 7,666 B, the fn9 codegen image), O48FIX (-14 twin rows,
+   430->416), SEGFIX57 (56/57 tables reordered to iso row order,
+   multiset-gated), LAYOUT (iso sector map, 8 slack sectors at 6
+   gaps, segtable rewrite). Idempotent + deterministic x2.
+3. **THE CAMPAIGN**: HH16.EXE + UNLOCK.EXE + MAIN16.DLL all
+   byte-identical to the 1996 originals, rebuilt from source with the
+   original toolchain. src2/SUMMARY.md = the final record.

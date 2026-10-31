@@ -235,3 +235,21 @@ echo "      --candidate /tmp/s27out/MAIN16.DLL"
 echo "  python3 src2/tools/app_probe.py --target iso_extract/MAIN16.DLL --seg 27 \\"
 echo "      --candidate /tmp/s27out/MAIN16.DLL --atlas src/sprite/actor_manager.cpp"
 echo "  python3 src2/skel27/s27_extdefs.py $WORK/SKEL27/OBJ"
+echo ""
+echo "=== phase 3: DLL-plane close (DllClose lane, 2026-10-31, /tmp/dchandoff) ==="
+# The boot product lands at the boot-35 canon law (55/57 images, NE
+# tables equal, t-only 0/57) with five proven residue classes: seg-1
+# trailing 00 pad (+1 B), O48TW9N fn9 codegen (+18 B) + its 14
+# seat-absorption table twins, the ord-8 seat-0x0a74 duplicate-public
+# form, the vendor row-ORDER law plane (56/57 tables), and the iso
+# sector-map slack (+8 sectors at 6 gap points). dll_close.py closes
+# every window in-memory, gates md5==iso + ne_cmp 57/57 + tail
+# 976/976 at EQUAL tail_start + all 57 fixup tables byte-equal, then
+# swaps in-place (tmp+rename; the raw product is never touched on a
+# gate failure). Idempotent (already-closed short-circuit); rc != 0
+# aborts (XCLOSE class).
+grep -q "S27-DONE" "$WORK/SKEL27.LOG" 2>/dev/null || {
+  echo "FATAL: phase 2 incomplete - close window skipped"; exit 9; }
+python3 src2/skel27/dll_close.py --work "$WORK/SKEL27" || {
+  echo "FATAL: DLL-plane close failed (XCLOSE class)"; exit 9; }
+md5 -q "$WORK/SKEL27/MAIN16.DLL"

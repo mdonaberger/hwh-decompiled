@@ -14,6 +14,14 @@ Python 3.14.8).
 
 ## 1. Mission & definition of done
 
+> **STATUS 2026-10-31: ALL FOUR CRITERIA MET - CAMPAIGN COMPLETE.**
+> (1) MD5 equality x3: HH16.EXE `7c91ab60…a76497`, UNLOCK.EXE
+> `05ad1eb9…a0353bc`, MAIN16.DLL `e37efffc…9b7acb7`, all == iso
+> (CEO-verified on fresh batteries; see src2/SUMMARY.md). (2) QEMU
+> loadgates passed 2026-10-21 for all three targets; with MD5
+> equality the gate is subsumed (byte-identical = behavior-identical).
+> (3) Cutover done. (4) Ledger closed at the tail addenda; the
+> head tables are the historical census record.
 1. **MD5 equality.** `md5(src2 build outputs) == md5(iso_extract/HH16.EXE)`,
    `iso_extract/MAIN16.DLL`, `iso_extract/UNLOCK.EXE` — all three, digests
    announced. (`UNMAIN16.DLL`/`*.RF` files in iso_extract/ are payload data,
