@@ -2,8 +2,8 @@
  "law": "O8LEDGER16 render laws, probe-measured under the production link flags /Twd /c /m /P- (TLINK 7.1.30.1, rig /tmp/o8ledger16/probe, readout 010 sec 2): P=0 subrecords (fd50/fd52) render t2 = word(seat,LE) + anchor_pos + disp16 mod 2^16 (the UNIVERSAL 185 fold; anchor_pos = the EXTDEF public's segment-absolute offset or the SEGDEF's merged contribution position; the 147 rig's 'pub@0 -1' readings were this law at anchor_pos 0, /f is NOT a fold lever); fd56 renders t2 = public offset exact with the add bit set (NE 02 04); t1 = the target's NE segment ordinal (EXTDEF datum: the public's segment; SEGDEF datum: the module-local stub's merged segment); loc1 (b0 0xC4) subrecords are DROPPED by TLINK - st2 rides loc2 (0xC8); 6-B subrecords go bare (no 70 70 pads); zero-length stub SEGDEFs must be WORD PUBLIC (ACBP 0x28) - the BYTE form (0x08) is a TLINK General-error; a stub joins its segment via a module GRPDEF (DGROUP for _DATA).",
  "ord": 8,
  "stub_pos": {
-  "_DATA": 0,
-  "SEG15C": 0
+  "_DATA": 15930,
+  "SEG15C": 8028
  },
  "stub_pos_law": "SEG15C stub only (the st2 DGROUP rows ride fd52 + the existing C0D public _errno @ DGROUP 0x30 - no stub, so the seg-57 image cannot pick up alignment pad bytes; the first sim measured the WORD-stub form adding +10 B of pad to _DATA, breaking every DGROUP-targeting table - the stub route is RETIRED for DGROUP). SEG15C has no publics, so its 2 cross rows keep a zero-length WORD stub in their owning cells; stub_pos['SEG15C'] = SEG15C's contribution cursor at the O8 cells' link slot (S27CUT-A.RSP lines 172-175, after the O15 block), phase-1 sim-calibrated.",
  "fold_base": "@Op8_0000$qnv",
@@ -23,10 +23,15 @@
     "___InitExceptBlocks": "cross anchor seg55",
     "@Op8_0000$qnv": "self fold base (seg-8 offset-0 mint)",
     "_O1_2c65": "cross anchor seg1",
-    "_O4_294a": "cross anchor seg4",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "_O4_294a": "cross anchor seg4"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 29,
@@ -107,15 +112,15 @@
     {
      "idx": 35,
      "soff": 474,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 36,
@@ -261,15 +266,15 @@
     {
      "idx": 47,
      "soff": 283,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 48,
@@ -441,15 +446,15 @@
     {
      "idx": 61,
      "soff": 73,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 62,
@@ -538,10 +543,15 @@
    "exts": {
     "_O1_2c65": "cross anchor seg1",
     "@Op19_1596$qnv": "cross anchor seg19",
-    "@Op8_212f$qnv": "additive public @0x212f",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "@Op8_212f$qnv": "additive public @0x212f"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 19,
@@ -596,15 +606,15 @@
     {
      "idx": 23,
      "soff": 693,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 24,
@@ -659,15 +669,15 @@
     {
      "idx": 28,
      "soff": 605,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     }
    ]
   },
@@ -1775,14 +1785,18 @@
     "@Op49_188f$qnv": "cross anchor seg49",
     "@Op21_1451$qnv": "cross anchor seg21",
     "@Op22_025c$qnv": "cross anchor seg22",
-    "@Op46_0c98$qnv": "cross anchor seg46",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "@Op46_0c98$qnv": "cross anchor seg46"
    },
    "stubdefs": [
     {
      "name": "SEG15C",
      "class": "CODE",
      "group": null
+    },
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
     }
    ],
    "sites": [
@@ -2004,15 +2018,15 @@
     {
      "idx": 85,
      "soff": 1682,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 149,
@@ -2336,8 +2350,8 @@
      "t2": 3331,
      "word": 65535,
      "stub": "SEG15C",
-     "disp": 3332,
-     "group": null
+     "group": null,
+     "disp": 60840
     },
     {
      "idx": 174,
@@ -2895,10 +2909,15 @@
     "@Op46_0c98$qnv": "cross anchor seg46",
     "_O48Vt": "cross anchor seg48",
     "_O35_226a": "cross anchor seg35",
-    "___InitExceptBlocks": "cross anchor seg55",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "___InitExceptBlocks": "cross anchor seg55"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 184,
@@ -3239,15 +3258,15 @@
     {
      "idx": 261,
      "soff": 4099,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 262,
@@ -3278,10 +3297,15 @@
     "_O1_2c65": "cross anchor seg1",
     "@Op33_1d38$qnv": "cross anchor seg33",
     "_O2_1b92": "cross anchor seg2",
-    "@Op10_06a7$qnv": "cross anchor seg10",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "@Op10_06a7$qnv": "cross anchor seg10"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 221,
@@ -3462,15 +3486,15 @@
     {
      "idx": 235,
      "soff": 4779,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 236,
@@ -3640,10 +3664,15 @@
     "@Op6_1beb$qnv": "cross anchor seg6",
     "@Op8_212f$qnv": "additive public @0x212f",
     "@Op19_1596$qnv": "cross anchor seg19",
-    "_O1_2c65": "cross anchor seg1",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "_O1_2c65": "cross anchor seg1"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 284,
@@ -3789,15 +3818,15 @@
     {
      "idx": 295,
      "soff": 5457,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     }
    ]
   },
@@ -3813,10 +3842,15 @@
     "@Op54_0947$qnv": "cross anchor seg54",
     "@Op8_0000$qnv": "self fold base (seg-8 offset-0 mint)",
     "@Op8_1bf3$qnv": "additive public @0x1bf3",
-    "_O1_2c65": "cross anchor seg1",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "_O1_2c65": "cross anchor seg1"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 263,
@@ -4075,15 +4109,15 @@
     {
      "idx": 283,
      "soff": 5649,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 317,
@@ -4184,10 +4218,15 @@
    "mints": [],
    "exts": {
     "_O1_2c65": "cross anchor seg1",
-    "@Op6_1beb$qnv": "cross anchor seg6",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "@Op6_1beb$qnv": "cross anchor seg6"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 304,
@@ -4205,15 +4244,15 @@
     {
      "idx": 305,
      "soff": 6582,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 306,
@@ -4231,15 +4270,15 @@
     {
      "idx": 307,
      "soff": 6553,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 308,
@@ -4270,15 +4309,15 @@
     {
      "idx": 310,
      "soff": 6511,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 311,
@@ -4309,15 +4348,15 @@
     {
      "idx": 313,
      "soff": 6462,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 314,
@@ -4348,15 +4387,15 @@
     {
      "idx": 316,
      "soff": 6416,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 325,
@@ -4374,15 +4413,15 @@
     {
      "idx": 326,
      "soff": 6662,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     }
    ]
   },
@@ -4395,10 +4434,15 @@
     "_O4_294a": "cross anchor seg4",
     "@Op33_1d38$qnv": "cross anchor seg33",
     "@Op6_1beb$qnv": "cross anchor seg6",
-    "_O1_2c65": "cross anchor seg1",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "_O1_2c65": "cross anchor seg1"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 327,
@@ -4650,15 +4694,15 @@
     {
      "idx": 346,
      "soff": 7156,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     }
    ]
   },
@@ -5115,8 +5159,8 @@
      "t2": 2070,
      "word": 65535,
      "stub": "SEG15C",
-     "disp": 2071,
-     "group": null
+     "group": null,
+     "disp": 59579
     },
     {
      "idx": 379,
@@ -5591,10 +5635,15 @@
     "@Op8_0000$qnv": "self fold base (seg-8 offset-0 mint)",
     "_O4_294a": "cross anchor seg4",
     "_O2_1b92": "cross anchor seg2",
-    "@Op51_04ae$qnv": "cross anchor seg51",
-    "_errno": "DGROUP anchor public (C0D RTL @ DGROUP 0x30)"
+    "@Op51_04ae$qnv": "cross anchor seg51"
    },
-   "stubdefs": [],
+   "stubdefs": [
+    {
+     "name": "_DATA",
+     "class": "DATA",
+     "group": "DGROUP"
+    }
+   ],
    "sites": [
     {
      "idx": 414,
@@ -5636,15 +5685,15 @@
     {
      "idx": 417,
      "soff": 9000,
-     "route": "st2_dgroup_fd52",
+     "route": "st2_dgroup_T0",
      "f1": 2,
      "f2": 0,
      "t1": 57,
      "t2": 1252,
      "word": 65535,
-     "disp": 1205,
-     "sym": "_errno",
-     "anchor_pos": 48
+     "stub": "_DATA",
+     "datum": 1252,
+     "disp": 50859
     },
     {
      "idx": 418,
@@ -5817,5 +5866,6 @@
     }
    ]
   }
- }
+ },
+ "fmwave_note": "boot-34 fm closures (FMWave lane, 20261031, window-6-probe corrected): 18 st2_dgroup_T0 rows (loc2 fd52 EXTDEF renders pub+disp add-flagged, word NOT consumed - T9 round-1 law; the fd50 _DATA-stub route absorbs the 0x3E3A merge base via disp; the interim fd54-datum routes are falsified - the render = datum + stub_base); 2 st3_cross_stub rows with the corrected LNAMES indices (the 021 off-by-one bound the stub to t1=2) and stub_pos 0x1F5C; 0x0a74 reverted (the re-point rendered unchanged - open class)."
 }

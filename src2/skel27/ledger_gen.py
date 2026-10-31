@@ -42,7 +42,24 @@ RSP = os.path.join(SKEL, "S27CUT-A.RSP")
 # R-DG verdict: fd10 grp-frame route green (sim-proved in-tree, t1=57
 # f2=0 t2 exact); the anchor G = the zero-len _DATA stub's DGROUP
 # placement, sim-calibrated (render = word + G + disp, mod 2^16).
-DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
+DG_ANCHORS = {
+              # FMWave (20261031, probe-arbitrated): 0x38CC is the STABLE
+              # post-stub anchor for 5/7/9/13/21/22/23/34/43/54 across
+              # boot-32 (fd3c2331), boot-33 (ab7727b6) AND the FMWave
+              # probe link - the fm deltas (+0x56E off the 0x3E3A
+              # default, +1/-0x0add off the TQ2 cell values) are
+              # identical in all three links.  An interim "boot-33
+              # re-measure" (0x38CE/0x38CD/0x43A9) was a self-referential
+              # artifact (it divided the canon renders by the NEW regen
+              # disps instead of the disps the canon actually consumed)
+              # and was falsified by the window-6 probe: the product
+              # rendered exactly -2/-1/-0x0add, the negated assumed
+              # deltas.  The original 392/392 DG-rows-all-fm safety
+              # argument stands.
+              5: 0x38CC, 9: 0x38CC, 21: 0x38CC, 22: 0x38CC,
+              23: 0x38CC, 34: 0x38CC, 43: 0x38CC, 54: 0x38CC,
+              7: 0x38CC, 13: 0x38CC,
+              18: 0x3E3A, 26: 0x38CC,
               # TQ1 (readout 026): the SEG27/28C early region and
               # SEG52C/SEG19C mid blocks measure 0x38CC (sim)
               27: 0x38CC, 28: 0x38CC, 19: 0x38CC, 52: 0x38CC,
@@ -76,22 +93,24 @@ DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
               # calibrated on the /tmp/tq9probe round-1 link)
               31: 0x38CC, 36: 0x38CC, 3: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
-# Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
-# the boot-26 sim tree): a stub's _DATA merge position is the running end
-# AT THE MODULE'S LINK POSITION; a cell block straddling a _DATA-
-# allocating module jumps. fm delta = G_block - G_assumed, uniform per
-# carrier cell: O7_0000..O7_0BE9 = 0x2DEF; O7_0DA3..O7_1406 = 0x38CB;
-# ALL O13_* = 0x38CB (0x335D = the per-ord average of 7).
+# Per-CELL DG anchors (TQ2 readout 027 generalization): a stub's _DATA
+# merge position is the running end AT THE MODULE'S LINK POSITION; a
+# cell block straddling a _DATA-allocating module jumps. fm delta =
+# G_block - G_assumed, uniform per carrier cell. FMWave probe verdict
+# (20261031): the boot-32 uniform measure HOLDS on boot-33 and the
+# probe link - every O7_*/O13_* cell anchors at 0x38CC (the TQ2 sim
+# values 0x2DEF/0x38CB stay falsified; the interim boot-33 split was
+# the self-referential artifact noted at DG_ANCHORS).
 DG_ANCHORS_CELL = {}
 for _c in ("O7_0DA3", "O7_0F37", "O7_115E", "O7_12DC", "O7_1406"):
-    DG_ANCHORS_CELL[(7, _c)] = 0x38CB
+    DG_ANCHORS_CELL[(7, _c)] = 0x38CC
 for _c in ("O7_0000", "O7_025C", "O7_03AE", "O7_0584", "O7_070C",
            "O7_0876", "O7_0A23", "O7_0BE9"):
-    DG_ANCHORS_CELL[(7, _c)] = 0x2DEF
+    DG_ANCHORS_CELL[(7, _c)] = 0x38CC
 for _c in ("O13_0000", "O13_023E", "O13_046C", "O13_06AA", "O13_0940",
            "O13_0B87", "O13_0DD0", "O13_1015", "O13_1259", "O13_1483",
            "O13_16BE", "O13_18F8", "O13_1B3B"):
-    DG_ANCHORS_CELL[(13, _c)] = 0x38CB
+    DG_ANCHORS_CELL[(13, _c)] = 0x38CC
 
 
 def dg_anchor_for(ordn, cell):
@@ -125,7 +144,9 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     50: {"seg": "SEG50C", "n_t": 356, "t": 355, "eq": 1},
     51: {"seg": "SEG51C", "n_t": 306, "t": 305, "eq": 1},
     # TQ2 (readout 027): non-● tail-queue ords
-    7:  {"seg": "SEG07C", "n_t": 355, "t": 175, "eq": 180},
+    7:  {"seg": "SEG07C", "n_t": 355, "t": 189, "eq": 166},
+    #   FMWave fresh-tree refresh (boot-33 regen): 14 stub-byte seats
+    #   retired from TASM by the TQ1 wave re-classify keep -> inject.
     18: {"seg": "SEG18C", "n_t": 387, "t": 1, "eq": 386},
     13: {"seg": "SEG13C", "n_t": 392, "t": 39, "eq": 353},
     26: {"seg": "SEG26C", "n_t": 380, "t": 9, "eq": 369, "fm": 2},
@@ -147,7 +168,9 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     # to 1,309 iso rows = 665 t + 644 keep + 1 fm-restamp (ord 23).
     21: {"seg": "SEG21C", "n_t": 422, "t": 174, "eq": 248, "fm": 0},
     34: {"seg": "SEG34C", "n_t": 287, "t": 165, "eq": 122, "fm": 0},
-    23: {"seg": "SEG23C", "n_t": 268, "t": 165, "eq": 102, "fm": 1},
+    23: {"seg": "SEG23C", "n_t": 268, "t": 165, "eq": 103, "fm": 0},
+    #   FMWave fresh-tree refresh: the FMi/DRAWMENUBAR restamp seat ties
+    #   in the boot-32 canon (keep, not fm-restamp).
     9:  {"seg": "SEG09C", "n_t": 332, "t": 161, "eq": 171, "fm": 0},
     # TQ5B (CEO tranche T5 = boot-31; dev2 tail-of-queue band): counts =
     # /tmp/tailband16/census.json canon VERBATIM (no pinning needed —
@@ -206,7 +229,7 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     #   seats the iso table does not carry -> c=14.  A sidecar injector
     #   can only ADD records, so they are the designed c floor until the
     #   parked BCC -f cutover kit lands (o48_objhints PREDICT table).
-    48: {"seg": "SEG48C", "n_t": 416, "t": 403, "eq": 10, "fm": 3,
+    48: {"seg": "SEG48C", "n_t": 416, "t": 403, "eq": 12, "fm": 1,
          "seg_extra": 18, "seat_delta": {"from": 0x80e, "delta": 0x12}},
     20: {"seg": "SEG20C", "n_t": 337, "t": 143, "eq": 194},
     25: {"seg": "SEG25C", "n_t": 285, "t": 134, "eq": 151},
@@ -797,6 +820,14 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                 # in place (the 026 fm law covers fd54/fd14 only); park
                 # (TQ2's FMr class) - the fm-park rides `parked`, so
                 # inj + parked + n_fm still reconciles t + fm.
+                # FMWave probe verdict (20261031): the self-target
+                # re-point IS closable in the plan but TLINK FOLDS a
+                # same-segment self fixup at this 9A site (the P2 fold
+                # law) - the window-6 st3_self_T0 restamp rendered NO NE
+                # row (t +1).  No public exists at SEG48C:0x80e (the L3b
+                # re-point is unavailable), so the seat stays PARKED:
+                # the designed closure remains the parked O48 BCC -f
+                # cutover kit (o48_objhints PREDICT).
                 word = int.from_bytes(
                     led_img[cell][cellrel:cellrel + 2], "little")
                 row.update(family="FMr", route="park",

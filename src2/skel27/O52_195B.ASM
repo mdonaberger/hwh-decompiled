@@ -47,10 +47,13 @@ SEG52C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 00eh, 026h, 0ffh, 077h, 00ch, 0c4h, 05eh, 006h; 0x19c5
         DB 026h, 0c4h, 05fh, 00ch, 026h, 0c4h, 01fh, 026h, 0ffh, 05fh, 044h, 083h, 0c4h, 004h; 0x19d3
 ; MINTS TQ1 (readout 026): @Op52_19e5$qnv (additive home at the standing row start; zero image bytes)
+; FMWave boot-33: home CORRECTED to the iso additive target 0x19e5 (the
+; row-start placement rendered 0x19e1, four low); label rides after the
+; 4-byte row. Zero image bytes.
         PUBLIC  @Op52_19e5$qnv
-@Op52_19e5$qnv:
         DB 01fh, 05dh, 04dh, 0cbh ; 0x19e1 | st3@ (44,0x42bc) park @0x19e5
-        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x19e1 | st3@ (44,0x42bc) park @0x19e5
+@Op52_19e5$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x19e5 (fm home)
         DD     FAR PTR @Op52_195b$qnv                                                       ; 0x19ed st3@ (52,0x195b) EMITTED
         DD     FAR PTR @Op52_19b4$qnv                                                       ; 0x19f1 st3@ (52,0x19b4) EMITTED
 ; MINTS TQ1 (readout 026): @Op52_19f5$qnv (additive home at the standing row start; zero image bytes)

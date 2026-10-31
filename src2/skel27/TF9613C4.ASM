@@ -137,9 +137,12 @@ FN131b:
         DB 01fh, 05dh, 04dh, 0cbh                      ; 0x132c
         DB 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1330; st3@0x1330 (4,0x294a) RAW/DEBT
 ; MINTS TQ1 (readout 026): @Op28_134c$qnv (additive home at the standing row start; zero image bytes)
+; FMWave boot-33: home CORRECTED to the iso additive target 0x134c (the
+; row-start placement rendered 0x1340, twelve low); label rides after
+; the 12-byte row. Zero image bytes.
         PUBLIC  @Op28_134c$qnv
-@Op28_134c$qnv:
         DB 000h, 000h, 0e0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x1340; st5@0x134a (28,0x1330) RAW/DEBT; st3@0x134c (8,0x2153) RAW/DEBT
+@Op28_134c$qnv:
         DB 0ffh, 0ffh, 000h, 000h ; 0x1340; st5@0x134a (28,0x1330) RAW/DEBT; st3@0x134c (8,0x2153) RAW/DEBT
         DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x1350; st3@0x1354 (28,0x100c) RAW/DEBT; st3@0x1358 (2,0x1d86) RAW/DEBT; st3@0x135c (51,0x1e72) RAW/DEBT
         DB 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x1360; st3@0x1360 (2,0x17d2) RAW/DEBT; st3@0x1364 (2,0x1793) RAW/DEBT; st3@0x1368 (2,0x17f2) RAW/DEBT; st3@0x136c (28,0x131b) RAW/DEBT

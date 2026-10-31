@@ -74,10 +74,13 @@ _O52_0325:
         DB 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 004h, 0c4h, 05eh, 00ah, 066h, 026h, 089h; 0x03ec
         DB 007h, 0c4h, 05eh, 006h, 066h, 026h, 08bh, 047h, 008h, 0c4h, 05eh, 00eh, 066h, 026h; 0x03fa
 ; MINTS TQ1 (readout 026): @Op52_040e$qnv (additive home at the standing row start; zero image bytes)
+; FMWave boot-33: home CORRECTED to the iso additive target 0x040e (the
+; row-start placement rendered 0x0408, six low); label rides after the
+; 6-byte row. Zero image bytes.
         PUBLIC  @Op52_040e$qnv
-@Op52_040e$qnv:
         DB 089h, 007h, 01fh, 05dh, 04dh, 0cbh ; 0x0408 | st3@ (35,0x226a) park @0x040e
-        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0408 | st3@ (35,0x226a) park @0x040e
+@Op52_040e$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x040e (fm home)
         DD     FAR PTR @Op52_0325$qnv                                                       ; 0x0416 st3@ (52,0x325) EMITTED
         DD     FAR PTR @Op1_4862$qnv                                                        ; 0x041a st3@ (1,0x4862) EMITTED
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x041e | st3@ (4,0x2908) park @0x041e

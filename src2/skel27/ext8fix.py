@@ -242,6 +242,18 @@ def build_subs(sites, extidx_of, stub_ord, dataoff):
             subs += bytes([b0, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
             continue
         d = struct.pack("<H", e["disp"] & 0xFFFF)
+        if e["route"] in ("st3_cross_stub", "st2_dgroup_T0"):
+            # FMWave (20261031, window-6 verdict): fd50 SEGDEF-stub +
+            # disp16 - render t2 = word + stub_base + disp.  The
+            # interim fd54-datum routes (no disp) are FALSIFIED for
+            # stubs whose merge base is nonzero: the render came out
+            # datum + stub_base (0x3E3A for the O8 _DATA stubs, 0x1F5C
+            # for the SEG15C stubs) - the stub_base rides the render
+            # regardless, so the disp must absorb it (stub_pos).
+            # t1 = the stub's merged segment (the corrected LNAMES
+            # indices make the merge bind by name+class).
+            subs += bytes([b0, lo, 0x50]) + omf_idx(stub_ord[e["stub"]]) + d
+            continue
         if e["route"].endswith("_fd52"):
             subs += bytes([b0, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) + d
         elif e["route"] == "st2_self_T0":
@@ -289,13 +301,19 @@ def inject(path, cell, man):
         elif s["route"] == "st2_self_T0":
             assert s["disp"] == (s["t2"] - w - cell_start) & 0xFFFF
         elif "stub" in s:
+            # fd50-stub law (st2_dgroup_T0 / st3_cross_stub): disp
+            # absorbs the stub merge base (stub_pos) - see build_subs
             assert s["disp"] == (s["t2"] - w - sp) & 0xFFFF
         else:
             assert s["disp"] == (s["t2"] - w - s.get("anchor_pos", 0)) & 0xFFFF
 
     # EXTDEFs (fold base + anchors + additive publics), then stubs
     extidx_of = add_extdefs(recs, sorted(cell["exts"]))
-    stub_ord = add_stub_segdefs(recs, cell["stubdefs"], legacy=True)
+    # FMWave (boot-33): legacy=True (the boot-20 LNAMES off-by-one, the
+    # 021 finding) is FALSIFIED - it bound the stub SEGDEFs to the
+    # wrong name (st3_cross_stub rendered t1=2 vs iso 15).  Corrected
+    # indices (the ledger-path law); only the stub rows' bytes change.
+    stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
 
     # group sites per hosting LEDATA; ONE FIXUPP per chunk, iso order
     chunk = {}
@@ -508,6 +526,10 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor,
         elif rt == "st2_self_T0":
             subs += bytes([0xC8 | hi, lo, 0x50]) + omf_idx(t0_idx) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
+        # (st3_self_T0 REMOVED 20261031: the window-6 probe FALSIFIED it
+        # - TLINK folds a same-segment self fixup at the 0x710 9A site
+        # (the P2 fold law); the NE row vanished (t +1).  The FMr park
+        # law stands for ord 48 @0x710.)
         elif rt == "st2_add_fd56":
             subs += bytes([0xC8 | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
         elif rt == "st3_imp_fd56":
@@ -892,6 +914,8 @@ def inject_ledger(path, cell, man, w4a_idx):
             assert fd == 0x10, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_self_T0":
             assert fd == 0x50, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
+        # (st3_self_T0 self-check arm removed with the route - the
+        # window-6 fold falsification, see build_subs_ledger.)
         elif s["route"] == "st2_cross_fd54":
             assert fd == 0x54, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_add_fd56":

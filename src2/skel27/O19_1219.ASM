@@ -50,10 +50,13 @@ SEG19C  SEGMENT BYTE PUBLIC 'CODE'
         DB 0c4h, 05eh, 006h, 026h, 083h, 07fh, 048h, 002h, 075h, 005h, 0b8h, 001h, 000h, 0ebh; 0x122a
         DB 003h, 0b8h, 002h, 000h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 048h, 01fh, 05dh, 04dh; 0x1238
 ; MINTS TQ1 (readout 026): @Op19_1247$qnv (additive home at the standing row start; zero image bytes)
+; FMWave boot-33: home CORRECTED to the iso additive target 0x1247 (the
+; row-start placement rendered 0x1246, one low - the 6 fm rows of the
+; ledger F2 class); label rides after the 1-byte 0xcbh row. Zero image bytes.
         PUBLIC  @Op19_1247$qnv
-@Op19_1247$qnv:
         DB 0cbh ; 0x1246 | st3@ (8,0x1e89) park @0x1247
-        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1246 | st3@ (8,0x1e89) park @0x1247
+@Op19_1247$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x1247 (fm home)
         DD     FAR PTR @Op19_0c06$qnv                                                        ; 0x124f st3@ (19,0xc06) EMITTED
         DD     FAR PTR @Op2_1d86$qnv                                                         ; 0x1253 st3@ (2,0x1d86) EMITTED
         DB 0ffh, 0ffh, 000h, 000h                                                            ; 0x1257 | st3@ (51,0x1e72) park @0x1257
