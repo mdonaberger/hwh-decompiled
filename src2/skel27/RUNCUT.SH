@@ -173,6 +173,14 @@ python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 25 || {
  echo "FATAL: ext8fix failed (ord-25 ledger)"; exit 9; }
 python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 48 || {
  echo "FATAL: ext8fix failed (ord-48 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 54 || {
+ echo "FATAL: ext8fix failed (ord-54 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 22 || {
+ echo "FATAL: ext8fix failed (ord-22 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 43 || {
+ echo "FATAL: ext8fix failed (ord-43 ledger)"; exit 9; }
+python3 src2/skel27/ext8fix.py --work "$WORK/SKEL27/OBJ" --ord 5 || {
+ echo "FATAL: ext8fix failed (ord-5 ledger)"; exit 9; }
 # ord-53 window DISABLED (boot-30 negative atom: the 25 seats render at
 # iso-absent sites, c-only 52->77, t-only 146 unchanged; the wall = the
 # O53-carrier seat-absorption class = surgery lane, not a ledger atom)
