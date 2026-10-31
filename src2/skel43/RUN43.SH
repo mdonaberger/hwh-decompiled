@@ -254,6 +254,17 @@ rm -f "$WORK/SKEL43/S43BRC2.GO"
 grep -q "S43-BRC2" "$WORK/SKEL43.LOG" 2>/dev/null \
   || echo "NO S43-BRC2 (bind phase 2 incomplete)"
 grep "BRC-H16\|BRC-UNL\|S43-BRC\|Cannot open" "$WORK/SKEL43.LOG" 2>/dev/null
+# --- phase 5: EXE-plane close (ExeTail lane, 2026-10-31, /tmp/ethandoff):
+# the BRC-bound products land 0x200 under the iso geometry (G-512: the
+# compact 144-B stub + the 64-B pad-grid effect) + NE+0x38 3v4 + the
+# vendor row-order law planes (SEGFIX/HEADLAW/FIXLAW; the seg-43 slice =
+# the 329/426 B tail drift, resource data ZERO diffs). rc_emit rebind
+# closes every window md5-gated; exe_close gates md5==iso + ne_cmp
+# 43/43 + tail full-match at EQUAL tail_start, then swaps in-place.
+# Idempotent (already-closed short-circuit); rc != 0 aborts (XCLOSE).
+python3 src2/skel43/exe_close.py --work "$WORK/SKEL43" || {
+  echo "FATAL: EXE-plane close failed (XCLOSE class)"; exit 9; }
+md5 -q "$WORK/SKEL43/HH16.EXE" "$WORK/SKEL43/DGUNL.EXE"
 echo "--- outputs ---"
 ls -la "$WORK/SKEL43/"*.EXE "$WORK/SKEL43/"*.MAP "$WORK/SKEL43/S43DONE.FLG" 2>/dev/null || echo "NO OUTPUTS"
 echo "--- gate (copy out first) ---"
@@ -277,3 +288,6 @@ echo "  python3 src2/tools/ne_cmp.py iso_extract/HH16.EXE src2/rc/out/HH16.EXE"
 echo "  python3 src2/tools/ne_cmp.py iso_extract/UNLOCK.EXE src2/rc/out/DGUNL.EXE"
 echo "  python3 src2/skel43/validate43.py rcgate"
 echo "  (window gate + MAP row checks: src2/skel43/RUNBOOK43.md G5/G4)"
+echo "  --- EXE-plane product gate (phase 5 closes in-place; ExeTail readout) ---"
+echo "  md5 -q $WORK/SKEL43/HH16.EXE $WORK/SKEL43/DGUNL.EXE"
+echo "      # law: 7c91ab60465478e6d21c131fcfa76497 / 05ad1eb9e04ccbb49fbef1b81a0353bc (== iso)"

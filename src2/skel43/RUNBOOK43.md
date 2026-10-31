@@ -294,6 +294,50 @@ At the FINAL cutover (43-seg code-complete link) the same command pair
 runs; the full-file md5 then also equals the target's (the current
 skeleton code differs, so only the windows gate here).
 
+## Gate F — EXE-plane close (phase 5, ExeTail lane 2026-10-31)
+
+After the BRC binds (phases 3/4) the boot products are 43/43
+segment-byte-equal with LENGTH-EQUAL tails; exactly three residue
+classes hold the file md5 off the iso (per-byte evidence in
+`/tmp/ethandoff/`):
+
+1. **G-512** (both EXEs): TLINK's compact 144-B stub (NE@0x90) vs the
+   target's 592-B stub (NE@0x250) = 448 B + the 64-B pad-grid effect
+   (pad law = to `align_up(nonres_end)+0x200`; cand pad 925 B v iso
+   989/957 B) → first body sector 4 v 5, segtable soffs −1, rsrctab
+   offSectors −1, tail 0x200 low (0x79200/0x76800 v 0x79400/0x76a00),
+   size −512 B. The DOS bind path is structurally capped below the
+   592-B stub (readout 020 G4).
+2. **NE+0x38**: BRC writes 3, the 1996 link left 4 (both EXEs;
+   +0x3A ties at first_resource_sector−4).
+3. **Vendor row-ORDER law planes** (SEGFIX class): all 43 inline
+   relocation tables record-count-tie but row order = the 1996 linker's
+   FIXUPP encounter order (144 §5 impossibility). The seg-43 slice IS
+   the ne_cmp tail drift (HH16 329 B, UNLOCK 426 B; multiset-equal
+   records, 1/144 and 1/140 position-equal); segs 1–42 slices ride
+   between segment images (invisible to per-seg data compares).
+   Resource DATA: zero diffs — the BRC content law holds end-to-end.
+
+`RUN43.SH` phase 5 runs `python3 src2/skel43/exe_close.py --work
+$WORK/SKEL43` (rc != 0 = XCLOSE abort): per tag, `rc_emit rebind`
+closes every window md5-gated (stub transplant + absolute-tail pad +
+SEGFIX/HEADLAW/FIXLAW poses + the +0x38 row), gates md5 == iso AND
+ne_cmp 43/43 + tail full-match at EQUAL tail_start, then swaps
+in-place (tmp+rename; idempotent — re-runs short-circuit, rebind of a
+closed image reproduces it byte-exact). Expected:
+
+```
+[close hh16]   HH16.EXE  CLOSED: ... md5 7c91ab60465478e6d21c131fcfa76497 == iso
+[close unlock] DGUNL.EXE CLOSED: ... md5 05ad1eb9e04ccbb49fbef1b81a0353bc == iso
+```
+
+The Gate E rebind pair (into `src2/rc/out/`) still runs on the CLOSED
+products — idempotence proven (segfix 42/42 equal, ds=0, round-trip
+OK). Failure-tree row: `FATAL: EXE-plane close failed (XCLOSE)` → a
+rebind gate refused (count word / blob md5 / tail base); read the
+rebind assert line, do NOT iterate inside the window — the raw product
+is untouched (the swap is last).
+
 ## 7. Optional smoke (NOT this boot)
 
 The QEMU loadgate (`~/.cache/hh-borland/qemu/src/loadgate.sh`,
