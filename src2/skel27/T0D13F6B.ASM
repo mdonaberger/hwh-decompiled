@@ -23,8 +23,12 @@
 
 SEG24C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG24C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op24_0d13$qnv, @Op24_0f5b$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op24_0d13$qnv, @Op24_0f5b$qnv
         PUBLIC  @RefArrayFetch$qnvl
 
+@Op24_0d13$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h ; 0x0d13; st3@0x0d13 (4,0x2dc7) RAW/DEBT; st3@0x0d1b (24,0x0cba) RAW/DEBT
 FN0d20:
 @Op24_0d20$qnv LABEL BYTE                              ; fixpar/wire43 hub alias
@@ -107,7 +111,9 @@ FN0f0e:
         CALL    FAR PTR @Op29_1a6d$qnv                 ; 0x0f31 9a +st3 -> (29,0x1a6d) EMITTED
         DB 083h, 0c4h, 004h, 033h, 0d2h, 033h, 0c0h, 01fh, 05dh, 04dh ; 0x0f36
         DB 0cbh, 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 008h, 08bh, 046h, 00ah, 0c1h, 0e0h, 002h, 003h, 0d8h ; 0x0f40
-        DB 026h, 08bh, 057h, 002h, 026h, 08bh, 007h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h ; 0x0f50; st3@0x0f5b (4,0x2d7f) RAW/DEBT
+        DB 026h, 08bh, 057h, 002h, 026h, 08bh, 007h, 01fh, 05dh, 04dh, 0cbh ; 0x0f50; st3@0x0f5b (4,0x2d7f) RAW/DEBT
+@Op24_0f5b$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h                                     ; 0x0f5b (split tail)
         DB 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x0f60; st3@0x0f63 (24,0x0d78) RAW/DEBT; st3@0x0f67 (24,0x0e62) RAW/DEBT
 ; EXTRN demanded: @Op1_3f8a$qnv, @Op1_402a$qnv, @Op1_4080$qnv, @Op1_4106$qnv, @Op24_0c62$qnv, @Op24_0cba$qnv, @Op29_1a6d$qnv
 ; DEBT rows:

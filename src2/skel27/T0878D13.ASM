@@ -33,6 +33,9 @@
 
 SEG24C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG24C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op24_08c5$qnv, @Op24_08d1$qnv, @Op24_08dd$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op24_08c5$qnv, @Op24_08d1$qnv, @Op24_08dd$qnv
         PUBLIC  @Op24_0947$qnv
         PUBLIC  @Op24_09e9$qnv
         PUBLIC  @Op24_0ad0$qnv
@@ -47,8 +50,14 @@ SEG24C  SEGMENT WORD PUBLIC 'CODE'
         DB 073h, 050h, 072h, 06fh, 078h, 079h, 03eh, 020h, 028h, 020h, 02ah, 029h, 05bh, 05dh, 000h, 000h ; 0x0890
         DB 000h, 000h, 004h, 00eh, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 044h, 079h, 06eh ; 0x08a0; st3@0x08a5 (13,0x1328) RAW/DEBT
         DB 052h, 065h, 066h, 041h, 072h, 072h, 061h, 079h, 03ch, 052h, 065h, 073h, 050h, 072h, 06fh, 078h ; 0x08b0
-        DB 079h, 03eh, 05bh, 05dh, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x08c0; st3@0x08c5 (23,0x1948) RAW/DEBT; st3@0x08cd (24,0x0b27) RAW/DEBT
-        DB 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h ; 0x08d0; st3@0x08d1 (23,0x18f0) RAW/DEBT; st3@0x08d9 (24,0x0947) RAW/DEBT; st3@0x08dd (23,0x18a2) RAW/DEBT
+        DB 079h, 03eh, 05bh, 05dh, 000h                                     ; 0x08c0; st3@0x08c5 (23,0x1948) RAW/DEBT; st3@0x08cd (24,0x0b27) RAW/DEBT
+@Op24_08c5$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h ; 0x08c5 (split tail)
+        DB 000h                                                             ; 0x08d0; st3@0x08d1 (23,0x18f0) RAW/DEBT; st3@0x08d9 (24,0x0947) RAW/DEBT; st3@0x08dd (23,0x18a2) RAW/DEBT
+@Op24_08d1$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h; 0x08d1
+@Op24_08dd$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h                                                 ; 0x08dd (split tail)
         DB 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h ; 0x08e0; st3@0x08e5 (24,0x048d) RAW/DEBT
 FN08ea:
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh          ; 0x08ea; st2@0x08eb (57,0x1c9e) RAW/DEBT

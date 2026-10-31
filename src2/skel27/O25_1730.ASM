@@ -44,7 +44,7 @@ SEG25C  SEGMENT WORD PUBLIC 'CODE'
         PUBLIC  @Op25_17c4$qnv, @Op25_17d5$qnv, @Op25_17eb$qnv, @Op25_1803$qnv
         PUBLIC  @Op25_1819$qnv, @Op25_182f$qnv, @Op25_183f$qnv, @Op25_1856$qnv
         PUBLIC  @Op25_1894$qnv, @Op25_18e4$qnv, @Op25_192e$qnv, @Op25_198a$qnv
-        PUBLIC  @Op25_19ca$qnv, @Op25_1a3a$qnv
+        PUBLIC  @Op25_19ca$qnv, @Op25_1a3a$qnv, @Op25_1a16$qnv, @Op25_1a22$qnv, @Op25_1a2e$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x1730 | st2@ (57,0x1d6a) park @0x1731
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x173c st3@ (1,0x4106) EMITTED
@@ -150,12 +150,15 @@ SEG25C  SEGMENT WORD PUBLIC 'CODE'
         DD     FAR PTR @Op7_1036$qnv                                                         ; 0x19f6 st3@ (7,0x1036) EMITTED
         DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh; 0x19fa | st3@ (4,0x2908) park @0x1a06
         DB 000h, 000h, 01eh, 000h, 0ffh, 0ffh, 000h, 000h, 02eh, 000h, 000h, 000h, 000h, 000h; 0x1a08 | st3@ (4,0x2908) park @0x1a0c
+@Op25_1a16$qnv:
         DD     FAR PTR @Op6_1771$qnv                                                         ; 0x1a16 st3@ (6,0x1771) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1a1a
         DD     FAR PTR @Op25_0e7f$qnv                                                        ; 0x1a1e st3@ (25,0xe7f) EMITTED
+@Op25_1a22$qnv:
         DD     FAR PTR @Op13_126e$qnv                                                        ; 0x1a22 st3@ (13,0x126e) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1a26
         DD     FAR PTR @Op25_03ef$qnv                                                        ; 0x1a2a st3@ (25,0x3ef) EMITTED
+@Op25_1a2e$qnv:
         DD     FAR PTR @Op6_18c3$qnv                                                         ; 0x1a2e st3@ (6,0x18c3) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1a32
         DD     FAR PTR @Op25_02d8$qnv                                                        ; 0x1a36 st3@ (25,0x2d8) EMITTED

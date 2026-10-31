@@ -29,6 +29,9 @@
 
 SEG13C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG13C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op13_171e$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op13_171e$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h      ; 0x16be | st2@ (57,0x07b6) park @0x16bf
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x16cb st3@ (1,0x4106) EMITTED
@@ -41,7 +44,9 @@ SEG13C  SEGMENT WORD PUBLIC 'CODE'
         DB 066h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh; 0x1702
         DB 076h, 006h                                                                        ; 0x1710
         CALL   FAR PTR @Op5_09c9$qnv                                                         ; 0x1712 st3@ (5,0x9c9) EMITTED
-        DB 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech; 0x1717 | st2@ (57,0x07b6) park @0x171f
+        DB 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh                         ; 0x1717 | st2@ (57,0x07b6) park @0x171f
+@Op13_171e$qnv  LABEL   BYTE
+        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech                         ; 0x171e (split tail)
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                                                      ; 0x1725
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x172a st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 010h                              ; 0x172f

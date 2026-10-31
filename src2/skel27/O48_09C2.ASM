@@ -16,7 +16,7 @@ SEG48C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG48C
 
 _O48Vt         LABEL BYTE
-        PUBLIC  _O48Vt
+        PUBLIC  _O48Vt, @Op48_0b13$qnv
 
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh ; 0x09c2 | st3@ (48,0x0361) park @0x09ce; st3@ (48,0x0308) park @0x09ca; st3@ (11,0x2a14) park @0x09c2
         DB 000h, 000h, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h ; 0x09d0 | st2@ (57,0x2cfa) park @0x09d3
@@ -40,7 +40,9 @@ _O48Vt         LABEL BYTE
         DB 006h, 09ah, 0ffh, 0ffh, 000h, 000h, 083h, 0c4h, 004h, 0c4h, 05eh, 006h, 026h, 0c7h ; 0x0acc | st3@ (29,0x18d0) park @0x0ace
         DB 047h, 002h, 000h, 000h, 026h, 0c7h, 007h, 01bh, 00bh, 0c4h, 05eh, 00ah, 066h, 026h ; 0x0ada | st2@ (48,0x0b13) park @0x0adc
         DB 08bh, 047h, 004h, 0c4h, 05eh, 006h, 066h, 026h, 089h, 047h, 004h, 0c4h, 05eh, 00ah ; 0x0ae8
-        DB 066h, 026h, 08bh, 047h, 008h, 0c4h, 05eh, 006h, 066h, 026h, 089h, 047h, 008h, 066h ; 0x0af6
+        DB 066h, 026h, 08bh, 047h, 008h, 0c4h, 05eh, 006h, 066h, 026h, 089h ; 0x0af6 (T6 mint-split lower @ @Op48_0b13$qnv)
+@Op48_0b13$qnv:
+        DB 047h, 008h, 066h ; 0x0b01
         DB 036h, 0ffh, 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 01fh, 05dh, 04dh ; 0x0b04
         DB 0cbh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h ; 0x0b12 | st3@ (48,0x0a42) park @0x0b1b; st3@ (20,0x1e91) park @0x0b13
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h ; 0x0b20 | st3@ (4,0x2908) park @0x0b20

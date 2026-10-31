@@ -45,7 +45,7 @@
 SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG10C
 
-        PUBLIC  @Op10_0adf$qnv, @Op10_0af6$qnv, @Op10_0b47$qnv
+        PUBLIC  @Op10_0adf$qnv, @Op10_0af6$qnv, @Op10_0b47$qnv, @Op10_0a73$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 00ch, 000h      ; 0x0967 | st2@ (57,0x05ba) park @0x0968
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0974 st3@ (1,0x4106) EMITTED
@@ -72,7 +72,9 @@ SEG10C  SEGMENT BYTE PUBLIC 'CODE'
         DB 006h, 010h, 000h, 08bh, 056h, 008h, 08bh, 046h, 006h, 08dh, 066h, 0feh, 01fh, 05dh; 0x0a47
         DB 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h; 0x0a55 | st3@ (4,0x294a) park @0x0a57
         DB 000h, 000h, 000h, 000h, 000h, 000h, 0e0h, 0ffh, 000h, 000h, 005h, 000h, 000h, 000h; 0x0a63
-        DB 0ffh, 0ffh, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                       ; 0x0a71 | st5@ (10,0x0a57) park @0x0a71; st3@ (8,0x202b) park @0x0a73
+        DB 0ffh, 0ffh ; 0x0a71 (T6 mint-split lower @ @Op10_0a73$qnv)
+@Op10_0a73$qnv:
+        DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                       ; 0x0a73 | st5@ (10,0x0a57) park @0x0a71; st3@ (8,0x202b) park @0x0a73
         DD     FAR PTR @Op10_02ec$qnv                                                       ; 0x0a7b st3@ (10,0x2ec) EMITTED
         DD     FAR PTR @Op2_1d86$qnv                                                         ; 0x0a7f st3@ (2,0x1d86) EMITTED
         DB 0ffh, 0ffh, 000h, 000h                                                            ; 0x0a83 | st3@ (51,0x1e72) park @0x0a83

@@ -23,6 +23,9 @@
 
 SEG32C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG32C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op32_1897$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op32_1897$qnv
 
         PUBLIC  @Op32_1736$qnv, @Op32_183e$qnv
 
@@ -60,7 +63,9 @@ SEG32C  SEGMENT WORD PUBLIC 'CODE'
         DB 000h, 000h, 083h, 0c4h, 006h, 0f7h, 0c6h, 001h, 000h, 074h, 00eh, 0ffh, 076h, 008h; 0x1879
         DB 0ffh, 076h, 006h                                                                  ; 0x1887
         CALL   FAR PTR @Op1_3f8a$qnv                                                         ; 0x188a st3@ (1,0x3f8a) EMITTED
-        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh; 0x188f | st2@ (57,0x2200) park @0x1898
+        DB 083h, 0c4h, 004h, 05eh, 01fh, 05dh, 04dh, 0cbh                   ; 0x188f | st2@ (57,0x2200) park @0x1898
+@Op32_1897$qnv  LABEL   BYTE
+        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh                               ; 0x1897 (split tail)
         DB 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                                                ; 0x189d
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x18a3 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 001h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 001h; 0x18a8

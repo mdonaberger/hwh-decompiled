@@ -22,7 +22,11 @@
 
 SEG32C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG32C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op32_0000$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op32_0000$qnv
 
+@Op32_0000$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0000 | st3@ (4,0x2908) park @0x0000
         DB 0ffh, 0ffh, 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x000e | st3@ (4,0x294a) park @0x000e
         DB 0ffh, 0ffh, 000h, 000h, 0b4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x001c | st3@ (4,0x294a) park @0x001c

@@ -54,7 +54,19 @@ DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
               # TQ4 (probe 20261030): SEG41C/16C/45C/33C all measure
               # 0x38CC (pass-1 fm delta uniform -0x56E on 214 DG rows,
               # zero non-DG fm)
-              41: 0x38CC, 16: 0x38CC, 45: 0x38CC, 33: 0x38CC}
+              41: 0x38CC, 16: 0x38CC, 45: 0x38CC, 33: 0x38CC,
+              # T6 (probe round-2, 20261030): the word-consumed render
+              # law t2 = word + G + disp closes EVERY DG/FM row of
+              # 10/20/25/48 at G = 0x38CC (42/22/19/42 rows, 0 misses;
+              # round-1's -0x52E reading was polluted by the seat-map
+              # carnage upstream in seg 48) - the standard post-stub
+              # region anchor, same as TQ1/TQ3/TQ4/TQ5B
+              10: 0x38CC, 20: 0x38CC, 25: 0x38CC, 48: 0x38CC,
+              # T7 (probe 20261030): SEG06C/SEG24C/SEG32C/SEG02C sit
+              # after the DG38CBT stub in the RSP - the same post-stub
+              # region as TQ1/TQ3/TQ4/TQ5B; G = 0x38CC assumed (round-1
+              # prior; calibrated on the /tmp/tq7probe link)
+              6: 0x38CC, 24: 0x38CC, 32: 0x38CC, 2: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
 # Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
 # the boot-26 sim tree): a stub's _DATA merge position is the running end
@@ -146,6 +158,43 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     16: {"seg": "SEG16C", "n_t": 183, "t": 104, "eq": 79, "fm": 0},
     45: {"seg": "SEG45C", "n_t": 289, "t": 148, "eq": 132, "fm": 9},
     33: {"seg": "SEG33C", "n_t": 356, "t": 157, "eq": 199, "fm": 0},
+    # T7 (tranche boot-32 target; fresh-phase-1 census 20261030, rig
+    # /tmp/tq7, 764 OBJs): counts == /tmp/tailband16/census.json canon
+    # (fixdiff vs boot-29/30 canon 3cc204da agrees 4/4; fm 0)
+    6:  {"seg": "SEG06C", "n_t": 316, "t": 137, "eq": 179, "fm": 0},
+    24: {"seg": "SEG24C", "n_t": 196, "t": 114, "eq": 82,  "fm": 0},
+    32: {"seg": "SEG32C", "n_t": 270, "t": 116, "eq": 154, "fm": 0},
+    2:  {"seg": "SEG02C", "n_t": 263, "t": 112, "eq": 151, "fm": 0},
+    # T6 (boot-31 band, rig /tmp/tq6): the four unlanded big bands.
+    # Counts = /tmp/tailband16/census.json canon, re-verified against
+    # the boot-29 canon /tmp/m16base/MAIN16.DLL md5 3cc204da (575,440 B,
+    # 54/57, tail 976/976): 48 = 403t/14c/3fm/10eq, 20 = 143/194,
+    # 25 = 134/151, 10 = 139/126 - no pinning needed (canon == tree).
+    # ord 48 carries two stated (not closed) permanents:
+    #   seg_extra 18 - the BCC cutover module O48TW9N (fn9 tween fpu14,
+    #   cand [0x624,0x820) = 0x1fc B vs the iso slice [0x624,0x80e) =
+    #   0x1ea B) is +18 B: chain end = iso seglen + 18, and the NE entry
+    #   carries size == minalloc == 7,684 on both axes (no unclosed
+    #   minalloc delta).  seat_delta - the +18 B shifts CONTENT and
+    #   LABEL HOMES only: an
+    #   iso seat S >= 0x80e renders its NE row AT seat S (identity; the
+    #   sub sits at cand cellrel S - cand_base, reading the cand word
+    #   at content S - 0x12), and additive mints sit at cand position =
+    #   the numeric iso t2 (the fd56 render law).  Probe round-1
+    #   falsified mapping the ROW seat +0x12 (t+326/c+319); rounds 2-3
+    #   prove the identity law (t=22/c=14 exact designed floors).
+    #   The 14 cand-only rows = the seat-absorption class (ord-53's 52
+    #   law): O48TW9N renders its OWN 17 WIN87EM FP_PATCH alg3 imports +
+    #   2 _TEXT far pointers at BCC codegen seats (0x69b..0x710) that
+    #   differ from the iso seats (0x695..0x710); 13 alg3 + 1 st3 sit at
+    #   seats the iso table does not carry -> c=14.  A sidecar injector
+    #   can only ADD records, so they are the designed c floor until the
+    #   parked BCC -f cutover kit lands (o48_objhints PREDICT table).
+    48: {"seg": "SEG48C", "n_t": 416, "t": 403, "eq": 10, "fm": 3,
+         "seg_extra": 18, "seat_delta": {"from": 0x80e, "delta": 0x12}},
+    20: {"seg": "SEG20C", "n_t": 337, "t": 143, "eq": 194},
+    25: {"seg": "SEG25C", "n_t": 285, "t": 134, "eq": 151},
+    10: {"seg": "SEG10C", "n_t": 265, "t": 139, "eq": 126},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
@@ -521,19 +570,39 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
     census = json.load(open("/tmp/tailband16/census.json"))["canon"][str(ordn)]
     stems = rsp_stems()
     need = {segname} | {segname_for(r["t1"]) for r in
-                        load_ne(iso_path, ordn)["recs"] if r["t1"] != 57} \
+                        load_ne(iso_path, ordn)["recs"]
+                        if r["t1"] != 57 and not r["alg"]} \
         | {"_DATA"}
     chains = {nm: build_chain(stems, nm, objdir) for nm in sorted(need)}
     if not chains.get(segname):
         raise Refuse(f"empty chain for {segname}")
     ch = chains[segname]
-    if ch[-1][2] != load_ne(iso_path, ordn)["seglen"]:
-        raise Refuse(f"chain {segname} end {ch[-1][2]:#x} != iso seglen")
+    # T6: an ord whose band carries a module-length permanent states it
+    # (ORD_SPEC seg_extra; ord 48's O48TW9N +18 B class): the chain end
+    # must equal iso seglen + seg_extra == the base canon seglen (the
+    # tree's-own-truth law below, applied to the OWN segment).
+    seg_extra = spec.get("seg_extra", 0)
+    if ch[-1][2] != load_ne(iso_path, ordn)["seglen"] + seg_extra:
+        raise Refuse(f"chain {segname} end {ch[-1][2]:#x} != iso seglen "
+                     f"+ {seg_extra}")
+    # T6 seat map (ORD_SPEC seat_delta; ord 48): iso seats at/after
+    # `from` sit at cand seat + delta inside the same logical cell (the
+    # +18 B permanent: CONTENT/LABEL law only - the NE row seat is the
+    # iso seat NUMBER (probe round-1 correction: mapping seats +delta
+    # rendered every post-junction row 0x12 seats high, t+326/c+319).
+    # The sub sits at cand cellrel soff - cand_base; on post-junction
+    # cells that reads the cand content at iso_seat - delta (the word
+    # the render law consumes); label/mint homes sit at cand position
+    # = numeric iso t2.  No row carries a `seat` field.
+    sdm = spec.get("seat_delta")
+
+    def cand_seat(soff):
+        return soff
 
     uni = pub_universe(stems, chains, objdir)
     for t1, nm in ((r["t1"], segname_for(r["t1"])) for r in
                    load_ne(iso_path, ordn)["recs"]
-                   if r["t1"] not in (ordn, 57)):
+                   if r["t1"] not in (ordn, 57) and not r["alg"]):
         if nm in chains and chains[nm]:
             # the tree's own truth: cand lens (seg-1 +1 B / seg-48 +18 B
             # are the M16PermDiag permanents - iso lens would false-fail)
@@ -576,11 +645,13 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         return nm, 0
 
     for r in T["recs"]:
-        cell = next((s for s, b, e in ch if b <= r["soff"] < e), None)
+        cseat = cand_seat(r["soff"])
+        cell = next((s for s, b, e in ch if b <= cseat < e), None)
         if cell is None:
-            raise Refuse(f"iso site {r['soff']:#x} owns to no staged cell")
+            raise Refuse(f"iso site {r['soff']:#x} (cand {cseat:#x}) owns "
+                         "to no staged cell")
         cell_start = next(b for s, b, e in ch if s == cell)
-        cellrel = r["soff"] - cell_start
+        cellrel = cseat - cell_start
         span = SPAN.get(r["stn"], 2)
         seam = next((off for off, dlen in ledata_seams(cell, objdir)
                      if off < cellrel + span and cellrel < off), None)
@@ -589,7 +660,7 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         # the per-OBJ image cannot carry it (sim EC1354L rel 119/120,
         # readout 027) - same park class as the chunk seam
         if (seam is not None or cellrel + span > cell_len) \
-                and r["soff"] not in anchored:
+                and cseat not in anchored:
             row = {"idx": r["idx"], "soff": f"0x{r['soff']:04x}",
                    "f1": f"0x{r['f1']:02x}", "f2": f"0x{r['f2']:02x}",
                    "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
@@ -597,6 +668,8 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                    "family": "seam", "route": "park", "foldsafe": False,
                    "probe": None, "mints": [],
                    "word": "0xffff"}
+            if cseat != r["soff"]:
+                row["seat"] = f"0x{cseat:04x}"
             parked.append(row)
             rows.append(row)
             continue
@@ -604,8 +677,10 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                "f1": f"0x{r['f1']:02x}", "f2": f"0x{r['f2']:02x}",
                "t1": r["t1"], "t2": f"0x{r['t2']:04x}",
                "img": r["img"], "cell": cell}
-        if r["soff"] in anchored:
-            crec = cand_by.get(r["soff"])
+        if cseat != r["soff"]:
+            row["seat"] = f"0x{cseat:04x}"
+        if cseat in anchored:
+            crec = cand_by.get(cseat)
             if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
                     (r["f1"], r["f2"], r["t1"], r["t2"]) and r["alg"] == 1:
                 # FMi (TQ4, ord-45): an anchored import-by-ordinal pair
@@ -617,7 +692,7 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                 # restamp: re-point the fd56 sub's EXTDEF datum to the
                 # iso (modref, ordinal) entry name - in place, the seat
                 # keeps its stream position (the 026 fm law).
-                _led, _mpo, _loc, fd_old = subs_map[(cell, r["soff"])]
+                _led, _mpo, _loc, fd_old = subs_map[(cell, cseat)]
                 if fd_old != 0x56:
                     raise Refuse(f"FMi seat {r['soff']:#x}: cand sub fd "
                                  f"{fd_old:#04x} is not the fd56 import "
@@ -648,7 +723,7 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                 #   fd50 (disp-based) -> FM park (TQ2 TU11F6: the
                 #     word-edit law falsified on this class)
                 #   anything else -> FMr park (the datum-carry class)
-                _led, _mpo, _loc, fd_old = subs_map[(cell, r["soff"])]
+                _led, _mpo, _loc, fd_old = subs_map[(cell, cseat)]
                 word = int.from_bytes(
                     led_img[cell][cellrel:cellrel + 2], "little")
                 common = {"word": f"0x{word:04x}", "mints": []}
@@ -679,6 +754,24 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                     parked.append(row)
                 rows.append(row)
                 continue
+            if crec and (crec["f1"], crec["f2"], crec["t1"], crec["t2"]) != \
+                    (r["f1"], r["f2"], r["t1"], r["t2"]):
+                # FMr (T6, ord 48 @0x710): an anchored st3/st5 seat whose
+                # cand sub targets the WRONG symbol (cand 1:0ce7 vs iso
+                # self 48:080e - the O48TW9N codegen far-call seat).  No
+                # measured restamp law re-points a foreign fd52 EXTDEF
+                # in place (the 026 fm law covers fd54/fd14 only); park
+                # (TQ2's FMr class) - the fm-park rides `parked`, so
+                # inj + parked + n_fm still reconciles t + fm.
+                word = int.from_bytes(
+                    led_img[cell][cellrel:cellrel + 2], "little")
+                row.update(family="FMr", route="park",
+                           cand_t2=f"0x{crec['t2']:04x}",
+                           foldsafe=False, probe="R-FMr", mints=[],
+                           word=f"0x{word:04x}")
+                parked.append(row)
+                rows.append(row)
+                continue
             row.update(family="W4A", route="keep", foldsafe=True,
                        probe=None, mints=[])
             n_eq += 1
@@ -697,6 +790,20 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
             word = int.from_bytes(
                 led_img[cell][cellrel:cellrel + 2], "little")
         common = {"word": f"0x{word:04x}", "mints": []}
+        if alg == 3:
+            # FIP (T6, ord 48): the st5/alg3/add1 rows - the WIN87EM
+            # FP_PATCH import class (13 t-rows @0x695..0x6fa inside the
+            # O48TW9N fn9 window, plus 3 more in the O48F3N fn3 span
+            # that ride the eq/cand side).  No injector render law is
+            # measured for the alg-3 import form (the FI fd52 law is
+            # alg-1 only; t1 is a MODREF here, not a segment); the
+            # designed closure is the parked BCC -f cutover kit
+            # (o48_objhints PREDICT).  Park = the t floor.
+            row.update(family="FIP", route="park", foldsafe=False,
+                       probe="R-FIP", **common)
+            parked.append(row)
+            rows.append(row)
+            continue
         if alg == 1:
             nm = imp_name(r["t1"], r["t2"])
             row.update(family="FI", route=f"st{st}_fi_fd52", sym=nm,
@@ -714,12 +821,20 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
         elif st == 2 and add:
             nm = f"@Op{r['t1']}_{r['t2']:04x}$qnv"
             if nm not in uni and not any(x["name"] == nm for x in mints):
+                # the fd56 render is t2 = public offset EXACT (no disp),
+                # so the mint sits at the NUMERIC iso t2 - on a
+                # seat-mapped band (ord 48) that is the iso NUMBER, not
+                # the +delta structure home: the byte-tie law is the
+                # table plane, and the image-plane shift is the band's
+                # standing permanent (M16PermDiag), not ours.
+                home = r["t2"]
                 tgt = next((s for s, b, e in
                             chains.get(segname_for(r["t1"]), [])
-                            if b <= r["t2"] < e), None)
+                            if b <= home < e), None)
                 if tgt is None:
                     raise Refuse(f"additive home {nm}: no cell")
-                mints.append({"name": nm, "cell": tgt, "kind": "additive"})
+                mints.append({"name": nm, "cell": tgt, "kind": "additive",
+                              "off": f"0x{home:04x}"})
             row.update(family="F2", route="st2_add_fd56", sym=nm,
                        foldsafe=True, probe=None, **common)
         elif st == 2 and not add:
@@ -797,6 +912,15 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                              "(-0x65/-0x15) and rewrites the image word at "
                              "soff+2 (probe S1-S5)" if p.get("family") ==
                              "P2fold" else
+                             "FIP: the st5/alg3 WIN87EM FP_PATCH import "
+                             "form has no measured injector law (FI is "
+                             "alg-1); the parked O48 BCC -f cutover kit "
+                             "is the designed closure" if p.get("family")
+                             == "FIP" else
+                             "FMr: anchored seat whose cand sub targets a "
+                             "foreign symbol (no measured fd52 EXTDEF "
+                             "re-point law; the 026 fm law covers fd54/"
+                             "fd14 only)" if p.get("family") == "FMr" else
                              "LEDATA chunk-seam straddle: the seat word "
                              "crosses the chunk boundary and renders "
                              "+0x100-corrupted (sim O44_0F4A 0x132d, "
@@ -804,6 +928,12 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                    for p in parked],
         "probe_gates": PROBE_GATES,
         "dg_anchor": DG_ANCHORS.get(ordn, DG_ANCHOR_DEFAULT),
+        "seat_delta": sdm,
+        "seg_extra": seg_extra,
+        # c > 0 = the seat-absorption permanent: a stream byte-tie is
+        # impossible (cand-only rows interleave), so the injector's
+        # sandwich barriers foreign subs instead of refusing (T6, 48)
+        "c_floor": bool(census.get("c", 0)),
         "emission": "iso-sequence",
     }
     out = os.path.join(outdir, f"ledger_{ordn}.json")

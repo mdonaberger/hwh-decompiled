@@ -26,7 +26,11 @@
 
 SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG09C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op9_0235$qnv, @Op9_0348$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op9_0235$qnv, @Op9_0348$qnv
 
+@Op9_0235$qnv  LABEL   BYTE
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h            ; 0x0235 | st2@ (57,0x04e4) park @0x0236
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0241 st3@ (1,0x4106) EMITTED
         DB 056h, 08bh, 076h, 00ah, 066h, 036h, 0ffh, 00eh, 010h, 000h, 066h, 083h, 07eh, 006h; 0x0246
@@ -59,7 +63,9 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         DB 066h, 0ffh, 076h, 00eh, 0ffh, 076h, 00ch, 0ffh, 076h, 00ah, 0ffh, 076h, 008h, 0ffh; 0x032c
         DB 076h, 006h                                                                        ; 0x033a
         CALL   FAR PTR @Op5_09c9$qnv                                                         ; 0x033c st3@ (5,0x9c9) EMITTED
-        DB 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh, 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech; 0x0341 | st2@ (57,0x04e4) park @0x0349
+        DB 083h, 0c4h, 00ch, 01fh, 05dh, 04dh, 0cbh                         ; 0x0341 | st2@ (57,0x04e4) park @0x0349
+@Op9_0348$qnv  LABEL   BYTE
+        DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech                         ; 0x0348 (split tail)
         DB 01eh, 08eh, 0d8h, 033h, 0c0h                                                      ; 0x034f
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x0354 st3@ (1,0x4106) EMITTED
         DB 066h, 083h, 07eh, 006h, 000h, 075h, 014h, 06ah, 010h                              ; 0x0359

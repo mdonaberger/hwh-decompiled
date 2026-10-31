@@ -14,6 +14,7 @@
 
 SEG48C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG48C
+        PUBLIC  @Op48_09c2$qnv
 
         DB 0b8h, 0ffh, 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 0b8h, 004h, 000h, 09ah ; 0x080e | st2@ (57,0x2cc8) park @0x080f
         DB 0ffh, 0ffh, 000h, 000h, 056h, 06ah, 00ah, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 00ah ; 0x081c | st3@ (1,0x4106) park @0x081c
@@ -44,7 +45,9 @@ SEG48C  SEGMENT WORD PUBLIC 'CODE'
         DB 083h, 07fh, 004h, 000h, 075h, 015h, 06ah, 001h, 0c4h, 05eh, 0fah, 026h, 0ffh, 077h ; 0x097a
         DB 006h, 0c4h, 01eh, 00ch, 04fh, 026h, 0ffh, 09fh, 0fch, 000h, 083h, 0c4h, 004h, 046h ; 0x0988
         DB 0c4h, 05eh, 006h, 026h, 0c4h, 05fh, 013h, 026h, 039h, 077h, 01eh, 07fh, 0b0h, 0ebh ; 0x0996
-        DB 015h, 06ah, 001h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 019h, 0c4h, 01eh, 00ch, 04fh ; 0x09a4
+        DB 015h, 06ah, 001h, 0c4h, 05eh, 006h, 026h, 0ffh, 077h, 019h, 0c4h, 01eh ; 0x09a4 (T6 mint-split lower @ @Op48_09c2$qnv)
+@Op48_09c2$qnv:
+        DB 00ch, 04fh ; 0x09b0
         DB 026h, 0ffh, 09fh, 0fch, 000h, 083h, 0c4h, 004h, 05eh, 08dh, 066h, 0feh, 01fh, 05dh ; 0x09b2
         DB 04dh, 0cbh                                      ; 0x09c0
 

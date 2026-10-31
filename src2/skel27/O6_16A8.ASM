@@ -34,6 +34,9 @@
 
 SEG06C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG06C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op6_17e5$qnv, @Op6_185a$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op6_17e5$qnv, @Op6_185a$qnv
 
         PUBLIC  @Op6_1726$qnv, @Op6_1739$qnv, @Op6_1749$qnv, @Op6_175f$qnv
         PUBLIC  @Op6_1771$qnv
@@ -82,7 +85,9 @@ SEG06C  SEGMENT WORD PUBLIC 'CODE'
         DB 02ch, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x17c1
         DB 058h, 04ch, 06fh, 061h, 064h, 000h                                               ; 0x17cf
         DD     FAR PTR @Op6_189f$qnv                                                        ; 0x17d5 st3@ (6,0x189f) EMITTED
-        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0b8h, 0ffh; 0x17d9 | st2@ (57,0x02b4) park @0x17e6
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x17d9 | st2@ (57,0x02b4) park @0x17e6
+@Op6_17e5$qnv  LABEL   BYTE
+        DB 0b8h, 0ffh                                                       ; 0x17e5 (split tail)
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                       ; 0x17e7
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x17f1 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 001h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 001h; 0x17f6
@@ -95,7 +100,9 @@ SEG06C  SEGMENT WORD PUBLIC 'CODE'
         DB 01ah, 000h, 0ffh, 0ffh, 005h, 000h, 020h, 000h, 02ch, 000h, 000h, 000h, 000h, 000h; 0x182e
         DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 058h, 053h, 061h, 076h, 065h, 000h; 0x183c
         DD     FAR PTR @Op6_189f$qnv                                                        ; 0x184a st3@ (6,0x189f) EMITTED
-        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0b8h, 0ffh; 0x184e | st2@ (57,0x02b4) park @0x185b
+        DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h; 0x184e | st2@ (57,0x02b4) park @0x185b
+@Op6_185a$qnv  LABEL   BYTE
+        DB 0b8h, 0ffh                                                       ; 0x185a (split tail)
         DB 0ffh, 045h, 055h, 08bh, 0ech, 01eh, 08eh, 0d8h, 033h, 0c0h                       ; 0x185c
         CALL   FAR PTR @Op1_4106$qnv                                                         ; 0x1866 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 00ah, 026h, 08bh, 047h, 001h, 0c4h, 05eh, 006h, 026h, 089h, 047h, 001h; 0x186b

@@ -34,6 +34,9 @@
 
 SEG32C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG32C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op32_1970$qnv, @Op32_197c$qnv, @Op32_1988$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op32_1970$qnv, @Op32_197c$qnv, @Op32_1988$qnv
 
         PUBLIC  @Op32_18c0$qnv, @Op32_18d1$qnv, @Op32_18f9$qnv, @Op32_1920$qnv, @Op32_1960$qnv
 
@@ -62,12 +65,15 @@ SEG32C  SEGMENT WORD PUBLIC 'CODE'
 @Op32_1960$qnv:
         DD     FAR PTR @Op6_1b9f$qnv                                                         ; 0x1960 st3@ (6,0x1b9f) EMITTED
         DB 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h            ; 0x1964 | st3@ (33,0x0106) park @0x196c; st3@ (33,0x0039) park @0x1968
+@Op32_1970$qnv  LABEL   BYTE
         DD     FAR PTR @Op6_1b47$qnv                                                         ; 0x1970 st3@ (6,0x1b47) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1974
         DD     FAR PTR @Op32_1a09$qnv                                                        ; 0x1978 st3@ (32,0x1a09) EMITTED
+@Op32_197c$qnv  LABEL   BYTE
         DD     FAR PTR @Op32_1920$qnv                                                        ; 0x197c st3@ (32,0x1920) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1980
         DD     FAR PTR @Op32_183e$qnv                                                        ; 0x1984 st3@ (32,0x183e) EMITTED
+@Op32_1988$qnv  LABEL   BYTE
         DD     FAR PTR @Op6_198d$qnv                                                         ; 0x1988 st3@ (6,0x198d) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x198c
         DD     FAR PTR @Op32_02f0$qnv                                                        ; 0x1990 st3@ (32,0x2f0) EMITTED

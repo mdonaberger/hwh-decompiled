@@ -379,10 +379,22 @@ def load_ledger(man):
                        "exts": set(), "stubdefs": [], "dg": False,
                        "anchors": {}}
     for r in man["rows"]:
+        # T6 seat law: rows on a band with a module-length permanent
+        # (ord 48's O48TW9N +18 B) carry `seat` = the cand seat; every
+        # seat-position computation (cellrel, LEDATA cover, anchors)
+        # rides the cand seat, while `soff` stays the iso identity.
+        rseat = _hx(r.get("seat", r["soff"]))
         if r["route"] in ("keep", "park"):
             if r["route"] == "keep":
                 cv = cells[r["cell"]]
-                cv["anchors"][_hx(r["soff"]) - cv["cell_start"]] = r["idx"]
+                cv["anchors"][rseat - cv["cell_start"]] = r["idx"]
+            elif r["cell"] in cells:
+                # parked-row anchor (T6, ord 48): a parked fm seat's
+                # cand sub stays in the stream at its iso idx - the
+                # sandwich positions around it instead of refusing
+                cv = cells[r["cell"]]
+                cv["anchors"].setdefault(rseat - cv["cell_start"],
+                                         r["idx"])
             continue
         gate = r.get("probe")
         if gate and man.get("probe_gates", {}).get(gate) != "green":
@@ -390,7 +402,7 @@ def load_ledger(man):
                          f"gate is not green - park it in the ledger")
         cv = cells[r["cell"]]
         cv["sites"].append({
-            "idx": r["idx"], "soff": _hx(r["soff"]), "f1": _hx(r["f1"]),
+            "idx": r["idx"], "soff": rseat, "f1": _hx(r["f1"]),
             "f2": _hx(r["f2"]), "t1": r["t1"], "t2": _hx(r["t2"]),
             "word": _hx(r["word"]), "route": r["route"],
             "disp": _hx(r.get("disp", 0)), "sym": r.get("sym"),
@@ -403,7 +415,7 @@ def load_ledger(man):
         if r.get("restamp") or r["route"] == "st2_datum_restamp":
             # a restamped seat is an iso-order anchor too (its sub
             # stays at its stream position)
-            cv["anchors"][_hx(r["soff"]) - cv["cell_start"]] = r["idx"]
+            cv["anchors"][rseat - cv["cell_start"]] = r["idx"]
         if r.get("sym"):
             cv["exts"].add(r["sym"])
         if r["route"] == "st2_dgroup_fd10":
@@ -592,6 +604,12 @@ def inject_ledger(path, cell, man, w4a_idx):
                                        f"word {w:#06x} != cand_t2 "
                                        f"{s['cand_t2']:#06x}")
             continue
+        if s["route"] in ("st2_add_fd56", "st3_imp_fd56"):
+            # fd56 routes are anchor-exact: t2 = public (T10 ordinal /
+            # additive value) - the seat word feeds nothing, and the
+            # generator's ledger word is the 0 convention (T6: BCC
+            # O48TW9N additive seats carry live datum words)
+            continue
         assert w == s["word"], (f"{stem}: seat {s['soff']:#06x} image word "
                                 f"{w:#06x} != ledger {s['word']:#06x}")
         rt = s["route"]
@@ -741,8 +759,16 @@ def inject_ledger(path, cell, man, w4a_idx):
                 cr = off_k + mpo
                 aidx = cell["anchors"].get(cr)
                 if aidx is None:
-                    raise Refuse(f"{stem}: foreign fixup at {cr:#x} in "
-                                 "the sandwich run")
+                    if not man.get("c_floor"):
+                        raise Refuse(f"{stem}: foreign fixup at {cr:#x} "
+                                     "in the sandwich run")
+                    # c_floor (T6, ord 48): the cell carries seat-
+                    # absorption subs with NO iso row (the O48TW9N
+                    # codegen's own imports at iso-absent seats) - the
+                    # ord can never byte-tie its stream (c > 0
+                    # permanent), so the order axis is not the gate;
+                    # barrier them at the last seen iso idx
+                    aidx = anchors[-1][3] if anchors else -1
                 anchors.append((j, p0, pend, aidx))
                 n_a += 1
             assert n_a, f"{stem}: unwalkable FIXUPP record {j} in the run"

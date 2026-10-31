@@ -32,6 +32,9 @@
 
 SEG06C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG06C
+; MINTS T7 (boot-32 tranche, lane Tq7): @Op6_1a1f$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op6_1a1f$qnv
 
         PUBLIC  @Op6_189f$qnv, @Op6_18c3$qnv, @Op6_1903$qnv, @Op6_1943$qnv
         PUBLIC  @Op6_198d$qnv, @Op6_19d7$qnv, @Op6_1a2b$qnv, @Op6_1a6f$qnv
@@ -88,6 +91,7 @@ SEG06C  SEGMENT BYTE PUBLIC 'CODE'
         DB 000h, 000h, 003h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h            ; 0x1a09
         DD     FAR PTR @Op6_1aff$qnv                                                         ; 0x1a15 st3@ (6,0x1aff) EMITTED
         DB 021h, 000h, 000h, 000h, 000h, 000h                                                ; 0x1a19
+@Op6_1a1f$qnv  LABEL   BYTE
         DD     FAR PTR @Op6_1a2b$qnv                                                         ; 0x1a1f st3@ (6,0x1a2b) EMITTED
         DB 000h, 000h, 000h, 000h                                                            ; 0x1a23
         DD     FAR PTR @Op6_0317$qnv                                                         ; 0x1a27 st3@ (6,0x317) EMITTED
