@@ -28,7 +28,7 @@
 SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
-        PUBLIC  @Op9_1723$qnv
+        PUBLIC  @Op9_1723$qnv, @Op9_1707$qnv
 
         DB 0c8h, 06ah, 001h, 06ah, 004h, 0ffh, 076h, 008h, 0ffh, 076h, 006h                 ; 0x160b
         CALL   FAR PTR @Op7_06ab$qnv                                                        ; 0x1616 st3@ (7,0x6ab) EMITTED
@@ -55,7 +55,6 @@ SEG09C  SEGMENT BYTE PUBLIC 'CODE'
         DB 01fh, 05dh, 04dh, 0cbh                                                           ; 0x1703
 ; MINTS Tq3Ledger16 (readout 028): @Op9_1707$qnv - the additive home at
 ; the standing DD row start (zero image bytes, the 104 sec-2 class).
-        PUBLIC  @Op9_1707$qnv
 @Op9_1707$qnv:
         DD     FAR PTR @Op9_1723$qnv                                                        ; 0x1707 st3@ (9,0x1723) EMITTED
         DB 000h, 000h, 000h, 000h                                                           ; 0x170b

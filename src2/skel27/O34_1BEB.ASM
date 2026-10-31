@@ -29,7 +29,7 @@
 SEG34C  SEGMENT BYTE PUBLIC 'CODE'
         ASSUME  cs:SEG34C
 
-        PUBLIC  @Op34_1c0f$qnv, @Op34_1d6a$qnv, @Op34_1dc5$qnv, _O34_1c0f
+        PUBLIC  @Op34_1c0f$qnv, @Op34_1d6a$qnv, @Op34_1dc5$qnv, _O34_1c0f, @Op34_1ddb$qnv
         PUBLIC  @DynListFetch$qnv
 
         DB 0ffh, 0ffh, 000h, 000h, 087h, 020h, 0fah, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x1beb | st3@ (4,0x294a) park @0x1beb
@@ -87,7 +87,6 @@ _O34_1c0f:
         DB 000h, 000h, 053h, 075h, 062h, 053h, 074h, 072h, 069h, 06eh, 067h, 020h, 02ah, 000h; 0x1dcd
 ; MINTS Tq3Ledger16 (readout 028): @Op34_1ddb$qnv - the additive home at
 ; the standing DB row start (zero image bytes, the 104 sec-2 class).
-        PUBLIC  @Op34_1ddb$qnv
 @Op34_1ddb$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                    ; 0x1ddb | st3@ (4,0x2908) park @0x1ddb
         DD     FAR PTR @Op34_0f3c$qnv                                                        ; 0x1de3 st3@ (34,0xf3c) EMITTED

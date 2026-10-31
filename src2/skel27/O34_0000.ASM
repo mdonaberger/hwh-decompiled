@@ -18,10 +18,10 @@
 
 SEG34C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG34C
+        PUBLIC  @Op34_0000$qnv
 
 ; MINTS Tq3Ledger16 (readout 028): @Op34_0000$qnv - the seg-34 offset-0
 ; anchor (the amendment-A base-0 seat; zero image bytes).
-        PUBLIC  @Op34_0000$qnv
 @Op34_0000$qnv  LABEL   BYTE
 
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h; 0x0000 | st3@ (4,0x2908) park @0x0000

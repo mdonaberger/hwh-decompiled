@@ -37,7 +37,7 @@
 SEG09C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG09C
 
-        PUBLIC  @Op9_0b32$qnv, @Op9_0c1a$qnv, @Op9_0c31$qnv, _O9_0c1a
+        PUBLIC  @Op9_0b32$qnv, @Op9_0c1a$qnv, @Op9_0c31$qnv, _O9_0c1a, @Op9_0bb2$qnv
         PUBLIC  @MenuAssign9$qnvt1
 
 @Op9_0b32$qnv:
@@ -58,7 +58,6 @@ SEG09C  SEGMENT WORD PUBLIC 'CODE'
 ; MINTS Tq3Ledger16 (readout 028): @Op9_0bb2$qnv - the additive home AT
 ; the fixup seat inside the standing DB row; the split is zero-image-byte
 ; (the 104 sec-2 class, the O35_215F precedent).
-        PUBLIC  @Op9_0bb2$qnv
 @Op9_0bb2$qnv:
         DB 0ffh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h                                    ; 0x0bb2 | st3@ (8,0x227d) park @0x0bb2
         DD     FAR PTR @Op9_0a50$qnv                                                         ; 0x0bba st3@ (9,0xa50) EMITTED

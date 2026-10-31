@@ -471,6 +471,19 @@ cp "$SDIR"/S2HEAD.ASM "$SDIR"/S2OPMVE.ASM "$SDIR"/S2APIC.ASM \
 # 002-w1-compose, org 20261023-2235): the five single-cell segments
 cp "$SDIR"/O3_0000.ASM "$SDIR"/O5_0000.ASM "$SDIR"/O22_0000.ASM \
   "$SDIR"/O36_0000.ASM "$SDIR"/O43_0000.ASM "$W/SKEL27/"
+# T3 LEDGER WINDOW (Tq3Ledger16, run 20261030-1100, readout 028; mirrors
+# the T1/T2/TQ staging windows): the ledgers for ords 21 / 34 / 23 / 9
+# ride the standing cp rows - all ten T3-touched cells already stage:
+# O21_* (wave-W1C), O34_0000/025C/085A/0ACD/0D00/0EC9/119C/1301/142B/1572/
+# 16D6/1842/1907/1BEB (wave-W3A), O23_0000/025C/0442/069E/092F/0B29/0F34/
+# 107C/1326/1468/15E7/1825 (wave-W3B), O9_0000/0235/0407/05BA/071C/0929/
+# 0B32/0D36/0E17/0FF3/1218/148A/160B (wave-W2C), O8_1C0E (wave-W2A). The
+# nine T3 mints are ZERO-IMAGE-BYTE label edits inside those same cells
+# (four offset-0 anchors, five additive homes; two rows split at a seat,
+# the zero-image-byte O35_215F precedent), so no cp row changes and no
+# RSP row changes. Readout 028 records the per-cell mint map and the
+# header-PUBLIC placement law (TASM emits the PUBDEF only for a PUBLIC
+# written in the header block, above the SEGMENT directive).
 # lane-8/10 member OBJs stage as-is (no compile; ticket 004 manifest):
 # 8 lane-8 members (link) + 6 lane-10 members (staged, unlinked)
 cp "$SDIR"/S1CTYPE/*.OBJ "$SDIR"/S1HEAP/*.OBJ "$W/SKEL27/OBJ/"

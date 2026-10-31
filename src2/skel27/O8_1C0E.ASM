@@ -32,6 +32,7 @@
         PUBLIC  @Op8_1fdf$qnv, _O8_1fdf, @Op8_212f$qnv, _O8_212f
 SEG08C  SEGMENT WORD PUBLIC 'CODE'
         ASSUME  cs:SEG08C
+        PUBLIC  @Op8_20cd$qnv
 
         DB 004h, 000h, 010h, 020h, 00ah, 000h, 0ffh, 0ffh, 000h, 000h, 054h, 065h, 078h, 074h ; 0x1c0e | st3@ (8,0x1c3f) park @0x1c14
         DB 045h, 06eh, 075h, 06dh, 065h, 072h, 061h, 074h, 06fh, 072h, 020h, 02ah, 000h, 004h ; 0x1c1c
@@ -126,7 +127,6 @@ _O8_1fdf:
 ; MINTS Tq3Ledger16 (readout 028): @Op8_20cd$qnv - the additive home AT
 ; the fixup seat inside the standing DB row; the split is zero-image-byte
 ; (the 104 sec-2 class, the O35_215F precedent).
-        PUBLIC  @Op8_20cd$qnv
 @Op8_20cd$qnv:
         DB 0ffh, 0ffh, 000h ; 0x20cd | st3@ (8,0x20dd) park @0x20cd
         DB 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 010h ; 0x20d0 | st3@ (9,0x00ad) park @0x20d9; st3@ (9,0x0235) park @0x20d5
