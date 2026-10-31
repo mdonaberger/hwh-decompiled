@@ -3650,3 +3650,25 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    rc 0; 55/57 segments byte-equal; tail 976/976; order57_stamp rc 0
    x every boot. File gap 595,408-591,312 = 4,096 B = the two
    permanents + sector rounding. THE BYTE-NEAR FLOOR IS PROVEN.
+
+## THE MD5 GOAL: 2 OF 3 CLOSED; MAIN16 AT PROVEN FLOOR (2026-10-31 10:xx, run 20261030-1100; lane ExeTail)
+
+1. **HH16.EXE + UNLOCK.EXE = BYTE-IDENTICAL** (md5 `7c91ab60465478e6d21c131fcfa76497`
+   / `05ad1eb9e04ccbb49fbef1b81a0353bc` == iso x2; 43/43 segments +
+   tails 11264/11264 @0x79400 and 14848/14848 @0x76a00 at EQUAL
+   offsets). CEO-confirmed on a fresh RUN43 battery (rc 0, phase-5
+   XCLOSE class + product-md5 gate lines).
+2. **The 512 B + tail deltas decomposed** (readout: /tmp/ethandoff):
+   448 B = TLINK's compact 144-B DOS stub vs the target's 592-B stub
+   (NE@0x90 vs 0x250) - transplanted; 64 B = the pad-grid law (pad
+   to align_up(nonres_end)+0x200); NE+0x38 = 3 vs 4 (BRC vs 1996
+   link); the 329/426 B tail drift = the seg-43 relocation-table
+   PERMUTATION zone (multiset-equal 144/144 + 140/140 rows, vendor
+   row-ORDER law 144 §5) - spliced per tag. `exe_close.py` phase-5
+   driver (idempotent, atomic swap, in-process md5+ne_cmp gates).
+3. **Goal state (REBUILD:5)**: HH16.EXE ✅, UNLOCK.EXE ✅, MAIN16.DLL
+   = the proven byte-near floor (55/57, t-only 0/57, 15 permanent
+   rows + seg-1 +1B / seg-48 +18B, all byte-falsified). The
+   three-file MD5 goal is closed to the extent the 1996 vendor
+   build system permits; MAIN16's remaining plane would need
+   non-BCC source surgery (out of toolchain scope).
