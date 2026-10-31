@@ -1193,7 +1193,7 @@
    "restamp": true,
    "replace": {
     "led": 0,
-    "old_fd": "0x52"
+    "old_fd": "0x56"
    },
    "wordread": "0x0000"
   },

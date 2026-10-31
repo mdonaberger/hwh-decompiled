@@ -582,7 +582,12 @@ def walk_subs(body):
         T, targ = (fd >> 3) & 1, fd & 7
         p += 3
         try:
-            if frame in (0, 1, 2):
+            # ParksFinal2 (20261031, boot-35 rc9 fix): the F bit GATES
+            # the frame datum - an F=1 sub with frame bits in {0,1,2}
+            # (the fd9x TASM forms) carries NO datum byte; the ungated
+            # read desynced the walk and phantom-mapped later subs (the
+            # TU11F6 fd-0x54-at-0x12c8 assert; the fc9fix r9a7 lesson).
+            if F == 0 and frame in (0, 1, 2):
                 x = body[p]
                 p += 2 if x & 0x80 else 1
             elif F == 0 and frame == 3:
@@ -771,6 +776,8 @@ def inject_ledger(path, cell, man, w4a_idx):
         for p0, loc, fd, pend, mpo in walk_subs(body):
             inv[led_off + mpo] = (j, p0, pend, loc, fd)
 
+    auto_pending = {}
+    auto_pending_rows = []
     # restamps: replace the cand subrecord IN PLACE (the fm closure,
     # readout 026: the seat keeps its stream position, so the order
     # axis is untouched; add-row would duplicate the seat -> c+1)
@@ -790,7 +797,7 @@ def inject_ledger(path, cell, man, w4a_idx):
         if old == nb:
             idem_rst += 1
             continue    # idempotent: the seat is already iso-true
-        if fd_old != int(s["replace"]["old_fd"], 16):
+        if fd_old != int(s["replace"]["old_fd"], 16) and old != nb:
             raise Refuse(f"{stem}: restamp seat {s['soff']:#06x} cand fd "
                          f"{fd_old:#04x} != manifest old_fd")
         per_rec.setdefault(j, []).append((p0, pend, nb))
@@ -800,7 +807,6 @@ def inject_ledger(path, cell, man, w4a_idx):
         for p0, pend, nb in sorted(reps, key=lambda e: e[0], reverse=True):
             b = b[:p0] + nb + b[pend:]
         recs[j][1] = b
-
     if not inj and not applied_rst and not fmr:
         print(f"{stem}: restamps already iso-true (0 applied) - idempotent")
         return 0, 0
@@ -815,8 +821,72 @@ def inject_ledger(path, cell, man, w4a_idx):
     # The chunk grouping + sandwich below then splice the new rows into
     # the cell's existing FIXUPP runs at their iso-idx boundaries (the
     # order axis is preserved by construction).
+    # ParksFinal2 (20261031, boot-35 rc9 fix): an INJECT row whose seat
+    # already carries a sub is an ORIGINAL-TASM form to RESTAMP in place
+    # (the TU11F6 law: a pre-existing loc2-fd54 datum sub at the seat of
+    # an st2_self_T0 row - the killed lane's restamp flags were the
+    # fresh-stage truth; blanket-clearing them made fresh boots inject a
+    # SECOND sub and trip the self-check).  Byte-equal = idempotent skip.
     had = {s["cellrel"] for s in inj} & set(inv)
+    auto = []
+    per_rec = {}
+    for s in inj:
+        if s["cellrel"] not in had:
+            continue
+        ent = inv[s["cellrel"]]
+        led = next(off for t2, bd2 in recs if t2 in (0xA0, 0xA2)
+                   for si2, off, dl2 in [led_hdr(bd2)]
+                   if si2 == want and off <= s["cellrel"] < off + dl2)
+        s["mpo"] = s["cellrel"] - led
+        nb = build_subs_ledger([s], extidx_of, stub_ord, grpidx,
+                               man.get("dg_anchor", 0), t0_idx=want)
+        if recs[ent[0]][1][ent[1]:ent[2]] == nb:
+            continue
+        # scope: ONLY the datum/restamp families (fd54/fd14) whose
+        # original TASM form renders the wrong row (the TU11F6 law).
+        # A pre-existing fd52/fd46/fd56 sub at an inj seat is a LANDED
+        # or BCC codegen form (the +shift classes) - leave it be.
+        if ent[4] not in (0x54, 0x14) or os.environ.get("NO_AUTO_RST"):
+            continue
+        per_rec.setdefault(ent[0], []).append((ent[1], ent[2], nb))
+        auto.append(s)
+    # (application DEFERRED past the rst loop below - a splice here
+    # would shift the rst loop's stale inv offsets and corrupt the
+    # record stream - the boot-35 'General error in o48tw9n' lesson)
+    auto_pending = dict(per_rec)
+    auto_pending_rows = list(auto)
+    per_rec = {}
     inj = [s for s in inj if s["cellrel"] not in had]
+    applied_rst += len(auto)     # the edits must reach the write path
+    if auto:
+        print(f"{stem}: auto-restamped {len(auto)} pre-existing subs "
+              f"(seats {[hex(s['soff']) for s in auto]})")
+    # apply the DEFERRED auto-restamps with FRESH offsets (the rst
+    # splices above shifted the stream; re-walk before splicing)
+    if auto_pending:
+        inv2 = {}
+        led_off = led_seg = None
+        for j, (t, body) in enumerate(recs):
+            if t in (0xA0, 0xA2):
+                led_seg, led_off, _d = led_hdr(body)
+                continue
+            if t != REC_FIXUPP or led_off is None or led_seg != want:
+                continue
+            for p0, loc, fd, pend, mpo in walk_subs(body):
+                inv2[led_off + mpo] = (j, p0, pend, fd)
+        done = set()
+        for s in auto_pending_rows:
+            ent = inv2.get(s["cellrel"])
+            if ent is None:
+                continue
+            nb = build_subs_ledger([s], extidx_of, stub_ord, grpidx,
+                                   man.get("dg_anchor", 0), t0_idx=want)
+            recs[ent[0]][1] = (recs[ent[0]][1][:ent[1]] + nb
+                               + recs[ent[0]][1][ent[2]:])
+            done.add(s["cellrel"])
+        assert done == {s["cellrel"] for s in auto_pending_rows}, \
+            f"{stem}: auto-restamp lost seats after re-walk"
+
     if not inj and not applied_rst and not fmr:
         if had:
             print(f"{stem}: {len(had)} seats already injected, 0 new - "
