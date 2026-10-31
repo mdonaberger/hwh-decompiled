@@ -654,6 +654,7 @@ def inject_ledger(path, cell, man, w4a_idx):
     # readout 026: the seat keeps its stream position, so the order
     # axis is untouched; add-row would duplicate the seat -> c+1)
     applied_rst = 0
+    idem_rst = 0
     per_rec = {}
     for s in rst:
         ent = inv.get(s["cellrel"])
@@ -666,6 +667,7 @@ def inject_ledger(path, cell, man, w4a_idx):
         nb = build_subs_ledger([s], extidx_of, stub_ord, grpidx,
                                man.get("dg_anchor", 0), t0_idx=want)
         if old == nb:
+            idem_rst += 1
             continue    # idempotent: the seat is already iso-true
         if fd_old != int(s["replace"]["old_fd"], 16):
             raise Refuse(f"{stem}: restamp seat {s['soff']:#06x} cand fd "
@@ -826,12 +828,13 @@ def inject_ledger(path, cell, man, w4a_idx):
     # the splice itself is cover-asserted (all sites hosted, all subs
     # emitted); the walk-verified count is informational - the render
     # gate (fixdiff on the linked product) is the acceptance law
-    print(f"{stem}: injected {len(inj)} + restamped {applied_rst} "
+    print(f"{stem}: injected {len(inj)} + restamped {applied_rst}"
+          f"{f' (+{idem_rst} idem)' if idem_rst else ''} "
           f"+ FMr {nfm} ledger sidecars (walk-verified {ok}, "
           f"self-check skips {misses}, EXTDEF +{len(cell['exts'])}, "
           f"stubs {len(stub_ord)}, grp {grpidx}, {len(out)} B "
           f"(was {len(data)})")
-    return len(inj) + applied_rst + nfm
+    return len(inj) + applied_rst + idem_rst + nfm
 
 
 def main():
