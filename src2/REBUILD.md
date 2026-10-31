@@ -3565,3 +3565,40 @@ gate), DGROUP L1-L6, pads 48/0, campaign unit 140/143.
    glm-5.3-flash + glm-4.5 reset 2026-10-31 05:04; scout/org-smol
    unconfigured; org-tiny 4K-ctx too small). Working pool =
    org-default/org-slow. Lane relaunch ladder: org-default.
+
+## Boots 29+30: T3+T4+T5B LANDED; ord-53 wall exposed (2026-10-30 19:0x-20:1x, run 20261030-1100; lanes 028/024/028b + CEO)
+
+1. **boot-29 (T3 {21,34,23,9} + T4 {41,16,45,33} + T5B {55,49,46,39,38},
+   37 ledger windows)**: **575,440 B**, canon `3cc204da98a07c6d94030eb60360ddb3`.
+   T4/T5 hit predictions exactly: **41 +0/293 PERFECT**, 16 +3/180,
+   45 +3/286 (9 FMi closed), 33 +9/347; **55 +0/163 PERFECT**, 49 +4/340,
+   46 +3/210, 39 +4/95, 38 +12/335. T3 band: 21 +9, 34 +29, 23 +2, 9 +6
+   (parks; T3's ~0 forecasts overreached) + a 175-row fm class
+   (21:47/34:49/23:32/9:47 - the R-9A/fm residue of the landed tables).
+   ord-23's FM row = FMi/DRAWMENUBAR fd56 import (GDE09GT never appears -
+   ticket correction); the seat is iso-true at TASM (idem-restamp count
+   law added to ext8fix; boot-29a rc9 was the count bug).
+2. **MINT LAW (028 §1)**: a minted anchor's PUBLIC binds only from the
+   cell's HEADER PUBLIC list (mid-file PUBLICs render unbound; tell =
+   link benign-census count). Mints = zero-image-byte label edits.
+3. **ext8fix 8.3-mangle fallback** (boot-30a rc9 fix): staged-OBJ
+   resolver now mirrors ledger_gen._obj_path (O53B13C0F -> O53B13~1).
+4. **boot-30 = the ord-53 NEGATIVE atom**: ledger_53 (25 inj + 2 park/
+   375 eq, census-gate green) renders its seats at iso-ABSENT sites -
+   t-only stayed 146, c-only GREW 52->77, size flat. LAW: ord-53's
+   146-row band is NOT a ledger plane - it is the O53/O8-carrier
+   seat-absorption wall (seg-57-surgery class, 020 precedent). Window
+   disabled (ORD53_ENABLE gate); canon restored to 3cc204da. Lane
+   S53Surg dispatched (diagnose shift vs order vs absorption).
+5. **Plane after boot-29 (the residual map)**: 16 unlanded bands
+   1,972 rows: 48:403(+14c+3fm, mislabeled "+18 B permanent" - it is
+   the giant band), 20:143, 10:139, 6:137, 25:134, 32:116, 24:114,
+   2:112, 54:109, 22:92, 43:81, 5:64, 31:63, 56:49, 36:33, 3:13.
+   Landed-band residue: parks 1:35(+5fm)/7:14/13:3/9:6/14:4/15:11/
+   16:3/18:3/19:17/21:9/23:2/26:9/27:10/28:4/30:5/33:9/34:29/38:12/
+   39:4/42:1/44:1/45:3/46:3/49:4/50:1/51:15/52:5 + fm 8:21/7:58/
+   13:70/21:47/23:32/34:49/9:47/1:5/19:6/28:4/48:3/52:8 + 53:146/77/4.
+   File gap 595,408-575,440 = 19,968 B = 2,496 rows. In flight: T6
+   {48,20,25,10} 819 rows, T7 {6,24,32,2} 479 rows (boots 31/32);
+   then T8 {54,22,43,5}, T9 {31,56,36,3}, fm waves, ord-1, ord-53
+   surgery.
