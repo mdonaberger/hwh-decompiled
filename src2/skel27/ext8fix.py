@@ -411,7 +411,12 @@ def load_ledger(man):
             "replace": r.get("replace"),
             "dga": _hx(r.get("dga", 0)) or None,
             "cand_t2": _hx(r.get("cand_t2", 0)),
+            "tseg": r.get("tseg"), "datum": _hx(r.get("datum", 0)),
         })
+        if r["route"] == "st2_cross_fd54":
+            sd = {"name": r["tseg"], "class": "CODE"}
+            if sd not in cv["stubdefs"]:
+                cv["stubdefs"].append(sd)
         if r.get("restamp") or r["route"] == "st2_datum_restamp":
             # a restamped seat is an iso-order anchor too (its sub
             # stays at its stream position)
@@ -490,6 +495,16 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor,
         elif rt in ("st5_self_fd52", "st5_cross_fd52"):
             subs += bytes([0xD4 | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
+        elif rt == "st2_cross_fd54":
+            # T9 round-2 (ord 56): loc2 cross-seg plain OFFSET via the
+            # fd54 datum law - fd54 + zero-len target-seg stub SEGDEF
+            # (class CODE; merges into the real segment), NO disp; the
+            # LEDATA word at the seat is spliced to t2 (render t2 =
+            # datum EXACT, f2 = 0x00, image keeps ff ff).  Round-1
+            # (/tmp/tq9probe) falsified the fd52 form: loc2-EXTDEF
+            # renders (02,04,...) add-flagged, word not consumed.
+            subs += bytes([0xC8 | hi, lo, 0x54]) \
+                + omf_idx(stub_ord[e["tseg"]])
         elif rt == "st2_self_T0":
             subs += bytes([0xC8 | hi, lo, 0x50]) + omf_idx(t0_idx) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
@@ -502,7 +517,7 @@ def build_subs_ledger(sites, extidx_of, stub_ord, grpidx, dg_anchor,
             # __MOD_TOOLHELP/__MOD_MMEDIA/__MOD_COMMDLG binds); T10 law.
             subs += bytes([0xCC | hi, lo, 0x56]) + omf_idx(extidx_of[e["sym"]])
         elif rt.endswith("_fi_fd52"):
-            head = 0xD4 if rt.startswith("st5") else 0xCC
+            head = {"st5": 0xD4, "st2": 0xC8}.get(rt[:3], 0xCC)
             subs += bytes([head | hi, lo, 0x52]) + omf_idx(extidx_of[e["sym"]]) \
                 + struct.pack("<H", e["disp"] & 0xFFFF)
         elif rt == "st2_dgroup_fd10":
@@ -610,6 +625,14 @@ def inject_ledger(path, cell, man, w4a_idx):
             # generator's ledger word is the 0 convention (T6: BCC
             # O48TW9N additive seats carry live datum words)
             continue
+        if s["route"] == "st2_cross_fd54":
+            # fd54 datum law: the PRE-state word must be the ledger
+            # word (the ff ff placeholder) or, on an idempotent re-run,
+            # the already-spliced datum (147 sec-3 discipline)
+            assert w in (s["word"], s["datum"]), (
+                f"{stem}: fd54 seat {s['soff']:#06x} word {w:#06x} "
+                f"!= ledger {s['word']:#06x}/{s['datum']:#06x}")
+            continue
         assert w == s["word"], (f"{stem}: seat {s['soff']:#06x} image word "
                                 f"{w:#06x} != ledger {s['word']:#06x}")
         rt = s["route"]
@@ -649,6 +672,33 @@ def inject_ledger(path, cell, man, w4a_idx):
             nfm += 1
             break
     assert nfm == len(fmr), f"{stem}: FMr cover {nfm}/{len(fmr)}"
+    # T9 fd54 datum splice (st2_cross_fd54): LEDATA word := iso t2 in
+    # place (seg-filtered, the fmr law); the sub rides the normal inj
+    # path below.  Idempotent: a seat whose word already == t2 skips.
+    ndat = 0
+    for s in sites:
+        if s["route"] != "st2_cross_fd54":
+            continue
+        if struct.unpack_from("<H", img, s["cellrel"])[0] == s["datum"]:
+            continue
+        for k, (t, body) in enumerate(recs):
+            if t not in (0xA0, 0xA2):
+                continue
+            si, off, dlen = led_hdr(body)
+            if si != want or not (off <= s["cellrel"] < off + dlen):
+                continue
+            ba = bytearray(body)
+            rel = s["cellrel"] - off
+            hdr = len(body) - dlen
+            ba[hdr + rel:hdr + rel + 2] = struct.pack("<H", s["datum"])
+            recs[k][1] = bytes(ba)
+            ndat += 1
+            break
+        else:
+            raise Refuse(f"{stem}: fd54 seat {s['soff']:#06x} has no "
+                         "target-seg LEDATA chunk")
+    if ndat:
+        print(f"{stem}: fd54 datum splice {ndat}")
 
     extidx_of = add_extdefs(recs, sorted(cell["exts"]))
     stub_ord = add_stub_segdefs(recs, cell["stubdefs"])
@@ -842,6 +892,8 @@ def inject_ledger(path, cell, man, w4a_idx):
             assert fd == 0x10, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_self_T0":
             assert fd == 0x50, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
+        elif s["route"] == "st2_cross_fd54":
+            assert fd == 0x54, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st2_add_fd56":
             assert fd == 0x56, f"{stem}: fd {fd:#x} at {s['soff']:#06x}"
         elif s["route"] == "st3_imp_fd56":

@@ -14,6 +14,9 @@
         .286
 
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op1_1786$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op1_1786$qnv
         ASSUME  cs:_TEXT
         PUBLIC  @Op1_14db$qnv
         PUBLIC  @Op1_15d2$qnv
@@ -67,6 +70,7 @@ _TEXT   SEGMENT WORD PUBLIC 'CODE'
         DB 040h,004h,074h,028h,01eh,068h,03ch,040h,090h,00eh,0e8h,0b1h,00ah,083h,0c4h,004h          ; 0x1756
         DB 0ffh,036h,046h,040h,0ffh,036h,044h,040h,090h,00eh,0e8h,03eh,02eh,083h,0c4h,004h          ; 0x1766
         DB 0c7h,006h,03ch,040h,000h,000h,0c7h,006h,042h,040h,000h,000h,05fh,05eh,0c3h,000h          ; 0x1776
+@Op1_1786$qnv  LABEL   BYTE
         DB 056h,057h,0bah,002h,000h,0ebh,00ah,08bh,0dah,003h,0dbh,083h,0bfh,0feh,043h,000h          ; 0x1786
         DB 042h,03bh,016h,0fch,043h,072h,0f0h,05fh,05eh,0cbh                                        ; 0x1796
 

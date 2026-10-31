@@ -15,8 +15,12 @@
         EXTRN   @Op55_0000$qnv:FAR
 
 SEG31C  SEGMENT WORD PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op31_0000$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op31_0000$qnv
         ASSUME  cs:SEG31C
 
+@Op31_0000$qnv  LABEL   BYTE
         DB 0ffh, 0ffh, 000h, 000h, 004h, 000h, 0eeh, 0ffh, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh ; 0x0000; st3@0x0000 (4,0x2908) RAW/DEBT; st3@0x000e (4,0x294a) RAW/DEBT
         DB 000h, 000h, 094h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; 0x0010; st3@0x001c (4,0x294a) RAW/DEBT
         DB 0b4h, 000h, 006h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0d0h, 0ffh ; 0x0020

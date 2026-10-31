@@ -70,7 +70,11 @@ DG_ANCHORS = {7: 0x335D, 13: 0x335D, 18: 0x3E3A, 26: 0x38CC,
               # S53 surgery (lane S53Surg, probe vD 20261030): the 8
               # st2_dgroup_fd10 rows of ledger_53 measure G = 0x38CC
               # (0x3E3A - 0x56E; disp 0xfec3 -> 0x0431)
-              53: 0x38CC}
+              53: 0x38CC,
+              # T9 (probe 20261030): SEG31C/SEG36C/SEG03C DG rows ride
+              # the standard post-stub region anchor (assumed 0x38CC,
+              # calibrated on the /tmp/tq9probe round-1 link)
+              31: 0x38CC, 36: 0x38CC, 3: 0x38CC}
 DG_ANCHOR_DEFAULT = 0x3E3A
 # Per-CELL DG anchors (TQ2 readout 027 generalization, CEO-measured on
 # the boot-26 sim tree): a stub's _DATA merge position is the running end
@@ -207,6 +211,23 @@ ORD_SPEC = {  # 17 ● tables (015 §2.1): n_t = iso records, t = target-only
     20: {"seg": "SEG20C", "n_t": 337, "t": 143, "eq": 194},
     25: {"seg": "SEG25C", "n_t": 285, "t": 134, "eq": 151},
     10: {"seg": "SEG10C", "n_t": 265, "t": 139, "eq": 126},
+    # T9 (boot-33 target band, rig /tmp/tq9; fresh-phase-1 census
+    # 20261030, 764 OBJs): the final four non-perm bands + ord-1 (the
+    # _TEXT entry segment).  Counts = /tmp/tailband16/census.json canon
+    # (31: 109/63/46, 56: 112/49/63, 36: 89/33/56, 3: 28/13/15, all
+    # c=0 fm=0; 1: 267/35/227 fm=5 - the five FM seats = WIN87EM-vs-
+    # USER import re-binds, S1CTYPE x4 + S1EXITC x1).
+    31: {"seg": "SEG31C", "n_t": 109, "t": 63, "eq": 46, "fm": 0},
+    56: {"seg": "SEG56C", "n_t": 112, "t": 49, "eq": 63, "fm": 0},
+    36: {"seg": "SEG36C", "n_t": 89, "t": 33, "eq": 56, "fm": 0},
+    3:  {"seg": "SEG03C", "n_t": 28, "t": 13, "eq": 15, "fm": 0},
+    # ord 1 = _TEXT (SEAT_SEGNAME; the entry segment).  Its +1 B linked
+    # seglen (cand 24582 vs iso 24581) is the M16PermDiag trailing-00
+    # permanent: the OBJ chain end == iso seglen EXACTLY (seg_extra 0;
+    # last cell S1TIMEB ends 0x6005) and no fixup seat reaches the pad
+    # (max iso seat 0x526f) - every ledger row closes independently of
+    # it (T9 pad note).
+    1:  {"seg": "_TEXT", "n_t": 267, "t": 35, "eq": 227, "fm": 5},
 }
 SEAT_SEGNAME = {1: "_TEXT", 27: "SEG27"}
 
@@ -235,7 +256,8 @@ def _obj_path(stem, objdir):
     return p
 
 
-_MODREF_DLL = {1: "KERNEL", 2: "USER"}   # the skel27 modref order
+_MODREF_DLL = {1: "KERNEL", 2: "USER", 3: "WIN87EM"}
+               # 3 = WIN87EM (T9: ord-1 iso import rows bind modref 3)
 
 
 def imp_name(modref, ordinal):
@@ -848,6 +870,25 @@ def gen(ordn, iso_path, base_path, objdir, outdir):
                 mints.append({"name": nm, "cell": tgt, "kind": "additive",
                               "off": f"0x{home:04x}"})
             row.update(family="F2", route="st2_add_fd56", sym=nm,
+                       foldsafe=True, probe=None, **common)
+        elif st == 2 and not add and r["t1"] != ordn:
+            # T9 (ord 56): cross-seg OFFSET plain rows - s2x was 0 on
+            # every ord through boot-32 (015 sec 2.2 fact 1); the o56
+            # band carries 15 -> _TEXT.  Round-1 (/tmp/tq9probe)
+            # FALSIFIED loc2 fd52-EXTDEF for the plain form: TLINK
+            # renders (02,04,soff,seg,pub+disp) - the additive flag is
+            # baked in and the word is not consumed.  Round-2 MEASURED
+            # the fd54 stub law: fd54 + a zero-len _TEXT stub SEGDEF
+            # (class CODE) merges into ord 1 and renders (02,00,soff,1,
+            # datum + stub_base) with img ff ff kept - stub_base = the
+            # target segment's CAND seglen (0x6006 = 0x6005 content end
+            # + the ord-1 +1 pad; uniform 15/15).  datum := t2 -
+            # stub_base closes the row EXACT (the 147 sec-1 T05 law at
+            # a stubbed target).
+            sbase = load_ne(base_path, r["t1"])["seglen"]
+            row.update(family="F3x", route="st2_cross_fd54",
+                       tseg=segname_for(r["t1"]),
+                       datum=f"0x{(r['t2'] - sbase) & 0xFFFF:04x}",
                        foldsafe=True, probe=None, **common)
         elif st == 2 and not add:
             d = (r["t2"] - word - cell_start) & 0xFFFF

@@ -18,6 +18,9 @@
 
         PUBLIC  @Op1_2c65$qnv, _O1_2c65
 _TEXT   SEGMENT WORD PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op1_2e18$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op1_2e18$qnv
         ASSUME  cs:_TEXT
 ; 002-r1 carrier public (manifest 001-s1-fpconv sec.E; measured: S1FPMTH1's
 ; _sprintf near-call resolves to 0x2bdf = sprintf.c pub @0x45): the label
@@ -401,7 +404,9 @@ _O1_2c65:
         DB 8bh, 0c2h, 0bh, 0c0h, 76h, 2dh, 52h, 16h, 8dh, 86h, 70h, 0ffh, 50h, 0ffh, 76h, 06h                    ; 0x2ddd
         DB 90h, 0eh, 0e8h, 0feh, 02h, 83h, 0c4h, 08h, 8bh, 0d0h, 3bh, 46h, 0feh, 74h, 14h, 83h                    ; 0x2ded
         DB 0fah, 0ffh, 75h, 05h, 0b8h, 0ffh, 0ffh, 0ebh, 08h, 8bh, 46h, 0ch, 03h, 0c2h, 2bh, 46h                    ; 0x2dfd
-        DB 0feh, 0ebh, 03h, 8bh, 46h, 0ch, 5fh, 5eh, 0c9h, 4dh, 0cbh, 45h, 55h, 8bh, 0ech, 83h                    ; 0x2e0d
+        DB 0feh, 0ebh, 03h, 8bh, 46h, 0ch, 5fh, 5eh, 0c9h, 4dh, 0cbh        ; 0x2e0d
+@Op1_2e18$qnv  LABEL   BYTE
+        DB 45h, 55h, 8bh, 0ech, 83h                                         ; 0x2e18 (split tail)
         DB 0ech, 06h, 56h, 57h, 0c7h, 46h, 0fah, 00h, 00h, 8ch, 5eh, 0feh, 0c7h, 46h, 0fch, 14h                    ; 0x2e1d
         DB 40h, 0ebh, 23h, 0c4h, 5eh, 0fch, 26h, 0f6h, 47h, 02h, 03h, 74h, 12h, 26h, 83h, 3fh                    ; 0x2e2d
         DB 00h, 7dh, 0ch, 0ffh, 76h, 0feh, 53h, 90h, 0eh, 0e8h, 0cbh, 0f3h, 83h, 0c4h, 04h, 83h                    ; 0x2e3d

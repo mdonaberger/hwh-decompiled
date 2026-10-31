@@ -53,6 +53,9 @@
         PUBLIC  @Op35_2171$qnv, _O35_2171
         PUBLIC  @Op35_226a$qnv, _O35_226a
 SEG35C  SEGMENT BYTE PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op35_21e2$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op35_21e2$qnv
         ASSUME  cs:SEG35C
 
         DB 004h, 000h, 090h, 020h, 00ah, 000h                                                ; 0x215f
@@ -68,7 +71,9 @@ _O35_2171:
         DB 000h, 0ffh, 0ffh, 000h, 000h, 005h, 000h, 04ch, 000h, 054h, 06fh, 06bh, 065h, 06eh; 0x21af | st3@ (52,0x145d) park @0x21b0
         DB 050h, 06ch, 061h, 079h, 049h, 06eh, 073h, 074h, 072h, 075h, 063h, 074h, 069h, 06fh; 0x21bd
         DB 06eh, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h, 000h, 003h, 000h, 000h, 000h, 000h; 0x21cb | st3@ (35,0x226a) park @0x21ce
-        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 000h; 0x21d9 | st3@ (8,0x22c7) park @0x21e2
+        DB 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h, 000h             ; 0x21d9 | st3@ (8,0x22c7) park @0x21e2
+@Op35_21e2$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h                                     ; 0x21e2 (split tail)
         DB 000h, 000h, 000h, 0ffh, 0ffh, 000h, 000h, 0ffh, 0ffh, 000h, 000h ; pre-split piece
 ; MINTS T2Ledger16 (readout 022): @Op35_21f2$qnv - true-split at
 ; the additive home (zero image bytes, the 104 sec-2 class).

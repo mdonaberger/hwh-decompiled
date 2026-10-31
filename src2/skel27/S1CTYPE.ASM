@@ -35,6 +35,9 @@
         EXTRN   LOADLIBRARY:FAR
         EXTRN   MESSAGEBOX:FAR
 _TEXT   SEGMENT BYTE PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op1_366b$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op1_366b$qnv
         ASSUME  cs:_TEXT
 
 
@@ -44,6 +47,7 @@ F364D_ATOLINIT:
         DB 083h,0c4h,004h,0c3h ; 0x3667
 
 F366B_ERRCB:
+@Op1_366b$qnv  LABEL   BYTE
         DB 01eh,050h,090h,00eh,0e8h,0a1h,0cah ; 0x366b  ; e8 -> 0x0113 rel16 (self-resolves at final layout; L8)
         DB 08eh,0d8h,090h,00eh,0e8h,078h,017h ; 0x3672  ; e8 -> 0x4df1 rel16 (self-resolves at final layout; L8)
         DB 058h,01fh,0cbh ; 0x3679

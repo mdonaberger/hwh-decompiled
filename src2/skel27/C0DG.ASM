@@ -156,6 +156,11 @@ CopyRight       db      'Borland C++ - Copyright 1995 Borland Intl.',0
 ; This bare `_TEXT segment` STAYS: C0D ends 412 (even) and the
 ; zero at 411 is target-true.
 _TEXT           segment
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op1_0000$qnv
+; (zero image bytes; the 092 in-segment PUBLIC pattern - the
+;  proven @Op1_0113 form in this file).
+                PUBLIC  @Op1_0000$qnv
+@Op1_0000$qnv   LABEL   BYTE
 
 LibEntry        proc far
                 mov     __hInstance, di ;save SI and DI

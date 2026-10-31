@@ -39,6 +39,9 @@ _DATA   ENDS
 DGROUP  GROUP _DATA
 
 SEG36C SEGMENT WORD PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op36_07c4$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op36_07c4$qnv
         ASSUME  cs:SEG36C
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
@@ -243,7 +246,9 @@ SEG36C SEGMENT WORD PUBLIC 'CODE'
         CALL    FAR PTR @Op1_4106$qnv                       ; 0x0794 st3@ (1,0x4106) EMITTED
         DB 0c4h, 05eh, 006h, 026h, 083h, 07fh, 010h, 001h, 074h, 01dh, 0c4h, 05eh, 006h, 026h, 0ffh, 077h; 0x0799
         DB 010h, 0ffh, 076h, 008h, 0ffh, 076h, 006h, 00eh, 0e8h, 084h, 0feh, 083h, 0c4h, 006h, 0c4h, 05eh; 0x07a9
-        DB 006h, 026h, 0c7h, 047h, 010h, 001h, 000h, 01fh, 05dh, 04dh, 0cbh, 0ffh, 0ffh, 000h, 000h, 000h; 0x07b9
+        DB 006h, 026h, 0c7h, 047h, 010h, 001h, 000h, 01fh, 05dh, 04dh, 0cbh ; 0x07b9
+@Op36_07c4$qnv  LABEL   BYTE
+        DB 0ffh, 0ffh, 000h, 000h, 000h                                     ; 0x07c4 (split tail)
         DB 000h, 000h, 000h                                                                    ; 0x07c9
         DD     FAR PTR @Op36_05bd$qnv                                                          ; 0x07cc st3@ (36,0x5bd) EMITTED
 

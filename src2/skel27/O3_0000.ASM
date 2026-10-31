@@ -24,9 +24,13 @@ _DATA   ENDS
 DGROUP  GROUP _DATA
 
 SEG03C SEGMENT WORD PUBLIC 'CODE'
+; MINTS T9 (boot-33 tranche, lane Tq9): @Op3_0000$qnv
+; (zero image bytes; header-list PUBLIC - the 028 sec-1 law).
+        PUBLIC  @Op3_0000$qnv
         ASSUME  cs:SEG03C
 ; G2 RECORD DEBTS (raw bytes match the target image;
 ; records bind at the G2 cutover per the ord-56 twin law):
+@Op3_0000$qnv  LABEL   BYTE
         DB      0B8h,0FFh,0FFh,045h,055h,08Bh,0ECh,01Eh,08Eh,0D8h,033h,0C0h ; 0x0000
         CALL    FAR PTR @Op1_4106$qnv                       ; 0x000c st3@ (1,0x4106) EMITTED
         DB      090h,00Eh,0E8h,05Dh,000h ; 0x0011
