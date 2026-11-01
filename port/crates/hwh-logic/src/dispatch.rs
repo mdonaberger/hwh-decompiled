@@ -10,9 +10,9 @@
 //       clears the stage). Backdrop cel = scene_backdrop_cel ([VERIFY]
 //       (scene+24)×10, frame-verified readout 006); scene 68 = no backdrop.
 //   3   absolute move `slot x y` (raw signed stage pixels).
-//   15  delta move `slot dx dy mode` (16-bit wrapping position arithmetic —
-//       behavior per PLAN.md:285; `mode` recorded as an event, its
-//       enter-from-offstage meaning is display text, HHI_FORMAT.md §4).
+//   15  walk start `slot x y pose` (readout 002 §1/§2: (x,y) ABSOLUTE — the
+//       glide's from-end; pose = the walk's POSE entry. The port's former
+//       delta reading materialized (−122,−4) — mirrored, wrong side).
 //   1   pose `slot pose`.  2 mood `charId moodId` [VERIFY doc grade].
 //   4   facing `slot facing` (applier exists: Orient FUN_1110_09e4,
 //       decomp/src/util/module_utility.cpp:1687-1690).
@@ -96,35 +96,71 @@ pub fn apply(
                 num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 3 })?,
                 num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 3 })?,
             );
-            let a = state.actor_mut(slot, (x, y));
-            a.x = x;
-            a.y = y;
+            // The op-15→op-3 walk-in (readout 002 §1): a pending op-15 walk
+            // start for THIS slot arms ONE glide `from = op-15 (x,y)
+            // (ABSOLUTE)` → `to = (x,y)` across WALK_TICKS, starting at the
+            // para window start − SPEECH_LEAD_TICKS (the line-arrival law:
+            // golden glide [3615,3660) = P13 window 3675 − 60; the op-15's
+            // own stamp is the fallback when no para window is open). The
+            // walk materialization stores the UNSET facing marker in
+            // field35 — the +50 arm is ON from materialization and no op-4
+            // facing (0/1/2) ever equals it (readout 002 §2, `1050:1fd7`).
+            // Without a pending walk start this stays the v0 absolute move.
+            let pending = state.pending_walk.take().filter(|p| p.slot == slot);
+            let glide = pending.map(|p| crate::state::Glide {
+                slot,
+                from: (p.x, p.y),
+                to: (x, y),
+                start: state
+                    .para_window
+                    .map(|(ws, _)| ws.wrapping_sub(crate::timeline::SPEECH_LEAD_TICKS))
+                    .unwrap_or(p.stamp),
+                ticks: crate::state::WALK_TICKS,
+            });
+            {
+                let a = state.actor_mut(slot, (x, y));
+                a.x = x;
+                a.y = y;
+                if pending.is_some() {
+                    a.mat_facing = crate::state::WALK_MAT_FACING;
+                }
+            }
+            if let Some(g) = glide {
+                state.glides.retain(|g| g.slot != slot);
+                state.glides.push(g);
+            }
             recompose(state, cels, host);
             queue_actor_rect(host, x, y)?;
         }
         15 => {
-            let (slot, dx, dy, mode) = (
+            let (slot, x, y, pose) = (
                 num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 15 })?,
                 num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 15 })?,
                 num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 15 })?,
                 num(&cmd.args, 3).ok_or(ApplyError::Malformed { op: 15 })?,
             );
-            // Unstaged slot: the delta needs a start; (0,0) is the v0
-            // materialization point ([VERIFY] — corpus shows the op drives
-            // unstaged slots; the absolute op 3 that follows in demo pins
-            // the end position either way).
-            let (x0, y0) = match state.actors.get(&slot) {
-                Some(a) => (a.x, a.y),
-                None => (0, 0),
-            };
+            // The op-15 walk start (readout 002 §1/§2): (x, y) is the
+            // ABSOLUTE walk START and pose its POSE entry — the actor
+            // materializes there (golden: Matt's ink onsets at the glide
+            // start 3615, at (237,54)). The paired op-3 turns this into the
+            // glide; a standalone op-15 (no op-3 before the next para
+            // line) leaves a pending record and no glide.
             {
-                let a = state.actor_mut(slot, (x0, y0));
-                a.x = x0.wrapping_add(dx);
-                a.y = y0.wrapping_add(dy);
+                let a = state.actor_mut(slot, (x, y));
+                a.x = x;
+                a.y = y;
+                a.pose = pose;
             }
-            events.push(TimelineEvent::MoveMode { tick, slot, dx, dy, mode });
+            state.pending_walk = Some(crate::state::PendingWalk {
+                slot,
+                x,
+                y,
+                pose,
+                stamp: tick,
+            });
+            events.push(TimelineEvent::WalkStart { tick, slot, x, y, pose });
             recompose(state, cels, host);
-            queue_actor_rect(host, x0.wrapping_add(dx), y0.wrapping_add(dy))?;
+            queue_actor_rect(host, x, y)?;
         }
         1 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 1 })?;
@@ -140,14 +176,28 @@ pub fn apply(
             let mood = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 2 })?;
             // law: MoodSet FUN_1110_0b3e (module_utility.cpp:1697-1702),
             // result record +8 = mood; arg naming [VERIFY] (HHI_FORMAT.md).
-            let a = state.actor_mut(slot, (0, 0));
-            a.mood = mood;
+            // ARM LAW (readout 002 §1/§2): a same-class re-arm is DROPPED
+            // while the slot is armed (`1160:0345-034a` via ArmStateOp
+            // `1160:0324`) — the FIRST op-2 per line wins (P17's effective
+            // mood = 18 not 1; P19's = 16 not 3). The armed set resets per
+            // line (each op-7) and at restage.
+            if state.line_armed_moods.insert(slot) {
+                let a = state.actor_mut(slot, (0, 0));
+                a.mood = mood;
+            }
         }
         4 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 4 })?;
             let facing = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 4 })?;
+            // law: Orient FUN_1110_09e4 → `1120:1058` = SetField37(token,
+            // orientation) + FULL COMPOSITE RESET (`1050:2248`) — facing 1
+            // selects the +50 mirror family for the NEXT resolution
+            // (readout 000 §1.3); facing 0/2 leave the family unchanged
+            // for v1 [VERIFY beyond the Matt row]. The reset is why the
+            // op recomposes (v0 stored the facing silently).
             let a = state.actor_mut(slot, (0, 0));
             a.facing = facing;
+            recompose(state, cels, host);
         }
         13 => {
             let n = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 13 })?;
@@ -173,6 +223,11 @@ pub fn apply(
         }
         7 => {
             let id = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 7 })?;
+            // A new para line breaks the op-15/op-3 pairing (the walk-in is
+            // a SAME-LINE pair, readout 002 §1) and re-arms the mood
+            // slots (the engine's per-line arm set, first op-2 wins).
+            state.pending_walk = None;
+            state.line_armed_moods.clear();
             events.push(TimelineEvent::Speak { tick, char_id: id });
         }
         9 => {
@@ -244,20 +299,40 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         title,
     };
     // Resolve actor cels first (ownership), then place through the law.
+    // Drawn position: the armed glide's lerp when one is running for the
+    // slot (the op-15/op-3 walk-in, readout 002 §1), else the stored
+    // stage position. Cel selection: the POSE-variant law with the mood
+    // re-select (first-op-2-per-line mood, readout 002 §2) and the +50
+    // arm (`facing ≠ materialization facing`, `1050:1fd7`).
     let mut layers: Vec<(i16, i16, i32, i32, Im08Image)> = Vec::new(); // (z, slot, wx, wy, cel)
     for a in state.actors.values() {
         if !a.visible {
             continue;
         }
-        if let Some(resolved) = cels.actor_cel(a.slot, a.pose) {
+        let (gx, gy) = match state.glides.iter().find(|g| g.slot == a.slot) {
+            Some(g) => g.position_at(state.last_tick),
+            None => (a.x as i32, a.y as i32),
+        };
+        if let Some(resolved) = cels.actor_cel(a.slot, a.resolved_pose(), a.armed()) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
-            layers.push((
-                a.z,
-                a.slot,
-                a.x as i32 + ox,
-                a.y as i32 + oy,
-                resolved.image,
-            ));
+            layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
+            // THE MOUTH overlay (readout 000 §2 — the paramount law): the
+            // armed speaker window + an OPEN word slot draws the band-30
+            // viseme cel as an extra actor layer AFTER its body (same z →
+            // the stable sort keeps them adjacent), BEFORE the dressing.
+            // CLOSED draws nothing; the body NEVER flips to +50 for
+            // speech (golden-falsified, readout §2.2).
+            if let Some(m) = &state.mouth {
+                if m.slot == a.slot && crate::mouth::mouth_open_at(m, state.last_tick) == Some(true)
+                {
+                    if let Some(mouth) =
+                        cels.actor_mouth_cel(a.slot, a.resolved_pose(), a.armed())
+                    {
+                        let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
+                        layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));
+                    }
+                }
+            }
         }
         // No cel row (unmeasured design/pose): the actor is skipped this
         // recompose and the miss is visible in resolver stats — never a
@@ -319,25 +394,40 @@ pub struct WalkStats {
     pub para_unbound: Vec<String>,
 }
 
+/// Progress fired by [`walk_play`]: either an applied command at its stamp
+/// (index = the applied-command ordinal) or a requested-surface frame
+/// recomposed as-of `tick` between command stamps (the state the engine
+/// would have had at that tick — the mouth/glide laws evaluate there).
+#[derive(Debug, Clone)]
+pub enum WalkProgress<'c> {
+    Command { index: usize, tick: u16, cmd: &'c Command },
+    Surface { tick: u16 },
+}
+
 /// Walk a parsed play's commands in chunk order through dispatch + the
-/// timeline, pumping the host to each command's stamp. `progress` fires
-/// after each applied command with (index, tick, command, frame) — the
-/// headless player snapshots shot boundaries there. Returns the final
-/// stats.
+/// timeline, pumping the host to each command's stamp AND to every tick in
+/// `snapshot_ticks` (the walk's snapshot surface: recompose + progress at
+/// each requested tick so the mouth/glide frames exist as-of their ticks —
+/// the school rows and the speech windows enter G2.1 there, ticket 001).
+/// `progress` fires for both [`WalkProgress`] kinds with the frame. Returns
+/// the final stats.
 ///
 /// The walk iterates chunk SEGMENTS (not a flattened command list): the
 /// timeline is command-driven, but a text-bound op 7 needs the para text
 /// that FOLLOWS it in the stream, so each chunk's op-7s are pre-attached
 /// their para text ([`para_texts`]) and stamped through
 /// `Timeline::stamp_for_speak` (R1'). Every other command goes through the
-/// command-only `Timeline::stamp_for`.
+/// command-only `Timeline::stamp_for`. A bound op-7 also ARMS the speech
+/// mouth (`state.mouth`, readout 000 §2) — the arm needs the attached text,
+/// which only the walk has.
 pub fn walk_play(
     play: &hwh_hhi::Play,
     cels: &mut CelResolver,
     host: &mut HeadlessHost,
     timeline: &mut Timeline,
     events: &mut EventLog,
-    progress: &mut dyn FnMut(usize, u16, &Command, &hwh_host::Framebuffer),
+    snapshot_ticks: &[u16],
+    progress: &mut dyn FnMut(WalkProgress, &hwh_host::Framebuffer),
 ) -> Result<WalkStats, ApplyError> {
     let mut stats = WalkStats {
         first_tick: timeline.tick(),
@@ -347,6 +437,19 @@ pub fn walk_play(
     let mut last: u16 = timeline.tick();
     let mut monotonic = true;
     let mut index = 0usize;
+    // The requested surface, sorted ascending; `surface_pos` walks it. A
+    // surface tick ≤ the cursor is consumed on sight (wrap-aware ordering:
+    // the demo walk is monotonic, far from the u16 wrap).
+    let mut surface: Vec<u16> = snapshot_ticks.to_vec();
+    surface.sort_unstable();
+    surface.dedup();
+    let mut surface_pos = 0usize;
+    let mut last_cmd: Option<&Command> = None;
+    // Glides already given their start/mid/end probe ticks (ticket 001:
+    // "snapshot the walk's start/mid/end ticks" — the armed walk-in's own
+    // three probes go through the progress callback even off the 15-grid).
+    let mut surfaced_glides: std::collections::HashSet<(i16, u16)> = Default::default();
+
     for chunk in play.chunks() {
         let attached = para_texts(chunk);
         for (si, seg) in chunk.segments.iter().enumerate() {
@@ -366,13 +469,80 @@ pub fn walk_play(
             }
             last = tick;
             timeline.advance_to(tick);
+            // Snapshot-surface frames between the cursor and this command's
+            // stamp: pump to the tick, recompose the state AS-OF it (the
+            // caption/title/mouth/glide laws read state.last_tick), fire
+            // progress. State-affecting commands have not applied yet —
+            // this is the state the previous command left.
+            while surface_pos < surface.len() && surface[surface_pos] <= tick {
+                let s = surface[surface_pos];
+                surface_pos += 1;
+                if s == tick && last_cmd.is_none() {
+                    // The very first command's own stamp is reported by its
+                    // Command progress below; an empty-state Surface frame
+                    // would duplicate it.
+                    continue;
+                }
+                let delta = s.wrapping_sub(host.now_tick()) as u32;
+                host.pump_mut().run(delta);
+                state.last_tick = s;
+                recompose(&state, cels, host);
+                progress(WalkProgress::Surface { tick: s }, host.frame());
+            }
             // pump the host up to the stamp (integer ticks; u16 wrap law)
             let delta = tick.wrapping_sub(host.now_tick());
             host.pump_mut().run(delta as u32);
             apply(cmd, tick, &mut state, events, cels, host)?;
+            // A text-bound op 7 arms the speech mouth for its para window
+            // (readout 000 §2 — the arm needs the attached text) and opens
+            // the line's para window in the state (readout 002 §1 — the
+            // walk-in's glide start = window start − SPEECH_LEAD_TICKS).
+            // The engine redraws the composite when speech opens (the mouth
+            // opens at the window's first word slot). An unbound op-7
+            // closes the window (the beat para is no walk context).
+            if cmd.op == 7 {
+                state.line_armed_moods.clear();
+                let bound = attached
+                    .get(si)
+                    .and_then(|t| t.as_deref())
+                    .and_then(crate::paras::para_window);
+                match bound {
+                    Some(w) => {
+                        let slot = num(&cmd.args, 0).unwrap_or(0);
+                        state.para_window = Some((w.start, w.end));
+                        state.mouth = Some(crate::state::MouthArm {
+                            slot,
+                            start: w.start,
+                            end: w.end,
+                        });
+                        recompose(&state, cels, host);
+                    }
+                    None => state.para_window = None,
+                }
+            }
             // one WM_TIMER drain per applied slice (the FUN_1098_015b body)
             host.tick_once();
-            progress(index, tick, cmd, host.frame());
+            // A freshly armed glide contributes its start/mid/end probe
+            // ticks to the surface ahead of the cursor (the walk-in's own
+            // evidence frames; ticks already consumed or present are kept).
+            for g in &state.glides {
+                if surfaced_glides.insert((g.slot, g.start)) {
+                    let mid = g.start.wrapping_add(g.ticks / 2);
+                    let end = g.start.wrapping_add(g.ticks);
+                    for t in [g.start, mid, end] {
+                        if let Err(pos) = surface.binary_search(&t) {
+                            if pos >= surface_pos {
+                                surface.insert(pos, t);
+                            }
+                        }
+                    }
+                }
+            }
+            progress(
+                WalkProgress::Command { index, tick, cmd },
+                host.frame(),
+            );
+            last_cmd = Some(cmd);
             stats.applied_ticks.push(tick);
             index += 1;
         }

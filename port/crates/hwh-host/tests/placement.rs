@@ -1,16 +1,17 @@
 //! Placement law tests (ticket 006): op-18 record decode (6-field + short
-//! form), op-3 absolute move, op-15 delta move, raw signed stage pixels
+//! form), op-3 absolute move, op-15 walk start, raw signed stage pixels
 //! (negatives = offstage, legal), and the [VERIFY]-grade scene→cel /
 //! stage→window laws with their frame-verified anchors.
 //!
-//! law: HHI_FORMAT.md §4 (serializer-verified table, MAIN16.DLL 0x5561d);
-//! coordinate space note (raw signed pixels, no scaling anywhere).
+//! law: HHI_FORMAT.md §4 (serializer-verified table, MAIN16.DLL 0x5561d),
+//! field order re-keyed per readout 002 (z/pose/mood; op-15 absolute
+//! start + pose); coordinate space note (raw signed pixels, no scaling).
 
 mod common;
 
 use hwh_hhi::Play;
 use hwh_host::{
-    absolute_move_of, decode_shot, delta_move_of, scene_backdrop_cel, shot_of, stage_to_window,
+    absolute_move_of, decode_shot, scene_backdrop_cel, shot_of, stage_to_window, walk_start_of,
     STAGE_ORIGIN,
 };
 
@@ -42,8 +43,11 @@ fn demo_first_op18_decodes_through_the_real_parser() {
     assert_eq!(shot.scene_id, 14);
     assert_eq!(shot.actors.len(), 1);
     let a = shot.actors[0];
+    // Readout-002 re-key: fields 4/5/6 are z/pose/mood (the doc's former
+    // `pose mood` names mis-selected every pose). Demo record
+    // `6 57 42 1 3 7`: z 1, pose 3 (the phone entry → 16402), mood 7.
     assert_eq!(
-        (a.slot, a.x, a.y, a.pose, a.mood, a.z),
+        (a.slot, a.x, a.y, a.z, a.pose, a.mood),
         (6, 57, 42, 1, 3, 7)
     );
 }
@@ -70,7 +74,10 @@ fn op18_short_form_and_multi_actor_records() {
     assert_eq!(shot.actors[1].x, -102);
     assert_eq!(shot.actors[1].slot, 6);
     assert_eq!(shot.actors[2].x, 326); // beyond the 500 backdrop: legal
-    assert_eq!(shot.actors[2].z, 7);
+    // Re-keyed fields 4/5/6 (readout 002): z 1, pose 0, mood 7.
+    assert_eq!(shot.actors[2].z, 1);
+    assert_eq!(shot.actors[2].pose, 0);
+    assert_eq!(shot.actors[2].mood, 7);
 }
 
 #[test]
@@ -100,16 +107,16 @@ fn op3_absolute_move_decodes() {
 }
 
 #[test]
-fn op15_delta_move_with_mode_decodes() {
-    // demo.hhi: `<< 15 3 237 54 0 >>` — the HHI_FORMAT.md §4 example.
-    let m = delta_move_of(&cmd(15, &["3", "237", "54", "0"])).expect("decode");
-    assert_eq!((m.slot, m.dx, m.dy, m.mode), (3, 237, 54, 0));
-    // bioclass: `<< 15 1 -88 50 1 >>` — negative delta, nonzero mode
-    // (the "enters from offstage" UI wording is display text, not math).
-    let m = delta_move_of(&cmd(15, &["1", "-88", "50", "1"])).expect("decode");
-    assert_eq!((m.slot, m.dx, m.dy, m.mode), (1, -88, 50, 1));
-    assert!(delta_move_of(&cmd(15, &["1", "-88", "50"])).is_none());
-    assert!(delta_move_of(&cmd(3, &["1", "-88", "50", "1"])).is_none());
+fn op15_walk_start_with_pose_decodes() {
+    // demo.hhi: `<< 15 3 237 54 0 >>` — ABSOLUTE walk start (237,54), the
+    // glide's from-end, pose 0 (readout 002 §1/§2 re-key).
+    let m = walk_start_of(&cmd(15, &["3", "237", "54", "0"])).expect("decode");
+    assert_eq!((m.slot, m.x, m.y, m.pose), (3, 237, 54, 0));
+    // bioclass: `<< 15 1 -88 50 1 >>` — negative (offstage) start, pose 1.
+    let m = walk_start_of(&cmd(15, &["1", "-88", "50", "1"])).expect("decode");
+    assert_eq!((m.slot, m.x, m.y, m.pose), (1, -88, 50, 1));
+    assert!(walk_start_of(&cmd(15, &["1", "-88", "50"])).is_none());
+    assert!(walk_start_of(&cmd(3, &["1", "-88", "50", "1"])).is_none());
 }
 
 #[test]

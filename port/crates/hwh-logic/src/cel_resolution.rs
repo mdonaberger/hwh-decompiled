@@ -41,12 +41,17 @@
 //     carries anchor_x=11, anchor_y=7; the engine blit adds the header
 //     anchor VERBATIM @ HH16 `10f0:3e52`, filled @ `10f0:1e8a`).
 //
-//  4. pose → X band: measured rows pose 1 → X=4 (Gary's staged pose in
-//     every demo shot), pose 2 → X=8 (Lilly's histogram family). X for
-//     other poses is UNMEASURED — no invented rows; the resolver misses
-//     and the walk records the gap. YZ (frame-in-band) is animation state
-//     (the 16xxx band carries 7-15 YZ frames per X band — mouth/talk
-//     variants); v0 pins whole cel ids, no frame law.
+//  4. pose → X band: the POSE-variant table (readout 002 §2, RF-decoded —
+//     POSE 1300-1303/1600-1603: pose 0→X1, 1→X2, 2→X3, 3→X4 for designs
+//     13/16), frame/position-exact on the staged rows (scene-14/12 pose 3
+//     → 16402/13402; scene-20 Gary pose 0 → 16102, golden-fit 19.82).
+//     X for other designs is UNMEASURED — no invented rows; the resolver
+//     misses and the walk records the gap (Lilly's scene-11 art is SCALED,
+//     law 5 — her re-keyed (2,3,·) query stays an honest miss). YZ
+//     (frame-in-band) is animation state; the port pins whole cel ids, no
+//     frame law. The +50 arm (`+50 ⇔ field37≠field35`, `1050:1fd7` —
+//     facing ≠ materialization facing, readout 002 §2) appends 50 to the
+//     base: Matt walk-in → 13152, Gary op-4 6|2 → 16152.
 //
 //  5. ScaledDraw: scene 11's bathroom draws the actor proportionally
 //     LARGER than any 12xxx cel at 1:1 (head/shoulder width ratio ≈0.58
@@ -86,24 +91,80 @@ pub const PIN_Y: i32 = 7;
 /// demo-cast regularity (ids 1..12 → designs 11..22, slots == displayIds).
 pub const DESIGN_SLOT_OFFSET: i32 = 10;
 
-/// One measured actor cel row (law 4): the resolved id for a
-/// (slot, pose) query. Rows are added ONLY from frame evidence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MeasuredCel {
-    pub slot: i16,
-    pub pose: i16,
-    pub stem: &'static str,
-    pub id: u32,
+/// The POSE-variant table (readout 002 §2, RF-decoded): each (design, pose)
+/// query selects the variant X digit through SelectEntry — the pose state is
+/// the SelectEntry INDEX and the selected entry's `+0x1e` word is the
+/// variant X (`1050:1fd7`/`1110:1646`). Rows are the decoded POSE
+/// resources, straight from the RFs + frame evidence — never invented:
+///   * design 13 (Matt, ACTORS2): POSE 1300 (0, 1, "with his hands in his
+///     pockets"), 1301 (0, 2, "points"), 1302 (0, 3, "with his arms
+///     crossed"), 1303 (2, 4, "on the phone");
+///   * design 16 (Gary, ACTORS3): POSE 1600-1603 = the same shape (pose 0
+///     → X=1 … pose 3 → X=4). Golden-proven re-key (readout 002 §2):
+///     scene-20 Gary pose 0 → 16102 fits 19.82 vs 39.89 for the port's
+///     former 16402 (the old parse read field 4 as pose); the pre-school
+///     stagings re-derive the SAME cels (scene-14/12 pose 3 → 16402/13402).
+///   * design 12 (Lilly) is deliberately ABSENT: her scene-11 stagings are
+///     SCALED art (ScaledDraw relay `FUN_1118_0691`, readout 009 §6) — the
+///     re-keyed (2,3,·) query must stay an honest miss (draw suppressed),
+///     never a 1:1 draw.
+///   * YZ (frame-in-band) is animation state; the port pins whole cel ids.
+const POSE_VARIANTS: &[(u32, i16, u32)] = &[
+    (13, 0, 1),
+    (13, 1, 2),
+    (13, 2, 3),
+    (13, 3, 4),
+    (16, 0, 1),
+    (16, 1, 2),
+    (16, 2, 3),
+    (16, 3, 4),
+];
+
+/// The mood → POSE-entry re-select (readout 002 §2): the mood relay's
+/// SelectEntry(pose) ← entry[+6] (`1110:16a9`) re-selects the variant when
+/// a measured mood row exists. Demo-scoped MEASURED rows only — design 13
+/// (Matt): mood 11 → X2 (POSE 1301 "points"), 16 → X3 (1302 "arms
+/// crossed"), 18 → X1 (1300 "hands in pockets"); moods 4/2 showed no
+/// visible change (absent). Design 16 (Gary) has NO rows: every school
+/// Gary cel change is arm-driven (16102 → 16152 → 16102), his staged pose
+/// 0 stands. The runtime mood-DB entry+6 is not in any RF [VERIFY] — do
+/// not generalize beyond these rows.
+const MOOD_POSE: &[(u32, i16, i16)] = &[(13, 11, 1), (13, 16, 2), (13, 18, 0)];
+
+/// The mood re-select row for a (design, mood) query, if measured.
+pub fn mood_pose_of(design: u32, mood: i16) -> Option<i16> {
+    MOOD_POSE
+        .iter()
+        .find(|(d, m, _)| *d == design && *m == mood)
+        .map(|(_, _, pose)| *pose)
 }
 
-/// The measured cel table (law 4).
-const MEASURED_CELS: &[MeasuredCel] = &[
-    // Gary, pose 1 (the demo's staged pose in every scene-14/20 shot):
-    // frame-exact vs f00002 tl(245,77) MAE 12.57; f00098 tl(252,75) MAE
-    // 16.32; f00080 tl(247,86) MAE 28.56 (step-3 scan, counter/couch
-    // occlusion included in score).
-    MeasuredCel { slot: 6, pose: 1, stem: "ACTORS3", id: 16402 },
-];
+/// The +50 mirror-family arm digit (readout §1.3/§2: `+50 ⇔ field37≠field35`
+/// @ MAIN16 `1050:1fd7` — the arm appends 50 to the variant-selected base
+/// without changing the X digit). The ARM PREDICATE lives on
+/// [`crate::state::ActorState::armed`] (facing ≠ materialization facing);
+/// demo rows: Matt walk-in (mat 1) → 13152; Gary op-4 6|2 → 16152;
+/// op-4 6|0 → 16102; Matt op-4 3|1 → arm OFF → 13252.
+pub const VARIANT_OR50: u32 = 50;
+
+/// The body BASE for a (slot, pose, arm) query: `design×1000 +
+/// variant×100 + (+50 arm)` (asm `FUN_1050_1dfd` @ MAIN16 `1050:1e3b-1e4f`,
+/// readout §1.1). `None` = an unmeasured (design, pose) row — the caller
+/// logs the honest miss; the id is never invented.
+pub fn actor_base_of(slot: i16, pose: i16, arm: bool) -> Option<u32> {
+    let design = design_of_slot(slot)?;
+    let x = POSE_VARIANTS
+        .iter()
+        .find(|(d, p, _)| *d == design && *p == pose)
+        .map(|(_, _, x)| *x)?;
+    Some(design * 1000 + x * 100 + if arm { VARIANT_OR50 } else { 0 })
+}
+
+/// The body cel id for a base: the +2 idle sprite (composite proxy
+/// view+0x46, asm `1050:0425` — 16402 105×221 / 13402 86×235 / 13152).
+pub fn actor_body_id(slot: i16, pose: i16, arm: bool) -> Option<u32> {
+    actor_base_of(slot, pose, arm).map(|base| base + 2)
+}
 
 /// A resolved, ready-to-compose actor cel with its window offset (law 3).
 pub struct ResolvedCel {
@@ -200,14 +261,15 @@ impl<'a> CelResolver<'a> {
         })
     }
 
-    /// The actor cel for (slot, pose): measured table → id → decode +
-    /// anchor offset (law 3). Unmeasured queries return `None` and are
-    /// recorded in `misses` — never invented.
-    pub fn actor_cel(&mut self, slot: i16, pose: i16) -> Option<ResolvedCel> {
-        let row = MEASURED_CELS.iter().find(|r| r.slot == slot && r.pose == pose);
-        let resolved = row.and_then(|r| {
-            let image = self.assets.im08(r.stem, r.id as i16)?;
-            let (ax, ay) = self.anchor_of(r.stem, r.id)?;
+    /// The actor BODY cel for (slot, pose, arm): the POSE-variant law →
+    /// base → id `base+2` → decode + anchor offset (law 3). Unmeasured
+    /// queries return `None` and are recorded in `misses` — never invented.
+    pub fn actor_cel(&mut self, slot: i16, pose: i16, arm: bool) -> Option<ResolvedCel> {
+        let id = actor_body_id(slot, pose, arm);
+        let resolved = id.and_then(|id| {
+            let stem = actors_stem(id)?;
+            let image = self.assets.im08(stem, id as i16)?;
+            let (ax, ay) = self.anchor_of(stem, id)?;
             Some(ResolvedCel {
                 image,
                 offset: (ax - PIN_X, ay - PIN_Y),
@@ -217,6 +279,23 @@ impl<'a> CelResolver<'a> {
             self.misses.push((slot, pose));
         }
         resolved
+    }
+
+    /// The actor MOUTH overlay cel for the same query: `base + 30 + set×5 +
+    /// shape` (asm `1050:21f5-2229`, readout §2.1 — the band-30 viseme set;
+    /// the base carries the +50 arm, so an ARMED speaker draws the +50
+    /// mouth twins, e.g. Matt 13182). No miss log: the body resolution for
+    /// the same query already logged it (the mouth never draws without its
+    /// body).
+    pub fn actor_mouth_cel(&mut self, slot: i16, pose: i16, arm: bool) -> Option<ResolvedCel> {
+        let id = actor_base_of(slot, pose, arm).map(crate::mouth::mouth_cel_id)?;
+        let stem = actors_stem(id)?;
+        let image = self.assets.im08(stem, id as i16)?;
+        let (ax, ay) = self.anchor_of(stem, id)?;
+        Some(ResolvedCel {
+            image,
+            offset: (ax - PIN_X, ay - PIN_Y),
+        })
     }
 
     /// The Im08 header anchor (BE i16 pair @0: anchor_y, anchor_x) read

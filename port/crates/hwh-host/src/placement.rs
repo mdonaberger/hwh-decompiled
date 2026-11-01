@@ -1,18 +1,24 @@
 // law: op-18/3/15 placement — HHI_FORMAT.md §4 (the serializer-verified
 // opcode table; MAIN16.DLL file offset 0x5561d pushes op 18 with format
-// `<< %2hd %2hd %2hd` then per record ` %2hd %3hd %3hd %2hd %2hd %2hd`):
+// `<< %2hd %2hd %2hd` then per record ` %2hd %3hd %3hd %2hd %2hd %2hd`).
+// FIELD ORDER corrected by readout 002 (2026-10-31, golden-proven: the
+// doc's former `pose mood` names for fields 4/5 mis-selected every pose —
+// scene-20 Gary pose 0 → 16102 fits 19.8 vs 39.9 for the old parse's
+// 16402):
 //
-//   op 18 — scene change / shot header: `<< 18 sceneId count (slot x y pose
-//           mood z)×count >>`. Records carry NO entry/exit-direction fields.
+//   op 18 — scene change / shot header: `<< 18 sceneId count (slot x y z
+//           pose mood)×count >>` — z is the 4th field, pose the 5th, mood
+//           the 6th. Records carry NO entry/exit-direction fields.
 //           Coordinates are RAW SIGNED stage pixels against a ~500×250
 //           backdrop (HHI_FORMAT.md "Coordinate space" note): negatives are
 //           offstage positions authored directly in the play text (bioclass
 //           stages record `6 -102 43 …`); there is NO scaling between the
 //           text form and the engine's token stores anywhere in MAIN16.DLL.
 //   op  3 — absolute move: `<< 3 slot x y >>`.
-//   op 15 — animate movement: `<< 15 slot dx dy mode >>`; a nonzero `mode`
-//           byte generates the "enters from offstage left/right" UI strings
-//           (MAIN16.DLL 0x38351-0x3835d) — display text, not positioning.
+//   op 15 — walk start: `<< 15 slot x y pose >>` — (x, y) is the ABSOLUTE
+//           walk START (not a delta: golden glide (237,54) → (115,50),
+//           readout 002 §1); the 4th field is the walk's POSE entry
+//           (demo `<< 15 3 237 54 0 >>` = Matt POSE 1300, X=1 → 13152).
 //
 // The playback applier is LOCATED (readout 009 §7): ActionSequence::runStage
 // @ MAIN16 `1178:03c8`, instruction-type jump table `1178:0x564` — these
@@ -82,15 +88,16 @@ pub fn scene_backdrop_cel(scene_id: i16) -> u32 {
     ((scene_id as i32) + 24) as u32 * 10
 }
 
-/// One op-18 staging record: `slot x y pose mood z`, raw signed stage pixels.
+/// One op-18 staging record: `slot x y z pose mood` (readout 002 re-key —
+/// pose is the 5th field, mood the 6th), raw signed stage pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Placement {
     pub slot: i16,
     pub x: i16,
     pub y: i16,
+    pub z: i16,
     pub pose: i16,
     pub mood: i16,
-    pub z: i16,
 }
 
 /// An op-18 shot: scene id plus the staged records in file order.
@@ -101,7 +108,7 @@ pub struct Shot {
 }
 
 /// Decode an op-18 command's arg vector (the tokens after `18`):
-/// `sceneId count (slot x y pose mood z)×count`.
+/// `sceneId count (slot x y z pose mood)×count` (readout 002 re-key).
 ///
 /// Returns `None` when the command is not an op 18 or the arg shape is
 /// malformed — callers decide whether that is an error (the engine's own
@@ -121,9 +128,9 @@ pub fn decode_shot(args: &[String]) -> Option<Shot> {
             slot: rec[0].parse().ok()?,
             x: rec[1].parse().ok()?,
             y: rec[2].parse().ok()?,
-            pose: rec[3].parse().ok()?,
-            mood: rec[4].parse().ok()?,
-            z: rec[5].parse().ok()?,
+            z: rec[3].parse().ok()?,
+            pose: rec[4].parse().ok()?,
+            mood: rec[5].parse().ok()?,
         });
     }
     Some(Shot { scene_id, actors })
@@ -157,25 +164,25 @@ pub fn absolute_move_of(cmd: &Command) -> Option<AbsoluteMove> {
     })
 }
 
-/// An op-15 animated move: `slot dx dy mode` (deltas are raw signed stage
-/// pixels; `mode` semantics per the module header law).
+/// An op-15 walk start: `slot x y pose` — (x, y) ABSOLUTE (the glide's
+/// from-end; readout 002 §1), pose = the walk's POSE entry (readout 002 §2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DeltaMove {
+pub struct WalkStart {
     pub slot: i16,
-    pub dx: i16,
-    pub dy: i16,
-    pub mode: i16,
+    pub x: i16,
+    pub y: i16,
+    pub pose: i16,
 }
 
 /// Decode an op-15 `Command`.
-pub fn delta_move_of(cmd: &Command) -> Option<DeltaMove> {
+pub fn walk_start_of(cmd: &Command) -> Option<WalkStart> {
     if cmd.op != 15 || cmd.args.len() != 4 {
         return None;
     }
-    Some(DeltaMove {
+    Some(WalkStart {
         slot: cmd.args[0].parse().ok()?,
-        dx: cmd.args[1].parse().ok()?,
-        dy: cmd.args[2].parse().ok()?,
-        mode: cmd.args[3].parse().ok()?,
+        x: cmd.args[1].parse().ok()?,
+        y: cmd.args[2].parse().ok()?,
+        pose: cmd.args[3].parse().ok()?,
     })
 }

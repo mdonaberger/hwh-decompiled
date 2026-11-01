@@ -19,6 +19,7 @@
 pub mod captions;
 pub mod cel_resolution;
 pub mod dispatch;
+pub mod mouth;
 pub mod paras;
 pub mod state;
 pub mod timeline;
@@ -27,12 +28,13 @@ pub use captions::{all_pages, page_at};
 pub use paras::{para_window, PARA_WINDOWS};
 
 pub use cel_resolution::{
-    actors_stem, design_of_slot, scene_stem, window_offset_of, CelResolver, MeasuredCel, PIN_X,
-    PIN_Y,
+    actor_base_of, actor_body_id, actors_stem, design_of_slot, mood_pose_of, scene_stem,
+    window_offset_of, CelResolver, VARIANT_OR50, PIN_X, PIN_Y,
 };
-pub use dispatch::{apply, walk_play, ApplyError, WalkStats};
-pub use state::{ActorState, EngineState};
+pub use dispatch::{apply, walk_play, ApplyError, WalkProgress, WalkStats};
+pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SET, MOUTH_SHAPE};
+pub use state::{ActorState, EngineState, Glide, PendingWalk, WALK_MAT_FACING, WALK_TICKS};
 pub use timeline::{
-    EventLog, Timeline, TimelineEvent, DRAIN_TITLE_DELAY_TICKS, TICKS_PER_SECOND,
-    TITLE_HOLD_TICKS,
+    EventLog, Timeline, TimelineEvent, DRAIN_TITLE_DELAY_TICKS, GAP_FIRE_TICKS,
+    SPEECH_LEAD_TICKS, TICKS_PER_SECOND, TITLE_HOLD_TICKS,
 };

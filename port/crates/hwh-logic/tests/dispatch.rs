@@ -23,9 +23,9 @@ fn op1_sets_pose_through_the_real_path() {
             slot: 6,
             x: 57,
             y: 42,
-            pose: 1,
-            mood: 3,
-            z: 7,
+            z: 1,
+            pose: 3,
+            mood: 7,
         }],
     });
     apply(&cmd(1, &[6, 5]), 10, &mut state, &mut events, &mut cels, &mut host)
@@ -49,9 +49,9 @@ fn op2_sets_mood_and_op4_sets_facing() {
             slot: 6,
             x: 57,
             y: 42,
-            pose: 1,
-            mood: 3,
-            z: 7,
+            z: 1,
+            pose: 3,
+            mood: 7,
         }],
     });
     apply(&cmd(2, &[6, 14]), 0, &mut state, &mut events, &mut cels, &mut host)
@@ -75,9 +75,9 @@ fn op3_absolute_move_raw_signed_pixels() {
             slot: 6,
             x: 116,
             y: 59,
-            pose: 1,
-            mood: 0,
-            z: 2,
+            z: 1,
+            pose: 0,
+            mood: 2,
         }],
     });
     // demo scene 20: Matt enters offstage — absolute move to (115, 50)
@@ -93,7 +93,7 @@ fn op3_absolute_move_raw_signed_pixels() {
 }
 
 #[test]
-fn op15_delta_move_wraps_16bit_and_records_mode() {
+fn op15_walk_start_materializes_at_the_absolute_point() {
     let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
     let mut cels = CelResolver::new(&assets);
@@ -105,26 +105,27 @@ fn op15_delta_move_wraps_16bit_and_records_mode() {
             slot: 6,
             x: 116,
             y: 59,
-            pose: 1,
-            mood: 0,
-            z: 2,
+            z: 1,
+            pose: 0,
+            mood: 2,
         }],
     });
-    // demo: `<< 15 3 237 54 0 >>` — Matt unstaged; delta from (0,0) [VERIFY
-    // start point], then op 3 pins (115,50) either way.
+    // demo: `<< 15 3 237 54 0 >>` — the ABSOLUTE walk start + pose 0
+    // (readout 002 §1/§2 re-key); the op-3 lands the glide.
     apply(&cmd(15, &[3, 237, 54, 0]), 0, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 15");
     assert_eq!((state.actors[&3].x, state.actors[&3].y), (237, 54));
-    assert_eq!(events.len(), 1, "the move mode is recorded as an event");
+    assert_eq!(state.actors[&3].pose, 0, "the op-15's POSE entry selects the walk cel");
+    assert_eq!(events.len(), 1, "the walk start is recorded as an event");
     assert!(matches!(
         &events[0],
-        hwh_logic::TimelineEvent::MoveMode { slot: 3, dx: 237, dy: 54, mode: 0, .. }
+        hwh_logic::TimelineEvent::WalkStart { slot: 3, x: 237, y: 54, pose: 0, .. }
     ));
 
     // 16-bit wrapping is behavior (PLAN.md:285)
     apply(&cmd(15, &[3, 32767, 32767, 0]), 0, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 15 wrap");
-    assert_eq!(state.actors[&3].x, (237i16).wrapping_add(32767));
+    assert_eq!(state.actors[&3].x, 32767);
 }
 
 #[test]
@@ -140,9 +141,9 @@ fn op16_visibility_and_op19_state_apply_at_dispatch() {
             slot: 6,
             x: 116,
             y: 59,
-            pose: 1,
-            mood: 0,
-            z: 2,
+            z: 1,
+            pose: 0,
+            mood: 2,
         }],
     });
     // demo exits: `<< 16 6 0 >>` (slot, state) order proven from w41-visjj
@@ -170,9 +171,9 @@ fn op13_beat_is_an_event_not_state() {
             slot: 6,
             x: 57,
             y: 42,
-            pose: 1,
-            mood: 3,
-            z: 7,
+            z: 1,
+            pose: 3,
+            mood: 7,
         }],
     });
     let before = state.actors[&6].clone();

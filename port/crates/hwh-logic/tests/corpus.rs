@@ -25,10 +25,20 @@ fn demo_walks_end_to_end_headless() {
     let mut events = EventLog::new();
     let mut cels = CelResolver::new(&assets);
     let mut commands_seen = 0usize;
-    let stats = walk_play(&play, &mut cels, &mut host, &mut timeline, &mut events, &mut |idx, _tick, _cmd, _frame| {
-            commands_seen = idx + 1;
-        })
-        .expect("demo walk applies without panic");
+    let stats = walk_play(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &[],
+        &mut |p, _frame| {
+            if let hwh_logic::WalkProgress::Command { index, .. } = p {
+                commands_seen = index + 1;
+            }
+        },
+    )
+    .expect("demo walk applies without panic");
 
     assert_eq!(stats.commands, 69, "demo.hhi carries exactly 69 commands");
     assert_eq!(commands_seen, 69);
@@ -40,6 +50,13 @@ fn demo_walks_end_to_end_headless() {
     assert_eq!(stats.scene, 20, "the last op-18 leaves scene 20 (the school)");
     assert_eq!(stats.actors_staged, 2, "scene 20 stages Gary; Matt materializes on his move ops");
     assert!(stats.applied_ticks.windows(2).all(|w| w[1] >= w[0]));
+    // The readout-002 arrival law: the walk-in's ops stamp at P13's
+    // arrival (3675 − 60), inside the walk's stamp list.
+    assert!(
+        stats.applied_ticks.contains(&3615),
+        "the op-15/op-3 pair stamps at the line arrival 3615: {:?}",
+        &stats.applied_ticks[stats.applied_ticks.len().saturating_sub(12)..]
+    );
     // R1' notes: the ONE empty beat para (`<< 7 6 >><< 5 822 >>` at the
     // school cut) is unbound and reported — never a silent fallback.
     assert_eq!(stats.para_unbound.len(), 1, "exactly the empty school-cut op-7 is unbound: {:?}", stats.para_unbound);
@@ -81,8 +98,9 @@ fn first_shot_resolves_through_the_measured_rows() {
     let bg = cels.scene_backdrop(380).expect("SCENES2#380 decodes");
     assert_eq!((bg.width, bg.height), (500, 250));
 
-    // Gary (slot 6, pose 1) → the frame-verified row
-    let gary = cels.actor_cel(6, 1).expect("measured row: slot 6 pose 1");
+    // Gary (slot 6, pose 3, un-armed) → the frame-verified phone row
+    // (readout-002 re-key: the demo's op-18 records carry pose in field 5)
+    let gary = cels.actor_cel(6, 3, false).expect("variant row: slot 6 pose 3");
     assert_eq!((gary.image.width, gary.image.height), (105, 221));
     // pin law: anchor (129,21) − (11,7) = window offset (118,14)
     assert_eq!(gary.offset, (118, 14));
@@ -93,9 +111,20 @@ fn first_shot_resolves_through_the_measured_rows() {
         "matches the f00002 measured top-left"
     );
 
-    // unmeasured (slot, pose) rows MISS — never invented
-    assert!(cels.actor_cel(3, 1).is_none());
-    assert!(cels.misses.contains(&(3, 1)));
+    // Matt (slot 3, pose 3) resolves the design-13 "phone" row
+    // (13402, readout 002 §2); the +50 arm (armed=true) → the walk-in's
+    // 13152 (the materialization-facing law, readout 002 §2); Lilly (2,3)
+    // stays an honest miss after the re-key (scaled art, law 5) — ids are
+    // never invented.
+    assert_eq!(hwh_logic::actor_body_id(3, 3, false), Some(13402));
+    assert_eq!(hwh_logic::actor_body_id(3, 0, true), Some(13152));
+    assert_eq!(hwh_logic::actor_body_id(6, 0, false), Some(16102));
+    assert_eq!(hwh_logic::actor_body_id(2, 3, false), None);
+    let matt = cels.actor_cel(3, 3, false).expect("Matt phone row resolves");
+    assert_eq!((matt.image.width, matt.image.height), (86, 235));
+    // the scaled-art query must have gone through the resolver to log
+    assert!(cels.actor_cel(2, 3, false).is_none(), "Lilly pose 3 is unmeasured");
+    assert!(cels.misses.contains(&(2, 3)), "Lilly stays an honest miss");
 }
 
 #[test]

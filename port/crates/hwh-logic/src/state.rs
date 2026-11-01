@@ -7,11 +7,15 @@
 // live in the FUN_1148_* recorder band, HHI_FORMAT.md:247-258), so dispatch
 // maintains actors keyed by slot exactly as the op-18 records name them.
 //
-// State fields per opcode (HHI_FORMAT.md §4):
-//   op 18 record `slot x y pose mood z` → position/pose/mood/z (raw signed
+// State fields per opcode (HHI_FORMAT.md §4, field order re-keyed per
+// readout 002 — pose is the 5th field, mood the 6th):
+//   op 18 record `slot x y z pose mood` → position/pose/mood/z (raw signed
 //        stage pixels; negatives are offstage and pass through unclamped —
 //        placement.rs law, bioclass stages `6 -102 43 …`).
-//   op 3 `slot x y` → absolute position.  op 15 `slot dx dy mode` → delta.
+//   op 3 `slot x y` → absolute position.
+//   op 15 `slot x y pose` → the ABSOLUTE walk start + POSE entry (readout
+//        002 §1/§2: golden glide (237,54) → (115,50); the port's former
+//        delta reading materialized (−122,−4) — mirrored, wrong side).
 //   op 1 `slot pose`; op 2 `charId moodId` [VERIFY]; op 4 `slot facing`.
 //   op 16 `slot state` → visibility (v0 applies AT DISPATCH — the doc notes
 //        the real engine applies it at the para's speech completion,
@@ -24,6 +28,66 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+
+/// The op-15/op-3 WALK duration in ticks: golden-measured Matt glide
+/// 3615→3660 (readout 000 §3.3, new-ink track t3615 sliver → t3660 static).
+/// [VERIFY] — no engine constant recovered; the engine-side record is
+/// MoveOverTicks with speed thing+0x36 (readout §3.1 op 5/10), whose tick
+/// count is runtime state.
+pub const WALK_TICKS: u16 = 45;
+
+/// The armed speech mouth (readout 000 §2): the op-7 speaker bound to its
+/// measured para window — ONE type with [`crate::mouth::MouthArm`], whose
+/// module owns the open/closed evaluation law. Re-exported here because the
+/// engine state carries it.
+pub use crate::mouth::MouthArm;
+
+/// The op-15 record awaiting its op-3 landing (the walk-in pair, readout
+/// 002 §1): the op-15's `(x, y)` are the ABSOLUTE walk START and `pose`
+/// its POSE entry. When the paired op-3 lands (same para line), the port
+/// arms ONE glide `from = (x, y)`, `to = op-3 (x, y)` over [`WALK_TICKS`],
+/// starting at the para window start − [`crate::timeline::SPEECH_LEAD_TICKS`]
+/// (the line-arrival law; the op-15's own stamp is the fallback when no
+/// para window is open, e.g. direct-apply tests).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PendingWalk {
+    pub slot: i16,
+    pub x: i16,
+    pub y: i16,
+    pub pose: i16,
+    /// The op-15's stamp — the glide's t0 fallback (no-window case).
+    pub stamp: u16,
+}
+
+/// One armed linear glide (the port minimum for the engine's
+/// MoveOverTicks, readout §3.1 op 5): the actor's DRAWN position lerps
+/// `from → to` across [start, start+ticks) and holds at `to`. Readout 002:
+/// golden glide [3615, 3660) = P13 window 3675 − 60, (237,54) → (115,50).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Glide {
+    pub slot: i16,
+    pub from: (i16, i16),
+    pub to: (i16, i16),
+    pub start: u16,
+    pub ticks: u16,
+}
+
+impl Glide {
+    /// The drawn stage position at golden `tick` (16-bit-safe elapsed).
+    pub fn position_at(&self, tick: u16) -> (i32, i32) {
+        let elapsed = tick.wrapping_sub(self.start) as i32;
+        if elapsed >= self.ticks as i32 {
+            return (self.to.0 as i32, self.to.1 as i32);
+        }
+        let e = elapsed.max(0);
+        let dx = self.to.0 as i32 - self.from.0 as i32;
+        let dy = self.to.1 as i32 - self.from.1 as i32;
+        (
+            self.from.0 as i32 + dx * e / self.ticks as i32,
+            self.from.1 as i32 + dy * e / self.ticks as i32,
+        )
+    }
+}
 
 /// One staged actor's engine record (the op-18 fields plus the actionset
 /// state the later ops mutate).
@@ -39,11 +103,25 @@ pub struct ActorState {
     pub z: i16,
     /// op 4 facing (`0` front, `1` left, `2` right, `3` back — doc "approx").
     pub facing: i16,
+    /// field35 — the facing AT MATERIALIZATION (readout 002 §2: the +50 arm
+    /// law is `+50 ⇔ field37 ≠ field35`, MAIN16 `1050:1fd7`): 0 for an
+    /// op-18-staged actor (Gary school: staged OFF → op-4 6|2 ON → op-4
+    /// 6|0 OFF); the UNSET WALK MARKER for an op-15/op-3 walk
+    /// materialization — the op-15's materialized facing ≠ field35's
+    /// staged default (readout 002 §2), and every demo op-4 (0/1/2) stays
+    /// ≠ it, so the walk-in Matt's arm is ON from materialization THROUGH
+    /// all his school poses (13152 → 13252 → 13152 → 13352, all +50).
+    pub mat_facing: i16,
     /// op 16 visibility (v0: applied at dispatch — see module header).
     pub visible: bool,
     /// op 19 actor state.
     pub state: i16,
 }
+
+/// The unset walk-marker facing: an op-15/op-3 walk materialization stores
+/// this in field35 — no real facing (0/1/2) equals it, so the +50 arm is
+/// ON from materialization through any op-4 (readout 002 §2).
+pub const WALK_MAT_FACING: i16 = -1;
 
 impl ActorState {
     /// Build from an op-18 staging record (the staging fields are the
@@ -57,9 +135,33 @@ impl ActorState {
             mood: p.mood,
             z: p.z,
             facing: 0,
+            mat_facing: 0,
             visible: true,
             state: 0,
         }
+    }
+
+    /// The +50 arm (readout 002 §2): ON ⇔ the current facing ≠ the
+    /// materialization facing (`1050:1fd7`). Gary school: staged (0,0) →
+    /// off (16102); op-4 6|2 → 2≠0 on (16152); op-4 6|0 → 0=0 off (16102).
+    /// Matt: walk materialization mat = the unset marker → ON always
+    /// (13152 → 13252 → 13152 → 13352, all +50).
+    pub fn armed(&self) -> bool {
+        self.facing != self.mat_facing
+    }
+
+    /// The mood re-select (readout 002 §2): a measured mood row re-selects
+    /// the POSE ENTRY (first-op-2-per-line mood — the walk drops same-line
+    /// re-arms). Demo-scoped measured rows, design 13 only: 11→X2 (pose 1),
+    /// 16→X3 (pose 2), 18→X1 (pose 0); unmapped moods (4/2 for Matt, every
+    /// Gary mood) leave the staged pose — never generalized.
+    pub fn resolved_pose(&self) -> i16 {
+        crate::cel_resolution::mood_pose_of(self.design(), self.mood).unwrap_or(self.pose)
+    }
+
+    /// The actor's design band (law 2: design = 10 + slot).
+    pub fn design(&self) -> u32 {
+        crate::cel_resolution::design_of_slot(self.slot).unwrap_or(0)
     }
 }
 
@@ -91,6 +193,27 @@ pub struct EngineState {
     /// title 2 vanishes exactly at the scene-20 shot, f00114 t3255, while
     /// its hold would run to 3302 — readout 002 §1 window table).
     pub title_active: Option<(String, u16)>,
+    /// The armed speech mouth (readout 000 §2) — see [`MouthArm`]. Cleared
+    /// by restage (the engine's composite reset, `1050:2248`), replaced by
+    /// the next bound op-7; its window end disarms the DRAW.
+    pub mouth: Option<MouthArm>,
+    /// The op-15 delta awaiting its op-3 (readout §3.3) — see
+    /// [`PendingWalk`]. Cleared by restage or consumed by the matching op 3.
+    pub pending_walk: Option<PendingWalk>,
+    /// The armed glides (readout §3.3: the op-15/op-3 walk-in) — see
+    /// [`Glide`]. Cleared by restage.
+    pub glides: Vec<Glide>,
+    /// The para window the current line rides in ([start, end) — set by the
+    /// walk when a bound op-7 opens a para, readout 002 §1). The walk-in's
+    /// glide start = window start − [`crate::timeline::SPEECH_LEAD_TICKS`]
+    /// (the engine fires the line's move ops at the line's ARRIVAL). Cleared
+    /// by restage and by an unbound op-7.
+    pub para_window: Option<(u16, u16)>,
+    /// The line's armed mood slots (the engine's ArmStateOp drops a
+    /// same-class re-arm while the slot is armed — `1160:0345-034a`,
+    /// readout 002 §1: the FIRST op-2 per line wins). Cleared per line
+    /// (each op-7) and by restage.
+    pub line_armed_moods: std::collections::BTreeSet<i16>,
 }
 
 impl EngineState {
@@ -107,6 +230,14 @@ impl EngineState {
         // A scene change replaces the title overlay (see field doc — the
         // op-9 hold does NOT survive a restage; golden f00114 t3255).
         self.title_active = None;
+        // The composite reset drops the speech mouth + any armed movement
+        // (the engine's hide-path band purge `FUN_1050_235e` + composite
+        // reset `1050:2248`, readout 000 §1.2/§1.3).
+        self.mouth = None;
+        self.pending_walk = None;
+        self.glides.clear();
+        self.para_window = None;
+        self.line_armed_moods.clear();
         self.actors.clear();
         for rec in &shot.actors {
             self.actors.insert(rec.slot, ActorState::from_placement(*rec));
@@ -140,6 +271,7 @@ impl EngineState {
             mood: 0,
             z: 0,
             facing: 0,
+            mat_facing: 0,
             visible: true,
             state: 0,
         })

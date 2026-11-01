@@ -19,10 +19,13 @@
 //
 // The stepping law (each rule [VERIFY] unless quoted above):
 //   R1' op 7 with a bound window (`paras::para_window`, text identity) →
-//       stamp = window.start; the para is open until window.end. An
-//       unbound op 7 (the empty beat para — demo `<< 7 6 >><< 5 822 >>`)
-//       rides the current tick and logs a resolver-miss style note —
-//       never a silent ordered-fallback.
+//       stamp = window.start − SPEECH_LEAD_TICKS: the LINE ARRIVAL (readout
+//       002 §1 — the engine fires the line's ops at arrival; speech opens
+//       60 ticks later at the window start). The para is open until
+//       window.end; the mouth arm carries the window, so its DRAW still
+//       starts at window.start. An unbound op 7 (the empty beat para —
+//       demo `<< 7 6 >><< 5 822 >>`) rides the current tick and logs a
+//       resolver-miss style note — never a silent ordered-fallback.
 //   R2' a stage op (18/9) due while a para is open stamps at window.END
 //       (+0): the golden onsets 1035/1470/2025/2445/2715/2865/3135 are
 //       para ends; the decisive 2865 (= P11.end) is 15 ticks BEFORE
@@ -34,9 +37,12 @@
 //   R4' op 16 while a para is open stamps at window.end and CLOSES the
 //       para (the engine applies op-16 at the para's speech completion,
 //       FUN_1158_2daa +0x92, main16_raw.c:30228-30242) — this carries the
-//       demo walk's final tick to 4830 (P19.end). Every other op (5/4/2/
-//       13/15/3/19 and opaques) rides the current tick — mid-para sounds
-//       and actionsets are corpus-normal (`<< 7 6 >>Bye. << 4 6 2 >>…`).
+//       demo walk's final tick to 4830 (P19.end; Gary's exit 4605 =
+//       P18.end, readout 002 §1). Every other op rides at its class law:
+//       state ops (2/4/19) at window_start (or window_start − 45 after an
+//       exit gap, GAP_FIRE_TICKS), moves (3/15) at the cursor (= arrival),
+//       sounds at the cursor. Mid-para sounds and actionsets are
+//       corpus-normal (`<< 7 6 >>Bye. << 4 6 2 >>…`).
 //   R5  stamps are monotonic by construction: every computed stamp is the
 //       wrap-aware max of the cursor and the computed tick.
 #![allow(dead_code)]
@@ -57,6 +63,23 @@ pub const DRAIN_TITLE_DELAY_TICKS: u16 = 45;
 /// Title hold before the next stage op: 60 ticks (durations.json: title
 /// window 106.0→108.0 s over black; "hold 60"). [VERIFY] — one anchor.
 pub const TITLE_HOLD_TICKS: u16 = 60;
+
+/// The speech-synthesis LEAD (readout 002 §1): the engine fires a para
+/// line's ops at the line's ARRIVAL while speech (caption + mouth) starts
+/// 60 ticks later — golden glide [3615,3660) = P13 window 3675 − 60. One
+/// engine-observable instance in the demo (the demo's only move);
+/// [VERIFY] PrepareToSpeakText `1158:39be` is the likely site. NB: this is
+/// NOT the title hold's 60 (a different mechanism — do not conflate).
+pub const SPEECH_LEAD_TICKS: u16 = 60;
+
+/// The exit-gap fire law (readout 002 §1): state ops (2/4/19) of a para
+/// that follows an op-16 EXIT by more than [`GAP_FIRE_TICKS`] of dead air
+/// fire at window_start − 45 — the engine walked the line during the gap
+/// (golden: Matt's mood-16 re-select measured in (4635,4665] = P19's
+/// window 4710 − 45, after Gary's 4605 exit). All other state ops fire at
+/// window_start — inside the measured brackets for P14/P15/P16
+/// ((3735,3765] / (3915,3945] / (4080,4095], readout 002 §1).
+pub const GAP_FIRE_TICKS: u16 = 45;
 
 /// A stamped playback event (the op 5/7/9/13/17 + opaque-op 8/12/14
 /// emission surface; no audio, no caption rendering — P2/P3).
@@ -83,14 +106,14 @@ pub enum TimelineEvent {
         surface_raw: String,
         replacement_raw: String,
     },
-    /// op 15 movement mode note (the enter-from-offstage meaning is display
-    /// text per HHI_FORMAT.md §4 — recorded, not positioning logic).
-    MoveMode {
+    /// op 15 walk start (readout 002 §1/§2: `(slot, x, y, pose)` — the
+    /// ABSOLUTE glide start + POSE entry; recorded, not positioning logic).
+    WalkStart {
         tick: u16,
         slot: i16,
-        dx: i16,
-        dy: i16,
-        mode: i16,
+        x: i16,
+        y: i16,
+        pose: i16,
     },
     /// Ops 8/12/14 and any other id outside the handled set: retained
     /// verbatim with their raw args — never silently dropped (ticket 007;
@@ -114,6 +137,13 @@ pub struct Timeline {
     drain_stamp: Option<u16>,
     /// R3: ticks before which no stage op may apply (a fired title holds).
     hold_until: u16,
+    /// The exit-gap fire law (GAP_FIRE_TICKS): the para end an op-16 exit
+    /// closed, if any — the NEXT bound para consults it (readout 002 §1:
+    /// P19's mood fired ≤4665 = 4710 − 45 after Gary's 4605 exit).
+    last_exit_end: Option<u16>,
+    /// Whether the open para follows an exit gap (state ops fire at
+    /// window_start − 45); set at the op-7 bind, consulted by state ops.
+    exit_gap: bool,
     /// R1' resolver-miss style notes (unbound op 7s); drained by the walk.
     notes: Vec<String>,
 }
@@ -125,6 +155,8 @@ impl Default for Timeline {
             para_window: None,
             drain_stamp: None,
             hold_until: 0,
+            last_exit_end: None,
+            exit_gap: false,
             notes: Vec::new(),
         }
     }
@@ -214,6 +246,7 @@ impl Timeline {
             7 => {
                 self.note_unbound(cmd);
                 self.drain_stamp = None; // a new para breaks the drain chain
+                self.exit_gap = false;
                 self.tick
             }
             // Stage ops: R2' + R3' + R3.
@@ -226,34 +259,62 @@ impl Timeline {
                 stamp
             }
             // R4': op-16 while a para is open applies at the para's speech
-            // completion (window.end) and closes it.
+            // completion (window.end), closes it, and records the exit for
+            // the next para's gap-fire law (readout 002 §1).
             16 => {
                 let mut stamp = self.tick;
                 if let Some((_, end)) = self.para_window {
                     stamp = wrap_max(stamp, end);
                     self.para_window = None;
+                    self.last_exit_end = Some(stamp);
                 }
                 stamp
             }
-            // R4: everything else rides at the current tick.
+            // R4' state ops (readout 002 §1): fire at window_start — or at
+            // window_start − 45 when the para follows an exit gap (P19's
+            // mood measured in (4635,4665]). Outside a para they ride the
+            // cursor (the pre-school corpus behavior, unchanged).
+            2 | 4 | 19 => {
+                let target = match self.para_window {
+                    Some((ws, _)) if self.exit_gap => ws.wrapping_sub(GAP_FIRE_TICKS),
+                    Some((ws, _)) => ws,
+                    None => self.tick,
+                };
+                let stamp = wrap_max(self.tick, target);
+                self.tick = stamp;
+                stamp
+            }
+            // R4: everything else (moves/sounds/beats/op-1/opaques) rides at
+            // the current tick — for a para line that is the ARRIVAL (the
+            // op-7 already moved the cursor to window_start − 60), the
+            // readout-002 move-fire law for the op-15/op-3 pair.
             _ => self.tick,
         }
     }
 
-    /// The stamp a text-bound op 7 applies at (R1'): the para's window
-    /// start, para open until window.end. `para_text` is the text the walk
-    /// accumulated after the op 7 (Text spans + op-17 surface words). An
-    /// unbound para (empty text or no LUT window) rides the current tick
-    /// and logs a note — never a silent fallback.
+    /// The stamp a text-bound op 7 applies at (R1', readout 002 §1): the
+    /// LINE ARRIVAL — window.start − SPEECH_LEAD_TICKS (the engine fires
+    /// the line's ops at arrival; the mouth/caption open 60 ticks later at
+    /// the window start). The para is open until window.end; a para that
+    /// follows an op-16 exit by more than GAP_FIRE_TICKS sets the exit-gap
+    /// fire for its state ops. `para_text` is the text the walk accumulated
+    /// after the op 7 (Text spans + op-17 surface words). An unbound para
+    /// (empty text or no LUT window) rides the current tick and logs a
+    /// note — never a silent fallback.
     pub fn stamp_for_speak(&mut self, cmd: &Command, para_text: Option<&str>) -> u16 {
         match para_text.and_then(paras::para_window) {
             Some(w) => {
+                self.exit_gap = self
+                    .last_exit_end
+                    .map(|e| w.start.wrapping_sub(e) > GAP_FIRE_TICKS)
+                    .unwrap_or(false);
                 self.para_window = Some((w.start, w.end));
                 self.drain_stamp = None; // a new para breaks the drain chain
-                wrap_max(self.tick, w.start)
+                wrap_max(self.tick, w.start.wrapping_sub(SPEECH_LEAD_TICKS))
             }
             None => {
                 self.note_unbound(cmd);
+                self.exit_gap = false;
                 self.tick
             }
         }

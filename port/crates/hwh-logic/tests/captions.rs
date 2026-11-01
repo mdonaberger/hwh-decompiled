@@ -65,6 +65,41 @@ fn lut_carries_the_ticket003_corrected_pages() {
 }
 
 #[test]
+fn lut_carries_the_school_pages_per_readout_002_section3() {
+    // The school conversation (readout 002 §3 — 7/7 windows = the durations
+    // segments exactly; texts verbatim from durations/hhi).
+    assert_eq!(page_at(3674), None, "the pre-school band is bare");
+    assert_eq!(page_at(3675), Some("Hey man, what's going on?"));
+    assert_eq!(page_at(3764), Some("Hey man, what's going on?"));
+    assert_eq!(
+        page_at(3765),
+        Some("You should know! You stole Lilly! You are my friend, why would you do that?")
+    );
+    assert_eq!(
+        page_at(3945),
+        Some("Hey man, I'm sorry.  I didn't know it was so important.")
+    );
+    assert_eq!(page_at(4095), Some("Okay, we're cool.  I just want to stay friends."));
+    assert_eq!(page_at(4230), Some("Me too!"));
+    // P18 = 4 pages @ 4260/4320/4380/4500 (golden px 483/664/1222/719).
+    assert_eq!(page_at(4260), Some("Oh, by the way.  As long"));
+    assert_eq!(page_at(4319), Some("Oh, by the way.  As long"));
+    assert_eq!(page_at(4320), Some("as we're still friends, I think I"));
+    assert_eq!(page_at(4380), Some("should tell you that I signed you up to clean out the rat cages"));
+    assert_eq!(page_at(4500), Some("in biology class.  I'll see you later."));
+    assert_eq!(page_at(4604), Some("in biology class.  I'll see you later."));
+    // The Gary-exit gap and Matt's exit band are blank.
+    assert_eq!(page_at(4605), None, "the Gary-exit gap [4605,4710) is bare");
+    assert_eq!(page_at(4709), None);
+    assert_eq!(
+        page_at(4710),
+        Some("Let's see how much he likes peanut butter in his track shoes.")
+    );
+    assert_eq!(page_at(4829), Some("Let's see how much he likes peanut butter in his track shoes."));
+    assert_eq!(page_at(4830), None, "blank after Matt's 4830 exit");
+}
+
+#[test]
 fn every_page_is_single_line_atlas_text() {
     for text in hwh_logic::all_pages() {
         assert!(!text.contains('\n'), "single-line law");
@@ -120,8 +155,8 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     let plane = host.frame().plane();
     let actor = state.actors.values().next().expect("Gary staged");
     let resolved = cels
-        .actor_cel(actor.slot, actor.pose)
-        .expect("Gary pose-1 cel resolves");
+        .actor_cel(actor.slot, actor.resolved_pose(), actor.armed())
+        .expect("Gary staged cel resolves");
     let (ox, oy) = resolved.offset;
     let (gx, gy) = hwh_host::stage_to_window(actor.x as i32, actor.y as i32);
     let (gx, gy) = (gx + ox, gy + oy);

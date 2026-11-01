@@ -32,8 +32,8 @@ pub use compositor::{
 pub use framebuffer::{Framebuffer, Palette, STAGE_H, STAGE_W};
 pub use host::{HeadlessHost, Rect, RectBatch, RectCapError, TOO_MANY_RECTS, RECT_BATCH_CAP};
 pub use placement::{
-    absolute_move_of, decode_shot, delta_move_of, scene_backdrop_cel, shot_of, stage_to_window,
-    AbsoluteMove, DeltaMove, Placement, Shot, STAGE_ORIGIN,
+    absolute_move_of, decode_shot, scene_backdrop_cel, shot_of, stage_to_window, walk_start_of,
+    AbsoluteMove, Placement, Shot, WalkStart, STAGE_ORIGIN,
 };
 pub use pump::{sleep_one_tick, Pump, PUMP_PERIOD_MS, TICKS_PER_SECOND};
 pub use text::{

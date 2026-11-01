@@ -71,12 +71,31 @@ const PAGES: &[Page] = &[
     Page { start: 2880, end: 2912, text: "Bye." },
     Page { start: 2912, end: 3075, text: "Who does that Matt think he is.  He knew I was going to ask Lilly out." },
     Page { start: 3075, end: 3135, text: "He makes me so mad!" },
+    // ---- the school conversation (readout 002 §3): the LUT gap closed.
+    // Windows are the durations segments ×30 EXACTLY (7/7 frame-exact);
+    // texts are the durations/hhi para texts verbatim. P18 wraps to 4
+    // pages @ 4260/4320/4380/4500 (golden px 483/664/1222/719); the page
+    // word split is the one whose per-page ink matches those measured px
+    // (the same advance-table corroboration every page above carries) —
+    // [VERIFY] frame transcription of the 4 pages, paging law stays
+    // LUT-only. The band is blank over the Gary-exit gap [4605,4710) and
+    // after Matt's 4830 exit (the exits are the para-tail op-16s).
+    Page { start: 3675, end: 3765, text: "Hey man, what's going on?" },
+    Page { start: 3765, end: 3945, text: "You should know! You stole Lilly! You are my friend, why would you do that?" },
+    Page { start: 3945, end: 4095, text: "Hey man, I'm sorry.  I didn't know it was so important." },
+    Page { start: 4095, end: 4230, text: "Okay, we're cool.  I just want to stay friends." },
+    Page { start: 4230, end: 4260, text: "Me too!" },
+    Page { start: 4260, end: 4320, text: "Oh, by the way.  As long" },
+    Page { start: 4320, end: 4380, text: "as we're still friends, I think I" },
+    Page { start: 4380, end: 4500, text: "should tell you that I signed you up to clean out the rat cages" },
+    Page { start: 4500, end: 4605, text: "in biology class.  I'll see you later." },
+    Page { start: 4710, end: 4830, text: "Let's see how much he likes peanut butter in his track shoes." },
 ];
 
 /// The caption page active at golden `tick`, if any — the ONLY page source
 /// (wrong-page rows must never be drawn; LUT only). Windows do not overlap
-/// and are half-open; between windows (885..930, 1035..1095, 3135..) the
-/// well band is bare.
+/// and are half-open; between windows (885..930, 1035..1095, 3135..3675,
+/// the Gary-exit gap 4605..4710, 4830..) the well band is bare.
 pub fn page_at(tick: u16) -> Option<&'static str> {
     PAGES
         .iter()
