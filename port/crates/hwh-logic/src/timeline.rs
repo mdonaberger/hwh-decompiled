@@ -1,7 +1,7 @@
-// law: v0 tick/timeline arithmetic. All timing here is INTEGER tick
-// arithmetic driven by the host pump (FUN_1098_015b WM_TIMER ~30 fps,
-// hwh-host::pump); there are NO wall-clock reads (PLAN.md:25-31) and u16
-// wrap is behavior (PLAN.md:285).
+// law: TIMELINE replay — the PARA-WINDOW law (readout 004, 2026-10-31).
+// All timing here is INTEGER tick arithmetic driven by the host pump
+// (FUN_1098_015b WM_TIMER ~30 fps, hwh-host::pump); there are NO wall-clock
+// reads (PLAN.md:25-31) and u16 wrap is behavior (PLAN.md:285).
 //
 // Anchor: golden/macos9/sessions/demo-original/durations.json — its own
 // notes pin the units and the one observable drain-law event chain of the
@@ -9,45 +9,49 @@
 //   * "tick = 30 x seconds" (vm_manifest.tsv binding note) → TICKS_PER_SECOND.
 //   * "Expected drain-law fires for the school trio: speech clear tick 3135,
 //     title2 at 3180 (sound 1122 = 45 ticks, hold 60), school shot at 3240
-//     vs VM 3135/3180/3242 (<= 2 ticks)." → DRAIN_TITLE_DELAY_TICKS (45) and
-//     TITLE_HOLD_TICKS (60).
-//   * 19 caption segments summing 125.0 s of para time → PARA_STEP_TICKS =
-//     ⌊30 × 125.0 / 19⌋ = 197 as the v0 UNIFORM para step (per-para durations
-//     come from the SVTTS TTS LUT — P3; a chars→ticks linear fit over the 19
-//     golden paras was measured this ticket at mean |err| 28.1 ticks and
-//     rejected as too lossy to pin).
-//   * Sound-duration corroboration (WAV length × 30, floored): sound 1122 =
-//     1.504 s → 45 ticks (matches the drain anchor); alarm 201 = 1.997 s →
-//     60 ticks. The general op-5 time law stays P2 (channel/loop semantics
-//     are readout 003 §2.7 NOT-grounded #4) — v0 op 5 emits an event only.
+//     vs VM 3135/3180/3242 (<= 2 ticks)." → DRAIN_TITLE_DELAY_TICKS (45)
+//     and TITLE_HOLD_TICKS (60).
+//   * Sound 1122 = 1.504 s → ⌊×30⌋ = 45 ticks (WAV re-measured, readout 004
+//     §4) — the +45 lives BETWEEN the para-draining op-18 and the op-9
+//     title (R3'), NOT on the op-18: all 7 golden op-18 onsets land at a
+//     para END +0 (readout 004 §3). v0's uniform pacing (PARA_STEP_TICKS
+//     197, +45-on-op-18) was falsified on both terms and is deleted.
 //
-// v0 stepping law (each rule [VERIFY] unless quoted above):
-//   R1 op 7 opens a para; the para occupies PARA_STEP_TICKS from its stamp.
-//   R2 a stage op (18/9) due while a para is open applies at
-//      para_start + PARA_STEP + DRAIN_TITLE_DELAY_TICKS and closes the para
-//      (the school-trio structure: 3135 + 45 = 3180).
-//   R3 an op-9 title holds the NEXT stage op until title + TITLE_HOLD_TICKS
-//      (3180 + 60 = 3240).
-//   R4 actionset ops (1/2/3/4/13/15/16/19) and sound events apply at the
-//      current tick (mid-para actionsets are corpus-normal: demo
-//      `<< 7 6 >>Bye. << 4 6 2 >><< 2 6 3 >>Who does that …`).
-//   R5 stamps are monotonic by construction: every computed stamp is
-//      max(current tick, computed).
+// The stepping law (each rule [VERIFY] unless quoted above):
+//   R1' op 7 with a bound window (`paras::para_window`, text identity) →
+//       stamp = window.start; the para is open until window.end. An
+//       unbound op 7 (the empty beat para — demo `<< 7 6 >><< 5 822 >>`)
+//       rides the current tick and logs a resolver-miss style note —
+//       never a silent ordered-fallback.
+//   R2' a stage op (18/9) due while a para is open stamps at window.END
+//       (+0): the golden onsets 1035/1470/2025/2445/2715/2865/3135 are
+//       para ends; the decisive 2865 (= P11.end) is 15 ticks BEFORE
+//       P12.start — "para end", not "next para start" (readout 004 §3).
+//   R3' an op 9 arriving with no para open, after a para-draining op 18,
+//       stamps at that op-18's stamp + DRAIN_TITLE_DELAY_TICKS (3135+45 =
+//       3180; sound 1122). R3 (unchanged): a fired title holds the NEXT
+//       stage op until title + TITLE_HOLD_TICKS (3180 + 60 = 3240).
+//   R4' op 16 while a para is open stamps at window.end and CLOSES the
+//       para (the engine applies op-16 at the para's speech completion,
+//       FUN_1158_2daa +0x92, main16_raw.c:30228-30242) — this carries the
+//       demo walk's final tick to 4830 (P19.end). Every other op (5/4/2/
+//       13/15/3/19 and opaques) rides the current tick — mid-para sounds
+//       and actionsets are corpus-normal (`<< 7 6 >>Bye. << 4 6 2 >>…`).
+//   R5  stamps are monotonic by construction: every computed stamp is the
+//       wrap-aware max of the cursor and the computed tick.
 #![allow(dead_code)]
 
+use crate::paras;
 use hwh_hhi::Command;
 
 /// Tick rate: durations.json note "tick = 30 x seconds"; the same 30 fps
 /// WM_TIMER law as `hwh_host::pump::TICKS_PER_SECOND` (aliased, not re-derived).
 pub const TICKS_PER_SECOND: u32 = hwh_host::TICKS_PER_SECOND;
 
-/// v0 uniform para step: ⌊30 × 125.0 s / 19 paras⌋ = 197 ticks (see module
-/// header). [VERIFY] — replaced by the SVTTS duration LUT in P3.
-pub const PARA_STEP_TICKS: u16 = 197;
-
-/// Drain delay from para completion to the next stage op: 45 ticks
+/// Drain delay from a para-draining op-18 to the next op-9 title: 45 ticks
 /// (durations.json school-trio note; = floor(sound 1122 1.504 s × 30)).
-/// [VERIFY] — one observable anchor in the corpus.
+/// [VERIFY] — one observable anchor in the corpus; the general op-5 time
+/// law stays P2 (channel/loop semantics, readout 003 §2.7 NOT-grounded #4).
 pub const DRAIN_TITLE_DELAY_TICKS: u16 = 45;
 
 /// Title hold before the next stage op: 60 ticks (durations.json: title
@@ -99,24 +103,29 @@ pub enum TimelineEvent {
 /// order. (A future host routes this to audio/caption surfaces; P2/P3.)
 pub type EventLog = Vec<TimelineEvent>;
 
-/// The v0 timeline: integer tick cursor + para/hold state (rules R1-R5).
+/// The timeline: integer tick cursor + para-window/drain/hold state
+/// (rules R1'-R5).
 #[derive(Debug, Clone)]
 pub struct Timeline {
     tick: u16,
-    /// R1: a para opened by op 7 and not yet completed.
-    para_open: bool,
-    para_start: u16,
+    /// R1': the open para's measured window [start, end), if any.
+    para_window: Option<(u16, u16)>,
+    /// R3': the stamp of the last para-draining op 18 (no para opened since).
+    drain_stamp: Option<u16>,
     /// R3: ticks before which no stage op may apply (a fired title holds).
     hold_until: u16,
+    /// R1' resolver-miss style notes (unbound op 7s); drained by the walk.
+    notes: Vec<String>,
 }
 
 impl Default for Timeline {
     fn default() -> Timeline {
         Timeline {
             tick: 0,
-            para_open: false,
-            para_start: 0,
+            para_window: None,
+            drain_stamp: None,
             hold_until: 0,
+            notes: Vec::new(),
         }
     }
 }
@@ -126,6 +135,15 @@ impl Default for Timeline {
 /// tick arithmetic is 16-bit — PLAN.md:285).
 fn wrap_after(candidate: u16, base: u16) -> bool {
     candidate != base && candidate.wrapping_sub(base) < 0x8000
+}
+
+/// Wrap-aware max: the later of two ticks in 16-bit space (R5).
+fn wrap_max(a: u16, b: u16) -> u16 {
+    if wrap_after(b, a) {
+        b
+    } else {
+        a
+    }
 }
 
 impl Timeline {
@@ -145,19 +163,39 @@ impl Timeline {
         self.tick = target;
     }
 
-    fn stage_op_stamp(&mut self) -> u16 {
+    /// Drain the R1' notes (unbound op 7s) — the walk's honest gap report,
+    /// the resolver-miss pattern (`CelResolver::misses`). Never a silent
+    /// fallback.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+
+    fn note_unbound(&mut self, cmd: &Command) {
+        let char_id = cmd.args.first().cloned().unwrap_or_else(|| "?".into());
+        self.notes
+            .push(format!("unbound op-7 (no para text / no window): char {}", char_id));
+    }
+
+    /// The stamp a stage op (18/9) applies at, updating the para/drain/hold
+    /// state (R2'/R3'/R3).
+    fn stage_op_stamp(&mut self, op: u8) -> u16 {
         let mut stamp = self.tick;
-        if self.para_open {
-            // R2: the para completes, then the drain delay runs. Wrap-aware:
-            // `due` counts forward from the para start in 16-bit space.
-            let due = self
-                .para_start
-                .wrapping_add(PARA_STEP_TICKS)
-                .wrapping_add(DRAIN_TITLE_DELAY_TICKS);
-            if wrap_after(due, stamp) {
-                stamp = due;
+        if let Some((_, end)) = self.para_window {
+            // R2': the stage op fires at the para's END (+0 — the 45-tick
+            // drain lives between the op 18 and the TITLE, rule R3').
+            stamp = wrap_max(stamp, end);
+            self.para_window = None;
+            if op == 18 {
+                self.drain_stamp = Some(stamp);
             }
-            self.para_open = false;
+        } else if op == 9 {
+            if let Some(drain) = self.drain_stamp.take() {
+                // R3': the title follows the draining op 18 by the drain.
+                stamp = wrap_max(stamp, drain.wrapping_add(DRAIN_TITLE_DELAY_TICKS));
+            }
+        } else {
+            // A non-draining stage op breaks the drain chain.
+            self.drain_stamp = None;
         }
         // R3: a fired title holds stage ops (wrap-aware forward check).
         if wrap_after(self.hold_until, stamp) {
@@ -167,29 +205,77 @@ impl Timeline {
         stamp
     }
 
-    /// The stamp a command applies at, updating the para/hold state (R1-R5).
-    /// Called by the driver BEFORE the command is applied; the returned tick
-    /// is what the pump advances to and what events/state carry.
+    /// The stamp a command applies at, updating the para/hold state. The
+    /// COMMAND-ONLY path: an op 7 through here carries no para text, so it
+    /// is unbound and rides the current tick with a note (R1'). Text-bound
+    /// op 7s go through [`Timeline::stamp_for_speak`].
     pub fn stamp_for(&mut self, cmd: &Command) -> u16 {
         match cmd.op {
-            // R1: a new para opens (and any open para ends here — its text
-            // ran to this command).
             7 => {
-                self.para_open = true;
-                self.para_start = self.tick;
+                self.note_unbound(cmd);
+                self.drain_stamp = None; // a new para breaks the drain chain
                 self.tick
             }
-            // Stage ops: R2 + R3.
+            // Stage ops: R2' + R3' + R3.
             18 | 9 => {
-                let stamp = self.stage_op_stamp();
+                let stamp = self.stage_op_stamp(cmd.op);
                 self.tick = stamp;
                 if cmd.op == 9 {
                     self.hold_until = stamp.wrapping_add(TITLE_HOLD_TICKS);
                 }
                 stamp
             }
+            // R4': op-16 while a para is open applies at the para's speech
+            // completion (window.end) and closes it.
+            16 => {
+                let mut stamp = self.tick;
+                if let Some((_, end)) = self.para_window {
+                    stamp = wrap_max(stamp, end);
+                    self.para_window = None;
+                }
+                stamp
+            }
             // R4: everything else rides at the current tick.
             _ => self.tick,
         }
+    }
+
+    /// The stamp a text-bound op 7 applies at (R1'): the para's window
+    /// start, para open until window.end. `para_text` is the text the walk
+    /// accumulated after the op 7 (Text spans + op-17 surface words). An
+    /// unbound para (empty text or no LUT window) rides the current tick
+    /// and logs a note — never a silent fallback.
+    pub fn stamp_for_speak(&mut self, cmd: &Command, para_text: Option<&str>) -> u16 {
+        match para_text.and_then(paras::para_window) {
+            Some(w) => {
+                self.para_window = Some((w.start, w.end));
+                self.drain_stamp = None; // a new para breaks the drain chain
+                wrap_max(self.tick, w.start)
+            }
+            None => {
+                self.note_unbound(cmd);
+                self.tick
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cmd(op: u8, args: &[i32]) -> Command {
+        Command {
+            op,
+            args: args.iter().map(|v| v.to_string()).collect(),
+            raw: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn unbound_op7_through_the_command_only_path_rides_and_notes() {
+        let mut t = Timeline::new();
+        assert_eq!(t.stamp_for(&cmd(7, &[6])), 0, "no para text → rides");
+        assert_eq!(t.notes.len(), 1, "the miss is logged, never silent");
     }
 }

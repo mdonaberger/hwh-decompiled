@@ -33,6 +33,38 @@ pub use chunk::{Chunk, Command, Segment};
 pub use header::Header;
 pub use map::{MapSection, MapSlot};
 
+/// Decode a raw HHI escaped token to its display text (HHI_FORMAT.md §2/§4:
+/// `\s` = escaped space in names and titles, `\0` = string terminator,
+/// `\r` = carriage return — the op-9 title prefix marker at
+/// HHI_FORMAT.md:145,227). Undocumented escapes stay verbatim (never
+/// invented); the decoder stops at the first `\0`.
+///
+/// Display law for the title surface (readout 002 §1): the leading `\r` is
+/// invisible in single-line rendering (a CR draws nothing and advances
+/// nothing) — the drawn text is the remainder, e.g. `\rFriends\sForever?\0`
+/// → `Friends Forever?`.
+pub fn unescape(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('s') => out.push(' '),
+                Some('r') => out.push('\r'),
+                Some('0') => break, // terminator: everything after is not text
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// A parse failure with line/column context. `Play::parse` never panics;
 /// every malformed input is an `HhiError`.
 #[derive(Debug, Clone)]

@@ -16,10 +16,15 @@
 //
 // Dependency law: workspace siblings only (see Cargo.toml).
 
+pub mod captions;
 pub mod cel_resolution;
 pub mod dispatch;
+pub mod paras;
 pub mod state;
 pub mod timeline;
+
+pub use captions::{all_pages, page_at};
+pub use paras::{para_window, PARA_WINDOWS};
 
 pub use cel_resolution::{
     actors_stem, design_of_slot, scene_stem, window_offset_of, CelResolver, MeasuredCel, PIN_X,
@@ -28,6 +33,6 @@ pub use cel_resolution::{
 pub use dispatch::{apply, walk_play, ApplyError, WalkStats};
 pub use state::{ActorState, EngineState};
 pub use timeline::{
-    EventLog, Timeline, TimelineEvent, DRAIN_TITLE_DELAY_TICKS, PARA_STEP_TICKS, TICKS_PER_SECOND,
+    EventLog, Timeline, TimelineEvent, DRAIN_TITLE_DELAY_TICKS, TICKS_PER_SECOND,
     TITLE_HOLD_TICKS,
 };

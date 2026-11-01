@@ -33,9 +33,16 @@ fn demo_walks_end_to_end_headless() {
     assert_eq!(stats.commands, 69, "demo.hhi carries exactly 69 commands");
     assert_eq!(commands_seen, 69);
     assert!(stats.ticks_monotonic, "tick stamps increase monotonically");
+    // The readout-004 walk end: P19's window end via the para-tail op-16
+    // (R4', speech completion) — the school trio 3135/3180/3240 reached
+    // and passed.
+    assert_eq!(stats.last_tick, 4830, "walk ends at P19.end (4830)");
     assert_eq!(stats.scene, 20, "the last op-18 leaves scene 20 (the school)");
     assert_eq!(stats.actors_staged, 2, "scene 20 stages Gary; Matt materializes on his move ops");
     assert!(stats.applied_ticks.windows(2).all(|w| w[1] >= w[0]));
+    // R1' notes: the ONE empty beat para (`<< 7 6 >><< 5 822 >>` at the
+    // school cut) is unbound and reported — never a silent fallback.
+    assert_eq!(stats.para_unbound.len(), 1, "exactly the empty school-cut op-7 is unbound: {:?}", stats.para_unbound);
     // events: 14 sounds + 19 speaks + 2 titles + 2 word-replaces + 1 move-mode
     // + 2 opaque op-16s? no — op 16 is handled; opaques are 0 in demo
     let sounds = events

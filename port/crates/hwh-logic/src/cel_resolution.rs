@@ -148,13 +148,31 @@ pub struct CelResolver<'a> {
     assets: &'a Assets,
     /// (slot, pose) queries that had no measured row or failed decode.
     pub misses: Vec<(i16, i16)>,
+    /// The five MAIN.RF theater chrome strips, loaded once (session-static:
+    /// the theater-view constructor loads them once, readout 000 §3).
+    /// `None` = a strip decode miss — compose skips chrome and the
+    /// first-shot gate's chrome line assertion fails on it (never invented).
+    pub chrome: Option<hwh_host::TheaterChrome>,
+    /// The frozen caption atlas (font.bin, readout 002 §2), loaded once.
+    /// `None` = the oracle input was absent or malformed — captions are
+    /// skipped and the walk reports the gap (never an invented glyph).
+    pub font: Option<hwh_assets::GlyphAtlas>,
+    /// True when the font atlas failed to load (walk stats line).
+    pub font_miss: Option<String>,
 }
 
 impl<'a> CelResolver<'a> {
     pub fn new(assets: &'a Assets) -> CelResolver<'a> {
+        let (font, font_miss) = match assets.font_atlas() {
+            Ok(atlas) => (Some(atlas), None),
+            Err(e) => (None, Some(e)),
+        };
         CelResolver {
             assets,
             misses: Vec::new(),
+            chrome: hwh_host::TheaterChrome::load(assets),
+            font,
+            font_miss,
         }
     }
 
@@ -162,6 +180,24 @@ impl<'a> CelResolver<'a> {
     pub fn scene_backdrop(&mut self, cel: u32) -> Option<Im08Image> {
         let stem = scene_stem(cel)?;
         self.assets.im08(stem, cel as i16)
+    }
+
+    /// The scene dressing cel (row×10+1): engine site MAIN16
+    /// `1178:1009..1023` — `[this+0x2c] = row×10+1` when the scene-has-
+    /// overlay flag is set, else the unused marker 1 (readout 000 §3). The
+    /// port keys on cel-exists: an absent cel (scene 68 and any scene
+    /// without overlay art) → `None` → no dressing. The returned offset is
+    /// the cel's RAW Im08 anchor — NO pin subtraction: the dressing window
+    /// dest is `DRESSING_ORIGIN + anchor` and the (59,14) origin ≡
+    /// STAGE_ORIGIN − (11,7) already folds the pin in (readout 000 §5).
+    pub fn scene_dressing(&mut self, cel: u32) -> Option<ResolvedCel> {
+        let stem = scene_stem(cel)?;
+        let image = self.assets.im08(stem, cel as i16)?;
+        let (ax, ay) = self.anchor_of(stem, cel)?;
+        Some(ResolvedCel {
+            image,
+            offset: (ax, ay),
+        })
     }
 
     /// The actor cel for (slot, pose): measured table → id → decode +

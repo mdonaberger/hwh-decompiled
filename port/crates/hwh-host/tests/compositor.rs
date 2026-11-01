@@ -7,7 +7,37 @@
 //! blit family for the pixel transfer (sprite_renderer.cpp:14-15, 79-97).
 
 use hwh_assets::Im08Image;
-use hwh_host::{compose, stage_to_window, ActorLayer, Framebuffer, STAGE_ORIGIN};
+use hwh_host::{
+    compose, stage_to_window, ActorLayer, Framebuffer, TheaterChrome, CANVAS_FILL, CHROME_CEL_IDS,
+    CHROME_DESTS, DRESSING_ORIGIN, STAGE_ORIGIN,
+};
+
+/// A synthetic five-strip chrome set with one strip fill index each
+/// (7/8/9/10/11) and the frame-line index 108 at each strip's measured
+/// line run: top row 22, left col 69, right col 0, subtitle row 0 (the
+/// law offsets — dest = anchor − (0,2), readout 000 §2/§5).
+fn chrome_set() -> TheaterChrome {
+    let mut top = cel(640, 23, 7);
+    for x in 0..640 {
+        top.pixels[22 * 640 + x] = 108;
+    }
+    let mut left = cel(70, 250, 8);
+    for y in 0..250 {
+        left.pixels[y * 70 + 69] = 108;
+    }
+    let mut right = cel(70, 250, 10);
+    for y in 0..250 {
+        right.pixels[y * 70] = 108;
+    }
+    let mut subtitle = cel(640, 72, 9);
+    for x in 0..640 {
+        subtitle.pixels[x] = 108;
+    }
+    let bottom = cel(640, 117, 11);
+    TheaterChrome {
+        cels: [top, left, right, subtitle, bottom],
+    }
+}
 
 fn cel(width: u32, height: u32, fill: u8) -> Im08Image {
     Im08Image {
@@ -34,15 +64,15 @@ fn dots(w: u32, h: u32, at: &[(u32, u32, u8)]) -> Im08Image {
 #[test]
 fn backdrop_lands_at_the_stage_origin_opaquely() {
     let mut fb = Framebuffer::sized(640, 455);
-    fb.clear(0);
     let bg = cel(500, 250, 33);
-    assert!(!compose(&mut fb, &bg, &[])); // no actors: the actor band is empty
+    assert!(!compose(&mut fb, Some(&bg), &[], None, None, None)); // no actors: the actor band is empty
     // Backdrop corner and center carry its index verbatim (opaque blit).
     assert_eq!(fb.index(STAGE_ORIGIN.0, STAGE_ORIGIN.1), Some(33));
     assert_eq!(fb.index(STAGE_ORIGIN.0 + 499, STAGE_ORIGIN.1 + 249), Some(33));
-    // Outside the backdrop rect the plane is untouched.
-    assert_eq!(fb.index(STAGE_ORIGIN.0 - 1, STAGE_ORIGIN.1), Some(0));
-    assert_eq!(fb.index(STAGE_ORIGIN.0, STAGE_ORIGIN.1 + 250), Some(0));
+    // Outside the backdrop rect the plane carries the near-black canvas
+    // fill (realized slot 241) — the theater background (readout 000 §4.1).
+    assert_eq!(fb.index(STAGE_ORIGIN.0 - 1, STAGE_ORIGIN.1), Some(CANVAS_FILL));
+    assert_eq!(fb.index(STAGE_ORIGIN.0, STAGE_ORIGIN.1 + 250), Some(CANVAS_FILL));
 }
 
 #[test]
@@ -56,7 +86,7 @@ fn z_order_overlap_resolves_to_the_higher_z_cel() {
         ActorLayer::new(1, low, 100, 100, 3),
         ActorLayer::new(2, high, 100, 100, 9),
     ];
-    assert!(compose(&mut fb, &bg, &actors));
+    assert!(compose(&mut fb, Some(&bg), &actors, None, None, None));
     let (wx, wy) = (STAGE_ORIGIN.0 + 100, STAGE_ORIGIN.1 + 100);
     assert_eq!(fb.index(wx, wy), Some(20), "higher z wins the overlap");
     assert_eq!(fb.index(wx + 1, wy + 1), Some(21));
@@ -75,7 +105,7 @@ fn z_ties_keep_staging_order() {
         ActorLayer::new(1, first, 50, 50, 7),
         ActorLayer::new(2, second, 50, 50, 7),
     ];
-    compose(&mut fb, &bg, &actors);
+    compose(&mut fb, Some(&bg), &actors, None, None, None);
     let (wx, wy) = (STAGE_ORIGIN.0 + 50, STAGE_ORIGIN.1 + 50);
     assert_eq!(fb.index(wx, wy), Some(20), "later staging wins the tie (stable order)");
 }
@@ -88,7 +118,7 @@ fn invisible_layers_and_offstage_layers_are_skipped() {
     hidden.visible = false;
     let mut offstage = ActorLayer::new(2, cel(4, 4, 11), -5000, -5000, 6);
     offstage.visible = true; // legal — blit clips every pixel away
-    assert!(!compose(&mut fb, &bg, &[hidden, offstage]));
+    assert!(!compose(&mut fb, Some(&bg), &[hidden, offstage], None, None, None));
     let (wx, wy) = (STAGE_ORIGIN.0 + 100, STAGE_ORIGIN.1 + 100);
     assert_eq!(fb.index(wx, wy), Some(1), "invisible layer must not paint");
 }
@@ -101,11 +131,83 @@ fn stage_coords_reach_the_window_through_the_origin_law() {
     let bg = cel(500, 250, 1);
     let actor = dots(2, 2, &[(0, 0, 44)]);
     let actors = vec![ActorLayer::new(6, actor, 57, 42, 7)];
-    compose(&mut fb, &bg, &actors);
+    compose(&mut fb, Some(&bg), &actors, None, None, None);
     assert_eq!(fb.index(STAGE_ORIGIN.0 + 57, STAGE_ORIGIN.1 + 42), Some(44));
     // The anchor stays inside the backdrop rect — bg exclusion logic in the
     // self-check composes with this.
     let (wx, wy) = stage_to_window(57, 42);
     assert!((STAGE_ORIGIN.0..STAGE_ORIGIN.0 + 500).contains(&wx));
     assert!((STAGE_ORIGIN.1..STAGE_ORIGIN.1 + 250).contains(&wy));
+}
+
+#[test]
+fn chrome_strips_land_at_their_law_dests_and_lines() {
+    // Synthetic strips with per-strip fill indexes + the frame-line index
+    // 108 at each strip's measured line run (chrome_set doc): the composed
+    // plane must show dest = anchor − (0,2) (readout 000 §5) with the lines
+    // at plane row 20 / row 271 / col 69 / col 570 (readout 000 §1).
+    let mut fb = Framebuffer::sized(640, 455);
+    let chrome = chrome_set();
+    compose(&mut fb, None, &[], None, Some(&chrome), None);
+    // Fill indexes prove each strip's dest rect (creation-order draw: top →
+    // left → right → subtitle → bottom; they tile around the stage).
+    assert_eq!(fb.index(0, 0), Some(7), "top strip at (0,-2): its row 2 lands on row 0");
+    assert_eq!(fb.index(0, 454), Some(11), "bottom strip at (0,342): rows 342..454 (4 clip)");
+    assert_eq!(fb.index(0, 300), Some(9), "subtitle strip at (0,271)");
+    assert_eq!(fb.index(0, 100), Some(8), "left strip at (0,21)");
+    assert_eq!(fb.index(639, 100), Some(10), "right strip at (570,21)");
+    // The frame lines land at the measured runs (readout 000 §1: row 20 and
+    // row 271 cols 69..=570; col 69 and col 570 rows 21..=270).
+    for x in [69, 300, 570] {
+        assert_eq!(fb.index(x, 20), Some(108), "top line row 20 col {}", x);
+        assert_eq!(fb.index(x, 271), Some(108), "subtitle line row 271 col {}", x);
+    }
+    for y in [21, 150, 270] {
+        assert_eq!(fb.index(69, y), Some(108), "left line col 69 row {}", y);
+        assert_eq!(fb.index(570, y), Some(108), "right line col 570 row {}", y);
+    }
+    // The strips never cover the stage interior: with no backdrop the
+    // stage rect shows the canvas fill through the chrome.
+    assert_eq!(fb.index(300, 150), Some(CANVAS_FILL));
+    assert_eq!(CHROME_CEL_IDS.len(), CHROME_DESTS.len(), "every strip has a dest");
+}
+
+#[test]
+fn dressing_draws_in_front_of_actors_at_origin_plus_anchor() {
+    // z-law (readout 000 §4.4): the dressing blits AFTER the actors — an
+    // opaque dressing pixel wins the overlap. Dest = DRESSING_ORIGIN +
+    // raw anchor (no pin subtraction).
+    let mut fb = Framebuffer::sized(640, 455);
+    let bg = cel(500, 250, 1);
+    // An actor dot directly under where the dressing will paint.
+    let (dx, dy) = (DRESSING_ORIGIN.0 + 20, DRESSING_ORIGIN.1 + 10);
+    let actor = dots(2, 2, &[(0, 0, 44)]);
+    let dressing = cel(30, 20, 77);
+    let actors = vec![ActorLayer::new(6, actor, dx - STAGE_ORIGIN.0, dy - STAGE_ORIGIN.1, 7)];
+    compose(&mut fb, Some(&bg), &actors, Some((&dressing, (20, 10))), None, None);
+    assert_eq!(fb.index(dx, dy), Some(77), "dressing paints over the actor");
+    // Skip-255 law: a transparent dressing pixel shows the actor beneath.
+    let mut hole = cel(30, 20, 77);
+    hole.pixels[0] = 255;
+    compose(&mut fb, Some(&bg), &actors, Some((&hole, (20, 10))), None, None);
+    assert_eq!(fb.index(dx, dy), Some(44), "dressing 255 is a hole: actor shows");
+}
+
+#[test]
+fn chrome_load_pins_the_five_main_strips() {
+    // The real corpus: TheaterChrome::load resolves ids 958..962 from
+    // MAIN.RF at the law's exact geometry (readout 000 §2 size column).
+    // Runs only when the asset store is reachable (HWH_ROOT or the
+    // manifest-relative default), like the other corpus-anchored gates.
+    let root = std::env::var_os("HWH_ROOT")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+    let Ok(assets) = hwh_assets::Assets::open(&root) else {
+        panic!("asset store unreachable from {:?}", root);
+    };
+    let chrome = TheaterChrome::load(&assets).expect("chrome strips 958..962 decode");
+    let sizes: [(u32, u32); 5] = [(640, 23), (70, 250), (70, 250), (640, 72), (640, 117)];
+    for (cel, &(w, h)) in chrome.cels.iter().zip(sizes.iter()) {
+        assert_eq!((cel.width, cel.height), (w, h));
+    }
 }

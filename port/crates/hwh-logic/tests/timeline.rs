@@ -1,11 +1,12 @@
-//! Timeline stepping gates (ticket 007): the golden-anchor constants, the
-//! school-trio drain replay (the one observable drain-law chain of the
-//! demo capture), monotonic stamps on a mini play, and u16 wrap.
-//! law: timeline.rs header — durations.json quotes + the WAV measurements.
+//! Timeline gates (ticket 005): the readout-004 PARA-WINDOW law — the
+//! golden op-18/title stamp table (§6), op-7 stamps at window starts, the
+//! para-tail op-16 carrying the walk to 4830, the unbound op-7 note, and
+//! u16 wrap re-derived on the window law.
+//! law: timeline.rs header (R1'-R5) + paras.rs (the frozen window table).
 
 use hwh_hhi::Command;
 use hwh_logic::{
-    DRAIN_TITLE_DELAY_TICKS, PARA_STEP_TICKS, TICKS_PER_SECOND, Timeline, TITLE_HOLD_TICKS,
+    para_window, DRAIN_TITLE_DELAY_TICKS, TICKS_PER_SECOND, Timeline, TITLE_HOLD_TICKS,
     TimelineEvent,
 };
 
@@ -18,104 +19,223 @@ fn cmd(op: u8, args: &[i32]) -> Command {
     }
 }
 
+/// The demo para texts (the paras.rs keys, verbatim) — the tests drive the
+/// SAME text-identity seam the walk uses.
+fn speak(t: &mut Timeline, char_id: i16, text: &str) -> u16 {
+    let c = cmd(7, &[char_id as i32]);
+    t.stamp_for_speak(&c, Some(text))
+}
+
 #[test]
 fn anchor_constants_match_the_golden_derivation() {
     // durations.json: "tick = 30 x seconds"
     assert_eq!(TICKS_PER_SECOND, 30);
     assert_eq!(hwh_host::TICKS_PER_SECOND, TICKS_PER_SECOND);
-    // v0 uniform para step: ⌊30 × 125.0 s / 19 paras⌋ = 197
-    assert_eq!(PARA_STEP_TICKS, (30.0_f64 * 125.0_f64 / 19.0_f64).floor() as u16);
     // school trio: "speech clear tick 3135, title2 at 3180 (sound 1122 =
     // 45 ticks, hold 60), school shot at 3240"
     assert_eq!(DRAIN_TITLE_DELAY_TICKS, 45);
     assert_eq!(TITLE_HOLD_TICKS, 60);
-    // WAV corroboration: sound 1122 = 1.504 s → ⌊45.12⌋ = 45 ticks
+    // WAV corroboration: sound 1122 = 1.504 s → ⌊45.12⌋ = 45 ticks — the
+    // +45 gates the TITLE after the para-draining op-18 (R3'), NOT the
+    // op-18 itself (all 7 golden op-18 onsets land at para END +0).
     assert_eq!((1.504_f64 * 30.0).floor() as u16, DRAIN_TITLE_DELAY_TICKS);
 }
 
+/// The readout-004 §6 projection table, replayed through the REAL timeline
+/// with the REAL para texts: op-18 stamps 0/1035/1470/2025/2445/2715/2865/
+/// 3135, title2 3180, scene-20 3240; op-7 stamps = window starts.
 #[test]
-fn school_trio_drain_replays_the_golden_ticks() {
-    // The demo's tail: para "Bye. Who does that Matt…" ends at the golden
-    // tick 3135; `<< 18 68 0 >>` + sounds 1122/1123 + `<< 9 2 … >>` title;
-    // school shot `<< 18 20 … >>`. Golden: title 3180, shot 3240 (VM ±2).
+fn golden_stamp_table_replays_through_the_window_law() {
     let mut t = Timeline::new();
-    // (the walk starts the para at t=0 for the mini play — offsets relative)
-    let p = t.stamp_for(&cmd(7, &[3]));
-    assert_eq!(p, 0, "para opens at the cursor");
-    // para still open: stage ops defer to para_end + drain
-    let s68 = t.stamp_for(&cmd(18, &[68, 0]));
-    assert_eq!(s68, PARA_STEP_TICKS + DRAIN_TITLE_DELAY_TICKS, "18-68 at +45 after para");
-    // sounds ride at the cursor
-    assert_eq!(t.stamp_for(&cmd(5, &[1122])), s68);
-    assert_eq!(t.stamp_for(&cmd(5, &[1123])), s68);
-    // title applies at the (already advanced) cursor and sets the hold
-    let title = t.stamp_for(&cmd(9, &[2, 0]));
-    assert_eq!(title, s68);
-    // the next stage op waits out the title hold
-    let school = t.stamp_for(&cmd(18, &[20, 1, 6, 116, 59, 1, 0, 2]));
-    assert_eq!(school, title + TITLE_HOLD_TICKS);
-    // ratio check against the golden anchor: 45/45 and 60/60
-    assert_eq!(school - title, 60);
+    // op18-14#1 (open) + op9-T1: no para, no drain → both tick 0.
+    assert_eq!(t.stamp_for(&cmd(18, &[14, 1, 6, 57, 42, 1, 3, 7])), 0);
+    assert_eq!(t.stamp_for(&cmd(9, &[4, 0])), 0, "title 1 at tick 0");
+    assert_eq!(t.stamp_for(&cmd(5, &[1538])), 0);
+
+    // op-7 stamps = window starts (P2..P12, the phone-call half).
+    assert_eq!(speak(&mut t, 6, "Hello, is this Lilly? This is Gary."), 930);
+    assert_eq!(t.stamp_for(&cmd(18, &[11, 1, 2, 122, 37, 2, 3, 4])), 1035, "P2.end");
+    assert_eq!(speak(&mut t, 2, "Oh, hi Gary. What's up?"), 1095);
+    assert_eq!(speak(&mut t, 6, "I was...uh, just wondering, uh... if you would like to..."), 1200);
+    assert_eq!(
+        speak(&mut t, 2, "Could you hold on for a minute Gary, I have another call."),
+        1335
+    );
+    assert_eq!(t.stamp_for(&cmd(18, &[12, 1, 3, 156, 50, 1, 3, 4])), 1470, "P5.end");
+    assert_eq!(
+        speak(&mut t, 3, "Hey, Lilly? This is Matt. I was calling to see if you wanted to come to the dance with me on Saturday."),
+        1470
+    );
+    assert_eq!(speak(&mut t, 2, "Matt!!? I'd love to!"), 1710);
+    assert_eq!(
+        speak(&mut t, 3, "Great, babe. Saturday I'll pick you up at seven. See you at school tomorrow. Bye."),
+        1800
+    );
+    assert_eq!(t.stamp_for(&cmd(18, &[11, 1, 2, 133, 48, 2, 3, 1])), 2025, "P8.end");
+    assert_eq!(
+        speak(&mut t, 2, "Bye! Gary, you still there? I have great news! Matt just asked me to the dance! This is wonderful, I've liked him forever!"),
+        2025
+    );
+    assert_eq!(t.stamp_for(&cmd(18, &[14, 1, 6, 58, 50, 1, 3, 2])), 2445, "P9.end");
+    assert_eq!(
+        speak(&mut t, 6, "Oh. Well, I was just calling to ask for the homework in math."),
+        2445
+    );
+    assert_eq!(t.stamp_for(&cmd(18, &[11, 1, 2, 127, 40, 2, 3, 14])), 2715, "P10.end");
+    assert_eq!(
+        speak(&mut t, 2, "I don't know, I don't do my homework. Call someone else."),
+        2715
+    );
+    // THE decisive case: P11.end = 2865, 15 ticks BEFORE P12.start (2880) —
+    // "para end", not "next para start" (readout 004 §3).
+    assert_eq!(t.stamp_for(&cmd(18, &[14, 1, 6, 64, 40, 1, 3, 2])), 2865, "P11.end");
+    assert_eq!(
+        speak(&mut t, 6, "Bye. Who does that Matt think he is. He knew I was going to ask Lilly out. He makes me so mad!"),
+        2880
+    );
+    // The school-trio drain chain: op18-68 at P12.end = 3135, then (sounds
+    // ride) the title at +45 = 3180, then scene 20 after the 60 hold = 3240.
+    assert_eq!(t.stamp_for(&cmd(18, &[68, 0])), 3135, "P12.end");
+    assert_eq!(t.stamp_for(&cmd(5, &[1122])), 3135);
+    assert_eq!(t.stamp_for(&cmd(5, &[1123])), 3135);
+    assert_eq!(
+        t.stamp_for(&cmd(9, &[2, 0])),
+        3135 + DRAIN_TITLE_DELAY_TICKS,
+        "title 2 = op18-68 stamp + the sound-1122 drain"
+    );
+    assert_eq!(
+        t.stamp_for(&cmd(18, &[20, 1, 6, 116, 59, 1, 0, 2])),
+        3180 + TITLE_HOLD_TICKS,
+        "scene 20 = title2 + hold (golden 3240, VM 3242 ≤ capture step)"
+    );
 }
 
+/// The school half: op-7s bind the school windows; the para-tail op-16s
+/// fire at window.end (speech completion) — the walk's final tick 4830.
 #[test]
-fn para_opens_and_stage_op_drains_after_it() {
+fn school_paras_and_para_tail_op16_reach_4830() {
     let mut t = Timeline::new();
-    let p = t.stamp_for(&cmd(7, &[6]));
-    assert_eq!(p, 0);
-    // actionsets ride at the cursor mid-para (corpus: `<< 7 6 >>Bye. << 4 6 2 >>…`)
-    assert_eq!(t.stamp_for(&cmd(4, &[6, 2])), 0);
-    assert_eq!(t.stamp_for(&cmd(2, &[6, 3])), 0);
-    // the next stage op closes the para and drains
-    assert_eq!(t.stamp_for(&cmd(18, &[11, 1, 2, 122, 37, 2, 3, 4])), PARA_STEP_TICKS + DRAIN_TITLE_DELAY_TICKS);
-    // a second para after that starts fresh
-    let p2 = t.stamp_for(&cmd(7, &[2]));
-    assert_eq!(p2, PARA_STEP_TICKS + DRAIN_TITLE_DELAY_TICKS);
-    let s = t.stamp_for(&cmd(18, &[12, 1, 3, 156, 50, 1, 3, 4]));
-    assert_eq!(s, p2 + PARA_STEP_TICKS + DRAIN_TITLE_DELAY_TICKS);
+    // Fast-forward the phone half with the real sequence's end state:
+    // scene 20 staged at 3240.
+    t.advance_to(3240);
+    // `<< 5 1544 >>` rides; the EMPTY beat para `<< 7 6 >>` is unbound —
+    // it rides the current tick and logs a note (never a silent fallback).
+    let empty = cmd(7, &[6]);
+    assert_eq!(t.stamp_for_speak(&empty, Some("")), 3240, "empty beat para rides");
+    assert_eq!(t.take_notes().len(), 1, "the miss is reported");
+    assert_eq!(t.stamp_for(&cmd(5, &[822])), 3240);
+
+    // School paras P13..P19 bind their windows.
+    assert_eq!(speak(&mut t, 3, "Hey man, what's going on?"), 3675);
+    assert_eq!(speak(&mut t, 6, "You should know! You stole Lilly! You are my friend, why would you do that?"), 3765);
+    assert_eq!(speak(&mut t, 3, "Hey man, I'm sorry. I didn't know it was so important."), 3945);
+    assert_eq!(speak(&mut t, 6, "Okay, we're cool. I just want to stay friends."), 4095);
+    assert_eq!(speak(&mut t, 3, "Me too!"), 4230);
+    assert_eq!(
+        speak(&mut t, 6, "Oh, by the way. As long as we're still friends, I think I should tell you that I signed you up to clean out the rat cages in biology class. I'll see you later."),
+        4260
+    );
+    // P18's para-tail cast op: applied at the para's speech completion
+    // (FUN_1158_2daa +0x92) = window.end 4605, closing the para.
+    assert_eq!(t.stamp_for(&cmd(16, &[6, 0])), 4605, "op-16 at P18.end");
+    // P19 binds AFTER the footsteps gap (4605 → 4710).
+    assert_eq!(speak(&mut t, 3, "Let's see how much he likes peanut butter in his track shoes."), 4710);
+    assert_eq!(t.stamp_for(&cmd(16, &[3, 0])), 4830, "op-16 at P19.end — the walk's final tick");
+    t.advance_to(4830); // the walk advances the cursor to each stamp
+    // The trailing sounds ride the completed para's tick.
+    assert_eq!(t.stamp_for(&cmd(5, &[857])), 4830);
+    assert_eq!(t.stamp_for(&cmd(5, &[1111])), 4830);
+    assert_eq!(t.tick(), 4830);
 }
 
+/// R1' via the public lookup: the walk's exact accumulation of P5 (op-17
+/// surface "minute " interpolated between the Text spans) binds.
+#[test]
+fn op17_surface_interpolation_binds_through_the_real_seam() {
+    let w = para_window("Could you hold on for a minute  Gary, I have another call.\r\r")
+        .expect("P5 binds");
+    assert_eq!((w.start, w.end), (1335, 1470));
+}
+
+/// Actionsets/sounds/poses ride INSIDE an open para at the current tick
+/// (R4); a mid-para op-16 without a para rides too (the corpus has none —
+/// the law keeps the default).
+#[test]
+fn non_stage_ops_ride_the_cursor() {
+    let mut t = Timeline::new();
+    let p = speak(
+        &mut t,
+        2,
+        "Bye! Gary, you still there? I have great news! Matt just asked me to the dance! This is wonderful, I've liked him forever!",
+    );
+    t.advance_to(p); // the walk advances the cursor to each stamp
+    assert_eq!(p, 2025);
+    assert_eq!(t.stamp_for(&cmd(5, &[821])), 2025, "sound inside the para");
+    assert_eq!(t.stamp_for(&cmd(2, &[2, 14])), 2025, "mood inside the para");
+    assert_eq!(t.stamp_for(&cmd(4, &[6, 2])), 2025, "facing inside the para");
+    // The para is still open: the next stage op still fires at its END.
+    assert_eq!(t.stamp_for(&cmd(18, &[14, 1, 6, 58, 50, 1, 3, 2])), 2445);
+}
+
+/// Stamps stay monotonic across a representative stream (R5).
 #[test]
 fn stamps_are_monotonic_on_a_mini_play() {
     let mut t = Timeline::new();
-    let seq = [
-        cmd(18, &[14, 1, 6, 57, 42, 1, 3, 7]),
-        cmd(5, &[1538]),
-        cmd(9, &[4, 0]),
-        cmd(7, &[0]),
-        cmd(18, &[11, 1, 2, 122, 37, 2, 3, 4]),
-        cmd(7, &[2]),
-        cmd(2, &[2, 14]),
-        cmd(17, &[0, 0]),
-        cmd(18, &[68, 0]),
-        cmd(5, &[1122]),
-        cmd(9, &[2, 0]),
-        cmd(18, &[20, 1, 6, 116, 59, 1, 0, 2]),
+    let seq: Vec<(Command, Option<&str>)> = vec![
+        (cmd(18, &[14, 1, 6, 57, 42, 1, 3, 7]), None),
+        (cmd(5, &[1538]), None),
+        (cmd(9, &[4, 0]), None),
+        (cmd(7, &[0]), None), // unbound through the command-only path
+        (cmd(7, &[6]), Some("Hello, is this Lilly? This is Gary.")),
+        (cmd(18, &[11, 1, 2, 122, 37, 2, 3, 4]), None),
+        (cmd(7, &[2]), Some("Oh, hi Gary. What's up?")),
+        (cmd(2, &[2, 14]), None),
+        (cmd(17, &[0, 0]), None),
+        (cmd(18, &[68, 0]), None),
+        (cmd(5, &[1122]), None),
+        (cmd(9, &[2, 0]), None),
+        (cmd(18, &[20, 1, 6, 116, 59, 1, 0, 2]), None),
     ];
-    let mut last = 0u16;
     let mut stamps = Vec::new();
-    for c in &seq {
-        let s = t.stamp_for(c);
-        assert!(s >= last, "stamp {} went backwards from {}", s, last);
-        last = s;
+    for (c, text) in &seq {
+        let s = match text {
+            Some(text) => t.stamp_for_speak(c, Some(text)),
+            None => t.stamp_for(c),
+        };
         stamps.push(s);
+        t.advance_to(s);
     }
     assert_eq!(stamps[0], 0, "the first shot stamps at tick 0");
-    assert!(stamps.windows(2).all(|w| w[1] >= w[0]));
+    assert!(stamps.windows(2).all(|w| w[1] >= w[0]), "monotonic: {:?}", stamps);
+    assert_eq!(stamps[3], 0, "the unbound op-7 rides tick 0");
+    assert_eq!(stamps[4], 930, "P2 opens at its window start");
+    assert_eq!(stamps[5], 1035, "P2.end");
+    assert_eq!(stamps[6], 1095, "P3 opens at its window start");
+    assert_eq!(stamps[7], 1095, "mood rides inside the para");
+    assert_eq!(stamps[8], 1095, "word-replace rides inside the para");
+    assert_eq!(stamps[9], 1200, "P3.end");
+    assert_eq!(stamps[10], 1200);
+    assert_eq!(stamps[11], 1245, "title = 1200 + drain 45");
+    assert_eq!(stamps[12], 1305, "scene = title + hold 60");
+    // the unbound op-7 through the text path logged its note
+    assert_eq!(t.take_notes().len(), 1);
 }
 
+/// u16 wrap re-derived on the window law: the cursor near the wrap binds a
+/// window whose start lies across the 0 — the stamps wrap forward (never
+/// saturate); the drain and hold arithmetic wrap with them (PLAN.md:285).
 #[test]
 fn u16_wrap_is_behavior() {
-    // PLAN.md:285 — 16-bit wraparound. The cursor wraps; arithmetic wraps
-    // with it. (Wrap-crossing comparisons are the P2 concern; the constant
-    // arithmetic itself must wrap, not saturate.)
-    let mut t = Timeline::at_for_test(65500);
-    let stamp = t.stamp_for(&cmd(7, &[6])); // para opens at 65500
-    assert_eq!(stamp, 65500);
-    let next = t.stamp_for(&cmd(18, &[14, 0]));
-    let expected = 65500u16.wrapping_add(PARA_STEP_TICKS).wrapping_add(DRAIN_TITLE_DELAY_TICKS);
-    assert_eq!(next, expected, "para + drain wraps at 16 bits");
-    assert_eq!(t.tick(), expected);
+    let mut t = Timeline::at_for_test(65000);
+    // P2 (930–1035) is wrap-forward from 65000 (distance 1536).
+    let p = speak(&mut t, 6, "Hello, is this Lilly? This is Gary.");
+    assert_eq!(p, 930, "window start across the wrap is forward in 16-bit space");
+    let s68 = t.stamp_for(&cmd(18, &[68, 0]));
+    assert_eq!(s68, 1035, "para end wraps with it");
+    let title = t.stamp_for(&cmd(9, &[2, 0]));
+    assert_eq!(title, 1035u16.wrapping_add(DRAIN_TITLE_DELAY_TICKS), "drain wraps");
+    let school = t.stamp_for(&cmd(18, &[20, 1, 6, 116, 59, 1, 0, 2]));
+    assert_eq!(school, title.wrapping_add(TITLE_HOLD_TICKS), "hold wraps");
 }
 
 // test-only constructor on Timeline (wrap tests need a non-zero cursor)
@@ -133,12 +253,13 @@ impl AtForTest for Timeline {
 #[test]
 fn events_carry_tick_stamps() {
     let mut t = Timeline::new();
-    let _ = t.stamp_for(&cmd(7, &[6])); // para opens
+    let p = speak(&mut t, 6, "Hello, is this Lilly? This is Gary.");
+    t.advance_to(p); // the walk advances the cursor to each stamp
     let stamp = t.stamp_for(&cmd(5, &[804]));
     let ev = TimelineEvent::SoundCue { tick: stamp, sound_id: 804 };
     match ev {
         TimelineEvent::SoundCue { tick, sound_id } => {
-            assert_eq!((tick, sound_id), (0, 804));
+            assert_eq!((tick, sound_id), (930, 804));
         }
         _ => unreachable!(),
     }

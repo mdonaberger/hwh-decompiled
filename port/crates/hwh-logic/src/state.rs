@@ -71,6 +71,13 @@ pub struct EngineState {
     /// Resolved backdrop cel id; `None` = no-backdrop scene (68) or a scene
     /// whose (scene+24)×10 cel does not exist in the SCENES* corpus.
     pub backdrop_cel: Option<u32>,
+    /// Resolved dressing cel id (row×10+1 — the engine's `[this+0x2c]`
+    /// overlay field at MAIN16 `1178:1009..1023`, readout 000 §3): carried
+    /// as backdrop+1; `None` = no-backdrop scene (68) or an unresolvable
+    /// backdrop row. Whether the +1 cel actually exists keys the DRAW at
+    /// resolution time (cel-exists law, readout 000 §2) — a missing cel
+    /// resolves to no dressing, never an invented blit.
+    pub dressing_cel: Option<u32>,
     /// Actor table keyed by slot (op-18 rebuild + actionset mutation).
     pub actors: BTreeMap<i16, ActorState>,
     /// Tick stamp of the most recently applied command (integer counter
@@ -78,6 +85,12 @@ pub struct EngineState {
     pub last_tick: u16,
     /// Commands applied so far (the walk's census).
     pub applied: usize,
+    /// The active op-9 title surface: (display text, until-tick). Set by
+    /// op 9 for TITLE_HOLD_TICKS from its stamp (the R3 hold window);
+    /// CLEARED BY RESTAGE — a scene change replaces the overlay (golden:
+    /// title 2 vanishes exactly at the scene-20 shot, f00114 t3255, while
+    /// its hold would run to 3302 — readout 002 §1 window table).
+    pub title_active: Option<(String, u16)>,
 }
 
 impl EngineState {
@@ -91,6 +104,9 @@ impl EngineState {
     /// scene-change + stage-clear+restage primitive (HHI_FORMAT.md:140-146).
     pub fn restage(&mut self, shot: &hwh_host::Shot) {
         self.scene = shot.scene_id;
+        // A scene change replaces the title overlay (see field doc — the
+        // op-9 hold does NOT survive a restage; golden f00114 t3255).
+        self.title_active = None;
         self.actors.clear();
         for rec in &shot.actors {
             self.actors.insert(rec.slot, ActorState::from_placement(*rec));
@@ -103,6 +119,10 @@ impl EngineState {
             let cel = hwh_host::scene_backdrop_cel(shot.scene_id);
             self.backdrop_cel = Some(cel);
         }
+        // Dressing = row×10+1 (MAIN16 `1178:1009..1023`, readout 000 §3) —
+        // arithmetic identity with the row×10 backdrop; cel-existence keys
+        // the draw at resolution time (cel_resolution::scene_dressing).
+        self.dressing_cel = self.backdrop_cel.map(|cel| cel + 1);
     }
 
     /// Actor accessor used by the actionset ops. `create_at` materializes a

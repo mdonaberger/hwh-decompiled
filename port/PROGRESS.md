@@ -47,9 +47,12 @@ decomp FUN id (per-binary: `FUN_10f0_*`/`10f8_*`/`1098_*`/`10e0_*` = HH16.EXE;
 | character→cel law, design = 10 + slot ([VERIFY] demo-scoped — engine id formula pinned, `+10` site not isolated) | — | frame correlation (readout 006): slot 6 Gary → ACTORS3 design 16 (cel 16402 frame-exact on f00002/f00080/f00098); slot 2 Lilly → ACTORS2 design 12 (art family + color census); engine id law `charId×1000 + variant×100 + pose(+50 talking)` @ MAIN16 `1050:1e3b` / `1058:02e1` (readout 009 §4) | `hwh-logic::cel_resolution::{design_of_slot, actors_stem, scene_stem, MEASURED_CELS}` (misses recorded, never invented) | ported [VERIFY] (first-shot row pinned; +10 stays a demo-cast regularity — readout 009 §4; other rows = honest misses) |
 | actor placement law: cel top-left = authored stage + STAGE_ORIGIN + (anchor − pin(11,7)) (pin RESOLVED corpus-universal — readout 009 §5) | — | frame correlation (readout 006; 3 points, step-1 exact: (57,42)→(245,77); (64,40)→(252,75)) + Im08 header anchor (hwh-assets::im08); (11,7) = the SCENES backdrop Im08 anchor convention, every 500×250 backdrop — blit verbatim @ HH16 `10f0:3e52`, header fill @ `10f0:1e8a` | `hwh-logic::cel_resolution::{PIN_X, PIN_Y, ResolvedCel}` | ported (pin corpus-universal — readout 009 §5) |
 | scaled actor draw (ScaledDraw FUN_1118_0691 — scene 11 draws actors scaled; scale source PINNED = runtime drag state @ MAIN16 `1120:0c34`, no corpus law — readout 009 §6) | decomp/src/util/module_utility.cpp:1717-1721 | proportional frame evidence (readout 006: Lilly head/shoulder 0.58 in-frame vs 0.37 in-cel; no 1:1 template match); scale = accumulated drag deltas at stage-subview +0xc/+0xe (`1120:0c7f`), sole caller of the `1118:0691` relay | — (recorded as resolver misses + law header; compose stays 1:1 in v0) | NOT ported (P2; scale source is runtime UI state, not portable from corpus — readout 009 §6) |
+| — (theater-view chrome: five MAIN.RF Im08 strips, ids 958–962; constructor `FUN_11a8_0260` — loads at `11a8:03fb..04bb` in creation order) | — (seg 11a8 = segno 54, disassembled in readout 000 §3) | readout 000 §2/§3/§5 (Im08 anchor = placement; port dest = anchor − (0,2) under the uniform registration raw = (316+x, 82+y)) | `hwh-host::compositor::{CHROME_CEL_IDS, CHROME_DESTS, CHROME_STEM, TheaterChrome}` + the chrome stage of `compose` | ported (frame-locked: line runs land crop row 20 / row 271 / col 69 / col 570; chrome-covered MAE 2.51 vs f00180 — readout 000 §2; gated by the `--first-shot-check` line assertion) |
+| — (per-scene foreground dressing: SCENES row×10+1; engine site `1178:1009..1023`, `[this+0x2c] = row×10+1` under the overlay flag) | — | readout 000 §2/§3/§4.4 (port keys on cel-exists; dest = (59,14) + raw anchor; drawn IN FRONT of actors — frame-pinned [VERIFY] per readout 000 §4.4) | `hwh-logic::cel_resolution::scene_dressing` + `hwh-logic::state::EngineState::dressing_cel` + the dressing stage of `compose` | ported (dressing 381/351/361/441 offsets frame-locked — couch-front occlusion 46.64→8.15 MAE f00002; school 54.5→15.5 f00150) |
+| — (canvas fill: realized slot 241 = (8,0,3), the strips' own near-black; no GDI fill anywhere) | — | readout 000 §4.1 (scene-68 stage = the bare fill: f00112 stage-area MAE 0.46) | `hwh-host::compositor::{CANVAS_FILL, compose}` (fill stage; supersedes `recompose`'s `clear(0)`) | ported (scene-68 whole-crop composite MAE 0.97 — readout 000 §2) |
 | headless playback driver (the walk: chunk order → stamps → dispatch → pump → frames) | — | readout 003 §1.2 seam; HHI_FORMAT.md "How the engine loads a play" step 6 | `hwh-logic::dispatch::{walk_play, WalkStats}` + bin `hwh-play` (`--first-shot-check`, `--frames`) | ported (P1 DISPATCH SELF-CHECK PASS; demo 69/69 commands) |
 
-Count: 41 rows (10 new this ticket). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
+Count: 44 rows (3 new this ticket). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
 sweep `images 10972/10972  sounds 915/915  text 2910/2910` mismatches 0;
 `P0 SELF-CHECK PASS`; screenshot `/tmp/p0-scene.png`;
 `cargo test -p hwh-hhi --release` 22/22 green (6 suites);
@@ -82,3 +85,58 @@ region ~239 MAE white-vs-black, title box 23.5 vs 14.8, realization
 `--pairing same` (ticket-spec) → `pairs 1 / mean 143.3077` (v0 PARA_STEP
 242-step boundaries never coincide with golden event ticks). Workspace
 `cargo test --release` 87/87 green (75 prior + 12 goldendiff).
+Ticket 001 (theater-UI law): workspace `cargo build --release` rc 0
+zero warnings; `cargo test --workspace --release` 96/96 green (87 prior +
+9 new: host compositor 3 — synthetic chrome law dests + frame lines,
+dressing-over-actors + skip-255 hole, chrome corpus load geometry;
+logic theater 6 — chrome geometry, dressing row×10+1 offsets
+381/351/361/441, restage dressing carry + scene-68 None, scene-68
+uniform fill, scene-14 dressing-in-front, extractor-identical 381
+decode). `hwh-play demo.hhi --first-shot-check` →
+`P1 DISPATCH SELF-CHECK PASS` rc 0 with the extended gate: backdrop
+region vs 380 (actor + title + dressing-rect (70,187)-(509,271)
+excluded), actor rect vs 16402 skip-255 (dressing overlap + off-stage-
+interior chrome territory excluded, readout 000 §4.4/§4.5), the four
+chrome frame-line runs (row 20 / row 271 / col 69 / col 570) at ≥ 95 %
+realized slot 108, PLTE == realized. G2.1 re-measure (crop 316,84,957,539):
+as-of `pairs 44 / mean 25.9938 / skipped 143` (was 164.2991; target ≤ 40),
+same `pairs 1 / mean 3.5801` (was 143.3077); tick-0 row 3.5801 (≤ 25).
+Per-band split (evidence/001/band_split.py, goldendiff-identical luma +
+pairing): top 0.215 / L 0.151 / stage 58.690 / R 0.203 / well 3.033 /
+bottom 1.193 — the chrome strips sit at the JPEG floor; the residual is
+stage-interior content (v0-timeline scene skew rows 77-90 MAE on 26/44
+pairs, unresolved actor rows + title ink on aligned rows ~7) and the
+well's caption ink (op-5, next ticket). Regression: all 9 backdroped
+shot PNGs byte-identical to the pre-change render outside the law
+dressing rects; scene-68 stage went uniform slot-0 white → uniform
+fill-241 (8,0,3) — the intended law change (readout 000 §4.1).
+
+Org 20261031-1627 ticket 005 (the timeline law): v0's uniform pacing
+(`PARA_STEP_TICKS` 197, +45-on-op-18) DELETED — falsified on both terms
+by readout 004; replaced by the para-window replay law
+(`hwh-logic::paras` — 19 measured windows = durations.json × 30, the
+absent-SVTTS doctrine carried openly with its provenance header +
+[VERIFY] markers; op-7 stamps at window.start by text identity through
+the segment-level walk, R1'; stage ops at window.END, R2'; op-9 after a
+para-draining op-18 at +45 = sound 1122, R3'; title hold 60 unchanged,
+R3; op-16 at the para's speech completion = window.end, R4' — the walk
+ends at 4830). P11 caption window trimmed 2880 → 2865 (durations
+"clear f00097@2865"). The op-9 title now renders BEHIND the actors
+(CEO z ruling; golden f00002 occlusion): compose stage 3 vs caption
+stage 7; the first-shot gate asserts mask pixels as slot 53 OR
+actor-occluded ink (339 px occluded at tick 0). Workspace
+`cargo test --workspace --release` 122/122 green (114 prior + 8 net
+new: paras 4, timeline 8 rewritten to the readout-004 §6 stamp table,
+captions P11/occlusion updates). `hwh-play demo.hhi --first-shot-check`
+rc 0 — tick-0 stamps unchanged (op18-14#1 and op9-T1 both 0). Walk:
+69 commands, events 38 (sound 14 / speak 19 / title 2), ticks 0..4830
+monotonic, final scene 20; snapshots land exactly on the law column
+0/0/1035/1470/2025/2445/2715/2865/3135/3180/3240 — the school trio
+reached and passed. G2.1 re-measure (evidence/005/g21_remeasure.py,
+same band + as-of basis): **pairs 112 (was 44), 0 wrong-scene rows
+(was 30), full 3.993 (was 25.994; projected ~4.2 band 4.0–4.5 —
+landed 0.007 under the band's floor), stage 7.298 (was 58.690;
+projected ~7.8), well 3.417 (was 3.033; projected 3.2–3.4)**;
+per-scene stage MAE: 14→6.124 (39 rows), 11→7.543 (45), 12→9.148
+(26 rows, inside the declared 8–13 error bar; point guess was 10),
+68→0.639 (2). Chrome anchors unchanged (0.217/0.150/0.199/1.193).

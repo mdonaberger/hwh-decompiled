@@ -9,6 +9,7 @@
 
 pub mod byter;
 pub mod clut;
+pub mod glyph_atlas;
 pub mod im08;
 pub mod mac_roman;
 pub mod packbits;
@@ -17,8 +18,10 @@ pub mod png;
 pub mod rf;
 pub mod snd;
 pub mod text;
+pub mod tnr14_adv;
 pub mod wav;
 
+pub use glyph_atlas::{GlyphAtlas, GlyphRec};
 pub use im08::Im08Image;
 pub use palette::Rgb;
 pub use rf::Resource;
@@ -56,6 +59,7 @@ impl RfFile {
 pub struct Assets {
     iso_dir: PathBuf, // the directory holding the .RF files (repo_root/iso_extract)
     realized: [Rgb; 256],
+    root: PathBuf, // the decompiled repo root (golden/ oracle inputs live here)
 }
 
 impl Assets {
@@ -76,12 +80,26 @@ impl Assets {
         Ok(Assets {
             iso_dir,
             realized: palette::realize(&clut),
+            root: root.to_path_buf(),
         })
     }
 
     /// The realized palette (256 entries). This is the rendering truth.
     pub fn realized(&self) -> &[Rgb; 256] {
         &self.realized
+    }
+
+    /// The frozen caption atlas (readout 002 §2): decode
+    /// `golden/macos9/sessions/original-bioclass/font/font.bin` — a frozen
+    /// ORACLE INPUT, read at runtime, never copied or modified. Errors
+    /// carry the violated format law (glyph_atlas module header).
+    pub fn font_atlas(&self) -> Result<GlyphAtlas, String> {
+        let path = self
+            .root
+            .join("golden/macos9/sessions/original-bioclass/font/font.bin");
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("read {}: {}", path.display(), e))?;
+        GlyphAtlas::decode(&bytes)
     }
 
     /// Parse one resource fork by stem, e.g. `rf("SCENES1")` → `SCENES1.RF`.

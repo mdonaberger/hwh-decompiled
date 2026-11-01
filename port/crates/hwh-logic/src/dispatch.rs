@@ -37,7 +37,7 @@
 use crate::cel_resolution::CelResolver;
 use crate::state::EngineState;
 use crate::timeline::{EventLog, Timeline, TimelineEvent};
-use hwh_hhi::Command;
+use hwh_hhi::{Command, Segment};
 use hwh_assets::Im08Image;
 use hwh_host::{compose, ActorLayer, HeadlessHost};
 
@@ -179,7 +179,23 @@ pub fn apply(
             let style = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 9 })?;
             let alignment = num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 9 })?;
             let text_raw = cmd.args.get(1).cloned().ok_or(ApplyError::Malformed { op: 9 })?;
+            // The title SURFACE (readout 002 §1, ticket 003): display text =
+            // the unescaped token (HHI `\s`/`\0`/`\r` law), shown for the R3
+            // hold window stamp..stamp+TITLE_HOLD_TICKS, drawn by compositor
+            // stage 6 from the carved atlas. Styles 2/4 are metrically
+            // identical in this corpus ([VERIFY] beyond {2,4}); alignment 0
+            // = centered is the only observed value.
+            let until = tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS);
+            // The surface carries the DRAWABLE text: unescaped, with the
+            // single-line law's invisible control chars (the `\r` prefix)
+            // removed — they draw nothing and advance nothing.
+            let display: String = hwh_hhi::unescape(&text_raw)
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect();
+            state.title_active = Some((display, until));
             events.push(TimelineEvent::TitleCard { tick, style, text_raw, alignment });
+            recompose(state, cels, host);
         }
         17 => {
             let surface_raw = cmd.args.first().cloned().ok_or(ApplyError::Malformed { op: 17 })?;
@@ -199,11 +215,34 @@ pub fn apply(
     Ok(())
 }
 
-/// Recompose the host frame from the engine state (v0 full recompose).
+/// Recompose the host frame from the engine state (v0 full recompose) —
+/// the theater draw order (readout 000 §4): near-black canvas fill
+/// (realized slot 241), opaque backdrop, actors by z, the scene dressing
+/// IN FRONT of the actors, the five chrome strips around the stage.
+/// No-backdrop scenes (68) compose over the fill; a missing dressing cel
+/// keys no dressing (cel-exists law).
 fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHost) {
     let frame = host.frame_mut();
-    frame.clear(0);
     let backdrop = state.backdrop_cel.and_then(|cel| cels.scene_backdrop(cel));
+    // Scene 68 / missing cel → no dressing: the near-black fill shows
+    // (f00112 stage-area MAE 0.46, readout 000 §2).
+    let dressing = state.dressing_cel.and_then(|cel| cels.scene_dressing(cel));
+    // Text surfaces (readout 002, ticket 003): the op-9 title while its
+    // hold window is open (wrap-aware: until > tick in 16-bit space), and
+    // the op-5 caption page for the CURRENT tick from the frame-pinned
+    // demo LUT — LUT only, never a derived page ([VERIFY] paging law,
+    // captions module header). Between-window ticks draw no caption.
+    let title = match &state.title_active {
+        Some((text, until)) if wrap_after(*until, state.last_tick) => Some(text.clone()),
+        _ => None,
+    };
+    let caption = crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
+        text: text.to_string(),
+    });
+    let text_layer = hwh_host::TextLayer {
+        caption,
+        title,
+    };
     // Resolve actor cels first (ownership), then place through the law.
     let mut layers: Vec<(i16, i16, i32, i32, Im08Image)> = Vec::new(); // (z, slot, wx, wy, cel)
     for a in state.actors.values() {
@@ -224,24 +263,28 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         // recompose and the miss is visible in resolver stats — never a
         // panic (v0 keeps the op-18 pose passthrough; ticket 007).
     }
-    match backdrop {
-        Some(bg) => {
-            let actors: Vec<ActorLayer> = layers
-                .into_iter()
-                .map(|(z, slot, wx, wy, image)| ActorLayer::new(slot, image, wx, wy, z))
-                .collect();
-            compose(frame, &bg, &actors);
-        }
-        None => {
-            // No-backdrop scene (68) or unresolvable scene cel: actors
-            // compose over the cleared plane (black), matching the demo's
-            // `<< 18 68 0 >>` black stage in the golden capture
-            // (durations.json: the title draws "over black").
-            for (_z, _slot, wx, wy, image) in &layers {
-                hwh_host::blit::blit_cel(frame, image, *wx, *wy);
-            }
-        }
-    }
+    let actors: Vec<ActorLayer> = layers
+        .into_iter()
+        .map(|(z, slot, wx, wy, image)| ActorLayer::new(slot, image, wx, wy, z))
+        .collect();
+    compose(
+        frame,
+        backdrop.as_ref(),
+        &actors,
+        dressing.as_ref().map(|d| (&d.image, d.offset)),
+        cels.chrome.as_ref(),
+        Some((
+            &text_layer,
+            cels.font.as_ref(),
+        )),
+    );
+}
+
+/// Wrap-aware "is `candidate` strictly after `base`" (16-bit tick space;
+/// same rule as timeline::wrap_after — forward iff the wrapping distance is
+/// in the lower half). Local copy so recompose needs no timeline state.
+fn wrap_after(candidate: u16, base: u16) -> bool {
+    candidate != base && candidate.wrapping_sub(base) < 0x8000
 }
 
 fn queue_stage_rect(host: &mut HeadlessHost) -> Result<(), ApplyError> {
@@ -271,6 +314,9 @@ pub struct WalkStats {
     pub scene: i16,
     pub actors_staged: usize,
     pub applied_ticks: Vec<u16>,
+    /// R1' resolver-miss notes: the op 7s that carried no bindable para
+    /// text (the timeline's honest gap report, `Timeline::take_notes`).
+    pub para_unbound: Vec<String>,
 }
 
 /// Walk a parsed play's commands in chunk order through dispatch + the
@@ -278,6 +324,13 @@ pub struct WalkStats {
 /// after each applied command with (index, tick, command, frame) — the
 /// headless player snapshots shot boundaries there. Returns the final
 /// stats.
+///
+/// The walk iterates chunk SEGMENTS (not a flattened command list): the
+/// timeline is command-driven, but a text-bound op 7 needs the para text
+/// that FOLLOWS it in the stream, so each chunk's op-7s are pre-attached
+/// their para text ([`para_texts`]) and stamped through
+/// `Timeline::stamp_for_speak` (R1'). Every other command goes through the
+/// command-only `Timeline::stamp_for`.
 pub fn walk_play(
     play: &hwh_hhi::Play,
     cels: &mut CelResolver,
@@ -295,8 +348,19 @@ pub fn walk_play(
     let mut monotonic = true;
     let mut index = 0usize;
     for chunk in play.chunks() {
-        for cmd in chunk.commands() {
-            let tick = timeline.stamp_for(cmd);
+        let attached = para_texts(chunk);
+        for (si, seg) in chunk.segments.iter().enumerate() {
+            let cmd = match seg {
+                Segment::Command(cmd) => cmd,
+                // Text spans belong to the surrounding para (already
+                // attached to its op 7); they carry no stamp of their own.
+                Segment::Text(_) => continue,
+            };
+            let tick = if cmd.op == 7 {
+                timeline.stamp_for_speak(cmd, attached[si].as_deref())
+            } else {
+                timeline.stamp_for(cmd)
+            };
             if tick < last {
                 monotonic = false;
             }
@@ -319,5 +383,49 @@ pub fn walk_play(
     stats.ticks_monotonic = monotonic;
     stats.scene = state.scene;
     stats.actors_staged = state.actors.len();
+    stats.para_unbound = timeline.take_notes();
     Ok(stats)
+}
+
+/// Attach to each op 7 the text of the para it opens: the Text spans (plus
+/// the op-17 SURFACE words, which render inline — readout 004 §1, 18/18
+/// identity with durations.json) from the op 7 up to the next para
+/// boundary (op 7/9/18 or chunk end). Sounds, poses, moods, moves and
+/// visibility ops ride INSIDE the para (corpus-normal:
+/// `<< 7 2 >>Bye! << 5 821 >>Gary, you still there?…`). Returns one entry
+/// per segment index (`None` off-op-7).
+fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
+    let mut out: Vec<Option<String>> = Vec::with_capacity(chunk.segments.len());
+    for (i, seg) in chunk.segments.iter().enumerate() {
+        if !matches!(seg, Segment::Command(c) if c.op == 7) {
+            out.push(None);
+            continue;
+        }
+        let mut text = String::new();
+        for seg in &chunk.segments[i + 1..] {
+            match seg {
+                Segment::Text(bytes) => text.push_str(&String::from_utf8_lossy(bytes)),
+                Segment::Command(c) => match c.op {
+                    // Para boundary: the next para / a stage cut / a title.
+                    7 | 9 | 18 => break,
+                    // op-17 surface word renders inline at the command
+                    // position (display law: unescape, control chars draw
+                    // nothing — same filter as the title surface).
+                    17 => {
+                        if let Some(surface) = c.args.first() {
+                            let spoken: String = hwh_hhi::unescape(surface)
+                                .chars()
+                                .filter(|c| !c.is_control())
+                                .collect();
+                            text.push_str(&spoken);
+                        }
+                    }
+                    // Mid-para riders: sounds/poses/moods/moves/visibility.
+                    _ => {}
+                },
+            }
+        }
+        out.push(Some(text));
+    }
+    out
 }
