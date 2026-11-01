@@ -105,6 +105,73 @@ pub fn para_window(para_text: &str) -> Option<&'static ParaWindow> {
     PARA_WINDOWS.iter().find(|w| w.key == key)
 }
 
+/// A runtime para-window table parsed from a durations.json oracle (any
+/// play). Same law as the baked demo table: windows are the oracle's
+/// `start`/`end` seconds × 30, bound by text identity through the same
+/// `normalize_para_text`. Built only via `from_durations_json`; the
+/// provenance string is carried so every consumer can print the
+/// absent-SVTTS doctrine line (PLAN.md Phase 3).
+#[derive(Debug, Clone, Default)]
+pub struct RuntimeWindows {
+    /// (seg_index_for_printing, start_tick, end_tick, normalized_key)
+    pub segs: Vec<(usize, u16, u16, String)>,
+    /// Provenance: the oracle path + segment count, for the doctrine print.
+    pub provenance: String,
+}
+
+impl RuntimeWindows {
+    /// Parse a durations.json (schema: top object with a `segments` array
+    /// of `{text, start, end, ...}` objects; times in seconds). Ticks =
+    /// `round(seconds × 30)` (the readout-004 tick law). Refuses anything
+    /// off-schema — an oracle is data, never a guess.
+    pub fn from_durations_json(input: &str, source_path: &str) -> Result<RuntimeWindows, String> {
+        let v = crate::json::parse(input)?;
+        let segs_json = v
+            .get("segments")
+            .and_then(|s| s.as_arr())
+            .ok_or("durations.json: missing \"segments\" array")?;
+        let mut segs = Vec::with_capacity(segs_json.len());
+        for (i, seg) in segs_json.iter().enumerate() {
+            let text = seg
+                .get("text")
+                .and_then(|t| t.as_str())
+                .ok_or_else(|| format!("durations.json: segment {} missing \"text\"", i + 1))?;
+            let start = seg
+                .get("start")
+                .and_then(|n| n.as_f64())
+                .ok_or_else(|| format!("durations.json: segment {} missing \"start\"", i + 1))?;
+            let end = seg
+                .get("end")
+                .and_then(|n| n.as_f64())
+                .ok_or_else(|| format!("durations.json: segment {} missing \"end\"", i + 1))?;
+            let (start, end) = ((start * 30.0).round(), (end * 30.0).round());
+            if !(0.0..=65535.0).contains(&start) || !(0.0..=65535.0).contains(&end) {
+                return Err(format!(
+                    "durations.json: segment {} window out of u16 tick range",
+                    i + 1
+                ));
+            }
+            segs.push((i + 1, start as u16, end as u16, normalize_para_text(text)));
+        }
+        let provenance = format!(
+            "{} windows ×30 from {} (absent-SVTTS LUT replay — SVTTS.dll never shipped; measured data carried openly per PLAN.md Phase 3)",
+            segs.len(),
+            source_path
+        );
+        Ok(RuntimeWindows { segs, provenance })
+    }
+
+    /// Text-identity lookup: the window whose normalized key equals the
+    /// normalized para text. A miss is lawful (report, never fallback).
+    pub fn find(&self, para_text: &str) -> Option<(u16, u16)> {
+        let key = normalize_para_text(para_text);
+        self.segs
+            .iter()
+            .find(|(_, _, _, k)| *k == key)
+            .map(|&(_, s, e, _)| (s, e))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -242,6 +242,10 @@ pub struct EngineState {
     /// readout 002 §1: the FIRST op-2 per line wins). Cleared per line
     /// (each op-7) and by restage.
     pub line_armed_moods: std::collections::BTreeSet<i16>,
+    /// Runtime para-window oracle (durations.json) for NON-demo plays; when
+    /// set it takes precedence over the baked demo table at the op-7
+    /// binding (absent-SVTTS LUT replay, `paras::RuntimeWindows`).
+    pub para_lut: Option<crate::paras::RuntimeWindows>,
 }
 
 impl EngineState {

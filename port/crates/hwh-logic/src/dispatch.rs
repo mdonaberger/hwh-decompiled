@@ -483,11 +483,28 @@ pub fn walk_play(
     snapshot_ticks: &[u16],
     progress: &mut dyn FnMut(WalkProgress, &hwh_host::Framebuffer),
 ) -> Result<WalkStats, ApplyError> {
+    walk_play_opt(play, cels, host, timeline, events, snapshot_ticks, progress, None)
+}
+
+/// [`walk_play`] with a runtime para-window oracle (non-demo plays): the
+/// oracle binds op-7 windows by text identity BEFORE the baked demo table
+/// (which stays authoritative for the demo play itself).
+pub fn walk_play_opt(
+    play: &hwh_hhi::Play,
+    cels: &mut CelResolver,
+    host: &mut HeadlessHost,
+    timeline: &mut Timeline,
+    events: &mut EventLog,
+    snapshot_ticks: &[u16],
+    progress: &mut dyn FnMut(WalkProgress, &hwh_host::Framebuffer),
+    para_lut: Option<crate::paras::RuntimeWindows>,
+) -> Result<WalkStats, ApplyError> {
     let mut stats = WalkStats {
         first_tick: timeline.tick(),
         ..WalkStats::default()
     };
     let mut state = EngineState::new();
+    state.para_lut = para_lut;
     let mut last: u16 = timeline.tick();
     let mut monotonic = true;
     let mut index = 0usize;
@@ -562,18 +579,28 @@ pub fn walk_play(
             // closes the window (the beat para is no walk context).
             if cmd.op == 7 {
                 state.line_armed_moods.clear();
-                let bound = attached
-                    .get(si)
-                    .and_then(|t| t.as_deref())
-                    .and_then(crate::paras::para_window);
+                let text = attached.get(si).and_then(|t| t.as_deref());
+                // Runtime oracle first (non-demo plays), then the baked
+                // demo table — same text-identity law both ways.
+                let bound: Option<(u16, u16)> = text
+                    .and_then(|t| {
+                        state
+                            .para_lut
+                            .as_ref()
+                            .and_then(|lut| lut.find(t))
+                    })
+                    .or_else(|| {
+                        text.and_then(crate::paras::para_window)
+                            .map(|w| (w.start, w.end))
+                    });
                 match bound {
-                    Some(w) => {
+                    Some((start, end)) => {
                         let slot = num(&cmd.args, 0).unwrap_or(0);
-                        state.para_window = Some((w.start, w.end));
+                        state.para_window = Some((start, end));
                         state.mouth = Some(crate::state::MouthArm {
                             slot,
-                            start: w.start,
-                            end: w.end,
+                            start,
+                            end,
                         });
                         recompose(&state, cels, host);
                     }

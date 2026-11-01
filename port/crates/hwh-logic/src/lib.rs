@@ -19,6 +19,7 @@
 pub mod captions;
 pub mod cel_resolution;
 pub mod dispatch;
+pub mod json;
 pub mod mouth;
 pub mod paras;
 pub mod state;
