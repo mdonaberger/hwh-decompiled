@@ -28,8 +28,15 @@
 //   * phase: OPEN on even word slots (speech opens the mouth at the window
 //     start), CLOSED on odd slots;
 //   * OPEN draws the overlay cel `{design}{X}{30 + set×5 + shape}` with
-//     set 0 (st[+0x20]=0 — the mood-selected set is runtime DB [VERIFY]
-//     readout §5.3) and shape si=2; CLOSED draws NOTHING.
+//     set = the mood's EXPR w2 (law 9 — `cel_resolution::mouth_set_of`;
+//     0 when the mood is unmapped) and shape si=2; CLOSED draws NOTHING.
+//     (The set was the constant 0 in v1 — the per-mood w2 is now measured:
+//     readout-1653/000 §4, 5/5 windows incl. Gary mood 7 → set 2, whose
+//     16442 (14×15) fits his measured 13×13 toggle box. The set rides the
+//     ACTOR'S MOOD, not the speaker's window: unmapped mood → set 0, never
+//     an invented row. The one prescribed fallback — ticket 001: if the
+//     school rows regress on the w2 change, apply w2 to design 12 only —
+//     stays armed behind the G2.1 gate; do not iterate beyond it.)
 //   (The readout §2.2 page-anchored variant — LUT pages as sub-windows —
 //   was implemented, measured, and shelved: it scores 10/20 on the §4
 //   discriminating ticks vs 9/20 for this para-uniform law — noise either
@@ -65,24 +72,20 @@ pub struct MouthArm {
     pub end: u16,
 }
 
-/// The viseme set selector st[+0x20]: set 0 for v1 — the per-mood set
-/// values are runtime DB (readout §5.3 [VERIFY] #3) and golden's mouth
-/// band rows are set-0-sized on both measured speakers.
-pub const MOUTH_SET: u32 = 0;
-
-/// The OPEN viseme shape si (the ticket law: `{design}{X}{30+2}`, set 0,
-/// shape 2 — Gary 16432 anchor (188,70), Matt 13432 (101,68), both
-/// header-read from the corpus this run). Which of the 5 shapes at which
-/// tick is SVTTS-derived [VERIFY] #1; si=2 is the ticket's pinned v1 shape.
+/// The OPEN viseme shape si (the ticket law: `{design}{X}{30+set×5+2}` —
+/// Gary set 0 → 16432 anchor (188,70), set 2 → 16442; Matt 13432 (101,68),
+/// all header-read from the corpus). Which of the 5 shapes at which tick is
+/// SVTTS-derived [VERIFY] #1; si=2 is the ticket's pinned v1 shape.
 pub const MOUTH_SHAPE: u32 = 2;
 
-/// The mouth overlay cel id for a resolved body BASE (`design×1000 +
-/// variant×100 + or50` — the base carries the +50 arm per `FUN_1050_1dfd`
-/// @ MAIN16 `1050:1e3b-1e4f`, so a facing-1 speaker draws the +50 mouth
-/// twins, band 80-94 — e.g. Matt facing 1 → 13182, present in ACTORS2).
-/// cel = base + set×5 + 30 + shape (asm `1050:21f5-2229`).
-pub fn mouth_cel_id(base: u32) -> u32 {
-    base + MOUTH_SET * 5 + 30 + MOUTH_SHAPE
+/// The mouth overlay cel id for a resolved body BASE and the mood's viseme
+/// SET (the EXPR w2, `cel_resolution::mouth_set_of` — the former constant
+/// MOUTH_SET 0 generalized to the measured per-mood data, law 9): cel =
+/// base + set×5 + 30 + shape (asm `1050:21f5-2229`). The base carries the
+/// +50 arm per `FUN_1050_1dfd` @ MAIN16 `1050:1e3b-1e4f`, so a facing-1
+/// speaker draws the +50 mouth twins (e.g. Matt facing 1 → 13182).
+pub fn mouth_cel_id(base: u32, set: u32) -> u32 {
+    base + set * 5 + 30 + MOUTH_SHAPE
 }
 
 /// The mouth state at golden `tick` for the armed window [start, end):
@@ -165,8 +168,11 @@ mod tests {
         // asm `1050:1e3b`: the base carries the +50 arm, so the mouth band
         // resolves inside the SAME family (Matt facing 1 → 13182, which
         // exists in ACTORS2 — band census 80-94 = the +50 mouth twins).
-        assert_eq!(mouth_cel_id(16400), 16432);
-        assert_eq!(mouth_cel_id(13400), 13432);
-        assert_eq!(mouth_cel_id(13150), 13182);
+        // Set 0 = the corpus default (unmapped mood); set 2 = Gary's
+        // measured w2 at his demo moods (law 9).
+        assert_eq!(mouth_cel_id(16400, 0), 16432);
+        assert_eq!(mouth_cel_id(13400, 0), 13432);
+        assert_eq!(mouth_cel_id(13150, 0), 13182);
+        assert_eq!(mouth_cel_id(16400, 2), 16442, "Gary mood 7 set 2 (law 9)");
     }
 }

@@ -9,6 +9,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 
 /// Decoded audio ready to write as WAV.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WavData {
     pub sample_rate: u32,
     pub channels: u16,

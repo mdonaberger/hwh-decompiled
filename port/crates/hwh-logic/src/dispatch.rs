@@ -316,10 +316,11 @@ pub fn apply(
 
 /// Recompose the host frame from the engine state (v0 full recompose) —
 /// the theater draw order (readout 000 §4): near-black canvas fill
-/// (realized slot 241), opaque backdrop, actors by z, the scene dressing
-/// IN FRONT of the actors, the five chrome strips around the stage.
-/// No-backdrop scenes (68) compose over the fill; a missing dressing cel
-/// keys no dressing (cel-exists law).
+/// (realized slot 241), opaque backdrop, actors by z (each actor's body,
+/// then its EXPR eye overlay, then its speech mouth — same z, stable sort),
+/// the scene dressing IN FRONT of the actors, the five chrome strips
+/// around the stage. No-backdrop scenes (68) compose over the fill; a
+/// missing dressing cel keys no dressing (cel-exists law).
 fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHost) {
     let frame = host.frame_mut();
     let backdrop = state.backdrop_cel.and_then(|cel| cels.scene_backdrop(cel));
@@ -399,17 +400,30 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         if let Some(resolved) = cels.actor_cel(a.slot, a.resolved_pose(), a.armed()) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
             layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
+            // THE EYE/BROW overlay (law 9, readout-1653/000 §4): drawn
+            // whenever the actor is on-stage and its (design, mood) has a
+            // measured EXPR row — eye cel = base + 10 + w1(mood) at the
+            // cel's OWN Im08 anchor (anchor − pin, the standard law; the
+            // anchors are resource-read, never hard-coded). Unmapped mood
+            // → no overlay, never an invented row. Same z as the body →
+            // the stable sort keeps it adjacent, UNDER the scene dressing.
+            if let Some(eye) = cels.actor_eye_cel(a.slot, a.resolved_pose(), a.armed(), a.mood) {
+                let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
+                layers.push((a.z, a.slot, gx + ex, gy + ey, eye.image));
+            }
             // THE MOUTH overlay (readout 000 §2 — the paramount law): the
             // armed speaker window + an OPEN word slot draws the band-30
             // viseme cel as an extra actor layer AFTER its body (same z →
             // the stable sort keeps them adjacent), BEFORE the dressing.
-            // CLOSED draws nothing; the body NEVER flips to +50 for
-            // speech (golden-falsified, readout §2.2).
+            // The SET is the mood's EXPR w2 (law 9 — Gary mood 7 speaks
+            // set 2's 16442; unmapped mood → set 0). CLOSED draws nothing;
+            // the body NEVER flips to +50 for speech (golden-falsified,
+            // readout §2.2).
             if let Some(m) = &state.mouth {
                 if m.slot == a.slot && crate::mouth::mouth_open_at(m, state.last_tick) == Some(true)
                 {
                     if let Some(mouth) =
-                        cels.actor_mouth_cel(a.slot, a.resolved_pose(), a.armed())
+                        cels.actor_mouth_cel(a.slot, a.resolved_pose(), a.armed(), a.mood)
                     {
                         let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
                         layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));

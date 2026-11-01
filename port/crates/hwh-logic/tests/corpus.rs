@@ -46,6 +46,13 @@ fn demo_walks_end_to_end_headless() {
     assert_eq!(stats.commands, 69, "demo.hhi carries exactly 69 commands");
     assert_eq!(commands_seen, 69);
     assert!(stats.ticks_monotonic, "tick stamps increase monotonically");
+    // The readout-1653/000 walk census: her (2, ·) rows are measured now —
+    // the resolver-miss log carries NO slot-2 rows on the demo walk.
+    assert!(
+        !cels.misses.iter().any(|(s, _)| *s == 2),
+        "Lilly leaves the honest-miss list: {:?}",
+        cels.misses
+    );
     // The readout-004 walk end: P19's window end via the para-tail op-16
     // (R4', speech completion) — the school trio 3135/3180/3240 reached
     // and passed.
@@ -137,18 +144,20 @@ fn first_shot_resolves_through_the_measured_rows() {
 
     // Matt (slot 3, pose 3) resolves the design-13 "phone" row
     // (13402, readout 002 §2); the +50 arm (armed=true) → the walk-in's
-    // 13152 (the materialization-facing law, readout 002 §2); Lilly (2,3)
-    // stays an honest miss after the re-key (scaled art, law 5) — ids are
-    // never invented.
+    // 13152 (the materialization-facing law, readout 002 §2). Lilly (2,3)
+    // resolves her design-12 phone row 12402 — the readout-1653/000 law
+    // (POSE 1200-1203 exist; the old "scaled art / honest miss" note is
+    // dead) — ids are never invented.
     assert_eq!(hwh_logic::actor_body_id(3, 3, false), Some(13402));
     assert_eq!(hwh_logic::actor_body_id(3, 0, true), Some(13152));
     assert_eq!(hwh_logic::actor_body_id(6, 0, false), Some(16102));
-    assert_eq!(hwh_logic::actor_body_id(2, 3, false), None);
+    assert_eq!(hwh_logic::actor_body_id(2, 3, false), Some(12402));
     let matt = cels.actor_cel(3, 3, false).expect("Matt phone row resolves");
     assert_eq!((matt.image.width, matt.image.height), (86, 235));
-    // the scaled-art query must have gone through the resolver to log
-    assert!(cels.actor_cel(2, 3, false).is_none(), "Lilly pose 3 is unmeasured");
-    assert!(cels.misses.contains(&(2, 3)), "Lilly stays an honest miss");
+    let lilly = cels.actor_cel(2, 3, false).expect("Lilly phone row resolves");
+    assert_eq!((lilly.image.width, lilly.image.height), (107, 222));
+    // the resolver carries NO (2, ·) honest-miss rows any more
+    assert!(!cels.misses.iter().any(|(s, _)| *s == 2), "Lilly's rows are measured");
 }
 
 #[test]

@@ -7,10 +7,18 @@
 // readout 009 keeps them demo-scoped (design=10+slot, the +24 row
 // conversion); the playback applier is located (ActionSequence::runStage @
 // MAIN16 `1178:03c8`, readout 009 §7) — the cast DB is engine-side —
-// ActorTokenInit FUN_1058_025c pulls per-character fields from a DB, and
-// ScaledDraw FUN_1118_0691 is the scaled-draw relay whose scale source is
-// runtime drag state (MAIN16 `1120:0c34`, readout 009 §6 — no corpus
-// law).
+// ActorTokenInit FUN_1058_025c pulls per-character fields from a DB.
+// `FUN_1118_0691` (MAIN16) is a display-record POSITION-SETTER, not a
+// scale — refuted at asm level (readout-1653/000 §3): body `1118:06a6–0715`
+// stores ⟨A,B⟩ at obj+0xe/+0xc and swaps the display record — api+0xac =
+// HH16 `10f0:6182` (read record id), api+0xb4 = `10f0:6056` (unlink+erase),
+// api+0xb0 = `10f0:5f6a` (new 29-byte record whose +0x14 dword IS
+// BlitDest's point; the art is re-fetched UNCHANGED by id through
+// `10f0:2a0f` → `28db(id,1,1)`). Sole caller `1120:0c34` passes an
+// accumulated drag position. THE ENGINE HAS NO PLAY-PATH SCALE
+// (BlitDest `10f0:3e52` = pure translation; census: NO scaling anywhere in
+// seg 10f0's blit family). Readout-009 §6's "ScaledDraw" label is dead;
+// there is no scaling law to port.
 //
 // MEASURED LAWS (each with its evidence):
 //
@@ -23,8 +31,9 @@
 //     Evidence: demo slot 6 (Gary) renders design-16 art (frame-exact:
 //     ACTORS3#16402 vs f00002/f00080/f00098 — see MEASURED_CELS); demo
 //     slot 2 (Lilly) is design-12 art (ACTORS2 12xxx family: blue skin /
-//     teal ponytail / striped shirt match; exact cel unresolved — scene 11
-//     draws her SCALED, law 5). The doc's
+//     teal ponytail / striped shirt match; her bathroom body cel = the
+//     plain 1:1 12402, law 5 — readout-1653/000 §2 fit 15.62 vs 27.25
+//     runner-up). The doc's
 //     `{characterIndex}{poseGroup}{frame}` scheme (HHI_FORMAT.md:90-95)
 //     therefore reads characterIndex = 10+slot for this cast, and bodyType
 //     selects something else (voice/cast-DB row — asm ticket).
@@ -43,24 +52,31 @@
 //
 //  4. pose → X band: the POSE-variant table (readout 002 §2, RF-decoded —
 //     POSE 1300-1303/1600-1603: pose 0→X1, 1→X2, 2→X3, 3→X4 for designs
-//     13/16), frame/position-exact on the staged rows (scene-14/12 pose 3
-//     → 16402/13402; scene-20 Gary pose 0 → 16102, golden-fit 19.82).
+//     13/16; design 12 = POSE 1200-1203, same shape — POSE 1203 = (facing
+//     2, X=4, "phone") @ ACTORS2, readout-1653/000), frame/position-exact
+//     on the staged rows (scene-14/12 pose 3 → 16402/13402; scene-20 Gary
+//     pose 0 → 16102, golden-fit 19.82; scene-11 Lilly pose 3 → 12402,
+//     golden-fit 15.62 with the scale sweep bottoming at exactly 1.00×).
 //     X for other designs is UNMEASURED — no invented rows; the resolver
-//     misses and the walk records the gap (Lilly's scene-11 art is SCALED,
-//     law 5 — her re-keyed (2,3,·) query stays an honest miss). YZ
+//     misses and the walk records the gap. YZ
 //     (frame-in-band) is animation state; the port pins whole cel ids, no
 //     frame law. The +50 arm (`+50 ⇔ field37≠field35`, `1050:1fd7` —
 //     facing ≠ materialization facing, readout 002 §2) appends 50 to the
-//     base: Matt walk-in → 13152, Gary op-4 6|2 → 16152.
+//     base: Matt walk-in → 13152, Gary op-4 6|2 → 16152; Lilly's demo rows
+//     never arm (her op-18 mat facing 0 = facing 0 → 12402, arm OFF — the
+//     +50 twin 12452 golden-loses 33.06 vs 15.62).
 //
-//  5. ScaledDraw: scene 11's bathroom draws the actor proportionally
-//     LARGER than any 12xxx cel at 1:1 (head/shoulder width ratio ≈0.58
-//     in-frame vs ≈0.37 in-cel; no 1:1 or mirrored 1:1 template of the
-//     band scored under the junk floor). The engine has a scaled draw
-//     relay (FUN_1118_0691, module_utility.cpp:1717-1721) — the scale
-//     source (per-scene? per-position?) is an asm-ticket question. v0
-//     composes 1:1 and records the gap; the first-shot gate (scene 14)
-//     is 1:1 frame-exact.
+//  5. Lilly's bathroom law (readout-1653/000 §1-§3): scene 11's bathroom
+//     draws her as the PLAIN 1:1 X=4 cel 12402 (107×222, anchor (72,21))
+//     at the standard anchor-law dest — staging + (59,14) + anchor. NO
+//     SCALE EXISTS: `FUN_1118_0691` is a position-setter (header note,
+//     §3 seg:off cites), the +50 arm is OFF for slot 2 (no demo op-4), and
+//     the scale sweep on 12402 bottoms at exactly 1.00× (0.90→29.30,
+//     1.00→15.62, 1.10→33.23 MAE). The run-1627 "proportionally larger"
+//     observation was occlusion: the vanity-counter dressing (SCENES2#351)
+//     covers her lowest ~86 rows and the shower curtain veils her right
+//     side. Her eye/brow band 12410-22 and mouth band 12430-44 are live in
+//     golden with big margins, selected by the EXPR table (law 9).
 //
 //  6. Actor cel palettes render through realized clut 999 — frame-exact
 //     on Gary; the per-file `clut` 999 resources inside ACTORS*.RF (16-bit
@@ -79,6 +95,18 @@
 //     `1070:1b5b`) is the STATIC body; the legs underlay is
 //     {design}003/004 by the +50 arm (`1050:12af-12d7`). No cycling —
 //     golden-negative (readout §3.3).
+//
+//  9. EXPR overlay selectors (readout-1653/000 §4, RF-decoded — the
+//     `{design}01..{design}20` EXPR rows are (exprId, w1∈0..10, w2∈0..2)):
+//     EYE cel = base + 10 + EXPR.w1(mood); MOUTH SET = EXPR.w2(mood) —
+//     cel = base + set×5 + 30 + shape (`1050:21f5-2229` band-30 law; the
+//     base carries the +50 arm). 5/5 measured golden windows agree
+//     (Lilly moods 1/4/14; Gary mood 7 → eye 16419 independently
+//     golden-fit 9.80 vs 13.44 NONE). The rows ship as measured data —
+//     the engine's EXPR→cast-DB relay (SetSpeedTable st20/st22,
+//     `1110:172b`) is not asm-traced end-to-end [VERIFY] — and no rows
+//     beyond the demo moods are invented (unmapped mood → no eye overlay,
+//     mouth set 0 = the corpus default).
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
@@ -114,12 +142,18 @@ pub const DESIGN_SLOT_OFFSET: i32 = 10;
 ///     scene-20 Gary pose 0 → 16102 fits 19.82 vs 39.89 for the port's
 ///     former 16402 (the old parse read field 4 as pose); the pre-school
 ///     stagings re-derive the SAME cels (scene-14/12 pose 3 → 16402/13402).
-///   * design 12 (Lilly) is deliberately ABSENT: her scene-11 stagings are
-///     SCALED art (ScaledDraw relay `FUN_1118_0691`, readout 009 §6) — the
-///     re-keyed (2,3,·) query must stay an honest miss (draw suppressed),
-///     never a 1:1 draw.
+///   * design 12 (Lilly, ACTORS2): POSE 1200-1203 = the same shape (readout
+///     1653/000 — the "deliberately ABSENT" note was a false premise):
+///     pose 0→X1 … 3→X4, POSE 1203 = (facing 2, X=4, "phone") @ ACTORS2.
+///     Golden: her scene-11 bathroom body = the X=4 cel 12402 (pose 3),
+///     fit 15.62 vs 27.25 runner-up, scale sweep bottoming at 1.00×
+///     (law 5).
 ///   * YZ (frame-in-band) is animation state; the port pins whole cel ids.
 const POSE_VARIANTS: &[(u32, i16, u32)] = &[
+    (12, 0, 1),
+    (12, 1, 2),
+    (12, 2, 3),
+    (12, 3, 4),
     (13, 0, 1),
     (13, 1, 2),
     (13, 2, 3),
@@ -147,6 +181,78 @@ pub fn mood_pose_of(design: u32, mood: i16) -> Option<i16> {
         .iter()
         .find(|(d, m, _)| *d == design && *m == mood)
         .map(|(_, _, pose)| *pose)
+}
+
+/// The EXPR overlay table (law 9, readout-1653/000 §4 — RF-decoded rows
+/// `{design}01..{design}20` = (exprId, w1, w2), shipped as measured data;
+/// the engine's EXPR→cast-DB relay is not asm-traced [VERIFY §7 #1]).
+/// Rows are the DEMO MOODS ONLY — measured windows + the RF decode of
+/// exactly the moods the demo walks exercise; nothing invented beyond
+/// them (unmapped mood → no eye overlay, mouth set 0).
+///   * design 12 (Lilly): EXPR 1{2}01..20 — mood 1→(w1 0, w2 1),
+///     4→(7,0), 14→(7,2);
+///   * design 16 (Gary): demo moods 2→(3,2), 3→(5,2), 6→(9,0), 7→(9,2),
+///     11→(3,0) — mood 7 is the independent golden cross-validation
+///     (eye 16419 fit 9.80 vs 13.44 NONE, readout §4);
+///   * design 13 (Matt): demo moods 1→(0,1), 3→(5,2), 4→(7,0),
+///     11→(3,0), 16→(4,2), 18→(10,1).
+const EXPR_OVERLAYS: &[(u32, i16, u32, u32)] = &[
+    (12, 1, 0, 1),
+    (12, 4, 7, 0),
+    (12, 14, 7, 2),
+    (13, 1, 0, 1),
+    (13, 3, 5, 2),
+    (13, 4, 7, 0),
+    (13, 11, 3, 0),
+    (13, 16, 4, 2),
+    (13, 18, 10, 1),
+    (16, 2, 3, 2),
+    (16, 3, 5, 2),
+    (16, 6, 9, 0),
+    (16, 7, 9, 2),
+    (16, 11, 3, 0),
+];
+
+/// The measured EXPR row for a (design, mood): `(w1, w2)` — the eye index
+/// and the mouth set. `None` = unmapped mood (no invented rows, law 9).
+pub fn expr_overlay_of(design: u32, mood: i16) -> Option<(u32, u32)> {
+    EXPR_OVERLAYS
+        .iter()
+        .find(|(d, m, _, _)| *d == design && *m == mood)
+        .map(|(_, _, w1, w2)| (*w1, *w2))
+}
+
+/// The eye/brow overlay cel id (law 9): `design×1000 + X×100 + 10 + w1` —
+/// X is the RESOLVED POSE VARIANT (the eye band rides the body's variant
+/// digit: the composite writers stamp the eye proxy at base+10,
+/// readout-1653/000 §1.2/§4). This is the UNARMED form; the resolver's
+/// draw path keys the SAME base as the body ([`actor_base_of`]), so an
+/// armed actor's eye lands in the +50 twins (13467-class, all present in
+/// the RFs). `None` = unmapped (design, mood) — the caller draws no eye
+/// overlay, never an invented cel. Measured pins: (12, X4, 1)→12410,
+/// (12, X4, 4/14)→12417, (16, X4, 7)→16419.
+pub fn actor_eye_id(design: u32, variant_x: u32, mood: i16) -> Option<u32> {
+    let (w1, _) = expr_overlay_of(design, mood)?;
+    Some(design * 1000 + variant_x * 100 + 10 + w1)
+}
+
+/// The resolved variant X digit for a (slot, pose) query — the POSE-table
+/// row's X (law 4); the generic fallback applies for non-demo casts. The
+/// eye band needs the same X the body resolves to.
+pub fn pose_variant_x(slot: i16, pose: i16) -> Option<u32> {
+    let design = design_of_slot(slot)?;
+    POSE_VARIANTS
+        .iter()
+        .find(|(d, p, _)| *d == design && *p == pose)
+        .map(|(_, _, x)| *x)
+}
+
+/// The mood's mouth-viseme SET (law 9's w2; the st[+0x20] selector,
+/// `1050:21f5-2229`). Unmapped mood → 0, the corpus default (the former
+/// v1 constant; readout-1653/000 §4 measured w2 for every demo mood).
+/// The mouth cel = base + set×5 + 30 + shape ([`crate::mouth::mouth_cel_id`]).
+pub fn mouth_set_of(design: u32, mood: i16) -> u32 {
+    expr_overlay_of(design, mood).map_or(0, |(_, w2)| w2)
 }
 
 /// The +50 mirror-family arm digit (readout §1.3/§2: `+50 ⇔ field37≠field35`
@@ -179,8 +285,9 @@ pub fn actor_base_of(slot: i16, pose: i16, arm: bool) -> Option<u32> {
         Some(x) => x,
         None => {
             // The generic fallback renders ONLY non-demo casts (the 005
-            // walk); the demo cast keeps the never-invent law (its scene-11
-            // SCALED art — law 5 — stays an honest miss, never a 1:1 draw).
+            // walk): the demo cast's three designs (12/13/16) are all
+            // measured now (law 4) — an unmapped demo (design, pose) row
+            // stays an honest miss, never an invented draw.
             if cast_play() == CastPlay::DemoCast {
                 return None;
             }
@@ -498,14 +605,50 @@ impl<'a> CelResolver<'a> {
         hit
     }
 
-    /// The actor MOUTH overlay cel for the same query: `base + 30 + set×5 +
+    /// The actor MOUTH overlay cel for the same query: `base + set×5 + 30 +
     /// shape` (asm `1050:21f5-2229`, readout §2.1 — the band-30 viseme set;
     /// the base carries the +50 arm, so an ARMED speaker draws the +50
-    /// mouth twins, e.g. Matt 13182). No miss log: the body resolution for
-    /// the same query already logged it (the mouth never draws without its
-    /// body).
-    pub fn actor_mouth_cel(&mut self, slot: i16, pose: i16, arm: bool) -> Option<ResolvedCel> {
-        let id = actor_base_of(slot, pose, arm).map(crate::mouth::mouth_cel_id)?;
+    /// mouth twins, e.g. Matt 13182). The SET is the mood's EXPR w2 (law 9,
+    /// `mouth_set_of` — 0 when the mood is unmapped). No miss log: the body
+    /// resolution for the same query already logged it (the mouth never
+    /// draws without its body).
+    pub fn actor_mouth_cel(
+        &mut self,
+        slot: i16,
+        pose: i16,
+        arm: bool,
+        mood: i16,
+    ) -> Option<ResolvedCel> {
+        let set = mouth_set_of(design_of_slot(slot)?, mood);
+        let id = actor_base_of(slot, pose, arm).map(|base| crate::mouth::mouth_cel_id(base, set))?;
+        let stem = actors_stem(id)?;
+        let image = self.assets.im08(stem, id as i16)?;
+        let (ax, ay) = self.anchor_of(stem, id)?;
+        Some(ResolvedCel {
+            image,
+            offset: (ax - PIN_X, ay - PIN_Y),
+        })
+    }
+
+    /// The actor EYE/BROW overlay cel (law 9): `base + 10 + w1(mood)` —
+    /// decoded through the same actor-band law (the eye rides the body's
+    /// variant band via the SAME base as the body — the composite proxy
+    /// writers stamp the eye at base+10, so the +50 arm carries into the
+    /// +50 eye twins, e.g. armed Matt 13467). Own Im08 anchor − pin. An
+    /// unmapped (design, mood) resolves `None` and draws nothing — never
+    /// an invented row. No miss log: the eye is a silent no-show outside
+    /// the measured rows (the body's own resolution logged any body gap).
+    pub fn actor_eye_cel(
+        &mut self,
+        slot: i16,
+        pose: i16,
+        arm: bool,
+        mood: i16,
+    ) -> Option<ResolvedCel> {
+        let design = design_of_slot(slot)?;
+        let (w1, _) = expr_overlay_of(design, mood)?;
+        let base = actor_base_of(slot, pose, arm)?;
+        let id = base + 10 + w1;
         let stem = actors_stem(id)?;
         let image = self.assets.im08(stem, id as i16)?;
         let (ax, ay) = self.anchor_of(stem, id)?;

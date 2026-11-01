@@ -50,37 +50,117 @@ fn resolver_variant_rows_and_the_plus50_arm() {
     // The scene-20 Gary row decodes too.
     let gary = cels.actor_cel(6, 0, false).expect("16102 decodes");
     let _ = gary;
-    // Lilly: the RE-KEYED (2,3,·) query stays an honest miss — design 12
-    // has NO POSE rows (her scene-11 art is SCALED, law 5, readout 009 §6):
-    // the draw stays suppressed, never a 1:1 draw.
-    assert_eq!(hwh_logic::actor_body_id(2, 3, false), None);
-    assert!(cels.actor_cel(2, 3, false).is_none());
-    assert!(cels.misses.contains(&(2, 3)));
+    // Lilly (readout-1653/000, law 4/5): design 12's POSE rows exist —
+    // (2, 3, arm=false) resolves the plain 1:1 phone cel 12402 (the +50
+    // twin 12452 golden-loses 33.06 vs 15.62; her demo rows never arm).
+    assert_eq!(hwh_logic::actor_body_id(2, 3, false), Some(12402));
+    assert_eq!(hwh_logic::actor_body_id(2, 3, true), Some(12452));
+    assert_eq!(hwh_logic::actor_body_id(2, 0, false), Some(12102));
+    let lilly = cels.actor_cel(2, 3, false).expect("12402 decodes");
+    assert_eq!((lilly.image.width, lilly.image.height), (107, 222));
+    assert_eq!(lilly.offset, (72 - 11, 21 - 7));
+    // The honest-miss log no longer carries ANY (2, ·) row: her rows left
+    // the miss list with the POSE table (the law-5 scale claim is dead).
+    assert!(!cels.misses.iter().any(|(s, _)| *s == 2));
 }
 
 #[test]
 fn mouth_cel_resolves_inside_the_body_family() {
     let a = assets();
     let mut cels = CelResolver::new(&a);
-    // OPEN = base + set×5 + 30 + shape 2 (asm 1050:21f5-2229): Gary 16432
-    // (anchor (188,70)), Matt 13432 (anchor (101,68)) — both header-read
-    // from the corpus. The base carries the +50 arm (FUN_1050_1dfd), so an
-    // ARMED speaker draws the +50 mouth twins: Matt 13182, Gary 16182
-    // (both present in the RFs — readout 002 §2).
-    assert_eq!(hwh_logic::mouth_cel_id(16400), 16432);
-    assert_eq!(hwh_logic::mouth_cel_id(13400), 13432);
-    assert_eq!(hwh_logic::mouth_cel_id(13150), 13182);
-    assert_eq!(hwh_logic::mouth_cel_id(16150), 16182);
-    let g = cels.actor_mouth_cel(6, 3, false).expect("16432 decodes");
-    assert_eq!(g.offset, (188 - 11, 70 - 7));
-    let m = cels.actor_mouth_cel(3, 3, false).expect("13432 decodes");
+    // OPEN = base + set×5 + 30 + shape 2 (asm 1050:21f5-2229). Set 0 = the
+    // corpus default (unmapped mood); the base carries the +50 arm
+    // (FUN_1050_1dfd), so an ARMED speaker draws the +50 mouth twins: Matt
+    // 13182, Gary 16182 (both present in the RFs — readout 002 §2).
+    assert_eq!(hwh_logic::mouth_cel_id(16400, 0), 16432);
+    assert_eq!(hwh_logic::mouth_cel_id(13400, 0), 13432);
+    assert_eq!(hwh_logic::mouth_cel_id(13150, 0), 13182);
+    assert_eq!(hwh_logic::mouth_cel_id(16150, 0), 16182);
+    // The set is the mood's EXPR w2 (law 9): Gary's scene-14 mood 7 →
+    // set 2 → 16442 (14×15 @(187,69), RF-read) — his measured 13×13 P2
+    // toggle box fits it (readout-1653/000 §4).
+    assert_eq!(hwh_logic::mouth_set_of(16, 7), 2);
+    let g = cels.actor_mouth_cel(6, 3, false, 7).expect("16442 decodes");
+    assert_eq!((g.image.width, g.image.height), (14, 15));
+    assert_eq!(g.offset, (187 - 11, 69 - 7));
+    // Matt pose 3 / mood 4 → set 0 → 13432 (anchor (101,68), RF-read).
+    let m = cels.actor_mouth_cel(3, 3, false, 4).expect("13432 decodes");
     assert_eq!(m.offset, (101 - 11, 68 - 7));
-    let m50 = cels.actor_mouth_cel(3, 0, true).expect("13182 decodes");
+    let m50 = cels.actor_mouth_cel(3, 0, true, 18).expect("13182 decodes");
+    assert_eq!(hwh_logic::mouth_cel_id(13150, 1), 13187, "Matt mood 18 set 1");
     let _ = m50;
-    // Gary's mouth dest from the staged body (57,42): (57,42) + origin
-    // (70,21) + offset (177,63) = (304,126) — the readout §2.2 measured
-    // golden mouth bbox (304-316,125-137) anchor-law dest, exact.
-    assert_eq!((57 + 70 + g.offset.0, 42 + 21 + g.offset.1), (304, 126));
+    // Gary's P2 mouth dest from the staged body (57,42): (57,42) + origin
+    // (70,21) + offset (176,62) = (303,125) — the readout-1653/000 §2
+    // measured golden toggle box (304-316,125-137) region, exact to ±1.
+    assert_eq!((57 + 70 + g.offset.0, 42 + 21 + g.offset.1), (303, 125));
+}
+
+// ---------------------------------------------------------------------------
+// The EXPR overlay table (law 9, readout-1653/000 §4): eye ids, mouth sets,
+// and the decoded RF anchors.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn expr_eye_ids_and_mouth_sets() {
+    // Eye = design×1000 + X×100 + 10 + w1(mood) — X = the resolved variant.
+    // Lilly (X=4 pose 3): mood 1 → w1 0 → 12410; moods 4/14 → w1 7 → 12417.
+    assert_eq!(hwh_logic::actor_eye_id(12, 4, 1), Some(12410));
+    assert_eq!(hwh_logic::actor_eye_id(12, 4, 4), Some(12417));
+    assert_eq!(hwh_logic::actor_eye_id(12, 4, 14), Some(12417));
+    // Gary cross-validation (his scene-14 staging pose 3 → X=4): mood 7 →
+    // w1 9 → 16419, the independent golden fit (9.80 vs 13.44 NONE).
+    assert_eq!(hwh_logic::actor_eye_id(16, 4, 7), Some(16419));
+    // The variant rides the staging: Lilly/Gary pose 3 → X4, Gary school
+    // pose 0 → X1 (his scene-20 eye = 16413).
+    assert_eq!(hwh_logic::pose_variant_x(2, 3), Some(4));
+    assert_eq!(hwh_logic::pose_variant_x(6, 3), Some(4));
+    assert_eq!(hwh_logic::pose_variant_x(6, 0), Some(1));
+    assert_eq!(hwh_logic::actor_eye_id(16, 1, 2), Some(16113), "Gary school (pose 0 → X1) mood-2 eye");
+    // Unmapped moods invent nothing.
+    assert_eq!(hwh_logic::expr_overlay_of(12, 7), None);
+    assert_eq!(hwh_logic::actor_eye_id(12, 4, 7), None);
+    assert_eq!(hwh_logic::mouth_set_of(12, 7), 0, "unmapped mood → corpus default set 0");
+    // Mouth sets: Lilly mood 4 → 0, 1 → 1, 14 → 2; Gary 7 → 2;
+    // Matt 18 → 1.
+    assert_eq!(hwh_logic::mouth_set_of(12, 4), 0);
+    assert_eq!(hwh_logic::mouth_set_of(12, 1), 1);
+    assert_eq!(hwh_logic::mouth_set_of(12, 14), 2);
+    assert_eq!(hwh_logic::mouth_set_of(16, 7), 2);
+    assert_eq!(hwh_logic::mouth_set_of(13, 18), 1);
+}
+
+#[test]
+fn lilly_overlay_cels_decode_at_their_own_anchors() {
+    let a = assets();
+    let mut cels = CelResolver::new(&a);
+    // Eye overlays (RF anchors, law 3 dest): mood 1 → 12410 (20×16
+    // @(117,31)), moods 4/14 → 12417 (23×14 @(115,33)).
+    let e1 = cels.actor_eye_cel(2, 3, false, 1).expect("12410 decodes");
+    assert_eq!((e1.image.width, e1.image.height), (20, 16));
+    assert_eq!(e1.offset, (117 - 11, 31 - 7));
+    let e4 = cels.actor_eye_cel(2, 3, false, 4).expect("12417 decodes");
+    assert_eq!((e4.image.width, e4.image.height), (23, 14));
+    assert_eq!(e4.offset, (115 - 11, 33 - 7));
+    // Mouth sets (RF anchors): mood 4 set 0 open si=2 → 12432 (11×7
+    // @(121,61)); mood 1 set 1 → 12437 (12×11 @(118,57)); mood 14 set 2 →
+    // 12442 (9×9 @(120,60)).
+    let m4 = cels.actor_mouth_cel(2, 3, false, 4).expect("12432 decodes");
+    assert_eq!((m4.image.width, m4.image.height), (11, 7));
+    assert_eq!(m4.offset, (121 - 11, 61 - 7));
+    let m1 = cels.actor_mouth_cel(2, 3, false, 1).expect("12437 decodes");
+    assert_eq!((m1.image.width, m1.image.height), (12, 11));
+    assert_eq!(m1.offset, (118 - 11, 57 - 7));
+    let m14 = cels.actor_mouth_cel(2, 3, false, 14).expect("12442 decodes");
+    assert_eq!((m14.image.width, m14.image.height), (9, 9));
+    assert_eq!(m14.offset, (120 - 11, 60 - 7));
+    // Gary's scene-14 mood-7 eye: 16419 (25×21 @(182,36)) — the golden-fit
+    // cel (readout-1653/000 §4); Matt's mood-4 eye: 13417 (19×18 @(95,38)).
+    let ge = cels.actor_eye_cel(6, 3, false, 7).expect("16419 decodes");
+    assert_eq!((ge.image.width, ge.image.height), (25, 21));
+    assert_eq!(ge.offset, (182 - 11, 36 - 7));
+    let me = cels.actor_eye_cel(3, 3, false, 4).expect("13417 decodes");
+    assert_eq!((me.image.width, me.image.height), (19, 18));
+    assert_eq!(me.offset, (95 - 11, 38 - 7));
 }
 
 // ---------------------------------------------------------------------------
@@ -407,13 +487,19 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
     );
     // Static from 3660: the frame stops changing outside the P13 mouth
     // box (the mouth opens at the window start 3675 — the para-window law,
-    // unchanged; golden measured (316,132) bbox → probed with margin).
+    // unchanged; golden measured (316,132) bbox → probed with margin) AND
+    // outside the EXPR eye rect: the op-2 3|4 at the P13 arrival arms
+    // mood 4, whose w1 row is eye cel 13467 (19×18, RF anchor (101,38)) —
+    // the ARMED +50 twin, riding the same base as his 13152 body (law 9) —
+    // at the walk-in landing (115,50) → window (275,102). A lawful
+    // overlay draw, not motion (readout-1653/000 §4).
     let in_mouth = |x: usize, y: usize| (300..=340).contains(&x) && (118..=155).contains(&y);
+    let in_eye = |x: usize, y: usize| (265..=298).contains(&x) && (98..=124).contains(&y);
     for t in [3675u16, 3690, 3720] {
         let mut diff = 0usize;
         for y in 21..271 {
             for x in 70..570 {
-                if in_mouth(x, y) {
+                if in_mouth(x, y) || in_eye(x, y) {
                     continue;
                 }
                 let i = y * sw + x;
@@ -422,7 +508,10 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
                 }
             }
         }
-        assert_eq!(diff, 0, "static from 3660 (t{t} moved {diff}px outside the mouth box)");
+        assert_eq!(
+            diff, 0,
+            "static from 3660 (t{t} moved {diff}px outside the mouth/eye boxes)"
+        );
     }
 }
 
@@ -525,4 +614,256 @@ fn school_cel_timeline_at_the_discriminating_ticks() {
     // P19 tail @4830: the para-tail op-16 hides Matt.
     apply(&cmd(16, &[3, 0]), 4830, &mut state, &mut events, &mut cels, &mut host).expect("op 16");
     assert!(!state.actors[&3].visible, "Matt exits at 4830");
+}
+
+// ---------------------------------------------------------------------------
+// LILLY, scene 11 (readout-1653/000 — ticket 001): presence at the law
+// dests, scene-12/14 absence, and the mouth windows P3/P5/P9/P11.
+// ---------------------------------------------------------------------------
+
+/// The stage-interior diff bbox between two planes through the REALIZED
+/// PALETTE luma (the readout §6 method: BT.601 int luma, px > 60 — the
+/// raw-index compare misses dark-ponytail-vs-curtain pixels the luma law
+/// catches): `None` when fewer than `min_px` differ.
+fn stage_diff_bbox_luma(
+    a: &hwh_assets::Assets,
+    base: &[u8],
+    frame: &[u8],
+    min_px: usize,
+) -> Option<(usize, usize, usize, usize, usize)> {
+    let binding = hwh_host::Palette::from_realized(a.realized());
+    let pal = binding.entries();
+    let luma = |p: &[u8]| -> Vec<i32> {
+        p.iter()
+            .map(|&i| {
+                let c = &pal[i as usize];
+                (299 * c.r as i32 + 587 * c.g as i32 + 114 * c.b as i32 + 500) / 1000
+            })
+            .collect()
+    };
+    let b = luma(base);
+    let f = luma(frame);
+    let (mut lo_x, mut hi_x, mut lo_y, mut hi_y, mut n) =
+        (usize::MAX, 0usize, usize::MAX, 0usize, 0usize);
+    for y in 21..271 {
+        for x in 70..570 {
+            let i = y * 640 + x;
+            if (b[i] - f[i]).abs() > 60 {
+                n += 1;
+                lo_x = lo_x.min(x);
+                hi_x = hi_x.max(x);
+                lo_y = lo_y.min(y);
+                hi_y = hi_y.max(y);
+            }
+        }
+    }
+    (n >= min_px).then_some((lo_x, lo_y, hi_x, hi_y, n))
+}
+
+/// The three REAL scene-11 staging records (the demo stream, cited in
+/// readout-1653/000 §2) and their law dests `staging + (59,14) + anchor`:
+/// 1035 `<< 18 11 1 2 122 37 2 3 4 >>` → (253,72); 2025
+/// `<< 18 11 1 2 133 48 2 3 1 >>` → (264,83); 2715
+/// `<< 18 11 1 2 127 40 2 3 14 >>` → (258,75).
+#[test]
+fn lilly_scene11_presence_at_the_law_dests() {
+    let a = assets();
+    let records: [(&[i16], (i32, i32), &str); 3] = [
+        (&[11, 1, 2, 122, 37, 2, 3, 4], (253, 72), "era 1 (P3/P5, mood 4)"),
+        (&[11, 1, 2, 133, 48, 2, 3, 1], (264, 83), "era 3 (P9, mood 1)"),
+        (&[11, 1, 2, 127, 40, 2, 3, 14], (258, 75), "era 4 (P11, mood 14)"),
+    ];
+    for &(rec, dest, era) in &records {
+        let compose = |args: &[i16]| -> Vec<u8> {
+            let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
+            let mut cels = CelResolver::new(&a);
+            let mut events = EventLog::new();
+            let mut state = EngineState::new();
+            let args: Vec<i32> = args.iter().map(|&v| v as i32).collect();
+            apply(&cmd(18, &args), 1050, &mut state, &mut events, &mut cels, &mut host)
+                .expect("restage");
+            host.frame().plane().to_vec()
+        };
+        let with = compose(rec);
+        let without = compose(&[11, 0]); // the same scene, stage cleared
+        let (lo_x, lo_y, hi_x, hi_y, n) =
+            stage_diff_bbox_luma(&a, &without, &with, 2000)
+                .unwrap_or_else(|| panic!("{era}: no Lilly ink"));
+        // head-top EXACT at the law dest (golden y72/y83/y75, readout §6)
+        assert_eq!(lo_y as i32, dest.1, "{era}: head top row");
+        // left edge within the cel's transparent margin (golden x255 for
+        // era 1 = dest+2; the +50 twin 12452 anchors (41,21) — 32 cols
+        // left — and every scaled draw would shift/widen the bbox)
+        assert!(
+            lo_x as i32 >= dest.0 && lo_x as i32 <= dest.0 + 8,
+            "{era}: ink left {lo_x} vs dest {}",
+            dest.0
+        );
+        // the 1:1 width law: cel 107 cols → ink right ≈ dest+107 (golden
+        // 362 = dest+109 incl. JPEG smear); a 1.10× draw would be ~395
+        assert!(
+            hi_x as i32 >= dest.0 + 90 && hi_x as i32 <= dest.0 + 112,
+            "{era}: ink right {hi_x} vs dest {} (1:1 width law)",
+            dest.0
+        );
+        // the dressing occlusion: the counter (SCENES2#351, top ≈ y208)
+        // covers her lowest ~86 rows — ink ends ≈211, NEVER at the cel
+        // bottom (dest+222 ≈ 294)
+        assert!(hi_y <= 218, "{era}: ink bottom {hi_y} (counter occlusion law)");
+        let _ = n;
+    }
+}
+
+/// The absence + mouth-window law on the RENDERED walk (the golden §2.2
+/// method): no 12xxx ink in scenes 12/14 (t1485/t1995); her mouth box
+/// toggles ≥3 times INSIDE each of P3/P5/P9/P11 and ZERO times outside
+/// them on scene-11 rows; window ends draw closed.
+#[test]
+fn lilly_scene11_absence_and_mouth_windows() {
+    let (_root, bytes) = {
+        let root = common::repo_root();
+        let bytes = std::fs::read(root.join("demo.hhi")).expect("demo.hhi");
+        (root, bytes)
+    };
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse");
+    let a = assets();
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
+    let mut timeline = Timeline::with_clock(hwh_assets::SoundClock::open(
+        &common::repo_root().join("iso_extract"),
+    ));
+    let mut events = EventLog::new();
+    let mut cels = CelResolver::new(&a);
+    // The scene-11 surface: the 15-grid over [1035, 2880] plus the law
+    // probes 1305 (the P3/P5 closed base) and 2116 (the golden P9 tick).
+    let mut surface: Vec<u16> = (1035..=2880).step_by(15).collect();
+    surface.extend([1305u16, 2116]);
+    surface.sort_unstable();
+    surface.dedup();
+    let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+    walk_play(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            let tick = match p {
+                hwh_logic::WalkProgress::Command { tick, .. }
+                | hwh_logic::WalkProgress::Surface { tick } => tick,
+            };
+            frames.insert(tick, frame.plane().to_vec());
+        },
+    )
+    .expect("walk");
+    for t in surface.iter() {
+        assert!(frames.contains_key(t), "surface frame at {t} missing");
+    }
+
+    // ---- ABSENCE (t1485..t1995 = ALL scene 12 — the demo's scene-14
+    // op-18s fire at the FOLLOWING line's arrival: 2445/2865, the walklog
+    // stage rows): the walk frame must equal a fresh direct-apply compose
+    // of the SAME real scene-12 record (which stages no slot 2) — any
+    // extra ink would be a wrongly-staged/scaled Lilly. Matt speaks P6
+    // [1470,1710) (his law slot at 1485 = odd → closed, no draw) and
+    // Lilly's own P7 arm [1710,1800) finds her unstaged → no draw.
+    let reference = |tick: u16, rec: &[i32]| -> Vec<u8> {
+        let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
+        let mut cels = CelResolver::new(&a);
+        let mut events = EventLog::new();
+        let mut state = EngineState::new();
+        apply(&cmd(18, rec), tick.wrapping_sub(15), &mut state, &mut events, &mut cels, &mut host)
+            .expect("reference restage");
+        apply(&cmd(18, rec), tick, &mut state, &mut events, &mut cels, &mut host)
+            .expect("reference recompose at tick");
+        host.frame().plane().to_vec()
+    };
+    let scene12: Vec<i32> = vec![12, 1, 3, 156, 50, 1, 3, 4];
+    for tick in [1485u16, 1995] {
+        let got = &frames[&tick];
+        let want = reference(tick, &scene12);
+        let mut diff = 0usize;
+        for y in 21..271 {
+            for x in 70..570 {
+                let i = y * 640 + x;
+                if (got[i] as i32 - want[i] as i32).abs() > 40 {
+                    diff += 1;
+                }
+            }
+        }
+        assert_eq!(diff, 0, "t{tick}: extra ink vs the Matt-only scene-12 compose (no Lilly)");
+    }
+
+    // ---- THE MOUTH WINDOWS. Her mouth probe box: the union of the port
+    // dests (P3 12432 @(291,105); P5 12440 @(289,105); P9 12437 @(299,112);
+    // P11 12442 @(295,107)) with margin — the golden boxes (§2: x300-323,
+    // y111-129) sit inside it too.
+    let box_diff = |base: &Vec<u8>, f: &Vec<u8>| -> usize {
+        let mut n = 0usize;
+        for y in 100..130 {
+            for x in 283..322 {
+                let i = y * 640 + x;
+                if (base[i] as i32 - f[i] as i32).abs() > 40 {
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    let open = |t: u16| -> bool { box_diff(&frames[&1305], &frames[&t]) > 0 };
+    // P3 [1095,1200): 5 words × 21 ticks. Law o/c/o/c/o; golden
+    // o o o o c (§6: 1110/1140/1170 open, 1200 closed) — the 1170
+    // divergence is the viseme-stream gap [VERIFY] #1 (never fit).
+    assert!(open(1110), "P3 t1110 OPEN");
+    assert!(open(1140), "P3 t1140 OPEN");
+    assert!(!open(1170), "P3 t1170 law-CLOSED (golden OPEN — [VERIFY] #1)");
+    assert!(!open(1200), "P3 t1200 window end draws CLOSED");
+    // P5 [1335,1470): 12 words × 11 ticks; 1380 = slot 4 → OPEN (golden
+    // small-8px); 1440 = slot 9 → law-CLOSED (golden OPEN-42px — the
+    // viseme-stream gap [VERIFY] #1, never fit).
+    assert!(open(1380), "P5 t1380 OPEN (golden small-8px)");
+    assert!(!open(1440), "P5 t1440 law-CLOSED (golden OPEN — [VERIFY] #1)");
+
+    // P9 [2025,2445): 23 words × 18 ticks; base = the closed tick 2055
+    // (slot 1). Law open slots on the grid: 2025 (s0), 2250 (s12),
+    // 2355 (s18); 2116 (s5) and 2415 (s21) law-CLOSED — golden reads
+    // 2116 open-25px / 2250-2415 open-44px (§6); the closed-tick
+    // divergences are the viseme-stream gap [VERIFY] #1, never fit.
+    // (The 2445 window end sits ON the scene-14 restage stamp — its frame
+    // is post-restage, so the end law is pinned at P3's 1200 instead, and
+    // at the MouthArm level by the P2 unit test.)
+    let open9 = |t: u16| -> bool { box_diff(&frames[&2055], &frames[&t]) > 0 };
+    assert!(open9(2025), "P9 t2025 window start OPEN (slot 0)");
+    assert!(!open9(2116), "P9 t2116 law-CLOSED (golden OPEN-25px — [VERIFY] #1)");
+    assert!(open9(2250) && open9(2355), "P9 t2250/2355 OPEN (slots 12/18)");
+    assert!(!open9(2415), "P9 t2415 law-CLOSED (golden OPEN-44px — [VERIFY] #1)");
+    // P11 [2715,2865): 11 words × 13 ticks; base = the closed tick 2730
+    // (slot 1). Law open slots on the grid: 2745 (s2), 2820 (s8);
+    // 2790 (s5) and 2835 (s9) law-CLOSED (golden: 2745/2790/2820 open-44,
+    // 2835 partial-22 — the s5 divergence is [VERIFY] #1). The 2865 end
+    // frame is the scene-14 restage — end law pinned at P3/1200.
+    let open11 = |t: u16| -> bool { box_diff(&frames[&2730], &frames[&t]) > 0 };
+    assert!(open11(2745), "P11 t2745 OPEN (slot 2)");
+    assert!(!open11(2790), "P11 t2790 law-CLOSED (golden OPEN-44px — [VERIFY] #1)");
+    assert!(open11(2820), "P11 t2820 OPEN (slot 8)");
+    assert!(!open11(2835), "P11 t2835 law-CLOSED (golden 22px partial)");
+
+    // ---- TRANSITION CENSUS: ≥3 open↔closed transitions inside EACH of
+    // her four windows (on the 15-grid, window ends excluded), ZERO
+    // outside them on scene-11 rows (the pre-P3 hold 1035..1095 and Gary's
+    // P4 window 1200..1335 — her box is pixel-static there).
+    let count_transitions = |ticks: &[u16], ev: &dyn Fn(u16) -> bool| -> usize {
+        ticks.windows(2).filter(|w| ev(w[0]) != ev(w[1])).count()
+    };
+    let win = |a: u16, b: u16| -> Vec<u16> { (a..b).step_by(15).collect() };
+    assert!(count_transitions(&win(1095, 1200), &open) >= 3, "P3 transitions");
+    assert!(count_transitions(&win(1335, 1470), &open) >= 3, "P5 transitions");
+    assert!(count_transitions(&win(2025, 2445), &open9) >= 3, "P9 transitions");
+    assert!(count_transitions(&win(2715, 2865), &open11) >= 3, "P11 transitions");
+    // outside the windows, on her on-stage rows: static (base 1305).
+    let outside: Vec<u16> = win(1050, 1095).into_iter().chain(win(1200, 1335)).collect();
+    assert_eq!(count_transitions(&outside, &open), 0, "no mouth motion outside her windows");
+    for t in outside.iter() {
+        assert_eq!(box_diff(&frames[&1305], &frames[t]), 0, "her box is static at t{t}");
+    }
 }

@@ -1,0 +1,617 @@
+// law: THE AUDIO MIXDOWN (ticket 002 scope 1/2) — the offline renderer that
+// turns the sequential executor's event log into PCM. The live cpal path
+// (playback.rs) streams THE SAME rendered buffer, so the evidence video's
+// audio track and a live play-through are the same samples by construction.
+//
+// Class laws (carried, snd.rs + timeline.rs module headers — not re-derived):
+//   * soundtrack class (`hwh_logic::timeline::is_soundtrack`: the SCENES2
+//     ambience bank 1535..1552, 1014 'Tango', 1026 'Rock & Roll') decodes at
+//     the ENGINE rate law — ParseSoundFormat `10e0:12f2` truncates the Fixed
+//     rate to whole thousands (0x56220000 → 22000) — and the PCM is
+//     stretched 22050/22000 to reproduce the engine's buffer-at-22000 Hz
+//     duration in the 22050 Hz master. The tick law floor(frames×30/22000)
+//     (1538 = 297, 1544 = 303) is the executor's bed pacing; this renderer
+//     reproduces exactly that wall time.
+//   * one-shot class decodes at the resource's TRUE rate (the dumper's
+//     extraction-parity law — the measured one-shot table 804=33 … 1111=229
+//     pins floor(frames×30/(raw>>16))) and passes through at 22050 when the
+//     resource is already 22050; 22254-class (0x56ee) one-shots downsample
+//     22254→22050 by the same linear law.
+//   * ONE playback per cue event: the executor emits one SoundCue per op 5
+//     and 005 re-cues its 'Tango' explicitly (@0 and @3930) — looping is
+//     unevidenced engine behavior and is NOT invented here (the bed's
+//     blocking is the walk's own law; the audio ends where the cue ends).
+//
+// Mixing law: per-channel concurrent accumulation (the engine's QwavePlay
+// per-channel queues, 10e0:2c76) → sum-then-clamp into i16 (the golden
+// head-gate MAX law implies full concurrency, never serial playback).
+//
+// Master law: 22050 Hz mono 16-bit LE — the corpus family's true rate
+// (census: 0x56220000 dominates; 22050/30 = 735 exactly, so every tick is a
+// whole number of samples: 735 samples/tick). No resample beyond what the
+// class rate laws state; everything is integer fixed-point — byte-identical
+// across runs (the determinism gate).
+//
+// Onset verification (the ±1-tick gate): per-tick energy runs in the FINAL
+// mix are detected independent of placement, then matched against the cue
+// schedule. A detected run that no cue explains is a GATE FAIL — the
+// detector is the check, not the placement bookkeeping.
+
+use hwh_assets::{snd, wav::WavData, Assets, SoundClock};
+use hwh_logic::timeline::is_soundtrack;
+use hwh_logic::TimelineEvent;
+use std::path::Path;
+
+/// The master sample rate: the corpus's true rate family (census.rs test
+/// pins the rate-word histogram). 22050 = 30 ticks/s × 735 exactly.
+pub const MASTER_RATE: u32 = 22_050;
+
+/// Whole samples per executor tick at the master rate (22050/30).
+pub const SAMPLES_PER_TICK: u64 = MASTER_RATE as u64 / hwh_logic::TICKS_PER_SECOND as u64;
+
+/// A cue's placement record — the render's own evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CuePlacement {
+    pub tick: u16,
+    pub sound_id: i16,
+    pub stem: &'static str,
+    /// true = soundtrack class (engine rate law), false = one-shot (file law).
+    pub soundtrack: bool,
+    pub src_rate: u32,
+    pub start_sample: usize,
+    pub samples: usize,
+    /// Notes attached to this cue (stem collisions, channel widening, truncation).
+    pub notes: Vec<String>,
+}
+
+/// One render of the event schedule. Deterministic: same inputs → the same
+/// `samples` bit-for-bit (the determinism gate pins this).
+#[derive(Debug, Clone)]
+pub struct Mixdown {
+    pub wav: WavData,
+    pub placements: Vec<CuePlacement>,
+    /// Cue ids the clock could not resolve (logged, never guessed).
+    pub misses: Vec<String>,
+}
+
+impl Mixdown {
+    pub fn duration_ticks(&self) -> u64 {
+        self.wav.samples.len() as u64 / (2 * SAMPLES_PER_TICK)
+    }
+}
+
+/// Linear fixed-point resampler — the ONLY resample law (module header).
+/// `dst_len = floor(src_len × dst_rate / src_rate)`; output sample `i`
+/// interpolates the source at phase `i × src_rate / dst_rate` in i128
+/// (no float anywhere → bit-identical across runs and platforms).
+pub fn resample_lin(src: &[i16], src_rate: u32, dst_rate: u32) -> Vec<i16> {
+    if src_rate == dst_rate || src.is_empty() {
+        return src.to_vec();
+    }
+    let (sr, dr) = (src_rate as u128, dst_rate as u128);
+    let dst_len = (src.len() as u128 * dr / sr) as usize;
+    let mut out = Vec::with_capacity(dst_len);
+    for i in 0..dst_len {
+        let num = i as u128 * sr;
+        let pos = (num / dr) as usize;
+        let frac = (num % dr) as i64;
+        let a = src[pos.min(src.len() - 1)] as i32;
+        let b = src[(pos + 1).min(src.len() - 1)] as i32;
+        let v = a + (((b - a) as i64 * frac) / dr as i64) as i32;
+        out.push(v.clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+    }
+    out
+}
+
+/// Decode one `snd ` resource at its CLASS law and return mono i16 at the
+/// resource's law rate (true rate for one-shots, engine-truncated rate for
+/// soundtracks — the caller resamples to the master afterwards).
+fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Option<(Vec<i16>, u32, Vec<String>)> {
+    let file = assets.rf(stem).ok()?;
+    let res = file.find("snd ", id)?;
+    let data = file.data_of(res)?;
+    let mut notes = Vec::new();
+    let wav = if soundtrack {
+        snd::decode_stored_engine_rate(&data)
+    } else {
+        snd::decode_stored(&data)
+    }?;
+    // WavData.samples: LE 16-bit frames (snd.rs swaps BE→LE). Widen to i16.
+    if wav.bits_per_sample != 16 {
+        notes.push(format!("bits {} != 16 — resource skipped, never guessed", wav.bits_per_sample));
+        return None;
+    }
+    let mut mono: Vec<i16> = wav.samples.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    if wav.channels > 1 {
+        // The corpus is mono (census); any wider resource is folded by
+        // averaging — logged, never silent.
+        notes.push(format!("channels {} folded to mono by averaging", wav.channels));
+        let ch = wav.channels as usize;
+        mono = mono.chunks(ch).map(|g| {
+            let sum: i32 = g.iter().map(|&s| s as i32).sum();
+            (sum / g.len() as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16
+        }).collect();
+    }
+    Some((mono, wav.sample_rate, notes))
+}
+
+/// Render the event schedule to the master rate over `[0, end_tick]`.
+/// `end_tick` is the MIX WINDOW — the evidence video's last tick (5059 for
+/// the 5060-frame readout-001 video); cues that spill past it are truncated
+/// video-faithfully and noted.
+pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end_tick: u16) -> Mixdown {
+    let total = ((end_tick as u64 + 1) * SAMPLES_PER_TICK) as usize;
+    let mut acc = vec![0i32; total];
+    let mut placements = Vec::new();
+    let mut misses = Vec::new();
+    for ev in events {
+        let (tick, sound_id) = match ev {
+            TimelineEvent::SoundCue { tick, sound_id } => (*tick, *sound_id),
+            _ => continue,
+        };
+        let soundtrack = is_soundtrack(sound_id);
+        let res = match clock.get(sound_id) {
+            Some(r) => r,
+            None => {
+                misses.push(format!("tick {}: sound id {} unresolved by the sound clock — skipped, never guessed", tick, sound_id));
+                continue;
+            }
+        };
+        let (mono, src_rate, mut notes) = match decode_cue(assets, res.stem, sound_id, soundtrack) {
+            Some(x) => x,
+            None => {
+                misses.push(format!("tick {}: sound id {} (stem {}) failed to decode — skipped", tick, sound_id, res.stem));
+                continue;
+            }
+        };
+        let at_master = resample_lin(&mono, src_rate, MASTER_RATE);
+        let start = tick as u64 * SAMPLES_PER_TICK;
+        let mut samples = at_master.len();
+        if start >= total as u64 {
+            notes.push(format!("onset sample {} past the mix window {} — dropped", start, total));
+            placements.push(CuePlacement {
+                tick, sound_id, stem: res.stem, soundtrack, src_rate,
+                start_sample: start as usize, samples: 0, notes,
+            });
+            continue;
+        }
+        if start + samples as u64 > total as u64 {
+            samples = total - start as usize;
+            notes.push(format!("tail truncated at the mix window (video-faithful)"));
+        }
+        for (i, &s) in at_master[..samples].iter().enumerate() {
+            acc[start as usize + i] += s as i32;
+        }
+        placements.push(CuePlacement {
+            tick, sound_id, stem: res.stem, soundtrack, src_rate,
+            start_sample: start as usize, samples, notes,
+        });
+    }
+    let samples: Vec<u8> = acc
+        .iter()
+        .flat_map(|&s| {
+            let v = s.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+            v.to_le_bytes()
+        })
+        .collect();
+    Mixdown {
+        wav: WavData { sample_rate: MASTER_RATE, channels: 1, bits_per_sample: 16, samples },
+        placements,
+        misses,
+    }
+}
+
+// ---- onset verification (the ±1-tick gate) ------------------------------
+
+/// Energy per tick (Σ|s| over the tick's samples) of the master mix.
+pub fn tick_energies(mix: &[i16], samples_per_tick: u64) -> Vec<i64> {
+    mix.chunks(samples_per_tick as usize)
+        .map(|c| c.iter().map(|&s| s.abs() as i64).sum())
+        .collect()
+}
+
+/// Detected onset ticks: first ticks of contiguous energy runs. A run BREAKS
+/// only after `QUIET_GAP_TICKS` consecutive exactly-silent ticks (the corpus
+/// cues are real PCM; a sub-gap quiet frame inside a cue does not split it).
+/// Returns ticks whose energy is the first nonzero of their run.
+pub fn detect_onset_ticks(mix: &[i16], samples_per_tick: u64) -> Vec<u16> {
+    let e = tick_energies(mix, samples_per_tick);
+    const QUIET_GAP_TICKS: usize = 2;
+    let mut onsets = Vec::new();
+    let mut i = 0usize;
+    while i < e.len() {
+        if e[i] > 0 {
+            onsets.push(i as u16);
+            let mut quiet = 0usize;
+            while i < e.len() && quiet < QUIET_GAP_TICKS {
+                if e[i] == 0 { quiet += 1; } else { quiet = 0; }
+                i += 1;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    onsets
+}
+
+/// The onset gate report. A cue is EXPLAINED iff:
+///   * a detected run starts within ±1 tick of it (the normal case), or
+///   * its onset is energy-MASKED: it starts within the 2-tick run gap of
+///     another cue's window (the cue is in the mix — placement law — but no
+///     energy detector can separate its onset from the still-sounding
+///     neighbor; e.g. the demo's 822 at 3543 lands on the exact tick the
+///     1544 bed (3240+303) ends).
+/// A detected run that NO cue explains is a gate FAIL.
+#[derive(Debug)]
+pub struct OnsetRow {
+    pub tick: u16,
+    pub sound_id: i16,
+    pub matched: Option<u16>,
+    pub delta: i64,
+    pub masked_by: Option<i16>,
+}
+
+pub struct OnsetGate {
+    pub rows: Vec<OnsetRow>,
+    pub unexplained: Vec<u16>,
+    pub pass: bool,
+}
+
+pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
+    const RUN_GAP_TICKS: u64 = 2;
+    let mut rows: Vec<OnsetRow> = Vec::new();
+    let mut used: Vec<usize> = vec![usize::MAX; detected.len()];
+    for p in &mix.placements {
+        let row = if p.samples == 0 {
+            OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by: None }
+        } else {
+            let mut best: Option<(usize, i64)> = None;
+            for (di, &d) in detected.iter().enumerate() {
+                let delta = (d as i64 - p.tick as i64).abs();
+                if delta <= 1 && best.map(|(_, bd)| delta < bd).unwrap_or(true) {
+                    best = Some((di, delta));
+                }
+            }
+            match best {
+                Some((di, delta)) => {
+                    used[di] = rows.len();
+                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: Some(detected[di]), delta, masked_by: None }
+                }
+                None => {
+                    // Masked? The cue's onset lies inside (or within the run
+                    // gap after) another cue's window, so the run detector
+                    // cannot split the energies apart.
+                    let start = p.start_sample as u64;
+                    let gap = RUN_GAP_TICKS * SAMPLES_PER_TICK;
+                    let masked_by = mix
+                        .placements
+                        .iter()
+                        .filter(|p2| p2.samples > 0)
+                        .filter(|p2| p2.sound_id != p.sound_id || p2.tick != p.tick)
+                        .find(|p2| {
+                            start >= p2.start_sample as u64
+                                && start <= p2.start_sample as u64 + p2.samples as u64 + gap
+                        })
+                        .map(|p2| p2.sound_id);
+                    OnsetRow { tick: p.tick, sound_id: p.sound_id, matched: None, delta: 0, masked_by }
+                }
+            }
+        };
+        rows.push(row);
+    }
+    // A detected run is explained iff some cue matched it OR the run starts
+    // strictly inside a cue's playback window (an interior quiet-frame split).
+    let unexplained: Vec<u16> = detected
+        .iter()
+        .enumerate()
+        .filter(|(di, _)| used[*di] == usize::MAX)
+        .map(|(_, &t)| t)
+        .filter(|&t| {
+            let s = t as u64 * SAMPLES_PER_TICK;
+            !mix.placements.iter().any(|p| {
+                s >= p.start_sample as u64 && s < (p.start_sample + p.samples) as u64
+            })
+        })
+        .collect();
+    let pass = rows.iter().all(|r| r.matched.is_some() || r.masked_by.is_some())
+        && unexplained.is_empty();
+    OnsetGate { rows, unexplained, pass }
+}
+
+/// The master mix's sample bytes (LE 16-bit mono) as i16 — the analysis
+/// input for [`detect_onset_ticks`].
+pub fn wav_samples_i16(wav: &WavData) -> Vec<i16> {
+    wav.samples.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+}
+
+// ---- the audio census (ticket 002 scope 4) ------------------------------
+
+/// Per-stem `snd `-family census with the unique-id / collision analysis and
+/// the rate-word histogram — the 915-vs-870/884 reconciliation is pinned by
+/// the `audio_census_reconciles` test and printable via the bin's --census.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AudioCensus {
+    /// (stem, occurrences) for `snd `, sorted by stem.
+    pub snd_per_stem: Vec<(String, usize)>,
+    /// (stem, occurrences) for `sndF`, sorted by stem.
+    pub sndf_per_stem: Vec<(String, usize)>,
+    /// Unique `snd ` ids corpus-wide.
+    pub unique_snd_ids: usize,
+    /// (id, stems) for ids carried by more than one stem.
+    pub collisions: Vec<(i16, Vec<String>)>,
+    /// (rate_raw upper word, occurrences) histogram over `snd ` resources.
+    pub rate_words: Vec<(u32, usize)>,
+    /// `snd ` resources whose stored header does not parse (logged, never guessed).
+    pub unparsed: Vec<String>,
+}
+
+impl AudioCensus {
+    pub fn snd_occurrences(&self) -> usize { self.snd_per_stem.iter().map(|(_, n)| n).sum() }
+    pub fn sndf_occurrences(&self) -> usize { self.sndf_per_stem.iter().map(|(_, n)| n).sum() }
+}
+
+/// Scan `iso_dir/*.RF` once (rf::parse_resource_map per RF — the
+/// soundclock.rs scan law, extended to EVERY stem and BOTH snd fourccs).
+pub fn census(iso_dir: &Path) -> AudioCensus {
+    let mut out = AudioCensus::default();
+    let mut entries: Vec<_> = std::fs::read_dir(iso_dir)
+        .map(|rd| {
+            rd.filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().map(|x| x == "RF").unwrap_or(false))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    entries.sort();
+    let mut seen: std::collections::BTreeMap<i16, Vec<String>> = Default::default();
+    let mut rates: std::collections::BTreeMap<u32, usize> = Default::default();
+    for path in entries {
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let data = match std::fs::read(&path) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        let resources = match hwh_assets::rf::parse_resource_map(&data) {
+            Ok(r) => r,
+            Err(_) => continue,
+        };
+        let mut snd_occ = 0usize;
+        let mut sndf_occ = 0usize;
+        for res in &resources {
+            if res.type_code == "snd " {
+                snd_occ += 1;
+                seen.entry(res.id).or_default().push(stem.clone());
+                if res.data_offset + 0x20 <= data.len() {
+                    let be = |o: usize| u32::from_be_bytes([data[o], data[o+1], data[o+2], data[o+3]]);
+                    let rate_raw = be(res.data_offset + snd::STORED_RATE_OFF);
+                    *rates.entry(rate_raw).or_default() += 1;
+                } else {
+                    out.unparsed.push(format!("{}#{}: too short for the stored header", stem, res.id));
+                }
+            } else if res.type_code == "sndF" {
+                sndf_occ += 1;
+            }
+        }
+        if snd_occ > 0 { out.snd_per_stem.push((stem.clone(), snd_occ)); }
+        if sndf_occ > 0 { out.sndf_per_stem.push((stem, sndf_occ)); }
+    }
+    out.unique_snd_ids = seen.len();
+    out.collisions = seen.into_iter().filter(|(_, v)| v.len() > 1).collect();
+    out.rate_words = rates.into_iter().collect();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn iso() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../iso_extract")
+    }
+    fn root() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+    }
+
+    /// THE CENSUS GATE (ticket 002 scope 4): the full-RF occurrence truth is
+    /// 915 `snd ` + 28 `sndF`; the carried census2 figures (870 snd + 14
+    /// sndF ACTORS1 = 884) are the rid-dedup SURVIVOR law — census2.py's
+    /// `out[rid] = rec` collapses the per-design voice rids
+    /// (`<design>001..004`) that share a rid with another type: ACTORS2
+    /// loses 20, ACTORS3 loses 12, ACTORS4 loses 13 `snd ` records, and
+    /// MAIN's 14 `sndF` share rids with other types entirely. Measured this
+    /// run (evidence/002/audio_census.py); pinned here, never re-derived.
+    #[test]
+    fn audio_census_reconciles() {
+        let c = census(&iso());
+        assert_eq!(c.snd_occurrences(), 915, "snd occurrences corpus-wide");
+        assert_eq!(c.sndf_occurrences(), 28, "sndF occurrences (ACTORS1 14 + MAIN 14)");
+        let snd: std::collections::BTreeMap<&str, usize> = c.snd_per_stem.iter().map(|(s, n)| (s.as_str(), *n)).collect();
+        for (stem, n) in [
+            ("ACTORS1", 83), ("ACTORS2", 87), ("ACTORS3", 56), ("ACTORS4", 72),
+            ("SCENES1", 20), ("SCENES2", 19), ("SCENES3", 10),
+            ("SOUND1", 204), ("SOUND2", 119), ("SOUND3", 83), ("SOUND4", 45), ("SOUND5", 117),
+        ] {
+            assert_eq!(snd[stem], n, "stem {} snd occurrences", stem);
+        }
+        let sndf: std::collections::BTreeMap<&str, usize> = c.sndf_per_stem.iter().map(|(s, n)| (s.as_str(), *n)).collect();
+        assert_eq!(sndf["ACTORS1"], 14);
+        assert_eq!(sndf["MAIN"], 14);
+        assert_eq!(c.unique_snd_ids, 912, "unique snd ids (915 - 3 cross-stem collisions)");
+        assert_eq!(
+            c.collisions,
+            vec![
+                (403, vec!["ACTORS1".to_string(), "SOUND1".to_string()]),
+                (825, vec!["ACTORS1".to_string(), "SOUND2".to_string()]),
+                (1446, vec!["ACTORS1".to_string(), "SOUND5".to_string()]),
+            ],
+            "the only cross-stem id collisions"
+        );
+        // The rate-word census — the MEASURED histogram (this run's scan;
+        // the resample laws key off these): the corpus is overwhelmingly the
+        // classic Mac 22254.53… Fixed family (upper word 22254 → engine
+        // truncation 22000, the '0x56ee-class' of the snd.rs header), the
+        // SCENES2 ambiences are true 22050.0 Fixed, plus one 44100.0
+        // resource and one 0x56EE8BA3. 845+68+1+1 = 915.
+        let rates: std::collections::BTreeMap<u32, usize> = c.rate_words.iter().copied().collect();
+        assert_eq!(
+            rates,
+            [
+                (0x56EE_8B9Fu32, 845), // 22254.53… Hz ×845 — the one-shot family
+                (0x5622_0000, 68),     // 22050.0 Hz ×68 — the ambience family (1538/1544)
+                (0x56EE_8BA3, 1),      // 22254.53… Hz (one variant)
+                (0xAC44_0000, 1),      // 44100.0 Hz ×1
+            ]
+            .into_iter()
+            .collect(),
+            "the measured rate-word histogram"
+        );
+        // SoundClock's scanned stems carry every id the demo needs.
+        let clock = SoundClock::open(&iso());
+        assert!(!clock.is_empty());
+    }
+
+    /// THE RESAMPLE LAW: floor length law + DC passes through within ±1 and
+    /// the 22000→22050 stretch reproduces the engine's duration law.
+    #[test]
+    fn resample_law_is_floor_and_shape_preserving() {
+        let dc: Vec<i16> = vec![1000; 22050];
+        let up = resample_lin(&dc, 22_000, 22_050);
+        assert_eq!(up.len(), (22050u128 * 22_050u128 / 22_000u128) as usize);
+        assert!(up.iter().all(|&s| (998..=1002).contains(&s)), "DC stays DC");
+        let down = resample_lin(&dc, 22_254, 22_050);
+        assert_eq!(down.len(), (22050u128 * 22_050u128 / 22_254u128) as usize);
+        // Passthrough when rates match (no copy drift).
+        let x: Vec<i16> = (0..1000i16).collect();
+        assert_eq!(resample_lin(&x, 22_050, 22_050), x);
+        // Determinism: two runs, bit-identical.
+        assert_eq!(resample_lin(&dc, 22_000, 22_050), up);
+    }
+
+    /// THE SOUNDTRACK ENGINE-RATE LAW end-to-end: cue 1538 (the demo's
+    /// opening bed, engine rate 22000 → 297 ticks) placed at tick 0 occupies
+    /// exactly the stretched length; its tick span equals the clock's
+    /// engine-law ticks (1538 = 297, the carried table); the mix after the
+    /// bed is silent.
+    #[test]
+    fn soundtrack_bed_span_is_the_engine_law() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let res = clock.get(1538).expect("1538 in the scanned stems");
+        assert_eq!(res.ticks_engine(), 297, "the carried 1538 engine-law table");
+        let events = vec![TimelineEvent::SoundCue { tick: 0, sound_id: 1538 }];
+        let mix = render(&events, &assets, &clock, 400);
+        let p = &mix.placements[0];
+        assert!(p.soundtrack);
+        assert_eq!(p.src_rate, snd::engine_rate_hz(res.rate_raw), "decode labeled at the ENGINE rate");
+        let stretched_ticks = p.samples as u64 / SAMPLES_PER_TICK;
+        assert_eq!(stretched_ticks, 297, "stretched bed spans the engine-law tick length (got {})", stretched_ticks);
+        // The mix after the bed (last 100 ticks of the window) is silent.
+        let tail = &mix.wav.samples[(300 * SAMPLES_PER_TICK * 2) as usize..];
+        assert!(tail.iter().all(|&b| b == 0), "bed does not loop past its law length");
+    }
+
+    /// THE PLACEMENT + ONSET GATE on a synthetic schedule: two one-shots at
+    /// known ticks land within ±1 and no unexplained runs exist.
+    #[test]
+    fn onset_gate_matches_a_synthetic_schedule() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let events = vec![
+            TimelineEvent::SoundCue { tick: 100, sound_id: 804 },  // 33 ticks
+            TimelineEvent::SoundCue { tick: 160, sound_id: 822 },  // 21 ticks
+        ];
+        let mix = render(&events, &assets, &clock, 300);
+        let detected = detect_onset_ticks(&wav_samples_i16(&mix.wav), SAMPLES_PER_TICK);
+        assert_eq!(detected, vec![100, 160], "runs start exactly at the cue ticks");
+        let gate = onset_gate(&mix, &detected);
+        assert!(gate.pass, "gate rows {:?}", gate.rows);
+        assert!(gate.unexplained.is_empty());
+    }
+
+    /// THE MASKED-ONSET ABLATION (the demo's one energy-masked cue): 822
+    /// fires at tick 3543 — the exact tick the 1544 bed (3240 + 303 engine
+    /// ticks) ends, so no energy detector can see an independent onset.
+    /// Proof by subtraction: the demo mix WITHOUT 822 is byte-identical up
+    /// to 3543×735 and differs from exactly there — the cue IS in the mix at
+    /// its law tick.
+    #[test]
+    fn masked_cue_proves_by_ablation() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let bytes = std::fs::read(root().join("demo.hhi")).expect("demo.hhi");
+        let play = hwh_hhi::Play::parse(&bytes).expect("parse demo");
+        let mut host = hwh_host::HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+        let mut timeline = hwh_logic::Timeline::with_clock(clock.clone());
+        let mut events = Vec::new();
+        let mut cels = hwh_logic::CelResolver::new(&assets);
+        hwh_logic::dispatch::walk_play_opt(
+            &play, &mut cels, &mut host, &mut timeline, &mut events,
+            &[], &mut |_, _| {}, None,
+        ).expect("walk");
+        let full = render(&events, &assets, &clock, 5059);
+        let ablated_events: Vec<_> = events
+            .iter()
+            .filter(|e| !matches!(e, TimelineEvent::SoundCue { sound_id: 822, tick: 3543 }))
+            .cloned()
+            .collect();
+        let ablated = render(&ablated_events, &assets, &clock, 5059);
+        let start = 3543usize * SAMPLES_PER_TICK as usize * 2; // bytes
+        assert_eq!(
+            full.wav.samples[..start],
+            ablated.wav.samples[..start],
+            "the mix before 822's onset is 822-free"
+        );
+        assert_ne!(
+            full.wav.samples[start..],
+            ablated.wav.samples[start..],
+            "the difference begins exactly at 822's law sample"
+        );
+        // And the gate itself reports it masked, not unmatched.
+        let detected = detect_onset_ticks(&wav_samples_i16(&full.wav), SAMPLES_PER_TICK);
+        let gate = onset_gate(&full, &detected);
+        let row822 = gate.rows.iter().find(|r| r.sound_id == 822 && r.tick == 3543).expect("822 row");
+        assert_eq!(row822.masked_by, Some(1544), "822 masked by the 1544 bed (detected: {:?})", row822.matched);
+        assert!(gate.pass, "the demo onset gate passes with the masked verdict");
+    }
+
+    /// THE DETERMINISM GATE (ticket 002 scope 4): the same event schedule
+    /// renders byte-identical WAV files through the REAL writer (the demo
+    /// walk's own cue set — heavy but the corpus truth).
+    #[test]
+    fn mixdown_is_byte_deterministic() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let bytes = std::fs::read(root().join("demo.hhi")).expect("demo.hhi");
+        let play = hwh_hhi::Play::parse(&bytes).expect("parse demo");
+        let mut host = hwh_host::HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+        let mut timeline = hwh_logic::Timeline::with_clock(clock.clone());
+        let mut events = Vec::new();
+        let mut cels = hwh_logic::CelResolver::new(&assets);
+        let stats = hwh_logic::dispatch::walk_play_opt(
+            &play, &mut cels, &mut host, &mut timeline, &mut events,
+            &[], &mut |_, _| {}, None,
+        ).expect("walk");
+        assert_eq!(stats.commands, 69, "the demo walk census (readout 001)");
+        let cues = events
+            .iter()
+            .filter(|e| matches!(e, TimelineEvent::SoundCue { .. }))
+            .count();
+        assert_eq!(cues, 14, "the demo carries exactly 14 SoundCue events");
+
+        let mix_a = render(&events, &assets, &clock, 5059);
+        let mix_b = render(&events, &assets, &clock, 5059);
+        assert_eq!(mix_a.wav.samples, mix_b.wav.samples, "sample bytes identical");
+        assert_eq!(mix_a.placements, mix_b.placements, "placement records identical");
+
+        // And through the real WAV writer: byte-identical files.
+        let dir = std::env::temp_dir().join(format!("hwh-mix-det-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (pa, pb) = (dir.join("a.wav"), dir.join("b.wav"));
+        assert!(hwh_assets::wav::write(&pa, &mix_a.wav));
+        assert!(hwh_assets::wav::write(&pb, &mix_b.wav));
+        let (ba, bb) = (std::fs::read(&pa).unwrap(), std::fs::read(&pb).unwrap());
+        assert_eq!(ba, bb, "WAV files byte-identical");
+        assert_eq!(ba.len(), 44 + mix_a.wav.samples.len(), "canonical 44-byte header");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

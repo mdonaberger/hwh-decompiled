@@ -4,13 +4,28 @@ version = "0.1.0"
 edition = "2021"
 
 # law: root PLAN.md §Architecture — hwh-app is the only crate allowed
-# window/audio deps. P0 window demo (ticket 004 §5).
+# window/audio deps. P0 window demo (ticket 004 §5). cpal (ticket 002) is
+# confined to this manifest: `grep cpal port/crates/*/Cargo.toml` matches
+# hwh-app only; the mixdown core (src/mix.rs) and the TTS seam (src/voice.rs)
+# stay cpal-free so offline rendering is pure sample math.
 
 [dependencies]
 hwh-assets = { path = "../hwh-assets" }
+hwh-hhi = { path = "../hwh-hhi" }
+hwh-host = { path = "../hwh-host" }
+hwh-logic = { path = "../hwh-logic" }
+cpal = "0.18"
 winit = "0.30"
 softbuffer = "0.4"
+
+[lib]
+name = "hwh_app"
+path = "src/lib.rs"
 
 [[bin]]
 name = "hwh-scene"
 path = "src/bin/hwh-scene.rs"
+
+[[bin]]
+name = "hwh-play-audio"
+path = "src/bin/hwh-play-audio.rs"

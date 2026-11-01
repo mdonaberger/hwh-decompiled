@@ -29,6 +29,15 @@
 // at the cel's own Im08 anchor − pin (standard actor law 3; no placement
 // change). `compose` itself is layer-agnostic: the underlay is a plain
 // actor layer.
+//
+// EXPR OVERLAY law (readout-1653/000 §4, ticket 001): the eye/brow and
+// speech mouth overlays arrive as extra ActorLayers pushed AFTER the body
+// at the SAME z (stable sort → adjacent, over the body, UNDER the scene
+// dressing — the z=2 records draw body+overlays below SCENES2#351, the
+// same order Gary/Matt already use). Each overlay's window dest is the
+// standard anchor law with the OVERLAY CEL'S OWN Im08 anchor (eye band
+// ~(115–119, 29–35), mouth band ~(118–123, 57–62) for design 12 — read
+// from the resource bytes at resolution time, never hard-coded).
 #![allow(dead_code)]
 
 use crate::blit::blit_indices;
