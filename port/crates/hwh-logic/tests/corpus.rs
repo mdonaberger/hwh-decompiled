@@ -83,6 +83,15 @@ fn demo_walks_end_to_end_headless() {
         .filter(|e| matches!(e, hwh_logic::TimelineEvent::Opaque { .. }))
         .count();
     assert_eq!((sounds, speaks, titles, replaces, opaques), (14, 19, 2, 2, 0));
+    // Ticket 001 no-op property: the demo carries no op-1, so the walk
+    // must produce ZERO ActionPlay events (the demo surface is
+    // bit-identical — any drift is a bug).
+    assert!(
+        events
+            .iter()
+            .all(|e| !matches!(e, hwh_logic::TimelineEvent::ActionPlay { .. })),
+        "the demo never enters the action law"
+    );
 }
 
 #[test]

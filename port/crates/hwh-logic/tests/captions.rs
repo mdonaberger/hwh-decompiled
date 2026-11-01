@@ -220,9 +220,9 @@ fn caption_page_draws_from_the_lut_at_captioned_ticks() {
         scene_id: 14,
         actors: vec![],
     });
-    // An op that recomposes (op 1 pose) at tick 930 redraws the frame; the
-    // LUT page 930..1035 draws.
-    apply(&cmd(1, &[6, 1]), 930, &mut state, &mut events, &mut cels, &mut host).expect("pose");
+    // An op that recomposes (op 1 play action, ticket 001) at tick 930
+    // redraws the frame; the LUT page 930..1035 draws.
+    apply(&cmd(1, &[6, 1]), 930, &mut state, &mut events, &mut cels, &mut host).expect("action");
     let mut fb = hwh_host::Framebuffer::new();
     let ext = hwh_host::draw_caption(
         &mut fb,

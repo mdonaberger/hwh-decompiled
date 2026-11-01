@@ -71,9 +71,19 @@
 //
 //  7. SCENES stems by backdrop cel id: SCENES1 = 110-293, SCENES2 =
 //     350-523, SCENES3 = 530-663 (corpus census; partition [VERIFY]).
+//
+//  8. op-1 ACTION cels (readout 000 §2/§4/§5, ticket 001): the ACTN table
+//     loads ONCE at resolver construction (all four ACTORS RFs); the
+//     design's action list = its ACTN ids ascending, arg n = 1-based index
+//     [VERIFY — readout §7 #1]; the played action's first op-0 cel (remap
+//     `1070:1b5b`) is the STATIC body; the legs underlay is
+//     {design}003/004 by the +50 arm (`1050:12af-12d7`). No cycling —
+//     golden-negative (readout §3.3).
 #![allow(dead_code)]
 
-use hwh_assets::{Assets, Im08Image};
+use std::collections::BTreeMap;
+
+use hwh_assets::{actn, Assets, Im08Image};
 
 /// The placement pin (law 3): anchor − pin = the cel's window offset.
 /// (11,7) = the SCENES backdrop Im08 anchor convention — a corpus-universal
@@ -166,6 +176,18 @@ pub fn actor_body_id(slot: i16, pose: i16, arm: bool) -> Option<u32> {
     actor_base_of(slot, pose, arm).map(|base| base + 2)
 }
 
+/// The action LEGS underlay cel id (readout 000 §4, ticket 001): the X=0
+/// band's `{design}003 "action legs normal"` / `{design}004 "action legs
+/// flipped"` pair — the legs beneath the torso-only X=5 action bodies,
+/// written by the action path's composite proxy view+0x08
+/// (`1050:121b`, called from `1120:11f1`): `cel = charId×1000 + (arm ? 4 :
+/// 3)` (`1050:12af-12d7`). The port keys the arm on the SAME +50 predicate
+/// as the body ([`crate::state::ActorState::armed`]). UI chrome
+/// ({D}000/001 buttons, {D}002 profile card) is never staged.
+pub fn action_legs_id(design: u32, flipped: bool) -> u32 {
+    design * 1000 + if flipped { 4 } else { 3 }
+}
+
 /// A resolved, ready-to-compose actor cel with its window offset (law 3).
 pub struct ResolvedCel {
     pub image: Im08Image,
@@ -209,6 +231,16 @@ pub struct CelResolver<'a> {
     assets: &'a Assets,
     /// (slot, pose) queries that had no measured row or failed decode.
     pub misses: Vec<(i16, i16)>,
+    /// The decoded ACTN action scripts, keyed by resource id — loaded ONCE
+    /// at resolver construction by walking the four ACTORS RFs (the ticket
+    /// 001 law: read the RFs once at load; op-1 action play resolves
+    /// through this table). The 183-script corpus census is pinned by
+    /// hwh-logic/tests/animation.rs (histogram {0:3016, 1:350, 3:300}).
+    pub actns: BTreeMap<u32, actn::ActnScript>,
+    /// Honest ACTN-table gaps: per-stem open/decode failures, cross-stem
+    /// duplicate ids, op-1 queries with no script or no cel frame. Never a
+    /// silent fallback.
+    pub action_misses: Vec<String>,
     /// The five MAIN.RF theater chrome strips, loaded once (session-static:
     /// the theater-view constructor loads them once, readout 000 §3).
     /// `None` = a strip decode miss — compose skips chrome and the
@@ -222,15 +254,60 @@ pub struct CelResolver<'a> {
     pub font_miss: Option<String>,
 }
 
+/// Load the ACTN table once: walk the four ACTORS RFs, decode every ACTN
+/// resource (ticket 001: read the RFs once at load). Failures land in the
+/// returned miss list — never a panic, never a silent skip.
+fn load_actns(assets: &Assets) -> (BTreeMap<u32, actn::ActnScript>, Vec<String>) {
+    let mut map = BTreeMap::new();
+    let mut misses = Vec::new();
+    for stem in ["ACTORS1", "ACTORS2", "ACTORS3", "ACTORS4"] {
+        let rf = match assets.rf(stem) {
+            Ok(rf) => rf,
+            Err(e) => {
+                misses.push(format!("{}: {}", stem, e));
+                continue;
+            }
+        };
+        for res in &rf.resources {
+            if res.type_code != "ACTN" {
+                continue;
+            }
+            let id = res.id as u16 as u32;
+            let data = match rf.data_of(res) {
+                Some(d) => d,
+                None => {
+                    misses.push(format!("ACTN {}#{}: no data", stem, id));
+                    continue;
+                }
+            };
+            match actn::decode(&data) {
+                Ok(script) => {
+                    if map.insert(id, script).is_some() {
+                        misses.push(format!(
+                            "ACTN id {} re-decoded from {} (cross-stem duplicate)",
+                            id, stem
+                        ));
+                    }
+                }
+                Err(e) => misses.push(format!("ACTN {}#{}: {}", stem, id, e)),
+            }
+        }
+    }
+    (map, misses)
+}
+
 impl<'a> CelResolver<'a> {
     pub fn new(assets: &'a Assets) -> CelResolver<'a> {
         let (font, font_miss) = match assets.font_atlas() {
             Ok(atlas) => (Some(atlas), None),
             Err(e) => (None, Some(e)),
         };
+        let (actns, action_misses) = load_actns(assets);
         CelResolver {
             assets,
             misses: Vec::new(),
+            actns,
+            action_misses,
             chrome: hwh_host::TheaterChrome::load(assets),
             font,
             font_miss,
@@ -261,24 +338,80 @@ impl<'a> CelResolver<'a> {
         })
     }
 
+    /// Shared actor-band decode: stem law → Im08 → anchor − pin (law 3).
+    fn resolve_actor_id(&mut self, id: u32) -> Option<ResolvedCel> {
+        let stem = actors_stem(id)?;
+        let image = self.assets.im08(stem, id as i16)?;
+        let (ax, ay) = self.anchor_of(stem, id)?;
+        Some(ResolvedCel {
+            image,
+            offset: (ax - PIN_X, ay - PIN_Y),
+        })
+    }
+
     /// The actor BODY cel for (slot, pose, arm): the POSE-variant law →
     /// base → id `base+2` → decode + anchor offset (law 3). Unmeasured
     /// queries return `None` and are recorded in `misses` — never invented.
     pub fn actor_cel(&mut self, slot: i16, pose: i16, arm: bool) -> Option<ResolvedCel> {
-        let id = actor_body_id(slot, pose, arm);
-        let resolved = id.and_then(|id| {
-            let stem = actors_stem(id)?;
-            let image = self.assets.im08(stem, id as i16)?;
-            let (ax, ay) = self.anchor_of(stem, id)?;
-            Some(ResolvedCel {
-                image,
-                offset: (ax - PIN_X, ay - PIN_Y),
-            })
-        });
+        let resolved = actor_body_id(slot, pose, arm).and_then(|id| self.resolve_actor_id(id));
         if resolved.is_none() {
             self.misses.push((slot, pose));
         }
         resolved
+    }
+
+    /// The action BODY cel for an active op-1 action: the pre-resolved
+    /// first-cel id ([`Self::action_first_cel`]) decoded through the same
+    /// actor-band law (X=5 band, e.g. 13500). A decode miss logs to
+    /// `action_misses` — never invented.
+    pub fn actor_action_cel(&mut self, cel_id: u32) -> Option<ResolvedCel> {
+        let resolved = self.resolve_actor_id(cel_id);
+        if resolved.is_none() {
+            self.action_misses
+                .push(format!("action body cel {} failed to decode", cel_id));
+        }
+        resolved
+    }
+
+    /// The action LEGS underlay cel: [`action_legs_id`] decoded (readout
+    /// 000 §4 — every design carries exactly the five X=0 cels; the legs
+    /// anchor sits ~168 px below the body anchor, the same-figure bottom
+    /// band). A decode miss logs to `action_misses`.
+    pub fn actor_legs_cel(&mut self, design: u32, flipped: bool) -> Option<ResolvedCel> {
+        let id = action_legs_id(design, flipped);
+        let resolved = self.resolve_actor_id(id);
+        if resolved.is_none() {
+            self.action_misses
+                .push(format!("action legs cel {} failed to decode", id));
+        }
+        resolved
+    }
+
+    /// The op-1 action → first-cel resolution (ticket 001 law): the
+    /// design's action list = its ACTN ids in ascending order
+    /// (design×100+1 .. design×100+99), `index` is the 1-based position
+    /// (readout 000 §5 [VERIFY — §7 #1: 1-based list index vs the ACTR
+    /// count field]); the winner's first op-0 cel remaps through
+    /// `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`). Misses log to
+    /// `action_misses` — the id is never invented.
+    pub fn action_first_cel(&mut self, design: u32, index: i16) -> Option<u32> {
+        let hit = if index < 1 {
+            None
+        } else {
+            let lo = design * 100 + 1;
+            let hi = design * 100 + 99;
+            self.actns
+                .range(lo..=hi)
+                .nth(index as usize - 1)
+                .and_then(|(id, script)| script.first_cel(*id))
+        };
+        if hit.is_none() {
+            self.action_misses.push(format!(
+                "op-1 design {} action {} → no ACTN script or no cel frame",
+                design, index
+            ));
+        }
+        hit
     }
 
     /// The actor MOUTH overlay cel for the same query: `base + 30 + set×5 +

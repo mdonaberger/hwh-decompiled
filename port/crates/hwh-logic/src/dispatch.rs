@@ -13,10 +13,18 @@
 //   15  walk start `slot x y pose` (readout 002 §1/§2: (x,y) ABSOLUTE — the
 //       glide's from-end; pose = the walk's POSE entry. The port's former
 //       delta reading materialized (−122,−4) — mirrored, wrong side).
-//   1   pose `slot pose`.  2 mood `charId moodId` [VERIFY doc grade].
+//   1   play action `charId n` (readout 000 §5 — the doc name "set_pose"
+//       is a serializer label; the arg is the 1-based index into the
+//       design's ACTN list): sets the actor's STATIC action pose (the
+//       action's first op-0 cel + the {design}003/004 legs underlay by the
+//       +50 arm) and records the ActionPlay event. NO frame cycling —
+//       golden-negative (readout §3.3). The action clears on the next
+//       state op for the char (2/4/16/19).
+//   2   mood `charId moodId` [VERIFY doc grade]; also CLEARS the action.
 //   4   facing `slot facing` (applier exists: Orient FUN_1110_09e4,
-//       decomp/src/util/module_utility.cpp:1687-1690).
-//   13  beat `n` — event only; no state change is derivable from the corpus.
+//       decomp/src/util/module_utility.cpp:1687-1690); also CLEARS.
+//   13  beat `n` — event only; no state change is derivable from the corpus
+//       (arg always 1 in corpus; semantics [VERIFY]).
 //   16  visibility `slot state` (0 = invisible). v0 applies AT DISPATCH —
 //       flagged [VERIFY]: the real engine applies at the para's speech
 //       completion (FUN_1158_2daa +0x92, main16_raw.c:30228-30242).
@@ -164,11 +172,26 @@ pub fn apply(
         }
         1 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 1 })?;
-            let pose = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 1 })?;
-            // law: PoseSet FUN_1110_0a91 (module_utility.cpp:1691-1696):
-            // member find, off-stage fatal, result record +6 = pose.
+            let action = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 1 })?;
+            // law: HHI op 1 = play action (readout 000 §5 — the doc name
+            // "set_pose" is a serializer label; 49 corpus instances, args
+            // 1-9 exceeding the 4-row POSE tables). The actor's action
+            // state = the design's action `n` FIRST op-0 cel (the ACTN
+            // table, read once at resolver load; remap `1070:1b5b`) — the
+            // STATIC pose-swap law (readout §3.3: golden 005's two op-1
+            // actions draw the first-cel swap then hold; frames past the
+            // first never draw). A new op-1 REPLACES the active action.
+            // [VERIFY] arg mapping (1-based ascending-id list vs the ACTR
+            // count field, readout §7 #1) and the charId→design law (the
+            // port uses the demo-cast design = 10 + slot map — the 005 cast
+            // maps differently; the port has no 005 surface).
             let a = state.actor_mut(slot, (0, 0));
-            a.pose = pose;
+            let design = a.design();
+            match cels.action_first_cel(design, action) {
+                Some(cel) => a.action = Some(crate::state::ActiveAction { body_cel: cel }),
+                None => {} // the miss is recorded in cels.action_misses
+            }
+            events.push(TimelineEvent::ActionPlay { tick, char_id: slot, action });
             recompose(state, cels, host);
         }
         2 => {
@@ -181,6 +204,10 @@ pub fn apply(
             // `1160:0324`) — the FIRST op-2 per line wins (P17's effective
             // mood = 18 not 1; P19's = 16 not 3). The armed set resets per
             // line (each op-7) and at restage.
+            // ACTION-CLEAR law (readout 000 §3.3, ticket 001): a state op
+            // for the char clears the active action — the op's ARRIVAL
+            // clears even when the mood VALUE is dropped by the arm law.
+            state.actor_mut(slot, (0, 0)).action = None;
             if state.line_armed_moods.insert(slot) {
                 let a = state.actor_mut(slot, (0, 0));
                 a.mood = mood;
@@ -197,6 +224,7 @@ pub fn apply(
             // op recomposes (v0 stored the facing silently).
             let a = state.actor_mut(slot, (0, 0));
             a.facing = facing;
+            a.action = None; // state op clears the action (ticket 001)
             recompose(state, cels, host);
         }
         13 => {
@@ -208,6 +236,7 @@ pub fn apply(
             let vis = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 16 })?;
             let a = state.actor_mut(slot, (0, 0));
             a.visible = vis != 0;
+            a.action = None; // exit/visibility clears the action (ticket 001)
             recompose(state, cels, host);
         }
         19 => {
@@ -215,6 +244,7 @@ pub fn apply(
             let st = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 19 })?;
             let a = state.actor_mut(slot, (0, 0));
             a.state = st;
+            a.action = None; // state op clears the action (ticket 001)
         }
         // ---- event ops --------------------------------------------------
         5 => {
@@ -303,7 +333,11 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     // slot (the op-15/op-3 walk-in, readout 002 §1), else the stored
     // stage position. Cel selection: the POSE-variant law with the mood
     // re-select (first-op-2-per-line mood, readout 002 §2) and the +50
-    // arm (`facing ≠ materialization facing`, `1050:1fd7`).
+    // arm (`facing ≠ materialization facing`, `1050:1fd7`); when an op-1
+    // ACTION is active the body is the action's STATIC first cel and the
+    // X=0 legs underlay ({design}003/004 by the arm, `1050:12af-12d7`)
+    // draws BENEATH it — pushed FIRST with the same z (the stable sort
+    // keeps underlay-then-body order; compositor.rs underlay law).
     let mut layers: Vec<(i16, i16, i32, i32, Im08Image)> = Vec::new(); // (z, slot, wx, wy, cel)
     for a in state.actors.values() {
         if !a.visible {
@@ -313,6 +347,26 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             Some(g) => g.position_at(state.last_tick),
             None => (a.x as i32, a.y as i32),
         };
+        if let Some(act) = a.action {
+            // THE ACTION LAW (readout 000 §3.3/§4, ticket 001): legs
+            // underlay (the cel's own Im08 anchor − pin, standard blit)
+            // then the action body, both at the actor's position. The
+            // speech mouth overlay is SUPPRESSED while the action is up —
+            // golden Dr X f268-271 shows ZERO body changes through ~195
+            // more speech ticks (readout §3.3); the demo never arms this
+            // path (zero-delta gate).
+            if let Some(body) = cels.actor_action_cel(act.body_cel) {
+                let design = a.design();
+                let legs = cels.actor_legs_cel(design, a.armed());
+                if let Some(legs) = legs {
+                    let (lx, ly) = crate::cel_resolution::window_offset_of(&legs);
+                    layers.push((a.z, a.slot, gx + lx, gy + ly, legs.image));
+                }
+                let (bx, by) = crate::cel_resolution::window_offset_of(&body);
+                layers.push((a.z, a.slot, gx + bx, gy + by, body.image));
+            }
+            continue;
+        }
         if let Some(resolved) = cels.actor_cel(a.slot, a.resolved_pose(), a.armed()) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
             layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
@@ -461,6 +515,12 @@ pub fn walk_play(
             };
             let tick = if cmd.op == 7 {
                 timeline.stamp_for_speak(cmd, attached[si].as_deref())
+            } else if cmd.op == 1 {
+                // R6' (readout 000 §3.3): the op-1 action fires at the
+                // para's INLINE TEXT POSITION — the attached prefix is the
+                // text spoken before it (para_texts attaches it), the
+                // window is the timeline's open para.
+                timeline.stamp_for_action(attached[si].as_deref())
             } else {
                 timeline.stamp_for(cmd)
             };
@@ -547,6 +607,22 @@ pub fn walk_play(
             index += 1;
         }
     }
+    // Post-loop drain: surface ticks after the LAST command's stamp are
+    // still the snapshot surface — the walk contract is progress at
+    // EVERY requested tick ("recompose + progress at each requested
+    // tick"), and a surface ending beyond the final stamp (e.g. the
+    // 005 static probe) must render the as-of state there. The demo
+    // run leaves no leftover ticks (its surface ends at the final
+    // 4830 stamp), so this is a no-op for the demo surface.
+    while surface_pos < surface.len() {
+        let s = surface[surface_pos];
+        surface_pos += 1;
+        let delta = s.wrapping_sub(host.now_tick()) as u32;
+        host.pump_mut().run(delta);
+        state.last_tick = s;
+        recompose(&state, cels, host);
+        progress(WalkProgress::Surface { tick: s }, host.frame());
+    }
     stats.commands = state.applied;
     stats.events = events.len();
     stats.last_tick = last;
@@ -562,17 +638,58 @@ pub fn walk_play(
 /// identity with durations.json) from the op 7 up to the next para
 /// boundary (op 7/9/18 or chunk end). Sounds, poses, moods, moves and
 /// visibility ops ride INSIDE the para (corpus-normal:
-/// `<< 7 2 >>Bye! << 5 821 >>Gary, you still there?…`). Returns one entry
-/// per segment index (`None` off-op-7).
+/// `<< 7 2 >>Bye! << 5 821 >>Gary, you still there?…`). Each op 1 (play
+/// action, ticket 001) gets the PREFIX spoken BEFORE it — the same spans
+/// from its para's op 7 up to the op 1 itself — the inline fire law's word
+/// count ([`crate::timeline::ACTION_WORD_TICKS`]). Returns one entry per
+/// segment index (`None` for every other segment; an op-1 with no
+/// enclosing op-7 stays `None` — it rides the cursor).
 fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
+    fn surface_word(c: &hwh_hhi::Command, text: &mut String) {
+        if let Some(surface) = c.args.first() {
+            let spoken: String = hwh_hhi::unescape(surface)
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect();
+            text.push_str(&spoken);
+        }
+    }
+
     let mut out: Vec<Option<String>> = Vec::with_capacity(chunk.segments.len());
     for (i, seg) in chunk.segments.iter().enumerate() {
-        if !matches!(seg, Segment::Command(c) if c.op == 7) {
-            out.push(None);
-            continue;
-        }
+        // The accumulation range: an op-7 spans to the next boundary; an
+        // op-1 spans from its para's op-7 up to itself.
+        let (start, end) = match seg {
+            Segment::Command(c) if c.op == 7 => (i, chunk.segments.len()),
+            Segment::Command(c) if c.op == 1 => {
+                // Backward scan for the enclosing para's op-7 (a 9/18
+                // boundary between the op-7 and the op-1 means no para).
+                let mut k = None;
+                for j in (0..i).rev() {
+                    match &chunk.segments[j] {
+                        Segment::Command(c) if c.op == 7 => {
+                            k = Some(j);
+                            break;
+                        }
+                        Segment::Command(c) if c.op == 9 || c.op == 18 => break,
+                        _ => {}
+                    }
+                }
+                match k {
+                    Some(k) => (k, i),
+                    None => {
+                        out.push(None);
+                        continue;
+                    }
+                }
+            }
+            _ => {
+                out.push(None);
+                continue;
+            }
+        };
         let mut text = String::new();
-        for seg in &chunk.segments[i + 1..] {
+        for seg in &chunk.segments[start + 1..end] {
             match seg {
                 Segment::Text(bytes) => text.push_str(&String::from_utf8_lossy(bytes)),
                 Segment::Command(c) => match c.op {
@@ -581,16 +698,9 @@ fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
                     // op-17 surface word renders inline at the command
                     // position (display law: unescape, control chars draw
                     // nothing — same filter as the title surface).
-                    17 => {
-                        if let Some(surface) = c.args.first() {
-                            let spoken: String = hwh_hhi::unescape(surface)
-                                .chars()
-                                .filter(|c| !c.is_control())
-                                .collect();
-                            text.push_str(&spoken);
-                        }
-                    }
-                    // Mid-para riders: sounds/poses/moods/moves/visibility.
+                    17 => surface_word(c, &mut text),
+                    // Mid-para riders: sounds/poses/moods/moves/visibility
+                    // (and the op-1s that already fired).
                     _ => {}
                 },
             }

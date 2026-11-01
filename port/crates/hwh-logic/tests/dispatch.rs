@@ -2,7 +2,7 @@
 //! state transition, the op-18 restage (incl. negative coords + the
 //! short form's stage clear), opaque passthrough, and the unstaged-slot
 //! rule. law: dispatch.rs header (HHI_FORMAT.md §4 + the annotated
-//! PoseSet/MoodSet/Orient appliers).
+//! play-action/MoodSet/Orient appliers — op 1 renamed per ticket 001).
 
 mod common;
 
@@ -11,7 +11,7 @@ use hwh_logic::{apply, CelResolver, EngineState, EventLog};
 use hwh_host::HeadlessHost;
 
 #[test]
-fn op1_sets_pose_through_the_real_path() {
+fn op1_sets_the_static_action_through_the_real_path() {
     let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
     let mut cels = CelResolver::new(&assets);
@@ -30,7 +30,15 @@ fn op1_sets_pose_through_the_real_path() {
     });
     apply(&cmd(1, &[6, 5]), 10, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 1 applies");
-    assert_eq!(state.actors[&6].pose, 5);
+    // law: op 1 = play action (readout 000 §5; ticket 001). Slot 6 →
+    // design 16, action 5 = ACTN 1605 'laff' → first cel 16591, STATIC.
+    let act = state.actors[&6].action.expect("the action state is set");
+    assert_eq!(act.body_cel, 16591);
+    assert_eq!(state.actors[&6].pose, 3, "op-1 is not a pose write");
+    assert!(matches!(
+        events.as_slice(),
+        [hwh_logic::TimelineEvent::ActionPlay { tick: 10, char_id: 6, action: 5 }]
+    ));
     // the restage is direct state setup; the op-1 apply is the first counted
     assert_eq!(state.applied, 1);
     assert_eq!(state.last_tick, 10);

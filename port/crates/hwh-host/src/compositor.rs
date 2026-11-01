@@ -19,6 +19,16 @@
 // cel IN FRONT of the actors, and tiles the five MAIN.RF chrome strips
 // around the stage in creation order — draw order bottom→top: fill, backdrop,
 // actors, dressing, chrome (readout 000 §4).
+//
+// ACTION-LEGS UNDERLAY law (readout 000 §4, ticket 001): while an actor's
+// op-1 action state is up, the caller (`hwh-logic::dispatch::recompose`)
+// pushes the X=0 "action legs" cel ({design}003 normal / {design}004
+// flipped, `1050:12af-12d7` cel = charId×1000 + (arm ? 4 : 3)) as an EXTRA
+// ActorLayer BEFORE the action body at the SAME z — the stable sort below
+// preserves push order, so the legs blit beneath the torso-only X=5 body
+// at the cel's own Im08 anchor − pin (standard actor law 3; no placement
+// change). `compose` itself is layer-agnostic: the underlay is a plain
+// actor layer.
 #![allow(dead_code)]
 
 use crate::blit::blit_indices;

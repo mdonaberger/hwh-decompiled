@@ -45,6 +45,12 @@
 //       corpus-normal (`<< 7 6 >>Bye. << 4 6 2 >>…`).
 //   R5  stamps are monotonic by construction: every computed stamp is the
 //       wrap-aware max of the cursor and the computed tick.
+//   R6' op 1 (play action, readout 000 §3.3/§5) inside a bound para fires
+//       at the INLINE TEXT POSITION: window.start + min(words × 5, span)
+//       ([`ACTION_WORD_TICKS`], [`action_fire_tick`]) — 005's two golden
+//       op-1 actions measured ≈510-540 in [390,585) and ≈4005 in
+//       [3930,4200). Outside a para it rides the cursor like any rider.
+//       [VERIFY] the exact speech rate; the demo carries no op-1.
 #![allow(dead_code)]
 
 use crate::paras;
@@ -81,6 +87,20 @@ pub const SPEECH_LEAD_TICKS: u16 = 60;
 /// ((3735,3765] / (3915,3945] / (4080,4095], readout 002 §1).
 pub const GAP_FIRE_TICKS: u16 = 45;
 
+/// The op-1 play-action INLINE fire rate (readout 000 §3.3/§5, ticket 001):
+/// the action fires at the para's inline text position —
+/// window.start + min(words × 5, span) ticks, where words counts the
+/// para text SPOKEN BEFORE the op-1 (the op-1 sits at the para tail in the
+/// corpus, so that is the whole para there). Golden anchors (005, 2 fps):
+/// John-Luke's body changes f34→f36 = ticks ≈510-540 in window [390,585)
+/// (23 words × 5 = 505 — inside the bracket); Dr X's change f267→f268 =
+/// tick ≈4005 in [3930,4200) (the port's 26-word count → 4060 — ~55 past
+/// the bracket; the readout's "both within ±30 of words×5" implies a
+/// different word count for this line). [VERIFY] the exact speech rate —
+/// the ticket pins the law shape (words × 5, span-clamped); the demo has
+/// no op-1 so the 181-pair gate is unaffected either way.
+pub const ACTION_WORD_TICKS: u16 = 5;
+
 /// A stamped playback event (the op 5/7/9/13/17 + opaque-op 8/12/14
 /// emission surface; no audio, no caption rendering — P2/P3).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,6 +135,13 @@ pub enum TimelineEvent {
         y: i16,
         pose: i16,
     },
+    /// op 1 — play action (readout 000 §5: HHI_FORMAT.md's "set_pose" is a
+    /// doc name; the arg is the 1-based index into the design's ACTN action
+    /// list, ascending-id order [VERIFY — readout §7 #1]). The event
+    /// records the raw args; dispatch resolves the first-cel pose (STATIC —
+    /// readout §3.3: no frame cycling). `char_id` is the HHI charId (the
+    /// slot; design = 10 + slot, cel_resolution law 2).
+    ActionPlay { tick: u16, char_id: i16, action: i16 },
     /// Ops 8/12/14 and any other id outside the handled set: retained
     /// verbatim with their raw args — never silently dropped (ticket 007;
     /// op 8 evidence: example hhi/hippie.hhi shot+title form; census test
@@ -176,6 +203,18 @@ fn wrap_max(a: u16, b: u16) -> u16 {
     } else {
         a
     }
+}
+
+/// The op-1 INLINE fire law (readout 000 §3.3, [`ACTION_WORD_TICKS`]): the
+/// action fires at the para's inline text position — window.start +
+/// min(words × 5, span) where `spoken_prefix` is the para text BEFORE the
+/// op-1 and span = window.end − window.start. Wrap-aware maxed against the
+/// cursor (R5). Pure so tests and the timeline share one arithmetic.
+pub fn action_fire_tick(window: (u16, u16), spoken_prefix: &str, cursor: u16) -> u16 {
+    let words = spoken_prefix.split_whitespace().count() as u32;
+    let span = window.1.wrapping_sub(window.0) as u32;
+    let ahead = (words * ACTION_WORD_TICKS as u32).min(span) as u16;
+    wrap_max(cursor, window.0.wrapping_add(ahead))
 }
 
 impl Timeline {
@@ -290,6 +329,22 @@ impl Timeline {
             // readout-002 move-fire law for the op-15/op-3 pair.
             _ => self.tick,
         }
+    }
+
+    /// The op-1 play-action stamp (the inline fire law, [`ACTION_WORD_TICKS`]):
+    /// the open para window + the text spoken BEFORE the op-1 →
+    /// window.start + min(words × 5, span), wrap-aware maxed against the
+    /// cursor (R5). The window stays OPEN (the action fires mid-para; the
+    /// following riders/state ops keep their own laws). No open window or
+    /// no text (an op-1 outside a para — none in the corpus) rides the
+    /// cursor, like any other rider.
+    pub fn stamp_for_action(&mut self, spoken_prefix: Option<&str>) -> u16 {
+        if let (Some(w), Some(text)) = (self.para_window, spoken_prefix) {
+            let stamp = action_fire_tick(w, text, self.tick);
+            self.tick = stamp;
+            return stamp;
+        }
+        self.tick
     }
 
     /// The stamp a text-bound op 7 applies at (R1', readout 002 §1): the

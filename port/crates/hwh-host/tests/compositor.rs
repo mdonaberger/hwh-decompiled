@@ -211,3 +211,27 @@ fn chrome_load_pins_the_five_main_strips() {
         assert_eq!((cel.width, cel.height), (w, h));
     }
 }
+
+#[test]
+fn action_legs_underlay_draws_beneath_the_body_at_equal_z() {
+    // Ticket 001 underlay law (readout 000 §4, compositor.rs header): the
+    // caller pushes the X=0 legs layer BEFORE the action body at the SAME
+    // z; the stable sort preserves push order, so the body wins the
+    // overlap and the legs' non-overlapped pixels stay visible beneath.
+    let mut fb = Framebuffer::sized(640, 455);
+    let bg = cel(500, 250, 1);
+    // Legs: full 3×3 block of index 30. Body: only its center dot of
+    // index 40 (the rest transparent) — a torso-only X=5 cel over full
+    // legs art.
+    let legs = cel(3, 3, 30);
+    let body = dots(3, 3, &[(1, 1, 40)]);
+    let actors = vec![
+        ActorLayer::new(3, legs, 60, 60, 7), // pushed FIRST (underlay)
+        ActorLayer::new(3, body, 60, 60, 7), // the action body
+    ];
+    assert!(compose(&mut fb, Some(&bg), &actors, None, None, None));
+    let (wx, wy) = (STAGE_ORIGIN.0 + 60, STAGE_ORIGIN.1 + 60);
+    assert_eq!(fb.index(wx + 1, wy + 1), Some(40), "the body wins the overlap (later push)");
+    assert_eq!(fb.index(wx, wy), Some(30), "the legs' non-overlapped pixel shows beneath");
+    assert_eq!(fb.index(wx + 2, wy + 2), Some(30), "the underlay extends past the torso");
+}

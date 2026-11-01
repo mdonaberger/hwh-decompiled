@@ -89,6 +89,23 @@ impl Glide {
     }
 }
 
+/// One active op-1 ACTION (readout 000 §3.3/§4, ticket 001): the actor's
+/// body shows the action's FIRST op-0 cel (the static pose-swap law —
+/// golden-pinned on 005's two op-1 actions: ≤2 body changes at the inline
+/// fire tick, then ZERO changes; NO frame cycling, no blink scheduler).
+/// The engine's ACTN runner + Wait(6) pacing (thing_vm::RunStageFrameOp)
+/// is real but golden-inert in this build — the port implements the
+/// observable law only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActiveAction {
+    /// The resolved BODY cel id: the design's action's first op-0 cel,
+    /// remapped `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`) — an X=5
+    /// torso-only cel (13500-class). The LEGS underlay {design}003/004 is
+    /// NOT stored: it is derived at draw time from the same +50 arm
+    /// predicate (`1050:12af-12d7` cel = charId×1000 + (arm ? 4 : 3)).
+    pub body_cel: u32,
+}
+
 /// One staged actor's engine record (the op-18 fields plus the actionset
 /// state the later ops mutate).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +133,16 @@ pub struct ActorState {
     pub visible: bool,
     /// op 19 actor state.
     pub state: i16,
+    /// The active op-1 action (readout 000 §3.3 — the STATIC first-cel
+    /// pose swap; see [`ActiveAction`]). Set by op 1, REPLACED by the next
+    /// op 1, CLEARED by the next state op for this char (2 mood / 4 facing
+    /// / 16 visibility-exit / 19 actor state — the armed-op set) and by
+    /// restage (the actor table rebuilds). While set, the compositor draws
+    /// the {design}003/004 legs underlay beneath the action body (arm
+    /// selected) and the speech mouth overlay is SUPPRESSED (golden: Dr X
+    /// post-action frames f268-271 show ZERO changes despite his para
+    /// running ~195 more ticks — readout 000 §3.3).
+    pub action: Option<ActiveAction>,
 }
 
 /// The unset walk-marker facing: an op-15/op-3 walk materialization stores
@@ -138,6 +165,7 @@ impl ActorState {
             mat_facing: 0,
             visible: true,
             state: 0,
+            action: None,
         }
     }
 
@@ -274,6 +302,7 @@ impl EngineState {
             mat_facing: 0,
             visible: true,
             state: 0,
+            action: None,
         })
     }
 }

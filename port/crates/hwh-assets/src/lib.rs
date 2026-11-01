@@ -7,6 +7,7 @@
 // (stem, fourcc, id), which is all P0 needs.
 #![allow(dead_code)]
 
+pub mod actn;
 pub mod byter;
 pub mod clut;
 pub mod glyph_atlas;
@@ -121,5 +122,15 @@ impl Assets {
         let res = file.find("snd ", id)?;
         let data = file.data_of(res)?;
         snd::decode(&data)
+    }
+
+    /// Decode an `ACTN` action-script resource by (stem, id) — format v3
+    /// byte-exact (actn.rs module header; readout 000 §2.1). The
+    /// fourcc-surface peer of `im08`/`snd`: same (stem, id) lookup shape.
+    pub fn actn(&self, stem: &str, id: i16) -> Option<actn::ActnScript> {
+        let file = self.rf(stem).ok()?;
+        let res = file.find("ACTN", id)?;
+        let data = file.data_of(res)?;
+        actn::decode(&data).ok()
     }
 }

@@ -22,8 +22,11 @@ pub const OP_SPEAK: u8 = 7;
 /// Word replacement / pronunciation spotting [VERIFY] (ParaToken
 /// `<< %hd%s%s >>`, FUN_1158_1e01) — HHI_FORMAT.md:152.
 pub const OP_WORD_REPLACE: u8 = 17;
-/// Set pose — HHI_FORMAT.md:160.
-pub const OP_SET_POSE: u8 = 1;
+/// Play action — HHI_FORMAT.md:160 names it "set_pose", but that is the
+/// serializer's DOC name only: the corpus args (1-9) exceed the 4-row POSE
+/// tables and the readout-000 §5 law pins the semantics (play the design's
+/// n-th ACTN action; 49 corpus instances). Renamed per ticket 001.
+pub const OP_PLAY_ACTION: u8 = 1;
 /// Set mood [VERIFY] — HHI_FORMAT.md:161.
 pub const OP_SET_MOOD: u8 = 2;
 /// Move to position (raw scene-stage pixels) — HHI_FORMAT.md:162.
@@ -65,7 +68,7 @@ pub struct OpcodeInfo {
 }
 
 const TABLE: &[OpcodeInfo] = &[
-    OpcodeInfo { id: 1, name: "set_pose", format: "<< %hd %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:160" },
+    OpcodeInfo { id: 1, name: "play_action", format: "<< %hd %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:160 (doc name \"set_pose\"); readout-000 §5 law: play the design's n-th ACTN — 49 corpus instances (bioclass 14 / jjfood 13 / philned 10 / Brndead 5 / hippie 5 / 005 2)" },
     OpcodeInfo { id: 2, name: "set_mood", format: "<< 2 charId moodId >>", grounding: Grounding::DocVerify, evidence: "HHI_FORMAT.md:161" },
     OpcodeInfo { id: 3, name: "move_to", format: "<< %hd %hd %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:162" },
     OpcodeInfo { id: 4, name: "set_facing", format: "<< %hd %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:163 (FUN_1148_2b64)" },
@@ -74,7 +77,7 @@ const TABLE: &[OpcodeInfo] = &[
     OpcodeInfo { id: 8, name: "title_shot (corpus)", format: "<<  8 … \\0 … >>", grounding: Grounding::CorpusObserved, evidence: "example hhi/hippie.hhi `<<  8 19  1 Hippie\\sLove\\son\\sMars\\0  2  1 299  40  3  58  48 >>`" },
     OpcodeInfo { id: 9, name: "title_card", format: "<< 9 style \\rTitle\\0 alignment >>", grounding: Grounding::DocVerify, evidence: "HHI_FORMAT.md:145" },
     OpcodeInfo { id: 12, name: "corpus op 12 (semantics unknown)", format: "<< %hd %hd %hd >>", grounding: Grounding::CorpusObserved, evidence: "example hhi/hippie.hhi `<< 12 3 1 >>`" },
-    OpcodeInfo { id: 13, name: "beat", format: "<< %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:164" },
+    OpcodeInfo { id: 13, name: "beat", format: "<< %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:164; arg ALWAYS 1 in the corpus (bioclass ×4, Brndead ×1, philned ×1) — not a TickBody class (`1158:04c1-0655` arming loop handles 4/2/19/3/15/16/18/7 only); semantics [VERIFY] (readout-000 §5)" },
     OpcodeInfo { id: 14, name: "corpus op 14 (semantics unknown)", format: "opaque", grounding: Grounding::CorpusObserved, evidence: "example hhi/ corpus (6 instances)" },
     OpcodeInfo { id: 15, name: "animate_move", format: "<< %hd %hd %hd %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:165" },
     OpcodeInfo { id: 16, name: "set_visibility", format: "<< %hd %hd %hd >> (slot, state)", grounding: Grounding::SerializerVerified, evidence: "HHI_FORMAT.md:166 (w41-visjj)" },
