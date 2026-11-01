@@ -107,22 +107,20 @@ pub fn apply(
             // The op-15→op-3 walk-in (readout 002 §1): a pending op-15 walk
             // start for THIS slot arms ONE glide `from = op-15 (x,y)
             // (ABSOLUTE)` → `to = (x,y)` across WALK_TICKS, starting at the
-            // para window start − SPEECH_LEAD_TICKS (the line-arrival law:
-            // golden glide [3615,3660) = P13 window 3675 − 60; the op-15's
-            // own stamp is the fallback when no para window is open). The
-            // walk materialization stores the UNSET facing marker in
-            // field35 — the +50 arm is ON from materialization and no op-4
-            // facing (0/1/2) ever equals it (readout 002 §2, `1050:1fd7`).
-            // Without a pending walk start this stays the v0 absolute move.
+            // walk line's ARRIVAL (the sequential executor's cursor —
+            // golden glide [3615,3660): P13 arrival 3614; the v0 law keyed
+            // the start off the LUT window (window.start − 60), which was
+            // oracle stamping — deleted with R1'). The walk materialization
+            // stores the UNSET facing marker in field35 — the +50 arm is ON
+            // from materialization and no op-4 facing (0/1/2) ever equals
+            // it (readout 002 §2, `1050:1fd7`). Without a pending walk
+            // start this stays the v0 absolute move.
             let pending = state.pending_walk.take().filter(|p| p.slot == slot);
             let glide = pending.map(|p| crate::state::Glide {
                 slot,
                 from: (p.x, p.y),
                 to: (x, y),
-                start: state
-                    .para_window
-                    .map(|(ws, _)| ws.wrapping_sub(crate::timeline::SPEECH_LEAD_TICKS))
-                    .unwrap_or(p.stamp),
+                start: p.stamp,
                 ticks: crate::state::WALK_TICKS,
             });
             {
@@ -265,12 +263,28 @@ pub fn apply(
             let alignment = num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 9 })?;
             let text_raw = cmd.args.get(1).cloned().ok_or(ApplyError::Malformed { op: 9 })?;
             // The title SURFACE (readout 002 §1, ticket 003): display text =
-            // the unescaped token (HHI `\s`/`\0`/`\r` law), shown for the R3
-            // hold window stamp..stamp+TITLE_HOLD_TICKS, drawn by compositor
-            // stage 6 from the carved atlas. Styles 2/4 are metrically
-            // identical in this corpus ([VERIFY] beyond {2,4}); alignment 0
-            // = centered is the only observed value.
-            let until = tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS);
+            // the unescaped token (HHI `\s`/`\0`/`\r` law), shown until the
+            // next RESTAGE replaces it — the measured law (ticket 002
+            // closure): the demo title1 ink stands ticks 0..1020 and clears
+            // EXACTLY at the 1035 restage; title2 3180..3240 clears at the
+            // op18-20 restage; 005's title stands to its 384 restage
+            // (golden band-ink scans, evidence/002). TITLE_HOLD_TICKS stays
+            // the LINE COMPLETION law (timeline.rs pacing), NOT the visible
+            // window. Styles 2/4 are metrically identical in this corpus
+            // ([VERIFY] beyond {2,4}); alignment 0 = centered is the only
+            // observed value. The visible window (ticket 002 closure — the
+            // measured law): a title with TEXT AFTER it clears at the R3
+            // hold 60 (the demo T1 — golden f00005/t450 shows the band
+            // clear while its restage sits at 1035); every text-less title
+            // PERSISTS until the next restage (005 T1 0..384; THE END to
+            // the capture end — 25 golden frames ≫ the 15-frame hold;
+            // demo T2 to the 3240 restage). The 60-tick TITLE_HOLD_TICKS
+            // stays the line-COMPLETION pacing law.
+            let until = if state.line_text_after {
+                tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS)
+            } else {
+                crate::timeline::TITLE_PERSIST_TICKS
+            };
             // The surface carries the DRAWABLE text: unescaped, with the
             // single-line law's invisible control chars (the `\r` prefix)
             // removed — they draw nothing and advance nothing.
@@ -316,17 +330,32 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     // hold window is open (wrap-aware: until > tick in 16-bit space), and
     // the op-5 caption page for the CURRENT tick from the frame-pinned
     // demo LUT — LUT only, never a derived page ([VERIFY] paging law,
-    // captions module header). Between-window ticks draw no caption.
+    // captions module header). Between-window ticks draw no caption. The
+    // caption LUT is DEMO-corpus data (page_at): non-demo plays carry no
+    // page transcription, so the walk disables the surface (the absent-LUT
+    // state — drawing demo pages over another play would be wrong content,
+    // not a gap). The title band origin is per-play measured (readout 000
+    // §4: demo 134, 005 110).
     let title = match &state.title_active {
-        Some((text, until)) if wrap_after(*until, state.last_tick) => Some(text.clone()),
+        Some((text, until))
+            if *until == crate::timeline::TITLE_PERSIST_TICKS
+                || wrap_after(*until, state.last_tick) =>
+        {
+            Some(text.clone())
+        }
         _ => None,
     };
-    let caption = crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
-        text: text.to_string(),
-    });
+    let caption = if state.captions_enabled {
+        crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
+            text: text.to_string(),
+        })
+    } else {
+        None
+    };
     let text_layer = hwh_host::TextLayer {
         caption,
         title,
+        band_origin: state.title_band_origin,
     };
     // Resolve actor cels first (ownership), then place through the law.
     // Drawn position: the armed glide's lerp when one is running for the
@@ -443,9 +472,12 @@ pub struct WalkStats {
     pub scene: i16,
     pub actors_staged: usize,
     pub applied_ticks: Vec<u16>,
-    /// R1' resolver-miss notes: the op 7s that carried no bindable para
-    /// text (the timeline's honest gap report, `Timeline::take_notes`).
+    /// The executor's resolver-miss notes (unbound op-7s, unknown sound
+    /// ids, floored paras — the honest gap report, `Timeline::take_notes`).
     pub para_unbound: Vec<String>,
+    /// The executed LINE UNITS (the per-entry evidence: arrival/completion/
+    /// speech-open per line — the pacing gate reads this).
+    pub lines: Vec<crate::timeline::LineRec>,
 }
 
 /// Progress fired by [`walk_play`]: either an applied command at its stamp
@@ -458,22 +490,21 @@ pub enum WalkProgress<'c> {
     Surface { tick: u16 },
 }
 
-/// Walk a parsed play's commands in chunk order through dispatch + the
-/// timeline, pumping the host to each command's stamp AND to every tick in
-/// `snapshot_ticks` (the walk's snapshot surface: recompose + progress at
-/// each requested tick so the mouth/glide frames exist as-of their ticks —
-/// the school rows and the speech windows enter G2.1 there, ticket 001).
-/// `progress` fires for both [`WalkProgress`] kinds with the frame. Returns
-/// the final stats.
+/// Walk a parsed play through the SEQUENTIAL EXECUTOR (timeline.rs module
+/// header — the cursor law), dispatch, and the host, pumping to each
+/// command's stamp AND to every tick in `snapshot_ticks` (the walk's
+/// snapshot surface: recompose + progress at each requested tick so the
+/// mouth/glide frames exist as-of their ticks).
 ///
-/// The walk iterates chunk SEGMENTS (not a flattened command list): the
-/// timeline is command-driven, but a text-bound op 7 needs the para text
-/// that FOLLOWS it in the stream, so each chunk's op-7s are pre-attached
-/// their para text ([`para_texts`]) and stamped through
-/// `Timeline::stamp_for_speak` (R1'). Every other command goes through the
-/// command-only `Timeline::stamp_for`. A bound op-7 also ARMS the speech
-/// mouth (`state.mouth`, readout 000 §2) — the arm needs the attached text,
-/// which only the walk has.
+/// The walk iterates LINE UNITS (the HHI stream's paragraph units: an
+/// `op 7 [+ inline ops] + text` run; the commands before a chunk's first
+/// op-7 are the chunk-head line — the demo's narrator line). Per line:
+/// `begin_line` → bind the para window (runtime LUT → baked table → the
+/// play's own LUT floor) → execute the commands in stream order (the walk
+/// computes the head-gate adjacency per op 5: a run of op 5s directly
+/// before the line's first text / tail title / line end) → `close_line`
+/// (the chain anchor + bed/hold/beat completions) → arm the mouth from the
+/// bound LUT window (the v0 surface law, unchanged).
 pub fn walk_play(
     play: &hwh_hhi::Play,
     cels: &mut CelResolver,
@@ -487,8 +518,10 @@ pub fn walk_play(
 }
 
 /// [`walk_play`] with a runtime para-window oracle (non-demo plays): the
-/// oracle binds op-7 windows by text identity BEFORE the baked demo table
-/// (which stays authoritative for the demo play itself).
+/// oracle binds para windows by text identity BEFORE the baked demo table
+/// (which stays authoritative for the demo play itself). A para that misses
+/// the oracle binds its FLOOR = the oracle's shortest window (zero-time
+/// lines are a BUG — ticket 001; the miss is logged, never silent).
 pub fn walk_play_opt(
     play: &hwh_hhi::Play,
     cels: &mut CelResolver,
@@ -505,6 +538,11 @@ pub fn walk_play_opt(
     };
     let mut state = EngineState::new();
     state.para_lut = para_lut;
+    // The caption page LUT is demo-corpus data (captions module header):
+    // non-demo plays carry no page transcription — the surface stays blank
+    // rather than drawing wrong content (ticket 001).
+    state.captions_enabled = state.para_lut.is_none();
+    let lut_min = state.para_lut.as_ref().map(|l| l.min_len());
     let mut last: u16 = timeline.tick();
     let mut monotonic = true;
     let mut index = 0usize;
@@ -521,117 +559,279 @@ pub fn walk_play_opt(
     // three probes go through the progress callback even off the 15-grid).
     let mut surfaced_glides: std::collections::HashSet<(i16, u16)> = Default::default();
 
+    // ---- the LINE UNITS -------------------------------------------------
+    // Split each chunk's segments at op-7 boundaries (an op-7 STARTS a
+    // line; the commands before the first op-7 are the chunk-head line).
     for chunk in play.chunks() {
         let attached = para_texts(chunk);
-        for (si, seg) in chunk.segments.iter().enumerate() {
-            let cmd = match seg {
-                Segment::Command(cmd) => cmd,
-                // Text spans belong to the surrounding para (already
-                // attached to its op 7); they carry no stamp of their own.
-                Segment::Text(_) => continue,
-            };
-            let tick = if cmd.op == 7 {
-                timeline.stamp_for_speak(cmd, attached[si].as_deref())
-            } else if cmd.op == 1 {
-                // R6' (readout 000 §3.3): the op-1 action fires at the
-                // para's INLINE TEXT POSITION — the attached prefix is the
-                // text spoken before it (para_texts attaches it), the
-                // window is the timeline's open para.
-                timeline.stamp_for_action(attached[si].as_deref())
-            } else {
-                timeline.stamp_for(cmd)
-            };
-            if tick < last {
-                monotonic = false;
-            }
-            last = tick;
-            timeline.advance_to(tick);
-            // Snapshot-surface frames between the cursor and this command's
-            // stamp: pump to the tick, recompose the state AS-OF it (the
-            // caption/title/mouth/glide laws read state.last_tick), fire
-            // progress. State-affecting commands have not applied yet —
-            // this is the state the previous command left.
-            while surface_pos < surface.len() && surface[surface_pos] <= tick {
-                let s = surface[surface_pos];
-                surface_pos += 1;
-                if s == tick && last_cmd.is_none() {
-                    // The very first command's own stamp is reported by its
-                    // Command progress below; an empty-state Surface frame
-                    // would duplicate it.
-                    continue;
-                }
-                let delta = s.wrapping_sub(host.now_tick()) as u32;
-                host.pump_mut().run(delta);
-                state.last_tick = s;
-                recompose(&state, cels, host);
-                progress(WalkProgress::Surface { tick: s }, host.frame());
-            }
-            // pump the host up to the stamp (integer ticks; u16 wrap law)
-            let delta = tick.wrapping_sub(host.now_tick());
-            host.pump_mut().run(delta as u32);
-            apply(cmd, tick, &mut state, events, cels, host)?;
-            // A text-bound op 7 arms the speech mouth for its para window
-            // (readout 000 §2 — the arm needs the attached text) and opens
-            // the line's para window in the state (readout 002 §1 — the
-            // walk-in's glide start = window start − SPEECH_LEAD_TICKS).
-            // The engine redraws the composite when speech opens (the mouth
-            // opens at the window's first word slot). An unbound op-7
-            // closes the window (the beat para is no walk context).
-            if cmd.op == 7 {
-                state.line_armed_moods.clear();
-                let text = attached.get(si).and_then(|t| t.as_deref());
-                // Runtime oracle first (non-demo plays), then the baked
-                // demo table — same text-identity law both ways.
-                let bound: Option<(u16, u16)> = text
-                    .and_then(|t| {
-                        state
-                            .para_lut
-                            .as_ref()
-                            .and_then(|lut| lut.find(t))
-                    })
-                    .or_else(|| {
-                        text.and_then(crate::paras::para_window)
-                            .map(|w| (w.start, w.end))
-                    });
-                match bound {
-                    Some((start, end)) => {
-                        let slot = num(&cmd.args, 0).unwrap_or(0);
-                        state.para_window = Some((start, end));
-                        state.mouth = Some(crate::state::MouthArm {
-                            slot,
-                            start,
-                            end,
-                        });
-                        recompose(&state, cels, host);
+        // ---- the LINE UNITS ----
+        // Split at every op 7 (an op 7 STARTS a line) AND after any
+        // op 18/16 that follows blocking content (meaningful text, a title
+        // draw, a bed, or a prior stage op): the recon table's units —
+        // P12's tail op18-68 ends its line, then `<<5 1122>><<5 1123>><<9
+        // T2>>` is the TITLE line, `<<18 20>><<5 1544>>` the stage/bed
+        // line, `<<7 6>><<5 822>>` the beat, and P13's walk line. An op
+        // 18/16 at a line HEAD (L0's `<<18 14...>>`) does not close.
+        let segs = &chunk.segments;
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        let mut ls = 0usize;
+        let mut has_text = false;
+        let mut has_title = false;
+        let mut has_stage = false;
+        for (i, seg) in segs.iter().enumerate() {
+            match seg {
+                Segment::Text(bytes) => {
+                    if bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n') {
+                        has_text = true;
                     }
-                    None => state.para_window = None,
                 }
-            }
-            // one WM_TIMER drain per applied slice (the FUN_1098_015b body)
-            host.tick_once();
-            // A freshly armed glide contributes its start/mid/end probe
-            // ticks to the surface ahead of the cursor (the walk-in's own
-            // evidence frames; ticks already consumed or present are kept).
-            for g in &state.glides {
-                if surfaced_glides.insert((g.slot, g.start)) {
-                    let mid = g.start.wrapping_add(g.ticks / 2);
-                    let end = g.start.wrapping_add(g.ticks);
-                    for t in [g.start, mid, end] {
-                        if let Err(pos) = surface.binary_search(&t) {
-                            if pos >= surface_pos {
-                                surface.insert(pos, t);
+                Segment::Command(c) => match c.op {
+                    7 => {
+                        if i > ls {
+                            ranges.push((ls, i));
+                        }
+                        ls = i;
+                        has_text = false;
+                        has_title = false;
+                        has_stage = false;
+                    }
+                    9 => has_title = true,
+                    18 | 16 => {
+                        let closes = has_text || has_title || has_stage;
+                        has_stage = true;
+                        if closes {
+                            ranges.push((ls, i + 1));
+                            ls = i + 1;
+                            has_text = false;
+                            has_title = false;
+                            has_stage = false;
+                        }
+                    }
+                    5 => {
+                        if let Some(id) = c.args.first().and_then(|a| a.parse::<i16>().ok()) {
+                            if crate::timeline::is_soundtrack(id) {
+                                // a bed marks the line blocking too
+                                has_stage = has_stage || has_text || has_title;
                             }
+                        }
+                    }
+                    _ => {}
+                },
+            }
+        }
+        if ls < segs.len() {
+            ranges.push((ls, segs.len()));
+        }
+        let line_ranges = ranges;
+
+        for (ls, le) in line_ranges {
+            // ---- line classification + binding --------------------------
+            let op7_si = segs[ls..le].iter().position(|seg| {
+                matches!(seg, Segment::Command(c) if c.op == 7)
+            }).map(|p| p + ls);
+            // (op-7 index, the line's para text — owned; the chunk-head
+            // line binds its whole-line text, the demo's narrator.)
+            let line_text: Option<(usize, String)> = match op7_si {
+                Some(si) => attached[si].as_deref().map(|t| (si, t.to_string())),
+                None => {
+                    let mut text = String::new();
+                    for seg in &segs[ls..le] {
+                        match seg {
+                            Segment::Text(bytes) => {
+                                text.push_str(&String::from_utf8_lossy(bytes))
+                            } // (blank runs collapse in normalize_para_text)
+                            Segment::Command(c) if c.op == 17 => {
+                                if let Some(surface) = c.args.first() {
+                                    let spoken: String = hwh_hhi::unescape(surface)
+                                        .chars()
+                                        .filter(|c| !c.is_control())
+                                        .collect();
+                                    text.push_str(&spoken);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    if text.is_empty() { None } else { Some((usize::MAX, text)) }
+                }
+            };
+            let para_line = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
+            timeline.begin_line(para_line);
+            // Bind BEFORE any text crossing (the speech-open computes at
+            // the first Text segment): runtime LUT → baked table → floor.
+            let mut bound_window: Option<(u16, u16)> = None;
+            // The floor binding must survive the op-7 arm's re-bind below
+            // (bind_para(None, None) would CLOBBER it — the 4 floored 005
+            // paras took zero time, the exact ticket-001-scope-2 bug).
+            let mut bound_floor: Option<u16> = None;
+            if let Some((_, text)) = &line_text {
+                let resolved = state
+                    .para_lut
+                    .as_ref()
+                    .and_then(|lut| lut.find(text))
+                    .or_else(|| {
+                        crate::paras::para_window(text).map(|w| (w.start, w.end))
+                    });
+                match resolved {
+                    Some(w) => {
+                        bound_window = Some(w);
+                        timeline.bind_para(Some(w), None);
+                    }
+                    None => {
+                        // FLOOR: the play's own LUT minimum — zero-time
+                        // lines are a BUG (ticket 001); the miss is logged.
+                        let floor = lut_min.filter(|_| !text.trim().is_empty());
+                        if let Some(f) = floor {
+                            bound_floor = Some(f);
+                            timeline.bind_para(None, Some(f));
+                            timeline.add_note(format!(
+                                "para bound by its LUT floor ({f} ticks; text identity missed): {}",
+                                crate::paras::normalize_para_text(text)
+                                    .chars()
+                                    .take(48)
+                                    .collect::<String>()
+                            ));
+                        } else {
+                            timeline.bind_para(None, None);
                         }
                     }
                 }
             }
-            progress(
-                WalkProgress::Command { index, tick, cmd },
-                host.frame(),
-            );
-            last_cmd = Some(cmd);
-            stats.applied_ticks.push(tick);
-            index += 1;
+
+            for si in ls..le {
+                let seg = &segs[si];
+                let cmd = match seg {
+                    Segment::Command(cmd) => cmd,
+                    Segment::Text(bytes) => {
+                        // MEANINGFUL text only: the raw `\r` runs BETWEEN
+                        // commands are stream structure (chunk.rs's verbatim
+                        // byte law), not para text — they do not open the
+                        // speech, close the head gate, or anchor tail ops.
+                        if bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n') {
+                            timeline.text_crossed();
+                        }
+                        continue;
+                    }
+                };
+                let has_text_after = segs[si + 1..le].iter().any(|s| match s {
+                    Segment::Text(bytes) => {
+                        bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n')
+                    }
+                    _ => false,
+                });
+                state.line_text_after = has_text_after;
+                // The tail-blocker settle: an op 16/18 after ALL the line's
+                // text applies at the para's completion (the chain anchor).
+                if !has_text_after && (cmd.op == 16 || cmd.op == 18) {
+                    timeline.settle_speech();
+                }
+                // The head-gate GROUP: op-7 lines (para/beat) always gate;
+                // op-7-less lines gate only when they carry a TAIL TITLE
+                // (the demo's `<<5 1122>><<5 1123>><<9 T2>>` law) — a
+                // bare rider line (the trailing 857/1111 after P19's exit)
+                // fires ASYNC and rides past the end (readout 000 §3).
+                let gates = cmd.op == 5
+                    && (para_line || tail_title(segs, ls, le))
+                    && head_gate_run(segs, ls, si, le);
+                let tick = match cmd.op {
+                    7 => {
+                        timeline.stamp_for(cmd, false);
+                        // The re-bind carries the floor (the pre-loop binding
+                        // may have floored this line; None here would erase it).
+                        timeline.bind_para(bound_window, bound_floor);
+                        timeline.tick()
+                    }
+                    1 => timeline.stamp_for_action(attached[si].as_deref()),
+                    _ => timeline.stamp_for(cmd, gates),
+                };
+                if tick < last {
+                    monotonic = false;
+                }
+                last = tick;
+                timeline.advance_to(tick);
+                // Snapshot-surface frames between the cursor and this
+                // command's stamp: pump to the tick, recompose the state
+                // AS-OF it (the caption/title/mouth/glide laws read
+                // state.last_tick), fire progress. State-affecting commands
+                // have not applied yet — this is the state the previous
+                // command left.
+                while surface_pos < surface.len() && surface[surface_pos] <= tick {
+                    let s = surface[surface_pos];
+                    surface_pos += 1;
+                    if s == tick && last_cmd.is_none() {
+                        // The very first command's own stamp is reported by
+                        // its Command progress below; an empty-state Surface
+                        // frame would duplicate it.
+                        continue;
+                    }
+                    let delta = s.wrapping_sub(host.now_tick()) as u32;
+                    host.pump_mut().run(delta);
+                    state.last_tick = s;
+                    recompose(&state, cels, host);
+                    progress(WalkProgress::Surface { tick: s }, host.frame());
+                }
+                // pump the host up to the stamp (integer ticks; u16 wrap law)
+                let delta = tick.wrapping_sub(host.now_tick());
+                host.pump_mut().run(delta as u32);
+                apply(cmd, tick, &mut state, events, cels, host)?;
+                // A new para line re-arms the mood slots (the engine's
+                // per-line arm set, first op-2 wins) and arms the speech
+                // mouth for its bound LUT window (readout 000 §2 — the v0
+                // arm law, kept: the in-line snapshots consume the window).
+                if cmd.op == 7 {
+                    state.line_armed_moods.clear();
+                    if let Some((start, end)) = bound_window {
+                        let slot = cmd
+                            .args
+                            .first()
+                            .and_then(|a| a.parse::<i16>().ok())
+                            .unwrap_or(0);
+                        state.para_window = Some((start, end));
+                        state.mouth = Some(crate::state::MouthArm { slot, start, end });
+                        recompose(&state, cels, host);
+                    } else {
+                        state.para_window = None;
+                        state.mouth = None;
+                    }
+                }
+                // one WM_TIMER drain per applied slice (the FUN_1098_015b body)
+                host.tick_once();
+                // A freshly armed glide contributes its start/mid/end probe
+                // ticks to the surface ahead of the cursor (the walk-in's
+                // own evidence frames; ticks already consumed or present
+                // are kept).
+                for g in &state.glides {
+                    if surfaced_glides.insert((g.slot, g.start)) {
+                        let mid = g.start.wrapping_add(g.ticks / 2);
+                        let end = g.start.wrapping_add(g.ticks);
+                        for t in [g.start, mid, end] {
+                            if let Err(pos) = surface.binary_search(&t) {
+                                if pos >= surface_pos {
+                                    surface.insert(pos, t);
+                                } else if std::env::var_os("HWH_PROBE_GLIDE").is_some() {
+                                    eprintln!("probe {} skipped pos {} surface_pos {}", t, pos, surface_pos);
+                                }
+                            } else if std::env::var_os("HWH_PROBE_GLIDE").is_some() {
+                                eprintln!("probe {} already in surface", t);
+                            }
+                        }
+                        if std::env::var_os("HWH_PROBE_GLIDE").is_some() {
+                            eprintln!("armed glide start {} mid {} end {} at tick {}", g.start, mid, end, tick);
+                        }
+                    }
+                }
+                progress(
+                    WalkProgress::Command { index, tick, cmd },
+                    host.frame(),
+                );
+                last_cmd = Some(cmd);
+                stats.applied_ticks.push(tick);
+                index += 1;
+            }
+            timeline.close_line(para_line);
+            // The executor's computed window stays on the timeline (the
+            // op-1 law reads it there); the MOUTH arm happened at the op-7
+            // (the v0 surface law — the in-line snapshots consume it).
         }
     }
     // Post-loop drain: surface ticks after the LAST command's stamp are
@@ -657,7 +857,66 @@ pub fn walk_play_opt(
     stats.scene = state.scene;
     stats.actors_staged = state.actors.len();
     stats.para_unbound = timeline.take_notes();
+    stats.lines = std::mem::take(&mut timeline.lines);
     Ok(stats)
+}
+
+/// Does the line `[ls, le)` carry a TAIL op 9 (a title with no meaningful
+/// text after it)? See the head-gate group law in the walk.
+fn tail_title(segs: &[Segment], ls: usize, le: usize) -> bool {
+    let meaningful = |s: &Segment| match s {
+        Segment::Text(bytes) => bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n'),
+        _ => false,
+    };
+    let mut has_title = false;
+    for s in &segs[ls..le] {
+        match s {
+            Segment::Command(c) if c.op == 9 => has_title = true,
+            Segment::Text(_) if meaningful(s) => return false, // text after → no tail title
+            _ => {}
+        }
+    }
+    has_title
+}
+
+/// The HEAD-GATE adjacency law (timeline module header): `segs[si]` is an
+/// op 5 in the line `[ls, le)` and it belongs to the head one-shot group
+/// iff NO Text precedes it in the line AND every command between it and
+/// the line's first blocking part — the first Text segment, the TAIL op 9
+/// (a title with no text after it), or the line end — is an op 5.
+fn head_gate_run(segs: &[Segment], ls: usize, si: usize, le: usize) -> bool {
+    // MEANINGFUL text (module comment): the bare `\r` runs between commands
+    // are stream structure, never para text.
+    let meaningful = |s: &Segment| match s {
+        Segment::Text(bytes) => bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n'),
+        _ => false,
+    };
+    // no text before si WITHIN THE LINE?
+    for s in &segs[ls..si] {
+        if meaningful(s) {
+            return false;
+        }
+    }
+    for j in si + 1..le {
+        match &segs[j] {
+            Segment::Text(_) if meaningful(&segs[j]) => return true, // the group runs to the text
+            Segment::Command(c) => {
+                if c.op == 5 {
+                    continue;
+                }
+                if c.op == 9 {
+                    // The tail title is a blocking part only when no text
+                    // follows it (else it is a mid-line draw — L0's case:
+                    // the bed stays a bed, the title draws at arrival).
+                    let tail_title = !segs[j + 1..le].iter().any(meaningful);
+                    return tail_title;
+                }
+                return false;
+            }
+            _ => {}
+        }
+    }
+    true // the group runs to the line end (the beat case)
 }
 
 /// Attach to each op 7 the text of the para it opens: the Text spans (plus

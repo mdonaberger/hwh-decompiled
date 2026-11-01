@@ -167,10 +167,12 @@ pub fn compose(
     }
     // Stage 3: the op-9 title — BEHIND the actors (CEO decision b,
     // readout 003 §Evidence #7; f00002-class occlusion). Its color law is
-    // unchanged (slot 53, carved atlas, readout 002 §1).
-    if let Some((layer, _)) = text {
+    // unchanged (slot 53, carved atlas, readout 002 §1). The band origin
+    // is per-play measured (readout 000 §4); the caption atlas doubles as
+    // the uncovered-glyph fallback (ticket 001 scope 3).
+    if let Some((layer, atlas)) = text {
         if let Some(title) = &layer.title {
-            crate::text::draw_title(fb, title);
+            crate::text::draw_title(fb, title, layer.band_origin, atlas);
         }
     }
     let mut any = false;

@@ -1,105 +1,169 @@
-// law: TIMELINE replay — the PARA-WINDOW law (readout 004, 2026-10-31).
-// All timing here is INTEGER tick arithmetic driven by the host pump
-// (FUN_1098_015b WM_TIMER ~30 fps, hwh-host::pump); there are NO wall-clock
-// reads (PLAN.md:25-31) and u16 wrap is behavior (PLAN.md:285).
+// law: THE SEQUENTIAL EXECUTOR (owner directive 2026-11-01: "An HHI file is
+// actually a timing file, and each entry in it happens one at a time… EVERY
+// action waits until the previous one completes — speech, character
+// movement, animations, title cards, SFX and music. This is a design
+// limitation in Hollywood High and MUST be replicated in the port") —
+// grounded decomp-first in readout 000 (`.omc/org/20261101-1010/
+// readouts/000-slow-sequential-law.md`: pump chain MAIN16 1158/1138/1198/
+// 11a0/1110 + HH16 1020/10e0/1078; span queue drained one-per-tick by the
+// class-3 ticker `1198:10e0 → fn42 1158:2ce3`; blocking primitive = the
+// op-10 callback records waiting on sound-completion `qwaveAddCallback
+// 10e0:2b6d`; the thing-VM Wait gate `thing+0x32` is NEVER opened by any
+// code in either binary → a Wait record permanently stalls its queue).
 //
-// Anchor: golden/macos9/sessions/demo-original/durations.json — its own
-// notes pin the units and the one observable drain-law event chain of the
-// demo capture:
-//   * "tick = 30 x seconds" (vm_manifest.tsv binding note) → TICKS_PER_SECOND.
-//   * "Expected drain-law fires for the school trio: speech clear tick 3135,
-//     title2 at 3180 (sound 1122 = 45 ticks, hold 60), school shot at 3240
-//     vs VM 3135/3180/3242 (<= 2 ticks)." → DRAIN_TITLE_DELAY_TICKS (45)
-//     and TITLE_HOLD_TICKS (60).
-//   * Sound 1122 = 1.504 s → ⌊×30⌋ = 45 ticks (WAV re-measured, readout 004
-//     §4) — the +45 lives BETWEEN the para-draining op-18 and the op-9
-//     title (R3'), NOT on the op-18: all 7 golden op-18 onsets land at a
-//     para END +0 (readout 004 §3). v0's uniform pacing (PARA_STEP_TICKS
-//     197, +45-on-op-18) was falsified on both terms and is deleted.
+// The executor replaces the v0 ORACLE-STAMPING (R1'-R6', readout 004:
+// stamps = absolute LUT window starts/ends) with a CURSOR WALK over LINE
+// UNITS (the HHI stream's paragraph units — an `op 7 [+ inline ops] + text`
+// line; a blank-line-separated standalone op run is its own unit). The
+// cursor only ever moves through PER-OP DURATIONS:
 //
-// The stepping law (each rule [VERIFY] unless quoted above):
-//   R1' op 7 with a bound window (`paras::para_window`, text identity) →
-//       stamp = window.start − SPEECH_LEAD_TICKS: the LINE ARRIVAL (readout
-//       002 §1 — the engine fires the line's ops at arrival; speech opens
-//       60 ticks later at the window start). The para is open until
-//       window.end; the mouth arm carries the window, so its DRAW still
-//       starts at window.start. An unbound op 7 (the empty beat para —
-//       demo `<< 7 6 >><< 5 822 >>`) rides the current tick and logs a
-//       resolver-miss style note — never a silent ordered-fallback.
-//   R2' a stage op (18/9) due while a para is open stamps at window.END
-//       (+0): the golden onsets 1035/1470/2025/2445/2715/2865/3135 are
-//       para ends; the decisive 2865 (= P11.end) is 15 ticks BEFORE
-//       P12.start — "para end", not "next para start" (readout 004 §3).
-//   R3' an op 9 arriving with no para open, after a para-draining op 18,
-//       stamps at that op-18's stamp + DRAIN_TITLE_DELAY_TICKS (3135+45 =
-//       3180; sound 1122). R3 (unchanged): a fired title holds the NEXT
-//       stage op until title + TITLE_HOLD_TICKS (3180 + 60 = 3240).
-//   R4' op 16 while a para is open stamps at window.end and CLOSES the
-//       para (the engine applies op-16 at the para's speech completion,
-//       FUN_1158_2daa +0x92, main16_raw.c:30228-30242) — this carries the
-//       demo walk's final tick to 4830 (P19.end; Gary's exit 4605 =
-//       P18.end, readout 002 §1). Every other op rides at its class law:
-//       state ops (2/4/19) at window_start (or window_start − 45 after an
-//       exit gap, GAP_FIRE_TICKS), moves (3/15) at the cursor (= arrival),
-//       sounds at the cursor. Mid-para sounds and actionsets are
-//       corpus-normal (`<< 7 6 >>Bye. << 4 6 2 >>…`).
-//   R5  stamps are monotonic by construction: every computed stamp is the
-//       wrap-aware max of the cursor and the computed tick.
-//   R6' op 1 (play action, readout 000 §3.3/§5) inside a bound para fires
-//       at the INLINE TEXT POSITION: window.start + min(words × 5, span)
-//       ([`ACTION_WORD_TICKS`], [`action_fire_tick`]) — 005's two golden
-//       op-1 actions measured ≈510-540 in [390,585) and ≈4005 in
-//       [3930,4200). Outside a para it rides the cursor like any rider.
-//       [VERIFY] the exact speech rate; the demo carries no op-1.
+//   per-line parts (readout 000 §2 table — "what blocks, what fires async"):
+//   • para speech  = the LUT window (`paras` — the absent-SVTTS doctrine:
+//     the window IS the speech duration; the CHAIN ANCHOR is window.end —
+//     ticket scope; every back-to-back demo para reproduces its golden
+//     window exactly through it), completion = wrap_max(cursor, window.end)
+//     — or speech_open + the play's own LUT floor for a para that missed
+//     text-identity binding (the walk's order/floor fallback; zero-time
+//     lines are a BUG — ticket scope 2)
+//   • scene soundtrack (`is_soundtrack`) = plays its FULL LENGTH as its
+//     line's blocking bed at the ENGINE rate law; the bed runs CONCURRENTLY
+//     under a line-head title (golden f00002@0: "title draws at line
+//     arrival; ambience concurrent under it") but gates the line's speech
+//     to bed_end
+//   • head-of-line one-shots (a run of op 5s directly before the text /
+//     tail title / line end — the walk computes the adjacency) = CONCURRENT
+//     channels; the gate = their MAX (golden title2: 3135 + max(1122 45,
+//     1123 39) = 3180 EXACT; a sum would give 3219)
+//   • mid/end-text one-shots = fire at their text position, ASYNC (zero
+//     cost — P9/P10/P11 open +0 with mid-text sounds; Gary exits 4605 with
+//     tail-856 still playing; trailing 857/1111 ride past the walk end)
+//   • title = draws at its gate; hold 60 as the line completion when it is
+//     the line tail (3180 + 60 = 3240 EXACT)
+//   • stage op 18 = instant, fires at the PREVIOUS para's END (+0, 7/7
+//     golden onsets) when it tails a para line, at the cursor when it
+//     heads a line (op18-14#1 at 0)
+//   • walk-in (op 15 + op 3) = the glide 45 with the line's speech at
+//     arrival+60 (glide 45 + settle 15; golden 3615-3660 / speech 3675)
+//   • exits (op 16) = instant at the para's completion; the NEXT line
+//     arrives +45 (exit gap) and its para speech opens +60 (golden 4605 →
+//     P19 arrival 4650 → speech 4710)
+//   • an empty op-7 beat line (demo's Gary beat) = head sound gate + beat
+//     settle 50 (the ONE fitted constant, [VERIFY]; readout 000 §3
+//     residual 1) — resolver-miss NOTE stays (identity binding as today)
+//   • state ops (2/4/19) = settle at arrival, arrival + 60 on a walk-in
+//     line (the glide must complete before the pose re-select): P19's
+//     mood-16 measured in (4635,4665] = its arrival 4650; P13's re-select
+//     measured at the speech open ≈3674-3675 (the v0 R4' green value);
+//     P14-P18 land at window.start exactly (readout 000 §2 row)
+//   • op 1 ACTN = fires at the para's inline text position (speech_open +
+//     min(words × 5, span) — the v0 R6' law shape kept, now over the
+//     COMPUTED window)
+//   • op 17 word replace / ops 8/12/14 = 0 (surface riders, verbatim
+//     retention)
+//
+//   leads (readout 000 §1.5): +0 for a pre-parsed para after a para (14/19
+//   demo paras — the engine chops the next line's spans during the current
+//   speech); +45 exit gap then +60 lead after an exit; +50 beat settle; a
+//   +15 OPENING_SPEECH_EPSILON on the play's FIRST speech-open (the
+//   after-ambience epsilon: demo P1 = 297+15 = 312 vs frame 315; the
+//   cross-play band is 0..15 — 005 −10, bioclass −5; readout 000 §3
+//   residual 4 — [VERIFY]).
+//
+//   NAMED-CONSTANT DISPOSITION — RESTAGE_DRAIN_TICKS (ticket scope asked
+//   for a "+15 restage drain after a same-scene restage op-18"): the
+//   constant is defined and cited but NOT APPLIED, because its own corpus
+//   has a counter-case: op18-14#3 at 2445 is the IDENTICAL 11→14 restage
+//   transition shape (same prior scene 11, same target scene 14, same
+//   tail-of-para position) and takes +0 (P10 opens 2445 exactly), while
+//   op18-14#4 at 2865 shows the +15 (P12 opens 2880 — readout 000 named it
+//   "indistinguishable from the measured band blank; [VERIFY]", durations
+//   note 6 lists 2865-2880 as a true VM band blank). Any trigger that
+//   fires on one and not the other would be a fit, not a law. The demo
+//   table closes at P12 = 2865 (−15 = one capture grid step) WITHOUT it;
+//   the CEO may rule otherwise (readout 001 carries the decision point).
+//
+// All arithmetic is integer ticks, wrap-aware in u16 (PLAN.md:285: 16-bit
+// wraparound is behavior — `wrap_after`/`wrap_max` discipline kept from v0,
+// R5). No wall clock anywhere. The v0 R1'-R6' rules are DELETED: the
+// executor's stamps EMERGE from the cursor sums (the reconciliation table,
+// hwh-logic/tests/reconciliation.rs, is the acceptance).
 #![allow(dead_code)]
 
-use crate::paras;
+use hwh_assets::SoundClock;
 use hwh_hhi::Command;
 
 /// Tick rate: durations.json note "tick = 30 x seconds"; the same 30 fps
 /// WM_TIMER law as `hwh_host::pump::TICKS_PER_SECOND` (aliased, not re-derived).
 pub const TICKS_PER_SECOND: u32 = hwh_host::TICKS_PER_SECOND;
 
-/// Drain delay from a para-draining op-18 to the next op-9 title: 45 ticks
-/// (durations.json school-trio note; = floor(sound 1122 1.504 s × 30)).
-/// [VERIFY] — one observable anchor in the corpus; the general op-5 time
-/// law stays P2 (channel/loop semantics, readout 003 §2.7 NOT-grounded #4).
-pub const DRAIN_TITLE_DELAY_TICKS: u16 = 45;
-
-/// Title hold before the next stage op: 60 ticks (durations.json: title
-/// window 106.0→108.0 s over black; "hold 60"). [VERIFY] — one anchor.
+/// Title hold: the line completion of a line whose TAIL is an op 9
+/// (durations.json: title window 106.0→108.0 s over black, "hold 60";
+/// golden title2 3180 → op18-20 3240 EXACT). [VERIFY] — one anchor.
 pub const TITLE_HOLD_TICKS: u16 = 60;
 
-/// The speech-synthesis LEAD (readout 002 §1): the engine fires a para
-/// line's ops at the line's ARRIVAL while speech (caption + mouth) starts
-/// 60 ticks later — golden glide [3615,3660) = P13 window 3675 − 60. One
-/// engine-observable instance in the demo (the demo's only move);
-/// [VERIFY] PrepareToSpeakText `1158:39be` is the likely site. NB: this is
-/// NOT the title hold's 60 (a different mechanism — do not conflate).
-pub const SPEECH_LEAD_TICKS: u16 = 60;
+/// The title SURFACE's visible-window sentinel (ticket 002 closure): the
+/// overlay persists until the next RESTAGE replaces it — the measured law
+/// (demo title1 band ink 0..1020, cleared exactly at the 1035 restage;
+/// title2 3180..3240; 005 to its 384 restage — evidence/002 golden band
+/// scans). TITLE_HOLD_TICKS stays the line-COMPLETION pacing law.
+pub const TITLE_PERSIST_TICKS: u16 = u16::MAX;
 
-/// The exit-gap fire law (readout 002 §1): state ops (2/4/19) of a para
-/// that follows an op-16 EXIT by more than [`GAP_FIRE_TICKS`] of dead air
-/// fire at window_start − 45 — the engine walked the line during the gap
-/// (golden: Matt's mood-16 re-select measured in (4635,4665] = P19's
-/// window 4710 − 45, after Gary's 4605 exit). All other state ops fire at
-/// window_start — inside the measured brackets for P14/P15/P16
-/// ((3735,3765] / (3915,3945] / (4080,4095], readout 002 §1).
-pub const GAP_FIRE_TICKS: u16 = 45;
+/// The walk-in lead: a para line that carries an op 15 walk-in opens its
+/// speech at arrival + 60 (glide 45 + settle 15; golden P13 arrival 3614,
+/// glide end 3659, speech 3674). Readout 000 §2/§3. The STATE-OP settle
+/// takes the same lead on a walk line (module header).
+pub const WALK_LEAD_TICKS: u16 = 60;
 
-/// The op-1 play-action INLINE fire rate (readout 000 §3.3/§5, ticket 001):
-/// the action fires at the para's inline text position —
-/// window.start + min(words × 5, span) ticks, where words counts the
-/// para text SPOKEN BEFORE the op-1 (the op-1 sits at the para tail in the
-/// corpus, so that is the whole para there). Golden anchors (005, 2 fps):
-/// John-Luke's body changes f34→f36 = ticks ≈510-540 in window [390,585)
-/// (23 words × 5 = 505 — inside the bracket); Dr X's change f267→f268 =
-/// tick ≈4005 in [3930,4200) (the port's 26-word count → 4060 — ~55 past
-/// the bracket; the readout's "both within ±30 of words×5" implies a
-/// different word count for this line). [VERIFY] the exact speech rate —
-/// the ticket pins the law shape (words × 5, span-clamped); the demo has
-/// no op-1 so the 181-pair gate is unaffected either way.
+/// The exit gap: a line whose tail fired an op 16 exit hands the stage to
+/// the next line + 45 after the para's completion (golden: Gary exits 4605,
+/// P19 arrival 4650). Readout 000 §2/§3.
+pub const EXIT_GAP_TICKS: u16 = 45;
+
+/// The dead-air lead after an exit: the next para's speech opens at its
+/// arrival + 60 (golden P19 speech 4710 = 4605 + 45 + 60). Readout 000
+/// ("exits are instant at para end with the next arrival +45 and speech
+/// +60"). NB: state ops do NOT take this lead (P19's mood measured in
+/// (4635,4665] — the engine re-selects at the arrival during the gap).
+pub const DEAD_AIR_LEAD_TICKS: u16 = 60;
+
+/// The beat settle: an empty op-7 line (no text, no title, no bed — the
+/// demo's Gary beat `<< 7 6 >><< 5 822 >>` before P13) completes at its
+/// head-gate cursor + 50. The ONE fitted constant (readout 000 §3
+/// residual 1: "indistinguishable from 45+grid"; ticket pins 50). [VERIFY]
+/// — a second corpus instance needed.
+pub const BEAT_SETTLE_TICKS: u16 = 50;
+
+/// The opening speech epsilon: the play's FIRST speech-open lands at its
+/// computed open + 15 (demo P1: ambience 297 + 15 = 312 vs golden frame
+/// 315, Δ−3). The cross-play band is 0..15 (005 −10, bioclass −5 — readout
+/// 000 §3 residual 4); +15 is the demo-pinned end. [VERIFY].
+pub const OPENING_SPEECH_EPSILON: u16 = 15;
+
+/// The op-1 play-action INLINE fire rate (readout 000 §3.3/§5, carried from
+/// v0 R6'): the action fires at the para's inline text position —
+/// speech_open + min(words × 5, span) ticks. Golden anchors (005, 2 fps):
+/// John-Luke's body change f34→f36 ≈510-540 in window [390,585) (23 words ×
+/// 5 = 505 — inside); Dr X's ≈4005 in [3930,4200). [VERIFY] the exact rate.
 pub const ACTION_WORD_TICKS: u16 = 5;
+
+/// The named-but-unapplied restage drain (module header disposition):
+/// readout 000 §1.5/§3's one-instance +15 after a same-transition restage;
+/// the corpus counter-case op18-14#3 (the identical transition, +0) makes
+/// any trigger a fit. Kept as a NAMED constant with its citation, never
+/// applied, never silent.
+pub const RESTAGE_DRAIN_TICKS: u16 = 15;
+
+/// The soundtrack class table (readout 000 §1.4 — measured per play):
+/// scene soundtracks block their whole line at the ENGINE rate law. demo
+/// 1538 ('Living Room; day') / 1544 ('Locker'); 005 1014 ('Tango',
+/// sound_play @0 and @3930); bioclass 1026 ('Rock & Roll'); 1535..1552 =
+/// the SCENES2.RF scene-named ambience bank ('Bathroom 5/15' …). An op 5
+/// id outside this set is a ONE-SHOT (gate/async class) at the file rate
+/// law. A future play with a new ambience id misclassifies as a one-shot —
+/// logged, never silent (readout 001 carries the disposition).
+pub fn is_soundtrack(id: i16) -> bool {
+    (1535..=1552).contains(&id) || id == 1014 || id == 1026
+}
 
 /// A stamped playback event (the op 5/7/9/13/17 + opaque-op 8/12/14
 /// emission surface; no audio, no caption rendering — P2/P3).
@@ -153,38 +217,93 @@ pub enum TimelineEvent {
 /// order. (A future host routes this to audio/caption surfaces; P2/P3.)
 pub type EventLog = Vec<TimelineEvent>;
 
-/// The timeline: integer tick cursor + para-window/drain/hold state
-/// (rules R1'-R5).
+/// One executed LINE UNIT's computed timeline (the walk's per-entry
+/// evidence — "entries visibly pausing for their durations"). Pushed by
+/// [`Timeline::close_line`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineRec {
+    /// The line's arrival (the cursor when the line began).
+    pub arrival: u16,
+    /// The line's completion (the cursor when the NEXT line may begin).
+    pub completion: u16,
+    /// The computed speech-open tick of a text para, if any.
+    pub speech_open: Option<u16>,
+    /// The LUT window the para bound (start, end), if any.
+    pub window: Option<(u16, u16)>,
+    /// The line's kind (diagnostics + the pacing gate).
+    pub kind: &'static str,
+}
+
+/// The executor: the integer-tick cursor + the open line's blocking state.
 #[derive(Debug, Clone)]
 pub struct Timeline {
     tick: u16,
-    /// R1': the open para's measured window [start, end), if any.
-    para_window: Option<(u16, u16)>,
-    /// R3': the stamp of the last para-draining op 18 (no para opened since).
-    drain_stamp: Option<u16>,
-    /// R3: ticks before which no stage op may apply (a fired title holds).
-    hold_until: u16,
-    /// The exit-gap fire law (GAP_FIRE_TICKS): the para end an op-16 exit
-    /// closed, if any — the NEXT bound para consults it (readout 002 §1:
-    /// P19's mood fired ≤4665 = 4710 − 45 after Gary's 4605 exit).
-    last_exit_end: Option<u16>,
-    /// Whether the open para follows an exit gap (state ops fire at
-    /// window_start − 45); set at the op-7 bind, consulted by state ops.
-    exit_gap: bool,
-    /// R1' resolver-miss style notes (unbound op 7s); drained by the walk.
+    /// SoundClock-backed per-op sound durations (`None` = no clock: sounds
+    /// measure 0 ticks and log a note — tests' mini-plays).
+    clock: Option<SoundClock>,
+    /// The open line (None between lines).
+    line: Option<LineState>,
+    /// The play's first speech-open pending flag (OPENING_SPEECH_EPSILON).
+    first_speech: bool,
+    /// The previous line ended with a tail op-16 exit (the next line
+    /// arrives +45 and its para speech opens +60).
+    after_exit: bool,
+    /// Resolver-miss style notes (unbound op-7s, unknown sound ids, the
+    /// beat binding); drained by the walk. Never a silent fallback.
     notes: Vec<String>,
+    /// Per-line records (the walk's evidence table).
+    pub lines: Vec<LineRec>,
+}
+
+/// The open line's execution state.
+#[derive(Debug, Clone, Default)]
+struct LineState {
+    /// The cursor when the line began.
+    start: u16,
+    /// The pending head-gate: the max over the line's head one-shot run
+    /// (each sound registers start + len; the group closes at the first
+    /// blocking part / line close). None = no pending gate.
+    gate: Option<u16>,
+    /// The soundtrack bed's pending completion (start + full length).
+    bed_end: Option<u16>,
+    /// The line's op-7 char, if it opened with one.
+    speaker: Option<i16>,
+    /// The LUT window the para bound (start, end) — the CHAIN ANCHOR is
+    /// window.end.
+    window: Option<(u16, u16)>,
+    /// The floor duration for a para that missed text-identity binding
+    /// (the walk resolves it from the play's own LUT — its shortest
+    /// window; zero-time lines are a BUG after ticket 001).
+    floor: Option<u16>,
+    /// The computed speech-open tick (set at the first text crossing).
+    speech_open: Option<u16>,
+    /// The line carries an op-15 walk-in (the +60 lead law).
+    walk_line: bool,
+    /// The line follows an exit (the +60 dead-air lead law).
+    lead_exit: bool,
+    /// A Text segment was crossed (the head-gate group closed).
+    text_seen: bool,
+    /// A title was drawn on this line (a later text binds the narrator
+    /// window; the title is not the line tail then).
+    title_drawn: bool,
+    /// The draw stamp of that title (the hold law anchors on it).
+    title_stamp: Option<u16>,
+    /// The title hold already applied (settle + close must not double-apply).
+    hold_applied: bool,
+    /// The line's tail fired an op 16 exit.
+    exit_tail: bool,
 }
 
 impl Default for Timeline {
     fn default() -> Timeline {
         Timeline {
             tick: 0,
-            para_window: None,
-            drain_stamp: None,
-            hold_until: 0,
-            last_exit_end: None,
-            exit_gap: false,
+            clock: None,
+            line: None,
+            first_speech: true,
+            after_exit: false,
             notes: Vec::new(),
+            lines: Vec::new(),
         }
     }
 }
@@ -206,9 +325,9 @@ fn wrap_max(a: u16, b: u16) -> u16 {
 }
 
 /// The op-1 INLINE fire law (readout 000 §3.3, [`ACTION_WORD_TICKS`]): the
-/// action fires at the para's inline text position — window.start +
+/// action fires at the para's inline text position — speech_open +
 /// min(words × 5, span) where `spoken_prefix` is the para text BEFORE the
-/// op-1 and span = window.end − window.start. Wrap-aware maxed against the
+/// op-1 and span = completion − speech_open. Wrap-aware maxed against the
 /// cursor (R5). Pure so tests and the timeline share one arithmetic.
 pub fn action_fire_tick(window: (u16, u16), spoken_prefix: &str, cursor: u16) -> u16 {
     let words = spoken_prefix.split_whitespace().count() as u32;
@@ -222,6 +341,23 @@ impl Timeline {
         Timeline::default()
     }
 
+    /// The executor with the RF sound clock (real per-op sound durations —
+    /// the production walk path).
+    pub fn with_clock(clock: SoundClock) -> Timeline {
+        Timeline {
+            clock: Some(clock),
+            ..Timeline::default()
+        }
+    }
+
+    /// A cursor already at `tick` (wrap tests; integer state only).
+    pub fn at(tick: u16) -> Timeline {
+        Timeline {
+            tick,
+            ..Timeline::default()
+        }
+    }
+
     /// Current tick (integer counter view).
     pub fn tick(&self) -> u16 {
         self.tick
@@ -230,155 +366,383 @@ impl Timeline {
     /// Force the cursor forward to `target` (the pump drives there; the
     /// walk never moves time backwards — R5).
     pub fn advance_to(&mut self, target: u16) {
-        // Forward-only by wrapping distance; equality is a no-op.
-        self.tick = target;
+        self.tick = wrap_max(self.tick, target);
     }
 
-    /// Drain the R1' notes (unbound op 7s) — the walk's honest gap report,
-    /// the resolver-miss pattern (`CelResolver::misses`). Never a silent
-    /// fallback.
+    /// Drain the notes (unbound op-7s, unknown sound ids) — the walk's
+    /// honest gap report, the resolver-miss pattern (`CelResolver::misses`).
+    /// Never a silent fallback.
     pub fn take_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notes)
     }
 
-    fn note_unbound(&mut self, cmd: &Command) {
-        let char_id = cmd.args.first().cloned().unwrap_or_else(|| "?".into());
-        self.notes
-            .push(format!("unbound op-7 (no para text / no window): char {}", char_id));
+    /// Record one executor note (the walk's floored-para reports).
+    pub fn add_note(&mut self, note: String) {
+        self.notes.push(note);
     }
 
-    /// The stamp a stage op (18/9) applies at, updating the para/drain/hold
-    /// state (R2'/R3'/R3).
-    fn stage_op_stamp(&mut self, op: u8) -> u16 {
-        let mut stamp = self.tick;
-        if let Some((_, end)) = self.para_window {
-            // R2': the stage op fires at the para's END (+0 — the 45-tick
-            // drain lives between the op 18 and the TITLE, rule R3').
-            stamp = wrap_max(stamp, end);
-            self.para_window = None;
-            if op == 18 {
-                self.drain_stamp = Some(stamp);
+    /// Sound ticks for `id` under the class law (module header): soundtracks
+    /// at the engine rate, one-shots at the file rate. Unknown id → None +
+    /// a note (never a guessed length).
+    fn sound_ticks(&mut self, id: i16) -> Option<u32> {
+        match &self.clock {
+            Some(clock) => {
+                let law = is_soundtrack(id);
+                match clock.ticks(id, law) {
+                    Some(t) => Some(t),
+                    None => {
+                        self.notes.push(format!(
+                            "sound {} not found in the RF sound clock (class: {})",
+                            id,
+                            if law { "soundtrack" } else { "one-shot" }
+                        ));
+                        None
+                    }
+                }
             }
-        } else if op == 9 {
-            if let Some(drain) = self.drain_stamp.take() {
-                // R3': the title follows the draining op 18 by the drain.
-                stamp = wrap_max(stamp, drain.wrapping_add(DRAIN_TITLE_DELAY_TICKS));
+            None => {
+                self.notes.push(format!(
+                    "sound {} has no clock (Timeline::new test path) — 0 ticks",
+                    id
+                ));
+                None
             }
+        }
+    }
+
+    /// Begin a line unit at the cursor. `para_line` = the line opens with
+    /// an op 7 (the walk's split knows). The after-exit gap (+45) and the
+    /// dead-air lead (+60) apply to PARA lines only: P19's arrival is
+    /// 4605+45 (golden), while a tail op-16's ASYNC RIDER line (the demo's
+    /// trailing 857/1111) arrives at the exit's own tick and rides past.
+    pub fn begin_line(&mut self, para_line: bool) {
+        let was_exit = self.after_exit;
+        if para_line {
+            // The gap/lead are PARA laws: structure lines (the raw `\r`
+            // runs the splitter carves out, async rider lines) pass the
+            // exit state through untouched until the next op-7 line.
+            self.after_exit = false;
+        }
+        let lead = was_exit && para_line;
+        if lead {
+            self.tick = self.tick.wrapping_add(EXIT_GAP_TICKS);
+        }
+        self.line = Some(LineState {
+            start: self.tick,
+            lead_exit: lead,
+            ..LineState::default()
+        });
+    }
+
+    /// A Text segment was crossed: close the head-gate group and compute
+    /// the bound para's speech-open (the lead law + the opening epsilon +
+    /// the bed gate). The tick does NOT jump to the window end here — the
+    /// CHAIN ANCHOR applies at the settle (tail blockers / close_line).
+    pub fn text_crossed(&mut self) {
+        let st = match self.line.as_mut() {
+            Some(st) => st,
+            None => return,
+        };
+        if st.text_seen {
+            return;
+        }
+        st.text_seen = true;
+        let bound = st.window.is_some() || st.floor.is_some();
+        if bound && st.speech_open.is_none() {
+            // The lead: walk-in lines open at arrival + 60 (glide 45 +
+            // settle 15); a para after an exit at arrival + 60; all others
+            // (pre-parsed) at arrival + 0 (readout 000 §1.5). The base is
+            // the ARRIVAL (the earlier ops — state-op settles — never push
+            // the speech open past the line's own prep).
+            let lead = if st.walk_line || st.lead_exit {
+                DEAD_AIR_LEAD_TICKS
+            } else {
+                0
+            };
+            // The head gate closes here: the speech cannot open before the
+            // head one-shots finish (concurrent channels, gate = max).
+            let gate_closed = if let Some(gate) = st.gate.take() {
+                self.tick = wrap_max(self.tick, gate);
+                self.tick
+            } else {
+                self.tick
+            };
+            let mut open = wrap_max(st.start.wrapping_add(lead), gate_closed);
+            // A soundtrack bed in the line gates the speech to its end
+            // (concurrent under the title, blocking for the speech —
+            // golden P1: 297 + ε = 312).
+            if let Some(bed) = st.bed_end {
+                open = wrap_max(open, bed);
+            }
+            // The play's first speech takes the opening epsilon ON TOP of
+            // the computed open (readout 000 §3 residual 4 — module
+            // header): the demo's bed lands 297, +15 = 312.
+            if self.first_speech {
+                open = open.wrapping_add(OPENING_SPEECH_EPSILON);
+                self.first_speech = false;
+            }
+            st.speech_open = Some(open);
+            self.tick = wrap_max(self.tick, open);
         } else {
-            // A non-draining stage op breaks the drain chain.
-            self.drain_stamp = None;
+            // An unbound line with text (the demo's beat rides its op-7;
+            // the empty text still closes the gate group).
+            st.speech_open = None;
+            if let Some(gate) = st.gate.take() {
+                self.tick = wrap_max(self.tick, gate);
+            }
         }
-        // R3: a fired title holds stage ops (wrap-aware forward check).
-        if wrap_after(self.hold_until, stamp) {
-            stamp = self.hold_until;
-        }
-        self.hold_until = 0; // the hold delays exactly the next stage op
-        stamp
     }
 
-    /// The stamp a command applies at, updating the para/hold state. The
-    /// COMMAND-ONLY path: an op 7 through here carries no para text, so it
-    /// is unbound and rides the current tick with a note (R1'). Text-bound
-    /// op 7s go through [`Timeline::stamp_for_speak`].
-    pub fn stamp_for(&mut self, cmd: &Command) -> u16 {
+    /// The stamp a command applies at, updating the executor's blocking
+    /// state. `gates` = the op sits in the line's HEAD ONE-SHOT GROUP (a
+    /// run of op 5s directly before the line's first text / tail title /
+    /// line end — the walk computes the adjacency; readout 000 §1.4 law).
+    pub fn stamp_for(&mut self, cmd: &Command, gates: bool) -> u16 {
         match cmd.op {
-            7 => {
-                self.note_unbound(cmd);
-                self.drain_stamp = None; // a new para breaks the drain chain
-                self.exit_gap = false;
+            5 => {
+                let id = cmd
+                    .args
+                    .first()
+                    .and_then(|a| a.parse::<i16>().ok())
+                    .unwrap_or(0);
+                let len = self.sound_ticks(id).unwrap_or(0);
+                let st = match self.line.as_mut() {
+                    Some(st) => st,
+                    None => return self.tick,
+                };
+                if is_soundtrack(id) {
+                    // SCENE SOUNDTRACK: the bed runs its full length as the
+                    // line's blocking part — concurrent with the line's
+                    // title (draws over it) and speech (gated to its end).
+                    let end = self.tick.wrapping_add(len as u16);
+                    st.bed_end = Some(match st.bed_end {
+                        Some(b) => wrap_max(b, end),
+                        None => end,
+                    });
+                } else if gates && !st.text_seen {
+                    // HEAD ONE-SHOT: concurrent channel — register
+                    // start + len; the group's max closes at the text/title.
+                    let end = self.tick.wrapping_add(len as u16);
+                    st.gate = Some(match st.gate {
+                        Some(g) => wrap_max(g, end),
+                        None => end,
+                    });
+                }
+                // Else: mid/end-text async (zero cost — readout 000 §1.4).
                 self.tick
             }
-            // Stage ops: R2' + R3' + R3.
-            18 | 9 => {
-                let stamp = self.stage_op_stamp(cmd.op);
-                self.tick = stamp;
-                if cmd.op == 9 {
-                    self.hold_until = stamp.wrapping_add(TITLE_HOLD_TICKS);
+            7 => {
+                let id = cmd
+                    .args
+                    .first()
+                    .and_then(|a| a.parse::<i16>().ok())
+                    .unwrap_or(0);
+                if let Some(st) = self.line.as_mut() {
+                    st.speaker = Some(id);
                 }
-                stamp
+                self.tick
             }
-            // R4': op-16 while a para is open applies at the para's speech
-            // completion (window.end), closes it, and records the exit for
-            // the next para's gap-fire law (readout 002 §1).
-            16 => {
-                let mut stamp = self.tick;
-                if let Some((_, end)) = self.para_window {
-                    stamp = wrap_max(stamp, end);
-                    self.para_window = None;
-                    self.last_exit_end = Some(stamp);
-                }
-                stamp
-            }
-            // R4' state ops (readout 002 §1): fire at window_start — or at
-            // window_start − 45 when the para follows an exit gap (P19's
-            // mood measured in (4635,4665]). Outside a para they ride the
-            // cursor (the pre-school corpus behavior, unchanged).
-            2 | 4 | 19 => {
-                let target = match self.para_window {
-                    Some((ws, _)) if self.exit_gap => ws.wrapping_sub(GAP_FIRE_TICKS),
-                    Some((ws, _)) => ws,
-                    None => self.tick,
+            9 => {
+                // TITLE: draws at its gate (the cursor after the head gate
+                // group closes — golden title2 = 3135 + max(45,39) = 3180).
+                let mut st = match self.line.take() {
+                    Some(st) => st,
+                    None => return self.tick,
                 };
-                let stamp = wrap_max(self.tick, target);
-                self.tick = stamp;
-                stamp
+                if let Some(gate) = st.gate.take() {
+                    self.tick = wrap_max(self.tick, gate);
+                }
+                st.title_drawn = true;
+                st.title_stamp = Some(self.tick);
+                self.line = Some(st);
+                self.tick
             }
-            // R4: everything else (moves/sounds/beats/op-1/opaques) rides at
-            // the current tick — for a para line that is the ARRIVAL (the
-            // op-7 already moved the cursor to window_start − 60), the
-            // readout-002 move-fire law for the op-15/op-3 pair.
+            15 => {
+                if let Some(st) = self.line.as_mut() {
+                    st.walk_line = true;
+                }
+                self.tick
+            }
+            16 => {
+                // EXIT: instant at the line's completion (the walk settles
+                // the para before applying tail blockers); marks the
+                // after-exit gap for the next line.
+                if let Some(st) = self.line.as_mut() {
+                    st.exit_tail = true;
+                }
+                self.tick
+            }
+            // State ops settle with the line's prep (module header): the
+            // arrival — + the walk lead on a walk-in line. Zero-cost.
+            2 | 4 | 19 => {
+                let settle = match self.line.as_ref() {
+                    Some(st) if st.speaker.is_some() || st.window.is_some() => {
+                        st.start
+                            .wrapping_add(if st.walk_line { WALK_LEAD_TICKS } else { 0 })
+                    }
+                    _ => self.tick,
+                };
+                self.tick = wrap_max(self.tick, settle);
+                self.tick
+            }
+            // Riders / opaque / op 1: zero-cost at the cursor (readout 000
+            // §2: 13/17/8/12/14/1).
             _ => self.tick,
         }
     }
 
-    /// The op-1 play-action stamp (the inline fire law, [`ACTION_WORD_TICKS`]):
-    /// the open para window + the text spoken BEFORE the op-1 →
-    /// window.start + min(words × 5, span), wrap-aware maxed against the
-    /// cursor (R5). The window stays OPEN (the action fires mid-para; the
-    /// following riders/state ops keep their own laws). No open window or
-    /// no text (an op-1 outside a para — none in the corpus) rides the
-    /// cursor, like any other rider.
+    /// The op-1 play-action stamp (the inline fire law): the open line's
+    /// computed window (speech_open, completion) + the text spoken BEFORE
+    /// the op-1 → speech_open + min(words × 5, span), wrap-aware maxed
+    /// against the cursor (R5). Requires the line's speech to have opened
+    /// (the op-1 sits at the para tail in the corpus).
     pub fn stamp_for_action(&mut self, spoken_prefix: Option<&str>) -> u16 {
-        if let (Some(w), Some(text)) = (self.para_window, spoken_prefix) {
-            let stamp = action_fire_tick(w, text, self.tick);
+        let st = match self.line.as_ref() {
+            Some(st) => st.clone(),
+            None => return self.tick,
+        };
+        if let (Some(open), Some(text)) = (st.speech_open, spoken_prefix) {
+            let end = st.window.map(|w| w.1).unwrap_or_else(|| {
+                open.wrapping_add(st.floor.unwrap_or(0))
+            });
+            let stamp = action_fire_tick((open, end), text, self.tick);
             self.tick = stamp;
             return stamp;
         }
         self.tick
     }
 
-    /// The stamp a text-bound op 7 applies at (R1', readout 002 §1): the
-    /// LINE ARRIVAL — window.start − SPEECH_LEAD_TICKS (the engine fires
-    /// the line's ops at arrival; the mouth/caption open 60 ticks later at
-    /// the window start). The para is open until window.end; a para that
-    /// follows an op-16 exit by more than GAP_FIRE_TICKS sets the exit-gap
-    /// fire for its state ops. `para_text` is the text the walk accumulated
-    /// after the op 7 (Text spans + op-17 surface words). An unbound para
-    /// (empty text or no LUT window) rides the current tick and logs a
-    /// note — never a silent fallback.
-    pub fn stamp_for_speak(&mut self, cmd: &Command, para_text: Option<&str>) -> u16 {
-        match para_text.and_then(paras::para_window) {
-            Some(w) => {
-                self.exit_gap = self
-                    .last_exit_end
-                    .map(|e| w.start.wrapping_sub(e) > GAP_FIRE_TICKS)
-                    .unwrap_or(false);
-                self.para_window = Some((w.start, w.end));
-                self.drain_stamp = None; // a new para breaks the drain chain
-                wrap_max(self.tick, w.start.wrapping_sub(SPEECH_LEAD_TICKS))
-            }
-            None => {
-                self.note_unbound(cmd);
-                self.exit_gap = false;
-                self.tick
+    /// Bind a para's LUT window onto the open line (the walk resolved it
+    /// through the runtime LUT / the baked table — the executor stays
+    /// LUT-agnostic). `floor` = the fallback duration for a para that
+    /// missed text identity (the play's own LUT minimum — module header).
+    pub fn bind_para(&mut self, window: Option<(u16, u16)>, floor: Option<u16>) {
+        if let Some(st) = self.line.as_mut() {
+            st.window = window;
+            if window.is_none() {
+                st.floor = floor;
             }
         }
+    }
+
+    /// Settle the open para's speech completion (the CHAIN ANCHOR:
+    /// window.end — or speech_open + floor for a floored para) and close
+    /// the head-gate group. Called by the walk before a tail blocker (op
+    /// 16/18 after text) and at close_line.
+    pub fn settle_speech(&mut self) {
+        let st = match self.line.as_mut() {
+            Some(st) => st,
+            None => return,
+        };
+        if let Some(gate) = st.gate.take() {
+            self.tick = wrap_max(self.tick, gate);
+        }
+        if st.text_seen {
+            if let Some((_, end)) = st.window {
+                self.tick = wrap_max(self.tick, end);
+            } else if let (Some(open), Some(floor)) = (st.speech_open, st.floor) {
+                self.tick = wrap_max(self.tick, open.wrapping_add(floor));
+            }
+        }
+        // A settled TAIL TITLE has already drawn: the hold 60 completes the
+        // line before the blocker applies (golden: the school shot lands at
+        // title2 3180 + 60 = 3240, not at the draw).
+        if st.title_drawn && !st.text_seen && !st.hold_applied {
+            if let Some(draw) = st.title_stamp {
+                self.tick = wrap_max(self.tick, draw.wrapping_add(TITLE_HOLD_TICKS));
+                st.hold_applied = true;
+            }
+        }
+    }
+
+    /// Close the line unit: settle any open speech, apply the bed/hold
+    /// completions, the beat settle for an empty para line, and record the
+    /// [`LineRec`]. Arms the after-exit gap when the tail exited (structure
+    /// lines pass the flag through — see [`begin_line`]).
+    pub fn close_line(&mut self, para_line: bool) {
+        // Settle FIRST (the CHAIN ANCHOR + the pending head gate) while the
+        // line state is still on self.
+        self.settle_speech();
+        let mut st = match self.line.take() {
+            Some(st) => st,
+            None => return,
+        };
+        // Soundtrack bed completion (its whole line).
+        if let Some(bed) = st.bed_end {
+            self.tick = wrap_max(self.tick, bed);
+        }
+        let has_text = st.text_seen;
+        let is_beat = st.speaker.is_some() && !has_text && st.bed_end.is_none() && !st.title_drawn;
+        if st.title_drawn && !has_text && !st.hold_applied {
+            // The title is the line tail: the hold 60 completes the line
+            // (golden title2 3180 + 60 = 3240).
+            let hold = self.tick.wrapping_add(TITLE_HOLD_TICKS);
+            self.tick = wrap_max(self.tick, hold);
+            st.hold_applied = true;
+        }
+        if is_beat {
+            // THE BEAT LINE: empty op-7 (no text, no title, no bed) — head
+            // gate + settle 50 (module header; readout 000 §3 residual 1).
+            self.tick = self.tick.wrapping_add(BEAT_SETTLE_TICKS);
+        }
+        let kind = if is_beat {
+            "beat"
+        } else if st.title_drawn && !has_text {
+            "title"
+        } else if st.bed_end.is_some() && !has_text {
+            "stage/bed"
+        } else if has_text {
+            if st.window.is_some() {
+                "para"
+            } else if st.floor.is_some() {
+                "para(floored)"
+            } else {
+                "para(unbound)"
+            }
+        } else if st.exit_tail {
+            "exit"
+        } else {
+            "stage"
+        };
+        self.lines.push(LineRec {
+            arrival: st.start,
+            completion: self.tick,
+            speech_open: st.speech_open,
+            window: st.window,
+            kind,
+        });
+        if st.exit_tail {
+            self.after_exit = true;
+        } else if para_line {
+            self.after_exit = false;
+        }
+    }
+
+    /// The open line's computed window for the walk's bindings
+    /// (speech_open, completion-or-window-end).
+    pub fn open_window(&self) -> Option<(u16, u16)> {
+        let st = self.line.as_ref()?;
+        let open = st.speech_open?;
+        let end = st.window.map(|w| w.1).unwrap_or_else(|| open.wrapping_add(st.floor.unwrap_or(0)));
+        Some((open, end))
+    }
+
+    /// Whether an op-7 opened the current line (the walk's beat/para
+    /// classification).
+    pub fn line_speaker(&self) -> Option<i16> {
+        self.line.as_ref().and_then(|st| st.speaker)
+    }
+
+    /// The line's LUT window, if bound (the walk's mouth arm law).
+    pub fn line_window(&self) -> Option<(u16, u16)> {
+        self.line.as_ref().and_then(|st| st.window)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paras;
 
     fn cmd(op: u8, args: &[i32]) -> Command {
         Command {
@@ -388,10 +752,206 @@ mod tests {
         }
     }
 
+    /// The REAL RF sound clock (the measured table lives in the corpus).
+    fn clock() -> hwh_assets::SoundClock {
+        hwh_assets::SoundClock::open(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../iso_extract"))
+    }
+
+    /// A timeline whose play-open epsilon is already consumed (a throwaway
+    /// para) whose cursor lands exactly on `tick` — for tests that exercise
+    /// NON-first paras. (Priming runs [tick−15, tick−10); the ε lifts the
+    /// open to tick−15+15 = tick and the anchor holds the cursor there.)
+    fn primed_at(tick: u16) -> Timeline {
+        let start = tick.wrapping_sub(15);
+        let mut t = Timeline::at(start);
+        t.begin_line(true);
+        t.bind_para(Some((start, start.wrapping_add(5))), None);
+        t.stamp_for(&cmd(7, &[9]), false);
+        t.text_crossed();
+        t.close_line(true);
+        debug_assert_eq!(t.tick(), tick);
+        t
+    }
+
     #[test]
-    fn unbound_op7_through_the_command_only_path_rides_and_notes() {
-        let mut t = Timeline::new();
-        assert_eq!(t.stamp_for(&cmd(7, &[6])), 0, "no para text → rides");
-        assert_eq!(t.notes.len(), 1, "the miss is logged, never silent");
+    fn constants_carry_the_readout_000_values() {
+        assert_eq!(TITLE_HOLD_TICKS, 60);
+        assert_eq!(WALK_LEAD_TICKS, 60);
+        assert_eq!(EXIT_GAP_TICKS, 45);
+        assert_eq!(DEAD_AIR_LEAD_TICKS, 60);
+        assert_eq!(BEAT_SETTLE_TICKS, 50);
+        assert_eq!(OPENING_SPEECH_EPSILON, 15);
+        assert_eq!(ACTION_WORD_TICKS, 5);
+        assert_eq!(RESTAGE_DRAIN_TICKS, 15);
+    }
+
+    #[test]
+    fn soundtrack_class_table_is_the_measured_set() {
+        for id in (1535..=1552).chain([1014, 1026]) {
+            assert!(is_soundtrack(id), "{} is a soundtrack", id);
+        }
+        for id in [804, 848, 821, 1141, 916, 822, 857, 1122, 1123, 856, 1111, 960, 515, 509] {
+            assert!(!is_soundtrack(id), "{} is a one-shot", id);
+        }
+    }
+
+    #[test]
+    fn wrap_discipline_survives_the_u16_boundary() {
+        // R5: the cursor only ever moves forward in wrap space.
+        let mut t = Timeline::at(65530);
+
+        t.begin_line(true);
+        assert_eq!(t.stamp_for(&cmd(7, &[6]), false), 65530);
+        t.bind_para(Some((20, 90)), None); // across the wrap
+        t.text_crossed();
+        t.close_line(true);
+        assert_eq!(t.tick(), 90, "the para completes at its window end across the wrap");
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.completion, 90);
+        assert_eq!(rec.kind, "para");
+    }
+
+    #[test]
+    fn unbound_beat_line_takes_head_gate_plus_settle() {
+        // The demo's Gary beat: `<< 7 6 >><< 5 822 >>` — 21-tick gate + 50
+        // settle (readout 000 §3 school chain), resolver-miss note logged.
+        let mut t = Timeline::with_clock(clock());
+        t.begin_line(true);
+        t.bind_para(None, None);
+        assert_eq!(t.stamp_for(&cmd(7, &[6]), false), 0);
+        // 822 directly precedes the line end → head gate group
+        assert_eq!(t.stamp_for(&cmd(5, &[822]), true), 0);
+        t.close_line(true);
+        assert_eq!(t.tick(), 21 + 50, "gate 21 + settle 50 (822 = 21 at the file law)");
+        assert_eq!(t.lines.last().unwrap().kind, "beat");
+    }
+
+    #[test]
+    fn para_window_anchor_binds_through_the_real_seam() {
+        // The P5 window binds by text identity; the completion anchors at
+        // window.end (the chain anchor — module header).
+        let mut t = primed_at(1335);
+        t.begin_line(true);
+        let w = paras::para_window("Could you hold on for a minute  Gary, I have another call.\r\r")
+            .map(|p| (p.start, p.end));
+        assert_eq!(w, Some((1335, 1470)));
+        t.bind_para(w, None);
+        t.stamp_for(&cmd(7, &[2]), false);
+        t.text_crossed();
+        t.close_line(true);
+        assert_eq!(t.tick(), 1470, "the line completes at the window end");
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.speech_open, Some(1335), "pre-parsed +0 at arrival");
+        assert_eq!(rec.kind, "para");
+    }
+
+    #[test]
+    fn floored_para_takes_its_floor() {
+        let mut t = primed_at(0);
+        t.begin_line(true);
+        t.bind_para(None, Some(30));
+        t.stamp_for(&cmd(7, &[3]), false);
+        t.text_crossed();
+        t.close_line(true);
+        assert_eq!(t.lines.last().unwrap().kind, "para(floored)");
+        assert_eq!(t.lines.last().unwrap().speech_open, Some(0));
+        assert_eq!(t.tick(), 30, "speech_open + floor (never zero-time)");
+    }
+
+    #[test]
+    fn exit_gap_and_dead_air_lead_apply() {
+        let mut t = primed_at(1095);
+        // A para ending at 1200, then a tail exit, then the next para.
+        t.begin_line(true);
+        t.bind_para(Some((1095, 1200)), None);
+        t.stamp_for(&cmd(7, &[2]), false);
+        t.text_crossed();
+        t.settle_speech();
+        assert_eq!(t.tick(), 1200, "tail blocker settles the para at its end");
+        assert_eq!(t.stamp_for(&cmd(16, &[6, 0]), false), 1200);
+        t.close_line(true);
+        assert!(t.after_exit, "the tail exit arms the gap");
+        // Next line: arrival +45; speech +60; state ops at the arrival.
+        t.begin_line(true);
+        assert_eq!(t.tick(), 1245, "exit gap 45");
+        t.bind_para(Some((1290, 1335)), None);
+        assert_eq!(t.stamp_for(&cmd(2, &[3, 16]), false), 1245, "state op at arrival");
+        assert_eq!(t.stamp_for(&cmd(7, &[3]), false), 1245);
+        t.text_crossed();
+        let win = t.open_window().unwrap();
+        assert_eq!(win, (1245 + 60, 1335), "dead-air lead 60, window.end anchor");
+    }
+
+    #[test]
+    fn head_gate_pair_closes_at_max_not_sum() {
+        // The title2 law: 3135 + max(45, 39) = 3180 (a sum would give 3219).
+        let mut t = Timeline::with_clock(clock());
+        t.tick = 3135;
+        t.begin_line(true);
+        t.stamp_for(&cmd(5, &[1122]), true);
+        t.stamp_for(&cmd(5, &[1123]), true);
+        assert_eq!(t.tick(), 3135, "the gate is pending, not applied");
+        t.stamp_for(&cmd(9, &[2, 0, 0]), true); // the tail title closes it
+        assert_eq!(t.tick(), 3180, "gate = max(45, 39)");
+        t.close_line(true);
+        assert_eq!(t.tick(), 3240, "title hold 60 completes the line");
+    }
+
+    #[test]
+    fn bed_gates_speech_but_not_the_title_draw() {
+        // The L0 law: stage + bed 297 + title + narrator text — the title
+        // draws at arrival 0 (concurrent under the bed), the speech opens
+        // at bed_end + epsilon (readout 000 §3 rows 1-3).
+        let mut t = Timeline::with_clock(clock());
+        t.begin_line(true);
+        t.stamp_for(&cmd(5, &[1538]), false); // the bed registers (no gate flag)
+        t.bind_para(Some((315, 885)), None);
+        t.stamp_for(&cmd(9, &[4, 0, 0]), false); // the title draws at 0
+        assert_eq!(t.tick(), 0, "the title draws at arrival; the bed is concurrent");
+        t.text_crossed();
+        let st_open = t.open_window().unwrap().0;
+        assert_eq!(st_open, 297 + 15, "bed end + opening epsilon");
+        assert_eq!(t.tick(), 312);
+        t.close_line(true);
+        assert_eq!(t.tick(), 885, "the para completes at its window end (the anchor)");
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.kind, "para");
+    }
+
+    #[test]
+    fn state_ops_settle_with_the_walk_lead_on_a_walk_line() {
+        let mut t = primed_at(3614);
+
+        t.begin_line(true);
+        t.bind_para(Some((3675, 3765)), None);
+        assert_eq!(t.stamp_for(&cmd(15, &[3, 237, 54, 0]), false), 3614);
+        assert_eq!(t.stamp_for(&cmd(19, &[3, 2]), false), 3614 + 60,
+            "walk-line state ops settle at arrival + 60");
+        t.text_crossed();
+        assert_eq!(t.open_window().unwrap().0, 3674, "speech at arrival + 60");
+    }
+
+    #[test]
+    fn op1_fires_at_the_computed_inline_position() {
+        let mut t = primed_at(390);
+        t.begin_line(true);
+        t.bind_para(Some((390, 585)), None);
+        t.stamp_for(&cmd(7, &[6]), false);
+        t.text_crossed();
+        let stamp = t.stamp_for_action(Some(
+            "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty three",
+        ));
+        assert_eq!(stamp, 390 + 110, "22 words × 5 (inside the span)");
+        assert_eq!(t.tick(), 500);
+    }
+
+    #[test]
+    fn paras_normalize_their_keys() {
+        // The binding seam is text identity — the demo windows' keys are
+        // normalized fixpoints (kept from v0; paras module).
+        for w in paras::all_windows() {
+            let k = paras::normalize_para_text(w.key);
+            assert_eq!(k, w.key);
+        }
     }
 }

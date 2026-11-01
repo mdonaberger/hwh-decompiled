@@ -38,7 +38,8 @@ pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SET, MOUTH_SHAPE};
 pub use state::{ActorState, ActiveAction, EngineState, Glide, PendingWalk, WALK_MAT_FACING, WALK_TICKS};
 pub use thing_vm::{decode_record, decode_run_stage_frame, ApiSlots, RunStageFrameOp, ThingOp, DEFAULT_SPEED_TICKS};
 pub use timeline::{
-    action_fire_tick, EventLog, Timeline, TimelineEvent, ACTION_WORD_TICKS,
-    DRAIN_TITLE_DELAY_TICKS, GAP_FIRE_TICKS, SPEECH_LEAD_TICKS, TICKS_PER_SECOND,
-    TITLE_HOLD_TICKS,
+    action_fire_tick, is_soundtrack, EventLog, LineRec, Timeline, TimelineEvent,
+    ACTION_WORD_TICKS, BEAT_SETTLE_TICKS, DEAD_AIR_LEAD_TICKS, EXIT_GAP_TICKS,
+    OPENING_SPEECH_EPSILON, RESTAGE_DRAIN_TICKS, TICKS_PER_SECOND, TITLE_HOLD_TICKS,
+    WALK_LEAD_TICKS,
 };

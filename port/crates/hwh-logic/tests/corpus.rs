@@ -21,7 +21,10 @@ fn demo_walks_end_to_end_headless() {
     let play = hwh_hhi::Play::parse(&bytes).expect("parse demo.hhi");
     let assets = hwh_assets::Assets::open(&root).expect("assets");
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
-    let mut timeline = Timeline::new();
+    // The sequential construction (the reconciliation path): the REAL RF
+    // sound clock. `Timeline::new()` measures sounds 0 ticks — the cursor
+    // reaches 4830 only through the bound windows' absolute anchors.
+    let mut timeline = Timeline::with_clock(hwh_assets::SoundClock::open(&root.join("iso_extract")));
     let mut events = EventLog::new();
     let mut cels = CelResolver::new(&assets);
     let mut commands_seen = 0usize;
@@ -50,16 +53,28 @@ fn demo_walks_end_to_end_headless() {
     assert_eq!(stats.scene, 20, "the last op-18 leaves scene 20 (the school)");
     assert_eq!(stats.actors_staged, 2, "scene 20 stages Gary; Matt materializes on his move ops");
     assert!(stats.applied_ticks.windows(2).all(|w| w[1] >= w[0]));
-    // The readout-002 arrival law: the walk-in's ops stamp at P13's
-    // arrival (3675 − 60), inside the walk's stamp list.
+    // The readout-002 arrival law, sequential form (ticket 001): the
+    // walk-in's ops stamp at the executor's cursor — the P13 ARRIVAL 3614
+    // (the reconciliation row; the golden grid reads 3615, Δ−1 capture
+    // grid).
     assert!(
-        stats.applied_ticks.contains(&3615),
-        "the op-15/op-3 pair stamps at the line arrival 3615: {:?}",
+        stats.applied_ticks.contains(&3614),
+        "the op-15/op-3 pair stamps at the line arrival 3614: {:?}",
         &stats.applied_ticks[stats.applied_ticks.len().saturating_sub(12)..]
     );
-    // R1' notes: the ONE empty beat para (`<< 7 6 >><< 5 822 >>` at the
-    // school cut) is unbound and reported — never a silent fallback.
-    assert_eq!(stats.para_unbound.len(), 1, "exactly the empty school-cut op-7 is unbound: {:?}", stats.para_unbound);
+    // R1' evidence: the ONE empty beat para (`<< 7 6 >><< 5 822 >>` at the
+    // school cut) is unbound — the report lives on the per-line table now
+    // (the notes channel carries only true resolver misses under the
+    // clocked walk: every demo sound id resolves in the RF clock).
+    let beats = stats.lines.iter().filter(|l| l.kind == "beat").count();
+    assert_eq!(beats, 1, "exactly the empty school-cut op-7 is the beat line");
+    let para_lines = stats.lines.iter().filter(|l| l.kind.starts_with("para")).count();
+    assert_eq!(
+        stats.lines.iter().filter(|l| l.kind.starts_with("para") && l.window.is_none()).count(),
+        0,
+        "every demo para binds its LUT window (the beat is the only window-less line)"
+    );
+    assert_eq!(para_lines, 19, "the demo's 19 paras all report");
     // events: 14 sounds + 19 speaks + 2 titles + 2 word-replaces + 1 move-mode
     // + 2 opaque op-16s? no — op 16 is handled; opaques are 0 in demo
     let sounds = events

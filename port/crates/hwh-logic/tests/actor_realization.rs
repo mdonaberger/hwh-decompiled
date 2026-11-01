@@ -142,22 +142,22 @@ fn walk_in_glides_from_the_absolute_start_to_the_landing() {
 }
 
 #[test]
-fn glide_starts_at_the_para_window_arrival_not_the_op_stamp() {
-    // Readout 002 §1: the op-15/op-3 pair arms ONE glide starting at the
-    // para window start − SPEECH_LEAD_TICKS — even though the ops ride the
-    // arrival tick themselves. Direct-apply form: the state carries the
-    // window the walk would have set at the op-7.
+fn glide_starts_at_the_walk_line_arrival_not_the_op_stamp() {
+    // Readout 002 §1 (sequential form — ticket 001): the op-15/op-3 pair
+    // arms ONE glide starting at the walk line's ARRIVAL (the executor's
+    // cursor; golden P13: arrival 3614, glide [3614, 3659) — the v0 law
+    // keyed the start off the LUT window, which was oracle stamping).
+    // Direct-apply form: the op-15's own stamp IS the arrival.
     let a = assets();
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
     let mut cels = CelResolver::new(&a);
     let mut events = EventLog::new();
     let mut state = EngineState::new();
-    state.para_window = Some((3675, 3765));
-    apply(&cmd(15, &[3, 237, 54, 0]), 3615, &mut state, &mut events, &mut cels, &mut host)
+    apply(&cmd(15, &[3, 237, 54, 0]), 3614, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 15");
-    apply(&cmd(3, &[3, 115, 50]), 3615, &mut state, &mut events, &mut cels, &mut host)
+    apply(&cmd(3, &[3, 115, 50]), 3614, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 3");
-    assert_eq!(state.glides[0].start, 3615, "window start 3675 − SPEECH_LEAD_TICKS 60");
+    assert_eq!(state.glides[0].start, 3614, "the glide starts at the walk line's arrival");
 }
 
 #[test]
@@ -332,7 +332,14 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
     let play = hwh_hhi::Play::parse(&bytes).expect("parse");
     let a = assets();
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
-    let mut timeline = Timeline::new();
+    // The sequential construction (the reconciliation path — reconciliation.rs):
+    // the REAL RF sound clock backs the per-op sound durations. The stale
+    // fixture's `Timeline::new()` measured sounds 0 ticks, so the cursor never
+    // reached the P13 law stamps (arrival 3614, glide [3614, 3659)) and the
+    // glide's own probe surfaces never fired.
+    let mut timeline = Timeline::with_clock(hwh_assets::SoundClock::open(
+        &common::repo_root().join("iso_extract"),
+    ));
     let mut events = EventLog::new();
     let mut cels = CelResolver::new(&a);
     // The school surface: a pre-onset anchor (3585), the golden glide grid
@@ -355,7 +362,10 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
         },
     )
     .expect("walk");
-    for t in [3585u16, 3615, 3630, 3637, 3645, 3660, 3675, 3720, 3765] {
+    // The glide's own probe ticks are SEQUENTIAL now (the executor's glide
+    // [3614, 3659) — 1 tick off the golden grid, the P13 arrival Δ−1): the
+    // walk surfaces start/mid/end 3614/3636/3659 (ticket 001).
+    for t in [3585u16, 3614, 3615, 3630, 3636, 3645, 3659, 3660, 3675, 3720, 3765] {
         assert!(frames.contains_key(&t), "school surface frame at {t} missing");
     }
 

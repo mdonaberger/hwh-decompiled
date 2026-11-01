@@ -28,9 +28,9 @@ fn solid(w: u32, h: u32, index: u8) -> hwh_assets::Im08Image {
 #[test]
 fn title1_geometry_matches_the_frame_pinned_table() {
     let mut fb = Framebuffer::new();
-    let ext = draw_title(&mut fb, "Friends Forever?");
+    let ext = draw_title(&mut fb, "Friends Forever?", 134, None);
     assert_eq!(ext.first_row, 134, "cap top");
-    assert_eq!(ext.last_row, 163, "baseline (no descender in this line)");
+    assert_eq!(ext.last_row, 164, "baseline (the repaired s/v bottoms — golden band 134..168)");
     assert!(
         (ext.first_col - 207).abs() <= 3 && (ext.last_col - 429).abs() <= 3,
         "ink cols {}..{} vs golden 207..429",
@@ -52,9 +52,9 @@ fn title1_geometry_matches_the_frame_pinned_table() {
 #[test]
 fn title2_geometry_and_invisible_cr_prefix() {
     let mut fb_plain = Framebuffer::new();
-    let plain = draw_title(&mut fb_plain, "The Next Day At School...");
+    let plain = draw_title(&mut fb_plain, "The Next Day At School...", 134, None);
     let mut fb_raw = Framebuffer::new();
-    let raw = draw_title(&mut fb_raw, "\rThe Next Day At School...\0");
+    let raw = draw_title(&mut fb_raw, "\rThe Next Day At School...\0", 134, None);
     assert_eq!(plain, raw, "leading \\r and trailing \\0 must be invisible");
     assert_eq!(plain.first_row, 134, "cap top");
     assert_eq!(plain.last_row, 168, "'y' descender");
@@ -101,9 +101,10 @@ fn title_atlas_module_matches_the_evidence_carve() {
     for g in hwh_host::title_atlas::TITLE_GLYPHS {
         seen.insert(g.ch, (g.width, g.rows.len() as u32, g.top));
     }
-    // 23 carved glyphs; tops are 134 (caps), 143/144 (x-height), 135/137
-    // (stage-carved ascenders), 147 (r), 158 ('.').
-    assert_eq!(seen.len(), 23);
+    // 29 carved glyphs (23 demo + 6 ticket-001 005 extension); tops are
+    // 134 (caps), 143/144 (x-height), 135/137 (stage-carved ascenders),
+    // 147 (r), 158 ('.'), 133 (the 005 'f' — it ascends past the cap).
+    assert_eq!(seen.len(), 29);
     let expect: &[(&str, u32, u32, i32)] = &[
         (".", 5, 6, 158),
         ("?", 15, 30, 134),
@@ -115,17 +116,17 @@ fn title_atlas_module_matches_the_evidence_carve() {
         ("T", 17, 30, 134),
         ("a", 15, 21, 143),
         ("c", 13, 21, 143),
-        ("d", 15, 29, 135),
+        ("d", 14, 29, 136),
         ("e", 13, 21, 143),
         ("h", 15, 30, 134),
         ("i", 6, 29, 135),
         ("l", 6, 30, 134),
-        ("n", 17, 20, 144),
+        ("n", 16, 21, 144),
         ("o", 14, 21, 143),
-        ("r", 11, 17, 147),
-        ("s", 13, 20, 144),
+        ("r", 13, 21, 144),
+        ("s", 11, 21, 144),
         ("t", 12, 26, 138),
-        ("v", 15, 21, 143),
+        ("v", 17, 21, 144),
         ("x", 15, 21, 143),
         ("y", 17, 26, 143),
     ];
@@ -164,6 +165,7 @@ fn caption_composes_over_chrome_at_stage_7() {
             text: "Oh, hi Gary. What's up?".to_string(),
         }),
         title: None,
+        band_origin: 134,
     };
     compose(
         &mut fb,
@@ -197,6 +199,7 @@ fn title_draws_behind_actors() {
     let layer = TextLayer {
         caption: None,
         title: Some("Friends Forever?".to_string()),
+        band_origin: 134,
     };
     compose(
         &mut fb,

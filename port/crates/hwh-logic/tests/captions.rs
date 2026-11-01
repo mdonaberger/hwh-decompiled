@@ -143,7 +143,17 @@ fn op9_sets_title_surface_and_restage_clears_it() {
         Some("Friends Forever?"),
         "the display text is the unescaped token"
     );
-    assert_eq!(state.title_active.as_ref().unwrap().1, 60, "hold = stamp + TITLE_HOLD_TICKS");
+    // The surface PERSISTS until the next restage (ticket 002 closure —
+    // the measured law: 005's title stands 0..384; THE END 25 golden
+    // frames; demo T2 to the 3240 restage). This fixture's op-9 carries NO
+    // text after it -> the persist arm. The demo T1 (text after) takes the
+    // R3 hold 60 — the other branch. The 60-tick TITLE_HOLD_TICKS is the
+    // line-COMPLETION law either way, not the visible window.
+    assert_eq!(
+        state.title_active.as_ref().unwrap().1,
+        hwh_logic::timeline::TITLE_PERSIST_TICKS,
+        "the overlay persists (until = the persist sentinel; only a restage clears it)"
+    );
     assert!(events.iter().any(|e| matches!(e, hwh_logic::TimelineEvent::TitleCard { .. })));
 
     // The composed frame carries the ink at the law geometry (readout 002
@@ -151,7 +161,7 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     // draws the title BEHIND the actors (readout 003 §Evidence #7), so
     // each mask pixel is lawful as title ink or as Gary's own cel ink.
     let mut fb = hwh_host::Framebuffer::new();
-    let ext = hwh_host::draw_title(&mut fb, "Friends Forever?");
+    let ext = hwh_host::draw_title(&mut fb, "Friends Forever?", 134, None);
     let plane = host.frame().plane();
     let actor = state.actors.values().next().expect("Gary staged");
     let resolved = cels
@@ -183,14 +193,14 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     assert_eq!(mismatches, 0, "the live frame carries the title ink (actor-occluded pixels aside)");
     assert!(ext.pixels > 1000);
 
-    // The hold expires: past stamp+60 the surface is stale (recompose at a
-    // later tick would drop it)…
-    let expired = state
+    // The overlay is LIVE past stamp+60 (the persist law — the v0 hold
+    // expiry was the visible-window/line-completion conflation)…
+    let live = state
         .title_active
         .as_ref()
-        .map(|(_, until)| !wrap_after(*until, 61))
+        .map(|(_, until)| *until == hwh_logic::timeline::TITLE_PERSIST_TICKS)
         .unwrap();
-    assert!(expired, "until=60 is not after 61");
+    assert!(live, "the persist sentinel holds the overlay live at 61");
     // …and a restage clears it immediately (golden: scene change replaces
     // the overlay, f00114 t3255).
     state.restage(&hwh_host::Shot {

@@ -250,7 +250,7 @@ fn a_synthetic_trailing_op1_fires_at_the_inline_position() {
             _ => None,
         })
         .expect("speak event");
-    assert_eq!(speak, 255, "the op-7 stamps at the line arrival 315 − 60");
+    assert_eq!(speak, 0, "the op-7 stamps at the line ARRIVAL (the cursor)");
     let fire = events
         .iter()
         .find_map(|e| match e {
@@ -258,7 +258,9 @@ fn a_synthetic_trailing_op1_fires_at_the_inline_position() {
             _ => None,
         })
         .expect("the ActionPlay event");
-    assert_eq!(fire, (595, 3, 1), "window.start + min(56×5, 570) = 595");
+    // Sequential: speech_open = arrival 0 + the play's opening epsilon 15;
+    // the op-1 fires at speech_open + min(56×5, 570) = 15 + 280 = 295.
+    assert_eq!(fire, (295, 3, 1), "speech_open(15) + min(56×5, 570) = 295");
     assert!(stats.ticks_monotonic);
 }
 
@@ -288,10 +290,14 @@ fn stage_band(fb: &hwh_host::Framebuffer) -> Vec<u8> {
 #[test]
 fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
     // Readout 000 §3.3 discriminator, as a port behavior: an op-1 inside a
-    // bound para fires ONCE at window.start + min(words×5, span) — here
-    // Gary (char 6 → design 16) playing action 5, the P19 window — the
-    // body band swaps at the fire tick and is then PIXEL-STATIC forever
-    // (no frame cycling, no blink; a cycling port fails the equality).
+    // bound para fires ONCE at speech_open + min(words×5, span) — the
+    // SEQUENTIAL law (ticket 001): the bound P19 window (315, 885) is the
+    // speech DURATION/chain anchor, never an absolute stamp. Here nothing
+    // precedes the line, so speech_open = arrival 0 + the opening epsilon
+    // 15, and the fire lands at 15 + min(56×5, 870) = 295 — Gary (char 6 →
+    // design 16) playing action 5. The body band swaps at the fire tick and
+    // is then PIXEL-STATIC forever (no frame cycling, no blink; a cycling
+    // port fails the equality).
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
@@ -324,18 +330,29 @@ fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
     )
     .expect("walk");
     assert_eq!(stats.commands, 3, "op-18 stage + op-7 + op-1");
-    // The inline fire: window [315, 885), 56 words × 5 = 280 → 595.
-    assert!(matches!(
-        events.as_slice()[..],
-        [.., TimelineEvent::ActionPlay { tick: 595, char_id: 6, action: 5 }]
-    ));
-    // THE SWAP: the body band changes exactly at the fire tick.
-    let pre = command_bands[&255].clone();
-    let post = command_bands[&595].clone();
+    // The sequential inline fire: speech_open 15 + 56 words × 5 = 295.
+    let plays: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            TimelineEvent::ActionPlay { tick, char_id, action } => Some((*tick, *char_id, *action)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        plays,
+        vec![(295, 6, 5)],
+        "speech_open (arrival 0 + ε 15) + min(56×5, 870) = 295 — never the golden 315-anchored 595"
+    );
+    // THE SWAP: the body band changes exactly at the fire tick (the pre
+    // frame is the as-of-255 snapshot, the post frame the op-1's own
+    // application at 295).
+    let pre = surface_bands[&255].clone();
+    let post = command_bands[&295].clone();
     assert_ne!(pre, post, "the op-1 pose swap draws at the inline tick");
     // THEN STATIC: every later snapshot is byte-identical to the post-fire
-    // band (state as-of those ticks — the walk recomposed them).
-    for t in [600u16, 700, 2000, 4000] {
+    // band (state as-of those ticks — the walk recomposed them; the mouth
+    // overlay is suppressed while the action is up, dispatch.rs).
+    for t in [595u16, 600, 700, 2000, 4000] {
         assert_eq!(
             surface_bands[&t], post,
             "tick {} is body-static after the swap (no cycling)",
@@ -373,15 +390,27 @@ fn the_real_005_corpus_walk_carries_exactly_two_action_plays() {
         .collect();
     assert_eq!(
         plays,
-        vec![(60, 6, 5), (60, 12, 1)],
-        "005's two op-1 actions, riding the unbound-para cursor — the cursor\n\
-         sits at 60, the R3 title hold (the opening op-9 fires hold_until = 0+60)\n\
-         delaying the first op-18; both fires precede any bound para"
+        vec![(60, 6, 5), (165, 12, 1)],
+        "005's two op-1 actions riding the unbound-para cursor (walk_play's no-LUT rig: every\n\
+         005 para binds zero-time, the honest miss — the REAL render path re-walks with the\n\
+         005 LUT via walk_play_opt). Fire 1: the cursor after the opening title hold (0+60).\n\
+         Fire 2: the `That was a shot gun blast` exit (op-16) arms the +45 gap → arrival 105,\n\
+         and the `Not so fast pale` walk-in's trailing op-2 settles at arrival + walk lead 60\n\
+         = 165 — the sequential exit-gap/lead laws, not a static cursor."
     );
-    assert!(
-        stats.para_unbound.len() >= 26,
-        "every 005 para is reported unbound: {}",
-        stats.para_unbound.len()
+    // Every 005 para is reported unbound — the walk's per-line evidence
+    // table (the LineRec kind; the v0 notes channel carries only the
+    // clock-less sound reports on this rig).
+    let bound = stats.lines.iter().filter(|l| l.window.is_some()).count();
+    let unbound = stats
+        .lines
+        .iter()
+        .filter(|l| l.kind == "para(unbound)")
+        .count();
+    assert_eq!(bound, 0, "005's paras never bind the demo LUT");
+    assert_eq!(
+        unbound, 25,
+        "every 005 para line is reported unbound (the LineRec table)"
     );
     assert!(stats.ticks_monotonic);
 }

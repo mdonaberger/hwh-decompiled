@@ -105,6 +105,21 @@ pub fn para_window(para_text: &str) -> Option<&'static ParaWindow> {
     PARA_WINDOWS.iter().find(|w| w.key == key)
 }
 
+/// Every baked window (test fixtures + the executor's anchors).
+pub fn all_windows() -> impl Iterator<Item = &'static ParaWindow> {
+    PARA_WINDOWS.iter()
+}
+
+/// The shortest baked window (the demo's own pace floor — the fallback
+/// duration law for a para that misses text identity).
+pub fn min_window_len() -> u16 {
+    PARA_WINDOWS
+        .iter()
+        .map(|w| w.end - w.start)
+        .min()
+        .unwrap_or(0)
+}
+
 /// A runtime para-window table parsed from a durations.json oracle (any
 /// play). Same law as the baked demo table: windows are the oracle's
 /// `start`/`end` seconds × 30, bound by text identity through the same
@@ -169,6 +184,19 @@ impl RuntimeWindows {
             .iter()
             .find(|(_, _, _, k)| *k == key)
             .map(|&(_, s, e, _)| (s, e))
+    }
+
+    /// The shortest window length in this oracle — the play's own pace
+    /// floor, the fallback duration for a para that missed text identity
+    /// (ticket 001: zero-time lines are a BUG; the floor is the play's own
+    /// measured shortest window, never a constant).
+    pub fn min_len(&self) -> u16 {
+        self.segs
+            .iter()
+            .map(|&(_, s, e, _)| e.wrapping_sub(s))
+            .filter(|&d| d > 0)
+            .min()
+            .unwrap_or(0)
     }
 }
 

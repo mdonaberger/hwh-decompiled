@@ -246,11 +246,37 @@ pub struct EngineState {
     /// set it takes precedence over the baked demo table at the op-7
     /// binding (absent-SVTTS LUT replay, `paras::RuntimeWindows`).
     pub para_lut: Option<crate::paras::RuntimeWindows>,
+    /// The op-5 caption page surface (the DEMO page LUT, `captions::page_at`)
+    /// is demo-corpus data: non-demo plays have no page transcription, so
+    /// the walk disables the surface rather than drawing wrong content
+    /// (ticket 001 — the absent-LUT state; [VERIFY] paging law stays open).
+    pub captions_enabled: bool,
+    /// The walk's stream-context feed for the op-9 SURFACE law (ticket 002
+    /// closure): TRUE iff the line carries meaningful text AFTER the op-9 —
+    /// the corpus's one such title (demo T1) clears at the R3 hold 60;
+    /// every text-less title persists until the next restage (005 T1
+    /// 0..384; THE END to capture end; demo T2 to the 3240 restage). The
+    /// walk sets it per segment (it owns the stream adjacency); the engine
+    /// field defaults false.
+    pub line_text_after: bool,
+    /// The play's title-band cap top in WINDOW rows (readout 000 §4: the
+    /// band is per-play measured — demo 134 [readout 002 §1 law]; 005 110
+    /// = its crop rows 88..119 + the stage origin 21). See
+    /// `hwh_host::text::draw_title`.
+    pub title_band_origin: i32,
 }
 
 impl EngineState {
     pub fn new() -> EngineState {
-        EngineState::default()
+        // The demo defaults (the corpus law): the caption page LUT ON, the
+        // demo title band. Non-demo walks overwrite both: the band through
+        // the per-play global (cel_resolution::set_title_band_origin — the
+        // bins select before walking; readout 000 §4 measured 005 = 110).
+        EngineState {
+            captions_enabled: true,
+            title_band_origin: crate::cel_resolution::title_band_origin(),
+            ..EngineState::default()
+        }
     }
 
     /// Apply an op-18 shot: set the scene, REBUILD the actor table from the

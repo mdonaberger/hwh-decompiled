@@ -18,6 +18,7 @@ pub mod palette;
 pub mod png;
 pub mod rf;
 pub mod snd;
+pub mod soundclock;
 pub mod text;
 pub mod tnr14_adv;
 pub mod wav;
@@ -26,6 +27,7 @@ pub use glyph_atlas::{GlyphAtlas, GlyphRec};
 pub use im08::Im08Image;
 pub use palette::Rgb;
 pub use rf::Resource;
+pub use soundclock::SoundClock;
 pub use wav::WavData;
 
 use std::path::{Path, PathBuf};

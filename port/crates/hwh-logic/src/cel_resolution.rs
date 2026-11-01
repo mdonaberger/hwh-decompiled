@@ -161,12 +161,32 @@ pub const VARIANT_OR50: u32 = 50;
 /// variant×100 + (+50 arm)` (asm `FUN_1050_1dfd` @ MAIN16 `1050:1e3b-1e4f`,
 /// readout §1.1). `None` = an unmeasured (design, pose) row — the caller
 /// logs the honest miss; the id is never invented.
+///
+/// The POSE-VARIANT table is MEASURED for designs 13/16 (readout law 4:
+/// pose 0→X1 … 3→X4). Other designs fall back to the ENGINE's own id
+/// formula, which is design-generic (readout 009 §4: charId×1000 +
+/// variant×100 + pose(+50), `1050:1e3b` — the measured X = pose+1 rows ARE
+/// that formula instantiated): X = pose + 1, clamped to the 4-row POSE
+/// band. [VERIFY] per-design (the 005 cast renders through this fallback;
+/// its golden frames show the same band structure).
 pub fn actor_base_of(slot: i16, pose: i16, arm: bool) -> Option<u32> {
     let design = design_of_slot(slot)?;
-    let x = POSE_VARIANTS
+    let measured = POSE_VARIANTS
         .iter()
         .find(|(d, p, _)| *d == design && *p == pose)
-        .map(|(_, _, x)| *x)?;
+        .map(|(_, _, x)| *x);
+    let x = match measured {
+        Some(x) => x,
+        None => {
+            // The generic fallback renders ONLY non-demo casts (the 005
+            // walk); the demo cast keeps the never-invent law (its scene-11
+            // SCALED art — law 5 — stays an honest miss, never a 1:1 draw).
+            if cast_play() == CastPlay::DemoCast {
+                return None;
+            }
+            (pose + 1).clamp(1, 4) as u32
+        }
+    };
     Some(design * 1000 + x * 100 + if arm { VARIANT_OR50 } else { 0 })
 }
 
@@ -217,11 +237,75 @@ pub fn scene_stem(id: u32) -> Option<&'static str> {
 
 /// The design band for a cast slot (law 2); `None` outside the id space.
 pub fn design_of_slot(slot: i16) -> Option<u32> {
-    let d = DESIGN_SLOT_OFFSET + slot as i32;
-    if (1..=39).contains(&d) {
-        Some(d as u32)
-    } else {
-        None
+    match cast_play() {
+        CastPlay::DemoCast => {
+            let d = DESIGN_SLOT_OFFSET + slot as i32;
+            if (1..=39).contains(&d) {
+                Some(d as u32)
+            } else {
+                None
+            }
+        }
+        CastPlay::Five00 => five00_design_of(slot),
+    }
+}
+
+/// The cast-play selection: the design-of-slot law is per-play MEASURED
+/// data (law 2 pins design = 10 + slot for the DEMO kid cast only — the
+/// 005 cast maps differently, readout 000 §3.3). The golden 005 session
+/// pins its cast (golden/macos9/sessions/user-corpus-captures/005-lut/
+/// events.jsonl `cast` records — slot → body design): 6→14 (Dr X), 3→19
+/// (Double-O-4), 1→16 (Double-O-5), 12→4 (the narrator/agent chief art).
+/// Process-global because the walk is a per-process, single-play run (the
+/// bins select before walking; tests default to the demo law).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CastPlay {
+    DemoCast,
+    Five00,
+}
+
+static CAST_PLAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_cast_play(play: CastPlay) {
+    CAST_PLAY.store(
+        match play {
+            CastPlay::DemoCast => 0,
+            CastPlay::Five00 => 1,
+        },
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
+pub fn cast_play() -> CastPlay {
+    match CAST_PLAY.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => CastPlay::Five00,
+        _ => CastPlay::DemoCast,
+    }
+}
+
+/// The play's title-band cap top in window rows (readout 000 §4 — per-play
+/// MEASURED: demo 134, 005 110 = its crop rows 88..119 + the stage origin).
+/// Process-global for the same reason as CAST_PLAY: the bins select before
+/// walking; tests and the demo default to the demo band.
+static TITLE_BAND: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(134);
+
+pub fn set_title_band_origin(row: i32) {
+    TITLE_BAND.store(row, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn title_band_origin() -> i32 {
+    TITLE_BAND.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The 005 cast table (measured — the golden session's cast records, cited
+/// above). `None` = a slot outside the recorded cast (honest miss).
+fn five00_design_of(slot: i16) -> Option<u32> {
+    match slot {
+        6 => Some(14),
+        3 => Some(19),
+        1 => Some(16),
+        12 => Some(4),
+        _ => None,
     }
 }
 
