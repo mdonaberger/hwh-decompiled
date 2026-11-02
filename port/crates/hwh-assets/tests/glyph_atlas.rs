@@ -109,7 +109,7 @@ fn natural_advance_table_reproduces_the_frame_measured_page_widths() {
         ("He makes me so mad!", 122),
     ];
     for (text, measured) in pages {
-        let sum16: i32 = text.bytes().map(|b| hwh_assets::tnr14_adv::advance_16(b)).sum();
+        let sum16: i32 = text.bytes().map(hwh_assets::tnr14_adv::advance_16).sum();
         let sum = sum16 as f64 / 16.0;
         assert!(
             (sum - *measured as f64).abs() <= 8.0,

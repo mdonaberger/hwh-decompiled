@@ -25,7 +25,7 @@ pub fn get_clut(rf_path: &Path, want_id: i16) -> Option<[Rgb; 256]> {
     }
     let count = (byter::u16be_at(&clut_data, 6)? as usize) + 1;
     let mut pal = [Rgb::default(); 256];
-    for c in 0..count.min(256) {
+    for (c, entry) in pal.iter_mut().take(count.min(256)).enumerate() {
         let off = 8 + c * 8;
         if off + 8 > clut_data.len() {
             break;
@@ -34,7 +34,7 @@ pub fn get_clut(rf_path: &Path, want_id: i16) -> Option<[Rgb; 256]> {
         let r = byter::u16be_at(&clut_data, off + 2).unwrap();
         let g = byter::u16be_at(&clut_data, off + 4).unwrap();
         let b = byter::u16be_at(&clut_data, off + 6).unwrap();
-        pal[c] = Rgb {
+        *entry = Rgb {
             r: (r >> 8) as u8,
             g: (g >> 8) as u8,
             b: (b >> 8) as u8,

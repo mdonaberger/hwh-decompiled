@@ -38,7 +38,8 @@ fn dressing_resolves_per_demo_scene_at_the_row10_plus1_law() {
     let mut cels = hwh_logic::CelResolver::new(&assets);
     // Readout 000 §2 dressing table: demo rows 38/35/36/44 → +1 cels with
     // their raw Im08 anchors (dest = DRESSING_ORIGIN + anchor).
-    let table: [(u32, (i32, i32), (u32, u32)); 4] = [
+    type DressingRow = (u32, (i32, i32), (u32, u32));
+    let table: [DressingRow; 4] = [
         (381, (11, 173), (439, 85)), // scene 14 living room couch front
         (351, (90, 25), (421, 232)), // scene 11 vanity overlay
         (361, (11, 11), (500, 246)), // scene 12 arcade overlay

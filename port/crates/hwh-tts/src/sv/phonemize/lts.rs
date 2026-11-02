@@ -77,7 +77,7 @@ impl Lts {
                 break;
             }
             if let Some(m) = self.try_entry(p, text, cursor) {
-                let longer = best.as_ref().map_or(true, |b| m.consumed > b.consumed);
+                let longer = best.as_ref().is_none_or(|b| m.consumed > b.consumed);
                 if longer {
                     best = Some(m);
                 }

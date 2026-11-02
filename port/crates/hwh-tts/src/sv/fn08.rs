@@ -214,6 +214,12 @@ pub struct Fn08Emitter {
     token_flags: u8,
 }
 
+impl Default for Fn08Emitter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Fn08Emitter {
     /// The one-time init (0x1c20470b-0x1c204a1c): the +8 level defaults
     /// (F0 100, F1 400, F2 1400, F3 2400, B1 100, B2 100, B3 200, K1 3000,
@@ -357,7 +363,7 @@ impl Fn08Emitter {
                 hold -= 10; // 0x1c2037fa
                 len -= 15; // 0x1c2037fe
             }
-            hold = hold.min(0x5f).max(0); // 0x1c203802-0x1c203811
+            hold = hold.clamp(0, 0x5f); // 0x1c203802-0x1c203811
             len = len.min(0x64); // 0x1c203817-0x1c20381d
             len = len.max(hold + 5); // 0x1c203824-0x1c20382b
             for &s in &[
@@ -607,7 +613,7 @@ impl Fn08Emitter {
         // (signed idiv truncation), then AV ≥ 0 clamps (0x1c203631-0x1c20365c).
         for &s in &[slot::AV, slot::AH] {
             let r = &mut self.recs[s];
-            let blend = blend100(r.tgt_new.wrapping_sub(r.target), i32::from(r.blend_k));
+            let blend = blend100(r.tgt_new.wrapping_sub(r.target), r.blend_k);
             r.glide_b = r.target.wrapping_add(blend);
         }
         let av = &mut self.recs[slot::AV];
@@ -677,7 +683,7 @@ impl Fn08Emitter {
         {
             let r = &mut self.recs[slot::DI];
             let blend =
-                blend100(r.tgt_new.wrapping_sub(r.target), i32::from(r.blend_k));
+                blend100(r.tgt_new.wrapping_sub(r.target), r.blend_k);
             r.glide_b = r.target.wrapping_add(blend);
         }
 
@@ -747,7 +753,7 @@ impl Fn08Emitter {
         for &s in &[slot::AF, slot::K1, slot::Q1, slot::AK] {
             let r = &mut self.recs[s];
             let blend =
-                blend100(r.tgt_new.wrapping_sub(r.target), i32::from(r.blend_k));
+                blend100(r.tgt_new.wrapping_sub(r.target), r.blend_k);
             r.glide_b = r.target.wrapping_add(blend);
         }
     }
@@ -772,19 +778,19 @@ impl Fn08Emitter {
             let step = 0x8000 / span;
             let mut ramp = vec![0x100i32; f];
             let mut e = 0x8000 - step;
-            for i in hold as usize..f {
+            for r in ramp.iter_mut().skip(hold as usize) {
                 if e < 0 {
                     e = 0;
                 }
-                ramp[i] = e >> 7;
+                *r = e >> 7;
                 e -= step;
             }
             ramp[f - 1] = 0;
             // TWO factor selectors (0x1c203954-0x1c203987 + 0x1c2039f3-0x1c2039fb):
             // facA = FACTORS[seed*16 + +0x2c], facB = FACTORS[seed*16 + +0x30].
             let seed = rec.seed.clamp(0, 8) as usize;
-            let fac_a = GLIDE_FACTORS[(seed * 16 + usize::try_from(rec.sel_a).unwrap_or(0).min(16)) as usize] as i32;
-            let fac_b = GLIDE_FACTORS[(seed * 16 + usize::try_from(rec.sel_b).unwrap_or(0).min(16)) as usize] as i32;
+            let fac_a = GLIDE_FACTORS[seed * 16 + usize::try_from(rec.sel_a).unwrap_or(0).min(16)] as i32;
+            let fac_b = GLIDE_FACTORS[seed * 16 + usize::try_from(rec.sel_b).unwrap_or(0).min(16)] as i32;
             // scratch glide rec+0x20 -> rec+8, ramp-weighted
             let mut cur = rec.glide_a;
             let mut scr = vec![0i16; f];
@@ -1010,10 +1016,10 @@ impl Fn08Emitter {
         // 1.6 the amplitude slews (0x1c2058ed-0x1c205984, factor 625/8192)
         // — carried on the emitter between frames
         let (sa1, sa2, sw1, sw2) = (self.slew_amp_b1, self.slew_amp_b2, self.slew_bw_b1, self.slew_bw_b2);
-        self.slew_amp_b1 = sa1 + ((i32::from(ctx.b1_amp) - sa1) * 625 >> 16);
-        self.slew_amp_b2 = sa2 + ((i32::from(ctx.b2_amp) - sa2) * 625 >> 16);
-        self.slew_bw_b1 = sw1 + ((i32::from(ctx.b1_bw) - sw1) * 625 >> 16);
-        self.slew_bw_b2 = sw2 + ((i32::from(ctx.b2_bw) - sw2) * 625 >> 16);
+        self.slew_amp_b1 = sa1 + (((i32::from(ctx.b1_amp) - sa1) * 625) >> 16);
+        self.slew_amp_b2 = sa2 + (((i32::from(ctx.b2_amp) - sa2) * 625) >> 16);
+        self.slew_bw_b1 = sw1 + (((i32::from(ctx.b1_bw) - sw1) * 625) >> 16);
+        self.slew_bw_b2 = sw2 + (((i32::from(ctx.b2_bw) - sw2) * 625) >> 16);
 
         // 1.7 the AV finish + the 11/8 emphasis (0x1c20597d-0x1c205a9d)
         av += i32::from(ctx.tone);
@@ -1021,18 +1027,18 @@ impl Fn08Emitter {
         let mut tl = i32::from(self.bufs[slot::Q1][k]);
         let mut k1v = i32::from(self.bufs[slot::K1][k]);
         if self.emphasis {
-            esp1c = esp1c * 11 >> 3;
-            b1o = b1o * 11 >> 3;
-            ebp = ebp * 11 >> 3;
-            b2o = b2o * 11 >> 3;
-            esp18 = esp18 * 11 >> 3;
-            b3o = b3o * 11 >> 3;
-            self.slew_amp_b1 = (self.slew_amp_b1 * 11 >> 3).min(0xdac);
-            self.slew_bw_b1 = self.slew_bw_b1 * 11 >> 3;
-            self.slew_amp_b2 = self.slew_amp_b2 * 11 >> 3;
-            self.slew_bw_b2 = self.slew_bw_b2 * 11 >> 3;
-            k1v = (k1v * 11 >> 3).min(0xdac);
-            tl = tl * 11 >> 3;
+            esp1c = (esp1c * 11) >> 3;
+            b1o = (b1o * 11) >> 3;
+            ebp = (ebp * 11) >> 3;
+            b2o = (b2o * 11) >> 3;
+            esp18 = (esp18 * 11) >> 3;
+            b3o = (b3o * 11) >> 3;
+            self.slew_amp_b1 = ((self.slew_amp_b1 * 11) >> 3).min(0xdac);
+            self.slew_bw_b1 = (self.slew_bw_b1 * 11) >> 3;
+            self.slew_amp_b2 = (self.slew_amp_b2 * 11) >> 3;
+            self.slew_bw_b2 = (self.slew_bw_b2 * 11) >> 3;
+            k1v = ((k1v * 11) >> 3).min(0xdac);
+            tl = (tl * 11) >> 3;
         }
 
         // 1.9/1.10 the event write (0x1c205b0d-0x1c205dd5)
@@ -1169,11 +1175,11 @@ pub fn smooth_pitch(events: &mut [CtlEvent], up: i16, down: i16) {
         return;
     }
     let mut cur = i32::from(events[0].pitch) << 8;
-    for i in 0..n {
-        let target = i32::from(events[i].pitch);
+    for ev in &mut events[..n] {
+        let target = i32::from(ev.pitch);
         let factor = i32::from(if (target << 8) > cur { up } else { down });
         cur = cur.wrapping_add(target.wrapping_sub(cur >> 8).wrapping_mul(factor));
-        events[i].pitch = ((cur >> 8) & 0xffff) as u16;
+        ev.pitch = ((cur >> 8) & 0xffff) as u16;
     }
     for i in (1..n).rev() {
         let target = i32::from(events[i].pitch);
@@ -1434,9 +1440,9 @@ mod tests {
         // first frames hold the full scratch weight (ramp 0x100)
         assert_eq!(em.bufs[slot::F1][0], em.bufs[slot::F1][1]);
         // the ramp decays to 0 at the last frame (0x1c203942)
-        let last_scr = ((0x100 - 0) * em.recs[slot::F1].target >> 8) as i16;
+        let last_scr = ((0x100 * em.recs[slot::F1].target) >> 8) as i16;
         // value = (0x100 - ramp)*cur2>>8 + scr; with ramp=0: cur2-only
-        assert_eq!(i32::from(em.bufs[slot::F1][19]) - i32::from(last_scr) <= 1, true);
+        assert!(i32::from(em.bufs[slot::F1][19]) - i32::from(last_scr) <= 1);
     }
 
     #[test]
@@ -1553,12 +1559,14 @@ mod tests {
     #[test]
     fn seed_overrides_add_three_to_ctx_words() {
         // 0x1c204c71-0x1c204cd7: rec+0x34 = ctx word + 3.
-        let mut em = Fn08Emitter::new();
-        let mut ctx = Ctx::default();
-        ctx.seed_av = -2;
-        ctx.seed_ah = -4;
-        ctx.seed_af = -8;
-        ctx.seed_fb = 0;
+        let mut em = Fn08Emitter::default();
+        let ctx = Ctx {
+            seed_av: -2,
+            seed_ah: -4,
+            seed_af: -8,
+            seed_fb: 0,
+            ..Ctx::default()
+        };
         em.apply_seeds(&ctx);
         assert_eq!(em.recs[slot::AV].seed, 1);
         assert_eq!(em.recs[slot::AH].seed, -1); // fill clamps to row 0

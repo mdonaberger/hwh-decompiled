@@ -50,7 +50,7 @@ pub fn decode(data: &[u8], palette: &[Rgb; 256]) -> Option<Im08Image> {
         return None;
     }
 
-    let row_bytes = ((width as usize + 3) & !3) as usize;
+    let row_bytes = (width as usize + 3) & !3;
     let pix_data = &data[c1_offset..c1_offset + c1_size];
     let raw = packbits::decompress(pix_data, height as usize * row_bytes);
 
@@ -68,9 +68,7 @@ pub fn decode(data: &[u8], palette: &[Rgb; 256]) -> Option<Im08Image> {
             }
         }
         // Pad the row if the decompressed data was short.
-        for _ in avail..width as usize {
-            pixels.push(255);
-        }
+        pixels.extend(std::iter::repeat_n(255, width as usize - avail));
     }
 
     // index 255 is the transparent background.

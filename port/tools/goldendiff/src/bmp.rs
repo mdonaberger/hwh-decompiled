@@ -41,7 +41,7 @@ pub fn read_bmp_luma(data: &[u8]) -> Result<Luma, String> {
     }
     let (w, h) = (width as u32, height_raw.unsigned_abs());
     let bytes_pp = (bpp / 8) as usize;
-    let row_size = ((bpp as usize * w as usize) + 31) / 32 * 4;
+    let row_size = (bpp as usize * w as usize).div_ceil(32) * 4;
     let need = data_off + row_size * h as usize;
     if data.len() < need {
         return Err(format!(

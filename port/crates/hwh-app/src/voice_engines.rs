@@ -60,7 +60,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
     }
     msg.extend_from_slice(&bit_len.to_be_bytes());
 
-    for block in msg.chunks_exact(64) {
+    for block in msg.as_chunks::<64>().0 {
         let mut w = [0u32; 64];
         for i in 0..16 {
             w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
@@ -928,7 +928,7 @@ Voice: Microsoft Zira Desktop
         b.extend_from_slice(&16u16.to_le_bytes()); // bits
         b.extend_from_slice(b"data");
         b.extend_from_slice(&(data_len as u32).to_le_bytes());
-        b.extend(std::iter::repeat(0u8).take(data_len));
+        b.extend(std::iter::repeat_n(0u8, data_len));
         b
     }
 

@@ -185,10 +185,9 @@ pub fn apply(
             // maps differently; the port has no 005 surface).
             let a = state.actor_mut(slot, (0, 0));
             let design = a.design();
-            match cels.action_first_cel(design, action) {
-                Some(cel) => a.action = Some(crate::state::ActiveAction { body_cel: cel }),
-                None => {} // the miss is recorded in cels.action_misses
-            }
+            if let Some(cel) = cels.action_first_cel(design, action) {
+                a.action = Some(crate::state::ActiveAction { body_cel: cel });
+            } // a miss stays recorded in cels.action_misses
             events.push(TimelineEvent::ActionPlay { tick, char_id: slot, action });
             recompose(state, cels, host);
         }
@@ -543,6 +542,9 @@ pub fn walk_play(
 /// (which stays authoritative for the demo play itself). A para that misses
 /// the oracle binds its FLOOR = the oracle's shortest window (zero-time
 /// lines are a BUG — ticket 001; the miss is logged, never silent).
+/// (The eight arguments are the executor's public surface — play, sink and
+/// the four state machines plus the oracle — one shape, every caller.)
+#[allow(clippy::too_many_arguments)]
 pub fn walk_play_opt(
     play: &hwh_hhi::Play,
     cels: &mut CelResolver,
@@ -956,6 +958,15 @@ fn head_gate_run(segs: &[Segment], ls: usize, si: usize, le: usize) -> bool {
 /// count ([`crate::timeline::ACTION_WORD_TICKS`]). Returns one entry per
 /// segment index (`None` for every other segment; an op-1 with no
 /// enclosing op-7 stays `None` — it rides the cursor).
+///
+/// THE PAGE JOIN (005 golden frames f00148/f00150): a mid-para command
+/// (`<< 2 1 13 >>`, `<< 4 1 2 >>`, `<< 19 6 2 >>`…) starts a NEW caption
+/// page — the golden band shows one page at a time ("Dr ?" then
+/// "I thought you were still in Hawaii?") — and the durations.json
+/// transcription joins those pages with a single space. The extraction
+/// therefore leaves one space at every dropped mid-para command (op-17's
+/// spoken word stays inline); `normalize_para_text` collapses the join so
+/// authors who already spaced their riders bind identically.
 fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
     fn surface_word(c: &hwh_hhi::Command, text: &mut String) {
         if let Some(surface) = c.args.first() {
@@ -1011,9 +1022,10 @@ fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
                     // position (display law: unescape, control chars draw
                     // nothing — same filter as the title surface).
                     17 => surface_word(c, &mut text),
-                    // Mid-para riders: sounds/poses/moods/moves/visibility
-                    // (and the op-1s that already fired).
-                    _ => {}
+                    // Any other mid-para command started a new caption page
+                    // (the page join law in this fn's header): the pages the
+                    // transcription joined with a space leave one space here.
+                    _ => text.push(' '),
                 },
             }
         }

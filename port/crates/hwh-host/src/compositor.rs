@@ -91,13 +91,12 @@ pub const CHROME_CEL_IDS: [i16; 5] = [958, 959, 960, 961, 962];
 /// `10f0:3e52`) — and the port's crop-identity canvas = the engine canvas
 /// shifted up 2 rows, so dest = anchor − (0,2) (readout 000 §5 registration
 /// law, raw = (316+x, 82+y) uniformly):
-///   * #958 top (640×23, anchor (0,0)) → (0,−2): 2 rows clip at y<0, its
-///     frame line (cel row 22) lands on plane row 20;
-///   * #959 left (70×250, anchor (0,23)) → (0,21): frame line col 69;
-///   * #960 right (70×250, anchor (570,23)) → (570,21): line col 570;
-///   * #961 subtitle strip (640×72, anchor (0,273)) → (0,271): line row 271;
-///   * #962 bottom (640×117, anchor (0,344)) → (0,342): 4 rows clip at
-///     y ≥ 455.
+///   • #958 top (640×23, anchor (0,0)) → (0,−2): 2 rows clip at y<0, its
+///   frame line (cel row 22) lands on plane row 20;
+///   • #959 left (70×250, anchor (0,23)) → (0,21): frame line col 69;
+///   • #960 right (70×250, anchor (570,23)) → (570,21): line col 570;
+///   • #961 subtitle strip (640×72, anchor (0,273)) → (0,271): line row 271;
+///   • #962 bottom (640×117, anchor (0,344)) → (0,342): 4 rows clip at y ≥ 455.
 /// All opaque blits, none skipped — the strips' own 241 fill IS the theater
 /// background (readout 000 §2 lock table).
 pub const CHROME_DESTS: [(i32, i32); 5] = [(0, -2), (0, 21), (570, 21), (0, 271), (0, 342)];

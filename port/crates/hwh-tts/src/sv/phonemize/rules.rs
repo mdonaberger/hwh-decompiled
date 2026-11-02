@@ -274,7 +274,7 @@ pub fn parse_rule(text: &str, va: u32) -> Result<Rule, ParseError> {
                     "STRESS" => None,
                     other => {
                         Class::from_token(other)
-                            .map(|c| Atom::Class(c))
+                            .map(Atom::Class)
                             .or_else(|| Some(Atom::Phone(other.to_string())))
                     }
                 };

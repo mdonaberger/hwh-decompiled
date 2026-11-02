@@ -239,10 +239,8 @@ impl Sha256 {
             b = a;
             a = t1.wrapping_add(t2);
         }
-        let mut s = 0;
-        for v in [a, b, c, d, e, f, g, h] {
+        for (s, v) in [a, b, c, d, e, f, g, h].into_iter().enumerate() {
             self.state[s] = self.state[s].wrapping_add(v);
-            s += 1;
         }
     }
 

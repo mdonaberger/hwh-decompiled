@@ -112,7 +112,7 @@ fn the_demo_sequential_walk_reproduces_the_reconciliation_table() {
 
     // ---- map the executed lines to the table rows -----------------------
     let mut got: Vec<(String, u16)> = Vec::new();
-    let mut push = |name: &str, v: u16, got: &mut Vec<(String, u16)>| got.push((name.into(), v));
+    let push = |name: &str, v: u16, got: &mut Vec<(String, u16)>| got.push((name.into(), v));
 
     // L0 = line 0 (the narrator line: stage + bed + title + narrator text).
     let l0 = &lines[0];
@@ -126,7 +126,6 @@ fn the_demo_sequential_walk_reproduces_the_reconciliation_table() {
     // The remaining lines: paras P2..P19 (+ the beat + the title lines).
     let mut paras: Vec<&LineRec> = Vec::new();
     let mut title_line: Option<&LineRec> = None;
-    let mut after_title: Option<&LineRec> = None;
     for l in &lines[1..] {
         match l.kind {
             "para" => paras.push(l),

@@ -66,10 +66,10 @@ fn png_roundtrip_indices_plte_trns() {
             "{}: tRNS",
             case.tag
         );
-        for i in 0..256 {
+        for (i, (d, p)) in decoded.palette.iter().zip(&palette).enumerate() {
             assert_eq!(
-                (decoded.palette[i].r, decoded.palette[i].g, decoded.palette[i].b),
-                (palette[i].r, palette[i].g, palette[i].b),
+                (d.r, d.g, d.b),
+                (p.r, p.g, p.b),
                 "{}: palette entry {}",
                 case.tag,
                 i

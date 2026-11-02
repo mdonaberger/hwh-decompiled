@@ -26,31 +26,31 @@
 //!    pitch / wavetable slots.
 //!
 //! 3. **Per sample** (.text+0x63f4-0x6992):
-//!    a. excitation: 26-bit phase += increment; two 1024-word wavetables
-//!       (event bytes +0xd/+0xe select from the 12-pointer table at
-//!       0x1c016d28) mixed by `byte[ev+0xf]<<7` / `0x7f80 - that` and the
-//!       ramping gain `[0x27e]` (ramping toward T3308[ev+0x10]);
-//!    b. the mix's sign picks the amplitude pair (T3308[ev+0x11] /
-//!       T3308[ev+0x12], with the positive halves divided by 8 / 16 when
-//!       `ev+0x10 >= 0x3c` — .text+0x6dcf-0x6ded) into `[0x286]` / `[0x28e]`;
-//!    c. first difference of the excitation feeds resonator 0x242 (always);
-//!    d. `lodsw` — stream word 1 × `[0x286] >> 15` is ADDED to the
-//!       resonator output (.text+0x6512-0x6526);
-//!    e. the formant chain: cascade (`flags&0x02000000`, the 8000 Hz law)
-//!       runs F1 0x1b6 → F2 0x1de → F3 0x1ca; otherwise 0x206 → 0x1b6 →
-//!       0x1de → 0x1f2 → 0x1ca (.text+0x6529-0x67d3);
-//!    f. second `lodsw` — stream word 2 `>> 2` drives resonator 0x21a;
-//!       the branch term is `((0x21a-out)*[0x296])>>15 − (w2>>5)` — the
-//!       resonated-noise MINUS the raw noise (sub ax,dx at .text+0x683f,
-//!       operands NOT swapped) — × `[0x28e]` (amp_b) and added to the
-//!       chain output (.text+0x67d4-0x6856);
-//!    g. silence gate (.text+0x6df3-0x6e25): when this AND the previous
-//!       event's [+0x10]/[+0x11] bytes are all ≤ 0x0e, the y1/y2 state
-//!       pairs of sections 0x1b6/0x1ca/0x1de/0x1f2/0x242 are zeroed (the
-//!       coefficient accumulators are untouched);
-//!    h. output per format flags (0x00800000 = 16 bit, 0x08000000 = 22050:
-//!       the core emits (cur+prev)<<2 then prev<<3 pairs — a 2× upsampler;
-//!       8-bit mono emits `compand[clamp(mix>>5, -200..200)] + 0x80`).
+//!    (a) excitation: 26-bit phase += increment; two 1024-word wavetables
+//!    (event bytes +0xd/+0xe select from the 12-pointer table at
+//!    0x1c016d28) mixed by `byte[ev+0xf]<<7` / `0x7f80 - that` and the
+//!    ramping gain `[0x27e]` (ramping toward T3308[ev+0x10]);
+//!    (b) the mix's sign picks the amplitude pair (T3308[ev+0x11] /
+//!    T3308[ev+0x12], with the positive halves divided by 8 / 16 when
+//!    `ev+0x10 >= 0x3c` — .text+0x6dcf-0x6ded) into `[0x286]` / `[0x28e]`;
+//!    (c) first difference of the excitation feeds resonator 0x242 (always);
+//!    (d) `lodsw` — stream word 1 × `[0x286] >> 15` is ADDED to the
+//!    resonator output (.text+0x6512-0x6526);
+//!    (e) the formant chain: cascade (`flags&0x02000000`, the 8000 Hz law)
+//!    runs F1 0x1b6 → F2 0x1de → F3 0x1ca; otherwise 0x206 → 0x1b6 →
+//!    0x1de → 0x1f2 → 0x1ca (.text+0x6529-0x67d3);
+//!    (f) second `lodsw` — stream word 2 `>> 2` drives resonator 0x21a;
+//!    the branch term is `((0x21a-out)*[0x296])>>15 − (w2>>5)` — the
+//!    resonated-noise MINUS the raw noise (sub ax,dx at .text+0x683f,
+//!    operands NOT swapped) — × `[0x28e]` (amp_b) and added to the
+//!    chain output (.text+0x67d4-0x6856);
+//!    (g) silence gate (.text+0x6df3-0x6e25): when this AND the previous
+//!    event's [+0x10]/[+0x11] bytes are all ≤ 0x0e, the y1/y2 state
+//!    pairs of sections 0x1b6/0x1ca/0x1de/0x1f2/0x242 are zeroed (the
+//!    coefficient accumulators are untouched);
+//!    (h) output per format flags (0x00800000 = 16 bit, 0x08000000 = 22050:
+//!    the core emits (cur+prev)<<2 then prev<<3 pairs — a 2× upsampler;
+//!    8-bit mono emits `compand[clamp(mix>>5, -200..200)] + 0x80`).
 //!    The stream pointer rewinds to 0x1c003570 every 1024 samples
 //!    (.text+0x1c006998-0x69b0) — the 2048-word noise table loops seamlessly.
 //!
@@ -651,15 +651,21 @@ impl CtlRenderer {
         let rem = (self.fmt.buffer_bytes() - out.len() % self.fmt.buffer_bytes())
             % self.fmt.buffer_bytes();
         if self.fmt.sixteen_bit {
-            out.extend(std::iter::repeat(0u8).take(rem));
+            out.extend(std::iter::repeat_n(0u8, rem));
         } else {
-            out.extend(std::iter::repeat(0x80u8).take(rem));
+            out.extend(std::iter::repeat_n(0x80u8, rem));
         }
     }
 }
 
 fn t3308(idx: u8) -> i16 {
     T3308[usize::from(idx)]
+}
+
+/// The noise stream word at position `pos` (mod 2048 — the rewind makes the
+/// table loop seamlessly; the mod is the faithful bounds law).
+fn noise_word(pos: usize) -> i16 {
+    NOISE_STREAM[pos % NOISE_STREAM.len()]
 }
 
 #[cfg(test)]
@@ -707,19 +713,19 @@ mod tests {
 
         // Ring the sections with a loud event.
         let mut r = CtlRenderer::new(CtlFormat::default_11025());
-        r.apply_event(&loud);
+        let _ = r.apply_event(&loud);
         for _ in 0..34 {
-            r.sample(wave, wave);
+            let _ = r.sample(wave, wave);
         }
         assert!([0usize, 1, 2, 3, 7].iter().any(|&i| r.res[i].y1 != 0),
             "the loud event must leave the sections ringing");
 
         // prev = None: the first quiet event cannot gate.
-        r.apply_event(&quiet);
+        let _ = r.apply_event(&quiet);
         assert!([0usize, 1, 2, 3, 7].iter().any(|&i| r.res[i].y1 != 0));
         // prev qualifies too: the gate fires and cuts all five state pairs.
         let deltas = [r.res[0].delta_a, r.res[1].delta_a, r.res[2].delta_a];
-        r.apply_event(&quiet);
+        let _ = r.apply_event(&quiet);
         for i in [0usize, 1, 2, 3, 7] {
             assert_eq!(r.res[i].y1, 0, "section {i} y1 must be zeroed by the gate");
             assert_eq!(r.res[i].y2, 0, "section {i} y2 must be zeroed by the gate");
@@ -731,26 +737,26 @@ mod tests {
 
         // amp_a = 20 breaks the ≤ 0x0e chain: no gate.
         let mut r2 = CtlRenderer::new(CtlFormat::default_11025());
-        r2.apply_event(&loud);
+        let _ = r2.apply_event(&loud);
         for _ in 0..34 {
-            r2.sample(wave, wave);
+            let _ = r2.sample(wave, wave);
         }
         let kept: [i16; 5] = [0usize, 1, 2, 3, 7].map(|i| r2.res[i].y1);
-        r2.apply_event(&quiet_amp20);
-        r2.apply_event(&quiet);
+        let _ = r2.apply_event(&quiet_amp20);
+        let _ = r2.apply_event(&quiet);
         for (i, y) in [0usize, 1, 2, 3, 7].iter().zip(kept) {
             assert_eq!(r2.res[*i].y1, y, "a broken chain must leave section {i} ringing");
         }
 
         // a loud event after quiet events does not gate (its gain > 0x0e).
         let mut r3 = CtlRenderer::new(CtlFormat::default_11025());
-        r3.apply_event(&loud);
+        let _ = r3.apply_event(&loud);
         for _ in 0..34 {
-            r3.sample(wave, wave);
+            let _ = r3.sample(wave, wave);
         }
         let kept3: [i16; 5] = [0usize, 1, 2, 3, 7].map(|i| r3.res[i].y1);
-        r3.apply_event(&quiet);
-        r3.apply_event(&loud);
+        let _ = r3.apply_event(&quiet);
+        let _ = r3.apply_event(&loud);
         for (i, y) in [0usize, 1, 2, 3, 7].iter().zip(kept3) {
             assert_eq!(r3.res[*i].y1, y, "a loud event must never gate (section {i})");
         }
@@ -777,10 +783,4 @@ mod tests {
         assert_eq!(mix, 46);
         assert_ne!(mix, -46, "the L14 operand swap would flip this sign");
     }
-}
-
-/// The noise stream word at position `pos` (mod 2048 — the rewind makes the
-/// table loop seamlessly; the mod is the faithful bounds law).
-fn noise_word(pos: usize) -> i16 {
-    NOISE_STREAM[pos % NOISE_STREAM.len()]
 }

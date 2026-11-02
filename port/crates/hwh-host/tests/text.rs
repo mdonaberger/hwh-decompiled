@@ -143,7 +143,7 @@ fn title_atlas_module_matches_the_evidence_carve() {
     for text in ["Friends Forever?", "The Next Day At School..."] {
         for ch in text.bytes() {
             assert!(
-                ch < 0x20 || ch == b' ' || hwh_host::title_atlas::glyph(ch).is_some(),
+                ch <= 0x20 || hwh_host::title_atlas::glyph(ch).is_some(),
                 "char {:?} uncovered — would silently skip",
                 ch as char
             );

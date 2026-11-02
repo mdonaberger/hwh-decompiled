@@ -118,7 +118,7 @@ pub fn decode_stored(data: &[u8]) -> Option<WavData> {
     let size = size.min(avail);
     let mut audio = data[start..start + size].to_vec();
     if bits == 16 {
-        for chunk in audio.chunks_exact_mut(2) {
+        for chunk in audio.as_chunks_mut::<2>().0 {
             chunk.swap(0, 1);
         }
     }
@@ -144,7 +144,7 @@ pub fn decode_stored_engine_rate(data: &[u8]) -> Option<WavData> {
     let size = size.min(avail);
     let mut audio = data[start..start + size].to_vec();
     if bits == 16 {
-        for chunk in audio.chunks_exact_mut(2) {
+        for chunk in audio.as_chunks_mut::<2>().0 {
             chunk.swap(0, 1);
         }
     }
@@ -229,7 +229,7 @@ fn parse_sound_header(data: &[u8], header_off: usize) -> Option<WavData> {
 
     // 16-bit samples are big-endian (Mac); WAV needs little-endian.
     if sample_size == 16 {
-        for chunk in audio.chunks_exact_mut(2) {
+        for chunk in audio.as_chunks_mut::<2>().0 {
             chunk.swap(0, 1);
         }
     }

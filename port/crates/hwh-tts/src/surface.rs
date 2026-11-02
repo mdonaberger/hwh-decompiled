@@ -54,6 +54,10 @@ pub struct Export {
     pub behavior: &'static str,
 }
 
+/// One export-table row (the `e` constructor's nine arguments are the
+/// row's own columns — name, dll, ordinal, arg bytes and their provenance
+/// flags — never a call signature).
+#[allow(clippy::too_many_arguments)]
 const fn e(
     ordinal: u16,
     dll: Dll,
@@ -171,7 +175,7 @@ pub const SVTRAN_EXPORTS: [Export; 5] = [
 /// slots + the one SVTRAN lookup = 17; PLAN.md's "16 exports" counted the
 /// SVTTS table, the "+5 unnamed" were actually SIX (globals 0x3cfe, 0x3d37,
 /// 0x3d41, 0x3d76, 0x3dcc, 0x3d85 — ticket 019 lists six), all named here.
-pub const GAME_RESOLVE_ORDER: [(&'static str, u16); 17] = [
+pub const GAME_RESOLVE_ORDER: [(&str, u16); 17] = [
     ("SVOpenSpeech@20", 20),
     ("SVCloseSpeech@4", 4),
     ("SVAbort@4", 4),
@@ -224,9 +228,8 @@ mod tests {
     #[test]
     fn every_game_name_resolves_to_a_row() {
         assert_eq!(GAME_RESOLVE_ORDER.len(), 17);
-        for i in 0..GAME_RESOLVE_ORDER.len() {
+        for (i, &(name, bytes)) in GAME_RESOLVE_ORDER.iter().enumerate() {
             let x = game_export(i).expect("game name must bind an export row");
-            let (name, bytes) = GAME_RESOLVE_ORDER[i];
             assert_eq!(x.name_game, Some(name));
             assert_eq!(x.arg_bytes_game, Some(bytes));
         }

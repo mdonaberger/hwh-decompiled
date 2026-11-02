@@ -297,7 +297,7 @@ impl SvEngine {
         // SVSetPitch override the rate/pitch words at the seam.
         let ref98 = &super::presets::reference_1998::PRESETS
             [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
-        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let w = |i: usize| -> i16 { ref98.params[i] };
         let natural_rate = i32::from(w(2));
         let natural_pitch = i32::from(w(0));
         let ctx = super::fn08::Ctx {
@@ -330,8 +330,8 @@ impl SvEngine {
             down_smooth: w(12),
             // the SVctl32 voice-table glottal/jitter words (0x1c0166ac
             // + 74×voice; the op-0x32 law 0x1c00e43c-0x1c00e468)
-            glottal: i16::from(super::eng_data::VOICE_GLOTTAL[usize::try_from(self.params.personality).unwrap_or(0).min(19)]),
-            jitter: i16::from(super::eng_data::VOICE_JITTER[usize::try_from(self.params.personality).unwrap_or(0).min(19)]),
+            glottal: super::eng_data::VOICE_GLOTTAL[usize::try_from(self.params.personality).unwrap_or(0).min(19)],
+            jitter: super::eng_data::VOICE_JITTER[usize::try_from(self.params.personality).unwrap_or(0).min(19)],
             key: 0,          // +0xb0: preset word 1 is 0 in all 20 rows
             transpose: 0,    // +0xb2: the sync seeds 0 (0x1c01070e)
             core_rate: i32::try_from(super::ctl::CtlFormat::default_11025().core_rate()).unwrap_or(11025),
@@ -382,7 +382,7 @@ impl SvEngine {
                         // nasal law, and the vowel aspiration is silenced by
                         // the AH = max(TL>>8 − 0x14, AH_cursor) seed law, not
                         // by a voiced test.
-                        context: u32::from(super::engine_tables::t4_feature(f.code)),
+                        context: super::engine_tables::t4_feature(f.code),
                         raw: [0; super::record::RECORD_STRIDE],
                     }
                 })
@@ -398,8 +398,10 @@ impl SvEngine {
             // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
             all.extend(
                 bytes
-                    .chunks_exact(2)
-                    .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|c| i16::from_le_bytes(*c))
                     .map(f32::from)
                     .map(|w| w / 32768.0),
             );
@@ -424,7 +426,7 @@ mod tests {
             [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
         let ref98 = &crate::sv::presets::reference_1998::PRESETS
             [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
-        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let w = |i: usize| -> i16 { ref98.params[i] };
         let ctx = crate::sv::fn08::Ctx {
             rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
             pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
@@ -453,8 +455,8 @@ mod tests {
             tone: w(6),
             up_smooth: w(11),
             down_smooth: w(12),
-            glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[usize::try_from(eng.params.personality).unwrap_or(0).min(19)]),
-            jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[usize::try_from(eng.params.personality).unwrap_or(0).min(19)]),
+            glottal: crate::sv::eng_data::VOICE_GLOTTAL[usize::try_from(eng.params.personality).unwrap_or(0).min(19)],
+            jitter: crate::sv::eng_data::VOICE_JITTER[usize::try_from(eng.params.personality).unwrap_or(0).min(19)],
             key: 0,
             transpose: 0,
             core_rate: 11025,
@@ -475,7 +477,7 @@ mod tests {
                     duration_ms: f.duration_ms,
                     stress: f.stress,
                     flags,
-                    context: u32::from(crate::sv::engine_tables::t4_feature(f.code)),
+                    context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }
             })
@@ -577,7 +579,7 @@ mod tests {
     fn build_hello_events(eng: &SvEngine) -> Vec<crate::sv::ctl::CtlEvent> {
         let preset = &crate::sv::presets::PRESETS_WIN16[0];
         let ref98 = &crate::sv::presets::reference_1998::PRESETS[0];
-        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let w = |i: usize| -> i16 { ref98.params[i] };
         let ctx = crate::sv::fn08::Ctx {
             rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
             pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
@@ -586,8 +588,8 @@ mod tests {
             f1p: w(25), f2p: w(26), f3p: w(27), b1_amp: w(31), b2_amp: w(33),
             b1_bw: w(32), b2_bw: w(34), tone: w(6), up_smooth: w(11), down_smooth: w(12),
             seed_fb: w(18), seed_av: w(19), seed_ah: w(20), seed_af: w(21),
-            glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[0]),
-            jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[0]),
+            glottal: crate::sv::eng_data::VOICE_GLOTTAL[0],
+            jitter: crate::sv::eng_data::VOICE_JITTER[0],
             key: 0, transpose: 0, core_rate: 11025,
         };
         let sentence = crate::sv::phonemize::slice_sentences("hello")[0].clone();
@@ -603,7 +605,7 @@ mod tests {
                 }
                 PhonemeRecord {
                     code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
-                    context: u32::from(crate::sv::engine_tables::t4_feature(f.code)),
+                    context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }
             })
@@ -752,10 +754,10 @@ mod tests {
 #[test]
 #[ignore]
 fn l13_dump_events() {
-    for (name, text) in [("hello", "hello")] {
+    for (_name, text) in [("hello", "hello")] {
         let eng = SvEngine::new();
         let preset = &crate::sv::presets::reference_1998::PRESETS[0];
-        let w = |i: usize| -> i16 { i16::try_from(preset.params[i]).unwrap_or(0) };
+        let w = |i: usize| -> i16 { preset.params[i] };
         let ctx = crate::sv::fn08::Ctx {
                 rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
                 pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
@@ -765,8 +767,8 @@ fn l13_dump_events() {
                 b1p: w(28), b2p: w(29), b3p: w(30), f1p: w(25), f2p: w(26), f3p: w(27),
                 b1_amp: w(31), b2_amp: w(33), b1_bw: w(32), b2_bw: w(34),
                 tone: w(6), up_smooth: w(11), down_smooth: w(12),
-                glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[0]),
-                jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[0]),
+                glottal: crate::sv::eng_data::VOICE_GLOTTAL[0],
+                jitter: crate::sv::eng_data::VOICE_JITTER[0],
                 key: 0, transpose: 0, core_rate: 11025,
         };
         let sentence = crate::sv::phonemize::slice_sentences(text)[0].to_string();
@@ -778,11 +780,11 @@ fn l13_dump_events() {
             if f.stress != 0 { flags |= 0x30; }
             crate::sv::record::PhonemeRecord {
                 code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
-                context: u32::from(crate::sv::engine_tables::t4_feature(f.code)) & 0x0800_0000,
+                context: crate::sv::engine_tables::t4_feature(f.code) & 0x0800_0000,
                 raw: [0; crate::sv::record::RECORD_STRIDE],
             }
         }).collect();
-        let classes: Vec<u16> = frames.iter()
+        let _classes: Vec<u16> = frames.iter()
             .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
             .collect();
         // manual emitter walk to inspect the slot buffers per phoneme
@@ -804,8 +806,8 @@ fn l13_dump_events() {
             em.fill_buffers(frames, &ctx);
             let av: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(7, k))).collect();
             let ah: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(9, k))).collect();
-            let af: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(8, k))).collect();
-            let tl: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(13, k))).collect();
+            let _af: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(8, k))).collect();
+            let _tl: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(13, k))).collect();
             let med = |v: &[i32]| -> i32 { if v.is_empty() { 0 } else { v[v.len() / 2] } };
             let rf = em.rec_view(9);
             let rv = em.rec_view(7);

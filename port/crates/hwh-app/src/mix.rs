@@ -137,7 +137,7 @@ pub fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Opt
         notes.push(format!("bits {} != 16 — resource skipped, never guessed", wav.bits_per_sample));
         return None;
     }
-    let mut mono: Vec<i16> = wav.samples.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    let mut mono: Vec<i16> = wav.samples.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
     if wav.channels > 1 {
         // The corpus is mono (census); any wider resource is folded by
         // averaging — logged, never silent.
@@ -481,6 +481,7 @@ pub fn detect_onset_ticks(mix: &[i16], samples_per_tick: u64) -> Vec<u16> {
 ///     energy detector can separate its onset from the still-sounding
 ///     neighbor; e.g. the demo's 822 at 3543 lands on the exact tick the
 ///     1544 bed (3240+303) ends).
+///
 /// A detected run that NO cue explains is a gate FAIL.
 #[derive(Debug)]
 pub struct OnsetRow {
@@ -561,7 +562,7 @@ pub fn onset_gate(mix: &Mixdown, detected: &[u16]) -> OnsetGate {
 /// The master mix's sample bytes (LE 16-bit mono) as i16 — the analysis
 /// input for [`detect_onset_ticks`].
 pub fn wav_samples_i16(wav: &WavData) -> Vec<i16> {
-    wav.samples.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect()
+    wav.samples.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
 }
 
 // ---- the audio census (ticket 002 scope 4) ------------------------------

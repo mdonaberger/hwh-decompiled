@@ -4,15 +4,16 @@
 //! construction.
 //!
 //! Modules:
-//! * [`mix`]      — the offline mixdown (pure integer sample math, cpal-free):
-//!                  census, class split (soundtrack=engine rate law /
-//!                  one-shot=file law), linear resample, placement, mixing,
-//!                  onset verification.
-//! * [`voice`]    — the TTS engine seam (PLAN.md Phase 3): trait +
-//!                  subprocess protocol + absent-DLL doctrine. No engine
-//!                  ships; std only.
-//! * [`playback`] — the ONLY cpal-touching module: device enumeration and
-//!                  real-time streaming of a rendered mixdown buffer.
+//!
+//! [`mix`] — the offline mixdown (pure integer sample math, cpal-free):
+//! census, class split (soundtrack=engine rate law / one-shot=file law),
+//! linear resample, placement, mixing, onset verification.
+//!
+//! [`voice`] — the TTS engine seam (PLAN.md Phase 3): trait + subprocess
+//! protocol + absent-DLL doctrine. No engine ships; std only.
+//!
+//! [`playback`] — the ONLY cpal-touching module: device enumeration and
+//! real-time streaming of a rendered mixdown buffer.
 //!
 //! Dep law: cpal appears ONLY in this crate's Cargo.toml, and only
 //! `playback` may `use` it. `mix` and `voice` build with std + workspace

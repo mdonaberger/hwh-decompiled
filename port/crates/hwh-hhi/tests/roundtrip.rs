@@ -35,18 +35,15 @@ fn truncation_never_panics_and_ok_implies_exact_replay() {
         let mut ok_count = 0u32;
         for cut in (0..=original.len()).step_by(stride) {
             let prefix = &original[..cut];
-            match hwh_hhi::Play::parse(prefix) {
-                Ok(play) => {
-                    assert_eq!(
-                        play.serialize(),
-                        prefix,
-                        "{}: truncated prefix of {} bytes did not replay exactly",
-                        name,
-                        cut
-                    );
-                    ok_count += 1;
-                }
-                Err(_) => {}
+            if let Ok(play) = hwh_hhi::Play::parse(prefix) {
+                assert_eq!(
+                    play.serialize(),
+                    prefix,
+                    "{}: truncated prefix of {} bytes did not replay exactly",
+                    name,
+                    cut
+                );
+                ok_count += 1;
             }
             checked += 1;
         }

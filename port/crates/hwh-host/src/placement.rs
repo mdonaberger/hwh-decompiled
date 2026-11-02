@@ -123,7 +123,7 @@ pub fn decode_shot(args: &[String]) -> Option<Shot> {
         return None;
     }
     let mut actors = Vec::with_capacity(count);
-    for rec in args[2..].chunks_exact(6) {
+    for rec in args[2..].as_chunks::<6>().0 {
         actors.push(Placement {
             slot: rec[0].parse().ok()?,
             x: rec[1].parse().ok()?,

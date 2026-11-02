@@ -112,7 +112,7 @@ fn try_slot(content: &[u8], at: usize) -> Option<(MapSlot, usize)> {
     }
     let mut p = at + 2;
     let mut vals = [0i32; 4];
-    for f in 0..4 {
+    for (f, val) in vals.iter_mut().enumerate() {
         if f > 0 {
             if content.get(p) != Some(&b' ') {
                 return None;
@@ -131,7 +131,7 @@ fn try_slot(content: &[u8], at: usize) -> Option<(MapSlot, usize)> {
             return None;
         }
         let text = std::str::from_utf8(&content[start..p]).ok()?;
-        vals[f] = text.parse::<i32>().ok()?;
+        *val = text.parse::<i32>().ok()?;
     }
     if !content[p..].starts_with(b">>") {
         return None;

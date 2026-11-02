@@ -253,12 +253,6 @@ fn caption_page_draws_from_the_lut_at_captioned_ticks() {
     assert_eq!(ext.first_row, 313, "caps on 313 (band-top 312)");
 }
 
-/// Wrap-aware "strictly after" used by the surface-expiry check above —
-/// same rule as timeline/dispatch.
-fn wrap_after(candidate: u16, base: u16) -> bool {
-    candidate != base && candidate.wrapping_sub(base) < 0x8000
-}
-
 // ---- ticket L3: the caption band byte gates -----------------------------
 //
 // The caption well band (window rows 312..=333 — band-top 312, descenders
@@ -282,7 +276,7 @@ fn assert_band_matches(plane: &[u8], page: Option<&str>, atlas: &hwh_assets::Gly
     if let Some(text) = page {
         hwh_host::draw_caption(&mut mask, atlas, text);
         assert!(
-            mask.plane().iter().any(|&b| b == hwh_host::CAPTION_SLOT),
+            mask.plane().contains(&hwh_host::CAPTION_SLOT),
             "the expected page {text:?} drew no ink at all"
         );
     }
@@ -444,6 +438,67 @@ fn corpus_005_band_carries_its_own_pages_over_the_lut_windows() {
             _ => unreachable!(),
         }
     }
+}
+
+/// THE PAGE JOIN BINDING LAW (ticket 000 item 2, golden frames
+/// f00148/f00150): a mid-para command starts a new caption page and the
+/// durations.json transcription joins pages with a space — so the
+/// extraction must leave one space at every dropped mid-para command.
+/// Before the fix, four 005 paras missed text identity ("System.The",
+/// "peice!I'm", "Dr ?I", "YesDouble" glues) and floored to 17 ticks; now
+/// exactly ONE floors — the Hawaii para, whose LUT transcription provably
+/// dropped the "Dr" word of its short first page (the lossy read the walk
+/// reports openly, never guesses).
+#[test]
+fn corpus_005_lut_binds_every_para_but_the_lossy_hawaii_transcription() {
+    let root = common::repo_root();
+    let lut_text = std::fs::read_to_string(
+        root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+    )
+    .expect("005 durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        "005-lut/durations.json",
+    )
+    .expect("parse 005 oracle");
+    let assets = hwh_assets::Assets::open(&root).expect("assets");
+    let bytes = std::fs::read(root.join("example hhi/005.hhi")).expect("005.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse 005");
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(hwh_assets::SoundClock::open(
+        &root.join("iso_extract"),
+    ));
+    let mut events = EventLog::new();
+    let stats = hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &[],
+        &mut |_, _| {},
+        Some(lut),
+    )
+    .expect("walk 005");
+    let paras: Vec<_> = stats
+        .lines
+        .iter()
+        .filter(|l| l.kind.starts_with("para"))
+        .collect();
+    assert_eq!(paras.len(), 25, "005 walks 25 para lines");
+    let floored: Vec<_> = paras
+        .iter()
+        .filter(|l| l.kind == "para(floored)")
+        .collect();
+    assert_eq!(floored.len(), 1, "every para but one binds its LUT window");
+    assert_eq!(paras.iter().filter(|l| l.kind == "para").count(), 24);
+    let notes = &stats.para_unbound;
+    assert_eq!(notes.len(), 1, "the one identity miss is reported openly");
+    assert!(
+        notes[0].contains("Hawaii"),
+        "the miss is the lossy Hawaii transcription: {notes:?}"
+    );
 }
 
 /// The paging law itself ([VERIFY]-flagged uniform fallback — captions.rs):

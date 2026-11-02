@@ -175,7 +175,7 @@ pub struct Token {
 #[must_use]
 pub fn parse_tokens(raw: &[u8]) -> Vec<Token> {
     let mut out = Vec::new();
-    for chunk in raw.chunks_exact(6) {
+    for chunk in raw.as_chunks::<6>().0 {
         let op = u16::from_le_bytes([chunk[0], chunk[1]]);
         if op == 0x1e {
             break;
@@ -374,7 +374,9 @@ impl Target {
 
 /// Write the anchor arg into the target event: the anchor writers compute
 /// `v = anchor_pitch(arg, range, pitch)` (0x1c204535-0x1c20456a) then
-/// store `word[..+0x18] = v` with the §7 rescale.
+/// store `word[..+0x18] = v` with the §7 rescale. (The eight arguments
+/// mirror the binary's own push order — the law reads address-by-address.)
+#[allow(clippy::too_many_arguments)]
 fn write_anchor(
     events: &mut [super::ctl::CtlEvent],
     t: Target,
@@ -401,6 +403,9 @@ fn write_anchor(
 /// The reader for ONE record (0x1c203bb6-0x1c203f72), verbatim. `tokens`
 /// = P's parsed stream (empty = the null-stream path, the common case);
 /// `events` = the flat utterance event vec with `block` = P's first event.
+/// (The eight arguments mirror the binary's stack frame, address by
+/// address.)
+#[allow(clippy::too_many_arguments)]
 pub fn read_record(
     state: &mut ReaderState,
     streams: &ContourStreams,
@@ -508,9 +513,10 @@ pub fn read_record(
                 } else {
                     write_anchor(events, Target::Last, block, w, state.b, ctx.range, ctx.pitch, core_rate);
                 }
-            } else if ebx != 0 {
-                write_anchor(events, Target::First, block, w, state.b, ctx.range, ctx.pitch, core_rate);
             } else {
+                // ebx == 0 on this arm (the first re-test already failed —
+                // the binary's second `ebx != 0` at 0x1c203ea6 is dead) →
+                // the law lands Mid.
                 write_anchor(events, Target::Mid, block, w, state.b, ctx.range, ctx.pitch, core_rate);
             }
         }
@@ -529,7 +535,6 @@ pub fn read_record(
         // 0x1c203ef4-0x1c203f12
         write_anchor(events, Target::Last, block, w, state.c, ctx.range, ctx.pitch, core_rate);
         state.latch = true;
-        return;
     } else if state.mode != 0 {
         // 0x1c203f21-0x1c203f6b
         if w.p_ctx & 0x0200_0000 != 0 {
@@ -571,9 +576,9 @@ pub fn interpolate_zero_pitch(events: &mut [super::ctl::CtlEvent]) {
         }
         let count = i - start;
         let step = ((i32::from(events[i].pitch) << 8) - prev) / (count as i32 + 1);
-        for k in start..i {
+        for ev in &mut events[start..i] {
             prev += step;
-            events[k].pitch = (prev >> 8) as u16;
+            ev.pitch = (prev >> 8) as u16;
         }
         prev = i32::from(events[i].pitch) << 8;
         i += 1;
@@ -751,11 +756,6 @@ mod tests {
         // leaves bit 0x10; bit 2 comes from the flag pass) → LAST(C+8) +
         // latch; a following unflagged record inherits LAST(C+mode)
         // (notes §3.4/§3.7).
-        let recs = vec![
-            rec(0x27, 32, 4, 0x80 | 0x30 | 0x04, 0),
-            rec(0x37, 32, 0, 0, 0),
-            rec(4, 32, 0, 0, 0),
-        ];
         let streams = ContourStreams {
             c8: vec![0x37],
             cc: vec![0x37],
@@ -789,7 +789,7 @@ mod tests {
         // (ebx!=0, ebp!=0, mode!=0) OVERWRITES the same slot with
         // LAST(C+mode) — the binary does the same double write through
         // 0x1c2045e0. C+mode = 118 → k = 170×8/100 + 110 = 123 → v = 100.
-        assert_eq!(st.latch, true);
+        assert!(st.latch);
         assert_eq!(
             i32::from(evs[3].pitch),
             anchor_pitch(118, 170, 90) // raw Hz; prep_events rescales
@@ -833,7 +833,7 @@ mod tests {
             ..Window::default()
         };
         read_record(&mut st, &streams, &w1, &[], &mut ctx, &mut evs, 0, 11025);
-        assert_eq!(st.armed, true); // carried
+        assert!(st.armed); // carried
         assert_eq!(evs.iter().filter(|e| e.pitch != 0).count(), 1, "C write only");
         let w2 = Window {
             p_flags: 0x80,
@@ -844,7 +844,7 @@ mod tests {
             ..Window::default()
         };
         read_record(&mut st, &streams, &w2, &[], &mut ctx, &mut evs, 4, 11025);
-        assert_eq!(st.armed, false);
+        assert!(!st.armed);
         assert_eq!(i32::from(evs[7].pitch), 90); // LAST(A=110) raw Hz
     }
 
@@ -886,7 +886,6 @@ mod tests {
 
     #[test]
     fn anchor_targets_map_to_first_mid_last_and_next_mid() {
-        let w = Window { frames: 10, next_frames: 7, ..Window::default() };
         // (F&~1)<<4 = 5 events; F<<5 − 1; next (7&~1)<<4 = 3 events
         assert_eq!(Target::First.index(100, 10, 7, 200), 100);
         assert_eq!(Target::Mid.index(100, 10, 7, 200), 105);

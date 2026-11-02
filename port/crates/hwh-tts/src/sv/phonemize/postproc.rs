@@ -53,7 +53,7 @@ fn in_class(sp: &str, class: Class) -> bool {
     }
 }
 
-fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, stressed: Option<bool>) -> bool {
+fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, _stressed: Option<bool>) -> bool {
     let tok = match idx {
         Some(i) => stream.get(i),
         None => None,
@@ -85,9 +85,9 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, stressed: Opt
             // bare SP in a context slot: a word-internal position marker.
             // Rules 10/12-16 use it as the RIGHT context opener: match when
             // the next token exists inside the same word. [VERIFY-wordmark]
-            matches!(tok, Some(_)) && !matches!(tok, Some(Token::Mark(0)))
+            tok.is_some() && !matches!(tok, Some(Token::Mark(0)))
         }
-        Atom::Not(inner) => !atom_matches(inner, stream, idx, stressed),
+        Atom::Not(inner) => !atom_matches(inner, stream, idx, _stressed),
     }
 }
 

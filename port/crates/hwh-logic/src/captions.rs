@@ -163,9 +163,7 @@ fn split_words_uniform(text: &str, k: usize) -> Vec<String> {
     let mut lo = 0usize;
     for i in 0..k {
         // ceil-partition with the remainder on the earliest pages
-        // (portable ceil-div: (a + b - 1) / b — i64/usize::div_ceil is
-        // stable-gated on this toolchain).
-        let hi = ((i + 1) * n + k - 1) / k;
+        let hi = ((i + 1) * n).div_ceil(k);
         if lo >= n {
             pages.push(String::new());
         } else {

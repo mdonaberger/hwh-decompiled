@@ -121,7 +121,7 @@ pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> Ink
     let total: i32 = text
         .bytes()
         .filter(|&b| b >= 0x20)
-        .map(|b| tnr14_adv::advance_16(b))
+        .map(tnr14_adv::advance_16)
         .sum();
     let mut pen_16 = (CENTER_X << 4) - total / 2 + CAPTION_PEN_DX_16;
     for ch in text.bytes() {
@@ -189,7 +189,7 @@ pub fn draw_title(
     let total: i32 = text
         .bytes()
         .filter(|&b| b >= 0x20)
-        .map(|b| title_atlas::advance_2(b))
+        .map(title_atlas::advance_2)
         .sum();
     let mut pen_2 = (CENTER_X << 1) - total / 2 + TITLE_PEN_DX_2;
     for ch in text.bytes() {

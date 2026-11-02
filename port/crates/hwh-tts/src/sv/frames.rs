@@ -49,11 +49,11 @@ pub struct Token {
 /// Returns `None` if the slice does not end with a 0x1e terminator.
 #[must_use]
 pub fn parse_tokens(bytes: &[u8]) -> Option<Vec<Token>> {
-    if bytes.len() % 6 != 0 {
+    if !bytes.len().is_multiple_of(6) {
         return None;
     }
     let mut out = Vec::new();
-    for chunk in bytes.chunks_exact(6) {
+    for chunk in bytes.as_chunks::<6>().0 {
         let ty = u16::from_le_bytes([chunk[0], chunk[1]]);
         if ty == 0x1e {
             return Some(out);
@@ -464,12 +464,7 @@ fn finish(dur: i32, ctx: &mut VmCtx) -> i32 {
         d = ctx.add_accum; // .text+0x19f9-0x1a07
     }
     d = d * ctx.pct_mult / 100; // .text+0x1a0c-0x1a20 (idiv 100)
-    if d >= 0xfa0 {
-        d = 0xfa0; // .text+0x1a25-0x1a2c (4000 ms — L8 said 8000; 0xfa0 = 4000)
-    }
-    if d <= 0x19 {
-        d = 0x19; // .text+0x1a31-0x1a36
-    }
+    d = d.clamp(0x19, 0xfa0); // .text+0x1a25-0x1a36 (4000 ms cap / 25 ms floor — L8 said 8000; 0xfa0 = 4000)
     d
 }
 

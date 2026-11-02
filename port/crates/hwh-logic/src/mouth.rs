@@ -106,7 +106,7 @@ pub fn mouth_open_at(arm: &MouthArm, tick: u16) -> Option<bool> {
     let words = text.split_whitespace().count().max(1) as u32;
     let span = ((arm.end - arm.start) as u32 / words).max(1);
     let slot = (tick - arm.start) as u32 / span;
-    Some(slot % 2 == 0)
+    Some(slot.is_multiple_of(2))
 }
 
 #[cfg(test)]

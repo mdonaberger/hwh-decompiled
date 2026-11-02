@@ -31,7 +31,7 @@ fn the_101st_move_in_one_slice_is_refused_through_dispatch() {
     // slice accumulates: 100 succeed, the 101st is the law refusal.
     for i in 0..100 {
         let r = apply(
-            &cmd(3, &[6, 100 + i as i32, 50]),
+            &cmd(3, &[6, 100 + i, 50]),
             0,
             &mut state,
             &mut events,
@@ -49,7 +49,7 @@ fn the_101st_move_in_one_slice_is_refused_through_dispatch() {
         &mut cels,
         &mut host,
     );
-    let err = r.err().expect("the 101st rect must be refused");
+    let err = r.expect_err("the 101st rect must be refused");
     match err {
         hwh_logic::ApplyError::RectCap(s) => assert_eq!(s, TOO_MANY_RECTS),
         other => panic!("wrong error: {:?}", other),

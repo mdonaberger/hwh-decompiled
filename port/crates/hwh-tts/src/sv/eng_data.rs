@@ -279,19 +279,18 @@ pub const GLIDE_ENDPOINTS: [u8; 2048] = [
      73,  72,  68,  32,   0,   0,   0,   0,  84,  72,  65,  87,  53,  90,  73,  72,
 ];
 
-/// NOTE (L12 correction): the per-record "context dword" R+0x12 that the
-/// ring builder stores (SVctl32 0x1c0074ad: `edx = dword[eax + ecx + 2]`
-/// with `eax = code×26`) comes from the per-voice class tables
-/// (`[iface+0x14]` 0x1c24e918 / `[iface+0x18]` 0x1c24f448) at ROW STRIDE
-/// 26 — the same layout as the T4 records — and equals the T4 FEATURE
-/// dword (verified: the two tables' feature dwords are identical for all
-/// codes). The reader gates therefore read [`t4_feature`]:
-/// bit 15 = voicing, 9/14 = the ±4/±7/±4 sweep, 22 = sweep skip,
-/// 25/27 = the B/A cascades, 16/18/28/31/13/12 = the neighbour gates.
-/// An earlier L12 extraction used stride 46 and produced misaligned
-/// tables; those are gone — [`crate::sv::engine_tables::t4_feature`] is
-/// the single source.
-
+// NOTE (L12 correction): the per-record "context dword" R+0x12 that the
+// ring builder stores (SVctl32 0x1c0074ad: `edx = dword[eax + ecx + 2]`
+// with `eax = code×26`) comes from the per-voice class tables
+// (`[iface+0x14]` 0x1c24e918 / `[iface+0x18]` 0x1c24f448) at ROW STRIDE
+// 26 — the same layout as the T4 records — and equals the T4 FEATURE
+// dword (verified: the two tables' feature dwords are identical for all
+// codes). The reader gates therefore read [`t4_feature`]:
+// bit 15 = voicing, 9/14 = the ±4/±7/±4 sweep, 22 = sweep skip,
+// 25/27 = the B/A cascades, 16/18/28/31/13/12 = the neighbour gates.
+// An earlier L12 extraction used stride 46 and produced misaligned
+// tables; those are gone — [`crate::sv::engine_tables::t4_feature`] is
+// the single source.
 
 /// The glottal waveform bytes at SVctl32 .text 0x1c003470 — the CTL event
 /// prep pass (0x1c00e6dd-0x1c00e6f3) reads them as SIGNED BYTE noise for

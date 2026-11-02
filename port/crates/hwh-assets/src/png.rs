@@ -357,7 +357,7 @@ fn inflate_stored(z: &[u8]) -> Result<Vec<u8>, String> {
     if cmf & 0x0F != 8 {
         return Err(format!("unsupported zlib compression method {}", cmf & 0x0F));
     }
-    if (cmf << 8 | flg) % 31 != 0 {
+    if !(cmf << 8 | flg).is_multiple_of(31) {
         return Err("corrupt zlib header (FCHECK)".into());
     }
     if flg & 0x20 != 0 {

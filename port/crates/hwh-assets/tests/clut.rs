@@ -21,14 +21,10 @@ fn realized_palette_matches_oracle_plte() {
     let oracle = png::read_indexed(&std::fs::read(&oracle_path).expect("read oracle png"))
         .expect("decode oracle png");
 
-    for i in 0..256 {
+    for (i, (r, o)) in realized.iter().zip(&oracle.palette).enumerate() {
         assert_eq!(
-            (realized[i].r, realized[i].g, realized[i].b),
-            (
-                oracle.palette[i].r,
-                oracle.palette[i].g,
-                oracle.palette[i].b
-            ),
+            (r.r, r.g, r.b),
+            (o.r, o.g, o.b),
             "realized palette diverges from oracle PLTE at entry {}",
             i
         );

@@ -90,7 +90,7 @@ fn demo_schedule_renders_sample_disjoint() {
     assert_eq!(at(1122).tick, 3135);
     assert_eq!(at(1123).tick, 3180, "1123 back-to-back after 1122 (was parallel @3135)");
     assert_eq!(at(857).tick, 3614, "the walk line's 857 keeps its serialized onset");
-    let at_857_end = md.placements.iter().filter(|p| p.sound_id == 857).last().unwrap();
+    let at_857_end = md.placements.iter().rev().find(|p| p.sound_id == 857).unwrap();
     assert_eq!(at_857_end.tick, 4830, "the trailing rider 857 keeps its serialized onset");
     // The sub-tick tail: the 1544 bed (3240 + 303 engine ticks + a 510-sample
     // tail) pushes 822's write past its tick onset — noted, still disjoint.

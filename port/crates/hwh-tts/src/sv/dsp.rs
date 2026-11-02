@@ -275,7 +275,7 @@ mod tests {
         //   (0x0012<<1 | 0x3456>>15) & 0xffff = 0x0024
         assert_eq!(shldmix(0x0012_3456, 1), 0x0024);
         // n=2 on the same product: (0x0012<<2 | 0x3456>>14) & 0xffff = 0x0048 | 0 = 0x0048
-        assert_eq!(shldmix(0x0012_3456, 2), 0x0048 | 0x3456 >> 14);
+        assert_eq!(shldmix(0x0012_3456, 2), 0x0048);
         // negative product: p = -2 (0xffff_fffe), n=1:
         //   (0xffff<<1 | 0xfffe>>15) & 0xffff = (0xfffe | 1) = 0xffff = -1
         assert_eq!(shldmix(-2, 1), -1);
