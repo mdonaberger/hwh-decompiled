@@ -135,8 +135,10 @@ pub trait FrameSource {
 ///
 /// Carries the parameter state (the full SVSet* surface, tested) and the
 /// default sample rate. The stage traits are injectable so L8+ lands
-/// WITHOUT touching this seam; with none installed, `speak` is the
-/// sentinel/error protocol of the module doc.
+/// WITHOUT touching this seam. Since L8 the REAL phonemizer
+/// ([`SoftVoicePhonemizer`]) is installed by default — but `speak` STILL
+/// refuses real text: the frames→PCM stages do not exist, so there is
+/// nothing real to render.
 #[derive(Default)]
 pub struct SvEngine {
     params: EngineParams,
@@ -150,10 +152,15 @@ pub struct SvEngine {
 pub const SENTINEL_PREFIX: &str = "test_only_duration=";
 
 impl SvEngine {
-    /// A fresh engine: personality 0 (Male), MIT-neutral parameters.
+    /// A fresh engine: personality 0 (Male), MIT-neutral parameters, with
+    /// the REAL L8 phonemizer installed ([`super::phonemize::SoftVoicePhonemizer`]).
     #[must_use]
     pub fn new() -> Self {
-        SvEngine::default()
+        SvEngine {
+            params: EngineParams::default(),
+            phoneme_source: Some(Box::new(super::phonemize::SoftVoicePhonemizer::new())),
+            frame_source: None,
+        }
     }
 
     /// The live parameter state (read-only view).
@@ -185,6 +192,19 @@ impl SvEngine {
     #[must_use]
     pub fn stages_installed(&self) -> bool {
         self.phoneme_source.is_some() && self.frame_source.is_some()
+    }
+
+    /// The L8 stage, exposed directly: text → phoneme records via the real
+    /// phonemizer. This is NOT speak() — the frame/DSP stages (L9+) are
+    /// still missing, so there is no audio path here.
+    ///
+    /// # Errors
+    /// The phonemizer's own failures (uncovered input, unported stages).
+    pub fn phonemize_text(&self, text: &str) -> Result<Vec<PhonemeRecord>, String> {
+        match self.phoneme_source.as_ref() {
+            Some(src) => src.phonemize(text),
+            None => Err("sv: no phoneme source installed".to_string()),
+        }
     }
 
     /// Parse the `test_only_duration=<ms>` sentinel.
@@ -221,17 +241,18 @@ impl VoiceEngine for SvEngine {
             Some(Err(e)) => return Err(e),
             None => {}
         }
-        // The stages are not ported. Even with both upstream traits
-        // installed, this is still an honest stop: the frames→PCM DSP
-        // (L9+) does not exist, so there is nothing real to render.
-        // Name the missing stage.
-        Err("sv: phoneme stage not ported (ticket L8): no letter-to-sound \
-             rule engine yet — speak() refuses to invent audio"
+        // Since L8 the phoneme stage is real (SvEngine::phonemize_text),
+        // but speak() is still an honest stop: the frames→PCM DSP (L9+)
+        // does not exist, so there is nothing real to render. Name the
+        // missing stage; NEVER invent audio.
+        Err("sv: frame/DSP stages not ported (ticket L9): phonemes are real \
+             (phonemize_text), no frames or audio yet — speak() refuses to \
+             invent audio"
             .to_string())
     }
 
     fn name(&self) -> String {
-        "sv-engine/skeleton (presets+params real; phonemes=L8; dsp=L9+)".to_string()
+        "sv-engine (presets+params+phonemes real; frames/dsp=L9+)".to_string()
     }
 }
 
@@ -274,7 +295,7 @@ mod tests {
     fn real_text_errors_and_never_invents_audio() {
         let eng = SvEngine::new();
         let err = eng.speak("Hello, Hollywood!", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("phoneme stage not ported"), "{err}");
+        assert!(err.contains("frame/DSP stages not ported"), "{err}");
         // With stages "installed" the refusal STILL names the truth:
         // no DSP exists, so nothing real can render.
         struct Stub;
@@ -298,7 +319,7 @@ mod tests {
         wired.set_frame_source(Box::new(Stub));
         assert!(wired.stages_installed());
         let err = wired.speak("Hello", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("phoneme stage not ported"), "{err}");
+        assert!(err.contains("frame/DSP stages not ported"), "{err}");
     }
 
     #[test]
@@ -315,6 +336,16 @@ mod tests {
 
     #[test]
     fn engine_name_reports_the_honest_state() {
-        assert!(SvEngine::new().name().contains("skeleton"));
+        assert!(SvEngine::new().name().contains("phonemes real"));
+    }
+
+    #[test]
+    fn phonemize_text_is_real_but_speak_still_refuses() {
+        let eng = SvEngine::new();
+        let recs = eng.phonemize_text("cafe").expect("phoneme stage is real now");
+        assert_eq!(recs.len(), 4); // K AE F EY4
+        // speak() STILL errors on real text — no frames, no DSP (L9).
+        let err = eng.speak("cafe", &VoiceSpec::default()).unwrap_err();
+        assert!(err.contains("refuses to invent audio"), "{err}");
     }
 }

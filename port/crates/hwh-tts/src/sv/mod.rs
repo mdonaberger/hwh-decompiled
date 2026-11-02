@@ -19,6 +19,8 @@
 //!   protocol-honest `test_only_duration=<ms>` silence + errors on real
 //!   text until the real stages land (NO fake audio laws), with
 //!   `PhonemeSource`/`FrameSource` seams for L8+/L9+.
+//! - [`phonemize`] — L8: the text→phoneme stage (LTS database + 45
+//!   allophone rules + embedded commands), real and database-backed.
 //!
 //! Clean-room basis (PROVENANCE.md): NO SoftVoice code is copied — every
 //! constant here is a re-derived FACT from binary analysis (offsets
@@ -26,12 +28,14 @@
 
 pub mod engine;
 pub mod param;
+pub mod phonemize;
 pub mod presets;
 
 pub use engine::{
     Frame, FrameSource, PhonemeRecord, PhonemeSource, SynthAudio, SvEngine, VoiceEngine,
     VoiceSpec, DEFAULT_SAMPLE_RATE, SENTINEL_PREFIX,
 };
+pub use phonemize::{records, SoftVoicePhonemizer};
 pub use param::{
     av_bias_to_send, breath_to_engine, inflection_to_engine, pitch_to_engine, rate_to_engine,
     roughness_to_engine, vowel_to_engine, EngineParams, ParamError, ParamId, BREATH_MAX,
