@@ -22,9 +22,20 @@
 //     unevidenced engine behavior and is NOT invented here (the bed's
 //     blocking is the walk's own law; the audio ends where the cue ends).
 //
-// Mixing law: per-channel concurrent accumulation (the engine's QwavePlay
-// per-channel queues, 10e0:2c76) → sum-then-clamp into i16 (the golden
-// head-gate MAX law implies full concurrency, never serial playback).
+// Mixing law (ticket 002, owner law verbatim): THE STRICT SEQUENTIAL
+// QUEUE. The executor emits a tick-disjoint schedule ([`Timeline::audio_cues`]
+// — every cue starts at the MAX of its stamp and every preceding cue's
+// end, speech occupancy included); this renderer takes that schedule as
+// its only input, re-ASSERTS the disjointness in tick space (an overlap is
+// a schedule bug surfaced — it ERRORS, never mixes around), and renders
+// each cue into an output range it owns exclusively: ONE active cue at
+// any sample, no concurrent sum, no clamp (the old sum-then-clamp
+// construct was the design-level violation the owner flagged). The only
+// legal re-placement left to the renderer is the sub-tick sample tail: a
+// cue's decoded length is exact samples while the executor's frontier is
+// whole ticks (the demo's 1544 bed renders 303 ticks + 510 samples), so a
+// following cue's write starts at the MAX of its tick onset and the
+// previous cue's last sample — noted on the placement, asserted disjoint.
 //
 // Master law: 22050 Hz mono 16-bit LE — the corpus family's true rate
 // (census: 0x56220000 dominates; 22050/30 = 735 exactly, so every tick is a
@@ -38,9 +49,8 @@
 // detector is the check, not the placement bookkeeping.
 
 use hwh_assets::{snd, wav::WavData, Assets, SoundClock};
-use hwh_logic::timeline::is_soundtrack;
-use hwh_logic::TimelineEvent;
-use std::path::{Path, PathBuf};
+use hwh_logic::timeline::{is_soundtrack, AudioCue};
+use std::path::Path;
 
 /// The master sample rate: the corpus's true rate family (census.rs test
 /// pins the rate-word histogram). 22050 = 30 ticks/s × 735 exactly.
@@ -110,8 +120,9 @@ pub fn resample_lin(src: &[i16], src_rate: u32, dst_rate: u32) -> Vec<i16> {
 
 /// Decode one `snd ` resource at its CLASS law and return mono i16 at the
 /// resource's law rate (true rate for one-shots, engine-truncated rate for
-/// soundtracks — the caller resamples to the master afterwards).
-fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Option<(Vec<i16>, u32, Vec<String>)> {
+/// soundtracks — the caller resamples to the master afterwards). Public for
+/// the strict-queue gate tests (the exclusive-ownership spot proof).
+pub fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Option<(Vec<i16>, u32, Vec<String>)> {
     let file = assets.rf(stem).ok()?;
     let res = file.find("snd ", id)?;
     let data = file.data_of(res)?;
@@ -141,13 +152,14 @@ fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Option<
 }
 
 /// One per-para voice placement (ticket L2's SPEECH TRACK): the executor's
-/// speech window start tick + the already-decoded synthesized WAV (mono i16
-/// at `src_rate`). Built by the bin from the walk's `LineRec`s +
-/// `--tts-dir` cache; mixing is the SAME integer law as every cue.
+/// VOICE OPEN tick (ticket 002's strict queue — the computed speech-open
+/// gated by the bed AND the serialized audio queue; the LineRec's
+/// `voice_open`) + the already-decoded synthesized WAV (mono i16 at
+/// `src_rate`). Built by the bin from the walk's `LineRec`s +
+/// `--tts-dir` cache; mixing is the SAME strict-queue law as every cue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpeechCue {
-    /// The para's speech-open tick (the executor's own open law — bed
-    /// gate/leads/epsilon included; `open_window().0`).
+    /// The para's voice-open tick (≥ the visual speech-open).
     pub tick: u16,
     /// The normalized para text (identity + the doctrine print).
     pub text_key: String,
@@ -198,133 +210,232 @@ pub fn speech_cue_from_wav_bytes(
     })
 }
 
-/// Render the event schedule to the master rate over `[0, end_tick]`,
-/// plus the SPEECH TRACK (ticket L2): each [`SpeechCue`] mixes at its tick
-/// through the SAME laws as a cue — `resample_lin` to the master (the ONLY
-/// resample law; a non-22050 voice is stretched exactly like the
-/// soundtrack class's engine-truncated rate), integer sum-then-clamp,
-/// window truncation video-faithful and noted.
+/// Render the STRICT QUEUE schedule to the master rate over
+/// `[0, end_tick]`, plus the SPEECH TRACK (ticket L2, voice opens per
+/// ticket 002): each cue — RF (`cues`, the executor's serialized
+/// [`Timeline::audio_cues`]) and synthesized voice (`speech`, placed at
+/// each para's voice open) — owns its output range exclusively. The
+/// schedule is ASSERTED tick-disjoint first (an overlap is a schedule bug
+/// surfaced, never mixed around — the owner's law), then rendered with one
+/// active cue at any sample: no concurrent sum, no clamp. The only legal
+/// re-placement is the sub-tick sample tail (module header): a cue's
+/// exact decoded length vs the executor's whole-tick frontier.
 ///
 /// `end_tick` is the MIX WINDOW — the evidence video's last tick (5059 for
 /// the 5060-frame readout-001 video); cues that spill past it are truncated
-/// video-faithfully and noted.
+/// video-faithfully and noted. Deterministic: same inputs → the same
+/// samples bit-for-bit (the determinism gate).
 pub fn render_with_speech(
-    events: &[TimelineEvent],
+    cues: &[AudioCue],
     speech: &[SpeechCue],
     assets: &Assets,
     clock: &SoundClock,
     end_tick: u16,
-) -> Mixdown {
-    let total = ((end_tick as u64 + 1) * SAMPLES_PER_TICK) as usize;
-    let mut acc = vec![0i32; total];
-    let mut placements = Vec::new();
+) -> Result<Mixdown, String> {
+    /// One decoded cue body awaiting its queue slot.
+    struct Body {
+        tick: u16,
+        /// The executor's class-law length (the tick-disjointness assert).
+        ticks: u16,
+        at_master: Vec<i16>,
+        sound_id: i16,
+        stem: &'static str,
+        soundtrack: bool,
+        src_rate: u32,
+        speech: bool,
+        notes: Vec<String>,
+    }
+
+    let mut bodies: Vec<Body> = Vec::new();
     let mut misses = Vec::new();
     for cue in speech {
         let at_master = resample_lin(&cue.samples, cue.src_rate, MASTER_RATE);
-        let start = cue.tick as u64 * SAMPLES_PER_TICK;
-        let mut notes = vec![format!(
-            "voice: {} ({} frames @ {} Hz → {} ticks)",
-            cue.file,
-            cue.samples.len(),
-            cue.src_rate,
-            cue.duration_ticks()
-        )];
-        let mut samples = at_master.len();
-        if start >= total as u64 {
-            notes.push("onset past the mix window — dropped".to_string());
-            placements.push(CuePlacement {
-                tick: cue.tick,
-                sound_id: -1,
-                stem: "voice",
-                soundtrack: false,
-                src_rate: cue.src_rate,
-                start_sample: start as usize,
-                samples: 0,
-                notes,
-                speech: true,
-            });
-            continue;
-        }
-        if start + samples as u64 > total as u64 {
-            samples = total - start as usize;
-            notes.push("tail truncated at the mix window (video-faithful)".to_string());
-        }
-        for (i, &s) in at_master[..samples].iter().enumerate() {
-            acc[start as usize + i] += s as i32;
-        }
-        placements.push(CuePlacement {
+        bodies.push(Body {
             tick: cue.tick,
+            ticks: cue.duration_ticks(),
+            at_master,
             sound_id: -1,
             stem: "voice",
             soundtrack: false,
             src_rate: cue.src_rate,
-            start_sample: start as usize,
-            samples,
-            notes,
             speech: true,
+            notes: vec![format!(
+                "voice: {} ({} frames @ {} Hz → {} ticks)",
+                cue.file,
+                cue.samples.len(),
+                cue.src_rate,
+                cue.duration_ticks()
+            )],
         });
     }
-    for ev in events {
-        let (tick, sound_id) = match ev {
-            TimelineEvent::SoundCue { tick, sound_id } => (*tick, *sound_id),
-            _ => continue,
-        };
-        let soundtrack = is_soundtrack(sound_id);
-        let res = match clock.get(sound_id) {
+    for cue in cues {
+        let soundtrack = is_soundtrack(cue.sound_id);
+        let res = match clock.get(cue.sound_id) {
             Some(r) => r,
             None => {
-                misses.push(format!("tick {}: sound id {} unresolved by the sound clock — skipped, never guessed", tick, sound_id));
+                misses.push(format!("tick {}: sound id {} unresolved by the sound clock — skipped, never guessed", cue.tick, cue.sound_id));
                 continue;
             }
         };
-        let (mono, src_rate, mut notes) = match decode_cue(assets, res.stem, sound_id, soundtrack) {
+        let (mono, src_rate, mut notes) = match decode_cue(assets, res.stem, cue.sound_id, soundtrack) {
             Some(x) => x,
             None => {
-                misses.push(format!("tick {}: sound id {} (stem {}) failed to decode — skipped", tick, sound_id, res.stem));
+                misses.push(format!("tick {}: sound id {} (stem {}) failed to decode — skipped", cue.tick, cue.sound_id, res.stem));
                 continue;
             }
         };
         let at_master = resample_lin(&mono, src_rate, MASTER_RATE);
-        let start = tick as u64 * SAMPLES_PER_TICK;
-        let mut samples = at_master.len();
+        notes.push(format!(
+            "queue: serialized onset {} (visual stamp may be ≤ it; {} class-law ticks)",
+            cue.tick, cue.ticks
+        ));
+        bodies.push(Body {
+            tick: cue.tick,
+            ticks: cue.ticks,
+            at_master,
+            sound_id: cue.sound_id,
+            stem: res.stem,
+            soundtrack,
+            src_rate,
+            speech: false,
+            notes,
+        });
+    }
+
+    // ---- THE STRICT QUEUE (module header) --------------------------------
+    // (a) merge the two monotone slices by onset (RF emission order and
+    //     speech line order are each serialized; equal onsets are a
+    //     schedule bug — the executor's frontier forbids them).
+    let mut rf_bodies: Vec<Body> = Vec::new();
+    let mut vo_bodies: Vec<Body> = Vec::new();
+    for b in bodies {
+        if b.speech {
+            vo_bodies.push(b);
+        } else {
+            rf_bodies.push(b);
+        }
+    }
+    let mut order: Vec<Body> = Vec::with_capacity(rf_bodies.len() + vo_bodies.len());
+    while !rf_bodies.is_empty() || !vo_bodies.is_empty() {
+        let take_rf = match (rf_bodies.first(), vo_bodies.first()) {
+            (Some(r), Some(v)) => r.tick <= v.tick,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => unreachable!(),
+        };
+        if take_rf {
+            order.push(rf_bodies.remove(0));
+        } else {
+            order.push(vo_bodies.remove(0));
+        }
+    }
+    // (b) the tick-disjointness ASSERT: an overlap is a schedule bug
+    //     surfaced (the executor's queue law: each onset ≥ every preceding
+    //     end — speech occupancy included).
+    for w in order.windows(2) {
+        let (a, b) = (&w[0], &w[1]);
+        let a_end = a.tick as u64 + a.ticks as u64;
+        if (b.tick as u64) < a_end {
+            return Err(format!(
+                "strict-queue gate FAIL: {} {} @{} (+{} ticks) overlaps {} {} @{} — the executor's schedule is not serialized (a schedule bug, never mixed)",
+                if a.speech { "voice" } else { "sound" },
+                a.sound_id,
+                a.tick,
+                a.ticks,
+                if b.speech { "voice" } else { "sound" },
+                b.sound_id,
+                b.tick,
+            ));
+        }
+    }
+
+    // (c) render: exclusive writes; the sub-tick sample tail pushes a
+    //     following onset to the previous cue's last sample (noted).
+    let total = ((end_tick as u64 + 1) * SAMPLES_PER_TICK) as usize;
+    let mut buf = vec![0i16; total];
+    let mut placements = Vec::new();
+    let mut frontier = 0u64;
+    for mut b in order {
+        let mut start = b.tick as u64 * SAMPLES_PER_TICK;
+        if frontier > start {
+            let by = frontier - start;
+            b.notes.push(format!(
+                "queue: onset pushed {} sample(s) by the previous cue's sub-tick sample tail (the tick-floor law)",
+                by
+            ));
+            start = frontier;
+        }
+        frontier = start + b.at_master.len() as u64;
+        let mut samples = b.at_master.len();
         if start >= total as u64 {
-            notes.push(format!("onset sample {} past the mix window {} — dropped", start, total));
+            b.notes.push("onset past the mix window — dropped".to_string());
             placements.push(CuePlacement {
-                tick, sound_id, stem: res.stem, soundtrack, src_rate,
-                start_sample: start as usize, samples: 0, notes, speech: false,
+                tick: b.tick,
+                sound_id: b.sound_id,
+                stem: b.stem,
+                soundtrack: b.soundtrack,
+                src_rate: b.src_rate,
+                start_sample: start as usize,
+                samples: 0,
+                notes: b.notes.clone(),
+                speech: b.speech,
             });
             continue;
         }
         if start + samples as u64 > total as u64 {
             samples = total - start as usize;
-            notes.push(format!("tail truncated at the mix window (video-faithful)"));
+            b.notes.push("tail truncated at the mix window (video-faithful)".to_string());
         }
-        for (i, &s) in at_master[..samples].iter().enumerate() {
-            acc[start as usize + i] += s as i32;
-        }
+        buf[start as usize..start as usize + samples].copy_from_slice(&b.at_master[..samples]);
         placements.push(CuePlacement {
-            tick, sound_id, stem: res.stem, soundtrack, src_rate,
-            start_sample: start as usize, samples, notes, speech: false,
+            tick: b.tick,
+            sound_id: b.sound_id,
+            stem: b.stem,
+            soundtrack: b.soundtrack,
+            src_rate: b.src_rate,
+            start_sample: start as usize,
+            samples,
+            notes: b.notes.clone(),
+            speech: b.speech,
         });
     }
-    let samples: Vec<u8> = acc
+    // (d) defense-in-depth: the placed intervals are disjoint.
+    let mut ivs: Vec<(u64, u64)> = placements
         .iter()
-        .flat_map(|&s| {
-            let v = s.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-            v.to_le_bytes()
-        })
+        .filter(|p| p.samples > 0)
+        .map(|p| (p.start_sample as u64, p.start_sample as u64 + p.samples as u64))
         .collect();
-    Mixdown {
-        wav: WavData { sample_rate: MASTER_RATE, channels: 1, bits_per_sample: 16, samples },
+    ivs.sort_unstable();
+    for w in ivs.windows(2) {
+        debug_assert!(w[1].0 >= w[1].1 || w[1].0 >= w[0].1, "overlap after the queue: {w:?}");
+        if w[1].0 < w[0].1 {
+            return Err(format!(
+                "strict-queue gate FAIL: placed intervals [{},{}) × [{},{}) overlap — never mix around a schedule",
+                w[0].0, w[0].1, w[1].0, w[1].1,
+            ));
+        }
+    }
+    Ok(Mixdown {
+        wav: WavData {
+            sample_rate: MASTER_RATE,
+            channels: 1,
+            bits_per_sample: 16,
+            samples: buf.iter().flat_map(|&s| s.to_le_bytes()).collect(),
+        },
         placements,
         misses,
-    }
+    })
 }
 
-/// The cue-only render (the pre-L2 signature): the speech track empty —
-/// byte-identical to the old law by construction.
-pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end_tick: u16) -> Mixdown {
-    render_with_speech(events, &[], assets, clock, end_tick)
+/// The cue-only render (the pre-L2 signature shape): the speech track
+/// empty — the same strict-queue law, no voices.
+pub fn render(
+    cues: &[AudioCue],
+    assets: &Assets,
+    clock: &SoundClock,
+    end_tick: u16,
+) -> Result<Mixdown, String> {
+    render_with_speech(cues, &[], assets, clock, end_tick)
 }
 
 // ---- onset verification (the ±1-tick gate) ------------------------------
@@ -533,6 +644,7 @@ pub fn census(iso_dir: &Path) -> AudioCensus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn iso() -> std::path::PathBuf {
         std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../iso_extract")
@@ -627,8 +739,8 @@ mod tests {
         let clock = SoundClock::open(&iso());
         let res = clock.get(1538).expect("1538 in the scanned stems");
         assert_eq!(res.ticks_engine(), 297, "the carried 1538 engine-law table");
-        let events = vec![TimelineEvent::SoundCue { tick: 0, sound_id: 1538 }];
-        let mix = render(&events, &assets, &clock, 400);
+        let cues = vec![AudioCue { tick: 0, sound_id: 1538, ticks: res.ticks_engine() as u16 }];
+        let mix = render(&cues, &assets, &clock, 400).expect("render");
         let p = &mix.placements[0];
         assert!(p.soundtrack);
         assert_eq!(p.src_rate, snd::engine_rate_hz(res.rate_raw), "decode labeled at the ENGINE rate");
@@ -645,11 +757,11 @@ mod tests {
     fn onset_gate_matches_a_synthetic_schedule() {
         let assets = Assets::open(&root()).expect("assets");
         let clock = SoundClock::open(&iso());
-        let events = vec![
-            TimelineEvent::SoundCue { tick: 100, sound_id: 804 },  // 33 ticks
-            TimelineEvent::SoundCue { tick: 160, sound_id: 822 },  // 21 ticks
+        let cues = vec![
+            AudioCue { tick: 100, sound_id: 804, ticks: 33 },  // 33 ticks (the file law)
+            AudioCue { tick: 160, sound_id: 822, ticks: 21 },  // 21 ticks
         ];
-        let mix = render(&events, &assets, &clock, 300);
+        let mix = render(&cues, &assets, &clock, 300).expect("render");
         let detected = detect_onset_ticks(&wav_samples_i16(&mix.wav), SAMPLES_PER_TICK);
         assert_eq!(detected, vec![100, 160], "runs start exactly at the cue ticks");
         let gate = onset_gate(&mix, &detected);
@@ -677,13 +789,14 @@ mod tests {
             &play, &mut cels, &mut host, &mut timeline, &mut events,
             &[], &mut |_, _| {}, None,
         ).expect("walk");
-        let full = render(&events, &assets, &clock, 5059);
-        let ablated_events: Vec<_> = events
+        let full = render(timeline.audio_cues(), &assets, &clock, 5059).expect("render");
+        let ablated: Vec<AudioCue> = timeline
+            .audio_cues()
             .iter()
-            .filter(|e| !matches!(e, TimelineEvent::SoundCue { sound_id: 822, tick: 3543 }))
+            .filter(|c| !(c.sound_id == 822 && c.tick == 3543))
             .cloned()
             .collect();
-        let ablated = render(&ablated_events, &assets, &clock, 5059);
+        let ablated = render(&ablated, &assets, &clock, 5059).expect("render");
         let start = 3543usize * SAMPLES_PER_TICK as usize * 2; // bytes
         assert_eq!(
             full.wav.samples[..start],
@@ -721,14 +834,10 @@ mod tests {
             &[], &mut |_, _| {}, None,
         ).expect("walk");
         assert_eq!(stats.commands, 69, "the demo walk census (readout 001)");
-        let cues = events
-            .iter()
-            .filter(|e| matches!(e, TimelineEvent::SoundCue { .. }))
-            .count();
-        assert_eq!(cues, 14, "the demo carries exactly 14 SoundCue events");
+        assert_eq!(timeline.audio_cues().len(), 14, "the demo carries exactly 14 serialized audio cues");
 
-        let mix_a = render(&events, &assets, &clock, 5059);
-        let mix_b = render(&events, &assets, &clock, 5059);
+        let mix_a = render(timeline.audio_cues(), &assets, &clock, 5059).expect("render");
+        let mix_b = render(timeline.audio_cues(), &assets, &clock, 5059).expect("render");
         assert_eq!(mix_a.wav.samples, mix_b.wav.samples, "sample bytes identical");
         assert_eq!(mix_a.placements, mix_b.placements, "placement records identical");
 
@@ -776,7 +885,7 @@ mod tests {
             .expect("cue");
         assert_eq!(cue.src_rate, MASTER_RATE);
         assert_eq!(cue.duration_ticks(), 50, "floor(frames×30/rate) — the tick law");
-        let mix = render_with_speech(&[], &[cue], &assets, &clock, 300);
+        let mix = render_with_speech(&[], &[cue], &assets, &clock, 300).expect("render");
         let p = &mix.placements[0];
         assert!(p.speech && p.sound_id == -1 && p.stem == "voice", "the voice row");
         assert_eq!(p.start_sample, 100 * SAMPLES_PER_TICK as usize, "at its window start");
@@ -789,7 +898,7 @@ mod tests {
         // Determinism: an identical cue renders byte-identical samples.
         let (_, b2) = mock_voice_wav(&dir, "p2b.wav", 50, MASTER_RATE, 4000);
         let cue2 = speech_cue_from_wav_bytes(100, key, "p2b", &b2).unwrap();
-        let mix2 = render_with_speech(&[], &[cue2], &assets, &clock, 300);
+        let mix2 = render_with_speech(&[], &[cue2], &assets, &clock, 300).expect("render");
         assert_eq!(mix.wav.samples, mix2.wav.samples, "the speech path is deterministic");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -809,7 +918,7 @@ mod tests {
         let cue = speech_cue_from_wav_bytes(10, "v", &path.display().to_string(), &bytes).unwrap();
         assert_eq!(cue.src_rate, 22_000);
         assert_eq!(cue.duration_ticks(), 30, "floor(22000×30/22000)");
-        let mix = render_with_speech(&[], &[cue], &assets, &clock, 100);
+        let mix = render_with_speech(&[], &[cue], &assets, &clock, 100).expect("render");
         let p = &mix.placements[0];
         // THE LAW: dst_len = floor(src_len × dst_rate / src_rate) —
         // floor(22000 × 22050 / 22000) = 22050 samples = exactly 30 ticks.

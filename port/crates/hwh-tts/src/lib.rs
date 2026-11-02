@@ -62,3 +62,9 @@ pub mod duration;
 pub mod protocol;
 pub mod surface;
 pub mod voice;
+
+// L7 (org 20261101-2001): the SoftVoice synthesis submodule — Win16
+// presets, the SVSet* parameter model, and the SvEngine skeleton behind
+// the VoiceEngine seam (protocol-honest silence + errors until the real
+// stages land). Additive only; L5's modules are untouched.
+pub mod sv;

@@ -69,6 +69,28 @@
 //   cross-play band is 0..15 — 005 −10, bioclass −5; readout 000 §3
 //   residual 4 — [VERIFY]).
 //
+//   THE STRICT AUDIO QUEUE (owner interjection 2026-11-01, ticket 002 —
+//   "ONE action at a time; NOTHING overlaps; the room intro music plays in
+//   its ENTIRETY before the next dialogue line or the narrator speaks; SFX
+//   never simultaneous with any other audio"): every sound — scene bed,
+//   head one-shot, mid/end-text rider — enters the executor's SERIALIZED
+//   audio queue ([`Timeline::audio_cues`]) at the first free tick (a MAX
+//   over its op-5 stamp and every PRECEDING cue's end — never a parallel
+//   start) and owns the output exclusively for its full class-law length.
+//   The speech occupies the queue too: a bound para's occupancy runs from
+//   its VOICE OPEN (the computed speech-open, itself gated by the bed and
+//   the queue — the bed-intro law) to its span end; an INJECTED para's
+//   window is REBASED onto that voice open (ticket 002 — the L2
+//   window=(arrival, arrival+ticks) construct let the voice bleed
+//   speech_open−arrival ticks past its blocking window whenever a bed or
+//   lead preceded the para). TWO layers, deliberately: the VISUAL cursor
+//   never waits on the queue (the golden line-pacing laws — G2.1's
+//   head-gate MAX 3180, the beat settle — stay byte-identical; the frames
+//   gate pins this), while the AUDIO SCHEDULE is strictly sequential; the
+//   mixer (hwh-app/mix.rs) asserts the emitted schedule tick-disjoint and
+//   ERRORS on any overlap — an overlap is a schedule bug surfaced, never
+//   mixed around.
+//
 //   NAMED-CONSTANT DISPOSITION — RESTAGE_DRAIN_TICKS (ticket scope asked
 //   for a "+15 restage drain after a same-scene restage op-18"): the
 //   constant is defined and cited but NOT APPLIED, because its own corpus
@@ -234,12 +256,33 @@ pub struct LineRec {
     /// the marker pair it resolved from is in [`LineRec::marker`].
     pub window: Option<(u16, u16)>,
     /// The line's kind (diagnostics + the pacing gate). Para modes:
-    /// "para" (LUT) / "para(injected)" (real-speech duration) /
+    /// "para" / "para(injected)" (real-speech duration) /
     /// "para(floored)" / "para(unbound)" — the doctrine print reads this.
     pub kind: &'static str,
     /// The injection evidence (ticket L2): the sentinel-band marker window
     /// whose table row replaced this para's LUT window. None = LUT replay.
     pub marker: Option<(u16, u16)>,
+    /// The VOICE OPEN (ticket 002's strict queue): where the para's
+    /// synthesized voice actually starts — the computed speech-open, gated
+    /// by the bed AND the serialized audio queue. For an injected para
+    /// this is also the rebased window's start. May exceed
+    /// `speech_open` when a preceding cue's serialized end runs past the
+    /// visual open; the visual open itself is never moved by it.
+    pub voice_open: Option<u16>,
+}
+
+/// One SERIALIZED audio-cue emission (ticket 002's strict queue): `tick`
+/// is the cue's exclusive start — ≥ its op-5 stamp and ≥ every preceding
+/// cue's end (a MAX over preceding ends, never a parallel start) — and
+/// `ticks` its full class-law length (soundtrack = the engine rate, one-shot
+/// = the file rate; the same [`SoundClock::ticks`] values the executor
+/// paced with). The mixer renders exactly this schedule and errors on any
+/// overlap it could carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioCue {
+    pub tick: u16,
+    pub sound_id: i16,
+    pub ticks: u16,
 }
 
 /// The executor: the integer-tick cursor + the open line's blocking state.
@@ -268,6 +311,14 @@ pub struct Timeline {
     notes: Vec<String>,
     /// Per-line records (the walk's evidence table).
     pub lines: Vec<LineRec>,
+    /// The STRICT QUEUE's frontier (ticket 002): the first free audio tick
+    /// — every cue's serialized start is the MAX of its op-5 stamp and
+    /// this, and every cue (and every bound para's speech occupancy)
+    /// advances it by its full length.
+    audio_until: u16,
+    /// The serialized emission, in stamp order (the mixer's exact input —
+    /// tick-disjoint by construction; the mixer re-asserts it).
+    audio: Vec<AudioCue>,
 }
 
 /// The open line's execution state.
@@ -289,6 +340,9 @@ struct LineState {
     /// The para's window is an INJECTED real-speech duration (ticket L2) —
     /// the marker was rebased onto the arrival at bind time.
     injected: bool,
+    /// The injected duration in ticks (ticket 002's rebase reads it at the
+    /// voice open — the window anchors where the voice actually sounds).
+    injected_ticks: Option<u16>,
     /// The marker window the injection resolved from (the LineRec's
     /// provenance evidence).
     marker: Option<(u16, u16)>,
@@ -298,6 +352,9 @@ struct LineState {
     floor: Option<u16>,
     /// The computed speech-open tick (set at the first text crossing).
     speech_open: Option<u16>,
+    /// The VOICE OPEN (ticket 002's strict queue): speech-open gated by
+    /// the bed AND the serialized queue — where the voice actually starts.
+    voice_open: Option<u16>,
     /// The line carries an op-15 walk-in (the +60 lead law).
     walk_line: bool,
     /// The line follows an exit (the +60 dead-air lead law).
@@ -326,6 +383,8 @@ impl Default for Timeline {
             after_exit: false,
             notes: Vec::new(),
             lines: Vec::new(),
+            audio_until: 0,
+            audio: Vec::new(),
         }
     }
 }
@@ -396,6 +455,19 @@ impl Timeline {
     /// Never a silent fallback.
     pub fn take_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notes)
+    }
+
+    /// The SERIALIZED audio schedule (ticket 002): every emitted cue —
+    /// beds, head one-shots, async riders — in emission (stamp) order,
+    /// tick-disjoint by the queue law. The mixer renders exactly this and
+    /// re-asserts the disjointness (an overlap is a schedule bug).
+    pub fn audio_cues(&self) -> &[AudioCue] {
+        &self.audio
+    }
+
+    /// The queue frontier (the first free audio tick) — diagnostic.
+    pub fn audio_until(&self) -> u16 {
+        self.audio_until
     }
 
     /// Record one executor note (the walk's floored-para reports).
@@ -505,6 +577,32 @@ impl Timeline {
             }
             st.speech_open = Some(open);
             self.tick = wrap_max(self.tick, open);
+            // THE VOICE OPEN + OCCUPANCY (ticket 002's strict queue): the
+            // speech enters the queue too — it owns the output from the
+            // first free tick at/after its computed open (a preceding
+            // rider's serialized end may run past the visual open; the
+            // VISUAL open itself is never moved by the queue).
+            let voice_open = wrap_max(open, self.audio_until);
+            st.voice_open = Some(voice_open);
+            // INJECTED REBASE (ticket 002): the window anchors at the VOICE
+            // OPEN — the post-gate, post-bed, post-queue tick where the
+            // voice actually sounds — never the bare arrival (the L2
+            // construct bled speech_open−arrival ticks of voice past the
+            // blocking window; the owner's bed-intro case falls out here:
+            // demo P1 bed_end 297 ≤ open 312 = 297 + ε).
+            if let Some(ticks) = st.injected_ticks {
+                st.window = Some((voice_open, voice_open.wrapping_add(ticks)));
+            }
+            // The speech OCCUPIES the queue for its span: injected = the
+            // real duration from the voice open; LUT/floored = the bound
+            // window (or the floor span from the open). Later cues in the
+            // stream serialize behind the speech — a mid-text or tail SFX
+            // can never sound during it.
+            let occ_end = st
+                .window
+                .map(|w| w.1)
+                .unwrap_or_else(|| voice_open.wrapping_add(st.floor.unwrap_or(0)));
+            self.audio_until = wrap_max(self.audio_until, occ_end);
         } else {
             // An unbound line with text (the demo's beat rides its op-7;
             // the empty text still closes the gate group).
@@ -527,7 +625,18 @@ impl Timeline {
                     .first()
                     .and_then(|a| a.parse::<i16>().ok())
                     .unwrap_or(0);
-                let len = self.sound_ticks(id).unwrap_or(0);
+                let len = self.sound_ticks(id).unwrap_or(0) as u16;
+                // THE STRICT QUEUE (ticket 002): the cue enters the
+                // serialized audio schedule at the first free tick — the
+                // MAX of its stamp and every preceding cue's end — and owns
+                // the output exclusively for its full length. Parallel
+                // starts (the demo's 1122+1123@3135, 005's 3×960@2775, the
+                // riders 857+1111@4830) become back-to-back runs here; the
+                // visual cursor never waits on the queue (G2.1 pins the
+                // golden pacing).
+                let start = wrap_max(self.tick, self.audio_until);
+                self.audio_until = start.wrapping_add(len);
+                self.audio.push(AudioCue { tick: start, sound_id: id, ticks: len });
                 let st = match self.line.as_mut() {
                     Some(st) => st,
                     None => return self.tick,
@@ -536,21 +645,28 @@ impl Timeline {
                     // SCENE SOUNDTRACK: the bed runs its full length as the
                     // line's blocking part — concurrent with the line's
                     // title (draws over it) and speech (gated to its end).
-                    let end = self.tick.wrapping_add(len as u16);
+                    // The gate reads the SERIALIZED end (the bed blocks its
+                    // whole audio; corpus beds are never queue-pushed, so
+                    // this is the golden bed_end verbatim there).
+                    let end = start.wrapping_add(len);
                     st.bed_end = Some(match st.bed_end {
                         Some(b) => wrap_max(b, end),
                         None => end,
                     });
                 } else if gates && !st.text_seen {
-                    // HEAD ONE-SHOT: concurrent channel — register
-                    // start + len; the group's max closes at the text/title.
-                    let end = self.tick.wrapping_add(len as u16);
+                    // HEAD ONE-SHOT: the LINE-PACING gate keeps the golden
+                    // construct — max over the run's visual ends (title2:
+                    // 3135 + max(45, 39) = 3180; G2.1) — while the AUDIO
+                    // serialization happened above.
+                    let end = self.tick.wrapping_add(len);
                     st.gate = Some(match st.gate {
                         Some(g) => wrap_max(g, end),
                         None => end,
                     });
                 }
-                // Else: mid/end-text async (zero cost — readout 000 §1.4).
+                // Else: mid/end-text async — zero VISUAL cost (readout 000
+                // §1.4); the AUDIO entered the queue above (ticket 002: a
+                // rider is never simultaneous with the speech it rides).
                 self.tick
             }
             7 => {
@@ -639,13 +755,14 @@ impl Timeline {
     /// LUT-agnostic). `floor` = the fallback duration for a para that
     /// missed text identity (the play's own LUT minimum — module header).
     ///
-    /// INJECTION (ticket L2): when the resolved window is a marker from
-    /// [`Timeline::set_duration_injections`]'s table, it is REPLACED —
-    /// window = (arrival, arrival + real ticks): start = the sequential
-    /// arrival, end = start + the REAL speech duration (mouths, caption
-    /// windows and blocking follow; the LUT window it replaced is kept as
-    /// the LineRec's marker evidence). Without the table this is the
-    /// verbatim LUT bind (zero-delta).
+    /// INJECTION (ticket L2, rebased by ticket 002): when the resolved
+    /// window is a marker from [`Timeline::set_duration_injections`]'s
+    /// table, it is REPLACED — provisionally (arrival, arrival + real
+    /// ticks) at bind time, then REBASED onto the VOICE OPEN at the text
+    /// crossing (see [`Timeline::text_crossed`]): the para's blocking IS
+    /// the real audio from where it actually sounds (the LUT window it
+    /// replaced is kept as the LineRec's marker evidence). Without the
+    /// table this is the verbatim LUT bind (zero-delta).
     pub fn bind_para(&mut self, window: Option<(u16, u16)>, floor: Option<u16>) {
         if let Some(st) = self.line.as_mut() {
             let mut window = window;
@@ -653,6 +770,7 @@ impl Timeline {
                 if let Some(&ticks) = self.injections.get(&w) {
                     window = Some((st.start, st.start.wrapping_add(ticks)));
                     st.injected = true;
+                    st.injected_ticks = Some(ticks);
                     st.marker = Some(w);
                 }
             }
@@ -762,6 +880,7 @@ impl Timeline {
             window: st.window,
             kind,
             marker: st.marker,
+            voice_open: st.voice_open,
         });
         if st.exit_tail {
             self.after_exit = true;
@@ -1032,8 +1151,12 @@ mod tests {
 
     #[test]
     fn injected_windows_chain_sequentially_by_real_sums() {
-        // Three back-to-back paras with real durations 90/200/45: the
-        // cursor walks arrival→arrival+d each time (NOT the LUT ends).
+        // Three back-to-back paras with real durations 90/200/45: each
+        // window anchors at its VOICE OPEN (ticket 002 — the post-gate,
+        // post-queue open, never the bare arrival) and the cursor walks
+        // voice-open→voice-open+d (NOT the LUT ends). The play's FIRST
+        // speech carries the +15 opening epsilon (readout 000 §3 residual
+        // 4): line 0's voice opens 1000+15, so the chain is 1015-based.
         let band = paras::MARKER_BASE;
         let m = |i: u16, d: u16| ((band + i, band + i + d), d);
         let mut t = Timeline::at(1000);
@@ -1052,10 +1175,18 @@ mod tests {
             .collect();
         assert_eq!(
             got,
-            [(1000, 1090), (1090, 1290), (1290, 1335)],
-            "sequential sums over the REAL durations"
+            [(1000, 1105), (1105, 1305), (1305, 1350)],
+            "sequential sums over the REAL durations from each voice open"
         );
         assert!(t.lines.iter().all(|l| l.kind == "para(injected)"));
+        // THE STRICT QUEUE: the three voice occupancies are tick-disjoint
+        // and abut exactly (ONE cue at a time, nothing overlaps).
+        assert_eq!(
+            t.lines.iter().map(|l| l.voice_open).collect::<Vec<_>>(),
+            [Some(1015), Some(1105), Some(1305)],
+            "each voice opens where the previous speech ends"
+        );
+        assert_eq!(t.audio_until(), 1350, "the queue frontier tracks the speech");
     }
 
     #[test]
@@ -1074,6 +1205,149 @@ mod tests {
         assert_eq!(rec.marker, None);
         assert_eq!(t.tick(), 1470);
     }
+
+    // ---- THE STRICT AUDIO QUEUE (ticket 002) ----------------------------
+
+    #[test]
+    fn strict_queue_serializes_parallel_head_shots() {
+        // The title2 shape (the BEFORE overlap: 1122+1123 both stamped
+        // 3135, 39 ticks of overlap): the AUDIO queue back-to-backs them
+        // (1122 [3135,3180), 1123 [3180,3219)) while the VISUAL pacing
+        // keeps the golden construct — the gate closes at max(45,39) =
+        // 3180, the title draws there, the hold completes at 3240 (G2.1).
+        let mut t = Timeline::with_clock(clock());
+        t.tick = 3135;
+        t.begin_line(true);
+        t.stamp_for(&cmd(5, &[1122]), true);
+        t.stamp_for(&cmd(5, &[1123]), true);
+        t.stamp_for(&cmd(9, &[2, 0, 0]), true);
+        t.close_line(true);
+        assert_eq!(
+            t.audio_cues(),
+            &[
+                AudioCue { tick: 3135, sound_id: 1122, ticks: 45 },
+                AudioCue { tick: 3180, sound_id: 1123, ticks: 39 },
+            ],
+            "ONE cue at a time: the parallel starts become a back-to-back run"
+        );
+        assert_eq!(t.tick(), 3240, "the visual hold is untouched by the queue");
+        for w in t.audio_cues().windows(2) {
+            assert!(w[1].tick >= w[0].tick + w[0].ticks, "tick-disjoint: {w:?}");
+        }
+    }
+
+    #[test]
+    fn strict_queue_beds_introduce_the_narrator_entirely() {
+        // THE OWNER'S CASE (demo L0 voiced): the room bed 1538 plays its
+        // ENTIRETY (engine-law 297 ticks) before the narrator's voice —
+        // bed_end 297 ≤ voice_open 312 = 297 + ε (readout 000 residual 4)
+        // — and the INJECTED window rebases onto that voice open (never
+        // the arrival): the narrator blocks his full real length FROM
+        // WHERE HE SOUNDS, and the next line arrives after he finishes.
+        let marker = (paras::MARKER_BASE, paras::MARKER_BASE + 503);
+        let mut t = Timeline::with_clock(clock());
+        t.set_duration_injections([(marker, 503u16)].into_iter().collect());
+        t.begin_line(true);
+        t.stamp_for(&cmd(5, &[1538]), false); // the bed enters the queue
+        t.bind_para(Some(marker), None);
+        t.stamp_for(&cmd(9, &[4, 0, 0]), false);
+        t.text_crossed();
+        t.close_line(true);
+        assert_eq!(t.audio_cues()[0], AudioCue { tick: 0, sound_id: 1538, ticks: 297 });
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.kind, "para(injected)");
+        assert_eq!(rec.speech_open, Some(312), "bed_end + the opening epsilon");
+        assert_eq!(rec.voice_open, Some(312), "the queue is free at 312 (bed ends 297)");
+        assert_eq!(rec.window, Some((312, 815)), "voice open + the REAL 503 ticks");
+        assert_eq!(t.tick(), 815, "the narrator blocks his full injected length");
+        assert_eq!(t.audio_until(), 815, "the speech occupied the queue [312, 815)");
+        // The bed-before-narrator proof line (printed in the readout too):
+        let bed_end = t.audio_cues()[0].tick + t.audio_cues()[0].ticks;
+        assert!(bed_end <= rec.voice_open.unwrap(), "bed_end {bed_end} ≤ voice_open");
+        assert_eq!(bed_end + OPENING_SPEECH_EPSILON, rec.speech_open.unwrap(),
+            "ideally bed_end + lead == speech_open (the ε as the lead)");
+    }
+
+    #[test]
+    fn strict_queue_riders_never_sound_during_speech() {
+        // A mid-text one-shot (the P9/P10/P11 shape: stamped INSIDE the
+        // para's window at zero visual cost) serializes BEHIND the speech
+        // occupancy — never simultaneous with it (owner law).
+        // primed_at(2445) but WITH the real clock (the rider needs its
+        // class-law length): a throwaway para consumes the opening ε and
+        // parks the cursor at 2445.
+        let mut t = Timeline::with_clock(clock());
+        t.tick = 2430;
+        t.begin_line(true);
+        t.bind_para(Some((2430, 2435)), None);
+        t.stamp_for(&cmd(7, &[9]), false);
+        t.text_crossed();
+        t.close_line(true);
+        debug_assert_eq!(t.tick(), 2445);
+        t.begin_line(true);
+        t.bind_para(Some((2445, 2715)), None);
+        t.stamp_for(&cmd(7, &[9]), false);
+        t.text_crossed(); // speech open 2445, occupancy to 2715
+        let stamp = t.stamp_for(&cmd(5, &[821]), false); // mid-text rider
+        assert_eq!(stamp, 2445, "zero VISUAL cost (the golden law)");
+        assert_eq!(
+            t.audio_cues()[0],
+            AudioCue { tick: 2715, sound_id: 821, ticks: clock().ticks(821, false).unwrap() as u16 },
+            "the AUDIO waits for the speech to finish"
+        );
+    }
+
+    /// THE ZERO-OVERLAP GATE on the real corpus: the demo (LUT) and 005
+    /// (LUT) walks emit tick-disjoint audio schedules — every cue starts
+    /// at/after every preceding cue's end (the executor's own serialization
+    /// is the source; the mixer re-asserts it).
+    #[test]
+    fn demo_and_005_schedules_are_tick_disjoint() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let clock = hwh_assets::SoundClock::open(&root.join("iso_extract"));
+        for (path, lut) in [
+            ("demo.hhi", None),
+            (
+                "example hhi/005.hhi",
+                Some("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+            ),
+        ] {
+            let bytes = std::fs::read(root.join(path))
+                .unwrap_or_else(|e| panic!("read {path}: {e}"));
+            let play = hwh_hhi::Play::parse(&bytes).expect("parse");
+            let assets = hwh_assets::Assets::open(&root).expect("assets");
+            let para_lut = match lut {
+                Some(p) => Some(
+                    crate::paras::RuntimeWindows::from_durations_json(
+                        &std::fs::read_to_string(root.join(p)).expect("lut"),
+                        p,
+                    )
+                    .expect("parse lut"),
+                ),
+                None => None,
+            };
+            let mut host =
+                hwh_host::HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+            let mut cels = crate::CelResolver::new(&assets);
+            let mut timeline = Timeline::with_clock(clock.clone());
+            let mut events = EventLog::new();
+            crate::dispatch::walk_play_opt(
+                &play, &mut cels, &mut host, &mut timeline, &mut events,
+                &[], &mut |_, _| {}, para_lut,
+            )
+            .expect("walk");
+            let cues = timeline.audio_cues();
+            assert!(!cues.is_empty(), "{path} emits cues");
+            for w in cues.windows(2) {
+                assert!(
+                    w[1].tick >= w[0].tick + w[0].ticks,
+                    "{path}: overlap {}@{}(+{}) × {}@{}",
+                    w[0].sound_id, w[0].tick, w[0].ticks, w[1].sound_id, w[1].tick
+                );
+            }
+        }
+    }
+
 
     /// THE ZERO-DELTA GATE (ticket L2 acceptance): the demo walk's full
     /// line-unit table must equal the golden walklog EXACTLY when no
