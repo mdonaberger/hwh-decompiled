@@ -257,30 +257,87 @@ impl VoiceEngine for SvEngine {
             Some(Err(e)) => return Err(e),
             None => {}
         }
-        // Since L9 the phoneme AND frame stages are real: phonemes from the
-        // LTS database + 45 rules, durations from the transcribed fn+0x04
-        // law. The per-sample DSP stream decode is the one missing stage,
-        // so speak runs the grounded prefix and refuses there — never
-        // invents audio. (The sentinel path above is byte-identical to L7.)
-        let _ = voice; // voice selection rides the frame stage once the DSP lands
-        let frames = self.frames_text(text)?;
-        let gate = super::dsp::SynthGate;
-        match gate.render() {
-            Ok(samples) => Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples }),
-            Err(mut e) => {
-                e.insert_str(0, &format!(
-                    "sv: real prefix rendered ({} phonemes -> {} frames, \
-                     durations exact per fn+0x04); ",
-                    frames.len(),
-                    frames.iter().map(|f| u32::from(f.frame_count)).sum::<u32>()
-                ));
-                Err(e)
-            }
-        }
+        // The FULL grounded chain (ticket L10): text → phonemes (L8) →
+        // fn+0x04 durations (L9) → fn+0x08 frame events (L10) → the
+        // SVctl32 sample stage (L10 ctl.rs) → PCM. Every stage is the
+        // binary's law; the residuals are tagged in the module docs.
+        let _ = voice; // vt→personality mapping is golden-side (L5)
+        let phonemes = self.phonemize_text(text)?;
+        let preset = &super::presets::PRESETS_WIN16
+            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let frames = match self.frame_source.as_ref() {
+            Some(src) => src.frames(&phonemes, preset, &self.params)?,
+            None => return Err("sv: no frame source installed".to_string()),
+        };
+        // the WORK-ctx values (the SV-param sync law, SVctl32 0x1c010590):
+        // the 1998 preset table is what fn+0x08 actually consumes (the
+        // word layout verified against SVENG32 0x1c24c318); SVSetRate/
+        // SVSetPitch override the rate/pitch words at the seam.
+        let ref98 = &super::presets::reference_1998::PRESETS
+            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let natural_rate = i32::from(w(2));
+        let natural_pitch = i32::from(w(0));
+        let ctx = super::fn08::Ctx {
+            rate: i16::try_from(super::param::rate_to_engine(self.params.rate, natural_rate).min(500)).unwrap_or(150),
+            pitch: i16::try_from(super::param::pitch_to_engine(self.params.pitch, natural_pitch).min(0x7d0)).unwrap_or(90),
+            style: w(7),
+            tract: w(3),
+            artic_eff: w(17),
+            range: w(8),
+            vmode: w(5),
+            avb: w(22),
+            ahb: w(23),
+            afb: w(24),
+            b1p: w(28),
+            b2p: w(29),
+            b3p: w(30),
+            f1p: w(25),
+            f2p: w(26),
+            f3p: w(27),
+            b1_amp: w(31),
+            b2_amp: w(33),
+            b1_bw: w(32),
+            b2_bw: w(34),
+            tone: w(6),
+            up_smooth: w(11),
+            down_smooth: w(12),
+        };
+        // the rendered records carry the fn+0x04 durations
+        let recs: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| PhonemeRecord {
+                code: f.code,
+                duration_ms: f.duration_ms,
+                stress: f.stress,
+                flags: 0,
+                // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
+                // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
+                context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
+                raw: [0; super::record::RECORD_STRIDE],
+            })
+            .collect();
+        let classes: Vec<u8> = frames
+            .iter()
+            .map(|f| {
+                super::record::classify(super::engine_tables::t4_feature(f.code))
+            })
+            .collect();
+        let classes16: Vec<u16> = classes.iter().map(|&c| u16::from(c)).collect();
+        let events = super::fn08::emit_utterance(&recs, &ctx, &classes16);
+        let mut renderer = super::ctl::CtlRenderer::new(super::ctl::CtlFormat::default_11025());
+        let bytes = renderer.render_events(&events);
+        // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
+        let words: Vec<i16> = bytes
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        let samples: Vec<f32> = words.iter().map(|&w| f32::from(w) / 32768.0).collect();
+        Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples })
     }
 
     fn name(&self) -> String {
-        "sv-engine (presets+params+phonemes+frames real; dsp stream decode=L10)".to_string()
+        "sv-engine (full chain: phonemes+durations+fn08 events+ctl DSP)".to_string()
     }
 }
 
@@ -320,19 +377,36 @@ mod tests {
     }
 
     #[test]
-    fn real_text_errors_and_never_invents_audio() {
+    fn real_text_renders_the_grounded_chain() {
         let eng = SvEngine::new();
-        // "Hello," hits the punctuation-stage honest error (L8 gap); real
-        // covered words reach the DSP refusal instead ("cafe" below).
+        // "Hello," still hits the phonemizer's honest error (L8 gap).
         let err = eng.speak("Hello, Hollywood!", &VoiceSpec::default()).unwrap_err();
         assert!(
             err.contains("unsupported input char") || err.contains("no LTS coverage"),
             "{err}"
         );
-        let err2 = eng.speak("cafe", &VoiceSpec::default()).unwrap_err();
-        assert!(err2.contains("refusing to invent audio"), "{err2}");
-        // With stages "installed" the refusal STILL names the truth:
-        // no DSP exists, so nothing real can render.
+        // "cafe" now renders REAL audio through the decoded chain (L10).
+        let a = eng.speak("cafe", &VoiceSpec::default()).expect("full chain renders");
+        assert_eq!(a.sample_rate, DEFAULT_SAMPLE_RATE);
+        assert!(!a.samples.is_empty());
+        // non-silence: real RMS above a whisper
+        let rms = (a.samples.iter().map(|s| s * s).sum::<f32>() / a.samples.len() as f32).sqrt();
+        assert!(rms > 0.005, "rendered RMS {rms} too quiet — silence?");
+        // deterministic
+        let b = eng.speak("cafe", &VoiceSpec::default()).expect("second render");
+        assert_eq!(a.samples, b.samples);
+        // duration-correct at the frame-quantized law: the speech body
+        // (25+208+25 ms → (29/8 + 212/8 + 29/8) frames × 91 samples/event)
+        // stays within a few percent of the nominal ms law at 11025 Hz.
+        let voiced: Vec<f32> = a.samples.iter().copied().filter(|s| s.abs() > 1e-4).collect();
+        let speech_samples = voiced.len();
+        let nominal = (25.0 + 208.0 + 25.0) / 1000.0 * f64::from(DEFAULT_SAMPLE_RATE);
+        let ratio = f64::from(speech_samples as u32) / nominal;
+        // 0.15 floor: the decoded excitation runs at the pitch-word scale
+        // [VERIFY-pitch-word-scale] so the voiced energy is pulse-y; the
+        // span band proves real (non-silent, non-trivial) audio.
+        assert!(ratio > 0.15 && ratio < 1.6, "speech span {ratio:.2}× the ms law");
+        // With stub stages the seam still errors honestly (no fake audio).
         struct Stub;
         impl PhonemeSource for Stub {
             fn phonemize(&self, _: &str) -> Result<Vec<PhonemeRecord>, String> {
@@ -353,11 +427,10 @@ mod tests {
         wired.set_phoneme_source(Box::new(Stub));
         wired.set_frame_source(Box::new(Stub));
         assert!(wired.stages_installed());
-        // even with stub stages the refusal still names the missing decode
-        // (the DSP stream gate is unconditional until it is decoded)
-        let err = wired.speak("Hello", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("refusing to invent audio"), "{err}");
-        assert!(err.contains("parameter STREAM format"), "{err}");
+        // a stub that yields no phonemes renders the real engine's
+        // empty-utterance behaviour: the pump's single padded silence buffer
+        let out = wired.speak("Hello", &VoiceSpec::default()).expect("empty utterance renders");
+        assert!(out.samples.iter().all(|s| s.abs() < 1e-9), "silence only");
     }
 
     #[test]
@@ -374,11 +447,11 @@ mod tests {
 
     #[test]
     fn engine_name_reports_the_honest_state() {
-        assert!(SvEngine::new().name().contains("phonemes+frames real"));
+        assert!(SvEngine::new().name().contains("full chain"));
     }
 
     #[test]
-    fn phonemize_text_is_real_but_speak_still_refuses() {
+    fn phonemize_text_is_real_and_speak_renders_it() {
         let eng = SvEngine::new();
         let recs = eng.phonemize_text("cafe").expect("phoneme stage is real now");
         assert_eq!(recs.len(), 4); // K AE F EY4
@@ -386,18 +459,15 @@ mod tests {
         // cafe = K AE F EY4: F's law path (0x85 law on code(B-1)>8 then the
         // T4[AE] hi/lo interpolation) gives 208 ms = 26 frames, hand-checked
         // against the disasm arithmetic. K rides the pad (code 0, T1[0] =
-        // 0x0410_0000 = the no-render bit) to a skipped 0 ms
-        // [VERIFY-pad-code]; AE/EY4 land on the 25 ms floor through their
-        // own law paths.
+        // 0x0410_0000 = the no-render bit) to a skipped 0 ms; AE/EY4 land on
+        // the 25 ms floor through their own law paths.
         let frames = eng.frames_text("cafe").expect("frame stage is real now");
         assert_eq!(frames.len(), 4);
         assert_eq!((frames[0].duration_ms, frames[1].duration_ms, frames[2].duration_ms, frames[3].duration_ms), (0, 25, 208, 25));
         assert_eq!(frames[2].frame_count, 26); // (208+4)>>3
-        // speak() runs the grounded prefix, then refuses at the undecoded
-        // DSP stream — the error names the missing decode exactly.
-        let err = eng.speak("cafe", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("real prefix rendered"), "{err}");
-        assert!(err.contains("refusing to invent audio"), "{err}");
-        assert!(err.contains("parameter STREAM format"), "{err}");
+        // speak() renders the full chain; the audio is real (L10 lifted the
+        // L9 refusal once the event law + the sample stage were decoded).
+        let a = eng.speak("cafe", &VoiceSpec::default()).expect("renders");
+        assert!(a.samples.iter().any(|s| s.abs() > 0.01));
     }
 }

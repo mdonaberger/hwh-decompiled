@@ -91,14 +91,15 @@ pub struct Resonator {
     pub delta_b: i32,
 }
 
-/// `shldmix(p)` — the binary's `imul r16` + `shld dx, ax, n` truncation:
-/// `((p_low16 << n) | ((p as u32) >> (16 - n))) & 0xffff`, read as i16.
+/// `shldmix(p)` — the binary's `imul r16` + `shld dx, ax, n` truncation.
+/// `imul` leaves EDX:EAX = p; `shld dx, ax, n` shifts the HIGH word left n
+/// places, filling from the LOW word's top n bits:
+/// `((p_high << n) | (p_low >> (16-n))) & 0xffff` = `(p >> (16-n)) & 0xffff`.
+/// (L9's one-bit fill was wrong: shld fills ALL n low bits from ax — e.g.
+/// p=0x12345678, n=1 → 0x2468, not 0xacf0.)
 #[must_use]
-fn shldmix(p: i32, n: u32) -> i16 {
-    let low = (p as u16) as u32;
-    let high_shift = ((p as u32) >> (16 - n)) & 1; // only bit (15) survives
-    let v = ((low << n) | high_shift) & 0xffff;
-    v as u16 as i16
+pub(crate) fn shldmix(p: i32, n: u32) -> i16 {
+    (((p >> (16 - n)) & 0xffff) as u16) as i16
 }
 
 impl Resonator {
@@ -111,17 +112,24 @@ impl Resonator {
         Resonator { y1: 0, y2: 0, acc_a: 0, delta_a: 0, acc_b: 0, delta_b: 0 }
     }
 
-    /// Current a1 = low word of the ramp accumulator (the binary reads
-    /// `word[N+8]` = the low half of dword[N+4]).
+    /// Current a1 = HIGH word of the A ramp accumulator. L10 correction,
+    /// binary-proven: the CTL reads the coefficient at `word[N+6]` — the
+    /// accumulator dword sits at N+4 (0x246 for the 0x242 section), so its
+    /// high half N+6 (0x248) is what `imul word[ebx+0x248]` consumes
+    /// (.text+0x1c0064c9), and the event law writes ramp deltas
+    /// `(target-current)*(65536/N)` at N+8 so the HIGH word walks linearly
+    /// from current to target over the event's N samples
+    /// (.text+0x1c006b27-0x1c006b43). The low word is ramp remainder only.
     #[must_use]
     pub fn a1(&self) -> i16 {
-        self.acc_a as i16
+        (self.acc_a >> 16) as i16
     }
 
-    /// Current a2 = low word of the B accumulator (word[N+0x0c] of dword[N+0x0a]).
+    /// Current a2 = HIGH word of the B accumulator (word[N+0x0e] of the
+    /// dword at N+0x0c; e.g. `imul word[ebx+0x250]` .text+0x1c0064de).
     #[must_use]
     pub fn a2(&self) -> i16 {
-        self.acc_b as i16
+        (self.acc_b >> 16) as i16
     }
 
     /// One sample step with `input`; returns the new output y1. The
@@ -191,8 +199,10 @@ impl Excitation {
     ) -> (usize, i16) {
         // .text+0x63f4-0x6406: phase += increment; & 0x3ffffff
         self.phase = (self.phase.wrapping_add(self.increment)) & 0x03ff_ffff;
-        // .text+0x640c-0x6414: edx = (phase >> 16) << 1 -> word index
-        let idx = (self.phase >> 15) as usize;
+        // .text+0x640c-0x6421: edx = (phase >> 16) << 1 is a BYTE offset into
+        // the 1024-word table (0x800 B at 0x1c008334 + k*0x802); the WORD
+        // index is phase >> 16 (L10 correction — L9 doubled it).
+        let idx = (self.phase >> 16) as usize;
         let read = |t: &[i16]| -> i16 {
             if idx < t.len() {
                 t[idx]
@@ -215,103 +225,79 @@ impl Excitation {
     }
 }
 
-/// The gate that keeps `speak` honest: the frame-stream -> PCM wiring needs
-/// the parameter-stream decode documented in the module header. Until it
-/// lands, rendering is refused — never invented.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SynthGate;
-
-impl SynthGate {
-    /// The exact missing decode, stated for the next ticket.
-    ///
-    /// # Errors
-    /// Always: the stream-format decode is pending; see `sv::dsp` module docs.
-    pub fn render(&self) -> Result<Vec<f32>, String> {
-        Err(
-            "sv: DSP core transcribed (resonator + excitation laws, sv::dsp) but the \
-             per-sample parameter STREAM format is undecoded (SVctl32 .text+0x6319-0x63f3 \
-             pointer init, lodsw chase [ctx+0x2ea], fn+0x08 buffer-hub permutation \
-             .text+0x1c204e67) — refusing to invent audio"
-                .to_string(),
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Hand-computed resonator step (a1 = 0x4000, a2 = 0x2000, y1 = 100,
-    /// input = 10):
-    ///   p1 = (100-10)*0x4000 = 1_474_560 (0x0016_8000); p1h = 0x0016 = 22
-    ///   p2 = (22-10)*0x2000 = 98_304 (0x0001_8000)
-    ///   p2_low16 = 0x8000; bit15(p2) = 1; t2 = ((0x8000<<1)|1)&0xffff = 1
-    ///   p2h = 1; out = (10 - 1) + 1 = 10
+    /// Hand-computed resonator step (a1 = 0x4000 via acc_a = 0x4000_0000,
+    /// a2 = 0x2000, y1 = 100, input = 10):
+    ///   y2 = 100; p1 = (100-10)*0x4000 = 0x16_8000; p1h = 0x16 = 22
+    ///   p2 = (22-10)*0x2000 = 0x1_8000
+    ///   t2 = p2>>15 = 3; p2h = p2>>16 = 1; out = 10 - 3 + 1 = 8
     #[test]
     fn resonator_step_matches_hand_computed_binary_arithmetic() {
         let mut r = Resonator::zeroed();
-        r.acc_a = 0x4000;
-        r.acc_b = 0x2000;
+        r.acc_a = 0x4000_0000;
+        r.acc_b = 0x2000_0000;
         r.y1 = 100;
         let out = r.step(10);
-        assert_eq!(out, 10);
+        assert_eq!(out, 8);
         assert_eq!(r.y2, 100); // y2 := old y1
-        // coefficient ramps advanced
+        // coefficient ramps advanced (raw accumulator adds, .text+0x64fa)
         r.delta_a = 0x100;
         let _ = r.step(0);
-        assert_eq!(r.acc_a, 0x4100);
+        assert_eq!(r.acc_a, 0x4000_0100);
     }
 
     #[test]
     fn resonator_negative_product_uses_sign_extended_high_word() {
-        // y1 = -1, input = 1, a1 = 1, a2 = 1:
+        // y1 = -1, input = 1, a1 = a2 = 1 (acc high words = 1):
         //   p1 = (-2)*1 = -2; p1h = -1
-        //   p2 = (-1-1)*1 = -2; p2_low = 0xfffe; bit15(0xfffffffe>>15)=1;
-        //   t2 = ((0xfffe<<1)|1)&0xffff = (0xfffc|1)&0xffff = 0xfffd = -3
-        //   p2h = -1; out = (1 - (-3)) + (-1) = 3
+        //   p2 = (-1-1)*1 = -2; t2 = (-2>>15)&0xffff = 0xffff = -1;
+        //   p2h = -1; out = (1 - (-1)) + (-1) = 1
         let mut r = Resonator::zeroed();
-        r.acc_a = 1;
-        r.acc_b = 1;
+        r.acc_a = 1 << 16;
+        r.acc_b = 1 << 16;
         r.y1 = -1;
-        assert_eq!(r.step(1), 3);
+        assert_eq!(r.step(1), 1);
     }
 
     #[test]
-    fn shldmix_is_low16_shift_plus_single_carry_bit() {
-        // p = 0x0001_8000: low = 0x8000, n=1 -> (0x10000 & 0xffff) | 1 = 1
-        assert_eq!(shldmix(0x1_8000, 1), 1);
-        // p = 0x0000_0005: low = 5, n=1 -> 10 | 0 = 10
-        assert_eq!(shldmix(5, 1), 10);
-        // negative p: 0xfffffff6 (= -10): low = 0xfff6 -> <<1 = 0xffec;
-        // (p as u32)>>15 = 0x1ffff & 1 = 1 -> 0xffed = -19
-        assert_eq!(shldmix(-10, 1), -19);
+    fn shldmix_fills_all_n_low_bits_from_the_low_word() {
+        // p = 0x0012_3456, n=1: dx=0x0012, ax=0x3456 ->
+        //   (0x0012<<1 | 0x3456>>15) & 0xffff = 0x0024
+        assert_eq!(shldmix(0x0012_3456, 1), 0x0024);
+        // n=2 on the same product: (0x0012<<2 | 0x3456>>14) & 0xffff = 0x0048 | 0 = 0x0048
+        assert_eq!(shldmix(0x0012_3456, 2), 0x0048 | 0x3456 >> 14);
+        // negative product: p = -2 (0xffff_fffe), n=1:
+        //   (0xffff<<1 | 0xfffe>>15) & 0xffff = (0xfffe | 1) = 0xffff = -1
+        assert_eq!(shldmix(-2, 1), -1);
+        // p = 0x0001_8000, n=2: (0x0001<<2 | 0x8000>>14) & 0xffff = 4 | 2 = 6
+        assert_eq!(shldmix(0x0001_8000, 2), 6);
     }
 
     #[test]
     fn excitation_phase_wraps_at_26_bits() {
         let mut e = Excitation { increment: 0x2_0000, ..Excitation::default() };
-        let (idx, _) = e.step(&[100; 2048], &[-100; 2048], 1, 1, 1);
-        assert_eq!(idx, 4); // (0x20000 >> 16) * 2 = 4 word index
+        let ta = [100i16; 1024];
+        let tb = [-100i16; 1024];
+        let (idx, _) = e.step(&ta, &tb, 1, 1, 1);
+        assert_eq!(idx, 2); // 0x20000 >> 16 = 2 (word index, L10 law)
         e.phase = 0x03ff_ffff;
-        let (idx2, _) = e.step(&[100; 2048], &[-100; 2048], 1, 1, 1);
-        // 0x03ff_ffff + 0x20000 = 0x0401_ffff -> wrapped 0x0001_ffff:
-        // idx = (0x1_ffff >> 16) * 2 = 3
-        assert_eq!(idx2, 3);
+        let (idx2, _) = e.step(&ta, &tb, 1, 1, 1);
+        // (0x3ff_ffff + 0x2_0000) & 0x3ff_ffff = 0x1_ffff -> idx = 1
+        assert_eq!(idx2, 1);
     }
 
     #[test]
     fn excitation_mix_truncates_like_shld() {
-        // table value 0x4000 * gain 1 = 0x4000: shldmix -> 0x8000; second
-        // channel 0; sum 0x8000 * gain_c 1 -> shldmix(0x8000,1) = 0 | bit15(0x8000)=1 -> 1
-        let mut e = Excitation { increment: 0, ..Excitation::default() };
-        let (_, t) = e.step(&[0x4000; 16], &[0; 16], 1, 0, 1);
+        // table value -1 (0xffff) * gain_a 1 = 0xffff: c1 = 0xffff>>15 = 1.
+        // channel B zero. sum = 1; * gain_c 0x8000 = 0x8000; t = 0x8000>>15 = 1.
+        let mut e = Excitation { increment: 0, phase: 0, pitch_ramp: 0, pitch_delta: 0 };
+        let ta = [-1i16; 1024];
+        let tb = [0i16; 1024];
+        let (_, t) = e.step(&ta, &tb, 1, 0, (-32768_i16) /* 0x8000 */);
         assert_eq!(t, 1);
     }
 
-    #[test]
-    fn synth_gate_refuses_with_the_exact_missing_decode() {
-        let err = SynthGate.render().unwrap_err();
-        assert!(err.contains("parameter STREAM format"));
-        assert!(err.contains("refusing to invent audio"));
-    }
 }

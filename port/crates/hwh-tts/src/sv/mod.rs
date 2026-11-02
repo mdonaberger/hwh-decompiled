@@ -36,8 +36,12 @@
 //! constant here is a re-derived FACT from binary analysis (offsets
 //! cited) or from the MIT wrapper's probing constants (svtts/src).
 
+pub mod ctl;
+pub mod ctl_tables;
 pub mod dsp;
+pub mod eng_data;
 pub mod engine;
+pub mod fn08;
 pub mod engine_tables;
 pub mod frames;
 pub mod param;

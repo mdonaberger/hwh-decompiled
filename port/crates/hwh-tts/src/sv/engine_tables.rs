@@ -257,3 +257,9 @@ pub const CTL_EXCITATION_HEAD: [u16; 128] = [
     0xd624, 0xd617, 0xd60b, 0xd5ff, 0xd5f3, 0xd5e7, 0xd5db, 0xd5cf,
 ];
 
+/// The T4 feature dword for a code (bounds-clamped past the table — the
+/// [VERIFY-out-of-range-codes] law maps overruns onto the last record).
+#[must_use]
+pub fn t4_feature(code: u16) -> u32 {
+    T4_PHONEMES[usize::from(code).min(T4_PHONEMES.len() - 1)].feature
+}
