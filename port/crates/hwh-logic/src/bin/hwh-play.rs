@@ -102,6 +102,7 @@ fn main() {
     let mut title_band: Option<i32> = None;
     let mut lut_path: Option<PathBuf> = None;
     let mut tts_dir: Option<PathBuf> = None;
+    let mut mouth_table: Option<PathBuf> = None;
     let mut first_shot_check = false;
     let mut quiet = false;
     let mut it = args.iter();
@@ -135,6 +136,9 @@ fn main() {
             "--tts-dir" => {
                 tts_dir = Some(PathBuf::from(it.next().expect("--tts-dir needs a value")))
             }
+            "--mouth-table" => {
+                mouth_table = Some(PathBuf::from(it.next().expect("--mouth-table needs a value")))
+            }
             "--lut" => {
                 lut_path = Some(PathBuf::from(it.next().expect("--lut needs a value")))
             }
@@ -144,7 +148,7 @@ fn main() {
                 let _ = it.next();
             }
             other if other.starts_with("--") => {
-                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--title-band ROW] [--lut durations.json] [--first-shot-check] [--root DIR] [--quiet]", other);
+                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--first-shot-check] [--root DIR] [--quiet]", other);
                 std::process::exit(2);
             }
             other => positional.push(other.to_string()),
@@ -172,6 +176,7 @@ fn main() {
         title_band,
         lut_path.as_deref(),
         tts_dir.as_deref(),
+        mouth_table.as_deref(),
         first_shot_check,
         quiet,
     ) {
@@ -198,6 +203,7 @@ fn run(
     title_band: Option<i32>,
     lut_path: Option<&Path>,
     tts_dir: Option<&Path>,
+    mouth_table: Option<&Path>,
     first_shot_check: bool,
     quiet: bool,
 ) -> Result<(), String> {
@@ -561,6 +567,29 @@ fn run(
         }
         std::fs::write(path, out).map_err(|e| format!("walk-log {}: {}", path.display(), e))?;
         println!("walk-log: {} line unit(s) written to {}", stats.lines.len(), path.display());
+    }
+    if let Some(path) = mouth_table {
+        // THE MOUTH-TIMELINE TABLE (ticket A1 acceptance): one row per
+        // delivered viseme slice — the para, its FINAL window, the slice's
+        // tick span and the viseme row si (0 = closed). Injected paras
+        // only; the uniform fallback paras carry no phoneme stream.
+        use std::fmt::Write as _;
+        let mut out = String::from(
+            "#\twindow\ttick_from\ttick_to\tsi\tphoneme_slice\n",
+        );
+        for t in &stats.mouth_tables {
+            let win = format!("{}..{}", t.window.0, t.window.1);
+            for (from, to, si) in &t.slices {
+                let _ = writeln!(out, "{}\t{}\t{}\t{}\t{}\t-", t.para, win, from, to, si);
+            }
+        }
+        std::fs::write(path, out)
+            .map_err(|e| format!("mouth-table {}: {}", path.display(), e))?;
+        println!(
+            "mouth-table: {} armed per-phoneme timeline(s) written to {}",
+            stats.mouth_tables.len(),
+            path.display()
+        );
     }
 
     if let Some(dir) = video_dir {

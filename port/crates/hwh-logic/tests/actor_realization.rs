@@ -72,22 +72,22 @@ fn mouth_cel_resolves_inside_the_body_family() {
     // corpus default (unmapped mood); the base carries the +50 arm
     // (FUN_1050_1dfd), so an ARMED speaker draws the +50 mouth twins: Matt
     // 13182, Gary 16182 (both present in the RFs — readout 002 §2).
-    assert_eq!(hwh_logic::mouth_cel_id(16400, 0), 16432);
-    assert_eq!(hwh_logic::mouth_cel_id(13400, 0), 13432);
-    assert_eq!(hwh_logic::mouth_cel_id(13150, 0), 13182);
-    assert_eq!(hwh_logic::mouth_cel_id(16150, 0), 16182);
+    assert_eq!(hwh_logic::mouth_cel_id(16400, 0, 2), 16432);
+    assert_eq!(hwh_logic::mouth_cel_id(13400, 0, 2), 13432);
+    assert_eq!(hwh_logic::mouth_cel_id(13150, 0, 2), 13182);
+    assert_eq!(hwh_logic::mouth_cel_id(16150, 0, 2), 16182);
     // The set is the mood's EXPR w2 (law 9): Gary's scene-14 mood 7 →
     // set 2 → 16442 (14×15 @(187,69), RF-read) — his measured 13×13 P2
     // toggle box fits it (readout-1653/000 §4).
     assert_eq!(hwh_logic::mouth_set_of(16, 7), 2);
-    let g = cels.actor_mouth_cel(6, 3, false, 7).expect("16442 decodes");
+    let g = cels.actor_mouth_cel(6, 3, false, 7, 2).expect("16442 decodes");
     assert_eq!((g.image.width, g.image.height), (14, 15));
     assert_eq!(g.offset, (187 - 11, 69 - 7));
     // Matt pose 3 / mood 4 → set 0 → 13432 (anchor (101,68), RF-read).
-    let m = cels.actor_mouth_cel(3, 3, false, 4).expect("13432 decodes");
+    let m = cels.actor_mouth_cel(3, 3, false, 4, 2).expect("13432 decodes");
     assert_eq!(m.offset, (101 - 11, 68 - 7));
-    let m50 = cels.actor_mouth_cel(3, 0, true, 18).expect("13182 decodes");
-    assert_eq!(hwh_logic::mouth_cel_id(13150, 1), 13187, "Matt mood 18 set 1");
+    let m50 = cels.actor_mouth_cel(3, 0, true, 18, 2).expect("13182 decodes");
+    assert_eq!(hwh_logic::mouth_cel_id(13150, 1, 2), 13187, "Matt mood 18 set 1");
     let _ = m50;
     // Gary's P2 mouth dest from the staged body (57,42): (57,42) + origin
     // (70,21) + offset (176,62) = (303,125) — the readout-1653/000 §2
@@ -144,13 +144,13 @@ fn lilly_overlay_cels_decode_at_their_own_anchors() {
     // Mouth sets (RF anchors): mood 4 set 0 open si=2 → 12432 (11×7
     // @(121,61)); mood 1 set 1 → 12437 (12×11 @(118,57)); mood 14 set 2 →
     // 12442 (9×9 @(120,60)).
-    let m4 = cels.actor_mouth_cel(2, 3, false, 4).expect("12432 decodes");
+    let m4 = cels.actor_mouth_cel(2, 3, false, 4, 2).expect("12432 decodes");
     assert_eq!((m4.image.width, m4.image.height), (11, 7));
     assert_eq!(m4.offset, (121 - 11, 61 - 7));
-    let m1 = cels.actor_mouth_cel(2, 3, false, 1).expect("12437 decodes");
+    let m1 = cels.actor_mouth_cel(2, 3, false, 1, 2).expect("12437 decodes");
     assert_eq!((m1.image.width, m1.image.height), (12, 11));
     assert_eq!(m1.offset, (118 - 11, 57 - 7));
-    let m14 = cels.actor_mouth_cel(2, 3, false, 14).expect("12442 decodes");
+    let m14 = cels.actor_mouth_cel(2, 3, false, 14, 2).expect("12442 decodes");
     assert_eq!((m14.image.width, m14.image.height), (9, 9));
     assert_eq!(m14.offset, (120 - 11, 60 - 7));
     // Gary's scene-14 mood-7 eye: 16419 (25×21 @(182,36)) — the golden-fit
@@ -374,7 +374,7 @@ fn mouth_table_at_the_discriminating_ticks() {
     // pure law is asserted instead of the frame.)
     assert_eq!(
         hwh_logic::mouth_open_at(
-            &hwh_logic::MouthArm { slot: 6, start: 930, end: 1035 },
+            &hwh_logic::MouthArm::uniform(6, 930, 1035),
             1035
         ),
         None,

@@ -49,6 +49,7 @@ pub mod phonemize;
 pub mod pitch_reader;
 pub mod presets;
 pub mod record;
+pub mod svtran;
 
 pub use engine::{
     Frame, FrameSource, PhonemeRecord, PhonemeSource, SynthAudio, SvEngine, VoiceEngine,

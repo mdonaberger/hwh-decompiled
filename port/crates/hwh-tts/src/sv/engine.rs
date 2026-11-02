@@ -223,6 +223,237 @@ impl SvEngine {
         }
     }
 
+    // ------------------------------------------------------------------
+    // The speech-duration API (ticket B4) — the ENGINE's GetSpeechDuration
+    // analog. In the binary, the ParaToken speech cell (+0x88) is what
+    // playback paces off (MAIN16 seg 1158 fn44 @0x2f79 reads it; the SV
+    // layer is the source behind it — "HH paced playback off SVTTS
+    // durations"). The clone fills the same role WITHOUT rendering: the
+    // fn+0x04 millisecond law → the fn+0x08 frame counts → the CTL
+    // per-event segment law → played words → executor ticks. The
+    // `duration_api_tests` block binds these to `speak`'s rendered audio
+    // length, so a clone-voiced play self-paces off the expander's law.
+    // ------------------------------------------------------------------
+
+    /// The played speech duration of `text` in executor ticks (30 per
+    /// second — the HH pace law: golden windows are `seconds × 30`, and
+    /// `SynthAudio::duration_ticks` is the same floor(frames×30/rate)
+    /// contract). Errors mirror `speak`'s real-text path. `VoiceSpec` is
+    /// not taken: like `speak`, the live parameter state (personality /
+    /// SVSetRate / SVSetPitch) drives the law; the vt→personality mapping
+    /// is golden-side data (L5).
+    ///
+    /// # Errors
+    /// Whatever `speak`'s chain rejects (no speakable sentence, uncovered
+    /// input, missing stages) — never a guessed duration.
+    pub fn speech_duration_ticks(&self, text: &str) -> Result<u32, String> {
+        let words = self.played_word_count(text)?;
+        Ok(u32::try_from(words * 30 / u64::from(DEFAULT_SAMPLE_RATE)).unwrap_or(u32::MAX))
+    }
+
+    /// The same played duration in milliseconds
+    /// (`floor(words × 1000 / core_rate)` — truncated like every x86 DIV
+    /// in the chain; NOT derived from `speech_duration_ticks`, which
+    /// would double-round).
+    ///
+    /// # Errors
+    /// Same surfaces as [`SvEngine::speech_duration_ticks`].
+    pub fn speech_duration_ms(&self, text: &str) -> Result<u32, String> {
+        let words = self.played_word_count(text)?;
+        Ok(u32::try_from(words * 1000 / u64::from(DEFAULT_SAMPLE_RATE)).unwrap_or(u32::MAX))
+    }
+
+    /// The played 16-bit word count of `text`: per sentence — the real
+    /// phonemizer → ring → fn+0x04 durations → fn+0x08 events (the SAME
+    /// chain `synthesize` renders; only the per-sample DSP is skipped) —
+    /// the [`super::frames::played_words`] walk; the FINAL sentence pads
+    /// to the 0x2000-byte pump buffer ([`super::frames::pump_padded_words`]).
+    fn played_word_count(&self, text: &str) -> Result<u64, String> {
+        let ctx = self.render_config();
+        let preset = &super::presets::PRESETS_WIN16
+            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let sentences = super::phonemize::slice_sentences(text);
+        if sentences.is_empty() {
+            return Err("sv: no speakable sentence in input".to_string());
+        }
+        let last = sentences.len() - 1;
+        let mut total = 0u64;
+        for (si, sentence) in sentences.iter().enumerate() {
+            let ring = self.sentence_ring(sentence)?;
+            let frames = match self.frame_source.as_ref() {
+                Some(src) => src.frames(&ring, preset, &self.params)?,
+                None => return Err("sv: no frame source installed".to_string()),
+            };
+            // The rendered-record mapping — kept literally identical to
+            // `synthesize`'s (the flag law, the T4 context dword): the
+            // `duration_api_tests` bind THIS count to the rendered audio.
+            let recs: Vec<PhonemeRecord> = frames
+                .iter()
+                .map(|f| {
+                    let vowel =
+                        super::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                    let mut flags = if vowel { 0x80 } else { 0 };
+                    if f.stress != 0 {
+                        flags |= 0x30;
+                    }
+                    PhonemeRecord {
+                        code: f.code,
+                        duration_ms: f.duration_ms,
+                        stress: f.stress,
+                        flags,
+                        context: super::engine_tables::t4_feature(f.code),
+                        raw: [0; super::record::RECORD_STRIDE],
+                    }
+                })
+                .collect();
+            let classes: Vec<u16> = frames
+                .iter()
+                .map(|f| {
+                    u16::from(super::record::classify(super::engine_tables::t4_feature(f.code)))
+                })
+                .collect();
+            let events = super::fn08::emit_utterance(&recs, &ctx, &classes);
+            let mut words = super::frames::played_words(&events, u32::try_from(ctx.core_rate).unwrap_or(DEFAULT_SAMPLE_RATE));
+            if si == last {
+                words = super::frames::pump_padded_words(words);
+            }
+            total += words;
+        }
+        Ok(total)
+    }
+
+
+    /// The utterance-scope fn+0x08 work context, built from the SELECTED
+    /// personality row — the parameter-exact preset→render-config stage.
+    ///
+    /// LAW (decoded 2026-11-02, this ticket). SVENG32 copies the selected
+    /// 37-word personality row (stride 74 B, row 0 at .data 0x1c24c318 —
+    /// `leal 0x1c24c318(,%edi,2)`, edi = 37·voice, 0x1c2050b0-0x1c2050c1)
+    /// straight into the work ctx, one `mov word[ctx+k], row[2k]` per
+    /// field, 0x1c2050ca-0x1c2051eb. Row byte 2k = row word k = preset
+    /// word k−2 (words 0..1 are the row's name far-pointer; the Win16
+    /// record is the same structure with a 16-bit name pointer — L6 §A).
+    /// The mapping, row word → ctx offset:
+    ///
+    /// | preset word | row byte | ctx offset | Ctx field    | cite          |
+    /// |-------------|----------|------------|--------------|---------------|
+    /// | w0 pitch    | +0x04    | +0x46      | `pitch`      | 0x1c2050ed    |
+    /// | w1 key      | +0x06    | +0xb0      | `key`        | 0x1c2050f5    |
+    /// | w2 rate     | +0x08    | +0x44      | `rate`       | 0x1c2050d2    |
+    /// | w3 tract    | +0x0a    | +0x56      | `tract`      | 0x1c2050da    |
+    /// | w4 glottal  | +0x0c    | +0x5e      | `glottal`    | op-0x32 (a)   |
+    /// | w5 vmode    | +0x0e    | +0x2f8     | `vmode`      | 0x1c2050e2    |
+    /// | w6 tone     | +0x10    | +0x8e      | `tone`       | 0x1c205120    |
+    /// | w7 style    | +0x12    | +0x4c      | `style`      | 0x1c2050ca    |
+    /// | w8 range    | +0x14    | +0x64      | `range`      | 0x1c205100    |
+    /// | w9 jitter   | +0x16    | +0x66      | `jitter`     | 0x1c205108 (a)|
+    /// | w11         | +0x1a    | +0x68      | `up_smooth`  | 0x1c205110    |
+    /// | w12         | +0x1c    | +0x6a      | `down_smooth`| 0x1c205118    |
+    /// | w17         | +0x26    | +0x60      | `artic_eff`  | 0x1c2051db    |
+    /// | w18         | +0x28    | +0x62      | `seed_fb`    | 0x1c2051e3    |
+    /// | w19         | +0x2a    | +0x82      | `seed_av`    | 0x1c2051ba    |
+    /// | w20         | +0x2c    | +0x84      | `seed_ah`    | 0x1c2051c5    |
+    /// | w21         | +0x2e    | +0x86      | `seed_af`    | 0x1c2051d0    |
+    /// | w22         | +0x30    | +0x88      | `avb`        | 0x1c205199    |
+    /// | w23         | +0x32    | +0x8a      | `ahb`        | 0x1c2051a4    |
+    /// | w24         | +0x34    | +0x8c      | `afb`        | 0x1c2051af    |
+    /// | w25         | +0x36    | +0x96      | `f1p`        | 0x1c205157    |
+    /// | w26         | +0x38    | +0x98      | `f2p`        | 0x1c205162    |
+    /// | w27         | +0x3a    | +0x9a      | `f3p`        | 0x1c20516d    |
+    /// | w28         | +0x3c    | +0x90      | `b1p`        | 0x1c205178    |
+    /// | w29         | +0x3e    | +0x92      | `b2p`        | 0x1c205183    |
+    /// | w30         | +0x40    | +0x94      | `b3p`        | 0x1c20518e    |
+    /// | w31         | +0x42    | +0x9c      | `b1_amp`     | 0x1c20512b    |
+    /// | w32         | +0x44    | +0x9e      | `b1_bw`      | 0x1c205136    |
+    /// | w33         | +0x46    | +0xa0      | `b2_amp`     | 0x1c205141    |
+    /// | w34         | +0x48    | +0xa2      | `b2_bw`      | 0x1c20514c    |
+    ///
+    /// (a) glottal/jitter: the SVctl32 op-0x32 handler reads the SAME row
+    /// structure from SVctl32's own .data mirror (`word[0x1c0166ac +
+    /// 74×voice]` → ctx+0x5e, `+0xa` → ctx+0x66, 0x1c00e43c-0x1c00e468;
+    /// the mirror base 0x1c0166a0 = the 20×74 B records, presets.rs doc).
+    /// Record byte +0x0c/+0x16 = preset words w4/w9, so BOTH generations'
+    /// values live in the rows themselves. `eng_data::VOICE_GLOTTAL` and
+    /// `eng_data::VOICE_JITTER` are the 1998 rows' w4/w9 snapshots (where
+    /// §B retuned them they are WRONG for the Win16 personalities: jitter
+    /// Male 0-vs-7 / Giant Male 10-vs-20, glottal Choir Boy 2-vs-3 —
+    /// test-pinned). This builder reads w4/w9 from the selected row, so
+    /// the Win16 personalities render their own columns.
+    ///
+    /// Row words w10, w13..w16 have NO ctx writer in the sync block (all
+    /// verified bytes above); w14/w15/w16 are consumed outside the ctx
+    /// (w14/w15 by the fn+0x04 duration law's constants, w16 = inflection
+    /// via the contour stage — [`EngineParams::select_personality`]).
+    ///
+    /// Rate/pitch carry the SVSetRate/SVSetPitch seam: [`EngineParams`]
+    /// stores ENGINE units (the row words on selection — the sync writes
+    /// row w2/w0 verbatim), so this builder passes them through verbatim
+    /// with the token handlers' own clamps (pitch [10, 0x7d0],
+    /// 0x1c205177-0x1c20518b; rate feeds the event duration byte
+    /// `max(1, rate>>1)`, 0x1c205ca0-0x1c205cb8). The MIT percent scalars
+    /// (`param::rate_to_engine`/`pitch_to_engine`) are the WRAPPER's
+    /// percent surface, not the engine's — applying them here
+    /// double-scaled every personality-selected render (rate 155 read as
+    /// 155 % → clamped 500, 3.3× the preset speed; pitch 220 read as
+    /// 220 % → 2.7× the preset anchor).
+    #[must_use]
+    pub fn render_config(&self) -> super::fn08::Ctx {
+        let row = self.params.preset().params;
+        let w = |i: usize| -> i16 { row[i] };
+        super::fn08::Ctx {
+            rate: i16::try_from(self.params.rate.clamp(super::param::RATE_MIN, super::param::RATE_MAX))
+                .unwrap_or(150),
+            pitch: i16::try_from(self.params.pitch.clamp(super::param::PITCH_MIN, super::param::PITCH_MAX))
+                .unwrap_or(90),
+            style: w(7),
+            tract: w(3),
+            artic_eff: w(17),
+            range: w(8),
+            vmode: w(5),
+            avb: w(22),
+            ahb: w(23),
+            afb: w(24),
+            seed_fb: w(18),
+            seed_av: w(19),
+            seed_ah: w(20),
+            seed_af: w(21),
+            b1p: w(28),
+            b2p: w(29),
+            b3p: w(30),
+            f1p: w(25),
+            f2p: w(26),
+            f3p: w(27),
+            b1_amp: w(31),
+            b2_amp: w(33),
+            b1_bw: w(32),
+            b2_bw: w(34),
+            tone: w(6),
+            up_smooth: w(11),
+            down_smooth: w(12),
+            // (a) above: the row's own glottal-source / jitter columns.
+            glottal: w(4),
+            jitter: w(9),
+            key: w(1),    // +0xb0 ← row w1 (0 in all 40 dumped rows)
+            transpose: 0, // +0xb2: the sync seeds 0 (0x1c01070e)
+            // the male/female family stamp (the F2/F3 word tables):
+            // FALSE = female = the binary's OPEN default (the sticky
+            // work+0x40 = [engine+0x14], SVctl32 0x1c010dcf-0x1c010dd6).
+            // The family is a SEPARATE sticky surface — changed only by
+            // the voice-set handler (SVSetVoice 0/3 female, 1/2 male,
+            // >3 unchanged, 0x1c012054-0x1c012088) or the token-0x32
+            // override (0x1c005fce-0x1c005fef) — NOT by
+            // SVSETPERSONALITY (seg1:0xcdf4 = validate + copy 0x6a
+            // bytes, L6; the 35-word row carries no family word). This
+            // builder therefore renders the personality-only path at the
+            // Open default, which is the parameter-exact value for the
+            // SVSETPERSONALITY seam; the vt→voice-set law is the
+            // golden-side mapping ([VERIFY], followup ticket).
+            // [B1-INTEGRATION: fn08::family]
+            family_male: false,
+            core_rate: i32::try_from(super::ctl::CtlFormat::default_11025().core_rate()).unwrap_or(11025),
+        }
+    }
+
     /// Parse the `test_only_duration=<ms>` sentinel.
     /// `None` = not a sentinel; `Some(Err)` = malformed sentinel.
     fn parse_sentinel(text: &str) -> Option<Result<u64, String>> {
@@ -291,51 +522,9 @@ impl SvEngine {
         // the FULL grounded chain (ticket L10/L11): text → sentences
         let preset = &super::presets::PRESETS_WIN16
             [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
-        // the WORK-ctx values (the SV-param sync law, SVctl32 0x1c010590):
-        // the 1998 preset table is what fn+0x08 actually consumes (the
-        // word layout verified against SVENG32 0x1c24c318); SVSetRate/
-        // SVSetPitch override the rate/pitch words at the seam.
-        let ref98 = &super::presets::reference_1998::PRESETS
-            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
-        let w = |i: usize| -> i16 { ref98.params[i] };
-        let natural_rate = i32::from(w(2));
-        let natural_pitch = i32::from(w(0));
-        let ctx = super::fn08::Ctx {
-            rate: i16::try_from(super::param::rate_to_engine(self.params.rate, natural_rate).min(500)).unwrap_or(150),
-            pitch: i16::try_from(super::param::pitch_to_engine(self.params.pitch, natural_pitch).min(0x7d0)).unwrap_or(90),
-            style: w(7),
-            tract: w(3),
-            artic_eff: w(17),
-            range: w(8),
-            vmode: w(5),
-            avb: w(22),
-            ahb: w(23),
-            afb: w(24),
-            seed_fb: w(18),
-            seed_av: w(19),
-            seed_ah: w(20),
-            seed_af: w(21),
-            b1p: w(28),
-            b2p: w(29),
-            b3p: w(30),
-            f1p: w(25),
-            f2p: w(26),
-            f3p: w(27),
-            b1_amp: w(31),
-            b2_amp: w(33),
-            b1_bw: w(32),
-            b2_bw: w(34),
-            tone: w(6),
-            up_smooth: w(11),
-            down_smooth: w(12),
-            // the SVctl32 voice-table glottal/jitter words (0x1c0166ac
-            // + 74×voice; the op-0x32 law 0x1c00e43c-0x1c00e468)
-            glottal: super::eng_data::VOICE_GLOTTAL[usize::try_from(self.params.personality).unwrap_or(0).min(19)],
-            jitter: super::eng_data::VOICE_JITTER[usize::try_from(self.params.personality).unwrap_or(0).min(19)],
-            key: 0,          // +0xb0: preset word 1 is 0 in all 20 rows
-            transpose: 0,    // +0xb2: the sync seeds 0 (0x1c01070e)
-            core_rate: i32::try_from(super::ctl::CtlFormat::default_11025().core_rate()).unwrap_or(11025),
-        };
+        // the WORK-ctx values: the personality-row sync law (see
+        // [`SvEngine::render_config`] for the decoded mapping).
+        let ctx = self.render_config();
         let sentences = super::phonemize::slice_sentences(text);
         if sentences.is_empty() {
             return Err("sv: no speakable sentence in input".to_string());
@@ -424,43 +613,7 @@ mod tests {
         let text = "hello";
         let preset = &crate::sv::presets::PRESETS_WIN16
             [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
-        let ref98 = &crate::sv::presets::reference_1998::PRESETS
-            [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
-        let w = |i: usize| -> i16 { ref98.params[i] };
-        let ctx = crate::sv::fn08::Ctx {
-            rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
-            pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
-            style: w(7),
-            tract: w(3),
-            artic_eff: w(17),
-            range: w(8),
-            vmode: w(5),
-            avb: w(22),
-            ahb: w(23),
-            afb: w(24),
-            seed_fb: w(18),
-            seed_av: w(19),
-            seed_ah: w(20),
-            seed_af: w(21),
-            b1p: w(28),
-            b2p: w(29),
-            b3p: w(30),
-            f1p: w(25),
-            f2p: w(26),
-            f3p: w(27),
-            b1_amp: w(31),
-            b2_amp: w(33),
-            b1_bw: w(32),
-            b2_bw: w(34),
-            tone: w(6),
-            up_smooth: w(11),
-            down_smooth: w(12),
-            glottal: crate::sv::eng_data::VOICE_GLOTTAL[usize::try_from(eng.params.personality).unwrap_or(0).min(19)],
-            jitter: crate::sv::eng_data::VOICE_JITTER[usize::try_from(eng.params.personality).unwrap_or(0).min(19)],
-            key: 0,
-            transpose: 0,
-            core_rate: 11025,
-        };
+        let ctx = eng.render_config();
         let sentence = crate::sv::phonemize::slice_sentences(text)[0].clone();
         let ring = eng.sentence_ring(&sentence).expect("ring");
         let frames = eng.frame_source.as_ref().expect("frames").frames(&ring, preset, &eng.params).expect("frames");
@@ -578,20 +731,7 @@ mod tests {
     /// hello's event list (the synthesize chain minus the renderer).
     fn build_hello_events(eng: &SvEngine) -> Vec<crate::sv::ctl::CtlEvent> {
         let preset = &crate::sv::presets::PRESETS_WIN16[0];
-        let ref98 = &crate::sv::presets::reference_1998::PRESETS[0];
-        let w = |i: usize| -> i16 { ref98.params[i] };
-        let ctx = crate::sv::fn08::Ctx {
-            rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
-            pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
-            style: w(7), tract: w(3), artic_eff: w(17), range: w(8), vmode: w(5),
-            avb: w(22), ahb: w(23), afb: w(24), b1p: w(28), b2p: w(29), b3p: w(30),
-            f1p: w(25), f2p: w(26), f3p: w(27), b1_amp: w(31), b2_amp: w(33),
-            b1_bw: w(32), b2_bw: w(34), tone: w(6), up_smooth: w(11), down_smooth: w(12),
-            seed_fb: w(18), seed_av: w(19), seed_ah: w(20), seed_af: w(21),
-            glottal: crate::sv::eng_data::VOICE_GLOTTAL[0],
-            jitter: crate::sv::eng_data::VOICE_JITTER[0],
-            key: 0, transpose: 0, core_rate: 11025,
-        };
+        let ctx = eng.render_config();
         let sentence = crate::sv::phonemize::slice_sentences("hello")[0].clone();
         let ring = eng.sentence_ring(&sentence).expect("ring");
         let frames = eng.frame_source.as_ref().unwrap().frames(&ring, preset, &eng.params).expect("frames");
@@ -722,6 +862,166 @@ mod tests {
         assert!(SvEngine::new().name().contains("full chain"));
     }
 
+    // ------------------------------------------------ B3 (profiles): the
+    // parameter-exactness chain preset→params→render-config, per the
+    // personality-row sync law decoded at SVENG32 0x1c2050b0-0x1c2051eb
+    // (render_config doc carries the full cite table).
+
+    /// RENDER CONFIG EXACTNESS: every mapped Ctx field equals the SELECTED
+    /// Win16 row's word — the exact sync-block mapping (row word → ctx).
+    #[test]
+    fn render_config_is_parameter_exact_to_the_selected_row() {
+        for (idx, preset) in super::super::presets::PRESETS_WIN16.iter().enumerate() {
+            let mut eng = SvEngine::new();
+            eng.set_param(ParamId::Personality, idx as i32).unwrap();
+            let c = eng.render_config();
+            let w = |i: usize| i32::from(preset.params[i]);
+            // rate/pitch: the seam's engine-unit slots, seeded by the
+            // reset with w2/w0 — verbatim (token-handler clamps only).
+            assert_eq!(i32::from(c.rate), w(2), "{}: ctx.rate", preset.name);
+            assert_eq!(i32::from(c.pitch), w(0), "{}: ctx.pitch", preset.name);
+            assert_eq!(i32::from(c.style), w(7), "{}: ctx.style", preset.name);
+            assert_eq!(i32::from(c.tract), w(3), "{}: ctx.tract", preset.name);
+            assert_eq!(i32::from(c.artic_eff), w(17), "{}: ctx.artic_eff", preset.name);
+            assert_eq!(i32::from(c.range), w(8), "{}: ctx.range", preset.name);
+            assert_eq!(i32::from(c.vmode), w(5), "{}: ctx.vmode", preset.name);
+            assert_eq!(i32::from(c.avb), w(22), "{}: ctx.avb", preset.name);
+            assert_eq!(i32::from(c.ahb), w(23), "{}: ctx.ahb", preset.name);
+            assert_eq!(i32::from(c.afb), w(24), "{}: ctx.afb", preset.name);
+            assert_eq!(i32::from(c.seed_fb), w(18), "{}: ctx.seed_fb", preset.name);
+            assert_eq!(i32::from(c.seed_av), w(19), "{}: ctx.seed_av", preset.name);
+            assert_eq!(i32::from(c.seed_ah), w(20), "{}: ctx.seed_ah", preset.name);
+            assert_eq!(i32::from(c.seed_af), w(21), "{}: ctx.seed_af", preset.name);
+            assert_eq!(i32::from(c.b1p), w(28), "{}: ctx.b1p", preset.name);
+            assert_eq!(i32::from(c.b2p), w(29), "{}: ctx.b2p", preset.name);
+            assert_eq!(i32::from(c.b3p), w(30), "{}: ctx.b3p", preset.name);
+            assert_eq!(i32::from(c.f1p), w(25), "{}: ctx.f1p", preset.name);
+            assert_eq!(i32::from(c.f2p), w(26), "{}: ctx.f2p", preset.name);
+            assert_eq!(i32::from(c.f3p), w(27), "{}: ctx.f3p", preset.name);
+            assert_eq!(i32::from(c.b1_amp), w(31), "{}: ctx.b1_amp", preset.name);
+            assert_eq!(i32::from(c.b2_amp), w(33), "{}: ctx.b2_amp", preset.name);
+            assert_eq!(i32::from(c.b1_bw), w(32), "{}: ctx.b1_bw", preset.name);
+            assert_eq!(i32::from(c.b2_bw), w(34), "{}: ctx.b2_bw", preset.name);
+            assert_eq!(i32::from(c.tone), w(6), "{}: ctx.tone", preset.name);
+            assert_eq!(i32::from(c.up_smooth), w(11), "{}: ctx.up_smooth", preset.name);
+            assert_eq!(i32::from(c.down_smooth), w(12), "{}: ctx.down_smooth", preset.name);
+            // (a) in the render_config doc: glottal/jitter are the row's
+            // OWN w4/w9 columns (SVctl32 op-0x32 reads the same words
+            // from its .data row mirror 0x1c0166ac+74·voice+{0,0xa}).
+            assert_eq!(i32::from(c.glottal), w(4), "{}: ctx.glottal", preset.name);
+            assert_eq!(i32::from(c.jitter), w(9), "{}: ctx.jitter", preset.name);
+            assert_eq!(i32::from(c.key), w(1), "{}: ctx.key", preset.name);
+            assert_eq!(c.transpose, 0, "{}: ctx.transpose", preset.name);
+            assert_eq!(c.core_rate, 11025);
+        }
+    }
+
+    /// The derivative eng_data voice tables are the 1998 rows' columns —
+    /// BOTH differ from the Win16 rows where §B retuned them, which is
+    /// exactly why render_config reads w4/w9 from the SELECTED row:
+    /// - glottal (w4): differs only for Choir Boy (Win16 2 vs 1998 3);
+    /// - jitter (w9): differs for Male (0 vs 7) and Giant Male (10 vs 20).
+    #[test]
+    fn voice_glottal_and_jitter_are_the_1998_row_columns() {
+        let w32 = &super::super::presets::reference_1998::PRESETS;
+        for (idx, preset) in super::super::presets::PRESETS_WIN16.iter().enumerate() {
+            assert_eq!(
+                super::super::eng_data::VOICE_GLOTTAL[idx],
+                w32[idx].params[4],
+                "{}: glottal column (1998)",
+                preset.name
+            );
+            assert_eq!(
+                super::super::eng_data::VOICE_JITTER[idx],
+                w32[idx].params[9],
+                "{}: jitter column (1998)",
+                preset.name
+            );
+        }
+        // The decisive deltas that make the 1998 arrays WRONG for the
+        // Win16 personalities:
+        assert_eq!(super::super::presets::PRESETS_WIN16[0].params[9], 0); // Male jitter
+        assert_eq!(w32[0].params[9], 7);
+        assert_eq!(super::super::presets::PRESETS_WIN16[4].params[9], 10); // Giant Male jitter
+        assert_eq!(w32[4].params[9], 20);
+        assert_eq!(super::super::presets::PRESETS_WIN16[19].params[4], 2); // Choir Boy glottal
+        assert_eq!(w32[19].params[4], 3);
+    }
+
+    /// SVSetRate/SVSetPitch are engine-UNIT overrides at the seam: they
+    /// reach the ctx verbatim (with the token handlers' domain clamps)
+    /// and the personality-first reset discards them again.
+    #[test]
+    fn rate_and_pitch_reach_the_ctx_as_engine_units() {
+        let mut eng = SvEngine::new();
+        eng.set_param(ParamId::Personality, 0).unwrap(); // Male 155/100
+        assert_eq!((eng.render_config().rate, eng.render_config().pitch), (155, 100));
+        eng.set_param(ParamId::Rate, 300).unwrap();
+        eng.set_param(ParamId::Pitch, 700).unwrap();
+        assert_eq!((eng.render_config().rate, eng.render_config().pitch), (300, 700));
+        // Reset discards (sv_synth.cpp:107-112).
+        eng.set_param(ParamId::Personality, 3).unwrap(); // Child 130/350
+        let c = eng.render_config();
+        assert_eq!((c.rate, c.pitch), (130, 350));
+        // The pitch clamp is the token handler's own (0x1c205177-0x1c20518b).
+        eng.set_param(ParamId::Pitch, 2000).unwrap();
+        assert_eq!(eng.render_config().pitch, 2000);
+    }
+
+    /// STAGE params→frames: the fn+0x04 duration law is voice-INDEPENDENT
+    /// — the same text expands to identical frames under every
+    /// personality (the preset words ride the fn+0x08 render config, not
+    /// the duration expander; frames.rs SvFrameExpander ignores the
+    /// preset arg by law).
+    #[test]
+    fn frames_are_voice_independent_across_personalities() {
+        let base: Vec<Vec<(u16, u16, u16)>> = (0..20i32)
+            .map(|idx| {
+                let mut eng = SvEngine::new();
+                eng.set_param(ParamId::Personality, idx).unwrap();
+                eng.frames_text("hello")
+                    .unwrap()
+                    .into_iter()
+                    .map(|f| (f.code, f.duration_ms, f.stress))
+                    .collect()
+            })
+            .collect();
+        for (idx, frames) in base.iter().enumerate().skip(1) {
+            assert_eq!(frames, &base[0], "personality {idx} frames diverged");
+        }
+    }
+
+    /// All 20 personalities render real, pairwise-DISTINCT audio from the
+    /// same utterance — the profiles' completeness gate (parameter law
+    /// only, no tuning).
+    #[test]
+    fn twenty_personalities_render_distinct_audio() {
+        let mut renders: Vec<(String, Vec<f32>)> = Vec::new();
+        for (idx, preset) in super::super::presets::PRESETS_WIN16.iter().enumerate() {
+            let mut eng = SvEngine::new();
+            eng.set_param(ParamId::Personality, idx as i32).unwrap();
+            let a = eng
+                .speak("hello", &VoiceSpec::default())
+                .unwrap_or_else(|e| panic!("{}: render failed: {e}", preset.name));
+            assert_eq!(a.sample_rate, 11025);
+            assert!(!a.samples.is_empty());
+            let rms = (a.samples.iter().map(|s| s * s).sum::<f32>() / a.samples.len() as f32)
+                .sqrt();
+            assert!(rms > 0.005, "{}: rendered RMS {rms} too quiet", preset.name);
+            renders.push((preset.name.to_string(), a.samples));
+        }
+        // Pairwise distinctness: 190/190 sample vectors differ.
+        let mut differing = 0;
+        for i in 0..renders.len() {
+            for j in i + 1..renders.len() {
+                if renders[i].1 != renders[j].1 {
+                    differing += 1;
+                }
+            }
+        }
+        assert_eq!(differing, 190, "all 20 voices must be audibly distinct");
+    }
+
     #[test]
     fn phonemize_text_is_real_and_speak_renders_it() {
         let eng = SvEngine::new();
@@ -756,21 +1056,7 @@ mod tests {
 fn l13_dump_events() {
     for (_name, text) in [("hello", "hello")] {
         let eng = SvEngine::new();
-        let preset = &crate::sv::presets::reference_1998::PRESETS[0];
-        let w = |i: usize| -> i16 { preset.params[i] };
-        let ctx = crate::sv::fn08::Ctx {
-                rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
-                pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
-                style: w(7), tract: w(3), artic_eff: w(17), range: w(8), vmode: w(5),
-                avb: w(22), ahb: w(23), afb: w(24),
-                seed_fb: w(18), seed_av: w(19), seed_ah: w(20), seed_af: w(21),
-                b1p: w(28), b2p: w(29), b3p: w(30), f1p: w(25), f2p: w(26), f3p: w(27),
-                b1_amp: w(31), b2_amp: w(33), b1_bw: w(32), b2_bw: w(34),
-                tone: w(6), up_smooth: w(11), down_smooth: w(12),
-                glottal: crate::sv::eng_data::VOICE_GLOTTAL[0],
-                jitter: crate::sv::eng_data::VOICE_JITTER[0],
-                key: 0, transpose: 0, core_rate: 11025,
-        };
+        let ctx = eng.render_config();
         let sentence = crate::sv::phonemize::slice_sentences(text)[0].to_string();
         let ring = eng.sentence_ring(&sentence).unwrap();
         let frames = eng.frame_source.as_ref().unwrap().frames(&ring, &crate::sv::presets::PRESETS_WIN16[0], &eng.params).unwrap();
@@ -800,8 +1086,8 @@ fn l13_dump_events() {
             em.reset_phoneme();
             em.apply_seeds(&ctx);
             em.begin_phoneme(rec.context, false, None);
-            em.load_targets(next_code, rec.context, rec.code as u8);
-            em.setup_amplitudes(&w_, true, &ctx);
+            em.load_targets(next_code, w_.next_ctx, rec.context, rec.code as u8);
+            em.setup_amplitudes(&w_, ctx.family_male, &ctx);
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
             em.fill_buffers(frames, &ctx);
             let av: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(7, k))).collect();
@@ -819,7 +1105,249 @@ fn l13_dump_events() {
             );
         }
     }
-
 }
 
+    // ==================================================================
+    // duration_api_tests (ticket B4) — the GetSpeechDuration-analog law:
+    // fn+0x04 ms → fn+0x08 frames → the CTL segment law → played words →
+    // executor ticks, bound to `speak`'s rendered audio so a clone-voiced
+    // play self-paces off the expander's durations.
+    // ==================================================================
+
+    /// The event list of a single-sentence text through the real chain
+    /// (the synthesize mapping, DSP skipped) — the duration tests' probe.
+    fn utterance_events(eng: &SvEngine, text: &str) -> Vec<crate::sv::ctl::CtlEvent> {
+        let ctx = eng.render_config();
+        let preset = &crate::sv::presets::PRESETS_WIN16[0];
+        let ring = eng.sentence_ring(text).expect("ring");
+        let frames = eng
+            .frame_source
+            .as_ref()
+            .expect("frames")
+            .frames(&ring, preset, &eng.params)
+            .expect("frames");
+        let recs: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| {
+                let vowel =
+                    crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                let mut flags = if vowel { 0x80 } else { 0 };
+                if f.stress != 0 {
+                    flags |= 0x30;
+                }
+                PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags,
+                    context: crate::sv::engine_tables::t4_feature(f.code),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                }
+            })
+            .collect();
+        let classes: Vec<u16> = frames
+            .iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+            .collect();
+        crate::sv::fn08::emit_utterance(&recs, &ctx, &classes)
+    }
+
+    /// The cafe walk decomposition, bound to the binary's laws: the fn08
+    /// event list walks from index 5 (the playhead law), each played
+    /// event contributes its OWN N (the CTL DIV chain over its +0x0a
+    /// byte), the final sentence pads to whole 0x2000 pump buffers, and
+    /// the executor tick law floors the words — and the whole stack
+    /// measures IDENTICALLY to speak()'s rendered audio (self-pacing).
+    #[test]
+    fn duration_cafe_hand_trace_matches_the_binary_law() {
+        let eng = SvEngine::new();
+        let ticks = eng.speech_duration_ticks("cafe").expect("duration");
+        let ms = eng.speech_duration_ms("cafe").expect("duration");
+        // the walk: played events × their own N, then the pump pad.
+        let events = utterance_events(&eng, "cafe");
+        assert!(events.len() >= 6, "the trim needs headroom");
+        assert_ne!(events[events.len() - 1].row_f1, 0, "the driver terminator closes the list");
+        assert_eq!(events[events.len() - 1].row_f1, 0xff, "byte[ev]==0xff at the final cursor");
+        assert!(
+            events[..events.len() - 1].iter().all(|ev| !matches!(ev.code, 1 | 2)),
+            "cafe carries no end-silence code — the walk covers events[5..]"
+        );
+        let played: u64 = events[5..events.len() - 1]
+            .iter()
+            .map(|ev| u64::try_from(super::super::frames::event_sample_count(11025, ev.dur)).unwrap())
+            .sum();
+        let padded = super::super::frames::pump_padded_words(played);
+        assert_eq!(
+            ticks,
+            u32::try_from(padded * 30 / 11025).unwrap(),
+            "ticks = floor(padded words × 30 / fs)"
+        );
+        assert_eq!(ms, u32::try_from(padded * 1000 / 11025).unwrap(), "ms = floor(padded × 1000 / fs)");
+        // self-pacing: speak()'s rendered audio measures the SAME numbers.
+        let a = eng.speak("cafe", &VoiceSpec::default()).expect("render");
+        assert_eq!(a.samples.len() as u64, padded, "audio = one padded pump stream");
+        assert_eq!(a.duration_ticks(), ticks);
+    }
+
+    /// Every speakable text self-paces: the API (no DSP) and the rendered
+    /// audio agree exactly, at the default rate and at 2× (rate word 300
+    /// → dur byte 150 → N 45, the event law 0x1c205ca0-0x1c205cb8 +
+    /// SVctl32 0x1c0069f0-0x1c006a12).
+    #[test]
+    fn duration_api_and_rendered_audio_agree_at_1x_and_2x() {
+        let texts = ["cafe", "hello", "cafe. hello. cafe. hello."];
+        for text in texts {
+            let eng = SvEngine::new();
+            let api = eng.speech_duration_ticks(text).expect("api ticks");
+            let audio = eng.speak(text, &VoiceSpec::default()).expect("render");
+            assert_eq!(audio.duration_ticks(), api, "1× self-pacing for {text:?}");
+            let mut fast = SvEngine::new();
+            fast.set_param(ParamId::Rate, 300).expect("rate 300 in domain");
+            let api_fast = fast.speech_duration_ticks(text).expect("api ticks 2×");
+            let audio_fast = fast.speak(text, &VoiceSpec::default()).expect("render 2×");
+            assert_eq!(audio_fast.duration_ticks(), api_fast, "2× self-pacing for {text:?}");
+            // the event dur byte law halves N, so the played time never
+            // grows with the rate word; the pump pad bounds the shrink
+            // from below (one 0x2000 buffer minimum per utterance).
+            assert!(api_fast <= api, "2× must not be slower: {text:?}");
+        }
+    }
+
+    /// The rate law is the dur-byte seed law: the same utterance at rate
+    /// word 300 seeds byte 150 where 155 seeds 77 (the fn+0x08 write
+    /// law 0x1c205ca0-0x1c205cb8), so every played event's N roughly
+    /// halves and the end-to-end duration lands at ~half — bounded by
+    /// the constant one-pump-buffer pad on short utterances.
+    #[test]
+    fn duration_two_x_halves_n_and_the_played_words() {
+        let eng = SvEngine::new();
+        let events150 = utterance_events(&eng, "cafe");
+        let mut fast = SvEngine::new();
+        fast.set_param(ParamId::Rate, 300).expect("rate 300 in domain");
+        let events300 = utterance_events(&fast, "cafe");
+        assert_eq!(events150.len(), events300.len(), "rate does not change the event count");
+        // the write law on the seeds: 155 → 77, 300 → 150 (N 89 vs 45).
+        assert_eq!(
+            super::super::frames::event_dur_byte(eng.render_config().rate),
+            77,
+            "rate word 155 seeds byte 77"
+        );
+        assert_eq!(
+            super::super::frames::event_dur_byte(fast.render_config().rate),
+            150,
+            "rate word 300 seeds byte 150"
+        );
+        let w150 = super::super::frames::played_words(&events150, 11025);
+        let w300 = super::super::frames::played_words(&events300, 11025);
+        assert!(w150 > 0);
+        let ratio = w300 as f64 / w150 as f64;
+        assert!(
+            (0.44..=0.56).contains(&ratio),
+            "played words {w150} → {w300} (ratio {ratio:.3}, expected ~half)"
+        );
+
+        // end-to-end: 16 sentences (played words dominate the pump pad).
+        let long = "cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe.";
+        let ms_150 = eng.speech_duration_ms(long).expect("ms at 150");
+        let ms_300 = fast.speech_duration_ms(long).expect("ms at 300");
+        let ms_ratio = f64::from(ms_300) / f64::from(ms_150);
+        assert!(
+            (0.49..=0.56).contains(&ms_ratio),
+            "2× rate: {ms_150} ms → {ms_300} ms (ratio {ms_ratio:.3}, expected ~half)"
+        );
+        // self-pacing on the long text, API-side: 2× lands at ~half —
+        // the constant one-pump-buffer pad (~11 ticks) lifts the fast
+        // number above the naive half (393 → ~204, not 196).
+        let t_150 = eng.speech_duration_ticks(long).expect("ticks at 150");
+        let t_300 = fast.speech_duration_ticks(long).expect("ticks at 300");
+        let tick_ratio = f64::from(t_300) / f64::from(t_150);
+        assert!(
+            (0.49..=0.56).contains(&tick_ratio),
+            "{t_150} ticks → {t_300} ticks at 2× (ratio {tick_ratio:.3})"
+        );
+    }
+
+
+    /// The API's error surface mirrors speak's real-text path — never a
+    /// guessed duration for unspeakable input.
+    #[test]
+    fn duration_errors_mirror_the_speak_surface() {
+        let eng = SvEngine::new();
+        assert_eq!(
+            eng.speech_duration_ticks("").unwrap_err(),
+            "sv: no speakable sentence in input"
+        );
+        assert_eq!(
+            eng.speech_duration_ticks("!!!!").unwrap_err(),
+            eng.speak("!!!!", &VoiceSpec::default()).unwrap_err()
+        );
+    }
+
+    /// The plausibility table (words → durations at rate word 155 =
+    /// the Male preset default, and at 2× = rate word 300): per row —
+    /// the expander's Σ(fn+0x04 ms), the fn08 event count, the PLAYED
+    /// words (the walked stream, pre-pad), the returned (padded) words
+    /// and the ms/ticks both rates. The single-word rows show the pump
+    /// buffer law (a short utterance still returns ≥ 1 pad buffer);
+    /// the sentence rows show the played-word scaling.
+    /// `cargo test -p hwh-tts --lib -- --ignored --nocapture
+    /// duration_plausibility_table` prints it (the committed assertions
+    /// above carry the law; this is the evidence table generator).
+    #[test]
+    #[ignore]
+    fn duration_plausibility_table() {
+        const WORDS: [&str; 8] = [
+            "cafe", "hello", "dance", "homework", "wonderful", "saturday", "biology", "peanut",
+        ];
+        const SENTENCES: [&str; 3] = [
+            "hello is this lilly this is gary",
+            "i was just calling to ask for the homework in math",
+            "cafe. cafe. cafe. cafe. cafe. cafe. cafe. cafe.",
+        ];
+        println!(
+            "text                           Σms  evts | rate 155: played  words    ms ticks | rate 300: played  words    ms ticks"
+        );
+        for text in WORDS.into_iter().chain(SENTENCES) {
+            let eng = SvEngine::new();
+            let per_sentence = |eng: &SvEngine| -> Vec<Vec<crate::sv::ctl::CtlEvent>> {
+                super::super::phonemize::slice_sentences(text)
+                    .iter()
+                    .map(|s| utterance_events(eng, s))
+                    .collect()
+            };
+            let lists = per_sentence(&eng);
+            let evts: usize = lists.iter().map(|l| l.len()).sum();
+            let played150: u64 = lists.iter().map(|l| super::super::frames::played_words(l, 11025)).sum();
+            let (t150, m150, w150) = match (eng.speech_duration_ticks(text), eng.speech_duration_ms(text)) {
+                (Ok(t), Ok(m)) => (t, m, eng.played_word_count(text).unwrap_or(0)),
+                _ => {
+                    println!("{text:<28}  — no LTS coverage");
+                    continue;
+                }
+            };
+            let sum_ms: u32 = super::super::phonemize::slice_sentences(text)
+                .iter()
+                .map(|s| {
+                    eng.frames_text(s)
+                        .expect("frames")
+                        .iter()
+                        .map(|f| u32::from(f.duration_ms))
+                        .sum::<u32>()
+                })
+                .sum();
+            let mut fast = SvEngine::new();
+            fast.set_param(ParamId::Rate, 300).expect("300");
+            let lists300 = per_sentence(&fast);
+            let played300: u64 =
+                lists300.iter().map(|l| super::super::frames::played_words(l, 11025)).sum();
+            let (t300, m300, w300) = (
+                fast.speech_duration_ticks(text).expect("t2x"),
+                fast.speech_duration_ms(text).expect("m2x"),
+                fast.played_word_count(text).unwrap_or(0),
+            );
+            println!(
+                "{text:<28} {sum_ms:4} {evts:4} | {played150:8} {w150:6} {m150:6} {t150:5} | {played300:8} {w300:6} {m300:6} {t300:5}"
+            );
+        }
+    }
 }

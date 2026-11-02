@@ -329,17 +329,22 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     // Text surfaces (readout 002, ticket 003): the op-9 title while its
     // hold window is open (wrap-aware: until > tick in 16-bit space), and
     // the op-5 caption page for the CURRENT tick. The caption PAGE SOURCE
-    // is per-walk (ticket L3): a walk carrying the play's own runtime
-    // oracle (`para_lut`) draws the play's OWN para text over the oracle's
-    // measured windows (`captions::runtime_page_at` — the uniform paging
-    // fallback, [VERIFY] audio-driven law, captions.rs); the demo walk (no
-    // oracle) draws the frame-pinned demo page LUT behind
-    // `captions_enabled` — LUT only, never a derived page, byte-identical
-    // to the pre-L3 band (the ticket's no-regression gate). A walk with
-    // neither source draws no caption (the absent-LUT state: wrong content
-    // must never draw — ticket 001). Between-window ticks draw no caption.
-    // The title band origin is per-play measured (readout 000 §4: demo
-    // 134, 005 110).
+    // is per-walk (ticket L3 + ticket A1): (1) THE ARMED PAGES — under
+    // injection, the pages the walk armed for the paras the LUT page path
+    // cannot draw (injected marker rows, floored paras, silent directions
+    // — `EngineState::caption_pages`, ticket A1's owner finding #2: the
+    // tick-keyed LUT would desync once pacing is audio-driven, so the
+    // pages bind to the EXECUTED windows instead); (2) a walk carrying the
+    // play's own runtime oracle (`para_lut`, no injections) draws the
+    // play's OWN para text over the oracle's measured windows
+    // (`captions::runtime_page_at` — the uniform paging fallback, [VERIFY]
+    // audio-driven law, captions.rs); (3) the demo walk (no oracle) draws
+    // the frame-pinned demo page LUT behind `captions_enabled` — LUT only,
+    // never a derived page, byte-identical to the pre-L3 band (the
+    // no-regression gate). A walk with neither source draws no caption
+    // (the absent-LUT state: wrong content must never draw — ticket 001).
+    // Between-window ticks draw no caption. The title band origin is
+    // per-play measured (readout 000 §4: demo 134, 005 110).
     let title = match &state.title_active {
         Some((text, until))
             if *until == crate::timeline::TITLE_PERSIST_TICKS
@@ -349,15 +354,23 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         }
         _ => None,
     };
-    let caption = match state.para_lut.as_ref() {
-        Some(lut) => crate::captions::runtime_page_at(lut, state.last_tick)
-            .map(|text| hwh_host::CaptionLine { text }),
-        None if state.captions_enabled => {
-            crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
-                text: text.to_string(),
-            })
-        }
-        None => None,
+    let armed_caption = state
+        .caption_pages
+        .iter()
+        .find(|p| state.last_tick >= p.start && state.last_tick < p.end)
+        .map(|p| p.text.clone());
+    let caption = match armed_caption {
+        Some(text) => Some(hwh_host::CaptionLine { text }),
+        None => match state.para_lut.as_ref() {
+            Some(lut) => crate::captions::runtime_page_at(lut, state.last_tick)
+                .map(|text| hwh_host::CaptionLine { text }),
+            None if state.captions_enabled => {
+                crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
+                    text: text.to_string(),
+                })
+            }
+            None => None,
+        },
     };
     let text_layer = hwh_host::TextLayer {
         caption,
@@ -418,21 +431,29 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                 layers.push((a.z, a.slot, gx + ex, gy + ey, eye.image));
             }
             // THE MOUTH overlay (readout 000 §2 — the paramount law): the
-            // armed speaker window + an OPEN word slot draws the band-30
+            // armed speaker window + a viseme row si ≠ 0 draws the band-30
             // viseme cel as an extra actor layer AFTER its body (same z →
             // the stable sort keeps them adjacent), BEFORE the dressing.
-            // The SET is the mood's EXPR w2 (law 9 — Gary mood 7 speaks
-            // set 2's 16442; unmapped mood → set 0). CLOSED draws nothing;
-            // the body NEVER flips to +50 for speech (golden-falsified,
-            // readout §2.2).
+            // The si is the PER-PHONEME stream's row under injection (the
+            // MAIN16 select's jump-table law, mouth.rs) and the uniform
+            // fallback's shape otherwise; si 0 = CLOSED draws nothing (the
+            // reset frame — the body's own mouth). The SET is the mood's
+            // EXPR w2 (law 9 — Gary mood 7 speaks set 2's 16442; unmapped
+            // mood → set 0). The body NEVER flips to +50 for speech
+            // (golden-falsified, readout §2.2).
             if let Some(m) = &state.mouth {
-                if m.slot == a.slot && crate::mouth::mouth_open_at(m, state.last_tick) == Some(true)
-                {
+                let slot = m.slot;
+                let si = if slot == a.slot {
+                    crate::mouth::mouth_viseme_at(m, state.last_tick)
+                } else {
+                    None
+                };
+                if let Some(si) = si.filter(|si| *si != 0) {
                     if let Some(mouth) =
-                        cels.actor_mouth_cel(a.slot, a.resolved_pose(), a.armed(), a.mood)
+                        cels.actor_mouth_cel(slot, a.resolved_pose(), a.armed(), a.mood, si)
                     {
                         let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
-                        layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));
+                        layers.push((a.z, slot, gx + mx, gy + my, mouth.image));
                     }
                 }
             }
@@ -465,6 +486,82 @@ fn wrap_after(candidate: u16, base: u16) -> bool {
     candidate != base && candidate.wrapping_sub(base) < 0x8000
 }
 
+/// THE POST-CROSSING ARM (ticket A1): called by the walk right after
+/// `Timeline::text_crossed` on a meaningful-text segment. Under
+/// INJECTION this (a) re-arms the injected para's mouth with the FINAL
+/// (voice-open) window + the per-phoneme viseme timeline (the op-7 arm
+/// bound the provisional pre-rebase window), and (b) arms the caption
+/// pages for every para the LUT page paths cannot draw (injected /
+/// floored / direction — `EngineState::caption_pages`). Without
+/// injections nothing arms: the LUT paths run byte-identical (the
+/// zero-delta gate). `mouth_tables` collects the armed timelines (the
+/// evidence table).
+fn arm_after_text_crossing(
+    timeline: &mut Timeline,
+    state: &mut EngineState,
+    line_text: &Option<(usize, String)>,
+    bound_floor: Option<u16>,
+    mouth_tables: &mut Vec<MouthTableRec>,
+) {
+    let has_injections = state
+        .para_lut
+        .as_ref()
+        .is_some_and(|lut| !lut.injected.is_empty());
+    if !has_injections {
+        return;
+    }
+    let Some((_, text)) = line_text else {
+        return;
+    };
+    let injected = timeline.line_marker().is_some();
+    let direction = timeline.line_is_direction();
+    let floored = bound_floor.is_some();
+    // (a) THE INJECTED MOUTH: final window + per-phoneme timeline (the
+    // uniform fallback inside `phoneme_timeline`'s None when no phonemes
+    // exist — digits etc.).
+    if injected {
+        if let (Some(w), Some(slot)) = (timeline.line_window(), timeline.line_speaker()) {
+            let phonemes = crate::mouth::phoneme_timeline(text, w.1 - w.0);
+            if let Some(ph) = &phonemes {
+                // The evidence table: slices as tick spans.
+                let mut slices: Vec<(u16, u16, u8)> = ph
+                    .windows(2)
+                    .map(|p| (p[0].offset, p[1].offset, p[0].si))
+                    .collect();
+                if let Some(last) = ph.last() {
+                    slices.push((last.offset, w.1 - w.0, last.si));
+                }
+                mouth_tables.push(MouthTableRec {
+                    para: crate::paras::normalize_para_text(text)
+                        .chars()
+                        .take(64)
+                        .collect(),
+                    window: w,
+                    slices,
+                });
+            }
+            state.mouth = Some(crate::mouth::MouthArm {
+                slot,
+                start: w.0,
+                end: w.1,
+                phonemes,
+            });
+            state.para_window = Some(w);
+        }
+    }
+    // (b) THE CAPTION PAGES: the para's own text over its executed window.
+    if injected || direction || floored {
+        if let Some(w) = timeline.line_display_window() {
+            let key = crate::paras::normalize_para_text(text);
+            if !key.is_empty() && w.1 > w.0 {
+                state.caption_pages.extend(crate::captions::pages_over_window(
+                    &key, w.0, w.1,
+                ));
+            }
+        }
+    }
+}
+
 fn queue_stage_rect(host: &mut HeadlessHost) -> Result<(), ApplyError> {
     // v0: the whole stage is dirty after a restage (one rect; the engine's
     // finer-grained rects are the FUN_1120_1c90 band, P1 host already
@@ -479,6 +576,21 @@ fn queue_actor_rect(host: &mut HeadlessHost, x: i16, _y: i16) -> Result<(), Appl
     let _ = x;
     host.queue_rect(hwh_host::Rect::new(0, 0, 640, 455))
         .map_err(|_| ApplyError::RectCap(hwh_host::TOO_MANY_RECTS))
+}
+
+/// One armed per-phoneme mouth timeline (ticket A1 evidence): the armed
+/// para's normalized text prefix, its FINAL (voice-open) window and the
+/// delivered viseme slices — slice i runs [slice.tick_from, slice.tick_to)
+/// showing viseme row `si` (the readout's mouth-timeline table rows).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MouthTableRec {
+    /// The armed para text (whitespace-normalized), truncated for print.
+    pub para: String,
+    /// The FINAL window [start, end) the timeline rides (voice-open based
+    /// under injection).
+    pub window: (u16, u16),
+    /// The per-slice rows: (tick_from, tick_to, si).
+    pub slices: Vec<(u16, u16, u8)>,
 }
 
 /// Walk statistics from [`walk_play`].
@@ -498,6 +610,10 @@ pub struct WalkStats {
     /// The executed LINE UNITS (the per-entry evidence: arrival/completion/
     /// speech-open per line — the pacing gate reads this).
     pub lines: Vec<crate::timeline::LineRec>,
+    /// The per-phoneme mouth timelines armed during the walk (ticket A1 —
+    /// the mouth-timeline table evidence; injected paras only — the
+    /// uniform fallback paras have no phoneme stream).
+    pub mouth_tables: Vec<MouthTableRec>,
 }
 
 /// Progress fired by [`walk_play`]: either an applied command at its stamp
@@ -566,6 +682,8 @@ pub fn walk_play_opt(
     // rather than drawing wrong content (ticket 001).
     state.captions_enabled = state.para_lut.is_none();
     let lut_min = state.para_lut.as_ref().map(|l| l.min_len());
+    // The per-phoneme mouth timelines armed this walk (ticket A1 evidence).
+    let mut mouth_tables: Vec<MouthTableRec> = Vec::new();
     let mut last: u16 = timeline.tick();
     let mut monotonic = true;
     let mut index = 0usize;
@@ -682,6 +800,14 @@ pub fn walk_play_opt(
             timeline.begin_line(para_line);
             // Bind BEFORE any text crossing (the speech-open computes at
             // the first Text segment): runtime LUT → baked table → floor.
+            // THE STAGE DIRECTION (ticket A1): a chunk-head line with
+            // meaningful text and NO op-7 (`line_text` keyed usize::MAX)
+            // is a direction for the actors — HHI_FORMAT.md's op-7 law
+            // (speech is op-7-bound text) + the demo caption LUT pages
+            // [315,885) (the display side). It binds its LUT window
+            // verbatim for PACING + CAPTIONS — never a speech cue, never
+            // an injection, never a mouth.
+            let is_direction = matches!(&line_text, Some((usize::MAX, _)));
             let mut bound_window: Option<(u16, u16)> = None;
             // The floor binding must survive the op-7 arm's re-bind below
             // (bind_para(None, None) would CLOBBER it — the 4 floored 005
@@ -696,9 +822,19 @@ pub fn walk_play_opt(
                         crate::paras::para_window(text).map(|w| (w.start, w.end))
                     });
                 match resolved {
+                    Some(w) if is_direction => {
+                        bound_window = Some(w);
+                        timeline.bind_direction(Some(w));
+                    }
                     Some(w) => {
                         bound_window = Some(w);
                         timeline.bind_para(Some(w), None);
+                    }
+                    None if is_direction => {
+                        // A direction that misses text identity still
+                        // rides the cursor (no floor — it never speaks;
+                        // zero-time is honest for a silent line).
+                        timeline.bind_direction(None);
                     }
                     None => {
                         // FLOOR: the play's own LUT minimum — zero-time
@@ -732,6 +868,21 @@ pub fn walk_play_opt(
                         // speech, close the head gate, or anchor tail ops.
                         if bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n') {
                             timeline.text_crossed();
+                            // THE POST-CROSSING ARM (ticket A1): the
+                            // injected para's window is now REBASED onto
+                            // its voice open (timeline::text_crossed) —
+                            // re-arm the mouth with the FINAL window and
+                            // the per-phoneme viseme timeline, and arm the
+                            // caption pages the LUT page paths cannot
+                            // draw. The op-7 arm below stays the LUT-path
+                            // law (the demo zero-delta gate).
+                            arm_after_text_crossing(
+                                timeline,
+                                &mut state,
+                                &line_text,
+                                bound_floor,
+                                &mut mouth_tables,
+                            );
                         }
                         continue;
                     }
@@ -806,18 +957,27 @@ pub fn walk_play_opt(
                 // per-line arm set, first op-2 wins) and arms the speech
                 // mouth for its bound LUT window (readout 000 §2 — the v0
                 // arm law, kept: the in-line snapshots consume the window).
+                // INJECTED paras (ticket A1): the bound window is the
+                // sentinel MARKER pair here — the real window only exists
+                // after the text crossing's rebase, so the op-7 arms
+                // NOTHING (no mouth, no para_window) and the post-crossing
+                // arm installs the final window + per-phoneme stream.
                 if cmd.op == 7 {
                     state.line_armed_moods.clear();
-                    if let Some((start, end)) = bound_window {
+                    let injected = bound_window.is_some_and(|w| w.0 >= crate::paras::MARKER_BASE);
+                    if let Some((start, end)) = bound_window.filter(|_| !injected) {
                         let slot = cmd
                             .args
                             .first()
                             .and_then(|a| a.parse::<i16>().ok())
                             .unwrap_or(0);
                         state.para_window = Some((start, end));
-                        state.mouth = Some(crate::state::MouthArm { slot, start, end });
+                        state.mouth =
+                            Some(crate::mouth::MouthArm::uniform(slot, start, end));
                         recompose(&state, cels, host);
                     } else {
+                        // Injected (the post-crossing arm owns the mouth)
+                        // or unbound: nothing arms here.
                         state.para_window = None;
                         state.mouth = None;
                     }
@@ -886,6 +1046,7 @@ pub fn walk_play_opt(
     stats.actors_staged = state.actors.len();
     stats.para_unbound = timeline.take_notes();
     stats.lines = std::mem::take(&mut timeline.lines);
+    stats.mouth_tables = std::mem::take(&mut mouth_tables);
     Ok(stats)
 }
 
@@ -945,6 +1106,99 @@ fn head_gate_run(segs: &[Segment], ls: usize, si: usize, le: usize) -> bool {
         }
     }
     true // the group runs to the line end (the beat case)
+}
+
+/// The play's STAGE-DIRECTION text keys (ticket A1): the normalized chunk
+/// head texts — meaningful text in a line that opens with NO op-7 (the
+/// same classification the walk binds through
+/// `Timeline::bind_direction`). The synthesis pre-pass
+/// (`hwh-play-audio --voice-engine`) skips these keys: directions are
+/// silent instructions, never voiced (owner finding #1).
+pub fn stage_direction_keys(play: &hwh_hhi::Play) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for chunk in play.chunks() {
+        let segs = &chunk.segments;
+        let mut ls = 0usize;
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        // The walk's own line split (op-7 starts a line; op-18/16 close).
+        let mut has_text = false;
+        let mut has_title = false;
+        let mut has_stage = false;
+        for (i, seg) in segs.iter().enumerate() {
+            match seg {
+                Segment::Text(bytes) => {
+                    if bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n') {
+                        has_text = true;
+                    }
+                }
+                Segment::Command(c) => match c.op {
+                    7 => {
+                        if i > ls {
+                            ranges.push((ls, i));
+                        }
+                        ls = i;
+                        has_text = false;
+                        has_title = false;
+                        has_stage = false;
+                    }
+                    9 => has_title = true,
+                    18 | 16 => {
+                        let closes = has_text || has_title || has_stage;
+                        has_stage = true;
+                        if closes {
+                            ranges.push((ls, i + 1));
+                            ls = i + 1;
+                            has_text = false;
+                            has_title = false;
+                            has_stage = false;
+                        }
+                    }
+                    5 => {
+                        if let Some(id) = c.args.first().and_then(|a| a.parse::<i16>().ok()) {
+                            if crate::timeline::is_soundtrack(id) {
+                                has_stage = has_stage || has_text || has_title;
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+            }
+        }
+        if ls < segs.len() {
+            ranges.push((ls, segs.len()));
+        }
+        for (ls, le) in ranges {
+            // Direction = the line opens with NO op-7 and carries
+            // meaningful text (the walk's chunk-head branch).
+            let opens_op7 = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
+            if opens_op7 {
+                continue;
+            }
+            let mut text = String::new();
+            for seg in &segs[ls..le] {
+                match seg {
+                    Segment::Text(bytes) => {
+                        text.push_str(&String::from_utf8_lossy(bytes))
+                    }
+                    Segment::Command(c) if c.op == 17 => {
+                        if let Some(surface) = c.args.first() {
+                            let spoken: String = hwh_hhi::unescape(surface)
+                                .chars()
+                                .filter(|c| !c.is_control())
+                                .collect();
+                            text.push_str(&spoken);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let key = crate::paras::normalize_para_text(&text);
+            if !key.is_empty() {
+                out.insert(key);
+            }
+        }
+    }
+    out
 }
 
 /// Attach to each op 7 the text of the para it opens: the Text spans (plus

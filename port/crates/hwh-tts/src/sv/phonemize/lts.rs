@@ -27,7 +27,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use super::tables::{LTS_DB, POOL_START};
+use super::tables::LTS_DB;
 
 /// One matched LTS entry's output.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,11 +39,43 @@ pub struct Match {
 }
 
 /// The LTS database matcher.
-#[derive(Default)]
 pub struct Lts {
+    /// The database in force. The DEFAULT is the SVENG32 extraction
+    /// ([`LTS_DB`], the L8-gated law); [`Lts::svtran`] switches to the
+    /// 16-bit game database (B2: svtran.dll segs 2..30 = the
+    /// HH-authoritative table set). The scan law is identical over both —
+    /// superscan from the first pool to the end of the db.
+    db: &'static [u8],
     /// Entries skipped because they use test chars this port has not
     /// proven. Diagnostic only — the engine never guesses them.
     pub deferred: AtomicU32,
+}
+
+impl Default for Lts {
+    fn default() -> Self {
+        Self {
+            db: LTS_DB,
+            deferred: AtomicU32::new(0),
+        }
+    }
+}
+
+impl Lts {
+    /// The matcher over the 16-bit svtran.dll database — the table set
+    /// Hollywood High actually loads ([`crate::sv::svtran::SVTRAN_DB`]).
+    #[must_use]
+    pub fn svtran() -> Self {
+        Self {
+            db: crate::sv::svtran::SVTRAN_DB,
+            deferred: AtomicU32::new(0),
+        }
+    }
+
+    /// The database this matcher scans.
+    #[must_use]
+    pub fn database(&self) -> &'static [u8] {
+        self.db
+    }
 }
 
 impl Lts {
@@ -62,18 +94,21 @@ impl Lts {
     /// the binary can reach; priority among shadow duplicates is the
     /// port's longest-match law.
     pub fn lookup(&self, text: &[u8], cursor: usize) -> Option<Match> {
-        let start = POOL_START.iter().find(|(c, _)| *c == b'A').map(|(_, o)| *o)?;
-        self.scan_pool(start, text, cursor)
+        // the scan start = the first pool head: SVENG32 POOL_START['A'] =
+        // db offset 2; the 16-bit concat's first pool (SEC1) also sits at
+        // offset 2 (each pool segment starts `\\` + entries)
+        self.scan_pool(2, text, cursor)
     }
 
     fn scan_pool(&self, start: u32, text: &[u8], cursor: usize) -> Option<Match> {
+        let db = self.db;
         let mut p = start as usize;
         let mut best: Option<Match> = None;
-        while p < LTS_DB.len() {
-            while p < LTS_DB.len() && LTS_DB[p] != b'[' {
+        while p < db.len() {
+            while p < db.len() && db[p] != b'[' {
                 p += 1;
             }
-            if p >= LTS_DB.len() {
+            if p >= db.len() {
                 break;
             }
             if let Some(m) = self.try_entry(p, text, cursor) {
@@ -88,11 +123,12 @@ impl Lts {
     }
 
     fn try_entry(&self, p: usize, text: &[u8], cursor: usize) -> Option<Match> {
+        let db = self.db;
         // forward pattern until `]`
         let mut q = p + 1;
         let mut consumed = 0usize;
-        while q < LTS_DB.len() && LTS_DB[q] != b']' {
-            let db = LTS_DB[q];
+        while q < db.len() && db[q] != b']' {
+            let db = db[q];
             let ic = *text.get(cursor + consumed)?;
             if fold(db) != fold(ic) {
                 return None;
@@ -100,16 +136,16 @@ impl Lts {
             consumed += 1;
             q += 1;
         }
-        if q >= LTS_DB.len() {
+        if q >= db.len() {
             return None;
         }
         // backward context: bytes before `[`, stopping at \ ` =
         let mut b_i = p;
         let mut in_i = cursor;
-        while b_i > 0 && !matches!(LTS_DB[b_i - 1], b'\\' | b'`' | b'=') {
-            let db = LTS_DB[b_i - 1];
+        while b_i > 0 && !matches!(db[b_i - 1], b'\\' | b'`' | b'=') {
+            let dbb = db[b_i - 1];
             let ic = if in_i == 0 { return None } else { text[in_i - 1] };
-            if fold(db) != fold(ic) {
+            if fold(dbb) != fold(ic) {
                 return None;
             }
             b_i -= 1;
@@ -117,8 +153,8 @@ impl Lts {
         }
         // post-`]` tests until `=`
         let mut r = q + 1;
-        while r < LTS_DB.len() && LTS_DB[r] != b'=' {
-            match LTS_DB[r] {
+        while r < db.len() && db[r] != b'=' {
+            match db[r] {
                 b'#' => {
                     let next = *text.get(cursor + consumed)?;
                     if !next.is_ascii_digit() {
@@ -134,16 +170,16 @@ impl Lts {
             }
             r += 1;
         }
-        if r >= LTS_DB.len() {
+        if r >= db.len() {
             return None;
         }
         // phonemes until terminator
         let s = r + 1;
         let mut e = s;
-        while e < LTS_DB.len() && !matches!(LTS_DB[e], b'\\' | b'`') {
+        while e < db.len() && !matches!(db[e], b'\\' | b'`') {
             e += 1;
         }
-        let phonemes = String::from_utf8_lossy(&LTS_DB[s..e]).trim().to_string();
+        let phonemes = String::from_utf8_lossy(&db[s..e]).trim().to_string();
         Some(Match { consumed, phonemes })
     }
 }

@@ -600,6 +600,7 @@ dependencies = [
  "hwh-assets",
  "hwh-hhi",
  "hwh-host",
+ "hwh-tts",
 ]
 
 [[package]]

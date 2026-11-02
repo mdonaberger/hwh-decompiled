@@ -219,6 +219,16 @@ fn pages_of_row(text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
         .collect()
 }
 
+/// Page one para over an EXECUTED window (ticket A1): the walk arms this
+/// for the paras the runtime-LUT page path cannot draw — INJECTED paras
+/// (marker rows never match real ticks), FLOORED paras (no row at all)
+/// and STAGE DIRECTIONS (markered rows that never speak). The law is the
+/// LUT-row law verbatim ([`pages_of_row`]): the para text paged by the
+/// uniform split, the window divided evenly on the integer lattice.
+pub fn pages_over_window(text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
+    pages_of_row(text, start, end)
+}
+
 /// The play's own caption pages over the oracle's windows (each row's key
 /// IS the para text, `paras::normalize_para_text` form; empty rows page to
 /// nothing). Test/verification view of exactly what [`runtime_page_at`]

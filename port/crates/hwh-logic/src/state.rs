@@ -420,6 +420,18 @@ pub struct EngineState {
     /// the walk disables the surface rather than drawing wrong content
     /// (ticket 001 — the absent-LUT state; [VERIFY] paging law stays open).
     pub captions_enabled: bool,
+    /// THE INJECTED caption pages (ticket A1 — the owner's finding #2):
+    /// pages the walk armed for the paras the runtime-LUT page path cannot
+    /// draw — INJECTED paras (their table row is a sentinel marker, so
+    /// `captions::runtime_page_at` never matches real ticks), FLOORED paras
+    /// (no table row at all) and STAGE DIRECTIONS (their row was markered
+    /// by the injection builder even though the direction never speaks).
+    /// Each para's text pages over ITS EXECUTED window
+    /// ([`captions::pages_over_window`] — the uniform paging law). Under
+    /// injection these pages are the caption source (checked before the
+    /// LUT paths); with no injection the field stays empty and the demo
+    /// LUT / runtime-LUT paths run byte-identical (the zero-delta gate).
+    pub caption_pages: Vec<crate::captions::RuntimePage>,
     /// The walk's stream-context feed for the op-9 SURFACE law (ticket 002
     /// closure): TRUE iff the line carries meaningful text AFTER the op-9 —
     /// the corpus's one such title (demo T1) clears at the R3 hold 60;

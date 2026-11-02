@@ -595,6 +595,111 @@ impl super::engine::FrameSource for SvFrameExpander {
     }
 }
 
+// ======================================================================
+// The duration→time law (ticket B4): how the fn+0x04 millisecond values
+// become PLAYED time. This is the law behind the ENGINE's
+// GetSpeechDuration cell (MAIN16 seg 1158 fn44 @0x2f79 — a plain reader
+// of the ParaToken +0x88 cell; the SV layer filled it), i.e. how a
+// HH-shaped player self-paces a clone-voiced play.
+// ======================================================================
+
+/// fn+0x08's per-event duration byte (the WRITE law, SVENG32
+/// 0x1c205ca0-0x1c205cb8, disasm-verified 2026-11-02):
+///
+/// ```text
+/// ax = word[ctx+0x44]         ; the rate word (SVSetRate / preset w2)
+/// shr ax, 1                   ; halve
+/// cmp ax, 1 / ja / mov ax, 1  ; max(1, ·)  (unsigned)
+/// mov byte[ev+0xa], al        ; BYTE store — rate ≥ 512 wraps like
+///                             ; the binary
+/// ```
+///
+/// The engine's own per-frame timing wobbles the byte around this seed
+/// (the fn+0x08 frame law writes the byte per frame — see the rendered
+/// streams: 72..84 at rate word 150); this function is the seed, not
+/// the per-frame value. Rate word 150 → 75; 300 (2×) → 150.
+#[must_use]
+pub fn event_dur_byte(rate_word: i16) -> u8 {
+    let half = ((u16::try_from(rate_word).unwrap_or(0) >> 1) & 0xff) as u8;
+    half.max(1)
+}
+
+/// The per-event segment length N in CORE samples (SVctl32
+/// .text+0x69f0-0x6a12, disasm-verified 2026-11-02) — the READ law the
+/// sample loop applies to each event's own +0x0a byte:
+///
+/// ```text
+/// eax = dword[WORK+0x48]      ; the core rate — 8000 or 11025 only
+///                             ; (SV-param sync 0x1c0105cc-0x1c0105e3;
+///                             ; 22050 doubles the OUTPUT units, the
+///                             ; core stays 11025)
+/// mul word[0x1c01512c]        ; ×150  (word @ file 0x1352c)
+/// div word[0x1c01512e]        ; ÷60   (word @ file 0x1352e)
+/// cx = max(1, byte[ev+0xa]) << 1
+/// div cx                      ; dx zeroed first (0x1c006a01) — unsigned
+/// N = q2 >> 1                 ; shr ax,1 (0x1c006a0f)
+/// ```
+///
+/// Every division truncates; this helper keeps the same order and
+/// truncation. Byte 75 (rate 150) → N 91 @11025; byte 150 (rate 300,
+/// 2×) → N 45.
+#[must_use]
+pub fn event_sample_count(core_rate: u32, dur_byte: u8) -> usize {
+    let dur = u32::from(dur_byte.max(1)); // the CTL's `cmp ax,1 / ja` floor
+    let q1 = (u64::from(core_rate) * 150) / 60;
+    let q2 = q1 / u64::from(dur * 2);
+    (q2 >> 1) as usize
+}
+
+/// The played (audible) 16-bit WORD count of one rendered utterance —
+/// `CtlRenderer::render_events`' walk law without the sampling:
+///
+/// - the utterance init parks the cursor at `[WORK+0xfa]+0x80` (index 4,
+///   SVctl32 0x1c0063a9-0x1c0063b4) and the per-event fetch PRE-ADVANCES
+///   (`esi = [0xfe]+0x20` … `[0xfe] = esi`, 0x1c0069c4-0x1c0069ea), so
+///   the first candidate is event index 5 — the first five written
+///   events never play;
+/// - each played event contributes `N = event_sample_count(core_rate,
+///   ev.dur)` words — the event's OWN +0x0a byte (`movzx cx,
+///   byte[esi+0xa]`, 0x1c006a04; fn+0x08 writes it per frame, so N
+///   varies within an utterance); 16-bit output is one word per core
+///   sample (.text+0x685b+);
+/// - exits: `byte[ev] == 0xff` (the driver's terminator written at
+///   fn+0x08's final cursor, SVctl32 0x1c007e0f-0x1c007e25 / fetch test
+///   0x1c0069cd-0x1c0069d0) or the PREVIOUS event's code in {1, 2}
+///   (byte[ev-0x35], 0x1c0069d6-0x1c0069e4 — an end-silence code stops
+///   playback before the next event).
+#[must_use]
+pub fn played_words(events: &[super::ctl::CtlEvent], core_rate: u32) -> u64 {
+    let mut prev_code: Option<u8> = None;
+    let mut words = 0u64;
+    for ev in events.iter().skip(5) {
+        if ev.row_f1 == 0xff {
+            break;
+        }
+        if matches!(prev_code, Some(1 | 2)) {
+            break;
+        }
+        words += event_sample_count(core_rate, ev.dur) as u64;
+        prev_code = Some(ev.code);
+    }
+    words
+}
+
+/// The pump-buffer pad law (SVctl32 0x1c006e65-0x1c006eaa): the played
+/// stream lives in 0x2000-byte timer-pump buffers (buffer_bytes()
+/// 0x1c0124f9 pushes 0x2000); on exit the final buffer's tail is padded
+/// with silence and the buffer is what a downstream pacer measures.
+/// `words` = the played 16-bit words of the FINAL sentence; returns the
+/// words after rounding the byte count up to the 0x2000 boundary.
+#[must_use]
+pub fn pump_padded_words(words: u64) -> u64 {
+    const PUMP_BYTES: u64 = 0x2000;
+    let bytes = words * 2;
+    let rem = bytes % PUMP_BYTES;
+    (bytes + (PUMP_BYTES - rem) % PUMP_BYTES) / 2
+}
+
 /// The 17-slot state for one frame: the static defaults from the init law,
 /// zero for the dynamic slots (AV AF AH AK DI MH MW — the fn+0x08 init
 /// leaves those to the per-phoneme computation [VERIFY-block-targets]).
@@ -917,5 +1022,105 @@ mod g2_hand_trace {
         assert_eq!(T1_FEATURES[0], 0x0410_0000);
         assert_eq!(T1_FEATURES[0x43], 0x1402);
         assert_eq!(T1_FEATURES[0x54], 0x0140_0802);
+    }
+}
+
+#[cfg(test)]
+mod duration_law_tests {
+    //! B4 — the duration→time law against the binary's arithmetic (the
+    //! disassembly each assertion cites is reproduced in the helper docs).
+
+    use super::{event_dur_byte, event_sample_count, played_words, pump_padded_words};
+    use crate::sv::ctl::CtlEvent;
+
+    /// (11025·150/60) = 27562 is the q1 the binary's DIV chain runs.
+    #[test]
+    fn event_sample_count_is_the_ctl_div_chain() {
+        // dur = max(1, byte[ev+0xa]); N = ((fs·150/60)/(dur·2))>>1.
+        assert_eq!(event_sample_count(11025, 75), 91, "27562/150=183, 183>>1");
+        assert_eq!(event_sample_count(11025, 77), 89, "rate word 155 → byte 77: 27562/154=179, 179>>1");
+        assert_eq!(event_sample_count(11025, 150), 45, "2× rate halves N");
+        assert_eq!(event_sample_count(8000, 75), 66, "20000/150=133, 133>>1");
+        assert_eq!(event_sample_count(11025, 10), 689, "27562/20=1378, >>1");
+        assert_eq!(event_sample_count(11025, 250), 27, "27562/500=55, 55>>1");
+        assert_eq!(event_sample_count(11025, 1), 6890, "27562/2=13781, >>1");
+        assert_eq!(event_sample_count(11025, 0), 6890, "the CTL floors byte 0 to dur 1");
+    }
+
+    /// The fn+0x08 WRITE law: al = max(1, (u16)rate >> 1), byte store.
+    #[test]
+    fn event_dur_byte_is_the_rate_halving_store() {
+        assert_eq!(event_dur_byte(150), 75);
+        assert_eq!(event_dur_byte(155), 77, "the Win16 Male row w2");
+        assert_eq!(event_dur_byte(300), 150, "2× rate doubles the seed");
+        assert_eq!(event_dur_byte(20), 10);
+        assert_eq!(event_dur_byte(500), 250);
+        assert_eq!(event_dur_byte(1), 1, "1>>1 = 0 → the max(1) floor");
+        assert_eq!(event_dur_byte(1024), 1, "512&0xff = 0 → the byte-store wrap");
+        assert_eq!(event_dur_byte(-3), 1, "negative → u16 0 → floor 1");
+    }
+
+    fn ev(code: u8, dur: u8) -> CtlEvent {
+        CtlEvent { code, dur, ..CtlEvent::default() }
+    }
+
+    #[test]
+    fn played_words_walks_from_index_five() {
+        // 5 written events: the playhead's first candidate (index 5) is
+        // the terminator — nothing plays (0x1c0063a9 + 0x1c0069c4).
+        let five: Vec<CtlEvent> = (0..5).map(|_| ev(0x0f, 75)).collect();
+        assert_eq!(played_words(&five, 11025), 0);
+        // 5 events + terminator at index 5 → 0; 10 + terminator → 5 × N.
+        let with_term_6: Vec<CtlEvent> = five
+            .iter()
+            .copied()
+            .chain(std::iter::once(CtlEvent { row_f1: 0xff, ..CtlEvent::default() }))
+            .collect();
+        assert_eq!(played_words(&with_term_6, 11025), 0);
+        let ten: Vec<CtlEvent> = (0..10)
+            .map(|_| ev(0x0f, 75))
+            .chain(std::iter::once(CtlEvent { row_f1: 0xff, ..CtlEvent::default() }))
+            .collect();
+        assert_eq!(played_words(&ten, 11025), 5 * 91);
+        // the per-event byte rides through: durs 150 → 5 × 45.
+        let ten_fast: Vec<CtlEvent> = (0..10)
+            .map(|_| ev(0x0f, 150))
+            .chain(std::iter::once(CtlEvent { row_f1: 0xff, ..CtlEvent::default() }))
+            .collect();
+        assert_eq!(played_words(&ten_fast, 11025), 5 * 45);
+        // mixed bytes: the walk sums each event's OWN N (0x1c006a04).
+        // 11 events cycling durs [75,77,150] → played idx 5..10 =
+        // [150,75,77,150,75,77] → 45+91+89+45+91+89.
+        let mixed: Vec<CtlEvent> = [75u8, 77, 150]
+            .iter()
+            .cycle()
+            .take(11)
+            .map(|&d| ev(0x0f, d))
+            .chain(std::iter::once(CtlEvent { row_f1: 0xff, ..CtlEvent::default() }))
+            .collect();
+        assert_eq!(played_words(&mixed, 11025), 45 + 91 + 89 + 45 + 91 + 89);
+    }
+
+    #[test]
+    fn played_words_stops_on_prev_end_silence_code() {
+        // byte[ev-0x35] (the PREVIOUS event's +0x0b code) in {1,2} ends
+        // playback AFTER that previous event renders (0x1c0069d6-0x1c0069e4).
+        let mut events: Vec<CtlEvent> = (0..6).map(|_| ev(0x0f, 75)).collect();
+        events.push(ev(2, 75)); // index 6 renders, then stops the walk
+        events.extend((0..4).map(|_| ev(0x0f, 75)));
+        events.push(CtlEvent { row_f1: 0xff, ..CtlEvent::default() });
+        // candidates: index 5 plays (prev None), index 6 (code 2) plays,
+        // index 7 exits on prev code 2 → 2 × N (0x1c0069d6-0x1c0069e4).
+        assert_eq!(played_words(&events, 11025), 2 * 91);
+    }
+
+    #[test]
+    fn pump_pad_rounds_words_to_the_0x2000_byte_buffer() {
+        assert_eq!(pump_padded_words(1), 4096);
+        assert_eq!(pump_padded_words(4096), 4096, "exact fit pads nothing");
+        assert_eq!(pump_padded_words(4097), 8192);
+        // the cafe hand trace: 27 played events × 91 = 2457 words = 4914 B
+        // → one full pump buffer (SVctl32 0x1c006e65-0x1c006eaa).
+        assert_eq!(pump_padded_words(2457), 4096);
     }
 }

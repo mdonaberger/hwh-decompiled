@@ -671,9 +671,11 @@ impl<'a> CelResolver<'a> {
         pose: i16,
         arm: bool,
         mood: i16,
+        shape_si: u8,
     ) -> Option<ResolvedCel> {
         let set = mouth_set_of(design_of_slot(slot)?, mood);
-        let id = actor_base_of(slot, pose, arm).map(|base| crate::mouth::mouth_cel_id(base, set))?;
+        let id = actor_base_of(slot, pose, arm)
+            .map(|base| crate::mouth::mouth_cel_id(base, set, u32::from(shape_si)))?;
         let stem = actors_stem(id)?;
         let image = self.assets.im08(stem, id as i16)?;
         let (ax, ay) = self.anchor_of(stem, id)?;

@@ -361,6 +361,17 @@ struct LineState {
     lead_exit: bool,
     /// A Text segment was crossed (the head-gate group closed).
     text_seen: bool,
+    /// THE STAGE-DIRECTION LINE (ticket A1 — the owner's finding): the
+    /// chunk-head free text (NO op-7 — HHI_FORMAT.md's op-7 law: speech is
+    /// op-7-bound text) is a DIRECTION for the actors: it binds its LUT
+    /// window for PACING (the demo narration [315,885) is golden-pinned
+    /// through it, reconciliation.rs), draws as CAPTIONS (the demo caption
+    /// LUT pages 315..885 — the display side), and is NEVER spoken: no
+    /// speech-open, no voice, no injection, no mouth. The demo's narrator
+    /// para ("Gary's parents just left…") is the corpus case; the port's
+    /// former behavior (bind it as a para + inject a voice) was owner
+    /// finding #1.
+    direction: bool,
     /// A title was drawn on this line (a later text binds the narrator
     /// window; the title is not the line tail then).
     title_drawn: bool,
@@ -537,6 +548,18 @@ impl Timeline {
             Some(st) => st,
             None => return,
         };
+        // THE STAGE DIRECTION (ticket A1): the direction's text closes the
+        // head-gate group (the visual law — the bed/title prep completes)
+        // but never computes a speech-open, voice-open or queue occupancy:
+        // directions are silent instructions (see `LineState::direction`).
+        // The pacing anchor (window.end) still applies at the settle.
+        if st.direction {
+            st.text_seen = true;
+            if let Some(gate) = st.gate.take() {
+                self.tick = wrap_max(self.tick, gate);
+            }
+            return;
+        }
         if st.text_seen {
             return;
         }
@@ -792,6 +815,25 @@ impl Timeline {
         self.injections = inj;
     }
 
+    /// Bind a STAGE-DIRECTION line's pacing window (ticket A1): the
+    /// chunk-head free text (no op-7) binds its LUT window verbatim for
+    /// PACING and CAPTIONS, never as speech — no marker/injection
+    /// substitution, no floor, no speech-open, no queue occupancy (see the
+    /// `LineState::direction` law). The window is the display/pacing law
+    /// only.
+    pub fn bind_direction(&mut self, window: Option<(u16, u16)>) {
+        if let Some(st) = self.line.as_mut() {
+            st.direction = true;
+            st.window = window;
+        }
+    }
+
+    /// Whether the open line is a stage direction (the walk's arm/caption
+    /// decisions).
+    pub fn line_is_direction(&self) -> bool {
+        self.line.as_ref().is_some_and(|st| st.direction)
+    }
+
     /// Settle the open para's speech completion (the CHAIN ANCHOR:
     /// window.end — or speech_open + floor for a floored para) and close
     /// the head-gate group. Called by the walk before a tail blocker (op
@@ -852,7 +894,11 @@ impl Timeline {
             // gate + settle 50 (module header; readout 000 §3 residual 1).
             self.tick = self.tick.wrapping_add(BEAT_SETTLE_TICKS);
         }
-        let kind = if is_beat {
+        let kind = if st.direction && has_text {
+            // THE STAGE DIRECTION (ticket A1): silent instructions — the
+            // kind says so in every walk log / evidence dump.
+            "direction"
+        } else if is_beat {
             "beat"
         } else if st.title_drawn && !has_text {
             "title"
@@ -907,6 +953,24 @@ impl Timeline {
     /// The line's LUT window, if bound (the walk's mouth arm law).
     pub fn line_window(&self) -> Option<(u16, u16)> {
         self.line.as_ref().and_then(|st| st.window)
+    }
+
+    /// The line's injection marker, if it resolved to one (ticket A1: the
+    /// walk reads it BEFORE close_line arms the injected para's final
+    /// mouth window + caption pages).
+    pub fn line_marker(&self) -> Option<(u16, u16)> {
+        self.line.as_ref().and_then(|st| st.marker)
+    }
+
+    /// The line's DISPLAY window: the bound window, or for a FLOORED para
+    /// the (speech_open, speech_open + floor) span the walk computed
+    /// (ticket A1's caption-page arming law).
+    pub fn line_display_window(&self) -> Option<(u16, u16)> {
+        let st = self.line.as_ref()?;
+        st.window.or_else(|| {
+            st.speech_open
+                .map(|open| (open, open.wrapping_add(st.floor.unwrap_or(0))))
+        })
     }
 }
 

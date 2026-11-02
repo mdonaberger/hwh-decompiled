@@ -245,16 +245,18 @@ pub struct EngineParams {
 
 impl Default for EngineParams {
     fn default() -> Self {
-        // The neutral percent is 50 for BOTH scalers (rate_to_engine's
-        // "50 % is the personality's own rate", pitch_to_engine's
-        // "50 % must be EXACTLY the preset value") — the 1998 preset's own
-        // rate/pitch words. The earlier 150/100 defaults landed at the
-        // piecewise endpoints (rate → 500 = 3.3× the preset speed, pitch →
-        // 1.5× the preset pitch), which L13's render gate exposed as a
-        // clipped, time-compressed utterance.
+        // The default personality is 0 (Male), so the default rate/pitch
+        // are that row's OWN words — engine units, exactly what
+        // `select_personality(0)` loads (the sync law writes row w2/w0
+        // verbatim into the work ctx; engine.rs consumes them verbatim
+        // with the token-handler clamps). The earlier 50/50 "percent
+        // neutral" default belonged to the MIT wrapper surface and
+        // double-scaled once personality selection put engine-unit words
+        // in the same slots (engine.rs render_config doc); the L13
+        // clipping it fixed is equally fixed by the natural row words.
         EngineParams {
-            rate: 50,
-            pitch: 50,
+            rate: i32::from(PRESETS_WIN16[0].params[2]),
+            pitch: i32::from(PRESETS_WIN16[0].params[0]),
             volume: 100,
             personality: 0,
             inflection: 100,

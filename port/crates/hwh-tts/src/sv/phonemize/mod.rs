@@ -33,10 +33,22 @@ use std::sync::atomic::Ordering;
 
 use stream::Token;
 
-/// The SoftVoice phonemizer over the extracted SVENG32 database.
-#[derive(Default)]
+/// The SoftVoice phonemizer over the HH-authoritative table set — the
+/// 16-bit svtran.dll database (B2): Hollywood High loads svtran.dll's
+/// `SVTextToPhon@24`, so THIS database is the game-visible law. Where the
+/// 16-bit and SVENG32 databases disagree, the 16-bit side wins here; the
+/// SVENG32 extraction stays reachable via [`lts::Lts::default`] for A/B
+/// (the pinned delta: 117/908 HH-corpus words — [`crate::sv::svtran`]).
 pub struct SoftVoicePhonemizer {
     lts: lts::Lts,
+}
+
+impl Default for SoftVoicePhonemizer {
+    fn default() -> Self {
+        Self {
+            lts: lts::Lts::svtran(),
+        }
+    }
 }
 
 impl SoftVoicePhonemizer {

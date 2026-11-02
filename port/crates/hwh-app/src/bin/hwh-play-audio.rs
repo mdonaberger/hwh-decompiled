@@ -346,8 +346,22 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
         // No header row: parse_manifest reads data rows only (the L2
         // contract as implemented).
         let mut manifest = String::new();
+        // THE STAGE DIRECTIONS (ticket A1): the chunk-head free texts are
+        // silent instructions — skipped here so the cache never carries a
+        // voice for them (the walk refuses their injection too).
+        let directions = hwh_logic::dispatch::stage_direction_keys(&play);
         for (i, (_, _, _, key)) in lut.segs.iter().enumerate() {
             if key.is_empty() {
+                continue;
+            }
+            if directions.contains(key) {
+                if !opts.quiet {
+                    println!(
+                        "speech synth: para {:03} SKIPPED (stage direction — silent instruction): {}",
+                        i + 1,
+                        key.chars().take(48).collect::<String>()
+                    );
+                }
                 continue;
             }
             let audio = boxed.speak(key, &spec).map_err(|e| format!("--voice-engine: para {}: {}", i + 1, e))?;
@@ -439,7 +453,7 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                 if !opts.quiet {
                     println!("speech: {}", rw.provenance);
                     println!(
-                        "speech note: caption page replay is disabled under real-speech injection (the tick-keyed page LUT would desync once pacing is audio-driven)"
+                        "speech note: caption pages bind to the EXECUTED windows under real-speech injection (ticket A1: pages armed per para from the walk's rebased windows; without injection the demo LUT replay is byte-identical)"
                     );
                 }
                 para_lut = Some(rw.clone());

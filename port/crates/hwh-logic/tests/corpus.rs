@@ -81,7 +81,17 @@ fn demo_walks_end_to_end_headless() {
         0,
         "every demo para binds its LUT window (the beat is the only window-less line)"
     );
-    assert_eq!(para_lines, 19, "the demo's 19 paras all report");
+    // Ticket A1: the demo's 19th text line (L0, the narrator's chunk-head
+    // text "Gary's parents just left…") is a STAGE DIRECTION — silent
+    // instructions (no op-7 → no speech; HHI_FORMAT.md's op-7 law), bound
+    // for pacing at [315,885), kind "direction". The speech paras are
+    // P2..P19 = 18.
+    assert_eq!(para_lines, 18, "the demo's 18 speech paras report (P1 is the direction)");
+    assert_eq!(
+        stats.lines.iter().filter(|l| l.kind == "direction").count(),
+        1,
+        "exactly L0 is the stage direction"
+    );
     // events: 14 sounds + 19 speaks + 2 titles + 2 word-replaces + 1 move-mode
     // + 2 opaque op-16s? no — op 16 is handled; opaques are 0 in demo
     let sounds = events

@@ -168,3 +168,23 @@ words); word semantics stay [VERIFY]. Protocol v1 codified
 (`voice=`/`vt=`/`text=` lines → `duration_ticks=` + `wav_len=` + WAV;
 sha256(text|voice) cache keys; tick law floor(frames×30/rate)) —
 22/22 tests, `svtts-proto --self-check` rc 0, live serve smoke green.
+
+B2 (org 20261102-1300, svtran parity): the 16-bit translator table set
+landed as `hwh-tts::sv::svtran` — the LTS database as svtran.dll segs
+2..30 (`svtran_lts_db.txt`, 255,543 B; pool table DGROUP 0x10 fixed by
+seg31's 30-record relocation table, W-pool offset 5, SEC1 head via the
+DS 0x2a6 pointer), byte/char class table (DGROUP 0x643; high bytes class
+0), vowel table (DGROUP 0x80, byte-identical to SVENG32's), the 91-word
+fold switch (seg1:0x1c2c), both 15-row test-char dispatches (0x2254/
+0x292e; '#'=='+' digit, '%' inflection, '&' H-after-CS, '.' consonant;
+default = literal consume at 0x2211), SVTextToPhon option bytes
+0x40/0x77/0x00, and the compiled rule slots (48×14 B @ svtts.dll seg4
++0x10f2 — deltas: extra leading row class 0xecff, D-flap row w0 0xffff vs
+0x52ff, trailing text ': < == ~WORDBREAK // SP'). Cutover:
+`SoftVoicePhonemizer` now scans the svtran db (`Lts::svtran()`; SVENG32
+stays via `Lts::default()`). Parity gates pinned test-first: entry sets
+10,699/11,462 byte-identical (763/517 differ globally; 243/14 truly
+absent per pool + 502 stress-5→4 spelling edits — evidence TSV), HH
+corpus 791/117 (flagship: [CA]=KAELIXFOH4RNYAH vs SIY5EY3), fixtures
+10/10 byte-identical under the svtran db, superscan-vs-strict-model
+846/62. Readout: .omc/org/20261102-1300/readouts/B2-task-svtran-parity.md.

@@ -22,7 +22,8 @@
 use super::ctl::CtlEvent;
 use super::eng_data::{
     AF_FRIC, AH_ENDPOINT, GLIDE_ENDPOINTS, GLIDE_FACTORS, T206004, T206104, T206204, T206304,
-    T2065CE, T2065D8, T20661E, T4_AVBYTE_F, T4_AVBYTE_M,
+    T2065CE, T2065D8, T20661E, T4_AVBYTE_F, T4_AVBYTE_M, T4_F2WORD_F, T4_F2WORD_M, T4_F3WORD_F,
+    T4_F3WORD_M,
 };
 use super::eng_data::NASAL_HL;
 use super::engine_tables::T4_PHONEMES;
@@ -60,6 +61,50 @@ pub mod slot {
 
 const FRAME_BUF_WORDS: usize = 512; // 0x400 bytes per slot buffer
 
+/// The class-table FAMILY selection laws (SVctl32 side of
+/// [VERIFY-family-selector], decoded + closed 2026-11-02 L17/B1). The
+/// tables themselves: SVENG32 engine init 0x1c201030 stores
+/// `[engine+0x14] = 0x1c24e918` (female) and `[engine+0x18] = 0x1c24f448`
+/// (male, 0x1c201064/0x1c201070) — the only writers of either pointer in
+/// SVENG32; SVctl32 references none (full-immediate sweep).
+pub mod family {
+    /// The OpenSpeech Open default: the sticky work+0x40 (the family the
+    /// record stamp copies) = `[engine+0x14]` = FEMALE
+    /// (SVctl32 0x1c010dcf-0x1c010dd6; the work copy 0x1c005834-0x1c00583a).
+    pub const OPEN_DEFAULT_MALE: bool = false;
+
+    /// The voice-set handler (SVctl32 0x1c012054-0x1c012088; jump table
+    /// 0x1c0120f0 = {0: 0x1c012064 female, 1: 0x1c01207f male,
+    /// 2: 0x1c01207f male, 3: 0x1c012064 female}): voiceType word
+    /// `[ebp+8]`; `ja 0x1c01208e` for >3 leaves the sticky UNCHANGED.
+    /// Returns `None` for the unchanged case.
+    #[must_use]
+    pub fn voice_set_is_male(voice_type: i32) -> Option<bool> {
+        match voice_type {
+            0 | 3 => Some(false),
+            1 | 2 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// The token-0x32 per-record override (SVctl32 0x1c005fce-0x1c005fef):
+    /// the 1-based argument indexes byte table 0x1c006038
+    /// (`00 05 01 05 02 05 05 05 05 05 05 05 03 05 04`); each byte selects
+    /// through jump table 0x1c006020 — slots 0-4 → 0x1c005fec = male
+    /// (`[engine+0x18]`), slot 5 → 0x1c005fe7 = female (`[engine+0x14]`);
+    /// arg 0 (the `dec` underflow) or arg−1 > 14 → the `ja` default
+    /// 0x1c005fe7 = female. The result is ALSO stored sticky (work+0x40,
+    /// 0x1c005fef).
+    #[must_use]
+    pub fn token32_is_male(arg: i32) -> bool {
+        const BYTE_TABLE: [u8; 15] = [0, 5, 1, 5, 2, 5, 5, 5, 5, 5, 5, 5, 3, 5, 4];
+        if !(1..=15).contains(&arg) {
+            return false; // the 0x1c005fd6 `ja` default (female)
+        }
+        BYTE_TABLE[usize::try_from(arg - 1).unwrap_or(14)] != 5
+    }
+}
+
 /// The utterance-scope ctx fields the frame law consumes (the SV-param sync
 /// law, SVctl32 0x1c010590; names per the registry value order).
 #[derive(Debug, Clone, Default)]
@@ -84,6 +129,20 @@ pub struct Ctx {
     /// +0x66 Jitter (the CTL prep jitter law, 0x1c00e6d3; the SVctl32
     /// voice-table word at 0x1c0166ac + 74×voice + 0xa).
     pub jitter: i16,
+    /// The class-table FAMILY bit (the ring records' rec+0x04 pick — the
+    /// male/female AV/formant table pair 0x1c24f448/0x1c24e918). The
+    /// binary's chain: the SVENG32 Open default is FEMALE (the OpenSpeech
+    /// Open copies [engine+0x14] into the sticky work+0x40 at
+    /// SVctl32 0x1c010dd1-0x1c010dd6); the voice-set message rewrites it
+    /// per voiceType 0→F / 1→M / 2→M / 3→F / >3 unchanged
+    /// (SVctl32 0x1c012054-0x1c012088, jump table 0x1c0120f0); the
+    /// token-0x32 per-record override rewrites it per the byte table
+    /// 0x1c006038 (SVctl32 0x1c005fce-0x1c005fef); the per-utterance
+    /// stamp writes rec+0x04 = sticky for EVERY ring record
+    /// (SVctl32 0x1c005fff-0x1c006017). The port builds no token streams,
+    /// so the sticky value = this field for the whole utterance
+    /// (false = female = the binary's Open default).
+    pub family_male: bool,
     /// +0x5e Glottal source (the prep case table 0x1c00e908; the voice-
     /// table word at 0x1c0166ac + 74×voice).
     pub glottal: i16,
@@ -302,13 +361,14 @@ impl Fn08Emitter {
 
     /// The per-phoneme target load (0x1c201b80 + the arm 0x1c203010).
     /// `next_code` = R+1's code (R+2's when R+1 ∈ {0x4b, 0x4c});
-    /// `class`/`prev_class` = the classifier outputs for R / R-1. ONLY the
-    /// F1/F2/F3/B1/B2/B3 rows live here — the AV/AH/AF amplitude targets
-    /// belong to the per-phoneme amplitude setup ([`Self::
-    /// setup_amplitudes`], SVENG32 0x1c2030e0 + 0x1c249a50), which also
-    /// arms its slots AFTER this load, exactly as the binary's call order
-    /// 0x1c204c56 → 0x1c204c5f → 0x1c204c6c does.
-    pub fn load_targets(&mut self, next_code: u8, p_ctx: u32, p_code: u8) {
+    /// `next_ctx` = R+1's ctx dword (the block-2 gate, 0x1c201d7b);
+    /// `p_ctx`/`p_code` = R's ctx/code. ONLY the F1/F2/F3/B1/B2/B3 rows
+    /// live here — the AV/AH/AF amplitude targets belong to the
+    /// per-phoneme amplitude setup ([`Self::setup_amplitudes`], SVENG32
+    /// 0x1c2030e0 + 0x1c249a50), which also arms its slots AFTER this
+    /// load, exactly as the binary's call order 0x1c204c56 → 0x1c204c5f →
+    /// 0x1c204c6c does.
+    pub fn load_targets(&mut self, next_code: u8, next_ctx: u32, p_ctx: u32, p_code: u8) {
         // arm: [+0x10]=[+8]; [+0x14]=[+0xc]; [+8]=[+0x18]; [+0xc]=[+0x1c];
         // [+0x20]=[+0x24] (0x1c203010)
         for &s in &slot::FB {
@@ -379,6 +439,53 @@ impl Fn08Emitter {
                 self.recs[slot::F1].len_pct = 95;
             }
         }
+        // -- the three-block target chain (SVENG32 0x1c201d39-0x1c201e0f,
+        //    all post-T4-load; bit 29 = `test byte[0x1c252073], 0x20`,
+        //    0x1c252070 = P.ctx dword) --
+        // (1) 0x1c201d39-0x1c201d76: P.ctx bit 29 CLEAR → the B1/F2/B2
+        //     averages tgt_new = (tgt_new2 + target) / 2 (sar 1):
+        //     B1 [0x1c2518e8] ← ([0x1c2518ec] + [0x1c2518dc]) / 2 (0x1c201d42-50),
+        //     F2 [0x1c251968] ← ([0x1c25196c] + [0x1c25195c]) / 2 (0x1c201d55-63),
+        //     B2 [0x1c2519a8] ← ([0x1c2519ac] + [0x1c25199c]) / 2 (0x1c201d68-76).
+        if p_ctx & 0x2000_0000 == 0 {
+            for &s in &[slot::B1, slot::F2, slot::B2] {
+                let r = &mut self.recs[s];
+                r.tgt_new = (r.tgt_new2 + r.target).div_euclid(2); // sar 1
+            }
+        }
+        // (2) 0x1c201d7b-0x1c201dc2: R+1.ctx bit 21 (`test byte[0x1c2564ff],
+        //     0x20`) SET → all six tgt_new ← target (the carried-target
+        //     copy): B1 [0x1c2518e8] ← [0x1c2518dc] (0x1c201d84-95),
+        //     F1 [0x1c2517c8] ← [0x1c2517bc] (0x1c201d89-9f),
+        //     F2 [0x1c251968] ← [0x1c25195c] (0x1c201d8f-dab),
+        //     B2 [0x1c2519a8] ← [0x1c25199c] (0x1c201da5-dbc),
+        //     F3 [0x1c251818] ← [0x1c25180c] (0x1c201d9a-db7),
+        //     B3 [0x1c251858] ← [0x1c25184c] (0x1c201db1-dc2).
+        if next_ctx & 0x20_0000 != 0 {
+            for &s in &slot::FB {
+                let r = &mut self.recs[s];
+                r.tgt_new = r.target;
+            }
+        }
+        // (3) 0x1c201dc8-0x1c201e0f: P.ctx bit 29 SET → the cross-phoneme
+        //     persist: B1.target ← B1.tgt_new ([0x1c2518dc] ← [0x1c2518e8],
+        //     0x1c201dd0-e0f... store at 0x1c201df8?? no: B1 = 0x1c201de2),
+        //     F1.target ← F1.tgt_new2 ([0x1c2517bc] ← [0x1c2517cc],
+        //     0x1c201dd6-dec), F2.target ← F2.tgt_new ([0x1c25195c] ←
+        //     [0x1c251968], 0x1c201ddc-df8), B2.target ← B2.tgt_new
+        //     ([0x1c25199c] ← [0x1c2519a8], 0x1c201df2-e09), F3.target ←
+        //     F3.tgt_new2 ([0x1c25180c] ← [0x1c25181c], 0x1c201de7-e04),
+        //     B3.target ← B3.tgt_new2 ([0x1c25184c] ← [0x1c25185c],
+        //     0x1c201dfe-e0f). The K1/Q1 burst law (0x1c249d5f) reads
+        //     F2/B2 +0xc through these.
+        if p_ctx & 0x2000_0000 != 0 {
+            self.recs[slot::B1].target = self.recs[slot::B1].tgt_new;
+            self.recs[slot::F1].target = self.recs[slot::F1].tgt_new2;
+            self.recs[slot::F2].target = self.recs[slot::F2].tgt_new;
+            self.recs[slot::B2].target = self.recs[slot::B2].tgt_new;
+            self.recs[slot::F3].target = self.recs[slot::F3].tgt_new2;
+            self.recs[slot::B3].target = self.recs[slot::B3].tgt_new2;
+        }
     }
 
     /// The per-phoneme amplitude setup (SVENG32 0x1c2030e0-0x1c20375e for
@@ -391,9 +498,11 @@ impl Fn08Emitter {
     /// Every value below is binary-cited in
     /// `.omc/org/20261102-0712/notes/synth-balance-law.md` §2; nothing is
     /// tuned. `w` = the literal R±2 window (`Window::at`), `male` selects
-    /// the class-table family for the +0x16 AV column (the ring builder's
-    /// table pointer; the port's default voice is male
-    /// [VERIFY-family-selector]).
+    /// the class-table family for the +0x16 AV column (the ring records'
+    /// rec+0x04 stamp — [VERIFY-family-selector] CLOSED L17: the selection
+    /// chain lives in [`family`]; the emit pipeline passes
+    /// `ctx.family_male`, whose `false` default is the binary's Open
+    /// default, SVctl32 0x1c010dcf-dd6).
     pub fn setup_amplitudes(&mut self, w: &Window, male: bool, ctx: &Ctx) {
         // -- arm AV + AH (0x1c203010, called at 0x1c2030e3/0x1c2030f0) --
         for &s in &[slot::AV, slot::AH] {
@@ -747,6 +856,35 @@ impl Fn08Emitter {
         self.recs[slot::K1].blend_k = 50; // 0x1c251b18
         self.recs[slot::Q1].blend_k = 50; // 0x1c251b58
         self.recs[slot::AK].blend_k = 50; // 0x1c251a48
+        // the K1/Q1/AK per-phoneme burst law (SVENG32 0x1c249bcb-0x1c249dcd,
+        // gated `(R+1.ctx & 0x40040) != 0 || code(R+1) == 0x3f` — the
+        // 0x1c249bb9 `and ebx, 0x40040` + the 0x1c249bcd/bcb flag tests;
+        // AK start −10 / K1 3000 / Q1 400 above are the resets the law
+        // overwrites). [VERIFY-ak-blend] decoded + closed 2026-11-02 L17.
+        self.setup_bursts(w, ctx);
+        // the K1/Q1/AK selector zeroing gates (0x1c249f2f-0x1c249f9d,
+        // AFTER the tail, BEFORE the glide_b blends at 0x1c249fa7):
+        // (a) P.ctx bit 18 → K1/Q1/AK blend_k = 0 AND sel_a = 0
+        //     (0x1c249f45-0x1c249f7a; `and ecx, 0x40000` off P.ctx dword
+        //     [0x1c252070]);
+        // (b) P.ctx bit 6 set && R-1.ctx bit 18 set → K1/Q1/AK sel_a = 0
+        //     (0x1c249f81-0x1c249f98; edi = P.ctx & 0x40 from 0x1c249dfc,
+        //     byte[0x1c252066] & 4) — the last fn08 consumer of the
+        //     sibilant-cursor-tail bit-18 family [VERIFY-sibilant-cursor-
+        //     tail] (the remaining consumer, 0x1c203e34, is the pitch-
+        //     token dispatcher and rides [VERIFY-reader-token-streams]).
+        if w.p_ctx & 0x4_0000 != 0 {
+            for &s in &[slot::AK, slot::K1, slot::Q1] {
+                let r = &mut self.recs[s];
+                r.blend_k = 0;
+                r.sel_a = 0;
+            }
+        }
+        if w.p_ctx & 0x40 != 0 && w.prev_ctx & 0x4_0000 != 0 {
+            for &s in &[slot::AK, slot::K1, slot::Q1] {
+                self.recs[s].sel_a = 0;
+            }
+        }
         // the K1/Q1/AK/AF glide_b continuity blends (0x1c249fa7-0x1c24a030,
         // the same old-target + (tgt_new − old target)·blend/100 idiv as
         // AV/AH; blend order AF → K1 → Q1 → AK).
@@ -755,6 +893,194 @@ impl Fn08Emitter {
             let blend =
                 blend100(r.tgt_new.wrapping_sub(r.target), r.blend_k);
             r.glide_b = r.target.wrapping_add(blend);
+        }
+    }
+
+    /// The K1/Q1/AK per-phoneme burst law (SVENG32 0x1c249bcb-0x1c249dcd,
+    /// inside the 0x1c249a50 amplitude head — the [VERIFY-ak-blend] tail,
+    /// decoded + closed 2026-11-02 L17). Gate (0x1c249bb9-0x1c249bcd):
+    /// `(R+1.ctx & 0x40040) != 0 || code(R+1) == 0x3f (DX)`; otherwise
+    /// only step 6's tgt_new ← target check runs.
+    ///
+    /// 1. `esi` = code(R+2) ∈ {0x15 UH, 0x29 UW, 0x38 W}
+    ///    (byte[0x1c251bb4] tests, 0x1c249bda-0x1c249bff).
+    /// 2. The target pick chain (0x1c249bff-0x1c249cfa), stored to
+    ///    tgt_new AND tgt_new2 (0x1c249cfa-0x1c249d1f, movsx word):
+    ///    - R+1.ctx bit 1 (byte[0x1c2564fe] & 2, `and edx, 2` at
+    ///      0x1c249c05): R+2 == R (0x36) && R+1.ctx bit 18
+    ///      (byte[0x1c2564fe] & 4) → (K1, Q1, AK) = (0xa28, 0x190, −18)
+    ///      (0x1c249c1c); else (0x1194, 0x1f4, −18) (0x1c249c2d).
+    ///    - else R+1.ctx bit 8 (byte[0x1c2564fe] & 1): esi →
+    ///      (0x8fc, 0x12c, −18) (0x1c249c4b) else (0x9c4, 0x12c, −18)
+    ///      (0x1c249c5c).
+    ///    - else R+1.ctx bit 10 (byte[0x1c2564ff] & 4): R+2.ctx bit 23
+    ///      (byte[0x1c25205e] & 0x80) → K1 = mean of the R+2 family-table
+    ///      words 26·code(R+2)+{8, 0xa} (the T4_F2WORD/T4_F3WORD columns,
+    ///      0x1c249c7f-0x1c249c9c), Q1 = 0xfa (250), AK = −18 (sar 1 =
+    ///      signed halving, 0x1c249ca4-ca6); else (0x834, 0xdc, −18)
+    ///      (0x1c249caf).
+    ///    - else R+1.ctx bit 27 (byte[0x1c2564fc] & 8): (0xe10, 0x3e8, −6)
+    ///      (0x1c249cbd).
+    ///    - else R+1.ctx bit 20 (byte[0x1c2564fd] & 4): (0xe10, 0x3e8, −3)
+    ///      (0x1c249cd4).
+    ///    - else: K1 = Q1 = AK = word[esp+0x10] (0x1c249ceb) — the
+    ///      callee's scratch slot, left 0 by the previous call's epilogue
+    ///      store 0x1c249ed5 (uninitialised only on the very first call);
+    ///      the port models it as 0.
+    /// 3. The K1 tweaks (under R+1.ctx bit 1, the `test edx, edx` at
+    ///    0x1c249d25 — edx = R+1.ctx & 2 from 0x1c249c05): esi →
+    ///    K1.tgt_new2 −= 0x12c (0x1c249d2d); P.ctx bit 21
+    ///    (byte[0x1c252072] & 0x20) → K1.tgt_new −= 0x96 (0x1c249d40).
+    /// 4. R+1.ctx bit 8 (byte[0x1c2564fe] & 1) && P.ctx & 0x10002000
+    ///    (bits 13/28, 0x1c249d53): K1.tgt_new = (F2.target + B2.target)
+    ///    / 2 + 100 ([0x1c25199c] + [0x1c25195c], sar 1, +0x64 — the
+    ///    load_targets persist feeds F2/B2 +0xc), Q1.tgt_new = that / 6
+    ///    (0x1c249d5f-0x1c249d7d, `mov esi, 6` idiv). Then R+2.ctx &
+    ///    0x10002000 (0x1c249d82): K1.tgt_new2 = mean of the R+2 family
+    ///    words (+8, +0xa) + 100 (0x1c249d8e-0x1c249dbd, `add esi, 0x64`),
+    ///    Q1.tgt_new2 = that / 6 (0x1c249dbd-dc8, `mov ebp, 6` idiv).
+    /// 5. R+1.ctx bit 6 clear (the entry `and ecx, 0x40`) && P.ctx bit 6
+    ///    set (byte[0x1c252070] & 0x40, 0x1c249dd1) → K1/Q1/AK tgt_new ←
+    ///    target (0x1c249dda-0x1c249df6: [0x1c251b08] ← [0x1c251afc] etc.).
+    /// 6. P.ctx bit 6 clear (edi = P.ctx & 0x40, 0x1c249dfc-0x1c249e05)
+    ///    && P.ctx bit 18 clear (byte[0x1c252072] & 4, 0x1c249e07) &&
+    ///    R-1.ctx bit 6 set (byte[0x1c252064] & 0x40, 0x1c249e10) →
+    ///    K1/Q1/AK start ← shadow14 (0x1c249e19-0x1c249e35:
+    ///    [0x1c251af8] ← [0x1c251b04] etc.). Then R+1.ctx bit 6 set
+    ///    (`test ecx, ecx`, 0x1c249e3b) → K1/Q1/AK target ← tgt_new
+    ///    (0x1c249e3f-0x1c249e5b). Then P.ctx bit 26 && R+1.ctx &
+    ///    0x10002000 → K1.target = F2.glide_b + 0x82 (0x1c249e61-0x1c249e85:
+    ///    [0x1c251afc] ← [0x1c251974] + 0x82; F2.glide_b's own law rides
+    ///    the fn+0x04 body remainder [VERIFY-block-targets]).
+    fn setup_bursts(&mut self, w: &Window, ctx: &Ctx) {
+        if (w.next_ctx & 0x40040) == 0 && w.next_code != 0x3f {
+            // gate clear: the 0x1c249bcd `jne 0x1c249dcd` jumps PAST the
+            // whole pick chain to the 0x1c249dcd `test ecx, ecx` — steps
+            // 5/6 still run, steps 1-4 do not.
+            self.burst_tail(w, ctx);
+            return;
+        }
+        let glide_next2 = matches!(w.next2_code, 0x15 | 0x29 | 0x38); // step 1
+        // step 2: the pick chain
+        let pick: (i32, i32, i32);
+        let bit1 = w.next_ctx & 2 != 0;
+        if bit1 {
+            if w.next_ctx & 0x4_0000 != 0 && w.next2_code == 0x36 {
+                pick = (0xa28, 0x190, -18);
+            } else {
+                pick = (0x1194, 0x1f4, -18);
+            }
+        } else if w.next_ctx & 0x100 != 0 {
+            pick = if glide_next2 { (0x8fc, 0x12c, -18) } else { (0x9c4, 0x12c, -18) };
+        } else if w.next_ctx & 0x400 != 0 {
+            if w.next2_ctx & 0x80_0000 != 0 {
+                // the R+2 family-table F2/F3 words, averaged (sar 1)
+                let f2 = i32::from(if ctx.family_male {
+                    T4_F2WORD_M[usize::from(w.next2_code).min(109)]
+                } else {
+                    T4_F2WORD_F[usize::from(w.next2_code).min(109)]
+                });
+                let f3 = i32::from(if ctx.family_male {
+                    T4_F3WORD_M[usize::from(w.next2_code).min(109)]
+                } else {
+                    T4_F3WORD_F[usize::from(w.next2_code).min(109)]
+                });
+                let k1 = (f2 + f3).div_euclid(2); // `add ebp, edi; sar ebp, 1`
+                pick = (k1, 0xfa, -18);
+            } else {
+                pick = (0x834, 0xdc, -18);
+            }
+        } else if w.next_ctx & 0x800_0000 != 0 {
+            pick = (0xe10, 0x3e8, -6);
+        } else if w.next_ctx & 0x10_0000 != 0 {
+            pick = (0xe10, 0x3e8, -3);
+        } else {
+            pick = (0, 0, 0); // the 0x1c249ceb scratch read (see step 2)
+        }
+        {
+            // the tgt_new AND tgt_new2 stores (0x1c249cfa-0x1c249d1f)
+            for &s in &[slot::K1, slot::Q1, slot::AK] {
+                let v = match s {
+                    s if s == slot::K1 => pick.0,
+                    s if s == slot::Q1 => pick.1,
+                    _ => pick.2,
+                };
+                let r = &mut self.recs[s];
+                r.tgt_new = v;
+                r.tgt_new2 = v;
+            }
+        }
+        // step 3: the K1 tweaks (R+1.ctx bit 1 = edx from 0x1c249c05)
+        if bit1 {
+            if glide_next2 {
+                self.recs[slot::K1].tgt_new2 -= 0x12c; // 0x1c249d2d
+            }
+            if w.p_ctx & 0x20_0000 != 0 {
+                self.recs[slot::K1].tgt_new -= 0x96; // 0x1c249d40
+            }
+        }
+        // step 4: the F2/B2-average recompute. The binary order: (4a) the
+        // F2/B2-TARGET fields → K1/Q1 tgt_new (0x1c249d5f-0x1c249d7d), then
+        // (4b) the R+2 family words → K1/Q1 tgt_new2 (0x1c249d8e-0x1c249dc8,
+        // gated on R+2.ctx & 0x10002000 at 0x1c249d82). The sar 1 halves
+        // are FLOOR division (div_euclid); the /6 idivs truncate.
+        if w.next_ctx & 0x100 != 0 && w.p_ctx & 0x1000_2000 != 0 {
+            // 4a: K1.tgt_new = (F2.target + B2.target) / 2 + 100 (the
+            // load_targets persist feeds F2/B2 +0xc); Q1.tgt_new = that / 6.
+            let avg = (self.recs[slot::F2].target + self.recs[slot::B2].target).div_euclid(2) + 100;
+            self.recs[slot::K1].tgt_new = avg; // 0x1c249d76
+            self.recs[slot::Q1].tgt_new = avg / 6; // 0x1c249d7d idiv esi(6)
+            // 4b: the R+2 family-table F2/F3 words, averaged (sar 1), +100
+            let c2 = usize::from(w.next2_code).min(109);
+            let (f2t, f3t) = if ctx.family_male {
+                (
+                    i32::from(T4_F2WORD_M[c2]),
+                    i32::from(T4_F3WORD_M[c2]),
+                )
+            } else {
+                (
+                    i32::from(T4_F2WORD_F[c2]),
+                    i32::from(T4_F3WORD_F[c2]),
+                )
+            };
+            if w.next2_ctx & 0x1000_2000 != 0 {
+                let k1t2 = (f2t + f3t).div_euclid(2) + 100; // 0x1c249dad-dbd
+                self.recs[slot::K1].tgt_new2 = k1t2; // 0x1c249dbf
+                self.recs[slot::Q1].tgt_new2 = k1t2 / 6; // 0x1c249dc6 idiv ebp(6)
+            }
+        }
+        self.burst_tail(w, ctx);
+    }
+
+    /// The tail half of the burst law (steps 5/6 — the 0x1c249dcd-0x1c249e85
+    /// both-paths region).
+    fn burst_tail(&mut self, w: &Window, _ctx: &Ctx) {
+        let next_voicedish = w.next_ctx & 0x40 != 0; // ecx (0x1c249a98)
+        // step 5 (0x1c249dcd-0x1c249df6)
+        if !next_voicedish && w.p_ctx & 0x40 != 0 {
+            for &s in &[slot::K1, slot::Q1, slot::AK] {
+                let target = self.recs[s].target;
+                self.recs[s].tgt_new = target;
+            }
+        }
+        // step 6 (0x1c249dfc-0x1c249e5b)
+        let p_bit6 = w.p_ctx & 0x40 != 0;
+        if !p_bit6 && w.p_ctx & 0x4_0000 == 0 && w.prev_ctx & 0x40 != 0 {
+            for &s in &[slot::K1, slot::Q1, slot::AK] {
+                let sh = self.recs[s].shadow14;
+                self.recs[s].start = sh;
+            }
+        }
+        if next_voicedish {
+            for &s in &[slot::K1, slot::Q1, slot::AK] {
+                let t = self.recs[s].tgt_new;
+                self.recs[s].target = t;
+            }
+        }
+        // the bit-26 branch (0x1c249e61-0x1c249e85)
+        if w.p_ctx & 0x0400_0000 != 0 && w.next_ctx & 0x1000_2000 != 0 {
+            let f2g = self.recs[slot::F2].glide_b;
+            self.recs[slot::K1].target = f2g + 0x82;
         }
     }
 
@@ -1220,9 +1546,16 @@ pub fn setup_trace(
         em.reset_phoneme();
         em.apply_seeds(ctx);
         em.begin_phoneme(rec.context, false, None);
-        em.load_targets(next_code, rec.context, rec.code as u8);
+        let next_ctx = phonemes
+            .iter()
+            .skip(ri + 1)
+            .find(|p| {
+                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+            })
+            .map_or(0, |p| p.context);
+        em.load_targets(next_code, next_ctx, rec.context, rec.code as u8);
         let w = super::pitch_reader::Window::at(phonemes, ri);
-        em.setup_amplitudes(&w, true, ctx);
+        em.setup_amplitudes(&w, ctx.family_male, ctx);
         let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
         em.fill_buffers(frames, ctx);
         let mut evs: Vec<String> = Vec::new();
@@ -1305,13 +1638,23 @@ pub fn emit_utterance(
         em.reset_phoneme();
         em.apply_seeds(ctx);
         em.begin_phoneme(rec.context, false, None);
-        em.load_targets(next_code, rec.context, rec.code as u8);
+        // R+1's ctx dword (the same walk as next_code — the binary reads
+        // it from the ring record at 0x1c204b48-0x1c204b4b into
+        // [0x1c2564fc]; the pad record's calloc-zero ctx reads as 0).
+        let next_ctx = phonemes
+            .iter()
+            .skip(ri + 1)
+            .find(|p| {
+                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+            })
+            .map_or(0, |p| p.context);
+        em.load_targets(next_code, next_ctx, rec.context, rec.code as u8);
         // the per-phoneme amplitude setup (0x1c2030e0 + 0x1c249a50): the
         // literal window globals, R±1/R±2 neighbours included (0x1c204a26-
-        // 0x1c204bc7). Male class-table family = the port's default voice
-        // [VERIFY-family-selector].
+        // 0x1c204bc7). The family bit = ctx.family_male (the rec+0x04
+        // stamp; [VERIFY-family-selector] CLOSED — see the `family` mod).
         let w = super::pitch_reader::Window::at(phonemes, ri);
-        em.setup_amplitudes(&w, true, ctx);
+        em.setup_amplitudes(&w, ctx.family_male, ctx);
         let _ = (class, prev_class);
         let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
         em.fill_buffers(frames, ctx);
@@ -1652,7 +1995,7 @@ mod tests {
         // bit 4 gates; 0x27 → (25, 80); bits 30/31 → −10/−15; clamps
         // hold [0, 0x5f], len [hold+5, 0x64]; all six F/B records.
         let mut em = Fn08Emitter::new();
-        em.load_targets(0x1b, 0x9aa0_0010, 0x27); // bits 4 | 31
+        em.load_targets(0x1b, 0, 0x9aa0_0010, 0x27); // bits 4 | 31
         for &s in &[
             slot::F1, slot::B1, slot::F2, slot::B2, slot::F3, slot::B3,
         ] {
@@ -1661,8 +2004,298 @@ mod tests {
         }
         // no bit 4 → the law never runs
         let mut em2 = Fn08Emitter::new();
-        em2.load_targets(0x1b, 0x2080_0100, 0x1b);
+        em2.load_targets(0x1b, 0, 0x2080_0100, 0x1b);
         assert_eq!(em2.recs[slot::F1].hold_pct, 25);
         assert_eq!(em2.recs[slot::F1].len_pct, 75);
+    }
+
+    // ---- [VERIFY-family-selector] CLOSED (L17/B1) ----
+
+    #[test]
+    fn family_selector_laws_match_the_svctl32_tables() {
+        // Open default = FEMALE (SVctl32 0x1c010dcf-dd6) — the constant
+        // itself pins the value; Ctx::default() carries it (asserted via
+        // the family_bit test's female path).
+        // The voice-set handler (0x1c012054-0x1c012088, jump table
+        // 0x1c0120f0): 0→F, 1→M, 2→M, 3→F, >3 unchanged.
+        assert_eq!(family::voice_set_is_male(0), Some(false));
+        assert_eq!(family::voice_set_is_male(1), Some(true));
+        assert_eq!(family::voice_set_is_male(2), Some(true));
+        assert_eq!(family::voice_set_is_male(3), Some(false));
+        assert_eq!(family::voice_set_is_male(4), None);
+        assert_eq!(family::voice_set_is_male(10), None);
+        assert_eq!(family::voice_set_is_male(-1), None);
+        // The token-0x32 byte table 0x1c006038
+        // (00 05 01 05 02 05 05 05 05 05 05 05 03 05 04): slots 0-4 = male,
+        // 5 = female; arg 0 / >15 → the `ja` default (female).
+        let expect: [(i32, bool); 17] = [
+            (0, false),
+            (1, true),
+            (2, false),
+            (3, true),
+            (4, false),
+            (5, true),
+            (6, false),
+            (7, false),
+            (8, false),
+            (9, false),
+            (10, false),
+            (11, false),
+            (12, false),
+            (13, true),
+            (14, false),
+            (15, true),
+            (16, false),
+        ];
+        for (arg, male) in expect {
+            assert_eq!(family::token32_is_male(arg), male, "arg {arg}");
+        }
+    }
+
+    #[test]
+    fn family_bit_selects_the_av_byte_column() {
+        // 0x1c2031e2-0x1c2031f9: av_start = byte[tbl + 26·code(R+1) + 0x16]
+        // with tbl = the rec+0x04 family pointer; code 0x0f: F col = 54,
+        // M col = 52 (eng_data re-diffed byte-exact this pass).
+        let mut w = blank_window();
+        w.next_code = 0x0f;
+        let ctx = Ctx {
+            family_male: false,
+            ..Ctx::default()
+        };
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        assert_eq!(em.recs[slot::AV].tgt_new, i32::from(T2065CE[54]));
+        let ctx_m = Ctx {
+            family_male: true,
+            ..Ctx::default()
+        };
+        let mut em2 = Fn08Emitter::new();
+        em2.setup_amplitudes(&w, ctx_m.family_male, &ctx_m);
+        assert_eq!(em2.recs[slot::AV].tgt_new, i32::from(T2065CE[52]));
+    }
+
+    // ---- [VERIFY-ak-blend] CLOSED (L17/B1): the 0x1c249a50 tail ----
+
+    #[test]
+    fn ak_burst_pick_chain_bit1_tweaks_and_stores() {
+        // Gate (0x1c249bb9-bcd): R+1.ctx & 0x40040 (bits 6|18) must be set
+        // before the pick chain runs. 0x1c249bff-dcd: R+1.ctx bit 1 →
+        // (0x1194, 0x1f4, −18); esi (code(R+2) ∈ {UH, W, UW}) →
+        // K1.tgt_new2 −= 0x12c (0x1c249d2d); P.ctx bit 21 → K1.tgt_new −=
+        // 0x96 (0x1c249d40). R+1.ctx bit 6 (in the gate mask) makes the
+        // tail's target ← tgt_new fire (0x1c249e3b).
+        let mut w = blank_window();
+        w.next_ctx = 0x42; // bits 6 | 1 — bit 6 = the gate mask
+        w.next2_code = 0x15; // UH → esi = 1
+        w.p_ctx = 0x20_0000; // P.ctx bit 21
+        let ctx = Ctx {
+            family_male: true,
+        ..Ctx::default()
+        };
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        assert_eq!(em.recs[slot::K1].tgt_new, 0x1194 - 0x96); // 4350
+        assert_eq!(em.recs[slot::K1].tgt_new2, 0x1194 - 0x12c); // 4200
+        assert_eq!(em.recs[slot::Q1].tgt_new, 0x1f4); // 500
+        assert_eq!(em.recs[slot::AK].tgt_new, -18);
+        // R+2 not in the glide set → no tgt_new2 tweak
+        w.next2_code = 0x36; // R — NOT in {0x15, 0x29, 0x38}
+        let mut em2 = Fn08Emitter::new();
+        em2.setup_amplitudes(&w, ctx.family_male, &ctx);
+        assert_eq!(em2.recs[slot::K1].tgt_new, 0x1194 - 0x96);
+        assert_eq!(em2.recs[slot::K1].tgt_new2, 0x1194);
+    }
+
+    #[test]
+    fn ak_burst_bit8_uses_the_f2_b2_target_average() {
+        // Gate bit: R+1.ctx bit 6 (0x40). 0x1c249d4a-0x1c249d7d: R+1.ctx
+        // bit 8 && P.ctx & 0x10002000 (bits 13/28) → K1.tgt_new =
+        // (F2.target + B2.target)/2 + 100 (sar 1), Q1.tgt_new = that/6
+        // (idiv). The emitter defaults give F2.target = 0x578 (1400, the
+        // new() seed) and B2.target = 0x64 (100).
+        let mut w = blank_window();
+        w.next_ctx = 0x140; // bits 6 | 8
+        w.p_ctx = 0x1000_2000;
+        let ctx = Ctx {
+            family_male: true,
+        ..Ctx::default()
+        };
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        let avg: i32 = (0x578_i32 + 0x64_i32).div_euclid(2) + 100; // 850
+        assert_eq!(em.recs[slot::K1].tgt_new, avg);
+        assert_eq!(em.recs[slot::Q1].tgt_new, avg / 6); // 141 (idiv trunc)
+        assert_eq!(em.recs[slot::AK].tgt_new, -18); // the bit-8 pick
+        // 4b needs R+2.ctx & 0x10002000 — clear here → tgt_new2 keep the
+        // pick values (0x9c4 family for a blank R+2 code).
+        assert_eq!(em.recs[slot::K1].tgt_new2, 0x9c4);
+    }
+
+    #[test]
+    fn ak_burst_bit10_averages_the_r2_family_words() {
+        // Gate bit: R+1.ctx bit 6. 0x1c249cbd..0x1c249c6d path: R+1.ctx
+        // bit 10 && R+2.ctx bit 23 → K1 = mean(word+8, word+0xa) of R+2's
+        // FAMILY table (0x1c249c7f-0x1c249cad): code 0x09 → F (2300, 2850)
+        // → 2575; M (2850, 3250) → 3050. Q1 = 0xfa, AK = −18
+        // (0x1c249ca0-ca9).
+        let mut w = blank_window();
+        w.next_ctx = 0x440; // bits 6 | 10
+        w.next2_ctx = 0x80_0000; // bit 23
+        w.next2_code = 0x09;
+        let ctx = Ctx {
+            family_male: false,
+            ..Ctx::default()
+        };
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        assert_eq!(em.recs[slot::K1].tgt_new, (2300 + 2850) / 2);
+        assert_eq!(em.recs[slot::Q1].tgt_new, 0xfa);
+        assert_eq!(em.recs[slot::AK].tgt_new, -18);
+        let ctx_m = Ctx {
+            family_male: true,
+            ..Ctx::default()
+        };
+        let mut em2 = Fn08Emitter::new();
+        em2.setup_amplitudes(&w, ctx_m.family_male, &ctx_m);
+        assert_eq!(em2.recs[slot::K1].tgt_new, (2850 + 3250) / 2);
+    }
+
+    #[test]
+    fn ak_burst_tail_moves_and_bit26_f2_branch() {
+        // Step 5 (0x1c249dcd): R+1.ctx bit 6 CLEAR && P.ctx bit 6 SET →
+        // tgt_new ← target. Step 6 (0x1c249dfc-e5b): P.ctx bits 6/18 clear
+        // && R-1.ctx bit 6 → start ← shadow14; R+1.ctx bit 6 → target ←
+        // tgt_new; P.ctx bit 26 && R+1.ctx & 0x10002000 → K1.target =
+        // F2.glide_b + 0x82 (0x1c249e61-e85).
+        let mut w = blank_window();
+        w.p_ctx = 0x40; // bit 6 set, bit 18 clear
+        let ctx = Ctx {
+            family_male: true,
+        ..Ctx::default()
+        };
+        let mut em = Fn08Emitter::new();
+        em.recs[slot::K1].tgt_new2 = 1234; // the arm moves +0x1c → target
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        // gate clear (next_ctx has no 0x40040 bit, next_code != 0x3f) →
+        // tail-only: step 5 fired → K1.tgt_new = target (= the armed
+        // tgt_new2 = 1234).
+        assert_eq!(em.recs[slot::K1].tgt_new, 1234);
+        // step 6's start ← shadow14 needs P.ctx bit 6 CLEAR (exclusive
+        // with step 5) — separate config:
+        let mut w2 = blank_window();
+        w2.prev_ctx = 0x40; // R-1.ctx bit 6
+        let mut em2 = Fn08Emitter::new();
+        em2.recs[slot::K1].target = 77; // the arm shadows +0xc → shadow14
+        em2.setup_amplitudes(&w2, ctx.family_male, &ctx);
+        assert_eq!(em2.recs[slot::K1].start, 77);
+        // now with R+1.ctx bit 6 + bits 13/28 + P.ctx bit 26: the full
+        // chain runs; target ← tgt_new then the F2 branch overwrites.
+        let mut w3 = blank_window();
+        w3.next_ctx = 0x40 | 0x1000_2000;
+        w3.p_ctx = 0x40 | 0x0400_0000;
+        let mut em3 = Fn08Emitter::new();
+        em3.recs[slot::F2].glide_b = 900;
+        em3.setup_amplitudes(&w3, ctx.family_male, &ctx);
+        assert_eq!(em3.recs[slot::K1].target, 900 + 0x82);
+    }
+
+    #[test]
+    fn ak_burst_selector_zeroing_gates() {
+        // (a) P.ctx bit 18 → K1/Q1/AK blend_k = 0 AND sel_a = 0
+        //     (0x1c249f45-0x1c249f7a);
+        // (b) P.ctx bit 6 && R-1.ctx bit 18 → sel_a = 0 only
+        //     (0x1c249f81-0x1c249f98).
+        let mut w = blank_window();
+        w.p_ctx = 0x4_0000; // bit 18
+        let ctx = Ctx::default();
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, ctx.family_male, &ctx);
+        for &s in &[slot::AK, slot::K1, slot::Q1] {
+            assert_eq!(em.recs[s].blend_k, 0, "blend_k {s}");
+            assert_eq!(em.recs[s].sel_a, 0, "sel_a {s}");
+        }
+        // (b): bit 6 set + R-1.ctx bit 18 → sel_a 0, blend_k stays 50.
+        let mut w2 = blank_window();
+        w2.p_ctx = 0x40;
+        w2.prev_ctx = 0x4_0000;
+        let mut em2 = Fn08Emitter::new();
+        em2.setup_amplitudes(&w2, ctx.family_male, &ctx);
+        for &s in &[slot::AK, slot::K1, slot::Q1] {
+            assert_eq!(em2.recs[s].blend_k, 50, "blend_k {s}");
+            assert_eq!(em2.recs[s].sel_a, 0, "sel_a {s}");
+        }
+    }
+
+    // ---- [VERIFY-ah-14] / [VERIFY-ring-4c/56] pins (closed L16, cites
+    // ---- re-verified against the raw bytes this pass) ----
+
+    #[test]
+    fn ring_4c_56_gates_stress_pair_and_style_sar() {
+        // Entry: prev_ctx & 0x40040 && (p_code == 0x1c). Chain
+        // (0x1c203331-0x1c2034e3): base 5 → prev_flags&0x10 clear → 2;
+        // p_code 0x1c → 8, cur52 −= 3; prev_ctx bit 6 → cur6e = 1 (p_ctx
+        // bit 28 set); ring-56 tract ∈ {0,3} + prev_ctx bit 10 clear +
+        // p_ctx & 0x10002000 → +2; P.flags bit 4 clear && bit 2 set → +2;
+        // ring-4c style == 3 → sar 1. The observable: AH len = min(0x64,
+        // (20·cur6e + 50)/frames) (0x1c203540-0x1c20355e).
+        let mk = |style: i16, tract: i16| {
+            let mut w = blank_window();
+            w.prev_ctx = 0x40040; // bits 6 | 18
+            w.p_code = 0x1c;
+            w.p_ctx = 0x1000_2000; // bits 13 | 28
+            w.p_flags = 4; // bit 2 set, bit 4 clear
+            w.frames = 9;
+            let ctx = Ctx {
+                style,
+                tract,
+                ..Ctx::default()
+            };
+            (w, ctx)
+        };
+        // tract 3 (the {0,3} pass) + style 3: 1 +2 +2 = 5 → sar 1 = 2 →
+        // (40 + 50) / 9 = 10.
+        let (w, ctx) = mk(3, 3);
+        let mut em = Fn08Emitter::new();
+        em.setup_amplitudes(&w, true, &ctx);
+        assert_eq!(em.recs[slot::AH].len_pct, 10);
+        // style ≠ 3 → no sar: cur6e = 5 → (100 + 50) / 9 = 16.
+        let (w, ctx) = mk(0, 3);
+        let mut em2 = Fn08Emitter::new();
+        em2.setup_amplitudes(&w, true, &ctx);
+        assert_eq!(em2.recs[slot::AH].len_pct, 16);
+        // tract 1 (outside {0,3}) → no +2s: cur6e stays 1 (the prev_ctx
+        // bit-6 override) → (20 + 50) / 9 = 7.
+        let (w, ctx) = mk(0, 1);
+        let mut em3 = Fn08Emitter::new();
+        em3.setup_amplitudes(&w, true, &ctx);
+        assert_eq!(em3.recs[slot::AH].len_pct, 7);
+    }
+
+    #[test]
+    fn fb_target_chain_averages_copy_and_persist() {
+        // The three-block chain (0x1c201d39-0x1c201e0f) runs AFTER the T4
+        // row load, so the fixtures must reason from the row values. For
+        // next_code 0x1b: row = T4_PHONEMES[0x1b]; the new() defaults put
+        // the pre-arm tgt_new2 at the seed levels (B1 100 / F1 400), and
+        // the arm moves that into `target`.
+        let row_b1 = i32::from(T4_PHONEMES[0x1b].params[3]);
+        // (1) P.ctx bit 29 CLEAR → B1.tgt_new = (tgt_new2 + target)/2
+        //     (sar 1 floor) = (row + 100) / 2.
+        let mut em = Fn08Emitter::new();
+        em.load_targets(0x1b, 0, 0, 0x1b); // p_ctx 0 → block 1 only
+        assert_eq!(em.recs[slot::B1].tgt_new, (row_b1 + 100).div_euclid(2));
+        // (2): R+1.ctx bit 21 → tgt_new ← target for all six (the arm
+        // carried the new() seed into target: F3 2400).
+        let mut em2 = Fn08Emitter::new();
+        em2.load_targets(0x1b, 0x20_0000, 0, 0x1b);
+        assert_eq!(em2.recs[slot::F3].tgt_new, 2400);
+        // (3): P.ctx bit 29 → the persist: F2.target ← F2.tgt_new (the row
+        // value — the law the K1 burst reads through); F1.target ←
+        // F1.tgt_new2 (the row copy).
+        let mut em3 = Fn08Emitter::new();
+        em3.load_targets(0x1b, 0, 0x2000_0000, 0x1b);
+        assert_eq!(em3.recs[slot::F2].target, i32::from(T4_PHONEMES[0x1b].params[1]));
+        assert_eq!(em3.recs[slot::F1].target, i32::from(T4_PHONEMES[0x1b].params[0]));
     }
 }

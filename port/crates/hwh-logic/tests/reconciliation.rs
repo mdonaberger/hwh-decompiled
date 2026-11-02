@@ -115,12 +115,19 @@ fn the_demo_sequential_walk_reproduces_the_reconciliation_table() {
     let push = |name: &str, v: u16, got: &mut Vec<(String, u16)>| got.push((name.into(), v));
 
     // L0 = line 0 (the narrator line: stage + bed + title + narrator text).
+    // Ticket A1: the narrator's chunk-head text is a STAGE DIRECTION —
+    // silent instructions (no op-7 → no speech; HHI_FORMAT.md's op-7 law).
+    // It binds its window verbatim for PACING (the golden [315,885) span —
+    // the caption LUT pages 315..885 display inside it) and the golden
+    // "P1 narrator speech" 315 stamp is the FIRST CAPTION PAGE onset (the
+    // display law the direction keeps). No speech_open exists on L0 now.
     let l0 = &lines[0];
-    assert_eq!(l0.kind, "para", "L0 binds the narrator window");
+    assert_eq!(l0.kind, "direction", "L0 is the narrator's stage direction");
     assert_eq!(l0.window, Some((315, 885)));
+    assert_eq!(l0.speech_open, None, "directions never open speech");
     push("op18-14#1 stage open", l0.arrival, &mut got);
     push("op9-T1 title1 drawn", 0, &mut got); // the title draws at arrival
-    push("P1 narrator speech", l0.speech_open.unwrap(), &mut got);
+    push("P1 narrator speech", l0.window.expect("L0 window").0, &mut got);
     push("P1 speech end (chain anchor)", l0.completion, &mut got);
 
     // The remaining lines: paras P2..P19 (+ the beat + the title lines).
@@ -130,7 +137,7 @@ fn the_demo_sequential_walk_reproduces_the_reconciliation_table() {
         match l.kind {
             "para" => paras.push(l),
             "title" => title_line = Some(l),
-            "beat" | "stage/bed" | "stage" | "exit" => {}
+            "beat" | "stage/bed" | "stage" | "exit" | "direction" => {}
             k => panic!("unexpected line kind {k}"),
         }
     }

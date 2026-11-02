@@ -14,6 +14,10 @@ edition = "2021"
 hwh-assets = { path = "../hwh-assets" }
 hwh-hhi = { path = "../hwh-hhi" }
 hwh-host = { path = "../hwh-host" }
+# The SVTTS phonemizer (ticket A1, mouth-per-phoneme law): the byte-exact
+# LTS + the fn+0x04 expander feed the viseme stream. Workspace-internal,
+# zero external deps (PLAN.md §Architecture policy: workspace deps OK).
+hwh-tts = { path = "../hwh-tts" }
 
 [[bin]]
 name = "hwh-play"

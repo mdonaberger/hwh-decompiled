@@ -1,6 +1,6 @@
 #	tick_from	tick_to	duration	speech_open	window	kind
-0	0	885	885	312	315..885	para
-1	885	1035	150	918	930..1035	para
+0	0	885	885	-	315..885	direction
+1	885	1035	150	933	930..1035	para
 2	1035	1035	0	-	-	stage
 3	1035	1200	165	1089	1095..1200	para
 4	1200	1335	135	1200	1200..1335	para
