@@ -229,3 +229,122 @@ fn render_l14_level_evidence() {
         std::fs::write(format!("/tmp/sv_l14/{name}.wav"), out).expect("write");
     }
 }
+
+/// The L15 voicing evidence (`--ignored --nocapture`): fresh WAVs under
+/// /tmp/sv_l15 plus the periodicity gate table — 364-sample non-overlapping
+/// windows, rms > 300 (i16 scale), normalized autocorrelation peak in the
+/// 60-400 Hz lag band (27..=184 at 11025 Hz) — per window AND per
+/// T1-voiced phoneme (T4 feature bit 27, the acceptance set), with the MIT
+/// wraparound counter for continuity with the L14 readout.
+#[test]
+#[ignore]
+fn render_l15_voicing_evidence() {
+    std::fs::create_dir_all("/tmp/sv_l15").expect("mkdir");
+    let eng = SvEngine::new();
+    let texts = [
+        ("hello", "hello"),
+        ("cafe", "cafe"),
+        ("banana", "banana"),
+        ("cabana", "cabana"),
+        ("fox", "fox"),
+        ("para_short", "The quick brown fox."),
+        (
+            "para_long",
+            "Gabriel took the vacant table at the cabaret and ordered a black coffee \
+             before the band began the second set of the night.",
+        ),
+    ];
+
+    println!(
+        "{:<10} {:>7} {:>6} {:>7} {:>8} {:>7} {:>8}",
+        "wav", "samples", "wraps", "windows", "voiced", "ac>=.30", "pct"
+    );
+    let mut all_rows = String::new();
+    for (name, text) in texts {
+        let a = eng.speak(text, &VoiceSpec::default()).expect("render");
+        let words: Vec<i16> = a.samples.iter().map(|s| (s * 32768.0) as i16).collect();
+        let mut wraps = 0usize;
+        for i in 1..words.len() {
+            if (i32::from(words[i]) - i32::from(words[i - 1])).abs() > 32768 {
+                wraps += 1;
+            }
+        }
+
+        // the ac-r law: 364-sample non-overlapping windows, rms > 300,
+        // best normalized autocorrelation over lags 27..=184 (60-400 Hz).
+        const WIN: usize = 364;
+        let mut windows = 0usize;
+        let mut voiced = 0usize;
+        let mut good = 0usize;
+        let mut best_overall = 0.0f32;
+        let mut wrows: Vec<(usize, f32, f32)> = Vec::new();
+        for (wi, chunk) in words.chunks(WIN).enumerate() {
+            if chunk.len() < WIN {
+                break;
+            }
+            windows += 1;
+            let r0: f64 = chunk.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+            let rms = (r0 / WIN as f64).sqrt();
+            if rms <= 300.0 {
+                wrows.push((wi, 0.0, 0.0));
+                continue;
+            }
+            let mut best = 0.0f64;
+            let mut best_lag = 0usize;
+            for lag in 27..=184usize {
+                let r: f64 = chunk[..WIN - lag]
+                    .iter()
+                    .zip(&chunk[lag..])
+                    .map(|(&x, &y)| f64::from(x) * f64::from(y))
+                    .sum();
+                let r = r / r0;
+                if r > best {
+                    best = r;
+                    best_lag = lag;
+                }
+            }
+            voiced += 1;
+            let f0 = 11025.0 / best_lag as f64;
+            wrows.push((wi, best as f32, f0 as f32));
+            if best as f32 >= 0.30 {
+                good += 1;
+            }
+            best_overall = best_overall.max(best as f32);
+        }
+        println!(
+            "{:<10} {:>7} {:>6} {:>7} {:>8} {:>7} {:>7.0}%",
+            name, words.len(), wraps, windows, voiced, good,
+            if voiced > 0 { 100.0 * good as f32 / voiced as f32 } else { 0.0 },
+        );
+        all_rows.push_str(&format!("== {name}\nwindow\tac_r\tf0_hz\n"));
+        for (wi, r, f0) in &wrows {
+            if *r > 0.0 {
+                all_rows.push_str(&format!("{wi}\t{r:.3}\t{f0:.0}\n"));
+            }
+        }
+
+        // the WAV (16-bit mono 11025, dependency-free header)
+        let mut pcm = Vec::with_capacity(words.len() * 2);
+        for w in &words {
+            pcm.extend_from_slice(&w.to_le_bytes());
+        }
+        let bl = pcm.len() as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + bl).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&11025u32.to_le_bytes());
+        out.extend_from_slice(&22050u32.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&bl.to_le_bytes());
+        out.extend_from_slice(&pcm);
+        std::fs::write(format!("/tmp/sv_l15/{name}.wav"), out).expect("write");
+    }
+    let _ = std::fs::write("/tmp/sv_l15/window_acr.tsv", all_rows);
+    println!("\nwindow table -> /tmp/sv_l15/window_acr.tsv");
+}

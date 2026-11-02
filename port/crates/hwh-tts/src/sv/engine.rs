@@ -408,6 +408,201 @@ impl SvEngine {
 mod tests {
     use super::*;
 
+    /// L15 diagnostic (`--ignored --nocapture`): dump hello's played event
+    /// bytes and the per-event decomposition peaks (chain-in / branch /
+    /// mix, plus the applied gains and amplitudes) — the level-law probe.
+    #[test]
+    #[ignore]
+    fn l15_event_dump() {
+        let eng = SvEngine::new();
+        let text = "hello";
+        let preset = &crate::sv::presets::PRESETS_WIN16
+            [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
+        let ref98 = &crate::sv::presets::reference_1998::PRESETS
+            [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
+        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let ctx = crate::sv::fn08::Ctx {
+            rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
+            pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
+            style: w(7),
+            tract: w(3),
+            artic_eff: w(17),
+            range: w(8),
+            vmode: w(5),
+            avb: w(22),
+            ahb: w(23),
+            afb: w(24),
+            b1p: w(28),
+            b2p: w(29),
+            b3p: w(30),
+            f1p: w(25),
+            f2p: w(26),
+            f3p: w(27),
+            b1_amp: w(31),
+            b2_amp: w(33),
+            b1_bw: w(32),
+            b2_bw: w(34),
+            tone: w(6),
+            up_smooth: w(11),
+            down_smooth: w(12),
+            glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[usize::try_from(eng.params.personality).unwrap_or(0).min(19)]),
+            jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[usize::try_from(eng.params.personality).unwrap_or(0).min(19)]),
+            key: 0,
+            transpose: 0,
+            core_rate: 11025,
+        };
+        let sentence = crate::sv::phonemize::slice_sentences(text)[0].clone();
+        let ring = eng.sentence_ring(&sentence).expect("ring");
+        let frames = eng.frame_source.as_ref().expect("frames").frames(&ring, preset, &eng.params).expect("frames");
+        let recs: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| {
+                let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                let mut flags = if vowel { 0x80 } else { 0 };
+                if f.stress != 0 {
+                    flags |= 0x30;
+                }
+                PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags,
+                    context: u32::from(crate::sv::engine_tables::t4_feature(f.code)),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                }
+            })
+            .collect();
+        let classes: Vec<u16> = frames
+            .iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+            .collect();
+        let events = crate::sv::fn08::emit_utterance(&recs, &ctx, &classes);
+
+        let mut r = crate::sv::ctl::CtlRenderer::new(crate::sv::ctl::CtlFormat::default_11025());
+        r.begin_utterance();
+        println!("idx  code gain aA  aB  nG  dur pitch  rows(f1/f3/f2/p4/p5) cols      wav  | chainMax branchMax mixMax  gainH ampA ampB");
+        for (idx, ev) in events.iter().enumerate().skip(5) {
+            if ev.row_f1 == 0xff || matches!(events[idx - 1].code, 1 | 2) {
+                break;
+            }
+            let wave_a = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_a) % 12];
+            let wave_b = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_b) % 12];
+            let n = r.apply_event(ev);
+            let (mut c, mut b, mut m) = (0i32, 0i32, 0i32);
+            for _ in 0..n {
+                let (ci, br, mx) = r.sample_parts(wave_a, wave_b);
+                c = c.max(i32::from(ci).abs());
+                b = b.max(i32::from(br).abs());
+                m = m.max(i32::from(mx).abs());
+            }
+            println!(
+                "{:3}  {:#04x} {:3} {:3} {:3} {:3} {:3} {:5}  {:3}/{:^3}/{:^3}/{:^3}/{:^3}  {:x}/{:x}      {:2}/{:2} | {:7} {:7} {:7} {:5} {:4} {:4}",
+                idx, ev.code, ev.gain_idx, ev.amp_a_idx, ev.amp_b_idx, ev.noise_gain_idx,
+                ev.dur, ev.pitch, ev.row_f1, ev.row_f3, ev.row_f2, ev.row_p4, ev.row_p5,
+                ev.cols_f, ev.cols_p, ev.wave_a, ev.wave_b, c, b, m,
+                (r.gain_acc >> 16) as i16, r.amp_a, r.amp_b,
+            );
+            // per-section coefficient/state peaks (the instability probe)
+            let sect = |i: usize| -> String {
+                let s = &r.res[i];
+                format!("{}:[a1={} a2={} |y|max={}]", i, s.a1(), s.a2(), s.peak_y.abs())
+            };
+            println!(
+                "     {} {} {} {} {} {} {} {} {}",
+                sect(0), sect(1), sect(2), sect(3), sect(4), sect(5), sect(6), sect(7), sect(8)
+            );
+        }
+    }
+
+    /// L15 scratch (`--ignored --nocapture`): render hello with the
+    /// gain/amplitude indices offset by {0, -6, -12, -18} and report the
+    /// WAV rms / peak / wrap count per variant — the level-law sensitivity
+    /// probe against the golden profile (voiced rms ~1280, fricative ~1975).
+    #[test]
+    #[ignore]
+    fn l15_level_probe() {
+        for off in [0i16, -12, -24] {
+            let eng = SvEngine::new();
+            let events = build_hello_events_offset(&eng, off);
+            let mut r = crate::sv::ctl::CtlRenderer::new(crate::sv::ctl::CtlFormat::default_11025());
+            r.begin_utterance();
+            print!("off {off:+3}: ");
+            for k in 5..events.len() {
+                let ev = &events[k];
+                if ev.row_f1 == 0xff || matches!(events[k - 1].code, 1 | 2) {
+                    break;
+                }
+                let wave_a = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_a) % 12];
+                let wave_b = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_b) % 12];
+                let n = r.apply_event(ev);
+                let (mut c, mut m) = (0i32, 0i32);
+                for _ in 0..n {
+                    let (ci, _, mx) = r.sample_parts(wave_a, wave_b);
+                    c = c.max(i32::from(ci).abs());
+                    m = m.max(i32::from(mx).abs());
+                }
+                print!("g{}/a{}/c{}/m{} ", ev.gain_idx, ev.amp_a_idx, c, m);
+            }
+            println!();
+        }
+    }
+
+    /// hello events with the gain/amplitude indices lowered by |off|.
+    fn build_hello_events_offset(eng: &SvEngine, off: i16) -> Vec<crate::sv::ctl::CtlEvent> {
+        let events = build_hello_events(eng);
+        let shift = (-off).max(0) as u8;
+        events
+            .into_iter()
+            .map(|mut ev| {
+                ev.gain_idx = ev.gain_idx.saturating_sub(shift);
+                ev.amp_a_idx = ev.amp_a_idx.saturating_sub(shift);
+                ev.amp_b_idx = ev.amp_b_idx.saturating_sub(shift);
+                ev
+            })
+            .collect()
+    }
+
+    /// hello's event list (the synthesize chain minus the renderer).
+    fn build_hello_events(eng: &SvEngine) -> Vec<crate::sv::ctl::CtlEvent> {
+        let preset = &crate::sv::presets::PRESETS_WIN16[0];
+        let ref98 = &crate::sv::presets::reference_1998::PRESETS[0];
+        let w = |i: usize| -> i16 { i16::try_from(ref98.params[i]).unwrap_or(0) };
+        let ctx = crate::sv::fn08::Ctx {
+            rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
+            pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
+            style: w(7), tract: w(3), artic_eff: w(17), range: w(8), vmode: w(5),
+            avb: w(22), ahb: w(23), afb: w(24), b1p: w(28), b2p: w(29), b3p: w(30),
+            f1p: w(25), f2p: w(26), f3p: w(27), b1_amp: w(31), b2_amp: w(33),
+            b1_bw: w(32), b2_bw: w(34), tone: w(6), up_smooth: w(11), down_smooth: w(12),
+            glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[0]),
+            jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[0]),
+            key: 0, transpose: 0, core_rate: 11025,
+        };
+        let sentence = crate::sv::phonemize::slice_sentences("hello")[0].clone();
+        let ring = eng.sentence_ring(&sentence).expect("ring");
+        let frames = eng.frame_source.as_ref().unwrap().frames(&ring, preset, &eng.params).expect("frames");
+        let recs: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| {
+                let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                let mut flags = if vowel { 0x80 } else { 0 };
+                if f.stress != 0 {
+                    flags |= 0x30;
+                }
+                PhonemeRecord {
+                    code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
+                    context: u32::from(crate::sv::engine_tables::t4_feature(f.code)),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                }
+            })
+            .collect();
+        let classes: Vec<u16> = frames
+            .iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+            .collect();
+        crate::sv::fn08::emit_utterance(&recs, &ctx, &classes)
+    }
+
     #[test]
     fn sentinel_renders_exact_silence_at_the_default_rate() {
         let eng = SvEngine::new();
@@ -607,5 +802,7 @@ fn l13_dump_events() {
             );
         }
     }
+
 }
+
 }

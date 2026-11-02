@@ -89,6 +89,8 @@ pub struct Resonator {
     pub acc_b: i32,
     /// Coefficient ramp delta B (dword; N+0x0e).
     pub delta_b: i32,
+    /// Diagnostic: the largest |y1| seen (never reset by `step`).
+    pub peak_y: i16,
 }
 
 /// `shldmix(p)` — the binary's `imul r16` + `shld dx, ax, n` truncation.
@@ -109,7 +111,7 @@ impl Resonator {
     /// 0x298/0x2b0/0x302 and word 0x2b4).
     #[must_use]
     pub const fn zeroed() -> Self {
-        Resonator { y1: 0, y2: 0, acc_a: 0, delta_a: 0, acc_b: 0, delta_b: 0 }
+        Resonator { y1: 0, y2: 0, acc_a: 0, delta_a: 0, acc_b: 0, delta_b: 0, peak_y: 0 }
     }
 
     /// Current a1 = HIGH word of the A ramp accumulator. L10 correction,
@@ -151,6 +153,7 @@ impl Resonator {
         let p2h = (p2 >> 16) as i16;
         let out = input.wrapping_sub(t2).wrapping_add(p2h);
         self.y1 = out;
+        self.peak_y = self.peak_y.max(out.abs());
         // .text+0x64fa-0x650c: per-sample coefficient ramps
         self.acc_a = self.acc_a.wrapping_add(self.delta_a);
         self.acc_b = self.acc_b.wrapping_add(self.delta_b);

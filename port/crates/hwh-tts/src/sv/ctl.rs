@@ -39,11 +39,16 @@
 //!    e. the formant chain: cascade (`flags&0x02000000`, the 8000 Hz law)
 //!       runs F1 0x1b6 → F2 0x1de → F3 0x1ca; otherwise 0x206 → 0x1b6 →
 //!       0x1de → 0x1f2 → 0x1ca (.text+0x6529-0x67d3);
-//!    f. second `lodsw` — stream word 2 `>> 2` drives resonator 0x21a,
-//!       whose scaled output is SUBTRACTED from its input and the whole
-//!       path scaled by `[0x28e] >> 12` is added to the chain output
-//!       (.text+0x67d4-0x6856);
-//!    g. output per format flags (0x00800000 = 16 bit, 0x08000000 = 22050:
+//!    f. second `lodsw` — stream word 2 `>> 2` drives resonator 0x21a;
+//!       the branch term is `((0x21a-out)*[0x296])>>15 − (w2>>5)` — the
+//!       resonated-noise MINUS the raw noise (sub ax,dx at .text+0x683f,
+//!       operands NOT swapped) — × `[0x28e]` (amp_b) and added to the
+//!       chain output (.text+0x67d4-0x6856);
+//!    g. silence gate (.text+0x6df3-0x6e25): when this AND the previous
+//!       event's [+0x10]/[+0x11] bytes are all ≤ 0x0e, the y1/y2 state
+//!       pairs of sections 0x1b6/0x1ca/0x1de/0x1f2/0x242 are zeroed (the
+//!       coefficient accumulators are untouched);
+//!    h. output per format flags (0x00800000 = 16 bit, 0x08000000 = 22050:
 //!       the core emits (cur+prev)<<2 then prev<<3 pairs — a 2× upsampler;
 //!       8-bit mono emits `compand[clamp(mix>>5, -200..200)] + 0x80`).
 //!    The stream pointer rewinds to 0x1c003570 every 1024 samples
@@ -162,7 +167,7 @@ impl CtlEvent {
 /// The 12 wavetable pointers at 0x1c016d28, resolved (each target is a
 /// 1024-word table at `base + k*0x802`; entries ≥ 12 read string garbage —
 /// the writer keeps indices < 12 [VERIFY-wave-selector-range]).
-const WAVETABLES: [&[i16]; 12] = [
+pub(crate) const WAVETABLES: [&[i16]; 12] = [
     &EXC0, &EXC1, &EXC2, &EXC3, &EXC4, &EXC5, &EXC6, &EXC7, &EXC8, &EXC9, &EXC10, &EXC11,
 ];
 
@@ -268,18 +273,18 @@ pub struct CtlRenderer {
     /// The nine resonator sections in layout order.
     /// Index → ctx base: 0:0x1b6 1:0x1ca 2:0x1de 3:0x1f2 4:0x206 5:0x21a
     /// 6:0x22e 7:0x242 8:0x256 (the .text+0x6335-0x6365 zero set).
-    res: [Resonator; 9],
+    pub(crate) res: [Resonator; 9],
     /// ctx+0x26e / 0x276: the wavetable channel gains.
     gain_a: i16,
     gain_b: i16,
     /// ctx+0x27c/0x27e: the excitation gain ramp (16.16 acc / the ramp).
-    gain_acc: i32,
+    pub(crate) gain_acc: i32,
     gain_delta: i32,
     /// ctx+0x280: pitch ramp delta (dword) and 0x27c the acc (in Excitation).
     exc: Excitation,
     /// ctx+0x286 / 0x28e: the per-half-cycle amplitudes.
-    amp_a: i16,
-    amp_b: i16,
+    pub(crate) amp_a: i16,
+    pub(crate) amp_b: i16,
     /// ctx+0x294 high word: the noise-path gain (0x101d - T3308[ev19]).
     noise_gain: i16,
     /// ctx+0x29c/0x2a0 (acc5/delta5) and 0x2a4/0x2a8 (acc6/delta6), 32-bit.
@@ -302,6 +307,11 @@ pub struct CtlRenderer {
     /// ctx+0x2de/0x2e2: the current event's wavetable selectors.
     wave_a_idx: u8,
     wave_b_idx: u8,
+    /// The previous event's record (the silence gate reads [esi-0x10] and
+    /// [esi-0xf] — the previous frame's gain/amplitude-A bytes).
+    prev_ev: Option<CtlEvent>,
+    /// Diagnostic: the largest |chain_in| seen (never reset).
+    pub(crate) chain_in_peak: i32,
     started: bool,
 }
 
@@ -332,7 +342,9 @@ impl CtlRenderer {
             bookkeeping: 0x40,
             wave_a_idx: 0,
             wave_b_idx: 0,
-            started: false,
+            prev_ev: None,
+            chain_in_peak: 0,
+            started: true,
         }
     }
 
@@ -431,6 +443,26 @@ impl CtlRenderer {
         }
         self.noise_gain = (0x101d_i16).wrapping_sub(t3308(ev.noise_gain_idx));
 
+        // .text+0x6df3-0x6e25: the silence gate. When THIS event's AND the
+        // previous event's gain/amplitude-A bytes are all ≤ 0x0e, the
+        // formant/tilt resonator STATE pairs (y1/y2 only — the coefficient
+        // accumulators at +4/+0xc are untouched) are zeroed: sections
+        // 0x1b6 (F1), 0x1ca (F3), 0x1de (F2), 0x1f2, 0x242 (tilt). The
+        // ring-down memory dies in sustained silence.
+        if let Some(prev) = self.prev_ev {
+            if ev.gain_idx <= 0x0e
+                && ev.amp_a_idx <= 0x0e
+                && prev.gain_idx <= 0x0e
+                && prev.amp_a_idx <= 0x0e
+            {
+                for idx in [0usize, 1, 2, 3, 7] {
+                    self.res[idx].y1 = 0;
+                    self.res[idx].y2 = 0;
+                }
+            }
+        }
+        self.prev_ev = Some(*ev);
+
         // Pitch (.text+0x6b6d-0x6b77): increment = word[ev+0x18] << 9.
         self.exc.increment = (u32::from(ev.pitch) << 9) & 0x03ff_ffff;
 
@@ -462,6 +494,10 @@ impl CtlRenderer {
         if !self.started {
             self.begin_utterance();
         }
+        // The gate's "previous frame" for the first PLAYED event is the
+        // pre-roll event 4 (the binary reads [esi-0x10]/[esi-0xf] of the
+        // ring; the pre-roll records are real fn+0x08 emissions).
+        self.prev_ev = events.get(4).copied();
         let mut prev_code: Option<u8> = None;
         for ev in events.iter().skip(5) {
             // .text+0x69cd: byte[ev] == 0xff → exit (pad silence below)
@@ -494,6 +530,15 @@ impl CtlRenderer {
     /// One core sample (.text+0x63f4-0x6856) — returns the mix value.
     #[must_use]
     fn sample(&mut self, wave_a: &[i16], wave_b: &[i16]) -> i16 {
+        self.sample_parts(wave_a, wave_b).2
+    }
+
+    /// `sample` with the decomposition exposed: `(chain_input, branch,
+    /// mix)` where chain_input = tilt(first-difference) + noise word 1 ×
+    /// amp_a (the cascade feed) and branch = the amp_b noise-path term.
+    /// Diagnostic-only; `sample` discards the parts.
+    #[must_use]
+    pub(crate) fn sample_parts(&mut self, wave_a: &[i16], wave_b: &[i16]) -> (i16, i16, i16) {
         // (a) excitation + amplitude select
         let (_, t) = self.exc.step(wave_a, wave_b, self.gain_a, self.gain_b, (self.gain_acc >> 16) as i16);
         self.gain_acc = self.gain_acc.wrapping_add(self.gain_delta);
@@ -517,6 +562,8 @@ impl CtlRenderer {
         let w1 = noise_word(self.stream_pos);
         self.stream_pos += 1;
         cx = cx.wrapping_add(shldmix(i32::from(w1) * i32::from(self.amp_a), 1));
+        let chain_in = cx; // the cascade feed (tilt + noise word 1 × amp_a)
+        self.chain_in_peak = self.chain_in_peak.max(i32::from(chain_in).abs());
 
         // (e) the formant chain
         if self.fmt.rate_8000 {
@@ -541,9 +588,14 @@ impl CtlRenderer {
         let cin = w2 >> 2;
         let nout = self.res[5].step(cin);
         let p1 = i32::from(nout) * i32::from(self.noise_gain);
-        let t = (i32::from(cin) >> 5)
-            .wrapping_sub(i32::from(shldmix(p1, 1)));
-        let p2 = t * i32::from(self.amp_b);
+        // .text+0x682b-0x683f: dx = shld(p1, 1) (0x1c006832); ax = cin, sar 5
+        // (0x1c006837/0x1c006839); xchg dx, ax (0x1c00683d); sub ax, dx
+        // (0x1c00683f) — the branch term is
+        // ((nout*noise_gain)>>15) − (cin>>5), THEN × amp_b (0x1c006842).
+        // The L14 port had the operands swapped ((cin>>5) − shld), flipping
+        // the polarity of a ±16k contribution to the mix.
+        let branch_t = shldmix(p1, 1).wrapping_sub((i32::from(cin) >> 5) as i16);
+        let p2 = i32::from(branch_t) * i32::from(self.amp_b);
         // .text+0x6849/0x684e: shld dx,ax,1 then shld dx,ax,3 —
         // dx1 = p2>>15; dx2 = ((dx1<<3) | (p2_low>>13)) & 0xffff
         let dx1 = (p2 >> 15) & 0xffff;
@@ -556,7 +608,7 @@ impl CtlRenderer {
             self.rewind = 0x3ff;
             self.stream_pos = 0;
         }
-        mix as i16
+        (chain_in, dx2, mix as i16)
     }
 
     /// Output stage (.text+0x6858-0x6992): 16-bit emits (mix<<3) as words;
@@ -640,6 +692,90 @@ mod tests {
         // two events × N=91 samples = 182 words, padded to the 0x2000-byte
         // pump buffer (4096 words).
         assert_eq!(a.len(), 8192);
+    }
+
+    /// The silence gate (.text+0x6df3-0x6e25): when this AND the previous
+    /// event's [+0x10]/[+0x11] bytes are all ≤ 0x0e, the y1/y2 state pairs
+    /// of 0x1b6/0x1ca/0x1de/0x1f2/0x242 are zeroed at the gated event's
+    /// prep — the coefficient deltas survive, the ring-down does not.
+    #[test]
+    fn silence_gate_zeroes_state_pairs_on_two_consecutive_quiet_events() {
+        let loud = CtlEvent { pitch: 800, dur: 100, gain_idx: 60, amp_a_idx: 60, ..CtlEvent::default() };
+        let quiet = CtlEvent { pitch: 0, dur: 100, gain_idx: 2, amp_a_idx: 2, ..CtlEvent::default() };
+        let quiet_amp20 = CtlEvent { pitch: 0, dur: 100, gain_idx: 2, amp_a_idx: 20, ..CtlEvent::default() };
+        let wave = &EXC4;
+
+        // Ring the sections with a loud event.
+        let mut r = CtlRenderer::new(CtlFormat::default_11025());
+        r.apply_event(&loud);
+        for _ in 0..34 {
+            r.sample(wave, wave);
+        }
+        assert!([0usize, 1, 2, 3, 7].iter().any(|&i| r.res[i].y1 != 0),
+            "the loud event must leave the sections ringing");
+
+        // prev = None: the first quiet event cannot gate.
+        r.apply_event(&quiet);
+        assert!([0usize, 1, 2, 3, 7].iter().any(|&i| r.res[i].y1 != 0));
+        // prev qualifies too: the gate fires and cuts all five state pairs.
+        let deltas = [r.res[0].delta_a, r.res[1].delta_a, r.res[2].delta_a];
+        r.apply_event(&quiet);
+        for i in [0usize, 1, 2, 3, 7] {
+            assert_eq!(r.res[i].y1, 0, "section {i} y1 must be zeroed by the gate");
+            assert_eq!(r.res[i].y2, 0, "section {i} y2 must be zeroed by the gate");
+        }
+        // the coefficient deltas survive the gate (only state dies).
+        assert_eq!(r.res[0].delta_a, deltas[0]);
+        assert_eq!(r.res[1].delta_a, deltas[1]);
+        assert_eq!(r.res[2].delta_a, deltas[2]);
+
+        // amp_a = 20 breaks the ≤ 0x0e chain: no gate.
+        let mut r2 = CtlRenderer::new(CtlFormat::default_11025());
+        r2.apply_event(&loud);
+        for _ in 0..34 {
+            r2.sample(wave, wave);
+        }
+        let kept: [i16; 5] = [0usize, 1, 2, 3, 7].map(|i| r2.res[i].y1);
+        r2.apply_event(&quiet_amp20);
+        r2.apply_event(&quiet);
+        for (i, y) in [0usize, 1, 2, 3, 7].iter().zip(kept) {
+            assert_eq!(r2.res[*i].y1, y, "a broken chain must leave section {i} ringing");
+        }
+
+        // a loud event after quiet events does not gate (its gain > 0x0e).
+        let mut r3 = CtlRenderer::new(CtlFormat::default_11025());
+        r3.apply_event(&loud);
+        for _ in 0..34 {
+            r3.sample(wave, wave);
+        }
+        let kept3: [i16; 5] = [0usize, 1, 2, 3, 7].map(|i| r3.res[i].y1);
+        r3.apply_event(&quiet);
+        r3.apply_event(&loud);
+        for (i, y) in [0usize, 1, 2, 3, 7].iter().zip(kept3) {
+            assert_eq!(r3.res[*i].y1, y, "a loud event must never gate (section {i})");
+        }
+    }
+
+    /// The (f)-branch polarity (.text+0x682b-0x683f): the branch term is
+    /// `((0x21a-out)*noise_gain)>>15 − (w2>>2)>>5` — the resonated noise
+    /// MINUS the raw noise — × amp_b. With zeroed sections and amp_a = 0
+    /// the whole sample reduces to `amp_b * (21 − 10) >> 15-ish = 45`.
+    #[test]
+    fn branch_f_drives_amp_b_times_resonated_minus_raw_noise() {
+        let mut r = CtlRenderer::new(CtlFormat::default_11025());
+        r.amp5_acc = 0;
+        r.amp5_delta = 0; // amp_a = 0: the (d) noise add dies
+        r.amp6_acc = 0;
+        r.amp6_delta = 16384_i32 << 16; // t ≥ 0 → amp_b = 16384
+        r.noise_gain = 2048;
+        let wave = &EXC4;
+        // w1 = NOISE_STREAM[0] (×0), w2 = NOISE_STREAM[1] = 1374:
+        // cin = 1374>>2 = 343; res[5].step(343) with zero coeffs → 343;
+        // shld(343*2048, 1) = 21; 21 − (343>>5 = 10) = 11;
+        // p2 = 11*16384 = 180224; dx1 = 5; dx2 = (5<<3)|(0xC000>>13 = 6) = 46.
+        let mix = r.sample(wave, wave);
+        assert_eq!(mix, 46);
+        assert_ne!(mix, -46, "the L14 operand swap would flip this sign");
     }
 }
 
