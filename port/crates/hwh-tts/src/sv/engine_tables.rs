@@ -263,3 +263,13 @@ pub const CTL_EXCITATION_HEAD: [u16; 128] = [
 pub fn t4_feature(code: u16) -> u32 {
     T4_PHONEMES[usize::from(code).min(T4_PHONEMES.len() - 1)].feature
 }
+
+/// The T1 feature dword for a code (SVENG32 .data 0x1c24c010, dword per
+/// code — the allocator's no-render test reads byte 2 bit 0x10,
+/// 0x1c00e99a `test byte ptr [edx + ecx*4 + 2], 0x10`; the flag pass
+/// 0x1c00ed07 classes on bits 0x0400_0000/0x1000_0000; fn+0x04 reads
+/// `[[rec+8]+0x1c][code]` .text+0x10f7). Bounds-clamped past the table.
+#[must_use]
+pub fn t1_feature(code: u32) -> u32 {
+    T1_FEATURES[usize::try_from(code).unwrap_or(0).min(T1_FEATURES.len() - 1)]
+}

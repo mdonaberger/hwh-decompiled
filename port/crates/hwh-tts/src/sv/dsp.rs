@@ -168,9 +168,13 @@ pub struct Excitation {
     pub phase: u32,
     /// ctx+0x306, per-sample phase increment.
     pub increment: u32,
-    /// ctx+0x27c pitch ramp (dword).
+    /// ctx+0x27c, the excitation GAIN accumulator (dword; its high word
+    /// 0x27e is the applied coefficient — `imul word[ebx+0x27e]`,
+    /// .text+0x645a). The ramp walks toward T3308[ev+0x10] via the per-event
+    /// delta (ctl.rs `gain_delta`); NOT a pitch ramp (0x1c006466).
     pub pitch_ramp: i32,
-    /// ctx+0x280 pitch ramp delta.
+    /// ctx+0x280, the gain ramp's per-sample delta (0x1c006466:
+    /// `[0x27c] += [0x280]`).
     pub pitch_delta: i32,
 }
 
@@ -219,7 +223,7 @@ impl Excitation {
         // .text+0x6455-0x6461: add ax, dx (c1+c2); imul gain_c; shld dx, ax, 1
         let p3 = i32::from(c1.wrapping_add(c2)) * i32::from(gain_c);
         let t = shldmix(p3, 1);
-        // .text+0x6466-0x6471: pitch ramp
+        // .text+0x6466-0x6471: the excitation gain ramp acc += delta
         self.pitch_ramp = self.pitch_ramp.wrapping_add(self.pitch_delta);
         (idx, t)
     }
@@ -296,7 +300,7 @@ mod tests {
         let mut e = Excitation { increment: 0, phase: 0, pitch_ramp: 0, pitch_delta: 0 };
         let ta = [-1i16; 1024];
         let tb = [0i16; 1024];
-        let (_, t) = e.step(&ta, &tb, 1, 0, (-32768_i16) /* 0x8000 */);
+        let (_, t) = e.step(&ta, &tb, 1, 0, -32768_i16 /* 0x8000 */);
         assert_eq!(t, 1);
     }
 

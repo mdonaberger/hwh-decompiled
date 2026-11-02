@@ -22,8 +22,11 @@ pub enum Token {
     Syllabic(String),
     /// An allophone produced by the 45 rules (KX GX DX LX RX TQ UN AXP Q HH).
     Allophone(String),
-    /// A word break (the rules' WORDBREAK context).
-    Break,
+    /// A direct ring marker: the builder's char→code map (SVctl32
+    /// 0x1c015ac8 pair lists; fn0c-stream-law §3) — 0 space, 1 '.', 2 '?',
+    /// 3 ',', 4 '-', 5 '(', 6 ')', 7 ':', 95-103 stress digits, 0x68/0x69
+    /// quotes, 0x6a '*', 0x6b "@w".
+    Mark(u16),
 }
 
 impl Token {
@@ -36,7 +39,20 @@ impl Token {
             Token::Cons(c) => c.to_string(),
             Token::Syllabic(s) => s.clone(),
             Token::Allophone(a) => a.clone(),
-            Token::Break => " ".to_string(),
+            Token::Mark(code) => match *code {
+                0 => " ".to_string(),
+                1 => ".".to_string(),
+                2 => "?".to_string(),
+                3 => ",".to_string(),
+                4 => "-".to_string(),
+                5 => "(".to_string(),
+                6 => ")".to_string(),
+                7 => ":".to_string(),
+                95..=103 => ((*code - 94) as u8).to_string(),
+                0x68 => "'".to_string(),
+                0x69 => "\"".to_string(),
+                other => format!("<mark {other:#x}>"),
+            },
         }
     }
 
@@ -89,14 +105,48 @@ pub fn parse_spelling(spelling: &str) -> Result<Vec<Token>, String> {
         let c = spelling[i..].chars().next().expect("non-empty");
         match c {
             'A'..='Z' => {
+                // the builder's pair lists (0x1c015ac8): bare 'X' has NO
+                // pair entry — its list carries only the {0, 255} terminator
+                // = the SKIP code (no record). Every other consonant letter
+                // maps through its own list.
+                if c == 'X' {
+                    i += 1;
+                    continue;
+                }
                 out.push(Token::Cons(c));
                 i += 1;
             }
             '0'..='9' => {
                 return Err(format!("stress digit {c:?} without a preceding vowel"));
             }
+            // the syllable-boundary marker: 173 db rules emit it (e.g.
+            // [AHEAD]=AH/HEH4D); the ring builder's char map sends it to the
+            // 0xff skip class — no record (fn0c-stream-law §3)
+            '/' => {
+                i += 1;
+            }
+            '(' => {
+                out.push(Token::Mark(5));
+                i += 1;
+            }
+            ')' => {
+                out.push(Token::Mark(6));
+                i += 1;
+            }
+            ':' => {
+                out.push(Token::Mark(7));
+                i += 1;
+            }
+            '\'' => {
+                out.push(Token::Mark(0x68));
+                i += 1;
+            }
+            '"' => {
+                out.push(Token::Mark(0x69));
+                i += 1;
+            }
             ' ' => {
-                out.push(Token::Break);
+                out.push(Token::Mark(0));
                 i += 1;
             }
             other => return Err(format!("unexpected spelling char {other:?}")),

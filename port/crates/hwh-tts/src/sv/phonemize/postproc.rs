@@ -61,8 +61,8 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, stressed: Opt
     let spell = tok.map(|t| t.spelling());
     match atom {
         Atom::Class(c) => match c {
-            Class::Wordbreak => matches!(tok, None | Some(Token::Break)),
-            Class::Silent => tok.is_none() || matches!(tok, Some(Token::Break)),
+            Class::Wordbreak => matches!(tok, None | Some(Token::Mark(0))),
+            Class::Silent => tok.is_none() || matches!(tok, Some(Token::Mark(0))),
             _ => spell.is_some_and(|s| in_class(&s, *c)),
         },
         Atom::Phone(p) => spell.is_some_and(|s| s.trim_end_matches(char::is_numeric) == *p),
@@ -73,11 +73,11 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, stressed: Opt
             idx.is_some()
                 && match idx.unwrap() {
                     0 => true,
-                    i => matches!(stream.get(i - 1), Some(Token::Break))
+                    i => matches!(stream.get(i - 1), Some(Token::Mark(0)))
                         || stream[..i]
                             .iter()
                             .rev()
-                            .take_while(|t| !matches!(t, Token::Break))
+                            .take_while(|t| !matches!(t, Token::Mark(0)))
                             .any(|t| matches!(t, Token::Vowel(_, Some(_)))),
                 }
         }
@@ -85,7 +85,7 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, stressed: Opt
             // bare SP in a context slot: a word-internal position marker.
             // Rules 10/12-16 use it as the RIGHT context opener: match when
             // the next token exists inside the same word. [VERIFY-wordmark]
-            matches!(tok, Some(_)) && !matches!(tok, Some(Token::Break))
+            matches!(tok, Some(_)) && !matches!(tok, Some(Token::Mark(0)))
         }
         Atom::Not(inner) => !atom_matches(inner, stream, idx, stressed),
     }
@@ -141,7 +141,7 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
                 (i, i)
             };
             let tok = &out[match_idx];
-            if matches!(tok, Token::Break) {
+            if matches!(tok, Token::Mark(0)) {
                 i += 1;
                 continue;
             }
@@ -176,7 +176,7 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
             let right_ok = if !rule.right.is_empty() {
                 atoms_match(&rule.right, &out, right_idx, None)
             } else if rule.ignore.is_some() {
-                matches!(out.get(replace_idx + 1), None | Some(Token::Break))
+                matches!(out.get(replace_idx + 1), None | Some(Token::Mark(0)))
             } else {
                 true
             };
@@ -238,7 +238,7 @@ mod tests {
 
     fn toks(s: &str) -> Vec<Token> {
         let mut v = parse_spelling(s).expect("parse");
-        v.push(Token::Break);
+        v.push(Token::Mark(0));
         v
     }
 

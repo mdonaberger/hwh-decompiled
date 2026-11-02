@@ -332,7 +332,7 @@ impl Fn08Emitter {
         // 1.1 the AV seed: word[[0x1c251a64]] >> 8 (the TL slot cursor)
         let mut av = i32::from(self.bufs[slot::TL][k]) >> 8;
         // 1.2 the voiced/unvoiced bases (0x1c205330-0x1c205410)
-        let (mut f1, mut f2, mut f3, mut b1, mut b2, mut b3);
+        let (f1, f2, f3, mut b1, b2, b3);
         if self.voiced {
             let idx = i32::from(code).wrapping_sub(0x3c);
             if idx >= 0 && (idx as u32) <= 0x1c {
@@ -629,10 +629,14 @@ pub fn anchor_pitch(arg: i32, range: i16, pitch: i16) -> i16 {
 }
 
 /// The pitch-contour smoothing pass (SVctl32 0x1c0104d0, called twice).
-/// cur = word[ev0+0x18]<<8; for each subsequent event the delta toward its
-/// pitch scales by UpSmooth (rising) or DownSmooth (falling); the smoothed
-/// value lands in the PREVIOUS event's +0x18; the tail applies the last
-/// smoothing to the final non-terminator event.
+/// Two sweeps over the pre-terminator events:
+/// 1. forward (0x1c010501-0x1c010532): cur = ev0.pitch<<8; for each event i
+///    the walk `cur += (target_i − cur>>8) × factor` stores into event i's
+///    OWN +0x18 (the pre-advanced `edx−=8` idiom) — factor = UpSmooth when
+///    `target<<8 > cur` else DownSmooth (0x1c01050c-0x1c010512);
+/// 2. backward (0x1c010534-0x1c010567): n−1 iterations from the last event
+///    down to index 1, same walk, but the factor pick is INVERTED
+///    (DownSmooth when `target<<8 >= cur`, 0x1c010547-0x1c01054f).
 pub fn smooth_pitch(events: &mut [CtlEvent], up: i16, down: i16) {
     let n = events
         .iter()
@@ -642,15 +646,17 @@ pub fn smooth_pitch(events: &mut [CtlEvent], up: i16, down: i16) {
         return;
     }
     let mut cur = i32::from(events[0].pitch) << 8;
-    for i in 1..=n {
-        // the tail pass (i == n) re-targets the final event
-        let target_idx = if i < n { i } else { n - 1 };
-        let target = i32::from(events[target_idx].pitch);
-        let smooth = i32::from(if (target << 8) > cur { up } else { down });
-        let delta = (target.wrapping_sub(cur >> 8)).wrapping_mul(smooth);
-        cur = cur.wrapping_add(delta);
-        let write_idx = if i < n { i - 1 } else { n - 1 };
-        events[write_idx].pitch = ((cur >> 8) & 0xffff) as u16;
+    for i in 0..n {
+        let target = i32::from(events[i].pitch);
+        let factor = i32::from(if (target << 8) > cur { up } else { down });
+        cur = cur.wrapping_add(target.wrapping_sub(cur >> 8).wrapping_mul(factor));
+        events[i].pitch = ((cur >> 8) & 0xffff) as u16;
+    }
+    for i in (1..n).rev() {
+        let target = i32::from(events[i].pitch);
+        let factor = i32::from(if (target << 8) >= cur { down } else { up });
+        cur = cur.wrapping_add(target.wrapping_sub(cur >> 8).wrapping_mul(factor));
+        events[i].pitch = ((cur >> 8) & 0xffff) as u16;
     }
 }
 
@@ -788,12 +794,32 @@ mod tests {
             CtlEvent { pitch: 100, code: 0x30, ..CtlEvent::default() },
             CtlEvent { pitch: 100, code: 0x30, ..CtlEvent::default() },
             CtlEvent { pitch: 110, code: 0x30, ..CtlEvent::default() },
-            CtlEvent { pitch: 0xff, code: 0xff, ..CtlEvent::default() },
+            CtlEvent { row_f1: 0xff, pitch: 0xff, code: 0xff, ..CtlEvent::default() },
         ];
         smooth_pitch(&mut evs, 80, 80);
         assert_eq!(evs[0].pitch, 100);
         assert!(evs[2].pitch > 100);
         assert_eq!(evs[3].code, 0xff);
+    }
+
+    #[test]
+    fn smoothing_runs_the_backward_sweep_with_inverted_pick() {
+        // 0x1c0104d0: forward walk toward each event's own target, then the
+        // backward sweep (n−1 iterations, DownSmooth when target<<8 >= cur).
+        // up=64, down=64: [100, 200, 100] → forward walk: cur 25600
+        // + (200−100)×64 = 32000 → 125; then (100−125)×64 = −1600 → 118.
+        // backward: ev2 re-walks toward 118 (no move, cur already there);
+        // ev1 re-walks toward 200 with DOWN → (125−118)×64 = +448 → 120.
+        let mut evs = vec![
+            CtlEvent { pitch: 100, code: 0x30, ..CtlEvent::default() },
+            CtlEvent { pitch: 200, code: 0x30, ..CtlEvent::default() },
+            CtlEvent { pitch: 100, code: 0x30, ..CtlEvent::default() },
+            CtlEvent { row_f1: 0xff, pitch: 0xff, code: 0xff, ..CtlEvent::default() },
+        ];
+        smooth_pitch(&mut evs, 64, 64);
+        assert_eq!(evs[0].pitch, 100);
+        assert_eq!(i32::from(evs[1].pitch), 120);
+        assert_eq!(i32::from(evs[2].pitch), 118);
     }
 
     #[test]

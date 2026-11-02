@@ -434,17 +434,27 @@ impl CtlRenderer {
 
     /// Render the whole event list (the utterance), returning output BYTES
     /// in the selected format (16-bit little-endian words or 8-bit bytes).
-    /// Terminator: an event whose `code` is 0xff (the driver's terminator
-    /// event, 0x1c007e0f-0x1c007e22) or the list end; an event whose code
-    /// is 1 or 2 ends playback AFTER it renders (the `[esi-0x35]` test,
-    /// .text+0x69d6-0x69e4).
-    pub fn render_events(&mut self, events: &[CtlEvent]) -> Vec<u8> {
+    /// The synth plays from `[0xfe] = [0xfa] + 0x80` (utterance init,
+    /// 0x1c0063a9-0x1c0063b4) and the event fetch PRE-ADVANCES the cursor
+    /// (`esi = [0xfe] + 0x20` … `[0xfe] = esi`, 0x1c0069c4-0x1c0069ea)
+    /// before rendering — so the first rendered event is at base+0xa0,
+    /// **index 5**: the 5-slot playhead lead-trim ([VERIFY-playhead-lead-trim]
+    /// closed — the first five written events are never played). The exit
+    /// tests run per candidate: byte[ev] == 0xff (the driver's terminator,
+    /// 0x1c007e0f-0x1c007e25) or the PREVIOUS event's code in {1, 2}
+    /// (byte[candidate-0x35] = prev+0x0b, 0x1c0069d6-0x1c0069e4) ends
+    /// playback AFTER that previous event renders.
+    ///
+    /// `pad` extends the tail to the pump's 0x2000-byte buffer boundary
+    /// (0x1c006e65-0x6eaa) — multi-sentence utterances share one pump
+    /// buffer stream, so only the FINAL sentence's render pads.
+    pub fn render_events(&mut self, events: &[CtlEvent], pad: bool) -> Vec<u8> {
         let mut out = Vec::new();
         if !self.started {
             self.begin_utterance();
         }
         let mut prev_code: Option<u8> = None;
-        for ev in events {
+        for ev in events.iter().skip(5) {
             // .text+0x69cd: byte[ev] == 0xff → exit (pad silence below)
             if ev.row_f1 == 0xff {
                 break;
@@ -466,7 +476,9 @@ impl CtlRenderer {
         }
         // The pump pads the final 0x2000-byte buffer with silence on exit
         // (.text+0x6e65-0x6eaa: rep stosw 0 / stosb 0x80).
-        self.pad_to_buffer(&mut out);
+        if pad {
+            self.pad_to_buffer(&mut out);
+        }
         out
     }
 
@@ -584,6 +596,39 @@ impl CtlRenderer {
 
 fn t3308(idx: u8) -> i16 {
     T3308[usize::from(idx)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The synth plays from event index 5 (the 0x1c0063a9/0x1c0069ca
+    /// lead-trim): a list with five trimmed head events renders identical
+    /// output bytes to the same events without them.
+    #[test]
+    fn render_trims_the_five_head_events() {
+        // gain_idx 1 (T3308[1]=23 ≠ 0) makes the played events audible so
+        // the byte identity below proves WHICH events played, not just how
+        // many. The two lists share events[5..] but differ in the first
+        // five slots (pitch AND gain) — if the trim were missing, the heads
+        // would leak into the output and the bytes would differ.
+        let mk = |p: u16| CtlEvent { pitch: p, dur: 75, ..CtlEvent::default() };
+        let loud = |p: u16| CtlEvent { pitch: p, dur: 75, gain_idx: 1, ..CtlEvent::default() };
+        let trimmed = vec![mk(1), mk(2), mk(3), mk(4), mk(5), loud(6), loud(7)];
+        let other_head = vec![
+            loud(200), loud(210), loud(220), loud(230), loud(240),
+            loud(6), loud(7),
+        ];
+        let a = CtlRenderer::new(CtlFormat::default_11025()).render_events(&trimmed, true);
+        let b = CtlRenderer::new(CtlFormat::default_11025()).render_events(&other_head, true);
+        // both play exactly their events[5..]: loud(6), loud(7) — the first
+        // five slots are the unplayed pre-roll whatever their content.
+        assert_eq!(a, b);
+        assert!(!a.iter().all(|&b| b == 0), "the played events must be audible");
+        // two events × N=91 samples = 182 words, padded to the 0x2000-byte
+        // pump buffer (4096 words).
+        assert_eq!(a.len(), 8192);
+    }
 }
 
 /// The noise stream word at position `pos` (mod 2048 — the rewind makes the

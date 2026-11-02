@@ -14,6 +14,7 @@ fn dump_frames_evidence() {
         "cabana water",
         "Gabriel took the vacant table at the cabaret.",
     ];
+    let mut cafe_frames = 0usize;
     for text in samples {
         let out = match eng.frames_text(text) {
             Ok(f) => f,
@@ -22,6 +23,9 @@ fn dump_frames_evidence() {
                 continue;
             }
         };
+        if text == samples[0] {
+            cafe_frames = out.iter().map(|f| usize::from(f.frame_count)).sum();
+        }
         let total: u32 = out.iter().map(|f| u32::from(f.frame_count)).sum();
         let ms: u32 = out.iter().map(|f| u32::from(f.duration_ms)).sum();
         println!("== {text:?} -> {} phonemes, {ms} ms, {total} frames (8 ms each)", out.len());
@@ -35,9 +39,28 @@ fn dump_frames_evidence() {
             format!("text: {text}\nphonemes: {}\ntotal_ms: {ms}\ntotal_frames: {total}\n", out.len()),
         );
     }
-    // speak contract: the grounded prefix then the honest refusal
+    // speak contract (L10): the full chain renders real audio; the span
+    // band proves the event-count × N-law arithmetic end to end.
     match eng.speak(samples[0], &VoiceSpec::default()) {
-        Ok(_) => panic!("speak must refuse while the DSP stream decode is pending"),
-        Err(e) => println!("\nspeak(cafe) -> Err: {e}"),
+        Ok(a) => {
+            let frames = cafe_frames;
+            // the synth plays from event index 5 (the lead-trim, ctl.rs
+            // render_events doc) and pads to the 0x2000-byte pump buffer.
+            let speech = frames.saturating_sub(5) * 91; // N = fs*1.25/rate, rate 150
+            let ratio = a.samples.len() as f64 / speech.max(1) as f64;
+            println!(
+                "\nspeak(cafe) -> Ok: {} samples, {} frames → {} played; span {ratio:.2}×",
+                a.samples.len(),
+                frames,
+                frames.saturating_sub(5)
+            );
+            assert!(
+                speech <= a.samples.len() && a.samples.len() < speech + 4096,
+                "render {len} samples vs {speech} played-event N-law words \
+                 (must land inside one 0x2000-byte pump pad)",
+                len = a.samples.len()
+            );
+        }
+        Err(e) => panic!("speak must render through the full chain: {e}"),
     }
 }

@@ -250,6 +250,22 @@ impl SvEngine {
     }
 }
 
+impl SvEngine {
+    /// One sentence's RING (fn0c-stream-law §3): spelling → records → the
+    /// builder's pre-fill/tail skeleton. The fn+0x04 expander then runs over
+    /// the whole ring, exactly like the driver's record walk.
+    ///
+    /// # Errors
+    /// Whatever the phonemize/records stages reject (honest failures).
+    fn sentence_ring(&self, sentence: &str) -> Result<Vec<PhonemeRecord>, String> {
+        let recs = match self.phoneme_source.as_ref() {
+            Some(src) => src.phonemize(sentence)?,
+            None => return Err("sv: no phoneme source installed".to_string()),
+        };
+        Ok(super::phonemize::ring(recs))
+    }
+}
+
 impl VoiceEngine for SvEngine {
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
         match Self::parse_sentinel(text) {
@@ -257,18 +273,15 @@ impl VoiceEngine for SvEngine {
             Some(Err(e)) => return Err(e),
             None => {}
         }
-        // The FULL grounded chain (ticket L10): text → phonemes (L8) →
-        // fn+0x04 durations (L9) → fn+0x08 frame events (L10) → the
-        // SVctl32 sample stage (L10 ctl.rs) → PCM. Every stage is the
-        // binary's law; the residuals are tagged in the module docs.
+        // The FULL grounded chain (ticket L10/L11): text → sentences
+        // (the slicer 0x1c00ea30) → spelling/records (L8/L11) → the per-
+        // sentence ring (fn0c-stream-law §3) → fn+0x04 durations (L9) →
+        // fn+0x08 frame events (L10) → the SVctl32 sample stage → PCM.
+        // One ring per sentence; the pump's 0x2000-byte pad applies to the
+        // FINAL sentence only (the real pump fills one continuous buffer).
         let _ = voice; // vt→personality mapping is golden-side (L5)
-        let phonemes = self.phonemize_text(text)?;
         let preset = &super::presets::PRESETS_WIN16
             [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
-        let frames = match self.frame_source.as_ref() {
-            Some(src) => src.frames(&phonemes, preset, &self.params)?,
-            None => return Err("sv: no frame source installed".to_string()),
-        };
         // the WORK-ctx values (the SV-param sync law, SVctl32 0x1c010590):
         // the 1998 preset table is what fn+0x08 actually consumes (the
         // word layout verified against SVENG32 0x1c24c318); SVSetRate/
@@ -303,41 +316,55 @@ impl VoiceEngine for SvEngine {
             up_smooth: w(11),
             down_smooth: w(12),
         };
-        // the rendered records carry the fn+0x04 durations
-        let recs: Vec<PhonemeRecord> = frames
-            .iter()
-            .map(|f| PhonemeRecord {
-                code: f.code,
-                duration_ms: f.duration_ms,
-                stress: f.stress,
-                flags: 0,
-                // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
-                // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
-                context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
-                raw: [0; super::record::RECORD_STRIDE],
-            })
-            .collect();
-        let classes: Vec<u8> = frames
-            .iter()
-            .map(|f| {
-                super::record::classify(super::engine_tables::t4_feature(f.code))
-            })
-            .collect();
-        let classes16: Vec<u16> = classes.iter().map(|&c| u16::from(c)).collect();
-        let events = super::fn08::emit_utterance(&recs, &ctx, &classes16);
+        let sentences = super::phonemize::slice_sentences(text);
+        if sentences.is_empty() {
+            return Err("sv: no speakable sentence in input".to_string());
+        }
         let mut renderer = super::ctl::CtlRenderer::new(super::ctl::CtlFormat::default_11025());
-        let bytes = renderer.render_events(&events);
-        // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
-        let words: Vec<i16> = bytes
-            .chunks_exact(2)
-            .map(|c| i16::from_le_bytes([c[0], c[1]]))
-            .collect();
-        let samples: Vec<f32> = words.iter().map(|&w| f32::from(w) / 32768.0).collect();
-        Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples })
+        let mut all: Vec<f32> = Vec::new();
+        let last = sentences.len() - 1;
+        for (si, sentence) in sentences.iter().enumerate() {
+            let ring = self.sentence_ring(sentence)?;
+            let frames = match self.frame_source.as_ref() {
+                Some(src) => src.frames(&ring, preset, &self.params)?,
+                None => return Err("sv: no frame source installed".to_string()),
+            };
+            // the rendered records carry the fn+0x04 durations
+            let recs: Vec<PhonemeRecord> = frames
+                .iter()
+                .map(|f| PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags: 0,
+                    // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
+                    // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
+                    context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
+                    raw: [0; super::record::RECORD_STRIDE],
+                })
+                .collect();
+            let classes: Vec<u16> = frames
+                .iter()
+                .map(|f| {
+                    u16::from(super::record::classify(super::engine_tables::t4_feature(f.code)))
+                })
+                .collect();
+            let events = super::fn08::emit_utterance(&recs, &ctx, &classes);
+            let bytes = renderer.render_events(&events, si == last);
+            // 16-bit little-endian words → f32 -1..1 (the seam's SynthAudio law)
+            all.extend(
+                bytes
+                    .chunks_exact(2)
+                    .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                    .map(f32::from)
+                    .map(|w| w / 32768.0),
+            );
+        }
+        Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples: all })
     }
 
     fn name(&self) -> String {
-        "sv-engine (full chain: phonemes+durations+fn08 events+ctl DSP)".to_string()
+        "sv-engine (full chain: sentences+ring+durations+fn08 events+ctl DSP)".to_string()
     }
 }
 
@@ -454,16 +481,23 @@ mod tests {
     fn phonemize_text_is_real_and_speak_renders_it() {
         let eng = SvEngine::new();
         let recs = eng.phonemize_text("cafe").expect("phoneme stage is real now");
-        assert_eq!(recs.len(), 4); // K AE F EY4
+        // ring-exact (fn0c-stream-law §7): K AE F EY + the '4' stress
+        // marker record (code 98) after the vowel it marks.
+        assert_eq!(recs.len(), 5);
+        assert_eq!(recs[4].code, 98);
         // The frame stage is real too: durations from the fn+0x04 law.
-        // cafe = K AE F EY4: F's law path (0x85 law on code(B-1)>8 then the
-        // T4[AE] hi/lo interpolation) gives 208 ms = 26 frames, hand-checked
-        // against the disasm arithmetic. K rides the pad (code 0, T1[0] =
-        // 0x0410_0000 = the no-render bit) to a skipped 0 ms; AE/EY4 land on
-        // the 25 ms floor through their own law paths.
+        // cafe = K AE F EY '4': F's law path (0x85 law on code(B-1)>8 then
+        // the T4[AE] hi/lo interpolation) gives 208 ms = 26 frames,
+        // hand-checked against the disasm arithmetic. K rides the pad
+        // (code 0, T1[0] = 0x0410_0000 = the no-render bit) to a skipped
+        // 0 ms; AE/EY land on the 25 ms floor through their own law paths;
+        // the stress marker carries 0 ms [VERIFY-digit-record-duration].
         let frames = eng.frames_text("cafe").expect("frame stage is real now");
-        assert_eq!(frames.len(), 4);
-        assert_eq!((frames[0].duration_ms, frames[1].duration_ms, frames[2].duration_ms, frames[3].duration_ms), (0, 25, 208, 25));
+        assert_eq!(frames.len(), 5);
+        assert_eq!(
+            (frames[0].duration_ms, frames[1].duration_ms, frames[2].duration_ms, frames[3].duration_ms, frames[4].duration_ms),
+            (0, 25, 208, 25, 0)
+        );
         assert_eq!(frames[2].frame_count, 26); // (208+4)>>3
         // speak() renders the full chain; the audio is real (L10 lifted the
         // L9 refusal once the event law + the sample stage were decoded).

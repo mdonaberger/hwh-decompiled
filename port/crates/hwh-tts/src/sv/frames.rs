@@ -282,6 +282,17 @@ pub fn expand_duration(
     if w.feat_m1 & 0x0010_0000 != 0 {
         return 0;
     }
+    // The stress-marker records (codes 95-103 / 0x68 / 0x69 — T1 dword
+    // 0x4000_0000 / 0x0000_0200, engine_tables::T1_FEATURES): the ring
+    // carries them (fn0c-stream-law §7) and fn04's window tests read their
+    // feature bit (`test dword [0x1c2564fc], 0x40000080` .text+0x1e7a,
+    // with −0x12c/−0x96 adjustments), but their OWN duration is not the
+    // general chain's — the port models 0 ms (0 events; the ring/window
+    // position still binds) pending the fn04 marker-window transcription
+    // [VERIFY-digit-record-duration: 0 vs the 25 ms floor].
+    if w.feat_0 & 0x4000_0000 != 0 || w.feat_0 == 0x0000_0200 {
+        return 0;
+    }
     // .text+0x156-0x189: feat(B-1) & 0x0002_0000 -> direct duration override
     // from the VM slots: code(B)==0x1b falls through; code(B)==4 -> ctx+0xb4;
     // feat(B)&1 -> ctx+0xb8; else ctx+0xb6.
