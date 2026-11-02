@@ -530,3 +530,8 @@ HANDOFF.md
 .stash/
 
 archives/
+
+# svtts/ — the SoftVoice corpus (owner-approved for the private forgejo;
+# PROVENANCE.md records source + terms)
+!svtts/**
+!svtts/bin/**
