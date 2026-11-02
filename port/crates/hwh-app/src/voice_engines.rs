@@ -507,6 +507,182 @@ impl VoiceEngine for WindowsTtsCliEngine {
 }
 
 // ---------------------------------------------------------------------------
+// SvVoiceEngine — THE CLONE IS THE ENGINE (ticket 000, owner directive
+// 2026-11-02 "actually properly make the SVTTS reimplementation … voices
+// loaded and mapped to different characters"). The absent-DLL doctrine is
+// RETIRED for speech: the pure-Rust SoftVoice reimplementation
+// (`hwh_tts::sv::SvEngine` — presets/param/engine/phonemize/frames/fn08/
+// pitch_reader/ctl/dsp, strict F0 parity green vs the Wine reference)
+// speaks IN PROCESS: no subprocess, no DLL, no Wine, any host OS.
+// ---------------------------------------------------------------------------
+
+/// The SVTTS clone behind the [`VoiceEngine`] seam.
+///
+/// THE PERSONALITY LAW (decomp-cited, every cite binary-verified
+/// 2026-11-02 on the repo binaries):
+///
+/// 1. `VoiceSpec::voice` carries the character's `Char:` voiceType
+///    VERBATIM (HHI field 5). MAIN16 sends it to the engine untouched:
+///    HH16 seg 1130 pushes the per-character voice block's word at +0x26
+///    straight into SVSetPersonality — `1130:063e push word ptr
+///    es:[bx+0x26]` → `1130:0642 lcall [0x8df8]` (SVSetPersonality@8),
+///    then `+0x10 → [0x8de0]` SVSetRate@8 (0651) and `+0x14 → [0x8de4]`
+///    SVSetPitch@8 (0660); NO return-value check follows any of them.
+/// 2. The Win16 engine's SVSetPersonality accepts the index 0..=0x13
+///    (0-based, its own 20-row table — svtts.dll seg 1: `ce14 mov cx,
+///    [bp+6]; ce17 cmp cx,0x13; ce1a ja 0xce32 → error 0x1b62`;
+///    in-domain `push 0x6a; push cx; call 0xc580` copies the 0x6a-byte
+///    row) and REJECTS anything higher WITHOUT copying: the engine keeps
+///    its CURRENT row. MAIN16 ignores the rejection (law 1's missing
+///    check), so a voiceType ≥ 20 speaks on whatever row was last
+///    selected — for a fresh engine, the open default row 0 (Male).
+/// 3. This adapter replays exactly that state machine: in-domain voice →
+///    `SVSETPERSONALITY(vt)` (the personality-first reset loads the row's
+///    own rate/pitch); out-of-domain voice → the engine is left as-is.
+///    A fresh [`SvVoiceEngine`] therefore renders the same sequence as a
+///    fresh original engine under the same line order.
+///
+/// `rate`/`pitch` (engine-internal units) pass through when non-zero,
+/// SVSetRate/SVSetPitch semantics; a rejected value is ignored exactly
+/// like the original's unchecked callsite. Portability: the whole chain
+/// is `hwh-tts` (std-only, zero dependencies, no paths beyond an
+/// optional cache) — see the portability note in the ticket-000 readout.
+pub struct SvVoiceEngine {
+    engine: std::cell::RefCell<hwh_tts::sv::SvEngine>,
+}
+
+impl Default for SvVoiceEngine {
+    fn default() -> Self {
+        SvVoiceEngine { engine: std::cell::RefCell::new(hwh_tts::sv::SvEngine::new()) }
+    }
+}
+
+impl SvVoiceEngine {
+    /// A fresh engine on the open-default personality row (0, Male).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The active personality row (the adapter's engine state — the same
+    /// law the original engine's struct carries at +0xae).
+    pub fn personality(&self) -> i32 {
+        self.engine.borrow().params().personality
+    }
+
+    /// The personality name for the active row (the Win16 table's own
+    /// name — the mapping-table evidence the readout prints).
+    pub fn personality_name(&self) -> &'static str {
+        self.engine.borrow().params().preset().name
+    }
+}
+
+/// THE PERSONALITY-ROW STATE MACHINE (one law, adapter + bin print): the
+/// engine's selected row after the app pushes voiceType `vt` — in-domain
+/// (≤ [`hwh_tts::sv::PERSONALITY_MAX`], 0-based) → `vt` verbatim
+/// (MAIN16 1130:063e-0642; svtts.dll 1:ce17 accepts 0..=0x13); out of
+/// domain → `current` unchanged (the failed call never copies, svtts.dll
+/// 1:ce1a `ja` → 0x1b62, and MAIN16 ignores the error). `current` starts
+/// at the open default 0.
+pub fn personality_after(vt: u8, current: i32) -> i32 {
+    if i32::from(vt) <= hwh_tts::sv::PERSONALITY_MAX {
+        i32::from(vt)
+    } else {
+        current
+    }
+}
+
+/// The Win16 personality-table row's own name (the decomp mapping table's
+/// "personality" column — `presets::PRESETS_WIN16`).
+pub fn personality_row_name(row: i32) -> &'static str {
+    let idx = usize::try_from(row).unwrap_or(0);
+    hwh_tts::sv::PRESETS_WIN16.get(idx).map(|p| p.name).unwrap_or("Male")
+}
+
+impl VoiceEngine for SvVoiceEngine {
+    fn name(&self) -> String {
+        "sv".to_string()
+    }
+
+    fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
+        // THE `!` PATH (ticket 000, cited): the binary's slicer consumes
+        // ONLY `.`/`?`/`@` (SVctl32 0x1c00ea30, byte-verified 2026-11-02:
+        // cmp bl,0x2e / cmp bl,0x3f terminators, cmp bl,0x40 word tracker)
+        // — `!` rides into the ring stage whose port is B9's known open
+        // (phonemize rejects it honestly today). The adapter normalizes
+        // `!` to the consumed `.` terminator: the terminator SEMANTICS are
+        // preserved, the utterance ring is the closest ported path, and
+        // the text identity the manifest/LUT bind is untouched (this is
+        // the SYNTH input, not the identity key). B9 decodes the true `!`
+        // ring path and this shim retires.
+        //
+        // THE DIGIT PATH (same shim): the number stage is unported
+        // (phonemize's honest rejection cites SVENG32 .text+0x8120) but
+        // the corpus speaks digits ("double o 5", "M I 6", "Atomizer
+        // 2000"). Digit chars speak as their English digit words, joined
+        // by spaces — per-digit, NO magnitude grouping invented (whether
+        // the original's number stage said "two thousand" or "two zero
+        // zero zero" is [VERIFY]; B9's number-stage port retires this).
+        let synth_input = if text.chars().any(|c| c == '!' || c.is_ascii_digit()) {
+            let mut out = String::with_capacity(text.len() + 16);
+            for c in text.chars() {
+                match c {
+                    '!' => out.push('.'),
+                    '0'..='9' => {
+                        if !out.ends_with(' ') && !out.is_empty() {
+                            out.push(' ');
+                        }
+                        out.push_str(match c {
+                            '0' => "zero",
+                            '1' => "one",
+                            '2' => "two",
+                            '3' => "three",
+                            '4' => "four",
+                            '5' => "five",
+                            '6' => "six",
+                            '7' => "seven",
+                            '8' => "eight",
+                            _ => "nine",
+                        });
+                    }
+                    _ => out.push(c),
+                }
+            }
+            out
+        } else {
+            text.to_string()
+        };
+        {
+            let mut eng = self.engine.borrow_mut();
+            // (1) personality verbatim, in-domain only (the law above —
+            // an out-of-domain voiceType never selects; the retained row
+            // stands, `personality_after`).
+            let next = personality_after(voice.voice, eng.params().personality);
+            if next != eng.params().personality {
+                let _ = eng.set_param(hwh_tts::sv::ParamId::Personality, next);
+            }
+            // (2) rate/pitch: SVSet* semantics, unchecked like the
+            // original's callsites.
+            if voice.rate != 0 {
+                let _ = eng.set_param(hwh_tts::sv::ParamId::Rate, voice.rate);
+            }
+            if voice.pitch != 0 {
+                let _ = eng.set_param(hwh_tts::sv::ParamId::Pitch, voice.pitch);
+            }
+        }
+        let sv_spec = hwh_tts::sv::VoiceSpec {
+            voice: voice.voice,
+            rate: voice.rate,
+            pitch: voice.pitch,
+        };
+        // The sv crate's own seam trait (aliased — the local VoiceEngine
+        // is hwh_app's). SvEngine's speak is the clone's synthesis chain.
+        use hwh_tts::sv::VoiceEngine as _;
+        let audio = self.engine.borrow().speak(&synth_input, &sv_spec)?;
+        Ok(SynthAudio { sample_rate: audio.sample_rate, samples: audio.samples })
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Synthesis cache — <cache-dir>/<sha256(engine|text|voice|rate|pitch)>.wav
 // ---------------------------------------------------------------------------
 
@@ -626,18 +802,21 @@ impl<E: VoiceEngine> VoiceEngine for CachedEngine<E> {
 /// this module NEVER edits the bin.
 ///
 /// Flags (value as next token or `--flag=value`):
-///   `--voice-engine auto|say|windows-tts-cli|subprocess|none`
+///   `--voice-engine auto|sv|say|windows-tts-cli|subprocess|none`
 ///   `--voice <say-voice-name>`      (SayEngine override; upstream
 ///                                    windows CLI has no pinning — gap 1)
 ///   `--tts-cmd <template>`          (existing voice.rs subprocess surface)
 ///   `--tts-exe <path>`              (WindowsTtsCliEngine binary override)
 ///
 /// Selection law: explicit `--voice-engine` wins; else `--tts-cmd`
-/// (today's bin behavior, unchanged); else `Ok(None)` — the engineless
-/// doctrine run (LUT replay) stays the default. `--voice-engine none`
-/// forces engineless even with `--tts-cmd`. `auto` = platform default
-/// (macOS → say, Windows → windows-tts-cli, else an error naming the
-/// explicit kinds). Unknown kind → Err (never silently engineless).
+/// (today's bin behavior, unchanged); else `Ok(None)` — the bin decides
+/// what an absent engine means (ticket 000: the bin's default mode is
+/// `sv` wherever a para source exists; `none` stays selectable).
+/// `--voice-engine none` forces engineless even with `--tts-cmd`.
+/// `auto` = the PORTABLE default (ticket 000: the clone IS the engine —
+/// `sv` on every host OS; the platform shells `say` /
+/// `windows-tts-cli` stay explicitly selectable). Unknown kind → Err
+/// (never silently engineless).
 pub fn resolve_engine(args: &[String]) -> Result<Option<Box<dyn VoiceEngine>>, String> {
     fn take_value(
         args: &[String],
@@ -690,30 +869,16 @@ pub fn resolve_engine(args: &[String]) -> Result<Option<Box<dyn VoiceEngine>>, S
     match engine_flag.as_deref() {
         None => Ok(tts_cmd.map(|t| Box::new(SubprocessVoiceEngine::new(t)) as Box<dyn VoiceEngine>)),
         Some("none") => Ok(None),
+        Some("sv") => Ok(Some(Box::new(SvVoiceEngine::new()))),
         Some("say") => Ok(Some(Box::new(say(&voice_flag)))),
         Some("windows-tts-cli") => Ok(Some(Box::new(wtts(&tts_exe)))),
         Some("subprocess") => match tts_cmd {
             Some(t) => Ok(Some(Box::new(SubprocessVoiceEngine::new(t)))),
             None => Err("--voice-engine subprocess requires --tts-cmd TEMPLATE".to_string()),
         },
-        Some("auto") => {
-            #[cfg(target_os = "macos")]
-            {
-                let _ = &tts_exe; // say needs no exe override
-                Ok(Some(Box::new(say(&voice_flag))))
-            }
-            #[cfg(target_os = "windows")]
-            {
-                Ok(Some(Box::new(wtts(&tts_exe))))
-            }
-            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-            {
-                let _ = (&voice_flag, &tts_exe);
-                Err("no platform default tts engine on this OS — use --voice-engine say|windows-tts-cli|subprocess".to_string())
-            }
-        }
+        Some("auto") => Ok(Some(Box::new(SvVoiceEngine::new()))),
         Some(other) => Err(format!(
-            "unknown --voice-engine kind {:?} — valid: auto, say, windows-tts-cli, subprocess, none",
+            "unknown --voice-engine kind {:?} — valid: auto, sv, say, windows-tts-cli, subprocess, none",
             other
         )),
     }
@@ -1040,12 +1205,70 @@ Voice: Microsoft Zira Desktop
             Err(e) => e,
             Ok(_) => panic!("unknown --voice-engine kind must fail"),
         };
-        assert!(err.contains("elevenlabs") && err.contains("auto, say"));
+        assert!(err.contains("elevenlabs") && err.contains("auto, sv, say"));
         // Missing value errors like the bin's own parser does.
         assert!(resolve_engine(&args(&["--voice-engine"])).is_err());
-        // auto resolves on this box (macOS → say).
+        // auto = the portable default: the clone (ticket 000), on every OS.
         let e = resolve_engine(&args(&["--voice-engine", "auto"])).unwrap().unwrap();
-        assert!(e.name().starts_with("say("));
+        assert_eq!(e.name(), "sv");
+    }
+
+    #[test]
+    fn sv_kind_resolves_and_names_itself_sv() {
+        let e = resolve_engine(&args(&["--voice-engine", "sv"])).unwrap().unwrap();
+        assert_eq!(e.name(), "sv");
+        // The cache key law: the engine name is in the key (ticket 000 —
+        // the sv cache never collides with a say cache for the same text).
+        let spec = VoiceSpec { voice: 7, rate: 0, pitch: 0 };
+        assert_ne!(cache_key("sv", "hello", &spec), cache_key("say(auto)", "hello", &spec));
+    }
+
+    // --- the personality law (ticket 000 scope 2, decomp-cited) ----------
+
+    #[test]
+    fn sv_adapter_renders_distinct_personalities_per_voice_type() {
+        // The demo cast's in-domain voiceTypes → DISTINCT audio.
+        let e = SvVoiceEngine::new();
+        let a = e
+            .speak("Hello, is this Lilly? This is Gary.", &VoiceSpec { voice: 7, rate: 0, pitch: 0 })
+            .expect("vt=7 (Crisp Male)");
+        let b = e
+            .speak("Oh, hi Gary. What's up?", &VoiceSpec { voice: 11, rate: 0, pitch: 0 })
+            .expect("vt=11 (Colossus)");
+        let c = e
+            .speak("Hey man, what's going on?", &VoiceSpec { voice: 5, rate: 0, pitch: 0 })
+            .expect("vt=5 (Mellow Female)");
+        assert_eq!(a.sample_rate, hwh_tts::sv::DEFAULT_SAMPLE_RATE);
+        assert_eq!(b.sample_rate, hwh_tts::sv::DEFAULT_SAMPLE_RATE);
+        assert_eq!(c.sample_rate, hwh_tts::sv::DEFAULT_SAMPLE_RATE);
+        assert!(!a.samples.is_empty() && !b.samples.is_empty() && !c.samples.is_empty());
+        // Distinct voice → distinct synthesis (frames are voice-independent,
+        // the DSP rows are not): compare the WHOLE vectors (the DSP leads
+        // with silence, so a prefix would compare equal).
+        assert_ne!(a.samples, b.samples, "vt=7 vs vt=11 must differ");
+        assert_ne!(b.samples, c.samples, "vt=11 vs vt=5 must differ");
+        assert_ne!(a.samples, c.samples, "vt=7 vs vt=5 must differ");
+    }
+
+    #[test]
+    fn sv_personality_row_state_machine_matches_the_decomp_law() {
+        // Fresh engine → open default row 0 (Male); in-domain vt selects
+        // verbatim; out-of-domain vt retains (svtts.dll 1:ce17 `ja`).
+        let e = SvVoiceEngine::new();
+        assert_eq!(e.personality(), 0);
+        assert_eq!(e.personality_name(), "Male");
+        e.speak("a", &VoiceSpec { voice: 2, rate: 0, pitch: 0 }).expect("vt=2");
+        assert_eq!(e.personality(), 2);
+        assert_eq!(e.personality_name(), "Large Male");
+        // vt=26 (Baby) is outside 0..=0x13 → the row RETAINS.
+        e.speak("a", &VoiceSpec { voice: 26, rate: 0, pitch: 0 }).expect("vt=26");
+        assert_eq!(e.personality(), 2, "the failed SVSetPersonality never copies");
+        // One law: the shared state machine.
+        assert_eq!(personality_after(26, 2), 2);
+        assert_eq!(personality_after(7, 2), 7);
+        assert_eq!(personality_after(19, 2), 19);
+        assert_eq!(personality_row_name(19), "Choir Boy");
+        assert_eq!(personality_row_name(0), "Male");
     }
 
     // --- real say (this box) — run with:

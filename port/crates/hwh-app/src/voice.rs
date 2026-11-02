@@ -208,8 +208,10 @@ pub fn doctrine_line(engine: Option<&dyn VoiceEngine>) -> String {
                  measured data carried openly, provenance printed, never fit) — no engine \
                  configured, captions replay the golden duration LUT; seam ready (--tts-cmd)"
             .to_string(),
+        // Ticket 000: the default engine is the in-process clone; the line
+        // names whatever engine is resolved and its duration contract.
         Some(e) => format!(
-            "tts: engine configured: {} — WAV over stdout; duration contract ticks = \
+            "tts: engine configured: {} — duration contract ticks = \
              floor(frames × 30 / rate) feeds the executor when wired",
             e.name()
         ),

@@ -14,6 +14,11 @@ hwh-assets = { path = "../hwh-assets" }
 hwh-hhi = { path = "../hwh-hhi" }
 hwh-host = { path = "../hwh-host" }
 hwh-logic = { path = "../hwh-logic" }
+# THE CLONE IS THE ENGINE (ticket 000, owner directive 2026-11-02): the
+# SVTTS reimplementation (pure-Rust, dependency-free) lives in-crate behind
+# the VoiceEngine seam — `SvVoiceEngine` (voice_engines.rs) adapts it. The
+# absent-DLL doctrine is RETIRED for speech.
+hwh-tts = { path = "../hwh-tts" }
 cpal = "0.18"
 winit = "0.30"
 softbuffer = "0.4"

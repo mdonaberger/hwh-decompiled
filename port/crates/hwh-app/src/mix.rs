@@ -163,6 +163,10 @@ pub struct SpeechCue {
     pub tick: u16,
     /// The normalized para text (identity + the doctrine print).
     pub text_key: String,
+    /// The voice identity the WAV was synthesized with (the manifest's
+    /// voice column — ticket 000: the (text, voice) PAIR is the cue
+    /// identity; the walk line matches through its injected row's voice).
+    pub voice: u8,
     /// The WAV's cache path (provenance).
     pub file: String,
     /// Decoded mono samples at `src_rate` (voice.rs protocol f32 → i16 by
@@ -189,6 +193,7 @@ impl SpeechCue {
 pub fn speech_cue_from_wav_bytes(
     tick: u16,
     text_key: &str,
+    voice: u8,
     file: &str,
     bytes: &[u8],
 ) -> Result<SpeechCue, String> {
@@ -204,6 +209,7 @@ pub fn speech_cue_from_wav_bytes(
     Ok(SpeechCue {
         tick,
         text_key: text_key.to_string(),
+        voice,
         file: file.to_string(),
         samples,
         src_rate: audio.sample_rate,
@@ -882,7 +888,7 @@ mod tests {
         // 50 REAL ticks at the master rate (22050 passthrough — no resample).
         let (path, bytes) = mock_voice_wav(&dir, "p2.wav", 50, MASTER_RATE, 4000);
         let key = "Hello, is this Lilly? This is Gary.";
-        let cue = speech_cue_from_wav_bytes(100, key, &path.display().to_string(), &bytes)
+        let cue = speech_cue_from_wav_bytes(100, key, 1, &path.display().to_string(), &bytes)
             .expect("cue");
         assert_eq!(cue.src_rate, MASTER_RATE);
         assert_eq!(cue.duration_ticks(), 50, "floor(frames×30/rate) — the tick law");
@@ -898,7 +904,7 @@ mod tests {
         assert!(gate.unexplained.is_empty());
         // Determinism: an identical cue renders byte-identical samples.
         let (_, b2) = mock_voice_wav(&dir, "p2b.wav", 50, MASTER_RATE, 4000);
-        let cue2 = speech_cue_from_wav_bytes(100, key, "p2b", &b2).unwrap();
+        let cue2 = speech_cue_from_wav_bytes(100, key, 1, "p2b", &b2).unwrap();
         let mix2 = render_with_speech(&[], &[cue2], &assets, &clock, 300).expect("render");
         assert_eq!(mix.wav.samples, mix2.wav.samples, "the speech path is deterministic");
         let _ = std::fs::remove_dir_all(&dir);
@@ -916,7 +922,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         // 1 second at 22000 Hz: 30 ticks by the duration law.
         let (path, bytes) = mock_voice_wav(&dir, "v22k.wav", 30, 22_000, 3000);
-        let cue = speech_cue_from_wav_bytes(10, "v", &path.display().to_string(), &bytes).unwrap();
+        let cue = speech_cue_from_wav_bytes(10, "v", 1, &path.display().to_string(), &bytes).unwrap();
         assert_eq!(cue.src_rate, 22_000);
         assert_eq!(cue.duration_ticks(), 30, "floor(22000×30/22000)");
         let mix = render_with_speech(&[], &[cue], &assets, &clock, 100).expect("render");

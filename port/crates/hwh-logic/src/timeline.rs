@@ -273,6 +273,11 @@ pub struct LineRec {
     /// `speech_open` when a preceding cue's serialized end runs past the
     /// visual open; the visual open itself is never moved by it.
     pub voice_open: Option<u16>,
+    /// The line's normalized para text (the walk's classification —
+    /// `normalize_para_text` identity, the SAME law as the LUT/manifest
+    /// keys). The audio surface matches manifest cues to lines by this.
+    /// `None` for text-less lines (beats, stage/bed, titles).
+    pub key: Option<String>,
 }
 
 /// One SERIALIZED audio-cue emission (ticket 002's strict queue): `tick`
@@ -370,6 +375,10 @@ struct LineState {
     voice_open: Option<u16>,
     /// The line carries an op-15 walk-in (the +60 lead law).
     walk_line: bool,
+    /// The line's normalized para text (the walk sets it at classification;
+    /// `close_line` publishes it on the [`LineRec`]) — the audio surface
+    /// matches manifest cues to lines by this identity.
+    key: Option<String>,
     /// The line follows an exit (the +60 dead-air lead law).
     lead_exit: bool,
     /// A Text segment was crossed (the head-gate group closed).
@@ -869,6 +878,15 @@ impl Timeline {
         self.line.as_ref().is_some_and(|st| st.direction)
     }
 
+    /// Record the open line's normalized para text (the walk's
+    /// classification; `close_line` publishes it on the [`LineRec`]). The
+    /// audio surface matches manifest cues to lines by this identity.
+    pub fn set_line_key(&mut self, key: String) {
+        if let Some(st) = self.line.as_mut() {
+            st.key = Some(key);
+        }
+    }
+
     /// Settle the open para's speech completion (the CHAIN ANCHOR:
     /// window.end — or speech_open + floor for a floored para) and close
     /// the head-gate group. Called by the walk before a tail blocker (op
@@ -964,6 +982,7 @@ impl Timeline {
             kind,
             marker: st.marker,
             voice_open: st.voice_open,
+            key: st.key,
         });
         if st.exit_tail {
             self.after_exit = true;

@@ -817,6 +817,11 @@ pub fn walk_play_opt(
             };
             let para_line = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
             timeline.begin_line(para_line);
+            // The line's text identity (the audio surface matches manifest
+            // cues by it; the walk's own binding laws are unchanged).
+            if let Some((_, text)) = &line_text {
+                timeline.set_line_key(crate::paras::normalize_para_text(text));
+            }
             // Bind BEFORE any text crossing (the speech-open computes at
             // the first Text segment): runtime LUT → baked table → floor.
             // THE STAGE DIRECTION (ticket A1): a chunk-head line with
@@ -1221,6 +1226,207 @@ pub fn stage_direction_keys(play: &hwh_hhi::Play) -> std::collections::BTreeSet<
             if !key.is_empty() {
                 out.insert(key);
             }
+        }
+    }
+    out
+}
+
+/// The play's PARA SPEAKER VOICES (ticket 000 scope 2 — the character→
+/// voice law): the normalized para text → the speaker's `Char:` voiceType.
+///
+/// LAW (decomp-cited chain, every cite binary-verified 2026-11-02):
+/// 1. The `Char:` line's field 5 is the character's voiceType
+///    (HHI_FORMAT.md §2; seg 11c0 scanf
+///    `s__s__s__02d..4d_11c0_4e3f` — `hwh_hhi::character::Character`).
+/// 2. Speech is op-7-bound text (HHI_FORMAT.md op-7 law): the op-7's first
+///    argument is the speaking character's slot id, and the para text
+///    follows it (`para_texts` — the walk's own attachment law).
+/// 3. MAIN16 sends the personality VERBATIM: seg 1130 pushes the voice
+///    block's word at +0x26 straight into SVSetPersonality —
+///    `1130:063e push word ptr es:[bx+0x26]` → `1130:0642 lcall [0x8df8]`
+///    (SVSetPersonality@8), followed by `+0x10 → [0x8de0]` SVSetRate and
+///    `+0x14 → [0x8de4]` SVSetPitch; the return value is not checked.
+/// 4. The Win16 engine accepts the index 0..=0x13 and REJECTS anything
+///    higher WITHOUT copying a record — svtts.dll seg 1:
+///    `ce14 mov cx,[bp+6]; ce17 cmp cx,0x13; ce1a ja → error 0x1b62`,
+///    in-domain `push 0x6a; call 0xc580` (the row copy). So voiceType IS
+///    the personality-table index (0-based, the engine's own domain), and
+///    a voiceType ≥ 20 leaves the engine on its previous row (the failed
+///    call never copies; the fresh engine's row is the open default 0).
+///
+/// Chunk-head lines (no op-7 — the walk's direction classification) are
+/// the NARRATOR's: character 0 is always the Narrator (HHI_FORMAT.md §2).
+/// The map's keys are the same `normalize_para_text` identities the LUT /
+/// manifest carry, so the synthesis pre-pass looks each para's voice up by
+/// the exact identity it synthesizes.
+pub fn para_speaker_voices(play: &hwh_hhi::Play) -> std::collections::BTreeMap<String, i32> {
+    // Character 0 (the Narrator) is the direction-line voice; the corpus
+    // always carries slot 0, so the fallback chain below is defensive.
+    let narrator_voice = play
+        .characters()
+        .find(|c| c.slot == 0)
+        .or_else(|| play.characters().next())
+        .map(|c| c.voice_type)
+        .unwrap_or(0);
+    let voice_of_slot = |id: i16| -> i32 {
+        play.characters()
+            .find(|c| c.slot == i32::from(id) || c.display_id == i32::from(id))
+            .map(|c| c.voice_type)
+            .unwrap_or(narrator_voice)
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for chunk in play.chunks() {
+        let attached = para_texts(chunk);
+        for (si, text) in attached.iter().enumerate() {
+            let Some(text) = text else { continue };
+            // Only op-7 attachments speak as paras (op-1 prefixes ride
+            // their para's identity — same text, same voice).
+            let Some(cmd) = chunk.segments.get(si) else { continue };
+            let Some(speaker) = (match cmd {
+                hwh_hhi::Segment::Command(c) if c.op == 7 => {
+                    c.args.first().and_then(|a| a.parse::<i16>().ok())
+                }
+                _ => None,
+            }) else {
+                continue;
+            };
+            let key = crate::paras::normalize_para_text(text);
+            if !key.is_empty() {
+                out.entry(key).or_insert_with(|| voice_of_slot(speaker));
+            }
+        }
+    }
+    // Direction keys are entries too (the walk's chunk-head classification
+    // — `stage_direction_keys`'s law): the narrator voices them (the demo
+    // golden DID speak the opening narration — the capture sidecar logged
+    // vt=2 speech for it).
+    for key in stage_direction_keys(play) {
+        out.entry(key).or_insert(narrator_voice);
+    }
+    out
+}
+
+/// [`para_speaker_voices`] in STREAM ORDER (the same line-unit split): one
+/// `(normalized_text, voiceType, is_direction)` per distinct text in play
+/// order — the order the original engine's personality state experienced
+/// the lines (the adapter replays it; ticket 000). `is_direction` marks
+/// the chunk-head narrator lines (the golden-voiced directions the audio
+/// surface places at their LUT windows, never injected).
+pub fn para_voice_stream(play: &hwh_hhi::Play) -> Vec<(String, i32, bool)> {
+    let narrator_voice = play
+        .characters()
+        .find(|c| c.slot == 0)
+        .or_else(|| play.characters().next())
+        .map(|c| c.voice_type)
+        .unwrap_or(0);
+    let voice_of_slot = |id: i16| -> i32 {
+        play.characters()
+            .find(|c| c.slot == i32::from(id) || c.display_id == i32::from(id))
+            .map(|c| c.voice_type)
+            .unwrap_or(narrator_voice)
+    };
+    let mut out: Vec<(String, i32, bool)> = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for chunk in play.chunks() {
+        let attached = para_texts(chunk);
+        let segs = &chunk.segments;
+        // The walk's line split (op-7 starts a line; op-18/16 close after
+        // blocking content) — the same law as stage_direction_keys.
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        let mut ls = 0usize;
+        let mut has_text = false;
+        let mut has_title = false;
+        let mut has_stage = false;
+        for (i, seg) in segs.iter().enumerate() {
+            match seg {
+                hwh_hhi::Segment::Text(bytes) => {
+                    if bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n') {
+                        has_text = true;
+                    }
+                }
+                hwh_hhi::Segment::Command(c) => match c.op {
+                    7 => {
+                        if i > ls {
+                            ranges.push((ls, i));
+                        }
+                        ls = i;
+                        has_text = false;
+                        has_title = false;
+                        has_stage = false;
+                    }
+                    9 => has_title = true,
+                    18 | 16 => {
+                        let closes = has_text || has_title || has_stage;
+                        has_stage = true;
+                        if closes {
+                            ranges.push((ls, i + 1));
+                            ls = i + 1;
+                            has_text = false;
+                            has_title = false;
+                            has_stage = false;
+                        }
+                    }
+                    5 => {
+                        if let Some(id) = c.args.first().and_then(|a| a.parse::<i16>().ok()) {
+                            if crate::timeline::is_soundtrack(id) {
+                                has_stage = has_stage || has_text || has_title;
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+            }
+        }
+        if ls < segs.len() {
+            ranges.push((ls, segs.len()));
+        }
+        for (ls, le) in ranges {
+            let opens_op7 = matches!(&segs[ls], hwh_hhi::Segment::Command(c) if c.op == 7);
+            // The line's text: the op-7 attachment, or the chunk-head
+            // direction's whole-line text (the walk's classification).
+            let (text, is_direction, speaker) = match opens_op7 {
+                true => {
+                    let speaker = match &segs[ls] {
+                        hwh_hhi::Segment::Command(c) => {
+                            c.args.first().and_then(|a| a.parse::<i16>().ok())
+                        }
+                        _ => None,
+                    };
+                    let Some(speaker) = speaker else { continue };
+                    let Some(Some(t)) = attached.get(ls) else { continue };
+                    (t.clone(), false, Some(speaker))
+                }
+                false => {
+                    let mut text = String::new();
+                    for seg in &segs[ls..le] {
+                        match seg {
+                            hwh_hhi::Segment::Text(bytes) => {
+                                text.push_str(&String::from_utf8_lossy(bytes))
+                            }
+                            hwh_hhi::Segment::Command(c) if c.op == 17 => {
+                                if let Some(surface) = c.args.first() {
+                                    let spoken: String = hwh_hhi::unescape(surface)
+                                        .chars()
+                                        .filter(|c| !c.is_control())
+                                        .collect();
+                                    text.push_str(&spoken);
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    (text, true, None::<i16>)
+                }
+            };
+            let key = crate::paras::normalize_para_text(&text);
+            if key.is_empty() || !seen.insert(key.clone()) {
+                continue;
+            }
+            let vt = match speaker {
+                Some(id) => voice_of_slot(id),
+                None => narrator_voice,
+            };
+            out.push((key, vt, is_direction));
         }
     }
     out

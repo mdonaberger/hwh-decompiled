@@ -45,7 +45,7 @@ fn render_errors_on_overlapping_schedule() {
     let p = dir.join("v.wav");
     assert!(hwh_assets::wav::write(&p, &wav));
     let bytes = std::fs::read(&p).unwrap();
-    let voice = speech_cue_from_wav_bytes(100, "v", "v.wav", &bytes).expect("cue");
+    let voice = speech_cue_from_wav_bytes(100, "v", 1, "v.wav", &bytes).expect("cue");
     let cues = vec![AudioCue { tick: 100, sound_id: 804, ticks: 33 }];
     let err = mix::render_with_speech(&cues, &[voice], &assets, &clock, 300)
         .expect_err("equal onsets are a schedule bug");

@@ -30,8 +30,9 @@
 //!   --tts-dir DIR   the synthesized-speech cache (ticket L2): DIR/
 //!                   manifest.tsv maps paras to per-para WAVs — the
 //!                   contract is `text<TAB>voice<TAB>file` per line (`#`
-//!                   comments, blank lines skipped; voice = the voiceType
-//!                   1-10 profile the WAV was synthesized with; file is
+//!                   comments, blank lines skipped; voice = the `Char:`
+//!                   voiceType byte the WAV was synthesized with — the
+//!                   personality pass-through, ticket 000; file is
 //!                   resolved relative to DIR unless absolute). Each WAV's
 //!                   REAL duration floor(frames×30/rate) — the
 //!                   SynthAudio::duration_ticks law — REPLACES that para's
@@ -72,9 +73,10 @@
 
 use hwh_app::mix;
 use hwh_app::playback;
-use hwh_app::voice::{doctrine_line, SubprocessVoiceEngine, VoiceEngine};
+use hwh_app::voice::{doctrine_line, VoiceEngine};
 use hwh_app::voice::voice_engines::{
-    resolve_engine, CachedEngine, SynthesisCache, default_cache_dir,
+    personality_after, personality_row_name, resolve_engine, CachedEngine, SynthesisCache,
+    default_cache_dir,
 };
 use hwh_assets::{Assets, SoundClock};
 use hwh_hhi::Play;
@@ -291,9 +293,22 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
         return Ok(0);
     }
 
-    // The TTS doctrine line (printed exactly once, engineless = graceful skip).
-    let engine: Option<SubprocessVoiceEngine> = opts.tts_cmd.as_ref().map(|t| SubprocessVoiceEngine::new(t.clone()));
-    println!("{}", doctrine_line(engine.as_ref().map(|e| e as &dyn VoiceEngine)));
+    // The TTS doctrine line (printed exactly once). Ticket 000: the
+    // absent-DLL doctrine is RETIRED for speech — the default engine is
+    // the in-process clone (`sv`); a bare run names it; --voice-engine
+    // none restores the engineless line; --tts-dir alone stays the
+    // cache-fed replay (the manifest drives; no live synth).
+    let default_sv = opts.tts_cmd.is_none()
+        && !matches!(
+            opts.voice_engine.as_deref(),
+            Some("none") | Some("say") | Some("windows-tts-cli") | Some("subprocess")
+        );
+    let engine_line: Option<hwh_app::voice::voice_engines::SvVoiceEngine> =
+        default_sv.then(hwh_app::voice::voice_engines::SvVoiceEngine::new);
+    println!(
+        "{}",
+        doctrine_line(engine_line.as_ref().map(|e| e as &dyn VoiceEngine))
+    );
 
     let play_file = if opts.play_path.is_absolute() {
         opts.play_path.clone()
@@ -324,20 +339,45 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
         None => None,
     };
 
-    // VOICE SYNTHESIS PRE-PASS (--voice-engine, CEO integration of L1+L2):
-    // resolve the engine (L1 registry), synthesize every para of the bound
-    // LUT through the cache, and write the manifest.tsv the speech-cache
-    // block below consumes — the two lane contracts meet here and nowhere
-    // else (engine fills the cache; the executor consumes it).
+    // VOICE SYNTHESIS PRE-PASS (ticket 000): resolve the engine, synthesize
+    // every LUT-bound para of the play IN STREAM ORDER through the cache —
+    // each para in its OWN CHARACTER's voice (the decomp personality law:
+    // voiceType → SVSETPERSONALITY verbatim, `para_voice_stream`) — and
+    // write the manifest.tsv the speech-cache block below consumes.
+    //
+    // THE DEFAULT ENGINE (ticket 000): the clone IS the engine. The
+    // pre-pass runs when an explicit --voice-engine is given, or when
+    // NOTHING selected an engine and no cache dir is given (the cache-fed
+    // contract: --tts-dir alone replays a manifest, never live synth).
+    // `--voice-engine none` stays the engineless LUT replay. The spoken-
+    // content inventory is the LUT (the golden capture's own measured
+    // windows — a measured window exists because the original spoke it):
+    // stream paras that bind no window are skipped with a note, never
+    // invented audio.
     let mut tts_dir = opts.tts_dir.clone();
-    if let Some(mode) = &opts.voice_engine {
+    let default_mode = if opts.voice_engine.is_none() && opts.tts_dir.is_none() && opts.tts_cmd.is_none()
+    {
+        Some("sv".to_string())
+    } else {
+        None
+    };
+    let mode = opts.voice_engine.clone().or(default_mode);
+    if let Some(mode) = &mode {
+        if mode == "none" {
+            if !opts.quiet {
+                println!("speech synth: --voice-engine none — engineless LUT replay (graceful skip)");
+            }
+        } else {
         let dir = tts_dir
             .clone()
             .unwrap_or_else(default_cache_dir);
         tts_dir = Some(dir.clone());
-        let lut = para_lut
-            .as_ref()
-            .ok_or("--voice-engine needs --lut (the para texts come from the duration oracle)")?;
+        // The binding oracle for the pre-pass enumeration: the runtime LUT
+        // when given, else the demo's baked table (the only play whose
+        // paras bind it — other plays synthesize nothing without --lut).
+        let binding = para_lut
+            .clone()
+            .unwrap_or_else(hwh_logic::paras::RuntimeWindows::baked);
         let mut argv: Vec<String> = vec!["--voice-engine".into(), mode.clone()];
         if let Some(v) = &opts.voice_name {
             argv.push("--voice".into());
@@ -348,56 +388,133 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
             argv.push(c.clone());
         }
         let inner = resolve_engine(&argv)?
-            .ok_or(format!("--voice-engine {}: no engine resolved (try `say`)", mode))?;
+            .ok_or(format!("--voice-engine {}: no engine resolved", mode))?;
         let boxed = Box::new(CachedEngine {
             engine: BoxedEngine(inner),
             cache: SynthesisCache::open(dir.clone())
                 .map_err(|e| format!("--voice-engine: cache: {}", e))?,
         });
         std::fs::create_dir_all(&dir).map_err(|e| format!("--voice-engine: {}: {}", dir.display(), e))?;
-        let spec = hwh_app::voice::VoiceSpec::default();
         // No header row: parse_manifest reads data rows only (the L2
         // contract as implemented).
         let mut manifest = String::new();
-        // THE STAGE DIRECTIONS (ticket A1): the chunk-head free texts are
-        // silent instructions — skipped here so the cache never carries a
-        // voice for them (the walk refuses their injection too).
-        let directions = hwh_logic::dispatch::stage_direction_keys(&play);
-        for (i, (_, _, _, key)) in lut.segs.iter().enumerate() {
+        // The stream-ordered (text, voiceType, direction?) line units —
+        // the order the original engine's personality state experienced.
+        let stream = hwh_logic::dispatch::para_voice_stream(&play);
+        // THE ERRATA SURFACES (ticket A3 sidecar + ticket 000): a stream
+        // line whose surface identity misses the LUT but matches an
+        // errata row is GOLDEN-VOICED (the sidecar exists because the
+        // golden spoke it) — it renders HERE, at the row's own file name
+        // (the sidecar measures its duration off that WAV at load), with
+        // its stream speaker's voice. Its duration never enters the
+        // injection table — the errata overlay owns the binding.
+        let errata_rows: Vec<hwh_logic::paras::ErrataSidecarRow> = match &opts.errata_path {
+            Some(epath) => {
+                let body = std::fs::read_to_string(epath)
+                    .map_err(|e| format!("--errata {}: {}", epath.display(), e))?;
+                hwh_logic::paras::parse_errata_tsv(&body)?
+            }
+            None => Vec::new(),
+        };
+        let mut n = 0usize;
+        let mut voiced = 0usize;
+        let mut seq_note = String::new();
+        // The personality-row state machine (the ADAPTER's law —
+        // voice_engines::personality_after; mirrored here ONLY to print
+        // each para's row/name; the audio comes from the adapter itself).
+        let mut row: i32 = 0;
+        for (key, vt, is_direction) in &stream {
+            n += 1;
             if key.is_empty() {
                 continue;
             }
-            if directions.contains(key) {
+            if binding.find(key).is_none() {
+                // The errata-surface branch: golden-voiced at its sidecar
+                // file name (see the block above).
+                let erow = errata_rows.iter().find(|r| r.surface == *key);
+                if let Some(erow) = erow {
+                    let spec = hwh_app::voice::VoiceSpec {
+                        voice: u8::try_from(*vt).unwrap_or(1),
+                        rate: 0,
+                        pitch: 0,
+                    };
+                    let audio = boxed
+                        .speak(key, &spec)
+                        .map_err(|e| format!("--voice-engine: para {}: {}", n, e))?;
+                    let path = dir.join(&erow.file);
+                    write_pcm_wav(&path, &audio.samples, audio.sample_rate)
+                        .map_err(|e| format!("--voice-engine: {}: {}", path.display(), e))?;
+                    row = personality_after(spec.voice, row);
+                    manifest.push_str(&format!("{}\t{}\t{}\n", key, spec.voice, erow.file));
+                    voiced += 1;
+                    if !opts.quiet {
+                        println!(
+                            "speech synth: para {:03} → {} vt={} → row {} \"{}\" ({} ticks) [ERRATA surface — voiced at its sidecar file; the errata overlay owns its window]",
+                            n, erow.file, vt, row, personality_row_name(row), audio.duration_ticks(),
+                        );
+                    }
+                    continue;
+                }
                 if !opts.quiet {
                     println!(
-                        "speech synth: para {:03} SKIPPED (stage direction — silent instruction): {}",
-                        i + 1,
+                        "speech synth: para {:03} SKIPPED (binds no LUT window — never golden-voiced): {}",
+                        n,
                         key.chars().take(48).collect::<String>()
                     );
                 }
                 continue;
             }
-            let audio = boxed.speak(key, &spec).map_err(|e| format!("--voice-engine: para {}: {}", i + 1, e))?;
-            let name = format!("para{:03}.wav", i + 1);
+            // THE PERSONALITY LAW (the adapter replays MAIN16's engine
+            // state): spec.voice = the Char voiceType verbatim; the row
+            // AFTER the selection prints per para — the mapping-table
+            // evidence.
+            let spec = hwh_app::voice::VoiceSpec {
+                voice: u8::try_from(*vt).unwrap_or(1),
+                rate: 0,
+                pitch: 0,
+            };
+            let audio = boxed.speak(key, &spec).map_err(|e| format!("--voice-engine: para {}: {}", n, e))?;
+            let name = format!("para{:03}.wav", n);
             let path = dir.join(&name);
             write_pcm_wav(&path, &audio.samples, audio.sample_rate)
                 .map_err(|e| format!("--voice-engine: {}: {}", path.display(), e))?;
+            row = personality_after(spec.voice, row);
+            let row_name = personality_row_name(row);
+            if *vt > hwh_tts::sv::PERSONALITY_MAX {
+                seq_note.push_str(&format!(
+                    "speech note: para {:03} voiceType {} is OUTSIDE the Win16 personality domain 0..={} (svtts.dll 1:ce17 cmp cx,0x13; ja → 0x1b62 — the failed call never copies; MAIN16 ignores the error): the engine retains its current row ({} \"{}\"). [VERIFY] the original's ≥20-voiceType behavior is unobserved on the Win16 product; the Mac capture spoke these lines on its own voice set.\n",
+                    n, vt, hwh_tts::sv::PERSONALITY_MAX, row, row_name,
+                ));
+            }
             if !opts.quiet {
                 println!(
-                    "speech synth: para {:03} → {} ({} s @ {} Hz, {} ticks)",
-                    i + 1,
+                    "speech synth: para {:03} → {} vt={} → row {} \"{}\" ({} s @ {} Hz, {} ticks){}",
+                    n,
                     name,
-                    audio.samples.len() as f64 / audio.sample_rate as f64,
+                    vt,
+                    row,
+                    row_name,
+                    audio.samples.len() as f64 / audio.sample_rate.max(1) as f64,
                     audio.sample_rate,
-                    audio.duration_ticks()
+                    audio.duration_ticks(),
+                    if *is_direction { " [direction — the golden narrator: voiced at its LUT window, never injected]" } else { "" },
                 );
             }
             manifest.push_str(&format!("{}\t{}\t{}\n", key, spec.voice, name));
+            voiced += 1;
         }
         let mpath = dir.join("manifest.tsv");
         std::fs::write(&mpath, manifest).map_err(|e| format!("--voice-engine: {}: {}", mpath.display(), e))?;
         if !opts.quiet {
-            println!("speech synth: engine {} → {} (manifest written)", boxed.name(), mpath.display());
+            println!(
+                "speech synth: engine {} → {} ({} para(s) voiced of {} stream lines; manifest written)",
+                boxed.name(),
+                mpath.display(),
+                voiced,
+                n
+            );
+            print!("{}", seq_note);
+        }
         }
     }
 
@@ -427,6 +544,16 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                 })?;
                 let rows = parse_manifest(&body)
                     .map_err(|e| format!("--tts-dir {}: {}", dir.display(), e))?;
+                // THE DIRECTION PARAS (ticket 000 — the golden narrator):
+                // the walk's chunk-head classification binds their LUT
+                // window for PACING (the golden-pinned 315..885 law) and
+                // they are NEVER injected (no marker, no rebase — the
+                // walk's direction branch ignores injections by law).
+                // Their WAVs still voice the film: the cue list carries
+                // them and the mixdown places each at its LUT window
+                // start (the golden capture DID speak them — the capture
+                // sidecar logged vt=2 speech for the demo's opening).
+                let directions = hwh_logic::dispatch::stage_direction_keys(&play);
                 let mut durs = Vec::new();
                 let mut cues = Vec::new();
                 for r in rows {
@@ -439,7 +566,7 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     let bytes = std::fs::read(&path)
                         .map_err(|e| format!("--tts-dir: cannot read wav {}: {}", disp, e))?;
                     let key = hwh_logic::paras::normalize_para_text(&r.text);
-                    let cue = mix::speech_cue_from_wav_bytes(0, &key, &disp, &bytes)
+                    let cue = mix::speech_cue_from_wav_bytes(0, &key, r.voice, &disp, &bytes)
                         .map_err(|e| format!("--tts-dir: {}", e))?;
                     let ticks = cue.duration_ticks();
                     if ticks == 0 {
@@ -452,15 +579,22 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     }
                     if !opts.quiet {
                         println!(
-                            "speech: para {:?} voice {} → {} ({} ticks)",
-                            key, r.voice, disp, ticks
+                            "speech: para {:?} voice {} → {} ({} ticks{})",
+                            key,
+                            r.voice,
+                            disp,
+                            ticks,
+                            if directions.contains(&key) { " [direction — mixes at its LUT window]" } else { "" }
                         );
                     }
-                    durs.push(hwh_logic::paras::InjectedDuration {
-                        key,
-                        ticks,
-                        file: disp,
-                    });
+                    if !directions.contains(&key) {
+                        durs.push(hwh_logic::paras::InjectedDuration {
+                            key,
+                            voice: r.voice,
+                            ticks,
+                            file: disp,
+                        });
+                    }
                     cues.push(cue);
                 }
                 // THE ERRATA SIDECAR (ticket A3): paras whose WALK-SURFACE
@@ -595,8 +729,11 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                 .unwrap_or_else(|| "-".to_string());
             let mode = match (line.marker, &tts_cache) {
                 (Some(m), Some((rw, _))) => {
-                    if let Some((_, _, ticks, file)) =
-                        rw.injected.iter().find(|(mm, _, _, _)| *mm == m)
+                    if let Some((ticks, file)) = rw
+                        .injected
+                        .iter()
+                        .find(|(mm, _, _, _, _)| *mm == m)
+                        .map(|(_, _, _, t, f)| (*t, f.clone()))
                     {
                         format!("REAL {} ticks from {}", ticks, file)
                     } else if let Some(r) = rw.errata.iter().find(|rr| rr.marker == m) {
@@ -624,25 +761,54 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
         return Ok(0);
     }
 
-    // THE SPEECH TRACK (ticket L2): each injected para's voice mixes at its
-    // speech-open tick — the executor's own open law (bed gate / leads /
-    // opening epsilon included), which for pre-parsed paras IS the arrival.
+    // THE SPEECH TRACK (ticket L2 + 000): each injected para's voice mixes
+    // at its voice-open tick — the executor's own open law (bed gate /
+    // leads / opening epsilon included) — and each DIRECTION para's voice
+    // (the golden narrator: voiced in the capture, pacing LUT-pinned)
+    // mixes at its LUT window start. Cue identity is the (text, voice)
+    // PAIR (ticket 000's manifest extension).
     let mut speech: Vec<mix::SpeechCue> = Vec::new();
     if let Some((rw, cues)) = &tts_cache {
         for line in &stats.lines {
+            // THE DIRECTION BRANCH (ticket 000): no marker ever — the
+            // golden narrator voicing rides its LUT window start.
+            if line.kind == "direction" {
+                let Some(key) = &line.key else { continue };
+                let Some(window) = line.window else { continue };
+                let Some(cue) = cues.iter().find(|c| &c.text_key == key) else {
+                    continue;
+                };
+                let mut c = cue.clone();
+                c.tick = window.0;
+                speech.push(c);
+                continue;
+            }
             let Some(m) = line.marker else { continue };
-            // The cue's identity: an injected row's own key, or an errata
-            // row's SOURCE identity (ticket A3 — the sidecar's surface key
-            // is the walk's miss; the WAV was synthesized from the
-            // transcription identity the manifest row carries).
-            let cue_key = match rw.injected.iter().find(|(mm, _, _, _)| *mm == m) {
-                Some((_, key, _, _)) => key.clone(),
+            // The cue's identity: an injected row's own (key, voice), or
+            // an errata row's SOURCE identity (ticket A3 — the sidecar's
+            // surface key is the walk's miss; the WAV was synthesized
+            // from the transcription identity the manifest row carries).
+            let cue_kv = match rw.injected.iter().find(|(mm, _, _, _, _)| *mm == m) {
+                Some((_, key, voice, _, _)) => Some((key.clone(), *voice)),
                 None => match rw.errata.iter().find(|rr| rr.marker == m) {
-                    Some(r) => r.source_key.clone(),
+                    Some(r) => {
+                        // The errata row's cache WAV: the manifest cue
+                        // carrying that file (identity by file, the
+                        // sidecar's own provenance).
+                        cues.iter()
+                            .find(|c| c.file == r.file)
+                            .map(|c| (c.text_key.clone(), c.voice))
+                    }
                     None => continue,
                 },
             };
-            let Some(cue) = cues.iter().find(|c| c.text_key == cue_key) else { continue };
+            let Some((cue_key, cue_voice)) = cue_kv else { continue };
+            let Some(cue) = cues
+                .iter()
+                .find(|c| c.text_key == cue_key && c.voice == cue_voice)
+            else {
+                continue;
+            };
             let mut c = cue.clone();
             // THE VOICE OPEN (ticket 002's strict queue): the serialized
             // queue position the executor computed for this para — the
@@ -800,7 +966,7 @@ fn args_has_census() -> bool {
 /// THE TTS CACHE MANIFEST CONTRACT (ticket L2 — the CEO integrates this
 /// with L1's registry after the batch lands): `<tts-dir>/manifest.tsv`, one
 /// para per line, `text<TAB>voice<TAB>file` — `#` comments and blank lines
-/// skipped; `voice` = the voiceType 1-10 profile the WAV was synthesized
+/// skipped; `voice` = the `Char:` voiceType byte the WAV was synthesized
 /// with; `file` resolves relative to the cache dir unless absolute. The
 /// text column is the IDENTITY (matched through `normalize_para_text`, the
 /// same law as the LUT) — file names carry no identity. Missing manifest =
@@ -828,12 +994,16 @@ fn parse_manifest(body: &str) -> Result<Vec<ManifestRow>, String> {
                 f.len()
             ));
         }
+        // THE VOICE COLUMN (ticket 000): the `Char:` voiceType byte,
+        // passed through to SVSetPersonality verbatim (MAIN16 1130:063e).
+        // The corpus carries 1..=26 (the MAIN16 voice alphabet domain);
+        // the Win16 engine's own SVSetPersonality domain is 0..=0x13 and
+        // it rejects the rest (svtts.dll 1:ce17) — the engine side owns
+        // that law, the manifest just carries the byte honestly.
         let voice = f[1]
             .trim()
             .parse::<u8>()
-            .ok()
-            .filter(|v| (1..=10).contains(v))
-            .ok_or_else(|| format!("manifest row {}: voice must be 1-10, got {:?}", n + 1, f[1]))?;
+            .map_err(|_| format!("manifest row {}: voice must be a u8 voiceType byte, got {:?}", n + 1, f[1]))?;
         if f[0].trim().is_empty() {
             return Err(format!("manifest row {}: empty text", n + 1));
         }
@@ -856,8 +1026,11 @@ fn parse_manifest(body: &str) -> Result<Vec<ManifestRow>, String> {
 mod tests {
     use super::*;
 
-    /// THE MANIFEST CONTRACT (ticket L2 scope 3): text<TAB>voice<TAB>file;
-    /// `#` comments + blanks skipped; voice 1-10; shape errors are hard.
+    /// THE MANIFEST CONTRACT (ticket L2 scope 3, voice column widened by
+    /// ticket 000): text<TAB>voice<TAB>file; `#` comments + blanks
+    /// skipped; voice = the `Char:` voiceType byte (u8 — the corpus
+    /// carries 1..=26; the ENGINE owns the 0..=19 SVSetPersonality
+    /// domain); shape errors are hard.
     #[test]
     fn manifest_rows_parse_and_reject_off_contract() {
         let body = "# the cache contract\n\
@@ -872,9 +1045,11 @@ mod tests {
                 ManifestRow { text: "Oh, hi Gary. What's up?".into(), voice: 1, file: "/home/me/cache/g-p3.wav".into() },
             ]
         );
+        // The corpus's >10 voiceTypes (Jenny 23, Baby 26) carry honestly.
+        assert_eq!(parse_manifest("a\t23\tf.wav\n").unwrap().remove(0).voice, 23);
         // Off-contract rows are hard errors (identity is never guessed).
         assert!(parse_manifest("a\t1\n").is_err(), "2 fields");
-        assert!(parse_manifest("a\t11\tf.wav\n").is_err(), "voice out of 1-10");
+        assert!(parse_manifest("a\t999\tf.wav\n").is_err(), "voice out of u8");
         assert!(parse_manifest("a\tx\tf.wav\n").is_err(), "voice not a number");
         assert!(parse_manifest("\t1\tf.wav\n").is_err(), "empty text");
         assert!(parse_manifest("a\t1\t\n").is_err(), "empty file");

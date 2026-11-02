@@ -317,7 +317,7 @@ fn run(
         let mut durs = Vec::new();
         for line in manifest.lines() {
             let mut it = line.split('\t');
-            let (Some(text), Some(_voice), Some(file)) = (it.next(), it.next(), it.next()) else {
+            let (Some(text), Some(voice), Some(file)) = (it.next(), it.next(), it.next()) else {
                 continue;
             };
             let bytes = std::fs::read(dir.join(file))
@@ -329,6 +329,7 @@ fn run(
             if ticks > 0 {
                 durs.push(hwh_logic::paras::InjectedDuration {
                     key: hwh_logic::paras::normalize_para_text(text),
+                    voice: voice.parse().unwrap_or(1),
                     ticks,
                     file: file.to_string(),
                 });
@@ -467,8 +468,8 @@ fn run(
                     let ticks = lut
                         .injected
                         .iter()
-                        .find(|(mm, _, _, _)| *mm == m)
-                        .map(|(_, _, t, _)| *t)
+                        .find(|(mm, _, _, _, _)| *mm == m)
+                        .map(|(_, _, _, t, _)| *t)
                         .or_else(|| {
                             lut.errata
                                 .iter()

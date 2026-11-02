@@ -115,12 +115,25 @@ pub fn para_window(para_text: &str) -> Option<&'static ParaWindow> {
 pub struct InjectedDuration {
     /// Normalized para text (the identity key).
     pub key: String,
+    /// The voice identity the WAV was synthesized with — the manifest's
+    /// voice column verbatim. For the SV engine this is the character's
+    /// `Char:` voiceType (the decomp personality pass-through, ticket 000:
+    /// MAIN16 seg 1130:063e-0642 pushes it verbatim to SVSetPersonality).
+    /// The (text, voice) PAIR is the cue identity — the same text under
+    /// two voices is two distinct audios sharing one walk identity.
+    pub voice: u8,
     /// REAL speech duration in ticks (> 0 — zero-time lines are a BUG,
     /// ticket 001; the manifest loader rejects 0).
     pub ticks: u16,
     /// The WAV's cache path (provenance).
     pub file: String,
 }
+
+/// One injected binding row (ticket L2 as extended by ticket 000):
+/// `(marker_window, key, voice, ticks, file)` — the marker pair the walk
+/// binds, the normalized text identity, the `Char:` voiceType the WAV was
+/// synthesized with, the REAL duration in ticks, and the cache path.
+pub type InjectedRow = ((u16, u16), String, u8, u16, String);
 
 /// The injection marker band: synthesized marker windows live at starts
 /// `MARKER_BASE + i` so a marker pair can never equal a real (capture-grid)
@@ -239,13 +252,14 @@ pub struct RuntimeWindows {
     pub segs: Vec<(usize, u16, u16, String)>,
     /// Provenance: the oracle path + segment count, for the doctrine print.
     pub provenance: String,
-    /// The injected bindings (ticket L2): (marker_window, key, ticks, file)
-    /// in injection order. `marker_window` is the sentinel-band pair the
-    /// walk binds for that para (`find` returns it); the executor's
-    /// `Timeline::set_duration_injections` map consumes it via
-    /// [`RuntimeWindows::injection_map`] and rebases the window onto the
-    /// line's arrival. Empty = pure LUT replay (zero-delta default).
-    pub injected: Vec<((u16, u16), String, u16, String)>,
+    /// The injected bindings (ticket L2): (marker_window, key, voice,
+    /// ticks, file) in injection order. `marker_window` is the
+    /// sentinel-band pair the walk binds for that para (`find` returns
+    /// it); the executor's `Timeline::set_duration_injections` map
+    /// consumes it via [`RuntimeWindows::injection_map`] and rebases the
+    /// window onto the line's arrival. Empty = pure LUT replay
+    /// (zero-delta default).
+    pub injected: Vec<InjectedRow>,
     /// The ERRATA overlay (ticket A3): sidecar-measured bindings for paras
     /// whose walk-surface identity misses both the LUT lookup and the
     /// injection table. Rows carry their own sentinel band
@@ -475,7 +489,11 @@ impl RuntimeWindows {
                     d.file
                 ));
             }
-            if out.injected.iter().any(|(_, k, _, _)| *k == d.key) {
+            if out
+                .injected
+                .iter()
+                .any(|(_, k, _, _, _)| *k == d.key)
+            {
                 return Err(format!(
                     "injection refused: duplicate para text identity (entry {}): {}",
                     i + 1,
@@ -499,7 +517,8 @@ impl RuntimeWindows {
                 Some(pos) => out.segs[pos] = (i + 1, start, end, d.key.clone()),
                 None => out.segs.push((i + 1, start, end, d.key.clone())),
             }
-            out.injected.push((marker, d.key.clone(), d.ticks, d.file.clone()));
+            out.injected
+                .push((marker, d.key.clone(), d.voice, d.ticks, d.file.clone()));
         }
         out.provenance = format!(
             "{}; {} base windows, {} injected",
@@ -515,7 +534,7 @@ impl RuntimeWindows {
     pub fn injection_map(&self) -> std::collections::BTreeMap<(u16, u16), u16> {
         self.injected
             .iter()
-            .map(|&(m, _, ticks, _)| (m, ticks))
+            .map(|&(m, _, _, ticks, _)| (m, ticks))
             .collect()
     }
 
@@ -599,7 +618,7 @@ mod tests {
     // ---- the duration-injection table (ticket L2) ------------------------
 
     fn inj(key: &str, ticks: u16, file: &str) -> InjectedDuration {
-        InjectedDuration { key: key.to_string(), ticks, file: file.to_string() }
+        InjectedDuration { key: key.to_string(), voice: 2, ticks, file: file.to_string() }
     }
 
     fn err(key: &str, source: &str, ticks: u16, file: &str) -> ErrataDuration {
