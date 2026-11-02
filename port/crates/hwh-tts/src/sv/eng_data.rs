@@ -279,3 +279,49 @@ pub const GLIDE_ENDPOINTS: [u8; 2048] = [
      73,  72,  68,  32,   0,   0,   0,   0,  84,  72,  65,  87,  53,  90,  73,  72,
 ];
 
+/// NOTE (L12 correction): the per-record "context dword" R+0x12 that the
+/// ring builder stores (SVctl32 0x1c0074ad: `edx = dword[eax + ecx + 2]`
+/// with `eax = code×26`) comes from the per-voice class tables
+/// (`[iface+0x14]` 0x1c24e918 / `[iface+0x18]` 0x1c24f448) at ROW STRIDE
+/// 26 — the same layout as the T4 records — and equals the T4 FEATURE
+/// dword (verified: the two tables' feature dwords are identical for all
+/// codes). The reader gates therefore read [`t4_feature`]:
+/// bit 15 = voicing, 9/14 = the ±4/±7/±4 sweep, 22 = sweep skip,
+/// 25/27 = the B/A cascades, 16/18/28/31/13/12 = the neighbour gates.
+/// An earlier L12 extraction used stride 46 and produced misaligned
+/// tables; those are gone — [`crate::sv::engine_tables::t4_feature`] is
+/// the single source.
+
+
+/// The glottal waveform bytes at SVctl32 .text 0x1c003470 — the CTL event
+/// prep pass (0x1c00e6dd-0x1c00e6f3) reads them as SIGNED BYTE noise for
+/// the pitch-jitter law (`jitter × noise × pitch >> 13`). The same bytes
+/// appear as T20661E's tail region in SVENG32 (fn08-middle-law §5 note).
+pub const T3470_NOISE: [u8; 256] = [
+    1, 48, 85, 107, 112, 101, 81, 60, 42, 29, 19, 9, 251, 232, 210, 190,
+    178, 179, 194, 220, 250, 19, 33, 33, 20, 0, 237, 225, 224, 235, 253, 15,
+    30, 37, 38, 36, 36, 40, 48, 58, 63, 57, 37, 3, 219, 178, 146, 132,
+    136, 157, 189, 223, 254, 19, 35, 46, 57, 70, 84, 95, 98, 89, 65, 30,
+    247, 210, 185, 176, 184, 204, 228, 248, 2, 3, 253, 244, 239, 239, 246, 0,
+    8, 11, 6, 253, 244, 241, 249, 12, 40, 70, 92, 99, 89, 62, 26, 245,
+    213, 191, 180, 177, 179, 180, 181, 182, 189, 205, 233, 14, 56, 93, 118, 125,
+    112, 83, 48, 13, 244, 230, 225, 227, 230, 229, 223, 216, 211, 213, 224, 242,
+    5, 21, 27, 21, 3, 238, 219, 210, 216, 236, 8, 39, 64, 78, 79, 70,
+    57, 43, 33, 24, 15, 1, 237, 207, 175, 147, 131, 134, 155, 193, 238, 26,
+    61, 81, 87, 83, 73, 64, 57, 53, 47, 35, 16, 248, 220, 196, 184, 186,
+    203, 228, 255, 19, 26, 20, 3, 240, 223, 215, 218, 231, 248, 6, 16, 21,
+    22, 25, 33, 47, 65, 82, 90, 83, 59, 21, 233, 189, 157, 141, 142, 157,
+    180, 204, 225, 241, 255, 14, 34, 57, 82, 101, 108, 100, 76, 41, 1, 225,
+    203, 198, 207, 223, 241, 253, 255, 250, 241, 234, 232, 237, 246, 255, 2, 255,
+    244, 231, 222, 223, 238, 9, 44, 77, 101, 109, 98, 74, 42, 10, 240, 220,
+];
+
+/// The SVctl32 voice-table glottal/jitter words (op-0x32 handler
+/// 0x1c00e43c-0x1c00e468: `ctx+0x5e = word[0x1c0166ac + 74×voice]`,
+/// `ctx+0x66 = word[0x1c0166ac + 74×voice + 0xa]`) — glottal row-selector
+/// param and jitter depth per personality, extracted byte-exact 2026-11-02.
+/// The CTL event prep pass maps the glottal param through the case table
+/// 0x1c00e908 → (+0x0d,+0x0e) rows {0:tract-check, 1:4, 2:5, 3:6, 4:7,
+/// 5:0xa, 6:8, 7:9, 8:0xb} (0x1c00e739-0x1c00e7ac).
+pub const VOICE_GLOTTAL: [i16; 20] = [1, 2, 1, 3, 1, 2, 5, 6, 4, 6, 7, 8, 1, 2, 1, 1, 1, 1, 1, 3];
+pub const VOICE_JITTER: [i16; 20] = [7, 0, 0, 0, 20, 0, 0, 0, 120, 0, 30, 0, 0, 90, 15, 0, 20, 0, 15, 15];

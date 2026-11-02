@@ -123,3 +123,59 @@ fn render_l11_evidence() {
     let _ = std::fs::write("/tmp/sv_l11/timing.tsv", timing);
     println!("timing table -> /tmp/sv_l11/timing.tsv");
 }
+
+/// The L12 pitch-reader evidence (`--ignored --nocapture`): the same words
+/// through the L12 reader chain, writing WAVs + a timing table to
+/// /tmp/sv_l12 for the per-voiced-phoneme F0 table (the readout's worked
+/// example). The per-event pitch WORDS come from the public render only;
+/// the law-level predicted values are hand-derived in
+/// `.omc/org/20261102-0534/notes/pitch-reader-law.md` §8.
+#[test]
+#[ignore]
+fn render_l12_pitch_evidence() {
+    std::fs::create_dir_all("/tmp/sv_l12").expect("mkdir");
+    let eng = SvEngine::new();
+    let words = [
+        ("hello", "hello"),
+        ("cafe", "cafe"),
+        ("banana", "banana"),
+        ("cabana", "cabana"),
+        ("fox", "fox"),
+    ];
+    let paras = [
+        ("para_short", "The quick brown fox."),
+        (
+            "para_long",
+            "Gabriel took the vacant table at the cabaret and ordered a black coffee \
+             before the band began the second set of the night.",
+        ),
+    ];
+    let mut timing = String::new();
+    for (name, text) in words.iter().chain(paras.iter()) {
+        match eng.speak(text, &VoiceSpec::default()) {
+            Ok(a) => {
+                let (peak, rms, voiced) = stats(&a.samples);
+                let path = format!("/tmp/sv_l12/{name}.wav");
+                write_wav(&path, a.sample_rate, &a.samples);
+                println!(
+                    "{name}: {rate} Hz, {n} samples ({ms:.0} ms), peak {peak:.4}, \
+                     rms {rms:.4}, voiced {voiced} -> {path}",
+                    rate = a.sample_rate,
+                    n = a.samples.len(),
+                    ms = a.samples.len() as f64 * 1000.0 / f64::from(a.sample_rate),
+                );
+                if let Some((n_per_event, lines)) = timing_table(&eng, text) {
+                    timing.push_str(&format!(
+                        "== {name} {:?} (N/event = {n_per_event})\nname\tcode\tstress\tdur_ms\tframes\tT1\tstart\tnsamples\tt4params\n",
+                        text
+                    ));
+                    timing.push_str(&lines.join("\n"));
+                    timing.push('\n');
+                }
+            }
+            Err(e) => println!("{name}: REFUSED — {e}"),
+        }
+    }
+    let _ = std::fs::write("/tmp/sv_l12/timing.tsv", timing);
+    println!("timing table -> /tmp/sv_l12/timing.tsv");
+}

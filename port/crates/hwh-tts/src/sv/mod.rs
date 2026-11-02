@@ -46,6 +46,7 @@ pub mod engine_tables;
 pub mod frames;
 pub mod param;
 pub mod phonemize;
+pub mod pitch_reader;
 pub mod presets;
 pub mod record;
 

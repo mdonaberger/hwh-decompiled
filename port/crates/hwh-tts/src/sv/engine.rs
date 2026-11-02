@@ -315,6 +315,13 @@ impl VoiceEngine for SvEngine {
             tone: w(6),
             up_smooth: w(11),
             down_smooth: w(12),
+            // the SVctl32 voice-table glottal/jitter words (0x1c0166ac
+            // + 74×voice; the op-0x32 law 0x1c00e43c-0x1c00e468)
+            glottal: i16::from(super::eng_data::VOICE_GLOTTAL[usize::try_from(self.params.personality).unwrap_or(0).min(19)]),
+            jitter: i16::from(super::eng_data::VOICE_JITTER[usize::try_from(self.params.personality).unwrap_or(0).min(19)]),
+            key: 0,          // +0xb0: preset word 1 is 0 in all 20 rows
+            transpose: 0,    // +0xb2: the sync seeds 0 (0x1c01070e)
+            core_rate: i32::try_from(super::ctl::CtlFormat::default_11025().core_rate()).unwrap_or(11025),
         };
         let sentences = super::phonemize::slice_sentences(text);
         if sentences.is_empty() {
@@ -332,15 +339,29 @@ impl VoiceEngine for SvEngine {
             // the rendered records carry the fn+0x04 durations
             let recs: Vec<PhonemeRecord> = frames
                 .iter()
-                .map(|f| PhonemeRecord {
-                    code: f.code,
-                    duration_ms: f.duration_ms,
-                    stress: f.stress,
-                    flags: 0,
-                    // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
-                    // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
-                    context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
-                    raw: [0; super::record::RECORD_STRIDE],
+                .map(|f| {
+                    // the flag law: the vowel-ish T1 byte3 0x18 set →
+                    // flags 0x80 (the reader's contour gate, the flag
+                    // pass `or [..+0x16], 0x80` 0x1c00ed9d — the exact
+                    // syllable-head split is [VERIFY-flag-80-syllable-
+                    // head]); the stress law `|= 0x30` when stress != 0
+                    // (ring builder 0x1c0072e1)
+                    let vowel =
+                        super::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                    let mut flags = if vowel { 0x80 } else { 0 };
+                    if f.stress != 0 {
+                        flags |= 0x30;
+                    }
+                    PhonemeRecord {
+                        code: f.code,
+                        duration_ms: f.duration_ms,
+                        stress: f.stress,
+                        flags,
+                        // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
+                        // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
+                        context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
+                        raw: [0; super::record::RECORD_STRIDE],
+                    }
                 })
                 .collect();
             let classes: Vec<u16> = frames

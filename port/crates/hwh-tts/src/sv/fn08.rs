@@ -68,6 +68,19 @@ pub struct Ctx {
     pub artic_eff: i16,
     /// +0x64 Range (the anchor pitch scaling).
     pub range: i16,
+    /// +0xb0 Key (the 0xb4 negative-arg fold law, 0x1c203b46).
+    pub key: i16,
+    /// +0xb2 Transpose (the 0x8c token handler, 0x1c203b34).
+    pub transpose: i16,
+    /// +0x66 Jitter (the CTL prep jitter law, 0x1c00e6d3; the SVctl32
+    /// voice-table word at 0x1c0166ac + 74×voice + 0xa).
+    pub jitter: i16,
+    /// +0x5e Glottal source (the prep case table 0x1c00e908; the voice-
+    /// table word at 0x1c0166ac + 74×voice).
+    pub glottal: i16,
+    /// The core output rate (SVctl32 0x1c0105cc-0x1c0105e3: 8000 iff
+    /// flags&0x02000000 else 11025) — used by the §7 pitch-word rescale.
+    pub core_rate: i32,
     /// +0x2f8 VMode (the 1/2/else slew branch).
     pub vmode: i16,
     /// +0x88/+0x8a/+0x8c: the AV/AH/AF bias cursor adders.
@@ -572,8 +585,10 @@ impl Fn08Emitter {
         // caller applies that via `first_flags`).
         e[0x17] = self.token_flags;
         self.token_flags = 0; // one-shot (0x1c205ddc-0x1c205df3)
-        // +0x18: the style law (0x1c205daa-0x1c205dd5)
-        let pw: u16 = if ctx.style == 2 { u16::try_from(i32::from(ctx.pitch)).unwrap_or(0) } else { 0 };
+        // +0x18: the style law (0x1c205daa-0x1c205dd5). Style 2 stores
+        // ctx+0x46 verbatim; the §7 rescale turns the Hz-domain value into
+        // the period word at this store.
+        let pw: u16 = if ctx.style == 2 { raw_pitch(ctx.pitch) } else { 0 };
         e[0x18] = (pw & 0xff) as u8;
         e[0x19] = (pw >> 8) as u8;
         e[0x1a] = 0; // the T1[·][0x17] selector — feeds only the flag-gated
@@ -614,6 +629,13 @@ fn slew_max(dst: &mut i16, other: &i16, dec: i32) {
 /// 16-bit wrapping add (the binary's word adds wrap).
 fn add(dst: &mut i16, v: i32) {
     *dst = (i32::from(*dst) + v) as i16;
+}
+
+/// The binary's word store of a Hz-domain pitch value (the fn08/reader
+/// stores happen BEFORE the CTL prep rescale, so they carry raw Hz; the
+/// word truncation is the binary's u16 store).
+fn raw_pitch(v: i16) -> u16 {
+    u16::try_from(i32::from(v).max(0)).unwrap_or(u16::MAX)
 }
 
 /// The anchor-pitch law core (0x1c204535-0x1c20456a): k = Range-scaled arg,
@@ -705,41 +727,61 @@ pub fn emit_utterance(
             out.push(ev);
         }
     }
-    // the pitch passes (0x1c203ae0's helpers + the anchor writers). Style
-    // 2 already wrote per-event words; style 3 fills everything with the
-    // running pitch (0x1c20430d); the anchor contour (styles 0/4) writes
-    // first / F/2 / last of each block (0x1c204530/0x1c204580/0x1c2045e0)
-    // — the anchor ARG law is [VERIFY-anchor-args]; the grounded core is
-    // v = pitch*k/0x6e with the neutral arg 0x6e.
+    // The pitch passes (fn08 record tail 0x1c205e82-0x1c205ee8 + the CTL
+    // driver 0x1c005a91-0x1c005aa8). Style law: 2 = the per-frame words
+    // (already stored by `frame`), 3 = the running fill (0x1c20430d), 0/4
+    // = the anchor reader (0x1c203ae0; the style-4 token schedule needs
+    // token streams the port does not build yet [VERIFY-style4-tokens]).
+    // Event 0's word = ctx+0x46 (the init 0x1c20499f + the per-record tail
+    // 0x1c205e74 rewrite of [ctx+0xfa]+0x18).
+    if !out.is_empty() {
+        out[0].pitch = raw_pitch(ctx.pitch); // the init 0x1c20499f + 0x1c205e74
+    }
     let n_real = out.len();
     if ctx.style == 3 {
-        let v = u16::try_from(i32::from(ctx.pitch)).unwrap_or(0);
-        for ev in &mut out {
+        let v = raw_pitch(ctx.pitch);
+        for ev in out.iter_mut().take(n_real) {
             ev.pitch = v;
         }
-    } else if ctx.style != 2 {
-        let v = anchor_pitch(0x6e, ctx.range, ctx.pitch);
+    } else if ctx.style == 0 {
+        let streams = super::pitch_reader::build_contour_streams(phonemes);
+        let mut state = super::pitch_reader::ReaderState::default();
+        let mut rctx = ctx.clone();
         let mut idx = 0usize;
-        for rec in phonemes.iter() {
+        for (ri, rec) in phonemes.iter().enumerate() {
             if rec.code == super::record::CODE_END {
                 break;
             }
             let t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
             if t4.feature & 0x0010_0000 != 0 {
+                continue; // the no-render class: no events, not in the walk
+            }
+            let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
+            if frames == 0 {
                 continue;
             }
-            let f = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
-            if f == 0 {
-                continue;
-            }
-            let pv = u16::try_from(i32::from(v)).unwrap_or(u16::MAX);
-            out[idx].pitch = pv;
-            out[idx + f / 2].pitch = pv;
-            out[idx + f - 1].pitch = pv;
-            idx += f;
+            // The window globals come from the literal R±1/R±2 ring
+            // neighbours (0x1c204a26-0x1c204bc7), including no-render
+            // records — `Window::at` handles that.
+            let w = super::pitch_reader::Window::at(phonemes, ri);
+            let toks: Vec<super::pitch_reader::Token> = Vec::new(); // the
+            // port builds no token streams yet [VERIFY-reader-token-streams]
+            super::pitch_reader::read_record(
+                &mut state,
+                &streams,
+                &w,
+                &toks,
+                &mut rctx,
+                &mut out,
+                idx,
+                ctx.core_rate,
+            );
+            idx += frames;
         }
     }
-    let _ = n_real;
+    // The zero-fill interpolator (SVctl32 0x1c00f3e0, driver 0x1c005a91)
+    // then the double smoothing pass (0x1c0104d0 × 2, 0x1c005a9a/aa3).
+    super::pitch_reader::interpolate_zero_pitch(&mut out);
     // the terminator event (0x1c007e0f-0x1c007e25)
     let mut t = [0u8; 0x20];
     t[0] = 0xff;
@@ -752,6 +794,9 @@ pub fn emit_utterance(
     // the double smoothing pass (0x1c0104d0 called twice)
     smooth_pitch(&mut out, ctx.up_smooth, ctx.down_smooth);
     smooth_pitch(&mut out, ctx.up_smooth, ctx.down_smooth);
+    // the CTL event prep (0x1c00e390, driver 0x1c005aac): the ×2^17/fs
+    // pitch rescale + the jitter + +0x0f/+0x0d/+0x0e fill
+    super::pitch_reader::prep_events(&mut out, ctx.glottal, ctx.jitter, ctx.core_rate);
     out
 }
 
