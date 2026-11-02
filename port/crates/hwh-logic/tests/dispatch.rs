@@ -11,7 +11,7 @@ use hwh_logic::{apply, CelResolver, EngineState, EventLog};
 use hwh_host::HeadlessHost;
 
 #[test]
-fn op1_sets_the_static_action_through_the_real_path() {
+fn op1_arms_the_cycling_script_through_the_real_path() {
     let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
     let mut cels = CelResolver::new(&assets);
@@ -32,12 +32,12 @@ fn op1_sets_the_static_action_through_the_real_path() {
         .expect("op 1 applies");
     // law: op 1 = play action (readout 000 §5; ticket 001). Slot 6 →
     // design 16, action 5 = ACTN 1605 'laugh' → first cel 16591, stored as
-    // the ENCODED ACTION WORD (cel + ACTION_CEL_STRIDE × total_ticks — the
-    // END law's channel, state.rs; L4 lane touched this one assert — the
-    // only out-of-lane line this ticket needed).
-    let act = state.actors[&6].action.expect("the action state is set");
-    assert_eq!(act.cel(), 16591);
-    assert_eq!(act.total_ticks(), 72, "1605 'laugh' = 72 ticks (the END law's Δ)");
+    // the DECODED script — the CYCLING queue + the END law's Δ (plain
+    // fields since ticket A2's unfreeze).
+    let act = state.actors[&6].action.clone().expect("the action state is set");
+    assert_eq!(act.first_cel(), Some(16591));
+    assert_eq!(act.total_ticks, 72, "1605 'laugh' = 72 ticks (the END law's Δ)");
+    assert_eq!(act.frames.len(), 12, "a pure-cel queue (the snd never enters)");
     assert_eq!(state.actors[&6].pose, 3, "op-1 is not a pose write");
     assert!(matches!(
         events.as_slice(),

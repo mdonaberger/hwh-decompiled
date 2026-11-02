@@ -1,0 +1,943 @@
+{
+ "what": "SVTTS clean-room reference render (B5)",
+ "engine_dir": "/Users/mitch/Developer/forge.mitch.science/hwh-decompiled/svtts/bin",
+ "rate_requested": 11025,
+ "bits_requested": 16,
+ "language_bit": 1,
+ "words": [
+  "cafe",
+  "cabana",
+  "hello",
+  "fox",
+  "banana"
+ ],
+ "personalities": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19
+ ],
+ "files": {
+  "p00_Male_cafe.wav": {
+   "personality": 0,
+   "voice": "Male",
+   "word": "cafe",
+   "pcm_bytes": 13726,
+   "samples": 6863,
+   "ms": 622.4943310657596,
+   "sha256": "b3ca6dafc85e450e8135d51782faa4979c1a1900be97e76625be6cc0adfb125e"
+  },
+  "p00_Male_cabana.wav": {
+   "personality": 0,
+   "voice": "Male",
+   "word": "cabana",
+   "pcm_bytes": 14352,
+   "samples": 7176,
+   "ms": 650.8843537414966,
+   "sha256": "26bd26ac9d320e677622d6025d14d020580298e6cede7a1a129ae5ff56349dee"
+  },
+  "p00_Male_hello.wav": {
+   "personality": 0,
+   "voice": "Male",
+   "word": "hello",
+   "pcm_bytes": 11536,
+   "samples": 5768,
+   "ms": 523.1746031746031,
+   "sha256": "f52f4c3098fe1e798ca8f74b2efefec969aaa4a091ae994137b1da5c3f9a90f1"
+  },
+  "p00_Male_fox.wav": {
+   "personality": 0,
+   "voice": "Male",
+   "word": "fox",
+   "pcm_bytes": 12998,
+   "samples": 6499,
+   "ms": 589.4784580498866,
+   "sha256": "8aca446b38f275b511a291441170b1c1244964662ec6bc3c2a3f021863ff8170"
+  },
+  "p00_Male_banana.wav": {
+   "personality": 0,
+   "voice": "Male",
+   "word": "banana",
+   "pcm_bytes": 14454,
+   "samples": 7227,
+   "ms": 655.5102040816327,
+   "sha256": "9a34cb0980db850f04a6ba204c3dec3c35c340113a81e86c6a967c4eaecf1511"
+  },
+  "p01_Female_cafe.wav": {
+   "personality": 1,
+   "voice": "Female",
+   "word": "cafe",
+   "pcm_bytes": 13908,
+   "samples": 6954,
+   "ms": 630.7482993197278,
+   "sha256": "42f5d4b49ca5a79f3707505d7f2e1df517145b76247727ac6585c087b964f2e0"
+  },
+  "p01_Female_cabana.wav": {
+   "personality": 1,
+   "voice": "Female",
+   "word": "cabana",
+   "pcm_bytes": 14296,
+   "samples": 7148,
+   "ms": 648.3446712018141,
+   "sha256": "c21f16587cca49db959bd46f7ca934d4b4b03ccbd209dd97533912aa4a58ac5c"
+  },
+  "p01_Female_hello.wav": {
+   "personality": 1,
+   "voice": "Female",
+   "word": "hello",
+   "pcm_bytes": 11542,
+   "samples": 5771,
+   "ms": 523.4467120181406,
+   "sha256": "9ba892fdf64e8b1839c4a93a06249d907e489fe2d9dd20ad83cf64597e1cc40f"
+  },
+  "p01_Female_fox.wav": {
+   "personality": 1,
+   "voice": "Female",
+   "word": "fox",
+   "pcm_bytes": 12816,
+   "samples": 6408,
+   "ms": 581.2244897959183,
+   "sha256": "064d7c5e6e1842414ceb6627c4f4016b6a579db52e8a2f260eb0d05b0dd30975"
+  },
+  "p01_Female_banana.wav": {
+   "personality": 1,
+   "voice": "Female",
+   "word": "banana",
+   "pcm_bytes": 14450,
+   "samples": 7225,
+   "ms": 655.3287981859411,
+   "sha256": "38ef8722e0dd150312a1f13b3d1e46285baae43130c827d8b953bd5615abc677"
+  },
+  "p02_Large_Male_cafe.wav": {
+   "personality": 2,
+   "voice": "Large Male",
+   "word": "cafe",
+   "pcm_bytes": 13908,
+   "samples": 6954,
+   "ms": 630.7482993197278,
+   "sha256": "a06466835ba26b7bec144b9eb8a92fb352aa4ae52d7d2d7105206fccdb8a2432"
+  },
+  "p02_Large_Male_cabana.wav": {
+   "personality": 2,
+   "voice": "Large Male",
+   "word": "cabana",
+   "pcm_bytes": 14452,
+   "samples": 7226,
+   "ms": 655.4195011337869,
+   "sha256": "ae975194c7a5daed9896e9784ac14fa71276932612e720b4d48cf63aa8df6ede"
+  },
+  "p02_Large_Male_hello.wav": {
+   "personality": 2,
+   "voice": "Large Male",
+   "word": "hello",
+   "pcm_bytes": 11534,
+   "samples": 5767,
+   "ms": 523.0839002267574,
+   "sha256": "9585f65590904fdc4d9f37293718be96c63fc782fc4866fbe39a23a77fd9f23d"
+  },
+  "p02_Large_Male_fox.wav": {
+   "personality": 2,
+   "voice": "Large Male",
+   "word": "fox",
+   "pcm_bytes": 12998,
+   "samples": 6499,
+   "ms": 589.4784580498866,
+   "sha256": "f783a39d828af7fcc711325f88ccc860ed9c4855fd0e66f700cebed9e1d0ba85"
+  },
+  "p02_Large_Male_banana.wav": {
+   "personality": 2,
+   "voice": "Large Male",
+   "word": "banana",
+   "pcm_bytes": 14554,
+   "samples": 7277,
+   "ms": 660.0453514739229,
+   "sha256": "654e69ebe663c2f196eb2109c8f2f8ce05bf7d478d5abbb456ec4d66153e6d13"
+  },
+  "p03_Child_cafe.wav": {
+   "personality": 3,
+   "voice": "Child",
+   "word": "cafe",
+   "pcm_bytes": 15704,
+   "samples": 7852,
+   "ms": 712.1995464852607,
+   "sha256": "859b2e99383da052dcead5c5ee11f3078d71672d4b35497ce1fc2b77618ddf17"
+  },
+  "p03_Child_cabana.wav": {
+   "personality": 3,
+   "voice": "Child",
+   "word": "cabana",
+   "pcm_bytes": 16552,
+   "samples": 8276,
+   "ms": 750.657596371882,
+   "sha256": "0a23655d6cd1cca9eddc60d01d7c05a4b4bafc12712751e2e9251180d7c54b0e"
+  },
+  "p03_Child_hello.wav": {
+   "personality": 3,
+   "voice": "Child",
+   "word": "hello",
+   "pcm_bytes": 13158,
+   "samples": 6579,
+   "ms": 596.734693877551,
+   "sha256": "77e54cb83614da568a672733c747f790d7ed665481991a98adf6b9a9600e3449"
+  },
+  "p03_Child_fox.wav": {
+   "personality": 3,
+   "voice": "Child",
+   "word": "fox",
+   "pcm_bytes": 14880,
+   "samples": 7440,
+   "ms": 674.8299319727892,
+   "sha256": "6c0d05e8f003678e09f18ce97aed843f9ed283615e923e2c1128d0b67f79a23c"
+  },
+  "p03_Child_banana.wav": {
+   "personality": 3,
+   "voice": "Child",
+   "word": "banana",
+   "pcm_bytes": 16552,
+   "samples": 8276,
+   "ms": 750.657596371882,
+   "sha256": "f706493eb1b7caac58acd451f0adb52395e245228fd8ba0322a9a8175f96ecf6"
+  },
+  "p04_Giant_Male_cafe.wav": {
+   "personality": 4,
+   "voice": "Giant Male",
+   "word": "cafe",
+   "pcm_bytes": 14748,
+   "samples": 7374,
+   "ms": 668.843537414966,
+   "sha256": "ed114a430315de6f14c002fd7de0beefc5eb7fc2f33ce2db5ec9d905145d7baf"
+  },
+  "p04_Giant_Male_cabana.wav": {
+   "personality": 4,
+   "voice": "Giant Male",
+   "word": "cabana",
+   "pcm_bytes": 15532,
+   "samples": 7766,
+   "ms": 704.3990929705216,
+   "sha256": "f926ba11b6ede5f98f1079f88266341fd47a100df2182f9db82985b14bf0ac44"
+  },
+  "p04_Giant_Male_hello.wav": {
+   "personality": 4,
+   "voice": "Giant Male",
+   "word": "hello",
+   "pcm_bytes": 12396,
+   "samples": 6198,
+   "ms": 562.1768707482993,
+   "sha256": "266487d3459a896ef4265b49da3fd6b0d562761ad8e0519b1fbb10749fea5ab9"
+  },
+  "p04_Giant_Male_fox.wav": {
+   "personality": 4,
+   "voice": "Giant Male",
+   "word": "fox",
+   "pcm_bytes": 13994,
+   "samples": 6997,
+   "ms": 634.6485260770975,
+   "sha256": "81e58dd52323a4254ca422d8c91fd64e749d09f8a3ed4dc1c573f98724ad8c43"
+  },
+  "p04_Giant_Male_banana.wav": {
+   "personality": 4,
+   "voice": "Giant Male",
+   "word": "banana",
+   "pcm_bytes": 15532,
+   "samples": 7766,
+   "ms": 704.3990929705216,
+   "sha256": "2ce43a5b3a42c5bb54672a52feb6c8d46ef8b62f7241679d96395ae9ebe599e7"
+  },
+  "p05_Mellow_Female_cafe.wav": {
+   "personality": 5,
+   "voice": "Mellow Female",
+   "word": "cafe",
+   "pcm_bytes": 16512,
+   "samples": 8256,
+   "ms": 748.843537414966,
+   "sha256": "9b3988f2c9a29e419c1316d04d15592c84481d24118d9171c39a17d4929a59d3"
+  },
+  "p05_Mellow_Female_cabana.wav": {
+   "personality": 5,
+   "voice": "Mellow Female",
+   "word": "cabana",
+   "pcm_bytes": 16510,
+   "samples": 8255,
+   "ms": 748.7528344671202,
+   "sha256": "1112f23f6526e50e0a7d1d586e655b1ddec164ab975ef5263b0bf19f5453ad15"
+  },
+  "p05_Mellow_Female_hello.wav": {
+   "personality": 5,
+   "voice": "Mellow Female",
+   "word": "hello",
+   "pcm_bytes": 13768,
+   "samples": 6884,
+   "ms": 624.3990929705216,
+   "sha256": "3cd5c216a46cfe209746929fd7412b863229bd09ae778e33049436dddd6336e7"
+  },
+  "p05_Mellow_Female_fox.wav": {
+   "personality": 5,
+   "voice": "Mellow Female",
+   "word": "fox",
+   "pcm_bytes": 14938,
+   "samples": 7469,
+   "ms": 677.4603174603175,
+   "sha256": "1855e5827b233622743e17afad524f25f136dcd4699b2b2bb0e0a4bc088da4af"
+  },
+  "p05_Mellow_Female_banana.wav": {
+   "personality": 5,
+   "voice": "Mellow Female",
+   "word": "banana",
+   "pcm_bytes": 16702,
+   "samples": 8351,
+   "ms": 757.4603174603175,
+   "sha256": "d3a73ec298a134473867a88e59d6b26de3288f89fe8ed4134a78b0fb41bd52cb"
+  },
+  "p06_Mellow_Male_cafe.wav": {
+   "personality": 6,
+   "voice": "Mellow Male",
+   "word": "cafe",
+   "pcm_bytes": 13724,
+   "samples": 6862,
+   "ms": 622.4036281179139,
+   "sha256": "e95d6ed405b63da3520318e6810b2dd104ba97ec43078e7aae27f5029bedd542"
+  },
+  "p06_Mellow_Male_cabana.wav": {
+   "personality": 6,
+   "voice": "Mellow Male",
+   "word": "cabana",
+   "pcm_bytes": 14454,
+   "samples": 7227,
+   "ms": 655.5102040816327,
+   "sha256": "bdf2de47a3e17e71831eefaf1331242b22b1d355b84dacb62a31f9f751f3c899"
+  },
+  "p06_Mellow_Male_hello.wav": {
+   "personality": 6,
+   "voice": "Mellow Male",
+   "word": "hello",
+   "pcm_bytes": 11458,
+   "samples": 5729,
+   "ms": 519.6371882086167,
+   "sha256": "916bdb452dd90977f7cce839af51f12f732ba7cc5d12693c93893a49ef536d1a"
+  },
+  "p06_Mellow_Male_fox.wav": {
+   "personality": 6,
+   "voice": "Mellow Male",
+   "word": "fox",
+   "pcm_bytes": 12998,
+   "samples": 6499,
+   "ms": 589.4784580498866,
+   "sha256": "b81cabcb8b23ea1a35a2825200827cffdfa1fe4e3e5131a62ffaacb2ff6c0719"
+  },
+  "p06_Mellow_Male_banana.wav": {
+   "personality": 6,
+   "voice": "Mellow Male",
+   "word": "banana",
+   "pcm_bytes": 14340,
+   "samples": 7170,
+   "ms": 650.3401360544218,
+   "sha256": "2046884624915fda5b6b35c3ddcc6a2614b614be048c7a4ca6dc2cb593da8297"
+  },
+  "p07_Crisp_Male_cafe.wav": {
+   "personality": 7,
+   "voice": "Crisp Male",
+   "word": "cafe",
+   "pcm_bytes": 13544,
+   "samples": 6772,
+   "ms": 614.2403628117913,
+   "sha256": "79818b5787aae37bc0b8b83582908e44b389baeb53abedfb34f7425aa281cf39"
+  },
+  "p07_Crisp_Male_cabana.wav": {
+   "personality": 7,
+   "voice": "Crisp Male",
+   "word": "cabana",
+   "pcm_bytes": 14272,
+   "samples": 7136,
+   "ms": 647.2562358276645,
+   "sha256": "a48a09b40da076a2d31c3551cad54d24ead3e7bf8de74a6f98e68461d9fea97f"
+  },
+  "p07_Crisp_Male_hello.wav": {
+   "personality": 7,
+   "voice": "Crisp Male",
+   "word": "hello",
+   "pcm_bytes": 11178,
+   "samples": 5589,
+   "ms": 506.9387755102041,
+   "sha256": "826a617fdf187bff94fb91e31e67d9190d77d7accefef38589fe575f14be9f5e"
+  },
+  "p07_Crisp_Male_fox.wav": {
+   "personality": 7,
+   "voice": "Crisp Male",
+   "word": "fox",
+   "pcm_bytes": 12998,
+   "samples": 6499,
+   "ms": 589.4784580498866,
+   "sha256": "bc7bddcd299d1bdaef8b50ddfdd000600cd9a64694ca8eb4659899b5bf807b12"
+  },
+  "p07_Crisp_Male_banana.wav": {
+   "personality": 7,
+   "voice": "Crisp Male",
+   "word": "banana",
+   "pcm_bytes": 14272,
+   "samples": 7136,
+   "ms": 647.2562358276645,
+   "sha256": "388e00126d1cdab5a5de9a5234b2d4fe6651026d62154b6467bb34b6ca86dda5"
+  },
+  "p08_The_Fly_cafe.wav": {
+   "personality": 8,
+   "voice": "The Fly",
+   "word": "cafe",
+   "pcm_bytes": 16092,
+   "samples": 8046,
+   "ms": 729.795918367347,
+   "sha256": "465859349e12ecff20e57213340b941cf13e9f07c5f1c2df88a47e6e9834c792"
+  },
+  "p08_The_Fly_cabana.wav": {
+   "personality": 8,
+   "voice": "The Fly",
+   "word": "cabana",
+   "pcm_bytes": 16456,
+   "samples": 8228,
+   "ms": 746.3038548752835,
+   "sha256": "8f14133f5be6dab7f5bb647645bb4b208d5b3fba3777aab5e695c8040089b727"
+  },
+  "p08_The_Fly_hello.wav": {
+   "personality": 8,
+   "voice": "The Fly",
+   "word": "hello",
+   "pcm_bytes": 13724,
+   "samples": 6862,
+   "ms": 622.4036281179139,
+   "sha256": "4424304f01387de67bdbafec19c4beee55fbb73d096e35151d937b73c437c5dd"
+  },
+  "p08_The_Fly_fox.wav": {
+   "personality": 8,
+   "voice": "The Fly",
+   "word": "fox",
+   "pcm_bytes": 14636,
+   "samples": 7318,
+   "ms": 663.764172335601,
+   "sha256": "ea9066ff622a1af65cb12207e7f1d0f2b17c1dbefc78ccab14fa592f5ce525df"
+  },
+  "p08_The_Fly_banana.wav": {
+   "personality": 8,
+   "voice": "The Fly",
+   "word": "banana",
+   "pcm_bytes": 16274,
+   "samples": 8137,
+   "ms": 738.0498866213152,
+   "sha256": "f2efaa9cc409bf7ef47c1b3b8a12689abc5a0930a2b0202b7f816554b1e8a244"
+  },
+  "p09_Robotoid_cafe.wav": {
+   "personality": 9,
+   "voice": "Robotoid",
+   "word": "cafe",
+   "pcm_bytes": 13362,
+   "samples": 6681,
+   "ms": 605.9863945578231,
+   "sha256": "098aa7c6e34325e355c6933941618de90522ed0e3fc980bd1535f475c39893b0"
+  },
+  "p09_Robotoid_cabana.wav": {
+   "personality": 9,
+   "voice": "Robotoid",
+   "word": "cabana",
+   "pcm_bytes": 14090,
+   "samples": 7045,
+   "ms": 639.0022675736961,
+   "sha256": "cf2af5ec2124d6a5e307c5b3af1b6263238e6c682d18858fbfcbd87f9f8631f8"
+  },
+  "p09_Robotoid_hello.wav": {
+   "personality": 9,
+   "voice": "Robotoid",
+   "word": "hello",
+   "pcm_bytes": 11176,
+   "samples": 5588,
+   "ms": 506.84807256235825,
+   "sha256": "792c388a4042cd4cc0611395e6c6e5f944b18740e8134764108ac704b0d4ed38"
+  },
+  "p09_Robotoid_fox.wav": {
+   "personality": 9,
+   "voice": "Robotoid",
+   "word": "fox",
+   "pcm_bytes": 12816,
+   "samples": 6408,
+   "ms": 581.2244897959183,
+   "sha256": "fa8e6ccdcd1ff24f1398659b05c11a1194c54087f061791c745f1f9f58adc1aa"
+  },
+  "p09_Robotoid_banana.wav": {
+   "personality": 9,
+   "voice": "Robotoid",
+   "word": "banana",
+   "pcm_bytes": 14090,
+   "samples": 7045,
+   "ms": 639.0022675736961,
+   "sha256": "ac3e0a135f78b3be493942f2b7fb9d4f4d772a049d34206758c4bce1f3975c14"
+  },
+  "p10_Martian_cafe.wav": {
+   "personality": 10,
+   "voice": "Martian",
+   "word": "cafe",
+   "pcm_bytes": 13726,
+   "samples": 6863,
+   "ms": 622.4943310657596,
+   "sha256": "bdc2b3637efe05f0db3ba77698723ec12780145515bae158e5dd7e6013870df1"
+  },
+  "p10_Martian_cabana.wav": {
+   "personality": 10,
+   "voice": "Martian",
+   "word": "cabana",
+   "pcm_bytes": 14634,
+   "samples": 7317,
+   "ms": 663.6734693877551,
+   "sha256": "9a81dcc14744a56c09e9805443e2f50d0ca19c7eb25cf951427694988a1ce062"
+  },
+  "p10_Martian_hello.wav": {
+   "personality": 10,
+   "voice": "Martian",
+   "word": "hello",
+   "pcm_bytes": 11542,
+   "samples": 5771,
+   "ms": 523.4467120181406,
+   "sha256": "988462acf2ff616ca2020c84bc621af7b276635af6d23d9efeda3b8f45434139"
+  },
+  "p10_Martian_fox.wav": {
+   "personality": 10,
+   "voice": "Martian",
+   "word": "fox",
+   "pcm_bytes": 12998,
+   "samples": 6499,
+   "ms": 589.4784580498866,
+   "sha256": "17ffbac5a37d653fe276713f7383594733c5c58f164d2f60006ca6064d873abe"
+  },
+  "p10_Martian_banana.wav": {
+   "personality": 10,
+   "voice": "Martian",
+   "word": "banana",
+   "pcm_bytes": 14634,
+   "samples": 7317,
+   "ms": 663.6734693877551,
+   "sha256": "5ee973b2ab9eda01407dac0696ab20af946217c2436e8de0084e2f8632d01c0a"
+  },
+  "p11_Colossus_cafe.wav": {
+   "personality": 11,
+   "voice": "Colossus",
+   "word": "cafe",
+   "pcm_bytes": 15488,
+   "samples": 7744,
+   "ms": 702.4036281179139,
+   "sha256": "0d8ac652612f54e453ffcda8a4af3b77b5e8e9a0694cb0ec6a0db12835e19f32"
+  },
+  "p11_Colossus_cabana.wav": {
+   "personality": 11,
+   "voice": "Colossus",
+   "word": "cabana",
+   "pcm_bytes": 16082,
+   "samples": 8041,
+   "ms": 729.342403628118,
+   "sha256": "186838f17b5cec8dc7fc18b3779189570db540d28b9ca0359fbff643b7136b8e"
+  },
+  "p11_Colossus_hello.wav": {
+   "personality": 11,
+   "voice": "Colossus",
+   "word": "hello",
+   "pcm_bytes": 12914,
+   "samples": 6457,
+   "ms": 585.6689342403628,
+   "sha256": "64f031bebe8ecbd40a820c31dbe54e34136e0f58b84a63f06cb84c715a4c0d00"
+  },
+  "p11_Colossus_fox.wav": {
+   "personality": 11,
+   "voice": "Colossus",
+   "word": "fox",
+   "pcm_bytes": 14544,
+   "samples": 7272,
+   "ms": 659.5918367346939,
+   "sha256": "082e46e15fc31617510cf8ddaf8c965863c5d3e68a942af0d678b8628460e0a3"
+  },
+  "p11_Colossus_banana.wav": {
+   "personality": 11,
+   "voice": "Colossus",
+   "word": "banana",
+   "pcm_bytes": 16082,
+   "samples": 8041,
+   "ms": 729.342403628118,
+   "sha256": "03b563eccaef18d204d5b4f23bf19f82c3fbacccde30872d4dd4d1fe92074728"
+  },
+  "p12_Fast_Fred_cafe.wav": {
+   "personality": 12,
+   "voice": "Fast Fred",
+   "word": "cafe",
+   "pcm_bytes": 7010,
+   "samples": 3505,
+   "ms": 317.9138321995465,
+   "sha256": "904bad9544c88b6316b007f5261eea1ed37a31ccf7728071a8e83273c8635881"
+  },
+  "p12_Fast_Fred_cabana.wav": {
+   "personality": 12,
+   "voice": "Fast Fred",
+   "word": "cabana",
+   "pcm_bytes": 7370,
+   "samples": 3685,
+   "ms": 334.2403628117914,
+   "sha256": "75d67a45702c5150b7569367a76d486f1671de8f25cea8286653261f20c86543"
+  },
+  "p12_Fast_Fred_hello.wav": {
+   "personality": 12,
+   "voice": "Fast Fred",
+   "word": "hello",
+   "pcm_bytes": 5992,
+   "samples": 2996,
+   "ms": 271.74603174603175,
+   "sha256": "0fba6ba2a2a2a92b11da50945f0b372e8a51d9a1fd9c0542fee4f8aae323b35e"
+  },
+  "p12_Fast_Fred_fox.wav": {
+   "personality": 12,
+   "voice": "Fast Fred",
+   "word": "fox",
+   "pcm_bytes": 6830,
+   "samples": 3415,
+   "ms": 309.75056689342404,
+   "sha256": "228235bcf81e08c2d46ea00599f0923dd08950890f71854f044c843f532dd02b"
+  },
+  "p12_Fast_Fred_banana.wav": {
+   "personality": 12,
+   "voice": "Fast Fred",
+   "word": "banana",
+   "pcm_bytes": 7370,
+   "samples": 3685,
+   "ms": 334.2403628117914,
+   "sha256": "f2ecd7e77a360a8333a1df38a206846a743529d91319152cc2dc57c5ac0c5763"
+  },
+  "p13_Old_Woman_cafe.wav": {
+   "personality": 13,
+   "voice": "Old Woman",
+   "word": "cafe",
+   "pcm_bytes": 17960,
+   "samples": 8980,
+   "ms": 814.5124716553288,
+   "sha256": "06ec3627e5bd3b8e6261446f5f7c87e8bd6f2f42bc0351863b87349daa9a8fff"
+  },
+  "p13_Old_Woman_cabana.wav": {
+   "personality": 13,
+   "voice": "Old Woman",
+   "word": "cabana",
+   "pcm_bytes": 18680,
+   "samples": 9340,
+   "ms": 847.1655328798186,
+   "sha256": "91308604d32b175756c9f2210fc1f0280e6fe9e5747dddc2647380243496747d"
+  },
+  "p13_Old_Woman_hello.wav": {
+   "personality": 13,
+   "voice": "Old Woman",
+   "word": "hello",
+   "pcm_bytes": 14840,
+   "samples": 7420,
+   "ms": 673.015873015873,
+   "sha256": "339f0e70c93e53291dd43af199b94ce1b2aa6457a504912b78b45a34e6674616"
+  },
+  "p13_Old_Woman_fox.wav": {
+   "personality": 13,
+   "voice": "Old Woman",
+   "word": "fox",
+   "pcm_bytes": 16756,
+   "samples": 8378,
+   "ms": 759.9092970521542,
+   "sha256": "7d515051eb49f90a3be3b5bb4c46deff8868f9a0ae1e8b2a38ed8f6abbf5db90"
+  },
+  "p13_Old_Woman_banana.wav": {
+   "personality": 13,
+   "voice": "Old Woman",
+   "word": "banana",
+   "pcm_bytes": 18908,
+   "samples": 9454,
+   "ms": 857.5056689342404,
+   "sha256": "7f482494c9e137d13082f1213eab32d8fed797dec204bc80804b2b366635bb30"
+  },
+  "p14_Munchkin_cafe.wav": {
+   "personality": 14,
+   "voice": "Munchkin",
+   "word": "cafe",
+   "pcm_bytes": 13726,
+   "samples": 6863,
+   "ms": 622.4943310657596,
+   "sha256": "8aa924775f14d538f7b1950bc48525adc3f7953e09298a0155afe007f091c507"
+  },
+  "p14_Munchkin_cabana.wav": {
+   "personality": 14,
+   "voice": "Munchkin",
+   "word": "cabana",
+   "pcm_bytes": 14418,
+   "samples": 7209,
+   "ms": 653.8775510204082,
+   "sha256": "ce64ac7bb5e5346675ba40c1c61e238a61f0315ad122d14437827ae989b156f1"
+  },
+  "p14_Munchkin_hello.wav": {
+   "personality": 14,
+   "voice": "Munchkin",
+   "word": "hello",
+   "pcm_bytes": 11538,
+   "samples": 5769,
+   "ms": 523.265306122449,
+   "sha256": "74884149690b1c97c7d8bed183855b95e60dc0c48a5a8989a2defdaf6d250331"
+  },
+  "p14_Munchkin_fox.wav": {
+   "personality": 14,
+   "voice": "Munchkin",
+   "word": "fox",
+   "pcm_bytes": 12816,
+   "samples": 6408,
+   "ms": 581.2244897959183,
+   "sha256": "be1156a9f97b127714780acf75dc93a342de6b37a185d169e5c8565d286b525f"
+  },
+  "p14_Munchkin_banana.wav": {
+   "personality": 14,
+   "voice": "Munchkin",
+   "word": "banana",
+   "pcm_bytes": 14454,
+   "samples": 7227,
+   "ms": 655.5102040816327,
+   "sha256": "fde6b50fb453deaf8ca63e06fdf1ba8e07281611c0a6ac7aab097ade0eed51f7"
+  },
+  "p15_Troll_cafe.wav": {
+   "personality": 15,
+   "voice": "Troll",
+   "word": "cafe",
+   "pcm_bytes": 13904,
+   "samples": 6952,
+   "ms": 630.5668934240363,
+   "sha256": "2d3507a166e99c8d0bb292bad2ceda8e29a88a9924491274a908d8e905d18e7c"
+  },
+  "p15_Troll_cabana.wav": {
+   "personality": 15,
+   "voice": "Troll",
+   "word": "cabana",
+   "pcm_bytes": 13768,
+   "samples": 6884,
+   "ms": 624.3990929705216,
+   "sha256": "90907bba607b89979da6970ef63a23875c993cbb761a5a915c689e68242ab230"
+  },
+  "p15_Troll_hello.wav": {
+   "personality": 15,
+   "voice": "Troll",
+   "word": "hello",
+   "pcm_bytes": 12000,
+   "samples": 6000,
+   "ms": 544.2176870748299,
+   "sha256": "13b499f6a72d0935e842aa09bee82c6d79bc7913216a84bcd7f2dedfe43c9af6"
+  },
+  "p15_Troll_fox.wav": {
+   "personality": 15,
+   "voice": "Troll",
+   "word": "fox",
+   "pcm_bytes": 11912,
+   "samples": 5956,
+   "ms": 540.2267573696145,
+   "sha256": "9a07eee98ae4156fba59b03a803717ba7689cd5b453e7bcd4f173ffcc8b2727e"
+  },
+  "p15_Troll_banana.wav": {
+   "personality": 15,
+   "voice": "Troll",
+   "word": "banana",
+   "pcm_bytes": 13694,
+   "samples": 6847,
+   "ms": 621.0430839002267,
+   "sha256": "eb0d92f096a8f56fa1596ee4c5dc14b85b42addc880649a8ea0bf4318115e475"
+  },
+  "p16_Nerd_cafe.wav": {
+   "personality": 16,
+   "voice": "Nerd",
+   "word": "cafe",
+   "pcm_bytes": 12188,
+   "samples": 6094,
+   "ms": 552.7437641723355,
+   "sha256": "7223697b1e3312fe27ed6f96b396566bd687826e33ab2a63b7594c961b6a0064"
+  },
+  "p16_Nerd_cabana.wav": {
+   "personality": 16,
+   "voice": "Nerd",
+   "word": "cabana",
+   "pcm_bytes": 13078,
+   "samples": 6539,
+   "ms": 593.1065759637188,
+   "sha256": "78d5090f40e2e1c398fc51f10aef9ca95b21ed72cfdcd481080ab0ce89e19d71"
+  },
+  "p16_Nerd_hello.wav": {
+   "personality": 16,
+   "voice": "Nerd",
+   "word": "hello",
+   "pcm_bytes": 10068,
+   "samples": 5034,
+   "ms": 456.5986394557823,
+   "sha256": "fb912459a8d244dd48129c7213a4b48109fd22f89ac08266c7026e6de0f604fb"
+  },
+  "p16_Nerd_fox.wav": {
+   "personality": 16,
+   "voice": "Nerd",
+   "word": "fox",
+   "pcm_bytes": 11686,
+   "samples": 5843,
+   "ms": 529.9773242630386,
+   "sha256": "e44178c66a4d7f5fa400a3487359c243ba1c6bb9c8986145df6d210697320ebb"
+  },
+  "p16_Nerd_banana.wav": {
+   "personality": 16,
+   "voice": "Nerd",
+   "word": "banana",
+   "pcm_bytes": 13078,
+   "samples": 6539,
+   "ms": 593.1065759637188,
+   "sha256": "4d56d051640527627ff22d6267d4f103c5704097693f4550b95de2848a5e913c"
+  },
+  "p17_Milktoast_cafe.wav": {
+   "personality": 17,
+   "voice": "Milktoast",
+   "word": "cafe",
+   "pcm_bytes": 12704,
+   "samples": 6352,
+   "ms": 576.1451247165533,
+   "sha256": "8961d8466d85df2bb4a9bdbef70e3356f9cac1438297a2bd8a3a0d3b5dd29cd5"
+  },
+  "p17_Milktoast_cabana.wav": {
+   "personality": 17,
+   "voice": "Milktoast",
+   "word": "cabana",
+   "pcm_bytes": 13374,
+   "samples": 6687,
+   "ms": 606.530612244898,
+   "sha256": "9b86fff7a2db81cc928561a4d57c94bcf9fa1a7978808d603e99606f1ec2d0f4"
+  },
+  "p17_Milktoast_hello.wav": {
+   "personality": 17,
+   "voice": "Milktoast",
+   "word": "hello",
+   "pcm_bytes": 10688,
+   "samples": 5344,
+   "ms": 484.71655328798187,
+   "sha256": "6188c365fa6a7979f8ccc45a28c11af13f68b1229f1e91d3b8590e922c31963a"
+  },
+  "p17_Milktoast_fox.wav": {
+   "personality": 17,
+   "voice": "Milktoast",
+   "word": "fox",
+   "pcm_bytes": 12032,
+   "samples": 6016,
+   "ms": 545.6689342403628,
+   "sha256": "aa6d4163af1a1ca7b1bb779fb22ebf55afb6a227f5d5b46806caf7345b5eb3aa"
+  },
+  "p17_Milktoast_banana.wav": {
+   "personality": 17,
+   "voice": "Milktoast",
+   "word": "banana",
+   "pcm_bytes": 13374,
+   "samples": 6687,
+   "ms": 606.530612244898,
+   "sha256": "64e953773c5303c13452f85914cf6220deb2b012f298100c0dbad7d504babaaf"
+  },
+  "p18_Tipsy_cafe.wav": {
+   "personality": 18,
+   "voice": "Tipsy",
+   "word": "cafe",
+   "pcm_bytes": 31880,
+   "samples": 15940,
+   "ms": 1445.8049886621316,
+   "sha256": "88393a08cd67c0f385ceff5c789cb0a9b8985f735a2f95b376d8088e87883cde"
+  },
+  "p18_Tipsy_cabana.wav": {
+   "personality": 18,
+   "voice": "Tipsy",
+   "word": "cabana",
+   "pcm_bytes": 30200,
+   "samples": 15100,
+   "ms": 1369.6145124716554,
+   "sha256": "1384b38fbfec433e12288396dcb13388b7081f501dcad19128ca2ca85c295793"
+  },
+  "p18_Tipsy_hello.wav": {
+   "personality": 18,
+   "voice": "Tipsy",
+   "word": "hello",
+   "pcm_bytes": 28154,
+   "samples": 14077,
+   "ms": 1276.8253968253969,
+   "sha256": "2bf18aca26875927c6049c26bba084c7ed52b8aa9d9759e0f8ddb6874a8853a3"
+  },
+  "p18_Tipsy_fox.wav": {
+   "personality": 18,
+   "voice": "Tipsy",
+   "word": "fox",
+   "pcm_bytes": 26360,
+   "samples": 13180,
+   "ms": 1195.4648526077096,
+   "sha256": "579312c351477b43e8f12156c26633984cb74d210883dc6f6ab5c664a85465f5"
+  },
+  "p18_Tipsy_banana.wav": {
+   "personality": 18,
+   "voice": "Tipsy",
+   "word": "banana",
+   "pcm_bytes": 30200,
+   "samples": 15100,
+   "ms": 1369.6145124716554,
+   "sha256": "a6bbf6d5ca88765c3115a0cbd8395d0fcd030b34d5e93d2777122a5915b83b92"
+  },
+  "p19_Choir_Boy_cafe.wav": {
+   "personality": 19,
+   "voice": "Choir Boy",
+   "word": "cafe",
+   "pcm_bytes": 40220,
+   "samples": 20110,
+   "ms": 1824.0362811791383,
+   "sha256": "db6e74fc66e6151c9edd5eefbcaedab90df0b4bab122f0c95730b3782febc591"
+  },
+  "p19_Choir_Boy_cabana.wav": {
+   "personality": 19,
+   "voice": "Choir Boy",
+   "word": "cabana",
+   "pcm_bytes": 38078,
+   "samples": 19039,
+   "ms": 1726.8934240362812,
+   "sha256": "7c6cb48cac96d4843a067f6e5820056c1a10b85d358f1e9cde5818c3b350fcaa"
+  },
+  "p19_Choir_Boy_hello.wav": {
+   "personality": 19,
+   "voice": "Choir Boy",
+   "word": "hello",
+   "pcm_bytes": 35630,
+   "samples": 17815,
+   "ms": 1615.873015873016,
+   "sha256": "858a0c8894baec4e7f481a513985c143c6f84f182a48aa200203df0afae0e850"
+  },
+  "p19_Choir_Boy_fox.wav": {
+   "personality": 19,
+   "voice": "Choir Boy",
+   "word": "fox",
+   "pcm_bytes": 33182,
+   "samples": 16591,
+   "ms": 1504.8526077097506,
+   "sha256": "b169cf475053d3623031bb7d09771364d3032ca1ac2f8b61ef63af5bdd4419f3"
+  },
+  "p19_Choir_Boy_banana.wav": {
+   "personality": 19,
+   "voice": "Choir Boy",
+   "word": "banana",
+   "pcm_bytes": 38078,
+   "samples": 19039,
+   "ms": 1726.8934240362812,
+   "sha256": "6f252ed68cef5d8f180117eeb981c36209d855d6e8a244e13214c1f430f1dd83"
+  }
+ },
+ "started": "2026-11-02T13:18:29-0500",
+ "engine_rate": 11025,
+ "engine_bits": 16,
+ "languages": 3,
+ "finished": "2026-11-02T13:20:16-0500"
+}

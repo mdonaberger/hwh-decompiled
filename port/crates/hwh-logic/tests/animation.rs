@@ -1,18 +1,20 @@
 //! Animation law gates (ticket 001, readout 000): the ACTN table load +
-//! op-1 action-pose law (first cel at the fire tick + the X=0 legs underlay
-//! by the +50 arm), the action-clear law on state ops, the END/RESTORE law
-//! (the script's total_ticks(6) end → the fire-time stance snapshot
-//! restores and the mood overlays resume — state.rs module header), the
-//! op-1 INLINE fire law (window.start + min(words×5, span)), and the demo
-//! no-op property (the demo carries no op-1/op-13/ACTN — zero ActionPlay
-//! events, counts unchanged). The port's DRAW holds the static first cel;
-//! the engine cycles the frames (golden 005 2fps f50-53, readout) — the
-//! cycling draw is the dispatch lane's open item.
+//! op-1 action law (the DECODED script — the CYCLING queue drawn at 6
+//! ticks per SetCel by state::action_frame_cel — plus the X=0 legs
+//! underlay by the +50 arm), the action-clear law on state ops, the END/
+//! RESTORE law (the script's total_ticks(6) end → the fire-time stance
+//! snapshot restores and the mood overlays resume — state.rs module
+//! header), the op-1 INLINE fire law (window.start + min(words×5, span)),
+//! and the demo no-op property (the demo carries no op-1/op-13/ACTN —
+//! zero ActionPlay events, counts unchanged). The CYCLING draw landed in
+//! ticket A2 (run 20261102-1424): the port now reproduces the engine's
+//! frame cycle (golden 005 2fps f50-53); the static hold was the
+//! frozen-handler interim law.
 //!
 //! law: thing_vm.rs module header (the corrected 11-op jump table
 //! @1020:1944, api+0x0c = SetCel + Wait(6), the ACTN runner frame table
 //! @1178:0564); cel_resolution.rs law 8; timeline.rs R6'; state.rs END/
-//! RESTORE header.
+//! RESTORE + CYCLING DRAW headers.
 
 mod common;
 
@@ -75,43 +77,44 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
         cels.action_misses
     );
     // The design's action list = its ACTN ids ascending; arg n = 1-based
-    // (readout 000 §5 [VERIFY §7 #1]). action_first_cel returns the
-    // ENCODED ACTION WORD (cel + ACTION_CEL_STRIDE × total_ticks(6) — the
-    // END law's channel): 1301 'sulk' = cel 13500, 22 frames (19 timed:
-    // cel × 6 + wait × 6, 3 snds = 0) = 114 ticks; 1101 = 96; 1605 = 72.
-    assert_eq!(
-        cels.action_first_cel(13, 1),
-        Some(13500 + 100_000 * 114),
-        "design 13 action 1 = ACTN 1301 'sulk' (cel 13500, total 114)"
+    // (readout 000 §5 [VERIFY §7 #1]). action_script returns the DECODED
+    // queue — the op-0 cels remapped + the op-3 waits as timed frames —
+    // and the END law's Δ: 1301 'sulk' = cel 13500 first, 22 frames
+    // (19 timed: cel × 6 + wait × 6, 3 snds = 0) = 114 ticks; 1101 = 96;
+    // 1605 = 72.
+    let sulk = cels
+        .action_script(13, 1)
+        .expect("design 13 action 1 = ACTN 1301 'sulk'");
+    assert_eq!(sulk.frames[0].cel, Some(13500), "'sulk' opens on C13500");
+    assert_eq!(sulk.total_ticks, 114, "the END law's Δ");
+    let timed: Vec<Option<u32>> = sulk.frames.iter().map(|f| f.cel).collect();
+    assert!(
+        timed.iter().filter(|c| c.is_none()).count() > 0,
+        "the wait frames ride the queue as cel:None entries"
     );
+    assert_eq!(sulk.frames.iter().map(|f| f.ticks).sum::<u32>(), 114,
+        "Σ frame ticks == total_ticks (the one-pass queue)");
     assert_eq!(
-        cels.action_first_cel(11, 1),
-        Some(11500 + 100_000 * 96),
+        cels.action_script(11, 1).expect("ACTN 1101").frames[0].cel,
+        Some(11500),
         "design 11 action 1 = ACTN 1101 'rock back and forth'"
     );
-    assert_eq!(
-        cels.action_first_cel(16, 5),
-        Some(16591 + 100_000 * 72),
-        "design 16 action 5 = ACTN 1605 'laugh'"
+    let laugh = cels
+        .action_script(16, 5)
+        .expect("design 16 action 5 = ACTN 1605 'laugh'");
+    assert_eq!(laugh.frames[0].cel, Some(16591));
+    assert_eq!(laugh.total_ticks, 72, "1605 'laugh': 12 cels × 6 + 0 waits = 72");
+    assert!(
+        laugh.frames.iter().all(|f| f.ticks == 6),
+        "a pure-cel queue: every frame holds exactly 6 ticks (k = elapsed/6)"
     );
     assert_eq!(
-        cels.action_total_ticks(13, 1),
-        Some(114),
-        "the END law's Δ resolves through the same list law"
-    );
-    assert_eq!(
-        cels.action_total_ticks(16, 5),
-        Some(72),
-        "1605 'laugh': 12 cels × 6 + 0 waits = 72"
-    );
-    assert_eq!(
-        cels.action_total_ticks(22, 1),
-        Some(84),
+        cels.action_script(22, 1).expect("ACTN 2201").total_ticks,
+        84,
         "2201 'laugh': 13 cels × 6 + 1 wait × 6 = 84"
     );
-    assert_eq!(
-        cels.action_first_cel(13, 0),
-        None,
+    assert!(
+        cels.action_script(13, 0).is_none(),
         "arg 0 is out of the 1-based law — an honest miss"
     );
     assert!(
@@ -123,7 +126,7 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
     assert_eq!(hwh_logic::action_legs_id(13, true), 13004);
     assert_eq!(hwh_logic::action_legs_id(16, false), 16003);
     // The action body cel + the legs cel decode through the actor band law.
-    let body = cels.actor_action_cel(13500 + 100_000 * 114).expect("the encoded word decodes");
+    let body = cels.actor_action_cel(13500).expect("the 'sulk' torso decodes");
     assert!(body.image.width * body.image.height > 0);
     let legs = cels.actor_legs_cel(13, false).expect("13003 decodes");
     let flipped = cels.actor_legs_cel(13, true).expect("13004 decodes");
@@ -136,25 +139,23 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
 }
 
 #[test]
-fn op1_sets_the_static_action_pose_and_pushes_the_event() {
+fn op1_arms_the_cycling_script_and_pushes_the_event() {
     let mut r = rig();
     let (host, cels) = (&mut r.host, &mut r.cels);
     let mut state = staged_state();
     let mut events = EventLog::new();
     apply(&cmd(1, &[3, 1]), 5000, &mut state, &mut events, cels, host)
         .expect("op-1 applies");
-    // The action state = the resolved first cel (STATIC — no frames array,
-    // no cursor: cycling is not representable in the state, by law), stored
-    // as the ENCODED ACTION WORD so the END law's Δ rides the only
-    // state-write channel the op-1 handler exposes.
-    let act = state.actors[&3].action.expect("the action state is set");
+    // The action state = the DECODED script (the CYCLING queue + the END
+    // law's Δ — plain fields, no encoding since ticket A2's unfreeze).
+    let act = state.actors[&3].action.clone().expect("the action state is set");
     assert_eq!(
-        act.cel(),
-        13500,
+        act.first_cel(),
+        Some(13500),
         "design 13 action 1 → ACTN 1301 first cel"
     );
-    assert_eq!(act.total_ticks(), 114, "1301 'sulk' = 114 ticks");
-    assert_eq!(act.body_cel, 13500 + 100_000 * 114, "the encoded word");
+    assert_eq!(act.total_ticks, 114, "1301 'sulk' = 114 ticks");
+    assert_eq!(act.frames.len(), 12, "9 cels + 3 waits (snds never enter)");
     // The staged record's own fields stand (op-1 is NOT a pose write).
     assert_eq!(state.actors[&3].pose, 0);
     // THE LIFECYCLE (state.rs END/RESTORE law): fired at this op's stamp
@@ -235,13 +236,13 @@ fn the_action_state_clears_on_the_next_state_op() {
     // A second op-1 REPLACES (not clears-then-none); the replacing fire
     // re-stamps (the new script runs from its own stamp).
     apply(&cmd(1, &[3, 2]), 0, &mut state, &mut events, cels, host).expect("op-1");
-    let act = state.actors[&3].action.expect("replaced by action 2");
+    let act = state.actors[&3].action.clone().expect("replaced by action 2");
     assert_eq!(
-        act.cel(),
-        13601,
+        act.first_cel(),
+        Some(13601),
         "design 13 action 2 = ACTN 1302 'get embarrassed', first cel C13601"
     );
-    assert_eq!(act.total_ticks(), 72, "1302 = 72 ticks");
+    assert_eq!(act.total_ticks, 72, "1302 = 72 ticks");
     assert_eq!(
         state.actors[&3].action_lifecycle(0),
         Some(ActionState {
@@ -263,7 +264,7 @@ fn the_action_state_clears_on_the_next_state_op() {
     // script runs out at 214. The view dies there; the next actor touch
     // (an op-3 move, not a clearing op) restores the snapshot state-side.
     apply(&cmd(1, &[3, 1]), 100, &mut state, &mut events, cels, host).expect("op-1");
-    assert_eq!(state.actors[&3].action.expect("fired").total_ticks(), 114);
+    assert_eq!(state.actors[&3].action.clone().expect("fired").total_ticks, 114);
     assert!(
         state.actors[&3].action_lifecycle(213).is_some(),
         "live through the last cel frame's Wait"
@@ -332,6 +333,65 @@ fn the_inline_fire_law_arithmetic() {
     // Monotonic: never behind the cursor.
     assert_eq!(action_fire_tick((390, 585), "a b", 700), 700);
     assert_eq!(ACTION_WORD_TICKS, 5);
+}
+
+// ---- THE CYCLING DRAW LAW (state::action_frame_cel, pure) ----------------
+
+/// Hand-built queues (the law is pure data — the resolver tests pin the
+/// decoded corpus queues; these pin the arithmetic).
+fn queue(frames: &[(Option<u32>, u32)]) -> hwh_logic::state::ActiveAction {
+    use hwh_logic::state::ActionFrame;
+    hwh_logic::state::ActiveAction {
+        frames: frames
+            .iter()
+            .map(|(cel, ticks)| ActionFrame { cel: *cel, ticks: *ticks })
+            .collect(),
+        total_ticks: frames.iter().map(|(_, t)| *t).sum(),
+    }
+}
+
+#[test]
+fn the_cycling_law_walks_the_one_pass_queue() {
+    use hwh_logic::action_frame_cel;
+    // PURE-CEL queue (1605 'laugh' shape): k = elapsed/6 exactly.
+    let pure = queue(&[(Some(11), 6), (Some(12), 6), (Some(13), 6), (Some(14), 6)]);
+    for (elapsed, want) in [(0u32, 11), (1, 11), (5, 11), (6, 12), (11, 12), (12, 13), (23, 14)] {
+        assert_eq!(
+            action_frame_cel(&pure, 100, 100u16.wrapping_add(elapsed as u16)),
+            Some(want),
+            "elapsed {} → cel {}",
+            elapsed,
+            want
+        );
+    }
+    // THE WAIT HOLD ('sulk'/1405 shape): a cel:None frame extends the
+    // previous cel's hold without a SetCel (`1020:1cca`).
+    let waits = queue(&[(Some(21), 6), (None, 12), (Some(22), 6), (None, 6)]);
+    assert_eq!(waits.total_ticks, 30, "cel 6 + wait 12 + cel 6 + wait 6");
+    for (elapsed, want) in [(0u32, 21), (5, 21), (6, 21), (17, 21), (18, 22), (23, 22), (29, 22)] {
+        assert_eq!(
+            action_frame_cel(&waits, 0, elapsed as u16),
+            Some(want),
+            "elapsed {} → cel {} (the wait holds)",
+            elapsed,
+            want
+        );
+    }
+    // THE CLAMPS: a tick behind the fire stamp wraps to a huge elapsed —
+    // the END law expires such a record before any draw, and the ≥ total
+    // clamp arms there (the last shown cel). A leading wait stalls on the
+    // first cel; a cel-less queue cannot arm and draws nothing.
+    assert_eq!(
+        action_frame_cel(&pure, 100, 99),
+        Some(14),
+        "a wrapped-behind tick is expired territory (huge elapsed → last-cel clamp)"
+    );
+    let lead_wait = queue(&[(None, 12), (Some(31), 6)]);
+    assert_eq!(action_frame_cel(&lead_wait, 0, 11), Some(31), "the lead wait clamps to the first cel");
+    assert_eq!(action_frame_cel(&pure, 100, 500), Some(14), "past-total clamp");
+    // A cel-less queue cannot arm and draws nothing.
+    let celless = queue(&[(None, 6)]);
+    assert_eq!(action_frame_cel(&celless, 0, 3), None);
 }
 
 #[test]
@@ -408,16 +468,19 @@ fn stage_band(fb: &hwh_host::Framebuffer) -> Vec<u8> {
 }
 
 #[test]
-fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
-    // Readout 000 §3.3 discriminator, as a port behavior: an op-1 inside a
-    // bound para fires ONCE at speech_open + min(words×5, span) — the
-    // SEQUENTIAL law (ticket 001): the bound P19 window (315, 885) is the
-    // speech DURATION/chain anchor, never an absolute stamp. Here nothing
-    // precedes the line, so speech_open = arrival 0 + the opening epsilon
-    // 15, and the fire lands at 15 + min(56×5, 870) = 295 — Gary (char 6 →
-    // design 16) playing action 5. The body band swaps at the fire tick and
-    // is then PIXEL-STATIC forever (no frame cycling, no blink; a cycling
-    // port fails the equality).
+fn the_005_discriminator_fires_inline_cycles_then_restores() {
+    // Readout 000 §3.3 discriminator, as a port behavior (the A2 CYCLING
+    // law): an op-1 inside a bound para fires ONCE at speech_open +
+    // min(words×5, span) — the SEQUENTIAL law (ticket 001): the bound P19
+    // window (315, 885) is the speech DURATION/chain anchor, never an
+    // absolute stamp. Here nothing precedes the line, so speech_open =
+    // arrival 0 + the opening epsilon 15, and the fire lands at 15 +
+    // min(56×5, 870) = 295 — Gary (char 6 → design 16) playing action 5.
+    // The body band then CYCLES the script's SetCel frames at 6 ticks
+    // each (1605 'laugh': a PURE-cel queue — 12 cels, 72 ticks — so the
+    // shown cel is exactly k = elapsed/6), and at the 367 end the
+    // END/RESTORE law puts the fire-time stance back (the drain's expire
+    // sweep — no op ever touches slot 6 again in this synthetic).
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
@@ -438,7 +501,7 @@ fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
         host,
         &mut timeline,
         &mut events,
-        &[255, 595, 600, 700, 2000, 4000],
+        &[255, 296, 301, 303, 307, 313, 319, 340, 368, 595, 4000],
         &mut |p, frame| match p {
             hwh_logic::WalkProgress::Command { tick, .. } => {
                 command_bands.insert(tick, stage_band(frame));
@@ -464,42 +527,75 @@ fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
         "speech_open (arrival 0 + ε 15) + min(56×5, 870) = 295 — never the golden 315-anchored 595"
     );
     // THE SWAP: the body band changes exactly at the fire tick (the pre
-    // frame is the as-of-255 snapshot, the post frame the op-1's own
-    // application at 295).
+    // frame is the as-of-255 snapshot — the stance, mouth closed below
+    // the 315 window — the post frame the op-1's own application at 295).
     let pre = surface_bands[&255].clone();
-    let post = command_bands[&295].clone();
-    assert_ne!(pre, post, "the op-1 pose swap draws at the inline tick");
-    // THEN: the port's DRAW holds the static action cel (the mouth overlay
-    // suppressed) for as long as the state keeps the record — these
-    // snapshots stay byte-identical to the post-fire band (no cycling in
-    // the draw; the engine cycles, golden 005 2fps f50-53 — the cycling
-    // draw is the dispatch lane's open item). Note slot 6 is never touched
-    // by another op in this synthetic, so the record itself is not
-    // expired-and-restored here; the LAW is asserted below via the
-    // lifecycle view.
-    for t in [595u16, 600, 700, 2000, 4000] {
-        assert_eq!(
-            surface_bands[&t], post,
-            "tick {} is body-static after the swap (no cycling in the draw)",
+    let fire = command_bands[&295].clone();
+    assert_ne!(pre, fire, "the op-1 pose swap draws at the inline tick");
+    // THE CYCLE (golden 005 2fps f50-53): the queue's k-th cel shows at
+    // k×6. elapsed 1 → cel[0] (the fire band holds), elapsed 6 → cel[1]
+    // (16592), elapsed 8 holds cel[1], elapsed 12 → cel[2] (16593),
+    // elapsed 18 → cel[3], elapsed 45 → cel[7] — every boundary moves the
+    // band, every hold keeps it. All these surfaces render through the
+    // post-loop drain (no later command exists), so this also pins the
+    // drain's action-DRAW path.
+    assert_eq!(surface_bands[&296], fire, "elapsed 1: cel[0] still shows");
+    let f1 = surface_bands[&301].clone();
+    assert_ne!(f1, fire, "elapsed 6: cel[1] = 16592 takes over");
+    assert_eq!(surface_bands[&303], f1, "elapsed 8: cel[1] holds (6 ticks each)");
+    let f2 = surface_bands[&307].clone();
+    assert_ne!(f2, f1, "elapsed 12: cel[2] = 16593 takes over");
+    let f3 = surface_bands[&313].clone();
+    assert_ne!(f3, f2, "elapsed 18: cel[3] = 16594 takes over");
+    let f4 = surface_bands[&319].clone();
+    assert_ne!(f4, f3, "elapsed 24: cel[4] = 16595 takes over");
+    let f7 = surface_bands[&340].clone();
+    assert_ne!(f7, f4, "elapsed 45: cel[7] = 16594 takes over (45/6 = 7)");
+    // THE END (295 + 72 = 367) AND THE RESTORE: the drain's expire sweep
+    // puts the fire-time stance back — the mouth window [315,885) is open
+    // here, so these bands differ from every action band (the action
+    // branch suppresses the mouth, the restored stance does not) AND from
+    // the pre band (mouth on). At 4000 the window is closed again: the
+    // restored stance band is BYTE-IDENTICAL to the pre-fire stance band
+    // — THE OWNER'S LAW AS PIXELS, in the same walk.
+    let restored = surface_bands[&368].clone();
+    assert_ne!(restored, f7, "the action band is gone past the 367 end");
+    for t in [595u16, 4000] {
+        assert_ne!(
+            surface_bands[&t], f7,
+            "tick {} draws no action torso (restored)",
             t
         );
     }
-    // THE END/RESTORE LAW's Δ for this action (state.rs): 1605 'laugh' =
-    // 72 ticks → the script ran out at 295 + 72 = 367; these snapshots sit
-    // past the end because the walk's draw keeps the record until an op
-    // touches the slot (the dispatch lane's one-line expire sweep closes
-    // the gap) — the RESTORED PIXELS are proven by the visible-restore
-    // walk test below.
+    // THE OWNER'S LAW AS PIXELS, in the same walk: the restored stance band
+    // is BYTE-IDENTICAL to the pre-fire stance band. At 368 the uniform
+    // mouth arm's word-slot parity is odd ((368−315)/10 = 5 → closed; the
+    // uniform law's parity hold), so the band is the pure stance — same
+    // body cel, same EXPR eye overlay, mouth closed exactly as at 255.
+    // (595 sits on an even slot → the mouth opens on the RESTORED body —
+    // the mood overlays resumed with the stance.)
     assert_eq!(
-        cels.action_total_ticks(16, 5),
-        Some(72),
-        "1605 'laugh': 12 cels × 6 = 72"
+        surface_bands[&4000], pre,
+        "past the mouth window the restored stance is byte-identical to the pre-fire stance"
     );
+    assert_eq!(
+        restored, pre,
+        "the restore lands at the 367→368 boundary (byte-identical to the pre-fire stance)"
+    );
+    // The END/RESTORE law's Δ for this action (state.rs): 1605 'laugh' =
+    // 72 ticks → the script ran out at 295 + 72 = 367; the queue is
+    // PURE-cel (12 frames × 6), the k = elapsed/6 law verbatim.
+    let laugh = cels.action_script(16, 5).expect("1605 'laugh'");
+    assert_eq!(laugh.total_ticks, 72, "1605 'laugh': 12 cels × 6 = 72");
+    assert!(laugh.frames.iter().all(|f| f.cel.is_some()));
     // The resolved action cel is the design-16 list's 5th ACTN first cel
     // (1605 'laff' → 16591) and the corpus 005 args resolve too:
     // Dr X char 12 → design 22 action 1 = ACTN 2201 'laff' → 22500.
-    assert_eq!(cels.action_first_cel(16, 5), Some(16591 + 100_000 * 72));
-    assert_eq!(cels.action_first_cel(22, 1), Some(22500 + 100_000 * 84));
+    assert_eq!(laugh.frames[0].cel, Some(16591));
+    assert_eq!(
+        cels.action_script(22, 1).expect("2201").frames[0].cel,
+        Some(22500)
+    );
 }
 
 #[test]
@@ -781,7 +877,7 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     let design1 = hwh_logic::cel_resolution::design_of_slot(slot1).expect("cast slot");
     let total1 = {
         let mut c = CelResolver::new(&ASSETS);
-        c.action_total_ticks(design1, act1).expect("script total")
+        c.action_script(design1, act1).expect("script total").total_ticks
     };
     let end1 = fire1.wrapping_add(total1 as u16);
     // The SEQUENTIAL fire law (timeline R6', the port's own pinned clock):
@@ -793,19 +889,18 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     assert_eq!(fire1, 190, "arrival 60 + ε 15 + min(23×5, span)");
     println!(
         "005-lut action 1: slot {} design {} action {} fire {} total {} end {} — \
-         the STATE law restores at {} (audio window [390, 660)); the DRAW holds the \
-         action cel there until dispatch.rs lands the surface-arm expire sweep \
-         (the t400 evidence frame renders the gap)",
+         the CYCLING queue spans [190, 316) on the port clock (the surface \
+         arms sweep the expiry pre-recompose; the stance resumes at {})",
         slot1, design1, act1, fire1, total1, end1, end1
     );
     assert_eq!(act1, 5);
     assert_eq!(design1, 14, "the 005-lut cast: slot 6 = design 14 (Dr X)");
-    assert_eq!(total1, 126, "1405 'get angry and scream' = 19 timed frames × 6");
+    assert_eq!(total1, 126, "'get angry and scream' = 13 cels × 6 + 5 waits × 6");
     let (fire2, slot2, act2) = plays[1];
     let design2 = hwh_logic::cel_resolution::design_of_slot(slot2).expect("cast slot");
     let total2 = {
         let mut c = CelResolver::new(&ASSETS);
-        c.action_total_ticks(design2, act2).expect("script total")
+        c.action_script(design2, act2).expect("script total").total_ticks
     };
     println!(
         "005-lut action 2: slot {} design {} action {} fire {} total {} end {} — \
@@ -820,12 +915,11 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     assert_eq!(design2, 4, "the 005-lut cast: slot 12 = design 4");
     assert_eq!(total2, 126, "401 'cry' = 21 timed frames × 6");
 
-    // Pass 2: the frame pass — post-materialization, two mid-action ticks,
-    // the DRAW-GAP tick (400 sits past the 316 end: the STATE law has
-    // restored, but until dispatch.rs lands the one-line
-    // `state.expire_due_actions()` in its surface arm the recompose keeps
-    // drawing the untouched record — this frame IS that gap, rendered), a
-    // post-touch tick, and the restage context.
+    // Pass 2: the frame pass — post-materialization, two mid-action ticks
+    // (elapsed 40 → the wait window [36,42) holds 14568; elapsed 90 → the
+    // wait-4 window [90,114) holds 14571), the restored tick
+    // (400 sits past the 316 end: the surface arm's expire sweep has put
+    // the stance back), a post-touch tick, and the restage context.
     let probe = [130u16, 230, 280, 400, 900, 1100];
     let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
     {
@@ -855,9 +949,9 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     }
     let names = [
         (130u16, "005-stance-pre-fire"),
-        (230u16, "005-mid-action-a"),
-        (280u16, "005-mid-action-b"),
-        (400u16, "005-draw-gap-expired-still-drawn"),
+        (230u16, "005-mid-action-cycling-a"),
+        (280u16, "005-mid-action-cycling-b"),
+        (400u16, "005-restored-after-end"),
         (900u16, "005-after-end"),
         (1100u16, "005-after-restage-context"),
     ];
@@ -880,4 +974,169 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         _ => hwh_logic::cel_resolution::CastPlay::DemoCast,
     });
     hwh_logic::cel_resolution::set_title_band_origin(prev_band);
+}
+
+/// The A2 evidence renderer (run EXPLICITLY: `cargo test -p hwh-logic
+/// --test animation the_a2_evidence -- --ignored --nocapture`): the
+/// 005-cast walk under the 005-lut oracle renders THE TICK TABLE for Dr
+/// X's action 1 (fire → the CYCLING queue's per-cel windows → the end →
+/// the restore) into the run tree, one PNG per distinct drawn cel (the
+/// fresh frames the law changed). Ignored in the normal gate: it mutates
+/// the process-global cast/title-band selects.
+#[test]
+#[ignore = "evidence renderer: mutates the process-global cast/band selects; run with --ignored"]
+fn the_a2_evidence_renderer_writes_the_action_tick_table() {
+    let out_dir = std::env::var_os("HWH_A2_FRAME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            repo_root().join(".omc/org/20261102-1424/evidence/A2/action-tick-table")
+        });
+    std::fs::create_dir_all(&out_dir).expect("evidence dir");
+    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::Five00);
+    hwh_logic::cel_resolution::set_title_band_origin(110);
+
+    let lut_path = repo_root()
+        .join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json");
+    let lut_text = std::fs::read_to_string(&lut_path).expect("005-lut durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        &lut_path.display().to_string(),
+    )
+    .expect("parse lut");
+    let raw = std::fs::read(repo_root().join("example hhi/005.hhi")).expect("read 005.hhi");
+    let play = hwh_hhi::Play::parse(&raw).expect("parse 005.hhi");
+
+    // Pass 1: discover the fire + the queue.
+    let mut r = rig();
+    let fire;
+    let queue_frames;
+    {
+        let (host, cels) = (&mut r.host, &mut r.cels);
+        let mut timeline = Timeline::new();
+        let mut events = EventLog::new();
+        walk_play_opt(
+            &play,
+            cels,
+            host,
+            &mut timeline,
+            &mut events,
+            &[],
+            &mut |_, _| {},
+            Some(lut.clone()),
+        )
+        .expect("005 lut walk (pass 1)");
+        let (tick, slot, action) = events
+            .iter()
+            .find_map(|e| match e {
+                TimelineEvent::ActionPlay { tick, char_id, action } => {
+                    Some((*tick, *char_id, *action))
+                }
+                _ => None,
+            })
+            .expect("the corpus op-1 fires");
+        fire = tick;
+        let design = hwh_logic::cel_resolution::design_of_slot(slot).expect("cast slot");
+        let script = cels.action_script(design, action).expect("the action script");
+        queue_frames = script.frames;
+        println!(
+            "005 action 1: slot {} design {} action {} fire {} total {} (end {})",
+            slot,
+            design,
+            action,
+            fire,
+            script.total_ticks,
+            fire as u32 + script.total_ticks
+        );
+    }
+    let end = fire.wrapping_add(queue_frames.iter().map(|f| f.ticks).sum::<u32>() as u16);
+
+    // The table: one row per queue frame (its [start, start+ticks) window
+    // and cel), then the END/RESTORE rows. Walk the queue accumulating
+    // exactly as action_frame_cel does.
+    let mut table = String::from("frame\ttick_from\ttick_to\tcel\tnote\n");
+    let mut acc: u32 = 0;
+    let mut boundaries: Vec<(u16, u32)> = Vec::new(); // (tick, shown cel) per cel change
+    let mut prev_shown: Option<u32> = None;
+    for (i, f) in queue_frames.iter().enumerate() {
+        let from = fire.wrapping_add(acc as u16);
+        let to = fire.wrapping_add((acc + f.ticks) as u16);
+        let note = match f.cel {
+            Some(cel) => {
+                if prev_shown != Some(cel) {
+                    boundaries.push((from, cel));
+                    prev_shown = Some(cel);
+                }
+                "SetCel (api+0x0c, 6 ticks)".to_string()
+            }
+            None => "Wait(n×6) — holds the previous cel (api+0x24)".to_string(),
+        };
+        table.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\n",
+            i,
+            from,
+            to,
+            f.cel.map(|c| c.to_string()).unwrap_or_else(|| "—".into()),
+            note
+        ));
+        acc += f.ticks;
+    }
+    table.push_str(&format!(
+        "END\t{}\t\t\tthe script runs out — the fire-time stance + mood restore (the END/RESTORE law)\n",
+        end
+    ));
+    let table_path = out_dir.join("005-action1-tick-table.tsv");
+    std::fs::write(&table_path, &table).expect("write tick table");
+    println!("table: {}", table_path.display());
+
+    // The fresh frames: one PNG per distinct drawn cel (at its boundary
+    // tick) + the restored stance — the frames the law changed.
+    let mut probes: Vec<u16> = boundaries.iter().map(|(t, _)| *t).collect();
+    probes.push(end); // the restored stance (the drain/surface sweep)
+    probes.sort_unstable();
+    probes.dedup();
+    let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+    {
+        let (host, cels) = (&mut r.host, &mut r.cels);
+        let mut timeline = Timeline::new();
+        let mut events = EventLog::new();
+        walk_play_opt(
+            &play,
+            cels,
+            host,
+            &mut timeline,
+            &mut events,
+            &probes,
+            &mut |p, frame| match p {
+                hwh_logic::WalkProgress::Surface { tick } => {
+                    frames.insert(tick, frame.plane().to_vec());
+                }
+                hwh_logic::WalkProgress::Command { tick, .. } => {
+                    frames.insert(tick, frame.plane().to_vec());
+                }
+            },
+            Some(lut.clone()),
+        )
+        .expect("005 lut walk (pass 2)");
+    }
+    for (tick, cel) in &boundaries {
+        let plane = frames.get(tick).expect("every boundary rendered");
+        let path = out_dir.join(format!("005-action1-cel{}-t{:05}.png", cel, tick));
+        assert!(
+            hwh_assets::png::write_indexed(&path, plane, 640, 455, ASSETS.realized(), None),
+            "write {}",
+            path.display()
+        );
+        println!("frame: {}", path.display());
+    }
+    let restored = frames.get(&end).expect("the end tick rendered");
+    let path = out_dir.join(format!("005-action1-restored-t{:05}.png", end));
+    assert!(
+        hwh_assets::png::write_indexed(&path, restored, 640, 455, ASSETS.realized(), None),
+        "write {}",
+        path.display()
+    );
+    println!("frame: {}", path.display());
+
+    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::DemoCast);
+    hwh_logic::cel_resolution::set_title_band_origin(134);
 }

@@ -15,11 +15,16 @@
 //       delta reading materialized (−122,−4) — mirrored, wrong side).
 //   1   play action `charId n` (readout 000 §5 — the doc name "set_pose"
 //       is a serializer label; the arg is the 1-based index into the
-//       design's ACTN list): sets the actor's STATIC action pose (the
-//       action's first op-0 cel + the {design}003/004 legs underlay by the
-//       +50 arm) and records the ActionPlay event. NO frame cycling —
-//       golden-negative (readout §3.3). The action clears on the next
-//       state op for the char (2/4/16/19).
+//       design's ACTN list): arms the action's DECODED script — the
+//       CYCLING frame queue + the END law's Δ (`CelResolver::action_script`).
+//       The draw cycles the queue at 6 ticks per SetCel
+//       (state::action_frame_cel; golden 005 2fps f50-53 — the L4
+//       correction) and the {design}003/004 legs underlay draws beneath
+//       it by the +50 arm (`1050:12af-12d7`). The action clears on the
+//       next state op for the char (2/4/16/19) and EXPIRES at
+//       fire + total_ticks, restoring the fire-time stance (the
+//       module-header END/RESTORE law; the surface arms sweep it
+//       pre-recompose).
 //   2   mood `charId moodId` [VERIFY doc grade]; also CLEARS the action.
 //   4   facing `slot facing` (applier exists: Orient FUN_1110_09e4,
 //       decomp/src/util/module_utility.cpp:1687-1690); also CLEARS.
@@ -174,19 +179,23 @@ pub fn apply(
             // law: HHI op 1 = play action (readout 000 §5 — the doc name
             // "set_pose" is a serializer label; 49 corpus instances, args
             // 1-9 exceeding the 4-row POSE tables). The actor's action
-            // state = the design's action `n` FIRST op-0 cel (the ACTN
-            // table, read once at resolver load; remap `1070:1b5b`) — the
-            // STATIC pose-swap law (readout §3.3: golden 005's two op-1
-            // actions draw the first-cel swap then hold; frames past the
-            // first never draw). A new op-1 REPLACES the active action.
+            // state = the design's action `n` DECODED script — the CYCLING
+            // frame queue + the END law's Δ (`CelResolver::action_script`;
+            // the ACTN table, read once at resolver load; remap
+            // `1070:1b5b`). The draw cycles the queue at 6 ticks per
+            // SetCel (state::action_frame_cel — the module-header CYCLING
+            // DRAW LAW; golden 005 2fps f50-53). A new op-1 REPLACES the
+            // active action.
             // [VERIFY] arg mapping (1-based ascending-id list vs the ACTR
             // count field, readout §7 #1) and the charId→design law (the
-            // port uses the demo-cast design = 10 + slot map — the 005 cast
-            // maps differently; the port has no 005 surface).
+            // port uses the per-play cast map — design_of_slot).
             let a = state.actor_mut(slot, (0, 0));
             let design = a.design();
-            if let Some(cel) = cels.action_first_cel(design, action) {
-                a.action = Some(crate::state::ActiveAction { body_cel: cel });
+            if let Some(script) = cels.action_script(design, action) {
+                a.action = Some(crate::state::ActiveAction {
+                    frames: script.frames,
+                    total_ticks: script.total_ticks,
+                });
             } // a miss stays recorded in cels.action_misses
             events.push(TimelineEvent::ActionPlay { tick, char_id: slot, action });
             recompose(state, cels, host);
@@ -396,23 +405,33 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             Some(g) => g.position_at(state.last_tick),
             None => (a.x as i32, a.y as i32),
         };
-        if let Some(act) = a.action {
-            // THE ACTION LAW (readout 000 §3.3/§4, ticket 001): legs
-            // underlay (the cel's own Im08 anchor − pin, standard blit)
-            // then the action body, both at the actor's position. The
+        if let Some(act) = a.action.as_ref() {
+            // THE ACTION LAW (readout 000 §3.3/§4, ticket 001 + A2's
+            // cycling unfreeze): legs underlay (the cel's own Im08 anchor
+            // − pin, standard blit) then the CYCLING action body
+            // (state::action_frame_cel — the queue's k-th SetCel, 6 ticks
+            // each per api+0x0c `1020:1b35`; golden 005 2fps f50-53
+            // alternates two poses), both at the actor's position. The
             // speech mouth overlay is SUPPRESSED while the action is up —
             // golden Dr X f268-271 shows ZERO body changes through ~195
             // more speech ticks (readout §3.3); the demo never arms this
             // path (zero-delta gate).
-            if let Some(body) = cels.actor_action_cel(act.body_cel) {
-                let design = a.design();
-                let legs = cels.actor_legs_cel(design, a.armed());
-                if let Some(legs) = legs {
-                    let (lx, ly) = crate::cel_resolution::window_offset_of(&legs);
-                    layers.push((a.z, a.slot, gx + lx, gy + ly, legs.image));
+            if let Some(fire) = a.action_fire {
+                if let Some(cel_id) =
+                    crate::state::action_frame_cel(act, fire, state.last_tick)
+                {
+                    if let Some(body) = cels.actor_action_cel(cel_id) {
+                        let design = a.design();
+                        let legs = cels.actor_legs_cel(design, a.armed());
+                        if let Some(legs) = legs {
+                            let (lx, ly) =
+                                crate::cel_resolution::window_offset_of(&legs);
+                            layers.push((a.z, a.slot, gx + lx, gy + ly, legs.image));
+                        }
+                        let (bx, by) = crate::cel_resolution::window_offset_of(&body);
+                        layers.push((a.z, a.slot, gx + bx, gy + by, body.image));
+                    }
                 }
-                let (bx, by) = crate::cel_resolution::window_offset_of(&body);
-                layers.push((a.z, a.slot, gx + bx, gy + by, body.image));
             }
             continue;
         }
@@ -1035,6 +1054,12 @@ pub fn walk_play_opt(
         let delta = s.wrapping_sub(host.now_tick()) as u32;
         host.pump_mut().run(delta);
         state.last_tick = s;
+        // THE END LAW's draw catch-up, same as the in-loop surface arm: a
+        // surface tick past the last command still lands on the restored
+        // stance (the L4 law — an expired-but-untouched action must not
+        // keep drawing its body; ticket A2 extends the sweep to the drain,
+        // the one remaining pre-recompose gap).
+        state.expire_due_actions();
         recompose(&state, cels, host);
         progress(WalkProgress::Surface { tick: s }, host.frame());
     }

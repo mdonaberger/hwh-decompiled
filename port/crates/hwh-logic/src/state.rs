@@ -25,11 +25,11 @@
 // THE ACTION END/RESTORE LAW (owner 2026-11-01: "animations that play,
 // then return them to their last stance + mood (mood affects eyes and
 // base mouth, it is described in HHI files)"): an op-1 action runs for
-// the ACTN script's own engine duration — `total_ticks(speed=6)`, the
-// queued SetCel+Wait chain: op-0 cel frames post api+0x0c = SetCel +
-// Wait(−1×speed) (`1020:1b35`; the invisible-actor arm posts api+0x24(1)
-// = the SAME 1×speed, `1178:0420`), op-3 waits post api+0x24 =
-// n×speed (`1020:1cca`), and the runner posts ALL frames in one pass
+// the ACTN script's own engine duration — `total_ticks`, the queued
+// SetCel+Wait chain: op-0 cel frames post api+0x0c = SetCel + Wait(−1×
+// speed) (`1020:1b35`; the invisible-actor arm posts api+0x24(1) = the
+// SAME 1×speed, `1178:0420`), op-3 waits post api+0x24 = n×speed
+// (`1020:1cca`), and the runner posts ALL frames in one pass
 // (`1178:0501-0519`) — so the script self-terminates at
 // fire + total_ticks(6) (zero corpus scripts carry the op-2 STOP frame).
 // At that end the composite writer's NORMAL selection resumes: the actor
@@ -42,6 +42,16 @@
 // or a restage ends the action EARLY (the existing clear law); the
 // snapshot restore and the op's own update then compose exactly as the
 // pre-action state would have.
+//
+// THE CYCLING DRAW LAW (the unfrozen handler, ticket A2 run
+// 20261102-1424): while the action is live the actor's body shows the
+// script's k-th SetCel frame — [`action_frame_cel`] walks the runner's
+// one-pass queue: every cel frame holds 6 ticks from its queue position
+// (`1020:1b35`), a wait frame holds the PREVIOUS cel for n×6 ticks
+// (`1020:1cca`) — for a pure-cel script this is exactly k = (tick −
+// fire)/6 over the frame list. Golden: 005 2fps f50-53 alternates two
+// 'get angry and scream' torso poses (the L4 correction; readout
+// 000 §3.3's "static" verdict scanned f36-45, stopping before f50).
 //
 // Scene/backdrop: `scene_backdrop_cel` (hwh-host::placement, [VERIFY]
 // frame-verified law (scene+24)×10) with scene 68 special-cased to no
@@ -110,54 +120,92 @@ impl Glide {
     }
 }
 
-/// One active op-1 ACTION (readout 000 §3.3/§4, ticket 001): the actor's
-/// body shows the action's FIRST op-0 cel at the fire tick. (Draw-law
-/// evidence correction, L4 2026-11-01: the engine DOES cycle the script's
-/// frames at 6 ticks each — golden 005 2fps capture f50-53 alternates two
-/// 'get angry and scream' torso poses; readout 000 §3.3's "static, no
-/// cycling" verdict scanned f36-45 and stopped BEFORE the action drew at
-/// f50, mistaking the f35-36 materialization for the swap. The PORT still
-/// draws the static first cel — the draw lives in dispatch.rs's
-/// recompose, outside the L4 lane; the static hold is the implemented
-/// law until that lane integrates cycling.)
-///
-/// FIELD LAW — `body_cel` is the ENCODED ACTION WORD
-/// `cel + crate::cel_resolution::ACTION_CEL_STRIDE × total_ticks`, not a
-/// bare cel id: the op-1 handler (dispatch.rs, frozen for the L4 lane)
-/// stores ONLY this word, so the script's engine duration (the end law's
-/// Δ) rides the same channel. Decode with [`ActiveAction::cel`] /
-/// [`ActiveAction::total_ticks`]; every consumer that wants the raw cel
-/// id MUST decode first (`cel_resolution::actor_action_cel` does). When
-/// dispatch.rs unfreezes, replace this with a real `total_ticks` field —
-/// the encode exists solely because the handler's
-/// `ActiveAction { body_cel }` literal is the only state-write path the
-/// lane owns.
+/// One TIMED frame of a live action's queue (the runner's one-pass
+/// SetCel/Wait chain, `1178:0501-0519`): `cel` = the SetCel the frame
+/// posts (`None` = a pure op-3 wait, `1020:1cca` — it holds the PREVIOUS
+/// cel), `ticks` = how long the queue stalls here (cel = 1×speed = 6 via
+/// api+0x0c `1020:1b35`; wait = n×speed). Zero-tick frames (snd, the
+/// actor-command timed move) never enter — they stall nothing and draw
+/// nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ActionFrame {
+    pub cel: Option<u32>,
+    pub ticks: u32,
+}
+
+/// One active op-1 ACTION (readout 000 §3.3/§4, ticket 001; the CYCLING
+/// draw law is the module header's second paragraph): the script's timed
+/// frame queue + its engine duration, and the actor's body shows the
+/// queue's k-th SetCel frame at `tick` ([`action_frame_cel`]).
+///
+/// FIELD LAW — plain decoded data, no encoding (the former encoded
+/// `body_cel` word — `cel + ACTION_CEL_STRIDE × total_ticks` — existed
+/// only because the L4 lane froze the op-1 handler; ticket A2 replaced it
+/// with these fields exactly as the encode's own doc instructed). The cel
+/// ids are the resolved BODY cels (the design's action's op-0 args,
+/// remapped `(actnId/100)×1000 + arg%1000`, `1070:1b5b-1b9b` — X=5
+/// torso-only cels, 13500-class). The LEGS underlay {design}003/004 is
+/// NOT stored: it is derived at draw time from the same +50 arm predicate
+/// (`1050:12af-12d7` cel = charId×1000 + (arm ? 4 : 3)). The queue is
+/// non-empty and leads with a cel by construction: the op-1 handler arms
+/// only a script that resolves ≥1 cel frame
+/// (`CelResolver::action_script`), and a zero-queue script cannot arm.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiveAction {
-    /// The encoded action word — see the type doc. `cel = word %
-    /// ACTION_CEL_STRIDE` (the resolved BODY cel id: the design's action's
-    /// first op-0 cel, remapped `(actnId/100)×1000 + arg%1000`,
-    /// `1070:1b5b-1b9b` — an X=5 torso-only cel, 13500-class). The LEGS
-    /// underlay {design}003/004 is NOT stored: it is derived at draw time
-    /// from the same +50 arm predicate (`1050:12af-12d7` cel =
-    /// charId×1000 + (arm ? 4 : 3)).
-    pub body_cel: u32,
+    /// The timed queue in play order (one [`ActionFrame`] per
+    /// queue-stalling frame; non-empty).
+    pub frames: Vec<ActionFrame>,
+    /// The script's engine duration in ticks at the default speed 6
+    /// (Σ frame ticks: cel = 1×speed via api+0x0c `1020:1b35`, wait =
+    /// n×speed via api+0x24 `1020:1cca`, snd = 0) — the END LAW's Δ: the
+    /// action ends at fire + total_ticks. The last queue frame holds
+    /// [fire+total−its ticks, fire+total), so the stance resumes AT
+    /// fire+total.
+    pub total_ticks: u32,
 }
 
 impl ActiveAction {
-    /// The DECODED body cel id (the X=5 torso band cel, e.g. 13500).
-    pub fn cel(&self) -> u32 {
-        self.body_cel % crate::cel_resolution::ACTION_CEL_STRIDE
+    /// The FIRST cel id in the queue (the static pre-cycling draw — the
+    /// fire tick's body). `None` = the queue stalls before any SetCel
+    /// (leading pure waits); the draw clamps to the first SOME cel per
+    /// the ticket's static-first-cel arm, and a queue with NO cel at all
+    /// cannot arm (`CelResolver::action_script` refuses it).
+    pub fn first_cel(&self) -> Option<u32> {
+        self.frames.iter().find_map(|f| f.cel)
     }
+}
 
-    /// The script's engine duration in ticks at the default speed 6
-    /// (cel = 1×speed via api+0x0c `1020:1b35`, wait = n×speed via
-    /// api+0x24 `1020:1cca`; snd = 0) — the END LAW's Δ: the action ends
-    /// at fire + total. The last cel's Wait holds
-    /// [fire+total−6, fire+total), so the stance resumes AT fire+total.
-    pub fn total_ticks(&self) -> u32 {
-        self.body_cel / crate::cel_resolution::ACTION_CEL_STRIDE
+/// THE CYCLING DRAW LAW (pure; module header "THE CYCLING DRAW LAW"): the
+/// body cel id a live action shows at `tick`. `fire` = the op-1's apply
+/// stamp; `tick` = the recompose cursor (16-bit space — the same
+/// wrap-safe subtraction as the END law). Walks the runner's ONE-PASS
+/// queue in play order: each frame occupies [acc, acc+ticks) from the
+/// queue's own accumulation; the LAST SetCel whose window contains the
+/// elapsed time is the shown cel (a pure wait extends the previous
+/// cel's hold, `1020:1cca`). For a pure-cel script every frame holds 6
+/// ticks and this is exactly k = (tick − fire)/6 over the cel frames
+/// (the golden f50-53 alternation is such a schedule). A tick behind the
+/// fire stamp wraps to a huge elapsed — the END law expires such a record
+/// before any draw, and the ≥ total clamp arms there (last shown cel).
+/// Any queue prefix before the first SetCel (leading pure waits) shows
+/// the FIRST cel (the ticket's static-first-cel arm — corpus-unreachable:
+/// every script's first timed frame is a cel, pinned by the hwh-assets
+/// census). `None` = the queue carries no SetCel at all (cannot arm —
+/// unreachable through the handler).
+pub fn action_frame_cel(act: &ActiveAction, fire: u16, tick: u16) -> Option<u32> {
+    let elapsed = tick.wrapping_sub(fire) as u32;
+    let mut shown = act.first_cel()?;
+    let mut acc: u32 = 0;
+    for f in &act.frames {
+        if elapsed < acc {
+            break;
+        }
+        if let Some(cel) = f.cel {
+            shown = cel;
+        }
+        acc += f.ticks;
     }
+    Some(shown)
 }
 
 /// The stance a live action restores at its end (the module-header END/
@@ -187,11 +235,12 @@ impl StanceSnapshot {
 }
 
 /// The lifecycle record of one op-1 action (the view the END/RESTORE law
-/// exposes): what plays, when it began, and what it returns to. `cel` and
-/// `legs` are DECODED ids (never the encoded word).
+/// exposes): what began, when, and what it returns to. `cel` is the FIRST
+/// cel (decoded — the queue's cycling schedule rides the live
+/// `ActiveAction` on the actor); `legs` is the decoded underlay id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActionState {
-    /// The action body cel (the X=5 torso band, e.g. 13500).
+    /// The FIRST action body cel (the X=5 torso band, e.g. 13500).
     pub cel: u32,
     /// The legs underlay id at fire: {design}003/004 by the FIRE-TIME arm
     /// (`1050:12af-12d7`).
@@ -229,13 +278,14 @@ pub struct ActorState {
     pub visible: bool,
     /// op 19 actor state.
     pub state: i16,
-    /// The active op-1 action (readout 000 §3.3 — the STATIC first-cel
-    /// pose swap; see [`ActiveAction`]). Set by op 1, REPLACED by the next
+    /// The active op-1 action (the CYCLING queue — see [`ActiveAction`]).
+    /// Set by op 1, REPLACED by the next
     /// op 1, CLEARED by the next state op for this char (2 mood / 4 facing
     /// / 16 visibility-exit / 19 actor state — the armed-op set) and by
     /// restage (the actor table rebuilds). While set, the compositor draws
-    /// the {design}003/004 legs underlay beneath the action body (arm
-    /// selected) and the speech mouth overlay is SUPPRESSED (golden: Dr X
+    /// the {design}003/004 legs underlay beneath the CYCLING action body
+    /// ([`action_frame_cel`] — 6 ticks per SetCel, `1020:1b35`) and the
+    /// speech mouth overlay is SUPPRESSED (golden: Dr X
     /// post-action frames f268-271 show ZERO changes despite his para
     /// running ~195 more ticks — readout 000 §3.3).
     pub action: Option<ActiveAction>,
@@ -307,12 +357,12 @@ impl ActorState {
     }
 
     /// THE END LAW test: has the live action's script run out by `now`?
-    /// elapsed = now − fire (16-bit-safe); the last cel's Wait holds
-    /// [fire+total−6, fire+total), so the stance resumes AT fire+total.
+    /// elapsed = now − fire (16-bit-safe); the last queue frame holds
+    /// [fire+total−its ticks, fire+total), so the stance resumes AT fire+total.
     fn action_expired_at(&self, now: u16) -> bool {
         match (&self.action, self.action_fire) {
             (Some(act), Some(fire)) => {
-                now.wrapping_sub(fire) as u32 >= act.total_ticks()
+                now.wrapping_sub(fire) as u32 >= act.total_ticks
             }
             _ => false,
         }
@@ -339,9 +389,10 @@ impl ActorState {
 
     /// The lifecycle VIEW as of `now`: `None` = no live action (never
     /// fired, already cleared by a state op / restage, or EXPIRED by the
-    /// end law as of `now`). `cel`/`legs` are decoded ids; `legs` keys the
-    /// FIRE-TIME arm (the snapshot's facing pair), `restore` is the
-    /// captured stance.
+    /// end law as of `now`). `cel` is the DECODED FIRST cel (the fire
+    /// tick's body — the queue's cycling frames ride the live
+    /// `ActiveAction` itself); `legs` keys the FIRE-TIME arm (the
+    /// snapshot's facing pair), `restore` is the captured stance.
     pub fn action_lifecycle(&self, now: u16) -> Option<ActionState> {
         let act = self.action.as_ref()?;
         if self.action_expired_at(now) {
@@ -351,7 +402,7 @@ impl ActorState {
         let snap = self.pre_action_stance?;
         let design = self.design();
         Some(ActionState {
-            cel: act.cel(),
+            cel: act.first_cel()?,
             legs: crate::cel_resolution::action_legs_id(
                 design,
                 snap.facing != snap.mat_facing,
@@ -543,11 +594,10 @@ impl EngineState {
 
     /// Bulk END-law sweep at the CURRENT cursor (`self.last_tick`): every
     /// actor whose action's script ran out restores its snapshot. The
-    /// walk's surface loop calls nothing state-mutating between commands,
-    /// so until dispatch.rs integrates this (one line in the surface arm,
-    /// next to `recompose`), an expired-but-untouched action still DRAWS
-    /// its action cel in recompose — the state law here is authoritative,
-    /// the draw catch-up is the dispatch lane's one-line integration.
+    /// walk's surface arms (in-loop AND the post-loop drain, dispatch.rs)
+    /// call this before every recompose, so an expired-but-untouched
+    /// action never keeps drawing its body — the state law here is
+    /// authoritative and the draw catches up at every rendered tick.
     pub fn expire_due_actions(&mut self) {
         let now = self.last_tick;
         for a in self.actors.values_mut() {

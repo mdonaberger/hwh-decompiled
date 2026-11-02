@@ -163,6 +163,15 @@ pub fn cache_key(text: &str, voice: &str) -> String {
     h.finish_hex()
 }
 
+/// SHA-256 over arbitrary bytes, lowercase hex — the same FIPS 180-4
+/// hasher the cache key uses. The reference-gate uses it to pin the
+/// frozen Windows reference WAVs by digest (svref/svwin).
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(bytes);
+    h.finish_hex()
+}
+
 // ---------------------------------------------------------------------------
 // SHA-256 (FIPS 180-4) — std-only, so the cache-key law has zero deps and
 // identical keys across lanes. ~40 lines; test vectors below are the

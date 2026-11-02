@@ -428,20 +428,32 @@ impl CtlRenderer {
         self.gain_delta =
             i32::from(t3308(ev.gain_idx).wrapping_sub((self.gain_acc >> 16) as i16))
                 .wrapping_mul(step);
-        // Amplitude dwords (.text+0x6d75-0x6dc9):
+        // Amplitude dwords (.text+0x6d75-0x6db4): acc = delta = T3308<<16
+        // per half-cycle pair (ror-16 dword stores; [+0x284]/[+0x28c] carry
+        // the same words again — no consumer in the decoded loop).
         let a5 = i32::from(t3308(ev.amp_a_idx)) << 16;
         let a6 = i32::from(t3308(ev.amp_b_idx)) << 16;
         self.amp5_acc = a5;
         self.amp5_delta = a5;
         self.amp6_acc = a6;
         self.amp6_delta = a6;
-        // .text+0x6dcf-0x6ded: when the gain index >= 0x3c (aperiodic), the
-        // positive-half-cycle amplitudes drop to 1/8 and 1/16.
+        // .text+0x6db5-0x6dce: the noise-path dword (+0x294; the sample
+        // loop consumes its HIGH word against the 0x21a output):
+        // 0x101d − T3308[+0x13].
+        self.noise_gain = (0x101d_i16).wrapping_sub(t3308(ev.noise_gain_idx));
+        // .text+0x6dcf-0x6df2 (L18 correction — the store was misdirected
+        // to amp5_delta/+0x2a0): `cmp byte [esi+0x10], 0x3c` / `72 1e` jb —
+        // fall-through when the gain index >= 0x3c:
+        //   [+0x294] = acc5 >> 3   (noise gain := voicing amplitude/8)
+        //   [+0x2a8] = acc6 >> 4   (delta6)
+        // The jb lands at 0x1c006df3 = the silence gate's own cite. Without
+        // the overwrite the engine's own +0x13 words (2·AK+0x5c, AK −4..−19
+        // → indices 54..84 → T3308 10361..32767) rail the noise path at
+        // gain −6236..−28642 — the measured noise-dominated renders.
         if ev.gain_idx >= 0x3c {
-            self.amp5_delta = a5 >> 3;
+            self.noise_gain = (a5 >> 19) as i16;
             self.amp6_delta = a6 >> 4;
         }
-        self.noise_gain = (0x101d_i16).wrapping_sub(t3308(ev.noise_gain_idx));
 
         // .text+0x6df3-0x6e25: the silence gate. When THIS event's AND the
         // previous event's gain/amplitude-A bytes are all ≤ 0x0e, the

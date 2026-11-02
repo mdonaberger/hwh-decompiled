@@ -103,6 +103,7 @@ fn main() {
     let mut lut_path: Option<PathBuf> = None;
     let mut tts_dir: Option<PathBuf> = None;
     let mut mouth_table: Option<PathBuf> = None;
+    let mut cast: Option<hwh_logic::cel_resolution::CastPlay> = None;
     let mut first_shot_check = false;
     let mut quiet = false;
     let mut it = args.iter();
@@ -142,13 +143,23 @@ fn main() {
             "--lut" => {
                 lut_path = Some(PathBuf::from(it.next().expect("--lut needs a value")))
             }
+            "--cast" => {
+                match it.next().expect("--cast needs a value").as_str() {
+                    "demo" => cast = Some(hwh_logic::cel_resolution::CastPlay::DemoCast),
+                    "005" => cast = Some(hwh_logic::cel_resolution::CastPlay::Five00),
+                    other => {
+                        eprintln!("error: --cast must be demo|005 (got {})", other);
+                        std::process::exit(2);
+                    }
+                }
+            }
             "--first-shot-check" => first_shot_check = true,
             "--quiet" => quiet = true,
             "--root" => {
                 let _ = it.next();
             }
             other if other.starts_with("--") => {
-                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--first-shot-check] [--root DIR] [--quiet]", other);
+                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--cast demo|005] [--first-shot-check] [--root DIR] [--quiet]", other);
                 std::process::exit(2);
             }
             other => positional.push(other.to_string()),
@@ -177,6 +188,7 @@ fn main() {
         lut_path.as_deref(),
         tts_dir.as_deref(),
         mouth_table.as_deref(),
+        cast,
         first_shot_check,
         quiet,
     ) {
@@ -204,6 +216,7 @@ fn run(
     lut_path: Option<&Path>,
     tts_dir: Option<&Path>,
     mouth_table: Option<&Path>,
+    cast: Option<hwh_logic::cel_resolution::CastPlay>,
     first_shot_check: bool,
     quiet: bool,
 ) -> Result<(), String> {
@@ -218,6 +231,14 @@ fn run(
     // opens from this global).
     if let Some(row) = title_band {
         hwh_logic::cel_resolution::set_title_band_origin(row);
+    }
+    // The per-play cast (cel_resolution::CAST_PLAY — the design-of-slot
+    // law is per-play measured data: demo design = 10 + slot; the 005
+    // golden session's cast records map 6→14/3→19/1→16/12→4). Set BEFORE
+    // the walk, same reason. Without --cast the demo law stands (the demo
+    // is the default surface).
+    if let Some(play_cast) = cast {
+        hwh_logic::cel_resolution::set_cast_play(play_cast);
     }
     if first_shot_check {
         first_shot_gate(root, &assets, &play, &palette)?;

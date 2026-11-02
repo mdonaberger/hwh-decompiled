@@ -24,7 +24,7 @@
 //! NO AUDIO LAWS live here: this module models state and domains only.
 //! How a parameter reaches the samples is the DSP shifts' work (L9+).
 
-use super::presets::{PersonalityPreset, PRESETS_WIN16};
+use super::presets::{reference_1998, PersonalityPreset, PRESETS_WIN16};
 
 /// The host's parameter numbers, as the MIT wrapper decodes them from a
 /// CMD_PARAM frame (sv_engine_params.hpp `Param`, svhost.py P_* row).
@@ -241,6 +241,17 @@ pub struct EngineParams {
     pub av_bias: i32,
     /// Volume makeup; [`kVoiceDefault`] sends nothing.
     pub makeup: i32,
+    /// The active personality-table generation. `false` (the default) =
+    /// the Win16 game rows (`PRESETS_WIN16`, svtts.dll file 0x16380); `true`
+    /// = the 1998 Win32 engine's own rows (`reference_1998::PRESETS`,
+    /// byte-exact vs SVENG32 .data row 0 at 0x1c24c318 / file 0x4a118 and
+    /// the SVctl32 mirror rows at 0x1c0166a0 — extracted 2026-11-02: row 0
+    /// pitch 90, rate 150, range 170, jitter 7, glottal 1). The B5 Windows
+    /// reference render ran THAT engine at SVSETPERSONALITY-only defaults,
+    /// so reference-parity renders select this generation. Selection
+    /// always goes through [`EngineParams::preset`]; the personality-first
+    /// reset law re-loads rate/pitch/inflection from the active row.
+    pub reference_generation_1998: bool,
 }
 
 impl Default for EngineParams {
@@ -270,6 +281,7 @@ impl Default for EngineParams {
             gender: 0,
             av_bias: VOICE_DEFAULT,
             makeup: VOICE_DEFAULT,
+            reference_generation_1998: false,
         }
     }
 }
@@ -284,10 +296,18 @@ pub struct ParamError {
 }
 
 impl EngineParams {
-    /// The selected personality preset (Win16 table — the clone target).
+    /// The selected personality preset from the ACTIVE generation
+    /// ([`EngineParams::reference_generation_1998`]): the Win16 game rows
+    /// by default, the 1998 Win32 engine's own rows when the
+    /// reference-parity generation is selected.
     #[must_use]
     pub fn preset(&self) -> &'static PersonalityPreset {
-        &PRESETS_WIN16[usize::try_from(self.personality).unwrap_or(0)]
+        let idx = usize::try_from(self.personality).unwrap_or(0);
+        if self.reference_generation_1998 {
+            &reference_1998::PRESETS[idx]
+        } else {
+            &PRESETS_WIN16[idx]
+        }
     }
 
     /// Personality-first reset rule (sv_synth.cpp:107–112): the preset

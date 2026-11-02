@@ -215,8 +215,7 @@ impl SvEngine {
     /// The phonemizer's or expander's own failures.
     pub fn frames_text(&self, text: &str) -> Result<Vec<Frame>, String> {
         let phonemes = self.phonemize_text(text)?;
-        let preset = &super::presets::PRESETS_WIN16
-            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let preset = self.params.preset();
         match self.frame_source.as_ref() {
             Some(src) => src.frames(&phonemes, preset, &self.params),
             None => Err("sv: no frame source installed".to_string()),
@@ -270,8 +269,7 @@ impl SvEngine {
     /// to the 0x2000-byte pump buffer ([`super::frames::pump_padded_words`]).
     fn played_word_count(&self, text: &str) -> Result<u64, String> {
         let ctx = self.render_config();
-        let preset = &super::presets::PRESETS_WIN16
-            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let preset = self.params.preset();
         let sentences = super::phonemize::slice_sentences(text);
         if sentences.is_empty() {
             return Err("sv: no speakable sentence in input".to_string());
@@ -322,6 +320,34 @@ impl SvEngine {
         Ok(total)
     }
 
+
+    /// Select the personality-table generation. `true` = the 1998 Win32
+    /// engine's own rows — the parameter state the frozen B5 Windows
+    /// reference actually rendered: svhost sent SVSETPERSONALITY (pid) +
+    /// the language bit ONLY (tools/b5/render_reference.py: `h.param(
+    /// P_PERSONALITY, pid)`, `h.param(P_LANGUAGE, LANG_EN)`; no
+    /// SVSetPitch/SVSetRate), so the engine loaded its OWN row words.
+    /// Those rows are binary facts in the port: SVENG32 row 0 at .data
+    /// 0x1c24c318 (file 0x4a118, B3's dump) and the SVctl32 mirror at
+    /// 0x1c0166a0 (74 B stride; extracted 2026-11-02 — row 0 words: pitch
+    /// 90 @+0x04, rate 150 @+0x08, glottal 1 @+0x0c, tone −2 @+0x10,
+    /// range 170 @+0x14, jitter 7 @+0x16) equal `reference_1998::PRESETS`
+    /// word-for-word. Switching re-applies the personality-first reset
+    /// (sv_synth.cpp:107-112) so rate/pitch/inflection reload from the
+    /// active row — the SVSETPERSONALITY reload law, not a parameter edit.
+    ///
+    /// The Win16 game rows remain the DEFAULT identity (B3's standing
+    /// decision); this switch exists for reference-parity renders only.
+    pub fn set_reference_generation(&mut self, use_1998_rows: bool) {
+        if self.params.reference_generation_1998 == use_1998_rows {
+            return;
+        }
+        self.params.reference_generation_1998 = use_1998_rows;
+        let personality = self.params.personality;
+        self.params
+            .select_personality(personality)
+            .expect("personality already validated in range");
+    }
 
     /// The utterance-scope fn+0x08 work context, built from the SELECTED
     /// personality row — the parameter-exact preset→render-config stage.
@@ -520,8 +546,7 @@ impl SvEngine {
         // One ring per sentence; the pump's 0x2000-byte pad applies to the
         // FINAL sentence only (the real pump fills one continuous buffer).
         // the FULL grounded chain (ticket L10/L11): text → sentences
-        let preset = &super::presets::PRESETS_WIN16
-            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        let preset = self.params.preset();
         // the WORK-ctx values: the personality-row sync law (see
         // [`SvEngine::render_config`] for the decoded mapping).
         let ctx = self.render_config();
@@ -611,8 +636,7 @@ mod tests {
     fn l15_event_dump() {
         let eng = SvEngine::new();
         let text = "hello";
-        let preset = &crate::sv::presets::PRESETS_WIN16
-            [usize::try_from(eng.params.personality).unwrap_or(0).min(19)];
+        let preset = eng.params.preset();
         let ctx = eng.render_config();
         let sentence = crate::sv::phonemize::slice_sentences(text)[0].clone();
         let ring = eng.sentence_ring(&sentence).expect("ring");

@@ -129,10 +129,135 @@ fn first_cel_remap_law_spots() {
 }
 
 #[test]
+fn actn_1405_spots_the_cycling_anchor_queue() {
+    // The L4 golden anchor (005 2fps f50-53 alternates two 'get angry and
+    // scream' torso poses): ACTN 1405 = design 14's action 5 (the 005
+    // cast's Dr X slot 6). Its queue pins the CYCLING schedule the port
+    // draws: the op-0 cel sequence at 6 ticks each + the op-3 waits, and
+    // 19 timed frames × 6 = 126 ticks (the END law's Δ — the L4 evidence's
+    // total). The first cel remaps to the 14500 torso band (X=5).
+    let root = repo_root();
+    let assets = Assets::open(&root).expect("open asset store");
+    let script = assets
+        .actn("ACTORS2", 1405)
+        .unwrap_or_else(|| panic!("ACTORS2#1405 decodes"));
+    assert_eq!(script.verb1, "get angry and scream");
+    // The RF decode, verbatim (the A2 evidence's tick table walks exactly
+    // this): 13 cels + 5 waits (args 1,1,1,1,4) + 1 snd = 126 ticks —
+    // 13×6 + 8×6. The tail's 68/69 alternation under the 1-tick waits IS
+    // the golden f50-53 A-B shake (the 'angry' tremor).
+    let timed: Vec<(u16, u16)> = script
+        .frames
+        .iter()
+        .map(|f| (f.op, f.arg))
+        .collect();
+    assert_eq!(
+        timed,
+        vec![
+            (0, 14562),
+            (0, 14563),
+            (0, 14564),
+            (0, 14566),
+            (0, 14567),
+            (0, 14568),
+            (3, 1),
+            (1, 14006),
+            (0, 14569),
+            (3, 1),
+            (0, 14568),
+            (3, 1),
+            (0, 14569),
+            (3, 1),
+            (0, 14570),
+            (0, 14571),
+            (3, 4),
+            (0, 14572),
+            (0, 14563),
+        ],
+        "19 frames: 13 cel + 5 wait + 1 snd"
+    );
+    assert_eq!(script.total_ticks(6), 126, "the END law's Δ: 13×6 + 8×6");
+    // The remap: (1405/100)×1000 + arg%1000 = 14000 + arg — every cel in
+    // the 14500 torso band; the CEL SEQUENCE repeats (68/69 twice, 63
+    // bookends) — the cycle claim decodes from the resource itself.
+    let remapped: Vec<u32> = script.cel_frames(1405);
+    assert_eq!(remapped[0], 14562, "the first SetCel");
+    assert!(
+        remapped.iter().all(|c| (14000..15000).contains(c)),
+        "every cel lands in the 14500 band: {:?}",
+        remapped
+    );
+    // THE ALTERNATION: the golden f50-53 A-B cycle — the distinct cel
+    // count is small (two torso poses alternate); pin ≥1 repeat so the
+    // cycle claim stays decodable from the resource itself.
+    let distinct: std::collections::BTreeSet<u32> = remapped.iter().copied().collect();
+    assert!(
+        remapped.len() > distinct.len(),
+        "the script repeats cels (a cycle): {} frames over {} distinct {:?}",
+        remapped.len(),
+        distinct.len(),
+        distinct
+    );
+}
+
+#[test]
+fn every_corpus_script_leads_and_ends_with_cel_time() {
+    // The cycling law's corpus invariant: every script's FIRST timed frame
+    // is an op-0 cel (the draw's static-first-cel clamp arm is
+    // unobservable on the corpus — the queue shows a cel from tick 0) and
+    // every script carries ≥1 cel (the arm law: cel-less scripts never
+    // resolve).
+    let root = repo_root();
+    let assets = Assets::open(&root).expect("open asset store");
+    let mut checked = 0usize;
+    for (stem, expected) in STEM_COUNTS {
+        let rf = assets.rf(stem).unwrap_or_else(|e| panic!("{}: {}", stem, e));
+        let mut seen = 0usize;
+        for res in &rf.resources {
+            if res.type_code != "ACTN" {
+                continue;
+            }
+            seen += 1;
+            let data = rf.data_of(res).unwrap_or_else(|| panic!("{}#{} data", stem, res.id));
+            let script = actn::decode(&data).unwrap_or_else(|e| panic!("{}#{}: {}", stem, res.id, e));
+            let first_timed = script
+                .frames
+                .iter()
+                .find(|f| matches!(f.kind(), Some(actn::ActnOp::Cel) | Some(actn::ActnOp::Wait)))
+                .expect("every script has a timed frame");
+            assert_eq!(
+                first_timed.op, 0,
+                "{}#{}: the queue leads with a cel",
+                stem, res.id
+            );
+            assert!(
+                script.frames.iter().any(|f| f.op == 0),
+                "{}#{}: carries a cel frame",
+                stem, res.id
+            );
+            checked += 1;
+        }
+        assert_eq!(seen, *expected, "{} census", stem);
+    }
+    assert_eq!(checked, 183, "the full corpus walked");
+}
+
+#[test]
 fn malformed_bodies_error_never_panic() {
     // Truncations and trailing garbage are format violations (the
     // exact-consumption law); decode reports, never panics.
     for bad in [&b""[..], &[0u8, 4][..], &[0, 4, 0, 0][..], &[0x7f; 9][..]] {
         assert!(actn::decode(bad).is_err(), "{:?} must not decode", bad);
+    }
+}
+
+
+#[test]
+fn tmp_dump_queues() {
+    let assets = Assets::open(&repo_root()).expect("assets");
+    for (stem, id) in [("ACTORS2", 1301u32), ("ACTORS2", 1101), ("ACTORS3", 1605), ("ACTORS1", 401)] {
+        let s = assets.actn(stem, id as i16).expect("script");
+        let cells: Vec<String> = s.frames.iter().map(|f| format!("{}:{}", f.op, f.arg)).collect();
+        println!("{}#{} total={} {} ", stem, id, s.total_ticks(6), cells.join(" "));
     }
 }

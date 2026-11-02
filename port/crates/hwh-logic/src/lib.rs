@@ -36,7 +36,10 @@ pub use cel_resolution::{
 };
 pub use dispatch::{apply, walk_play, ApplyError, WalkProgress, WalkStats};
 pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SHAPE};
-pub use state::{ActorState, ActiveAction, EngineState, Glide, PendingWalk, WALK_MAT_FACING, WALK_TICKS};
+pub use state::{
+    action_frame_cel, ActionFrame, ActiveAction, ActorState, EngineState, Glide, PendingWalk,
+    WALK_MAT_FACING, WALK_TICKS,
+};
 pub use thing_vm::{decode_record, decode_run_stage_frame, ApiSlots, RunStageFrameOp, ThingOp, DEFAULT_SPEED_TICKS};
 pub use timeline::{
     action_fire_tick, is_soundtrack, EventLog, LineRec, Timeline, TimelineEvent,

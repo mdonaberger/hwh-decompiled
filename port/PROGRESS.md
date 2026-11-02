@@ -188,3 +188,30 @@ absent per pool + 502 stress-5→4 spelling edits — evidence TSV), HH
 corpus 791/117 (flagship: [CA]=KAELIXFOH4RNYAH vs SIY5EY3), fixtures
 10/10 byte-identical under the svtran db, superscan-vs-strict-model
 846/62. Readout: .omc/org/20261102-1300/readouts/B2-task-svtran-parity.md.
+
+A2 (org 20261102-1424, actn frame cycling): the L4-static op-1 handler
+UNFROZEN — `ActiveAction` carries the decoded script (the runner's
+one-pass SetCel/Wait queue: cel = Some(id) holding 6 ticks via api+0x0c
+`1020:1b35`, wait = None holding n×6 via api+0x24 `1020:1cca`, snds and
+runner-only ops never enter; `total_ticks` the END law's Δ) and the
+CYCLING DRAW LAW (`state::action_frame_cel`, pure) draws the k-th
+SetCel in dispatch.rs's recompose — k = (tick−fire)/6 for pure-cel
+scripts, waits extend holds (`1178:0501-0519` one-pass; the frame-op
+table `1178:0564`). ACTION_CEL_STRIDE encoded word deleted, every
+consumer migrated. ACTN 1405 'get angry and scream' pinned verbatim
+from the RF (13 cels 14562..14572,14563 + waits 1,1,1,1,4 + snd 14006 =
+126 ticks; the 68/69 tail IS the golden f50-53 A-B shake); the corpus
+invariant every script's first timed frame is a cel (183/183). The
+END/RESTORE law byte-intact; its last draw-side gap closed (the
+post-loop drain now sweeps expire_due_actions pre-recompose). Evidence
+(.omc/org/20261102-1424/evidence/A2/): the 005 tick table (fire 190 →
+per-cel windows → END 316 → restore) + 14 boundary PNGs, the fresh
+voiced 005 video (005-cycling.mp4, 119.37 s, --cast 005 + A1's cache —
+the action cycles under its para's caption; the scene cut at f578
+restage-masks the tail, the LUT clock carries the full span), demo
+zero-delta BYTE-PROVEN (4831-frame full-span render diff rc 0, combined
+sha a1662326…, first-shot self-check PASS). Gates: hwh-host 37/0,
+hwh-assets 27/0, hwh-logic 111/0; clippy 0 on both crates. The opened
+seam ticketed A3: the "secret weapon" para (and siblings) has no 005-lut
+row → 17-tick floor compresses its caption/op-1 window against the real
+audio. Readout: .omc/org/20261102-1424/readouts/A2-actn-frame-cycling.md.

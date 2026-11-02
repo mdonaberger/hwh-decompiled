@@ -138,13 +138,25 @@ pub fn decode(data: &[u8]) -> Result<ActnScript, String> {
 }
 
 impl ActnScript {
-    /// The FIRST op-0 cel, remapped through the load-time law
-    /// `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`). `None` = the
-    /// script carries no cel frame (no corpus script does; the port never
-    /// invents one).
+    /// The op-0 cel frames in PLAY ORDER, remapped through the load-time
+    /// law `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`). This is the
+    /// CYCLING frame list: the runner posts one SetCel per op-0 frame in
+    /// queue order (`1178:0501-0519`), and the composite shows them one by
+    /// one at 6 ticks each. An empty list = the script carries no cel frame
+    /// (no corpus script does; the port never invents one).
+    pub fn cel_frames(&self, actn_id: u32) -> Vec<u32> {
+        self.frames
+            .iter()
+            .filter(|f| f.op == 0)
+            .map(|f| (actn_id / 100) * 1000 + (f.arg as u32) % 1000)
+            .collect()
+    }
+
+    /// The FIRST op-0 cel, remapped (the first entry of [`Self::cel_frames`]).
+    /// `None` = the script carries no cel frame (no corpus script does; the
+    /// port never invents one).
     pub fn first_cel(&self, actn_id: u32) -> Option<u32> {
-        let f = self.frames.iter().find(|f| f.op == 0)?;
-        Some((actn_id / 100) * 1000 + (f.arg as u32) % 1000)
+        self.cel_frames(actn_id).first().copied()
     }
 
     /// The script's engine duration in ticks at `speed` ticks/frame-unit
