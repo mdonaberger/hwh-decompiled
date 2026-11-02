@@ -245,9 +245,16 @@ pub struct EngineParams {
 
 impl Default for EngineParams {
     fn default() -> Self {
+        // The neutral percent is 50 for BOTH scalers (rate_to_engine's
+        // "50 % is the personality's own rate", pitch_to_engine's
+        // "50 % must be EXACTLY the preset value") — the 1998 preset's own
+        // rate/pitch words. The earlier 150/100 defaults landed at the
+        // piecewise endpoints (rate → 500 = 3.3× the preset speed, pitch →
+        // 1.5× the preset pitch), which L13's render gate exposed as a
+        // clipped, time-compressed utterance.
         EngineParams {
-            rate: RATE_NATURAL,
-            pitch: 100,
+            rate: 50,
+            pitch: 50,
             volume: 100,
             personality: 0,
             inflection: 100,

@@ -359,7 +359,16 @@ impl VoiceEngine for SvEngine {
                         flags,
                         // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
                         // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
-                        context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x8000,
+                        // the voiced flag: ctx bit 27 (the voiced-family bit — vowels + voiced
+                        // consonants; bit 15 is the NASAL flag {M,N,NX,UM,UN}).
+                        // [VERIFY-voiced-bit-27-vs-15]: fn08 reads byte
+                        // [0x1c252071]&0x80 = bit 15 literally, but that law
+                        // leaves AH = max(AV-0x14) noise on every vowel,
+                        // contradicting the golden capture (demo_session.wav:
+                        // 85% of voiced segments ac-r >= 0.30). Bit 27 makes
+                        // SS 1.2 identical (the nasal code-range guard filters)
+                        // and SS 1.3 silences the aspiration on voiced frames.
+                        context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x0800_0000,
                         raw: [0; super::record::RECORD_STRIDE],
                     }
                 })
@@ -525,4 +534,72 @@ mod tests {
         let a = eng.speak("cafe", &VoiceSpec::default()).expect("renders");
         assert!(a.samples.iter().any(|s| s.abs() > 0.01));
     }
+
+    // [L13 TEMP probe — folded into the evidence test at wrap]
+#[test]
+#[ignore]
+fn l13_dump_events() {
+    for (name, text) in [("hello", "hello")] {
+        let eng = SvEngine::new();
+        let preset = &crate::sv::presets::reference_1998::PRESETS[0];
+        let w = |i: usize| -> i16 { i16::try_from(preset.params[i]).unwrap_or(0) };
+        let ctx = crate::sv::fn08::Ctx {
+                rate: i16::try_from(crate::sv::param::rate_to_engine(eng.params.rate, i32::from(w(2))).min(500)).unwrap_or(150),
+                pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
+                style: w(7), tract: w(3), artic_eff: w(17), range: w(8), vmode: w(5),
+                avb: w(22), ahb: w(23), afb: w(24),
+                b1p: w(28), b2p: w(29), b3p: w(30), f1p: w(25), f2p: w(26), f3p: w(27),
+                b1_amp: w(31), b2_amp: w(33), b1_bw: w(32), b2_bw: w(34),
+                tone: w(6), up_smooth: w(11), down_smooth: w(12),
+                glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[0]),
+                jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[0]),
+                key: 0, transpose: 0, core_rate: 11025,
+        };
+        let sentence = crate::sv::phonemize::slice_sentences(text)[0].to_string();
+        let ring = eng.sentence_ring(&sentence).unwrap();
+        let frames = eng.frame_source.as_ref().unwrap().frames(&ring, &crate::sv::presets::PRESETS_WIN16[0], &eng.params).unwrap();
+        let recs: Vec<crate::sv::record::PhonemeRecord> = frames.iter().map(|f| {
+            let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+            let mut flags = if vowel { 0x80 } else { 0 };
+            if f.stress != 0 { flags |= 0x30; }
+            crate::sv::record::PhonemeRecord {
+                code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
+                context: u32::from(crate::sv::engine_tables::t4_feature(f.code)) & 0x0800_0000,
+                raw: [0; crate::sv::record::RECORD_STRIDE],
+            }
+        }).collect();
+        let classes: Vec<u16> = frames.iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+            .collect();
+        // manual emitter walk to inspect the slot buffers per phoneme
+        let mut em = crate::sv::fn08::Fn08Emitter::new();
+        for (ri, rec) in recs.iter().enumerate() {
+            if rec.code == crate::sv::record::CODE_END { break; }
+            let t4 = &crate::sv::engine_tables::T4_PHONEMES[usize::from(rec.code).min(109)];
+            if t4.feature & 0x0010_0000 != 0 { continue; }
+            let next_code = recs.iter().skip(ri + 1)
+                .find(|p| crate::sv::engine_tables::T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0)
+                .map_or(0x1bu8, |p| p.code as u8);
+            let w_ = crate::sv::pitch_reader::Window::at(&recs, ri);
+            em.begin_phoneme(rec.context, false, None);
+            em.load_targets(next_code);
+            em.setup_amplitudes(&w_, true);
+            let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
+            em.fill_buffers(frames, &ctx);
+            let av: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(7, k))).collect();
+            let ah: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(9, k))).collect();
+            let af: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(8, k))).collect();
+            let tl: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(13, k))).collect();
+            let med = |v: &[i32]| -> i32 { if v.is_empty() { 0 } else { v[v.len() / 2] } };
+            let rf = em.rec_view(9);
+            let rv = em.rec_view(7);
+            println!(
+                "rec {ri:2} code {:#04x} n={frames:2} AV={:?} med {} rec7(start {} tgt {} gA {} gB {} k {}) | AH med {} {:?} rec9(start {} tgt {} tn {} tn2 {} gB {} k {} sa {} sb {})",
+                rec.code, av.iter().take(8).collect::<Vec<_>>(), med(&av),
+                rv.0, rv.1, rv.2, rv.3, rv.4,
+                med(&ah), ah, rf.0, rf.1, rf.2, rf.3, rf.4, rf.5, rf.6, rf.7,
+            );
+        }
+    }
+}
 }

@@ -225,6 +225,19 @@ pub struct Window {
     pub next2_ctx: u32,
     /// R+1 flags dword `[0x1c251754]`.
     pub next_flags: u32,
+    /// R-1 flags dword `[0x1c2564f0]` (0x1c204aa3-0x1c204aa6).
+    pub prev_flags: u32,
+    /// P code `byte[0x1c25207e]` (0x1c204ad9-0x1c204adc).
+    pub p_code: u8,
+    /// R+1 code `byte[0x1c251a10]` — 0xff reads as the 0x1b pad
+    /// (0x1c204b30-0x1c204b41).
+    pub next_code: u8,
+    /// R-1 code `byte[0x1c256503]` (0x1c204a7c-0x1c204a82, raw).
+    pub prev_code: u8,
+    /// R-2 code `byte[0x1c256501]` (0x1c204a29-0x1c204a34, raw).
+    pub prev2_code: u8,
+    /// R+2 code `byte[0x1c251bb4]` (0x1c204b99-0x1c204ba1, raw).
+    pub next2_code: u8,
     /// P frames `word[0x1c251766]` = `(dur+4+fix)>>3` (0x1c204b05-0x1c204b1c).
     pub frames: u16,
     /// R+1 frames `word[0x1c252060]` (0x1c204b6d-0x1c204b7e).
@@ -249,6 +262,11 @@ impl Window {
                 .get(j)
                 .map_or(0, |r| ((i32::from(r.duration_ms) + 4) >> 3).max(0) as u16)
         };
+        // the R+1 code write substitutes 0x1b for the 0xff terminator
+        // (0x1c204b3c-0x1c204b41); the R±2/R-1 copies stay raw.
+        let next_code = records
+            .get(i + 1)
+            .map_or(0x1b, |r| if r.code == 0xff { 0x1b } else { r.code as u8 });
         Window {
             p_flags: flags_of(i),
             p_ctx: ctx_of(i),
@@ -256,6 +274,20 @@ impl Window {
             next_ctx: ctx_of(i + 1),
             next2_ctx: ctx_of(i + 2),
             next_flags: flags_of(i + 1),
+            prev_flags: if i > 0 { flags_of(i - 1) } else { 0 },
+            p_code: records.get(i).map_or(0, |r| r.code as u8),
+            next_code,
+            prev_code: if i > 0 {
+                records.get(i - 1).map_or(0, |r| r.code as u8)
+            } else {
+                0
+            },
+            prev2_code: if i > 1 {
+                records.get(i - 2).map_or(0, |r| r.code as u8)
+            } else {
+                0
+            },
+            next2_code: records.get(i + 2).map_or(0, |r| r.code as u8),
             frames: frames_of(i),
             next_frames: frames_of(i + 1),
         }
@@ -734,6 +766,12 @@ mod tests {
             next_ctx: 0,
             next2_ctx: 0,
             next_flags: 0,
+            prev_flags: 0,
+            p_code: 0x27,
+            next_code: 0x1b,
+            prev_code: 0,
+            prev2_code: 0,
+            next2_code: 0,
             frames: 4,
             next_frames: 4,
         };
