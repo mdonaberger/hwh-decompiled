@@ -130,6 +130,88 @@ pub struct InjectedDuration {
 /// (an error past it — split the cache).
 pub const MARKER_BASE: u16 = 60_000;
 
+/// The ERRATA sentinel band (ticket A3): errata marker windows live at
+/// starts `ERRATA_BASE + i` — a band DISJOINT from the injection band so a
+/// marker pair can never collide across the two overlays, and both bands
+/// sit above any real (seconds×30) oracle window a corpus play can bind.
+/// `with_errata` refuses any base window whose start reaches the band.
+pub const ERRATA_BASE: u16 = 55_000;
+
+/// One ERRATA row's measured binding (ticket A3): a para whose WALK-SURFACE
+/// identity misses BOTH the LUT text lookup and the injection table (e.g.
+/// an op-17 surface word the golden transcription dropped), bound to the
+/// REAL speech duration measured off its cache WAV by the loader — the
+/// tick count is never carried in the sidecar, so it cannot be invented.
+/// `key` is the normalized walk-surface text; `source_key` is the
+/// normalized transcription identity the measurement belongs to (the LUT /
+/// manifest key — provenance, printed); `file` is the cache path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrataDuration {
+    /// Normalized walk-surface text (the identity that MISSES the LUT).
+    pub key: String,
+    /// Normalized transcription identity (the LUT/manifest key the WAV was
+    /// synthesized from).
+    pub source_key: String,
+    /// REAL speech duration in ticks (> 0 — zero-time lines are a BUG),
+    /// measured off `file` by the loader (floor(frames×30/rate)).
+    pub ticks: u16,
+    /// The WAV's cache path (provenance).
+    pub file: String,
+}
+
+/// One row of the errata sidecar TSV as parsed (`parse_errata_tsv`): the
+/// raw text columns, before WAV measurement. `surface` and `source` are
+/// normalized here (the identity law); `file` stays as written (the bins
+/// resolve it against their cache dir).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrataSidecarRow {
+    pub surface: String,
+    pub source: String,
+    pub file: String,
+}
+
+/// THE ERRATA SIDECAR CONTRACT (ticket A3): one corrected para per line,
+/// `surface<TAB>source<TAB>file` — `#` comments and blank lines skipped
+/// (the manifest convention). `surface` is the walk-surface text (what the
+/// walk accumulates, op-17 words interpolated); `source` is the
+/// transcription identity the measurement belongs to (the durations.json /
+/// manifest key — usually the truncated page text the golden transcriber
+/// keyed the segment on); `file` is the cache WAV the loader measures
+/// (resolved against `--tts-dir`). A pure string law: no fs, no WAV — the
+/// bins own the measurement (ticks are NEVER carried in the sidecar).
+pub fn parse_errata_tsv(body: &str) -> Result<Vec<ErrataSidecarRow>, String> {
+    let mut rows = Vec::new();
+    for (n, raw) in body.lines().enumerate() {
+        let line = raw.trim_end_matches(['\r']);
+        if line.trim().is_empty() || line.trim_start().starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() != 3 {
+            return Err(format!(
+                "errata row {}: expected surface<TAB>source<TAB>file ({} field(s) got)",
+                n + 1,
+                f.len()
+            ));
+        }
+        if f[0].trim().is_empty() {
+            return Err(format!("errata row {}: empty surface text", n + 1));
+        }
+        if f[1].trim().is_empty() {
+            return Err(format!("errata row {}: empty source identity", n + 1));
+        }
+        if f[2].trim().is_empty() {
+            return Err(format!("errata row {}: empty cache file", n + 1));
+        }
+        rows.push(ErrataSidecarRow {
+            surface: normalize_para_text(f[0]),
+            source: normalize_para_text(f[1]),
+            file: f[2].trim().to_string(),
+        });
+    }
+    Ok(rows)
+}
+
 /// Every baked window (test fixtures + the executor's anchors).
 pub fn all_windows() -> impl Iterator<Item = &'static ParaWindow> {
     PARA_WINDOWS.iter()
@@ -164,6 +246,25 @@ pub struct RuntimeWindows {
     /// [`RuntimeWindows::injection_map`] and rebases the window onto the
     /// line's arrival. Empty = pure LUT replay (zero-delta default).
     pub injected: Vec<((u16, u16), String, u16, String)>,
+    /// The ERRATA overlay (ticket A3): sidecar-measured bindings for paras
+    /// whose walk-surface identity misses both the LUT lookup and the
+    /// injection table. Rows carry their own sentinel band
+    /// ([`ERRATA_BASE`]); `find` reaches them through `segs` (appended
+    /// after the oracle's own rows), the rebase map flows through
+    /// [`RuntimeWindows::errata_map`]. Empty unless a sidecar was loaded.
+    pub errata: Vec<ErrataRow>,
+}
+
+/// One bound ERRATA row (ticket A3): the marker pair `find` returns, the
+/// measured ticks, and the provenance pair (the walk-surface key + the
+/// transcription identity the measurement belongs to).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrataRow {
+    pub marker: (u16, u16),
+    pub key: String,
+    pub ticks: u16,
+    pub file: String,
+    pub source_key: String,
 }
 
 impl RuntimeWindows {
@@ -205,7 +306,12 @@ impl RuntimeWindows {
             segs.len(),
             source_path
         );
-        Ok(RuntimeWindows { segs, provenance, injected: Vec::new() })
+        Ok(RuntimeWindows {
+            segs,
+            provenance,
+            injected: Vec::new(),
+            errata: Vec::new(),
+        })
     }
 
     /// The baked demo table as a runtime table (the LUT-remains-default
@@ -224,7 +330,100 @@ impl RuntimeWindows {
                 PARA_WINDOWS.len()
             ),
             injected: Vec::new(),
+            errata: Vec::new(),
         }
+    }
+
+    /// THE ERRATA OVERLAY (ticket A3): bind paras whose WALK-SURFACE
+    /// identity misses both the LUT text lookup and the injection table to
+    /// their REAL cache-measured durations. Consulted AFTER the LUT
+    /// text-identity lookup (each row appends a `segs` entry whose key is
+    /// the surface identity — `find` can only reach it on a miss) and
+    /// BEFORE the floor (a bound row never floors). The row's marker pair
+    /// lives in the [`ERRATA_BASE`] band — disjoint from the injection
+    /// band — so the executor's rebase law treats it exactly like an
+    /// injection marker: window = (voice open, voice open + ticks), the
+    /// para's blocking IS its real audio.
+    ///
+    /// Every tick arrives MEASURED (the loader floors frames×30/rate off
+    /// the cited WAV); a row is never invented. Errors (never guess): a
+    /// zero-tick row, an empty identity, a row whose surface key ALREADY
+    /// binds (the LUT or an earlier row covers it — redundant), a row
+    /// whose identity equals its own source identity (the injection path
+    /// covers that para), a duplicate surface key, a base window inside
+    /// the errata band, or the band exhausted.
+    pub fn with_errata(
+        mut self,
+        rows: &[ErrataDuration],
+        source: &str,
+    ) -> Result<RuntimeWindows, String> {
+        if self.segs.iter().any(|&(_, s, _, _)| s >= ERRATA_BASE) {
+            return Err(format!(
+                "errata refused: a base window starts at/above the errata band {}",
+                ERRATA_BASE
+            ));
+        }
+        for (i, d) in rows.iter().enumerate() {
+            if d.ticks == 0 {
+                return Err(format!(
+                    "errata refused: row {} has a 0-tick duration (zero-time lines are a BUG): {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            if d.key.is_empty() {
+                return Err(format!("errata refused: row {} has empty surface identity: {}", i + 1, d.file));
+            }
+            if d.key == d.source_key {
+                return Err(format!(
+                    "errata refused: row {} surface == source identity (the cache manifest already binds this para through the injection path): {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            if self.segs.iter().any(|(_, _, _, k)| *k == d.key) {
+                return Err(format!(
+                    "errata refused: row {} surface identity already binds (LUT or an earlier errata row covers it): {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            let start = ERRATA_BASE.wrapping_add(i as u16);
+            let end = start.wrapping_add(d.ticks);
+            if end < start || end >= MARKER_BASE {
+                return Err(format!(
+                    "errata refused: band exhausted/intruded at row {} ({} ticks) — split the sidecar",
+                    i + 1,
+                    d.ticks
+                ));
+            }
+            self.segs.push((i + 1, start, end, d.key.clone()));
+            self.errata.push(ErrataRow {
+                marker: (start, end),
+                key: d.key.clone(),
+                ticks: d.ticks,
+                file: d.file.clone(),
+                source_key: d.source_key.clone(),
+            });
+        }
+        if !rows.is_empty() {
+            self.provenance = format!(
+                "{}; errata {} row(s) from {} (surface identities the oracle transcription misses — durations measured off the cache, never invented)",
+                self.provenance,
+                rows.len(),
+                source
+            );
+        }
+        Ok(self)
+    }
+
+    /// The executor's errata map: errata marker window → REAL duration
+    /// ticks (`Timeline::set_duration_errata`). Empty = no sidecar.
+    pub fn errata_map(&self) -> std::collections::BTreeMap<(u16, u16), u16> {
+        self.errata
+            .iter()
+            .map(|r| (r.marker, r.ticks))
+            .collect()
     }
 
     /// The duration-INJECTION table (ticket L2): REAL speech durations
@@ -401,6 +600,78 @@ mod tests {
 
     fn inj(key: &str, ticks: u16, file: &str) -> InjectedDuration {
         InjectedDuration { key: key.to_string(), ticks, file: file.to_string() }
+    }
+
+    fn err(key: &str, source: &str, ticks: u16, file: &str) -> ErrataDuration {
+        ErrataDuration {
+            key: key.to_string(),
+            source_key: source.to_string(),
+            ticks,
+            file: file.to_string(),
+        }
+    }
+
+    #[test]
+    fn errata_binds_after_the_lut_miss_and_before_the_floor() {
+        let rw = RuntimeWindows::from_durations_json(
+            r#"{"play":"x","segments":[{"text":"transcribed text ","start":10.0,"end":20.0,"dur":10.0}]}"#,
+            "x.json",
+        )
+        .unwrap();
+        // The walk surface carries the op-17 word the transcription dropped.
+        let surface = "Dr transcribed text";
+        assert!(rw.find(surface).is_none(), "the surface misses the LUT identity");
+        let rw = rw
+            .with_errata(&[err(surface, "transcribed text", 49, "para017.wav")], "005-errata.tsv")
+            .unwrap();
+        let w = rw.find(surface).expect("the errata row binds the surface identity");
+        assert_eq!(w, (ERRATA_BASE, ERRATA_BASE + 49), "the errata marker band");
+        assert!(rw.provenance.contains("errata 1 row(s) from 005-errata.tsv"), "provenance printed: {}", rw.provenance);
+        let m = rw.errata_map();
+        assert_eq!(m.get(&w), Some(&49), "the executor's rebase map");
+        assert_eq!(
+            rw.errata[0].source_key, "transcribed text",
+            "the transcription identity rides the row (provenance)"
+        );
+    }
+
+    #[test]
+    fn errata_refuses_redundant_zero_duplicate_and_band_rows() {
+        let rw = RuntimeWindows::from_durations_json(
+            r#"{"play":"x","segments":[{"text":"transcribed text ","start":10.0,"end":20.0,"dur":10.0}]}"#,
+            "x.json",
+        )
+        .unwrap();
+        // A row the LUT already binds is redundant.
+        assert!(rw.clone().with_errata(&[err("transcribed text", "other", 5, "a.wav")], "c").is_err());
+        // Surface == source: the injection path covers it.
+        assert!(rw.clone().with_errata(&[err("some surface", "some surface", 5, "a.wav")], "c").is_err());
+        // Zero ticks / empty identity.
+        assert!(rw.clone().with_errata(&[err("s", "t", 0, "z.wav")], "c").is_err(), "zero-time lines are a BUG");
+        assert!(rw.clone().with_errata(&[err("", "t", 5, "z.wav")], "c").is_err());
+        // Duplicate surface identity across rows.
+        let dup = [err("s one", "t1", 5, "a.wav"), err("s one", "t2", 6, "b.wav")];
+        assert!(rw.clone().with_errata(&dup, "c").is_err());
+        // Band law: a base window at/above ERRATA_BASE is refused; a row
+        // reaching the injection band is refused.
+        let mut crash = rw.clone();
+        crash.segs.push((9, ERRATA_BASE, ERRATA_BASE + 5, "odd".into()));
+        assert!(crash.with_errata(&[err("s", "t", 5, "a.wav")], "c").is_err());
+        let big = [err("s", "t", MARKER_BASE - ERRATA_BASE, "big.wav")];
+        assert!(rw.with_errata(&big, "c").is_err(), "the errata band stays below the injection band");
+    }
+
+    #[test]
+    fn errata_sidecar_rows_parse_by_the_manifest_convention() {
+        let body = "# provenance line\n\nDr ? I thought you were still in Hawaii?\t? I thought you were still in Hawaii?\tpara017.wav\r\nsecond\tsrc\tb.wav\n";
+        let rows = parse_errata_tsv(body).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].surface, "Dr ? I thought you were still in Hawaii?");
+        assert_eq!(rows[0].source, "? I thought you were still in Hawaii?");
+        assert_eq!(rows[0].file, "para017.wav");
+        assert!(parse_errata_tsv("a\tb\n").is_err(), "3 columns required");
+        assert!(parse_errata_tsv("\tb\tc\n").is_err(), "empty surface refused");
+        assert!(parse_errata_tsv("a\tb\t\n").is_err(), "empty file refused");
     }
 
     #[test]

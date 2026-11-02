@@ -102,6 +102,7 @@ fn main() {
     let mut title_band: Option<i32> = None;
     let mut lut_path: Option<PathBuf> = None;
     let mut tts_dir: Option<PathBuf> = None;
+    let mut errata_path: Option<PathBuf> = None;
     let mut mouth_table: Option<PathBuf> = None;
     let mut cast: Option<hwh_logic::cel_resolution::CastPlay> = None;
     let mut first_shot_check = false;
@@ -137,6 +138,9 @@ fn main() {
             "--tts-dir" => {
                 tts_dir = Some(PathBuf::from(it.next().expect("--tts-dir needs a value")))
             }
+            "--errata" => {
+                errata_path = Some(PathBuf::from(it.next().expect("--errata needs a value")))
+            }
             "--mouth-table" => {
                 mouth_table = Some(PathBuf::from(it.next().expect("--mouth-table needs a value")))
             }
@@ -159,7 +163,7 @@ fn main() {
                 let _ = it.next();
             }
             other if other.starts_with("--") => {
-                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--cast demo|005] [--first-shot-check] [--root DIR] [--quiet]", other);
+                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--errata FILE] [--cast demo|005] [--first-shot-check] [--root DIR] [--quiet]", other);
                 std::process::exit(2);
             }
             other => positional.push(other.to_string()),
@@ -187,6 +191,7 @@ fn main() {
         title_band,
         lut_path.as_deref(),
         tts_dir.as_deref(),
+        errata_path.as_deref(),
         mouth_table.as_deref(),
         cast,
         first_shot_check,
@@ -215,6 +220,7 @@ fn run(
     title_band: Option<i32>,
     lut_path: Option<&Path>,
     tts_dir: Option<&Path>,
+    errata_path: Option<&Path>,
     mouth_table: Option<&Path>,
     cast: Option<hwh_logic::cel_resolution::CastPlay>,
     first_shot_check: bool,
@@ -295,6 +301,12 @@ fn run(
     let mut para_lut = para_lut;
     // (base LUT speech span, injected durations) for the surface estimate
     let mut injected_deltas: Option<(i32, Vec<hwh_logic::paras::InjectedDuration>)> = None;
+    if errata_path.is_some() && tts_dir.is_none() {
+        return Err(
+            "--errata requires --tts-dir (the errata measures its durations off the cache WAVs)"
+                .to_string(),
+        );
+    }
     if let Some(dir) = tts_dir {
         // The manifest contract (ticket L2 as implemented): data rows only,
         // NO header row — hwh-play-audio's parse_manifest and its writer
@@ -320,6 +332,49 @@ fn run(
                     ticks,
                     file: file.to_string(),
                 });
+            }
+        }
+        // THE ERRATA SIDECAR (ticket A3): paras whose WALK-SURFACE identity
+        // misses both the LUT and the manifest (the golden transcription
+        // keyed a segment on one caption page and dropped an op-17 surface
+        // word) bind their REAL cache-measured duration. Opt-in per walk —
+        // loaded ONLY when --errata is passed; the golden file is never
+        // edited. Ticks are measured here off each row's WAV with the same
+        // law as the manifest loop below — never carried in the sidecar.
+        // Applied BEFORE the injections so the two sentinel bands stack
+        // (the injections' band refusal sees errata markers only below it).
+        if let Some(epath) = errata_path {
+            let body = std::fs::read_to_string(epath)
+                .map_err(|e| format!("--errata {}: {}", epath.display(), e))?;
+            let rows = hwh_logic::paras::parse_errata_tsv(&body)
+                .map_err(|e| format!("--errata {}: {}", epath.display(), e))?;
+            let mut errata = Vec::new();
+            for r in rows {
+                let bytes = std::fs::read(dir.join(&r.file))
+                    .map_err(|e| format!("--errata: {}: {}", r.file, e))?;
+                let rate = u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]) as u64;
+                let frames = ((bytes.len() as u64).saturating_sub(44)) / 2;
+                let ticks = (frames * 30 / rate.max(1)) as u16;
+                if ticks == 0 {
+                    return Err(format!(
+                        "--errata: {} has a 0-tick duration (zero-time lines are a BUG)",
+                        r.file
+                    ));
+                }
+                errata.push(hwh_logic::paras::ErrataDuration {
+                    key: r.surface,
+                    source_key: r.source,
+                    ticks,
+                    file: r.file,
+                });
+            }
+            let base = para_lut.clone().unwrap_or_else(hwh_logic::paras::RuntimeWindows::baked);
+            para_lut = Some(
+                base.with_errata(&errata, &epath.display().to_string())
+                    .map_err(|e| format!("--errata {}: {}", epath.display(), e))?,
+            );
+            if !quiet {
+                println!("errata: {} row(s) from {} (durations measured off the cache)", errata.len(), epath.display());
             }
         }
         if !durs.is_empty() {
@@ -348,6 +403,7 @@ fn run(
     // ticks 0..937 vs the 2891-tick voiced mixdown — the CEO's ticket).
     if let Some(lut) = &para_lut {
         timeline.set_duration_injections(lut.injection_map());
+        timeline.set_duration_errata(lut.errata_map());
     }
     // Under injection the table's injected rows carry SENTINEL MARKER
     // windows (60_000-band) — the real spans are arrival-based and only
@@ -363,11 +419,12 @@ fn run(
     });
     let lut_grid_end = || {
         para_lut.as_ref().map(|lut| {
-            // marker rows (>= 60_000) are excluded
+            // marker rows (>= the errata band 55_000; injections 60_000)
+            // are excluded — the grid spans the oracle's REAL windows only
             lut.segs
                 .iter()
                 .map(|(_, _, e, _)| *e)
-                .filter(|e| *e < 60_000)
+                .filter(|e| *e < hwh_logic::paras::ERRATA_BASE)
                 .max()
                 .unwrap_or(0)
         })
@@ -385,6 +442,7 @@ fn run(
                 let mut t = Timeline::with_clock(hwh_assets::SoundClock::open(&root.join("iso_extract")));
                 if let Some(lut) = &para_lut {
                     t.set_duration_injections(lut.injection_map());
+                    t.set_duration_errata(lut.errata_map());
                 }
                 let mut size_host = HeadlessHost::new(Palette::from_realized(assets.realized()));
                 let mut size_cels = CelResolver::new(&assets);
@@ -402,12 +460,21 @@ fn run(
                 .map_err(|e| format!("video sizing walk: {}", e))?;
                 let speech_end = sized.lines.iter().filter_map(|l| {
                     let m = l.marker?;
-                    let ticks = para_lut
-                        .as_ref()?
+                    let lut = para_lut.as_ref()?;
+                    // The marker's REAL ticks: an injection row, or an
+                    // errata row (ticket A3 — the sidecar-bound paras
+                    // block their real audio too).
+                    let ticks = lut
                         .injected
                         .iter()
-                        .find(|(mm, _, _, _)| *mm == m)?
-                        .2 as u32;
+                        .find(|(mm, _, _, _)| *mm == m)
+                        .map(|(_, _, t, _)| *t)
+                        .or_else(|| {
+                            lut.errata
+                                .iter()
+                                .find(|r| r.marker == m)
+                                .map(|r| r.ticks)
+                        })? as u32;
                     Some(
                         l.voice_open
                             .or(l.speech_open)

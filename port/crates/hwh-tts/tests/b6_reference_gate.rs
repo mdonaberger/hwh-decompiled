@@ -20,15 +20,20 @@
 //!   0x1c0166a0), and the Win16 default identity is untouched.
 //! - `golden_svwin_reference_pinned` (always on): every frozen reference
 //!   file matches its manifest sha256.
-//! - `strict_f0_parity_gate` + `strict_pcm_tier_gate` ([ignore] until the
-//!   amplitude-emission audit lands): the full harness-method parity and
-//!   the IDENTICAL/NEAR/COHERENT tier ladder of
-//!   tools/b5/compare_port_vs_ref.py on the common prefix. The current
-//!   blocker, measured and cited in the readout: the port's amplitude
-//!   emission runs hot (amp_a_idx → T3308 923..32767), so the
-//!   `.text+0x651c` chain-input term `w1 × amp_a` noise-masks the
-//!   periodicity on ~10/25 gate words (F0 ghosts 344/459 Hz). Un-ignoring
-//!   is the follow-up ticket's exit criterion.
+//! - `strict_f0_parity_gate` (B7: hard gate): per gate personality, the
+//!   harness-method F0 median inside the row-derived parity band around
+//!   the frozen reference median. B7's emission audit (the T3308
+//!   byte-offset read law + the ≥0x3c amp-branch restore + the prep
+//!   glottal walk + the EXC6-11 extraction fix) un-masked the voicing on
+//!   all five personalities; Robotoid/Martian land lag-exact.
+//! - `strict_pcm_tier_gate` ([ignore] diagnostic): the IDENTICAL/NEAR/
+//!   COHERENT tier ladder of tools/b5/compare_port_vs_ref.py on the
+//!   common prefix. Still [ignore]d after B7: the harness verdicts sit at
+//!   MISMATCH — mean |RMS δ| fell 11.76 → 4.46 dB and 7/25 pairs are
+//!   inside ±2.5 dB, but the remaining delta traces to the port's fn+0x08
+//!   EMITTED byte trajectories (the port's phonemizer produces different
+//!   code sequences and ~25 ms collapsed durations vs the engine's ring
+//!   records — see the B7 readout), not to the CTL consumption.
 //!
 //! `dump_event_pitch_words` and `render_gate_wavs` are `--ignored`
 //! diagnostics (event-law evidence + evidence WAVs for the org tree).
@@ -357,15 +362,17 @@ fn golden_svwin_reference_pinned() {
     assert_eq!(checked, 100);
 }
 
-/// The strict F0-parity ladder ([ignore] until the amplitude-emission
-/// audit lands — see the module docs): per gate personality, the
-/// harness-method per-word F0 medians vs the frozen per-personality
-/// reference medians, with the derived band
-/// `|ref − table_pitch|/table_pitch + 2 lags`. Today's honest state:
-/// words where voicing dominates land lag-exact (see `f0_scale_gate`),
-/// the noise-masked words ghost (344/459 Hz) — printed, not asserted.
+/// The strict F0-parity gate (B7: un-ignored — the amplitude-emission
+/// audit landed: the T3308 byte-offset read law, the ≥0x3c amp-branch
+/// restore, the prep glottal walk and the EXC6-11 extraction fix
+/// un-masked the voicing on ALL five gate personalities). Per gate
+/// personality, the harness-method per-word F0 medians vs the frozen
+/// per-personality reference medians, with the derived band
+/// `|ref − table_pitch|/table_pitch × ref + 2 lags`. Personality words
+/// whose renders produce no autocorr-voiced frames are skipped (the
+/// reference's own quiet onsets do the same); the MEDIANS must fall
+/// inside the band.
 #[test]
-#[ignore]
 fn strict_f0_parity_gate() {
     for (pid, slug, table_pitch, ref_median) in GATE_PERSONALITIES {
         let eng = engine_in_reference_generation(pid);
@@ -377,25 +384,27 @@ fn strict_f0_parity_gate() {
             let pcm = to_i16(&a.samples);
             match f0_median(&pcm) {
                 Some(f0) => per_word.push(f0),
-                None => println!("p{pid:02} {slug:9} {word:7}: no voiced frames (noise-masked)"),
+                None => println!("p{pid:02} {slug:9} {word:7}: no voiced frames (quiet onset)"),
             }
         }
         if per_word.is_empty() {
-            continue;
+            panic!("p{pid:02} {slug}: every word noise-masked — voicing lost");
         }
         per_word.sort_by(|a, b| a.partial_cmp(b).unwrap());
         let port_median = per_word[per_word.len() / 2];
         let dev = (ref_median - f64::from(table_pitch)).abs() / f64::from(table_pitch);
         let q = ref_median * ref_median / f64::from(RATE);
         let band = dev * ref_median + 2.0 * q;
+        let within = (port_median - ref_median).abs() <= band;
         println!(
             "p{pid:02} {slug:9} table {table_pitch:3} ref {ref_median:8.4} port-median \
              {port_median:8.4} words {per_word:?} band ±{band:6.4} — {}",
-            if (port_median - ref_median).abs() <= band {
-                "WITHIN"
-            } else {
-                "OUTSIDE"
-            },
+            if within { "WITHIN" } else { "OUTSIDE" },
+        );
+        assert!(
+            within,
+            "p{pid:02} {slug}: port F0 median {port_median:.4} outside the \
+             parity band ±{band:.4} around the reference {ref_median:.4}"
         );
     }
 }
@@ -471,6 +480,13 @@ fn dump_event_pitch_words() {
         );
         for word in WORDS {
             let recs = records_of(&eng, word);
+            println!(
+                "records {word}: {}",
+                recs.iter()
+                    .map(|r| format!("{:02x}/{}ms/f{:04x}", r.code, r.duration_ms, r.flags))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
             let classes: Vec<u16> = recs
                 .iter()
                 .map(|r| u16::from(record::classify(r.context)))
@@ -488,6 +504,7 @@ fn dump_event_pitch_words() {
                     ev.pitch, f0, ev.dur, ev.wave_a, ev.wave_b, ev.wave_mix,
                     ev.noise_gain_idx, ev.amp_a_idx, ev.amp_b_idx, ev.gain_idx,
                 );
+                println!("      raw {}", raw_event_hex(ev));
             }
         }
     }
@@ -515,7 +532,86 @@ fn render_gate_wavs() {
     }
 }
 
+/// The B7 parity-ladder extension (`--ignored --nocapture`): ALL 20
+/// personalities × the word set through the reference generation →
+/// `/tmp/b7_port_all/` — the port side of the full 100-pair matrix
+/// against the frozen `svref/svwin/` (compare with the harness).
+#[test]
+#[ignore]
+fn render_all_personalities() {
+    const ALL: [&str; 20] = [
+        "Male",
+        "Female",
+        "Large_Male",
+        "Child",
+        "Giant_Male",
+        "Mellow_Female",
+        "Mellow_Male",
+        "Crisp_Male",
+        "The_Fly",
+        "Robotoid",
+        "Martian",
+        "Colossus",
+        "Fast_Fred",
+        "Old_Woman",
+        "Munchkin",
+        "Troll",
+        "Nerd",
+        "Milktoast",
+        "Tipsy",
+        "Choir_Boy",
+    ];
+    let out = "/tmp/b7_port_all";
+    std::fs::create_dir_all(out).expect("mkdir");
+    for (pid, slug) in ALL.iter().enumerate() {
+        let eng = engine_in_reference_generation(pid);
+        for word in WORDS {
+            let a = eng
+                .speak(word, &VoiceSpec::default())
+                .unwrap_or_else(|e| panic!("p{pid} {word}: {e}"));
+            let path = format!("{out}/p{pid:02}_{slug}_{word}.wav");
+            write_wav(&path, a.sample_rate, &a.samples);
+        }
+        println!("p{pid:02} {slug}: 5 words rendered");
+    }
+}
+
 // ------------------------------------------------------------ helpers
+
+/// Rebuild the 0x20-byte record from a [`fn08::emit_utterance`] event —
+/// the inverse of `CtlEvent::from_raw`, for byte-exact diffing against
+/// the engine's own table (the winedbg dump at SVctl32 .text+0x1c0063a3).
+/// The writer leaves +0x05/+0x0c/+0x15/+0x16 untouched (+0x05 = 0,
+/// 0x1c205bce) and +0x1a = the row-selector byte the port models as 0
+/// ([VERIFY-1a-selector]: the flag-gated 0x3f0 side channel only).
+fn raw_event_hex(ev: &hwh_tts::sv::ctl::CtlEvent) -> String {
+    let mut b = [0u8; 0x20];
+    b[0x00] = ev.row_f1;
+    b[0x01] = ev.row_f3;
+    b[0x02] = ev.row_f2;
+    b[0x03] = ev.row_p4;
+    b[0x04] = ev.row_p5;
+    b[0x06] = ev.cols_f;
+    b[0x07] = ev.cols_tilt;
+    b[0x08] = ev.cols_p;
+    b[0x09] = ev.row_noise;
+    b[0x0a] = ev.dur;
+    b[0x0b] = ev.code;
+    b[0x0d] = ev.wave_a;
+    b[0x0e] = ev.wave_b;
+    b[0x0f] = ev.wave_mix;
+    b[0x10] = ev.gain_idx;
+    b[0x11] = ev.amp_a_idx;
+    b[0x12] = ev.amp_b_idx;
+    b[0x13] = ev.noise_gain_idx;
+    b[0x14] = ev.col_noise;
+    b[0x17] = ev.flags;
+    b[0x18..0x1a].copy_from_slice(&ev.pitch.to_le_bytes());
+    b[0x1b] = ev.seq;
+    b[0x1c..0x1e].copy_from_slice(&ev.w1c.to_le_bytes());
+    b[0x1e..0x20].copy_from_slice(&ev.w1e.to_le_bytes());
+    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+}
 
 struct ParsedManifest {
     files: Vec<(String, String)>,

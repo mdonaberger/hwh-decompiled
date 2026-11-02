@@ -44,6 +44,16 @@
 //!                   The LUT stays the default for every non-injected para.
 //!                   The voice track mixes at each para's voice-open tick.
 //!                   Per-para mode lines print which law paced each para.
+//!   --errata FILE   the ERRATA sidecar (ticket A3, opt-in; requires
+//!                   --tts-dir): one corrected para per line,
+//!                   `surface<TAB>source<TAB>file` — the walk-surface text
+//!                   that misses BOTH the LUT and the manifest (the golden
+//!                   transcription dropped an op-17 surface word), the
+//!                   transcription identity the measurement belongs to, and
+//!                   the cache WAV whose MEASURED duration (floor(
+//!                   frames×30/rate), read here — never carried in the
+//!                   sidecar) becomes the para's window. The voice cue
+//!                   mixes at the para's voice open like any injected one.
 //!   --tts-cmd TPL   configure the subprocess TTS engine (WAV over stdout;
 //!                   {text} {voice} {rate} {pitch} placeholders). Without
 //!                   it, the absent-DLL doctrine line prints and the demo
@@ -104,6 +114,7 @@ struct Opts {
     tts_cmd: Option<String>,
     lut_path: Option<PathBuf>,
     tts_dir: Option<PathBuf>,
+    errata_path: Option<PathBuf>,
     voice_engine: Option<String>,
     voice_name: Option<String>,
     quiet: bool,
@@ -119,6 +130,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
     let mut tts_cmd = None;
     let mut lut_path: Option<PathBuf> = None;
     let mut tts_dir: Option<PathBuf> = None;
+    let mut errata_path: Option<PathBuf> = None;
     let mut voice_engine: Option<String> = None;
     let mut voice_name: Option<String> = None;
     let mut quiet = false;
@@ -144,13 +156,14 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
             }
             "--lut" => lut_path = Some(PathBuf::from(it.next().ok_or("--lut needs a value")?)),
             "--tts-dir" => tts_dir = Some(PathBuf::from(it.next().ok_or("--tts-dir needs a value")?)),
+            "--errata" => errata_path = Some(PathBuf::from(it.next().ok_or("--errata needs a value")?)),
             "--quiet" => quiet = true,
             "--root" | "--list-devices" | "--census" => {
                 let _ = it.next();
             }
             other if other.starts_with("--") => {
                 return Err(format!(
-                    "unknown argument: {}\nusage: hwh-play-audio <play.hhi> [--root DIR] [--end TICK] [--mixdown FILE] [--schedule FILE] [--audio] [--audio-device N] [--list-devices] [--census] [--lut FILE] [--tts-dir DIR] [--tts-cmd TEMPLATE] [--quiet]",
+                    "unknown argument: {}\nusage: hwh-play-audio <play.hhi> [--root DIR] [--end TICK] [--mixdown FILE] [--schedule FILE] [--audio] [--audio-device N] [--list-devices] [--census] [--lut FILE] [--tts-dir DIR] [--errata FILE] [--tts-cmd TEMPLATE] [--quiet]",
                     other
                 ));
             }
@@ -161,7 +174,7 @@ fn parse_opts(args: &[String]) -> Result<Opts, String> {
         .first()
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("demo.hhi"));
-    Ok(Opts { play_path, end, mixdown, schedule, audio, audio_device, tts_cmd, lut_path, tts_dir, voice_engine, voice_name, quiet })
+    Ok(Opts { play_path, end, mixdown, schedule, audio, audio_device, tts_cmd, lut_path, tts_dir, errata_path, voice_engine, voice_name, quiet })
 }
 
 /// Adapter: `Box<dyn VoiceEngine>` is not itself `VoiceEngine` (no blanket
@@ -395,6 +408,12 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
     // queue — never the bare arrival); the LUT stays the default for every
     // non-injected para. The voice track mixes at each para's voice-open
     // tick after the walk.
+    if opts.errata_path.is_some() && tts_dir.is_none() {
+        return Err(
+            "--errata requires --tts-dir (the errata measures its durations off the cache WAVs)"
+                .to_string(),
+        );
+    }
     let tts_cache: Option<(hwh_logic::paras::RuntimeWindows, Vec<mix::SpeechCue>)> =
         match &tts_dir {
             Some(dir) => {
@@ -444,6 +463,60 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     });
                     cues.push(cue);
                 }
+                // THE ERRATA SIDECAR (ticket A3): paras whose WALK-SURFACE
+                // identity misses both the LUT and the manifest bind their
+                // REAL cache-measured duration. Opt-in (loaded only when
+                // --errata is passed); applied BEFORE the injections so the
+                // two sentinel bands stack. Ticks are measured here off
+                // each row's WAV — never carried in the sidecar.
+                if let Some(epath) = &opts.errata_path {
+                    let body = std::fs::read_to_string(epath).map_err(|e| {
+                        format!("--errata {}: {}", epath.display(), e)
+                    })?;
+                    let rows = hwh_logic::paras::parse_errata_tsv(&body)
+                        .map_err(|e| format!("--errata {}: {}", epath.display(), e))?;
+                    let mut errata = Vec::new();
+                    for r in rows {
+                        let wpath = if Path::new(&r.file).is_absolute() {
+                            PathBuf::from(&r.file)
+                        } else {
+                            dir.join(&r.file)
+                        };
+                        let bytes = std::fs::read(&wpath).map_err(|e| {
+                            format!("--errata: cannot read wav {}: {}", wpath.display(), e)
+                        })?;
+                        let rate =
+                            u32::from_le_bytes([bytes[24], bytes[25], bytes[26], bytes[27]]) as u64;
+                        let frames = ((bytes.len() as u64).saturating_sub(44)) / 2;
+                        let ticks = (frames * 30 / rate.max(1)) as u16;
+                        if ticks == 0 {
+                            return Err(format!(
+                                "--errata: {} has a 0-tick duration (zero-time lines are a BUG)",
+                                wpath.display()
+                            ));
+                        }
+                        errata.push(hwh_logic::paras::ErrataDuration {
+                            key: r.surface,
+                            source_key: r.source,
+                            ticks,
+                            file: wpath.display().to_string(),
+                        });
+                    }
+                    let base = para_lut
+                        .clone()
+                        .unwrap_or_else(hwh_logic::paras::RuntimeWindows::baked);
+                    para_lut = Some(
+                        base.with_errata(&errata, &epath.display().to_string())
+                            .map_err(|e| format!("--errata {}: {}", epath.display(), e))?,
+                    );
+                    if !opts.quiet {
+                        println!(
+                            "errata: {} row(s) from {} (durations measured off the cache)",
+                            errata.len(),
+                            epath.display()
+                        );
+                    }
+                }
                 let rw = hwh_logic::paras::RuntimeWindows::with_injections(
                     para_lut.as_ref(),
                     &durs,
@@ -467,6 +540,7 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
     let mut timeline = Timeline::with_clock(clock.clone());
     if let Some((rw, _)) = &tts_cache {
         timeline.set_duration_injections(rw.injection_map());
+        timeline.set_duration_errata(rw.errata_map());
     }
     let mut events: Vec<TimelineEvent> = Vec::new();
     let mut cels = CelResolver::new(&assets);
@@ -520,12 +594,20 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                 .map(|w| format!("{}..{}", w.0, w.1))
                 .unwrap_or_else(|| "-".to_string());
             let mode = match (line.marker, &tts_cache) {
-                (Some(m), Some((rw, _))) => match
-                    rw.injected.iter().find(|(mm, _, _, _)| *mm == m)
-                {
-                    Some((_, _, ticks, file)) => format!("REAL {} ticks from {}", ticks, file),
-                    None => "LUT".to_string(),
-                },
+                (Some(m), Some((rw, _))) => {
+                    if let Some((_, _, ticks, file)) =
+                        rw.injected.iter().find(|(mm, _, _, _)| *mm == m)
+                    {
+                        format!("REAL {} ticks from {}", ticks, file)
+                    } else if let Some(r) = rw.errata.iter().find(|rr| rr.marker == m) {
+                        format!(
+                            "ERRATA {} ticks from {} (surface {:?} ← transcription {:?})",
+                            r.ticks, r.file, r.key, r.source_key
+                        )
+                    } else {
+                        "LUT".to_string()
+                    }
+                }
                 _ => "LUT".to_string(),
             };
             println!(
@@ -549,10 +631,18 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
     if let Some((rw, cues)) = &tts_cache {
         for line in &stats.lines {
             let Some(m) = line.marker else { continue };
-            let Some((_, key, _, _)) = rw.injected.iter().find(|(mm, _, _, _)| *mm == m) else {
-                continue;
+            // The cue's identity: an injected row's own key, or an errata
+            // row's SOURCE identity (ticket A3 — the sidecar's surface key
+            // is the walk's miss; the WAV was synthesized from the
+            // transcription identity the manifest row carries).
+            let cue_key = match rw.injected.iter().find(|(mm, _, _, _)| *mm == m) {
+                Some((_, key, _, _)) => key.clone(),
+                None => match rw.errata.iter().find(|rr| rr.marker == m) {
+                    Some(r) => r.source_key.clone(),
+                    None => continue,
+                },
             };
-            let Some(cue) = cues.iter().find(|c| &c.text_key == key) else { continue };
+            let Some(cue) = cues.iter().find(|c| c.text_key == cue_key) else { continue };
             let mut c = cue.clone();
             // THE VOICE OPEN (ticket 002's strict queue): the serialized
             // queue position the executor computed for this para — the

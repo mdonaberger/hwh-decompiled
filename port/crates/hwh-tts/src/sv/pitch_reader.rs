@@ -615,17 +615,70 @@ pub fn prep_events(
     core_rate: i32,
 ) {
     let rate = if core_rate <= 0 { 11025 } else { core_rate };
+    // The glottal dispatch (.text+0x1c00e71c-0x1c00e7dd, jump table
+    // 0x1c00e908): +0x0f defaults to 0xff for EVERY event (0x1c00e716),
+    // then per glottal value — 0: the walk behind the ctx+0x56 gate
+    // (0x1c00e739); 1: the walk unconditionally (0x1c00e744 jumps straight
+    // to the pitch compare); 2..8: fixed (5,5)/(6,6)/(7,7)/(a,a)/(8,8)/
+    // (9,9)/(b,b) pairs; >8: (0,0) (0x1c00e72c). The walk itself
+    // (0x1c00e7ae-0x1c00e7da): pitch word >= 0x10e → wave_a = wave_b = 4;
+    // else scan T15F80[pitch_word*5 + k] for k = 0..4, first NONZERO byte
+    // → wave_a = k, wave_b = k+1 (4 when k = 4), mix = that byte; all zero
+    // → wave_a = 5, wave_b = 6, mix = the k = 4 byte. The B6-era fixed
+    // (4,4) mapping was the >=270 Hz branch mistaken for the whole case —
+    // the engine's own event tables (the winedbg dump) show (1,2)/(0,1)/
+    // (2,3) pairs with per-event mixes for the gate words.
+    let walk = |ev: &mut super::ctl::CtlEvent, hz: i32| {
+        ev.wave_mix = 0xff;
+        if hz >= 0x10e {
+            ev.wave_a = 4;
+            ev.wave_b = 4;
+        } else {
+            let base = usize::try_from(hz.max(0)).unwrap_or(0).min(269) * 5;
+            let mut chosen = None;
+            for (k, &b) in super::ctl_tables::T15F80[base..base + 5]
+                .iter()
+                .enumerate()
+            {
+                if b != 0 {
+                    chosen = Some((k, b));
+                    break;
+                }
+            }
+            match chosen {
+                Some((4, b)) => {
+                    ev.wave_a = 4;
+                    ev.wave_b = 4;
+                    ev.wave_mix = b;
+                }
+                Some((k, b)) => {
+                    ev.wave_a = k as u8;
+                    ev.wave_b = k as u8 + 1;
+                    ev.wave_mix = b;
+                }
+                None => {
+                    ev.wave_a = 5;
+                    ev.wave_b = 6;
+                    ev.wave_mix = super::ctl_tables::T15F80[base + 4];
+                }
+            }
+        }
+    };
     let row = match glottal {
-        0 => (0u8, 0u8), // the tract-check/hoarse case (0x1c00e739-0x1c00e7ae)
-        1 => (4, 4),
-        2 => (5, 5),
-        3 => (6, 6),
-        4 => (7, 7),
-        5 => (0xa, 0xa),
-        6 => (8, 8),
-        7 => (9, 9),
-        8 => (0xb, 0xb),
-        _ => (0, 0), // ja 0x1c00e72c default
+        // glottal 0 is the walk behind the ctx+0x56 gate (0x1c00e739: a
+        // nonzero gate word skips the walk, leaving +0x0d/+0x0e unwritten);
+        // the port has no identity for ctx+0x56 and no preset row reaches
+        // this path with the gate set (the 1998 rows use 1..2), so 0 walks
+        // unconditionally here. [VERIFY-glottal0-gate]
+        0 | 1 => None, // the walk — handled per event below
+        2 => Some((5u8, 5u8)),
+        3 => Some((6, 6)),
+        4 => Some((7, 7)),
+        5 => Some((0xa, 0xa)),
+        6 => Some((8, 8)),
+        7 => Some((9, 9)),
+        8 => Some((0xb, 0xb)),
+        _ => Some((0, 0)), // ja 0x1c00e72c default
     };
     let noise = &super::eng_data::T3470_NOISE;
     for (i, ev) in events.iter_mut().enumerate() {
@@ -633,9 +686,14 @@ pub fn prep_events(
             break; // the terminator (the record loop exits on it, 0x1c00e7f8)
         }
         let hz = ev.pitch;
-        ev.wave_a = row.0;
-        ev.wave_b = row.1;
-        ev.wave_mix = 0xff;
+        match row {
+            None => walk(ev, i32::from(hz)),
+            Some((a, b)) => {
+                ev.wave_a = a;
+                ev.wave_b = b;
+                ev.wave_mix = 0xff;
+            }
+        }
         // the rescale (0x1c00e55c-0x1c00e563: 32-bit div)
         ev.pitch = pitch_word(i32::from(hz), rate);
         // the jitter (0x1c00e6dd-0x1c00e6f5): noise byte × jitter × Hz >> 13

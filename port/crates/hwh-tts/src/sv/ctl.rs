@@ -29,10 +29,13 @@
 //!    (a) excitation: 26-bit phase += increment; two 1024-word wavetables
 //!    (event bytes +0xd/+0xe select from the 12-pointer table at
 //!    0x1c016d28) mixed by `byte[ev+0xf]<<7` / `0x7f80 - that` and the
-//!    ramping gain `[0x27e]` (ramping toward T3308[ev+0x10]);
-//!    (b) the mix's sign picks the amplitude pair (T3308[ev+0x11] /
-//!    T3308[ev+0x12], with the positive halves divided by 8 / 16 when
-//!    `ev+0x10 >= 0x3c` — .text+0x6dcf-0x6ded) into `[0x286]` / `[0x28e]`;
+//!    ramping gain `[0x27e]` (ramping toward the T3308 BYTE-OFFSET read of
+//!    `ev+0x10` — see [`t3308`]: the binary indexes the 512-byte table by
+//!    the RAW event byte, no ×2, so the effective word index is byte>>1);
+//!    (b) the mix's sign picks the amplitude pair (the byte-offset reads
+//!    of ev+0x11 / ev+0x12, with the positive halves divided by 8 / 16
+//!    when `ev+0x10 >= 0x3c` — .text+0x6dcf-0x6ded) into `[0x286]` /
+//!    `[0x28e]`;
 //!    (c) first difference of the excitation feeds resonator 0x242 (always);
 //!    (d) `lodsw` — stream word 1 × `[0x286] >> 15` is ADDED to the
 //!    resonator output (.text+0x6512-0x6526);
@@ -64,7 +67,7 @@
 
 use super::ctl_tables::{
     COMPAND_BYTES, EXC0, EXC1, EXC10, EXC11, EXC2, EXC3, EXC4, EXC5, EXC6, EXC7, EXC8, EXC9,
-    NOISE_STREAM, T3308, T4570, T5070, T5090, T56B0, T56D0, T5690,
+    NOISE_STREAM, T3308_BYTES, T4570, T5070, T5090, T56B0, T56D0, T5690,
 };
 use super::dsp::{shldmix, Excitation, Resonator};
 
@@ -164,9 +167,14 @@ impl CtlEvent {
     }
 }
 
-/// The 12 wavetable pointers at 0x1c016d28, resolved (each target is a
-/// 1024-word table at `base + k*0x802`; entries ≥ 12 read string garbage —
-/// the writer keeps indices < 12 [VERIFY-wave-selector-range]).
+/// The 12 wavetable pointers at 0x1c016d28 (file 0x15128), resolved — the
+/// per-event selectors index THIS table (`mov eax,[idx<<2 + 0x1c016d28]`,
+/// .text+0x1c006e2b-0x1c006e4b), NOT a uniform base+0x802 walk: the table
+/// holds 0x1c008334, 0x1c008b36, 0x1c009338, 0x1c009b3a, 0x1c00a33c,
+/// 0x1c00ab3e, then JUMPS to 0x1c00b37a (stride 0x83c), 0x1c00bb7c,
+/// 0x1c00c37e, 0x1c00cb80, 0x1c00d382, 0x1c00db84. The B7 audit found the
+/// old uniform-stride extraction had EXC6..EXC11 entirely wrong; all 12
+/// tables are now byte-exact against those pointers.
 pub(crate) const WAVETABLES: [&[i16]; 12] = [
     &EXC0, &EXC1, &EXC2, &EXC3, &EXC4, &EXC5, &EXC6, &EXC7, &EXC8, &EXC9, &EXC10, &EXC11,
 ];
@@ -437,21 +445,26 @@ impl CtlRenderer {
         self.amp5_delta = a5;
         self.amp6_acc = a6;
         self.amp6_delta = a6;
-        // .text+0x6db5-0x6dce: the noise-path dword (+0x294; the sample
-        // loop consumes its HIGH word against the 0x21a output):
-        // 0x101d − T3308[+0x13].
+        // .text+0x6db5-0x6dc9 (UNCONDITIONAL — before the branch):
+        // [0x294] = (0x101d − T3308[+0x13]) << 16. The sample loop consumes
+        // its high word against the 0x21a resonator (imul [ebx+0x296] at
+        // .text+0x682b) and NOTHING rewrites [+0x294] afterwards.
         self.noise_gain = (0x101d_i16).wrapping_sub(t3308(ev.noise_gain_idx));
-        // .text+0x6dcf-0x6df2 (L18 correction — the store was misdirected
-        // to amp5_delta/+0x2a0): `cmp byte [esi+0x10], 0x3c` / `72 1e` jb —
-        // fall-through when the gain index >= 0x3c:
-        //   [+0x294] = acc5 >> 3   (noise gain := voicing amplitude/8)
-        //   [+0x2a8] = acc6 >> 4   (delta6)
-        // The jb lands at 0x1c006df3 = the silence gate's own cite. Without
-        // the overwrite the engine's own +0x13 words (2·AK+0x5c, AK −4..−19
-        // → indices 54..84 → T3308 10361..32767) rail the noise path at
-        // gain −6236..−28642 — the measured noise-dominated renders.
+        // .text+0x6dcf-0x6ded: `cmp byte [esi+0x10], 0x3c` / `72 1e` jb →
+        // 0x1c006df3 (the silence gate). Fall-through (gain idx ≥ 0x3c, the
+        // voiced events) re-stores the POSITIVE-HALF amplitude dwords —
+        //   [ebx+0x2a0] = [ebx+0x29c] >> 3   (amp5 delta = acc5>>3)
+        //   [ebx+0x2a8] = [ebx+0x2a4] >> 4   (amp6 delta = acc6>>4)
+        // The per-sample select reads the high words of exactly these
+        // dwords on the t ≥ 0 side ([ebx+0x2a2]/[ebx+0x2aa] at
+        // .text+0x6488/0x648f; the t < 0 side reads the acc dwords'
+        // [ebx+0x29e]/[ebx+0x2a6] at 0x1c006478/0x1c00647f). So the voiced
+        // positive halves run at T3308/8 and T3308/16; the negative halves
+        // stay full. (The L18 reading that put the >>3 into the noise dword
+        // [+0x294] was wrong: 0x1c006dc9's store precedes the branch, and
+        // the branch's stores are 0x2a0/0x2a8 — reverting that here.)
         if ev.gain_idx >= 0x3c {
-            self.noise_gain = (a5 >> 19) as i16;
+            self.amp5_delta = a5 >> 3;
             self.amp6_delta = a6 >> 4;
         }
 
@@ -670,8 +683,21 @@ impl CtlRenderer {
     }
 }
 
+/// T3308 read at a BYTE offset. The binary consumes every amplitude/gain
+/// table slot with `movzx edi,byte [esi+off]` followed by `mov/movzx ax,
+/// [edi+0x1c003308]` (.text+0x1c006d52 gain, +0x1c006d79/+0x1c006d99 the
+/// amp dwords, +0x1c006dbb the noise dword) — the event byte is a BYTE
+/// index into the 512-byte table, so the effective word index is byte>>1
+/// and odd bytes read the byte-shifted word spanning two entries. This is
+/// why the fn+0x08 writer's ×2 quantizations always emit EVEN bytes (the
+/// cl2 laws, 0x1c205cbb-0x1c205d45). The word-indexed reading
+/// (`T3308[byte]`) made every gain byte ≥ 34 select entries from the
+/// saturated 32767 region (indices 64-79) — the B7 "engine renders its
+/// pad events at full scale" inversion, disproven by the engine's own
+/// runtime state (see `T3308_BYTES`).
 fn t3308(idx: u8) -> i16 {
-    T3308[usize::from(idx)]
+    let b = usize::from(idx);
+    i16::from_le_bytes([T3308_BYTES[b], T3308_BYTES[b + 1]])
 }
 
 /// The noise stream word at position `pos` (mod 2048 — the rewind makes the
@@ -683,6 +709,186 @@ fn noise_word(pos: usize) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B7 differential: the ENGINE'S OWN event table (the winedbg dump at
+    /// SVctl32 .text+0x1c0063a3 — [ebx+0xfa] = the fn+0x08-built table)
+    /// rendered through THIS CTL. If this matches the frozen reference
+    /// WAV, the consumption side is proven and every remaining port-vs-
+    /// reference delta is emission-side. Reads only; writes nothing.
+    #[test]
+    #[ignore]
+    fn engine_table_through_port_ctl_matches_reference() {
+        for (word, slug) in [("banana", "banana"), ("hello", "hello")] {
+            let table = std::fs::read(format!(
+                "/tmp/b7/engine_events_p00_{word}.bin"
+            ))
+            .expect("engine table dump (run /tmp/b7/dump_events.py first)");
+            let events: Vec<CtlEvent> = table
+                .as_chunks::<0x20>()
+                .0
+                .iter()
+                .map(CtlEvent::from_raw)
+                .collect();
+            let out = CtlRenderer::new(CtlFormat::default_11025())
+                .render_events(&events, true);
+            std::fs::write(format!("/tmp/b7/ctl_engine_bytes_{word}.pcm"), &out)
+                .expect("write pcm");
+            let port: Vec<i16> = out
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| i16::from_le_bytes(*c))
+                .collect();
+            // the frozen reference render of the same word
+            let refp = concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../..//svref/svwin/p00_Male_banana.wav"
+            );
+            let _ = slug;
+            let raw = std::fs::read(if word == "banana" {
+                refp.to_string()
+            } else {
+                format!(
+                    "{}/../../..//svref/svwin/p00_Male_{word}.wav",
+                    env!("CARGO_MANIFEST_DIR")
+                )
+            })
+            .expect("reference wav");
+            let mut pos = 12usize;
+            let mut data: Option<&[u8]> = None;
+            while pos + 8 <= raw.len() {
+                let id = &raw[pos..pos + 4];
+                let size = u32::from_le_bytes([
+                    raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7],
+                ]) as usize;
+                if id == b"data" {
+                    data = Some(&raw[pos + 8..pos + 8 + size]);
+                }
+                pos += 8 + size + (size & 1);
+            }
+            let reff: Vec<i16> = data
+                .expect("data chunk")
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| i16::from_le_bytes(*c))
+                .collect();
+            let rms = |x: &[i16]| {
+                (x.iter().map(|&v| f64::from(v) * f64::from(v)).sum::<f64>()
+                    / x.len() as f64)
+                    .sqrt()
+            };
+            // the played event count: exit at the terminator or prev code 1|2
+            let n = port.len().min(reff.len());
+            let maxd = port[..n]
+                .iter()
+                .zip(&reff[..n])
+                .map(|(&p, &r)| (p - r).abs())
+                .max()
+                .unwrap_or(0);
+            println!(
+                "{word}: port_n {} ref_n {} port_rms {:.0} ref_rms {:.0} maxd {maxd} events {}",
+                port.len(),
+                reff.len(),
+                rms(&port),
+                rms(&reff),
+                events.len(),
+            );
+        }
+    }
+
+    /// B7 per-sample bisect: the engine's own banana table through
+    /// `sample_parts` — `(chain_in, branch_dx2, mix)` per core sample for
+    /// the first 300 samples, beside the reference PCM. Whichever column
+    /// diverges first names the stage (excitation/gain/tilt vs resonator
+    /// chain vs the 0x21a noise path).
+    #[test]
+    #[ignore]
+    fn engine_table_sample_bisect() {
+        let table =
+            std::fs::read("/tmp/b7/engine_events_p00_banana.bin").expect("dump");
+        let events: Vec<CtlEvent> = table
+            .as_chunks::<0x20>()
+            .0
+            .iter()
+            .map(CtlEvent::from_raw)
+            .collect();
+        let mut r = CtlRenderer::new(CtlFormat::default_11025());
+        r.begin_utterance();
+        let mut prev_code: Option<u8> = None;
+        let mut samples = Vec::new();
+        let mut ev_stats: Vec<(usize, String, i32)> = Vec::new();
+        'outer: for (ei, ev) in events.iter().skip(5).enumerate() {
+            if ev.row_f1 == 0xff {
+                break;
+            }
+            if matches!(prev_code, Some(1 | 2)) {
+                break;
+            }
+            let wave_a = WAVETABLES[usize::from(ev.wave_a) % 12];
+            let wave_b = WAVETABLES[usize::from(ev.wave_b) % 12];
+            let n = r.apply_event(ev);
+            let mut peak = 0i32;
+            let start = samples.len();
+            for _ in 0..n {
+                let parts = r.sample_parts(wave_a, wave_b);
+                peak = peak.max(parts.2.unsigned_abs() as i32);
+                samples.push(parts);
+                if samples.len() >= 12288 {
+                    break 'outer;
+                }
+            }
+            ev_stats.push((
+                start,
+                format!(
+                    "ev{:3} g{:3} aA{:3} aB{:3} ns{:3} w{}/{} m{:02x} p{:5} peak {peak}",
+                    ei + 5, ev.gain_idx, ev.amp_a_idx, ev.amp_b_idx,
+                    ev.noise_gain_idx, ev.wave_a, ev.wave_b, ev.wave_mix, ev.pitch,
+                ),
+                peak,
+            ));
+            prev_code = Some(ev.code);
+        }
+        for (start, desc, peak) in &ev_stats {
+            if *peak > 2000 {
+                println!("EV {start:5} {desc}");
+            }
+        }
+        let raw = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../..//svref/svwin/p00_Male_banana.wav"
+        ))
+        .expect("reference wav");
+        let mut pos = 12usize;
+        let mut data: Option<&[u8]> = None;
+        while pos + 8 <= raw.len() {
+            let id = &raw[pos..pos + 4];
+            let size = u32::from_le_bytes([
+                raw[pos + 4], raw[pos + 5], raw[pos + 6], raw[pos + 7],
+            ]) as usize;
+            if id == b"data" {
+                data = Some(&raw[pos + 8..pos + 8 + size]);
+            }
+            pos += 8 + size + (size & 1);
+        }
+        let reff: Vec<i16> = data
+            .expect("data chunk")
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| i16::from_le_bytes(*c))
+            .collect();
+        // the reference's units are OUTPUT words: 16-bit mono = one word
+        // per core sample, and each output word = (mix << 3) & 0xffff —
+        // compare reff against mix<<3 >>3 sanity: print raw pairs.
+        for (i, (cin, dx2, mix)) in samples.iter().enumerate() {
+            println!(
+                "{i:4} chain_in {cin:6} dx2 {dx2:6} mix {mix:6} out {:6} ref {:6}",
+                ((*mix as u16 as i32) << 3) as u16 as i16,
+                reff.get(i).copied().unwrap_or(0),
+            );
+        }
+    }
 
     /// The synth plays from event index 5 (the 0x1c0063a9/0x1c0069ca
     /// lead-trim): a list with five trimmed head events renders identical

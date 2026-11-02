@@ -24,7 +24,11 @@
 //     window exactly through it), completion = wrap_max(cursor, window.end)
 //     — or speech_open + the play's own LUT floor for a para that missed
 //     text-identity binding (the walk's order/floor fallback; zero-time
-//     lines are a BUG — ticket scope 2)
+//     lines are a BUG — ticket scope 2). Under a loaded ERRATA sidecar
+//     (ticket A3) a para whose surface identity misses the LUT binds the
+//     sidecar's measured real duration FIRST (the errata band marker,
+//     rebased onto the voice open like an injection — kind para(errata)),
+//     and only a true miss floors.
 //   • scene soundtrack (`is_soundtrack`) = plays its FULL LENGTH as its
 //     line's blocking bed at the ENGINE rate law; the bed runs CONCURRENTLY
 //     under a line-head title (golden f00002@0: "title draws at line
@@ -299,6 +303,12 @@ pub struct Timeline {
     /// blocking IS the real audio (the chain anchor law). Empty = the LUT
     /// is authoritative (zero-delta default).
     injections: BTreeMap<(u16, u16), u16>,
+    /// The ERRATA overlay's rebase table (ticket A3): marker window →
+    /// REAL speech duration in ticks, from `paras::RuntimeWindows::errata_map`
+    /// (the sidecar rows whose surface identity misses both the LUT and the
+    /// injections). Same rebase law as `injections`; the LineRec kind reads
+    /// `para(errata)` so the provenance stays distinct. Empty = no sidecar.
+    errata: BTreeMap<(u16, u16), u16>,
     /// The open line (None between lines).
     line: Option<LineState>,
     /// The play's first speech-open pending flag (OPENING_SPEECH_EPSILON).
@@ -346,6 +356,9 @@ struct LineState {
     /// The marker window the injection resolved from (the LineRec's
     /// provenance evidence).
     marker: Option<(u16, u16)>,
+    /// The marker came from the ERRATA overlay (ticket A3), not the
+    /// injection table — the LineRec kind prints `para(errata)`.
+    errata: bool,
     /// The floor duration for a para that missed text-identity binding
     /// (the walk resolves it from the play's own LUT — its shortest
     /// window; zero-time lines are a BUG after ticket 001).
@@ -389,6 +402,7 @@ impl Default for Timeline {
             tick: 0,
             clock: None,
             injections: BTreeMap::new(),
+            errata: BTreeMap::new(),
             line: None,
             first_speech: true,
             after_exit: false,
@@ -786,11 +800,25 @@ impl Timeline {
     /// the real audio from where it actually sounds (the LUT window it
     /// replaced is kept as the LineRec's marker evidence). Without the
     /// table this is the verbatim LUT bind (zero-delta).
+    ///
+    /// ERRATA (ticket A3): the same rebase law when the resolved window is
+    /// an [`Timeline::set_duration_errata`] marker — the walk binds the
+    /// sidecar's measured real duration, the LineRec kind reads
+    /// `para(errata)`. The errata map is consulted first; the bands are
+    /// disjoint so a pair can never resolve through both.
     pub fn bind_para(&mut self, window: Option<(u16, u16)>, floor: Option<u16>) {
         if let Some(st) = self.line.as_mut() {
             let mut window = window;
             if let Some(w) = window {
-                if let Some(&ticks) = self.injections.get(&w) {
+                if let Some(&ticks) = self.errata.get(&w) {
+                    // THE ERRATA OVERLAY (ticket A3): same rebase law as the
+                    // injections — the para's blocking IS its real audio —
+                    // with its own LineRec kind (para(errata)).
+                    window = Some((st.start, st.start.wrapping_add(ticks)));
+                    st.injected_ticks = Some(ticks);
+                    st.marker = Some(w);
+                    st.errata = true;
+                } else if let Some(&ticks) = self.injections.get(&w) {
                     window = Some((st.start, st.start.wrapping_add(ticks)));
                     st.injected = true;
                     st.injected_ticks = Some(ticks);
@@ -813,6 +841,13 @@ impl Timeline {
     /// default.
     pub fn set_duration_injections(&mut self, inj: BTreeMap<(u16, u16), u16>) {
         self.injections = inj;
+    }
+
+    /// Install the ERRATA overlay's rebase table (ticket A3):
+    /// `paras::RuntimeWindows::errata_map` from the opt-in sidecar. Empty
+    /// (or never called) = no errata — the LUT/injection laws stand.
+    pub fn set_duration_errata(&mut self, errata: BTreeMap<(u16, u16), u16>) {
+        self.errata = errata;
     }
 
     /// Bind a STAGE-DIRECTION line's pacing window (ticket A1): the
@@ -905,7 +940,9 @@ impl Timeline {
         } else if st.bed_end.is_some() && !has_text {
             "stage/bed"
         } else if has_text {
-            if st.injected {
+            if st.errata {
+                "para(errata)"
+            } else if st.injected {
                 "para(injected)"
             } else if st.window.is_some() {
                 "para"
@@ -1091,6 +1128,30 @@ mod tests {
         assert_eq!(t.lines.last().unwrap().kind, "para(floored)");
         assert_eq!(t.lines.last().unwrap().speech_open, Some(0));
         assert_eq!(t.tick(), 30, "speech_open + floor (never zero-time)");
+    }
+
+    #[test]
+    fn errata_marker_rebases_and_prints_its_own_kind() {
+        // Ticket A3: the errata overlay binds the sidecar's measured
+        // duration — rebased onto the voice open like an injection, with
+        // the para(errata) LineRec kind (the provenance print).
+        let mut t = primed_at(1701);
+        t.set_duration_errata(
+            [((crate::paras::ERRATA_BASE, crate::paras::ERRATA_BASE + 49), 49)]
+                .into_iter()
+                .collect(),
+        );
+        t.begin_line(true);
+        t.bind_para(Some((crate::paras::ERRATA_BASE, crate::paras::ERRATA_BASE + 49)), None);
+        t.stamp_for(&cmd(7, &[6]), false);
+        t.text_crossed();
+        t.close_line(true);
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.kind, "para(errata)", "the errata kind is the provenance print");
+        assert_eq!(rec.marker, Some((crate::paras::ERRATA_BASE, crate::paras::ERRATA_BASE + 49)));
+        assert_eq!(rec.window, Some((1701, 1750)), "rebased onto the arrival/voice open");
+        assert_eq!(rec.speech_open, Some(1701));
+        assert_eq!(t.tick(), 1750, "the para blocks its REAL 49-tick audio");
     }
 
     #[test]
