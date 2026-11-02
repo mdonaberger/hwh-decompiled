@@ -24,6 +24,7 @@ use super::eng_data::{
     AF_FRIC, AH_ENDPOINT, GLIDE_ENDPOINTS, GLIDE_FACTORS, T206004, T206104, T206204, T206304,
     T2065CE, T2065D8, T20661E, T4_AVBYTE_F, T4_AVBYTE_M,
 };
+use super::eng_data::NASAL_HL;
 use super::engine_tables::T4_PHONEMES;
 use super::pitch_reader::Window;
 use super::record::PhonemeRecord;
@@ -91,10 +92,23 @@ pub struct Ctx {
     pub core_rate: i32,
     /// +0x2f8 VMode (the 1/2/else slew branch).
     pub vmode: i16,
-    /// +0x88/+0x8a/+0x8c: the AV/AH/AF bias cursor adders.
+    /// +0x88/+0x8a/+0x8c: the AV/AH/AF bias cursor adders (0x1c2057b9:
+    /// AV_buf[0x1c251798] += arg+0x88; AH_buf[0x1c251784] += arg+0x8a;
+    /// AF_buf[0x1c251778] += arg+0x8c; the buffer pointer table
+    /// 0x1c204790-0x1c204860). The sync maps arg+0x88 ← row word w24,
+    /// arg+0x8a ← w25, arg+0x8c ← w26 = the port preset indices
+    /// 22/23/24 (0x1c205157-0x1c2051d4).
     pub avb: i16,
     pub ahb: i16,
     pub afb: i16,
+    /// The glide-seed ctx words (the per-phoneme rec+0x34 = word + 3,
+    /// 0x1c204c71-0x1c204cd7): F/B+K1/Q1 ← arg+0x62 (row word w20),
+    /// AV ← arg+0x82 (w21), AH ← arg+0x84 (w22), AF/AK ← arg+0x86
+    /// (w23). Port preset indices 18/19/20/21.
+    pub seed_fb: i16,
+    pub seed_av: i16,
+    pub seed_ah: i16,
+    pub seed_af: i16,
     /// +0x90/+0x92/+0x94: B1/B2/B3 percent (the /0x64 laws).
     pub b1p: i16,
     pub b2p: i16,
@@ -126,6 +140,12 @@ struct SlotRecord {
     start: i32,
     /// +0xc: glide target (armed from +0x1c).
     target: i32,
+    /// +0x10/+0x14: the arm's shadow pair — [0x10] = old start, [0x14] =
+    /// old target (0x1c20301a/0x1c203026). AH's +0x14 is READ by the
+    /// sibilant start law (0x1c203517); the +0x10 readers sit in the
+    /// fn+0x04 param path (0x1c201e42) outside the amplitude stage.
+    shadow10: i32,
+    shadow14: i32,
     /// +0x18: the new target (the T4 row of the next phoneme / the
     /// per-phoneme amplitude setup 0x1c2030e0 + 0x1c249a50).
     tgt_new: i32,
@@ -154,6 +174,8 @@ impl SlotRecord {
         SlotRecord {
             start: level,
             target: level,
+            shadow10: level,
+            shadow14: level,
             tgt_new: level,
             tgt_new2: level,
             glide_a: level,
@@ -217,6 +239,50 @@ impl Fn08Emitter {
         }
     }
 
+    /// The per-phoneme default reset (SVENG32 0x1c204c1d-0x1c204c43, run
+    /// for ALL 17 records before the seed overrides and the setup calls):
+    /// blend_k=50, hold=25, len=75, sel_a=sel_b=7, seed=3. The glide
+    /// state (start/target/shadows/tgt/glide) is NOT touched — it is the
+    /// cross-phoneme continuity.
+    pub(crate) fn reset_phoneme(&mut self) {
+        for r in &mut self.recs {
+            r.blend_k = 50;
+            r.hold_pct = 25;
+            r.len_pct = 75;
+            r.sel_a = 7;
+            r.sel_b = 7;
+            r.seed = 3;
+        }
+    }
+
+    /// The per-phoneme seed overrides (SVENG32 0x1c204c71-0x1c204cd7):
+    /// rec+0x34 = the ctx word + 3 for F1/F2/F3/B1/B2/B3/K1/Q1
+    /// (word[arg+0x62] = the F/B seed word), AV (word[arg+0x82]),
+    /// AH (word[arg+0x84]) and AF/AK (word[arg+0x86]); TL/DI/MH/MW/F0
+    /// keep the reset 3. The sync maps the words from the personality
+    /// row: arg+0x62 ← w20, arg+0x82 ← w21, arg+0x84 ← w22, arg+0x86 ←
+    /// w23 (row words = port preset index + 2; 0x1c2051db-0x1c2051e7).
+    /// All 20 shipped rows carry 0 in w18..w21, so every seed lands on
+    /// the row-3 factor table today; the law is wired for exactness.
+    pub(crate) fn apply_seeds(&mut self, ctx: &Ctx) {
+        for &s in &[
+            slot::F1,
+            slot::B1,
+            slot::F2,
+            slot::B2,
+            slot::F3,
+            slot::B3,
+            slot::K1,
+            slot::Q1,
+        ] {
+            self.recs[s].seed = i32::from(ctx.seed_fb) + 3;
+        }
+        self.recs[slot::AV].seed = i32::from(ctx.seed_av) + 3;
+        self.recs[slot::AH].seed = i32::from(ctx.seed_ah) + 3;
+        self.recs[slot::AF].seed = i32::from(ctx.seed_af) + 3;
+        self.recs[slot::AK].seed = i32::from(ctx.seed_af) + 3;
+    }
+
     /// The per-phoneme transient decode (the window bytes):
     /// `voiced` = dword[R+0x12] & 0x8000 (byte[0x1c252071]&0x80);
     /// `emphasis` = byte[WORK+0x55]&2 [VERIFY-emphasis-flag — default off];
@@ -236,10 +302,13 @@ impl Fn08Emitter {
     /// setup_amplitudes`], SVENG32 0x1c2030e0 + 0x1c249a50), which also
     /// arms its slots AFTER this load, exactly as the binary's call order
     /// 0x1c204c56 → 0x1c204c5f → 0x1c204c6c does.
-    pub fn load_targets(&mut self, next_code: u8) {
-        // arm: [+8]=[+0x18]; [+0xc]=[+0x1c]; [+0x20]=[+0x24] (0x1c203010)
+    pub fn load_targets(&mut self, next_code: u8, p_ctx: u32, p_code: u8) {
+        // arm: [+0x10]=[+8]; [+0x14]=[+0xc]; [+8]=[+0x18]; [+0xc]=[+0x1c];
+        // [+0x20]=[+0x24] (0x1c203010)
         for &s in &slot::FB {
             let r = &mut self.recs[s];
+            r.shadow10 = r.start;
+            r.shadow14 = r.target;
             r.start = r.tgt_new;
             r.target = r.tgt_new2;
             r.glide_a = r.glide_b;
@@ -270,6 +339,40 @@ impl Fn08Emitter {
             self.recs[slot::B3].tgt_new = b3;
             self.recs[slot::B3].tgt_new2 = b3;
         }
+        // the nasal/sonorant F/B hold-len law (SVENG32 0x1c2037a0-0x1c203895,
+        // called from the formant path 0x1c202402): when P.ctx bit 4 is
+        // set, look P.code up in the 21-entry hold/len table 0x1c24d420
+        // (3-byte rows); P.ctx bits 30/31 → hold −10, len −15; clamp hold
+        // [0, 0x5f], len [dx+5, 0x64]; write hold/len to all six F/B
+        // records; P code 0x23 → B1/F1 hold 50, len 95 (0x1c203870-88e).
+        if p_ctx & 0x10 != 0 {
+            let row = NASAL_HL
+                .iter()
+                .find(|&&(c, _, _)| u32::from(c) == u32::from(p_code))
+                .copied()
+                .unwrap_or((p_code, 0, 0));
+            let mut hold = i32::from(row.1);
+            let mut len = i32::from(row.2);
+            if p_ctx & 0xc000_0000 != 0 {
+                hold -= 10; // 0x1c2037fa
+                len -= 15; // 0x1c2037fe
+            }
+            hold = hold.min(0x5f).max(0); // 0x1c203802-0x1c203811
+            len = len.min(0x64); // 0x1c203817-0x1c20381d
+            len = len.max(hold + 5); // 0x1c203824-0x1c20382b
+            for &s in &[
+                slot::B1, slot::F1, slot::B2, slot::F2, slot::B3, slot::F3,
+            ] {
+                self.recs[s].hold_pct = hold;
+                self.recs[s].len_pct = len;
+            }
+            if p_code == 0x23 {
+                self.recs[slot::B1].hold_pct = 50;
+                self.recs[slot::F1].hold_pct = 50;
+                self.recs[slot::B1].len_pct = 95;
+                self.recs[slot::F1].len_pct = 95;
+            }
+        }
     }
 
     /// The per-phoneme amplitude setup (SVENG32 0x1c2030e0-0x1c20375e for
@@ -285,10 +388,12 @@ impl Fn08Emitter {
     /// the class-table family for the +0x16 AV column (the ring builder's
     /// table pointer; the port's default voice is male
     /// [VERIFY-family-selector]).
-    pub fn setup_amplitudes(&mut self, w: &Window, male: bool) {
-        // -- arm AV + AH (0x1c2030e3-0x1c2030fa) -------------------------
+    pub fn setup_amplitudes(&mut self, w: &Window, male: bool, ctx: &Ctx) {
+        // -- arm AV + AH (0x1c203010, called at 0x1c2030e3/0x1c2030f0) --
         for &s in &[slot::AV, slot::AH] {
             let r = &mut self.recs[s];
+            r.shadow10 = r.start;
+            r.shadow14 = r.target;
             r.start = r.tgt_new;
             r.target = r.tgt_new2;
             r.glide_a = r.glide_b;
@@ -350,6 +455,11 @@ impl Fn08Emitter {
         if w.p_code == 0x3f || w.next_code == 0x3f {
             self.recs[slot::AV].sel_b = 1; // P/R+1 code DX (0x1c203179/0x1c203191)
         }
+        // the AV hold/len per-phoneme defaults (0x1c20319b-0x1c2031ac,
+        // unconditional): AV +0x38 = 0 and +0x3c = 75 EVERY phoneme —
+        // the sibilant /s/ tail below is the only override.
+        self.recs[slot::AV].hold_pct = 0;
+        self.recs[slot::AV].len_pct = 75;
 
         // -- AH (slot 9): 0x1c20327d + 0x1c2032ae-0x1c203325 -------------
         let mut ah_start = 0; // 0x1c20327d: dword[0x1c2519e8] = 0
@@ -393,8 +503,10 @@ impl Fn08Emitter {
                     cur6e = 7;
                 }
             }
-            if w.p_flags & 0x0800_0000 != 0 && w.p_flags & 0x10 == 0 {
-                // byte[0x1c2520db] & 8 [VERIFY-pflags-db] + 0x1c2033b3-0x1c2033c5
+            if w.prev2_ctx & 0x0800_0000 != 0 && w.p_flags & 0x10 == 0 {
+                // 0x1c2033b3-0x1c2033c5: byte[0x1c2520db] & 8 = R-2.ctx
+                // bit 27 (the R-2 window copy, 0x1c204a31-0x1c204a34)
+                // && P.flags bit 4 clear → cur6e −= 1.
                 cur6e -= 1;
             }
             if w.prev_ctx & 1 != 0 {
@@ -425,39 +537,67 @@ impl Fn08Emitter {
             if w.p_ctx & 0x80000 != 0 && w.prev_ctx & 2 != 0 {
                 cur52 += if w.p_code == 0x36 { 6 } else { 1 };
             }
-            // word[arg+0x56] ∈ {0,3} + stress laws 0x1c20349e-0x1c2034d4
-            // [VERIFY-ring-56] — the port cannot read the ring header word
-            // here; the stress adds ride P.flags only:
-            if w.p_flags & 0x10 == 0 && w.p_flags & 4 != 0 {
-                cur6e += 4; // the two +2 adds collapse (0x1c2034ba-0x1c2034d4)
+            // the stress pair 0x1c20349e-0x1c2034d4: word[arg+0x56] (the
+            // tract word, sync 0x1c2050da) must be 0 or 3; R-1.ctx bit 10
+            // clear; and the block-entry ebx (P.ctx & 0x10002000) nonzero
+            // → +2; then a second +2 when P.flags bit 4 is clear and
+            // P.flags bit 2 is set (0x1c2034c2-0x1c2034d4).
+            if (ctx.tract == 0 || ctx.tract == 3)
+                && w.prev_ctx & 0x400 == 0
+                && (w.p_ctx & 0x1000_2000 != 0)
+            {
+                cur6e += 2;
+                if w.p_flags & 0x10 == 0 && w.p_flags & 4 != 0 {
+                    cur6e += 2;
+                }
             }
-            // word[arg+0x4c] == 3 → sar 1 [VERIFY-ring-4c] — not portable
-            // here; skipped.
+            // word[arg+0x4c] (the style word, sync 0x1c2050ca) == 3 →
+            // cur6e >>= 1 (0x1c2034dc-0x1c2034e3).
+            if ctx.style == 3 {
+                cur6e >>= 1;
+            }
             if cur6e > 0 {
-                // 0x1c2034f9-0x1c20350f: AH start = T2065D8[cursor52]
+                // 0x1c2034f9-0x1c20350f: AH START = T2065D8[cursor52]
+                // ([0x1c2519d8] = AHrec+0x8 — the glide_a walk target).
                 let cs = usize::try_from(cur52).unwrap_or(255).min(255);
-                self.recs[slot::AH].tgt_new = i32::from(T2065D8[cs]);
+                self.recs[slot::AH].start = i32::from(T2065D8[cs]);
                 if w.prev_ctx & 0x40 != 0 {
-                    // 0x1c203515-0x1c20351c: AH start = AHrec+0x14
-                    // [VERIFY-ah-14] — the port keeps the tabled value.
+                    // 0x1c203515-0x1c20351c: AH start = AHrec+0x14 (the
+                    // arm's old-target shadow, 0x1c203026).
+                    self.recs[slot::AH].start = self.recs[slot::AH].shadow14;
                 }
                 self.recs[slot::AH].sel_a = 2; // 0x1c203521
                 self.recs[slot::AH].target = 0; // 0x1c203536 (AHrec+0xc = 0)
                 self.recs[slot::AH].hold_pct = 0; // 0x1c20352d-0x1c20353b (AHrec+0x38)
-                // len = min(0x64, (20*cur6e + 50)/F) (0x1c203540-0x1c203566)
+                // len = min(0x64, (20*cur6e + 50)/F) (0x1c203540-0x1c20355e)
                 let f = i32::from(w.frames).max(1);
                 self.recs[slot::AH].len_pct = ((cur6e * 20 + 50) / f).min(0x64);
-                // the /s/ tail (0x1c20356b-0x1c2035d7): AV raw target != 0
-                // && R-1.ctx bit 26 → zero AV start + the AH sel, and AV
-                // hold/len from the AH len.
-                if w.prev_ctx & 0x0400_0000 != 0 {
-                    self.recs[slot::AV].start = 0; // 0x1c20358c (AVrec+8)
-                    self.recs[slot::AH].sel_a = 0; // 0x1c203582
-                    self.recs[slot::AV].sel_a = 0; // 0x1c20359b
+                // 0x1c20355f: B2 rec+0x8 (start) += 0x64.
+                self.recs[slot::B2].start += 0x64;
+                // the /s/ tail (0x1c20356b-0x1c2035d7), gated on
+                // R-1.ctx bit 18 (esi = [0x1c252064] & 0x40000, live from
+                // 0x1c203400 to the 0x1c20356b test):
+                if w.prev_ctx & 0x40000 != 0 {
+                    if w.prev_ctx & 0x0400_0000 != 0 {
+                        // 0x1c20356f-0x1c203578: B3 glide_a += 150
+                        self.recs[slot::B3].glide_a += 0x96;
+                    }
+                    // 0x1c203587-0x1c20359b: the sel clears
+                    self.recs[slot::AH].sel_a = 0;
+                    self.recs[slot::AV].start = 0; // AVrec+0x8
+                    self.recs[slot::B2].sel_a = 0;
+                    self.recs[slot::B1].sel_a = 0;
+                    self.recs[slot::AV].sel_a = 0;
+                    // 0x1c2035a0-0x1c2035d7: AV/B1/B2 hold = AH len −
+                    // 400/frames (≥ 0); AV/B1/B2 len = AH len.
                     let derived = (self.recs[slot::AH].len_pct - 400 / f).max(0);
-                    self.recs[slot::AV].hold_pct = derived; // 0x1c251ae8
-                    self.recs[slot::AV].len_pct = self.recs[slot::AH].len_pct;
-                    // 0x1c251aec
+                    self.recs[slot::B2].hold_pct = derived;
+                    self.recs[slot::B1].hold_pct = derived;
+                    self.recs[slot::AV].hold_pct = derived;
+                    let al = self.recs[slot::AH].len_pct;
+                    self.recs[slot::B2].len_pct = al;
+                    self.recs[slot::B1].len_pct = al;
+                    self.recs[slot::AV].len_pct = al;
                 }
             }
         }
@@ -477,7 +617,12 @@ impl Fn08Emitter {
 
         // -- TL (slot 13): 0x1c203657 arm + 0x1c203673-0x1c2036f4 --------
         {
+            // the TL arm (0x1c203010 at 0x1c20366e) + the TL tgt law
+            // (0x1c203673-0x1c2036f4: the value << 8 into tgt_new AND
+            // tgt_new2 at 0x1c2036f4/0x1c20370a).
             let r = &mut self.recs[slot::TL];
+            r.shadow10 = r.start;
+            r.shadow14 = r.target;
             r.start = r.tgt_new;
             r.target = r.tgt_new2;
             r.glide_a = r.glide_b;
@@ -504,20 +649,43 @@ impl Fn08Emitter {
             r.tgt_new2 = r.tgt_new;
             r.sel_a = 3; // 0x1c251c3c (0x1c2036dc-0x1c2036ef)
             r.sel_b = 3; // 0x1c251c40
+            r.blend_k = 50; // 0x1c251c38 = 0x32 (0x1c203736)
         }
 
-        // -- DI (slot 14): armed at 0x1c203657; its blend k stays the 50
-        //    default (no override decoded) [VERIFY-di-law] ---------------
+        // -- the TL glide_b continuity blend (0x1c203720-0x1c203758):
+        //    glide_b = old target + ((tgt_new<<8) − old target)·50/100
+        //    (the esi<<8 delta × 25·5/100 path, idiv truncation).
+        {
+            let r = &mut self.recs[slot::TL];
+            // r.tgt_new already carries the <<8 (0x1c2036f4 store); the
+            // blend reloads it shifted (0x1c2036e1 → 0x1c203720).
+            let blend = blend100(r.tgt_new.wrapping_sub(r.target), 50);
+            r.glide_b = r.target.wrapping_add(blend);
+        }
+
+        // -- DI (slot 14): armed at 0x1c203657 (0x1c203010), then its own
+        //    glide_b blend at 0x1c2036fa-0x1c203730 with blend_k = DI
+        //    +0x28 (the reset 50; no override decoded).
         {
             let r = &mut self.recs[slot::DI];
+            r.shadow10 = r.start;
+            r.shadow14 = r.target;
             r.start = r.tgt_new;
             r.target = r.tgt_new2;
             r.glide_a = r.glide_b;
+        }
+        {
+            let r = &mut self.recs[slot::DI];
+            let blend =
+                blend100(r.tgt_new.wrapping_sub(r.target), i32::from(r.blend_k));
+            r.glide_b = r.target.wrapping_add(blend);
         }
 
         // -- AF/K1/Q1/AK (0x1c249a50 head, 0x1c249a8b-0x1c249bcb) --------
         for &s in &[slot::K1, slot::Q1, slot::AF, slot::AK] {
             let r = &mut self.recs[s];
+            r.shadow10 = r.start;
+            r.shadow14 = r.target;
             r.start = r.tgt_new;
             r.target = r.tgt_new2;
             r.glide_a = r.glide_b;
@@ -573,6 +741,15 @@ impl Fn08Emitter {
         self.recs[slot::K1].blend_k = 50; // 0x1c251b18
         self.recs[slot::Q1].blend_k = 50; // 0x1c251b58
         self.recs[slot::AK].blend_k = 50; // 0x1c251a48
+        // the K1/Q1/AK/AF glide_b continuity blends (0x1c249fa7-0x1c24a030,
+        // the same old-target + (tgt_new − old target)·blend/100 idiv as
+        // AV/AH; blend order AF → K1 → Q1 → AK).
+        for &s in &[slot::AF, slot::K1, slot::Q1, slot::AK] {
+            let r = &mut self.recs[s];
+            let blend =
+                blend100(r.tgt_new.wrapping_sub(r.target), i32::from(r.blend_k));
+            r.glide_b = r.target.wrapping_add(blend);
+        }
     }
 
     /// Fill the 17 value buffers for `frames` frames (0x1c2038a0 per slot +
@@ -1006,6 +1183,85 @@ pub fn smooth_pitch(events: &mut [CtlEvent], up: i16, down: i16) {
     }
 }
 
+/// L16 scratch (`--ignored` probes only): mirrors `emit_utterance`'s
+/// per-phoneme setup flow and dumps, for every phoneme, the window
+/// bytes and the glide-relevant slot records plus the filled AV/AH/AF
+/// frames — the instruction-diff surface for the glide-blend law
+/// (SVENG32 0x1c203010-0x1c2038a0).
+#[doc(hidden)]
+pub fn setup_trace(
+    phonemes: &[PhonemeRecord],
+    ctx: &Ctx,
+    _classes: &[u16],
+) -> Vec<String> {
+    let mut em = Fn08Emitter::new();
+    let mut lines: Vec<String> = Vec::new();
+    for (ri, rec) in phonemes.iter().enumerate() {
+        if rec.code == super::record::CODE_END {
+            break;
+        }
+        let feat = u32::from(rec.code).min(109);
+        if T4_PHONEMES[feat as usize].feature & 0x0010_0000 != 0 {
+            continue;
+        }
+        let next_code = phonemes
+            .iter()
+            .skip(ri + 1)
+            .find(|p| {
+                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+            })
+            .map_or(0x1bu8, |p| p.code as u8);
+        em.reset_phoneme();
+        em.apply_seeds(ctx);
+        em.begin_phoneme(rec.context, false, None);
+        em.load_targets(next_code, rec.context, rec.code as u8);
+        let w = super::pitch_reader::Window::at(phonemes, ri);
+        em.setup_amplitudes(&w, true, ctx);
+        let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
+        em.fill_buffers(frames, ctx);
+        let mut evs: Vec<String> = Vec::new();
+        for k in 0..frames {
+            let ev = em.frame(k, rec.code as u8, ctx);
+            evs.push(format!(
+                "k{} g{} aA{} aB{} nG{} AV{} AH{} AF{}",
+                k, ev.gain_idx, ev.amp_a_idx, ev.amp_b_idx, ev.noise_gain_idx,
+                em.bufs[slot::AV][k], em.bufs[slot::AH][k], em.bufs[slot::AF][k]
+            ));
+        }
+        let snap = |s: usize| -> String {
+            let r = &em.recs[s];
+            format!(
+                "{}[st{} tg{} n{} n2{} ga{} gb{} k{} a{} b{} h{} l{}]",
+                s, r.start, r.target, r.tgt_new, r.tgt_new2, r.glide_a, r.glide_b,
+                r.blend_k, r.sel_a, r.sel_b, r.hold_pct, r.len_pct
+            )
+        };
+        let bufv = |s: usize| -> String {
+            let b = &em.bufs[s];
+            let f = frames.min(b.len());
+            b[..f].iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",")
+        };
+        lines.push(format!(
+            "PH {:3} code={:#04x} dur={} frames={} voiced={} | win P={:#04x}/{:08x} R-1={:#04x}/{:08x} R+1={:#04x}/{:08x} R+2={:#04x}/{:08x} R-1fl={:08x} Pfl={:08x}",
+            ri, rec.code, rec.duration_ms, frames, em.voiced,
+            w.p_code, w.p_ctx, w.prev_code, w.prev_ctx, w.next_code, w.next_ctx,
+            w.next2_code, w.next2_ctx, w.prev_flags, w.p_flags,
+        ));
+        lines.push(format!(
+            "   {} {} {} {} {} {}",
+            snap(slot::AV), snap(slot::AH), snap(slot::AF),
+            snap(slot::TL), snap(slot::DI), snap(slot::AK)
+        ));
+        lines.push(format!("   AV: {}", bufv(slot::AV)));
+        lines.push(format!("   AH: {}", bufv(slot::AH)));
+        lines.push(format!("   AF: {}", bufv(slot::AF)));
+        for chunk in evs.chunks(6) {
+            lines.push(format!("   EV {}", chunk.join(" | ")));
+        }
+    }
+    lines
+}
+
 /// The whole fn+0x08 pipeline over one utterance's phoneme records:
 /// per-phoneme targets/buffers/frames + the terminator + the pitch passes.
 /// Records whose T4 feature carries the no-render bit (0x0010_0000 — the
@@ -1037,14 +1293,19 @@ pub fn emit_utterance(
             .map_or(0x1bu8, |p| p.code as u8);
         let class = classes.get(ri).copied().unwrap_or(0);
         let prev_class = if ri > 0 { classes.get(ri - 1).copied().unwrap_or(0) } else { 0 };
+        // the per-phoneme prep order (SVENG32 0x1c204bf0-0x1c204cd7): the
+        // 17-record default reset, then the seed overrides, then the
+        // window copy + the setup calls.
+        em.reset_phoneme();
+        em.apply_seeds(ctx);
         em.begin_phoneme(rec.context, false, None);
-        em.load_targets(next_code);
+        em.load_targets(next_code, rec.context, rec.code as u8);
         // the per-phoneme amplitude setup (0x1c2030e0 + 0x1c249a50): the
         // literal window globals, R±1/R±2 neighbours included (0x1c204a26-
         // 0x1c204bc7). Male class-table family = the port's default voice
         // [VERIFY-family-selector].
         let w = super::pitch_reader::Window::at(phonemes, ri);
-        em.setup_amplitudes(&w, true);
+        em.setup_amplitudes(&w, true, ctx);
         let _ = (class, prev_class);
         let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
         em.fill_buffers(frames, ctx);
@@ -1232,5 +1493,168 @@ mod tests {
         let ev = CtlEvent::from_raw(&t);
         assert_eq!(ev.row_f1, 0xff); // byte[+0x00] — the synth's exit test
         assert_eq!(ev.pitch, 0xffff);
+    }
+
+    // ---- L16: the glide-blend decode (SVENG32 0x1c203010-0x1c2038a0) ----
+
+    fn blank_window() -> super::super::pitch_reader::Window {
+        super::super::pitch_reader::Window::default()
+    }
+
+    #[test]
+    fn arm_copies_the_shadow_pair_and_glides() {
+        // 0x1c203010: [0x10]=old start; [0x8]=tgt_new; [0x14]=old target;
+        // [0xc]=tgt_new2; [0x20]=glide_b.
+        let mut em = Fn08Emitter::new();
+        let ctx = Ctx::default();
+        em.recs[slot::AV].start = 11;
+        em.recs[slot::AV].target = 13;
+        em.recs[slot::AV].tgt_new = 35;
+        em.recs[slot::AV].tgt_new2 = 32;
+        em.recs[slot::AV].glide_b = 17;
+        em.setup_amplitudes(&blank_window(), true, &ctx);
+        // the arm runs BEFORE the law recomputes tgt_new — the AV law then
+        // overwrites tgt_new from the (blank) window; the shadows keep the
+        // pre-arm pair regardless.
+        assert_eq!(em.recs[slot::AV].shadow10, 11);
+        assert_eq!(em.recs[slot::AV].shadow14, 13);
+        assert_eq!(em.recs[slot::AV].start, 35);
+        assert_eq!(em.recs[slot::AV].target, 32);
+        assert_eq!(em.recs[slot::AV].glide_a, 17);
+    }
+
+    #[test]
+    fn per_phoneme_reset_restores_glide_defaults() {
+        // 0x1c204c1d-0x1c204c43: blend 50, hold 25, len 75, sels 7,
+        // seed 3 — every record, every phoneme.
+        let mut em = Fn08Emitter::new();
+        em.recs[slot::AV].blend_k = 65;
+        em.recs[slot::AV].sel_a = 2;
+        em.recs[slot::AV].hold_pct = 41;
+        em.recs[slot::AV].len_pct = 90;
+        em.recs[slot::AV].seed = 6;
+        em.recs[slot::B2].sel_b = 5;
+        em.recs[slot::B2].len_pct = 12;
+        em.reset_phoneme();
+        for s in 0..17 {
+            assert_eq!(em.recs[s].blend_k, 50, "blend {s}");
+            assert_eq!(em.recs[s].hold_pct, 25, "hold {s}");
+            assert_eq!(em.recs[s].len_pct, 75, "len {s}");
+            assert_eq!(em.recs[s].sel_a, 7, "sel_a {s}");
+            assert_eq!(em.recs[s].sel_b, 7, "sel_b {s}");
+            assert_eq!(em.recs[s].seed, 3, "seed {s}");
+        }
+        // the glide continuity fields survive the reset
+        em.recs[slot::AV].start = 99;
+        em.reset_phoneme();
+        assert_eq!(em.recs[slot::AV].start, 99);
+    }
+
+    #[test]
+    fn seed_overrides_add_three_to_ctx_words() {
+        // 0x1c204c71-0x1c204cd7: rec+0x34 = ctx word + 3.
+        let mut em = Fn08Emitter::new();
+        let mut ctx = Ctx::default();
+        ctx.seed_av = -2;
+        ctx.seed_ah = -4;
+        ctx.seed_af = -8;
+        ctx.seed_fb = 0;
+        em.apply_seeds(&ctx);
+        assert_eq!(em.recs[slot::AV].seed, 1);
+        assert_eq!(em.recs[slot::AH].seed, -1); // fill clamps to row 0
+        assert_eq!(em.recs[slot::AF].seed, -5);
+        assert_eq!(em.recs[slot::AK].seed, -5);
+        assert_eq!(em.recs[slot::F1].seed, 3);
+        assert_eq!(em.recs[slot::Q1].seed, 3);
+        assert_eq!(em.recs[slot::TL].seed, 3); // TL/DI keep the reset 3
+        assert_eq!(em.recs[slot::DI].seed, 3);
+    }
+
+    #[test]
+    fn tl_and_di_glide_b_take_the_continuity_blend() {
+        // 0x1c203720-0x1c203758: TL glide_b = old target +
+        // ((tgt_new<<8) − old target)·50/100 (idiv trunc); DI at
+        // 0x1c2036fa-0x1c203730 with its own +0x28 blend_k.
+        let mut em = Fn08Emitter::new();
+        em.recs[slot::TL].target = 15;
+        em.recs[slot::TL].tgt_new = 12; // the law shifts <<8 in setup
+        em.recs[slot::DI].tgt_new2 = 40; // the arm re-targets from +0x1c
+        em.recs[slot::DI].tgt_new = 0;
+        em.recs[slot::DI].blend_k = 50;
+        em.setup_amplitudes(&blank_window(), true, &Ctx::default());
+        // the blank window's R+1.ctx has no bit 27 → the TL law drops to
+        // v = 8 → tgt_new = 2048 (0x1c203689); glide_b = 15 + (2048−15)/2
+        assert_eq!(em.recs[slot::TL].tgt_new, 2048);
+        assert_eq!(em.recs[slot::TL].glide_b, 15 + (2048 - 15) / 2);
+        // DI: glide_b = 40 + (0 − 40)/2 = 20
+        assert_eq!(em.recs[slot::DI].glide_b, 20);
+    }
+
+    #[test]
+    fn av_hold_is_forced_to_zero_len_75_every_phoneme() {
+        // 0x1c20319b-0x1c2031ac: AV +0x38 = 0, +0x3c = 75, unconditional.
+        let mut em = Fn08Emitter::new();
+        em.recs[slot::AV].hold_pct = 41;
+        em.recs[slot::AV].len_pct = 90;
+        em.setup_amplitudes(&blank_window(), true, &Ctx::default());
+        assert_eq!(em.recs[slot::AV].hold_pct, 0);
+        assert_eq!(em.recs[slot::AV].len_pct, 75);
+    }
+
+    #[test]
+    fn sibilant_writes_ah_start_and_the_shadow14_fallback() {
+        // Block entry (0x1c203331): R-1.ctx & 0x40040 and P.ctx &
+        // 0x10002000. Case A: R-1.ctx bit 6 only → AH START = +0x14
+        // (0x1c203517), sel_a stays 2 (no /s/ tail: bit 18 clear);
+        // B2 start += 100 (0x1c20355f).
+        let mut em = Fn08Emitter::new();
+        let mut w = blank_window();
+        w.prev_ctx = 0x40; // bit 6 only
+        w.p_ctx = 0x10002000;
+        // the arm (0x1c203010) copies the PRE-ARM target into +0x14 — the
+        // previous phoneme's tgt_new2 must sit in `target` for the
+        // sibilant law to read 29.
+        em.recs[slot::AH].target = 29;
+        em.recs[slot::B2].start = 5;
+        em.setup_amplitudes(&w, true, &Ctx::default());
+        assert_eq!(em.recs[slot::AH].shadow14, 29); // armed (0x1c203026)
+        assert_eq!(em.recs[slot::AH].start, 29); // shadow14 (bit 6 set)
+        assert_eq!(em.recs[slot::AH].sel_a, 2); // 0x1c203521
+        assert_eq!(em.recs[slot::AH].target, 0); // 0x1c203536
+        assert_eq!(em.recs[slot::AH].hold_pct, 0); // 0x1c20353b
+        assert_eq!(em.recs[slot::B2].start, 105); // 0x1c20355f
+        // Case B: R-1.ctx bit 18 only, R-1.flags bit 4 set (cur52 stays
+        // 0x2e) → AH start = T2065D8[0x2e] = 63 (0x1c20350f); the /s/
+        // tail (bit 18, 0x1c20356b) then clears sel_a and zeroes AV start.
+        let mut em2 = Fn08Emitter::new();
+        let mut w2 = blank_window();
+        w2.prev_ctx = 0x40000; // bit 18 only
+        w2.prev_flags = 0x10;
+        w2.p_ctx = 0x10002000;
+        em2.setup_amplitudes(&w2, true, &Ctx::default());
+        assert_eq!(em2.recs[slot::AH].start, 63);
+        assert_eq!(em2.recs[slot::AH].sel_a, 0); // 0x1c203587
+        assert_eq!(em2.recs[slot::AV].start, 0); // 0x1c20358c
+        assert_eq!(em2.recs[slot::B1].sel_a, 0); // 0x1c203596
+    }
+
+    #[test]
+    fn nasal_sonorant_law_sets_fb_hold_len() {
+        // 0x1c2037a0-0x1c203895 via the formant path (0x1c202402): P.ctx
+        // bit 4 gates; 0x27 → (25, 80); bits 30/31 → −10/−15; clamps
+        // hold [0, 0x5f], len [hold+5, 0x64]; all six F/B records.
+        let mut em = Fn08Emitter::new();
+        em.load_targets(0x1b, 0x9aa0_0010, 0x27); // bits 4 | 31
+        for &s in &[
+            slot::F1, slot::B1, slot::F2, slot::B2, slot::F3, slot::B3,
+        ] {
+            assert_eq!(em.recs[s].hold_pct, 15, "hold {s}"); // 25 − 10
+            assert_eq!(em.recs[s].len_pct, 65, "len {s}"); // 80 − 15
+        }
+        // no bit 4 → the law never runs
+        let mut em2 = Fn08Emitter::new();
+        em2.load_targets(0x1b, 0x2080_0100, 0x1b);
+        assert_eq!(em2.recs[slot::F1].hold_pct, 25);
+        assert_eq!(em2.recs[slot::F1].len_pct, 75);
     }
 }

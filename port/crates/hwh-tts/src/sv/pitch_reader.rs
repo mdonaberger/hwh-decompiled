@@ -223,6 +223,10 @@ pub struct Window {
     pub next_ctx: u32,
     /// R+2 ctx dword `[0x1c25205c]`.
     pub next2_ctx: u32,
+    /// R-2 ctx dword `[0x1c2520d8]` (0x1c204a31-0x1c204a34) — the
+    /// sibilant −1 gate reads its bit 27 (byte[0x1c2520db] & 8,
+    /// 0x1c2033b3).
+    pub prev2_ctx: u32,
     /// R+1 flags dword `[0x1c251754]`.
     pub next_flags: u32,
     /// R-1 flags dword `[0x1c2564f0]` (0x1c204aa3-0x1c204aa6).
@@ -271,6 +275,7 @@ impl Window {
             p_flags: flags_of(i),
             p_ctx: ctx_of(i),
             prev_ctx: if i > 0 { ctx_of(i - 1) } else { 0 },
+            prev2_ctx: if i > 1 { ctx_of(i - 2) } else { 0 },
             next_ctx: ctx_of(i + 1),
             next2_ctx: ctx_of(i + 2),
             next_flags: flags_of(i + 1),
@@ -763,6 +768,7 @@ mod tests {
             p_flags: 0x80 | 0x04, // bit 2 = the reader's ebx
             p_ctx: 0x0800_0042,   // bit 27: the A cascade + the C tail
             prev_ctx: 0,
+            prev2_ctx: 0,
             next_ctx: 0,
             next2_ctx: 0,
             next_flags: 0,

@@ -395,6 +395,33 @@ pub const T4_AVBYTE_M: [u8; 110] = [
 ];
 
 
+/// The nasal/sonorant F/B hold-len table (SVENG32 0x1c24d420, 21
+/// 3-byte rows (code, hold, len) — the 0x1c2037a0 law run against
+/// `P.ctx & 0x10` phonemes; dumped verbatim 2026-11-02 L16).
+pub const NASAL_HL: [(u8, u8, u8); 21] = [
+    (0x11, 20, 80),
+    (0x0f, 32, 100),
+    (0x12, 20, 80),
+    (0x13, 34, 100),
+    (0x25, 45, 80),
+    (0x2f, 40, 70),
+    (0x21, 40, 80),
+    (0x0d, 30, 100),
+    (0x19, 0, 100),
+    (0x2d, 40, 70),
+    (0x1f, 30, 70),
+    (0x0b, 0, 100),
+    (0x2b, 35, 65),
+    (0x09, 0, 100),
+    (0x27, 25, 80),
+    (0x31, 40, 70),
+    (0x23, 35, 85),
+    (0x15, 9, 100),
+    (0x29, 25, 85),
+    (0x33, 40, 70),
+    (0x3a, 2, 88),
+];
+
 /// The AH endpoint constants (SVENG32 0x1c2030e0 law): when `R+1.ctx & 0x44`,
 /// `code(R+1)` selects through the byte table 0x1c203780 + jump table
 /// 0x1c203760 (0x1c2032c5-0x1c203301) one of these raw AH amplitudes

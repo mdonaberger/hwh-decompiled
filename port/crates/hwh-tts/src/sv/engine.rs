@@ -311,6 +311,10 @@ impl SvEngine {
             avb: w(22),
             ahb: w(23),
             afb: w(24),
+            seed_fb: w(18),
+            seed_av: w(19),
+            seed_ah: w(20),
+            seed_af: w(21),
             b1p: w(28),
             b2p: w(29),
             b3p: w(30),
@@ -432,6 +436,10 @@ mod tests {
             avb: w(22),
             ahb: w(23),
             afb: w(24),
+            seed_fb: w(18),
+            seed_av: w(19),
+            seed_ah: w(20),
+            seed_af: w(21),
             b1p: w(28),
             b2p: w(29),
             b3p: w(30),
@@ -477,6 +485,9 @@ mod tests {
             .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
             .collect();
         let events = crate::sv::fn08::emit_utterance(&recs, &ctx, &classes);
+        for line in crate::sv::fn08::setup_trace(&recs, &ctx, &classes) {
+            println!("{line}");
+        }
 
         let mut r = crate::sv::ctl::CtlRenderer::new(crate::sv::ctl::CtlFormat::default_11025());
         r.begin_utterance();
@@ -574,6 +585,7 @@ mod tests {
             avb: w(22), ahb: w(23), afb: w(24), b1p: w(28), b2p: w(29), b3p: w(30),
             f1p: w(25), f2p: w(26), f3p: w(27), b1_amp: w(31), b2_amp: w(33),
             b1_bw: w(32), b2_bw: w(34), tone: w(6), up_smooth: w(11), down_smooth: w(12),
+            seed_fb: w(18), seed_av: w(19), seed_ah: w(20), seed_af: w(21),
             glottal: i16::from(crate::sv::eng_data::VOICE_GLOTTAL[0]),
             jitter: i16::from(crate::sv::eng_data::VOICE_JITTER[0]),
             key: 0, transpose: 0, core_rate: 11025,
@@ -749,6 +761,7 @@ fn l13_dump_events() {
                 pitch: i16::try_from(crate::sv::param::pitch_to_engine(eng.params.pitch, i32::from(w(0))).min(0x7d0)).unwrap_or(90),
                 style: w(7), tract: w(3), artic_eff: w(17), range: w(8), vmode: w(5),
                 avb: w(22), ahb: w(23), afb: w(24),
+                seed_fb: w(18), seed_av: w(19), seed_ah: w(20), seed_af: w(21),
                 b1p: w(28), b2p: w(29), b3p: w(30), f1p: w(25), f2p: w(26), f3p: w(27),
                 b1_amp: w(31), b2_amp: w(33), b1_bw: w(32), b2_bw: w(34),
                 tone: w(6), up_smooth: w(11), down_smooth: w(12),
@@ -782,9 +795,11 @@ fn l13_dump_events() {
                 .find(|p| crate::sv::engine_tables::T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0)
                 .map_or(0x1bu8, |p| p.code as u8);
             let w_ = crate::sv::pitch_reader::Window::at(&recs, ri);
+            em.reset_phoneme();
+            em.apply_seeds(&ctx);
             em.begin_phoneme(rec.context, false, None);
-            em.load_targets(next_code);
-            em.setup_amplitudes(&w_, true);
+            em.load_targets(next_code, rec.context, rec.code as u8);
+            em.setup_amplitudes(&w_, true, &ctx);
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
             em.fill_buffers(frames, &ctx);
             let av: Vec<i32> = (0..frames).map(|k| i32::from(em.buf_v(7, k))).collect();
