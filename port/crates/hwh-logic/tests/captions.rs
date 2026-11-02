@@ -258,3 +258,304 @@ fn caption_page_draws_from_the_lut_at_captioned_ticks() {
 fn wrap_after(candidate: u16, base: u16) -> bool {
     candidate != base && candidate.wrapping_sub(base) < 0x8000
 }
+
+// ---- ticket L3: the caption band byte gates -----------------------------
+//
+// The caption well band (window rows 312..=333 — band-top 312, descenders
+// 326) carries the caption ink OVER the theater's own well art (the
+// marquee pinks / dark seating — slots ≠ 61) and NOTHING else draws there:
+// the chrome bottom line is row 271, the title band rows 128..175. The
+// caption is the topmost compose stage (7 — readout 002), so the exact
+// byte law is SET EQUALITY of slot-61 pixels:
+//   live band slot-61 positions == the page's draw_caption mask positions
+// — which pins the drawn page's glyph bytes exactly AND proves bareness
+// (the pre-L3 gap/005 bands carry zero slot-61 pixels, measured on the
+// baseline frames). That is the demo rows' no-regression gate and the 005
+// rows' binding proof.
+
+const BAND_ROWS: std::ops::Range<i32> = 312..334;
+const PLANE_W: usize = hwh_host::STAGE_W as usize;
+
+/// The band byte law: `expected_page`'s mask ⇔ live band slot-61 set.
+fn assert_band_matches(plane: &[u8], page: Option<&str>, atlas: &hwh_assets::GlyphAtlas) {
+    let mut mask = hwh_host::Framebuffer::new();
+    if let Some(text) = page {
+        hwh_host::draw_caption(&mut mask, atlas, text);
+        assert!(
+            mask.plane().iter().any(|&b| b == hwh_host::CAPTION_SLOT),
+            "the expected page {text:?} drew no ink at all"
+        );
+    }
+    let mut missing = 0u32;
+    let mut extra = 0u32;
+    for y in BAND_ROWS {
+        for x in 0..PLANE_W {
+            let i = y as usize * PLANE_W + x;
+            match (
+                mask.plane()[i] == hwh_host::CAPTION_SLOT,
+                plane[i] == hwh_host::CAPTION_SLOT,
+            ) {
+                (true, false) => missing += 1,
+                (false, true) => extra += 1,
+                _ => {}
+            }
+        }
+    }
+    assert_eq!(
+        missing, 0,
+        "band slot-61 pixels the page law requires are absent"
+    );
+    assert_eq!(
+        extra, 0,
+        "band carries caption-colored ink where the page draws none (wrong/dimmed page)"
+    );
+}
+
+/// The demo band byte gate through the REAL walk (no oracle → the demo
+/// LUT behind `captions_enabled`): captioned ticks carry exactly the LUT
+/// page's ink — the school windows included (the readout-002 §3 pages) —
+/// and the between-window gaps stay bare. Nothing in the demo path moved
+/// in ticket L3: these rows must be byte-identical to the pre-L3 band.
+#[test]
+fn demo_band_bytes_match_the_lut_pages_through_the_walk() {
+    let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+    let atlas = cels_font(&assets);
+    let bytes = std::fs::read(common::repo_root().join("demo.hhi")).expect("demo.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse demo");
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(hwh_assets::SoundClock::open(
+        &common::repo_root().join("iso_extract"),
+    ));
+    let mut events = EventLog::new();
+    // Captioned: P6 (phone), school P13, P18 page 1 + page 3 (the 4-page
+    // wrap); bare: the 885..930 gap and the 3135..3675 gap.
+    let surface = [980, 3720, 4260, 4400, 900, 3300];
+    let seen = std::cell::RefCell::new(Vec::new());
+    hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            if let hwh_logic::WalkProgress::Surface { tick } = p {
+                seen.borrow_mut().push((tick, frame.plane().to_vec()));
+            }
+        },
+        None,
+    )
+    .expect("walk demo");
+    // The walk may surface EXTRA probe ticks (the armed-glide start/mid/end
+    // probes ride the surface — ticket 001); every REQUESTED tick must
+    // surface (last write wins on duplicates).
+    let mut by_tick: std::collections::HashMap<u16, Vec<u8>> = std::collections::HashMap::new();
+    for (tick, plane) in seen.into_inner() {
+        by_tick.insert(tick, plane);
+    }
+    for &tick in &surface {
+        let plane = by_tick
+            .get(&tick)
+            .unwrap_or_else(|| panic!("tick {tick} never surfaced"));
+        let page = hwh_logic::page_at(tick);
+        assert_band_matches(plane, page, &atlas);
+        if [980, 3720, 4260, 4400].contains(&tick) {
+            assert!(page.is_some(), "t={tick} must be a captioned LUT tick");
+        } else {
+            assert!(page.is_none(), "t={tick} must be an LUT gap");
+        }
+    }
+}
+
+/// The 005 corpus captions (ticket L3): walked WITH its durations.json
+/// oracle, the band now carries the play's OWN para text over the oracle's
+/// windows — page-exact at a 1-page para, both a first and a LAST page of
+/// the 5-page long para — and stays bare in the oracle's gaps (the pre-L3
+/// band was bare everywhere: the regression the owner reported).
+#[test]
+fn corpus_005_band_carries_its_own_pages_over_the_lut_windows() {
+    let root = common::repo_root();
+    let lut_text = std::fs::read_to_string(
+        root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+    )
+    .expect("005 durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        "005-lut/durations.json",
+    )
+    .expect("parse 005 oracle");
+    let assets = hwh_assets::Assets::open(&root).expect("assets");
+    let atlas = cels_font(&assets);
+    let bytes = std::fs::read(root.join("example hhi/005.hhi")).expect("005.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse 005");
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(hwh_assets::SoundClock::open(
+        &root.join("iso_extract"),
+    ));
+    let mut events = EventLog::new();
+    // Windowed: 500 = seg 25's single page; 800 + 1400 = the long seg 23
+    // (first + last page of its 5-page split); 4000 = seg 1's first page.
+    // Bare: 380 (pre-first-window, the title card era), 2050 (the 67.5–70 s
+    // gap), 4300 (past the last window).
+    let surface = [500, 800, 1400, 4000, 380, 2050, 4300];
+    let seen = std::cell::RefCell::new(Vec::new());
+    hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            if let hwh_logic::WalkProgress::Surface { tick } = p {
+                seen.borrow_mut().push((tick, frame.plane().to_vec()));
+            }
+        },
+        Some(lut.clone()),
+    )
+    .expect("walk 005");
+    // The walk may surface EXTRA probe ticks (the armed-glide probes —
+    // ticket 001); every REQUESTED tick must surface (last write wins).
+    let mut by_tick: std::collections::HashMap<u16, Vec<u8>> = std::collections::HashMap::new();
+    for (tick, plane) in seen.into_inner() {
+        by_tick.insert(tick, plane);
+    }
+    for &tick in &surface {
+        let plane = by_tick
+            .get(&tick)
+            .unwrap_or_else(|| panic!("tick {tick} never surfaced"));
+        let page = hwh_logic::captions::runtime_page_at(&lut, tick);
+        assert_band_matches(plane, page.as_deref(), &atlas);
+        match tick {
+            500 | 800 | 1400 | 4000 => {
+                assert!(
+                    page.is_some(),
+                    "t={tick} inside an oracle window must be captioned"
+                );
+            }
+            380 | 2050 | 4300 => {
+                assert!(
+                    page.is_none(),
+                    "t={tick} is an oracle gap — the band stays bare"
+                );
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
+/// The paging law itself ([VERIFY]-flagged uniform fallback — captions.rs):
+/// short paras stay one page spanning the whole window; the long para
+/// wraps to exactly ceil(adv/CAPACITY) = 5 pages, every page within the
+/// observed capacity, the word split uniform (page 1 pinned exactly), and
+/// each row's pages tile its window contiguously on the integer lattice.
+#[test]
+fn runtime_paging_is_the_uniform_capacity_law() {
+    let root = common::repo_root();
+    let lut_text = std::fs::read_to_string(
+        root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+    )
+    .expect("005 durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        "005-lut/durations.json",
+    )
+    .expect("parse 005 oracle");
+
+    let adv = |t: &str| t.bytes().map(hwh_assets::tnr14_adv::advance_16).sum::<i32>();
+    let pages = hwh_logic::captions::runtime_pages(&lut);
+    assert!(!pages.is_empty());
+
+    // Every derived page fits the observed single-line capacity — and the
+    // pages are the play's own text (a demo LUT string must never appear).
+    for p in &pages {
+        assert!(
+            adv(&p.text) <= hwh_logic::captions::PAGE_MAX_ADV_16,
+            "page {:?} exceeds the observed capacity",
+            p.text
+        );
+        assert!(
+            !hwh_logic::all_pages().any(|demo| demo == p.text),
+            "a demo LUT page leaked into the runtime table"
+        );
+    }
+    // Pages tile each window: contiguous, half-open, no gaps or overlaps,
+    // every window covered from its start to its end (windows are
+    // disjoint, so a range filter selects exactly one row's pages).
+    for &(_, start, end, _) in &lut.segs {
+        let mut row: Vec<_> = pages
+            .iter()
+            .filter(|p| p.start >= start && p.end <= end)
+            .collect();
+        row.sort_by_key(|p| p.start);
+        assert!(!row.is_empty(), "window [{start},{end}) has no pages");
+        let mut cursor = start;
+        for p in row {
+            assert_eq!(p.start, cursor, "pages must tile contiguously");
+            cursor = p.end;
+        }
+        assert_eq!(cursor, end, "pages must cover the whole window");
+    }
+
+    // Short para: one page, the whole window, the display form (normalized
+    // single spaces — "double O 4" verbatim).
+    let single = pages
+        .iter()
+        .find(|p| p.text == "Freeze double O 5")
+        .expect("seg 7 page");
+    assert_eq!(
+        (single.start, single.end),
+        (3180, 3225),
+        "seg 7 = 106.0–107.5 s ×30"
+    );
+
+    // The long para (seg 23, [780,1410), adv 28769): 5 uniform pages, the
+    // first pinned exactly (10 of its words — the ceil-partition law),
+    // the window dividing evenly (630/5 = 126 ticks per page).
+    let long: Vec<_> = pages
+        .iter()
+        .filter(|p| p.start >= 780 && p.end <= 1410)
+        .collect();
+    assert_eq!(long.len(), 5, "seg 23 wraps to 5 pages");
+    assert_eq!(
+        long[0].text,
+        "We got word that some crazy doctor is making a new",
+        "the uniform word split's first page"
+    );
+    assert_eq!(
+        (long[0].start, long[0].end),
+        (780, 906),
+        "the window divides evenly (126 ticks per page)"
+    );
+    // The lazy per-tick lookup agrees with the table view.
+    assert_eq!(
+        hwh_logic::captions::runtime_page_at(&lut, 800).as_deref(),
+        Some(long[0].text.as_str())
+    );
+    assert_eq!(
+        hwh_logic::captions::runtime_page_at(&lut, 1400).as_deref(),
+        Some(long[4].text.as_str()),
+        "the last page shows through its window (half-open)"
+    );
+    // 1410 closes seg 23 and opens seg 24's window [1410,1560) — the next
+    // para's page, never a stale one.
+    assert_eq!(
+        hwh_logic::captions::runtime_page_at(&lut, 1410).as_deref(),
+        Some("Oh my, that is some powerful peice! I'm sure I could handel it.")
+    );
+    // The true gaps stay bare: [0,390), [2025,2100), past the last window.
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 380), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 2050), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 4300), None);
+}
+
+/// The resolver's caption atlas (font.bin) — the same instance the draw
+/// law consumes.
+fn cels_font(assets: &hwh_assets::Assets) -> hwh_assets::GlyphAtlas {
+    CelResolver::new(assets)
+        .font
+        .expect("font.bin resolves")
+        .clone()
+}

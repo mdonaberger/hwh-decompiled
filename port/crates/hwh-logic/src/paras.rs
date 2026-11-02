@@ -105,6 +105,31 @@ pub fn para_window(para_text: &str) -> Option<&'static ParaWindow> {
     PARA_WINDOWS.iter().find(|w| w.key == key)
 }
 
+/// One INJECTED speech duration (ticket L2): a para's REAL speech length in
+/// ticks, measured off the synthesized WAV by the executor tick law
+/// floor(frames × 30 / rate) — `SynthAudio::duration_ticks` (voice.rs), the
+/// same law as every sound resource. `key` is the normalized para text (the
+/// same identity law as the LUT); `file` is the cache path (provenance,
+/// printed — never a silent row).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InjectedDuration {
+    /// Normalized para text (the identity key).
+    pub key: String,
+    /// REAL speech duration in ticks (> 0 — zero-time lines are a BUG,
+    /// ticket 001; the manifest loader rejects 0).
+    pub ticks: u16,
+    /// The WAV's cache path (provenance).
+    pub file: String,
+}
+
+/// The injection marker band: synthesized marker windows live at starts
+/// `MARKER_BASE + i` so a marker pair can never equal a real (capture-grid)
+/// window pair — `with_injections` refuses any base window whose start
+/// reaches the band (deterministic refusal, never a collision guess).
+/// Capacity: entries must satisfy `MARKER_BASE + i + ticks <= u16::MAX`
+/// (an error past it — split the cache).
+pub const MARKER_BASE: u16 = 60_000;
+
 /// Every baked window (test fixtures + the executor's anchors).
 pub fn all_windows() -> impl Iterator<Item = &'static ParaWindow> {
     PARA_WINDOWS.iter()
@@ -132,6 +157,13 @@ pub struct RuntimeWindows {
     pub segs: Vec<(usize, u16, u16, String)>,
     /// Provenance: the oracle path + segment count, for the doctrine print.
     pub provenance: String,
+    /// The injected bindings (ticket L2): (marker_window, key, ticks, file)
+    /// in injection order. `marker_window` is the sentinel-band pair the
+    /// walk binds for that para (`find` returns it); the executor's
+    /// `Timeline::set_duration_injections` map consumes it via
+    /// [`RuntimeWindows::injection_map`] and rebases the window onto the
+    /// line's arrival. Empty = pure LUT replay (zero-delta default).
+    pub injected: Vec<((u16, u16), String, u16, String)>,
 }
 
 impl RuntimeWindows {
@@ -173,7 +205,119 @@ impl RuntimeWindows {
             segs.len(),
             source_path
         );
-        Ok(RuntimeWindows { segs, provenance })
+        Ok(RuntimeWindows { segs, provenance, injected: Vec::new() })
+    }
+
+    /// The baked demo table as a runtime table (the LUT-remains-default
+    /// base for [`RuntimeWindows::with_injections`]: an injection on the
+    /// demo keeps every non-injected para on its measured golden window —
+    /// the same windows the executor's baked fallback resolves).
+    pub fn baked() -> RuntimeWindows {
+        let segs = PARA_WINDOWS
+            .iter()
+            .map(|w| (w.seg as usize, w.start, w.end, w.key.to_string()))
+            .collect();
+        RuntimeWindows {
+            segs,
+            provenance: format!(
+                "{} baked demo windows (readout 004 §2 — absent-SVTTS LUT replay)",
+                PARA_WINDOWS.len()
+            ),
+            injected: Vec::new(),
+        }
+    }
+
+    /// The duration-INJECTION table (ticket L2): REAL speech durations
+    /// (synthesized WAVs) replace the LUT window length for their paras.
+    /// Returns a new table where each injected para resolves (`find`) to a
+    /// sentinel-band MARKER window `(MARKER_BASE + i, MARKER_BASE + i +
+    /// ticks)` — the pair is unique per entry and can never equal a real
+    /// window — and every other para resolves to its base window UNCHANGED
+    /// (the LUT remains the default). The executor rebases a marker onto
+    /// the line's sequential arrival: window = (arrival, arrival + ticks)
+    /// — mouths, caption windows and blocking follow the real audio.
+    ///
+    /// `base` = the play's LUT (a runtime oracle or None = the baked demo
+    /// table). Errors (never guess): duplicate keys, a zero-tick entry, a
+    /// base window inside the marker band, or the band exhausted.
+    pub fn with_injections(
+        base: Option<&RuntimeWindows>,
+        inj: &[InjectedDuration],
+        source: &str,
+    ) -> Result<RuntimeWindows, String> {
+        let mut out = match base {
+            Some(b) => b.clone(),
+            None => RuntimeWindows::baked(),
+        };
+        if out.segs.iter().any(|&(_, s, _, _)| s >= MARKER_BASE) {
+            return Err(format!(
+                "injection refused: a base window starts at/above the marker band {}",
+                MARKER_BASE
+            ));
+        }
+        let provenance_head = format!(
+            "injection {} real-speech durations from {} (tick law floor(frames×30/rate)) over {}",
+            inj.len(),
+            source,
+            out.provenance
+        );
+        for (i, d) in inj.iter().enumerate() {
+            if d.ticks == 0 {
+                return Err(format!(
+                    "injection refused: para {} has a 0-tick duration (zero-time lines are a BUG): {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            if d.key.is_empty() {
+                return Err(format!(
+                    "injection refused: para {} has empty text identity: {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            if out.injected.iter().any(|(_, k, _, _)| *k == d.key) {
+                return Err(format!(
+                    "injection refused: duplicate para text identity (entry {}): {}",
+                    i + 1,
+                    d.file
+                ));
+            }
+            let start = MARKER_BASE.wrapping_add(i as u16);
+            let end = start.wrapping_add(d.ticks);
+            if end < start {
+                return Err(format!(
+                    "injection refused: marker band exhausted at entry {} ({} ticks) — split the cache",
+                    i + 1,
+                    d.ticks
+                ));
+            }
+            // An injected para that HAS a base window REPLACES it (the LUT
+            // length yields to the real audio); one without gets a fresh
+            // marker entry (the walk would otherwise floor it).
+            let marker = (start, end);
+            match out.segs.iter().position(|(_, _, _, k)| *k == d.key) {
+                Some(pos) => out.segs[pos] = (i + 1, start, end, d.key.clone()),
+                None => out.segs.push((i + 1, start, end, d.key.clone())),
+            }
+            out.injected.push((marker, d.key.clone(), d.ticks, d.file.clone()));
+        }
+        out.provenance = format!(
+            "{}; {} base windows, {} injected",
+            provenance_head,
+            out.segs.len() - out.injected.len(),
+            out.injected.len()
+        );
+        Ok(out)
+    }
+
+    /// The executor's injection map: marker window → REAL duration ticks
+    /// (`Timeline::set_duration_injections`). Empty = LUT default.
+    pub fn injection_map(&self) -> std::collections::BTreeMap<(u16, u16), u16> {
+        self.injected
+            .iter()
+            .map(|&(m, _, ticks, _)| (m, ticks))
+            .collect()
     }
 
     /// Text-identity lookup: the window whose normalized key equals the
@@ -251,5 +395,66 @@ mod tests {
         let p19 = PARA_WINDOWS.iter().find(|w| w.seg == 1).unwrap();
         assert_eq!((p19.start, p19.end), (4710, 4830), "157.0–161.0 s");
         assert_eq!(PARA_WINDOWS.len(), 19);
+    }
+
+    // ---- the duration-injection table (ticket L2) ------------------------
+
+    fn inj(key: &str, ticks: u16, file: &str) -> InjectedDuration {
+        InjectedDuration { key: key.to_string(), ticks, file: file.to_string() }
+    }
+
+    #[test]
+    fn injection_replaces_base_windows_with_sentinel_markers() {
+        let p2 = normalize_para_text("Hello, is this Lilly? This is Gary.");
+        let rw = RuntimeWindows::with_injections(
+            None,
+            &[inj(&p2, 200, "cache/p2.wav")],
+            "test-cache",
+        )
+        .expect("table");
+        // The injected para resolves to its SENTINEL marker, never a
+        // capture-grid pair (the marker band starts at MARKER_BASE).
+        let marker = rw.find(p2_str()).expect("injected para resolves");
+        assert_eq!(marker, (MARKER_BASE, MARKER_BASE + 200));
+        assert_eq!(rw.injection_map(), [(marker, 200u16)].into_iter().collect());
+        // A NON-injected para keeps its measured golden window EXACTLY
+        // (the LUT remains the default — ticket scope 1).
+        let p5 = "Could you hold on for a minute  Gary, I have another call.";
+        assert_eq!(rw.find(p5), Some((1335, 1470)), "P5 keeps its LUT window");
+        assert!(rw.injected.len() == 1 && rw.segs.len() == 19);
+        assert_eq!(rw.min_len(), 30, "the union floor stays the play's own minimum");
+    }
+
+    fn p2_str() -> &'static str {
+        "Hello, is this Lilly? This is Gary."
+    }
+
+    #[test]
+    fn injection_without_a_base_row_gets_a_fresh_marker() {
+        // A non-demo para (no base window): the marker PREVENTS the floor
+        // path — the para paces by its real duration, not the LUT floor.
+        let rw = RuntimeWindows::with_injections(
+            None,
+            &[inj("a play text that is not in the demo", 90, "x.wav")],
+            "c",
+        )
+        .unwrap();
+        assert_eq!(rw.find("a play text that is not in the demo"), Some((MARKER_BASE, MARKER_BASE + 90)));
+        assert_eq!(rw.injection_map().len(), 1);
+    }
+
+    #[test]
+    fn injection_rejects_zero_ticks_duplicates_and_band_crash() {
+        assert!(RuntimeWindows::with_injections(None, &[inj("text", 0, "z.wav")], "c")
+            .is_err(), "0 ticks = the zero-time-line BUG");
+        let d = [inj("same text", 30, "a.wav"), inj("same text", 40, "b.wav")];
+        assert!(RuntimeWindows::with_injections(None, &d, "c").is_err(), "duplicate identity");
+        // Band crash: an entry whose marker end would wrap u16.
+        let big = inj("huge", u16::MAX - MARKER_BASE + 1, "big.wav");
+        assert!(RuntimeWindows::with_injections(None, &[big], "c").is_err());
+        // And a base table with a window inside the band is refused.
+        let mut base = RuntimeWindows::baked();
+        base.segs.push((99, MARKER_BASE, MARKER_BASE + 5, "odd".into()));
+        assert!(RuntimeWindows::with_injections(Some(&base), &[inj("t", 5, "t.wav")], "c").is_err());
     }
 }

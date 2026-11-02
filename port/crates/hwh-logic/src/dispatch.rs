@@ -329,14 +329,18 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     let dressing = state.dressing_cel.and_then(|cel| cels.scene_dressing(cel));
     // Text surfaces (readout 002, ticket 003): the op-9 title while its
     // hold window is open (wrap-aware: until > tick in 16-bit space), and
-    // the op-5 caption page for the CURRENT tick from the frame-pinned
-    // demo LUT — LUT only, never a derived page ([VERIFY] paging law,
-    // captions module header). Between-window ticks draw no caption. The
-    // caption LUT is DEMO-corpus data (page_at): non-demo plays carry no
-    // page transcription, so the walk disables the surface (the absent-LUT
-    // state — drawing demo pages over another play would be wrong content,
-    // not a gap). The title band origin is per-play measured (readout 000
-    // §4: demo 134, 005 110).
+    // the op-5 caption page for the CURRENT tick. The caption PAGE SOURCE
+    // is per-walk (ticket L3): a walk carrying the play's own runtime
+    // oracle (`para_lut`) draws the play's OWN para text over the oracle's
+    // measured windows (`captions::runtime_page_at` — the uniform paging
+    // fallback, [VERIFY] audio-driven law, captions.rs); the demo walk (no
+    // oracle) draws the frame-pinned demo page LUT behind
+    // `captions_enabled` — LUT only, never a derived page, byte-identical
+    // to the pre-L3 band (the ticket's no-regression gate). A walk with
+    // neither source draws no caption (the absent-LUT state: wrong content
+    // must never draw — ticket 001). Between-window ticks draw no caption.
+    // The title band origin is per-play measured (readout 000 §4: demo
+    // 134, 005 110).
     let title = match &state.title_active {
         Some((text, until))
             if *until == crate::timeline::TITLE_PERSIST_TICKS
@@ -346,12 +350,15 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         }
         _ => None,
     };
-    let caption = if state.captions_enabled {
-        crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
-            text: text.to_string(),
-        })
-    } else {
-        None
+    let caption = match state.para_lut.as_ref() {
+        Some(lut) => crate::captions::runtime_page_at(lut, state.last_tick)
+            .map(|text| hwh_host::CaptionLine { text }),
+        None if state.captions_enabled => {
+            crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
+                text: text.to_string(),
+            })
+        }
+        None => None,
     };
     let text_layer = hwh_host::TextLayer {
         caption,

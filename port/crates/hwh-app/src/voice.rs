@@ -40,6 +40,15 @@
 // it — so `speak` returns `SynthAudio { sample_rate, samples }` (f32).
 // Everything else follows the sketch.
 
+// LANE L1 (org run 20261101-1852): the concrete engines (macOS say, Lej77
+// windows-text-to-speech protocol), voice model, synthesis cache, and
+// `resolve_engine()` live in this child module. Declared HERE (not lib.rs)
+// because this lane owns only voice.rs + voice_engines.rs; the CEO may lift
+// the declaration to lib.rs post-merge (path becomes
+// hwh_app::voice_engines instead of hwh_app::voice::voice_engines).
+#[path = "voice_engines.rs"]
+pub mod voice_engines;
+
 use std::process::{Command, Stdio};
 
 /// The voice profile (the SV surface's per-line knobs, PLAN.md:66-72).

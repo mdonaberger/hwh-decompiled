@@ -107,3 +107,139 @@ pub fn page_at(tick: u16) -> Option<&'static str> {
 pub fn all_pages() -> impl Iterator<Item = &'static str> {
     PAGES.iter().map(|p| p.text)
 }
+
+// ---- runtime caption pages (ticket L3 — corpus captions) ----------------
+//
+// The demo LUT above is frame-transcribed OBSERVED data and stays the ONLY
+// demo page source. Non-demo plays carry no transcription, but they DO
+// carry their own para text: the runtime oracle (`paras::RuntimeWindows`,
+// the play's durations.json) keys every measured window by the para's
+// normalized text. These functions bind caption pages for such plays —
+// the play's OWN text over its OWN windows — so the viewer shows which
+// line is spoken (owner report 2026-11-01: no dialogue text at the bottom
+// of the 005 video; the surface was gated off because no page source
+// existed for non-demo plays).
+//
+// Paging is [VERIFY] (the same open law as the module header): the real
+// paging is audio-driven (SVTTS word timing), not derivable from the
+// measured windows. The declared fallback is a UNIFORM word split: a para
+// whose single line would exceed the widest OBSERVED demo page wraps into
+// as few near-equal word pages as fit the capacity, and a multi-page
+// para's window is divided evenly on the integer lattice (half-open, no
+// gaps, no overlaps). Never applied to the demo walk — `page_at` above is
+// LUT-only there.
+
+/// Page capacity: the natural TNR-14 advance (1/16 px) of the widest
+/// OBSERVED demo page — 7068 = 441.8 px, school P14 ("You should know! You
+/// stole Lilly! You are my friend, why would you do that?"; the
+/// advance-table corroboration of captions.rs's LUT header). Derived pages
+/// never exceed the demonstrated single-line width, so the centered draw
+/// keeps its observed margins (640 − 441.8)/2 ≈ 99 px.
+pub const PAGE_MAX_ADV_16: i32 = 7068;
+
+/// One runtime caption page: half-open tick window [start, end) + the para
+/// text as displayed (whitespace-normalized — `paras::normalize_para_text`,
+/// the oracle's own key form).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimePage {
+    pub start: u16,
+    pub end: u16,
+    pub text: String,
+}
+
+/// Natural TNR-14 advance sum of `text` in 1/16 px (the draw's own pen
+/// law — `hwh_host::draw_caption` advances by `tnr14_adv::advance_16`).
+fn ink_adv_16(text: &str) -> i32 {
+    text.bytes().map(hwh_assets::tnr14_adv::advance_16).sum()
+}
+
+/// Split `text` into `k` contiguous near-equal WORD chunks (the uniform
+/// law: page i takes words `[i·nw/k, (i+1)·nw/k)`; word counts differ by
+/// at most one, the remainder spread across the first pages).
+fn split_words_uniform(text: &str, k: usize) -> Vec<String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let n = words.len();
+    let mut pages = Vec::with_capacity(k);
+    let mut lo = 0usize;
+    for i in 0..k {
+        // ceil-partition with the remainder on the earliest pages
+        // (portable ceil-div: (a + b - 1) / b — i64/usize::div_ceil is
+        // stable-gated on this toolchain).
+        let hi = ((i + 1) * n + k - 1) / k;
+        if lo >= n {
+            pages.push(String::new());
+        } else {
+            pages.push(words[lo..hi.min(n)].join(" "));
+        }
+        lo = hi;
+    }
+    pages
+}
+
+/// Page one para's text: a single page when it fits the observed capacity,
+/// else the fewest near-equal word pages where EVERY page fits
+/// (`PAGE_MAX_ADV_16`; one extra page per round until the split fits —
+/// terminates because k = word count puts at most one word per page).
+fn page_texts(text: &str) -> Vec<String> {
+    if ink_adv_16(text) <= PAGE_MAX_ADV_16 {
+        return vec![text.to_string()];
+    }
+    let words = text.split_whitespace().count();
+    let mut k = ((ink_adv_16(text) as i64 + PAGE_MAX_ADV_16 as i64 - 1)
+        / PAGE_MAX_ADV_16 as i64) as usize;
+    loop {
+        let pages = split_words_uniform(text, k);
+        if pages.iter().all(|p| ink_adv_16(p) <= PAGE_MAX_ADV_16) || k >= words {
+            return pages;
+        }
+        k += 1;
+    }
+}
+
+/// Page one LUT row: the row's para text paged, its window [start, end)
+/// divided EVENLY across the pages on the integer lattice (page i of k
+/// owns `[start + total·i/k, start + total·(i+1)/k)` — contiguous,
+/// half-open; [VERIFY] the uniform-window fallback, audio-driven in the
+/// real engine).
+fn pages_of_row(text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
+    let pages = page_texts(text);
+    let k = pages.len() as i64;
+    let total = (end as i64) - (start as i64);
+    pages
+        .into_iter()
+        .enumerate()
+        .map(|(i, text)| RuntimePage {
+            start: (start as i64 + total * i as i64 / k) as u16,
+            end: (start as i64 + total * (i as i64 + 1) / k) as u16,
+            text,
+        })
+        .collect()
+}
+
+/// The play's own caption pages over the oracle's windows (each row's key
+/// IS the para text, `paras::normalize_para_text` form; empty rows page to
+/// nothing). Test/verification view of exactly what [`runtime_page_at`]
+/// draws.
+pub fn runtime_pages(lut: &crate::paras::RuntimeWindows) -> Vec<RuntimePage> {
+    let mut out = Vec::new();
+    for &(_, start, end, ref key) in &lut.segs {
+        out.extend(pages_of_row(key, start, end));
+    }
+    out
+}
+
+/// The runtime caption page active at `tick` — computed lazily (only the
+/// covering LUT row is paged; the draw runs per frame). The page is FOUND
+/// on the same lattice [`pages_of_row`] lays down, so this and
+/// [`runtime_pages`] can never disagree. Gaps between windows draw no
+/// caption, exactly like the demo LUT law.
+pub fn runtime_page_at(lut: &crate::paras::RuntimeWindows, tick: u16) -> Option<String> {
+    let &(_, start, end, ref key) = lut
+        .segs
+        .iter()
+        .find(|&&(_, s, e, _)| tick >= s && tick < e)?;
+    pages_of_row(key, start, end)
+        .into_iter()
+        .find(|p| tick >= p.start && tick < p.end)
+        .map(|p| p.text)
+}

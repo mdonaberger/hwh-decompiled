@@ -53,6 +53,8 @@ pub const SAMPLES_PER_TICK: u64 = MASTER_RATE as u64 / hwh_logic::TICKS_PER_SECO
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CuePlacement {
     pub tick: u16,
+    /// The RF sound id; -1 for a speech (voice-track) placement — a voice
+    /// is not an RF resource and must never collide with a real id.
     pub sound_id: i16,
     pub stem: &'static str,
     /// true = soundtrack class (engine rate law), false = one-shot (file law).
@@ -62,6 +64,9 @@ pub struct CuePlacement {
     pub samples: usize,
     /// Notes attached to this cue (stem collisions, channel widening, truncation).
     pub notes: Vec<String>,
+    /// true = a synthesized-voice placement (ticket L2's speech track);
+    /// `sound_id` is then -1 and `stem` is "voice".
+    pub speech: bool,
 }
 
 /// One render of the event schedule. Deterministic: same inputs → the same
@@ -135,15 +140,130 @@ fn decode_cue(assets: &Assets, stem: &str, id: i16, soundtrack: bool) -> Option<
     Some((mono, wav.sample_rate, notes))
 }
 
-/// Render the event schedule to the master rate over `[0, end_tick]`.
+/// One per-para voice placement (ticket L2's SPEECH TRACK): the executor's
+/// speech window start tick + the already-decoded synthesized WAV (mono i16
+/// at `src_rate`). Built by the bin from the walk's `LineRec`s +
+/// `--tts-dir` cache; mixing is the SAME integer law as every cue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeechCue {
+    /// The para's speech-open tick (the executor's own open law — bed
+    /// gate/leads/epsilon included; `open_window().0`).
+    pub tick: u16,
+    /// The normalized para text (identity + the doctrine print).
+    pub text_key: String,
+    /// The WAV's cache path (provenance).
+    pub file: String,
+    /// Decoded mono samples at `src_rate` (voice.rs protocol f32 → i16 by
+    /// `speech_cue_from_wav_bytes` — conversion happens ONCE at ingest;
+    /// the render stays pure integer).
+    pub samples: Vec<i16>,
+    pub src_rate: u32,
+}
+
+impl SpeechCue {
+    /// The duration contract — floor(frames × 30 / rate), the executor tick
+    /// law (`SynthAudio::duration_ticks`, voice.rs; snd.rs frames_to_ticks).
+    pub fn duration_ticks(&self) -> u16 {
+        ((self.samples.len() as u64 * 30) / self.src_rate.max(1) as u64)
+            .min(u16::MAX as u64) as u16
+    }
+}
+
+/// Build a [`SpeechCue`] from a synthesized WAV's bytes. Decoding is
+/// `voice::decode_wav` (canonical PCM, any channel count folded to mono by
+/// averaging — the one reader, never a second parser); the f32 -1..1
+/// protocol converts to i16 by `round(x × 32767)` clamped (deterministic
+/// IEEE round-half-away-from-zero — bit-identical across runs).
+pub fn speech_cue_from_wav_bytes(
+    tick: u16,
+    text_key: &str,
+    file: &str,
+    bytes: &[u8],
+) -> Result<SpeechCue, String> {
+    let audio = crate::voice::decode_wav(bytes)?;
+    let samples: Vec<i16> = audio
+        .samples
+        .iter()
+        .map(|&s| (s.clamp(-1.0, 1.0) * 32767.0).round() as i16)
+        .collect();
+    if samples.is_empty() {
+        return Err(format!("speech wav {} is empty — never a silent para", file));
+    }
+    Ok(SpeechCue {
+        tick,
+        text_key: text_key.to_string(),
+        file: file.to_string(),
+        samples,
+        src_rate: audio.sample_rate,
+    })
+}
+
+/// Render the event schedule to the master rate over `[0, end_tick]`,
+/// plus the SPEECH TRACK (ticket L2): each [`SpeechCue`] mixes at its tick
+/// through the SAME laws as a cue — `resample_lin` to the master (the ONLY
+/// resample law; a non-22050 voice is stretched exactly like the
+/// soundtrack class's engine-truncated rate), integer sum-then-clamp,
+/// window truncation video-faithful and noted.
+///
 /// `end_tick` is the MIX WINDOW — the evidence video's last tick (5059 for
 /// the 5060-frame readout-001 video); cues that spill past it are truncated
 /// video-faithfully and noted.
-pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end_tick: u16) -> Mixdown {
+pub fn render_with_speech(
+    events: &[TimelineEvent],
+    speech: &[SpeechCue],
+    assets: &Assets,
+    clock: &SoundClock,
+    end_tick: u16,
+) -> Mixdown {
     let total = ((end_tick as u64 + 1) * SAMPLES_PER_TICK) as usize;
     let mut acc = vec![0i32; total];
     let mut placements = Vec::new();
     let mut misses = Vec::new();
+    for cue in speech {
+        let at_master = resample_lin(&cue.samples, cue.src_rate, MASTER_RATE);
+        let start = cue.tick as u64 * SAMPLES_PER_TICK;
+        let mut notes = vec![format!(
+            "voice: {} ({} frames @ {} Hz → {} ticks)",
+            cue.file,
+            cue.samples.len(),
+            cue.src_rate,
+            cue.duration_ticks()
+        )];
+        let mut samples = at_master.len();
+        if start >= total as u64 {
+            notes.push("onset past the mix window — dropped".to_string());
+            placements.push(CuePlacement {
+                tick: cue.tick,
+                sound_id: -1,
+                stem: "voice",
+                soundtrack: false,
+                src_rate: cue.src_rate,
+                start_sample: start as usize,
+                samples: 0,
+                notes,
+                speech: true,
+            });
+            continue;
+        }
+        if start + samples as u64 > total as u64 {
+            samples = total - start as usize;
+            notes.push("tail truncated at the mix window (video-faithful)".to_string());
+        }
+        for (i, &s) in at_master[..samples].iter().enumerate() {
+            acc[start as usize + i] += s as i32;
+        }
+        placements.push(CuePlacement {
+            tick: cue.tick,
+            sound_id: -1,
+            stem: "voice",
+            soundtrack: false,
+            src_rate: cue.src_rate,
+            start_sample: start as usize,
+            samples,
+            notes,
+            speech: true,
+        });
+    }
     for ev in events {
         let (tick, sound_id) = match ev {
             TimelineEvent::SoundCue { tick, sound_id } => (*tick, *sound_id),
@@ -171,7 +291,7 @@ pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end
             notes.push(format!("onset sample {} past the mix window {} — dropped", start, total));
             placements.push(CuePlacement {
                 tick, sound_id, stem: res.stem, soundtrack, src_rate,
-                start_sample: start as usize, samples: 0, notes,
+                start_sample: start as usize, samples: 0, notes, speech: false,
             });
             continue;
         }
@@ -184,7 +304,7 @@ pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end
         }
         placements.push(CuePlacement {
             tick, sound_id, stem: res.stem, soundtrack, src_rate,
-            start_sample: start as usize, samples, notes,
+            start_sample: start as usize, samples, notes, speech: false,
         });
     }
     let samples: Vec<u8> = acc
@@ -199,6 +319,12 @@ pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end
         placements,
         misses,
     }
+}
+
+/// The cue-only render (the pre-L2 signature): the speech track empty —
+/// byte-identical to the old law by construction.
+pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end_tick: u16) -> Mixdown {
+    render_with_speech(events, &[], assets, clock, end_tick)
 }
 
 // ---- onset verification (the ±1-tick gate) ------------------------------
@@ -612,6 +738,83 @@ mod tests {
         let (ba, bb) = (std::fs::read(&pa).unwrap(), std::fs::read(&pb).unwrap());
         assert_eq!(ba, bb, "WAV files byte-identical");
         assert_eq!(ba.len(), 44 + mix_a.wav.samples.len(), "canonical 44-byte header");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- the speech track (ticket L2) ------------------------------------
+
+    /// A mock synthesized-voice WAV: DC at `amp` for `ticks` ticks at
+    /// `rate`, written through the REAL writer and read back as bytes (the
+    /// cache protocol — the duration law reads frames×30/rate off it).
+    fn mock_voice_wav(dir: &Path, name: &str, ticks: usize, rate: u32, amp: i16) -> (PathBuf, Vec<u8>) {
+        let n = ticks * rate as usize / 30;
+        let data: Vec<u8> = (0..n).flat_map(|_| amp.to_le_bytes()).collect();
+        let wav = WavData { sample_rate: rate, channels: 1, bits_per_sample: 16, samples: data };
+        let path = dir.join(name);
+        assert!(hwh_assets::wav::write(&path, &wav));
+        (path, std::fs::read(&path).unwrap())
+    }
+
+    /// THE SPEECH-PLACEMENT ONSET TEST (ticket L2 acceptance): a mock WAV
+    /// (written to /tmp through the real writer) placed at its speech-open
+    /// tick lands EXACTLY there in the final mix; the ±1-tick gate passes
+    /// with the voice row; the same cue renders byte-identically twice.
+    #[test]
+    fn speech_track_places_the_voice_at_its_window_start() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let dir = std::env::temp_dir().join(format!("hwh-speech-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // 50 REAL ticks at the master rate (22050 passthrough — no resample).
+        let (path, bytes) = mock_voice_wav(&dir, "p2.wav", 50, MASTER_RATE, 4000);
+        let key = "Hello, is this Lilly? This is Gary.";
+        let cue = speech_cue_from_wav_bytes(100, key, &path.display().to_string(), &bytes)
+            .expect("cue");
+        assert_eq!(cue.src_rate, MASTER_RATE);
+        assert_eq!(cue.duration_ticks(), 50, "floor(frames×30/rate) — the tick law");
+        let mix = render_with_speech(&[], &[cue], &assets, &clock, 300);
+        let p = &mix.placements[0];
+        assert!(p.speech && p.sound_id == -1 && p.stem == "voice", "the voice row");
+        assert_eq!(p.start_sample, 100 * SAMPLES_PER_TICK as usize, "at its window start");
+        assert_eq!(p.samples, 50 * SAMPLES_PER_TICK as usize, "22050 family passthrough");
+        let detected = detect_onset_ticks(&wav_samples_i16(&mix.wav), SAMPLES_PER_TICK);
+        assert_eq!(detected, vec![100], "the voice onset detected at its speech-open tick");
+        let gate = onset_gate(&mix, &detected);
+        assert!(gate.pass, "gate rows {:?}", gate.rows);
+        assert!(gate.unexplained.is_empty());
+        // Determinism: an identical cue renders byte-identical samples.
+        let (_, b2) = mock_voice_wav(&dir, "p2b.wav", 50, MASTER_RATE, 4000);
+        let cue2 = speech_cue_from_wav_bytes(100, key, "p2b", &b2).unwrap();
+        let mix2 = render_with_speech(&[], &[cue2], &assets, &clock, 300);
+        assert_eq!(mix.wav.samples, mix2.wav.samples, "the speech path is deterministic");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// THE VOICE RATE-MISMATCH LAW (ticket scope 2): a non-master voice
+    /// rate goes through the ONE resample law — dst = floor(src × 22050 /
+    /// 22000), exactly the stretch the soundtrack class's engine-truncated
+    /// rate takes; the duration contract stays floor(frames×30/rate).
+    #[test]
+    fn speech_rate_mismatch_follows_the_engine_rate_law() {
+        let assets = Assets::open(&root()).expect("assets");
+        let clock = SoundClock::open(&iso());
+        let dir = std::env::temp_dir().join(format!("hwh-speech-r-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // 1 second at 22000 Hz: 30 ticks by the duration law.
+        let (path, bytes) = mock_voice_wav(&dir, "v22k.wav", 30, 22_000, 3000);
+        let cue = speech_cue_from_wav_bytes(10, "v", &path.display().to_string(), &bytes).unwrap();
+        assert_eq!(cue.src_rate, 22_000);
+        assert_eq!(cue.duration_ticks(), 30, "floor(22000×30/22000)");
+        let mix = render_with_speech(&[], &[cue], &assets, &clock, 100);
+        let p = &mix.placements[0];
+        // THE LAW: dst_len = floor(src_len × dst_rate / src_rate) —
+        // floor(22000 × 22050 / 22000) = 22050 samples = exactly 30 ticks.
+        assert_eq!(p.samples, (22_000usize * MASTER_RATE as usize) / 22_000usize);
+        assert_eq!(p.samples % SAMPLES_PER_TICK as usize, 0, "22050 samples = 30 whole ticks");
+        let detected = detect_onset_ticks(&wav_samples_i16(&mix.wav), SAMPLES_PER_TICK);
+        assert_eq!(detected, vec![10], "the resampled voice still onsets at its tick");
+        let gate = onset_gate(&mix, &detected);
+        assert!(gate.pass, "gate rows {:?}", gate.rows);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

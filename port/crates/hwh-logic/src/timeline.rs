@@ -91,6 +91,7 @@
 
 use hwh_assets::SoundClock;
 use hwh_hhi::Command;
+use std::collections::BTreeMap;
 
 /// Tick rate: durations.json note "tick = 30 x seconds"; the same 30 fps
 /// WM_TIMER law as `hwh_host::pump::TICKS_PER_SECOND` (aliased, not re-derived).
@@ -228,10 +229,17 @@ pub struct LineRec {
     pub completion: u16,
     /// The computed speech-open tick of a text para, if any.
     pub speech_open: Option<u16>,
-    /// The LUT window the para bound (start, end), if any.
+    /// The LUT window the para bound (start, end), if any. For an INJECTED
+    /// para this is the REBASED window (arrival, arrival + real duration) —
+    /// the marker pair it resolved from is in [`LineRec::marker`].
     pub window: Option<(u16, u16)>,
-    /// The line's kind (diagnostics + the pacing gate).
+    /// The line's kind (diagnostics + the pacing gate). Para modes:
+    /// "para" (LUT) / "para(injected)" (real-speech duration) /
+    /// "para(floored)" / "para(unbound)" — the doctrine print reads this.
     pub kind: &'static str,
+    /// The injection evidence (ticket L2): the sentinel-band marker window
+    /// whose table row replaced this para's LUT window. None = LUT replay.
+    pub marker: Option<(u16, u16)>,
 }
 
 /// The executor: the integer-tick cursor + the open line's blocking state.
@@ -241,6 +249,13 @@ pub struct Timeline {
     /// SoundClock-backed per-op sound durations (`None` = no clock: sounds
     /// measure 0 ticks and log a note — tests' mini-plays).
     clock: Option<SoundClock>,
+    /// The duration-injection table (ticket L2): RESOLVED marker window →
+    /// REAL speech duration in ticks. When a bound window is a marker (the
+    /// sentinel band — `paras::MARKER_BASE`), bind_para REBASES it onto the
+    /// line's arrival: window = (arrival, arrival + ticks) — the para's
+    /// blocking IS the real audio (the chain anchor law). Empty = the LUT
+    /// is authoritative (zero-delta default).
+    injections: BTreeMap<(u16, u16), u16>,
     /// The open line (None between lines).
     line: Option<LineState>,
     /// The play's first speech-open pending flag (OPENING_SPEECH_EPSILON).
@@ -269,8 +284,14 @@ struct LineState {
     /// The line's op-7 char, if it opened with one.
     speaker: Option<i16>,
     /// The LUT window the para bound (start, end) — the CHAIN ANCHOR is
-    /// window.end.
+    /// window.end. For an injected para: (arrival, arrival + real ticks).
     window: Option<(u16, u16)>,
+    /// The para's window is an INJECTED real-speech duration (ticket L2) —
+    /// the marker was rebased onto the arrival at bind time.
+    injected: bool,
+    /// The marker window the injection resolved from (the LineRec's
+    /// provenance evidence).
+    marker: Option<(u16, u16)>,
     /// The floor duration for a para that missed text-identity binding
     /// (the walk resolves it from the play's own LUT — its shortest
     /// window; zero-time lines are a BUG after ticket 001).
@@ -299,6 +320,7 @@ impl Default for Timeline {
         Timeline {
             tick: 0,
             clock: None,
+            injections: BTreeMap::new(),
             line: None,
             first_speech: true,
             after_exit: false,
@@ -616,13 +638,40 @@ impl Timeline {
     /// through the runtime LUT / the baked table — the executor stays
     /// LUT-agnostic). `floor` = the fallback duration for a para that
     /// missed text identity (the play's own LUT minimum — module header).
+    ///
+    /// INJECTION (ticket L2): when the resolved window is a marker from
+    /// [`Timeline::set_duration_injections`]'s table, it is REPLACED —
+    /// window = (arrival, arrival + real ticks): start = the sequential
+    /// arrival, end = start + the REAL speech duration (mouths, caption
+    /// windows and blocking follow; the LUT window it replaced is kept as
+    /// the LineRec's marker evidence). Without the table this is the
+    /// verbatim LUT bind (zero-delta).
     pub fn bind_para(&mut self, window: Option<(u16, u16)>, floor: Option<u16>) {
         if let Some(st) = self.line.as_mut() {
+            let mut window = window;
+            if let Some(w) = window {
+                if let Some(&ticks) = self.injections.get(&w) {
+                    window = Some((st.start, st.start.wrapping_add(ticks)));
+                    st.injected = true;
+                    st.marker = Some(w);
+                }
+            }
             st.window = window;
             if window.is_none() {
                 st.floor = floor;
             }
         }
+    }
+
+    /// Install the duration-injection table (ticket L2): marker window →
+    /// REAL speech duration in ticks, built by
+    /// `paras::RuntimeWindows::with_injections` +
+    /// [`paras::RuntimeWindows::injection_map`] from the synthesized-WAV
+    /// cache (`hwh-play-audio --tts-dir`). Calling it with an empty map (or
+    /// never calling it) keeps the LUT authoritative — the zero-delta
+    /// default.
+    pub fn set_duration_injections(&mut self, inj: BTreeMap<(u16, u16), u16>) {
+        self.injections = inj;
     }
 
     /// Settle the open para's speech completion (the CHAIN ANCHOR:
@@ -692,7 +741,9 @@ impl Timeline {
         } else if st.bed_end.is_some() && !has_text {
             "stage/bed"
         } else if has_text {
-            if st.window.is_some() {
+            if st.injected {
+                "para(injected)"
+            } else if st.window.is_some() {
                 "para"
             } else if st.floor.is_some() {
                 "para(floored)"
@@ -710,6 +761,7 @@ impl Timeline {
             speech_open: st.speech_open,
             window: st.window,
             kind,
+            marker: st.marker,
         });
         if st.exit_tail {
             self.after_exit = true;
@@ -952,6 +1004,148 @@ mod tests {
         for w in paras::all_windows() {
             let k = paras::normalize_para_text(w.key);
             assert_eq!(k, w.key);
+        }
+    }
+
+    // ---- the duration injection (ticket L2) ------------------------------
+
+    #[test]
+    fn injected_para_blocks_by_its_real_duration_from_the_arrival() {
+        // P5's LUT window (1335,1470) arrives at 1335; the injected real
+        // duration 250 REPLACES the length: window = (arrival, arrival +
+        // 250) = (1335, 1585) — the chain anchor follows the real audio.
+        let marker = (paras::MARKER_BASE, paras::MARKER_BASE + 250);
+        let mut t = primed_at(1335);
+        t.set_duration_injections([(marker, 250u16)].into_iter().collect());
+        t.begin_line(true);
+        t.bind_para(Some(marker), None);
+        t.stamp_for(&cmd(7, &[2]), false);
+        t.text_crossed();
+        t.close_line(true);
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.kind, "para(injected)", "the doctrine mode line");
+        assert_eq!(rec.marker, Some(marker), "the replaced LUT pair is the evidence");
+        assert_eq!(rec.window, Some((1335, 1585)), "arrival + REAL duration");
+        assert_eq!(rec.speech_open, Some(1335), "pre-parsed +0 at arrival");
+        assert_eq!(t.tick(), 1585, "blocking = the real audio");
+    }
+
+    #[test]
+    fn injected_windows_chain_sequentially_by_real_sums() {
+        // Three back-to-back paras with real durations 90/200/45: the
+        // cursor walks arrival→arrival+d each time (NOT the LUT ends).
+        let band = paras::MARKER_BASE;
+        let m = |i: u16, d: u16| ((band + i, band + i + d), d);
+        let mut t = Timeline::at(1000);
+        t.set_duration_injections([m(0, 90), m(1, 200), m(2, 45)].into_iter().collect());
+        for (w, d) in [(band, 90u16), (band + 1, 200), (band + 2, 45)] {
+            t.begin_line(true);
+            t.bind_para(Some((w, w + d)), None);
+            t.stamp_for(&cmd(7, &[2]), false);
+            t.text_crossed();
+            t.close_line(true);
+        }
+        let got: Vec<(u16, u16)> = t
+            .lines
+            .iter()
+            .map(|l| (l.arrival, l.completion))
+            .collect();
+        assert_eq!(
+            got,
+            [(1000, 1090), (1090, 1290), (1290, 1335)],
+            "sequential sums over the REAL durations"
+        );
+        assert!(t.lines.iter().all(|l| l.kind == "para(injected)"));
+    }
+
+    #[test]
+    fn lut_default_stays_verbatim_without_injection() {
+        // The zero-delta gate at the unit level: the same bind with NO
+        // table keeps the LUT pair and the "para" kind.
+        let mut t = primed_at(1335);
+        t.begin_line(true);
+        t.bind_para(Some((1335, 1470)), None);
+        t.stamp_for(&cmd(7, &[2]), false);
+        t.text_crossed();
+        t.close_line(true);
+        let rec = t.lines.last().unwrap();
+        assert_eq!(rec.kind, "para");
+        assert_eq!(rec.window, Some((1335, 1470)));
+        assert_eq!(rec.marker, None);
+        assert_eq!(t.tick(), 1470);
+    }
+
+    /// THE ZERO-DELTA GATE (ticket L2 acceptance): the demo walk's full
+    /// line-unit table must equal the golden walklog EXACTLY when no
+    /// injection table is installed — arrival/completion/speech_open/
+    /// window/kind for all 30 lines (`.omc/org/20261101-1010/evidence/002/
+    /// walklog-demo.tsv`, the sequential executor's own evidence).
+    #[test]
+    fn demo_walklog_matches_the_golden_tsv_without_injection() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let tsv_path = root
+            .join(".omc/org/20261101-1010/evidence/002/walklog-demo.tsv");
+        let tsv = std::fs::read_to_string(&tsv_path).unwrap_or_else(|e| {
+            panic!("read golden walklog {}: {}", tsv_path.display(), e)
+        });
+        let golden: Vec<(u16, u16, Option<u16>, Option<(u16, u16)>, &str)> = tsv
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .map(|l| {
+                let f: Vec<&str> = l.split('\t').collect();
+                assert_eq!(f.len(), 7, "walklog row shape: {l}");
+                let speech = |s: &str| s.parse::<u16>().ok();
+                let window = |s: &str| {
+                    s.split_once("..").map(|(a, b)| {
+                        (a.parse::<u16>().unwrap(), b.parse::<u16>().unwrap())
+                    })
+                };
+                (
+                    f[1].parse().unwrap(),
+                    f[2].parse().unwrap(),
+                    speech(f[4]),
+                    window(f[5]),
+                    f[6],
+                )
+            })
+            .collect();
+
+        let bytes = std::fs::read(root.join("demo.hhi")).expect("read demo.hhi");
+        let play = hwh_hhi::Play::parse(&bytes).expect("parse demo.hhi");
+        let assets = hwh_assets::Assets::open(&root).expect("open assets");
+        let clock = hwh_assets::SoundClock::open(&root.join("iso_extract"));
+        let mut host = hwh_host::HeadlessHost::new(hwh_host::Palette::from_realized(
+            assets.realized(),
+        ));
+        let mut cels = crate::CelResolver::new(&assets);
+        let mut timeline = Timeline::with_clock(clock);
+        let mut events = EventLog::new();
+        let stats = crate::dispatch::walk_play(
+            &play,
+            &mut cels,
+            &mut host,
+            &mut timeline,
+            &mut events,
+            &[],
+            &mut |_, _| {},
+        )
+        .expect("walk demo.hhi");
+
+        assert_eq!(
+            stats.lines.len(),
+            golden.len(),
+            "the demo walks {} line units",
+            golden.len()
+        );
+        for (i, (l, (from, to, speech, window, kind))) in
+            stats.lines.iter().zip(&golden).enumerate()
+        {
+            assert_eq!(l.arrival, *from, "line {i} arrival");
+            assert_eq!(l.completion, *to, "line {i} completion");
+            assert_eq!(l.speech_open, *speech, "line {i} speech_open");
+            assert_eq!(l.window, *window, "line {i} window");
+            assert_eq!(l.kind, *kind, "line {i} kind");
+            assert_eq!(l.marker, None, "line {i}: LUT default carries no marker");
         }
     }
 }
