@@ -166,10 +166,19 @@ const WAVETABLES: [&[i16]; 12] = [
     &EXC0, &EXC1, &EXC2, &EXC3, &EXC4, &EXC5, &EXC6, &EXC7, &EXC8, &EXC9, &EXC10, &EXC11,
 ];
 
-/// T4570 as a 2D table: row = event byte (0..31), col = nibble (0..15),
-/// 16-word rows (index = row*16 + col; extent 0x1c004570 + 0x580).
+/// T4570 as a 2D table: row = event byte (0..175), col = nibble (0..15),
+/// 16-word rows (index = row*16 + col; extent 0x1c004570 + 0xb00 — the
+/// T206004 quantizer output max 84 bounds the live rows).
 fn t4570(row: u8, col: u8) -> i16 {
     T4570[(usize::from(row) * 16 + usize::from(col)) % T4570.len()]
+}
+
+/// T5090 as a 2D table: row = event byte (0..47), col = nibble (0..15),
+/// 16-word rows (index = row*16 + col; extent 0x1c005090 + 0x600 — the
+/// T206104 quantizer output max 47 bounds the live rows). The L10 port
+/// indexed `(row*16+col) % 16`, which collapsed EVERY row onto row 0.
+fn t5090(row: u8, col: u8) -> i16 {
+    T5090[(usize::from(row) * 16 + usize::from(col)) % T5090.len()]
 }
 
 /// The compand lookup: `word[0x1c0011c6 + v]` with v in [-200, 200] — a BYTE
@@ -388,13 +397,13 @@ impl CtlRenderer {
         self.res[7].delta_b = ramp(self.res[7].a2(), T56D0[usize::from(l7)]);
         // Direct sets, 16.16 (.text+0x6c8f-0x6d2a):
         // 0x1f2 (res 3): a1 = T5090[ev3][h8], a2 = T5690[h8]
-        self.res[3].acc_a = i32::from(T5090[(usize::from(ev.row_p4) * 16 + usize::from(h8)) % T5090.len()]) << 16;
+        self.res[3].acc_a = i32::from(t5090(ev.row_p4, h8)) << 16;
         self.res[3].acc_b = i32::from(T5690[usize::from(h8)]) << 16;
         // 0x206 (res 4): a1 = T5090[ev4][l8], a2 = T5690[l8]
-        self.res[4].acc_a = i32::from(T5090[(usize::from(ev.row_p5) * 16 + usize::from(l8)) % T5090.len()]) << 16;
+        self.res[4].acc_a = i32::from(t5090(ev.row_p5, l8)) << 16;
         self.res[4].acc_b = i32::from(T5690[usize::from(l8)]) << 16;
         // 0x21a (res 5): a1 = T5090[ev9][h14], a2 = T5690[h14]
-        self.res[5].acc_a = i32::from(T5090[(usize::from(ev.row_noise) * 16 + usize::from(h14)) % T5090.len()]) << 16;
+        self.res[5].acc_a = i32::from(t5090(ev.row_noise, h14)) << 16;
         self.res[5].acc_b = i32::from(T5690[usize::from(h14)]) << 16;
 
         // Wavetable gains (.text+0x6d30-0x6d47)
@@ -551,14 +560,16 @@ impl CtlRenderer {
     }
 
     /// Output stage (.text+0x6858-0x6992): 16-bit emits (mix<<3) as words;
-    /// 22050 doubles via the (cur+prev)<<2 / prev<<3 pairs; 8-bit runs the
-    /// compand path.
+    /// 22050 doubles via the (cur+prev)<<2 / cur<<3 word pairs (the xchg
+    /// puts cur into [0x2b4] at 0x1c00688c, so BOTH halves read cur after
+    /// it — 0x1c006893-0x1c0068ab); 8-bit pairs are (cur+prev) sar 6 then
+    /// cur sar 5 (0x1c0068e7-0x1c006922), both clamped ±200 through COMPAND.
     fn push_output(&mut self, out: &mut Vec<u8>, mix: i16) {
         if self.fmt.sixteen_bit {
             if self.fmt.rate_22050 {
                 let prev = self.out_prev;
                 let a = ((i32::from(mix).wrapping_add(i32::from(prev)) << 2) & 0xffff) as u16;
-                let b = ((i32::from(prev) << 3) & 0xffff) as u16;
+                let b = ((i32::from(mix) << 3) & 0xffff) as u16;
                 out.extend_from_slice(&a.to_le_bytes());
                 out.extend_from_slice(&b.to_le_bytes());
                 self.out_prev = mix;
@@ -567,10 +578,11 @@ impl CtlRenderer {
                 out.extend_from_slice(&v.to_le_bytes());
             }
         } else if self.fmt.rate_22050 {
-            // two bytes: mix paths sar 6 / sar 5, both clamped ±200,
-            // compand + 0x80 (0x1c0068e0-0x1c00694e)
-            for shift in [6i32, 5] {
-                let v = (i32::from(mix) >> shift).clamp(-200, 200) as i16;
+            // (cur+prev) sar 6, then cur sar 5 (0x1c0068e7-0x1c006922)
+            let a = (i32::from(mix).wrapping_add(i32::from(self.out_prev)) >> 6)
+                .clamp(-200, 200) as i16;
+            let b = (i32::from(mix) >> 5).clamp(-200, 200) as i16;
+            for v in [a, b] {
                 out.push((compand(v).wrapping_add(0x80)) as u8);
             }
             self.out_prev = mix;

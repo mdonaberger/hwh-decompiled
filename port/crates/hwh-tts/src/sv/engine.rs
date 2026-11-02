@@ -268,18 +268,27 @@ impl SvEngine {
 
 impl VoiceEngine for SvEngine {
     fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
-        match Self::parse_sentinel(text) {
-            Some(Ok(ms)) => return Ok(Self::sentinel_silence(ms)),
-            Some(Err(e)) => return Err(e),
-            None => {}
-        }
+        Self::parse_sentinel(text).map_or_else(
+            || self.synthesize(text, voice),
+            |r| r.map(Self::sentinel_silence),
+        )
+    }
+
+    fn name(&self) -> String {
+        "sv-engine (full chain: sentences+ring+durations+fn08 events+ctl DSP)".to_string()
+    }
+}
+
+impl SvEngine {
+    fn synthesize(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
+        let _ = voice; // vt→personality mapping is golden-side (L5)
         // The FULL grounded chain (ticket L10/L11): text → sentences
         // (the slicer 0x1c00ea30) → spelling/records (L8/L11) → the per-
         // sentence ring (fn0c-stream-law §3) → fn+0x04 durations (L9) →
         // fn+0x08 frame events (L10) → the SVctl32 sample stage → PCM.
         // One ring per sentence; the pump's 0x2000-byte pad applies to the
         // FINAL sentence only (the real pump fills one continuous buffer).
-        let _ = voice; // vt→personality mapping is golden-side (L5)
+        // the FULL grounded chain (ticket L10/L11): text → sentences
         let preset = &super::presets::PRESETS_WIN16
             [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
         // the WORK-ctx values (the SV-param sync law, SVctl32 0x1c010590):
@@ -357,18 +366,19 @@ impl VoiceEngine for SvEngine {
                         duration_ms: f.duration_ms,
                         stress: f.stress,
                         flags,
-                        // the voiced marker rides bit 15 (byte[0x1c252071]&0x80);
-                        // grounded from the T4 voicing bits [VERIFY-ctx-voiced-bit]
-                        // the voiced flag: ctx bit 27 (the voiced-family bit — vowels + voiced
-                        // consonants; bit 15 is the NASAL flag {M,N,NX,UM,UN}).
-                        // [VERIFY-voiced-bit-27-vs-15]: fn08 reads byte
-                        // [0x1c252071]&0x80 = bit 15 literally, but that law
-                        // leaves AH = max(AV-0x14) noise on every vowel,
-                        // contradicting the golden capture (demo_session.wav:
-                        // 85% of voiced segments ac-r >= 0.30). Bit 27 makes
-                        // SS 1.2 identical (the nasal code-range guard filters)
-                        // and SS 1.3 silences the aspiration on voiced frames.
-                        context: u32::from(super::engine_tables::t4_feature(f.code)) & 0x0800_0000,
+                        // the context dword = the class-table feature dword
+                        // (the ring builder stores dword[class_tbl + 26·code
+                        // + 2] at rec+0x12, SVctl32 0x1c0074ad-0x1c0074b3;
+                        // the fn+0x08 window reads it verbatim at
+                        // 0x1c204ae1-0x1c204ae4). Bit 15 = the NASAL flag
+                        // {M,N,NX,UM,UN} (class-table codes 0x3c/3d/3e/57/58),
+                        // bit 27 = the voiced family — [VERIFY-voiced-bit-
+                        // 27-vs-15] CLOSED: fn08's esp+0x48 gate tests
+                        // byte[ctx+1]&0x80 = bit 15 (0x1c204e42), i.e. the
+                        // nasal law, and the vowel aspiration is silenced by
+                        // the AH = max(TL>>8 − 0x14, AH_cursor) seed law, not
+                        // by a voiced test.
+                        context: u32::from(super::engine_tables::t4_feature(f.code)),
                         raw: [0; super::record::RECORD_STRIDE],
                     }
                 })
@@ -391,10 +401,6 @@ impl VoiceEngine for SvEngine {
             );
         }
         Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples: all })
-    }
-
-    fn name(&self) -> String {
-        "sv-engine (full chain: sentences+ring+durations+fn08 events+ctl DSP)".to_string()
     }
 }
 

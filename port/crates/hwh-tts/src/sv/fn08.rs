@@ -940,10 +940,13 @@ impl Fn08Emitter {
     }
 }
 
-/// `new = max(new - dec, other)` — the slew-max idiom (0x1c20542b-0x1c205444).
+/// `dst = max(other − dec, dst)` — the binary's max idiom
+/// (e.g. 0x1c2054b6-0x1c2054d4: ecx = AV − 0x14; eax = AH_cur;
+/// `cmp ecx,eax; jg / mov ecx,eax`; store AH — the DEC comes off the
+/// OTHER buffer, and dst survives as the floor).
 fn slew_max(dst: &mut i16, other: &i16, dec: i32) {
-    let v = i32::from(*dst) - dec;
-    let t = i32::from(*other);
+    let v = i32::from(*other) - dec;
+    let t = i32::from(*dst);
     *dst = v.max(t) as i16;
 }
 

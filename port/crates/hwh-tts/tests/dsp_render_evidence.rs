@@ -179,3 +179,53 @@ fn render_l12_pitch_evidence() {
     let _ = std::fs::write("/tmp/sv_l12/timing.tsv", timing);
     println!("timing table -> /tmp/sv_l12/timing.tsv");
 }
+
+/// The L14 level evidence (`--ignored --nocapture`): the wraparound
+/// counter over the regenerated renders (the MIT definition: output jumps
+/// from near +full scale to near -full in a single step) + per-file peak.
+#[test]
+#[ignore]
+fn render_l14_level_evidence() {
+    std::fs::create_dir_all("/tmp/sv_l14").expect("mkdir");
+    let eng = SvEngine::new();
+    for (name, text) in [
+        ("hello", "hello"),
+        ("cafe", "cafe"),
+        ("banana", "banana"),
+        ("cabana", "cabana"),
+        ("fox", "fox"),
+    ] {
+        let a = eng.speak(text, &VoiceSpec::default()).expect("render");
+        let words: Vec<i16> = a.samples.iter().map(|s| (s * 32768.0) as i16).collect();
+        let mut wraps = 0usize;
+        for i in 1..words.len() {
+            let d = words[i] as i32 - words[i - 1] as i32;
+            if d.abs() > 32768 {
+                wraps += 1;
+            }
+        }
+        let peak = a.samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        println!("{name}: {n} samples peak {peak:.4} wrap-jumps {wraps}", n = words.len());
+        // write the WAV for the ac-r analysis
+        let mut pcm = Vec::with_capacity(words.len() * 2);
+        for w in &words {
+            pcm.extend_from_slice(&w.to_le_bytes());
+        }
+        let bl = pcm.len() as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + bl).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&11025u32.to_le_bytes());
+        out.extend_from_slice(&22050u32.to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&bl.to_le_bytes());
+        out.extend_from_slice(&pcm);
+        std::fs::write(format!("/tmp/sv_l14/{name}.wav"), out).expect("write");
+    }
+}
