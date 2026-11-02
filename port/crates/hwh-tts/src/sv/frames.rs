@@ -246,11 +246,12 @@ impl WindowCtx {
     }
 }
 
-/// The hi/lo duration-table law: B's own class-table (rec+0x04, 26-byte
-/// per-code records) entry for **code(B-1)** provides `lo = word[+0x12]`,
-/// `hi = word[+0x14]` (.text+0x1920-0x194f). The class-dword for the
-/// classifier lives at +0x02 (0x1c203040). Entries the port hasn't pinned:
-/// [VERIFY-class-table-26B-remaining-fields].
+/// The hi/lo duration-table law: B's class-table (rec+0x04, 26-byte
+/// per-code records) entry for **code(B)** — B's OWN code — provides
+/// `lo = word[+0x12]`, `hi = word[+0x14]` (.text+0x1c201920-0x1c201934;
+/// the port's L9 reading used code(B-1) — B8 fixed). The class-dword for
+/// the classifier lives at +0x02 (0x1c203040). Entries the port hasn't
+/// pinned: [VERIFY-class-table-26B-remaining-fields].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DurationEntry {
     pub feature: u32,
@@ -262,7 +263,8 @@ pub struct DurationEntry {
 /// Compute the duration for record B (ms), the exact fn+0x04 chain.
 ///
 /// `tokens` = B's own token stream (the VM runs on `[B+0x00]`, .text+0x1266);
-/// `entry` = B's class-table row for code(B-1); `t2` = T2 (the iface +0x20
+/// `entry` = B's class-table row for code(B) (B8 — own code, not code(B-1));
+/// `t2` = T2 (the iface +0x20
 /// table) for the VM's 0x32 lookups; `ctx` carries the VM slots across calls
 /// exactly like the engine ctx does. Returns the clamped ms value that the
 /// binary stores to `word[B+0x0e]` (.text+0x1a41) and global 0x1c256518.
@@ -278,8 +280,10 @@ pub fn expand_duration(
     // ---- token VM (.text+0x124c-0x133d) -----------------------------------
     run_vm(tokens, ctx, t2);
     // ---- early exits -------------------------------------------------------
-    // .text+0x147-0x155: feat(B-1) & 0x0010_0000 -> render-skip (returns 0 via ret)
-    if w.feat_m1 & 0x0010_0000 != 0 {
+    // .text+0x1c20132b: feat(B) byte 2 bit 0x0010_0000 -> render-skip
+    // (returns 0 via ret) — B8: the slot is B's OWN feature dword, not
+    // B-1's (the port's L9 reading tested feat(B-1)).
+    if w.feat_0 & 0x0010_0000 != 0 {
         return 0;
     }
     // The stress-marker records (codes 95-103 / 0x68 / 0x69 — T1 dword
@@ -293,10 +297,13 @@ pub fn expand_duration(
     if w.feat_0 & 0x4000_0000 != 0 || w.feat_0 == 0x0000_0200 {
         return 0;
     }
-    // .text+0x156-0x189: feat(B-1) & 0x0002_0000 -> direct duration override
-    // from the VM slots: code(B)==0x1b falls through; code(B)==4 -> ctx+0xb4;
-    // feat(B)&1 -> ctx+0xb8; else ctx+0xb6.
-    if w.feat_m1 & 0x0002_0000 != 0 && w.code_0 != 0x1b {
+    // .text+0x1c20133e-0x1c201389: feat(B) & 0x0200_0000 -> the direct
+    // duration override from the VM slots: code(B)==0x1b falls through to
+    // the composition chain; code(B)==4 -> ctx+0xb4; feat(B)&1 -> ctx+0xb8;
+    // else ctx+0xb6. B8: the trigger is feat(B) byte 3 bit 0x0200_0000
+    // (the port's L9 reading tested feat(B-1) & 0x0002_0000 — a different
+    // slot and a different bit).
+    if w.feat_0 & 0x0200_0000 != 0 && w.code_0 != 0x1b {
         let override_ms = if w.code_0 == 4 {
             i32::from(ctx.param_b4)
         } else if w.feat_0 & 1 != 0 {
@@ -351,23 +358,27 @@ pub fn expand_duration(
     if w.code_0 == 0x29 && w.code_m1 == 0x39 {
         base = (65 * base + 50) / 100;
     }
-    // .text+0x154f-0x163c: stress(B)!=0 overrides of pct:
+    // .text+0x1c20154f-0x1c20163c: stress(B)!=0 overrides of pct — every
+    // test reads feat(B+1) (slot 0x1c256564..7), B8 byte-exact:
+    // byte3&0x20 = 0x2000_0000; the 0x150 test = byte1&0x10 && !(byte1&0x40)
+    // && byte3&0x08; the 0x120 test = byte2&0x80; the 60/85 test =
+    // byte1&0x80; the last = byte3&0x01.
     pct = 100;
     if w.stress_0 != 0 {
-        if w.feat_p1 & 0x0020_0000 != 0 || w.code_p1 == 0 {
-            pct = 0x82; // .text+0x1567/0x1574 -> 130
-        } else if w.feat_m1 & 0x0010_0000 != 0
-            && w.feat_m1 & 0x0040_0000 == 0
+        if w.feat_p1 & 0x2000_0000 != 0 || w.code_p1 == 0 {
+            pct = 0x82; // .text+0x1c20163c -> 130
+        } else if w.feat_p1 & 0x1000 != 0
+            && w.feat_p1 & 0x4000 == 0
             && w.feat_p1 & 0x0800_0000 != 0
         {
-            pct = 0x96; // .text+0x1582-0x159d -> 150
-        } else if w.feat_p1 & 0x8000_0000 != 0 {
-            pct = 0x78; // .text+0x15ac -> 120
-        } else if w.feat_m1 & 0x8000_0000 != 0 && w.stress_p1 == 0 {
-            // .text+0x15c4-0x15f1: T1[code(B+2)] & 0x0100_0000 -> 60 else 85
+            pct = 0x96; // .text+0x1c20159d -> 150
+        } else if w.feat_p1 & 0x0080_0000 != 0 {
+            pct = 0x78; // .text+0x1c2015b5 -> 120
+        } else if w.feat_p1 & 0x8000 != 0 && w.stress_p1 == 0 {
+            // .text+0x1c2015d7: T1[code(B+2)] byte 3 & 0x01 -> 60 else 85
             pct = if w.feat_p2 & 0x0100_0000 != 0 { 0x3c } else { 0x55 };
         } else if w.feat_p1 & 0x0100_0000 != 0 || w.code_p1 == 0x3f {
-            // .text+0x15fd-0x1630: code(B+1)==0x54/0x55 -> 55 else 70
+            // .text+0x1c201610: code(B+1)==0x54/0x55 -> 55 else 70
             pct = if w.code_p1 == 0x54 || w.code_p1 == 0x55 { 0x37 } else { 0x46 };
         }
     }
@@ -388,22 +399,27 @@ pub fn expand_duration(
         if w.feat_0 & 0x0180_0000 != 0 && w.code_m1 == 0x41 {
             base = (60 * base + 50) / 100;
         }
-        // .text+0x16ed-0x1722: code(B-2)==0x41 && feat(B-1)&0x0180_0000 && feat(B-1)&0x0003_0000 -> 0.4x
-        if w.code_m2 == 0x41 && w.feat_m1 & 0x0180_0000 != 0 && w.feat_m1 & 0x0003_0000 != 0 {
-            base = (40 * base + 40) / 100;
+        // .text+0x1c2016ed-0x1c201722: code(B-2)==0x41 && feat(B-1)&0x0180_0000
+        // && feat(B)&0x0003_0000 -> (50b+50)/100 — B8: the third test is
+        // B's OWN feature byte 2 (slot 0x1c25654a), and the factor is 0.5
+        // (lea 5b+5; *5; *2 = 50b+50), not the port's 0.4.
+        if w.code_m2 == 0x41 && w.feat_m1 & 0x0180_0000 != 0 && w.feat_0 & 0x0003_0000 != 0 {
+            base = (50 * base + 50) / 100;
         }
-        // .text+0x1727-0x1751: code(B-1)==0x41 && feat(B-1)&0x8000 -> 0.6x
-        if w.code_m1 == 0x41 && w.feat_m1 & 0x8000 != 0 {
+        // .text+0x1c201727-0x1c201751: code(B-1)==0x41 && feat(B)&0x8000
+        // (B's own feature byte 1, slot 0x1c256549) -> 0.6x
+        if w.code_m1 == 0x41 && w.feat_0 & 0x8000 != 0 {
             base = (60 * base + 50) / 100;
         }
-        // .text+0x1756-0x1785: feat(B-1)&0x1000 && !(feat(B-1)&0x0800_0000) && flags(B)&4 -> 1.5x
-        if w.feat_m1 & 0x1000 != 0 && w.feat_m1 & 0x0800_0000 == 0 && w.flags_0 & 0x04 != 0 {
+        // .text+0x1c201756-0x1c201785: feat(B)&0x1000 && !(feat(B)&0x0800_0000)
+        // && flags(B)&4 -> 1.5x — B8: both feature tests read B's OWN dword.
+        if w.feat_0 & 0x1000 != 0 && w.feat_0 & 0x0800_0000 == 0 && w.flags_0 & 0x04 != 0 {
             base = (150 * base + 50) / 100;
         }
-        // .text+0x178a-0x17e1: stress(B)<3: (feat(B-1)&0x30000 && feat(B+1)&0x1000_0000) -> 0.2x
-        //                     else stress(B)<3 -> 0.7x
+        // .text+0x1c20178a-0x1c2017e1: stress(B)<3: (feat(B)&0x30000 — B's
+        // own byte 2 — && feat(B+1)&0x1000_0000) -> 0.2x else 0.7x
         if w.stress_0 < 3 {
-            if w.feat_m1 & 0x0003_0000 != 0 && w.feat_p1 & 0x1000_0000 != 0 {
+            if w.feat_0 & 0x0003_0000 != 0 && w.feat_p1 & 0x1000_0000 != 0 {
                 base = (20 * base + 50) / 100;
             } else {
                 base = (70 * base + 50) / 100;
@@ -428,11 +444,11 @@ pub fn expand_duration(
             base = (70 * base + 50) / 100;
         }
     } else if w.feat_0 & 0x02 != 0 {
-        // .text+0x18ae-0x18e5: feat(B)&2 branch on the corrected neighbours
+        // .text+0x1c2018ae-0x1c2018e5: feat(B)&2 branch on the corrected neighbours
         if feat_m1 & 0x02 != 0 && feat_p1 & 0x02 != 0 {
-            base = (40 * base + 40) / 100; // .text+0x18c5-0x18d8
+            base = (50 * base + 50) / 100; // .text+0x1c2018c5-0x1c2018d8 (lea 5b+5; *5; *2)
         } else if feat_m1 & 0x02 != 0 || feat_p1 & 0x02 != 0 {
-            base = (70 * base + 50) / 100; // .text+0x18e7-0x1905
+            base = (70 * base + 50) / 100; // .text+0x1c2018e7-0x1c201905
         }
     }
 
@@ -444,8 +460,10 @@ pub fn expand_duration(
     }
     base = base.min(0xaa); // .text+0x1962-0x1978: clamp base to 170
     let mut dur = lo + ((i32::from(entry.hi_ms) - lo) * base + 50) / 100;
-    // .text+0x19ad-0x19bf: stress(B)!=0 && feat(B)&4 && saved-feat(B-1)&0x0100_0000 -> dur += 25
-    if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m1 & 0x0100_0000 != 0 {
+    // .text+0x1c2019ad-0x1c2019bf: stress(B)!=0 && feat(B)&4
+    // && feat(B-2) byte 3 & 0x0100_0000 (slot 0x1c25650f) -> dur += 25
+    // — B8: the third test reads B-2's feature, not B-1's.
+    if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m2 & 0x0100_0000 != 0 {
         dur += 0x19;
     }
     // .text+0x19c6-0x19f4: big_flag (feat(B-1)&0x1000_0000) && code(B-1) not 0x17/0x18
@@ -559,12 +577,16 @@ impl SvFrameExpander {
                 &ring[b + 1],
                 &ring[b + 2],
             ]);
-            // duration entry: B's class-table row for code(B-1)
-            let prev = t4_record(ring[b - 1].code);
+            // duration entry: the class-table row for code(B) — B8: the
+            // binary interpolates [[B+4] + code(B)*26 + 0x12/0x14] (the
+            // code slot 0x1c256530 = B's OWN code, 0x1c201920-0x1c201934),
+            // and the engine's runtime ring carries [B+4] = the T4 table
+            // for every record — the port's L9 reading used code(B-1).
+            let own = t4_record(rec.code);
             let entry = DurationEntry {
-                feature: prev.feature,
-                lo_ms: prev.lo_ms,
-                hi_ms: prev.hi_ms,
+                feature: own.feature,
+                lo_ms: own.lo_ms,
+                hi_ms: own.hi_ms,
             };
             let dur = expand_duration(&w, &entry, &mut vm, &[], &[]);
             let t4 = t4_record(rec.code);
@@ -825,8 +847,10 @@ mod tests {
     }
 
     #[test]
-    fn feat_m1_bit20_short_circuits_to_zero() {
-        let w = WindowCtx { feat_m1: 0x0010_0000, ..window() };
+    fn feat_bit20_short_circuits_to_zero() {
+        // .text+0x1c20132b: feat(B) byte 2 bit 0x0010_0000 -> raw 0 (B8:
+        // the slot is B's OWN feature, not B-1's)
+        let w = WindowCtx { feat_0: 0x0010_0000, ..window() };
         let e = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
         let mut c = ctx();
         assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 0);
@@ -846,16 +870,17 @@ mod tests {
 
     #[test]
     fn vm_override_path_gates_on_code_b_and_feat_b() {
-        // feat(B-1)&0x20000 with code(B)==4 -> duration := ctx.param_b4 (25
-        // floor applies: param_b4=0 -> floor 25)
-        let w = WindowCtx { feat_m1: 0x0002_0000, code_0: 4, ..window() };
+        // feat(B)&0x0200_0000 (byte 3 bit 1, .text+0x1c20133e) with
+        // code(B)==4 -> duration := ctx.param_b4 (25 floor applies:
+        // param_b4=0 -> floor 25)
+        let w = WindowCtx { feat_0: 0x0200_0000, code_0: 4, ..window() };
         let e = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
         let mut c = ctx();
         c.param_b4 = 9;
         // the override passes the common tail: 9 hits the 25 ms floor
         assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 25);
         // code(B)==0x1b falls through to the chain (hi wins)
-        let w2 = WindowCtx { feat_m1: 0x0002_0000, code_0: 0x1b, ..window() };
+        let w2 = WindowCtx { feat_0: 0x0200_0000, code_0: 0x1b, ..window() };
         let mut c2 = ctx();
         c2.param_b4 = 9;
         assert_eq!(expand_duration(&w2, &e, &mut c2, &[], &[]), 200);
@@ -920,8 +945,10 @@ mod g2_hand_trace {
         rec(0, 0)
     }
 
-    fn entry_for(prev_code: u16) -> DurationEntry {
-        let t = t4_record(prev_code);
+    fn entry_for(code: u16) -> DurationEntry {
+        // B8: the interpolation row = the record's OWN code
+        // (.text+0x1c201920-0x1c201934)
+        let t = t4_record(code);
         DurationEntry { feature: t.feature, lo_ms: t.lo_ms, hi_ms: t.hi_ms }
     }
 
@@ -929,7 +956,7 @@ mod g2_hand_trace {
     /// base before the hi/lo interpolation) for the assertions.
     fn trace(ring: &[PhonemeRecord], b: usize) -> (i32, i32, i32) {
         let w = WindowCtx::from_records([&ring[b - 2], &ring[b - 1], &ring[b], &ring[b + 1], &ring[b + 2]]);
-        let entry = entry_for(ring[b - 1].code);
+        let entry = entry_for(ring[b].code);
         let mut vm = VmCtx::default();
         let d = expand_duration(&w, &entry, &mut vm, &[], &[]);
         (d, vm.pct_mult, entry.hi_ms as i32)
@@ -937,81 +964,72 @@ mod g2_hand_trace {
 
     #[test]
     fn g2_hand_traced_three_phonemes() {
-        // "cafe" = K AE F EY4 over the padded ring [pad, pad, K, AE, F, EY, end, end]
+        // "cafe" = K AE F EY4 over the padded ring [pad, pad, K, AE, F, EY, end, end].
+        // B8 re-trace: every value re-derived from the instruction-level
+        // disassembly of fn+0x04 (SVENG32 .text+0x1c2010d0..0x1c201a4d) —
+        // own-row interpolation, feat(B) early exits/override trigger, the
+        // feat(B+1) override slots, the 0.5 factors, the feat(B-2) +25.
         let ring = [
             pad(), pad(), rec(0x54, 4), rec(0x0f, 4), rec(0x43, 4), rec(0x1f, 4), end_rec(), end_rec(),
         ];
 
-        // ---- trace 1: B = K (0x54), b=2; B-1 = the pad (code 0).
-        // feat_m1 = T1[0] = 0x0410_0000: & 0x0010_0000 ≠ 0 → the no-render
-        // early exit (.text+0x147-0x155) returns RAW 0 — no floor, no frames.
-        // [VERIFY-pad-code: the CTL pad init (0x1c007e0f) writes ff bytes at
-        // +0..2 but not the +0x0c code field; a non-zero pad code would
-        // change this trace.]
+        // ---- trace 1: B = K (0x54), b=2.
+        // - exits: feat_0 = T1[K] = 0x0140_0802: & 0x0010_0000 = 0,
+        //   & 0x0200_0000 = 0 → the chain runs (the port's old K=0 law
+        //   rode the feat(B-1) pad test — the binary has no such test).
+        // - base: pct STRESS[4]=100 → 100; stress 4 ≠ 0 → the override
+        //   block on feat(B+1) = T1[AE] = 0x1800_0004: none of the B8
+        //   slots (0x2000_0000/0x1000&!0x4000&0x0800_0000/0x0080_0000/
+        //   0x8000/0x0100_0000) fire → pct 100; flags&4=0 → pct = 100 →
+        //   base = 100.
+        // - feat_0 & 2 = 2 → the 0x1684 branch: code(B-1) = 0 (pad) not
+        //   > 8; the 0x41 laws skip; feat_0 & 0x1000 = 0; stress ≥ 3 →
+        //   base = 100.
+        // - interpolation: entry = T4[0x54] = K (lo 40, hi 80), stress ≠ 0
+        //   → dur = 40 + ((80-40)×100+50)/100 = 80.
+        // - +25: feat_0 & 4 = 0 → skip. big_flag = 0 → the 0x5a gate skips.
+        //   finish: 80.
         let (d, _, _) = trace(&ring, 2);
-        assert_eq!(d, 0, "K rides the pad's no-render skip (raw 0, no floor)");
+        assert_eq!(d, 80, "K: own-row interpolation 40..80 at base 100 (the engine ring: K 62 ms — the delta is the +0x16 flag law, see the B8 readout)");
 
-        // ---- trace 2: B = AE (0x0f), b=3; feats: feat_m2 = T1[0] =
-        // 0x0410_0000, feat_m1 = T1[K=0x54] = 0x0140_0802, feat_0 = T1[AE]
-        // = 0x1800_0004, feat_p1 = T1[F=0x43] = 0x0000_1402.
-        // - early exits: feat_m1 & 0x0010_0000 = 0; & 0x0002_0000 = 0 → none.
-        // - big_flag = feat_0 & 0x1000_0000 ≠ 0 → TRUE (.text+0x13de).
-        // - flags(B)&4 == 0 → base = 100×0.6 = 60 (.text+0x13f6, rounded (60x+50)/100 = 60).
-        // - flags&8 == 0 → base = (85×60+50)/100 = 51 (.text+0x1412).
-        // - flags&0x40 = 0 → skip; stress 4 ≥ 3 → skip.
-        // - pct = STRESS_PERCENT[4] = 100 → base = (100×51+50)/100 = 51 (.text+0x150e).
-        // - override chain (.text+0x1567-0x163c): none fires (feat_p1 bit21
-        //   = 0, code_p1 = 0x43 ≠ 0, feat_m1 bit20 = 0, feat_p1 bit31 = 0,
-        //   feat_m1 bit31 = 0, feat_p1 bit24 = 0, code_p1 ≠ 0x3f) → pct = 100.
-        // - flags&4 == 0 → pct = (30×100+15)/40 + 25 = 100 (.text+0x1646).
-        // - base = 51 (.text+0x1668). feat_0 & 2 = 0 → the 0x1684 branch skips.
-        // - 0x181d: codes ≠ 0 → feats stay; big_flag path: feat_p1 bit28 = 0,
-        //   feat_m1 bit28 = 0 → base stays 51.
-        // - hi/lo (.text+0x1920): entry = T4[code_m1 = 0x54] = K (lo 40, hi 80).
-        //   dur = 40 + ((80-40)×51 + 50)/100 = 40 + 20 = 60.
-        // - 0x19ad: stress≠0 && feat_0&4 = 4 && feat_m1&0x0100_0000 =
-        //   0x0140_0802 bit24 ≠ 0 → dur += 25 → 85.
-        // - 0x19c6: big_flag && code_m1 = 0x54 ∉ {0x17,0x18} →
-        //   dur = param_5a × 85 / 100 = 0 (empty stream → param_5a = 0).
-        // - finish: floor 0 → 25.
+        // ---- trace 2: B = AE (0x0f), b=3.
+        // - big_flag = T1[AE] & 0x1000_0000 ≠ 0 → base 60 → 51 (0.85).
+        // - override block (feat(B+1) = T1[F] = 0x1402): byte1&0x1000 set
+        //   but byte3&0x0800_0000 clear → no 150; others miss → pct 100.
+        // - entry = T4[0x0f] = AE (lo 80, hi 230): dur = 80 + ((150)×51+50)/100
+        //   = 80 + 77 = 157.
+        // - +25: feat_0&4 = 4 AND feat(B-2) = T1[0] = 0x0410_0000 bit24
+        //   (.text+0x1c2019b6 slot 0x1c25650f) → 157 + 25 = 182.
+        // - big && code(B-1) = 0x54 ∉ {0x17,0x18} → the 0x5a gate:
+        //   param_5a = 0 (empty stream) → 0 → floor 25.
         let (d, _, _) = trace(&ring, 3);
-        assert_eq!(d, 25, "AE: 60ms law path +25 rule, zeroed by the 0x5a gate, floor 25");
+        assert_eq!(d, 25, "AE: 157 law + 25 = 182, zeroed by the 0x5a gate, floor 25");
 
-        // ---- trace 3: B = F (0x43), b=4 — the fully-positive path:
-        // - big_flag = T1[F] & 0x1000_0000 = 0x1402 & ... = 0 → FALSE.
-        // - base = 100; pct = 100 → base = 100; no overrides (as trace 2).
-        // - feat_0 & 2 = 0x1402 & 2 = 2 → the 0x1684 branch:
-        //   code(B-1) = 0x0f > 8 → base = (85×100+50)/100 = 85 (.text+0x1693).
-        //   (0x16bb-0x1818 laws all skip.)
-        // - 0x181d: big_flag false; feat_0&2 branch: feat_m1 = T1[AE] &2 = 0,
-        //   feat_p1 = T1[EY] &2 = 4&2 = 0 → no law. base = 85.
-        // - hi/lo: entry = T4[0x0f] = AE (lo 80, hi 230). dur =
-        //   80 + ((230-80)×85 + 50)/100 = 80 + 128 = 208.
-        // - 0x19ad: feat_0&4 = 0 → skip. 0x19c6: big_flag false → skip.
-        // - finish: 208 (clamps hold).
+        // ---- trace 3: B = F (0x43), b=4 — the positive path:
+        // - big_flag = 0; base = 100; stress 4 → override block on
+        //   feat(B+1) = T1[EY] = 0x1804_0004 → no slot fires → pct 100.
+        // - feat_0 & 2 = 2 → code(B-1) = 0x0f > 8 → base = 85.
+        //   (the other 0x1684 laws: feat_0 & 0x1000 = 0x1402 & 0x1000 set
+        //   but flags&4 = 0 → the 1.5× law skips.)
+        // - interpolation: entry = T4[0x43] = F (lo 80, hi 100) →
+        //   dur = 80 + ((20)×85+50)/100 = 80 + 17 = 97.
+        // - +25: feat_0 & 4 = 0 → skip. finish: 97.
         let (d, _, _) = trace(&ring, 4);
-        assert_eq!(d, 208, "F: 0.85 law (code(B-1)>8) then hi/lo 80..230 at 85% = 208 ms");
-        assert_eq!((208 + 4) >> 3, 26, "frames = (dur+4)>>3 (fn+0x08 .text+0x4a5c)");
+        assert_eq!(d, 97, "F: 0.85 law (code(B-1)>8) then own-row 80..100 at 85% = 97 ms");
+        assert_eq!((97 + 4) >> 3, 12, "frames = (dur+4)>>3 (fn+0x08 .text+0x4a5c)");
 
         // ---- trace 4: B = EY (0x1f, stress 4), b=5, the phrase-final path:
         // - from_records: code_p1 = 0xff → the FULL silence init
         //   (.text+0x1188): code_p1 := 0, feat_p1 := 0x10_0000, feat_p2 := 0x10_0000.
-        // - big_flag = T1[0x1f] & 0x1000_0000 = 0x1804_0004 bit28 ≠ 0 → TRUE.
-        // - flags&4 == 0 → base = 60; &8 == 0 → base = 51.
-        // - pct = 100 → base = 51.
-        // - override chain: feat_p1 = 0x10_0000 (bit 20 only), code_p1 = 0 →
-        //   **pct = 130** (.text+0x1574-0x163c: code(B+1)==0 after the
-        //   end-marker transform = the phrase-final law).
-        // - flags&4 == 0 → pct = (30×130+15)/40 + 25 = 97+25 = 122.
-        // - base = (122×51+50)/100 = 62.
-        // - feat_0 & 2 = 4&2 = 0 → 0x1684 skips; 0x181d big_flag: feat bits
-        //   28 of 0x10_0000 / T1[0x43] = 0 → base 62.
-        // - hi/lo: entry = T4[0x43] = F (lo 80, hi 100).
-        //   dur = 80 + ((100-80)×62+50)/100 = 80 + 12 = 92.
-        // - 0x19c6: big_flag TRUE, code_m1 = 0x43 → dur = 0 × 92/100 = 0
-        //   (empty stream) → finish floor → 25.
+        // - big_flag = T1[0x1f] & 0x1000_0000 ≠ 0 → TRUE → base 60 → 51.
+        // - override chain: feat_p1 = 0x10_0000, code_p1 = 0 → pct = 130.
+        // - flags&4 == 0 → pct = (30×130+15)/40 + 25 = 122. base = 62.
+        // - interpolation: entry = T4[0x1f] = EY (lo 100, hi 190) →
+        //   dur = 100 + ((90)×62+50)/100 = 100 + 56 = 156.
+        // - +25: feat_m2 = T1[AE] = 0x1800_0004 bit24 = 0 → skip.
+        // - big && code(B-1) = 0x43 → the 0x5a gate: 0 → floor 25.
         let (d, _, _) = trace(&ring, 5);
-        assert_eq!(d, 25, "EY: 130% phrase-final + 62% base = 92 ms → 0x5a gate → floor 25");
+        assert_eq!(d, 25, "EY: 130% phrase-final + 62% base = 156 ms → 0x5a gate → floor 25");
 
         // sanity on the extracted rows the traces rely on:
         assert_eq!(T4_PHONEMES[0x43].lo_ms, 80);
@@ -1019,6 +1037,8 @@ mod g2_hand_trace {
         assert_eq!(T4_PHONEMES[0x0f].lo_ms, 80);
         assert_eq!(T4_PHONEMES[0x0f].hi_ms, 230);
         assert_eq!(T4_PHONEMES[0x54].lo_ms, 40);
+        assert_eq!(T4_PHONEMES[0x1f].lo_ms, 100);
+        assert_eq!(T4_PHONEMES[0x1f].hi_ms, 190);
         assert_eq!(T1_FEATURES[0], 0x0410_0000);
         assert_eq!(T1_FEATURES[0x43], 0x1402);
         assert_eq!(T1_FEATURES[0x54], 0x0140_0802);

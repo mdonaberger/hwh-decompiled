@@ -1063,11 +1063,18 @@ mod tests {
         // the stress marker carries 0 ms [VERIFY-digit-record-duration].
         let frames = eng.frames_text("cafe").expect("frame stage is real now");
         assert_eq!(frames.len(), 5);
+        // B8 durations (the corrected fn+0x04 law — own-row interpolation,
+        // feat(B) exits, the feat(B+1) override slots): hand-traced in
+        // g2_hand_traced_three_phonemes. K 80 (the engine ring: 62 — the
+        // delta is the undecoded +0x16 flag law); AE/EY zeroed by the 0x5a
+        // empty-stream gate to the 25 floor; F 97 = 0.85 law; the stress
+        // marker keeps the port's 0-ms marker law (T1[98] = 0x4000_0000)
+        // until the records() fold rewrite lands [VERIFY-digit-record-duration].
         assert_eq!(
             (frames[0].duration_ms, frames[1].duration_ms, frames[2].duration_ms, frames[3].duration_ms, frames[4].duration_ms),
-            (0, 25, 208, 25, 0)
+            (80, 25, 97, 25, 0)
         );
-        assert_eq!(frames[2].frame_count, 26); // (208+4)>>3
+        assert_eq!(frames[2].frame_count, 12); // (97+4)>>3
         // speak() renders the full chain; the audio is real (L10 lifted the
         // L9 refusal once the event law + the sample stage were decoded).
         let a = eng.speak("cafe", &VoiceSpec::default()).expect("renders");
