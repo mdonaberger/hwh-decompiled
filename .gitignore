@@ -524,7 +524,10 @@ golden/
 
 # The Rust bin targets live in src/bin/ — the generic bin/ rule swallows them
 !hwh-tts/src/bin/**
-!*/src/bin/**
+# re-include the bin DIRECTORIES first, then contents (git cannot
+# re-include under an excluded directory)
+!**/src/bin/
+!**/src/bin/**
 .vm/
 HANDOFF.md
 .stash/
