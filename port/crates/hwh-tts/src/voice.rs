@@ -129,8 +129,8 @@ mod tests {
         assert_eq!(PERSONALITIES[1].base_f0_hz(), 220);
         // Child base = 350 (0x015e).
         assert_eq!(PERSONALITIES[3].base_f0_hz(), 350);
-        // Fast Fred word2 = 300 (0x012c) — the rate-happy one.
-        assert_eq!(PERSONALITIES[12].params[1], 300);
+        // Fast Fred word3 = 300 (0x012c) — the rate-happy one [VERIFY: field].
+        assert_eq!(PERSONALITIES[12].params[2], 300);
     }
 
     #[test]

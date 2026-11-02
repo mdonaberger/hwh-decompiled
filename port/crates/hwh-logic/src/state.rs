@@ -22,6 +22,27 @@
 //        FUN_1158_2daa +0x92, main16_raw.c:30228-30242; flagged in dispatch).
 //   op 19 `slot state` → actor state (recorder FUN_1148_2dee).
 //
+// THE ACTION END/RESTORE LAW (owner 2026-11-01: "animations that play,
+// then return them to their last stance + mood (mood affects eyes and
+// base mouth, it is described in HHI files)"): an op-1 action runs for
+// the ACTN script's own engine duration — `total_ticks(speed=6)`, the
+// queued SetCel+Wait chain: op-0 cel frames post api+0x0c = SetCel +
+// Wait(−1×speed) (`1020:1b35`; the invisible-actor arm posts api+0x24(1)
+// = the SAME 1×speed, `1178:0420`), op-3 waits post api+0x24 =
+// n×speed (`1020:1cca`), and the runner posts ALL frames in one pass
+// (`1178:0501-0519`) — so the script self-terminates at
+// fire + total_ticks(6) (zero corpus scripts carry the op-2 STOP frame).
+// At that end the composite writer's NORMAL selection resumes: the actor
+// table IS the stance store (the action path `1120:11f1` → its composite
+// writer `1050:121b` writes only the legs proxy view+0x08 + the body; it
+// never writes the table), so the resume re-stamps the LAST stance
+// (body base+2, `1050:0425`) and re-applies the mood overlays — the EXPR
+// eye base+10+w1(mood) and the EXPR.w2 mouth set — from the snapshot
+// taken at fire. A state op for the char (2/4/16/19 — the armed-op set)
+// or a restage ends the action EARLY (the existing clear law); the
+// snapshot restore and the op's own update then compose exactly as the
+// pre-action state would have.
+//
 // Scene/backdrop: `scene_backdrop_cel` (hwh-host::placement, [VERIFY]
 // frame-verified law (scene+24)×10) with scene 68 special-cased to no
 // backdrop (cel 920 does not exist in the SCENES* corpus — readout 006).
@@ -90,20 +111,95 @@ impl Glide {
 }
 
 /// One active op-1 ACTION (readout 000 §3.3/§4, ticket 001): the actor's
-/// body shows the action's FIRST op-0 cel (the static pose-swap law —
-/// golden-pinned on 005's two op-1 actions: ≤2 body changes at the inline
-/// fire tick, then ZERO changes; NO frame cycling, no blink scheduler).
-/// The engine's ACTN runner + Wait(6) pacing (thing_vm::RunStageFrameOp)
-/// is real but golden-inert in this build — the port implements the
-/// observable law only.
+/// body shows the action's FIRST op-0 cel at the fire tick. (Draw-law
+/// evidence correction, L4 2026-11-01: the engine DOES cycle the script's
+/// frames at 6 ticks each — golden 005 2fps capture f50-53 alternates two
+/// 'get angry and scream' torso poses; readout 000 §3.3's "static, no
+/// cycling" verdict scanned f36-45 and stopped BEFORE the action drew at
+/// f50, mistaking the f35-36 materialization for the swap. The PORT still
+/// draws the static first cel — the draw lives in dispatch.rs's
+/// recompose, outside the L4 lane; the static hold is the implemented
+/// law until that lane integrates cycling.)
+///
+/// FIELD LAW — `body_cel` is the ENCODED ACTION WORD
+/// `cel + crate::cel_resolution::ACTION_CEL_STRIDE × total_ticks`, not a
+/// bare cel id: the op-1 handler (dispatch.rs, frozen for the L4 lane)
+/// stores ONLY this word, so the script's engine duration (the end law's
+/// Δ) rides the same channel. Decode with [`ActiveAction::cel`] /
+/// [`ActiveAction::total_ticks`]; every consumer that wants the raw cel
+/// id MUST decode first (`cel_resolution::actor_action_cel` does). When
+/// dispatch.rs unfreezes, replace this with a real `total_ticks` field —
+/// the encode exists solely because the handler's
+/// `ActiveAction { body_cel }` literal is the only state-write path the
+/// lane owns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActiveAction {
-    /// The resolved BODY cel id: the design's action's first op-0 cel,
-    /// remapped `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`) — an X=5
-    /// torso-only cel (13500-class). The LEGS underlay {design}003/004 is
-    /// NOT stored: it is derived at draw time from the same +50 arm
-    /// predicate (`1050:12af-12d7` cel = charId×1000 + (arm ? 4 : 3)).
+    /// The encoded action word — see the type doc. `cel = word %
+    /// ACTION_CEL_STRIDE` (the resolved BODY cel id: the design's action's
+    /// first op-0 cel, remapped `(actnId/100)×1000 + arg%1000`,
+    /// `1070:1b5b-1b9b` — an X=5 torso-only cel, 13500-class). The LEGS
+    /// underlay {design}003/004 is NOT stored: it is derived at draw time
+    /// from the same +50 arm predicate (`1050:12af-12d7` cel =
+    /// charId×1000 + (arm ? 4 : 3)).
     pub body_cel: u32,
+}
+
+impl ActiveAction {
+    /// The DECODED body cel id (the X=5 torso band cel, e.g. 13500).
+    pub fn cel(&self) -> u32 {
+        self.body_cel % crate::cel_resolution::ACTION_CEL_STRIDE
+    }
+
+    /// The script's engine duration in ticks at the default speed 6
+    /// (cel = 1×speed via api+0x0c `1020:1b35`, wait = n×speed via
+    /// api+0x24 `1020:1cca`; snd = 0) — the END LAW's Δ: the action ends
+    /// at fire + total. The last cel's Wait holds
+    /// [fire+total−6, fire+total), so the stance resumes AT fire+total.
+    pub fn total_ticks(&self) -> u32 {
+        self.body_cel / crate::cel_resolution::ACTION_CEL_STRIDE
+    }
+}
+
+/// The stance a live action restores at its end (the module-header END/
+/// RESTORE law): pose + mood + facing + the materialization facing (the
+/// +50 arm key — without it the restored body could flip mirror family).
+/// Position/z/visibility/state are NOT stance: moves during the action
+/// stand (the engine's action path never touches them either).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StanceSnapshot {
+    pub pose: i16,
+    pub mood: i16,
+    pub facing: i16,
+    pub mat_facing: i16,
+}
+
+impl StanceSnapshot {
+    /// The stance fields of `a` — the values the composite writers read
+    /// (resolved_pose ← pose+mood; armed ← facing vs mat_facing).
+    fn of(a: &ActorState) -> StanceSnapshot {
+        StanceSnapshot {
+            pose: a.pose,
+            mood: a.mood,
+            facing: a.facing,
+            mat_facing: a.mat_facing,
+        }
+    }
+}
+
+/// The lifecycle record of one op-1 action (the view the END/RESTORE law
+/// exposes): what plays, when it began, and what it returns to. `cel` and
+/// `legs` are DECODED ids (never the encoded word).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionState {
+    /// The action body cel (the X=5 torso band, e.g. 13500).
+    pub cel: u32,
+    /// The legs underlay id at fire: {design}003/004 by the FIRE-TIME arm
+    /// (`1050:12af-12d7`).
+    pub legs: u32,
+    /// The fire tick (the op-1's apply stamp).
+    pub started: u16,
+    /// The stance restored at fire + total (the snapshot taken at fire).
+    pub restore: StanceSnapshot,
 }
 
 /// One staged actor's engine record (the op-18 fields plus the actionset
@@ -143,6 +239,22 @@ pub struct ActorState {
     /// post-action frames f268-271 show ZERO changes despite his para
     /// running ~195 more ticks — readout 000 §3.3).
     pub action: Option<ActiveAction>,
+    /// The fire tick of the live action (the END/RESTORE law): stamped by
+    /// EVERY `EngineState::actor_mut(slot, (0, 0))` call — the state-op
+    /// family sentinel (ops 1/2/4/16/19; corpus-unique: zero op-3/op-15
+    /// records target (0,0), so moves never re-stamp a live fire). The
+    /// op-1's OWN actor_mut call stamps `state.last_tick` = the op-1's
+    /// apply stamp, BEFORE the handler assigns `.action` — so a live
+    /// action's fire is exactly its op-1's stamp, survives mid-action
+    /// moves (op-3/op-15 pass real coordinates), and a REPLACING op-1
+    /// re-stamps (the new script starts from its own stamp).
+    pub action_fire: Option<u16>,
+    /// The stance captured at the action's fire — what the END/RESTORE
+    /// law puts back at fire + total. Refreshed only while NO action is
+    /// live (the pre-fire fields; actions never write the stance fields,
+    /// so this is stable across the whole action and any same-slot
+    /// chained op-1s).
+    pub pre_action_stance: Option<StanceSnapshot>,
 }
 
 /// The unset walk-marker facing: an op-15/op-3 walk materialization stores
@@ -166,6 +278,8 @@ impl ActorState {
             visible: true,
             state: 0,
             action: None,
+            action_fire: None,
+            pre_action_stance: None,
         }
     }
 
@@ -190,6 +304,61 @@ impl ActorState {
     /// The actor's design band (law 2: design = 10 + slot).
     pub fn design(&self) -> u32 {
         crate::cel_resolution::design_of_slot(self.slot).unwrap_or(0)
+    }
+
+    /// THE END LAW test: has the live action's script run out by `now`?
+    /// elapsed = now − fire (16-bit-safe); the last cel's Wait holds
+    /// [fire+total−6, fire+total), so the stance resumes AT fire+total.
+    fn action_expired_at(&self, now: u16) -> bool {
+        match (&self.action, self.action_fire) {
+            (Some(act), Some(fire)) => {
+                now.wrapping_sub(fire) as u32 >= act.total_ticks()
+            }
+            _ => false,
+        }
+    }
+
+    /// The RESTORE half of the END/RESTORE law: put the fire-time stance
+    /// back and clear the lifecycle. True when it fired. Called at every
+    /// [`EngineState::actor_mut`] entry (the op lands on the restored
+    /// state) and from [`EngineState::expire_due_actions`].
+    pub fn expire_due_action(&mut self, now: u16) -> bool {
+        if !self.action_expired_at(now) {
+            return false;
+        }
+        if let Some(snap) = self.pre_action_stance {
+            self.pose = snap.pose;
+            self.mood = snap.mood;
+            self.facing = snap.facing;
+            self.mat_facing = snap.mat_facing;
+        }
+        self.action = None;
+        self.action_fire = None;
+        true
+    }
+
+    /// The lifecycle VIEW as of `now`: `None` = no live action (never
+    /// fired, already cleared by a state op / restage, or EXPIRED by the
+    /// end law as of `now`). `cel`/`legs` are decoded ids; `legs` keys the
+    /// FIRE-TIME arm (the snapshot's facing pair), `restore` is the
+    /// captured stance.
+    pub fn action_lifecycle(&self, now: u16) -> Option<ActionState> {
+        let act = self.action.as_ref()?;
+        if self.action_expired_at(now) {
+            return None;
+        }
+        let fire = self.action_fire?;
+        let snap = self.pre_action_stance?;
+        let design = self.design();
+        Some(ActionState {
+            cel: act.cel(),
+            legs: crate::cel_resolution::action_legs_id(
+                design,
+                snap.facing != snap.mat_facing,
+            ),
+            started: fire,
+            restore: snap,
+        })
     }
 }
 
@@ -320,8 +489,22 @@ impl EngineState {
     /// 6, then op 15/3/19/2 drive slot 3 — Matt entering offstage; the
     /// engine's own recorder band validates staged/offstage per play, so
     /// the walk must tolerate the unstaged case without dropping the op).
+    ///
+    /// THE ACTION HOOKS (the module-header END/RESTORE law; the only
+    /// state-write paths the L4 lane owns with dispatch.rs frozen):
+    ///   1. EXPIRE FIRST — an action whose script ran out before this op
+    ///      restores its snapshot here, so every op (including a plain
+    ///      op-3 move) lands on the restored stance and its recompose
+    ///      re-applies the mood overlays (eye/mouth) from the table.
+    ///   2. THE (0,0) SENTINEL — ops {1, 2, 4, 16, 19} all pass
+    ///      `create_at == (0, 0)` (ops 3/15 pass the real coordinates;
+    ///      zero corpus moves target (0,0), verified across every .hhi in
+    ///      the tree). The stamp is `state.last_tick` = the op's own apply
+    ///      stamp. For the op-1 this is the FIRE TICK — the handler
+    ///      assigns `.action` immediately after, before any other access.
     pub fn actor_mut(&mut self, slot: i16, create_at: (i16, i16)) -> &mut ActorState {
-        self.actors.entry(slot).or_insert_with(|| ActorState {
+        let now = self.last_tick;
+        let entry = self.actors.entry(slot).or_insert_with(|| ActorState {
             slot,
             x: create_at.0,
             y: create_at.1,
@@ -333,6 +516,30 @@ impl EngineState {
             visible: true,
             state: 0,
             action: None,
-        })
+            action_fire: None,
+            pre_action_stance: None,
+        });
+        entry.expire_due_action(now);
+        if create_at == (0, 0) {
+            entry.action_fire = Some(now);
+            if entry.action.is_none() {
+                entry.pre_action_stance = Some(StanceSnapshot::of(entry));
+            }
+        }
+        entry
+    }
+
+    /// Bulk END-law sweep at the CURRENT cursor (`self.last_tick`): every
+    /// actor whose action's script ran out restores its snapshot. The
+    /// walk's surface loop calls nothing state-mutating between commands,
+    /// so until dispatch.rs integrates this (one line in the surface arm,
+    /// next to `recompose`), an expired-but-untouched action still DRAWS
+    /// its action cel in recompose — the state law here is authoritative,
+    /// the draw catch-up is the dispatch lane's one-line integration.
+    pub fn expire_due_actions(&mut self) {
+        let now = self.last_tick;
+        for a in self.actors.values_mut() {
+            a.expire_due_action(now);
+        }
     }
 }

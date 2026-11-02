@@ -92,9 +92,18 @@
 //     loads ONCE at resolver construction (all four ACTORS RFs); the
 //     design's action list = its ACTN ids ascending, arg n = 1-based index
 //     [VERIFY — readout §7 #1]; the played action's first op-0 cel (remap
-//     `1070:1b5b`) is the STATIC body; the legs underlay is
-//     {design}003/004 by the +50 arm (`1050:12af-12d7`). No cycling —
-//     golden-negative (readout §3.3).
+//     `1070:1b5b`) is the body at the fire tick; the legs underlay is
+//     {design}003/004 by the +50 arm (`1050:12af-12d7`). DRAW-LAW
+//     CORRECTION (L4 2026-11-01, readout): the engine CYCLES the script's
+//     frames at 6 ticks each — golden 005 2fps f50-53 alternates two
+//     'get angry and scream' torso poses (readout 000 §3.3's "static, no
+//     cycling" scanned f36-45, stopping BEFORE the action drew; its
+//     "f34-36 swap" was the materialization, and its inline-fire reading
+//     rode the same truncation — the no-audio capture's action starts at
+//     f50, the para END). The PORT still draws the static first cel: the
+//     draw lives in dispatch.rs's recompose (outside the L4 lane); the
+//     END/RESTORE law (state.rs module header) carries the engine's own
+//     end — fire + total_ticks(6) — and restores the fire-time stance.
 //
 //  9. EXPR overlay selectors (readout-1653/000 §4, RF-decoded — the
 //     `{design}01..{design}20` EXPR rows are (exprId, w1∈0..10, w2∈0..2)):
@@ -254,6 +263,14 @@ pub fn pose_variant_x(slot: i16, pose: i16) -> Option<u32> {
 pub fn mouth_set_of(design: u32, mood: i16) -> u32 {
     expr_overlay_of(design, mood).map_or(0, |(_, w2)| w2)
 }
+
+/// The ENCODED ACTION WORD stride (see [`CelResolver::action_first_cel`]
+/// and `state::ActiveAction`): `word = cel + ACTION_CEL_STRIDE ×
+/// total_ticks` — the script's engine duration rides the op-1's only
+/// state-write channel (the handler's `ActiveAction { body_cel }` literal)
+/// so the END law can run from `state.rs` alone. Max encoded value =
+/// 29999 + 100000×288 ≪ u32::MAX; real cel ids never reach the stride.
+pub const ACTION_CEL_STRIDE: u32 = 100_000;
 
 /// The +50 mirror-family arm digit (readout §1.3/§2: `+50 ⇔ field37≠field35`
 /// @ MAIN16 `1050:1fd7` — the arm appends 50 to the variant-selected base
@@ -551,11 +568,12 @@ impl<'a> CelResolver<'a> {
         resolved
     }
 
-    /// The action BODY cel for an active op-1 action: the pre-resolved
-    /// first-cel id ([`Self::action_first_cel`]) decoded through the same
-    /// actor-band law (X=5 band, e.g. 13500). A decode miss logs to
-    /// `action_misses` — never invented.
-    pub fn actor_action_cel(&mut self, cel_id: u32) -> Option<ResolvedCel> {
+    /// The action BODY cel for an active op-1 action: DECODES the encoded
+    /// action word (`state::ActiveAction` field law) and resolves the raw
+    /// cel through the same actor-band law (X=5 band, e.g. 13500). A
+    /// decode miss logs to `action_misses` — never invented.
+    pub fn actor_action_cel(&mut self, action_word: u32) -> Option<ResolvedCel> {
+        let cel_id = action_word % ACTION_CEL_STRIDE;
         let resolved = self.resolve_actor_id(cel_id);
         if resolved.is_none() {
             self.action_misses
@@ -578,23 +596,31 @@ impl<'a> CelResolver<'a> {
         resolved
     }
 
-    /// The op-1 action → first-cel resolution (ticket 001 law): the
-    /// design's action list = its ACTN ids in ascending order
-    /// (design×100+1 .. design×100+99), `index` is the 1-based position
-    /// (readout 000 §5 [VERIFY — §7 #1: 1-based list index vs the ACTR
-    /// count field]); the winner's first op-0 cel remaps through
-    /// `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`). Misses log to
-    /// `action_misses` — the id is never invented.
+    /// The op-1 action → ENCODED ACTION WORD resolution (the END/RESTORE
+    /// law's channel): `word = first_cel + ACTION_CEL_STRIDE ×
+    /// total_ticks(6)`. The design's action list = its ACTN ids in
+    /// ascending order (design×100+1 .. design×100+99), `index` is the
+    /// 1-based position (readout 000 §5 [VERIFY — §7 #1: 1-based list
+    /// index vs the ACTR count field]); the winner's first op-0 cel remaps
+    /// through `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`) and its
+    /// engine duration is the queued SetCel+Wait chain (cel = 1×speed via
+    /// api+0x0c `1020:1b35`, wait = n×speed via api+0x24 `1020:1cca`; the
+    /// corpus carries zero op-2 STOP frames, so the queue exhaustion at
+    /// fire + total IS the end law). Misses log to `action_misses` — the
+    /// id is never invented.
     pub fn action_first_cel(&mut self, design: u32, index: i16) -> Option<u32> {
         let hit = if index < 1 {
             None
         } else {
             let lo = design * 100 + 1;
             let hi = design * 100 + 99;
-            self.actns
-                .range(lo..=hi)
-                .nth(index as usize - 1)
-                .and_then(|(id, script)| script.first_cel(*id))
+            self.actns.range(lo..=hi).nth(index as usize - 1).and_then(
+                |(id, script)| {
+                    script
+                        .first_cel(*id)
+                        .map(|cel| cel + ACTION_CEL_STRIDE * script.total_ticks(6))
+                },
+            )
         };
         if hit.is_none() {
             self.action_misses.push(format!(
@@ -603,6 +629,33 @@ impl<'a> CelResolver<'a> {
             ));
         }
         hit
+    }
+
+    /// The script's engine duration in ticks at the default speed 6 — the
+    /// END law's Δ, resolved through the same ascending-id list law as
+    /// [`Self::action_first_cel`] (kept public so tests cross-check the
+    /// encoded word and the future dispatch integration can store a real
+    /// field). `None` = no script (logged to `action_misses`).
+    pub fn action_total_ticks(&mut self, design: u32, index: i16) -> Option<u32> {
+        if index < 1 {
+            self.action_misses.push(format!(
+                "op-1 design {} action {} → no ACTN script or no cel frame",
+                design, index
+            ));
+            return None;
+        }
+        let lo = design * 100 + 1;
+        let hi = design * 100 + 99;
+        match self.actns.range(lo..=hi).nth(index as usize - 1) {
+            Some((_, script)) => Some(script.total_ticks(6)),
+            None => {
+                self.action_misses.push(format!(
+                    "op-1 design {} action {} → no ACTN script or no cel frame",
+                    design, index
+                ));
+                None
+            }
+        }
     }
 
     /// The actor MOUTH overlay cel for the same query: `base + set×5 + 30 +

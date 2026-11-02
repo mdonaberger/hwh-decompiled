@@ -31,9 +31,13 @@ fn op1_sets_the_static_action_through_the_real_path() {
     apply(&cmd(1, &[6, 5]), 10, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 1 applies");
     // law: op 1 = play action (readout 000 §5; ticket 001). Slot 6 →
-    // design 16, action 5 = ACTN 1605 'laff' → first cel 16591, STATIC.
+    // design 16, action 5 = ACTN 1605 'laugh' → first cel 16591, stored as
+    // the ENCODED ACTION WORD (cel + ACTION_CEL_STRIDE × total_ticks — the
+    // END law's channel, state.rs; L4 lane touched this one assert — the
+    // only out-of-lane line this ticket needed).
     let act = state.actors[&6].action.expect("the action state is set");
-    assert_eq!(act.body_cel, 16591);
+    assert_eq!(act.cel(), 16591);
+    assert_eq!(act.total_ticks(), 72, "1605 'laugh' = 72 ticks (the END law's Δ)");
     assert_eq!(state.actors[&6].pose, 3, "op-1 is not a pose write");
     assert!(matches!(
         events.as_slice(),

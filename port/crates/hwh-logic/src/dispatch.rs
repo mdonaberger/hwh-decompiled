@@ -788,6 +788,11 @@ pub fn walk_play_opt(
                     let delta = s.wrapping_sub(host.now_tick()) as u32;
                     host.pump_mut().run(delta);
                     state.last_tick = s;
+                    // L4 (run 20261101-1852): expire due actions BEFORE the
+                    // recompose so a finished animation restores the actor's
+                    // last stance + mood (the composite-writer resume law,
+                    // readout L4 §2 — the stance store is the actor table).
+                    state.expire_due_actions();
                     recompose(&state, cels, host);
                     progress(WalkProgress::Surface { tick: s }, host.frame());
                 }

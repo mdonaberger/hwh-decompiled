@@ -202,6 +202,11 @@ fn page_texts(text: &str) -> Vec<String> {
 /// half-open; [VERIFY] the uniform-window fallback, audio-driven in the
 /// real engine).
 fn pages_of_row(text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
+    // An empty row (a durations segment with no text) binds NO caption —
+    // `Some("")` would draw nothing anyway; None is the honest state.
+    if text.is_empty() {
+        return Vec::new();
+    }
     let pages = page_texts(text);
     let k = pages.len() as i64;
     let total = (end as i64) - (start as i64);

@@ -56,6 +56,61 @@ Every ported module opens with:
 - The Borland RTL band is linked-not-authored (`decomp/src/BCPP-STYLE.md:15-20`)
   and is deliberately NOT ported.
 
+## The SVTTS surface (`hwh-tts`)
+
+The Win16 SoftVoice engine contract, reconstructed as data + protocol —
+the drop-in specification any voice engine satisfies. Built 2026-11-01
+(org run 20261101-1852, lane L5; readout:
+`.omc/org/20261101-1852/readouts/L5-task-svtts-surface.md`).
+
+**Grounded in the real binaries** (repo-root `svtts.dll` + `svtran.dll`,
+read-only NE analysis; every row cited in the crate):
+
+- svtts.dll: 30 entry-table ordinals; 27 SV* names from its non-resident
+  name table (SVNARRATE=2 … SVTTS=28), resident WEP/___EXPORTEDSTUB/
+  NARRATORWNDPROC. Provenance: "SoftVoice TTS evaluation system for use
+  by CREATIVE LABS", version stamp "Theatrix Interactive / October 21,
+  1995" — an evaluation build delivered to the game's own developer.
+- svtran.dll: SVTEXTTOPHON=2 + SVLOAD/UNLOADUSERDICTIONARY=3/4.
+- HH16.EXE seg 1150 @0x740de: the 17 decorated names the game resolves
+  (`SVOpenSpeech@20` … `SVSetF0Style@8`). PLAN's "+5 unnamed" were SIX
+  (SVAbort@4, SVPause@4, SVResume@4, SVSetF0Range@8, SVSetAVBias@8,
+  SVSetF0Style@8) — all named; SVTextToPhon@24 is SVTRAN's, not SVTTS'.
+- The voice model: 20 personality records (72 B each, svtts.dll
+  0x16380), names `Male` … `Choir Boy`, 35 parameter words each — carried
+  verbatim (golden-diffed against the binary in tests).
+- [VERIFY] markers stay honest: personality-word semantics, the vt 1–10 →
+  personality mapping, SVTIMERCALLBACK/SVWARP/SVTTS call sites.
+
+**Version delta (binding-relevant)**: HH16 resolves DECORATED names;
+the root DLLs export UNDECORATED ones with smaller argument footprints
+(setters `retf 4` vs the game's `@8`; OpenSpeech/Narrate `retf 16` vs
+`@20`). Win16 `GetProcAddress` matches exactly (no `@nn` stripping), so
+a faithful DLL clone must export the decorated names; a protocol engine
+(below) ignores the question entirely.
+
+**How an engine slots in** (`svtts-proto --exports` prints the table):
+
+- *protocol engines* (macOS `say`, Lej77 windows-text-to-speech, piper…):
+  speak `voice=<v>\nvt=<n>\ntext=<...>\n` on stdin, answer
+  `duration_ticks=<n>\nwav_len=<m>\n` + m bytes of canonical PCM WAV on
+  stdout (`hwh_tts::protocol`). `port/crates/hwh-tts/src/bin/svtts-proto.rs`
+  is a working reference (honest silence — it proves the protocol, not
+  the voice).
+- *a real DLL clone*: implement the 30 ordinals of `surface.rs`'s
+  `SVTTS_EXPORTS` (+ svtran's 5), decorated names per
+  `GAME_RESOLVE_ORDER`.
+- durations obey the tick law `floor(frames × 30 / rate)`
+  (`hwh_tts::duration`); cache keys are `sha256(text|voice)`
+  (`hwh_tts::protocol::cache_key`, matches the `<target>/tts-cache/`
+  layout).
+
+```sh
+cargo test -p hwh-tts --release              # surface/voice/protocol/duration gates
+cargo run -p hwh-tts --release --bin svtts-proto -- --self-check
+cargo run -p hwh-tts --release --bin svtts-proto -- --exports   # the export table
+```
+
 ## Build / test / run
 
 ```sh

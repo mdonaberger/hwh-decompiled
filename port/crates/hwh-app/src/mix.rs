@@ -40,7 +40,7 @@
 use hwh_assets::{snd, wav::WavData, Assets, SoundClock};
 use hwh_logic::timeline::is_soundtrack;
 use hwh_logic::TimelineEvent;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The master sample rate: the corpus's true rate family (census.rs test
 /// pins the rate-word histogram). 22050 = 30 ticks/s × 735 exactly.
@@ -329,10 +329,13 @@ pub fn render(events: &[TimelineEvent], assets: &Assets, clock: &SoundClock, end
 
 // ---- onset verification (the ±1-tick gate) ------------------------------
 
-/// Energy per tick (Σ|s| over the tick's samples) of the master mix.
+/// Energy per tick (Σ|s| over the tick's samples) of the master mix. The
+/// widen-before-abs is load-bearing: the demo mix CLAMPS to i16::MIN (63
+/// samples in the 5059-tick window) and `i16::abs` overflows on it —
+/// |−32768| exists only in i64 (the sum is i64 either way; identical law).
 pub fn tick_energies(mix: &[i16], samples_per_tick: u64) -> Vec<i64> {
     mix.chunks(samples_per_tick as usize)
-        .map(|c| c.iter().map(|&s| s.abs() as i64).sum())
+        .map(|c| c.iter().map(|&s| (s as i64).abs()).sum())
         .collect()
 }
 
@@ -752,7 +755,8 @@ mod tests {
         let wav = WavData { sample_rate: rate, channels: 1, bits_per_sample: 16, samples: data };
         let path = dir.join(name);
         assert!(hwh_assets::wav::write(&path, &wav));
-        (path, std::fs::read(&path).unwrap())
+        let bytes = std::fs::read(&path).unwrap();
+        (path, bytes)
     }
 
     /// THE SPEECH-PLACEMENT ONSET TEST (ticket L2 acceptance): a mock WAV

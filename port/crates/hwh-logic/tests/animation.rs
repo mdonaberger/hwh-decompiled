@@ -1,14 +1,18 @@
 //! Animation law gates (ticket 001, readout 000): the ACTN table load +
-//! op-1 action-pose law (STATIC first cel + the X=0 legs underlay by the
-//! +50 arm), the action-clear law on state ops, the op-1 INLINE fire law
-//! (window.start + min(words×5, span)), and the demo no-op property (the
-//! demo carries no op-1/op-13/ACTN — zero ActionPlay events, counts
-//! unchanged). No frame cycling, no blink scheduler — golden-negative
-//! (readout 000 §3.2/§3.3).
+//! op-1 action-pose law (first cel at the fire tick + the X=0 legs underlay
+//! by the +50 arm), the action-clear law on state ops, the END/RESTORE law
+//! (the script's total_ticks(6) end → the fire-time stance snapshot
+//! restores and the mood overlays resume — state.rs module header), the
+//! op-1 INLINE fire law (window.start + min(words×5, span)), and the demo
+//! no-op property (the demo carries no op-1/op-13/ACTN — zero ActionPlay
+//! events, counts unchanged). The port's DRAW holds the static first cel;
+//! the engine cycles the frames (golden 005 2fps f50-53, readout) — the
+//! cycling draw is the dispatch lane's open item.
 //!
 //! law: thing_vm.rs module header (the corrected 11-op jump table
 //! @1020:1944, api+0x0c = SetCel + Wait(6), the ACTN runner frame table
-//! @1178:0564); cel_resolution.rs law 8; timeline.rs R6'.
+//! @1178:0564); cel_resolution.rs law 8; timeline.rs R6'; state.rs END/
+//! RESTORE header.
 
 mod common;
 
@@ -16,8 +20,10 @@ use common::{cmd, repo_root};
 use hwh_host::HeadlessHost;
 use hwh_logic::{
     action_fire_tick, apply, walk_play, CelResolver, EngineState, EventLog, Timeline,
-    TimelineEvent, ACTION_WORD_TICKS,
+    TimelineEvent, WALK_MAT_FACING, ACTION_WORD_TICKS,
 };
+use hwh_logic::dispatch::walk_play_opt;
+use hwh_logic::state::{ActionState, StanceSnapshot};
 
 /// The per-test asset store: one process-wide LazyLock (the initializer is
 /// fixed — HWH_ROOT/repo default + Assets::open), handing out `&'static`
@@ -69,10 +75,40 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
         cels.action_misses
     );
     // The design's action list = its ACTN ids ascending; arg n = 1-based
-    // (readout 000 §5 [VERIFY §7 #1]).
-    assert_eq!(cels.action_first_cel(13, 1), Some(13500), "design 13 action 1 = ACTN 1301 'sulk'");
-    assert_eq!(cels.action_first_cel(11, 1), Some(11500), "design 11 action 1 = ACTN 1101 'rock back and forth'");
-    assert_eq!(cels.action_first_cel(16, 5), Some(16591), "design 16 action 5 = ACTN 1605 'laff'");
+    // (readout 000 §5 [VERIFY §7 #1]). action_first_cel returns the
+    // ENCODED ACTION WORD (cel + ACTION_CEL_STRIDE × total_ticks(6) — the
+    // END law's channel): 1301 'sulk' = cel 13500, 22 frames (19 timed:
+    // cel × 6 + wait × 6, 3 snds = 0) = 114 ticks; 1101 = 96; 1605 = 72.
+    assert_eq!(
+        cels.action_first_cel(13, 1),
+        Some(13500 + 100_000 * 114),
+        "design 13 action 1 = ACTN 1301 'sulk' (cel 13500, total 114)"
+    );
+    assert_eq!(
+        cels.action_first_cel(11, 1),
+        Some(11500 + 100_000 * 96),
+        "design 11 action 1 = ACTN 1101 'rock back and forth'"
+    );
+    assert_eq!(
+        cels.action_first_cel(16, 5),
+        Some(16591 + 100_000 * 72),
+        "design 16 action 5 = ACTN 1605 'laugh'"
+    );
+    assert_eq!(
+        cels.action_total_ticks(13, 1),
+        Some(114),
+        "the END law's Δ resolves through the same list law"
+    );
+    assert_eq!(
+        cels.action_total_ticks(16, 5),
+        Some(72),
+        "1605 'laugh': 12 cels × 6 + 0 waits = 72"
+    );
+    assert_eq!(
+        cels.action_total_ticks(22, 1),
+        Some(84),
+        "2201 'laugh': 13 cels × 6 + 1 wait × 6 = 84"
+    );
     assert_eq!(
         cels.action_first_cel(13, 0),
         None,
@@ -87,7 +123,7 @@ fn the_resolver_loads_the_183_script_actn_table_once() {
     assert_eq!(hwh_logic::action_legs_id(13, true), 13004);
     assert_eq!(hwh_logic::action_legs_id(16, false), 16003);
     // The action body cel + the legs cel decode through the actor band law.
-    let body = cels.actor_action_cel(13500).expect("13500 decodes");
+    let body = cels.actor_action_cel(13500 + 100_000 * 114).expect("the encoded word decodes");
     assert!(body.image.width * body.image.height > 0);
     let legs = cels.actor_legs_cel(13, false).expect("13003 decodes");
     let flipped = cels.actor_legs_cel(13, true).expect("13004 decodes");
@@ -108,11 +144,40 @@ fn op1_sets_the_static_action_pose_and_pushes_the_event() {
     apply(&cmd(1, &[3, 1]), 5000, &mut state, &mut events, cels, host)
         .expect("op-1 applies");
     // The action state = the resolved first cel (STATIC — no frames array,
-    // no cursor: cycling is not representable in the state, by law).
+    // no cursor: cycling is not representable in the state, by law), stored
+    // as the ENCODED ACTION WORD so the END law's Δ rides the only
+    // state-write channel the op-1 handler exposes.
     let act = state.actors[&3].action.expect("the action state is set");
-    assert_eq!(act.body_cel, 13500, "design 13 action 1 → ACTN 1301 first cel");
+    assert_eq!(
+        act.cel(),
+        13500,
+        "design 13 action 1 → ACTN 1301 first cel"
+    );
+    assert_eq!(act.total_ticks(), 114, "1301 'sulk' = 114 ticks");
+    assert_eq!(act.body_cel, 13500 + 100_000 * 114, "the encoded word");
     // The staged record's own fields stand (op-1 is NOT a pose write).
     assert_eq!(state.actors[&3].pose, 0);
+    // THE LIFECYCLE (state.rs END/RESTORE law): fired at this op's stamp
+    // (5000), restoring the fire-time stance at 5000 + 114.
+    let live = state.actors[&3].action_lifecycle(5000).expect("live at the fire tick");
+    assert_eq!(
+        live,
+        ActionState {
+            cel: 13500,
+            legs: 13003,
+            started: 5000,
+            restore: StanceSnapshot { pose: 0, mood: 2, facing: 0, mat_facing: 0 },
+        },
+        "cel/legs decoded, the fire stamp, the fire-time stance"
+    );
+    assert!(
+        state.actors[&3].action_lifecycle(5000 + 113).is_some(),
+        "the last cel frame's Wait still holds the action"
+    );
+    assert!(
+        state.actors[&3].action_lifecycle(5000 + 114).is_none(),
+        "the script ends AT fire + total — the stance resumes"
+    );
     let plays: Vec<_> = events
         .iter()
         .filter(|e| matches!(e, TimelineEvent::ActionPlay { .. }))
@@ -149,6 +214,10 @@ fn the_action_state_clears_on_the_next_state_op() {
     assert!(state.actors[&3].action.is_some());
     apply(&cmd(2, &[3, 11]), 0, &mut state, &mut events, cels, host).expect("op-2");
     assert!(state.actors[&3].action.is_none(), "op-2 clears the action");
+    assert!(
+        state.actors[&3].action_lifecycle(u16::MAX).is_none(),
+        "the lifecycle dies with the clear (no restore fires for a cleared action)"
+    );
 
     // op-4 facing clears.
     apply(&cmd(1, &[3, 1]), 0, &mut state, &mut events, cels, host).expect("op-1");
@@ -163,13 +232,55 @@ fn the_action_state_clears_on_the_next_state_op() {
     apply(&cmd(19, &[3, 2]), 0, &mut state, &mut events, cels, host).expect("op-19");
     assert!(state.actors[&3].action.is_none(), "op-19 clears the action");
 
-    // A second op-1 REPLACES (not clears-then-none).
+    // A second op-1 REPLACES (not clears-then-none); the replacing fire
+    // re-stamps (the new script runs from its own stamp).
     apply(&cmd(1, &[3, 2]), 0, &mut state, &mut events, cels, host).expect("op-1");
     let act = state.actors[&3].action.expect("replaced by action 2");
-    assert_eq!(act.body_cel, 13601, "design 13 action 2 = ACTN 1302 'get embarrassed', first cel C13601");
-    // Moves do NOT clear (not in the armed-op set).
+    assert_eq!(
+        act.cel(),
+        13601,
+        "design 13 action 2 = ACTN 1302 'get embarrassed', first cel C13601"
+    );
+    assert_eq!(act.total_ticks(), 72, "1302 = 72 ticks");
+    assert_eq!(
+        state.actors[&3].action_lifecycle(0),
+        Some(ActionState {
+            cel: 13601,
+            legs: 13004,
+            started: 0,
+            restore: StanceSnapshot { pose: 0, mood: 11, facing: 2, mat_facing: 0 },
+        }),
+        "the replace re-fired at its own stamp; the snapshot is the CURRENT table \
+         (the op-2 mood 11 + op-4 facing 2 applied above — actions never write the table)"
+    );
+    // Moves do NOT clear (not in the armed-op set) — and a move PAST the
+    // script's end is what flips the record to restored state-side (the
+    // actor_mut expire; the DRAW catch-up is dispatch's one-line sweep).
     apply(&cmd(3, &[3, 115, 50]), 0, &mut state, &mut events, cels, host).expect("op-3");
     assert!(state.actors[&3].action.is_some(), "op-3 move keeps the action");
+
+    // THE NATURAL END (the END/RESTORE law): fire at 100, total 114 → the
+    // script runs out at 214. The view dies there; the next actor touch
+    // (an op-3 move, not a clearing op) restores the snapshot state-side.
+    apply(&cmd(1, &[3, 1]), 100, &mut state, &mut events, cels, host).expect("op-1");
+    assert_eq!(state.actors[&3].action.expect("fired").total_ticks(), 114);
+    assert!(
+        state.actors[&3].action_lifecycle(213).is_some(),
+        "live through the last cel frame's Wait"
+    );
+    assert!(state.actors[&3].action_lifecycle(214).is_none(), "ended AT 100 + 114");
+    assert!(state.actors[&3].action.is_some(), "the record waits for its next touch");
+    apply(&cmd(3, &[3, 115, 50]), 300, &mut state, &mut events, cels, host).expect("op-3");
+    assert!(
+        state.actors[&3].action.is_none(),
+        "the actor touch past the end expires the action (restored)"
+    );
+    // The restored stance == the fire-time stance, byte for byte.
+    assert_eq!(
+        state.actors[&3].action_lifecycle(300),
+        None,
+        "nothing live after the restore"
+    );
 }
 
 #[test]
@@ -194,6 +305,15 @@ fn the_walk_materialization_arms_the_flipped_legs() {
         13004,
         "armed → the flipped legs underlay"
     );
+    // The lifecycle's legs key the FIRE-TIME arm (the snapshot's facing
+    // pair), and the snapshot carries the walk-marker materialization —
+    // the restore must put the SAME arm state back.
+    let live = state.actors[&3]
+        .action_lifecycle(0)
+        .expect("live at the fire tick");
+    assert_eq!(live.legs, 13004, "the fire-time arm was ON (WALK_MAT_FACING)");
+    assert_eq!(live.restore.mat_facing, WALK_MAT_FACING);
+    assert_eq!(live.restore.facing, 0);
     assert!(
         cels.actor_legs_cel(13, true).is_some(),
         "13004 decodes through the actor band law"
@@ -349,21 +469,37 @@ fn the_005_discriminator_swaps_once_at_the_inline_tick_then_goes_static() {
     let pre = surface_bands[&255].clone();
     let post = command_bands[&295].clone();
     assert_ne!(pre, post, "the op-1 pose swap draws at the inline tick");
-    // THEN STATIC: every later snapshot is byte-identical to the post-fire
-    // band (state as-of those ticks — the walk recomposed them; the mouth
-    // overlay is suppressed while the action is up, dispatch.rs).
+    // THEN: the port's DRAW holds the static action cel (the mouth overlay
+    // suppressed) for as long as the state keeps the record — these
+    // snapshots stay byte-identical to the post-fire band (no cycling in
+    // the draw; the engine cycles, golden 005 2fps f50-53 — the cycling
+    // draw is the dispatch lane's open item). Note slot 6 is never touched
+    // by another op in this synthetic, so the record itself is not
+    // expired-and-restored here; the LAW is asserted below via the
+    // lifecycle view.
     for t in [595u16, 600, 700, 2000, 4000] {
         assert_eq!(
             surface_bands[&t], post,
-            "tick {} is body-static after the swap (no cycling)",
+            "tick {} is body-static after the swap (no cycling in the draw)",
             t
         );
     }
+    // THE END/RESTORE LAW's Δ for this action (state.rs): 1605 'laugh' =
+    // 72 ticks → the script ran out at 295 + 72 = 367; these snapshots sit
+    // past the end because the walk's draw keeps the record until an op
+    // touches the slot (the dispatch lane's one-line expire sweep closes
+    // the gap) — the RESTORED PIXELS are proven by the visible-restore
+    // walk test below.
+    assert_eq!(
+        cels.action_total_ticks(16, 5),
+        Some(72),
+        "1605 'laugh': 12 cels × 6 = 72"
+    );
     // The resolved action cel is the design-16 list's 5th ACTN first cel
     // (1605 'laff' → 16591) and the corpus 005 args resolve too:
     // Dr X char 12 → design 22 action 1 = ACTN 2201 'laff' → 22500.
-    assert_eq!(cels.action_first_cel(16, 5), Some(16591));
-    assert_eq!(cels.action_first_cel(22, 1), Some(22500));
+    assert_eq!(cels.action_first_cel(16, 5), Some(16591 + 100_000 * 72));
+    assert_eq!(cels.action_first_cel(22, 1), Some(22500 + 100_000 * 84));
 }
 
 #[test]
@@ -459,4 +595,289 @@ fn the_demo_walks_with_zero_actionplay_events_and_unchanged_counts() {
     );
     assert_eq!(stats.last_tick, 4830);
     assert!(stats.ticks_monotonic);
+}
+
+// ---- the END/RESTORE law (owner 2026-11-01) ------------------------------
+
+#[test]
+fn the_action_restores_its_stance_and_mood_overlays_at_script_end() {
+    // THE OWNER'S LAW, in pixels: an op-1 fires inside a bound para, the
+    // script plays total_ticks(6), and the actor RETURNS to the fire-time
+    // stance + mood — the recomposed band after the end is BYTE-IDENTICAL
+    // to the band before the fire (same stance cel, same EXPR eye overlay,
+    // same position; the action had suppressed the eye and swapped the
+    // body + legs in between). The restore becomes VISIBLE at the next
+    // actor touch — here a same-coordinates op-3 move (not a clearing op,
+    // so the touch exercises the expire, not the clear).
+    //
+    // Line 1: P19's text binds the baked demo window [315, 885); the op-1
+    // fires at speech_open (15) + min(56×5, 570) = 295; 1301 'sulk' = 114
+    // ticks → the script runs out at 409. Line 2 completes line 1's chain
+    // anchor (885) and its op-3 rider lands at ~885 — past the end, so the
+    // actor_mut expire restores BEFORE the move applies.
+    let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 3 116 59 1 0 11 >><< 7 3 >>");
+    bytes.extend_from_slice(p19.as_bytes());
+    bytes.extend_from_slice(b"<< 1 3 1 >><< 7 6 >><< 3 3 116 59 >>");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse");
+
+    let mut r = rig();
+    let (host, cels) = (&mut r.host, &mut r.cels);
+    let mut timeline = Timeline::new();
+    let mut events = EventLog::new();
+    let mut bands: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+    let stats = walk_play(
+        &play,
+        cels,
+        host,
+        &mut timeline,
+        &mut events,
+        &[200, 350, 950],
+        &mut |p, frame| match p {
+            hwh_logic::WalkProgress::Surface { tick } => {
+                bands.insert(tick, stage_band(frame));
+            }
+            hwh_logic::WalkProgress::Command { .. } => {}
+        },
+    )
+    .expect("walk");
+    // The fire: speech_open 15 + min(56×5, 570) = 295; total 114 → end 409.
+    let plays: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            TimelineEvent::ActionPlay { tick, char_id, action } => Some((*tick, *char_id, *action)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(plays, vec![(295, 3, 1)]);
+    assert_eq!(stats.commands, 5, "op-18 stage + op-7 + op-1 + op-7 + op-3");
+    // MID-ACTION (350 < 409): the action torso + legs draw, the eye
+    // overlay is suppressed — the band differs from the stance.
+    let pre = bands[&200].clone();
+    let mid = bands[&350].clone();
+    let post = bands[&950].clone();
+    assert_ne!(mid, pre, "the action pose + legs draw mid-action");
+    // RESTORED (950 ≥ 409 and past the op-3 touch): byte-identical to the
+    // pre-fire band — the LAST stance + mood, eye overlay resumed, the
+    // same-coords move a no-op. THE OWNER'S LAW AS PIXELS.
+    assert_eq!(post, pre, "the actor returned to its last stance + mood");
+    assert!(stats.ticks_monotonic);
+}
+
+/// The evidence renderer for the L4 readout (run EXPLICITLY:
+/// `cargo test -p hwh-logic --test animation the_l4_evidence -- --ignored
+/// --nocapture`). Renders (a) the visible-restore walk's pre/mid/restored
+/// frames and (b) the real 005 corpus walk under the 005-lut oracle
+/// (CastPlay::Five00, band 110) around slot 6's op-1 — its END is
+/// restage-masked in 005 (fire + 126 > the 585 restage), which the test
+/// asserts as the mask law. Ignored in the normal gate: it mutates the
+/// process-global cast/title-band selects.
+#[test]
+#[ignore = "evidence renderer: mutates the process-global cast/band selects; run with --ignored"]
+fn the_l4_evidence_renderer_writes_readout_frames() {
+    let out_dir = std::env::var_os("HWH_L4_FRAME_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            repo_root().join(".omc/org/20261101-1852/readouts/L4-evidence")
+        });
+    std::fs::create_dir_all(&out_dir).expect("evidence dir");
+
+    // ---- (a) the visible-restore walk ------------------------------------
+    let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 3 116 59 1 0 11 >><< 7 3 >>");
+    bytes.extend_from_slice(p19.as_bytes());
+    bytes.extend_from_slice(b"<< 1 3 1 >><< 7 6 >><< 3 3 116 59 >>");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse");
+    let mut r = rig();
+    {
+        let (host, cels) = (&mut r.host, &mut r.cels);
+        let mut timeline = Timeline::new();
+        let mut events = EventLog::new();
+        let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+        walk_play(
+            &play,
+            cels,
+            host,
+            &mut timeline,
+            &mut events,
+            &[200, 350, 950],
+            &mut |p, frame| match p {
+                hwh_logic::WalkProgress::Surface { tick } => {
+                    frames.insert(tick, frame.plane().to_vec());
+                }
+                hwh_logic::WalkProgress::Command { .. } => {}
+            },
+        )
+        .expect("walk");
+        for (tick, name) in [(200u16, "restore-walk-pre-t0200"), (350, "restore-walk-mid-action-t0350"), (950, "restore-walk-restored-t0950")] {
+            let plane = &frames[&tick];
+            let path = out_dir.join(format!("{}.png", name));
+            assert!(
+                hwh_assets::png::write_indexed(
+                    &path,
+                    plane,
+                    640,
+                    455,
+                    ASSETS.realized(),
+                    None,
+                ),
+                "write {}",
+                path.display()
+            );
+            println!("frame: {}", path.display());
+        }
+    }
+
+    // ---- (b) the real 005 corpus walk (the LUT oracle) --------------------
+    let lut_path = repo_root()
+        .join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json");
+    let lut_text = std::fs::read_to_string(&lut_path).expect("005-lut durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        &lut_path.display().to_string(),
+    )
+    .expect("parse lut");
+    let prev_cast = hwh_logic::cel_resolution::cast_play();
+    let prev_band = hwh_logic::cel_resolution::title_band_origin();
+    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::Five00);
+    hwh_logic::cel_resolution::set_title_band_origin(110);
+    let root = repo_root();
+    let raw = std::fs::read(root.join("example hhi/005.hhi")).expect("read 005.hhi");
+    let play005 = hwh_hhi::Play::parse(&raw).expect("parse 005.hhi");
+
+    // Pass 1: discover the fires (the LUT-bound inline stamps) + the totals.
+    let plays: Vec<(u16, i16, i16)> = {
+        let (host, cels) = (&mut r.host, &mut r.cels);
+        let mut timeline = Timeline::new();
+        let mut events = EventLog::new();
+        walk_play_opt(
+            &play005,
+            cels,
+            host,
+            &mut timeline,
+            &mut events,
+            &[],
+            &mut |_, _| {},
+            Some(lut.clone()),
+        )
+        .expect("005 lut walk (pass 1)");
+        events
+            .iter()
+            .filter_map(|e| match e {
+                TimelineEvent::ActionPlay { tick, char_id, action } => {
+                    Some((*tick, *char_id, *action))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    println!("005-lut ActionPlays: {:?}", plays);
+    assert_eq!(plays.len(), 2, "the corpus op-1 pair");
+    let (fire1, slot1, act1) = plays[0];
+    let design1 = hwh_logic::cel_resolution::design_of_slot(slot1).expect("cast slot");
+    let total1 = {
+        let mut c = CelResolver::new(&ASSETS);
+        c.action_total_ticks(design1, act1).expect("script total")
+    };
+    let end1 = fire1.wrapping_add(total1 as u16);
+    // The SEQUENTIAL fire law (timeline R6', the port's own pinned clock):
+    // line 1 arrives at 60 (the title line's R3 hold), speech_open 75, and
+    // the spoken prefix before the op-1 is the WHOLE para (23 words × 5 =
+    // 115) → fire 190. The AUDIO window is [390, 660) — the fire/arrival
+    // clock and the audio clock are DIFFERENT laws (the divergence is the
+    // staging/fire-clock lane's territory; here we pin the port's law).
+    assert_eq!(fire1, 190, "arrival 60 + ε 15 + min(23×5, span)");
+    println!(
+        "005-lut action 1: slot {} design {} action {} fire {} total {} end {} — \
+         the STATE law restores at {} (audio window [390, 660)); the DRAW holds the \
+         action cel there until dispatch.rs lands the surface-arm expire sweep \
+         (the t400 evidence frame renders the gap)",
+        slot1, design1, act1, fire1, total1, end1, end1
+    );
+    assert_eq!(act1, 5);
+    assert_eq!(design1, 14, "the 005-lut cast: slot 6 = design 14 (Dr X)");
+    assert_eq!(total1, 126, "1405 'get angry and scream' = 19 timed frames × 6");
+    let (fire2, slot2, act2) = plays[1];
+    let design2 = hwh_logic::cel_resolution::design_of_slot(slot2).expect("cast slot");
+    let total2 = {
+        let mut c = CelResolver::new(&ASSETS);
+        c.action_total_ticks(design2, act2).expect("script total")
+    };
+    println!(
+        "005-lut action 2: slot {} design {} action {} fire {} total {} end {} — \
+         the stage is CLEARED (the `<< 18 68 0 >>` restage): the action plays offstage",
+        slot2,
+        design2,
+        act2,
+        fire2,
+        total2,
+        fire2 as u32 + total2 as u32
+    );
+    assert_eq!(design2, 4, "the 005-lut cast: slot 12 = design 4");
+    assert_eq!(total2, 126, "401 'cry' = 21 timed frames × 6");
+
+    // Pass 2: the frame pass — post-materialization, two mid-action ticks,
+    // the DRAW-GAP tick (400 sits past the 316 end: the STATE law has
+    // restored, but until dispatch.rs lands the one-line
+    // `state.expire_due_actions()` in its surface arm the recompose keeps
+    // drawing the untouched record — this frame IS that gap, rendered), a
+    // post-touch tick, and the restage context.
+    let probe = [130u16, 230, 280, 400, 900, 1100];
+    let mut frames: std::collections::BTreeMap<u16, Vec<u8>> = Default::default();
+    {
+        let (host, cels) = (&mut r.host, &mut r.cels);
+        let mut timeline = Timeline::new();
+        let mut events = EventLog::new();
+        walk_play_opt(
+            &play005,
+            cels,
+            host,
+            &mut timeline,
+            &mut events,
+            &probe,
+            &mut |p, frame| match p {
+                hwh_logic::WalkProgress::Surface { tick } => {
+                    frames.insert(tick, frame.plane().to_vec());
+                }
+                hwh_logic::WalkProgress::Command { tick, cmd, .. } => {
+                    if cmd.op == 1 {
+                        frames.insert(tick, frame.plane().to_vec());
+                    }
+                }
+            },
+            Some(lut.clone()),
+        )
+        .expect("005 lut walk (pass 2)");
+    }
+    let names = [
+        (130u16, "005-stance-pre-fire"),
+        (230u16, "005-mid-action-a"),
+        (280u16, "005-mid-action-b"),
+        (400u16, "005-draw-gap-expired-still-drawn"),
+        (900u16, "005-after-end"),
+        (1100u16, "005-after-restage-context"),
+    ];
+    for (tick, name) in names {
+        let plane = frames.get(&tick).expect("the walk rendered every probe");
+        let path = out_dir.join(format!("{}-t{:05}.png", name, tick));
+        assert!(
+            hwh_assets::png::write_indexed(&path, plane, 640, 455, ASSETS.realized(), None),
+            "write {}",
+            path.display()
+        );
+        println!("frame: {}", path.display());
+    }
+    // Restore the process-global selects (the ignored test runs alone, but
+    // leave no residue for a same-process follow-up).
+    hwh_logic::cel_resolution::set_cast_play(match prev_cast {
+        hwh_logic::cel_resolution::CastPlay::Five00 => {
+            hwh_logic::cel_resolution::CastPlay::Five00
+        }
+        _ => hwh_logic::cel_resolution::CastPlay::DemoCast,
+    });
+    hwh_logic::cel_resolution::set_title_band_origin(prev_band);
 }

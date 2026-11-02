@@ -50,9 +50,12 @@ decomp FUN id (per-binary: `FUN_10f0_*`/`10f8_*`/`1098_*`/`10e0_*` = HH16.EXE;
 | — (theater-view chrome: five MAIN.RF Im08 strips, ids 958–962; constructor `FUN_11a8_0260` — loads at `11a8:03fb..04bb` in creation order) | — (seg 11a8 = segno 54, disassembled in readout 000 §3) | readout 000 §2/§3/§5 (Im08 anchor = placement; port dest = anchor − (0,2) under the uniform registration raw = (316+x, 82+y)) | `hwh-host::compositor::{CHROME_CEL_IDS, CHROME_DESTS, CHROME_STEM, TheaterChrome}` + the chrome stage of `compose` | ported (frame-locked: line runs land crop row 20 / row 271 / col 69 / col 570; chrome-covered MAE 2.51 vs f00180 — readout 000 §2; gated by the `--first-shot-check` line assertion) |
 | — (per-scene foreground dressing: SCENES row×10+1; engine site `1178:1009..1023`, `[this+0x2c] = row×10+1` under the overlay flag) | — | readout 000 §2/§3/§4.4 (port keys on cel-exists; dest = (59,14) + raw anchor; drawn IN FRONT of actors — frame-pinned [VERIFY] per readout 000 §4.4) | `hwh-logic::cel_resolution::scene_dressing` + `hwh-logic::state::EngineState::dressing_cel` + the dressing stage of `compose` | ported (dressing 381/351/361/441 offsets frame-locked — couch-front occlusion 46.64→8.15 MAE f00002; school 54.5→15.5 f00150) |
 | — (canvas fill: realized slot 241 = (8,0,3), the strips' own near-black; no GDI fill anywhere) | — | readout 000 §4.1 (scene-68 stage = the bare fill: f00112 stage-area MAE 0.46) | `hwh-host::compositor::{CANVAS_FILL, compose}` (fill stage; supersedes `recompose`'s `clear(0)`) | ported (scene-68 whole-crop composite MAE 0.97 — readout 000 §2) |
-| headless playback driver (the walk: chunk order → stamps → dispatch → pump → frames) | — | readout 003 §1.2 seam; HHI_FORMAT.md "How the engine loads a play" step 6 | `hwh-logic::dispatch::{walk_play, WalkStats}` + bin `hwh-play` (`--first-shot-check`, `--frames`) | ported (P1 DISPATCH SELF-CHECK PASS; demo 69/69 commands) |
+| — (headless playback driver: the walk: chunk order → stamps → dispatch → pump → frames) | — | readout 003 §1.2 seam; HHI_FORMAT.md "How the engine loads a play" step 6 | `hwh-logic::dispatch::{walk_play, WalkStats}` + bin `hwh-play` (`--first-shot-check`, `--frames`) | ported (P1 DISPATCH SELF-CHECK PASS; demo 69/69 commands) |
+| — (SVTTS/SVTRAN export surface: 30 svtts ordinals + 5 svtran ordinals) | decomp/src/auth/unlock_launcher.cpp:531-557 (SpeechInit/SpeechProcResolve summaries; ticket 019 surface map) | **binary truth**: repo-root svtts.dll + svtran.dll NE entry/non-resident name tables (svtts file 0x195, svtran 0x20d; entries via `scripts/ne_disasm.py`; arg sizes = first `retf imm` per function extent, capstone 16-bit) + HH16.EXE resolver strings @file 0x740de | `hwh-tts::surface::{SVTTS_EXPORTS, SVTRAN_EXPORTS, GAME_RESOLVE_ORDER, game_export}` | ported (17/17 game names bound to ordinals; PLAN's "+5 unnamed" = SIX, all named: SVAbort/Pause/Resume/SetF0Range/SetAVBias/SetF0Style; SVTextToPhon@24 = SVTRAN ord 2; version delta — decorated game names vs undecorated root exports, arg bytes 16/2/10/4 vs @20/@4/@12/@8 — carried, not hidden) |
+| — (the voice/profile model: 20 personalities) | — | **binary truth**: svtts.dll personality records @file 0x16380 (20 × 0x48 B), names @0x17b1a, SVGetErrorText strings @0x17bd4, version stamp @0x17ebc ("Theatrix Interactive / October 21, 1995", Creative Labs evaluation build) | `hwh-tts::voice::{PERSONALITIES, Personality, ERROR_TEXTS, VERSION_*}` | ported (20×35 param words golden-diffed against the binary, 0 mismatches; word semantics [VERIFY] and marked) |
+| — (engine protocol spec + cache-key law + tick law) | — (the port's seam: PLAN.md §Architecture subprocess doctrine; hwh-app voice.rs is the one-shot form) | hwh-tts/src/protocol.rs module docs (the session form, normative); duration law = snd.rs frames_to_ticks | `hwh-tts::{protocol::{Request, Response, cache_key, validate_wav, response_is_consistent}, duration::frames_to_ticks}` + bin `svtts-proto` (serve / --self-check / --exports) | ported (22/22 tests green incl. SHA-256 NIST vectors + 700-word personality diff; `--self-check` rc 0; live serve smoke: 1 request → 71 ticks + 104 414 B canonical WAV) |
 
-Count: 44 rows (3 new this ticket). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
+Count: 47 rows (3 new this ticket — the hwh-tts surface rows). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
 sweep `images 10972/10972  sounds 915/915  text 2910/2910` mismatches 0;
 `P0 SELF-CHECK PASS`; screenshot `/tmp/p0-scene.png`;
 `cargo test -p hwh-hhi --release` 22/22 green (6 suites);
@@ -140,3 +143,27 @@ projected ~7.8), well 3.417 (was 3.033; projected 3.2–3.4)**;
 per-scene stage MAE: 14→6.124 (39 rows), 11→7.543 (45), 12→9.148
 (26 rows, inside the declared 8–13 error bar; point guess was 10),
 68→0.639 (2). Chrome anchors unchanged (0.217/0.150/0.199/1.193).
+
+Org 20261101-1852 lane L5 (the SVTTS surface, `hwh-tts`): the Win16
+SoftVoice engine contract reconstructed from the REAL root binaries —
+svtts.dll's 30 entry-table ordinals with 27 SV* names from its
+non-resident name table (WEP/___EXPORTEDSTUB/NARRATORWNDPROC resident;
+"SoftVoice TTS evaluation system for use by CREATIVE LABS"; version
+stamp "Theatrix Interactive / October 21, 1995"), svtran.dll's 5
+(SVTEXTTOPHON=2 + dictionary load/unload), and HH16.EXE's 17 decorated
+resolver strings (seg 1150 @0x740de) bound 1:1 to ordinals with
+argument sizes from per-function `retf imm` disassembly. Reconciliations
+landed: PLAN's "+5 unnamed" exports were SIX and are all named
+(SVAbort@4 = the shutdown slot 0x8dc8, SVPause@4, SVResume@4,
+SVSetF0Range@8, SVSetAVBias@8, SVSetF0Style@8 — the last missed by the
+16-count too); SVTextToPhon@24 is SVTRAN's, resolving the "multiple
+module/function name combinations" note; the root 1994 builds are a
+DIFFERENT SDK generation (undecorated names, arg bytes 16/2/10/4 vs the
+game's @20/@4/@12/@8 — Win16 GetProcAddress does not strip `@nn`, so a
+faithful DLL clone must export decorated names; protocol engines don't
+care). The 20-personality table (72 B records @0x16380) is carried
+verbatim and test-diffed against the binary (0 mismatches over 700
+words); word semantics stay [VERIFY]. Protocol v1 codified
+(`voice=`/`vt=`/`text=` lines → `duration_ticks=` + `wav_len=` + WAV;
+sha256(text|voice) cache keys; tick law floor(frames×30/rate)) —
+22/22 tests, `svtts-proto --self-check` rc 0, live serve smoke green.

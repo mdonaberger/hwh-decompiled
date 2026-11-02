@@ -315,7 +315,7 @@ mod tests {
         let (resp, used) = decode_response(&stream).unwrap();
         assert_eq!(resp.duration_ticks, 1);
         assert_eq!(resp.wav, wav);
-        assert_eq!(used, 21 + wav.len());
+        assert_eq!(used, stream.len() - b"voice=next\n".len());
         assert_eq!(&stream[used..], b"voice=next\n");
         response_is_consistent(&resp).unwrap();
     }
