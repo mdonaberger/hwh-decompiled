@@ -16,20 +16,34 @@
 //! - [`param`] — the SVSet* surface: MIT param ids 1–15, domains,
 //!   personality-relative scalers, the personality-first reset law.
 //! - [`engine`] — `SvEngine` behind the VoiceEngine seam:
-//!   protocol-honest `test_only_duration=<ms>` silence + errors on real
-//!   text until the real stages land (NO fake audio laws), with
-//!   `PhonemeSource`/`FrameSource` seams for L8+/L9+.
+//!   protocol-honest `test_only_duration=<ms>` silence; real text runs the
+//!   REAL phoneme→frame prefix and refuses exactly at the undecoded
+//!   per-sample DSP stream — NO fake audio laws.
 //! - [`phonemize`] — L8: the text→phoneme stage (LTS database + 45
 //!   allophone rules + embedded commands), real and database-backed.
+//! - [`record`] — L9: the phoneme-record CONTENT law (stride 0x1a, the
+//!   window, the class classifier, the 8 ms frame rounding).
+//! - [`frames`] — L9: the fn+0x04 duration expander (token VM + the
+//!   stress/feature composition chain + the T4 hi/lo law) and the
+//!   frame-stream emission behind `FrameSource`.
+//! - [`dsp`] — L9: the SVctl32 sample-stage integer DSP, transcribed
+//!   (resonator sections with 16.16 coefficient ramps, the 26-bit phase
+//!   excitation) with the stream-format decode still pending.
+//! - [`engine_tables`] — L9: byte-exact extracted tables (T1 features, T4
+//!   phoneme records, the 17 param slots, the stress table).
 //!
 //! Clean-room basis (PROVENANCE.md): NO SoftVoice code is copied — every
 //! constant here is a re-derived FACT from binary analysis (offsets
 //! cited) or from the MIT wrapper's probing constants (svtts/src).
 
+pub mod dsp;
 pub mod engine;
+pub mod engine_tables;
+pub mod frames;
 pub mod param;
 pub mod phonemize;
 pub mod presets;
+pub mod record;
 
 pub use engine::{
     Frame, FrameSource, PhonemeRecord, PhonemeSource, SynthAudio, SvEngine, VoiceEngine,

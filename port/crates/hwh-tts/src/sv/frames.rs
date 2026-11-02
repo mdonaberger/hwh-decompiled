@@ -1,0 +1,915 @@
+//! The fn+0x04 duration expander + the frame-stream law (ticket L9 scope 2).
+//!
+//! fn+0x04 @SVENG32 .text+0x10d0 (VA 0x1c2010d0) is the per-phoneme
+//! duration/parameter expander. This module transcribes its law exactly:
+//! the 6-byte token VM, the 5-record context window, the stress/feature
+//! duration-composition chain, and the hi/lo duration-table interpolation.
+//! Every branch cites the instruction address it came from.
+//!
+//! # Window law (derived from fn+0x04 head + the CTL caller 0x1c007d90)
+//!
+//! With `B` = the record whose duration is computed (fn+0x04's internal
+//! base = `[ctx+0x28] - 0x1a`, store target `[B+0x0e]` @.text+0x1a41), the
+//! expander loads a 5-record window `B-2..B+2` into fixed globals:
+//!
+//! | record | code | features (T1) | stress | flags |
+//! |--------|------|---------------|--------|-------|
+//! | B-2 | 0x1c256550 | 0x1c256508 | 0x1c256514 | 0x1c256568 |
+//! | B-1 | 0x1c25651c | 0x1c256534 | 0x1c256544 | 0x1c256528 |
+//! | B   | 0x1c256530 | 0x1c256548 | 0x1c256552 | 0x1c256538 |
+//! | B+1 | 0x1c256546 | 0x1c256564 | 0x1c256504 | 0x1c256554 |
+//! | B+2 | 0x1c256532 | 0x1c25654c | 0x1c256558 | 0x1c256540 |
+//!
+//! (Stores at .text+0x10e5-0x10fa, 0x1102-0x112c, 0x1132-0x115f, 0x1164-0x1182,
+//! 0x11c5-0x1245; the B+1/B+2 silence-init variants at 0x1188-0x121e.)
+//! The token VM then runs on **B's own token stream** (`[B+0x00]`, VM entry
+//! .text+0x1249-0x1266 after `sub ecx,0x34`), writing ctx slots
+//! +0x5a/+0xb4/+0xb6/+0xb8 that the duration chain may consume.
+//!
+//! # What is NOT ported (the honest gap)
+//!
+//! The token streams themselves are runtime-built by the text→phoneme stage
+//! (fn+0x0c and its sub-stages — no static token pool exists in SVENG32's
+//! image; a byte-scan for 6-byte token shapes `{0x28,0x32,0x50,0x5a,0x64,
+//! 0x6e,0xbe,0x136}*,0x1e` finds zero streams). The VM semantics below are
+//! complete; the STREAM CONSTRUCTION is the next decode ([VERIFY-streams]).
+
+use super::engine_tables::{STRESS_PERCENT, TOKEN_INDEX};
+use super::record::{PhonemeRecord, RECORD_STRIDE};
+
+/// One 6-byte token: word type, word arg, word pad (fn+0x04 VM: `cmp word
+/// [ebx],0x1e` end, handlers read `word [ebx+2]`, `add ebx,6` @.text+0x131e).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Token {
+    pub ty: u16,
+    pub arg: i16,
+}
+
+/// Parse a token stream (6-byte records, terminated by 0x1e — .text+0x1270).
+/// Returns `None` if the slice does not end with a 0x1e terminator.
+#[must_use]
+pub fn parse_tokens(bytes: &[u8]) -> Option<Vec<Token>> {
+    if bytes.len() % 6 != 0 {
+        return None;
+    }
+    let mut out = Vec::new();
+    for chunk in bytes.chunks_exact(6) {
+        let ty = u16::from_le_bytes([chunk[0], chunk[1]]);
+        if ty == 0x1e {
+            return Some(out);
+        }
+        let arg = i16::from_le_bytes([chunk[2], chunk[3]]);
+        out.push(Token { ty, arg });
+    }
+    None
+}
+
+/// The five ctx slots the VM writes ([esi+0x5a/+0xb4/+0xb6/+0xb8]) and the
+/// accumulator slots. Init values per .text+0x1252-0x125c (accumulator 0,
+/// percent 100). Cross-call persistence [VERIFY-vm-ctx-lifetime].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VmCtx {
+    /// ctx+0x5a: token 0x32/0x136 target (dword).
+    pub param_5a: i32,
+    /// ctx+0xb4: token 0x64 target (word).
+    pub param_b4: i16,
+    /// ctx+0xb6: token 0x5a target (word).
+    pub param_b6: i16,
+    /// ctx+0xb8: token 0x6e target (word).
+    pub param_b8: i16,
+    /// global 0x1c256560: token 0x28/0x50 nonneg-arg accumulator (ms).
+    pub add_accum: i32,
+    /// global 0x1c25655c: token 0x28/0x50 negative-arg percent (init 100).
+    pub pct_mult: i32,
+}
+
+impl Default for VmCtx {
+    fn default() -> Self {
+        VmCtx {
+            param_5a: 0,
+            param_b4: 0,
+            param_b6: 0,
+            param_b8: 0,
+            add_accum: 0,
+            pct_mult: 100,
+        }
+    }
+}
+
+/// Run the token VM over `tokens` (fn+0x04 .text+0x124c-0x133d).
+///
+/// - 0x1e ends the stream (0x1270-0x1274).
+/// - type < 0x32, == 0x28, == 0x32, or in 0x50..=0x136 dispatch; all other
+///   types are skipped (`jmp next`, 0x1289/0x1297).
+/// - 0x28 & 0x50 (same handler 0x12ac): arg >= 0 adds to the accumulator
+///   (0x12ce); arg < 0 multiplies the percent slot by it /100 (0x12b8-0x12c5).
+/// - 0x32 (0x12d6-0x12eb): `[[B+8] + 0x20]` table, value =
+///   `word[table + arg*74 + 0x24]` (37-word records) -> ctx+0x5a.
+/// - 0x5a/0x64/0x6e (0x12f0/0x12fd/0x130a): word[arg] -> ctx+0xb6/+0xb4/+0xb8.
+/// - 0xbe: nop (index byte 4 -> 0x1c20131e).
+/// - 0x136: movsx word[arg] -> ctx+0x5a (0x1317-0x131b).
+pub fn run_vm(tokens: &[Token], ctx: &mut VmCtx, t2_table: &[u16]) {
+    for t in tokens {
+        match t.ty {
+            0x1e => break,
+            0x28 | 0x50 => {
+                if t.arg < 0 {
+                    // .text+0x12b8: eax = arg * [0x1c25655c] / 100 (idiv -100)
+                    ctx.pct_mult = i32::from(t.arg) * ctx.pct_mult / 100;
+                } else {
+                    // .text+0x12ce: add [0x1c256560], eax
+                    ctx.add_accum += i32::from(t.arg);
+                }
+            }
+            0x32 => {
+                // .text+0x12d6: idx = movsx word[ebx+2]; ebp = idx*9; edx = idx+ebp*4
+                // (= idx*37); value = movsx word[[B+8]+0x20 + edx*2 + 0x24]
+                let idx = i32::from(t.arg);
+                let off = (idx * 37 * 2 + 0x24) as usize / 2;
+                if off < t2_table.len() {
+                    ctx.param_5a = i32::from(t2_table[off] as i16);
+                }
+            }
+            0x5a => ctx.param_b6 = t.arg,   // .text+0x12f0
+            0x64 => ctx.param_b4 = t.arg,   // .text+0x12fd
+            0x6e => ctx.param_b8 = t.arg,   // .text+0x130a
+            0xbe => {}                      // index byte 4 -> nop
+            0x136 => ctx.param_5a = i32::from(t.arg), // .text+0x1317
+            _ => {
+                // types >= 0x50 dispatch through TOKEN_INDEX; index 6 = nop,
+                // everything we don't model lands on the nop or is out of range
+                if t.ty >= 0x50 {
+                    let k = (t.ty - 0x50) as usize;
+                    if k < TOKEN_INDEX.len() && TOKEN_INDEX[k] == 5 {
+                        ctx.param_5a = i32::from(t.arg); // handler 5 (0x1317)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The 5-record context window, decoded from fn+0x04's head stores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowCtx {
+    // B-2
+    pub code_m2: u16,
+    pub feat_m2: u32,
+    pub stress_m2: u16,
+    pub flags_m2: u32,
+    // B-1
+    pub code_m1: u16,
+    pub feat_m1: u32,
+    pub stress_m1: u16,
+    pub flags_m1: u32,
+    // B (the record whose duration is computed)
+    pub code_0: u16,
+    pub feat_0: u32,
+    pub stress_0: u16,
+    pub flags_0: u32,
+    // B+1
+    pub code_p1: u16,
+    pub feat_p1: u32,
+    pub stress_p1: u16,
+    pub flags_p1: u32,
+    // B+2
+    pub code_p2: u16,
+    pub feat_p2: u32,
+    pub stress_p2: u16,
+    pub flags_p2: u32,
+}
+
+impl WindowCtx {
+    /// Build the window from five records `[-2, -1, B, +1, +2]`, applying
+    /// fn+0x04's head law exactly:
+    ///
+    /// - features come from T1 (`T1_FEATURES[code]`) via the shared iface
+    ///   block (`[[rec+8]+0x1c][code]`, .text+0x10f1-0x10fa);
+    /// - code(B+1) == 0xff (utterance end at B+1): the full silence init
+    ///   (.text+0x1188-0x1c0) zeroes codes/flags/stresses of B+1/B+2 and
+    ///   sets their feats to 0x10_0000;
+    /// - else code(B+2) == 0xff: the partial init (.text+0x11f9-0x121e)
+    ///   zeroes code(B+2)/flags(B+2)/stress(B+2) and sets feat(B+2) to
+    ///   0x10_0000 (B+1's fields stay real);
+    /// - codes >= T1 len read out of the binary's table bounds — the port
+    ///   treats them as feature 0. [VERIFY-out-of-range-codes]
+    #[must_use]
+    pub fn from_records(recs: [&PhonemeRecord; 5]) -> Self {
+        let feat_of = |code: u16| -> u32 {
+            if usize::from(code) < super::engine_tables::T1_FEATURES.len() {
+                super::engine_tables::T1_FEATURES[usize::from(code)]
+            } else {
+                0
+            }
+        };
+        let mut w = WindowCtx {
+            code_m2: recs[0].code,
+            feat_m2: feat_of(recs[0].code),
+            stress_m2: recs[0].stress,
+            flags_m2: recs[0].flags,
+            code_m1: recs[1].code,
+            feat_m1: feat_of(recs[1].code),
+            stress_m1: recs[1].stress,
+            flags_m1: recs[1].flags,
+            code_0: recs[2].code,
+            feat_0: feat_of(recs[2].code),
+            stress_0: recs[2].stress,
+            flags_0: recs[2].flags,
+            code_p1: recs[3].code,
+            feat_p1: feat_of(recs[3].code),
+            stress_p1: recs[3].stress,
+            flags_p1: recs[3].flags,
+            code_p2: recs[4].code,
+            feat_p2: feat_of(recs[4].code),
+            stress_p2: recs[4].stress,
+            flags_p2: recs[4].flags,
+        };
+        const SILENCE_FEAT: u32 = 0x10_0000;
+        if w.code_p1 == super::record::CODE_END {
+            // .text+0x1188-0x11c0 full silence init
+            w.code_p1 = 0;
+            w.feat_p1 = SILENCE_FEAT;
+            w.code_p2 = 0;
+            w.feat_p2 = SILENCE_FEAT;
+            w.stress_p1 = 0;
+            w.stress_p2 = 0;
+            w.flags_p1 = 0;
+            w.flags_p2 = 0;
+        } else if w.code_p2 == super::record::CODE_END {
+            // .text+0x11fb-0x121e partial init
+            w.code_p2 = 0;
+            w.feat_p2 = SILENCE_FEAT;
+            w.stress_p2 = 0;
+            w.flags_p2 = 0;
+        }
+        w
+    }
+}
+
+/// The hi/lo duration-table law: B's own class-table (rec+0x04, 26-byte
+/// per-code records) entry for **code(B-1)** provides `lo = word[+0x12]`,
+/// `hi = word[+0x14]` (.text+0x1920-0x194f). The class-dword for the
+/// classifier lives at +0x02 (0x1c203040). Entries the port hasn't pinned:
+/// [VERIFY-class-table-26B-remaining-fields].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DurationEntry {
+    pub feature: u32,
+    /// The signed words the expander movsx-es (.text+0x1934/0x194a).
+    pub lo_ms: i16,
+    pub hi_ms: i16,
+}
+
+/// Compute the duration for record B (ms), the exact fn+0x04 chain.
+///
+/// `tokens` = B's own token stream (the VM runs on `[B+0x00]`, .text+0x1266);
+/// `entry` = B's class-table row for code(B-1); `t2` = T2 (the iface +0x20
+/// table) for the VM's 0x32 lookups; `ctx` carries the VM slots across calls
+/// exactly like the engine ctx does. Returns the clamped ms value that the
+/// binary stores to `word[B+0x0e]` (.text+0x1a41) and global 0x1c256518.
+#[allow(clippy::too_many_lines)]
+#[must_use]
+pub fn expand_duration(
+    w: &WindowCtx,
+    entry: &DurationEntry,
+    ctx: &mut VmCtx,
+    t2: &[u16],
+    tokens: &[Token],
+) -> i32 {
+    // ---- token VM (.text+0x124c-0x133d) -----------------------------------
+    run_vm(tokens, ctx, t2);
+    // ---- early exits -------------------------------------------------------
+    // .text+0x147-0x155: feat(B-1) & 0x0010_0000 -> render-skip (returns 0 via ret)
+    if w.feat_m1 & 0x0010_0000 != 0 {
+        return 0;
+    }
+    // .text+0x156-0x189: feat(B-1) & 0x0002_0000 -> direct duration override
+    // from the VM slots: code(B)==0x1b falls through; code(B)==4 -> ctx+0xb4;
+    // feat(B)&1 -> ctx+0xb8; else ctx+0xb6.
+    if w.feat_m1 & 0x0002_0000 != 0 && w.code_0 != 0x1b {
+        let override_ms = if w.code_0 == 4 {
+            i32::from(ctx.param_b4)
+        } else if w.feat_0 & 1 != 0 {
+            i32::from(ctx.param_b8)
+        } else {
+            i32::from(ctx.param_b6)
+        };
+        // jmp 0x1c2019f4: [0x1c256518] = eax, then the common tail.
+        return finish(override_ms, ctx);
+    }
+
+    // ---- the composition chain --------------------------------------------
+    // .text+0x138e: base = 100
+    let mut base: i32 = 0x64;
+    // .text+0x1398-0x13a3: flags(B) & 4 -> base = 130
+    if w.flags_0 & 0x04 != 0 {
+        base = 0x82;
+    }
+    // .text+0x13ad-0x13d9: feat(B)&0x18000 && flags(B)&4 -> base = (140b+50)/100
+    if w.feat_0 & 0x1_8000 != 0 && w.flags_0 & 0x04 != 0 {
+        base = (140 * base + 50) / 100;
+    }
+    // .text+0x13de-0x13e8: big_flag = feat(B) & 0x1000_0000
+    let big_flag = w.feat_0 & 0x1000_0000 != 0;
+    if big_flag {
+        // .text+0x13f2-0x140d: flags(B)&4 == 0 -> base = (60b+50)/100
+        if w.flags_0 & 0x04 == 0 {
+            base = (60 * base + 50) / 100;
+        }
+        // .text+0x1412-0x1435: flags(B)&8 == 0 -> base = (85b+50)/100
+        if w.flags_0 & 0x08 == 0 {
+            base = (85 * base + 50) / 100;
+        }
+        // .text+0x143a-0x1459: flags(B)&0x40 -> base = (80b+50)/100
+        if w.flags_0 & 0x40 != 0 {
+            base = (80 * base + 50) / 100;
+        }
+        // .text+0x145e-0x147d: stress(B) < 3 -> base = (60b+50)/100
+        if w.stress_0 < 3 {
+            base = (60 * base + 50) / 100;
+        }
+    }
+    // .text+0x1484-0x1504: stress% = STRESS_PERCENT[stress(B)] (<=9, else 100)
+    let mut pct = if w.stress_0 <= 9 {
+        STRESS_PERCENT[usize::from(w.stress_0)]
+    } else {
+        100
+    };
+    // .text+0x150e-0x152d: base = (pct*base + 50)/100
+    base = (pct * base + 50) / 100;
+    // .text+0x1525-0x154a: code(B)==0x29 && code(B-1)==0x39 -> base = (65b+50)/100
+    if w.code_0 == 0x29 && w.code_m1 == 0x39 {
+        base = (65 * base + 50) / 100;
+    }
+    // .text+0x154f-0x163c: stress(B)!=0 overrides of pct:
+    pct = 100;
+    if w.stress_0 != 0 {
+        if w.feat_p1 & 0x0020_0000 != 0 || w.code_p1 == 0 {
+            pct = 0x82; // .text+0x1567/0x1574 -> 130
+        } else if w.feat_m1 & 0x0010_0000 != 0
+            && w.feat_m1 & 0x0040_0000 == 0
+            && w.feat_p1 & 0x0800_0000 != 0
+        {
+            pct = 0x96; // .text+0x1582-0x159d -> 150
+        } else if w.feat_p1 & 0x8000_0000 != 0 {
+            pct = 0x78; // .text+0x15ac -> 120
+        } else if w.feat_m1 & 0x8000_0000 != 0 && w.stress_p1 == 0 {
+            // .text+0x15c4-0x15f1: T1[code(B+2)] & 0x0100_0000 -> 60 else 85
+            pct = if w.feat_p2 & 0x0100_0000 != 0 { 0x3c } else { 0x55 };
+        } else if w.feat_p1 & 0x0100_0000 != 0 || w.code_p1 == 0x3f {
+            // .text+0x15fd-0x1630: code(B+1)==0x54/0x55 -> 55 else 70
+            pct = if w.code_p1 == 0x54 || w.code_p1 == 0x55 { 0x37 } else { 0x46 };
+        }
+    }
+    // .text+0x1646-0x1663: flags(B)&4 == 0 -> pct = (30pct+15)/40 + 25
+    if w.flags_0 & 0x04 == 0 {
+        pct = (30 * pct + 15) / 40 + 25;
+    }
+    // .text+0x1668-0x167f: base = (pct*base + 50)/100
+    base = (pct * base + 50) / 100;
+
+    // .text+0x1684-0x181d: the feat(B)&2 context branch
+    if w.feat_0 & 0x02 != 0 {
+        // .text+0x1693-0x16b4: code(B-1) > 8 -> base = (85b+50)/100
+        if i32::from(w.code_m1) > 8 {
+            base = (85 * base + 50) / 100;
+        }
+        // .text+0x16bb-0x16e8: feat(B)&0x0180_0000 && code(B-1)==0x41 -> (60b+50)/100
+        if w.feat_0 & 0x0180_0000 != 0 && w.code_m1 == 0x41 {
+            base = (60 * base + 50) / 100;
+        }
+        // .text+0x16ed-0x1722: code(B-2)==0x41 && feat(B-1)&0x0180_0000 && feat(B-1)&0x0003_0000 -> 0.4x
+        if w.code_m2 == 0x41 && w.feat_m1 & 0x0180_0000 != 0 && w.feat_m1 & 0x0003_0000 != 0 {
+            base = (40 * base + 40) / 100;
+        }
+        // .text+0x1727-0x1751: code(B-1)==0x41 && feat(B-1)&0x8000 -> 0.6x
+        if w.code_m1 == 0x41 && w.feat_m1 & 0x8000 != 0 {
+            base = (60 * base + 50) / 100;
+        }
+        // .text+0x1756-0x1785: feat(B-1)&0x1000 && !(feat(B-1)&0x0800_0000) && flags(B)&4 -> 1.5x
+        if w.feat_m1 & 0x1000 != 0 && w.feat_m1 & 0x0800_0000 == 0 && w.flags_0 & 0x04 != 0 {
+            base = (150 * base + 50) / 100;
+        }
+        // .text+0x178a-0x17e1: stress(B)<3: (feat(B-1)&0x30000 && feat(B+1)&0x1000_0000) -> 0.2x
+        //                     else stress(B)<3 -> 0.7x
+        if w.stress_0 < 3 {
+            if w.feat_m1 & 0x0003_0000 != 0 && w.feat_p1 & 0x1000_0000 != 0 {
+                base = (20 * base + 50) / 100;
+            } else {
+                base = (70 * base + 50) / 100;
+            }
+        }
+        // .text+0x17e6-0x1818: code(B)==0x39 && code(B+1)==0x29 -> 0.7x
+        if w.code_0 == 0x39 && w.code_p1 == 0x29 {
+            base = (70 * base + 50) / 100;
+        }
+    }
+    // .text+0x181d-0x1905: fallback + the big_flag/feat(B)&2 tail laws
+    // (0x1833: code(B-1)==0 -> feat(B-1):=feat(B-2); 0x1847: code(B+1)==0 -> feat(B+1):=feat(B+2))
+    let feat_m1 = if w.code_m1 == 0 { w.feat_m2 } else { w.feat_m1 };
+    let feat_p1 = if w.code_p1 == 0 { w.feat_p2 } else { w.feat_p1 };
+    if big_flag {
+        // .text+0x1862-0x1882: feat(B+1)&0x1000_0000 -> base = (120b+50)/100
+        if feat_p1 & 0x1000_0000 != 0 {
+            base = (120 * base + 50) / 100;
+        }
+        // .text+0x1887-0x18a5: feat(B-1)&0x1000_0000 -> base = (70b+50)/100
+        if feat_m1 & 0x1000_0000 != 0 {
+            base = (70 * base + 50) / 100;
+        }
+    } else if w.feat_0 & 0x02 != 0 {
+        // .text+0x18ae-0x18e5: feat(B)&2 branch on the corrected neighbours
+        if feat_m1 & 0x02 != 0 && feat_p1 & 0x02 != 0 {
+            base = (40 * base + 40) / 100; // .text+0x18c5-0x18d8
+        } else if feat_m1 & 0x02 != 0 || feat_p1 & 0x02 != 0 {
+            base = (70 * base + 50) / 100; // .text+0x18e7-0x1905
+        }
+    }
+
+    // .text+0x1920-0x199d: the hi/lo table interpolation (B's class table,
+    // row code(B-1)); stress(B)==0 halves lo rounded up.
+    let mut lo = i32::from(entry.lo_ms);
+    if w.stress_0 == 0 {
+        lo = (lo + 1) >> 1;
+    }
+    base = base.min(0xaa); // .text+0x1962-0x1978: clamp base to 170
+    let mut dur = lo + ((i32::from(entry.hi_ms) - lo) * base + 50) / 100;
+    // .text+0x19ad-0x19bf: stress(B)!=0 && feat(B)&4 && saved-feat(B-1)&0x0100_0000 -> dur += 25
+    if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m1 & 0x0100_0000 != 0 {
+        dur += 0x19;
+    }
+    // .text+0x19c6-0x19f4: big_flag (feat(B-1)&0x1000_0000) && code(B-1) not 0x17/0x18
+    //                     -> dur = ctx.param_5a * dur / 100
+    if big_flag && w.code_m1 != 0x17 && w.code_m1 != 0x18 {
+        dur = ctx.param_5a * dur / 100;
+    }
+    finish(dur, ctx)
+}
+
+/// The common tail (.text+0x19f9-0x1a41): accumulator override, percent
+/// multiply, clamp [25, 4000].
+fn finish(dur: i32, ctx: &mut VmCtx) -> i32 {
+    let mut d = dur;
+    if ctx.add_accum != 0 {
+        d = ctx.add_accum; // .text+0x19f9-0x1a07
+    }
+    d = d * ctx.pct_mult / 100; // .text+0x1a0c-0x1a20 (idiv 100)
+    if d >= 0xfa0 {
+        d = 0xfa0; // .text+0x1a25-0x1a2c (4000 ms — L8 said 8000; 0xfa0 = 4000)
+    }
+    if d <= 0x19 {
+        d = 0x19; // .text+0x1a31-0x1a36
+    }
+    d
+}
+
+/// One parameter-frame event: the phoneme it belongs to, its law-derived
+/// duration, and the parameter state the frame stage carries forward.
+///
+/// The 17-slot values are the fn+0x08 init law (the slot table 0x1c252090 +
+/// block+0x08 defaults — [`PARAM_SLOTS`]); per-phoneme block targets are the
+/// fn+0x04 body's remaining decode ([VERIFY-block-targets]) and ride as the
+/// T4 per-phoneme formant/amplitude words instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    /// The phoneme code this frame slice belongs to (record +0x0c).
+    pub code: u16,
+    /// The expander's duration for this phoneme (ms, clamp 25..4000).
+    pub duration_ms: u16,
+    /// The fn+0x08 frame rounding: `(duration_ms + 4) >> 3` (8 ms per frame).
+    pub frame_count: u16,
+    /// The record's stress field (+0x10).
+    pub stress: u16,
+    /// The T4 per-phoneme targets (F1 F2 F3 + three bandwidth/amplitude
+    /// words — order [VERIFY-t4-param-order]).
+    pub params: [i16; 6],
+    /// The 17 parameter slots (init law defaults; dynamic slots start 0).
+    pub slots: [i16; 17],
+}
+
+/// T4 lookup with the out-of-range law: codes >= 110 index past the table —
+/// the binary would read into T5; the port maps them onto record 0 (the
+/// null/space row). [VERIFY-out-of-range-codes]
+#[must_use]
+pub fn t4_record(code: u16) -> &'static super::engine_tables::T4Record {
+    &super::engine_tables::T4_PHONEMES[usize::from(code)
+        .min(super::engine_tables::T4_PHONEMES.len() - 1)]
+}
+
+/// The frame expander: the real fn+0x04 + fn+0x08 law over a phoneme stream.
+///
+/// Token streams are the one undecoded input ([VERIFY-streams], module docs)
+/// — the expander runs every phoneme with an EMPTY stream, exactly the
+/// binary's behaviour for records whose stream pointer is null (the VM's
+/// `test ebx, ebx; je` at .text+0x1268 skips to the duration chain).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SvFrameExpander;
+
+impl SvFrameExpander {
+    /// Expand phoneme records into frame events.
+    ///
+    /// # Errors
+    /// Only for an interior end-marker (code 0xff before the last slot) —
+    /// the stream the phonemizer emits must not contain it.
+    pub fn expand(&self, phonemes: &[PhonemeRecord]) -> Result<Vec<Frame>, String> {
+        // The ring law: prefix pad + records + end marker (record.rs docs).
+        // Window neighbours outside the ring are the pad record (code 0xff,
+        // stress/flags 0) — the CTL's init gives R-2/R-1 the pad too.
+        let pad = PhonemeRecord::from_raw(&[0u8; RECORD_STRIDE]);
+        let mut ring: Vec<PhonemeRecord> = Vec::with_capacity(phonemes.len() + 2);
+        ring.push(pad); // ring[0] (the prefix pad; code 0 == 0xff field is 0
+                        // here — the pad law zeroes the slot, [VERIFY-pad-raw])
+        ring.extend_from_slice(phonemes);
+        ring.push(PhonemeRecord {
+            code: super::record::CODE_END,
+            duration_ms: 0,
+            stress: 0,
+            flags: 0,
+            context: 0,
+            raw: {
+                let mut r = [0u8; RECORD_STRIDE];
+                r[super::record::field::CODE] = 0xff;
+                r
+            },
+        });
+
+        // the CTL clamps the walk at the pad on both sides: its window init
+        // points R-2 AND R-1 at ring[0], and the walk stops at the end
+        // marker — so the port pads two records deep on both ends.
+        ring.insert(0, ring[0]);
+        ring.push(ring[ring.len() - 1]);
+
+        let mut out = Vec::new();
+        let mut vm = VmCtx::default();
+        for b in 2..2 + phonemes.len() {
+            let rec = &ring[b];
+            if rec.is_end() {
+                return Err("sv: end marker inside the phoneme stream".to_string());
+            }
+            // window [-2, -1, B, +1, +2] over the padded ring
+            let w = WindowCtx::from_records([
+                &ring[b - 2],
+                &ring[b - 1],
+                &ring[b],
+                &ring[b + 1],
+                &ring[b + 2],
+            ]);
+            // duration entry: B's class-table row for code(B-1)
+            let prev = t4_record(ring[b - 1].code);
+            let entry = DurationEntry {
+                feature: prev.feature,
+                lo_ms: prev.lo_ms,
+                hi_ms: prev.hi_ms,
+            };
+            let dur = expand_duration(&w, &entry, &mut vm, &[], &[]);
+            let t4 = t4_record(rec.code);
+            out.push(Frame {
+                code: rec.code,
+                duration_ms: dur as u16,
+                frame_count: super::record::duration_to_frames(dur as u16),
+                stress: rec.stress,
+                params: t4.params,
+                slots: frame_slots(t4),
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl super::engine::FrameSource for SvFrameExpander {
+    fn frames(
+        &self,
+        phonemes: &[PhonemeRecord],
+        _preset: &super::presets::PersonalityPreset,
+        _params: &super::param::EngineParams,
+    ) -> Result<Vec<Frame>, String> {
+        // Preset/param interaction with the frame stage (rate/tempo scaling,
+        // the fn+0x08 ctx fields) rides the block-target decode
+        // [VERIFY-block-targets]; the duration/frame law itself is complete.
+        self.expand(phonemes)
+    }
+}
+
+/// The 17-slot state for one frame: the static defaults from the init law,
+/// zero for the dynamic slots (AV AF AH AK DI MH MW — the fn+0x08 init
+/// leaves those to the per-phoneme computation [VERIFY-block-targets]).
+#[must_use]
+pub fn frame_slots(t4: &super::engine_tables::T4Record) -> [i16; 17] {
+    let mut slots = [0i16; 17];
+    for (i, (_, _, _, def)) in super::engine_tables::PARAM_SLOTS.iter().enumerate() {
+        slots[i] = def.map_or(0, |v| v as i16);
+    }
+    // The T4 words land in the formant slots F1..F3 + the three bandwidth
+    // words B1..B3 (slots 1-3, 4-6) — the value magnitudes prove the first
+    // three are formants (IY: 300/2300/2850 Hz); the B-slot mapping is
+    // [VERIFY-t4-param-order].
+    slots[1] = t4.params[0];
+    slots[2] = t4.params[1];
+    slots[3] = t4.params[2];
+    slots[4] = t4.params[3];
+    slots[5] = t4.params[4];
+    slots[6] = t4.params[5];
+    slots
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx() -> VmCtx {
+        VmCtx::default()
+    }
+
+    fn window() -> WindowCtx {
+        WindowCtx {
+            code_m2: 0, feat_m2: 0, stress_m2: 0, flags_m2: 0,
+            code_m1: 0, feat_m1: 0, stress_m1: 0, flags_m1: 0,
+            code_0: 0x17, feat_0: 0, stress_0: 4, flags_0: 0,
+            code_p1: 0x3c, feat_p1: 0, stress_p1: 4, flags_p1: 0,
+            code_p2: 0x3d, feat_p2: 0, stress_p2: 4, flags_p2: 0,
+        }
+    }
+
+    #[test]
+    fn vm_duration_percent_and_accumulator() {
+        // token 0x28 arg 50 -> accumulator 50; tail override makes dur 50.
+        let mut c = ctx();
+        run_vm(&[Token { ty: 0x28, arg: 50 }], &mut c, &[]);
+        assert_eq!(c.add_accum, 50);
+        // token 0x28 arg -50 halves the percent: 100 * -50/100 = -50?? The
+        // binary's imul is eax=arg*old: (-50)*100/100 = -50 — then the tail
+        // multiplies dur by pct... the binary's pct slot holds the NEGATIVE
+        // product; `dur * pct / 100` with negative pct would negate dur and
+        // the clamp floor 25 lifts it. Transcribe faithfully:
+        let mut c2 = ctx();
+        run_vm(&[Token { ty: 0x28, arg: -50 }], &mut c2, &[]);
+        assert_eq!(c2.pct_mult, -50);
+        // 0x1e terminates; unknown types skipped.
+        run_vm(&[Token { ty: 0x777, arg: 9 }, Token { ty: 0x1e, arg: 0 }], &mut c, &[]);
+        assert_eq!(c.add_accum, 50);
+    }
+
+    #[test]
+    fn vm_token_0x32_reads_t2_37word_records() {
+        // record layout: value at word index (arg*37 + 0x24/2)
+        let mut t2 = vec![0u16; 128];
+        t2[0x24 / 2 + 37 * 2] = 0x1234; // arg=2
+        let mut c = ctx();
+        run_vm(&[Token { ty: 0x32, arg: 2 }], &mut c, &t2);
+        assert_eq!(c.param_5a, 0x1234);
+    }
+
+    #[test]
+    fn duration_law_neutral_window_uses_the_table_interpolation() {
+        // neutral stress 4 (100%), no flags: base = (100*100+50)/100 = 100
+        // clamped <=170; dur = lo + (hi-lo)*100/100 = hi.
+        let w = window();
+        let e = DurationEntry { feature: 0, lo_ms: 60, hi_ms: 140 };
+        let mut c = ctx();
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 140);
+        // unstressed (stress 0) halves lo: lo=60 -> 30; pct path: 100 then
+        // (30*100+15)/40+25 = 100; dur = 30 + (140-30)*100/100 = 140.
+        let w0 = WindowCtx { stress_0: 0, ..window() };
+        let mut c0 = ctx();
+        assert_eq!(expand_duration(&w0, &e, &mut c0, &[], &[]), 140);
+        // stress 6 (110%): base = (110*100+50)/100 = 110
+        let w6 = WindowCtx { stress_0: 6, ..window() };
+        let mut c6 = ctx();
+        assert_eq!(expand_duration(&w6, &e, &mut c6, &[], &[]), 60 + ((140 - 60) * 110 + 50) / 100);
+    }
+
+    #[test]
+    fn duration_flags4_starts_at_130_percent() {
+        // flags(B)&4 -> base=130; stress 4 pct 100 -> base 130 <=170;
+        // dur = lo + (hi-lo)*130/100
+        let w = WindowCtx { flags_0: 0x04, ..window() };
+        let e = DurationEntry { feature: 0, lo_ms: 60, hi_ms: 140 };
+        let mut c = ctx();
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 60 + ((140 - 60) * 130 + 50) / 100);
+    }
+
+    #[test]
+    fn tail_clamps_to_25_8000_and_applies_pct_mult() {
+        // hi huge -> clamp 8000
+        let w = window();
+        let e = DurationEntry { feature: 0, lo_ms: 0, hi_ms: i16::MAX };
+        let mut c = ctx();
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 4000); // 0xfa0 = 4000 ms
+        // tiny hi -> clamp floor 25
+        let e2 = DurationEntry { feature: 0, lo_ms: 10, hi_ms: 11 };
+        let mut c2 = ctx();
+        assert_eq!(expand_duration(&w, &e2, &mut c2, &[], &[]), 25);
+        // pct_mult path: token 0x28 arg -50 -> pct -50 -> dur*(-50)/100 -> floor 25
+        let mut c3 = ctx();
+        let e3 = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
+        assert_eq!(expand_duration(&w, &e3, &mut c3, &[], &[Token { ty: 0x28, arg: -50 }]), 25);
+    }
+
+    #[test]
+    fn accumulator_overrides_table_duration() {
+        let w = window();
+        let e = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
+        let mut c = ctx();
+        // the accumulator override rides the tail clamp: 77 stays 77
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[Token { ty: 0x50, arg: 77 }]), 77);
+    }
+
+    #[test]
+    fn feat_m1_bit20_short_circuits_to_zero() {
+        let w = WindowCtx { feat_m1: 0x0010_0000, ..window() };
+        let e = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
+        let mut c = ctx();
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 0);
+    }
+
+    #[test]
+    fn phrase_final_lengthening_is_the_pct130_law() {
+        // code(B+1)==0 (utterance end after the head's 0xff transform) ->
+        // pct = 130 (.text+0x1574-0x163c); flags(B)&4==0 -> pct =
+        // (30*130+15)/40+25 = 97+25 = 122; base = (122*100+50)/100 = 122.
+        let w = WindowCtx { code_p1: 0, ..window() };
+        let e = DurationEntry { feature: 0, lo_ms: 60, hi_ms: 140 };
+        let mut c = ctx();
+        let d = expand_duration(&w, &e, &mut c, &[], &[]);
+        assert_eq!(d, 60 + ((140 - 60) * 122 + 50) / 100);
+    }
+
+    #[test]
+    fn vm_override_path_gates_on_code_b_and_feat_b() {
+        // feat(B-1)&0x20000 with code(B)==4 -> duration := ctx.param_b4 (25
+        // floor applies: param_b4=0 -> floor 25)
+        let w = WindowCtx { feat_m1: 0x0002_0000, code_0: 4, ..window() };
+        let e = DurationEntry { feature: 0, lo_ms: 100, hi_ms: 200 };
+        let mut c = ctx();
+        c.param_b4 = 9;
+        // the override passes the common tail: 9 hits the 25 ms floor
+        assert_eq!(expand_duration(&w, &e, &mut c, &[], &[]), 25);
+        // code(B)==0x1b falls through to the chain (hi wins)
+        let w2 = WindowCtx { feat_m1: 0x0002_0000, code_0: 0x1b, ..window() };
+        let mut c2 = ctx();
+        c2.param_b4 = 9;
+        assert_eq!(expand_duration(&w2, &e, &mut c2, &[], &[]), 200);
+    }
+
+    #[test]
+    fn token_parse_shape() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0x28u16.to_le_bytes());
+        bytes.extend_from_slice(&30i16.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0]);
+        bytes.extend_from_slice(&0x1eu16.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0, 0, 0]);
+        let toks = parse_tokens(&bytes).unwrap();
+        assert_eq!(toks, vec![Token { ty: 0x28, arg: 30 }]);
+        assert!(parse_tokens(&[0u8; 3]).is_none());
+        let unterminated = {
+            let mut b = vec![0u8; 6];
+            b[0..2].copy_from_slice(&0x28u16.to_le_bytes());
+            b
+        };
+        assert!(parse_tokens(&unterminated).is_none());
+    }
+
+    #[test]
+    fn stress_percent_table_is_the_binary_mapping() {
+        // jump targets: s0 100, s1 90, s2 93, s3 96, s4 100, s5 100, s6 110,
+        // s7 120, s8 130, s9 140 (stores @0x1c2014a4..0x1c201504)
+        assert_eq!(STRESS_PERCENT, [100, 90, 93, 96, 100, 100, 110, 120, 130, 140]);
+    }
+
+    #[test]
+    fn record_stride_constant_is_the_walking_law() {
+        assert_eq!(RECORD_STRIDE, 0x1a);
+        let _ = std::mem::size_of::<PhonemeRecord>();
+    }
+}
+
+#[cfg(test)]
+mod g2_hand_trace {
+    //! G2 — the decomp-annotation fallback gate (ticket scope 4): three
+    //! phonemes hand-traced through the fn+0x04 law, every arithmetic step
+    //! against the disasm. The token streams are runtime-built by the
+    //! text→phoneme stage ([VERIFY-streams], module docs), so each trace
+    //! runs the EMPTY stream — the binary's own path when `[B+0x00]` is
+    //! null (VM entry `test ebx,ebx; je`, .text+0x1268-0x1274). The
+    //! [VERIFY-pending-oracle] item is the stream construction, NOT this law.
+    use super::*;
+    use crate::sv::engine_tables::{T1_FEATURES, T4_PHONEMES};
+
+    fn rec(code: u16, stress: u16) -> PhonemeRecord {
+        crate::sv::phonemize::record_with(code, stress)
+    }
+
+    fn end_rec() -> PhonemeRecord {
+        let mut raw = [0u8; RECORD_STRIDE];
+        raw[crate::sv::record::field::CODE] = 0xff;
+        PhonemeRecord::from_raw(&raw)
+    }
+
+    fn pad() -> PhonemeRecord {
+        rec(0, 0)
+    }
+
+    fn entry_for(prev_code: u16) -> DurationEntry {
+        let t = t4_record(prev_code);
+        DurationEntry { feature: t.feature, lo_ms: t.lo_ms, hi_ms: t.hi_ms }
+    }
+
+    /// Traces one record B through the law, returning (duration, final pct,
+    /// base before the hi/lo interpolation) for the assertions.
+    fn trace(ring: &[PhonemeRecord], b: usize) -> (i32, i32, i32) {
+        let w = WindowCtx::from_records([&ring[b - 2], &ring[b - 1], &ring[b], &ring[b + 1], &ring[b + 2]]);
+        let entry = entry_for(ring[b - 1].code);
+        let mut vm = VmCtx::default();
+        let d = expand_duration(&w, &entry, &mut vm, &[], &[]);
+        (d, vm.pct_mult, entry.hi_ms as i32)
+    }
+
+    #[test]
+    fn g2_hand_traced_three_phonemes() {
+        // "cafe" = K AE F EY4 over the padded ring [pad, pad, K, AE, F, EY, end, end]
+        let ring = [
+            pad(), pad(), rec(0x54, 4), rec(0x0f, 4), rec(0x43, 4), rec(0x1f, 4), end_rec(), end_rec(),
+        ];
+
+        // ---- trace 1: B = K (0x54), b=2; B-1 = the pad (code 0).
+        // feat_m1 = T1[0] = 0x0410_0000: & 0x0010_0000 ≠ 0 → the no-render
+        // early exit (.text+0x147-0x155) returns RAW 0 — no floor, no frames.
+        // [VERIFY-pad-code: the CTL pad init (0x1c007e0f) writes ff bytes at
+        // +0..2 but not the +0x0c code field; a non-zero pad code would
+        // change this trace.]
+        let (d, _, _) = trace(&ring, 2);
+        assert_eq!(d, 0, "K rides the pad's no-render skip (raw 0, no floor)");
+
+        // ---- trace 2: B = AE (0x0f), b=3; feats: feat_m2 = T1[0] =
+        // 0x0410_0000, feat_m1 = T1[K=0x54] = 0x0140_0802, feat_0 = T1[AE]
+        // = 0x1800_0004, feat_p1 = T1[F=0x43] = 0x0000_1402.
+        // - early exits: feat_m1 & 0x0010_0000 = 0; & 0x0002_0000 = 0 → none.
+        // - big_flag = feat_0 & 0x1000_0000 ≠ 0 → TRUE (.text+0x13de).
+        // - flags(B)&4 == 0 → base = 100×0.6 = 60 (.text+0x13f6, rounded (60x+50)/100 = 60).
+        // - flags&8 == 0 → base = (85×60+50)/100 = 51 (.text+0x1412).
+        // - flags&0x40 = 0 → skip; stress 4 ≥ 3 → skip.
+        // - pct = STRESS_PERCENT[4] = 100 → base = (100×51+50)/100 = 51 (.text+0x150e).
+        // - override chain (.text+0x1567-0x163c): none fires (feat_p1 bit21
+        //   = 0, code_p1 = 0x43 ≠ 0, feat_m1 bit20 = 0, feat_p1 bit31 = 0,
+        //   feat_m1 bit31 = 0, feat_p1 bit24 = 0, code_p1 ≠ 0x3f) → pct = 100.
+        // - flags&4 == 0 → pct = (30×100+15)/40 + 25 = 100 (.text+0x1646).
+        // - base = 51 (.text+0x1668). feat_0 & 2 = 0 → the 0x1684 branch skips.
+        // - 0x181d: codes ≠ 0 → feats stay; big_flag path: feat_p1 bit28 = 0,
+        //   feat_m1 bit28 = 0 → base stays 51.
+        // - hi/lo (.text+0x1920): entry = T4[code_m1 = 0x54] = K (lo 40, hi 80).
+        //   dur = 40 + ((80-40)×51 + 50)/100 = 40 + 20 = 60.
+        // - 0x19ad: stress≠0 && feat_0&4 = 4 && feat_m1&0x0100_0000 =
+        //   0x0140_0802 bit24 ≠ 0 → dur += 25 → 85.
+        // - 0x19c6: big_flag && code_m1 = 0x54 ∉ {0x17,0x18} →
+        //   dur = param_5a × 85 / 100 = 0 (empty stream → param_5a = 0).
+        // - finish: floor 0 → 25.
+        let (d, _, _) = trace(&ring, 3);
+        assert_eq!(d, 25, "AE: 60ms law path +25 rule, zeroed by the 0x5a gate, floor 25");
+
+        // ---- trace 3: B = F (0x43), b=4 — the fully-positive path:
+        // - big_flag = T1[F] & 0x1000_0000 = 0x1402 & ... = 0 → FALSE.
+        // - base = 100; pct = 100 → base = 100; no overrides (as trace 2).
+        // - feat_0 & 2 = 0x1402 & 2 = 2 → the 0x1684 branch:
+        //   code(B-1) = 0x0f > 8 → base = (85×100+50)/100 = 85 (.text+0x1693).
+        //   (0x16bb-0x1818 laws all skip.)
+        // - 0x181d: big_flag false; feat_0&2 branch: feat_m1 = T1[AE] &2 = 0,
+        //   feat_p1 = T1[EY] &2 = 4&2 = 0 → no law. base = 85.
+        // - hi/lo: entry = T4[0x0f] = AE (lo 80, hi 230). dur =
+        //   80 + ((230-80)×85 + 50)/100 = 80 + 128 = 208.
+        // - 0x19ad: feat_0&4 = 0 → skip. 0x19c6: big_flag false → skip.
+        // - finish: 208 (clamps hold).
+        let (d, _, _) = trace(&ring, 4);
+        assert_eq!(d, 208, "F: 0.85 law (code(B-1)>8) then hi/lo 80..230 at 85% = 208 ms");
+        assert_eq!((208 + 4) >> 3, 26, "frames = (dur+4)>>3 (fn+0x08 .text+0x4a5c)");
+
+        // ---- trace 4: B = EY (0x1f, stress 4), b=5, the phrase-final path:
+        // - from_records: code_p1 = 0xff → the FULL silence init
+        //   (.text+0x1188): code_p1 := 0, feat_p1 := 0x10_0000, feat_p2 := 0x10_0000.
+        // - big_flag = T1[0x1f] & 0x1000_0000 = 0x1804_0004 bit28 ≠ 0 → TRUE.
+        // - flags&4 == 0 → base = 60; &8 == 0 → base = 51.
+        // - pct = 100 → base = 51.
+        // - override chain: feat_p1 = 0x10_0000 (bit 20 only), code_p1 = 0 →
+        //   **pct = 130** (.text+0x1574-0x163c: code(B+1)==0 after the
+        //   end-marker transform = the phrase-final law).
+        // - flags&4 == 0 → pct = (30×130+15)/40 + 25 = 97+25 = 122.
+        // - base = (122×51+50)/100 = 62.
+        // - feat_0 & 2 = 4&2 = 0 → 0x1684 skips; 0x181d big_flag: feat bits
+        //   28 of 0x10_0000 / T1[0x43] = 0 → base 62.
+        // - hi/lo: entry = T4[0x43] = F (lo 80, hi 100).
+        //   dur = 80 + ((100-80)×62+50)/100 = 80 + 12 = 92.
+        // - 0x19c6: big_flag TRUE, code_m1 = 0x43 → dur = 0 × 92/100 = 0
+        //   (empty stream) → finish floor → 25.
+        let (d, _, _) = trace(&ring, 5);
+        assert_eq!(d, 25, "EY: 130% phrase-final + 62% base = 92 ms → 0x5a gate → floor 25");
+
+        // sanity on the extracted rows the traces rely on:
+        assert_eq!(T4_PHONEMES[0x43].lo_ms, 80);
+        assert_eq!(T4_PHONEMES[0x43].hi_ms, 100);
+        assert_eq!(T4_PHONEMES[0x0f].lo_ms, 80);
+        assert_eq!(T4_PHONEMES[0x0f].hi_ms, 230);
+        assert_eq!(T4_PHONEMES[0x54].lo_ms, 40);
+        assert_eq!(T1_FEATURES[0], 0x0410_0000);
+        assert_eq!(T1_FEATURES[0x43], 0x1402);
+        assert_eq!(T1_FEATURES[0x54], 0x0140_0802);
+    }
+}

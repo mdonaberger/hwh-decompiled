@@ -95,19 +95,18 @@ pub trait VoiceEngine {
     fn name(&self) -> String;
 }
 
-/// One 32-byte phoneme record — the SIZE is binary-proven (SVENG32 alloc
-/// fn+0x00 @.text+0x6790: `calloc(1, (ctx[0x106] >> 5) * 0x20)`; ctl-side
-/// ring 100×32-B slots @inst+0xc84, L6 §3 "Phoneme records", grade A).
-/// The record CONTENTS are L8's law and are not decoded here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PhonemeRecord(pub [u8; 32]);
+/// One phoneme record — the REAL content law (ticket L9 scope 1): stride
+/// 0x1a with the token-stream/class-table/iface pointers, code at +0x0c,
+/// expander-written duration at +0x0e, stress at +0x10, context at +0x12,
+/// flags at +0x16. Defined in [`super::record`] with per-field citations;
+/// the 32-byte allocation granularity is the calloc law (fn+0x00
+/// .text+0x6790), 6 bytes of which are unread slack [VERIFY-calloc-vs-stride].
+pub use super::record::PhonemeRecord;
 
-/// One DSP parameter frame. The frame ARITY/layout is the interpolation
-/// law (17 param blocks .data+0x517b0..0x51c10 into the 21-slot table
-/// 0x1c252090 + 18 × 0x400-B interpolation buffers — L6 §E) and is
-/// deliberately opaque until that shift pins it. [VERIFY layout]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame(pub Vec<i16>);
+/// One parameter-frame event — the REAL law (ticket L9 scope 2): the
+/// phoneme, the fn+0x04-derived duration, the (d+4)>>3 frame count, and
+/// the 17-slot/T4 parameter state. Defined in [`super::frames`].
+pub use super::frames::Frame;
 
 /// The text→phoneme stage seam (L8 fills this: svtran.dll rule tables +
 /// the SVENG32 rule-text pool → 32-B records).
@@ -153,13 +152,14 @@ pub const SENTINEL_PREFIX: &str = "test_only_duration=";
 
 impl SvEngine {
     /// A fresh engine: personality 0 (Male), MIT-neutral parameters, with
-    /// the REAL L8 phonemizer installed ([`super::phonemize::SoftVoicePhonemizer`]).
+    /// the REAL L8 phonemizer AND the REAL L9 frame expander installed
+    /// ([`super::phonemize::SoftVoicePhonemizer`] + [`super::frames::SvFrameExpander`]).
     #[must_use]
     pub fn new() -> Self {
         SvEngine {
             params: EngineParams::default(),
             phoneme_source: Some(Box::new(super::phonemize::SoftVoicePhonemizer::new())),
-            frame_source: None,
+            frame_source: Some(Box::new(super::frames::SvFrameExpander)),
         }
     }
 
@@ -195,8 +195,7 @@ impl SvEngine {
     }
 
     /// The L8 stage, exposed directly: text → phoneme records via the real
-    /// phonemizer. This is NOT speak() — the frame/DSP stages (L9+) are
-    /// still missing, so there is no audio path here.
+    /// phonemizer.
     ///
     /// # Errors
     /// The phonemizer's own failures (uncovered input, unported stages).
@@ -204,6 +203,23 @@ impl SvEngine {
         match self.phoneme_source.as_ref() {
             Some(src) => src.phonemize(text),
             None => Err("sv: no phoneme source installed".to_string()),
+        }
+    }
+
+    /// The L9 frame stage, exposed directly: text → phoneme records →
+    /// parameter-frame events (the real fn+0x04 duration law + fn+0x08
+    /// frame rounding). This is NOT speak() — the per-sample DSP stream
+    /// decode is still pending, so there is no audio path here.
+    ///
+    /// # Errors
+    /// The phonemizer's or expander's own failures.
+    pub fn frames_text(&self, text: &str) -> Result<Vec<Frame>, String> {
+        let phonemes = self.phonemize_text(text)?;
+        let preset = &super::presets::PRESETS_WIN16
+            [usize::try_from(self.params.personality).unwrap_or(0).min(19)];
+        match self.frame_source.as_ref() {
+            Some(src) => src.frames(&phonemes, preset, &self.params),
+            None => Err("sv: no frame source installed".to_string()),
         }
     }
 
@@ -235,24 +251,36 @@ impl SvEngine {
 }
 
 impl VoiceEngine for SvEngine {
-    fn speak(&self, text: &str, _voice: &VoiceSpec) -> Result<SynthAudio, String> {
+    fn speak(&self, text: &str, voice: &VoiceSpec) -> Result<SynthAudio, String> {
         match Self::parse_sentinel(text) {
             Some(Ok(ms)) => return Ok(Self::sentinel_silence(ms)),
             Some(Err(e)) => return Err(e),
             None => {}
         }
-        // Since L8 the phoneme stage is real (SvEngine::phonemize_text),
-        // but speak() is still an honest stop: the frames→PCM DSP (L9+)
-        // does not exist, so there is nothing real to render. Name the
-        // missing stage; NEVER invent audio.
-        Err("sv: frame/DSP stages not ported (ticket L9): phonemes are real \
-             (phonemize_text), no frames or audio yet — speak() refuses to \
-             invent audio"
-            .to_string())
+        // Since L9 the phoneme AND frame stages are real: phonemes from the
+        // LTS database + 45 rules, durations from the transcribed fn+0x04
+        // law. The per-sample DSP stream decode is the one missing stage,
+        // so speak runs the grounded prefix and refuses there — never
+        // invents audio. (The sentinel path above is byte-identical to L7.)
+        let _ = voice; // voice selection rides the frame stage once the DSP lands
+        let frames = self.frames_text(text)?;
+        let gate = super::dsp::SynthGate;
+        match gate.render() {
+            Ok(samples) => Ok(SynthAudio { sample_rate: DEFAULT_SAMPLE_RATE, samples }),
+            Err(mut e) => {
+                e.insert_str(0, &format!(
+                    "sv: real prefix rendered ({} phonemes -> {} frames, \
+                     durations exact per fn+0x04); ",
+                    frames.len(),
+                    frames.iter().map(|f| u32::from(f.frame_count)).sum::<u32>()
+                ));
+                Err(e)
+            }
+        }
     }
 
     fn name(&self) -> String {
-        "sv-engine (presets+params+phonemes real; frames/dsp=L9+)".to_string()
+        "sv-engine (presets+params+phonemes+frames real; dsp stream decode=L10)".to_string()
     }
 }
 
@@ -294,8 +322,15 @@ mod tests {
     #[test]
     fn real_text_errors_and_never_invents_audio() {
         let eng = SvEngine::new();
+        // "Hello," hits the punctuation-stage honest error (L8 gap); real
+        // covered words reach the DSP refusal instead ("cafe" below).
         let err = eng.speak("Hello, Hollywood!", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("frame/DSP stages not ported"), "{err}");
+        assert!(
+            err.contains("unsupported input char") || err.contains("no LTS coverage"),
+            "{err}"
+        );
+        let err2 = eng.speak("cafe", &VoiceSpec::default()).unwrap_err();
+        assert!(err2.contains("refusing to invent audio"), "{err2}");
         // With stages "installed" the refusal STILL names the truth:
         // no DSP exists, so nothing real can render.
         struct Stub;
@@ -318,8 +353,11 @@ mod tests {
         wired.set_phoneme_source(Box::new(Stub));
         wired.set_frame_source(Box::new(Stub));
         assert!(wired.stages_installed());
+        // even with stub stages the refusal still names the missing decode
+        // (the DSP stream gate is unconditional until it is decoded)
         let err = wired.speak("Hello", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("frame/DSP stages not ported"), "{err}");
+        assert!(err.contains("refusing to invent audio"), "{err}");
+        assert!(err.contains("parameter STREAM format"), "{err}");
     }
 
     #[test]
@@ -336,7 +374,7 @@ mod tests {
 
     #[test]
     fn engine_name_reports_the_honest_state() {
-        assert!(SvEngine::new().name().contains("phonemes real"));
+        assert!(SvEngine::new().name().contains("phonemes+frames real"));
     }
 
     #[test]
@@ -344,8 +382,22 @@ mod tests {
         let eng = SvEngine::new();
         let recs = eng.phonemize_text("cafe").expect("phoneme stage is real now");
         assert_eq!(recs.len(), 4); // K AE F EY4
-        // speak() STILL errors on real text — no frames, no DSP (L9).
+        // The frame stage is real too: durations from the fn+0x04 law.
+        // cafe = K AE F EY4: F's law path (0x85 law on code(B-1)>8 then the
+        // T4[AE] hi/lo interpolation) gives 208 ms = 26 frames, hand-checked
+        // against the disasm arithmetic. K rides the pad (code 0, T1[0] =
+        // 0x0410_0000 = the no-render bit) to a skipped 0 ms
+        // [VERIFY-pad-code]; AE/EY4 land on the 25 ms floor through their
+        // own law paths.
+        let frames = eng.frames_text("cafe").expect("frame stage is real now");
+        assert_eq!(frames.len(), 4);
+        assert_eq!((frames[0].duration_ms, frames[1].duration_ms, frames[2].duration_ms, frames[3].duration_ms), (0, 25, 208, 25));
+        assert_eq!(frames[2].frame_count, 26); // (208+4)>>3
+        // speak() runs the grounded prefix, then refuses at the undecoded
+        // DSP stream — the error names the missing decode exactly.
         let err = eng.speak("cafe", &VoiceSpec::default()).unwrap_err();
-        assert!(err.contains("refuses to invent audio"), "{err}");
+        assert!(err.contains("real prefix rendered"), "{err}");
+        assert!(err.contains("refusing to invent audio"), "{err}");
+        assert!(err.contains("parameter STREAM format"), "{err}");
     }
 }

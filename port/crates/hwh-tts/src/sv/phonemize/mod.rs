@@ -10,11 +10,10 @@
 //!    SVENG32 .text 0x1c209dd8..0x1c249a40);
 //! 3. each word's spelling parsed into tokens ([`stream`]);
 //! 4. the 45 allophone rules applied ([`postproc`]);
-//! 5. tokens packed into 32-byte [`PhonemeRecord`]s (record size
-//!    binary-proven: alloc fn+0x00 @.text+0x6790 `calloc(1,
-//!    (ctx[0x106] >> 5) * 0x20)`; the CONTENT layout remains [VERIFY
-//!    layout] — this port stores the token spelling + a sequential code;
-//!    the fn+0x04 expander field map is the L9 law).
+//! 5. tokens packed into [`PhonemeRecord`]s with REAL codes (L9: the
+//!    per-code table SVENG32 .data 0x1c24e918 — names, feature dwords,
+//!    formant targets, lo/hi durations; record content law in
+//!    [`crate::sv::record`]).
 //!
 //! NOT YET PORTED (honest gaps, each returns an error when hit):
 //! - the number/ordinal/date stage (binary stage .text+0x8120 + the
@@ -113,27 +112,74 @@ impl SoftVoicePhonemizer {
 impl PhonemeSource for SoftVoicePhonemizer {
     fn phonemize(&self, text: &str) -> Result<Vec<PhonemeRecord>, String> {
         let (tokens, _) = self.phonemize(text)?;
-        Ok(records(&tokens))
+        records(&tokens)
     }
 }
 
-/// Pack the token stream into 32-byte phoneme records. The RECORD SIZE is
-/// binary law (alloc fn+0x00 @.text+0x6790; ctl ring 100×32-B @inst+0xc84);
-/// the CONTENT layout is [VERIFY layout] — the fn+0x04 expander's field map
-/// (L9) pins it. Layout here: byte 0..NUL-terminated spelling.
+/// Phoneme name → T4 code (L9: the per-code table SVENG32 .data 0x1c24e918,
+/// 110 × 26 B; names at +0x00 high-byte-first — see
+/// `engine_tables::T4_PHONEMES`).
 #[must_use]
-pub fn records(tokens: &[Token]) -> Vec<PhonemeRecord> {
+pub fn code_by_name(name: &str) -> Option<u16> {
+    let name = name.strip_prefix('/').unwrap_or(name); // T4 stores H as "/H"
+    super::engine_tables::T4_PHONEMES
+        .iter()
+        .position(|r| r.name == name)
+        .map(|i| i as u16)
+}
+
+/// Pack the token stream into phoneme records with REAL codes (ticket L9
+/// scope 1: the content layout law, `crate::sv::record`). Durations stay 0 —
+/// the fn+0x04 expander writes them ([`crate::sv::frames::SvFrameExpander`]).
+/// Stress: the vowel's LTS digit 1-5 verbatim; unstressed vowels carry 4
+/// (the neutral 100 % row of the stress table) [VERIFY-unstressed-stress-slot].
+/// Word breaks map to T4 code 0x6d — the SECOND ' ' row (0x1c24e918 + 0x6d×26):
+/// T1[0x6d] = 0 (renders) while T1[0x00] = 0x0410_0000 carries the no-render
+/// bit, and a break must not skip the following phoneme.
+///
+/// # Errors
+/// A token whose name has no T4 record (e.g. an allophone the code table
+/// does not list) — honest failure, never a guessed code.
+pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     tokens
         .iter()
         .map(|t| {
-            let mut rec = [0u8; 32];
-            let sp = t.spelling();
-            let bytes = sp.as_bytes();
-            let n = bytes.len().min(31);
-            rec[..n].copy_from_slice(&bytes[..n]);
-            PhonemeRecord(rec)
+            let cons;
+            let (name, stress) = match t {
+                Token::Vowel(v, s) => (v.as_str(), i32::from(s.unwrap_or(4))),
+                Token::Cons(c) => {
+                    cons = c.to_string();
+                    (cons.as_str(), 4)
+                }
+                Token::Syllabic(s) => (s.as_str(), 4),
+                Token::Allophone(a) => (a.as_str(), 4),
+                Token::Break => ("", 4),
+            };
+            let stress = u16::try_from(stress).unwrap_or(4);
+            let code = match t {
+                // the second ' ' row (0x6d) — see the doc comment above
+                Token::Break => 0x6d,
+                _ => code_by_name(name).ok_or_else(|| {
+                    format!(
+                        "sv: phoneme {name:?} has no T4 record (code-table gap [VERIFY-allophone-codes])"
+                    )
+                })?,
+            };
+            Ok(record_with(code, stress))
         })
         .collect()
+}
+
+/// Build one record with the cited field packing (raw mirrors the +0x0c /
+/// +0x10 offsets; the pointer fields +0x00/+0x04/+0x08 are engine-runtime
+/// values the port does not synthesize).
+#[must_use]
+pub fn record_with(code: u16, stress: u16) -> PhonemeRecord {
+    use crate::sv::record::field as f;
+    let mut raw = [0u8; crate::sv::record::RECORD_STRIDE];
+    raw[f::CODE..f::CODE + 2].copy_from_slice(&code.to_le_bytes());
+    raw[f::STRESS..f::STRESS + 2].copy_from_slice(&stress.to_le_bytes());
+    PhonemeRecord::from_raw(&raw)
 }
 
 #[cfg(test)]
@@ -175,15 +221,23 @@ mod tests {
     }
 
     #[test]
-    fn records_are_32_bytes_with_spelling_prefix() {
+    fn records_carry_real_t4_codes_and_stress() {
         let (t, _) = SoftVoicePhonemizer::new().phonemize("cafe").unwrap();
-        let recs = records(&t);
+        let recs = records(&t).expect("records");
         assert_eq!(recs.len(), 4);
-        // byte 0 = 'K', rest NUL
-        assert_eq!(recs[0].0[0], b'K');
-        assert!(recs[0].0[1..].iter().all(|&b| b == 0));
-        // recs: K, AE, F, EY4 — the stress digit rides the vowel spelling
-        assert_eq!(&recs[3].0[..3], b"EY4");
+        // recs: K, AE, F, EY4 — codes from T4 (0x1c24e918): K=0x54, AE=0x0f,
+        // F=0x43, EY=0x1f; the LTS stress digit rides +0x10 (EY4 -> 4;
+        // unstressed AE -> the neutral 4 [VERIFY-unstressed-stress-slot]).
+        assert_eq!(recs[0].code, 0x54);
+        assert_eq!(recs[1].code, 0x0f);
+        assert_eq!(recs[2].code, 0x43);
+        assert_eq!(recs[3].code, 0x1f);
+        assert_eq!(recs[3].stress, 4);
+        assert!(recs.iter().all(|r| r.duration_ms == 0)); // expander fills
+        // raw mirrors the pinned layout: code at +0x0c LE
+        assert_eq!(recs[0].raw[0x0c], 0x54);
+        assert_eq!(recs[0].raw[0x0d], 0x00);
+        assert_eq!(recs[0].raw[0x10], 4); // stress
     }
 }
 
