@@ -33,22 +33,17 @@ use std::sync::atomic::Ordering;
 
 use stream::Token;
 
-/// The SoftVoice phonemizer over the HH-authoritative table set — the
-/// 16-bit svtran.dll database (B2): Hollywood High loads svtran.dll's
-/// `SVTextToPhon@24`, so THIS database is the game-visible law. Where the
-/// 16-bit and SVENG32 databases disagree, the 16-bit side wins here; the
-/// SVENG32 extraction stays reachable via [`lts::Lts::default`] for A/B
-/// (the pinned delta: 117/908 HH-corpus words — [`crate::sv::svtran`]).
+/// The SoftVoice phonemizer over the SVENG32 table set — the ENGINE-RING
+/// ORACLE's own database (B8 §1: the captured rings ride SVENG32 —
+/// banana `BAXNAE5NAH` AE5, hello `/HEH5LOW`, fox `FAAKS`+AA5), matched
+/// by the decoded two-stage pool-first law ([`lts::Lts`]: the dictionary
+/// stage 0x1c2071e0 first, the small-pool LTS 0x1c206870 second, then
+/// the stress assigner 0x1c207760). The 16-bit svtran.dll table set
+/// stays reachable via [`lts::Lts::svtran`] for the B2 A/B pins (the
+/// pinned delta: 791/908 identical — [`crate::sv::svtran`]).
+#[derive(Default)]
 pub struct SoftVoicePhonemizer {
     lts: lts::Lts,
-}
-
-impl Default for SoftVoicePhonemizer {
-    fn default() -> Self {
-        Self {
-            lts: lts::Lts::svtran(),
-        }
-    }
 }
 
 impl SoftVoicePhonemizer {
@@ -127,13 +122,50 @@ impl SoftVoicePhonemizer {
         text.push(b' ');
         let mut spelling = String::new();
         let mut cur = 1usize;
+        // the stress-assigner gate state: the flag word the driver reads
+        // at 0x1c206842-0x1c206859 — a dict-stage match sets it to 2
+        // (0x1c207659: no assigner); a small-LTS word keeps the last
+        // entry's terminator (bit 0 = `\` → the assigner runs)
+        let mut dict_matched = false;
+        // the dict stage owns the word only while it keeps matching: a
+        // miss hands the WHOLE remaining word to the small LTS (the
+        // stage's own no-match exit 0x1c2076be advances the cursor and
+        // returns; the driver's LTS call then walks the word)
+        let mut dict_alive = true;
+        let mut small_term = b'\\';
         while cur < text.len() - 1 {
+            // stage order (0x1c206815 → 0x1c206836): the DICTIONARY
+            // matcher first, the small-pool LTS second
+            if dict_alive {
+                if let Some(m) = self.lts.lookup_dict(&text, cur) {
+                    spelling.push_str(&m.phonemes);
+                    cur += m.consumed;
+                    dict_matched = true;
+                    continue;
+                }
+                dict_alive = false;
+            }
             let m = self
                 .lts
                 .lookup(&text, cur)
                 .ok_or_else(|| format!("sv: no LTS coverage for {word:?} at offset {}", cur - 1))?;
             spelling.push_str(&m.phonemes);
+            small_term = m.terminator;
             cur += m.consumed;
+        }
+        // the stress assigner (0x1c207760), gated exactly as the driver
+        // gates it; the budget = the SVctl32 buffer-room formula
+        // (strlen + 10 per chunk, 0x1c012b80-0x1c012bc0) — the emit
+        // path consumes it per spelling, the insert per byte
+        // ([VERIFY-budget-init]: the game's malloc multiplier is not
+        // captured; every gate word fits with room to spare)
+        if !dict_matched && small_term == b'\\' {
+            let mut budget = (word.len() + 10) as u32;
+            // a `false` return (budget exhausted) leaves the LTS
+            // spelling unstressed — the binary's error exit drops the
+            // word entirely; the port keeps the word, cite [VERIFY-
+            // budget-init] for the room the game actually passes
+            let _ = lts::insert_first_stress(&mut spelling, 16, &mut budget);
         }
         stream::parse_spelling(&spelling)
     }
@@ -524,27 +556,38 @@ mod fixture_corpus {
     fn g1_fixture_corpus() {
         // LTS-STAGE equality (the strongest oracle-free evidence: the
         // binary's own db entries, cited VAs):
-        let mut lts = lts::Lts::default();
+        let lts = lts::Lts::default();
         let text = |w: &str| {
             let mut v = b" ".to_vec();
             v.extend_from_slice(w.to_ascii_uppercase().as_bytes());
             v.push(b' ');
             v
         };
-        let walk = |lts: &mut lts::Lts, w: &str| {
+        let walk = |lts: &lts::Lts, w: &str| {
             let t = text(w);
             let mut cur = 1;
             let mut out = String::new();
+            let mut dict_alive = true;
             while cur < t.len() - 1 {
+                // the driver's stage order: the dictionary matcher first,
+                // until it misses — then the small LTS owns the word
+                if dict_alive {
+                    if let Some(m) = lts.lookup_dict(&t, cur) {
+                        out.push_str(&m.phonemes);
+                        cur += m.consumed;
+                        continue;
+                    }
+                    dict_alive = false;
+                }
                 let m = lts.lookup(&t, cur).expect(w);
                 out.push_str(&m.phonemes);
                 cur += m.consumed;
             }
             out
         };
-        assert_eq!(walk(&mut lts, "cafe"), "KAEFEY4"); // [CAFE] @0x1c215efa
-        assert_eq!(walk(&mut lts, "cabana"), "KAXBAE5NAH"); // @0x1c215e0a
-        assert_eq!(walk(&mut lts, "water"), "WAO4TER");
+        assert_eq!(walk(&lts, "cafe"), "KAEFEY4"); // [CAFE] @0x1c215efa
+        assert_eq!(walk(&lts, "cabana"), "KAXBAE5NAH"); // @0x1c215e0a
+        assert_eq!(walk(&lts, "water"), "WAO4TER");
 
         // PIPELINE (LTS + allophone rules): no rule fires on "cafe"'s
         // stream, so the final stream keeps the db spelling.

@@ -1172,14 +1172,13 @@ mod tests {
 
     #[test]
     fn hello_arena_class4_tail_and_mode_bits() {
-        // The contour pass on the port's CURRENT hello ring. NOTE: the
-        // engine's hello rides EH5 (the LTS E-pool pick, still open), so
-        // this ring has NO stressed vowel and the cascade's stressed
-        // stages stay inert — what this pins is the class-independent
-        // machinery: the f150 fixups' class-4 tail bit, the 0xb0 mode
-        // write + the remembered-slot 0x04 rewrite, and the |1 e4 seed
-        // (capture: streams_hello_C_0.json, taken with EH5 — its
-        // stress-carrying bytes are the next run's close-out).
+        // The contour pass on the port's hello ring, now WITH the LTS
+        // E-pool pick landed (hello = /HEH5LOW — the assigner's digit
+        // rides the EH). The cascade's stressed stages are LIVE; the
+        // capture (streams_hello_C_0.json) pins dc/d4/d8/e4/e0-seed
+        // byte-exact and the prescan counts; the pursuit's slot-0 +2
+        // ([VERIFY-sentence-row-feature-table]) and the walk-A 0x80
+        // voiced-marker OR at the OW slot remain the named deltas.
         use crate::sv::engine::SvEngine;
         let mut eng = SvEngine::new();
         eng.set_reference_generation(true);
@@ -1199,20 +1198,30 @@ mod tests {
             .collect();
         let a = sentence_pass(&records, 0);
         assert_eq!(a.c8.len(), 5); // n + 3
-        assert_eq!(a.stressed, 0); // no LTS stress digit yet ([VERIFY-lts-e-pool])
+        // the EH5 digit arms the cascade: the pre-scan finds the flag
+        assert_eq!(a.stressed, 1);
         assert_eq!(a.walked, 2);
-        // 0x40 = the class-4 tail; the 0x80 (the voiced-marker OR at the
-        // OW slot) needs EH5 flagged — the LTS E-pool prerequisite
-        assert_eq!(a.e0[1], 0x40);
-        // the remembered-slot rewrite (dc[0] |= 0x04) needs a stressed slot
-        // BEFORE the 0x40 byte — inert until the LTS E-pool lands
-        assert_eq!(a.dc[0], 0x00);
-        assert_eq!(a.dc[1], 0xb0); // the e0 0x40 mode write
+        // the class-4 tail bit on the last walked slot (the capture's
+        // e0 = 29 c0 — the 0x80 voiced OR at the OW slot is the walk-A
+        // law, still the named delta [VERIFY-contour-ow-voiced-bit])
+        assert_eq!(a.e0[0], 0x29);
+        assert_eq!(a.e0[1] & 0x40, 0x40);
+        // the f150 fixups: the remembered-slot 0x04 + the 0xb0 mode byte
+        // (capture dc = 04 b0, byte-exact)
+        assert_eq!(a.dc[0], 0x04);
+        assert_eq!(a.dc[1], 0xb0);
+        // the |1 e4 seed (capture e4 = 01 01, byte-exact)
         assert_eq!(a.e4[0], 0x01);
         assert_eq!(a.e4[1], 0x01);
-        // the stressed stages inert: the streams keep their zero/phase-1 state
-        assert_eq!(a.d4[0], 0x00);
+        // stage C on the flagged slot: d4[0] = cc[0] - 0x37 = 0x08
+        // (capture d4 = 08 00, byte-exact)
+        assert_eq!(a.d4[0], 0x08);
         assert_eq!(a.d8[0], 0x00);
+        // the pursuit's slot-0 +2 (cc 0x3f -> 0x41) and the d0 tail
+        // (capture cc = 41 39, d0 = 40 38) stay the named pursuit
+        // classing delta ([VERIFY-sentence-row-feature-table])
+        assert_eq!(a.cc[0], 0x3f);
+        assert_eq!(a.cc[1], 0x39);
     }
 
     #[test]

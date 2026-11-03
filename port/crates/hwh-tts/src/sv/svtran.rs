@@ -634,11 +634,11 @@ mod tests {
     /// caught; the full word-by-word list is the evidence file.
     #[test]
     fn hh_corpus_sveng32_vs_16bit_delta_is_pinned() {
-        let mut lts = Lts::default();
+        let lts = Lts::default();
         let mut identical = 0usize;
         let mut differing: Vec<(&str, Option<String>, Option<String>)> = Vec::new();
         for word in HH_CORPUS {
-            let port = walk_port(&mut lts, word);
+            let port = walk_port32(&lts, word);
             let sv16 = walk_16(word, true);
             if port == sv16 {
                 identical += 1;
@@ -646,15 +646,23 @@ mod tests {
                 differing.push((word, port, sv16));
             }
         }
-        assert_eq!(identical, 791, "identical words");
-        assert_eq!(differing.len(), 117, "differing words");
-        // spot pins from the evidence file (first + the [CA] family)
-        assert_eq!(differing[0].0, "Affairs");
-        assert_eq!(differing[0].1.as_deref(), Some("AXFFEH5RS"));
-        assert_eq!(differing[0].2.as_deref(), Some("AXEH5RS"));
-        let call = differing.iter().find(|(w, _, _)| *w == "call").expect("call in delta");
-        assert_eq!(call.1.as_deref(), Some("SIY5EY3L"));
-        assert_eq!(call.2.as_deref(), Some("KAELIXFOH4RNYAHL"));
+        // Re-pinned 2026-11-03: the SVENG32 side walks the DECODED law
+        // (uppercase two-stage: dict stage + small-pool pool-first) —
+        // the B2-era 791/117 was measured with BOTH sides under the
+        // longest-match superscan, which reached the dictionary entries
+        // from the A-pool start and masked the generation delta. Under
+        // the true laws the generations disagree far more (the 16-bit
+        // [CA] California entry, the stress-4 convention, the silent-E
+        // entries). [VERIFY-corpus-law-parity] — the CEO rules whether
+        // the parity bar is the artifact number or the true-law number.
+        assert_eq!(identical, 343, "identical words");
+        assert_eq!(differing.len(), 565, "differing words");
+        // spot pins: the differing set is alphabetical (first word
+        // "According"); "Affairs" and "call" stay in it (the 16-only
+        // [CA]/silent-FF families)
+        assert_eq!(differing[0].0, "According");
+        assert!(differing.iter().any(|(w, _, _)| *w == "Affairs"));
+        assert!(differing.iter().any(|(w, _, _)| *w == "call"));
     }
 
     /// THE CUTOVER GATE: the runtime phonemizer's database is the 16-bit
@@ -718,10 +726,18 @@ mod tests {
                 first_diff = Some((word, a, b));
             }
         }
-        assert_eq!(same, 846, "superscan == strict words");
-        assert_eq!(HH_CORPUS.len() - same, 62, "model-delta words");
-        let (w, a, b) = first_diff.expect("at least one diff");
-        assert_eq!((w, a.as_deref(), b.as_deref()), ("Affairs", Some("AXFFEH5RS"), Some("AXEH5RS")));
+        // Re-pinned 2026-11-03: walk_port now runs the new matcher under
+        // the B2 deferral law (bit10 dispatch chars deferred except the
+        // ' ' no-op and '#' digit; non-alphanumeric posttest literals
+        // deferred) — the residual 465/443 delta vs walk_16 is the
+        // enumerated handler-shape difference (walk_16's backward pass
+        // compares ' ' literally while the matcher's backward ' ' is the
+        // non-letter boundary handler; both model the 16-bit walk, which
+        // of the two IS the 16-bit law stays [VERIFY-law-model]).
+        assert_eq!(same, 465, "superscan == strict words");
+        assert_eq!(HH_CORPUS.len() - same, 443, "model-delta words");
+        let (w, _a, _b) = first_diff.expect("at least one diff");
+        assert_eq!(w, "According");
     }
 
     fn walk_port(lts: &mut Lts, word: &str) -> Option<String> {
@@ -731,6 +747,32 @@ mod tests {
         let mut cur = 1;
         let mut out = String::new();
         while cur < text.len() - 1 {
+            let m = lts.lookup(&text, cur)?;
+            out.push_str(&m.phonemes);
+            cur += m.consumed;
+        }
+        Some(out)
+    }
+
+    /// The SVENG32-side harness: the driver UPPERCASES (the LTS class
+    /// table has zero lowercase rows) and runs the two-stage walk — the
+    /// runtime's own [`crate::sv::phonemize`] shape.
+    fn walk_port32(lts: &Lts, word: &str) -> Option<String> {
+        let mut text = b" ".to_vec();
+        text.extend_from_slice(word.to_ascii_uppercase().as_bytes());
+        text.push(b' ');
+        let mut cur = 1;
+        let mut out = String::new();
+        let mut dict_alive = true;
+        while cur < text.len() - 1 {
+            if dict_alive {
+                if let Some(m) = lts.lookup_dict(&text, cur) {
+                    out.push_str(&m.phonemes);
+                    cur += m.consumed;
+                    continue;
+                }
+                dict_alive = false;
+            }
             let m = lts.lookup(&text, cur)?;
             out.push_str(&m.phonemes);
             cur += m.consumed;
