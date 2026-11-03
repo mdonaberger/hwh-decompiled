@@ -226,25 +226,34 @@ fn event_parity_gate_against_captured_engine_tables() {
     // by this gate's first green run (see the readout parity table). These
     // pins only ever move DOWN; a move UP is a regression.
     let ratchet: Vec<(usize, &str, [usize; OPEN.len()])> = vec![
-        // re-booked 20261103-1538 after the reader-tier close (pitch 0 on
-        // ALL five p00 words; wave_a/b/mix graduated to CLOSED). The
-        // amplitude-family ups (cafe cols_tilt 51->52, cafe noise/col +2,
-        // cabana noise/col +2/+3, hello tilt 74->78 (p09 same), fox
-        // tilt/noise/amp +4/+3/+1/+6, p19 amp_a 2->7) = the FITTED
-        // glide/tilt/amp laws re-fed the TRUE (compacted-window) inputs:
-        // the K-record cls_rm1 change shifts the cross-record glide carry
-        // (the named open family — b10 header), redistributing open-field
-        // divergences. The engine ground truth is unchanged; the fitted
-        // laws' error moved. Only-ever-down resumes from here.
-        (0, "banana", [0, 49, 55, 47, 100, 76, 112, 106, 6, 4, 1, 9]),
-        (0, "cafe", [0, 49, 75, 61, 94, 52, 110, 104, 2, 1, 2, 7]),
-        (0, "cabana", [0, 46, 66, 49, 95, 76, 113, 107, 12, 12, 3, 9]),
-        (0, "hello", [0, 55, 61, 59, 84, 78, 49, 0, 0, 8, 0, 7]),
-        (0, "fox", [0, 42, 57, 58, 60, 44, 50, 53, 0, 11, 16, 4]),
-        (9, "banana", [0, 49, 55, 47, 100, 76, 112, 106, 5, 4, 1, 9]),
-        (9, "hello", [0, 55, 61, 59, 84, 78, 49, 0, 0, 8, 0, 7]),
-        (9, "fox", [0, 42, 57, 58, 60, 44, 50, 53, 0, 11, 16, 4]),
-        (19, "hello", [21, 18, 18, 18, 22, 18, 11, 0, 0, 7, 0, 1]),
+        // re-booked 20261103-1717 after the pad-lookahead ring-view fix (the
+        // emit loop's next_code/next_ctx walks now skip the T1 no-render
+        // code-0 records, which never sit in the engine's ring — the 1717
+        // slot-record capture pins it: the engine's pad F1/F2/F3 tgt_new =
+        // the B row 250/900/2100 while the port armed T4[0]'s zeros, and
+        // every downstream arm/shadow/glide_a inherited the wrong chain).
+        // EVERY amplitude-family field moved DOWN or held (fox row_f1
+        // 42->32, fox/cafe cols_tilt 44->36 / 52->46, cabana rows
+        // 46/66/49 -> 37/63/42); only-ever-down resumes from here. The
+        // remaining divergences ride the UNDECODED F/B endpoint law
+        // (SVENG32 0x1c202407-0x1c202f60: the 4x4 class-pair blend_k table
+        // 0x1c24d3f0 {50,35,50,75;65,50,50,65;50,50,50,75;25,35,25,50}, the
+        // sticky class word 0x1c25175a/0x1c251762 (R+1.ctx bit28 -> class 0,
+        // bit24 -> 1, bit6 -> 2, else 3), P code 0x37 -> k 0x14, P.ctx
+        // bit23 && R+1.ctx bit6 -> k 0x5a, and the F/B glide_b continuity
+        // blend gb = sh14 + (tn - sh14)*k/100 — the capture shows the
+        // engine's B-record chain 250 -> gb 370 -> AE ga 370 -> gb 502
+        // where the port still holds the reset defaults) — the named next
+        // decode.
+        (0, "banana", [0, 46, 55, 43, 97, 74, 112, 106, 6, 4, 1, 9]),
+        (0, "cafe", [0, 45, 73, 53, 90, 46, 110, 104, 2, 1, 2, 7]),
+        (0, "cabana", [0, 37, 63, 42, 90, 70, 113, 107, 12, 12, 3, 9]),
+        (0, "hello", [0, 54, 61, 58, 84, 73, 49, 0, 0, 8, 0, 7]),
+        (0, "fox", [0, 32, 56, 54, 56, 36, 50, 53, 0, 11, 16, 4]),
+        (9, "banana", [0, 46, 55, 43, 97, 74, 112, 106, 5, 4, 1, 9]),
+        (9, "hello", [0, 54, 61, 58, 84, 73, 49, 0, 0, 8, 0, 7]),
+        (9, "fox", [0, 32, 56, 54, 56, 36, 50, 53, 0, 11, 16, 4]),
+        (19, "hello", [21, 17, 18, 18, 22, 13, 11, 0, 0, 7, 0, 1]),
     ];
 
     for (pid, word) in CASES {
@@ -349,4 +358,108 @@ fn event_parity_gate_against_captured_engine_tables() {
         }
         println!("p{pid:02} {word}: {compared} aligned events compared, closed fields byte-exact; open-field divergences:\n{report}");
     }
+}
+
+/// THE STYLE-2 MONOTONE TIER (org 20261103-1717): the port's p10 Martian
+/// emission vs the engine's own post-prep event tables — the fresh winedbg
+/// stage captures (0x1c005ab1, real words) in
+/// `.omc/org/20261103-1717/evidence/slot_records/../stage_p10*.json` —
+/// the 1538 engine_streams dir carries them (stage_{word}_1c005ab1_10_h1).
+/// The monotone law (`word[ev+0x18] = word[ctx+0x46]`, 0x1c205dc7-0x1c205dd5,
+/// the flat-fill store the §7 prep rescale then turns into period words
+/// 951±jitter) must be BYTE-EXACT on every field that the monotone tier
+/// defines: the full layout (event count + run sequence), pitch (the flat
+/// words + the clean T3470[i%256] jitter walk), and the consumption-side
+/// wave selection. The remaining open families (F/B formant rows, tilt,
+/// noise) are the SHARED voice-independent fitted laws — their p10
+/// divergence counts equal p00's (the ratchet above), so they are pinned
+/// there and NOT re-counted here except as the reported totals.
+#[test]
+fn monotone_style2_parity_gate() {
+    // the engine's own p10 tables (the fresh 1717 captures, real words —
+    // the post-prep stage dump 0x1c005ab1).
+    let dir = "../../../.omc/org/20261103-1538/evidence/engine_streams";
+    for (word, code) in [("hello", 0x4bu8), ("banana", 0x4du8)] {
+        let path = format!("{dir}/stage_{word}_1c005ab1_10_h1.json");
+        let raw = std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("p10 stage capture missing ({path}): {e}"));
+        let marker = "\"events_hex\": \"";
+        let start = raw
+            .find(marker)
+            .unwrap_or_else(|| panic!("{path}: no events_hex"));
+        let rest = &raw[start + marker.len()..];
+        let end = rest.find('"').expect("events_hex terminator");
+        let blob = bytes_from_hex(&rest[..end]);
+        let eng: Vec<CtlEvent> = blob
+            .as_chunks::<0x20>()
+            .0
+            .iter()
+            .map(CtlEvent::from_raw)
+            .collect();
+        let mut port = port_events(10, word);
+        if port.last().is_some_and(|e| e.row_f1 == 0xff) {
+            port.pop();
+        }
+        let mut eng = eng;
+        if eng.last().is_some_and(|e| e.row_f1 == 0xff) {
+            eng.pop();
+        }
+        assert_eq!(
+            port.len(),
+            eng.len(),
+            "p10 {word}: event count diverged (the monotone ring layout)"
+        );
+        let mut bad = Vec::new();
+        for (i, (p, e)) in port.iter().zip(eng.iter()).enumerate() {
+            // the monotone tier's own fields: the layout + the pitch column
+            // (the flat ctx word + the jitter walk) + the wave selection
+            // that the glottal walk derives from it.
+            for (name, off, w) in [
+                ("dur", 0x0ausize, 1usize),
+                ("code", 0x0b, 1),
+                ("wave_a", 0x0d, 1),
+                ("wave_b", 0x0e, 1),
+                ("wave_mix", 0x0f, 1),
+                ("pitch", 0x18, 2),
+                ("sel_1a", 0x1a, 1),
+                ("seq", 0x1b, 1),
+            ] {
+                let pb = raw_bytes(p);
+                let eb = raw_bytes(e);
+                if pb[off..off + w] != eb[off..off + w] {
+                    bad.push(format!(
+                        "p10 {word} ev{i} {name}: port {:02x?} != engine {:02x?}",
+                        &pb[off..off + w],
+                        &eb[off..off + w]
+                    ));
+                }
+            }
+            let _ = code;
+        }
+        assert!(
+            bad.is_empty(),
+            "p10 {word}: monotone-tier fields diverged:\n{}",
+            bad.join("\n")
+        );
+        println!("p10 {word}: {} events, monotone-tier fields byte-exact", eng.len());
+    }
+}
+
+/// The 0x20-byte record bytes of an event (the raw() helper's body, local
+/// copy so this test stays self-contained).
+fn raw_bytes(e: &CtlEvent) -> [u8; 0x20] {
+    raw(e)
+}
+
+fn bytes_from_hex(s: &str) -> Vec<u8> {
+    s.as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| {
+            let hi = (c[0] as char).to_digit(16).expect("hex") as u8;
+            let lo = (c[1] as char).to_digit(16).expect("hex") as u8;
+            (hi << 4) | lo
+        })
+        .collect()
 }

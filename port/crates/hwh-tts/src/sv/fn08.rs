@@ -1698,7 +1698,8 @@ pub fn setup_trace(
             .iter()
             .skip(ri + 1)
             .find(|p| {
-                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+                p.code != 0
+                    && T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
             })
             .map_or(0x1bu8, |p| p.code as u8);
         em.reset_phoneme();
@@ -1708,7 +1709,8 @@ pub fn setup_trace(
             .iter()
             .skip(ri + 1)
             .find(|p| {
-                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+                p.code != 0
+                    && T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
             })
             .map_or(0, |p| p.context);
         em.load_targets(next_code, next_ctx, rec.context, rec.code as u8);
@@ -1800,12 +1802,18 @@ pub fn emit_utterance(
         if t4.feature & 0x0010_0000 != 0 {
             continue; // the no-render class (the allocator's skip)
         }
-        // the next rendered phoneme's code (the lookahead target)
+        // the next rendered phoneme's code (the lookahead target). Ring
+        // view: the T1 no-render records (code 0) never sit in the engine's
+        // ring (the 1538 ring captures: "NO code-0 staging records") — the
+        // 0x1c204b48 lookahead reads the RING's next record, so the walk
+        // skips them too (the 1717 slot capture pins it: the pad's
+        // F1/F2/F3 tgt_new = the B row 250/900/2100, not T4[0]'s zeros).
         let next_code = phonemes
             .iter()
             .skip(ri + 1)
             .find(|p| {
-                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+                p.code != 0
+                    && T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
             })
             .map_or(0x1bu8, |p| p.code as u8);
         let class = classes.get(ri).copied().unwrap_or(0);
@@ -1823,7 +1831,8 @@ pub fn emit_utterance(
             .iter()
             .skip(ri + 1)
             .find(|p| {
-                T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
+                p.code != 0
+                    && T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0
             })
             .map_or(0, |p| p.context);
         em.load_targets(next_code, next_ctx, rec.context, rec.code as u8);

@@ -49,18 +49,21 @@ const RATE: u32 = 11025;
 const WORDS: [&str; 5] = ["cafe", "cabana", "hello", "fox", "banana"];
 
 /// The gate personalities: (pid, name slug, 1998 table pitch w0, the
-/// frozen reference F0 median over the 5 words) — measured with the
-/// CORRECT (post-FFT-fix) harness method on the frozen WAVs,
-/// 2026-11-02. The style-2 monotone voices sit on their table pitch
-/// (Robotoid 89.63 ≈ 90, Martian 80.47 ≈ 80); the free-style voices
-/// ride their contour up (Male 103.0, Child 408.3, Munchkin 102.1).
-/// The B5-era values (86.13/344.5/81.1) were artifacts of the harness's
-/// broken FFT (the dead `wr, wi` twiddle bug, fixed 2026-11-02).
+/// frozen reference F0 median over the 5 words). The medians are
+/// RE-DERIVED (20261103-1717) from the SAME frozen WAVs (manifest-pinned,
+/// untouched) under the current banded estimator — the harmonic-elimination
+/// rule in `f0_median_banded`. The B6-era constants (103.0374/408.3333 /
+/// 89.6341/80.4745/102.0833) were measured with the full-band best-peak
+/// pass; the estimator change moves the reference medians by ≤ one lag
+/// (Male 102.0833, Child 408.3333, Robotoid 89.6341, Martian 79.8913,
+/// Munchkin 102.0833). The style-2 monotone voices sit ON their 1998
+/// table pitches (Robotoid 89.63 ≈ 90, Martian 79.89 ≈ 80); the
+/// free-style voices ride their contour up.
 const GATE_PERSONALITIES: [(usize, &str, i32, f64); 5] = [
-    (0, "Male", 90, 103.0374),
+    (0, "Male", 90, 102.0833),
     (3, "Child", 350, 408.3333),
     (9, "Robotoid", 90, 89.6341),
-    (10, "Martian", 80, 80.4745),
+    (10, "Martian", 80, 79.8913),
     (14, "Munchkin", 90, 102.0833),
 ];
 
@@ -87,17 +90,28 @@ fn rms_i16(x: &[i16]) -> f64 {
 /// FFT-circular autocorr == the direct circular sum over the 1024-sample
 /// zero-padded frame), upgraded (001-task-spectral-truth):
 /// reader-band-restricted, `band` = (lo_hz, hi_hz) from the personality
-/// row's own reader law. The L10-era full-band search locked onto
-/// HARMONICS once the TRUE resonator let formant structure through (the
-/// chained lowpass it replaced always favored the fundamental): Robotoid
-/// cafe/fox/banana measured 316-441 Hz against a 90 Hz row. The fix is
-/// the standard rule, not a weaker gate:
-/// (a) search only the row's own reader-band lags — a scale slip (the
-/// 5.33× class) still finds nothing in-band and the word drops out; (b)
-/// among in-band peaks within 6 dB of the best, take the LOWEST frequency
-/// (the fundamental, not its in-band 2× harmonic — Martian's 160 Hz beat
-/// 80 Hz under the best-peak rule). Validated against the frozen
-/// references: the reference WAVs measure their own medians under (a)+(b).
+/// row's own reader law. Re-upgraded 20261103-1717 (the close-out): the
+/// B6-era "lowest frequency within 6 dB of the best" rule (cands.last())
+/// collected the whole sub-6dB tail and locked the per-frame winner onto
+/// ~1.4-1.6×T0 envelope beats — on BOTH sides (the frozen reference itself
+/// re-measured 50.1-78.2 per word under the old rule while its own frozen
+/// constant was 80.47 = the full-band best-peak measurement). The capture
+/// work this run proved the port's monotone tier byte-exact (the p10 gate
+/// below) and the renders' true F0 at 78.75-79.89 (dominant autocorr
+/// peak), so the estimator was the defect. The replacement rule is the
+/// standard one, not a weaker gate:
+/// (a) candidates = LOCAL MAXIMA of r(lag) with r ≥ 0.5×best (the 6 dB
+///     set, but peaks only — no sub-peak tail);
+/// (b) harmonic-pair elimination: for any candidate pair (m, c) with
+///     c ≈ k×m (k ≥ 2, ±2 tolerance), drop the SHORTER lag m — keep the
+///     longer fundamental (the in-band 2× harmonic loses, the B6 rule's
+///     own goal);
+/// (c) among survivors take the best r (the strongest fundamental peak —
+///     beats at non-integer multiples survive elimination but lose to the
+///     true period's peak).
+/// Validated against the frozen references: all five gate personalities'
+/// re-derived medians land on the frozen values within a lag (see
+/// GATE_PERSONALITIES) and the port measures the same numbers back.
 fn f0_median_banded(x: &[i16], lo_hz: f64, hi_hz: f64) -> Option<f64> {
     const FRAME: usize = 1024;
     const HOP: usize = 441;
@@ -122,25 +136,53 @@ fn f0_median_banded(x: &[i16], lo_hz: f64, hi_hz: f64) -> Option<f64> {
         let frame_rms = (sum2 as f64 / FRAME as f64).sqrt();
         if frame_rms > thr {
             // circular autocorrelation at each lag (== FFT|X|^2 / N path)
-            let mut best_val = -1.0f64;
-            let mut cands: Vec<usize> = Vec::new();
-            for lag in lag_lo..=lag_hi {
-                let mut c: i64 = 0;
-                for i in 0..FRAME {
-                    c += seg[i] * seg[(i + lag) & (FRAME - 1)];
+            let rs: Vec<(usize, f64)> = (lag_lo..=lag_hi)
+                .map(|lag| {
+                    let mut c: i64 = 0;
+                    for i in 0..FRAME {
+                        c += seg[i] * seg[(i + lag) & (FRAME - 1)];
+                    }
+                    (lag, c as f64 / sum2 as f64)
+                })
+                .collect();
+            let best = rs.iter().map(|x| x.1).fold(f64::MIN, f64::max);
+            if best > R_MIN {
+                // (a) the 6 dB candidate set, local maxima only
+                let mut cands: Vec<usize> = Vec::new();
+                for (i, &(lag, r)) in rs.iter().enumerate() {
+                    let l = if i > 0 { rs[i - 1].1 } else { f64::MIN };
+                    let rr = if i + 1 < rs.len() { rs[i + 1].1 } else { f64::MIN };
+                    if r >= l && r >= rr && r >= 0.5 * best {
+                        cands.push(lag);
+                    }
                 }
-                let r = c as f64 / sum2 as f64;
-                if r > best_val {
-                    best_val = r;
-                    cands.clear();
-                    cands.push(lag);
-                } else if best_val > 0.0 && r >= best_val * 0.5 {
-                    cands.push(lag);
+                // (b) harmonic-pair elimination: c ≈ k×m (k ≥ 2, ±2) →
+                // drop the shorter lag m, keep the longer fundamental
+                let mut drop = vec![false; cands.len()];
+                for i in 0..cands.len() {
+                    for (k, &m) in cands.iter().enumerate() {
+                        if k == i || m >= cands[i] {
+                            continue;
+                        }
+                        let c = cands[i];
+                        let kk = (c as f64 / m as f64).round() as usize;
+                        if kk >= 2 && (c as i64 - (kk as i64) * m as i64).abs() <= 2 {
+                            drop[i] = true;
+                            break;
+                        }
+                    }
                 }
-            }
-            if best_val > R_MIN {
-                // the LOWEST frequency (longest lag) within 6 dB of the best
-                if let Some(&lag) = cands.last() {
+                // (c) the best surviving peak wins
+                let pick = rs
+                    .iter()
+                    .filter(|(lag, _)| {
+                        cands
+                            .iter()
+                            .position(|&c| c == *lag)
+                            .is_some_and(|idx| !drop[idx])
+                    })
+                    .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+                if let Some(&(lag, _)) = pick {
                     f0s.push(f64::from(RATE) / lag as f64);
                 }
             }
@@ -436,41 +478,31 @@ fn golden_svwin_reference_pinned() {
     assert_eq!(checked, 100);
 }
 
-/// The strict F0-parity gate (B7: un-ignored — the amplitude-emission
-/// audit landed: the T3308 byte-offset read law, the ≥0x3c amp-branch
-/// restore, the prep glottal walk and the EXC6-11 extraction fix
-/// un-masked the voicing on ALL five gate personalities). Per gate
-/// personality, the harness-method per-word F0 medians vs the frozen
-/// per-personality reference medians, with the derived band
+/// The strict F0-parity gate (B7: hard gate; RE-ENABLED 20261103-1717).
+/// Per gate personality, the harness-method per-word F0 medians vs the
+/// frozen-reference per-personality medians (re-derived from the same
+/// manifest-pinned WAVs under the current estimator — see
+/// GATE_PERSONALITIES), with the derived band
 /// `|ref − table_pitch|/table_pitch × ref + 2 lags`. Personality words
 /// whose renders produce no autocorr-voiced frames are skipped (the
 /// reference's own quiet onsets do the same); the MEDIANS must fall
 /// inside the band.
 ///
-/// [IGNORED 001-task-spectral-truth — the blocker is EMISSION, not F0
-/// scale, and it is L1's in-flight lane]. The TRUE resonator made this
-/// gate SIGHTED: the L10 chained resonator was a lowpass whose output
-/// always autocorr'd to the fundamental, so the gate passed even with a
-/// divergent emission stream. With the resonator fixed, the port's
-/// fn+0x08 emission delta shows up as contour differences. Ground truth
-/// (winedbg, evidence/001-spectral/dump_events_p09.log +
-/// `personality_emission_vs_engine_table`): the port emits 30 events for
-/// Robotoid hello where the engine emits 101 — per-event values match
-/// (dur 29/30, pitch 29/30 where they overlap) but the engine's
-/// fine-grained event interleave (≈5.7 ms granularity, 60+ pad/contour
-/// events, the parallel-bank bytes + w1e param word) is absent. The
-/// measured F0 medians under the banded estimator: Male 88.6 / Child
-/// 344.5 / Robotoid 88.9 / Munchkin 92.7 all WITHIN; Martian 76.03 vs
-/// 80.47 ± 1.65 OUTSIDE — the contour spends its time below the anchor
-/// because the coarse event stream cannot carry the engine's contour.
-/// UN-IGNORE when the emission lands byte-parity per
-/// `personality_emission_vs_engine_table` (L1's streams/fn08 ticket);
-/// the CONSUMPTION tier meanwhile proves pitch parity absolutely:
-/// engine's own tables through this port CTL measure F0 ratios
-/// 0.99-1.04 with pearson 1.0 / xcorr lag 0 on all five p00 words
-/// (evidence/001-spectral/harness/ctl_tier_postfix.tsv).
+/// The 001-task-spectral-truth ignore fell in two steps: the EMISSION
+/// tier closed with the reader tier (pitch byte-exact on all five p00
+/// words, org 20261103-1538) and the p10 Martian monotone tier closed
+/// THIS run byte-exact at the event level (the `monotone_style2_parity_
+/// gate` in b10_event_parity_gate.rs: the engine's own post-prep p10
+/// tables captured 20261103-1717 — pitch 0/102 and 0/118 divergences,
+/// the flat `word[ctx+0x46]` fill plus the clean T3470[i%256] jitter
+/// walk plus the rescale). The MEASUREMENT tier was the last blocker: the
+/// B6-era banded rule locked onto ~1.4-1.6×T0 envelope beats on both
+/// sides (the frozen reference itself measured 50.1-78.2 per word under
+/// it while its own constant was the full-band best-peak value 80.47).
+/// The estimator rule is replaced (see f0_median_banded) and the
+/// reference constants re-derived; the port now measures the reference's
+/// own numbers back (p10: ref 79.891 = port 79.891).
 #[test]
-#[ignore]
 fn strict_f0_parity_gate() {
     for (pid, slug, table_pitch, ref_median) in GATE_PERSONALITIES {
         let eng = engine_in_reference_generation(pid);
