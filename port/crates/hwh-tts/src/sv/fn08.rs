@@ -265,6 +265,17 @@ pub struct Fn08Emitter {
     /// esp+0x2c stack persistence [VERIFY-voiced-esp2c]: the voiced paths
     /// never write it; the unvoiced cursor load does.
     stack_esp2c: i32,
+    /// The remaining esp stack slots of §1.2 (esp+0x1c/ebp/esp+0x18 carry
+    /// F1/F2/F3; ebx B1; esp+0x28 B3). The voiced ja fall-in (cls 5 /
+    /// codes outside 0x3c..0x58, 0x1c20534d→0x1c205414) skips both the
+    /// constants and the cursor loads, so these persist frame-to-frame —
+    /// and across fn08 calls the first frame reads the previous call's
+    /// stack ([VERIFY-voiced-cls5-stack]); the port stores the finals.
+    stack_esp1c: i32,
+    stack_ebp: i32,
+    stack_esp18: i32,
+    stack_ebx: i32,
+    stack_esp28: i32,
     /// per-phoneme transients (the window decode's stored bytes)
     voiced: bool,
     emphasis: bool,
@@ -318,6 +329,11 @@ impl Fn08Emitter {
             slew_bw_b1: 0,
             slew_bw_b2: 0,
             stack_esp2c: 0,
+            stack_esp1c: 0,
+            stack_ebp: 0,
+            stack_esp18: 0,
+            stack_ebx: 0,
+            stack_esp28: 0,
             voiced: false,
             emphasis: false,
             s_class_dec: None,
@@ -1233,29 +1249,64 @@ impl Fn08Emitter {
         // 1.1 the AV seed: word[[0x1c251a64]] >> 8 (the TL slot cursor)
         let mut av = i32::from(self.bufs[slot::TL][k]) >> 8;
         // 1.2 the voiced/unvoiced bases (0x1c205330-0x1c205410)
+        //
+        // REGISTER→SLOT LAW (SVENG32 0x1c205340-0x1c2053cf, byte-exact):
+        // the nasal-class constants are assigned to the binary's own stack
+        // registers — esp1c = F1, ebp = F2, esp18 = F3, ebx = B1,
+        // esp+0x2c = B2 (untouched: stack persistence), esp+0x28 = B3:
+        //   class A (0x1c205362, M 0x3c / 0x57): esp1c=0x14a ebp=0x4a1
+        //     esp18=0x898 ebx=0x1f4 esp28=0x3c
+        //   class B (0x1c205389, N 0x3d / UN 0x58): esp1c=0x109 ebp=0x640
+        //     esp18=0x8fc ebx=0x1f4 esp28=0x3c
+        //   class C (0x1c2053ad, 0x3e): esp1c=0xfa ebp=0x6d6 esp18=0x8ca
+        //     ebx=0x1f4 esp28=0x3c
+        // (Verified against the engine's own p00/p03 banana tables: the
+        // nasal block rows decode to (esp1c, ebp, esp18) exactly — p00
+        // (07,34,40) = (265,1600,2300) reshaped+quantized.) The L17-era
+        // port had the tuple scrambled (f1←ebp, f2←ebx, f3←esp1c,
+        // b1←esp18), which drove the resonator coefficient rows into the
+        // ringing band on tract-2 voices — the high-note pop.
+        //
+        // cls 5 (0x1c205fcc[5] = 0x1c205414) and codes outside 0x3c..0x58
+        // take the ja fall-in: NO constants and NO cursor loads — the six
+        // esp values persist from the previous frame (the same stack
+        // slot; [VERIFY-voiced-cls5-stack]: the engine's first frame of a
+        // call reads whatever the previous call left there — the port
+        // carries the last frame's finals, deterministic).
         let (f1, f2, f3, mut b1, b2, b3);
         if self.voiced {
             let idx = i32::from(code).wrapping_sub(0x3c);
-            if idx >= 0 && (idx as u32) <= 0x1c {
-                // the class constants (0x1c205fcc dispatch resolved from
-                // the DLL data — see eng_data.rs); esp+0x2c keeps its stack
-                // value [VERIFY-voiced-esp2c]
-                let cls = super::eng_data::T205FE4_CLASS[idx as usize] as usize;
+            let cls = if idx >= 0 && (idx as u32) <= 0x1c {
+                usize::from(super::eng_data::T205FE4_CLASS[idx as usize]).min(5)
+            } else {
+                5
+            };
+            let target = super::eng_data::T205FCC[cls];
+            if target == 0x1c205414 {
+                // ja 0x1c205414: the stack persists
+                (
+                    f1, f2, f3, b1, b2, b3,
+                ) = (
+                    self.stack_esp1c,
+                    self.stack_ebp,
+                    self.stack_esp18,
+                    self.stack_ebx,
+                    self.stack_esp2c,
+                    self.stack_esp28,
+                );
+            } else {
                 let b2s = self.stack_esp2c;
-                match super::eng_data::T205FCC[cls.min(5)] {
+                match target {
                     0x1c205389 => {
-                        (f1, f2, f3, b1, b2, b3) = (0x640, 0x1f4, 0x109, 0x8fc, b2s, 0x3c);
+                        (f1, f2, f3, b1, b2, b3) = (0x109, 0x640, 0x8fc, 0x1f4, b2s, 0x3c);
                     }
                     0x1c2053ad => {
-                        (f1, f2, f3, b1, b2, b3) = (0x6d6, 0x1f4, 0xfa, 0x8ca, b2s, 0x3c);
+                        (f1, f2, f3, b1, b2, b3) = (0xfa, 0x6d6, 0x8ca, 0x1f4, b2s, 0x3c);
                     }
                     _ => {
-                        (f1, f2, f3, b1, b2, b3) = (0x4a1, 0x1f4, 0x14a, 0x898, b2s, 0x3c);
+                        (f1, f2, f3, b1, b2, b3) = (0x14a, 0x4a1, 0x898, 0x1f4, b2s, 0x3c);
                     }
                 }
-            } else {
-                // the ja path (fall-in at 0x1c205414): no constants
-                (f1, f2, f3, b1, b2, b3) = (0, 0, 0, 0, self.stack_esp2c, 0);
             }
         } else {
             f1 = i32::from(self.bufs[slot::F1][k]);
@@ -1519,6 +1570,19 @@ impl Fn08Emitter {
         e[0x19] = (pw >> 8) as u8;
         e[0x1b] = self.frame_seq;
         self.frame_seq = self.frame_seq.wrapping_add(1);
+        // the stack persistence store: the six §1.2 esp slots keep their
+        // final values for the next frame's ja fall-in (the §1.5
+        // quantize-back 0x1c2057e8-0x1c205864 writes esp+0x1c/ebp/esp+0x18
+        // and 0x1c2058b7-0x1c2058e9 stores the ×percent bandwidths to
+        // ebx/esp+0x2c/esp+0x28; the emphasis block's ×11/8 results are
+        // the last write when the voice is emphasis-flagged —
+        // 0x1c205a6f-0x1c205a9d).
+        self.stack_esp1c = esp1c;
+        self.stack_ebp = ebp;
+        self.stack_esp18 = esp18;
+        self.stack_ebx = b1o;
+        self.stack_esp2c = b2o;
+        self.stack_esp28 = b3o;
         CtlEvent::from_raw(&e)
     }
 

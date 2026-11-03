@@ -724,9 +724,14 @@ mod tests {
     #[test]
     #[ignore]
     fn engine_table_through_port_ctl_matches_reference() {
+        let pid: usize = std::env::var("SV_PROBE_PID")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        let slug = std::env::var("SV_PROBE_SLUG").unwrap_or_else(|_| "Male".into());
         for word in ["banana", "hello", "cafe", "cabana", "fox"] {
             let table = std::fs::read(format!(
-                "/tmp/b7/engine_events_p00_{word}.bin"
+                "/tmp/b7/engine_events_p{pid:02}_{word}.bin"
             ))
             .expect("engine table dump (run /tmp/b7/dump_events.py first)");
             let events: Vec<CtlEvent> = table
@@ -737,7 +742,7 @@ mod tests {
                 .collect();
             let out = CtlRenderer::new(CtlFormat::default_11025())
                 .render_events(&events, true);
-            std::fs::write(format!("/tmp/b7/ctl_engine_bytes_{word}.pcm"), &out)
+            std::fs::write(format!("/tmp/b7/ctl_engine_bytes_p{pid:02}_{word}.pcm"), &out)
                 .expect("write pcm");
             let port: Vec<i16> = out
                 .as_chunks::<2>()
@@ -745,9 +750,16 @@ mod tests {
                 .iter()
                 .map(|c| i16::from_le_bytes(*c))
                 .collect();
+            // the L14 wrap-jump metric on the ENGINE's own events
+            let wraps = port[1..]
+                .iter()
+                .zip(&port[..port.len() - 1])
+                .filter(|(&a, &b)| i32::from(a).abs_diff(i32::from(b)) > 32768)
+                .count();
+            let peak = port.iter().map(|&v| i32::from(v).abs()).max().unwrap_or(0);
             // the frozen reference render of the same word
             let raw = std::fs::read(format!(
-                "{}/../../..//svref/svwin/p00_Male_{word}.wav",
+                "{}/../../..//svref/svwin/p{pid:02}_{slug}_{word}.wav",
                 env!("CARGO_MANIFEST_DIR")
             ))
             .expect("reference wav");
@@ -783,12 +795,77 @@ mod tests {
                 .max()
                 .unwrap_or(0);
             println!(
-                "{word}: port_n {} ref_n {} port_rms {:.0} ref_rms {:.0} maxd {maxd} events {}",
+                "p{pid:02} {word}: port_n {} ref_n {} port_rms {:.0} ref_rms {:.0} maxd {maxd} events {} wraps {wraps} peak {peak}",
                 port.len(),
                 reff.len(),
                 rms(&port),
                 rms(&reff),
                 events.len(),
+            );
+        }
+    }
+
+    /// FRAME TRACE (temporary diagnostic, 20261103-0758): per-frame
+    /// intermediates (voiced, slot F/B values, esp values, emitted rows)
+    /// beside the ENGINE's rows for the same event. Env:
+    /// SV_PROBE_PID/SV_PROBE_WORD; SV_TRACE_N frames (default 40).
+    #[test]
+    #[ignore]
+    fn frame_trace() {
+        use crate::sv::engine::SvEngine;
+        use crate::sv::fn08;
+        use crate::sv::param::ParamId;
+
+        let pid: usize = std::env::var("SV_PROBE_PID")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3);
+        let word = std::env::var("SV_PROBE_WORD").unwrap_or_else(|_| "banana".into());
+        let trace_n: usize = std::env::var("SV_TRACE_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(40);
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        eng.set_param(ParamId::Personality, pid as i32).expect("pid");
+        let ctx = eng.render_config();
+        let frames = eng.frames_text(&word).expect("frames");
+        let recs: Vec<crate::sv::PhonemeRecord> = frames
+            .iter()
+            .map(|f| crate::sv::PhonemeRecord {
+                code: f.code,
+                duration_ms: f.duration_ms,
+                stress: f.stress,
+                flags: f.flags,
+                context: crate::sv::engine_tables::t4_feature(f.code),
+                raw: [0; crate::sv::record::RECORD_STRIDE],
+            })
+            .collect();
+        let classes: Vec<u16> = frames
+            .iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+            .collect();
+        let port_events = fn08::emit_utterance(&recs, &ctx, &classes);
+        let blob = std::fs::read(format!("/tmp/b7/engine_events_p{pid:02}_{word}.bin"))
+            .expect("engine dump");
+        let engine_events: Vec<CtlEvent> = blob
+            .as_chunks::<0x20>()
+            .0
+            .iter()
+            .map(CtlEvent::from_raw)
+            .collect();
+        println!("-- frame trace p{pid} {word} (ctx pitch {} range {} art {} tract {} style {} fam {})",
+            ctx.pitch, ctx.range, ctx.artic_eff, ctx.tract, ctx.style, ctx.family_male);
+        for i in 0..trace_n.min(port_events.len()).min(engine_events.len()) {
+            let ev = &port_events[i];
+            let ee = &engine_events[i];
+            println!(
+                "[{i:3}] code {:02x} rows {:02x} {:02x} {:02x} {:02x} {:02x} | eng {:02x} {:02x} {:02x} {:02x} {:02x} | cols {:02x}/{:02x}/{:02x} eng {:02x}/{:02x}/{:02x} | p {:04x} eng {:04x}",
+                ev.code, ev.row_f1, ev.row_f3, ev.row_f2, ev.row_p4, ev.row_p5,
+                ee.row_f1, ee.row_f3, ee.row_f2, ee.row_p4, ee.row_p5,
+                ev.cols_f, ev.cols_tilt, ev.cols_p,
+                ee.cols_f, ee.cols_tilt, ee.cols_p,
+                ev.pitch, ee.pitch,
             );
         }
     }
