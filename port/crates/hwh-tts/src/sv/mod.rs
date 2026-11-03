@@ -49,6 +49,7 @@ pub mod phonemize;
 pub mod pitch_reader;
 pub mod presets;
 pub mod record;
+pub mod streams;
 pub mod svtran;
 
 pub use engine::{

@@ -191,38 +191,88 @@ pub fn code_by_name(name: &str) -> Option<u16> {
         .map(|i| i as u16)
 }
 
-/// Pack the token stream into phoneme records with REAL codes — now the
-/// RING law (fn0c-stream-law §3/§7): the builder walks the spelling chars,
-/// stress digits/quote marks become their own marker records (codes 95-103 /
-/// 0x68 / 0x69) AND write the preceding vowel's `+0x10` (0x1c0072b3-0x1c0072d8);
-/// spaces are code 0 (the char map 0x1c015ac8 `' '`→0 — T1[0x00] 0x0410_0000
-/// carries the allocator's no-render bit, so they occupy the ring/window but
-/// emit no events). Durations stay 0 — the fn+0x04 expander writes them
-/// ([`crate::sv::frames::SvFrameExpander`]). Unstressed vowels keep the
-/// port's neutral 4 [VERIFY-unstressed-stress-slot] — the binary leaves the
-/// calloc-zero stress unless a marker follows.
+/// Pack the token stream into phoneme records with REAL codes — the B9
+/// ring law (the captured engine rings are the oracle): stress digits and
+/// quote marks FOLD into the preceding vowel's `+0x10` (the builder
+/// 0x1c0072b3-0x1c0072d8: write the digit value iff the previous record's
+/// T1 bit 0x1000_0000 is set, emit NO record) — the five captured rings
+/// carry no marker records; unstressed records keep the calloc-zero
+/// stress 0 (the engine ring shows 0 everywhere except the marked vowel);
+/// spaces are code 0 (the char map 0x1c015ac8 `' '`→0 — T1[0x00]
+/// 0x0410_0000 carries the allocator's no-render bit, so they occupy the
+/// ring/window but emit no events). Durations stay 0 — the fn+0x04
+/// expander writes them ([`crate::sv::frames::SvFrameExpander`]).
 ///
 /// # Errors
 /// A token whose name has no T4 record (e.g. an allophone the code table
 /// does not list) — honest failure, never a guessed code.
 pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
+    fn fold_stress(out: &mut [PhonemeRecord], stress: u16) {
+        // 0x1c0072b3-0x1c0072d8: write the digit value into +0x10 and OR
+        // 0x30 into +0x16 iff the previous record is a vowel (T1 bit
+        // 0x1000_0000); NO record is emitted either way. The 0x30 pair is
+        // what the syllable pass harvests (the &0x20 test) and spills
+        // forward — every stressed vowel in the five rings reads
+        // 0x30|pass-bits (EH5 0x70, EY4 0x7c, AA5 0x3c).
+        if let Some(prev) = out.last_mut() {
+            let feat = crate::sv::engine_tables::t1_feature(u32::from(prev.code));
+            if feat & 0x1000_0000 != 0 {
+                prev.stress = stress;
+                prev.flags |= 0x30;
+            }
+        }
+    }
     let mut out = Vec::new();
+    // B9: every word-INITIAL phone carries the +0x16 word-boundary bit
+    // 0x100 in all five captured rings (hello /H 0x1f0, banana B 0x1c0,
+    // cafe K 0x1c0, cabana KX 0x1c0, fox F 0x1b0); a word gap is the
+    // Mark(0) space record the splitter emits between words. The builder
+    // instruction that ORs it is not yet pinned
+    // [VERIFY-flag-0x100-writer: the capture side is byte-exact, the
+    // writer is a word-boundary pass in SVctl32's builder].
+    let mut word_start = true;
     for t in tokens {
         let cons;
-        let (name, stress) = match t {
-
-            Token::Vowel(v, s) => (v.as_str(), i32::from(s.unwrap_or(4))),
+        let name = match t {
+            Token::Vowel(v, s) => {
+                let code = code_by_name(v).ok_or_else(|| {
+                    format!("sv: phoneme {v:?} has no T4 record (code-table gap)")
+                })?;
+                // the stress digit rides attached (s) — the fold writes it
+                // into THIS vowel's +0x10 + flags 0x30 (0x1c0072b3); the
+                // engine emits no digit record.
+                let mut rec = record_with(code, u16::from(s.unwrap_or(0)));
+                if s.is_some() {
+                    rec.flags |= 0x30;
+                }
+                if word_start {
+                    rec.flags |= 0x100;
+                    word_start = false;
+                }
+                out.push(rec);
+                continue;
+            }
             Token::Cons(c) => {
                 cons = c.to_string();
-                (cons.as_str(), 4)
+                cons.as_str()
             }
-            Token::Syllabic(s) => (s.as_str(), 4),
+            Token::Syllabic(s) => s.as_str(),
             Token::Allophone(a) => {
                 // the 45-rule outputs are SPELLING text (the binary's rule
                 // stage rewrites the string; the builder's pair walk then
                 // reads it — e.g. "AXP" = AX(23) + P, "KX" = K + X-skip).
-                // Decompose through the same parser instead of expecting a
-                // 1:1 T4 row [VERIFY-allophone-codes narrows to true atomics].
+                // A direct T4 row wins when one exists (KX 0x55, LX 0x1e,
+                // RX 0x1d — the builder's char map 0x1c015ac8 codes); the
+                // L9/B8 X-skip decomposition destroyed those codes.
+                if let Some(code) = code_by_name(a) {
+                    let mut r = record_with(code, 0);
+                    if word_start {
+                        r.flags |= 0x100;
+                        word_start = false;
+                    }
+                    out.push(r);
+                    continue;
+                }
                 let sub = stream::parse_spelling(a).map_err(|e| {
                     format!("sv: allophone {a:?} does not decompose: {e}")
                 })?;
@@ -231,24 +281,44 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 continue;
             }
             Token::Mark(code) => {
+                if *code == 0 {
+                    word_start = true;
+                }
+                match *code {
+                    // stress digits 95-103 fold into the preceding vowel
+                    // (0x1c0072b3: digit value -> +0x10 iff T1 bit
+                    // 0x1000_0000; NO record — the rings carry none)
+                    d @ 95..=103 => {
+                        fold_stress(&mut out, d - 94);
+                        continue;
+                    }
+                    // quote codes 0x68/0x69 write stress 5/2 (B8 §4)
+                    0x68 => {
+                        fold_stress(&mut out, 5);
+                        continue;
+                    }
+                    0x69 => {
+                        fold_stress(&mut out, 2);
+                        continue;
+                    }
+                    _ => {}
+                }
                 out.push(record_with(*code, 0));
                 continue;
             }
         };
-        let stress = u16::try_from(stress).unwrap_or(4);
         let code = code_by_name(name).ok_or_else(|| {
-            format!(
-                "sv: phoneme {name:?} has no T4 record (code-table gap [VERIFY-allophone-codes])"
-            )
+            format!("sv: phoneme {name:?} has no T4 record (code-table gap)")
         })?;
-        out.push(record_with(code, stress));
-        // the stress marker record rides AFTER the vowel (the spelling digit
-        // is its own ring entry; 0x1c0074a1 emits it like any char)
-        if let Token::Vowel(_, Some(d)) = t {
-            if (1..=9).contains(d) {
-                out.push(record_with(u16::from(94 + d), 0));
-            }
+        // consonants/syllabics keep the calloc-zero stress 0 — the rings
+        // show 0 on every unmarked record (the port's old neutral-4 default
+        // flipped the STRESS[4] pct/override laws the binary leaves off).
+        let mut rec = record_with(code, 0);
+        if word_start {
+            rec.flags |= 0x100;
+            word_start = false;
         }
+        out.push(rec);
     }
     Ok(out)
 }
@@ -266,10 +336,17 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
 #[must_use]
 pub fn ring(mut recs: Vec<PhonemeRecord>) -> Vec<PhonemeRecord> {
     let mut out = Vec::with_capacity(recs.len() + 10);
-    for code in [0u16, 0, 0x1b, 0x1b] {
+    // B9: the builder's prefix is pad, 0, 1b(0x50), 1b(0x50), 0 — FIVE
+    // records (0x1c007021-0x1c0070e5; [ebp+0xe] = 5) with a trailing code-0
+    // record AFTER the silence pair. The pad lives in the expander, so the
+    // port emits ring[1..5] here. The trailing 0 is what gives every
+    // word-initial consonant code(B-1) = 0 in the fn+0x04 window (the
+    // 85%-law skip — banana B 69 ms, cafe K 62 ms, fox F 82 ms all read
+    // that zero) and the 0x82 flag-pass anchor stays ring[5] = phone0.
+    for code in [0u16, 0x1b, 0x1b, 0] {
         let mut r = record_with(code, 0);
         if code == 0x1b {
-            r.duration_ms = 0x50; // the builder's pre-fill (0x1c00707d)
+            r.duration_ms = 0x50; // the builder's pre-fill (0x1c00707d/0x1c0070a5)
         }
         out.push(r);
     }
@@ -289,22 +366,56 @@ pub fn ring(mut recs: Vec<PhonemeRecord>) -> Vec<PhonemeRecord> {
             out.push(record_with(4, 0));
         }
     }
-    // two closing silences (0x1c007604-0x1c00761f)
+    // B9 finalization: the WORD-FINAL vowel carries the phrase-final pair
+    // 0x8|0x4 in all five captured rings (hello OW 0xcc, banana AH 0x4c,
+    // cafe EY4 0x7c, cabana AH 0x4c, fox AA5 0x3c) — the fn+0x04 chain
+    // consumes both bits (flags&4 -> base 130; flags&8 skips the 0.85x
+    // law) and every one of those five durations hand-verifies through the
+    // chain ONLY with the pair present. The syllable pass's marker-visit
+    // sonorant run is the candidate writer (the code-4 word marker is
+    // sonorant-class: T1[4]&0x14000000 == 0x04000000) but its exact cursor
+    // choreography is not yet pinned instruction-exact
+    // [VERIFY-flag-0xc-writer].
+    {
+        let mut seg_start = 0usize;
+        for i in 0..=out.len() {
+            if i == out.len() || out[i].code == 0 {
+                // close the segment [seg_start, i): its last vowel
+                for r in out[seg_start..i].iter_mut().rev() {
+                    let feat = crate::sv::engine_tables::t1_feature(u32::from(r.code));
+                    if feat & 0x1000_0000 != 0 && r.code != 0x1b {
+                        r.flags |= 0x08 | 0x04;
+                        break;
+                    }
+                }
+                seg_start = i + 1;
+            }
+        }
+    }
+    // two closing silences (0x1c007604-0x1c00761f); the FIRST one carries
+    // the 0x100 word-boundary bit in all five captured rings
+    // [VERIFY-flag-0x100-writer]
     out.push(record_with(0x1b, 0));
+    out.last_mut().expect("just pushed").flags |= 0x100;
     out.push(record_with(0x1b, 0));
     out
 }
 
 /// Build one record with the cited field packing (raw mirrors the +0x0c /
-/// +0x10 offsets; the pointer fields +0x00/+0x04/+0x08 are engine-runtime
-/// values the port does not synthesize).
+/// +0x10 / +0x12 offsets; the pointer fields +0x00/+0x04/+0x08 are
+/// engine-runtime values the port does not synthesize). B9: the builder
+/// stores the record's T4 feature dword at +0x12 (SVctl32 0x1c0074b3
+/// `mov edx,[t4 + code*26 + 2]; mov [edi+0x12],edx`) — the syllable pass
+/// and the ring captures carry it, so the port does too.
 #[must_use]
 pub fn record_with(code: u16, stress: u16) -> PhonemeRecord {
     use crate::sv::record::field as f;
     let mut raw = [0u8; crate::sv::record::RECORD_STRIDE];
     raw[f::CODE..f::CODE + 2].copy_from_slice(&code.to_le_bytes());
     raw[f::STRESS..f::STRESS + 2].copy_from_slice(&stress.to_le_bytes());
-    PhonemeRecord::from_raw(&raw)
+    let mut rec = PhonemeRecord::from_raw(&raw);
+    rec.context = crate::sv::engine_tables::t4_feature(code);
+    rec
 }
 
 #[cfg(test)]
@@ -349,22 +460,23 @@ mod tests {
     fn records_carry_real_t4_codes_and_stress() {
         let (t, _) = SoftVoicePhonemizer::new().phonemize("cafe").unwrap();
         let recs = records(&t).expect("records");
-        // ring-exact (fn0c-stream-law §3/§7): K, AE, F, EY, and the stress
-        // digit '4' as its own marker record (code 94+4 = 98) AFTER the
-        // vowel it marks (0x1c0072d1-0x1c0072d8 writes the vowel's +0x10).
-        assert_eq!(recs.len(), 5);
+        // B9 ring law: K, AE, F, EY — NO digit marker record (the fold
+        // 0x1c0072b3-0x1c0072d8 writes the vowel's +0x10 + flags 0x30 and
+        // emits nothing; the captured rings carry no marker records).
+        assert_eq!(recs.len(), 4);
         assert_eq!(recs[0].code, 0x54); // K
         assert_eq!(recs[1].code, 0x0f); // AE
         assert_eq!(recs[2].code, 0x43); // F
         assert_eq!(recs[3].code, 0x1f); // EY
-        assert_eq!(recs[4].code, 98); // the '4' stress marker (0x1c015ac8 map)
-        assert_eq!(recs[3].stress, 4);
-        assert_eq!(recs[4].stress, 0); // markers carry no stress themselves
+        assert_eq!(recs[3].stress, 4); // the folded digit
+        assert_eq!(recs[3].flags & 0x30, 0x30); // the fold's 0x30 pair
+        assert_eq!(recs[0].stress, 0); // calloc-zero defaults
+        assert_eq!(recs[0].flags & 0x100, 0x100); // the word-start bit
         assert!(recs.iter().all(|r| r.duration_ms == 0)); // expander fills
         // raw mirrors the pinned layout: code at +0x0c LE
         assert_eq!(recs[0].raw[0x0c], 0x54);
         assert_eq!(recs[0].raw[0x0d], 0x00);
-        assert_eq!(recs[0].raw[0x10], 4); // stress
+        assert_eq!(recs[0].raw[0x10], 0); // stress
     }
 
     #[test]
@@ -377,16 +489,21 @@ mod tests {
         let recs = records(&SoftVoicePhonemizer::new().phonemize("cafe").unwrap().0)
             .expect("records");
         let ring = ring(recs);
-        // 4 pre-fill + 5 sentence records + 1 voiced-final 4 + 2 closing
-        assert_eq!(ring.len(), 12);
+        // B9 builder law: the prefix is pad-expander + [0, 1b(0x50),
+        // 1b(0x50), 0] — FIVE records in the binary (0x1c007021-0x1c0070e5,
+        // [ebp+0xe] = 5) with a trailing code-0 AFTER the silence pair —
+        // then 4 sentence records + the voiced-final 4 + two closing 1b.
+        assert_eq!(ring.len(), 11);
         assert_eq!(ring[0].code, 0);
-        assert_eq!(ring[2].code, 0x1b);
+        assert_eq!(ring[1].code, 0x1b);
+        assert_eq!(ring[1].duration_ms, 0x50);
         assert_eq!(ring[2].duration_ms, 0x50);
-        assert_eq!(ring[3].duration_ms, 0x50);
+        assert_eq!(ring[3].code, 0); // the trailing prefix zero (0x1c0070b8)
         assert_eq!(ring[4].code, 0x54); // the first real record
-        assert_eq!(ring[9].code, 4); // the voiced-final append (EY is voiced)
+        assert_eq!(ring[8].code, 4); // the voiced-final append (EY is voiced)
+        assert_eq!(ring[9].code, 0x1b);
+        assert_eq!(ring[9].flags & 0x100, 0x100); // the captured tail bit
         assert_eq!(ring[10].code, 0x1b);
-        assert_eq!(ring[11].code, 0x1b);
     }
 }
 

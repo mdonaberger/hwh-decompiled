@@ -84,12 +84,29 @@ pub struct VmCtx {
 }
 
 impl Default for VmCtx {
+    /// The utterance-ctx reset (SVctl32 .text+0x1c010590-0x1c010768): the
+    /// ONLY writers of ctx+0xb4/b6/b8 in any shipped binary are the fn+0x04
+    /// VM handlers, so for plain text (null streams — every captured ring
+    /// carries `[B+0x00] = 0`) these DEFAULTS are what the overrides read:
+    ///
+    /// ```text
+    /// 0x1c01073d  mov word [ecx+0xb4], 0x60   ; 96  — code-4 pause
+    /// 0x1c010746  mov word [ecx+0xb8], 0x8c   ; 140 — feat&1 override
+    /// 0x1c01074f  mov word [ecx+0xb6], 0xc8   ; 200 — vowel override
+    /// ```
+    ///
+    /// ctx+0x5a seeds from the preset block word +0x22 (0x1c010643); 100
+    /// pinned by the p00 rings (banana AE5 = chain(134) × 100/100 with the
+    /// tail gate live). See [`crate::sv::streams`] for the full decode.
     fn default() -> Self {
+        use super::streams::{
+            CTX_5A_DEFAULT_PCT, CTX_B4_DEFAULT_MS, CTX_B6_DEFAULT_MS, CTX_B8_DEFAULT_MS,
+        };
         VmCtx {
-            param_5a: 0,
-            param_b4: 0,
-            param_b6: 0,
-            param_b8: 0,
+            param_5a: CTX_5A_DEFAULT_PCT,
+            param_b4: CTX_B4_DEFAULT_MS,
+            param_b6: CTX_B6_DEFAULT_MS,
+            param_b8: CTX_B8_DEFAULT_MS,
             add_accum: 0,
             pct_mult: 100,
         }
@@ -286,17 +303,11 @@ pub fn expand_duration(
     if w.feat_0 & 0x0010_0000 != 0 {
         return 0;
     }
-    // The stress-marker records (codes 95-103 / 0x68 / 0x69 — T1 dword
-    // 0x4000_0000 / 0x0000_0200, engine_tables::T1_FEATURES): the ring
-    // carries them (fn0c-stream-law §7) and fn04's window tests read their
-    // feature bit (`test dword [0x1c2564fc], 0x40000080` .text+0x1e7a,
-    // with −0x12c/−0x96 adjustments), but their OWN duration is not the
-    // general chain's — the port models 0 ms (0 events; the ring/window
-    // position still binds) pending the fn04 marker-window transcription
-    // [VERIFY-digit-record-duration: 0 vs the 25 ms floor].
-    if w.feat_0 & 0x4000_0000 != 0 || w.feat_0 == 0x0000_0200 {
-        return 0;
-    }
+    // (the stress-marker early exit is GONE: B9's records() fold emits no
+    // digit/quote records — the engine ring carries none — and fn+0x04's
+    // `test dword [0x1c2564fc], 0x40000080` marker-window law rides the
+    // WINDOW tests below, not a duration branch. The port's L9/B8 marker
+    // branch modeled records the binary never builds.)
     // .text+0x1c20133e-0x1c201389: feat(B) & 0x0200_0000 -> the direct
     // duration override from the VM slots: code(B)==0x1b falls through to
     // the composition chain; code(B)==4 -> ctx+0xb4; feat(B)&1 -> ctx+0xb8;
@@ -466,9 +477,13 @@ pub fn expand_duration(
     if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m2 & 0x0100_0000 != 0 {
         dur += 0x19;
     }
-    // .text+0x19c6-0x19f4: big_flag (feat(B-1)&0x1000_0000) && code(B-1) not 0x17/0x18
-    //                     -> dur = ctx.param_5a * dur / 100
-    if big_flag && w.code_m1 != 0x17 && w.code_m1 != 0x18 {
+    // .text+0x19c6-0x1c2019f4: big_flag (feat(B)&0x1000_0000, [esp+0x10])
+    // && code(B) OWN slot (0x1c2019cd/0x1c2019d7 test 0x1c256530 = B's code,
+    // NOT B-1's) ∉ {0x17,0x18} -> dur = ctx.param_5a * dur / 100.
+    // The port's L9/B8 reading tested code(B-1) — the disassembly tests the
+    // B-slot twice. banana AX(0x17)/AH(0x18) skip the gate (46/114 ms are
+    // the raw chain values); AE(0x0f) runs it at 100% (134 ms).
+    if big_flag && w.code_0 != 0x17 && w.code_0 != 0x18 {
         dur = ctx.param_5a * dur / 100;
     }
     finish(dur, ctx)
@@ -561,6 +576,30 @@ impl SvFrameExpander {
         // marker — so the port pads two records deep on both ends.
         ring.insert(0, ring[0]);
         ring.push(ring[ring.len() - 1]);
+
+        // B9: the CTL's syllable pass (SVctl32 .text+0x1c00ecb0, decoded in
+        // [`super::streams`]) writes the +0x16 prosody flags BEFORE the
+        // duration walk. Engine geometry: the builder prefix is
+        // pad,0,1b,1b,0 (0x1c007021-0x1c0070e5, count 5) and the pass
+        // anchors at ring+0x82 = ring[5] = the first phone — the port's
+        // two expander pads + ring()'s [0,1b,1b,0] prefix put phone0 at
+        // views[6]. The views' flags copy back onto the walk's records.
+        {
+            let mut views: Vec<super::streams::RecView> = Vec::with_capacity(ring.len());
+            for rec in &ring {
+                views.push(super::streams::RecView {
+                    code: rec.code,
+                    stress: rec.stress,
+                    ctx: rec.context,
+                    flags: rec.flags,
+                });
+            }
+            super::streams::stress_adjacent_flags(&mut views, 6);
+            super::streams::syllable_flags(&mut views, 6);
+            for (rec, view) in ring.iter_mut().zip(views.iter()) {
+                rec.flags = view.flags;
+            }
+        }
 
         let mut out = Vec::new();
         let mut vm = VmCtx::default();
@@ -998,12 +1037,14 @@ mod g2_hand_trace {
         //   but byte3&0x0800_0000 clear → no 150; others miss → pct 100.
         // - entry = T4[0x0f] = AE (lo 80, hi 230): dur = 80 + ((150)×51+50)/100
         //   = 80 + 77 = 157.
-        // - +25: feat_0&4 = 4 AND feat(B-2) = T1[0] = 0x0410_0000 bit24
-        //   (.text+0x1c2019b6 slot 0x1c25650f) → 157 + 25 = 182.
-        // - big && code(B-1) = 0x54 ∉ {0x17,0x18} → the 0x5a gate:
-        //   param_5a = 0 (empty stream) → 0 → floor 25.
+        // - +25: feat(B-2) here is the PAD (feat 0) — bit24 clear → NO
+        //   +25. (The engine's real rings have the builder prefix there;
+        //   banana's AE5 +25 path is exercised by the ring-table test.)
+        // - B9: the tail gate multiplies by param_5a = the ctx default 100
+        //   (SVctl32 0x1c010643; code(B)-slot test 0x1c2019cd) → 157 ×
+        //   100/100 = 157. The B8 "floor 25" reading rode param_5a = 0.
         let (d, _, _) = trace(&ring, 3);
-        assert_eq!(d, 25, "AE: 157 law + 25 = 182, zeroed by the 0x5a gate, floor 25");
+        assert_eq!(d, 157, "AE: 157 law, gate x100/100 (param_5a ctx default) = 157");
 
         // ---- trace 3: B = F (0x43), b=4 — the positive path:
         // - big_flag = 0; base = 100; stress 4 → override block on
@@ -1027,9 +1068,11 @@ mod g2_hand_trace {
         // - interpolation: entry = T4[0x1f] = EY (lo 100, hi 190) →
         //   dur = 100 + ((90)×62+50)/100 = 100 + 56 = 156.
         // - +25: feat_m2 = T1[AE] = 0x1800_0004 bit24 = 0 → skip.
-        // - big && code(B-1) = 0x43 → the 0x5a gate: 0 → floor 25.
+        // - big && code(B) = 0x1f ∉ {0x17,0x18} → the 0x5a gate ×
+        //   param_5a (the ctx default 100) = 156. (B8's "floor 25" rode
+        //   param_5a = 0.)
         let (d, _, _) = trace(&ring, 5);
-        assert_eq!(d, 25, "EY: 130% phrase-final + 62% base = 156 ms → 0x5a gate → floor 25");
+        assert_eq!(d, 156, "EY: 130% phrase-final + 62% base = 156 ms, gate x100/100 = 156");
 
         // sanity on the extracted rows the traces rely on:
         assert_eq!(T4_PHONEMES[0x43].lo_ms, 80);

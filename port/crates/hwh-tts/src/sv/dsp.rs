@@ -12,39 +12,49 @@
 //!
 //! # Arithmetic convention used throughout (proven by code sense)
 //!
-//! The binary's one-operand `imul r16/m16` is followed by `shld dx, ax, n`
-//! and `ror eax/edx, 0x10` patterns that read BOTH registers as the FULL
-//! 32-bit product (e.g. `ror eax,16; sub ax,cx` consumes the product's high
-//! word — impossible if EDX:EAX held stale halves). The resonator output
-//! would be noise under any other model, so the full-product model is the
-//! one this code shipped with.
+//! The binary's one-operand `imul r16/m16` writes its product to the
+//! register LOW halves (dx:ax); the 16-bit `ror r, 16` exchanges only the
+//! halves of the 32-bit register. The L10 "full-product" reading assumed
+//! `ror eax,16` surfaces the product's HIGH word through ax — it actually
+//! surfaces whatever sat in the register's stale high half. Tracing those
+//! stale halves through the per-sample loop (001-task-spectral-truth) is
+//! what exposes the true resonator below: `ror eax,16` returns the OLD y2
+//! (the dword load's high half), and the `shld $2` t1 term survives in
+//! edx's low half into the final `addw dx,cx`.
 //!
 //! Consequences used below: after `p = x * coeff` (both i16):
-//! - `shld dx, ax, n` computes `((p_low16 << n) | ((p as u32) >> (16-n))) & 0xffff`
-//!   (dx_old = the product's own low half, since edx = the full product);
-//! - `ror r, 16` puts the product's HIGH word into the register's low half.
+//! - `shld dx, ax, n` computes `((p_high16 << n) | (p_low16 >> (16-n))) & 0xffff`
+//!   = `(p >> (16-n)) & 0xffff`;
+//! - `ror r, 16` puts the register's STALE high word into the low half —
+//!   for eax after the dword ctx load, that stale word is y2.
 //!
 //! # The resonator section (every formant bank stage, e.g. .text+0x64b9)
 //!
 //! State block at ctx offset `N` (all word fields unless noted):
 //! - `N+0x00` y1, `N+0x02` y2 (the two delay-line outputs)
-//! - `N+0x04` coeff ramp accumulator A (dword, 16.16; low word = coeff a1)
+//! - `N+0x04` coeff ramp accumulator A (dword, 16.16; its HIGH word N+6 =
+//!   coeff a1)
 //! - `N+0x08` ramp delta A (dword, added to A every sample)
-//! - `N+0x0a` coeff ramp accumulator B (dword; low word = coeff a2)
-//! - `N+0x0e` ramp delta B (dword)
+//! - `N+0x0c` coeff ramp accumulator B (dword; HIGH word N+0xe = coeff a2)
+//! - `N+0x10` ramp delta B (dword)
 //!
-//! One step, transcribed from .text+0x64b9-0x650c (state N=0x242):
+//! One step, transcribed from .text+0x64b9-0x650c (state N=0x242) — the
+//! exact instruction trace and the 2-pole analysis live on [`Resonator`]:
 //! ```text
 //! y2  = y1                                  ; word[0x244] = ax
-//! p1  = (y1 - input) * a1                   ; sub ax,cx; imul
-//! p2  = (p1_high16 - input) * a2            ; ror eax,16; sub ax,cx; imul
-//! t2  = ((p2_low16 << 1) | bit15(p2))       ; shld dx, ax, 1
-//! out = (input - t2) + p2_high16            ; sub cx,dx; ror edx,16; add cx,dx
+//! p1  = (y1 - input) * a1                   ; sub ax,cx; imulw [0x248]
+//! t1  = (p1 >> 14) & 0xffff                 ; shld dx,ax,2 — NOT dead
+//! p2  = (y2old - input) * a2                ; ror eax,16; sub ax,cx; imulw [0x250]
+//! t2  = (p2 >> 15) & 0xffff                 ; shld dx,ax,1
+//! out = (input - t2) + t1                   ; sub dx,cx; ror edx,16; add dx,cx
 //! y1  = out
 //! accA += deltaA; accB += deltaB            ; per-sample coefficient ramps
 //! ```
-//! (The first `shld dx, ax, 2` result t1 is dead — overwritten by the second
-//! imul — and the port drops it the same way.)
+//! Linearized: `s[n] = (1+G-A)·in + A·s[n-1] - G·s[n-2]` — a true 2-pole
+//! resonator (poles z² − Az + G; A = a1/2¹⁴, G = a2/2¹⁵) whose angle is
+//! the formant frequency and whose radius the bandwidth. The L10 chained
+//! reading had a single real pole: no formant peaks at all — the tinny
+//! "bumblebee" output this lane was opened to fix.
 //!
 //! # The excitation phase law (.text+0x63f4-0x6466)
 //!
@@ -75,6 +85,42 @@
 /// (e.g. `Resonator` instances mirror ctx+0x1b6/+0x1de/+0x1ca/+0x206/+0x1f2/
 /// +0x21a/+0x242...). The engine runs several banks of these (cascade vs
 /// parallel selected by the rate flag 0x0200_0000, .text+0x6529-0x6646).
+///
+/// # The section is a true 2-pole resonator (001-task-spectral-truth)
+///
+/// The L10 port read the step as a CHAINED law — `p1 = (y1-in)*a1`,
+/// `p1h = p1>>16`, `p2 = (p1h-in)*a2` — leaving a single REAL pole
+/// (−a1a2/2³²) and no complex poles anywhere in the chain: no formant
+/// peaks, the "bumblebee" spectrum. The instruction trace says otherwise.
+/// The dword load at .text+0x64b9 (`mov eax,[ebx+N]`) leaves the OLD y2
+/// in eax's HIGH half; the product of the first `imulw` lands in ax/dx —
+/// the register LOW halves — so `ror eax,16` at 0x64d5 brings the STALE
+/// y2 back into ax, and the second multiply consumes `(y2 - input)·a2`.
+/// The "dead" `shld dx,ax,2` (t1) survives too: it sits in edx's LOW half,
+/// every later edx write (imul/shld) targets only the low half, and the
+/// `ror edx,16` at 0x64ed pulls the shld-2 VALUE into dx for the final
+/// `addw dx,cx`. Exact per-section law (.text+0x64b9-0x650c and the
+/// identical templates at 0x6536/0x658f/0x65e8/0x6646/0x6687/0x6964/
+/// 0x67e7):
+///
+/// ```text
+/// y2  <- y1                       ; movw ax,[N+2]
+/// p1  = (y1 - input) * a1         ; imulw [N+6]   (a1 = acc A high word)
+/// t1  = (p1 >> 14) & 0xffff       ; shld dx,ax,2  — ADDED at the end
+/// p2  = (y2old - input) * a2      ; imulw [N+0xe] (a2 = acc B high word)
+/// t2  = (p2 >> 15) & 0xffff       ; shld dx,ax,1
+/// out = input - t2 + t1           ; sub dx,cx / add dx,cx (16-bit wraps)
+/// y1  <- out
+/// accA += deltaA ; accB += deltaB ; per-sample coefficient ramps
+/// ```
+///
+/// Linearized: `s[n] = (1+G-A)·in[n] + A·s[n-1] - G·s[n-2]` with
+/// A = a1/2¹⁴ (Q2.14) and G = a2/2¹⁵ (Q2.15) — poles `z² - A·z + G`,
+/// complex while A² < 4G (always true across the live tables: a2 keeps
+/// G in 0.75..0.98), resonance angle θ = acos(A/(2√G)) → F = θ/2π·fs and
+/// radius √G → BW = −ln(√G)/π·fs. T4570/T5070 therefore encode (F, BW):
+/// e.g. a1 = 16384·1.0, a2 = 29491 (G = 0.9) rings at ≈1782 Hz with
+/// BW ≈ 168 Hz — formant tuning is real and the section RINGS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Resonator {
     /// y1 (word, ctx+N+0x00).
@@ -136,22 +182,26 @@ impl Resonator {
 
     /// One sample step with `input`; returns the new output y1. The
     /// arithmetic mirrors .text+0x64b9-0x650c instruction-for-instruction
-    /// (see the module docs) — including the truncating 16-bit wraps.
+    /// (see the type docs for the full trace) — including the truncating
+    /// 16-bit wraps and the t1/shld-2 term the L10 port dropped.
     #[must_use]
     pub fn step(&mut self, input: i16) -> i16 {
-        self.y2 = self.y1; // .text+0x64bf
+        let y1 = self.y1;
+        let y2 = self.y2;
+        self.y2 = y1; // .text+0x64bf: movw ax,[N+2] (the dword load left y2old in eax's high half)
         let a1 = i32::from(self.a1());
         let a2 = i32::from(self.a2());
         // .text+0x64c6/0x64c9: p1 = (y1 - input) * a1
-        let p1 = i32::from(self.y1.wrapping_sub(input)) * a1;
-        // .text+0x64d5-0x64db: ror eax,16 -> p1 high word; sub ax, cx
-        let p1h = (p1 >> 16) as i16;
-        // .text+0x64de/0x64e5: p2 = (p1h - input) * a2; shld dx,ax,1
-        let p2 = i32::from(p1h.wrapping_sub(input)) * a2;
+        let p1 = i32::from(y1.wrapping_sub(input)) * a1;
+        // .text+0x64d0: shld dx,ax,2 — t1 rides edx's low half to the final add
+        let t1 = shldmix(p1, 2);
+        // .text+0x64d5 ror eax,16 -> ax = y2old; 0x64db/0x64de: p2 = (y2old - input) * a2
+        let p2 = i32::from(y2.wrapping_sub(input)) * a2;
+        // .text+0x64e5: shld dx,ax,1
         let t2 = shldmix(p2, 1);
-        // .text+0x64ea-0x64f3: sub cx,dx; ror edx,16; add cx,dx
-        let p2h = (p2 >> 16) as i16;
-        let out = input.wrapping_sub(t2).wrapping_add(p2h);
+        // .text+0x64ea-0x64f0: sub dx,cx (in - t2); ror edx,16 (dx = t1);
+        // addw dx,cx — the t1 term IS the a1 feedback the port dropped.
+        let out = input.wrapping_sub(t2).wrapping_add(t1);
         self.y1 = out;
         self.peak_y = self.peak_y.max(out.abs());
         // .text+0x64fa-0x650c: per-sample coefficient ramps
@@ -237,10 +287,10 @@ mod tests {
     use super::*;
 
     /// Hand-computed resonator step (a1 = 0x4000 via acc_a = 0x4000_0000,
-    /// a2 = 0x2000, y1 = 100, input = 10):
-    ///   y2 = 100; p1 = (100-10)*0x4000 = 0x16_8000; p1h = 0x16 = 22
-    ///   p2 = (22-10)*0x2000 = 0x1_8000
-    ///   t2 = p2>>15 = 3; p2h = p2>>16 = 1; out = 10 - 3 + 1 = 8
+    /// a2 = 0x2000, y1 = 100, y2 = 0, input = 10):
+    ///   y2 <- 100; p1 = (100-10)*0x4000 = 0x16_8000; t1 = p1>>14 = 90
+    ///   p2 = (0-10)*0x2000 = -81920; t2 = (p2>>15)&0xffff = -3
+    ///   out = 10 - (-3) + 90 = 103
     #[test]
     fn resonator_step_matches_hand_computed_binary_arithmetic() {
         let mut r = Resonator::zeroed();
@@ -248,7 +298,7 @@ mod tests {
         r.acc_b = 0x2000_0000;
         r.y1 = 100;
         let out = r.step(10);
-        assert_eq!(out, 8);
+        assert_eq!(out, 103);
         assert_eq!(r.y2, 100); // y2 := old y1
         // coefficient ramps advanced (raw accumulator adds, .text+0x64fa)
         r.delta_a = 0x100;
@@ -256,17 +306,74 @@ mod tests {
         assert_eq!(r.acc_a, 0x4000_0100);
     }
 
+    /// Negative products sign-extend through both shld truncations
+    /// (y1 = -1, input = 1, a1 = a2 = 1, y2 = 0):
+    ///   t1 = ((-2)*1 >> 14) & 0xffff = 0xffff = -1
+    ///   t2 = ((-1)*1 >> 15) & 0xffff = 0xffff = -1
+    ///   out = 1 - (-1) + (-1) = 1
     #[test]
-    fn resonator_negative_product_uses_sign_extended_high_word() {
-        // y1 = -1, input = 1, a1 = a2 = 1 (acc high words = 1):
-        //   p1 = (-2)*1 = -2; p1h = -1
-        //   p2 = (-1-1)*1 = -2; t2 = (-2>>15)&0xffff = 0xffff = -1;
-        //   p2h = -1; out = (1 - (-1)) + (-1) = 1
+    fn resonator_negative_products_sign_extend_through_the_shlds() {
         let mut r = Resonator::zeroed();
         r.acc_a = 1 << 16;
         r.acc_b = 1 << 16;
         r.y1 = -1;
         assert_eq!(r.step(1), 1);
+    }
+
+    /// THE formant law: with A = a1/2^14 = 1.0 and G = a2/2^15 = 0.9 the
+    /// poles sit at r = sqrt(0.9), θ = acos(1/(2·sqrt(0.9))) → F ≈ 1782 Hz
+    /// at 11025 — the section must RING there (the L10 chained reading had
+    /// a single real pole and could not ring at any table frequency).
+    /// Impulse in, DFT peak over the ring-out.
+    #[test]
+    fn resonator_rings_at_the_table_derived_formant_frequency() {
+        let mut r = Resonator::zeroed();
+        r.acc_a = 16384 << 16; // a1 = 16384 → A = 1.0
+        r.acc_b = 29491 << 16; // a2 = 29491 → G = 0.9 (r² = 0.94868²)
+        let fs = 11025.0f64;
+        let g = 0.9f64;
+        let theta = (1.0 / (2.0 * g.sqrt())).acos();
+        let f_expected = theta / (2.0 * std::f64::consts::PI) * fs;
+        assert!((f_expected - 1781.8).abs() < 3.0);
+
+        let n = 128usize;
+        let mut y = Vec::with_capacity(n);
+        y.push(r.step(1000));
+        for _ in 1..n {
+            y.push(r.step(0));
+        }
+        // the section must actually oscillate (ring), not settle at once.
+        // Damping is real: pole radius sqrt(0.9) → τ ≈ 19 samples, so the
+        // ring is checked early (y[120] is already truncated to 0 — the
+        // engine's own BW values are similarly audible-but-short).
+        let peak = y.iter().map(|v| v.abs()).max().unwrap();
+        assert!(peak > 400, "impulse response must ring (peak {peak})");
+        assert!(y[28].abs() > 100, "still ringing at sample 28 ({})", y[28]);
+
+        // DFT peak in 1.2..2.4 kHz over the first 96 samples (zero-padded)
+        let nf = 4096usize;
+        let mut best_bin = 0usize;
+        let mut best_mag = -1.0f64;
+        for k in 500..1100usize {
+            let w = 2.0 * std::f64::consts::PI * k as f64 / nf as f64;
+            let mut re = 0.0;
+            let mut im = 0.0;
+            for (i, &v) in y.iter().enumerate().take(96) {
+                let ph = w * i as f64;
+                re += f64::from(v) * ph.cos();
+                im -= f64::from(v) * ph.sin();
+            }
+            let m = re * re + im * im;
+            if m > best_mag {
+                best_mag = m;
+                best_bin = k;
+            }
+        }
+        let f_peak = best_bin as f64 / nf as f64 * fs;
+        assert!(
+            (f_peak - f_expected).abs() < 90.0,
+            "ring peak {f_peak:.1} Hz vs pole prediction {f_expected:.1} Hz"
+        );
     }
 
     #[test]

@@ -710,15 +710,17 @@ fn noise_word(pos: usize) -> i16 {
 mod tests {
     use super::*;
 
-    /// B7 differential: the ENGINE'S OWN event table (the winedbg dump at
-    /// SVctl32 .text+0x1c0063a3 — [ebx+0xfa] = the fn+0x08-built table)
-    /// rendered through THIS CTL. If this matches the frozen reference
-    /// WAV, the consumption side is proven and every remaining port-vs-
-    /// reference delta is emission-side. Reads only; writes nothing.
+    /// B7/001 differential: the ENGINE'S OWN event table (the winedbg dump
+    /// at SVctl32 .text+0x1c0063a3 — [ebx+0xfa] = the fn+0x08-built table)
+    /// rendered through THIS CTL. With identical events (codes, durations,
+    /// coefficient bytes) a spectral match against the frozen reference
+    /// WAV proves the CONSUMPTION side — the sample-stage DSP — so every
+    /// remaining port-vs-reference delta is emission-side (L1). Reads the
+    /// dumps; writes the port PCM to /tmp/b7/ for the offline analysis.
     #[test]
     #[ignore]
     fn engine_table_through_port_ctl_matches_reference() {
-        for (word, slug) in [("banana", "banana"), ("hello", "hello")] {
+        for word in ["banana", "hello", "cafe", "cabana", "fox"] {
             let table = std::fs::read(format!(
                 "/tmp/b7/engine_events_p00_{word}.bin"
             ))
@@ -740,19 +742,10 @@ mod tests {
                 .map(|c| i16::from_le_bytes(*c))
                 .collect();
             // the frozen reference render of the same word
-            let refp = concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../..//svref/svwin/p00_Male_banana.wav"
-            );
-            let _ = slug;
-            let raw = std::fs::read(if word == "banana" {
-                refp.to_string()
-            } else {
-                format!(
-                    "{}/../../..//svref/svwin/p00_Male_{word}.wav",
-                    env!("CARGO_MANIFEST_DIR")
-                )
-            })
+            let raw = std::fs::read(format!(
+                "{}/../../..//svref/svwin/p00_Male_{word}.wav",
+                env!("CARGO_MANIFEST_DIR")
+            ))
             .expect("reference wav");
             let mut pos = 12usize;
             let mut data: Option<&[u8]> = None;
@@ -778,7 +771,6 @@ mod tests {
                     / x.len() as f64)
                     .sqrt()
             };
-            // the played event count: exit at the terminator or prev code 1|2
             let n = port.len().min(reff.len());
             let maxd = port[..n]
                 .iter()
@@ -797,7 +789,172 @@ mod tests {
         }
     }
 
-    /// B7 per-sample bisect: the engine's own banana table through
+    /// 001 emission diff (`--ignored --nocapture`): the PORT's fn+0x08
+    /// emission for one personality/word byte-diffed against the ENGINE's
+    /// own 0x20-byte table (the winedbg dump). Env: SV_PROBE_PID (default
+    /// 19 Choir Boy — the `twenty_personalities` RMS-floor outlier),
+    /// SV_PROBE_WORD (default hello). Classifies each diverging field so
+    /// the blocker names its stage (codes/durations = L1's streams; the
+    /// gain/amplitude/row/col bytes = this lane's preset row sync).
+    #[test]
+    #[ignore]
+    fn personality_emission_vs_engine_table() {
+        use crate::sv::engine::SvEngine;
+        use crate::sv::fn08;
+        use crate::sv::param::ParamId;
+
+        let pid: usize = std::env::var("SV_PROBE_PID")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(19);
+        let word = std::env::var("SV_PROBE_WORD").unwrap_or_else(|_| "hello".into());
+        let path = format!("/tmp/b7/engine_events_p{pid:02}_{word}.bin");
+        let Ok(engine_blob) = std::fs::read(&path) else {
+            panic!("no engine table dump at {path} (run /tmp/b7/dump_events.py first)");
+        };
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        eng.set_param(ParamId::Personality, pid as i32).expect("pid");
+        let ctx = eng.render_config();
+        let frames = eng.frames_text(&word).expect("frames");
+        let recs: Vec<crate::sv::PhonemeRecord> = frames
+            .iter()
+            .map(|f| {
+                let vowel =
+                    crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
+                let mut flags = if vowel { 0x80 } else { 0 };
+                if f.stress != 0 {
+                    flags |= 0x30;
+                }
+                crate::sv::PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags,
+                    context: crate::sv::engine_tables::t4_feature(f.code),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                }
+            })
+            .collect();
+        let classes: Vec<u16> = frames
+            .iter()
+            .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(
+                f.code,
+            ))))
+            .collect();
+        let port_events = fn08::emit_utterance(&recs, &ctx, &classes);
+        let engine_events: Vec<CtlEvent> = engine_blob
+            .as_chunks::<0x20>()
+            .0
+            .iter()
+            .map(CtlEvent::from_raw)
+            .collect();
+        println!(
+            "p{pid} {word}: port {} events, engine {} events (dump {path})",
+            port_events.len(),
+            engine_events.len(),
+        );
+        let n = port_events.len().min(engine_events.len());
+        let mut field_diffs: Vec<(&'static str, usize)> = Vec::new();
+        let bump = |name: &'static str, hits: &mut Vec<(&'static str, usize)>| {
+            match hits.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, c)) => *c += 1,
+                None => hits.push((name, 1)),
+            }
+        };
+        let raws = |ev: &CtlEvent| {
+            let mut b = [0u8; 0x20];
+            b[0x00] = ev.row_f1;
+            b[0x01] = ev.row_f3;
+            b[0x02] = ev.row_f2;
+            b[0x03] = ev.row_p4;
+            b[0x04] = ev.row_p5;
+            b[0x06] = ev.cols_f;
+            b[0x07] = ev.cols_tilt;
+            b[0x08] = ev.cols_p;
+            b[0x09] = ev.row_noise;
+            b[0x0a] = ev.dur;
+            b[0x0b] = ev.code;
+            b[0x0d] = ev.wave_a;
+            b[0x0e] = ev.wave_b;
+            b[0x0f] = ev.wave_mix;
+            b[0x10] = ev.gain_idx;
+            b[0x11] = ev.amp_a_idx;
+            b[0x12] = ev.amp_b_idx;
+            b[0x13] = ev.noise_gain_idx;
+            b[0x14] = ev.col_noise;
+            b[0x17] = ev.flags;
+            b[0x18..0x1a].copy_from_slice(&ev.pitch.to_le_bytes());
+            b[0x1b] = ev.seq;
+            b[0x1c..0x1e].copy_from_slice(&ev.w1c.to_le_bytes());
+            b[0x1e..0x20].copy_from_slice(&ev.w1e.to_le_bytes());
+            b
+        };
+        for i in 0..n {
+            let pe = raws(&port_events[i]);
+            let ee = raws(&engine_events[i]);
+            if pe == ee {
+                continue;
+            }
+            let names = [
+                ("row_f1", 0x00), ("row_f3", 0x01), ("row_f2", 0x02),
+                ("row_p4", 0x03), ("row_p5", 0x04), ("cols_f", 0x06),
+                ("cols_tilt", 0x07), ("cols_p", 0x08), ("row_noise", 0x09),
+                ("dur", 0x0a), ("code", 0x0b), ("wave_a", 0x0d), ("wave_b", 0x0e),
+                ("wave_mix", 0x0f), ("gain_idx", 0x10), ("amp_a_idx", 0x11),
+                ("amp_b_idx", 0x12), ("noise_gain_idx", 0x13), ("col_noise", 0x14),
+                ("flags", 0x17), ("pitch", 0x18), ("seq", 0x1b),
+                ("w1c", 0x1c), ("w1e", 0x1e),
+            ];
+            let mut fields = String::new();
+            for (name, off) in names {
+                let w = &pe[off..off + if name == "pitch" || name == "w1c" || name == "w1e" { 2 } else { 1 }];
+                let e = &ee[off..off + w.len()];
+                if w != e {
+                    bump(name, &mut field_diffs);
+                    fields.push_str(&format!(" {name} {w:02x?}≠{e:02x?}"));
+                }
+            }
+            if i < 24 || field_diffs.iter().map(|(_, c)| c).sum::<usize>() < 60 {
+                println!("  [{i}] port {} vs engine {}", hexs(&pe), hexs(&ee));
+                if !fields.is_empty() {
+                    println!("       {fields}");
+                }
+            }
+        }
+        println!("field divergence counts:");
+        for (name, c) in &field_diffs {
+            println!("  {name}: {c}/{n}");
+        }
+    }
+
+    /// byte-row helper for the emission probe (space-separated hex).
+    fn hexs(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    }
+
+    /// 001 level census (`--ignored --nocapture`): every Win16 preset's
+    /// hello RMS (raw i16 units) under the TRUE resonator law — the
+    /// calibration data for the completeness floor in
+    /// `twenty_personalities_render_distinct_audio` (its 0.005 floor was
+    /// set under the L10 chained resonator, which inflated level for hot
+    /// emission bytes; the engine's own Choir Boy reference renders at
+    /// RMS 1632 while the port's emission diverges — see the p19 probe).
+    #[test]
+    #[ignore]
+    fn level_census_all_personalities() {
+        use crate::sv::engine::{SvEngine, VoiceEngine, VoiceSpec};
+        use crate::sv::param::ParamId;
+        for (idx, preset) in crate::sv::presets::PRESETS_WIN16.iter().enumerate() {
+            let mut eng = SvEngine::new();
+            eng.set_param(ParamId::Personality, idx as i32).expect("pid");
+            let a = eng.speak("hello", &VoiceSpec::default()).expect("render");
+            let rms = (a.samples.iter().map(|s| s * s).sum::<f32>() / a.samples.len() as f32)
+                .sqrt();
+            println!("p{:02} {:12} rms {:.5} (raw {:.0})", idx, preset.name, rms, rms * 32768.0);
+        }
+    }
+
     /// `sample_parts` — `(chain_in, branch_dx2, mix)` per core sample for
     /// the first 300 samples, beside the reference PCM. Whichever column
     /// diverges first names the stage (excitation/gain/tilt vs resonator
