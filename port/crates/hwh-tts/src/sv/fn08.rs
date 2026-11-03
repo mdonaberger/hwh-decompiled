@@ -271,6 +271,28 @@ pub struct Fn08Emitter {
     s_class_dec: Option<u8>,
     frame_seq: u8,
     token_flags: u8,
+    /// [esp+0x34] the per-record flag-byte seed: 0x10 when R.ctx bit 15
+    /// (byte[0x1c252071]&0x80) is set, else 0 (SVENG32 0x1c204e42-0x1c204e63).
+    flag_seed: u8,
+    /// [0x1c252069] the +0x1a selector byte carried between frames
+    /// (the fallback `sel == 0 → keep previous` reads it; seeded 1 at the
+    /// fn08 init, 0x1c204a15).
+    sel_prev: u8,
+    /// the current record's frame count (the §1.8 second-half test
+    /// `(F >> 1) < k` reads F, 0x1c205aaa-0x1c205ab9).
+    cur_frames: usize,
+    /// the current record's ctx dword (the §1.8 selector gate reads
+    /// dword[0x1c252070] = P.ctx & 0xc0100000).
+    cur_ctx: u32,
+    /// word[esp+0x10] — the +0x1e param word every event carries. The slot
+    /// is never written by fn08 (full-region scan 0x1c2046c0..0x1c205f30:
+    /// no writer); its stable per-utterance value across all 9 captured
+    /// engine tables equals the allocated table extent plus 8:
+    /// `0x20 * (4 + Σ (dur+4)>>3 over ALL ring records) + 8`
+    /// (the allocator's `(4 + Σ rendered frames)` calloc, fn+0x00
+    /// .text+0x6790; captures: hello 0x0f08, banana/cabana 0x1108,
+    /// cafe 0x10a8, fox 0x1188, p09 ×3 identical, p19 hello 0x15e8).
+    w1e_word: u16,
 }
 
 impl Default for Fn08Emitter {
@@ -301,7 +323,32 @@ impl Fn08Emitter {
             s_class_dec: None,
             frame_seq: 0,
             token_flags: 0,
+            flag_seed: 0,
+            sel_prev: 1, // 0x1c204a15
+            cur_frames: 0,
+            cur_ctx: 0,
+            w1e_word: 0,
         }
+    }
+
+    /// The B-slew state seeds (SVENG32 0x1c204969-0x1c20499b, the one-time
+    /// init): `esp38 = sx16(ctx.w(0x9c))`, `esp3c = ctx.w(0xa0)`,
+    /// `esp40 = ctx.w(0x9e)`, `esp44 = ctx.w(0xa2)` — the slews START on
+    /// their targets, which is why the engine's +0x03/+0x04/+0x08 bytes
+    /// are per-personality CONSTANTS from the first event
+    /// (q32(esp38)/q32(esp3c)/(q8b(esp40+4)<<4)|q8b(esp44+4)).
+    pub fn arm_slew_seeds(&mut self, ctx: &Ctx) {
+        self.slew_amp_b1 = i32::from(ctx.b1_amp);
+        self.slew_amp_b2 = i32::from(ctx.b2_amp);
+        self.slew_bw_b1 = i32::from(ctx.b1_bw);
+        self.slew_bw_b2 = i32::from(ctx.b2_bw);
+    }
+
+    /// The utterance's +0x1e word (see `w1e_word`'s doc): the allocated
+    /// event-table extent `0x20 * (4 + Σ frames)` plus 8.
+    pub fn set_w1e(&mut self, total_frames: usize) {
+        self.w1e_word = u16::try_from(32usize.saturating_mul(4 + total_frames) + 8)
+            .unwrap_or(u16::MAX);
     }
 
     /// The per-phoneme default reset (SVENG32 0x1c204c1d-0x1c204c43, run
@@ -357,6 +404,11 @@ impl Fn08Emitter {
         self.voiced = ctx_dword & 0x8000 != 0;
         self.emphasis = emphasis;
         self.s_class_dec = s_class;
+        // [esp+0x34]: 0x10 when byte[0x1c252071]&0x80 (R.ctx bit 15), else 0
+        // (SVENG32 0x1c204e42-0x1c204e63; the nasal records' events carry
+        // flag bit 4 — the captured N runs' 0x15 first-event bytes).
+        self.flag_seed = if self.voiced { 0x10 } else { 0 };
+        self.cur_ctx = ctx_dword;
     }
 
     /// The per-phoneme target load (0x1c201b80 + the arm 0x1c203010).
@@ -1092,6 +1144,12 @@ impl Fn08Emitter {
         if f == 0 || f > FRAME_BUF_WORDS {
             return;
         }
+        // the per-record resets (SVENG32 0x1c2046c3 zeroes [esp+0x44] at
+        // fn08 entry = the frame-loop's [esp+0x54] seq counter, and
+        // 0x1c204dde/0x1c204f27 zero [esp+0x16] the frame index — the
+        // captured engine seq bytes restart at 0 for EVERY record run).
+        self.frame_seq = 0;
+        self.cur_frames = f;
         let fi = f as i32;
         for s in 0..17 {
             let rec = &self.recs[s];
@@ -1410,19 +1468,55 @@ impl Fn08Emitter {
         let x13 = i32::from(self.bufs[slot::AK][k]) * 2 + 0x5c;
         e[0x13] = u8::try_from(x13.max(0)).unwrap_or(0xff);
         e[0x14] = q8t(tl + 4, &T206304) << 4;
-        // +0x17: the token flag byte (8/0x20 OR'd by pitch tokens; the tail
-        // adds 1 | flags&0x100<<1.. on the phoneme's FIRST event — the
-        // caller applies that via `first_flags`).
-        e[0x17] = self.token_flags;
+        // +0x17: the flag byte = [esp+0x34] verbatim (0x1c205d7e-0x1c205d9a:
+        // `mov cl,[esp+0x34]; mov [edx+0x17],cl`) — the per-record seed
+        // (0x10 nasal / 0) plus the token bits (8/0x20, OR'd by the token
+        // handlers; the one-shot clear 0x1c205ddc-0x1c205df3 strips them
+        // after the frame). The first-event bits (1 | 2 | 4) ride the fn08
+        // record TAIL (0x1c205eeb-0x1c205f1b) — the caller applies those
+        // via `first_flags`.
+        e[0x17] = self.token_flags | self.flag_seed;
         self.token_flags = 0; // one-shot (0x1c205ddc-0x1c205df3)
+        // +0x1a: the next-phoneme selector (0x1c205b0d-0x1c205b18 reads
+        // byte[0x1c252069]; §1.8 0x1c205a9e-0x1c205b08 computes it: first
+        // half of the phoneme (or R.ctx & 0xc0100000 clear) →
+        // T4[code][0x17]; past the midpoint with the bits set →
+        // T4[code+1][0x17]; 0 → keep the previous byte, seeded 1).
+        {
+            let sel_table = |c: u16| -> u8 {
+                super::engine_tables::T4_SEL
+                    [usize::from(c).min(super::engine_tables::T4_SEL.len() - 1)]
+            };
+            let code16 = u16::from(code);
+            let mut sel = if self.cur_ctx & 0xc010_0000 != 0
+                && (self.cur_frames >> 1) < k
+            {
+                sel_table(code16.wrapping_add(1))
+            } else {
+                sel_table(code16)
+            };
+            if sel == 0 {
+                sel = self.sel_prev;
+            }
+            self.sel_prev = sel;
+            e[0x1a] = sel;
+        }
+        // +0x1c/+0x1e: the token payload words (0x1c205d60-0x1c205d8c:
+        // `mov di,[esp+0x10] → [edx+0x1e]`, `mov ax,[esp+0x12] →
+        // [edx+0x1c]`). fn08 never writes the stack slot; the stable
+        // per-utterance value across the 9 captured tables is the
+        // allocated table extent + 8 (see `w1e_word`), w1c = 0.
+        e[0x1c] = 0;
+        e[0x1d] = 0;
+        let w1e = self.w1e_word.to_le_bytes();
+        e[0x1e] = w1e[0];
+        e[0x1f] = w1e[1];
         // +0x18: the style law (0x1c205daa-0x1c205dd5). Style 2 stores
         // ctx+0x46 verbatim; the §7 rescale turns the Hz-domain value into
         // the period word at this store.
         let pw: u16 = if ctx.style == 2 { raw_pitch(ctx.pitch) } else { 0 };
         e[0x18] = (pw & 0xff) as u8;
         e[0x19] = (pw >> 8) as u8;
-        e[0x1a] = 0; // the T1[·][0x17] selector — feeds only the flag-gated
-                     // 0x3f0 side channel, no PCM effect [VERIFY-1a-selector]
         e[0x1b] = self.frame_seq;
         self.frame_seq = self.frame_seq.wrapping_add(1);
         CtlEvent::from_raw(&e)
@@ -1611,9 +1705,29 @@ pub fn emit_utterance(
     classes: &[u16],
 ) -> Vec<CtlEvent> {
     let mut em = Fn08Emitter::new();
+    // the B-slew seeds (0x1c204969-0x1c20499b): the slews START on the ctx
+    // targets — the engine's +0x03/+0x04/+0x08 bytes are personality
+    // constants from event 0.
+    em.arm_slew_seeds(ctx);
+    // the +0x1e word: 0x20*(4 + Σ frames over ALL ring records) + 8 (see
+    // `w1e_word`'s doc). EVERY record counts — the skipped prefix
+    // silences included (the allocator's count).
+    let total_frames: usize = phonemes
+        .iter()
+        .map(|r| usize::from(super::record::duration_to_frames(r.duration_ms)))
+        .sum();
+    em.set_w1e(total_frames);
     let mut out: Vec<CtlEvent> = Vec::new();
     let mut first = true;
-    for (ri, rec) in phonemes.iter().enumerate() {
+    // The CTL driver's record walk starts at ring+2*0x1a (SVctl32
+    // 0x1c007d97-0x1c007dc5: `mov eax,[esi+0x1c]` seeds R-2/R-1 there and
+    // `edi += 0x1a` makes the FIRST fn08 call's center ring[3]) — i.e. the
+    // builder-prefix records 1 and 2 (the port's Frames[0..2]: the leading
+    // code-0 and the FIRST silence) never run fn08; the walk emits from the
+    // SECOND leading silence. Confirmed by every captured table: exactly
+    // ONE 15-event 0x1b run precedes the phones, and the w1e extent still
+    // counts BOTH (the allocator's Σ).
+    for (ri, rec) in phonemes.iter().enumerate().skip(2) {
         if rec.code == super::record::CODE_END {
             break; // the pad: re-arms the init, emits nothing
         }
@@ -1689,7 +1803,9 @@ pub fn emit_utterance(
         let mut state = super::pitch_reader::ReaderState::default();
         let mut rctx = ctx.clone();
         let mut idx = 0usize;
-        for (ri, rec) in phonemes.iter().enumerate() {
+        // the same walk geometry as the emitter (the anchor reader runs
+        // from the fn08 record tail, 0x1c205e82 — the walked records only).
+        for (ri, rec) in phonemes.iter().enumerate().skip(2) {
             if rec.code == super::record::CODE_END {
                 break;
             }

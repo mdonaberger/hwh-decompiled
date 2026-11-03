@@ -123,6 +123,9 @@ pub struct CtlEvent {
     pub flags: u8,
     /// [+0x18] pitch word — the phase increment = v << 9 (0x1c205daa-0x1c006b74).
     pub pitch: u16,
+    /// [+0x1a] the next-phoneme selector byte (0x1c205b0d-0x1c205b18 from
+    /// byte[0x1c252069]; §1.8 — T4[code][0x17] with the carry fallback).
+    pub sel_1a: u8,
     /// [+0x1b] event sequence counter (0x1c205d9d-0x1c205da7).
     pub seq: u8,
     /// [+0x1c] param word (esp+0x12; token 0x334 target).
@@ -160,6 +163,7 @@ impl CtlEvent {
             col_noise: b[0x14],
             flags: b[0x17],
             pitch: u16::from_le_bytes([b[0x18], b[0x19]]),
+            sel_1a: b[0x1a],
             seq: b[0x1b],
             w1c: u16::from_le_bytes([b[0x1c], b[0x1d]]),
             w1e: u16::from_le_bytes([b[0x1e], b[0x1f]]),
@@ -820,17 +824,14 @@ mod tests {
         let recs: Vec<crate::sv::PhonemeRecord> = frames
             .iter()
             .map(|f| {
-                let vowel =
-                    crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                let mut flags = if vowel { 0x80 } else { 0 };
-                if f.stress != 0 {
-                    flags |= 0x30;
-                }
+                // the +0x16 flag words ride the Frame (the expander's flag
+                // passes) — the fn+0x08 window laws + first_event_flags
+                // need the real bits, not the vowel|stress approximation.
                 crate::sv::PhonemeRecord {
                     code: f.code,
                     duration_ms: f.duration_ms,
                     stress: f.stress,
-                    flags,
+                    flags: f.flags,
                     context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }
@@ -885,6 +886,7 @@ mod tests {
             b[0x14] = ev.col_noise;
             b[0x17] = ev.flags;
             b[0x18..0x1a].copy_from_slice(&ev.pitch.to_le_bytes());
+            b[0x1a] = ev.sel_1a;
             b[0x1b] = ev.seq;
             b[0x1c..0x1e].copy_from_slice(&ev.w1c.to_le_bytes());
             b[0x1e..0x20].copy_from_slice(&ev.w1e.to_le_bytes());
@@ -903,12 +905,13 @@ mod tests {
                 ("dur", 0x0a), ("code", 0x0b), ("wave_a", 0x0d), ("wave_b", 0x0e),
                 ("wave_mix", 0x0f), ("gain_idx", 0x10), ("amp_a_idx", 0x11),
                 ("amp_b_idx", 0x12), ("noise_gain_idx", 0x13), ("col_noise", 0x14),
-                ("flags", 0x17), ("pitch", 0x18), ("seq", 0x1b),
+                ("flags", 0x17), ("pitch", 0x18), ("sel_1a", 0x1a), ("seq", 0x1b),
                 ("w1c", 0x1c), ("w1e", 0x1e),
             ];
             let mut fields = String::new();
             for (name, off) in names {
-                let w = &pe[off..off + if name == "pitch" || name == "w1c" || name == "w1e" { 2 } else { 1 }];
+                let w = &pe[off..off
+                    + if matches!(name, "pitch" | "w1c" | "w1e") { 2 } else { 1 }];
                 let e = &ee[off..off + w.len()];
                 if w != e {
                     bump(name, &mut field_diffs);

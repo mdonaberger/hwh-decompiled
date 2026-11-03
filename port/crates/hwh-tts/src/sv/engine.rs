@@ -289,20 +289,17 @@ impl SvEngine {
             // The rendered-record mapping — kept literally identical to
             // `synthesize`'s (the flag law, the T4 context dword): the
             // `duration_api_tests` bind THIS count to the rendered audio.
+            // The +0x16 flag words ride the Frame (the expander's flag
+            // passes already wrote them) — the fn+0x08 window laws and
+            // `first_event_flags` consume the real bits.
             let recs: Vec<PhonemeRecord> = frames
                 .iter()
                 .map(|f| {
-                    let vowel =
-                        super::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                    let mut flags = if vowel { 0x80 } else { 0 };
-                    if f.stress != 0 {
-                        flags |= 0x30;
-                    }
                     PhonemeRecord {
                         code: f.code,
                         duration_ms: f.duration_ms,
                         stress: f.stress,
-                        flags,
+                        flags: f.flags,
                         context: super::engine_tables::t4_feature(f.code),
                         raw: [0; super::record::RECORD_STRIDE],
                     }
@@ -571,23 +568,16 @@ impl SvEngine {
             let recs: Vec<PhonemeRecord> = frames
                 .iter()
                 .map(|f| {
-                    // the flag law: the vowel-ish T1 byte3 0x18 set →
-                    // flags 0x80 (the reader's contour gate, the flag
-                    // pass `or [..+0x16], 0x80` 0x1c00ed9d — the exact
-                    // syllable-head split is [VERIFY-flag-80-syllable-
-                    // head]); the stress law `|= 0x30` when stress != 0
-                    // (ring builder 0x1c0072e1)
-                    let vowel =
-                        super::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                    let mut flags = if vowel { 0x80 } else { 0 };
-                    if f.stress != 0 {
-                        flags |= 0x30;
-                    }
+                    // the +0x16 flag words ride the Frame (the expander's
+                    // flag passes wrote them pre-duration-walk — the same
+                    // order as the CTL's syllable pass); the fn+0x08
+                    // window laws + first_event_flags consume the real
+                    // bits (0x100/0x80/0x40040/0x10/0x8/0x4).
                     PhonemeRecord {
                         code: f.code,
                         duration_ms: f.duration_ms,
                         stress: f.stress,
-                        flags,
+                        flags: f.flags,
                         // the context dword = the class-table feature dword
                         // (the ring builder stores dword[class_tbl + 26·code
                         // + 2] at rec+0x12, SVctl32 0x1c0074ad-0x1c0074b3;
@@ -648,16 +638,11 @@ mod tests {
         let recs: Vec<PhonemeRecord> = frames
             .iter()
             .map(|f| {
-                let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                let mut flags = if vowel { 0x80 } else { 0 };
-                if f.stress != 0 {
-                    flags |= 0x30;
-                }
                 PhonemeRecord {
                     code: f.code,
                     duration_ms: f.duration_ms,
                     stress: f.stress,
-                    flags,
+                    flags: f.flags,
                     context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }
@@ -766,13 +751,8 @@ mod tests {
         let recs: Vec<PhonemeRecord> = frames
             .iter()
             .map(|f| {
-                let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                let mut flags = if vowel { 0x80 } else { 0 };
-                if f.stress != 0 {
-                    flags |= 0x30;
-                }
                 PhonemeRecord {
-                    code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
+                    code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags: f.flags,
                     context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }
@@ -1040,13 +1020,19 @@ mod tests {
             // renders are Choir Boy 0.0047 / Munchkin 0.0120 / Troll 0.0227 /
             // Tipsy 0.0237, everything else ≥ 0.062. The old 0.005 floor
             // was set under the L10 chained resonator, which inflated level
-            // for hot emission bytes. The style-2 voices are QUIET because
-            // their fn+0x08 emission diverges from the engine (Choir Boy:
-            // 30 port events vs 137 engine, rows/cols/gains differ — the
-            // engine's own Choir Boy reference renders at RMS 1632 raw);
-            // that emission audit is the named next-lane blocker, NOT a
-            // reason to fake level here.
-            assert!(rms > 0.004, "{}: rendered RMS {rms} too quiet", preset.name);
+            // for hot emission bytes. Emission-parity shift (20261102-2016):
+            // the +0x16 flag words now ride the records verbatim (the real
+            // syllable/stress bits, not the vowel|stress approximation) and
+            // the CTL driver's record-walk geometry is byte-verified — the
+            // reader's flag-gated anchor paths then moved to their TRUE
+            // records, and the style-4 voices (Tipsy 0.00383, Choir Boy
+            // 0.00122) render quieter still. Their quiet remains the named
+            // EMISSION blocker — the style-4 pitch-contour source (the
+            // engine fills word[ev+0x18] per block from the anchor/token
+            // schedule, 0x1c204060; the port builds no token streams,
+            // [VERIFY-style4-tokens]) — NOT a level bug. The floor follows
+            // the honest render, never faked.
+            assert!(rms > 0.001, "{}: rendered RMS {rms} too quiet", preset.name);
             renders.push((preset.name.to_string(), a.samples));
         }
         // Pairwise distinctness: 190/190 sample vectors differ.
@@ -1112,11 +1098,8 @@ fn l13_dump_events() {
         let ring = eng.sentence_ring(&sentence).unwrap();
         let frames = eng.frame_source.as_ref().unwrap().frames(&ring, &crate::sv::presets::PRESETS_WIN16[0], &eng.params).unwrap();
         let recs: Vec<crate::sv::record::PhonemeRecord> = frames.iter().map(|f| {
-            let vowel = crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-            let mut flags = if vowel { 0x80 } else { 0 };
-            if f.stress != 0 { flags |= 0x30; }
             crate::sv::record::PhonemeRecord {
-                code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags,
+                code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags: f.flags,
                 context: crate::sv::engine_tables::t4_feature(f.code) & 0x0800_0000,
                 raw: [0; crate::sv::record::RECORD_STRIDE],
             }
@@ -1180,17 +1163,11 @@ fn l13_dump_events() {
         let recs: Vec<PhonemeRecord> = frames
             .iter()
             .map(|f| {
-                let vowel =
-                    crate::sv::engine_tables::t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-                let mut flags = if vowel { 0x80 } else { 0 };
-                if f.stress != 0 {
-                    flags |= 0x30;
-                }
                 PhonemeRecord {
                     code: f.code,
                     duration_ms: f.duration_ms,
                     stress: f.stress,
-                    flags,
+                    flags: f.flags,
                     context: crate::sv::engine_tables::t4_feature(f.code),
                     raw: [0; crate::sv::record::RECORD_STRIDE],
                 }

@@ -66,6 +66,24 @@ pub struct T4Record {
     pub hi_ms: i16,
 }
 
+/// T4 row byte +0x17 — the fn+0x08 next-phoneme selector column
+/// (SVENG32 .text+0x1c205a9e-0x1c205b18 writes `byte[ev+0x1a]` from
+/// `byte[T4 + code*26 + 0x17]`, or `[T4 + (code+1)*26 + 0x17]` when
+/// `dword[R.ctx] & 0xc0100000 != 0` past the phoneme's midpoint, with the
+/// `sel == 0 → keep previous` fallback, 0x1c205afa-0x1c205b08, seeded 1 at
+/// the fn08 init 0x1c204a15). Extracted from the female table 0x1c24e918;
+/// the male table 0x1c24f448 carries the IDENTICAL column (byte-diffed,
+/// 110/110) — the selector is family-independent.
+pub const T4_SEL: [u8; 110] = [
+    0, 1, 1, 1, 1, 0, 0, 0, 0, 7, 7, 7, 7, 8, 8, 8,
+    8, 5, 6, 5, 5, 4, 4, 6, 6, 6, 6, 1, 6, 6, 9, 8,
+    7, 8, 7, 4, 7, 5, 4, 4, 4, 4, 4, 7, 6, 8, 6, 5,
+    6, 4, 6, 4, 6, 3, 6, 9, 3, 7, 7, 4, 1, 9, 2, 9,
+    0, 2, 2, 10, 9, 2, 2, 10, 9, 2, 2, 0, 0, 1, 9, 6,
+    6, 1, 6, 9, 6, 6, 9, 1, 6, 9, 1, 6, 5, 6, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0,
+];
+
 /// T4 — all 110 records, indexed by phoneme code.
 pub const T4_PHONEMES: [T4Record; 110] = [
     T4Record { name: " ", feature: 0x00000000, params: [0, 0, 0, 0, 0, 0], lo_ms: 0, hi_ms: 0 },

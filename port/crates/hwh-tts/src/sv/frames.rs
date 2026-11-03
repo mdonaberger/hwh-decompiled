@@ -518,6 +518,11 @@ pub struct Frame {
     pub frame_count: u16,
     /// The record's stress field (+0x10).
     pub stress: u16,
+    /// The record's +0x16 prosody-flag word (the syllable/stress passes'
+    /// output — the fn+0x08 window laws and `first_event_flags` consume
+    /// it: bits 0x100/0x80 → event-flag bytes 2/4, 0x40040 gates the
+    /// nasal hold/len law, 0x10 the +0x16 tests).
+    pub flags: u32,
     /// The T4 per-phoneme targets (F1 F2 F3 + three bandwidth/amplitude
     /// words — order [VERIFY-t4-param-order]).
     pub params: [i16; 6],
@@ -634,6 +639,7 @@ impl SvFrameExpander {
                 duration_ms: dur as u16,
                 frame_count: super::record::duration_to_frames(dur as u16),
                 stress: rec.stress,
+                flags: rec.flags,
                 params: t4.params,
                 slots: frame_slots(t4),
             });

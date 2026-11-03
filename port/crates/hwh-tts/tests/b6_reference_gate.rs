@@ -304,17 +304,20 @@ fn f0_scale_gate() {
     }
     // (3) the event-law band: every non-zero event pitch word (post-prep,
     // what the DSP consumes) maps into the reader's own anchor range —
-    // [w0 × 106/110 (the −4 sweep floor), w0 × (110 + range×60/100)/110
-    // (the arg cap cc = 0x37+0x1f → arg ≤ 170)] widened by the row's own
-    // jitter law max (±127 × w9 / 8192). A rescale regression (word↔Hz
-    // scale slip) pushes event Hz ~5.3× out of this band instantly.
+    // [w0 × 96/110 (the −4 sweep floor further lowered by the §3.4
+    // unflagged lead-in's `state.a − 0xa` arg, 0x1c203d0b-0x1c203d46 —
+    // the emission-parity flag fix routed a Child cabana anchor through
+    // that path at arg 105), w0 × (110 + range×60/100)/110 (the arg cap
+    // cc = 0x37+0x1f → arg ≤ 170)] widened by the row's own jitter law
+    // max (±127 × w9 / 8192). A rescale regression (word↔Hz scale slip)
+    // pushes event Hz ~5.3× out of this band instantly.
     for (pid, slug) in [(0usize, "Male"), (3, "Child"), (14, "Munchkin")] {
         let eng = engine_in_reference_generation(pid);
         let ctx = eng.render_config();
         let w0 = f64::from(ctx.pitch);
         let range = f64::from(ctx.range);
         let jmax = 127.0 * f64::from(ctx.jitter) / 8192.0;
-        let lo = w0 * 106.0 / 110.0 * (1.0 - jmax);
+        let lo = w0 * 96.0 / 110.0 * (1.0 - jmax);
         let hi = w0 * (110.0 + range * 60.0 / 100.0) / 110.0 * (1.0 + jmax);
         for word in WORDS {
             let recs = records_of(&eng, word);
