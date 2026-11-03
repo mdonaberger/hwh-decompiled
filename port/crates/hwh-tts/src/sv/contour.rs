@@ -28,8 +28,9 @@
 //! Stage order per utterance (0x1c00f460 body 0x1c00f47c-0x1c00f4ff):
 //! pre-scan 0x1c00f550 → (stressed != 0) A 0x1c00f650, B 0x1c00f6b0,
 //! C 0x1c00f8a0, D 0x1c00fa10 → E 0x1c00fd50 (unconditional) → the fill +
-//! cascade 0x1c00fdf0 → the pursuit pass 0x1c0102f0 → the tail pass
-//! 0x1c010200. The reader then eats c8/cc/d0/dc.
+//! cascade 0x1c00fdf0, whose loop tail FALLS THROUGH into the tail pass
+//! 0x1c010200 (no call sites — it is the fill's exit path) → the pursuit
+//! pass 0x1c0102f0. The reader then eats c8/cc/d0/dc.
 //!
 //! Ground truth: `.omc/org/20261103-0847/evidence/engine_streams/` (the
 //! winedbg A/B/C snapshots — post-allocator / post-writers / final) and
@@ -134,8 +135,13 @@ pub fn allocate(n: usize) -> ContourArena {
 pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u16) {
     let n = a.c8.len() - 3;
     // ---- Walk A — 0x1c00eee0 (verbatim from pitch_reader) ----
+    // the feature dwords ride the sentence-row table
+    // dword[[rec+8]+0x1c][code] — CAPTURE-PINNED to 0x1c24c010 =
+    // T1_FEATURES (stage banana a_head, t1rec_base; 0x1c00ef10-0x1c00ef36
+    // tests byte3&4 / byte2&8 on THAT table — the 0x80 voiced ORs land
+    // exactly where it says, e.g. the slots before the 0x04 marker)
     let feat_of = |r: &PhonemeRecord| -> u32 {
-        super::engine_tables::T4_PHONEMES[usize::from(r.code).min(109)].feature
+        super::engine_tables::t1_feature(u32::from(r.code))
     };
     let mut cur: usize = 0;
     for (i, r) in records.iter().enumerate() {
@@ -930,54 +936,63 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
     }
 }
 
-/// The pursuit pass — 0x1c0102f0. Per walked slot: the record walker sits
-/// on the utterance's FIRST flagged record (aligned once at the head,
-/// 0x1c01033e-0x1c010350 — it never advances past a flagged record);
-/// classify it `t1 = feat&2 && !(feat&0x8000000)`, `t2 = feat&2 &&
-/// (feat&0x8000000)` (0x1c010351-0x1c010385). A stressed slot: on t1
-/// `cc[k] += (20·cc[k] − 1050)/100` (0x1c0103b8-0x1c0103ce);
-/// `w = t1 ? 0x50 : (t2 ? 0x14 : 0)` (0x1c0103d0-0x1c0103e2) and
-/// `c8[k] += w%·(cc[k] − c8[k])` (0x1c0103e7-0x1c010413); then, when the
-/// NEXT e0 byte is unstressed (0x1c01041b), the record lookahead from the
-/// next record until flags&0x88 with sticky t1/t2-ors picks the d0 gain
-/// (0x42 / 0x14 / 0x32, 0x1c010421-0x1c01047e), else 0x14 directly
-/// (0x1c010467-0x1c01047b); `d0[k] += gain%·(cc[k] − d0[k])`
-/// (0x1c010480-0x1c0104b1). An unstressed slot:
-/// `d0[k] += (cc[k] − d0[k])/2` (0x1c01038e-0x1c0103af).
+/// The pursuit pass — 0x1c0102f0 (fully transcribed from the disassembly
+/// AND register-captured at 0x1c010385, banana+hello). Head
+/// (0x1c01033e-0x1c010350): the record walker (= word[arena+0xf6], the
+/// pass-loop-persistent pointer) advances to the utterance's first
+/// flagged record. Classification (0x1c010351-0x1c010385): `feat =
+/// T1_FEATURES[code]` — the capture pinned the live table
+/// `dword[[rec+8]+0x1c]` to 0x1c24c010, byte-identical to the port's
+/// `T1_FEATURES` — with `t1 = feat&2 && !(feat&0x0800_0000)` (ebx),
+/// `t2 = feat&2 && (feat&0x0800_0000)` (ecx). Per walked slot k:
+/// - unstressed (0x1c01038e-0x1c0103af): `d0[k] += (50·(cc[k]−d0[k])+50)/100`
+///   (the `lea ×5; lea ×5; add` /100 chain, round-half-up);
+/// - stressed (0x1c0103b4-0x1c010413): t1 pulls
+///   `cc[k] += (20·cc[k]−1050)/100`; `W = t1 ? 0x50 : (t2 ? 0x14 : 0)`
+///   (0x1c0103d0-0x1c0103e2: `cmp ecx,1; adc ebp,−1; and ebp,0x14` —
+///   t2 → CF=0 → −1 → 0x14, t2 clear → CF=1 → 0; ebx → 0x50);
+///   `c8[k] += W%·(cc[k]−c8[k])`;
+/// - the d0 gain (0x1c010415-0x1c01047e): the lookahead re-walks from the
+///   record AFTER the aligned one (0x1c010407 `lea ebx,[esi+0x1a]`),
+///   classifying each record with the same predicates until — AFTER
+///   classifying it — a record's flags carry 0x88 (0x1c010461). or_t2 is
+///   seeded 1 (0x1c01040e) as a STICKY-AND (the first record lacking
+///   feat&2&bit27 kills it, 0x1c010446-0x1c01045a); or_t1 is the
+///   sticky-OR of t1 (0x1c010424-0x1c010441); the next-slot-stressed
+///   path keeps the seed (ecx=0, edx=1 → 0x14);
+///   `gain = or_t1 ? 0x42 : or_t2 ? 0x14 : 0x32` (0x1c010467-0x1c01047b,
+///   ALL THREE ARMS LIVE — hello slot 0 walks {EH,L,OW}, all bit1-clear
+///   → 0x32);
+///   `d0[k] += gain%·(cc[k]−d0[k])` (0x1c010480-0x1c0104b1).
 pub(crate) fn pursuit_pass(a: &mut ContourArena, records: &[PhonemeRecord]) {
     let n = a.c8.len() - 3;
     let count = i32::from(a.walked);
     if count == 0 {
         return; // 0x1c010336-0x1c010338
     }
-    let feat_of = |r: &PhonemeRecord| -> u32 {
-        super::engine_tables::T4_PHONEMES[usize::from(r.code).min(109)].feature
-    };
-    // the sentence-list walker = the utterance's first flagged record
-    let first_flagged = records
+    // the head alignment (0x1c01033e-0x1c01034f): the first flagged record
+    let first_flagged_idx = records
         .iter()
-        .find(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END);
-    // [VERIFY-sentence-row-feature-table]: the pursuit reads the feature
-    // dword at [[row+8]+0x1c] of the SENTENCE-LIST row — a different block
-    // than the phoneme T1 (T1[EH] bit1 = 0 yet the capture shows the t1
-    // pull +2 and W = 0x50 on hello). The capture-derived classing: vowel
-    // rows are t1-class.
-    let _ = first_flagged;
-    let t1 = first_flagged.is_some_and(|r| {
-        super::engine_tables::t4_feature(r.code) & 0x1000_0000 != 0
-    }) || first_flagged.is_some_and(|r| {
-        matches!(r.code, 0x09..=0x17 | 0x27 | 0x1b)
+        .position(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END);
+    let (t1, t2) = first_flagged_idx.map_or((false, false), |i| {
+        classify_sentence(records[i].code)
     });
-    let t2 = false;
     let k_max = usize::from(a.walked).min(n + 2);
     for k in 0..k_max {
         let e = a.e0[k];
         if e & 0x20 != 0 {
+            // 0x1c0103b4-0x1c0103ce: the t1 pull
             if t1 {
                 let v = zx(&a.cc, k);
                 let add = (20 * v - 1050) / 100; // 0x1c0103c4-0x1c0103cb
                 a.cc[k] = (v + add) as u8;
             }
+            // 0x1c0103d0-0x1c0103e2: W = t1 ? 0x50 : (t2 ? 0x14 : 0).
+            // The `cmp ecx,1; adc ebp,-1; and ebp,0x14` idiom: t2 → CF=0
+            // → ebp = 0 + (-1) + 0 = -1 → 0x14; t2 clear → CF=1 → ebp = 0
+            // → 0x00; then ebx (t1) → 0x50. (REGISTER-CAPTURED: banana
+            // regB2 ecx=1 → c8[1] 37→39 = +2 = W 0x14; hello regH2 ebx=1
+            // → W 0x50.)
             let w: i32 = if t1 {
                 0x50
             } else if t2 {
@@ -989,63 +1004,84 @@ pub(crate) fn pursuit_pass(a: &mut ContourArena, records: &[PhonemeRecord]) {
             let c8v = zx(&a.c8, k);
             let nv = c8v + idiv100(w, ccv - c8v); // 0x1c0103f2-0x1c010403
             a.c8[k] = nv as u8; // 0x1c010413
-            // the d0 gain: 0x14 when the NEXT slot is stressed, else the
-            // record lookahead (0x1c01041b-0x1c01047e)
-            let gain: i32 = if a.e0[(k + 1).min(n + 2)] & 0x20 != 0 {
+            // 0x1c010415-0x1c01047e: the d0 gain. or_t2 is SEEDED 1
+            // (0x1c01040e) but DIES at the first lookahead record whose
+            // feat lacks bit1&bit27 (the f446-f45a sticky-AND: `test
+            // edx,edx; je → 0; test al,2 → 0; bit27 clear → 0`) — and
+            // or_t1 is the sticky-OR of t1 over the walked records
+            // (0x1c010424-0x1c010441). ALL THREE ARMS ARE LIVE
+            // (REGISTER-CAPTURED: hello slot 0 walks {EH,L,OW}, all
+            // bit1-clear → or_t2 dies → gain 0x32 → d0[0] 3f→40 = +1
+            // (postpass capture); or_t1 → 0x42; or_t2 → 0x14).
+            let mut or_t1 = false;
+            let mut or_t2 = true; // the 0x1c01040e seed
+            if a.e0[(k + 1).min(n + 2)] & 0x20 == 0 {
+                // the lookahead (0x1c010421-0x1c010465): from the record
+                // AFTER the aligned one; classify-then-test flags 0x88
+                if let Some(start) = first_flagged_idx {
+                    for r in records.iter().skip(start + 1) {
+                        if r.code == super::record::CODE_END {
+                            break;
+                        }
+                        let (t1r, t2r) = classify_sentence(r.code);
+                        if t1r {
+                            or_t1 = true; // sticky-OR (0x1c010424-0x1c010441)
+                        }
+                        if or_t2 && !t2r {
+                            or_t2 = false; // the f446-f45a sticky-AND
+                        }
+                        if r.flags & 0x88 != 0 {
+                            break; // 0x1c010461-0x1c010465 (after classifying)
+                        }
+                    }
+                }
+            }
+            let gain: i32 = if or_t1 {
+                0x42
+            } else if or_t2 {
                 0x14
             } else {
-                let mut or_t1 = false;
-                let mut or_t2 = false;
-                let mut any = false;
-                for r in records.iter() {
-                    if r.code == super::record::CODE_END {
-                        break;
-                    }
-                    if any {
-                        let f = feat_of(r);
-                        if f & 2 != 0 {
-                            if f & 0x0800_0000 == 0 {
-                                or_t1 = true;
-                            } else {
-                                or_t2 = true;
-                            }
-                        }
-                    } else {
-                        any = true; // the walk starts at the NEXT record
-                    }
-                    if r.flags & 0x88 != 0 {
-                        break; // 0x1c010461-0x1c010465
-                    }
-                }
-                if or_t1 {
-                    0x42
-                } else if or_t2 {
-                    0x14
-                } else {
-                    0x32
-                }
+                0x32
             };
-            let ccv = zx(&a.cc, k);
             let d0v = zx(&a.d0, k);
             let nv = d0v + idiv100(gain, ccv - d0v); // 0x1c01048e-0x1c01049e
             a.d0[k] = nv as u8; // 0x1c0104b1
         } else {
+            // 0x1c01038e-0x1c0103af: (50·(cc−d0)+50)/100
             let ccv = zx(&a.cc, k);
             let d0v = zx(&a.d0, k);
-            let delta = div2(ccv - d0v); // 0x1c0103a3-0x1c0103ad
+            let delta = idiv100(50, ccv - d0v);
             a.d0[k] = (d0v + delta) as u8; // 0x1c01049e/0x1c0104b1
         }
     }
 }
 
-/// The tail pass — 0x1c010200: exits immediately when the LAST walked e0
-/// byte is stressed (0x1c010211-0x1c010216 — the 0xff terminator always
-/// is, so plain single-utterance words skip it; it runs only when a
-/// mid-utterance 0x40 byte ended the pre-scan on an unstressed slot).
-/// `left = walked − 1` (no stresses) or `walked − last_stress − 1`
-/// (0x1c01021e-0x1c010235); `step = (d0[f2] − (e4[walked−1]&0xc == 4 ?
-/// 0x25 : 0x37)) / left` (0x1c010256-0x1c010275); then `left` iterations
-/// of `c8[k+1] = d0[k]; d0[k+1] = d0[k] − step; cc[k+1] = d0[k+1] + 2`
+/// The sentence-row classification (0x1c010351-0x1c010385): `feat =
+/// T1_FEATURES[code]` — the capture pinned the pursuit's live table
+/// `dword[[rec+8]+0x1c]` to 0x1c24c010, byte-identical to the port's
+/// `T1_FEATURES` (stage banana a_head/b_head, t1rec_base + head dwords);
+/// returns `(t1, t2)` with `t1 = feat&2 && !(feat&0x0800_0000)`,
+/// `t2 = feat&2 && (feat&0x0800_0000)`.
+#[inline]
+fn classify_sentence(code: u16) -> (bool, bool) {
+    let feat = super::engine_tables::t1_feature(u32::from(code));
+    let bit1 = feat & 2 != 0;
+    let bit27 = feat & 0x0800_0000 != 0;
+    (bit1 && !bit27, bit1 && bit27)
+}
+
+/// The tail pass — 0x1c010200: THE FILL'S FALL-THROUGH EXIT (no call
+/// sites in SVctl32 — the fill's loop tail at 0x1c0101f8 falls into it;
+/// the pass body reaches it at the end of every fill_and_cascade call,
+/// BEFORE the pursuit, 0x1c00f4b4→0x1c00f4bd). Exits immediately when the
+/// LAST walked e0 byte is stressed (0x1c010211-0x1c010216 — the 0xff
+/// terminator always is, so plain single-utterance words skip it; it runs
+/// only when a mid-utterance 0x40 byte ended the pre-scan on an
+/// unstressed slot). `left = walked − 1` (no stresses) or
+/// `walked − last_stress − 1` (0x1c01021e-0x1c010235); `step =
+/// (d0[f2] − (e4[walked−1]&0xc == 4 ? 0x25 : 0x37)) / left`
+/// (0x1c010256-0x1c010275); then `left` iterations of
+/// `c8[k+1] = d0[k]; d0[k+1] = d0[k] − step; cc[k+1] = d0[k+1] + 2`
 /// (0x1c01027e-0x1c010293); and on pair == 8 the running max of cc over
 /// ALL walked slots seeds `d0[walked−1] = (120·max + 50)/100`
 /// (0x1c010295-0x1c0102e1).
@@ -1103,8 +1139,10 @@ pub(crate) fn tail_pass(a: &mut ContourArena) {
 
 /// The full per-utterance contour pass (the driver body
 /// 0x1c00f47c-0x1c00f4ff): pre-scan, then (stressed != 0) stages A/B/C/D,
-/// stage E, the fill + cascade, the pursuit pass, the tail pass. Returns
-/// the arena the reader consumes.
+/// stage E, the fill + cascade — which FALLS THROUGH into the tail pass
+/// (0x1c010200 has no call sites; it is the fill's exit path) — and THEN
+/// the pursuit pass (0x1c00f4bd, after the fill/tail). Returns the arena
+/// the reader consumes.
 #[must_use]
 pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
     let n = records
@@ -1122,9 +1160,9 @@ pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
         stage_d_tail(&mut a, tract); // 0x1c00fa10 part 2
     }
     stage_e(&mut a); // 0x1c00fd50
-    fill_and_cascade(&mut a); // 0x1c00fdf0
-    pursuit_pass(&mut a, records); // 0x1c0102f0
-    tail_pass(&mut a); // 0x1c010200
+    fill_and_cascade(&mut a); // 0x1c00fdf0 (0x1c00f4b4)
+    tail_pass(&mut a); // 0x1c010200 — the fill's fall-through exit
+    pursuit_pass(&mut a, records); // 0x1c0102f0 (0x1c00f4bd)
     a
 }
 
@@ -1136,18 +1174,20 @@ mod tests {
     #[ignore]
     fn trace_hello_arena() {
         use crate::sv::engine::SvEngine;
-        let mut eng = SvEngine::new();
-        eng.set_reference_generation(true);
-        eng.set_param(crate::sv::param::ParamId::Personality, 0).expect("pid");
-        let frames = eng.frames_text("hello").expect("frames");
-        let records: Vec<PhonemeRecord> = frames.iter().map(|f| PhonemeRecord {
-            code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags: f.flags,
-            context: super::super::engine_tables::t4_feature(f.code),
-            raw: [0; super::super::record::RECORD_STRIDE],
-        }).collect();
-        for (i, r) in records.iter().enumerate() {
-            println!("[{i:2}] code {:#04x} dur {:3} stress {} flags {:#08x}", r.code, r.duration_ms, r.stress, r.flags);
-        }
+        for word in ["banana", "cabana", "cafe", "hello"] {
+            let mut eng = SvEngine::new();
+            eng.set_reference_generation(true);
+            eng.set_param(crate::sv::param::ParamId::Personality, 0).expect("pid");
+            let frames = eng.frames_text(word).expect("frames");
+            let records: Vec<PhonemeRecord> = frames.iter().map(|f| PhonemeRecord {
+                code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags: f.flags,
+                context: super::super::engine_tables::t4_feature(f.code),
+                raw: [0; super::super::record::RECORD_STRIDE],
+            }).collect();
+            println!("== {word} ==");
+            for (i, r) in records.iter().enumerate() {
+                println!("[{i:2}] code {:#04x} dur {:3} stress {} flags {:#08x}", r.code, r.duration_ms, r.stress, r.flags);
+            }
         let n = records.iter().filter(|r| r.flags & 0x80 != 0 && r.code != crate::sv::record::CODE_END).count();
         let mut a = allocate(n);
         seed_arena(&mut a, &records, super::super::eng_data::CLASS_WORD_PLAIN);
@@ -1165,9 +1205,10 @@ mod tests {
         stage_e(&mut a);
         fill_and_cascade(&mut a);
         println!("fill:  c8 {} cc {} d0 {}", hex(&a.c8), hex(&a.cc), hex(&a.d0));
-        pursuit_pass(&mut a, &records);
         tail_pass(&mut a);
+        pursuit_pass(&mut a, &records);
         println!("final: c8 {} cc {} d0 {} d4 {} d8 {}", hex(&a.c8), hex(&a.cc), hex(&a.d0), hex(&a.d4), hex(&a.d8));
+        }
     }
 
     #[test]
@@ -1201,11 +1242,11 @@ mod tests {
         // the EH5 digit arms the cascade: the pre-scan finds the flag
         assert_eq!(a.stressed, 1);
         assert_eq!(a.walked, 2);
-        // the class-4 tail bit on the last walked slot (the capture's
-        // e0 = 29 c0 — the 0x80 voiced OR at the OW slot is the walk-A
-        // law, still the named delta [VERIFY-contour-ow-voiced-bit])
+        // the class-4 tail bit + the walk-A 0x80 voiced OR on the OW slot
+        // (the capture's e0 = 29 c0 — the 0x80 rides walk A's live-table
+        // test: T1[the 0x04 marker] byte3 & 4, byte-exact now)
         assert_eq!(a.e0[0], 0x29);
-        assert_eq!(a.e0[1] & 0x40, 0x40);
+        assert_eq!(a.e0[1], 0xc0);
         // the f150 fixups: the remembered-slot 0x04 + the 0xb0 mode byte
         // (capture dc = 04 b0, byte-exact)
         assert_eq!(a.dc[0], 0x04);
@@ -1217,11 +1258,19 @@ mod tests {
         // (capture d4 = 08 00, byte-exact)
         assert_eq!(a.d4[0], 0x08);
         assert_eq!(a.d8[0], 0x00);
-        // the pursuit's slot-0 +2 (cc 0x3f -> 0x41) and the d0 tail
-        // (capture cc = 41 39, d0 = 40 38) stay the named pursuit
-        // classing delta ([VERIFY-sentence-row-feature-table])
-        assert_eq!(a.cc[0], 0x3f);
+        // THE CAPTURE FINAL (streams_hello_C_0.json), BYTE-EXACT on all
+        // six stream bytes: c8 3f 3f / cc 41 39 / d0 40 38 — the
+        // HH-classed pull (t1 via T1[HH] bit1) lifts cc[0] 3f→41, W =
+        // 0x50 lands c8[0] 3f, the tail (the fill's fall-through) writes
+        // slot 1, the pursuit's unstressed (50·d+50)/100 walk lifts
+        // d0[1] 37→38, and the d0 gain's 0x32 arm (or_t1 false, or_t2
+        // dead over the bit1-clear {EH,L,OW} walk) lifts d0[0] 3f→40.
+        assert_eq!(a.c8[0], 0x3f);
+        assert_eq!(a.c8[1], 0x3f);
+        assert_eq!(a.cc[0], 0x41);
         assert_eq!(a.cc[1], 0x39);
+        assert_eq!(a.d0[0], 0x40);
+        assert_eq!(a.d0[1], 0x38);
     }
 
     #[test]

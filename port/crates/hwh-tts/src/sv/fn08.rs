@@ -1863,10 +1863,21 @@ pub fn emit_utterance(
             ev.pitch = v;
         }
     } else if ctx.style == 0 {
-        // the L12 law holds the gate floor; the decoded sentence-contour
-        // pass (`super::contour`) lands with its capture ratchet open —
-        // the 000-task-melody readout names the closure steps.
-        let streams = super::pitch_reader::build_contour_streams(phonemes);
+        // THE SENTENCE-CONTOUR PASS (SVctl32 0x1c00f460, driver step
+        // 0x1c005a56): the arena the reader eats is the FULL cascade —
+        // seed, pre-scan, stages A–E, the fill + cascade (falling through
+        // the tail pass 0x1c010200), then the pursuit (0x1c00f4bd). The
+        // reader walks the first n slots of the four stream areas + e0
+        // (the [n] 0xff terminator + 2 pad bytes are allocator slack).
+        let arena = super::contour::sentence_pass(phonemes, ctx.tract);
+        let n = arena.c8.len() - 3;
+        let streams = super::pitch_reader::ContourStreams {
+            c8: arena.c8[..n].to_vec(),
+            cc: arena.cc[..n].to_vec(),
+            d0: arena.d0[..n].to_vec(),
+            dc: arena.dc[..n].to_vec(),
+            e0: arena.e0[..n].to_vec(),
+        };
         let mut state = super::pitch_reader::ReaderState::default();
         let mut rctx = ctx.clone();
         let mut idx = 0usize;
