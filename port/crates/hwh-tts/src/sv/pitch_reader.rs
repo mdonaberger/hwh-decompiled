@@ -128,48 +128,73 @@ impl Window {
     /// the T4 feature dword (the class tables' 26-byte rows carry it at
     /// +2; both voice families identical — see eng_data.rs NOTE).
     /// Out-of-window neighbours read 0 (the globals' initial state).
+    ///
+    /// **The final-ring view** (0x1c007d90 walk geometry): the fn08 walk
+    /// and its window copy see the COMPACTED ring — the staging prefix's
+    /// code-0 records are absent (ring dump 20261103-1538, banana/hello:
+    /// `[seed 0x1b(80), pad 0x1b(120), phones..., 4, 0x1b, 0x1b]`, no
+    /// code-0 records; walk bp 0x1c007da8). R±1/R±2 therefore resolve
+    /// over the code≠0 view, clamped to view[0] on the left — the walk
+    /// seeds R-2 = R-1 = ring[0] (0x1c007da3-a8) — and to absent (0) on
+    /// the right. Without this, the first phone's R-1 is the staging
+    /// trailing-0 (ctx row(0) = 0) instead of the pad (ctx row(0x1b),
+    /// bit 8 SET) and the reader takes LAST(A) where the engine takes
+    /// the A-alternate + FIRST(A)/MID((A+B)>>1) — captured at the
+    /// writers (banana 0x4d: FIRST arg 100 = the 0x64 alternate, MID
+    /// arg 105).
     #[must_use]
     pub fn at(records: &[PhonemeRecord], i: usize) -> Self {
+        let view: Vec<usize> = (0..records.len())
+            .filter(|&j| records[j].code != 0)
+            .collect();
+        let pos = view.iter().position(|&j| j == i);
+        // view-space neighbour: k steps from i's position, clamped to the
+        // view head (the walk's seed clamp); None past the view tail.
+        let neigh = |k: i32| -> Option<usize> {
+            let p = pos? as i32 + k;
+            if p < 0 {
+                Some(view[0]) // the walk seeds R-2 = R-1 = ring[0]
+            } else {
+                view.get(usize::try_from(p).ok()?).copied()
+            }
+        };
         let ctx_of = |j: usize| -> u32 {
-            records.get(j).map_or(0, |r| {
-                super::engine_tables::t4_feature(r.code)
-            })
+            super::engine_tables::t4_feature(records[j].code)
         };
-        let flags_of = |j: usize| -> u32 { records.get(j).map_or(0, |r| r.flags) };
+        let flags_of = |j: usize| -> u32 { records[j].flags };
         let frames_of = |j: usize| -> u16 {
-            records
-                .get(j)
-                .map_or(0, |r| ((i32::from(r.duration_ms) + 4) >> 3).max(0) as u16)
+            ((i32::from(records[j].duration_ms) + 4) >> 3).max(0) as u16
         };
+        let neighbour = |k: i32| -> (u32, u32, u16, u8) {
+            match neigh(k) {
+                Some(j) => (ctx_of(j), flags_of(j), frames_of(j), records[j].code as u8),
+                None => (0, 0, 0, 0),
+            }
+        };
+        let (p_ctx, p_flags, frames, p_code) = (ctx_of(i), flags_of(i), frames_of(i), records[i].code as u8);
+        let (prev_ctx, prev_flags, _, prev_code) = neighbour(-1);
+        let (prev2_ctx, _, _, prev2_code) = neighbour(-2);
+        let (next_ctx, next_flags, next_frames, next_code_raw) = neighbour(1);
         // the R+1 code write substitutes 0x1b for the 0xff terminator
         // (0x1c204b3c-0x1c204b41); the R±2/R-1 copies stay raw.
-        let next_code = records
-            .get(i + 1)
-            .map_or(0x1b, |r| if r.code == 0xff { 0x1b } else { r.code as u8 });
+        let next_code = if next_code_raw == 0xff { 0x1b } else { next_code_raw };
+        let (next2_ctx, _, _, next2_code) = neighbour(2);
         Window {
-            p_flags: flags_of(i),
-            p_ctx: ctx_of(i),
-            prev_ctx: if i > 0 { ctx_of(i - 1) } else { 0 },
-            prev2_ctx: if i > 1 { ctx_of(i - 2) } else { 0 },
-            next_ctx: ctx_of(i + 1),
-            next2_ctx: ctx_of(i + 2),
-            next_flags: flags_of(i + 1),
-            prev_flags: if i > 0 { flags_of(i - 1) } else { 0 },
-            p_code: records.get(i).map_or(0, |r| r.code as u8),
+            p_flags,
+            p_ctx,
+            prev_ctx,
+            prev2_ctx,
+            next_ctx,
+            next2_ctx,
+            next_flags,
+            prev_flags,
+            p_code,
             next_code,
-            prev_code: if i > 0 {
-                records.get(i - 1).map_or(0, |r| r.code as u8)
-            } else {
-                0
-            },
-            prev2_code: if i > 1 {
-                records.get(i - 2).map_or(0, |r| r.code as u8)
-            } else {
-                0
-            },
-            next2_code: records.get(i + 2).map_or(0, |r| r.code as u8),
-            frames: frames_of(i),
-            next_frames: frames_of(i + 1),
+            prev_code,
+            prev2_code,
+            next2_code,
+            frames,
+            next_frames,
         }
     }
 }
@@ -294,17 +319,23 @@ pub fn read_record(
     apply_pitch_tokens(tokens, ctx);
     // head flags (0x1c203bb6-0x1c203bef): ebx = P.flags bit 2; ebp = 1
     // unless (R+1.ctx bit 29 clear AND bit 27 set AND bit 24 set AND
-    // P.flags bit 7 set).
+    // byte[0x1c2564fd]&0x80 set = R+1.ctx BIT 15 — 0x1c203bdd; the L12
+    // note's "P.flags bit 7" was a mistranscription of the test byte).
     let ebx = (w.p_flags >> 2) & 1;
     let all_set = w.next_ctx & 0x2000_0000 == 0
         && w.next_ctx & 0x0800_0000 != 0
         && w.next_ctx & 0x0100_0000 != 0
-        && w.p_flags & 0x80 != 0;
+        && w.next_ctx & 0x0000_8000 != 0;
     let ebp = u32::from(!all_set);
     let flagged = w.p_flags & 0x80 != 0;
     if flagged {
-        // §3.1 anchor reads (0x1c203bfc-0x1c203c7c)
-        state.a = if w.prev_ctx & 0x0001_0000 != 0 && w.p_ctx & 0x0800_0000 != 0 {
+        // §3.1 anchor reads (0x1c203bfc-0x1c203c7c). The alternate-branch
+        // gate is byte[0x1c252065]&1 = R-1.ctx BIT 8 (0x1c203bfc) and
+        // byte[0x1c252073]&8 = P.ctx bit 27 — the L12 note's "bit 16"
+        // label mistranscribed the byte offset (byte+1 & 1 = dword bit 8);
+        // register-captured at the writers (banana 0x4d: pv 0x20800100,
+        // A = 0x64).
+        state.a = if w.prev_ctx & 0x0000_0100 != 0 && w.p_ctx & 0x0800_0000 != 0 {
             0x64 // the alternate branch (0x1c203c0e)
         } else {
             i32::from(*streams.c8.get(state.cursor).unwrap_or(&0)) * 2
@@ -340,9 +371,10 @@ pub fn read_record(
     if ctx.style != 0 {
         return; // §3.3 (0x1c203d00-0x1c203d05)
     }
-    // §3.4 unflagged lead-in (0x1c203d0b-0x1c203d46)
+    // §3.4 unflagged lead-in (0x1c203d0b-0x1c203d46): byte[0x1c252066]
+    // &0x80 = R-1.ctx BIT 23 (0x1c203d14).
     if w.p_ctx & 0x0000_2000 != 0
-        && w.prev_ctx & 0x8000_0000 != 0
+        && w.prev_ctx & 0x0080_0000 != 0
         && w.next_ctx & 0x1000_0000 != 0
         && w.next_flags & 0x10 != 0
     {
@@ -365,7 +397,8 @@ pub fn read_record(
             // §3.5 the A cascade (0x1c203dad-0x1c203e26)
             if w.p_ctx & 0x0200_0000 != 0 {
                 write_anchor(events, Target::First, block, w, state.a, ctx.range, ctx.pitch, core_rate);
-            } else if w.prev_ctx & 0x0001_0000 != 0 {
+            } else if w.prev_ctx & 0x0000_0100 != 0 {
+                // 0x1c203dca-0x1c203df4: byte[0x1c252065]&1 = R-1.ctx bit 8
                 write_anchor(events, Target::First, block, w, state.a, ctx.range, ctx.pitch, core_rate);
                 write_anchor(events, Target::Mid, block, w, (state.a + state.b) >> 1, ctx.range, ctx.pitch, core_rate);
             } else if ebx != 0 && w.next_ctx & 0x0200_0000 != 0 {
@@ -389,31 +422,51 @@ pub fn read_record(
                     write_anchor(events, Target::Last, block, w, state.b, ctx.range, ctx.pitch, core_rate);
                 }
             } else {
-                // ebx == 0 on this arm (the first re-test already failed —
-                // the binary's second `ebx != 0` at 0x1c203ea6 is dead) →
-                // the law lands Mid.
+                // R+1.flags bit 7 set → MID(B) (0x1c203e74 jne 0x1c203eb2)
+                write_anchor(events, Target::Mid, block, w, state.b, ctx.range, ctx.pitch, core_rate);
+            }
+        } else {
+            // 0x1c203e58 je 0x1c203e9f: P.flags&0x10 CLEAR has its OWN arm —
+            // ebx != 0 → FIRST(B) (0x1c203eab), ebx == 0 → MID(B)
+            // (0x1c203eb2). The L12 reading folded this into the
+            // stress arm and called the second FIRST dead; the writer
+            // captures hit it (banana 0x12: FIRST(B=114) @ ev61, 0x0f:
+            // MID(B=119) @ ev45-side arm).
+            if ebx != 0 {
+                write_anchor(events, Target::First, block, w, state.b, ctx.range, ctx.pitch, core_rate);
+            } else {
                 write_anchor(events, Target::Mid, block, w, state.b, ctx.range, ctx.pitch, core_rate);
             }
         }
     }
-    // §3.7 the C writes (0x1c203ebf-0x1c203f6d)
+    // §3.7 the C writes (0x1c203ebf-0x1c203f6d). The ebx==0 branch lives
+    // INSIDE the bit25 region: 0x1c203e27 `je 0x1c203ef0` routes
+    // bit25-clear records to ef0, whose `test ebx,ebx; je 0x1c203f6e`
+    // (0x1c203ef0-2) exits with NO writes. Engine post-reader columns
+    // (dump_at3 stage captures, 20261103-1538) confirm: NO anchors at
+    // hello 0x4b (block 15-21) or 0x1e (block 38-43), cafe 0x54 — where
+    // the L12 reading wrote NEXT-MID/LAST(C). The ebx != 0 tail (ef4) is
+    // shared by both entries (0x1c203ec2 `jne` under bit25, the ef0
+    // fall-through otherwise; 0x1c203f36's bit25 test then gates MID(C)).
     if ebx == 0 {
-        if state.mode == 0 {
+        if w.p_ctx & 0x0200_0000 != 0 && state.mode == 0 {
             if w.next_flags & 0x80 != 0 {
                 write_anchor(events, Target::Last, block, w, state.c, ctx.range, ctx.pitch, core_rate);
             } else {
                 write_anchor(events, Target::NextMid, block, w, state.c, ctx.range, ctx.pitch, core_rate);
             }
         }
-        // mode != 0 with ebx==0 exits at 0x1c203ef0-0x1c203ef2 — no write.
+        // ebx == 0 with mode != 0 exits at 0x1c203ef0-0x1c203ef2 — no write.
     } else if ebp != 0 && state.mode == 0 {
         // 0x1c203ef4-0x1c203f12
         write_anchor(events, Target::Last, block, w, state.c, ctx.range, ctx.pitch, core_rate);
         state.latch = true;
     } else if state.mode != 0 {
-        // 0x1c203f21-0x1c203f6b
+        // 0x1c203f21-0x1c203f6b: the MID here reads [0x1c252084] = C
+        // (0x1c203f38 — the L12 note's "MID(B)" mistranscribed the
+        // global; register-captured: banana 0x12 MID(C=112) @ ev61).
         if w.p_ctx & 0x0200_0000 != 0 {
-            write_anchor(events, Target::Mid, block, w, state.b, ctx.range, ctx.pitch, core_rate);
+            write_anchor(events, Target::Mid, block, w, state.c, ctx.range, ctx.pitch, core_rate);
         }
         if ebp != 0 {
             write_anchor(events, Target::Last, block, w, state.c + state.mode, ctx.range, ctx.pitch, core_rate);
@@ -714,7 +767,11 @@ mod tests {
         };
         read_record(&mut st, &streams, &w1, &[], &mut ctx, &mut evs, 0, 11025);
         assert!(st.armed); // carried
-        assert_eq!(evs.iter().filter(|e| e.pitch != 0).count(), 1, "C write only");
+        // bit 25 CLEAR + ebx == 0 → the e27 `je 0x1c203ef0` / ef0
+        // `test ebx` exit: NO C writes (the engine's post-reader column
+        // carries no anchors for bit25-clear ebx==0 records — the
+        // 20261103-1538 stage captures).
+        assert_eq!(evs.iter().filter(|e| e.pitch != 0).count(), 0, "no writes");
         let w2 = Window {
             p_flags: 0x80,
             p_ctx: 0x0800_0042, // OW: bit 27 SET

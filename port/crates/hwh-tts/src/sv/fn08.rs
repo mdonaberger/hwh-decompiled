@@ -1898,6 +1898,17 @@ pub fn emit_utterance(
             // The window globals come from the literal R±1/R±2 ring
             // neighbours (0x1c204a26-0x1c204bc7), including no-render
             // records — `Window::at` handles that.
+            //
+            // The emission zero (0x1c205dbf): styles ≠ 2/4 write
+            // `word[ev+0x18] = 0` per event, so a NEXT-MID that the
+            // PREVIOUS record's reader fired into THIS block is wiped
+            // here — the engine's hello post-reader column has no anchor
+            // at ev41 for exactly this reason (the 0x0d's NEXT-MID into
+            // the 0x1e block, erased by the 0x1e's own emission).
+            let wipe_end = (idx + frames).min(out.len());
+            for ev in &mut out[idx..wipe_end] {
+                ev.pitch = 0;
+            }
             let w = super::pitch_reader::Window::at(phonemes, ri);
             let toks: Vec<super::pitch_reader::Token> = Vec::new(); // the
             // port builds no token streams yet [VERIFY-reader-token-streams]
@@ -1912,6 +1923,13 @@ pub fn emit_utterance(
                 ctx.core_rate,
             );
             idx += frames;
+        }
+        // the per-record tail rewrite (0x1c205e74-0x1c205e7e):
+        // `word[[ctx+0xfa]+0x18] = word[ctx+0x46]` — event 0 carries the
+        // running ctx pitch after every record's emission (the frame-loop
+        // zero above wipes it; the tail restores it).
+        if !out.is_empty() {
+            out[0].pitch = raw_pitch(ctx.pitch);
         }
     }
     // The zero-fill interpolator (SVctl32 0x1c00f3e0, driver 0x1c005a91)

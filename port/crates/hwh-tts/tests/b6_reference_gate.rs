@@ -39,7 +39,7 @@
 //! diagnostics (event-law evidence + evidence WAVs for the org tree).
 
 use hwh_tts::protocol::sha256_hex;
-use hwh_tts::sv::engine_tables::{t1_feature, t4_feature};
+use hwh_tts::sv::engine_tables::t4_feature;
 use hwh_tts::sv::fn08;
 use hwh_tts::sv::param::ParamId;
 use hwh_tts::sv::pitch_reader::pitch_word;
@@ -225,11 +225,11 @@ fn records_of(eng: &SvEngine, text: &str) -> Vec<hwh_tts::sv::PhonemeRecord> {
     frames
         .iter()
         .map(|f| {
-            let vowel = t1_feature(u32::from(f.code)) & 0x1800_0000 != 0;
-            let mut flags = if vowel { 0x80 } else { 0 };
-            if f.stress != 0 {
-                flags |= 0x30;
-            }
+            // the REAL expander flag words (the +0x16 flag-pass bits the
+            // fn+0x08 window laws consume) — the fabricated
+            // vowel|stress approximation predates the flag-pass decode
+            // and mis-routes the reader gates (20261103-1538).
+            let flags = f.flags;
             hwh_tts::sv::PhonemeRecord {
                 code: f.code,
                 duration_ms: f.duration_ms,
