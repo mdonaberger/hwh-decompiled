@@ -1863,6 +1863,9 @@ pub fn emit_utterance(
             ev.pitch = v;
         }
     } else if ctx.style == 0 {
+        // the L12 law holds the gate floor; the decoded sentence-contour
+        // pass (`super::contour`) lands with its capture ratchet open —
+        // the 000-task-melody readout names the closure steps.
         let streams = super::pitch_reader::build_contour_streams(phonemes);
         let mut state = super::pitch_reader::ReaderState::default();
         let mut rctx = ctx.clone();

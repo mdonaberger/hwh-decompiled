@@ -38,6 +38,7 @@
 
 pub mod ctl;
 pub mod ctl_tables;
+pub mod contour;
 pub mod dsp;
 pub mod eng_data;
 pub mod engine;

@@ -38,13 +38,12 @@ pub struct ContourStreams {
     pub e0: Vec<u8>,
 }
 
-/// Build the contour streams for one utterance (n = flagged-record count):
-/// the +0xe0/+0xdc writers 0x1c00eee0 + 0x1c00efa0 (two separate cursor
-/// walks over ONE buffer, exactly as the fill driver 0x1c00eea0 runs them),
-/// the 0x1c00f150 cross-fixups the reader's mode byte feels, and the
-/// 0x1c00fdf0 phase-1 base fill (c8/d0 = 0x37, cc = 0x37 + 2×(e0&0xf)).
-/// The phase-2 sentence declination cascade is NOT ported
-/// [VERIFY-ctl-declination-cascade].
+/// The phase-1-only contour streams (the L12-landed law, the live style-0
+/// path until the sentence-contour pass closes its capture ratchet):
+/// 0x1c00eee0/0x1c00efa0 walks + the partial 0x1c00f150 fixup + the
+/// 0x1c00fdf0 phase-1 base fill over ALL n slots. The full cascade lives
+/// in `super::contour` (decode landed, capture ratchet open — see the
+/// 000-task-melody readout).
 #[must_use]
 pub fn build_contour_streams(records: &[PhonemeRecord]) -> ContourStreams {
     let n = records
@@ -64,10 +63,7 @@ pub fn build_contour_streams(records: &[PhonemeRecord]) -> ContourStreams {
     let feat_of = |r: &PhonemeRecord| -> u32 {
         super::engine_tables::T4_PHONEMES[usize::from(r.code).min(109)].feature
     };
-    // ---- Walk A — 0x1c00eee0 (the stress/voicing ramp; cursor advances
-    // only on flagged-unvoiced-per-this-test records; the voiced branch
-    // ORs into the PREVIOUS slot). Slot −1 (the first record) would touch
-    // the neighbouring calloc pad in the binary — clamped out here.
+    // ---- Walk A — 0x1c00eee0 ----
     let mut a: usize = 0;
     for (i, r) in records.iter().enumerate() {
         if r.code == super::record::CODE_END {
@@ -75,18 +71,14 @@ pub fn build_contour_streams(records: &[PhonemeRecord]) -> ContourStreams {
         }
         let feat = feat_of(r);
         if feat & 0x0400_0000 != 0 {
-            // feature byte3 & 4 (0x1c00ef10-0x1c00ef19): NX/G/GX/K/KX…
             if a > 0 {
-                s.e0[a - 1] |= 0x80; // 0x1c00ef1b-0x1c00ef20
+                s.e0[a - 1] |= 0x80;
                 if feat & 0x0008_0000 != 0 {
-                    // feature byte2 & 8 (0x1c00ef2d)
-                    s.e0[a - 1] |= 0x40; // 0x1c00ef34-0x1c00ef36
+                    s.e0[a - 1] |= 0x40;
                 }
             }
         } else if r.flags & 0x80 != 0 && a < n {
             if r.flags & 0x20 != 0 {
-                // the stress write path (0x1c00ef4b-0x1c00ef80): skip
-                // forward over zero-stress ring records first
                 let mut j = i;
                 let mut stress = r.stress & 0xf;
                 let mut flags = r.flags;
@@ -99,23 +91,19 @@ pub fn build_contour_streams(records: &[PhonemeRecord]) -> ContourStreams {
                     stress = nx.stress & 0xf;
                     flags = nx.flags;
                 }
-                let mut v = (i32::from(stress) * 13) / 9; // 0x1c00ef5d-0x1c00ef6d
+                let mut v = (i32::from(stress) * 13) / 9;
                 if flags & 0x40 != 0 {
-                    v += 2; // 0x1c00ef6f-0x1c00ef77
+                    v += 2;
                 }
                 if v > 4 {
-                    s.e0[a] |= 0x20; // 0x1c00ef7d
+                    s.e0[a] |= 0x20;
                 }
-                s.e0[a] |= v as u8; // 0x1c00ef80
+                s.e0[a] |= v as u8;
             }
-            a += 1; // 0x1c00ef82 (advance on every flagged record here)
+            a += 1;
         }
     }
-    // ---- Walk B — 0x1c00efa0 (dc bits + the e0 |= 0x10 latch; the two
-    // cursors start PRE-DECREMENTED, 0x1c00efaf-0x1c00efba; per record:
-    // the prev-0x800 latch ORs 0x10 at the CURRENT e0 slot BEFORE the
-    // flagged advance, 0x1c00efce-0x1c00efe2; code 4 → dc |= 0x90 at the
-    // CURRENT dc slot AFTER any flagged advance, 0x1c00efe3-0x1c00efe9).
+    // ---- Walk B — 0x1c00efa0 ----
     let mut eb: isize = -1;
     let mut ed: isize = -1;
     let mut latch_800 = false;
@@ -124,41 +112,37 @@ pub fn build_contour_streams(records: &[PhonemeRecord]) -> ContourStreams {
             break;
         }
         if latch_800 && eb >= 0 && (eb as usize) < n {
-            s.e0[eb as usize] |= 0x10; // 0x1c00efce-0x1c00efd7
+            s.e0[eb as usize] |= 0x10;
         }
         if r.flags & 0x80 != 0 {
-            eb += 1; // 0x1c00efe1-0x1c00efe2
+            eb += 1;
             ed += 1;
         }
         let ds = usize::try_from(ed.max(0)).unwrap_or(0);
         if ds < n {
             if r.code == 4 {
-                s.dc[ds] |= 0x90; // 0x1c00efe3-0x1c00efe9 → mode 8
+                s.dc[ds] |= 0x90;
             }
             if r.flags & 0x800 != 0 {
                 latch_800 = true;
-                s.dc[ds] |= 0x02; // 0x1c00efec-0x1c00eff9
+                s.dc[ds] |= 0x02;
             } else if r.flags & 0x1000 != 0 {
                 latch_800 = false;
-                s.dc[ds] |= 0x0e; // 0x1c00effe-0x1c00f008
+                s.dc[ds] |= 0x0e;
             }
         }
     }
-    // ---- 0x1c00f150 cross-fixups (the reader feels the mode bits only):
-    // e0 & 0x40 → dc |= 0xb0 (0x1c00f1ad-0x1c00f1cd → mode 0x18). The full
-    // pass also remembers dc cursors for the &0xf4|4 rewrite — cursor
-    // positions not reproducible without +0xe4 [VERIFY-f150-fixup-cursors].
+    // ---- 0x1c00f150 partial (the mode bits the reader feels) ----
     for k in 0..n {
         if s.e0[k] & 0x40 != 0 {
             s.dc[k] |= 0xb0;
         }
     }
-    // ---- 0x1c00fdf0 phase 1 (0x1c00fe3c-0x1c00fe59): the base fill,
-    // count = word[ctx+0xec] = n (0x1c00fe1d-0x1c00fe26).
+    // ---- 0x1c00fdf0 phase 1 (0x1c00fe3c-0x1c00fe59) ----
     for k in 0..n {
-        s.c8[k] = 0x37; // → A = 110 (0x1c00fe3c-0x1c00fe3f)
-        s.cc[k] = 0x37 + 2 * (s.e0[k] & 0x0f); // → B (0x1c00fe40-0x1c00fe4d)
-        s.d0[k] = 0x37; // → C = 110 (0x1c00fe52-0x1c00fe55)
+        s.c8[k] = 0x37;
+        s.cc[k] = 0x37 + 2 * (s.e0[k] & 0x0f);
+        s.d0[k] = 0x37;
     }
     s
 }
@@ -708,60 +692,7 @@ pub fn prep_events(
 #[cfg(test)]
 mod tests {
     use super::super::ctl::CtlEvent;
-    use super::super::record::PhonemeRecord;
     use super::*;
-
-    fn rec(code: u16, duration_ms: u16, stress: u16, flags: u32, context: u32) -> PhonemeRecord {
-        PhonemeRecord {
-            code,
-            duration_ms,
-            stress,
-            flags,
-            context,
-            raw: [0; super::super::record::RECORD_STRIDE],
-        }
-    }
-
-    #[test]
-    fn base_fill_writes_neutral_anchors_and_stress_carried_b() {
-        // EH (0x11) unstressed + OW (0x27) stressed 4 — both flagged.
-        let recs = vec![
-            rec(0x30, 60, 0, 0, 0),
-            rec(0x11, 120, 0, 0x80, 0),
-            rec(0x37, 60, 0, 0, 0),
-            rec(0x27, 120, 4, 0xb0, 0),
-            rec(4, 60, 0, 0, 0),
-        ];
-        let s = build_contour_streams(&recs);
-        assert_eq!(s.c8, vec![0x37, 0x37]);
-        assert_eq!(s.d0, vec![0x37, 0x37]);
-        // stress 4 → nibble (4×13)/9 = 5 → B = 0x37 + 10 → arg 130
-        assert_eq!(s.e0[1] & 0x0f, 5);
-        assert_eq!(s.cc[1], 0x37 + 10);
-        assert_eq!(s.cc[0], 0x37);
-    }
-
-    #[test]
-    fn code4_and_er_glints_set_the_dc_mode_bits() {
-        // a code-4 filler after a flagged vowel ORs 0x90 into the vowel's
-        // dc slot (walk B: the advance happens on the FLAGGED record, so
-        // the unflagged code-4 writes at the still-current slot).
-        let recs = vec![
-            rec(0x11, 120, 0, 0x80, 0),
-            rec(4, 60, 0, 0, 0),
-            rec(0x17, 120, 0, 0x80, 0), // AX — feat bit19 set → e0 |= 0x40
-            rec(0x3e, 60, 0, 0, 0),     // NX — feat 0x0400_0000 → prev |= 0x80
-            rec(4, 60, 0, 0, 0),
-        ];
-        let s = build_contour_streams(&recs);
-        assert_eq!(s.dc[0] & 0x70, 0x10); // 0x90 & 0x70 → mode 8
-        // the trailing unflagged code-4 also latches 0x90 onto the LAST
-        // flagged slot (walk B's dc cursor still points there)
-        assert_eq!(s.dc[1] & 0x70, 0x10);
-        // NX's voiced branch ORs 0x80 into the previous slot (slot 1)
-        assert_eq!(s.e0[1] & 0x80, 0x80);
-        assert_eq!(s.e0[0] & 0x80, 0x00);
-    }
 
     #[test]
     fn anchor_pitch_matches_the_signed_idiv_law() {

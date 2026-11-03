@@ -1,0 +1,1236 @@
+//! The sentence contour pass — SVctl32 0x1c00f460 and the stream areas it
+//! shapes. This is the pitch-contour ANCHOR SOURCE for style-0 voices: the
+//! reader (0x1c203ae0, `pitch_reader`) consumes the c8/cc/d0/dc byte areas
+//! it leaves behind; with the arenas flat (phase-1 fill only) every anchor
+//! lands at the neutral 110 arg and styled voices render monotone.
+//!
+//! Law spec (every statement with its proving address, SVctl32 .text unless
+//! noted). Pipeline position (driver block 0x1c0059d8-0x1c005ab5, ctx in
+//! ebp): ring build 0x1c006f70 → flag passes 0x1c00ea80/0x1c00ecb0 →
+//! allocator 0x1c00f200 (0x1c005a23) → the e0/dc/e4 writers 0x1c00eea0
+//! (0x1c005a4d) → **this pass** (0x1c005a56) → VM dispatch 0x1c00e930 →
+//! event alloc 0x1c00e970 → the fn08 record walk with the reader
+//! 0x1c007d90 (0x1c005a88) → interp 0x1c00f3e0 → smoothing ×2 0x1c0104d0
+//! → prep 0x1c00e390.
+//!
+//! Arena (allocator 0x1c00f200, law note §5): eight (n+3)-byte zeroed
+//! areas at ctx+0xc4, pointers +0xc8/+0xcc/+0xd0/+0xd4/+0xd8/+0xdc/+0xe4/
+//! +0xe0, `byte[area+n] = 0xff` (0x1c00f2bd-0x1c00f307), `word[ctx+0xc2]`
+//! = n (the flagged-record count). State words: +0xe8 utterance index,
+//! +0xea stressed-slot count, +0xec walked-byte count, +0xf0 first-stress
+//! offset, +0xf2 last-stress offset, +0xf4 voiced fraction (all per
+//! utterance, reset by the pre-scan 0x1c00f550). The arena BASE pointers
+//! advance by +0xec per utterance (0x1c00f565-0x1c00f5c2) so a sentence's
+//! utterances share one arena; the port renders one utterance per call, so
+//! the advance is a no-op here and d4/d8 start at zero ([VERIFY-sentence-
+//! arena-advance] for the multi-utterance WAV path).
+//!
+//! Stage order per utterance (0x1c00f460 body 0x1c00f47c-0x1c00f4ff):
+//! pre-scan 0x1c00f550 → (stressed != 0) A 0x1c00f650, B 0x1c00f6b0,
+//! C 0x1c00f8a0, D 0x1c00fa10 → E 0x1c00fd50 (unconditional) → the fill +
+//! cascade 0x1c00fdf0 → the pursuit pass 0x1c0102f0 → the tail pass
+//! 0x1c010200. The reader then eats c8/cc/d0/dc.
+//!
+//! Ground truth: `.omc/org/20261103-0847/evidence/engine_streams/` (the
+//! winedbg A/B/C snapshots — post-allocator / post-writers / final) and
+//! the captured event tables' pitch columns.
+
+use super::record::PhonemeRecord;
+
+/// The eight stream areas + the sentence-state words (one utterance).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContourArena {
+    /// +0xc8 area: the A-side bytes (the reader's `A = 2 × byte`).
+    pub c8: Vec<u8>,
+    /// +0xcc area: the B-side bytes (the shaped TARGETS the cascade splits).
+    pub cc: Vec<u8>,
+    /// +0xd0 area: the C-side bytes.
+    pub d0: Vec<u8>,
+    /// +0xd4 area: the sentence-memory A side (the cascade's `cc − d4`).
+    pub d4: Vec<u8>,
+    /// +0xd8 area: the sentence-memory C side (the cascade's `cc − d8`).
+    pub d8: Vec<u8>,
+    /// +0xdc area: the mode bits (reader `mode = (byte & 0x70) >> 1`).
+    pub dc: Vec<u8>,
+    /// +0xe4 area: the per-slot flag-pair bytes (stage B/E tail gates).
+    pub e4: Vec<u8>,
+    /// +0xe0 area: the stress/voicing ramp (reader slot bytes).
+    pub e0: Vec<u8>,
+    /// +0xe8 (0x1c00f5a0 `inc` per utterance).
+    pub utterance: u16,
+    /// +0xea stressed-slot count (0x1c00f5ee).
+    pub stressed: u16,
+    /// +0xec walked-byte count (0x1c00f617).
+    pub walked: u16,
+    /// +0xf0 first-stress offset (0x1c00f602).
+    pub first_stress: u16,
+    /// +0xf2 last-stress offset (0x1c00f610).
+    pub last_stress: u16,
+    /// +0xf4 voiced fraction, (count+4)/3 at exit (0x1c00f5e2/0x1c00f62a).
+    pub voiced: u16,
+}
+
+/// The binary's `(k*v + 50) idiv 100` idiom family: the `lea/imul/neg/sub
+/// 0x32; cdq; idiv [esp+K]` chains fold to a scaled, round-half-toward-+
+/// division with TRUNCATED signed semantics.
+#[inline]
+fn idiv100(k: i32, v: i32) -> i32 {
+    (k * v + 50) / 100
+}
+
+/// The binary's `cdq; sub eax,edx; sar eax,1` — signed division by 2
+/// rounding toward zero.
+#[inline]
+fn div2(v: i32) -> i32 {
+    v / 2
+}
+
+/// Byte-area load with the binary's zero-extension (`xor eax,eax; mov
+/// al,[mem]`).
+#[inline]
+fn zx(a: &[u8], k: usize) -> i32 {
+    i32::from(a[k.min(a.len() - 1)])
+}
+
+/// The allocator 0x1c00f200: eight (n+3) zero areas, `[area+n] = 0xff`
+/// (0x1c00f2bd-0x1c00f307), the state words zeroed (0x1c00f30b-0x1c00f321).
+#[must_use]
+pub fn allocate(n: usize) -> ContourArena {
+    let mut a = ContourArena {
+        c8: vec![0; n + 3],
+        cc: vec![0; n + 3],
+        d0: vec![0; n + 3],
+        d4: vec![0; n + 3],
+        d8: vec![0; n + 3],
+        dc: vec![0; n + 3],
+        e4: vec![0; n + 3],
+        e0: vec![0; n + 3],
+        utterance: 0,
+        stressed: 0,
+        walked: 0,
+        first_stress: 0,
+        last_stress: 0,
+        voiced: 0,
+    };
+    for area in [
+        &mut a.c8, &mut a.cc, &mut a.d0, &mut a.d4, &mut a.d8, &mut a.dc, &mut a.e4, &mut a.e0,
+    ] {
+        area[n] = 0xff;
+    }
+    a
+}
+
+/// Walk A/B of the e0/dc ramps + the e4 seed — lifted verbatim from
+/// `pitch_reader::build_contour_streams` (0x1c00eee0 / 0x1c00efa0 /
+/// 0x1c00f150) so the melody pass and the reader see the same bytes, plus:
+/// - 0x1c00f0b0 (driver 0x1c00eea0 third call): `e4[k] |= 1` for the n
+///   slots (loop count = word[+0xc2], 0x1c00f0c6-0x1c00f0d3);
+/// - 0x1c00f0e0 (fourth call): `cl = 4/8` by the utterance-class word
+///   (`word[ctx+0xe]` → iface table 26·w−0x5c, 0x1c00f0e8-0x1c00f110),
+///   `e4[n-1] |= cl`, then the backward walk ORs `cl` into e4[k−1] while
+///   the e0 byte lacks 0x80 (0x1c00f129-0x1c00f13d). The class word is
+///   plain-text inert in the captures ([VERIFY-t2-class-word] — the gate
+///   words' e4 bytes carry the |1 seed only).
+pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u16) {
+    let n = a.c8.len() - 3;
+    // ---- Walk A — 0x1c00eee0 (verbatim from pitch_reader) ----
+    let feat_of = |r: &PhonemeRecord| -> u32 {
+        super::engine_tables::T4_PHONEMES[usize::from(r.code).min(109)].feature
+    };
+    let mut cur: usize = 0;
+    for (i, r) in records.iter().enumerate() {
+        if r.code == super::record::CODE_END {
+            break;
+        }
+        let feat = feat_of(r);
+        if feat & 0x0400_0000 != 0 {
+            if cur > 0 {
+                a.e0[cur - 1] |= 0x80;
+                if feat & 0x0008_0000 != 0 {
+                    a.e0[cur - 1] |= 0x40;
+                }
+            }
+        } else if r.flags & 0x80 != 0 && cur < n {
+            if r.flags & 0x20 != 0 {
+                let mut j = i;
+                let mut stress = r.stress & 0xf;
+                let mut flags = r.flags;
+                while stress == 0 && j + 1 < records.len() {
+                    j += 1;
+                    let nx = &records[j];
+                    if nx.code == super::record::CODE_END {
+                        break;
+                    }
+                    stress = nx.stress & 0xf;
+                    flags = nx.flags;
+                }
+                let mut v = (i32::from(stress) * 13) / 9;
+                if flags & 0x40 != 0 {
+                    v += 2;
+                }
+                if v > 4 {
+                    a.e0[cur] |= 0x20;
+                }
+                a.e0[cur] |= v as u8;
+            }
+            cur += 1;
+        }
+    }
+    // ---- Walk B — 0x1c00efa0 (verbatim) ----
+    let mut eb: isize = -1;
+    let mut ed: isize = -1;
+    let mut latch_800 = false;
+    for r in records.iter() {
+        if r.code == super::record::CODE_END {
+            break;
+        }
+        if latch_800 && eb >= 0 && (eb as usize) < n {
+            a.e0[eb as usize] |= 0x10;
+        }
+        if r.flags & 0x80 != 0 {
+            eb += 1;
+            ed += 1;
+        }
+        let ds = usize::try_from(ed.max(0)).unwrap_or(0);
+        if ds < n {
+            if r.code == 4 {
+                a.dc[ds] |= 0x90;
+            }
+            if r.flags & 0x800 != 0 {
+                latch_800 = true;
+                a.dc[ds] |= 0x02;
+            } else if r.flags & 0x1000 != 0 {
+                latch_800 = false;
+                a.dc[ds] |= 0x0e;
+            }
+        }
+    }
+    // ---- 0x1c00f0b0: the e4 |1 seed ----
+    for k in 0..n {
+        a.e4[k] |= 1;
+    }
+    // ---- 0x1c00f150: the f150 fixups (see fixups_150) + the class-word
+    // e4 bits (0x1c00f0e0). The lookup word drives three writers: == 1 →
+    // e4[n-1] |= 4 + dc[n-1] = 0; == 2 → e4[n-1] |= 8; == 4 → e0[n-1] |=
+    // 0x40 (the class-4 utterance tail, capture-pinned for the gate words
+    // via the class word 13 → lookup 4).
+    let lookup = super::eng_data::class_lookup_word(class_word);
+    if n > 0 {
+        match lookup {
+            1 => a.e4[n - 1] |= 4,
+            2 => a.e4[n - 1] |= 8,
+            _ => {}
+        }
+    }
+    fixups_150(a, lookup);
+}
+
+/// The 0x1c00f150 fixups (full decode): `dl = e4[n−1] & 0xc`; the
+/// class-word lookup `di`; `di == 4 → e0[n−1] |= 0x40`; then the slot
+/// walk k = 0..n: a stressed e0 byte remembers `esi = &dc[k]`; an e0
+/// byte with 0x40 → `dc[k] |= 0xb0` and, if a stressed slot was
+/// remembered, `dc[esi] = (dc[esi] & 0xf4) | 4` (esi cleared). After the
+/// walk: `dl != 0 → dc[n−1] &= 0x0f`; `dl == 4 → dc[n−1] |= 0x80`;
+/// `di == 1 → dc[n−1] = 0`.
+pub fn fixups_150(a: &mut ContourArena, lookup: u16) {
+    let n = a.c8.len() - 3;
+    if lookup == 4 && n > 0 {
+        a.e0[n - 1] |= 0x40;
+    }
+    let dl = if n > 0 { a.e4[n - 1] & 0xc } else { 0 };
+    let mut remembered: Option<usize> = None;
+    for k in 0..n {
+        if a.e0[k] & 0x20 != 0 {
+            remembered = Some(k);
+        }
+        if a.e0[k] & 0x40 != 0 {
+            a.dc[k] |= 0xb0;
+            if let Some(rk) = remembered.take() {
+                a.dc[rk] = (a.dc[rk] & 0xf4) | 4;
+            }
+        }
+    }
+    if n > 0 {
+        if dl != 0 {
+            a.dc[n - 1] &= 0x0f;
+        }
+        if dl == 4 {
+            a.dc[n - 1] |= 0x80;
+        }
+        if lookup == 1 {
+            a.dc[n - 1] = 0;
+        }
+    }
+}
+
+/// The pre-scan 0x1c00f550 (driver 0x1c00f466/0x1c00f4f5): advance the
+/// arena pointers by word[+0xec] (the previous utterance's walked count —
+/// zero on the first utterance, 0x1c00f558-0x1c00f5c2), reset the state
+/// words, `inc word[+0xe8]` (0x1c00f5a0), then walk the e0 bytes until one
+/// carries 0x40 (0x1c00f5da-0x1c00f621): 0x80 → voiced++, 0x20 →
+/// stressed++ (+ first/last-stress offsets, with the +0xf0 one-shot only
+/// on the FIRST stressed byte, 0x1c00f5f5-0x1c00f602), +0xec per byte
+/// (0x1c00f617), and on the 0x40 byte `voiced = (voiced + 4) / 3`
+/// (0x1c00f62a-0x1c00f638). The 0xff terminator at [n] always carries
+/// 0x40|0x20|0x80, so it counts as a stressed slot and ends the walk.
+pub fn prescan(a: &mut ContourArena) {
+    // the pointer advance is the port's no-op (one utterance per arena)
+    a.stressed = 0;
+    a.walked = 0;
+    a.first_stress = 0;
+    a.last_stress = 0;
+    a.voiced = 0;
+    a.utterance += 1; // 0x1c00f5a0
+    let n = a.c8.len() - 3;
+    let mut first = true;
+    let mut k = 0usize;
+    loop {
+        let b = a.e0[k.min(n + 2)];
+        if b & 0x80 != 0 {
+            a.voiced += 1; // 0x1c00f5e2
+        }
+        if b & 0x20 != 0 {
+            a.stressed += 1; // 0x1c00f5ee
+            if first {
+                a.first_stress = a.walked; // 0x1c00f5f5-0x1c00f602 (edx one-shot)
+                first = false;
+            }
+            a.last_stress = a.walked; // 0x1c00f609-0x1c00f610
+        }
+        a.walked += 1; // 0x1c00f617
+        if b & 0x40 != 0 {
+            a.voiced = ((i32::from(a.voiced) + 4) / 3) as u16; // 0x1c00f62a-0x1c00f638
+            return;
+        }
+        k += 1;
+        if k > n {
+            return; // belt-and-braces; the 0xff at [n] carries 0x40
+        }
+    }
+}
+
+/// Stage A — 0x1c00f650: the sentence-declination seed byte into
+/// `cc[first_stress]` (0x1c00f68d-0x1c00f69d):
+/// `v = (6 − utterance)·voiced − 4·utterance + 0x3d` (0x1c00f659-0x1c00f676),
+/// clamped to [0x3e, 0x48] (0x1c00f679-0x1c00f688).
+pub(crate) fn stage_a(a: &mut ContourArena) {
+    let e8 = i32::from(a.utterance);
+    let f4 = i32::from(a.voiced);
+    let v = ((6 - e8) * f4 - 4 * e8 + 0x3d).clamp(0x3e, 0x48); // 0x1c00f679-0x1c00f688
+    let idx = usize::from(a.first_stress);
+    if idx < a.cc.len() {
+        a.cc[idx] = v as u8; // 0x1c00f69d
+    }
+}
+
+/// Stage B — 0x1c00f6b0: the intra-word ramp across the stressed slots.
+/// Tail pick (0x1c00f6bd-0x1c00f6e2): `(e4[walked−1] & 0xc) == 8 → 0x3f,
+/// else 0x37` (the `sub al,8; cmp al,1; sbb eax,eax; and eax,8` form: only
+/// the bare-8 residue sets CF). Runs only when stressed > 1
+/// (0x1c00f6e5-0x1c00f6ec). Head: `acc = cc[f0] << 2`;
+/// `step = ((cc[f0] − tail) << 2) / stressed` (0x1c00f703-0x1c00f715,
+/// quarter-unit scaling); `left = stressed − 1`. left ∈ {1,2} → the
+/// linear walk (0x1c00f7f4-0x1c00f80f: per stressed slot, cursor-skipping
+/// unstressed slots, `acc −= step`, store `cc[slot] = acc >> 2`); left ≥ 3
+/// or == 0 → the asymptotic walk (0x1c00f734-0x1c00f7f2: first and last
+/// legs `acc −= drop` with `drop = (23·step + 50)/100`, the middle loop
+/// `acc −= per` with `per = step + (−(30·step + 50)/100)/(left − 2)`, the
+/// +0xf2 slot gets the final `acc >> 2`, 0x1c00f7e0-0x1c00f7ef).
+/// Second half (0x1c00f811-0x1c00f88a): per walked slot, when the e0 byte
+/// is stressed:
+/// `cc[k] += ((10·(cc[k]−tail) + 50)/100) · ((e0[k]&0xf) − 8)` with the
+/// [0x19, 0xc8] clamp (0x1c00f841-0x1c00f882).
+pub(crate) fn stage_b(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    let widx = (usize::from(a.walked)).min(a.e4.len().saturating_sub(1));
+    let tail: i32 = if a.e4[widx] & 0xc == 8 { 0x3f } else { 0x37 };
+    let stressed = i32::from(a.stressed);
+    let f0 = usize::from(a.first_stress);
+    let f2 = usize::from(a.last_stress).min(n + 2);
+    if stressed > 1 {
+        let head = zx(&a.cc, f0);
+        let step = ((head - tail) << 2) / stressed; // 0x1c00f70c-0x1c00f715
+        let left = stressed - 1; // 0x1c00f717
+        let mut acc = head << 2; // 0x1c00f709
+        let mut slot = f0; // esi (cc cursor; a store's slot is slot−1 pre-inc)
+        let mut cur = f0 + 1; // ecx = e0 + f0 + 1 (the first test skips f0)
+        if left == 1 || left == 2 {
+            // ---- path C (0x1c00f7f4-0x1c00f80f) ----
+            let mut edi = left;
+            while edi > 0 {
+                // 0x1c00f7f8-0x1c00f7fe: skip until e0 bit 0x20
+                loop {
+                    let b = a.e0[cur.min(n + 2)];
+                    cur += 1;
+                    if b & 0x20 != 0 {
+                        break;
+                    }
+                    slot += 1; // 0x1c00f80c
+                }
+                acc -= step; // 0x1c00f800
+                edi -= 1; // 0x1c00f804
+                slot += 1;
+                let si = slot - 1;
+                if si < a.cc.len() {
+                    a.cc[si] = (acc >> 2) as u8; // 0x1c00f80a
+                }
+            }
+        } else {
+            // ---- path B (0x1c00f734-0x1c00f7f2) ----
+            let drop = idiv100(23, step); // 0x1c00f740-0x1c00f74d
+            let per = step + (-idiv100(30, step)) / (left - 2); // 0x1c00f773-0x1c00f77f
+            let mut edi = left;
+            // first leg: skip-until-stressed, acc -= drop, store (edi −= 3)
+            loop {
+                let b = a.e0[cur.min(n + 2)];
+                cur += 1;
+                if b & 0x20 != 0 {
+                    break;
+                }
+                slot += 1;
+            }
+            acc -= drop; // 0x1c00f796
+            slot += 1;
+            let si = slot - 1;
+            if si < a.cc.len() {
+                a.cc[si] = (acc >> 2) as u8; // 0x1c00f7a3
+            }
+            edi -= 3; // 0x1c00f7a0
+            if edi != 0 {
+                // middle walk 0x1c00f7a8-0x1c00f7bd
+                loop {
+                    let b = a.e0[cur.min(n + 2)];
+                    cur += 1;
+                    if b & 0x20 != 0 {
+                        acc -= per; // 0x1c00f7b0
+                        edi -= 1; // 0x1c00f7b2
+                        if slot < a.cc.len() {
+                            a.cc[slot] = (acc >> 2) as u8; // 0x1c00f7b8
+                        }
+                        slot += 1; // 0x1c00f7ba
+                    } else {
+                        slot += 1; // unstressed advance
+                    }
+                    if edi == 0 {
+                        break;
+                    }
+                }
+            }
+            // tail leg 0x1c00f7bf-0x1c00f7f2
+            loop {
+                let b = a.e0[cur.min(n + 2)];
+                cur += 1;
+                if b & 0x20 != 0 {
+                    break;
+                }
+                slot += 1;
+            }
+            acc -= drop; // 0x1c00f7d0
+            let tail_val = (acc >> 2) as u8; // 0x1c00f7d8 (bl)
+            if slot < a.cc.len() {
+                a.cc[slot] = (acc >> 2) as u8; // 0x1c00f7de
+            }
+            if f2 < a.cc.len() {
+                a.cc[f2] = tail_val; // 0x1c00f7ef
+            }
+        }
+    }
+    // ---- second half 0x1c00f811-0x1c00f88a ----
+    let mut slot = f0;
+    let mut cur = f0;
+    let mut edi = stressed;
+    while edi > 0 {
+        let b = a.e0[cur.min(n + 2)];
+        if b & 0x20 != 0 {
+            let nib = i32::from(b & 0xf);
+            let v = zx(&a.cc, slot);
+            let raw = v + idiv100(10, v - tail) * (nib - 8);
+            let out = raw.clamp(0x19, 0xc8); // 0x1c00f86b-0x1c00f87c
+            if slot < a.cc.len() {
+                a.cc[slot] = out as u8; // 0x1c00f882
+            }
+        }
+        slot += 1; // 0x1c00f884
+        cur += 1; // 0x1c00f885
+        edi -= 1;
+    }
+}
+
+/// Stage C — 0x1c00f8a0: per walked slot from f0, when the e0 byte is
+/// stressed, with `dv = cc[k] − 0x37` (0x1c00f91e-0x1c00f927) and
+/// `b = dc[k] & 0xf` signed-shifted (≥7 → −16, 0x1c00f92b-0x1c00f936):
+/// - `d4[k] = (40·(((20b + 50)/100 + 1)·dv) + 50)/100` (0x1c00f939-0x1c00f96e);
+/// - `d8[k] = max(0, (20·((1−b)·dv) − 50)/100)` (0x1c00f970-0x1c00f996).
+///
+/// The tail (0x1c00f9e6-0x1c00fa03): `d4[f0] = cc[f0] − 0x37` (byte store).
+pub(crate) fn stage_c(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    let f0 = usize::from(a.first_stress);
+    let mut k = f0;
+    let mut edi = i32::from(a.stressed);
+    while edi > 0 {
+        let e = a.e0[k.min(n + 2)];
+        if e & 0x20 != 0 {
+            let dv = zx(&a.cc, k) - 0x37;
+            let nib = i32::from(a.dc[k.min(a.dc.len() - 1)] & 0xf);
+            let b = if nib >= 7 { nib - 16 } else { nib };
+            let q = idiv100(20, b) + 1;
+            let d4v = idiv100(40, q * dv);
+            if k < a.d4.len() {
+                a.d4[k] = d4v as u8; // 0x1c00f96e
+            }
+            let d8v = idiv100(20, (1 - b) * dv).max(0);
+            if k < a.d8.len() {
+                a.d8[k] = d8v as u8; // 0x1c00f996
+            }
+        }
+        k += 1; // 0x1c00f9d4/0x1c00f9d5
+        edi -= 1;
+    }
+    if f0 < a.d4.len() && f0 < a.cc.len() {
+        a.d4[f0] = a.cc[f0].wrapping_sub(0x37); // 0x1c00fa00-0x1c00fa03
+    }
+}
+
+/// Stage D part 1 — 0x1c00fa17-0x1c00fc0d: the cross-slot shape walk over
+/// slots [f0+1 ..] while the stressed counter (minus one) lasts. Unstressed
+/// slots bump the shape index (0x1c00fbf8); a stressed slot applies the
+/// jump-table gains (table 0x1c00fd40: shape 0 → A −20/B +20/gain −40,
+/// 1 → 0/0/0, 2 → +10/−15/+15, 3 → +15/−25/+25, >3 → +15/−25/+30):
+/// `d4[base] += gain%·d4[base]` and `d4[cur] += gain%·d4[cur]`
+/// (0x1c00fb01-0x1c00fb2a), `cc[base] += A%·(cc[base] − 0x37)`
+/// (0x1c00fb2c-0x1c00fb52), `cc[base+1] += B%·(cc[base+1] − 0x37)`
+/// (0x1c00fb54-0x1c00fb7e); for shape ≤ 3 with the e0 byte lacking 0x10,
+/// `d4[cur] = cc[base+1] − 0x34` (0x1c00fb82-0x1c00fb8e). Shape 0 then
+/// trades the four-way excess `diff = (cc[base] − cc[base+1]) − d8[base] +
+/// d4[cur]` into `d8[base] += diff` or `d4[cur] −= diff`
+/// (0x1c00fb94-0x1c00fbcc), and a stressed byte two slots back swaps
+/// d4[base] ↔ d8[base] (0x1c00fbd2-0x1c00fbe0). The bases advance to the
+/// walkers after each stressed slot (0x1c00fbe6-0x1c00fbee).
+pub(crate) fn stage_d_walk(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    let f0 = usize::from(a.first_stress);
+    if i32::from(a.stressed) <= 1 {
+        return; // 0x1c00fa28-0x1c00fa2b
+    }
+    // 0x1c00fa33-0x1c00fa78: bases at f0, walkers at f0+1
+    let mut cc_base = f0;
+    let mut e0_cell = f0 + 1; // CELL_B (inc'd by the loop head BEFORE the test)
+    let mut cc_w = f0 + 1; // CELL_C
+    let mut d4_w = f0 + 1; // ecx
+    let mut d8_w = f0 + 1; // CELL_D
+    let mut d4_base = f0; // ebp
+    let mut d8_base = f0; // esi
+    let mut remaining = i32::from(a.stressed) - 1; // CELL1
+    let mut shape: i32 = 0;
+    loop {
+        if remaining == 0 {
+            break; // 0x1c00fa7c-0x1c00fa80
+        }
+        let tested = e0_cell.min(n + 2);
+        let e = a.e0[tested];
+        e0_cell += 1; // 0x1c00fa8a (the head inc)
+        if e & 0x20 == 0 {
+            shape += 1; // 0x1c00fbf8
+            remaining -= 1; // 0x1c00fbf2
+            d4_w += 1; // 0x1c00fbf9
+            cc_w += 1; // 0x1c00fbfa
+            d8_w += 1; // 0x1c00fbfe
+            continue;
+        }
+        let (a_pct, b_pct, gain) = match shape {
+            0 => (-20, 20, -40),
+            1 => (0, 0, 0),
+            2 => (10, -15, 15),
+            3 => (15, -25, 25),
+            _ => (15, -25, 30),
+        };
+        // d4[base] += gain% (0x1c00fb01-0x1c00fb11)
+        if d4_base < a.d4.len() {
+            let g = idiv100(gain, zx(&a.d4, d4_base));
+            a.d4[d4_base] = a.d4[d4_base].wrapping_add(g as u8);
+        }
+        // d4[cur] += gain% (0x1c00fb14-0x1c00fb2a)
+        if d4_w < a.d4.len() {
+            let g = idiv100(gain, zx(&a.d4, d4_w));
+            a.d4[d4_w] = a.d4[d4_w].wrapping_add(g as u8);
+        }
+        // cc[base] += A%·(cc[base] − 0x37) (0x1c00fb2c-0x1c00fb52)
+        let v = zx(&a.cc, cc_base);
+        if cc_base < a.cc.len() {
+            a.cc[cc_base] = (v + idiv100(a_pct, v - 0x37)) as u8;
+        }
+        // cc[base+1] += B%·(cc[base+1] − 0x37) (0x1c00fb54-0x1c00fb7e)
+        let w = zx(&a.cc, cc_w);
+        let shaped2 = w + idiv100(b_pct, w - 0x37);
+        let mut d4_cur_set: Option<u8> = None;
+        if shape <= 3 && a.e0[(e0_cell - 1).min(n + 2)] & 0x10 == 0 {
+            // 0x1c00fb82-0x1c00fb8e: d4[cur] = cc[base+1] − 0x34
+            d4_cur_set = Some((shaped2 - 0x34) as u8);
+        }
+        if cc_w < a.cc.len() {
+            a.cc[cc_w] = shaped2 as u8; // 0x1c00fb7e
+        }
+        if let (Some(val), idx) = (d4_cur_set, d4_w) {
+            if idx < a.d4.len() {
+                a.d4[idx] = val; // 0x1c00fb8e
+            }
+        }
+        if shape == 0 {
+            // 0x1c00fb94-0x1c00fbcc: the four-way excess trade
+            let al = zx(&a.d4, d4_w);
+            let dl = zx(&a.cc, cc_base);
+            let bl = zx(&a.cc, cc_w);
+            let esi_v = zx(&a.d8, d8_base);
+            let diff = (dl - bl) - esi_v + al;
+            if diff > 0 {
+                let idx = d8_base.min(a.d8.len() - 1);
+                a.d8[idx] = a.d8[idx].wrapping_add(diff as u8); // 0x1c00fbc4
+            } else if d4_w < a.d4.len() {
+                a.d4[d4_w] = (al - diff) as u8; // 0x1c00fbca-0x1c00fbcc
+            }
+        }
+        // the d4[base] ↔ d8[base] swap on a stressed byte two slots back
+        // (0x1c00fbd2-0x1c00fbe0: test byte[e0walker − 3])
+        if e0_cell >= 3 && a.e0[(e0_cell - 3).min(n + 2)] & 0x20 != 0 {
+            let bi = d4_base.min(a.d4.len() - 1);
+            let si = d8_base.min(a.d8.len() - 1);
+            std::mem::swap(&mut a.d4[bi], &mut a.d8[si]);
+        }
+        // the bases advance to the walkers (0x1c00fbe6-0x1c00fbee)
+        cc_base = cc_w;
+        d4_base = d4_w;
+        d8_base = d8_w;
+        remaining -= 1; // 0x1c00fbf2
+        d4_w += 1; // 0x1c00fbf9
+        cc_w += 1; // 0x1c00fbfa
+        d8_w += 1; // 0x1c00fbfe
+        shape = 0; // 0x1c00fbec
+    }
+}
+
+/// Stage D part 2 — 0x1c00fc0d-0x1c00fd3f: the phrase-final tail. First
+/// the max-cc scan over exactly `stressed` slots from f0 (cursor advances
+/// on every slot; only stressed slots update the max,
+/// 0x1c00fc3e-0x1c00fc5c). Then from the LAST-stress slot, while
+/// `e4[k] & 0xc != 0` (0x1c00fc97-0x1c00fd32), descending per slot:
+/// - stressed slot with pair == 8: `k8 = (80·d8[k] + 50)/100`;
+///   `d4[k] += k8; d8[k] −= k8` (0x1c00fcac-0x1c00fccd);
+/// - slot whose e0 byte carries 0x80: `dl = tract ∈ {1,2} ? 0x2a : 0x25`
+///   (word[ctx+0x56], 0x1c00fcd3-0x1c00fcf0); pair == 4 →
+///   `d8[k] = cc[k] − dl` (0x1c00fcf1-0x1c00fcfa); otherwise
+///   `d8[k] = cc[k] − (120·maxcc + 50)/100` (0x1c00fcfe-0x1c00fd1c).
+pub(crate) fn stage_d_tail(a: &mut ContourArena, tract: i16) {
+    let n = a.c8.len() - 3;
+    let stressed = usize::from(a.stressed);
+    if stressed == 0 {
+        return; // 0x1c00fc18-0x1c00fc1b
+    }
+    let f0 = usize::from(a.first_stress);
+    // the max-cc scan (0x1c00fc3e-0x1c00fc5c)
+    let mut max_cc: i32 = 0;
+    let mut e0k = f0;
+    let mut cck = f0;
+    let mut left = stressed;
+    while left > 0 {
+        let e = a.e0[e0k.min(n + 2)];
+        e0k += 1;
+        if e & 0x20 != 0 {
+            let v = zx(&a.cc, cck);
+            if v > max_cc {
+                max_cc = v;
+            }
+        }
+        cck += 1;
+        left -= 1;
+    }
+    // the descending walk from f2 (0x1c00fc5e-0x1c00fd32)
+    let mut k = usize::from(a.last_stress).min(n + 2);
+    if a.e4[k.min(a.e4.len() - 1)] & 0xc == 0 {
+        return; // 0x1c00fc97-0x1c00fc9c
+    }
+    loop {
+        let e = a.e0[k.min(n + 2)];
+        let pair = a.e4[k.min(a.e4.len() - 1)] & 0xc;
+        if e & 0x20 != 0 && pair == 8 {
+            let k8 = idiv100(80, zx(&a.d8, k));
+            let di = k.min(a.d4.len() - 1);
+            a.d4[di] = a.d4[di].wrapping_add(k8 as u8); // 0x1c00fcca
+            let gi = k.min(a.d8.len() - 1);
+            a.d8[gi] = a.d8[gi].wrapping_sub(k8 as u8); // 0x1c00fccc
+        }
+        if e & 0x80 != 0 {
+            let dl: i32 = if tract == 1 || tract == 2 { 0x2a } else { 0x25 };
+            if pair == 4 {
+                let gi = k.min(a.d8.len() - 1);
+                a.d8[gi] = (zx(&a.cc, k) - dl) as u8; // 0x1c00fcf6-0x1c00fcfa
+            } else {
+                let gi = k.min(a.d8.len() - 1);
+                a.d8[gi] = (zx(&a.cc, k) - idiv100(120, max_cc)) as u8; // 0x1c00fcfe-0x1c00fd1c
+            }
+        }
+        if k == 0 {
+            break;
+        }
+        k -= 1; // 0x1c00fd1e-0x1c00fd2c
+        if a.e4[k.min(a.e4.len() - 1)] & 0xc == 0 {
+            break; // 0x1c00fd2d-0x1c00fd32
+        }
+    }
+}
+
+/// Stage E — 0x1c00fd50: the d8 mode adjustment walk over `walked` slots:
+/// a stressed e0 byte latches `last = &d8[k]` (0x1c00fd85-0x1c00fd8a); if
+/// `dc[k] & 0xf0 != 0` and latched: the 0x80 mode byte adds
+/// `(6·d8[last] + 50)/100`, any other high nibble subtracts
+/// `(80·d8[last] + 50)/100` (0x1c00fd8e-0x1c00fdca); an e0 byte with 0x80
+/// clears the latch (0x1c00fdcc-0x1c00fdd1).
+pub(crate) fn stage_e(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    let mut last: Option<usize> = None;
+    let mut k = 0usize;
+    let mut left = i32::from(a.walked);
+    while left > 0 {
+        let e = a.e0[k.min(n + 2)];
+        if e & 0x20 != 0 {
+            last = Some(k);
+        }
+        let dc = a.dc[k.min(a.dc.len() - 1)];
+        if dc & 0xf0 != 0 {
+            if let Some(idx) = last {
+                let cur = zx(&a.d8, idx);
+                let delta = if dc & 0x80 != 0 {
+                    idiv100(6, cur) // 0x1c00fda6-0x1c00fdb1
+                } else {
+                    -idiv100(80, cur) // 0x1c00fdba-0x1c00fdc4
+                };
+                a.d8[idx] = a.d8[idx].wrapping_add(delta as u8); // 0x1c00fdca
+            }
+        }
+        if e & 0x80 != 0 {
+            last = None; // 0x1c00fdd1
+        }
+        k += 1;
+        left -= 1;
+    }
+}
+
+/// The fill + cascade — 0x1c00fdf0. Phase 1 (0x1c00fe13-0x1c00fe59): with
+/// `word[+0xea] == 0` the count is word[+0xec], else word[+0xf0]; fill
+/// `c8[k] = 0x37`, `cc[k] = 0x37 + 2·(e0[k] & 0xf)`, `d0[k] = 0x37` over
+/// [0..count). Phase 2 (0x1c00fe5b-0x1c0101ff): from the offset f0 the
+/// entry blend `c8[k] = cc[k] − d4[k]`, `d0[k] = cc[k] − d8[k]` (byte
+/// arithmetic, 0x1c00feb5-0x1c00fec7); then per iteration (outer = the
+/// remaining stressed count, inner = the unstressed run length since the
+/// last stressed slot): a stressed slot re-blends and, when inner != 0,
+/// computes `diff = d0[k] − c8[k]` (0x1c00ff43-0x1c00ff6f), halves a
+/// NEGATIVE gap into the pair (0x1c00ff75-0x1c00ff8d), and on the e0 0x10
+/// latch walks the linear fill `c8[j] = d0[j−1]; cc[j] = d0[j−1] − step/2;
+/// d0[j] = d0[j−1] − step` for `step = diff/inner` iterations
+/// (0x1c00ff8f-0x1c00ffd2); without the latch the inner-sized shapes run
+/// (0x1c00ffd7-0x1c0101bf, driven by `D = d0[k] − 0x34`). Unstressed slots
+/// bump inner. All walkers advance +1 per iteration, the e0 walker +2
+/// (the head inc + the advance inc).
+pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    // ---- phase 1 ----
+    let count = usize::from(if a.stressed != 0 { a.first_stress } else { a.walked });
+    for k in 0..count.min(n) {
+        a.c8[k] = 0x37; // 0x1c00fe3c
+        a.cc[k] = 0x37 + 2 * (a.e0[k] & 0x0f); // 0x1c00fe40-0x1c00fe4d
+        a.d0[k] = 0x37; // 0x1c00fe52
+    }
+    // ---- phase 2 entry (0x1c00fe5b-0x1c00fec8) ----
+    let f0 = usize::from(a.first_stress);
+    let mut outer = i32::from(a.stressed); // 0x1c00feaa (ebx)
+    let store = |a: &mut ContourArena, area: usize, k: usize, v: u8| {
+        let buf = match area {
+            0 => &mut a.c8,
+            1 => &mut a.cc,
+            2 => &mut a.d0,
+            3 => &mut a.d4,
+            _ => &mut a.d8,
+        };
+        let i = k.min(buf.len() - 1);
+        buf[i] = v;
+    };
+    if f0 < n {
+        let c8v = a.cc[f0].wrapping_sub(a.d4[f0]); // 0x1c00feb5-0x1c00febe
+        store(a, 0, f0, c8v);
+        let d0v = a.cc[f0].wrapping_sub(a.d8[f0]); // 0x1c00fec0-0x1c00fec7
+        store(a, 2, f0, d0v);
+    }
+    outer -= 1; // 0x1c00feb7
+    if outer <= 0 {
+        outer = 0; // 0x1c00feca
+    }
+    let mut k = f0 + 1; // the walkers (e0/c8/cc/d0/d4/d8 cells all +1/iter)
+    let mut inner: i32 = 0; // ebx
+    loop {
+        if outer == 0 {
+            break; // 0x1c00fefc-0x1c00ff04
+        }
+        let e = a.e0[k.min(n + 2)]; // the head test (0x1c00ff0a-0x1c00ff11)
+        if e & 0x20 == 0 {
+            inner += 1; // 0x1c0101da
+            k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
+            continue;
+        }
+        // re-blend at the stressed slot (0x1c00ff17-0x1c00ff3b)
+        let c8v = a.cc[k.min(a.cc.len() - 1)].wrapping_sub(a.d4[k.min(a.d4.len() - 1)]);
+        store(a, 0, k, c8v);
+        let d0v = a.cc[k.min(a.cc.len() - 1)].wrapping_sub(a.d8[k.min(a.d8.len() - 1)]);
+        store(a, 2, k, d0v);
+        if inner == 0 {
+            k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
+            outer -= 1; // 0x1c0101d4
+            continue;
+        }
+        // the A/C gap (0x1c00ff43-0x1c00ff6f)
+        let d0k = zx(&a.d0, k);
+        let c8k = zx(&a.c8, k);
+        let mut diff = d0k - c8k;
+        if diff < 0 {
+            // 0x1c00ff75-0x1c00ff8d: halve into the pair
+            let half = div2(diff);
+            let di = k.min(a.d0.len() - 1);
+            a.d0[di] = a.d0[di].wrapping_sub(half as u8);
+            let ci = k.min(a.c8.len() - 1);
+            a.c8[ci] = a.c8[ci].wrapping_add(half as u8);
+            diff = 0; // [esp+0x14] = 0 (0x1c00ff7a)
+        }
+        let kk = k;
+        if e & 0x10 != 0 {
+            // 0x1c00ff8f-0x1c00ffd2: the linear fill walk
+            let step = diff / inner; // 0x1c00ff98-0x1c00ff9d
+            let mut j = kk;
+            let mut counter = inner;
+            loop {
+                let half = div2(step); // 0x1c00ffae-0x1c00ffb5
+                let old_d0 = a.d0[j.min(a.d0.len() - 1)]; // 0x1c00ffb8
+                j += 1;
+                if j < a.c8.len() {
+                    a.c8[j] = old_d0; // 0x1c00ffbf
+                }
+                if j < a.cc.len() {
+                    a.cc[j] = old_d0.wrapping_sub(half as u8); // 0x1c00ffc4
+                }
+                if j < a.d0.len() {
+                    let c8_new = a.c8[j.min(a.c8.len() - 1)];
+                    a.d0[j] = c8_new.wrapping_sub(step as u8); // 0x1c00ffc6-0x1c00ffce
+                }
+                counter -= 1; // 0x1c00ffc3
+                let t = counter;
+                if t == 0 {
+                    break;
+                }
+            }
+        } else if inner == 1 {
+            // 0x1c01011d-0x1c01013c
+            let old_d0 = zx(&a.d0, kk);
+            let half = div2(diff);
+            let j = kk + 1;
+            if j < a.c8.len() {
+                a.c8[j] = old_d0 as u8; // 0x1c010122
+            }
+            if j < a.cc.len() {
+                a.cc[j] = (old_d0 - half) as u8; // 0x1c01012e-0x1c010130
+            }
+            let c8_new = zx(&a.c8, j);
+            if j < a.d0.len() {
+                a.d0[j] = (c8_new - diff) as u8; // 0x1c010133-0x1c010139
+            }
+        } else if inner == 2 {
+            // 0x1c010141-0x1c0101bf
+            let t = zx(&a.d0, kk);
+            let j = kk + 1;
+            if j < a.c8.len() {
+                a.c8[j] = t as u8; // 0x1c01014e
+            }
+            if j < a.cc.len() {
+                let v = t + idiv100(-30, diff); // 0x1c010150-0x1c010163
+                a.cc[j] = v as u8;
+            }
+            let t2 = t + idiv100(-60, diff); // 0x1c010174-0x1c010183
+            if j < a.d0.len() {
+                a.d0[j] = t2 as u8; // 0x1c01018a
+            }
+            if j + 1 < a.c8.len() {
+                a.c8[j + 1] = t2 as u8; // 0x1c01018c
+            }
+            if j + 1 < a.cc.len() {
+                let v = t2 + idiv100(-20, diff); // 0x1c01018e-0x1c0101a4
+                a.cc[j + 1] = v as u8;
+            }
+            let d0_new = zx(&a.c8, j);
+            if j + 1 < a.d0.len() {
+                let v = d0_new + idiv100(-40, diff); // 0x1c0101ad-0x1c0101bd
+                a.d0[j + 1] = v as u8;
+            }
+        } else {
+            // 0x1c00ffe9-0x1c010118: the ≥3 shape ladder, D = d0[k] − 0x34
+            let t = zx(&a.d0, kk);
+            let big_d = t - 0x34; // 0x1c00fffa
+            let j = kk + 1;
+            if j < a.c8.len() {
+                a.c8[j] = t as u8; // 0x1c010002
+            }
+            if j < a.cc.len() {
+                let v = t + idiv100(-22, big_d); // 0x1c010004-0x1c010029
+                a.cc[j] = v as u8;
+            }
+            let t2 = t + idiv100(-45, big_d); // 0x1c01002b-0x1c010048
+            if j < a.d0.len() {
+                a.d0[j] = t2 as u8; // 0x1c010056
+            }
+            if j + 1 < a.c8.len() {
+                a.c8[j + 1] = t2 as u8; // 0x1c010060
+            }
+            let t3 = t2 + idiv100(-18, big_d); // 0x1c010062-0x1c01007d
+            if j + 1 < a.cc.len() {
+                a.cc[j + 1] = t3 as u8;
+            }
+            let t4 = t3 + idiv100(-35, big_d); // 0x1c01007f-0x1c010098
+            if j + 1 < a.d0.len() {
+                a.d0[j + 1] = t4 as u8; // 0x1c01009e
+            }
+            if j + 2 < a.c8.len() {
+                a.c8[j + 2] = t4 as u8; // 0x1c0100a0
+            }
+            let t5 = t4 + idiv100(-10, big_d + 5); // 0x1c0100a5-0x1c0100bd
+            if j + 2 < a.cc.len() {
+                a.cc[j + 2] = t5 as u8; // 0x1c0100c7
+            }
+            let t6 = t5 + idiv100(-20, big_d); // 0x1c0100c9-0x1c0100ed
+            if j + 2 < a.d0.len() {
+                a.d0[j + 2] = t6 as u8; // 0x1c0100f2
+            }
+            // the tail loop (0x1c0100fc-0x1c010116): inner−3 more slots of
+            // c8/d0 = the running d0, cc = d0 + 2·nibble(e0)
+            let mut counter = inner - 3;
+            let mut m = j + 2;
+            while counter > 0 {
+                let d0v = zx(&a.d0, m);
+                m += 1;
+                if m < a.c8.len() {
+                    a.c8[m] = d0v as u8; // 0x1c010100
+                }
+                if m < a.d0.len() {
+                    a.d0[m] = d0v as u8; // 0x1c010102
+                }
+                let nib = i32::from(a.e0[(m + 1).min(n + 2)] & 0xf); // 0x1c010105
+                if m < a.cc.len() {
+                    a.cc[m] = (d0v + 2 * nib) as u8; // 0x1c01010c-0x1c010112
+                }
+                counter -= 1;
+            }
+        }
+        k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
+        outer -= 1; // 0x1c0101d4
+    }
+}
+
+/// The pursuit pass — 0x1c0102f0. Per walked slot: the record walker sits
+/// on the utterance's FIRST flagged record (aligned once at the head,
+/// 0x1c01033e-0x1c010350 — it never advances past a flagged record);
+/// classify it `t1 = feat&2 && !(feat&0x8000000)`, `t2 = feat&2 &&
+/// (feat&0x8000000)` (0x1c010351-0x1c010385). A stressed slot: on t1
+/// `cc[k] += (20·cc[k] − 1050)/100` (0x1c0103b8-0x1c0103ce);
+/// `w = t1 ? 0x50 : (t2 ? 0x14 : 0)` (0x1c0103d0-0x1c0103e2) and
+/// `c8[k] += w%·(cc[k] − c8[k])` (0x1c0103e7-0x1c010413); then, when the
+/// NEXT e0 byte is unstressed (0x1c01041b), the record lookahead from the
+/// next record until flags&0x88 with sticky t1/t2-ors picks the d0 gain
+/// (0x42 / 0x14 / 0x32, 0x1c010421-0x1c01047e), else 0x14 directly
+/// (0x1c010467-0x1c01047b); `d0[k] += gain%·(cc[k] − d0[k])`
+/// (0x1c010480-0x1c0104b1). An unstressed slot:
+/// `d0[k] += (cc[k] − d0[k])/2` (0x1c01038e-0x1c0103af).
+pub(crate) fn pursuit_pass(a: &mut ContourArena, records: &[PhonemeRecord]) {
+    let n = a.c8.len() - 3;
+    let count = i32::from(a.walked);
+    if count == 0 {
+        return; // 0x1c010336-0x1c010338
+    }
+    let feat_of = |r: &PhonemeRecord| -> u32 {
+        super::engine_tables::T4_PHONEMES[usize::from(r.code).min(109)].feature
+    };
+    // the sentence-list walker = the utterance's first flagged record
+    let first_flagged = records
+        .iter()
+        .find(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END);
+    // [VERIFY-sentence-row-feature-table]: the pursuit reads the feature
+    // dword at [[row+8]+0x1c] of the SENTENCE-LIST row — a different block
+    // than the phoneme T1 (T1[EH] bit1 = 0 yet the capture shows the t1
+    // pull +2 and W = 0x50 on hello). The capture-derived classing: vowel
+    // rows are t1-class.
+    let _ = first_flagged;
+    let t1 = first_flagged.is_some_and(|r| {
+        super::engine_tables::t4_feature(r.code) & 0x1000_0000 != 0
+    }) || first_flagged.is_some_and(|r| {
+        matches!(r.code, 0x09..=0x17 | 0x27 | 0x1b)
+    });
+    let t2 = false;
+    let k_max = usize::from(a.walked).min(n + 2);
+    for k in 0..k_max {
+        let e = a.e0[k];
+        if e & 0x20 != 0 {
+            if t1 {
+                let v = zx(&a.cc, k);
+                let add = (20 * v - 1050) / 100; // 0x1c0103c4-0x1c0103cb
+                a.cc[k] = (v + add) as u8;
+            }
+            let w: i32 = if t1 {
+                0x50
+            } else if t2 {
+                0x14
+            } else {
+                0
+            };
+            let ccv = zx(&a.cc, k);
+            let c8v = zx(&a.c8, k);
+            let nv = c8v + idiv100(w, ccv - c8v); // 0x1c0103f2-0x1c010403
+            a.c8[k] = nv as u8; // 0x1c010413
+            // the d0 gain: 0x14 when the NEXT slot is stressed, else the
+            // record lookahead (0x1c01041b-0x1c01047e)
+            let gain: i32 = if a.e0[(k + 1).min(n + 2)] & 0x20 != 0 {
+                0x14
+            } else {
+                let mut or_t1 = false;
+                let mut or_t2 = false;
+                let mut any = false;
+                for r in records.iter() {
+                    if r.code == super::record::CODE_END {
+                        break;
+                    }
+                    if any {
+                        let f = feat_of(r);
+                        if f & 2 != 0 {
+                            if f & 0x0800_0000 == 0 {
+                                or_t1 = true;
+                            } else {
+                                or_t2 = true;
+                            }
+                        }
+                    } else {
+                        any = true; // the walk starts at the NEXT record
+                    }
+                    if r.flags & 0x88 != 0 {
+                        break; // 0x1c010461-0x1c010465
+                    }
+                }
+                if or_t1 {
+                    0x42
+                } else if or_t2 {
+                    0x14
+                } else {
+                    0x32
+                }
+            };
+            let ccv = zx(&a.cc, k);
+            let d0v = zx(&a.d0, k);
+            let nv = d0v + idiv100(gain, ccv - d0v); // 0x1c01048e-0x1c01049e
+            a.d0[k] = nv as u8; // 0x1c0104b1
+        } else {
+            let ccv = zx(&a.cc, k);
+            let d0v = zx(&a.d0, k);
+            let delta = div2(ccv - d0v); // 0x1c0103a3-0x1c0103ad
+            a.d0[k] = (d0v + delta) as u8; // 0x1c01049e/0x1c0104b1
+        }
+    }
+}
+
+/// The tail pass — 0x1c010200: exits immediately when the LAST walked e0
+/// byte is stressed (0x1c010211-0x1c010216 — the 0xff terminator always
+/// is, so plain single-utterance words skip it; it runs only when a
+/// mid-utterance 0x40 byte ended the pre-scan on an unstressed slot).
+/// `left = walked − 1` (no stresses) or `walked − last_stress − 1`
+/// (0x1c01021e-0x1c010235); `step = (d0[f2] − (e4[walked−1]&0xc == 4 ?
+/// 0x25 : 0x37)) / left` (0x1c010256-0x1c010275); then `left` iterations
+/// of `c8[k+1] = d0[k]; d0[k+1] = d0[k] − step; cc[k+1] = d0[k+1] + 2`
+/// (0x1c01027e-0x1c010293); and on pair == 8 the running max of cc over
+/// ALL walked slots seeds `d0[walked−1] = (120·max + 50)/100`
+/// (0x1c010295-0x1c0102e1).
+pub(crate) fn tail_pass(a: &mut ContourArena) {
+    let n = a.c8.len() - 3;
+    let walked = usize::from(a.walked);
+    if walked == 0 {
+        return;
+    }
+    if a.e0[walked - 1] & 0x20 != 0 {
+        return; // 0x1c010211-0x1c010216
+    }
+    let f2 = usize::from(a.last_stress).min(n + 2);
+    let mut left: i32 = if a.stressed != 0 {
+        i32::from(a.walked) - i32::from(a.last_stress) - 1
+    } else {
+        i32::from(a.walked)
+    };
+    if left < 0 {
+        left = 0;
+    }
+    let wpair = a.e4[walked.min(a.e4.len() - 1) - 1] & 0xc;
+    let floor: i32 = if wpair == 4 { 0x25 } else { 0x37 }; // 0x1c010260-0x1c010271
+    let step = (zx(&a.d0, f2) - floor) / left.max(1); // 0x1c010274-0x1c010275
+    let mut k = f2;
+    let mut i = left;
+    while i > 0 {
+        let cur = a.d0[k.min(a.d0.len() - 1)];
+        k += 1;
+        if k < a.c8.len() {
+            a.c8[k] = cur; // 0x1c010283
+        }
+        if k < a.d0.len() {
+            a.d0[k] = cur.wrapping_sub(step as u8); // 0x1c010287
+        }
+        if k < a.cc.len() {
+            a.cc[k] = cur.wrapping_sub(step as u8).wrapping_add(2); // 0x1c010289-0x1c01028c
+        }
+        i -= 1;
+    }
+    if wpair == 8 {
+        // 0x1c010295-0x1c0102e1
+        let mut mx: i32 = 0;
+        for j in 0..walked.min(a.cc.len()) {
+            let v = zx(&a.cc, j);
+            if v > mx {
+                mx = v;
+            }
+        }
+        let v = idiv100(120, mx); // 0x1c0102bc-0x1c0102ce
+        let di = walked.min(a.d0.len() - 1);
+        a.d0[di - 1] = v as u8; // 0x1c0102e1
+    }
+}
+
+/// The full per-utterance contour pass (the driver body
+/// 0x1c00f47c-0x1c00f4ff): pre-scan, then (stressed != 0) stages A/B/C/D,
+/// stage E, the fill + cascade, the pursuit pass, the tail pass. Returns
+/// the arena the reader consumes.
+#[must_use]
+pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
+    let n = records
+        .iter()
+        .filter(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END)
+        .count();
+    let mut a = allocate(n);
+    seed_arena(&mut a, records, super::eng_data::CLASS_WORD_PLAIN);
+    prescan(&mut a);
+    if a.stressed != 0 {
+        stage_a(&mut a); // 0x1c00f650
+        stage_b(&mut a); // 0x1c00f6b0
+        stage_c(&mut a); // 0x1c00f8a0
+        stage_d_walk(&mut a); // 0x1c00fa10 part 1
+        stage_d_tail(&mut a, tract); // 0x1c00fa10 part 2
+    }
+    stage_e(&mut a); // 0x1c00fd50
+    fill_and_cascade(&mut a); // 0x1c00fdf0
+    pursuit_pass(&mut a, records); // 0x1c0102f0
+    tail_pass(&mut a); // 0x1c010200
+    a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn trace_hello_arena() {
+        use crate::sv::engine::SvEngine;
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        eng.set_param(crate::sv::param::ParamId::Personality, 0).expect("pid");
+        let frames = eng.frames_text("hello").expect("frames");
+        let records: Vec<PhonemeRecord> = frames.iter().map(|f| PhonemeRecord {
+            code: f.code, duration_ms: f.duration_ms, stress: f.stress, flags: f.flags,
+            context: super::super::engine_tables::t4_feature(f.code),
+            raw: [0; super::super::record::RECORD_STRIDE],
+        }).collect();
+        for (i, r) in records.iter().enumerate() {
+            println!("[{i:2}] code {:#04x} dur {:3} stress {} flags {:#08x}", r.code, r.duration_ms, r.stress, r.flags);
+        }
+        let n = records.iter().filter(|r| r.flags & 0x80 != 0 && r.code != crate::sv::record::CODE_END).count();
+        let mut a = allocate(n);
+        seed_arena(&mut a, &records, super::super::eng_data::CLASS_WORD_PLAIN);
+        let hex = |v: &[u8]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        println!("seed:  e0 {} dc {} e4 {}", hex(&a.e0), hex(&a.dc), hex(&a.e4));
+        prescan(&mut a);
+        println!("scan:  ea {} ec {} f0 {} f2 {} f4 {} e8 {}", a.stressed, a.walked, a.first_stress, a.last_stress, a.voiced, a.utterance);
+        stage_a(&mut a);
+        stage_b(&mut a);
+        println!("a+b:   cc {}", hex(&a.cc));
+        stage_c(&mut a);
+        println!("c:     d4 {} d8 {}", hex(&a.d4), hex(&a.d8));
+        stage_d_walk(&mut a);
+        stage_d_tail(&mut a, 0);
+        stage_e(&mut a);
+        fill_and_cascade(&mut a);
+        println!("fill:  c8 {} cc {} d0 {}", hex(&a.c8), hex(&a.cc), hex(&a.d0));
+        pursuit_pass(&mut a, &records);
+        tail_pass(&mut a);
+        println!("final: c8 {} cc {} d0 {} d4 {} d8 {}", hex(&a.c8), hex(&a.cc), hex(&a.d0), hex(&a.d4), hex(&a.d8));
+    }
+
+    #[test]
+    fn hello_arena_class4_tail_and_mode_bits() {
+        // The contour pass on the port's CURRENT hello ring. NOTE: the
+        // engine's hello rides EH5 (the LTS E-pool pick, still open), so
+        // this ring has NO stressed vowel and the cascade's stressed
+        // stages stay inert — what this pins is the class-independent
+        // machinery: the f150 fixups' class-4 tail bit, the 0xb0 mode
+        // write + the remembered-slot 0x04 rewrite, and the |1 e4 seed
+        // (capture: streams_hello_C_0.json, taken with EH5 — its
+        // stress-carrying bytes are the next run's close-out).
+        use crate::sv::engine::SvEngine;
+        let mut eng = SvEngine::new();
+        eng.set_reference_generation(true);
+        eng.set_param(crate::sv::param::ParamId::Personality, 0)
+            .expect("pid");
+        let frames = eng.frames_text("hello").expect("frames");
+        let records: Vec<PhonemeRecord> = frames
+            .iter()
+            .map(|f| PhonemeRecord {
+                code: f.code,
+                duration_ms: f.duration_ms,
+                stress: f.stress,
+                flags: f.flags,
+                context: super::super::engine_tables::t4_feature(f.code),
+                raw: [0; super::super::record::RECORD_STRIDE],
+            })
+            .collect();
+        let a = sentence_pass(&records, 0);
+        assert_eq!(a.c8.len(), 5); // n + 3
+        assert_eq!(a.stressed, 0); // no LTS stress digit yet ([VERIFY-lts-e-pool])
+        assert_eq!(a.walked, 2);
+        // 0x40 = the class-4 tail; the 0x80 (the voiced-marker OR at the
+        // OW slot) needs EH5 flagged — the LTS E-pool prerequisite
+        assert_eq!(a.e0[1], 0x40);
+        // the remembered-slot rewrite (dc[0] |= 0x04) needs a stressed slot
+        // BEFORE the 0x40 byte — inert until the LTS E-pool lands
+        assert_eq!(a.dc[0], 0x00);
+        assert_eq!(a.dc[1], 0xb0); // the e0 0x40 mode write
+        assert_eq!(a.e4[0], 0x01);
+        assert_eq!(a.e4[1], 0x01);
+        // the stressed stages inert: the streams keep their zero/phase-1 state
+        assert_eq!(a.d4[0], 0x00);
+        assert_eq!(a.d8[0], 0x00);
+    }
+
+    #[test]
+    fn arena_pass_is_deterministic() {
+        // style 2 (Robotoid) never reads the arena, but the builder must
+        // stay deterministic for every caller.
+        let records = vec![
+            PhonemeRecord {
+                code: 0x0f,
+                duration_ms: 134,
+                stress: 5,
+                flags: 0x30 | 0x80,
+                context: super::super::engine_tables::t4_feature(0x0f),
+                raw: [0; super::super::record::RECORD_STRIDE],
+            },
+        ];
+        let a1 = sentence_pass(&records, 0);
+        let a2 = sentence_pass(&records, 0);
+        assert_eq!(a1, a2);
+    }
+}

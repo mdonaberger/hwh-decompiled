@@ -508,3 +508,21 @@ pub const AF_FRIC: [(u8, u8); 8] = [
     (0x47, 56), // V
     (0x48, 53), // DH
 ];
+
+/// The utterance-class word (word[ctx+0xe]) for plain single-word text:
+/// capture-pinned 13 for every gate word (streams_hello_C_0.json et al.)
+/// [VERIFY-class-word-source — the writer is outside the decoded .text
+/// window; the SVSpeak seam sets it per utterance].
+pub const CLASS_WORD_PLAIN: u16 = 13;
+
+/// The class-word lookup (`word[iface + 26·w − 0x5c]`, read live in the
+/// B-pass captures): the gate words' class 13 resolves to 4 — the f150
+/// `e0[n−1] |= 0x40` tail. Other classes' rows are the iface block's own
+/// words ([VERIFY-class-word-table] — only w = 13 is capture-pinned).
+#[must_use]
+pub fn class_lookup_word(class_word: u16) -> u16 {
+    match class_word {
+        13 => 4,
+        _ => 0,
+    }
+}
