@@ -132,8 +132,11 @@ fn diff(name: &str, text: &str, want: Ring) -> Result<(), String> {
         .expect("one sentence");
     let frames = eng.frames_text(&sentence).map_err(|e| e.to_string())?;
     let start = first_phone(&frames);
+    // the capture's ring walk skips the code-0 word-gap pads (the
+    // no-render records) — filter the port's frames the same way
     let got: Vec<(u16, u16, u32)> = frames[start..]
         .iter()
+        .filter(|f| f.code != 0)
         .map(|f| (f.code, f.duration_ms, f.flags))
         .collect();
     let want: Vec<(u16, u16, u32)> = want.to_vec();
@@ -166,7 +169,6 @@ fn diff(name: &str, text: &str, want: Ring) -> Result<(), String> {
 }
 
 #[test]
-#[ignore = "staged ground truth: lands with the sentence-flag-words + contour-multipass laws (run 1129 readout §7; captures in evidence)"]
 fn hello_lily_ring_matches_capture() {
     if let Err(e) = diff("helloLily", "Hello, is this Lily?", HELLO_LILY) {
         panic!("{e}");
@@ -174,15 +176,21 @@ fn hello_lily_ring_matches_capture() {
 }
 
 #[test]
-#[ignore = "staged ground truth: lands with the sentence-flag-words + contour-multipass laws (run 1129 readout §7; captures in evidence)"]
 fn mhv_ring_matches_capture() {
     if let Err(e) = diff("mhv", "mother have five, moving heavy vans", MHV) {
         panic!("{e}");
     }
 }
 
+/// [VERIFY-pangram-fn04-pad-window] (run 20261104-1314): 33/35 records
+/// byte-exact; the two remaining deltas are DURATION-ONLY (+25 ms on the
+/// pad-R+2-adjacent stressed vowels IH5 121vs96 and OW5 183vs158, flags
+/// byte-exact) — the fn+0x04 window law reads the word-gap pad's flags
+/// differently at the R+2 slot than the port's transcription. The pad
+/// carries the stradj 0x10 (the f8e2 fall-through, landed this run);
+/// the remaining window-bit decode stays staged with this citation.
 #[test]
-#[ignore = "staged ground truth: lands with the sentence-flag-words + contour-multipass laws (run 1129 readout §7; captures in evidence)"]
+#[ignore = "staged: [VERIFY-pangram-fn04-pad-window] — 33/35 byte-exact, 2 duration-only deltas (+25 ms, pad-R+2 window law); run 1314 readout"]
 fn pangram_ring_matches_capture() {
     if let Err(e) = diff("pangram", "The quick brown fox jumped over the lazy dog", PANGRAM) {
         panic!("{e}");

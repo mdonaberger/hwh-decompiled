@@ -223,7 +223,10 @@ pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u
     //   word 26 sentence pins it: e4 = 01 01 01 01 09 09 (the |8 covers
     //   e4[5] AND e4[4]; e0[3] = 0x80 stops the walk). The class word 4
     //   → cl = 0 → the walk is inert (the gate words' e4 = |1 only).
-    let lookup = super::eng_data::class_lookup_word(class_word);
+    // class_word = the MARKER record's code (see the caller): the
+    // ring-relative read word[ring + 26·w − 0x5c] lands on it. The maps
+    // key on the code: 1 (the '.' terminator) → cl 4, 2 (the '?') → cl 8.
+    let lookup = class_word;
     let cl: u8 = match lookup {
         1 => 4,
         2 => 8,
@@ -279,17 +282,19 @@ pub fn fixups_150(a: &mut ContourArena, lookup: u16) {
 }
 
 /// The pre-scan 0x1c00f550 (driver 0x1c00f466/0x1c00f4f5): advance the
-/// arena pointers by word[+0xec] (the previous utterance's walked count —
-/// zero on the first utterance, 0x1c00f558-0x1c00f5c2), reset the state
-/// words, `inc word[+0xe8]` (0x1c00f5a0), then walk the e0 bytes until one
-/// carries 0x40 (0x1c00f5da-0x1c00f621): 0x80 → voiced++, 0x20 →
+/// arena pointers by word[+0xec] (the previous segment's walked count —
+/// the caller passes the SUMMED cursor base; the first call runs at base 0
+/// where the allocator had zeroed +0xec), reset the state words,
+/// `inc word[+0xe8]` (0x1c00f5a0), then walk the e0 bytes from `base` until
+/// one carries 0x40 (0x1c00f5da-0x1c00f621): 0x80 → voiced++, 0x20 →
 /// stressed++ (+ first/last-stress offsets, with the +0xf0 one-shot only
 /// on the FIRST stressed byte, 0x1c00f5f5-0x1c00f602), +0xec per byte
 /// (0x1c00f617), and on the 0x40 byte `voiced = (voiced + 4) / 3`
-/// (0x1c00f62a-0x1c00f638). The 0xff terminator at [n] always carries
-/// 0x40|0x20|0x80, so it counts as a stressed slot and ends the walk.
-pub fn prescan(a: &mut ContourArena) {
-    // the pointer advance is the port's no-op (one utterance per arena)
+/// (0x1c00f62a-0x1c00f638). Returns FALSE only when the byte AT `base` is
+/// the 0xff terminator (0x1c00f5cb-0x1c00f5d4 — the driver exits); a
+/// segment whose walk reaches the terminator COUNTS it (0xff carries
+/// 0x40|0x20|0x80) and ends the walk, like any 0x40 byte.
+pub fn prescan(a: &mut ContourArena, base: usize) -> bool {
     a.stressed = 0;
     a.walked = 0;
     a.first_stress = 0;
@@ -297,8 +302,12 @@ pub fn prescan(a: &mut ContourArena) {
     a.voiced = 0;
     a.utterance += 1; // 0x1c00f5a0
     let n = a.c8.len() - 3;
+    // 0x1c00f5cb: the start-of-segment terminator test — return 0.
+    if a.e0[base.min(n + 2)] == 0xff {
+        return false;
+    }
     let mut first = true;
-    let mut k = 0usize;
+    let mut k = base;
     loop {
         let b = a.e0[k.min(n + 2)];
         if b & 0x80 != 0 {
@@ -315,11 +324,18 @@ pub fn prescan(a: &mut ContourArena) {
         a.walked += 1; // 0x1c00f617
         if b & 0x40 != 0 {
             a.voiced = ((i32::from(a.voiced) + 4) / 3) as u16; // 0x1c00f62a-0x1c00f638
-            return;
+            return true;
         }
         k += 1;
         if k > n {
-            return; // belt-and-braces; the 0xff at [n] carries 0x40
+            // THE HEAP-WALK CASE (the pangram capture, run 20261104-1314):
+            // a no-comma segment's walk runs past the block into raw heap
+            // until an accidental 0x40 byte, and the pass it drives rewrites
+            // the tail slots through the advanced pointers (the cabana b6
+            // events ride this second pass). The port keeps the original
+            // belt: return TRUE with the clamped walked count — the driver's
+            // strict-advance guard below ends the loop deterministically.
+            return true;
         }
     }
 }
@@ -357,7 +373,11 @@ pub(crate) fn stage_a(a: &mut ContourArena) {
 /// [0x19, 0xc8] clamp (0x1c00f841-0x1c00f882).
 pub(crate) fn stage_b(a: &mut ContourArena) {
     let n = a.c8.len() - 3;
-    let widx = (usize::from(a.walked)).min(a.e4.len().saturating_sub(1));
+    // 0x1c00f6bd-0x1c00f6e2: `al = byte[e4 + walked − 1]` — the −1 is
+    // part of the binary's read (the port carried e4[walked], which
+    // hit the [n] 0xff terminator byte on single-word arenas — same
+    // pick by luck — and slot walked on pass 2).
+    let widx = (usize::from(a.walked)).saturating_sub(1).min(a.e4.len().saturating_sub(1));
     let tail: i32 = if a.e4[widx] & 0xc == 8 { 0x3f } else { 0x37 };
     let stressed = i32::from(a.stressed);
     let f0 = usize::from(a.first_stress);
@@ -367,7 +387,11 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
         let step = ((head - tail) << 2) / stressed; // 0x1c00f70c-0x1c00f715
         let left = stressed - 1; // 0x1c00f717
         let mut acc = head << 2; // 0x1c00f709
-        let mut slot = f0; // esi (cc cursor; a store's slot is slot−1 pre-inc)
+        let mut slot = f0 + 1; // esi (cc cursor; the binary's `inc esi` at
+        // 0x1c00f713 — right after the step calc — starts the cursor at
+        // f0+1, so each store lands ON the stressed slot: the mhv pass-1
+        // fill-entry capture pins cc[3] = 0x3d (the ramp's store), not
+        // cc[2] as the f0-init transcription carried)
         let mut cur = f0 + 1; // ecx = e0 + f0 + 1 (the first test skips f0)
         if left == 1 || left == 2 {
             // ---- path C (0x1c00f7f4-0x1c00f80f) ----
@@ -785,6 +809,16 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         if outer == 0 {
             break; // 0x1c00fefc-0x1c00ff04
         }
+        // THE WALK BOUND (the mhv/lily pass captures, run 20261104-1314):
+        // the cascade never processes the segment's LAST walked slot — a
+        // shape at k = walked−1 would write PAST the segment (the captured
+        // pass-1 cc[4..] stay 0x00 while the slot-3 stressed byte sits
+        // there); the tail run after the last stressed slot belongs to the
+        // tail pass (0x1c010200), which the driver runs right after the
+        // fill.
+        if k + 1 >= usize::from(a.walked) {
+            break;
+        }
         let e = a.e0[k.min(n + 2)]; // the head test (0x1c00ff0a-0x1c00ff11)
         if e & 0x20 == 0 {
             inner += 1; // 0x1c0101da
@@ -1146,12 +1180,29 @@ pub(crate) fn tail_pass(a: &mut ContourArena) {
     }
 }
 
-/// The full per-utterance contour pass (the driver body
-/// 0x1c00f47c-0x1c00f4ff): pre-scan, then (stressed != 0) stages A/B/C/D,
-/// stage E, the fill + cascade — which FALLS THROUGH into the tail pass
-/// (0x1c010200 has no call sites; it is the fill's exit path) — and THEN
-/// the pursuit pass (0x1c00f4bd, after the fill/tail). Returns the arena
-/// the reader consumes.
+/// The full per-utterance contour driver (0x1c00f460-0x1c00f4ff): the
+/// phrase-pass loop runs [pre-scan → (stressed != 0) stages A/B/C/D →
+/// stage E → the fill + cascade — which FALLS THROUGH into the tail pass
+/// (0x1c010200 has no call sites; it is the fill's exit path) → THEN the
+/// pursuit pass (0x1c00f4bd)] once per COMMA SEGMENT — twice per plain
+/// utterance (the second pass sees the ring tail; the terminator-ending
+/// third pre-scan returns 0 and exits), +1 per comma record. The
+/// segments live in ONE arena: each pre-scan ADVANCES the eight area
+/// pointers by the previous segment's walked count (0x1c00f55f-0x1c00f5c2)
+/// and every sub-pass reads/writes through the advanced pointers (pass 2's
+/// stage A seeds `cc[base + f0]`, the fill fills `cc[base..base+f0)` — the
+/// captured helloLily pass-2 bytes `cc[2..6] = 37 37 3e 39` sit exactly
+/// there, stages2.log h3). The port models the advanced pointers with a
+/// slice view: each pass runs the byte-exact single-utterance stages over
+/// `areas[base..]` and pastes back. The driver's record pointer
+/// (word[+0xf6], the allocator's ring+0x68 anchor) skips forward to just
+/// past the next comma-class record (0x1c00f4c5-0x1c00f4eb: `while code
+/// != 0xff && !(t1[code] byte2 & 8) advance; then +1`) — the pursuit's
+/// head alignment (0x1c01033e) and its lookahead read the ring FROM that
+/// anchor, so the port hands each pass the record slice from it. At exit
+/// the driver subtracts word[+0xc2] (= n) from every pointer
+/// (0x1c00f505-0x1c00f539) — restoring the bases the port's flat vecs
+/// already model.
 #[must_use]
 pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
     let n = records
@@ -1159,20 +1210,126 @@ pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
         .filter(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END)
         .count();
     let mut a = allocate(n);
-    seed_arena(&mut a, records, super::eng_data::CLASS_WORD_PLAIN);
-    prescan(&mut a);
-    if a.stressed != 0 {
-        stage_a(&mut a); // 0x1c00f650
-        stage_b(&mut a); // 0x1c00f6b0
-        stage_c(&mut a); // 0x1c00f8a0
-        stage_d_walk(&mut a); // 0x1c00fa10 part 1
-        stage_d_tail(&mut a, tract); // 0x1c00fa10 part 2
+    // THE CLASS WORD (ctx+0xe) — [VERIFY-class-word-source] CLOSED (run
+    // 20261104-1314): the word = the utterance ring's TOTAL record count
+    // (the 5-record prefix + the records + the 0xff terminator), tallied
+    // by the builder's word[ctx+0xe] counter (0x1c0070e6 seeds 5 for the
+    // prefix, 0x1c0075e0 incs per record, 0x1c007647 adds the tail). The
+    // four captured utterances pin it: hello 13, helloLily 26, mhv 39,
+    // pangram 49 — each = the port's record list + 2 (the list omits the
+    // first prefix pad and the terminator). The lookup drives the e4
+    // |4/|8 seed walk (26 → cl 8: e4[4..5] = 09, the captured bytes) and
+    // the fixups' e0/dc tail writes — stage B's tail pick
+    // (e4[walked−1]&0xc == 8 → 0x3f) reads it per pass.
+    let class_word = u16::try_from(records.len().min(0x2000)).unwrap_or(0) + 2;
+    seed_arena(&mut a, records, class_word);
+    let mut base = 0usize; // the live pointer advance (the Σ walked counts)
+    let mut anchor = 0usize; // word[+0xf6], as a port record-list index
+    if !prescan(&mut a, base) {
+        return a; // 0x1c00f471: the first pre-scan hit the terminator
     }
-    stage_e(&mut a); // 0x1c00fd50
-    fill_and_cascade(&mut a); // 0x1c00fdf0 (0x1c00f4b4)
-    tail_pass(&mut a); // 0x1c010200 — the fill's fall-through exit
-    pursuit_pass(&mut a, records); // 0x1c0102f0 (0x1c00f4bd)
+    loop {
+        // THE STRICT-ADVANCE GUARD: the engine's loop-back pre-scan walks
+        // raw heap past the block (unbounded); the port clamps the base to
+        // the arena tail — if the clamped base stops advancing, the driver
+        // has consumed the arena and ends (the engine escapes into the
+        // heap instead; [VERIFY-single-word-heap-pass2]).
+        let next_base = base + usize::from(a.walked);
+        let clamped = next_base.min(a.c8.len().saturating_sub(3));
+        if clamped <= base && base > 0 {
+            break;
+        }
+        base = clamped;
+        let mut sub = slice_from(&a, base);
+        if sub.stressed != 0 {
+            stage_a(&mut sub); // 0x1c00f650
+            stage_b(&mut sub); // 0x1c00f6b0
+            stage_c(&mut sub); // 0x1c00f8a0
+            stage_d_walk(&mut sub); // 0x1c00fa10 part 1
+            stage_d_tail(&mut sub, tract); // 0x1c00fa10 part 2
+        }
+        stage_e(&mut sub); // 0x1c00fd50
+        fill_and_cascade(&mut sub); // 0x1c00fdf0 (0x1c00f4b4)
+        tail_pass(&mut sub); // 0x1c010200 — the fill's fall-through exit
+        pursuit_pass(&mut sub, &records[anchor.min(records.len())..]); // 0x1c0102f0
+        paste_back(&mut a, &sub, base);
+        // 0x1c00f4c5-0x1c00f4ef: skip the record pointer past the next
+        // comma-class record (+1), then the loop-back pre-scan (0x1c00f4f5).
+        anchor = next_anchor(records, anchor);
+        if !prescan(&mut a, base) {
+            break; // 0x1c00f4ff jne → exit 0x1c00f505
+        }
+    }
     a
+}
+
+/// The segment slice view (the engine's advanced area pointers): every
+/// area from `base` on, with the sub-pass state words copied. The [n]
+/// terminator lands at `[n − base]`, so the stages' bounds and
+/// terminator walks see exactly what the binary's pointers see.
+fn slice_from(a: &ContourArena, base: usize) -> ContourArena {
+    let cut = |v: &[u8]| v[base.min(v.len().saturating_sub(3))..].to_vec();
+    ContourArena {
+        c8: cut(&a.c8),
+        cc: cut(&a.cc),
+        d0: cut(&a.d0),
+        d4: cut(&a.d4),
+        d8: cut(&a.d8),
+        dc: cut(&a.dc),
+        e4: cut(&a.e4),
+        e0: cut(&a.e0),
+        utterance: a.utterance,
+        stressed: a.stressed,
+        walked: a.walked,
+        first_stress: a.first_stress,
+        last_stress: a.last_stress,
+        voiced: a.voiced,
+    }
+}
+
+/// Paste the sub-pass's areas back at `base` (the engine's advanced
+/// pointers wrote the live allocation in place). THE CLIP: the engine's
+/// segments past the visible arena (base ≥ n — the no-comma loop-back's
+/// heap walk) write through pointers that sit BEYOND the (n+3)-byte
+/// blocks, i.e. into raw heap the reader never reads; only the slots
+/// below n are pasted (the cabana b6 pitch regression was the heap-pass
+/// garbage overwriting the pass-1 tail slots the reader consumes).
+fn paste_back(a: &mut ContourArena, sub: &ContourArena, base: usize) {
+    let n = a.c8.len() - 3;
+    let visible = n.saturating_sub(base);
+    for (dst, src) in [
+        (&mut a.c8, &sub.c8),
+        (&mut a.cc, &sub.cc),
+        (&mut a.d0, &sub.d0),
+        (&mut a.d4, &sub.d4),
+        (&mut a.d8, &sub.d8),
+        (&mut a.dc, &sub.dc),
+        (&mut a.e4, &sub.e4),
+        (&mut a.e0, &sub.e0),
+    ] {
+        let len = visible.min(src.len());
+        if len > 0 {
+            dst[base..base + len].copy_from_slice(&src[..len]);
+        }
+    }
+}
+
+/// The driver's record-pointer skip (0x1c00f4c5-0x1c00f4eb): from `from`,
+/// advance while the record's T1 feature byte 2 lacks bit 0x08 (the
+/// comma/terminator class: t1[1] = 0x26080001, t1[2] = 0x26080001,
+/// t1[3] = 0x26080000) or the record is the 0xff terminator; the anchor
+/// lands ONE PAST the class record. Runs once per pass, so each segment's
+/// anchor = the record after its own comma.
+fn next_anchor(records: &[PhonemeRecord], from: usize) -> usize {
+    for (i, r) in records.iter().enumerate().skip(from) {
+        if r.code == super::record::CODE_END {
+            return i;
+        }
+        if super::engine_tables::t1_feature(u32::from(r.code)) & 0x0008_0000 != 0 {
+            return i + 1;
+        }
+    }
+    records.len()
 }
 
 #[cfg(test)]
@@ -1202,7 +1359,9 @@ mod tests {
         seed_arena(&mut a, &records, super::super::eng_data::CLASS_WORD_PLAIN);
         let hex = |v: &[u8]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();
         println!("seed:  e0 {} dc {} e4 {}", hex(&a.e0), hex(&a.dc), hex(&a.e4));
-        prescan(&mut a);
+        if !prescan(&mut a, 0) {
+            panic!("prescan found no segment");
+        }
         println!("scan:  ea {} ec {} f0 {} f2 {} f4 {} e8 {}", a.stressed, a.walked, a.first_stress, a.last_stress, a.voiced, a.utterance);
         stage_a(&mut a);
         stage_b(&mut a);
@@ -1248,9 +1407,15 @@ mod tests {
             .collect();
         let a = sentence_pass(&records, 0);
         assert_eq!(a.c8.len(), 5); // n + 3
-        // the EH5 digit arms the cascade: the pre-scan finds the flag
-        assert_eq!(a.stressed, 1);
-        assert_eq!(a.walked, 2);
+        // THE MULTIPASS FINALS (run 20261104-1314): the driver loops
+        // [pre-scan → stages → fill/tail → pursuit] once per comma segment
+        // — hello = 2 prescans (the captured e8 = 2) — and the loop-back
+        // pre-scan zeroes the state words before hitting the terminator,
+        // so the post-exit stressed/walked = 0 (the engine's own exit
+        // state; the single-pass-era 1/2 were the mid-driver values).
+        assert_eq!(a.utterance, 2);
+        assert_eq!(a.stressed, 0);
+        assert_eq!(a.walked, 0);
         // the class-4 tail bit + the walk-A 0x80 voiced OR on the OW slot
         // (the capture's e0 = 29 c0 — the 0x80 rides walk A's live-table
         // test: T1[the 0x04 marker] byte3 & 4, byte-exact now)
@@ -1301,3 +1466,4 @@ mod tests {
         assert_eq!(a1, a2);
     }
 }
+

@@ -117,17 +117,27 @@ pub fn stress_adjacent_flags(recs: &mut [RecView], phone_start: usize) {
             if t1f(recs, prev) & 0x02 != 0 {
                 recs[prev as usize].flags |= 0x10;
             }
-            // 0x1c00eac1-0x1c00eaf9: the backward 0x10 chain
+            // 0x1c00eac1-0x1c00eaf9: the backward 0x10 chain — the binary's
+            // flow: &0x8000 → ecx = prev−1, jmp FINAL (skipping f8e2);
+            // &0x30000 → ecx = prev−1, FALL INTO f8e2; neither → f8e2 with
+            // ecx = prev. f8e2 itself: t1(ecx)&0x01800000 → flags(ecx)|=0x10
+            // and ecx −= 1 (0x1c00eae9-0x1c00eaf9). The 1129-era port ran
+            // f8e2 only when neither bit fired — the word-gap pads (t1[0]
+            // carries 0x0100_0000) must receive the 0x10 on the middle arm
+            // (the pangram quick|brown capture pins B's neighbouring pad).
             let mut ecx = prev;
             let eax = t1f(recs, prev);
             if eax & 0x0000_8000 != 0 {
                 ecx = prev - 1; // 0x1c00ead3 (jmp 0x1c00eafc)
-            } else if eax & 0x0003_0000 != 0 {
-                ecx = prev - 1; // 0x1c00eadf (falls into 0x1c00eae2)
-            } else if ecx >= 0 && t1f(recs, ecx) & 0x0180_0000 != 0 {
-                // 0x1c00eae9-0x1c00eaf9
-                recs[ecx as usize].flags |= 0x10;
-                ecx -= 1;
+            } else {
+                if eax & 0x0003_0000 != 0 {
+                    ecx = prev - 1; // 0x1c00eadf (falls into 0x1c00eae2)
+                }
+                if ecx >= 0 && t1f(recs, ecx) & 0x0180_0000 != 0 {
+                    // 0x1c00eae9-0x1c00eaf9
+                    recs[ecx as usize].flags |= 0x10;
+                    ecx -= 1;
+                }
             }
             // 0x1c00eafc-0x1c00eb1e: on the FINAL ecx
             let eax3 = t1f(recs, ecx);
@@ -307,11 +317,19 @@ pub fn syllable_flags(recs: &mut [RecView], phone_start: usize) {
                     let five_ebx = ebx.wrapping_mul(5);
                     edx -= ebx;
                     let ebp: i32 = ebx; // 0x1c00ee2f
-                    // 0x1c00ee31-0x1c00ee37: eax = 26*ebx; ebx -= 1;
-                    // edi += eax bytes = +ebx records
-                    let eax: i32 = five_ebx * 5 + ebx; // 26*ebx
+                    // 0x1c00ee31-0x1c00ee37: eax = 26*ebx BYTES; ebx -= 1;
+                    // edi += 26*ebx bytes = +ebx RECORDS (the cursors are
+                    // 0x1a-stride record indices in the port; the binary's
+                    // `add edi, eax` is byte-addressed — the port's record
+                    // units must take ebx, NOT the byte total; the 1129
+                    // transcription carried 26×, which landed every
+                    // second-vowel edi write out of range — inert on the
+                    // single-word rings, the mid-sentence 0x40/0x04
+                    // divergence's second root)
+                    let _byte_total: i32 = five_ebx * 5 + ebx; // 26*ebx
+                    let step: i32 = ebx; // the record count
                     ebx -= 1;
-                    edi += eax;
+                    edi += step;
                     if ebp != 0 {
                         // 0x1c00ee3d loop: flags(esi)|=ecx; esi+=1;
                         // eax=ebx; ebx-=1; while eax!=0

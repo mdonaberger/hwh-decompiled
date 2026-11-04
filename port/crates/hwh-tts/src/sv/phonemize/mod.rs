@@ -359,24 +359,39 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             }
             Token::Mark(code) => {
                 if *code == 0 {
-                    // THE MULTIWORD RING LAW (the pangram capture, 20261104:
-                    // engine ring = [1b 1b | flat phones | 1c 4 | 1b 1b ff]
-                    // — NO word-boundary records, NO per-word releases).
-                    // The mark resets the word-initial 0x100 flag writer
-                    // and writes the word-final-vowel bit 0x08 into the
-                    // word's last vowel (mid-sentence word-final vowels
-                    // carry 0x08: quick IH5 0x38, over ER 0x48, lazy IY
-                    // 0x48, the AX 0x08; the sentence-final 0x04 stays the
-                    // ring tail's job).
-                    if let Some(v) = out.iter_mut().rev().find(|r| {
-                        crate::sv::engine_tables::t1_feature(u32::from(r.code))
-                            & 0x1000_0000
-                            != 0
-                            && r.code != 0x1b
-                    }) {
-                        v.flags |= 0x08;
-                    }
+                    // THE WORD-GAP LAW (run 20261104-1314, the pre-pass ring
+                    // captures at the syllable-pass entry 0x1c00ecb0): the
+                    // engine's pre-pass ring carries NO word-final-vowel
+                    // marks (IX/IH/IY flags 0x0000) — the 0x08/0x04 pairs
+                    // the final rings carry are WRITTEN BY THE FLAG PASS
+                    // ITSELF (the sonorant branch at the marker records:
+                    // the comma/pad/'?'/code-4 are all sonorant-class, and
+                    // its `or [edi],8` + the 0x04 run land exactly there —
+                    // hand-verified against helloLily/hello/mhv). The old
+                    // builder stamps (word-final 0x08, the ring-tail
+                    // 0x8|0x4 segment stamp) pre-seeded bits the engine
+                    // only acquires mid-pass — both removed; the word-start
+                    // 0x100 reset stays (0x100 is inert to the pass's masks
+                    // and present in the finals).
                     word_start = true;
+                    // THE WORD-GAP PAD: the engine's ring carries a code-0
+                    // record at EVERY Mark(0) word join (helloLily: IX Z Q 0
+                    // DH IH S 0 L; mhv: pads at mother|have, have|five,
+                    // moving|heavy, heavy|vans) — EXCEPT where a boundary
+                    // record already sits: the comma join renders [OW , IX]
+                    // with NO pad (the comma consumes the gap; helloLily
+                    // ring[9] = the comma, ring[10] = IX directly). The pad
+                    // is code 0, dur 0, stress 0, flags 0; its T1 row
+                    // (t1[0] = 0x04100000) is SONORANT-class, so the flag
+                    // pass's sonorant branch fires on it and resets the
+                    // per-word walk state (m18/edx/ecx) — the missing pads
+                    // were the mid-sentence flag divergence's root. The pad
+                    // is no-render (t1 byte2 bit 0x10) and takes the
+                    // fn+0x04 window in as any record; the emitter and the
+                    // contour reader skip it (code 0 / 0-duration frames).
+                    if !matches!(out.last().map(|r| r.code), Some(1..=3)) {
+                        out.push(record_with(0, 0));
+                    }
                     continue;
                 }
                 match *code {
@@ -502,27 +517,16 @@ pub fn ring(mut recs: Vec<PhonemeRecord>) -> Vec<PhonemeRecord> {
     // cafe EY4 0x7c, cabana AH 0x4c, fox AA5 0x3c) — the fn+0x04 chain
     // consumes both bits (flags&4 -> base 130; flags&8 skips the 0.85x
     // law) and every one of those five durations hand-verifies through the
-    // chain ONLY with the pair present. The syllable pass's marker-visit
-    // sonorant run is the candidate writer (the code-4 word marker is
-    // sonorant-class: T1[4]&0x14000000 == 0x04000000) but its exact cursor
-    // choreography is not yet pinned instruction-exact
-    // [VERIFY-flag-0xc-writer].
-    {
-        let mut seg_start = 0usize;
-        for i in 0..=out.len() {
-            if i == out.len() || out[i].code == 0 {
-                // close the segment [seg_start, i): its last vowel
-                for r in out[seg_start..i].iter_mut().rev() {
-                    let feat = crate::sv::engine_tables::t1_feature(u32::from(r.code));
-                    if feat & 0x1000_0000 != 0 && r.code != 0x1b {
-                        r.flags |= 0x08 | 0x04;
-                        break;
-                    }
-                }
-                seg_start = i + 1;
-            }
-        }
-    }
+    // THE SEGMENT-STAMP REMOVAL (run 20261104-1314): the old B9
+    // finalization here stamped every code-0-delimited segment's last
+    // vowel with the phrase-final pair 0x8|0x4
+    // ([VERIFY-flag-0xc-writer]). The pre-pass ring captures (the
+    // syllable-pass entry 0x1c00ecb0) show the engine's ring carries NO
+    // such bits — the pairs the final rings carry are written by the flag
+    // pass's sonorant branch at the marker records (comma/pad/'?'/code-4,
+    // all sonorant-class: `or [edi],8` + the 0x04 run — hand-verified
+    // against helloLily/hello/mhv, e.g. hello's OW 0xcc = 0xc0(smear) +
+    // 0x8 + 0x4(code-4 run) + 0x80, all in-pass).
     // two closing silences (0x1c007604-0x1c00761f); the FIRST one carries
     // the 0x100 word-boundary bit in all five captured rings
     // [VERIFY-flag-0x100-writer]
