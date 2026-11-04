@@ -293,15 +293,48 @@ fn event_parity_gate_against_captured_engine_tables() {
         // ride a cross-frame settling law the port has not decoded
         // ([VERIFY-av-head-settle]); amp_b/col_noise stragglers are the
         // same 1-3-event per-table tail.
-        (0, "banana", [0, 0, 0, 0, 40, 7, 0, 1, 0, 0, 1, 9]),
-        (0, "cafe", [0, 0, 0, 0, 29, 5, 0, 3, 2, 1, 2, 7]),
-        (0, "cabana", [0, 0, 0, 0, 38, 10, 0, 1, 3, 3, 3, 9]),
-        (0, "hello", [0, 0, 0, 0, 38, 8, 0, 0, 0, 0, 0, 7]),
-        (0, "fox", [0, 0, 6, 0, 21, 18, 0, 7, 0, 0, 2, 4]),
-        (9, "banana", [0, 0, 0, 0, 40, 7, 0, 1, 0, 0, 1, 9]),
-        (9, "hello", [0, 0, 0, 0, 38, 8, 0, 0, 0, 0, 0, 7]),
-        (9, "fox", [0, 0, 6, 0, 21, 18, 0, 7, 0, 0, 2, 4]),
-        (19, "hello", [21, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1]),
+        // re-booked 20261103-2147 after TWO emit-walk fixes. (1) THE
+        // QUANTIZER IDIOMS: the binary's q8/q32 event writes add their
+        // rounding constant EXACTLY ONCE — `leal 0x4(%ebx)` +
+        // cltd/and/add/sar at 0x1c205bcb/0c0a/0c34 (the cols bytes),
+        // `leal 0x10(%edi)` at 0x1c205c73 (row_noise) — i.e. the +4/+0x10
+        // live inside the (v+add+neg)>>shift idiom. The port's helpers
+        // already add it, so the old call sites (q8t(b1o + 4, …) etc)
+        // double-added and put the T206204/T206304 index one full step
+        // high; the tables' repeated-value runs hid it except at step
+        // edges — the entire "one q8 table step" family (cols_f
+        // 21-40/table, cols_tilt 5-18, col_noise 1-7). Replay over the 430
+        // divergent events: 357/357 cols_f+cols_tilt nibbles and 10/20
+        // col_noise bytes are exactly one table step low in the engine.
+        // (2) THE FIRST-EVENT FLAGS: the fn08 record tail (0x1c205eeb-
+        // 0x1c205f1b) ORs 1 |2(flags&0x100) |4(flags&0x80) into THIS
+        // record's first event — once per fn08 CALL, i.e. per record; the
+        // port applied the bits once per UTTERANCE. flags 1-9/table → 0.
+        // p00/p09 hello are now BYTE-EXACT ON ALL 12 COLUMNS; p19 holds
+        // only its pitch 21. Remaining: the amp_b burst spikes (1-3/table)
+        // — the untranscribed burst amp/width + AF-injection law
+        // (0x1c24a03c-0x1c24a3cd + the 0x1c203a60 call at 0x1c204d79:
+        // width = byte[0x1c24d401+2i] {B:1, K/KX:2, M/N/NG/S:0}, amp =
+        // jumptable[0x1c24a3f0][byte[0x1c24a420+code-0x3f]]
+        // {B:50, K:58, KX:59, M/N/NG:0, …} with the +4/−6/−3/−3/−5/−3/+6
+        // tweak chain, written into the LAST `width` AF frames after the
+        // conditioning — numerically verified: banana B 47−10=37, cafe K
+        // 55−10=45, cabana KX 56−10=46 = the engine amp_b bytes); the
+        // cafe/cabana A-record head (gain/amp_a/cols_f, the cur6e-block
+        // /s/-tail gating — the engine's AX-after-KX AV fill keeps
+        // hold0/len75 where the port applies the derived len21); the fox
+        // KX/S K1/Q1 arm divergences (b09/col_noise, never capture-pinned
+        // — the amplitude gate covers banana only); fox row_f3 6; and the
+        // [VERIFY-param-5a] p19 pitch.
+        (0, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]),
+        (0, "cafe", [0, 0, 0, 0, 2, 0, 0, 0, 2, 1, 2, 0]),
+        (0, "cabana", [0, 0, 0, 0, 3, 0, 0, 0, 3, 3, 3, 0]),
+        (0, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (0, "fox", [0, 0, 6, 0, 5, 4, 0, 5, 0, 0, 2, 0]),
+        (9, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]),
+        (9, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (9, "fox", [0, 0, 6, 0, 5, 4, 0, 5, 0, 0, 2, 0]),
+        (19, "hello", [21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     ];
 
     for (pid, word) in CASES {

@@ -320,6 +320,12 @@ pub struct Fn08Emitter {
     /// this view for slots 7/8/9 and [`Self::buf_v`] everywhere else.
     #[doc(hidden)]
     pub amp_raw: [[i16; FRAME_BUF_WORDS]; 3],
+    /// The sibilant block's cur6e/cur52 from the last `load_targets`
+    /// (evidence probes only).
+    #[doc(hidden)]
+    pub last_cur6e: i32,
+    #[doc(hidden)]
+    pub last_cur52: i32,
     /// esp+0x38: the B1-amp slew state (seeded from ctx once).
     slew_amp_b1: i32,
     /// esp+0x3c: the B2-amp slew state.
@@ -399,6 +405,8 @@ impl Fn08Emitter {
             recs: std::array::from_fn(|i| SlotRecord::new(defaults[i])),
             bufs: [[0; FRAME_BUF_WORDS]; 17],
             amp_raw: [[0; FRAME_BUF_WORDS]; 3],
+            last_cur6e: -1,
+            last_cur52: -1,
             slew_amp_b1: 0,
             slew_amp_b2: 0,
             slew_bw_b1: 0,
@@ -1431,6 +1439,8 @@ impl Fn08Emitter {
             if ctx.style == 3 {
                 cur6e >>= 1;
             }
+            self.last_cur6e = cur6e;
+            self.last_cur52 = cur52;
             if cur6e > 0 {
                 // 0x1c2034f9-0x1c20350f: AH START = T2065D8[cursor52]
                 // ([0x1c2519d8] = AHrec+0x8 — the glide_a walk target).
@@ -2227,11 +2237,19 @@ impl Fn08Emitter {
         e[0x03] = q32t(self.slew_amp_b1);
         e[0x04] = q32t(self.slew_amp_b2);
         e[0x05] = 0;
-        e[0x06] = (q8t(b1o + 4, &T206204) << 4) | q8t(b2o + 4, &T206204);
-        e[0x07] = (q8t(b3o + 4, &T206204) << 4) | (av as u8);
+        // the q8/q32 rounding adds (+4/+0x10) live INSIDE the helpers —
+        // the binary adds them exactly once (0x1c205bcb `leal 0x4(%ebx)`,
+        // 0x1c205c0a, 0x1c205c34, 0x1c205c73 `leal 0x10(%edi)`,
+        // 0x1c205d48: add + cltd/and/add/sar = (v + add + neg) >> shift).
+        // The former call-site +4/+0x10 double-added, putting the table
+        // index one full step high; T206204/T206304's repeated-value runs
+        // hid it except at step edges (the cols_f/cols_tilt/col_noise
+        // "one q8 table step" family, killed 20261103-2147).
+        e[0x06] = (q8t(b1o, &T206204) << 4) | q8t(b2o, &T206204);
+        e[0x07] = (q8t(b3o, &T206204) << 4) | (av as u8);
         e[0x08] =
-            (q8t(self.slew_bw_b1 + 4, &T206304) << 4) | q8t(self.slew_bw_b2 + 4, &T206304);
-        e[0x09] = q32t(k1v + 0x10);
+            (q8t(self.slew_bw_b1, &T206304) << 4) | q8t(self.slew_bw_b2, &T206304);
+        e[0x09] = q32t(k1v);
         e[0x0a] = u8::try_from((i32::from(ctx.rate) >> 1).max(1)).unwrap_or(u8::MAX);
         e[0x0b] = code;
         let cl2 = |s: usize| -> u8 {
@@ -2249,7 +2267,7 @@ impl Fn08Emitter {
         e[0x12] = cl2(slot::AF);
         let x13 = i32::from(self.bufs[slot::AK][k]) * 2 + 0x5c;
         e[0x13] = u8::try_from(x13.max(0)).unwrap_or(0xff);
-        e[0x14] = q8t(tl + 4, &T206304) << 4;
+        e[0x14] = q8t(tl, &T206304) << 4;
         // +0x17: the flag byte = [esp+0x34] verbatim (0x1c205d7e-0x1c205d9a:
         // `mov cl,[esp+0x34]; mov [edx+0x17],cl`) — the per-record seed
         // (0x10 nasal / 0) plus the token bits (8/0x20, OR'd by the token
@@ -2413,7 +2431,8 @@ pub fn smooth_pitch(events: &mut [CtlEvent], up: i16, down: i16) {
 /// The port's emit walk passed `None` unconditionally — the L17-era
 /// s_class arm rode the ignored probes only.
 #[must_use]
-fn s_class_dec(phonemes: &[PhonemeRecord], ri: usize, ctx: &Ctx) -> Option<u8> {
+#[doc(hidden)]
+pub fn s_class_dec(phonemes: &[PhonemeRecord], ri: usize, ctx: &Ctx) -> Option<u8> {
     let feat = phonemes[ri].context;
     if feat & 0x0004_0000 == 0 || feat & 0x0800_0000 == 0 {
         return None;
@@ -2532,7 +2551,6 @@ pub fn emit_utterance(
         .sum();
     em.set_w1e(total_frames);
     let mut out: Vec<CtlEvent> = Vec::new();
-    let mut first = true;
     // The CTL driver's record walk starts at ring+2*0x1a (SVctl32
     // 0x1c007d97-0x1c007dc5: `mov eax,[esi+0x1c]` seeds R-2/R-1 there and
     // `edi += 0x1a` makes the FIRST fn08 call's center ring[3]) — i.e. the
@@ -2583,12 +2601,16 @@ pub fn emit_utterance(
         em.setup_amplitudes(&w, ctx.family_male, ctx);
         let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
         em.fill_buffers(frames, ctx);
+        // the fn08 record tail (0x1c205eeb-0x1c205f1b) ORs the first-event
+        // bits into THIS record's first event — it runs once per fn08 call
+        // (per record), so every run's head carries them (the captured
+        // tables: pad 0x01/0x03, B 0x07, nasal 0x10|0x05 …). The old
+        // utterance-level `first` flag applied them once per UTTERANCE.
         let first_flags = Fn08Emitter::first_event_flags(rec.flags);
         for k in 0..frames {
             let mut ev = em.frame(k, rec.code as u8, ctx);
-            if first {
+            if k == 0 {
                 ev.flags |= first_flags;
-                first = false;
             }
             out.push(ev);
         }
