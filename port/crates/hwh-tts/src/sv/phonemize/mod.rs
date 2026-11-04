@@ -74,12 +74,15 @@ impl SoftVoicePhonemizer {
                         "sv: number stage not ported (SVENG32 .text+0x8120): digit in input {word:?}"
                     ));
                 }
-                // '.'/'?' are consumed by the sentence slicer before this
-                // stage (0x1c00ea30); ',' and '-' ride into the ring as
-                // codes 3/4 (the char map 0x1c015ac8)
-                if !(b.is_ascii_alphabetic() || matches!(b, b'\'' | b'-' | b',')) {
+                // '.'/'?' survive the slicer ATTACHED to their sentence and
+                // enter the ring as the terminator records 1/2 (the
+                // 20261104-1129 captures); ',' and '-' ride into the ring
+                // as codes 3/4 (the char map 0x1c015ac8)
+                if !(b.is_ascii_alphabetic()
+                    || matches!(b, b'\'' | b'-' | b',' | b'.' | b'?'))
+                {
                     return Err(format!(
-                        "sv: unsupported input char {:?} in {word:?} (the slicer consumes . ? only)",
+                        "sv: unsupported input char {:?} in {word:?}",
                         b as char
                     ));
                 }
@@ -93,18 +96,22 @@ impl SoftVoicePhonemizer {
                 if sub.is_empty() {
                     continue;
                 }
-                // ',' → code 3 (the comma pause marker)
-                let (sub, comma) = match sub.last() {
-                    Some(b',') => (&sub[..sub.len() - 1], true),
-                    _ => (sub, false),
+                // ',' → code 3 (the comma pause marker); '.'/'?' → the
+                // terminator records 1/2 (the ring tail law — the
+                // 20261104-1129 captures: '?' = code 2, 140 ms)
+                let (sub, marks): (&[u8], Vec<u16>) = match sub.last() {
+                    Some(b',') => (&sub[..sub.len() - 1], vec![3]),
+                    Some(b'.') => (&sub[..sub.len() - 1], vec![1]),
+                    Some(b'?') => (&sub[..sub.len() - 1], vec![2]),
+                    _ => (sub, Vec::new()),
                 };
                 let mut tokens = self.phonemize_word(sub, word)?;
                 if !all.is_empty() {
                     all.push(Token::Mark(0));
                 }
                 all.append(&mut tokens);
-                if comma {
-                    all.push(Token::Mark(3));
+                for m in marks {
+                    all.push(Token::Mark(m));
                 }
             }
         }
@@ -178,10 +185,18 @@ impl SoftVoicePhonemizer {
 }
 
 /// The sentence slicer (SVctl32 0x1c00ea30): one ring per sentence —
-/// `.` and `?` terminate a sentence and are CONSUMED (the slicer advances
-/// ctx+8 past them, 0x1c00ea49-0x1c00ea6f); `@` terminates too (game-side
-/// marker, accepted here for parity). The terminator record never enters a
-/// ring — sentences end through the ring tail instead.
+/// `.` and `?` terminate a sentence (the slicer advances ctx+8 past
+/// them, 0x1c00ea49-0x1c00ea6f) and the terminator RECORD rides the
+/// sentence's ring tail (code 1/2 — the 20261104-1129 captures); `@`
+/// terminates too (game-side marker, accepted here for parity; '@'
+/// stays stripped — no record law captured for it.
+///
+/// 20261104-1129 capture correction: the TERMINATOR ITSELF is no longer
+/// dropped — the engine's ring carries it as a marker record at the
+/// sentence end ("Hello, is this Lily?" -> [... IY, 2(140 ms), 1b, 1b],
+/// u1 ring; "hello. banana." -> hello's u1 ring ends at the code-1
+/// marker + the closing silence pair). The terminator char stays
+/// attached to its sentence so the phonemizer can emit Mark(1)/Mark(2).
 #[must_use]
 pub fn slice_sentences(text: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -189,6 +204,9 @@ pub fn slice_sentences(text: &str) -> Vec<String> {
     for ch in text.chars() {
         match ch {
             '.' | '?' | '@' => {
+                if ch != '@' {
+                    cur.push(ch); // the terminator record rides the ring
+                }
                 if !cur.trim().is_empty() {
                     out.push(std::mem::take(&mut cur));
                 } else {
@@ -279,7 +297,10 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     fn word_final_consonant(out: &[PhonemeRecord]) -> bool {
         match out.last() {
             Some(r) => {
-                !matches!(r.code, 0 | 3 | 4 | 0x1b | 0x1c | 0xff)
+                // codes 1/2 = the sentence terminator records (the
+                // 20261104-1129 captures: the '?'-ring ends [2(140), 1b,
+                // 1b] — no release, no statement tail after the marker)
+                !matches!(r.code, 0 | 1 | 2 | 3 | 4 | 0x1b | 0x1c | 0xff)
                     && crate::sv::engine_tables::t1_feature(u32::from(r.code))
                         & 0x1000_0000
                         == 0
@@ -375,6 +396,16 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                         fold_stress(&mut out, 2);
                         continue;
                     }
+                    // THE COMMA-PHRASE RELEASE (mhv capture, 20261104-1129:
+                    // "five" renders [V(51) 1c(81) ,(200)] — the word-final
+                    // consonant takes the 0x1c release AT A PHRASE END, not
+                    // only at the sentence end; plain word ends stay bare —
+                    // "have" V keeps no release (mhv ring[09] V 37, then F).
+                    3 if word_final_consonant(&out) => {
+                        out.push(record_with(0x1c, 0));
+                        out.push(record_with(3, 0));
+                        continue;
+                    }
                     _ => {}
                 }
                 out.push(record_with(*code, 0));
@@ -448,13 +479,22 @@ pub fn ring(mut recs: Vec<PhonemeRecord>) -> Vec<PhonemeRecord> {
         }
     }
     out.append(&mut recs);
+    // THE TERMINATED-SENTENCE TAIL (the 20261104-1129 captures): a '.'
+    // sentence ends [.., OW(0xcc), 1(140), 1b, 1b] and a '?' sentence
+    // [.., IY(0xcc), 2(140), 1b, 1b] — the terminator record REPLACES the
+    // statement tail entirely: no 1c release, no voiced-final code-4
+    // (engine helloLily u1 / hellobanana u1; the unterminated pangram
+    // keeps [1c, 4] and the gate words keep their rings — untouched).
+    let terminated = matches!(out.last().map(|r| r.code), Some(1 | 2));
     // voiced-final append of code 4 (0x1c0075c2-0x1c0075e0; the port models
     // the voiced test on T1 byte3 bit 0x10)
-    if let Some(last) = out.last() {
-        let feat = super::engine_tables::t1_feature(u32::from(last.code));
-        let voiced = feat & 0x0010_0000 == 0 && last.code != 0x1b && last.code != 0;
-        if voiced {
-            out.push(record_with(4, 0));
+    if !terminated {
+        if let Some(last) = out.last() {
+            let feat = super::engine_tables::t1_feature(u32::from(last.code));
+            let voiced = feat & 0x0010_0000 == 0 && last.code != 0x1b && last.code != 0;
+            if voiced {
+                out.push(record_with(4, 0));
+            }
         }
     }
     // B9 finalization: the WORD-FINAL vowel carries the phrase-final pair

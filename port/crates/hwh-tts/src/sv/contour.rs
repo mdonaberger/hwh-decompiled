@@ -215,17 +215,26 @@ pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u
     for k in 0..n {
         a.e4[k] |= 1;
     }
-    // ---- 0x1c00f150: the f150 fixups (see fixups_150) + the class-word
-    // e4 bits (0x1c00f0e0). The lookup word drives three writers: == 1 →
-    // e4[n-1] |= 4 + dc[n-1] = 0; == 2 → e4[n-1] |= 8; == 4 → e0[n-1] |=
-    // 0x40 (the class-4 utterance tail, capture-pinned for the gate words
-    // via the class word 13 → lookup 4).
+    // ---- 0x1c00f0e0 (fourth call): `cl = 4/8` by the utterance-class word
+    //   (`word[ctx+0xe]` → the ring-relative table 26·w−0x5c, 0x1c00f0e8-
+    //   0x1c00f110), `e4[n-1] |= cl`, THEN THE BACKWARD WALK (0x1c00f133-
+    //   0x1c00f13d, MISSING from the L12-era port): OR cl into e4[k−1]
+    //   while the e0 byte LACKS 0x80 — stop at the first 0x80. The class
+    //   word 26 sentence pins it: e4 = 01 01 01 01 09 09 (the |8 covers
+    //   e4[5] AND e4[4]; e0[3] = 0x80 stops the walk). The class word 4
+    //   → cl = 0 → the walk is inert (the gate words' e4 = |1 only).
     let lookup = super::eng_data::class_lookup_word(class_word);
-    if n > 0 {
-        match lookup {
-            1 => a.e4[n - 1] |= 4,
-            2 => a.e4[n - 1] |= 8,
-            _ => {}
+    let cl: u8 = match lookup {
+        1 => 4,
+        2 => 8,
+        _ => 0,
+    };
+    if cl != 0 && n > 0 {
+        a.e4[n - 1] |= cl;
+        let mut k = n - 1;
+        while k > 0 && a.e0[k - 1] & 0x80 == 0 {
+            k -= 1;
+            a.e4[k] |= cl;
         }
     }
     fixups_150(a, lookup);

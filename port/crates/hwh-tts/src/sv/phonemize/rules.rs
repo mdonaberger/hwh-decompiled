@@ -73,7 +73,7 @@ pub enum Class {
 }
 
 impl Class {
-    fn from_token(tok: &str) -> Option<Class> {
+    pub(crate) fn from_token(tok: &str) -> Option<Class> {
         Some(match tok {
             "VOWEL" => Class::Vowel,
             "SONOR" => Class::Sonor,

@@ -559,6 +559,19 @@ impl SvEngine {
         let mut all: Vec<f32> = Vec::new();
         let last = sentences.len() - 1;
         for (si, sentence) in sentences.iter().enumerate() {
+            // THE PER-UTTERANCE INIT LAW (SVctl32 0x1c0063a3 fires once per
+            // '.'-sentence cycle — the hellobanana capture's bp hit 1 = the
+            // first cycle's init; the port's `started` latch ran it once per
+            // speak, letting the resonator/accumulator state carry INTO the
+            // second cycle — the conditioning-accumulation family). The
+            // binary's init is re-armed per utterance by fn+0x08's pad call;
+            // begin_utterance zeroes exactly the init's targets (y1/y2, the
+            // amplitude/pitch accumulators, the output delay, the noise
+            // stream cursor) and leaves the stale coefficient accumulators
+            // alone — the binary's own persist-across-utterances law.
+            if si > 0 {
+                renderer.begin_utterance();
+            }
             let ring = self.sentence_ring(sentence)?;
             let frames = match self.frame_source.as_ref() {
                 Some(src) => src.frames(&ring, preset, &self.params)?,

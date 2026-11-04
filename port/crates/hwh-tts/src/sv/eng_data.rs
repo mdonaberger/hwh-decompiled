@@ -556,14 +556,20 @@ pub const AF_FRIC: [(u8, u8); 8] = [
 /// window; the SVSpeak seam sets it per utterance].
 pub const CLASS_WORD_PLAIN: u16 = 13;
 
-/// The class-word lookup (`word[iface + 26·w − 0x5c]`, read live in the
-/// B-pass captures): the gate words' class 13 resolves to 4 — the f150
-/// `e0[n−1] |= 0x40` tail. Other classes' rows are the iface block's own
-/// words ([VERIFY-class-word-table] — only w = 13 is capture-pinned).
+/// The class-word lookup (`word[ring_base + 26·w − 0x5c]`, read live in
+/// the B-pass captures): the gate words' class 13 resolves to 4 — the
+/// f150 `e0[n−1] |= 0x40` tail. The sentence captures (20261104-1129)
+/// pin two more rows: "Hello, is this Lily?" runs class 26 → the lookup
+/// 2 (the 0x1c00f0e0 arm: e4[n−1] |= 8 + the backward walk over the
+/// non-0x80 e0 slots — the captured e4 = 01 01 01 01 09 09); "mother
+/// have five, moving heavy vans" runs class 39 → 4 (the captured e4 =
+/// 01×9, e0[n−1] = a7|40 = e7). Other rows are the ring-relative
+/// table's own words ([VERIFY-class-word-table] — three rows pinned).
 #[must_use]
 pub fn class_lookup_word(class_word: u16) -> u16 {
     match class_word {
-        13 => 4,
+        13 | 39 => 4,
+        26 => 2,
         _ => 0,
     }
 }

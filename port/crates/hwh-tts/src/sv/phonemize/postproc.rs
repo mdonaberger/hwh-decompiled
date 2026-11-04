@@ -195,6 +195,55 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
     let mut out: Vec<Token> = stream.to_vec();
     let mut trace = Vec::new();
     for rule in rules {
+        // ---- the word-boundary glottal rules (31/32) ----------------------
+        // `Q <== FRIC // IGNORE DH` / `Q <== PLOSA // IGNORE PLOSA`. The
+        // compiled slots (0x1c24ca1c: [Q, SP, SP, FRIC-class, DH-class])
+        // and the capture disagree with the HH text's "word-final" reading:
+        // the rule REPLACES THE WORD GAP with Q when the gap's left
+        // neighbour is the left class and its right neighbour is the
+        // IGNORE phone/class. Ground truth: "is this" -> IX Z Q DH (engine
+        // ring helloLily u1, 20261104-1129: Z 54 ms KEPT, Q 26 ms at the
+        // boundary); the negatives are equally pinned — the|quick (DH|KX),
+        // lazy|dog (Z|D) and every word-final fricative (bus S, wish SH,
+        // fox S — no following word, no gap to replace) carry no Q.
+        if rule.center.is_empty()
+            && rule.ignore.is_some()
+            && rule.products.len() == 1
+            && rule.products[0] == "Q"
+        {
+            let skip = rule.ignore.clone().expect("checked above");
+            let skip_class = Class::from_token(&skip); // "PLOSA" -> class test
+            let mut i = 0usize;
+            while i < out.len() {
+                if !matches!(out[i], Token::Mark(0)) || i == 0 || i + 1 >= out.len() {
+                    i += 1;
+                    continue;
+                }
+                let left_ok = atoms_match(&rule.left, &out, Some(i - 1), None, -1);
+                let right_tok = &out[i + 1];
+                let right_ok = match skip_class {
+                    // `IGNORE PLOSA` — the right neighbour is a class member
+                    Some(cls) => {
+                        let atoms = [Atom::Class(cls)];
+                        atoms_match(&atoms, &out, Some(i + 1), None, 1)
+                    }
+                    // `IGNORE DH` — the literal phone
+                    None => {
+                        right_tok.spelling().trim_end_matches(char::is_numeric) == skip
+                    }
+                };
+                if !left_ok || !right_ok {
+                    i += 1;
+                    continue;
+                }
+                let q = Token::Cons('Q');
+                let from = out[i - 1].spelling();
+                out.splice(i..i + 1, [q, Token::Mark(0)]);
+                trace.push(Rewrite { index: i, va: rule.va, from, to: "Q".into() });
+                i += 2;
+            }
+            continue;
+        }
         let mut i = 0;
         while i < out.len() {
             // CONTEXT SPAN LAW: a non-empty center matches (and is replaced
@@ -242,23 +291,10 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
             let left_ok = !rule.center.is_empty()
                 && !rule.left.is_empty()
                 && !atoms_match(&rule.left, &out, left_idx, stressed, -1);
-            // Rules 31/32 (`Q <== FRIC // IGNORE DH`, `Q <== PLOSA //
-            // IGNORE PLOSA`): the text's bare `//` right field is, per the
-            // compiled slots' `0xfffd 0x80ff` (SILENT + (SP) flag, .data
-            // 0x1c24cd28), the WORD-FINAL context — the compiled revision
-            // of the HH text [VERIFY-text-vs-compiled]. Fire only at a
-            // word boundary; other empty-right rules are unconstrained.
+            // (rules 31/32 — the `IGNORE` family — are fully handled in the
+            // boundary-glottal pre-pass above and never reach this loop.)
             let right_ok = if !rule.right.is_empty() {
                 atoms_match(&rule.right, &out, right_idx, None, 1)
-            } else if rule.ignore.is_some() {
-                // rules 31/32's compiled slots are the same `(SP) SILENT`
-                // family as rules 43-45 (0xfffd 0x80ff, .data 0x1c24cd28):
-                // SILENT matches nothing in a spelling stream, so the
-                // word-final glottal law NEVER fires — the engine rings
-                // keep every word-final fricative (bus S, wish SH, fox S).
-                // The old invented gate (None | Mark(0)) is the same
-                // wrong word-final reading the AXP rules had.
-                false
             } else {
                 true
             };
@@ -275,14 +311,6 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
             if left_ok || !right_ok || !stress_ok {
                 i += 1;
                 continue;
-            }
-            // `IGNORE <phone>`: the rule never fires when the REPLACED
-            // (left) token is that phone (rules 31/32 — FRIC-minus-DH).
-            if let Some(skip) = &rule.ignore {
-                if out[match_idx].spelling().trim_end_matches(char::is_numeric) == *skip {
-                    i += 1;
-                    continue;
-                }
             }
             let from = spell.clone();
             let products: Vec<Token> = rule
