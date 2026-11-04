@@ -379,24 +379,23 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
         }
         out.push(rec);
     }
-    // The sentence-final release (the same law at the stream end) is
-    // DECODED BUT HELD: the engine inserts the 0x1c after every
-    // consonant-final word (rings fox/bus/kit/bid/cab/kick/tip/wish —
-    // all 0x1c dur 81 ms; vowel-final rings carry none) and renders it
-    // (the fox table's 10-event 0x1c run, slot capture h06). Held out
-    // of the stream until the 0x1c render chain lands, because (a) the
-    // engine's 0x1c AV target is 0 where the port's law gives 210/105
-    // (capture h06 — [VERIFY-0x1c-av-zero-law]), and (b) with the
-    // record in the stream the port's fox DSP render clips (697
-    // consecutive-sample wrap-jumps vs the engine reference's 0 —
-    // [VERIFY-0x1c-dsp-render]). The window/duration/w1e effects of the
-    // insertion are NOT needed for the held state — the fox S-run
-    // fields return to their pre-fix pins until the render chain
-    // closes. The full decode lives in this run's readout.
-    // if word_final_consonant(&out) {
-    //     out.push(record_with(0x1c, 0));
-    // }
-    let _ = word_final_consonant;
+    // The sentence-final release (the same law at the stream end) —
+    // ACTIVE since the 0x1c render chain landed (this run): the engine
+    // inserts the 0x1c after every consonant-final word (rings
+    // fox/bus/kit/bid/cab/kick/tip/wish — all 0x1c dur 81 ms;
+    // vowel-final rings carry none) and renders it (the fox table's
+    // 10-event 0x1c run, slot capture h06). The render chain: the
+    // release record's AV target is 0 — the AV-zero gate 0x1c2031ff-
+    // 0x1c20320f fires on R+1 code (the ring tail rides 0x1b/0x1c
+    // neighbours) and the T4 row 0x1c itself carries AV byte 0 — and
+    // the DSP window consumes the release record's slot record like
+    // any other (the h06 capture's full 17-slot dump is byte-exact in
+    // the port). Multi-word placement is the Mark(0) site above;
+    // [VERIFY-word-end-0x1c-writer] and [VERIFY-word-end-0x1c-multiword]
+    // stand on the SVctl32 builder instruction.
+    if word_final_consonant(&out) {
+        out.push(record_with(0x1c, 0));
+    }
     Ok(out)
 }
 

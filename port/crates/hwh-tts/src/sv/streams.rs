@@ -66,7 +66,11 @@ pub const CTX_B8_DEFAULT_MS: i16 = 0x8c;
 
 /// ctx+0x5a: the big-flag percent the fn+0x04 tail gate multiplies into
 /// `dur` (SVENG32 .text+0x1c2019e1-0x1c2019f2). Seeded from the preset
-/// block word +0x22 (SVctl32 0x1c010643); 100 pinned by the p00 rings.
+/// block word +0x22 (SVctl32 0x1c010643) — wired per personality in
+/// [`super::frames::SvFrameExpander::expand`] (preset w16): 100 = the
+/// p00 ring pin, Choir Boy (p19)/Tipsy (p18) carry 250.
+/// [VERIFY-param-5a-personality] CLOSED 20261104-0116 (the p19 ring Σ
+/// 171 = the engine's own w1e 0x15e8).
 pub const CTX_5A_DEFAULT_PCT: i32 = 100;
 
 use super::engine_tables::t1_feature;

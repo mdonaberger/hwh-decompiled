@@ -22,7 +22,8 @@
 use super::ctl::CtlEvent;
 use super::eng_data::{
     AF_FRIC, AH_ENDPOINT, GLIDE_ENDPOINTS, GLIDE_FACTORS, T206004, T206104, T206204, T206304,
-    T2065CE, T2065D8, T20661E, T4_AVBYTE_F, T4_AVBYTE_M, T4_F2WORD_F, T4_F2WORD_M, T4_F3WORD_F,
+    T2065CE, T2065CE_PRE, T2065D8, T20661E, T4_AVBYTE_F, T4_AVBYTE_M, T4_F2WORD_F, T4_F2WORD_M, T4_F3WORD_F,
+    T_D1A0,
     T4_F3WORD_M,
 };
 use super::eng_data::NASAL_HL;
@@ -1325,9 +1326,19 @@ impl Fn08Emitter {
         if w.next_ctx & 0x0800_0000 != 0 && w.next2_ctx & 0x0800_0000 == 0 {
             av_tgt = av_start - 3;
         }
-        // both through T2065CE (0x1c203287-0x1c2032a7)
+        // both through T2065CE (0x1c203287-0x1c2032a7). The engine's
+        // reader is `movb 0x1c2065ce(%esi)` with esi SIGNED: the −3 tail
+        // reads the zero bytes PRECEDING the table (T2065CE_PRE —
+        // 0x1c2065cb..cd, the capture h06 slot-7 AV 0/0), not the +255
+        // wrap (T2065CE[255] = 210 poisoned the AV chain: the S record
+        // before the release carried tgt_new2 210 → the 0x1c's
+        // arm/blend rode it → target 210 / glide_b 105).
         let t65 = |v: i32| -> i32 {
-            i32::from(T2065CE[usize::try_from(v).unwrap_or(255).min(255)])
+            if v < 0 {
+                i32::from(T2065CE_PRE[(v + 3).max(0) as usize])
+            } else {
+                i32::from(T2065CE[usize::try_from(v).unwrap_or(255).min(255)])
+            }
         };
         av_start = t65(av_start);
         av_tgt = t65(av_tgt);
@@ -2785,21 +2796,17 @@ pub fn emit_utterance(
         }
         let feat = u32::from(rec.code).min(109);
         let t4 = &T4_PHONEMES[feat as usize];
-        // no-render: the T4 bit 20 (the old gate) PLUS the explicit
-        // 0x1c hold. NOTE (20261104): neither table's bit-20 test catches
-        // the 0x1c release record (its T4 feature 0x08801000 carries bit
-        // 16; T1[0x1c] = 0x08000000) — the allocator's own test reads
-        // T1 byte2 bit 0x10 and T1[0x1c] has it CLEAR, so the engine's
-        // walk DOES render the 0x1c (the fox ring's 10-event 0x1c run;
-        // slot capture h06). The port holds it out until the 0x1c
-        // amplitude law lands: the engine's 0x1c AV target is 0
-        // (capture h06: AV target 0/gb 0 vs the port's 210/105 —
-        // [VERIFY-0x1c-av-zero-law]); rendering with the untranscribed
-        // law produced wrap-jumps in the fresh render census. Skipped,
-        // the 0x1c still sits in the frames — the window (the fox
-        // S-run fields went byte-exact on that alone), the expander's
-        // 81 ms duration and the w1e Σ all see it.
-        if t4.feature & 0x0010_0000 != 0 || rec.code == 0x1c {
+        // no-render: the T4 bit 20 only. The 0x1c release record RENDERS
+        // (the fox table's 10-event 0x1c run, slot capture h06): its T4
+        // feature 0x08801000 carries bit 20 CLEAR and T1[0x1c] byte2 bit
+        // 0x10 is CLEAR, so the allocator's no-render test never catches
+        // it either. The AV-zero law the old hold waited on: the AV gate
+        // 0x1c2031ff-0x1c20320f zeroes av_base for R+1 code 0x1b/0x1c
+        // unless P.ctx bit 27 — and the T4 row 0x1c AV byte is 0 — so
+        // `setup_amplitudes` already produces the engine's 0/0 (capture
+        // h06 slot 7). The DSP window consumes the release record's slot
+        // record like any other (h06's 17-slot dump byte-exact).
+        if t4.feature & 0x0010_0000 != 0 {
             continue;
         }
         // the next rendered phoneme's code (the lookahead target). Ring
@@ -2853,6 +2860,68 @@ pub fn emit_utterance(
         for ev in out.iter_mut().take(n_real) {
             ev.pitch = v;
         }
+    } else if ctx.style == 4 {
+        // THE STYLE-4 MELODY PASS (SVENG32 0x1c204060, called per record
+        // from the fn08 record tail 0x1c205ed7 with edi = the record's
+        // event block). Plain text carries NULL token streams ([B+0x00]
+        // = 0 in every captured ring), so the 6-byte token VM head
+        // (0x1c204084-0x1c20418b — the 0x1c24d028 note table with the
+        // 12-semitone wrap, the transpose/style/rate handlers at types
+        // 0x8b/0xb5/0xf0/0xfa via the byte table 0x1c20421c; type 0x8b's
+        // handler is a bare `ret`) never runs — [VERIFY-style4-tokens]
+        // stands on that VM half. The live law is the per-record tail
+        // (0x1c204195-0x1c2041fd):
+        //   enter iff P.flags bit 7 (testb $0x80, 0x1c252078 — the
+        //     reader's anchor flag) || P.ctx bit 29 (testb $0x20,
+        //     0x1c252073);
+        //   P.ctx bit 29 || P.code == 0x1c → new = the RUNNING pitch
+        //     (word[0x1c251760]; the fn08 init 0x1c2049b0 seeds it from
+        //     the first event's word = the raw ctx pitch);
+        //   else new = T_D1A0[(raw + P.code) & 7] * raw / 110
+        //     (0x1c2041bd-0x1c2041dc, idiv truncation);
+        //   then THIS record's last event = the running pitch and THE
+        //   NEXT SLOT (the following record's first event — edi sits at
+        //   the pre-advanced block end, the hub's pre-advance idiom) =
+        //   new (0x1c2041e8-0x1c2041f7); the running pitch carries
+        //   across records. The interp + double smoothing then ride the
+        //   whole table (the driver runs them for every style).
+        let mut running = raw_pitch(ctx.pitch);
+        let mut block = 0usize;
+        for rec in phonemes.iter().skip(2) {
+            if rec.code == super::record::CODE_END {
+                break;
+            }
+            if rec.code == 0 {
+                continue;
+            }
+            let t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
+            if t4.feature & 0x0010_0000 != 0 {
+                continue;
+            }
+            let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
+            if frames == 0 {
+                continue;
+            }
+            if rec.flags & 0x80 != 0 || rec.context & 0x2000_0000 != 0 {
+                let raw = raw_pitch(ctx.pitch);
+                let new = if rec.context & 0x2000_0000 != 0 || rec.code == 0x1c {
+                    running
+                } else {
+                    let k = (usize::from(raw) + usize::from(rec.code)) & 7;
+                    (i32::from(T_D1A0[k]) * i32::from(raw) / 110) as u16
+                };
+                let last = block + frames - 1;
+                if last < out.len() {
+                    out[last].pitch = running;
+                }
+                let next = block + frames;
+                if next < out.len() {
+                    out[next].pitch = new;
+                }
+                running = new;
+            }
+            block += frames;
+        }
     } else if ctx.style == 0 {
         // THE SENTENCE-CONTOUR PASS (SVctl32 0x1c00f460, driver step
         // 0x1c005a56): the arena the reader eats is the FULL cascade —
@@ -2879,10 +2948,10 @@ pub fn emit_utterance(
                 break;
             }
             let _t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
-            // no-render: the same gate as the emitter (the T4 bit + the
-            // 0x1c hold — emit_utterance's note); the reader's event
+            // no-render: the same gate as the emitter (the T4 bit — the
+            // 0x1c release record renders too, h06); the reader's event
             // indices must track the emitted list exactly.
-            if _t4.feature & 0x0010_0000 != 0 || rec.code == 0x1c {
+            if _t4.feature & 0x0010_0000 != 0 {
                 continue;
             }
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);

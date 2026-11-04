@@ -327,6 +327,16 @@ pub const VOICE_JITTER: [i16; 20] = [7, 0, 0, 0, 20, 0, 0, 0, 120, 0, 30, 0, 0, 
 /// T2065CE — the AV/AF amplitude curve @0x1c2065ce (SVENG32 .data,
 /// byte-exact; L13 extraction). Index = the raw amplitude byte (class-table
 /// +0x16 column for AV, the code constants for AF); values 0..100.
+///
+/// The engine's reader is `movb 0x1c2065ce(%esi)` with esi SIGNED
+/// (0x1c203287/0x1c2032a1): a negative index reads the bytes PRECEDING
+/// the table. The AV target's −3 tail (0x1c20326d, fires when R+1.ctx
+/// bit 27 is set && P.ctx bit 27 clear with av_base 0 — e.g. the S
+/// record before the word-end 0x1c release) lands at 0x1c2065cb..cd =
+/// 00 00 00 (svtts/bin/SVENG32.DLL file 0x59cb; the whole 0x1c2065c8..
+/// ca runway is zero too), so the engine's t65(−1..−3) = 0 — NOT a
+/// wrap to the table's high garbage.
+pub const T2065CE_PRE: [u8; 3] = [0, 0, 0];
 pub const T2065CE: [u8; 256] = [
       0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   1,
       1,   1,   1,   1,   1,   1,   1,   1,   2,   2,   2,   2,   3,   3,   3,   4,
@@ -345,6 +355,15 @@ pub const T2065CE: [u8; 256] = [
      38,  36,  36,  40,  48,  58,  63,  57,  37,   3, 219, 178, 146, 132, 136, 157,
     189, 223, 254,  19,  35,  46,  57,  70,  84,  95,  98,  89,  65,  30, 247, 210,
 ];
+
+/// T_D1A0 — the style-4 code-semitone table @0x1c24d1a0 (SVENG32 .data,
+/// byte-exact; 8 words). The style-4 melody pass (0x1c204060 tail
+/// 0x1c2041cb: `movswl 0x1c24d1a0(,%eax,2)` with eax = (raw pitch word +
+/// P.code) & 7) scales the raw ctx pitch by T[raw_pitch + code)/110 —
+/// e.g. Choir Boy 310 Hz: HH (0x4b) → (310+75)&7 = 0 → 82 → 231 Hz, OW
+/// (0x27) → (310+39)&7 = 5 → 139 → 391 Hz (the captured p19 table's
+/// climb to word 4663 = 392 Hz).
+pub const T_D1A0: [i16; 8] = [82, 92, 104, 110, 123, 139, 156, 165];
 
 /// T2065D8 — the AH amplitude curve @0x1c2065d8 (byte-exact; L13). Index =
 /// the AH endpoint constant (0 when no fricative override).

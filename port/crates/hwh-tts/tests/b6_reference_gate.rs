@@ -548,11 +548,12 @@ fn strict_f0_parity_gate() {
 
 /// The strict Option-A acceptance (IDENTICAL/NEAR pass band; COHERENT =
 /// the harness docstring thresholds), computed per personality-0 word on
-/// the common prefix. [IGNORED] until the parity work lands — the tier
-/// reached today is printed, not gated; flipping this to a hard gate is
-/// the follow-up parity ticket's exit criterion.
+/// the common prefix. UN-IGNORED 20261104-0116 — EVENT-PARITY DECLARED
+/// (the b10 table reads 0 on every case, every column): the tier runs in
+/// the default suite and PRINTS the per-word deltas as the standing PCM
+/// evidence; the hard IDENTICAL/NEAR assertions stay off until the
+/// per-sample DSP stream decode closes ([VERIFY-streams]).
 #[test]
-#[ignore]
 fn strict_pcm_tier_gate() {
     let eng = engine_in_reference_generation(0);
     let dir = reference_dir();

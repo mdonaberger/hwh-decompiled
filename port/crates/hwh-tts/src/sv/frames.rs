@@ -554,7 +554,11 @@ impl SvFrameExpander {
     /// # Errors
     /// Only for an interior end-marker (code 0xff before the last slot) —
     /// the stream the phonemizer emits must not contain it.
-    pub fn expand(&self, phonemes: &[PhonemeRecord]) -> Result<Vec<Frame>, String> {
+    pub fn expand(
+        &self,
+        phonemes: &[PhonemeRecord],
+        preset: &super::presets::PersonalityPreset,
+    ) -> Result<Vec<Frame>, String> {
         // The ring law: prefix pad + records + end marker (record.rs docs).
         // Window neighbours outside the ring are the pad record (code 0xff,
         // stress/flags 0) — the CTL's init gives R-2/R-1 the pad too.
@@ -607,7 +611,16 @@ impl SvFrameExpander {
         }
 
         let mut out = Vec::new();
-        let mut vm = VmCtx::default();
+        // ctx+0x5a seeds from the PERSONALITY ROW: SVctl32 0x1c01063d-43
+        // `movzx eax, word [edx+0x22]; mov [ecx+0x5a], eax` with edx =
+        // the row base + 2 (the far pointer's high half — pinned by the
+        // [edx+0xa] → ctx+0x5e glottal read = row byte +0xc), so the
+        // seed byte +0x24 = preset w16. p00 pins 100 (the captured
+        // rings); Choir Boy (p19) and Tipsy (p18) carry 250, The Fly
+        // 140 — the voice-scaled big-flag ring (p19 hello Σ 171 frames
+        // vs the flat-100 port's 116). [VERIFY-param-5a-personality]
+        // CLOSED: the p19 hello gate now runs on the engine's own ring.
+        let mut vm = VmCtx { param_5a: i32::from(preset.params[16]), ..VmCtx::default() };
         for b in 2..2 + phonemes.len() {
             let rec = &ring[b];
             if rec.is_end() {
@@ -652,13 +665,16 @@ impl super::engine::FrameSource for SvFrameExpander {
     fn frames(
         &self,
         phonemes: &[PhonemeRecord],
-        _preset: &super::presets::PersonalityPreset,
+        preset: &super::presets::PersonalityPreset,
         _params: &super::param::EngineParams,
     ) -> Result<Vec<Frame>, String> {
-        // Preset/param interaction with the frame stage (rate/tempo scaling,
-        // the fn+0x08 ctx fields) rides the block-target decode
-        // [VERIFY-block-targets]; the duration/frame law itself is complete.
-        self.expand(phonemes)
+        // The preset's w16 seed (ctx+0x5a, the big-flag duration percent)
+        // is the personality coupling the frame stage carries — the rest
+        // of the preset/param interaction (rate/tempo scaling, the fn+0x08
+        // ctx fields) still rides the block-target decode
+        // [VERIFY-block-targets]; the duration/frame law itself is
+        // complete.
+        self.expand(phonemes, preset)
     }
 }
 

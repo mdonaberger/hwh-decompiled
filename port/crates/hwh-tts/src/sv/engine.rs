@@ -983,6 +983,14 @@ mod tests {
     /// preset arg by law).
     #[test]
     fn frames_are_voice_independent_across_personalities() {
+        // RE-BOOKED 20261104-0116: the frames are NOT fully
+        // voice-independent — ctx+0x5a = preset w16 (the fn+04 big-flag
+        // percent; SVctl32 0x1c010643) scales every big-flag record's
+        // duration by w16/100 (Choir Boy 250 → AH 129→322, L 47→117,
+        // OW 117→292 for hello; the engine's own p19 w1e 0x15e8 pins
+        // the scaled ring). The LAW that still holds: codes, stresses
+        // and flags are voice-independent, and every personality with
+        // w16 = 100 (18 of 20) has identical durations.
         let base: Vec<Vec<(u16, u16, u16)>> = (0..20i32)
             .map(|idx| {
                 let mut eng = SvEngine::new();
@@ -994,9 +1002,26 @@ mod tests {
                     .collect()
             })
             .collect();
-        for (idx, frames) in base.iter().enumerate().skip(1) {
-            assert_eq!(frames, &base[0], "personality {idx} frames diverged");
+        let w16 = |idx: usize| super::super::presets::PRESETS_WIN16[idx].params[16];
+        for (idx, frames) in base.iter().enumerate() {
+            let (codes, stresses): (Vec<u16>, Vec<u16>) = frames
+                .iter()
+                .map(|&(c, _, s)| (c, s))
+                .collect();
+            assert_eq!(codes, base[0].iter().map(|&(c, _, _)| c).collect::<Vec<_>>(),
+                "personality {idx} codes diverged");
+            assert_eq!(stresses, base[0].iter().map(|&(_, _, s)| s).collect::<Vec<_>>(),
+                "personality {idx} stresses diverged");
+            if w16(idx) == 100 {
+                assert_eq!(frames, &base[0], "personality {idx} (w16 100) frames diverged");
+            }
         }
+        // the scaled pair: Choir Boy (p19) — the big-flag vowels ride
+        // ×250/100 through the same chain (the engine's p19 hello Σ 171
+        // frames = w1e 0x15e8, byte-exact in the b10 gate's ring law).
+        let cb = &base[19];
+        let ah = cb.iter().find(|&&(c, _, _)| c == 0x0d).expect("AH record");
+        assert_eq!(ah.1, 322, "Choir Boy AH: 129 × 250/100 = 322");
     }
 
     /// All 20 personalities render real, pairwise-DISTINCT audio from the

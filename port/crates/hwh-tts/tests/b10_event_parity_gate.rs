@@ -51,10 +51,12 @@
 //! - hello/fox: the two deferred LTS pool picks (E-pool: port IY 0x09/69ms
 //!   vs engine EH 0x0d/129ms; O-pool: port OW 0x27/180ms vs engine
 //!   AA 0x11/201ms — B8 §4 item 4) shift their run sequences; the gate
-//!   compares run-aligned prefixes only. p19 hello: the port's ring
-//!   durations are voice-independent while the engine's fn+04 chain scales
-//!   them ([VERIFY-param-5a-personality]) — its run counts diverge by
-//!   design; the gate asserts the shared lead (pad + H).
+//!   compares run-aligned prefixes only. p19 hello: the 20261104-0116 run
+//!   landed ctx+0x5a = preset w16 (the fn+04 big-flag percent) and the
+//!   style-4 melody pass, so its runs align through the code-4 run (126
+//!   events) and its pitch column is byte-exact; the engine's trailing
+//!   0x1b run is 11 events vs the port's 15 ([VERIFY-silence-5a-scaling],
+//!   the named tail).
 
 use hwh_tts::sv::ctl::CtlEvent;
 use hwh_tts::sv::engine::SvEngine;
@@ -326,15 +328,45 @@ fn event_parity_gate_against_captured_engine_tables() {
         // KX/S K1/Q1 arm divergences (b09/col_noise, never capture-pinned
         // — the amplitude gate covers banana only); fox row_f3 6; and the
         // [VERIFY-param-5a] p19 pitch.
-        (0, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]),
-        (0, "cafe", [0, 0, 0, 0, 2, 0, 0, 0, 2, 1, 2, 0]),
-        (0, "cabana", [0, 0, 0, 0, 3, 0, 0, 0, 3, 3, 3, 0]),
+        (0, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (0, "cafe", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (0, "cabana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
         (0, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        (0, "fox", [0, 0, 6, 0, 5, 4, 0, 0, 0, 0, 0, 0]),
-        (9, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]),
+        // re-booked 20261104-0116: THE 0x1c RENDER CHAIN LANDED. The word-
+        // end release record now sits in the port's ring and renders its
+        // 10-event run byte-exact (the fox table's full 121 events, all
+        // 12 columns). The law that un-held it: the engine's T2065CE
+        // reader `movb 0x1c2065ce(%esi)` is SIGNED — the −3 AV tail
+        // (0x1c20326d) of the S-before-release reads the ZERO bytes
+        // preceding the table (0x1c2065cb..cd = 00 00 00, SVENG32.DLL
+        // file 0x59cb), where the port's +255 wrap read T2065CE[255] =
+        // 210 into AV.tgt_new2; the arm/blend then rode 210 into the
+        // release record's AV target 210 / glide_b 105 (capture h06
+        // slot 7: 0/0). With t65(−3) = 0 the whole chain — S run, the
+        // 0x1c run, the code-4 tail — is byte-exact (h01-h09 slot
+        // captures). [VERIFY-0x1c-av-zero-law] CLOSED.
+        (0, "fox", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (9, "banana", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
         (9, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-        (9, "fox", [0, 0, 6, 0, 5, 4, 0, 0, 0, 0, 0, 0]),
-        (19, "hello", [21, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        (9, "fox", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        // re-booked 20261104-0116: p19 PITCH ZERO. Two laws landed: (a)
+        // ctx+0x5a = preset w16 (SVctl32 0x1c01063d-43, edx = the row
+        // base+2 → byte +0x24) — Choir Boy's 250 scales the big-flag
+        // ring (Σ 171 = the engine's own w1e 0x15e8; was the flat-100
+        // 116); (b) THE STYLE-4 MELODY PASS (SVENG32 0x1c204060, called
+        // per record from the fn08 tail 0x1c205ed7 — the reader exits at
+        // style≠0, 0x1c203d00-05, so styles 0 and 4 never shared a pitch
+        // path): gate = P.flags bit 7 || P.ctx bit 29, new = running on
+        // bit 29/code 0x1c else T_D1A0[(raw+code)&7]·raw/110, written to
+        // THIS record's last event and THE NEXT SLOT (the pre-advanced
+        // block end). The token VM head stays [VERIFY-style4-tokens]
+        // (null streams in plain text). 126/126 aligned events
+        // byte-exact (the aligned window itself grew 22 → 126 when the
+        // ring scaling aligned runs 0-5; the engine's tail-1 run is 11
+        // events vs the port's 15 — the 0x50-prefill silences are
+        // voice-scaled in the engine's fn+04 chain, the named
+        // remainder [VERIFY-silence-5a-scaling]).
+        (19, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     ];
 
     for (pid, word) in CASES {

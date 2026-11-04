@@ -186,7 +186,9 @@ fn phoneme_stream(
     for sentence in phonemize::slice_sentences(text) {
         let (tokens, _) = phonemizer.phonemize(&sentence)?;
         let recs = phonemize::records(&tokens)?;
-        let frames = SvFrameExpander.expand(&recs)?;
+        // the game's own voice = Male (the Win16 DLL default); its w16
+        // = 100, so the mouth timing equals the pre-seed flat law.
+        let frames = SvFrameExpander.expand(&recs, &hwh_tts::sv::presets::PRESETS_WIN16[0])?;
         for f in frames {
             // Vowels DELIVER their jump-table si; every other record
             // (consonants, stress markers, pause marks) is a HOLD — it
