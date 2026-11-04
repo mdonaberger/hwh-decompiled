@@ -1,0 +1,117 @@
+# engine-captures — vendored ENGINE ground truth (in-repo evidence)
+
+Policy (adopted org 20261104-1314): permanent gate evidence lives IN-REPO
+(`tests/fixtures/`); org trees are history. The original 1822 capture tree
+(`.omc/org/20261102-1822/evidence/001-spectral/engine_events/`) and the 1538
+engine_streams dir were pruned from the org tree by a hygiene pass; this dir
+is the authoritative replacement, re-captured from the pristine binaries on
+2026-11-04 and BYTE-VERIFIED against the values pinned in
+`b10_event_parity_gate.rs` before vendoring (the verification table lives in
+the run readout: `.omc/org/20261104-1609/readouts/001-task-recapture-vendor.md`).
+
+## Contents
+
+| file | what it is | consumer |
+|------|------------|----------|
+| `engine_events_p{00,09,19}_{word}.bin` | the SVctl32 fn+0x08 event tables dumped from `[ctx+0xfa]` at the utterance-init breakpoint, 0x20-byte records, cut before the `ffffff` terminator | `b10_event_parity_gate::event_parity_gate_against_captured_engine_tables` (9 tables) |
+| `stage_{hello,banana}_1c005ab1_10_h1.json` | the post-prep stage tables (bp SVctl32 `0x1c005ab1`, after `call 0x1c00e390`), personality 10, `events_hex` = raw table hex | `b10_event_parity_gate::monotone_style2_parity_gate` |
+| `provenance/engine_ring_p*.bin` | the phoneme rings captured at the same stop (provenance only — the utt-init backward walk over-reads stale prefix records of the recycled ring buffer; NOT a Σ source) | humans |
+| `provenance/engine_arena_p*.txt` | the contour-arena state words + eight area-pointer streams at the same stop | humans |
+| `provenance/log_p*.txt` | the raw capture logs (per-event listings) | humans |
+
+## Rig (re-capture, 2026-11-04)
+
+- Binaries: the pristine patched set from `svtts/bin/` (svwebspeak-host.exe,
+  SVctl32.DLL, SVENG32.DLL, Svspan32.dll), copied read-only into a scratch
+  engine dir; nothing modified in the repo or system.
+- Wine: Gcenx wine-stable 11.0_1, osx64 tarball
+  (sha256 noted below), extracted to a scratch dir; prefix `win64` default
+  (the build is wow64-mode — `WINEARCH=win32` is refused by wine itself);
+  `WINEDEBUG=-all`.
+- Protocol: `svwebspeak-host.exe --address 127.0.0.1:<ephemeral>` driven over
+  its loopback protocol (cmd 3 param writes: personality = pid, language = 1;
+  cmd 1 speak), under `winedbg --auto` with ONE breakpoint per run:
+  - word tables: bp SVctl32 `0x1c0063a3` (utterance init; the fn+0x08 table
+    is complete at this stop), first hit per one-word utterance;
+  - stage tables: bp SVctl32 `0x1c005ab1` (inside the per-utterance prep
+    driver, immediately after `push ebp; call 0x1c00e390` returns — the CTL
+    record walk `0x1c007d90` and the contour passes `0x1c00f460`/`0x1c00e930`
+    have run; the monotone flat-fill + §7 prep rescale are IN the table).
+- Memory reads: winedbg `x` verb, one dword per read, per the 1314 rig law
+  (the bare `x` verb disassembles code addresses — dwords only).
+- Rig scripts: `/tmp/sentence/dump_sentence.py` (the 1314 one-bp-per-run rig,
+  BlockingIOError fix applied) and `/tmp/recapture/dump_stage_p10.py` (new,
+  same protocol).
+
+## Wine tarball
+
+- URL: https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz
+- sha256: b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388
+
+## Capture vs pinned verification
+
+The gate pins (pre-vendor, per table): event COUNT (the last-green-run
+aligned counts), the opening 15-event 0x1b run, the close `[04 marker, 1b, 1b]`,
+`w1c == 0` and `w1e == 0x20·(4+Σ)+8` stable across records, the banana banks
+`0x22/0x25/0x72` (row_p4/row_p5/cols_p), and p19 hello's trailing 0x1b run of
+11 ([VERIFY-silence-5a-scaling]). The authoritative byte-exact verification is
+the gate itself — CLOSED fields byte-exact port-vs-engine on all 9 tables and
+both p10 stage tables, open-field ratchets pinned at 0.
+
+## sha256s
+
+### gate-consumed fixtures
+
+```
+12e6a0018808c06aea20a068d9e43fdea65979677927212841685a22c22bc406  engine_events_p00_banana.bin
+44713bbf4c9e932fd2a17eaf96206b2659002583a8126ff1f6a539df318ff751  engine_events_p00_cabana.bin
+fa2a583a0a13d891c1dc6a84f63ccaa83b3ae20717659cd30d959703610e2cfe  engine_events_p00_cafe.bin
+3b6fc1bbd142e130599084538f7c0902a4470c16819d07931a775ea15e4ca93f  engine_events_p00_fox.bin
+eff2752e958d16bf87f87821cadf9c5bc8bdff6715ee17f354a833194dcbaeb0  engine_events_p00_hello.bin
+9e62e1895bb1a0748babaa6b0a5d8b4cdaf9aa3c3e4ec698f106efcee6ecbe8e  engine_events_p09_banana.bin
+22846c5862791b4a0f583420ff70473c01b2fa99ea9b4f1d477ee7be530a64d8  engine_events_p09_fox.bin
+18bb2846adb675736ed89c23c3f4da66db2b8f24f6fa0d01d4db499c7828c06b  engine_events_p09_hello.bin
+481837769e488a4d797c8ff94a4891df4048552db1622e0d63cc3dc0f1848fff  engine_events_p19_hello.bin
+6bb633fb2f20b38c2d1e83084a1b2014a31e7e6bb76c1b52a26d38da9ea7fe12  stage_hello_1c005ab1_10_h1.json
+a2219dae09249e3d6dba7a5efa071330047b7d93ffbbc4460968a634d9c15bbf  stage_banana_1c005ab1_10_h1.json
+```
+
+### provenance/ artifacts (rings, arena states, raw logs)
+
+```
+02c95737c6a1adfab08a39fd2745c3bcbc7e5e44fe5547ead8780fbab4c153d4  provenance/engine_arena_p00_banana_u1.txt
+a8aec219d3ba7db1699c692a4b99836da08a0e2be8020d7ec0e180f52d40bd30  provenance/engine_arena_p00_cabana_u1.txt
+9544def0920985b59f56bd84aea3646a66932e285cd093e21fa5fc02764ae6d6  provenance/engine_arena_p00_cafe_u1.txt
+70052f2e2ef151dfd2646269cd04a18315c9d5e01112c77c286158b380141537  provenance/engine_arena_p00_fox_u1.txt
+7f21635624459f4a76d12f1ace41c286b50218d701534a321d80e83372ed1f4b  provenance/engine_arena_p00_hello_u1.txt
+8d4b9e4e1351aeb87a3c252235774bb0408e301a6be36456ab811d6202f5bb32  provenance/engine_arena_p09_banana_u1.txt
+70052f2e2ef151dfd2646269cd04a18315c9d5e01112c77c286158b380141537  provenance/engine_arena_p09_fox_u1.txt
+7f21635624459f4a76d12f1ace41c286b50218d701534a321d80e83372ed1f4b  provenance/engine_arena_p09_hello_u1.txt
+7f21635624459f4a76d12f1ace41c286b50218d701534a321d80e83372ed1f4b  provenance/engine_arena_p19_hello_u1.txt
+d1658a7754044923f1000c62fffe2a7af745604c4a2a23cfcbb037fb18883f11  provenance/engine_ring_p00_banana_u1.bin
+4c1138743845b7d558931e373e5b10be6489943505a288d444a6406ca8352bef  provenance/engine_ring_p00_cabana_u1.bin
+5ae85a10118557637d3d7f83eef7b7cddd3801deeae7b8727c6d1237bc18e5db  provenance/engine_ring_p00_cafe_u1.bin
+3a1ba35366f7dea3767740aaee3f82030e0b4ce00b7b9e013cb0b7d53090e432  provenance/engine_ring_p00_fox_u1.bin
+28b4abe8b702b30b2997c230fe2cf1092fd47cc627cb669f41805d9203568a83  provenance/engine_ring_p00_hello_u1.bin
+d1658a7754044923f1000c62fffe2a7af745604c4a2a23cfcbb037fb18883f11  provenance/engine_ring_p09_banana_u1.bin
+3a1ba35366f7dea3767740aaee3f82030e0b4ce00b7b9e013cb0b7d53090e432  provenance/engine_ring_p09_fox_u1.bin
+28b4abe8b702b30b2997c230fe2cf1092fd47cc627cb669f41805d9203568a83  provenance/engine_ring_p09_hello_u1.bin
+d2f3d9115295fd21cdd7f1ae8faa3feb2e8c173d387c2dd74627f93897a53fcf  provenance/engine_ring_p19_hello_u1.bin
+f6594bd6cc02b25e9e8b7cf46e50d1145db0f98ed6c8751c74591d8e06e01c6a  provenance/log_p00_cabana.txt
+f52b6ef2a12b66f02dcbe79ed8d6fd1b85c9dbd8f37e65e089bf78fac1d7c7c6  provenance/log_p00_cafe.txt
+e72c76831073db8bbaf243f54a5d996ce3af2684019d99cbe434ee947329c8b8  provenance/log_p00_fox.txt
+47f57c863e6ffd4b4fc32655a36691598538dfee08b37bab4d4205df0e894e0e  provenance/log_p00_hello.txt
+dbb5b4e27d346e02dde70b0af09995b2bc40f4c89c23e4f6cb5eedba1984999f  provenance/log_p09_banana.txt
+e6e1033f846cd250107a66f14a3640d48d576999d06c99ac3bd613a088788345  provenance/log_p09_fox.txt
+4e119507d8c6029d1402e2c7087cbaec0480df6dbb5dd3003463e190e291ee64  provenance/log_p09_hello.txt
+2d2f3055559333dc02158708a74a25410b3e68c4fddec5439d38993375058ec1  provenance/log_p19_hello.txt
+90dece261180862203bad196c1c68b3daf9d350c60b9dc8d198c7c57ba0dbd8b  provenance/log_stage_banana.txt
+1cc26ce46f04f48226aed6005b6112c1884356973b84e8056011bf3a0f84509c  provenance/log_stage_hello.txt
+```
+
+(The p00/p09 ring+arena artifacts for the same word are byte-identical —
+the phoneme ring and contour-arena state are voice-independent at the
+default w16; p19 hello's ring differs, its durations carrying the Choir-Boy
+w16 = 250 scaling. The stage jsons' `ring_frames_hex` field is a PROBE
+artifact of the 0x1c005ab1 stop (ctx+0x20 is not the built ring there) —
+the gate does not consume it; the real rings live in provenance/.)

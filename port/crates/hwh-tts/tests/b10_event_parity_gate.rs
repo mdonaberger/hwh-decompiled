@@ -2,8 +2,10 @@
 //!
 //! Byte-diffs the port's fn+0x08 emission against the CAPTURED ENGINE
 //! event tables — the winedbg dumps of SVctl32's own `[ebx+0xfa]` table
-//! (`.omc/org/20261102-1822/evidence/001-spectral/engine_events/`, 9
-//! tables: p00 × hello/banana/cafe/cabana/fox, p09 × hello/fox/banana,
+//! (vendored IN-REPO at `tests/fixtures/engine-captures/`, see the
+//! PROVENANCE.md there; re-captured 2026-11-04 from the pristine
+//! binaries after the 1822 org-tree originals were pruned — 9 tables:
+//! p00 × hello/banana/cafe/cabana/fox, p09 × hello/fox/banana,
 //! p19 × hello).
 //!
 //! ## Closed (asserted byte-exact per event)
@@ -54,15 +56,18 @@
 //!   compares run-aligned prefixes only. p19 hello: the 20261104-0116 run
 //!   landed ctx+0x5a = preset w16 (the fn+04 big-flag percent) and the
 //!   style-4 melody pass, so its runs align through the code-4 run (126
-//!   events) and its pitch column is byte-exact; the engine's trailing
-//!   0x1b run is 11 events vs the port's 15 ([VERIFY-silence-5a-scaling],
-//!   the named tail).
+//!   events) and its pitch column is byte-exact; on the 1822 evidence the
+//!   engine's trailing 0x1b split was 11+19 vs the port's 15+15 (same Σ
+//!   171 / w1e 0x15e8). The vendored 2026-11-04 re-capture splits 15+15
+//!   and aligns FULLY — 156/156 events byte-exact (the trailing-silence
+//!   split law stays undecoded, [VERIFY-silence-5a-scaling]; the 1822
+//!   .bins are lost, so that split is unverifiable today).
 
 use hwh_tts::sv::ctl::CtlEvent;
 use hwh_tts::sv::engine::SvEngine;
 use hwh_tts::sv::{fn08, record, PhonemeRecord};
 
-const TABLES: &str = "../../../.omc/org/20261102-1822/evidence/001-spectral/engine_events";
+const TABLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/engine-captures");
 
 /// (pid, word) — exactly the 9 captured tables plus p19 hello.
 const CASES: &[(usize, &str)] = &[
@@ -120,7 +125,7 @@ const LAYOUT_EXACT: &[&str] = &["banana", "cafe", "cabana"];
 fn engine_events(pid: usize, word: &str) -> Vec<CtlEvent> {
     let path = format!("{TABLES}/engine_events_p{pid:02}_{word}.bin");
     let blob = std::fs::read(&path)
-        .unwrap_or_else(|e| panic!("engine table {path}: {e} (the 1822 captures)"));
+        .unwrap_or_else(|e| panic!("engine table {path}: {e} (the vendored captures)"));
     blob.as_chunks::<0x20>()
         .0
         .iter()
@@ -223,7 +228,6 @@ fn raw(e: &CtlEvent) -> [u8; 0x20] {
 }
 
 #[test]
-#[ignore = "captures pruned from the org tree (run 1822 evidence); re-capture under Wine and VENDOR into tests/fixtures (ticketed 1314-R)"]
 fn event_parity_gate_against_captured_engine_tables() {
     // the ratchet: (pid, word) -> open-field divergence counts, measured
     // by this gate's first green run (see the readout parity table). These
@@ -362,11 +366,15 @@ fn event_parity_gate_against_captured_engine_tables() {
         // THIS record's last event and THE NEXT SLOT (the pre-advanced
         // block end). The token VM head stays [VERIFY-style4-tokens]
         // (null streams in plain text). 126/126 aligned events
-        // byte-exact (the aligned window itself grew 22 → 126 when the
-        // ring scaling aligned runs 0-5; the engine's tail-1 run is 11
-        // events vs the port's 15 — the 0x50-prefill silences are
-        // voice-scaled in the engine's fn+04 chain, the named
-        // remainder [VERIFY-silence-5a-scaling]).
+        // byte-exact on the 1822 evidence (the aligned window itself
+        // grew 22 → 126 when the ring scaling aligned runs 0-5; that
+        // table's trailing 0x1b split was 11+19 vs the port's 15+15 —
+        // the 0x50-prefill silences are voice-scaled in the engine's
+        // fn+04 chain). The vendored 2026-11-04 re-capture splits
+        // 15+15 and aligns FULLY: 156/156 events byte-exact, same
+        // Σ 171 / w1e 0x15e8. The silence-SPLIT law stays the named
+        // remainder [VERIFY-silence-5a-scaling] (the 1822 .bins are
+        // lost; the split is unverifiable today).
         (19, "hello", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
     ];
 
@@ -477,8 +485,9 @@ fn event_parity_gate_against_captured_engine_tables() {
 /// THE STYLE-2 MONOTONE TIER (org 20261103-1717): the port's p10 Martian
 /// emission vs the engine's own post-prep event tables — the fresh winedbg
 /// stage captures (0x1c005ab1, real words) in
-/// `.omc/org/20261103-1717/evidence/slot_records/../stage_p10*.json` —
-/// the 1538 engine_streams dir carries them (stage_{word}_1c005ab1_10_h1).
+/// `tests/fixtures/engine-captures/stage_{word}_1c005ab1_10_h1.json`
+/// (re-captured 2026-11-04 from the pristine binaries; the 1717/1538
+/// org-tree originals were pruned — PROVENANCE.md in the same dir).
 /// The monotone law (`word[ev+0x18] = word[ctx+0x46]`, 0x1c205dc7-0x1c205dd5,
 /// the flat-fill store the §7 prep rescale then turns into period words
 /// 951±jitter) must be BYTE-EXACT on every field that the monotone tier
@@ -489,11 +498,10 @@ fn event_parity_gate_against_captured_engine_tables() {
 /// divergence counts equal p00's (the ratchet above), so they are pinned
 /// there and NOT re-counted here except as the reported totals.
 #[test]
-#[ignore = "captures pruned from the org tree (run 1822 evidence); re-capture under Wine and VENDOR into tests/fixtures (ticketed 1314-R)"]
 fn monotone_style2_parity_gate() {
     // the engine's own p10 tables (the fresh 1717 captures, real words —
     // the post-prep stage dump 0x1c005ab1).
-    let dir = "../../../.omc/org/20261103-1538/evidence/engine_streams";
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/engine-captures");
     for (word, code) in [("hello", 0x4bu8), ("banana", 0x4du8)] {
         let path = format!("{dir}/stage_{word}_1c005ab1_10_h1.json");
         let raw = std::fs::read_to_string(&path)
