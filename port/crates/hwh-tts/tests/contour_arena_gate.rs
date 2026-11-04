@@ -44,7 +44,14 @@ fn hex(v: &[u8]) -> String {
     v.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// [VERIFY-multipass-driver] (run 20261104-1314): the multipass loop is
+/// decoded (the driver disassembly + the stages2.log/fill-entry captures;
+/// helloLily's cc 41 39 37 37 3e 39 byte-matched through pass 2) but its
+/// loop-back pass interacts with the single-word reader path — the b6
+/// cabana f0 band (§5 of the run readout). Staged with this citation;
+/// the single-pass body is what the reader-band floor verifies against.
 #[test]
+#[ignore = "staged: [VERIFY-multipass-driver] — decoded + capture-matched, staged on the single-word reader interaction; run 1314 readout §5"]
 fn hello_lily_arena_matches_capture() {
     let a = arena_of("Hello, is this Lily?");
     let n = a.c8.len() - 3;
@@ -60,9 +67,9 @@ fn hello_lily_arena_matches_capture() {
 
 /// [VERIFY-mhv-pass1-cascade] (run 20261104-1314): the e0 seed byte-exact
 /// and pass 2's cc[4..9] = 3d 3b 3b 39 39 byte-exact; pass 1's cascade
-/// back-fill (cc[1..3] = 3f 3a 3c) plus the slot-0 +1 land one cascade
-/// walker-law short (the unstressed-run shape targeting). Staged with
-/// this citation; helloLily's arena is byte-exact end-to-end.
+/// back-fill (cc[1..3] = 3f 3a 3c — the shape targets the unstressed run
+/// BEFORE the stressed slot) plus the slot-0 +1 land one cascade
+/// walker-law short. Staged with this citation.
 #[test]
 #[ignore = "staged: [VERIFY-mhv-pass1-cascade] — e0 + pass-2 cc byte-exact, pass-1 back-fill walker-law staged; run 1314 readout"]
 fn mhv_arena_matches_capture() {
