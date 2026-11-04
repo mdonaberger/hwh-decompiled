@@ -106,6 +106,10 @@ pub struct Window {
     pub next_flags: u32,
     /// R-1 flags dword `[0x1c2564f0]` (0x1c204aa3-0x1c204aa6).
     pub prev_flags: u32,
+    /// R-2 flags dword `[0x1c2564f8]` (0x1c204a4d-0x1c204a50) — the F/B
+    /// endpoint law's AM gate reads its bit 4 byte (0x1c2520dc,
+    /// 0x1c202d32).
+    pub prev2_flags: u32,
     /// P code `byte[0x1c25207e]` (0x1c204ad9-0x1c204adc).
     pub p_code: u8,
     /// R+1 code `byte[0x1c251a10]` — 0xff reads as the 0x1b pad
@@ -168,12 +172,29 @@ impl Window {
         let neighbour = |k: i32| -> (u32, u32, u16, u8) {
             match neigh(k) {
                 Some(j) => (ctx_of(j), flags_of(j), frames_of(j), records[j].code as u8),
+                None if k > 0 => {
+                    // The ring tail past the builder's records: R+1 = the
+                    // END record (code word 0xff → the window's 0x1b code
+                    // byte at 0x1c204b3c-0x1c204b41, ctx 0x20800100), R+2 =
+                    // the builder's pad padding (0x1b, same ctx) — the
+                    // 1538 ring dump's slots past the walked records
+                    // (ring_banana_0_h1: rec10 = ff/0x20800100, rec11/12 =
+                    // 1b/0x20800100). The reader's tail tests are value-
+                    // identical to the old zeros (checked: 0x20800100
+                    // clears bit15/25/28 and sets 27/29/24 — all_set stays
+                    // false, sel stays 0).
+                    if k == 1 {
+                        (0x2080_0100, 0, 12, 0xff)
+                    } else {
+                        (0x2080_0100, 0, 15, 0x1b)
+                    }
+                }
                 None => (0, 0, 0, 0),
             }
         };
         let (p_ctx, p_flags, frames, p_code) = (ctx_of(i), flags_of(i), frames_of(i), records[i].code as u8);
         let (prev_ctx, prev_flags, _, prev_code) = neighbour(-1);
-        let (prev2_ctx, _, _, prev2_code) = neighbour(-2);
+        let (prev2_ctx, prev2_flags, _, prev2_code) = neighbour(-2);
         let (next_ctx, next_flags, next_frames, next_code_raw) = neighbour(1);
         // the R+1 code write substitutes 0x1b for the 0xff terminator
         // (0x1c204b3c-0x1c204b41); the R±2/R-1 copies stay raw.
@@ -188,6 +209,7 @@ impl Window {
             next2_ctx,
             next_flags,
             prev_flags,
+            prev2_flags,
             p_code,
             next_code,
             prev_code,
@@ -706,6 +728,7 @@ mod tests {
             next2_ctx: 0,
             next_flags: 0,
             prev_flags: 0,
+            prev2_flags: 0,
             p_code: 0x27,
             next_code: 0x1b,
             prev_code: 0,

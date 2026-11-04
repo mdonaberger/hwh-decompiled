@@ -1119,14 +1119,11 @@ fn l13_dump_events() {
             if rec.code == crate::sv::record::CODE_END { break; }
             let t4 = &crate::sv::engine_tables::T4_PHONEMES[usize::from(rec.code).min(109)];
             if t4.feature & 0x0010_0000 != 0 { continue; }
-            let next_code = recs.iter().skip(ri + 1)
-                .find(|p| crate::sv::engine_tables::T4_PHONEMES[usize::from(p.code).min(109)].feature & 0x0010_0000 == 0)
-                .map_or(0x1bu8, |p| p.code as u8);
             let w_ = crate::sv::pitch_reader::Window::at(&recs, ri);
             em.reset_phoneme();
             em.apply_seeds(&ctx);
             em.begin_phoneme(rec.context, false, None);
-            em.load_targets(next_code, w_.next_ctx, rec.context, rec.code as u8);
+            em.load_targets(&w_);
             em.setup_amplitudes(&w_, ctx.family_male, &ctx);
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
             em.fill_buffers(frames, &ctx);

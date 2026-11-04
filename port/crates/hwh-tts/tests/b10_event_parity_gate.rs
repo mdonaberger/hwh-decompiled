@@ -245,15 +245,41 @@ fn event_parity_gate_against_captured_engine_tables() {
         // engine's B-record chain 250 -> gb 370 -> AE ga 370 -> gb 502
         // where the port still holds the reset defaults) — the named next
         // decode.
-        (0, "banana", [0, 46, 55, 43, 97, 74, 112, 106, 6, 4, 1, 9]),
-        (0, "cafe", [0, 45, 73, 53, 90, 46, 110, 104, 2, 1, 2, 7]),
-        (0, "cabana", [0, 37, 63, 42, 90, 70, 113, 107, 12, 12, 3, 9]),
-        (0, "hello", [0, 54, 61, 58, 84, 73, 49, 0, 0, 8, 0, 7]),
-        (0, "fox", [0, 32, 56, 54, 56, 36, 50, 53, 0, 11, 16, 4]),
-        (9, "banana", [0, 46, 55, 43, 97, 74, 112, 106, 5, 4, 1, 9]),
-        (9, "hello", [0, 54, 61, 58, 84, 73, 49, 0, 0, 8, 0, 7]),
-        (9, "fox", [0, 32, 56, 54, 56, 36, 50, 53, 0, 11, 16, 4]),
-        (19, "hello", [21, 17, 18, 18, 22, 13, 11, 0, 0, 7, 0, 1]),
+        // re-booked 20261103-1845 after the F/B endpoint law landed
+        // (SVENG32 0x1c201b80-0x1c202f50: the T4 target row + the
+        // R+1∈{0x4b,0x4c} → R+2 substitution, the alt-row tn2, the IM/IN
+        // branch, the carried/persist chain (bit 29, not bit 21; F1/B1/
+        // F2/F3 ← tn, B2/B3 ← tn2), the pre-blend target tweaks, the
+        // nasal R+1.ctx-bit13 conjunct, the class-pair blend_k table +
+        // the six continuity blends, the glide_a/gb post-tweaks, the
+        // vowel endpoint table, the sel_a/sel_b overrides) plus three
+        // chain bugs: the builder's code-0 staging record ran a DEAD
+        // emitter pass (double arm — start/target/glide_a zeroed for the
+        // next phone), the sibilant block missed the R−1.ctx bit-27
+        // bail (0x1c20332b), and the window tail read zeros where the
+        // engine's ring carries END + pad (0x20800100). The FORMANT
+        // family collapsed (row_f1/f3/f2 ≈ 0 everywhere; cafe/hello/fox
+        // row_f* fully 0; p19 row_f* 17/18/18 → 0). The formant-path
+        // slot records + buffers are BYTE-EXACT against the engine
+        // (fb_endpoint_capture_gate: 540/540 fields, 702/702 buffers).
+        // The UP moves (banana gain_idx 6→9 / amp_a 4→9, cafe col_noise
+        // 104→105, cabana col_noise 107→108) are the AMPLITUDE family
+        // (AV/AH endpoint-k chain) UNMASKED: the dead pass used to
+        // corrupt the AV/AH arms into accidental agreement with the
+        // engine's stop-closure zeros; with the chain correct the
+        // remaining AV/AH endpoint-k divergence shows itself (the B-run
+        // AV fill 44-49 vs the engine's 16-34, h02 capture). Next
+        // decode: the AV/AH endpoint laws (0x1c2030e0 AV target chain +
+        // the 0x1c24d460 k table readers).
+        (0, "banana", [0, 9, 0, 0, 48, 7, 112, 106, 9, 9, 1, 9]),
+        (0, "cafe", [0, 0, 0, 0, 29, 5, 110, 105, 2, 1, 2, 7]),
+        (0, "cabana", [0, 8, 0, 0, 44, 10, 113, 108, 11, 11, 3, 9]),
+        (0, "hello", [0, 0, 0, 0, 38, 8, 49, 0, 0, 0, 0, 7]),
+        (0, "fox", [0, 0, 6, 0, 21, 18, 50, 53, 0, 0, 2, 4]),
+        (9, "banana", [0, 9, 0, 0, 48, 7, 112, 106, 9, 9, 1, 9]),
+        (9, "hello", [0, 0, 0, 0, 38, 8, 49, 0, 0, 0, 0, 7]),
+        (9, "fox", [0, 0, 6, 0, 21, 18, 50, 53, 0, 0, 2, 4]),
+        (19, "hello", [21, 0, 0, 0, 7, 0, 11, 0, 0, 0, 0, 1]),
     ];
 
     for (pid, word) in CASES {
