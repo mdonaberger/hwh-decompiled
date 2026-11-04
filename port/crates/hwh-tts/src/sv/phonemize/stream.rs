@@ -69,90 +69,99 @@ pub fn vowel_names() -> &'static [&'static str; 18] {
     &VOWEL_NAMES
 }
 
-/// Parse a concatenated spelling into tokens.
+/// Parse a concatenated spelling into tokens — through THE BUILDER CHAR
+/// MAP ([`super::tables::CHARMAP`], SVctl32 .data 0x1c015ac8): the
+/// pair-list walk the ring builder runs every spelling through
+/// (fn0c-stream-law §3). A `key != 0` pair matching the NEXT char
+/// consumes two chars and emits that code (the digraph law: `DH` → one
+/// DH record 0x48, `TH`/`SH`/`CH`/`WH`/`ZH`/`NX`/`LX`/`RX`/`QX`/`DX`,
+/// the syllabics, the digraph vowels, `/H` /C `R~`); the `key == 0`
+/// default emits the char-alone code (`0xff` = the SKIP code — bare
+/// `X`, bare `/`, bare `H` emit NO record, 0x1c015ac8's own rows).
+/// Vowel codes carry a following stress digit attached (`AE5` = Vowel
+/// ("AE", 5)); a digit after a non-vowel is the orphan error.
 ///
 /// # Errors
-/// A character that cannot start any token of the inventory (honest
-/// failure — the caller names the offending word).
+/// A character with no pair list, or a pair code past the 110-row T4
+/// table (the db sweep shows none), or an orphan stress digit — honest
+/// failure, the caller names the offending word.
 pub fn parse_spelling(spelling: &str) -> Result<Vec<Token>, String> {
     let b = spelling.as_bytes();
-    let mut out = Vec::new();
+    let mut out: Vec<Token> = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        let two = if i + 1 < b.len() {
-            Some(&spelling[i..i + 2])
-        } else {
-            None
-        };
-        if let Some(t) = two {
-            if VOWEL_NAMES.contains(&t) {
-                let mut stress = None;
-                let mut next = i + 2;
-                if next < b.len() && b[next].is_ascii_digit() && b[next] != b'0' {
-                    stress = Some(b[next] - b'0');
-                    next += 1;
-                }
-                out.push(Token::Vowel(t.to_string(), stress));
-                i = next;
-                continue;
-            }
-            if matches!(t, "IL" | "UL" | "IM" | "IN" | "UM" | "UN") {
-                out.push(Token::Syllabic(t.to_string()));
-                i += 2;
-                continue;
-            }
+        let c = b[i];
+        let (_, pairs) = super::tables::CHARMAP
+            .iter()
+            .find(|(ch, _)| *ch == [c])
+            .ok_or_else(|| format!("unexpected spelling char {:?}", c as char))?;
+        // first key != 0 pair matching the next char wins (in-order walk)
+        let next = b.get(i + 1).copied();
+        let hit = pairs
+            .iter()
+            .find(|(k, _)| *k != 0 && Some(*k) == next)
+            .map(|&(_, code)| (code, 2usize));
+        let (code, adv) = hit.unwrap_or_else(|| {
+            // the char-alone default (the key == 0 pair)
+            let d = pairs.iter().find(|(k, _)| *k == 0).map_or(0xffu16, |&(_, v)| v);
+            (d, 1usize)
+        });
+        if code == 0xff {
+            i += adv; // the SKIP code: no record
+            continue;
         }
-        let c = spelling[i..].chars().next().expect("non-empty");
-        match c {
-            'A'..='Z' => {
-                // the builder's pair lists (0x1c015ac8): bare 'X' has NO
-                // pair entry — its list carries only the {0, 255} terminator
-                // = the SKIP code (no record). Every other consonant letter
-                // maps through its own list.
-                if c == 'X' {
-                    i += 1;
-                    continue;
+        if (0x5e..=0x67).contains(&code) {
+            // a stress digit: attaches to the previous vowel, else orphan
+            // (the old parser's law: '0' never attaches — orphan error)
+            let digit = u8::try_from(code - 0x5e).unwrap_or(0);
+            match out.last_mut() {
+                Some(Token::Vowel(_, stress @ None)) if digit != 0 => {
+                    *stress = Some(digit);
                 }
-                out.push(Token::Cons(c));
-                i += 1;
+                _ => {
+                    return Err(format!(
+                        "stress digit {digit:?} without a preceding vowel"
+                    ))
+                }
             }
-            '0'..='9' => {
-                return Err(format!("stress digit {c:?} without a preceding vowel"));
-            }
-            // the syllable-boundary marker: 173 db rules emit it (e.g.
-            // [AHEAD]=AH/HEH4D); the ring builder's char map sends it to the
-            // 0xff skip class — no record (fn0c-stream-law §3)
-            '/' => {
-                i += 1;
-            }
-            '(' => {
-                out.push(Token::Mark(5));
-                i += 1;
-            }
-            ')' => {
-                out.push(Token::Mark(6));
-                i += 1;
-            }
-            ':' => {
-                out.push(Token::Mark(7));
-                i += 1;
-            }
-            '\'' => {
-                out.push(Token::Mark(0x68));
-                i += 1;
-            }
-            '"' => {
-                out.push(Token::Mark(0x69));
-                i += 1;
-            }
-            ' ' => {
-                out.push(Token::Mark(0));
-                i += 1;
-            }
-            other => return Err(format!("unexpected spelling char {other:?}")),
+            i += adv;
+            continue;
         }
+        out.push(token_for_code(code)?);
+        i += adv;
     }
     Ok(out)
+}
+
+/// The pair code's token: vowels (T1 bit 0x1000_0000) become
+/// [`Token::Vowel`] (name = the T4 name), the syllabics
+/// [`Token::Syllabic`], single-letter consonants [`Token::Cons`], the
+/// digraph/slash phones [`Token::Allophone`] (whose records() resolution
+/// prefers the direct T4 row — KX 0x55, LX 0x1e, RX 0x1d, DH 0x48 …),
+/// markers 0..7 / 0x68 / 0x69 / 0x6a / 0x6b [`Token::Mark`].
+fn token_for_code(code: u16) -> Result<Token, String> {
+    if matches!(code, 0..=7 | 0x68 | 0x69 | 0x6a | 0x6b) {
+        return Ok(Token::Mark(code));
+    }
+    let name = super::super::engine_tables::T4_PHONEMES
+        .get(usize::from(code))
+        .map(|r| r.name)
+        .filter(|n| !n.is_empty())
+        .ok_or_else(|| format!("pair code {code:#04x} has no T4 record"))?;
+    if matches!(name, "IL" | "UL" | "IM" | "IN" | "UM" | "UN") {
+        // the syllabics carry the T1 vowel bit — the syllabic token shape
+        // wins (the old parser's shape; rules match the spelling either way)
+        return Ok(Token::Syllabic(name.to_string()));
+    }
+    if super::super::engine_tables::t1_feature(u32::from(code)) & 0x1000_0000 != 0 {
+        return Ok(Token::Vowel(name.to_string(), None));
+    }
+    let mut chars = name.chars();
+    if chars.next().is_some() && chars.next().is_none() && name != " " {
+        let c = name.chars().next().expect("1 char");
+        return Ok(Token::Cons(c));
+    }
+    Ok(Token::Allophone(name.to_string()))
 }
 
 /// Concatenate tokens back into a spelling (round-trip law for tests).

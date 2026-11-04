@@ -19,6 +19,97 @@
 /// 0..12 in the dispatch table at 0x1c206fcc, selectors 0x1c207004).
 pub const LTS_DB: &[u8] = include_bytes!("lts_db.txt");
 
+/// Pair-list row: the trigger char and its `(key, code)` pairs.
+pub type CharmapRow = (&'static [u8], &'static [(u8, u16)]);
+
+/// The BUILDER CHAR MAP — the spelling→record-code law the SVctl32 ring
+/// builder runs every LTS/dictionary spelling through (SVctl32 .data
+/// 0x1c015ac8, file 0x13ec8: a 59-row pointer table, one pair list per
+/// char 0x20..0x5a; lists decoded 20261104 from the pristine DLL).
+///
+/// Each list = `(key, code)` u8 pairs walked IN ORDER: a `key != 0` pair
+/// whose key equals the NEXT spelling char consumes TWO chars and emits
+/// `code` (the digraph law: `D`+`H` → DH 0x48, `K`+`W` — absent, `A`+`X`
+/// → AX 0x17, `/`+`H` → /H 0x4b); the `key == 0` pair is the
+/// char-ALONE default (`D` → D 0x4e, `K` → K 0x54), and default `0xff`
+/// = the SKIP code (no record: bare `X`, bare `/`, bare `H`).
+///
+/// The digraph rows are what the 1998 spelling inventory rides on:
+/// CH DH SH TH WH ZH (the digraph consonants — "[THE]=DHAX" is DH, not
+/// D+/H), NX LX RX QX DX QX, the syllabics IL UL IM IN UM UN, all
+/// digraph vowels (AE AH AO AW AX AY EH ER EY IH IY OH OY OW UH AA),
+/// `R~` (0x6c), and the punctuation/marker codes (space 0, '.' 1,
+/// '?' 2, ',' 3, '-' 4, '(' 5, ')' 6, ':' 7, digits → 0x5e..0x67, the
+/// quote folds 0x68/0x69, '*' 0x6a, '@'+'w' 0x6b). Six pair codes
+/// (0x72/0x73 from the C row, 0x6e..0x71 from the I/E/O rows) point
+/// past the 110-row T4 table; the db sweep (11,023 payloads) shows NO
+/// spelling reaches them — the parser refuses them honestly if one
+/// ever does.
+pub static CHARMAP: &[CharmapRow] = &[
+    (b" ", &[(0, 0x00)]),
+    (b"!", &[(0, 0xff)]),
+    (b"\"", &[(0, 0x69)]),
+    (b"#", &[(0, 0xff)]),
+    (b"$", &[(0, 0xff)]),
+    (b"%", &[(0, 0xff)]),
+    (b"&", &[(0, 0xff)]),
+    (b"'", &[(0, 0x68)]),
+    (b"(", &[(0, 0x05)]),
+    (b")", &[(0, 0x06)]),
+    (b"*", &[(0, 0x6a)]),
+    (b"+", &[(0, 0xff)]),
+    (b",", &[(0, 0x03)]),
+    (b"-", &[(0, 0x04)]),
+    (b".", &[(0, 0x01)]),
+    (b"/", &[(b'H', 0x4b), (b'C', 0x5d), (0, 0xff)]),
+    (b"0", &[(0, 0x5e)]),
+    (b"1", &[(0, 0x5f)]),
+    (b"2", &[(0, 0x60)]),
+    (b"3", &[(0, 0x61)]),
+    (b"4", &[(0, 0x62)]),
+    (b"5", &[(0, 0x63)]),
+    (b"6", &[(0, 0x64)]),
+    (b"7", &[(0, 0x65)]),
+    (b"8", &[(0, 0x66)]),
+    (b"9", &[(0, 0x67)]),
+    (b":", &[(0, 0x07)]),
+    (b";", &[(0, 0xff)]),
+    (b"<", &[(0, 0xff)]),
+    (b"=", &[(0, 0xff)]),
+    (b">", &[(0, 0xff)]),
+    (b"?", &[(0, 0x02)]),
+    (b"@", &[(b'w', 0x6b), (0, 0xff)]),
+    (
+        b"A",
+        &[(b'A', 0x11), (b'E', 0x0f), (b'H', 0x12), (b'O', 0x13), (b'W', 0x25), (b'X', 0x17), (b'Y', 0x21), (0, 0xff)],
+    ),
+    (b"B", &[(0, 0x4d)]),
+    (b"C", &[(b'H', 0x49), (b'X', 0x73), (0, 0x72)]),
+    (b"D", &[(b'H', 0x48), (b'X', 0x3f), (0, 0x4e)]),
+    (b"E", &[(b'H', 0x0d), (b'Y', 0x1f), (b'R', 0x19), (b'W', 0x6f), (b'O', 0x70), (0, 0xff)]),
+    (b"F", &[(0, 0x43)]),
+    (b"G", &[(0, 0x4f)]),
+    (b"H", &[(b'H', 0x4b), (0, 0xff)]),
+    (b"I", &[(b'X', 0x18), (b'H', 0x0b), (b'M', 0x5a), (b'N', 0x5b), (b'L', 0x59), (b'Y', 0x09), (b'W', 0x6e), (0, 0xff)]),
+    (b"J", &[(0, 0x4a)]),
+    (b"K", &[(0, 0x54)]),
+    (b"L", &[(b'X', 0x1e), (0, 0x37)]),
+    (b"M", &[(0, 0x3c)]),
+    (b"N", &[(b'X', 0x3e), (0, 0x3d)]),
+    (b"O", &[(b'W', 0x27), (b'H', 0x5c), (b'Y', 0x23), (b'E', 0x71), (0, 0xff)]),
+    (b"P", &[(0, 0x51)]),
+    (b"Q", &[(b'X', 0x1b), (0, 0x40)]),
+    (b"R", &[(b'X', 0x1d), (b'~', 0x6c), (0, 0x36)]),
+    (b"S", &[(b'H', 0x42), (0, 0x41)]),
+    (b"T", &[(b'H', 0x44), (0, 0x52)]),
+    (b"U", &[(b'H', 0x15), (b'W', 0x29), (b'N', 0x58), (b'M', 0x57), (b'L', 0x56), (0, 0xff)]),
+    (b"V", &[(0, 0x47)]),
+    (b"W", &[(b'H', 0x35), (0, 0x38)]),
+    (b"X", &[(0, 0xff)]),
+    (b"Y", &[(0, 0x39)]),
+    (b"Z", &[(b'H', 0x46), (0, 0x45)]),
+];
+
 /// Pool-start offsets into [`LTS_DB`] per char, from the 256-entry pointer
 /// table at .data+0x1744 (VA 0x1c24d744, dword per char, indexed by the RAW
 /// char code: entry for `ch` lives at table + ch*4). Value = VA - 0x1c209dd8.

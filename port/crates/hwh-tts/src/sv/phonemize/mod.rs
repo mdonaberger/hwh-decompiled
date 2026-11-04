@@ -338,10 +338,25 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             }
             Token::Mark(code) => {
                 if *code == 0 {
-                    if word_final_consonant(&out) {
-                        out.push(record_with(0x1c, 0));
+                    // THE MULTIWORD RING LAW (the pangram capture, 20261104:
+                    // engine ring = [1b 1b | flat phones | 1c 4 | 1b 1b ff]
+                    // — NO word-boundary records, NO per-word releases).
+                    // The mark resets the word-initial 0x100 flag writer
+                    // and writes the word-final-vowel bit 0x08 into the
+                    // word's last vowel (mid-sentence word-final vowels
+                    // carry 0x08: quick IH5 0x38, over ER 0x48, lazy IY
+                    // 0x48, the AX 0x08; the sentence-final 0x04 stays the
+                    // ring tail's job).
+                    if let Some(v) = out.iter_mut().rev().find(|r| {
+                        crate::sv::engine_tables::t1_feature(u32::from(r.code))
+                            & 0x1000_0000
+                            != 0
+                            && r.code != 0x1b
+                    }) {
+                        v.flags |= 0x08;
                     }
                     word_start = true;
+                    continue;
                 }
                 match *code {
                     // stress digits 95-103 fold into the preceding vowel

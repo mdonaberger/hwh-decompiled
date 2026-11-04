@@ -40,8 +40,12 @@ fn in_class(sp: &str, class: Class) -> bool {
         Class::Mid => matches!(sp.trim_end_matches(char::is_numeric), "EH" | "ER" | "AX" | "IX"),
         Class::Sonor => {
             // sonorant CONSONANTS (rule 30's "& ~VOWEL" note documents that
-            // vowels must not fire the SONOR context)
-            matches!(sp, "L" | "R" | "M" | "N" | "W" | "Y" | "LX" | "RX")
+            // vowels must not fire the SONOR context). W is NOT in the
+            // class: the pangram capture pins it — quick's word-initial K
+            // takes `KX <== MID /K/ ~SONOR` with W on the right (the
+            // engine ring carries KX 0x55 for "quick"), so ~SONOR(W) is
+            // TRUE and the engine's sonorant set excludes W.
+            matches!(sp, "L" | "R" | "M" | "N" | "Y" | "LX" | "RX")
         }
         Class::Fric => matches!(sp, "F" | "V" | "S" | "Z" | "HH" | "DH" | "TH" | "SH"),
         Class::Plos => matches!(sp, "P" | "T" | "K" | "B" | "D" | "G"),
@@ -53,7 +57,26 @@ fn in_class(sp: &str, class: Class) -> bool {
     }
 }
 
-fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, _stressed: Option<bool>) -> bool {
+fn atom_matches(
+    atom: &Atom,
+    stream: &[Token],
+    idx: Option<usize>,
+    _stressed: Option<bool>,
+    dir: isize,
+) -> bool {
+    // THE KX/GX ASPIRATION-FAMILY TRANSPARENCY: the MID/BACK vowel
+    // classes read THROUGH a word-boundary marker to the next real phone
+    // (capture: "the quick ..." — quick's word-initial K takes the
+    // `KX <== MID /K/ ~SONOR` left context ACROSS the break, at "the"'s
+    // final AX → MID fires → the engine ring's word-initial KX 0x55).
+    // Scoped to MID/BACK: every other class reads its raw neighbour
+    // (capture: lazy's word-initial L keeps L 0x37 — `LX <== VOWEL /L/`
+    // does NOT read the break; hello's L still goes dark via its
+    // in-word EH5 left context).
+    let idx = match atom {
+        Atom::Class(Class::Mid | Class::Back) => ctx_index(stream, idx, dir),
+        _ => idx,
+    };
     let tok = match idx {
         Some(i) => stream.get(i),
         None => None,
@@ -62,7 +85,15 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, _stressed: Op
     match atom {
         Atom::Class(c) => match c {
             Class::Wordbreak => matches!(tok, None | Some(Token::Mark(0))),
-            Class::Silent => tok.is_none() || matches!(tok, Some(Token::Mark(0))),
+            // the compiled SILENT class (slot word 0xfffd) matches NOTHING
+            // in a spelling stream — nothing is tagged silent by the LTS.
+            // The old invented law (None | Mark(0)) made the word-final
+            // AXP/Q rules (43-45/31-32, `(SP) SILENT` slots) fire on every
+            // word-final stop/fricative; the engine rings keep those
+            // phones (fox S, jumped T, quick K, dog G, kit/tip/bus/bid/
+            // cab/kick/wish finals — 17 capture observations, 0 rewrites).
+            Class::Silent => false,
+            Class::Ignore => false,
             _ => spell.is_some_and(|s| in_class(&s, *c)),
         },
         Atom::Phone(p) => spell.is_some_and(|s| s.trim_end_matches(char::is_numeric) == *p),
@@ -87,12 +118,54 @@ fn atom_matches(atom: &Atom, stream: &[Token], idx: Option<usize>, _stressed: Op
             // the next token exists inside the same word. [VERIFY-wordmark]
             tok.is_some() && !matches!(tok, Some(Token::Mark(0)))
         }
-        Atom::Not(inner) => !atom_matches(inner, stream, idx, _stressed),
+        Atom::Not(inner) => {
+            // ~CLASS requires a REAL phone to negate — at a word break or
+            // past the stream end there is nothing to test, so the atom
+            // FAILS (capture: "dog" — `GX <== BACK /G/ ~SONOR` sees no
+            // right phone after the word-final G and does not fire; the
+            // engine ring keeps G 0x4f, not GX).
+            idx.is_some_and(|i| {
+                stream
+                    .get(i)
+                    .is_some_and(|t| !matches!(t, Token::Mark(_)))
+                    && !atom_matches(inner, stream, idx, _stressed, dir)
+            })
+        }
     }
 }
 
-fn atoms_match(atoms: &[Atom], stream: &[Token], idx: Option<usize>, stressed: Option<bool>) -> bool {
-    atoms.iter().all(|a| atom_matches(a, stream, idx, stressed))
+/// The context index for a CLASS test: the word-boundary marker is
+/// transparent — the rule walk reads through it to the next real phone
+/// (capture: "the quick ..." — quick's word-initial K takes the
+/// `KX <== MID /K/ ~SONOR` left context ACROSS the break, at "the"'s
+/// final AX → MID fires → the engine ring's word-initial KX 0x55).
+/// Walks at most to the stream edge (None = no phone to test).
+fn ctx_index(stream: &[Token], idx: Option<usize>, dir: isize) -> Option<usize> {
+    let mut cur = idx;
+    while let Some(i) = cur {
+        if matches!(stream[i], Token::Mark(0)) {
+            cur = if dir < 0 {
+                i.checked_sub(1)
+            } else if i + 1 < stream.len() {
+                Some(i + 1)
+            } else {
+                None
+            };
+        } else {
+            break;
+        }
+    }
+    cur
+}
+
+fn atoms_match(
+    atoms: &[Atom],
+    stream: &[Token],
+    idx: Option<usize>,
+    stressed: Option<bool>,
+    dir: isize,
+) -> bool {
+    atoms.iter().all(|a| atom_matches(a, stream, idx, stressed, dir))
 }
 
 /// One applied-rewrite record (for tests and the readout).
@@ -151,14 +224,16 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
                 Token::Vowel(_, None) => Some(false),
                 _ => None,
             };
-            let left_idx = replace_idx.checked_sub(1);
-            let right_idx = if replace_idx + 1 < out.len() { Some(replace_idx + 1) } else { None };
+            let raw_left = replace_idx.checked_sub(1);
+            let raw_right =
+                if replace_idx + 1 < out.len() { Some(replace_idx + 1) } else { None };
+            let (left_idx, right_idx) = (raw_left, raw_right);
             // For empty-center rules the LEFT field is the match constraint
             // on the replaced token itself.
             let center_ok = if rule.center.is_empty() {
-                atoms_match(&rule.left, &out, Some(match_idx), stressed)
+                atoms_match(&rule.left, &out, Some(match_idx), stressed, 0)
             } else {
-                atoms_match(&rule.center, &out, Some(match_idx), stressed)
+                atoms_match(&rule.center, &out, Some(match_idx), stressed, 0)
             };
             if !center_ok {
                 i += 1;
@@ -166,7 +241,7 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
             }
             let left_ok = !rule.center.is_empty()
                 && !rule.left.is_empty()
-                && !atoms_match(&rule.left, &out, left_idx, stressed);
+                && !atoms_match(&rule.left, &out, left_idx, stressed, -1);
             // Rules 31/32 (`Q <== FRIC // IGNORE DH`, `Q <== PLOSA //
             // IGNORE PLOSA`): the text's bare `//` right field is, per the
             // compiled slots' `0xfffd 0x80ff` (SILENT + (SP) flag, .data
@@ -174,9 +249,16 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
             // of the HH text [VERIFY-text-vs-compiled]. Fire only at a
             // word boundary; other empty-right rules are unconstrained.
             let right_ok = if !rule.right.is_empty() {
-                atoms_match(&rule.right, &out, right_idx, None)
+                atoms_match(&rule.right, &out, right_idx, None, 1)
             } else if rule.ignore.is_some() {
-                matches!(out.get(replace_idx + 1), None | Some(Token::Mark(0)))
+                // rules 31/32's compiled slots are the same `(SP) SILENT`
+                // family as rules 43-45 (0xfffd 0x80ff, .data 0x1c24cd28):
+                // SILENT matches nothing in a spelling stream, so the
+                // word-final glottal law NEVER fires — the engine rings
+                // keep every word-final fricative (bus S, wish SH, fox S).
+                // The old invented gate (None | Mark(0)) is the same
+                // wrong word-final reading the AXP rules had.
+                false
             } else {
                 true
             };
@@ -188,7 +270,7 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
                 Some(Cond::Unstressed) => stressed != Some(true),
                 // atom conditions bind the RIGHT context token (rule 30:
                 // the following SONOR must be ~VOWEL)
-                Some(Cond::Atom(a)) => atom_matches(a, &out, right_idx, None),
+                Some(Cond::Atom(a)) => atom_matches(a, &out, right_idx, None, 1),
             };
             if left_ok || !right_ok || !stress_ok {
                 i += 1;
@@ -280,10 +362,15 @@ mod tests {
     }
 
     #[test]
-    fn unreleased_final_stop_to_axp() {
-        // AXP <== PLOS // (SP) SILENT — word-final P/T/K/B/D/G
+    fn word_final_stops_are_kept() {
+        // AXP <== PLOS // (SP) SILENT does NOT fire — the compiled SILENT
+        // class (0xfffd) matches nothing in a spelling stream, and the
+        // engine rings keep every word-final stop/fricative: kit K·IH·T,
+        // tip T·IH·P, bus B·AH·S, wish W·IH·SH (rings ring_kit_0_h1 et
+        // al., org 20261103-2322) and the pangram (jumped …M P T, fox
+        // …KX S, quick …IH5 K — engine ring p00_pangram, 20261104).
         let (out, trace) = apply(&toks("KAE4T")).unwrap();
-        assert_eq!(to_spelling(&out).trim_end(), "KAE4AXP");
-        assert!(trace.iter().any(|r| r.to == "AXP" && r.va == 0x1c24ccec));
+        assert_eq!(to_spelling(&out).trim_end(), "KAE4T");
+        assert!(trace.iter().all(|r| r.to != "AXP"), "no AXP rewrite");
     }
 }
