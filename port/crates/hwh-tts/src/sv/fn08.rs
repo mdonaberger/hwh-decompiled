@@ -26,6 +26,7 @@ use super::eng_data::{
     T4_F3WORD_M,
 };
 use super::eng_data::NASAL_HL;
+use super::eng_data::BURST_WIDTHS;
 use super::engine_tables::{T4_PHONEMES, T4Record};
 use super::pitch_reader::Window;
 use super::record::PhonemeRecord;
@@ -384,6 +385,12 @@ pub struct Fn08Emitter {
     /// the port's emitter is per-utterance, which matches every capture
     /// (each dump run speaks one utterance in a fresh process).
     sticky_class: u16,
+    /// word[0x1c25178c] — the burst width the arming block
+    /// (0x1c24a03c-0x1c24a3cd) sets per record (reset 0x1c24a02a) and the
+    /// AF-injection (0x1c203a60, called at 0x1c204d79) consumes.
+    burst_width: i32,
+    /// word[0x1c25175c] — the burst amp (same pair of sites).
+    burst_amp: i32,
 }
 
 impl Default for Fn08Emitter {
@@ -428,6 +435,8 @@ impl Fn08Emitter {
             cur_ctx: 0,
             w1e_word: 0,
             sticky_class: 0,
+            burst_width: 0,
+            burst_amp: 0,
         }
     }
 
@@ -1454,9 +1463,19 @@ impl Fn08Emitter {
                 self.recs[slot::AH].sel_a = 2; // 0x1c203521
                 self.recs[slot::AH].target = 0; // 0x1c203536 (AHrec+0xc = 0)
                 self.recs[slot::AH].hold_pct = 0; // 0x1c20352d-0x1c20353b (AHrec+0x38)
-                // len = min(0x64, (20*cur6e + 50)/F) (0x1c203540-0x1c20355e)
+                // len = min(0x64, (100*cur6e + 50)/F) (0x1c203540-0x1c20355e:
+                // shl 2 → eax = 4·cur6e, `lea edx,[eax+eax*4]` = 20·cur6e,
+                // `lea eax,[edx+edx*4+0x32]` = 5·edx + 50 = 100·cur6e + 50,
+                // unsigned div by frames, clamp 0x64). The former port read
+                // 20·cur6e — the second ×5 lea was transcribed as ×1 —
+                // which gave cafe/cabana AX-after-K (cur6e 4, F 6) len 21
+                // where the engine's fill pins len 75 = 450/6 exactly (the
+                // 20261103-2147 T61-inverse refit). Invisible on
+                // banana/hello because every record there bails the block
+                // (bit 27 / no bit 18) — cafe/cabana/fox are the only
+                // captured tables that exercise this law.
                 let f = i32::from(w.frames).max(1);
-                self.recs[slot::AH].len_pct = ((cur6e * 20 + 50) / f).min(0x64);
+                self.recs[slot::AH].len_pct = ((cur6e * 100 + 50) / f).min(0x64);
                 // 0x1c20355f: B2 rec+0x8 (start) += 0x64.
                 self.recs[slot::B2].start += 0x64;
                 // the /s/ tail (0x1c20356b-0x1c2035d7), gated on
@@ -1674,6 +1693,161 @@ impl Fn08Emitter {
                 blend100(r.tgt_new.wrapping_sub(r.target), r.blend_k);
             r.glide_b = r.target.wrapping_add(blend);
         }
+        self.setup_burst_width_amp(w);
+    }
+
+    /// The burst width/amp arming (SVENG32 0x1c24a03c-0x1c24a3cd; the
+    /// resets `word[0x1c25178c] = word[0x1c25175c] = 0` at
+    /// 0x1c24a02a-0x1c24a036 run right after the glide_b blends above, so
+    /// every record re-arms from zero). Register latches, instruction-
+    /// traced 2026-11-04: edx = P.ctx bit 0 (0x1c24a03c-42), ecx = P.ctx
+    /// bit 18 (the 0x1c249f3f-4a reload — NOT the entry R+1.ctx bit 6),
+    /// esi = P.ctx bit 26 (0x1c249e61-67), ebx = R+1.ctx & 0x40040
+    /// (0x1c249ba6-b9); byte[0x1c252074] = the P.flags & 0x10 stress copy
+    /// (0x1c204aea-ef).
+    fn setup_burst_width_amp(&mut self, w: &Window) {
+        self.burst_width = 0;
+        self.burst_amp = 0;
+        let p_voiced = w.p_ctx & 1 != 0; // edx
+        let p_sib18 = w.p_ctx & 0x4_0000 != 0; // ecx
+        let p_bit26 = w.p_ctx & 0x0400_0000 != 0; // esi
+        let ebx = w.next_ctx & 0x040040 != 0;
+        let stressed = w.p_flags & 0x10 != 0;
+        // entry gate (0x1c24a045-0x1c24a068): pass on P.ctx bit 0 or P
+        // code 0x3f; else P.ctx bit 18 must be set AND (R+1.ctx bit 29
+        // clear OR R+1.ctx bit 15 set) ([0x1c2564ff]&0x20, [0x1c2564fd]
+        // &0x80), else no burst this record.
+        let armed = p_voiced
+            || w.p_code == 0x3f
+            || (p_sib18
+                && (w.next_ctx & 0x2000_0000 == 0 || w.next_ctx & 0x8000 != 0));
+        if !armed {
+            return;
+        }
+        // the width scan (0x1c24a06e-0x1c24a08d): 15 (code, width) rows
+        // at 0x1c24d400; a miss lands on byte 0x1c24d41f = 0 (dumped).
+        let width_row = BURST_WIDTHS
+            .iter()
+            .find(|&&(c, _)| c == w.p_code)
+            .map(|&(_, wd)| i32::from(wd))
+            .unwrap_or(0);
+        let mut width = width_row;
+        // 0x1c24a0a3-0x1c24a0b7: T && R−1 code != 0x41 && R+1 code 0x36 → +3
+        if w.p_code == 0x52 && w.prev_code != 0x41 && w.next_code == 0x36 {
+            width += 3;
+        }
+        // 0x1c24a0bf-0x1c24a0d5: P.ctx bit 0 && P stressed && R+1 code
+        // != 0x36 → +2
+        if p_voiced && stressed && w.next_code != 0x36 {
+            width += 2;
+        }
+        // 0x1c24a0dd-0x1c24a0ef: R−1 code 0x41 && R−1.flags bit 7
+        // ([0x1c2564f0] & 0x80) → width = 2
+        if w.prev_code == 0x41 && w.prev_flags & 0x80 != 0 {
+            width = 2;
+        }
+        // 0x1c24a0f8-0x1c24a10d: width = min(width, P frames)
+        width = width.min(i32::from(w.frames));
+        // the amp pick (0x1c24a113-0x1c24a1c7): only on P.ctx bit 18 or
+        // P code 0x3f; else the word stays 0 and only the tweak chain
+        // runs. The jumptable 0x1c24a3f0 indexed by byte[0x1c24a420 +
+        // code − 0x3f] collapses to: rows 0/9 = 58, 1/2/10 = 59, 3 = 50,
+        // 4 = 44, 5 = 58, 6/7 = 56, 8 = 46 (→ 0x34 = 52 when R−1 code
+        // != 0x41 && R+1 code 0x36, 0x1c24a18f-aa), 11 = 0; idx > 0x16
+        // → 0 (0x1c24a12e-42).
+        if p_sib18 || w.p_code == 0x3f {
+            self.burst_amp = match w.p_code {
+                0x3f => 0x2a,
+                0x40..=0x48 => 0,
+                0x49 | 0x4a => 0x3b,
+                0x4b | 0x4c => 0,
+                0x4d => 0x32, // B 50
+                0x4e => 0x2c, // 44
+                0x4f => 0x3a, // 58
+                0x50 => 0x38, // 56
+                0x51 => 0x38, // 56
+                0x52 => {
+                    if w.prev_code != 0x41 && w.next_code == 0x36 {
+                        0x34
+                    } else {
+                        0x2e
+                    }
+                }
+                0x53 => 0,
+                0x54 => 0x3a, // K 58
+                0x55 => 0x3b, // KX 59
+                _ => 0,
+            };
+        }
+        let amp = &mut self.burst_amp;
+        // the tweak chain (0x1c24a1c9-0x1c24a26a — runs whether or not
+        // the pick fired):
+        // +4 on P.ctx bit 16 && !R+1.ctx bit 7 ([0x1c2564fc] & 0x80,
+        // 0x1c24a1cf-de)
+        if w.p_ctx & 0x1_0000 != 0 && w.next_ctx & 0x80 == 0 {
+            *amp += 4;
+        }
+        // −6/−3 on R−1.ctx bit 15 vs the stress copy (0x1c24a1e8-0x1c24a218)
+        if w.prev_ctx & 0x8000 != 0 {
+            if !stressed {
+                *amp -= 6;
+            }
+        } else if !stressed {
+            *amp -= 3;
+        }
+        // −3 on ebx (R+1.ctx & 0x40040), else −5 on R+1 code 0x1c
+        // (0x1c24a21c-0x1c24a239)
+        if ebx {
+            *amp -= 3;
+        } else if w.next_code == 0x1c {
+            *amp -= 5;
+        }
+        // −3 on R−1 code 0x41 && R−1.flags bit 7 (0x1c24a23b-0x1c24a253)
+        if w.prev_code == 0x41 && w.prev_flags & 0x80 != 0 {
+            *amp -= 3;
+        }
+        // +6 on P.ctx bit 26 && R+1 code 0x36 (0x1c24a255-0x1c24a268)
+        if p_bit26 && w.next_code == 0x36 {
+            *amp += 6;
+        }
+        // the zero gates (0x1c24a26a-0x1c24a3cd). P.ctx bit 0 keeps the
+        // amp (0x1c24a26a-6c + re-test 0x1c24a284-6); R+1 code 0x40
+        // zeroes it (0x1c24a272-7b); R+1.ctx bit 0 keeps it
+        // (0x1c24a28c-93); then the matched-pair ladders: R+1.ctx bit 18
+        // set → the pairs (P10,R10)/(P1,R1)/(P26,R26) zero, else the
+        // (P16,R16) pair zeroes (0x1c24a299-0x1c24a332); bit 18 clear →
+        // only R+1 code 0x40 && R+2.ctx bit 18 ([0x1c25205e] & 4,
+        // 0x1c24a340-7) enters the same ladder against the R+2 bits
+        // (0x1c24a333-0x1c24a3c5).
+        if p_voiced || w.next_ctx & 1 != 0 {
+            return;
+        }
+        // (the 0x1c24a284-6 re-test of P.ctx bit 0 is dead here — the
+        // latch cannot have changed.)
+        if w.next_code == 0x40 {
+            *amp = 0;
+        }
+        let p10 = w.p_ctx & 0x400 != 0;
+        let p1 = w.p_ctx & 2 != 0;
+        let p16 = w.p_ctx & 0x1_0000 != 0;
+        if w.next_ctx & 0x4_0000 != 0 {
+            if (p10 && w.next_ctx & 0x400 != 0)
+                || (p1 && w.next_ctx & 2 != 0)
+                || (p_bit26 && w.next_ctx & 0x0400_0000 != 0)
+                || (p16 && w.next_ctx & 0x1_0000 != 0)
+            {
+                *amp = 0;
+            }
+        } else if w.next_code == 0x40
+            && w.next2_ctx & 0x4_0000 != 0
+            && ((p10 && w.next2_ctx & 0x400 != 0)
+                || (p1 && w.next2_ctx & 2 != 0)
+                || (p_bit26 && w.next2_ctx & 0x0400_0000 != 0)
+                || (p16 && w.next2_ctx & 0x1_0000 != 0))
+        {
+            *amp = 0;
+        }
+        self.burst_width = width;
     }
 
     /// The K1/Q1/AK per-phoneme burst law (SVENG32 0x1c249bcb-0x1c249dcd,
@@ -1869,7 +2043,14 @@ impl Fn08Emitter {
                 self.recs[s].tgt_new = target;
             }
         }
-        // step 6 (0x1c249dfc-0x1c249e5b)
+        // step 6 (0x1c249dfc-0x1c249e5b): the binary's order — 6a gated on
+        // P.ctx bit 6 CLEAR && P.ctx bit 18 CLEAR && R−1.ctx bit 6, then
+        // 6b (target ← tgt_new) reached ONLY past the same two P tests
+        // (0x1c249e05 `jne 0x1c249e61` skips both when P.ctx bit 6 is
+        // set; 0x1c249e0e again for bit 18) && R+1.ctx bit 6 set. The
+        // former port ran 6b on R+1.ctx bit 6 alone — fox KX (R+1 = S
+        // bit 6, P = KX bit 18) took target ← tgt_new 4500 where the
+        // engine's capture (slots_fox_0_h04) holds the armed 2100.
         let p_bit6 = w.p_ctx & 0x40 != 0;
         if !p_bit6 && w.p_ctx & 0x4_0000 == 0 && w.prev_ctx & 0x40 != 0 {
             for &s in &[slot::K1, slot::Q1, slot::AK] {
@@ -1877,7 +2058,7 @@ impl Fn08Emitter {
                 self.recs[s].start = sh;
             }
         }
-        if next_voicedish {
+        if !p_bit6 && w.p_ctx & 0x4_0000 == 0 && next_voicedish {
             for &s in &[slot::K1, slot::Q1, slot::AK] {
                 let t = self.recs[s].tgt_new;
                 self.recs[s].target = t;
@@ -1967,6 +2148,33 @@ impl Fn08Emitter {
             let af = self.bufs[slot::AF][k];
             self.bufs[slot::AF][k] =
                 i16::from(T20661E[usize::try_from(i32::from(af).max(0)).unwrap_or(255).min(255)]);
+        }
+        // the burst AF-injection (SVENG32 0x1c203a60, called at 0x1c204d79
+        // — between the T20661E conditioning pass and the /s/ intro):
+        // width > 0 && amp > 0 writes amp into the LAST `width` AF frames
+        // (backward, 0x1c203a88-0x1c203aa7); P.ctx bit 0 then takes −8 off
+        // the first written frame AF[frames−width] and −4 off the frame
+        // after it (0x1c203aa9-ba), plus −8/−4 off AF[frames−1] and
+        // AF[frames−2] (0x1c203abb-d1). The [ecx+2] write at width 1
+        // lands one word past the engine's frames (still inside its
+        // 0x400-word buffer) and is never read by the emit walk — the
+        // port bounds-checks it away.
+        if self.burst_width > 0 && self.burst_amp > 0 {
+            let wf = self.burst_width as usize;
+            for i in 0..wf {
+                self.bufs[slot::AF][f - 1 - i] = self.burst_amp as i16;
+            }
+            if self.cur_ctx & 1 != 0 {
+                let first = f - wf;
+                self.bufs[slot::AF][first] -= 8;
+                if first + 1 < f {
+                    self.bufs[slot::AF][first + 1] -= 4;
+                }
+                self.bufs[slot::AF][f - 1] -= 8;
+                if f >= 2 {
+                    self.bufs[slot::AF][f - 2] -= 4;
+                }
+            }
         }
         // the /s/ intro law (0x1c204d7e-0x1c204e40)
         if let Some(dec) = self.s_class_dec.take() {
@@ -2467,7 +2675,7 @@ pub fn setup_trace(
             continue;
         }
         let feat = u32::from(rec.code).min(109);
-        if T4_PHONEMES[feat as usize].feature & 0x0010_0000 != 0 {
+        if super::engine_tables::t1_feature(feat) & 0x0010_0000 != 0 {
             continue;
         }
         em.reset_phoneme();
@@ -2577,8 +2785,22 @@ pub fn emit_utterance(
         }
         let feat = u32::from(rec.code).min(109);
         let t4 = &T4_PHONEMES[feat as usize];
-        if t4.feature & 0x0010_0000 != 0 {
-            continue; // the no-render class (the allocator's skip)
+        // no-render: the T4 bit 20 (the old gate) PLUS the explicit
+        // 0x1c hold. NOTE (20261104): neither table's bit-20 test catches
+        // the 0x1c release record (its T4 feature 0x08801000 carries bit
+        // 16; T1[0x1c] = 0x08000000) — the allocator's own test reads
+        // T1 byte2 bit 0x10 and T1[0x1c] has it CLEAR, so the engine's
+        // walk DOES render the 0x1c (the fox ring's 10-event 0x1c run;
+        // slot capture h06). The port holds it out until the 0x1c
+        // amplitude law lands: the engine's 0x1c AV target is 0
+        // (capture h06: AV target 0/gb 0 vs the port's 210/105 —
+        // [VERIFY-0x1c-av-zero-law]); rendering with the untranscribed
+        // law produced wrap-jumps in the fresh render census. Skipped,
+        // the 0x1c still sits in the frames — the window (the fox
+        // S-run fields went byte-exact on that alone), the expander's
+        // 81 ms duration and the w1e Σ all see it.
+        if t4.feature & 0x0010_0000 != 0 || rec.code == 0x1c {
+            continue;
         }
         // the next rendered phoneme's code (the lookahead target). Ring
         // view: the T1 no-render records (code 0) never sit in the engine's
@@ -2656,9 +2878,12 @@ pub fn emit_utterance(
             if rec.code == super::record::CODE_END {
                 break;
             }
-            let t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
-            if t4.feature & 0x0010_0000 != 0 {
-                continue; // the no-render class: no events, not in the walk
+            let _t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
+            // no-render: the same gate as the emitter (the T4 bit + the
+            // 0x1c hold — emit_utterance's note); the reader's event
+            // indices must track the emitted list exactly.
+            if _t4.feature & 0x0010_0000 != 0 || rec.code == 0x1c {
+                continue;
             }
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
             if frames == 0 {
@@ -3290,7 +3515,9 @@ mod tests {
         // bit 28 set); ring-56 tract ∈ {0,3} + prev_ctx bit 10 clear +
         // p_ctx & 0x10002000 → +2; P.flags bit 4 clear && bit 2 set → +2;
         // ring-4c style == 3 → sar 1. The observable: AH len = min(0x64,
-        // (20·cur6e + 50)/frames) (0x1c203540-0x1c20355e).
+        // (100·cur6e + 50)/frames) (0x1c203540-0x1c20355e — the lea chain
+        // 20·cur6e then 5·edx + 50; the 20261104 fix, the cafe/cabana AX
+        // len-75 pin).
         let mk = |style: i16, tract: i16| {
             let mut w = blank_window();
             w.prev_ctx = 0x40040; // bits 6 | 18
@@ -3306,22 +3533,22 @@ mod tests {
             (w, ctx)
         };
         // tract 3 (the {0,3} pass) + style 3: 1 +2 +2 = 5 → sar 1 = 2 →
-        // (40 + 50) / 9 = 10.
+        // (200 + 50) / 9 = 27.
         let (w, ctx) = mk(3, 3);
         let mut em = Fn08Emitter::new();
         em.setup_amplitudes(&w, true, &ctx);
-        assert_eq!(em.recs[slot::AH].len_pct, 10);
-        // style ≠ 3 → no sar: cur6e = 5 → (100 + 50) / 9 = 16.
+        assert_eq!(em.recs[slot::AH].len_pct, 27);
+        // style ≠ 3 → no sar: cur6e = 5 → (500 + 50) / 9 = 61.
         let (w, ctx) = mk(0, 3);
         let mut em2 = Fn08Emitter::new();
         em2.setup_amplitudes(&w, true, &ctx);
-        assert_eq!(em2.recs[slot::AH].len_pct, 16);
+        assert_eq!(em2.recs[slot::AH].len_pct, 61);
         // tract 1 (outside {0,3}) → no +2s: cur6e stays 1 (the prev_ctx
-        // bit-6 override) → (20 + 50) / 9 = 7.
+        // bit-6 override) → (100 + 50) / 9 = 16.
         let (w, ctx) = mk(0, 1);
         let mut em3 = Fn08Emitter::new();
         em3.setup_amplitudes(&w, true, &ctx);
-        assert_eq!(em3.recs[slot::AH].len_pct, 7);
+        assert_eq!(em3.recs[slot::AH].len_pct, 16);
     }
 
     #[test]

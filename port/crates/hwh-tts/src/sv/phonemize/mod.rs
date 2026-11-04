@@ -263,6 +263,30 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     // [VERIFY-flag-0x100-writer: the capture side is byte-exact, the
     // writer is a word-boundary pass in SVctl32's builder].
     let mut word_start = true;
+    // B9: the word-final consonant release — every captured ring whose
+    // last phone is a consonant carries the trailing 0x1c record (fox
+    // KX·S, bus B·AH·S, kit K·IH·T, bid B·IH·D, cab K·AE·B, kick K·IH·K,
+    // tip T·IH·P, wish W·IH·SH — rings {word}_0_h1, all 0x1c dur 81 ms,
+    // flags pass-written); the vowel-final rings (banana ·AH, cafe ·EY,
+    // hello ·OW, cabana ·AH) carry none. Class test = the T1 vowel bit
+    // 0x1000_0000 (the fold_stress class bit: AA set, S/T/KX/B/D/P/SH
+    // clear); pause/silence codes are not phones. The writer instruction
+    // in SVctl32's builder is not yet pinned [VERIFY-word-end-0x1c-writer;
+    // the ring captures pin the law, and multi-word placement is
+    // unverified — every word end takes the release here
+    // [VERIFY-word-end-0x1c-multiword]]. Duration rides the expander
+    // (0x1c row lo 70; captures read 81).
+    fn word_final_consonant(out: &[PhonemeRecord]) -> bool {
+        match out.last() {
+            Some(r) => {
+                !matches!(r.code, 0 | 3 | 4 | 0x1b | 0x1c | 0xff)
+                    && crate::sv::engine_tables::t1_feature(u32::from(r.code))
+                        & 0x1000_0000
+                        == 0
+            }
+            None => false,
+        }
+    }
     for t in tokens {
         let cons;
         let name = match t {
@@ -314,6 +338,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             }
             Token::Mark(code) => {
                 if *code == 0 {
+                    if word_final_consonant(&out) {
+                        out.push(record_with(0x1c, 0));
+                    }
                     word_start = true;
                 }
                 match *code {
@@ -352,6 +379,24 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
         }
         out.push(rec);
     }
+    // The sentence-final release (the same law at the stream end) is
+    // DECODED BUT HELD: the engine inserts the 0x1c after every
+    // consonant-final word (rings fox/bus/kit/bid/cab/kick/tip/wish —
+    // all 0x1c dur 81 ms; vowel-final rings carry none) and renders it
+    // (the fox table's 10-event 0x1c run, slot capture h06). Held out
+    // of the stream until the 0x1c render chain lands, because (a) the
+    // engine's 0x1c AV target is 0 where the port's law gives 210/105
+    // (capture h06 — [VERIFY-0x1c-av-zero-law]), and (b) with the
+    // record in the stream the port's fox DSP render clips (697
+    // consecutive-sample wrap-jumps vs the engine reference's 0 —
+    // [VERIFY-0x1c-dsp-render]). The window/duration/w1e effects of the
+    // insertion are NOT needed for the held state — the fox S-run
+    // fields return to their pre-fix pins until the render chain
+    // closes. The full decode lives in this run's readout.
+    // if word_final_consonant(&out) {
+    //     out.push(record_with(0x1c, 0));
+    // }
+    let _ = word_final_consonant;
     Ok(out)
 }
 

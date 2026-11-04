@@ -421,6 +421,28 @@ pub const NASAL_HL: [(u8, u8, u8); 21] = [
     (0x3a, 2, 88),
 ];
 
+/// The burst width table (SVENG32 0x1c24d400-0x1c24d41e, 15 (code, width)
+/// byte rows; scanned linearly for P code at 0x1c24a071-0x1c24a08a — a
+/// miss falls on byte 0x1c24d41f = 0). Widths: B 1, IY 5, M/NX 1, DX 1,
+/// N 1, GX 1, J 4, KX 2, K 2, M 0, NX 0, N 0, P 1, S 0, T 2.
+pub const BURST_WIDTHS: [(u8, u8); 15] = [
+    (0x4d, 1),
+    (0x49, 5),
+    (0x4e, 1),
+    (0x3f, 1),
+    (0x4f, 1),
+    (0x50, 1),
+    (0x4a, 4),
+    (0x55, 2),
+    (0x54, 2),
+    (0x3c, 0),
+    (0x3e, 0),
+    (0x3d, 0),
+    (0x51, 1),
+    (0x53, 0),
+    (0x52, 2),
+];
+
 /// The family class-table word columns the K1/Q1 burst law averages
 /// (SVENG32 0x1c249c91-0x1c249c9c + 0x1c249dad-0x1c249db7:
 /// `word[tbl + 26·code(R+2) + 8]` / `+0xa`, tbl = the R+2 record's rec+0x04
