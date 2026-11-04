@@ -271,15 +271,37 @@ fn event_parity_gate_against_captured_engine_tables() {
         // AV fill 44-49 vs the engine's 16-34, h02 capture). Next
         // decode: the AV/AH endpoint laws (0x1c2030e0 AV target chain +
         // the 0x1c24d460 k table readers).
-        (0, "banana", [0, 9, 0, 0, 48, 7, 112, 106, 9, 9, 1, 9]),
-        (0, "cafe", [0, 0, 0, 0, 29, 5, 110, 105, 2, 1, 2, 7]),
-        (0, "cabana", [0, 8, 0, 0, 44, 10, 113, 108, 11, 11, 3, 9]),
-        (0, "hello", [0, 0, 0, 0, 38, 8, 49, 0, 0, 0, 0, 7]),
-        (0, "fox", [0, 0, 6, 0, 21, 18, 50, 53, 0, 0, 2, 4]),
-        (9, "banana", [0, 9, 0, 0, 48, 7, 112, 106, 9, 9, 1, 9]),
-        (9, "hello", [0, 0, 0, 0, 38, 8, 49, 0, 0, 0, 0, 7]),
-        (9, "fox", [0, 0, 6, 0, 21, 18, 50, 53, 0, 0, 2, 4]),
-        (19, "hello", [21, 0, 0, 0, 7, 0, 11, 0, 0, 0, 0, 1]),
+        // re-booked 20261103-2023 after the AMPLITUDE/NOISE family
+        // landed: the AV/AH endpoint chain + the AF/K1/Q1/AK burst head
+        // (0x1c249a50) are capture-exact (amplitude_capture_gate: 1400
+        // fields + 4000 buffers on slots 7-16; the full 17-slot ring =
+        // 2380 fields + 6800 buffers). Six burst-law fixes: the pick
+        // chain ran bit 10 at the bit-26 rung and bit 27/20 at the
+        // bit-3/bit-10 rungs (banana h01 filled K1/Q1/AK 1865/250/−18
+        // where the engine's bit-10 rung gives 3600/1000/−3); step 4a
+        // read F2+B2 where the binary reads F3+F2 targets; K1/Q1/AK
+        // sel_b was never written (R+1.ctx bit 6 → 2 : 5); the P.ctx
+        // bit-18 gate zeroes blend_k + sel_b, NOT sel_a. Plus THE
+        // S-CLASS ARM: the /s/ intro block (0x1c204d7e) fires per record
+        // on OWN ctx bits 18|27 — the banana/cabana B records (the B run's
+        // g/aA = 0 because AV loses dec 0x3c and AH is zeroed per frame,
+        // F1 = 0x78 → row_f1 1). THE NOISE INDEX IS DEAD:
+        // noise_gain_idx 0 on all 9 tables. gain_idx/amp_a_idx: banana
+        // 9→0/9→0, cabana 11→3/11→3. The cabana/cafe gain_idx+amp_a
+        // residuals (3+3/2+1 events on the A-record heads, eng AV ramp
+        // 36→49 settling up to the fill while the port sits at the fill)
+        // ride a cross-frame settling law the port has not decoded
+        // ([VERIFY-av-head-settle]); amp_b/col_noise stragglers are the
+        // same 1-3-event per-table tail.
+        (0, "banana", [0, 0, 0, 0, 40, 7, 0, 1, 0, 0, 1, 9]),
+        (0, "cafe", [0, 0, 0, 0, 29, 5, 0, 3, 2, 1, 2, 7]),
+        (0, "cabana", [0, 0, 0, 0, 38, 10, 0, 1, 3, 3, 3, 9]),
+        (0, "hello", [0, 0, 0, 0, 38, 8, 0, 0, 0, 0, 0, 7]),
+        (0, "fox", [0, 0, 6, 0, 21, 18, 0, 7, 0, 0, 2, 4]),
+        (9, "banana", [0, 0, 0, 0, 40, 7, 0, 1, 0, 0, 1, 9]),
+        (9, "hello", [0, 0, 0, 0, 38, 8, 0, 0, 0, 0, 0, 7]),
+        (9, "fox", [0, 0, 6, 0, 21, 18, 0, 7, 0, 0, 2, 4]),
+        (19, "hello", [21, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 1]),
     ];
 
     for (pid, word) in CASES {
