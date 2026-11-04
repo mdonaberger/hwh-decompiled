@@ -313,6 +313,7 @@ struct RustVoiceApp {
     vt: i32,
     rate_pct: i32,
     pitch_pct: i32,
+    volume_pct: f32,
     info_rate: (i32, i32),
     info_pitch: (i32, i32),
     last: Option<SynthAudio>,
@@ -331,6 +332,7 @@ impl RustVoiceApp {
             vt: 0,
             rate_pct: 50,
             pitch_pct: 50,
+            volume_pct: 70.0,
             info_rate: (50, 0),
             info_pitch: (50, 0),
             last: None,
@@ -385,16 +387,32 @@ impl RustVoiceApp {
         self.info_pitch = (self.pitch_pct, p);
     }
 
+
+    /// The APP output stage (not engine law): peak-normalize the render
+    /// to `volume_pct% x 0.95` so no personality/utterance can blast or
+    /// clip. Up-gain capped at 8x (never amplify near-silence).
+    fn output_stage(&self, samples: &[f32]) -> Vec<f32> {
+        let peak = samples.iter().fold(0.0f32, |a, &v| a.max(v.abs()));
+        let target = (self.volume_pct / 100.0) * 0.95;
+        let scale = if peak > 1e-6 {
+            (target / peak).min(8.0)
+        } else {
+            1.0
+        };
+        samples.iter().map(|&v| v * scale).collect()
+    }
+
     fn speak(&mut self) {
         if self.player.playing() {
             return; // one utterance at a time
         }
         match self.engine.speak(&self.text, &VoiceSpec::default()) {
             Ok(audio) => {
-                self.spectrum = spectrum(&audio.samples, SPECTRUM_BINS);
+                let out = self.output_stage(&audio.samples);
+                self.spectrum = spectrum(&out, SPECTRUM_BINS);
                 self.saved_to = None;
                 self.error = None;
-                self.player.play(audio.samples.clone(), audio.sample_rate);
+                self.player.play(out, audio.sample_rate);
                 self.last = Some(audio);
             }
             Err(e) => self.error = Some(e),
@@ -403,12 +421,13 @@ impl RustVoiceApp {
 
     fn save_wav(&mut self) {
         let Some(audio) = &self.last else { return };
+        let out = self.output_stage(&audio.samples);
         let name = format!(
             "rustvoicetts-{}.wav",
             PRESETS_WIN16[self.personality as usize].name.to_lowercase().replace(' ', "-")
         );
         let path = std::path::Path::new(&name);
-        match write_pcm_wav(path, &audio.samples, audio.sample_rate) {
+        match write_pcm_wav(path, &out, audio.sample_rate) {
             Ok(()) => self.saved_to = Some(name),
             Err(e) => self.error = Some(format!("save {name}: {e}")),
         }
@@ -530,6 +549,14 @@ impl eframe::App for RustVoiceApp {
             ui.weak(format!(
                 "pitch slider {} % → SVSetPitch {} (natural {}, domain {PITCH_MIN}..{PITCH_MAX}, nat = preset w0)",
                 self.info_pitch.0, self.info_pitch.1, self.natural().1
+            ));
+            // Volume — the APP output stage (the engine render is law-exact
+            // and untouched; this only scales what you hear/save).
+            ui.label(format!("Volume: {} %", self.volume_pct as i32));
+            ui.add(egui::Slider::new(&mut self.volume_pct, 0.0..=100.0).text("%"));
+            ui.weak(format!(
+                "app output stage: peak-normalized to {:.2} — never clips",
+                self.volume_pct / 100.0 * 0.95
             ));
             ui.separator();
 
