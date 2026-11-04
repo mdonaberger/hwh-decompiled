@@ -215,3 +215,28 @@ hwh-assets 27/0, hwh-logic 111/0; clippy 0 on both crates. The opened
 seam ticketed A3: the "secret weapon" para (and siblings) has no 005-lut
 row → 17-tick floor compresses its caption/op-1 window against the real
 audio. Readout: .omc/org/20261102-1424/readouts/A2-actn-frame-cycling.md.
+
+Org 20261104-0926 ticket 000 (RustVoiceTTS, `rustvoicetts`): the official
+SVTTS playground GUI landed as a new crate — one 700-line main.rs over
+`hwh_tts::sv::SvEngine` (existing API only, zero engine changes). All
+seven ticket items: the text box + Speak/Stop (cpal playback on a worker
+thread, the hwh-app conversion law f32→i16→`resample_lin`→f32, one
+utterance at a time), the 20-Win16 personality combo, the Hollywood High
+cast row (demo.hhi voiceTypes verbatim: Narrator vt 2→Large Male, Gary 7→
+Crisp Male, Lilly 11→Colossus, Matt 5→Mellow Female, Dr X 18→Tipsy —
+dumped from demo.hhi's per-character voice blocks through hwh-hhi), the
+rate/pitch percent sliders through the MIT param model
+(`rate_to_engine`/`pitch_to_engine` against the selected row's own w2/w0
+naturals, provenance-printed: "rate slider 50 % → SVSetRate 155 (natural
+155, domain 20..500)"), a waveform + 64-bin Hann-DFT spectrum strip
+(one manual-egui painter, computed once per render), Save WAV (the
+hwh-play-audio PCM16 writer copied verbatim), and the provenance status
+line ("SoftVoice clone — event-parity vs the 1997 engine · personality
+<name> (vt <n>) …"). Gates: `cargo build -p rustvoicetts --release`
+green; `--nogui` rc 0 (11025 Hz mono, 36,231 samples, 3.29 s →
+/tmp/rustvoicetts-smoke.wav); GUI smoke captured
+(/tmp/rustvoicetts-smoke.png — window verified, all seven controls on
+screen); clippy 0; workspace full suite green at wrap. GUI smoke note:
+the first full-screen capture caught the user's fullscreen Firefox; the
+valid capture raises the window first (System Events frontmost), then
+screencaptures.

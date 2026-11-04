@@ -33,8 +33,22 @@ port/
 │   │                        #   WM_TIMER 30 Hz integer pump, cap-100 rect
 │   │                        #   pool, HeadlessHost + frame sink. ZERO
 │   │                        #   external deps (workspace siblings only).
-│   └── hwh-app/             # P0 window demo (bin hwh-scene). The only crate
-│                            #   allowed window/audio deps (winit + softbuffer).
+│   ├── rustvoicetts/        # RustVoiceTTS — the SVTTS playground GUI (bin
+│   │                        #   rustvoicetts): text box + Speak/Stop driving
+│   │                        #   hwh_tts::sv::SvEngine through cpal (one
+│   │                        #   utterance at a time), the 20 Win16
+│   │                        #   personalities, the Hollywood High cast row
+│   │                        #   (demo.hhi voiceType → SVSETPERSONALITY row:
+│   │                        #   Narrator 2/Gary 7/Lilly 11/Matt 5/Dr X 18),
+│   │                        #   rate/pitch sliders through the MIT param
+│   │                        #   model (rate 20..500 nat 150, pitch
+│   │                        #   10..2000), waveform+spectrum painter, Save
+│   │                        #   WAV, --nogui smoke gate. GUI/audio deps
+│   │                        #   (eframe + cpal) confined to this manifest.
+│   └── hwh-app/             # P0 window demo (bin hwh-scene). Window/audio
+│                            #   deps (winit + softbuffer) — rustvoicetts
+│                            #   is the second GUI/audio consumer (eframe +
+│                            #   cpal).
 └── tools/                   # P2 goldendiff (placeholder)
 ```
 
@@ -129,6 +143,8 @@ cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --frames /tmp/p1-fra
 cargo run -p hwh-app --release --bin hwh-scene              # window demo
 cargo run -p hwh-app --release --bin hwh-scene -- --self-check
 cargo run -p hwh-app --release --bin hwh-scene -- --screenshot /tmp/p0.png
+cargo run -p rustvoicetts --release                         # RustVoiceTTS playground GUI
+cargo run -p rustvoicetts --release -- --nogui "Hello, is this Lilly? This is Gary."  # headless smoke gate
 ```
 
 Tests and binaries locate the decompiled repo root through `HWH_ROOT`
@@ -137,6 +153,7 @@ Tests and binaries locate the decompiled repo root through `HWH_ROOT`
 ## Dependency policy
 
 `hwh-assets` (and later `hwh-hhi`, `hwh-logic`, `hwh-tts` trait) are
-dependency-free; only `hwh-app` takes `winit`/`softbuffer` (root
+dependency-free; only `hwh-app` takes `winit`/`softbuffer`, and
+`rustvoicetts` takes `eframe` (the reserved GUI-tier dep) + `cpal` (root
 `PLAN.md` §Architecture). No PRNG, no wall-clock in gameplay paths
 (`PLAN.md:25-31`); the 30 Hz pump is the `FUN_1098_015b` WM_TIMER analogue.
