@@ -241,6 +241,17 @@ pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u
         }
     }
     fixups_150(a, lookup);
+    // THE WRITER TAIL BYTES (the final arenas, runs 20261104-1129 +
+    // 20261104-1727): every capture carries one byte past the 0xff
+    // terminator in e0 and e4 — e0[n+1] = 0x3b − n (lilly 0x35@n6, mhv
+    // 0x32@n9, osama 0x30@n11, seal 0x2b@n16, banana 0x38@n3, hello
+    // 0x39@n2 — six captures, one law) and e4[n+1] = 0x80 (all six).
+    if a.e0.len() > n + 1 {
+        a.e0[n + 1] = (0x3b_usize.saturating_sub(n)) as u8;
+    }
+    if a.e4.len() > n + 1 {
+        a.e4[n + 1] = 0x80;
+    }
 }
 
 /// The 0x1c00f150 fixups (full decode): `dl = e4[n−1] & 0xc`; the
@@ -340,7 +351,7 @@ pub fn prescan(a: &mut ContourArena, base: usize) -> bool {
 pub(crate) fn stage_a(a: &mut ContourArena) {
     let e8 = i32::from(a.utterance);
     let f4 = i32::from(a.voiced);
-    let v = ((6 - e8) * f4 - 4 * e8 + 0x3d).clamp(0x3e, 0x48); // 0x1c00f679-0x1c00f688
+    let v = ((6 - e8) * f4 - 4 * e8 + 0x3d).clamp(0x3e, 0x48); // 0x1c00f679-0x1c00f688 — NOTE (run 20261104-1727): the engine's own fill-entry capture (lilyFILL h1) carries cc[0] = 0x3f with e8=1/f4=1, i.e. the constant 0x3e — but THIS port's arena convention is one family off the engine's raw windows (the reader consumes cc as its B source and the events are BYTE-EXACT with 0x3d, 27 pitch rows diverge with 0x3e), so 0x3d stays; the engine-side constant rides the staged cascade-family decode.
     let idx = usize::from(a.first_stress);
     if idx < a.cc.len() {
         a.cc[idx] = v as u8; // 0x1c00f69d
@@ -802,16 +813,21 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         if outer == 0 {
             break; // 0x1c00fefc-0x1c00ff04
         }
-        // THE WALK BOUND (the mhv/lily pass captures, run 20261104-1314):
-        // the cascade never processes the segment's LAST walked slot — a
-        // shape at k = walked−1 would write PAST the segment (the captured
-        // pass-1 cc[4..] stay 0x00 while the slot-3 stressed byte sits
-        // there); the tail run after the last stressed slot belongs to the
-        // tail pass (0x1c010200), which the driver runs right after the
-        // fill.
-        if k + 1 >= usize::from(a.walked) {
-            break;
-        }
+        // THE WALK LAW (the disassembly 0x1c00fefc-0x1c00ff04, run
+        // 20261104-1727): the loop head tests ONLY the outer counter —
+        // the walk runs until stressed−1 MORE stressed slots have been
+        // processed, with NO walked bound. The old `k+1 >= walked` bound
+        // was an invented guard and it DROPPED the segment's last slot
+        // when that slot is stressed: mhv's "five," AY5 (slot 3 of 4,
+        // e0 = e7) is stressed and the engine's cascade re-blends it
+        // (c8[3] = cc[3]−d4[3], d0[3] = cc[3]−d8[3]) before the shape —
+        // the bound skipped it and left the unstressed run cc[1..3] at
+        // 0x00 (the reader's zero-width anchors = the owner's "di"
+        // mute; the mhv fill2_mhv.log fill-entry + mhvPRES h2 captures
+        // pin cc = 45 00 00 3c → 45 3f 3a 3c across that loop). The
+        // reads past walked are faithful: the binary's cells are one
+        // continuous block, so a run past the segment's end reads the
+        // next segment's bytes and the pass-2 writes overwrite them.
         let e = a.e0[k.min(n + 2)]; // the head test (0x1c00ff0a-0x1c00ff11)
         if e & 0x20 == 0 {
             inner += 1; // 0x1c0101da
@@ -1198,18 +1214,29 @@ pub(crate) fn tail_pass(a: &mut ContourArena) {
 /// already model.
 #[must_use]
 pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
-    // THE DRIVER BODY (0x1c00f47c-0x1c00f4ff): pre-scan, then
+    // THE DRIVER BODY (0x1c00f47c-0x1c00f4ff) — THE MULTIPASS LOOP, live
+    // as of run 20261104-1727 (the owner silence bugs): pre-scan, then
     // (stressed != 0) stages A-D, stage E, the fill + cascade (falling
-    // through the tail pass), then the pursuit. THE MULTI-PASS LOOP
-    // (the loop-back pre-scan 0x1c00f4f5 re-running the pass per comma
-    // segment, with the eight area pointers advanced by each segment's
-    // walked count and the writes clipped at the visible arena) is
-    // DECODED and capture-matched for helloLily (cc 41 39 37 37 3e 39)
-    // but STAGED: its second pass interacts with the single-word reader
-    // path (the cabana b6 f0 band — [VERIFY-single-word-heap-pass2],
-    // run 20261104-1314 readout §5). The single-pass body below is the
-    // pre-20261104-1314 behavior the reader-band floor is verified
-    // against.
+    // through the tail pass), then the pursuit — ONCE PER COMMA SEGMENT,
+    // with the loop-back pre-scan (0x1c00f4f5) advancing the arena
+    // pointers by the previous segment's walked count. THE SILENCE LAW
+    // this closes: pass 1 fills only segment 1's slots; the single-pass
+    // port left slots [Σwalked..n) at 0x00, the reader walked zero-width
+    // anchors and every record after the first phrase rendered sub-audio
+    // (the owner's "Lil"/"di"/"shit" mutes; osama — one segment — was
+    // the only GOOD sentence). Each pass runs the byte-exact
+    // single-utterance stages over the areas sliced at [base..] and
+    // pastes back; the prescans are ABSOLUTE (they walk e0[base..] until
+    // the 0x40 byte and return false at the 0xff terminator, which also
+    // increments the e8 counter — helloLily's 3 prescans = 2 segments +
+    // the terminator scan, osama's 2 = 1 segment + the terminator, per
+    // the utt-init captures). A no-comma WORD therefore still renders
+    // single-pass: its second pre-scan returns false at the terminator
+    // and the engine's own heap-past-the-block pass ([VERIFY-single-word-
+    // heap-pass2], run 20261104-1314 §5) stays unmodeled — the b10 floor
+    // verifies the single-pass tail values. Arena byte-gates: the
+    // 20261104-1727 captures (lilly cc 41 39 37 37 3e 39 = pass 1's
+    // [41 39] + pass 2's [37 37 3e 39] through the +2 pointers).
     let n = records
         .iter()
         .filter(|r| r.flags & 0x80 != 0 && r.code != super::record::CODE_END)
@@ -1223,18 +1250,81 @@ pub fn sentence_pass(records: &[PhonemeRecord], tract: i16) -> ContourArena {
         .map(|r| r.code)
         .unwrap_or(0);
     seed_arena(&mut a, records, class_word);
-    prescan(&mut a, 0);
-    if a.stressed != 0 {
-        stage_a(&mut a); // 0x1c00f650
-        stage_b(&mut a); // 0x1c00f6b0
-        stage_c(&mut a); // 0x1c00f8a0
-        stage_d_walk(&mut a); // 0x1c00fa10 part 1
-        stage_d_tail(&mut a, tract); // 0x1c00fa10 part 2
+    // the segment record-slice starts: 0, then just past each comma
+    // record (the driver's record pointer 0x1c00f4c5-0x1c00f4eb skips to
+    // just past the comma-class record) — the pursuit's head alignment
+    // and its 0x88-stop lookahead read the ring FROM that anchor.
+    let mut seg_starts: Vec<usize> = vec![0];
+    for (i, r) in records.iter().enumerate() {
+        if r.code == 3 {
+            seg_starts.push(i + 1);
+        }
     }
-    stage_e(&mut a); // 0x1c00fd50
-    fill_and_cascade(&mut a); // 0x1c00fdf0 (0x1c00f4b4)
-    tail_pass(&mut a); // 0x1c010200 — the fill's fall-through exit
-    pursuit_pass(&mut a, records); // 0x1c0102f0 (0x1c00f4bd)
+    let mut base = 0usize;
+    let mut seg = 0usize;
+    loop {
+        if !prescan(&mut a, base) {
+            break; // the terminator pre-scan (e8 already incremented)
+        }
+        if seg >= seg_starts.len() {
+            // THE HEAP-WALK PRE-SCAN (no segment left — [VERIFY-single-word-
+            // heap-pass2], run 20261104-1314 §5): the engine drives ONE more
+            // pass through the advanced pointers over raw heap past the
+            // block; its writes are junk-derived and unrecoverable, and the
+            // b10 floor verifies the single-pass tail values. The port ends
+            // deterministically here — e8 still counts the scan (hello = 2,
+            // the utt-init capture).
+            break;
+        }
+        let slice = records.get(seg_starts[seg].min(records.len())..).unwrap_or(&[]);
+        // THE WINDOW: each area sliced at [base..] — the stage laws'
+        // stores/reads are pass-local ([0..walked) bounds everywhere), so
+        // the slice view lands the writes at the advanced pointers
+        // exactly as the binary does (pass 2's stage-A seed at
+        // cc[base + f0], the fill at cc[base..base+f0)).
+        let mut w = {
+            let mut w = a.clone();
+            for area in [
+                &mut w.c8,
+                &mut w.cc,
+                &mut w.d0,
+                &mut w.d4,
+                &mut w.d8,
+                &mut w.dc,
+                &mut w.e4,
+                &mut w.e0,
+            ] {
+                area.drain(0..base.min(area.len()));
+            }
+            w
+        };
+        if w.stressed != 0 {
+            stage_a(&mut w); // 0x1c00f650
+            stage_b(&mut w); // 0x1c00f6b0
+            stage_c(&mut w); // 0x1c00f8a0
+            stage_d_walk(&mut w); // 0x1c00fa10 part 1
+            stage_d_tail(&mut w, tract); // 0x1c00fa10 part 2
+        }
+        stage_e(&mut w); // 0x1c00fd50
+        fill_and_cascade(&mut w); // 0x1c00fdf0 (0x1c00f4b4)
+        tail_pass(&mut w); // 0x1c010200 — the fill's fall-through exit
+        pursuit_pass(&mut w, slice); // 0x1c0102f0 (0x1c00f4bd)
+        for (dst, src) in [
+            (&mut a.c8, &w.c8),
+            (&mut a.cc, &w.cc),
+            (&mut a.d0, &w.d0),
+            (&mut a.d4, &w.d4),
+            (&mut a.d8, &w.d8),
+            (&mut a.dc, &w.dc),
+            (&mut a.e4, &w.e4),
+            (&mut a.e0, &w.e0),
+        ] {
+            let end = (base + src.len()).min(dst.len());
+            dst[base..end].copy_from_slice(&src[..end - base]);
+        }
+        base += usize::from(a.walked);
+        seg += 1;
+    }
     a
 }
 
@@ -1320,9 +1410,20 @@ mod tests {
         // [VERIFY-single-word-heap-pass2], run 20261104-1314 readout §5):
         // the pre-scan finds EH5's flag (stressed = 1, walked = 2) and the
         // class-4 tail keeps the fixups' tail bit live.
-        assert_eq!(a.utterance, 1);
-        assert_eq!(a.stressed, 1);
-        assert_eq!(a.walked, 2);
+        assert_eq!(a.utterance, 2);
+        // e8 = 2 = the multipass driver's TWO pre-scans (the segment scan
+        // + the loop-back scan, which walks past the block on a no-comma
+        // word — [VERIFY-single-word-heap-pass2]); the hello capture at
+        // utt-init carries e8 = 2 (run 20261104-1609 provenance arena).
+        // THE FINAL STATE = post-loop-back-pre-scan (the capture's own
+        // state words: e8 2, stressed 0, walked 0, f0/f2/f4 0 — the
+        // second pre-scan resets them; the mid-pass values 1/2 live only
+        // inside pass 1)
+        assert_eq!(a.stressed, 0);
+        assert_eq!(a.walked, 0);
+        assert_eq!(a.first_stress, 0);
+        assert_eq!(a.last_stress, 0);
+        assert_eq!(a.voiced, 0);
         // the class-4 tail bit + the walk-A 0x80 voiced OR on the OW slot
         // (the capture's e0 = 29 c0 — the 0x80 rides walk A's live-table
         // test: T1[the 0x04 marker] byte3 & 4, byte-exact now)

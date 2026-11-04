@@ -423,6 +423,17 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     }
                     _ => {}
                 }
+                // THE PRE-TERMINATOR RELEASE (the seal capture, run
+                // 20261104-1727): "…little shit?" renders [T(64) 1c(81)
+                // ?(140)] — the word-final consonant takes the 0x1c
+                // release BEFORE the terminator record. The pinned
+                // negative: helloLily ends in the vowel IY — no release
+                // ([IY(0xcc) ?(140)]). The old law skipped the release on
+                // every terminated sentence (the last record was already
+                // the '?' itself by the time the final law ran).
+                if matches!(code, 1 | 2) && word_final_consonant(&out) {
+                    out.push(record_with(0x1c, 0));
+                }
                 out.push(record_with(*code, 0));
                 continue;
             }
@@ -454,6 +465,60 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     // the port). Multi-word placement is the Mark(0) site above;
     // [VERIFY-word-end-0x1c-writer] and [VERIFY-word-end-0x1c-multiword]
     // stand on the SVctl32 builder instruction.
+    // THE COMMA-PHRASE-FINAL MONOSYLLABLE PROMOTION (the seal capture,
+    // run 20261104-1727): "…about me, you…" — the phrase's last word
+    // "me" is ONE vowel record at LTS stress 0; the engine ring carries
+    // IY stress 4, flags 0x3c (= the 0x30 fold + the 0x8|0x4 pair) and
+    // the word-initial M flags 0x1b0 = 0x180|0x30 — the promotion folds
+    // stress 4 into the vowel and ORs 0x30 into the word's first record.
+    // Pinned negatives: mhv "five," (a monosyll but already AY5 —
+    // unchanged), lilly "Hello," (the phrase-final word "Hello" has two
+    // vowels — polysyll, unchanged), seal "shit?" (IH5 already stressed).
+    // Comma-final only: every captured sentence-final phrase is a no-op
+    // under the same test, and no sentence-final unstressed-monosyll
+    // specimen exists [VERIFY-phrase-promotion-sentence-end].
+    let is_vowel_rec =
+        |r: &PhonemeRecord| crate::sv::engine_tables::t1_feature(u32::from(r.code)) & 0x1000_0000 != 0;
+    for comma in 0..out.len() {
+        if out[comma].code != 3 {
+            continue;
+        }
+        // the word = the records back to the word-initial 0x100 flag,
+        // skipping a phrase-final 0x1c release (mhv "five" V 1c ,)
+        let mut end = comma;
+        if end > 0 && out[end - 1].code == 0x1c {
+            end -= 1;
+        }
+        let mut start = end;
+        loop {
+            if start == 0 {
+                break;
+            }
+            let prev_code = out[start - 1].code;
+            let prev_flags = out[start - 1].flags;
+            if prev_code == 3 {
+                break; // the phrase start
+            }
+            start -= 1;
+            if prev_flags & 0x100 != 0 {
+                break; // the word-initial record is now included
+            }
+        }
+        let word = &out[start..end];
+        let vowels: Vec<usize> = word
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| is_vowel_rec(r))
+            .map(|(i, _)| i)
+            .collect();
+        if vowels.len() != 1 || word[vowels[0]].stress != 0 {
+            continue;
+        }
+        let vi = start + vowels[0];
+        out[vi].stress = 4;
+        out[vi].flags |= 0x30;
+        out[start].flags |= 0x30;
+    }
     if word_final_consonant(&out) {
         out.push(record_with(0x1c, 0));
     }

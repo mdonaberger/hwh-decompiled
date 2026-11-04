@@ -34,9 +34,25 @@ fn is_vowel(sp: &str) -> bool {
 /// Grounded-ish class membership [VERIFY-class — see module docs].
 fn in_class(sp: &str, class: Class) -> bool {
     match class {
-        Class::Vowel => is_vowel(sp),
+        // The VOWEL class also holds the SYLLABIC peaks (IL/UL/IM/IN/UM/
+        // UN): the seal capture (run 20261104-1727) pins it — "little"
+        // = L IH5 T UL takes `DX <== VOWEL /T/ (SP) VOWEL & ~STRESS` with
+        // UL in the right (SP) VOWEL slot (the engine ring carries the
+        // 63 flap 25 ms where an UL-less class kept plain T 55 ms). The
+        // syllabics are syllable peaks, not [`is_vowel`] names (that fn
+        // stays product-side), so the membership lives here.
+        Class::Vowel => {
+            is_vowel(sp) || matches!(sp, "IL" | "UL" | "IM" | "IN" | "UM" | "UN")
+        }
         Class::Diph => matches!(sp.trim_end_matches(char::is_numeric), "EY" | "AY" | "OY" | "AW" | "OW"),
-        Class::Back => matches!(sp.trim_end_matches(char::is_numeric), "AA" | "AO" | "OW" | "UW" | "OH"),
+        // AH joined BACK on the seal capture (run 20261104-1727): "fuck"
+        // = F AH5 K takes `KX <== /K/ BACK` on the word-final K (the
+        // engine ring carries KX 51 ms where the port's AH-less BACK
+        // class kept plain K 45 ms).
+        Class::Back => matches!(
+            sp.trim_end_matches(char::is_numeric),
+            "AA" | "AO" | "OW" | "UW" | "OH" | "AH"
+        ),
         Class::Mid => matches!(sp.trim_end_matches(char::is_numeric), "EH" | "ER" | "AX" | "IX"),
         Class::Sonor => {
             // sonorant CONSONANTS (rule 30's "& ~VOWEL" note documents that
@@ -45,11 +61,21 @@ fn in_class(sp: &str, class: Class) -> bool {
             // takes `KX <== MID /K/ ~SONOR` with W on the right (the
             // engine ring carries KX 0x55 for "quick"), so ~SONOR(W) is
             // TRUE and the engine's sonorant set excludes W.
-            matches!(sp, "L" | "R" | "M" | "N" | "Y" | "LX" | "RX")
+            // The VOWELS ARE in the class: the seal capture (run
+            // 20261104-1727) pins it — "fucking" = F AH5 K IH NX keeps
+            // plain K 56 ms (`KX <== BACK /K/ ~SONOR` blocked by IH on
+            // the right), where the vowel-less class rewrote it KX 60.
+            matches!(sp, "L" | "R" | "M" | "N" | "Y" | "LX" | "RX") || is_vowel(sp)
         }
         Class::Fric => matches!(sp, "F" | "V" | "S" | "Z" | "HH" | "DH" | "TH" | "SH"),
         Class::Plos => matches!(sp, "P" | "T" | "K" | "B" | "D" | "G"),
-        Class::Plosa => matches!(sp, "KX" | "GX"),
+        // PLOSA = the UNVOICED stop family, aspirated or not (the compiled
+        // slot word's class 0xfff8 region). The osama capture (run
+        // 20261104-1727) pins P as a member: "Ripe | Peppers" — the word
+        // gap between P|P takes `Q <== PLOSA // IGNORE PLOSA` (the engine
+        // ring carries P 52 KEPT + Q 26 INSERTED at the boundary), so
+        // plain P is in the class beside the aspirates.
+        Class::Plosa => matches!(sp, "P" | "T" | "K" | "KX" | "GX"),
         // SILENT/IGNORE appear only in the (SP) SILENT / IGNORE comment
         // contexts; nothing in the stream is tagged silent by the LTS.
         // WORDBREAK is decided in atom_matches, never via in_class.
@@ -119,17 +145,24 @@ fn atom_matches(
             tok.is_some() && !matches!(tok, Some(Token::Mark(0)))
         }
         Atom::Not(inner) => {
-            // ~CLASS requires a REAL phone to negate — at a word break or
-            // past the stream end there is nothing to test, so the atom
-            // FAILS (capture: "dog" — `GX <== BACK /G/ ~SONOR` sees no
-            // right phone after the word-final G and does not fire; the
-            // engine ring keeps G 0x4f, not GX).
-            idx.is_some_and(|i| {
-                stream
-                    .get(i)
-                    .is_some_and(|t| !matches!(t, Token::Mark(_)))
-                    && !atom_matches(inner, stream, idx, _stressed, dir)
-            })
+            // ~CLASS requires a REAL phone to negate — at a word break the
+            // test reads THROUGH the gap to the next real phone, and at
+            // the stream edge (no phone at all) it FAILS. Both sides are
+            // capture-pinned (run 20261104-1727): "fuck | did" — fuck's
+            // word-final K takes `KX <== BACK /K/ ~SONOR` with the gap
+            // then D on the right (the engine ring carries KX 51 ms),
+            // while the pangram's sentence-final "dog" G sees no phone at
+            // all past the stream end and `GX <== BACK /G/ ~SONOR` does
+            // not fire (the ring keeps G 0x4f).
+            let mut cur = idx;
+            while let Some(i) = cur {
+                if matches!(stream[i], Token::Mark(_)) {
+                    cur = if i + 1 < stream.len() { Some(i + 1) } else { None };
+                } else {
+                    return !atom_matches(inner, stream, cur, _stressed, dir);
+                }
+            }
+            false
         }
     }
 }
@@ -233,6 +266,69 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
                     }
                 };
                 if !left_ok || !right_ok {
+                    i += 1;
+                    continue;
+                }
+                let q = Token::Cons('Q');
+                let from = out[i - 1].spelling();
+                out.splice(i..i + 1, [q, Token::Mark(0)]);
+                trace.push(Rewrite { index: i, va: rule.va, from, to: "Q".into() });
+                i += 2;
+            }
+            continue;
+        }
+        // ---- rule 30: `Q <== T // SP SONOR & ~VOWEL` ----------------
+        // The seal capture (run 20261104-1727) pins the BOUNDARY
+        // behavior: "about | me" — the word gap takes the Q INSERT
+        // with the T KEPT (the engine ring carries T 46 KEPT + Q 26
+        // INSERTED, both flags 0x60), and the (SP) SONOR right
+        // context reads THROUGH the gap (the port's old WordMark
+        // law tested the Mark(0) itself and never fired). The
+        // negatives are pinned too: What|the (T|DH — DH not SONOR),
+        // just|fucking (T|F), shit? (T then the terminator — no
+        // gap), little's word-internal T (no gap) — none fire.
+        if rule.center.is_empty()
+            && rule.ignore.is_none()
+            && rule.products.len() == 1
+            && rule.products[0] == "Q"
+            && !rule.left.is_empty()
+            && matches!(rule.right.first(), Some(Atom::WordMark))
+        {
+            let mut i = 0usize;
+            while i < out.len() {
+                if !matches!(out[i], Token::Mark(0)) || i == 0 || i + 1 >= out.len() {
+                    i += 1;
+                    continue;
+                }
+                let left_ok = atoms_match(&rule.left, &out, Some(i - 1), None, -1);
+                if !left_ok {
+                    i += 1;
+                    continue;
+                }
+                // the (SP) opener consumed by the gap itself; the rest
+                // of the right context tests the token AFTER the gap.
+                let rest = &rule.right[1..];
+                let right_ok = rest.is_empty()
+                    || atoms_match(rest, &out, Some(i + 1), None, 1);
+                // The conditions bind the token AFTER the gap: the
+                // say|about negative (run 20261104-1727) pins it —
+                // `Q <== VOWEL // SP VOWEL & STRESS` did NOT fire on
+                // EY4|AX, so & STRESS tested the RIGHT vowel (AX,
+                // unstressed) and blocked.
+                let rstress = match out[i + 1] {
+                    Token::Vowel(_, Some(_)) => Some(true),
+                    Token::Vowel(_, None) => Some(false),
+                    _ => None,
+                };
+                let cond_ok = match &rule.cond {
+                    None => true,
+                    Some(Cond::Atom(a)) => {
+                        atom_matches(a, &out, Some(i + 1), None, 1)
+                    }
+                    Some(Cond::Stressed) => rstress == Some(true),
+                    Some(Cond::Unstressed) => rstress != Some(true),
+                };
+                if !right_ok || !cond_ok {
                     i += 1;
                     continue;
                 }

@@ -14,9 +14,12 @@ the run readout: `.omc/org/20261104-1609/readouts/001-task-recapture-vendor.md`)
 | file | what it is | consumer |
 |------|------------|----------|
 | `engine_events_p{00,09,19}_{word}.bin` | the SVctl32 fn+0x08 event tables dumped from `[ctx+0xfa]` at the utterance-init breakpoint, 0x20-byte records, cut before the `ffffff` terminator | `b10_event_parity_gate::event_parity_gate_against_captured_engine_tables` (9 tables) |
+| `engine_events_p00_{lilly2,lily1,seal,osama}.bin` | the 20261104-1727 run's sentence event tables (same dump law) | `silence_capture_gate::lilly_events_pitch_byte_exact` |
+| `engine_ring_p00_{lilly2,lily1,seal,osama}.bin` | the 20261104-1727 sentence phoneme rings (0x1a-B records; NOTE lilly2 == lily1 byte-identical — the engine renders "Lilly" and "Lily" through one LTS path) | `silence_capture_gate` (the ring tables) |
 | `stage_{hello,banana}_1c005ab1_10_h1.json` | the post-prep stage tables (bp SVctl32 `0x1c005ab1`, after `call 0x1c00e390`), personality 10, `events_hex` = raw table hex | `b10_event_parity_gate::monotone_style2_parity_gate` |
 | `provenance/engine_ring_p*.bin` | the phoneme rings captured at the same stop (provenance only — the utt-init backward walk over-reads stale prefix records of the recycled ring buffer; NOT a Σ source) | humans |
-| `provenance/engine_arena_p*.txt` | the contour-arena state words + eight area-pointer streams at the same stop | humans |
+| `provenance/engine_arena_p*.txt` + `provenance/engine_arena_{lilly2,lily1,seal,osama}_u1.txt` | the contour-arena state words + eight area-pointer streams at the same stop (the 1727 four = the multipass ground truth) | humans, `silence_capture_gate::lilly_arena_matches_capture` |
+| `provenance/engine_pcm_*.wav` | the engine's own per-sentence PCM (the owner's A/B reference set; the port's fixed renders live in the run readout's wavs/) | humans |
 | `provenance/log_p*.txt` | the raw capture logs (per-event listings) | humans |
 
 ## Rig (re-capture, 2026-11-04)
@@ -43,10 +46,48 @@ the run readout: `.omc/org/20261104-1609/readouts/001-task-recapture-vendor.md`)
   BlockingIOError fix applied) and `/tmp/recapture/dump_stage_p10.py` (new,
   same protocol).
 
+## Rig (20261104-1727 additions)
+
+The same restored rig (Gcenx wine /tmp/b5, prefix win64, pristine patched
+binaries copied read-only into /tmp/b7/engine, `dump_sentence.py`
+one-bp-per-run, `WINEDEBUG=-all`), one wine instance at a time (two
+concurrent hosts collide at engine init, rc=7017). Captured this run:
+`Hello, is this Lilly?`, `Hello, is this Lily?`,
+`What the fuck did you just fucking say about me, you little shit?`
+(verbatim — the engine has no profanity filter), and
+`Osama Bin Laden Ate Three Ripe Peppers`, all p00 — rings + events +
+contour arenas + PCM per sentence. The 1727 sentence rings/tables were
+byte-verified in-repo before vendoring (the verification lives in the run
+readout: `.omc/org/20261104-1727/readouts/001-task-silence-bugs.md` and
+the gate itself: `tests/silence_capture_gate.rs`).
+
 ## Wine tarball
 
 - URL: https://github.com/Gcenx/macOS_Wine_builds/releases/download/11.0_1/wine-stable-11.0_1-osx64.tar.xz
 - sha256: b50dc50ec7f41d58b115a6b685d4d1315ba3c797bd3aa0f49213f2703cb82388
+
+### the 20261104-1727 silence-bug fixtures
+
+```
+9d3ed82b85d201c21c61fb5448cf3faa12fcb18cef680a68422fadcdba1aeac5  engine_events_p00_lilly2.bin
+9d3ed82b85d201c21c61fb5448cf3faa12fcb18cef680a68422fadcdba1aeac5  engine_events_p00_lily1.bin  (byte-identical to lilly2)
+965831ff5d4b68174f9526a1738b532af820b683c92dc331003a508882f3e76b  engine_events_p00_seal.bin
+ab207d96c71f29ceeaf918b8f185126a8a6c3a6278ed5548600ffdda8668c3c4  engine_events_p00_osama.bin
+a348022e2755993e0f959a85355f47b7e211943888966441af55ada53baa9c40  engine_ring_p00_lilly2.bin
+a348022e2755993e0f959a85355f47b7e211943888966441af55ada53baa9c40  engine_ring_p00_lily1.bin   (byte-identical to lilly2)
+f619e825d7a27d76aa592081942b901e6b35d85a2d27e6205bfcd0593a4e675b  engine_ring_p00_seal.bin
+27f046fb28dee549f7f18f8ab8ecceb02af031fea9185169ad1b9b3d40418032  engine_ring_p00_osama.bin
+b5c7a0ee99d486d61098330b04ae4663db74374683bdcd2fbe64ebf9ecc6153b  provenance/engine_arena_lilly2_u1.txt
+7d2f9af4b577e62d4af2ffa8203e99d1e98669a29f8548e3808053cbd399b59a  provenance/engine_arena_lily1_u1.txt
+e4b716647aeb66d309b8b101c94c54a46d122cf235977271c911973c3dc89f0f  provenance/engine_arena_seal_u1.txt
+c9f53833a5c52c7344acd5d53567d30a7507e10e8c09d45a7ee563c84c517671  provenance/engine_arena_osama_u1.txt
+bd244b4c6353c91b3efcde75c57925243c80d8762ff8e048dcb921a49d650d4d  provenance/engine_pcm_p00_lilly2.wav
+1f9610309d9e2c73210dd888c76d3b62237972d59f0a9774c6b7a9542987d764  provenance/engine_pcm_p00_osama.wav
+```
+
+(The engine's Lilly and Lily rings AND event tables are byte-identical —
+one LTS path for both spellings; the owner's "Lil" report was the shared
+render mute, not a geminate LTS difference.)
 
 ## Capture vs pinned verification
 
