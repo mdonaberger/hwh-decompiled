@@ -1318,8 +1318,7 @@ fn l13_dump_events() {
         let mut em = crate::sv::fn08::Fn08Emitter::new();
         for (ri, rec) in recs.iter().enumerate() {
             if rec.code == crate::sv::record::CODE_END { break; }
-            let t4 = &crate::sv::engine_tables::T4_PHONEMES[usize::from(rec.code).min(109)];
-            if t4.feature & 0x0010_0000 != 0 { continue; }
+            if crate::sv::engine_tables::t1_feature(u32::from(rec.code)) & 0x0010_0000 != 0 { continue; }
             let w_ = crate::sv::pitch_reader::Window::at(&recs, ri);
             em.reset_phoneme();
             em.apply_seeds(&ctx);

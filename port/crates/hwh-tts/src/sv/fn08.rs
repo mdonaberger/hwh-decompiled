@@ -2745,8 +2745,14 @@ pub fn setup_trace(
 
 /// The whole fn+0x08 pipeline over one utterance's phoneme records:
 /// per-phoneme targets/buffers/frames + the terminator + the pitch passes.
-/// Records whose T4 feature carries the no-render bit (0x0010_0000 — the
-/// allocator's skip test, 0x1c00e99a) emit nothing, matching the count.
+/// Records whose T1 feature carries the no-render bit (0x0010_0000 — the
+/// allocator's skip test, SVctl32 0x1c00e99a `test byte[T1+code*4+2],0x10`)
+/// emit nothing, matching the count. NOTE the bit rides the T1 dword, NOT
+/// the T4 record: the five r-color rows {43,45,47,49,51} carry T4 bit 20
+/// as the MERGE MARKER (their F2-freeze consumer, fn08.rs:678) but their
+/// T1 rows are CLEAR — the engine RENDERS them (captures: OWR 49 dur 210;
+/// the old T4 gate dropped all five to 0 events and the pitch contour
+/// collapsed sub-audio on "participate" — scout-rcolor, 2026-11-05).
 pub fn emit_utterance(
     phonemes: &[PhonemeRecord],
     ctx: &Ctx,
@@ -2761,11 +2767,15 @@ pub fn emit_utterance(
     // targets — the engine's +0x03/+0x04/+0x08 bytes are personality
     // constants from event 0.
     em.arm_slew_seeds(ctx);
-    // the +0x1e word: 0x20*(4 + Σ frames over ALL ring records) + 8 (see
-    // `w1e_word`'s doc). EVERY record counts — the skipped prefix
-    // silences included (the allocator's count).
+    // the +0x1e word: 0x20*(4 + Σ frames over the GATE-PASSING ring
+    // records) + 8 (see `w1e_word`'s doc). The binary's Σ applies the
+    // same T1 no-render gate (0x1c00e99a) — the skipped prefix silences
+    // still count (their T1 rows are clear; captures pin BOTH leading
+    // 0x1b runs in the extent), the r-color rows count now that they
+    // render, and the code-0 pads add zero frames either way.
     let total_frames: usize = phonemes
         .iter()
+        .filter(|r| super::engine_tables::t1_feature(u32::from(r.code)) & 0x0010_0000 == 0)
         .map(|r| usize::from(super::record::duration_to_frames(r.duration_ms)))
         .sum();
     em.set_w1e(total_frames);
@@ -2794,19 +2804,18 @@ pub fn emit_utterance(
         if rec.code == 0 {
             continue;
         }
-        let feat = u32::from(rec.code).min(109);
-        let t4 = &T4_PHONEMES[feat as usize];
-        // no-render: the T4 bit 20 only. The 0x1c release record RENDERS
-        // (the fox table's 10-event 0x1c run, slot capture h06): its T4
-        // feature 0x08801000 carries bit 20 CLEAR and T1[0x1c] byte2 bit
-        // 0x10 is CLEAR, so the allocator's no-render test never catches
-        // it either. The AV-zero law the old hold waited on: the AV gate
-        // 0x1c2031ff-0x1c20320f zeroes av_base for R+1 code 0x1b/0x1c
-        // unless P.ctx bit 27 — and the T4 row 0x1c AV byte is 0 — so
-        // `setup_amplitudes` already produces the engine's 0/0 (capture
-        // h06 slot 7). The DSP window consumes the release record's slot
-        // record like any other (h06's 17-slot dump byte-exact).
-        if t4.feature & 0x0010_0000 != 0 {
+        // no-render: the T1 bit 20 (0x1c00e99a — see emit_utterance's
+        // docs). The 0x1c release record RENDERS (the fox table's 10-event
+        // 0x1c run, slot capture h06): its T4 feature 0x08801000 carries
+        // T4 bit 20 CLEAR and T1[0x1c] byte2 bit 0x10 is CLEAR, so the
+        // allocator's no-render test never catches it either. The AV-zero
+        // law the old hold waited on: the AV gate 0x1c2031ff-0x1c20320f
+        // zeroes av_base for R+1 code 0x1b/0x1c unless P.ctx bit 27 — and
+        // the T4 row 0x1c AV byte is 0 — so `setup_amplitudes` already
+        // produces the engine's 0/0 (capture h06 slot 7). The DSP window
+        // consumes the release record's slot record like any other (h06's
+        // 17-slot dump byte-exact).
+        if super::engine_tables::t1_feature(u32::from(rec.code)) & 0x0010_0000 != 0 {
             continue;
         }
         // the next rendered phoneme's code (the lookahead target). Ring
@@ -2894,8 +2903,7 @@ pub fn emit_utterance(
             if rec.code == 0 {
                 continue;
             }
-            let t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
-            if t4.feature & 0x0010_0000 != 0 {
+            if super::engine_tables::t1_feature(u32::from(rec.code)) & 0x0010_0000 != 0 {
                 continue;
             }
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);
@@ -2947,11 +2955,10 @@ pub fn emit_utterance(
             if rec.code == super::record::CODE_END {
                 break;
             }
-            let _t4 = &T4_PHONEMES[usize::from(rec.code).min(T4_PHONEMES.len() - 1)];
-            // no-render: the same gate as the emitter (the T4 bit — the
+            // no-render: the same gate as the emitter (the T1 bit — the
             // 0x1c release record renders too, h06); the reader's event
             // indices must track the emitted list exactly.
-            if _t4.feature & 0x0010_0000 != 0 {
+            if super::engine_tables::t1_feature(u32::from(rec.code)) & 0x0010_0000 != 0 {
                 continue;
             }
             let frames = usize::try_from((u32::from(rec.duration_ms) + 4) >> 3).unwrap_or(0);

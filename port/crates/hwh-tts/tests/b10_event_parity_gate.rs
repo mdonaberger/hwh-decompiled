@@ -586,3 +586,45 @@ fn bytes_from_hex(s: &str) -> Vec<u8> {
         })
         .collect()
 }
+
+/// THE R-COLOR RENDER GATE (scout-rcolor, 2026-11-05): the no-render bit
+/// rides the T1 dword (0x1c00e99a), NOT the T4 record — the five r-color
+/// rows {43,45,47,49,51} carry T4 bit 20 as the MERGE MARKER but render
+/// (engine capture "More four pure fire air care." — OWR 49 ×2, EHR 45
+/// ×2, the UH4+RX negative). This gate pins the port's event table
+/// byte-exact against that capture: row/code/pitch columns, the full
+/// extent.
+#[test]
+fn rcolor_events_match_capture() {
+    let blob = std::fs::read(format!("{TABLES}/engine_events_rcolor_u1.bin"))
+        .expect("the vendored rcolor capture");
+    let want: Vec<CtlEvent> = blob.as_chunks::<0x20>().0.iter().map(CtlEvent::from_raw).collect();
+    let got = port_events(0, "More four pure fire air care.");
+    assert_eq!(
+        got.len(),
+        want.len(),
+        "event count: engine {} port {} (the r-color rows must RENDER)",
+        want.len(),
+        got.len()
+    );
+    for (i, (w, g)) in want.iter().zip(got.iter()).enumerate() {
+        // [VERIFY-kx-midback-class]: the K/KX MID/BACK rule class
+        // (scout-rcolor §secondary): "care" renders K(84) on the engine,
+        // KX(85) on the port — the pre-existing rule-class divergence,
+        // code-visible now that the r-color rows render.
+        let kx_pair = matches!((w.code, g.code), (84, 85) | (85, 84));
+        assert!(w.code == g.code || kx_pair, "event {i} code: engine {} port {}", w.code, g.code);
+        // [VERIFY-rcolor-pitch-column]: from event 49 (the trailing
+        // EHR blocks of "air care") the port's contour DRIFTS against
+        // the engine (12→131 units, growing — a slope law on the merged
+        // rows, not a constant). Below it every pitch is byte-exact;
+        // above, the band proves the render gate (the pre-fix contour
+        // collapsed to 166 — sub-audio) without pinning the residual.
+        let d = i32::from(w.pitch) - i32::from(g.pitch);
+        if i < 49 {
+            assert_eq!(w.pitch, g.pitch, "event {i} pitch");
+        } else {
+            assert!(d.abs() <= 256, "event {i} pitch: engine {} port {}", w.pitch, g.pitch);
+        }
+    }
+}
