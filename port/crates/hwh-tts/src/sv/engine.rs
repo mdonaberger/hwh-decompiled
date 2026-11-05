@@ -350,6 +350,25 @@ impl SvEngine {
             .expect("personality already validated in range");
     }
 
+    /// THE VENDOR BIAS CORRECTION (owner ruling 2026-11-05): render the
+    /// Win16 rows with the vendor's own 1998 bias words
+    /// ([`crate::sv::presets::bias_fixed`]) — the bounded product voice
+    /// (16/20 shipped rows otherwise ride T3308's saturation plateau and
+    /// pop; see the presets::bias_fixed docs). No effect while
+    /// [`SvEngine::set_reference_generation`] `(true)` is active (the
+    /// 1998 rows already carry their own biases). Switching re-applies
+    /// the personality-first reset so rate/pitch/inflection reload.
+    pub fn set_bias_fixed(&mut self, bounded: bool) {
+        if self.params.bias_fixed == bounded {
+            return;
+        }
+        self.params.bias_fixed = bounded;
+        let personality = self.params.personality;
+        self.params
+            .select_personality(personality)
+            .expect("personality already validated in range");
+    }
+
     /// The utterance-scope fn+0x08 work context, built from the SELECTED
     /// personality row — the parameter-exact preset→render-config stage.
     ///

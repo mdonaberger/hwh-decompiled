@@ -325,8 +325,12 @@ struct RustVoiceApp {
 
 impl RustVoiceApp {
     fn new() -> Self {
+        let mut engine = SvEngine::new();
+        // THE PRODUCT VOICE IS BOUNDED (owner ruling 2026-11-05 — the
+        // shipped Win16 rows pop; presets::bias_fixed bounds all 20)
+        engine.set_bias_fixed(true);
         let mut app = RustVoiceApp {
-            engine: SvEngine::new(),
+            engine,
             text: DEFAULT_TEXT.to_string(),
             personality: 0,
             vt: 0,

@@ -252,6 +252,11 @@ pub struct EngineParams {
     /// always goes through [`EngineParams::preset`]; the personality-first
     /// reset law re-loads rate/pitch/inflection from the active row.
     pub reference_generation_1998: bool,
+    /// THE VENDOR BIAS CORRECTION (owner ruling 2026-11-05): render the
+    /// Win16 rows with the 1998 bias words —
+    /// [`crate::sv::presets::bias_fixed`] — the bounded product voice.
+    /// Off = the authentic shipped rows (the parity gates' generation).
+    pub bias_fixed: bool,
 }
 
 impl Default for EngineParams {
@@ -282,6 +287,7 @@ impl Default for EngineParams {
             av_bias: VOICE_DEFAULT,
             makeup: VOICE_DEFAULT,
             reference_generation_1998: false,
+            bias_fixed: false,
         }
     }
 }
@@ -302,9 +308,11 @@ impl EngineParams {
     /// reference-parity generation is selected.
     #[must_use]
     pub fn preset(&self) -> &'static PersonalityPreset {
-        let idx = usize::try_from(self.personality).unwrap_or(0);
+        let idx = usize::try_from(self.personality).unwrap_or(0).min(19);
         if self.reference_generation_1998 {
             &reference_1998::PRESETS[idx]
+        } else if self.bias_fixed {
+            &crate::sv::presets::bias_fixed::PRESETS[idx]
         } else {
             &PRESETS_WIN16[idx]
         }

@@ -116,6 +116,42 @@ pub mod reference_1998 {
     ];
 }
 
+/// THE VENDOR BIAS CORRECTION (the owner's ruling 2026-11-05, un-parking
+/// the peak-census decision): the GAME's Win16 rows carry avb/ahb/afb
+/// bias columns (w22/w23/w24) up to 18 higher than the vendor's own 1998
+/// fix, pushing the voiced-gain byte into T3308's saturation plateau —
+/// the port census (2026-11-05): 16/20 Win16 rows peak ≥ 32440 with
+/// wrap counts up to 557 per pangram; the same engine on the 1998 rows
+/// is bounded everywhere (peaks ≤ 17744, wraps 0 — readout 001, run
+/// 20261104-2119). [`bias_fixed::PRESETS`] is [`PRESETS_WIN16`] with
+/// EXACTLY the three bias words — plus Choir Boy's (row 19) w4, per the
+/// census — taken from [`reference_1998`]. Every other word keeps the
+/// shipped Win16 identity (rate/pitch/glottal/etc. unchanged); the
+/// product voice path opts in via
+/// [`crate::sv::engine::SvEngine::set_bias_fixed`], the parity gates
+/// stay on the authentic rows.
+pub mod bias_fixed {
+    const fn build() -> [super::PersonalityPreset; 20] {
+        let mut out = super::PRESETS_WIN16;
+        let mut i = 0usize;
+        while i < 20 {
+            out[i].params[22] = super::reference_1998::PRESETS[i].params[22];
+            out[i].params[23] = super::reference_1998::PRESETS[i].params[23];
+            out[i].params[24] = super::reference_1998::PRESETS[i].params[24];
+            if i == 19 {
+                // Choir Boy's census delta: w4 2 → 3 (the tilt/noise feed
+                // that set chainMax ~1650 vs the 1998 ~630)
+                out[i].params[4] = super::reference_1998::PRESETS[i].params[4];
+            }
+            i += 1;
+        }
+        out
+    }
+    /// The Win16 table with the vendor's 1998 bias words (see the module
+    /// docs) — the bounded product voice.
+    pub const PRESETS: [super::PersonalityPreset; 20] = build();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

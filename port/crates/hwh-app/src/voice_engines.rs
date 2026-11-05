@@ -553,7 +553,13 @@ pub struct SvVoiceEngine {
 
 impl Default for SvVoiceEngine {
     fn default() -> Self {
-        SvVoiceEngine { engine: std::cell::RefCell::new(hwh_tts::sv::SvEngine::new()) }
+        // THE PRODUCT VOICE IS BOUNDED (owner ruling 2026-11-05): the
+        // shipped Win16 rows pop (T3308 saturation plateau, 16/20 rows);
+        // the vendor's own 1998 bias words bound every row with the
+        // Win16 identity kept (presets::bias_fixed — peak gate green).
+        let mut engine = hwh_tts::sv::SvEngine::new();
+        engine.set_bias_fixed(true);
+        SvVoiceEngine { engine: std::cell::RefCell::new(engine) }
     }
 }
 
