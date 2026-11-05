@@ -472,9 +472,17 @@ pub fn expand_duration(
     base = base.min(0xaa); // .text+0x1962-0x1978: clamp base to 170
     let mut dur = lo + ((i32::from(entry.hi_ms) - lo) * base + 50) / 100;
     // .text+0x1c2019ad-0x1c2019bf: stress(B)!=0 && feat(B)&4
-    // && feat(B-2) byte 3 & 0x0100_0000 (slot 0x1c25650f) -> dur += 25
-    // — B8: the third test reads B-2's feature, not B-1's.
-    if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m2 & 0x0100_0000 != 0 {
+    // && feat(B-1) byte 3 & 0x0100_0000 -> dur += 25. The third test reads
+    // byte 0x1c25650f = byte 3 of the SCRATCH slot 0x1c25650c, which
+    // 0x1c201828 fills with the head-loaded feat(B-1) BEFORE the
+    // code(B-1)==0 -> feat(B-1):=feat(B-2) substitution (0x1c201833-42
+    // patches only the working slot 0x1c256534; the restore at
+    // 0x1c20190a-1a copies the scratch back) — so the +25 sees the
+    // ORIGINAL feat(B-1), unaffected by the pad substitution. B10 fix:
+    // the port read feat(B-2) (slot 0x1c256508), which fires at the wrong
+    // window side — engine-pinned by the pangram (W/pad at B-1: no +25,
+    // 96/158) vs osama/am (P at B-1: +25, 141/126) specimens.
+    if w.stress_0 != 0 && w.feat_0 & 0x04 != 0 && w.feat_m1 & 0x0100_0000 != 0 {
         dur += 0x19;
     }
     // .text+0x19c6-0x1c2019f4: big_flag (feat(B)&0x1000_0000, [esp+0x10])
@@ -1026,10 +1034,10 @@ mod g2_hand_trace {
     #[test]
     fn g2_hand_traced_three_phonemes() {
         // "cafe" = K AE F EY4 over the padded ring [pad, pad, K, AE, F, EY, end, end].
-        // B8 re-trace: every value re-derived from the instruction-level
+        // B8/B10 re-trace: every value re-derived from the instruction-level
         // disassembly of fn+0x04 (SVENG32 .text+0x1c2010d0..0x1c201a4d) —
         // own-row interpolation, feat(B) early exits/override trigger, the
-        // feat(B+1) override slots, the 0.5 factors, the feat(B-2) +25.
+        // feat(B+1) override slots, the 0.5 factors, the feat(B-1) +25.
         let ring = [
             pad(), pad(), rec(0x54, 4), rec(0x0f, 4), rec(0x43, 4), rec(0x1f, 4), end_rec(), end_rec(),
         ];
@@ -1059,14 +1067,14 @@ mod g2_hand_trace {
         //   but byte3&0x0800_0000 clear → no 150; others miss → pct 100.
         // - entry = T4[0x0f] = AE (lo 80, hi 230): dur = 80 + ((150)×51+50)/100
         //   = 80 + 77 = 157.
-        // - +25: feat(B-2) here is the PAD (feat 0) — bit24 clear → NO
-        //   +25. (The engine's real rings have the builder prefix there;
-        //   banana's AE5 +25 path is exercised by the ring-table test.)
+        // - +25 (B10): feat(B-1) = T1[K(0x54)] = 0x0140_0802 — byte 3 bit
+        //   SET (the scratch slot 0x1c25650c holds the head-loaded
+        //   feat(B-1); .text+0x1c2019b6) → 157 + 25 = 182.
         // - B9: the tail gate multiplies by param_5a = the ctx default 100
-        //   (SVctl32 0x1c010643; code(B)-slot test 0x1c2019cd) → 157 ×
-        //   100/100 = 157. The B8 "floor 25" reading rode param_5a = 0.
+        //   (SVctl32 0x1c010643; code(B)-slot test 0x1c2019cd) → 182 ×
+        //   100/100 = 182. The B8 "floor 25" reading rode param_5a = 0.
         let (d, _, _) = trace(&ring, 3);
-        assert_eq!(d, 157, "AE: 157 law, gate x100/100 (param_5a ctx default) = 157");
+        assert_eq!(d, 182, "AE: 157 law + 25 (feat(B-1) = K, byte-3 bit) = 182, gate x100/100");
 
         // ---- trace 3: B = F (0x43), b=4 — the positive path:
         // - big_flag = 0; base = 100; stress 4 → override block on

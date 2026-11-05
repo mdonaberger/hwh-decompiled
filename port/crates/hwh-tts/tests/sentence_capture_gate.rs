@@ -182,15 +182,17 @@ fn mhv_ring_matches_capture() {
     }
 }
 
-/// [VERIFY-pangram-fn04-pad-window] (run 20261104-1314): 33/35 records
-/// byte-exact; the two remaining deltas are DURATION-ONLY (+25 ms on the
-/// pad-R+2-adjacent stressed vowels IH5 121vs96 and OW5 183vs158, flags
-/// byte-exact) — the fn+0x04 window law reads the word-gap pad's flags
-/// differently at the R+2 slot than the port's transcription. The pad
-/// carries the stradj 0x10 (the f8e2 fall-through, landed this run);
-/// the remaining window-bit decode stays staged with this citation.
+/// CLOSED (was [VERIFY-pangram-fn04-pad-window]): the two deltas were
+/// IH5 (engine 96, port 121) and OW5 (engine 158, port 183) — the port
+/// OVER-added the +25, reading feat(B-2) at .text+0x1c2019b6 where the
+/// binary reads byte 3 of the SCRATCH slot 0x1c25650c = the head-loaded
+/// feat(B-1) saved at 0x1c201828 BEFORE the code(B-1)==0 pad
+/// substitution (which patches only the working slot 0x1c256534).
+/// IH5's B-1 = W(56, T1 0x08220026 — no byte-3 bit) and OW5's B-1 = the
+/// gap pad: no +25 on either, exactly the capture. The SAME law fires
+/// +25 on osama's EH5 and the am sentence's UH5 (B-1 = P(81), T1
+/// 0x01400402 — bit set). 35/35 byte-exact.
 #[test]
-#[ignore = "staged: [VERIFY-pangram-fn04-pad-window] — 33/35 byte-exact, 2 duration-only deltas (+25 ms, pad-R+2 window law); run 1314 readout"]
 fn pangram_ring_matches_capture() {
     if let Err(e) = diff("pangram", "The quick brown fox jumped over the lazy dog", PANGRAM) {
         panic!("{e}");

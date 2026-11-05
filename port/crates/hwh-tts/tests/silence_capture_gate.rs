@@ -31,9 +31,6 @@
 //! - the FIRST closing 0x1b pad's flag word: the fresh runs carry 0x0,
 //!   the 1129 capture and the port carry 0x100 (lilly2/lily1/seal) —
 //!   a run-state artifact of the recycled-ring walk boundary;
-//! - osama EH5: +25 ms (141 vs 116) — the staged
-//!   [VERIFY-pangram-fn04-pad-window] fn+0x04 window law (the same
-//!   +25 family the pangram gate carries);
 //! - lilly2/lily1 events: 7 of 206 rows differ in the F/B slot-glide
 //!   fields only (the b10 gate's [VERIFY-reader-token-streams] family);
 //!   the pitch column is byte-exact on all 206.
@@ -375,25 +372,14 @@ fn diff_ring(name: &str, text: &str, want: Ring4, closers_pinned: bool) -> Resul
         let g = got.get(i).copied();
         let w = want.get(i).copied();
         if g != w {
-            // THE NAMED REMAINDERS: the trailing pair's first record on the
+            // THE NAMED REMAINDER: the trailing pair's first record on the
             // '?'-sentences (run-state flag artifact; the port pins the
-            // 1129 value 0x100); osama's "Peppers" EH5 (+25 ms — the
-            // staged [VERIFY-pangram-fn04-pad-window] window law, the
-            // gap-record R+2 slot) and the "am" sentence's "pusher" UH5
-            // (the SAME staged family: engine 126 vs the port's 101, the
-            // UH sits at pad+2 exactly like the EH5).
+            // 1129 value 0x100).
             let is_closer_exception = !closers_pinned
                 && g == Some((27, 120, 0, 0x100))
                 && w == Some((27, 120, 0, 0x0))
                 && i + 2 >= n;
-            let is_pad_window_exception = (name == "osama"
-                && i == 23
-                && g == Some((13, 116, 5, 0x70)))
-                || (name == "am"
-                    && i == 6
-                    && g == Some((21, 101, 5, 0x70))
-                    && w == Some((21, 126, 5, 0x70)));
-            if !is_closer_exception && !is_pad_window_exception {
+            if !is_closer_exception {
                 bad.push(format!(
                     "  [{i:02}] got {g:?} want {w:?}{}",
                     if g.is_none() || w.is_none() { "  (length)" } else { "" }
@@ -534,10 +520,9 @@ fn rrich_ring_matches_capture() {
 /// linking bits (engine AY 320 ms / flags 0x11bc vs the pre-fix port's
 /// 221 / 0x1b8) and AE's fn+0x04 window read the code-6 record instead
 /// of the gap pad (engine AE 88 ms / 0x188 vs 108 / 0x108). Post-fix the
-/// ring is BYTE-EXACT on 17/18 rows; UH keeps the staged
-/// [VERIFY-pangram-fn04-pad-window] +25 ms remainder (the same gap-record
-/// R+2 slot family as osama's "Peppers" EH5 — "pusher"'s UH5 sits at
-/// pad+2 exactly like "Peppers"' EH5). Fixture:
+/// ring is BYTE-EXACT on all 18 rows — the UH5's +25 landed with the
+/// feat(B-1) scratch-slot law (frames.rs .text+0x1c2019b6: B-1 = P(81),
+/// T1 byte 3 bit set; the OLD feat(B-2) reading missed it). Fixture:
 /// engine_ring_p00_amph.bin (sha256 5737742d…, PROVENANCE §am-phoneme).
 const AMPH: Ring4 = &[
     (33, 320, 3, 0x11bc), // "I" — the linking AY: 0x1000 (the ')' law) +
@@ -547,7 +532,7 @@ const AMPH: Ring4 = &[
     (72, 32, 0, 0x180),   // "the"
     (23, 56, 0, 0x8),
     (81, 71, 0, 0x1f0), // "pusher"
-    (21, 126, 5, 0x70), // UH5 — engine 126; the port pins 101 (staged +25)
+    (21, 126, 5, 0x70), // UH5 — +25 via feat(P at B-1) byte 3, landed
     (66, 79, 0, 0xc0),
     (25, 81, 0, 0x48),
     (54, 46, 0, 0x1f0), // "robot"
