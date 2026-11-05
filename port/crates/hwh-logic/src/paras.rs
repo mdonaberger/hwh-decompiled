@@ -258,7 +258,6 @@ pub struct RuntimeWindows {
     /// it); the executor's `Timeline::set_duration_injections` map
     /// consumes it via [`RuntimeWindows::injection_map`] and rebases the
     /// window onto the line's arrival. Empty = pure LUT replay
-    /// (zero-delta default).
     pub injected: Vec<InjectedRow>,
     /// The ERRATA overlay (ticket A3): sidecar-measured bindings for paras
     /// whose walk-surface identity misses both the LUT lookup and the
@@ -267,6 +266,12 @@ pub struct RuntimeWindows {
     /// after the oracle's own rows), the rebase map flows through
     /// [`RuntimeWindows::errata_map`]. Empty unless a sidecar was loaded.
     pub errata: Vec<ErrataRow>,
+    /// OPEN rows (`"end": null` in a durations.json — the bioclass law):
+    /// `(seg_index, measured_start_tick, normalized_key)`. A start-only
+    /// measurement: NEVER in `segs` (no window invented); the voicing
+    /// pre-pass counts an open row as measured-spoken and the injection
+    /// path gives the line its real length at the sequential arrival.
+    pub open: Vec<(usize, u16, String)>,
 }
 
 /// One bound ERRATA row (ticket A3): the marker pair `find` returns, the
@@ -286,6 +291,15 @@ impl RuntimeWindows {
     /// of `{text, start, end, ...}` objects; times in seconds). Ticks =
     /// `round(seconds × 30)` (the readout-004 tick law). Refuses anything
     /// off-schema — an oracle is data, never a guess.
+    ///
+    /// OPEN rows (bioclass law, 2026-11-05): the measurement may carry
+    /// `"end": null` — the session's own statement that the line's start
+    /// was measured but its end was not (the bioclass capture's final
+    /// caption never left the screen before the recording ended). An open
+    /// row binds its START only: it lands in [`RuntimeWindows::open`]
+    /// (consulted by [`RuntimeWindows::find_open`]) and NEVER in `segs`
+    /// (no window is invented); when a live engine voices the line, the
+    /// injection path gives it its real length at the sequential arrival.
     pub fn from_durations_json(input: &str, source_path: &str) -> Result<RuntimeWindows, String> {
         let v = crate::json::parse(input)?;
         let segs_json = v
@@ -293,6 +307,7 @@ impl RuntimeWindows {
             .and_then(|s| s.as_arr())
             .ok_or("durations.json: missing \"segments\" array")?;
         let mut segs = Vec::with_capacity(segs_json.len());
+        let mut open = Vec::new();
         for (i, seg) in segs_json.iter().enumerate() {
             let text = seg
                 .get("text")
@@ -302,29 +317,56 @@ impl RuntimeWindows {
                 .get("start")
                 .and_then(|n| n.as_f64())
                 .ok_or_else(|| format!("durations.json: segment {} missing \"start\"", i + 1))?;
-            let end = seg
+            let end_field = seg
                 .get("end")
-                .and_then(|n| n.as_f64())
                 .ok_or_else(|| format!("durations.json: segment {} missing \"end\"", i + 1))?;
-            let (start, end) = ((start * 30.0).round(), (end * 30.0).round());
-            if !(0.0..=65535.0).contains(&start) || !(0.0..=65535.0).contains(&end) {
+            let start_ticks = (start * 30.0).round();
+            if !(0.0..=65535.0).contains(&start_ticks) {
                 return Err(format!(
                     "durations.json: segment {} window out of u16 tick range",
                     i + 1
                 ));
             }
-            segs.push((i + 1, start as u16, end as u16, normalize_para_text(text)));
+            let end_ticks = match end_field.as_f64() {
+                Some(end) => Some((end * 30.0).round()),
+                None if matches!(end_field, crate::json::Value::Null) => None,
+                None => {
+                    return Err(format!(
+                        "durations.json: segment {} \"end\" is neither a number nor null",
+                        i + 1
+                    ));
+                }
+            };
+            match end_ticks {
+                Some(end) => {
+                    if !(0.0..=65535.0).contains(&end) {
+                        return Err(format!(
+                            "durations.json: segment {} window out of u16 tick range",
+                            i + 1
+                        ));
+                    }
+                    segs.push((i + 1, start_ticks as u16, end as u16, normalize_para_text(text)));
+                }
+                None => open.push((i + 1, start_ticks as u16, normalize_para_text(text))),
+            }
         }
-        let provenance = format!(
+        let mut provenance = format!(
             "{} windows ×30 from {} (absent-SVTTS LUT replay — SVTTS.dll never shipped; measured data carried openly per PLAN.md Phase 3)",
             segs.len(),
             source_path
         );
+        if !open.is_empty() {
+            provenance.push_str(&format!(
+                "; {} OPEN row(s) (\"end\": null — start measured, length from the voiced engine at the sequential arrival)",
+                open.len()
+            ));
+        }
         Ok(RuntimeWindows {
             segs,
             provenance,
             injected: Vec::new(),
             errata: Vec::new(),
+            open,
         })
     }
 
@@ -345,7 +387,19 @@ impl RuntimeWindows {
             ),
             injected: Vec::new(),
             errata: Vec::new(),
+            open: Vec::new(),
         }
+    }
+
+    /// An open row's measured start (ticks), by text identity. An open row
+    /// binds a START only — see [`RuntimeWindows::open`]. `None` = the
+    /// para has no start-only measurement either (fully unmeasured).
+    pub fn find_open(&self, para_text: &str) -> Option<u16> {
+        let key = normalize_para_text(para_text);
+        self.open
+            .iter()
+            .find(|(_, _, k)| *k == key)
+            .map(|&(_, s, _)| s)
     }
 
     /// THE ERRATA OVERLAY (ticket A3): bind paras whose WALK-SURFACE

@@ -79,12 +79,13 @@ pub fn vowel_names() -> &'static [&'static str; 18] {
 /// default emits the char-alone code (`0xff` = the SKIP code — bare
 /// `X`, bare `/`, bare `H` emit NO record, 0x1c015ac8's own rows).
 /// Vowel codes carry a following stress digit attached (`AE5` = Vowel
-/// ("AE", 5)); a digit after a non-vowel is the orphan error.
+/// ("AE", 5)); a digit after a non-vowel DROPS silently (the builder's
+/// fold-else — see the parse loop).
 ///
 /// # Errors
 /// A character with no pair list, or a pair code past the 110-row T4
-/// table (the db sweep shows none), or an orphan stress digit — honest
-/// failure, the caller names the offending word.
+/// table (the db sweep shows none) — honest failure, the caller names the
+/// offending word.
 pub fn parse_spelling(spelling: &str) -> Result<Vec<Token>, String> {
     let b = spelling.as_bytes();
     let mut out: Vec<Token> = Vec::new();
@@ -101,27 +102,41 @@ pub fn parse_spelling(spelling: &str) -> Result<Vec<Token>, String> {
             .iter()
             .find(|(k, _)| *k != 0 && Some(*k) == next)
             .map(|&(_, code)| (code, 2usize));
-        let (code, adv) = hit.unwrap_or_else(|| {
+        let (mut code, adv) = hit.unwrap_or_else(|| {
             // the char-alone default (the key == 0 pair)
             let d = pairs.iter().find(|(k, _)| *k == 0).map_or(0xffu16, |&(_, v)| v);
             (d, 1usize)
         });
+        // THE OH REMAP (SVctl32 0x1c007488 `cmp ebx,0x5c; mov ebx,0x27`):
+        // the char map's O+H byte 0x5c names the DEAD T4 row 92 ("OH",
+        // lo/hi 0/0 — never a renderable phone); every record the builder
+        // writes with code 0x5c becomes OW (0x27) at the write block's
+        // tail. Pinned by the engine capture "Unfortunately the fortune
+        // counted." (run 2026-11-05): F OH5 R renders F OWR(49) stress 5 —
+        // OW first (the stress folds onto it, T1[39] is vowel-classed),
+        // then the R-color merge consumes it.
+        if code == 0x5c {
+            code = 0x27;
+        }
         if code == 0xff {
             i += adv; // the SKIP code: no record
             continue;
         }
         if (0x5e..=0x67).contains(&code) {
-            // a stress digit: attaches to the previous vowel, else orphan
-            // (the old parser's law: '0' never attaches — orphan error)
+            // a stress digit: ATTACHES to the previous vowel (overwriting
+            // an earlier digit — the builder's fold writes the value
+            // unconditionally, 0x1c0072b3-0x1c0072d8); after a NON-vowel
+            // the engine's fold-else emits NO record and writes NOTHING —
+            // the digit DROPS silently (the bioclass law, 2026-11-05: the
+            // svtran dict's own spellings carry `FOH4RCHUNIXT` /
+            // `AHNFOH5RCHUNIXT` where OH (code 92, T1 0x0000_0000) is
+            // NOT vowel-classed — the original engine renders these words
+            // with the dropped stress, never an error). '0' never
+            // attaches (the old parser's law).
             let digit = u8::try_from(code - 0x5e).unwrap_or(0);
-            match out.last_mut() {
-                Some(Token::Vowel(_, stress @ None)) if digit != 0 => {
+            if digit != 0 {
+                if let Some(Token::Vowel(_, stress)) = out.last_mut() {
                     *stress = Some(digit);
-                }
-                _ => {
-                    return Err(format!(
-                        "stress digit {digit:?} without a preceding vowel"
-                    ))
                 }
             }
             i += adv;
@@ -214,10 +229,18 @@ mod tests {
     }
 
     #[test]
-    fn orphan_digits_error() {
-        // a stress digit rides a vowel; after a consonant it is orphaned
-        assert!(parse_spelling("K5").is_err());
+    fn orphan_digits_drop_after_nonvowels() {
+        // THE BIOCLASS LAW (engine captures 2026-11-05): a stress digit
+        // after a non-vowel DROPS silently (the builder's fold-else —
+        // SVctl32 0x1c0072b3-0x1c0072d8 writes nothing and emits no
+        // record; the svtran dict's own "FOH4RCHUNIXT" spellings ride
+        // it), and a digit after an already-stressed vowel OVERWRITES
+        // (the fold writes the value unconditionally).
+        let t = parse_spelling("K5").unwrap();
+        assert_eq!(t, vec![Token::Cons('K')]);
         let t = parse_spelling("KAE5").unwrap();
         assert_eq!(t, vec![Token::Cons('K'), Token::Vowel("AE".into(), Some(5))]);
+        let t = parse_spelling("KAE54").unwrap();
+        assert_eq!(t, vec![Token::Cons('K'), Token::Vowel("AE".into(), Some(4))]);
     }
 }

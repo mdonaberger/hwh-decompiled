@@ -622,11 +622,22 @@ impl VoiceEngine for SvVoiceEngine {
         // by spaces — per-digit, NO magnitude grouping invented (whether
         // the original's number stage said "two thousand" or "two zero
         // zero zero" is [VERIFY]; B9's number-stage port retires this).
-        let synth_input = if text.chars().any(|c| c == '!' || c.is_ascii_digit()) {
+        // THE `%` PATH (bioclass law, 2026-11-05): the builder char map's
+        // '%' row (SVctl32 .data 0x1c015ac8, file 0x13ec8) carries the
+        // SKIP default 0xff — the engine consumes it and emits NO record
+        // (the golden session spoke "counted as 20% of their final
+        // grade"). The shim drops it from the SYNTH input; the text
+        // identity the manifest/LUT bind is untouched. [VERIFY]: the
+        // svtran TEXT dispatch reads '%' as an inflection command at its
+        // own layer — whether that folds stress in the original is
+        // unpinned (needs a %-specimen ring capture); the skip is the
+        // conservative engine-true reading at the builder layer.
+        let synth_input = if text.chars().any(|c| c == '!' || c == '%' || c.is_ascii_digit()) {
             let mut out = String::with_capacity(text.len() + 16);
             for c in text.chars() {
                 match c {
                     '!' => out.push('.'),
+                    '%' => {}
                     '0'..='9' => {
                         if !out.ends_with(' ') && !out.is_empty() {
                             out.push(' ');

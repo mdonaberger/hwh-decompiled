@@ -294,6 +294,33 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     // instruction that ORs it is not yet pinned
     // [VERIFY-flag-0x100-writer: the capture side is byte-exact, the
     // writer is a word-boundary pass in SVctl32's builder].
+    /// THE R-COLOR MERGE (SVctl32 0x1c00740c-0x1c00748d, decoded from the
+    /// pristine DLL 2026-11-05 against the engine capture "Unfortunately
+    /// the fortune counted."): an R record (char-map code 0x36) whose
+    /// PREVIOUS record is one of the five vowels {IY 9, EH 13, AA 17,
+    /// OW 39, UW 41} never lands — the builder POPS the vowel slot
+    /// (`dec word[ebp+0xe]; sub edi,0x1a`) and writes the r-colored row
+    /// in its place (selector table 0x1c007688 → jump arms 0x2b/0x2d/
+    /// 0x2f/0x31/0x33), the slot KEEPING its folded stress and flags
+    /// (the write block rewrites only code/ctx/class; +0x10/+0x16 stay).
+    /// Capture pin: "fortun-" = F OH5 R → F OWR(49) stress 5 dur 165.
+    /// All other prev codes take the default arm (R unchanged). The
+    /// binary's quote-pending exclusion ([esp+0x1c], 0x1c007421) has no
+    /// port-side pending state to consult — the quote markers fold at
+    /// parse time, so the merge always applies here.
+    fn try_r_color(out: &mut [PhonemeRecord]) -> bool {
+        const R_COLOR: [(u16, u16); 5] =
+            [(9, 43), (13, 45), (17, 47), (39, 49), (41, 51)];
+        if let Some(prev) = out.last() {
+            if let Some(&(_, row)) = R_COLOR.iter().find(|&&(v, _)| v == prev.code) {
+                let p = out.last_mut().expect("just checked");
+                p.code = row;
+                p.context = crate::sv::engine_tables::t4_feature(row);
+                return true;
+            }
+        }
+        false
+    }
     let mut word_start = true;
     // THE '(' MARKER PENDING (SVctl32 0x1c0073d8): '(' writes NO record —
     // it ORs 0x800 into the flags of the NEXT record the builder writes
@@ -341,6 +368,10 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 if s.is_some() {
                     rec.flags |= 0x30;
                 }
+                if rec.code == 0x36 && try_r_color(&mut out) {
+                    word_start = false;
+                    continue;
+                }
                 if word_start {
                     rec.flags |= 0x100;
                     word_start = false;
@@ -362,6 +393,10 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 // L9/B8 X-skip decomposition destroyed those codes.
                 if let Some(code) = code_by_name(a) {
                     let mut r = record_with(code, 0);
+                    if r.code == 0x36 && try_r_color(&mut out) {
+                        word_start = false;
+                        continue;
+                    }
                     if word_start {
                         r.flags |= 0x100;
                         word_start = false;
@@ -535,6 +570,10 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
         // show 0 on every unmarked record (the port's old neutral-4 default
         // flipped the STRESS[4] pct/override laws the binary leaves off).
         let mut rec = record_with(code, 0);
+        if rec.code == 0x36 && try_r_color(&mut out) {
+            word_start = false;
+            continue;
+        }
         if word_start {
             rec.flags |= 0x100;
             word_start = false;

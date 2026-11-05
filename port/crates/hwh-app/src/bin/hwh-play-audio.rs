@@ -428,7 +428,18 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
             if key.is_empty() {
                 continue;
             }
-            if binding.find(key).is_none() {
+            // THE BINDING LAW (2026-11-05, the finish-playback lane): a
+            // para is MEASURED-SPOKEN when it binds a window (`find`) or
+            // an OPEN row (`find_open` — `"end": null`, start measured).
+            // With a LIVE ENGINE both classes voice, and so do UNBOUND
+            // paras — the product speaks every scripted line, and the
+            // injection path paces them at the sequential arrival (their
+            // windows are the real synthesized audio, never invented).
+            // `--voice-engine none` (the engineless LUT replay) keeps the
+            // skip: no engine, no audio, never a guess.
+            let bound = binding.find(key);
+            let open_start = binding.find_open(key);
+            if bound.is_none() {
                 // The errata-surface branch: golden-voiced at its sidecar
                 // file name (see the block above).
                 let erow = errata_rows.iter().find(|r| r.surface == *key);
@@ -455,14 +466,16 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     }
                     continue;
                 }
-                if !opts.quiet {
-                    println!(
-                        "speech synth: para {:03} SKIPPED (binds no LUT window — never golden-voiced): {}",
-                        n,
-                        key.chars().take(48).collect::<String>()
-                    );
+                if mode == "none" {
+                    if !opts.quiet {
+                        println!(
+                            "speech synth: para {:03} SKIPPED (binds no LUT window and no engine is live — never golden-voiced): {}",
+                            n,
+                            key.chars().take(48).collect::<String>()
+                        );
+                    }
+                    continue;
                 }
-                continue;
             }
             // THE PERSONALITY LAW (the adapter replays MAIN16's engine
             // state): spec.voice = the Char voiceType verbatim; the row
@@ -486,6 +499,18 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     n, vt, hwh_tts::sv::PERSONALITY_MAX, row, row_name,
                 ));
             }
+            let suffix = if *is_direction {
+                " [direction — the golden narrator: voiced at its LUT window, never injected]".to_string()
+            } else if let Some(start) = open_start {
+                format!(
+                    " [OPEN row — measured start {start} ticks; window = arrival + {} ticks]",
+                    audio.duration_ticks()
+                )
+            } else if bound.is_none() {
+                " [UNBOUND — never measured; synth-paced at the sequential arrival]".to_string()
+            } else {
+                String::new()
+            };
             if !opts.quiet {
                 println!(
                     "speech synth: para {:03} → {} vt={} → row {} \"{}\" ({} s @ {} Hz, {} ticks){}",
@@ -497,7 +522,7 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                     audio.samples.len() as f64 / audio.sample_rate.max(1) as f64,
                     audio.sample_rate,
                     audio.duration_ticks(),
-                    if *is_direction { " [direction — the golden narrator: voiced at its LUT window, never injected]" } else { "" },
+                    suffix,
                 );
             }
             manifest.push_str(&format!("{}\t{}\t{}\n", key, spec.voice, name));

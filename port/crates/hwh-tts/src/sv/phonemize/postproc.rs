@@ -370,6 +370,29 @@ fn apply_with(rules: &[Rule], stream: &[Token]) -> Result<(Vec<Token>, Vec<Rewri
                 _ => None,
             };
             let raw_left = replace_idx.checked_sub(1);
+            // THE RX LEFT-CLASS EXCLUSION (engine captures 2026-11-05:
+            // "More four pure fire air care." + "Unfortunately the
+            // fortune counted."): the compiled `RX <== VOWEL /R/` rule's
+            // VOWEL class does NOT cover the five builder-merge vowels
+            // {IY, EH, AA, OW, UW} — their R sequences reach the ring
+            // builder UNREWRITTEN and merge into the r-color rows
+            // (records()::try_r_color, SVctl32 0x1c00740c-0x1c00748d:
+            // more/four OH5+R → OWR 49 dur 210 stress 5; air/care EH5+R
+            // → EHR 45). UH+R ("pure" = P Y UH4 RX) DOES take the
+            // rewrite. [VERIFY-rx-rule-compiled-class]: the exact
+            // compiled left class (the svtts.dll seg-4 slots) is
+            // undecoded; the exclusion set is capture-pinned on its
+            // behavior.
+            if rule.va == 0x1c24cb58 {
+                if let Some(li) = raw_left {
+                    let ls = out[li].spelling();
+                    let ls = ls.trim_end_matches(char::is_numeric);
+                    if matches!(ls, "IY" | "EH" | "AA" | "OW" | "UW") {
+                        i += 1;
+                        continue;
+                    }
+                }
+            }
             let raw_right =
                 if replace_idx + 1 < out.len() { Some(replace_idx + 1) } else { None };
             let (left_idx, right_idx) = (raw_left, raw_right);
