@@ -379,13 +379,20 @@ fn diff_ring(name: &str, text: &str, want: Ring4, closers_pinned: bool) -> Resul
             // '?'-sentences (run-state flag artifact; the port pins the
             // 1129 value 0x100); osama's "Peppers" EH5 (+25 ms — the
             // staged [VERIFY-pangram-fn04-pad-window] window law, the
-            // gap-record R+2 slot).
+            // gap-record R+2 slot) and the "am" sentence's "pusher" UH5
+            // (the SAME staged family: engine 126 vs the port's 101, the
+            // UH sits at pad+2 exactly like the EH5).
             let is_closer_exception = !closers_pinned
                 && g == Some((27, 120, 0, 0x100))
                 && w == Some((27, 120, 0, 0x0))
                 && i + 2 >= n;
-            let is_pad_window_exception =
-                name == "osama" && i == 23 && g == Some((13, 116, 5, 0x70));
+            let is_pad_window_exception = (name == "osama"
+                && i == 23
+                && g == Some((13, 116, 5, 0x70)))
+                || (name == "am"
+                    && i == 6
+                    && g == Some((21, 101, 5, 0x70))
+                    && w == Some((21, 126, 5, 0x70)));
             if !is_closer_exception && !is_pad_window_exception {
                 bad.push(format!(
                     "  [{i:02}] got {g:?} want {w:?}{}",
@@ -517,6 +524,46 @@ fn jrich_ring_matches_capture() {
 #[test]
 fn rrich_ring_matches_capture() {
     diff_ring("rrich", "Robert ran a red rally.", RRICH, false).expect("rrich ring");
+}
+
+/// THE "am" GATE (run 20261104-2119): the owner's report sentence
+/// "I am the pusher robot." p00 — the weird W-glide. The `[AM] =)AEM\``
+/// A-dictionary entry's ')' is the builder's LINKING marker (SVctl32
+/// 0x1c0073cc-0x1c00740a): it writes NO record and ORs 0x1000 backward —
+/// the port pre-fix rendered it as a code-6 record, so the AY lost the
+/// linking bits (engine AY 320 ms / flags 0x11bc vs the pre-fix port's
+/// 221 / 0x1b8) and AE's fn+0x04 window read the code-6 record instead
+/// of the gap pad (engine AE 88 ms / 0x188 vs 108 / 0x108). Post-fix the
+/// ring is BYTE-EXACT on 17/18 rows; UH keeps the staged
+/// [VERIFY-pangram-fn04-pad-window] +25 ms remainder (the same gap-record
+/// R+2 slot family as osama's "Peppers" EH5 — "pusher"'s UH5 sits at
+/// pad+2 exactly like "Peppers"' EH5). Fixture:
+/// engine_ring_p00_amph.bin (sha256 5737742d…, PROVENANCE §am-phoneme).
+const AMPH: Ring4 = &[
+    (33, 320, 3, 0x11bc), // "I" — the linking AY: 0x1000 (the ')' law) +
+    //                        the syllable pass's 0x4 long-base bit
+    (15, 88, 0, 0x188),   // "am" — AE, the pad window now clean
+    (60, 55, 0, 0x0),     // M
+    (72, 32, 0, 0x180),   // "the"
+    (23, 56, 0, 0x8),
+    (81, 71, 0, 0x1f0), // "pusher"
+    (21, 126, 5, 0x70), // UH5 — engine 126; the port pins 101 (staged +25)
+    (66, 79, 0, 0xc0),
+    (25, 81, 0, 0x48),
+    (54, 46, 0, 0x1f0), // "robot"
+    (39, 146, 5, 0x70),
+    (77, 63, 0, 0xc0),
+    (17, 168, 0, 0x4c),
+    (82, 64, 0, 0x44),
+    (28, 81, 0, 0x44),
+    (1, 140, 0, 0x0),      // '.'
+    (27, 120, 0, 0x0),     // the closers (first one: the named 0x100
+    (27, 120, 0, 0x0),     // remainder, closers_pinned = false)
+];
+
+#[test]
+fn am_ring_matches_capture() {
+    diff_ring("am", "I am the pusher robot.", AMPH, false).expect("am ring");
 }
 
 #[test]

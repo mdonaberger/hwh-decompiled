@@ -200,3 +200,28 @@ the per-sample emitted-word trace. sha256 (word cells; see
   `b5c629d041824f73a5a8321e9f73318a460eea3ca34486869f2853a47292c3c8`
 
 Consumed by `tests/peak_census_gate.rs::peak_census_parity_gate`.
+
+## 2026-11-04 additions (run 20261104-2119, am-phoneme/)
+
+`engine_ring_p00_amph.bin` + `engine_events_p00_amph.bin` +
+`engine_pcm_p00_amph.wav` — the owner sentence "I am the pusher robot."
+(p00, pristine /tmp/b7/engine binaries, 11025 Hz 16-bit) captured at the
+utterance-init bp SVctl32 0x1c0063a3 with the /tmp/sentence rig
+(`dump_sentence.py --text "I am the pusher robot." --p 0 --name ampl
+--out /tmp/amphon/eng`), one capture per leak-clear kill cycle; init
+needed two retries (the run 1609/1900 rc=7017 langs=0x0 race) before the
+clean session. sha256:
+
+- `engine_ring_p00_amph.bin`
+  `5737742d10ee2f339a2da18f03aeaae3c0249af77ecaff63483fb817990ee1ff`
+- `engine_events_p00_amph.bin`
+  `fab718d01555eede023549866f43904476d334d730aa6abfeacd9118af887060`
+  (248 events, 7936 B)
+- `engine_pcm_p00_amph.wav`
+  `18f382e3bc22476c7d24459418cba57d135fc46c6ca76ae2ae167b748e046fb2`
+  (17782 samples)
+
+Consumed by `tests/silence_capture_gate.rs::am_ring_matches_capture`
+(the [AM] =)AEM` linking-marker law — the ')' builder block
+0x1c0073cc-0x1c00740a; UH carries the staged
+[VERIFY-pangram-fn04-pad-window] +25 ms remainder).

@@ -241,6 +241,18 @@ pub fn code_by_name(name: &str) -> Option<u16> {
         .map(|i| i as u16)
 }
 
+/// The '(' marker's slot-pending writer: OR the pending 0x800 (0x1c0073d8)
+/// into the record and clear the pending word — the builder ORs it into the
+/// NEXT record slot and the write block never clears flags.
+fn push_pending(
+    out: &mut Vec<PhonemeRecord>,
+    pending: &mut u32,
+    mut rec: PhonemeRecord,
+) {
+    rec.flags |= *pending;
+    *pending = 0;
+    out.push(rec);
+}
 /// Pack the token stream into phoneme records with REAL codes — the B9
 /// ring law (the captured engine rings are the oracle): stress digits and
 /// quote marks FOLD into the preceding vowel's `+0x10` (the builder
@@ -251,7 +263,9 @@ pub fn code_by_name(name: &str) -> Option<u16> {
 /// spaces are code 0 (the char map 0x1c015ac8 `' '`→0 — T1[0x00]
 /// 0x0410_0000 carries the allocator's no-render bit, so they occupy the
 /// ring/window but emit no events). Durations stay 0 — the fn+0x04
-/// expander writes them ([`crate::sv::frames::SvFrameExpander`]).
+/// expander writes them ([`crate::sv::frames::SvFrameExpander`]). The
+/// '(' / ')' / '-' / ':' markers follow the builder's marker block
+/// (0x1c007399-0x1c00740a — see the match arms below).
 ///
 /// # Errors
 /// A token whose name has no T4 record (e.g. an allophone the code table
@@ -281,6 +295,11 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
     // [VERIFY-flag-0x100-writer: the capture side is byte-exact, the
     // writer is a word-boundary pass in SVctl32's builder].
     let mut word_start = true;
+    // THE '(' MARKER PENDING (SVctl32 0x1c0073d8): '(' writes NO record —
+    // it ORs 0x800 into the flags of the NEXT record the builder writes
+    // (`or dword ptr [edi + 0x16], 0x800` — edi is the slot the next
+    // record lands in, and the write block only ORs flags, never clears).
+    let mut pending_builder_flags: u32 = 0;
     // B9: the word-final consonant release — every captured ring whose
     // last phone is a consonant carries the trailing 0x1c record (fox
     // KX·S, bus B·AH·S, kit K·IH·T, bid B·IH·D, cab K·AE·B, kick K·IH·K,
@@ -326,7 +345,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     rec.flags |= 0x100;
                     word_start = false;
                 }
-                out.push(rec);
+                push_pending(&mut out, &mut pending_builder_flags, rec);
                 continue;
             }
             Token::Cons(c) => {
@@ -347,13 +366,17 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                         r.flags |= 0x100;
                         word_start = false;
                     }
-                    out.push(r);
+                    push_pending(&mut out, &mut pending_builder_flags, r);
                     continue;
                 }
                 let sub = stream::parse_spelling(a).map_err(|e| {
                     format!("sv: allophone {a:?} does not decompose: {e}")
                 })?;
-                let recs = records(&sub)?;
+                let mut recs = records(&sub)?;
+                if let Some(first) = recs.first_mut() {
+                    first.flags |= pending_builder_flags;
+                    pending_builder_flags = 0;
+                }
                 out.extend(recs);
                 continue;
             }
@@ -390,7 +413,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                     // fn+0x04 window in as any record; the emitter and the
                     // contour reader skip it (code 0 / 0-duration frames).
                     if !matches!(out.last().map(|r| r.code), Some(1..=3)) {
-                        out.push(record_with(0, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, record_with(0, 0));
                     }
                     continue;
                 }
@@ -411,14 +434,81 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                         fold_stress(&mut out, 2);
                         continue;
                     }
+                    // THE '(' / ')' BUILDER MARKERS (SVctl32
+                    // 0x1c0073cc-0x1c00740a): both write NO record (each
+                    // path ends `xor ecx,ecx`, and 0x1c007492
+                    // `test ecx,ecx; je 0x1c00756b` skips the write).
+                    //
+                    // '(' 0x1c0073d8 `or dword ptr [edi + 0x16], 0x800`:
+                    // the NEXT record's flags take 0x800 (the write block
+                    // only ORs flags — 0x1c0074f8 — never clears).
+                    //
+                    // ')' 0x1c0073e1-0x1c007403: the LINKING bit 0x1000,
+                    // written backward. prev = the last written record;
+                    // T1[prev] byte3 bit 0x04 (0x0400_0000):
+                    //   clear          -> flags(prev) |= 0x1000
+                    //                    (0x1c007403 `or [edi-0x4],0x1000`)
+                    //   set, code 0 (the word-gap pad) -> flags(prev-1)
+                    //                    |= 0x1000 (0x1c0073fa
+                    //                    `or [edi-0x1e],0x1000`)
+                    //   set, code != 0 -> nothing (0x1c0073f5
+                    //                    `test cx,cx; jne`)
+                    //
+                    // THE OWNER'S "am" DEFECT: the `[AM] =)AEM\`` A-dictionary
+                    // entry's ')' rode into the ring as a rendered code-6
+                    // record, so "I am the pusher robot" read the fn+0x04
+                    // windows through the code-6 record instead of the gap
+                    // pad and AY lost the linking bits. Engine p00: AY
+                    // 320 ms / flags 0x11bc (0x1b8 + 0x1000, then the
+                    // syllable pass's 0x1000 probe adds the 0x4 long-base
+                    // bit and the sonorant 0x80) and AE 88 ms / 0x188; the
+                    // port pre-fix: AY 221 / 0x1b8, AE 108 / 0x108 — the
+                    // owner's W-glide render.
+                    5 => {
+                        pending_builder_flags |= 0x800;
+                        continue;
+                    }
+                    6 => {
+                        if let Some(last) = out.last().map(|r| r.code) {
+                            if crate::sv::engine_tables::t1_feature(u32::from(last))
+                                & 0x0400_0000
+                                == 0
+                            {
+                                let n = out.len();
+                                out[n - 1].flags |= 0x1000;
+                            } else if last == 0 && out.len() >= 2 {
+                                let n = out.len();
+                                out[n - 2].flags |= 0x1000;
+                            }
+                        }
+                        continue;
+                    }
+                    // THE '-'/':' PAD-CLASS POP (0x1c007399-0x1c0073c8):
+                    // the marker is itself pad-class (T1[4]/T1[7] byte3 bit
+                    // 0x04 set); when the LAST record is pad-class too, the
+                    // builder POPS it (`dec word ptr [ebp + 0xe]; sub edi,
+                    // 0x1a` at 0x1c0073bc-0x1c0073c0) before writing the
+                    // marker record — the hyphen/colon REPLACES the gap
+                    // pad. No captured ring carries a '-' or ':' specimen;
+                    // the pop is instruction-pinned only.
+                    4 | 7 => {
+                        if let Some(last) = out.last().map(|r| r.code) {
+                            if crate::sv::engine_tables::t1_feature(u32::from(last))
+                                & 0x0400_0000
+                                != 0
+                            {
+                                out.pop();
+                            }
+                        }
+                    }
                     // THE COMMA-PHRASE RELEASE (mhv capture, 20261104-1129:
                     // "five" renders [V(51) 1c(81) ,(200)] — the word-final
                     // consonant takes the 0x1c release AT A PHRASE END, not
                     // only at the sentence end; plain word ends stay bare —
                     // "have" V keeps no release (mhv ring[09] V 37, then F).
                     3 if word_final_consonant(&out) => {
-                        out.push(record_with(0x1c, 0));
-                        out.push(record_with(3, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
+                        push_pending(&mut out, &mut pending_builder_flags, record_with(3, 0));
                         continue;
                     }
                     _ => {}
@@ -432,9 +522,9 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
                 // every terminated sentence (the last record was already
                 // the '?' itself by the time the final law ran).
                 if matches!(code, 1 | 2) && word_final_consonant(&out) {
-                    out.push(record_with(0x1c, 0));
+                    push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
                 }
-                out.push(record_with(*code, 0));
+                push_pending(&mut out, &mut pending_builder_flags, record_with(*code, 0));
                 continue;
             }
         };
@@ -449,7 +539,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
             rec.flags |= 0x100;
             word_start = false;
         }
-        out.push(rec);
+        push_pending(&mut out, &mut pending_builder_flags, rec);
     }
     // The sentence-final release (the same law at the stream end) —
     // ACTIVE since the 0x1c render chain landed (this run): the engine
@@ -520,7 +610,7 @@ pub fn records(tokens: &[Token]) -> Result<Vec<PhonemeRecord>, String> {
         out[start].flags |= 0x30;
     }
     if word_final_consonant(&out) {
-        out.push(record_with(0x1c, 0));
+        push_pending(&mut out, &mut pending_builder_flags, record_with(0x1c, 0));
     }
     Ok(out)
 }
@@ -704,6 +794,63 @@ mod tests {
         assert_eq!(ring[9].code, 0x1b);
         assert_eq!(ring[9].flags & 0x100, 0x100); // the captured tail bit
         assert_eq!(ring[10].code, 0x1b);
+    }
+
+    #[test]
+    fn the_linking_marker_writes_no_record_and_links_backward() {
+        // "[AM] =)AEM`" after "I": the ')' is the builder's LINKING marker
+        // (0x1c0073cc-0x1c00740a): NO record, and the 0x1000 linking bit
+        // lands on the record BEFORE the gap pad (0x1c0073fa — prev is
+        // the pad, T1[0] byte3 bit 0x04 set). "I am the pusher robot."
+        // pins the engine side (the am_ring gate: AY 320 ms / 0x11bc,
+        // AE 88 / 0x188); here the builder-exit state.
+        let (t, _) = SoftVoicePhonemizer::new().phonemize("I am").unwrap();
+        let recs = records(&t).expect("records");
+        assert!(recs.iter().all(|r| r.code != 6), "the ')' must not render");
+        let ay = recs.iter().find(|r| r.code == 33).expect("AY");
+        assert_eq!(ay.flags & 0x1000, 0x1000); // the linking bit
+        assert_eq!(ay.flags & 0x30, 0x30); // the stress-3 fold
+        // the gap pad still sits between AY and AE (the binary pops
+        // nothing — the ')' branch only ORs)
+        let i_ay = recs.iter().position(|r| r.code == 33).unwrap();
+        assert_eq!(recs[i_ay + 1].code, 0);
+        assert_eq!(recs[i_ay + 2].code, 15); // AE
+        assert_eq!(recs[i_ay + 2].flags & 0x100, 0x100); // the word-start bit
+    }
+
+    #[test]
+    fn the_open_marker_pends_0x800_onto_the_next_record() {
+        // 0x1c0073d8: '(' writes no record and ORs 0x800 into the NEXT
+        // record's flags. No LTS db entry emits '(' (only ')' — [AM] /
+        // [AREN'T]); the arm is instruction-pinned for law completeness,
+        // driven here on a synthetic stream.
+        let toks = vec![
+            Token::Cons('S'),
+            Token::Mark(5),
+            Token::Vowel("AE".to_string(), None),
+        ];
+        let recs = records(&toks).expect("records");
+        assert_eq!(recs.len(), 2);
+        assert_eq!(recs[1].code, 15);
+        assert_eq!(recs[1].flags & 0x800, 0x800);
+    }
+
+    #[test]
+    fn the_hyphen_replaces_the_gap_pad() {
+        // 0x1c007399-0x1c0073c8: '-' and ':' are pad-class markers; when
+        // the last record is pad-class the builder POPS it before writing
+        // the marker record. No captured ring carries a specimen —
+        // instruction-pinned only.
+        let toks = vec![
+            Token::Vowel("AX".to_string(), None),
+            Token::Mark(0),
+            Token::Mark(4),
+            Token::Vowel("AE".to_string(), None),
+        ];
+        let recs = records(&toks).expect("records");
+        assert_eq!(recs.len(), 3); // the pad popped, '-' written in place
+        assert_eq!(recs[1].code, 4);
+        assert_eq!(recs[2].code, 15);
     }
 }
 
