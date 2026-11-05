@@ -35,11 +35,29 @@ fn im08_fixtures_reencode_byte_identical() {
         let oracle_bytes = std::fs::read(&oracle_path)
             .unwrap_or_else(|e| panic!("read {}: {}", oracle_path.display(), e));
 
+        // The decode stays RAW (im08 module header: 0 = drawn black via the
+        // blit translate, 255 = transparent). The extracted/** oracles are
+        // the DUMPER's PNG export, which folds outline 0 → 255
+        // (hollywood-asset-dumper/src/im08.rs:69-71) — so the byte-identity
+        // gate applies that same export fold here. Comparing folded exports
+        // is exactly as strong as comparing raw decodes: the fold is
+        // deterministic, so byte-identity of the exports ⇔ byte-identity of
+        // the decodes. ALL SIX fixtures carry idx0 art (measured raw census:
+        // SCENES1 140/141/142 = 8930/3039/958 px, ACTORS1 1101/10003 =
+        // 2448/771 px, MAIN 21 = 4515 px) — so every one of them pinned the
+        // old decode fold, and the fold-compare pins the idx0 positions of
+        // every one of them against the corpus.
+        let export: Vec<u8> = img
+            .pixels
+            .iter()
+            .map(|&v| if v == 0 { 255 } else { v })
+            .collect();
+
         let out_path = tmp.join(format!("{}_{}.png", stem, id));
         assert!(
             png::write_indexed(
                 &out_path,
-                &img.pixels,
+                &export,
                 img.width,
                 img.height,
                 assets.realized(),

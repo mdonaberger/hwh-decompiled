@@ -74,22 +74,46 @@ fn clipping_at_all_four_edges() {
 #[test]
 fn exact_index_preservation_across_the_whole_index_space() {
     // 16x16 plane holding all 256 indices — every non-skip index must land
-    // byte-exactly (no palette or remap in the blit path).
+    // byte-exactly (no palette in the blit path), EXCEPT the engine
+    // translate: source 0 lands in the plane's black slot 255
+    // (1098:0x444-0x449; realized[255] = (0,0,0), realized[0] = white).
     let s: Vec<u8> = (0..=255u8).collect();
     let mut fb = Framebuffer::sized(16, 16);
     assert!(blit_indices(&mut fb, &s, 16, 16, 0, 0, None));
-    assert_eq!(fb.plane(), &s);
-    // With skip-255 the transparent index alone is missing.
+    let want: Vec<u8> = (0..=255u8).map(|v| if v == 0 { 255 } else { v }).collect();
+    assert_eq!(fb.plane(), &want);
+    // With skip-255 the transparent source 255 alone is skipped (its plane
+    // position keeps the cleared sentinel); the translated outline source 0
+    // still lands — written as the black slot 255 at position 0.
     let mut fb2 = Framebuffer::sized(16, 16);
     fb2.clear(77);
     assert!(blit_indices(&mut fb2, &s, 16, 16, 0, 0, Some(255)));
     for (i, v) in fb2.plane().iter().enumerate() {
         if i == 255 {
-            assert_eq!(*v, 77);
+            assert_eq!(*v, 77); // source 255 skipped — sentinel survives
+        } else if i == 0 {
+            assert_eq!(*v, 255); // source 0 translated to the black slot
         } else {
             assert_eq!(*v, i as u8);
         }
     }
+}
+
+#[test]
+fn translate_maps_source_zero_to_the_plane_black_slot() {
+    // The engine transfer law (1098:0x444-0x449): source 0 is drawn black
+    // ink, landing in realized slot 255 = (0,0,0) — for skip blits (actor
+    // outlines/pupils/mouths) and opaque blits (backdrop outlines) alike.
+    let (s, w, h) = src(&[&[0, 2], &[3, 255]]);
+    let mut fb = Framebuffer::sized(2, 2);
+    fb.clear(9);
+    assert!(blit_indices(&mut fb, &s, w, h, 0, 0, Some(255)));
+    assert_eq!(fb.plane(), &[255, 2, 3, 9]); // 0→255 black; 255 skipped
+    // Opaque: source 0 still translates; a source 255 lands verbatim (real
+    // backdrop art at slot 255, as pre-fold).
+    let mut fb2 = Framebuffer::sized(2, 2);
+    assert!(blit_indices(&mut fb2, &s, w, h, 0, 0, None));
+    assert_eq!(fb2.plane(), &[255, 2, 3, 255]);
 }
 
 #[test]

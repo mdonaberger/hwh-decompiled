@@ -60,12 +60,42 @@
 
 use std::collections::BTreeMap;
 
-/// The op-15/op-3 WALK duration in ticks: golden-measured Matt glide
-/// 3615→3660 (readout 000 §3.3, new-ink track t3615 sliver → t3660 static).
-/// [VERIFY] — no engine constant recovered; the engine-side record is
-/// MoveOverTicks with speed thing+0x36 (readout §3.1 op 5/10), whose tick
-/// count is runtime state.
-pub const WALK_TICKS: u16 = 45;
+/// THE MOVE STEPPER SPEED (LAW #7 — MAIN16 `1178:0624`, tickets/016
+/// §33i/§33k, `.stash/recomp/docs/WALK_STEPPER_SPEC.md` §6): the walk job's
+/// step divisor `job+0x2b`. No MAIN16-side writer exists (exhaustive static
+/// sweep) — [INFERENCE] engine-side init from actor `thing+0x2b`, default
+/// 8. Demo crosscheck: Matt (237,54)→(115,50), dist 122.07, speed 8 →
+/// N=15. [VERIFY] a per-actor speed override in the corpus.
+pub const WALK_SPEED: u16 = 8;
+
+/// THE MOVE STEPPER (LAW #7 — MAIN16 `1178:0624`): N = trunc(dist/speed)
+/// over dist = √(dx²+dy²); the glide then walks one step per tick,
+/// `x_i = x0 + (x1−x0)·i/N` (16-bit imul/idiv, C truncation, i = 1..N
+/// INCLUSIVE — endpoint exact), LINEAR, no easing. Integer-honest here:
+/// `isqrt(dx²+dy²)/WALK_SPEED` — `floor(isqrt(S)/s) == trunc(√S/s)` because
+/// the interval [m/s, (m+1)/s) over m = isqrt(S) has width 1/s < 1 and can
+/// only contain the integer m/s. Susan's corpus move (326,30)→(247,9):
+/// dist √6682 ≈ 81.7 → N = 10; Matt's demo walk-in → N = 15.
+pub fn stepper_ticks(from: (i16, i16), to: (i16, i16)) -> u16 {
+    let dx = (i32::from(to.0) - i32::from(from.0)).unsigned_abs() as u64;
+    let dy = (i32::from(to.1) - i32::from(from.1)).unsigned_abs() as u64;
+    let s = dx * dx + dy * dy;
+    (isqrt(s) / u64::from(WALK_SPEED)) as u16
+}
+
+/// Integer floor square root (Newton, exact at the fixpoint).
+fn isqrt(s: u64) -> u64 {
+    if s < 2 {
+        return s;
+    }
+    let mut x = s;
+    let mut y = x.div_ceil(2);
+    while y < x {
+        x = y;
+        y = (x + s / x) / 2;
+    }
+    x
+}
 
 /// The armed speech mouth (readout 000 §2): the op-7 speaker bound to its
 /// measured para window — ONE type with [`crate::mouth::MouthArm`], whose
@@ -76,24 +106,28 @@ pub use crate::mouth::MouthArm;
 /// The op-15 record awaiting its op-3 landing (the walk-in pair, readout
 /// 002 §1): the op-15's `(x, y)` are the ABSOLUTE walk START and `pose`
 /// its POSE entry. When the paired op-3 lands (same para line), the port
-/// arms ONE glide `from = (x, y)`, `to = op-3 (x, y)` over [`WALK_TICKS`],
-/// starting at the para window start − [`crate::timeline::SPEECH_LEAD_TICKS`]
-/// (the line-arrival law; the op-15's own stamp is the fallback when no
-/// para window is open, e.g. direct-apply tests).
+/// arms ONE glide `from = (x, y)`, `to = op-3 (x, y)` over the STEPPER's
+/// N = trunc(dist/speed) ticks ([`stepper_ticks`], LAW #7 — MAIN16
+/// `1178:0624`), starting at the walk line's ARRIVAL (the op-15's own
+/// stamp is the glide's t0 — the direct-apply fallback in tests).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingWalk {
     pub slot: i16,
     pub x: i16,
     pub y: i16,
     pub pose: i16,
-    /// The op-15's stamp — the glide's t0 fallback (no-window case).
+    /// The op-15's stamp — the glide's t0.
     pub stamp: u16,
 }
 
-/// One armed linear glide (the port minimum for the engine's
-/// MoveOverTicks, readout §3.1 op 5): the actor's DRAWN position lerps
-/// `from → to` across [start, start+ticks) and holds at `to`. Readout 002:
-/// golden glide [3615, 3660) = P13 window 3675 − 60, (237,54) → (115,50).
+/// One armed linear glide — the engine's walk stepper job (LAW #7, MAIN16
+/// `1178:0624`): the actor's DRAWN position walks `from → to` in
+/// N = [`stepper_ticks`]`((from),(to))` steps, ONE STEP PER TICK from
+/// `start` (catch-up bursts legal on the pump — the port's per-tick
+/// recompose evaluates the same integer schedule, `hh16_raw.c:7187-7580`),
+/// `x_i = from.0 + (to.0−from.0)·i/N` with C truncation, i = 1..N
+/// INCLUSIVE (endpoint exact), LINEAR — no easing. ticks = 0 (dist < speed)
+/// is the instant landing: position_at returns `to` from `start` on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Glide {
     pub slot: i16,
@@ -104,7 +138,9 @@ pub struct Glide {
 }
 
 impl Glide {
-    /// The drawn stage position at golden `tick` (16-bit-safe elapsed).
+    /// The drawn stage position at `tick` — the stepper's i-th step
+    /// (16-bit-safe elapsed; the integer schedule IS the engine's
+    /// per-step truncation, LAW #7). ticks = 0 lands instantly.
     pub fn position_at(&self, tick: u16) -> (i32, i32) {
         let elapsed = tick.wrapping_sub(self.start) as i32;
         if elapsed >= self.ticks as i32 {
@@ -113,9 +149,10 @@ impl Glide {
         let e = elapsed.max(0);
         let dx = self.to.0 as i32 - self.from.0 as i32;
         let dy = self.to.1 as i32 - self.from.1 as i32;
+        let n = self.ticks.max(1) as i32;
         (
-            self.from.0 as i32 + dx * e / self.ticks as i32,
-            self.from.1 as i32 + dy * e / self.ticks as i32,
+            self.from.0 as i32 + dx * e / n,
+            self.from.1 as i32 + dy * e / n,
         )
     }
 }
@@ -452,11 +489,13 @@ pub struct EngineState {
     pub last_tick: u16,
     /// Commands applied so far (the walk's census).
     pub applied: usize,
-    /// The active op-9 title surface: (display text, until-tick). Set by
-    /// op 9 for TITLE_HOLD_TICKS from its stamp (the R3 hold window);
+    /// The active op-9 title surface: (display text, until-tick). LAW #1
+    /// (scout-fseriallaws): the overlay lives the title LINE — set by op 9
+    /// with the R3 hold (`line_text_after` → stamp+60) or the PROVISIONAL
+    /// persist sentinel (final-line persistence; the walk binds every
+    /// non-final text-less title to its line's completion at close_line);
     /// CLEARED BY RESTAGE — a scene change replaces the overlay (golden:
-    /// title 2 vanishes exactly at the scene-20 shot, f00114 t3255, while
-    /// its hold would run to 3302 — readout 002 §1 window table).
+    /// title 2 vanishes exactly at the scene-20 shot, f00114 t3255).
     pub title_active: Option<(String, u16)>,
     /// The armed speech mouth (readout 000 §2) — see [`MouthArm`]. Cleared
     /// by restage (the engine's composite reset, `1050:2248`), replaced by
@@ -503,13 +542,14 @@ pub struct EngineState {
     /// the demo LUT / runtime-LUT paths run byte-identical (the
     /// zero-delta gate).
     pub caption_pages: Vec<crate::captions::RuntimePage>,
-    /// The walk's stream-context feed for the op-9 SURFACE law (ticket 002
-    /// closure): TRUE iff the line carries meaningful text AFTER the op-9 —
-    /// the corpus's one such title (demo T1) clears at the R3 hold 60;
-    /// every text-less title persists until the next restage (005 T1
-    /// 0..384; THE END to capture end; demo T2 to the 3240 restage). The
-    /// walk sets it per segment (it owns the stream adjacency); the engine
-    /// field defaults false.
+    /// The walk's stream-context feed for the op-9 SURFACE law (LAW #1):
+    /// TRUE iff the line carries meaningful text AFTER the op-9 — that
+    /// title takes the R3 hold (stamp+60; the demo/005 T1 anchor). A
+    /// text-less title arms the PROVISIONAL persist sentinel, which the
+    /// walk binds to the line's completion at close_line unless every
+    /// later line is bare async riders (final-line persistence — THE END).
+    /// The walk sets it per segment (it owns the stream adjacency); the
+    /// engine field defaults false.
     pub line_text_after: bool,
     /// The play's title-band cap top in WINDOW rows (readout 000 §4: the
     /// band is per-play measured — demo 134 [readout 002 §1 law]; 005 110
@@ -638,5 +678,29 @@ impl EngineState {
         for a in self.actors.values_mut() {
             a.expire_due_action(now);
         }
+    }
+
+    /// LAW #6's block input: the max end tick (fire + total_ticks) over
+    /// every LIVE action at `now` — the tick the stance is back. The walk
+    /// snapshots this at each line's begin (`Timeline::set_line_action_block`);
+    /// a cleared/expired action contributes nothing. total_ticks is a u32
+    /// queue sum (corpus scripts ≤ a few hundred ticks) — the u16 wrap
+    /// add truncates only a ≥65536-tick script, unreachable in the corpus.
+    pub fn live_action_block(&self, now: u16) -> Option<u16> {
+        let mut block: Option<u16> = None;
+        for a in self.actors.values() {
+            let (Some(act), Some(fire)) = (&a.action, a.action_fire) else {
+                continue;
+            };
+            if now.wrapping_sub(fire) as u32 >= act.total_ticks {
+                continue; // expired at `now` — the stance is already back
+            }
+            let end = fire.wrapping_add(act.total_ticks.min(u16::MAX as u32) as u16);
+            block = Some(match block {
+                Some(b) => b.max(end),
+                None => end,
+            });
+        }
+        block
     }
 }

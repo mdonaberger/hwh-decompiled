@@ -806,3 +806,135 @@ fn injected_walks_leave_the_armed_gaps_bare() {
     assert_band_matches(band.borrow().get(&2140).expect("2140 surfaced"), None, &atlas);
     assert!(stats.ticks_monotonic, "the injected walk stays monotonic");
 }
+
+/// LAW #1 (scout-fseriallaws) through the REAL demo walk: a title's
+/// overlay lives exactly its line — T1 (inline text, the R3 arm) clears at
+/// stamp+60, T2 (a tail title with later content) clears at its line's
+/// completion 3240 (the restage lands on the same tick — the readings
+/// coincide), and THE END — the last line's title, followed only by bare
+/// async riders — PERSISTS to the walk's end (25 golden frames).
+#[test]
+fn title_overlay_lives_its_line_and_the_end_persists() {
+    let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+    let bytes = std::fs::read(common::repo_root().join("demo.hhi")).expect("demo.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse demo");
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(hwh_assets::SoundClock::open(
+        &common::repo_root().join("iso_extract"),
+    ));
+    let mut events = EventLog::new();
+    let surface: Vec<u16> = [30u16, 61, 3239, 3241].iter().copied().chain((4640..=4830u16).step_by(30)).collect();
+    let seen = std::cell::RefCell::new(std::collections::BTreeMap::<u16, Vec<u8>>::new());
+    hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            // The post-apply Command frame overwrites the pre-apply Surface
+            // frame at a shared tick (the applied state IS the tick's video).
+            let tick = match p {
+                hwh_logic::WalkProgress::Command { tick, .. }
+                | hwh_logic::WalkProgress::Surface { tick } => tick,
+            };
+            seen.borrow_mut().insert(tick, frame.plane().to_vec());
+        },
+        None,
+    )
+    .expect("walk demo");
+    // Title-band ink census (the band origin 134 + the wide comic ink
+    // cols 56..568; the caption band sits at 313+ — outside this box).
+    let title_ink = |map: &std::collections::BTreeMap<u16, Vec<u8>>, t: u16| -> usize {
+        let f = map.get(&t).unwrap_or_else(|| panic!("surface frame at {t}"));
+        let sw = hwh_host::STAGE_W as usize;
+        let mut n = 0usize;
+        for y in 130..180usize {
+            for x in 30..610usize {
+                if f[y * sw + x] == hwh_host::TITLE_SLOT {
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    let frames = seen.into_inner();
+    // T1 (the R3 inline-text arm — the L0 chunk-head line's title, text
+    // after it in the same line): visible at 30, cleared at its hold end
+    // 60 (the landed R3 law: stamp+60).
+    assert!(title_ink(&frames, 30) > 500, "T1 ink up at 30");
+    assert!(title_ink(&frames, 61) < 50, "T1 cleared at its R3 hold 60");
+    // T2 (a tail title, later content exists): visible at 3239, gone at
+    // its line's completion 3240 (golden title2 3180..3240 EXACT).
+    assert!(title_ink(&frames, 3239) > 500, "T2 ink up at 3239");
+    assert!(title_ink(&frames, 3241) < 50, "T2 cleared at its line completion 3240");
+}
+
+/// LAW #1's final-leg on 005 (the scout's THE END case lives there, not in
+/// the demo): Dr X's last para line carries the THE END title with NO text
+/// after it and NO later content line — the sentinel survives and the
+/// overlay stands from its stamp to the walk's end ("band static to
+/// natural end ... with THE END on stage", durations.json).
+#[test]
+fn the_end_title_persists_through_the_005_tail() {
+    let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+    let bytes = std::fs::read(common::repo_root().join("example hhi/005.hhi")).expect("005.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse 005");
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(hwh_assets::SoundClock::open(
+        &common::repo_root().join("iso_extract"),
+    ));
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &std::fs::read_to_string(
+            common::repo_root()
+                .join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+        )
+        .expect("005 lut"),
+        "golden/macos9/sessions/user-corpus-captures/005-lut/durations.json",
+    )
+    .expect("lut parse");
+    let mut events = EventLog::new();
+    let surface: Vec<u16> = (3960u16..=5320u16).step_by(30).collect();
+    let seen = std::cell::RefCell::new(std::collections::BTreeMap::<u16, Vec<u8>>::new());
+    hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            let tick = match p {
+                hwh_logic::WalkProgress::Command { tick, .. }
+                | hwh_logic::WalkProgress::Surface { tick } => tick,
+            };
+            seen.borrow_mut().insert(tick, frame.plane().to_vec());
+        },
+        Some(lut),
+    )
+    .expect("walk 005");
+    let frames = seen.into_inner();
+    let title_ink = |map: &std::collections::BTreeMap<u16, Vec<u8>>, t: u16| -> usize {
+        let f = map.get(&t).unwrap_or_else(|| panic!("surface frame at {t}"));
+        let sw = hwh_host::STAGE_W as usize;
+        let mut n = 0usize;
+        for y in 130..180usize {
+            for x in 30..610usize {
+                if f[y * sw + x] == hwh_host::TITLE_SLOT {
+                    n += 1;
+                }
+            }
+        }
+        n
+    };
+    // THE END stamps right after Dr X's para wraps (the ink onset between
+    // 4020 and 4080) and the sentinel is never bound — the overlay stands
+    // UNCHANGED to the walk's natural end (the golden "band static to
+    // natural end ... with THE END on stage", durations.json).
+    assert!(title_ink(&frames, 4020) < 50, "no THE END ink before its stamp");
+    assert!(title_ink(&frames, 4080) > 500, "THE END ink up at 4080");
+    assert!(title_ink(&frames, 5280) > 500, "THE END persists at the walk's end");
+}

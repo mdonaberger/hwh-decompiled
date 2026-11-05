@@ -17,6 +17,7 @@ pub mod mac_roman;
 pub mod packbits;
 pub mod palette;
 pub mod png;
+pub mod region;
 pub mod rf;
 pub mod snd;
 pub mod soundclock;
@@ -27,6 +28,7 @@ pub mod wav;
 pub use glyph_atlas::{GlyphAtlas, GlyphRec};
 pub use im08::Im08Image;
 pub use palette::Rgb;
+pub use region::QdRegion;
 pub use rf::Resource;
 pub use soundclock::SoundClock;
 pub use wav::WavData;
@@ -117,12 +119,13 @@ impl Assets {
         RfFile::open(&self.iso_dir.join(format!("{}.RF", stem)))
     }
 
-    /// Decode an Im08 sprite by (stem, id) through the realized palette law.
+    /// Decode an Im08 sprite by (stem, id). Indices stay RAW (0 = drawn
+    /// black via the blit translate, 255 = transparent) — see im08 module header.
     pub fn im08(&self, stem: &str, id: i16) -> Option<Im08Image> {
         let file = self.rf(stem).ok()?;
         let res = file.find("Im08", id)?;
         let data = file.data_of(res)?;
-        im08::decode(&data, &self.realized)
+        im08::decode(&data)
     }
 
     /// Decode a `snd ` resource by (stem, id) to PCM-ready WavData.

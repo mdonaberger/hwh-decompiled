@@ -38,7 +38,7 @@ pub use dispatch::{apply, walk_play, ApplyError, WalkProgress, WalkStats};
 pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SHAPE};
 pub use state::{
     action_frame_cel, ActionFrame, ActiveAction, ActorState, EngineState, Glide, PendingWalk,
-    WALK_MAT_FACING, WALK_TICKS,
+    WALK_MAT_FACING, WALK_SPEED, stepper_ticks,
 };
 pub use thing_vm::{decode_record, decode_run_stage_frame, ApiSlots, RunStageFrameOp, ThingOp, DEFAULT_SPEED_TICKS};
 pub use timeline::{

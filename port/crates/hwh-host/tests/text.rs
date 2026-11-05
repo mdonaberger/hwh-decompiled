@@ -18,8 +18,12 @@ fn solid(w: u32, h: u32, index: u8) -> hwh_assets::Im08Image {
     hwh_assets::Im08Image {
         width: w,
         height: h,
+        anchor_x: 0,
+        anchor_y: 0,
         pixels: vec![index; (w * h) as usize],
+        row_bytes: (w as usize + 3) & !3,
         transparent_index: Some(255),
+        mask: None,
     }
 }
 

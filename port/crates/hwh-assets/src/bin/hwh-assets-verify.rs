@@ -94,13 +94,23 @@ fn main() {
 
             match res.type_code.as_str() {
                 "Im08" => {
-                    if let Some(img) = im08::decode(&res_data, &realized) {
+                    if let Some(img) = im08::decode(&res_data) {
                         let dir = tmp.join(&base).join("images");
                         let _ = std::fs::create_dir_all(&dir);
                         let path = dir.join(format!("{}.png", stem));
+                        // The decode stays RAW (im08 module header); the
+                        // dumper's PNG EXPORT folds outline 0 → 255
+                        // (hollywood-asset-dumper/src/im08.rs:69-71) and
+                        // extracted/ is that post-remap corpus, so the
+                        // byte-for-byte compare applies the same export fold.
+                        let export: Vec<u8> = img
+                            .pixels
+                            .iter()
+                            .map(|&v| if v == 0 { 255 } else { v })
+                            .collect();
                         png::write_indexed(
                             &path,
-                            &img.pixels,
+                            &export,
                             img.width,
                             img.height,
                             &realized,

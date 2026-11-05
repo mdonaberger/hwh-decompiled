@@ -108,6 +108,24 @@
 //   table closes at P12 = 2865 (−15 = one capture grid step) WITHOUT it;
 //   the CEO may rule otherwise (readout 001 carries the decision point).
 //
+//   THE SERIAL TIMING LAWS (scout-fseriallaws, wave 20261104):
+//   • LAW #1 — the op-9 title overlay is bounded by its LINE: R3 hold 60
+//     with inline text after, the line's own completion otherwise (bound
+//     at close_line by the walk), persist sentinel ONLY where no later
+//     content line exists (005's THE END). TITLE_PERSIST_TICKS is that
+//     sentinel — never a general visible-window law.
+//   • LAW #6 — the SEQUENTIAL EXECUTOR: a live op-1 action is a FINITE
+//     stage job ending at fire + total_ticks; the next line's VOICE OPEN
+//     queues behind it (`Timeline::set_line_action_block`, consumed in
+//     text_crossed; the arming line's own voice is not blocked), and the
+//     walk surfaces every live action's end so the END/RESTORE lands at
+//     its true tick on the frame timeline.
+//   • LAW #7 — MOVES TWEEN (MAIN16 `1178:0624`): every op-3 (the op-15
+//     pair and the lone form) walks the stepper — N = trunc(dist/speed),
+//     one integer step per tick, endpoint exact (`state::stepper_ticks`,
+//     `Glide::position_at`); WALK_TICKS=45 (a fitted window constant) is
+//     deleted, superseded by the step count.
+//
 // All arithmetic is integer ticks, wrap-aware in u16 (PLAN.md:285: 16-bit
 // wraparound is behavior — `wrap_after`/`wrap_max` discipline kept from v0,
 // R5). No wall clock anywhere. The v0 R1'-R6' rules are DELETED: the
@@ -128,11 +146,14 @@ pub const TICKS_PER_SECOND: u32 = hwh_host::TICKS_PER_SECOND;
 /// golden title2 3180 → op18-20 3240 EXACT). [VERIFY] — one anchor.
 pub const TITLE_HOLD_TICKS: u16 = 60;
 
-/// The title SURFACE's visible-window sentinel (ticket 002 closure): the
-/// overlay persists until the next RESTAGE replaces it — the measured law
-/// (demo title1 band ink 0..1020, cleared exactly at the 1035 restage;
-/// title2 3180..3240; 005 to its 384 restage — evidence/002 golden band
-/// scans). TITLE_HOLD_TICKS stays the line-COMPLETION pacing law.
+/// The title SURFACE's visible-window sentinel (LAW #1 — scout-fseriallaws):
+/// PROVISIONAL at the op-9, and final ONLY for a title in the play's LAST
+/// line unit — no next line ever arrives, so the overlay persists (demo
+/// THE END, 25 golden frames). Every NON-final text-less title has the
+/// sentinel REPLACED by its own line's completion at the walk's close_line
+/// (the next line unit's arrival — bioclass T1: 391; demo T2: 3240, where
+/// the restage lands on the same tick so both readings coincide).
+/// TITLE_HOLD_TICKS stays the line-COMPLETION pacing law.
 pub const TITLE_PERSIST_TICKS: u16 = u16::MAX;
 
 /// The walk-in lead: a para line that carries an op 15 walk-in opens its
@@ -334,6 +355,18 @@ pub struct Timeline {
     /// The serialized emission, in stamp order (the mixer's exact input —
     /// tick-disjoint by construction; the mixer re-asserts it).
     audio: Vec<AudioCue>,
+    /// LAW #6's ACTN block for the OPEN line: the max live-action end
+    /// (fire + total_ticks) over the actions armed BEFORE this line began
+    /// — the walk snapshots it at begin_line and `text_crossed` holds the
+    /// line's VOICE OPEN past it (the speech para is an indefinite job
+    /// that queues behind the finite action job; the engine's per-op
+    /// duration booking FUN_1160_047c main16_raw.c:32044 + the in-order
+    /// pump drain FUN_1158_2daa +0x92). The VISUAL open/pacing never
+    /// moves; an injected para's window rebases onto the blocked voice
+    /// open (so its caption/mouth/audio shift with it — bioclass: the
+    /// 2628 laugh holds Susan's reply from 2661 to 2700; Gus's `<<1 1 8>>`
+    /// @4387 holds line 22 from 4422 to 4543).
+    action_block: Option<u16>,
 }
 
 /// The open line's execution state.
@@ -419,6 +452,7 @@ impl Default for Timeline {
             lines: Vec::new(),
             audio_until: 0,
             audio: Vec::new(),
+            action_block: None,
         }
     }
 }
@@ -560,6 +594,18 @@ impl Timeline {
             lead_exit: lead,
             ..LineState::default()
         });
+        // The ACTN block is the OPEN line's snapshot (the walk sets it right
+        // after begin_line; reset here so a block never leaks across lines).
+        self.action_block = None;
+    }
+
+    /// LAW #6's begin-line snapshot (the walk calls this right after
+    /// [`Timeline::begin_line`]): the max live-action end (fire + total)
+    /// armed before this line — `text_crossed` holds the line's voice open
+    /// past it. `None` = no live action (or every live action already
+    /// expired at the arrival).
+    pub fn set_line_action_block(&mut self, block: Option<u16>) {
+        self.action_block = block;
     }
 
     /// A Text segment was crossed: close the head-gate group and compute
@@ -628,7 +674,15 @@ impl Timeline {
             // first free tick at/after its computed open (a preceding
             // rider's serialized end may run past the visual open; the
             // VISUAL open itself is never moved by the queue).
+            // LAW #6: the ACTN block rides here as well — the speech job
+            // queues behind the live action job (the walk's begin_line
+            // snapshot); the voice (and, for an injected para, the whole
+            // rebased window) waits fire+total out.
             let voice_open = wrap_max(open, self.audio_until);
+            let voice_open = match self.action_block {
+                Some(blk) => wrap_max(voice_open, blk),
+                None => voice_open,
+            };
             st.voice_open = Some(voice_open);
             // INJECTED REBASE (ticket 002): the window anchors at the VOICE
             // OPEN — the post-gate, post-bed, post-queue tick where the

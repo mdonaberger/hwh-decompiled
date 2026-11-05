@@ -11,10 +11,12 @@
 // stay representable; the index plane never bakes colors in.
 //
 // Colors come from the realized clut 999 palette (hwh-assets::palette::realize;
-// FUN_10f8_05e4/048c/0371 swap law, NOT annotated in decomp/src — readout 003
+// FUN_10f8_05e4/048c/0371 swap law, NOT annotated in decomp — readout 003
 // §2.3 NOT-grounded #2; oracle-locked by the corpus PLTEs). Index semantics:
-// 255 = transparent, 0 → realized slot 255 (black outline) — the remap is
-// applied at Im08 decode time (hwh-assets::im08), not here.
+// 255 = transparent (or translated outline black after a skip blit — no
+// collision: a skipped 255 source pixel is never written); the source-0 →
+// slot-255 translate is the engine's sprite transfer law (1098:0x444-0x449),
+// applied in the blit (hwh-host::blit), not here and not at decode.
 #![allow(dead_code)]
 
 use hwh_assets::palette;

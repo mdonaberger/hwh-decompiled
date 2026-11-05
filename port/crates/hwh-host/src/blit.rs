@@ -6,14 +6,23 @@
 // decomp/src/engine/sprite_renderer.cpp:14-15, 79-97.
 //
 // Transparency law: index 255 is the transparent index (Im08 law — the
-// decompiled table[0]=0xFF; hwh-assets/src/im08.rs header). Outline index 0
-// was already remapped to realized slot 255 at decode time, so a plain
-// skip-255 blit reproduces the engine's masked transfer.
+// decompiled table[0]=0xFF; hwh-assets/src/im08.rs header). The engine's
+// sprite translate (1098:0x444-0x449) maps SOURCE index 0 → realized slot
+// 255 on transfer — slot 255 is pure black (palette.rs realize law:
+// realized[255] = (0,0,0), realized[0] = white) — so the translate lives
+// HERE, at the transfer, exactly where the engine does it. Index 0 is
+// drawn black ink (outlines, pupils, mouths — scout-gusdiff §1); the old
+// port folded it into 255 at DECODE time instead, which erased every
+// index-0 pixel of every skip-blitted cel.
 //
-// This module is the index-plane analogue of that family: skip-255 transfer
-// with hard clipping against the plane bounds, NO allocation in the blit
-// loop (the engine blits in place into the offscreen buffer), and the
-// any-part-visible result of FUN_10f0_3ef8.
+// This module is the index-plane analogue of that family: skip the source
+// 255 (the mask), translate source 0 → plane 255 on write, hard clipping
+// against the plane bounds, NO allocation in the blit loop (the engine
+// blits in place into the offscreen buffer), and the any-part-visible
+// result of FUN_10f0_3ef8. No collision: a skipped 255 source pixel is
+// never written, so plane 255 after a blit means only "translated outline
+// black" (or an opaque backdrop's own 255 art, which lands verbatim under
+// skip=None just as it did pre-fold).
 #![allow(dead_code)]
 
 use crate::framebuffer::Framebuffer;
@@ -23,8 +32,11 @@ use hwh_assets::Im08Image;
 ///
 /// `src` is `src_w * src_h` indices, row-major. Pixels equal to `skip` are
 /// not written (`Some(255)` for actor/prop cels per the Im08 law, `None` for
-/// opaque backdrop cels). Returns `true` when at least one pixel landed —
-/// the FUN_10f0_3ef8 "returns 0x100 when any part is visible" analogue.
+/// opaque backdrop cels). Source index 0 is TRANSLATED to plane 255 on write
+/// (the engine's sprite transfer, 1098:0x444-0x449 — realized slot 255 is
+/// black, realized slot 0 is white), for skip and opaque blits alike.
+/// Returns `true` when at least one pixel landed — the FUN_10f0_3ef8
+/// "returns 0x100 when any part is visible" analogue.
 ///
 /// No allocation: the loop writes straight into the destination plane.
 pub fn blit_indices(
@@ -56,7 +68,10 @@ pub fn blit_indices(
             if dx < 0 || dx >= dst_w as i32 {
                 continue;
             }
-            plane[dy as usize * dst_w + dx as usize] = v;
+            // The engine translate: source 0 lands in the plane's black slot
+            // (1098:0x444-0x449; skip tests the SOURCE index, the translate
+            // happens at transfer).
+            plane[dy as usize * dst_w + dx as usize] = if v == 0 { 255 } else { v };
             any = true;
         }
     }

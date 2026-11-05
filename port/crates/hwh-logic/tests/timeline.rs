@@ -288,3 +288,48 @@ fn events_carry_tick_stamps() {
     assert_eq!(t.stamp_for(&cmd(17, &[0, 0]), false), 0);
     assert_eq!(t.stamp_for(&cmd(8, &[1]), false), 0);
 }
+
+// ---- LAW #6: the ACTN block on the voice open (scout-fseriallaws) -------
+
+#[test]
+fn actn_block_holds_the_next_voice_open_and_rebases_the_window() {
+    // The sequential executor's job order: the finite action job
+    // (fire + total) runs first; the next para's speech queues behind it —
+    // the VOICE open waits (the visual open never moves), and an injected
+    // para's window rebases onto the blocked voice open.
+    let marker = (hwh_logic::paras::MARKER_BASE, hwh_logic::paras::MARKER_BASE + 300);
+    let mut t = primed_at(2661);
+    t.set_duration_injections([(marker, 300u16)].into_iter().collect());
+    t.begin_line(true);
+    // The line begins while the laugh (fire 2628, 72 ticks → 2700) is live
+    // — the walk's begin_line snapshot.
+    t.set_line_action_block(Some(2700));
+    t.bind_para(Some(marker), None);
+    assert_eq!(t.stamp_for(&cmd(7, &[12]), false), 2661, "the arrival never moves");
+    t.text_crossed();
+    assert_eq!(
+        t.line_window().unwrap(),
+        (2700, 3000),
+        "the injected window rebases onto the blocked voice open"
+    );
+    assert_eq!(t.line_marker(), Some(marker));
+    t.close_line(true);
+    let rec = t.lines.last().unwrap();
+    assert_eq!(rec.speech_open, Some(2661), "the VISUAL speech open never moves");
+    assert_eq!(rec.voice_open, Some(2700), "the voice queues behind the action job");
+    assert_eq!(rec.window, Some((2700, 3000)));
+    assert_eq!(t.audio_until(), 3000, "the speech occupies the queue from the voice open");
+    // A line WITHOUT the snapshot (the arming line itself) is unblocked.
+    let mut t2 = primed_at(2628);
+    t2.begin_line(true);
+    // (no set_line_action_block — the laugh arms INSIDE this line)
+    t2.bind_para(Some((2628, 2661)), None);
+    t2.stamp_for(&cmd(7, &[6]), false);
+    t2.text_crossed();
+    t2.close_line(true);
+    assert_eq!(
+        t2.lines.last().unwrap().voice_open,
+        Some(2628),
+        "the arming line's own voice is not blocked"
+    );
+}

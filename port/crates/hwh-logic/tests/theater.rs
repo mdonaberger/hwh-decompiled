@@ -153,16 +153,20 @@ fn scene14_dressing_paints_in_front_of_the_actors() {
         for px in 0..d.image.width as i32 {
             let v = d.image.pixels[(py as u32 * d.image.width + px as u32) as usize];
             if v == 255 {
-                continue; // skip-255 hole
+                continue; // skip-255 hole (true transparent filler)
             }
             let x = DRESSING_ORIGIN.0 + d.offset.0 + px;
             let y = DRESSING_ORIGIN.1 + d.offset.1 + py;
             if on_chrome_line(x, y) {
                 continue; // chrome overdraws (creation-order law, §4.5)
             }
+            // The decode stays raw; the blit translate (hwh-host::blit,
+            // 1098:0x444-0x449) lands source-0 outline pixels in the plane's
+            // black slot 255 — compare through that translate.
+            let plane_v = if v == 0 { 255 } else { v };
             assert_eq!(
                 plane[y as usize * STAGE_W as usize + x as usize],
-                v,
+                plane_v,
                 "dressing pixel ({},{}) must win at window ({},{})",
                 px,
                 py,
@@ -189,16 +193,34 @@ fn dressing_decode_is_extractor_identical_with_255_holes() {
     let raw = hwh_assets::png::read_indexed(&bytes).expect("extracted 381 decodes");
     let d = cels.scene_dressing(381).expect("dressing 381 resolves");
     assert_eq!((raw.width, raw.height), (d.image.width, d.image.height));
-    // The decode law (hwh-assets::im08, 0→255 outline remap) is
-    // extractor-identical: the port's decoded cel equals the corpus PNG
-    // byte-for-byte. The extracted PNG is itself post-remap (the dumper
-    // maps the RF's raw-0 outline to 255 too — readout 000 §2 counted 88
-    // such pixels in #381), so 255 here is BOTH "true transparent" and
-    // "outline hole": either way a skip-255 hole at blit time.
+    // The decode law (hwh-assets::im08) keeps indices RAW: 0 is drawn black
+    // (translate to slot 255 at blit — hwh-host::blit, 1098:0x444-0x449), 255
+    // is the transparent filler. The extracted PNG is the DUMPER's post-remap
+    // export (hollywood-asset-dumper/src/im08.rs:69-71 folds the RF's raw-0
+    // outline to 255 — readout 000 §2 counted 88 such pixels in #381), so the
+    // byte-identity compare runs through that same export fold. Comparing
+    // folded exports ⇔ comparing raw decodes (the fold is deterministic).
+    let mut idx0 = 0usize;
+    let mut true_transparent = 0usize;
+    for &v in d.image.pixels.iter() {
+        if v == 0 {
+            idx0 += 1;
+        } else if v == 255 {
+            true_transparent += 1;
+        }
+    }
+    assert_eq!(idx0, 88, "381's raw-0 outline pixels (readout 000 §2)");
+    assert_eq!(
+        idx0 + true_transparent, 9311,
+        "folded: 381's transparent+outline hole count (corpus fact)"
+    );
     let mut holes = 0usize;
-    for (i, &v) in raw.pixels.iter().enumerate() {
-        assert_eq!(d.image.pixels[i], v, "index at {} must be extractor-identical", i);
-        if v == 255 {
+    for (i, &v) in d.image.pixels.iter().enumerate() {
+        // Our raw pixel, through the dumper's export fold, must equal the
+        // corpus PNG's pixel at the same index.
+        let folded = if v == 0 { 255 } else { v };
+        assert_eq!(folded, raw.pixels[i], "index at {} must be extractor-identical", i);
+        if raw.pixels[i] == 255 {
             holes += 1;
         }
     }

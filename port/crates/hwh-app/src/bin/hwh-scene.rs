@@ -78,7 +78,9 @@ impl App {
 /// Index-plane blit: the FUN_10f0_3e52/3ef8 blit-law analogue for P0
 /// (static placement only; sprite_renderer.cpp:14-15, 99-103). `skip` is
 /// the transparent index — Some(255) for actor cels (Im08 law), None for
-/// opaque background cels.
+/// opaque background cels. Source 0 is translated to the plane's black
+/// slot 255 on write (engine sprite translate, 1098:0x444-0x449; the
+/// decode stays raw — hwh-assets/src/im08.rs).
 fn blit(dst: &mut [u8], img: &Im08Image, x0: i32, y0: i32, skip: Option<u8>) {
     for row in 0..img.height as i32 {
         let dy = y0 + row;
@@ -94,7 +96,7 @@ fn blit(dst: &mut [u8], img: &Im08Image, x0: i32, y0: i32, skip: Option<u8>) {
             if dx < 0 || dx >= STAGE_W as i32 {
                 continue;
             }
-            dst[dy as usize * STAGE_W as usize + dx as usize] = v;
+            dst[dy as usize * STAGE_W as usize + dx as usize] = if v == 0 { 255 } else { v };
         }
     }
 }

@@ -109,25 +109,47 @@ pub fn apply(
                 num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 3 })?,
                 num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 3 })?,
             );
-            // The op-15→op-3 walk-in (readout 002 §1): a pending op-15 walk
-            // start for THIS slot arms ONE glide `from = op-15 (x,y)
-            // (ABSOLUTE)` → `to = (x,y)` across WALK_TICKS, starting at the
-            // walk line's ARRIVAL (the sequential executor's cursor —
-            // golden glide [3615,3660): P13 arrival 3614; the v0 law keyed
-            // the start off the LUT window (window.start − 60), which was
-            // oracle stamping — deleted with R1'). The walk materialization
-            // stores the UNSET facing marker in field35 — the +50 arm is ON
-            // from materialization and no op-4 facing (0/1/2) ever equals
-            // it (readout 002 §2, `1050:1fd7`). Without a pending walk
-            // start this stays the v0 absolute move.
+            // LAW #7 — THE MOVE TWEEN (MAIN16 stepper `1178:0624`, tickets/016
+            // §33i/§33k, WALK_STEPPER_SPEC.md §6): EVERY op-3 moves through
+            // the walk stepper — N = trunc(dist/speed) steps, one per tick,
+            // `x_i = x0 + (x1−x0)·i/N` (C truncation, endpoint exact,
+            // LINEAR). The op-15→op-3 walk-in (readout 002 §1) arms the
+            // glide `from = op-15 (x,y) (ABSOLUTE)` at the walk line's
+            // ARRIVAL (the op-15's stamp — golden walk-in shape); a LONE
+            // op-3 (no op-15 — the owner's side-by-side: Susan's
+            // (326,30)→(247,9) tweens, N=10) arms the same stepper from the
+            // actor's DRAWN position (a live glide's current step, else the
+            // stored stage position). The former WALK_TICKS=45 was a fitted
+            // constant for the op-15 pair window — the stepper law
+            // supersedes it (demo walk-in N=15, golden glide start 3615
+            // unchanged; the walk-in LEAD pacing lives in
+            // timeline::WALK_LEAD_TICKS, untouched). The walk
+            // materialization stores the UNSET facing marker in field35 —
+            // the +50 arm is ON from materialization and no op-4 facing
+            // (0/1/2) ever equals it (readout 002 §2, `1050:1fd7`).
             let pending = state.pending_walk.take().filter(|p| p.slot == slot);
-            let glide = pending.map(|p| crate::state::Glide {
+            let (from, start) = match &pending {
+                Some(p) => ((p.x, p.y), p.stamp),
+                None => {
+                    let drawn = state
+                        .glides
+                        .iter()
+                        .find(|g| g.slot == slot)
+                        .map(|g| g.position_at(tick))
+                        .or_else(|| {
+                            state.actors.get(&slot).map(|a| (a.x as i32, a.y as i32))
+                        })
+                        .unwrap_or((x as i32, y as i32));
+                    ((drawn.0 as i16, drawn.1 as i16), tick)
+                }
+            };
+            let glide = crate::state::Glide {
                 slot,
-                from: (p.x, p.y),
+                from,
                 to: (x, y),
-                start: p.stamp,
-                ticks: crate::state::WALK_TICKS,
-            });
+                start,
+                ticks: crate::state::stepper_ticks(from, (x, y)),
+            };
             {
                 let a = state.actor_mut(slot, (x, y));
                 a.x = x;
@@ -136,10 +158,8 @@ pub fn apply(
                     a.mat_facing = crate::state::WALK_MAT_FACING;
                 }
             }
-            if let Some(g) = glide {
-                state.glides.retain(|g| g.slot != slot);
-                state.glides.push(g);
-            }
+            state.glides.retain(|g| g.slot != slot);
+            state.glides.push(glide);
             recompose(state, cels, host);
             queue_actor_rect(host, x, y)?;
         }
@@ -214,10 +234,26 @@ pub fn apply(
             // ACTION-CLEAR law (readout 000 §3.3, ticket 001): a state op
             // for the char clears the active action — the op's ARRIVAL
             // clears even when the mood VALUE is dropped by the arm law.
-            state.actor_mut(slot, (0, 0)).action = None;
+            // THE SAME-TICK CLEAR LAW (scout-gusdiff §d): when the op
+            // actually cleared a LIVE action it must RECOMPOSE in the same
+            // tick — an op-1 armed at this stamp leaves its first action
+            // frame in the host buffer, and the engine never shows it
+            // (ActionSequence::runStage executes the whole sequence before
+            // the runner's first timed SetCel post, `1178:0501-0519`; an
+            // armed-then-cleared-within-one-tick action is disarmed before
+            // its first visible frame — golden Dr X f268-271, zero body
+            // changes after the op-2). Without the recompose the stale
+            // action frame IS the tick's video write (bioclass 1157 /
+            // 2072 / 3920 / 4387). A cleared-nothing op-2 keeps the v0
+            // silence (the mood value lands on the next recompose — the
+            // golden f077→f079 eye swap, one tick later, unchanged).
+            let cleared = state.actor_mut(slot, (0, 0)).action.take().is_some();
             if state.line_armed_moods.insert(slot) {
                 let a = state.actor_mut(slot, (0, 0));
                 a.mood = mood;
+            }
+            if cleared {
+                recompose(state, cels, host);
             }
         }
         4 => {
@@ -249,9 +285,18 @@ pub fn apply(
         19 => {
             let slot = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 19 })?;
             let st = num(&cmd.args, 1).ok_or(ApplyError::Malformed { op: 19 })?;
-            let a = state.actor_mut(slot, (0, 0));
-            a.state = st;
-            a.action = None; // state op clears the action (ticket 001)
+            let cleared = {
+                let a = state.actor_mut(slot, (0, 0));
+                a.state = st;
+                a.action.take().is_some()
+            };
+            // THE SAME-TICK CLEAR LAW (scout-gusdiff §d — see op 2): a
+            // cleared live action recomposes in the op's own tick, so the
+            // op-1's stale action frame never reaches the video write
+            // (bioclass 3920 = Gus `<<1 1 9>><<2 1 4>>`-class pairs).
+            if cleared {
+                recompose(state, cels, host);
+            }
         }
         // ---- event ops --------------------------------------------------
         5 => {
@@ -271,24 +316,29 @@ pub fn apply(
             let style = num(&cmd.args, 0).ok_or(ApplyError::Malformed { op: 9 })?;
             let alignment = num(&cmd.args, 2).ok_or(ApplyError::Malformed { op: 9 })?;
             let text_raw = cmd.args.get(1).cloned().ok_or(ApplyError::Malformed { op: 9 })?;
-            // The title SURFACE (readout 002 §1, ticket 003): display text =
-            // the unescaped token (HHI `\s`/`\0`/`\r` law), shown until the
-            // next RESTAGE replaces it — the measured law (ticket 002
-            // closure): the demo title1 ink stands ticks 0..1020 and clears
-            // EXACTLY at the 1035 restage; title2 3180..3240 clears at the
-            // op18-20 restage; 005's title stands to its 384 restage
-            // (golden band-ink scans, evidence/002). TITLE_HOLD_TICKS stays
-            // the LINE COMPLETION law (timeline.rs pacing), NOT the visible
-            // window. Styles 2/4 are metrically identical in this corpus
-            // ([VERIFY] beyond {2,4}); alignment 0 = centered is the only
-            // observed value. The visible window (ticket 002 closure — the
-            // measured law): a title with TEXT AFTER it clears at the R3
-            // hold 60 (the demo T1 — golden f00005/t450 shows the band
-            // clear while its restage sits at 1035); every text-less title
-            // PERSISTS until the next restage (005 T1 0..384; THE END to
-            // the capture end — 25 golden frames ≫ the 15-frame hold;
-            // demo T2 to the 3240 restage). The 60-tick TITLE_HOLD_TICKS
-            // stays the line-COMPLETION pacing law.
+            // The title SURFACE (readout 002 §1, ticket 003 + scout-fseriallaws
+            // LAW #1): display text = the unescaped token (HHI
+            // `\s`/`\0`/`\r` law). THE TITLE'S LIFETIME IS ITS LINE'S: the
+            // overlay is visible from its stamp until the executor advances
+            // past its line — the next line unit's arrival (the title
+            // line's `LineRec.completion`, bound by the walk at close_line
+            // below). Corpus anchors: bioclass T1 clears at its bed-gated
+            // line completion 391 (the original's measured clear, ±the
+            // sound-length delta); demo T2 at 3240 = the next line's
+            // arrival (golden title2 3180..3240 EXACT — the "cleared at
+            // the restage" and "cleared at the next line's arrival"
+            // readings coincide there). A title with TEXT AFTER it (the
+            // R3 inline-text case — demo/005 T1) keeps the stamp+60 hold
+            // (`line_text_after`). A title in the play's FINAL line — no
+            // next line unit ever arrives — persists (demo THE END, 25
+            // golden frames): the sentinel below is PROVISIONAL, kept only
+            // for that final-line case, replaced by the line completion
+            // otherwise (the walk's close_line arm). A restage also clears
+            // (state.rs:551-553, golden f00114 t3255). TITLE_HOLD_TICKS=60
+            // stays the tail-title line-COMPLETION pacing law (timeline.rs
+            // :914, :941), never the visible window. Styles 2/4 are
+            // metrically identical in this corpus ([VERIFY] beyond {2,4});
+            // alignment 0 = centered is the only observed value.
             let until = if state.line_text_after {
                 tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS)
             } else {
@@ -751,12 +801,21 @@ pub fn walk_play_opt(
     // "snapshot the walk's start/mid/end ticks" — the armed walk-in's own
     // three probes go through the progress callback even off the 15-grid).
     let mut surfaced_glides: std::collections::HashSet<(i16, u16)> = Default::default();
+    // Live-action ends already given a surface tick (LAW #6 site 2 — the
+    // END/RESTORE evidence frame; dedup per (slot, end)).
+    let mut surfaced_actions: std::collections::HashSet<(i16, u16)> = Default::default();
 
     // ---- the LINE UNITS -------------------------------------------------
     // Split each chunk's segments at op-7 boundaries (an op-7 STARTS a
     // line; the commands before the first op-7 are the chunk-head line).
-    for chunk in play.chunks() {
-        let attached = para_texts(chunk);
+    // THE FLAT SPAN TABLE (chunk index, ls, le) — collected up front so the
+    // walk knows each line's finality: LAW #1 binds a NON-final line's
+    // title overlay to that line's completion at close_line, and the
+    // FINAL line's title persists (demo THE END — no next line ever
+    // arrives).
+    let chunks: Vec<&hwh_hhi::Chunk> = play.chunks().collect();
+    let mut line_spans: Vec<(usize, usize, usize)> = Vec::new();
+    for (ci, chunk) in chunks.iter().enumerate() {
         // ---- the LINE UNITS ----
         // Split at every op 7 (an op 7 STARTS a line) AND after any
         // op 18/16 that follows blocking content (meaningful text, a title
@@ -815,10 +874,42 @@ pub fn walk_play_opt(
         if ls < segs.len() {
             ranges.push((ls, segs.len()));
         }
-        let line_ranges = ranges;
-
-        for (ls, le) in line_ranges {
-            // ---- line classification + binding --------------------------
+        line_spans.extend(ranges.into_iter().map(|(ls, le)| (ci, ls, le)));
+    }
+    // LAW #1's persist discriminator: a later line carries BLOCKING CONTENT
+    // when it would advance the executor — meaningful text, an op-7
+    // (para/beat head), a title, an exit/visibility op-16, a stage op-18,
+    // a soundtrack bed, or a stage/move/state op. A line of bare one-shot
+    // op-5 riders (async, zero visual cost — the demo's trailing
+    // 857/1111) does NOT: a title whose every later line is such riders
+    // PERSISTS (demo THE END stands to capture end — 25 golden frames —
+    // even though a rider line unit follows it).
+    let line_content: Vec<bool> = line_spans
+        .iter()
+        .map(|&(ci, ls, le)| {
+            let segs = &chunks[ci].segments;
+            segs[ls..le].iter().any(|seg| match seg {
+                Segment::Text(bytes) => {
+                    bytes.iter().any(|&b| b >= 0x20 && b != b'\r' && b != b'\n')
+                }
+                Segment::Command(c) => match c.op {
+                    5 => c
+                        .args
+                        .first()
+                        .and_then(|a| a.parse::<i16>().ok())
+                        .map(crate::timeline::is_soundtrack)
+                        .unwrap_or(false),
+                    17 | 8 | 12 | 14 => false,
+                    _ => true,
+                },
+            })
+        })
+        .collect();
+    for (li, &(ci, ls, le)) in line_spans.iter().enumerate() {
+        let chunk = chunks[ci];
+        let attached = para_texts(chunk);
+        let segs = &chunk.segments;
+        // ---- line classification + binding --------------------------
             let op7_si = segs[ls..le].iter().position(|seg| {
                 matches!(seg, Segment::Command(c) if c.op == 7)
             }).map(|p| p + ls);
@@ -850,6 +941,27 @@ pub fn walk_play_opt(
             };
             let para_line = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
             timeline.begin_line(para_line);
+            // LAW #6 — THE SEQUENTIAL EXECUTOR'S ACTN JOB: a live op-1
+            // action is a FINITE stage job (it self-terminates at
+            // fire + total_ticks — the runner posts all frames in one pass,
+            // `1178:0501-0519`, each SetCel 6 ticks `1020:1b35`); a speech
+            // para is an INDEFINITE job that QUEUES BEHIND it
+            // (FUN_1160_047c main16_raw.c:32044 books the per-op durations;
+            // the pump drains jobs in order, FUN_1158_2daa +0x92
+            // main16_raw.c:30228-30242). The snapshot is taken at the line's
+            // BEGIN: the arming line's own voice is NOT blocked (an op-1 at
+            // its head fires under its own para — the corpus books that
+            // speech and action concurrently, scout [VERIFY] kept), every
+            // LATER line's voice open waits the live ends out. bioclass
+            // instances (current-tree stamps): Gary's laugh @2628 (ACTN
+            // 1605 = 72 ticks) holds Susan's 2661 reply open to 2700; Gus's
+            // `<<1 1 8>>` @4387 (ACTN 1108 = 156 ticks) holds line 22's
+            // 4422 open to 4543. The VISUAL pacing never moves — the
+            // block rides the voice open (and the injected rebase rides
+            // the voice open, so the para's caption/mouth/audio shift with
+            // it).
+            timeline
+                .set_line_action_block(state.live_action_block(timeline.tick()));
             // The line's text identity (the audio surface matches manifest
             // cues by it; the walk's own binding laws are unchanged).
             if let Some((_, text)) = &line_text {
@@ -1066,6 +1178,32 @@ pub fn walk_play_opt(
                         }
                     }
                 }
+                // LAW #6 site 2 — THE CONTINUOUS SURFACE: every LIVE
+                // action's end tick (fire + total) joins the snapshot
+                // surface, so the END/RESTORE lands at its true tick on the
+                // frame timeline even between command stamps (the engine's
+                // per-tick drain restores the stance at fire+total —
+                // hh16_raw.c:7187-7580; quantizing expiry to the next
+                // COMMAND stamp held the scout's laugh pose long past its
+                // end). The video surface (every tick) already carries the
+                // tick — the insert dedups; a sparse --frames surface gains
+                // exactly the restore evidence frame.
+                for a in state.actors.values() {
+                    if let (Some(act), Some(fire)) = (&a.action, a.action_fire) {
+                        if state.last_tick.wrapping_sub(fire) as u32 >= act.total_ticks {
+                            continue;
+                        }
+                        let end =
+                            fire.wrapping_add(act.total_ticks.min(u16::MAX as u32) as u16);
+                        if surfaced_actions.insert((a.slot, end)) {
+                            if let Err(pos) = surface.binary_search(&end) {
+                                if pos >= surface_pos {
+                                    surface.insert(pos, end);
+                                }
+                            }
+                        }
+                    }
+                }
                 progress(
                     WalkProgress::Command { index, tick, cmd },
                     host.frame(),
@@ -1075,10 +1213,33 @@ pub fn walk_play_opt(
                 index += 1;
             }
             timeline.close_line(para_line);
+            // LAW #1 — THE TITLE'S LIFETIME IS ITS LINE: a text-less title
+            // armed the persist sentinel at its op-9; when a LATER line
+            // with blocking content exists, the sentinel is replaced with
+            // this line's own completion (the next content line unit's
+            // arrival — the executor advancing past the title's line).
+            // bioclass T1: the bed-gated completion 391 (the original's
+            // measured clear is frame 386 — the sound-length delta); demo
+            // T2: 3240 = the golden clear (its restage lands on the same
+            // tick, both readings coincide). A title whose every later
+            // line is bare async riders — or the play's actual last line —
+            // keeps the sentinel (demo THE END, 25 golden frames). The R3
+            // inline-text titles never carry the sentinel (stamp+60 at
+            // the op-9) — untouched.
+            let later_content = line_content[li + 1..].iter().any(|&c| c);
+            if later_content {
+                let completion = timeline.lines.last().map(|rec| rec.completion);
+                if let (Some((_, until)), Some(completion)) =
+                    (state.title_active.as_mut(), completion)
+                {
+                    if *until == crate::timeline::TITLE_PERSIST_TICKS {
+                        *until = completion;
+                    }
+                }
+            }
             // The executor's computed window stays on the timeline (the
             // op-1 law reads it there); the MOUTH arm happened at the op-7
             // (the v0 surface law — the in-line snapshots consume it).
-        }
     }
     // Post-loop drain: surface ticks after the LAST command's stamp are
     // still the snapshot surface — the walk contract is progress at

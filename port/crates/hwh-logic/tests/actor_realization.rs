@@ -1,8 +1,9 @@
 //! Actor-realization gates (ticket 001, readout 000): the POSE-variant
 //! resolver rows incl. the op-4 +50 arm, the speech-bound mouth driver's
-//! per-tick table at the readout §4 discriminating ticks, and the
-//! op-15/op-3 walk-in glide. law: cel_resolution.rs (POSE_VARIANTS),
-//! mouth.rs (the SVTTS-absent per-word law), state.rs (WALK_TICKS/Glide),
+//! per-tick table at the readout §4 discriminating ticks, and the op-15/op-3
+//! walk-in glide + the lone-op-3 stepper. law: cel_resolution.rs
+//! (POSE_VARIANTS), mouth.rs (the SVTTS-absent per-word law), state.rs
+//! (WALK_SPEED/stepper_ticks/Glide — LAW #7, MAIN16 `1178:0624`),
 //! dispatch.rs (the walk's surface + arm).
 
 mod common;
@@ -182,7 +183,8 @@ fn lilly_overlay_cels_decode_at_their_own_anchors() {
 }
 
 // ---------------------------------------------------------------------------
-// The op-15/op-3 walk-in (readout §3.3): the 45-tick linear glide.
+// The op-15/op-3 walk-in + the lone op-3 (LAW #7): the stepper glide,
+// N = trunc(dist/speed) steps, one per tick, endpoint exact.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -218,16 +220,28 @@ fn walk_in_glides_from_the_absolute_start_to_the_landing() {
     assert_eq!((state.actors[&3].x, state.actors[&3].y), (115, 50));
     assert_eq!(state.glides.len(), 1, "the op-15/op-3 pair armed one glide");
     let g: &Glide = &state.glides[0];
+    // LAW #7 (MAIN16 `1178:0624`): N = trunc(dist/speed) — dist
+    // √(122²+4²) = 122.07, speed 8 → N = 15. The demo crosscheck the
+    // scout pinned (WALK_STEPPER_SPEC.md §6); the fitted WALK_TICKS=45
+    // modeled the walk-in's +60 lead, not the step count.
     assert_eq!(
         (g.slot, g.from, g.to, g.start, g.ticks),
-        (3, (237, 54), (115, 50), 3615, hwh_logic::WALK_TICKS)
+        (3, (237, 54), (115, 50), 3615, 15)
     );
-    assert_eq!(hwh_logic::WALK_TICKS, 45, "golden 3615→3660 (readout 002 §1)");
-    // start / mid / end positions (linear), then hold.
+    assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed [VERIFY per-actor]");
+    assert_eq!(hwh_logic::stepper_ticks((237, 54), (115, 50)), 15);
+    assert_eq!(
+        hwh_logic::stepper_ticks((326, 30), (247, 9)),
+        10,
+        "Susan's corpus move (bioclass): dist √6682 ≈ 81.7 → N = 10"
+    );
+    // start / mid / end positions (the stepper's integer per-tick schedule,
+    // C truncation — x_i = x0 + (x1−x0)·i/N), then hold; endpoint EXACT.
     assert_eq!(g.position_at(3615), (237, 54));
-    assert_eq!(g.position_at(3637), (237 - 122 * 22 / 45, 54 - 4 * 22 / 45));
-    assert_eq!(g.position_at(3660), (115, 50));
-    assert_eq!(g.position_at(3661), (115, 50), "hold past the end");
+    assert_eq!(g.position_at(3622), (237 - 122 * 7 / 15, 54 - 4 * 7 / 15));
+    assert_eq!(g.position_at(3629), (237 - 122 * 14 / 15, 54 - 4 * 14 / 15));
+    assert_eq!(g.position_at(3630), (115, 50), "step N lands exactly on `to`");
+    assert_eq!(g.position_at(3631), (115, 50), "hold past the end");
     // The walk materialization stores the UNSET facing marker, so the +50
     // arm is ON from materialization (readout 002 §2, `1050:1fd7`).
     assert_eq!(state.actors[&3].mat_facing, hwh_logic::WALK_MAT_FACING);
@@ -240,12 +254,59 @@ fn walk_in_glides_from_the_absolute_start_to_the_landing() {
 }
 
 #[test]
+fn lone_op3_arms_the_same_stepper_from_the_drawn_position() {
+    // LAW #7's lone-op-3 arm (the owner's side-by-side: the original
+    // TWEENS Susan's lone `<< 3 5 247 9 >>` — bioclass, from (326,30)):
+    // the op-15 pair is gone, the glide runs from the actor's CURRENT
+    // stage position over the SAME stepper count. dist √(79²+21²) ≈ 81.7
+    // → N = 10 ticks.
+    let a = assets();
+    let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
+    let mut cels = CelResolver::new(&a);
+    let mut events = EventLog::new();
+    let mut state = EngineState::new();
+    state.restage(&hwh_host::Shot {
+        scene_id: 36,
+        actors: vec![hwh_host::Placement {
+            slot: 5,
+            x: 326,
+            y: 30,
+            z: 1,
+            pose: 0,
+            mood: 0,
+        }],
+    });
+    apply(&cmd(3, &[5, 247, 9]), 2975, &mut state, &mut events, &mut cels, &mut host)
+        .expect("lone op 3");
+    let g: &Glide = &state.glides[0];
+    assert_eq!(
+        (g.slot, g.from, g.to, g.start, g.ticks),
+        (5, (326, 30), (247, 9), 2975, 10),
+        "the lone op-3 walks the stepper from the stored position"
+    );
+    // A SECOND op-3 while the glide is live re-arms from the DRAWN
+    // position (the engine books the new move job from the thing's current
+    // spot, not the previous target).
+    apply(&cmd(3, &[5, 323, 26]), 2979, &mut state, &mut events, &mut cels, &mut host)
+        .expect("chained op 3");
+    let g2: &Glide = &state.glides[0];
+    let expect_x = 326 - (326 - 247) * 4 / 10;
+    let expect_y = 30 - (30 - 9) * 4 / 10;
+    assert_eq!(g2.from, (expect_x as i16, expect_y as i16), "step i=4 of the live glide");
+    assert_eq!(
+        (g2.to, g2.start, g2.ticks),
+        ((323, 26), 2979, 3),
+        "the new job walks from the drawn spot: dist √(28²+4²) ≈ 28.3 → N = 3"
+    );
+}
+
+#[test]
 fn glide_starts_at_the_walk_line_arrival_not_the_op_stamp() {
     // Readout 002 §1 (sequential form — ticket 001): the op-15/op-3 pair
     // arms ONE glide starting at the walk line's ARRIVAL (the executor's
-    // cursor; golden P13: arrival 3614, glide [3614, 3659) — the v0 law
-    // keyed the start off the LUT window, which was oracle stamping).
-    // Direct-apply form: the op-15's own stamp IS the arrival.
+    // cursor; the v0 law keyed the start off the LUT window, which was
+    // oracle stamping). Direct-apply form: the op-15's own stamp IS the
+    // arrival.
     let a = assets();
     let mut host = HeadlessHost::new(hwh_host::Palette::from_realized(a.realized()));
     let mut cels = CelResolver::new(&a);
@@ -278,8 +339,10 @@ fn op15_pairing_breaks_at_a_new_para_line_and_restage_clears_glides() {
     });
     // Same-line pair (no op-7 between) = the glide (see the walk-in test).
     // A NEW PARA LINE breaks the pairing (readout §3.3: the walk-in is a
-    // same-line pair): the op-7 clears the pending, the later op-3 is the
-    // plain v0 absolute move.
+    // same-line pair): the op-7 clears the pending, and the later op-3 is
+    // a LONE move — which under LAW #7 still arms the stepper, from the
+    // actor's stored position (Matt stands at the op-15's (237,54)):
+    // dist √(122²+4²) → N = 15.
     apply(&cmd(15, &[3, 237, 54, 0]), 10, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 15");
     assert_eq!((state.actors[&3].x, state.actors[&3].y), (237, 54));
@@ -289,7 +352,11 @@ fn op15_pairing_breaks_at_a_new_para_line_and_restage_clears_glides() {
     apply(&cmd(3, &[3, 115, 50]), 10, &mut state, &mut events, &mut cels, &mut host)
         .expect("op 3 after the break");
     assert_eq!((state.actors[&3].x, state.actors[&3].y), (115, 50));
-    assert_eq!(state.glides.len(), 0, "unpaired op-3 stays the v0 move");
+    assert_eq!(
+        (state.glides[0].from, state.glides[0].to, state.glides[0].start, state.glides[0].ticks),
+        ((237, 54), (115, 50), 10, 15),
+        "the lone op-3 arms the stepper from the stored position (pairing still broken)"
+    );
     // restage clears any armed movement (the engine's composite reset)
     apply(&cmd(15, &[3, 10, 0, 0]), 30, &mut state, &mut events, &mut cels, &mut host).expect("15");
     apply(&cmd(3, &[3, 50, 0]), 30, &mut state, &mut events, &mut cels, &mut host).expect("3");
@@ -460,10 +527,13 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
         },
     )
     .expect("walk");
-    // The glide's own probe ticks are SEQUENTIAL now (the executor's glide
-    // [3614, 3659) — 1 tick off the golden grid, the P13 arrival Δ−1): the
-    // walk surfaces start/mid/end 3614/3636/3659 (ticket 001).
-    for t in [3585u16, 3614, 3615, 3630, 3636, 3645, 3659, 3660, 3675, 3720, 3765] {
+    // The glide's own probe ticks are the STEPPER's schedule (LAW #7,
+    // MAIN16 `1178:0624`): N = trunc(√(122²+4²)/8) = 15 steps from the
+    // P13 arrival 3614 — start/mid/end probes 3614/3621/3629, one step
+    // per tick, endpoint EXACT at 3629. (The former 45-tick fitted
+    // WALK_TICKS window modeled the walk-in's +60 lead, not the step
+    // count; the lead pacing lives in timeline::WALK_LEAD_TICKS.)
+    for t in [3585u16, 3614, 3615, 3621, 3629, 3630, 3645, 3660, 3675, 3720, 3765] {
         assert!(frames.contains_key(&t), "school surface frame at {t} missing");
     }
 
@@ -488,29 +558,29 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
     // NO Matt ink at 3585 (≤3614): the anchor frame's own diff is empty by
     // construction; the law is that 3615 is the FIRST ink tick.
     let b3615 = new_ink_bbox(&frames[&3615]).expect("glide ink onsets at 3615");
-    let b3630 = new_ink_bbox(&frames[&3630]).expect("glide ink at 3630");
-    let b3645 = new_ink_bbox(&frames[&3645]).expect("glide ink at 3645");
-    let b3660 = new_ink_bbox(&frames[&3660]).expect("glide ink at 3660");
+    let b3621 = new_ink_bbox(&frames[&3621]).expect("glide ink at 3621 (stepper step 7)");
+    let b3629 = new_ink_bbox(&frames[&3629]).expect("glide ink at 3629 (stepper landing)");
     // Matt enters from the RIGHT moving LEFT: the 3615 ink lies entirely
-    // right of the 3660 ink (golden bboxes 389-414 vs 248-301 — readout
-    // 002 §4; the port's full-cel boxes overlap at 3630/3645, so the
-    // monotone discriminator is the LEFT EDGE decreasing every frame).
+    // right of the landing ink (golden bboxes 389-414 vs 248-301 — readout
+    // 002 §4; the port's full-cel boxes overlap mid-glide, so the
+    // monotone discriminator is the LEFT EDGE decreasing every step).
     assert!(
-        b3615.0 > b3660.1,
-        "3615 ink {b3615:?} must sit right of the 3660 ink {b3660:?}"
+        b3615.0 > b3629.1,
+        "3615 ink {b3615:?} must sit right of the 3629 landing ink {b3629:?}"
     );
     assert!(
-        b3615.0 > b3630.0 && b3630.0 > b3645.0 && b3645.0 > b3660.0,
-        "the glide's left edge must decrease 3615→3660: {b3615:?} {b3630:?} {b3645:?} {b3660:?}"
+        b3615.0 > b3621.0 && b3621.0 > b3629.0,
+        "the stepper's left edge must decrease 3615→3621→3629: {b3615:?} {b3621:?} {b3629:?}"
     );
-    // Static from 3660: the frame stops changing outside the P13 mouth
-    // box (the mouth opens at the window start 3675 — the para-window law,
-    // unchanged; golden measured (316,132) bbox → probed with margin) AND
-    // outside the EXPR eye rect: the op-2 3|4 at the P13 arrival arms
-    // mood 4, whose w1 row is eye cel 13467 (19×18, RF anchor (101,38)) —
-    // the ARMED +50 twin, riding the same base as his 13152 body (law 9) —
-    // at the walk-in landing (115,50) → window (275,102). A lawful
-    // overlay draw, not motion (readout-1653/000 §4).
+    // Static from the landing (3629 — step N is `to` EXACT): the frame
+    // stops changing outside the P13 mouth box (the mouth opens at the
+    // window start 3675 — the para-window law, unchanged; golden measured
+    // (316,132) bbox → probed with margin) AND outside the EXPR eye rect:
+    // the op-2 3|4 at the P13 arrival arms mood 4, whose w1 row is eye cel
+    // 13467 (19×18, RF anchor (101,38)) — the ARMED +50 twin, riding the
+    // same base as his 13152 body (law 9) — at the walk-in landing
+    // (115,50) → window (275,102). A lawful overlay draw, not motion
+    // (readout-1653/000 §4).
     let in_mouth = |x: usize, y: usize| (300..=340).contains(&x) && (118..=155).contains(&y);
     let in_eye = |x: usize, y: usize| (265..=298).contains(&x) && (98..=124).contains(&y);
     for t in [3675u16, 3690, 3720] {
@@ -521,14 +591,14 @@ fn walk_in_tracks_the_golden_right_to_left_glide() {
                     continue;
                 }
                 let i = y * sw + x;
-                if (frames[&3660][i] as i32 - frames[&t][i] as i32).abs() > 40 {
+                if (frames[&3629][i] as i32 - frames[&t][i] as i32).abs() > 40 {
                     diff += 1;
                 }
             }
         }
         assert_eq!(
             diff, 0,
-            "static from 3660 (t{t} moved {diff}px outside the mouth/eye boxes)"
+            "static from the 3629 landing (t{t} moved {diff}px outside the mouth/eye boxes)"
         );
     }
 }

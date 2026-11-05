@@ -43,8 +43,12 @@ fn cel(width: u32, height: u32, fill: u8) -> Im08Image {
     Im08Image {
         width,
         height,
+        anchor_x: 0,
+        anchor_y: 0,
         pixels: vec![fill; (width * height) as usize],
+        row_bytes: (width as usize + 3) & !3,
         transparent_index: Some(255),
+        mask: None,
     }
 }
 
@@ -52,8 +56,12 @@ fn dots(w: u32, h: u32, at: &[(u32, u32, u8)]) -> Im08Image {
     let mut img = Im08Image {
         width: w,
         height: h,
+        anchor_x: 0,
+        anchor_y: 0,
         pixels: vec![255; (w * h) as usize],
+        row_bytes: (w as usize + 3) & !3,
         transparent_index: Some(255),
+        mask: None,
     };
     for &(x, y, v) in at {
         img.pixels[(y * w + x) as usize] = v;

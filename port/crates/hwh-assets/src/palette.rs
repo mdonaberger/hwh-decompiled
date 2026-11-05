@@ -69,8 +69,9 @@ fn manhattan(a: Rgb, b: Rgb) -> i32 {
 /// Realize the palette: swap the 18 reserved system colors into their canonical
 /// slots via nearest-match, mirroring the engine's FUN_10f8_05e4 / FUN_10f8_048c.
 ///
-/// Returns a new 256-entry palette. The caller then maps sprite pixel index 0
-/// to slot 255 (see im08::decode) so outlines render black.
+/// Returns a new 256-entry palette. The blit then translates sprite source
+/// index 0 to the black slot 255 (engine sprite transfer, 1098:0x444-0x449 —
+/// hwh-host/src/blit.rs) so outlines render black; the decode stays raw.
 pub fn realize(clut: &[Rgb; 256]) -> [Rgb; 256] {
     let mut pal = *clut;
     let targets = reserved_targets();
