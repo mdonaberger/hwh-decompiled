@@ -240,3 +240,28 @@ screen); clippy 0; workspace full suite green at wrap. GUI smoke note:
 the first full-screen capture caught the user's fullscreen Firefox; the
 valid capture raises the window first (System Events frontmost), then
 screencaptures.
+
+## 2026-11-05 serial timing laws (scout-fseriallaws + scout-gusdiff §d)
+
+Three serial-executor laws landed in hwh-logic (readout
+.omc/org/20261104-2119/readouts/serial.md): (1) the op-9 title overlay is
+bounded by its LINE — R3 stamp+60 with inline text after, otherwise the
+line's own completion bound at close_line, persist sentinel only where no
+later content line exists (005's THE END; the demo's "THE END" was the
+scout's conflation — the demo has two titles total); (2) the ACTN job
+blocks the NEXT line's voice open (Timeline::set_line_action_block +
+EngineState::live_action_block — bioclass laugh @2628 holds Susan's reply
+2661→2700; the arming line's own voice is not blocked), and every live
+action's fire+total joins the walk surface so the END/RESTORE lands at its
+true tick on any surface; (3) every op-3 walks the MAIN16 stepper
+`1178:0624` — N = trunc(dist/8) via integer isqrt (state::stepper_ticks;
+WALK_TICKS=45 deleted as the fitted window constant) — the op-15 pair from
+its absolute start, a lone op-3 from the drawn position, chained op-3s
+re-arm from the live step; Susan's corpus move (326,30)→(247,9) = N=10.
+Plus scout-gusdiff §d: op-2/op-19 recompose when they actually clear a live
+action (the same-tick armed-then-cleared stale frame never reaches the
+video write; bioclass 1157/2072/3920/4387). Gates: workspace suite 475/0
+(clippy 0), demo first-shot PASS, demo walklog byte-identical to the
+golden TSV, demo render delta vs the pre-landing render = exactly 44
+frames [3615,3658] — Matt's glide tail, the stepper's intended demo delta;
+the 3240 title clear is byte-identical (both readings coincide there).
