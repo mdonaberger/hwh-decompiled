@@ -24,7 +24,30 @@ the run readout: `.omc/org/20261104-1609/readouts/001-task-recapture-vendor.md`)
 | `provenance/engine_pcm_*.wav` | the engine's own per-sentence PCM (the owner's A/B reference set; the port's fixed renders live in the run readout's wavs/) | humans |
 | `provenance/log_p*.txt` | the raw capture logs (per-event listings) | humans |
 
-## 2026-11-04 additions (run 20261104-1900)
+## 2026-11-05 additions (the rig rebuild + the capture queue)
+
+The /tmp rig was swept again; rebuilt from the pinned tarball
+(wine-stable-11.0_1-osx64.tar.xz, sha256 b50dc50e…, verified) at /tmp/b5
+with a CLEAN prefix — the law learned: an INTERRUPTED first wineboot
+poisons the prefix (drive_c missing → every winedbg child dies with
+`kernel32.dll c0000135` while plain `wine` still runs; rebuild from
+scratch, do not resume a half-boot). One wine at a time,
+`wineserver -k` + settle between runs; deferred bp (`set
+$CanDeferOnBPByAddr=1`) rides the DLL load. The re-captured jrich RING
+is byte-identical to the vendored pin (0ebdd743…) — the rig reproduces
+ground truth. sha256:
+
+- `engine_events_p00_jrich.bin` (305 events) `4084331f…`
+- `engine_pcm_p00_jrich.wav` `29ed5988…`
+- `provenance/engine_arena_p00_jrich_u1.txt` `1b0fb06b…`
+- `engine_ring_p00_hyphen.bin` (the `-`/`:`/`(`/`)` marker specimen,
+  "A well-known co-op: the test (a hard one).") `902817b1…`
+- `engine_events_p00_hyphen.bin` `8e23b3b3…`
+- `provenance/stageD_exit_seal.txt` (the stage-D-exit arena capture,
+  bp = the stage-E entry 0x1c00fd50 where `mov eax,[esp+4]` takes the
+  pushed ctx — TWO hits, both segments of the seal sentence)
+  `45144af4…`
+
 
 - `engine_*_p00_rrich.*`: captured on the same rig (the pristine binaries +
   Gcenx wine 11.0 at /tmp/b5) after a full wine-process kill (`pkill -9`
