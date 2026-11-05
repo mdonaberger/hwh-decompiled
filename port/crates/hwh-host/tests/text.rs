@@ -1,7 +1,7 @@
 //! Stage-6 text layer gates (ticket 003, readout 002 §1/§2): title and
-//! caption geometry on real composites, the carved-atlas identity fixture,
-//! and the draw-order positions (caption over chrome at stage 7; title
-//! behind the actors — CEO decision b, readout 003 §Evidence #7).
+//! caption geometry on real composites, the generated comic-atlas identity
+//! fixture, and the draw-order positions (caption over chrome at stage 7;
+//! title behind the actors — CEO decision b, readout 003 §Evidence #7).
 
 mod common;
 
@@ -23,19 +23,27 @@ fn solid(w: u32, h: u32, index: u8) -> hwh_assets::Im08Image {
     }
 }
 
-/// Readout 002 §1: carved title-1 law — ink cols 207..429, cap top 134,
-/// baseline 163, slot 53.
+/// Title-1 law — OWNER'S FACE SWAP re-baseline (the ticket-031/wave-2
+/// precedent, now for the op-9 TITLE: the owner's Comic Sans replaces the
+/// carved Times New Roman Bold carve; golden-frame IoU is meaningless for
+/// a new face — identity is the owner's ruling, the geometry is MEASURED):
+/// gen_comicsans_title_atlas.py (PIL size 45 — the measured 30-row cap
+/// match; OTF sha256 5084d5a4…) prints the law-pen extents for this exact
+/// string: Σadv2 630 → cols 161..475, cap top 134, baseline ink row 163
+/// (no descender), ink 3897 px at the law pen (pen₀ = 320 − Σadv/2 − 1.5
+/// px). The carved-face law (cols 207..429, baseline 163+1 repaired
+/// bottoms) belonged to the retired table. Slot purity and the real-line
+/// floor stay pinned (face-invariant).
 #[test]
 fn title1_geometry_matches_the_frame_pinned_table() {
     let mut fb = Framebuffer::new();
-    let ext = draw_title(&mut fb, "Friends Forever?", 134, None);
+    let ext = draw_title(&mut fb, "Friends Forever?", 134);
     assert_eq!(ext.first_row, 134, "cap top");
-    assert_eq!(ext.last_row, 164, "baseline (the repaired s/v bottoms — golden band 134..168)");
-    assert!(
-        (ext.first_col - 207).abs() <= 3 && (ext.last_col - 429).abs() <= 3,
-        "ink cols {}..{} vs golden 207..429",
-        ext.first_col,
-        ext.last_col
+    assert_eq!(ext.last_row, 163, "baseline ink row (no descender in the string)");
+    assert_eq!(
+        (ext.first_col, ext.last_col),
+        (161, 475),
+        "the generated comic advance law's centered line (gen law-pen print)"
     );
     let mut ink = 0;
     for &b in fb.plane() {
@@ -47,22 +55,25 @@ fn title1_geometry_matches_the_frame_pinned_table() {
     assert!(ink >= 1000, "a real line, not a stray glyph");
 }
 
-/// Readout 002 §1: carved title-2 law — ink cols 148..486, rows 134..168
-/// ('y' descender); the `\r` prefix draws nothing and advances nothing.
+/// Title-2 law — the same owner's face swap: gen law-pen print for
+/// "The Next Day At School..." — Σadv2 1050 → cols 56..568 (nearly the
+/// full 640 plane: the comic face is WIDER than the retired carve's
+/// 148..486), rows 134..175 ('y' descender — Comic Sans descends deep;
+/// the carve's 'y' reached only 168); the `\r` prefix draws nothing and
+/// advances nothing.
 #[test]
 fn title2_geometry_and_invisible_cr_prefix() {
     let mut fb_plain = Framebuffer::new();
-    let plain = draw_title(&mut fb_plain, "The Next Day At School...", 134, None);
+    let plain = draw_title(&mut fb_plain, "The Next Day At School...", 134);
     let mut fb_raw = Framebuffer::new();
-    let raw = draw_title(&mut fb_raw, "\rThe Next Day At School...\0", 134, None);
+    let raw = draw_title(&mut fb_raw, "\rThe Next Day At School...\0", 134);
     assert_eq!(plain, raw, "leading \\r and trailing \\0 must be invisible");
     assert_eq!(plain.first_row, 134, "cap top");
-    assert_eq!(plain.last_row, 168, "'y' descender");
-    assert!(
-        (plain.first_col - 148).abs() <= 3 && (plain.last_col - 486).abs() <= 3,
-        "ink cols {}..{} vs golden 148..486",
-        plain.first_col,
-        plain.last_col
+    assert_eq!(plain.last_row, 175, "'y' descender");
+    assert_eq!(
+        (plain.first_col, plain.last_col),
+        (56, 568),
+        "the generated comic advance law's centered line (gen law-pen print)"
     );
 }
 
@@ -106,52 +117,50 @@ fn caption_geometry_matches_the_frame_pinned_table() {
 }
 
 /// Extractor identity fixture: the committed title atlas module equals the
-/// evidence carve (glyph count, per-char dims + carved tops, advances).
+/// GENERATED comic table (glyph count, per-char dims + ink tops,
+/// HMTX advances) — the carved-atlas fixture it replaces pinned the
+/// retired Times New Roman Bold carve (readout 002 §1; owner ruling
+/// 2026-11-05, readout title-comicsans §1).
 #[test]
-fn title_atlas_module_matches_the_evidence_carve() {
+fn title_atlas_module_matches_the_generated_comic_table() {
     let mut seen = std::collections::BTreeMap::new();
     for g in hwh_host::title_atlas::TITLE_GLYPHS {
         seen.insert(g.ch, (g.width, g.rows.len() as u32, g.top));
     }
-    // 29 carved glyphs (23 demo + 6 ticket-001 005 extension); tops are
-    // 134 (caps), 143/144 (x-height), 135/137 (stage-carved ascenders),
-    // 147 (r), 158 ('.'), 133 (the 005 'f' — it ascends past the cap).
-    assert_eq!(seen.len(), 29);
+    // 94 bitmap glyphs (ASCII 33..=126; space is advance-only, the carve
+    // convention). The generator's measured vertical law: EVERY uppercase
+    // cap lands on 134 (the 30-row cap match at PIL size 45), x-height
+    // lowercase on 143, '.' on 158 — the carved conventions reproduced
+    // exactly; the other tops are the face's own ink ($ 128, / 131,
+    // quotes 137, - 149, ! accents, ',' 161 low). '%' is 33 bits wide —
+    // the u64 row-word widening.
+    assert_eq!(seen.len(), 94);
     let expect: &[(&str, u32, u32, i32)] = &[
-        (".", 5, 6, 158),
-        ("?", 15, 30, 134),
-        ("A", 21, 30, 134),
-        ("D", 15, 30, 134),
-        ("F", 13, 27, 137),
-        ("N", 20, 30, 134),
-        ("S", 17, 30, 134),
-        ("T", 17, 30, 134),
-        ("a", 15, 21, 143),
-        ("c", 13, 21, 143),
-        ("d", 14, 29, 136),
-        ("e", 13, 21, 143),
-        ("h", 15, 30, 134),
-        ("i", 6, 29, 135),
-        ("l", 6, 30, 134),
-        ("n", 16, 21, 144),
-        ("o", 14, 21, 143),
-        ("r", 13, 21, 144),
-        ("s", 11, 21, 144),
-        ("t", 12, 26, 138),
-        ("v", 17, 21, 144),
-        ("x", 15, 21, 143),
-        ("y", 17, 26, 143),
+        ("T", 24, 30, 134),
+        ("A", 24, 30, 134),
+        ("?", 21, 30, 134),
+        ("x", 21, 21, 143),
+        ("y", 21, 33, 143), // the deep comic descender (carve 'y': 26 rows)
+        (".", 6, 6, 158),
+        ("%", 33, 30, 134),
     ];
     for (ch, w, h, top) in expect {
         let got = seen[&ch.as_bytes()[0]];
         assert_eq!(got, (*w, *h, *top), "glyph {:?}", ch);
     }
-    // Advances = proj44.py TADV × 2 (the table behind the published scores).
-    for (ch, adv) in [(b'T', 36), (b'h', 32), (b'e', 28), (b'N', 44), (b' ', 20), (b'?', 28)] {
+    // Every uppercase ink top is the carved cap convention.
+    for g in hwh_host::title_atlas::TITLE_GLYPHS {
+        if g.ch.is_ascii_uppercase() {
+            assert_eq!(g.top, 134, "cap top of {:?}", g.ch as char);
+        }
+    }
+    // Advances = HMTX-derived 1/2 px round-half-up at the generated size
+    // (measured pitches — the carve's TADV×2 guesses are retired).
+    for (ch, adv) in [(b'T', 54), (b'h', 48), (b'e', 42), (b'N', 66), (b' ', 30), (b'?', 42)] {
         assert_eq!(hwh_host::title_atlas::advance_2(ch), adv);
     }
-    // Both demo titles are fully covered by the carved alphabet (space is
-    // advance-only by carve — no bitmap, like the evidence renderer).
+    // Full coverage: BOTH demo titles (and the whole printable ASCII range)
+    // draw — space is the only advance-only code.
     for text in ["Friends Forever?", "The Next Day At School..."] {
         for ch in text.bytes() {
             assert!(
@@ -161,6 +170,10 @@ fn title_atlas_module_matches_the_evidence_carve() {
             );
         }
     }
+    for code in 33u8..=126 {
+        assert!(hwh_host::title_atlas::glyph(code).is_some(), "code {} uncovered", code);
+    }
+    assert!(hwh_host::title_atlas::glyph(b' ').is_none(), "space stays advance-only");
 }
 
 /// Draw order (readout 000 §4 + ticket 003, amended by the CEO z ruling —
@@ -206,8 +219,8 @@ fn caption_composes_over_chrome_at_stage_7() {
 fn title_draws_behind_actors() {
     let mut fb = Framebuffer::new();
     // A fully opaque actor covering the whole title ink box
-    // (window cols 148..486, rows 134..168): staged at stage (70,110) →
-    // window (140,131), 480×60 — the box sits entirely inside.
+    // (comic-face window cols 161..475, rows 134..163): staged at stage
+    // (70,110) → window (140,131), 480×60 — the box sits entirely inside.
     let layer = TextLayer {
         caption: None,
         title: Some("Friends Forever?".to_string()),

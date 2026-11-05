@@ -43,13 +43,17 @@ use std::path::{Path, PathBuf};
 
 const ORACLE_BACKDROP: &str = "SCENES2/images/380_380.png";
 const ORACLE_ACTOR: &str = "ACTORS3/images/16402_16402.png";
-/// The op-9 title ink box in window coords, MEASURED (readout 002 §1): the
-/// carved-atlas ink spans cols 148..486 (title 2) / 207..429 (title 1),
-/// rows 134..168 (+ JPEG tail); padded to (140,128)-(510,175). The v0 gate
+/// The op-9 title ink box in window coords, MEASURED: since the owner's
+/// face swap (readout .omc/org/20261104-2119/readouts/title-comicsans.md)
+/// the generated comic title ink spans cols 56..568 (title 2) / 161..475
+/// (title 1), rows 134..175 ('y' descender; gen_comicsans_title_atlas.py
+/// law-pen print). The box must ALSO still cover the GOLDEN baked-in ink
+/// of the oracle backdrop crop (carved cols 148..486 / 207..429, rows
+/// 134..168 + JPEG tail) — union, padded: (40,120)-(580,185). The v0 gate
 /// composites the tick-0 title through the REAL text layer (see
-/// first_shot_gate), so this box now only bounds the golden-JPEG smear
-/// around our own ink — and the gate additionally asserts the ink itself.
-const TITLE_BOX: (i32, i32, i32, i32) = (140, 128, 510, 175); // x0, y0, x1, y1
+/// first_shot_gate), so this box bounds both inks' JPEG smear — and the
+/// gate additionally asserts the ink itself.
+const TITLE_BOX: (i32, i32, i32, i32) = (40, 120, 580, 185); // x0, y0, x1, y1
 /// The scene-14 dressing cel (SCENES2#381, 439×85) blits at
 /// DRESSING_ORIGIN + raw anchor (11,173) = (70,187) — rows 187..271 ×
 /// cols 70..509, IN FRONT of the actors (readout 000 §2 dest table, §4.4
@@ -822,7 +826,7 @@ fn first_shot_gate(
     //    lawfully overdraws the backdrop oracle.
     let (title_text, _until) = state.title_active.as_ref().unwrap();
     let mut title_scratch = hwh_host::Framebuffer::new();
-    let title_ext = hwh_host::draw_title(&mut title_scratch, title_text, state.title_band_origin, cels.font.as_ref());
+    let title_ext = hwh_host::draw_title(&mut title_scratch, title_text, state.title_band_origin);
     let title_mask = title_scratch.plane().to_vec();
     let is_title_ink = |x: i32, y: i32| {
         x >= 0
@@ -940,24 +944,25 @@ fn first_shot_gate(
         }
     }
 
-    // 4c. the tick-0 title ink (readout 002 §1): the plane must carry the
-    //     title draw exactly where the law puts it. Geometry is
-    //     asserted against the readout's frame-pinned table (ink cols
-    //     207..429, cap top 134, baseline 163 — no descender in "Friends
-    //     Forever?"), NOT against golden pixels; the slot pass proves the
-    //     composed plane really carries the ink.
+    // 4c. the tick-0 title ink (readout 002 §1 render law, generated comic
+    //     face — .omc/org/20261104-2119/readouts/title-comicsans.md): the
+    //     plane must carry the title draw exactly where the law puts it.
+    //     Geometry is asserted against the GENERATED table's law-pen
+    //     extents for "Friends Forever?" (cols 161..475, cap top 134,
+    //     baseline ink row 163 — no descender in the string; printed by
+    //     gen_comicsans_title_atlas.py), NOT against golden pixels; the
+    //     slot pass proves the composed plane really carries the ink.
     {
         let ext = title_ext;
         if ext.pixels == 0 {
-            return Err("title draw laid no ink — carved atlas or pen law broken".into());
+            return Err("title draw laid no ink — comic title atlas or pen law broken".into());
         }
-        // Law rows 134..164: cap top 134, baseline 163, and the REPAIRED s/v
-        // glyph bottoms at 164 (hwh-host/tests/text.rs
-        // title1_geometry_matches_the_frame_pinned_table — golden band
-        // 134..168; the pre-repair 163 constant here predates fix_glyphs3).
-        if ext.first_row != 134 || ext.last_row != 164 {
+        // Law rows 134..163: cap top 134, baseline ink row 163 (the carved
+        // face's 164 "repaired s/v bottoms" belonged to the retired carve;
+        // the generated face has no descender in this string).
+        if ext.first_row != 134 || ext.last_row != 163 {
             return Err(format!(
-                "title ink rows {}..{} != law 134..164 (cap top 134, baseline 163 + repaired s/v bottoms)",
+                "title ink rows {}..{} != comic law 134..163 (cap top 134, baseline ink row 163)",
                 ext.first_row, ext.last_row
             ));
         }
@@ -968,10 +973,11 @@ fn first_shot_gate(
                 ext.first_col, ext.last_col, ext.first_row, ext.last_row, TITLE_BOX
             ));
         }
-        // Golden geometry (readout 002 §1 table): title-1 ink cols 207..429.
-        if (ext.first_col - 207).abs() > 3 || (ext.last_col - 429).abs() > 3 {
+        // Comic-face law (gen_comicsans_title_atlas.py law-pen print, exact:
+        // the same fixed-point arithmetic in the generator and this draw).
+        if ext.first_col != 161 || ext.last_col != 475 {
             return Err(format!(
-                "title ink cols {}..{} != golden 207..429 (±3)",
+                "title ink cols {}..{} != comic law 161..475",
                 ext.first_col, ext.last_col
             ));
         }
@@ -1011,7 +1017,7 @@ fn first_shot_gate(
             ));
         }
         println!(
-            "title ink: \"{}\" mask {} px at cols {}..{} rows {}..{} == realized slot {} (law cols 207..429 ±3); {} px actor-occluded (behind-actor z law, readout 003 §Evidence #7)",
+            "title ink: \"{}\" mask {} px at cols {}..{} rows {}..{} == realized slot {} (comic law cols 161..475); {} px actor-occluded (behind-actor z law, readout 003 §Evidence #7)",
             title_text
                 .chars()
                 .filter(|&c| !c.is_control())

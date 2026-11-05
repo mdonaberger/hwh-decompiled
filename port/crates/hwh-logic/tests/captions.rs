@@ -166,7 +166,7 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     // draws the title BEHIND the actors (readout 003 §Evidence #7), so
     // each mask pixel is lawful as title ink or as Gary's own cel ink.
     let mut fb = hwh_host::Framebuffer::new();
-    let ext = hwh_host::draw_title(&mut fb, "Friends Forever?", 134, None);
+    let ext = hwh_host::draw_title(&mut fb, "Friends Forever?", 134);
     let plane = host.frame().plane();
     let actor = state.actors.values().next().expect("Gary staged");
     let resolved = cels

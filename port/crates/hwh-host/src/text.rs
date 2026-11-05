@@ -12,15 +12,17 @@
 //   advances (`GlyphAtlas::advance_16` — the file table is the pen law),
 //   band-top row 312, pen₀ = 320 − Σadv/2 + 1 px, color realized slot 61
 //   (203,217,163). Coverage threshold > 128.
-// * TITLE (op-9): the carved title atlas (crate::title_atlas), pen₀ =
-//   320 − Σadv/2 − 1.5 px, each glyph at its carved top row (cap 134 /
-//   x-height 143 / '.' 158), color realized slot 53 (217,231,65).
+// * TITLE (op-9): the owner's Comic Sans title atlas (crate::title_atlas,
+//   generated at the measured title size — gen_comicsans_title_atlas.py),
+//   pen₀ = 320 − Σadv/2 − 1.5 px, each glyph at its own ink-derived top
+//   row (cap 134 / x-height 143 / '.' 158 — the generated size REPRODUCES
+//   the carved conventions), color realized slot 53 (217,231,65).
 //
 // All arithmetic is fixed-point integer (1/16 px captions, 1/2 px titles)
 // with round-half-up at the pixel step — identical to the measurement
 // instrument (evidence/003), never float. The pen advances per glyph even
-// when the glyph is uncovered (space, or a char outside the carved title
-// alphabet — see the title_atlas [VERIFY] fallback note).
+// when the glyph is uncovered (space, or a byte outside the generated
+// ASCII table — control bytes advance nothing).
 //
 // The engine draws text through the seg-1138 TextEngine band (TextEngineCtor
 // 02d2 / Measure 0db2 / Draw 111d / DrawRect 1213 / WordWrap 1395, readout
@@ -62,7 +64,8 @@ pub const TITLE_PEN_DX_2: i32 = title_atlas::TITLE_PEN_DX_2;
 pub struct TextLayer {
     /// op-5 caption line for the current tick, with its runtime atlas.
     pub caption: Option<CaptionLine>,
-    /// op-9 title line for the current tick (carved atlas — static data).
+    /// op-9 title line for the current tick (the generated comic atlas —
+    /// static data).
     pub title: Option<String>,
     /// The play's title-band cap top in window rows (per-play measured).
     pub band_origin: i32,
@@ -161,35 +164,23 @@ pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> Ink
     ext
 }
 
-/// Draw one title line from the carved atlas at the law geometry (module
-/// header), at `band_origin` = the WINDOW ROW of the play's title-band cap
-/// top (readout 000 §4: the band is per-play measured — demo cap top 134
-/// [readout 002 §1 law]; 005 cap top 110 = its crop rows 88..119 + the
-/// stage origin 21, evidence/001/carve_ext.py). Glyph tops in the atlas
-/// are DEMO-band coordinates; each glyph lands at
+/// Draw one title line from the generated comic atlas (crate::title_atlas)
+/// at the law geometry (module header), at `band_origin` = the WINDOW ROW
+/// of the play's title-band cap top (readout 000 §4: the band is per-play
+/// measured — demo cap top 134 [readout 002 §1 law]; 005 cap top 110 = its
+/// crop rows 88..119 + the stage origin 21, evidence/001/carve_ext.py).
+/// Glyph tops in the atlas are DEMO-band coordinates; each glyph lands at
 /// `g.top + (band_origin − 134)`.
 ///
-/// Fallback law (ticket 001 scope 3 — never blank, never crash): a char
-/// outside the carved alphabet draws through the deterministic RASTERIZER
-/// fallback — the caption atlas (font.bin, already loaded by the resolver)
-/// glyph upscaled ×3 (integer nearest; the title face ≈3× the caption
-/// face) with a ×3/4 horizontal squeeze (every 4th scaled column dropped;
-/// the readout-002 PIL recipe's squeeze-0.75-class candidates, IoU
-/// 0.61-0.69 — [VERIFY] fidelity, declared in the title_atlas module
-/// header). Uppercase/digits land on the band cap top, lowercase on the
-/// x-height (+9), punctuation on the baseline−6 (+18) — the carved atlas's
-/// own top-row classes. With NO caption atlas the char advances without
-/// drawing (the v0 law). Returns the ink extent.
-pub fn draw_title(
-    fb: &mut Framebuffer,
-    text: &str,
-    band_origin: i32,
-    caption_atlas: Option<&GlyphAtlas>,
-) -> InkExtent {
+/// Coverage law: the generated table carries EVERY printable ASCII char
+/// (32..=126 — space advance-only), so nothing printable skips. Non-ASCII
+/// and control bytes draw nothing (control bytes advance nothing, the
+/// single-line law). Returns the ink extent.
+pub fn draw_title(fb: &mut Framebuffer, text: &str, band_origin: i32) -> InkExtent {
     let band_shift = band_origin - 134;
     let mut ext = InkExtent::none();
-    // Σadv in 1/2 px over the printable line (carved pitches; spaces
-    // included, control chars advance nothing — see the draw loop).
+    // Σadv in 1/2 px over the printable line (the generated HMTX pitches;
+    // spaces included, control chars advance nothing — see the draw loop).
     let total: i32 = text
         .bytes()
         .filter(|&b| b >= 0x20)
@@ -208,7 +199,7 @@ pub fn draw_title(
             for row in 0..h {
                 let bits = g.rows[row as usize];
                 for col in 0..w {
-                    if bits & (0x8000_0000u32 >> col) != 0 {
+                    if bits & (0x8000_0000_0000_0000u64 >> col) != 0 {
                         let (x, y) = (px + col, py + row);
                         if x >= 0
                             && y >= 0
@@ -222,56 +213,10 @@ pub fn draw_title(
                     }
                 }
             }
-        } else if let Some(atlas) = caption_atlas {
-            // THE RASTERIZER FALLBACK (module header): font.bin glyph,
-            // ×3 nearest upscale, ×3/4 squeeze, class top row.
-            if let Some(g) = atlas.glyph(ch) {
-                let px = (pen_2 + 1) >> 1;
-                let py = fallback_top(ch as char, band_origin);
-                let scale = 3i32;
-                let squeeze_keep = 3i32; // keep 3 of every 4 scaled columns
-                for row in 0..g.height as i32 {
-                    for srow in 0..scale {
-                        for col in 0..g.width as i32 {
-                            if !g.bit(col as u32, row as u32) {
-                                continue;
-                            }
-                            for scol in 0..scale {
-                                if scol >= squeeze_keep {
-                                    continue; // the ×3/4 squeeze
-                                }
-                                let (x, y) = (px + col * scale + scol, py + row * scale + srow);
-                                if x >= 0
-                                    && y >= 0
-                                    && x < fb.width() as i32
-                                    && y < fb.height() as i32
-                                {
-                                    let w = fb.width() as usize;
-                                    fb.plane_mut()[y as usize * w + x as usize] = TITLE_SLOT;
-                                }
-                                ext.note(x, y);
-                            }
-                        }
-                    }
-                }
-            }
         }
         pen_2 += title_atlas::advance_2(ch);
     }
     ext
-}
-
-/// The fallback glyph's top row by character class (the carved atlas's own
-/// classes: caps/digits at the cap top, x-height lowercase +9, comma-class
-/// punctuation at baseline−6 = cap+24−6).
-fn fallback_top(ch: char, band_origin: i32) -> i32 {
-    if ch.is_ascii_lowercase() {
-        band_origin + 9
-    } else if ch.is_ascii_punctuation() {
-        band_origin + 18
-    } else {
-        band_origin
-    }
 }
 
 // (The old combined `draw_text_layer` stage-6 entry is gone: since the CEO
