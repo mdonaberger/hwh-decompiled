@@ -119,6 +119,11 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     let mut cels = CelResolver::new(&assets);
     let mut events = EventLog::new();
     let mut state = EngineState::new();
+    // The resolver is DESIGN-keyed (the cast cutover): seed Gary's ACTR
+    // row (slot 6 → design 16) so the staged actor carries the right
+    // design — the law under test here is the title z-order, not cast
+    // resolution.
+    state.cast.insert(6, 16);
     state.restage(&hwh_host::Shot {
         scene_id: 14,
         actors: vec![hwh_host::Placement {
@@ -165,7 +170,7 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     let plane = host.frame().plane();
     let actor = state.actors.values().next().expect("Gary staged");
     let resolved = cels
-        .actor_cel(actor.slot, actor.resolved_pose(), actor.armed())
+        .actor_cel(actor.design, actor.resolved_pose(), actor.armed())
         .expect("Gary staged cel resolves");
     let (ox, oy) = resolved.offset;
     let (gx, gy) = hwh_host::stage_to_window(actor.x as i32, actor.y as i32);
@@ -251,6 +256,7 @@ fn caption_page_draws_from_the_lut_at_captioned_ticks() {
     }
     assert_eq!(mismatches, 0, "every caption ink pixel is slot 61 in the live frame");
     assert_eq!(ext.first_row, 313, "caps on 313 (band-top 312)");
+    assert_eq!(ext.last_row, 325, "descender ink to 325");
 }
 
 // ---- ticket L3: the caption band byte gates -----------------------------
@@ -420,7 +426,7 @@ fn corpus_005_band_carries_its_own_pages_over_the_lut_windows() {
         let plane = by_tick
             .get(&tick)
             .unwrap_or_else(|| panic!("tick {tick} never surfaced"));
-        let page = hwh_logic::captions::runtime_page_at(&lut, tick);
+        let page = hwh_logic::captions::runtime_page_at(&atlas, &lut, tick);
         assert_band_matches(plane, page.as_deref(), &atlas);
         match tick {
             500 | 800 | 1400 | 4000 => {
@@ -503,11 +509,15 @@ fn corpus_005_lut_binds_every_para_but_the_lossy_hawaii_transcription() {
 
 /// The paging law itself ([VERIFY]-flagged uniform fallback — captions.rs):
 /// short paras stay one page spanning the whole window; the long para
-/// wraps to exactly ceil(adv/CAPACITY) = 5 pages, every page within the
+/// wraps to exactly ceil(adv/CAPACITY) pages, every page within the
 /// observed capacity, the word split uniform (page 1 pinned exactly), and
 /// each row's pages tile its window contiguously on the integer lattice.
+/// (WAVE-2 re-baseline: the comic advances measure ~0.77× TNR-14 on the
+/// TNR-14 law (the caption face stays the frozen bioclass atlas;
+/// the comic face serves the TITLE).)
 #[test]
 fn runtime_paging_is_the_uniform_capacity_law() {
+    let font = cels_font(&hwh_assets::Assets::open(&common::repo_root()).expect("assets"));
     let root = common::repo_root();
     let lut_text = std::fs::read_to_string(
         root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
@@ -520,7 +530,10 @@ fn runtime_paging_is_the_uniform_capacity_law() {
     .expect("parse 005 oracle");
 
     let adv = |t: &str| t.bytes().map(hwh_assets::tnr14_adv::advance_16).sum::<i32>();
-    let pages = hwh_logic::captions::runtime_pages(&lut);
+    let pages = {
+        let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+        hwh_logic::captions::runtime_pages(&cels_font(&assets), &lut)
+    };
     assert!(!pages.is_empty());
 
     // Every derived page fits the observed single-line capacity — and the
@@ -586,31 +599,210 @@ fn runtime_paging_is_the_uniform_capacity_law() {
     );
     // The lazy per-tick lookup agrees with the table view.
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&lut, 800).as_deref(),
+        hwh_logic::captions::runtime_page_at(&font, &lut, 800).as_deref(),
         Some(long[0].text.as_str())
     );
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&lut, 1400).as_deref(),
+        hwh_logic::captions::runtime_page_at(&font, &lut, 1400).as_deref(),
         Some(long[4].text.as_str()),
         "the last page shows through its window (half-open)"
     );
     // 1410 closes seg 23 and opens seg 24's window [1410,1560) — the next
     // para's page, never a stale one.
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&lut, 1410).as_deref(),
+        hwh_logic::captions::runtime_page_at(&font, &lut, 1410).as_deref(),
         Some("Oh my, that is some powerful peice! I'm sure I could handel it.")
     );
     // The true gaps stay bare: [0,390), [2025,2100), past the last window.
-    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 380), None);
-    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 2050), None);
-    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, 4300), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 380), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 2050), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 4300), None);
 }
 
-/// The resolver's caption atlas (font.bin) — the same instance the draw
-/// law consumes.
+/// The resolver's caption atlas — the same instance the draw law consumes.
 fn cels_font(assets: &hwh_assets::Assets) -> hwh_assets::GlyphAtlas {
     CelResolver::new(assets)
         .font
-        .expect("font.bin resolves")
+        .expect("the caption atlas resolves")
         .clone()
+}
+
+/// THE CLEAR LAW (wave-2, scout-captionfont §1.3/§1.4): under real-speech
+/// injection the ARMED PAGES are the sole caption source — the dispatch
+/// gates the runtime-LUT arm on `para_lut.injected.is_empty()`, so a base
+/// LUT row can never paint an armed gap. The defect this pins (probed on
+/// bioclass): the tick-keyed arm filled every armed gap with the golden
+/// SENTENCE grid — band inked 397..4510 with only four bare gaps, showing
+/// text nobody was speaking (e.g. sentence 7 across the [1099,1221) true
+/// silence), so the caption effectively never disappeared.
+///
+/// Fixture: the 005 play + its oracle + ONE synthetic injection on the
+/// Hawaii para — exactly bioclass's shape (the walk-surface identity
+/// misses the table, so the injection adds a FRESH marker row and every
+/// base window is retained). A 100-tick fixture WAV arms its caption
+/// pages over [2025, 2125); the lossy base row [2100, 2160)
+/// ("? I thought you were still in Hawaii?" — the transcription the para's
+/// walk surface misses) covers ticks the armed pages do not. Pre-wave-2,
+/// the band painted that row from 2125 — the para's own wrong text after
+/// its real audio ended. Under the clear law it stays bare.
+#[test]
+fn injected_walks_leave_the_armed_gaps_bare() {
+    use hwh_assets::{Assets, SoundClock};
+    use hwh_host::{HeadlessHost, Palette, CAPTION_SLOT};
+
+    fn band_inked(plane: &[u8], w: usize) -> bool {
+        (312..=333).any(|y| (0..w).any(|x| plane[y * w + x] == CAPTION_SLOT))
+    }
+
+    let root = common::repo_root();
+    let lut_text = std::fs::read_to_string(
+        root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
+    )
+    .expect("005 durations.json");
+    let base = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        "005-lut/durations.json",
+    )
+    .expect("parse 005 oracle");
+
+    // The fixture WAV (the errata test's law): 22050 Hz × 1 s = 30 ticks;
+    // ×3⅓ s of silence ≈ 100 ticks via frames = rate × 100/30.
+    let dir = std::env::temp_dir().join("hwh-wave2-clear-law");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let frames = 22050 * 10 / 3; // 100 ticks at the floor(frames×30/rate) law
+    let mut wav = Vec::with_capacity(44 + frames as usize * 2);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&((36 + frames as usize * 2) as u32).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes()); // PCM mono
+    wav.extend_from_slice(&22050u32.to_le_bytes());
+    wav.extend_from_slice(&88200u32.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&((frames as usize * 2) as u32).to_le_bytes());
+    wav.resize(44 + frames as usize * 2, 0);
+    std::fs::write(dir.join("hawaii.wav"), &wav).expect("write wav");
+    let durs = vec![hwh_logic::paras::InjectedDuration {
+        key: hwh_logic::paras::normalize_para_text("Dr ? I thought you were still in Hawaii?"),
+        voice: b'?',
+        ticks: (frames * 30 / 22050) as u16,
+        file: dir.join("hawaii.wav").display().to_string(),
+    }];
+    assert_eq!(durs[0].ticks, 100, "the fixture measures 100 ticks");
+    let lut = hwh_logic::paras::RuntimeWindows::with_injections(
+        Some(&base),
+        &durs,
+        "wave2-clear-law-cache",
+    )
+    .expect("table");
+    // The base rows are RETAINED (the Hawaii surface misses them — a fresh
+    // marker row was appended): the lossy row still answers at 2140, in
+    // both tables — only the dispatch GATE keeps it off the band.
+    assert_eq!(
+        hwh_logic::paras::normalize_para_text("? I thought you were still in Hawaii?"),
+        "? I thought you were still in Hawaii?",
+        "the lossy key needs no normalization"
+    );
+    let atlas = cels_font(&Assets::open(&root).expect("assets"));
+    assert_eq!(
+        hwh_logic::captions::runtime_page_at(&atlas, &base, 2140).as_deref(),
+        Some("? I thought you were still in Hawaii?"),
+        "the base row [2100,2160) covers the armed gap"
+    );
+    assert_eq!(
+        hwh_logic::captions::runtime_page_at(&atlas, &lut, 2140).as_deref(),
+        Some("? I thought you were still in Hawaii?"),
+        "the row survives the injection — the clear-law gate is what bares it"
+    );
+
+    let bytes = std::fs::read(root.join("example hhi/005.hhi")).expect("005.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse 005");
+    let mut host = HeadlessHost::new(Palette::from_realized(Assets::open(&root).expect("assets").realized()));
+    let assets = Assets::open(&root).expect("assets");
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(SoundClock::open(&root.join("iso_extract")));
+    timeline.set_duration_injections(lut.injection_map());
+    let mut events = EventLog::new();
+    let surface: Vec<u16> = (1900..2600).collect();
+    let ink = std::cell::RefCell::new(std::collections::HashMap::<u16, bool>::new());
+    let band = std::cell::RefCell::new(std::collections::HashMap::<u16, Vec<u8>>::new());
+    let stats = hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            if let hwh_logic::WalkProgress::Surface { tick } = p {
+                ink.borrow_mut().insert(
+                    tick,
+                    band_inked(frame.plane(), frame.width() as usize),
+                );
+                if tick == 2050 || tick == 2140 {
+                    band.borrow_mut().insert(tick, frame.plane().to_vec());
+                }
+            }
+        },
+        Some(lut.clone()),
+    )
+    .expect("walk 005");
+
+    // The injected para arms its caption pages over the EXECUTED window.
+    let injected: Vec<_> = stats
+        .lines
+        .iter()
+        .filter(|l| l.kind == "para(injected)")
+        .collect();
+    assert_eq!(injected.len(), 1, "exactly the Hawaii para is injected");
+    assert_eq!(
+        injected[0].window,
+        Some((2025, 2125)),
+        "the executed window = voice open 2025 + the REAL 100 ticks"
+    );
+    assert!(
+        stats
+            .lines
+            .iter()
+            .all(|l| matches!(l.kind, "para" | "para(injected)" | "stage" | "title")),
+        "fixture shape: LUT paras + the one injection + non-text stage/title lines — got {:?}",
+        stats
+            .lines
+            .iter()
+            .filter(|l| !matches!(l.kind, "para" | "para(injected)" | "stage" | "title"))
+            .map(|l| (l.kind, l.window))
+            .collect::<Vec<_>>()
+    );
+
+    // THE LAW: band inked exactly over the armed window (the armed pages
+    // are the sole source), bare in every armed gap — including 2140,
+    // where the base row would have painted pre-wave-2. The ±1 boundary
+    // ticks ride the surface-frame law (the frame at an op-7 stamp
+    // recomposes BEFORE the command applies) — measured, not assumed.
+    let mut mismatches = Vec::new();
+    for &tick in &surface {
+        let inked = ink.borrow().get(&tick).copied();
+        let want = (2025..2125).contains(&tick);
+        if inked != Some(want) {
+            mismatches.push((tick, inked, want));
+        }
+    }
+    assert!(
+        mismatches.iter().all(|&(t, _, _)| t == 2025 || t == 2124 || t == 2125 || t == 2126),
+        "only the ±1 armed-window boundary ticks may deviate (the surface-frame law): got {mismatches:?}"
+    );
+
+    // The armed window's band bytes are the armed page's own draw; the
+    // armed gap is byte-bare (set equality — the assert_band_matches law).
+    let pages = hwh_logic::captions::pages_over_window(&atlas, &durs[0].key, 2025, 2125);
+    assert_eq!(pages.len(), 1, "the short para is a single page");
+    assert_band_matches(
+        band.borrow().get(&2050).expect("2050 surfaced"),
+        Some(pages[0].text.as_str()),
+        &atlas,
+    );
+    assert_band_matches(band.borrow().get(&2140).expect("2140 surfaced"), None, &atlas);
+    assert!(stats.ticks_monotonic, "the injected walk stays monotonic");
 }

@@ -46,10 +46,10 @@ fn demo_walks_end_to_end_headless() {
     assert_eq!(stats.commands, 69, "demo.hhi carries exactly 69 commands");
     assert_eq!(commands_seen, 69);
     assert!(stats.ticks_monotonic, "tick stamps increase monotonically");
-    // The readout-1653/000 walk census: her (2, ·) rows are measured now —
-    // the resolver-miss log carries NO slot-2 rows on the demo walk.
+    // The readout-1653/000 walk census: her (12, ·) rows are measured now —
+    // the resolver-miss log carries NO design-12 rows on the demo walk.
     assert!(
-        !cels.misses.iter().any(|(s, _)| *s == 2),
+        !cels.misses.iter().any(|(d, _)| *d == 12),
         "Lilly leaves the honest-miss list: {:?}",
         cels.misses
     );
@@ -139,9 +139,10 @@ fn first_shot_resolves_through_the_measured_rows() {
     let bg = cels.scene_backdrop(380).expect("SCENES2#380 decodes");
     assert_eq!((bg.width, bg.height), (500, 250));
 
-    // Gary (slot 6, pose 3, un-armed) → the frame-verified phone row
-    // (readout-002 re-key: the demo's op-18 records carry pose in field 5)
-    let gary = cels.actor_cel(6, 3, false).expect("variant row: slot 6 pose 3");
+    // Gary (design 16 — slot 6's ACTR row, pose 3, un-armed) → the
+    // frame-verified phone row (readout-002 re-key: the demo's op-18
+    // records carry pose in field 5)
+    let gary = cels.actor_cel(16, 3, false).expect("variant row: design 16 pose 3");
     assert_eq!((gary.image.width, gary.image.height), (105, 221));
     // pin law: anchor (129,21) − (11,7) = window offset (118,14)
     assert_eq!(gary.offset, (118, 14));
@@ -152,22 +153,22 @@ fn first_shot_resolves_through_the_measured_rows() {
         "matches the f00002 measured top-left"
     );
 
-    // Matt (slot 3, pose 3) resolves the design-13 "phone" row
-    // (13402, readout 002 §2); the +50 arm (armed=true) → the walk-in's
-    // 13152 (the materialization-facing law, readout 002 §2). Lilly (2,3)
-    // resolves her design-12 phone row 12402 — the readout-1653/000 law
-    // (POSE 1200-1203 exist; the old "scaled art / honest miss" note is
-    // dead) — ids are never invented.
-    assert_eq!(hwh_logic::actor_body_id(3, 3, false), Some(13402));
-    assert_eq!(hwh_logic::actor_body_id(3, 0, true), Some(13152));
-    assert_eq!(hwh_logic::actor_body_id(6, 0, false), Some(16102));
-    assert_eq!(hwh_logic::actor_body_id(2, 3, false), Some(12402));
-    let matt = cels.actor_cel(3, 3, false).expect("Matt phone row resolves");
+    // Matt (design 13 — slot 3's ACTR row, pose 3) resolves the "phone"
+    // row (13402, readout 002 §2); the +50 arm (armed=true) → the walk-in's
+    // 13152 (the materialization-facing law, readout 002 §2). Lilly
+    // (design 12, pose 3) resolves her phone row 12402 — the
+    // readout-1653/000 law (POSE 1200-1203 exist; the old "scaled art /
+    // honest miss" note is dead) — ids are never invented.
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 3, false), Some(13402));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 0, true), Some(13152));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 16, 0, false), Some(16102));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 12, 3, false), Some(12402));
+    let matt = cels.actor_cel(13, 3, false).expect("Matt phone row resolves");
     assert_eq!((matt.image.width, matt.image.height), (86, 235));
-    let lilly = cels.actor_cel(2, 3, false).expect("Lilly phone row resolves");
+    let lilly = cels.actor_cel(12, 3, false).expect("Lilly phone row resolves");
     assert_eq!((lilly.image.width, lilly.image.height), (107, 222));
-    // the resolver carries NO (2, ·) honest-miss rows any more
-    assert!(!cels.misses.iter().any(|(s, _)| *s == 2), "Lilly's rows are measured");
+    // the resolver carries NO design-12 honest-miss rows any more
+    assert!(!cels.misses.iter().any(|(d, _)| *d == 12), "Lilly's rows are measured");
 }
 
 #[test]

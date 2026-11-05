@@ -187,10 +187,11 @@ pub fn apply(
             // DRAW LAW; golden 005 2fps f50-53). A new op-1 REPLACES the
             // active action.
             // [VERIFY] arg mapping (1-based ascending-id list vs the ACTR
-            // count field, readout §7 #1) and the charId→design law (the
-            // port uses the per-play cast map — design_of_slot).
+            // count field, readout §7 #1); the design is the actor's stored
+            // ACTR row (the RF-driven design law — resolve_design at cast
+            // load).
             let a = state.actor_mut(slot, (0, 0));
-            let design = a.design();
+            let design = a.design;
             if let Some(script) = cels.action_script(design, action) {
                 a.action = Some(crate::state::ActiveAction {
                     frames: script.frames,
@@ -338,16 +339,24 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     // Text surfaces (readout 002, ticket 003): the op-9 title while its
     // hold window is open (wrap-aware: until > tick in 16-bit space), and
     // the op-5 caption page for the CURRENT tick. The caption PAGE SOURCE
-    // is per-walk (ticket L3 + ticket A1): (1) THE ARMED PAGES — under
-    // injection, the pages the walk armed for the paras the LUT page path
-    // cannot draw (injected marker rows, floored paras, silent directions
-    // — `EngineState::caption_pages`, ticket A1's owner finding #2: the
-    // tick-keyed LUT would desync once pacing is audio-driven, so the
-    // pages bind to the EXECUTED windows instead); (2) a walk carrying the
-    // play's own runtime oracle (`para_lut`, no injections) draws the
-    // play's OWN para text over the oracle's measured windows
-    // (`captions::runtime_page_at` — the uniform paging fallback, [VERIFY]
-    // audio-driven law, captions.rs); (3) the demo walk (no oracle) draws
+    // is per-walk (ticket L3 + ticket A1 + the WAVE-2 CLEAR LAW): (1) THE
+    // ARMED PAGES — under injection, the pages the walk armed for the
+    // paras the LUT page path cannot draw (injected marker rows, floored
+    // paras, silent directions — `EngineState::caption_pages`, ticket A1's
+    // owner finding #2: the tick-keyed LUT would desync once pacing is
+    // audio-driven, so the pages bind to the EXECUTED windows instead);
+    // (2) a walk carrying the play's own runtime oracle (`para_lut`, ZERO
+    // injected rows) draws the play's OWN para text over the oracle's
+    // measured windows (`captions::runtime_page_at` — the uniform paging
+    // fallback, [VERIFY] audio-driven law, captions.rs). WAVE-2: this arm
+    // is GATED on `injected.is_empty()` — under real-speech injection the
+    // armed pages are the SOLE caption source. Without the gate the
+    // tick-keyed arm paints any base row covering an armed gap: bioclass's
+    // golden SENTENCE grid filled every true-silence gap (inked 397..4510
+    // with only four bare gaps — text nobody speaks, e.g. sentence 7 shown
+    // across [1099,1221) between para 1's audio end 1071 and para 2's
+    // voice open 1223), so the caption effectively never disappeared
+    // (scout-captionfont §1.3 probe). (3) the demo walk (no oracle) draws
     // the frame-pinned demo page LUT behind `captions_enabled` — LUT only,
     // never a derived page, byte-identical to the pre-L3 band (the
     // no-regression gate). A walk with neither source draws no caption
@@ -371,8 +380,21 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     let caption = match armed_caption {
         Some(text) => Some(hwh_host::CaptionLine { text }),
         None => match state.para_lut.as_ref() {
-            Some(lut) => crate::captions::runtime_page_at(lut, state.last_tick)
+            // THE CLEAR LAW (wave-2 — the law comment above): the
+            // runtime-LUT arm runs ONLY for an oracle with ZERO injected
+            // rows; an injected walk's captions come solely from the
+            // armed pages. Demo + plain-LUT walks never change arms
+            // (byte-identical — the zero-delta gate). No atlas, no
+            // caption: nothing would draw it anyway (compose stage 7).
+            Some(lut) if lut.injected.is_empty() => cels
+                .font
+                .as_ref()
+                .and_then(|atlas| {
+                    crate::captions::runtime_page_at(atlas, lut, state.last_tick)
+                })
                 .map(|text| hwh_host::CaptionLine { text }),
+            // Injected walk: armed pages only — never a base LUT row.
+            Some(_) => None,
             None if state.captions_enabled => {
                 crate::captions::page_at(state.last_tick).map(|text| hwh_host::CaptionLine {
                     text: text.to_string(),
@@ -421,8 +443,7 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                     crate::state::action_frame_cel(act, fire, state.last_tick)
                 {
                     if let Some(body) = cels.actor_action_cel(cel_id) {
-                        let design = a.design();
-                        let legs = cels.actor_legs_cel(design, a.armed());
+                        let legs = cels.actor_legs_cel(a.design, a.armed());
                         if let Some(legs) = legs {
                             let (lx, ly) =
                                 crate::cel_resolution::window_offset_of(&legs);
@@ -435,17 +456,17 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             }
             continue;
         }
-        if let Some(resolved) = cels.actor_cel(a.slot, a.resolved_pose(), a.armed()) {
+        if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
             layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
             // THE EYE/BROW overlay (law 9, readout-1653/000 §4): drawn
-            // whenever the actor is on-stage and its (design, mood) has a
-            // measured EXPR row — eye cel = base + 10 + w1(mood) at the
-            // cel's OWN Im08 anchor (anchor − pin, the standard law; the
-            // anchors are resource-read, never hard-coded). Unmapped mood
-            // → no overlay, never an invented row. Same z as the body →
-            // the stable sort keeps it adjacent, UNDER the scene dressing.
-            if let Some(eye) = cels.actor_eye_cel(a.slot, a.resolved_pose(), a.armed(), a.mood) {
+            // whenever the actor is on-stage and its (design, mood) has an
+            // RF EXPR row — eye cel = base + 10 + w1(mood) at the cel's
+            // OWN Im08 anchor (anchor − pin, the standard law; the anchors
+            // are resource-read, never hard-coded). Unmapped mood → no
+            // overlay, never an invented row. Same z as the body → the
+            // stable sort keeps it adjacent, UNDER the scene dressing.
+            if let Some(eye) = cels.actor_eye_cel(a.design, a.resolved_pose(), a.armed(), a.mood) {
                 let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
                 layers.push((a.z, a.slot, gx + ex, gy + ey, eye.image));
             }
@@ -469,7 +490,7 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                 };
                 if let Some(si) = si.filter(|si| *si != 0) {
                     if let Some(mouth) =
-                        cels.actor_mouth_cel(slot, a.resolved_pose(), a.armed(), a.mood, si)
+                        cels.actor_mouth_cel(a.design, a.resolved_pose(), a.armed(), a.mood, si)
                     {
                         let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
                         layers.push((a.z, slot, gx + mx, gy + my, mouth.image));
@@ -477,9 +498,9 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                 }
             }
         }
-        // No cel row (unmeasured design/pose): the actor is skipped this
-        // recompose and the miss is visible in resolver stats — never a
-        // panic (v0 keeps the op-18 pose passthrough; ticket 007).
+        // No cel row (design 0 = an unresolved cast row): the actor is
+        // skipped this recompose and the miss is visible in resolver stats
+        // — never a panic (v0 keeps the op-18 pose passthrough; ticket 007).
     }
     let actors: Vec<ActorLayer> = layers
         .into_iter()
@@ -520,6 +541,7 @@ fn arm_after_text_crossing(
     state: &mut EngineState,
     line_text: &Option<(usize, String)>,
     bound_floor: Option<u16>,
+    font: Option<&hwh_assets::GlyphAtlas>,
     mouth_tables: &mut Vec<MouthTableRec>,
 ) {
     let has_injections = state
@@ -568,13 +590,15 @@ fn arm_after_text_crossing(
             state.para_window = Some(w);
         }
     }
-    // (b) THE CAPTION PAGES: the para's own text over its executed window.
+    // (b) THE CAPTION PAGES: the para's own text over its executed window
+    // (paged by the ATLAS-CARRIED advances — the draw law; wave-2: under
+    // injection these are the SOLE caption source, the clear law).
     if injected || direction || floored {
-        if let Some(w) = timeline.line_display_window() {
+        if let (Some(w), Some(atlas)) = (timeline.line_display_window(), font) {
             let key = crate::paras::normalize_para_text(text);
             if !key.is_empty() && w.1 > w.0 {
                 state.caption_pages.extend(crate::captions::pages_over_window(
-                    &key, w.0, w.1,
+                    atlas, &key, w.0, w.1,
                 ));
             }
         }
@@ -633,6 +657,10 @@ pub struct WalkStats {
     /// the mouth-timeline table evidence; injected paras only — the
     /// uniform fallback paras have no phoneme stream).
     pub mouth_tables: Vec<MouthTableRec>,
+    /// The cast-resolution gaps (scout-cast §5): every Char slot whose
+    /// design did not resolve to an ACTR row — the actor never draws (the
+    /// honest gap report; the demo carries none).
+    pub cast_misses: Vec<String>,
 }
 
 /// Progress fired by [`walk_play`]: either an applied command at its stamp
@@ -695,6 +723,11 @@ pub fn walk_play_opt(
         ..WalkStats::default()
     };
     let mut state = EngineState::new();
+    // The play's cast (scout-cast §5): every Char block resolves to its
+    // ACTR design BEFORE the first op-18 — staging stamps actors from this
+    // table. Unresolved slots land in stats.cast_misses (honest report).
+    state.load_cast(play, &cels.cast);
+    let cast_misses = state.cast_misses.clone();
     state.para_lut = para_lut;
     // The caption page LUT is demo-corpus data (captions module header):
     // non-demo plays carry no page transcription — the surface stays blank
@@ -905,6 +938,7 @@ pub fn walk_play_opt(
                                 &mut state,
                                 &line_text,
                                 bound_floor,
+                                cels.font.as_ref(),
                                 &mut mouth_tables,
                             );
                         }
@@ -1077,6 +1111,7 @@ pub fn walk_play_opt(
     stats.para_unbound = timeline.take_notes();
     stats.lines = std::mem::take(&mut timeline.lines);
     stats.mouth_tables = std::mem::take(&mut mouth_tables);
+    stats.cast_misses = cast_misses;
     Ok(stats)
 }
 

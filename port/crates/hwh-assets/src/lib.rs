@@ -9,6 +9,7 @@
 
 pub mod actn;
 pub mod byter;
+pub mod cast;
 pub mod clut;
 pub mod glyph_atlas;
 pub mod im08;
@@ -92,9 +93,15 @@ impl Assets {
         &self.realized
     }
 
-    /// The frozen caption atlas (readout 002 §2): decode
-    /// `golden/macos9/sessions/original-bioclass/font/font.bin` — a frozen
-    /// ORACLE INPUT, read at runtime, never copied or modified. Errors
+    /// The caption atlas (wave-2 ticket: the owner's face). Decode
+    /// `golden/macos9/sessions/original-bioclass/font/font-comicsans-10px.bin`
+    /// — generated from `fonts/comic-sans-10px.otf` by the ticket-031 PIL
+    /// recipe (threshold >100→255, 15-row band, baseline row 10, full
+    /// ASCII; hmtx-derived i16 advances = THE DRAW LAW,
+    /// `GlyphAtlas::advance_16`). sha256
+    /// a8ba4ff2d34b78b943211bd983c336328fbee8004d1980527c86747c4bf4dc4a.
+    /// The frozen TNR-14 `font.bin` stays an untouched oracle input beside
+    /// it (read by tests through the repo path, never modified). Errors
     /// carry the violated format law (glyph_atlas module header).
     pub fn font_atlas(&self) -> Result<GlyphAtlas, String> {
         let path = self

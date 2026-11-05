@@ -278,6 +278,13 @@ pub struct ActorState {
     pub visible: bool,
     /// op 19 actor state.
     pub state: i16,
+    /// The actor's ACTR design (scout-cast §5 — the RF-driven design law):
+    /// resolved ONCE at staging from the play's Char table
+    /// ([`EngineState::cast`], `cel_resolution::resolve_design`) and stored
+    /// here — the cel law keys `design×1000 + variant×100 + pose(+50)`
+    /// (MAIN16 `1050:1e3b`) on THIS id. 0 = unresolved (no ACTR row): the
+    /// resolver's body query misses honestly and the actor never draws.
+    pub design: u32,
     /// The active op-1 action (the CYCLING queue — see [`ActiveAction`]).
     /// Set by op 1, REPLACED by the next
     /// op 1, CLEARED by the next state op for this char (2 mood / 4 facing
@@ -315,7 +322,9 @@ pub const WALK_MAT_FACING: i16 = -1;
 impl ActorState {
     /// Build from an op-18 staging record (the staging fields are the
     /// record's ground truth; actionset fields start at their defaults).
-    pub fn from_placement(p: hwh_host::Placement) -> ActorState {
+    /// The design comes from the play's cast table (0 when the slot has no
+    /// resolved ACTR row).
+    pub fn from_placement(p: hwh_host::Placement, design: u32) -> ActorState {
         ActorState {
             slot: p.slot,
             x: p.x,
@@ -327,6 +336,7 @@ impl ActorState {
             mat_facing: 0,
             visible: true,
             state: 0,
+            design,
             action: None,
             action_fire: None,
             pre_action_stance: None,
@@ -348,12 +358,7 @@ impl ActorState {
     /// 16→X3 (pose 2), 18→X1 (pose 0); unmapped moods (4/2 for Matt, every
     /// Gary mood) leave the staged pose — never generalized.
     pub fn resolved_pose(&self) -> i16 {
-        crate::cel_resolution::mood_pose_of(self.design(), self.mood).unwrap_or(self.pose)
-    }
-
-    /// The actor's design band (law 2: design = 10 + slot).
-    pub fn design(&self) -> u32 {
-        crate::cel_resolution::design_of_slot(self.slot).unwrap_or(0)
+        crate::cel_resolution::mood_pose_of(self.design, self.mood).unwrap_or(self.pose)
     }
 
     /// THE END LAW test: has the live action's script run out by `now`?
@@ -400,7 +405,7 @@ impl ActorState {
         }
         let fire = self.action_fire?;
         let snap = self.pre_action_stance?;
-        let design = self.design();
+        let design = self.design;
         Some(ActionState {
             cel: act.first_cel()?,
             legs: crate::cel_resolution::action_legs_id(
@@ -430,6 +435,18 @@ pub struct EngineState {
     pub dressing_cel: Option<u32>,
     /// Actor table keyed by slot (op-18 rebuild + actionset mutation).
     pub actors: BTreeMap<i16, ActorState>,
+    /// The play's cast (scout-cast §5): slot → ACTR design, resolved ONCE
+    /// at walk start from the play's Char blocks through
+    /// `cel_resolution::resolve_design` (the RF identity-tuple law).
+    /// Staging ([`EngineState::restage`] + [`EngineState::actor_mut`])
+    /// stamps each actor's `design` from here; 0 = unresolved (the honest
+    /// miss — the actor never draws). Direct-apply tests seed it by hand
+    /// (or via [`EngineState::load_cast`]).
+    pub cast: BTreeMap<i16, u32>,
+    /// The cast-resolution gaps: every Char slot whose design did not
+    /// resolve (`resolve_cast`'s honest miss report — the actor never
+    /// stages art; the id is never invented).
+    pub cast_misses: Vec<String>,
     /// Tick stamp of the most recently applied command (integer counter
     /// view — the pump itself lives in the host; PLAN.md:25-31 no clocks).
     pub last_tick: u16,
@@ -478,10 +495,13 @@ pub struct EngineState {
     /// (no table row at all) and STAGE DIRECTIONS (their row was markered
     /// by the injection builder even though the direction never speaks).
     /// Each para's text pages over ITS EXECUTED window
-    /// ([`captions::pages_over_window`] — the uniform paging law). Under
-    /// injection these pages are the caption source (checked before the
-    /// LUT paths); with no injection the field stays empty and the demo
-    /// LUT / runtime-LUT paths run byte-identical (the zero-delta gate).
+    /// ([`captions::pages_over_window`] — the uniform paging law). WAVE-2
+    /// CLEAR LAW: under injection these pages are the caption source —
+    /// the dispatch gates the runtime-LUT arm on `injected.is_empty()`,
+    /// so a base row can never paint an armed gap (the bioclass
+    /// never-clears defect); with no injection the field stays empty and
+    /// the demo LUT / runtime-LUT paths run byte-identical (the
+    /// zero-delta gate).
     pub caption_pages: Vec<crate::captions::RuntimePage>,
     /// The walk's stream-context feed for the op-9 SURFACE law (ticket 002
     /// closure): TRUE iff the line carries meaningful text AFTER the op-9 —
@@ -511,6 +531,17 @@ impl EngineState {
         }
     }
 
+    /// Load the play's cast (scout-cast §5): resolve every Char block to
+    /// its ACTR design (the RF identity-tuple law) into [`Self::cast`],
+    /// recording the unresolved slots in [`Self::cast_misses`]. Called by
+    /// the walk before the first op-18; direct-apply tests may call it
+    /// with the real play or seed `cast` by hand.
+    pub fn load_cast(&mut self, play: &hwh_hhi::Play, db: &hwh_assets::cast::CastDb) {
+        let (cast, misses) = crate::cel_resolution::resolve_cast(play, db);
+        self.cast = cast;
+        self.cast_misses = misses;
+    }
+
     /// Apply an op-18 shot: set the scene, REBUILD the actor table from the
     /// shot's records (the short form `<< 18 68 0 >>` clears the stage),
     /// resolve the backdrop cel. Law: the shot header is the engine's
@@ -530,7 +561,9 @@ impl EngineState {
         self.line_armed_moods.clear();
         self.actors.clear();
         for rec in &shot.actors {
-            self.actors.insert(rec.slot, ActorState::from_placement(*rec));
+            let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
+            self.actors
+                .insert(rec.slot, ActorState::from_placement(*rec, design));
         }
         // Scene 68 = the no-backdrop scene (placement::scene_backdrop_cel
         // header law: its cel 920 does not exist; dispatcher special-case).
@@ -567,6 +600,7 @@ impl EngineState {
     ///      assigns `.action` immediately after, before any other access.
     pub fn actor_mut(&mut self, slot: i16, create_at: (i16, i16)) -> &mut ActorState {
         let now = self.last_tick;
+        let design = self.cast.get(&slot).copied().unwrap_or(0);
         let entry = self.actors.entry(slot).or_insert_with(|| ActorState {
             slot,
             x: create_at.0,
@@ -578,6 +612,7 @@ impl EngineState {
             mat_facing: 0,
             visible: true,
             state: 0,
+            design,
             action: None,
             action_fire: None,
             pre_action_stance: None,

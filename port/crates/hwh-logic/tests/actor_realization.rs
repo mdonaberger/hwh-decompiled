@@ -23,45 +23,55 @@ fn assets() -> hwh_assets::Assets {
 fn resolver_variant_rows_and_the_plus50_arm() {
     let a = assets();
     let mut cels = CelResolver::new(&a);
-    // Demo staged rows (readout-002 re-key, POSE table pose 0→X1 … 3→X4):
-    // scene-14/12 phone stagings (pose 3) → 16402/13402; scene-20 Gary
-    // (pose 0) → 16102 (golden-fit 19.82 vs 39.89 for the old parse's
-    // 16402 — readout 002 §2).
-    assert_eq!(hwh_logic::actor_body_id(6, 3, false), Some(16402));
-    assert_eq!(hwh_logic::actor_body_id(3, 3, false), Some(13402));
-    assert_eq!(hwh_logic::actor_body_id(6, 0, false), Some(16102));
+    // The RF POSE rows (law 4, X = pose + 1 on all 88 rows): demo staged
+    // rows (readout-002 re-key): scene-14/12 phone stagings (pose 3) →
+    // 16402/13402; scene-20 Gary (pose 0) → 16102 (golden-fit 19.82 vs
+    // 39.89 for the old parse's 16402 — readout 002 §2).
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 16, 3, false), Some(16402));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 3, false), Some(13402));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 16, 0, false), Some(16102));
     // The +50 arm appends 50 WITHOUT changing X (`1050:1fd7`, readout 002
-    // §2): Matt walk-in (3,0,armed) → 13152; Gary op-4 6|2 (6,0,armed) →
+    // §2): Matt walk-in (13,0,armed) → 13152; Gary op-4 6|2 (16,0,armed) →
     // 16152; Matt's mood rows carry the same arm (the walk materialization
-    // marker never equals an op-4 facing): (3,1,armed) → 13252,
-    // (3,2,armed) → 13352; the un-armed twins are the base cels.
-    assert_eq!(hwh_logic::actor_body_id(3, 0, true), Some(13152));
-    assert_eq!(hwh_logic::actor_body_id(6, 0, true), Some(16152));
-    assert_eq!(hwh_logic::actor_body_id(3, 1, true), Some(13252));
-    assert_eq!(hwh_logic::actor_body_id(3, 2, true), Some(13352));
-    assert_eq!(hwh_logic::actor_body_id(3, 1, false), Some(13202));
+    // marker never equals an op-4 facing): (13,1,armed) → 13252,
+    // (13,2,armed) → 13352; the un-armed twins are the base cels.
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 0, true), Some(13152));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 16, 0, true), Some(16152));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 1, true), Some(13252));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 2, true), Some(13352));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 13, 1, false), Some(13202));
     assert_eq!(hwh_logic::VARIANT_OR50, 50);
     // The 13152 row decodes through the live RF (84×234, anchor (70,18) →
     // offset (59,11) — window dest (244,82) from the op-3 endpoint
     // (115,50), the readout's measured position).
-    let matt50 = cels.actor_cel(3, 0, true).expect("13152 decodes");
+    let matt50 = cels.actor_cel(13, 0, true).expect("13152 decodes");
     assert_eq!((matt50.image.width, matt50.image.height), (84, 234));
     assert_eq!(matt50.offset, (59, 11));
     // The scene-20 Gary row decodes too.
-    let gary = cels.actor_cel(6, 0, false).expect("16102 decodes");
+    let gary = cels.actor_cel(16, 0, false).expect("16102 decodes");
     let _ = gary;
     // Lilly (readout-1653/000, law 4/5): design 12's POSE rows exist —
-    // (2, 3, arm=false) resolves the plain 1:1 phone cel 12402 (the +50
+    // (12, 3, arm=false) resolves the plain 1:1 phone cel 12402 (the +50
     // twin 12452 golden-loses 33.06 vs 15.62; her demo rows never arm).
-    assert_eq!(hwh_logic::actor_body_id(2, 3, false), Some(12402));
-    assert_eq!(hwh_logic::actor_body_id(2, 3, true), Some(12452));
-    assert_eq!(hwh_logic::actor_body_id(2, 0, false), Some(12102));
-    let lilly = cels.actor_cel(2, 3, false).expect("12402 decodes");
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 12, 3, false), Some(12402));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 12, 3, true), Some(12452));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 12, 0, false), Some(12102));
+    let lilly = cels.actor_cel(12, 3, false).expect("12402 decodes");
     assert_eq!((lilly.image.width, lilly.image.height), (107, 222));
     assert_eq!(lilly.offset, (72 - 11, 21 - 7));
-    // The honest-miss log no longer carries ANY (2, ·) row: her rows left
-    // the miss list with the POSE table (the law-5 scale claim is dead).
-    assert!(!cels.misses.iter().any(|(s, _)| *s == 2));
+    // The honest-miss log no longer carries ANY design-12 row: her rows
+    // left the miss list with the RF POSE table — which covers ALL 22
+    // designs (scout-cast §2), so the other kid designs resolve too:
+    // Gus 11, Susan 15, Stella 20 (the bioclass staged cast).
+    assert!(!cels.misses.iter().any(|(d, _)| *d == 12));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 11, 0, false), Some(11102));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 15, 0, false), Some(15102));
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 20, 0, false), Some(20102));
+    assert!(cels.actor_cel(15, 0, false).is_some(), "15102 decodes");
+    assert!(cels.actor_cel(11, 1, false).is_some(), "11202 decodes");
+    assert!(cels.actor_cel(20, 0, false).is_some(), "20102 decodes");
+    // Design 0 (an unresolved cast row) invents nothing.
+    assert_eq!(hwh_logic::actor_body_id(&cels.cast, 0, 0, false), None);
 }
 
 #[test]
@@ -79,14 +89,14 @@ fn mouth_cel_resolves_inside_the_body_family() {
     // The set is the mood's EXPR w2 (law 9): Gary's scene-14 mood 7 →
     // set 2 → 16442 (14×15 @(187,69), RF-read) — his measured 13×13 P2
     // toggle box fits it (readout-1653/000 §4).
-    assert_eq!(hwh_logic::mouth_set_of(16, 7), 2);
-    let g = cels.actor_mouth_cel(6, 3, false, 7, 2).expect("16442 decodes");
+    assert_eq!(hwh_logic::mouth_set_of(&cels.cast, 16, 7), 2);
+    let g = cels.actor_mouth_cel(16, 3, false, 7, 2).expect("16442 decodes");
     assert_eq!((g.image.width, g.image.height), (14, 15));
     assert_eq!(g.offset, (187 - 11, 69 - 7));
     // Matt pose 3 / mood 4 → set 0 → 13432 (anchor (101,68), RF-read).
-    let m = cels.actor_mouth_cel(3, 3, false, 4, 2).expect("13432 decodes");
+    let m = cels.actor_mouth_cel(13, 3, false, 4, 2).expect("13432 decodes");
     assert_eq!(m.offset, (101 - 11, 68 - 7));
-    let m50 = cels.actor_mouth_cel(3, 0, true, 18, 2).expect("13182 decodes");
+    let m50 = cels.actor_mouth_cel(13, 0, true, 18, 2).expect("13182 decodes");
     assert_eq!(hwh_logic::mouth_cel_id(13150, 1, 2), 13187, "Matt mood 18 set 1");
     let _ = m50;
     // Gary's P2 mouth dest from the staged body (57,42): (57,42) + origin
@@ -102,31 +112,39 @@ fn mouth_cel_resolves_inside_the_body_family() {
 
 #[test]
 fn expr_eye_ids_and_mouth_sets() {
+    let a = assets();
+    let cels = CelResolver::new(&a);
+    let db = &cels.cast;
     // Eye = design×1000 + X×100 + 10 + w1(mood) — X = the resolved variant.
     // Lilly (X=4 pose 3): mood 1 → w1 0 → 12410; moods 4/14 → w1 7 → 12417.
-    assert_eq!(hwh_logic::actor_eye_id(12, 4, 1), Some(12410));
-    assert_eq!(hwh_logic::actor_eye_id(12, 4, 4), Some(12417));
-    assert_eq!(hwh_logic::actor_eye_id(12, 4, 14), Some(12417));
+    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 1), Some(12410));
+    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 4), Some(12417));
+    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 14), Some(12417));
     // Gary cross-validation (his scene-14 staging pose 3 → X=4): mood 7 →
     // w1 9 → 16419, the independent golden fit (9.80 vs 13.44 NONE).
-    assert_eq!(hwh_logic::actor_eye_id(16, 4, 7), Some(16419));
+    assert_eq!(hwh_logic::actor_eye_id(db, 16, 4, 7), Some(16419));
     // The variant rides the staging: Lilly/Gary pose 3 → X4, Gary school
     // pose 0 → X1 (his scene-20 eye = 16413).
-    assert_eq!(hwh_logic::pose_variant_x(2, 3), Some(4));
-    assert_eq!(hwh_logic::pose_variant_x(6, 3), Some(4));
-    assert_eq!(hwh_logic::pose_variant_x(6, 0), Some(1));
-    assert_eq!(hwh_logic::actor_eye_id(16, 1, 2), Some(16113), "Gary school (pose 0 → X1) mood-2 eye");
-    // Unmapped moods invent nothing.
-    assert_eq!(hwh_logic::expr_overlay_of(12, 7), None);
-    assert_eq!(hwh_logic::actor_eye_id(12, 4, 7), None);
-    assert_eq!(hwh_logic::mouth_set_of(12, 7), 0, "unmapped mood → corpus default set 0");
+    assert_eq!(hwh_logic::pose_variant_x(db, 12, 3), Some(4));
+    assert_eq!(hwh_logic::pose_variant_x(db, 16, 3), Some(4));
+    assert_eq!(hwh_logic::pose_variant_x(db, 16, 0), Some(1));
+    assert_eq!(hwh_logic::actor_eye_id(db, 16, 1, 2), Some(16113), "Gary school (pose 0 → X1) mood-2 eye");
+    // The RF rows cover ALL 20 moods per design — the former demo-mood-only
+    // table's "unmapped" moods now carry their REAL RF rows (law 9, RF
+    // data, never invented): Lilly mood 7 → (9, 2), a row the demo walk
+    // never exercises. Only a mood outside the id run invents nothing.
+    assert_eq!(hwh_logic::expr_overlay_of(db, 12, 7), Some((9, 2)), "RF EXPR 1207");
+    assert_eq!(hwh_logic::expr_overlay_of(db, 12, 0), None, "mood 0 is outside the EXPR id run");
+    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 0), None);
+    assert_eq!(hwh_logic::mouth_set_of(db, 12, 0), 0, "unmapped mood → corpus default set 0");
+    assert_eq!(hwh_logic::mouth_set_of(db, 12, 7), 2, "RF EXPR 1207's w2");
     // Mouth sets: Lilly mood 4 → 0, 1 → 1, 14 → 2; Gary 7 → 2;
     // Matt 18 → 1.
-    assert_eq!(hwh_logic::mouth_set_of(12, 4), 0);
-    assert_eq!(hwh_logic::mouth_set_of(12, 1), 1);
-    assert_eq!(hwh_logic::mouth_set_of(12, 14), 2);
-    assert_eq!(hwh_logic::mouth_set_of(16, 7), 2);
-    assert_eq!(hwh_logic::mouth_set_of(13, 18), 1);
+    assert_eq!(hwh_logic::mouth_set_of(db, 12, 4), 0);
+    assert_eq!(hwh_logic::mouth_set_of(db, 12, 1), 1);
+    assert_eq!(hwh_logic::mouth_set_of(db, 12, 14), 2);
+    assert_eq!(hwh_logic::mouth_set_of(db, 16, 7), 2);
+    assert_eq!(hwh_logic::mouth_set_of(db, 13, 18), 1);
 }
 
 #[test]
@@ -135,30 +153,30 @@ fn lilly_overlay_cels_decode_at_their_own_anchors() {
     let mut cels = CelResolver::new(&a);
     // Eye overlays (RF anchors, law 3 dest): mood 1 → 12410 (20×16
     // @(117,31)), moods 4/14 → 12417 (23×14 @(115,33)).
-    let e1 = cels.actor_eye_cel(2, 3, false, 1).expect("12410 decodes");
+    let e1 = cels.actor_eye_cel(12, 3, false, 1).expect("12410 decodes");
     assert_eq!((e1.image.width, e1.image.height), (20, 16));
     assert_eq!(e1.offset, (117 - 11, 31 - 7));
-    let e4 = cels.actor_eye_cel(2, 3, false, 4).expect("12417 decodes");
+    let e4 = cels.actor_eye_cel(12, 3, false, 4).expect("12417 decodes");
     assert_eq!((e4.image.width, e4.image.height), (23, 14));
     assert_eq!(e4.offset, (115 - 11, 33 - 7));
     // Mouth sets (RF anchors): mood 4 set 0 open si=2 → 12432 (11×7
     // @(121,61)); mood 1 set 1 → 12437 (12×11 @(118,57)); mood 14 set 2 →
     // 12442 (9×9 @(120,60)).
-    let m4 = cels.actor_mouth_cel(2, 3, false, 4, 2).expect("12432 decodes");
+    let m4 = cels.actor_mouth_cel(12, 3, false, 4, 2).expect("12432 decodes");
     assert_eq!((m4.image.width, m4.image.height), (11, 7));
     assert_eq!(m4.offset, (121 - 11, 61 - 7));
-    let m1 = cels.actor_mouth_cel(2, 3, false, 1, 2).expect("12437 decodes");
+    let m1 = cels.actor_mouth_cel(12, 3, false, 1, 2).expect("12437 decodes");
     assert_eq!((m1.image.width, m1.image.height), (12, 11));
     assert_eq!(m1.offset, (118 - 11, 57 - 7));
-    let m14 = cels.actor_mouth_cel(2, 3, false, 14, 2).expect("12442 decodes");
+    let m14 = cels.actor_mouth_cel(12, 3, false, 14, 2).expect("12442 decodes");
     assert_eq!((m14.image.width, m14.image.height), (9, 9));
     assert_eq!(m14.offset, (120 - 11, 60 - 7));
     // Gary's scene-14 mood-7 eye: 16419 (25×21 @(182,36)) — the golden-fit
     // cel (readout-1653/000 §4); Matt's mood-4 eye: 13417 (19×18 @(95,38)).
-    let ge = cels.actor_eye_cel(6, 3, false, 7).expect("16419 decodes");
+    let ge = cels.actor_eye_cel(16, 3, false, 7).expect("16419 decodes");
     assert_eq!((ge.image.width, ge.image.height), (25, 21));
     assert_eq!(ge.offset, (182 - 11, 36 - 7));
-    let me = cels.actor_eye_cel(3, 3, false, 4).expect("13417 decodes");
+    let me = cels.actor_eye_cel(13, 3, false, 4).expect("13417 decodes");
     assert_eq!((me.image.width, me.image.height), (19, 18));
     assert_eq!(me.offset, (95 - 11, 38 - 7));
 }
@@ -526,15 +544,23 @@ fn school_cel_timeline_at_the_discriminating_ticks() {
     let mut cels = CelResolver::new(&a);
     let mut events = EventLog::new();
     let mut state = EngineState::new();
+    // The demo cast (scout-cast §5): slot 6 = Gary's ACTR design 16, slot
+    // 3 = Matt's design 13 (the walk loads this from the play's Char rows;
+    // the direct-apply form seeds the same table).
+    state.cast.insert(6, 16);
+    state.cast.insert(3, 13);
+    let cast = cels.cast.clone();
     let body = |slot: i16, state: &EngineState| -> u32 {
         let act = &state.actors[&slot];
-        hwh_logic::actor_body_id(slot, act.resolved_pose(), act.armed()).unwrap_or_else(|| {
-            panic!(
-                "cel unresolved for slot {slot} pose {} armed {}",
-                act.resolved_pose(),
-                act.armed()
-            )
-        })
+        hwh_logic::actor_body_id(&cast, act.design, act.resolved_pose(), act.armed())
+            .unwrap_or_else(|| {
+                panic!(
+                    "cel unresolved for design {} pose {} armed {}",
+                    act.design,
+                    act.resolved_pose(),
+                    act.armed()
+                )
+            })
     };
     // The scene-20 staging (re-keyed record: z 1, pose 0, mood 2).
     apply(
@@ -679,6 +705,9 @@ fn lilly_scene11_presence_at_the_law_dests() {
             let mut cels = CelResolver::new(&a);
             let mut events = EventLog::new();
             let mut state = EngineState::new();
+            // Lilly's ACTR design (the demo cast's slot-2 row; the walk
+            // loads this from the play's Char rows — scout-cast §5).
+            state.cast.insert(2, 12);
             let args: Vec<i32> = args.iter().map(|&v| v as i32).collect();
             apply(&cmd(18, &args), 1050, &mut state, &mut events, &mut cels, &mut host)
                 .expect("restage");
@@ -772,6 +801,9 @@ fn lilly_scene11_absence_and_mouth_windows() {
         let mut cels = CelResolver::new(&a);
         let mut events = EventLog::new();
         let mut state = EngineState::new();
+        // The SAME cast the walk loaded (the play's Char rows — without it
+        // the reference would under-draw vs the cast-aware walk frame).
+        state.load_cast(&play, &cels.cast);
         apply(&cmd(18, rec), tick.wrapping_sub(15), &mut state, &mut events, &mut cels, &mut host)
             .expect("reference restage");
         apply(&cmd(18, rec), tick, &mut state, &mut events, &mut cels, &mut host)

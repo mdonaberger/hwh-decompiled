@@ -12,17 +12,31 @@
 // renderer threshold is > 128; any soft value would double-draw edges. The
 // decoder refuses non-binary coverage instead of coercing.
 //
-// The file is a frozen ORACLE INPUT: read at runtime through
-// [`crate::Assets::font_atlas`], never copied into port/ and never
-// modified. Its trailing advance table is the bioclass-carved one — kept
-// ONLY for [VERIFY] cross-checks ([`GlyphAtlas::file_advance_16`]); demo
-// text uses the natural TNR-14 table (`crate::tnr14_adv`) because the
-// carved values are unreliable for chars bioclass rarely drew ('F' 2.75,
-// 'I' 2.00, 'C' 5.50, 'V' 5.94 px … readout 002 §2).
+// The ticket-031 file is a frozen ORACLE INPUT: it stays untouched on
+// disk (read by tests through the repo path). WAVE-2 cutover: the atlas
+// the engine LOADS is the owner's face,
+// `font-comicsans-10px.bin` (sha256 a8ba4ff2d34b78b943211bd983c336328fbee
+// 8004d1980527c86747c4bf4dc4a; generator
+// .omc/org/20261104-2119/evidence/gen_comicsans_atlas.py — the ticket-031
+// PIL recipe at size 10, threshold >100→255 [one per-glyph fallback >50
+// for the faint 10px '_'], 15-row band, baseline row 10, full ASCII
+// 32..=126), loaded through [`crate::Assets::font_atlas`]. Its trailing
+// advance table is HMTX-DERIVED and IS the draw law
+// ([`GlyphAtlas::advance_16`]) — the atlas-family format is the contract,
+// the decode law is unchanged.
+//
+// The FROZEN file's trailing advance table is the bioclass-carved one —
+// kept ONLY for [VERIFY] cross-checks ([`GlyphAtlas::file_advance_16`]);
+// it was the pre-wave-2 draw basis via the natural TNR-14 table
+// (`crate::tnr14_adv` — retained as the golden-ink measurement basis for
+// the transcription-corroboration gate) because the carved values are
+// unreliable for chars bioclass rarely drew ('F' 2.75, 'I' 2.00, 'C' 5.50,
+// 'V' 5.94 px … readout 002 §2).
 //
 // Glyph band geometry: 15 rows = window rows 312..326 — band-top 312
-// (atlas row 0), caps top 313 (atlas row 1), baseline 322, descenders to
-// 325/326 (readout 002 §2, f00010 ASCII pin).
+// (atlas row 0), baseline row 10 = 322 in BOTH atlases. Per-face caps
+// top: TNR-14 row 1 (313, readout 002 §2, f00010 ASCII pin); comic-10px
+// row 3 (315 — the smaller face, the owner's choice).
 #![allow(dead_code)]
 
 use crate::byter;
@@ -172,12 +186,23 @@ impl GlyphAtlas {
             .map(|i| &self.glyphs[i])
     }
 
-    /// The FILE's carved advance (1/16 px) — [VERIFY] cross-checks only.
+    /// The FILE's carved advance (1/16 px) — [VERIFY] cross-checks only
+    /// (the frozen TNR-14 file's table is unreliable; see module header).
     pub fn file_advance_16(&self, code: u8) -> Option<i32> {
         self.glyphs
             .binary_search_by_key(&code, |g| g.code)
             .ok()
             .map(|i| self.file_advances_16[i])
+    }
+
+    /// THE DRAW ADVANCE (wave-2): the loaded atlas's own carried advance
+    /// for `code` in 1/16 px. The comic atlas family is generated with
+    /// correct hmtx-derived advances (gen_comicsans_atlas.py), so the file
+    /// table IS the pen law — `draw_caption` and the caption capacity math
+    /// both advance by this. Chars outside the atlas (never drawn) advance
+    /// 80 = 5.0 px, the missing-glyph convention (tnr14_adv's fallback).
+    pub fn advance_16(&self, code: u8) -> i32 {
+        self.file_advance_16(code).unwrap_or(80)
     }
 
     /// The file-order glyph slice (test fixtures).

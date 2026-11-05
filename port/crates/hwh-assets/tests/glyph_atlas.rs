@@ -8,9 +8,90 @@ mod common;
 use hwh_assets::glyph_atlas::GlyphAtlas;
 
 const FONT_BIN: &str = "golden/macos9/sessions/original-bioclass/font/font.bin";
+/// The WAVE-2 caption atlas (the owner's face) — what
+/// `Assets::font_atlas` loads; the frozen TNR-14 file above stays an
+/// untouched oracle input beside it.
+const COMIC_BIN: &str = "golden/macos9/sessions/original-bioclass/font/font-comicsans-10px.bin";
 
 fn frozen() -> Vec<u8> {
     std::fs::read(common::repo_root().join(FONT_BIN)).expect("font.bin is a frozen oracle input")
+}
+
+fn comic() -> Vec<u8> {
+    std::fs::read(common::repo_root().join(COMIC_BIN))
+        .expect("the comic caption atlas is committed data")
+}
+
+/// The WAVE-2 atlas gates (gen_comicsans_atlas.py — the ticket-031 PIL
+/// recipe on `fonts/comic-sans-10px.otf` at size 10, threshold >100→255):
+/// the format law holds, full ASCII 32..=126, the 15-row band with the
+/// baseline at row 10, and the pinned hmtx advances. sha256
+/// a8ba4ff2d34b78b943211bd983c336328fbee8004d1980527c86747c4bf4dc4a.
+#[test]
+fn comic_atlas_decodes_to_95_band_glyphs_with_carried_advances() {
+    let atlas = GlyphAtlas::decode(&comic()).expect("the comic file satisfies the format law");
+    assert_eq!(atlas.count(), 95, "full ASCII 32..=126");
+    for (i, g) in atlas.glyphs().iter().enumerate() {
+        assert_eq!(g.code as usize, 32 + i, "codes ascend from space");
+        assert_eq!(g.height, 15, "the 15-row caption band (rows 312..326)");
+    }
+    assert_eq!(atlas.glyphs()[0].code, b' ');
+    assert_eq!(atlas.glyphs()[94].code, b'~');
+    // The band geometry (the generator's report): caps top = band row 3,
+    // baseline row 10 (baseline-anchored letters ink through row 9),
+    // descenders stop at band row 12 — nothing leaves the band.
+    let cap_rows: Vec<u32> = atlas
+        .glyphs()
+        .iter()
+        .filter(|g| g.code.is_ascii_uppercase())
+        .filter_map(|g| (0..g.height).find(|&row| (0..g.width).any(|col| g.bit(col, row))))
+        .collect();
+    assert_eq!(cap_rows.iter().min().copied(), Some(3), "comic caps top = band row 3 (screen 315)");
+    // Baseline law: every baseline letter (n, o, p…) bottoms at row 9 or
+    // past it; nothing inks past row 12.
+    let n = atlas.glyph(b'n').expect("n");
+    let n_bottom = (0..n.height).rev().find(|&row| (0..n.width).any(|col| n.bit(col, row)));
+    assert_eq!(n_bottom, Some(9), "'n' bottoms on the baseline row 10's row 9");
+    for g in atlas.glyphs() {
+        let bottom = (0..g.height)
+            .rev()
+            .find(|&row| (0..g.width).any(|col| g.bit(col, row)));
+        assert!(bottom.unwrap_or(0) <= 12, "code {}: descender past band row 12", g.code);
+    }
+    // Space: the ticket-031 4px all-zero box; the advance carries 3.31 px.
+    let sp = atlas.glyph(b' ').expect("space");
+    assert_eq!((sp.width, sp.height), (4, 15));
+    assert_eq!(sp.ink_pixels(), 0, "the space box carries no ink");
+    assert_eq!(atlas.advance_16(b' '), 53);
+    // Pinned hmtx advances (the draw law) + binary coverage sanity.
+    assert_eq!(atlas.advance_16(b'A'), 107);
+    assert_eq!(atlas.advance_16(b'F'), 85);
+    assert_eq!(atlas.advance_16(b'W'), 160, "the widest cap, 10.0 px");
+    assert_eq!(atlas.advance_16(b'i'), 43);
+    let bytes = comic();
+    let total_cov: usize = atlas
+        .glyphs()
+        .iter()
+        .map(|g| (g.width * g.height) as usize)
+        .sum();
+    assert_eq!(
+        bytes.len(),
+        4 + 95 * 16 + total_cov + 95 * 2,
+        "the tail holds exactly 95 i16 advances (95 glyphs → 7609 B)"
+    );
+}
+
+/// The loader law (wave-2): `Assets::font_atlas` carries the OWNER'S face.
+#[test]
+fn font_atlas_loads_the_frozen_face() {
+    let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
+    let atlas = assets.font_atlas().expect("the frozen caption atlas loads");
+    // the SUBTITLE face stays the frozen bioclass TNR-14 atlas (the
+    // owner's ruling 2026-11-05: Comic Sans serves the TITLE only);
+    // the committed comic file stays on disk for the title lane.
+    assert_eq!(atlas.glyph(b'A').unwrap().width, 13, "the TNR-14 face");
+    let comic = GlyphAtlas::decode(&comic()).expect("decode");
+    assert_eq!(comic.glyph(b'A').unwrap().width, 5, "the comic atlas decodes beside it");
 }
 
 #[test]
@@ -56,14 +137,25 @@ fn coverage_is_binary_and_offset_chain_holds() {
 }
 
 #[test]
-fn file_advance_table_is_parseable_but_not_used_for_drawing() {
-    let atlas = GlyphAtlas::decode(&frozen()).expect("decode");
-    // The bioclass-carved table's known-unreliable values (readout 002 §2)
-    // are readable for [VERIFY] cross-checks...
-    assert_eq!(atlas.file_advance_16(b'F'), Some(44), "'F' 2.75 px — the carved table's known-bad value");
-    assert_eq!(atlas.file_advance_16(b'I'), Some(32), "'I' 2.00 px");
-    // ...but drawing uses the natural TNR-14 table (tnr14_adv), where 'F'
-    // is a real 14px-class advance.
+fn file_advance_tables_and_their_laws() {
+    // The FROZEN TNR-14 file's bioclass-carved table: readable for
+    // [VERIFY] cross-checks only (readout 002 §2 — known-unreliable values
+    // for chars bioclass rarely drew), NEVER the draw law.
+    let frozen = GlyphAtlas::decode(&frozen()).expect("decode");
+    assert_eq!(frozen.file_advance_16(b'F'), Some(44), "'F' 2.75 px — the carved table's known-bad value");
+    assert_eq!(frozen.file_advance_16(b'I'), Some(32), "'I' 2.00 px");
+    // The WAVE-2 comic atlas (what Assets::font_atlas loads): its trailing
+    // table is HMTX-DERIVED (gen_comicsans_atlas.py, round-half-up of
+    // units·10·16/upm) and IS the draw law — GlyphAtlas::advance_16.
+    let comic = GlyphAtlas::decode(&comic()).expect("decode");
+    assert_eq!(comic.file_advance_16(b'A'), Some(107), "'A' 6.69 px — the pinned hmtx advance");
+    assert_eq!(comic.file_advance_16(b' '), Some(53), "space 3.31 px");
+    assert_eq!(comic.advance_16(b'A'), 107, "the draw law reads the carried table");
+    // A char outside the atlas (never drawn) advances by the missing-
+    // glyph convention, 80 = 5.0 px.
+    assert_eq!(comic.advance_16(0), 80, "missing-glyph fallback");
+    // The natural TNR-14 measurement table (retained for the golden-ink
+    // corroboration gate below) carries a real 14px-class 'F' advance.
     assert!(
         hwh_assets::tnr14_adv::advance_16(b'F') > 100,
         "natural 'F' advance ≈ 9 px × 16, not the carved 2.75 px"

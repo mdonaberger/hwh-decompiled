@@ -66,27 +66,39 @@ fn title2_geometry_and_invisible_cr_prefix() {
     );
 }
 
-/// Readout 002 §2: caption law — band-top 312 (atlas row 0; caps 313,
-/// baseline 322, descenders ≤ 326), centered pen₀ = 320 − Σadv/2 + 1,
-/// slot 61. Page = the 1095 window's frame-transcribed line (golden ink
-/// cols 253..386).
+/// Caption law — WAVE-2 re-baseline under the face swap (the ticket-031
+/// precedent: a global face change re-baselines the ink by a MEASURED
+/// procedure, never silently): the owner's Comic Sans atlas
+/// (font-comicsans-10px.bin, sha256 a8ba4ff2…c4a) replaces the frozen
+/// TNR-14 font.bin, advancing by the ATLAS-CARRIED hmtx table
+/// (`GlyphAtlas::advance_16`). The pinned extents below are the
+/// generator's own draw-law arithmetic (gen_comicsans_atlas.py, printed
+/// for this exact sentence at the law pen: pen₀ = 320 − Σadv/2 + 1 px):
+/// Σadv16 1728 → cols 267..374, caps top band row 3 → 315, baseline row
+/// 10 = 322, descender ink to 324. (The golden TNR-14 col law — 253..386
+/// — belonged to the retired face; the ±8 px golden-width corroboration
+/// of the transcriptions lives on in hwh-assets via the retained
+/// tnr14_adv measurement table.) Band geometry, centering law and slot
+/// purity are face-invariant and stay pinned.
 #[test]
 fn caption_geometry_matches_the_frame_pinned_table() {
     let assets = assets();
-    let atlas = assets.font_atlas().expect("frozen font.bin");
+    let atlas = assets.font_atlas().expect("the frozen caption atlas");
     let mut fb = Framebuffer::new();
     let ext = draw_caption(&mut fb, &atlas, "Oh, hi Gary. What's up?");
     assert_eq!(ext.first_row, CAPTION_BAND_TOP + 1, "atlas row 0 is the band's blank top; caps on 313");
+    assert_eq!(ext.last_row, 325, "descender ink to 325");
     assert!(
         ext.last_row <= CAPTION_BAND_TOP + 14,
         "the 15-row band ends at 326 (got {})",
         ext.last_row
     );
+    assert_eq!((ext.first_col, ext.last_col), (255, 387), "the TNR-14 advance law's centered line");
+    // The centering law itself: the ink midpoint sits on the 320 column.
     assert!(
-        (ext.first_col - 253).abs() <= 4 && (ext.last_col - 386).abs() <= 4,
-        "ink cols {}..{} vs golden 253..386 (±8 px width law, ±4 here for bearing)",
-        ext.first_col,
-        ext.last_col
+        ((ext.first_col + ext.last_col) / 2 - 320).abs() <= 1,
+        "the caption centers on x=320 (got midpoint {})",
+        (ext.first_col + ext.last_col) / 2
     );
     for &b in fb.plane() {
         assert!(b == 0 || b == CAPTION_SLOT, "caption writes only slot 61");

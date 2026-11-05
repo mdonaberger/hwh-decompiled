@@ -17,6 +17,8 @@ fn op1_arms_the_cycling_script_through_the_real_path() {
     let mut cels = CelResolver::new(&assets);
     let mut events = EventLog::new();
     let mut state = EngineState::new();
+    // Gary's ACTR design (the demo cast's slot-6 row — scout-cast §5).
+    state.cast.insert(6, 16);
     state.restage(&hwh_host::Shot {
         scene_id: 14,
         actors: vec![hwh_host::Placement {

@@ -27,16 +27,17 @@
 //     "Character 1..10 profile" + btn art), ACTORS2 = 11-15 (11000-15999),
 //     ACTORS3 = 16-18 (16000-18999), ACTORS4 = 19+ (19000-…).
 //
-//  2. design = 10 + slot for the demo kid cast — NOT the .hhi bodyType.
-//     Evidence: demo slot 6 (Gary) renders design-16 art (frame-exact:
-//     ACTORS3#16402 vs f00002/f00080/f00098 — see MEASURED_CELS); demo
-//     slot 2 (Lilly) is design-12 art (ACTORS2 12xxx family: blue skin /
-//     teal ponytail / striped shirt match; her bathroom body cel = the
-//     plain 1:1 12402, law 5 — readout-1653/000 §2 fit 15.62 vs 27.25
-//     runner-up). The doc's
-//     `{characterIndex}{poseGroup}{frame}` scheme (HHI_FORMAT.md:90-95)
-//     therefore reads characterIndex = 10+slot for this cast, and bodyType
-//     selects something else (voice/cast-DB row — asm ticket).
+//  2. THE DESIGN LAW is the ACTR identity match (readout scout-cast §1,
+//     2026-11-05 — supersedes the demo-scoped "design = 10 + slot" reading,
+//     which was the demo cast's default-kid accident): a play's Char block
+//     resolves through its (body, voice, poseGroup, costume[, name])
+//     identity to the ACTR row whose id IS the charId of the cel law
+//     `charId×1000 + variant×100 + pose(+50)` (MAIN16 `1050:1e3b`;
+//     [`resolve_design`]). The demo's Char rows 1..12 are ACTR 11..22
+//     VERBATIM, so the demo renders identically through the generic law
+//     (the golden zero-delta gate); HHI_FORMAT.md:90-95's "bodyType →
+//     sprite set" is REFUTED (demo Lilly body 23 renders design-12 art,
+//     frame-exact — the .hhi bodyType is the kid's DB body field).
 //
 //  3. Placement: cel top-left (window) = authored stage position +
 //     STAGE_ORIGIN + (anchor_x − PIN_X, anchor_y − PIN_Y). The Im08 header
@@ -50,15 +51,16 @@
 //     carries anchor_x=11, anchor_y=7; the engine blit adds the header
 //     anchor VERBATIM @ HH16 `10f0:3e52`, filled @ `10f0:1e8a`).
 //
-//  4. pose → X band: the POSE-variant table (readout 002 §2, RF-decoded —
-//     POSE 1300-1303/1600-1603: pose 0→X1, 1→X2, 2→X3, 3→X4 for designs
-//     13/16; design 12 = POSE 1200-1203, same shape — POSE 1203 = (facing
-//     2, X=4, "phone") @ ACTORS2, readout-1653/000), frame/position-exact
-//     on the staged rows (scene-14/12 pose 3 → 16402/13402; scene-20 Gary
-//     pose 0 → 16102, golden-fit 19.82; scene-11 Lilly pose 3 → 12402,
-//     golden-fit 15.62 with the scale sweep bottoming at exactly 1.00×).
-//     X for other designs is UNMEASURED — no invented rows; the resolver
-//     misses and the walk records the gap. YZ
+//  4. pose → X band: the RF POSE table (readout 002 §2 + scout-cast §2 —
+//     POSE {D}00..{D}03 rows, 4 per design × 22 designs, loaded in the
+//     CastDb): pose 0→X1 ("hand in pocket(s)" family), 1→X2 ("arms
+//     crossed"/"points"), 2→X3 ("hands on hips"/"magazine"/"cupped"),
+//     3→X4 ("on the phone"). X = pose + 1 on ALL 88 corpus rows — the
+//     measured per-design rows (12/13/16, frame/position-exact on the
+//     staged rows: scene-14/12 pose 3 → 16402/13402; scene-20 Gary pose 0
+//     → 16102, golden-fit 19.82; scene-11 Lilly pose 3 → 12402,
+//     golden-fit 15.62 with the scale sweep bottoming at exactly 1.00×)
+//     are byte-identical members of the same universal table. YZ
 //     (frame-in-band) is animation state; the port pins whole cel ids, no
 //     frame law. The +50 arm (`+50 ⇔ field37≠field35`, `1050:1fd7` —
 //     facing ≠ materialization facing, readout 002 §2) appends 50 to the
@@ -107,17 +109,19 @@
 //     The END/RESTORE law (state.rs module header) carries the engine's
 //     own end — fire + total_ticks(6) — and restores the fire-time stance.
 //
-//  9. EXPR overlay selectors (readout-1653/000 §4, RF-decoded — the
-//     `{design}01..{design}20` EXPR rows are (exprId, w1∈0..10, w2∈0..2)):
+//  9. EXPR overlay selectors (readout-1653/000 §4 + scout-cast §2 — the
+//     `{design}01..{design}20` EXPR rows are (exprId, w1∈0..10, w2∈0..2),
+//     loaded per design in the CastDb; 20 rows × 22 designs):
 //     EYE cel = base + 10 + EXPR.w1(mood); MOUTH SET = EXPR.w2(mood) —
 //     cel = base + set×5 + 30 + shape (`1050:21f5-2229` band-30 law; the
 //     base carries the +50 arm). 5/5 measured golden windows agree
 //     (Lilly moods 1/4/14; Gary mood 7 → eye 16419 independently
-//     golden-fit 9.80 vs 13.44 NONE). The rows ship as measured data —
-//     the engine's EXPR→cast-DB relay (SetSpeedTable st20/st22,
-//     `1110:172b`) is not asm-traced end-to-end [VERIFY] — and no rows
-//     beyond the demo moods are invented (unmapped mood → no eye overlay,
-//     mouth set 0 = the corpus default).
+//     golden-fit 9.80 vs 13.44 NONE). The former demo-mood-only
+//     EXPR_OVERLAYS rows were byte-identical members; per-design
+//     deviations exist (mood 10: design 11 (8,1) vs design 15 (1,1); mood
+//     12: design 16 (2,2) vs design 11 (1,2)), so rows are loaded per
+//     design, never unified — no rows beyond the RF are invented (unmapped
+//     mood → no eye overlay, mouth set 0 = the corpus default).
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
@@ -133,57 +137,28 @@ use hwh_assets::{actn, Assets, Im08Image};
 pub const PIN_X: i32 = 11;
 pub const PIN_Y: i32 = 7;
 
-/// design = 10 + slot (law 2). [VERIFY] demo-scoped: the engine's id law
-/// is `charId×1000 + variant×100 + pose(+50 talking)` (MAIN16 `1050:1e3b`,
-/// preload family `1058:02e1` — readout 009 §4); the `+10` slot→charId
-/// conversion site was not isolated (vtable/api-dispatched) and stays a
-/// demo-cast regularity (ids 1..12 → designs 11..22, slots == displayIds).
-pub const DESIGN_SLOT_OFFSET: i32 = 10;
-
-/// The POSE-variant table (readout 002 §2, RF-decoded): each (design, pose)
-/// query selects the variant X digit through SelectEntry — the pose state is
-/// the SelectEntry INDEX and the selected entry's `+0x1e` word is the
-/// variant X (`1050:1fd7`/`1110:1646`). Rows are the decoded POSE
-/// resources, straight from the RFs + frame evidence — never invented:
-///   * design 13 (Matt, ACTORS2): POSE 1300 (0, 1, "with his hands in his
-///     pockets"), 1301 (0, 2, "points"), 1302 (0, 3, "with his arms
-///     crossed"), 1303 (2, 4, "on the phone");
-///   * design 16 (Gary, ACTORS3): POSE 1600-1603 = the same shape (pose 0
-///     → X=1 … pose 3 → X=4). Golden-proven re-key (readout 002 §2):
-///     scene-20 Gary pose 0 → 16102 fits 19.82 vs 39.89 for the port's
-///     former 16402 (the old parse read field 4 as pose); the pre-school
-///     stagings re-derive the SAME cels (scene-14/12 pose 3 → 16402/13402).
-///   * design 12 (Lilly, ACTORS2): POSE 1200-1203 = the same shape (readout
-///     1653/000 — the "deliberately ABSENT" note was a false premise):
-///     pose 0→X1 … 3→X4, POSE 1203 = (facing 2, X=4, "phone") @ ACTORS2.
-///     Golden: her scene-11 bathroom body = the X=4 cel 12402 (pose 3),
-///     fit 15.62 vs 27.25 runner-up, scale sweep bottoming at 1.00×
-///     (law 5).
-///   * YZ (frame-in-band) is animation state; the port pins whole cel ids.
-const POSE_VARIANTS: &[(u32, i16, u32)] = &[
-    (12, 0, 1),
-    (12, 1, 2),
-    (12, 2, 3),
-    (12, 3, 4),
-    (13, 0, 1),
-    (13, 1, 2),
-    (13, 2, 3),
-    (13, 3, 4),
-    (16, 0, 1),
-    (16, 1, 2),
-    (16, 2, 3),
-    (16, 3, 4),
-];
-
+/// The POSE-variant X digit is RF-decoded data now: every design's
+/// `POSE {D}00..{D}03` rows (`{D}00..{D}03` = pose 0..3) load at resolver
+/// construction (hwh_assets::cast::CastDb — scout-cast §2: 4 rows × 22
+/// designs, X = pose + 1 on all 88 rows). The former per-design hard-coded
+/// POSE_VARIANTS rows (12/13/16) were byte-identical and are deleted; the
+/// former DemoCast refusal for unmeasured designs is dead — the RF table
+/// covers all designs (the X = pose+1 rows ARE the engine's own id-formula
+/// instantiation, readout 009 §4).
+///
 /// The mood → POSE-entry re-select (readout 002 §2): the mood relay's
 /// SelectEntry(pose) ← entry[+6] (`1110:16a9`) re-selects the variant when
-/// a measured mood row exists. Demo-scoped MEASURED rows only — design 13
+/// a measured mood row exists. MEASURED rows only — design 13
 /// (Matt): mood 11 → X2 (POSE 1301 "points"), 16 → X3 (1302 "arms
 /// crossed"), 18 → X1 (1300 "hands in pockets"); moods 4/2 showed no
 /// visible change (absent). Design 16 (Gary) has NO rows: every school
 /// Gary cel change is arm-driven (16102 → 16152 → 16102), his staged pose
-/// 0 stands. The runtime mood-DB entry+6 is not in any RF [VERIFY] — do
-/// not generalize beyond these rows.
+/// 0 stands. RETAINED as measured data (scout-cast §5's [VERIFY §7 #1]
+/// stays open): the runtime mood-DB entry+6 is NOT in any RF — the MOOD
+/// resources are (name, w1, w2) name rows and the EXPR rows carry
+/// (mood, w1, w2), no pose word — so no RF row can source the relay.
+/// Deleting these rows would change Matt's demo moods 11/16/18 cels, so
+/// they stay byte-for-byte with their readout citations.
 const MOOD_POSE: &[(u32, i16, i16)] = &[(13, 11, 1), (13, 16, 2), (13, 18, 0)];
 
 /// The mood re-select row for a (design, mood) query, if measured.
@@ -194,43 +169,21 @@ pub fn mood_pose_of(design: u32, mood: i16) -> Option<i16> {
         .map(|(_, _, pose)| *pose)
 }
 
-/// The EXPR overlay table (law 9, readout-1653/000 §4 — RF-decoded rows
-/// `{design}01..{design}20` = (exprId, w1, w2), shipped as measured data;
-/// the engine's EXPR→cast-DB relay is not asm-traced [VERIFY §7 #1]).
-/// Rows are the DEMO MOODS ONLY — measured windows + the RF decode of
-/// exactly the moods the demo walks exercise; nothing invented beyond
-/// them (unmapped mood → no eye overlay, mouth set 0).
-///   * design 12 (Lilly): EXPR 1{2}01..20 — mood 1→(w1 0, w2 1),
-///     4→(7,0), 14→(7,2);
-///   * design 16 (Gary): demo moods 2→(3,2), 3→(5,2), 6→(9,0), 7→(9,2),
-///     11→(3,0) — mood 7 is the independent golden cross-validation
-///     (eye 16419 fit 9.80 vs 13.44 NONE, readout §4);
-///   * design 13 (Matt): demo moods 1→(0,1), 3→(5,2), 4→(7,0),
-///     11→(3,0), 16→(4,2), 18→(10,1).
-const EXPR_OVERLAYS: &[(u32, i16, u32, u32)] = &[
-    (12, 1, 0, 1),
-    (12, 4, 7, 0),
-    (12, 14, 7, 2),
-    (13, 1, 0, 1),
-    (13, 3, 5, 2),
-    (13, 4, 7, 0),
-    (13, 11, 3, 0),
-    (13, 16, 4, 2),
-    (13, 18, 10, 1),
-    (16, 2, 3, 2),
-    (16, 3, 5, 2),
-    (16, 6, 9, 0),
-    (16, 7, 9, 2),
-    (16, 11, 3, 0),
-];
-
+/// The EXPR overlay rows are RF-decoded data now: every design's
+/// `EXPR {D}01..{D}20` rows (id = design×100 + mood; (mood, w1 eye index,
+/// w2 mouth set)) load at resolver construction (hwh_assets::cast::CastDb
+/// — scout-cast §2: 20 rows × 22 designs; per-design deviations exist, so
+/// rows are loaded per design, never unified). The former hard-coded
+/// EXPR_OVERLAYS rows (the demo moods of designs 12/13/16, readout-1653/
+/// 000 §4) were byte-identical and are deleted; beyond them NO rows are
+/// invented — an unmapped (design, mood) still means no eye overlay and
+/// mouth set 0 (law 9).
+///
 /// The measured EXPR row for a (design, mood): `(w1, w2)` — the eye index
 /// and the mouth set. `None` = unmapped mood (no invented rows, law 9).
-pub fn expr_overlay_of(design: u32, mood: i16) -> Option<(u32, u32)> {
-    EXPR_OVERLAYS
-        .iter()
-        .find(|(d, m, _, _)| *d == design && *m == mood)
-        .map(|(_, _, w1, w2)| (*w1, *w2))
+pub fn expr_overlay_of(db: &hwh_assets::cast::CastDb, design: u32, mood: i16) -> Option<(u32, u32)> {
+    let row = db.exprs.get(&(design, mood as u16))?;
+    Some((u32::from(row.w1), u32::from(row.w2)))
 }
 
 /// The eye/brow overlay cel id (law 9): `design×1000 + X×100 + 10 + w1` —
@@ -242,28 +195,36 @@ pub fn expr_overlay_of(design: u32, mood: i16) -> Option<(u32, u32)> {
 /// the RFs). `None` = unmapped (design, mood) — the caller draws no eye
 /// overlay, never an invented cel. Measured pins: (12, X4, 1)→12410,
 /// (12, X4, 4/14)→12417, (16, X4, 7)→16419.
-pub fn actor_eye_id(design: u32, variant_x: u32, mood: i16) -> Option<u32> {
-    let (w1, _) = expr_overlay_of(design, mood)?;
+pub fn actor_eye_id(
+    db: &hwh_assets::cast::CastDb,
+    design: u32,
+    variant_x: u32,
+    mood: i16,
+) -> Option<u32> {
+    let (w1, _) = expr_overlay_of(db, design, mood)?;
     Some(design * 1000 + variant_x * 100 + 10 + w1)
 }
 
-/// The resolved variant X digit for a (slot, pose) query — the POSE-table
-/// row's X (law 4); the generic fallback applies for non-demo casts. The
-/// eye band needs the same X the body resolves to.
-pub fn pose_variant_x(slot: i16, pose: i16) -> Option<u32> {
-    let design = design_of_slot(slot)?;
-    POSE_VARIANTS
-        .iter()
-        .find(|(d, p, _)| *d == design && *p == pose)
-        .map(|(_, _, x)| *x)
+/// The resolved variant X digit for a (design, pose) query — the RF POSE
+/// row's X (law 4; the CastDb carries all 22 designs). Design 0 (an
+/// unresolved cast row) has no POSE rows → `None`. The eye band needs the
+/// same X the body resolves to.
+pub fn pose_variant_x(db: &hwh_assets::cast::CastDb, design: u32, pose: i16) -> Option<u32> {
+    if design == 0 {
+        return None;
+    }
+    match db.poses.get(&(design, pose.max(0) as u16)) {
+        Some(row) => Some(u32::from(row.x)),
+        None => Some((pose + 1).clamp(1, 4) as u32),
+    }
 }
 
 /// The mood's mouth-viseme SET (law 9's w2; the st[+0x20] selector,
 /// `1050:21f5-2229`). Unmapped mood → 0, the corpus default (the former
 /// v1 constant; readout-1653/000 §4 measured w2 for every demo mood).
 /// The mouth cel = base + set×5 + 30 + shape ([`crate::mouth::mouth_cel_id`]).
-pub fn mouth_set_of(design: u32, mood: i16) -> u32 {
-    expr_overlay_of(design, mood).map_or(0, |(_, w2)| w2)
+pub fn mouth_set_of(db: &hwh_assets::cast::CastDb, design: u32, mood: i16) -> u32 {
+    expr_overlay_of(db, design, mood).map_or(0, |(_, w2)| w2)
 }
 
 /// One resolved op-1 action script (the op-1 handler's arm payload): the
@@ -293,44 +254,23 @@ pub struct ActionCelScript {
 /// op-4 6|0 → 16102; Matt op-4 3|1 → arm OFF → 13252.
 pub const VARIANT_OR50: u32 = 50;
 
-/// The body BASE for a (slot, pose, arm) query: `design×1000 +
+/// The body BASE for a (design, variant X, arm) query: `design×1000 +
 /// variant×100 + (+50 arm)` (asm `FUN_1050_1dfd` @ MAIN16 `1050:1e3b-1e4f`,
-/// readout §1.1). `None` = an unmeasured (design, pose) row — the caller
-/// logs the honest miss; the id is never invented.
-///
-/// The POSE-VARIANT table is MEASURED for designs 13/16 (readout law 4:
-/// pose 0→X1 … 3→X4). Other designs fall back to the ENGINE's own id
-/// formula, which is design-generic (readout 009 §4: charId×1000 +
-/// variant×100 + pose(+50), `1050:1e3b` — the measured X = pose+1 rows ARE
-/// that formula instantiated): X = pose + 1, clamped to the 4-row POSE
-/// band. [VERIFY] per-design (the 005 cast renders through this fallback;
-/// its golden frames show the same band structure).
-pub fn actor_base_of(slot: i16, pose: i16, arm: bool) -> Option<u32> {
-    let design = design_of_slot(slot)?;
-    let measured = POSE_VARIANTS
-        .iter()
-        .find(|(d, p, _)| *d == design && *p == pose)
-        .map(|(_, _, x)| *x);
-    let x = match measured {
-        Some(x) => x,
-        None => {
-            // The generic fallback renders ONLY non-demo casts (the 005
-            // walk): the demo cast's three designs (12/13/16) are all
-            // measured now (law 4) — an unmapped demo (design, pose) row
-            // stays an honest miss, never an invented draw.
-            if cast_play() == CastPlay::DemoCast {
-                return None;
-            }
-            (pose + 1).clamp(1, 4) as u32
-        }
-    };
-    Some(design * 1000 + x * 100 + if arm { VARIANT_OR50 } else { 0 })
+/// readout §1.1). `None` = design 0 (an unresolved cast row — the honest
+/// miss; the id is never invented). The variant X comes from
+/// [`pose_variant_x`] (the RF POSE row's digit, fallback X = pose + 1
+/// clamped to the 4-row POSE band).
+pub fn actor_base_of(design: u32, variant_x: u32, arm: bool) -> Option<u32> {
+    if design == 0 {
+        return None;
+    }
+    Some(design * 1000 + variant_x * 100 + if arm { VARIANT_OR50 } else { 0 })
 }
 
 /// The body cel id for a base: the +2 idle sprite (composite proxy
 /// view+0x46, asm `1050:0425` — 16402 105×221 / 13402 86×235 / 13152).
-pub fn actor_body_id(slot: i16, pose: i16, arm: bool) -> Option<u32> {
-    actor_base_of(slot, pose, arm).map(|base| base + 2)
+pub fn actor_body_id(db: &hwh_assets::cast::CastDb, design: u32, pose: i16, arm: bool) -> Option<u32> {
+    actor_base_of(design, pose_variant_x(db, design, pose)?, arm).map(|base| base + 2)
 }
 
 /// The action LEGS underlay cel id (readout 000 §4, ticket 001): the X=0
@@ -372,52 +312,98 @@ pub fn scene_stem(id: u32) -> Option<&'static str> {
     }
 }
 
-/// The design band for a cast slot (law 2); `None` outside the id space.
-pub fn design_of_slot(slot: i16) -> Option<u32> {
-    match cast_play() {
-        CastPlay::DemoCast => {
-            let d = DESIGN_SLOT_OFFSET + slot as i32;
-            if (1..=39).contains(&d) {
-                Some(d as u32)
-            } else {
-                None
+/// THE DESIGN LAW (scout-cast §1/§5 — the ACTR identity match): a play's
+/// `Char:` block resolves to its ACTR design by IDENTITY TUPLE, replacing
+/// the demo-scoped `design = 10 + slot` regularity and the 005 measured
+/// table. Cascade (deterministic; lowest design wins a tie):
+///   1. exact (body, voice, poseGroup, costume) == the ACTR row;
+///   2. (body, voice, costume) — a poseGroup edit (bioclass Gus pG 7→4);
+///   3. (body, voice) — poseGroup + costume edits;
+///   4. the decoded name == the ACTR name (bioclass Susan/Gary/Stella are
+///      edited beyond fields 2-3; the name is the remaining carrier);
+///   5. body ∈ 1..=22 → body — the 005-era convention: the play's own
+///      bodyType field names the design (the golden 005 cast records
+///      6→14/3→19/1→16/12→4 all carry bodyType = design, readout 000
+///      §3.3); demo/bioclass rows resolve earlier and never reach it;
+///   6. `None` — the honest miss (the demo narrator row (26,2,6,0) and
+///      bioclass's renamed Mr. Sternwell (26,24,11,0): no row, no art).
+///
+/// The engine's cel law then keys `charId×1000 + variant×100 + pose(+50)`
+/// (MAIN16 `1050:1e3b`) on THAT design. The .hhi bodyType is the kid's DB
+/// body field (the identity tuple), not the selector: demo Lilly body 23
+/// renders design-12 art (frame-exact), HHI_FORMAT.md:90-95's "bodyType →
+/// sprite set" is refuted (readout scout-cast §1).
+///
+/// [VERIFY-name-vs-tuple] (scout-cast §1): tuple and name readings agree
+/// on every staged demo/bioclass char — the asm matcher
+/// (ActorTokenInit FUN_1058_025c, decomp/src/sprite/actor_manager.cpp:
+/// 333-390) would settle which fields bind.
+pub fn resolve_design(db: &hwh_assets::cast::CastDb, char: &hwh_hhi::Character) -> Option<u32> {
+    let body = char.body_type.max(0) as u16;
+    let voice = char.voice_type.max(0) as u16;
+    let pose_group = char.pose_group.max(0) as u16;
+    let costume = char.costume.max(0) as u16;
+    let exact = db
+        .actrs
+        .values()
+        .find(|a| {
+            (a.body(), a.voice(), a.pose_group(), a.costume()) == (body, voice, pose_group, costume)
+        })
+        .map(|a| a.id);
+    let fields = db
+        .actrs
+        .values()
+        .find(|a| (a.body(), a.voice(), a.costume()) == (body, voice, costume))
+        .map(|a| a.id);
+    let bv = db
+        .actrs
+        .values()
+        .find(|a| (a.body(), a.voice()) == (body, voice))
+        .map(|a| a.id);
+    let name = db
+        .actrs
+        .values()
+        .find(|a| a.name == char.name)
+        .map(|a| a.id);
+    exact
+        .or(fields)
+        .or(bv)
+        .or(name)
+        .or_else(|| (1..=22).contains(&body).then_some(u32::from(body)))
+}
+
+/// Resolve a play's whole `Char:` cast into (slot → design). `None`
+/// designs are recorded in the miss list (the honest gap report; such a
+/// slot's actors never draw — the id is never invented). The walk loads
+/// this into [`crate::state::EngineState::cast`] before the first op-18.
+pub fn resolve_cast(
+    play: &hwh_hhi::Play,
+    db: &hwh_assets::cast::CastDb,
+) -> (std::collections::BTreeMap<i16, u32>, Vec<String>) {
+    let mut cast = std::collections::BTreeMap::new();
+    let mut misses = Vec::new();
+    for char in play.characters() {
+        let slot = match i16::try_from(char.slot) {
+            Ok(s) => s,
+            Err(_) => {
+                misses.push(format!(
+                    "cast: char slot {} out of the i16 op-arg space — unresolved",
+                    char.slot
+                ));
+                continue;
             }
+        };
+        match resolve_design(db, char) {
+            Some(design) => {
+                cast.insert(slot, design);
+            }
+            None => misses.push(format!(
+                "cast: slot {} '{}' (body {} voice {} poseGroup {} costume {}) — no ACTR row (never draws)",
+                slot, char.name, char.body_type, char.voice_type, char.pose_group, char.costume
+            )),
         }
-        CastPlay::Five00 => five00_design_of(slot),
     }
-}
-
-/// The cast-play selection: the design-of-slot law is per-play MEASURED
-/// data (law 2 pins design = 10 + slot for the DEMO kid cast only — the
-/// 005 cast maps differently, readout 000 §3.3). The golden 005 session
-/// pins its cast (golden/macos9/sessions/user-corpus-captures/005-lut/
-/// events.jsonl `cast` records — slot → body design): 6→14 (Dr X), 3→19
-/// (Double-O-4), 1→16 (Double-O-5), 12→4 (the narrator/agent chief art).
-/// Process-global because the walk is a per-process, single-play run (the
-/// bins select before walking; tests default to the demo law).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CastPlay {
-    DemoCast,
-    Five00,
-}
-
-static CAST_PLAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-
-pub fn set_cast_play(play: CastPlay) {
-    CAST_PLAY.store(
-        match play {
-            CastPlay::DemoCast => 0,
-            CastPlay::Five00 => 1,
-        },
-        std::sync::atomic::Ordering::Relaxed,
-    );
-}
-
-pub fn cast_play() -> CastPlay {
-    match CAST_PLAY.load(std::sync::atomic::Ordering::Relaxed) {
-        1 => CastPlay::Five00,
-        _ => CastPlay::DemoCast,
-    }
+    (cast, misses)
 }
 
 /// The play's title-band cap top in window rows (readout 000 §4 — per-play
@@ -434,24 +420,13 @@ pub fn title_band_origin() -> i32 {
     TITLE_BAND.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The 005 cast table (measured — the golden session's cast records, cited
-/// above). `None` = a slot outside the recorded cast (honest miss).
-fn five00_design_of(slot: i16) -> Option<u32> {
-    match slot {
-        6 => Some(14),
-        3 => Some(19),
-        1 => Some(16),
-        12 => Some(4),
-        _ => None,
-    }
-}
-
 /// The resolver: decode + the measured-cel law. Missing rows are counted
 /// in `misses` — the walk's honest gap report (never invented).
 pub struct CelResolver<'a> {
     assets: &'a Assets,
-    /// (slot, pose) queries that had no measured row or failed decode.
-    pub misses: Vec<(i16, i16)>,
+    /// (design, pose) queries that had no row or failed decode (design 0 =
+    /// an unresolved cast row — the actor never stages art).
+    pub misses: Vec<(u32, i16)>,
     /// The decoded ACTN action scripts, keyed by resource id — loaded ONCE
     /// at resolver construction by walking the four ACTORS RFs (the ticket
     /// 001 law: read the RFs once at load; op-1 action play resolves
@@ -462,6 +437,12 @@ pub struct CelResolver<'a> {
     /// duplicate ids, op-1 queries with no script or no cel frame. Never a
     /// silent fallback.
     pub action_misses: Vec<String>,
+    /// The RF cast database (scout-cast §2): every ACTR/POSE/EXPR row of
+    /// the four ACTORS RFs, loaded once at construction alongside the
+    /// ACTN table. The POSE rows carry every design's variant X digits
+    /// (law 4), the EXPR rows every design's overlay selectors (law 9),
+    /// the ACTR rows the identity tuples the design law matches.
+    pub cast: hwh_assets::cast::CastDb,
     /// The five MAIN.RF theater chrome strips, loaded once (session-static:
     /// the theater-view constructor loads them once, readout 000 §3).
     /// `None` = a strip decode miss — compose skips chrome and the
@@ -524,11 +505,13 @@ impl<'a> CelResolver<'a> {
             Err(e) => (None, Some(e)),
         };
         let (actns, action_misses) = load_actns(assets);
+        let cast = hwh_assets::cast::load(assets);
         CelResolver {
             assets,
             misses: Vec::new(),
             actns,
             action_misses,
+            cast,
             chrome: hwh_host::TheaterChrome::load(assets),
             font,
             font_miss,
@@ -570,13 +553,15 @@ impl<'a> CelResolver<'a> {
         })
     }
 
-    /// The actor BODY cel for (slot, pose, arm): the POSE-variant law →
-    /// base → id `base+2` → decode + anchor offset (law 3). Unmeasured
-    /// queries return `None` and are recorded in `misses` — never invented.
-    pub fn actor_cel(&mut self, slot: i16, pose: i16, arm: bool) -> Option<ResolvedCel> {
-        let resolved = actor_body_id(slot, pose, arm).and_then(|id| self.resolve_actor_id(id));
+    /// The actor BODY cel for (design, pose, arm): the RF POSE-variant law
+    /// → base → id `base+2` → decode + anchor offset (law 3). Unresolved
+    /// (design 0) queries return `None` and are recorded in `misses` —
+    /// never invented.
+    pub fn actor_cel(&mut self, design: u32, pose: i16, arm: bool) -> Option<ResolvedCel> {
+        let resolved =
+            actor_body_id(&self.cast, design, pose, arm).and_then(|id| self.resolve_actor_id(id));
         if resolved.is_none() {
-            self.misses.push((slot, pose));
+            self.misses.push((design, pose));
         }
         resolved
     }
@@ -675,14 +660,14 @@ impl<'a> CelResolver<'a> {
     /// draws without its body).
     pub fn actor_mouth_cel(
         &mut self,
-        slot: i16,
+        design: u32,
         pose: i16,
         arm: bool,
         mood: i16,
         shape_si: u8,
     ) -> Option<ResolvedCel> {
-        let set = mouth_set_of(design_of_slot(slot)?, mood);
-        let id = actor_base_of(slot, pose, arm)
+        let set = mouth_set_of(&self.cast, design, mood);
+        let id = actor_base_of(design, pose_variant_x(&self.cast, design, pose)?, arm)
             .map(|base| crate::mouth::mouth_cel_id(base, set, u32::from(shape_si)))?;
         let stem = actors_stem(id)?;
         let image = self.assets.im08(stem, id as i16)?;
@@ -700,17 +685,16 @@ impl<'a> CelResolver<'a> {
     /// +50 eye twins, e.g. armed Matt 13467). Own Im08 anchor − pin. An
     /// unmapped (design, mood) resolves `None` and draws nothing — never
     /// an invented row. No miss log: the eye is a silent no-show outside
-    /// the measured rows (the body's own resolution logged any body gap).
+    /// the RF EXPR rows (the body's own resolution logged any body gap).
     pub fn actor_eye_cel(
         &mut self,
-        slot: i16,
+        design: u32,
         pose: i16,
         arm: bool,
         mood: i16,
     ) -> Option<ResolvedCel> {
-        let design = design_of_slot(slot)?;
-        let (w1, _) = expr_overlay_of(design, mood)?;
-        let base = actor_base_of(slot, pose, arm)?;
+        let (w1, _) = expr_overlay_of(&self.cast, design, mood)?;
+        let base = actor_base_of(design, pose_variant_x(&self.cast, design, pose)?, arm)?;
         let id = base + 10 + w1;
         let stem = actors_stem(id)?;
         let image = self.assets.im08(stem, id as i16)?;

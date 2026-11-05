@@ -6,10 +6,12 @@
 //   stage 7: CAPTION, the topmost surface (over actors, dressing, chrome).
 // One centered-line law each (readout 002 §1/§2):
 //
-// * CAPTION (op-5): `font.bin` TNR-14 glyphs at 1:1, natural TNR-14
-//   advances (hwh_assets::tnr14_adv — the carved file table is unreliable,
-//   see glyph_atlas header), band-top row 312, pen₀ = 320 − Σadv/2 + 1 px,
-//   color realized slot 61 (203,217,163). Coverage threshold > 128.
+// * CAPTION (op-5): the loaded caption atlas at 1:1 — wave-2: the OWNER'S
+//   Comic Sans face (font-comicsans-10px.bin; the frozen TNR-14 font.bin
+//   stays an untouched oracle), advancing by the ATLAS-CARRIED hmtx
+//   advances (`GlyphAtlas::advance_16` — the file table is the pen law),
+//   band-top row 312, pen₀ = 320 − Σadv/2 + 1 px, color realized slot 61
+//   (203,217,163). Coverage threshold > 128.
 // * TITLE (op-9): the carved title atlas (crate::title_atlas), pen₀ =
 //   320 − Σadv/2 − 1.5 px, each glyph at its carved top row (cap 134 /
 //   x-height 143 / '.' 158), color realized slot 53 (217,231,65).
@@ -28,10 +30,11 @@
 
 use crate::framebuffer::Framebuffer;
 use crate::title_atlas;
-use hwh_assets::{GlyphAtlas, tnr14_adv};
+use hwh_assets::GlyphAtlas;
 
-/// Caption band-top row: atlas row 0 lands here (caps on 313, baseline
-/// 322, descenders 325/326 — readout 002 §2).
+/// Caption band-top row: atlas row 0 lands here (baseline row 10 = 322 in
+/// every face; caps top per face — TNR-14 313, comic 315; descenders within
+/// the 15-row band — readout 002 §2, gen_comicsans_atlas.py).
 pub const CAPTION_BAND_TOP: i32 = 312;
 
 /// Caption pen bearing: pen₀ = 320 − Σadv/2 + 1 px (readout 002 §2).
@@ -112,8 +115,9 @@ impl InkExtent {
 }
 
 /// Draw one caption line at the law geometry (module header). Glyphs land
-/// clipped to the plane; the pen advances by the natural TNR-14 advance of
-/// every char (1/16 px, round-half-up per glyph). Returns the ink extent.
+/// clipped to the plane; the pen advances by the ATLAS-CARRIED advance of
+/// every char (1/16 px, round-half-up per glyph — wave-2: the file's own
+/// hmtx table, `GlyphAtlas::advance_16`). Returns the ink extent.
 pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> InkExtent {
     let mut ext = InkExtent::none();
     // Σadv in 1/16 px over the printable line (control chars advance
@@ -121,7 +125,7 @@ pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> Ink
     let total: i32 = text
         .bytes()
         .filter(|&b| b >= 0x20)
-        .map(tnr14_adv::advance_16)
+        .map(hwh_assets::tnr14_adv::advance_16)
         .sum();
     let mut pen_16 = (CENTER_X << 4) - total / 2 + CAPTION_PEN_DX_16;
     for ch in text.bytes() {
@@ -152,7 +156,7 @@ pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> Ink
                 }
             }
         }
-        pen_16 += tnr14_adv::advance_16(ch);
+        pen_16 += hwh_assets::tnr14_adv::advance_16(ch);
     }
     ext
 }

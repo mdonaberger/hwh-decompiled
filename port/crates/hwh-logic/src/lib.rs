@@ -30,9 +30,9 @@ pub use captions::{all_pages, page_at};
 pub use paras::{para_window, PARA_WINDOWS};
 
 pub use cel_resolution::{
-    action_legs_id, actor_base_of, actor_body_id, actor_eye_id, actors_stem, design_of_slot,
-    expr_overlay_of, mood_pose_of, mouth_set_of, pose_variant_x, scene_stem, window_offset_of,
-    CelResolver, VARIANT_OR50, PIN_X, PIN_Y,
+    action_legs_id, actor_base_of, actor_body_id, actor_eye_id, actors_stem, expr_overlay_of,
+    mood_pose_of, mouth_set_of, pose_variant_x, resolve_cast, resolve_design, scene_stem,
+    window_offset_of, CelResolver, VARIANT_OR50, PIN_X, PIN_Y,
 };
 pub use dispatch::{apply, walk_play, ApplyError, WalkProgress, WalkStats};
 pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SHAPE};

@@ -1273,21 +1273,32 @@ Voice: Microsoft Zira Desktop
 
     #[test]
     fn sv_personality_row_state_machine_matches_the_decomp_law() {
-        // Fresh engine → open default row 0 (Male); in-domain vt selects
-        // verbatim; out-of-domain vt retains (svtts.dll 1:ce17 `ja`).
+        // Fresh engine → open default row 0 (Male). THE VOX LAW (commit
+        // e9e27c9e — `hwh_tts::voice::vox_personality`): the voiceType
+        // indexes the MAIN.RF VOX table (MAIN16 seg 49), NEVER verbatim,
+        // so EVERY shipped vt 1..=26 resolves in-domain; out of the VOX
+        // domain (0, >26) the engine RETAINS (svtts.dll 1:ce1a — the
+        // failed selection never copies). WAVE-2 reconciliation: this
+        // test still asserted the pre-VOX verbatim law (vt=2 → row 2);
+        // the committed map makes vt=2 → VOX_PERSONALITY[1] = row 1.
         let e = SvVoiceEngine::new();
         assert_eq!(e.personality(), 0);
         assert_eq!(e.personality_name(), "Male");
         e.speak("a", &VoiceSpec { voice: 2, rate: 0, pitch: 0 }).expect("vt=2");
-        assert_eq!(e.personality(), 2);
-        assert_eq!(e.personality_name(), "Large Male");
-        // vt=26 (Baby) is outside 0..=0x13 → the row RETAINS.
-        e.speak("a", &VoiceSpec { voice: 26, rate: 0, pitch: 0 }).expect("vt=26");
-        assert_eq!(e.personality(), 2, "the failed SVSetPersonality never copies");
-        // One law: the shared state machine.
-        assert_eq!(personality_after(26, 2), 2);
-        assert_eq!(personality_after(7, 2), 7);
-        assert_eq!(personality_after(19, 2), 19);
+        assert_eq!(e.personality(), 1, "vt=2 → VOX_PERSONALITY[1] = row 1");
+        assert_eq!(e.personality_name(), "Female");
+        // One law: the shared state machine — the VOX map resolves every
+        // shipped vt (the map doc's own examples: vt21→Female,
+        // vt22→Large Male, vt24→The Fly; vt26 → Munchkin).
+        assert_eq!(personality_after(2, 0), 1);
+        assert_eq!(personality_after(21, 0), 1);
+        assert_eq!(personality_after(22, 0), 2);
+        assert_eq!(personality_after(24, 0), 8);
+        assert_eq!(personality_after(26, 1), 14, "vt=26 → VOX row 14");
+        assert_eq!(personality_row_name(14), "Munchkin");
+        // Out of the VOX domain: the row RETAINS.
+        assert_eq!(personality_after(0, 5), 5);
+        assert_eq!(personality_after(27, 5), 5);
         assert_eq!(personality_row_name(19), "Choir Boy");
         assert_eq!(personality_row_name(0), "Male");
     }

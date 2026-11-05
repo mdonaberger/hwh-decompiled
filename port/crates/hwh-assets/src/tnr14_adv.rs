@@ -12,6 +12,14 @@
 // font.bin's own trailing advance table is the bioclass-carved one and is
 // unreliable for chars bioclass rarely drew ('F' 2.75, 'I' 2.00, ...) —
 // kept only for [VERIFY] cross-checks (GlyphAtlas::file_advance_16).
+//
+// WAVE-2: no longer the DRAW law — the caption pen advances by the loaded
+// atlas's own hmtx-derived table (`GlyphAtlas::advance_16`, the
+// font-comicsans-10px.bin cutover). This module is retained as the
+// GOLDEN-INK MEASUREMENT BASIS of the transcription-corroboration gate
+// (`natural_advance_table_reproduces_the_frame_measured_page_widths`):
+// the demo LUT page texts were validated against the video's TNR-14 ink
+// widths, a fact about the capture that no face swap revises.
 pub const ADV_16: &[(u8, i32)] = &[
     (b' ', 55),
     (b'!', 74),

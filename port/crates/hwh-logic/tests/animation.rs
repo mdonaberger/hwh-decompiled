@@ -50,6 +50,9 @@ fn rig() -> Rig {
 
 fn staged_state() -> EngineState {
     let mut state = EngineState::new();
+    // Matt's ACTR design (the demo cast's slot-3 row — scout-cast §5; the
+    // walk loads this from the play's Char rows, direct-apply seeds it).
+    state.cast.insert(3, 13);
     state.restage(&hwh_host::Shot {
         scene_id: 14,
         actors: vec![hwh_host::Placement {
@@ -302,7 +305,7 @@ fn the_walk_materialization_arms_the_flipped_legs() {
     apply(&cmd(1, &[3, 1]), 0, &mut state, &mut events, cels, host).expect("op-1");
     assert!(state.actors[&3].action.is_some());
     assert_eq!(
-        hwh_logic::action_legs_id(state.actors[&3].design(), state.actors[&3].armed()),
+        hwh_logic::action_legs_id(state.actors[&3].design, state.actors[&3].armed()),
         13004,
         "armed → the flipped legs underlay"
     );
@@ -484,6 +487,9 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    // Gary's Char row (slot 6, Gary's ACTR identity tuple → design 16 —
+    // the RF-driven design law; scout-cast §5).
+    bytes.extend_from_slice(b"Char: 6 6 Gary\\0 1 8 7 4 0 7\r\n");
     bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 6 57 42 1 3 7 >><< 7 6 >>");
     bytes.extend_from_slice(p19.as_bytes());
     bytes.extend_from_slice(b"<< 1 6 5 >>");
@@ -714,6 +720,9 @@ fn the_action_restores_its_stance_and_mood_overlays_at_script_end() {
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    // Matt's Char row (slot 3, Matt's ACTR identity tuple — the RF-driven
+    // design law resolves it to design 13; scout-cast §5).
+    bytes.extend_from_slice(b"Char: 3 3 Matt\\0 1 20 5 8 0 5\r\n");
     bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 3 116 59 1 0 11 >><< 7 3 >>");
     bytes.extend_from_slice(p19.as_bytes());
     bytes.extend_from_slice(b"<< 1 3 1 >><< 7 6 >><< 3 3 116 59 >>");
@@ -784,6 +793,8 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     let p19 = "Gary's parents just left for the evening and he thought this might be the perfect time to take care of some important business. The school dance was in two days and he still hadn't gotten up the nerve to ask Lilly to be his date. This is the phone call he had been dreading for days.";
     let mut bytes = Vec::new();
     bytes.extend_from_slice(b"Header: 1 2 3 4 5 6 7 8 9 \r\n");
+    // Matt's Char row (slot 3 → design 13 through the RF identity law).
+    bytes.extend_from_slice(b"Char: 3 3 Matt\\0 1 20 5 8 0 5\r\n");
     bytes.extend_from_slice(b"Chunk: 0 << 18 14 1 3 116 59 1 0 11 >><< 7 3 >>");
     bytes.extend_from_slice(p19.as_bytes());
     bytes.extend_from_slice(b"<< 1 3 1 >><< 7 6 >><< 3 3 116 59 >>");
@@ -837,15 +848,16 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         &lut_path.display().to_string(),
     )
     .expect("parse lut");
-    let prev_cast = hwh_logic::cel_resolution::cast_play();
     let prev_band = hwh_logic::cel_resolution::title_band_origin();
-    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::Five00);
     hwh_logic::cel_resolution::set_title_band_origin(110);
     let root = repo_root();
     let raw = std::fs::read(root.join("example hhi/005.hhi")).expect("read 005.hhi");
     let play005 = hwh_hhi::Play::parse(&raw).expect("parse 005.hhi");
 
     // Pass 1: discover the fires (the LUT-bound inline stamps) + the totals.
+    // The cast resolves through the RF identity law inside the walk (the
+    // play's Char rows — scout-cast §5); the per-play title band stays
+    // process-global (readout 000 §4).
     let plays: Vec<(u16, i16, i16)> = {
         let (host, cels) = (&mut r.host, &mut r.cels);
         let mut timeline = Timeline::new();
@@ -874,7 +886,12 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     println!("005-lut ActionPlays: {:?}", plays);
     assert_eq!(plays.len(), 2, "the corpus op-1 pair");
     let (fire1, slot1, act1) = plays[0];
-    let design1 = hwh_logic::cel_resolution::design_of_slot(slot1).expect("cast slot");
+    let (cast005, cast_misses005) = hwh_logic::cel_resolution::resolve_cast(&play005, &r.cels.cast);
+    assert!(
+        cast_misses005.iter().any(|m| m.contains("slot 2")),
+        "005's edited Lilly (body 23) honestly misses"
+    );
+    let design1 = cast005[&slot1];
     let total1 = {
         let mut c = CelResolver::new(&ASSETS);
         c.action_script(design1, act1).expect("script total").total_ticks
@@ -897,7 +914,7 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
     assert_eq!(design1, 14, "the 005-lut cast: slot 6 = design 14 (Dr X)");
     assert_eq!(total1, 126, "'get angry and scream' = 13 cels × 6 + 5 waits × 6");
     let (fire2, slot2, act2) = plays[1];
-    let design2 = hwh_logic::cel_resolution::design_of_slot(slot2).expect("cast slot");
+    let design2 = cast005[&slot2];
     let total2 = {
         let mut c = CelResolver::new(&ASSETS);
         c.action_script(design2, act2).expect("script total").total_ticks
@@ -910,7 +927,7 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         act2,
         fire2,
         total2,
-        fire2 as u32 + total2 as u32
+        fire2 as u32 + total2
     );
     assert_eq!(design2, 4, "the 005-lut cast: slot 12 = design 4");
     assert_eq!(total2, 126, "401 'cry' = 21 timed frames × 6");
@@ -966,13 +983,8 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
         println!("frame: {}", path.display());
     }
     // Restore the process-global selects (the ignored test runs alone, but
-    // leave no residue for a same-process follow-up).
-    hwh_logic::cel_resolution::set_cast_play(match prev_cast {
-        hwh_logic::cel_resolution::CastPlay::Five00 => {
-            hwh_logic::cel_resolution::CastPlay::Five00
-        }
-        _ => hwh_logic::cel_resolution::CastPlay::DemoCast,
-    });
+    // leave no residue for a same-process follow-up). The cast itself is
+    // per-walk state now (the RF identity law) — no global to restore.
     hwh_logic::cel_resolution::set_title_band_origin(prev_band);
 }
 
@@ -982,9 +994,9 @@ fn the_l4_evidence_renderer_writes_readout_frames() {
 /// X's action 1 (fire → the CYCLING queue's per-cel windows → the end →
 /// the restore) into the run tree, one PNG per distinct drawn cel (the
 /// fresh frames the law changed). Ignored in the normal gate: it mutates
-/// the process-global cast/title-band selects.
+/// the process-global title-band select.
 #[test]
-#[ignore = "evidence renderer: mutates the process-global cast/band selects; run with --ignored"]
+#[ignore = "evidence renderer: mutates the process-global band select; run with --ignored"]
 fn the_a2_evidence_renderer_writes_the_action_tick_table() {
     let out_dir = std::env::var_os("HWH_A2_FRAME_DIR")
         .map(std::path::PathBuf::from)
@@ -992,7 +1004,6 @@ fn the_a2_evidence_renderer_writes_the_action_tick_table() {
             repo_root().join(".omc/org/20261102-1424/evidence/A2/action-tick-table")
         });
     std::fs::create_dir_all(&out_dir).expect("evidence dir");
-    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::Five00);
     hwh_logic::cel_resolution::set_title_band_origin(110);
 
     let lut_path = repo_root()
@@ -1035,7 +1046,8 @@ fn the_a2_evidence_renderer_writes_the_action_tick_table() {
             })
             .expect("the corpus op-1 fires");
         fire = tick;
-        let design = hwh_logic::cel_resolution::design_of_slot(slot).expect("cast slot");
+        let (cast005, _) = hwh_logic::cel_resolution::resolve_cast(&play, &cels.cast);
+        let design = cast005[&slot];
         let script = cels.action_script(design, action).expect("the action script");
         queue_frames = script.frames;
         println!(
@@ -1137,6 +1149,5 @@ fn the_a2_evidence_renderer_writes_the_action_tick_table() {
     );
     println!("frame: {}", path.display());
 
-    hwh_logic::cel_resolution::set_cast_play(hwh_logic::cel_resolution::CastPlay::DemoCast);
     hwh_logic::cel_resolution::set_title_band_origin(134);
 }

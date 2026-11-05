@@ -104,7 +104,6 @@ fn main() {
     let mut tts_dir: Option<PathBuf> = None;
     let mut errata_path: Option<PathBuf> = None;
     let mut mouth_table: Option<PathBuf> = None;
-    let mut cast: Option<hwh_logic::cel_resolution::CastPlay> = None;
     let mut first_shot_check = false;
     let mut quiet = false;
     let mut it = args.iter();
@@ -147,23 +146,13 @@ fn main() {
             "--lut" => {
                 lut_path = Some(PathBuf::from(it.next().expect("--lut needs a value")))
             }
-            "--cast" => {
-                match it.next().expect("--cast needs a value").as_str() {
-                    "demo" => cast = Some(hwh_logic::cel_resolution::CastPlay::DemoCast),
-                    "005" => cast = Some(hwh_logic::cel_resolution::CastPlay::Five00),
-                    other => {
-                        eprintln!("error: --cast must be demo|005 (got {})", other);
-                        std::process::exit(2);
-                    }
-                }
-            }
             "--first-shot-check" => first_shot_check = true,
             "--quiet" => quiet = true,
             "--root" => {
                 let _ = it.next();
             }
             other if other.starts_with("--") => {
-                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--errata FILE] [--cast demo|005] [--first-shot-check] [--root DIR] [--quiet]", other);
+                eprintln!("error: unknown argument: {}\nusage: hwh-play <play.hhi> [--frames DIR] [--video DIR] [--video-end TICK] [--walk-log FILE] [--mouth-table FILE] [--title-band ROW] [--lut durations.json] [--tts-dir DIR] [--errata FILE] [--first-shot-check] [--root DIR] [--quiet]", other);
                 std::process::exit(2);
             }
             other => positional.push(other.to_string()),
@@ -193,7 +182,6 @@ fn main() {
         tts_dir.as_deref(),
         errata_path.as_deref(),
         mouth_table.as_deref(),
-        cast,
         first_shot_check,
         quiet,
     ) {
@@ -222,7 +210,6 @@ fn run(
     tts_dir: Option<&Path>,
     errata_path: Option<&Path>,
     mouth_table: Option<&Path>,
-    cast: Option<hwh_logic::cel_resolution::CastPlay>,
     first_shot_check: bool,
     quiet: bool,
 ) -> Result<(), String> {
@@ -237,14 +224,6 @@ fn run(
     // opens from this global).
     if let Some(row) = title_band {
         hwh_logic::cel_resolution::set_title_band_origin(row);
-    }
-    // The per-play cast (cel_resolution::CAST_PLAY — the design-of-slot
-    // law is per-play measured data: demo design = 10 + slot; the 005
-    // golden session's cast records map 6→14/3→19/1→16/12→4). Set BEFORE
-    // the walk, same reason. Without --cast the demo law stands (the demo
-    // is the default surface).
-    if let Some(play_cast) = cast {
-        hwh_logic::cel_resolution::set_cast_play(play_cast);
     }
     if first_shot_check {
         first_shot_gate(root, &assets, &play, &palette)?;
@@ -748,7 +727,14 @@ fn run(
         kinds.sort();
         kinds.dedup();
         println!("events: {}", kinds.iter().map(|(n, c)| format!("{}×{}", n, c)).collect::<Vec<_>>().join(" "));
-        println!("resolver misses (unmeasured slot/pose rows): {:?}", cels.misses);
+        println!("resolver misses (unresolved-design/undecodable rows): {:?}", cels.misses);
+        if stats.cast_misses.is_empty() {
+            println!("cast: every Char slot resolved to its ACTR design (0 misses)");
+        } else {
+            for note in &stats.cast_misses {
+                println!("cast note: {}", note);
+            }
+        }
     }
     Ok(())
 }
@@ -772,9 +758,13 @@ fn first_shot_gate(
         .ok_or("play contains no op-18 command")?;
     let cmd = cmds[first18_idx];
     let mut state = EngineState::new();
+    // The play's cast (scout-cast §5): the staged actor's design resolves
+    // from the Char rows through the ACTR identity law before any cel
+    // query (the actor rect's oracle comparison keys the SAME cel id).
     let mut timeline = Timeline::new();
     let mut events: EventLog = Vec::new();
     let mut cels = CelResolver::new(assets);
+    state.load_cast(play, &cels.cast);
     let mut host = HeadlessHost::new(palette.clone());
     // The executor's LINE UNITS: the shot header + the tick-0 title are the
     // chunk-head line's first ops (the demo's L0) — begin once, stamp at
@@ -847,7 +837,7 @@ fn first_shot_gate(
         .next()
         .ok_or("first shot staged no actors")?;
     let resolved = cels
-        .actor_cel(actor.slot, actor.resolved_pose(), actor.armed())
+        .actor_cel(actor.design, actor.resolved_pose(), actor.armed())
         .ok_or("Gary staged cel unresolved — POSE variant row missing")?;
     let (ox, oy) = resolved.offset;
     let (wx, wy) = stage_to_window(actor.x as i32, actor.y as i32);
@@ -860,7 +850,7 @@ fn first_shot_gate(
     // 13.44 NONE, readout-1653/000 §4). The oracle is the BARE 16402 body,
     // so the overlay's own rect is excluded below — cited, not silently
     // skipped (the same pattern as the dressing rect).
-    let eye = cels.actor_eye_cel(actor.slot, actor.resolved_pose(), actor.armed(), actor.mood);
+    let eye = cels.actor_eye_cel(actor.design, actor.resolved_pose(), actor.armed(), actor.mood);
     let eye_rect = eye.as_ref().map(|e| {
         let (ex, ey) = e.offset;
         (wx + (ex - ox), wy + (ey - oy), e.image.width as i32, e.image.height as i32)
