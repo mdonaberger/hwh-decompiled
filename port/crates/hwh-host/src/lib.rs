@@ -27,7 +27,8 @@ pub mod title_atlas;
 
 pub use compositor::{
     compose, backdrop_rect, ActorLayer, CANVAS_FILL, CHROME_CEL_IDS, CHROME_DESTS, CHROME_STEM,
-    DRESSING_ORIGIN, TheaterChrome,
+    DRESSING_ORIGIN, PROJECTOR_BUTTON_CEL_PAUSE, PROJECTOR_BUTTON_CEL_PLAY, PROJECTOR_BUTTON_DEST,
+    TheaterChrome,
 };
 pub use framebuffer::{Framebuffer, Palette, STAGE_H, STAGE_W};
 pub use host::{HeadlessHost, Rect, RectBatch, RectCapError, TOO_MANY_RECTS, RECT_BATCH_CAP};

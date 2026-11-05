@@ -273,6 +273,21 @@ pub fn actor_body_id(db: &hwh_assets::cast::CastDb, design: u32, pose: i16, arm:
     actor_base_of(design, pose_variant_x(db, design, pose)?, arm).map(|base| base + 2)
 }
 
+/// The actor FACE cel id for a base: the +4 face piece (composite proxy
+/// view+0x64, MAIN16 seg-1050 composite SetCels `20ff/211d/215b/2199/21e8`
+/// and the push-arg twin `22c0` — scout-mouth-chrome §A.2). `{D}{X}04` is a
+/// face-sized piece drawn OVER the body and it is opaque across the whole
+/// face: armed Gary 16154 (58×63, anchor (132,12) = the body 16152's own)
+/// is 100% opaque over the baked closed-mouth rows 49..57 × cols 33..49 and
+/// carries NO mouth ink there — only clean cheeks + baked brows — so the
+/// face piece ERASES the body art's baked closed mouth and the viseme band
+/// draws on clean skin. Every design carries `{X}02..05` in BOTH arms (the
+/// hwh-assets census gate); the own-anchor law carries the pre-shifted
+/// unarmed art (16104 anchor (169,11) = body (129,11) +40).
+pub fn actor_face_id(db: &hwh_assets::cast::CastDb, design: u32, pose: i16, arm: bool) -> Option<u32> {
+    actor_base_of(design, pose_variant_x(db, design, pose)?, arm).map(|base| base + 4)
+}
+
 /// The action LEGS underlay cel id (readout 000 §4, ticket 001): the X=0
 /// band's `{design}003 "action legs normal"` / `{design}004 "action legs
 /// flipped"` pair — the legs beneath the torso-only X=5 action bodies,
@@ -560,6 +575,22 @@ impl<'a> CelResolver<'a> {
     pub fn actor_cel(&mut self, design: u32, pose: i16, arm: bool) -> Option<ResolvedCel> {
         let resolved =
             actor_body_id(&self.cast, design, pose, arm).and_then(|id| self.resolve_actor_id(id));
+        if resolved.is_none() {
+            self.misses.push((design, pose));
+        }
+        resolved
+    }
+
+    /// The actor FACE overlay cel (the composite's cover law, [`actor_face_id`]):
+    /// `base + 4` decoded through the same actor-band law with its OWN Im08
+    /// anchor − pin (the anchor rides the art: armed Gary's face anchor
+    /// (132,12) equals the body's → same dest; unarmed 16104 is the
+    /// pre-shifted +40 art). Unresolved queries record `misses` like the
+    /// body — never invented (the census gate pins `{X}04` on all 22
+    /// designs × both arms, so a face miss is a loud corpus drift).
+    pub fn actor_face_cel(&mut self, design: u32, pose: i16, arm: bool) -> Option<ResolvedCel> {
+        let resolved =
+            actor_face_id(&self.cast, design, pose, arm).and_then(|id| self.resolve_actor_id(id));
         if resolved.is_none() {
             self.misses.push((design, pose));
         }

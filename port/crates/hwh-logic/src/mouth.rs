@@ -24,7 +24,15 @@
 //     end. si 0 is therefore the CLOSED/rest frame: in the port the
 //     closed overlay is pixel-identical to the body's own mouth (golden:
 //     the idle box is pixel-identical across the whole narrator window,
-//     MAE 0.000, readout §2.2), so si 0 draws NOTHING.
+//     MAE 0.000, readout §2.2). WAVE-4 CORRECTION (scout-mouth-chrome
+//     §A.2): si 0 is a REAL cel, not a skip — 16180/16130 are the
+//     CLOSED-LIPS art (12×8, two lips + a dark seam), the engine's rest
+//     mouth, drawn unconditionally by the reset and by the composite's
+//     +0x73 record. The port now draws si ∈ 0..4 (dispatch.rs mouth arm):
+//     at rest the si0 lips land on the face piece's clean skin exactly as
+//     the engine's composite does; the old "si 0 draws nothing" skip left
+//     the rest mouth to the body's baked D, which the face layer alone
+//     covers.
 //   * THE BAND: base + set×5 + 30 + si over si ∈ {0..4} = the +30..+44
 //     mouth band, 3 sets (the mood's EXPR w2, `cel_resolution::
 //     mouth_set_of`) × 5 viseme shapes. The base carries the +50 arm per
@@ -45,8 +53,8 @@
 // records DELIVER their jump-table si; every other record (consonants,
 // stress markers, pause marks) HOLDS the current si — the engine's
 // redraw-on-change law means an undelivered class never redraws, and a
-// si-0 delivery (AH 18, EY 31 — the table's own closed rows) draws
-// nothing exactly like the reset.
+// si-0 delivery (AH 18, EY 31 — the table's own closed rows) shows the
+// reset's closed-lips cel exactly like the reset.
 //
 // THE PORT LAW v2 (ticket A1 — mouths PER PHONEME):
 //   * timing: the fn+0x04 expander (hwh-tts SvFrameExpander — the binary's
@@ -104,8 +112,9 @@ impl MouthArm {
 }
 
 /// One delivered viseme slice: at `offset` ticks from the window start the
-/// mouth shows viseme row `si` (0 = closed — draws nothing) and HOLDS it
-/// until the next slice (the select's redraw-on-change law).
+/// mouth shows viseme row `si` (0 = the closed-lips rest cel — it DRAWS,
+/// the reset law 1050:086b; scout-mouth-chrome §A.2) and HOLDS it until
+/// the next slice (the select's redraw-on-change law).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouthPhoneme {
     pub offset: u16,
@@ -244,11 +253,13 @@ pub fn phoneme_timeline(text: &str, span: u16) -> Option<Vec<MouthPhoneme>> {
 }
 
 /// The mouth's viseme row at golden `tick` for the armed window
-/// [start, end): `Some(si)` inside the window (si 0 = closed — the drawer
-/// paints nothing), `None` outside (the arm is disarmed at window end —
-/// the mouth moves ONLY inside the speech window). Comparisons are plain
-/// integers: the demo's tick space is monotonic and far from the u16 wrap
-/// (PLAN.md:285 wrap is behavior, but no demo window straddles it).
+/// [start, end): `Some(si)` inside the window (si 0 = the closed-lips rest
+/// cel — the drawer paints it, the reset law; scout-mouth-chrome §A.2),
+/// `None` outside (the arm is disarmed at window end — the mouth moves
+/// ONLY inside the speech window; the drawer's rest law then pins si 0).
+/// Comparisons are plain integers: the demo's tick space is monotonic and
+/// far from the u16 wrap (PLAN.md:285 wrap is behavior, but no demo window
+/// straddles it).
 ///
 /// WITH phonemes: the last slice at/before the offset holds (the select's
 /// redraw-on-change law; binary search). WITHOUT: the uniform fallback —
@@ -288,7 +299,8 @@ pub fn mouth_viseme_at(arm: &MouthArm, tick: u16) -> Option<u8> {
 }
 
 /// The v1 open/closed view of [`mouth_viseme_at`] (the readout §2.2
-/// wording): Some(true) = OPEN (draw the overlay), Some(false) = CLOSED.
+/// wording): Some(true) = OPEN (a viseme overlay), Some(false) = CLOSED
+/// (the si0 closed-lips cel — it draws; the reset law).
 pub fn mouth_open_at(arm: &MouthArm, tick: u16) -> Option<bool> {
     mouth_viseme_at(arm, tick).map(|si| si != 0)
 }

@@ -114,20 +114,55 @@ pub const DRESSING_ORIGIN: (i32, i32) = (59, 14);
 /// golden frames (readout 000 §1/§3).
 pub struct TheaterChrome {
     pub cels: [Im08Image; 5],
+    /// The projector play/pause control's CURRENT-state art — 932 (pause)
+    /// while the play runs (scout-mouth-chrome §B). The ctor loads it as
+    /// session-static view art exactly like the strips; the port's walk
+    /// always plays, so the loaded state is always the pause oval.
+    pub projector_button: Im08Image,
 }
+
+/// MAIN.RF Im08 931 (PLAY): the green-triangle state of the seg-13 control
+/// object B the theater-view ctor hands its play/pause control — args
+/// `(−1, −1, 0x3a5=933, 0x3a4=932 PAUSE, 0x3a3=931 PLAY, …)` at MAIN16
+/// file `0x857c0..0x857e9` = `11a8:03c0` (scout-mouth-chrome §B.2). The
+/// idle/paused state showing 931 is [VERIFY] — no captured corpus frame
+/// ever shows it (the 005 scan never sees the triangle), and the port has
+/// no pause UI to enter it; modeled as the named const only, never drawn.
+pub const PROJECTOR_BUTTON_CEL_PLAY: i16 = 931;
+
+/// MAIN.RF Im08 932 (PAUSE): the gold angled oval with two red bars —
+/// 30×33, anchor (0,0), 990/990 px opaque (it carries the projector
+/// body's dark pixels), pixel-matching the golden frames' projector
+/// button (scout-mouth-chrome §B.1/§B.3). THE STATE LAW: while the play
+/// runs, 932 shows — golden original-bioclass p00050/p01370/p03690 all
+/// carry it. The port's walk always plays → this is the drawn state.
+pub const PROJECTOR_BUTTON_CEL_PAUSE: i16 = 932;
+
+/// The projector button's dest (scout-mouth-chrome §B.3, the golden p01370
+/// measurement): the gold-oval bbox (260..297, 911..948) maps through the
+/// baseline crop law to canvas (120.5..138.8, 407.3..424.8); cel 932's
+/// gold family spans cel coords x 6..27, y 5..26 → dest = (113, 400) ±2.
+/// Anchor (0,0), so dest = the control point verbatim (the engine blits
+/// `point + anchor`, HH16 `10f0:3e52`).
+pub const PROJECTOR_BUTTON_DEST: (i32, i32) = (113, 400);
 
 impl TheaterChrome {
     /// Load the five strips through the realized-palette law (their indices
     /// include realized-swap slots — e.g. the exit sign's pink is realized
     /// slot 253 = (244,71,176), readout 000 §3). `None` = a decode miss —
     /// recorded honestly by the resolver, the first-shot gate's chrome
-    /// assertion fails on it (never invented).
+    /// assertion fails on it (never invented). The projector button loads
+    /// with the strips: the ctor's control-object art is session-static
+    /// view chrome (`11a8:03c0`, before the strip loads at `11a8:03fb..`).
     pub fn load(assets: &Assets) -> Option<TheaterChrome> {
         let mut cels = Vec::with_capacity(CHROME_CEL_IDS.len());
         for &id in &CHROME_CEL_IDS {
             cels.push(assets.im08(CHROME_STEM, id)?);
         }
-        cels.try_into().ok().map(|cels| TheaterChrome { cels })
+        Some(TheaterChrome {
+            cels: cels.try_into().ok()?,
+            projector_button: assets.im08(CHROME_STEM, PROJECTOR_BUTTON_CEL_PAUSE)?,
+        })
     }
 }
 
@@ -145,7 +180,12 @@ impl TheaterChrome {
 ///    skip-255, IN FRONT of the actors (frame-pinned z law, readout 000
 ///    §4.4 — [VERIFY] per that readout: no counter-example in the capture);
 /// 6. the five chrome strips ([`CHROME_DESTS`], opaque, creation order) —
-///    they tile AROUND the stage and never cover the stage interior;
+///    they tile AROUND the stage and never cover the stage interior; then
+///    the projector play/pause control ([`PROJECTOR_BUTTON_CEL_PAUSE`] at
+///    [`PROJECTOR_BUTTON_DEST`], opaque) OVER strip #962's band — the
+///    seg-13 control object's own art, loaded and drawn by the same
+///    session-static view (scout-mouth-chrome §B.2/§B.3: the ctor loads
+///    the control BEFORE the strips, the runtime draw rides above them);
 /// 7. the op-5 CAPTION band ([`crate::text::draw_caption`], readout 002
 ///    §2) — the topmost surface, over chrome; the well never intersects
 ///    actors, so the caption's on-top position is corpus-safe.
@@ -218,6 +258,23 @@ pub fn compose(
         for (cel, &(dx, dy)) in ch.cels.iter().zip(CHROME_DESTS.iter()) {
             blit_indices(fb, &cel.pixels, cel.width, cel.height, dx, dy, None);
         }
+        // THE PROJECTOR BUTTON (scout-mouth-chrome §B): the seg-13 control
+        // object's art — NOT part of strips 958..962 — drawn OVER the
+        // bottom chrome after the strips. Opaque blit: cel 932 is 990/990
+        // px opaque (it carries the projector body's dark pixels), anchor
+        // (0,0) → dest = the control point verbatim. The port's walk
+        // always plays → the loaded state is PAUSE (932); the play state
+        // (931) has no port entry path yet (no pause UI — [VERIFY]).
+        let b = &ch.projector_button;
+        blit_indices(
+            fb,
+            &b.pixels,
+            b.width,
+            b.height,
+            PROJECTOR_BUTTON_DEST.0,
+            PROJECTOR_BUTTON_DEST.1,
+            None,
+        );
     }
     // Stage 7: the op-5 caption band — the topmost surface (readout 002
     // §2), over chrome. The title drew at stage 3, behind the actors.

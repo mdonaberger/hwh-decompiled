@@ -175,6 +175,33 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     let (ox, oy) = resolved.offset;
     let (gx, gy) = hwh_host::stage_to_window(actor.x as i32, actor.y as i32);
     let (gx, gy) = (gx + ox, gy + oy);
+    // The composite's own overlays (scout-mouth-chrome §A.2): the {D}{X}04
+    // face piece and the rest si0 mouth band draw OVER the body — their
+    // art lawfully occludes the title exactly like the body's own ink.
+    let face = cels
+        .actor_face_cel(actor.design, actor.resolved_pose(), actor.armed())
+        .expect("the face piece resolves");
+    let mouth0 = cels
+        .actor_mouth_cel(actor.design, actor.resolved_pose(), actor.armed(), actor.mood, 0);
+    // Lawful overlay occlusion: the cel's own art (non-255) drawn at
+    // dest = body dest + (overlay.offset − body.offset) matches the plane.
+    let overlay_at = |x: i32, y: i32, plane_i: usize| -> bool {
+        let hit = |cel: &hwh_assets::Im08Image, cx: i32, cy: i32| -> bool {
+            let dx = x - cx;
+            let dy = y - cy;
+            if dx < 0 || dy < 0 || (dx as u32) >= cel.width || (dy as u32) >= cel.height {
+                return false;
+            }
+            let v = cel.pixels[(dy as u32 * cel.width + dx as u32) as usize];
+            v != 255 && plane[plane_i] == v
+        };
+        if hit(&face.image, gx + (face.offset.0 - ox), gy + (face.offset.1 - oy)) {
+            return true;
+        }
+        mouth0
+            .as_ref()
+            .is_some_and(|m| hit(&m.image, gx + (m.offset.0 - ox), gy + (m.offset.1 - oy)))
+    };
     let mut mismatches = 0u32;
     for (i, &b) in fb.plane().iter().enumerate() {
         if b != hwh_host::TITLE_SLOT {
@@ -190,6 +217,9 @@ fn op9_sets_title_surface_and_restage_clears_it() {
         };
         if in_actor && cel_at(x, y) != 255 && plane[i] == cel_at(x, y) {
             continue; // Gary lawfully occludes the title here
+        }
+        if overlay_at(x, y, i) {
+            continue; // the face piece / rest si0 band lawfully occlude it
         }
         if plane[i] != hwh_host::TITLE_SLOT {
             mismatches += 1;

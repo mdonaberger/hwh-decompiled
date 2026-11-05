@@ -265,3 +265,22 @@ video write; bioclass 1157/2072/3920/4387). Gates: workspace suite 475/0
 golden TSV, demo render delta vs the pre-landing render = exactly 44
 frames [3615,3658] — Matt's glide tail, the stepper's intended demo delta;
 the 3240 title clear is byte-identical (both readings coincide there).
+
+## 2026-11-05 the layered actor composite + the projector button (scout-mouth-chrome)
+
+Two laws landed (readout .omc/org/20261104-2119/readouts/face-and-buttons.md):
+(1) THE FACE LAYER — `actor_face_id`/`actor_face_cel` (base+4, own anchor −
+pin) and the recompose push order body → face → eye → mouth at one z (the
+MAIN16 seg-1050 five-record composite); the mouth arm draws si ∈ 0..4 for
+EVERY staged actor — the si0 closed-lips cel at rest and at speech end (the
+1050:086b reset law; the old "si 0 draws nothing" skip is deleted — the D
+never delegates to the body bake again, the face piece erases it). Census:
+all 704 {X}02..05 cells (22 designs × 4 variants × both arms) present and
+decodable. (2) THE PROJECTOR BUTTON — MAIN.RF Im08 932 (pause) opaque at
+(113,400) after the chrome strips (consts 931/932 named with the 11a8:03c0
+citation; 931 = [VERIFY] idle, no port pause UI). Gates: workspace 477/0/29,
+clippy 0, demo --first-shot-check PASS; full-span demo byte-proof 4831/4831
+frames changed, 5,219,679 px, 0 law-rect containment violations (button
+4,724,718 / face 494,961 / mouth ⊆ face), walk-log byte-identical; A/B
+PNGs archived under readouts/face-and-buttons-ab/ (demo P2 open tick 960
+viseme-on-clean-skin, bioclass t≈44 single mouth, button vs golden p01370).

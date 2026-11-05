@@ -21,7 +21,9 @@
 //!   * the actor rect vs `extracted/ACTORS3/images/16402_16402.png`
 //!     where the oracle index != 255 (skip-255 law; the dressing-over-actor
 //!     and title-over-actor overlaps excluded per readout 000 §4.4 and
-//!     readout 002 §1),
+//!     readout 002 §1, and the composite's own {D}{X}04 face piece + rest
+//!     si0 mouth band excluded per scout-mouth-chrome §A.2 — the oracle is
+//!     the bare body),
 //!   * the four chrome frame-line runs (crop row 20 / row 271 / col 69 /
 //!     col 570, readout 000 §1) are realized slot 108 (139,143,49) at
 //!     ≥ 95 % of their lengths,
@@ -863,6 +865,31 @@ fn first_shot_gate(
         Some((ex, ey, ew, eh)) => x >= ex && x < ex + ew && y >= ey && y < ey + eh,
         None => false,
     };
+    // THE FACE PIECE (the composite's cover law, scout-mouth-chrome §A.2):
+    // {D}{X}04 draws OVER the body inside the actor rect from tick 0 — the
+    // oracle is the BARE 16402 body, so the face's own rect is excluded
+    // exactly like the eye's (cited, not silently skipped).
+    let face = cels.actor_face_cel(actor.design, actor.resolved_pose(), actor.armed());
+    let face_rect = face.as_ref().map(|f| {
+        let (fx, fy) = f.offset;
+        (wx + (fx - ox), wy + (fy - oy), f.image.width as i32, f.image.height as i32)
+    });
+    let in_face = |x: i32, y: i32| match face_rect {
+        Some((fx, fy, fw, fh)) => x >= fx && x < fx + fw && y >= fy && y < fy + fh,
+        None => false,
+    };
+    // THE MOUTH BAND at its rest row si 0 (the reset law 1050:086b — the
+    // closed-lips cel draws at rest too, scout-mouth-chrome §A.2): the
+    // band's own rect inside the actor rect, excluded like the eye/face.
+    let mouth0 = cels.actor_mouth_cel(actor.design, actor.resolved_pose(), actor.armed(), actor.mood, 0);
+    let mouth_rect = mouth0.as_ref().map(|m| {
+        let (mx, my) = m.offset;
+        (wx + (mx - ox), wy + (my - oy), m.image.width as i32, m.image.height as i32)
+    });
+    let in_mouth0 = |x: i32, y: i32| match mouth_rect {
+        Some((mx, my, mw, mh)) => x >= mx && x < mx + mw && y >= my && y < my + mh,
+        None => false,
+    };
     let plane = host.frame().plane();
     let sw = STAGE_W as usize;
 
@@ -933,6 +960,13 @@ fn first_shot_gate(
             if in_eye(x, y) {
                 continue; // EXPR eye overlay 16419 (law 9 — golden-fit
                           // 9.80 vs 13.44 NONE, readout-1653/000 §4)
+            }
+            if in_face(x, y) {
+                continue; // the {D}{X}04 face piece over the body (the
+                          // composite cover law, scout-mouth-chrome §A.2)
+            }
+            if in_mouth0(x, y) {
+                continue; // the rest si0 band cel (the reset law 1050:086b)
             }
             let ours = plane[y as usize * sw + x as usize];
             if ours != want {
@@ -1006,6 +1040,11 @@ fn first_shot_gate(
             };
             if in_actor && oracle_at(x, y) != 255 && plane[i] == oracle_at(x, y) {
                 occluded += 1; // the actor's own ink lawfully covers the title
+                continue;
+            }
+            if in_face(x, y) || in_mouth0(x, y) {
+                occluded += 1; // the face piece / rest si0 band lawfully
+                               // cover it (the composite's own overlays)
                 continue;
             }
             slot_misses += 1;

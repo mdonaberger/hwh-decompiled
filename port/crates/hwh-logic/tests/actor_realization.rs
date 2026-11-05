@@ -73,6 +73,18 @@ fn resolver_variant_rows_and_the_plus50_arm() {
     assert!(cels.actor_cel(20, 0, false).is_some(), "20102 decodes");
     // Design 0 (an unresolved cast row) invents nothing.
     assert_eq!(hwh_logic::actor_body_id(&cels.cast, 0, 0, false), None);
+    // THE FACE PIECE (scout-mouth-chrome §A.2/§A.3): face = base + 4, the
+    // same base the body resolves — armed Gary (16, 0, armed) → 16154 (the
+    // cover law's own cel, anchor (132,12) = the body's); his pose-3
+    // phone staging → 16404; design 0 invents nothing.
+    assert_eq!(hwh_logic::actor_face_id(&cels.cast, 16, 0, true), Some(16154));
+    assert_eq!(hwh_logic::actor_face_id(&cels.cast, 16, 0, false), Some(16104));
+    assert_eq!(hwh_logic::actor_face_id(&cels.cast, 16, 3, false), Some(16404));
+    assert_eq!(hwh_logic::actor_face_id(&cels.cast, 13, 3, true), Some(13454));
+    assert_eq!(hwh_logic::actor_face_id(&cels.cast, 0, 0, false), None);
+    let face = cels.actor_face_cel(16, 0, true).expect("16154 decodes");
+    assert_eq!((face.image.width, face.image.height), (58, 63));
+    assert_eq!(face.offset, (132 - 11, 12 - 7));
 }
 
 #[test]
@@ -431,7 +443,10 @@ fn mouth_table_at_the_discriminating_ticks() {
 
     // IDLE: the mouth box is pixel-stable across the whole narrator window
     // (golden: MAE 0.000, readout §2.2 — the mouth moves ONLY inside the
-    // speech window; no op-7 → no arm).
+    // speech window; no op-7 → no arm). Under the wave-4 composite law the
+    // box carries the face piece + the REST si0 closed-lips cel (base +
+    // set×5 + 30, the reset law 1050:086b) — a constant cel at a constant
+    // dest, so the stability law is unchanged (scout-mouth-chrome §A.2).
     for t in [315, 450, 585, 720, 795, 870] {
         assert_eq!(
             box_diff(&frames[&885], &frames[&t]),
@@ -445,11 +460,15 @@ fn mouth_table_at_the_discriminating_ticks() {
     // o c o c o o c — the law diverges at 1005/1020, the audio-viseme gap
     // ([VERIFY] mouth.rs header: golden holds two consecutive OPEN slots,
     // which no uniform binary per-word law can produce; never fit ticks).
+    // CLOSED slots draw the si0 closed-lips cel — the SAME cel the idle
+    // rest shows (Gary unarmed here, so no +50 twins) — hence the closed
+    // rows still diff 0 against the idle anchor; the OPEN rows' si2 viseme
+    // cel differs and lights the box.
     let open = |t: u16| box_diff(&frames[&885], &frames[&t]);
-    assert!(open(930) > 0, "t930 OPEN draws mouth ink");
-    assert_eq!(open(945), 0, "t945 CLOSED draws nothing");
+    assert!(open(930) > 0, "t930 OPEN draws the si2 viseme ink");
+    assert_eq!(open(945), 0, "t945 CLOSED shows the same si0 cel as the rest");
     assert!(open(960) > 0, "t960 OPEN");
-    assert_eq!(open(975), 0, "t975 CLOSED");
+    assert_eq!(open(975), 0, "t975 CLOSED = the rest si0 cel");
     assert!(open(990) > 0, "t990 OPEN");
     assert_eq!(open(1005), 0, "t1005 law-CLOSED (golden OPEN2 — [VERIFY] #1)");
     assert!(open(1020) > 0, "t1020 law-OPEN (golden CLOSED — [VERIFY] #1)");
@@ -467,7 +486,10 @@ fn mouth_table_at_the_discriminating_ticks() {
     );
     // The body NEVER flips to +50 during speech: the body box outside the
     // mouth region stays identical to the idle base on every probed tick
-    // (golden-falsified for 16452, readout §2.2 evidence §5).
+    // (golden-falsified for 16452, readout §2.2 evidence §5). The wave-4
+    // face piece + rest si0 band draw IDENTICALLY at the idle anchor and
+    // every probed tick (same staging, same cels, same dests), so they
+    // cancel in this diff — the assert stays the pure body-flip detector.
     for t in [930u16, 960, 990, 1005, 1020] {
         let (x0, y0, x1, y1) = (245, 77, 245 + 105, 77 + 221);
         let mut body_diff = 0usize;
@@ -916,15 +938,23 @@ fn lilly_scene11_absence_and_mouth_windows() {
     // P3 [1095,1200): 5 words × 21 ticks. Law o/c/o/c/o; golden
     // o o o o c (§6: 1110/1140/1170 open, 1200 closed) — the 1170
     // divergence is the viseme-stream gap [VERIFY] #1 (never fit).
-    assert!(open(1110), "P3 t1110 OPEN");
-    assert!(open(1140), "P3 t1140 OPEN");
-    assert!(!open(1170), "P3 t1170 law-CLOSED (golden OPEN — [VERIFY] #1)");
-    assert!(!open(1200), "P3 t1200 window end draws CLOSED");
+    // WAVE-4 BASES: the closed rows draw the si0 closed-lips cel now (the
+    // reset law — scout-mouth-chrome §A.2), so the diff base is an
+    // IN-WINDOW law-closed tick, not the pre-window rest (the rest set can
+    // lawfully differ — the composite's +0x73 record follows the CURRENT
+    // mood's set). P3's in-window closed grid tick = 1170 (slot 3).
+    let open3 = |t: u16| -> bool { box_diff(&frames[&1170], &frames[&t]) > 0 };
+    assert!(open3(1110), "P3 t1110 OPEN");
+    assert!(open3(1140), "P3 t1140 OPEN");
+    assert!(!open3(1170), "P3 t1170 law-CLOSED (golden OPEN — [VERIFY] #1)");
+    assert!(!open3(1200), "P3 t1200 window end draws CLOSED");
     // P5 [1335,1470): 12 words × 11 ticks; 1380 = slot 4 → OPEN (golden
     // small-8px); 1440 = slot 9 → law-CLOSED (golden OPEN-42px — the
-    // viseme-stream gap [VERIFY] #1, never fit).
-    assert!(open(1380), "P5 t1380 OPEN (golden small-8px)");
-    assert!(!open(1440), "P5 t1440 law-CLOSED (golden OPEN — [VERIFY] #1)");
+    // viseme-stream gap [VERIFY] #1, never fit). Base = the in-window
+    // law-closed grid tick 1350 (slot 1).
+    let open5 = |t: u16| -> bool { box_diff(&frames[&1350], &frames[&t]) > 0 };
+    assert!(open5(1380), "P5 t1380 OPEN (golden small-8px)");
+    assert!(!open5(1440), "P5 t1440 law-CLOSED (golden OPEN — [VERIFY] #1)");
 
     // P9 [2025,2445): 23 words × 18 ticks; base = the closed tick 2055
     // (slot 1). Law open slots on the grid: 2025 (s0), 2250 (s12),
@@ -958,8 +988,11 @@ fn lilly_scene11_absence_and_mouth_windows() {
         ticks.windows(2).filter(|w| ev(w[0]) != ev(w[1])).count()
     };
     let win = |a: u16, b: u16| -> Vec<u16> { (a..b).step_by(15).collect() };
-    assert!(count_transitions(&win(1095, 1200), &open) >= 3, "P3 transitions");
-    assert!(count_transitions(&win(1335, 1470), &open) >= 3, "P5 transitions");
+    // WAVE-4: the census events ride the SAME in-window closed bases as the
+    // law table (the rest si0 now draws, so a pre-window rest base would
+    // differ from EVERY in-window tick and collapse the flip census).
+    assert!(count_transitions(&win(1095, 1200), &open3) >= 3, "P3 transitions");
+    assert!(count_transitions(&win(1335, 1470), &open5) >= 3, "P5 transitions");
     assert!(count_transitions(&win(2025, 2445), &open9) >= 3, "P9 transitions");
     assert!(count_transitions(&win(2715, 2865), &open11) >= 3, "P11 transitions");
     // outside the windows, on her on-stage rows: static (base 1305).

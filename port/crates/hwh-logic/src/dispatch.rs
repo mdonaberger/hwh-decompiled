@@ -509,6 +509,23 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
             layers.push((a.z, a.slot, gx + ox, gy + oy, resolved.image));
+            // THE FACE PIECE (the layered-actor composite's cover law —
+            // MAIN16 seg-1050 records +0x46/+0x64/+0x55, SetCels
+            // 1050:20ff/211d/215b/2199/21e8; scout-mouth-chrome §A.2):
+            // pushed IMMEDIATELY after the body at the same z (stable sort
+            // → directly over the body, under the eye/mouth overlays and
+            // the dressing). `{D}{X}04` is opaque across the whole face and
+            // ERASES the body art's baked closed mouth (armed Gary: body
+            // 16152 carries the D at art rows 51..56 × cols 38..43; face
+            // 16154, same anchor (132,12) → same dest, is 100% opaque there
+            // with clean cheeks + baked brows) — the viseme band then draws
+            // on clean skin. The port's former body-only draw left the D
+            // on-screen in every state (the double-mouth defect: the open
+            // viseme landed BESIDE the baked D).
+            if let Some(face) = cels.actor_face_cel(a.design, a.resolved_pose(), a.armed()) {
+                let (fx, fy) = crate::cel_resolution::window_offset_of(&face);
+                layers.push((a.z, a.slot, gx + fx, gy + fy, face.image));
+            }
             // THE EYE/BROW overlay (law 9, readout-1653/000 §4): drawn
             // whenever the actor is on-stage and its (design, mood) has an
             // RF EXPR row — eye cel = base + 10 + w1(mood) at the cel's
@@ -520,32 +537,35 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
                 let (ex, ey) = crate::cel_resolution::window_offset_of(&eye);
                 layers.push((a.z, a.slot, gx + ex, gy + ey, eye.image));
             }
-            // THE MOUTH overlay (readout 000 §2 — the paramount law): the
-            // armed speaker window + a viseme row si ≠ 0 draws the band-30
-            // viseme cel as an extra actor layer AFTER its body (same z →
-            // the stable sort keeps them adjacent), BEFORE the dressing.
-            // The si is the PER-PHONEME stream's row under injection (the
-            // MAIN16 select's jump-table law, mouth.rs) and the uniform
-            // fallback's shape otherwise; si 0 = CLOSED draws nothing (the
-            // reset frame — the body's own mouth). The SET is the mood's
-            // EXPR w2 (law 9 — Gary mood 7 speaks set 2's 16442; unmapped
-            // mood → set 0). The body NEVER flips to +50 for speech
-            // (golden-falsified, readout §2.2).
-            if let Some(m) = &state.mouth {
-                let slot = m.slot;
-                let si = if slot == a.slot {
-                    crate::mouth::mouth_viseme_at(m, state.last_tick)
-                } else {
-                    None
-                };
-                if let Some(si) = si.filter(|si| *si != 0) {
-                    if let Some(mouth) =
-                        cels.actor_mouth_cel(a.design, a.resolved_pose(), a.armed(), a.mood, si)
-                    {
-                        let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
-                        layers.push((a.z, slot, gx + mx, gy + my, mouth.image));
-                    }
+            // THE MOUTH overlay (readout 000 §2 — the paramount law; the
+            // composite's +0x73 record): the band-30 viseme cel draws at the
+            // CURRENT si INCLUDING the reset row si 0. The select
+            // (1050:0774) draws+stores si ∈ {0..4} on change; the reset
+            // (1050:086b) draws base+set×5+30 — si 0, the CLOSED-LIPS cel
+            // (16180/16130: two lips + dark seam, real art) — at speech
+            // end; the stored-si word inits 0xffff so the first select
+            // always draws. The port's former "si 0 draws nothing" skip is
+            // DELETED: it left the rest mouth to the body's baked D — which
+            // only the face piece above covers. At REST (no arm, or the
+            // window over — the reset equivalence) EVERY staged actor with
+            // a resolved design draws the rest cel si0 with the mood's set
+            // (`mouth_set_of`); inside the armed window the si is the
+            // PER-PHONEME stream's row under injection and the uniform
+            // fallback's shape otherwise (MOUTH_SHAPE on even word slots).
+            // The SET is the mood's EXPR w2 (law 9 — Gary mood 7 speaks
+            // set 2's 16442; unmapped mood → set 0). The body NEVER flips
+            // to +50 for speech (golden-falsified, readout §2.2).
+            let si = match state.mouth.as_ref() {
+                Some(m) if m.slot == a.slot => {
+                    crate::mouth::mouth_viseme_at(m, state.last_tick).unwrap_or(0)
                 }
+                _ => 0,
+            };
+            if let Some(mouth) =
+                cels.actor_mouth_cel(a.design, a.resolved_pose(), a.armed(), a.mood, si)
+            {
+                let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
+                layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));
             }
         }
         // No cel row (design 0 = an unresolved cast row): the actor is

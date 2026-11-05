@@ -160,3 +160,75 @@ fn the_pose_and_expr_rows_match_the_measured_demo_tables() {
     assert_eq!(db.poses.get(&(16, 0)).map(|r| r.name.as_str()), Some("with his hands in his pockets"));
     assert_eq!(db.poses.get(&(16, 3)).map(|r| r.name.as_str()), Some("on the phone"));
 }
+
+/// THE FACE-PIECE CENSUS (scout-mouth-chrome §A.3): every design carries
+/// `{X}02 / {X}03 / {X}04 / {X}05` in BOTH arms — `base = design×1000 +
+/// X×100 (+50 armed)`, the same [`actor_base_of`] law the body resolves
+/// through — zero missing, so the composite's face piece (`{X}04`, the
+/// cover law; MAIN16 seg-1050 record +0x64) exists for every resolvable
+/// (design, pose, arm) query. 22 designs × 4 variants × 2 arms × 4 ids =
+/// 704 cels, each verified present AND decodable.
+#[test]
+fn every_design_carries_the_face_band_in_both_arms() {
+    let root = repo_root();
+    let assets = Assets::open(&root).expect("open asset store");
+    let stem_of = |id: u32| -> &'static str {
+        match id {
+            1000..=10999 => "ACTORS1",
+            11000..=15999 => "ACTORS2",
+            16000..=18999 => "ACTORS3",
+            _ => "ACTORS4",
+        }
+    };
+    let mut rfs: std::collections::BTreeMap<&'static str, hwh_assets::RfFile> = Default::default();
+    for stem in ["ACTORS1", "ACTORS2", "ACTORS3", "ACTORS4"] {
+        rfs.insert(
+            stem,
+            hwh_assets::RfFile::open(&root.join(format!("iso_extract/{stem}.RF")))
+                .unwrap_or_else(|e| panic!("{stem}: {e}")),
+        );
+    }
+    let mut present = 0usize;
+    let mut missing: Vec<u32> = Vec::new();
+    for design in 1..=22u32 {
+        for x in 1..=4u32 {
+            for add in [0u32, 50] {
+                let base = design * 1000 + x * 100 + add;
+                for off in 2..=5u32 {
+                    let id = base + off;
+                    let stem = stem_of(id);
+                    let hit = rfs[stem]
+                        .find("Im08", id as i16)
+                        .and_then(|res| rfs[stem].data_of(res))
+                        .and_then(|data| hwh_assets::im08::decode(&data));
+                    if hit.is_some() {
+                        present += 1;
+                    } else {
+                        missing.push(id);
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "the {design_band} census: {} present, missing {:?}",
+        present,
+        missing,
+        design_band = "{X}02..05 both arms"
+    );
+    assert_eq!(present, 704, "22 designs × 4 variants × 2 arms × 4 ids");
+    // The law's own twins decode at their own anchors (scout §A.2): armed
+    // Gary's face anchor (132,12) EQUALS the body's (same dest — the cover
+    // sits exactly on the body's baked D); unarmed 16104 is the
+    // pre-shifted art, body (129,11) + 40.
+    let face_armed = assets.im08("ACTORS3", 16154).expect("16154 decodes");
+    let body_armed = assets.im08("ACTORS3", 16152).expect("16152 decodes");
+    assert_eq!((face_armed.width, face_armed.height), (58, 63));
+    assert_eq!(
+        (face_armed.anchor_x, face_armed.anchor_y),
+        (body_armed.anchor_x, body_armed.anchor_y),
+        "armed Gary: face anchor == body anchor — the cover sits exactly on the body's baked D"
+    );
+    assert_eq!((face_armed.anchor_x, face_armed.anchor_y), (132, 12));
+}

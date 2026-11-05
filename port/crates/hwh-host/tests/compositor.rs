@@ -8,8 +8,8 @@
 
 use hwh_assets::Im08Image;
 use hwh_host::{
-    compose, stage_to_window, ActorLayer, Framebuffer, TheaterChrome, CANVAS_FILL, CHROME_CEL_IDS,
-    CHROME_DESTS, DRESSING_ORIGIN, STAGE_ORIGIN,
+    compose, stage_to_window, ActorLayer, Framebuffer, TheaterChrome, CANVAS_FILL,
+    CHROME_CEL_IDS, CHROME_DESTS, DRESSING_ORIGIN, PROJECTOR_BUTTON_DEST, STAGE_ORIGIN,
 };
 
 /// A synthetic five-strip chrome set with one strip fill index each
@@ -21,6 +21,9 @@ fn chrome_set() -> TheaterChrome {
     for x in 0..640 {
         top.pixels[22 * 640 + x] = 108;
     }
+    // The projector button: a 30×33 synthetic pause oval at the law dest
+    // (PROJECTOR_BUTTON_DEST = (113,400), scout-mouth-chrome §B.3).
+    let projector_button = cel(30, 33, 91);
     let mut left = cel(70, 250, 8);
     for y in 0..250 {
         left.pixels[y * 70 + 69] = 108;
@@ -36,6 +39,7 @@ fn chrome_set() -> TheaterChrome {
     let bottom = cel(640, 117, 11);
     TheaterChrome {
         cels: [top, left, right, subtitle, bottom],
+        projector_button,
     }
 }
 
@@ -178,6 +182,24 @@ fn chrome_strips_land_at_their_law_dests_and_lines() {
     // stage rect shows the canvas fill through the chrome.
     assert_eq!(fb.index(300, 150), Some(CANVAS_FILL));
     assert_eq!(CHROME_CEL_IDS.len(), CHROME_DESTS.len(), "every strip has a dest");
+    // THE PROJECTOR BUTTON (scout-mouth-chrome §B): drawn after the
+    // strips, opaque, OVER strip #962's band — the synthetic 30×33 oval
+    // (index 91) lands at (113,400) and replaces the strip fill there.
+    assert_eq!(
+        fb.index(PROJECTOR_BUTTON_DEST.0, PROJECTOR_BUTTON_DEST.1),
+        Some(91),
+        "the pause oval's top-left lands at the law dest (113,400)"
+    );
+    assert_eq!(
+        fb.index(PROJECTOR_BUTTON_DEST.0 + 29, PROJECTOR_BUTTON_DEST.1 + 32),
+        Some(91),
+        "the oval's bottom-right lands inside the 30×33 blit"
+    );
+    assert_eq!(
+        fb.index(PROJECTOR_BUTTON_DEST.0 - 1, PROJECTOR_BUTTON_DEST.1),
+        Some(11),
+        "one px left of the oval: the strip fill shows (opaque blit extent)"
+    );
 }
 
 #[test]
@@ -218,6 +240,19 @@ fn chrome_load_pins_the_five_main_strips() {
     for (cel, &(w, h)) in chrome.cels.iter().zip(sizes.iter()) {
         assert_eq!((cel.width, cel.height), (w, h));
     }
+    // The projector button loads with the strips (the ctor's control
+    // object art, scout-mouth-chrome §B.1): 30×33, anchor (0,0).
+    assert_eq!(
+        (chrome.projector_button.width, chrome.projector_button.height),
+        (30, 33)
+    );
+    assert_eq!(
+        (
+            chrome.projector_button.anchor_x,
+            chrome.projector_button.anchor_y
+        ),
+        (0, 0)
+    );
 }
 
 #[test]
