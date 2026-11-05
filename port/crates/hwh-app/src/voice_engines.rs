@@ -583,17 +583,21 @@ impl SvVoiceEngine {
 }
 
 /// THE PERSONALITY-ROW STATE MACHINE (one law, adapter + bin print): the
-/// engine's selected row after the app pushes voiceType `vt` — in-domain
-/// (≤ [`hwh_tts::sv::PERSONALITY_MAX`], 0-based) → `vt` verbatim
-/// (MAIN16 1130:063e-0642; svtts.dll 1:ce17 accepts 0..=0x13); out of
-/// domain → `current` unchanged (the failed call never copies, svtts.dll
-/// 1:ce1a `ja` → 0x1b62, and MAIN16 ignores the error). `current` starts
-/// at the open default 0.
+/// engine's selected row after the app pushes voiceType `vt`.
+/// THE VOX VOICE MAP (scout-voicemap 2026-11-05, the owner's wrong-voices
+/// defect): the Char voiceType byte (1..=26) does NOT pass verbatim to
+/// SVSETPERSONALITY — it indexes the 26-entry `VOX ` table in MAIN.RF
+/// and the VOX record's `sv_PERS_*` identifier names the personality row
+/// (hwh_tts::voice::vox_personality carries the decoded table). The old
+/// verbatim law stranded bioclass's vt 21/22/24 (out of svtts.dll's
+/// 0..=0x13) on stale rows — under the VOX map every shipped vt resolves
+/// in-domain (vt21→Female, vt22→Large Male, vt24→The Fly). Out of the
+/// VOX domain (0 or >26) the engine retains `current` (the failed
+/// selection never copies, svtts.dll 1:ce1a).
 pub fn personality_after(vt: u8, current: i32) -> i32 {
-    if i32::from(vt) <= hwh_tts::sv::PERSONALITY_MAX {
-        i32::from(vt)
-    } else {
-        current
+    match hwh_tts::voice::vox_personality(vt) {
+        Some(row) => i32::from(row),
+        None => current,
     }
 }
 

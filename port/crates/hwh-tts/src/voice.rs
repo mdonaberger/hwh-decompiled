@@ -63,6 +63,40 @@ pub const PERSONALITIES: [Personality; 20] = [
 
 /// The personality's 1-based index (SVSETPERSONALITY's argument domain —
 /// index into [`PERSONALITIES`]).
+/// `personality_index` keeps SVSETPERSONALITY's own 1-BASED argument
+/// convention for API symmetry; the internal 0-based row is `idx - 1`.
+///
+/// THE VOX VOICE MAP (scout-voicemap, 2026-11-05 — binary truth: the 26
+/// `VOX ` resources in MAIN.RF, ids 0..25): the HHI Char-block voiceType
+/// byte is 1..=26 and indexes `VOX [vt−1]`; each VOX record's
+/// `sv_PERS_*` identifier string names the SoftVoice personality
+/// EXPLICITLY (the record also carries per-voice SVSetRate/SVSetPitch
+/// override words + sub-voice tables). The byte never passes verbatim to
+/// SVSETPERSONALITY — the old verbatim reading stranded bioclass's
+/// vt 21/22/24 outside svtts.dll's 0..=0x13 domain. The callsite chain:
+/// HH16 seg 39 @0x63e-0x642 (the resolver slot table 0x8dc0..0x8e00),
+/// MAIN16 seg 49 @0x0e80-0x0f52 (+0x3e → block+0x26), seg 48 fn20
+/// fills the voice object from the VOX stream. Proof the sv_PERS_*
+/// names are the svtts rows: each VOX's first override word equals the
+/// row's natural pitch (17/17 distinct rows), and VOX 7's (90,0,150,3)
+/// equal row 2 verbatim. [VERIFY] the literal `GetResource("VOX ", vt−1)`
+/// fetch site (BCC ordinal dispatch hides it from byte scans —
+/// structurally forced, 90%).
+#[rustfmt::skip]
+pub const VOX_PERSONALITY: [u8; 26] = [
+//  vt:  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
+        1, 1, 5, 1, 0, 6, 6, 2, 6,12,13, 4,16, 3,10, 9, 9,19,19,18, 1, 2,13, 8, 2,14,
+];
+
+/// The HHI voiceType byte → the SoftVoice personality row (0-based, the
+/// PRESETS index). `None` = out of the shipped VOX table's 1..=26 domain
+/// (the engine retains its current row — the failed selection never
+/// copies, svtts.dll 1:ce1a).
+#[must_use]
+pub fn vox_personality(vt: u8) -> Option<u8> {
+    vt.checked_sub(1)
+        .and_then(|i| VOX_PERSONALITY.get(usize::from(i)).copied())
+}
 pub fn personality_index(name: &str) -> Option<u16> {
     PERSONALITIES
         .iter()
@@ -119,6 +153,35 @@ mod tests {
         assert_eq!(PERSONALITIES[19].name, "Choir Boy");
     }
 
+    /// THE VOX MAP PINS (scout-voicemap 2026-11-05): the shipped plays'
+    /// casts resolve through MAIN.RF's VOX table — bioclass's 12 named
+    /// characters (incl. the previously-stranded vt 21/22/24) and demo's
+    /// five, with the personality NAMES the owner's ear expects.
+    #[test]
+    fn vox_map_pins_both_shipped_casts() {
+        let row_name = |vt: u8| {
+            PERSONALITIES[usize::from(vox_personality(vt).expect("in-domain"))].name
+        };
+        // bioclass
+        assert_eq!(row_name(1), "Female"); // Narrator
+        assert_eq!(row_name(8), "Large Male"); // Gus (the punk)
+        assert_eq!(row_name(11), "Old Woman"); // Lilly
+        assert_eq!(row_name(5), "Male"); // Matt
+        assert_eq!(row_name(14), "Child"); // Susan
+        assert_eq!(row_name(21), "Female"); // Gary
+        assert_eq!(row_name(10), "Fast Fred"); // Ruth
+        assert_eq!(row_name(17), "Robotoid"); // Glenn
+        assert_eq!(row_name(26), "Munchkin"); // Baby
+        assert_eq!(row_name(22), "Large Male"); // Stella
+        assert_eq!(row_name(24), "The Fly"); // Mr. Sternwell
+        // demo
+        assert_eq!(row_name(2), "Female");
+        assert_eq!(row_name(7), "Mellow Male"); // Gary (VOX 6 "mellow male")
+        assert_eq!(row_name(18), "Choir Boy"); // Dr X (VOX 17 "melodic 1" — the old "Tipsy" note was wrong)
+        // out of the shipped domain: retain
+        assert_eq!(vox_personality(0), None);
+        assert_eq!(vox_personality(27), None);
+    }
     #[test]
     fn spot_check_ground_truth_words() {
         // svtts.dll file 0x16380: Male word1=0x0064, word32=0x0e10.

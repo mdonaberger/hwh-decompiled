@@ -493,10 +493,10 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                 .map_err(|e| format!("--voice-engine: {}: {}", path.display(), e))?;
             row = personality_after(spec.voice, row);
             let row_name = personality_row_name(row);
-            if *vt > hwh_tts::sv::PERSONALITY_MAX {
+            if hwh_tts::voice::vox_personality(u8::try_from(*vt).unwrap_or(0)).is_none() {
                 seq_note.push_str(&format!(
-                    "speech note: para {:03} voiceType {} is OUTSIDE the Win16 personality domain 0..={} (svtts.dll 1:ce17 cmp cx,0x13; ja → 0x1b62 — the failed call never copies; MAIN16 ignores the error): the engine retains its current row ({} \"{}\"). [VERIFY] the original's ≥20-voiceType behavior is unobserved on the Win16 product; the Mac capture spoke these lines on its own voice set.\n",
-                    n, vt, hwh_tts::sv::PERSONALITY_MAX, row, row_name,
+                    "speech note: para {:03} voiceType {} is OUTSIDE the shipped VOX table's 1..=26 domain (MAIN.RF `VOX ` ids 0..25 — scout-voicemap 2026-11-05): the engine retains its current row ({} \"{}\"; the failed selection never copies, svtts.dll 1:ce1a).\n",
+                    n, vt, row, row_name,
                 ));
             }
             let suffix = if *is_direction {
