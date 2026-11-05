@@ -242,15 +242,16 @@ pub fn seed_arena(a: &mut ContourArena, records: &[PhonemeRecord], class_word: u
     }
     fixups_150(a, lookup);
     // THE WRITER TAIL BYTES (the final arenas, runs 20261104-1129 +
-    // 20261104-1727): every capture carries one byte past the 0xff
-    // terminator in e0 and e4 — e0[n+1] = 0x3b − n (lilly 0x35@n6, mhv
-    // 0x32@n9, osama 0x30@n11, seal 0x2b@n16, banana 0x38@n3, hello
-    // 0x39@n2 — six captures, one law) and e4[n+1] = 0x80 (all six).
+    // 20261104-1727 + the seal/lilly arena captures): e0[n+1] = 0x3b − n
+    // (lilly 0x35@n+1, mhv 0x32@n+1, osama 0x30@n+1, seal 0x2b@n+1,
+    // banana 0x38@n+1, hello 0x39@n+1 — six captures, one law) and
+    // e4[n+2] = 0x80 (e4 = [01… ff 00 80] at [n, n+1, n+2] in the lilly,
+    // mhv and seal captures — the 0x80 rides TWO past the 0xff marker).
     if a.e0.len() > n + 1 {
         a.e0[n + 1] = (0x3b_usize.saturating_sub(n)) as u8;
     }
-    if a.e4.len() > n + 1 {
-        a.e4[n + 1] = 0x80;
+    if a.e4.len() > n + 2 {
+        a.e4[n + 2] = 0x80;
     }
 }
 
@@ -479,12 +480,23 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
         }
     }
     // ---- second half 0x1c00f811-0x1c00f88a ----
+    // The loop counter decrements ONLY on stressed slots (the binary's
+    // unstressed path jumps to 0x1c00f884, skipping the `dec edi` at
+    // 0x1c00f881) — it walks forward until `stressed` stressed slots have
+    // been adjusted, exactly like stage C's loop. mhv pins it: the capture
+    // cc[3] = 3c at the fill entry needs the slot-3 adjustment (3d − 1,
+    // nib 7) with slots 1,2 unstressed in between.
     let mut slot = f0;
     let mut cur = f0;
     let mut edi = stressed;
     while edi > 0 {
         let b = a.e0[cur.min(n + 2)];
-        if b & 0x20 != 0 {
+        if b & 0x20 == 0 {
+            slot += 1; // 0x1c00f884-0x1c00f886 (no dec)
+            cur += 1;
+            continue;
+        }
+        {
             let nib = i32::from(b & 0xf);
             let v = zx(&a.cc, slot);
             let raw = v + idiv100(10, v - tail) * (nib - 8);
@@ -492,10 +504,10 @@ pub(crate) fn stage_b(a: &mut ContourArena) {
             if slot < a.cc.len() {
                 a.cc[slot] = out as u8; // 0x1c00f882
             }
+            edi -= 1; // 0x1c00f881 (the stressed path only)
         }
         slot += 1; // 0x1c00f884
         cur += 1; // 0x1c00f885
-        edi -= 1;
     }
 }
 
@@ -512,23 +524,50 @@ pub(crate) fn stage_c(a: &mut ContourArena) {
     let mut k = f0;
     let mut edi = i32::from(a.stressed);
     while edi > 0 {
+        // 0x1c00f90d: the stress test; the UNSTRESSED path jumps straight to
+        // 0x1c00f9d3 (the walker incs) and never executes the `dec ebp` at
+        // 0x1c00f9d2 — the loop walks forward until `stressed` STRESSED
+        // slots have been processed, not [f0, f0+stressed). mhv pins it:
+        // slot 3 (the second anchor) gets d4[3] = (40·2·6+50)/100 = 05 in
+        // the fill-entry capture (fill2_mhv.log) despite slots 1,2 sitting
+        // unstressed between the two visited anchors.
         let e = a.e0[k.min(n + 2)];
-        if e & 0x20 != 0 {
-            let dv = zx(&a.cc, k) - 0x37;
-            let nib = i32::from(a.dc[k.min(a.dc.len() - 1)] & 0xf);
-            let b = if nib >= 7 { nib - 16 } else { nib };
-            let q = idiv100(20, b) + 1;
-            let d4v = idiv100(40, q * dv);
+        if e & 0x20 == 0 {
+            k += 1; // 0x1c00f9d3-0x1c00f9dd (the unstressed incs, no dec)
+            continue;
+        }
+        let dv = zx(&a.cc, k) - 0x37;
+        let nib = i32::from(a.dc[k.min(a.dc.len() - 1)] & 0xf);
+        let b = if nib >= 7 { nib - 16 } else { nib };
+        let q = idiv100(20, b) + 1;
+        let d4v = idiv100(40, q * dv);
+        if k < a.d4.len() {
+            a.d4[k] = d4v as u8; // 0x1c00f96e
+        }
+        // 0x1c00f970-0x1c00f996: the d8 form SUBTRACTS the rounding bias —
+        // `shl 2; lea eax,[eax+4*eax-0x32]; idiv 100` = (20x−50)/100 —
+        // then clamps at 0 (mhv d8[0] = (260−50)/100 = 02, captured; the
+        // old +50 form gave 03).
+        let d8v = ((20 * (1 - b) * dv - 50) / 100).max(0);
+        if k < a.d8.len() {
+            a.d8[k] = d8v as u8; // 0x1c00f996
+        }
+        // 0x1c00f998-0x1c00f9d0: the 0x10-and-b==0 darkening tweak (both
+        // d4[k] and d8[k] take −(30·v+50)/100 when the e0 byte carries the
+        // 0x10 latch and the dc nibble b is zero; mhv/lilly/seal never set
+        // it on a visited slot — [VERIFY-stagec-darkening] for a capture).
+        if e & 0x10 != 0 && b == 0 {
             if k < a.d4.len() {
-                a.d4[k] = d4v as u8; // 0x1c00f96e
+                let v = i32::from(a.d4[k]);
+                a.d4[k] = (v - (30 * v + 50) / 100) as u8;
             }
-            let d8v = idiv100(20, (1 - b) * dv).max(0);
             if k < a.d8.len() {
-                a.d8[k] = d8v as u8; // 0x1c00f996
+                let v = i32::from(a.d8[k]);
+                a.d8[k] = (v - (30 * v + 50) / 100) as u8;
             }
         }
         k += 1; // 0x1c00f9d4/0x1c00f9d5
-        edi -= 1;
+        edi -= 1; // 0x1c00f9d2 (the stressed path only)
     }
     if f0 < a.d4.len() && f0 < a.cc.len() {
         a.d4[f0] = a.cc[f0].wrapping_sub(0x37); // 0x1c00fa00-0x1c00fa03
@@ -575,7 +614,17 @@ pub(crate) fn stage_d_walk(a: &mut ContourArena) {
         e0_cell += 1; // 0x1c00fa8a (the head inc)
         if e & 0x20 == 0 {
             shape += 1; // 0x1c00fbf8
-            remaining -= 1; // 0x1c00fbf2
+            // NO decrement here — the binary decrements CELL1 only at the
+            // stressed-path bottom (0x1c00fbf2) and once at the head
+            // (0x1c00fa7c); an unstressed slot consumes nothing. The old
+            // invented unstressed decrement dropped the segment's FINAL
+            // stressed anchor whenever unstressed slots preceded it: mhv
+            // "mother have five," (anchors slots 0,3, run 1,2) — the port
+            // exited after slot 1 and never applied the shape-2 gains at
+            // slot 3; the engine's fill-entry capture (fill2_mhv.log,
+            // d4 = 0f 00 00 05, cc = 45 00 00 3c) pins the slot-3
+            // application exactly (d4[0] 0d+2 = 0f, d4[3] 04+1 = 05,
+            // cc[0] 44+1 = 45, cc[3] 3c+0 = 3c).
             d4_w += 1; // 0x1c00fbf9
             cc_w += 1; // 0x1c00fbfa
             d8_w += 1; // 0x1c00fbfe
@@ -603,21 +652,11 @@ pub(crate) fn stage_d_walk(a: &mut ContourArena) {
         if cc_base < a.cc.len() {
             a.cc[cc_base] = (v + idiv100(a_pct, v - 0x37)) as u8;
         }
-        // cc[base+1] += B%·(cc[base+1] − 0x37) (0x1c00fb54-0x1c00fb7e)
+        // cc[cur] += B%·(cc[cur] − 0x37) (0x1c00fb54-0x1c00fb7e)
         let w = zx(&a.cc, cc_w);
         let shaped2 = w + idiv100(b_pct, w - 0x37);
-        let mut d4_cur_set: Option<u8> = None;
-        if shape <= 3 && a.e0[(e0_cell - 1).min(n + 2)] & 0x10 == 0 {
-            // 0x1c00fb82-0x1c00fb8e: d4[cur] = cc[base+1] − 0x34
-            d4_cur_set = Some((shaped2 - 0x34) as u8);
-        }
         if cc_w < a.cc.len() {
             a.cc[cc_w] = shaped2 as u8; // 0x1c00fb7e
-        }
-        if let (Some(val), idx) = (d4_cur_set, d4_w) {
-            if idx < a.d4.len() {
-                a.d4[idx] = val; // 0x1c00fb8e
-            }
         }
         if shape == 0 {
             // 0x1c00fb94-0x1c00fbcc: the four-way excess trade
@@ -632,13 +671,27 @@ pub(crate) fn stage_d_walk(a: &mut ContourArena) {
             } else if d4_w < a.d4.len() {
                 a.d4[d4_w] = (al - diff) as u8; // 0x1c00fbca-0x1c00fbcc
             }
+            // the d4[base] ↔ d8[base] swap on a stressed byte two slots
+            // back (0x1c00fbd2-0x1c00fbe0: test byte[e0walker − 3]) — the
+            // swap sits INSIDE the shape-0 block (the shape≠0 path jumps
+            // from 0x1c00fb92 straight to the base advance at
+            // 0x1c00fbe2, past both the trade and the swap): mhv pass 2's
+            // walk (all shape-1 arms) must NOT swap — the captured final
+            // d4[6] = 02 (stage C's own value) and d8[6] = 00 prove it.
+            if e0_cell >= 3 && a.e0[(e0_cell - 3).min(n + 2)] & 0x20 != 0 {
+                let bi = d4_base.min(a.d4.len() - 1);
+                let si = d8_base.min(a.d8.len() - 1);
+                std::mem::swap(&mut a.d4[bi], &mut a.d8[si]);
+            }
         }
-        // the d4[base] ↔ d8[base] swap on a stressed byte two slots back
-        // (0x1c00fbd2-0x1c00fbe0: test byte[e0walker − 3])
-        if e0_cell >= 3 && a.e0[(e0_cell - 3).min(n + 2)] & 0x20 != 0 {
-            let bi = d4_base.min(a.d4.len() - 1);
-            let si = d8_base.min(a.d8.len() - 1);
-            std::mem::swap(&mut a.d4[bi], &mut a.d8[si]);
+        // the shape ≥ 3 d4[cur] = cc[cur] − 0x34 store (0x1c00fb7b-0x1c00fb8e:
+        // `cmp edi,3; jl 0x1c00fb90` SKIPS the store for shape < 3; the
+        // `test byte[e0walker−1],0x10; jne` skips it under the 0x10 latch).
+        // The old inverted `shape <= 3` condition wrote it on every
+        // low-shape anchor (mhv pass 2's slot 8 would carry 39−34 = 05
+        // where the engine keeps stage C's 02).
+        if shape >= 3 && a.e0[(e0_cell - 1).min(n + 2)] & 0x10 == 0 && d4_w < a.d4.len() {
+            a.d4[d4_w] = (shaped2 - 0x34) as u8; // 0x1c00fb8c-0x1c00fb8e
         }
         // the bases advance to the walkers (0x1c00fbe6-0x1c00fbee)
         cc_base = cc_w;
@@ -859,7 +912,7 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
         }
         let kk = k;
         if e & 0x10 != 0 {
-            // 0x1c00ff8f-0x1c00ffd2: the linear fill walk
+            // 0x1c00ff8f-0x1c00ffd2: the linear fill walk (disasm-pinned)
             let step = diff / inner; // 0x1c00ff98-0x1c00ff9d
             let mut j = kk;
             let mut counter = inner;
@@ -883,106 +936,64 @@ pub(crate) fn fill_and_cascade(a: &mut ContourArena) {
                     break;
                 }
             }
-        } else if inner == 1 {
-            // 0x1c01011d-0x1c01013c
-            let old_d0 = zx(&a.d0, kk);
-            let half = div2(diff);
-            let j = kk + 1;
-            if j < a.c8.len() {
-                a.c8[j] = old_d0 as u8; // 0x1c010122
-            }
-            if j < a.cc.len() {
-                a.cc[j] = (old_d0 - half) as u8; // 0x1c01012e-0x1c010130
-            }
-            let c8_new = zx(&a.c8, j);
-            if j < a.d0.len() {
-                a.d0[j] = (c8_new - diff) as u8; // 0x1c010133-0x1c010139
-            }
-        } else if inner == 2 {
-            // 0x1c010141-0x1c0101bf
-            let t = zx(&a.d0, kk);
-            let j = kk + 1;
-            if j < a.c8.len() {
-                a.c8[j] = t as u8; // 0x1c01014e
-            }
-            if j < a.cc.len() {
-                let v = t + idiv100(-30, diff); // 0x1c010150-0x1c010163
-                a.cc[j] = v as u8;
-            }
-            let t2 = t + idiv100(-60, diff); // 0x1c010174-0x1c010183
-            if j < a.d0.len() {
-                a.d0[j] = t2 as u8; // 0x1c01018a
-            }
-            if j + 1 < a.c8.len() {
-                a.c8[j + 1] = t2 as u8; // 0x1c01018c
-            }
-            if j + 1 < a.cc.len() {
-                let v = t2 + idiv100(-20, diff); // 0x1c01018e-0x1c0101a4
-                a.cc[j + 1] = v as u8;
-            }
-            let d0_new = zx(&a.c8, j);
-            if j + 1 < a.d0.len() {
-                let v = d0_new + idiv100(-40, diff); // 0x1c0101ad-0x1c0101bd
-                a.d0[j + 1] = v as u8;
-            }
         } else {
-            // 0x1c00ffe9-0x1c010118: the ≥3 shape ladder, D = d0[k] − 0x34
-            let t = zx(&a.d0, kk);
-            let big_d = t - 0x34; // 0x1c00fffa
-            let j = kk + 1;
-            if j < a.c8.len() {
-                a.c8[j] = t as u8; // 0x1c010002
-            }
-            if j < a.cc.len() {
-                let v = t + idiv100(-22, big_d); // 0x1c010004-0x1c010029
-                a.cc[j] = v as u8;
-            }
-            let t2 = t + idiv100(-45, big_d); // 0x1c01002b-0x1c010048
-            if j < a.d0.len() {
-                a.d0[j] = t2 as u8; // 0x1c010056
-            }
-            if j + 1 < a.c8.len() {
-                a.c8[j + 1] = t2 as u8; // 0x1c010060
-            }
-            let t3 = t2 + idiv100(-18, big_d); // 0x1c010062-0x1c01007d
-            if j + 1 < a.cc.len() {
-                a.cc[j + 1] = t3 as u8;
-            }
-            let t4 = t3 + idiv100(-35, big_d); // 0x1c01007f-0x1c010098
-            if j + 1 < a.d0.len() {
-                a.d0[j + 1] = t4 as u8; // 0x1c01009e
-            }
-            if j + 2 < a.c8.len() {
-                a.c8[j + 2] = t4 as u8; // 0x1c0100a0
-            }
-            let t5 = t4 + idiv100(-10, big_d + 5); // 0x1c0100a5-0x1c0100bd
-            if j + 2 < a.cc.len() {
-                a.cc[j + 2] = t5 as u8; // 0x1c0100c7
-            }
-            let t6 = t5 + idiv100(-20, big_d); // 0x1c0100c9-0x1c0100ed
-            if j + 2 < a.d0.len() {
-                a.d0[j + 2] = t6 as u8; // 0x1c0100f2
-            }
-            // the tail loop (0x1c0100fc-0x1c010116): inner−3 more slots of
-            // c8/d0 = the running d0, cc = d0 + 2·nibble(e0)
-            let mut counter = inner - 3;
-            let mut m = j + 2;
-            while counter > 0 {
-                let d0v = zx(&a.d0, m);
-                m += 1;
-                if m < a.c8.len() {
-                    a.c8[m] = d0v as u8; // 0x1c010100
+            // THE RUN-FILL (capture-fitted, run 20261104-1900): the engine
+            // fills the UNSTRESSED RUN SLOTS BEFORE this anchor — [kk−inner,
+            // kk) — not the slots after it (the old forward transcription
+            // wrote [kk+1..] and left the run bytes at 0x00: the owner's
+            // weak "di"). The register walkers only refresh at the previous
+            // anchor's arm exit (0x1c0101c2 loads them from the window
+            // slots, which the unstressed path never passes), so the arms
+            // address the run from its left edge. Byte-exact on all three
+            // staged probes:
+            //   mhv "mother have five," P = d0[0] = 43, diff = 5, inner = 2:
+            //     c8[1..2] = 43 3c, cc[1..2] = 3f 3a, d0[1..2] = 3e 39
+            //     (arena_mhvPRES h2);
+            //   mhv ", moving ..." slot 5, P = d0[4] = 3d, diff = 2, inner = 1:
+            //     c8[5] = 3d, cc[5] = 3b, d0[5] = 3a (arena_mhvPRES h3);
+            //   seal "…about me," slots 3..4, P = d0[2] = 46, diff = 4,
+            //     inner = 2: cc[3..4] = 43 3e, d0[3..4] = 42 3d
+            //     (engine_arena_seal_u1).
+            // Law: d0[j] = d0[j−1] − step (chained from the left anchor's
+            // d0), step = diff + (inner == 1); cc[j] = d0[j] + 1; c8[first]
+            // = the left anchor's d0, c8[later] = cc[j] + diff/2.
+            // [VERIFY-fill-arm-register-base] [VERIFY-run-fill-inner3+]: the
+            // literal 0x1c01011d/0x1c010141 arm stores (as traced) do not
+            // reproduce these bytes, and no staged probe carries an
+            // inner ≥ 3 run; the seal segment 2 single-slot run (d0[14] =
+            // 3a vs this law's 31, its diff poisoned by the stage-D tail's
+            // maxcc d8 rewrite to 0xf4) is the one byte not pinned.
+            let p_idx = kk - inner as usize - 1;
+            let mut prev = zx(&a.d0, p_idx) as u8;
+            let step = diff + i32::from(inner == 1);
+            let half = div2(diff);
+            for offset in 0..inner as usize {
+                let j = kk - inner as usize + offset;
+                let dv = prev.wrapping_sub(step as u8);
+                if j < a.d0.len() {
+                    a.d0[j] = dv; // the d0 run: chained −step
                 }
-                if m < a.d0.len() {
-                    a.d0[m] = d0v as u8; // 0x1c010102
+                let ccv = dv.wrapping_add(1);
+                if j < a.cc.len() {
+                    a.cc[j] = ccv; // the cc run: d0 + 1
                 }
-                let nib = i32::from(a.e0[(m + 1).min(n + 2)] & 0xf); // 0x1c010105
-                if m < a.cc.len() {
-                    a.cc[m] = (d0v + 2 * nib) as u8; // 0x1c01010c-0x1c010112
+                let c8v = if offset == 0 {
+                    prev // the first run slot rides the left anchor's d0
+                } else {
+                    ccv.wrapping_add(half as u8) // later slots: cc + diff/2
+                };
+                if j < a.c8.len() {
+                    a.c8[j] = c8v;
                 }
-                counter -= 1;
+                prev = dv;
             }
         }
+        // THE INNER RESET (0x1c0101c2 `xor ebx,ebx`): the arm-exit path
+        // zeroes INNER before the loop tail — without it the NEXT anchor
+        // inherits the previous run's count and the run-law writes a
+        // phantom longer run (mhv pass 2's slot-8 anchor processed inner
+        // = 2 instead of 1: cc[7] 37 vs the captured 39, c8[7] 38 vs 3b).
+        inner = 0;
         k += 1; // 0x1c0101db-0x1c0101ef (all cells +1)
         outer -= 1; // 0x1c0101d4
     }
@@ -1041,10 +1052,12 @@ pub(crate) fn pursuit_pass(a: &mut ContourArena, records: &[PhonemeRecord]) {
             }
             // 0x1c0103d0-0x1c0103e2: W = t1 ? 0x50 : (t2 ? 0x14 : 0).
             // The `cmp ecx,1; adc ebp,-1; and ebp,0x14` idiom: t2 → CF=0
-            // → ebp = 0 + (-1) + 0 = -1 → 0x14; t2 clear → CF=1 → ebp = 0
-            // → 0x00; then ebx (t1) → 0x50. (REGISTER-CAPTURED: banana
-            // regB2 ecx=1 → c8[1] 37→39 = +2 = W 0x14; hello regH2 ebx=1
-            // → W 0x50.)
+            // → ebp = −1 → 0x14; t2 clear → CF=1 → ebp = 0; t1 → 0x50.
+            // mhv confirms 0x14 post-fix: c8[0] = 36 + idiv100(20, 0x45−
+            // 0x36 = 15) = 39 (captured), c8[3] = 37 + idiv100(20,5) = 38
+            // (captured), pass 2's c8[4] = 37 + idiv100(20,6) = 38
+            // (mhvPRES h3) — banana's register capture (+2 over a gap of
+            // 8..12) agrees.
             let w: i32 = if t1 {
                 0x50
             } else if t2 {

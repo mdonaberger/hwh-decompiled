@@ -16,11 +16,26 @@ the run readout: `.omc/org/20261104-1609/readouts/001-task-recapture-vendor.md`)
 | `engine_events_p{00,09,19}_{word}.bin` | the SVctl32 fn+0x08 event tables dumped from `[ctx+0xfa]` at the utterance-init breakpoint, 0x20-byte records, cut before the `ffffff` terminator | `b10_event_parity_gate::event_parity_gate_against_captured_engine_tables` (9 tables) |
 | `engine_events_p00_{lilly2,lily1,seal,osama}.bin` | the 20261104-1727 run's sentence event tables (same dump law) | `silence_capture_gate::lilly_events_pitch_byte_exact` |
 | `engine_ring_p00_{lilly2,lily1,seal,osama}.bin` | the 20261104-1727 sentence phoneme rings (0x1a-B records; NOTE lilly2 == lily1 byte-identical — the engine renders "Lilly" and "Lily" through one LTS path) | `silence_capture_gate` (the ring tables) |
+| `engine_{ring,events,pcm}_p00_rrich.bin/.wav` + `provenance/engine_arena_p00_rrich.txt` | the 20261104-1900 run's R-rich sentence capture — `Robert ran a red rally.` p00 (the owner's hard-R phoneme set: four R records, 46/42/46/42 ms, the 0x1b0/0x1f0 word-final flags) | `silence_capture_gate::rrich_ring_matches_capture` |
+| `engine_ring_p00_jrich.bin` | the 20261104-1900 run's J-rich sentence ring — `James just jammed the judge's gavel.` p00 (the owner's hard-J affricate set: five J records, 89/74/74/89/69 ms, the two-affricate "judge"; events/pcm/arena missing — the capture run crashed after the ring dump, the events path needs one clean re-run) | `silence_capture_gate::jrich_ring_matches_capture` |
 | `stage_{hello,banana}_1c005ab1_10_h1.json` | the post-prep stage tables (bp SVctl32 `0x1c005ab1`, after `call 0x1c00e390`), personality 10, `events_hex` = raw table hex | `b10_event_parity_gate::monotone_style2_parity_gate` |
 | `provenance/engine_ring_p*.bin` | the phoneme rings captured at the same stop (provenance only — the utt-init backward walk over-reads stale prefix records of the recycled ring buffer; NOT a Σ source) | humans |
 | `provenance/engine_arena_p*.txt` + `provenance/engine_arena_{lilly2,lily1,seal,osama}_u1.txt` | the contour-arena state words + eight area-pointer streams at the same stop (the 1727 four = the multipass ground truth) | humans, `silence_capture_gate::lilly_arena_matches_capture` |
 | `provenance/engine_pcm_*.wav` | the engine's own per-sentence PCM (the owner's A/B reference set; the port's fixed renders live in the run readout's wavs/) | humans |
 | `provenance/log_p*.txt` | the raw capture logs (per-event listings) | humans |
+
+## 2026-11-04 additions (run 20261104-1900)
+
+- `engine_*_p00_rrich.*`: captured on the same rig (the pristine binaries +
+  Gcenx wine 11.0 at /tmp/b5) after a full wine-process kill (`pkill -9`
+  wineserver/winedevice) cleared the recurring `rc=7017 langs=0x0` init
+  flake; single bp run, no retries. sha256:
+  - ring `5e369d7e9666046c72f0ed6276e82c5728a274f4e34755cc04c04edf4d5d3e75`
+  - events `ef7be1570225e37ac869b82f35535c605f54b189dec903a404bd10cdccdaef17`
+  - pcm `d2b340d31fe12b8488ae8be534fbc8add8a9b42878c6e37a32482af3c968260a`
+- `engine_ring_p00_jrich.bin`: captured on attempt 3 of the retry loop
+  (attempts 1-2 hit the rc=7017 leak race). sha256:
+  `0ebdd7433f3fa170ad8472d7a1271ba06e992f3adb311b163cf5710f324eff0e`
 
 ## Rig (re-capture, 2026-11-04)
 
