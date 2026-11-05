@@ -171,3 +171,32 @@ default w16; p19 hello's ring differs, its durations carrying the Choir-Boy
 w16 = 250 scaling. The stage jsons' `ring_frames_hex` field is a PROBE
 artifact of the 0x1c005ab1 stop (ctx+0x20 is not the built ring there) —
 the gate does not consume it; the real rings live in provenance/.)
+
+## 2026-11-04 additions (run 20261104-2119, peak-census/)
+
+The six-voice peak-census engine captures: BOTH personality-row sets on
+the same rig (pristine binaries for the `enginee_` set; the GAME's
+Win16 table patched into both engine mirrors for the `enginew_` set —
+patch script recipe in the readout; patch = the 20 × 74 B records of
+repo-root `svtts.dll` file 0x16380 written over SVctl32 .data 0x1c0166a0
+(file 0x14aa0) and SVENG32 .data 0x1c24c318 (file 0x4a118), words only,
+name pointers untouched). One rig session per personality per row set;
+the leak-clear recipe between sessions (§6 of the 1900 readout, plus
+the wineboot wait). Files `engine{e,w}_pcm_p{pid}_{Slug}_{word}.wav` =
+the engine's own PCM for the census matrix; `run_all.log` +
+`retry_*.log` = the raw capture logs (per-utterance census lines are
+the readout's table source); `mixtrace_`/`mixdump_` = the DSP
+accumulator capture at the output-stage breakpoint (0x1c0068c3) with
+the per-sample emitted-word trace. sha256 (word cells; see
+`peak-census/hashes.txt` for the full block):
+
+- `enginee_pcm_p03_Child_fox.wav`
+  `a29bd6638f39851992d1abf98d4225d90813c1eb2a99649447e9be983e1a0ada`
+- `enginew_pcm_p03_Child_fox.wav`
+  `86b384db36d5307d51569b73bc341ccaf87c9d3d77c150fd6759f2278c11e257`
+- `enginee_pcm_p09_Robotoid_cafe.wav`
+  `b0a5c661392bffd0ff0b832621846002b9806afda459daa77610b5c7bb71fb81`
+- `enginew_pcm_p09_Robotoid_cafe.wav`
+  `b5c629d041824f73a5a8321e9f73318a460eea3ca34486869f2853a47292c3c8`
+
+Consumed by `tests/peak_census_gate.rs::peak_census_parity_gate`.

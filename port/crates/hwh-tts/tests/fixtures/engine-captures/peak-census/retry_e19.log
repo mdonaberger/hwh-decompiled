@@ -1,0 +1,20 @@
+[host] init rc=0 rate=11025 bits=16 langs=0x3
+[host] speak 'cafe' (personality 19)
+[census ep19 cafe] 20110 samples 1.82 s peak 5808 wraps 0 rms 1303 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_cafe.wav
+[host] speak 'cabana' (personality 19)
+[census ep19 cabana] 19039 samples 1.73 s peak 9984 wraps 0 rms 2113 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_cabana.wav
+[host] speak 'hello' (personality 19)
+[census ep19 hello] 17815 samples 1.62 s peak 6624 wraps 0 rms 1632 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_hello.wav
+[host] speak 'fox' (personality 19)
+[census ep19 fox] 16591 samples 1.50 s peak 5816 wraps 0 rms 1500 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_fox.wav
+[host] speak 'banana' (personality 19)
+[census ep19 banana] 19039 samples 1.73 s peak 8216 wraps 0 rms 1949 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_banana.wav
+[host] speak 'The quick brown fox jumps over the lazy dog.' (personality 19)
+[census ep19 pangram] 90031 samples 8.17 s peak 16208 wraps 0 rms 3242 clip 0 -> /tmp/census/enginee_pcm_p19_ChoirBoy_pangram.wav
+[summary]
+  ep19 cafe 20110 5808 0 1303
+  ep19 cabana 19039 9984 0 2113
+  ep19 hello 17815 6624 0 1632
+  ep19 fox 16591 5816 0 1500
+  ep19 banana 19039 8216 0 1949
+  ep19 pangram 90031 16208 0 3242

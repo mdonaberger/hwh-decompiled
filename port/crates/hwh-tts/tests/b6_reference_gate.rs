@@ -590,6 +590,62 @@ fn strict_pcm_tier_gate() {
 
 // ------------------------------------------------------------ diagnostics
 
+/// The six-voice peak census (`--ignored --nocapture`): the popping
+/// voices (Child 3, Mellow Male 6, Crisp Male 7, Robotoid 9,
+/// Colossus 11, Choir Boy 19) × the standard word set + the pangram
+/// sentence, 1998 reference generation — per-render peak/wraps/clip +
+/// the max pre-shift |mix| class. The engine truth lives on the Wine
+/// rig (org 20261104-2119 readout).
+#[test]
+#[ignore]
+fn peak_census_port() {
+    let win16 = std::env::var("CENSUS_WIN16").is_ok();
+    const PANGRAM: &str = "The quick brown fox jumps over the lazy dog.";
+    for (pid, slug) in [
+        (3usize, "Child"),
+        (6, "MellowMale"),
+        (7, "CrispMale"),
+        (9, "Robotoid"),
+        (11, "Colossus"),
+        (19, "ChoirBoy"),
+    ] {
+        let eng = if win16 {
+            let mut e = SvEngine::new();
+            e.set_param(ParamId::Personality, pid as i32)
+                .expect("gate pid in range");
+            e
+        } else {
+            engine_in_reference_generation(pid)
+        };
+        for (name, text) in
+            WORDS.iter().map(|w| (*w, *w)).chain([("pangram", PANGRAM)])
+        {
+            let a = eng
+                .speak(text, &VoiceSpec::default())
+                .unwrap_or_else(|e| panic!("p{pid} {name}: {e}"));
+            let pcm = to_i16(&a.samples);
+            let peak = pcm.iter().map(|&v| v.unsigned_abs()).max().unwrap_or(0);
+            let wraps = pcm
+                .windows(2)
+                .filter(|w| i32::from(w[1]) - i32::from(w[0]) > 32768
+                    || i32::from(w[0]) - i32::from(w[1]) > 32768)
+                .count();
+            let clip = pcm.iter().filter(|&&v| v.abs() >= 32700).count();
+            let rms = (pcm.iter().map(|&v| f64::from(v) * f64::from(v))
+                .sum::<f64>() / pcm.len().max(1) as f64).sqrt();
+            println!(
+                "{gen}p{pid:02} {slug:10} {name:7}: n {:6} peak {:5} wraps {wraps} clip {clip} rms {rms:.0}",
+                pcm.len(),
+                peak,
+                gen = if win16 { "w" } else { "9" },
+            );
+            let path = format!("/tmp/census/port_p{pid:02}_{slug}_{name}.wav");
+            std::fs::create_dir_all("/tmp/census").expect("mkdir");
+            write_wav(&path, a.sample_rate, &a.samples);
+        }
+    }
+}
+
 /// The event-law evidence (`--ignored --nocapture`): per-event pitch
 /// words (post-prep, what the DSP consumes) with their law F0
 /// `word × fs / 2^17`, plus the excitation bytes, for personality 0 in

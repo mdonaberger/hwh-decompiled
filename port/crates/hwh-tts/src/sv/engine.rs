@@ -739,6 +739,150 @@ mod tests {
         }
     }
 
+    /// The peak-localization dump (`--ignored --nocapture`): the popping
+    /// voices' per-event decomposition — for each PLAYED event, the max
+    /// |chain_in| / |branch| / |mix| with the event's own gain/amplitude
+    /// bytes. The wrap threshold is |mix| ≥ 4096 (the (mix<<3) word
+    /// wrap); events are flagged `<<<` when their mix crossed it.
+    /// Win16 default generation (the product identity that pops).
+    #[test]
+    #[ignore]
+    fn peak_localize_dump() {
+        let pid = std::env::var("LOC_PID")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(3);
+        let text = std::env::var("LOC_TEXT").unwrap_or_else(|_| "fox".into());
+        let mut eng = SvEngine::new();
+        if std::env::var("LOC_GEN_1998").is_ok() {
+            eng.set_reference_generation(true);
+        }
+        eng.set_param(ParamId::Personality, pid as i32)
+            .expect("pid in range");
+        let preset = eng.params.preset();
+        let ctx = eng.render_config();
+        println!("== p{pid:02} {text:?} (pitch {} glottal {} tone {} range {} jitter {})",
+            ctx.pitch, ctx.glottal, ctx.tone, ctx.range, ctx.jitter);
+        for sentence in crate::sv::phonemize::slice_sentences(&text) {
+            let ring = eng.sentence_ring(&sentence).expect("ring");
+            let frames = eng.frame_source.as_ref().expect("frames")
+                .frames(&ring, preset, &eng.params).expect("frames");
+            let recs: Vec<PhonemeRecord> = frames
+                .iter()
+                .map(|f| PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags: f.flags,
+                    context: crate::sv::engine_tables::t4_feature(f.code),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                })
+                .collect();
+            let classes: Vec<u16> = frames
+                .iter()
+                .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+                .collect();
+            let events = crate::sv::fn08::emit_utterance(&recs, &ctx, &classes);
+            let mut r = crate::sv::ctl::CtlRenderer::new(crate::sv::ctl::CtlFormat::default_11025());
+            r.begin_utterance();
+            println!("idx  code gain aA  aB  nG  dur pitch  mixA/mixB wav  | chainMax branchMax mixMax wrapN ampA ampB");
+            for (idx, ev) in events.iter().enumerate().skip(5) {
+                if ev.row_f1 == 0xff || matches!(events[idx - 1].code, 1 | 2) {
+                    break;
+                }
+                let wave_a = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_a) % 12];
+                let wave_b = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_b) % 12];
+                let n = r.apply_event(ev);
+                let (mut c, mut b, mut m, mut wraps) = (0i32, 0i32, 0i32, 0usize);
+                for _ in 0..n {
+                    let (ci, br, mx) = r.sample_parts(wave_a, wave_b);
+                    c = c.max(i32::from(ci).abs());
+                    b = b.max(i32::from(br).abs());
+                    if i32::from(mx).abs() > m {
+                        m = i32::from(mx).abs();
+                    }
+                    if i32::from(mx).abs() >= 4096 {
+                        wraps += 1;
+                    }
+                }
+                println!(
+                    "{:3}  {:#04x} {:3} {:3} {:3} {:3} {:3} {:5}  {:3}/{:3}     {:2}/{:2} | {:7} {:7} {:7} {:5} {:4} {:4}{}",
+                    idx, ev.code, ev.gain_idx, ev.amp_a_idx, ev.amp_b_idx, ev.noise_gain_idx,
+                    ev.dur, ev.pitch, ev.wave_mix, ev.wave_mix, ev.wave_a, ev.wave_b,
+                    c, b, m, wraps, r.amp_a, r.amp_b,
+                    if wraps > 0 { "  <<< WRAP" } else { "" },
+                );
+            }
+        }
+    }
+
+    /// The port's own pre-shift mix trajectory (`--ignored --nocapture`)
+    /// — the same quantity the engine capture records at SVctl32
+    /// 0x1c0068bf (`shl ax,3`, ax = the pre-shift mix). Written as
+    /// "sample ax" lines so the two traces diff line-for-line.
+    /// LOC_PID / LOC_TEXT / LOC_OUT as in [`peak_localize_dump`];
+    /// LOC_GEN_1998 selects the 1998 generation.
+    #[test]
+    #[ignore]
+    fn mix_trace_dump() {
+        let pid = std::env::var("LOC_PID")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(3);
+        let text = std::env::var("LOC_TEXT").unwrap_or_else(|_| "fox".into());
+        let out = std::env::var("LOC_OUT").unwrap_or_else(|_| "/tmp/census/port_mixtrace.txt".into());
+        let mut eng = SvEngine::new();
+        if std::env::var("LOC_GEN_1998").is_ok() {
+            eng.set_reference_generation(true);
+        }
+        eng.set_param(ParamId::Personality, pid as i32)
+            .expect("pid in range");
+        let preset = eng.params.preset();
+        let ctx = eng.render_config();
+        let mut lines = vec!["sample ax".to_string()];
+        let mut n = 0usize;
+        for sentence in crate::sv::phonemize::slice_sentences(&text) {
+            let ring = eng.sentence_ring(&sentence).expect("ring");
+            let frames = eng.frame_source.as_ref().expect("frames")
+                .frames(&ring, preset, &eng.params).expect("frames");
+            let recs: Vec<PhonemeRecord> = frames
+                .iter()
+                .map(|f| PhonemeRecord {
+                    code: f.code,
+                    duration_ms: f.duration_ms,
+                    stress: f.stress,
+                    flags: f.flags,
+                    context: crate::sv::engine_tables::t4_feature(f.code),
+                    raw: [0; crate::sv::record::RECORD_STRIDE],
+                })
+                .collect();
+            let classes: Vec<u16> = frames
+                .iter()
+                .map(|f| u16::from(crate::sv::record::classify(crate::sv::engine_tables::t4_feature(f.code))))
+                .collect();
+            let events = crate::sv::fn08::emit_utterance(&recs, &ctx, &classes);
+            let mut r = crate::sv::ctl::CtlRenderer::new(crate::sv::ctl::CtlFormat::default_11025());
+            r.begin_utterance();
+            let mut prev_code: Option<u8> = None;
+            for ev in events.iter().skip(5) {
+                if ev.row_f1 == 0xff || matches!(prev_code, Some(1 | 2)) {
+                    break;
+                }
+                let wave_a = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_a) % 12];
+                let wave_b = crate::sv::ctl::WAVETABLES[usize::from(ev.wave_b) % 12];
+                let cnt = r.apply_event(ev);
+                for _ in 0..cnt {
+                    let (_ci, _br, mx) = r.sample_parts(wave_a, wave_b);
+                    lines.push(format!("{n} {mx}"));
+                    n += 1;
+                }
+                prev_code = Some(ev.code);
+            }
+        }
+        std::fs::write(&out, lines.join("\n") + "\n").expect("write trace");
+        println!("port mix trace: {n} samples -> {out}");
+    }
+
     /// hello events with the gain/amplitude indices lowered by |off|.
     fn build_hello_events_offset(eng: &SvEngine, off: i16) -> Vec<crate::sv::ctl::CtlEvent> {
         let events = build_hello_events(eng);
