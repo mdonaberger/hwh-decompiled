@@ -843,3 +843,22 @@ readouts/wavs/intro/intro.mp4 (58s); `--example intro_audio`
 renders the three longest snd resources (SOUND3/1013 22.4s, /1011
 21.4s, /1016 18.9s — intro-music candidates) as WAVs beside it for
 the owner's ear. Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 17 — the unlock app's law (BLTd decoded)
+
+UNMAIN.RF's BLTd resources are DIALOG RECORDS, now decoded
+hand-verified: record = u16 size + 40 structural bytes + label; rect
+u16x4 at [26..34] (top,left,bottom,right — Mac DITL convention),
+label length u16 at [36..38], label inline. The corpus: BLTd 951 =
+the main unlock dialog — the full marketing text ("call us at
+1-800-918-TRIX weekdays 9-5 Pacific, please have your credit card
+ready"), the "Your Secret Code:"/"Your Key:" fields, the OK button,
+and "I'll check it out later"; BLTd 1000..1008 = the SCREEN LIST —
+each record pairs a cel id ("128","129","131"...) with an OK rect at
+a different y (a scrolling sequence of screens, one cel per screen).
+First assembly rendered (readouts/unlock-screen.png): banner + info
+cels + wrapped dialog text + the OK button — placement is rough
+(first pass, no golden for this surface), but every string and rect
+now comes from the app's own resources. The Hot# hotspot lists (u16
+id + rect pairs) decoded shape; the BLTd parser + unlock/unsheet
+examples landed in hwh-app. Gates: workspace 514/0/29, clippy 0.
