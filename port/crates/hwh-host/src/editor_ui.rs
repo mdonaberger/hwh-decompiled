@@ -1178,13 +1178,16 @@ impl EditorUi {
             plane[y..y + 640].copy_from_slice(row);
         }
         let (tx, ty, tw, th) = SCRIPT_TEXT_AREA;
-        // THE PANE FRAME: the real cels (955/956/957) through the bevel
-        // remap — left 6x136, right 6x136 at the trough's right, bottom
-        // 640x7 — over the white interior.
+        // THE PANE FRAME (the master's law): the teal NOISE bezel owns
+        // x 0..5 (and right of the trough) — the 955/957 cels' white
+        // fields must NOT bleed over it; one gray bevel column at x 6,
+        // white from x 7, and the 2-row light bottom band. (The cels stay
+        // census-loaded; their fields realize white — the bleed the owner
+        // flagged.)
         fill_rect(fb, tx, ty, tw, th, self.white);
-        self.blit_bevel(fb, CEL_PANE_LEFT, 0, 318, None, false);
-        self.blit_bevel(fb, CEL_PANE_RIGHT, 634, 318, None, false);
-        self.blit_bevel(fb, CEL_PANE_BOTTOM, 0, 448, None, false);
+        fill_rect(fb, 6, 318, 1, 135, self.bevel_light);
+        fill_rect(fb, 6, 453, 611, 1, self.white);
+        fill_rect(fb, 6, 454, 611, 1, self.bevel_light);
         // The pane's content width: from the pen to the area's right edge
         // minus a word of padding (the golden never touches the scrollbar).
         let right = tx + tw as i32 - 8;

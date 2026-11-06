@@ -688,3 +688,16 @@ master's whites): WHITE_RGB is true (255,255,255) now — the pane, the
 dropdown boxes, every white surface. The Character/mood dropdown boxes
 also nudged up 2px (the golden master's box tops sit at row 288).
 Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 13e — the white bleed off the pane (the owner's flag)
+
+The pane frame cels (955/956/957) realized their FIELDS as white —
+bleeding over the teal noise bezel at x 0..5 and the bottom band rows
+(the owner: "the white is bleeding onto the bezel"). The cels' blits
+are out; the master's law draws instead: the noise bezel owns x 0..5
+(and right of the trough), one gray bevel column at x 6, white from
+x 7..616, and the 2-row light bottom band at 453/454 (x 6..616 only).
+Verified against the master: the left column reads teal-family at
+rows 318/380/451, the bleed is gone.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
