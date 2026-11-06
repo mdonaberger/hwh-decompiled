@@ -1,0 +1,18 @@
+[package]
+name = "hwh-editor-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Hollywood High EDITOR — the play-composition UI: script pane, stage canvas (click/drag actors), cast picker (22 ACTR designs), VOX voice picker, .hhi open/save, playback preview. eframe/egui (the rustvoicetts pattern)."
+
+[dependencies]
+hwh-hhi = { path = "../hwh-hhi" }
+hwh-editor = { path = "../hwh-editor" }
+hwh-assets = { path = "../hwh-assets" }
+hwh-host = { path = "../hwh-host" }
+hwh-logic = { path = "../hwh-logic" }
+hwh-tts = { path = "../hwh-tts" }
+eframe = "0.37"
+
+[[bin]]
+name = "hwh-editor-gui"
+path = "src/main.rs"

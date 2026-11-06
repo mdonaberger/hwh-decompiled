@@ -25,6 +25,7 @@ pub mod cursor;
 pub mod header;
 pub mod map;
 pub mod opcodes;
+pub mod writer;
 
 use std::fmt;
 
