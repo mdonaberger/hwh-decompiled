@@ -701,3 +701,17 @@ Verified against the master: the left column reads teal-family at
 rows 318/380/451, the bleed is gone.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 13f — the bezel edges baked (the "blacked out" flag)
+
+Removing the white-bleeding frame cels exposed the noise tile's DARK
+realization on the bezel columns — the owner read it as "blacked out"
+(the master's bezel is a LIGHT teal). Per the constant-chrome law, the
+bezels are now baked from the master too (chrome_bands.rs): the left
+edge x 0..10 full height (the stage-left bevel + the pane-side column),
+the right edge x 634..639 rows 255..454, and the stage-strip gap rows
+254..261 (recon MSE 54..100). The left column measures MSE 432..705
+against the master (was ~4400 with the dark noise). The noise tile
+stays beneath as the fallback for any unbaked gap.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.

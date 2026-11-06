@@ -910,6 +910,7 @@ impl EditorUi {
         assert_eq!(fb.width(), EDITOR_W, "editor canvas is 640 wide");
         assert_eq!(fb.height(), EDITOR_H, "editor canvas is 455 tall");
         self.draw_background(fb);
+        self.draw_baked_bezels(fb);
         self.draw_stage_panel(fb, stage);
         self.draw_sidebar(fb, state);
         self.draw_character_strip(fb, state, sans, mini);
@@ -970,6 +971,27 @@ impl EditorUi {
     }
 
     // ---- layers -----------------------------------------------------------
+
+    /// The baked bezel edges + the stage-strip gap (chrome_bands.rs — the
+    /// constant chrome from the master; the noise tile stays beneath as
+    /// the fallback).
+    fn draw_baked_bezels(&self, fb: &mut Framebuffer) {
+        let stride = fb.width() as usize;
+        let plane = fb.plane_mut();
+        for (r, row) in crate::chrome_bands::LEFT_EDGE.iter().enumerate() {
+            let y = r * stride;
+            plane[y..y + row.len()].copy_from_slice(row);
+        }
+        for (r, row) in crate::chrome_bands::RIGHT_EDGE.iter().enumerate() {
+            let y = (crate::chrome_bands::RIGHT_EDGE_Y as usize + r) * stride;
+            let x = stride - row.len();
+            plane[y + x..y + stride].copy_from_slice(row);
+        }
+        for (r, row) in crate::chrome_bands::GAP_BAND.iter().enumerate() {
+            let y = (crate::chrome_bands::GAP_Y as usize + r) * stride;
+            plane[y..y + 640].copy_from_slice(row);
+        }
+    }
 
     /// The window background: the near-black fill, then the teal noise tile
     /// (the strips cover most of it; the tile shows through the panel gaps).
