@@ -213,12 +213,29 @@ pub fn apply(
             let a = state.actor_mut(slot, (0, 0));
             let design = a.design;
             if let Some(script) = cels.action_script(design, action) {
+                // THE SND SCHEDULE (scout-iaction-sfx): each snd sounds
+                // at fire + its queue offset — the walk loop places the
+                // SoundCues through the strict queue (apply has no
+                // timeline; the events carry them).
                 a.action = Some(crate::state::ActiveAction {
                     frames: script.frames,
                     total_ticks: script.total_ticks,
+                    snds: script.snds.clone(),
                 });
             } // a miss stays recorded in cels.action_misses
             events.push(TimelineEvent::ActionPlay { tick, char_id: slot, action });
+            // (scout-iaction-sfx) the snd schedule rides AFTER the play
+            // event — the walk's queue placement consumes both.
+            if let Some(a) = state.actors.get(&slot) {
+                if let Some(act) = &a.action {
+                    for (off, id) in &act.snds {
+                        events.push(TimelineEvent::ActionSnd {
+                            tick: tick.wrapping_add(*off as u16),
+                            sound_id: *id as i16,
+                        });
+                    }
+                }
+            }
             recompose(state, cels, host);
         }
         2 => {
@@ -361,7 +378,45 @@ pub fn apply(
                 cmd.args.get(1).cloned().ok_or(ApplyError::Malformed { op: 17 })?;
             events.push(TimelineEvent::WordReplace { tick, surface_raw, replacement_raw });
         }
-        // ---- opaque passthrough (8/12/14 + anything else) ---------------
+        // THE OP-8 PLAY-OPENER (scout-j-scenes, 2026-11-05 — the
+        // user-authored plays' scene+cast+title; header v100: philned,
+        // jjfood, hippie, Brndead carry ZERO op-18s): restage ROW-space
+        // (backdrop row×10 — NEVER the op-18 +24 law), stage the
+        // 3-field records, arm the title (B does not gate it). The
+        // op-18 restage never fires on these plays, so without this arm
+        // the scene stays init 0 and NO backdrop draws.
+        8 => {
+            match hwh_host::placement::opener_of(cmd) {
+                Some(opener) => {
+                    state.restage_opener(&opener);
+                    // The title overlay: the same draw-time surface op-9
+                    // uses; `until` rides the LAW-1 line machinery (this
+                    // op counts as a title op at the four has_title
+                    // sites — the provisional persist sentinel resolves
+                    // at the line's completion like any head title).
+                    if !opener.title.is_empty() {
+                        let until = if state.line_text_after {
+                            tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS)
+                        } else {
+                            crate::timeline::TITLE_PERSIST_TICKS
+                        };
+                        state.title_active = Some((opener.title.clone(), until));
+                        events.push(TimelineEvent::TitleCard {
+                            tick,
+                            style: 2,
+                            text_raw: cmd.args[2].clone(),
+                            alignment: 0,
+                        });
+                    }
+                    events.push(TimelineEvent::Restage { tick, scene: opener.row });
+                    recompose(state, cels, host);
+                }
+                None => {
+                    events.push(TimelineEvent::Opaque { tick, op: 8, args: cmd.args.clone() });
+                }
+            }
+        }
+        // ---- opaque passthrough (12/14 + anything else) ----------------
         op => {
             events.push(TimelineEvent::Opaque {
                 tick,
@@ -555,15 +610,28 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             // The SET is the mood's EXPR w2 (law 9 — Gary mood 7 speaks
             // set 2's 16442; unmapped mood → set 0). The body NEVER flips
             // to +50 for speech (golden-falsified, readout §2.2).
-            let si = match state.mouth.as_ref() {
+            // THE SET IS SPEECH-SCOPED (scout-h-face-gov): in-window =
+            // the mood's EXPR w2; at rest (no arm / window over / other
+            // slot) set 0 — the exact-cover rest piece (the doubled-nose
+            // law: the mood set's rest cel does NOT cover the baked
+            // snout on every design).
+            let (si, speech_set) = match state.mouth.as_ref() {
                 Some(m) if m.slot == a.slot => {
-                    crate::mouth::mouth_viseme_at(m, state.last_tick).unwrap_or(0)
+                    match crate::mouth::mouth_viseme_at(m, state.last_tick) {
+                        Some(v) => (v, true),
+                        None => (0, false),
+                    }
                 }
-                _ => 0,
+                _ => (0, false),
             };
-            if let Some(mouth) =
-                cels.actor_mouth_cel(a.design, a.resolved_pose(), a.armed(), a.mood, si)
-            {
+            if let Some(mouth) = cels.actor_mouth_cel_set(
+                a.design,
+                a.resolved_pose(),
+                a.armed(),
+                a.mood,
+                si,
+                speech_set,
+            ) {
                 let (mx, my) = crate::cel_resolution::window_offset_of(&mouth);
                 layers.push((a.z, a.slot, gx + mx, gy + my, mouth.image));
             }
@@ -656,6 +724,7 @@ fn arm_after_text_crossing(
                 start: w.0,
                 end: w.1,
                 phonemes,
+                text: text.chars().filter(|c| !c.is_control()).collect(),
             });
             state.para_window = Some(w);
         }
@@ -867,7 +936,7 @@ pub fn walk_play_opt(
                         has_title = false;
                         has_stage = false;
                     }
-                    9 => has_title = true,
+                    9 | 8 => has_title = true,
                     18 | 16 => {
                         let closes = has_text || has_title || has_stage;
                         has_stage = true;
@@ -986,6 +1055,15 @@ pub fn walk_play_opt(
             // cues by it; the walk's own binding laws are unchanged).
             if let Some((_, text)) = &line_text {
                 timeline.set_line_key(crate::paras::normalize_para_text(text));
+                // THE LUT-PACED MOUTH'S TEXT (scout-h-face-gov §6.4): the
+                // op-7 arm (no injection) builds a uniform MouthArm with
+                // no text — fill it here so the fallback's word count
+                // comes from the para, never the demo oracle.
+                if let Some(m) = state.mouth.as_mut() {
+                    if m.text.is_empty() {
+                        m.text = text.chars().filter(|c| !c.is_control()).collect();
+                    }
+                }
             }
             // Bind BEFORE any text crossing (the speech-open computes at
             // the first Text segment): runtime LUT → baked table → floor.
@@ -1142,7 +1220,18 @@ pub fn walk_play_opt(
                 // pump the host up to the stamp (integer ticks; u16 wrap law)
                 let delta = tick.wrapping_sub(host.now_tick());
                 host.pump_mut().run(delta as u32);
+                let ev_len = events.len();
                 apply(cmd, tick, &mut state, events, cels, host)?;
+                // THE ACTN SND CUES (scout-iaction-sfx): the apply just
+                // pushed ActionSnd events for an armed action's schedule —
+                // place each through the SAME strict queue as op-5 (the
+                // engine posts them as thing-records on the one queue;
+                // the tick is fire+offset, the queue may push later).
+                for ev in &events[ev_len..] {
+                    if let TimelineEvent::ActionSnd { tick: st, sound_id } = ev {
+                        timeline.emit_action_snd(*st, *sound_id);
+                    }
+                }
                 // A new para line re-arms the mood slots (the engine's
                 // per-line arm set, first op-2 wins) and arms the speech
                 // mouth for its bound LUT window (readout 000 §2 — the v0
@@ -1162,8 +1251,17 @@ pub fn walk_play_opt(
                             .and_then(|a| a.parse::<i16>().ok())
                             .unwrap_or(0);
                         state.para_window = Some((start, end));
-                        state.mouth =
-                            Some(crate::mouth::MouthArm::uniform(slot, start, end));
+                        let mut arm =
+                            crate::mouth::MouthArm::uniform(slot, start, end);
+                        // THE LUT-PACED MOUTH'S TEXT (scout-h-face-gov
+                        // §6.4): the line's own text — the fallback word
+                        // count never consults the demo oracle (the
+                        // line_text block may run before this arm).
+                        if let Some((_, text)) = &line_text {
+                            arm.text =
+                                text.chars().filter(|c| !c.is_control()).collect();
+                        }
+                        state.mouth = Some(arm);
                         recompose(&state, cels, host);
                     } else {
                         // Injected (the post-crossing arm owns the mouth)
@@ -1306,7 +1404,7 @@ fn tail_title(segs: &[Segment], ls: usize, le: usize) -> bool {
     let mut has_title = false;
     for s in &segs[ls..le] {
         match s {
-            Segment::Command(c) if c.op == 9 => has_title = true,
+            Segment::Command(c) if c.op == (9 | 8) => has_title = true,
             Segment::Text(_) if meaningful(s) => return false, // text after → no tail title
             _ => {}
         }
@@ -1387,7 +1485,7 @@ pub fn stage_direction_keys(play: &hwh_hhi::Play) -> std::collections::BTreeSet<
                         has_title = false;
                         has_stage = false;
                     }
-                    9 => has_title = true,
+                    9 | 8 => has_title = true,
                     18 | 16 => {
                         let closes = has_text || has_title || has_stage;
                         has_stage = true;
@@ -1570,7 +1668,7 @@ pub fn para_voice_stream(play: &hwh_hhi::Play) -> Vec<(String, i32, bool)> {
                         has_title = false;
                         has_stage = false;
                     }
-                    9 => has_title = true,
+                    9 | 8 => has_title = true,
                     18 | 16 => {
                         let closes = has_text || has_title || has_stage;
                         has_stage = true;

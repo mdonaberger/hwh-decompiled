@@ -41,9 +41,15 @@ fn op1_arms_the_cycling_script_through_the_real_path() {
     assert_eq!(act.total_ticks, 72, "1605 'laugh' = 72 ticks (the END law's Δ)");
     assert_eq!(act.frames.len(), 12, "a pure-cel queue (the snd never enters)");
     assert_eq!(state.actors[&6].pose, 3, "op-1 is not a pose write");
+    // (scout-iaction-sfx) the arm also emits the script's snd schedule —
+    // 1605 'laugh' carries none, so the single ActionPlay stands; scripts
+    // with snds push ActionSnd events after it.
+    // (scout-iaction-sfx) the arm also emits the script's snd schedule
+    // AFTER the play event — 1605 'laugh' carries snd 16014 at +24 ticks.
     assert!(matches!(
         events.as_slice(),
-        [hwh_logic::TimelineEvent::ActionPlay { tick: 10, char_id: 6, action: 5 }]
+        [hwh_logic::TimelineEvent::ActionPlay { tick: 10, char_id: 6, action: 5 },
+         hwh_logic::TimelineEvent::ActionSnd { tick: 34, sound_id: 16014 }]
     ));
     // the restage is direct state setup; the op-1 apply is the first counted
     assert_eq!(state.applied, 1);

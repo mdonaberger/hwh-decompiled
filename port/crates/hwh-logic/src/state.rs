@@ -199,6 +199,11 @@ pub struct ActiveAction {
     /// [fire+total−its ticks, fire+total), so the stance resumes AT
     /// fire+total.
     pub total_ticks: u32,
+    /// The script's snd schedule at queue offsets —
+    /// `(fire + offset, snd id)`; the walk emits the SoundCues
+    /// (scout-iaction-sfx; the runner posts each through the strict
+    /// thing queue at its script position, 0 ticks).
+    pub snds: Vec<(u32, u16)>,
 }
 
 impl ActiveAction {
@@ -617,6 +622,36 @@ impl EngineState {
         // arithmetic identity with the row×10 backdrop; cel-existence keys
         // the draw at resolution time (cel_resolution::scene_dressing).
         self.dressing_cel = self.backdrop_cel.map(|cel| cel + 1);
+    }
+
+    /// Apply an op-8 play-opener (the user-authored plays, header v100):
+    /// the ROW-SPACE restage — backdrop `row×10` (placement::
+    /// opener_backdrop_cel; NEVER the op-18 +24 law), dressing row×10+1,
+    /// the opener's records staged with z/pose/mood 0, and the title
+    /// armed (B does not gate it — jjfood f010 shows the title with B=0;
+    /// scout-j-scenes §3/§5). The title's `until` rides the LAW-1
+    /// line-window machinery via the walk's title handling (the dispatch
+    /// op-8 arm counts as a title op); this method arms the OVERLAY the
+    /// same way op-9 does at draw time.
+    pub fn restage_opener(&mut self, opener: &hwh_host::placement::Opener) {
+        self.scene = opener.row;
+        // The composite reset + title clear — the same law as restage
+        // (the opener IS a scene-set + stage-build primitive).
+        self.title_active = None;
+        self.mouth = None;
+        self.pending_walk = None;
+        self.glides.clear();
+        self.para_window = None;
+        self.line_armed_moods.clear();
+        self.actors.clear();
+        for rec in &opener.actors {
+            let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
+            self.actors
+                .insert(rec.slot, ActorState::from_placement(*rec, design));
+        }
+        let cel = hwh_host::placement::opener_backdrop_cel(opener.row);
+        self.backdrop_cel = (cel > 0).then_some(cel as u32);
+        self.dressing_cel = self.backdrop_cel.map(|c| c + 1);
     }
 
     /// Actor accessor used by the actionset ops. `create_at` materializes a

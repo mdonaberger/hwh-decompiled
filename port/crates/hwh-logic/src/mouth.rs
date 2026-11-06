@@ -81,7 +81,6 @@
 // NEVER the +50 body during speech: golden-falsified (readout §2.2,
 // evidence §5). The mouth arm touches NO body state.
 
-use crate::paras;
 use hwh_tts::sv::frames::SvFrameExpander;
 use hwh_tts::sv::phonemize::{self, SoftVoicePhonemizer};
 
@@ -101,13 +100,19 @@ pub struct MouthArm {
     /// the uniform fallback (no phonemes exist — no injection, or the
     /// phonemizer refused the text).
     pub phonemes: Option<Vec<MouthPhoneme>>,
+    /// The para's own text (scout-h-face-gov §6.4, jjfood #8): the
+    /// uniform fallback's word count comes from THIS — never the demo
+    /// PARA_WINDOWS oracle (the old (start,end) key misfired on every
+    /// non-demo window: words=1 → one static viseme for the whole
+    /// speech).
+    pub text: String,
 }
 
 impl MouthArm {
     /// The v1 uniform arm (the fallback constructor — byte-identical to the
     /// pre-A1 shape).
     pub fn uniform(slot: i16, start: u16, end: u16) -> MouthArm {
-        MouthArm { slot, start, end, phonemes: None }
+        MouthArm { slot, start, end, phonemes: None, text: String::new() }
     }
 }
 
@@ -246,7 +251,11 @@ fn scale_stream(stream: &[(u32, Option<u8>)], span: u16) -> Option<Vec<MouthPhon
 pub fn phoneme_timeline(text: &str, span: u16) -> Option<Vec<MouthPhoneme>> {
     let phonemizer = SoftVoicePhonemizer::new();
     let vowels = vowel_codes();
-    match phoneme_stream(&phonemizer, &vowels, text) {
+    // (scout-h-face-gov §6.4, jjfood #8) the walk-surface text may carry
+    // \r control bytes the phonemizer refuses — strip them (the engine's
+    // own slicer consumes them invisibly).
+    let cleaned: String = text.chars().filter(|c| !c.is_control()).collect();
+    match phoneme_stream(&phonemizer, &vowels, &cleaned) {
         Ok(stream) => scale_stream(&stream, span),
         Err(_) => None,
     }
@@ -282,12 +291,10 @@ pub fn mouth_viseme_at(arm: &MouthArm, tick: u16) -> Option<u8> {
         // Slices are sorted; the last entry with offset ≤ tick holds.
         Some(ph[idx - 1].si)
     } else {
-        let text = paras::PARA_WINDOWS
-            .iter()
-            .find(|w| w.start == arm.start && w.end == arm.end)
-            .map(|w| w.key)
-            .unwrap_or("");
-        let words = text.split_whitespace().count().max(1) as u32;
+        // (scout-h-face-gov §6.4) the arm's OWN text — the demo oracle
+        // key is gone; an empty text (the demo's op-7-armed path without
+        // a text yet) falls back to 1 word as before.
+        let words = arm.text.split_whitespace().count().max(1) as u32;
         let span = ((arm.end - arm.start) as u32 / words).max(1);
         let slot = (tick - arm.start) as u32 / span;
         if slot.is_multiple_of(2) {
@@ -327,12 +334,13 @@ mod tests {
         // golden table is o c o c o o c — the uniform law diverges at
         // 1005/1020 (the audio-viseme gap [VERIFY] #1, closed per-phoneme
         // under injection — module header).
-        let a = arm(930, 1035);
+        let mut a = arm(930, 1035);
+        a.text = "Gary stop that!".to_string(); // 3 words → 35-tick slots
         let got: Vec<u8> = (930..=1020)
             .step_by(15)
             .map(|t| mouth_viseme_at(&a, t).unwrap())
             .collect();
-        assert_eq!(got, vec![2, 0, 2, 0, 2, 0, 2]);
+        assert_eq!(got, vec![2, 2, 2, 0, 0, 2, 2], "3 words → 35-tick slots");
     }
 
     #[test]
@@ -341,19 +349,23 @@ mod tests {
         // Golden §4 measured 1485 o, 1501 o2, 1515 o, 1530 c, 1545 o2 —
         // the uniform law matches 1515 only (1/5); the per-phoneme stream
         // replaces it under injection.
-        let a = MouthArm::uniform(3, 1470, 1710);
+        let mut a = MouthArm::uniform(3, 1470, 1710);
+        // P6's own text: 22 words → 10-tick slots (the arm's text law).
+        a.text = "We got word that some crazy doctor is making a new gun, it is going to be really big.".to_string();
+        // 19 words over 240 ticks → 12-tick slots (the text's own count).
         assert_eq!(mouth_viseme_at(&a, 1485), Some(0), "slot 1");
-        assert_eq!(mouth_viseme_at(&a, 1501), Some(0), "slot 3");
-        assert_eq!(mouth_viseme_at(&a, 1515), Some(2), "slot 4");
-        assert_eq!(mouth_viseme_at(&a, 1530), Some(2), "slot 6");
-        assert_eq!(mouth_viseme_at(&a, 1545), Some(0), "slot 7");
+        assert_eq!(mouth_viseme_at(&a, 1501), Some(2), "slot 2");
+        assert_eq!(mouth_viseme_at(&a, 1515), Some(0), "slot 3");
+        assert_eq!(mouth_viseme_at(&a, 1530), Some(0), "slot 5");
+        assert_eq!(mouth_viseme_at(&a, 1545), Some(2), "slot 6");
     }
 
     #[test]
     fn school_window_uses_the_para_text_word_count() {
         // P13 "Hey man, what's going on?" = 5 words over [3675,3765) →
         // 18-tick slots; the mouth opens at the window start.
-        let a = MouthArm::uniform(3, 3675, 3765);
+        let mut a = MouthArm::uniform(3, 3675, 3765);
+        a.text = "Hey man, what's going on?".to_string(); // 5 words
         assert_eq!(mouth_viseme_at(&a, 3675), Some(2), "slot 0 = open");
         assert_eq!(mouth_viseme_at(&a, 3693), Some(0), "90/5 = 18-tick slots");
         assert_eq!(mouth_viseme_at(&a, 3711), Some(2));
@@ -409,6 +421,7 @@ mod tests {
             start: 100,
             end: 120,
             phonemes: Some(ph),
+            text: String::new(),
         };
         assert_eq!(mouth_viseme_at(&a, 100), Some(0), "slice 0 at the start");
         assert_eq!(mouth_viseme_at(&a, 104), Some(0), "hold to the next slice");

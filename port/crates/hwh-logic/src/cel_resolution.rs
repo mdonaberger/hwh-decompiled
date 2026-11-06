@@ -201,7 +201,11 @@ pub fn actor_eye_id(
     variant_x: u32,
     mood: i16,
 ) -> Option<u32> {
-    let (w1, _) = expr_overlay_of(db, design, mood)?;
+    // THE NEUTRAL DEFAULT (scout-h-face-gov §5, jjfood #3/#5/#6/#10): an
+    // unmapped (design, mood) — mood 0 at staging, any mood with no EXPR
+    // row — draws the NEUTRAL pair base+10 (w1 = 0), never no eye. The
+    // golden wears the pair at rest (8110/10110/3110 art-verified).
+    let w1 = expr_overlay_of(db, design, mood).map_or(0, |(w, _)| w);
     Some(design * 1000 + variant_x * 100 + 10 + w1)
 }
 
@@ -244,6 +248,14 @@ pub struct ActionCelScript {
     /// The script's engine duration in ticks at the default speed 6 —
     /// the END law's Δ: the action ends at fire + total.
     pub total_ticks: u32,
+    /// THE SND SCHEDULE (scout-iaction-sfx, 2026-11-05): the op-1 snd
+    /// words at their queue offsets — `(fire + offset, snd id)`; the
+    /// runner posts each as a zero-tick thing-record op-4 through the
+    /// SAME strict queue as the cels/waits (1178:0484 → api+0x30), so a
+    /// snd sounds at its script position. Snd stalls nothing (0 ticks;
+    /// `frames`/`total_ticks` unchanged). 350 words corpus-wide; 11/13
+    /// jjfood actions carry them.
+    pub snds: Vec<(u32, u16)>,
 }
 
 /// The +50 mirror-family arm digit (readout §1.3/§2: `+50 ⇔ field37≠field35`
@@ -662,10 +674,28 @@ impl<'a> CelResolver<'a> {
                             _ => None,
                         })
                         .collect();
+                    // The snd schedule: op-1 words at their running
+                    // offset (cel += 6, wait += arg×6 — the same clock
+                    // the frame queue rides).
+                    let mut snds: Vec<(u32, u16)> = Vec::new();
+                    {
+                        let mut off: u32 = 0;
+                        for f in &script.frames {
+                            match f.kind() {
+                                Some(actn::ActnOp::Cel) => off += speed,
+                                Some(actn::ActnOp::Wait) => off += f.arg as u32 * speed,
+                                Some(actn::ActnOp::Snd) => {
+                                    snds.push((off, f.arg));
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                     if frames.iter().any(|f| f.cel.is_some()) {
                         Some(ActionCelScript {
                             frames,
                             total_ticks: script.total_ticks(6),
+                            snds,
                         })
                     } else {
                         None
@@ -697,7 +727,30 @@ impl<'a> CelResolver<'a> {
         mood: i16,
         shape_si: u8,
     ) -> Option<ResolvedCel> {
-        let set = mouth_set_of(&self.cast, design, mood);
+        self.actor_mouth_cel_set(design, pose, arm, mood, shape_si, true)
+    }
+
+    /// THE REST-MOUTH SET LAW (scout-h-face-gov §5, jjfood #1/#10): the
+    /// mouth set is SPEECH-SCOPED — inside the armed window it is the
+    /// mood's EXPR w2 (`mouth_set_of`); everywhere else (rest, reset)
+    /// set = 0 (design 7's set-0 si0 7130 exact-covers the baked snout;
+    /// the set-2 7140 does not, and its lip-stroke renders beside the
+    /// baked art = the doubled nose). `speech_set = false` selects the
+    /// rest form.
+    pub fn actor_mouth_cel_set(
+        &mut self,
+        design: u32,
+        pose: i16,
+        arm: bool,
+        mood: i16,
+        shape_si: u8,
+        speech_set: bool,
+    ) -> Option<ResolvedCel> {
+        let set = if speech_set {
+            mouth_set_of(&self.cast, design, mood)
+        } else {
+            0
+        };
         let id = actor_base_of(design, pose_variant_x(&self.cast, design, pose)?, arm)
             .map(|base| crate::mouth::mouth_cel_id(base, set, u32::from(shape_si)))?;
         let stem = actors_stem(id)?;

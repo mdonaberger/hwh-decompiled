@@ -51,7 +51,16 @@ pub struct SoundClock {
     pub misses: Vec<String>,
 }
 
-const STEMS: [&str; 8] = ["SCENES1", "SCENES2", "SCENES3", "SOUND1", "SOUND2", "SOUND3", "SOUND4", "SOUND5"];
+// ACTORS1-4 joined the scan for the ACTN snd families (7xxx/8xxx/6xxx/
+// 3xxx/10xxx — scout-iaction-sfx). ⚠ exactly 3 ids (403/825/1446) exist
+// in BOTH an ACTORS stem and a scene/sound stem — FIRST HIT WINS by this
+// order (the scene stems first); none of the corpus's action-snd cues
+// collide (the census verified), and a future collision must carry the
+// actor-local stem on the cue rather than shadow silently.
+const STEMS: [&str; 12] = [
+    "SCENES1", "SCENES2", "SCENES3", "SOUND1", "SOUND2", "SOUND3", "SOUND4", "SOUND5",
+    "ACTORS1", "ACTORS2", "ACTORS3", "ACTORS4",
+];
 
 fn stem_static(s: &str) -> &'static str {
     match s {
@@ -63,6 +72,10 @@ fn stem_static(s: &str) -> &'static str {
         "SOUND3" => "SOUND3",
         "SOUND4" => "SOUND4",
         "SOUND5" => "SOUND5",
+        "ACTORS1" => "ACTORS1",
+        "ACTORS2" => "ACTORS2",
+        "ACTORS3" => "ACTORS3",
+        "ACTORS4" => "ACTORS4",
         _ => "SCENES1",
     }
 }

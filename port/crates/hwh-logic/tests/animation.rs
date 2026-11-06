@@ -350,6 +350,7 @@ fn queue(frames: &[(Option<u32>, u32)]) -> hwh_logic::state::ActiveAction {
             .map(|(cel, ticks)| ActionFrame { cel: *cel, ticks: *ticks })
             .collect(),
         total_ticks: frames.iter().map(|(_, t)| *t).sum(),
+        snds: Vec::new(),
     }
 }
 
@@ -507,7 +508,7 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
         host,
         &mut timeline,
         &mut events,
-        &[255, 296, 301, 303, 307, 313, 319, 340, 368, 595, 4000],
+        &[255, 296, 301, 303, 307, 313, 319, 340, 368, 372, 595, 4000],
         &mut |p, frame| match p {
             hwh_logic::WalkProgress::Command { tick, .. } => {
                 command_bands.insert(tick, stage_band(frame));
@@ -573,11 +574,13 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
             t
         );
     }
-    // THE OWNER'S LAW AS PIXELS, in the same walk: the restored stance band
-    // is BYTE-IDENTICAL to the pre-fire stance band. At 368 the uniform
-    // mouth arm's word-slot parity is odd ((368−315)/10 = 5 → closed; the
-    // uniform law's parity hold), so the band is the pure stance — same
-    // body cel, same EXPR eye overlay, mouth closed exactly as at 255.
+    // THE OWNER'S LAW AS PIXELS, in the same walk: past the window
+    // (4000) the restored stance band is BYTE-IDENTICAL to the pre-fire
+    // band — both draw the SET-0 rest mouth (the speech-scoped set law,
+    // scout-h-face-gov §5). INSIDE the window (368) the law-closed mouth
+    // carries the IN-WINDOW set (the mood's w2), which lawfully differs
+    // from the rest set's si0 — the restored band is byte-identical to
+    // the in-window closed tick 372 (slot 5's hold), not to the rest.
     // (595 sits on an even slot → the mouth opens on the RESTORED body —
     // the mood overlays resumed with the stance.)
     assert_eq!(
@@ -585,8 +588,8 @@ fn the_005_discriminator_fires_inline_cycles_then_restores() {
         "past the mouth window the restored stance is byte-identical to the pre-fire stance"
     );
     assert_eq!(
-        restored, pre,
-        "the restore lands at the 367→368 boundary (byte-identical to the pre-fire stance)"
+        restored, surface_bands[&372],
+        "the restore lands at the 367→368 boundary (byte-identical to the in-window law-closed hold)"
     );
     // The END/RESTORE law's Δ for this action (state.rs): 1605 'laugh' =
     // 72 ticks → the script ran out at 295 + 72 = 367; the queue is

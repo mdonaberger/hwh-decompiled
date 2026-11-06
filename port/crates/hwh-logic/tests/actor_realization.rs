@@ -148,7 +148,9 @@ fn expr_eye_ids_and_mouth_sets() {
     // never exercises. Only a mood outside the id run invents nothing.
     assert_eq!(hwh_logic::expr_overlay_of(db, 12, 7), Some((9, 2)), "RF EXPR 1207");
     assert_eq!(hwh_logic::expr_overlay_of(db, 12, 0), None, "mood 0 is outside the EXPR id run");
-    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 0), None);
+    // THE NEUTRAL DEFAULT (scout-h-face-gov §5): unmapped mood → w1=0 —
+    // the neutral pair base+10, never None (jjfood #3/#5/#6/#10).
+    assert_eq!(hwh_logic::actor_eye_id(db, 12, 4, 0), Some(12410));
     assert_eq!(hwh_logic::mouth_set_of(db, 12, 0), 0, "unmapped mood → corpus default set 0");
     assert_eq!(hwh_logic::mouth_set_of(db, 12, 7), 2, "RF EXPR 1207's w2");
     // Mouth sets: Lilly mood 4 → 0, 1 → 1, 14 → 2; Gary 7 → 2;
@@ -464,14 +466,18 @@ fn mouth_table_at_the_discriminating_ticks() {
     // rest shows (Gary unarmed here, so no +50 twins) — hence the closed
     // rows still diff 0 against the idle anchor; the OPEN rows' si2 viseme
     // cel differs and lights the box.
-    let open = |t: u16| box_diff(&frames[&885], &frames[&t]);
+    // WAVE-7 BASE (scout-h-face-gov §5): the closed slots draw the
+    // IN-WINDOW set's si0 (Gary mood 7 → set 2), which lawfully differs
+    // from the set-0 REST cel — the diff base is the law-closed in-window
+    // tick t1005 (the P3 pattern), not the idle anchor.
+    let open = |t: u16| box_diff(&frames[&1005], &frames[&t]);
     assert!(open(930) > 0, "t930 OPEN draws the si2 viseme ink");
-    assert_eq!(open(945), 0, "t945 CLOSED shows the same si0 cel as the rest");
+    assert_eq!(open(945), 0, "t945 CLOSED = the in-window si0 cel");
     assert!(open(960) > 0, "t960 OPEN");
-    assert_eq!(open(975), 0, "t975 CLOSED = the rest si0 cel");
+    assert_eq!(open(975), 0, "t975 CLOSED");
     assert!(open(990) > 0, "t990 OPEN");
     assert_eq!(open(1005), 0, "t1005 law-CLOSED (golden OPEN2 — [VERIFY] #1)");
-    assert!(open(1020) > 0, "t1020 law-OPEN (golden CLOSED — [VERIFY] #1)");
+    assert!(open(1020) > 0, "t1020 law-OPEN (slot 6, golden CLOSED — [VERIFY] #1)");
     // Window ends are exclusive (the disarm law): the P2 arm evaluates
     // None at its end tick. (The 1035 frame is the scene-12 op-18's own
     // stamp — the post-command state overwrites it in this map, so the

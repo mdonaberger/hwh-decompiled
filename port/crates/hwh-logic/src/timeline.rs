@@ -229,6 +229,12 @@ pub enum TimelineEvent {
         text_raw: String,
         alignment: i16,
     },
+    /// op 18 / op 8 — a restage happened (the new scene id / row).
+    Restage { tick: u16, scene: i16 },
+    /// An ACTN script's snd word at its queue offset
+    /// (scout-iaction-sfx; the strict-queue placement happens in the
+    /// walk, the same law as op-5).
+    ActionSnd { tick: u16, sound_id: i16 },
     /// op 13 — action/beat (no state change is derivable from the corpus;
     /// recorded, never dropped).
     Beat { tick: u16, n: i16 },
@@ -997,6 +1003,19 @@ impl Timeline {
             // pacing-only law (the zero-delta default).
             st.window = window;
         }
+    }
+
+    /// Place an ACTN script's snd through the strict queue — the same
+    /// law as op-5 ([`Timeline::stamp_for`]'s arm): the cue enters at
+    /// the first free tick at/after its schedule stamp and owns the
+    /// output for its length (scout-iaction-sfx; the runner's
+    /// thing-record posts ride the one queue).
+    pub fn emit_action_snd(&mut self, stamp: u16, sound_id: i16) {
+        let len = self.sound_ticks(sound_id).unwrap_or(0) as u16;
+        let start = wrap_max(stamp, self.audio_until);
+        self.audio_until = start.wrapping_add(len);
+        self.real_audio_until = wrap_max(self.real_audio_until, start.wrapping_add(len));
+        self.audio.push(AudioCue { tick: start, sound_id, ticks: len });
     }
 
     /// Whether the open line is a stage direction (the walk's arm/caption

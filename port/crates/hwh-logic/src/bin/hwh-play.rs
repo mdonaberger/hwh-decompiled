@@ -713,6 +713,8 @@ fn run(
                 hwh_logic::TimelineEvent::WordReplace { .. } => "word-replace",
                 hwh_logic::TimelineEvent::WalkStart { .. } => "walk-start",
                 hwh_logic::TimelineEvent::ActionPlay { .. } => "action-play",
+                hwh_logic::TimelineEvent::Restage { .. } => "restage",
+                hwh_logic::TimelineEvent::ActionSnd { .. } => "action-snd",
                 hwh_logic::TimelineEvent::Opaque { op, .. } => {
                     kinds.push((format!("opaque-op{}", op), 0));
                     continue;

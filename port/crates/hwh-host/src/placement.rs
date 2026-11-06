@@ -144,6 +144,72 @@ pub fn shot_of(cmd: &Command) -> Option<Shot> {
     decode_shot(&cmd.args)
 }
 
+/// An op-8 play-opener (the user-authored plays' scene+cast+title, header
+/// version 100): `row B title count (slot x y)×count` — the scanf formats
+/// byte-pinned in MAIN16 DGROUP @0x8edfb (`"%2hd %2hd %2hd %s "` then
+/// `"%2hd "` then `"%hd "`×3 per record — scout-j-scenes §2). THREE-field
+/// records vs op-18's six (z/pose/mood default 0, [VERIFY] — corpus
+/// entries never overlap so z is unobservable). The title token is RAW —
+/// unescape like op-9. `B` does not gate the title (jjfood f010 shows it
+/// with B=0); [VERIFY] its semantics (stored at token+0x46 as a byte).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opener {
+    /// The SCENE ROW — NOT an op-18 scene id: the backdrop cel is
+    /// `row×10` (MAIN16 `1178:0fff` `imul ax,ax,0xa` — the SAME
+    /// multiply the op-18 path runs on scene+24; the opener feeds the
+    /// row straight in). philned row 11 → cel 110 (the spaceship);
+    /// jjfood row 17 → cel 170 (the cafeteria).
+    pub row: i16,
+    pub flag_b: i16,
+    pub title: String,
+    pub actors: Vec<Placement>,
+}
+
+/// The opener's backdrop cel: `row×10` — do NOT reuse
+/// [`scene_backdrop_cel`] (its +24 is op-18-scoped; its own header says
+/// so). Dressing rides the same row arithmetic (+1).
+#[must_use]
+pub fn opener_backdrop_cel(row: i16) -> i16 {
+    row * 10
+}
+
+/// Decode an op-8 command's arg vector (the tokens after `8`).
+pub fn decode_opener(args: &[String]) -> Option<Opener> {
+    if args.len() < 4 {
+        return None;
+    }
+    let row: i16 = args[0].parse().ok()?;
+    let flag_b: i16 = args[1].parse().ok()?;
+    let title = hwh_hhi::unescape(&args[2])
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    let count: usize = args[3].parse().ok()?;
+    if args.len() != 4 + count * 3 {
+        return None;
+    }
+    let mut actors = Vec::with_capacity(count);
+    for rec in args[4..].as_chunks::<3>().0 {
+        actors.push(Placement {
+            slot: rec[0].parse().ok()?,
+            x: rec[1].parse().ok()?,
+            y: rec[2].parse().ok()?,
+            z: 0,
+            pose: 0,
+            mood: 0,
+        });
+    }
+    Some(Opener { row, flag_b, title, actors })
+}
+
+/// Decode an op-8 `Command` (its `op` must be 8).
+pub fn opener_of(cmd: &Command) -> Option<Opener> {
+    if cmd.op != 8 {
+        return None;
+    }
+    decode_opener(&cmd.args)
+}
+
 /// An op-3 absolute move: `slot x y`, raw signed stage pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AbsoluteMove {

@@ -372,7 +372,10 @@ fn mouths_fire_on_speak_windows_for_resolved_designs() {
     // pixel-exact at its law dest (index equality through the compose);
     // the reset at the window end leaves the body's own closed mouth
     // (the same positions stop carrying the cel's indexes).
-    let open_frame = &frames[&200];
+    // (scout-h-face-gov §6.4) the uniform fallback keys on the arm's own
+    // text: 9 words → 33-tick slots — 120 sits on slot 0 (OPEN), 200 on
+    // slot 3 (law-CLOSED). The OPEN probe moves with the law.
+    let open_frame = &frames[&120];
     let closed_frame = &frames[&410];
     let (mdx, mdy) = (bx + mox - body.offset.0, by + moy - body.offset.1);
     let cel = &mouth.image;
