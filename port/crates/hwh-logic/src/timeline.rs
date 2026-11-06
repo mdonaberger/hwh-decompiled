@@ -624,8 +624,38 @@ impl Timeline {
         // The pacing anchor (window.end) still applies at the settle.
         if st.direction {
             st.text_seen = true;
-            if let Some(gate) = st.gate.take() {
+            let gate_closed = if let Some(gate) = st.gate.take() {
                 self.tick = wrap_max(self.tick, gate);
+                self.tick
+            } else {
+                self.tick
+            };
+            // THE ANNOUNCER BLOCK (owner ruling): an injected direction
+            // anchors its REAL audio window at the gate-closed open —
+            // the same law a spoken para's speech takes (head one-shots
+            // + the opening epsilon; the strict-queue gate pinned the
+            // collision when this anchored at the raw line start).
+            if let Some(ticks) = st.injected_ticks {
+                let mut open = wrap_max(st.start, gate_closed);
+                if self.first_speech {
+                    open = open.wrapping_add(OPENING_SPEECH_EPSILON);
+                    self.first_speech = false;
+                }
+                st.speech_open = Some(open);
+                // THE STRICT QUEUE (ticket 002, the same law a spoken
+                // para takes): the announcer's voice owns the output from
+                // the first free tick at/after the open — it queues
+                // behind the opening one-shots (sound 1538's 297 ticks)
+                // and the ACTN block; the rebase anchors there.
+                let voice_open = wrap_max(open, self.audio_until);
+                let voice_open = match self.action_block {
+                    Some(blk) => wrap_max(voice_open, blk),
+                    None => voice_open,
+                };
+                st.voice_open = Some(voice_open);
+                st.window = Some((voice_open, voice_open.wrapping_add(ticks)));
+                self.tick = wrap_max(self.tick, voice_open);
+                self.audio_until = wrap_max(self.audio_until, voice_open.wrapping_add(ticks));
             }
             return;
         }
@@ -931,15 +961,18 @@ impl Timeline {
             // waits out the narrator's audio before the next line (the
             // engine books every speak; the old pacing-only law let the
             // schedule drift past the announcer's 15 s opening).
-            let mut window = window;
             if let Some(w) = window {
                 if let Some(&ticks) = self.injections.get(&w) {
-                    window = Some((st.start, st.start.wrapping_add(ticks)));
                     st.injected = true;
                     st.injected_ticks = Some(ticks);
                     st.marker = Some(w);
+                    // the window itself anchors at the Text crossing —
+                    // the head gate + opening epsilon + the strict queue
+                    // close there (the tick-0 collision pinned it)
                 }
             }
+            // no injection (or no cache): the LUT window verbatim — the
+            // pacing-only law (the zero-delta default).
             st.window = window;
         }
     }
