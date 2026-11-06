@@ -423,3 +423,45 @@ composited frame). Gates: `cargo build --release -p hwh-editor-gui` green
 0 warnings; `cargo test --workspace --release` 501/0/29; clippy
 --workspace 0; demo --first-shot-check PASS; no commits (CEO commits on
 wake). Readout: .omc/org/20261104-2119/readouts/EditorGui.md.
+
+## 2026-11-06 round 8 — the LIVE script pane + thumbnail law (resume after crash)
+
+The crash-recovery round: the goldendiff crop poison arm was subtracting
+`c.x1 - c.x0` on u32 INSIDE its own Err formatter — debug overflow-checks
+panicked before the clear error (deterministic at HEAD; the prior 510/0
+claim never exercised it). One-line `abs_diff` fix (53769164) + the
+overnight lanes' PROGRESS sections committed (6f380328; the two root
+rustvoicetts A/B wavs pruned — scratch copies, the canonical set lives in
+the readouts; the stray `write xd:/dummy` file removed).
+
+THE LANE (the recap's named next step): the chrome's script pane and
+pickers went LIVE. (1) THE SCROLL LAW — `EditorState.script_scroll`
+(line-granular): draw skips to the offset and stops at the pane bottom
+(the pane IS the canvas's last rows — nothing can draw past it);
+`script_fit` counts the lines the draw law shows (the LAST line's
+trailing pitch not owed: 6 single-row lines fit the 137-row area, the
+7th doesn't — one wrap law `wrap_rows` shared by draw and measure, the
+old duplicated String loop deleted); `script_thumb_rect` travels the
+17-row thumb over the trough rows above the arrows (travel 88;
+scroll=0 pins the static SCRIPT_THUMB, total<=fit pins top);
+`ScrollUp/ScrollDown/ScrollTrough(y)` hits (k=0 UP — the golden's own
+bottom arrow order), trough pages toward the click. The GUI windows the
+WHOLE doc (`chrome_lines` take(6) deleted) and clamps scroll at draw.
+(2) THE THUMBNAIL LAW — the pickers re-resolve when their SUBJECT
+moves, never frozen: scene thumbs keyed on the row decade, the char
+picker is the PALETTE law (editor-01: ACTR 11..17 face+eye+mouth
+portrait composites via `portrait_of`, NOT the doc cast's stance cels
+— the old code drew the wrong art), pose wells keyed on the SELECTED
+member's design, and the profile portrait comes from a per-design
+composite cache. (3) LIVE METADATA — the strip mini text and the
+profile dialog carry the member's OWN ACTR hobby word (HBBY id 1..29 →
+the HOBBIES table; hippie's Larry → "Drinking espresso") and the VOX
+voice name (Larry → The Fly); the ROLE stays the golden's slacker
+[VERIFY — the w12 role word is unpinned, the asm ticket; never
+invented].
+
+A/B set regenerated (7 surfaces; NEW `editor-12.ab.png` — the script
+pane one page down, the thumb proportional, hippie's Larry/Tiffanie
+window). Evidence: fit 6 lines pin, thumb static-top/max-bottom
+monotone pins, scroll hit routes, render-band scroll + clip pin (4 new
+tests). Gates: workspace 514/0/29, clippy 0.

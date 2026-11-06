@@ -263,3 +263,113 @@ fn hit_test_routes_the_chrome() {
     assert_eq!(hit_test(20, 20, &menu_st), editor_ui::EditorHit::None, "menus swallow outside clicks");
     let _ = (NAME_DROPDOWN, DEST_SCRIPT_BTN, EDITOR_W, EDITOR_H);
 }
+
+// ---------------------------------------------------------------------------
+// The script pane scroll law.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn script_fit_counts_rows_the_draw_law_shows() {
+    let root = common::repo_root();
+    let (_, serif, _) = fonts(&root);
+    // Single-row lines at pitch 21: the budget is 137 - 20 (pen offset)
+    // = 117 → 6 lines fit, the 7th would start past the area.
+    let texts = [
+        "alpha one", "bravo two", "charlie three", "delta four", "echo five", "foxtrot six",
+        "golf seven", "hotel eight", "india nine", "juliet ten",
+    ];
+    let shorts: Vec<ScriptLine> = texts.iter().map(|t| ScriptLine::Speak("GUS", t)).collect();
+    assert_eq!(editor_ui::script_fit(&shorts, &serif), 6);
+    // A word-flood line wraps: one monster line alone eats the budget
+    // (rows × 21 past the first-row allowance) — 100 words ≈ 7+ rows.
+    let monster = "word ".repeat(100);
+    let longs: Vec<ScriptLine> =
+        [monster.as_str(), monster.as_str(), monster.as_str()]
+            .iter()
+            .map(|t| ScriptLine::Speak("GUS", t))
+            .collect();
+    assert!(
+        editor_ui::script_fit(&longs, &serif) <= 1,
+        "a wrapped monster line consumes the whole budget (fit 0/1, never 3)"
+    );
+}
+
+#[test]
+fn script_thumb_travels_the_trough() {
+    // scroll=0 pins the static golden rect; max scroll puts the thumb's
+    // 17-row body at the trough bottom (travel = 107 - 17 - 2 = 88).
+    assert_eq!(editor_ui::script_thumb_rect(20, 0, 6), editor_ui::SCRIPT_THUMB);
+    let (_, ty, _, th) = editor_ui::script_thumb_rect(20, 14, 6);
+    assert_eq!((ty, th), (editor_ui::SCRIPT_THUMB.1 + 88, editor_ui::SCRIPT_THUMB.3));
+    // total <= fit: pinned at the top whatever the scroll field says.
+    assert_eq!(editor_ui::script_thumb_rect(5, 3, 6), editor_ui::SCRIPT_THUMB);
+    // monotone across the range.
+    let mut last = editor_ui::SCRIPT_THUMB.1;
+    for s in 0..=14 {
+        let (_, ty, _, _) = editor_ui::script_thumb_rect(20, s, 6);
+        assert!(ty >= last);
+        last = ty;
+    }
+}
+
+#[test]
+fn script_scroll_hits_route() {
+    let st = EditorState { pane: Pane::Script, ..Default::default() };
+    // The arrows sit at the trough's bottom: k=0 UP (425..439), k=1 DOWN.
+    assert_eq!(hit_test(624, 430, &st), editor_ui::EditorHit::ScrollUp);
+    assert_eq!(hit_test(624, 447, &st), editor_ui::EditorHit::ScrollDown);
+    assert_eq!(hit_test(624, 350, &st), editor_ui::EditorHit::ScrollTrough(350));
+    // The text area still maps to the pane itself.
+    assert_eq!(hit_test(300, 400, &st), editor_ui::EditorHit::ScriptPane);
+    // Setup mode: the column is the picker's, not a scrollbar.
+    assert_eq!(hit_test(624, 430, &EditorState::default()), editor_ui::EditorHit::None);
+}
+
+#[test]
+fn script_pane_scrolls_and_clips() {
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+    let texts = [
+        "alpha one", "bravo two", "charlie three", "delta four", "echo five", "foxtrot six",
+        "golf seven", "hotel eight", "india nine", "juliet ten", "kilo eleven", "lima twelve",
+    ];
+    let lines: Vec<ScriptLine> = texts.iter().map(|t| ScriptLine::Speak("GUS", t)).collect();
+    let render = |scroll: usize| {
+        let st = EditorState {
+            pane: Pane::Script,
+            script_lines: &lines,
+            script_scroll: scroll,
+            strip_loaded: true,
+            name_text: "Gus",
+            ..Default::default()
+        };
+        let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+        fb.plane_mut().fill(7);
+        let stage = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+        ui.draw(&mut fb, &stage, &st, &sans, &serif, &mini);
+        fb
+    };
+    let top = render(0);
+    let paged = render(6);
+    // The first text row band carries DIFFERENT text after the scroll.
+    let band = |fb: &hwh_host::Framebuffer, y: i32| {
+        (0..EDITOR_W as usize).map(|x| fb.index(x as i32, y)).collect::<Vec<_>>()
+    };
+    assert_ne!(band(&top, 345), band(&paged, 345), "scroll moves the first row");
+    // The visible window's LAST row (line 6 at 338 + 6*21 = 464) never
+    // draws: the 6th visible line sits at 443 and the pane stays white
+    // below it.
+    assert_eq!(paged.index(300, 453), Some(ui.white), "nothing draws past the area bottom");
+    // The thumb moved: its static top cell turns trough-white, its bottom
+    // travel cell turns lavender.
+    let (tx, ty0, tw, thh) = editor_ui::SCRIPT_THUMB;
+    let cx = tx + tw as i32 / 2;
+    assert_eq!(top.index(cx, ty0 + thh as i32 / 2), Some(ui.lavender), "thumb at top when scroll 0");
+    assert_eq!(paged.index(cx, ty0 + 88 + thh as i32 / 2), Some(ui.lavender), "thumb at travel bottom at max scroll");
+    assert_eq!(paged.index(cx, ty0 + thh as i32 / 2), Some(ui.white), "old thumb cell is trough");
+}

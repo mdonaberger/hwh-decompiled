@@ -132,10 +132,11 @@ fn main() {
     write(&out.join("editor-01.ab.png"), &fb, &ui);
 
     // ---- state 2: editor-03, the script pane --------------------------------
+    // The FULL doc (the app's own law — the scroll windows it; the pane
+    // clips at its bottom band).
     let lines: Vec<ScriptLine> = doc
         .script
         .iter()
-        .take(6)
         .map(|p| match p.kind {
             hwh_editor::ParaKind::Title => ScriptLine::Scene(p.text.as_str()),
             hwh_editor::ParaKind::Direction => ScriptLine::Sfx(p.text.as_str()),
@@ -155,7 +156,22 @@ fn main() {
         .map(|m| m.name.clone())
         .unwrap_or_else(|| "Gus".to_string());
     let name = name_owned.as_str();
-    let mini_pair = strip_mini_text(ROLES[10].0, HOBBIES[7].2);
+    // The member's OWN metadata — the live app law: the ACTR hobby word
+    // (HBBY id) + the VOX voice name; role stays the golden's slacker
+    // ([VERIFY] the w12 role word is unpinned).
+    let cast_db = hwh_assets::cast::load(&assets);
+    let hobby_idx = doc
+        .cast
+        .first()
+        .and_then(|m| cast_db.actrs.get(&m.design))
+        .map(|a| a.hobby().saturating_sub(1).clamp(0, 28) as usize)
+        .unwrap_or(7);
+    let voice_label = doc
+        .cast
+        .first()
+        .and_then(|m| hwh_editor::voice::vox_name(m.voice_type))
+        .unwrap_or("husky male");
+    let mini_pair = strip_mini_text(ROLES[10].0, HOBBIES[hobby_idx].2);
     let mini_role = mini_pair.0.as_str();
     let mini_hobby = mini_pair.1.as_str();
     let script_state = EditorState {
@@ -256,10 +272,10 @@ fn main() {
         mini_text: Some((mini_role, mini_hobby)),
         pose_thumbs: pose_refs.clone(),
         script_lines: &lines,
-        profile_name: "Gus",
-        profile_role: 10, // slacker
-        profile_hobby: 7, // comic books
-        profile_voice: "husky male",
+        profile_name: name,
+        profile_role: 10, // slacker — [VERIFY] the ACTR role word (w12)
+        profile_hobby: hobby_idx,
+        profile_voice: voice_label,
         profile_portrait: gus_portrait.as_ref(),
         profile_is_narrator: false,
         ..Default::default()
@@ -271,8 +287,33 @@ fn main() {
         write(&out.join("editor-10.ab.png"), &fb, &ui);
     }
 
+    // ---- state 7: editor-12, the script pane SCROLLED (the live window) ----
+    // One page down: the same doc, the thumb at its traveled position.
+    let fit = hwh_host::editor_ui::script_fit(&lines, &serif);
+    let scroll = fit.min(lines.len().saturating_sub(1)).max(1);
+    let scrolled_state = EditorState {
+        pane: Pane::Script,
+        strip_loaded: true,
+        name_text: name,
+        mood_text: Some(MOODS[9]),
+        mini_text: Some((mini_role, mini_hobby)),
+        scene_thumbs: scene_refs.clone(),
+        char_thumbs: char_refs.clone(),
+        pose_thumbs: pose_refs.clone(),
+        selected_pose: Some(2),
+        script_lines: &lines,
+        script_scroll: scroll,
+        ..Default::default()
+    };
+    {
+        let (stage, _) = render_stage_index(&doc, &assets);
+        let mut fb = Framebuffer::new();
+        ui.draw(&mut fb, &stage, &scrolled_state, &sans, &serif, &mini);
+        write(&out.join("editor-12.ab.png"), &fb, &ui);
+    }
+
     // A hit-test pass over the script surface (the interaction map smoke).
-    for (x, y) in [(570, 30), (80, 298), (350, 285), (300, 120), (600, 400)] {
+    for (x, y) in [(570, 30), (80, 298), (350, 285), (300, 120), (600, 400), (624, 430), (624, 350)] {
         let hit = hwh_host::editor_ui::hit_test(x, y, &script_state);
         println!("hit ({x},{y}) = {hit:?}");
     }

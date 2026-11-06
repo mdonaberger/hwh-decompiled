@@ -238,6 +238,65 @@ pub const SCRIPT_LINE_PITCH: i32 = 21;
 /// Serif indent for an SFX paren line, speaker lines start at the pen.
 pub const SCRIPT_SFX_INDENT: i32 = 10;
 
+/// One script line's block height in px — the SAME word-wrap law the draw
+/// path takes ([`wrapped_height`], first-row pen + pitch per wrapped row).
+fn script_line_height(line: &ScriptLine, serif: &GlyphAtlas) -> i32 {
+    let right = SCRIPT_TEXT_AREA.0 + SCRIPT_TEXT_AREA.2 as i32 - 8;
+    match line {
+        ScriptLine::Scene(s) => {
+            let px = SCRIPT_TEXT_PEN.0 - 4;
+            let rest = px + serif_width(serif, "SCENE:") + 4;
+            wrapped_height(serif, s, rest, right, SCRIPT_LINE_PITCH)
+        }
+        ScriptLine::Sfx(s) => {
+            let px = SCRIPT_TEXT_PEN.0 + SCRIPT_SFX_INDENT;
+            wrapped_height(serif, &format!("(SFX: {s})"), px, right, SCRIPT_LINE_PITCH)
+        }
+        ScriptLine::Speak(who, s) => {
+            let px = SCRIPT_TEXT_PEN.0 - 4;
+            let rest = px + serif_width(serif, &format!("{who}:")) + 5;
+            wrapped_height(serif, s, rest, right, SCRIPT_LINE_PITCH)
+        }
+    }
+}
+
+/// How many script lines fit the white area from the top (the scroll page
+/// unit and the thumb denominator — a line counts when its whole wrapped
+/// block ends inside the area).
+pub fn script_fit(lines: &[ScriptLine], serif: &GlyphAtlas) -> usize {
+    let budget = SCRIPT_TEXT_AREA.3 as i32 - (SCRIPT_TEXT_PEN.1 - SCRIPT_TEXT_AREA.1);
+    let mut used = 0;
+    let mut n = 0;
+    for line in lines {
+        used += script_line_height(line, serif);
+        // The LAST line's trailing pitch is not owed (the draw law starts
+        // a line while its first row lands in-area): 6 single-row lines
+        // fit the 117-row budget, the 7th does not.
+        if used - SCRIPT_LINE_PITCH > budget {
+            break;
+        }
+        n += 1;
+    }
+    n
+}
+
+/// The scrollbar thumb rect for a scroll position: the thumb's 17-row body
+/// travels the trough rows ABOVE the two arrow buttons (1px inner margin),
+/// proportionally to the line scroll. `scroll=0` pins the static golden
+/// rect ([`SCRIPT_THUMB`]); `total <= fit` pins it at the top.
+pub fn script_thumb_rect(total: usize, scroll: usize, fit: usize) -> (i32, i32, u32, u32) {
+    let (_, sby, _, sbh) = SCRIPT_SCROLLBAR;
+    let trough_h = sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
+    let (thx, _, thw, thh) = SCRIPT_THUMB;
+    let thh = thh as i32;
+    let travel = (trough_h - thh - 2).max(0);
+    let max_scroll = total.saturating_sub(fit);
+    let t = scroll.min(max_scroll) as i32;
+    let denom = max_scroll.max(1) as i32;
+    let ty = sby + 1 + t * travel / denom;
+    (thx, ty, thw, thh as u32)
+}
+
 // ---- menus ------------------------------------------------------------------
 
 /// The menu bar (editor-11: bar height 20, bg 213; menus Apple/File/Edit/
@@ -554,6 +613,9 @@ pub struct EditorState<'a> {
     pub action_on: bool,
     /// Script pane lines (Pane::Script).
     pub script_lines: &'a [ScriptLine<'a>],
+    /// The script pane's first visible line index (line-granular scroll;
+    /// the thumb + hit laws consume it — [`script_thumb_rect`]).
+    pub script_scroll: usize,
     /// An open popup menu.
     pub menu: Option<MenuState<'a>>,
     /// The sound list selection (SoundEffects dialog).
@@ -594,6 +656,7 @@ impl<'a> Default for EditorState<'a> {
             flip_on: false,
             action_on: false,
             script_lines: &[],
+            script_scroll: 0,
             menu: None,
             selected_sound: None,
             title_text: "",
@@ -966,7 +1029,10 @@ impl EditorUi {
 
     /// The script pane: the top band, white area, serif text (WORD-WRAPPED
     /// at the pane's content width — the owner's editor-03 law; lines
-    /// breaking cleanly instead of running under the scrollbar), scrollbar.
+    /// breaking cleanly instead of running under the scrollbar), scrollbar
+    /// with the LIVE thumb ([`script_thumb_rect`]). Lines draw from
+    /// `state.script_scroll`; the loop stops at the white area's bottom
+    /// (the pane is the canvas's last rows — nothing can draw past it).
     fn draw_script_pane(&self, fb: &mut Framebuffer, state: &EditorState, serif: &GlyphAtlas, mini: &GlyphAtlas) {
         let (bx, by, bw, bh) = SCRIPT_TOP_BAND;
         fill_rect(fb, bx, by, bw, bh, self.black);
@@ -976,9 +1042,13 @@ impl EditorUi {
         // The pane's content width: from the pen to the area's right edge
         // minus a word of padding (the golden never touches the scrollbar).
         let right = tx + tw as i32 - 8;
+        let bottom = ty + th as i32;
         let mut y = ty + (SCRIPT_TEXT_PEN.1 - SCRIPT_TEXT_AREA.1);
         let pitch = SCRIPT_LINE_PITCH;
-        for line in state.script_lines {
+        for line in state.script_lines.iter().skip(state.script_scroll) {
+            if y >= bottom {
+                break;
+            }
             match line {
                 ScriptLine::Scene(s) => {
                     let px = SCRIPT_TEXT_PEN.0 - 4;
@@ -1000,11 +1070,16 @@ impl EditorUi {
                 }
             }
         }
-        // Scrollbar: trough + lavender thumb + two square arrows at bottom.
+        // Scrollbar: trough + the live lavender thumb + two square arrows
+        // at the bottom (k=0 the UP arrow — the golden's own order).
         let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
         fill_rect(fb, sbx, sby, sbw, sbh, self.white);
         frame_rect(fb, sbx, sby, sbw, sbh, self.black);
-        let (thx, thy, thw, thh) = SCRIPT_THUMB;
+        let (thx, thy, thw, thh) = script_thumb_rect(
+            state.script_lines.len(),
+            state.script_scroll,
+            script_fit(state.script_lines, serif),
+        );
         fill_rect(fb, thx, thy, thw, thh, self.lavender);
         let aw = sbw - 2;
         let ay1 = sby + sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
@@ -1382,9 +1457,35 @@ fn wrap_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i3
 }
 
 /// THE SCRIPT-PANE WRAP (the owner's editor-03 law): break `text` into
-/// words that fit `right - x` using the serif advances; each wrapped
-/// continuation line drops a full pitch and CONTINUES AT THE SAME PEN X.
-/// Returns the next line's y.
+/// word rows that fit `right - x` using the serif advances — ONE law
+/// shared by the draw path and the measurement path ([`wrapped_height`],
+/// the scroll fit). A first word wider than the budget stays on its own
+/// row (never dropped); empty text wraps to one empty row.
+fn wrap_rows(atlas: &GlyphAtlas, text: &str, x: i32, right: i32) -> Vec<String> {
+    let max_w = right - x;
+    let mut rows: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        let last = rows.last().cloned().unwrap_or_default();
+        let candidate = if last.is_empty() { word.to_string() } else { format!("{last} {word}") };
+        if serif_width(atlas, &candidate) > max_w && !last.is_empty() {
+            rows.push(word.to_string());
+        } else if let Some(r) = rows.last_mut() {
+            *r = candidate;
+        } else {
+            rows.push(candidate);
+        }
+    }
+    rows
+}
+
+/// The wrapped block's height (rows × pitch — what [`draw_wrapped`]
+/// advances y by).
+fn wrapped_height(atlas: &GlyphAtlas, text: &str, x: i32, right: i32, pitch: i32) -> i32 {
+    wrap_rows(atlas, text, x, right).len() as i32 * pitch
+}
+
+/// Draw the wrapped rows, each continuation line dropping a full pitch and
+/// CONTINUING AT THE SAME PEN X. Returns the next line's y.
 #[allow(clippy::too_many_arguments)]
 fn draw_wrapped(
     fb: &mut Framebuffer,
@@ -1396,21 +1497,10 @@ fn draw_wrapped(
     pitch: i32,
     slot: u8,
 ) -> i32 {
-    let max_w = right - x;
     let mut ly = y;
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
-        if serif_width(atlas, &candidate) > max_w && !line.is_empty() {
-            draw_text(fb, atlas, &line, x, ly, slot);
-            ly += pitch;
-            line = word.to_string();
-        } else {
-            line = candidate;
-        }
-    }
-    if !line.is_empty() {
-        draw_text(fb, atlas, &line, x, ly, slot);
+    for row in &wrap_rows(atlas, text, x, right) {
+        draw_text(fb, atlas, row, x, ly, slot);
+        ly += pitch;
     }
     ly + pitch
 }
@@ -1867,6 +1957,12 @@ pub enum EditorHit {
     ActionBtn,
     SettingThumb(usize),
     CharacterThumb(usize),
+    /// The script pane's scrollbar: the up/down arrow buttons (k=0 is UP —
+    /// the golden's own bottom order) and the trough above them (carries
+    /// the click y — the page-toward-click law).
+    ScrollUp,
+    ScrollDown,
+    ScrollTrough(i32),
     ScriptPane,
     DialogCancel,
     DialogOk,
@@ -2003,6 +2099,29 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         return EditorHit::StagePanel(x - STAGE_PANEL.0, y - STAGE_PANEL.1);
     }
     if y >= 312 && state.pane == Pane::Script {
+        // The scrollbar owns its column: arrows first (k=0 UP — the draw
+        // law's own order), then the trough (page toward the click).
+        let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
+        let ay1 = sby + sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
+        let arrow_w = sbw - 2;
+        if within(x, y, (sbx + 1, ay1, arrow_w, SCRIPT_SCROLL_ARROW_H)) {
+            return EditorHit::ScrollUp;
+        }
+        if within(
+            x,
+            y,
+            (
+                sbx + 1,
+                ay1 + SCRIPT_SCROLL_ARROW_H as i32,
+                arrow_w,
+                SCRIPT_SCROLL_ARROW_H,
+            ),
+        ) {
+            return EditorHit::ScrollDown;
+        }
+        if within(x, y, (sbx, sby, sbw, (ay1 - sby) as u32)) {
+            return EditorHit::ScrollTrough(y);
+        }
         return EditorHit::ScriptPane;
     }
     EditorHit::None

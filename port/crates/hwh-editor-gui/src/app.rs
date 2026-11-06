@@ -78,6 +78,16 @@ pub struct EditorApp {
     pub scene_thumbs: Vec<Option<hwh_assets::Im08Image>>,
     pub char_thumbs: Vec<Option<hwh_assets::Im08Image>>,
     pub pose_thumbs: Vec<Option<hwh_assets::Im08Image>>,
+    /// The rebuild keys: the picker rows re-resolve when their subject
+    /// moves (scene row decade / palette / the SELECTED member's design).
+    pub scene_key: Option<u32>,
+    pub char_key: Option<Vec<u32>>,
+    pub pose_key: Option<u32>,
+    /// Per-design portrait composites (face+eye+mouth — the strip/profile
+    /// law), resolved lazily for the selected member.
+    pub portrait_cache: std::collections::HashMap<u32, Option<hwh_assets::Im08Image>>,
+    /// The script pane's scroll (line-granular; clamped at draw).
+    pub chrome_scroll: usize,
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
@@ -112,6 +122,11 @@ impl EditorApp {
             scene_thumbs: Vec::new(),
             char_thumbs: Vec::new(),
             pose_thumbs: Vec::new(),
+            scene_key: None,
+            char_key: None,
+            pose_key: None,
+            portrait_cache: std::collections::HashMap::new(),
+            chrome_scroll: 0,
             chrome_scene_sel: None,
             chrome_char_sel: None,
         }
@@ -728,12 +743,12 @@ impl eframe::App for EditorApp {
 }
 
 impl EditorApp {
-    /// The script pane's first lines (the chrome borrows the doc's text).
+    /// The script pane's lines (the chrome borrows the WHOLE doc — the
+    /// scroll law windows it; the pane clips at its bottom band).
     fn chrome_lines(&self) -> Vec<ScriptLine<'_>> {
         self.doc
             .script
             .iter()
-            .take(6)
             .map(|p| match p.kind {
                 ParaKind::Title => ScriptLine::Scene(p.text.as_str()),
                 ParaKind::Direction => ScriptLine::Sfx(p.text.as_str()),
@@ -755,7 +770,14 @@ impl EditorApp {
         let sel_member = self.selected.and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
         let name = sel_member.map_or("Narrator", |m| m.name.as_str());
         let mood_idx = sel_member.map(|m| m.mood).unwrap_or(9);
-        let mini = if sel_member.is_some() { Some(("slacker", "comic books")) } else { None };
+        // The member's OWN hobby (the ACTR word — HBBY id 1..29) drives the
+        // strip mini text + the profile row; the ROLE stays the golden's
+        // "slacker" until the w12 word is pinned ([VERIFY] — the asm
+        // ticket; never invented).
+        let hobby_idx = sel_member
+            .and_then(|m| self.db.as_ref().and_then(|db| db.actrs.get(&m.design)))
+            .map(|a| a.hobby().saturating_sub(1).clamp(0, 28) as usize);
+        let mini = hobby_idx.map(|i| ("slacker", hwh_host::editor_ui::HOBBIES[i].2));
         // MenuState borrows 'static items only (MOODS / CAST_NAMES).
         let menu = self.chrome_menu.as_ref().map(|m| MenuState {
             items: m.items.clone(),
@@ -787,6 +809,7 @@ impl EditorApp {
             flip_on: false,
             action_on: false,
             script_lines: lines,
+            script_scroll: self.chrome_scroll.min(self.doc.script.len().saturating_sub(1)),
             menu,
             selected_sound: None,
             title_text: self.title_edit.as_str(),
@@ -795,14 +818,47 @@ impl EditorApp {
             pron_change_all: false,
             idea_text: "Suddenly, a story begins!",
             profile_name: name,
-            profile_role: 10,
-            profile_hobby: 7,
-            profile_voice: "husky male",
-            profile_portrait: None,
+            profile_role: 10, // [VERIFY] the ACTR role word (w12) is unpinned
+            profile_hobby: hobby_idx.unwrap_or(7),
+            profile_voice: sel_member
+                .and_then(|m| hwh_editor::voice::vox_name(m.voice_type))
+                .unwrap_or("husky male"),
+            profile_portrait: sel_member
+                .and_then(|m| self.portrait_cache.get(&m.design))
+                .and_then(|o| o.as_ref()),
             profile_is_narrator: name == "Narrator",
         }
     }
 
+    /// The face+eye+mouth portrait composite (the editor-01 golden law —
+    /// the same construction the A/B surface pins).
+    fn portrait_of(
+        &self,
+        resolver: &mut hwh_logic::CelResolver<'_>,
+        design: u32,
+    ) -> Option<hwh_assets::Im08Image> {
+        let face = resolver.actor_face_cel(design, 0, false).map(|c| c.image)?;
+        let eye = resolver.actor_eye_cel(design, 0, false, 0).map(|c| c.image);
+        let mouth = resolver
+            .actor_mouth_cel_set(design, 0, false, 0, 0, false)
+            .map(|c| c.image);
+        Some(hwh_host::editor_ui::portrait_composite(
+            &face,
+            eye.as_ref(),
+            mouth.as_ref(),
+        ))
+    }
+
+    /// The script pane's page geometry (fit, total) under the serif atlas.
+    fn script_page(&self) -> (usize, usize) {
+        let len = self.doc.script.len();
+        let fit = self
+            .font_serif
+            .as_ref()
+            .map(|s| hwh_host::editor_ui::script_fit(&self.chrome_lines(), s))
+            .unwrap_or(6);
+        (fit.min(len), len)
+    }
 
     /// Dispatch a chrome hit to the model (the SAME model calls the egui
     /// scaffold used — the interaction map only re-routes them).
@@ -940,6 +996,32 @@ impl EditorApp {
                     self.add_cast_member(d, &n, voice);
                 }
             }
+            EditorHit::ScrollUp => {
+                self.chrome_scroll = self.chrome_scroll.saturating_sub(1);
+                self.dirty = true;
+            }
+            EditorHit::ScrollDown => {
+                let (fit, len) = self.script_page();
+                self.chrome_scroll = (self.chrome_scroll + 1).min(len.saturating_sub(fit));
+                self.dirty = true;
+            }
+            EditorHit::ScrollTrough(cy) => {
+                // Page toward the click: above the thumb pages up, below
+                // the thumb pages down, on the thumb stays.
+                let (fit, len) = self.script_page();
+                let max = len.saturating_sub(fit);
+                let (_, ty, _, th) =
+                    hwh_host::editor_ui::script_thumb_rect(len, self.chrome_scroll.min(max), fit);
+                let page = fit.max(1);
+                self.chrome_scroll = if cy < ty {
+                    self.chrome_scroll.saturating_sub(page)
+                } else if cy >= ty + th as i32 {
+                    (self.chrome_scroll + page).min(max)
+                } else {
+                    self.chrome_scroll
+                };
+                self.dirty = true;
+            }
             EditorHit::ScriptPane => {}
             EditorHit::StagePanel(cx, cy) => {
                 // Map to theater coords and select the actor under the point.
@@ -985,33 +1067,54 @@ impl EditorApp {
         else {
             return;
         };
-        // Thumbnails: the picker rows (scene backdrops of the doc's row,
-        // the cast's stance cels, the selected member's four poses).
+        // Thumbnails: the picker rows re-resolve when their SUBJECT moves
+        // (the scene row's decade, the palette's seven portrait slots, the
+        // SELECTED member's four poses) — never frozen on stale art.
         {
             let mut resolver = hwh_logic::CelResolver::new(assets);
-            if self.scene_thumbs.is_empty() {
+            let base = (self.doc.scene_row.max(0) as u32) / 10 * 10;
+            if self.scene_key != Some(base) {
+                self.scene_key = Some(base);
+                self.scene_thumbs.clear();
                 for k in 0..6u32 {
-                    let cel = self.doc.scene_row as u32 * 10 + k;
-                    self.scene_thumbs.push(resolver.scene_backdrop(cel));
+                    self.scene_thumbs.push(resolver.scene_backdrop(base + k));
                 }
             }
-            if self.char_thumbs.is_empty() {
-                for d in self.doc.cast.iter().map(|m| m.design).take(7) {
-                    self.char_thumbs.push(resolver.actor_cel(d, 0, false).map(|c| c.image));
-                }
-                while self.char_thumbs.len() < 7 {
-                    self.char_thumbs.push(None);
-                }
+            // The character picker is the PALETTE law (editor-01 golden:
+            // ACTR 11..=17 head composites — face+eye+mouth at the anchor
+            // pin), not the doc's cast.
+            let palette: Vec<u32> = self.thumbs.iter().map(|t| t.design).take(7).collect();
+            if self.char_key.as_ref() != Some(&palette) {
+                self.char_key = Some(palette.clone());
+                self.char_thumbs = palette
+                    .iter()
+                    .map(|&d| self.portrait_of(&mut resolver, d))
+                    .collect();
             }
-            if self.pose_thumbs.is_empty() {
-                if let Some(m) = self.doc.cast.iter().find(|m| m.design != 0) {
+            // Pose wells: the selected member's design (fallback: the first
+            // resolved cast member).
+            let pose_design = self
+                .selected
+                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                .map(|m| m.design)
+                .filter(|&d| d != 0)
+                .or_else(|| self.doc.cast.iter().find(|m| m.design != 0).map(|m| m.design));
+            if self.pose_key != pose_design {
+                self.pose_key = pose_design;
+                self.pose_thumbs.clear();
+                if let Some(d) = pose_design {
                     for pose in 0..4i16 {
-                        self.pose_thumbs.push(resolver.actor_cel(m.design, pose, false).map(|c| c.image));
+                        self.pose_thumbs.push(resolver.actor_cel(d, pose, false).map(|c| c.image));
                     }
                 }
                 while self.pose_thumbs.len() < 4 {
                     self.pose_thumbs.push(None);
                 }
+            }
+            // The selected member's profile portrait (cached per design).
+            if let Some(d) = pose_design {
+                let portrait = self.portrait_of(&mut resolver, d);
+                self.portrait_cache.entry(d).or_insert(portrait);
             }
         }
         // The actor window rects (the selection outline + the drag law).
