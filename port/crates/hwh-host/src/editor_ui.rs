@@ -213,11 +213,9 @@ pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
 ];
 
 /// Character Profile art cel 13 (614×176; the "(Narrator)" placeholder).
-/// Dest: the owner's round-15h ruling — from the good state, push the
-/// ART down ~50px (204→254; the round-15b..g "255" edits never landed —
-/// a silent no-match left the art at 204 while the elements moved to
-/// their approved 295+ positions, the separation the owner kept seeing).
-pub const DEST_DLG_PROFILE: (i32, i32) = (12, 254);
+/// Dest: the owner's round-15i ruling — 20px further down (254→274):
+/// the background wraps the elements at their approved positions.
+pub const DEST_DLG_PROFILE: (i32, i32) = (12, 274);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
