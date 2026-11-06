@@ -788,3 +788,15 @@ placeholder and its text, ending INSIDE the art's bottom edge (422 <
 interior; the dialog reads as one surface with every element within.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15e — the background meets the elements
+
+The art's lower rows realize transparent, so its gray frame visually
+stopped ~row 380 while the form elements run to ~422 — the owner:
+"bring the background down to meet it." The frame CONTINUATION: the
+art's last fully-rendered row stamps downward to the canvas edge
+(the original's frame clips past the window bottom in the owner's
+capture) — both frame columns (x 12 and x 615..626) now wrap every
+element.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.

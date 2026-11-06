@@ -1433,6 +1433,24 @@ impl EditorUi {
                 DEST_DLG_PROFILE.1,
                 Some(255),
             );
+            // THE FRAME CONTINUATION (the owner: "bring the background
+            // down to meet it"): the art's lower rows realize transparent,
+            // so its gray frame visually stops ~row 380 while the elements
+            // run to ~422. Stamp the art's last fully-rendered row
+            // downward to the canvas edge — the original's frame runs
+            // past the window bottom (its bottom edge clips in the
+            // owner's capture).
+            let stride = fb.width() as usize;
+            let plane = fb.plane_mut();
+            let stamp_y = (DEST_DLG_PROFILE.1 + 125) as usize * stride; // row 380: the last good art row
+            let stamp: Vec<u8> = plane[stamp_y..stamp_y + cel.width as usize].to_vec();
+            for y in (DEST_DLG_PROFILE.1 + 126) as usize..455 {
+                let off = y * stride + DEST_DLG_PROFILE.0 as usize;
+                let end = off + cel.width as usize;
+                if end <= plane.len() {
+                    plane[off..end].copy_from_slice(&stamp);
+                }
+            }
         }
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
