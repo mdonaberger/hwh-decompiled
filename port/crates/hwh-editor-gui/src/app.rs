@@ -1085,8 +1085,15 @@ impl EditorApp {
                 self.pose_key = pose_design;
                 self.pose_thumbs.clear();
                 if let Some(d) = pose_design {
+                    // The FLIP frame when the member faces the other way.
+                    let flipped = self
+                        .doc
+                        .cast
+                        .iter()
+                        .find(|m| m.design == d)
+                        .is_some_and(|m| m.facing != 0);
                     for pose in 0..4i16 {
-                        self.pose_thumbs.push(resolver.pose_thumb(d, pose));
+                        self.pose_thumbs.push(resolver.pose_thumb(d, pose, flipped));
                     }
                 }
                 while self.pose_thumbs.len() < 4 {

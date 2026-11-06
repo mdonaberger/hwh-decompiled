@@ -115,8 +115,9 @@ fn main() {
     // The staged member's four poses (the first resolved design).
     let mut pose_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     if let Some(m) = doc.cast.iter().find(|m| m.design != 0) {
+        let flipped = m.facing != 0;
         for pose in 0..4i16 {
-            pose_thumbs.push(resolver.pose_thumb(m.design, pose));
+            pose_thumbs.push(resolver.pose_thumb(m.design, pose, flipped));
         }
     }
     while pose_thumbs.len() < 4 {

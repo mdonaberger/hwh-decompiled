@@ -715,3 +715,17 @@ against the master (was ~4400 with the dark noise). The noise tile
 stays beneath as the fallback for any unbaked gap.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 14 — the flip frames + the profile pushed low
+
+THE POSE FLIP LAW (the owner's ruling): each of the four pose thumbs
+has a mirrored twin — the +57 cel in each variant band — and the strip
+swaps to it when the character faces the other direction
+(`pose_thumb(design, pose, flipped)` keyed on the member's facing;
+always four unique poses, flip-selected). THE PROFILE pushed down
+150px per the ruling: dest (12,354) — the art covers the text
+editor's bottom half, the Name/Role/Hobby/Voice fields and
+Speak/Cancel on-canvas, the OK row clipping past the bottom edge by
+the geometry of the push.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.

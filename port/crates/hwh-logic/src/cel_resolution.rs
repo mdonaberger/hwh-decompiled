@@ -838,12 +838,13 @@ impl CelResolver<'_> {
 
     /// THE POSE THUMB (the owner's law): the RF's own finished pose art,
     /// cel `base + variant*50 + 56` — the POSE table's x digit 1..4 keys
-    /// the +106/+156/+206/+256 family (one 50x49 mini figure per pose,
-    /// +57 the second frame; the +104/+105 cels are head/torso partials,
-    /// NOT thumbs).
-    pub fn pose_thumb(&mut self, design: u32, pose: i16) -> Option<Im08Image> {
+    /// the +106/+156/+206/+256 family (one 50x49 mini figure per pose).
+    /// The +57 twin is the FLIP frame: each pose has a mirrored version
+    /// that swaps in when the character faces the other direction (the
+    /// owner's round-14 ruling — always four unique poses, flip-selected).
+    pub fn pose_thumb(&mut self, design: u32, pose: i16, flipped: bool) -> Option<Im08Image> {
         let vx = pose_variant_x(&self.cast, design, pose)?;
-        let id = design * 1000 + vx * 50 + 56;
+        let id = design * 1000 + vx * 50 + 56 + u32::from(flipped);
         let stem = actors_stem(id)?;
         self.assets.im08(stem, id as i16)
     }
