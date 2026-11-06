@@ -1594,6 +1594,30 @@ name = "hwh-assets"
 version = "0.1.0"
 
 [[package]]
+name = "hwh-editor"
+version = "0.1.0"
+dependencies = [
+ "hwh-assets",
+ "hwh-hhi",
+ "hwh-host",
+ "hwh-logic",
+ "hwh-tts",
+]
+
+[[package]]
+name = "hwh-editor-gui"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "hwh-assets",
+ "hwh-editor",
+ "hwh-hhi",
+ "hwh-host",
+ "hwh-logic",
+ "hwh-tts",
+]
+
+[[package]]
 name = "hwh-hhi"
 version = "0.1.0"
 

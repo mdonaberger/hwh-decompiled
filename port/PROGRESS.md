@@ -309,3 +309,117 @@ allowed). Plus the read-only 005 inventory (cast/paras/op census/durations
 binding) in the same readout. Gates: workspace 477/0/29, clippy 0, demo
 --first-shot-check PASS (title ink 2604 px @ cols 192..444 rows 137..160,
 fully visible); A/B PNGs under readouts/round5-visual-ab/.
+
+## 2026-11-06 overnight editor build — HHI construction layer (`hwh-hhi::writer`)
+
+The build side of the .hhi law landed (readout
+.omc/org/20261104-2119/readouts/editor-hhi-writer.md): `writer.rs` —
+`HeaderBuilder` (canonical `[0x00]+[0xF1;93]+CRLF` padding),
+`CharBuilder` (`\s`/`\0` escape law, reserved=0, CRLF), `CommandSpec` per
+opcode with the serializer width laws (op-18 `<< %2d %2d %2d` +
+`%2d %3d %3d %2d %2d %2d` per staged record; op-8 opener per the
+decode_opener/scanf-loop grammar `<< %2d %2d %2d %s\0 %2d(count)` +
+`%2d %3d %3d` per (slot x y) record — all four corpus openers count=2,
+byte-exact; plain single-space for the rest), `ChunkBuilder`,
+`MapBuilder` (tight groups + ` \x00` tail), `PlayWriter` assembly with
+`to_play()` = output → `Play::parse`, and from_parsed import adapters for
+the editor model. Escape law corrected during the build: backslash is
+UNREPRESENTABLE (parse `unescape` keeps `\X` verbatim) — rejected, never
+invented. Field-order facts exported as self-tested consts
+(`HEADER_FIELDS`/`CHAR_FIELDS`/`MAP_SLOT_FIELDS`/`OP8_ARG_FIELDS`/
+`OP8_RECORD_WIDTHS`/map
+types/sentinel/tail). Proofs: canonical rebuild reproduces ALL 7 fixtures
+byte-exact from parsed values (`from_play(&parse(x)).output() == x`),
+construct→parse→serialize identity on 4 synthesized document shapes
+(minimal, philned/jjfood op-8 shape, demo op-18 shape, multi-chunk), 19
+pinned command byte forms, all poison patterns rejected. Gates: hwh-hhi
+33/0 (11 new), workspace 488/0/29 excluding the sibling lanes' two
+in-flight crates (hwh-editor-gui not compiling: EditorGui mid-flight;
+hwh-editor 1 self-fail: EditorModel's hand-rolled op-18 spacing, notified
+with the CommandSpec swap), clippy 0, demo --first-shot-check PASS. No
+commit (CEO wakes to commit). Ownership: writer.rs + its tests + the one
+`pub mod writer;` line in lib.rs — parser and other crates untouched.
+
+## 2026-11-06 overnight editor build — the document model (`hwh-editor`, Lane 2)
+
+The EDITOR document model landed (readout
+.omc/org/20261104-2119/readouts/editor-model.md; API also posted live to
+EditorGuiLane): `PlayDoc { title, scene_row, cast, script, version }` +
+`CastMember` + `Para { speaker_slot, text, kind }` over the playback stack's
+laws. Import (`from_play`) = the walk's own line-unit split → Speak /
+Direction / Title classification (demo head line = Direction carrying the
+op-9 title "Friends Forever?"; op-17 surfaces spliced at stream positions;
+op-8 openers = ROW space, op-18 shots = scene space; the staged cast tracks
+the stream's op-3/op-4/op-2 mutations — Matt's walk-in lands at his op-3
+target). Export (`to_play`) = byte-exact replay of everything the doc does
+not own: ROUND-TRIP from_play → to_play → parse → serialize == the original
+bytes on all 5 shipped plays (length + all bytes asserted); blank docs
+build through Lane 1's writer (HeaderBuilder/CharBuilder/CommandSpec — the
+post-green swap; fresh headers pin total_length = chunk offset + 7 + body,
+exact on demo/005/jjfood, bioclass/philned pinned as the stale-field
+exceptions). Edits are law-carried: set_text/set_title reject the poison
+bytes (`\`, LF, NUL, `<<`, line-start keywords) and escape through the
+writer's law; the writer is the ONLY serializer (Lane 1's fixed-7 op-8 pin
+falsified by decode_opener → title_shot_records landed variadic; my local
+fallback arms deleted — shape violations surface as Err, never degraded
+bytes); move_member rewrites the LAST post-restage op-3 (the replay's
+position authority — the drag-override law; rewriting the restage record
+alone is a no-op whenever later op-3s exist); UI-created Speak/Title lines
+seed their op-7/op-9 (`Para::new`); title cards ride their line as op-9
+riders (the corpus completion-binding law — never a standalone split).
+`render_stage` = EngineState restage + hwh-host compose, the recompose REST
+path (face/eye/rest-mouth, dressing, chrome — no walk, no mouth arm); PNG
+evidence readouts/editor-model-demo-stage.png (demo scene 14, Gary at the
+placement-law spot). Voice picker = `voice::vox_name(vt)` over
+hwh-tts::voice::PERSONALITIES (demo cast: Narrator 2 Large Male, Gary 7
+Crisp Male, Lilly 11 Colossus, Matt 5 Mellow Female, Dr X 18 Tipsy).
+OWNER DIRECTIVE carried in the readout §7: the UI is scaffolding; the
+model API stays rendering-agnostic — the pixel-exact program is a
+view-layer swap consuming the same StageFrame bytes. Gates: hwh-editor
+13/0 tests, clippy 0; workspace re-run green (0 failed) incl. Lane 1's
+writer suite; demo --first-shot-check PASS.
+
+Org 20261104-2119 lane EditorGui (`hwh-editor-gui`): the editor
+APPLICATION landed as a new eframe/egui crate (the rustvoicetts pattern;
+deps = hwh-hhi/hwh-editor/hwh-assets/hwh-host/hwh-logic/hwh-tts + eframe
+0.37 only). Four modules over the contract, all model access through a
+15-line `model.rs` re-export of Lane 2's `hwh-editor` (the pre-API stub —
+hand-rolled .hhi emitter, CharFields side table — deleted at the swap):
+`stage.rs` (click targets via the cel law `actor_body_id` → Im08 anchor −
+(11,7) pin → `stage_to_window`, cel_resolution.rs law 3; 22 ACTR stance
+thumbnails cropped to their opaque bbox, palette-realized); `preview.rs`
+(the ▶ Preview: `walk_play_opt` over `try_to_play`, tick-0 snapshot
+surface, walked frame + stats lifted from the progress callback; the real
+SoundClock timeline when the root resolves); `app.rs` (the script pane —
+speaker ComboBox first-record-per-slot, kind badge cycling
+Speak→Direction→Title, text via `Para::set_text` with poison-law Errs
+surfaced inline, ↑/↓/✕, + rows; Title via `set_title`; scene-row picker
+via `set_scene_row` with live `stage_backdrop_cel()`; the stage canvas —
+`render_stage` → one texture refreshed on the dirty flag, click =
+topmost hit under compose's ascending-z stable law, drag =
+`move_member`, live selection outline; the inspector column —
+pose/mood/facing/x/y steppers through `set_member_stance`/`move_member`,
+the VOX voice picker vt 1..=26 over `vox_name`, the cast picker — click
+stages a design at center; File New/Open/Save; `--open FILE` GUI flag).
+All checked exports (`try_serialize`/`try_to_play`) — no panic paths.
+Layout = the 1996 arrangement as the FUNCTIONAL scaffold (script editor
+pane, stage view, cast list; egui 0.37's `Panel::right` collapsed under
+the canvas in this environment, so the inspector/cast-picker ride the
+central panel as a pinned column — irrelevant under the pixel-exact
+pass). OWNER DIRECTIVE in the readout NEXT section: golden captures
+studied (theater1/2.png — the original Character palette at the window's
+right; script_editor.cpp:33-37 — the File menu item set); the eventual
+pixel-exact editor chrome is a rendering-layer swap over the hwh-host
+framebuffer (immediate-mode over StageFrame bytes; owner allows new
+libraries for the OS 9 / Win16 widget paradigms); every model edit path
+already routes through the contract. Evidence: --nogui rc 0 (PASS
+new-play 305 bytes emit→parse→assert→re-emit byte-identical; PASS
+open-modify-save hippie 11 chars/71 commands → /tmp/editor-smoke-out.hhi
+re-parses with the edit; PASS render-feed 640×455 inked); GUI smoke
+/tmp/hwh-editor-final5.png (script pane + stage view + cast picker
+thumbnails) and /tmp/hwh-editor-final.png (▶ Preview: "walked first
+frame @ tick 0 · 71 commands · ticks 0..282 · 0 cast misses" over the
+composited frame). Gates: `cargo build --release -p hwh-editor-gui` green
+0 warnings; `cargo test --workspace --release` 501/0/29; clippy
+--workspace 0; demo --first-shot-check PASS; no commits (CEO commits on
+wake). Readout: .omc/org/20261104-2119/readouts/EditorGui.md.
