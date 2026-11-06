@@ -211,16 +211,16 @@ fn dialogs_draw_the_art_and_the_white_boxes() {
     let st = EditorState { dialog: Dialog::Titles, ..Default::default() };
     ui.draw(&mut fb, &blank, &st, &sans, &serif, &mini);
     // Titles white box1: cel placeholder (38,56) at dest (9,8) → (47,64).
-    assert_eq!(fb.index(47 + 5, 64 + 5), Some(ui.white), "titles box1 white");
+    assert_eq!(fb.index(43 + 5, 64 + 5), Some(ui.white), "titles box1 white");
     // The art's metal band survives between the boxes: cel 948's gap column
     // between box1 right (353) and box2 left (370) at dest (15,9).
-    assert_ne!(fb.index(9 + 350, 8 + 100), Some(ui.white), "metal gap between boxes");
+    assert_ne!(fb.index(5 + 350, 8 + 100), Some(ui.white), "metal gap between boxes");
     // Profile: the yellow Name field at (270+40,133+8).
     let mut fb3 = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
     fb3.plane_mut().fill(0);
     let st3 = EditorState { dialog: Dialog::Profile, profile_name: "Gus", ..Default::default() };
     ui.draw(&mut fb3, &blank, &st3, &sans, &serif, &mini);
-    assert_eq!(fb3.index(310, 185), Some(ui.yellow), "profile name field yellow");
+    assert_eq!(fb3.index(310, 253), Some(ui.yellow), "profile name field yellow");
 }
 
 // ---------------------------------------------------------------------------

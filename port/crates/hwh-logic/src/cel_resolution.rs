@@ -837,11 +837,13 @@ impl CelResolver<'_> {
     }
 
     /// THE POSE THUMB (the owner's law): the RF's own finished pose art,
-    /// cel `base + 103 + variant` (the POSE table's x digit 1..4 — the
-    /// four stance thumbnails, ~50x49 up to full stances).
+    /// cel `base + variant*50 + 56` — the POSE table's x digit 1..4 keys
+    /// the +106/+156/+206/+256 family (one 50x49 mini figure per pose,
+    /// +57 the second frame; the +104/+105 cels are head/torso partials,
+    /// NOT thumbs).
     pub fn pose_thumb(&mut self, design: u32, pose: i16) -> Option<Im08Image> {
         let vx = pose_variant_x(&self.cast, design, pose)?;
-        let id = design * 1000 + 103 + vx;
+        let id = design * 1000 + vx * 50 + 56;
         let stem = actors_stem(id)?;
         self.assets.im08(stem, id as i16)
     }

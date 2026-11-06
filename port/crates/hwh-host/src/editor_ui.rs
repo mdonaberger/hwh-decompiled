@@ -142,37 +142,37 @@ pub const CHARACTER_SLOT_INNER: (i32, i32, u32, u32) = (14, 402, 79, 45);
 /// ---- SFX dialog (dest nudged UP 3 per the owner).
 /// Sound Effects art cel 11 (488×238) dest — the owner's nudge UP 3px
 /// (measured −2 against the golden, applied as ruled).
-pub const DEST_DLG_SFX: (i32, i32) = (15, 12);
+pub const DEST_DLG_SFX: (i32, i32) = (11, 12); // the owner's −4x
 /// Cel 11's white box placeholders (cel coords, from the art's black rects).
 pub const DLG_SFX_BOXES: [(i32, i32, u32, u32); 2] = [(29, 48, 305, 167), (346, 48, 113, 167)];
 /// The measured live controls inside the SFX dialog (canvas coords):
-pub const SFX_CATEGORY_LABEL: (i32, i32) = (65, 75); // "Category:" text pen
-pub const SFX_CATEGORY_DROPDOWN: (i32, i32, u32, u32) = (131, 73, 199, 18);
-pub const SFX_LIST_BOX: (i32, i32, u32, u32) = (62, 102, 269, 97);
+pub const SFX_CATEGORY_LABEL: (i32, i32) = (61, 75); // "Category:" text pen
+pub const SFX_CATEGORY_DROPDOWN: (i32, i32, u32, u32) = (127, 73, 199, 18);
+pub const SFX_LIST_BOX: (i32, i32, u32, u32) = (58, 102, 269, 97);
 /// List rows: 6 visible, pitch 16 (editor-04 rows at y 105+16k).
 pub const SFX_LIST_ROWS: u32 = 6;
 pub const SFX_LIST_PITCH: i32 = 16;
 /// The list scrollbar at the box's right (lavender thumb at top, two square
 /// arrow buttons at the bottom).
-pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (315, 104, 16, 94);
+pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (311, 104, 16, 94);
 pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Silence", 381, 83, 69, 19),
-    ("Cancel", 381, 132, 69, 19),
-    ("OK", 381, 176, 69, 19), // default (double ring)
+    ("Silence", 377, 83, 69, 19),
+    ("Cancel", 377, 132, 69, 19),
+    ("OK", 377, 176, 69, 19), // default (double ring)
 ];
 
 /// Titles art cel 948 (505×254) dest — the owner's nudge LEFT 4 / UP 2.
-pub const DEST_DLG_TITLES: (i32, i32) = (9, 8); // golden-measured top edge
+pub const DEST_DLG_TITLES: (i32, i32) = (5, 8); // the owner's −4x
 /// The heading pen (canvas): BLACK "Titles" over the baked band.
 pub const TITLES_HEADING_PEN: (i32, i32) = (78, 45); // over the baked watermark
 pub const DLG_TITLES_BOXES: [(i32, i32, u32, u32); 2] = [(38, 56, 305, 167), (355, 56, 113, 167)];
 /// Measured live controls (canvas): title text area, label, seconds dropdown.
-pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (61, 95, 189, 57);
-pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (61, 185);
-pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (169, 184, 128, 18);
+pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (57, 95, 189, 57);
+pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (57, 185);
+pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (165, 184, 128, 18);
 pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
-    ("Cancel", 388, 132, 58, 19),
-    ("OK", 387, 177, 60, 25), // default ring outer rect
+    ("Cancel", 384, 132, 58, 19),
+    ("OK", 383, 177, 60, 25), // default ring outer rect
 ];
 
 /// Pronunciation art cel 943 (612×238) dest (e06 fit (15,14.5)).
@@ -213,18 +213,18 @@ pub const DEST_DLG_PROFILE: (i32, i32) = (12, 204);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 178, 158, 103);
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 246, 158, 103);
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
-pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 177, 178, 18);
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 245, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
 pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
-pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 182);
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 250);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
 pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 191, 70, 18),
-    ("Cancel", 498, 230, 70, 17),
-    ("OK", 495, 268, 75, 19), // default
+    ("Speak", 498, 259, 70, 18),
+    ("Cancel", 498, 298, 70, 17),
+    ("OK", 495, 336, 75, 19), // default
 ];
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -846,6 +846,18 @@ impl EditorUi {
             Dialog::IdeaMachine => self.draw_dialog_idea(fb, state, sans, mini),
             Dialog::Profile => self.draw_dialog_profile(fb, state, sans, mini),
         }
+        // THE BEZEL LAW (the owner's ruling): the popups render BEHIND the
+        // interface's edge chrome — the stage bevels and the sidebar re-blit
+        // OVER the dialog art wherever it crosses the frame.
+        if state.dialog != Dialog::None {
+            if let Some(cel) = self.cel(CEL_STAGE_TOP) {
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 0, None);
+            }
+            if let Some(cel) = self.cel(CEL_STAGE_LEFT) {
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 7, None);
+            }
+            self.draw_sidebar(fb, state);
+        }
         if let Some(menu) = &state.menu {
             if menu.with_menu_bar {
                 self.draw_menu_bar(fb, sans);
@@ -1289,8 +1301,8 @@ impl EditorUi {
             }
         }
         // The dotted separator (rides the dialog dest).
-        let mut y = 184;
-        while y < 294 {
+        let mut y = 252;
+        while y < 362 {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }

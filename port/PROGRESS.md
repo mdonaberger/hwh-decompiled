@@ -583,3 +583,38 @@ button on-canvas above the pane. The top-right buttons measured
 PERFECT by the owner (the −7 overrule stands).
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated (8 surfaces).
+
+## 2026-11-06 round 12 — the pose band decoded, the bezel law, the profile covering
+
+THE POSE BAND (the owner's "find the existing ones"): a full-tree cel
+census found the mini-figure family — `base + variant*50 + 56` (+57
+the second frame): one 50x49 finished thumb per POSE variant, pairs
+repeating every 50 (+106/+156/+206/+256...; design 11 also carries
++8/+9 action frames in the later bands). The round-11 `+103+variant`
+mapping had grabbed the +104/+105 head/torso PARTIALS for two of the
+four wells — the picker now shows four distinct finished mini figures
+(the selected member's own poses, vision-verified).
+
+THE BEZEL LAW + the −4x: Titles (5,8), SFX (11,12) — and the popups
+now render BEHIND the interface's edge chrome: after the dialog draws,
+the stage bevels (950/951) and the sidebar (952) re-blit over it
+wherever the art crosses the frame.
+
+THE PROFILE (the round-11 misread corrected): "above the play text
+editor" was z-order, not position — the panel is back at dest (12,204)
+with every form element (portrait/fields/labels/buttons) riding the
+art: spans 204..380, COVERING the text pane's top band, all buttons
+on-canvas.
+
+THE FONTS (the owner's question, evidence gathered): the decomp's font
+configuration names MONACO → HELVETTA fallback (scene_composition.cpp
+53/349-360, ledger row 237) and Times (module_utility "Times" string);
+the session's own atlas set agrees — helv12/helv13 (UI sans, several
+weights/sizes), times14 (the script serif + the carved specimen),
+comicsans-10px (the strip mini face), Monaco-class font.tsv metrics.
+A modern-vector swap (bundle Helvetica-class/Times/Comic Sans TTFs +
+a rasterizer replacing the fixed .bin atlases) is scoped as its own
+lane — the glyph QA (advance tables, the pinned text positions across
+every surface) is the cost, not the font files.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
