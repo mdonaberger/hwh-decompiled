@@ -836,17 +836,34 @@ impl CelResolver<'_> {
         self.assets.im08(stem, id as i16)
     }
 
-    /// THE POSE THUMB (the owner's law): the RF's own finished pose art,
-    /// cel `base + variant*50 + 56` — the POSE table's x digit 1..4 keys
-    /// the +106/+156/+206/+256 family (one 50x49 mini figure per pose).
-    /// The +57 twin is the FLIP frame: each pose has a mirrored version
-    /// that swaps in when the character faces the other direction (the
-    /// owner's round-14 ruling — always four unique poses, flip-selected).
+    /// THE POSE THUMB (the owner's rounds 14-15 law): cel
+    /// `base + variant*50 + 56` — the POSE table's x digit 1..4 keys the
+    /// +106/+156/+206/+256 family (one 50x49 mini figure per pose). The
+    /// FLIP is the MIRRORED IMAGE of the same cel (drawn when the
+    /// character faces the other direction); the +57 twin carries the RED
+    /// SELECTION BAND baked in the art — exactly ONE well shows it (the
+    /// selected pose), never a drawn frame.
     pub fn pose_thumb(&mut self, design: u32, pose: i16, flipped: bool) -> Option<Im08Image> {
+        self.pose_thumb_sel(design, pose, flipped, false)
+    }
+
+    /// The SELECTED variant: the +57 cel with the red band baked in.
+    pub fn pose_thumb_sel(&mut self, design: u32, pose: i16, flipped: bool, selected: bool) -> Option<Im08Image> {
         let vx = pose_variant_x(&self.cast, design, pose)?;
-        let id = design * 1000 + vx * 50 + 56 + u32::from(flipped);
+        let id = design * 1000 + vx * 50 + 56 + u32::from(selected);
         let stem = actors_stem(id)?;
-        self.assets.im08(stem, id as i16)
+        let mut img = self.assets.im08(stem, id as i16)?;
+        if flipped {
+            // Mirror in place: reverse every row.
+            let w = img.width as usize;
+            for row in 0..img.height as usize {
+                let r = row * w;
+                for x in 0..w / 2 {
+                    img.pixels.swap(r + x, r + (w - 1 - x));
+                }
+            }
+        }
+        Some(img)
     }
 
     /// THE SCENE THUMB: the RF's own finished picker art, cel `row*10 + 2`

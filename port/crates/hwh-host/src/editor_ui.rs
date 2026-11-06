@@ -221,18 +221,18 @@ pub const DEST_DLG_PROFILE: (i32, i32) = (12, 204);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 396, 158, 103);
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 346, 158, 103);
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
-pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 395, 178, 18);
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 345, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
 pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
-pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 400);
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 350);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
 pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 409, 70, 18),
-    ("Cancel", 498, 448, 70, 17),
-    ("OK", 495, 486, 75, 19), // default
+    ("Speak", 498, 359, 70, 18),
+    ("Cancel", 498, 398, 70, 17),
+    ("OK", 495, 436, 75, 19), // default
 ];
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -1110,14 +1110,13 @@ impl EditorUi {
             // finished pose art (cel base+103+variant), area-fit whole —
             // the ~50x49 thumbs are 1:1, the wider stances scale down.
             // Selected gets the red border (editor-03's third pose).
-            for (i, well) in POSE_WELLS.iter().enumerate() {
-                let sel = state.selected_pose == Some(i);
+            for (_i, well) in POSE_WELLS.iter().enumerate() {
                 fill_rect(fb, well.0, well.1, well.2, well.3, self.blue);
-                if let Some(Some(cel)) = state.pose_thumbs.get(i) {
+                if let Some(Some(cel)) = state.pose_thumbs.get(_i) {
+                    // The +57 art carries the red band for the SELECTED
+                    // pose (exactly one well — the owner's law); no drawn
+                    // frame.
                     draw_scaled_fit(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
-                }
-                if sel {
-                    frame_rect(fb, well.0 - 1, well.1 - 1, well.2 + 2, well.3 + 2, self.red);
                 }
             }
             // The name + mood dropdowns (bold label, ▼ chip, drop shadow).
@@ -1451,8 +1450,8 @@ impl EditorUi {
             }
         }
         // The dotted separator (rides the dialog dest).
-        let mut y = 402;
-        while y < 512 {
+        let mut y = 352;
+        while y < 462 {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }

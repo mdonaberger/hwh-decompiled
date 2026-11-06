@@ -117,7 +117,8 @@ fn main() {
     if let Some(m) = doc.cast.iter().find(|m| m.design != 0) {
         let flipped = m.facing != 0;
         for pose in 0..4i16 {
-            pose_thumbs.push(resolver.pose_thumb(m.design, pose, flipped));
+            let selected = m.pose.clamp(0, 3) == pose;
+            pose_thumbs.push(resolver.pose_thumb_sel(m.design, pose, flipped, selected));
         }
     }
     while pose_thumbs.len() < 4 {

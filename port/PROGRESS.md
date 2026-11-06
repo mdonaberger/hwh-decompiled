@@ -729,3 +729,20 @@ Speak/Cancel on-canvas, the OK row clipping past the bottom edge by
 the geometry of the push.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15 — the red band is ART (+57), the flip is a mirror
+
+THE POSE STRIP'S REAL LAW (the owner's rounds 14-15, corrected): the
+four wells draw the `+56` cels; the FLIP is the MIRRORED IMAGE of the
+same cel (drawn when the member faces the other direction) — not a
+twin cel; and the +57 twin carries the RED SELECTION BAND baked in
+the art: exactly ONE well (the selected pose) shows it. The drawn red
+frame is gone; `pose_thumb_sel(design, pose, flipped, selected)`
+mirrors in place and picks +56/+57. Verified: one well 339 red px,
+the other three ~40 (incidental art accents).
+
+THE PROFILE: 150 was too much — up 50 (net +100 from the round-12
+position): dest (12,304), art 304..480, every field and button
+on-canvas over the text editor.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
