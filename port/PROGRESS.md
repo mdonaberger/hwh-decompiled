@@ -746,3 +746,19 @@ position): dest (12,304), art 304..480, every field and button
 on-canvas over the text editor.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15b — the profile art's true law
+
+Cel 13's interior is TRANSPARENT (the extractor's black), not index-0:
+the engine fills the content area itself — the white backing is the
+interior, the art's gray frame + the (Narrator) slot around it. The
+profile now blits the art through the SPRITE law (0→black for the
+frame's ink) over the white backing with NO box fill — the gray frame
+renders, the fields sit in the white content area, all elements and
+the background move together. (The "nothing changed" flag on the
+round-15 renders: verified both changes ARE live — exactly one pose
+thumb carries the red band (339 red-art px on the selected well, ~40
+incidental elsewhere), and the profile sits at dest 304 with its gray
+frame and every control inside.)
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.

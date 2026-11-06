@@ -1418,7 +1418,22 @@ impl EditorUi {
     }
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
-        self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
+        // The art AS-IS: its gray frame + BLACK interior + the (Narrator)
+        // slot are the background (the owner: never move elements without
+        // it) — no white box fill, and the SPRITE law blit so the
+        // interior's index-0 reads BLACK (the UI law whitens it).
+        if let Some(cel) = self.cel(13) {
+            fill_rect(fb, DEST_DLG_PROFILE.0, DEST_DLG_PROFILE.1, cel.width, cel.height, self.white);
+            crate::blit::blit_indices(
+                fb,
+                &cel.pixels,
+                cel.width,
+                cel.height,
+                DEST_DLG_PROFILE.0,
+                DEST_DLG_PROFILE.1,
+                Some(255),
+            );
+        }
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides
