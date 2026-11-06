@@ -551,3 +551,35 @@ screenshot of the original's hippie editor from the owner to settle
 whether the original masks the face piece for her design.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated (8 surfaces).
+
+## 2026-11-06 round 11 — the RF's own finished art (the owner's extracted PNGs)
+
+The owner's extracted PNG tree settled the icon question: the RFs carry
+FINISHED art at cel bands the composite law never mapped — the picker
+portraits at `design*1000 + 0/+1` (80x48, the slot's own 1:1 art; two
+frames per character), the pose thumbnails at `base + 103 + variant`
+(the POSE table's x digit; ~50x49 finished stances), and the setting
+thumbnails at `row*10 + 2` (94x48). `hwh-logic` gained
+`portrait_cel`/`pose_thumb`/`scene_thumb` (direct cel fetches — never
+recomposited); the picker, the pose wells (now whole-image area-fit,
+no head-crop), and the scene slots all draw the RF's own art.
+
+THE 0-LAW HOLE the finished scene thumbs exposed: the scaled drawers
+realized source index 0 through the chrome palette's slot 0 — the UI
+WHITE — inverting every black field (the "second scene should be
+black": cel 362's black ceiling rendered white). The sprite law
+(src 0 = drawn black) now applies in `draw_scaled_fit` and
+`blit_scaled_area` (nearest-black translate before the average); all
+six setting slots measure in the identical-art MSE band against the
+golden (1584..2438; slot 2 was 12990).
+
+The doubled dialog headings (the owner's screenshots 6/7): the text
+IS embedded in the art — my drawn bold headings removed everywhere
+(the baked embossed headings stand alone; the heading-pen consts
+deleted). The Character Profile panel moved to dest (12,136): the art
+spans 136..312 — over the stage bottom + strip, clear of the play
+text pane (the owner's "above the play text editor portion"); every
+button on-canvas above the pane. The top-right buttons measured
+PERFECT by the owner (the −7 overrule stands).
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated (8 surfaces).

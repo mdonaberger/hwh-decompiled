@@ -830,18 +830,6 @@ impl EditorApp {
         }
     }
 
-    /// The layered portrait icon (body+face+eye+mouth at the stage law,
-    /// head-band cropped — `hwh-logic`'s one discrete image per design
-    /// and mood: the golden's flat bust icons, eyes and mouth baked in).
-    fn portrait_of(
-        &self,
-        resolver: &mut hwh_logic::CelResolver<'_>,
-        design: u32,
-        mood: i16,
-    ) -> Option<hwh_assets::Im08Image> {
-        resolver.portrait_icon(design, mood)
-    }
-
     /// The script pane's page geometry (fit, total) under the serif atlas.
     fn script_page(&self) -> (usize, usize) {
         let len = self.doc.script.len();
@@ -1070,7 +1058,8 @@ impl EditorApp {
                 self.scene_key = Some(base);
                 self.scene_thumbs.clear();
                 for k in 0..6u32 {
-                    self.scene_thumbs.push(resolver.scene_backdrop(base + k));
+                    // The RF's own finished thumbs (cel row*10+2, 94x48).
+                    self.scene_thumbs.push(resolver.scene_thumb((base / 10 + k) as i16));
                 }
             }
             // The character picker is the PALETTE law (editor-01 golden:
@@ -1081,7 +1070,7 @@ impl EditorApp {
                 self.char_key = Some(palette.clone());
                 self.char_thumbs = palette
                     .iter()
-                    .map(|&d| self.portrait_of(&mut resolver, d, 1))
+                    .map(|&d| resolver.portrait_cel(d))
                     .collect();
             }
             // Pose wells: the selected member's design (fallback: the first
@@ -1097,7 +1086,7 @@ impl EditorApp {
                 self.pose_thumbs.clear();
                 if let Some(d) = pose_design {
                     for pose in 0..4i16 {
-                        self.pose_thumbs.push(resolver.actor_cel(d, pose, false).map(|c| c.image));
+                        self.pose_thumbs.push(resolver.pose_thumb(d, pose));
                     }
                 }
                 while self.pose_thumbs.len() < 4 {

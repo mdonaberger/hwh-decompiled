@@ -143,9 +143,6 @@ pub const CHARACTER_SLOT_INNER: (i32, i32, u32, u32) = (14, 402, 79, 45);
 /// Sound Effects art cel 11 (488×238) dest — the owner's nudge UP 3px
 /// (measured −2 against the golden, applied as ruled).
 pub const DEST_DLG_SFX: (i32, i32) = (15, 12);
-/// The heading pen (canvas): BLACK text over the art's baked band (the
-/// owner's heading-color ruling).
-pub const SFX_HEADING_PEN: (i32, i32) = (62, 31); // over the art's baked band
 /// Cel 11's white box placeholders (cel coords, from the art's black rects).
 pub const DLG_SFX_BOXES: [(i32, i32, u32, u32); 2] = [(29, 48, 305, 167), (346, 48, 113, 167)];
 /// The measured live controls inside the SFX dialog (canvas coords):
@@ -213,23 +210,21 @@ pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
 /// canvas px): the art spans 204..380, covering the strip row, buttons
 /// all on-canvas.
 pub const DEST_DLG_PROFILE: (i32, i32) = (12, 204);
-/// The heading pen (canvas): BLACK "Character Profile".
-pub const PROFILE_HEADING_PEN: (i32, i32) = (22, 210);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 246, 158, 103);
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 178, 158, 103);
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
-pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 245, 178, 18);
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 177, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
 pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
-pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 250);
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 182);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
 pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 259, 70, 18),
-    ("Cancel", 498, 298, 70, 17),
-    ("OK", 495, 336, 75, 19), // default
+    ("Speak", 498, 191, 70, 18),
+    ("Cancel", 498, 230, 70, 17),
+    ("OK", 495, 268, 75, 19), // default
 ];
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -974,17 +969,15 @@ impl EditorUi {
                     blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_ACTION.0, DEST_ACTION.1, Some(255));
                 }
             }
-            // Pose thumbnails on the light-blue wells: the pose cel's HEAD
-            // band (the top ~70% of its opaque art) at nearest sampling —
-            // the golden thumb shows the figure's head + shoulders with the
-            // 1px index-0 ink surviving (the owner's outline law), not the
-            // washed full-body squeeze. Selected gets the red border
-            // (editor-03: the third pose outlined red).
+            // Pose thumbnails on the light-blue wells: the RF's own
+            // finished pose art (cel base+103+variant), area-fit whole —
+            // the ~50x49 thumbs are 1:1, the wider stances scale down.
+            // Selected gets the red border (editor-03's third pose).
             for (i, well) in POSE_WELLS.iter().enumerate() {
                 let sel = state.selected_pose == Some(i);
                 fill_rect(fb, well.0, well.1, well.2, well.3, self.blue);
                 if let Some(Some(cel)) = state.pose_thumbs.get(i) {
-                    draw_head_thumb(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
+                    draw_scaled_fit(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
                 }
                 if sel {
                     frame_rect(fb, well.0 - 1, well.1 - 1, well.2 + 2, well.3 + 2, self.red);
@@ -1165,9 +1158,6 @@ impl EditorUi {
 
     fn draw_dialog_sfx(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
         self.dialog_backdrop(fb, 11, DEST_DLG_SFX, &DLG_SFX_BOXES);
-        // The owner's heading law: BLACK text straight on the art's own
-        // field — no backing chip.
-        draw_text_bold(fb, sans, "Sound Effects", SFX_HEADING_PEN.0, SFX_HEADING_PEN.1, self.black);
         draw_text(fb, sans, "Category:", SFX_CATEGORY_LABEL.0, SFX_CATEGORY_LABEL.1, self.black);
         draw_mac_dropdown(
             fb,
@@ -1207,7 +1197,6 @@ impl EditorUi {
 
     fn draw_dialog_titles(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 948, DEST_DLG_TITLES, &DLG_TITLES_BOXES);
-        draw_text_bold(fb, sans, "Titles", TITLES_HEADING_PEN.0, TITLES_HEADING_PEN.1, self.black);
         // "Create a title:" label + the multi-line text input.
         draw_text(fb, sans, "Create a title:", 67, 78, self.black);
         let (tx, ty, tw, th) = TITLES_TEXT_AREA;
@@ -1269,7 +1258,6 @@ impl EditorUi {
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
-        draw_text(fb, sans, "Character Profile", PROFILE_HEADING_PEN.0, PROFILE_HEADING_PEN.1, self.black);
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides
@@ -1301,8 +1289,8 @@ impl EditorUi {
             }
         }
         // The dotted separator (rides the dialog dest).
-        let mut y = 252;
-        while y < 362 {
+        let mut y = 184;
+        while y < 294 {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }
@@ -1718,6 +1706,10 @@ fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
     let cw = cel.width;
     let ch = cel.height;
     let entries = palette.entries();
+    // THE SPRITE 0-LAW: a drawn source index 0 is BLACK (the engine's
+    // src-0→black translate) — the chrome palette's slot 0 is the UI
+    // WHITE, which inverted the scene thumbs' black fields.
+    let black = nearest_slot(entries, (0, 0, 0));
     // Skip fully-transparent cels' borders: compute the opaque bbox first.
     let mut x0 = cw as i32;
     let mut y0 = ch as i32;
@@ -1762,7 +1754,7 @@ fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
                     if idx == 255 {
                         continue;
                     }
-                    let c = &entries[idx as usize];
+                    let c = &entries[if idx == 0 { black as usize } else { idx as usize }];
                     r += c.r as i32;
                     g += c.g as i32;
                     b += c.b as i32;
@@ -1975,6 +1967,7 @@ fn blit_scaled_area(
 ) {
     let cw = cel.width as usize;
     let entries = palette.entries();
+    let black = nearest_slot(entries, (0, 0, 0));
     for dy in 0..dh as i32 {
         let sy_a = sy0 + ((dy as f32 * sh as f32 / dh as f32).floor() as i32).max(0);
         let sy_b = (sy0 + (((dy + 1) as f32 * sh as f32 / dh as f32).ceil() as i32) - 1)
@@ -1995,7 +1988,7 @@ fn blit_scaled_area(
                     {
                         let v = cel.pixels[sy as usize * cw + sx as usize];
                         if v != 255 {
-                            let c = &entries[v as usize];
+                            let c = &entries[if v == 0 { black as usize } else { v as usize }];
                             r += c.r as i32;
                             g += c.g as i32;
                             b += c.b as i32;

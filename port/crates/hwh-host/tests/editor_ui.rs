@@ -220,7 +220,7 @@ fn dialogs_draw_the_art_and_the_white_boxes() {
     fb3.plane_mut().fill(0);
     let st3 = EditorState { dialog: Dialog::Profile, profile_name: "Gus", ..Default::default() };
     ui.draw(&mut fb3, &blank, &st3, &sans, &serif, &mini);
-    assert_eq!(fb3.index(310, 253), Some(ui.yellow), "profile name field yellow");
+    assert_eq!(fb3.index(310, 185), Some(ui.yellow), "profile name field yellow");
 }
 
 // ---------------------------------------------------------------------------

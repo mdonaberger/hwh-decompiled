@@ -827,6 +827,33 @@ impl CelResolver<'_> {
         self.portrait_band(design, mood, PortraitBand::UpperHalf)
     }
 
+    /// THE PICKER PORTRAIT (the owner's law): the RF's own finished icon,
+    /// cel `design*1000 + 0` (80x48 — the picker slot's 1:1 art; +1 is the
+    /// second frame). Never recomposited.
+    pub fn portrait_cel(&mut self, design: u32) -> Option<Im08Image> {
+        let id = design * 1000;
+        let stem = actors_stem(id)?;
+        self.assets.im08(stem, id as i16)
+    }
+
+    /// THE POSE THUMB (the owner's law): the RF's own finished pose art,
+    /// cel `base + 103 + variant` (the POSE table's x digit 1..4 — the
+    /// four stance thumbnails, ~50x49 up to full stances).
+    pub fn pose_thumb(&mut self, design: u32, pose: i16) -> Option<Im08Image> {
+        let vx = pose_variant_x(&self.cast, design, pose)?;
+        let id = design * 1000 + 103 + vx;
+        let stem = actors_stem(id)?;
+        self.assets.im08(stem, id as i16)
+    }
+
+    /// THE SCENE THUMB: the RF's own finished picker art, cel `row*10 + 2`
+    /// (94x48 — the setting slot's 1:1 art).
+    pub fn scene_thumb(&mut self, row: i16) -> Option<Im08Image> {
+        let id = row as u32 * 10 + 2;
+        let stem = scene_stem(id)?;
+        self.assets.im08(stem, id as i16)
+    }
+
     /// The SELECTED actor's stage outline mask: the full layered composite
     /// (the staged pose/arm family) as one image plus its window offset —
     /// the editor paints the 5px active-target ring from its opaque

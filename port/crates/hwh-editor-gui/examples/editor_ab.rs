@@ -86,16 +86,15 @@ fn main() {
     // (DEFAULT_SCENE_PICKER = rows 35..40), area-average squeezed.
     let mut scene_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     for id in DEFAULT_SCENE_PICKER {
-        scene_thumbs.push(resolver.scene_backdrop(id));
+        scene_thumbs.push(resolver.scene_thumb((id / 10) as i16));
     }
     // Character slots: the demo cast's first seven designs' face+eye+mouth
     // composites (ACTR 11..17 = Gus, Lilly, Matt, Jenny, Susan, Gary, Ruth
     // — the golden slot order), 1:1 head crops.
     let mut char_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     for d in 11..=17u32 {
-        // The layered HEAD icon (body+face+eye+mouth at the stage law —
-        // one discrete image, eyes and mouth baked in).
-        char_thumbs.push(resolver.portrait_icon(d, 1));
+        // The RF's own finished portrait icon (cel +0, 80x48 — 1:1 slot).
+        char_thumbs.push(resolver.portrait_cel(d));
     }
 
     // ---- the loaded play (hippie; a bare doc as the fallback) --------------
@@ -117,7 +116,7 @@ fn main() {
     let mut pose_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     if let Some(m) = doc.cast.iter().find(|m| m.design != 0) {
         for pose in 0..4i16 {
-            pose_thumbs.push(resolver.actor_cel(m.design, pose, false).map(|c| c.image));
+            pose_thumbs.push(resolver.pose_thumb(m.design, pose));
         }
     }
     while pose_thumbs.len() < 4 {
