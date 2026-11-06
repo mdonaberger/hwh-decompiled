@@ -1418,40 +1418,24 @@ impl EditorUi {
     }
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
-        // The art AS-IS: its gray frame + BLACK interior + the (Narrator)
-        // slot are the background (the owner: never move elements without
-        // it) — no white box fill, and the SPRITE law blit so the
-        // interior's index-0 reads BLACK (the UI law whitens it).
-        if let Some(cel) = self.cel(13) {
-            fill_rect(fb, DEST_DLG_PROFILE.0, DEST_DLG_PROFILE.1, cel.width, cel.height, self.white);
-            crate::blit::blit_indices(
-                fb,
-                &cel.pixels,
-                cel.width,
-                cel.height,
-                DEST_DLG_PROFILE.0,
-                DEST_DLG_PROFILE.1,
-                Some(255),
-            );
-            // THE FRAME CONTINUATION (the owner: "bring the background
-            // down to meet it"): the art's lower rows realize transparent,
-            // so its gray frame visually stops ~row 380 while the elements
-            // run to ~422. Stamp the art's last fully-rendered row
-            // downward to the canvas edge — the original's frame runs
-            // past the window bottom (its bottom edge clips in the
-            // owner's capture).
-            let stride = fb.width() as usize;
-            let plane = fb.plane_mut();
-            let stamp_y = (DEST_DLG_PROFILE.1 + 125) as usize * stride; // row 380: the last good art row
-            let stamp: Vec<u8> = plane[stamp_y..stamp_y + cel.width as usize].to_vec();
-            for y in (DEST_DLG_PROFILE.1 + 126) as usize..455 {
-                let off = y * stride + DEST_DLG_PROFILE.0 as usize;
-                let end = off + cel.width as usize;
-                if end <= plane.len() {
-                    plane[off..end].copy_from_slice(&stamp);
-                }
-            }
-        }
+        // THE PROFILE PANEL (procedural, the original's look): the cel-13
+        // art realizes wrong through the playback palette (its lower rows
+        // transparent, its ink white/black-swapped) — draw the chrome to
+        // the original's measured look instead: the gray header band with
+        // the embossed title, a beveled gray border, the white interior.
+        let (dx, dy) = DEST_DLG_PROFILE;
+        let (pw, ph) = (614i32, 455 - dy);
+        fill_rect(fb, dx, dy, pw as u32, ph as u32, self.white);
+        // The header band + title.
+        fill_rect(fb, dx, dy, pw as u32, 28, self.menu_bg);
+        fill_rect(fb, dx, dy + 28, pw as u32, 1, self.black);
+        draw_text_bold(fb, sans, "Character Profile", dx + 16, dy + 8, self.black);
+        // The beveled border (light top-left, shadow bottom-right).
+        fill_rect(fb, dx, dy, pw as u32, 1, self.white);
+        fill_rect(fb, dx, dy, 1, ph as u32, self.white);
+        fill_rect(fb, dx, dy + ph - 1, pw as u32, 1, self.gray_shadow);
+        fill_rect(fb, dx + pw - 1, dy, 1, ph as u32, self.gray_shadow);
+        frame_rect(fb, dx, dy, pw as u32, ph as u32, self.black);
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides

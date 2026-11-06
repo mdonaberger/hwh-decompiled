@@ -800,3 +800,16 @@ capture) — both frame columns (x 12 and x 615..626) now wrap every
 element.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15f — the profile panel, drawn clean
+
+The frame-stamp hack backfired (a content row repeated = stripes) —
+out. The cel-13 art goes with it: its realization through the
+playback palette is unfixable row-by-row (transparent lower half,
+ink polarity swapped). The panel is PROCEDURAL now, drawn to the
+original's look: the gray header band with the bold title, a beveled
+border (light/shadow), one white interior holding the portrait slot,
+the four fields, and the button column — vision-verified as one
+coherent panel with no seams.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
