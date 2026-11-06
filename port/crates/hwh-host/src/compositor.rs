@@ -148,11 +148,11 @@ pub const PROJECTOR_BUTTON_CEL_PAUSE: i16 = 932;
 /// measurement (scout-mouth-chrome §B.3) put the gold-oval bbox
 /// (260..297, 911..948) at canvas (120.5..138.8, 407.3..424.8); cel 932's
 /// gold family spans cel coords x 6..27, y 5..26 → dest = (113, 400) ±2.
-/// The owner's review moves it +25 rows total: dest = (113, 425)
-/// (+20, then +5 on the film review). Anchor (0,0),
+/// The owner's review moves it +30 rows total: dest = (113, 430)
+/// (+20, +5, +5 on the film reviews). Anchor (0,0),
 /// so dest = the control point verbatim (the engine blits
 /// `point + anchor`, HH16 `10f0:3e52`).
-pub const PROJECTOR_BUTTON_DEST: (i32, i32) = (113, 425);
+pub const PROJECTOR_BUTTON_DEST: (i32, i32) = (113, 430);
 
 impl TheaterChrome {
     /// Load the five strips through the realized-palette law (their indices

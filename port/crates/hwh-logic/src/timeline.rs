@@ -352,6 +352,12 @@ pub struct Timeline {
     /// this, and every cue (and every bound para's speech occupancy)
     /// advances it by its full length.
     audio_until: u16,
+    /// REAL audio occupancy (owner ruling 2026-11-05, the 005 t≈00:18
+    /// overlap): advanced ONLY by actual sound cues and INJECTED speech —
+    /// never the LUT pacing windows (which carry no audio in replay).
+    /// Actions queue behind this ([`Timeline::stamp_for_action`]): the
+    /// golden law that nothing parallels applies to what SOUNDS.
+    real_audio_until: u16,
     /// The serialized emission, in stamp order (the mixer's exact input —
     /// tick-disjoint by construction; the mixer re-asserts it).
     audio: Vec<AudioCue>,
@@ -451,6 +457,7 @@ impl Default for Timeline {
             notes: Vec::new(),
             lines: Vec::new(),
             audio_until: 0,
+            real_audio_until: 0,
             audio: Vec::new(),
             action_block: None,
         }
@@ -656,6 +663,7 @@ impl Timeline {
                 st.window = Some((voice_open, voice_open.wrapping_add(ticks)));
                 self.tick = wrap_max(self.tick, voice_open);
                 self.audio_until = wrap_max(self.audio_until, voice_open.wrapping_add(ticks));
+                self.real_audio_until = wrap_max(self.real_audio_until, voice_open.wrapping_add(ticks));
             }
             return;
         }
@@ -733,6 +741,9 @@ impl Timeline {
                 .map(|w| w.1)
                 .unwrap_or_else(|| voice_open.wrapping_add(st.floor.unwrap_or(0)));
             self.audio_until = wrap_max(self.audio_until, occ_end);
+            if st.injected_ticks.is_some() {
+                self.real_audio_until = wrap_max(self.real_audio_until, occ_end);
+            }
         } else {
             // An unbound line with text (the demo's beat rides its op-7;
             // the empty text still closes the gate group).
@@ -766,6 +777,7 @@ impl Timeline {
                 // golden pacing).
                 let start = wrap_max(self.tick, self.audio_until);
                 self.audio_until = start.wrapping_add(len);
+                self.real_audio_until = wrap_max(self.real_audio_until, start.wrapping_add(len));
                 self.audio.push(AudioCue { tick: start, sound_id: id, ticks: len });
                 let st = match self.line.as_mut() {
                     Some(st) => st,
@@ -869,15 +881,25 @@ impl Timeline {
             Some(st) => st.clone(),
             None => return self.tick,
         };
+        // THE GOLDEN LAW (owner ruling 2026-11-05, the 005 t≈00:18
+        // overlap): NOTHING parallels — an action fires only after the
+        // REAL audio queue drains (actual sound cues + injected speech;
+        // the engine books every job through the one queue; music beds
+        // and the title overlay are the only concurrent surfaces). LUT
+        // pacing windows carry no audio and never hold an action (the
+        // corpus inline-fire pins stand). The inline word-position law
+        // still sets the VISUAL position, wrapped past the real end.
+        let queued = wrap_max(self.tick, self.real_audio_until);
         if let (Some(open), Some(text)) = (st.speech_open, spoken_prefix) {
             let end = st.window.map(|w| w.1).unwrap_or_else(|| {
                 open.wrapping_add(st.floor.unwrap_or(0))
             });
-            let stamp = action_fire_tick((open, end), text, self.tick);
+            let stamp = wrap_max(action_fire_tick((open, end), text, queued), queued);
             self.tick = stamp;
             return stamp;
         }
-        self.tick
+        self.tick = queued;
+        queued
     }
 
     /// Bind a para's LUT window onto the open line (the walk resolved it
@@ -1361,6 +1383,8 @@ mod tests {
         let stamp = t.stamp_for_action(Some(
             "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty three",
         ));
+        // The LUT pacing window carries no audio — the inline fire stands
+        // (the REAL-audio queue law is the injected-path gate).
         assert_eq!(stamp, 390 + 110, "22 words × 5 (inside the span)");
         assert_eq!(t.tick(), 500);
     }
