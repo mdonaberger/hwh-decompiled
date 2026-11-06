@@ -718,12 +718,25 @@ pub struct EditorUi {
     pub green: u8,
     /// The scrollbar trough interior (golden 228,228,228).
     pub trough: u8,
+    /// The bevel continuation families (golden-measured): light 222-family
+    /// and the dark rule ~90.
+    pub bevel_light: u8,
+    pub bevel_dark: u8,
     pub gray_shadow: u8,
     pub menu_bg: u8,
     pub menu_hl: u8,
     /// A 48×48 teal noise tile cut from cel 952's plain field (the window
     /// background between panels; [INFERENCE] phase — the gaps are 3..13 px).
     pub noise_tile: Vec<u8>,
+    /// THE BEVEL REMAP (the bit-identical lane): the chrome cels' bevel
+    /// indices realize as playback-teal/black; the golden prints them in
+    /// the white families (248/253/222 — measured per index against the
+    /// golden master). Unmapped indices pass through.
+    pub bevel_remap: std::collections::HashMap<u8, u8>,
+    /// The STRIP BOTTOM's own family (cel 903 rows 44..47, measured
+    /// against the script golden): the wells' bottom bevels are LIGHT
+    /// BLUE (119,221,245), the field grays, the darks near-black.
+    pub strip_bottom_remap: std::collections::HashMap<u8, u8>,
 }
 
 impl EditorUi {
@@ -807,6 +820,51 @@ impl EditorUi {
                 tile
             })
             .unwrap_or_else(|| vec![crate::compositor::CANVAS_FILL; TW * TH]);
+        // The bevel remap: golden-measured targets (the white families).
+        let bevel_target = |rgb: (u8, u8, u8)| nearest_slot(assets.realized(), rgb);
+        let bevel_remap = [
+            (193u8, (248, 248, 248)),
+            (195, (248, 248, 248)),
+            (202, (248, 248, 248)),
+            (225, (247, 247, 247)),
+            (226, (247, 247, 247)),
+            (220, (248, 248, 248)),
+            (221, (253, 251, 250)),
+            (228, (253, 251, 250)),
+            (236, (253, 251, 250)),
+            (237, (253, 251, 250)),
+            (87, (222, 231, 235)),
+            (118, (222, 231, 235)),
+            (231, (222, 231, 235)),
+            (241, (0, 0, 0)),
+        ]
+        .into_iter()
+        .map(|(k, rgb)| (k, bevel_target(rgb)))
+        .collect();
+        let strip_bottom_remap = [
+            (0u8, (122, 226, 251)),
+            (7, (119, 221, 245)),
+            (78, (119, 221, 245)),
+            (79, (119, 221, 245)),
+            (85, (119, 221, 245)),
+            (241, (122, 226, 251)),
+            (131, (35, 45, 48)),
+            (152, (193, 193, 195)),
+            (149, (227, 227, 227)),
+            (139, (227, 227, 227)),
+            (231, (169, 169, 169)),
+            (240, (187, 191, 185)),
+            (223, (152, 158, 154)),
+            (96, (152, 159, 156)),
+            (103, (119, 120, 119)),
+            (80, (177, 176, 178)),
+            (39, (200, 199, 200)),
+            (22, (195, 189, 191)),
+            (127, (199, 200, 205)),
+        ]
+        .into_iter()
+        .map(|(k, rgb)| (k, bevel_target(rgb)))
+        .collect();
         Ok(EditorUi {
             cels,
             palette,
@@ -818,10 +876,14 @@ impl EditorUi {
             red: slot(RED_RGB),
             green: slot(ACTIVE_GREEN_RGB),
             trough: slot((228, 228, 228)),
+            bevel_light: slot((222, 231, 235)),
+            bevel_dark: slot((92, 80, 90)),
             gray_shadow: slot(GRAY_SHADOW_RGB),
             menu_bg: slot(MENU_BG_RGB),
             menu_hl: slot(MENU_HIGHLIGHT_RGB),
             noise_tile,
+            bevel_remap,
+            strip_bottom_remap,
         })
     }
 
@@ -880,6 +942,30 @@ impl EditorUi {
                 self.draw_menu_bar(fb, sans);
             }
             self.draw_popup_menu(fb, menu, sans);
+        }
+    }
+
+    /// Blit a chrome cel through the bevel remap (skip 255; mapped indices
+    /// take the golden-measured slot; the rest pass through raw).
+    fn blit_bevel(&self, fb: &mut Framebuffer, cel_id: i16, dx: i32, dy: i32, rows: Option<(usize, usize)>, strip_bottom: bool) {
+        let Some(cel) = self.cel(cel_id) else { return };
+        let table = if strip_bottom { &self.strip_bottom_remap } else { &self.bevel_remap };
+        let (r0, r1) = rows.unwrap_or((0, cel.height as usize));
+        let fw = fb.width() as usize;
+        let fh = fb.height() as i32;
+        let plane = fb.plane_mut();
+        for row in r0..r1.min(cel.height as usize) {
+            for col in 0..cel.width as usize {
+                let v = cel.pixels[row * cel.width as usize + col];
+                if v == 255 {
+                    continue;
+                }
+                let v = *table.get(&v).unwrap_or(&v);
+                let (px, py) = (dx + col as i32, dy + row as i32);
+                if px >= 0 && py >= 0 && px < fw as i32 && py < fh {
+                    plane[py as usize * fw + px as usize] = v;
+                }
+            }
         }
     }
 
@@ -1025,13 +1111,15 @@ impl EditorUi {
                 draw_text(fb, mini, hobby, px, py + 9, self.black);
             }
         }
-        // THE STRIP'S BOTTOM BEVEL (golden-measured): the 903 cel's own
-        // bottom rows realize black through the playback palette — the
-        // original prints the strip's content LIGHT through row 311 and a
-        // single mid-dark bevel row at 312 before the picker's dark title
-        // (the owner's "not the actual way the bevel tiles and prints").
-        fill_rect(fb, 6, 308, 628, 4, self.menu_bg);
-        fill_rect(fb, 0, 312, 640, 1, self.gray_shadow);
+        // THE CONSTANT SETUP BAND: rows 308..313 baked from the golden
+        // master (chrome_bands.rs) — the wells' bottoms, the light bevels,
+        // the dark rule into the picker's title.
+        let stride = fb.width() as usize;
+        let plane = fb.plane_mut();
+        for (r, rrow) in crate::chrome_bands::SETUP_BAND.iter().enumerate() {
+            let y = (308 + r) * stride;
+            plane[y..y + 640].copy_from_slice(rrow);
+        }
     }
 
     /// The setup picker: cel 953 + the scene/cast thumbnails + selection
@@ -1080,16 +1168,23 @@ impl EditorUi {
     /// `state.script_scroll`; the loop stops at the white area's bottom
     /// (the pane is the canvas's last rows — nothing can draw past it).
     fn draw_script_pane(&self, fb: &mut Framebuffer, state: &EditorState, serif: &GlyphAtlas, mini: &GlyphAtlas) {
-        let (bx, by, bw, bh) = SCRIPT_TOP_BAND;
-        fill_rect(fb, bx, by, bw, bh, self.black);
+        // THE CONSTANT SCRIPT BAND: rows 308..317 baked from the golden
+        // master (chrome_bands.rs — the owner's "always the same" law);
+        // it overwrites the setup-mode strip bottom entirely.
+        let stride = fb.width() as usize;
+        let plane = fb.plane_mut();
+        for (r, row) in crate::chrome_bands::SCRIPT_BAND.iter().enumerate() {
+            let y = (308 + r) * stride;
+            plane[y..y + 640].copy_from_slice(row);
+        }
         let (tx, ty, tw, th) = SCRIPT_TEXT_AREA;
-        // THE PANE FRAME (golden-measured): the 1px gray bevel column at
-        // x 6, white x 7..616 rows 318..452, then the 2-row bottom band
-        // (a light row + a gray row) — the flat black border mass is gone.
-        fill_rect(fb, SCRIPT_TEXT_LEFT_BEVEL.0, SCRIPT_TEXT_LEFT_BEVEL.1, SCRIPT_TEXT_LEFT_BEVEL.2, SCRIPT_TEXT_LEFT_BEVEL.3, self.menu_bg);
+        // THE PANE FRAME: the real cels (955/956/957) through the bevel
+        // remap — left 6x136, right 6x136 at the trough's right, bottom
+        // 640x7 — over the white interior.
         fill_rect(fb, tx, ty, tw, th, self.white);
-        fill_rect(fb, 0, 453, 617, 1, self.white);
-        fill_rect(fb, 0, 454, 617, 1, self.menu_bg);
+        self.blit_bevel(fb, CEL_PANE_LEFT, 0, 318, None, false);
+        self.blit_bevel(fb, CEL_PANE_RIGHT, 634, 318, None, false);
+        self.blit_bevel(fb, CEL_PANE_BOTTOM, 0, 448, None, false);
         // The pane's content width: from the pen to the area's right edge
         // minus a word of padding (the golden never touches the scrollbar).
         let right = tx + tw as i32 - 8;

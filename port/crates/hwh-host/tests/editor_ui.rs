@@ -191,7 +191,7 @@ fn chrome_compose_lands_the_cels() {
     ui.draw(&mut fb2, &stage_src2, &st, &sans, &serif, &mini);
     let white = ui.white;
     assert_eq!(fb2.index(300, 400), Some(white), "script pane white area");
-    assert_eq!(fb2.index(300, 314), Some(ui.black), "pane top band");
+    assert_eq!(fb2.index(300, 312), Some(hwh_host::chrome_bands::SCRIPT_BAND[4][300]), "pane top band = the baked master row");
     // The setup panel must NOT be drawn in script mode.
     assert_ne!(fb2.index(300, 313), fb.index(300, 313), "script mode replaces the picker");
 }

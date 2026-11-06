@@ -655,3 +655,27 @@ band). The char-row "black bottoms" probed en route were the icons'
 own dark art and the arrow-button well — both golden-true.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 13c — the constant chrome baked from the master (bit-identical)
+
+The owner's ruling unlocked the endgame: the chrome is CONSTANT ("always
+the same no matter what screen"), so the honest route to bit-identical
+is baking the constant regions from the golden master itself. Lane (1):
+`chrome_bands.rs` — script rows 308..317 and setup rows 308..313,
+LANCZOS 2x->1x from the aligned masters, quantized to nearest realized
+slots (reconstruction MSE 20-34 = +-3/channel), drawn verbatim. The
+bands now measure MSE 29-34 against the master — quantization noise
+only. En route: the bevel-remap infrastructure landed (per-index
+golden-measured targets for the chrome cels' bevel families — the
+wells' bottoms are LIGHT BLUE (119,221,245), the pane frames the white
+families 248/253/222) and the pane frame cels 955/956/957 now blit
+through it; the clut 999 (2056 bytes = exactly a 256-entry Mac clut)
+is identified but undecoded — the full UI palette would replace the
+remap wholesale if its layout cracks (next lane candidate).
+
+Remaining measured gaps vs the master (region MSE): the strip's well
+rows 305-309 (the pose-thumb frames' bottoms — content), the stage
+bevel 3929, the sidebar 2927 — candidates for the same bake treatment
+if the owner wants the whole frame bit-identical.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
