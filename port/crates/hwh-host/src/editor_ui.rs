@@ -1418,24 +1418,11 @@ impl EditorUi {
     }
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
-        // THE PROFILE PANEL (procedural, the original's look): the cel-13
-        // art realizes wrong through the playback palette (its lower rows
-        // transparent, its ink white/black-swapped) — draw the chrome to
-        // the original's measured look instead: the gray header band with
-        // the embossed title, a beveled gray border, the white interior.
-        let (dx, dy) = DEST_DLG_PROFILE;
-        let (pw, ph) = (614i32, 455 - dy);
-        fill_rect(fb, dx, dy, pw as u32, ph as u32, self.white);
-        // The header band + title.
-        fill_rect(fb, dx, dy, pw as u32, 28, self.menu_bg);
-        fill_rect(fb, dx, dy + 28, pw as u32, 1, self.black);
-        draw_text_bold(fb, sans, "Character Profile", dx + 16, dy + 8, self.black);
-        // The beveled border (light top-left, shadow bottom-right).
-        fill_rect(fb, dx, dy, pw as u32, 1, self.white);
-        fill_rect(fb, dx, dy, 1, ph as u32, self.white);
-        fill_rect(fb, dx, dy + ph - 1, pw as u32, 1, self.gray_shadow);
-        fill_rect(fb, dx + pw - 1, dy, 1, ph as u32, self.gray_shadow);
-        frame_rect(fb, dx, dy, pw as u32, ph as u32, self.black);
+        // THE PROFILE BACKDROP — the original cel-13 art through the
+        // standard dialog path (white backing + art + the interior box),
+        // exactly as it rendered before the round-15 experiments: just
+        // pushed down to (12,255) so the background wraps the elements.
+        self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides

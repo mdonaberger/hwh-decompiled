@@ -813,3 +813,14 @@ the four fields, and the button column — vision-verified as one
 coherent panel with no seams.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15g — the art restored, pushed down, nothing else
+
+The procedural panel is out (the owner: "an entirely new box with no
+background"). The profile is the ORIGINAL cel-13 dialog backdrop
+again — the exact draw path that rendered the gray metallic dialog
+before the round-15 experiments — at the pushed-down dest (12,255):
+header, frame, portrait slot, fields, buttons, all the art's own
+look, just lower.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
