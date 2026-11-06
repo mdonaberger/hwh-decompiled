@@ -775,3 +775,16 @@ pane reads as one surface: heading band, (Narrator) slot with the
 live portrait, fields beside it, buttons right.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15d — the profile pinned to the capture
+
+The original's position measured properly from the owner's round-9
+profile capture (bottom-anchored): dest (12,255) — header 255..283,
+interior 283..431. The portrait rect corrected to the art's FULL slot
+panel (cel (35,38) 158x130 — the earlier row-census caught only its
+lower half): canvas (47,295) 158x128, covering the (Narrator)
+placeholder and its text, ending INSIDE the art's bottom edge (422 <
+431). The fields (296..385) and buttons (310/349/387) ride the
+interior; the dialog reads as one surface with every element within.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
