@@ -762,3 +762,16 @@ incidental elsewhere), and the profile sits at dest 304 with its gray
 frame and every control inside.)
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 15c — the portrait into the art's own slot
+
+The separation's root: the portrait const (44,346) never matched the
+art's own (Narrator) slot — cel 13's index-80 white panel at cel
+(35,100..168) = canvas (47,404) at dest 304. The portrait now draws
+THERE (covering the placeholder and its text; the slot's lower rows
+clip past the canvas with the art). The fields/button column were
+already interior-aligned (cel rows 41..146 = canvas 345..450). The
+pane reads as one surface: heading band, (Narrator) slot with the
+live portrait, fields beside it, buttons right.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.

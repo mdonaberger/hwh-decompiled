@@ -221,7 +221,7 @@ pub const DEST_DLG_PROFILE: (i32, i32) = (12, 204);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 346, 158, 103);
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (47, 404, 158, 103); // the ART's own (Narrator) slot: cel (35,100..168) + dest
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
 pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 345, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
