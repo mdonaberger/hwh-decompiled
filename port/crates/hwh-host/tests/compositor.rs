@@ -184,11 +184,11 @@ fn chrome_strips_land_at_their_law_dests_and_lines() {
     assert_eq!(fb.index(300, 150), Some(CANVAS_FILL));
     assert_eq!(CHROME_CEL_IDS.len(), CHROME_DESTS.len(), "every strip has a dest");
     // THE PROJECTOR BUTTON (scout-mouth-chrome §B, dest per the OWNER
-    // RULINGS 2026-11-05: +20, +5, +5 → (113,430), superseding the golden
+    // RULINGS 2026-11-05: +20, +5, +5, −3 → (113,427), superseding the golden
     // ±2 px fit): drawn after the strips, opaque, OVER strip #962's band.
-    // NOTE: at 430 the oval's bottom 5 rows (455..459) hard-clip past the
+    // NOTE: at 427 the oval's bottom 5 rows (455..459) hard-clip past the
     // 455-row stage — the owner-ruled geometry; the visible oval is
-    // 30×28 at (113,430).
+    // 30×28 at (113,427).
     assert_eq!(
         fb.index(PROJECTOR_BUTTON_DEST.0, PROJECTOR_BUTTON_DEST.1),
         Some(91),
