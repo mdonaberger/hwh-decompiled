@@ -1025,6 +1025,13 @@ impl EditorUi {
                 draw_text(fb, mini, hobby, px, py + 9, self.black);
             }
         }
+        // THE STRIP'S BOTTOM BEVEL (golden-measured): the 903 cel's own
+        // bottom rows realize black through the playback palette — the
+        // original prints the strip's content LIGHT through row 311 and a
+        // single mid-dark bevel row at 312 before the picker's dark title
+        // (the owner's "not the actual way the bevel tiles and prints").
+        fill_rect(fb, 6, 308, 628, 4, self.menu_bg);
+        fill_rect(fb, 0, 312, 640, 1, self.gray_shadow);
     }
 
     /// The setup picker: cel 953 + the scene/cast thumbnails + selection

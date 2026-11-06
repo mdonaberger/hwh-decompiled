@@ -640,3 +640,18 @@ trough, arrows, bottom band all match; the thumb's exact tone is the
 one remaining nuance).
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 13b — the strip's bottom bevel (the owner's "bottom left" flag)
+
+The real bezel defect in the setup surface: the character strip's
+BOTTOM band — the 903 cel's own bottom rows realize BLACK through the
+playback palette and the 2 gap rows showed the noise tile, where the
+original prints the strip LIGHT through row 311 and a single mid-dark
+bevel row at 312 into the picker's dark title. Measured overdraw:
+rows 308..311 x 6..634 menu_bg, row 312 full-width gray_shadow. The
+band MSE against the golden drops 4100..4200 → 156..1038 (both setup
+goldens; the picker's own rows were already in the identical-art
+band). The char-row "black bottoms" probed en route were the icons'
+own dark art and the arrow-button well — both golden-true.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
