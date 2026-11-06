@@ -824,3 +824,22 @@ header, frame, portrait slot, fields, buttons, all the art's own
 look, just lower.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 16 — the intro sequence (the owner's "intro videos")
+
+The intro is IN-ENGINE, no video files exist on the ISO (HOLLYWD.RF =
+the Mac app's own resource fork: ALRT/DITL/WIND/ICN; UNMAIN.RF = the
+unlock app's 10 cels). The "intro video" = MAIN.RF's cel 9 (the
+640x463 splash: "HOLLYWOOD HIGH — IT'S YOUR LIFE. WRITE IT. DIRECT
+IT. PRODUCE IT.") + cels 20..75 (56 uniform 402x368 frames — a
+CREDITS ROLL: adjacent-frame MSE 2.5k..3.4k with the text block
+changing per frame, one scene cut at 21→22). The port's audio
+library decoded clean through the EXISTING hwh_assets::snd — all
+568 `snd ` resources across SOUND1..5 (73 MB) at 22254 Hz. LANDED:
+`hwh-app --example intro` renders the sequence (splash 2.4s dwell +
+the roll at 6fps [VERIFY — the src2 timing law is not greppable in
+the census-annotated reconstruction]) to 584 PNG frames +
+readouts/wavs/intro/intro.mp4 (58s); `--example intro_audio`
+renders the three longest snd resources (SOUND3/1013 22.4s, /1011
+21.4s, /1016 18.9s — intro-music candidates) as WAVs beside it for
+the owner's ear. Gates: workspace 514/0/29, clippy 0.
