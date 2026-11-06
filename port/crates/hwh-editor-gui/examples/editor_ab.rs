@@ -54,6 +54,21 @@ fn write(path: &Path, fb: &Framebuffer, ui: &EditorUi) {
     println!("wrote {} ({ok})", path.display());
 }
 
+/// The ACTIVE-target stage ring (the owner's item-5 law) over the first
+/// resolved cast member — the same paint the app performs on its selected
+/// member.
+fn ring_selected(doc: &hwh_editor::PlayDoc, assets: &hwh_assets::Assets, ui: &EditorUi, stage: &mut hwh_host::Framebuffer) {
+    let Some(m) = doc.cast.iter().find(|m| m.design != 0) else { return };
+    let mut r = hwh_logic::CelResolver::new(assets);
+    let arm = m.facing != 0;
+    let pose = hwh_logic::cel_resolution::mood_pose_of(m.design, m.mood).unwrap_or(m.pose);
+    if let Some((mask, (ox, oy))) = r.actor_outline_mask(m.design, pose, arm, m.mood) {
+        let (wx, wy) =
+            hwh_host::placement::stage_to_window(i32::from(m.x) + ox, i32::from(m.y) + oy);
+        hwh_host::editor_ui::paint_stage_ring(stage, &mask, (wx, wy), 5, ui.green);
+    }
+}
+
 fn main() {
     let root = repo_root();
     let assets = Assets::open(&root).expect("assets");
@@ -96,7 +111,7 @@ fn main() {
     let profile_portrait_img = doc
         .cast
         .first()
-        .and_then(|m| resolver.portrait_icon(m.design, m.mood));
+        .and_then(|m| resolver.portrait_bust(m.design, m.mood));
 
     // The staged member's four poses (the first resolved design).
     let mut pose_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
@@ -182,12 +197,12 @@ fn main() {
         char_thumbs: char_refs.clone(),
         pose_thumbs: pose_refs.clone(),
         selected_pose: Some(2),
-        active_char: Some(0),
         script_lines: &lines,
         ..Default::default()
     };
     {
-        let (stage, _) = render_stage_index(&doc, &assets);
+        let (mut stage, _) = render_stage_index(&doc, &assets);
+        ring_selected(&doc, &assets, &ui, &mut stage);
         let mut fb = Framebuffer::new();
         ui.draw(&mut fb, &stage, &script_state, &sans, &serif, &mini);
         write(&out.join("editor-03.ab.png"), &fb, &ui);
@@ -324,12 +339,12 @@ fn main() {
         char_thumbs: char_refs.clone(),
         pose_thumbs: pose_refs.clone(),
         selected_pose: Some(2),
-        active_char: Some(0), // Larry = palette slot 0
         selected_char: Some(0),
         ..Default::default()
     };
     {
-        let (stage, _) = render_stage_index(&doc, &assets);
+        let (mut stage, _) = render_stage_index(&doc, &assets);
+        ring_selected(&doc, &assets, &ui, &mut stage);
         let mut fb = Framebuffer::new();
         ui.draw(&mut fb, &stage, &loaded_setup, &sans, &serif, &mini);
         write(&out.join("editor-13.ab.png"), &fb, &ui);

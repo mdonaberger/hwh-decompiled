@@ -768,8 +768,6 @@ impl EditorApp {
     /// only).
     fn chrome_state<'a>(&'a self, lines: &'a [ScriptLine<'a>]) -> EditorState<'a> {
         let sel_member = self.selected.and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
-        // The ACTIVE target's palette slot (the 5px green-outline law).
-        let active_char = sel_member.and_then(|m| self.thumbs.iter().position(|t| t.design == m.design));
         let name = sel_member.map_or("Narrator", |m| m.name.as_str());
         let mood_idx = sel_member.map(|m| m.mood).unwrap_or(9);
         // The member's OWN hobby (the ACTR word — HBBY id 1..29) drives the
@@ -806,7 +804,6 @@ impl EditorApp {
             selected_scene: self.chrome_scene_sel,
             char_thumbs: self.char_thumbs.iter().map(|o| o.as_ref()).collect(),
             selected_char: self.chrome_char_sel,
-            active_char,
             pose_thumbs: self.pose_thumbs.iter().map(|o| o.as_ref()).collect(),
             selected_pose: sel_member.map(|m| m.pose.clamp(0, 3) as usize),
             flip_on: false,
@@ -1116,7 +1113,7 @@ impl EditorApp {
                     .iter()
                     .find(|m| m.design == d)
                     .map_or(1, |m| m.mood.max(1));
-                let portrait = self.portrait_of(&mut resolver, d, mood);
+                let portrait = resolver.portrait_bust(d, mood);
                 self.portrait_cache.entry(d).or_insert(portrait);
             }
         }
@@ -1126,7 +1123,7 @@ impl EditorApp {
         }
         // The stage source: the theater compose (or the bare fill for an
         // empty doc — the scene-68 law).
-        let stage = if self.doc.stage_backdrop_cel().is_some() || !self.doc.cast.is_empty() {
+        let mut stage = if self.doc.stage_backdrop_cel().is_some() || !self.doc.cast.is_empty() {
             let (stage, _) = hwh_editor::render_stage_index(&self.doc, assets);
             stage
         } else {
@@ -1134,6 +1131,31 @@ impl EditorApp {
             stage.clear(hwh_host::compositor::CANVAS_FILL);
             stage
         };
+        // THE ACTIVE-TARGET RING (the owner's item-5 law): 5px #00FF00
+        // around the SELECTED actor's silhouette on the stage.
+        if let (Some(m), Some(ui)) = (
+            self.selected.and_then(|s| self.doc.cast.iter().find(|m| m.slot == s)),
+            self.editor_ui.as_ref(),
+        ) {
+            if m.design != 0 {
+                let arm = m.facing != 0;
+                // The stage's OWN pose law (the mood re-select) and the
+                // compositor's stage→window translation — the ring must
+                // hug the pixels the stage actually drew.
+                let pose =
+                    hwh_logic::cel_resolution::mood_pose_of(m.design, m.mood).unwrap_or(m.pose);
+                let mut resolver = hwh_logic::CelResolver::new(assets);
+                if let Some((mask, (ox, oy))) =
+                    resolver.actor_outline_mask(m.design, pose, arm, m.mood)
+                {
+                    let (wx, wy) = hwh_host::placement::stage_to_window(
+                        i32::from(m.x) + ox,
+                        i32::from(m.y) + oy,
+                    );
+                    hwh_host::editor_ui::paint_stage_ring(&mut stage, &mask, (wx, wy), 5, ui.green);
+                }
+            }
+        }
         let lines = self.chrome_lines();
         let state = self.chrome_state(&lines);
         let mut fb = hwh_host::Framebuffer::new();

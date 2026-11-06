@@ -59,14 +59,14 @@ pub const CEL_CHAR_OUT: i16 = 7; // "Blank Character Button Out" 80×48
 pub const CEL_CHAR_IN: i16 = 8; // "Blank Character Button In" 80×48
 
 // Sidebar oval buttons — dests template-matched on editor-01 (diff 19..33):
-pub const DEST_SCRIPT_BTN: (i32, i32) = (533, 12); // 904 scriptBtnUp 90×43
-pub const DEST_EDIT_SCENE_BTN: (i32, i32) = (534, 59); // 800 90×44
-pub const DEST_THEATER_BTN: (i32, i32) = (533, 103); // 912 90×44
-pub const DEST_SFX_BTN: (i32, i32) = (533, 180); // 918 25×35
-pub const DEST_PLAY_BTN: (i32, i32) = (562, 196); // 915 31×44
-pub const DEST_IDEA_BTN: (i32, i32) = (599, 180); // 921 25×35
-pub const DEST_TITLE_BTN: (i32, i32) = (533, 220); // 945 25×35
-pub const DEST_PRON_BTN: (i32, i32) = (599, 220); // 940 25×35
+pub const DEST_SCRIPT_BTN: (i32, i32) = (533, 5); // 904 scriptBtnUp 90×43 (owner's −7y overrule)
+pub const DEST_EDIT_SCENE_BTN: (i32, i32) = (534, 52); // 800 90×44
+pub const DEST_THEATER_BTN: (i32, i32) = (533, 96); // 912 90×44
+pub const DEST_SFX_BTN: (i32, i32) = (533, 173); // 918 25×35
+pub const DEST_PLAY_BTN: (i32, i32) = (562, 189); // 915 31×44
+pub const DEST_IDEA_BTN: (i32, i32) = (599, 173); // 921 25×35
+pub const DEST_TITLE_BTN: (i32, i32) = (533, 213); // 945 25×35
+pub const DEST_PRON_BTN: (i32, i32) = (599, 213); // 940 25×35
 /// The pressed (down) cel ids, same dests: 905/801/913/916/919/922/946/941.
 /// The disabled cels: 901/802/914/917/920/923/947/942.
 //
@@ -88,7 +88,7 @@ pub const POSE_WELLS: [(i32, i32, u32, u32); 4] = [
 /// rows 290/307 — the ab's 289/306 were one row high, the owner's "just
 /// slightly out of bounds"; name dropdown (3,290)-(160,307), mood
 /// (169,290)-(300,307) — the golden's border columns 169/300).
-pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (3, 290, 158, 18);
+pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (8, 290, 158, 18); // owner's +5x
 pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (169, 290, 132, 18);
 /// The role/hobby mini text lines above the mood dropdown (editor-03
 /// golden: "Slacker" / "ComicBooks" — the role singular and the hobby
@@ -165,17 +165,17 @@ pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
 ];
 
 /// Titles art cel 948 (505×254) dest — the owner's nudge LEFT 4 / UP 2.
-pub const DEST_DLG_TITLES: (i32, i32) = (11, 7);
+pub const DEST_DLG_TITLES: (i32, i32) = (9, 8); // golden-measured top edge
 /// The heading pen (canvas): BLACK "Titles" over the baked band.
 pub const TITLES_HEADING_PEN: (i32, i32) = (78, 45); // over the baked watermark
 pub const DLG_TITLES_BOXES: [(i32, i32, u32, u32); 2] = [(38, 56, 305, 167), (355, 56, 113, 167)];
 /// Measured live controls (canvas): title text area, label, seconds dropdown.
-pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (63, 94, 189, 57);
-pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (63, 184);
-pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (171, 183, 128, 18);
+pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (61, 95, 189, 57);
+pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (61, 185);
+pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (169, 184, 128, 18);
 pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
-    ("Cancel", 390, 131, 58, 19),
-    ("OK", 389, 176, 60, 25), // default ring outer rect
+    ("Cancel", 388, 132, 58, 19),
+    ("OK", 387, 177, 60, 25), // default ring outer rect
 ];
 
 /// Pronunciation art cel 943 (612×238) dest (e06 fit (15,14.5)).
@@ -620,10 +620,6 @@ pub struct EditorState<'a> {
     /// Cast thumbnails (7) and their selected index.
     pub char_thumbs: Vec<Option<&'a Im08Image>>,
     pub selected_char: Option<usize>,
-    /// The palette slot of the DOC-SELECTED member (the active target of
-    /// the play editor): that icon carries the 5px #00FF00 silhouette
-    /// outline (the owner's law) on top of the red picker frame.
-    pub active_char: Option<usize>,
     /// The staged member's four pose thumbnails + selected pose.
     pub pose_thumbs: Vec<Option<&'a Im08Image>>,
     pub selected_pose: Option<usize>,
@@ -669,7 +665,6 @@ impl<'a> Default for EditorState<'a> {
             selected_scene: None,
             char_thumbs: Vec::new(),
             selected_char: None,
-            active_char: None,
             pose_thumbs: Vec::new(),
             selected_pose: None,
             flip_on: false,
@@ -1041,14 +1036,7 @@ impl EditorUi {
             let _ = (CEL_CHAR_IN, CEL_CHAR_OUT);
             if let Some(Some(icon)) = state.char_thumbs.get(i) {
                 let (x, y, w, h) = CHARACTER_SLOT_INNER;
-                let ix = x + 83 * i as i32;
-                if state.active_char == Some(i) {
-                    // The owner's law: the ACTIVE target of the play
-                    // editor gets a 5px #00FF00 silhouette outline OUTSIDE
-                    // the character's own black outline.
-                    draw_silhouette_outline(fb, icon, ix, y, w, h, 5, self.green, &self.palette);
-                }
-                draw_scaled_fit(fb, icon, ix, y, w, h, &self.palette);
+                draw_scaled_fit(fb, icon, x + 83 * i as i32, y, w, h, &self.palette);
             }
             if sel {
                 frame_rect(fb, rect.0 - 1, rect.1 - 1, rect.2 + 2, rect.3 + 2, self.red);
@@ -1177,9 +1165,8 @@ impl EditorUi {
 
     fn draw_dialog_sfx(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
         self.dialog_backdrop(fb, 11, DEST_DLG_SFX, &DLG_SFX_BOXES);
-        // Erase the art's baked light heading, then the BLACK one
-        // (the owner's heading law) on a white chip.
-        fill_rect(fb, SFX_HEADING_PEN.0 - 4, SFX_HEADING_PEN.1 - 4, 156, 26, self.white);
+        // The owner's heading law: BLACK text straight on the art's own
+        // field — no backing chip.
         draw_text_bold(fb, sans, "Sound Effects", SFX_HEADING_PEN.0, SFX_HEADING_PEN.1, self.black);
         draw_text(fb, sans, "Category:", SFX_CATEGORY_LABEL.0, SFX_CATEGORY_LABEL.1, self.black);
         draw_mac_dropdown(
@@ -1220,7 +1207,6 @@ impl EditorUi {
 
     fn draw_dialog_titles(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 948, DEST_DLG_TITLES, &DLG_TITLES_BOXES);
-        fill_rect(fb, TITLES_HEADING_PEN.0 - 20, TITLES_HEADING_PEN.1 - 12, 96, 30, self.white);
         draw_text_bold(fb, sans, "Titles", TITLES_HEADING_PEN.0, TITLES_HEADING_PEN.1, self.black);
         // "Create a title:" label + the multi-line text input.
         draw_text(fb, sans, "Create a title:", 67, 78, self.black);
@@ -1886,94 +1872,61 @@ fn draw_composite_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: 
     blit_scaled_nearest(fb, cel, x0, y0, bw, bh, ox, oy, dw, dh);
 }
 
-/// The ACTIVE-TARGET outline (the owner's law): the icon's fitted
-/// silhouette dilated by `r` px and filled with the green slot, drawn
-/// UNDER the icon — a 5px #00FF00 band outside the character's own
-/// black outline. The fit geometry mirrors [`draw_scaled_fit`] (bbox
-/// fit, centered, capped at 1:1) so the outline hugs the drawn icon.
-#[allow(clippy::too_many_arguments)]
-fn draw_silhouette_outline(
-    fb: &mut Framebuffer,
-    icon: &Im08Image,
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
+/// THE ACTIVE-TARGET RING (the owner's law): a 5px #00FF00 band around
+/// the SELECTED actor's silhouette ON THE STAGE — the ring is the
+/// dilated mask MINUS the mask (the actor's own pixels are left
+/// untouched; only the backdrop around the figure turns green).
+pub fn paint_stage_ring(
+    stage: &mut Framebuffer,
+    mask: &Im08Image,
+    mask_origin: (i32, i32),
     r: i32,
     slot: u8,
-    _palette: &Palette,
 ) {
-    let cw = icon.width as usize;
-    let ch = icon.height as usize;
-    let mut mask = vec![false; cw * ch];
-    let (mut bx0, mut by0, mut bx1, mut by1) = (cw, ch, 0usize, 0usize);
-    for row in 0..ch {
-        for col in 0..cw {
-            if icon.pixels[row * cw + col] != 255 {
-                mask[row * cw + col] = true;
-                bx0 = bx0.min(col);
-                by0 = by0.min(row);
-                bx1 = bx1.max(col + 1);
-                by1 = by1.max(row + 1);
-            }
-        }
-    }
-    if bx1 <= bx0 {
-        return;
-    }
-    let bw = (bx1 - bx0) as f32;
-    let bh = (by1 - by0) as f32;
-    let scale = (w as f32 / bw).min(h as f32 / bh).min(1.0);
-    let dw = ((bw * scale).floor() as i32).max(1);
-    let dh = ((bh * scale).floor() as i32).max(1);
-    let ox = x + (w as i32 - dw) / 2;
-    let oy = y + (h as i32 - dh) / 2;
-    // The fitted mask + a square dilation of radius r, filled with slot.
-    let fw = dw + 2 * r;
-    let fh = dh + 2 * r;
+    let (mw, mh) = (mask.width as usize, mask.height as usize);
+    let opaque = |x: usize, y: usize| x < mw && y < mh && mask.pixels[y * mw + x] != 255;
+    let inside = |x: i32, y: i32| {
+        x >= 0 && y >= 0 && (x as usize) < mw && (y as usize) < mh
+    };
+    // Dilation by r via a work plane; then paint ring-only pixels.
+    let fw = mw as i32 + 2 * r;
+    let fh = mh as i32 + 2 * r;
     let mut dil = vec![false; (fw * fh) as usize];
-    for dy in 0..dh {
-        for dx in 0..dw {
-            // any opaque source under this dest px?
-            let sx0 = bx0 as i32 + ((dx as f32 / scale).floor() as i32);
-            let sx1 = bx0 as i32 + (((dx + 1) as f32 / scale).ceil() as i32 - 1);
-            let sy0 = by0 as i32 + ((dy as f32 / scale).floor() as i32);
-            let sy1 = by0 as i32 + (((dy + 1) as f32 / scale).ceil() as i32 - 1);
-            let mut on = false;
-            let mut sy = sy0;
-            while !on && sy <= sy1 {
-                let mut sx = sx0;
-                while !on && sx <= sx1 {
-                    if sx >= 0
-                        && sy >= 0
-                        && (sx as usize) < cw
-                        && (sy as usize) < ch
-                        && mask[sy as usize * cw + sx as usize]
-                    {
-                        on = true;
-                    }
-                    sx += 1;
-                }
-                sy += 1;
+    for y in 0..mh {
+        for x in 0..mw {
+            if !opaque(x, y) {
+                continue;
             }
-            if on {
-                for ddy in -r..=r {
-                    for ddx in -r..=r {
-                        let px = dx + r + ddx;
-                        let py = dy + r + ddy;
-                        if px >= 0 && py >= 0 && (px as usize) < fw as usize && (py as usize) < fh as usize {
-                            dil[py as usize * fw as usize + px as usize] = true;
-                        }
+            for ddy in -r..=r {
+                for ddx in -r..=r {
+                    let px = x as i32 + ddx + r;
+                    let py = y as i32 + ddy + r;
+                    if px >= 0 && py >= 0 && (px as usize) < fw as usize && (py as usize) < fh as usize {
+                        dil[py as usize * fw as usize + px as usize] = true;
                     }
                 }
             }
         }
     }
+    let (mx, my) = mask_origin;
+    let w = stage.width() as usize;
+    let h = stage.height();
+    let plane = stage.plane_mut();
     for row in 0..fh {
         for col in 0..fw {
-            if dil[row as usize * fw as usize + col as usize] {
-                set_px(fb, ox - r + col, oy - r + row, slot);
+            if !dil[row as usize * fw as usize + col as usize] {
+                continue;
             }
+            let sx = mx - r + col;
+            let sy = my - r + row;
+            if sx < 0 || sy < 0 || sx >= w as i32 || sy >= h as i32 {
+                continue;
+            }
+            // Ring only: skip the actor's own pixels.
+            if inside(sx - mx, sy - my) && opaque((sx - mx) as usize, (sy - my) as usize) {
+                continue;
+            }
+            plane[sy as usize * w + sx as usize] = slot;
         }
     }
 }

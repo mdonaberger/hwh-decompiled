@@ -513,3 +513,41 @@ unoccluded — flagged for the owner to check against the running
 original. Gates: workspace 514/0/29, clippy 0; the A/B set regenerated
 (8 surfaces — NEW editor-13: the loaded setup picker with the green
 active outline).
+
+## 2026-11-06 round 10 — the overruled nudges land, the ring moves to the stage
+
+The owner overruled the golden measurements; their calls executed as
+ruled: all seven sidebar buttons UP 7px (the ovals + the round cluster;
+hit map rides the consts), the Character name dropdown +5px right.
+The Titles dialog: dest to the GOLDEN-MEASURED (9,8) — its top edge
+sits beneath the 0..7 stage bevel — and the heading chips REMOVED
+(black bold text straight on the art's own striped field, both
+dialogs).
+
+THE RING MOVED TO THE PLAY SPACE (the owner's item-5 correction): the
+5px #00FF00 active-target outline now paints around the SELECTED
+ACTOR'S SILHOUETTE ON THE STAGE (`hwh-logic::actor_outline_mask`: the
+full layered composite of the staged pose/ARM family +
+`hwh-host::editor_ui::paint_stage_ring`: dilated mask minus mask, the
+actor's own pixels untouched). The picker-icon outline is GONE
+(`active_char` deleted) — the picker keeps only the golden's red tile
+frame. Two ring-placement laws discovered en route: the compositor
+translates layers by STAGE_ORIGIN (70,21) — the ring must map
+stage→window too — and the stage draws the MOOD-RE-SELECTED pose
+(`mood_pose_of`), not the doc's raw pose; the first cut ringed empty
+space 70px left of the actor.
+
+THE PROFILE BUST (item 4): `portrait_bust` — the same layered
+composite cropped to the UPPER HALF (60% band: head + torso to the
+belt), per the golden's head+vest framing.
+
+Tiffanie's doubled nose (item 2, repeated): re-verified at pixel level
+— the stage composes her ARMED family (facing 1 ≠ mat 0 → body 3152 +
+face 3154) and the armed stack STILL carries a rounded red blob at the
+snout base under the hat brim; the unarmed family (3102/3104) doubles
+worse. Larry's identical-law stack is clean. The engine's instruction-
+pinned law (MAIN16 1050) pairs these cels — requested an unoccluded
+screenshot of the original's hippie editor from the owner to settle
+whether the original masks the face piece for her design.
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated (8 surfaces).

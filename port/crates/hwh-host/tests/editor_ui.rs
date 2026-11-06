@@ -180,7 +180,7 @@ fn chrome_compose_lands_the_cels() {
     let cel904 = a.im08("MAIN", 904).expect("scriptBtnUp");
     let want = cel904.pixels[18 * cel904.width as usize + 37];
     let want = if want == 0 { 255 } else { want };
-    assert_eq!(fb.index(570, 30), Some(want), "script oval blitted");
+    assert_eq!(fb.index(570, 23), Some(want), "script oval blitted (dest −7y)");
 
     // Script mode: the pane band + white area replace the picker rows.
     let lines = [ScriptLine::Scene("in the bathroom."), ScriptLine::Sfx("bathroom"), ScriptLine::Speak("GUS", "Hello, GLM-5.3!")];
@@ -210,11 +210,11 @@ fn dialogs_draw_the_art_and_the_white_boxes() {
     let blank = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
     let st = EditorState { dialog: Dialog::Titles, ..Default::default() };
     ui.draw(&mut fb, &blank, &st, &sans, &serif, &mini);
-    // Titles white box1: cel placeholder (38,56) at dest (15,9) → (53,65).
-    assert_eq!(fb.index(53 + 5, 65 + 5), Some(ui.white), "titles box1 white");
+    // Titles white box1: cel placeholder (38,56) at dest (9,8) → (47,64).
+    assert_eq!(fb.index(47 + 5, 64 + 5), Some(ui.white), "titles box1 white");
     // The art's metal band survives between the boxes: cel 948's gap column
     // between box1 right (353) and box2 left (370) at dest (15,9).
-    assert_ne!(fb.index(15 + 350, 9 + 100), Some(ui.white), "metal gap between boxes");
+    assert_ne!(fb.index(9 + 350, 8 + 100), Some(ui.white), "metal gap between boxes");
     // Profile: the yellow Name field at (270+40,133+8).
     let mut fb3 = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
     fb3.plane_mut().fill(0);
@@ -231,14 +231,14 @@ fn dialogs_draw_the_art_and_the_white_boxes() {
 fn hit_test_routes_the_chrome() {
     let st = EditorState::default();
     // Sidebar ovals (editor-01 dests).
-    assert_eq!(hit_test(570, 30, &st), editor_ui::EditorHit::ScriptOval);
-    assert_eq!(hit_test(570, 80, &st), editor_ui::EditorHit::EditSceneOval);
-    assert_eq!(hit_test(570, 120, &st), editor_ui::EditorHit::TheaterOval);
-    assert_eq!(hit_test(575, 215, &st), editor_ui::EditorHit::PlayBtn);
-    assert_eq!(hit_test(545, 210, &st), editor_ui::EditorHit::SfxBtn);
-    assert_eq!(hit_test(610, 210, &st), editor_ui::EditorHit::IdeaBtn);
-    assert_eq!(hit_test(545, 235, &st), editor_ui::EditorHit::TitleBtn);
-    assert_eq!(hit_test(610, 235, &st), editor_ui::EditorHit::PronBtn);
+    assert_eq!(hit_test(570, 23, &st), editor_ui::EditorHit::ScriptOval);
+    assert_eq!(hit_test(570, 73, &st), editor_ui::EditorHit::EditSceneOval);
+    assert_eq!(hit_test(570, 113, &st), editor_ui::EditorHit::TheaterOval);
+    assert_eq!(hit_test(575, 208, &st), editor_ui::EditorHit::PlayBtn);
+    assert_eq!(hit_test(545, 203, &st), editor_ui::EditorHit::SfxBtn);
+    assert_eq!(hit_test(610, 203, &st), editor_ui::EditorHit::IdeaBtn);
+    assert_eq!(hit_test(545, 228, &st), editor_ui::EditorHit::TitleBtn);
+    assert_eq!(hit_test(610, 228, &st), editor_ui::EditorHit::PronBtn);
     // The stage panel maps interior coords.
     assert_eq!(
         hit_test(300, 100, &st),
