@@ -219,18 +219,18 @@ pub const DEST_DLG_PROFILE: (i32, i32) = (12, 274);
 pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
 /// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
 /// cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (47, 295, 158, 128); // the ART's full slot panel: cel (35,38) 158x130 + dest
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (47, 309, 158, 128); // the ART's full slot panel + the owner's +14y
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
-pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 296, 178, 18);
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 310, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
 pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
-pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 301);
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 315);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
 pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 310, 70, 18),
-    ("Cancel", 498, 349, 70, 17),
-    ("OK", 495, 387, 75, 19), // default
+    ("Speak", 498, 324, 70, 18),
+    ("Cancel", 498, 363, 70, 17),
+    ("OK", 495, 401, 75, 19), // default
 ];
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -1452,8 +1452,8 @@ impl EditorUi {
             }
         }
         // The dotted separator (rides the dialog dest).
-        let mut y = 303;
-        while y < 413 {
+        let mut y = 317;
+        while y < 427 {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }
