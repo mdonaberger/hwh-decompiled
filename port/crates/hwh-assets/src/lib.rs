@@ -20,6 +20,7 @@ pub mod png;
 pub mod region;
 pub mod rf;
 pub mod snd;
+pub mod sfx;
 pub mod soundclock;
 pub mod text;
 pub mod tnr14_adv;

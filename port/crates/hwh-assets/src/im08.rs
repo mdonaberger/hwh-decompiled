@@ -32,6 +32,7 @@ use crate::byter;
 use crate::packbits;
 use crate::region::QdRegion;
 
+#[derive(Clone)]
 pub struct Im08Image {
     pub width: u32,
     pub height: u32,

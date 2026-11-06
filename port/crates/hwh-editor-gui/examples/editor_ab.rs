@@ -1,18 +1,29 @@
 //! The editor-chrome A/B: composes the pixel-exact editor canvas with a
 //! loaded play and archives the PNGs beside the golden captures
-//! (golden/editor-portion/reference/editor-{01,03,05,09}.ab.png).
+//! (golden/editor-portion/reference/editor-{01,03,05,09,04,10}.ab.png).
 //!
-//! Four states:
-//!   • editor-01 — the empty Setup surface (picker rows, blank strip);
-//!   • editor-03 — the script pane (hippie's first lines, the staged cast);
-//!   • editor-05 — the Titles dialog over the stage;
-//!   • editor-09 — the mood menu open at the strip (the editor-09 law).
+//! Six states:
+//!   • editor-01 — the empty Setup surface (POPULATED picker rows, blank
+//!     strip, the sidebar ovals' teal wells);
+//!   • editor-03 — the script pane (hippie's first lines, the staged cast,
+//!     word-wrapped at the pane width);
+//!   • editor-05 — the Titles dialog over the stage (white stripe field,
+//!     rounded white boxes, bold buttons);
+//!   • editor-09 — the mood menu open at the strip (the editor-09 law —
+//!     unchanged per the owner);
+//!   • editor-04 — the Sound Effects dialog (Category "Animals" + the
+//!     sound list from the sndF census, row 3 selected);
+//!   • editor-10 — the Character Profile dialog (the Gus portrait
+//!     composite + the Name/Role/Hobby/Voice fields).
 //!
 //! Run: cargo run --release -p hwh-editor-gui --example editor_ab
 
 use hwh_assets::{Assets, GlyphAtlas};
 use hwh_editor::{render_stage_index, PlayDoc};
-use hwh_host::editor_ui::{EditorState, EditorUi, MenuState, Pane, ScriptLine, MOODS};
+use hwh_host::editor_ui::{
+    portrait_composite, strip_mini_text, EditorState, EditorUi, MenuState, Pane, ScriptLine, MOODS,
+    ROLES, HOBBIES, DEFAULT_SCENE_PICKER,
+};
 use hwh_host::Framebuffer;
 use std::path::{Path, PathBuf};
 
@@ -53,17 +64,33 @@ fn main() {
     let out = root.join("golden/editor-portion/reference");
     std::fs::create_dir_all(&out).ok();
 
-    // ---- state 1: editor-01, the empty Setup surface -----------------------
-    // The empty doc's stage = the bare canvas fill (the scene-68 law).
-    let empty = EditorState {
-        name_text: "Narrator",
-        ..Default::default()
-    };
-    let mut stage = Framebuffer::new();
-    stage.clear(hwh_host::compositor::CANVAS_FILL);
-    let mut fb = Framebuffer::new();
-    ui.draw(&mut fb, &stage, &empty, &sans, &serif, &mini);
-    write(&out.join("editor-01.ab.png"), &fb, &ui);
+    let mut resolver = hwh_logic::CelResolver::new(&assets);
+
+    // ---- the picker art (the owner's populate law) -------------------------
+    // Scene slots: the six consecutive backdrops the golden shows
+    // (DEFAULT_SCENE_PICKER = rows 35..40), area-average squeezed.
+    let mut scene_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
+    for id in DEFAULT_SCENE_PICKER {
+        scene_thumbs.push(resolver.scene_backdrop(id));
+    }
+    // Character slots: the demo cast's first seven designs' face+eye+mouth
+    // composites (ACTR 11..17 = Gus, Lilly, Matt, Jenny, Susan, Gary, Ruth
+    // — the golden slot order), 1:1 head crops.
+    let mut char_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
+    for d in 11..=17u32 {
+        let face = resolver.actor_face_cel(d, 0, false).map(|c| c.image);
+        let Some(face) = face else {
+            char_thumbs.push(None);
+            continue;
+        };
+        let eye = resolver.actor_eye_cel(d, 0, false, 0).map(|c| c.image);
+        let mouth = resolver
+            .actor_mouth_cel_set(d, 0, false, 0, 0, false)
+            .map(|c| c.image);
+        char_thumbs.push(Some(portrait_composite(&face, eye.as_ref(), mouth.as_ref())));
+    }
+    // The Gus composite doubles as the profile portrait.
+    let gus_portrait = char_thumbs[0].clone();
 
     // ---- the loaded play (hippie; a bare doc as the fallback) --------------
     let play_path = root.join("example hhi/hippie.hhi");
@@ -73,20 +100,6 @@ fn main() {
         .map(|p| PlayDoc::from_play(&p).with_designs(&assets))
         .unwrap_or_else(|| PlayDoc::new().with_designs(&assets));
 
-    let mut resolver = hwh_logic::CelResolver::new(&assets);
-    // Scene thumbnails: the six backdrops of the doc's row space.
-    let mut scene_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
-    for k in 0..6u32 {
-        scene_thumbs.push(resolver.scene_backdrop(doc.scene_row as u32 * 10 + k));
-    }
-    // Character thumbnails: the first seven cast designs' stance cels.
-    let mut char_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
-    for d in doc.cast.iter().map(|m| m.design).take(7) {
-        char_thumbs.push(resolver.actor_cel(d, 0, false).map(|c| c.image));
-    }
-    while char_thumbs.len() < 7 {
-        char_thumbs.push(None);
-    }
     // The staged member's four poses (the first resolved design).
     let mut pose_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     if let Some(m) = doc.cast.iter().find(|m| m.design != 0) {
@@ -103,6 +116,20 @@ fn main() {
         char_thumbs.iter().map(|o| o.as_ref()).collect();
     let pose_refs: Vec<Option<&hwh_assets::Im08Image>> =
         pose_thumbs.iter().map(|o| o.as_ref()).collect();
+
+    // ---- state 1: editor-01, the empty Setup surface -----------------------
+    // The empty doc's stage = the bare canvas fill (the scene-68 law).
+    let empty = EditorState {
+        name_text: "Narrator",
+        scene_thumbs: scene_refs.clone(),
+        char_thumbs: char_refs.clone(),
+        ..Default::default()
+    };
+    let mut stage = Framebuffer::new();
+    stage.clear(hwh_host::compositor::CANVAS_FILL);
+    let mut fb = Framebuffer::new();
+    ui.draw(&mut fb, &stage, &empty, &sans, &serif, &mini);
+    write(&out.join("editor-01.ab.png"), &fb, &ui);
 
     // ---- state 2: editor-03, the script pane --------------------------------
     let lines: Vec<ScriptLine> = doc
@@ -128,12 +155,15 @@ fn main() {
         .map(|m| m.name.clone())
         .unwrap_or_else(|| "Gus".to_string());
     let name = name_owned.as_str();
+    let mini_pair = strip_mini_text(ROLES[10].0, HOBBIES[7].2);
+    let mini_role = mini_pair.0.as_str();
+    let mini_hobby = mini_pair.1.as_str();
     let script_state = EditorState {
         pane: Pane::Script,
         strip_loaded: true,
         name_text: name,
         mood_text: Some(MOODS[9]), // mischievous — the e03 state
-        mini_text: Some(("slacker", "comic books")),
+        mini_text: Some((mini_role, mini_hobby)),
         scene_thumbs: scene_refs.clone(),
         char_thumbs: char_refs.clone(),
         pose_thumbs: pose_refs.clone(),
@@ -155,7 +185,7 @@ fn main() {
         strip_loaded: true,
         name_text: name,
         mood_text: Some(MOODS[9]),
-        mini_text: Some(("slacker", "comic books")),
+        mini_text: Some((mini_role, mini_hobby)),
         pose_thumbs: pose_refs.clone(),
         script_lines: &lines,
         ..Default::default()
@@ -173,7 +203,7 @@ fn main() {
         strip_loaded: true,
         name_text: name,
         mood_text: Some(MOODS[9]),
-        mini_text: Some(("slacker", "comic books")),
+        mini_text: Some((mini_role, mini_hobby)),
         pose_thumbs: pose_refs.clone(),
         script_lines: &lines,
         menu: Some(MenuState {
@@ -192,6 +222,53 @@ fn main() {
         let mut fb = Framebuffer::new();
         ui.draw(&mut fb, &stage, &menu_state, &sans, &serif, &mini);
         write(&out.join("editor-09.ab.png"), &fb, &ui);
+    }
+
+    // ---- state 5: editor-04, the Sound Effects dialog -----------------------
+    // The sound list = the MAIN.RF sndF census (hwh-assets::sfx), the
+    // golden's row 3 selected.
+    let sfx_state = EditorState {
+        pane: Pane::Script,
+        dialog: hwh_host::editor_ui::Dialog::SoundEffects,
+        strip_loaded: true,
+        name_text: name,
+        mood_text: Some(MOODS[9]),
+        mini_text: Some((mini_role, mini_hobby)),
+        pose_thumbs: pose_refs.clone(),
+        script_lines: &lines,
+        selected_sound: Some(3),
+        ..Default::default()
+    };
+    {
+        let (stage, _) = render_stage_index(&doc, &assets);
+        let mut fb = Framebuffer::new();
+        ui.draw(&mut fb, &stage, &sfx_state, &sans, &serif, &mini);
+        write(&out.join("editor-04.ab.png"), &fb, &ui);
+    }
+
+    // ---- state 6: editor-10, the Character Profile dialog -------------------
+    let profile_state = EditorState {
+        pane: Pane::Script,
+        dialog: hwh_host::editor_ui::Dialog::Profile,
+        strip_loaded: true,
+        name_text: name,
+        mood_text: Some(MOODS[9]),
+        mini_text: Some((mini_role, mini_hobby)),
+        pose_thumbs: pose_refs.clone(),
+        script_lines: &lines,
+        profile_name: "Gus",
+        profile_role: 10, // slacker
+        profile_hobby: 7, // comic books
+        profile_voice: "husky male",
+        profile_portrait: gus_portrait.as_ref(),
+        profile_is_narrator: false,
+        ..Default::default()
+    };
+    {
+        let (stage, _) = render_stage_index(&doc, &assets);
+        let mut fb = Framebuffer::new();
+        ui.draw(&mut fb, &stage, &profile_state, &sans, &serif, &mini);
+        write(&out.join("editor-10.ab.png"), &fb, &ui);
     }
 
     // A hit-test pass over the script surface (the interaction map smoke).

@@ -25,7 +25,7 @@
 // noise phase, the ±1 px of the 2× resample slop).
 #![allow(dead_code)]
 
-use crate::blit::blit_indices;
+use crate::blit::{blit_indices, blit_ui_indices};
 use crate::framebuffer::{Framebuffer, Palette};
 use hwh_assets::{GlyphAtlas, Im08Image};
 
@@ -74,15 +74,6 @@ pub const DEST_PRON_BTN: (i32, i32) = (599, 220); // 940 25×35
 /// cell borders align with cel 903's 163.5/297/325 at x-offset +6).
 pub const DEST_CHAR_STRIP: (i32, i32) = (6, 262);
 
-/// The flip / action cels into the strip's wells (flip cell cel-x 521..557,
-/// action 558..627, + dest (6,262); cels 924/927 are 54×48).
-pub const DEST_FLIP: (i32, i32) = (527, 262);
-pub const DEST_ACTION: (i32, i32) = (564, 262);
-pub const CEL_FLIP_UP: i16 = 924;
-pub const CEL_FLIP_DOWN: i16 = 925;
-pub const CEL_ACTION_UP: i16 = 927;
-pub const CEL_ACTION_DOWN: i16 = 928;
-
 /// The four pose wells inside cel 903 (borders at cel-x 325,374,423,472,521
 /// — pitch 49) at dest (6,262): interior rects.
 pub const POSE_WELLS: [(i32, i32, u32, u32); 4] = [
@@ -93,13 +84,34 @@ pub const POSE_WELLS: [(i32, i32, u32, u32); 4] = [
 ];
 
 /// The strip's dropdown cells (cel-x: name 0..163, mood 164..296, + dest):
-/// the dropdowns draw at the cells' lower band (editor-03: borders rows
-/// 289/307, name dropdown (3,289)-(161,307), mood (168,289)-(300,307)).
-pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (3, 289, 158, 18);
-pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (168, 289, 132, 18);
-/// The role/hobby mini text lines above the mood dropdown (editor-02/03:
-/// "Slacker" / "ComicBooks" at the mood cell's top; helv-10px face).
+/// the dropdowns draw at the cells' lower band (editor-03 golden: border
+/// rows 290/307 — the ab's 289/306 were one row high, the owner's "just
+/// slightly out of bounds"; name dropdown (3,290)-(160,307), mood
+/// (169,290)-(300,307) — the golden's border columns 169/300).
+pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (3, 290, 158, 18);
+pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (169, 290, 132, 18);
+/// The role/hobby mini text lines above the mood dropdown (editor-03
+/// golden: "Slacker" / "ComicBooks" — the role singular and the hobby
+/// short form, first letters capitalized, the hobby's spaces removed;
+/// [`strip_mini_text`] builds the pair). helv-10px face.
 pub const ROLE_HOBBY_TEXT: (i32, i32) = (176, 268);
+
+/// The flip / action wells are BAKED into the loaded strip cel 903 (the
+/// golden e03 carries the red arrow + the tumbling kid at the strip's own
+/// positions: arrow canvas 532..559, kid 566..628). The cels 924/927 are a
+/// DIFFERENT rendering (anchors (527,216)/(580,216) in a foreign 216-row
+/// layout; their kid art is 23 rows tall vs the baked 42) — blitting them
+/// over the strip clipped the arrow head and drew a misaligned kid. The
+/// up-state draws NOTHING here; the pressed cels 925/928 draw at the
+/// baked well anchors ((527,262)/(580,262) — the cel anchors' x + the
+/// strip's 262 row) when the interaction layer asks [INFERENCE: the
+/// corpus goldens never show the pressed states].
+pub const DEST_FLIP: (i32, i32) = (527, 262);
+pub const DEST_ACTION: (i32, i32) = (580, 262);
+pub const CEL_FLIP_UP: i16 = 924;
+pub const CEL_FLIP_DOWN: i16 = 925;
+pub const CEL_ACTION_UP: i16 = 927;
+pub const CEL_ACTION_DOWN: i16 = 928;
 
 /// The setup picker panel dest (editor-01 slot lattice: cel slot border
 /// (13,20) ↔ screenshot (62,723) → canvas (0,313); interior bottom lands on
@@ -370,9 +382,80 @@ pub const CAST_NAMES: [&str; 13] = [
     "Stella", "Anna", "Ed",
 ];
 
-/// The SFX dialog's category list (editor-04 shows "Animals"; the full
-/// categories are the TEXT resources — the drawn v0 list carries the
-/// captured rows verbatim).
+/// The editor-01 scene picker's six backdrops — the golden's slots MSE/structure-match
+/// MAIN.RF scene backdrops 350/360/370/380/390/400 (bathroom, arcade,
+/// diner, living room, its night twin, kitchen — six consecutive rows
+/// starting at the SCENES2 stem head), so the new/empty doc's picker page
+/// is rows 35..40.
+pub const DEFAULT_SCENE_PICKER: [u32; 6] = [350, 360, 370, 380, 390, 400];
+
+/// The SFX dialog's sound list = the Animals category of MAIN.RF `sndF` 0
+/// (the sound table: category pstring + 58 sound entries; parsed by
+/// [`hwh_assets::sfx::sndf_animals`]). The editor-04 golden's six visible
+/// rows are its head — pinned byte-verbatim below.
+pub const SFX_ANIMALS: [&str; 58] = [
+    "bluebird",
+    "camel grunt #1",
+    "camel grunt #2",
+    "canary #1",
+    "canary #2",
+    "cardinal",
+    "cat meow #1",
+    "cat meow #2",
+    "cat whine",
+    "cat yowling #1",
+    "cat yowling #2",
+    "chicken #1",
+    "chicken #2",
+    "cow moo #1",
+    "cow moo #2",
+    "cow mooing",
+    "coyote howl",
+    "crickets",
+    "crow #1",
+    "crow #2",
+    "dog barking",
+    "dog howling",
+    "large dog barking",
+    "large dog barks 3 times",
+    "large dog growls",
+    "small dog barks #1",
+    "small dog barks #2",
+    "small dog barks 3 times",
+    "donkey braying",
+    "elephant trumpeting #1",
+    "elephant trumpeting #2",
+    "fly flies by",
+    "frog ribbit #1",
+    "frog ribbit #2",
+    "goat baa",
+    "hawk",
+    "hornet flies by",
+    "horse neigh #1",
+    "horse neigh #2",
+    "insect buzzing",
+    "leopard growl",
+    "lion roar",
+    "loon crying",
+    "meadowlark singing",
+    "monkey chattering #1",
+    "monkey chattering #2",
+    "owl #1",
+    "owl #2",
+    "pig snort #1",
+    "pig snort #2",
+    "rattlesnake rattling",
+    "robin",
+    "rooster",
+    "sheep baa",
+    "sparrow",
+    "turkey",
+    "whipporwill",
+    "woodpecker",
+];
+
+/// The SFX dialog's category list (editor-04 shows "Animals"; the drawn
+/// list carries the captured rows verbatim = [`SFX_ANIMALS`]'s head).
 pub const SFX_CATEGORIES: [&str; 6] = [
     "bluebird",
     "camel grunt #1",
@@ -751,6 +834,11 @@ impl EditorUi {
     }
 
     /// The right sidebar: the cel-952 well panel + the eight oval buttons.
+    /// The button cels' exterior black is their 255 filler (the Im08 mask)
+    /// — blitted skip-255 so cel 952's own baked oval recesses + the teal
+    /// speckle show through (the golden; opaque blits blackened the whole
+    /// well = the owner's editor-01 complaint). The label ink rides the
+    /// engine translate (source 0 → plane 255 black).
     fn draw_sidebar(&self, fb: &mut Framebuffer, state: &EditorState) {
         if let Some(cel) = self.cel(CEL_SIDEBAR) {
             blit_indices(fb, &cel.pixels, cel.width, cel.height, 510, 0, None);
@@ -764,7 +852,7 @@ impl EditorUi {
         let _ = &top;
         let draw = |fb: &mut Framebuffer, ui: &Self, id: i16, dest: (i32, i32)| {
             if let Some(cel) = ui.cel(id) {
-                blit_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, None);
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, Some(255));
             }
         };
         // Draw the up-state cels (the v0 chrome is a static view: pressed
@@ -785,38 +873,47 @@ impl EditorUi {
         if let Some(cel) = self.cel(strip) {
             blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_CHAR_STRIP.0, DEST_CHAR_STRIP.1, None);
         }
+        // The bold "Character" label sits at the name cell's top in BOTH
+        // states (editor-01 and editor-03 goldens).
+        draw_text_bold(fb, mini, "Character", 22, 264, self.black);
         if !state.strip_loaded {
-            // The placeholder texts (editor-01: bold "Character" over the
-            // selected cast name "Narrator" in the name cell).
-            draw_text(fb, mini, "Character", 22, 264, self.black);
+            // The placeholder name text (editor-01: the selected cast name
+            // "Narrator" under the label).
             draw_text(fb, sans, state.name_text, 22, 283, self.black);
         }
         if state.strip_loaded {
-            // Flip / action art into their wells.
-            let flip = if state.flip_on { CEL_FLIP_DOWN } else { CEL_FLIP_UP };
-            let action = if state.action_on { CEL_ACTION_DOWN } else { CEL_ACTION_UP };
-            if let Some(cel) = self.cel(flip) {
-                blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_FLIP.0, DEST_FLIP.1, None);
+            // Flip / action: the up-state art is BAKED into cel 903 (see
+            // DEST_ACTION) — draw only the pressed overlay when asked.
+            if state.flip_on {
+                if let Some(cel) = self.cel(CEL_FLIP_DOWN) {
+                    blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_FLIP.0, DEST_FLIP.1, Some(255));
+                }
             }
-            if let Some(cel) = self.cel(action) {
-                blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_ACTION.0, DEST_ACTION.1, None);
+            if state.action_on {
+                if let Some(cel) = self.cel(CEL_ACTION_DOWN) {
+                    blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_ACTION.0, DEST_ACTION.1, Some(255));
+                }
             }
-            // Pose thumbnails on the light-blue wells; selected gets the red
-            // border (editor-03: the third pose outlined red).
+            // Pose thumbnails on the light-blue wells: the pose cel's HEAD
+            // band (the top ~70% of its opaque art) at nearest sampling —
+            // the golden thumb shows the figure's head + shoulders with the
+            // 1px index-0 ink surviving (the owner's outline law), not the
+            // washed full-body squeeze. Selected gets the red border
+            // (editor-03: the third pose outlined red).
             for (i, well) in POSE_WELLS.iter().enumerate() {
                 let sel = state.selected_pose == Some(i);
                 fill_rect(fb, well.0, well.1, well.2, well.3, self.blue);
                 if let Some(Some(cel)) = state.pose_thumbs.get(i) {
-                    draw_scaled_fit(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
+                    draw_head_thumb(fb, cel, well.0, well.1, well.2, well.3);
                 }
                 if sel {
                     frame_rect(fb, well.0 - 1, well.1 - 1, well.2 + 2, well.3 + 2, self.red);
                 }
             }
-            // The name + mood dropdowns.
-            draw_mac_dropdown(fb, NAME_DROPDOWN, state.name_text, self.white, self.black, sans);
+            // The name + mood dropdowns (bold label, ▼ chip, drop shadow).
+            draw_mac_dropdown(fb, NAME_DROPDOWN, state.name_text, self.white, self.black, sans, true);
             if let Some(mood) = state.mood_text {
-                draw_mac_dropdown(fb, MOOD_DROPDOWN, mood, self.white, self.black, sans);
+                draw_mac_dropdown(fb, MOOD_DROPDOWN, mood, self.white, self.black, sans, true);
             }
             // The role/hobby mini text (two lines above the mood dropdown).
             if let Some((role, hobby)) = state.mini_text {
@@ -830,6 +927,10 @@ impl EditorUi {
 
     /// The setup picker: cel 953 + the scene/cast thumbnails + selection
     /// frames (the In/Out blank-button cels are the selection states).
+    /// Scene thumbs = squeezed backdrops (area-average, no thin ink to
+    /// lose); cast thumbs = the face+eye+mouth composite's HEAD crop at
+    /// 1:1 — the golden slots show the bust with white margins either side,
+    /// the hair at the slot top, the chin/collar cut by the slot bottom.
     fn draw_setup_panel(&self, fb: &mut Framebuffer, state: &EditorState) {
         if let Some(cel) = self.cel(CEL_SETUP_PANEL) {
             blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_SETUP_PANEL.0, DEST_SETUP_PANEL.1, None);
@@ -855,7 +956,7 @@ impl EditorUi {
             let _ = (CEL_CHAR_IN, CEL_CHAR_OUT);
             if let Some(Some(cel)) = state.char_thumbs.get(i) {
                 let (x, y, w, h) = CHARACTER_SLOT_INNER;
-                draw_scaled_fit(fb, cel, x + 83 * i as i32, y, w, h, &self.palette);
+                draw_head_crop(fb, cel, x + 83 * i as i32, y, w, h);
             }
             if sel {
                 frame_rect(fb, rect.0 - 1, rect.1 - 1, rect.2 + 2, rect.3 + 2, self.red);
@@ -863,35 +964,41 @@ impl EditorUi {
         }
     }
 
-    /// The script pane: the top band, white area, serif text, scrollbar.
+    /// The script pane: the top band, white area, serif text (WORD-WRAPPED
+    /// at the pane's content width — the owner's editor-03 law; lines
+    /// breaking cleanly instead of running under the scrollbar), scrollbar.
     fn draw_script_pane(&self, fb: &mut Framebuffer, state: &EditorState, serif: &GlyphAtlas, mini: &GlyphAtlas) {
         let (bx, by, bw, bh) = SCRIPT_TOP_BAND;
         fill_rect(fb, bx, by, bw, bh, self.black);
         let (tx, ty, tw, th) = SCRIPT_TEXT_AREA;
         fill_rect(fb, tx - 3, ty - 3, tw + 9, th + 3, self.black); // the left/bottom border mass
         fill_rect(fb, tx, ty, tw, th, self.white);
-        // Text lines.
+        // The pane's content width: from the pen to the area's right edge
+        // minus a word of padding (the golden never touches the scrollbar).
+        let right = tx + tw as i32 - 8;
         let mut y = ty + (SCRIPT_TEXT_PEN.1 - SCRIPT_TEXT_AREA.1);
+        let pitch = SCRIPT_LINE_PITCH;
         for line in state.script_lines {
             match line {
                 ScriptLine::Scene(s) => {
                     let px = SCRIPT_TEXT_PEN.0 - 4;
+                    let rest = px + serif_width(serif, "SCENE:") + 4;
                     draw_text(fb, serif, "SCENE:", px, y, self.black);
-                    draw_text(fb, serif, s, px + serif_width(serif, "SCENE:") + 4, y, self.black);
+                    y = draw_wrapped(fb, serif, s, rest, y, right, pitch, self.black);
                 }
                 ScriptLine::Sfx(s) => {
                     let px = SCRIPT_TEXT_PEN.0 + SCRIPT_SFX_INDENT;
                     let text = format!("(SFX: {s})");
-                    draw_text(fb, serif, &text, px, y, self.black);
+                    y = draw_wrapped(fb, serif, &text, px, y, right, pitch, self.black);
                 }
                 ScriptLine::Speak(who, s) => {
                     let px = SCRIPT_TEXT_PEN.0 - 4;
                     let prefix = format!("{who}:");
+                    let rest = px + serif_width(serif, &prefix) + 5;
                     draw_text(fb, serif, &prefix, px, y, self.black);
-                    draw_text(fb, serif, s, px + serif_width(serif, &prefix) + 5, y, self.black);
+                    y = draw_wrapped(fb, serif, s, rest, y, right, pitch, self.black);
                 }
             }
-            y += SCRIPT_LINE_PITCH;
         }
         // Scrollbar: trough + lavender thumb + two square arrows at bottom.
         let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
@@ -923,14 +1030,18 @@ impl EditorUi {
     // ---- dialogs ----------------------------------------------------------
 
     /// One dialog's backdrop: the art cel + the metal fill over its black
-    /// placeholders + the white boxes ([INFERENCE]: the placeholder region
-    /// under the measured white boxes shows metal in the golden captures —
-    /// the Win16 placeholder rects are 18 px wider than the Mac's drawn
-    /// boxes, so the placeholder is tiled with the art's own metal band
-    /// first, then the measured white box draws).
+    /// placeholders + the white boxes. THE UI PALETTE LAW: the art blits
+    /// through [`blit_ui_indices`] — source 0 stays slot 0 (the stripe
+    /// field's WHITE surface, realized[0] = white; the engine ink translate
+    /// blackened it into the fat bars the owner flagged), source 255 (the
+    /// white-box placeholders) is skipped and gets tiled with the art's own
+    /// top metal band, then the measured white boxes draw on top
+    /// ([INFERENCE]: the placeholder region under the measured white boxes
+    /// shows metal in the golden captures — the Win16 placeholder rects are
+    /// ~18 px wider than the Mac's drawn boxes).
     fn dialog_backdrop(&self, fb: &mut Framebuffer, cel_id: i16, dest: (i32, i32), boxes: &[(i32, i32, u32, u32)]) {
         let Some(cel) = self.cel(cel_id) else { return };
-        blit_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, None);
+        blit_ui_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, Some(255));
         // Tile the art's own top metal band (rows 0..14, full width) over
         // the whole placeholder area, then draw the white boxes.
         for &(bx, by, bw, bh) in boxes {
@@ -947,11 +1058,12 @@ impl EditorUi {
                     let px = ax + col as i32;
                     let py = ay + row as i32;
                     if px >= 0 && py >= 0 && px < fw as i32 && py < fh {
-                        plane[py as usize * fw + px as usize] = if v == 0 { 255 } else { v };
+                        plane[py as usize * fw + px as usize] = v;
                     }
                 }
             }
             fill_rect(fb, ax, ay, bw, bh, self.white);
+            frame_round_rect(fb, ax, ay, bw, bh, self.black);
         }
     }
 
@@ -965,13 +1077,15 @@ impl EditorUi {
             self.white,
             self.black,
             sans,
+            false,
         );
-        // The list box + rows + selection.
+        // The list box + rows + selection (the Animals sounds, first six
+        // visible; the golden highlights row 3).
         let (lx, ly, lw, lh) = SFX_LIST_BOX;
         fill_rect(fb, lx, ly, lw, lh, self.white);
         frame_rect(fb, lx, ly, lw, lh, self.black);
-        let rows = SFX_CATEGORIES.len().min(SFX_LIST_ROWS as usize);
-        for (i, cat) in SFX_CATEGORIES.iter().take(rows).enumerate() {
+        let rows = SFX_ANIMALS.len().min(SFX_LIST_ROWS as usize);
+        for (i, cat) in SFX_ANIMALS.iter().take(rows).enumerate() {
             let ry = ly + 2 + i as i32 * SFX_LIST_PITCH;
             if state.selected_sound == Some(i) {
                 fill_rect(fb, lx + 2, ry, lw - SFX_LIST_SCROLLBAR.2 - 3, SFX_LIST_PITCH as u32, self.yellow);
@@ -988,7 +1102,7 @@ impl EditorUi {
             frame_rect(fb, cx + 1, ay, cw - 2, 13, self.black);
         }
         for (label, bx, by, bw, bh) in DLG_SFX_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
         }
     }
 
@@ -1004,9 +1118,9 @@ impl EditorUi {
         }
         draw_text(fb, sans, "Title on screen:", TITLES_ON_SCREEN_LABEL.0, TITLES_ON_SCREEN_LABEL.1, self.black);
         let dur = TITLE_DURATIONS.get(state.title_duration).copied().unwrap_or(TITLE_DURATIONS[0]);
-        draw_mac_dropdown(fb, TITLES_SECONDS_DROPDOWN, dur, self.white, self.black, sans);
+        draw_mac_dropdown(fb, TITLES_SECONDS_DROPDOWN, dur, self.white, self.black, sans, true);
         for (label, bx, by, bw, bh) in DLG_TITLES_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
         }
     }
 
@@ -1031,7 +1145,7 @@ impl EditorUi {
         }
         draw_text(fb, sans, "Change All", cx + cw as i32 + 6, cy + 1, self.black);
         for (label, bx, by, bw, bh) in DLG_PRON_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
         }
     }
 
@@ -1040,7 +1154,7 @@ impl EditorUi {
         // The story text (wrapped at the box interior).
         wrap_text(fb, mini, state.idea_text, IDEA_STORY_PEN.0, IDEA_STORY_PEN.1, 330, self.black);
         for (label, bx, by, bw, bh) in IDEA_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), false, &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), false, &self.btn_colors(), sans, true);
         }
         // The dotted separator.
         let mut x = 440;
@@ -1049,20 +1163,21 @@ impl EditorUi {
             x += 3;
         }
         for (label, bx, by, bw, bh) in DLG_IDEA_OK_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
         }
     }
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
-        // The portrait slot: light blue + the portrait cel (or the art's own
-        // "(Narrator)" cell — the art already carries it, so only characters
-        // overwrite).
+        // The portrait slot: light blue + the face+eye+mouth composite
+        // scaled to FILL the slot (upscale allowed — the golden's head
+        // spans ~60% of the 158-px slot; the 66-px composite face rides
+        // ~1.15×), nearest sampling so the 1px ink survives.
         let (px, py, pw, ph) = DLG_PROFILE_PORTRAIT;
         if !state.profile_is_narrator {
             fill_rect(fb, px, py, pw, ph, self.blue);
             if let Some(cel) = state.profile_portrait {
-                draw_scaled_fit(fb, cel, px, py, pw, ph, &self.palette);
+                draw_composite_fit(fb, cel, px, py, pw, ph);
             }
         }
         // The four labeled fields.
@@ -1081,7 +1196,7 @@ impl EditorUi {
                 frame_rect(fb, field.0, field.1, field.2, field.3, self.black);
                 draw_text(fb, mini, text, field.0 + 5, field.1 + 3, self.black);
             } else {
-                draw_mac_dropdown(fb, field, text, self.white, self.black, sans);
+                draw_mac_dropdown(fb, field, text, self.white, self.black, sans, true);
             }
         }
         // The dotted separator.
@@ -1091,7 +1206,7 @@ impl EditorUi {
             y += 3;
         }
         for (label, bx, by, bw, bh) in DLG_PROFILE_BUTTONS {
-            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);
         }
     }
 
@@ -1220,6 +1335,16 @@ fn draw_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i3
     }
 }
 
+/// THE SYNTHETIC-BOLD LAW: the corpus carries no bold face that decodes
+/// (the helv12-bold bins lack the advance table), so BOLD = the glyph
+/// twice, 1 px apart — QuickDraw's own synthetic-bold smear. Everything
+/// the goldens draw bold (dialog buttons, dropdown labels, the strip
+/// label) goes through this.
+fn draw_text_bold(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i32, slot: u8) {
+    draw_text(fb, atlas, text, x, y, slot);
+    draw_text(fb, atlas, text, x + 1, y, slot);
+}
+
 fn sans_width(atlas: &GlyphAtlas, text: &str) -> i32 {
     text.bytes()
         .filter(|&b| b >= 0x20)
@@ -1227,18 +1352,24 @@ fn sans_width(atlas: &GlyphAtlas, text: &str) -> i32 {
         .sum()
 }
 
+fn sans_width_bold(atlas: &GlyphAtlas, text: &str) -> i32 {
+    sans_width(atlas, text) + text.len().max(1) as i32 - 1
+}
+
 fn serif_width(atlas: &GlyphAtlas, text: &str) -> i32 {
     sans_width(atlas, text)
 }
 
 /// Word-wrap `text` at `max_w` (sans advances) drawing lines from (x, y).
+/// Returns the NEXT line's y (final y + pitch) so callers chaining lines
+/// advance past the wraps.
 fn wrap_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i32, max_w: i32, slot: u8) {
     let mut line = String::new();
-    let (mut lx, mut ly) = (x, y);
+    let mut ly = y;
     for word in text.split_whitespace() {
         let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
         if sans_width(atlas, &candidate) > max_w && !line.is_empty() {
-            draw_text(fb, atlas, &line, lx, ly, slot);
+            draw_text(fb, atlas, &line, x, ly, slot);
             ly += 13;
             line = word.to_string();
         } else {
@@ -1246,9 +1377,42 @@ fn wrap_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i3
         }
     }
     if !line.is_empty() {
-        draw_text(fb, atlas, &line, lx, ly, slot);
+        draw_text(fb, atlas, &line, x, ly, slot);
     }
-    let _ = (&mut lx, ly);
+}
+
+/// THE SCRIPT-PANE WRAP (the owner's editor-03 law): break `text` into
+/// words that fit `right - x` using the serif advances; each wrapped
+/// continuation line drops a full pitch and CONTINUES AT THE SAME PEN X.
+/// Returns the next line's y.
+#[allow(clippy::too_many_arguments)]
+fn draw_wrapped(
+    fb: &mut Framebuffer,
+    atlas: &GlyphAtlas,
+    text: &str,
+    x: i32,
+    y: i32,
+    right: i32,
+    pitch: i32,
+    slot: u8,
+) -> i32 {
+    let max_w = right - x;
+    let mut ly = y;
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        if serif_width(atlas, &candidate) > max_w && !line.is_empty() {
+            draw_text(fb, atlas, &line, x, ly, slot);
+            ly += pitch;
+            line = word.to_string();
+        } else {
+            line = candidate;
+        }
+    }
+    if !line.is_empty() {
+        draw_text(fb, atlas, &line, x, ly, slot);
+    }
+    ly + pitch
 }
 
 /// The button ink colors (resolved palette slots).
@@ -1264,7 +1428,11 @@ impl EditorUi {
     }
 }
 
-/// A Mac popup control: white face, black border, label, ▼ chip at right.
+/// A Mac popup control: white face, black border, BOLD label (QuickDraw
+/// synthetic bold), the big filled ▼ chip, and the 2px drop shadow — the
+/// editor-03/05/10 goldens all carry them. `bold` distinguishes the
+/// label-carrying controls (strip dropdowns, seconds/sound/profile
+/// pickers) from plain ones.
 fn draw_mac_dropdown(
     fb: &mut Framebuffer,
     rect: (i32, i32, u32, u32),
@@ -1272,23 +1440,34 @@ fn draw_mac_dropdown(
     white: u8,
     black: u8,
     sans: &GlyphAtlas,
+    bold: bool,
 ) {
     let (x, y, w, h) = rect;
+    // The drop shadow (2 px right + below, the Mac CDEF law).
+    fill_rect(fb, x + 2, y + 2, w, h, black);
     fill_rect(fb, x, y, w, h, white);
     frame_rect(fb, x, y, w, h, black);
-    draw_text(fb, sans, text, x + 5, y + (h as i32 - 9) / 2 + 1, black);
-    // The ▼ chip: a small triangle near the right edge.
-    let tx = x + w as i32 - 12;
+    if bold {
+        draw_text_bold(fb, sans, text, x + 5, y + (h as i32 - 9) / 2 + 1, black);
+    } else {
+        draw_text(fb, sans, text, x + 5, y + (h as i32 - 9) / 2 + 1, black);
+    }
+    // The ▼ chip: a filled triangle ~7 px wide, 4 tall, near the right
+    // edge (the golden's chip, editor-03/05) — widest at the top.
+    let tx = x + w as i32 - 13;
     let ty = y + h as i32 / 2;
     for d in 0..4 {
-        for dx in -d..=d {
+        let half = 3 - d;
+        for dx in -half..=half {
             set_px(fb, tx + dx, ty - 2 + d, black);
         }
     }
 }
 
-/// A Mac push button: white face, black border, drop shadow, centered
-/// label; the default button gets the double ring (2 px black, 1 px gap).
+/// A Mac push button: white face, ROUNDED black border (radius 3 — the
+/// golden's pill corners), drop shadow, centered BOLD label; the default
+/// button gets the double ring (2 px black, 1 px gap). `bold` = the
+/// synthetic-bold smear (the owner's editor-05 Cancel/OK law).
 fn draw_mac_button(
     fb: &mut Framebuffer,
     label: &str,
@@ -1296,6 +1475,7 @@ fn draw_mac_button(
     default: bool,
     colors: &BtnColors,
     sans: &GlyphAtlas,
+    bold: bool,
 ) {
     let (x, y, w, h) = rect;
     let white = colors.white;
@@ -1303,14 +1483,20 @@ fn draw_mac_button(
     let shadow = colors.shadow;
 
     if default {
-        frame_rect(fb, x - 2, y - 2, w + 4, h + 4, black);
+        frame_round_rect(fb, x - 2, y - 2, w + 4, h + 4, black);
     }
     fill_rect(fb, x + 2, y + h as i32, w, 2, shadow); // the drop shadow
     fill_rect(fb, x + w as i32, y + 2, 2, h, shadow);
-    fill_rect(fb, x, y, w, h, white);
-    frame_rect(fb, x, y, w, h, black);
-    let tw = sans_width(sans, label);
-    draw_text(fb, sans, label, x + (w as i32 - tw) / 2, y + (h as i32 - 9) / 2 + 1, black);
+    fill_round_rect(fb, x, y, w, h, white, 3);
+    frame_round_rect(fb, x, y, w, h, black);
+    let tw = if bold { sans_width_bold(sans, label) } else { sans_width(sans, label) };
+    let tx = x + (w as i32 - tw) / 2;
+    let ty = y + (h as i32 - 9) / 2 + 1;
+    if bold {
+        draw_text_bold(fb, sans, label, tx, ty, black);
+    } else {
+        draw_text(fb, sans, label, tx, ty, black);
+    }
 }
 
 /// A ✓ glyph (two strokes) at (x, mid).
@@ -1320,6 +1506,50 @@ fn draw_check(fb: &mut Framebuffer, x: i32, mid: i32, slot: u8) {
     }
     for d in 0..6 {
         set_px(fb, x + 3 + d, mid + 1 - d / 2, slot);
+    }
+}
+
+/// THE ROUNDED-RECT WIDGET LAW (the owner's editor-05 note: "the Mac's
+/// rounded-rect widget law"): a 1px border whose corners cut `r` pixels
+/// diagonally-steps — the golden's corner curve. Radius 3 = the dialog
+/// boxes/buttons.
+fn frame_round_rect(fb: &mut Framebuffer, x: i32, y: i32, w: u32, h: u32, slot: u8) {
+    const R: i32 = 3;
+    let wi = w as i32;
+    let hi = h as i32;
+    for row in 0..hi {
+        let cut = if row < R { R - row } else if row >= hi - R { row - (hi - R - 1) } else { 0 };
+        let x0 = x + cut;
+        let x1 = x + wi - 1 - cut;
+        if x1 < x0 {
+            continue;
+        }
+        set_px(fb, x0, y + row, slot);
+        set_px(fb, x1, y + row, slot);
+    }
+    for col in 0..wi {
+        let cut = if col < R { R - col } else if col >= wi - R { col - (wi - R - 1) } else { 0 };
+        let y0 = y + cut;
+        let y1 = y + hi - 1 - cut;
+        if y1 < y0 {
+            continue;
+        }
+        set_px(fb, x + col, y0, slot);
+        set_px(fb, x + col, y1, slot);
+    }
+}
+
+/// A rounded filled rect (same corner law, filled interior).
+fn fill_round_rect(fb: &mut Framebuffer, x: i32, y: i32, w: u32, h: u32, slot: u8, r: i32) {
+    for row in 0..h as i32 {
+        let cut = if row < r { r - row } else if row >= h as i32 - r { row - (h as i32 - r - 1) } else { 0 };
+        let span = w as i32 - 2 * cut;
+        if span <= 0 {
+            continue;
+        }
+        for col in 0..span {
+            set_px(fb, x + cut + col, y + row, slot);
+        }
     }
 }
 
@@ -1391,6 +1621,225 @@ fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
             set_px(fb, ox + dx, oy + dy, slot);
         }
     }
+}
+
+/// THE POSE THUMB (the owner's editor-03 outline law): the pose cel's HEAD
+/// BAND — the top ~70% of its opaque bbox — scaled to fit the well at
+/// NEAREST sampling (no averaging: the 1px index-0 ink survives as black;
+/// the old area-average squeezed the whole body and washed the outline
+/// into gray), top-anchored, x-centered, clipped to the well.
+fn draw_head_thumb(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32, h: u32) {
+    let (bw, bh, x0, y0) = opaque_bbox(cel);
+    // The head band: the top 70% of the opaque art.
+    let band_h = ((bh as f32 * 0.70).ceil() as u32).max(1);
+    let sx = w as f32 / bw as f32;
+    let sy = h as f32 / band_h as f32;
+    let scale = sx.min(sy);
+    let dw = ((bw as f32 * scale).floor() as u32).max(1).min(w);
+    let dh = ((band_h as f32 * scale).floor() as u32).max(1).min(h);
+    let ox = x + (w as i32 - dw as i32) / 2;
+    let oy = y;
+    blit_scaled_nearest(fb, cel, x0, y0, bw, band_h, ox, oy, dw, dh);
+}
+
+/// THE PICKER PORTRAIT (the owner's editor-01 law): the face+eye+mouth
+/// composite (built by [`portrait_composite`]) cropped 1:1 to its HEAD
+/// region — the crop centers on the head band's ink centroid, spans the
+/// slot, and clips at the slot bottom (the golden: hair at the slot top,
+/// white margins either side, chin/collar cut below).
+fn draw_head_crop(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32, h: u32) {
+    let (bw, bh, x0, y0) = opaque_bbox(cel);
+    let band_h = ((bh as f32 * 0.70).ceil() as u32).max(1).min(bh);
+    // The head band's ink centroid → the crop's center x.
+    let mut sum = 0i64;
+    let mut n = 0i64;
+    for row in 0..band_h as usize {
+        for col in 0..bw as usize {
+            if cel.pixels[(y0 as usize + row) * cel.width as usize + x0 as usize + col] != 255 {
+                sum += col as i64;
+                n += 1;
+            }
+        }
+    }
+    let cx = if n > 0 { (sum / n) as i32 } else { bw as i32 / 2 };
+    let mut cx0 = x0 + cx - w as i32 / 2;
+    if bw as i32 >= w as i32 {
+        cx0 = cx0.clamp(x0, x0 + bw as i32 - w as i32);
+    } else {
+        cx0 = x0 + (bw as i32 - w as i32) / 2;
+    }
+    for row in 0..h as usize {
+        let sy = (y0 as usize) + row;
+        if row >= band_h as usize {
+            break;
+        }
+        for col in 0..w as usize {
+            let sx = cx0 + col as i32;
+            if sx < x0 || sx >= x0 + bw as i32 {
+                continue;
+            }
+            let v = cel.pixels[sy * cel.width as usize + sx as usize];
+            if v == 255 {
+                continue;
+            }
+            set_px(fb, x + col as i32, y + row as i32, if v == 0 { 255 } else { v });
+        }
+    }
+}
+
+/// THE PROFILE PORTRAIT: the composite scaled to fill the slot (upscale
+/// ALLOWED — the golden's bust rides ~1.15×), nearest sampling, skip-255,
+/// index 0 → black ink.
+fn draw_composite_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32, h: u32) {
+    let (bw, bh, x0, y0) = opaque_bbox(cel);
+    let sx = w as f32 / bw as f32;
+    let sy = h as f32 / bh as f32;
+    let scale = sx.min(sy);
+    let dw = ((bw as f32 * scale).round() as u32).max(1).min(w);
+    let dh = ((bh as f32 * scale).round() as u32).max(1).min(h);
+    let ox = x + (w as i32 - dw as i32) / 2;
+    let oy = y + (h as i32 - dh as i32) / 2;
+    blit_scaled_nearest(fb, cel, x0, y0, bw, bh, ox, oy, dw, dh);
+}
+
+/// The cel's opaque (non-255) bounding box: (w, h, x0, y0).
+fn opaque_bbox(cel: &Im08Image) -> (u32, u32, i32, i32) {
+    let cw = cel.width as usize;
+    let ch = cel.height as usize;
+    let mut x0 = cw as i32;
+    let mut y0 = ch as i32;
+    let mut x1: i32 = -1;
+    let mut y1: i32 = -1;
+    for row in 0..ch {
+        for col in 0..cw {
+            if cel.pixels[row * cw + col] != 255 {
+                x0 = x0.min(col as i32);
+                y0 = y0.min(row as i32);
+                x1 = x1.max(col as i32);
+                y1 = y1.max(row as i32);
+            }
+        }
+    }
+    if x1 < x0 {
+        return (1, 1, 0, 0);
+    }
+    ((x1 - x0 + 1) as u32, (y1 - y0 + 1) as u32, x0, y0)
+}
+
+/// Nearest-neighbor sample of a source rect into a (dw × dh) dest — the
+/// sprite blit law at scale: skip 255, translate source 0 → plane 255
+/// (black ink), clipped. NO allocation, NO palette round-trip: the thin
+/// ink survives verbatim.
+#[allow(clippy::too_many_arguments)]
+fn blit_scaled_nearest(
+    fb: &mut Framebuffer,
+    cel: &Im08Image,
+    sx0: i32,
+    sy0: i32,
+    sw: u32,
+    sh: u32,
+    dx0: i32,
+    dy0: i32,
+    dw: u32,
+    dh: u32,
+) {
+    let cw = cel.width as usize;
+    let fw = fb.width() as usize;
+    let fh = fb.height() as i32;
+    let plane = fb.plane_mut();
+    for dy in 0..dh as i32 {
+        let py = dy0 + dy;
+        if py < 0 || py >= fh {
+            continue;
+        }
+        let sy = sy0 + ((dy as f32 * sh as f32 / dh as f32) as i32).min(sh as i32 - 1);
+        for dx in 0..dw as i32 {
+            let px = dx0 + dx;
+            if px < 0 || px >= fw as i32 {
+                continue;
+            }
+            let sx = sx0 + ((dx as f32 * sw as f32 / dw as f32) as i32).min(sw as i32 - 1);
+            let v = cel.pixels[sy as usize * cw + sx as usize];
+            if v == 255 {
+                continue;
+            }
+            plane[py as usize * fw + px as usize] = if v == 0 { 255 } else { v };
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Public composition helpers (the host/GUI builds the picker art here).
+// ---------------------------------------------------------------------------
+
+/// THE PICKER PORTRAIT SOURCE (the owner's editor-01 law: "the ACTORS RF
+/// stance art or the face/eye overlay composite"): merge the FACE cel
+/// (base+4), the EYE overlay (base+10+w1, neutral when `eye` is the base
+/// form) and the closed-lips MOUTH (base+30) into one Im08 in the actor
+/// window's coordinate space — each layer at its own Im08 anchor minus the
+/// stage pin (11,7), skip-255, index 0 ink preserved. The composite feeds
+/// [`draw_head_crop`] (picker slots) and [`draw_composite_fit`] (the
+/// profile dialog's portrait).
+pub fn portrait_composite(
+    face: &Im08Image,
+    eye: Option<&Im08Image>,
+    mouth: Option<&Im08Image>,
+) -> Im08Image {
+    const PIN_X: i32 = 11;
+    const PIN_Y: i32 = 7;
+    let layers: [Option<&Im08Image>; 3] = [Some(face), eye, mouth];
+    let mut x0 = i32::MAX;
+    let mut y0 = i32::MAX;
+    let mut x1 = i32::MIN;
+    let mut y1 = i32::MIN;
+    for l in layers.iter().flatten() {
+        let ax = l.anchor_x as i32 - PIN_X;
+        let ay = l.anchor_y as i32 - PIN_Y;
+        x0 = x0.min(ax);
+        y0 = y0.min(ay);
+        x1 = x1.max(ax + l.width as i32);
+        y1 = y1.max(ay + l.height as i32);
+    }
+    let w = (x1 - x0).max(1) as u32;
+    let h = (y1 - y0).max(1) as u32;
+    let mut pixels = vec![255u8; (w * h) as usize];
+    for l in layers.iter().flatten() {
+        let ax = l.anchor_x as i32 - PIN_X - x0;
+        let ay = l.anchor_y as i32 - PIN_Y - y0;
+        for row in 0..l.height as usize {
+            for col in 0..l.width as usize {
+                let v = l.pixels[row * l.width as usize + col];
+                if v == 255 {
+                    continue;
+                }
+                pixels[(ay + row as i32) as usize * w as usize + (ax + col as i32) as usize] = v;
+            }
+        }
+    }
+    Im08Image {
+        width: w,
+        height: h,
+        anchor_x: x0 as i16,
+        anchor_y: y0 as i16,
+        pixels,
+        row_bytes: ((w + 3) & !3) as usize,
+        transparent_index: Some(255),
+        mask: None,
+    }
+}
+
+/// THE STRIP MINI TEXT (the editor-03 golden: "Slacker" / "ComicBooks") —
+/// the role's singular form and the hobby's short form, first letters
+/// capitalized, the hobby's spaces dropped.
+pub fn strip_mini_text(role_singular: &str, hobby_short: &str) -> (String, String) {
+    let cap = |s: &str| {
+        let mut c = s.to_string();
+        if let Some(f) = c.get_mut(0..1) {
+            f.make_ascii_uppercase();
+        }
+        c
+    };
+    (cap(role_singular), cap(&hobby_short.replace(' ', "")))
 }
 
 // ---------------------------------------------------------------------------
@@ -1532,7 +1981,7 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         if within(x, y, (DEST_FLIP.0, DEST_FLIP.1, 54, 48)) {
             return EditorHit::FlipBtn;
         }
-        if within(x, y, (DEST_ACTION.0, DEST_ACTION.1, 54, 48)) {
+        if within(x, y, (564, 262, 70, 48)) {
             return EditorHit::ActionBtn;
         }
     }

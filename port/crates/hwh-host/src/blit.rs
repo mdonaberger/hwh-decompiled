@@ -90,3 +90,47 @@ pub fn blit_cel(dst: &mut Framebuffer, cel: &Im08Image, x0: i32, y0: i32) -> boo
         cel.transparent_index,
     )
 }
+
+/// THE UI-CHROME BLIT: skip `skip` and write source indices VERBATIM — NO
+/// 0→255 ink translate. The editor's dialog art (MAIN.RF Im08 11/948/943/
+/// 10/13) carries its stripe field as source index 0, and the UI palette
+/// realizes slot 0 as the dialog's WHITE surface (realized[0] = white,
+/// palette.rs) — the engine's ink translate would blacken the whole field
+/// (the fat black bars the owner flagged on editor-05). Source 255 (the
+/// white-box placeholders) is skipped, so the caller still fills those
+/// rects (the metal tile + the measured white boxes).
+pub fn blit_ui_indices(
+    dst: &mut Framebuffer,
+    src: &[u8],
+    src_w: u32,
+    src_h: u32,
+    x0: i32,
+    y0: i32,
+    skip: Option<u8>,
+) -> bool {
+    debug_assert_eq!(src.len(), (src_w as usize) * (src_h as usize));
+    let mut any = false;
+    let dst_w = dst.width() as usize;
+    let dst_h = dst.height() as i32;
+    let plane = dst.plane_mut();
+    for row in 0..src_h as i32 {
+        let dy = y0 + row;
+        if dy < 0 || dy >= dst_h {
+            continue;
+        }
+        let row_start = row as u32 * src_w;
+        for col in 0..src_w as i32 {
+            let v = src[(row_start + col as u32) as usize];
+            if Some(v) == skip {
+                continue;
+            }
+            let dx = x0 + col;
+            if dx < 0 || dx >= dst_w as i32 {
+                continue;
+            }
+            plane[dy as usize * dst_w + dx as usize] = v;
+            any = true;
+        }
+    }
+    any
+}
