@@ -193,8 +193,8 @@ pub fn parse_crop(s: &str) -> Result<CropRect, String> {
         return Err(format!(
             "--crop-golden {}: x1/y1 must exceed x0/y0 (got {}x{})",
             s,
-            c.x1 - c.x0,
-            c.y1 - c.y0
+            c.x0.abs_diff(c.x1),
+            c.y0.abs_diff(c.y1)
         ));
     }
     Ok(c)
