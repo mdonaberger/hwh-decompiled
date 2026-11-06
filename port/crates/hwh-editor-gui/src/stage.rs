@@ -11,7 +11,6 @@
 //! (anchor − (PIN_X, PIN_Y)). (11,7) is the SCENES pin — placement.rs /
 //! readout 009 §5, corpus-universal.
 
-use eframe::egui;
 use hwh_assets::{cast::CastDb, Assets};
 use hwh_host::stage_to_window;
 use hwh_logic::cel_resolution::{actor_body_id, actors_stem};
@@ -69,71 +68,20 @@ fn member_hit(m: &CastMember, assets: &Assets, db: &CastDb) -> Option<ActorHit> 
 pub struct CastThumb {
     pub design: u32,
     pub name: String,
-    pub image: egui::ColorImage,
 }
 
 /// Render the ACTR designs' stance thumbnails (all 22 rows of the four
 /// ACTORS RFs; a design whose stance cel misses gets a placeholder —
 /// the honest miss, never invented art).
-pub fn cast_thumbnails(assets: &Assets, db: &CastDb) -> Vec<CastThumb> {
+pub fn cast_thumbnails(_assets: &Assets, db: &CastDb) -> Vec<CastThumb> {
     db.actrs
         .iter()
         .map(|(&design, actr)| CastThumb {
             design,
             name: actr.name.clone(),
-            image: stance_image(assets, db, design)
-                .unwrap_or_else(|| placeholder_image(24, 48)),
         })
         .collect()
 }
 
-/// The design's idle stance (base+2 law) cropped to its opaque bbox.
-fn stance_image(assets: &Assets, db: &CastDb, design: u32) -> Option<egui::ColorImage> {
-    let cel_id = actor_body_id(db, design, 0, false)?;
-    let stem = actors_stem(cel_id)?;
-    let cel = assets.im08(stem, i16::try_from(cel_id).ok()?)?;
-    Some(cropped_rgba(&cel, assets))
-}
 
-/// Crop an Im08 cel to its opaque (non-255) bounding box and realize it
-/// through the palette (Im08 law: 255 = transparent filler).
-fn cropped_rgba(cel: &hwh_assets::Im08Image, assets: &Assets) -> egui::ColorImage {
-    let realized = assets.realized();
-    let (mut min_x, mut min_y) = (cel.width as i32, cel.height as i32);
-    let (mut max_x, mut max_y) = (-1i32, -1i32);
-    for y in 0..cel.height as i32 {
-        for x in 0..cel.width as i32 {
-            if cel.pixels[(y * cel.width as i32 + x) as usize] != 255 {
-                min_x = min_x.min(x);
-                min_y = min_y.min(y);
-                max_x = max_x.max(x);
-                max_y = max_y.max(y);
-            }
-        }
-    }
-    if max_x < 0 {
-        return placeholder_image(24, 48);
-    }
-    let w = (max_x - min_x + 1) as usize;
-    let h = (max_y - min_y + 1) as usize;
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
-            let idx = cel.pixels[(y * cel.width as i32 + x) as usize];
-            let c = &realized[idx as usize];
-            rgba.extend_from_slice(&[c.r, c.g, c.b, 255]);
-        }
-    }
-    egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba)
-}
 
-fn placeholder_image(w: usize, h: usize) -> egui::ColorImage {
-    egui::ColorImage::from_rgba_unmultiplied(
-        [w, h],
-        &vec![64u8, 64, 64, 255]
-            .into_iter()
-            .cycle()
-            .take(w * h * 4)
-            .collect::<Vec<u8>>(),
-    )
-}

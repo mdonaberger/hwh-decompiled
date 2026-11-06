@@ -1,0 +1,1560 @@
+// law: THE PIXEL-EXACT EDITOR CHROME — the 1996 Mac editor's layout and
+// widgets rendered over the hwh-host framebuffer. Ground truth:
+//   • golden/editor-portion/reference/editor-{01..11}.png — 2× retina
+//     captures of the Mac OS 9 editor window (window interior = canvas
+//     origin screenshot (36,57), scale EXACTLY 2.0, canvas 640×455 —
+//     pinned by the MAIN.RF cel-953 slot lattice: cel slot borders
+//     (13,20)/(110,20)/… land on screenshot (62,723)/(256,723)/… for all
+//     six setting slots and all seven character slots simultaneously;
+//     interior 1280×910 = 2×640×2×455).
+//   • iso_extract/MAIN.RF Im08 cels — the chrome art itself (the dest table
+//     below cites the template match / lattice that pinned each dest).
+//   • iso_extract/MAIN.RF MOOD 1..20 / ROLE 1..27 / HBBY 1..29 — the picker
+//     lists verbatim (pstring tables, mac_roman).
+//   • iso_extract/ENGINE.RF MENU 129/130 — the File/Edit menus verbatim
+//     (item text + ⌘ keys, classic MDEF format).
+//
+// This is the MAC APP's own UI surface (not the playback engine truth):
+// the editor canvas is the same 640×455 plane as the theater view, but the
+// arrangement is the editor's (stage panel upper-left + sidebar + character
+// strip + setup picker / script pane, dialogs over the stage). Colors are
+// resolved through the realized palette (nearest-RGB at compose time) —
+// the plane stays indexed, `stage_frame_of` handles the RGBA readback.
+//
+// Deviations are marked [INFERENCE] at each constant (the tiled window
+// noise phase, the ±1 px of the 2× resample slop).
+#![allow(dead_code)]
+
+use crate::blit::blit_indices;
+use crate::framebuffer::{Framebuffer, Palette};
+use hwh_assets::{GlyphAtlas, Im08Image};
+
+// ---------------------------------------------------------------------------
+// LAYOUT CONSTANTS — every rect in canvas (640×455) coordinates, cited.
+// ---------------------------------------------------------------------------
+
+/// The editor window/canvas size (editor-01: interior 1280×910 @2×).
+pub const EDITOR_W: u16 = 640;
+pub const EDITOR_H: u16 = 455;
+
+/// The stage panel interior (editor-01 stage black (53,70)-(1056,570) @2× →
+/// (11,7)-(511,257); right edge at 510 where cel 952's cyan edge starts).
+pub const STAGE_PANEL: (i32, i32, u32, u32) = (11, 7, 500, 250);
+
+/// The stage interior's source rect in the THEATER compose (render_stage /
+/// hwh-host::compose): the backdrop origin [`crate::placement::STAGE_ORIGIN`]
+/// with the 500×250 interior.
+pub const THEATER_STAGE_SRC: (i32, i32) = crate::placement::STAGE_ORIGIN;
+
+/// MAIN.RF Im08 cel ids of the editor chrome (the extracted names):
+pub const CEL_STAGE_LEFT: i16 = 950; // "stage Left" 11×250
+pub const CEL_STAGE_TOP: i16 = 951; // "stage top" 640×7
+pub const CEL_SIDEBAR: i16 = 952; // "panel" 130×257
+pub const CEL_CHAR_STRIP: i16 = 903; // "char strip" 628×48 (loaded: star+4 pose wells+flip/action wells)
+pub const CEL_CHAR_STRIP_EMPTY: i16 = 902; // 628×48 (empty doc: name+mood+star+one long cell)
+pub const CEL_SETUP_PANEL: i16 = 953; // "setup char_bkgd panel" 640×150
+pub const CEL_SETTING_OUT: i16 = 5; // "blank setting butto out" 92×46
+pub const CEL_SETTING_IN: i16 = 6; // "Blank Setting Button In" 94×48
+pub const CEL_CHAR_OUT: i16 = 7; // "Blank Character Button Out" 80×48
+pub const CEL_CHAR_IN: i16 = 8; // "Blank Character Button In" 80×48
+
+// Sidebar oval buttons — dests template-matched on editor-01 (diff 19..33):
+pub const DEST_SCRIPT_BTN: (i32, i32) = (533, 12); // 904 scriptBtnUp 90×43
+pub const DEST_EDIT_SCENE_BTN: (i32, i32) = (534, 59); // 800 90×44
+pub const DEST_THEATER_BTN: (i32, i32) = (533, 103); // 912 90×44
+pub const DEST_SFX_BTN: (i32, i32) = (533, 180); // 918 25×35
+pub const DEST_PLAY_BTN: (i32, i32) = (562, 196); // 915 31×44
+pub const DEST_IDEA_BTN: (i32, i32) = (599, 180); // 921 25×35
+pub const DEST_TITLE_BTN: (i32, i32) = (533, 220); // 945 25×35
+pub const DEST_PRON_BTN: (i32, i32) = (599, 220); // 940 25×35
+/// The pressed (down) cel ids, same dests: 905/801/913/916/919/922/946/941.
+/// The disabled cels: 901/802/914/917/920/923/947/942.
+//
+// The character strip dest (editor-01 strip top border row 581 @2× → 262;
+/// cell borders align with cel 903's 163.5/297/325 at x-offset +6).
+pub const DEST_CHAR_STRIP: (i32, i32) = (6, 262);
+
+/// The flip / action cels into the strip's wells (flip cell cel-x 521..557,
+/// action 558..627, + dest (6,262); cels 924/927 are 54×48).
+pub const DEST_FLIP: (i32, i32) = (527, 262);
+pub const DEST_ACTION: (i32, i32) = (564, 262);
+pub const CEL_FLIP_UP: i16 = 924;
+pub const CEL_FLIP_DOWN: i16 = 925;
+pub const CEL_ACTION_UP: i16 = 927;
+pub const CEL_ACTION_DOWN: i16 = 928;
+
+/// The four pose wells inside cel 903 (borders at cel-x 325,374,423,472,521
+/// — pitch 49) at dest (6,262): interior rects.
+pub const POSE_WELLS: [(i32, i32, u32, u32); 4] = [
+    (331, 263, 48, 46),
+    (380, 263, 48, 46),
+    (429, 263, 48, 46),
+    (478, 263, 48, 46),
+];
+
+/// The strip's dropdown cells (cel-x: name 0..163, mood 164..296, + dest):
+/// the dropdowns draw at the cells' lower band (editor-03: borders rows
+/// 289/307, name dropdown (3,289)-(161,307), mood (168,289)-(300,307)).
+pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (3, 289, 158, 18);
+pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (168, 289, 132, 18);
+/// The role/hobby mini text lines above the mood dropdown (editor-02/03:
+/// "Slacker" / "ComicBooks" at the mood cell's top; helv-10px face).
+pub const ROLE_HOBBY_TEXT: (i32, i32) = (176, 268);
+
+/// The setup picker panel dest (editor-01 slot lattice: cel slot border
+/// (13,20) ↔ screenshot (62,723) → canvas (0,313); interior bottom lands on
+/// the window bottom edge exactly (cel rows 143+ clip below 455)).
+pub const DEST_SETUP_PANEL: (i32, i32) = (0, 313);
+
+/// Setting slots (cel 953 borders x 13,110,207,304,401,498 y 20..68) at
+/// [`DEST_SETUP_PANEL`]: the six slot rects (border-inclusive).
+pub fn setting_slot_rects() -> Vec<(i32, i32, u32, u32)> {
+    (0..6)
+        .map(|i| (13 + 97 * i, 333, 97, 48))
+        .collect()
+}
+
+/// Character slots (cel 953 borders x 13,96,179,262,345,428,511 y 87..135).
+pub fn character_slot_rects() -> Vec<(i32, i32, u32, u32)> {
+    (0..7)
+        .map(|i| (13 + 83 * i, 400, 83, 48))
+        .collect()
+}
+
+/// Slot interiors (border + 1): where the thumbnail art draws.
+pub const SETTING_SLOT_INNER: (i32, i32, u32, u32) = (14, 335, 93, 45);
+pub const CHARACTER_SLOT_INNER: (i32, i32, u32, u32) = (14, 402, 79, 45);
+
+// ---- dialogs (art dests fitted from the white-box laws of e04/05/06/07/10) --
+
+/// Sound Effects art cel 11 (488×238) dest (e04 white boxes fit dest
+/// (15,15): box1 canvas (46,63) = cel (29,48)+(17,15) ±2).
+pub const DEST_DLG_SFX: (i32, i32) = (15, 15);
+/// Cel 11's white box placeholders (cel coords, from the art's black rects).
+pub const DLG_SFX_BOXES: [(i32, i32, u32, u32); 2] = [(29, 48, 305, 167), (346, 48, 113, 167)];
+/// The measured live controls inside the SFX dialog (canvas coords):
+pub const SFX_CATEGORY_LABEL: (i32, i32) = (65, 78); // "Category:" text pen
+pub const SFX_CATEGORY_DROPDOWN: (i32, i32, u32, u32) = (131, 76, 199, 18);
+pub const SFX_LIST_BOX: (i32, i32, u32, u32) = (62, 105, 269, 97);
+/// List rows: 6 visible, pitch 16 (editor-04 rows at y 105+16k).
+pub const SFX_LIST_ROWS: u32 = 6;
+pub const SFX_LIST_PITCH: i32 = 16;
+/// The list scrollbar at the box's right (lavender thumb at top, two square
+/// arrow buttons at the bottom).
+pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (315, 107, 16, 94);
+pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
+    ("Silence", 381, 86, 69, 19),
+    ("Cancel", 381, 135, 69, 19),
+    ("OK", 381, 179, 69, 19), // default (double ring)
+];
+
+/// Titles art cel 948 (505×254) dest (e05: box top border y65 − cel 56 = 9).
+pub const DEST_DLG_TITLES: (i32, i32) = (15, 9);
+pub const DLG_TITLES_BOXES: [(i32, i32, u32, u32); 2] = [(38, 56, 305, 167), (355, 56, 113, 167)];
+/// Measured live controls (canvas): title text area, label, seconds dropdown.
+pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (67, 96, 189, 57);
+pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (67, 186);
+pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (175, 185, 128, 18);
+pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
+    ("Cancel", 394, 133, 58, 19),
+    ("OK", 393, 178, 60, 25), // default ring outer rect
+];
+
+/// Pronunciation art cel 943 (612×238) dest (e06 fit (15,14.5)).
+pub const DEST_DLG_PRON: (i32, i32) = (15, 15);
+pub const DLG_PRON_BOXES: [(i32, i32, u32, u32); 2] = [(18, 42, 418, 178), (472, 42, 113, 178)];
+pub const PRON_LOOKS_LABEL: (i32, i32) = (57, 90);
+pub const PRON_INPUT: (i32, i32, u32, u32) = (57, 133, 225, 23);
+pub const PRON_CHANGE_ALL: (i32, i32, u32, u32) = (68, 236, 15, 15); // checkbox + label right
+pub const DLG_PRON_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
+    ("Speak", 511, 79, 74, 17),
+    ("Cancel", 518, 163, 57, 17),
+    ("OK", 515, 193, 65, 24), // default
+];
+
+/// Idea Machine art cel 10 (612×239) dest (e07 fit (15,19)).
+pub const DEST_DLG_IDEA: (i32, i32) = (15, 19);
+pub const DLG_IDEA_BOXES: [(i32, i32, u32, u32); 2] = [(16, 39, 386, 184), (408, 39, 186, 184)];
+/// The story text pen (the generated sentence, serif face).
+pub const IDEA_STORY_PEN: (i32, i32) = (60, 68);
+pub const IDEA_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
+    ("Story Starter", 456, 68, 114, 20),
+    ("Plot Twist", 456, 108, 114, 20),
+    ("Dialogue", 456, 148, 114, 20),
+];
+/// The dotted separator above Cancel/OK, and the two buttons.
+pub const IDEA_SEP_Y: i32 = 186;
+pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
+    ("Cancel", 443, 200, 61, 20),
+    ("OK", 524, 197, 58, 26), // default ring
+];
+
+/// Character Profile art cel 13 (614×176; the "(Narrator)" placeholder)
+/// dest (e10: heading alignment + strip-top-border law → (12,92)).
+pub const DEST_DLG_PROFILE: (i32, i32) = (12, 92);
+pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138);
+/// The portrait slot (cel (32,42)-(190,145) + dest). For Narrator the art's
+/// own "(Narrator)" cell draws; for a character the portrait fills it.
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 134, 158, 103);
+/// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 133, 178, 18);
+pub const PROFILE_FIELD_PITCH: i32 = 35;
+pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 138);
+/// The dotted vertical separator + the three buttons.
+pub const PROFILE_SEP_X: i32 = 470;
+pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
+    ("Speak", 498, 147, 70, 18),
+    ("Cancel", 498, 186, 70, 17),
+    ("OK", 495, 224, 75, 19), // default
+];
+
+// ---- script pane (editor-03: pane bands measured at 2×) --------------------
+
+/// The pane's top black band (editor-03 rows 312..317, full width) and the
+/// white text area (6..617), scrollbar 618..634, arrows at the bottom.
+pub const SCRIPT_TOP_BAND: (i32, i32, u32, u32) = (3, 312, 637, 6);
+pub const SCRIPT_TEXT_AREA: (i32, i32, u32, u32) = (6, 318, 611, 137);
+pub const SCRIPT_SCROLLBAR: (i32, i32, u32, u32) = (618, 318, 16, 137);
+pub const SCRIPT_THUMB: (i32, i32, u32, u32) = (619, 319, 14, 17);
+/// The two square arrow buttons at the trough's bottom (editor-03 rows
+/// 425..440..455).
+pub const SCRIPT_SCROLL_ARROW_H: u32 = 15;
+/// The script text pen: line 1 ("SCENE:") text band 338..353, pitch 21.5.
+pub const SCRIPT_TEXT_PEN: (i32, i32) = (38, 338);
+pub const SCRIPT_LINE_PITCH: i32 = 21;
+/// Serif indent for an SFX paren line, speaker lines start at the pen.
+pub const SCRIPT_SFX_INDENT: i32 = 10;
+
+// ---- menus ------------------------------------------------------------------
+
+/// The menu bar (editor-11: bar height 20, bg 213; menus Apple/File/Edit/
+/// Online per the MBAR 128 law).
+pub const MENU_BAR_H: u32 = 20;
+/// File menu items verbatim from ENGINE.RF MENU 129 (text, ⌘ key, separator).
+pub const FILE_MENU_ITEMS: [(&str, &str, bool); 11] = [
+    ("New", "N", false),
+    ("Open…", "O", false),
+    ("Close", "W", false),
+    ("", "", true),
+    ("Save", "S", false),
+    ("Save As…", "", false),
+    ("", "", true),
+    ("Page Setup…", "", false),
+    ("Print…", "P", false),
+    ("", "", true),
+    ("Quit", "Q", false),
+];
+/// Edit menu verbatim from ENGINE.RF MENU 130.
+pub const EDIT_MENU_ITEMS: [(&str, &str, bool); 8] = [
+    ("Undo", "Z", false),
+    ("", "", true),
+    ("Cut", "X", false),
+    ("Copy", "C", false),
+    ("Paste", "V", false),
+    ("Clear", "", false),
+    ("", "", true),
+    ("Select All", "A", false),
+];
+/// Popup menu surfaces: bg 216, black 1px border, drop shadow, item pitch —
+/// character menu 16 (e08: 13 items over 416 @2×), mood menu 17.5 (e09: 20
+/// over 675 @2×). Highlight = the app's purple band, full item width.
+pub const MENU_BG_RGB: (u8, u8, u8) = (216, 216, 216);
+pub const MENU_HIGHLIGHT_RGB: (u8, u8, u8) = (95, 56, 99);
+pub const CHAR_MENU_PITCH: f32 = 16.0;
+pub const MOOD_MENU_PITCH: f32 = 17.5;
+pub const MENU_TEXT_INDENT: i32 = 15;
+pub const MENU_CHECK_INDENT: i32 = 4;
+
+// ---------------------------------------------------------------------------
+// The picker lists — RF-verbatim (MAIN.RF MOOD/ROLE/HBBY pstring tables).
+// ---------------------------------------------------------------------------
+
+/// THE MOOD LIST — MAIN.RF MOOD ids 1..20 verbatim (ticket editor-09 law;
+/// each name also cross-checked against the e09 screenshot items 1:1).
+pub const MOODS: [&str; 20] = [
+    "happy",
+    "sad",
+    "angry",
+    "cool",
+    "flirtatious",
+    "shy",
+    "embarrassed",
+    "surprised",
+    "frightened",
+    "mischievous",
+    "guilty",
+    "paranoid",
+    "confused",
+    "bored",
+    "silly",
+    "panicked",
+    "pompous",
+    "content",
+    "reflective",
+    "wistful",
+];
+
+/// THE ROLE LIST — MAIN.RF ROLE ids 1..27, the display (singular) form,
+/// each with its plural/activity forms (the profile dropdown shows the
+/// singular; the strip mini-text the activity).
+pub const ROLES: [(&str, &str, &str); 27] = [
+    ("babysitter", "baby sitters", "baby sitting"),
+    ("cheerleader", "cheerleaders", "cheerleading"),
+    ("class clown", "class clowns", "clowning around"),
+    ("coach", "coaches", "coaching"),
+    ("orthodontist", "orthodontists", "straightening teeth"),
+    ("parent", "parents", "parenting"),
+    ("rock star", "rock stars", "rock music"),
+    ("sales clerk", "sales clerks", "sales"),
+    ("student", "students", "studying"),
+    ("class geek", "class geeks", "being a geek"),
+    ("slacker", "slackers", "slacking off"),
+    ("class bully", "class bullies", "bullying people around"),
+    ("DJ", "disc jockeys", "playing music"),
+    ("class rebel", "class rebels", "being rebellious"),
+    ("whiz kid", "whiz kids", "being smart"),
+    ("class president", "class presidents", "leadership"),
+    ("lawyer", "lawyers", "filing lawsuits"),
+    ("goody-goody", "goody-goodies", "acting perfect"),
+    ("varsity jock", "varsity jocks", "playing sports"),
+    ("surfer", "surfers", "surfing"),
+    ("prom queen", "prom queens", "social climbing"),
+    ("tourist", "tourists", "touring"),
+    ("movie usher", "movie ushers", "cinema"),
+    ("waitperson", "waitpersons", "food service"),
+    ("body builder", "body builders", "body building"),
+    ("teacher", "teachers", "teaching"),
+    ("rug rat", "rug rats", "teething"),
+];
+
+/// THE HOBBY LIST — MAIN.RF HBBY ids 1..29, display forms (the profile
+/// dropdown shows the noun form; Gus = id 8 "comic books" per editor-10).
+pub const HOBBIES: [(&str, &str, &str); 29] = [
+    ("mountain biker", "mountain bikers", "mountain biking"),
+    ("junk food lover", "junk food lovers", "junk food"),
+    ("traveler", "travelers", "traveling"),
+    ("martial arts expert", "martial arts experts", "martial arts"),
+    ("guitar player", "guitar players", "playing guitar"),
+    ("shopoholic", "shopoholics", "shopping"),
+    ("espresso drinker", "espresso drinkers", "drinking espresso"),
+    ("comic book collector", "comic book collectors", "comic books"),
+    ("date", "dates", "dating"),
+    ("volunteer worker", "volunteer workers", "volunteer work"),
+    ("gossip", "gossips", "gossiping"),
+    ("skate boarder", "skate boarders", "skate boarding"),
+    ("bungee jumper", "bungee jumpers", "bungee jumping"),
+    ("animal lover", "animal lovers", "animals"),
+    ("practical joker", "practical jokers", "practical jokes"),
+    ("movie fan", "movie fans", "going to movies"),
+    ("snowboarder", "snowboarders", "snowboarding"),
+    ("bowler", "bowlers", "bowling"),
+    ("dancer", "dancers", "going dancing"),
+    ("time traveler", "time travelers", "time traveling"),
+    ("poet", "poets", "writing poetry"),
+    ("chess player", "chess players", "chess"),
+    ("soccer player", "soccer players", "soccer"),
+    ("actor", "actors", "theater"),
+    ("band member", "band members", "playing in a band"),
+    ("choir member", "choir members", "choir"),
+    ("street artist", "street artists", "creating street art"),
+    ("roller blader", "roller bladers", "roller blading"),
+    ("horseback rider", "horseback riders", "horseback riding"),
+];
+
+/// The editor's cast roster — editor-08's dropdown verbatim (the 13 names;
+/// they map to ACTR designs through the existing cast law,
+/// hwh-logic::cel_resolution::design_of_slot / the cast database).
+pub const CAST_NAMES: [&str; 13] = [
+    "Narrator", "Gus", "Lilly", "Matt", "Jenny", "Susan", "Gary", "Ruth", "Glenn", "Baby",
+    "Stella", "Anna", "Ed",
+];
+
+/// The SFX dialog's category list (editor-04 shows "Animals"; the full
+/// categories are the TEXT resources — the drawn v0 list carries the
+/// captured rows verbatim).
+pub const SFX_CATEGORIES: [&str; 6] = [
+    "bluebird",
+    "camel grunt #1",
+    "camel grunt #2",
+    "canary #1",
+    "canary #2",
+    "cardinal",
+];
+
+/// Title-duration dropdown items (editor-05: "4 Seconds"; the full set is
+/// the captured row plus the standard card lengths).
+pub const TITLE_DURATIONS: [&str; 6] =
+    ["4 Seconds", "6 Seconds", "8 Seconds", "10 Seconds", "12 Seconds", "15 Seconds"];
+
+// ---------------------------------------------------------------------------
+// Colors — resolved to realized-palette slots at compose time.
+// ---------------------------------------------------------------------------
+
+pub const WHITE_RGB: (u8, u8, u8) = (248, 248, 248); // editor-03 pane white sample
+pub const BLACK_RGB: (u8, u8, u8) = (0, 0, 0);
+pub const YELLOW_RGB: (u8, u8, u8) = (248, 248, 164); // editor-10 Name field
+pub const PORTRAIT_BLUE_RGB: (u8, u8, u8) = (128, 198, 243); // editor-10 portrait bg
+pub const LAVENDER_RGB: (u8, u8, u8) = (176, 160, 214); // scroll thumbs
+pub const RED_RGB: (u8, u8, u8) = (208, 64, 56); // selection outlines (pose/scene)
+pub const GRAY_SHADOW_RGB: (u8, u8, u8) = (128, 128, 128); // button drop shadows
+
+// ---------------------------------------------------------------------------
+// State passed in by the host application (hwh-editor-gui).
+// ---------------------------------------------------------------------------
+
+/// The bottom pane mode: the setup picker rows or the script text pane.
+/// The sidebar's top oval reads "Script" in [`Pane::Setup`] and "Add Scene"
+/// in [`Pane::Script`] (editor-01 vs editor-03), and clicking it toggles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Setup,
+    Script,
+}
+
+/// The dialog drawn over the stage panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialog {
+    None,
+    SoundEffects,
+    Titles,
+    Pronounce,
+    IdeaMachine,
+    Profile,
+}
+
+/// One script pane line (the SCENE:/SFX:/SPEAKER: format of editor-03).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptLine<'a> {
+    /// `SCENE: <text>` — bold small caps in the original.
+    Scene(&'a str),
+    /// `(SFX: <text>)` — italic, in parens, indented.
+    Sfx(&'a str),
+    /// `<SPEAKER>: <text>` — speaker small caps + the line text.
+    Speak(&'a str, &'a str),
+}
+
+/// An open dropdown/menu popup drawn at an anchor (canvas coords).
+#[derive(Debug, Clone)]
+pub struct MenuState<'a> {
+    pub items: Vec<&'a str>,
+    pub checked: Option<usize>,
+    pub highlighted: Option<usize>,
+    pub x: i32,
+    pub y: i32,
+    pub pitch: f32,
+    /// Draw the menu BAR + File menu behind this popup (editor-11 layout).
+    pub with_menu_bar: bool,
+}
+
+/// What the renderer needs to know about the editor's live state.
+pub struct EditorState<'a> {
+    pub pane: Pane,
+    pub dialog: Dialog,
+    /// The character-strip name cell text ("Character" placeholder or a
+    /// cast name — the cel 902/903 choice: loaded docs use 903).
+    pub strip_loaded: bool,
+    pub name_text: &'a str,
+    pub mood_text: Option<&'a str>,
+    /// The role/hobby mini text above the mood dropdown (two short lines).
+    pub mini_text: Option<(&'a str, &'a str)>,
+    /// Scene thumbnails (6) and their selected index.
+    pub scene_thumbs: Vec<Option<&'a Im08Image>>,
+    pub selected_scene: Option<usize>,
+    /// Cast thumbnails (7) and their selected index.
+    pub char_thumbs: Vec<Option<&'a Im08Image>>,
+    pub selected_char: Option<usize>,
+    /// The staged member's four pose thumbnails + selected pose.
+    pub pose_thumbs: Vec<Option<&'a Im08Image>>,
+    pub selected_pose: Option<usize>,
+    pub flip_on: bool,
+    pub action_on: bool,
+    /// Script pane lines (Pane::Script).
+    pub script_lines: &'a [ScriptLine<'a>],
+    /// An open popup menu.
+    pub menu: Option<MenuState<'a>>,
+    /// The sound list selection (SoundEffects dialog).
+    pub selected_sound: Option<usize>,
+    /// The title text/duration (Titles dialog).
+    pub title_text: &'a str,
+    pub title_duration: usize,
+    /// The pronunciation input (Pronounce dialog).
+    pub pron_text: &'a str,
+    pub pron_change_all: bool,
+    /// The idea machine story text.
+    pub idea_text: &'a str,
+    /// The profile fields (Profile dialog): name, role idx, hobby idx,
+    /// voice label, and an optional portrait cel.
+    pub profile_name: &'a str,
+    pub profile_role: usize,
+    pub profile_hobby: usize,
+    pub profile_voice: &'a str,
+    pub profile_portrait: Option<&'a Im08Image>,
+    pub profile_is_narrator: bool,
+}
+
+impl<'a> Default for EditorState<'a> {
+    fn default() -> Self {
+        EditorState {
+            pane: Pane::Setup,
+            dialog: Dialog::None,
+            strip_loaded: false,
+            name_text: "Character",
+            mood_text: None,
+            mini_text: None,
+            scene_thumbs: Vec::new(),
+            selected_scene: None,
+            char_thumbs: Vec::new(),
+            selected_char: None,
+            pose_thumbs: Vec::new(),
+            selected_pose: None,
+            flip_on: false,
+            action_on: false,
+            script_lines: &[],
+            menu: None,
+            selected_sound: None,
+            title_text: "",
+            title_duration: 0,
+            pron_text: "",
+            pron_change_all: false,
+            idea_text: "",
+            profile_name: "",
+            profile_role: 10, // slacker
+            profile_hobby: 7, // comic books
+            profile_voice: "husky male",
+            profile_portrait: None,
+            profile_is_narrator: false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The renderer: cels + fonts + palette slots.
+// ---------------------------------------------------------------------------
+
+/// The loaded chrome cels + the color slots + font refs. Build once per
+/// asset store; [`EditorUi::draw`] composes the full 640×455 canvas.
+pub struct EditorUi {
+    /// MAIN.RF Im08 cels by id (the subset above).
+    pub cels: std::collections::HashMap<i16, Im08Image>,
+    pub palette: Palette,
+    /// Slot lookups resolved at build time.
+    pub white: u8,
+    pub black: u8,
+    pub yellow: u8,
+    pub blue: u8,
+    pub lavender: u8,
+    pub red: u8,
+    pub gray_shadow: u8,
+    pub menu_bg: u8,
+    pub menu_hl: u8,
+    /// A 48×48 teal noise tile cut from cel 952's plain field (the window
+    /// background between panels; [INFERENCE] phase — the gaps are 3..13 px).
+    pub noise_tile: Vec<u8>,
+}
+
+impl EditorUi {
+    /// Load the chrome cels from an open asset store.
+    pub fn new(assets: &hwh_assets::Assets) -> Result<EditorUi, String> {
+        assets.rf("MAIN")?; // MAIN.RF must exist — the chrome store
+        let mut cels = std::collections::HashMap::new();
+        for id in [
+            CEL_STAGE_LEFT,
+            CEL_STAGE_TOP,
+            CEL_SIDEBAR,
+            CEL_CHAR_STRIP,
+            CEL_CHAR_STRIP_EMPTY,
+            CEL_SETUP_PANEL,
+            CEL_SETTING_OUT,
+            CEL_SETTING_IN,
+            CEL_CHAR_OUT,
+            CEL_CHAR_IN,
+            // oval triads: up/down/disabled
+            904, 905, 901, // script / add-scene pair
+            906, 907, 908,
+            800, 801, 802,
+            912, 913, 914,
+            915, 916, 917,
+            918, 919, 920,
+            921, 922, 923,
+            945, 946, 947,
+            940, 941, 942,
+            CEL_FLIP_UP,
+            CEL_FLIP_DOWN,
+            CEL_ACTION_UP,
+            CEL_ACTION_DOWN,
+            // dialog art
+            11, 948, 943, 10, 13,
+        ] {
+            if let Some(cel) = assets.im08("MAIN", id) {
+                cels.insert(id, cel);
+            }
+        }
+        let palette = Palette::from_realized(assets.realized());
+        let slot = |rgb: (u8, u8, u8)| nearest_slot(assets.realized(), rgb);
+        // The window noise: the index histogram of cel 952's clean right
+        // margin (x 114..129, y 8..134 — clear of the oval wells), redrawn
+        // as deterministic speckle (xorshift) over a 64×64 tile — [INFERENCE]
+        // (the tile phase never matches the golden's desktop pattern).
+        const TW: usize = 64;
+        const TH: usize = 64;
+        let noise_tile = cels
+            .get(&CEL_SIDEBAR)
+            .map(|cel| {
+                let px = &cel.pixels;
+                let cw = cel.width as usize;
+                let mut hist: Vec<(u8, u32)> = Vec::new();
+                for y in 8..134 {
+                    for x in 114..129 {
+                        let v = px[y * cw + x];
+                        match hist.iter_mut().find(|(k, _)| *k == v) {
+                            Some((_, c)) => *c += 1,
+                            None => hist.push((v, 1)),
+                        }
+                    }
+                }
+                hist.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
+                let total: u32 = hist.iter().map(|(_, c)| c).sum();
+                let mut tile = Vec::with_capacity(TW * TH);
+                let mut seed: u32 = 0x9e3779b9;
+                for _ in 0..TW * TH {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 17;
+                    seed ^= seed << 5;
+                    let pick = (seed >> 16) % total.max(1);
+                    let mut acc = 0u32;
+                    for (v, c) in &hist {
+                        acc += c;
+                        if pick < acc {
+                            tile.push(*v);
+                            break;
+                        }
+                    }
+                }
+                tile
+            })
+            .unwrap_or_else(|| vec![crate::compositor::CANVAS_FILL; TW * TH]);
+        Ok(EditorUi {
+            cels,
+            palette,
+            white: slot(WHITE_RGB),
+            black: slot(BLACK_RGB),
+            yellow: slot(YELLOW_RGB),
+            blue: slot(PORTRAIT_BLUE_RGB),
+            lavender: slot(LAVENDER_RGB),
+            red: slot(RED_RGB),
+            gray_shadow: slot(GRAY_SHADOW_RGB),
+            menu_bg: slot(MENU_BG_RGB),
+            menu_hl: slot(MENU_HIGHLIGHT_RGB),
+            noise_tile,
+        })
+    }
+
+    fn cel(&self, id: i16) -> Option<&Im08Image> {
+        self.cels.get(&id)
+    }
+
+    /// Compose the full editor canvas into `fb` (640×455).
+    ///
+    /// `stage` is the THEATER compose of the doc's current state (the
+    /// hwh-editor `render_stage_index` output) — its stage interior
+    /// (70,21)-(570,271) transplants into the editor's stage panel. A
+    /// different plane from `fb` (the canvas accumulates over the tile
+    /// background).
+    pub fn draw(
+        &self,
+        fb: &mut Framebuffer,
+        stage: &Framebuffer,
+        state: &EditorState,
+        sans: &GlyphAtlas,
+        serif: &GlyphAtlas,
+        mini: &GlyphAtlas,
+    ) {
+        assert_eq!(fb.width(), EDITOR_W, "editor canvas is 640 wide");
+        assert_eq!(fb.height(), EDITOR_H, "editor canvas is 455 tall");
+        self.draw_background(fb);
+        self.draw_stage_panel(fb, stage);
+        self.draw_sidebar(fb, state);
+        self.draw_character_strip(fb, state, sans, mini);
+        match state.pane {
+            Pane::Setup => self.draw_setup_panel(fb, state),
+            Pane::Script => self.draw_script_pane(fb, state, serif, mini),
+        }
+        match state.dialog {
+            Dialog::None => {}
+            Dialog::SoundEffects => self.draw_dialog_sfx(fb, state, sans),
+            Dialog::Titles => self.draw_dialog_titles(fb, state, sans, mini),
+            Dialog::Pronounce => self.draw_dialog_pron(fb, state, sans, mini),
+            Dialog::IdeaMachine => self.draw_dialog_idea(fb, state, sans, mini),
+            Dialog::Profile => self.draw_dialog_profile(fb, state, sans, mini),
+        }
+        if let Some(menu) = &state.menu {
+            if menu.with_menu_bar {
+                self.draw_menu_bar(fb, sans);
+            }
+            self.draw_popup_menu(fb, menu, sans);
+        }
+    }
+
+    // ---- layers -----------------------------------------------------------
+
+    /// The window background: the near-black fill, then the teal noise tile
+    /// (the strips cover most of it; the tile shows through the panel gaps).
+    fn draw_background(&self, fb: &mut Framebuffer) {
+        fb.clear(crate::compositor::CANVAS_FILL);
+        let w = fb.width() as usize;
+        const TILE_W: usize = 64;
+        const TILE_H: usize = 64;
+        let tile = self.noise_tile.clone();
+        {
+            let plane = fb.plane_mut();
+            for y in 0..EDITOR_H as usize {
+                let ty = y % TILE_H * TILE_W;
+                let row = &mut plane[y * w..(y + 1) * w];
+                for (dx, dst) in row.iter_mut().enumerate() {
+                    *dst = tile[ty + dx % TILE_W];
+                }
+            }
+        }
+    }
+
+    /// The stage panel: stage-top/left strips + the transplanted scene.
+    fn draw_stage_panel(&self, fb: &mut Framebuffer, stage: &Framebuffer) {
+        if let Some(cel) = self.cel(CEL_STAGE_TOP) {
+            blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 0, None);
+        }
+        if let Some(cel) = self.cel(CEL_STAGE_LEFT) {
+            blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 7, None);
+        }
+        // The stage interior: the theater compose's stage interior pasted at
+        // the panel position. `state` selects the dialog overlay AFTER this.
+        let (sx, sy) = THEATER_STAGE_SRC;
+        let (dx, dy, dw, dh) = STAGE_PANEL;
+        let src: Vec<u8> = (0..dh as i32)
+            .flat_map(|row| (0..dw as i32).map(move |col| (sx + col, sy + row)))
+            .filter_map(|(x, y)| stage.index(x, y))
+            .collect();
+        let fw = fb.width() as usize;
+        let fh = fb.height() as i32;
+        {
+            let plane = fb.plane_mut();
+            for (i, v) in src.into_iter().enumerate() {
+                let row = (i / dw as usize) as i32;
+                let col = (i % dw as usize) as i32;
+                let px = dx + col;
+                let py = dy + row;
+                if px >= 0 && py >= 0 && px < fw as i32 && py < fh {
+                    plane[py as usize * fw + px as usize] = v;
+                }
+            }
+        }
+    }
+
+    /// The right sidebar: the cel-952 well panel + the eight oval buttons.
+    fn draw_sidebar(&self, fb: &mut Framebuffer, state: &EditorState) {
+        if let Some(cel) = self.cel(CEL_SIDEBAR) {
+            blit_indices(fb, &cel.pixels, cel.width, cel.height, 510, 0, None);
+        }
+        // The top oval is mode-dependent: "Script" (904/905/901) in Setup,
+        // "Add Scene" (906/907/908) in Script.
+        let top = match state.pane {
+            Pane::Setup => (DEST_SCRIPT_BTN, [904, 905, 901]),
+            Pane::Script => (DEST_SCRIPT_BTN, [906, 907, 908]),
+        };
+        let _ = &top;
+        let draw = |fb: &mut Framebuffer, ui: &Self, id: i16, dest: (i32, i32)| {
+            if let Some(cel) = ui.cel(id) {
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, None);
+            }
+        };
+        // Draw the up-state cels (the v0 chrome is a static view: pressed
+        // states arrive when the interaction layer asks for them).
+        draw(fb, self, top.1[0], top.0);
+        draw(fb, self, 800, DEST_EDIT_SCENE_BTN);
+        draw(fb, self, 912, DEST_THEATER_BTN);
+        draw(fb, self, 918, DEST_SFX_BTN);
+        draw(fb, self, 915, DEST_PLAY_BTN);
+        draw(fb, self, 921, DEST_IDEA_BTN);
+        draw(fb, self, 945, DEST_TITLE_BTN);
+        draw(fb, self, 940, DEST_PRON_BTN);
+    }
+
+    /// The character strip: 902 (empty) or 903 (loaded) + the live cells.
+    fn draw_character_strip(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        let strip = if state.strip_loaded { CEL_CHAR_STRIP } else { CEL_CHAR_STRIP_EMPTY };
+        if let Some(cel) = self.cel(strip) {
+            blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_CHAR_STRIP.0, DEST_CHAR_STRIP.1, None);
+        }
+        if !state.strip_loaded {
+            // The placeholder texts (editor-01: bold "Character" over the
+            // selected cast name "Narrator" in the name cell).
+            draw_text(fb, mini, "Character", 22, 264, self.black);
+            draw_text(fb, sans, state.name_text, 22, 283, self.black);
+        }
+        if state.strip_loaded {
+            // Flip / action art into their wells.
+            let flip = if state.flip_on { CEL_FLIP_DOWN } else { CEL_FLIP_UP };
+            let action = if state.action_on { CEL_ACTION_DOWN } else { CEL_ACTION_UP };
+            if let Some(cel) = self.cel(flip) {
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_FLIP.0, DEST_FLIP.1, None);
+            }
+            if let Some(cel) = self.cel(action) {
+                blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_ACTION.0, DEST_ACTION.1, None);
+            }
+            // Pose thumbnails on the light-blue wells; selected gets the red
+            // border (editor-03: the third pose outlined red).
+            for (i, well) in POSE_WELLS.iter().enumerate() {
+                let sel = state.selected_pose == Some(i);
+                fill_rect(fb, well.0, well.1, well.2, well.3, self.blue);
+                if let Some(Some(cel)) = state.pose_thumbs.get(i) {
+                    draw_scaled_fit(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
+                }
+                if sel {
+                    frame_rect(fb, well.0 - 1, well.1 - 1, well.2 + 2, well.3 + 2, self.red);
+                }
+            }
+            // The name + mood dropdowns.
+            draw_mac_dropdown(fb, NAME_DROPDOWN, state.name_text, self.white, self.black, sans);
+            if let Some(mood) = state.mood_text {
+                draw_mac_dropdown(fb, MOOD_DROPDOWN, mood, self.white, self.black, sans);
+            }
+            // The role/hobby mini text (two lines above the mood dropdown).
+            if let Some((role, hobby)) = state.mini_text {
+                let px = ROLE_HOBBY_TEXT.0;
+                let py = ROLE_HOBBY_TEXT.1;
+                draw_text(fb, mini, role, px, py, self.black);
+                draw_text(fb, mini, hobby, px, py + 9, self.black);
+            }
+        }
+    }
+
+    /// The setup picker: cel 953 + the scene/cast thumbnails + selection
+    /// frames (the In/Out blank-button cels are the selection states).
+    fn draw_setup_panel(&self, fb: &mut Framebuffer, state: &EditorState) {
+        if let Some(cel) = self.cel(CEL_SETUP_PANEL) {
+            blit_indices(fb, &cel.pixels, cel.width, cel.height, DEST_SETUP_PANEL.0, DEST_SETUP_PANEL.1, None);
+        }
+        for (i, rect) in setting_slot_rects().iter().enumerate() {
+            let sel = state.selected_scene == Some(i);
+            // The blank In/Out button cels carry the playback-palette's dark
+            // interiors (the Mac editor's UI palette state is not in the
+            // corpus) — the picker relies on cel 953's own baked slot
+            // bevels, with the red frame as the selection law. The cels stay
+            // named + loaded for the census.
+            let _ = (CEL_SETTING_IN, CEL_SETTING_OUT);
+            if let Some(Some(cel)) = state.scene_thumbs.get(i) {
+                let (x, y, w, h) = SETTING_SLOT_INNER;
+                draw_scaled_fit(fb, cel, x + 97 * i as i32, y, w, h, &self.palette);
+            }
+            if sel {
+                frame_rect(fb, rect.0 - 1, rect.1 - 1, rect.2 + 2, rect.3 + 2, self.red);
+            }
+        }
+        for (i, rect) in character_slot_rects().iter().enumerate() {
+            let sel = state.selected_char == Some(i);
+            let _ = (CEL_CHAR_IN, CEL_CHAR_OUT);
+            if let Some(Some(cel)) = state.char_thumbs.get(i) {
+                let (x, y, w, h) = CHARACTER_SLOT_INNER;
+                draw_scaled_fit(fb, cel, x + 83 * i as i32, y, w, h, &self.palette);
+            }
+            if sel {
+                frame_rect(fb, rect.0 - 1, rect.1 - 1, rect.2 + 2, rect.3 + 2, self.red);
+            }
+        }
+    }
+
+    /// The script pane: the top band, white area, serif text, scrollbar.
+    fn draw_script_pane(&self, fb: &mut Framebuffer, state: &EditorState, serif: &GlyphAtlas, mini: &GlyphAtlas) {
+        let (bx, by, bw, bh) = SCRIPT_TOP_BAND;
+        fill_rect(fb, bx, by, bw, bh, self.black);
+        let (tx, ty, tw, th) = SCRIPT_TEXT_AREA;
+        fill_rect(fb, tx - 3, ty - 3, tw + 9, th + 3, self.black); // the left/bottom border mass
+        fill_rect(fb, tx, ty, tw, th, self.white);
+        // Text lines.
+        let mut y = ty + (SCRIPT_TEXT_PEN.1 - SCRIPT_TEXT_AREA.1);
+        for line in state.script_lines {
+            match line {
+                ScriptLine::Scene(s) => {
+                    let px = SCRIPT_TEXT_PEN.0 - 4;
+                    draw_text(fb, serif, "SCENE:", px, y, self.black);
+                    draw_text(fb, serif, s, px + serif_width(serif, "SCENE:") + 4, y, self.black);
+                }
+                ScriptLine::Sfx(s) => {
+                    let px = SCRIPT_TEXT_PEN.0 + SCRIPT_SFX_INDENT;
+                    let text = format!("(SFX: {s})");
+                    draw_text(fb, serif, &text, px, y, self.black);
+                }
+                ScriptLine::Speak(who, s) => {
+                    let px = SCRIPT_TEXT_PEN.0 - 4;
+                    let prefix = format!("{who}:");
+                    draw_text(fb, serif, &prefix, px, y, self.black);
+                    draw_text(fb, serif, s, px + serif_width(serif, &prefix) + 5, y, self.black);
+                }
+            }
+            y += SCRIPT_LINE_PITCH;
+        }
+        // Scrollbar: trough + lavender thumb + two square arrows at bottom.
+        let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
+        fill_rect(fb, sbx, sby, sbw, sbh, self.white);
+        frame_rect(fb, sbx, sby, sbw, sbh, self.black);
+        let (thx, thy, thw, thh) = SCRIPT_THUMB;
+        fill_rect(fb, thx, thy, thw, thh, self.lavender);
+        let aw = sbw - 2;
+        let ay1 = sby + sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
+        for (k, up) in [(0, true), (1, false)] {
+            let ax = sbx + 1;
+            let ay = ay1 + k * SCRIPT_SCROLL_ARROW_H as i32;
+            fill_rect(fb, ax, ay, aw, SCRIPT_SCROLL_ARROW_H, self.menu_bg);
+            frame_rect(fb, ax, ay, aw, SCRIPT_SCROLL_ARROW_H, self.black);
+            // the triangle glyph
+            let cx = ax + aw as i32 / 2;
+            let cy = ay + SCRIPT_SCROLL_ARROW_H as i32 / 2;
+            for d in 0..3 {
+                let half = 3 - d;
+                for dx in -half..=half {
+                    let yy = if up { cy - 3 + d } else { cy + 3 - d };
+                    set_px(fb, cx + dx, yy, self.black);
+                }
+            }
+        }
+        let _ = mini;
+    }
+
+    // ---- dialogs ----------------------------------------------------------
+
+    /// One dialog's backdrop: the art cel + the metal fill over its black
+    /// placeholders + the white boxes ([INFERENCE]: the placeholder region
+    /// under the measured white boxes shows metal in the golden captures —
+    /// the Win16 placeholder rects are 18 px wider than the Mac's drawn
+    /// boxes, so the placeholder is tiled with the art's own metal band
+    /// first, then the measured white box draws).
+    fn dialog_backdrop(&self, fb: &mut Framebuffer, cel_id: i16, dest: (i32, i32), boxes: &[(i32, i32, u32, u32)]) {
+        let Some(cel) = self.cel(cel_id) else { return };
+        blit_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, None);
+        // Tile the art's own top metal band (rows 0..14, full width) over
+        // the whole placeholder area, then draw the white boxes.
+        for &(bx, by, bw, bh) in boxes {
+            let (ax, ay) = (dest.0 + bx, dest.1 + by);
+            let band_h = 14usize;
+            let cw = cel.width as usize;
+            let fw = fb.width() as usize;
+            let fh = fb.height() as i32;
+            let plane = fb.plane_mut();
+            for row in 0..bh as usize {
+                let src_row = row % band_h;
+                for col in 0..bw as usize {
+                    let v = cel.pixels[src_row * cw + (col % cw)];
+                    let px = ax + col as i32;
+                    let py = ay + row as i32;
+                    if px >= 0 && py >= 0 && px < fw as i32 && py < fh {
+                        plane[py as usize * fw + px as usize] = if v == 0 { 255 } else { v };
+                    }
+                }
+            }
+            fill_rect(fb, ax, ay, bw, bh, self.white);
+        }
+    }
+
+    fn draw_dialog_sfx(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
+        self.dialog_backdrop(fb, 11, DEST_DLG_SFX, &DLG_SFX_BOXES);
+        draw_text(fb, sans, "Category:", SFX_CATEGORY_LABEL.0, SFX_CATEGORY_LABEL.1, self.black);
+        draw_mac_dropdown(
+            fb,
+            SFX_CATEGORY_DROPDOWN,
+            "Animals",
+            self.white,
+            self.black,
+            sans,
+        );
+        // The list box + rows + selection.
+        let (lx, ly, lw, lh) = SFX_LIST_BOX;
+        fill_rect(fb, lx, ly, lw, lh, self.white);
+        frame_rect(fb, lx, ly, lw, lh, self.black);
+        let rows = SFX_CATEGORIES.len().min(SFX_LIST_ROWS as usize);
+        for (i, cat) in SFX_CATEGORIES.iter().take(rows).enumerate() {
+            let ry = ly + 2 + i as i32 * SFX_LIST_PITCH;
+            if state.selected_sound == Some(i) {
+                fill_rect(fb, lx + 2, ry, lw - SFX_LIST_SCROLLBAR.2 - 3, SFX_LIST_PITCH as u32, self.yellow);
+            }
+            draw_text(fb, sans, cat, lx + 8, ry + 2, self.black);
+        }
+        // The scrollbar (thumb top, arrows bottom).
+        let (cx, cy, cw, ch) = SFX_LIST_SCROLLBAR;
+        frame_rect(fb, cx, cy, cw, ch, self.black);
+        fill_rect(fb, cx + 1, cy + 1, cw - 2, 30, self.lavender);
+        for k in 0..2 {
+            let ay = cy + ch as i32 - 2 * 13 + k * 13;
+            fill_rect(fb, cx + 1, ay, cw - 2, 13, self.menu_bg);
+            frame_rect(fb, cx + 1, ay, cw - 2, 13, self.black);
+        }
+        for (label, bx, by, bw, bh) in DLG_SFX_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+        }
+    }
+
+    fn draw_dialog_titles(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        self.dialog_backdrop(fb, 948, DEST_DLG_TITLES, &DLG_TITLES_BOXES);
+        // "Create a title:" label + the multi-line text input.
+        draw_text(fb, sans, "Create a title:", 67, 78, self.black);
+        let (tx, ty, tw, th) = TITLES_TEXT_AREA;
+        fill_rect(fb, tx, ty, tw, th, self.white);
+        frame_rect(fb, tx, ty, tw, th, self.black);
+        if !state.title_text.is_empty() {
+            draw_text(fb, mini, state.title_text, tx + 4, ty + 4, self.black);
+        }
+        draw_text(fb, sans, "Title on screen:", TITLES_ON_SCREEN_LABEL.0, TITLES_ON_SCREEN_LABEL.1, self.black);
+        let dur = TITLE_DURATIONS.get(state.title_duration).copied().unwrap_or(TITLE_DURATIONS[0]);
+        draw_mac_dropdown(fb, TITLES_SECONDS_DROPDOWN, dur, self.white, self.black, sans);
+        for (label, bx, by, bw, bh) in DLG_TITLES_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+        }
+    }
+
+    fn draw_dialog_pron(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        self.dialog_backdrop(fb, 943, DEST_DLG_PRON, &DLG_PRON_BOXES);
+        draw_text(fb, sans, "Looks like:", PRON_LOOKS_LABEL.0, PRON_LOOKS_LABEL.1, self.black);
+        draw_text(fb, sans, state.pron_text, PRON_LOOKS_LABEL.0, PRON_LOOKS_LABEL.1 + 16, self.black);
+        draw_text(fb, sans, "Sounds like:", PRON_LOOKS_LABEL.0, PRON_LOOKS_LABEL.1 + 34, self.black);
+        let (ix, iy, iw, ih) = PRON_INPUT;
+        fill_rect(fb, ix, iy, iw, ih, self.white);
+        frame_rect(fb, ix, iy, iw, ih, self.black);
+        draw_text(fb, mini, state.pron_text, ix + 4, iy + 4, self.black);
+        // The Change All checkbox + label.
+        let (cx, cy, cw, ch) = PRON_CHANGE_ALL;
+        fill_rect(fb, cx, cy, cw, ch, self.white);
+        frame_rect(fb, cx, cy, cw, ch, self.black);
+        if state.pron_change_all {
+            for d in 0..cw as i32 - 2 {
+                set_px(fb, cx + 2 + d, cy + 2 + d, self.black);
+                set_px(fb, cx + 2 + d, cy + ch as i32 - 3 - d, self.black);
+            }
+        }
+        draw_text(fb, sans, "Change All", cx + cw as i32 + 6, cy + 1, self.black);
+        for (label, bx, by, bw, bh) in DLG_PRON_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+        }
+    }
+
+    fn draw_dialog_idea(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        self.dialog_backdrop(fb, 10, DEST_DLG_IDEA, &DLG_IDEA_BOXES);
+        // The story text (wrapped at the box interior).
+        wrap_text(fb, mini, state.idea_text, IDEA_STORY_PEN.0, IDEA_STORY_PEN.1, 330, self.black);
+        for (label, bx, by, bw, bh) in IDEA_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), false, &self.btn_colors(), sans);
+        }
+        // The dotted separator.
+        let mut x = 440;
+        while x < 600 {
+            set_px(fb, x, IDEA_SEP_Y, self.black);
+            x += 3;
+        }
+        for (label, bx, by, bw, bh) in DLG_IDEA_OK_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+        }
+    }
+
+    fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
+        self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
+        // The portrait slot: light blue + the portrait cel (or the art's own
+        // "(Narrator)" cell — the art already carries it, so only characters
+        // overwrite).
+        let (px, py, pw, ph) = DLG_PROFILE_PORTRAIT;
+        if !state.profile_is_narrator {
+            fill_rect(fb, px, py, pw, ph, self.blue);
+            if let Some(cel) = state.profile_portrait {
+                draw_scaled_fit(fb, cel, px, py, pw, ph, &self.palette);
+            }
+        }
+        // The four labeled fields.
+        for (i, label) in PROFILE_FIELD_LABELS.iter().enumerate() {
+            let fy = PROFILE_NAME_FIELD.1 + i as i32 * PROFILE_FIELD_PITCH;
+            draw_text(fb, sans, label, PROFILE_LABEL_PEN.0, fy + 4, self.black);
+            let field = (PROFILE_NAME_FIELD.0, fy, PROFILE_NAME_FIELD.2, PROFILE_NAME_FIELD.3);
+            let text = match i {
+                0 => state.profile_name,
+                1 => ROLES.get(state.profile_role).map(|r| r.0).unwrap_or(""),
+                2 => HOBBIES.get(state.profile_hobby).map(|h| h.2).unwrap_or(""),
+                _ => state.profile_voice,
+            };
+            if i == 0 {
+                fill_rect(fb, field.0, field.1, field.2, field.3, self.yellow);
+                frame_rect(fb, field.0, field.1, field.2, field.3, self.black);
+                draw_text(fb, mini, text, field.0 + 5, field.1 + 3, self.black);
+            } else {
+                draw_mac_dropdown(fb, field, text, self.white, self.black, sans);
+            }
+        }
+        // The dotted separator.
+        let mut y = 140;
+        while y < 250 {
+            set_px(fb, PROFILE_SEP_X, y, self.black);
+            y += 3;
+        }
+        for (label, bx, by, bw, bh) in DLG_PROFILE_BUTTONS {
+            draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans);
+        }
+    }
+
+    // ---- menus ------------------------------------------------------------
+
+    /// The Mac menu bar: bg 213, the rainbow apple + File Edit Online
+    /// (editor-11; the MBAR 128 law's three menus + the Apple).
+    fn draw_menu_bar(&self, fb: &mut Framebuffer, sans: &GlyphAtlas) {
+        fill_rect(fb, 0, 0, u32::from(EDITOR_W), MENU_BAR_H, self.menu_bg);
+        // The apple glyph (the rainbow rings simplified to a banded disc).
+        let cx = 10;
+        let cy = MENU_BAR_H as i32 / 2;
+        for dy in -5..6 {
+            for dx in -5..6 {
+                let d = dx * dx + dy * dy;
+                if (4..=25).contains(&d) {
+                    let band = match (dy + 5) / 3 {
+                        0 => self.red,
+                        1 => self.yellow,
+                        2 => self.blue,
+                        _ => self.lavender,
+                    };
+                    set_px(fb, cx + dx, cy + dy, band);
+                }
+            }
+        }
+        let mut x = 26;
+        for title in ["File", "Edit", "Online"] {
+            draw_text(fb, sans, title, x, 3, self.black);
+            x += sans_width(sans, title) + 16;
+        }
+    }
+
+    /// One popup menu surface (editor-08/09/11): bg 216, black border,
+    /// shadow, checked item ✓, purple full-width highlight, sans text.
+    fn draw_popup_menu(&self, fb: &mut Framebuffer, menu: &MenuState, sans: &GlyphAtlas) {
+        let pitch = menu.pitch;
+        let item_h = pitch as i32;
+        let h = (menu.items.len() as f32 * pitch).ceil() as u32 + 2;
+        let mut w = 40u32;
+        for it in &menu.items {
+            w = w.max(sans_width(sans, it) as u32 + MENU_TEXT_INDENT as u32 + 12);
+        }
+        w += 8;
+        // Shadow, then the surface.
+        fill_rect(fb, menu.x + 2, menu.y + 2, w, h, self.gray_shadow);
+        fill_rect(fb, menu.x, menu.y, w, h, self.menu_bg);
+        frame_rect(fb, menu.x, menu.y, w, h, self.black);
+        for (i, item) in menu.items.iter().enumerate() {
+            let iy = menu.y + 1 + (i as f32 * pitch) as i32;
+            if menu.highlighted == Some(i) {
+                fill_rect(fb, menu.x + 1, iy, w - 2, item_h as u32, self.menu_hl);
+            }
+            let ink = if menu.highlighted == Some(i) { self.white } else { self.black };
+            if menu.checked == Some(i) {
+                draw_check(fb, menu.x + MENU_CHECK_INDENT, iy + item_h / 2, ink);
+            }
+            draw_text(fb, sans, item, menu.x + MENU_TEXT_INDENT, iy + (item_h - 9) / 2, ink);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Primitives (private).
+// ---------------------------------------------------------------------------
+
+fn nearest_slot(entries: &[hwh_assets::Rgb; 256], rgb: (u8, u8, u8)) -> u8 {
+    let (r, g, b) = (rgb.0 as i32, rgb.1 as i32, rgb.2 as i32);
+    let mut best = 0u8;
+    let mut best_d = i32::MAX;
+    for (i, e) in entries.iter().enumerate() {
+        let d = (e.r as i32 - r).pow(2) + (e.g as i32 - g).pow(2) + (e.b as i32 - b).pow(2);
+        if d < best_d {
+            best_d = d;
+            best = i as u8;
+        }
+    }
+    best
+}
+
+fn set_px(fb: &mut Framebuffer, x: i32, y: i32, slot: u8) {
+    let w = fb.width() as usize;
+    if x >= 0 && y >= 0 && x < w as i32 && y < fb.height() as i32 {
+        fb.plane_mut()[y as usize * w + x as usize] = slot;
+    }
+}
+
+fn fill_rect(fb: &mut Framebuffer, x: i32, y: i32, w: u32, h: u32, slot: u8) {
+    for row in 0..h as i32 {
+        for col in 0..w as i32 {
+            set_px(fb, x + col, y + row, slot);
+        }
+    }
+}
+
+fn frame_rect(fb: &mut Framebuffer, x: i32, y: i32, w: u32, h: u32, slot: u8) {
+    for col in 0..w as i32 {
+        set_px(fb, x + col, y, slot);
+        set_px(fb, x + col, y + h as i32 - 1, slot);
+    }
+    for row in 0..h as i32 {
+        set_px(fb, x, y + row, slot);
+        set_px(fb, x + w as i32 - 1, y + row, slot);
+    }
+}
+
+/// Draw one 1bpp atlas glyph string top-left at (x, y) in `slot`.
+fn draw_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i32, slot: u8) {
+    let mut pen = x;
+    for ch in text.bytes() {
+        if ch < 0x20 {
+            continue;
+        }
+        if ch != b' ' {
+            if let Some(g) = atlas.glyph(ch) {
+                for row in 0..g.height as i32 {
+                    for col in 0..g.width as i32 {
+                        if g.bit(col as u32, row as u32) {
+                            set_px(fb, pen + col, y + row, slot);
+                        }
+                    }
+                }
+            }
+        }
+        pen += (atlas.file_advance_16(ch).unwrap_or_else(|| atlas.advance_16(ch)) + 8) >> 4;
+    }
+}
+
+fn sans_width(atlas: &GlyphAtlas, text: &str) -> i32 {
+    text.bytes()
+        .filter(|&b| b >= 0x20)
+        .map(|ch| (atlas.file_advance_16(ch).unwrap_or_else(|| atlas.advance_16(ch)) + 8) >> 4)
+        .sum()
+}
+
+fn serif_width(atlas: &GlyphAtlas, text: &str) -> i32 {
+    sans_width(atlas, text)
+}
+
+/// Word-wrap `text` at `max_w` (sans advances) drawing lines from (x, y).
+fn wrap_text(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str, x: i32, y: i32, max_w: i32, slot: u8) {
+    let mut line = String::new();
+    let (mut lx, mut ly) = (x, y);
+    for word in text.split_whitespace() {
+        let candidate = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+        if sans_width(atlas, &candidate) > max_w && !line.is_empty() {
+            draw_text(fb, atlas, &line, lx, ly, slot);
+            ly += 13;
+            line = word.to_string();
+        } else {
+            line = candidate;
+        }
+    }
+    if !line.is_empty() {
+        draw_text(fb, atlas, &line, lx, ly, slot);
+    }
+    let _ = (&mut lx, ly);
+}
+
+/// The button ink colors (resolved palette slots).
+struct BtnColors {
+    white: u8,
+    black: u8,
+    shadow: u8,
+}
+
+impl EditorUi {
+    fn btn_colors(&self) -> BtnColors {
+        BtnColors { white: self.white, black: self.black, shadow: self.gray_shadow }
+    }
+}
+
+/// A Mac popup control: white face, black border, label, ▼ chip at right.
+fn draw_mac_dropdown(
+    fb: &mut Framebuffer,
+    rect: (i32, i32, u32, u32),
+    text: &str,
+    white: u8,
+    black: u8,
+    sans: &GlyphAtlas,
+) {
+    let (x, y, w, h) = rect;
+    fill_rect(fb, x, y, w, h, white);
+    frame_rect(fb, x, y, w, h, black);
+    draw_text(fb, sans, text, x + 5, y + (h as i32 - 9) / 2 + 1, black);
+    // The ▼ chip: a small triangle near the right edge.
+    let tx = x + w as i32 - 12;
+    let ty = y + h as i32 / 2;
+    for d in 0..4 {
+        for dx in -d..=d {
+            set_px(fb, tx + dx, ty - 2 + d, black);
+        }
+    }
+}
+
+/// A Mac push button: white face, black border, drop shadow, centered
+/// label; the default button gets the double ring (2 px black, 1 px gap).
+fn draw_mac_button(
+    fb: &mut Framebuffer,
+    label: &str,
+    rect: (i32, i32, u32, u32),
+    default: bool,
+    colors: &BtnColors,
+    sans: &GlyphAtlas,
+) {
+    let (x, y, w, h) = rect;
+    let white = colors.white;
+    let black = colors.black;
+    let shadow = colors.shadow;
+
+    if default {
+        frame_rect(fb, x - 2, y - 2, w + 4, h + 4, black);
+    }
+    fill_rect(fb, x + 2, y + h as i32, w, 2, shadow); // the drop shadow
+    fill_rect(fb, x + w as i32, y + 2, 2, h, shadow);
+    fill_rect(fb, x, y, w, h, white);
+    frame_rect(fb, x, y, w, h, black);
+    let tw = sans_width(sans, label);
+    draw_text(fb, sans, label, x + (w as i32 - tw) / 2, y + (h as i32 - 9) / 2 + 1, black);
+}
+
+/// A ✓ glyph (two strokes) at (x, mid).
+fn draw_check(fb: &mut Framebuffer, x: i32, mid: i32, slot: u8) {
+    for d in 0..4 {
+        set_px(fb, x + d, mid - 2 + d / 2, slot);
+    }
+    for d in 0..6 {
+        set_px(fb, x + 3 + d, mid + 1 - d / 2, slot);
+    }
+}
+
+/// Draw `cel` scaled to FIT inside (w, h) at (x, y) — area-average downscale
+/// through the palette, quantized back to the nearest realized slot. The
+/// fit never upscales (a smaller cel draws 1:1, centered).
+fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32, h: u32, palette: &Palette) {
+    let cw = cel.width;
+    let ch = cel.height;
+    let entries = palette.entries();
+    // Skip fully-transparent cels' borders: compute the opaque bbox first.
+    let mut x0 = cw as i32;
+    let mut y0 = ch as i32;
+    let mut x1: i32 = -1;
+    let mut y1: i32 = -1;
+    for row in 0..ch as i32 {
+        for col in 0..cw as i32 {
+            if cel.pixels[(row * cw as i32 + col) as usize] != 255 {
+                x0 = x0.min(col);
+                y0 = y0.min(row);
+                x1 = x1.max(col);
+                y1 = y1.max(row);
+            }
+        }
+    }
+    if x1 < x0 {
+        return; // fully transparent — draw nothing (the honest miss law)
+    }
+    let bw = (x1 - x0 + 1) as u32;
+    let bh = (y1 - y0 + 1) as u32;
+    let scale_x = w as f32 / bw as f32;
+    let scale_y = h as f32 / bh as f32;
+    let scale = scale_x.min(scale_y).min(1.0);
+    let dw = ((bw as f32 * scale).floor() as u32).max(1);
+    let dh = ((bh as f32 * scale).floor() as u32).max(1);
+    let ox = x + (w as i32 - dw as i32) / 2;
+    let oy = y + (h as i32 - dh as i32) / 2;
+    let inv = 1.0 / scale;
+    for dy in 0..dh as i32 {
+        let sy0 = y0 + ((dy as f32 * inv).floor() as i32).max(0);
+        let sy1 = (y0 + ((((dy + 1) as f32 * inv).floor() as i32) - 1).max(0)).min(y1);
+        for dx in 0..dw as i32 {
+            let sx0 = x0 + ((dx as f32 * inv).floor() as i32).max(0);
+            let sx1 = (x0 + ((((dx + 1) as f32 * inv).floor() as i32) - 1).max(0)).min(x1);
+            let mut r = 0i32;
+            let mut g = 0i32;
+            let mut b = 0i32;
+            let mut n = 0i32;
+            for sy in sy0..=sy1 {
+                for sx in sx0..=sx1 {
+                    let idx = cel.pixels[(sy * cw as i32 + sx) as usize];
+                    if idx == 255 {
+                        continue;
+                    }
+                    let c = &entries[idx as usize];
+                    r += c.r as i32;
+                    g += c.g as i32;
+                    b += c.b as i32;
+                    n += 1;
+                }
+            }
+            if n == 0 {
+                continue;
+            }
+            let slot = nearest_slot(
+                entries,
+                ((r / n) as u8, (g / n) as u8, (b / n) as u8),
+            );
+            set_px(fb, ox + dx, oy + dy, slot);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Hit testing — the interaction layer's map (editor rect → widget).
+// ---------------------------------------------------------------------------
+
+/// A clicked chrome widget (canvas coordinates via the 2× display scale).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EditorHit {
+    /// The stage panel (canvas coords within) — actor hit-testing continues
+    /// in the interaction layer.
+    StagePanel(i32, i32),
+    ScriptOval,
+    EditSceneOval,
+    TheaterOval,
+    PlayBtn,
+    SfxBtn,
+    IdeaBtn,
+    TitleBtn,
+    PronBtn,
+    NameDropdown,
+    MoodDropdown,
+    PoseThumb(usize),
+    FlipBtn,
+    ActionBtn,
+    SettingThumb(usize),
+    CharacterThumb(usize),
+    ScriptPane,
+    DialogCancel,
+    DialogOk,
+    DialogSpeak,
+    DialogSilence,
+    DialogIdeaStory,
+    DialogIdeaTwist,
+    DialogIdeaDialogue,
+    DialogPronSpeak,
+    DialogChangeAll,
+    MenuBar,
+    /// An open menu's item.
+    MenuItem(usize),
+    None,
+}
+
+fn within(x: i32, y: i32, r: (i32, i32, u32, u32)) -> bool {
+    x >= r.0 && y >= r.1 && x < r.0 + r.2 as i32 && y < r.1 + r.3 as i32
+}
+
+/// Map a canvas point to the widget under it. `dialog_btn` distinguishes the
+/// dialog's OK/Cancel/Speak group per [`Dialog`].
+pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
+    // Menus float above everything.
+    if let Some(menu) = &state.menu {
+        let h = (menu.items.len() as f32 * menu.pitch).ceil() as i32;
+        let mut w = 40i32;
+        // (width recomputed loosely; the interaction layer uses the same law)
+        w += 120;
+        if x >= menu.x && x < menu.x + w && y >= menu.y && y < menu.y + h + 2 {
+            let idx = ((y - menu.y - 1) as f32 / menu.pitch) as usize;
+            if idx < menu.items.len() {
+                return EditorHit::MenuItem(idx);
+            }
+        }
+        return EditorHit::None;
+    }
+    if y < MENU_BAR_H as i32 {
+        return EditorHit::MenuBar;
+    }
+    // Dialogs own the stage area.
+    if state.dialog != Dialog::None {
+        for (label, bx, by, bw, bh) in match state.dialog {
+            Dialog::SoundEffects => DLG_SFX_BUTTONS.to_vec(),
+            Dialog::Titles => DLG_TITLES_BUTTONS.to_vec(),
+            Dialog::Pronounce => DLG_PRON_BUTTONS.to_vec(),
+            Dialog::IdeaMachine => DLG_IDEA_OK_BUTTONS.to_vec(),
+            Dialog::Profile => DLG_PROFILE_BUTTONS.to_vec(),
+            Dialog::None => Vec::new(),
+        } {
+            if within(x, y, (bx, by, bw, bh)) {
+                return match label {
+                    "Cancel" => EditorHit::DialogCancel,
+                    "OK" => EditorHit::DialogOk,
+                    "Speak" => EditorHit::DialogSpeak,
+                    "Silence" => EditorHit::DialogSilence,
+                    "Story Starter" => EditorHit::DialogIdeaStory,
+                    "Plot Twist" => EditorHit::DialogIdeaTwist,
+                    _ => EditorHit::DialogIdeaDialogue,
+                };
+            }
+        }
+        if state.dialog == Dialog::Pronounce && within(x, y, PRON_CHANGE_ALL) {
+            return EditorHit::DialogChangeAll;
+        }
+        if matches!(
+            state.dialog,
+            Dialog::SoundEffects | Dialog::Titles | Dialog::Pronounce | Dialog::IdeaMachine | Dialog::Profile
+        ) {
+            return EditorHit::None;
+        }
+    }
+    // Sidebar buttons.
+    let oval_w = 90u32;
+    if within(x, y, (DEST_SCRIPT_BTN.0, DEST_SCRIPT_BTN.1, oval_w, 44)) {
+        return EditorHit::ScriptOval;
+    }
+    if within(x, y, (DEST_EDIT_SCENE_BTN.0, DEST_EDIT_SCENE_BTN.1, oval_w, 44)) {
+        return EditorHit::EditSceneOval;
+    }
+    if within(x, y, (DEST_THEATER_BTN.0, DEST_THEATER_BTN.1, oval_w, 44)) {
+        return EditorHit::TheaterOval;
+    }
+    if within(x, y, (DEST_PLAY_BTN.0, DEST_PLAY_BTN.1, 31, 44)) {
+        return EditorHit::PlayBtn;
+    }
+    if within(x, y, (DEST_SFX_BTN.0, DEST_SFX_BTN.1, 25, 35)) {
+        return EditorHit::SfxBtn;
+    }
+    if within(x, y, (DEST_IDEA_BTN.0, DEST_IDEA_BTN.1, 25, 35)) {
+        return EditorHit::IdeaBtn;
+    }
+    if within(x, y, (DEST_TITLE_BTN.0, DEST_TITLE_BTN.1, 25, 35)) {
+        return EditorHit::TitleBtn;
+    }
+    if within(x, y, (DEST_PRON_BTN.0, DEST_PRON_BTN.1, 25, 35)) {
+        return EditorHit::PronBtn;
+    }
+    // Character strip.
+    if state.strip_loaded {
+        if within(x, y, NAME_DROPDOWN) {
+            return EditorHit::NameDropdown;
+        }
+        if within(x, y, MOOD_DROPDOWN) {
+            return EditorHit::MoodDropdown;
+        }
+        for (i, well) in POSE_WELLS.iter().enumerate() {
+            if within(x, y, *well) {
+                return EditorHit::PoseThumb(i);
+            }
+        }
+        if within(x, y, (DEST_FLIP.0, DEST_FLIP.1, 54, 48)) {
+            return EditorHit::FlipBtn;
+        }
+        if within(x, y, (DEST_ACTION.0, DEST_ACTION.1, 54, 48)) {
+            return EditorHit::ActionBtn;
+        }
+    }
+    // Setup picker rows.
+    if state.pane == Pane::Setup && y >= 313 {
+        for (i, rect) in setting_slot_rects().iter().enumerate() {
+            if within(x, y, *rect) {
+                return EditorHit::SettingThumb(i);
+            }
+        }
+        for (i, rect) in character_slot_rects().iter().enumerate() {
+            if within(x, y, *rect) {
+                return EditorHit::CharacterThumb(i);
+            }
+        }
+    }
+    // The stage panel (AFTER the strip so the strip wins at overlaps).
+    if within(x, y, STAGE_PANEL) {
+        return EditorHit::StagePanel(x - STAGE_PANEL.0, y - STAGE_PANEL.1);
+    }
+    if y >= 312 && state.pane == Pane::Script {
+        return EditorHit::ScriptPane;
+    }
+    EditorHit::None
+}

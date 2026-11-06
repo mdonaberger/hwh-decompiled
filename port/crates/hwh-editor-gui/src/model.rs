@@ -9,5 +9,4 @@
 //! `cast` (the STAGED actors) itself, and `serialize()` is Lane 2's
 //! byte-exact exporter (round-trip 5/5 shipped plays at handoff).
 
-pub use hwh_editor::{render_stage, CastMember, Para, ParaKind, PlayDoc, StageFrame};
-pub use hwh_editor::voice::vox_name;
+pub use hwh_editor::{render_stage, CastMember, Para, ParaKind, PlayDoc};

@@ -1,0 +1,265 @@
+//! The editor-chrome law tests: the golden captures' layout constants, the
+//! RF-verbatim picker lists, the menu item sets, and the compose smoke.
+//!
+//! Citations live on each constant in `hwh_host::editor_ui` (screenshot #
+//! + measured rect / RF fourcc + id).
+
+mod common;
+
+use hwh_host::editor_ui::{
+    self, hit_test, setting_slot_rects, character_slot_rects, Dialog, EditorState, EditorUi,
+    Pane, ScriptLine, CAST_NAMES, EDITOR_H, EDITOR_W, FILE_MENU_ITEMS, MOODS, ROLES, HOBBIES,
+    NAME_DROPDOWN, POSE_WELLS, STAGE_PANEL, DEST_SCRIPT_BTN,
+};
+use hwh_assets::{Assets, GlyphAtlas};
+
+fn assets() -> Assets {
+    Assets::open(&common::repo_root()).expect("assets")
+}
+
+fn font(root: &std::path::Path, name: &str) -> GlyphAtlas {
+    let path = root
+        .join("golden/macos9/sessions/original-bioclass/font")
+        .join(name);
+    let bytes = std::fs::read(&path).expect("font bin");
+    GlyphAtlas::decode(&bytes).expect("font atlas")
+}
+
+/// The three editor faces: the UI sans (the editor-specimen atlas), the
+/// script serif (the frozen TNR-14), and the strip mini face (helv 10px).
+fn fonts(root: &std::path::Path) -> (GlyphAtlas, GlyphAtlas, GlyphAtlas) {
+    (
+        // The UI sans: helv13-s090 — the only self-contained (advance-table
+        // complete) 13px sans beside the specimen, whose file lacks the
+        // table (GlyphAtlas::decode rejects it).
+        font(root, "font-helv13-s090.bin"),
+        font(root, "font.bin"),
+        font(root, "font-comicsans-10px.bin"),
+    )
+}
+
+// ---------------------------------------------------------------------------
+// The RF-verbatim lists.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn mood_list_is_the_rf_verbatim() {
+    // MAIN.RF MOOD 1..20 (pstring tables dumped verbatim; editor-09's 20
+    // items 1:1).
+    assert_eq!(
+        MOODS,
+        [
+            "happy", "sad", "angry", "cool", "flirtatious", "shy", "embarrassed", "surprised",
+            "frightened", "mischievous", "guilty", "paranoid", "confused", "bored", "silly",
+            "panicked", "pompous", "content", "reflective", "wistful"
+        ]
+    );
+}
+
+#[test]
+fn role_and_hobby_tables_carry_the_rf_display_forms() {
+    // MAIN.RF ROLE 11 (slacker) + HBBY 8 (comic books) — Gus's editor-10
+    // profile fields.
+    assert_eq!(ROLES[10], ("slacker", "slackers", "slacking off"));
+    assert_eq!(HOBBIES[7], ("comic book collector", "comic book collectors", "comic books"));
+    assert_eq!(ROLES.len(), 27);
+    assert_eq!(HOBBIES.len(), 29);
+}
+
+#[test]
+fn cast_roster_is_editor08_verbatim() {
+    assert_eq!(
+        CAST_NAMES,
+        [
+            "Narrator", "Gus", "Lilly", "Matt", "Jenny", "Susan", "Gary", "Ruth", "Glenn",
+            "Baby", "Stella", "Anna", "Ed"
+        ]
+    );
+}
+
+#[test]
+fn file_menu_is_engine_menu129_verbatim() {
+    // ENGINE.RF MENU 129: New ⌘N / Open… ⌘O / Close ⌘W / — / Save ⌘S /
+    // Save As… / — / Page Setup… / Print… ⌘P / — / Quit ⌘Q.
+    let want: [(&str, &str, bool); 11] = [
+        ("New", "N", false),
+        ("Open…", "O", false),
+        ("Close", "W", false),
+        ("", "", true),
+        ("Save", "S", false),
+        ("Save As…", "", false),
+        ("", "", true),
+        ("Page Setup…", "", false),
+        ("Print…", "P", false),
+        ("", "", true),
+        ("Quit", "Q", false),
+    ];
+    assert_eq!(FILE_MENU_ITEMS, want);
+}
+
+// ---------------------------------------------------------------------------
+// The layout constants (the slot lattice + the strip cells).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn setup_slot_lattice_matches_cel953() {
+    // Cel 953's dark border columns 13,110,207,304,401,498 (setting) and
+    // 13,96,179,262,345,428,511 (characters) at DEST_SETUP_PANEL (0,313).
+    let s = setting_slot_rects();
+    assert_eq!(s.len(), 6);
+    for (i, r) in s.iter().enumerate() {
+        assert_eq!(r.0, 13 + 97 * i as i32);
+        assert_eq!(r.1, 313 + 20);
+        assert_eq!(r.2, 97);
+        assert_eq!(r.3, 48);
+    }
+    let c = character_slot_rects();
+    assert_eq!(c.len(), 7);
+    for (i, r) in c.iter().enumerate() {
+        assert_eq!(r.0, 13 + 83 * i as i32);
+        assert_eq!(r.1, 313 + 87);
+    }
+}
+
+#[test]
+fn pose_wells_are_cel903_pitch49() {
+    // Cel 903 borders at cel-x 325,374,423,472,521 + strip dest (6,262).
+    for (i, w) in POSE_WELLS.iter().enumerate() {
+        assert_eq!(w.0, 331 + 49 * i as i32);
+        assert_eq!(w.1, 263);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The compose smoke (needs the asset store — the oracle inputs).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn chrome_compose_lands_the_cels() {
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+
+    // Prefill with a marker: the stage panel must keep it (the paste is
+    // identity on an all-marker source), every strip must overwrite.
+    let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    fb.plane_mut().fill(7);
+    let mut stage_src = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    stage_src.plane_mut().fill(7);
+    let state = EditorState::default(); // Setup, empty doc
+    ui.draw(&mut fb, &stage_src, &state, &sans, &serif, &mini);
+
+    // The paste fidelity: the panel's first row carries the theater
+    // source's row 21 verbatim (the all-marker source row → markers).
+    let (sx, sy) = editor_ui::THEATER_STAGE_SRC;
+    for k in [0, 1, 100, 250, 488] {
+        assert_eq!(
+            fb.index(STAGE_PANEL.0 + k, STAGE_PANEL.1),
+            Some(7),
+            "stage paste deviates at col {k}"
+        );
+    }
+    let _ = (sx, sy);
+
+    // The strips overwrote: cel 951 at (0,0) — its row 3 is dark.
+    assert!(fb.index(200, 3) != Some(7), "stage top strip blitted");
+    // The char strip at (6,262) — its row-0 border band differs from the tile.
+    assert!(fb.index(300, 262) != Some(7), "char strip blitted");
+    // The empty-strip placeholder texts (editor-01: the label + the name).
+    assert!(fb.index(24, 268) != Some(7), "strip label drawn");
+    // The setup panel at (0,313) — its top border row is dark.
+    assert!(fb.index(300, 313) != Some(7), "setup panel blitted");
+    // The sidebar at (510,0).
+    assert!(fb.index(560, 128) != Some(7), "sidebar blitted");
+    // A button landed at its dest: the plane carries cel 904's own pixel
+    // (0→255 translated) at (533+37, 12+18).
+    let cel904 = a.im08("MAIN", 904).expect("scriptBtnUp");
+    let want = cel904.pixels[18 * cel904.width as usize + 37];
+    let want = if want == 0 { 255 } else { want };
+    assert_eq!(fb.index(570, 30), Some(want), "script oval blitted");
+
+    // Script mode: the pane band + white area replace the picker rows.
+    let lines = [ScriptLine::Scene("in the bathroom."), ScriptLine::Sfx("bathroom"), ScriptLine::Speak("GUS", "Hello, GLM-5.3!")];
+    let st = EditorState { pane: Pane::Script, script_lines: &lines, strip_loaded: true, name_text: "Gus", ..Default::default() };
+    let mut fb2 = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    fb2.plane_mut().fill(7);
+    let stage_src2 = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    ui.draw(&mut fb2, &stage_src2, &st, &sans, &serif, &mini);
+    let white = ui.white;
+    assert_eq!(fb2.index(300, 400), Some(white), "script pane white area");
+    assert_eq!(fb2.index(300, 314), Some(ui.black), "pane top band");
+    // The setup panel must NOT be drawn in script mode.
+    assert_ne!(fb2.index(300, 313), fb.index(300, 313), "script mode replaces the picker");
+}
+
+#[test]
+fn dialogs_draw_the_art_and_the_white_boxes() {
+    if !common::repo_root().join("iso_extract/MAIN.RF").exists() {
+        return;
+    }
+    let root = common::repo_root();
+    let a = assets();
+    let ui = EditorUi::new(&a).expect("editor ui");
+    let (sans, serif, mini) = fonts(&root);
+    let mut fb = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    fb.plane_mut().fill(0);
+    let blank = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    let st = EditorState { dialog: Dialog::Titles, ..Default::default() };
+    ui.draw(&mut fb, &blank, &st, &sans, &serif, &mini);
+    // Titles white box1: cel placeholder (38,56) at dest (15,9) → (53,65).
+    assert_eq!(fb.index(53 + 5, 65 + 5), Some(ui.white), "titles box1 white");
+    // The art's metal band survives between the boxes: cel 948's gap column
+    // between box1 right (353) and box2 left (370) at dest (15,9).
+    assert_ne!(fb.index(15 + 350, 9 + 100), Some(ui.white), "metal gap between boxes");
+    // Profile: the yellow Name field at (270+40,133+8).
+    let mut fb3 = hwh_host::Framebuffer::sized(EDITOR_W, EDITOR_H);
+    fb3.plane_mut().fill(0);
+    let st3 = EditorState { dialog: Dialog::Profile, profile_name: "Gus", ..Default::default() };
+    ui.draw(&mut fb3, &blank, &st3, &sans, &serif, &mini);
+    assert_eq!(fb3.index(310, 141), Some(ui.yellow), "profile name field yellow");
+}
+
+// ---------------------------------------------------------------------------
+// Hit testing.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn hit_test_routes_the_chrome() {
+    let st = EditorState::default();
+    // Sidebar ovals (editor-01 dests).
+    assert_eq!(hit_test(570, 30, &st), editor_ui::EditorHit::ScriptOval);
+    assert_eq!(hit_test(570, 80, &st), editor_ui::EditorHit::EditSceneOval);
+    assert_eq!(hit_test(570, 120, &st), editor_ui::EditorHit::TheaterOval);
+    assert_eq!(hit_test(575, 215, &st), editor_ui::EditorHit::PlayBtn);
+    assert_eq!(hit_test(545, 210, &st), editor_ui::EditorHit::SfxBtn);
+    assert_eq!(hit_test(610, 210, &st), editor_ui::EditorHit::IdeaBtn);
+    assert_eq!(hit_test(545, 235, &st), editor_ui::EditorHit::TitleBtn);
+    assert_eq!(hit_test(610, 235, &st), editor_ui::EditorHit::PronBtn);
+    // The stage panel maps interior coords.
+    assert_eq!(
+        hit_test(300, 100, &st),
+        editor_ui::EditorHit::StagePanel(300 - STAGE_PANEL.0, 100 - STAGE_PANEL.1)
+    );
+    // The strip's dropdowns need a loaded doc.
+    let loaded = EditorState { strip_loaded: true, name_text: "Gus", ..Default::default() };
+    assert_eq!(hit_test(80, 298, &loaded), editor_ui::EditorHit::NameDropdown);
+    assert_eq!(hit_test(230, 298, &loaded), editor_ui::EditorHit::MoodDropdown);
+    assert_eq!(hit_test(350, 285, &loaded), editor_ui::EditorHit::PoseThumb(0));
+    // The setup rows.
+    let s = setting_slot_rects();
+    assert_eq!(
+        hit_test(s[2].0 + 5, s[2].1 + 5, &st),
+        editor_ui::EditorHit::SettingThumb(2)
+    );
+    // An open menu floats over everything.
+    let items = MOODS.to_vec();
+    let menu = editor_ui::MenuState { items, checked: Some(9), highlighted: Some(11), x: 168, y: 307, pitch: 17.5, with_menu_bar: false };
+    let menu_st = EditorState { menu: Some(menu), ..Default::default() };
+    assert_eq!(hit_test(200, 307 + 1 + 187, &menu_st), editor_ui::EditorHit::MenuItem(10));
+    assert_eq!(hit_test(20, 20, &menu_st), editor_ui::EditorHit::None, "menus swallow outside clicks");
+    let _ = (NAME_DROPDOWN, DEST_SCRIPT_BTN, EDITOR_W, EDITOR_H);
+}

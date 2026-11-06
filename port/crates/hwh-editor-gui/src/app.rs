@@ -19,7 +19,9 @@ use egui::{Color32, ColorImage, DragValue, TextureHandle, TextureOptions};
 use hwh_assets::{cast::CastDb, Assets};
 use hwh_host::{STAGE_H, STAGE_ORIGIN, STAGE_W};
 
-use crate::model::{render_stage, vox_name, CastMember, Para, ParaKind, PlayDoc, StageFrame};
+use hwh_host::editor_ui::{Dialog as ChromeDialog, EditorHit, EditorState, EditorUi, MenuState, Pane as ChromePane, ScriptLine};
+
+use crate::model::{CastMember, Para, ParaKind, PlayDoc};
 use crate::preview;
 use crate::stage::{cast_thumbnails, hit_rects, ActorHit, CastThumb};
 
@@ -27,6 +29,15 @@ use crate::stage::{cast_thumbnails, hit_rects, ActorHit, CastThumb};
 pub(crate) enum Mode {
     Edit,
     Preview(Box<preview::Preview>),
+}
+
+/// The picker's open popup state (the chrome draws it; hit_test routes it).
+pub struct ChromeMenu {
+    pub items: Vec<&'static str>,
+    pub checked: Option<usize>,
+    pub x: i32,
+    pub y: i32,
+    pub pitch: f32,
 }
 
 pub struct EditorApp {
@@ -40,7 +51,6 @@ pub struct EditorApp {
     /// The 22 designs' stance thumbnails (palette-realized images).
     pub thumbs: Vec<CastThumb>,
     /// Their egui textures (built lazily inside the UI pass).
-    pub thumb_tex: Vec<TextureHandle>,
     pub stage_tex: Option<TextureHandle>,
     pub hits: Vec<ActorHit>,
     pub dirty: bool,
@@ -51,6 +61,26 @@ pub struct EditorApp {
     pub(crate) mode: Mode,
     /// The scene picker's edit buffer (applied through set_scene_row).
     pub scene_row_edit: i16,
+    // ---- the pixel-exact chrome (hwh-host::editor_ui) ---------------------
+    /// The bottom pane mode + the dialog over the stage + an open popup.
+    pub chrome_pane: ChromePane,
+    pub chrome_dialog: ChromeDialog,
+    /// (items, checked, x, y, pitch)
+        pub chrome_menu: Option<ChromeMenu>,
+    /// The Titles dialog's edit buffer (an invisible TextEdit over the
+    /// chrome's text area; committed through `PlayDoc::set_title`).
+    pub title_edit: String,
+    pub editor_ui: Option<EditorUi>,
+    pub font_sans: Option<hwh_assets::GlyphAtlas>,
+    pub font_serif: Option<hwh_assets::GlyphAtlas>,
+    pub font_mini: Option<hwh_assets::GlyphAtlas>,
+    /// Picker thumbnails (owned cels; the state borrows them per frame).
+    pub scene_thumbs: Vec<Option<hwh_assets::Im08Image>>,
+    pub char_thumbs: Vec<Option<hwh_assets::Im08Image>>,
+    pub pose_thumbs: Vec<Option<hwh_assets::Im08Image>>,
+    /// The picker's selected indices.
+    pub chrome_scene_sel: Option<usize>,
+    pub chrome_char_sel: Option<usize>,
 }
 
 impl EditorApp {
@@ -62,7 +92,6 @@ impl EditorApp {
             assets: None,
             db: None,
             thumbs: Vec::new(),
-            thumb_tex: Vec::new(),
             stage_tex: None,
             hits: Vec::new(),
             dirty: true,
@@ -72,6 +101,19 @@ impl EditorApp {
             status: "ready".into(),
             mode: Mode::Edit,
             scene_row_edit: 0,
+            chrome_pane: ChromePane::Setup,
+            chrome_dialog: ChromeDialog::None,
+            chrome_menu: None,
+            title_edit: String::new(),
+            editor_ui: None,
+            font_sans: None,
+            font_serif: None,
+            font_mini: None,
+            scene_thumbs: Vec::new(),
+            char_thumbs: Vec::new(),
+            pose_thumbs: Vec::new(),
+            chrome_scene_sel: None,
+            chrome_char_sel: None,
         }
     }
 
@@ -104,33 +146,32 @@ impl EditorApp {
                 self.thumbs = cast_thumbnails(assets, db);
             }
         }
-    }
-
-    fn refresh_stage(&mut self, ctx: &egui::Context) {
-        self.ensure_assets();
-        // Scoped borrows (Assets is not Clone): compose + hits read the
-        // store, everything the texture write needs is owned afterwards.
-        let frame = {
-            let Some(assets) = self.assets.as_ref() else { return };
-            let frame: StageFrame = render_stage(&self.doc, assets);
-            if let Some(db) = self.db.as_ref() {
-                self.hits = hit_rects(&self.doc, assets, db);
-            }
-            frame
-        };
-        let image = ColorImage::from_rgba_unmultiplied(
-            [frame.width as usize, frame.height as usize],
-            &frame.rgba,
-        );
-        match self.stage_tex.as_mut() {
-            Some(tex) => tex.set(image, TextureOptions::default()),
-            None => {
-                self.stage_tex =
-                    Some(ctx.load_texture("stage", image, TextureOptions::default()));
+        if self.editor_ui.is_none() {
+            if let Some(assets) = &self.assets {
+                match EditorUi::new(assets) {
+                    Ok(ui) => self.editor_ui = Some(ui),
+                    Err(e) => {
+                        self.error.get_or_insert_with(|| format!("editor chrome: {e}"));
+                    }
+                }
             }
         }
-        self.dirty = false;
+        if self.font_sans.is_none() {
+            if let Some(root) = self.root.clone() {
+                let load = |name: &str| -> Option<hwh_assets::GlyphAtlas> {
+                    let bytes = std::fs::read(
+                        root.join("golden/macos9/sessions/original-bioclass/font").join(name),
+                    )
+                    .ok()?;
+                    hwh_assets::GlyphAtlas::decode(&bytes).ok()
+                };
+                self.font_sans = load("font-helv13-s090.bin");
+                self.font_serif = load("font.bin");
+                self.font_mini = load("font-comicsans-10px.bin");
+            }
+        }
     }
+
 
     // ---- file operations ------------------------------------------------
 
@@ -547,76 +588,85 @@ impl eframe::App for EditorApp {
 
         // ---- center: the stage + inspector column ----------------------------
         egui::CentralPanel::default().show(ui, |ui| {
-            // The 1996 arrangement as columns inside the central panel
-            // (SidePanel::right proved unreliable under egui 0.37 — it
-            // collapsed under the canvas; the pixel-exact pass replaces
-            // this layout wholesale).
-            ui.columns(2, |columns| {
-                // Column 0: the stage canvas.
-                let ui = &mut columns[0];
-                // Preview swap-back when edits resumed under a frozen frame.
-                if self.dirty && matches!(self.mode, Mode::Preview(_)) {
-                    self.mode = Mode::Edit;
-                }
-                // Preview branch: paint the walked frame, no interactions.
-                if let Mode::Preview(p) = &self.mode {
-                    let fb = p.fb.clone();
-                    let stats = p.stats.clone();
-                    self.paint_frame(ui, &fb);
-                    ui.weak(format!(
-                        "PREVIEW — walked first frame @ tick 0 · {} commands · cast misses: {}",
-                        stats.commands,
-                        if stats.cast_misses.is_empty() {
-                            "none".to_string()
-                        } else {
-                            stats.cast_misses.join(", ")
-                        }
-                    ));
-                    return;
-                }
-                // Edit mode: refresh on dirty, paint, interact.
-                if self.dirty || self.stage_tex.is_none() {
-                    self.refresh_stage(ui.ctx());
-                }
-                let zoom = fit_zoom(ui);
-                let size = egui::vec2(f32::from(STAGE_W) * zoom, f32::from(STAGE_H) * zoom);
-                let (response, painter) = ui.allocate_painter(size, egui::Sense::click_and_drag());
-                let rect = response.rect;
-                if let Some(tex) = &self.stage_tex {
-                    painter.image(
-                        tex.id(),
-                        rect,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
-                }
-                // The selection outline (window coords → widget coords).
-                let outline = self.selected.and_then(|slot| {
-                    self.hits
-                        .iter()
-                        .find(|h| h.slot == slot)
-                        .map(|h| window_rect_to_widget(rect, zoom, h))
+            // Preview swap-back when edits resumed under a frozen frame.
+            if self.dirty && matches!(self.mode, Mode::Preview(_)) {
+                self.mode = Mode::Edit;
+            }
+            // Preview branch: paint the walked frame, no interactions.
+            if let Mode::Preview(p) = &self.mode {
+                let fb = p.fb.clone();
+                let stats = p.stats.clone();
+                self.paint_frame(ui, &fb);
+                ui.weak(format!(
+                    "PREVIEW — walked first frame @ tick 0 · {} commands · cast misses: {}",
+                    stats.commands,
+                    if stats.cast_misses.is_empty() {
+                        "none".to_string()
+                    } else {
+                        stats.cast_misses.join(", ")
+                    }
+                ));
+                return;
+            }
+            // The pixel-exact editor chrome: the canvas IS the editor
+            // surface (hwh-host::editor_ui over the hwh-host framebuffer);
+            // every click routes through editor_ui::hit_test. The model
+            // calls are the same ones the egui scaffold used.
+            if self.dirty || self.stage_tex.is_none() {
+                self.refresh_chrome(ui.ctx());
+            }
+            let zoom = fit_zoom(ui);
+            let size = egui::vec2(f32::from(STAGE_W) * zoom, f32::from(STAGE_H) * zoom);
+            let (response, painter) = ui.allocate_painter(size, egui::Sense::click_and_drag());
+            let rect = response.rect;
+            if let Some(tex) = &self.stage_tex {
+                painter.image(
+                    tex.id(),
+                    rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            // The selection outline (theater window coords → widget coords).
+            let outline = self.selected.and_then(|slot| {
+                self.hits
+                    .iter()
+                    .find(|h| h.slot == slot)
+                    .map(|h| window_rect_to_widget(rect, zoom, h))
+            });
+            if let Some(r) = outline {
+                painter.rect_stroke(r, 0.0, egui::Stroke::new(1.5, Color32::YELLOW), egui::StrokeKind::Inside);
+            }
+            // Canvas point → chrome canvas coords (the widget is zoom-scaled).
+            let canvas_pt = |p: egui::Pos2| -> (i32, i32) {
+                (
+                    ((p.x - rect.left()) / zoom).round() as i32,
+                    ((p.y - rect.top()) / zoom).round() as i32,
+                )
+            };
+            // The drag path: only the stage panel drags actors; the point is
+            // converted to THEATER window coords (panel (11,7) ↔ origin
+            // (70,21): +59,+14) for the existing actor law.
+            let theater_pt = |p: egui::Pos2| -> (f32, f32) {
+                let (cx, cy) = canvas_pt(p);
+                (
+                    cx as f32 - 11.0 + STAGE_ORIGIN.0 as f32,
+                    cy as f32 - 7.0 + STAGE_ORIGIN.1 as f32,
+                )
+            };
+            let hit_now = response
+                .interact_pointer_pos()
+                .map(canvas_pt)
+                .map(|(x, y)| {
+                    let lines = self.chrome_lines();
+                    let st = self.chrome_state(&lines);
+                    hwh_host::editor_ui::hit_test(x, y, &st)
                 });
-                if let Some(r) = outline {
-                    painter.rect_stroke(
-                        r,
-                        0.0,
-                        egui::Stroke::new(1.5, Color32::YELLOW),
-                        egui::StrokeKind::Inside,
-                    );
-                }
-                // Interactions (painter released; sequential &mut self). The
-                // transform closure captures only the rect + zoom — no self
-                // borrow, so the mutations below stay clean.
-                let stage_pt = |p: egui::Pos2| -> (f32, f32) {
-                    (
-                        (p.x - rect.left()) / zoom - STAGE_ORIGIN.0 as f32,
-                        (p.y - rect.top()) / zoom - STAGE_ORIGIN.1 as f32,
-                    )
-                };
-                if response.drag_started() {
-                    if let Some(p) = response.interact_pointer_pos() {
-                        let (sx, sy) = stage_pt(p);
+
+            if response.drag_started() {
+                if let Some(p) = response.interact_pointer_pos() {
+                    if matches!(hit_now, Some(EditorHit::StagePanel(_, _)) | None) {
+                        let (sx, sy) = theater_pt(p);
                         if let Some(slot) = self.hit_test(sx, sy) {
                             let (gx, gy) = self
                                 .doc
@@ -631,208 +681,384 @@ impl eframe::App for EditorApp {
                         }
                     }
                 }
-                if response.dragged() {
-                    if let (Some(slot), Some((gx, gy))) = (self.selected, self.grab) {
-                        if let Some(p) = response.interact_pointer_pos() {
-                            let (sx, sy) = stage_pt(p);
-                            // EDIT through the model's move law (Err =
-                            // the position-authority validation — shown,
-                            // the doc keeps its last good position).
-                            if let Err(e) = self.doc.move_member(
-                                slot,
-                                (sx - gx).round() as i16,
-                                (sy - gy).round() as i16,
-                            ) {
-                                self.error = Some(e);
-                            } else {
-                                self.dirty = true;
-                            }
+            }
+            if response.dragged() {
+                if let (Some(slot), Some((gx, gy))) = (self.selected, self.grab) {
+                    if let Some(p) = response.interact_pointer_pos() {
+                        let (sx, sy) = theater_pt(p);
+                        if let Err(e) =
+                            self.doc.move_member(slot, (sx - gx).round() as i16, (sy - gy).round() as i16)
+                        {
+                            self.error = Some(e);
+                        } else {
+                            self.dirty = true;
                         }
                     }
                 }
-                if response.clicked() {
-                    if let Some(p) = response.interact_pointer_pos() {
-                        let (sx, sy) = stage_pt(p);
-                        self.selected = self.hit_test(sx, sy);
-                    }
+            }
+            if response.clicked() {
+                if let (Some(p), Some(hit)) = (response.interact_pointer_pos(), hit_now.clone()) {
+                    self.dispatch_hit(hit, p, rect, zoom);
                 }
+            }
 
-                // Column 1: the inspector + cast picker + voice picker.
-                let ui = &mut columns[1];
-                self.inspector_column(ui);
-            });
+            // The invisible interaction zones: an egui TextEdit floats over
+            // the Titles dialog's text area (the chrome renders the field;
+            // egui owns the typing; commit = DialogOk through set_title).
+            if self.chrome_dialog == ChromeDialog::Titles {
+                let area = egui::Rect::from_min_size(
+                    egui::pos2(
+                        rect.left() + 67.0 * zoom,
+                        rect.top() + 96.0 * zoom,
+                    ),
+                    egui::vec2(189.0 * zoom, 57.0 * zoom),
+                );
+                egui::Area::new(egui::Id::unique("title-edit-zone"))
+                    .fixed_pos(area.left_top())
+                    .show(ui.ctx(), |ui| {
+                        ui.set_max_size(area.size());
+                        ui.add_sized(
+                            area.size(),
+                            egui::TextEdit::multiline(&mut self.title_edit).id_salt("title-edit"),
+                        );
+                    });
+            }
         });
     }
 }
 
 impl EditorApp {
-    /// The inspector column: the selected actor's steppers, the VOX voice
-    /// picker, the cast picker (the 22 ACTR stance thumbnails). Every edit
-    /// routes through the model's EDIT methods (`move_member` /
-    /// `set_member_stance` — they rewrite the restage/position ops; direct
-    /// CastMember field mutation would desync the export).
-    fn inspector_column(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Inspector");
-        let selected = self.selected;
-        if let Some(slot) = selected {
-            let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) else {
-                return;
-            };
-            // Local buffers (applied through the model after the widgets).
-            let mut name = m.name.clone();
-            let (mut x, mut y, mut z) = (m.x, m.y, m.z);
-            let (mut pose, mut mood, mut facing) = (m.pose, m.mood, m.facing);
-            let mut voice = m.voice_type;
-            let (orig_pose, orig_mood, orig_facing) = (m.pose, m.mood, m.facing);
-            let (orig_x, orig_y) = (m.x, m.y);
-            let orig_name = m.name.clone();
-            let mut unstage = false;
+    /// The script pane's first lines (the chrome borrows the doc's text).
+    fn chrome_lines(&self) -> Vec<ScriptLine<'_>> {
+        self.doc
+            .script
+            .iter()
+            .take(6)
+            .map(|p| match p.kind {
+                ParaKind::Title => ScriptLine::Scene(p.text.as_str()),
+                ParaKind::Direction => ScriptLine::Sfx(p.text.as_str()),
+                ParaKind::Speak => ScriptLine::Speak(
+                    self.doc
+                        .cast
+                        .iter()
+                        .find(|m| m.slot == p.speaker_slot)
+                        .map_or("NARRATOR", |m| m.name.as_str()),
+                    p.text.as_str(),
+                ),
+            })
+            .collect()
+    }
 
-            egui::Grid::new("insp-grid").num_columns(2).show(ui, |ui| {
-                ui.label("name");
-                ui.text_edit_singleline(&mut name);
-                ui.label("slot");
-                ui.weak(m.slot.to_string());
-                ui.label("design");
-                ui.weak(m.design.to_string());
-                ui.label("x");
-                ui.add(DragValue::new(&mut x).range(-300..=800));
-                ui.label("y");
-                ui.add(DragValue::new(&mut y).range(-200..=500));
-                ui.label("z");
-                ui.add(DragValue::new(&mut z).range(0..=99));
-                ui.label("pose");
-                let pose_suffix = match pose {
-                    0 => " (pockets)",
-                    1 => " (points)",
-                    2 => " (hips)",
-                    3 => " (phone)",
-                    _ => "",
-                };
-                ui.add(DragValue::new(&mut pose).range(0..=3).suffix(pose_suffix));
-                ui.label("mood");
-                ui.add(DragValue::new(&mut mood).range(0..=20));
-                ui.label("facing");
-                let facing_suffix = match facing {
-                    0 => " front",
-                    1 => " left",
-                    2 => " right",
-                    3 => " back",
-                    _ => "",
-                };
-                ui.add(
-                    DragValue::new(&mut facing)
-                        .range(0..=3)
-                        .suffix(facing_suffix),
-                );
-            });
-            // THE VOX VOICE PICKER: the 26-entry vt table
-            // (hwh-editor::voice over the 20 Win16 rows).
-            egui::ComboBox::from_id_salt("voice")
-                .selected_text(format!(
-                    "vt {} — {}",
-                    voice,
-                    vox_name(voice).unwrap_or("?")
-                ))
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    for vt in 1u8..=26 {
-                        ui.selectable_value(
-                            &mut voice,
-                            vt,
-                            format!("vt {vt} — {}", vox_name(vt).unwrap_or("?")),
-                        );
-                    }
-                });
-            if ui.button("✕ Unstage").clicked() {
-                unstage = true;
-            }
-            // Apply: voice mutates the member directly (the picker's
-            // vt byte — export synthesizes the Char line from name +
-            // voice, EditorModel); the rest read through the EDIT laws.
-            if let Some(m) = self.doc.cast.iter_mut().find(|m| m.slot == slot) {
-                m.voice_type = voice;
-                if name != orig_name {
-                    m.name = name;
-                }
-            }
-            if (x, y) != (orig_x, orig_y) {
-                if let Err(e) = self.doc.move_member(slot, x, y) {
-                    self.error = Some(e);
-                }
-            }
-            if (pose, mood, facing) != (orig_pose, orig_mood, orig_facing) {
-                if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
-                    self.error = Some(e);
-                }
-            }
-            if (pose, mood, facing) != (orig_pose, orig_mood, orig_facing)
-                || (x, y) != (orig_x, orig_y)
-            {
-                self.dirty = true;
-            }
-            if unstage {
-                self.doc.cast.retain(|c| c.slot != slot);
-                self.selected = None;
-                self.dirty = true;
-            } else {
-                ui.weak("unstage removes the member from the staged cast");
-            }
-        } else {
-            ui.weak("click an actor on the stage");
-        }
-        ui.separator();
-        ui.heading("Cast picker");
-        ui.weak("click to stage a design at center");
-        // Thumbnail textures: built once inside the UI pass.
-        if self.thumb_tex.len() != self.thumbs.len() {
-            self.thumb_tex = self
-                .thumbs
-                .iter()
-                .map(|t| {
-                    ui.ctx().load_texture(
-                        format!("thumb{}", t.design),
-                        t.image.clone(),
-                        TextureOptions::default(),
-                    )
-                })
-                .collect();
-        }
-        let mut picked: Option<(u32, String, u8)> = None;
-        egui::ScrollArea::vertical()
-            .id_salt("cast-picker")
-            .show(ui, |ui| {
-                egui::Grid::new("thumbs")
-                    .num_columns(4)
-                    .spacing([6.0, 6.0])
-                    .show(ui, |ui| {
-                        for (t, handle) in self.thumbs.iter().zip(&self.thumb_tex) {
-                            let voice = self
-                                .db
-                                .as_ref()
-                                .and_then(|db| db.actrs.get(&t.design))
-                                .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
-                            if ui
-                                .add(
-                                    egui::Button::image(egui::Image::new(handle))
-                                        .min_size(egui::vec2(44.0, 56.0)),
-                                )
-                                .on_hover_text(format!(
-                                    "{} (design {}) — click to stage",
-                                    t.name, t.design
-                                ))
-                                .clicked()
-                            {
-                                picked = Some((t.design, t.name.clone(), voice));
-                            }
-                        }
-                    });
-            });
-        if let Some((d, n, v)) = picked {
-            self.add_cast_member(d, &n, v);
+    /// Assemble the chrome state (borrows the doc's strings — refresh-scope
+    /// only).
+    fn chrome_state<'a>(&'a self, lines: &'a [ScriptLine<'a>]) -> EditorState<'a> {
+        let sel_member = self.selected.and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
+        let name = sel_member.map_or("Narrator", |m| m.name.as_str());
+        let mood_idx = sel_member.map(|m| m.mood).unwrap_or(9);
+        let mini = if sel_member.is_some() { Some(("slacker", "comic books")) } else { None };
+        // MenuState borrows 'static items only (MOODS / CAST_NAMES).
+        let menu = self.chrome_menu.as_ref().map(|m| MenuState {
+            items: m.items.clone(),
+            checked: m.checked,
+            highlighted: None,
+            x: m.x,
+            y: m.y,
+            pitch: m.pitch,
+            with_menu_bar: false,
+        });
+        EditorState {
+            pane: self.chrome_pane,
+            dialog: self.chrome_dialog,
+            strip_loaded: !self.doc.cast.is_empty() || self.doc.stage_backdrop_cel().is_some(),
+            name_text: name,
+            mood_text: Some(
+                hwh_host::editor_ui::MOODS
+                    .get(mood_idx.clamp(0, 19) as usize)
+                    .copied()
+                    .unwrap_or("mischievous"),
+            ),
+            mini_text: mini,
+            scene_thumbs: self.scene_thumbs.iter().map(|o| o.as_ref()).collect(),
+            selected_scene: self.chrome_scene_sel,
+            char_thumbs: self.char_thumbs.iter().map(|o| o.as_ref()).collect(),
+            selected_char: self.chrome_char_sel,
+            pose_thumbs: self.pose_thumbs.iter().map(|o| o.as_ref()).collect(),
+            selected_pose: sel_member.map(|m| m.pose.clamp(0, 3) as usize),
+            flip_on: false,
+            action_on: false,
+            script_lines: lines,
+            menu,
+            selected_sound: None,
+            title_text: self.title_edit.as_str(),
+            title_duration: 0,
+            pron_text: self.title_edit.as_str(),
+            pron_change_all: false,
+            idea_text: "Suddenly, a story begins!",
+            profile_name: name,
+            profile_role: 10,
+            profile_hobby: 7,
+            profile_voice: "husky male",
+            profile_portrait: None,
+            profile_is_narrator: name == "Narrator",
         }
     }
+
+
+    /// Dispatch a chrome hit to the model (the SAME model calls the egui
+    /// scaffold used — the interaction map only re-routes them).
+    fn dispatch_hit(&mut self, hit: EditorHit, p: egui::Pos2, rect: egui::Rect, zoom: f32) {
+        match hit {
+            EditorHit::None => {}
+            EditorHit::MenuBar => {}
+            EditorHit::ScriptOval => {
+                // Toggle the bottom pane; the oval reads the other mode.
+                self.chrome_pane = match self.chrome_pane {
+                    ChromePane::Setup => ChromePane::Script,
+                    ChromePane::Script => ChromePane::Setup,
+                };
+                self.dirty = true;
+            }
+            EditorHit::EditSceneOval => {
+                self.chrome_pane = ChromePane::Setup;
+                self.dirty = true;
+            }
+            EditorHit::TheaterOval => {
+                self.run_preview();
+            }
+            EditorHit::PlayBtn => {
+                self.run_preview();
+            }
+            EditorHit::SfxBtn => {
+                self.chrome_dialog = ChromeDialog::SoundEffects;
+                self.dirty = true;
+            }
+            EditorHit::IdeaBtn => {
+                self.chrome_dialog = ChromeDialog::IdeaMachine;
+                self.dirty = true;
+            }
+            EditorHit::TitleBtn => {
+                self.title_edit = self.doc.title.clone();
+                self.chrome_dialog = ChromeDialog::Titles;
+                self.dirty = true;
+            }
+            EditorHit::PronBtn => {
+                self.chrome_dialog = ChromeDialog::Pronounce;
+                self.dirty = true;
+            }
+            EditorHit::NameDropdown => {
+                let names: Vec<&'static str> = hwh_host::editor_ui::CAST_NAMES.to_vec();
+                self.chrome_menu = Some(ChromeMenu {
+                    items: names,
+                    checked: None,
+                    x: 3,
+                    y: 307,
+                    pitch: hwh_host::editor_ui::CHAR_MENU_PITCH,
+                });
+                self.dirty = true;
+            }
+            EditorHit::MoodDropdown => {
+                let moods: Vec<&'static str> = hwh_host::editor_ui::MOODS.to_vec();
+                let checked = self
+                    .selected
+                    .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                    .map(|m| m.mood.clamp(0, 19) as usize);
+                self.chrome_menu = Some(ChromeMenu {
+                    items: moods,
+                    checked,
+                    x: 168,
+                    y: 307,
+                    pitch: hwh_host::editor_ui::MOOD_MENU_PITCH,
+                });
+                self.dirty = true;
+            }
+            EditorHit::MenuItem(i) => {
+                let which = self.chrome_menu.take();
+                self.dirty = true;
+                let Some(m) = which else { return };
+                let items = m.items;
+                if items.len() == hwh_host::editor_ui::MOODS.len() {
+                    // The mood menu: set_member_stance keeps pose/facing.
+                    if let Some(slot) = self.selected {
+                        if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
+                            let (pose, facing) = (m.pose, m.facing);
+                            let (x, y) = (m.x, m.y);
+                            if let Err(e) = self.doc.set_member_stance(slot, pose, i as i16, facing) {
+                                self.error = Some(e);
+                            } else {
+                                let _ = (x, y);
+                                self.status = format!("mood → {}", hwh_host::editor_ui::MOODS[i]);
+                            }
+                        }
+                    }
+                }
+            }
+            EditorHit::PoseThumb(i) => {
+                if let Some(slot) = self.selected {
+                    if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
+                        let (mood, facing) = (m.mood, m.facing);
+                        if let Err(e) = self.doc.set_member_stance(slot, i as i16, mood, facing) {
+                            self.error = Some(e);
+                        } else {
+                            self.dirty = true;
+                        }
+                    }
+                }
+            }
+            EditorHit::FlipBtn => {
+                if let Some(slot) = self.selected {
+                    if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
+                        let facing = if m.facing == 1 { 2 } else { 1 };
+                        let (pose, mood) = (m.pose, m.mood);
+                        if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
+                            self.error = Some(e);
+                        } else {
+                            self.dirty = true;
+                        }
+                    }
+                }
+            }
+            EditorHit::ActionBtn => {}
+            EditorHit::SettingThumb(i) => {
+                // The row's scene i: the doc's row-space law (stage_backdrop_cel).
+                self.chrome_scene_sel = Some(i);
+                let base = self.doc.scene_row - self.doc.scene_row % 10;
+                if let Err(e) = self.doc.set_scene_row(base + i as i16) {
+                    self.error = Some(e);
+                } else {
+                    self.dirty = true;
+                }
+            }
+            EditorHit::CharacterThumb(i) => {
+                if let Some(t) = self.thumbs.get(i) {
+                    let voice = self
+                        .db
+                        .as_ref()
+                        .and_then(|db| db.actrs.get(&t.design))
+                        .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
+                    let (d, n) = (t.design, t.name.clone());
+                    self.chrome_char_sel = Some(i);
+                    self.add_cast_member(d, &n, voice);
+                }
+            }
+            EditorHit::ScriptPane => {}
+            EditorHit::StagePanel(cx, cy) => {
+                // Map to theater coords and select the actor under the point.
+                let sx = cx as f32 - 11.0 + STAGE_ORIGIN.0 as f32;
+                let sy = cy as f32 - 7.0 + STAGE_ORIGIN.1 as f32;
+                self.selected = self.hit_test(sx, sy);
+            }
+            EditorHit::DialogCancel => {
+                self.chrome_dialog = ChromeDialog::None;
+                self.dirty = true;
+            }
+            EditorHit::DialogOk => {
+                if self.chrome_dialog == ChromeDialog::Titles {
+                    let text = self.title_edit.clone();
+                    if let Err(e) = self.doc.set_title(&text) {
+                        self.error = Some(e);
+                    }
+                }
+                self.chrome_dialog = ChromeDialog::None;
+                self.dirty = true;
+            }
+            EditorHit::DialogSpeak | EditorHit::DialogPronSpeak | EditorHit::DialogSilence => {
+                self.status = "speak: voice preview is a P3 lane".into();
+            }
+            EditorHit::DialogChangeAll => {
+                self.status = "pron: dictionary is a P3 lane".into();
+            }
+            EditorHit::DialogIdeaStory | EditorHit::DialogIdeaTwist | EditorHit::DialogIdeaDialogue => {
+                self.status = "idea machine: generators are a P3 lane".into();
+            }
+        }
+        let _ = (p, rect, zoom);
+    }
+
+    /// Refresh the chrome canvas: the theater compose + the editor UI over
+    /// it, RGBA into the shared stage texture.
+    fn refresh_chrome(&mut self, ctx: &egui::Context) {
+        self.ensure_assets();
+        let Some(assets) = self.assets.as_ref() else { return };
+        let Some(ui) = self.editor_ui.as_ref() else { return };
+        let (Some(sans), Some(serif), Some(mini)) =
+            (self.font_sans.as_ref(), self.font_serif.as_ref(), self.font_mini.as_ref())
+        else {
+            return;
+        };
+        // Thumbnails: the picker rows (scene backdrops of the doc's row,
+        // the cast's stance cels, the selected member's four poses).
+        {
+            let mut resolver = hwh_logic::CelResolver::new(assets);
+            if self.scene_thumbs.is_empty() {
+                for k in 0..6u32 {
+                    let cel = self.doc.scene_row as u32 * 10 + k;
+                    self.scene_thumbs.push(resolver.scene_backdrop(cel));
+                }
+            }
+            if self.char_thumbs.is_empty() {
+                for d in self.doc.cast.iter().map(|m| m.design).take(7) {
+                    self.char_thumbs.push(resolver.actor_cel(d, 0, false).map(|c| c.image));
+                }
+                while self.char_thumbs.len() < 7 {
+                    self.char_thumbs.push(None);
+                }
+            }
+            if self.pose_thumbs.is_empty() {
+                if let Some(m) = self.doc.cast.iter().find(|m| m.design != 0) {
+                    for pose in 0..4i16 {
+                        self.pose_thumbs.push(resolver.actor_cel(m.design, pose, false).map(|c| c.image));
+                    }
+                }
+                while self.pose_thumbs.len() < 4 {
+                    self.pose_thumbs.push(None);
+                }
+            }
+        }
+        // The actor window rects (the selection outline + the drag law).
+        if let Some(db) = self.db.as_ref() {
+            self.hits = hit_rects(&self.doc, assets, db);
+        }
+        // The stage source: the theater compose (or the bare fill for an
+        // empty doc — the scene-68 law).
+        let stage = if self.doc.stage_backdrop_cel().is_some() || !self.doc.cast.is_empty() {
+            let (stage, _) = hwh_editor::render_stage_index(&self.doc, assets);
+            stage
+        } else {
+            let mut stage = hwh_host::Framebuffer::new();
+            stage.clear(hwh_host::compositor::CANVAS_FILL);
+            stage
+        };
+        let lines = self.chrome_lines();
+        let state = self.chrome_state(&lines);
+        let mut fb = hwh_host::Framebuffer::new();
+        ui.draw(&mut fb, &stage, &state, sans, serif, mini);
+        // Index → RGBA (the realized palette).
+        let entries = assets.realized();
+        let rgba: Vec<u8> = fb
+            .plane()
+            .iter()
+            .flat_map(|&idx| {
+                let c = &entries[idx as usize];
+                [c.r, c.g, c.b, 255]
+            })
+            .collect();
+        let image = ColorImage::from_rgba_unmultiplied(
+            [fb.width() as usize, fb.height() as usize],
+            &rgba,
+        );
+        match self.stage_tex.as_mut() {
+            Some(tex) => tex.set(image, TextureOptions::default()),
+            None => {
+                self.stage_tex = Some(ctx.load_texture("editor-chrome", image, TextureOptions::default()));
+            }
+        }
+        self.dirty = false;
+    }
 }
+
+impl EditorApp {
+}
+
 
 impl EditorApp {
     /// Paint a frozen 640×455 index framebuffer (preview mode).

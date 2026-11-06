@@ -18,6 +18,7 @@
 
 pub mod blit;
 pub mod compositor;
+pub mod editor_ui;
 pub mod framebuffer;
 pub mod host;
 pub mod placement;

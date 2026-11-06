@@ -33,6 +33,14 @@ pub struct StageFrame {
 /// Resolution misses (an unresolved design, a missing cel) draw nothing —
 /// the honest miss law; the frame is never an invented blit.
 pub fn render_stage(doc: &PlayDoc, assets: &Assets) -> StageFrame {
+    let (frame, palette) = render_stage_index(doc, assets);
+    stage_frame_of(&frame, &palette)
+}
+
+/// The same REST composite as [`render_stage`], kept on the engine's index
+/// plane — the editor-chrome layer's input (the theater stage interior is
+/// transplanted into the editor's stage panel; hwh-host::editor_ui).
+pub fn render_stage_index(doc: &PlayDoc, assets: &Assets) -> (Framebuffer, Palette) {
     let palette = Palette::from_realized(assets.realized());
     let mut host = hwh_host::HeadlessHost::new(palette);
     let mut cels = hwh_logic::CelResolver::new(assets);
@@ -138,7 +146,7 @@ pub fn render_stage(doc: &PlayDoc, assets: &Assets) -> StageFrame {
         cels.chrome.as_ref(),
         None, // no text surfaces on the editor canvas
     );
-    stage_frame_of(host.frame(), host.palette())
+    (host.frame().clone(), host.palette().clone())
 }
 
 /// The index plane + palette → RGBA8.

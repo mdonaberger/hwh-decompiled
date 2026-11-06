@@ -21,4 +21,4 @@ pub mod stage;
 pub mod voice;
 
 pub use doc::{CastMember, Para, ParaKind, PlayDoc};
-pub use stage::{render_stage, StageFrame};
+pub use stage::{render_stage, render_stage_index, stage_frame_of, StageFrame};
