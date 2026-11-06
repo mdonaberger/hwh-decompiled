@@ -1,9 +1,10 @@
-// law: the THEATER TEXT layer (readout 002, ticket 003) — TWO surfaces at
-// DIFFERENT compose depths since the CEO z ruling (readout 003 §Evidence
-// #7, golden f00002: Gary's head/phone occlude the title ink):
-//   stage 3: TITLE, behind the actors (drawn by `compose` over the
-//   backdrop, under the actor band);
-//   stage 7: CAPTION, the topmost surface (over actors, dressing, chrome).
+// law: the THEATER TEXT layer (readout 002, ticket 003) — TWO surfaces;
+// draw depths per the OWNER RULING 2026-11-05 (round-5 demo-sv.mp4
+// review, REVERSING the CEO behind-actors z ruling, readout 003 §Evidence
+// #7): the TITLE ink draws TOPMOST — the very last compose stage, above
+// backdrop, dressing, actors and chrome (`compose` stage 7); the CAPTION
+// draws over chrome at stage 6, under the title (the two bands never
+// overlap: caption rows 312+, title band ≤ 175).
 // One centered-line law each (readout 002 §1/§2):
 //
 // * CAPTION (op-5): the loaded caption atlas at 1:1 — wave-2: the OWNER'S
@@ -13,10 +14,12 @@
 //   band-top row 312, pen₀ = 320 − Σadv/2 + 1 px, color realized slot 61
 //   (203,217,163). Coverage threshold > 128.
 // * TITLE (op-9): the owner's Comic Sans title atlas (crate::title_atlas,
-//   generated at the measured title size — gen_comicsans_title_atlas.py),
-//   pen₀ = 320 − Σadv/2 − 1.5 px, each glyph at its own ink-derived top
-//   row (cap 134 / x-height 143 / '.' 158 — the generated size REPRODUCES
-//   the carved conventions), color realized slot 53 (217,231,65).
+//   generated at the owner's ~80 % title size — gen_comicsans_title_atlas.py,
+//   PIL size 36, cap 24), pen₀ = 320 − Σadv/2 − 1.5 px, each glyph at its
+//   own ink-derived top row (cap 137 / x-height 144 / '.' 156 — measured
+//   at the generated size, the block CENTERED in the golden 134..163
+//   band; owner size ruling 2026-11-05), color realized slot 53
+//   (217,231,65).
 //
 // All arithmetic is fixed-point integer (1/16 px captions, 1/2 px titles)
 // with round-half-up at the pixel step — identical to the measurement
@@ -166,11 +169,14 @@ pub fn draw_caption(fb: &mut Framebuffer, atlas: &GlyphAtlas, text: &str) -> Ink
 
 /// Draw one title line from the generated comic atlas (crate::title_atlas)
 /// at the law geometry (module header), at `band_origin` = the WINDOW ROW
-/// of the play's title-band cap top (readout 000 §4: the band is per-play
-/// measured — demo cap top 134 [readout 002 §1 law]; 005 cap top 110 = its
-/// crop rows 88..119 + the stage origin 21, evidence/001/carve_ext.py).
-/// Glyph tops in the atlas are DEMO-band coordinates; each glyph lands at
-/// `g.top + (band_origin − 134)`.
+/// of the play's measured golden cap top (readout 000 §4: the band is
+/// per-play measured — demo 134 [readout 002 §1 law]; 005 cap top 110 =
+/// its crop rows 88..119 + the stage origin 21, evidence/001/carve_ext.py).
+/// Glyph tops in the atlas are DEMO-band coordinates — the 36 px block
+/// CENTERED in the golden 134..163 band (cap top 137, baseline ink row
+/// 160; owner size ruling 2026-11-05) — and each glyph lands at
+/// `g.top + (band_origin − 134)`, i.e. the smaller block keeps its
+/// centered place within each play's golden band.
 ///
 /// Coverage law: the generated table carries EVERY printable ASCII char
 /// (32..=126 — space advance-only), so nothing printable skips. Non-ASCII
@@ -219,7 +225,8 @@ pub fn draw_title(fb: &mut Framebuffer, text: &str, band_origin: i32) -> InkExte
     ext
 }
 
-// (The old combined `draw_text_layer` stage-6 entry is gone: since the CEO
-// z ruling the title and caption draw at different compose depths — title
-// at stage 3 behind the actors inside `compose`, caption at stage 7 — so a
-// single "over everything" entry point no longer exists.)
+// (The old combined `draw_text_layer` stage-6 entry is gone: the title and
+// caption draw at different compose depths inside `compose` — since the
+// owner ruling 2026-11-05 the title is the TOPMOST stage (7, above
+// actors/chrome; it REVERSES the CEO behind-actors ruling) and the caption
+// draws at stage 6 — so a single entry point no longer exists.)

@@ -162,70 +162,28 @@ fn op9_sets_title_surface_and_restage_clears_it() {
     assert!(events.iter().any(|e| matches!(e, hwh_logic::TimelineEvent::TitleCard { .. })));
 
     // The composed frame carries the ink at the law geometry (readout 002
-    // §1) — EXCEPT where Gary's opaque cel occludes it: the CEO z ruling
-    // draws the title BEHIND the actors (readout 003 §Evidence #7), so
-    // each mask pixel is lawful as title ink or as Gary's own cel ink.
+    // §1, the 36 px centered-band atlas) — and the OWNER RULING 2026-11-05
+    // (round-5 demo-sv.mp4 review) draws the title TOPMOST: nothing
+    // occludes it. Every mask pixel must be realized slot 53 in the live
+    // plane — Gary's body, the face piece, the mouth band, the dressing
+    // and the chrome all pass UNDER the title (this REVERSES the
+    // behind-actors allowance of readout 003 §Evidence #7).
     let mut fb = hwh_host::Framebuffer::new();
     let ext = hwh_host::draw_title(&mut fb, "Friends Forever?", 134);
     let plane = host.frame().plane();
-    let actor = state.actors.values().next().expect("Gary staged");
-    let resolved = cels
-        .actor_cel(actor.design, actor.resolved_pose(), actor.armed())
-        .expect("Gary staged cel resolves");
-    let (ox, oy) = resolved.offset;
-    let (gx, gy) = hwh_host::stage_to_window(actor.x as i32, actor.y as i32);
-    let (gx, gy) = (gx + ox, gy + oy);
-    // The composite's own overlays (scout-mouth-chrome §A.2): the {D}{X}04
-    // face piece and the rest si0 mouth band draw OVER the body — their
-    // art lawfully occludes the title exactly like the body's own ink.
-    let face = cels
-        .actor_face_cel(actor.design, actor.resolved_pose(), actor.armed())
-        .expect("the face piece resolves");
-    let mouth0 = cels
-        .actor_mouth_cel(actor.design, actor.resolved_pose(), actor.armed(), actor.mood, 0);
-    // Lawful overlay occlusion: the cel's own art (non-255) drawn at
-    // dest = body dest + (overlay.offset − body.offset) matches the plane.
-    let overlay_at = |x: i32, y: i32, plane_i: usize| -> bool {
-        let hit = |cel: &hwh_assets::Im08Image, cx: i32, cy: i32| -> bool {
-            let dx = x - cx;
-            let dy = y - cy;
-            if dx < 0 || dy < 0 || (dx as u32) >= cel.width || (dy as u32) >= cel.height {
-                return false;
-            }
-            let v = cel.pixels[(dy as u32 * cel.width + dx as u32) as usize];
-            v != 255 && plane[plane_i] == v
-        };
-        if hit(&face.image, gx + (face.offset.0 - ox), gy + (face.offset.1 - oy)) {
-            return true;
-        }
-        mouth0
-            .as_ref()
-            .is_some_and(|m| hit(&m.image, gx + (m.offset.0 - ox), gy + (m.offset.1 - oy)))
-    };
     let mut mismatches = 0u32;
     for (i, &b) in fb.plane().iter().enumerate() {
         if b != hwh_host::TITLE_SLOT {
             continue; // not title ink in the mask
         }
-        let x = (i % (hwh_host::STAGE_W as usize)) as i32;
-        let y = (i / (hwh_host::STAGE_W as usize)) as i32;
-        let in_actor =
-            x >= gx && x < gx + resolved.image.width as i32 && y >= gy && y < gy + resolved.image.height as i32;
-        let cel_at = |x: i32, y: i32| {
-            resolved.image.pixels
-                [((y - gy) as u32 * resolved.image.width + (x - gx) as u32) as usize]
-        };
-        if in_actor && cel_at(x, y) != 255 && plane[i] == cel_at(x, y) {
-            continue; // Gary lawfully occludes the title here
-        }
-        if overlay_at(x, y, i) {
-            continue; // the face piece / rest si0 band lawfully occlude it
-        }
         if plane[i] != hwh_host::TITLE_SLOT {
             mismatches += 1;
         }
     }
-    assert_eq!(mismatches, 0, "the live frame carries the title ink (actor-occluded pixels aside)");
+    assert_eq!(
+        mismatches, 0,
+        "the live frame carries the title ink fully visible — title TOPMOST (owner ruling 2026-11-05)"
+    );
     assert!(ext.pixels > 1000);
 
     // The overlay is LIVE past stamp+60 (the persist law — the v0 hold
@@ -875,8 +833,8 @@ fn title_overlay_lives_its_line_and_the_end_persists() {
         None,
     )
     .expect("walk demo");
-    // Title-band ink census (the band origin 134 + the wide comic ink
-    // cols 56..568; the caption band sits at 313+ — outside this box).
+    // Title-band ink census (the band origin 134 + the 36 px comic ink
+    // cols 108..519; the caption band sits at 313+ — outside this box).
     let title_ink = |map: &std::collections::BTreeMap<u16, Vec<u8>>, t: u16| -> usize {
         let f = map.get(&t).unwrap_or_else(|| panic!("surface frame at {t}"));
         let sw = hwh_host::STAGE_W as usize;

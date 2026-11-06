@@ -10,18 +10,21 @@
 //!   * backdrop region (STAGE_ORIGIN + 500×250) vs
 //!     `extracted/SCENES2/images/380_380.png` — scene 14's frame-verified
 //!     backdrop (readout 006: `scene_backdrop_cel = (scene+24)×10`) —
-//!     excluding the actor rect, the SHRUNK measured title box (140,128)-
-//!     (510,175), the scene-14 dressing rect, and the title-ink
+//!     excluding the actor rect, the measured title box (40,120)-(580,185),
+//!     the scene-14 dressing rect, and the title-ink
 //!     mask (the golden frame carries the op-9 title "Friends Forever?"
 //!     rendered by the engine AND the port now renders it through the
-//!     carved-atlas law, readout 002 §1 — the mask pixels lawfully
+//!     comic-atlas law, readout 002 §1 — the mask pixels lawfully
 //!     overdraw both oracles),
-//!   * the title ink itself: law geometry (cap top 134, baseline 163, ink
-//!     cols 207..429 ± 3) and the whole mask realized slot 53,
+//!   * the title ink itself: law geometry (cap top 137, baseline 160, ink
+//!     cols 192..444 — the 36 px centered-band atlas, owner size ruling
+//!     2026-11-05) and the whole mask realized slot 53 — TOPMOST, nothing
+//!     may occlude it (owner ruling 2026-11-05),
 //!   * the actor rect vs `extracted/ACTORS3/images/16402_16402.png`
 //!     where the oracle index != 255 (skip-255 law; the dressing-over-actor
-//!     and title-over-actor overlaps excluded per readout 000 §4.4 and
-//!     readout 002 §1, and the composite's own {D}{X}04 face piece + rest
+//!     and title-over-actor overlaps excluded per readout 000 §4.4,
+//!     readout 002 §1 and the owner's topmost-title ruling 2026-11-05,
+//!     and the composite's own {D}{X}04 face piece + rest
 //!     si0 mouth band excluded per scout-mouth-chrome §A.2 — the oracle is
 //!     the bare body),
 //!   * the four chrome frame-line runs (crop row 20 / row 271 / col 69 /
@@ -46,9 +49,9 @@ use std::path::{Path, PathBuf};
 const ORACLE_BACKDROP: &str = "SCENES2/images/380_380.png";
 const ORACLE_ACTOR: &str = "ACTORS3/images/16402_16402.png";
 /// The op-9 title ink box in window coords, MEASURED: since the owner's
-/// face swap (readout .omc/org/20261104-2119/readouts/title-comicsans.md)
-/// the generated comic title ink spans cols 56..568 (title 2) / 161..475
-/// (title 1), rows 134..175 ('y' descender; gen_comicsans_title_atlas.py
+/// size ruling (2026-11-05, round-5 review) the generated comic title ink
+/// spans cols 108..519 (title 2) / 192..444 (title 1), rows 137..172 ('y'
+/// descender; the 36 px centered-band atlas, gen_comicsans_title_atlas.py
 /// law-pen print). The box must ALSO still cover the GOLDEN baked-in ink
 /// of the oracle backdrop crop (carved cols 148..486 / 207..429, rows
 /// 134..168 + JPEG tail) — union, padded: (40,120)-(580,185). The v0 gate
@@ -822,10 +825,10 @@ fn first_shot_gate(
     }
 
     // 4. region assertions. The title-ink mask is computed FIRST (the
-    //    op-9 already drew it into the plane — stage 3, behind the actors
-    //    but OVER the backdrop, readout 002 §1 + the CEO z ruling), so the
-    //    backdrop loop can skip its pixels: the composite's title ink
-    //    lawfully overdraws the backdrop oracle.
+    //    op-9 already drew it into the plane — the TOPMOST stage, owner
+    //    ruling 2026-11-05: over backdrop AND actors), so both oracle
+    //    loops can skip its pixels: the composite's title ink lawfully
+    //    overdraws the backdrop oracle AND the actor oracle.
     let (title_text, _until) = state.title_active.as_ref().unwrap();
     let mut title_scratch = hwh_host::Framebuffer::new();
     let title_ext = hwh_host::draw_title(&mut title_scratch, title_text, state.title_band_origin);
@@ -926,14 +929,13 @@ fn first_shot_gate(
 
     // 4b. actor rect == oracle 16402 where oracle index != 255
     //     (excluded: the dressing-over-actor overlap — readout 000 §4.4 —
-    //     and everything outside the stage interior, which the chrome
-    //     strips overdraw by construction — readout 000 §4.5 "no chrome
-    //     pixel ever covers the stage interior"; Gary's cel reaches
-    //     window row 297, well inside the subtitle strip's rows).
-    //     The title needs NO exclusion anymore: since the CEO z ruling the
-    //     title draws BEHIND the actors (readout 003 §Evidence #7), so the
-    //     actor ink wins every overlap and this assertion now covers the
-    //     actor pixels INSIDE the title box too.
+    //     the TITLE-over-actor overlap — the owner's topmost-title ruling
+    //     2026-11-05: the title ink draws over Gary, so those pixels are
+    //     asserted by the title pass, not this one — and everything
+    //     outside the stage interior, which the chrome strips overdraw by
+    //     construction — readout 000 §4.5 "no chrome pixel ever covers
+    //     the stage interior"; Gary's cel reaches window row 297, well
+    //     inside the subtitle strip's rows).
     let stage_interior = |x: i32, y: i32| {
         x >= STAGE_ORIGIN.0
             && x < STAGE_ORIGIN.0 + 500
@@ -957,6 +959,10 @@ fn first_shot_gate(
             if in_dressing(x, y) {
                 continue; // dressing-over-actor overlap (readout 000 §4.4)
             }
+            if is_title_ink(x, y) {
+                continue; // title-over-actor overlap (owner topmost-title
+                          // ruling 2026-11-05 — asserted by the title pass)
+            }
             if in_eye(x, y) {
                 continue; // EXPR eye overlay 16419 (law 9 — golden-fit
                           // 9.80 vs 13.44 NONE, readout-1653/000 §4)
@@ -979,24 +985,27 @@ fn first_shot_gate(
     }
 
     // 4c. the tick-0 title ink (readout 002 §1 render law, generated comic
-    //     face — .omc/org/20261104-2119/readouts/title-comicsans.md): the
-    //     plane must carry the title draw exactly where the law puts it.
-    //     Geometry is asserted against the GENERATED table's law-pen
-    //     extents for "Friends Forever?" (cols 161..475, cap top 134,
-    //     baseline ink row 163 — no descender in the string; printed by
-    //     gen_comicsans_title_atlas.py), NOT against golden pixels; the
-    //     slot pass proves the composed plane really carries the ink.
+    //     face at the OWNER'S SIZE — 2026-11-05 round-5 ruling, the 36 px
+    //     centered-band atlas): the plane must carry the title draw exactly
+    //     where the law puts it. Geometry is asserted against the GENERATED
+    //     table's law-pen extents for "Friends Forever?" (cols 192..444,
+    //     cap top 137, baseline ink row 160 — no descender in the string;
+    //     printed by gen_comicsans_title_atlas.py), NOT against golden
+    //     pixels; the slot pass proves the composed plane really carries
+    //     the ink.
     {
         let ext = title_ext;
         if ext.pixels == 0 {
             return Err("title draw laid no ink — comic title atlas or pen law broken".into());
         }
-        // Law rows 134..163: cap top 134, baseline ink row 163 (the carved
-        // face's 164 "repaired s/v bottoms" belonged to the retired carve;
-        // the generated face has no descender in this string).
-        if ext.first_row != 134 || ext.last_row != 163 {
+        // Law rows 137..160: cap top 137, baseline ink row 160 (the 24-row
+        // block centered in the golden 134..163 band; owner size ruling
+        // 2026-11-05. The 45 px atlas' 134..163 law belonged to the
+        // superseded size; the generated face has no descender in this
+        // string).
+        if ext.first_row != 137 || ext.last_row != 160 {
             return Err(format!(
-                "title ink rows {}..{} != comic law 134..163 (cap top 134, baseline ink row 163)",
+                "title ink rows {}..{} != comic law 137..160 (cap top 137, baseline ink row 160)",
                 ext.first_row, ext.last_row
             ));
         }
@@ -1009,60 +1018,41 @@ fn first_shot_gate(
         }
         // Comic-face law (gen_comicsans_title_atlas.py law-pen print, exact:
         // the same fixed-point arithmetic in the generator and this draw).
-        if ext.first_col != 161 || ext.last_col != 475 {
+        if ext.first_col != 192 || ext.last_col != 444 {
             return Err(format!(
-                "title ink cols {}..{} != comic law 161..475",
+                "title ink cols {}..{} != comic law 192..444",
                 ext.first_col, ext.last_col
             ));
         }
         // Collision-safe ink pass: glyph boxes may overlap by a pixel (same
         // ink color), so compare the mask's WRITE SET, not the bit count.
-        // CEO z ruling (readout 003 §Evidence #7): the title renders BEHIND
-        // the actors, so a mask pixel is lawful in exactly two states —
-        // visible ink (realized slot 53), or OCCLUDED by Gary's opaque cel
-        // ink (the oracle actor drew over it; the f00002-class occlusion).
-        // Anything else is a broken compose.
+        // OWNER RULING 2026-11-05 (topmost title): NOTHING may occlude the
+        // title — every mask pixel must be visible realized slot 53 in the
+        // composed plane. (This REVERSES the behind-actors allowance of
+        // readout 003 §Evidence #7: Gary, the dressing and the chrome all
+        // pass UNDER the title ink now.)
         let mut slot_misses = 0u32;
-        let mut occluded = 0u32;
         for (i, &b) in title_mask.iter().enumerate() {
             if b != hwh_host::TITLE_SLOT {
                 continue;
             }
-            if plane[i] == TITLE_SLOT {
-                continue; // visible ink
+            if plane[i] != TITLE_SLOT {
+                slot_misses += 1;
             }
-            let x = (i % sw) as i32;
-            let y = (i / sw) as i32;
-            let in_actor = x >= wx && x < wx + aw && y >= wy && y < wy + ah;
-            let oracle_at = |x: i32, y: i32| {
-                oracle_actor.pixels
-                    [((y - wy) as u32 * oracle_actor.width + (x - wx) as u32) as usize]
-            };
-            if in_actor && oracle_at(x, y) != 255 && plane[i] == oracle_at(x, y) {
-                occluded += 1; // the actor's own ink lawfully covers the title
-                continue;
-            }
-            if in_face(x, y) || in_mouth0(x, y) {
-                occluded += 1; // the face piece / rest si0 band lawfully
-                               // cover it (the composite's own overlays)
-                continue;
-            }
-            slot_misses += 1;
         }
         if slot_misses != 0 {
             return Err(format!(
-                "{} title mask pixels are neither realized slot {} nor actor-occluded ink",
+                "{} title mask pixels are not visible realized slot {} (the topmost-title law admits no occluders)",
                 slot_misses, TITLE_SLOT
             ));
         }
         println!(
-            "title ink: \"{}\" mask {} px at cols {}..{} rows {}..{} == realized slot {} (comic law cols 161..475); {} px actor-occluded (behind-actor z law, readout 003 §Evidence #7)",
+            "title ink: \"{}\" mask {} px at cols {}..{} rows {}..{} == realized slot {} (36 px comic law cols 192..444), fully visible — title TOPMOST (owner ruling 2026-11-05)",
             title_text
                 .chars()
                 .filter(|&c| !c.is_control())
                 .collect::<String>(),
             ext.pixels, ext.first_col, ext.last_col, ext.first_row, ext.last_row, TITLE_SLOT,
-            occluded
         );
     }
 

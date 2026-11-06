@@ -18,7 +18,11 @@
 // fills the plane near-black (realized slot 241), blits the scene's dressing
 // cel IN FRONT of the actors, and tiles the five MAIN.RF chrome strips
 // around the stage in creation order — draw order bottom→top: fill, backdrop,
-// actors, dressing, chrome (readout 000 §4).
+// actors, dressing, chrome (readout 000 §4). TEXT (owner ruling 2026-11-05,
+// round-5 review): the op-9 TITLE ink draws TOPMOST — the very last stage,
+// above actors, dressing and chrome (this REVERSES the behind-actors CEO z
+// ruling, readout 003 §Evidence #7); the op-5 caption stays over the chrome
+// (stage 6), under the title.
 //
 // ACTION-LEGS UNDERLAY law (readout 000 §4, ticket 001): while an actor's
 // op-1 action state is up, the caller (`hwh-logic::dispatch::recompose`)
@@ -138,13 +142,16 @@ pub const PROJECTOR_BUTTON_CEL_PLAY: i16 = 931;
 /// carry it. The port's walk always plays → this is the drawn state.
 pub const PROJECTOR_BUTTON_CEL_PAUSE: i16 = 932;
 
-/// The projector button's dest (scout-mouth-chrome §B.3, the golden p01370
-/// measurement): the gold-oval bbox (260..297, 911..948) maps through the
-/// baseline crop law to canvas (120.5..138.8, 407.3..424.8); cel 932's
+/// The projector button's dest (owner ruling 2026-11-05, round-5
+/// demo-sv.mp4 review: the button sits "about 20 pixels lower" — the
+/// ruling SUPERSEDES the golden ±2 px fit below). The golden p01370
+/// measurement (scout-mouth-chrome §B.3) put the gold-oval bbox
+/// (260..297, 911..948) at canvas (120.5..138.8, 407.3..424.8); cel 932's
 /// gold family spans cel coords x 6..27, y 5..26 → dest = (113, 400) ±2.
-/// Anchor (0,0), so dest = the control point verbatim (the engine blits
+/// The owner's review moves it +20 rows: dest = (113, 420). Anchor (0,0),
+/// so dest = the control point verbatim (the engine blits
 /// `point + anchor`, HH16 `10f0:3e52`).
-pub const PROJECTOR_BUTTON_DEST: (i32, i32) = (113, 400);
+pub const PROJECTOR_BUTTON_DEST: (i32, i32) = (113, 420);
 
 impl TheaterChrome {
     /// Load the five strips through the realized-palette law (their indices
@@ -166,29 +173,32 @@ impl TheaterChrome {
     }
 }
 
-/// Compose the theater frame (readout 000 §4 draw order, bottom → top):
+/// Compose the theater frame (readout 000 §4 draw order, bottom → top,
+/// text surfaces per the OWNER RULING 2026-11-05 — see step 7):
 ///
 /// 1. near-black canvas fill ([`CANVAS_FILL`]) over the whole plane;
 /// 2. the opaque backdrop at the stage origin (skipped for no-backdrop
 ///    scenes — scene 68 composes over the fill, f00112);
-/// 3. the op-9 TITLE ink ([`crate::text::draw_title`], readout 002 §1) —
-///    BEHIND the actors per the CEO z ruling (readout 003 §Evidence #7:
-///    golden f00002 shows Gary's head/phone occluding the title ink);
-///    slot-53 color law unchanged;
-/// 4. actor layers in ascending z (stable), skip-255 clipped;
-/// 5. the scene dressing cel at [`DRESSING_ORIGIN`] + its raw Im08 anchor,
+/// 3. actor layers in ascending z (stable), skip-255 clipped;
+/// 4. the scene dressing cel at [`DRESSING_ORIGIN`] + its raw Im08 anchor,
 ///    skip-255, IN FRONT of the actors (frame-pinned z law, readout 000
 ///    §4.4 — [VERIFY] per that readout: no counter-example in the capture);
-/// 6. the five chrome strips ([`CHROME_DESTS`], opaque, creation order) —
+/// 5. the five chrome strips ([`CHROME_DESTS`], opaque, creation order) —
 ///    they tile AROUND the stage and never cover the stage interior; then
 ///    the projector play/pause control ([`PROJECTOR_BUTTON_CEL_PAUSE`] at
 ///    [`PROJECTOR_BUTTON_DEST`], opaque) OVER strip #962's band — the
 ///    seg-13 control object's own art, loaded and drawn by the same
 ///    session-static view (scout-mouth-chrome §B.2/§B.3: the ctor loads
 ///    the control BEFORE the strips, the runtime draw rides above them);
-/// 7. the op-5 CAPTION band ([`crate::text::draw_caption`], readout 002
-///    §2) — the topmost surface, over chrome; the well never intersects
-///    actors, so the caption's on-top position is corpus-safe.
+/// 6. the op-5 CAPTION band ([`crate::text::draw_caption`], readout 002
+///    §2) — over chrome; the well never intersects actors, so the
+///    caption's on-top position is corpus-safe;
+/// 7. the op-9 TITLE ink ([`crate::text::draw_title`], readout 002 §1) —
+///    TOPMOST, the very last stage before the frame completes. OWNER
+///    RULING 2026-11-05 (round-5 demo-sv.mp4 review) REVERSES the prior
+///    behind-actors decision (readout 003 §Evidence #7): the title ink
+///    draws above backdrop, dressing, actors and chrome — actors pass
+///    UNDER it. Slot-53 color law unchanged.
 ///
 /// Returns `true` when any actor pixel landed (the fill/backdrop/title/
 /// chrome/caption compose unconditionally; the result mirrors
@@ -212,16 +222,6 @@ pub fn compose(
             STAGE_ORIGIN.1,
             None, // backdrop is opaque
         );
-    }
-    // Stage 3: the op-9 title — BEHIND the actors (CEO decision b,
-    // readout 003 §Evidence #7; f00002-class occlusion). Its color law is
-    // unchanged (slot 53, the owner's comic title atlas — readout 002 §1
-    // render law, generated face). The band origin is per-play measured
-    // (readout 000 §4).
-    if let Some((layer, _atlas)) = text {
-        if let Some(title) = &layer.title {
-            crate::text::draw_title(fb, title, layer.band_origin);
-        }
     }
     let mut any = false;
     let mut order: Vec<&ActorLayer> = actors.iter().collect();
@@ -276,14 +276,30 @@ pub fn compose(
             None,
         );
     }
-    // Stage 7: the op-5 caption band — the topmost surface (readout 002
-    // §2), over chrome. The title drew at stage 3, behind the actors.
+    // Stage 6: the op-5 caption band (readout 002 §2), over chrome. The
+    // well never intersects actors, so the caption's position is
+    // corpus-safe — and the TITLE above it (stage 7) never overlaps the
+    // caption band (caption rows 312+ vs the title band ≤ 175, deep
+    // comic descenders included), so their relative order is not
+    // pixel-visible.
     if let Some((layer, caption_atlas)) = text {
         if let (Some(line), Some(atlas)) = (&layer.caption, caption_atlas) {
             crate::text::draw_caption(fb, atlas, &line.text);
         }
         // No atlas loaded: no caption — never an invented glyph (the
         // resolver records the load miss; the walk reports it).
+    }
+    // Stage 7 — THE TITLE, TOPMOST (owner ruling 2026-11-05, round-5
+    // demo-sv.mp4 review; REVERSES the behind-actors CEO z ruling,
+    // readout 003 §Evidence #7): the op-9 title ink is the very last
+    // draw before the frame completes — above backdrop, dressing, actors
+    // and chrome. Color law unchanged (slot 53, the owner's comic title
+    // atlas, generated at the owner's ~80 % size). The band origin is
+    // per-play measured (readout 000 §4).
+    if let Some((layer, _atlas)) = text {
+        if let Some(title) = &layer.title {
+            crate::text::draw_title(fb, title, layer.band_origin);
+        }
     }
     any
 }

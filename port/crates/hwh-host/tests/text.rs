@@ -1,7 +1,8 @@
 //! Stage-6 text layer gates (ticket 003, readout 002 §1/§2): title and
 //! caption geometry on real composites, the generated comic-atlas identity
-//! fixture, and the draw-order positions (caption over chrome at stage 7;
-//! title behind the actors — CEO decision b, readout 003 §Evidence #7).
+//! fixture, and the draw-order positions (caption over chrome at stage 6;
+//! title TOPMOST over the actors — OWNER RULING 2026-11-05, which REVERSES
+//! the behind-actors CEO decision b of readout 003 §Evidence #7).
 
 mod common;
 
@@ -27,27 +28,26 @@ fn solid(w: u32, h: u32, index: u8) -> hwh_assets::Im08Image {
     }
 }
 
-/// Title-1 law — OWNER'S FACE SWAP re-baseline (the ticket-031/wave-2
-/// precedent, now for the op-9 TITLE: the owner's Comic Sans replaces the
-/// carved Times New Roman Bold carve; golden-frame IoU is meaningless for
-/// a new face — identity is the owner's ruling, the geometry is MEASURED):
-/// gen_comicsans_title_atlas.py (PIL size 45 — the measured 30-row cap
-/// match; OTF sha256 5084d5a4…) prints the law-pen extents for this exact
-/// string: Σadv2 630 → cols 161..475, cap top 134, baseline ink row 163
-/// (no descender), ink 3897 px at the law pen (pen₀ = 320 − Σadv/2 − 1.5
-/// px). The carved-face law (cols 207..429, baseline 163+1 repaired
-/// bottoms) belonged to the retired table. Slot purity and the real-line
-/// floor stay pinned (face-invariant).
+/// Title-1 law — OWNER SIZE RULING re-baseline (2026-11-05, round-5
+/// demo-sv.mp4 review: the 45 px title was "just a bit too big"): the
+/// atlas regenerated at PIL size 36 (cap 24, ~80 % of the 30-row cap),
+/// the block CENTERED in the golden 134..163 band (cap top 137, baseline
+/// ink row 160). gen_comicsans_title_atlas.py (OTF sha256 5084d5a4…)
+/// prints the law-pen extents for this exact string: Σadv2 506 → cols
+/// 192..444, rows 137..160 (no descender), ink 2604 px at the law pen
+/// (pen₀ = 320 − Σadv/2 − 1.5 px). The 45 px atlas' law (cols 161..475,
+/// rows 134..163, ink 3897 px) belonged to the superseded size. Slot
+/// purity and the real-line floor stay pinned (size-invariant).
 #[test]
 fn title1_geometry_matches_the_frame_pinned_table() {
     let mut fb = Framebuffer::new();
     let ext = draw_title(&mut fb, "Friends Forever?", 134);
-    assert_eq!(ext.first_row, 134, "cap top");
-    assert_eq!(ext.last_row, 163, "baseline ink row (no descender in the string)");
+    assert_eq!(ext.first_row, 137, "cap top (36 px block centered in 134..163)");
+    assert_eq!(ext.last_row, 160, "baseline ink row (no descender in the string)");
     assert_eq!(
         (ext.first_col, ext.last_col),
-        (161, 475),
-        "the generated comic advance law's centered line (gen law-pen print)"
+        (192, 444),
+        "the 36 px advance law's centered line (gen law-pen print)"
     );
     let mut ink = 0;
     for &b in fb.plane() {
@@ -56,15 +56,13 @@ fn title1_geometry_matches_the_frame_pinned_table() {
             ink += 1;
         }
     }
-    assert!(ink >= 1000, "a real line, not a stray glyph");
+    assert_eq!(ink, 2604, "the measured law-pen ink (a real line, not a stray glyph)");
 }
 
-/// Title-2 law — the same owner's face swap: gen law-pen print for
-/// "The Next Day At School..." — Σadv2 1050 → cols 56..568 (nearly the
-/// full 640 plane: the comic face is WIDER than the retired carve's
-/// 148..486), rows 134..175 ('y' descender — Comic Sans descends deep;
-/// the carve's 'y' reached only 168); the `\r` prefix draws nothing and
-/// advances nothing.
+/// Title-2 law — the same owner's size ruling: gen law-pen print for
+/// "The Next Day At School..." — Σadv2 842 → cols 108..519 (was 56..568
+/// at the 45 px size), rows 137..170 ('y' descender at 36 px; the 45 px
+/// 'y' reached 175); the `\r` prefix draws nothing and advances nothing.
 #[test]
 fn title2_geometry_and_invisible_cr_prefix() {
     let mut fb_plain = Framebuffer::new();
@@ -72,12 +70,12 @@ fn title2_geometry_and_invisible_cr_prefix() {
     let mut fb_raw = Framebuffer::new();
     let raw = draw_title(&mut fb_raw, "\rThe Next Day At School...\0", 134);
     assert_eq!(plain, raw, "leading \\r and trailing \\0 must be invisible");
-    assert_eq!(plain.first_row, 134, "cap top");
-    assert_eq!(plain.last_row, 175, "'y' descender");
+    assert_eq!(plain.first_row, 137, "cap top");
+    assert_eq!(plain.last_row, 170, "'y' descender");
     assert_eq!(
         (plain.first_col, plain.last_col),
-        (56, 568),
-        "the generated comic advance law's centered line (gen law-pen print)"
+        (108, 519),
+        "the 36 px advance law's centered line (gen law-pen print)"
     );
 }
 
@@ -132,35 +130,35 @@ fn title_atlas_module_matches_the_generated_comic_table() {
         seen.insert(g.ch, (g.width, g.rows.len() as u32, g.top));
     }
     // 94 bitmap glyphs (ASCII 33..=126; space is advance-only, the carve
-    // convention). The generator's measured vertical law: EVERY uppercase
-    // cap lands on 134 (the 30-row cap match at PIL size 45), x-height
-    // lowercase on 143, '.' on 158 — the carved conventions reproduced
-    // exactly; the other tops are the face's own ink ($ 128, / 131,
-    // quotes 137, - 149, ! accents, ',' 161 low). '%' is 33 bits wide —
-    // the u64 row-word widening.
+    // convention). The generator's measured vertical law at the owner's
+    // ~80 % size (PIL 36, cap 24): every uppercase cap lands on 137 — the
+    // 24-row block CENTERED in the golden 134..163 band (owner size
+    // ruling 2026-11-05) — x-height lowercase on 144, '.' on 156; the
+    // other tops are the face's own ink ($ 132, / 134, quotes 139,
+    // - 149, ! 137 accents, ',' 159 low). '%' is 27 bits wide here.
     assert_eq!(seen.len(), 94);
     let expect: &[(&str, u32, u32, i32)] = &[
-        ("T", 24, 30, 134),
-        ("A", 24, 30, 134),
-        ("?", 21, 30, 134),
-        ("x", 21, 21, 143),
-        ("y", 21, 33, 143), // the deep comic descender (carve 'y': 26 rows)
-        (".", 6, 6, 158),
-        ("%", 33, 30, 134),
+        ("T", 19, 24, 137),
+        ("A", 20, 24, 137),
+        ("?", 17, 24, 137),
+        ("x", 17, 17, 144),
+        ("y", 17, 27, 144), // the comic descender (was 33 rows at 45 px)
+        (".", 5, 5, 156),
+        ("%", 27, 24, 137),
     ];
     for (ch, w, h, top) in expect {
         let got = seen[&ch.as_bytes()[0]];
         assert_eq!(got, (*w, *h, *top), "glyph {:?}", ch);
     }
-    // Every uppercase ink top is the carved cap convention.
+    // Every uppercase ink top is the centered-band cap convention.
     for g in hwh_host::title_atlas::TITLE_GLYPHS {
         if g.ch.is_ascii_uppercase() {
-            assert_eq!(g.top, 134, "cap top of {:?}", g.ch as char);
+            assert_eq!(g.top, 137, "cap top of {:?}", g.ch as char);
         }
     }
     // Advances = HMTX-derived 1/2 px round-half-up at the generated size
     // (measured pitches — the carve's TADV×2 guesses are retired).
-    for (ch, adv) in [(b'T', 54), (b'h', 48), (b'e', 42), (b'N', 66), (b' ', 30), (b'?', 42)] {
+    for (ch, adv) in [(b'T', 43), (b'h', 38), (b'e', 34), (b'N', 53), (b' ', 24), (b'?', 34)] {
         assert_eq!(hwh_host::title_atlas::advance_2(ch), adv);
     }
     // Full coverage: BOTH demo titles (and the whole printable ASCII range)
@@ -180,11 +178,13 @@ fn title_atlas_module_matches_the_generated_comic_table() {
     assert!(hwh_host::title_atlas::glyph(b' ').is_none(), "space stays advance-only");
 }
 
-/// Draw order (readout 000 §4 + ticket 003, amended by the CEO z ruling —
-/// readout 003 §Evidence #7): the op-5 CAPTION is the topmost surface —
-/// the last compose stage wins overlapping pixels.
+/// Draw order (readout 000 §4 + ticket 003; depths per OWNER RULING
+/// 2026-11-05): the op-5 CAPTION draws over the chrome (stage 6) but
+/// UNDER the title ink (stage 7, the last stage) — the title wins any
+/// overlap. The caption band (rows 312+) and the title band (≤ 175)
+/// never overlap, so this gate pins the caption-over-chrome half.
 #[test]
-fn caption_composes_over_chrome_at_stage_7() {
+fn caption_composes_over_chrome_under_the_title() {
     let assets = assets();
     let chrome = hwh_host::TheaterChrome::load(&assets).expect("chrome loads");
     let atlas = assets.font_atlas().expect("frozen font.bin");
@@ -215,21 +215,28 @@ fn caption_composes_over_chrome_at_stage_7() {
     assert_eq!(got, want, "every caption ink pixel survives the compose over chrome");
 }
 
-/// CEO decision b (readout 003 §Evidence #7): the op-9 TITLE renders
-/// BEHIND the actors — golden f00002 shows Gary's head/phone occluding the
-/// title ink. An actor over the title box must own the overlap; the
-/// slot-53 law itself is unchanged (title_atlas tests pin the geometry).
+/// OWNER RULING 2026-11-05 (round-5 review; REVERSES CEO decision b,
+/// readout 003 §Evidence #7): the op-9 TITLE renders TOPMOST — an actor
+/// under the title box must NOT own the overlap; the slot-53 law itself
+/// is unchanged (title_atlas tests pin the geometry).
 #[test]
-fn title_draws_behind_actors() {
-    let mut fb = Framebuffer::new();
-    // A fully opaque actor covering the whole title ink box
-    // (comic-face window cols 161..475, rows 134..163): staged at stage
-    // (70,110) → window (140,131), 480×60 — the box sits entirely inside.
+fn title_draws_topmost_over_actors() {
+    // A fully opaque actor covering the whole title ink box (36 px comic
+    // window cols 192..444, rows 137..160): staged at stage (70,110) →
+    // window (140,131), 480×60 — the box sits entirely inside.
     let layer = TextLayer {
         caption: None,
         title: Some("Friends Forever?".to_string()),
         band_origin: 134,
     };
+    // The bare title's own mask (the law geometry, no occluders).
+    let mut bare = Framebuffer::new();
+    draw_title(&mut bare, "Friends Forever?", 134);
+    let want: usize = bare.plane().iter().filter(|&&b| b == TITLE_SLOT).count();
+    assert!(want >= 1000, "the fixture line carries ink (got {} px)", want);
+    let first_ink = bare.plane().iter().position(|&b| b == TITLE_SLOT).unwrap();
+
+    let mut fb = Framebuffer::new();
     compose(
         &mut fb,
         Some(&solid(500, 250, 7)),
@@ -238,27 +245,17 @@ fn title_draws_behind_actors() {
         None,
         Some((&layer, None)),
     );
-    let title_ink: usize = fb.plane().iter().filter(|&&b| b == TITLE_SLOT).count();
+    // EVERY title-ink pixel survives the actor pass UNDER the title.
+    let got: usize = fb.plane().iter().filter(|&&b| b == TITLE_SLOT).count();
     assert_eq!(
-        title_ink, 0,
-        "title ink drew OVER the actor — the behind-actor law is broken"
+        got, want,
+        "the actor occluded title ink — the topmost-title law is broken"
     );
     assert_eq!(
-        fb.index(320, 140),
-        Some(9),
-        "the title box carries the actor's ink where they overlap"
+        fb.plane()[first_ink], TITLE_SLOT,
+        "the title ink lands at the law geometry over the actor"
     );
-    // And without the actor the same layer paints slot 53 (the unchanged
-    // color law) — split draw, not a lost surface.
-    let mut fb2 = Framebuffer::new();
-    compose(
-        &mut fb2,
-        Some(&solid(500, 250, 7)),
-        &[],
-        None,
-        None,
-        Some((&layer, None)),
-    );
-    let bare_ink: usize = fb2.plane().iter().filter(|&&b| b == TITLE_SLOT).count();
-    assert!(bare_ink >= 1000, "the title still paints without occluders (got {} px)", bare_ink);
+    // The actor's own ink is still present outside the title box (the
+    // actor drew; the title rides OVER it, not instead of it).
+    assert_eq!(fb.index(150, 185), Some(9), "actor ink below the title box");
 }

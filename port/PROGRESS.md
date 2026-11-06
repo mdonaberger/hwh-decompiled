@@ -284,3 +284,28 @@ frames changed, 5,219,679 px, 0 law-rect containment violations (button
 4,724,718 / face 494,961 / mouth ⊆ face), walk-log byte-identical; A/B
 PNGs archived under readouts/face-and-buttons-ab/ (demo P2 open tick 960
 viseme-on-clean-skin, bioclass t≈44 single mouth, button vs golden p01370).
+
+## 2026-11-05 round-5 visual fixes (owner rulings, demo-sv.mp4 review)
+
+Three owner rulings landed (readout .omc/org/20261104-2119/readouts/
+round5-visual.md): (1) THE BUTTON — `PROJECTOR_BUTTON_DEST` (113,400) →
+(113,420) ("about 20 pixels lower"; the ruling supersedes the golden ±2 px
+fit of scout-mouth-chrome §B.3); (2) THE TITLE SIZE — the Comic Sans title
+atlas regenerated at PIL size 36 (cap 24, ~80 % of the 45 px cap 30), the
+block CENTERED in the golden 134..163 band (cap top 137, baseline ink 160;
+the centered choice keeps the optical center the owner approved — only the
+size moved); "Friends Forever?" law extents 192..444 × 137..160, ink 2604
+px (was 161..475 × 134..163, 3897 px); (3) THE TITLE DRAW ORDER — the op-9
+ink draws TOPMOST, the very last compose stage (stage 7, after the caption
+stage 6) — this REVERSES the behind-actors CEO z ruling (readout 003
+§Evidence #7); nothing may occlude the title, actors/dressing/chrome pass
+under it. Gates re-pinned, none weakened: host text.rs title1/title2/census
+to the 36 px law; host compositor.rs `title_draws_topmost_over_actors`
+(was `title_draws_behind_actors`); logic captions.rs occlusion pass flipped
+to strict slot-53 equality; hwh-play first-shot 4b excludes title ink from
+the actor oracle loop and 4c asserts rows 137..160, cols 192..444, every
+mask px visible slot 53 (was rows 134..163, cols 161..475, occlusion
+allowed). Plus the read-only 005 inventory (cast/paras/op census/durations
+binding) in the same readout. Gates: workspace 477/0/29, clippy 0, demo
+--first-shot-check PASS (title ink 2604 px @ cols 192..444 rows 137..160,
+fully visible); A/B PNGs under readouts/round5-visual-ab/.

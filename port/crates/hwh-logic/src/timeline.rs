@@ -914,14 +914,32 @@ impl Timeline {
     }
 
     /// Bind a STAGE-DIRECTION line's pacing window (ticket A1): the
-    /// chunk-head free text (no op-7) binds its LUT window verbatim for
-    /// PACING and CAPTIONS, never as speech — no marker/injection
-    /// substitution, no floor, no speech-open, no queue occupancy (see the
-    /// `LineState::direction` law). The window is the display/pacing law
-    /// only.
+    /// chunk-head free text (no op-7) binds its LUT window for PACING and
+    /// CAPTIONS — and, under real-speech injection, the ANNOUNCER BLOCKS
+    /// (owner ruling 2026-11-05): a direction with a synthesized WAV in
+    /// the injection table rebases onto the line's start exactly like a
+    /// spoken para, so the executor waits out the narrator's audio. No
+    /// floor, no speech-open lead, no queue occupancy (the
+    /// `LineState::direction` law).
     pub fn bind_direction(&mut self, window: Option<(u16, u16)>) {
         if let Some(st) = self.line.as_mut() {
             st.direction = true;
+            // THE ANNOUNCER BLOCKS (owner ruling 2026-11-05, the demo
+            // misalignment): a direction whose LUT window carries a real
+            // synthesized duration rebases EXACTLY like a spoken para —
+            // window = (line start, start + ticks) — so the executor
+            // waits out the narrator's audio before the next line (the
+            // engine books every speak; the old pacing-only law let the
+            // schedule drift past the announcer's 15 s opening).
+            let mut window = window;
+            if let Some(w) = window {
+                if let Some(&ticks) = self.injections.get(&w) {
+                    window = Some((st.start, st.start.wrapping_add(ticks)));
+                    st.injected = true;
+                    st.injected_ticks = Some(ticks);
+                    st.marker = Some(w);
+                }
+            }
             st.window = window;
         }
     }

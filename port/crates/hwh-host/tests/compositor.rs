@@ -21,8 +21,9 @@ fn chrome_set() -> TheaterChrome {
     for x in 0..640 {
         top.pixels[22 * 640 + x] = 108;
     }
-    // The projector button: a 30×33 synthetic pause oval at the law dest
-    // (PROJECTOR_BUTTON_DEST = (113,400), scout-mouth-chrome §B.3).
+    // The projector button: a 30×33 synthetic pause oval at the owner's
+    // dest (PROJECTOR_BUTTON_DEST = (113,420), owner ruling 2026-11-05;
+    // scout-mouth-chrome §B.3 measured the golden fit (113,400) — superseded).
     let projector_button = cel(30, 33, 91);
     let mut left = cel(70, 250, 8);
     for y in 0..250 {
@@ -182,13 +183,15 @@ fn chrome_strips_land_at_their_law_dests_and_lines() {
     // stage rect shows the canvas fill through the chrome.
     assert_eq!(fb.index(300, 150), Some(CANVAS_FILL));
     assert_eq!(CHROME_CEL_IDS.len(), CHROME_DESTS.len(), "every strip has a dest");
-    // THE PROJECTOR BUTTON (scout-mouth-chrome §B): drawn after the
-    // strips, opaque, OVER strip #962's band — the synthetic 30×33 oval
-    // (index 91) lands at (113,400) and replaces the strip fill there.
+    // THE PROJECTOR BUTTON (scout-mouth-chrome §B, dest per the OWNER
+    // RULING 2026-11-05: "about 20 pixels lower" → (113,420), superseding
+    // the golden ±2 px fit): drawn after the strips, opaque, OVER strip
+    // #962's band — the synthetic 30×33 oval (index 91) lands at
+    // (113,420) and replaces the strip fill there.
     assert_eq!(
         fb.index(PROJECTOR_BUTTON_DEST.0, PROJECTOR_BUTTON_DEST.1),
         Some(91),
-        "the pause oval's top-left lands at the law dest (113,400)"
+        "the pause oval's top-left lands at the owner's dest (113,420)"
     );
     assert_eq!(
         fb.index(PROJECTOR_BUTTON_DEST.0 + 29, PROJECTOR_BUTTON_DEST.1 + 32),

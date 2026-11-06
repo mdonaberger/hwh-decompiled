@@ -612,14 +612,16 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
                             if directions.contains(&key) { " [direction — mixes at its LUT window]" } else { "" }
                         );
                     }
-                    if !directions.contains(&key) {
-                        durs.push(hwh_logic::paras::InjectedDuration {
-                            key,
-                            voice: r.voice,
-                            ticks,
-                            file: disp,
-                        });
-                    }
+                    // THE ANNOUNCER BLOCKS (owner ruling 2026-11-05):
+                    // directions inject too — the narrator's real audio
+                    // gates the executor (bind_direction's rebase law);
+                    // their cues still mix at their line windows.
+                    durs.push(hwh_logic::paras::InjectedDuration {
+                        key,
+                        voice: r.voice,
+                        ticks,
+                        file: disp,
+                    });
                     cues.push(cue);
                 }
                 // THE ERRATA SIDECAR (ticket A3): paras whose WALK-SURFACE
@@ -795,8 +797,11 @@ fn run(root: &Path, opts: &Opts) -> Result<i32, String> {
     let mut speech: Vec<mix::SpeechCue> = Vec::new();
     if let Some((rw, cues)) = &tts_cache {
         for line in &stats.lines {
-            // THE DIRECTION BRANCH (ticket 000): no marker ever — the
-            // golden narrator voicing rides its LUT window start.
+            // THE DIRECTION BRANCH (ticket 000 + the announcer ruling
+            // 2026-11-05): under injection the LineRec window is the
+            // REBASED (start, start+ticks) pair — the cue rides the same
+            // window start the executor waited on; without a WAV the LUT
+            // window start stands (the pacing-only law).
             if line.kind == "direction" {
                 let Some(key) = &line.key else { continue };
                 let Some(window) = line.window else { continue };
