@@ -679,3 +679,12 @@ bevel 3929, the sidebar 2927 — candidates for the same bake treatment
 if the owner wants the whole frame bit-identical.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 13d — true white
+
+The editor's whites realized through the 245 slot (WHITE_RGB targeted
+(248,248,248), nearest realized = 245,245,245 — reads gray next to the
+master's whites): WHITE_RGB is true (255,255,255) now — the pane, the
+dropdown boxes, every white surface. The Character/mood dropdown boxes
+also nudged up 2px (the golden master's box tops sit at row 288).
+Gates: workspace 514/0/29, clippy 0.

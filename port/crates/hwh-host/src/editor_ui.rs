@@ -96,8 +96,8 @@ pub const POSE_WELLS: [(i32, i32, u32, u32); 4] = [
 /// rows 290/307 — the ab's 289/306 were one row high, the owner's "just
 /// slightly out of bounds"; name dropdown (3,290)-(160,307), mood
 /// (169,290)-(300,307) — the golden's border columns 169/300).
-pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (8, 290, 158, 18); // owner's +5x
-pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (169, 290, 132, 18);
+pub const NAME_DROPDOWN: (i32, i32, u32, u32) = (8, 288, 158, 18); // +5x; −2y (golden box top 288)
+pub const MOOD_DROPDOWN: (i32, i32, u32, u32) = (169, 288, 132, 18); // −2y (golden 288)
 /// The role/hobby mini text lines above the mood dropdown (editor-03
 /// golden: "Slacker" / "ComicBooks" — the role singular and the hobby
 /// short form, first letters capitalized, the hobby's spaces removed;
@@ -553,7 +553,7 @@ pub const TITLE_DURATIONS: [&str; 6] =
 // Colors — resolved to realized-palette slots at compose time.
 // ---------------------------------------------------------------------------
 
-pub const WHITE_RGB: (u8, u8, u8) = (248, 248, 248); // editor-03 pane white sample
+pub const WHITE_RGB: (u8, u8, u8) = (255, 255, 255); // true white (the 245-slot read gray; the owner: "white")
 pub const BLACK_RGB: (u8, u8, u8) = (0, 0, 0);
 pub const YELLOW_RGB: (u8, u8, u8) = (248, 248, 164); // editor-10 Name field
 pub const PORTRAIT_BLUE_RGB: (u8, u8, u8) = (128, 198, 243); // editor-10 portrait bg
