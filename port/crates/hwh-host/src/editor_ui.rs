@@ -53,6 +53,14 @@ pub const CEL_SIDEBAR: i16 = 952; // "panel" 130×257
 pub const CEL_CHAR_STRIP: i16 = 903; // "char strip" 628×48 (loaded: star+4 pose wells+flip/action wells)
 pub const CEL_CHAR_STRIP_EMPTY: i16 = 902; // 628×48 (empty doc: name+mood+star+one long cell)
 pub const CEL_SETUP_PANEL: i16 = 953; // "setup char_bkgd panel" 640×150
+/// The script pane's REAL frame art (the owner's round-13 ruling: the
+/// bevel tiles and prints from these, not flat black): left 6×136,
+/// bottom 640×7, right 6×136; the scrollbar's own 17×17 arrow buttons.
+pub const CEL_PANE_LEFT: i16 = 955;
+pub const CEL_PANE_BOTTOM: i16 = 956;
+pub const CEL_PANE_RIGHT: i16 = 957;
+pub const CEL_ARROW_UP: i16 = 991;
+pub const CEL_ARROW_DOWN: i16 = 994;
 pub const CEL_SETTING_OUT: i16 = 5; // "blank setting butto out" 92×46
 pub const CEL_SETTING_IN: i16 = 6; // "Blank Setting Button In" 94×48
 pub const CEL_CHAR_OUT: i16 = 7; // "Blank Character Button Out" 80×48
@@ -232,12 +240,18 @@ pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
 /// The pane's top black band (editor-03 rows 312..317, full width) and the
 /// white text area (6..617), scrollbar 618..634, arrows at the bottom.
 pub const SCRIPT_TOP_BAND: (i32, i32, u32, u32) = (3, 312, 637, 6);
-pub const SCRIPT_TEXT_AREA: (i32, i32, u32, u32) = (6, 318, 611, 137);
-pub const SCRIPT_SCROLLBAR: (i32, i32, u32, u32) = (618, 318, 16, 137);
+/// The text area (golden-measured: white x 7..616, rows 318..452; a 1px
+/// gray bevel column at x 6; the 2-row bottom band 453/454 below).
+pub const SCRIPT_TEXT_AREA: (i32, i32, u32, u32) = (7, 318, 610, 135);
+pub const SCRIPT_TEXT_LEFT_BEVEL: (i32, i32, u32, u32) = (6, 318, 1, 135);
+/// The scrollbar trough (golden: gray 228, x 617..634, rows 318..421 —
+/// the 17×17 arrow buttons BELOW it at rows 421..455).
+pub const SCRIPT_SCROLLBAR: (i32, i32, u32, u32) = (617, 318, 17, 103);
+pub const SCRIPT_ARROWS_AT: (i32, i32) = (617, 421);
 pub const SCRIPT_THUMB: (i32, i32, u32, u32) = (619, 319, 14, 17);
 /// The two square arrow buttons at the trough's bottom (editor-03 rows
 /// 425..440..455).
-pub const SCRIPT_SCROLL_ARROW_H: u32 = 15;
+pub const SCRIPT_SCROLL_ARROW_H: u32 = 17;
 /// The script text pen: line 1 ("SCENE:") text band 338..353, pitch 21.5.
 pub const SCRIPT_TEXT_PEN: (i32, i32) = (38, 338);
 pub const SCRIPT_LINE_PITCH: i32 = 21;
@@ -292,7 +306,7 @@ pub fn script_fit(lines: &[ScriptLine], serif: &GlyphAtlas) -> usize {
 /// rect ([`SCRIPT_THUMB`]); `total <= fit` pins it at the top.
 pub fn script_thumb_rect(total: usize, scroll: usize, fit: usize) -> (i32, i32, u32, u32) {
     let (_, sby, _, sbh) = SCRIPT_SCROLLBAR;
-    let trough_h = sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
+    let trough_h = sbh as i32; // the arrows draw BELOW the trough now
     let (thx, _, thw, thh) = SCRIPT_THUMB;
     let thh = thh as i32;
     let travel = (trough_h - thh - 2).max(0);
@@ -702,6 +716,8 @@ pub struct EditorUi {
     pub red: u8,
     /// #00FF00 active-target outline slot.
     pub green: u8,
+    /// The scrollbar trough interior (golden 228,228,228).
+    pub trough: u8,
     pub gray_shadow: u8,
     pub menu_bg: u8,
     pub menu_hl: u8,
@@ -741,7 +757,7 @@ impl EditorUi {
             CEL_ACTION_UP,
             CEL_ACTION_DOWN,
             // dialog art
-            11, 948, 943, 10, 13,
+            11, 948, 943, 10, 13, 955, 956, 957, 991, 994,
         ] {
             if let Some(cel) = assets.im08("MAIN", id) {
                 cels.insert(id, cel);
@@ -801,6 +817,7 @@ impl EditorUi {
             lavender: slot(LAVENDER_RGB),
             red: slot(RED_RGB),
             green: slot(ACTIVE_GREEN_RGB),
+            trough: slot((228, 228, 228)),
             gray_shadow: slot(GRAY_SHADOW_RGB),
             menu_bg: slot(MENU_BG_RGB),
             menu_hl: slot(MENU_HIGHLIGHT_RGB),
@@ -1059,8 +1076,13 @@ impl EditorUi {
         let (bx, by, bw, bh) = SCRIPT_TOP_BAND;
         fill_rect(fb, bx, by, bw, bh, self.black);
         let (tx, ty, tw, th) = SCRIPT_TEXT_AREA;
-        fill_rect(fb, tx - 3, ty - 3, tw + 9, th + 3, self.black); // the left/bottom border mass
+        // THE PANE FRAME (golden-measured): the 1px gray bevel column at
+        // x 6, white x 7..616 rows 318..452, then the 2-row bottom band
+        // (a light row + a gray row) — the flat black border mass is gone.
+        fill_rect(fb, SCRIPT_TEXT_LEFT_BEVEL.0, SCRIPT_TEXT_LEFT_BEVEL.1, SCRIPT_TEXT_LEFT_BEVEL.2, SCRIPT_TEXT_LEFT_BEVEL.3, self.menu_bg);
         fill_rect(fb, tx, ty, tw, th, self.white);
+        fill_rect(fb, 0, 453, 617, 1, self.white);
+        fill_rect(fb, 0, 454, 617, 1, self.menu_bg);
         // The pane's content width: from the pen to the area's right edge
         // minus a word of padding (the golden never touches the scrollbar).
         let right = tx + tw as i32 - 8;
@@ -1092,33 +1114,34 @@ impl EditorUi {
                 }
             }
         }
-        // Scrollbar: trough + the live lavender thumb + two square arrows
-        // at the bottom (k=0 the UP arrow — the golden's own order).
+        // Scrollbar: the gray trough + the live lavender thumb + the
+        // RF's own 17×17 arrow buttons (991/994 — sprite law so the index-0
+        // glyph reads BLACK) stacked at rows 421..455, below the trough.
         let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
-        fill_rect(fb, sbx, sby, sbw, sbh, self.white);
-        frame_rect(fb, sbx, sby, sbw, sbh, self.black);
+        // The trough's measured edge law (golden cols): gray 213 | dark 47
+        // | shadow 94 | interior 216..228 — a bevel, NOT a black frame.
+        fill_rect(fb, sbx, sby, sbw, sbh, self.trough);
+        set_col(fb, sbx, sby, sbh, self.menu_bg);
+        set_col(fb, sbx + 1, sby, sbh, self.black);
+        set_col(fb, sbx + 2, sby, sbh, self.gray_shadow);
+        set_col(fb, sbx + sbw as i32 - 1, sby, sbh, self.black);
         let (thx, thy, thw, thh) = script_thumb_rect(
             state.script_lines.len(),
             state.script_scroll,
             script_fit(state.script_lines, serif),
         );
         fill_rect(fb, thx, thy, thw, thh, self.lavender);
-        let aw = sbw - 2;
-        let ay1 = sby + sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
-        for (k, up) in [(0, true), (1, false)] {
-            let ax = sbx + 1;
-            let ay = ay1 + k * SCRIPT_SCROLL_ARROW_H as i32;
-            fill_rect(fb, ax, ay, aw, SCRIPT_SCROLL_ARROW_H, self.menu_bg);
-            frame_rect(fb, ax, ay, aw, SCRIPT_SCROLL_ARROW_H, self.black);
-            // the triangle glyph
-            let cx = ax + aw as i32 / 2;
-            let cy = ay + SCRIPT_SCROLL_ARROW_H as i32 / 2;
-            for d in 0..3 {
-                let half = 3 - d;
-                for dx in -half..=half {
-                    let yy = if up { cy - 3 + d } else { cy + 3 - d };
-                    set_px(fb, cx + dx, yy, self.black);
-                }
+        for (k, cel_id) in [(0, CEL_ARROW_UP), (1, CEL_ARROW_DOWN)] {
+            if let Some(cel) = self.cel(cel_id) {
+                crate::blit::blit_indices(
+                    fb,
+                    &cel.pixels,
+                    cel.width,
+                    cel.height,
+                    SCRIPT_ARROWS_AT.0,
+                    SCRIPT_ARROWS_AT.1 + k * SCRIPT_SCROLL_ARROW_H as i32,
+                    None,
+                );
             }
         }
         let _ = mini;
@@ -1434,6 +1457,12 @@ fn set_px(fb: &mut Framebuffer, x: i32, y: i32, slot: u8) {
     let w = fb.width() as usize;
     if x >= 0 && y >= 0 && x < w as i32 && y < fb.height() as i32 {
         fb.plane_mut()[y as usize * w + x as usize] = slot;
+    }
+}
+
+fn set_col(fb: &mut Framebuffer, x: i32, y: i32, h: u32, slot: u8) {
+    for row in 0..h as i32 {
+        set_px(fb, x, y + row, slot);
     }
 }
 
@@ -2306,24 +2335,23 @@ pub fn hit_test(x: i32, y: i32, state: &EditorState) -> EditorHit {
         // The scrollbar owns its column: arrows first (k=0 UP — the draw
         // law's own order), then the trough (page toward the click).
         let (sbx, sby, sbw, sbh) = SCRIPT_SCROLLBAR;
-        let ay1 = sby + sbh as i32 - 2 * SCRIPT_SCROLL_ARROW_H as i32;
-        let arrow_w = sbw - 2;
-        if within(x, y, (sbx + 1, ay1, arrow_w, SCRIPT_SCROLL_ARROW_H)) {
+        let (ax, ay) = SCRIPT_ARROWS_AT;
+        if within(x, y, (ax, ay, sbw, SCRIPT_SCROLL_ARROW_H)) {
             return EditorHit::ScrollUp;
         }
         if within(
             x,
             y,
             (
-                sbx + 1,
-                ay1 + SCRIPT_SCROLL_ARROW_H as i32,
-                arrow_w,
+                ax,
+                ay + SCRIPT_SCROLL_ARROW_H as i32,
+                sbw,
                 SCRIPT_SCROLL_ARROW_H,
             ),
         ) {
             return EditorHit::ScrollDown;
         }
-        if within(x, y, (sbx, sby, sbw, (ay1 - sby) as u32)) {
+        if within(x, y, (sbx, sby, sbw, sbh)) {
             return EditorHit::ScrollTrough(y);
         }
         return EditorHit::ScriptPane;

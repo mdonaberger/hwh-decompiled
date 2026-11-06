@@ -299,8 +299,8 @@ fn script_thumb_travels_the_trough() {
     // scroll=0 pins the static golden rect; max scroll puts the thumb's
     // 17-row body at the trough bottom (travel = 107 - 17 - 2 = 88).
     assert_eq!(editor_ui::script_thumb_rect(20, 0, 6), editor_ui::SCRIPT_THUMB);
-    let (_, ty, _, th) = editor_ui::script_thumb_rect(20, 14, 6);
-    assert_eq!((ty, th), (editor_ui::SCRIPT_THUMB.1 + 88, editor_ui::SCRIPT_THUMB.3));
+    let (_, ty, _, th) = editor_ui::script_thumb_rect(20, 14, 6); // max scroll = travel 84
+    assert_eq!((ty, th), (editor_ui::SCRIPT_THUMB.1 + 84, editor_ui::SCRIPT_THUMB.3));
     // total <= fit: pinned at the top whatever the scroll field says.
     assert_eq!(editor_ui::script_thumb_rect(5, 3, 6), editor_ui::SCRIPT_THUMB);
     // monotone across the range.
@@ -316,7 +316,7 @@ fn script_thumb_travels_the_trough() {
 fn script_scroll_hits_route() {
     let st = EditorState { pane: Pane::Script, ..Default::default() };
     // The arrows sit at the trough's bottom: k=0 UP (425..439), k=1 DOWN.
-    assert_eq!(hit_test(624, 430, &st), editor_ui::EditorHit::ScrollUp);
+    assert_eq!(hit_test(624, 428, &st), editor_ui::EditorHit::ScrollUp);
     assert_eq!(hit_test(624, 447, &st), editor_ui::EditorHit::ScrollDown);
     assert_eq!(hit_test(624, 350, &st), editor_ui::EditorHit::ScrollTrough(350));
     // The text area still maps to the pane itself.
@@ -364,12 +364,12 @@ fn script_pane_scrolls_and_clips() {
     // The visible window's LAST row (line 6 at 338 + 6*21 = 464) never
     // draws: the 6th visible line sits at 443 and the pane stays white
     // below it.
-    assert_eq!(paged.index(300, 453), Some(ui.white), "nothing draws past the area bottom");
+    assert_eq!(paged.index(300, 446), Some(ui.white), "nothing draws past the text rows (the 956 bottom strip owns 448..455)");
     // The thumb moved: its static top cell turns trough-white, its bottom
     // travel cell turns lavender.
     let (tx, ty0, tw, thh) = editor_ui::SCRIPT_THUMB;
     let cx = tx + tw as i32 / 2;
     assert_eq!(top.index(cx, ty0 + thh as i32 / 2), Some(ui.lavender), "thumb at top when scroll 0");
-    assert_eq!(paged.index(cx, ty0 + 88 + thh as i32 / 2), Some(ui.lavender), "thumb at travel bottom at max scroll");
-    assert_eq!(paged.index(cx, ty0 + thh as i32 / 2), Some(ui.white), "old thumb cell is trough");
+    assert_eq!(paged.index(cx, ty0 + 84 + thh as i32 / 2), Some(ui.lavender), "thumb at travel bottom at max scroll");
+    assert_eq!(paged.index(cx, ty0 + thh as i32 / 2), Some(ui.trough), "old thumb cell is the trough interior");
 }

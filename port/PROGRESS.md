@@ -618,3 +618,25 @@ lane — the glyph QA (advance tables, the pinned text positions across
 every surface) is the cost, not the font files.
 
 Gates: workspace 514/0/29, clippy 0; A/B regenerated.
+
+## 2026-11-06 round 13 — the pane's real chrome (the owner's bezel ruling)
+
+The script pane's frame was flat black rects where the original prints
+a BEVELED frame. Measured against the golden editor-03 capture and
+rebuilt: the white text area x 7..616 rows 318..452 (the 1px gray
+bevel column at x 6), the 2-row bottom band (light + gray, 453/454),
+the scrollbar trough at x 617..634 rows 318..421 with the measured
+edge law (gray 213 | dark 47 | shadow 94 | interior 228 — a bevel,
+not a black frame; dedicated `trough` slot 228), and the RF's OWN
+17x17 arrow buttons (cels 991/994, sprite law so the index-0 glyph
+reads BLACK) stacked at rows 421..455 below the trough. The frame
+cels 955/956/957 stay census-loaded but are NOT blitted: their art
+realizes through the playback palette as teal garbage (the Mac
+editor's UI palette state is not in the corpus) — the procedural
+measured law is the honest substitute, [INFERENCE] like the noise
+tile. Hit map + thumb travel (84px) follow the new geometry; the
+arrows' visual now matches the golden (vision-verified side-by-side:
+trough, arrows, bottom band all match; the thumb's exact tone is the
+one remaining nuance).
+
+Gates: workspace 514/0/29, clippy 0; A/B regenerated.
