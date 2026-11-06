@@ -465,3 +465,51 @@ pane one page down, the thumb proportional, hippie's Larry/Tiffanie
 window). Evidence: fit 6 lines pin, thumb static-top/max-bottom
 monotone pins, scroll hit routes, render-band scroll + clip pin (4 new
 tests). Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 9 — the owner's six-point A/B feedback (icons, dialogs, dithering)
+
+The A/B feedback round, evidence-first: every nudge was measured
+against the owner's own goldens by aligning each 1346x1006 capture to
+the 640x455 canvas (scale exactly 2.00, origin per capture) and
+patch-matching elements. (1) THE PICKER ICONS are now the LAYERED HEAD
+law — `hwh-logic::CelResolver::portrait_icon(design, mood)`: body +
+face + eye + rest-mouth composited at the window-offset law (the same
+stack recompose draws), cropped to the head band (eye row + 38 — the
+face cel's HEIGHT is a false chin: design 14's face piece is a
+97x234 full-actor sheet), tight-bbox'd: ONE discrete icon per design
+with eyes and mouth baked in (the owner's "discrete icons you already
+have" — the ACTR RFs carry no pre-rendered icon set; the census and a
+fresh fourcc dump both say Im08+tables only). The picker's expr mood
+is 1 (the EXPR table is 1-indexed — mood 0 is the no-expression state,
+which left design 14 eyeless). The ACTIVE target of the play editor
+gets the owner's 5px #00FF00 silhouette outline OUTSIDE the icon's
+black outline (`draw_silhouette_outline`: fitted-mask dilation;
+`EditorState.active_char`). (2) THE DITHER LAW: palette-quantized
+downscales now go through `dither_slot` (4x4 Bayer between the two
+nearest realized entries — the QuickDraw CopyBits look) instead of
+nearest-slot, which snapped averages back to hard edges: the pose
+wells' thumbs (the owner's anti-alias ruling) and every
+`draw_scaled_fit` surface. (3) THE DIALOGS: pure-white backing under
+the whole art rect (dialog_backdrop — the skipped-255 field can no
+longer show the stage through), the baked light headings erased and
+redrawn BOLD BLACK (SFX (62,31), Titles (78,45)); SFX dest UP 3 (measured
+-2, applied as ruled), Titles LEFT 4 / UP 2, Profile DOWN 112 (the
+owner's 225 read on their 2x capture — at +112 the art spans
+204..380 over the editor strip with every button on-canvas; +225 at
+1x would push OK to y 449+ and off). (4) NOT APPLIED, with evidence:
+the sidebar buttons and the mood dropdown measured EXACT against BOTH
+setup goldens (8-button patch consensus (0,+/-1); the mood box edges
+290..307/169.. both sides) — the asked -7/+3 would move the chrome OFF
+the goldens; the name cell's real delta is STYLE (the golden's is a
+gray field, mine a white box) — restyled or moved on the owner's word.
+
+The hippie stage's doubled nose (editor-12): root-caused to the ART,
+not the port — Tiffanie (design 3) poses 0 and 1 both pair body 31x2
+(whose baked head carries a long bare snout) with face 31x4 (whose
+nose is a rounded bulb at the snout BASE); the ids derive from one law
+so the original engine pairs the same cels; Larry (design 1) composes
+clean under the identical stack. No hippie golden captures her
+unoccluded — flagged for the owner to check against the running
+original. Gates: workspace 514/0/29, clippy 0; the A/B set regenerated
+(8 surfaces — NEW editor-13: the loaded setup picker with the green
+active outline).

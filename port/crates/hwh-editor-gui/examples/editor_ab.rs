@@ -21,7 +21,7 @@
 use hwh_assets::{Assets, GlyphAtlas};
 use hwh_editor::{render_stage_index, PlayDoc};
 use hwh_host::editor_ui::{
-    portrait_composite, strip_mini_text, EditorState, EditorUi, MenuState, Pane, ScriptLine, MOODS,
+    strip_mini_text, EditorState, EditorUi, MenuState, Pane, ScriptLine, MOODS,
     ROLES, HOBBIES, DEFAULT_SCENE_PICKER,
 };
 use hwh_host::Framebuffer;
@@ -78,19 +78,10 @@ fn main() {
     // — the golden slot order), 1:1 head crops.
     let mut char_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
     for d in 11..=17u32 {
-        let face = resolver.actor_face_cel(d, 0, false).map(|c| c.image);
-        let Some(face) = face else {
-            char_thumbs.push(None);
-            continue;
-        };
-        let eye = resolver.actor_eye_cel(d, 0, false, 0).map(|c| c.image);
-        let mouth = resolver
-            .actor_mouth_cel_set(d, 0, false, 0, 0, false)
-            .map(|c| c.image);
-        char_thumbs.push(Some(portrait_composite(&face, eye.as_ref(), mouth.as_ref())));
+        // The layered HEAD icon (body+face+eye+mouth at the stage law —
+        // one discrete image, eyes and mouth baked in).
+        char_thumbs.push(resolver.portrait_icon(d, 1));
     }
-    // The Gus composite doubles as the profile portrait.
-    let gus_portrait = char_thumbs[0].clone();
 
     // ---- the loaded play (hippie; a bare doc as the fallback) --------------
     let play_path = root.join("example hhi/hippie.hhi");
@@ -99,6 +90,13 @@ fn main() {
         .and_then(|bytes| hwh_hhi::Play::parse(&bytes).ok())
         .map(|p| PlayDoc::from_play(&p).with_designs(&assets))
         .unwrap_or_else(|| PlayDoc::new().with_designs(&assets));
+
+    // The profile portrait: the doc's first member's layered icon at
+    // their OWN mood (the expr-overlay eye law).
+    let profile_portrait_img = doc
+        .cast
+        .first()
+        .and_then(|m| resolver.portrait_icon(m.design, m.mood));
 
     // The staged member's four poses (the first resolved design).
     let mut pose_thumbs: Vec<Option<hwh_assets::Im08Image>> = Vec::new();
@@ -184,6 +182,7 @@ fn main() {
         char_thumbs: char_refs.clone(),
         pose_thumbs: pose_refs.clone(),
         selected_pose: Some(2),
+        active_char: Some(0),
         script_lines: &lines,
         ..Default::default()
     };
@@ -276,7 +275,7 @@ fn main() {
         profile_role: 10, // slacker — [VERIFY] the ACTR role word (w12)
         profile_hobby: hobby_idx,
         profile_voice: voice_label,
-        profile_portrait: gus_portrait.as_ref(),
+        profile_portrait: profile_portrait_img.as_ref(),
         profile_is_narrator: false,
         ..Default::default()
     };
@@ -310,6 +309,30 @@ fn main() {
         let mut fb = Framebuffer::new();
         ui.draw(&mut fb, &stage, &scrolled_state, &sans, &serif, &mini);
         write(&out.join("editor-12.ab.png"), &fb, &ui);
+    }
+
+    // ---- state 8: editor-13, the LOADED setup surface ------------------------
+    // The picker with the palette icons + the ACTIVE-target green outline
+    // (the owner's item-1 law: the doc-selected member's icon).
+    let loaded_setup = EditorState {
+        pane: Pane::Setup,
+        strip_loaded: true,
+        name_text: name,
+        mood_text: Some(MOODS[9]),
+        mini_text: Some((mini_role, mini_hobby)),
+        scene_thumbs: scene_refs.clone(),
+        char_thumbs: char_refs.clone(),
+        pose_thumbs: pose_refs.clone(),
+        selected_pose: Some(2),
+        active_char: Some(0), // Larry = palette slot 0
+        selected_char: Some(0),
+        ..Default::default()
+    };
+    {
+        let (stage, _) = render_stage_index(&doc, &assets);
+        let mut fb = Framebuffer::new();
+        ui.draw(&mut fb, &stage, &loaded_setup, &sans, &serif, &mini);
+        write(&out.join("editor-13.ab.png"), &fb, &ui);
     }
 
     // A hit-test pass over the script surface (the interaction map smoke).

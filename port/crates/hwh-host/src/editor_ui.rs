@@ -139,37 +139,43 @@ pub const CHARACTER_SLOT_INNER: (i32, i32, u32, u32) = (14, 402, 79, 45);
 
 // ---- dialogs (art dests fitted from the white-box laws of e04/05/06/07/10) --
 
-/// Sound Effects art cel 11 (488×238) dest (e04 white boxes fit dest
-/// (15,15): box1 canvas (46,63) = cel (29,48)+(17,15) ±2).
-pub const DEST_DLG_SFX: (i32, i32) = (15, 15);
+/// ---- SFX dialog (dest nudged UP 3 per the owner).
+/// Sound Effects art cel 11 (488×238) dest — the owner's nudge UP 3px
+/// (measured −2 against the golden, applied as ruled).
+pub const DEST_DLG_SFX: (i32, i32) = (15, 12);
+/// The heading pen (canvas): BLACK text over the art's baked band (the
+/// owner's heading-color ruling).
+pub const SFX_HEADING_PEN: (i32, i32) = (62, 31); // over the art's baked band
 /// Cel 11's white box placeholders (cel coords, from the art's black rects).
 pub const DLG_SFX_BOXES: [(i32, i32, u32, u32); 2] = [(29, 48, 305, 167), (346, 48, 113, 167)];
 /// The measured live controls inside the SFX dialog (canvas coords):
-pub const SFX_CATEGORY_LABEL: (i32, i32) = (65, 78); // "Category:" text pen
-pub const SFX_CATEGORY_DROPDOWN: (i32, i32, u32, u32) = (131, 76, 199, 18);
-pub const SFX_LIST_BOX: (i32, i32, u32, u32) = (62, 105, 269, 97);
+pub const SFX_CATEGORY_LABEL: (i32, i32) = (65, 75); // "Category:" text pen
+pub const SFX_CATEGORY_DROPDOWN: (i32, i32, u32, u32) = (131, 73, 199, 18);
+pub const SFX_LIST_BOX: (i32, i32, u32, u32) = (62, 102, 269, 97);
 /// List rows: 6 visible, pitch 16 (editor-04 rows at y 105+16k).
 pub const SFX_LIST_ROWS: u32 = 6;
 pub const SFX_LIST_PITCH: i32 = 16;
 /// The list scrollbar at the box's right (lavender thumb at top, two square
 /// arrow buttons at the bottom).
-pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (315, 107, 16, 94);
+pub const SFX_LIST_SCROLLBAR: (i32, i32, u32, u32) = (315, 104, 16, 94);
 pub const DLG_SFX_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Silence", 381, 86, 69, 19),
-    ("Cancel", 381, 135, 69, 19),
-    ("OK", 381, 179, 69, 19), // default (double ring)
+    ("Silence", 381, 83, 69, 19),
+    ("Cancel", 381, 132, 69, 19),
+    ("OK", 381, 176, 69, 19), // default (double ring)
 ];
 
-/// Titles art cel 948 (505×254) dest (e05: box top border y65 − cel 56 = 9).
-pub const DEST_DLG_TITLES: (i32, i32) = (15, 9);
+/// Titles art cel 948 (505×254) dest — the owner's nudge LEFT 4 / UP 2.
+pub const DEST_DLG_TITLES: (i32, i32) = (11, 7);
+/// The heading pen (canvas): BLACK "Titles" over the baked band.
+pub const TITLES_HEADING_PEN: (i32, i32) = (78, 45); // over the baked watermark
 pub const DLG_TITLES_BOXES: [(i32, i32, u32, u32); 2] = [(38, 56, 305, 167), (355, 56, 113, 167)];
 /// Measured live controls (canvas): title text area, label, seconds dropdown.
-pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (67, 96, 189, 57);
-pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (67, 186);
-pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (175, 185, 128, 18);
+pub const TITLES_TEXT_AREA: (i32, i32, u32, u32) = (63, 94, 189, 57);
+pub const TITLES_ON_SCREEN_LABEL: (i32, i32) = (63, 184);
+pub const TITLES_SECONDS_DROPDOWN: (i32, i32, u32, u32) = (171, 183, 128, 18);
 pub const DLG_TITLES_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
-    ("Cancel", 394, 133, 58, 19),
-    ("OK", 393, 178, 60, 25), // default ring outer rect
+    ("Cancel", 390, 131, 58, 19),
+    ("OK", 389, 176, 60, 25), // default ring outer rect
 ];
 
 /// Pronunciation art cel 943 (612×238) dest (e06 fit (15,14.5)).
@@ -201,24 +207,29 @@ pub const DLG_IDEA_OK_BUTTONS: [(&str, i32, i32, u32, u32); 2] = [
     ("OK", 524, 197, 58, 26), // default ring
 ];
 
-/// Character Profile art cel 13 (614×176; the "(Narrator)" placeholder)
-/// dest (e10: heading alignment + strip-top-border law → (12,92)).
-pub const DEST_DLG_PROFILE: (i32, i32) = (12, 92);
-pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138);
-/// The portrait slot (cel (32,42)-(190,145) + dest). For Narrator the art's
-/// own "(Narrator)" cell draws; for a character the portrait fills it.
-pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 134, 158, 103);
+/// Character Profile art cel 13 (614×176; the "(Narrator)" placeholder).
+/// Dest: the owner's ruling — the profile pops up over the EDITOR
+/// portion, pushed DOWN 225 px measured on their 2× capture (= +112
+/// canvas px): the art spans 204..380, covering the strip row, buttons
+/// all on-canvas.
+pub const DEST_DLG_PROFILE: (i32, i32) = (12, 204);
+/// The heading pen (canvas): BLACK "Character Profile".
+pub const PROFILE_HEADING_PEN: (i32, i32) = (22, 210);
+pub const DLG_PROFILE_BOX: (i32, i32, u32, u32) = (20, 30, 575, 138); // cel coords
+/// The portrait slot (canvas). For Narrator the art's own "(Narrator)"
+/// cell draws; for a character the portrait fills it.
+pub const DLG_PROFILE_PORTRAIT: (i32, i32, u32, u32) = (44, 246, 158, 103);
 /// The four fields (yellow Name, dropdowns Role/Hobby/Voice), pitch 35.
-pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 133, 178, 18);
+pub const PROFILE_NAME_FIELD: (i32, i32, u32, u32) = (270, 245, 178, 18);
 pub const PROFILE_FIELD_PITCH: i32 = 35;
 pub const PROFILE_FIELD_LABELS: [&str; 4] = ["Name:", "Role:", "Hobby:", "Voice:"];
-pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 138);
+pub const PROFILE_LABEL_PEN: (i32, i32) = (225, 250);
 /// The dotted vertical separator + the three buttons.
 pub const PROFILE_SEP_X: i32 = 470;
 pub const DLG_PROFILE_BUTTONS: [(&str, i32, i32, u32, u32); 3] = [
-    ("Speak", 498, 147, 70, 18),
-    ("Cancel", 498, 186, 70, 17),
-    ("OK", 495, 224, 75, 19), // default
+    ("Speak", 498, 259, 70, 18),
+    ("Cancel", 498, 298, 70, 17),
+    ("OK", 495, 336, 75, 19), // default
 ];
 
 // ---- script pane (editor-03: pane bands measured at 2×) --------------------
@@ -539,6 +550,9 @@ pub const YELLOW_RGB: (u8, u8, u8) = (248, 248, 164); // editor-10 Name field
 pub const PORTRAIT_BLUE_RGB: (u8, u8, u8) = (128, 198, 243); // editor-10 portrait bg
 pub const LAVENDER_RGB: (u8, u8, u8) = (176, 160, 214); // scroll thumbs
 pub const RED_RGB: (u8, u8, u8) = (208, 64, 56); // selection outlines (pose/scene)
+/// The active-target outline (the owner's spec: 5px #00FF00 around the
+/// selected character's own black outline — the picker's green law).
+pub const ACTIVE_GREEN_RGB: (u8, u8, u8) = (0, 255, 0);
 pub const GRAY_SHADOW_RGB: (u8, u8, u8) = (128, 128, 128); // button drop shadows
 
 // ---------------------------------------------------------------------------
@@ -606,6 +620,10 @@ pub struct EditorState<'a> {
     /// Cast thumbnails (7) and their selected index.
     pub char_thumbs: Vec<Option<&'a Im08Image>>,
     pub selected_char: Option<usize>,
+    /// The palette slot of the DOC-SELECTED member (the active target of
+    /// the play editor): that icon carries the 5px #00FF00 silhouette
+    /// outline (the owner's law) on top of the red picker frame.
+    pub active_char: Option<usize>,
     /// The staged member's four pose thumbnails + selected pose.
     pub pose_thumbs: Vec<Option<&'a Im08Image>>,
     pub selected_pose: Option<usize>,
@@ -651,6 +669,7 @@ impl<'a> Default for EditorState<'a> {
             selected_scene: None,
             char_thumbs: Vec::new(),
             selected_char: None,
+            active_char: None,
             pose_thumbs: Vec::new(),
             selected_pose: None,
             flip_on: false,
@@ -691,6 +710,8 @@ pub struct EditorUi {
     pub blue: u8,
     pub lavender: u8,
     pub red: u8,
+    /// #00FF00 active-target outline slot.
+    pub green: u8,
     pub gray_shadow: u8,
     pub menu_bg: u8,
     pub menu_hl: u8,
@@ -789,6 +810,7 @@ impl EditorUi {
             blue: slot(PORTRAIT_BLUE_RGB),
             lavender: slot(LAVENDER_RGB),
             red: slot(RED_RGB),
+            green: slot(ACTIVE_GREEN_RGB),
             gray_shadow: slot(GRAY_SHADOW_RGB),
             menu_bg: slot(MENU_BG_RGB),
             menu_hl: slot(MENU_HIGHLIGHT_RGB),
@@ -967,7 +989,7 @@ impl EditorUi {
                 let sel = state.selected_pose == Some(i);
                 fill_rect(fb, well.0, well.1, well.2, well.3, self.blue);
                 if let Some(Some(cel)) = state.pose_thumbs.get(i) {
-                    draw_head_thumb(fb, cel, well.0, well.1, well.2, well.3);
+                    draw_head_thumb(fb, cel, well.0, well.1, well.2, well.3, &self.palette);
                 }
                 if sel {
                     frame_rect(fb, well.0 - 1, well.1 - 1, well.2 + 2, well.3 + 2, self.red);
@@ -1017,9 +1039,16 @@ impl EditorUi {
         for (i, rect) in character_slot_rects().iter().enumerate() {
             let sel = state.selected_char == Some(i);
             let _ = (CEL_CHAR_IN, CEL_CHAR_OUT);
-            if let Some(Some(cel)) = state.char_thumbs.get(i) {
+            if let Some(Some(icon)) = state.char_thumbs.get(i) {
                 let (x, y, w, h) = CHARACTER_SLOT_INNER;
-                draw_head_crop(fb, cel, x + 83 * i as i32, y, w, h);
+                let ix = x + 83 * i as i32;
+                if state.active_char == Some(i) {
+                    // The owner's law: the ACTIVE target of the play
+                    // editor gets a 5px #00FF00 silhouette outline OUTSIDE
+                    // the character's own black outline.
+                    draw_silhouette_outline(fb, icon, ix, y, w, h, 5, self.green, &self.palette);
+                }
+                draw_scaled_fit(fb, icon, ix, y, w, h, &self.palette);
             }
             if sel {
                 frame_rect(fb, rect.0 - 1, rect.1 - 1, rect.2 + 2, rect.3 + 2, self.red);
@@ -1116,6 +1145,10 @@ impl EditorUi {
     /// ~18 px wider than the Mac's drawn boxes).
     fn dialog_backdrop(&self, fb: &mut Framebuffer, cel_id: i16, dest: (i32, i32), boxes: &[(i32, i32, u32, u32)]) {
         let Some(cel) = self.cel(cel_id) else { return };
+        // THE POPUP BACKGROUND LAW (the owner's ruling): PURE WHITE under
+        // the whole art — every index the art skips (255) reads as the
+        // white panel, never the stage showing through.
+        fill_rect(fb, dest.0, dest.1, cel.width, cel.height, self.white);
         blit_ui_indices(fb, &cel.pixels, cel.width, cel.height, dest.0, dest.1, Some(255));
         // Tile the art's own top metal band (rows 0..14, full width) over
         // the whole placeholder area, then draw the white boxes.
@@ -1144,6 +1177,10 @@ impl EditorUi {
 
     fn draw_dialog_sfx(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas) {
         self.dialog_backdrop(fb, 11, DEST_DLG_SFX, &DLG_SFX_BOXES);
+        // Erase the art's baked light heading, then the BLACK one
+        // (the owner's heading law) on a white chip.
+        fill_rect(fb, SFX_HEADING_PEN.0 - 4, SFX_HEADING_PEN.1 - 4, 156, 26, self.white);
+        draw_text_bold(fb, sans, "Sound Effects", SFX_HEADING_PEN.0, SFX_HEADING_PEN.1, self.black);
         draw_text(fb, sans, "Category:", SFX_CATEGORY_LABEL.0, SFX_CATEGORY_LABEL.1, self.black);
         draw_mac_dropdown(
             fb,
@@ -1183,6 +1220,8 @@ impl EditorUi {
 
     fn draw_dialog_titles(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 948, DEST_DLG_TITLES, &DLG_TITLES_BOXES);
+        fill_rect(fb, TITLES_HEADING_PEN.0 - 20, TITLES_HEADING_PEN.1 - 12, 96, 30, self.white);
+        draw_text_bold(fb, sans, "Titles", TITLES_HEADING_PEN.0, TITLES_HEADING_PEN.1, self.black);
         // "Create a title:" label + the multi-line text input.
         draw_text(fb, sans, "Create a title:", 67, 78, self.black);
         let (tx, ty, tw, th) = TITLES_TEXT_AREA;
@@ -1244,6 +1283,7 @@ impl EditorUi {
 
     fn draw_dialog_profile(&self, fb: &mut Framebuffer, state: &EditorState, sans: &GlyphAtlas, mini: &GlyphAtlas) {
         self.dialog_backdrop(fb, 13, DEST_DLG_PROFILE, &[DLG_PROFILE_BOX]);
+        draw_text(fb, sans, "Character Profile", PROFILE_HEADING_PEN.0, PROFILE_HEADING_PEN.1, self.black);
         // The portrait slot: light blue + the face+eye+mouth composite
         // scaled to FILL the slot (upscale allowed — the golden's head
         // spans ~60% of the 158-px slot; the 66-px composite face rides
@@ -1274,9 +1314,9 @@ impl EditorUi {
                 draw_mac_dropdown(fb, field, text, self.white, self.black, sans, true);
             }
         }
-        // The dotted separator.
-        let mut y = 140;
-        while y < 250 {
+        // The dotted separator (rides the dialog dest).
+        let mut y = 252;
+        while y < 362 {
             set_px(fb, PROFILE_SEP_X, y, self.black);
             y += 3;
         }
@@ -1360,6 +1400,48 @@ fn nearest_slot(entries: &[hwh_assets::Rgb; 256], rgb: (u8, u8, u8)) -> u8 {
         }
     }
     best
+}
+
+/// Ordered-dither quantization (the QuickDraw CopyBits look): pick the
+/// nearest realized slot, or its runner-up when a 4×4 Bayer threshold
+/// says this pixel should carry the second color — averages between two
+/// palette entries render as a mix instead of snapping back to a hard
+/// edge (the anti-alias law for the strong downscales).
+fn dither_slot(entries: &[hwh_assets::Rgb; 256], rgb: (u8, u8, u8), x: i32, y: i32) -> u8 {
+    const BAYER: [[u8; 4]; 4] = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5],
+    ];
+    let (r, g, b) = (rgb.0 as i32, rgb.1 as i32, rgb.2 as i32);
+    let mut best = 0u8;
+    let mut second = 0u8;
+    let mut best_d = i32::MAX;
+    let mut second_d = i32::MAX;
+    for (i, e) in entries.iter().enumerate() {
+        let d = (e.r as i32 - r).pow(2) + (e.g as i32 - g).pow(2) + (e.b as i32 - b).pow(2);
+        if d < best_d {
+            second_d = best_d;
+            second = best;
+            best_d = d;
+            best = i as u8;
+        } else if d < second_d {
+            second_d = d;
+            second = i as u8;
+        }
+    }
+    if second_d == i32::MAX {
+        return best;
+    }
+    let t = BAYER[(y & 3) as usize][(x & 3) as usize] as i32 + 1; // 1..16
+    // Fraction of the way the average sits toward the second entry.
+    let frac = best_d * 16 / (best_d + second_d).max(1);
+    if t < frac {
+        second
+    } else {
+        best
+    }
 }
 
 fn set_px(fb: &mut Framebuffer, x: i32, y: i32, slot: u8) {
@@ -1704,9 +1786,11 @@ fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
             if n == 0 {
                 continue;
             }
-            let slot = nearest_slot(
+            let slot = dither_slot(
                 entries,
                 ((r / n) as u8, (g / n) as u8, (b / n) as u8),
+                ox + dx,
+                oy + dy,
             );
             set_px(fb, ox + dx, oy + dy, slot);
         }
@@ -1718,9 +1802,19 @@ fn draw_scaled_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
 /// NEAREST sampling (no averaging: the 1px index-0 ink survives as black;
 /// the old area-average squeezed the whole body and washed the outline
 /// into gray), top-anchored, x-centered, clipped to the well.
-fn draw_head_thumb(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32, h: u32) {
+fn draw_head_thumb(
+    fb: &mut Framebuffer,
+    cel: &Im08Image,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    palette: &Palette,
+) {
     let (bw, bh, x0, y0) = opaque_bbox(cel);
-    // The head band: the top 70% of the opaque art.
+    // The head band: the top 70% of the opaque art, area-averaged (the
+    // owner's anti-alias ruling — nearest sampling left the strong
+    // downscale pixelated).
     let band_h = ((bh as f32 * 0.70).ceil() as u32).max(1);
     let sx = w as f32 / bw as f32;
     let sy = h as f32 / band_h as f32;
@@ -1729,7 +1823,7 @@ fn draw_head_thumb(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: u32
     let dh = ((band_h as f32 * scale).floor() as u32).max(1).min(h);
     let ox = x + (w as i32 - dw as i32) / 2;
     let oy = y;
-    blit_scaled_nearest(fb, cel, x0, y0, bw, band_h, ox, oy, dw, dh);
+    blit_scaled_area(fb, cel, x0, y0, bw, band_h, ox, oy, dw, dh, palette);
 }
 
 /// THE PICKER PORTRAIT (the owner's editor-01 law): the face+eye+mouth
@@ -1792,6 +1886,98 @@ fn draw_composite_fit(fb: &mut Framebuffer, cel: &Im08Image, x: i32, y: i32, w: 
     blit_scaled_nearest(fb, cel, x0, y0, bw, bh, ox, oy, dw, dh);
 }
 
+/// The ACTIVE-TARGET outline (the owner's law): the icon's fitted
+/// silhouette dilated by `r` px and filled with the green slot, drawn
+/// UNDER the icon — a 5px #00FF00 band outside the character's own
+/// black outline. The fit geometry mirrors [`draw_scaled_fit`] (bbox
+/// fit, centered, capped at 1:1) so the outline hugs the drawn icon.
+#[allow(clippy::too_many_arguments)]
+fn draw_silhouette_outline(
+    fb: &mut Framebuffer,
+    icon: &Im08Image,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    r: i32,
+    slot: u8,
+    _palette: &Palette,
+) {
+    let cw = icon.width as usize;
+    let ch = icon.height as usize;
+    let mut mask = vec![false; cw * ch];
+    let (mut bx0, mut by0, mut bx1, mut by1) = (cw, ch, 0usize, 0usize);
+    for row in 0..ch {
+        for col in 0..cw {
+            if icon.pixels[row * cw + col] != 255 {
+                mask[row * cw + col] = true;
+                bx0 = bx0.min(col);
+                by0 = by0.min(row);
+                bx1 = bx1.max(col + 1);
+                by1 = by1.max(row + 1);
+            }
+        }
+    }
+    if bx1 <= bx0 {
+        return;
+    }
+    let bw = (bx1 - bx0) as f32;
+    let bh = (by1 - by0) as f32;
+    let scale = (w as f32 / bw).min(h as f32 / bh).min(1.0);
+    let dw = ((bw * scale).floor() as i32).max(1);
+    let dh = ((bh * scale).floor() as i32).max(1);
+    let ox = x + (w as i32 - dw) / 2;
+    let oy = y + (h as i32 - dh) / 2;
+    // The fitted mask + a square dilation of radius r, filled with slot.
+    let fw = dw + 2 * r;
+    let fh = dh + 2 * r;
+    let mut dil = vec![false; (fw * fh) as usize];
+    for dy in 0..dh {
+        for dx in 0..dw {
+            // any opaque source under this dest px?
+            let sx0 = bx0 as i32 + ((dx as f32 / scale).floor() as i32);
+            let sx1 = bx0 as i32 + (((dx + 1) as f32 / scale).ceil() as i32 - 1);
+            let sy0 = by0 as i32 + ((dy as f32 / scale).floor() as i32);
+            let sy1 = by0 as i32 + (((dy + 1) as f32 / scale).ceil() as i32 - 1);
+            let mut on = false;
+            let mut sy = sy0;
+            while !on && sy <= sy1 {
+                let mut sx = sx0;
+                while !on && sx <= sx1 {
+                    if sx >= 0
+                        && sy >= 0
+                        && (sx as usize) < cw
+                        && (sy as usize) < ch
+                        && mask[sy as usize * cw + sx as usize]
+                    {
+                        on = true;
+                    }
+                    sx += 1;
+                }
+                sy += 1;
+            }
+            if on {
+                for ddy in -r..=r {
+                    for ddx in -r..=r {
+                        let px = dx + r + ddx;
+                        let py = dy + r + ddy;
+                        if px >= 0 && py >= 0 && (px as usize) < fw as usize && (py as usize) < fh as usize {
+                            dil[py as usize * fw as usize + px as usize] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for row in 0..fh {
+        for col in 0..fw {
+            if dil[row as usize * fw as usize + col as usize] {
+                set_px(fb, ox - r + col, oy - r + row, slot);
+            }
+        }
+    }
+}
+
 /// The cel's opaque (non-255) bounding box: (w, h, x0, y0).
 fn opaque_bbox(cel: &Im08Image) -> (u32, u32, i32, i32) {
     let cw = cel.width as usize;
@@ -1814,6 +2000,66 @@ fn opaque_bbox(cel: &Im08Image) -> (u32, u32, i32, i32) {
         return (1, 1, 0, 0);
     }
     ((x1 - x0 + 1) as u32, (y1 - y0 + 1) as u32, x0, y0)
+}
+
+/// Area-average (box-filter) downscale of a source band, quantized back
+/// to the nearest realized slot — the anti-aliased pose-thumb law (the
+/// owner's request: the wells' art is a strong downscale; nearest
+/// sampling leaves it pixelated).
+#[allow(clippy::too_many_arguments)]
+fn blit_scaled_area(
+    fb: &mut Framebuffer,
+    cel: &Im08Image,
+    sx0: i32,
+    sy0: i32,
+    sw: u32,
+    sh: u32,
+    dx0: i32,
+    dy0: i32,
+    dw: u32,
+    dh: u32,
+    palette: &Palette,
+) {
+    let cw = cel.width as usize;
+    let entries = palette.entries();
+    for dy in 0..dh as i32 {
+        let sy_a = sy0 + ((dy as f32 * sh as f32 / dh as f32).floor() as i32).max(0);
+        let sy_b = (sy0 + (((dy + 1) as f32 * sh as f32 / dh as f32).ceil() as i32) - 1)
+            .min(sy0 + sh as i32 - 1);
+        for dx in 0..dw as i32 {
+            let sx_a = sx0 + ((dx as f32 * sw as f32 / dw as f32).floor() as i32).max(0);
+            let sx_b = (sx0 + (((dx + 1) as f32 * sw as f32 / dw as f32).ceil() as i32) - 1)
+                .min(sx0 + sw as i32 - 1);
+            let (mut r, mut g, mut b, mut n) = (0i32, 0i32, 0i32, 0i32);
+            let mut sy = sy_a;
+            while sy <= sy_b {
+                let mut sx = sx_a;
+                while sx <= sx_b {
+                    if sx >= 0
+                        && sy >= 0
+                        && (sx as usize) < cw
+                        && (sy as usize) < cel.height as usize
+                    {
+                        let v = cel.pixels[sy as usize * cw + sx as usize];
+                        if v != 255 {
+                            let c = &entries[v as usize];
+                            r += c.r as i32;
+                            g += c.g as i32;
+                            b += c.b as i32;
+                            n += 1;
+                        }
+                    }
+                    sx += 1;
+                }
+                sy += 1;
+            }
+            if n == 0 {
+                continue;
+            }
+            let slot = dither_slot(entries, ((r / n) as u8, (g / n) as u8, (b / n) as u8), dx0 + dx, dy0 + dy);
+            set_px(fb, dx0 + dx, dy0 + dy, slot);
+        }
+    }
 }
 
 /// Nearest-neighbor sample of a source rect into a (dw × dh) dest — the

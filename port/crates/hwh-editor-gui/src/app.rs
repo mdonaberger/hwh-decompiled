@@ -768,6 +768,8 @@ impl EditorApp {
     /// only).
     fn chrome_state<'a>(&'a self, lines: &'a [ScriptLine<'a>]) -> EditorState<'a> {
         let sel_member = self.selected.and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
+        // The ACTIVE target's palette slot (the 5px green-outline law).
+        let active_char = sel_member.and_then(|m| self.thumbs.iter().position(|t| t.design == m.design));
         let name = sel_member.map_or("Narrator", |m| m.name.as_str());
         let mood_idx = sel_member.map(|m| m.mood).unwrap_or(9);
         // The member's OWN hobby (the ACTR word — HBBY id 1..29) drives the
@@ -804,6 +806,7 @@ impl EditorApp {
             selected_scene: self.chrome_scene_sel,
             char_thumbs: self.char_thumbs.iter().map(|o| o.as_ref()).collect(),
             selected_char: self.chrome_char_sel,
+            active_char,
             pose_thumbs: self.pose_thumbs.iter().map(|o| o.as_ref()).collect(),
             selected_pose: sel_member.map(|m| m.pose.clamp(0, 3) as usize),
             flip_on: false,
@@ -830,23 +833,16 @@ impl EditorApp {
         }
     }
 
-    /// The face+eye+mouth portrait composite (the editor-01 golden law —
-    /// the same construction the A/B surface pins).
+    /// The layered portrait icon (body+face+eye+mouth at the stage law,
+    /// head-band cropped — `hwh-logic`'s one discrete image per design
+    /// and mood: the golden's flat bust icons, eyes and mouth baked in).
     fn portrait_of(
         &self,
         resolver: &mut hwh_logic::CelResolver<'_>,
         design: u32,
+        mood: i16,
     ) -> Option<hwh_assets::Im08Image> {
-        let face = resolver.actor_face_cel(design, 0, false).map(|c| c.image)?;
-        let eye = resolver.actor_eye_cel(design, 0, false, 0).map(|c| c.image);
-        let mouth = resolver
-            .actor_mouth_cel_set(design, 0, false, 0, 0, false)
-            .map(|c| c.image);
-        Some(hwh_host::editor_ui::portrait_composite(
-            &face,
-            eye.as_ref(),
-            mouth.as_ref(),
-        ))
+        resolver.portrait_icon(design, mood)
     }
 
     /// The script pane's page geometry (fit, total) under the serif atlas.
@@ -1088,7 +1084,7 @@ impl EditorApp {
                 self.char_key = Some(palette.clone());
                 self.char_thumbs = palette
                     .iter()
-                    .map(|&d| self.portrait_of(&mut resolver, d))
+                    .map(|&d| self.portrait_of(&mut resolver, d, 1))
                     .collect();
             }
             // Pose wells: the selected member's design (fallback: the first
@@ -1111,9 +1107,16 @@ impl EditorApp {
                     self.pose_thumbs.push(None);
                 }
             }
-            // The selected member's profile portrait (cached per design).
+            // The selected member's profile portrait (cached per design,
+            // eyes/mouth at the MEMBER's mood — the expr overlay law).
             if let Some(d) = pose_design {
-                let portrait = self.portrait_of(&mut resolver, d);
+                let mood = self
+                    .doc
+                    .cast
+                    .iter()
+                    .find(|m| m.design == d)
+                    .map_or(1, |m| m.mood.max(1));
+                let portrait = self.portrait_of(&mut resolver, d, mood);
                 self.portrait_cache.entry(d).or_insert(portrait);
             }
         }

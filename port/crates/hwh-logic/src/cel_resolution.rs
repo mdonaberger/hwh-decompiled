@@ -809,3 +809,97 @@ impl<'a> CelResolver<'a> {
 pub fn window_offset_of(cel: &ResolvedCel) -> (i32, i32) {
     cel.offset
 }
+
+impl CelResolver<'_> {
+    /// THE PORTRAIT ICON (the editor's picker/profile law): the actor's
+    /// layered HEAD — body + face + eye(mood) + rest-mouth(mood) at the
+    /// window-offset law (the same stack `dispatch::recompose` draws),
+    /// cropped to the head band (rows 0 .. face bottom + 8) and tight
+    /// bbox'd. One discrete image per (design, mood) — the golden's flat
+    /// bust icons with eyes and mouth baked in.
+    pub fn portrait_icon(&mut self, design: u32, mood: i16) -> Option<Im08Image> {
+        let body = self.actor_cel(design, 0, false)?;
+        let face = self.actor_face_cel(design, 0, false)?;
+        let eye = self.actor_eye_cel(design, 0, false, mood);
+        let mouth = self.actor_mouth_cel_set(design, 0, false, mood, 0, false);
+        let mut layers: Vec<&ResolvedCel> = vec![&body, &face];
+        if let Some(c) = eye.as_ref() {
+            layers.push(c);
+        }
+        if let Some(c) = mouth.as_ref() {
+            layers.push(c);
+        }
+        let topx = layers.iter().map(|c| c.offset.0).min()?;
+        let topy = layers.iter().map(|c| c.offset.1).min()?;
+        let boty = layers.iter().map(|c| c.offset.1 + c.image.height as i32).max()?;
+        let rightx = layers.iter().map(|c| c.offset.0 + c.image.width as i32).max()?;
+        let w = (rightx - topx) as usize;
+        let h = (boty - topy) as usize;
+        let mut plane = vec![255u8; w * h];
+        for cel in layers {
+            let (ox, oy) = (cel.offset.0 - topx, cel.offset.1 - topy);
+            let (cw, ch) = (cel.image.width as usize, cel.image.height as usize);
+            for row in 0..ch {
+                for col in 0..cw {
+                    let v = cel.image.pixels[row * cw + col];
+                    if v == 255 {
+                        continue;
+                    }
+                    let (px, py) = (ox + col as i32, oy + row as i32);
+                    if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
+                        plane[py as usize * w + px as usize] = v;
+                    }
+                }
+            }
+        }
+        // The head band: to the CHIN/NECK below the eyes. The eye row is
+        // the robust anchor (some face pieces are full-actor transparent
+        // sheets — neither cel height nor face ink is a reliable chin);
+        // eyes sit mid-head, chin ~= eye + 38. Fallback (no eye overlay):
+        // the face piece's ink bottom + 8.
+        let head_h = if let Some(eye) = eye.as_ref() {
+            (eye.offset.1 - topy + 38).min(h as i32).max(1)
+        } else {
+            let mut face_ink_bottom = 0i32;
+            for row in 0..face.image.height as usize {
+                for col in 0..face.image.width as usize {
+                    if face.image.pixels[row * face.image.width as usize + col] != 255 {
+                        face_ink_bottom = row as i32 + 1;
+                    }
+                }
+            }
+            ((face.offset.1 - topy) + face_ink_bottom + 8).min(h as i32).max(1)
+        } as usize;
+        // Tight bbox of the head band.
+        let (mut x0, mut x1, mut y0, mut y1) = (w, 0usize, h, 0usize);
+        for row in 0..head_h {
+            for col in 0..w {
+                if plane[row * w + col] != 255 {
+                    x0 = x0.min(col);
+                    x1 = x1.max(col + 1);
+                    y0 = y0.min(row);
+                    y1 = y1.max(row + 1);
+                }
+            }
+        }
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let bw = x1 - x0;
+        let bh = y1 - y0;
+        let mut pixels = Vec::with_capacity(bw * bh);
+        for row in y0..y1 {
+            pixels.extend_from_slice(&plane[row * w + x0..row * w + x1]);
+        }
+        Some(Im08Image {
+            width: bw as u32,
+            height: bh as u32,
+            anchor_x: 0,
+            anchor_y: 0,
+            pixels,
+            row_bytes: (bw + 3) & !3,
+            transparent_index: None,
+            mask: None,
+        })
+    }
+}
