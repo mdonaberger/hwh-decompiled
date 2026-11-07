@@ -133,7 +133,39 @@ terminated. The content list at +0x7a6: up to **20 items** × 6 bytes
 at DGROUP 0x5850 (count [0xc64], `cmp 0x14`), each compared via
 seg11+0x1d9c — the importable Hollywood-content registry.
 
-## 7. Port obligations (what we should mirror)
+## 7. The spoken unlock + the .wmo law (disassembly round 3, 2026-11-06)
+
+Two finds from the DGROUP strings:
+
+**UNLOCK.EXE SPEAKS.** The startup path dynamically loads the
+Theatrix speech stack: `SVTTS.dll` + `SVTRAN.dll`, resolved by name —
+`SVOpenSpeech@20, SVCloseSpeech@4, SVAbort@4, SVTextToPhon@24,
+SVNarrate@20, SVGetErrorText@12, SVPause@4, SVResume@4, SVSetRate@8,
+SVSetPitch@8, SVSetF0Perturb@8, SVSetF0Range@8, SVSetAVBias@8,
+SVSetVowelFactor@8, SVSetPersonality@8, SVSetVoicingMode@8,
+SVSetF0Style@8` (DGROUP 0x34f0..0x35de; the "20-entry table" at
+[0x84a8..] is these GetProcAddress handles). Config keys read:
+`.engine.ini` sections `softvoice` / `maxdelay` (plus `SVSyncMessages`
+at 0x34ac). This is the SAME SVTTS the port reimplements in
+rustvoicetts — cross-validated end to end, and the unlock dialogs
+are voiced.
+
+**The movie extension is `.wmo`.** The extension picker (seg 17
++0x815): type 1 → `.dll`, type 2 → `.rf`, else → `.wmo` (DGROUP
+0xc6e/0xc72/0xc7b). The MOVI band parser (§5) therefore loads
+`*.wmo` files — which do not exist on this CD (the full-ISO scan
+stood): they ship with other Theatrix products [INFERENCE]. Also in
+the cluster: 'Alternate Directory', 'GetPopupId returned invalid
+id', 'DisposeGamePopup' (the popup manager's strings).
+
+The screen-object table itself is BSS — filled at runtime via
+`registerScreen(index, farVtbl, flag, active)` (seg 17 +0x112c:
+writes [0x596e]=dx:ax, [0x5972]=flag, [0x5973]=active, then
+activate-if-flag); the first free slot scan at +0x10e5. The
+registering callers resolve through the runtime vtables, so the
+per-screen classes' code addresses are the next chain to pull.
+
+## 8. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

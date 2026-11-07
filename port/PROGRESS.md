@@ -1019,3 +1019,18 @@ named at the tail. THE KEY FIELD LAW: key+code capped at 8 chars
 (truncates the key, NUL-terminated). The content registry: up to 20
 items × 6 bytes at DGROUP 0x5850. Documented UNLOCK-HANDSHAKE.md §6.
 Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 28 — the spoken unlock + the .wmo law
+
+DGROUP strings decode two engine laws: (1) UNLOCK.EXE dynamically
+loads SVTTS.dll + SVTRAN.dll and resolves 17 SV* entry points by
+name (SVOpenSpeech…SVSetF0Style, DGROUP 0x34f0..0x35de; the
+[0x84a8..] table = the GetProcAddress handles) with .engine.ini
+keys 'softvoice'/'maxdelay' — the unlock dialogs are VOICED, on the
+same SVTTS stack the port reimplements (rustvoicetts cross-
+validated). (2) The extension picker (seg17+0x815): type 1 → .dll,
+type 2 → .rf, else → .wmo — THE MOVI MOVIES ARE *.wmo FILES (absent
+from this CD, consistent with the full-ISO scan). The screen-object
+table proven BSS: runtime-filled via registerScreen (seg17+0x112c);
+per-screen class addresses are the next chain. §7 of the handshake
+doc. Gates: 515/0/29, clippy 0 (docs-only).
