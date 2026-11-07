@@ -85,3 +85,26 @@ Helvetica/New York) would have to come from a Mac OS 9 image
 - Census tooling: `port/crates/hwh-app/examples/fontsheet.rs`
   renders every bin + gaps to `.omc/org/20261104-2119/readouts/
   fontsheet.png` for owner review.
+
+## 5. The caption face = MarkerFeltThin (evidence round 2026-11-06, addendum)
+
+The original's caption strips (`golden/macos9/sessions/original-bioclass/
+capline_00..17.png`, 740×90 @2×, the 25-page caption table's texts)
+prove the play captions draw in the FELT-PEN face — wobbly baseline,
+varying stroke width, single-story 'a'/'g' — i.e. MAIN16.DLL's
+`MarkerFeltThin-Plain` (@0x8f64c). The port's caption path currently
+draws the owner-ruled Comic Sans atlas (`text.rs` CAPTION law); the
+A/B evidence for an owner re-ruling is at
+`.omc/org/20261104-2119/readouts/caption-face-ab.png` (three pages:
+the original strip above, the port's render below — same text, same
+scale, clearly different letterforms).
+
+Carve status [IN PROGRESS]: the caplines are the glyph source, but
+blind column segmentation fails — the felt-pen strokes fragment at
+the ink threshold (34 runs for "Saturday.") and adjacent letters
+touch; a known-text DP alignment carved 39 chars with drifting
+boundaries (median-instance 'S' = 46 px = a word fragment). The
+attempts are discarded; the reliable path is template bootstrapping
+from the cleanest strips at a merged-stroke threshold, then
+cross-instance consensus. No bin embedded until the carve verifies
+glyph-by-glyph against the strips.

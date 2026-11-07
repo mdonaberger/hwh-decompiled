@@ -950,3 +950,17 @@ so the live emulator remains its judge. Also verified: no golden in
 the current series matches the mood-menu surface (popup-body scan
 across all 11 screenshots).
 Gates: workspace 515/0/29, clippy 0.
+
+## 2026-11-06 round 23 — the caption face identified (MarkerFeltThin)
+
+The caption strips (capline_00-17, the observed page texts) prove
+the original draws play captions in the felt-pen face — MAIN16.DLL's
+MarkerFeltThin-Plain — not the owner-ruled Comic Sans the port
+currently draws. A/B evidence rendered (readouts/caption-face-ab.png:
+three pages, original above, port below). A first DP carve of 39
+chars was REJECTED (boundary drift: 'S' carved as a 46px word
+fragment) — the felt-pen strokes fragment at the ink threshold and
+letters touch; documented in FONT-LAW.md §5 with the reliable path
+(template bootstrap + cross-instance consensus). caption_ab example
+landed (renders any page text under the current caption law).
+Gates: workspace 515/0/29, clippy 0.
