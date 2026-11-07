@@ -117,3 +117,63 @@ re-picked under hole+density constraints — 'S'/'a'/'p' fixed,
 resolution limits them]. Segmentation lesson on record: strokes fragment at any
 binary threshold (34 col-runs for "Saturday."), so the carve works
 from intensity space, never binarized masks.
+
+**v3 — THE REAL FONT + THE CORRECTED FACE LAW (owner session
+2026-11-07).** The owner supplied `fonts/Marker Felt.ttf` and corrected
+the round-24 inference: **the caption font is NOT MarkerFelt** — the
+caption/text face is "something with serifs, like something related to
+Times" (= the frozen `font.bin`, the Times-class atlas EXTRACTED FROM
+the original's own session, under the natural `tnr14_adv` pen — the
+pre-existing law, now owner-confirmed). **MarkerFeltThin-Plain
+(@0x8f64c) is the TEXT OVERLAY feature's font** — and the capline
+strips (the felt-pen look that seeded the round-24 inference) are
+consistent with overlay text captured in that session's band.
+
+What landed for the overlay face: `font-markerfelt-capline.bin`
+regenerated (10,114 B, sha256 bc36325d…9c4b36) by
+`.omc/org/20261104-2119/evidence/gen_markerfelt_atlas.py` — the owner's
+Marker Felt.ttf at the strip-measured SIZE 14 (the capline_00 sentence
+advances 313.1 px under this font vs the strip's 314 px ink width),
+full ASCII 32..=126, per-glyph hmtx advances in 1/16 px, baseline band
+row 12. This retires the 38-glyph carve (whose advance-less bin also
+rendered garbled under any pen). En-route discovery, fixed and kept:
+`hwh_host::draw_caption` and the paging math both advance by the
+natural TNR-14 table — which is CORRECT for the serif caption law (the
+atlas-carried-advance docstrings were aspirational, not law; font.bin's
+own carved advances stay [VERIFY] cross-checks). Exhibit:
+readouts/caption-markerfelt-v3-vs-original.png — the OVERLAY face's
+render (felt-pen, single-story) against the caption strip (machine
+serif): a FAMILY CONTRAST exhibit (post-v4 clarification, vision-QA
+round 42 — the strip was never felt-pen); the comparable datum is the
+line width only (324 vs 328 px on a 313 px line).
+
+**v4 — THE CAPTION FACE LANDED: Times New Roman 14 (owner ruling
+2026-11-07: "probably something like Garamond or Times").** The chain:
+(1) the session's own extracted glyph masks (`font/glyphs.npz`, Oct 7)
+show a TWO-STORY machine serif — not hand-drawn; (2) a width fit of the
+macOS serif candidates against the three capline sentences picks Times
+New Roman 14 (mean error 1.8%; Georgia 3.8%; nothing Garamond-class
+ships with macOS); (3) the golden-validated pen (`tnr14_adv`, natural
+TNR-14 advances × 0.99 — 25/25 frame-measured demo page widths,
+readouts 002/003) was ALWAYS Times-14. **The discovery:** the frozen
+`font.bin`'s GLYPH bits are a CASUAL single-story face (hand-drawn
+'a'/'e'/'S' — ASCII-art proof below) despite its
+`font-times14-carvedadv` filename — its glyph plane most plausibly
+carved from the overlay-face ink in an earlier session. The file stays
+untouched as the historical artifact.
+
+    font.bin 'a' (single-story — NOT the original's captions):
+    .####..../ #..#..../ ....#..../ ...##..../ #..#..../ .##.##...
+
+LANDED: `fonts/font-times14.bin` (95 glyphs, 10,984 B, sha256
+9bf460de…1c1064e; gen_times14_atlas.py — Times New Roman 14,
+threshold >100, 15-row band baseline 11, trailing advances = the SAME
+natural law as tnr14_adv so pen and atlas can never disagree) loaded
+through `Assets::font_atlas`. Widths vs the strips: 318.7/54.3/360 px
+against 317/53/356. Verification: readouts/caption-face-ab.png — the
+three pairs match family, widths and x-heights. OWNER CONFIRMED
+2026-11-07: "that's the exact font!" — Times New Roman 14 is THE
+caption face (the heavier-stroke read was the capture's AA bloom, not a
+weight variant). Face law summary:
+CAPTIONS/TEXT = Times-14; TITLE = Comic Sans (round-5 ruling); TEXT
+OVERLAY = MarkerFeltThin (the owner's Marker Felt.ttf, §5 v3).

@@ -13,17 +13,16 @@
 // decoder refuses non-binary coverage instead of coercing.
 //
 // The ticket-031 file is a frozen ORACLE INPUT: it stays untouched on
-// disk (read by tests through the repo path). WAVE-2 cutover: the atlas
-// the engine LOADS is the owner's face,
-// `font-comicsans-10px.bin` (sha256 a8ba4ff2d34b78b943211bd983c336328fbee
-// 8004d1980527c86747c4bf4dc4a; generator
-// .omc/org/20261104-2119/evidence/gen_comicsans_atlas.py — the ticket-031
-// PIL recipe at size 10, threshold >100→255 [one per-glyph fallback >50
-// for the faint 10px '_'], 15-row band, baseline row 10, full ASCII
-// 32..=126), loaded through [`crate::Assets::font_atlas`]. Its trailing
-// advance table is HMTX-DERIVED and IS the draw law
-// ([`GlyphAtlas::advance_16`]) — the atlas-family format is the contract,
-// the decode law is unchanged.
+// disk (read by tests through the repo path). THE CAPTION LAW (owner
+// rulings 2026-11-05 + 2026-11-07, FONT-LAW.md §5 v3): the caption/text
+// face is this SERIF file — Times-class, extracted from the original's
+// own session — loaded through [`crate::Assets::font_atlas`] and drawn
+// under the NATURAL TNR-14 pen (`crate::tnr14_adv`;
+// `hwh_host::draw_caption`); the file's own carved trailing advances
+// stay [VERIFY] cross-checks. The atlas FAMILY (comic
+// font-comicsans-10px.bin, the MarkerFelt overlay atlas) carries
+// HMTX-derived tails ([`GlyphAtlas::advance_16`]) for its consumers —
+// the atlas format is the contract, the decode law is unchanged.
 //
 // The FROZEN file's trailing advance table is the bioclass-carved one —
 // kept ONLY for [VERIFY] cross-checks ([`GlyphAtlas::file_advance_16`]);

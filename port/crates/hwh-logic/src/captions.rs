@@ -160,9 +160,11 @@ pub struct RuntimePage {
 /// hmtx table (`GlyphAtlas::advance_16`; wave-2: `hwh_host::draw_caption`
 /// advances by the same table, so capacity and pen can never disagree).
 fn ink_adv_16(_atlas: &GlyphAtlas, text: &str) -> i32 {
-    // the CAPTION pen law stays the natural TNR-14 table (font.bin's
-    // carved advances are [VERIFY]-only — glyph_atlas header); the
-    // atlas-family advance (`advance_16`) serves the TITLE face.
+    // THE CAPTION PEN LAW (owner 2026-11-07: the caption/text face is the
+    // serif font.bin, "related to Times"): the natural TNR-14 table —
+    // font.bin's carved advances stay [VERIFY]-only (glyph_atlas header),
+    // and `draw_caption` advances by the same table, so capacity and pen
+    // can never disagree.
     text.bytes().map(hwh_assets::tnr14_adv::advance_16).sum()
 }
 

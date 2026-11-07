@@ -93,10 +93,13 @@ pub enum Face {
     System,
     /// The partial editor carve (25 glyphs; reference only).
     EditorPartial,
-    /// The felt-pen caption face (MarkerFeltThin-Plain, MAIN16.DLL
-    /// @0x8f64c) carved from the bioclass caption strips — 34 glyphs,
-    /// anti-alias-aware 2:1 downsample, median-instance consensus
-    /// (FONT-LAW.md §5; 'o'/'a' slightly narrow [VERIFY]).
+    /// The felt-pen TEXT OVERLAY face (MarkerFeltThin-Plain, MAIN16.DLL
+    /// @0x8f64c — the overlay feature's font, NOT the caption face;
+    /// owner 2026-11-07: captions are the serif font.bin "related to
+    /// Times"). Full ASCII rasterized from the owner's
+    /// `fonts/Marker Felt.ttf` at the strip-measured size 14 with hmtx
+    /// advances (evidence/gen_markerfelt_atlas.py; supersedes the
+    /// round-24 strip carve).
     MarkerFelt,
 }
 

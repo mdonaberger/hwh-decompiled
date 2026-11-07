@@ -81,17 +81,29 @@ fn comic_atlas_decodes_to_95_band_glyphs_with_carried_advances() {
     );
 }
 
-/// The loader law (wave-2): `Assets::font_atlas` carries the OWNER'S face.
+/// The caption-face law (FONT-LAW.md §5 v4, owner 2026-11-07: "something
+/// like Garamond or Times"): Times New Roman 14, embedded as
+/// font-times14.bin — NOT the frozen font.bin, whose glyph bits are a
+/// casual single-story face despite the filename.
 #[test]
-fn font_atlas_loads_the_frozen_face() {
+fn font_atlas_loads_the_serif_caption_face() {
     let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
-    let atlas = assets.font_atlas().expect("the frozen caption atlas loads");
-    // the SUBTITLE face stays the frozen bioclass TNR-14 atlas (the
-    // owner's ruling 2026-11-05: Comic Sans serves the TITLE only);
-    // the committed comic file stays on disk for the title lane.
-    assert_eq!(atlas.glyph(b'A').unwrap().width, 13, "the TNR-14 face");
+    let atlas = assets.font_atlas().expect("the caption atlas loads");
+    assert_eq!(atlas.glyph(b'A').unwrap().width, 10, "the Times-14 face");
+    // The atlas tail == the natural pen law (tnr14_adv), so pen and
+    // atlas can never disagree.
+    for code in b"AToday sdrg 89" {
+        assert_eq!(
+            atlas.advance_16(*code),
+            hwh_assets::tnr14_adv::advance_16(*code),
+            "{:?}: atlas advance == tnr14 pen",
+            *code as char
+        );
+    }
     let comic = GlyphAtlas::decode(&comic()).expect("decode");
     assert_eq!(comic.glyph(b'A').unwrap().width, 5, "the comic atlas decodes beside it");
+    let marker = hwh_assets::faces::Face::MarkerFelt.atlas();
+    assert_eq!(marker.count(), 95, "the text-overlay face decodes beside them");
 }
 
 #[test]
