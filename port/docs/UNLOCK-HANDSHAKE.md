@@ -216,7 +216,22 @@ and +0x7bc, sets the object's active flag at +0x2d). The OK/key
 handler is downstream of the 0xb71/0x7bc pair — the next focused
 pass reads those two with the object layout in hand.
 
-## 11. Port obligations (what we should mirror)
+## 11. The import map — the original's complete API surface (round 7)
+
+Relocation flags law completed: bit 0 = IMPORT (data1 = module
+index, tail = ordinal; tail 0 = by-name). The full import census
+across all 43 segments (see the readout): KERNEL by-ordinal — the
+local-allocator cluster 15–21, globals 95/96, module 50, file
+47–49, and **132 = GetPrivateProfileString** (the prefs.ini read,
+API-level confirmation of §1); MMSYSTEM imported overwhelmingly
+by-name (244 sites); GDI/USER mixed. The DIALOG LAYER resolves
+positionally: **seg 34** (USER!111 field-getter ×50, EndDialog ×12,
+GetDlgItemInt/Text-class 135/136) and **seg 38** (USER!179 ×14 =
+the text-drawing API, 157/232 text metrics, 32/33 BeginPaint/
+EndPaint clusters) — seg 34's OK handler is where the key check
+lives, now cleanly scoped as the final read.
+
+## 12. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

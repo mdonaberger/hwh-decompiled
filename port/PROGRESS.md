@@ -1068,3 +1068,17 @@ activation dispatcher (singletons [0x8d0]/[0x4d3a], handlers
 +0xb71/+0x7bc, active flag +0x2d). The OK/key handler is downstream
 of 0xb71/0x7bc — next focused pass. Handshake doc §10.
 Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 32 — the complete import map (API surface)
+
+Relocation flags law completed: bit0 = IMPORT (data1 = module, tail
+= ordinal; 0 = by-name). Full import census across all 43 segments
+(readouts/unlock-import-map.txt): KERNEL 15-21 allocator / 95-96
+globals / 47-50 file+module / 132 = GetPrivateProfileString (the
+prefs.ini read confirmed at API level); MMSYSTEM 244 by-name sites;
+the DIALOG LAYER resolves positionally — seg 34 (USER!111 field
+getter x50, EndDialog x12, 135/136 the int/text getters) and seg 38
+(USER!179 x14 = DrawText-class, 157/232 text metrics). The key
+check lives in seg 34's OK handler — cleanly scoped as the final
+read of the lane. Handshake doc §11.
+Gates: 515/0/29, clippy 0 (docs-only).
