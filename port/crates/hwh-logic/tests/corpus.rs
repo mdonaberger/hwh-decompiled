@@ -223,8 +223,11 @@ fn op_8_12_14_census_matches_the_corpus() {
     // scanner-truth counts over the 7 fixtures (demo, bioclass, 005,
     // philned, jjfood, hippie, Brndead) via the hwh-hhi scan law:
     // op 8 ×4 (all `<<  8 … >>` double-space forms in the example plays),
-    // op 12 ×88 (philned 60 + jjfood 17 + hippie 4 + Brndead 7),
-    // op 14 ×6 (philned). Pinned against hwh-hhi below.
+    // op 12 ×88 (philned 60 + jjfood 17 + hippie 4 + Brndead 7) — the
+    // TALK-STATE TOGGLE (round 39: reader `1090:1219`, rides speech
+    // boundaries; redundant with the pose+50 cel arm); op 14 ×6
+    // (philned) — the action-band flag record (`1180`). Pinned below.
+
     let mut counts: std::collections::BTreeMap<u8, usize> = Default::default();
     for name in [
         "demo.hhi",

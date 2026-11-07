@@ -264,6 +264,22 @@ pub enum TimelineEvent {
     /// verbatim with their raw args — never silently dropped (ticket 007;
     /// op 8 evidence: example hhi/hippie.hhi shot+title form; census test
     /// pins the corpus counts).
+    ///
+    /// SEMANTICS NOW BINARY-PINNED (round 39, MAIN16 seg-8 parser arms +
+    /// record readers, relocation-resolved): **op 12** = the per-slot
+    /// TALK-STATE TOGGLE — reader `1090:1219`: `if field+0x48 == 2 → 1
+    /// else → 2` (a flip per occurrence; the serializer writes the new
+    /// state, hence args (slot, 1|2)); the records are 0x4a B, class
+    /// vtable @seg19 fixup-zone 0x124f → `1090:0c06`; corpus behavior:
+    /// rides the SPEECH boundaries of the speaking slot (state 1 right
+    /// after `<< 7 slot >>`, state 2 at para close). The port needs no
+    /// dispatch on it: the talking-pose cel arm (`pose+50 ⇔
+    /// field37≠field35`, cel_resolution law, golden-validated) derives
+    /// the same state from the para window — the two laws are redundant,
+    /// corpus-consistent. **op 14** = a flag-state record in the action
+    /// band (args (1, 0|1); 0x49 B, class @seg49 zone 0x1a2e →
+    /// `1180:132a`, the segment AFTER the ActionSequence band); corpus:
+    /// philned-only ×6. No consumer derived — retained verbatim.
     Opaque { tick: u16, op: u8, args: Vec<String> },
 }
 
