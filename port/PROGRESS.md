@@ -1045,3 +1045,14 @@ mapped across 13 segments (seg16×39, seg23×13, seg34×11, WNDPROC
 seg39×3). The key-validation method is one annotated hop away (match
 seg 16's vtable build order against the BLTd 1000..1008 list).
 Handshake doc §8. Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 30 — the seg-5 dispatch table + the ANIM band
+
+Seg 16's pointer block (+0x394..+0x61e, 7-byte stride = the screen-
+record shape) resolves into SEG 5 (the most UNLOCK-unique code) and
+seg 31 — the UI dispatch table. Seg 5 opens as the list manager
+(14-byte records, max 100) and at +0x6a4 builds 'ANIM' band records
+— a SIXTH band type beyond MOVI's HEAD/WAVE/KEYF/BMAP/STOP. The
+key-validation targets enumerated (the seg-5 addresses in the seg-16
+table); next pass matches construction order to screen ids and
+reads the OK handler. Handshake doc §9. Gates: 515/0/29, clippy 0.

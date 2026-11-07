@@ -181,7 +181,24 @@ method sits one hop out: annotate seg 16 fully, match its vtable
 construction order against the BLTd 1000..1008 screen list, and the
 OK-click handler for the CODE screen is the arithmetic to read.
 
-## 9. Port obligations (what we should mirror)
+## 9. The dispatch table into seg 5 + the ANIM band (disassembly round 5)
+
+Seg 16's "vtable" block (+0x394..+0x61e, 7-byte stride — the same
+shape as the screen-object records) builds far pointers into **seg
+5** (the 33.57%-twin = most UNLOCK-unique segment) and seg 31: the
+UI's dispatch table. Seg 5 opens with list-manager code (14-byte
+records: count, id@+2, name@+4, far-ptr@+0xc; max 100 entries with
+an error string at DGROUP 0xa06) — the content/window registry
+manager. At seg5+0x6a4: `mov dword [es:bx+8],'ANIM'` — seg 5 BUILDS
+**ANIM band records**: a sixth band type alongside the MOVI five
+(HEAD/WAVE/KEYF/BMAP/STOP). The key-validation method is one of the
+seg-5 targets in the seg-16 table (0x13f3, 0x62a, 0x21e2, 0x1c5d,
+0x1c9a, 0x1cfb, 0x1d5c, 0x1da7, 0x1df2, 0x1e20, 0x1e5b, 0x1eb5,
+0x1ee9, 0x7bc..0x0b71 window, 0x5b8..0x60d window, 0x1f14..0x201d
+window); the next pass matches the table's construction order to
+the screen ids and reads the CODE screen's OK handler directly.
+
+## 10. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —
