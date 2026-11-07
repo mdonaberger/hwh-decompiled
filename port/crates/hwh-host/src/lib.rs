@@ -40,6 +40,6 @@ pub use placement::{
 };
 pub use pump::{sleep_one_tick, Pump, PUMP_PERIOD_MS, TICKS_PER_SECOND};
 pub use text::{
-    draw_caption, draw_title, CaptionLine, InkExtent, TextLayer, CAPTION_BAND_TOP, CAPTION_SLOT,
-    CENTER_X, TITLE_SLOT,
+    draw_caption, draw_overlay, draw_title, CaptionLine, InkExtent, TextLayer, CAPTION_BAND_TOP,
+    CAPTION_SLOT, CENTER_X, TITLE_SLOT,
 };

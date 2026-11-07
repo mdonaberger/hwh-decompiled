@@ -230,3 +230,60 @@ pub fn draw_title(fb: &mut Framebuffer, text: &str, band_origin: i32) -> InkExte
 // owner ruling 2026-11-05 the title is the TOPMOST stage (7, above
 // actors/chrome; it REVERSES the CEO behind-actors ruling) and the caption
 // draws at stage 6 — so a single entry point no longer exists.)
+
+// ===========================================================================
+// THE TEXT OVERLAY surface (round 45) — the MarkerFeltThin-Plain face's
+// draw entry, the FIRST consumer of hwh_assets::Face::MarkerFelt. Engine
+// law: MAIN16 creates the overlay face through the engine API vtable
+// `[0x4f0c]+0x138` with a 17-word template whose call-time SIZE word is 9
+// and whose two consumers share the (36 / 45 / 1 / style |= 0x10)
+// postlude — `hwh_logic::overlay` (port/docs/OVERLAY-LANE.md). The
+// engine's stage geometry and ink color for the overlay are NOT pinned
+// (no .hhi op arms it; the two engine consumers are statically
+// unreferenced — see the doc), so GEOMETRY AND SLOT ARE CALLER-SUPPLIED
+// here: nothing is invented. What IS law and is locked by this function:
+// the face (Face::MarkerFelt — the owner-TTF atlas, FONT-LAW §5 v3), the
+// ATLAS-CARRIED hmtx pen (1/16 px, round-half-up per glyph — the same
+// instrument arithmetic as the caption/title draws), and the single-line
+// coverage rule (printable ASCII 32..=126 only; control bytes draw
+// nothing and advance nothing; non-ASCII bytes draw nothing but advance
+// the atlas's missing-glyph convention 80/16 px — `GlyphAtlas::advance_16`).
+pub fn draw_overlay(
+    fb: &mut Framebuffer,
+    text: &str,
+    pen_x_16: i32,
+    band_top: i32,
+    ink_slot: u8,
+) -> InkExtent {
+    let atlas = hwh_assets::faces::Face::MarkerFelt.atlas();
+    let mut ext = InkExtent::none();
+    let mut pen_16 = pen_x_16;
+    for ch in text.bytes() {
+        if ch < 0x20 {
+            continue; // control bytes draw nothing and advance nothing
+        }
+        if let Some(g) = atlas.glyph(ch) {
+            let px = (pen_16 + 8) >> 4; // round half up
+            let w = g.width as i32;
+            let h = g.height as i32;
+            for row in 0..h {
+                for col in 0..w {
+                    if g.bit(col as u32, row as u32) {
+                        let (x, y) = (px + col, band_top + row);
+                        if x >= 0
+                            && y >= 0
+                            && x < fb.width() as i32
+                            && y < fb.height() as i32
+                        {
+                            let w = fb.width() as usize;
+                            fb.plane_mut()[y as usize * w + x as usize] = ink_slot;
+                        }
+                        ext.note(x, y);
+                    }
+                }
+            }
+        }
+        pen_16 += atlas.advance_16(ch);
+    }
+    ext
+}

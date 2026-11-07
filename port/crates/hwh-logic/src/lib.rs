@@ -21,6 +21,7 @@ pub mod cel_resolution;
 pub mod dispatch;
 pub mod json;
 pub mod mouth;
+pub mod overlay;
 pub mod paras;
 pub mod state;
 pub mod thing_vm;
@@ -36,6 +37,7 @@ pub use cel_resolution::{
 };
 pub use dispatch::{apply, walk_play, ApplyError, WalkProgress, WalkStats};
 pub use mouth::{mouth_cel_id, mouth_open_at, MouthArm, MOUTH_SHAPE};
+pub use overlay::{CREATEFONT_SITES, FACE_NAME, PORT_FACE, TEMPLATE_CALL_TIME};
 pub use state::{
     action_frame_cel, ActionFrame, ActiveAction, ActorState, EngineState, Glide, PendingWalk,
     WALK_MAT_FACING, WALK_SPEED, stepper_ticks,

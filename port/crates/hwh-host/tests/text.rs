@@ -254,3 +254,62 @@ fn title_draws_topmost_over_actors() {
     // actor drew; the title rides OVER it, not instead of it).
     assert_eq!(fb.index(150, 185), Some(9), "actor ink below the title box");
 }
+
+// ===========================================================================
+// TEXT OVERLAY (round 45) — the MarkerFeltThin-Plain draw entry's gates.
+// Engine face/template law: hwh_logic::overlay + port/docs/OVERLAY-LANE.md.
+// Geometry and ink slot are CALLER-SUPPLIED (unpinned in the corpus — see
+// the doc); what these tests lock is the pen discipline: the ATLAS-CARRIED
+// hmtx advances (1/16 px, round-half-up per glyph), the single-line
+// coverage rule (control bytes draw nothing and advance nothing; non-ASCII
+// draws nothing but advances), and slot purity.
+#[test]
+fn overlay_draw_advances_by_the_markerfelt_hmtx_pen() {
+    use hwh_host::draw_overlay;
+
+    let atlas = hwh_assets::faces::Face::MarkerFelt.atlas();
+    // the pen law: Σ atlas-carried advances over "Today was" at 1/16 px
+    // (T 108, o 93, d 97, a 120, y 105, ' ' 56, w 160, a 120, s 82
+    // → 941 = 58.8 px).
+    let want_total: i32 = "Today was".bytes().map(|b| atlas.advance_16(b)).sum();
+    assert_eq!(want_total, 941, "the owner-TTF hmtx table for 'Today was'");
+
+    let mut fb = Framebuffer::new();
+    let ext = draw_overlay(&mut fb, "Today was", 16 * 10, 100, 7);
+    // measured on the atlas (hmtx + coverage): 'T' cap top = band row 1,
+    // 'y' descender = band row 14 (the 15-row band); pen₀ = 160/16 = 10
+    // px where 'T' inks col 0 (its crossbar row 3), last glyph 's' pen
+    // 1019/16 → px 64, width 5 → col 68.
+    assert_eq!(ext.first_row, 101, "'T' cap top at band row 1");
+    assert_eq!(ext.last_row, 114, "'y' descender at band row 14");
+    assert_eq!(ext.first_col, 10, "'T' crossbar at pen px 10");
+    assert_eq!(ext.last_col, 68, "'s' at pen px 64 + width 5 − 1");
+    assert!(ext.pixels > 50, "a real multi-glyph line (got {} px)", ext.pixels);
+    for &b in fb.plane() {
+        assert!(b == 0 || b == 7, "only the caller's slot on the blank plane");
+    }
+}
+
+#[test]
+fn overlay_control_and_non_ascii_semantics() {
+    use hwh_host::draw_overlay;
+
+    let atlas = hwh_assets::faces::Face::MarkerFelt.atlas();
+    let mut fb = Framebuffer::new();
+    // CR draws nothing and advances nothing (single-line law, like the
+    // caption/title surfaces); 'é' draws nothing but its TWO UTF-8 bytes
+    // each advance the missing-glyph convention (2 × 80/16 = 10 px).
+    let a = draw_overlay(&mut fb, "ok", 0, 0, 7);
+    let mut fb2 = Framebuffer::new();
+    let b = draw_overlay(&mut fb2, "\rok\u{e9}", 0, 0, 7);
+    assert_eq!(
+        (a.first_col, a.last_col),
+        (b.first_col, b.last_col),
+        "CR adds nothing; the 2 bytes of 0xE9 advance 10 px without drawing"
+    );
+    assert_eq!(b.pixels, a.pixels, "no ink added by the control/non-ASCII bytes");
+    // the convention value itself (GlyphAtlas::advance_16 missing-glyph
+    // fallback — the DRAW loop never consults it for control bytes: they
+    // short-circuit before the advance).
+    assert_eq!(atlas.advance_16(0xE9), 80, "missing-glyph advance = 80/16 px");
+}
