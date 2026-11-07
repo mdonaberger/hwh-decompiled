@@ -17,6 +17,7 @@
 // (readout 003 §2.7 NOT-grounded #6).
 
 pub mod blit;
+pub mod bltd_ui;
 pub mod compositor;
 pub mod chrome_bands;
 pub mod editor_ui;

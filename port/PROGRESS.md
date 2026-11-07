@@ -1612,3 +1612,37 @@ enforces kind ∈ 3..=26); census gate extends to lock group == flags ==
 0 across all 67 items. No external consumers of the old name.
 
 Gates: workspace 544/0/29, clippy 0, demo --first-shot-check PASS.
+
+## 2026-11-07 round 47 — the BLTd renderer: decode gets its consumer
+
+The round-46 semantics made visual: `hwh_host::bltd_ui` renders the
+MAIN.RF dialog templates on the 640×455 index plane — the first
+consumer of `bltd::decode` outside tests.
+
+1. THE PLACEMENT LAW, unit-gated over all 67 items: control rect =
+   (left+4, top+4, right−left, bottom−top) from the item rect — the
+   round-46 builder law (`place()` / `PlacedControl`). Dialog window
+   rects: the two alerts carry absolute positions (honored at stage
+   origin 0,0); the editor dialogs carry (0,0,h,w) SIZES and are
+   centered by the caller (`dialog_rect`).
+2. CHROME IS PORT-AUTHORED (the examples/unlock.rs precedent),
+   stated as such in the module doc: Mac panel + push buttons
+   (kind 12, centered label), wrapped statics (13/14/22, pitch-12
+   wrap), sunken wells for edits/radios/pickers (18/23/26; kind 26
+   draws its `value` as the well marker — 205 "Voice" = 58), kind 17
+   draws NOTHING (the builder's no-control sub-object strings), kinds
+   4..11 are the skip stub. Ink law: realized slot 0 = white, 255 =
+   black (confirmed visually; the im08 outline remap's counterpart).
+3. EVIDENCE: examples/bltd_dialogs.rs renders 130/131/204/208 to
+   /tmp PNGs. Vision-verified on 204 (Character Profile): white
+   panel, black frame, Name:/Role:/Hobby:/Voice: labels + the "name"
+   caption, 4 edit wells, Speak/Cancel/OK — matching the census
+   rows; 130 shows the wrapped "Click OK please." static + OK
+   button at the authored (bottom-right) rect.
+4. Gates: placement-law corpus gate (67/67 exact), kind/value flow
+   gate (205 Voice = (26, 58); 204 = 11 drawn + 1 sub-object), and a
+   draw smoke asserting every drawn control lands ink inside its
+   placed rect.
+
+Gates: workspace 547/0/29 (3 new bltd_ui gates), clippy 0, demo
+--first-shot-check PASS.
