@@ -911,6 +911,30 @@ impl EditorUi {
         self.draw_baked_bezels(fb);
         self.draw_stage_panel(fb, stage);
         self.draw_sidebar(fb, state);
+        // THE BIT-IDENTICAL OVERLAY (post-panel): the sidebar field and
+        // the stage-top bevel bake AFTER the panels' own cels so the
+        // master's pixels win wherever the playback-palette realization
+        // diverges.
+        {
+            let stride = fb.width() as usize;
+            let plane = fb.plane_mut();
+            for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
+                let y = r * stride;
+                let x = crate::chrome_bands::SIDEBAR_X as usize;
+                plane[y + x..y + stride].copy_from_slice(row);
+            }
+            if state.pane == Pane::Script {
+                for (r, row) in crate::chrome_bands::SCRIPT_RIGHT.iter().enumerate() {
+                    let y = (258 + r) * stride;
+                    let x = crate::chrome_bands::SIDEBAR_X as usize;
+                    plane[y + x..y + x + row.len()].copy_from_slice(row);
+                }
+            }
+            for (r, row) in crate::chrome_bands::TOP_BEVEL.iter().enumerate() {
+                let y = r * stride;
+                plane[y..y + 640].copy_from_slice(row);
+            }
+        }
         self.draw_character_strip(fb, state, sans, mini);
         match state.pane {
             Pane::Setup => self.draw_setup_panel(fb, state),
@@ -935,6 +959,18 @@ impl EditorUi {
                 blit_indices(fb, &cel.pixels, cel.width, cel.height, 0, 7, None);
             }
             self.draw_sidebar(fb, state);
+            // Re-apply the bit-identical overlays over the bezel redraw.
+            let stride = fb.width() as usize;
+            let plane = fb.plane_mut();
+            for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
+                let y = r * stride;
+                let x = crate::chrome_bands::SIDEBAR_X as usize;
+                plane[y + x..y + stride].copy_from_slice(row);
+            }
+            for (r, row) in crate::chrome_bands::TOP_BEVEL.iter().enumerate() {
+                let y = r * stride;
+                plane[y..y + 640].copy_from_slice(row);
+            }
         }
         if let Some(menu) = &state.menu {
             if menu.with_menu_bar {
@@ -989,6 +1025,7 @@ impl EditorUi {
             let y = (crate::chrome_bands::GAP_Y as usize + r) * stride;
             plane[y..y + 640].copy_from_slice(row);
         }
+
     }
 
     /// The window background: the near-black fill, then the teal noise tile

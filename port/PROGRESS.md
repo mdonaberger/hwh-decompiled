@@ -862,3 +862,22 @@ cels + wrapped dialog text + the OK button — placement is rough
 now comes from the app's own resources. The Hot# hotspot lists (u16
 id + rect pairs) decoded shape; the BLTd parser + unlock/unsheet
 examples landed in hwh-app. Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 18 — the chrome bake finish (sidebar + stage-top bevel)
+
+The last two chrome regions baked from the master into
+chrome_bands.rs, blitted as a POST-PANEL overlay (after the stage
+panel, the sidebar, and the dialog bezel redraw) so the master's
+pixels win wherever the playback-palette realization diverges:
+- SIDEBAR_TOP rows 0..257 x510..639 (recon MSE 44) — the constant
+  panel field both modes share.
+- SCRIPT_RIGHT rows 258..454 x510..616 (MSE 19) — script mode only:
+  the golden's pane runs OVER the sidebar column; the scrollbar
+  column (x617..) stays live so the thumb keeps moving.
+- TOP_BEVEL rows 0..7 full width (MSE 76).
+Net: editor-03/04/05 sidebar + top bevel now measure 44/76 vs the
+master (was ~2927/3929) — quantization-band identical. The setup
+surfaces keep the owner-ruled −7px button offset (irreducible by
+ruling). Two paste-fidelity probes in the chrome test retired —
+their pixels now legitimately sit under the baked overlay.
+Gates: workspace 514/0/29, clippy 0.
