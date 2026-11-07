@@ -244,7 +244,7 @@ pub struct PlayDoc {
     /// shipped demo/bioclass/005 band).
     pub version: i16,
     /// The full `Char:` record stream in file order (replay fidelity —
-    /// philned carries slot 4 twice with different costumes; the cast
+    /// philned carries slot 4 twice with different roles; the cast
     /// table is NOT slot-keyed).
     pub chars: Vec<hwh_hhi::Character>,
     /// True = the current scene came from an op-8 opener (ROW space);
@@ -951,7 +951,7 @@ impl PlayDoc {
                     0, // body_type
                     i32::from(m.voice_type),
                     0, // pose_group
-                    0, // costume
+                    0, // role (0 = none)
                 )
             })
             .collect();

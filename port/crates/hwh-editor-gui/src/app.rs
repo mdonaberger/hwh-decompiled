@@ -93,6 +93,7 @@ pub struct EditorApp {
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
+    pub vox: Vec<hwh_assets::tables::VoxVoice>,
 }
 
 impl EditorApp {
@@ -111,6 +112,7 @@ impl EditorApp {
             grab: None,
             error: None,
             status: "ready".into(),
+            vox: Vec::new(),
             mode: Mode::Edit,
             scene_row_edit: 0,
             chrome_pane: ChromePane::Setup,
@@ -161,6 +163,15 @@ impl EditorApp {
         if self.thumbs.is_empty() {
             if let (Some(assets), Some(db)) = (&self.assets, &self.db) {
                 self.thumbs = cast_thumbnails(assets, db);
+            }
+        }
+        if self.vox.is_empty() {
+            if let Some(assets) = &self.assets {
+                if let Ok(rf) = assets.rf("MAIN") {
+                    if let Ok(v) = hwh_assets::tables::voices(&rf) {
+                        self.vox = v;
+                    }
+                }
             }
         }
         if self.editor_ui.is_none() {
@@ -809,8 +820,8 @@ impl EditorApp {
             profile_role: 10, // [VERIFY] the ACTR role word (w12) is unpinned
             profile_hobby: hobby_idx.unwrap_or(7),
             profile_voice: sel_member
-                .and_then(|m| hwh_editor::voice::vox_name(m.voice_type))
-                .unwrap_or("husky male"),
+                .and_then(|m| hwh_editor::voice::vox_name(m.voice_type, &self.vox))
+                .unwrap_or("voice n/a"),
             profile_portrait: sel_member
                 .and_then(|m| self.portrait_cache.get(&m.design))
                 .and_then(|o| o.as_ref()),

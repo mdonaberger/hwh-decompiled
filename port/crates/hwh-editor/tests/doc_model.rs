@@ -138,19 +138,24 @@ fn scene_space_backdrop_law() {
     assert_eq!(doc.stage_backdrop_cel(), None, "scene 68 = no backdrop");
 }
 
-/// The voice table (ticket item 4): the demo cast's voices resolve to the
-/// named personalities (the demo.hhi law rows — PROGRESS rustvoicetts row).
+/// The voice table (rounds 40-41): the demo cast's voiceTypes resolve
+/// through MAIN.RF's VOX table (1-based) to the game's own display names.
 #[test]
 fn vox_picker_names() {
     use hwh_editor::voice;
-    assert_eq!(voice::vox_names().len(), 20);
-    assert_eq!(voice::vox_name(2), Some("Large Male")); // the Narrator
-    assert_eq!(voice::vox_name(7), Some("Crisp Male")); // Gary
-    assert_eq!(voice::vox_name(11), Some("Colossus")); // Lilly
-    assert_eq!(voice::vox_name(5), Some("Mellow Female")); // Matt
-    assert_eq!(voice::vox_name(18), Some("Tipsy")); // Dr X
-    assert_eq!(voice::vox_name(20), None, "out of domain — engine rejects");
-    assert_eq!(voice::vox_name(255), None);
+    let root = common::repo_root();
+    let assets = hwh_assets::Assets::open(&root).expect("assets");
+    let rf = assets.rf("MAIN").expect("MAIN.RF");
+    let vox = hwh_assets::tables::voices(&rf).expect("VOX decodes");
+    assert_eq!(vox.len(), 26, "the shipped table");
+    assert_eq!(voice::vox_name(2, &vox), Some("female 2")); // the Narrator
+    assert_eq!(voice::vox_name(7, &vox), Some("mellow male")); // Gary
+    assert_eq!(voice::vox_name(11, &vox), Some("quivering")); // Lilly
+    assert_eq!(voice::vox_name(5, &vox), Some("male")); // Matt
+    assert_eq!(voice::vox_name(18, &vox), Some("melodic 1")); // Dr X
+    assert_eq!(voice::vox_name(26, &vox), Some("weird 4"), "Baby — the domain top");
+    assert_eq!(voice::vox_name(27, &vox), None, "out of domain");
+    assert_eq!(voice::vox_name(0, &vox), None, "vt is 1-based — 0 is out");
 }
 
 /// The EDIT paths reflect in export (the doc is the source of truth) while

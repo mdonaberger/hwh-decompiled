@@ -87,7 +87,7 @@ Parsed with `"%s%s%02d%02d%02d%02d%02d%02d%02d%4d"` (symbol
 | 5 | voiceType | `8` | Voice profile for TTS |
 | 6 | poseGroup | `7` | Default pose group |
 | 7 | reserved | `0` | Always 0 |
-| 8 | costume | `9` | Costume/variant index |
+| 8 | role | `9` | **ROLE id** (1..=27 over MAIN.RF's ROLE table; 0 = none) — round 42: jjfood/hippie Larry = 11 = "slacker" (the editor's golden-observed role), Gus = 9 "student", Tiffanie = 15 "whiz kid". The old "costume" name was wrong — the ACTR row carries no role, and no per-character hobby exists in `Char:` (the editor's hobby display comes from the ACTR default). |
 
 Character `0` is always **Narrator** (gender 2, used for descriptive text that
 isn't spoken by any on-stage actor).
@@ -180,6 +180,22 @@ There is no scaling between the text form and the engine's token stores
 anywhere in MAIN16.DLL.
 
 ---
+
+
+### Opaque ops 8 / 12 / 14 — grammar + semantics (round 39, binary-pinned)
+
+| Opcode | Format | Example | Meaning |
+|--------|--------|---------|---------|
+| `8` | `<< 8 style count title\0 (slot x y)×count >>` | `<<  8 11  1 Phil\sand\sNed's…\0  2  4  72  88  1 213  65 >>` | **Opening shot + title card** — one per play (the example plays only). Grammar per the writer lane's `decode_opener`. |
+| `12` | `<< 12 slot state >>` | `<< 12 4 1 >>` | **Talk-state toggle** — binary-pinned (MAIN16 seg-8 parser arm `1038:0b3b`, reader `1090:1219`): `if field+0x48 == 2 → 1 else → 2`, a flip per occurrence; the serializer writes the NEW state, hence `state ∈ {1, 2}`. Corpus: rides the SPEECH boundaries of the speaking slot (state 1 right after `<< 7 slot >>`, state 2 at para close) — jjfood 17, hippie 4, Brndead 7, philned 60. Redundant with the talking-pose cel arm (`pose+50 ⇔ field37≠field35`). |
+| `14` | `<< 14 1 flag >>` | `<< 14 1 0 >>` | **Action-band flag record** — 0x49 B record, class vtable @seg49 fixup-zone `0x1a2e` → `1180:132a` (the segment after the ActionSequence band); args `(1, 0|1)`. Corpus: philned-only ×6. Consumer not yet derived. |
+
+The serializer band (MAIN16 seg 57 @file `0x8c400..0x8f000`) also carries the
+direction-word vocabulary of the editor's recorders, each beside its format:
+`enter right/left`, `exit right/left`, `become visible/invisible` (3-arg
+visibility family), `pause` (the ParaToken 2-arg pause), `' moves'` (4-arg =
+op 3), `' looks '` (3-arg = op 2's look/mood), `enters from offstage
+left/right` (5-arg = op 18), and the `MX:` / `SFX:` channel pair.
 
 ## 5. Map — the byte-offset index
 

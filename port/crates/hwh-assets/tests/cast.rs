@@ -105,7 +105,7 @@ fn the_actr_identity_tuple_pins_the_demo_and_bioclass_kids() {
     let db = cast::load(&assets);
     let tuple = |d: u32| {
         let a = db.actrs.get(&d).expect("design row");
-        (a.body(), a.voice(), a.pose_group(), a.costume())
+        (a.body(), a.voice(), a.pose_group(), a.default_role())
     };
     assert_eq!(tuple(11), (11, 8, 7, 9), "Gus");
     assert_eq!(tuple(15), (6, 19, 3, 8), "Susan");

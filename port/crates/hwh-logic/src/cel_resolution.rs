@@ -339,21 +339,24 @@ pub fn scene_stem(id: u32) -> Option<&'static str> {
     }
 }
 
-/// THE DESIGN LAW (scout-cast §1/§5 — the ACTR identity match): a play's
-/// `Char:` block resolves to its ACTR design by IDENTITY TUPLE, replacing
-/// the demo-scoped `design = 10 + slot` regularity and the 005 measured
-/// table. Cascade (deterministic; lowest design wins a tie):
-///   1. exact (body, voice, poseGroup, costume) == the ACTR row;
-///   2. (body, voice, costume) — a poseGroup edit (bioclass Gus pG 7→4);
-///   3. (body, voice) — poseGroup + costume edits;
-///   4. the decoded name == the ACTR name (bioclass Susan/Gary/Stella are
-///      edited beyond fields 2-3; the name is the remaining carrier);
-///   5. body ∈ 1..=22 → body — the 005-era convention: the play's own
+/// THE DESIGN LAW (scout-cast §1/§5 + round 42's role correction): a
+/// play's `Char:` block resolves to its ACTR design by IDENTITY TUPLE.
+/// The .hhi words are [gender, body, voice, poseGroup, reserved, ROLE]
+/// — the last word is the ROLE id (jjfood Larry 11 = "slacker", the
+/// round-8 golden pin), NOT a costume; the ACTR row carries no role,
+/// so the old (…, costume) arms matched role against ACTR costume —
+/// wrong data, deleted in round 42. Cascade (deterministic; lowest
+/// design wins a tie):
+///   1. exact (body, voice, poseGroup) == the ACTR row;
+///   2. (body, voice) — a poseGroup edit (bioclass Gus pG 7→4);
+///   3. the decoded name == the ACTR name (bioclass Susan/Gary/Stella
+///      are edited beyond fields; the name is the remaining carrier);
+///   4. body ∈ 1..=22 → body — the 005-era convention: the play's own
 ///      bodyType field names the design (the golden 005 cast records
 ///      6→14/3→19/1→16/12→4 all carry bodyType = design, readout 000
 ///      §3.3); demo/bioclass rows resolve earlier and never reach it;
-///   6. `None` — the honest miss (the demo narrator row (26,2,6,0) and
-///      bioclass's renamed Mr. Sternwell (26,24,11,0): no row, no art).
+///   5. `None` — the honest miss (the demo narrator row (26,2,6) and
+///      bioclass's renamed Mr. Sternwell (26,24,11): no row, no art).
 ///
 /// The engine's cel law then keys `charId×1000 + variant×100 + pose(+50)`
 /// (MAIN16 `1050:1e3b`) on THAT design. The .hhi bodyType is the kid's DB
@@ -369,18 +372,12 @@ pub fn resolve_design(db: &hwh_assets::cast::CastDb, char: &hwh_hhi::Character) 
     let body = char.body_type.max(0) as u16;
     let voice = char.voice_type.max(0) as u16;
     let pose_group = char.pose_group.max(0) as u16;
-    let costume = char.costume.max(0) as u16;
+    // char.role names the ROLE table — the ACTR row has no role field,
+    // so the identity tuple carries no 4th term (round 42).
     let exact = db
         .actrs
         .values()
-        .find(|a| {
-            (a.body(), a.voice(), a.pose_group(), a.costume()) == (body, voice, pose_group, costume)
-        })
-        .map(|a| a.id);
-    let fields = db
-        .actrs
-        .values()
-        .find(|a| (a.body(), a.voice(), a.costume()) == (body, voice, costume))
+        .find(|a| (a.body(), a.voice(), a.pose_group()) == (body, voice, pose_group))
         .map(|a| a.id);
     let bv = db
         .actrs
@@ -393,7 +390,6 @@ pub fn resolve_design(db: &hwh_assets::cast::CastDb, char: &hwh_hhi::Character) 
         .find(|a| a.name == char.name)
         .map(|a| a.id);
     exact
-        .or(fields)
         .or(bv)
         .or(name)
         .or_else(|| (1..=22).contains(&body).then_some(u32::from(body)))
@@ -425,8 +421,8 @@ pub fn resolve_cast(
                 cast.insert(slot, design);
             }
             None => misses.push(format!(
-                "cast: slot {} '{}' (body {} voice {} poseGroup {} costume {}) — no ACTR row (never draws)",
-                slot, char.name, char.body_type, char.voice_type, char.pose_group, char.costume
+                "cast: slot {} '{}' (body {} voice {} poseGroup {}) — no ACTR row (never draws)",
+                slot, char.name, char.body_type, char.voice_type, char.pose_group
             )),
         }
     }
@@ -475,9 +471,11 @@ pub struct CelResolver<'a> {
     /// `None` = a strip decode miss — compose skips chrome and the
     /// first-shot gate's chrome line assertion fails on it (never invented).
     pub chrome: Option<hwh_host::TheaterChrome>,
-    /// The frozen caption atlas (font.bin, readout 002 §2), loaded once.
-    /// `None` = the oracle input was absent or malformed — captions are
-    /// skipped and the walk reports the gap (never an invented glyph).
+    /// The frozen caption atlas (font.bin, readout 002 §2) — the game's
+    /// own serif caption face (owner 2026-11-07: "related to Times"),
+    /// loaded once. `None` = the oracle input was absent or malformed —
+    /// captions are skipped and the walk reports the gap (never an
+    /// invented glyph).
     pub font: Option<hwh_assets::GlyphAtlas>,
     /// True when the font atlas failed to load (walk stats line).
     pub font_miss: Option<String>,
@@ -531,6 +529,7 @@ impl<'a> CelResolver<'a> {
             Ok(atlas) => (Some(atlas), None),
             Err(e) => (None, Some(e)),
         };
+
         let (actns, action_misses) = load_actns(assets);
         let cast = hwh_assets::cast::load(assets);
         CelResolver {

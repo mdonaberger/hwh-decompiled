@@ -13,8 +13,14 @@
 //         DESIGN):
 //     u16be L; u8 nameBytes[L-2]; 12 × u16be words;   total = L + 24
 //     nameBytes: NUL-padded C string (mac_roman).
-//     words: gender, body, voice, poseGroup, 1, {0|1}, 0, costume,
-//            hobbyId, 4, 20, w12 (w12 varies 1/2 per row — role unpinned).
+//     words: gender, body, voice, poseGroup, 1, {0|1}, 0, defaultRole,
+//            hobbyId, 4, 20, facing0. Round 43 (W11Hunt): word 7 = the
+//     design's DEFAULT ROLE (demo.hhi's Char blocks copy it verbatim
+//     12/12 — Gus 9 student, Gary 7 rock star); word 11 = the DB
+//     initializer of actor-token field35 (ActorTokenInit copies DB+0x1e
+//     → tok; the plain-vs-+50-mirror band selector — ACTORS1 10/10
+//     authored as the POSE-facing complement, POSE.facing + w12 = 3;
+//     clobbered before every staged draw, golden-proven).
 //
 //   POSE  id = design×100 + pose (pose 0..3; 4 rows × 22 designs):
 //     u16be facing; u16be x; u16be nameLen; u8 stored[nameLen-2];
@@ -64,8 +70,20 @@ impl Actr {
     pub fn pose_group(&self) -> u16 {
         self.words[3]
     }
-    pub fn costume(&self) -> u16 {
+    /// The design's DEFAULT ROLE id (round 43: demo.hhi's Char blocks
+    /// carry it verbatim 12/12; the story plays' authored roles may
+    /// differ — the .hhi role is the kid's own choice).
+    pub fn default_role(&self) -> u16 {
         self.words[7]
+    }
+
+    /// The DB initializer of actor-token field35 — the facing state at
+    /// which the design draws its UNMIRRORED band (round 43, asm-pinned:
+    /// ActorTokenInit @ actor_manager.cpp:382 copies DB+0x1e; consumer
+    /// = the `+50 ⇔ field37≠field35` cel law; never surfaces in staged
+    /// draws — staging writes field35 first).
+    pub fn facing0(&self) -> u16 {
+        self.words[11]
     }
     pub fn hobby(&self) -> u16 {
         self.words[8]
@@ -336,7 +354,8 @@ mod tests {
         );
         let a = decode_actr(&data).expect("decode");
         assert_eq!(a.name, "Gary");
-        assert_eq!((a.body(), a.voice(), a.pose_group(), a.costume()), (8, 7, 4, 7));
+        assert_eq!((a.body(), a.voice(), a.pose_group(), a.default_role()), (8, 7, 4, 7));
+        assert_eq!(a.facing0(), 1, "Gary's field35 initializer (round 43)");
         assert_eq!((a.gender(), a.hobby()), (1, 10));
         assert!(decode_actr(&data[..data.len() - 1]).is_err(), "truncation");
         let mut extra = data.clone();

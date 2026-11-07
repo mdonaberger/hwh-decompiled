@@ -79,13 +79,19 @@ pub const PERSONALITIES: [Personality; 20] = [
 /// fills the voice object from the VOX stream. Proof the sv_PERS_*
 /// names are the svtts rows: each VOX's first override word equals the
 /// row's natural pitch (17/17 distinct rows), and VOX 7's (90,0,150,3)
-/// equal row 2 verbatim. [VERIFY] the literal `GetResource("VOX ", vt−1)`
+/// equal row 2 verbatim. ROUND 41 CORRECTION: the sv_PERS_* constants
+/// decoded straight from the VOX records (`hwh-assets::tables::voices`)
+/// are the PRIMARY truth — the param-inference had vt 15/16 swapped;
+/// byte-truth: vt 15 "nerdy male" = sv_PERS_MILKTOAST = row 17, vt 16
+/// "alien" = sv_PERS_MARTIAN = row 10 (26/26 constant-pinned; the
+/// corpus confirms the 1-BASED vt domain: spans 1..=26, demo Baby =
+/// vt 26, no zeros). [VERIFY] the literal `GetResource("VOX ", vt−1)`
 /// fetch site (BCC ordinal dispatch hides it from byte scans —
 /// structurally forced, 90%).
 #[rustfmt::skip]
 pub const VOX_PERSONALITY: [u8; 26] = [
 //  vt:  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
-        1, 1, 5, 1, 0, 6, 6, 2, 6,12,13, 4,16, 3,10, 9, 9,19,19,18, 1, 2,13, 8, 2,14,
+        1, 1, 5, 1, 0, 6, 6, 2, 6,12,13, 4,16, 3,17,10, 9,19,19,18, 1, 2,13, 8, 2,14,
 ];
 
 /// The HHI voiceType byte → the SoftVoice personality row (0-based, the

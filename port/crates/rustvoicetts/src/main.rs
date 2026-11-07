@@ -21,14 +21,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The Hollywood High demo cast with the game's own voiceTypes
-/// (demo.hhi `voice_type` byte, verbatim) — the vt IS the personality row
-/// (SVSETPERSONALITY takes a 0-based index into the 20-row table).
+/// (demo.hhi `Char:` word 2, verbatim). A voiceType is 1-BASED and
+/// indexes MAIN.RF's VOX table (rounds 40-41) — the personality ROW is
+/// `hwh_tts::voice::vox_personality(vt)`, never the vt itself.
 const CAST: [(&str, i32); 5] = [
-    ("Narrator", 2), // → Large Male
-    ("Gary", 7),     // → Crisp Male
-    ("Lilly", 11),   // → Colossus
-    ("Matt", 5),     // → Mellow Female
-    ("Dr X", 18),    // → Tipsy
+    ("Narrator", 2),  // VOX 1 "female 2"    → row 1 Female
+    ("Gary", 7),      // VOX 6 "mellow male" → row 6 Mellow Male
+    ("Lilly", 11),    // VOX 10 "quivering"  → row 13 Old Woman
+    ("Matt", 5),      // VOX 4 "male"        → row 0 Male
+    ("Dr X", 18),     // VOX 17 "melodic 1"  → row 19 Choir Boy
 ];
 
 const DEFAULT_TEXT: &str = "Hello, is this Lilly? This is Gary.";
@@ -520,12 +521,15 @@ impl eframe::App for RustVoiceApp {
             ui.horizontal(|ui| {
                 ui.label("HH cast:");
                 for (name, vt) in CAST {
-                    let row = PRESETS_WIN16[vt as usize].name;
+                    let row_idx = hwh_tts::voice::vox_personality(vt as u8)
+                        .unwrap_or(0) as usize;
+                    let row = PRESETS_WIN16[row_idx].name;
                     let btn = ui
                         .selectable_label(self.vt == vt, name)
                         .on_hover_text(format!("{name} = vt {vt} → {row}"));
                     if btn.clicked() {
-                        self.select_row(vt);
+                        self.select_row(row_idx as i32);
+                        self.vt = vt;
                     }
                 }
             });

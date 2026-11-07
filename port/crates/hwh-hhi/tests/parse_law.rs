@@ -63,7 +63,7 @@ fn demo_gus_body_type_11() {
     let gus = play.characters().find(|c| c.slot == 1).expect("slot 1");
     assert_eq!(gus.name, "Gus");
     assert_eq!(gus.body_type, 11);
-    assert_eq!(gus.costume, 9);
+    assert_eq!(gus.role, 9, "ROLE 9 = 'student' (round 42)");
 }
 
 #[test]

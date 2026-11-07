@@ -28,7 +28,11 @@ pub struct Character {
     pub voice_type: i32,
     pub pose_group: i32,
     pub reserved: i32,
-    pub costume: i32,
+    /// The character's ROLE id (1..=27 over ROLE; 0 = none) — round 42:
+    /// jjfood/hippie Larry = 11 = "slacker" (the round-8 golden UI pin),
+    /// Tiffanie 15 "whiz kid", JJ 3 "class clown". HHI_FORMAT §2's old
+    /// "costume" name was wrong; the wire field is unchanged.
+    pub role: i32,
     /// Raw token text of all 9 fields (round-trip law).
     pub(crate) tokens_raw: Vec<Vec<u8>>,
     /// Raw line-ending bytes of this record (CRLF in every observed file).
@@ -84,7 +88,7 @@ impl Character {
         let (voice_type, _) = field(5)?;
         let (pose_group, _) = field(6)?;
         let (reserved, _) = field(7)?;
-        let (costume, _) = field(8)?;
+        let (role, _) = field(8)?;
         let (name, name_terminated) = decode_name(tokens[2]);
 
         Ok(Character {
@@ -98,7 +102,7 @@ impl Character {
             voice_type,
             pose_group,
             reserved,
-            costume,
+            role,
             tokens_raw: tokens.iter().map(|t| t.to_vec()).collect(),
             eol,
         })

@@ -180,11 +180,16 @@ fn main() {
         .and_then(|m| cast_db.actrs.get(&m.design))
         .map(|a| a.hobby().saturating_sub(1).clamp(0, 28) as usize)
         .unwrap_or(7);
+    let vox: Vec<hwh_assets::tables::VoxVoice> = assets
+        .rf("MAIN")
+        .ok()
+        .and_then(|rf| hwh_assets::tables::voices(&rf).ok())
+        .unwrap_or_default();
     let voice_label = doc
         .cast
         .first()
-        .and_then(|m| hwh_editor::voice::vox_name(m.voice_type))
-        .unwrap_or("husky male");
+        .and_then(|m| hwh_editor::voice::vox_name(m.voice_type, &vox))
+        .unwrap_or("voice n/a");
     let mini_pair = strip_mini_text(ROLES[10].0, HOBBIES[hobby_idx].2);
     let mini_role = mini_pair.0.as_str();
     let mini_hobby = mini_pair.1.as_str();

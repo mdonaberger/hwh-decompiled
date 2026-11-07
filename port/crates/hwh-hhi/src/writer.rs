@@ -19,7 +19,7 @@
 //   plays = demo.hhi's `[0x00] + [0xF1; 93] + "\r\n"`.
 //
 // Char (HHI_FORMAT.md:71-99, scanf "%s%s%02d%02d%02d%02d%02d%02d%02d%4d"):
-//   `Char: slot display name\0 gender body voice pose reserved costume\r\n`
+//   `Char: slot display name\0 gender body voice pose reserved role\r\n`
 //   plain decimals, name = the escaped token (escape_token + `\0`
 //   terminator), CRLF line ending (every observed record).
 //
@@ -97,7 +97,7 @@ pub const CHAR_FIELDS: [&str; 9] = [
     "voice_type",  // TTS voice profile
     "pose_group",  // default pose group
     "reserved",    // always 0 in the corpus
-    "costume",     // costume/variant index
+    "role",         // the ROLE id (0 = none; ROLE 1..=27)
 ];
 
 /// Default `reserved` (field 7) of every corpus Char record.
@@ -801,7 +801,7 @@ pub struct CharBuilder {
     pub voice_type: i32,
     pub pose_group: i32,
     pub reserved: i32,
-    pub costume: i32,
+    pub role: i32,
 }
 
 impl CharBuilder {
@@ -817,7 +817,7 @@ impl CharBuilder {
         body_type: i32,
         voice_type: i32,
         pose_group: i32,
-        costume: i32,
+        role: i32,
     ) -> CharBuilder {
         CharBuilder {
             slot,
@@ -828,7 +828,7 @@ impl CharBuilder {
             voice_type,
             pose_group,
             reserved: CHAR_RESERVED_DEFAULT,
-            costume,
+            role,
         }
     }
 
@@ -845,7 +845,7 @@ impl CharBuilder {
             voice_type: c.voice_type,
             pose_group: c.pose_group,
             reserved: c.reserved,
-            costume: c.costume,
+            role: c.role,
         })
     }
 
@@ -856,7 +856,7 @@ impl CharBuilder {
     }
 
     /// Canonical bytes: `Char: slot display <name\0> gender body voice
-    /// pose reserved costume\r\n`.
+    /// pose reserved role\r\n`.
     pub fn output(&self) -> Result<Vec<u8>, WriterError> {
         let mut out = Vec::new();
         out.extend_from_slice(b"Char: ");
@@ -880,7 +880,7 @@ impl CharBuilder {
             self.voice_type,
             self.pose_group,
             self.reserved,
-            self.costume,
+            self.role,
         ] {
             out.push(b' ');
             out.extend_from_slice(v.to_string().as_bytes());
@@ -1778,7 +1778,7 @@ mod tests {
                 "voice_type",
                 "pose_group",
                 "reserved",
-                "costume"
+                "role"
             ]
         );
         assert_eq!(MAP_SLOT_FIELDS, ["start", "length", "char_id", "slot_type"]);
