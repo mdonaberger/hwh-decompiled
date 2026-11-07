@@ -18,6 +18,7 @@
 
 pub mod blit;
 pub mod bltd_ui;
+pub mod chrome;
 pub mod compositor;
 pub mod chrome_bands;
 pub mod editor_ui;

@@ -1680,3 +1680,39 @@ The port's pieces composed into one shell: `hwh-editor-gui` gained
 
 Gates: workspace 547/0/29, clippy 0, --nogui OK, demo
 --first-shot-check PASS, --theater-smoke hippie PASS.
+
+## 2026-11-07 round 49 — the src2 campaign, wave 1 (text/script, actor, chrome)
+
+The mandate changes shape: src2 (the byte-identical BCC/TASM
+reconstruction — all three products rebuild to the shipped MD5s) is
+ground truth; subsystems port FROM IT, not from evidence archaeology.
+`port/docs/SRC2-PORT.md` is the campaign ledger (inventory: 337
+modules, 41,406 lines; waves).
+
+Wave 1 ran four lanes; the flash quota killed them mid-flight, the
+orchestrator integrated the salvage (5,624 lines ported, compile-green):
+
+1. `hwh-logic::textlist` (1169 ln) — the text object (ord34, vt 0x1de3),
+   Prop (ord36, JD05FE), the TextList list ops (ord34), and the TextPane
+   clipboard band (NT/NU/NX: copy, paste with the −4 tally quirk,
+   release-all, relink, reload). PaneHost = the Win-ABI seam.
+2. `hwh-logic::script_exec` (372 ln) — ScriptArm/ScriptStep/ScriptCmdExec
+   (0x1130: ST/SO/SB/SX) — the script executor's arm ladder.
+3. `hwh-logic::actor` (2320 ln) — the actor composite: the far-heap model
+   (FarPtr/Far/Heap/Obj), the sprite foundations (SC/SD/PV/FA/FB/FD
+   0x46-class), the actor object (0xbd, every C field at offset, pair66
+   +0x66 / script6a +0x6a included), LQ02D2 create/destroy with the
+   gInstCount refund laws, HE1629 cell ops, KQ0BEB spawn/kill, KX1B5B
+   scene scanner, LS0DB2 BuildCast/PurgeLists/RebuildAll, the LR0A6F
+   access block. Sys = the import seam (~110 slots, every cite kept).
+4. `hwh-host::chrome` (1753 ln) — band 0x10c0 MenuItem family + proxies,
+   0x10e0 menu-base/stage, 0x1158 relay/big-gate/cell-trio, the 16-bit
+   memory model (Heap16/DGROUP), Machine<H: ChromeHost>.
+5. `hwh-logic` bin `roster-probe` — ACTR w12/POSE readout (lane D seed).
+
+Not yet landed (lane D quota-dead): `hwh-logic::roster` (cast-list,
+pose icons, flip — 0x10c8/0x10f8/HH16 0x1030). Coverage tables land
+with the wave-2 rounds; test gates for the ported models next.
+
+Gates: workspace 547/0/29, clippy 0, --nogui OK, demo
+--first-shot-check PASS.

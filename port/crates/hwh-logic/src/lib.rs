@@ -16,6 +16,7 @@
 //
 // Dependency law: workspace siblings only (see Cargo.toml).
 
+pub mod actor;
 pub mod captions;
 pub mod cel_resolution;
 pub mod dispatch;
@@ -23,8 +24,10 @@ pub mod json;
 pub mod mouth;
 pub mod overlay;
 pub mod paras;
+pub mod script_exec;
 pub mod state;
 pub mod thing_vm;
+pub mod textlist;
 pub mod timeline;
 
 pub use captions::{all_pages, page_at};

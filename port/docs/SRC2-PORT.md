@@ -58,15 +58,18 @@ by porting the real code.
 
 ## Waves (owner-priority order)
 
-- **Wave 1** (running): A text/script engine (0x1108+0x1160+0x1130),
-  B actor composite (0x10e8+0x1110+0x1138+sprite),
-  C chrome/menus (0x10c0+0x10e0+0x1158+HH16 0x1058),
-  D cast roster/pose icons/flip (0x10c8+0x10f8+HH16 0x1030+0x10d8).
-- **Wave 2**: engine core 0x10d0 + command 0x1188 + world/thing
-  (0x1120+0x10f0+0x1180); GUI integration against wave-1 laws
-  (one owner, all chrome wired to the ported subsystems).
-- **Wave 3**: remaining bands to full coverage; the coverage table
-  closed with zero unmapped functions.
+- **Wave 1** (landed 2026-11-07; the flash quota killed the lanes mid-flight
+  and the orchestrator integrated the salvage): A textlist + script_exec
+  (0x1108+0x1160+0x1130), B actor (0x10e8+0x1110+0x1138+sprite), C chrome
+  (0x10c0+0x10e0+0x1158+HH16 0x1058) — 5,624 lines in-tree. D roster
+  relaunched. Test gates + coverage tables land with wave-2 rounds.
+- **Wave 2** (running): D cast roster/pose icons/flip
+  (0x10c8+0x10f8+HH16 0x1030+FD07BA); GUI integration — the script pane
+  driven by the textlist laws (typing, cursor), pose icons/flip from
+  roster; test gates over the wave-1 models (mock Sys/ChromeHost hosts).
+- **Wave 3**: engine core 0x10d0 + command 0x1188 + world/thing
+  (0x1120+0x10f0+0x1180); remaining bands to full coverage, the coverage
+  table closed with zero unmapped functions.
 
 ## Coverage tables
 
