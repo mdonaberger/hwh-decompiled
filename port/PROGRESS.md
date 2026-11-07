@@ -1094,3 +1094,16 @@ signed semantics, 20-entry table at data 0x3674), encode 3-char key.
 Verified end-to-end (C K G 3 → G F G D → unlocked). Handshake doc
 §12; the lane is complete end-to-end.
 Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 34 — the intro-timing reframe
+
+HH16.EXE's import census (same tooling as the unlock lane): NO
+USER!9 SetTimer by ordinal; USER by-ordinals are the dialog/draw
+set; KERNEL carries the allocator cluster + file + profile APIs.
+Combined with prefs.ini's "Main Activity" (the opening ACTIVITY the
+engine loads), the intro's pacing is likely ACTIVITY-driven — the
+splash + credits roll drawn through the .hhi play pipeline,
+audio-paced by the SVTTS narration law — NOT a fixed timer. The
+6fps mp4 stands [VERIFY]; the decisive test is a timed VM capture
+of the startup, or reading the opening-activity load path in
+MAIN16. Gates: 515/0/29, clippy 0 (docs-only).
