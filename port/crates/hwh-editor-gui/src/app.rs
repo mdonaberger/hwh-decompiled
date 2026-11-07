@@ -71,9 +71,11 @@ pub struct EditorApp {
     /// chrome's text area; committed through `PlayDoc::set_title`).
     pub title_edit: String,
     pub editor_ui: Option<EditorUi>,
-    pub font_sans: Option<hwh_assets::GlyphAtlas>,
-    pub font_serif: Option<hwh_assets::GlyphAtlas>,
-    pub font_mini: Option<hwh_assets::GlyphAtlas>,
+    // The embedded font corpus (hwh-assets::faces) — the GUI formerly
+    // read these from the gitignored golden/ tree at runtime.
+    pub font_sans: &'static hwh_assets::GlyphAtlas,
+    pub font_serif: &'static hwh_assets::GlyphAtlas,
+    pub font_mini: &'static hwh_assets::GlyphAtlas,
     /// Picker thumbnails (owned cels; the state borrows them per frame).
     pub scene_thumbs: Vec<Option<hwh_assets::Im08Image>>,
     pub char_thumbs: Vec<Option<hwh_assets::Im08Image>>,
@@ -116,9 +118,9 @@ impl EditorApp {
             chrome_menu: None,
             title_edit: String::new(),
             editor_ui: None,
-            font_sans: None,
-            font_serif: None,
-            font_mini: None,
+            font_sans: hwh_assets::faces::Face::Helv.atlas(),
+            font_serif: hwh_assets::faces::Face::Times.atlas(),
+            font_mini: hwh_assets::faces::Face::Mini.atlas(),
             scene_thumbs: Vec::new(),
             char_thumbs: Vec::new(),
             pose_thumbs: Vec::new(),
@@ -169,20 +171,6 @@ impl EditorApp {
                         self.error.get_or_insert_with(|| format!("editor chrome: {e}"));
                     }
                 }
-            }
-        }
-        if self.font_sans.is_none() {
-            if let Some(root) = self.root.clone() {
-                let load = |name: &str| -> Option<hwh_assets::GlyphAtlas> {
-                    let bytes = std::fs::read(
-                        root.join("golden/macos9/sessions/original-bioclass/font").join(name),
-                    )
-                    .ok()?;
-                    hwh_assets::GlyphAtlas::decode(&bytes).ok()
-                };
-                self.font_sans = load("font-helv13-s090.bin");
-                self.font_serif = load("font.bin");
-                self.font_mini = load("font-comicsans-10px.bin");
             }
         }
     }
@@ -833,11 +821,7 @@ impl EditorApp {
     /// The script pane's page geometry (fit, total) under the serif atlas.
     fn script_page(&self) -> (usize, usize) {
         let len = self.doc.script.len();
-        let fit = self
-            .font_serif
-            .as_ref()
-            .map(|s| hwh_host::editor_ui::script_fit(&self.chrome_lines(), s))
-            .unwrap_or(6);
+        let fit = hwh_host::editor_ui::script_fit(&self.chrome_lines(), self.font_serif);
         (fit.min(len), len)
     }
 
@@ -1043,11 +1027,7 @@ impl EditorApp {
         self.ensure_assets();
         let Some(assets) = self.assets.as_ref() else { return };
         let Some(ui) = self.editor_ui.as_ref() else { return };
-        let (Some(sans), Some(serif), Some(mini)) =
-            (self.font_sans.as_ref(), self.font_serif.as_ref(), self.font_mini.as_ref())
-        else {
-            return;
-        };
+        let (sans, serif, mini) = (self.font_sans, self.font_serif, self.font_mini);
         // Thumbnails: the picker rows re-resolve when their SUBJECT moves
         // (the scene row's decade, the palette's seven portrait slots, the
         // SELECTED member's four poses) — never frozen on stale art.

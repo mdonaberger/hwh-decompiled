@@ -925,3 +925,15 @@ helv13-s090) + three partials. GlyphAtlas::decode now also accepts
 the older tail-less advance format (7 of 11 bins had no advances).
 fonts/comic-sans-10px.otf documented as the traced outline fallback.
 Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 21 — the font corpus embedded (Face map)
+
+hwh-assets::faces: the ten session bins embedded in-crate behind a
+Face enum (Times / Mini / HelvBold×4 sizes / Helv / SystemWide /
+System / EditorPartial), each face an atlas() away — LazyLock corpus,
+decode validated once. The GUI no longer reads golden/ at runtime
+(app.rs's font_sans/serif/mini are &'static atlases from the enum):
+the port now runs without the capture tree. Corpus coverage pinned by
+a new test (95×7, 94/74/25 partials; the Times carve equals the
+frozen font.bin). Full-frame A/B unchanged post-cutover (6343,
+bit-stable). Gates: workspace 515/0/29, clippy 0.
