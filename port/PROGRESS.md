@@ -55,8 +55,12 @@ decomp FUN id (per-binary: `FUN_10f0_*`/`10f8_*`/`1098_*`/`10e0_*` = HH16.EXE;
 | — (the voice/profile model: 20 personalities) | — | **binary truth**: svtts.dll personality records @file 0x16380 (20 × 0x48 B), names @0x17b1a, SVGetErrorText strings @0x17bd4, version stamp @0x17ebc ("Theatrix Interactive / October 21, 1995", Creative Labs evaluation build) | `hwh-tts::voice::{PERSONALITIES, Personality, ERROR_TEXTS, VERSION_*}` | ported (20×35 param words golden-diffed against the binary, 0 mismatches; word semantics [VERIFY] and marked) |
 | — (engine protocol spec + cache-key law + tick law) | — (the port's seam: PLAN.md §Architecture subprocess doctrine; hwh-app voice.rs is the one-shot form) | hwh-tts/src/protocol.rs module docs (the session form, normative); duration law = snd.rs frames_to_ticks | `hwh-tts::{protocol::{Request, Response, cache_key, validate_wav, response_is_consistent}, duration::frames_to_ticks}` + bin `svtts-proto` (serve / --self-check / --exports) | ported (22/22 tests green incl. SHA-256 NIST vectors + 700-word personality diff; `--self-check` rc 0; live serve smoke: 1 request → 71 ticks + 104 414 B canonical WAV) |
 | — (SV synthesis submodule: presets + SVSet* model + engine skeleton) | svtts/src/common/{sv_engine_params.hpp,sv_settings.hpp,sv_voices.hpp,sv_synth.cpp} (MIT wrapper probing constants) + svtts.dll seg1:0xcdf4/0xc580 (SVSETPERSONALITY 0..0x13, 0x48-stride copier) | **L6 law**: evidence/L6-sv-tables.md §A (Win16 presets, THE target) + §B (1998 Win32 reference_1998) + MIT ids 1–15, domains (rate 20..500 nat 150, pitch 10..2000, f0range 0..500, vowel 20..100..300, breath −60..+20, roughness 0..500), personality-first reset (sv_synth.cpp:107-112) | `hwh-tts::sv::{presets::{PersonalityPreset, PRESETS_WIN16, reference_1998}, param::{ParamId, EngineParams, scalers, domains}, engine::{SvEngine, PhonemeSource, FrameSource, SynthAudio, VoiceSpec, VoiceEngine}}` | ported (byte-fidelity vs L5's 700-word binary dump 0 mismatches; round-trip + §A/§B spot gates; 48/48 `cargo test -p hwh-tts`; engine = `test_only_duration=<ms>` sentinel silence at 11025 Hz + honest errors on real text — NO fake audio law; extractor `extract_phonemes.py` → org evidence L7-sv-phoneme-tables.txt, rule text 45/45 identical SVENG32↔svtts.dll seg4) |
+| — (SCNE scene-descriptor resource + the row↔art decade law) | — (annotation absent; loader located @ MAIN16 `10f0:04c1`) | **binary truth**: port/docs/INTRO-LANE.md §4 (52-record corpus sweep; the +2 block law + the len2-in-block1 overlap quirk; scene 9 "nowhere"; the op-18 → row+24 mapping name-corroborated: bioclass 36 → "classroom") | `hwh-assets::scene::{SceneRecord, decode}` + tests/scene.rs | ported (52/52 exact consumption; ambience/flag census; per-row Im08-decade cross-check; jungle 30 override pinned) |
+| playback applier, ops 8/12/14 semantics (parser arms + record readers, relocation-resolved) | — | **binary truth**: MAIN16 seg-8 dispatch `1038:080d`/table `0xf7c`; op-12 reader `1090:1219` (talk-state toggle: `if +0x48==2 →1 else →2`), records 0x4a B @class 0x124f→`1090:0c06`; op-14 0x49 B @class 0x1a2e→`1180:132a`; corpus: op-12 rides speech boundaries (88), op-14 philned ×6 | `hwh-logic::timeline::TimelineEvent::Opaque` (docs carry the law; no dispatch — redundant with the pose+50 arm) + HHI_FORMAT.md §4 opaque table + serializer-band vocabulary | ported (binary-pinned; census test provenance upgraded) |
+| — (the activity data tables: ROLE/HBBY/MOOD/VOX) | — (annotation absent; the fourcc chain cites them — rf.rs) | **binary truth**: MAIN.RF corpus (ROLE 27, HBBY 29, MOOD 20, VOX 26; the chained-block law = SCNE's +2/overlap family; ROLE/HBBY = singular+plural+gerund + related-id; VOX = display name + sv_PERS_* + 6 SVSet* params + Macintalk fallback tail) | `hwh-assets::tables::{roles, hobbies, moods, voices}` + tests/tables.rs | ported (102/102 exact; VOX corrects the voiceType law: vt indexes VOX 0..=25 — vt 7 "husky male"/LARGEMALE rate 150, vt 5 "whispering", vt 11 "booming"; the editor picker rewire is the follow-up) |
+| — (STR# word banks + spot/spt# hotspots + the Char ROLE law) | — | **binary truth**: MAIN.RF corpus (STR# 1108/1108 = u16be count + pascal strings; spot = self-len + 4×i16be stage rects, MAIN 0..9, SCENES carry none — the f6=256 grid reading corrected; Char word6 = ROLE id: Larry 11 "slacker" golden-pinned, Tiffanie 15 "whiz kid") | `hwh-assets::tables::{str_lists, spots, spot_lists}` + `hwh-hhi::Character::role` (renamed from costume; wire unchanged) + resolve_design cascade fix + gates in tables.rs/voice_vox.rs | ported (531/0/29; HHI_FORMAT §2 field 8 corrected) |
 
-Count: 48 rows (1 new this ticket — the sv synthesis submodule row). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
+Count: 53 rows (sndF + the facing0/default-role laws new in round 43 — see round 43's entry; the sndF row rides the round-42 table row's family). Suite gates: `cargo test -p hwh-assets --release` 6/6 green;
 sweep `images 10972/10972  sounds 915/915  text 2910/2910` mismatches 0;
 `P0 SELF-CHECK PASS`; screenshot `/tmp/p0-scene.png`;
 `cargo test -p hwh-hhi --release` 22/22 green (6 suites);
@@ -1145,3 +1149,321 @@ confirmed no VM capture ever caught the intro (both sessions start
 at the play window) and no bake regression on scrolled surfaces
 (text wraps before x509; the bake zone is content-free white).
 Gates: 516/0/29, clippy 0.
+
+## 2026-11-07 round 37 — the intro lane: activities are script DLLs, the scene-record law landed
+
+The MAIN16 roll-loop read (round 35's named decisive test) ran as a full
+NE disassembly lane; the roll's pacing constant did NOT surface (exhaustive
+scans: 20/56/75 immediate pairs, id-run tables, fourcc push sites in both
+binaries — the band is code-unreferenced), but the architecture around it
+cracked open and landed (port/docs/INTRO-LANE.md, every claim byte-cited):
+
+1. ACTIVITIES ARE SCRIPT DLLs. HH16 @0x71d54..0x721cc: PlayScript /
+   LoadScript / `_SCRIPTMAIN` / GetScriptMainProc / CheckScriptApi /
+   "Main Activity" — prefs.ini `Main Activity=main` loads MAIN16.DLL AS
+   THE OPENING ACTIVITY; UNMAIN16.DLL exports `_SCRIPTMAIN` too (ord 2 →
+   seg2:56; UNLOCK's own activity). The ABI handshake (MAIN16
+   seg2:1e00): apiVersion 0x6a, engineApiSize 0x5c4, scriptApiSize 0x7c,
+   the engine api pointer lands at DGROUP 0x4f0c (the vtable every engine
+   call rides). The intro is the activity's own startup code.
+2. MAIN.RF = the activity's resfile; its lone SCNE 9 = "nowhere"
+   (grid 34×28, zero geometry) — THE SPLASH CEL 9 IS SCENE 9's BACKDROP.
+   The credits cels 20..75 = MAIN.RF's Im08 row-decades 2..7, inside the
+   Narrator's design-0 band; no ACTN walks them (corpus ACTN = designs
+   1..10 only), and the boot's preloaded high snd bands (10999..15999,
+   19000/1, 22999/23000, MAIN16 seg31 @0xbb5..0xe8a) are absent from
+   every shipped SOUND RF — the roll's driver never shipped on this CD.
+3. THE SCENE-RECORD LAW (`hwh-assets::scene` + tests/scene.rs, 52/52
+   exact): head 8×u16BE + two +2-law string blocks (len2 lives INSIDE
+   block1's tail — the overlap quirk, same law family as the ACTN verbs)
+   + a 3-word raw tail. Census: field6=256 ⟺ has-spots (0 for the four
+   special SCENES3 rows 63..66: eye of the storm / comic strip / time
+   tunnel / silent movie, ambience 0), ambience 1511..1562 elsewhere.
+   THE +24 LAW IS NOW NAME-CORROBORATED: bioclass op-18 36 → row 60
+   "classroom" (a biology class!), demo 14 → "living room", 11 →
+   "bathroom", 12 → "arcade", 20 → "school locker"; rows 67+ absent by
+   construction (the 67/68 specials). One override pinned: SCENES1
+   resource 15 "jungle" declares scene_number 30 (data, not an address —
+   nothing exists at 30; art stays 150..153 under the loader's same-si
+   law, MAIN16 `10f0:04c1`).
+4. The .hhi op-record builder dispatch located (MAIN16 seg8: 19-entry
+   jump table @0xf7c; per-op token-record sizes 70..104 B, ops 6/8/10/11
+   sharing a generic arm) — the parse-side twin of the ACTN runner the
+   port already carries.
+
+The roll pacing stays [VERIFY] with the tension now explicit: the ACTN
+cel-hold law (6 ticks → 5 fps) vs the owner's mp4 reading (6 fps → 5
+ticks); intro.rs's header carries the narrowed evidence state.
+Gates: workspace 522/0/29 (516 prior + 6 SCNE), clippy 0, demo
+--first-shot-check PASS.
+
+## 2026-11-07 round 38 — the font rulings, the intro pacing pin
+
+The owner's two rulings, landed with one correction en route:
+
+1. THE INTRO PACING (INTRO-LANE.md §7): "trust the 6 fps reading" —
+   the credits roll advances every 5 ticks under the 30 Hz law
+   (56 cels × 5 = 280 ticks; whole intro 352 ticks incl. the [VERIFY]
+   2.4 s splash). `hwh-app --example intro` now renders one frame per
+   tick at a 30 fps mux (was 10 fps with invented dwell); its --out
+   arg parsing fixed (nth(1) grabbed the flag itself).
+
+2. THE FONT LAW (FONT-LAW.md §5 v3): the owner supplied
+   `fonts/Marker Felt.ttf` and corrected the round-24 strip inference —
+   the CAPTION/TEXT font is NOT MarkerFelt but "something with serifs,
+   related to Times" (= the frozen font.bin, extracted from the
+   original's own session, under the natural tnr14_adv pen — the
+   standing law, now owner-confirmed). MarkerFeltThin-Plain @0x8f64c is
+   the TEXT OVERLAY feature's font. LANDED for the overlay face: the
+   real-font atlas `font-markerfelt-capline.bin` regenerated (95
+   glyphs, 10,114 B, sha256 bc36325d…; gen_markerfelt_atlas.py — size
+   14 strip-measured: the capline_00 sentence advances 313.1 px vs the
+   strip's 314 px ink width; hmtx advances; baseline band row 12),
+   retiring the round-24 38-glyph carve. An intermediate MarkerFelt-
+   as-caption cutover was fully REVERTED on the owner's correction
+   (draw_caption/paging/resolve paths and every test pin restored —
+   the serif law was already right); the glyph_atlas module header's
+   stale "comic is the loaded caption face" wave-2 note corrected.
+   En-route discovery kept on record: the round-24 carve's garbled A/B
+   render was the carve's advance-less bin under the TNR pen, not a
+   draw-law bug. Overlay atlas proof:
+   readouts/caption-markerfelt-v3-vs-original.png (same letterforms,
+   ink 324 vs 328 px on a 313 px line); caption_ab example reframed as
+   the overlay-face evidence.
+
+Gates: workspace 522/0/29 (unchanged counts; pins restored), clippy 0,
+demo --first-shot-check PASS.
+
+Addendum (same session, after the owner's follow-up): the caption face
+is now LANDED as Times New Roman 14 (FONT-LAW.md §5 v4) — the owner's
+"probably something like Garamond or Times", corroborated by the
+session's own extracted glyph masks (two-story serif 'a') and a serif
+width-fit (TNR-14 1.8% vs Georgia 3.8%). ROOT-CAUSE FIND: the frozen
+font.bin's GLYPH bits are a casual single-story face despite the
+times14 filename (the pen was always right; the glyph plane was
+wrong) — the embedded font-times14.bin replaces it in the loader
+(font.bin stays untouched). En-route corrections this session: the
+MarkerFelt-as-caption reading was wrong twice over (MarkerFeltThin is
+the TEXT OVERLAY face; the round-24 strips-are-felt-pen inference was
+an AA-bloom misread — the strips are the two-story serif). Evidence:
+readouts/caption-face-ab.png (three pairs, family/width/x-height
+match; the original reads slightly heavier [VERIFY]), plus the new
+caption-serif renders replacing the comic/marker-only readouts the
+owner flagged. Gates: workspace 522/0/29, clippy 0 (incl. examples),
+demo --first-shot-check PASS.
+
+Owner confirmation (same session): "that's the exact font!" — Times
+New Roman 14 is THE caption face, owner-verified; the heavier-stroke
+[VERIFY] was the capture's AA bloom, retired. The caption font law is
+CLOSED. Gates: unchanged (docs-only).
+
+## 2026-11-07 round 39 — ops 12/14 pinned: the talk-state toggle
+
+The last opaque ops cracked via the round-37 tooling (NE per-segment
+relocation tables, the unlock lane's record law applied to MAIN16):
+
+1. THE PARSER (round 37's find, now fully resolved): MAIN16 seg 8's
+   19-entry dispatch (1038:080d, table 0xf7c) — per-op record sizes
+   70..104 B, ops 6/8/10/11 sharing a generic arm. Resolving the arms'
+   relocation-fixed far calls pins each op's field readers.
+2. OP 12 = THE PER-SLOT TALK-STATE TOGGLE. Reader 1090:1219 is
+   literally `if (rec+0x48)==2 → 1 else → 2` — a flip per occurrence;
+   the serializer writes the NEW state (args (slot, 1|2)). The records:
+   0x4a B, class vtable @seg19 zone 0x124f → 1090:0c06. Corpus
+   behavior corroborates: every instance rides the SPEECH boundaries of
+   the speaking slot — state 1 immediately after `<< 7 slot >>`, state 2
+   at para close (philned 60, jjfood 17, Brndead 7, hippie 4 = the
+   pinned 88). The port dispatches NOTHING on it, correctly: the
+   talking-pose cel arm (pose+50 ⇔ field37≠field35, golden-validated)
+   derives the same state from the para window — redundant laws.
+3. OP 14 = an action-band flag record (0x49 B, class @seg49 zone
+   0x1a2e → 1180:132a — the segment after the ActionSequence band);
+   args (1, 0|1), philned-only ×6. Consumer not derived; retained
+   verbatim.
+4. The serializer band mapped (MAIN16 seg 57 @0x8c400..0x8f000): the
+   editor recorders' direction-word vocabulary beside their formats —
+   enter/exit left/right, become visible/invisible, 'pause' (the
+   ParaToken 2-arg), ' moves' (4-arg = op 3), ' looks ' (3-arg = op 2),
+   'enters from offstage L/R' (5-arg = op 18), MX:/SFX: channels.
+   Landed in HHI_FORMAT.md §4 (the opaque table replaces the
+   "not covered" note).
+
+Landed as docs + provenance (timeline.rs Opaque law, corpus census
+comment, HHI_FORMAT §4, ledger row 50) — no dispatch change (nothing
+was falsified; the passthrough was already corpus-correct).
+Gates: workspace 522/0/29, clippy 0, demo --first-shot-check PASS.
+
+## 2026-11-07 round 40 — the activity data tables: ROLE/HBBY/MOOD/VOX
+
+The last undecoded MAIN.RF fourccs, cracked with the round-37 string-block
+law (the +2/overlap chain family, now THREE independent carriers: SCNE,
+ACTN verbs, and these tables):
+
+1. THE GRAMMAR: ROLE/HBBY = THREE chained blocks (singular, plural,
+   GERUND — the idea generator's word forms, exactly the
+   RoleVerbing/HobbyVerbing string-table names found in round 39's
+   serializer band) + a u16 related-id tail (ROLE 6 parent→12 class
+   bully, 26 teacher→21 prom queen; HBBY 2→12, 6→24, 12→25, 13→4,
+   28→23 — the idea generator's pairings). MOOD = one block + a
+   zero tail. All 76 records consume exactly.
+2. VOX (26 rows, ids 0..25) = THE VOICE-TYPE TABLE, and it CORRECTS a
+   port law: a `Char:` voiceType indexes VOX, not the svtts
+   personality table — each row carries the display name, the
+   `sv_PERS_*` constant, 6 SVSet* param words (w1 = rate %: 100
+   natural, 150 large-male, 65 fast-talking), and the Macintalk
+   fallback-voice list (Junior/Ralph/Boris, 'mtk3'/'mtk2'). The demo
+   cast reads: Narrator vt 2 "mellow female", Gary vt 7 "husky male"
+   (LARGEMALE, rate 150 — the editor picker's "Crisp Male" label was
+   the personality-index misread), Matt vt 5 "whispering", Lilly vt 11
+   "booming" (GIANTMALE), Dr X vt 18 "melodic 2" (CHOIRBOY).
+3. Round 8's metadata pins now data-carried: Larry's hobby gerund
+   "drinking espresso" = HBBY 7; the golden's "slacker" = ROLE 11.
+   (The ROLE shown in the editor is NOT an ACTR field — w11 ∈ {1,2}
+   is not an id; its source stays open.)
+
+Landed: `hwh-assets::tables` + 4 gates (102/102 exact). Follow-up
+ticketed: rewire `hwh-editor::voice::vox_name` (and the rustvoicetts
+cast row) to the VOX table.
+Gates: workspace 526/0/29 (522 + 4), clippy 0, demo --first-shot-check
+PASS.
+
+## 2026-11-07 round 41 — the VOX rewire: voiceType law closed end-to-end
+
+Round 40's follow-up, landed with one real correction en route:
+
+1. THE BASE LAW (corpus-pinned): a `Char:` voiceType is 1-BASED over
+   the VOX table — vt spans 1..=26 across every play, demo's Baby
+   carries vt 26, and no play uses 0. Round 40's comment had misread
+   Gary's vt 7 as 0-based ("husky male" is GUS's row, vt 8); under the
+   law: Narrator 2 "female 2", Gary 7 "mellow male", Lilly 11
+   "quivering", Matt 5 "male", Gus 8 "husky male", Baby 26 "weird 4"
+   (Munchkin — a semantic bullseye).
+2. THE L5 TABLE CORRECTED: hwh_tts::voice::VOX_PERSONALITY's
+   param-inference had vt 15/16 swapped — the sv_PERS_* constants
+   decoded straight from the VOX records are the primary truth
+   (vt 15 "nerdy male" = sv_PERS_MILKTOAST = row 17, vt 16 "alien" =
+   sv_PERS_MARTIAN = row 10). Rows fixed; 26/26 now constant-pinned by
+   the new bridge gate (hwh-editor/tests/voice_vox.rs — the only crate
+   seeing both tables under the dep policy).
+3. CONSUMERS REWIRED: hwh-editor::voice is now the VOX law
+   (vox_name(vt, table), 1-based; the old personality-index
+   vox_name/vox_names deleted); the editor GUI loads the table once in
+   ensure_assets and the profile panel + editor_ab show the game's own
+   display names; rustvoicetts's HH cast row selects through
+   vox_personality (the personality ROW, never the vt — the old code
+   drove playback through the wrong index) with corrected labels.
+
+Gates: workspace 528/0/29 (526 + 2 bridge tests; vox_picker re-pinned
+to the law), clippy 0 incl. examples, demo --first-shot-check PASS.
+
+## 2026-11-07 round 42 — hotspots, STR# word banks, and THE ROLE LAW
+
+Parallel round (agent lane partially broken: the text scouts lack model
+config — their lanes run directly; the vision QA agent delivered):
+
+1. THE ROLE LAW (the round-8 [VERIFY] closed): the `Char:` block's LAST
+   word is the **ROLE id** (1..=27 over ROLE; 0 = none) — NOT "costume"
+   (the old field name, HHI_FORMAT §2 corrected). Evidence: jjfood AND
+   hippie Larry = 11 = "slacker" (the editor's golden-observed role),
+   Tiffanie 15 "whiz kid", JJ 3 "class clown", Gus 9 "student",
+   Lucille 2 "cheerleader". The ACTR row carries NO role (w11 ∈ {1,2}),
+   and no per-character hobby exists in Char: — the editor's hobby
+   display is the ACTR default (round 8's reading confirmed).
+   hwh-hhi's field renamed costume → role (wire unchanged);
+   resolve_design's identity cascade dropped the role-vs-ACTR-costume
+   arms (wrong data — arms now (body,voice,poseGroup) → (body,voice) →
+   name → body). Cross-ref gate: hwh-editor/tests/voice_vox.rs.
+2. STR# CRACKED (the idea generator's word banks): classic Mac STR#
+   (u16be count + pascal strings) — 1108/1108 lists in MAIN.RF parse
+   exactly (969 content, 139 empty), ids 1010..5224. Landed
+   `tables::str_lists` + census/semantic gates (SETTINGObject 4493,
+   the plurals bank 5224).
+3. HOTSPOTS decoded: `spot` = u16be self-length + 4×i16be stage-space
+   rects (MAIN 0..9 tile the stage: left/right halves, top/bottom
+   bands; degenerate placeholders); `spt#` = u8 count + BE ids (0 =
+   all ten; 1 = {1,2,3,4,5,7}). FALSIFICATION: the SCENES RFs carry NO
+   spot/spt# — round 40's "field6=256 ⟺ has spot RESOURCES" reading
+   corrected to "has a hotspot GRID (engine-computed)" in scene.rs.
+4. VISION QA (the readouts sweep): caption-face-ab PASS (family/widths
+   align), caption-serif PASS, strip-word crops corroborate the
+   Times-class serif, fontsheet PASS. One STALE CITATION fixed:
+   caption-markerfelt-v3-vs-original.png re-doc'd as a FAMILY CONTRAST
+   exhibit (the strip was never felt-pen) — FONT-LAW §5 v3 note
+   corrected. unlock-screen's rough layout is the known round-17
+   first-pass state, no regression.
+
+Gates: workspace 531/0/29 (528 + hotspot/STR# gates), clippy 0 incl.
+examples, demo --first-shot-check PASS.
+
+## 2026-11-07 round 43 — sndF cracked, the w12 facing law, agent lanes
+
+Parallel round (2 agents delivered: IntroQA vision + W11Hunt task; the
+sndF/BLTd lanes run directly):
+
+1. SNDF CRACKED — the last undecoded MAIN.RF fourcc family (14 records,
+   ids 0..13, the SFX picker's own data): family block (+2 law, tail =
+   the CHAINED u16be count) + per entry a +2-law name block whose TAIL
+   2 BYTES are the CHAINED u16be snd id — everything chains (the hexdump
+   law; eyeball parsing failed three times on this one). 14/14 exact;
+   the last Animals entry is a ("", 0) terminator. THE BAND FINDING: the
+   Setting Sounds family (id 11: arcade, bathroom, …) carries the
+   AMBIENCE band 1511..1566 — the same ids the SCNE records' ambience
+   field uses — and that band NEVER SHIPPED in SOUND1..5 (corpus
+   101..1465), consistent with round 37's absent high bands. Landed
+   `tables::snd_families` + gates.
+2. THE W12 LAW (W11Hunt agent, asm-grounded): ACTR word 11 = the DB
+   initializer of actor-token field35 — the plain-vs-+50-mirror band
+   selector (`ActorTokenInit` copies DB+0x1e → tok; the sole consumer
+   is the port's own `+50 ⇔ field37≠field35` cel law; ACTORS1 authored
+   10/10 as the POSE-facing complement: POSE.facing + w12 = 3). It
+   never surfaces in staged draws (staging writes field35 first —
+   golden-proven: Gary stages unflipped despite w12=1). `Actr::facing0`
+   landed.
+3. THE DEFAULT-ROLE LAW (W11Hunt side-find): ACTR word 7 = the design's
+   DEFAULT ROLE (demo.hhi's Char blocks copy it verbatim 12/12 — Gus 9
+   student, Gary 7 rock star); `Actr::default_role` landed (renamed
+   from the mislabeled costume()). The .hhi role stays the kid's
+   AUTHORED choice (round 42 law unchanged; the story plays' roles
+   diverge from the defaults). Role/gender/variant-family hypotheses for
+   w12 refuted on the full corpus (report tables on file).
+4. INTRO QA (vision agent): the round-38 render PASSES — splash clean,
+   credits geometry stable across f72..f350, adjacent cels differ as
+   expected; one doc nuance: the tagline lives on the FIRST CREDITS
+   CARD, not the splash cel (intro.rs header note updated by evidence).
+5. BLTd reconnaissance: MAIN.RF's 14 BLTd records are a 32-bit item-list
+   format (NOT UNMAIN's 16-bit layout) — BLTd 204 carries the Character
+   Profile dialog's own labels (Cancel/Name:/Role:/Hobby:/Voice:/Speak)
+   and window rects. A fresh decode lane, ticketed.
+
+Gates: workspace 532/0/29 (sndF gates new), clippy 0, demo
+--first-shot-check PASS.
+
+## 2026-11-07 round 44 — the BLTd header law landed (session-recovered)
+
+The machine crashed mid-round; this round was reconstructed from the
+session transcript + a fresh raw re-derivation (same conclusions):
+
+1. THE HEADER LAW (corpus-locked 14/14, `bltd.rs`): u32be type tag = 20
+   @+0; u16be item COUNT @+4 (130→2 … 204→12); u16be zero pad @+6;
+   i16 dialog rect (top,left,bottom,right) @+8 — the two alerts place
+   it explicitly (130: 93,62,197,450; 211: same but bottom 217), every
+   editor dialog 200..211 carries (0,0,h,w) = auto-placed.
+2. THE FIXED-HEAD LAW: item 0's label ALWAYS starts at +0x40 (u16be
+   strlen at +0x3e, MacRoman bytes, NO NUL). Proof: count==1 records
+   consume exactly (BLTd 200 = 66 B = 0x40 + 2 "21").
+3. Corpus notes: BLTd 130 ≡ 211 (identical 122-B "Click OK please."
+   alert, two authored heights); count exceeds the label census where
+   unlabeled items exist (204: 12 items / 9 labels — the profile's edit
+   fields); BLTd 208's title menu is ONE label with embedded 0x02..0x0a
+   separators ("BTitle on screen\2 Seconds\4 …\10 Seconds" — the
+   2/4/6/8/10-seconds duration menu).
+4. QA closure: TheaterQA's "backdrop reads as a lab" flag is CORRECT
+   behavior — hwh-scene intentionally paints cel 140 = SCENES row 14
+   "mad scientist's lab"; the demo play's living room is row 38/cel 380
+   under the +24 law (hwh-scene.rs header note, round 42).
+5. RoleConv agent lane: died to an eval-kernel stall before delivery
+   (no land); the round-43 role laws (w7 default role, w12 facing) were
+   already asm-grounded via W11Hunt — no loss.
+
+Gates: workspace 534/0/29 (BLTd inventory + rejection gates new),
+clippy 0, demo --first-shot-check PASS.
