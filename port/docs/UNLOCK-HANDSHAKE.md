@@ -231,7 +231,29 @@ the text-drawing API, 157/232 text metrics, 32/33 BeginPaint/
 EndPaint clusters) — seg 34's OK handler is where the key check
 lives, now cleanly scoped as the final read.
 
-## 12. Port obligations (what we should mirror)
+## 12. The keygen law — CLOSED (in-repo, VM-verified)
+
+The key-validation arithmetic is NOT in UNLOCK.EXE at all: **UNLOCK
+is the DDE launcher** — the registration dialog and the math live in
+**MAIN16.DLL segment 51** (dialog handler at 0x0E8C). The complete
+law is reversed and end-to-end verified in `keygen/` (keygen.py +
+KEYGEN.md; the earlier session's VM run: challenge "C K G 3" → key
+"G F G D" → OK → philned.hhi opened with no refusal):
+
+1. Alphabet `2BCD3FGH4JKLMN5PQRST67W8YZ` (no vowels, no 0/1/9);
+2. Decode the 4-char challenge (first char = LEAST significant) to
+   a 32-bit int (seg51+0x1215);
+3. Hash: `i = n % 20; r = (tbl[i].mult * n) / tbl[i].div; r &=
+   0xFFFF` — x86 signed imul/idiv semantics (seg51+0x10C2; the 20-
+   entry mult/div table at data 0x3674);
+4. Encode the 16-bit result as 3 chars (seg51+0x114D).
+
+The rediscovery trail (this doc's §5–§11) independently re-cracked
+the same NE relocation technique the keygen work used, and mapped
+UNLOCK's screen/dialog/speech systems — the port obligation set
+below stands; the keygen itself needs no further work.
+
+## 13. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

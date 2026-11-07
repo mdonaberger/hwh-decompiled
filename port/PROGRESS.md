@@ -1082,3 +1082,15 @@ getter x50, EndDialog x12, 135/136 the int/text getters) and seg 38
 check lives in seg 34's OK handler — cleanly scoped as the final
 read of the lane. Handshake doc §11.
 Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 33 — the unlock lane CLOSED (the keygen law)
+
+The key-validation arithmetic found already reversed and VM-verified
+in-repo (keygen/): UNLOCK.EXE is only the DDE LAUNCHER — the dialog
++ math live in MAIN16.DLL segment 51 (handler 0x0E8C). The law:
+alphabet '2BCD3FGH4JKLMN5PQRST67W8YZ', decode challenge (first char
+= least significant) to u32, hash n%20 → (mult*n)/div & 0xFFFF (x86
+signed semantics, 20-entry table at data 0x3674), encode 3-char key.
+Verified end-to-end (C K G 3 → G F G D → unlocked). Handshake doc
+§12; the lane is complete end-to-end.
+Gates: 515/0/29, clippy 0 (docs-only).
