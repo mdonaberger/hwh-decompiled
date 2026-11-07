@@ -41,43 +41,97 @@
 //! -- payload (W bytes) --
 //! u16 zero           // +0x00 == 0 (67/67)
 //! u32 extra          // +0x02 far pointer the walker disposes when
-//!                    //   nonzero; 0 corpus-wide (67/67)
-//! u16 zero           // +0x06 == 0
 //! u16 id             // +0x08 author-assigned control id (1..10 per
 //!                    //   record, hand-assigned with gaps — 204's edit
 //!                    //   fields get 4/5/6/7 while their caption
-//!                    //   statics stay 0; "Click OK please." is 3)
-//! u16 zero           // +0x0a == 0
-//! u16 size           // +0x0c text-size param [VERIFY]: 12 on every
-//!                    //   button, 22 on statics, 17 on the trailing
-//!                    //   value item ("21"/"943"…), band 4..26
+//!                    //   statics stay 0; "Click OK please." is 3).
+//!                    //   PASSED VERBATIM to the control-create call
+//!                    //   (round 46: HH16.EXE 0x5fe4f)
+//! u16 group          // +0x0a cluster/group word: the builder compares
+//!                    //   it to the PREVIOUS item's (0x5ff29 `cmp
+//!                    //   [bx+0xc], si`) — a change ORs 0x20000 into
+//!                    //   the class style (radio-group law). 0 in all
+//!                    //   67 corpus items (no grouped radios authored)
+//! u16 kind           // +0x0c THE CONTROL KIND — the builder's dispatch:
+//!                    //   `bx = [item+0xe] − 3; cmp 0x17; ja skip; jmp
+//!                    //   word cs:[bx*2 + 0x1f09]` (0x5fd0a-0x5fd1d) —
+//!                    //   a 24-entry jump table at file 0x60b09
+//!                    //   selecting kinds 3..26; kinds 4..11 hit the
+//!                    //   skip stub. Corpus kinds + the handler's class
+//!                    //   style base: 12 → 0x54000000 (pushbutton, with
+//!                    //   hot-key extraction + a default-arm flag),
+//!                    //   13 → 0x44000003, 14 → 0x44000004,
+//!                    //   17 → no control at all (writes a 3-string
+//!                    //   tuple into the dialog's sub-object),
+//!                    //   18 → 0x44a00041, 22 → 0x44000080 (statics),
+//!                    //   23 → 0x44800000, 26 → inherits the dialog's
+//!                    //   0x82000080 style (the only kind that passes
+//!                    //   `value`, below)
 //! u16 zero           // +0x0e == 0
 //! u16 zero           // +0x10 == 0
-//! u16 zero           // +0x12 == 0
-//! u16 style          // +0x14 style word [VERIFY]: Cancel 0x0804
-//!                    //   (0x0806 in 204), big statics 0x0400, text
-//!                    //   edits 0x0402, the 208 radio pair 0x0422/
-//!                    //   0x0442, plain statics 0x0000/0x0002
+//! u16 flags          // +0x12 ENGINE STYLE-BITS word — read as the LOW
+//!                    //   half of the dword at item+0x14 and bit-tested
+//!                    //   by the handlers: bit 1 → |0x10000 (0x5ff1a),
+//!                    //   bit 3 → the default-button arm |1 (0x60046),
+//!                    //   bit 4 → |2 (0x60060), bit 5 → |0x808
+//!                    //   (0x6044c), 0x0400 → |0x20 (0x60179 `test
+//!                    //   ah,4`). 0 in all 67 corpus items — this
+//!                    //   game's authored dialogs use none of them
+//! u16 style          // +0x14 the AUTHORED style word (0x000c on OK,
+//!                    //   0x0804/0x0806 Cancel, 0x0400 big statics,
+//!                    //   0x0402 text edits, 0x0422/0x0442 the 208
+//!                    //   radio pair, 0x0000/0x0002 plain). HONEST
+//!                    //   NEGATIVE (round 46): the runtime builder
+//!                    //   NEVER reads it — the only dword read is at
+//!                    //   item+0x14, whose low word is `flags`; this
+//!                    //   word rides the high half and is never
+//!                    //   bit-tested or forwarded. It is authoring-side
+//!                    //   data (the dialog editor's own style column)
 //! u16 zero           // +0x16 == 0
 //! u16 zero           // +0x18 == 0
 //! i16 rect[4]        // +0x1a item rect (top,left,bottom,right);
 //!                    //   0 <= top < bottom and 0 <= left < right
-//!                    //   (67/67). Four items overshoot their dialog
-//!                    //   (authored full-rect copies, e.g. 209's last
-//!                    //   item keeps 202's 292x224) — NOT an error.
-//! u16 value          // +0x22 0 corpus-wide except 205 item2 ("Voice"
-//!                    //   picker) = 58 [VERIFY]
+//!                    //   (67/67). The builder places the control at
+//!                    //   (left+4, top+4) with w = right−left,
+//!                    //   h = bottom−top (0x5fcb1-0x5fd06) — the +4 is
+//!                    //   the dialog's frame inset. Four items
+//!                    //   overshoot their dialog (authored full-rect
+//!                    //   copies, e.g. 209's last item keeps 202's
+//!                    //   292x224) — NOT an error.
+//! u16 value          // +0x22 the control-create parameter — read ONLY
+//!                    //   by the kind-26 handler (0x5fe20 `mov di,
+//!                    //   [bx+0x24]`, clamped ≥ 0) and pushed to the
+//!                    //   create call. 0 in 66/67 items; 205's "Voice"
+//!                    //   picker (kind 26) carries 58.
 //! u16 strlen         // +0x24
 //! bytes label[slen]  // +0x26 MacRoman, NO NUL. 208 item3 embeds the
 //!                    //   title-duration menu as LITERAL backslash +
 //!                    //   digit separators ("Title on screen\2
 //!                    //   Seconds\4 …\10 Seconds"; byte 0x5c, not a
 //!                    //   control byte — round 44's 0x02..0x0a note
-//!                    //   misread the ASCII dump column).
+//!                    //   misread the ASCII dump column). The button
+//!                    //   handler hot-key path triggers on the FIRST
+//!                    //   label char: class table ds:0x4a73 bit 1
+//!                    //   (0x5ff52) or char '#' 0x23 (0x5ffd2) —
+//!                    //   neither occurs in the corpus labels.
 //! byte pad           // one 0x00 byte IFF slen is odd (keeps blocks
 //!                    //   even); the corpus proves it: every one of
 //!                    //   the 14 odd-label items advances W by 1
 //! ```
+//!
+//! THE CONSUMER CHAIN (round 46, capstone over HH16.EXE seg 34
+//! `1108:xxxx`): the constructor @0x60ba4 allocates the 0x28-byte
+//! dialog object + a 0x16-byte geometry sub-object, loads the BLTd
+//! resource, copies the head, stores the item-stream far pointer at
+//! obj+0x10 (computed as data + word@data+2 + 4 = +0x18 — the RF data
+//! is u16-swapped to native on load), calls the BUILDER @0x5f7bd, then
+//! the walker/dis destructor @0x60b39, then frees. The builder creates
+//! the dialog window from the header rect (screen-clamped), then walks
+//! the item chain — `W = u16@item+0; next = item + W + 2` (the third
+//! independent witness of the chain law) — allocates each control into
+//! the item's extra slot (+0x02), dispatches on `kind`, and passes
+//! (id, value, strlen, label) to the create calls. Fields the builder
+//! never reads: `style` (above) and the head `pad`.
 //!
 //! Round-44's "fixed head" is item 0 seen through this law: item 0's
 //! block starts at +0x18, so its strlen sits at +0x3e and its label at
@@ -104,21 +158,35 @@ pub struct BltdHead {
     pub first_label: String,
 }
 
-/// One decoded dialog item. Raw unpinned fields keep wire names; the
-/// zero fields are verified-and-dropped (law-checked == 0, not stored).
+/// One decoded dialog item. Fields the builder consumes carry their
+/// runtime semantics (round 46); the verified-and-dropped zeros are
+/// law-checked == 0, not stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BltdItem {
-    /// Author-assigned control id (payload +0x08). 0 = unreferenced.
+    /// Author-assigned control id (payload +0x08). 0 = unreferenced;
+    /// nonzero ids pass verbatim to the control-create call.
     pub id: u16,
-    /// Text-size param (payload +0x0c) — 12 buttons / 22 statics / 17
-    /// value items [VERIFY].
-    pub size: u16,
-    /// Style word (payload +0x14) [VERIFY].
+    /// Cluster/group word (payload +0x0a): a change from the previous
+    /// item's groups the class style (radio-group law, 0x5ff29).
+    /// 0 in all 67 corpus items.
+    pub group: u16,
+    /// The control kind (payload +0x0c) — the builder's 24-case
+    /// dispatch selector (kinds 3..26; corpus: 12/13/17/18/22/23/26).
+    pub kind: u16,
+    /// Engine style-bits word (payload +0x12): bit 1 → |0x10000,
+    /// bit 3 → default-arm |1, bit 4 → |2, bit 5 → |0x808,
+    /// 0x0400 → |0x20. 0 in all 67 corpus items.
+    pub flags: u16,
+    /// The authored style word (payload +0x14) — RUNTIME-UNREAD by
+    /// the builder (rides the unread high half of the flags dword);
+    /// authoring-side data only (0x000c OK / 0x0804 Cancel / …).
     pub style: u16,
-    /// Item rect (payload +0x1a), (top, left, bottom, right).
+    /// Item rect (payload +0x1a), (top, left, bottom, right); the
+    /// control lands at (left+4, top+4) sized (right−left, bottom−top).
     pub rect: [i16; 4],
-    /// Initial value (payload +0x22); 0 except 205's Voice picker (58)
-    /// [VERIFY].
+    /// The control-create parameter (payload +0x22), read only by the
+    /// kind-26 handler (clamped ≥ 0); 0 in 66/67 items, 205's "Voice"
+    /// picker carries 58.
     pub value: u16,
     /// The label, MacRoman → UTF-8; may embed literal `\`-digit menu
     /// separators (208) and may be empty (edit fields).
@@ -222,9 +290,9 @@ fn decode_item(data: &[u8], block: usize, index: usize) -> Result<(BltdItem, usi
     if w < 38 {
         return Err(format!("item {index}: size word {w} below the empty-item floor (38)"));
     }
-    // Zero fields: payload +0x00, +0x06, +0x0a, +0x0e, +0x10, +0x12,
-    // +0x16, +0x18 are 0 in all 67 corpus items.
-    for &off in &[0x00usize, 0x06, 0x0a, 0x0e, 0x10, 0x12, 0x16, 0x18] {
+    // Zero fields: payload +0x00, +0x06, +0x0e, +0x10, +0x16, +0x18
+    // are 0 in all 67 corpus items (the builder reads none of them).
+    for &off in &[0x00usize, 0x06, 0x0e, 0x10, 0x16, 0x18] {
         let v = word(pl + off)?;
         if v != 0 {
             return Err(format!("item {index}: payload +{off:#x} is {v}, law says 0"));
@@ -236,7 +304,14 @@ fn decode_item(data: &[u8], block: usize, index: usize) -> Result<(BltdItem, usi
         return Err(format!("item {index}: extra pointer +0x02 is nonzero"));
     }
     let id = word(pl + 8)?;
-    let size = word(pl + 0xc)?;
+    let group = word(pl + 0xa)?;
+    let kind = word(pl + 0xc)?;
+    // The builder dispatches kinds 3..26 (24-entry table @0x60b09);
+    // kinds outside the table are skipped, not rejected — mirror that.
+    if !(3..=26).contains(&kind) {
+        return Err(format!("item {index}: kind {kind} outside the builder's 3..=26 dispatch"));
+    }
+    let flags = word(pl + 0x12)?;
     let style = word(pl + 0x14)?;
     let mut rect = [0i16; 4];
     for (i, slot) in rect.iter_mut().enumerate() {
@@ -267,7 +342,9 @@ fn decode_item(data: &[u8], block: usize, index: usize) -> Result<(BltdItem, usi
     }
     let item = BltdItem {
         id,
-        size,
+        group,
+        kind,
+        flags,
         style,
         rect,
         value,

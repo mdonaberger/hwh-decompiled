@@ -1565,3 +1565,50 @@ Gates: workspace 541/0/29 (7 new: 5 overlay-law gates in hwh-logic --lib,
 Gates: workspace 544/0/29 (3 new BLTd gates: full-census decode,
 minimal-record decode, item-law rejections), clippy 0, demo
 --first-shot-check PASS.
+
+## 2026-11-07 round 46 — the BLTd consumer found: kind dispatch, flags, the style negative
+
+The builder was located by following the constructor @0x60ba4: it
+stores the item-stream far ptr at obj+0x10, calls the BUILDER
+@0x5f7bd, then the walker @0x60b39, then frees. Capstone findings:
+
+1. `size` RETIRED → **KIND** (payload +0x0c): the builder dispatches
+   `bx = [item+0xe] − 3; cmp 0x17; ja skip; jmp word cs:[bx*2+0x1f09]`
+   (0x5fd0a-0x5fd1d) — a 24-entry jump table at file 0x60b09 (the
+   bytes that looked like garbage before the walker). Kinds 3..26;
+   4..11 hit the skip stub. Corpus kinds + handler class-style bases:
+   12 → 0x54000000 (pushbutton: hot-key table ds:0x4a73 bit 1 or
+   label[0]=='#'; default-arm path), 13 → 0x44000003, 14 → 0x44000004,
+   17 → NO control (writes a 3-string tuple into the dialog
+   sub-object), 18 → 0x44a00041, 22 → 0x44000080, 23 → 0x44800000,
+   26 → inherits the dialog's 0x82000080.
+2. NEW FIELD **flags** (payload +0x12 — was "zero"): the handlers read
+   the dword at item+0x14 and bit-test its LOW word: bit 1 → |0x10000,
+   bit 3 → default-arm |1, bit 4 → |2, bit 5 → |0x808, 0x0400 → |0x20.
+   0 in all 67 items — this game's dialogs author none of them.
+3. NEW FIELD **group** (payload +0x0a — was "zero"): compared to the
+   previous item's (0x5ff29); a change ORs 0x20000 into the class
+   style (radio-group law). 0 in all 67 items.
+4. **`value` PINNED** (payload +0x22): read ONLY by the kind-26
+   handler (0x5fe20, clamped ≥ 0) and pushed to the create call —
+   205's "Voice" picker (kind 26) = 58 is a create parameter.
+5. **THE `style` NEGATIVE** (payload +0x14, the 0x000c/0x0804 word):
+   the runtime builder NEVER reads it. The only dword read is at
+   item+0x14 whose low word is `flags`; this word rides the high half,
+   never bit-tested or forwarded (exhaustive base-tracked scan of the
+   loop body; no other code touches the stream before the resource is
+   freed). It is authoring-side data — the dialog editor's style
+   column. Documented as such, [VERIFY] retired honestly.
+6. Chain law THIRD WITNESS: the builder loop head (0x5fc62-0x5fc73)
+   reads `W = u16@item+0; next = item + W + 2` — constructor, builder,
+   and corpus now all agree. Bonus: the constructor's stream math
+   (data + word@data+2 + 4 = +0x18) proves the RF layer u16-swaps the
+   record to native on load. Control rects land at (left+4, top+4)
+   sized (right−left, bottom−top); the id passes verbatim to the
+   create call.
+
+Port: `BltdItem` gains `group`/`flags`, `size` → `kind` (decode now
+enforces kind ∈ 3..=26); census gate extends to lock group == flags ==
+0 across all 67 items. No external consumers of the old name.
+
+Gates: workspace 544/0/29, clippy 0, demo --first-shot-check PASS.

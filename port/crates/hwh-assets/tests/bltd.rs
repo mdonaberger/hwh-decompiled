@@ -1,9 +1,10 @@
-//! BLTd gates (round 44 header law, round 45 item grammar): the
-//! MAIN.RF dialog-template inventory — 14 records decoded EXACTLY,
-//! header law (type 20 / count / zero pad / window rect / reserved
-//! zero words), fixed-head law (item 0's label always at +0x40), and
-//! the full per-item census: id / size / style / value / rect / label
-//! for all 67 items, plus the item-law rejection gates.
+//! BLTd gates (rounds 44-46): the MAIN.RF dialog-template inventory —
+//! 14 records decoded EXACTLY, header law (type 20 / count / zero pad
+//! / window rect / reserved zero words), fixed-head law (item 0's
+//! label always at +0x40), and the full per-item census: id / kind /
+//! style / value / rect / label for all 67 items (round 46: kind =
+//! the builder's 24-case dispatch selector; group/flags locked 0),
+//! plus the item-law rejection gates.
 
 mod common;
 use common::repo_root;
@@ -28,7 +29,7 @@ const CENSUS: &[(i16, usize, u16, [i16; 4], &str)] = &[
     (211, 122, 2, [93, 62, 217, 450], "OK"),
 ];
 
-/// (id, size, style, value, rect, label) — one census row per item.
+/// (id, kind, style, value, rect, label) — one census row per item.
 type ItemRow = (u16, u16, u16, u16, [i16; 4], &'static str);
 const ITEMS: &[(i16, &[ItemRow])] = &[
     (
@@ -230,15 +231,20 @@ fn all_14_main_bltd_records_decode_exactly_with_the_full_item_census() {
         assert_eq!(tpl.type_tag, 20, "BLTd {wid}: type tag");
         assert_eq!(tpl.count as usize, wrows.len(), "BLTd {wid}: count vs census");
         assert_eq!(tpl.items.len(), wrows.len(), "BLTd {wid}: item census");
-        for (k, ((wid_, wsize, wstyle, wvalue, wrect, wlabel), item)) in
+        for (k, ((wid_, wkind, wstyle, wvalue, wrect, wlabel), item)) in
             wrows.iter().zip(&tpl.items).enumerate()
         {
             assert_eq!(item.id, *wid_, "BLTd {wid} item {k}: id");
-            assert_eq!(item.size, *wsize, "BLTd {wid} item {k}: size");
+            assert_eq!(item.kind, *wkind, "BLTd {wid} item {k}: kind");
             assert_eq!(item.style, *wstyle, "BLTd {wid} item {k}: style");
             assert_eq!(item.value, *wvalue, "BLTd {wid} item {k}: value");
             assert_eq!(item.rect, *wrect, "BLTd {wid} item {k}: rect");
             assert_eq!(item.label, *wlabel, "BLTd {wid} item {k}: label");
+            // Round-46 corpus locks: no authored radio groups, no
+            // engine style bits (the builder's flag paths are dead on
+            // this game's dialogs).
+            assert_eq!(item.group, 0, "BLTd {wid} item {k}: group");
+            assert_eq!(item.flags, 0, "BLTd {wid} item {k}: flags");
         }
         total_items += tpl.items.len();
         checked += 1;
@@ -282,7 +288,7 @@ fn one_item_record() -> Vec<u8> {
     let mut item = vec![0u8; 42]; // block = 2 + W
     item[0..2].copy_from_slice(&40u16.to_be_bytes()); // W
     item[10..12].copy_from_slice(&1u16.to_be_bytes()); // id (payload +0x08)
-    item[0x0e..0x10].copy_from_slice(&12u16.to_be_bytes()); // size (+0x0c)
+    item[0x0e..0x10].copy_from_slice(&12u16.to_be_bytes()); // kind (+0x0c)
     item[0x1c..0x1e].copy_from_slice(&5i16.to_be_bytes()); // top (+0x1a)
     item[0x1e..0x20].copy_from_slice(&6i16.to_be_bytes()); // left
     item[0x20..0x22].copy_from_slice(&25i16.to_be_bytes()); // bottom
@@ -301,7 +307,7 @@ fn decode_consumes_a_minimal_record_exactly() {
     assert_eq!(tpl.count, 1);
     assert_eq!(tpl.items.len(), 1);
     assert_eq!(tpl.items[0].id, 1);
-    assert_eq!(tpl.items[0].size, 12);
+    assert_eq!(tpl.items[0].kind, 12);
     assert_eq!(tpl.items[0].rect, [5, 6, 25, 106]);
     assert_eq!(tpl.items[0].label, "OK");
     assert_eq!(tpl.items[0].value, 0);
@@ -348,7 +354,7 @@ fn decode_rejects_item_law_violations() {
     let mut item = vec![0u8; 44]; // block = 2 + W(42): 36 fixed + strlen + 3 label + 1 pad
     item[0..2].copy_from_slice(&42u16.to_be_bytes());
     item[10..12].copy_from_slice(&1u16.to_be_bytes()); // id (+0x08)
-    item[0x0e..0x10].copy_from_slice(&12u16.to_be_bytes()); // size (+0x0c)
+    item[0x0e..0x10].copy_from_slice(&12u16.to_be_bytes()); // kind (+0x0c)
     item[0x1c..0x1e].copy_from_slice(&5i16.to_be_bytes()); // top (+0x1a)
     item[0x1e..0x20].copy_from_slice(&6i16.to_be_bytes()); // left
     item[0x20..0x22].copy_from_slice(&25i16.to_be_bytes()); // bottom
