@@ -1106,4 +1106,9 @@ splash + credits roll drawn through the .hhi play pipeline,
 audio-paced by the SVTTS narration law — NOT a fixed timer. The
 6fps mp4 stands [VERIFY]; the decisive test is a timed VM capture
 of the startup, or reading the opening-activity load path in
-MAIN16. Gates: 515/0/29, clippy 0 (docs-only).
+MAIN16. CAVEAT: the by-name import class (flags=7 records, 506 in
+HH16) is not yet decoded — SetTimer could still hide there; the
+no-timer claim covers the by-ordinal surface only. Also: NO .hhi
+in any corpus carries credits text (only the baked cels do), and
+the CD ships no .hhi at all — the opening activity, if scripted,
+arrived via the installer. Gates: 515/0/29, clippy 0 (docs-only).
