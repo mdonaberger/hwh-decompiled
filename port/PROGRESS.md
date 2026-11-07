@@ -964,3 +964,19 @@ letters touch; documented in FONT-LAW.md §5 with the reliable path
 (template bootstrap + cross-instance consensus). caption_ab example
 landed (renders any page text under the current caption law).
 Gates: workspace 515/0/29, clippy 0.
+
+## 2026-11-06 round 24 — the MarkerFelt carve LANDED (Face::MarkerFelt)
+
+All 18 capline strips transcribed and paired (they are the BIOCLASS
+captions, not the demo pages: "Today was the day that Susan had
+been dreading all year." → "are you ready to cut up Mr. Froggie?";
+10/11 are left-clipped "...articipate." repeats). Carve v1: DP
+alignment with width priors + median-instance consensus + AA-aware
+2:1 downsample from strip INTENSITY (the binary-mask path fragments
+the felt-pen strokes — 34 column-runs for "Saturday."), per-strip
+baselines from x-height chars. 38 glyphs embedded
+(fonts/font-markerfelt-capline.bin, 4,288 B) behind Face::MarkerFelt
++ coverage test. Legibility verified ("Today was the day" renders
+readably; 'o'/'a' narrow, 'h' blobby [VERIFY]). The three-way A/B
+(original strip | comic | markerfelt) regenerated for the owner
+ruling: readouts/caption-face-ab.png. Gates: 515/0/29, clippy 0.

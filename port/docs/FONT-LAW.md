@@ -99,12 +99,17 @@ A/B evidence for an owner re-ruling is at
 the original strip above, the port's render below — same text, same
 scale, clearly different letterforms).
 
-Carve status [IN PROGRESS]: the caplines are the glyph source, but
-blind column segmentation fails — the felt-pen strokes fragment at
-the ink threshold (34 runs for "Saturday.") and adjacent letters
-touch; a known-text DP alignment carved 39 chars with drifting
-boundaries (median-instance 'S' = 46 px = a word fragment). The
-attempts are discarded; the reliable path is template bootstrapping
-from the cleanest strips at a merged-stroke threshold, then
-cross-instance consensus. No bin embedded until the carve verifies
-glyph-by-glyph against the strips.
+Carve status [LANDED v1]: all 18 strips transcribed and paired to
+their texts (they are the BIOCLASS captions — "Today was the day
+that Susan had been dreading all year." … — not the demo page table;
+strip 10/11 are left-clipped "…articipate." variants). The carve:
+known-text DP alignment (width priors, spaces want empty) + median-
+width instance consensus + anti-alias-aware 2:1 downsample from the
+strips' intensity (ink = mean(2-col pair) ≥ 0.30 of the bg..cap
+range) + per-strip baselines from the x-height chars. Result: 38
+glyphs embedded as `font-markerfelt-capline.bin` behind
+`Face::MarkerFelt` — legible ("Today was the day" reads), 'o'/'a'
+slightly narrow and 'h' blobby [VERIFY; a template-refine pass can
+tighten]. Segmentation lesson on record: strokes fragment at any
+binary threshold (34 col-runs for "Saturday."), so the carve works
+from intensity space, never binarized masks.

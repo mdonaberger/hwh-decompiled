@@ -15,6 +15,7 @@ fn embedded_corpus_decodes_with_pinned_coverage() {
         (Face::SystemWide, 94),
         (Face::System, 74),
         (Face::EditorPartial, 25),
+        (Face::MarkerFelt, 38),
     ];
     for (face, n) in expect {
         let a = face.atlas();

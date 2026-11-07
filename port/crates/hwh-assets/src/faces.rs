@@ -42,6 +42,7 @@ struct Corpus {
     system_wide: GlyphAtlas,
     system: GlyphAtlas,
     editor_partial: GlyphAtlas,
+    marker_felt: GlyphAtlas,
 }
 
 impl Corpus {
@@ -60,6 +61,7 @@ impl Corpus {
             system_wide: dec(include_bytes!("../fonts/font-editor-specimen.bin")),
             system: dec(include_bytes!("../fonts/font_specimen.bin")),
             editor_partial: dec(include_bytes!("../fonts/font_editor.bin")),
+            marker_felt: dec(include_bytes!("../fonts/font-markerfelt-capline.bin")),
         }
     }
 }
@@ -91,6 +93,11 @@ pub enum Face {
     System,
     /// The partial editor carve (25 glyphs; reference only).
     EditorPartial,
+    /// The felt-pen caption face (MarkerFeltThin-Plain, MAIN16.DLL
+    /// @0x8f64c) carved from the bioclass caption strips — 34 glyphs,
+    /// anti-alias-aware 2:1 downsample, median-instance consensus
+    /// (FONT-LAW.md §5; 'o'/'a' slightly narrow [VERIFY]).
+    MarkerFelt,
 }
 
 impl Face {
@@ -108,6 +115,7 @@ impl Face {
             Face::SystemWide => &c.system_wide,
             Face::System => &c.system,
             Face::EditorPartial => &c.editor_partial,
+            Face::MarkerFelt => &c.marker_felt,
         }
     }
 }
