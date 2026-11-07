@@ -918,8 +918,20 @@ impl EditorUi {
         {
             let stride = fb.width() as usize;
             let plane = fb.plane_mut();
+            // When the Mac menu bar is up it owns rows 0..MENU_BAR_H at
+            // FULL width (over the sidebar column too) — the bake starts
+            // below it (the editor-09 law; the bake's source master has
+            // no menu bar).
+            let bar_h = if state.menu.as_ref().is_some_and(|m| m.with_menu_bar) {
+                MENU_BAR_H as usize
+            } else {
+                0
+            };
             for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
                 let y = r * stride;
+                if r < bar_h {
+                    continue;
+                }
                 let x = crate::chrome_bands::SIDEBAR_X as usize;
                 plane[y + x..y + stride].copy_from_slice(row);
             }
@@ -962,8 +974,20 @@ impl EditorUi {
             // Re-apply the bit-identical overlays over the bezel redraw.
             let stride = fb.width() as usize;
             let plane = fb.plane_mut();
+            // When the Mac menu bar is up it owns rows 0..MENU_BAR_H at
+            // FULL width (over the sidebar column too) — the bake starts
+            // below it (the editor-09 law; the bake's source master has
+            // no menu bar).
+            let bar_h = if state.menu.as_ref().is_some_and(|m| m.with_menu_bar) {
+                MENU_BAR_H as usize
+            } else {
+                0
+            };
             for (r, row) in crate::chrome_bands::SIDEBAR_TOP.iter().enumerate() {
                 let y = r * stride;
+                if r < bar_h {
+                    continue;
+                }
                 let x = crate::chrome_bands::SIDEBAR_X as usize;
                 plane[y + x..y + stride].copy_from_slice(row);
             }

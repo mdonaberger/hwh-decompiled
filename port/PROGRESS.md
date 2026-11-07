@@ -937,3 +937,16 @@ the port now runs without the capture tree. Corpus coverage pinned by
 a new test (95×7, 94/74/25 partials; the Times carve equals the
 frozen font.bin). Full-frame A/B unchanged post-cutover (6343,
 bit-stable). Gates: workspace 515/0/29, clippy 0.
+
+## 2026-11-06 round 22 — the menu bar yields to the chrome bake
+
+The SIDEBAR_TOP bake (rows 0..257 x510..639, carved from the
+editor-03 master) stomped the Mac menu bar's full-width band on
+menu-open surfaces: when state.menu is up with with_menu_bar, the
+bake now starts below MENU_BAR_H (20). editor-03/04/05 unchanged
+(44/76); editor-09 has no current master (its mood-popup rulings
+came from earlier captures — today's screenshot set shows no popup),
+so the live emulator remains its judge. Also verified: no golden in
+the current series matches the mood-menu surface (popup-body scan
+across all 11 screenshots).
+Gates: workspace 515/0/29, clippy 0.
