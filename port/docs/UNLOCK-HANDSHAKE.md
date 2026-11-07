@@ -198,7 +198,25 @@ seg-5 targets in the seg-16 table (0x13f3, 0x62a, 0x21e2, 0x1c5d,
 window); the next pass matches the table's construction order to
 the screen ids and reads the CODE screen's OK handler directly.
 
-## 10. Port obligations (what we should mirror)
+## 10. The loader-patched method table (disassembly round 6)
+
+Seg 16 +0x36d..+0x41c = the class CONSTRUCTOR: sixteen 4-byte far
+method slots initialized `FFFF:0000` (null), then the loader patches
+SPECIFIC slot immediates — the stype-2/stype-5 fixup pairs target
+the `mov [es:bx+slot], imm` immediates themselves, so the file's
+placeholder `0000`s become the seg-5 method offsets at load time.
+This is why no static vtable exists in DGROUP: the classes are
+entirely runtime-constructed with loader-injected methods.
+
+Seg 5 sampled: +0x62a = the ANIM-band constructor (0x44-byte object,
+'ANIM' tag at +8, head-insert into the [0x4d30] list, error strings
+DGROUP 0x9da/0x9f7); +0x21e2 = the ACTIVATION dispatcher (singleton
+checks against [0x8d0] and [0x4d3a], per-object handlers at +0xb71
+and +0x7bc, sets the object's active flag at +0x2d). The OK/key
+handler is downstream of the 0xb71/0x7bc pair — the next focused
+pass reads those two with the object layout in hand.
+
+## 11. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

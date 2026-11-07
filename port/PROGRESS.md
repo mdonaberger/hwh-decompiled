@@ -1056,3 +1056,15 @@ seg 31 — the UI dispatch table. Seg 5 opens as the list manager
 key-validation targets enumerated (the seg-5 addresses in the seg-16
 table); next pass matches construction order to screen ids and
 reads the OK handler. Handshake doc §9. Gates: 515/0/29, clippy 0.
+
+## 2026-11-06 round 31 — the loader-patched method table + activation path
+
+Seg16+0x36d = the class constructor: sixteen 4-byte method slots
+init FFFF:0000, then stype-2/5 fixup pairs patch the mov-immediates
+themselves — the classes are runtime-built with LOADER-INJECTED
+methods (why no static vtable exists). Seg5 sampled: +0x62a = ANIM-
+band ctor (0x44-B object, tag at +8, list head [0x4d30]); +0x21e2 =
+activation dispatcher (singletons [0x8d0]/[0x4d3a], handlers
++0xb71/+0x7bc, active flag +0x2d). The OK/key handler is downstream
+of 0xb71/0x7bc — next focused pass. Handshake doc §10.
+Gates: 515/0/29, clippy 0 (docs-only).
