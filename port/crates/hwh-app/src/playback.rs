@@ -188,3 +188,121 @@ pub fn play_mixdown(
         callback_errors: errors.load(Ordering::Relaxed),
     })
 }
+
+/// A live, non-blocking playback handle: keep `stream` alive to keep
+/// the audio running (dropping it stops output); `cursor` is the
+/// mono-frame position in DEVICE-RATE frames (read with `Relaxed`);
+/// `device_rate`/`buffer_len` convert it to seconds or executor ticks.
+pub struct Playing {
+    pub stream: cpal::Stream,
+    pub cursor: Arc<AtomicU64>,
+    pub device_rate: u32,
+    pub buffer_len: u64,
+}
+
+/// The non-blocking sibling of [`play_mixdown`]: build the stream,
+/// start it, and return immediately with the live cursor (the GUI
+/// theater syncs video ticks to `cursor × 30 / device_rate`).
+pub fn play_tracked(
+    wav: &hwh_assets::wav::WavData,
+    device_index: Option<usize>,
+) -> Result<Playing, String> {
+    if wav.sample_rate != MASTER_RATE {
+        return Err(format!(
+            "play_tracked expects the {} Hz master, got {} Hz",
+            MASTER_RATE, wav.sample_rate
+        ));
+    }
+    let host = cpal::default_host();
+    let device = match device_index {
+        None => host
+            .default_output_device()
+            .ok_or_else(|| "cpal: no default output device on this host".to_string())?,
+        Some(idx) => host
+            .output_devices()
+            .map_err(|e| format!("cpal cannot enumerate output devices: {}", e))?
+            .nth(idx)
+            .ok_or_else(|| format!("cpal: no output device #{}", idx))?,
+    };
+    let supported = device
+        .default_output_config()
+        .map_err(|e| format!("cpal: device has no default output config: {}", e))?;
+    let device_rate = supported.sample_rate();
+    let channels = supported.channels();
+    let format = supported.sample_format();
+    let config: cpal::StreamConfig = supported.into();
+
+    let mono_i16 = wav_samples_i16(wav);
+    let at_rate = resample_lin(&mono_i16, MASTER_RATE, device_rate);
+    let mono: Arc<Vec<f32>> = Arc::new(at_rate.iter().map(|&s| s as f32 / 32768.0).collect());
+    let cursor = Arc::new(AtomicU64::new(0));
+    let errors = Arc::new(AtomicU64::new(0));
+
+    // The three formats real output devices actually expose; the same
+    // sample law as play_mixdown's builder, with a lock-free cursor.
+    let stream = match format {
+        cpal::SampleFormat::F32 => build_stream_atomic::<f32>(
+            &device, config, channels, Arc::clone(&mono), Arc::clone(&cursor), Arc::clone(&errors),
+        )?,
+        cpal::SampleFormat::I16 => build_stream_atomic::<i16>(
+            &device, config, channels, Arc::clone(&mono), Arc::clone(&cursor), Arc::clone(&errors),
+        )?,
+        cpal::SampleFormat::U16 => build_stream_atomic::<u16>(
+            &device, config, channels, Arc::clone(&mono), Arc::clone(&cursor), Arc::clone(&errors),
+        )?,
+        other => {
+            return Err(format!(
+                "cpal: device sample format {:?} unsupported by play_tracked (the tracked lane covers the three real-device formats)",
+                other
+            ))
+        }
+    };
+    stream
+        .play()
+        .map_err(|e| format!("cpal: stream.play failed: {}", e))?;
+    Ok(Playing {
+        stream,
+        cursor,
+        device_rate,
+        buffer_len: mono.len() as u64,
+    })
+}
+
+/// [`build_stream`] with an atomic (lock-free) cursor — the tracked
+/// lane; identical sample law otherwise.
+fn build_stream_atomic<T: SizedSample + cpal::FromSample<f32>>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    channels: u16,
+    mono: Arc<Vec<f32>>,
+    cursor: Arc<AtomicU64>,
+    errors: Arc<AtomicU64>,
+) -> Result<cpal::Stream, String> {
+    device
+        .build_output_stream(
+            config,
+            move |out: &mut [T], _: &cpal::OutputCallbackInfo| {
+                let mut c = cursor.load(Ordering::Relaxed);
+                for frame in out.chunks_mut(channels as usize) {
+                    if (c as usize) < mono.len() {
+                        let v: T = Sample::from_sample(mono[c as usize]);
+                        for slot in frame.iter_mut() {
+                            *slot = v;
+                        }
+                        c += 1;
+                    } else {
+                        for slot in frame.iter_mut() {
+                            *slot = T::EQUILIBRIUM;
+                        }
+                    }
+                }
+                cursor.store(c, Ordering::Relaxed);
+            },
+            move |err| {
+                errors.fetch_add(1, Ordering::Relaxed);
+                eprintln!("cpal stream error: {}", err);
+            },
+            None,
+        )
+        .map_err(|e| format!("cpal: build_output_stream failed: {}", e))
+}

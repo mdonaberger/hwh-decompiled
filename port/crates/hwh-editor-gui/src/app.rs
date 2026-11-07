@@ -25,10 +25,12 @@ use crate::model::{CastMember, Para, ParaKind, PlayDoc};
 use crate::preview;
 use crate::stage::{cast_thumbnails, hit_rects, ActorHit, CastThumb};
 
-/// Editor modes: the live doc, or a frozen preview frame from the walk.
+/// Editor modes: the live doc, a frozen preview frame from the walk,
+/// or the theater (round 48: live playback — frames + the mixdown).
 pub(crate) enum Mode {
     Edit,
     Preview(Box<preview::Preview>),
+    Theater(Box<crate::theater::Theater>),
 }
 
 /// The picker's open popup state (the chrome draws it; hit_test routes it).
@@ -247,6 +249,34 @@ impl EditorApp {
         self.mode = Mode::Edit;
         self.dirty = true;
         self.status = "new play".into();
+    }
+
+    /// Enter the theater (round 48): synthesize the doc's speech, walk
+    /// the movie, and play frames + mixdown synced. `audio` false =
+    /// the silent wall-clock lane (no device probing).
+    fn run_theater(&mut self, audio: bool) {
+        let Some(root) = self.root.clone() else {
+            self.error = Some("theater needs the repo root (open a play first)".into());
+            return;
+        };
+        let play = match self.doc.try_to_play() {
+            Ok(p) => std::sync::Arc::new(p),
+            Err(e) => {
+                self.error = Some(format!("cannot play: {e}"));
+                return;
+            }
+        };
+        let assets = match hwh_assets::Assets::open(&root) {
+            Ok(a) => a,
+            Err(e) => {
+                self.error = Some(format!("theater: {e}"));
+                return;
+            }
+        };
+        self.error = None;
+        self.status = "theater: orchestrating…".into();
+        let (t, _worker) = crate::theater::start(play, assets, root, audio);
+        self.mode = Mode::Theater(Box::new(t));
     }
 
     fn run_preview(&mut self) {
@@ -491,9 +521,18 @@ impl eframe::App for EditorApp {
                             if ui.button("▶ Preview (frame @ tick 0)").clicked() {
                                 self.run_preview();
                             }
+                            if ui.button("🎬 Play movie (theater)").clicked() {
+                                self.run_theater(true);
+                            }
                         }
                         Mode::Preview(_) => {
                             if ui.button("✎ Back to edit").clicked() {
+                                self.mode = Mode::Edit;
+                                self.dirty = true;
+                            }
+                        }
+                        Mode::Theater(_) => {
+                            if ui.button("⏹ Stop").clicked() {
                                 self.mode = Mode::Edit;
                                 self.dirty = true;
                             }
@@ -606,7 +645,47 @@ impl eframe::App for EditorApp {
             if self.dirty && matches!(self.mode, Mode::Preview(_)) {
                 self.mode = Mode::Edit;
             }
-            // Preview branch: paint the walked frame, no interactions.
+            // Theater branch (round 48): drain worker messages, sync
+            // the head to the audio cursor, paint, and keep repainting
+            // at the 30 Hz pump cadence.
+            if let Mode::Theater(t) = &mut self.mode {
+                t.pump();
+                if let Some(e) = t.failed.clone() {
+                    self.error = Some(e);
+                    self.mode = Mode::Edit;
+                    self.dirty = true;
+                    return;
+                }
+                let tick = t.display_tick();
+                t.sync_head(tick);
+                let view = t.frames.get(t.head).map(|(_, plane)| plane.clone());
+                let (total, buffered, head, done, status) =
+                    (t.total_ticks, t.frames.len(), t.head, t.done, t.status.clone());
+                if let Some(plane) = view {
+                    let mut fb =
+                        hwh_host::Framebuffer::sized(hwh_host::STAGE_W, hwh_host::STAGE_H);
+                    fb.plane_mut().copy_from_slice(&plane);
+                    self.paint_frame(ui, &fb);
+                } else {
+                    ui.spinner();
+                    ui.weak(&status);
+                }
+                let frac = (tick as f32 / total.max(1) as f32).clamp(0.0, 1.0);
+                ui.add(
+                    egui::ProgressBar::new(frac).text(format!(
+                        "tick {tick}/{total} · frame {}/{} {}",
+                        head + 1,
+                        buffered,
+                        if done { "· buffered" } else { "· streaming" }
+                    )),
+                );
+                if !done || tick < total {
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+                } else {
+                    ui.weak("🎬 end of movie — ⏹ Stop returns to the editor");
+                }
+                return;
+            }
             if let Mode::Preview(p) = &self.mode {
                 let fb = p.fb.clone();
                 let stats = p.stats.clone();

@@ -1609,6 +1609,7 @@ name = "hwh-editor-gui"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "hwh-app",
  "hwh-assets",
  "hwh-editor",
  "hwh-hhi",

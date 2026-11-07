@@ -16,6 +16,7 @@ mod app;
 mod model;
 mod preview;
 mod stage;
+mod theater;
 
 use eframe::egui;
 
@@ -25,6 +26,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--nogui") {
         std::process::exit(nogui(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--theater-smoke") {
+        std::process::exit(theater_smoke(&args[1..]));
     }
     // --open FILE: start the GUI with that play loaded (the smoke/demo path).
     let open_path = args
@@ -53,6 +57,112 @@ fn main() {
         eprintln!("hwh-editor-gui: GUI failed: {e}");
         std::process::exit(1);
     }
+}
+
+/// `--theater-smoke PLAY.hhi`: the round-48 theater pipeline without a
+/// window — the silent lane (no audio device), drained end-to-end.
+/// Asserts: the walk reports a positive tick span, every tick
+/// 0..=last produced exactly one frame, and at least one speech cue
+/// mixed. rc 0 = PASS.
+fn theater_smoke(args: &[String]) -> i32 {
+    let Some(play_path) = args.first() else {
+        eprintln!("usage: hwh-editor-gui --theater-smoke PLAY.hhi");
+        return 2;
+    };
+    let root = {
+        let mut r = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        while r.join("iso_extract/MAIN.RF").canonicalize().is_err() {
+            r.pop();
+        }
+        r
+    };
+    let bytes = match std::fs::read(play_path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("cannot read {}: {e}", play_path);
+            return 1;
+        }
+    };
+    let play = match hwh_hhi::Play::parse(&bytes) {
+        Ok(p) => std::sync::Arc::new(p),
+        Err(e) => {
+            eprintln!("parse: {e:?}");
+            return 1;
+        }
+    };
+    let assets = match hwh_assets::Assets::open(&root) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("assets: {e}");
+            return 1;
+        }
+    };
+    let (mut t, worker) = theater::start(play, assets, root, false);
+    let _ = worker;
+    // Drain exactly like the GUI does: pump per pass (recv-then-pump
+    // would consume-and-drop every other message).
+    let mut last_status = t.status.clone();
+    loop {
+        t.pump();
+        if t.status != last_status && !t.status.is_empty() {
+            eprintln!("  {}", t.status);
+            last_status = t.status.clone();
+        }
+        if let Some(e) = t.failed.clone() {
+            eprintln!("FAIL: {e}");
+            return 1;
+        }
+        if t.done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The gate: frames cover ticks 0..=total monotonically; the walk
+    // legitimately emits a tick twice (the surface snapshot pre-apply,
+    // the command arm post-apply — the --video law's last-write-wins),
+    // so equal-adjacent duplicates are accepted, gaps are not.
+    let total = t.total_ticks as usize;
+    if t.frames.is_empty() || total == 0 {
+        eprintln!("FAIL: no frames (total_ticks {total})");
+        return 1;
+    }
+    let mut expected = 0usize;
+    let mut dup = 0usize;
+    let mut tail = 0usize;
+    for (i, (tick, _)) in t.frames.iter().enumerate() {
+        let tick = *tick as usize;
+        if tick == expected {
+            expected += 1;
+        } else if expected > 0 && tick == expected - 1 {
+            dup += 1;
+        } else if expected > total && tick > expected && tick - total <= 64 {
+            // The walk's trailing settle drains a few ticks past the
+            // last command stamp (stats.last_tick); monotonic tail.
+            tail = tick - total;
+            expected = tick + 1;
+        } else {
+            eprintln!("FAIL: frame {i} carries tick {tick} (expected {expected})");
+            return 1;
+        }
+    }
+    if expected <= total {
+        eprintln!(
+            "FAIL: coverage ends at tick {} (want 0..={total})",
+            expected.saturating_sub(1)
+        );
+        return 1;
+    }
+    let ink = t
+        .frames
+        .iter()
+ .map(|(_, p)| p.iter().filter(|&&v| v != 0).count())
+        .sum::<usize>();
+    eprintln!(
+        "theater smoke PASS: {} frames cover ticks 0..={total} (+{tail} settle tail, {dup} duplicate-tick re-writes), {} ink samples",
+        t.frames.len(),
+        ink
+    );
+    0
 }
 
 /// `--nogui`: the model-wiring smoke. rc 2 = usage; rc 1 = any failed

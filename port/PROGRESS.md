@@ -1646,3 +1646,37 @@ consumer of `bltd::decode` outside tests.
 
 Gates: workspace 547/0/29 (3 new bltd_ui gates), clippy 0, demo
 --first-shot-check PASS.
+
+## 2026-11-07 round 48 — THE THEATER: the Tier-3 assembly (clickable)
+
+The port's pieces composed into one shell: `hwh-editor-gui` gained
+🎬 Play movie — live playback of the open doc, video + audio synced.
+
+1. THE PIPELINE (`hwh-editor-gui/src/theater.rs`, the evidence bins'
+   own law, composed on a worker thread): SYNTH every para through
+   the in-process SV clone in its own character's voice (the
+   personality pass-through) → InjectedDuration rows (windows = the
+   REAL synthesized durations — the product speaks every scripted
+   line; unbound paras pace at sequential arrival) → WALK A (no
+   snapshots; keeps the serialized audio_cues + stats.lines) →
+   mix::render_with_speech → cpal → WALK B (surface 0..=last_tick,
+   frames streamed over a bounded-90 channel).
+2. SYNC LAW: one clock — the audio cursor. New `hwh_app::playback::
+   play_tracked` (the non-blocking sibling of play_mixdown, lock-free
+   atomic cursor) → tick = cursor × 30 / device_rate; the GUI holds
+   the newest frame ≤ that tick (stall, never skip). No device: the
+   wall clock at the master rate (status-noted silent lane).
+3. GUI: Mode::Theater — 30 Hz repaint cadence, progress bar
+   (tick/total · frame n/m · streaming/buffered), ⏹ Stop drops the
+   stream (audio stops) and returns to edit. Synthesis progress
+   shows live ("synthesizing speech k/n…").
+4. THE SMOKE GATE (`--theater-smoke PLAY.hhi`): the pipeline drained
+   headless (silent lane). hippie.hhi: PASS — 2719 frames cover
+   ticks 0..=2716 + the 8-tick settle tail (a walk-drain law the
+   gate now documents), 0 gaps, ink present. Known cost: live SV
+   synthesis ≈ 8 s/para (demo 19 paras ≈ 2.5 min before playback
+   starts; a cache lane is the natural next round — the bin's
+   --tts-dir manifest format is the ready contract).
+
+Gates: workspace 547/0/29, clippy 0, --nogui OK, demo
+--first-shot-check PASS, --theater-smoke hippie PASS.

@@ -11,6 +11,7 @@ hwh-assets = { path = "../hwh-assets" }
 hwh-host = { path = "../hwh-host" }
 hwh-logic = { path = "../hwh-logic" }
 hwh-tts = { path = "../hwh-tts" }
+hwh-app = { path = "../hwh-app" }
 eframe = "0.37"
 
 [[bin]]

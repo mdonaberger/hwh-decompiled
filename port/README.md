@@ -179,8 +179,8 @@ cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --first-shot-check
 cargo run -p hwh-logic --release --bin hwh-play -- demo.hhi --frames /tmp/p1-frames
 cargo test -p hwh-editor --release          # PlayDoc roundtrip + VOX bridge gates
 cargo test -p hwh-tts --release             # SVTTS surface/voice/protocol/duration gates
-cargo run -p hwh-editor-gui --release                       # the editor GUI
-cargo run -p hwh-editor-gui --release -- --nogui            # headless model-wiring gate
+cargo run -p hwh-editor-gui --release                       # the editor GUI (🎬 Play movie = the theater)
+cargo run -p hwh-editor-gui --release -- --theater-smoke PLAY.hhi  # the theater pipeline, headless
 cargo run -p hwh-app --release --bin hwh-scene              # window demo
 cargo run -p hwh-app --release --bin hwh-scene -- --self-check
 cargo run -p hwh-app --release --bin hwh-scene -- --screenshot /tmp/p0.png
