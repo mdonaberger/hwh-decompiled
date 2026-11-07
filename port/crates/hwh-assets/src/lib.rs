@@ -20,6 +20,7 @@ pub mod palette;
 pub mod png;
 pub mod region;
 pub mod rf;
+pub mod tables;
 pub mod snd;
 pub mod sfx;
 pub mod soundclock;
@@ -97,24 +98,24 @@ impl Assets {
         &self.realized
     }
 
-    /// The caption atlas (wave-2 ticket: the owner's face). Decode
-    /// `golden/macos9/sessions/original-bioclass/font/font-comicsans-10px.bin`
-    /// — generated from `fonts/comic-sans-10px.otf` by the ticket-031 PIL
-    /// recipe (threshold >100→255, 15-row band, baseline row 10, full
-    /// ASCII; hmtx-derived i16 advances = THE DRAW LAW,
-    /// `GlyphAtlas::advance_16`). sha256
-    /// a8ba4ff2d34b78b943211bd983c336328fbee8004d1980527c86747c4bf4dc4a.
-    /// The frozen TNR-14 `font.bin` stays an untouched oracle input beside
-    /// it (read by tests through the repo path, never modified). Errors
-    /// carry the violated format law (glyph_atlas module header).
+    /// THE CAPTION/TEXT FACE (FONT-LAW.md §5 v4): Times New Roman 14 —
+    /// the owner's 2026-11-07 call ("something like Garamond or Times"),
+    /// matching the session's own extracted glyph masks (two-story 'a')
+    /// and the capline strip widths within 1% (three sentences). The
+    /// embedded `fonts/font-times14.bin` (gen_times14_atlas.py) replaces
+    /// the frozen `font.bin` loader — that file's GLYPH bits are a casual
+    /// single-story face despite its times14 filename (ASCII-art proof in
+    /// FONT-LAW.md §5 v4); it stays on disk untouched as the historical
+    /// artifact. The atlas's trailing advances are the SAME natural law
+    /// as `tnr14_adv` (PIL getlength × 0.99), so the pen and the atlas
+    /// table can never disagree. A decode failure is a format-law bug,
+    /// carried as the error string.
     pub fn font_atlas(&self) -> Result<GlyphAtlas, String> {
-        let path = self
-            .root
-            .join("golden/macos9/sessions/original-bioclass/font/font.bin");
-        let bytes = std::fs::read(&path)
-            .map_err(|e| format!("read {}: {}", path.display(), e))?;
-        GlyphAtlas::decode(&bytes)
+        static ATLAS: std::sync::LazyLock<Result<GlyphAtlas, String>> =
+            std::sync::LazyLock::new(|| GlyphAtlas::decode(include_bytes!("../fonts/font-times14.bin")));
+        ATLAS.clone()
     }
+
 
     /// Parse one resource fork by stem, e.g. `rf("SCENES1")` → `SCENES1.RF`.
     pub fn rf(&self, stem: &str) -> Result<RfFile, String> {
