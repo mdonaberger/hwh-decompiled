@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 pub mod actn;
+pub mod bltd;
 pub mod byter;
 pub mod cast;
 pub mod clut;
