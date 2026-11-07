@@ -1112,3 +1112,18 @@ no-timer claim covers the by-ordinal surface only. Also: NO .hhi
 in any corpus carries credits text (only the baked cels do), and
 the CD ships no .hhi at all — the opening activity, if scripted,
 arrived via the installer. Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 35 — the flags-7 class solved: FPU fixups
+
+The 506 "by-name import" records were never imports: their source
+offsets land ON x87 INSTRUCTIONS (9B/DD/D9/DB float opcodes) — they
+are the NE FPU-emulation fixups the loader uses to patch or
+emulate float code on FPU-less machines (why WIN87EM is in the
+module table). With every record class now decoded (0/1 = internal
+& import-by-ordinal, 4 = additive pointer pairs, 7 = FPU), HH16's
+import surface is COMPLETE and SetTimer is genuinely absent — the
+no-timer claim is solid. The intro pacing is therefore engine-
+clock-driven (the known 30/sec tick law); the mp4's 6fps = 5 ticks/
+frame [VERIFY: the exact N awaits a timed capture or the MAIN16
+roll-loop read].
+Gates: 515/0/29, clippy 0 (docs-only).
