@@ -1467,3 +1467,101 @@ session transcript + a fresh raw re-derivation (same conclusions):
 
 Gates: workspace 534/0/29 (BLTd inventory + rejection gates new),
 clippy 0, demo --first-shot-check PASS.
+
+## 2026-11-07 round 45 — the TEXT OVERLAY face law (the MarkerFelt draw path)
+
+MAIN16.DLL mined for the MarkerFeltThin-Plain feature (OVERLAY-LANE.md,
+new; module `hwh-logic::overlay` new; draw entry `hwh_host::draw_overlay`
+new — the atlas's first consumer):
+
+1. THE FONT FACTORY LAW: MAIN16 never calls GDI — every font is created
+   through the engine API vtable `[0x4f0c]+0x138` (CreateFont(face FAR,
+   template FAR), cdecl 8 arg bytes). The byte pattern `26 ff 9f 38 01`
+   occurs EXACTLY 12 times; the census (11 literal-face sites + 1
+   dynamic at 1108:09b6) completes FONT-LAW §1's string census code-side:
+   nine "Times" sites, TWO "MarkerFeltThin-Plain" sites (1120:0432 via
+   ds:0x26f8 → file 0x8e6f8; 1190:0657 via ds:0x364b → file 0x8f64b —
+   FONT-LAW's 0x8f64c cite was off by one, 'M' at 0x8f64b).
+2. THE TEMPLATE PAIR LAW: both felt sites build identical 17-word font
+   templates (immediates: −1,−1,−1 @+6/+8/+0xa; SIZE 9 @+0x0e AT CALL
+   TIME in every pinned build; style 0 @+0x18) and apply identical
+   postludes (+0x0e=36, +0x12=45, +0x14=1, +0x18|=0x10); the Times twin
+   (1190:0442-band) applies (14/0/0/0) — 14 = the TNR-14 point size the
+   caption pen already carries. TEMPLATE_CALL_TIME + POSTLUDE_* test-
+   locked; field semantics beyond call-time size [VERIFY].
+3. THE CONSUMERS: site 11 = the registration dialog initializer
+   @1190:05a0 (decomp StateDump, "the game's signature font"); site 7 =
+   an UNDOCUMENted seg-37 object ctor @FUN_1120_0283 — same template
+   copied to this+0x49, geometry mirrored to +0x9e..+0xa4, this stored
+   to DGROUP [0x5084] (sole reader 1120:1dde → vtbl+0x14), then a
+   23×0xa6-byte element run [VERIFY]. Honest negative: NEITHER consumer
+   is statically referenced anywhere in the shipped DLL (no far/near
+   call, no push-imm, no stored seg:off word — exhaustive scans); the
+   NE relocation tables resisted three parse attempts (Borland fixup
+   records misalign under the spec layouts tried) — resolving them is
+   the next instrument for that [VERIFY].
+4. THE PORT SURFACE: `hwh_logic::overlay` locks the face string/sites,
+   the slot/ABI, the census, and the template pair law; `draw_overlay`
+   binds engine face → `Face::MarkerFelt` (the owner-TTF atlas) and
+   draws by the ATLAS-CARRIED hmtx pen (1/16 px, round-half-up, control
+   bytes advance nothing; non-ASCII advances the 80/16 missing-glyph
+   convention). Geometry + ink slot are CALLER-SUPPLIED — no .hhi op
+   arms the overlay, the golden capline strips carry only serif caption
+   ink (checked capline_00.png), so stage geometry/color stay unpinned
+   [VERIFY]; nothing invented.
+5. Atlas facts now load-bearing (measured off the bin, test-locked in
+   hwh-host/tests/text.rs): "Today was" Σadv = 941/16 px (w=160/16 px —
+   the widest advance in the face's table at 10 px), 'T' cap top band
+   row 1, 'y' descender band row 14 (the 15-row band).
+
+Gates: workspace 541/0/29 (7 new: 5 overlay-law gates in hwh-logic --lib,
+2 overlay pen gates in hwh-host tests/text.rs), clippy 0, demo
+--first-shot-check PASS.
+
+## 2026-11-07 round 45b — the BLTd item grammar (MAIN.RF dialog templates, full decode)
+
+(BLTd lane; shares round 45 with the overlay face law above.)
+
+1. THE ITEM-STREAM LAW, pinned two ways. The app's own code: HH16.EXE's
+   BLTd opener pushes the "BLTd" fourcc (file offset 0x60c4d), reads the
+   u32 tag @+0 + count @+4 (rejecting count > 255, `cmp word [bx+4],
+   0xff / jle` @0x60c80), and computes the item-stream start as
+   `word@+2 + 4` = 20 + 4 = +0x18 (0x60caf); its item walker (the
+   destructor, file offset 0x60b39) reads W = u16@item+0, advances
+   next = item + W + 2, walks exactly count items, and disposes a far
+   pointer taken from item+4 when that u32 is nonzero (0x60b73). The
+   corpus agrees exactly: chaining +0x18 → W+2 lands on the record end
+   for ALL 14 records, visiting exactly count items (67 total).
+2. THE PER-ITEM LAW: item = [u16 W][W payload bytes] with W = 38 +
+   label.len() + (label.len() & 1) — the even-block law (all 14
+   odd-label items carry one 0x00 pad byte after the label). Payload:
+   +0x00 zero, +0x02 u32 extra (dispose ptr, 0 corpus-wide), +0x06
+   zero, +0x08 control id (author-assigned 1..10 with gaps — 204's
+   edits get 4/5/6/7 while their caption statics stay 0), +0x0a zero,
+   +0x0c size param (12 buttons / 22 statics / 17 the trailing value
+   item; band 4..26) [VERIFY], +0x0e/+0x10/+0x12 zeros, +0x14 style
+   word (Cancel 0x0804/0x0806, big statics 0x0400, edits 0x0402, 208's
+   radio pair 0x0422/0x0442) [VERIFY], +0x16/+0x18 zeros, +0x1a rect
+   (top,left,bottom,right; strict, 67/67 — four items overshoot their
+   dialog: authored full-rect copies, NOT errors), +0x22 value (0
+   everywhere but 205 "Voice" = 58) [VERIFY], +0x24 strlen, +0x26
+   label. Round 44's "48-byte fixed head" was item 0 seen through this
+   law (+0x3e/+0x40 = payload+0x24/+0x26 of block 0); the 8 zero bytes
+   at +0x10..+0x17 are now law-checked reserved words.
+3. CORPUS CORRECTION: 208's title menu label embeds LITERAL backslash +
+   digit separators ("Title on screen\2 Seconds\4 …\10 Seconds", byte
+   0x5c) — round 44's "0x02..0x0a control separators" note misread the
+   hexdump ASCII column. The full per-item census (id/size/style/value/
+   rect/label × 67) is test-locked; census tables are GENERATED from
+   the raw bytes, not transcribed (hand rows mismatched twice during
+   derivation).
+4. PORT SURFACE: `bltd::decode` (head + items, strict exact
+   consumption), `bltd::BltdItem` (id/size/style/value/rect/label —
+   zero fields law-checked, not stored), `decode_head` kept as the
+   head-law seam. Rejection gates: W < 38, W != geometry, nonzero zero
+   slot, nonzero extra ptr, nonzero reserved word, empty/inverted item
+   rect, nonzero pad byte, truncated stream, trailing junk, count > 255.
+
+Gates: workspace 544/0/29 (3 new BLTd gates: full-census decode,
+minimal-record decode, item-law rejections), clippy 0, demo
+--first-shot-check PASS.
