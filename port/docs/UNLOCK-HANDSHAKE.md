@@ -99,7 +99,41 @@ dialog flow hides behind relocation-patched far calls
 Resolving the NE relocation chains to annotate those calls is the
 derisked next step.
 
-## 6. Port obligations (what we should mirror)
+## 6. The screen-object system & the key field (disassembly round 2, 2026-11-06)
+
+Relocation law cracked (record = `[stype][flags][srcoff u16][tseg][d2][toff u16]`,
+placed after each segment's code; srcoff points at the 4-byte far
+operand, one past the `9A`). Every far call in UNLOCK.EXE now resolves.
+
+**Seg 39 = the unlock window's WNDPROC** (+0x832): a private message
+(`cmp si,[0x345e]`) whose wParam dispatches `sub bx,0x3e7; cmp bx,9;
+ja` — **commands 999..1008**: a 10-entry jump table at +0x973.
+999 = init (calls seg17+0x4e9); 1001 forwards 999+lParam; 1007/1008
+read a struct at lParam+8 and call the seg-17 screen dispatchers.
+Message map: WM_CREATE→+0x20e (startup: `CreateWindow` at seg4+0x7f,
+fonts at seg4+0x5f, a 0x2000 alloc, then a 20-entry callback table
+at [0x84a8..0x84ea]); WM_CLOSE/WM_DESTROY→teardown (+0x449); the
+[0x346e+2*n] table at +0x814 is a per-command data map.
+
+**Seg 17 = the screen-object system**: NINE screen objects (index
+0..8, `cmp si,8 jl`) in 7-byte records at DGROUP 0x596e —
+`{far ptr vtbl(4) | word sel | byte flag72 | byte active73 | byte
+visible74}` — dispatched through vtable slots (+0x0c,+0x10,+0x1c,
++0x20,+0x28,+0x2c,+0x38,+0x40,+0x5c,+0x60,+0x64,+0x6c,+0x70,+0x74).
+activate/deactivate (+0x16ae/+0x1708) call slot +0x5c/+0x60 and set
+the active flag; show/hide (+0x1762/+0x17bb) gate on flag72 and
+seg21+0x2a4. **Nine screens = BLTd 1000..1008** (the cel-id screen
+templates) — the object table IS the screen list. Custom scroller
+classes at the tail: "CNativ(e)Scroll…", "CCustom Scroll…",
+"CGeneScro…", "CScroScr…" (scrollbar vtable names).
+
+**The key field law** (seg 17 +0x856): len(key)+len(code) capped at
+**8 chars** — overflow truncates the KEY so key+code ≤ 8, NUL-
+terminated. The content list at +0x7a6: up to **20 items** × 6 bytes
+at DGROUP 0x5850 (count [0xc64], `cmp 0x14`), each compared via
+seg11+0x1d9c — the importable Hollywood-content registry.
+
+## 7. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

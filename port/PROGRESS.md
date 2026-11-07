@@ -1005,3 +1005,17 @@ The unlock key math is NOT yet found (hides behind 278 relocation-
 patched far calls in seg 5 alone) — resolving relocation chains is
 the derisked next step. Documented in UNLOCK-HANDSHAKE.md §5.
 Gates: 515/0/29, clippy 0 (unchanged code).
+
+## 2026-11-06 round 27 — the unlock screen-object system decoded
+
+NE relocation law cracked (record [stype][flags][srcoff][tseg][d2]
+[toff] after each segment's code; srcoff = the far operand). With
+every far call resolved: seg 39's WNDPROC dispatches PRIVATE
+COMMANDS 999..1008 (jump table +0x973) — init + the nine screens;
+seg 17 = the screen-object system: NINE 7-byte objects (vtbl ptr +
+sel + 3 flags) at DGROUP 0x596e = BLTd 1000..1008, vtable-dispatched
+(activate/deactivate/show/hide + 13 slots); custom scroller classes
+named at the tail. THE KEY FIELD LAW: key+code capped at 8 chars
+(truncates the key, NUL-terminated). The content registry: up to 20
+items × 6 bytes at DGROUP 0x5850. Documented UNLOCK-HANDSHAKE.md §6.
+Gates: 515/0/29, clippy 0 (docs-only).
