@@ -990,3 +990,18 @@ constraints: 'S' 0.61-solid → 0.38 w/ counters, 'a' 0.57-no-hole →
 and '!' (1-px stem) remain [VERIFY — strip-resolution limited]. Bin
 v2 re-emitted (4,303 B, 38 glyphs), the three-way A/B regenerated.
 Gates: 515/0/29, clippy 0.
+
+## 2026-11-06 round 26 — the MOVI band machine located (UNLOCK.EXE disasm)
+
+Direct NE parse of UNLOCK.EXE (43 segments, imports COMMDLG/DDEML/
+GDI/KERNEL/MMSYSTEM/USER/WIN87EM). The MOVI band parser is SEG 24:
+tag compares as 32-bit immediates ('HEAD' +0x1629, 'KEYF' +0x2d3,
+'BMAP' ×4, 'STOP' +0xaa, + the [0x69b0] HEAD-shadow pair). The
+KEYF/BMAP handler disassembled: BMAP increments a frame counter;
+per-band 32-bit tick elapsed tracked with a max-duration cell at
+[0x69e0] — the movie pacing law, evidence-grade. Seg 39 = a WNDPROC
+dispatcher (WM_CREATE/DESTROY/CLOSE/ACTIVATE + two push-999 sites).
+The unlock key math is NOT yet found (hides behind 278 relocation-
+patched far calls in seg 5 alone) — resolving relocation chains is
+the derisked next step. Documented in UNLOCK-HANDSHAKE.md §5.
+Gates: 515/0/29, clippy 0 (unchanged code).

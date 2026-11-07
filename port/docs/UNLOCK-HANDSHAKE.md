@@ -67,7 +67,39 @@ HOLLYWD.RF's `Flag` resource (id 1, name "Show Menu Bar", 0 bytes) is
 the Mac menu-bar visibility flag, NOT an unlock marker. No `Flag`
 resource carries unlock state.
 
-## 5. Port obligations (what we should mirror)
+## 5. The MOVI band machine located (disassembly round 2026-11-06)
+
+UNLOCK.EXE's NE parsed directly (43 segments; imports: COMMDLG,
+DDEML, GDI, KERNEL, MMSYSTEM, USER, WIN87EM). The band parser lives
+in **segment 24** (8,103 B) — the tag compares are 32-bit immediates:
+
+| seg 24 off | instruction |
+|---|---|
+| +0x1629 | `cmp dword [0x69cc], 'HEAD'` |
+| +0x2d3  | `cmp dword [0x69cc], 'KEYF'` |
+| +0x2e2/+0x8c8/+0x8dd | `cmp dword [0x69cc], 'BMAP'` |
+| +0xaa   | `cmp dword [0x69cc], 'STOP'` |
+| +0x6b/+0x149 | `cmp dword [0x69b0], 'BMAP'` |
+
+The KEYF/BMAP handler (disassembled at +0x2d3..+0x32e): a BMAP band
+increments a frame counter (`inc word [es:bx]`); the handler reads a
+32-bit tick (relocated far call), packs it via `shl eax,16 / shrd`,
+subtracts the band-start tick, and tracks the MAX per-band elapsed
+at `[0x69e0]` — the movie player measures per-band wall time (a
+playback-pacing law, evidence-grade for any future MOVI file).
+`[0x69cc]` = the current tag field, `[0x69b0]` = the HEAD record's
+tag/size shadow. Segment 39 (2,879 B) = a WNDPROC dispatcher
+(WM_CREATE 1 / WM_DESTROY 2 / WM_CLOSE 0x10 / WM_ACTIVATE 0x1c,
+with two `push 999` (0x3e7) resource-id sites at +0x8cc/+0xb2d).
+
+The KEY-VALIDATION math itself is NOT yet located: seg 25 (the
+fhFlag owner) carries no strings beyond RTTI fragments, and the
+dialog flow hides behind relocation-patched far calls
+(`9A FF FF 00 00` placeholders — 278 records in seg 5 alone).
+Resolving the NE relocation chains to annotate those calls is the
+derisked next step.
+
+## 6. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —
