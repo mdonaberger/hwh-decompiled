@@ -108,8 +108,12 @@ width instance consensus + anti-alias-aware 2:1 downsample from the
 strips' intensity (ink = mean(2-col pair) ≥ 0.30 of the bg..cap
 range) + per-strip baselines from the x-height chars. Result: 38
 glyphs embedded as `font-markerfelt-capline.bin` behind
-`Face::MarkerFelt` — legible ("Today was the day" reads), 'o'/'a'
-slightly narrow and 'h' blobby [VERIFY; a template-refine pass can
-tighten]. Segmentation lesson on record: strokes fragment at any
+`Face::MarkerFelt` — legible ("Today was the day" reads). Refine
+pass v2 (quantified): every glyph scored by ink density (solid
+merges > 0.55) and expected enclosed counters ('a','b','d','e','g',
+'n','o','p','0'); the five offenders ('!', 'S', 'a', 'b', 'p') were
+re-picked under hole+density constraints — 'S'/'a'/'p' fixed,
+'b' (tiny counter) and '!' (1-px stem) remain [VERIFY; the strips'
+resolution limits them]. Segmentation lesson on record: strokes fragment at any
 binary threshold (34 col-runs for "Saturday."), so the carve works
 from intensity space, never binarized masks.

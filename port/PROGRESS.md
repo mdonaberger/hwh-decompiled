@@ -980,3 +980,13 @@ baselines from x-height chars. 38 glyphs embedded
 readably; 'o'/'a' narrow, 'h' blobby [VERIFY]). The three-way A/B
 (original strip | comic | markerfelt) regenerated for the owner
 ruling: readouts/caption-face-ab.png. Gates: 515/0/29, clippy 0.
+
+## 2026-11-06 round 25 — the MarkerFelt refine pass (quantified)
+
+Every glyph scored by ink density (solid merges > 0.55) and expected
+enclosed counters; five offenders re-picked under hole+density
+constraints: 'S' 0.61-solid → 0.38 w/ counters, 'a' 0.57-no-hole →
+0.38 w/ counters, 'p' → counter restored; 'b' (tiny counter at 1x)
+and '!' (1-px stem) remain [VERIFY — strip-resolution limited]. Bin
+v2 re-emitted (4,303 B, 38 glyphs), the three-way A/B regenerated.
+Gates: 515/0/29, clippy 0.
