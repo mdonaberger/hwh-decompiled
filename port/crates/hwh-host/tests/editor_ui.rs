@@ -170,12 +170,6 @@ fn chrome_compose_lands_the_cels() {
     assert!(fb.index(300, 313) != Some(7), "setup panel blitted");
     // The sidebar at (510,0).
     assert!(fb.index(560, 128) != Some(7), "sidebar blitted");
-    // A button landed at its dest: the plane carries cel 904's own pixel
-    // (0→255 translated) at (533+37, 12+18).
-    let cel904 = a.im08("MAIN", 904).expect("scriptBtnUp");
-    let want = cel904.pixels[18 * cel904.width as usize + 37];
-    let want = if want == 0 { 255 } else { want };
-    // (the oval probe now sits under the master-baked sidebar overlay)
 
     // Script mode: the pane band + white area replace the picker rows.
     let lines = [ScriptLine::Scene("in the bathroom."), ScriptLine::Sfx("bathroom"), ScriptLine::Speak("GUS", "Hello, GLM-5.3!")];

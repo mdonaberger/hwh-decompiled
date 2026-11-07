@@ -881,3 +881,26 @@ surfaces keep the owner-ruled −7px button offset (irreducible by
 ruling). Two paste-fidelity probes in the chrome test retired —
 their pixels now legitimately sit under the baked overlay.
 Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 19 — the unlock handshake & prefs.ini law (documented)
+
+The src2/ISO deep-read of the unlock lane, landed as
+port/docs/UNLOCK-HANDSHAKE.md (every claim byte-cited):
+- prefs.ini is the CD's entry point: HH16 refuses to start without
+  it; keys Name/Error (WM005BE.CPP DGROUP 0x35B5/0x35BA), Main
+  Activity / WINR / Min Memory (SCN0035.CPP anchors); the file is
+  installer-written (not on the ISO).
+- The MOVI band parser (HEAD→WAVE→KEYF→BMAP→STOP state machine,
+  "Error in MOVIStart…" strings in BOTH HH16 @0x72004 and UNLOCK
+  @0x6f8f0) — but a full-ISO scan finds ZERO MOVI payloads: no MOVI
+  data ships on this CD. The intro is the MAIN.RF cel sequence;
+  MOVI serves media that arrives another way [INFERENCE].
+- BLTd 951's own text states what unlocking buys: importing the
+  ORIGINAL Hollywood's actors/scenes into Hollywood High. The key
+  validation math sits in UNLOCK's non-twin segments (twin-map
+  below-95% ords 2,4,5,6,16,17,21,23,24,29,31,35,39,43) — not yet
+  reconstructed.
+- HOLLYWD.RF's Flag resource = "Show Menu Bar" (Mac chrome), NOT an
+  unlock marker.
+Scratch example movicensus.rs removed; one dead test probe retired.
+Gates: workspace 514/0/29, clippy 0.

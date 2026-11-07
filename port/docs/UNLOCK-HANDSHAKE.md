@@ -1,0 +1,78 @@
+# The unlock handshake & the prefs.ini law (evidence round 2026-11-06)
+
+Owner question this round: how do HH16.EXE and UNLOCK.EXE cooperate —
+what does "unlocked" mean on disk, and what governs the opening
+activity? All citations below are byte addresses in the shipped ISO
+binaries or src2 census files; no law here is inferred beyond the
+`[INFERENCE]` tags.
+
+## 1. prefs.ini — the CD's entry point (HH16 + UNLOCK both read it)
+
+HH16.EXE refuses to start without it:
+
+- error string `iso_extract/HH16.EXE`: *"this application could not
+  find the "prefs.ini" file, or the "Name" entry in the "prefs.ini"
+  file is missing…"* (also present in UNLOCK.EXE @ 0x6fa54+).
+- a second error: *"Sorry, a file needed for the opening activity is
+  missing, or the "Main Activity" entry in the "prefs.ini" file is
+  missing or incorrect…"* (UNLOCK.EXE 0x6fab8; same string in HH16).
+
+Keys (byte-cited in src2 census):
+- `Name` / `Error` — WM005BE.CPP, DGROUP 0x35B5 / 0x35BA (HH16 ord 35).
+- `Main Activity` / `WINR` / `Min Memory` — SCN0035.CPP anchors
+  (HH16 ord-43 DGROUP block 2 neighborhood; same strings in UNLOCK).
+- `GetPrefId` / "Unable to create or open pref file" (UNLOCK.EXE
+  0x6fa81/0x6fa5e) — the prefs accessor creates the file if absent.
+
+`prefs.ini` is NOT on the ISO root (`iso_extract/` census: only RFs +
+3 EXEs/DLLs) — the installer writes it [INFERENCE: installer media
+not in corpus; both binaries treat absence as fatal].
+
+## 2. The MOVI band parser (documented from strings; no data shipped)
+
+Both HH16.EXE (@0x72004) and UNLOCK.EXE (@0x6f8f0) carry a banded
+movie parser:
+
+- state machine token: `HEADWAVEKEYFBMAPSTOP` (HH16 0x71e56-area,
+  UNLOCK 0x45d22) — band order HEAD → WAVE → KEYF → BMAP → STOP.
+- errors: "Error in MOVIStart: First band is not HEADer." / "Couldn't
+  allocate MOVIHdr." / "Couldn't get movi resource." / "Error in
+  'MOVI' file: Unknown band type." / "got WAVE|BMAP|KEYF band before
+  HEADer" / "MOVI version mismatch" / "MOVI rev mismatch".
+- method-ish names near the cluster: `iHEADt`, `iBMAPu`, `iKEYFuL`,
+  `fhKEYF`, `fhBMAP`, `fhFlag` (file handles + instance methods).
+
+A full-ISO scan (every resource of every RF, any alignment) found
+ZERO payloads containing HEAD+STOP or KEYF+BMAP co-resident: **no
+MOVI file ships on this CD**. The intro on this CD is the MAIN.RF cel
+sequence (cel 9 splash + cels 20–75 credits roll; see
+hwh-app/examples/intro.rs) — the MOVI parser serves a format whose
+data arrives another way [INFERENCE: installer/other media].
+
+## 3. What UNLOCK actually unlocks (the BLTd 951 text)
+
+The main dialog's own words (UNMAIN.RF BLTd 951, decoded law in
+hwh-app/examples/unlock.rs): unlocking exists to *"integrate
+characters and settings from Hollywood, the award-winning original"*
+— i.e. the paid key (1-800-918-TRIX) enables importing the ORIGINAL
+Hollywood game's actors/scenes into Hollywood High. The typed key is
+validated against the displayed "secret code" [INFERENCE: validation
+math lives in UNLOCK.EXE's non-twin segments — ords below 95% twin
+equality: 2, 4, 5, 6, 16, 17, 21, 23, 24, 29, 31, 35, 39, 43 per
+src2/target/twin-map.md — not yet reconstructed].
+
+## 4. Not the unlock marker
+
+HOLLYWD.RF's `Flag` resource (id 1, name "Show Menu Bar", 0 bytes) is
+the Mac menu-bar visibility flag, NOT an unlock marker. No `Flag`
+resource carries unlock state.
+
+## 5. Port obligations (what we should mirror)
+
+- `prefs.ini` with `Name` (owner name shown where the original shows
+  it) and `Main Activity` (the .hhi loaded by the intro flow) —
+  absence = the original's error dialog, not a crash.
+- The intro (splash + credits) is NOT a MOVI on this CD — keep the
+  cel-sequence renderer as the law; its pacing stays [VERIFY] until a
+  timed capture of the original exists (goldencap sessions all start
+  post-intro).
