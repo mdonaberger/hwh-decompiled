@@ -151,9 +151,13 @@ impl GlyphAtlas {
                 coverage,
             });
         }
-        // Tail: count × i16 advances, 1/16 px.
+        // Tail: count × i16 advances, 1/16 px. OPTIONAL — the older
+        // session-bin format stops after coverage (no tail); those bins
+        // carry an empty table and `advance_16` falls back to the
+        // natural table (fontsheet census 2026-11-06: 7 of 11 bins).
         let tail_len = count * 2;
-        if bytes.len() < data0 + end + tail_len {
+        let has_tail = bytes.len() >= data0 + end + tail_len;
+        if !has_tail && bytes.len() != data0 + end {
             return Err(format!(
                 "font.bin: advance table needs {} bytes, file has {}",
                 data0 + end + tail_len,
@@ -161,10 +165,12 @@ impl GlyphAtlas {
             ));
         }
         let mut file_advances_16 = Vec::with_capacity(count);
-        for i in 0..count {
-            let at = data0 + end + i * 2;
-            let raw = i16::from_le_bytes([bytes[at], bytes[at + 1]]);
-            file_advances_16.push(raw as i32);
+        if has_tail {
+            for i in 0..count {
+                let at = data0 + end + i * 2;
+                let raw = i16::from_le_bytes([bytes[at], bytes[at + 1]]);
+                file_advances_16.push(raw as i32);
+            }
         }
         Ok(GlyphAtlas {
             glyphs,

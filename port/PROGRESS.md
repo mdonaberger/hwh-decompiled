@@ -904,3 +904,24 @@ port/docs/UNLOCK-HANDSHAKE.md (every claim byte-cited):
   unlock marker.
 Scratch example movicensus.rs removed; one dead test probe retired.
 Gates: workspace 514/0/29, clippy 0.
+
+## 2026-11-06 round 20 — the font law (byte-cited) + bin census
+
+port/docs/FONT-LAW.md landed. The executables' own tables:
+- HH16.EXE ConfigureGPortModule @0x718f6: Mac faces {Monaco, Geneva,
+  Chicago, Helvetica, New York, Times} + Win substitutes {MS Sans
+  Serif, Courier New, Arial, MS Serif}.
+- MAIN16.DLL: Times × 9 sites + MarkerFeltThin-Plain @0x8f64c (the
+  handwriting face, adjacent to a Times site — a face pair).
+- UNLOCK.EXE: Arial + COMBOBOX (the Win unlock dialog's key field).
+- "Comic Sans" appears in NO shipped binary — the bin's name is the
+  capture analyst's; the rounded 10px face's engine-side name is
+  [VERIFY].
+Bin census (fontsheet example, sheet at readouts/fontsheet.png):
+font.bin is byte-identical to font-times14-carvedadv (the port's
+frozen atlas IS Times-14); five distinct faces across seven full-
+coverage carves (times14 / comicsans-10px / helv12-bold ×4 sizes /
+helv13-s090) + three partials. GlyphAtlas::decode now also accepts
+the older tail-less advance format (7 of 11 bins had no advances).
+fonts/comic-sans-10px.otf documented as the traced outline fallback.
+Gates: workspace 514/0/29, clippy 0.
