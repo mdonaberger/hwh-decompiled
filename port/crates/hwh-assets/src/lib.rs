@@ -20,6 +20,7 @@ pub mod palette;
 pub mod png;
 pub mod region;
 pub mod rf;
+pub mod scene;
 pub mod tables;
 pub mod snd;
 pub mod sfx;

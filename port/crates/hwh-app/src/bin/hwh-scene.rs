@@ -1,8 +1,12 @@
 //! hwh-scene — P0 window demo (ticket 004 §5).
 //!
 //! Opens a 640×455 client window titled "Hollywood High — port P0" and
-//! paints scene cel 140 at (0,0) + Gus cel 1101 at (250,72) on an 8-bit
-//! index plane, presented through the realized palette via softbuffer.
+//! paints scene cel 140 (SCENES row 14 = "mad scientist's lab" per the
+//! round-42 SCNE names — NOT the demo play's scene 14, which is row 38
+//! "living room"/cel 380 under the +24 law; that law path is exercised
+//! by hwh-play --first-shot-check) + Gus cel 1101 at (250,72) on an
+//! 8-bit index plane, presented through the realized palette via
+//! softbuffer.
 //!
 //! Pump law: the 30 Hz redraw cadence is the WM_TIMER analogue of
 //! WmTimer @ 1098:015b (FUN_1098_015b) — decomp/src/engine/
