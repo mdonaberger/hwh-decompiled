@@ -1127,3 +1127,21 @@ clock-driven (the known 30/sec tick law); the mp4's 6fps = 5 ticks/
 frame [VERIFY: the exact N awaits a timed capture or the MAIN16
 roll-loop read].
 Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 36 — the caption-duration law VALIDATED against reality
+
+The user recording's timed captions (user-recording-1108/
+durations.json, a 240fps capture of a live play) validate the port's
+SVTTS duration law end-to-end: "Hello!" synthesizes to EXACTLY the
+observed 1.10s (33 ticks); "Why hello there." within one capture
+frame (1.47 vs 1.50). The longer visible spans (Mama mia! +0.30s;
+the boogie-board line +2.10s) are script HOLDS after speech ends —
+so the caption law reads: caption STARTS and speech core = TTS
+ticks; visibility extends by script timing. That evidence-backs the
+audio-driven half of captions.rs's [VERIFY] paging note. Locked by
+a new gate test (caption_duration_matches_the_user_recording) and
+the capdur example (regenerates the comparison). Also this round:
+confirmed no VM capture ever caught the intro (both sessions start
+at the play window) and no bake regression on scrolled surfaces
+(text wraps before x509; the bake zone is content-free white).
+Gates: 516/0/29, clippy 0.
