@@ -165,7 +165,23 @@ activate-if-flag); the first free slot scan at +0x10e5. The
 registering callers resolve through the runtime vtables, so the
 per-screen classes' code addresses are the next chain to pull.
 
-## 8. Port obligations (what we should mirror)
+## 8. The screen classes live in segment 16 (disassembly round 4)
+
+Seg 16 (747 relocations — the densest) holds the screen-class layer:
+349 PAIRED fixups (stype 2 = offset word + stype 5 = segment word,
+e.g. +0xbb2/+0xbb9 → seg17+0x12e7) build far method pointers at
+runtime — the vtables the registerScreen factory installs. The 39
+seg16→seg17 pointer targets are the screen methods (0x9b9, 0xde4,
+0xeaf, 0xf71, 0x11cc, 0x1210 factory, 0x12e7, 0x13ee, 0x1525,
+0x161c, 0x1674, 0x1762, 0x17bb, 0x18cf, 0x1928, 0x1986, 0x19e0,
+0x1a51, 0x1aa7, 0x1b02). The inbound call graph into seg 17 (13
+segments; seg 16 with 39, seg 23 with 13, seg 34 with 11, seg 39
+the WNDPROC's three) maps the whole UI spine. The key-validation
+method sits one hop out: annotate seg 16 fully, match its vtable
+construction order against the BLTd 1000..1008 screen list, and the
+OK-click handler for the CODE screen is the arithmetic to read.
+
+## 9. Port obligations (what we should mirror)
 
 - `prefs.ini` with `Name` (owner name shown where the original shows
   it) and `Main Activity` (the .hhi loaded by the intro flow) —

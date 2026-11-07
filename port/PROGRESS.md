@@ -1034,3 +1034,14 @@ from this CD, consistent with the full-ISO scan). The screen-object
 table proven BSS: runtime-filled via registerScreen (seg17+0x112c);
 per-screen class addresses are the next chain. §7 of the handshake
 doc. Gates: 515/0/29, clippy 0 (docs-only).
+
+## 2026-11-06 round 29 — the screen classes located (seg 16)
+
+Seg 16 = the screen-class layer: 349 PAIRED fixups (stype-2 offset +
+stype-5 segment) building far method pointers into seg 17 at
+runtime — the vtables registerScreen installs; 39 method targets
+mapped (incl. the 0x1210 factory). Inbound call graph into seg 17
+mapped across 13 segments (seg16×39, seg23×13, seg34×11, WNDPROC
+seg39×3). The key-validation method is one annotated hop away (match
+seg 16's vtable build order against the BLTd 1000..1008 list).
+Handshake doc §8. Gates: 515/0/29, clippy 0 (docs-only).
