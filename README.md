@@ -26,7 +26,7 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 
 ---
 
-[video](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.webm)
+[![Watch BioClass.hhi playing through the new entirely open engine!](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.png)](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.webm)
 
 ---
 

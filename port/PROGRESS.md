@@ -3023,3 +3023,44 @@ Executor pacing unchanged (walk row 0 still `title 0..391`).
   settles. Not committed (the orchestrator integrates).
 - Readout: `port/docs/readouts/PARITY-2.md`; next:
   `port/docs/tickets/PARITY-2-NEXT.md`.
+
+## 2026-11-08 round 81 — the caption marquee decoded: chop pagination + stream holds/clears restored (PARITY-REFREEZE)
+
+The bioclass re-measure at HEAD (head2, frozen chain: goldendiff @
+2b0987ef rebuilt + the frozen sips recipe) confirmed the settled three-fix
+number **9.2227** byte-identical to parity1's table. The flagged "caption
+marquee" decoded from the golden pixels as NO scroll: one page per
+CHOPPED speech span (MAIN16 `FUN_1158_3c10`, 76-byte cap, tier order
+\r/sentence/clause/word — seg 11's 113-byte line shows both pages
+verbatim, golden flip 1308, instant swaps, no fade), HOLDING across a
+bound run's transcription slack (golden idx 940: seg 5's text persists
+through the 528..559 gap) and CLEARING at every caption-stream end
+(para tails 826/1062/1516 and the op-13 beat at 1634 — all end+2,
+band-bare pixel-probed). Fixed end-to-end:
+
+- `speech.rs` restored (the freeze chopper verbatim, 14 tests) —
+  `captions.rs` now pages by chop spans tiled byte-proportionally
+  (round-half-up), the hold RESTRICTED to the walk's bound runs
+  (`paras.rs::bind_run_rows` → `state.lut_runs`, recorded at the
+  pre-begin resolve), tails clear at their row end, and an op-13 beat
+  on a row boundary splits the stream (`dispatch.rs::beat_split_row`,
+  the exact `para_texts` coordinates). Exact-bound paras (005/demo)
+  record nothing — byte-identical (005's reverse-stored LUT never
+  extended under the freeze law either). The uniform word split's
+  wrong seg-11 pages (12-word split, flip 1269) are gone.
+- Re-measure (`bioclass.perframe.refreeze.{txt,json}`): **9.2227 →
+  9.1991** (freeze pin 8.5206); **231 rows better / 0 worse / 1458
+  equal** vs head2 — the re-freeze law holds per row. The +0.68
+  residual vs the pin is triaged non-caption (biofloor2's redraw floor
+  T_A/T_C + PARITY-3's approximate visemes + Gus-span tail staging,
+  golden 2063-2084 at +2.5/row the largest per-row residual). The pin
+  itself carried stale gap text at the stream ends the port now clears
+  (1457-1515 stays −0.95 FOR the pin).
+- Readout: `port/docs/readouts/PARITY-REFREEZE.md` (full before/after
+  table + the pixel probes + the decode). NOTE: the user committed the
+  caption law mid-round in their own 01cb7a0a/035fbc5a commits.
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed / 29 ignored** (987 + 14 chopper tests); clippy
+  `--workspace --all-targets --release` **0 warnings**;
+  `hwh-play demo.hhi --first-shot-check` **PASS**. Not committed by
+  this lane (the user's commits carry the code).
