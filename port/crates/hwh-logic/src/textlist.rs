@@ -70,6 +70,20 @@ pub struct TextList {
     pub cap: u32,
 }
 
+/// The ctor-zeroed shape: the TextListInit `src == 0` arm (len 0, cap 1,
+/// one-byte NUL buffer, vt stamp). The roster band embeds these as
+/// base/name/line placeholders before their TextListInit calls.
+impl Default for TextList {
+    fn default() -> Self {
+        Self {
+            vt: TXT_VT,
+            len: 0,
+            buf: vec![0],
+            cap: 1,
+        }
+    }
+}
+
 /// ord33 line range view — `TextOf` reads src->[0x10] − src->[0xc] (the
 /// clip-range length; KD14FA 0x1542, the 66 sub form). Only these two
 /// fields of the ord33 line object are pinned; the rest is band 0x1100.

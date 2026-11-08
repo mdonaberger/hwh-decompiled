@@ -82,11 +82,18 @@ pub struct EditorApp {
     pub scene_thumbs: Vec<Option<hwh_assets::Im08Image>>,
     pub char_thumbs: Vec<Option<hwh_assets::Im08Image>>,
     pub pose_thumbs: Vec<Option<hwh_assets::Im08Image>>,
+    /// The pose ids the design ACTUALLY ships (its POSE rows, id order) —
+    /// the four wells show THESE, not a fixed quartet 0..3.
+    pub pose_ids: Vec<i16>,
+    /// The char strip's Actions… well: opens the design's pose list.
+    pub action_open: bool,
     /// The rebuild keys: the picker rows re-resolve when their subject
     /// moves (scene row decade / palette / the SELECTED member's design).
     pub scene_key: Option<u32>,
     pub char_key: Option<Vec<u32>>,
-    pub pose_key: Option<u32>,
+    /// (design, facing, current pose) — flipping re-resolves the wells
+    /// (mirrored art) and a pose/mood change moves the +57 red band.
+    pub pose_key: Option<(u32, i16, Option<i16>)>,
     /// Per-design portrait composites (face+eye+mouth — the strip/profile
     /// law), resolved lazily for the selected member.
     pub portrait_cache: std::collections::HashMap<u32, Option<hwh_assets::Im08Image>>,
@@ -95,6 +102,19 @@ pub struct EditorApp {
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
+    /// The script pane's selected cue (an index into `doc.script`) —
+    /// the line whose block the edit zone binds (click a line to select).
+    pub script_sel: Option<usize>,
+    /// The selected cue's edit buffer — egui owns the typing (cursor +
+    /// selection); every change commits through `Para::set_text` (the
+    /// Titles-dialog invisible-zone pattern, over the pane's own rows).
+    pub script_edit: String,
+    /// Focus the edit zone when it binds a freshly clicked line.
+    pub script_focus: bool,
+    /// Last frame's zone focus — while held, the buffer owns the text
+    /// (a rejected write keeps the typing for the owner to fix); on
+    /// blur it re-syncs from the para (another edit path may have won).
+    pub script_focused: bool,
     pub vox: Vec<hwh_assets::tables::VoxVoice>,
 }
 
@@ -128,6 +148,8 @@ impl EditorApp {
             scene_thumbs: Vec::new(),
             char_thumbs: Vec::new(),
             pose_thumbs: Vec::new(),
+            pose_ids: Vec::new(),
+            action_open: false,
             scene_key: None,
             char_key: None,
             pose_key: None,
@@ -135,6 +157,10 @@ impl EditorApp {
             chrome_scroll: 0,
             chrome_scene_sel: None,
             chrome_char_sel: None,
+            script_sel: None,
+            script_edit: String::new(),
+            script_focus: false,
+            script_focused: false,
         }
     }
 
@@ -211,6 +237,11 @@ impl EditorApp {
                 self.doc = doc;
                 self.scene_row_edit = self.doc.scene_row;
                 self.selected = None;
+                // The doc's line stream was replaced: the edit zone's cue
+                // index is stale — drop the selection (the buffer with it).
+                self.script_sel = None;
+                self.script_edit.clear();
+                self.script_focus = false;
                 self.mode = Mode::Edit;
                 self.dirty = true;
                 self.error = None;
@@ -246,6 +277,8 @@ impl EditorApp {
         self.doc = PlayDoc::new();
         self.scene_row_edit = 0;
         self.selected = None;
+        self.script_sel = None;
+        self.script_edit.clear();
         self.mode = Mode::Edit;
         self.dirty = true;
         self.status = "new play".into();
@@ -380,6 +413,84 @@ impl EditorApp {
         out
     }
 
+    // ---- the script pane's own edit surface (click → select → type) ----
+
+    /// The atlas advance law — editor_ui's `sans_width`/`serif_width`
+    /// verbatim (the file advance, +8 rounded, per printable byte, in
+    /// 16ths): the pane's click mapping and zone geometry must share
+    /// the draw path's measurement, never a second opinion.
+    fn atlas_width(atlas: &hwh_assets::GlyphAtlas, text: &str) -> i32 {
+        text.bytes()
+            .filter(|&b| b >= 0x20)
+            .map(|ch| (atlas.file_advance_16(ch).unwrap_or_else(|| atlas.advance_16(ch)) + 8) >> 4)
+            .sum()
+    }
+
+    /// THE PANE WRAP — editor_ui's `wrap_rows` law (private there; cited
+    /// here because the zone must sit exactly where the chrome draws):
+    /// word rows that fit `right - x` on serif advances; a first word
+    /// wider than the budget keeps its own row (never dropped); empty
+    /// text wraps to one empty row.
+    fn pane_wrap_rows(atlas: &hwh_assets::GlyphAtlas, text: &str, x: i32, right: i32) -> Vec<String> {
+        let max_w = right - x;
+        let mut rows: Vec<String> = Vec::new();
+        for word in text.split_whitespace() {
+            let last = rows.last().cloned().unwrap_or_default();
+            let candidate = if last.is_empty() { word.to_string() } else { format!("{last} {word}") };
+            if Self::atlas_width(atlas, &candidate) > max_w && !last.is_empty() {
+                rows.push(word.to_string());
+            } else if let Some(r) = rows.last_mut() {
+                *r = candidate;
+            } else {
+                rows.push(candidate);
+            }
+        }
+        rows
+    }
+
+    /// The visible lines' block geometry from `chrome_scroll` —
+    /// `(top y, height, content x)` per line, the `draw_script_pane`
+    /// layout: Scene/Speak content starts AFTER the drawn prefix at the
+    /// wrap pen `rest`; a Direction line wraps its whole "(SFX: …)"
+    /// string from the indent pen (there is no separate prefix). The
+    /// chrome's ops display (the SCENE:/NAME:/SFX rows) owns the block
+    /// left of `content x`; the edit zone owns the wrapped content.
+    fn script_blocks(&self) -> Vec<(i32, i32, i32)> {
+        use hwh_host::editor_ui::{SCRIPT_LINE_PITCH, SCRIPT_SFX_INDENT, SCRIPT_TEXT_AREA, SCRIPT_TEXT_PEN};
+        let right = SCRIPT_TEXT_AREA.0 + SCRIPT_TEXT_AREA.2 as i32 - 8;
+        let mut y = SCRIPT_TEXT_PEN.1;
+        let mut out = Vec::new();
+        for p in self.doc.script.iter().skip(self.chrome_scroll) {
+            let (x0, text): (i32, String) = match p.kind {
+                ParaKind::Title => {
+                    let px = SCRIPT_TEXT_PEN.0 - 4;
+                    let rest = px + Self::atlas_width(self.font_serif, "SCENE:") + 4;
+                    (rest, p.text.clone())
+                }
+                ParaKind::Direction => (
+                    SCRIPT_TEXT_PEN.0 + SCRIPT_SFX_INDENT,
+                    format!("(SFX: {})", p.text),
+                ),
+                ParaKind::Speak => {
+                    let who = self
+                        .doc
+                        .cast
+                        .iter()
+                        .find(|m| m.slot == p.speaker_slot)
+                        .map_or("NARRATOR", |m| m.name.as_str());
+                    let px = SCRIPT_TEXT_PEN.0 - 4;
+                    let rest = px + Self::atlas_width(self.font_serif, &format!("{who}:")) + 5;
+                    (rest, p.text.clone())
+                }
+            };
+            let h = Self::pane_wrap_rows(self.font_serif, &text, x0, right).len() as i32
+                * SCRIPT_LINE_PITCH;
+            out.push((y, h, x0));
+            y += h;
+        }
+        out
+    }
+
     /// One script row: speaker picker, kind badge, text, reorder/remove.
     /// Edits apply through the model's EDIT methods (`para.set_text`
     /// rewrites the raw spans; EditorModel: safe on empty stage lines).
@@ -427,7 +538,8 @@ impl EditorApp {
             }
             let edit = egui::TextEdit::singleline(&mut new_text)
                 .id_salt(format!("para{idx}"))
-                .desired_width(ui.available_width() - 96.0);
+                .desired_width((ui.available_width() - 96.0).max(40.0))
+                .cursor_at_end(true);
             let edit = if empty_text {
                 edit.hint_text("(stage line — ops replay verbatim)")
             } else {
@@ -816,7 +928,158 @@ impl eframe::App for EditorApp {
                         );
                     });
             }
+            // THE SCRIPT PANE'S EDIT ZONE (typing in the pane itself): the
+            // selected cue's wrapped block gets a live egui TextEdit —
+            // typing, cursor, selection — starting at the wrap pen, so
+            // the chrome's ops display (the SCENE:/NAME:/SFX prefix and
+            // every other line) stays in place around it. Every change
+            // commits through `Para::set_text` and marks the doc dirty
+            // (an edit frame — the stage/pane repaint rides the dirty
+            // flag like every other edit path).
+            if self.chrome_pane == ChromePane::Script {
+                // Structure may have moved the cue (a remove/reorder in
+                // the scaffold): clamp the index, drop a dead selection.
+                self.script_sel = self.script_sel.filter(|&i| i < self.doc.script.len());
+                if self.script_sel.is_none() {
+                    self.script_edit.clear();
+                }
+                if let Some(idx) = self.script_sel {
+                    // Scroll the pane's own law until the block fits the
+                    // white area (the same fit the scrollbar thumbs).
+                    let fit = {
+                        let lines = self.chrome_lines();
+                        let from = self.chrome_scroll.min(lines.len());
+                        hwh_host::editor_ui::script_fit(&lines[from..], self.font_serif).max(1)
+                    };
+                    if idx < self.chrome_scroll {
+                        self.chrome_scroll = idx;
+                        self.dirty = true;
+                    } else if idx >= self.chrome_scroll + fit {
+                        self.chrome_scroll = idx + 1 - fit;
+                        self.dirty = true;
+                    }
+                    let blocks = self.script_blocks();
+                    if let Some(&(by, bh, bx)) = blocks.get(idx - self.chrome_scroll) {
+                        // Re-sync the buffer when the para changed OUTSIDE
+                        // the zone (another edit path won while unfocused);
+                        // while focused the buffer owns the text — a
+                        // rejected write keeps the typing for the owner
+                        // to fix inline.
+                        let para_text = self.doc.script[idx].text.clone();
+                        if !self.script_focus && !self.script_focused && para_text != self.script_edit
+                        {
+                            self.script_edit = para_text;
+                        }
+                        let (tx, _, tw, _) = hwh_host::editor_ui::SCRIPT_TEXT_AREA;
+                        let right = tx + tw as i32 - 8;
+                        let area = egui::Rect::from_min_size(
+                            egui::pos2(
+                                rect.left() + bx as f32 * zoom,
+                                rect.top() + by as f32 * zoom,
+                            ),
+                            egui::vec2((right - bx) as f32 * zoom, bh.max(17) as f32 * zoom),
+                        );
+                        let want_focus = self.script_focus;
+                        let mut buf = std::mem::take(&mut self.script_edit);
+                        let mut changed = false;
+                        egui::Area::new(egui::Id::unique("script-edit-zone"))
+                            .fixed_pos(area.left_top())
+                            .show(ui.ctx(), |ui| {
+                                ui.set_max_size(area.size());
+                                // The pane's surface is white with black
+                                // ink: light visuals or the zone would
+                                // drop a dark slab over the chrome.
+                                *ui.visuals_mut() = egui::Visuals::light();
+                                let r = ui.add_sized(
+                                    area.size(),
+                                    egui::TextEdit::multiline(&mut buf).id_salt("script-edit"),
+                                );
+                                if want_focus {
+                                    r.request_focus();
+                                }
+                                self.script_focused = r.has_focus();
+                                changed = r.changed();
+                            });
+                        self.script_edit = buf;
+                        self.script_focus = false;
+                        if changed {
+                            // THE LINE-UNIT LAW (doc.rs): one Para is one
+                            // script line — LF is a format structural byte
+                            // (the writer's validate_display_text rejects
+                            // it, never sanitizes). The zone is multiline
+                            // for WRAP; Enter is not a paragraph break.
+                            if self.script_edit.contains('\n') {
+                                self.script_edit.retain(|c| c != '\n' && c != '\r');
+                            }
+                            if let Some(para) = self.doc.script.get_mut(idx) {
+                                match para.set_text(&self.script_edit) {
+                                    Ok(()) => {
+                                        self.dirty = true;
+                                        self.error = None;
+                                    }
+                                    Err(e) => self.error = Some(e),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         });
+        // THE ANIMATION PICKER (the char strip's Actions… well): EVERY
+        // pose the design ships (the wells show the first four; the
+        // picker scrolls). Click = set_member_stance with the design's
+        // own pose id — mood/facing ride through untouched.
+        if self.action_open {
+            let target = self
+                .selected
+                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                .map(|m| (m.slot, m.design, m.mood, m.facing))
+                .filter(|&(_, d, _, _)| d != 0);
+            match target {
+                Some((slot, design, mood, facing)) => {
+                    let rows: Vec<(i16, String)> = self
+                        .db
+                        .as_ref()
+                        .map(|db| {
+                            (0..8i16)
+                                .filter_map(|p| {
+                                    db.poses.get(&(design, p as u16)).map(|r| {
+                                        (p, r.name.clone())
+                                    })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    egui::Window::new("Actions…")
+                        .id(egui::Id::unique("action-picker"))
+                        .default_pos([140.0, 120.0])
+                        .show(ui.ctx(), |ui| {
+                            egui::ScrollArea::vertical()
+                                .id_salt("action-list")
+                                .max_height(240.0)
+                                .show(ui, |ui| {
+                                    if rows.is_empty() {
+                                        ui.weak("this design ships no POSE rows");
+                                    }
+                                    for (pose, name) in rows {
+                                        if ui.button(format!("{pose} — {name}")).clicked() {
+                                            if let Err(e) =
+                                                self.doc.set_member_stance(slot, pose, mood, facing)
+                                            {
+                                                self.error = Some(e);
+                                            } else {
+                                                self.dirty = true;
+                                                self.status = format!("pose {pose} — {name}");
+                                                self.action_open = false;
+                                            }
+                                        }
+                                    }
+                                });
+                        });
+                }
+                None => self.action_open = false,
+            }
+        }
     }
 }
 
@@ -883,9 +1146,11 @@ impl EditorApp {
             char_thumbs: self.char_thumbs.iter().map(|o| o.as_ref()).collect(),
             selected_char: self.chrome_char_sel,
             pose_thumbs: self.pose_thumbs.iter().map(|o| o.as_ref()).collect(),
-            selected_pose: sel_member.map(|m| m.pose.clamp(0, 3) as usize),
-            flip_on: false,
-            action_on: false,
+            // The lit well = the member's pose id FOUND IN THE LIST (the
+            // strip's ids need not be the quartet 0..3).
+            selected_pose: sel_member.and_then(|m| self.pose_ids.iter().position(|&p| p == m.pose)),
+            flip_on: sel_member.is_some_and(|m| m.facing != 0),
+            action_on: self.action_open,
             script_lines: lines,
             script_scroll: self.chrome_scroll.min(self.doc.script.len().saturating_sub(1)),
             menu,
@@ -997,6 +1262,7 @@ impl EditorApp {
                                 self.error = Some(e);
                             } else {
                                 let _ = (x, y);
+                                self.dirty = true; // the stage's mood re-select repaints
                                 self.status = format!("mood → {}", hwh_host::editor_ui::MOODS[i]);
                             }
                         }
@@ -1004,10 +1270,16 @@ impl EditorApp {
                 }
             }
             EditorHit::PoseThumb(i) => {
+                // The well index is a SLOT in the design's pose list; the
+                // stance stores the design's own pose id (the cel law keys
+                // (design, id) — ids need not be 0..3).
+                let Some(&pose) = self.pose_ids.get(i) else {
+                    return;
+                };
                 if let Some(slot) = self.selected {
                     if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
                         let (mood, facing) = (m.mood, m.facing);
-                        if let Err(e) = self.doc.set_member_stance(slot, i as i16, mood, facing) {
+                        if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
                             self.error = Some(e);
                         } else {
                             self.dirty = true;
@@ -1018,7 +1290,16 @@ impl EditorApp {
             EditorHit::FlipBtn => {
                 if let Some(slot) = self.selected {
                     if let Some(m) = self.doc.cast.iter().find(|m| m.slot == slot) {
-                        let facing = if m.facing == 1 { 2 } else { 1 };
+                        // THE MIRROR TOGGLE (the +50 arm law, state.rs:
+                        // mirrored ⇔ facing ≠ mat_facing, and an op-18-
+                        // staged member materializes facing 0 — doc.rs
+                        // CastMember::facing): 0 → 1 arms the mirrored
+                        // cel family, any mirrored facing → 0 restores
+                        // the front view. The wells re-resolve mirrored
+                        // art (pose_key) and the stage repaints on the
+                        // dirty flag — the same edit frame a pose click
+                        // takes.
+                        let facing = if m.facing == 0 { 1 } else { 0 };
                         let (pose, mood) = (m.pose, m.mood);
                         if let Err(e) = self.doc.set_member_stance(slot, pose, mood, facing) {
                             self.error = Some(e);
@@ -1028,7 +1309,12 @@ impl EditorApp {
                     }
                 }
             }
-            EditorHit::ActionBtn => {}
+            EditorHit::ActionBtn => {
+                // The char strip's Actions… well: the animation picker
+                // (the design's pose list over the canvas; cel-903 art
+                // carries the pressed state via `action_open`).
+                self.action_open = !self.action_open;
+            }
             EditorHit::SettingThumb(i) => {
                 // The row's scene i: the doc's row-space law (stage_backdrop_cel).
                 self.chrome_scene_sel = Some(i);
@@ -1077,7 +1363,41 @@ impl EditorApp {
                 };
                 self.dirty = true;
             }
-            EditorHit::ScriptPane => {}
+            EditorHit::ScriptPane => {
+                // Click-to-select: the pane's rows ARE the cue list (the
+                // chrome keeps drawing them — the ops display); the
+                // clicked block binds the edit zone (typing, cursor,
+                // selection — the Titles-dialog zone pattern).
+                let cx = ((p.x - rect.left()) / zoom).round() as i32;
+                let cy = ((p.y - rect.top()) / zoom).round() as i32;
+                let (ax, ay, aw, ah) = hwh_host::editor_ui::SCRIPT_TEXT_AREA;
+                if cx >= ax && cx < ax + aw as i32 && cy >= ay && cy < ay + ah as i32 {
+                    let blocks = self.script_blocks();
+                    let mut pick = None;
+                    for (k, &(by, bh, _)) in blocks.iter().enumerate() {
+                        if cy >= by && cy < by + bh {
+                            pick = Some(k);
+                            break;
+                        }
+                    }
+                    // Below the last block (or between wrapped rows):
+                    // the last VISIBLE line — typing extends it.
+                    let pick = pick.unwrap_or(blocks.len().saturating_sub(1));
+                    let idx = self.chrome_scroll + pick;
+                    if idx < self.doc.script.len() {
+                        if self.script_sel != Some(idx) {
+                            self.script_sel = Some(idx);
+                            self.script_edit = self.doc.script[idx].text.clone();
+                            self.script_focus = true;
+                        }
+                        self.dirty = true;
+                    } else if self.doc.script.is_empty() {
+                        self.status =
+                            "the pane edits existing lines — add one (+ Speak / + Direction) first"
+                                .into();
+                    }
+                }
+            }
             EditorHit::StagePanel(cx, cy) => {
                 // Map to theater coords and select the actor under the point.
                 let sx = cx as f32 - 11.0 + STAGE_ORIGIN.0 as f32;
@@ -1143,27 +1463,63 @@ impl EditorApp {
                     .map(|&d| resolver.portrait_cel(d))
                     .collect();
             }
-            // Pose wells: the selected member's design (fallback: the first
-            // resolved cast member).
-            let pose_design = self
+            // Pose wells: the SELECTED member's design, mirrored when the
+            // member faces the other way (the mirrored thumbs are the
+            // FLIP art — pose_thumb mirrors the cel in place), and the
+            // member's CURRENT pose lit with the +57 red band (exactly
+            // one well — the strip's own art, never a drawn frame).
+            let sel_member = self
                 .selected
-                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s))
+                .and_then(|s| self.doc.cast.iter().find(|m| m.slot == s));
+            let pose_design = sel_member
                 .map(|m| m.design)
                 .filter(|&d| d != 0)
                 .or_else(|| self.doc.cast.iter().find(|m| m.design != 0).map(|m| m.design));
-            if self.pose_key != pose_design {
-                self.pose_key = pose_design;
+            // THE FLIP LAW (cast DB): an icon is mirrored iff the member's
+            // facing differs from the design's authored facing0 (ACTR w12;
+            // facing + facing0 = 3 on ACTORS1 designs, 0/2 quartets on the
+            // rest — Lilly's pose-3 well is the authored unmirrored frame).
+            let pose_facing = sel_member
+                .map(|m| {
+                    self.db
+                        .as_ref()
+                        .and_then(|db| db.actrs.get(&m.design))
+                        .map_or(m.facing != 0, |a| (m.facing as u16) != a.facing0())
+                })
+                .unwrap_or(false);
+            let sel_pose = sel_member.map(|m| m.pose);
+            // Re-resolve when the lit pose MOVES too (a well click or a
+            // mood re-select changes the band), not just on design/flip.
+            let pose_key = pose_design.map(|d| (d, i16::from(pose_facing), sel_pose));
+            if self.pose_key != pose_key {
+                self.pose_key = pose_key;
                 self.pose_thumbs.clear();
+                self.pose_ids.clear();
                 if let Some(d) = pose_design {
-                    // The FLIP frame when the member faces the other way.
-                    let flipped = self
-                        .doc
-                        .cast
-                        .iter()
-                        .find(|m| m.design == d)
-                        .is_some_and(|m| m.facing != 0);
-                    for pose in 0..4i16 {
-                        self.pose_thumbs.push(resolver.pose_thumb(d, pose, flipped));
+                    // THE POSE-ID LAW (cast DB): the wells are the design's
+                    // own POSE rows in id order — a design whose poses
+                    // start at 1 gets wells 1.., not a padded 0..3 quartet.
+                    let ids: Vec<i16> = self
+                        .db
+                        .as_ref()
+                        .map(|db| {
+                            (0..8i16)
+                                .filter(|p| db.poses.contains_key(&(d, *p as u16)))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    self.pose_ids = if ids.is_empty() {
+                        (0..4i16).collect() // no POSE rows: [VERIFY] quartet
+                    } else {
+                        ids.into_iter().take(4).collect()
+                    };
+                    for pose in self.pose_ids.iter().copied() {
+                        self.pose_thumbs.push(resolver.pose_thumb_sel(
+                            d,
+                            pose,
+                            pose_facing,
+                            sel_pose == Some(pose),
+                        ));
                     }
                 }
                 while self.pose_thumbs.len() < 4 {

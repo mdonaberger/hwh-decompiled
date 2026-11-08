@@ -326,8 +326,11 @@ fn nogui(args: &[String]) -> i32 {
     if let Some(root) = resolve_root() {
         match hwh_assets::Assets::open(&root) {
             Ok(assets) => {
-                let doc = doc.with_designs(&assets);
-                let frame = model::render_stage(&doc, &assets);
+                // `with_designs` consumes the doc (builder takes self):
+                // build on a clone so the outer smoke doc stays live for
+                // the wiring checks below.
+                let built = doc.clone().with_designs(&assets);
+                let frame = model::render_stage(&built, &assets);
                 let expect = frame.width as usize * frame.height as usize * 4;
                 let inked = frame.rgba.as_chunks::<4>().0.iter().any(|&px| px != [8, 0, 3, 255]);
                 if frame.rgba.len() != expect || !inked {
@@ -346,6 +349,158 @@ fn nogui(args: &[String]) -> i32 {
         }
     } else {
         println!("NOTE render-feed skipped: no asset root (set HWH_ROOT)");
+    }
+    // ---- 4. the editor wiring the owner clicks: typing, flipping, wells --
+    // A representative STAGED doc: the fresh smoke build above rides the
+    // op-8 opener (three-field records — position only), but the stance
+    // edit paths key the op-18 six-field restage (doc.rs
+    // rewrite_restage_op) — so this section first stages the smoke cast
+    // through the format's own restage law (built via the writer, never
+    // hand-serialized), then runs the three round-trips against it.
+    let mut staged_src = doc.clone();
+    {
+        // op-18 = scene, count, then six-field records (slot,x,y,z,pose,
+        // mood — placement.rs shot_of): scene 19, slot 1 at 57,42 z 1,
+        // entrance pose 3 mood 1 (the smoke cast's own stance).
+        let args: Vec<String> = ["19", "1", "1", "57", "42", "1", "3", "1"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let raw = hwh_editor::doc::rebuild_command_raw(18, &args)
+            .expect("the op-18 restage renders through the writer");
+        let mut para = Para::new(ParaKind::Direction, 0);
+        para.segs
+            .push(hwh_hhi::Segment::Command(hwh_hhi::Command { op: 18, args, raw }));
+        staged_src.script.insert(0, para);
+    }
+    let staged_bytes = staged_src.try_serialize().expect("the staged doc encodes");
+    let staged_doc = PlayDoc::from_play(
+        &hwh_hhi::Play::parse(&staged_bytes).expect("the staged bytes parse"),
+    );
+    let sm = staged_doc.cast.iter().find(|m| m.slot == 1).expect("slot 1 staged");
+    if (sm.pose, sm.mood, sm.x, sm.y) != (3, 1, 57, 42) {
+        eprintln!(
+            "FAIL: staging round-trip: pose {} mood {} at ({}, {}) — want 3,1 at 57,42",
+            sm.pose, sm.mood, sm.x, sm.y
+        );
+        return 1;
+    }
+
+    // (a) The script pane's write path is para.set_text — type, read back
+    //     through a full serialize/re-parse (the poison law gates input).
+    let mut typed = staged_doc.clone();
+    {
+        let p = typed
+            .script
+            .iter_mut()
+            .find(|p| p.kind == ParaKind::Speak)
+            .expect("the staged doc has a Speak line");
+        p.set_text("Type me right in, Ned.")
+            .expect("plain text passes the poison law");
+    }
+    let typed_bytes = typed.try_serialize().expect("the typed state is encodable");
+    let typed_doc = PlayDoc::from_play(&hwh_hhi::Play::parse(&typed_bytes).expect("the typed bytes parse"));
+    let spoken_back = typed_doc
+        .script
+        .iter()
+        .find(|p| p.kind == ParaKind::Speak)
+        .expect("the Speak line survived");
+    if spoken_back.text != "Type me right in, Ned." {
+        eprintln!("FAIL: script typing round-trip: {:?}", spoken_back.text);
+        return 1;
+    }
+    println!(
+        "PASS script-typing: set_text → serialize → re-parse keeps the typed text (the pane's write path)"
+    );
+
+    // (b) The Flip button: THE MIRROR TOGGLE (the +50 arm law, state.rs —
+    //     mirrored ⇔ facing ≠ mat_facing, and an op-18-staged member
+    //     materializes facing 0): 0 → 1 arms the mirrored cel family,
+    //     1 → 0 restores the front view. The stance writes the op-4 into
+    //     the stream (the engine's own carrier), so the flip survives a
+    //     full serialize/re-parse BOTH ways; pose/mood ride untouched.
+    {
+        let m = typed_doc.cast.iter().find(|m| m.slot == 1).expect("slot 1");
+        let f0 = m.facing;
+        let (pose, mood) = (m.pose, m.mood);
+        let mut cur = typed_doc.clone();
+        for want in [if f0 == 0 { 1 } else { 0 }, f0] {
+            cur.set_member_stance(1, pose, mood, want)
+                .expect("the stance is encodable");
+            let bytes = cur
+                .try_serialize()
+                .expect("the flipped state is encodable");
+            let doc =
+                PlayDoc::from_play(&hwh_hhi::Play::parse(&bytes).expect("flipped bytes parse"));
+            let fm = doc.cast.iter().find(|m| m.slot == 1).expect("slot 1");
+            if fm.facing != want || fm.pose != pose || fm.mood != mood {
+                eprintln!(
+                    "FAIL: flip round-trip: facing {} pose {} mood {} (want facing {want})",
+                    fm.facing, fm.pose, fm.mood
+                );
+                return 1;
+            }
+            cur = doc;
+        }
+        println!("PASS flip: the mirror toggle 0↔1 through set_member_stance → re-parse both ways, pose/mood untouched");
+    }
+
+    // (c) The pose wells/picker: every palette design must carry POSE
+    //     rows, and its FIRST id must resolve to a real thumbnail cel —
+    //     the wells are keyed by the design's ids, not a fixed 0..3 quartet.
+    if let Some(root) = resolve_root() {
+        if let Ok(assets) = hwh_assets::Assets::open(&root) {
+            let db = hwh_assets::cast::load(&assets);
+            let mut resolver = hwh_logic::CelResolver::new(&assets);
+            for d in 11..=17u32 {
+                let ids: Vec<i16> = (0..8i16)
+                    .filter(|p| db.poses.contains_key(&(d, *p as u16)))
+                    .collect();
+                if ids.is_empty() {
+                    eprintln!("FAIL: design {d} ships no POSE rows (wells would be blank)");
+                    return 1;
+                }
+                if resolver.pose_thumb(d, ids[0], false).is_none() {
+                    eprintln!("FAIL: design {d} pose {} fails to resolve a thumb cel", ids[0]);
+                    return 1;
+                }
+            }
+            println!(
+                "PASS pose-wells: all 7 palette designs ship POSE ids and the first id resolves a real thumb cel"
+            );
+
+            // The pose CLICK round-trip: a well click stores the design's
+            // own POSE id (the .hhi op-18 record's pose field) — it must
+            // survive a full serialize/re-parse with mood/facing riding.
+            let mut clicked = typed_doc.clone();
+            let cm = clicked.cast.iter().find(|m| m.slot == 1).expect("slot 1");
+            let design = if cm.design != 0 { cm.design } else { 12 };
+            let ids: Vec<i16> = (0..8i16)
+                .filter(|p| db.poses.contains_key(&(design, *p as u16)))
+                .collect();
+            let cur = clicked.cast.iter().find(|m| m.slot == 1).expect("slot 1");
+            let next = *ids
+                .iter()
+                .find(|&&p| p != cur.pose)
+                .expect("the design ships a second pose id");
+            let (mood, facing) = (cur.mood, cur.facing);
+            clicked
+                .set_member_stance(1, next, mood, facing)
+            .expect("the pose click is encodable");
+            let bytes = clicked.try_serialize().expect("the posed state is encodable");
+            let back = PlayDoc::from_play(&hwh_hhi::Play::parse(&bytes).expect("posed bytes parse"));
+            let bm = back.cast.iter().find(|m| m.slot == 1).expect("slot 1");
+            if bm.pose != next || bm.mood != mood || bm.facing != facing {
+                eprintln!(
+                    "FAIL: pose-click round-trip: pose {} (want {next}), mood {}, facing {}",
+                    bm.pose, bm.mood, bm.facing
+                );
+                return 1;
+            }
+            println!(
+                "PASS pose-click: set_member_stance stores the design's own POSE id {next} → re-parse, mood/facing untouched"
+            );
+        }
     }
 
     println!("hwh-editor-gui --nogui: OK");

@@ -694,13 +694,19 @@ impl PlayDoc {
     }
 
     /// EDIT: set one member's stance (pose/mood ride the op-18 restage
-    /// record; facing is an op-4 in the stream, doc-state only).
+    /// record; facing rides an op-4 in the stream — the engine's own
+    /// carrier, state.rs op 4 `slot facing`; from_play applies op-4s to
+    /// the staged members).
     pub fn set_member_stance(&mut self, slot: i16, pose: i16, mood: i16, facing: i16) -> Result<(), String> {
         let mut touches_stage = false;
+        let mut facing_moved = false;
         for m in &mut self.cast {
             if m.slot == slot {
                 if m.pose != pose || m.mood != mood {
                     touches_stage = true;
+                }
+                if m.facing != facing {
+                    facing_moved = true;
                 }
                 m.pose = pose;
                 m.mood = mood;
@@ -709,6 +715,56 @@ impl PlayDoc {
         }
         if touches_stage {
             self.rewrite_restage_op()?;
+        }
+        if facing_moved {
+            self.write_facing_op(slot, facing)?;
+        }
+        Ok(())
+    }
+
+    /// EDIT: write the op-4 facing into the stream — [`move_member`]'s
+    /// authority law, verbatim, on the facing carrier: rewrite the LAST
+    /// op-4 for the slot at/after the restage line, else append one to
+    /// the restage line (ops then text — legal line-unit shape). Without
+    /// this the facing was doc-state only: a save/re-open lost the flip.
+    fn write_facing_op(&mut self, slot: i16, facing: i16) -> Result<(), String> {
+        let args = vec![slot.to_string(), facing.to_string()];
+        let from = self.restage_para.unwrap_or(0);
+        let mut target = None;
+        for (pi, para) in self.script.iter().enumerate() {
+            if Some(pi) < self.restage_para {
+                continue;
+            }
+            for (si, seg) in para.segs.iter().enumerate() {
+                if let Segment::Command(c) = seg {
+                    if c.op == 4 && c.args.first().and_then(|a| a.parse::<i16>().ok()) == Some(slot)
+                    {
+                        target = Some((pi, si));
+                    }
+                }
+            }
+        }
+        match target {
+            Some((pi, si)) => {
+                if let Some(para) = self.script.get_mut(pi) {
+                    if let Some(Segment::Command(c)) = para.segs.get_mut(si) {
+                        c.args = args;
+                        c.raw = rebuild_command_raw(4, &c.args)?;
+                    }
+                }
+            }
+            None => {
+                let raw = rebuild_command_raw(4, &args)?;
+                let cmd = hwh_hhi::Command { op: 4, args, raw };
+                match self.script.get_mut(from) {
+                    Some(para) => para.segs.push(Segment::Command(cmd)),
+                    None => {
+                        let mut para = Para::new(ParaKind::Direction, 0);
+                        para.segs.push(Segment::Command(cmd));
+                        self.script.push(para);
+                    }
+                }
+            }
         }
         Ok(())
     }

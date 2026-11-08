@@ -1716,3 +1716,226 @@ with the wave-2 rounds; test gates for the ported models next.
 
 Gates: workspace 547/0/29, clippy 0, --nogui OK, demo
 --first-shot-check PASS.
+
+## 2026-11-07 round 50 — src2 wave 2 lane D: the cast roster
+
+`hwh-logic::roster` (1520 ln, 36 pub fns) LANDED — the subsystem behind the
+editor's per-character pose-icon filmstrip, the flip (mirror) button and the
+animation-selection screen, ported function-for-function from src2, with 18
+integration gates (`tests/roster.rs`: a mock `RosterSys` over the C ports +
+four corpus gates over the real ACTORS RFs).
+
+1. Band MAIN16 0x10c8 (the cast MEMBER, the 0x64 record): `EC1354` fn13
+   `CastNew` (the two list adopts at +0x44/+0x54, the ds:0x1e40 space-skip
+   fmt law, the 30-entry line clamp + SyncLen, the gInstCount +1 on every
+   path), fn14 `CastFree` (the reverse-completion dtor), fn15 `CastDup` (the
+   ctor-then-refund-0x15 quirk), fn16 `CastFieldSet` (append the scratch cell
+   into the SOURCE's name, then into the record's own list base — the record
+   IS-A text list); `ED1814` fn17 `CastTextLoad` (RecFmt(ds:0x1e42) pushes
+   the LINE first, then the NAME, into the record's base at +0; the fetched
+   objects are ObjDrop'd (the tally ladder) and deleted); `EG1CA2` fn25
+   `CastImport` (the two 31-byte DGROUP templates 0x1e00/0x1e20 →
+   ScanFields(ds:0x1e52) → adopt → re-fetch/re-adopt; nf != 3 → the ds:0x19d1
+   pair); `EB0B10` fn09 `CacheLoad` (1219 B — the RecSeek window flags, the
+   0xfa tag-run loop, the Rec34 17-word record build in the C's scrambled
+   store order, the ThingRef/Scene arms with the in-arm −0xb/−7 refunds, the
+   gCache put/drop/armed-delete/zeroing, the l2-then-l1 scope dtors).
+2. Band 0x10f8 (the cast LIST = the roster object): `HH025C` fn03 `CastNew`
+   (FarAlloc(0x37), CastClear19, **THE FIVE WELLS** via CastSubNew — n·16+4 =
+   HAlloc1(0x54) + HInit1(0x10, 5, ds:0x215, ds:0x348) — then ListNew33(5),
+   +0x23 = 0x80, +0x15 = 0), fn04 `CastFree` (the di<5 well walk → each
+   well's slot-0 release, then the row list's, CastSubRelease's
+   HFree1(6,0x10,0,0x1d,ds:0x235) tail, CastRelease19, the flag-bit-1
+   FarFree), fn27/28/29 the sub-cell trio (the `idx<<4` stride, the
+   `count > idx` assert polarity, the 0xc header); `HI03CC` fn05/06
+   ScriptIdGet/Put (kind-4 ScriptSub access on the DGROUP 0x110c handle);
+   `HO0978` fn14 `CastDump` (the ds:0x2220 head / per-row ds:0x2229 flush of
+   (len, end = start+len, start, row) / ds:0x2252 tail — THE
+   animation-selection screen's rows, ported as `picker_rows`).
+3. Band HH16 0x1030 (the animation band, `DH0000`): the ord-7 list dtor (the
+   per-node 3-slot clear + slot-5 release walk, the head zeroing), the
+   967-byte animation/pose STATE compare (`animation_selected`: the
+   bound-record gate, then the 17-word walk with the 0x3205 short compare —
+   the animation picker's selection test) and the SIB-x9 no-op stub member.
+4. THE DERIVED POSE-ICON LAWS (the filmstrip the GUI draws): the design's
+   authored POSE ids ascending ARE the wells (the corpus census: FOUR on
+   every one of the 22 designs, ids 0..3); the icon cel id =
+   design·1000 + x·50 + 56 with the RED SELECTION BAND at +1 (x = pose + 1 on
+   all 88 POSE rows — the mini figure is the 50-wide THUMB strip, 48/49 rows
+   per design, verified on all 22 designs × 4 poses × both arms through the
+   existing `CelResolver::pose_thumb_sel` seam); THE FLIP LAW: mirrored ⇔
+   `facing != facing0` (ACTR word 11) — ACTORS1 (designs 1-10) author ONE
+   facing per design and it is the facing0 complement (facing + facing0 = 3),
+   so staging facing0 draws the authored art and staging the authored facing
+   mirrors all four wells; ACTORS2-4 author facing 0 on poses 0-2 and facing
+   2 on pose 3 (Lilly 14 / Baby 19 author 0 there), so Lilly's pose-3 well
+   (facing 2 = facing0 2) is the one unmirrored icon — the owner's witness.
+   `flip` re-stages the SAME cels: the mirror twin lives at +50.
+
+Reconciles (no duplication): `hwh-assets::cast` owns the ACTR/POSE/EXPR wire
+decode (this lane READS it — `CastDb` is the filmstrip's input);
+`cel_resolution` owns pose/mood/variant cel resolution (the icon arm IS
+`pose_thumb_sel(design, pose, flipped, selected)`); `actor.rs` owns
+`CastRow`/LS0DB2 (the engine's cast list) — `roster::CastList` is the
+EDITOR's roster object (the 0x37 record with the five wells), a distinct C
+class; `textlist::TextList` is the +0x44/+0x54 list type and the record's own
+base (the adopt/query/add-ch/len helpers live here, no second implementation).
+
+Gaps noted (with cites in the coverage table): `ZH0048`/`ZI1124` (MAIN16
+0x10c8) and `ZQ0048` (0x10f8) are the product-twin unit tables — the
+Z-prefixed modules carry the same unit list for the twin products, so the
+band is represented, not double-ported; `DH0000`'s remaining 12 members
+(gid 0x1030 ordinals 1-6, 8-13 — the animation ctor/arm ladder) are queued
+for the animation round.
+
+[VERIFY] carried: RecFmt's ds:0x1e42 / ScanFields' ds:0x1e52 grammar strings
+are DGROUP cells (the ports pin the ARG ORDER and the record targets, not the
+grammar bytes); `RecIsEmpty` returns non-zero for a list that HAS characters
+(the C's naming) so FL_EMPTY means "the line list is empty"; textlist's cap
+field carries len+1, so a one-byte append into a full list lands on the
+terminator slot (the C's length law stands, the byte rides the reserve slack).
+
+Gates at handoff: hwh-logic lib 59/0 (roster's 8 unit gates inside), roster
+18/0, workspace 603/0/29, clippy 0 warnings, demo --first-shot-check PASS.
+
+## 2026-11-07 round 51 — wave 2: the script pane types, real pose icons, the flip works
+
+The owner's verdict on the chrome canvas ("a lot of it works but it's
+still so janky it's kind of like looking at a wireframe") pinned three
+gaps; this round closes them in `hwh-editor-gui` (+ one missing setter
+in `hwh-editor::doc`):
+
+1. **The script pane accepts typing** (it was a dead display). Click a
+   line → the cue binds a live egui TextEdit floating exactly over its
+   wrapped block (`app.rs`): cursor, selection, typing; every change
+   commits through `Para::set_text` and marks the doc dirty — the same
+   edit-frame contract as every other edit path. The chrome's ops
+   display (SCENE:/NAME:/SFX rows) stays in place: the zone starts at
+   the wrap pen `rest` (the draw law's own `wrap_rows`/advance,
+   re-derived in `atlas_width`/`pane_wrap_rows` with the editor_ui
+   cites — the mapping must land where the chrome draws). The
+   line-unit law holds: one Para is one line, LF is structural
+   (`validate_display_text`), so the zone is multiline for WRAP; Enter
+   is not a paragraph break. Focus is requested on click; on blur the
+   buffer re-syncs from the para (another edit path may have won).
+2. **The filmstrip shows real poses and tracks the current one.** The
+   wells key the design's own POSE rows (`db.poses`, id ascending —
+   cross-checked against `hwh-logic::roster::filmstrip`'s corpus law:
+   ids 0..3 on all 22 designs, x = pose+1), resolve through
+   `CelResolver::pose_thumb_sel`, and the member's CURRENT pose lights
+   the +57 red-band cel (exactly one well — the strip's own art, never
+   a drawn frame). The rebuild key is (design, facing, current pose):
+   a well click or mood re-select moves the band; a flip re-resolves
+   the mirrored thumbs. Clicking a well still stores the design's own
+   pose id via `set_member_stance` (ids need not be 0..3).
+3. **The Flip button mirrors the actor — and the flip now survives a
+   save.** Flip is the mirror toggle the +50 arm law defines (state.rs:
+   mirrored ⇔ facing ≠ mat_facing; an op-18-staged member materializes
+   facing 0): 0 → 1 arms the mirrored cel family, any mirrored facing
+   → 0 restores the front view (the old wiring could arm but never
+   disarm). `set_member_stance` gained the missing op-4 setter
+   (`doc.rs::write_facing_op`, move_member's authority law verbatim:
+   rewrite the last op-4 for the slot at/after the restage line, else
+   append one) — facing was doc-state only, so a save/re-open silently
+   lost every flip. The stage repaint, the mirrored wells, and the
+   pressed flip well all ride the dirty flag like a pose click.
+
+The `--nogui` gate grew the three round-trips the ticket names, on a
+doc staged through the format's own op-18 restage law (the fresh
+build's op-8 opener is position-only): script-typing, the flip toggle
+0↔1 both ways, and a pose click storing the design's own POSE id —
+each through a full serialize/re-parse. Also fixed en route: two
+pre-existing breaks in the uncommitted GUI tree (the moved `doc` at
+`main.rs`'s render feed, the `Window::id_salt` API).
+
+Gates at handoff: `--nogui` six PASS lines (incl. the three new
+round-trips); first-shot `P1 DISPATCH SELF-CHECK PASS`; hwh-editor 16/0
+and hwh-editor-gui tests green; clippy 0 warnings on this lane's
+crates. The WORKSPACE gates are blocked by other lanes' in-flight
+files, not this round's code: `hwh-host/tests/chrome_models.rs` does
+not compile (E0432 `hwh_common` — ModelGates), and
+`hwh-logic/tests/src2_models.rs` has 5 failing gates (ModelGates);
+hwh-logic/src/roster.rs carries 1 clippy warning (Src2Roster2, known).
+Everything else in the workspace passes: hwh-host 56/0 across its eight
+green test files, hwh-logic lib 59/0 (+ roster 18/0).
+
+## 2026-11-07 round 52 - the wave-1 models get their gates
+
+Lane: test gates over the wave-1 src2 ports (ticket SRC2-GATES). Deliverables
+are the two mock-host test files; no port code changed.
+
+- `hwh-logic/tests/src2_models.rs` (24 gates) — recording mocks for
+  `actor::Sys` (110 slots), `script_exec::ScriptHost`, `textlist::{PaneHost,
+  PropHost, Ord33Host, TextApi}`. Each mock method pushes one canonical
+  `name(args)` record (far pointers as `seg:off`, far strings as the C's
+  NUL-terminated text, struct refs as their leading tag field) and hands out
+  its own scripted FIFO value, so a gate can assert the CALL ORDER and the
+  argument literals the C pushed, not just the return value.
+- `hwh-host/tests/chrome_models.rs` (6 gates) — a recording `ChromeHost` whose
+  `FarAlloc` hands out node handles over the machine's own `Heap`, so the C's
+  ctor field write-backs (`dx:ax` into the allocated block) land in a heap the
+  gates read.
+- Both mocks are emitted mechanically from the trait signatures by a generator
+  (/tmp/gen_mocks.py, deleted at handoff); the test files in the tree are the
+  generated final form.
+
+Laws the gates pin (all cited to src2 module + in-span offset in the test):
+the actor ctor's compensating `gInstCount` ladder (1 − 1 − 0x19 − 8, net −33,
+LQ02D2 0x0407/0x067a/0x0717/0x0745) and the destroy round-trip back to 0; the
+`--gInstCount` BEFORE the null test (0x07e0 < 0x07e6); the three refund laws
+(+0x66 @ 0x0867, +0x6a @ 0x092b, +0x2c @ 0x098f) as
+`EhTally55 → vt[0](3) → field cleared`, in that order, with the four `vt_arr4`
+releases between the pair and script refunds; flag&1 → FarFree (0x0a59).
+`ActorSpawn`'s eleven-extern order (Find5 → OrdPut5(key) → Load12 → Get12 →
+Count12 → Poly14 → Bond12 → the three far reads → OrdPut5(elem)) and the
+0xa-byte `SpawnElem` record's word order; the duplicate-key DG_25C4 assert.
+The MenuEntry trio (`EntryQuery → EntryInit10(found|default) →
+EntryRelease(2)`, the +4 Tally a dead local) and SpriteJoin's dead middle
+argument — the mock sees TextListInit seeded with `src+0x2c`, never the
+FD_FMT_E2 format cell. TextListInit's +1-per-construction on the shared
+tally; ClipPaste ARM A's ladder and the −4 quirk landing PAST the init, ARM B's
+LF-strip/CR-keep with the buffer growth (Ord34End1 re-deriving len). PropFree's
+`release33 −1` in the tally's low word against `add_tally +1` in its +0x02
+word. The script band: the 0x798 ctor/release stamps, the arm ladder's
+`api_400(ds:0x2949)` banner, the `gExpr = [[0x4f50]] → [0x6a]` handle
+(0x4f50006a) threading `ScriptArmItem`/`ScriptCount`, `put4(0xc7, sym)` per
+item then `set4(cursor)` (with the 0xffff wrap), the step ladder's double
+`step_use` around `step_stage(ds:0x2956)`, `finish5(5)` and the unconditional
+final dispose; cmd_exec's E4 gScriptIdx decrement + the bit-15 SIGNED jg, the
+DONE arm's `api_2d4 / api_400(0x2944) / api_400(0x294e) / api_2bc(…, 0xffff,
+0xffff, p+0x1a) / get5 / set3`, E5's ExpressionCompile routing the doneFlag,
+and optimize's signed gate. Chrome: MenuItemBaseCtor's `News(0x14) →
+MenuBaseInit18d → vt stamp → gInstCount +1`, MenuItemCtor's 0x1a2a stamp and
+id/thing cells, MenuItemDtor's decrement-first/restamp/flag&1-free, DtorEx's
+owned-cell refund through slot 0 with 3, and the ctor/dtor round trip netting
+both the instance counter and the node registration.
+
+Gates: `cargo test --workspace --release` **603 passed / 0 failed / 29 ignored**
+(the wave-1 baseline 547 + these 30 + the roster/GUI lanes);
+`cargo clippy --workspace --all-targets --release` **0 warnings**;
+`cargo run -p hwh-logic --release --bin hwh-play --quiet -- demo.hhi
+--first-shot-check` → **P1 DISPATCH SELF-CHECK PASS**.
+
+## 2026-11-07 round 54 — the wells mirror by the authored law; gates 603
+
+**Landed (integration).** The pose wells' mirror now follows the cast DB's
+authored flip law — mirrored ⇔ member facing ≠ the design's facing0
+(ACTR w12; facing+facing0=3 on the ACTORS1 designs, 0/2 quartets on the
+rest). The GUI's earlier `facing != 0` shortcut mirrored Lilly's pose-3
+well, which the authors draw unmirrored (the owner's witness, gate-locked
+in roster's corpus suite); the wells now agree with the picker art. The
+rebuild key carries the resolved mirror bit alongside design+pose, so a
+facing change repaints. The lanes' merged GUI wiring (script-pane typing,
+the +57 band on the lit well, the op-4 facing setter that stops flips
+dying on save) compiles as one story: `--nogui` prints the round-trip
+gates (script-typing, flip 0↔1, pose-click) and exits green.
+
+**Gates.** `cargo build --workspace --release`: 0 warnings.
+`cargo test --workspace --release`: 603 passed / 0 failed / 29 ignored
+(roster 18/0, src2_models 24/0, chrome_models 6/0 joined the corpus).
+`cargo clippy --workspace --all-targets --release`: 0 warnings.
+`--nogui`: all gates PASS. `hwh-play demo.hhi --first-shot-check`: PASS.
+
+**Next.** Wave 3 in flight (engine core band 0x10d0); the animation band's
+producer (DH0000's 13 remaining members) and the picker screen's widget
+geometry; wave-2 mock gates (SRC2-GATES-2).

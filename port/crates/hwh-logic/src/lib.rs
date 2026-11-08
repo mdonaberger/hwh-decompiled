@@ -24,6 +24,7 @@ pub mod json;
 pub mod mouth;
 pub mod overlay;
 pub mod paras;
+pub mod roster;
 pub mod script_exec;
 pub mod state;
 pub mod thing_vm;
