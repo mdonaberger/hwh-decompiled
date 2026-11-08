@@ -289,8 +289,15 @@ pub struct ErrataRow {
 impl RuntimeWindows {
     /// Parse a durations.json (schema: top object with a `segments` array
     /// of `{text, start, end, ...}` objects; times in seconds). Ticks =
-    /// `round(seconds × 30)` (the readout-004 tick law). Refuses anything
-    /// off-schema — an oracle is data, never a guess.
+    /// `round((seconds − playback_start_s) × 30)` (the readout-004 tick
+    /// law with the PARITY-1 click offset restored: the golden capture's
+    /// `playback_start_s` is the VIDEO time of the click — play tick 0 —
+    /// so the oracle's video-anchored seconds shift onto the walk's
+    /// play-anchored clock; the freeze law's `sec_to_tick` minus its
+    /// capture-start constant. Every session file except bioclass carries
+    /// `playback_start_s: 0`, so this is a no-op for the whole corpus and
+    /// the demo zero-delta gate). Refuses anything off-schema — an oracle
+    /// is data, never a guess.
     ///
     /// OPEN rows (bioclass law, 2026-11-05): the measurement may carry
     /// `"end": null` — the session's own statement that the line's start
@@ -302,6 +309,12 @@ impl RuntimeWindows {
     /// injection path gives it its real length at the sequential arrival.
     pub fn from_durations_json(input: &str, source_path: &str) -> Result<RuntimeWindows, String> {
         let v = crate::json::parse(input)?;
+        let playback_start_s = match v.get("playback_start_s") {
+            None => 0.0,
+            Some(n) => n
+                .as_f64()
+                .ok_or("durations.json: \"playback_start_s\" is not a number")?,
+        };
         let segs_json = v
             .get("segments")
             .and_then(|s| s.as_arr())
@@ -320,7 +333,7 @@ impl RuntimeWindows {
             let end_field = seg
                 .get("end")
                 .ok_or_else(|| format!("durations.json: segment {} missing \"end\"", i + 1))?;
-            let start_ticks = (start * 30.0).round();
+            let start_ticks = ((start - playback_start_s) * 30.0).round();
             if !(0.0..=65535.0).contains(&start_ticks) {
                 return Err(format!(
                     "durations.json: segment {} window out of u16 tick range",
@@ -328,7 +341,7 @@ impl RuntimeWindows {
                 ));
             }
             let end_ticks = match end_field.as_f64() {
-                Some(end) => Some((end * 30.0).round()),
+                Some(end) => Some(((end - playback_start_s) * 30.0).round()),
                 None if matches!(end_field, crate::json::Value::Null) => None,
                 None => {
                     return Err(format!(
@@ -593,13 +606,66 @@ impl RuntimeWindows {
     }
 
     /// Text-identity lookup: the window whose normalized key equals the
-    /// normalized para text. A miss is lawful (report, never fallback).
+    /// normalized para text. A miss falls to [`RuntimeWindows::bind_run`]
+    /// (the freeze law) at the caller — the walk reports a full miss, it
+    /// never silently reorders.
     pub fn find(&self, para_text: &str) -> Option<(u16, u16)> {
         let key = normalize_para_text(para_text);
         self.segs
             .iter()
             .find(|(_, _, _, k)| *k == key)
             .map(|&(_, s, e, _)| (s, e))
+    }
+
+    /// THE RUN BINDING (PARITY-1 — the freeze's `bind_para_segments` law,
+    /// recomp play_hhi @ 2b0987ef, restored): bind a para to its RUN of
+    /// consecutive golden segments. Golden paginates per SENTENCE, so one
+    /// whole para binds 1..n consecutive segments (bioclass: narrator 0–6,
+    /// Gary 7–8, Susan 9–11, Stella 12–14) — exact single-segment identity
+    /// ([`RuntimeWindows::find`]) can never reach those paras, and before
+    /// this law they floored to 22-tick minimums (the round-76 regression).
+    ///
+    /// Law (verbatim from the freeze): the ANCHOR is the first UNUSED real
+    /// segment whose normalized text is a PREFIX of the para's normalized
+    /// text; the run then extends while each following unused segment's
+    /// normalized text is CONTAINED in the para. `used` marks consumed
+    /// segments (walk order = consumption order — the caller owns it per
+    /// walk so replays re-bind). The window is `anchor.start .. run.end`
+    /// — absolute golden ticks (the inter-para gaps are the original's
+    /// on-screen action + op-5 audio). Errata/injection marker rows (the
+    /// sentinel bands) never anchor or extend: `find` reaches them by
+    /// exact identity before this law fires.
+    ///
+    /// Returns None (the caller floors) when no anchor matches or the run
+    /// window is empty. `used` must be `segs.len()` long (debug-checked).
+    pub fn bind_run(&self, para_text: &str, used: &mut [bool]) -> Option<(u16, u16)> {
+        debug_assert_eq!(used.len(), self.segs.len(), "run-binding used[] size");
+        let para_norm = normalize_para_text(para_text);
+        if para_norm.is_empty() {
+            return None;
+        }
+        let anchor = self
+            .segs
+            .iter()
+            .zip(used.iter())
+            .position(|(&(_, s, _, ref k), &u)| {
+                !u && s < ERRATA_BASE && para_norm.starts_with(k.as_str())
+            })?;
+        used[anchor] = true;
+        let mut last = anchor;
+        for (i, (&(_, s, _, ref k), &u)) in self.segs[anchor + 1..]
+            .iter()
+            .zip(used[anchor + 1..].iter())
+            .enumerate()
+        {
+            if u || s >= ERRATA_BASE || !para_norm.contains(k.as_str()) {
+                break;
+            }
+            last = anchor + 1 + i;
+        }
+        used[anchor..=last].fill(true);
+        let (lo, hi) = (self.segs[anchor].1, self.segs[last].2);
+        (hi > lo).then_some((lo, hi))
     }
 
     /// The shortest window length in this oracle — the play's own pace
@@ -800,5 +866,97 @@ mod tests {
         let mut base = RuntimeWindows::baked();
         base.segs.push((99, MARKER_BASE, MARKER_BASE + 5, "odd".into()));
         assert!(RuntimeWindows::with_injections(Some(&base), &[inj("t", 5, "t.wav")], "c").is_err());
+    }
+
+    // ---- PARITY-1: the click offset + the run binding --------------------
+
+    /// The bioclass oracle shape (original-bioclass/durations.json,
+    /// abridged — real seconds): playback_start_s 13.23 = the click; the
+    /// narrator para spans sentence segments 1-5, Gary's spans 6-7, and
+    /// the last segment carries `"end": null`.
+    const BIO_JSON: &str = r#"{
+        "play": "bioclass.hhi", "playback_start_s": 13.23,
+        "segments": [
+            {"text": "Today was the day that Susan had been dreading all year.", "start": 13.23, "end": 16.97},
+            {"text": "They were supposed to dissect frogs in her biology class.", "start": 17.03, "end": 21.17},
+            {"text": "However,", "start": 21.27, "end": 22.0},
+            {"text": "So Susan,", "start": 45.5, "end": 46.43},
+            {"text": "are you ready to cut up Mr. Froggie?", "start": 46.43, "end": 48.57},
+            {"text": "you could stand by your beliefs and take the F.", "start": 72.57, "end": null}
+        ],
+        "notes": ["abridged fixture"]
+    }"#;
+
+    #[test]
+    fn oracle_ticks_anchor_at_the_click_not_the_video() {
+        let rw = RuntimeWindows::from_durations_json(BIO_JSON, "bio.json").unwrap();
+        // seg 1 starts AT the click: round((13.23−13.23)×30) = 0 (the
+        // freeze law's sec_to_tick minus the capture-start constant).
+        assert_eq!(rw.find("Today was the day that Susan had been dreading all year."), Some((0, 112)));
+        // seg 5 ("end": null) is an OPEN row — start-only, never a window.
+        assert!(rw.find("you could stand by your beliefs and take the F.").is_none());
+        assert_eq!(rw.find_open("you could stand by your beliefs and take the F."), Some(1780));
+        // A click-anchored oracle (playback_start_s 0 / absent — demo,
+        // 005, the corpus) keeps the readout-004 law verbatim: zero-delta.
+        let demo = RuntimeWindows::from_durations_json(
+            r#"{"playback_start_s": 0, "segments": [{"text": "Hello, is this Lilly? This is Gary.", "start": 31.0, "end": 34.5}]}"#,
+            "d.json",
+        )
+        .unwrap();
+        assert_eq!(demo.find("Hello, is this Lilly? This is Gary."), Some((930, 1035)));
+        let absent = RuntimeWindows::from_durations_json(
+            r#"{"segments": [{"text": "x", "start": 10.0, "end": 20.0}]}"#,
+            "a.json",
+        )
+        .unwrap();
+        assert_eq!(absent.find("x"), Some((300, 600)));
+    }
+
+    #[test]
+    fn run_binding_binds_sentence_runs_in_walk_order() {
+        let rw = RuntimeWindows::from_durations_json(BIO_JSON, "bio.json").unwrap();
+        let mut used = vec![false; rw.segs.len()];
+        // The narrator para spans sentence segments 1-3 (golden paginates
+        // per sentence; exact single-segment identity can never reach it):
+        let narrator = "Today was the day that Susan had been dreading all year.  They were supposed to dissect frogs in her biology class. However, Susan faints at blood.";
+        // seg 3 ("So Susan,") is NOT contained → the run stops at seg 2.
+        let w = rw.bind_run(narrator, &mut used).expect("narrator run");
+        assert_eq!(w, (0, 263), "anchor seg 1 start 0 .. seg 3 end 263");
+        assert_eq!(&used, &[true, true, true, false, false], "run consumed segs 1-3 (the open row is not in segs)");
+        // Gary's para: the next unused row anchors (walk order), extends
+        // through its second sentence.
+        let gary = "So Susan, are you ready to cut up Mr. Froggie?";
+        let w = rw.bind_run(gary, &mut used).expect("gary run");
+        assert_eq!(w, (968, 1060), "seg 4 start .. seg 5 end, click-anchored");
+        assert_eq!(&used, &[true, true, true, true, true]);
+        // Consumption is final: a replayed para cannot re-anchor (the
+        // walk's later lines keep their own bindings).
+        assert!(rw.bind_run(gary, &mut used).is_none());
+        // A para the oracle doesn't cover misses entirely (the floor law).
+        assert!(rw.bind_run("Gee, thanks for trying to make me feel better.", &mut used).is_none());
+    }
+
+    #[test]
+    fn run_binding_stops_at_open_rows_and_never_touches_marker_bands() {
+        let rw = RuntimeWindows::from_durations_json(BIO_JSON, "bio.json").unwrap();
+        let mut used = vec![false; rw.segs.len()];
+        // The final para's text contains the open row's sentence, but the
+        // open row is not in `segs` — the run binds the CLOSED rows only
+        // and no window is invented for the null end.
+        let susan2 = "I hate to say I told you so, but.... you could stand by your beliefs and take the F.";
+        // No anchor: "I hate to say..." is not in the abridged fixture —
+        // the para MISSES (floors). The open row's text alone must never
+        // become an anchor either.
+        assert!(rw.bind_run(susan2, &mut used).is_none());
+        assert!(used.iter().all(|&u| !u), "nothing consumed");
+        // Marker-band rows (errata/injection) never anchor: a table whose
+        // segs carry a sentinel row ignores it in the run scan — the REAL
+        // row anchors (968) and the 55k-band row stays unconsumed.
+        let mut marked = rw.clone();
+        marked.segs.push((9, ERRATA_BASE, ERRATA_BASE + 49, "so susan,".into()));
+        let mut used = vec![false; marked.segs.len()];
+        let w = marked.bind_run("So Susan, are you ready to cut up Mr. Froggie?", &mut used);
+        assert_eq!(w, Some((968, 1060)), "real row anchored, marker row ignored");
+        assert_eq!(&used[..5], &[false, false, false, true, true], "marker row never consumed");
     }
 }

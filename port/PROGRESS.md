@@ -2911,3 +2911,115 @@ them corrections to standing census laws:
   0 failed / 29 ignored**; clippy `--workspace --all-targets
   --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
   **PASS**. Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 78 — the golden LUT law restored: paras bind duration runs at absolute golden ticks (PARITY-1)
+
+`--lut` binds paras to RUNS of durations.json segments at absolute golden
+ticks — the freeze law (recomp play_hhi @ 2b0987ef `bind_para_segments` +
+`sec_to_tick`), restored after the port's `--lut` had only ever bound by
+EXACT single-segment identity (bfc717f3; bioclass's sentence-per-segment
+transcription missed every para → 22-tick floors → Gus ~1100 ticks early).
+Three pieces, each data-grounded:
+
+- **The click offset** (`paras.rs::from_durations_json`): ticks =
+  `round((s − playback_start_s) × 30)`. bioclass is the only session with
+  `playback_start_s ≠ 0` (13.23); demo/005/jjfood/philned carry 0 — a
+  no-op for the whole corpus (zero-delta gates hold by construction).
+- **The run binding** (`paras.rs::RuntimeWindows::bind_run`): the freeze
+  law verbatim — anchor = first unused segment whose normalized text
+  prefixes the para, extend while following unused segments are contained;
+  `used[]` per walk (walk-local, so GUI replays re-bind); sentinel marker
+  rows (injection 60k / errata 55k) never anchor or extend. Resolution
+  order: exact identity (demo/005/injections/errata — untouched, their
+  tests pass unchanged) → run → baked demo table → floor.
+- **The absolute-tick walk** (`dispatch.rs::walk_play_opt`): the line's
+  window resolves BEFORE `begin_line` and a run-bound para advances the
+  cursor to its window start (`advance_to` = wrap-max), so the arrival,
+  speech open and inline stage ops anchor at the golden ticks. Exact-bound
+  and floored paras keep the sequential-arrival law (their gates are
+  pinned).
+
+bioclass walk (`walk.tsv` in `port/target/gd-render-bioclass-parity1/`):
+rows 1-4 now `0..824 / 968..1060 / 1122..1514 / 1536..1780` (was four
+22-tick floors); arrivals 968/1122/1536 = the golden seg starts exactly;
+the `"end": null` tail stays an OPEN row (no window invented); the
+uncovered remainder floors from 1780. Gus's entrance line arrives **2317**
+(HEAD 1207) — past the LUT's last bound window and past the entire
+compared window (tick 1688 = golden idx 2084). Captions: tick 0/50 = seg 1
+text, tick 1503 = seg 12 text (golden idx 1900's caption), the JSON gaps
+bare; band bytes = the pages' own draws
+(`tests/captions.rs::corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut`).
+
+- Re-measure (frozen goldendiff @ 2b0987ef rebuilt standalone; 1689 pairs;
+  `golden/baselines/bioclass.perframe.parity1.{txt,json}`): total
+  **9.9539 → 9.2227** (freeze pin 8.5206); 1149 rows better / 540 worse.
+  Span A (396-819) **10.0223 → 9.2342**; the Gus span (1516-2084)
+  **11.6319 → 9.4179** (−2.21); So-Susan −0.37; 1457-1515 −0.77. The two
+  caption-era spans that moved up (820-1220 +0.93, 1221-1392 +0.32) are
+  the golden MARQUEE (the oracle's own notes: captions scroll; partial ink
+  persists through the JSON's inter-segment gaps — pixel-probed at golden
+  idx 940/tick 540: a flat band delta across gap rows), which the port's
+  uniform paging does not draw and HEAD's misaligned grid papered over by
+  accident — a caption-lane law, not the binding. The arrival-based
+  variant (no cursor advance) measured 9.1324 mid-round; the shipped law
+  is the frozen one (golden arrivals) per the ticket's fix direction.
+- Readout: `port/docs/readouts/PARITY-1-TIMELINE-LUT.md`. Gates recorded
+  in the round-79/80 entries' re-run (this lane's clippy loop warning
+  fixed at `paras.rs::bind_run`; workspace gates re-run once after all
+  PARITY lanes settle — the orchestrator integrates). Not committed.
+
+## 2026-11-08 round 80 — the mouth law un-gated from the injection flow: LUT-bound/floored spoken paras animate (PARITY-3)
+
+`dispatch.rs::arm_after_text_crossing` no longer early-returns without
+tts-dir injections: injected paras keep the FINAL-window + per-phoneme
+stream; LUT-bound and floored spoken paras arm the same uniform word-slot
+mouth over `timeline.line_display_window()` and record their actual slices
+into the `--mouth-table` evidence table (directions never arm; caption
+pages stay injection-gated — the LUT page paths unchanged, zero-delta).
+LUT-bound paras re-arm the identical arm the op-7 installed, so the demo's
+golden-verified mouth law is byte-identical. Baseline reproduction: HEAD
+f00995 vs f01005 + all 100 consecutive pairs in 960-1060 zero-diff; after:
+floored window 428..450 has 11/22 changing pairs, 25 armed timelines in the
+table; with a simulated bound LUT window (1365..1457) the mouth animates on
+the 9-tick word-slot cadence, bbox x 125-138 y 121-130. Full probe lands
+with PARITY-1's real window binding (bioclass paras are floored at HEAD;
+re-measure after PARITY-1/2). Readout: `port/docs/readouts/PARITY-3-MOUTH.md`.
+
+- Gates at landing: `cargo test --workspace --release` **983 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets --release`
+  **0 warnings from PARITY-3** (one transient warning in
+  `paras.rs:656` belongs to PARITY-1's in-flight edit); `hwh-play
+  demo.hhi --first-shot-check` **PASS**. Not committed (the
+  orchestrator integrates).
+
+## 2026-11-08 round 79 — PARITY-2: the play-open poster title law (bioclass op-9 cleared pre-click)
+
+The op-9 "Biology Class" title held 0..391 at HEAD (the "bed-gated
+completion 391" window — the unbound line cadence, PARITY-1's dependency);
+the golden capture shows NO title at any frame ≥ 386. Frame decode of
+`original-bioclass/frames` (yellow-pixel count in the title text zone):
+title visible g36..g385 (267-285 px — the theater's play-open wait, BEFORE
+the click at playback_start_s 13.23 = frame 396.9), clears g385→g386
+(282→168), never returns. The walk window IS playback (tick 0 = the
+click), so the opening-line text-less op-9 is the PLAY-OPEN POSTER: it
+arms already-expired (`until = draw tick`) and is never visible at tick
+≥ 0. New `state.play_open_line` feed (line index 0); op-9 arm + LAW #1
+docs updated. Untouched by corpus anchors: demo R3 opener title (text
+after → stamp+60, golden f00002), title2 3180..3240, THE END persist,
+op-8 v100 opener titles (jjfood f010: title VISIBLE during playback).
+Executor pacing unchanged (walk row 0 still `title 0..391`).
+
+- Re-measure (frozen goldendiff @ 2b0987ef rebuilt from git; 1689 pairs;
+  combined with PARITY-1's landed LUT binding): total **9.9539 → 9.1324**;
+  span A (396-819) **10.0223 → 9.2342** (g396 row 10.0995 → 9.1694).
+  Residual over the freeze pin 8.6536 is PARITY-1 window timing + PARITY-3
+  mouths (PARITY-3's mouth arm landed round 78; full probe owes the
+  re-measure). Render verified: band luma + yellow count flat at ticks
+  0..420, tick-0 frame shows the staged classroom with NO title.
+- Gates: `cargo test --workspace --release` **983/0/29**;
+  `demo.hhi --first-shot-check` **PASS**. Clippy: 2 warnings at
+  dispatch.rs:752 + paras.rs:656 are PARITY-1's in-flight edits (round 76
+  recorded 0 from this lane's surface); re-run owed after PARITY-1
+  settles. Not committed (the orchestrator integrates).
+- Readout: `port/docs/readouts/PARITY-2.md`; next:
+  `port/docs/tickets/PARITY-2-NEXT.md`.

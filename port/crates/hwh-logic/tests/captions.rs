@@ -926,3 +926,156 @@ fn the_end_title_persists_through_the_005_tail() {
     assert!(title_ink(&frames, 4080) > 500, "THE END ink up at 4080");
     assert!(title_ink(&frames, 5280) > 500, "THE END persists at the walk's end");
 }
+
+/// PARITY-1 acceptance through the REAL bioclass oracle + walk: the golden
+/// LUT binds the play's paras at ABSOLUTE golden ticks — the four covered
+/// paras carry their run windows (narrator segs 1-7 = 0..824, Gary 8-9 =
+/// 968..1060, Susan 10-12 = 1122..1514, Susan 13-14 = 1536..1780; the
+/// `"end": null` tail is an OPEN row and invents no window), the
+/// uncovered remainder floors, the click offset (`playback_start_s`
+/// 13.23) puts the caption grid on the play clock (probe ticks 0/50/1503
+/// captioned, gaps 900/1520 bare), and the band bytes are the pages' own
+/// draw. The freeze law (recomp play_hhi @ 2b0987ef `bind_para_segments`
+/// + `sec_to_tick`), restored.
+#[test]
+fn corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut() {
+    use hwh_assets::{Assets, SoundClock};
+    use hwh_host::Palette;
+    let root = common::repo_root();
+    let lut_text = std::fs::read_to_string(
+        root.join("golden/macos9/sessions/original-bioclass/durations.json"),
+    )
+    .expect("bioclass durations.json");
+    let lut = hwh_logic::paras::RuntimeWindows::from_durations_json(
+        &lut_text,
+        "original-bioclass/durations.json",
+    )
+    .expect("parse bioclass oracle");
+    assert_eq!(lut.segs.len(), 14, "14 closed rows (the null-end row is open)");
+    assert_eq!(lut.open.len(), 1, "the display-freeze tail row");
+    // The click offset: seg 1 starts AT the click (13.23 s = tick 0) and
+    // the run windows land on golden ticks, not video-absolute ticks.
+    let narrator = "Today was the day that Susan had been dreading all year.  They were supposed to dissect frogs in her biology class. However, Susan is an animal lover and believes that she should not have to participate.  Not only that, but she faints at the first sight of blood!  Unfortunately for her, this counted as 20% of their final grade, and with a C minus in the class, she cannot afford to take a zero.";
+    let gary = "So Susan, are you ready to cut up Mr. Froggie?";
+    let mut used = vec![false; lut.segs.len()];
+    assert_eq!(lut.bind_run(narrator, &mut used), Some((0, 824)), "narrator run 0..824");
+    assert_eq!(lut.bind_run(gary, &mut used), Some((968, 1060)), "Gary run 968..1060");
+
+    let assets = Assets::open(&root).expect("assets");
+    let atlas = cels_font(&assets);
+    let bytes = std::fs::read(root.join("bioclass.hhi")).expect("bioclass.hhi");
+    let play = hwh_hhi::Play::parse(&bytes).expect("parse bioclass");
+    let mut host = HeadlessHost::new(Palette::from_realized(assets.realized()));
+    let mut cels = CelResolver::new(&assets);
+    let mut timeline = hwh_logic::Timeline::with_clock(SoundClock::open(&root.join("iso_extract")));
+    let mut events = EventLog::new();
+    // The acceptance probes: 50/1503 captioned (golden idx 446/1900 — tick
+    // 0's first-command stamp surfaces as Command progress, never a
+    // Surface frame, so its band is asserted at 50 after the identical
+    // page identity below), 900 (the on-screen-action gap 824..968) and
+    // 1520 (1514..1536) bare.
+    let surface = [50u16, 900, 1503, 1520];
+    let frames = std::cell::RefCell::new(std::collections::HashMap::<u16, Vec<u8>>::new());
+    let stats = hwh_logic::dispatch::walk_play_opt(
+        &play,
+        &mut cels,
+        &mut host,
+        &mut timeline,
+        &mut events,
+        &surface,
+        &mut |p, frame| {
+            if let hwh_logic::WalkProgress::Surface { tick } = p {
+                frames.borrow_mut().insert(tick, frame.plane().to_vec());
+            }
+        },
+        Some(lut.clone()),
+    )
+    .expect("walk bioclass");
+
+    // THE RUN WINDOWS on the executed line units (the walk-log law): the
+    // four covered paras at their golden windows; everything after the LUT
+    // (the null-end tail begins line 5's region) floors — the derived
+    // cadence legitimately owns only what the measurement does not cover.
+    let windows: Vec<Option<(u16, u16)>> =
+        stats.lines.iter().map(|l| l.window).collect();
+    assert_eq!(
+        &windows[1..5],
+        &[
+            Some((0, 824)),
+            Some((968, 1060)),
+            Some((1122, 1514)),
+            Some((1536, 1780)),
+        ],
+        "the four LUT-covered paras at absolute golden ticks: {windows:?}"
+    );
+    // THE ABSOLUTE-TICK WALK: run-bound paras advance the cursor to their
+    // window start before the line begins — the arrivals (and therefore
+    // the speech opens and inline stage ops) sit on the golden ticks, not
+    // on the previous line's completion.
+    let arrivals: Vec<u16> = stats.lines.iter().map(|l| l.arrival).collect();
+    assert_eq!(
+        &arrivals[2..5],
+        &[968, 1122, 1536],
+        "Gary/Susan/Susan lines begin at their golden window starts: {arrivals:?}"
+    );
+    assert!(
+        stats.lines[5..].iter().all(|l| l.window.is_none()),
+        "the LUT-uncovered remainder floors (no invented windows)"
+    );
+    // Gus's entrance staging must not appear before the golden-observable
+    // bound (golden idx ≤ 2084 = tick 1688): the "What's up dudes?" line
+    // region arrives only after the derived cascade from 1780.
+    let gus_line = stats
+        .lines
+        .iter()
+        .find(|l| {
+            l.key
+                .as_deref()
+                .is_some_and(|k| k.to_lowercase().contains("what's up dudes"))
+        })
+        .expect("the Gus entrance line walked");
+    assert!(
+        gus_line.arrival >= 1780,
+        "Gus enters after the LUT's last bound window, got arrival {}",
+        gus_line.arrival
+    );
+
+    // THE CAPTION GRID: the play's own sentences over the golden windows
+    // (tick-keyed — the click offset puts them on the play clock).
+    let p0 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 0)
+        .expect("tick 0 inside seg 1's window");
+    assert!(
+        normalize_starts(&p0, "Today was the day that Susan had been dreading"),
+        "tick 0 carries seg 1's sentence, got {p0:?}"
+    );
+    let p50 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 50).expect("tick 50 captioned");
+    assert_eq!(p50, p0, "tick 50 stays on seg 1's page");
+    let p1503 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 1503)
+        .expect("tick 1503 inside seg 12's window (golden idx 1900)");
+    assert!(
+        normalize_starts(&p1503, "I'm probably going to pass out or throw up"),
+        "tick 1503 carries Susan's line, got {p1503:?}"
+    );
+    assert!(
+        hwh_logic::captions::runtime_page_at(&atlas, &lut, 900).is_none(),
+        "tick 900 is the golden on-screen-action gap (824..968)"
+    );
+    assert!(
+        hwh_logic::captions::runtime_page_at(&atlas, &lut, 1520).is_none(),
+        "tick 1520 is the 1514..1536 gap"
+    );
+    // The band bytes on the surfaced frames are the pages' own draws.
+    let band = |t: u16| frames.borrow().get(&t).cloned();
+    assert_band_matches(&band(50).expect("tick 50 surfaced"), Some(p50.as_str()), &atlas);
+    assert_band_matches(&band(1503).expect("tick 1503 surfaced"), Some(p1503.as_str()), &atlas);
+    assert_band_matches(&band(900).expect("tick 900 surfaced"), None, &atlas);
+    assert!(stats.ticks_monotonic, "the walk stays monotonic");
+}
+
+/// Page-text identity probe: the uniform paging chops the row key in
+/// order, so a page is an in-order slice of the sentence — the normalized
+/// page must start with the normalized prefix.
+fn normalize_starts(page: &str, prefix: &str) -> bool {
+    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    norm(page).starts_with(&norm(prefix))
+}

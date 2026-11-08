@@ -556,6 +556,23 @@ pub struct EngineState {
     /// The walk sets it per segment (it owns the stream adjacency); the
     /// engine field defaults false.
     pub line_text_after: bool,
+    /// The walk's stream-context feed for the PLAY-OPEN POSTER law
+    /// (PARITY-2, golden original-bioclass): TRUE while the walk applies
+    /// the play's OPENING line unit (line index 0). A TEXT-LESS op-9 in
+    /// that line is the theater's play-open surface — the original stages
+    /// the scene and draws the title while waiting for the user's click,
+    /// and the title clears when playback begins (bioclass golden frames
+    /// p00036-p00385 show the title only pre-click; the yellow-pixel count
+    /// drops 282→168 at frame 386, and durations.json playback_start_s
+    /// 13.23 = frame 396.9 — zero title at any frame ≥ 386). In the walk
+    /// window (playback, tick 0 = the click) that surface is therefore
+    /// already cleared: the op-9 arms the overlay with `until = draw
+    /// tick` (never visible). The op-8 opener titles (v100 user plays,
+    /// jjfood golden f010: title VISIBLE during playback) never pass this
+    /// arm, and an op-9 with text after keeps the R3 hold — untouched.
+    /// The walk sets it per line unit (it owns the line index); the
+    /// engine field defaults false.
+    pub play_open_line: bool,
     /// The play's title-band cap top in WINDOW rows (readout 000 §4: the
     /// band is per-play measured — demo 134 [readout 002 §1 law]; 005 110
     /// = its crop rows 88..119 + the stage origin 21). See

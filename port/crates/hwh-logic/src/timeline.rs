@@ -151,8 +151,15 @@ pub const TITLE_HOLD_TICKS: u16 = 60;
 /// line unit — no next line ever arrives, so the overlay persists (demo
 /// THE END, 25 golden frames). Every NON-final text-less title has the
 /// sentinel REPLACED by its own line's completion at the walk's close_line
-/// (the next line unit's arrival — bioclass T1: 391; demo T2: 3240, where
-/// the restage lands on the same tick so both readings coincide).
+/// (the next line unit's arrival — demo T2: 3240, where the restage lands
+/// on the same tick so both readings coincide). EXCEPTION (PARITY-2, the
+/// PLAY-OPEN POSTER): a text-less op-9 in the play's OPENING line never
+/// arms the sentinel at all — the original clears it when playback begins
+/// (golden original-bioclass frames p00036-p00385 pre-click only, yellow
+/// count 282→168 at frame 386), so its `until` is its own draw tick (the
+/// dispatch op-9 arm; never visible in the walk window). bioclass T1 is
+/// that case — its old "bed-gated completion 391" window was the unbound
+/// line cadence (PARITY-1) and contradicted the golden pixels.
 /// TITLE_HOLD_TICKS stays the line-COMPLETION pacing law.
 pub const TITLE_PERSIST_TICKS: u16 = u16::MAX;
 

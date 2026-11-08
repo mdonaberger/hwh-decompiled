@@ -339,14 +339,25 @@ pub fn apply(
             // overlay is visible from its stamp until the executor advances
             // past its line — the next line unit's arrival (the title
             // line's `LineRec.completion`, bound by the walk at close_line
-            // below). Corpus anchors: bioclass T1 clears at its bed-gated
-            // line completion 391 (the original's measured clear, ±the
-            // sound-length delta); demo T2 at 3240 = the next line's
+            // below). Corpus anchors: demo T2 at 3240 = the next line's
             // arrival (golden title2 3180..3240 EXACT — the "cleared at
             // the restage" and "cleared at the next line's arrival"
             // readings coincide there). A title with TEXT AFTER it (the
             // R3 inline-text case — demo/005 T1) keeps the stamp+60 hold
-            // (`line_text_after`). A title in the play's FINAL line — no
+            // (`line_text_after`). A TEXT-LESS op-9 in the play's OPENING
+            // line unit is THE PLAY-OPEN POSTER (PARITY-2, golden
+            // original-bioclass): the theater stages the scene and draws
+            // the title while waiting for the user's click, and the title
+            // clears when playback begins — golden frames p00036-p00385
+            // show it only pre-click, the yellow-pixel count drops
+            // 282→168 at frame 386, durations.json playback_start_s 13.23
+            // = frame 396.9, and NO frame ≥ 386 carries it. The walk
+            // window IS playback (tick 0 = the click), so the overlay
+            // arms already-expired (`until = draw tick` — the render gate
+            // `wrap_after` never fires). The op-8 opener titles (v100
+            // user plays; jjfood golden f010 shows the title DURING
+            // playback) never pass this arm. A title in the play's FINAL
+            // line — no
             // next line unit ever arrives — persists (demo THE END, 25
             // golden frames): the sentinel below is PROVISIONAL, kept only
             // for that final-line case, replaced by the line completion
@@ -358,6 +369,9 @@ pub fn apply(
             // alignment 0 = centered is the only observed value.
             let until = if state.line_text_after {
                 tick.wrapping_add(crate::timeline::TITLE_HOLD_TICKS)
+            } else if state.play_open_line {
+                // THE PLAY-OPEN POSTER: already cleared at playback start.
+                tick
             } else {
                 crate::timeline::TITLE_PERSIST_TICKS
             };
@@ -665,15 +679,17 @@ fn wrap_after(candidate: u16, base: u16) -> bool {
 }
 
 /// THE POST-CROSSING ARM (ticket A1): called by the walk right after
-/// `Timeline::text_crossed` on a meaningful-text segment. Under
-/// INJECTION this (a) re-arms the injected para's mouth with the FINAL
-/// (voice-open) window + the per-phoneme viseme timeline (the op-7 arm
-/// bound the provisional pre-rebase window), and (b) arms the caption
-/// pages for every para the LUT page paths cannot draw (injected /
-/// floored / direction — `EngineState::caption_pages`). Without
-/// injections nothing arms: the LUT paths run byte-identical (the
-/// zero-delta gate). `mouth_tables` collects the armed timelines (the
-/// evidence table).
+/// `Timeline::text_crossed` on a meaningful-text segment. It (a) arms the
+/// spoken mouth — injected paras get the FINAL (voice-open) window + the
+/// per-phoneme viseme timeline (the op-7 arm bound the provisional
+/// pre-rebase window), LUT-bound/floored paras the same uniform arm the
+/// op-7 installed (PARITY-3: the golden animates inside every measured
+/// speech window, not only under the injection flow) — and (b) arms the
+/// caption pages for every para the LUT page paths cannot draw
+/// (injected / floored / direction — `EngineState::caption_pages`),
+/// still injection-gated (the LUT page paths are the no-injection caption
+/// source; the zero-delta gate). `mouth_tables` collects the armed
+/// timelines (the evidence table).
 fn arm_after_text_crossing(
     timeline: &mut Timeline,
     state: &mut EngineState,
@@ -686,30 +702,66 @@ fn arm_after_text_crossing(
         .para_lut
         .as_ref()
         .is_some_and(|lut| !lut.injected.is_empty());
-    if !has_injections {
-        return;
-    }
+    // PARITY-3: without injections the LUT/floored spoken paras STILL arm
+    // their mouth here (the golden animates inside every measured speech
+    // window; only the phoneme stream stays injection-only). Directions
+    // never speak (LineState::direction — no mouth, no para_window).
     let Some((_, text)) = line_text else {
         return;
     };
     let injected = timeline.line_marker().is_some();
     let direction = timeline.line_is_direction();
     let floored = bound_floor.is_some();
-    // (a) THE INJECTED MOUTH: final window + per-phoneme timeline (the
-    // uniform fallback inside `phoneme_timeline`'s None when no phonemes
-    // exist — digits etc.).
-    if injected {
-        if let (Some(w), Some(slot)) = (timeline.line_window(), timeline.line_speaker()) {
-            let phonemes = crate::mouth::phoneme_timeline(text, w.1 - w.0);
-            if let Some(ph) = &phonemes {
-                // The evidence table: slices as tick spans.
-                let mut slices: Vec<(u16, u16, u8)> = ph
-                    .windows(2)
-                    .map(|p| (p[0].offset, p[1].offset, p[0].si))
-                    .collect();
-                if let Some(last) = ph.last() {
-                    slices.push((last.offset, w.1 - w.0, last.si));
+    // (a) THE SPOKEN MOUTH: the final window (the injected rebase, the
+    // LUT bind, or the floored display span) + the per-phoneme viseme
+    // timeline under injection; LUT-bound/floored paras run the uniform
+    // word-slot fallback (the demo's golden-verified LUT law is the same
+    // fallback — byte-identical, scout-h-face-gov §6.4).
+    if !direction {
+        if let (Some(w), Some(slot)) = (timeline.line_display_window(), timeline.line_speaker()) {
+            let phonemes = if injected {
+                crate::mouth::phoneme_timeline(text, w.1 - w.0)
+            } else {
+                None
+            };
+            // The evidence table: injected paras record the per-phoneme
+            // slices; LUT-bound/floored paras record the uniform word-slot
+            // fallback slices the drawer will actually show.
+            let slices = match &phonemes {
+                Some(ph) => {
+                    let mut s: Vec<(u16, u16, u8)> = ph
+                        .windows(2)
+                        .map(|p| (p[0].offset, p[1].offset, p[0].si))
+                        .collect();
+                    if let Some(last) = ph.last() {
+                        s.push((last.offset, w.1 - w.0, last.si));
+                    }
+                    s
                 }
+                None => {
+                    let words = text.split_whitespace().count().max(1) as u32;
+                    let span = (((w.1 - w.0) as u32) / words).max(1);
+                    let mut s = Vec::new();
+                    let mut off = 0u32;
+                    let mut slot_i = 0u32;
+                    while (off as u16) < w.1 - w.0 {
+                        let to = (off + span).min((w.1 - w.0) as u32);
+                        s.push((
+                            off as u16,
+                            to as u16,
+                            if slot_i.is_multiple_of(2) {
+                                u8::try_from(crate::mouth::MOUTH_SHAPE).unwrap_or(2)
+                            } else {
+                                0
+                            },
+                        ));
+                        off = to;
+                        slot_i += 1;
+                    }
+                    s
+                }
+            };
+            if !slices.is_empty() {
                 mouth_tables.push(MouthTableRec {
                     para: crate::paras::normalize_para_text(text)
                         .chars()
@@ -726,13 +778,15 @@ fn arm_after_text_crossing(
                 phonemes,
                 text: text.chars().filter(|c| !c.is_control()).collect(),
             });
-            state.para_window = Some(w);
+            if injected {
+                state.para_window = Some(w);
+            }
         }
     }
     // (b) THE CAPTION PAGES: the para's own text over its executed window
     // (paged by the ATLAS-CARRIED advances — the draw law; wave-2: under
     // injection these are the SOLE caption source, the clear law).
-    if injected || direction || floored {
+    if has_injections && (injected || direction || floored) {
         if let (Some(w), Some(atlas)) = (timeline.line_display_window(), font) {
             let key = crate::paras::normalize_para_text(text);
             if !key.is_empty() && w.1 > w.0 {
@@ -840,10 +894,13 @@ pub fn walk_play(
 }
 
 /// [`walk_play`] with a runtime para-window oracle (non-demo plays): the
-/// oracle binds para windows by text identity BEFORE the baked demo table
-/// (which stays authoritative for the demo play itself). A para that misses
-/// the oracle binds its FLOOR = the oracle's shortest window (zero-time
-/// lines are a BUG — ticket 001; the miss is logged, never silent).
+/// oracle binds para windows by EXACT text identity first, then by the
+/// RUN BINDING (PARITY-1 — the freeze's `bind_para_segments`: golden
+/// paginates per sentence, so one para binds its consecutive-segment run
+/// at absolute golden ticks), BEFORE the baked demo table (which stays
+/// authoritative for the demo play itself). A para that misses both binds
+/// its FLOOR = the oracle's shortest window (zero-time lines are a BUG —
+/// ticket 001; the miss is logged, never silent).
 /// (The eight arguments are the executor's public surface — play, sink and
 /// the four state machines plus the oracle — one shape, every caller.)
 #[allow(clippy::too_many_arguments)]
@@ -873,6 +930,15 @@ pub fn walk_play_opt(
     // rather than drawing wrong content (ticket 001).
     state.captions_enabled = state.para_lut.is_none();
     let lut_min = state.para_lut.as_ref().map(|l| l.min_len());
+    // The run-binding consumption marks (PARITY-1 — the freeze's `used`):
+    // golden segments bind in WALK order; once a run consumed its rows a
+    // later para cannot re-anchor on them. Sized after the errata/injection
+    // overlays (hwh-play builds the final table before the walk), so the
+    // length always matches `segs`.
+    let mut lut_used: Option<Vec<bool>> = state
+        .para_lut
+        .as_ref()
+        .map(|l| vec![false; l.segs.len()]);
     // The per-phoneme mouth timelines armed this walk (ticket A1 evidence).
     let mut mouth_tables: Vec<MouthTableRec> = Vec::new();
     let mut last: u16 = timeline.tick();
@@ -1029,6 +1095,46 @@ pub fn walk_play_opt(
                 }
             };
             let para_line = matches!(&segs[ls], Segment::Command(c) if c.op == 7);
+            // PARITY-1 — THE ABSOLUTE-TICK WALK (the freeze law, recomp
+            // play_hhi @ 2b0987ef: "bound paras walk absolute golden
+            // ticks"): resolve the line's window BEFORE the line begins —
+            // a RUN-BOUND para (golden paginates per sentence, so exact
+            // single-segment identity can never reach it) advances the
+            // cursor to its window start, so the arrival, the speech open
+            // and the inline stage ops all anchor at the golden ticks
+            // (the inter-para gaps are the original's on-screen action +
+            // op-5 audio). Exact-bound paras (demo, 005, the
+            // injection/errata marker rows) and floored paras keep the
+            // sequential-arrival law — their gates are pinned (the demo
+            // zero-delta gate, the 005 corpus rows). `used` is consumed
+            // exactly once here; the bind block below reuses the result.
+            let (pre_resolved, pre_run): (Option<(u16, u16)>, bool) = match &line_text {
+                Some((_, text)) => {
+                    let r = match (state.para_lut.as_ref(), lut_used.as_mut()) {
+                        (Some(lut), Some(used)) => match lut.find(text) {
+                            Some(w) => (Some(w), false),
+                            None => match lut.bind_run(text, used) {
+                                Some(w) => (Some(w), true),
+                                None => (None, false),
+                            },
+                        },
+                        (Some(lut), None) => (lut.find(text), false),
+                        _ => (None, false),
+                    };
+                    (
+                        r.0.or_else(|| {
+                            crate::paras::para_window(text).map(|w| (w.start, w.end))
+                        }),
+                        r.1,
+                    )
+                }
+                None => (None, false),
+            };
+            if pre_run {
+                if let Some((w0, _)) = pre_resolved {
+                    timeline.advance_to(w0);
+                }
+            }
             timeline.begin_line(para_line);
             // LAW #6 — THE SEQUENTIAL EXECUTOR'S ACTN JOB: a live op-1
             // action is a FINITE stage job (it self-terminates at
@@ -1081,13 +1187,12 @@ pub fn walk_play_opt(
             // paras took zero time, the exact ticket-001-scope-2 bug).
             let mut bound_floor: Option<u16> = None;
             if let Some((_, text)) = &line_text {
-                let resolved = state
-                    .para_lut
-                    .as_ref()
-                    .and_then(|lut| lut.find(text))
-                    .or_else(|| {
-                        crate::paras::para_window(text).map(|w| (w.start, w.end))
-                    });
+                // PARITY-1 resolution order (consumed once at the
+                // pre-begin resolve above — re-resolving here would
+                // double-consume the run marks): exact text identity
+                // first, then the RUN BINDING, then the baked demo table,
+                // then the floor.
+                let resolved = pre_resolved;
                 match resolved {
                     Some(w) if is_direction => {
                         bound_window = Some(w);
@@ -1162,6 +1267,9 @@ pub fn walk_play_opt(
                     _ => false,
                 });
                 state.line_text_after = has_text_after;
+                // THE PLAY-OPEN POSTER feed (PARITY-2): the opening line
+                // unit — where a text-less op-9 is the pre-play surface.
+                state.play_open_line = li == 0;
                 // The tail-blocker settle: an op 16/18 after ALL the line's
                 // text applies at the para's completion (the chain anchor).
                 if !has_text_after && (cmd.op == 16 || cmd.op == 18) {
@@ -1336,14 +1444,14 @@ pub fn walk_play_opt(
             // with blocking content exists, the sentinel is replaced with
             // this line's own completion (the next content line unit's
             // arrival — the executor advancing past the title's line).
-            // bioclass T1: the bed-gated completion 391 (the original's
-            // measured clear is frame 386 — the sound-length delta); demo
-            // T2: 3240 = the golden clear (its restage lands on the same
-            // tick, both readings coincide). A title whose every later
-            // line is bare async riders — or the play's actual last line —
-            // keeps the sentinel (demo THE END, 25 golden frames). The R3
-            // inline-text titles never carry the sentinel (stamp+60 at
-            // the op-9) — untouched.
+            // demo T2: 3240 = the golden clear (its restage lands on the
+            // same tick, both readings coincide). The play's OPENING-line
+            // text-less title never arms the sentinel (the PLAY-OPEN
+            // POSTER, PARITY-2 — golden: cleared at playback start), and
+            // a title whose every later line is bare async riders — or
+            // the play's actual last line — keeps the sentinel (demo THE
+            // END, 25 golden frames). The R3 inline-text titles never
+            // carry the sentinel (stamp+60 at the op-9) — untouched.
             let later_content = line_content[li + 1..].iter().any(|&c| c);
             if later_content {
                 let completion = timeline.lines.last().map(|rec| rec.completion);
