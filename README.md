@@ -12,7 +12,6 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 > [!IMPORTANT]
 > **How this project was made.** This decompilation was achieved by a human guiding a single AI code agent running on a local GPU in a basement, powered by solar panels. Ethically, that's not perfect — training and running large models has a real environmental cost, even when the inference itself is solar-powered. But I believe tools like these are important when used correctly: toward preserving important software for future generations. Closed-source software may be essential for building a business, but it should not be closed *forever*. *Hollywood High* was meaningful to me growing up, and the company behind it — Theatrix Interactive — is long gone. This project is an attempt to create both a codebase that compiles to a bit-perfect match of the original binaries, and a subsequent Recomp in Rust for modern systems. The goal is preservation, not piracy.
 
-
 ---
 
 ## TL;DR — What's Here
@@ -24,6 +23,10 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 | 📖 | **Ghidra decompilation** — all four original binaries decompiled to C, ~173K lines of raw output | Done |
 | 🏗️ | **Annotated C++ decompilations** — the spaghetti cleaned up into readable, subsystem-organized C++ | Done |
 | 🎯 | **Byte-identical recompilation** — HH16.EXE, UNLOCK.EXE, MAIN16.DLL all rebuild to bit-perfect MD5 matches of the originals | Done |
+
+---
+
+[video](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.webm)
 
 ---
 

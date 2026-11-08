@@ -1140,7 +1140,10 @@ pub fn walk_play_opt(
                     // and keeps the single stream.
                     if let (Some(lut), Some((lo, hi))) = (state.para_lut.as_ref(), r.2) {
                         if hi < lut.segs.len() {
-                            let split = beat_split_row(lut, &segs[si0..le], lo, hi);
+                            let split = match op7_si {
+                                Some(si) => beat_split_row(lut, &segs[si..], lo, hi),
+                                None => None,
+                            };
                             match split {
                                 Some(j) => {
                                     state.lut_runs.push((lo, j));
@@ -1902,6 +1905,69 @@ pub fn para_voice_stream(play: &hwh_hhi::Play) -> Vec<(String, i32, bool)> {
 /// therefore leaves one space at every dropped mid-para command (op-17's
 /// spoken word stays inline); `normalize_para_text` collapses the join so
 /// authors who already spaced their riders bind identically.
+/// The op-13 beat's row split inside a bound caption run
+/// (PARITY-REFREEZE): the last run row whose key text lies fully BEFORE
+/// the beat, when the beat sits strictly inside the run on a row
+/// boundary. `segs` starts at the para's op-7 and runs to the chunk end —
+/// the exact coordinates `para_texts` accumulates (op-17 renders its
+/// surface word inline, every other mid-para command joins with one
+/// space, op-7/9/18 close the para). A beat that lands mid-row or before
+/// the first row's end cannot split at row granularity and keeps the
+/// single stream. Other mid-para commands do not split (the
+/// transcription page-join law keeps them as one space — the golden's
+/// observable stream break here is the BEAT, the pause the original's
+/// caption surface clears on).
+fn beat_split_row(
+    lut: &crate::paras::RuntimeWindows,
+    segs: &[hwh_hhi::Segment],
+    lo: usize,
+    hi: usize,
+) -> Option<usize> {
+    let mut acc = String::new();
+    let mut split_raw: Option<String> = None;
+    for seg in &segs[1..] {
+        match seg {
+            Segment::Text(bytes) => acc.push_str(&String::from_utf8_lossy(bytes)),
+            Segment::Command(c) => match c.op {
+                7 | 9 | 18 => break,
+                13 => split_raw = Some(acc.clone()),
+                17 => {
+                    if let Some(surface) = c.args.first() {
+                        let spoken: String = hwh_hhi::unescape(surface)
+                            .chars()
+                            .filter(|c| !c.is_control())
+                            .collect();
+                        acc.push_str(&spoken);
+                    }
+                }
+                _ => acc.push(' '),
+            },
+        }
+    }
+    let pre_norm = crate::paras::normalize_para_text(split_raw.as_deref()?);
+    if pre_norm.is_empty() {
+        return None;
+    }
+    // The last run row whose accumulated key chain prefixes the pre-beat
+    // text — the rows fully spoken before the beat.
+    let mut accn = String::new();
+    let mut j = None;
+    for k in lo..=hi {
+        let mut cand = accn.clone();
+        cand.push_str(lut.segs[k].3.as_str());
+        if pre_norm.starts_with(cand.as_str()) {
+            j = Some(k);
+            accn = cand;
+        } else {
+            break;
+        }
+    }
+    match j {
+        Some(j) if (lo..hi).contains(&j) => Some(j),
+        _ => None,
+    }
+}
+
 fn para_texts(chunk: &hwh_hhi::Chunk) -> Vec<Option<String>> {
     fn surface_word(c: &hwh_hhi::Command, text: &mut String) {
         if let Some(surface) = c.args.first() {
