@@ -1149,14 +1149,18 @@ fn the_range_delete_empties_arms_and_frees_cell_ids() {
     recs.get_mut(&c1).expect("c1").slice = 10;
     recs.get_mut(&c1).expect("c1").bound = 2;
     recs.insert(2, AnimRec { slice: 10, ..AnimRec::default() });
-    let mut acc = 0u32;
-    ord7_range_delete(&mut h, &mut recs, &mut nodes, c1, &mut acc, 0, 15);
+    let acc = 0u32;
+    // The seed is passed BY VALUE (seg14 @0x4e38 pushes dword [bp-0x4c];
+    // the callee adds into its own [bp+0xa] arg cell and the total dies
+    // at the retf — the caller reads nothing back).
+    ord7_range_delete(&mut h, &mut recs, &mut nodes, c1, acc, 0, 15);
     let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
     // Arm 1 (whole, head-class): in-place empty — slice 0 + the run-flag clear.
     assert_eq!(g(&recs, c1).slice, 0, "the head arm empties in place");
     assert_eq!(g(&recs, c1).w32 & ORD7_FLAG_RUN, 0, "+0x32 &= 0xfeff");
     assert_eq!(h.id_frees, vec![0x11], "the class-1 id release");
-    assert_eq!(acc, 10, "acc += the emptied arm's slice");
+    // No acc readback exists: the sole caller (seg14 @0x4e38) discards
+    // the return and never re-reads the seed cell (decode cite).
     // Arm 2: 5 frames remain (len 15 - 10).
     assert_eq!(g(&recs, 2).slice, 5, "cur2->+0x40 -= len");
     assert_eq!(g(&recs, 2).flag58, 0, "+0x58 = 0");

@@ -2606,3 +2606,110 @@ ignored** (96 suites); clippy `--workspace --all-targets --release`
 0 warnings; `hwh-play demo.hhi --first-shot-check` PASS. Docs:
 SRC2-PORT.md round-68 coverage table (the 0x1168/0x1170 "?" rows
 closed). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 71 — `ord7_range_delete`'s acc readback retired (SRC2-ANIM-4)
+
+The [VERIFY] on `ord7_range_delete`'s acc ("the caller's [bp+0xa] cell
+the fn adds into — the caller's readback") is RETIRED with the decode of
+the band's one range_delete import site: the seg14 (0x1068) caller fn
+[0x4703,0x4e4e) at lcall 0x4e38 (fixup word 0x4e39). The bytes show acc
+is a BY-VALUE dword arg, not a cell the caller owns:
+
+- Callee (DH0000 fn [0x18e8,0x1af8)): both adds land in the callee's own
+  arg stack cell — `66 01 46 0a` `add dword ptr [bp+0xa], eax` at
+  0x1975 (the partial first arm) and 0x1a1a (the whole-arm loop). No
+  deref anywhere: the running total dies at the `retf` (0x1af7).
+- Caller (seg14 @0x4e38): pushes the seed by value —
+  `66 ff 76 b4` `push dword ptr [bp-0x4c]` at 0x4e2e — the long the
+  seg7 import at 0x4750 (`lcall` fixup 0x4750, arg = rec->+0x2d)
+  returned into the [bp-0x4c]/[bp-0x4a] local pair; the args at the
+  call are `(rec=[bp-0x48], acc=[bp-0x4c], start=[bp-0x44]-[bp-0x4c],
+  len=[bp-0x50])`, and the far return is DISCARDED (`add sp, 0x10`
+  at 0x4e3d, no store; epilogue reads [bp-0x2c] only). Neither
+  [bp-0x4c] nor [bp-0x4a] is read after 0x4e38 — there is NO readback;
+  the seed's only downstream use is the class-1 `seg15:0xa89` pair
+  release inside the callee.
+- Port cutover: `ord7_range_delete(..., acc: u32, ...)` — the seed now
+  passes by value exactly like the bytes; the fn accumulates into its
+  own local. The lone test caller
+  (`the_range_delete_empties_arms_and_frees_cell_ids`) updated with the
+  cite; its `assert_eq!(acc, 10)` readback assertion is retired (the
+  bytes show no such readback exists).
+- The vt slot-0 [VERIFY] stays OUT (loader-supplied binding, carried
+  from ANIM-2, per the ticket's optional clause).
+
+Gates: `cargo test -p hwh-logic --test roster` 35/0; workspace
+`cargo test --workspace --release` **960 passed / 0 failed / 29
+ignored**; `cargo clippy --workspace --all-targets --release`
+0 warnings (the 0x1975 add carries a `let _ =` with the cite — the
+store is dead on that path in the C too). `hwh-play demo.hhi --first-shot-check` PASS.
+Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 72 — the thin suites deepened: the strict audio queue + the rider arms (SRC2-GATES-6)
+
+Ticket `SRC2-GATES-6` offered deepen-or-close; took **deepen** (its
+priority-1 option), scoped to laws the pilot evidence actually pins.
+
+- `tests/timeline_models.rs` 5 → **9 gates** (+4, all over the REAL RF
+  clock): THE STRICT AUDIO QUEUE (ticket 002's owner interjection) —
+  parallel one-shots 1122+1123@3135 serialize back-to-back (cues at
+  3135/3180, queue 3135..3219) while the VISUAL gate stays the max 3180,
+  never the serialized sum 3219; the rider arms (readout 000 §1.4/§2) —
+  mid/end-text one-shots 857+1111@4830 cost ZERO visually but still
+  queue serialized at the first free tick; the surface riders
+  8/12/13/14/17 are zero-cost AND enter no queue; the owner ruling
+  2026-11-05 — an op-1 fires only after the REAL audio queue drains
+  (`stamp_for_action` held at the queue end past the word-law position).
+  The `thing_vm` ACTN runner half of the ticket's option resolves to
+  "already gated": `run_stage_frame_table_order` pins all 5 frame-op
+  slots PLUS the >4 error arm — no untested arm remains, and inventing
+  deeper pins for slots the corpus never carries (Stop/ChildSpan beyond
+  the decode) would violate the ticket's no-invented-laws rule.
+- Gates at landing: `cargo test --workspace --release` **960 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets --release`
+  0; `hwh-play demo.hhi --first-shot-check` PASS. Not committed (the
+  orchestrator integrates).
+
+## 2026-11-08 round 73 — the forms [VERIFY] sweep: the four surviving clusters retired with byte decodes (SRC2-FORMS-4)
+
+Ticket `SRC2-FORMS-4` (accept round-65's closures, sweep the surviving
+[VERIFY]s). The decode window opened: a full NE fixup-record parser
+(`tmp/ne_fixups_full.py` + `tmp/forms_decode.py`, layout proven against
+the census — seg3 359 ✓, seg5 274-all-internal ✓) over HH16.EXE segs
+4/5/8; DI0000 and the neighbor gid 0x1040 are decomp-skipped, so these
+are first renders.
+
+- **fn 0x2a5d (case 0)** is a THIRD WIPE MARCH over DGROUP [0x0ffc]
+  (chk(8); the w2 step with the 0xa default; words 1/3 moved apart;
+  the paint pair; the bare paint's AL ends the march) — NOT the
+  0x2271 relay. The dispatcher decode also resolved ALL 13 near-call
+  targets + the 13-word cs table + the arg map (si=[bp+8]=w2,
+  di=[bp+0xa]=m1) + the prelude 0x10b0 = chk(0) + near call 0xeb7
+  (the tick-engine twin).
+- **THE QUARTET** = THE EDGE-EXPAND WIPE: a 16-word DGROUP quad per
+  arm (+0x20 per arm) into four interleaved stack rects, C's edge
+  toward the arm's side (bottom→0x200 / top→0 / left→0 / right→0x1e0),
+  TWO paint pairs ([0x62d2] and [0x6316]), B→A adopt. THE 241/240
+  SPLIT IS THE ONE-BYTE GATE ENCODING (7-byte `81 /0` imm16 bound in
+  0x364c/0x391d vs 6-byte `83 /7 0` zero compare in 0x373d/0x382d),
+  NOT the literal payload.
+- **THE fx62 RUN** = the 0x11c-record class's POINTER GRID (60
+  relocated far fn ptrs: 26 DI band fns + 3 SIB twins + 33 of gid
+  0x1040 + slot 0 → the run's own 68B descriptor tail; one NULL) +
+  the tail ({0x011c,3}/0x26/{0x1077,3}/0x3c, the ASCII run, 2 stray
+  far ptrs). CONSUMER byte-proven: fn 0x0352 = the 0x11c-record CTOR
+  (FarAlloc(0x11c) via ord1:0x415e; init → gid-0x1040 fn 0; record
+  +0 = 0x0aa9 literal, +2 = 0x0aa1 fixup — both INTO the grid; +0x118
+  dword; the ss:[0x10] tally) and fn 0x03b8 = the +0x118 setter.
+- **WINDOW-BAND FRAMES**: all 48 code spans walk clean start→`retf`
+  at exact census ends (uniform `8c d0 90 45 55 8b ec 1e` prologue).
+- Two neighboring markers retired WITH PORT FIXES: the wipes LOOP
+  internally (the C render's one-step collapse superseded —
+  `ord5_wipe_x`/`ord5_wipe_y` now loop until the gate exits or the
+  paint's AL != 0), the dispatcher's wipe arms pass w2 as the step,
+  and wipe_y pushes [bp-0x12] (words 4..8) FIRST (the byte order).
+  Band site tables unchanged (the decode confirms their order).
+- Gates at landing: `cargo test --workspace --release` **960 passed /
+  0 failed / 29 ignored**; clippy 0 warnings; `hwh-play demo.hhi
+  --first-shot-check` PASS. Not committed (the orchestrator
+  integrates).

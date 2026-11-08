@@ -810,10 +810,11 @@ fn ord5_relay_gates_on_the_handle_pair() {
 
 #[test]
 fn ord5_wipe_x_marches_the_state_rect() {
-    // rect = [0x1014..0x101a]; step ≤ 0 → 0xa (signed); the march step
-    // y1 -= step, y2 = y1 + step (u16 wrap); the paint pair pushes the
-    // SAME rect twice + the [0x6316] window handle; the render's loop
-    // takes ONE step while rect[1] > 0.
+    // rect = [0x1014..0x101a]; step ≤ 0 → 0xa (signed); the march LOOPS
+    // (round-73 decode): the gate rect[1] > 0 → step (y1 -= step, y2 =
+    // y1 + step, u16 wrap) → paint → AL == 0 re-enters the gate; the
+    // paint pair pushes the SAME rect twice + the [0x6316] window
+    // handle; AL != 0 ends the march.
     let mut d = FormsDgroup {
         rect_1014: [1, 12, 3, 36],
         hwnd_6316: 0x1234_5678,
@@ -821,11 +822,20 @@ fn ord5_wipe_x_marches_the_state_rect() {
     };
     let mut h = Host::default();
     ord5_wipe_x(&mut h, &d, 0);
-    assert_eq!(h.paints.len(), 1, "one march step (the render's collapse)");
+    assert_eq!(h.paints.len(), 2, "the loop marches 12 → 2 → -8 at the 0xa step");
     let (a, b, hwnd) = &h.paints[0];
     assert_eq!(a, b, "the same rect farptr pushed twice (0x35a3)");
     assert_eq!(a, &vec![1, 2, 3, 12], "y1 = 12 - 10, y2 = y1 + 10");
+    assert_eq!(h.paints[1].0, vec![1, 0xfff8, 3, 2], "the second step wraps; the gate then exits");
     assert_eq!(*hwnd, 0x1234_5678, "the window-handle dword");
+
+    // The AL-break law: a nonzero paint AL ends the march after ONE
+    // step (0x35c2 `or al` / 0x35c6 `jmp` exit).
+    h.paints.clear();
+    h.paint_flag = 1;
+    ord5_wipe_x(&mut h, &d, 0);
+    assert_eq!(h.paints.len(), 1, "the AL != 0 break (0x35c6)");
+    h.paint_flag = 0;
 
     // Positive signed step.
     h.paints.clear();
@@ -833,7 +843,7 @@ fn ord5_wipe_x_marches_the_state_rect() {
     assert_eq!(h.paints[0].0, vec![1, 7, 3, 12]);
 
     // Negative signed step: 0xffff = -1 ≤ 0 → the 0xa default (0x358f
-    // `or si` / 0x3593 `mov si,0xa`) — the same march step as 0.
+    // `or si` / 0x3593 `mov si,0xa`) — the same march as 0.
     h.paints.clear();
     ord5_wipe_x(&mut h, &d, 0xFFFF);
     assert_eq!(h.paints[0].0, vec![1, 2, 3, 12], "the signed (i16) step gate");
@@ -848,8 +858,9 @@ fn ord5_wipe_x_marches_the_state_rect() {
 #[test]
 fn ord5_wipe_y_marches_the_eight_word_rect() {
     // The Y twin over [0x10c4..0x10d2]: rect[2] += step, rect[4] -=
-    // step; the paint pair pushes the frame's TWO HALF-RECTS
-    // ([bp-0x12] = words 0..4, [bp-0xa] = words 4..8).
+    // step; the paint pair pushes the frame's TWO HALF-RECTS with
+    // [bp-0x12] (words 4..8) FIRST and [bp-0xa] (words 0..4) second
+    // (0x3b75/0x3b7a byte order); the march LOOPS like the X twin.
     let mut d = FormsDgroup {
         rect_10c4: [7, 8, 100, 9, 50, 6, 7, 8],
         hwnd_6316: 0x0001_0002,
@@ -857,10 +868,22 @@ fn ord5_wipe_y_marches_the_eight_word_rect() {
     };
     let mut h = Host::default();
     ord5_wipe_y(&mut h, &d, 0);
-    assert_eq!(h.paints.len(), 1);
+    // rect[4] marches 50 → 40 → 30 → 20 → 10 → 0 (five paints), then
+    // the gate exits.
+    assert_eq!(h.paints.len(), 5, "the loop marches rect[4] to 0 (the 0xa step)");
     let (a, b, _) = &h.paints[0];
-    assert_eq!(a, &vec![7, 8, 110, 9], "rect[2] = 100 + 10 (0x3b6e add [bp-6])");
-    assert_eq!(b, &vec![40, 6, 7, 8], "rect[4] = 50 - 10 (0x3b71 sub [bp-0x12])");
+    assert_eq!(a, &vec![40, 6, 7, 8], "the FIRST farptr = [bp-0x12] = words 4..8 (0x3b75)");
+    assert_eq!(b, &vec![7, 8, 110, 9], "the SECOND = [bp-0xa] = words 0..4; rect[2] = 100 + 10");
+    assert_eq!(h.paints[4].0, vec![0, 6, 7, 8], "rect[4] lands on 0; the gate exits");
+
+    // The AL-break law (0x3b93 `or al` / 0x3b97 `jmp` exit).
+    h.paint_flag = 1;
+    h.paints.clear();
+    ord5_wipe_y(&mut h, &d, 4);
+    assert_eq!(h.paints.len(), 1, "the AL != 0 break after one step");
+    h.paint_flag = 0;
+
+    // rect[4] == 0 → no march.
     d.rect_10c4 = [7, 8, 100, 9, 0, 6, 7, 8];
     h.paints.clear();
     ord5_wipe_y(&mut h, &d, 4);
@@ -905,8 +928,8 @@ fn ord5_dispatch_walks_the_13_case_tab_order() {
         assert_eq!(h.ops[0], "dispatch_prelude", "the 0x3c4b prelude, case {which}");
         match which {
             0 => assert_eq!(h.ops[1], "case_body:2a5d:51:68", "case 0 → fn 0x2a5d (NOT the 0x2271 relay)"),
-            3 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 3 → the X march (the 0xa step default paints)"),
-            11 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 11 → the Y march"),
+            3 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 3 → the X march (the step = w2 = 0x44 marches once)"),
+            11 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 11 → the Y march (the step = w2)"),
             13 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "0xd skips the table (the 0x3c54 ja)"),
             _ => assert_eq!(h.ops[1], format!("case_body:{:04x}:51:68", DF0000_CASE_BODY_BAND[case_idx(which)]), "case {which} → its ported body (di,si) = (m1,w2)"),
         }

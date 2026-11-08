@@ -442,27 +442,41 @@ pub trait FormsSys {
     /// pops the dword).
     fn relay_close(&mut self, handle: u32);
     /// The invalidate/paint import pair — the shape the census pins at
-    /// three sites (WipeX 0x35a3-0x35c2, WipeY 0x3b74-0x3b93, the
-    /// Ord5Dispatch epilogue 0x3d07-0x3d25): push ss,&rect_a,
+    /// three sites (WipeX 0x35a3-0x35c6, WipeY 0x3b74-0x3b97, the
+    /// Ord5Dispatch epilogue 0x3d07-0x3d25; fn 0x2a5d and the 0x364c
+    /// quartet ride the same trio): push ss,&rect_a,
     /// ss,&rect_b, dword [0x6316]/[0x6318] (the window handle); lcall;
-    /// add sp,0xc (the callee pops); bare lcall. The second's AL ends
-    /// the march (0x35c2 `or al` / `je loop`). The X march and the
-    /// dispatch epilogue push the SAME rect twice; the Y march pushes
-    /// the frame's two half-rects (`[bp-0x12]` = words 0..4,
-    /// `[bp-0xa]` = words 4..8 [VERIFY-alias]). InvalidateRect +
-    /// UpdateWindow shape [INFERENCE].
+    /// add sp,0xc (the callee pops); bare lcall. The second's AL gates
+    /// the march — DECODED (round 73): `or al,al` / `je gate`
+    /// CONTINUES the loop (AL == 0), `jmp tail` ends it (AL != 0); the
+    /// pair's fixups: the first lcall → gid-0x10a0:0x0e9 everywhere,
+    /// the bare one → gid-0x1110:0x1800 in the wipes/case-0/quartet
+    /// and gid-0x10a0:0x2f5 in the dispatcher epilogue. The X march
+    /// and the dispatch epilogue push the SAME rect twice; the Y march
+    /// pushes the frame's two half-rects with [bp-0x12] (words 4..8)
+    /// FIRST and [bp-0xa] (words 0..4) second (the byte push order).
+    /// InvalidateRect + UpdateWindow shape [INFERENCE].
     fn wipe_paint(&mut self, rect_a: &[u16], rect_b: &[u16], hwnd: u32) -> u8;
-    /// Ord5Dispatch's near-call prelude (0x3c4b: push cs; call 0x10b0):
-    /// fn [0x10b0,0x10c9) 25B fx1 (FUN_1020_10b0), unrendered [VERIFY].
+    /// Ord5Dispatch's near-call prelude (0x3c4a push cs; 0x3c4b `e8 62
+    /// d4` call 0x10b0): fn [0x10b0,0x10c9) 25B (FUN_1020_10b0) —
+    /// DECODED (round 73): chk(0) (0x10ba `33 c0`; the 0x10bd fixup →
+    /// seg1:0x41cb, the shared chk helper), then push cs; near call
+    /// (0x10c2 `e8 f2 fd` → 0xeb7 — THE TICK-ENGINE TWIN
+    /// [`ord5_fn0eb7`]; the pushed cs makes the twin's retf land back
+    /// at 0x10c5); pop ds; retf. The dispatcher's per-command pre-hook:
+    /// every dispatch checks the stack, then runs the tick twin once.
     fn dispatch_prelude(&mut self);
     /// The dispatcher's case bodies, ONE SITE PER PORTED FN (the
     /// census's "case-body band (the dispatcher's targets)"): every
     /// arm is "push di, si; push cs; call <site>; add sp,4; jmp
-    /// 0x3cef" — di = [bp+0xa] (m1), si = [bp+8] (w2) per the header's
-    /// register map [VERIFY-arg-map]. The ported fns
+    /// 0x3cef" — BYTE-CONFIRMED (round 73): 0x3c44 `8b 76 08` si =
+    /// [bp+8] = w2, 0x3c47 `8b 7e 0a` di = [bp+0xa] = m1, so the
+    /// callee sees [bp+6] = si (w2), [bp+8] = di (m1) — the arms push
+    /// di, si. The ported fns
     /// ([`ord5_fn2a5d`] … [`ord5_fn3ba7`]) route here with their own
-    /// site; the bodies are census spans (unrendered semantics), the
-    /// 2463-B giant and the phase-level Scan renders included.
+    /// site; the bodies stay census spans (0x2a5d + the 0x364c quartet
+    /// DECODED round 73 — see their docs; the rest unrendered, the
+    /// 2463-B giant and the phase-level Scan renders included).
     fn case_body(&mut self, site: u16, m1: u16, w2: u16);
     /// DF0000's head/mid fn band census spans (0x0021…0x2271), ONE
     /// SITE PER PORTED FN ([`ord5_fn0021`] … [`ord5_fn21e9`]): the
@@ -477,13 +491,43 @@ pub trait FormsSys {
     /// artifact continuations stay doc facts.
     fn dde_span(&mut self, site: u16);
     /// DI0000's window band census spans (0x00a9…0x1343), ONE SITE
-    /// PER PORTED FN ([`ord8_fn00a9`] … [`ord8_fn1343`]): unrendered
-    /// window fns; the SIB twins cite one port (the census SIB law).
+    /// PER PORTED FN ([`ord8_fn00a9`] … [`ord8_fn1343`]): FRAMES
+    /// BYTE-VERIFIED (round 73 decode) — all 48 code spans decode from
+    /// their census start to exactly their census end, tail `retf`,
+    /// the uniform prologue `8c d0 90 45 55 8b ec 1e` (mov ss,sp; nop;
+    /// inc bp; push bp; mov bp,sp; push ds); the [0x00a9,0x00cf) fn
+    /// leaves its 0x00cf pad byte to the runs ledger (fns 7010 + runs
+    /// 1141 = 8151 still OK); the 0x0bd9/0x0cb2 tails are byte-equal
+    /// (`83 c4 04 eb 00 eb 02 33 c0 5e 1f 5d 4d cb`). fn 0x00a9 is
+    /// the 5-word+1-byte `rep movsw` block copy; fn 0x0352 is the
+    /// 0x11c-record ctor and fn 0x03b8 its +0x118 dword setter (the
+    /// fx62 grid's consumers — see [`FormsSys::ptr_table_run`]). The
+    /// SIB twins cite one port (the census SIB law).
     fn win_span(&mut self, site: u16);
-    /// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B (the segment's
-    /// relocation farm — 78 dword slots, 62 fixups, md5 4e5ed131):
-    /// the pointer grid the window band's `es:[bx]` dispatch consumes
-    /// [VERIFY-slot-semantics].
+    /// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B (md5
+    /// 4e5ed131) — DECODED (round 73), the slot semantics retired:
+    /// [0x0aa1,0x0b95) is a 61-cell dword GRID — 60 loader-relocated
+    /// far fn pointers (26 DI0000 window-band starts + the SIB twins
+    /// 0x07ce/0x0f94/0x1173 + the 0x0c2a cell + slot 0 → the run's own
+    /// tail 0x0b95; 33 fns of the neighbor segment gid 0x1040,
+    /// decomp-skipped, no src2/app render; 0x0bd9 targeted twice),
+    /// cell 1 the one literal NULL; [0x0b95,0x0bd9) is a 68B data
+    /// tail (dwords {0x011c,3}/0x26/{0x1077,3}/0x3c, word runs, the
+    /// ASCII run "CC" "hn" "RF" "il\0", two stray far ptrs
+    /// 0x0bb3→0x0bd9 / 0x0bc5→0x0c2a) — 62 fixups total. THE
+    /// CONSUMER, byte-proven: fn 0x0352 (the band's 102B fn, 4
+    /// fixups) is THE 0x11c-RECORD CTOR — null arg → FarAlloc(0x11c)
+    /// (the 0x036e fixup → seg1:0x415e, the roster law's helper), the
+    /// init lcall → gid-0x1040 fn 0x0000 (0x0386), then the record
+    /// stamp: word +0 = 0x0aa9 (0x0396 `26 c7 07 a9 0a`, literal) and
+    /// word +2 = 0x0aa1 (the 0x0394 2-byte fixup) — BOTH near offsets
+    /// INTO this grid — dword +0x118 = 0 (0x039e `66 26 c7 87 18 01`),
+    /// the ss:[0x10] tally +1, dx:ax out; fn 0x03b8 sets
+    /// `es:[bx+0x118]` = the arg dword. So the grid is the record
+    /// class's pointer grid: the record's +0/+2 carry the grid
+    /// cursors; the `es:[bx]` field accesses are the bytes
+    /// (0x0390/0x0396/0x039e); the full vtable dispatch call path
+    /// stays [INFERENCE].
     fn ptr_table_run(&mut self, site: u16);
 
     // -- gid 0x1028: DG0000 (the MMSYSTEM band) -------------------------------
@@ -1087,21 +1131,26 @@ pub fn ord5_relay<S: FormsSys>(s: &mut S, obj: FarPtr) {
 /// = the DGROUP state rect [0x1014..0x101a]; loop 0x3598:
 /// [bp-8] -= si; [bp-4] = [bp-8] + si (u16 wrap); the invalidate/
 /// paint pair (0x35a3-0x35c2 — the same rect farptr pushed twice + the
-/// [0x6316/0x6318] window handle); 0x35c2 `or al` / `je loop` gates
-/// the continue, 0x35c6 `jmp 0x35ce` breaks — the C render collapses
-/// the loop to ONE march step per entry [VERIFY-al: the byte law is
-/// the AL-gated `je loop`]; the 0x35c8 `cmp`/`jg` re-enters while
-/// rect[1] > 0.
+/// [0x6316/0x6318] window handle); 0x35c2 `or al` / 0x35c4 `je 0x35c8`
+/// continues, 0x35c6 `jmp 0x35ce` breaks — DECODED (round 73): the
+/// march LOOPS internally, the C render's one-step-per-entry collapse
+/// superseded ([VERIFY-al] retired): entry lands on the gate 0x35c8
+/// (`83 7e f8 00` cmp [bp-8],0 / `7f ca` jg 0x3598 body), the body
+/// steps + paints, and AL == 0 re-enters the gate while rect[1] > 0
+/// — the fn marches until rect[1] ≤ 0 OR the bare paint's AL != 0.
 pub fn ord5_wipe_x<S: FormsSys>(s: &mut S, d: &FormsDgroup, step: u16) {
-    let mut rect = d.rect_1014; // 0x3577-0x3589
+    let mut rect = d.rect_1014; // 0x3577-0x358c
     // si = [bp+6]; the C's 0x358f `or si,si` / 0x3593 `mov si,0xa`
     // default (the signed i16 gate).
     let step = if (step as i16) <= 0 { 0xa } else { step };
-    if (rect[1] as i16) > 0 {
+    while (rect[1] as i16) > 0 {
         // 0x35c8 cmp / jg 0x3598
         rect[1] = rect[1].wrapping_sub(step); // 0x3598 sub [bp-8],si
         rect[3] = rect[1].wrapping_add(step); // 0x359b/0x359e/0x35a0
-        s.wipe_paint(&rect, &rect, d.hwnd_6316); // 0x35a3-0x35c2
+        // 0x35a3-0x35c6: paint; al == 0 → the gate, al != 0 → exit.
+        if s.wipe_paint(&rect, &rect, d.hwnd_6316) != 0 {
+            break;
+        }
     }
 }
 
@@ -1112,35 +1161,53 @@ pub fn ord5_wipe_x<S: FormsSys>(s: &mut S, d: &FormsDgroup, step: u16) {
 /// (0x3b65/0x3b69); loop 0x3b6e: rect[2] += si (0x3b6e `add
 /// [bp-6],si`); rect[4] -= si (0x3b71 `sub [bp-0x12],si`); the
 /// invalidate/paint pair (0x3b74-0x3b93 — the frame's two half-rects,
-/// `[bp-0x12]` = words 0..4 and `[bp-0xa]` = words 4..8
-/// [VERIFY-alias]); the 0x3b99 `cmp`/`jg` re-enters while rect[4] > 0.
+/// DECODED (round 73): the FIRST-pushed farptr is [bp-0x12] = words
+/// 4..8 (0x3b75 `8d 46 ee`) and the second [bp-0xa] = words 0..4
+/// (0x3b7a `8d 46 f6`) — [VERIFY-alias] retired with the byte order);
+/// 0x3b93 `or al` / 0x3b95 `je 0x3b99` continues, 0x3b97 `jmp 0x3b9f`
+/// breaks — the march LOOPS internally like the X twin (the gate
+/// 0x3b99 `83 7e ee 00` cmp [bp-0x12],0 / `7f cf` jg 0x3b6e body
+/// re-enters while rect[4] > 0; the C render's one-step collapse
+/// superseded).
 pub fn ord5_wipe_y<S: FormsSys>(s: &mut S, d: &FormsDgroup, step: u16) {
-    let mut rect = d.rect_10c4; // 0x3b35-0x3b5f
+    let mut rect = d.rect_10c4; // 0x3b35-0x3b62
     // si = [bp+6] with the twin's 0x3b65/0x3b69 default.
     let step = if (step as i16) <= 0 { 0xa } else { step };
-    if (rect[4] as i16) > 0 {
+    while (rect[4] as i16) > 0 {
         // 0x3b99 cmp / jg 0x3b6e
         rect[2] = rect[2].wrapping_add(step); // 0x3b6e
         rect[4] = rect[4].wrapping_sub(step); // 0x3b71
-        s.wipe_paint(&rect[0..4], &rect[4..8], d.hwnd_6316); // 0x3b74-0x3b93
+        // 0x3b74-0x3b97: paint ([bp-0x12] first, [bp-0xa] second);
+        // al == 0 → the gate, al != 0 → exit.
+        if s.wipe_paint(&rect[4..8], &rect[0..4], d.hwnd_6316) != 0 {
+            break;
+        }
     }
 }
 
 /// fn [0x3c30,0x3d2f) 255B fx3 of1 — THE 13-CASE cs-JUMP-TABLE
-/// DISPATCHER: chk(8); si = [bp+8], di = [bp+0xa]; push cs; call
-/// 0x10b0 (the unrendered prelude, FUN_1020_10b0); bx = [bp+6];
-/// bx > 0xc → 0x3cef (0x3c51 `cmp bx,0xc` / 0x3c54 `ja`); bx += bx;
-/// jmp word ptr cs:[bx+0x3d2f] — the run [0x3d2f,0x3d49) 26B IS the
-/// 13-word table (zero fx, cs-relative). Cases → 0x2a5d, 0x2acd (THE
-/// SEGMENT GIANT), 0x346c, 0x3561, 0x35d6, 0x364c, 0x373d, 0x382d,
-/// 0x391d, 0x3a0e, 0x3a96, 0x3b1f, 0x3ba7 (each arm: push di, si;
-/// push cs; call; add sp,4; jmp 0x3cef). Case 0 targets fn 0x2a5d —
+/// DISPATCHER (DECODED round 73): chk(8) (0x3c3a `b8 08 00`; the
+/// 0x3c3e fixup → seg1:0x41cb); si = [bp+8] (0x3c44), di = [bp+0xa]
+/// (0x3c47); push cs; call 0x10b0 (the decoded prelude —
+/// [`FormsSys::dispatch_prelude`]); bx = [bp+6]; bx > 0xc → 0x3cef
+/// (0x3c51 `cmp bx,0xc` / 0x3c54 `ja`); bx += bx; jmp word ptr
+/// cs:[bx+0x3d2f] — the run [0x3d2f,0x3d49) 26B IS the 13-word table
+/// (zero fx, cs-relative; the words 0x3c5f 0x3c76 0x3c81 0x3c8c
+/// 0x3ca2 0x3c97 0x3cad 0x3cb8 0x3cc3 0x3cce 0x3cd9 0x3ce4 0x3c6b
+/// are the arm bodies, NOT in call-target order). Cases → 0x2a5d,
+/// 0x2acd (THE SEGMENT GIANT), 0x346c, 0x3561, 0x35d6, 0x364c,
+/// 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3b1f, 0x3ba7 — ALL 13
+/// near-call targets byte-resolved (0x3c62 `e8 f8 ed` → 0x2a5d,
+/// 0x3c6e → 0x2acd, 0x3c79 → 0x346c, 0x3c84 → 0x3561, 0x3c8f →
+/// 0x35d6, 0x3c9a → 0x364c, 0x3ca5 → 0x373d, 0x3cb0 → 0x382d,
+/// 0x3cbb → 0x391d, 0x3cc6 → 0x3a0e, 0x3cd1 → 0x3a96, 0x3cdc →
+/// 0x3b1f, 0x3ce7 → 0x3ba7; each arm: push di, si; push cs; call;
+/// add sp,4; jmp 0x3cef). Case 0 targets fn 0x2a5d — byte-confirmed,
 /// a distinct 112-B fn, NOT the 0x2271 relay (the C render's
-/// relay-shape naming was a guess, superseded by the case-body ports
-/// [VERIFY-0x2a5d]); the other nine unrendered targets ride the
-/// ported case-body fns through [`FormsSys::case_body`]. Epilogue
-/// 0x3cef: rect = [0x10e4..0x10ea]; the
-/// invalidate/paint pair (0x3d07-0x3d25); retf.
+/// relay-shape naming superseded; the fn is the third wipe march,
+/// [`ord5_fn2a5d`]). Epilogue 0x3cef: rect = [0x10e4..0x10ea]; the
+/// invalidate/paint pair (0x3d07-0x3d25; the 0x3d1a fixup →
+/// gid-0x10a0:0x0e9, 0x3d22 → gid-0x10a0:0x2f5); retf.
 pub fn ord5_dispatch<S: FormsSys>(
     s: &mut S,
     d: &mut FormsDgroup,
@@ -1158,15 +1225,15 @@ pub fn ord5_dispatch<S: FormsSys>(
             0 => ord5_fn2a5d(s, m1, w2),       // 0x3c62 call 0x2a5d
             1 => ord5_fn2acd(s, m1, w2),       // 0x3c6e call 0x2acd — THE SEGMENT GIANT 2463 B
             2 => ord5_fn346c(s, m1, w2),       // 0x3c79 call 0x346c
-            3 => ord5_wipe_x(s, d, 0),         // 0x3c84 call 0x3561 (0 → the 0xa default)
+            3 => ord5_wipe_x(s, d, w2),        // 0x3c84 call 0x3561 (the step = si = w2)
             4 => ord5_fn35d6(s, m1, w2),       // 0x3c8f call 0x35d6
-            5 => ord5_fn364c(s, m1, w2),       // 0x3c9a call 0x364c — THE 241-B LITERAL QUARTET
+            5 => ord5_fn364c(s, m1, w2),       // 0x3c9a call 0x364c — THE EDGE-EXPAND WIPE QUARTET
             6 => ord5_fn373d(s, m1, w2),       // 0x3ca5 call 0x373d
             7 => ord5_fn382d(s, m1, w2),       // 0x3cb0 call 0x382d
             8 => ord5_fn391d(s, m1, w2),       // 0x3cbb call 0x391d
             9 => ord5_fn3a0e(s, m1, w2),       // 0x3cc6 call 0x3a0e
             10 => ord5_fn3a96(s, m1, w2),      // 0x3cd1 call 0x3a96
-            11 => ord5_wipe_y(s, d, 0),        // 0x3cdc call 0x3b1f
+            11 => ord5_wipe_y(s, d, w2),       // 0x3cdc call 0x3b1f (the step = si = w2)
             12 => ord5_fn3ba7(s, m1, w2),      // 0x3ce7 call 0x3ba7
             _ => {}
         }
@@ -1178,14 +1245,28 @@ pub fn ord5_dispatch<S: FormsSys>(
 
 // ---------------------------------------------------------------------------
 // gid 0x1020 — DF0000: the case-body band (11 of the dispatcher's
-// 13 targets; each body is a census span — the bytes are unrendered,
-// the phase level — and every dispatcher arm is "push di, si; push
-// cs; call <site>; add sp,4; jmp 0x3cef").
+// 13 targets; 0x2a5d + the 0x364c quartet are DECODED (round 73,
+// see their docs); the rest stay census spans — the bytes
+// unrendered, the phase level — and every dispatcher arm is "push
+// di, si; push cs; call <site>; add sp,4; jmp 0x3cef" — byte-run
+// confirmed on all 13 arms).
 // ---------------------------------------------------------------------------
 
-/// fn [0x2a5d,0x2acd) 112B fx3 — the dispatcher's case-0 body
-/// (census span). NOT the 0x2271 relay: the C render's relay-shape
-/// naming was a guess [VERIFY-semantics].
+/// fn [0x2a5d,0x2acd) 112B fx3 — the dispatcher's case-0 body,
+/// DECODED (round 73): NOT the 0x2271 relay — a THIRD WIPE MARCH over
+/// the DGROUP rect [0x0ffc..0x1004): chk(8) (0x2a67 `b8 08 00`; the
+/// 0x2a6b fixup → seg1:0x41cb); si = [bp+6] (w2, the arm's second
+/// push) with the 0xa default (0x2a8b `or si,si` / 0x2a8f `be 0a 00`);
+/// the 4-word rect copied to [bp-0xa..-4] (0x2a73-0x2a88, the words
+/// of [0x0ffc] in order); while [bp-8] > 0 (0x2abf `83 7e f8 00` /
+/// `7f cf` jg body): [bp-8] -= si, [bp-4] += si (0x2a94 `29 76 f8` /
+/// 0x2a97 `01 76 fc` — rect words 1/3 move apart, the rect EXPANDS
+/// vertically); the paint pair each step (push ss,&rect ×2, dword
+/// [0x6318]/[0x6316]; the 0x2aac lcall fixup → gid-0x10a0:0x0e9; add
+/// sp,0xc; the 0x2ab4 bare lcall fixup → gid-0x1110:0x1800) with the
+/// bare paint's AL ending the march (0x2ab9 `0a c0` / `74 02` je
+/// loop / `eb 06` exit); pop si; retf. The same import trio + AL law
+/// the edge-expand quartet rides (see [`ord5_fn364c`]).
 pub fn ord5_fn2a5d<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
     s.case_body(0x2a5d, m1, w2); // the 0x3c62 arm: push di, si; call
 }
@@ -1210,13 +1291,35 @@ pub fn ord5_fn35d6<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
     s.case_body(0x35d6, m1, w2); // the 0x3c8f arm
 }
 
-/// fn [0x364c,0x364c+0x241) 241B fx4 — THE 241-B LITERAL QUARTET
+/// fn [0x364c,0x373d) 241B fx4 — THE EDGE-EXPAND WIPE QUARTET
 /// (0x364c/0x373d/0x382d/0x391d), the dispatcher's cases 5-8: ONE
-/// 241-B effect shape ×4 — NO cross-branch factoring, the RP0667
-/// law — so the quartet shares this doc and the `case_body` seam,
-/// each arm citing its own site. Per-arm diffs are the byte counts
-/// (241/240/240/241: the 0x373d/0x382d twins drop one byte of the
-/// literal payload) [VERIFY-per-arm-diff].
+/// effect shape ×4 — NO cross-branch factoring, the RP0667 law — so
+/// the quartet shares this doc and the `case_body` seam, each arm
+/// citing its own site. DECODED (round 73): chk(0x20); si = [bp+6]
+/// (w2) with the 0xa default; a 16-WORD DGROUP quad copied to the
+/// frame [bp-0x22..-0x2) — four interleaved 4-word rects A
+/// [bp-0xa..-0x2), B [bp-0x12..-0xa), D [bp-0x1a..-0x12), C
+/// [bp-0x22..-0x1a) — the quad source advancing +0x20 per arm
+/// ([0x1024]/[0x1044]/[0x1064]/[0x1084], 16 × `a1 XX 10`); the 4-op
+/// march (3-byte `29|01 76 yy` forms): C's leading edge moves toward
+/// the arm's edge while D's facing edge recedes and B/A's facing
+/// edges step inward — 0x364c: C w3 += si ([bp-0x1c], the
+/// bottom-edge arm), 0x373d: C w1 -= si ([bp-0x20], top), 0x382d:
+/// C w0 -= si ([bp-0x22], left), 0x391d: C w2 += si ([bp-0x1e],
+/// right); then TWO paint pairs (B/A with dword [0x62d2], then C/D
+/// with dword [0x6316]; the first's lcall fixup → gid-0x10a0:0x0e9
+/// per arm, the bare one's → gid-0x1110:0x1800), the B→A 4-word
+/// adopt ([bp-0x12..-0xa) → [bp-0xa..-0x2)), and the bare paint's AL
+/// gate (`0a c0` / `74 02` je loop / `eb 07|06` exit). THE PER-ARM
+/// DIFF (the 241/240/240/241 split) is the one-byte GATE ENCODING,
+/// NOT the literals (the 16×7B copies are uniform): 0x364c `81 7e e4
+/// 00 02` / `7c 96` jl (C w3 < 0x200) and 0x391d `81 7e e2 e0 01` /
+/// `7c 96` jl (C w2 < 0x1e0) use the 7-byte imm16 compare, while
+/// 0x373d `83 7e e0 00` / `7f 97` jg (C w1 > 0) and 0x382d `83 7e de
+/// 00` / `7f 97` jg (C w0 > 0) use the 6-byte zero compare; the two
+/// `eb` spans ride the gate size (0x63/0x07 in the imm16 arms,
+/// 0x62/0x06 in the zero arms). md5s 0304c997… / 4f76a9c3… /
+/// 07e88c19… / 8e2a1229….
 pub fn ord5_fn364c<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
     s.case_body(0x364c, m1, w2); // the 0x3c9a arm (the quartet's head)
 }
@@ -1589,9 +1692,13 @@ pub fn ord8_fn12d4<S: FormsSys>(s: &mut S) { s.win_span(0x12d4); } // [0x12d4,0x
 pub fn ord8_fn1317<S: FormsSys>(s: &mut S) { s.win_span(0x1317); } // [0x1317,0x1343) 26B fx3 — the import-farm head
 pub fn ord8_fn1343<S: FormsSys>(s: &mut S) { s.win_span(0x1343); } // [0x1343,0x135f) 28B fx2
 /// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 md5 4e5ed131
-/// — THE segment's relocation farm: 78 dword pointer slots, 62
-/// fixups, the grid the window band's `es:[bx]` dispatch consumes
-/// [VERIFY-slot-semantics].
+/// — DECODED (round 73): the 0x11c-record class's POINTER GRID +
+/// descriptor tail (the full decode on [`FormsSys::ptr_table_run`] —
+/// 60 relocated grid cells + the one NULL literal; the 68B tail with
+/// the {0x011c,3}/0x26/{0x1077,3}/0x3c dwords, the ASCII run, and
+/// the two stray far ptrs; the fn-0x0352 ctor stamps record +0 =
+/// 0x0aa9 literal and +2 = 0x0aa1 via the 0x0394 fixup INTO this
+/// grid, fn 0x03b8 sets +0x118).
 pub fn ord8_ptr_table_run<S: FormsSys>(s: &mut S) {
     s.ptr_table_run(0x0aa1);
 }

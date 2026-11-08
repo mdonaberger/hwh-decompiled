@@ -2644,17 +2644,25 @@ pub fn ord7_splice(
 /// `acc += cur2->+0x40`, the mid-chain unlink + release block or the
 /// in-place empty (`+0x40 = 0`, `+0x32 &= 0xfeff`); the remainder trims
 /// `cur2->+0x40 -= len` + `+0x58 = 0`; `found` → the fn-0f3e re-eval of
-/// the walked head. `acc` is the C's by-slot accumulator (the caller's
-/// [bp+0xa] cell the fn adds into — [VERIFY] the caller's readback).
+/// the walked head. `acc` is the C's BY-VALUE accumulator: the callee
+/// adds into its own `[bp+0xa]` ARG cell (`add dword ptr [bp+0xa], eax`
+/// at 0x1975/0x1a1a — no deref), so the running total dies at the retf.
+/// The sole caller (seg14 @0x4e38, fn [0x4703,0x4e4e)) pushes the seed
+/// by value (`push dword ptr [bp-0x4c]`, the long the seg7 import at
+/// 0x4750 returned), discards the dx:ax return (`add sp, 0x10` with no
+/// store at 0x4e3d), and reads neither `[bp-0x4c]` nor `[bp-0x4a]`
+/// again — there is no readback; the seed only feeds the class-1
+/// `seg15:0xa89` pair release. Port passes the seed by value too.
 pub fn ord7_range_delete(
     sys: &mut dyn RosterSys,
     recs: &mut BTreeMap<Far, AnimRec>,
     nodes: &mut BTreeMap<Far, Ord7Node>,
     rec: Far,
-    acc: &mut u32,
+    acc: u32,
     start: u32,
     len: u32,
 ) {
+    let mut acc = acc; // the callee's own [bp+0xa] arg cell (by value)
     let mut found = false; // [bp-0x2d]
     let mut head = rec; // [bp-0x28]
     let mut start = start;
@@ -2676,7 +2684,9 @@ pub fn ord7_range_delete(
             }
             0 // 0x19af: [bp+0x12] = 0 (dead past the branch in the C too)
         } else if cur2 != 0 {
-            *acc = acc.wrapping_add(cs); // 0x1975
+            // 0x1975 adds into the [bp+0xa] arg cell, dead on this path
+            // (the whole-arm loop that reads acc never runs when start>0).
+            let _ = acc.wrapping_add(cs); // 0x1975
             let trimmed = len.wrapping_sub(cs.wrapping_sub(start)); // 0x1981
             if let Some(c) = recs.get_mut(&cur2) {
                 c.slice = start; // 0x1990
@@ -2699,10 +2709,10 @@ pub fn ord7_range_delete(
             len = len.wrapping_sub(cs); // 0x19da
             if recs.get(&cur2).map(|r| r.class) == Some(1) {
                 let id = recs.get(&cur2).map(|r| r.cell_id).unwrap_or(0);
-                sys.ord7_id_free2(*acc, id); // 0x19f7 lcall seg15:0xa89
+                sys.ord7_id_free2(acc, id); // 0x19f7 lcall seg15:0xa89
                 sys.ord7_id_free(id); // 0x1a0a lcall seg15:0xb21
             }
-            *acc = acc.wrapping_add(cs); // 0x1a1a
+            acc = acc.wrapping_add(cs); // 0x1a1a
             let prev = recs.get(&cur2).map(|r| r.prev).unwrap_or(0);
             if prev != 0 {
                 ord7_chain_unlink(sys, recs, nodes, cur2); // 0x1a30 call 0x8a7
