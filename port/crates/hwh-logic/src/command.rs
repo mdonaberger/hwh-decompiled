@@ -983,8 +983,14 @@ pub fn sel41(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, a: u32, flag
     }
 }
 
-/// fn36 @ 0x1f1e [VERIFY offset] (165 B): cells 0x34d2/0x34ff + the o40
-/// compare `r == a` + o4:17bc. The o37 slot of the family is absent.
+/// fn36 — BYTE-PINNED (round 77): the prologue `b8 ff ff 45 55 8b ec
+/// 1e 8e d8 …` (mov ax,DGROUP + the cls3 frame + xor ax,ax + chk(0))
+/// opens at **0x1f0b** and the span closes at fn37's prologue —
+/// [0x1f0b,0x1fb0) = 165 B, the header's size law confirmed exactly.
+/// The decomp render's 0x1f1e (= entry+0x13, the DISPATCH row) rides
+/// as the offset law row. Cells byte-present at 0x1f32 (0x34d2) /
+/// 0x1fa1 (0x34ff) + the o40 compare `r == a` + o4:17bc (0x1f7a). The
+/// o37 slot of the family is absent.
 pub fn cmd36(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, a: u32, mode: u16) {
     let si = mode;
     {
@@ -999,8 +1005,12 @@ pub fn cmd36(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, a: u32, mode
     }
 }
 
-/// fn37 @ 0x1fc3 [VERIFY offset] (165 B): cells 0x351c/0x3549 + the o40
-/// compare + o4:16b2.
+/// fn37 — BYTE-PINNED (round 77): prologue at **0x1fb0**, span
+/// [0x1fb0,0x2055) = 165 B (fn38's prologue opens at 0x2055, which the
+/// DISPATCH's ord-37 row cites byte-exactly). The render's 0x1fc3
+/// (= entry+0x13) rides as the DISPATCH row. Cells byte-present at
+/// 0x1fd7 (0x351c) / 0x2046 (0x3549) + the o40 compare + o4:16b2
+/// (0x201f).
 pub fn cmd37(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, a: u32, mode: u16) {
     let si = mode;
     {

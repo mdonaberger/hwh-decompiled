@@ -34,7 +34,14 @@
 //!   the class-1E-head `es:[bx]` far-access idiom) are the C's own
 //!   extern surface: ONE [`FormsSys`] trait for all five gids, every
 //!   site doc-cited to the segment offsets the census pins. Import
-//!   names beyond the ordinal decode are the census [INFERENCE];
+//!   names are BYTE-PINNED (round 77): the NE fixup records carry
+//!   (tgtinfo=0x01, modref idx — 1-based over [COMMDLG, DDEML, GDI,
+//!   KERNEL, MMSYSTEM, USER, WIN87EM] — ordinal), and each ordinal
+//!   names against the in-repo Win3.1 DLL export tables
+//!   (`.vm/win31/Win/WINDOWS/SYSTEM/{KRNL386.EXE,USER.EXE,GDI.EXE,…}`,
+//!   resolved by `tmp/import_names.py`). The census's own labels
+//!   (KERNEL:116, GDI:36, "MMSYSTEM band") were mis-mapped glosses and
+//!   are retired wherever they differed from the fixup bytes;
 //! * the EXE DGROUP cells these modules own (the DA0000 EXE-DGROUP law,
 //!   SCN0035's block-2 proof) live in [`FormsDgroup`], fields at the
 //!   C cell offsets; the phase-level Scan renders (roll-6 OH02EA law)
@@ -53,13 +60,21 @@ use crate::actor::{FarPtr, Raw};
 pub const POPUPNODE_TAG: u32 = 0x28;
 
 /// The MCI device-name string cell, ds:0x11DA (DG0000 Ord6Open
-/// 0x0018-0x0021 `push ds:0x11da`; the census histogram labels the
-/// target KERNEL:116 — the mciGetDeviceID class [INFERENCE]).
+/// 0x0018-0x0021 `push ds:0x11da`; the call's fixup (tgtinfo=0x01) at
+/// 0x001d = modref 6, ord 118 = **USER.118 RegisterWindowMessage**
+/// (USER.EXE resident-name table, `tmp/import_names.py`) — the string
+/// in, cached WORD id out shape IS RegisterWindowMessage, cached in
+/// [0x11d8]. The census's "KERNEL:116 / mciGetDeviceID class" label is
+/// retired (KERNEL.116 = InitLib; DG0000 imports no MMSYSTEM fn).
 pub const CELL_11DA_DEVICE_NAME: u16 = 0x11da;
 
 /// The MCI callback cell, ds:0x570E (DG0000 Ord6Register 0x004e-0x0066
-/// and Ord6Mci case 0 0x008d-0x0098 push its address; the census labels
-/// the target GDI:36 — the mciSetYieldProc class [INFERENCE]).
+/// and Ord6Mci case 0 0x008d-0x0098 push its address; the Ord6Register
+/// lcall at 0x0058 carries NO import — its fixup is internal, target
+/// seg1:0x156c, the BCC far-string copy helper (strlen over es:[di],
+/// `rep movsb`, return ds:ax) — so the "GDI:36 / mciSetYieldProc
+/// class" census label is retired (GDI.36 = Polygon); the push-cs /
+/// call-0x0000 tail is the band's own same-segment callback.)
 pub const CELL_570E_MCI_CALLBACK: u16 = 0x570e;
 
 /// The window-name cell: SCN0035's DGROUP block 2 — `static char
@@ -68,13 +83,21 @@ pub const CELL_570E_MCI_CALLBACK: u16 = 0x570e;
 /// md5 4ae71336; the U twin is the 22-B run at 0x0AD8). DI0000
 /// consumers: code 0x0048 (Ord8Launch), 0x0079 + 0x009c (Ord8Counted)
 /// push `ds:0x11ea`, 0x00bd (fn [0x00a9,0x00cf) `mov si,imm`) — 4/4
-/// sites, no others (the consumer law, SCN0035 header). The seg half
-/// is the DGROUP fixup [VERIFY].
+/// sites, no others (the consumer law, SCN0035 header). BYTE LAW
+/// (round 77): the pushes are literal `1e 68 ea 11` (push ds; push
+/// imm) with NO fixup at any site — the seg half is the live DS
+/// (DGROUP), not a patched fixup.
 pub const CELL_11EA_NAME: FarPtr = FarPtr(0x0000_11ea);
 
-/// The count-pass item count (DI0000 Ord8Counted 0x0081 `mov cx,0xb` —
-/// "cx = 0xb = 11 items", the begin-paint/set-count/end-paint sandwich
-/// [INFERENCE]).
+/// The count-pass item count (DI0000 Ord8Counted 0x0081 `mov cx,0xb`).
+/// BYTE LAW (round 77): the cx rides the lcall at 0x0084 whose fixup
+/// targets seg1:0x480f — the BCC CRT copy helper (the round-73 "CRT
+/// copies 0x480f" law) — so cx = 0xb is the COPY WORD COUNT (11
+/// words), not a paint-pass item count; and the sandwich's two outer
+/// lcalls both target seg17:0x0619 (internal, gid 0x1080) — DI0000
+/// imports no USER.39 BeginPaint at all (seg8's import table: 19
+/// entries, clipboard/global family only). The begin-paint/
+/// set-count/end-paint naming is retired as a census gloss.
 pub const COUNT_0XB: u16 = 0xb;
 
 // ---------------------------------------------------------------------------
@@ -530,26 +553,33 @@ pub trait FormsSys {
     /// stays [INFERENCE].
     fn ptr_table_run(&mut self, site: u16);
 
-    // -- gid 0x1028: DG0000 (the MMSYSTEM band) -------------------------------
-    /// KERNEL:116-class (0x0018-0x0021): push ds:CELL_11DA_DEVICE_NAME;
-    /// lcall — the device-id singleton lands in [0x11d8]
-    /// (mciGetDeviceID class [INFERENCE]).
+    // -- gid 0x1028: DG0000 (the task-message band; "MMSYSTEM band" is
+    //    retired — DG0000 imports no MMSYSTEM fn) ------------------------
+    /// 0x0018-0x0021: push ds:CELL_11DA_DEVICE_NAME; lcall — BYTE LAW
+    /// (round 77): fixup @0x001d = **USER.118 RegisterWindowMessage**
+    /// (string → WORD id); the id lands in [0x11d8].
     fn mci_get_device_id(&mut self, name_cell: u16) -> u16;
-    /// Ord6Open's bare lcall (0x0024, the census histogram's ord23 ×3
-    /// class — MMSYSTEM): its AX is pushed as the command's last arg
-    /// [VERIFY].
+    /// Ord6Open's bare lcall (0x0024): BYTE LAW — fixup @0x0025 =
+    /// **KERNEL.36 GetCurrentTask** (argless, ax = the task handle; the
+    /// census's "ord23 ×3 MMSYSTEM" label is retired). Its AX is pushed
+    /// as PostAppMessage's task arg (see [`FormsSys::mci_send_command`]).
     fn mci_open_probe(&mut self) -> u16;
-    /// KERNEL:118-class (0x0024-0x0038): push ax, [0x11d8], op, 0L;
-    /// lcall — the mciSendString/mciSendCommand-opener shape (the
-    /// census's naming).
+    /// 0x0024-0x0038 tail: push ax (the task), [0x11d8] (the msg id),
+    /// op, 0L; lcall — BYTE LAW: fixup @0x0035 = **USER.116
+    /// PostAppMessage(task, msg, wParam, lParam)** — the band posts the
+    /// registered message to its own task; the census's
+    /// mciSendString/mciSendCommand naming is retired.
     fn mci_send_command(&mut self, zero: u32, op: u16, device_id: u16, extra: u16);
-    /// Ord6Register (0x004e-0x0066): push b, a, ds:CELL_570E; lcall
-    /// (the GDI:36 class); add sp,8 (the callee pops) — the callback
-    /// register shape (mciSetYieldProc class [INFERENCE]).
+    /// Ord6Register (0x004e-0x0066): push b, a, ds:CELL_570E; lcall;
+    /// add sp,8 (the callee pops) — BYTE LAW: the lcall at 0x0058 is
+    /// INTERNAL (seg1:0x156c, the BCC far-string copy helper), no
+    /// import; the "GDI:36 / mciSetYieldProc" label is retired.
     fn mci_set_yield(&mut self, a: u16, b: u16, callback_cell: u16);
     /// Ord6Mci case 0 (0x008d-0x0098): push ds:CELL_570E; lcall;
-    /// add sp,4. The import class per the census is KERNEL:118/GDI:36/
-    /// KERNEL:116 mixed across the cases [VERIFY-case-map].
+    /// add sp,4. BYTE LAW: the case lcalls carry INTERNAL fixups —
+    /// case 0/1/3 → seg23:0x0c15/0x0c3b/0x0d1a (gid 0x10b0 band); the
+    /// census's "imports KERNEL:118/GDI:36/KERNEL:116 mixed across the
+    /// cases" label is retired ([VERIFY-case-map] closed).
     fn mci_case0(&mut self, callback_cell: u16);
     /// Ord6Mci case 1 (0x009b: lcall).
     fn mci_case1(&mut self);
@@ -557,59 +587,75 @@ pub trait FormsSys {
     fn mci_case3(&mut self);
 
     // -- gid 0x1038: DI0000 (the window/clipboard band) ------------------------
-    /// Ord8Launch's IMPORT lcall (0x0051-0x005f): push c, b, a; lcall;
-    /// add sp,6 (the callee pops). The roll-6 law reads the KERNEL
-    /// 60/137/138/139/141/142 sextet as the
-    /// argless-hwnd-getter/open/close/fetch/set shapes.
+    /// Ord8Launch's lcall (0x0051-0x005f): push c, b, a; lcall;
+    /// add sp,6 (the callee pops). BYTE LAW (round 77): the fixup at
+    /// 0x005a is INTERNAL — target **seg17:0x0619** (gid 0x1080) — and
+    /// the head pushes ds:CELL_11EA then `push cs; call 0x0000` (the
+    /// band's own Ord8Ctor). The census's "KERNEL 60/137/138/139/141/
+    /// 142 sextet" label belongs to the CLIPBOARD fns below and is
+    /// retired from this fn.
     fn form_launch(&mut self, a: u16, b: u16, c: u16);
     /// Ord8Counted's count pass (0x0077-0x0088): push ds:CELL_11EA, e,
-    /// d; lcall with cx = 0xb (the 0x0081 `mov cx,0xb` rides as the
-    /// count arg [VERIFY-cx-encoding]). The begin-paint arm of the
-    /// begin-paint/set-count/end-paint sandwich [INFERENCE].
+    /// d; lcall with cx = 0xb (the 0x0081 `mov cx,0xb`). BYTE LAW: the
+    /// lcall's fixup targets **seg1:0x480f**, the BCC CRT copy helper —
+    /// cx = the copy WORD COUNT (11 words), not an item count; and the
+    /// two outer lcalls target **seg17:0x0619** (internal) — DI0000
+    /// imports no USER.39 BeginPaint. The begin-paint sandwich gloss is
+    /// retired ([VERIFY-cx-encoding] closed).
     fn form_select_count(&mut self, name: FarPtr, e: u16, d: u16, count: u16);
     /// Ord8Counted's middle lcall (0x0089-0x0096): push c, b, a; lcall;
-    /// add sp,6 (the callee pops) — the set-count arm [INFERENCE].
+    /// add sp,6 (the callee pops) — BYTE LAW: internal, target
+    /// **seg17:0x0619** (the same band fn as form_launch's).
     fn form_paint(&mut self, a: u16, b: u16, c: u16);
-    /// KERNEL:60, the argless hwnd getter (the roll-6 ord45 sextet
-    /// replay on KERNEL — "GetClipboardOwner-class names are
-    /// [INFERENCE]"). ClipOpen 0x1372 calls it bare (the port passes
-    /// 0); Ord8GdiAlloc 0x1459 pushes si first [VERIFY-arg].
+    /// **USER.60 GetActiveWindow** (fixups @0x1329/@0x1373/@0x1460 —
+    /// the argless hwnd getter; ClipOpen 0x1372 calls it bare and
+    /// Ord8GdiAlloc's next lcall 0x145f is argless too — the port
+    /// passing 0 or si is immaterial, the API takes nothing; the
+    /// census's "KERNEL:60 FindResource" label is retired, as is the
+    /// the "Ord8GdiAlloc 0x1459 pushes si first" arg claim — 0x1459's
+    /// call is the GlobalUnlock at 0x145b).
     fn clip_get_hwnd(&mut self, si: u16) -> u16;
-    /// KERNEL:137, the open (ClipOpen pushes ax = the hwnd, 0x1378;
-    /// Ord8GdiAlloc calls it bare, 0x1466 [VERIFY-arg]; the returned
-    /// ax is the fetch's push operand at 0x146b).
+    /// **USER.137 OpenClipboard** (fixups @0x1379/@0x1466; ClipOpen
+    /// pushes ax = the GetActiveWindow result, 0x1378).
     fn clip_open(&mut self, hwnd: u16) -> u16;
-    /// KERNEL:142 (0x137f-0x1384): push 1; lcall; si = ax gates the
-    /// close path (the format probe / data-count shape [INFERENCE]).
+    /// **USER.142 GetClipboardData** (fixup @0x1380; ClipOpen pushes
+    /// 1 = CF_TEXT at 0x137d; si = ax gates the close path — the
+    /// the "format probe / data-count shape" guess retires to the
+    /// exact API+arg; the census's "KERNEL:142" label was right about
+    /// the site, wrong about the module).
     fn clip_count(&mut self, one: u16) -> u16;
-    /// KERNEL:138, the close (ClipOpen 0x138a; Ord8GdiAlloc 0x1478).
+    /// **USER.138 CloseClipboard** (fixups @0x138b/@0x13dc/@0x1478;
+    /// ClipOpen 0x138a on the null-data path, 0x13db on the tail).
     fn clip_close(&mut self);
-    /// KERNEL:139, the fetch (ClipOpen 0x139b pushes si, the census
-    /// cites the GDI:20 fx @0x139d; Ord8GdiAlloc 0x146b pushes the
-    /// 137 result) — GetClipboardData shape [INFERENCE].
+    /// **KERNEL.20 GlobalSize** (fixup @0x139d; ClipOpen 0x139b pushes
+    /// si = the GetClipboardData handle → dx:ax = the block size). The
+    /// census's "KERNEL:139 / GDI:20 fx" labels are retired
+    /// (USER.139 = EmptyClipboard, a different fn); "GetClipboardData
+    /// GetClipboardData-shape guess closes.
     fn clip_fetch(&mut self, handle: u16);
-    /// KERNEL:141, the set (Ord8GdiAlloc 0x1470-0x1473: push 1; push
-    /// si) — SetClipboardData shape [INFERENCE].
+    /// **USER.141 SetClipboardData** (fixup @0x1473; Ord8GdiAlloc
+    /// 0x146f-0x1473: push 1 = CF_TEXT; push si) — the
+    /// the SetClipboardData-shape guess closes on the named API.
     fn clip_set(&mut self, one: u16, si: u16);
     /// Ord8GdiAlloc 0x1401-0x1415: push b, a; lcall (the fx @0x1407);
     /// the result is the (dx, ax) register pair the 386 pack
     /// (`shl eax,0x10; shrd eax,edx,0x10`) reassembles — the port
     /// carries the packed dword to [bp-6].
     fn alloc_src(&mut self, a: u16, b: u16) -> u32;
-    /// GDI:15, THE push-0x42 ALLOC SHAPE (0x141c-0x1426): push 0x42;
-    /// push dword cb; lcall; si = ax (GlobalAlloc(0x42, cb)-class
-    /// [INFERENCE] — roll-6's ord45 KERNEL-15 shape with the GDI
-    /// modref).
+    /// **KERNEL.15 GlobalAlloc** (fixup @0x1423; THE push-0x42 ALLOC
+    /// SHAPE 0x141c-0x1426: push 0x42 = GMEM_MOVEABLE|GMEM_DDESHARE;
+    /// push dword cb; lcall; si = ax) — the "GDI:15" module label
+    /// label retires (the modref is KERNEL, not GDI; the GlobalAlloc
+    /// semantic was already right).
     fn global_alloc(&mut self, flags: u16, cb: u32) -> u16;
-    /// GDI:18 (0x1435-0x143c): push si; lcall — the lock shape
-    /// [INFERENCE]; the result lands in the [bp-8]/[bp-0xa] locals (the
-    /// far pair the 19-call pushes).
+    /// **KERNEL.18 GlobalLock** (fixups @0x13b3/@0x1437; 0x1435-0x143c:
+    /// push si; lcall) — the lock-shape guess closes.
     fn global_lock(&mut self, si: u16) -> FarPtr;
-    /// GDI:19 (0x1443-0x145b): push p (the far pair at es:[bx+2],[bx],
-    /// bx = [bp+0xa] — the C pushes the (p-seg, p-off) words, i.e. p
-    /// itself as the farptr); push the locked pair ([bp-8],[bp-0xa]);
-    /// lcall; add sp,8 (the callee pops). The unlock/copy shape
-    /// [VERIFY].
+    /// **KERNEL.19 GlobalUnlock** (fixups @0x13d7/@0x145b; 0x1443-0x145b:
+    /// push p (the far pair at es:[bx+2],[bx], bx = [bp+0xa] — the C
+    /// pushes the (p-seg, p-off) words, i.e. p itself as the farptr);
+    /// push the locked pair ([bp-8],[bp-0xa]); lcall; add sp,8 (the
+    /// callee pops) — the shape question closes on the named API).
     fn global_unlock(&mut self, p: FarPtr, locked: FarPtr);
 
     // -- the class-1E-head far access (`les bx` + `es:[bx+disp]`) --------------

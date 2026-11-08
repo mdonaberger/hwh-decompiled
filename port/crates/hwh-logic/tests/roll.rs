@@ -450,7 +450,9 @@ fn the_cell_writer_registers_the_shared_cell_then_writes() {
     // PV025C fn36 @ 0x1a2e: TrioReg55 FIRST (0x1a44, cell 0x3cfc — THE
     // SHARED CELL with the ord54 TUs); Concat34 (0x1a4c); Ord42Put
     // (0x1a54, ord42:0x3df9); Xfer34 ×2 (0x1a60/0x1a6e). The
-    // [0x2c8c]/[0x2c8e] singleton stores follow (header, values [VERIFY]).
+    // [0x2c8c]/[0x2c8e] singleton stores: round-77 byte law — PV025C has
+    // NO stores (readers only); the pair is seg47's selector ctor/dtor
+    // write, so the module-scope zero init is the whole law here.
     let mut m = MockRoll::machine();
     ord53_cell36(&mut m, 0x9af1);
     assert_eq!(
@@ -551,7 +553,7 @@ fn the_machine_carries_the_bands_dgroup_world() {
     assert_eq!(m.world_pair, WORLD_PAIR);
     assert_eq!(WORLD_PAIR, FarPtr(0x4f52_4f50), "`((LONG)0x4f52 << 16) | 0x4f50`");
     assert_eq!((m.dg_4f4c, m.dg_4f4e), (0, 0));
-    assert_eq!((m.single_2c8c, m.single_2c8e), (0, 0), "the [0x2c8c]/[0x2c8e] init [VERIFY]");
+    assert_eq!((m.single_2c8c, m.single_2c8e), (0, 0), "the [0x2c8c]/[0x2c8e] DGROUP-zero init (round-77 byte law: PV025C has no stores; seg47's selector ctor/dtor own the writes)");
     assert_eq!((DG_4F4C, DG_4F4E, DG_4F50, DG_4F52), (0x4f4c, 0x4f4e, 0x4f50, 0x4f52));
     assert_eq!((DG_2C8C, DG_2C8E), (0x2c8c, 0x2c8e));
 }

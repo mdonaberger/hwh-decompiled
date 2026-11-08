@@ -2802,3 +2802,112 @@ fixup parser + capstone CS_MODE_16 over seg 9. FINDINGS:
   `--workspace --all-targets --release` **0 warnings**; `hwh-play
   demo.hhi --first-shot-check` **PASS** (P1 DISPATCH SELF-CHECK). Not
   committed (the orchestrator integrates).
+
+## 2026-11-08 round 76 — golden parity re-measure at HEAD: bioclass 8.5206 → 9.9539, three regression classes triaged (PARITY-BIOCLASS)
+
+The re-measure ticket: the bioclass golden baseline
+(`golden/baselines/bioclass.perframe.txt` + meta @ ab432d88, mean 8.5206)
+re-struck against HEAD with the FROZEN wave-33 procedure and triaged.
+Readout: `port/docs/readouts/PARITY-BIOCLASS.md`; head table +
+`golden/baselines/bioclass.perframe.head.json` (baseline untouched).
+
+- **The frozen chain lives only in git**: `port/tools/goldendiff` was
+  rewritten for the 2 fps VM-manifest sessions (tick pairing, full-res crop,
+  no 125×250 chain); the bioclass chain (sips bmp crop 16,48,1296,964 →
+  455×640 → 125×250, BT.601 u8 luma cache, ±4 slide, `--start 396`) survives
+  only at `recomp/tools/goldendiff` @ 2b0987ef (recomp/ deleted by c06d3131).
+  Rebuilt that single-file tool verbatim as a standalone crate; golden side =
+  `original-bioclass` frames (the crop rect is authored for its 1308×978
+  geometry; `bioclass-vm-capture` is the 2 fps 1280×768 incident session and
+  cannot take the frozen crop — readout §golden-side interpretation).
+- **Render at HEAD** (`hwh-play --video`, 1 tick = 1 frame @ 30 tps): only
+  `--lut` survives from the freeze render flags (`--fps/--bg/--font`
+  internalized); `--video-end 1688` + prune to exactly 1689 files pins the
+  frozen tool's n-clip onto the identical golden range 396..2084 (1689
+  pairs). Pairing sanity: mode(golden_idx − port_idx) = 400 in both tables
+  (freeze 1460/1689, head 1531/1689) — registration intact.
+- **Cache pre-warm byte-verified**: 9 port + 5 golden cache entries deleted,
+  recomputed cold by the frozen tool itself, output `cmp`-identical (×3 runs).
+- **THE DELTAS**: head 9.9539 (worse 1179 rows / better 510). Span map:
+  396-819 **+1.369** (title card held 0..391 + captions late);
+  820-1220 **−0.378** and 1221-1392 −0.109 (BETTER — static-scene fidelity
+  landed); 1393-1456 **+0.847** (golden speech window vs static port);
+  1516-2084 **+3.458** (worst: port plays Gus entrance/restage ~300-580
+  ticks early; worst rows Δ up to +5.03 at golden 2063-2084).
+- **THREE TICKETS** (`port/docs/tickets/PARITY-*.md`, pixel+tick evidence):
+  **PARITY-1** (High): freeze `--lut` bound paras to durations.json absolute
+  golden ticks (`bind_para_segments`); HEAD `--lut` feeds only tts-dir
+  injections → bioclass runs floored structural windows (PARA_WINDOWS is
+  demo-only data). Captions/dialog/walk drift vs golden; Gus at port tick
+  ~1500 vs golden ≥1780 (outside the compared window); port caption absent
+  at tick 1503 where golden shows Susan's line. **PARITY-2** (High): op-9
+  "Biology Class" title rendered ticks 0..391 (the sentinel law's
+  "next line unit's arrival" inherits PARITY-1's unbound cadence); golden
+  title band luma 76.9 flat through the entire capture (nothing observable ≥
+  tick 0); freeze law held style×30 = 120 and left span A at the 8.6 floor.
+  **PARITY-3** (Normal): golden mouths animate inside LUT windows (diff bbox
+  x228-257 y310-323 during "So Susan"); port frames byte-static
+  (f00995 vs f01005 zero-diff) — mouth tables exist only for injected paras
+  since the sidecar doctrine.
+- Tool notes: `--video` needs the output dir to pre-exist (post-walk
+  create_dir_all); plain `sips -s format bmp` on indexed PNGs emits
+  headerless bytes (the resample path is fine — measurement unaffected).
+- Gates at landing: `cargo test --workspace --release` **983 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets --release`
+  **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS**
+  (P1 DISPATCH SELF-CHECK). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 77 — the residual-marker census: 450 swept, 31 retired with byte cites (RESIDUAL-SWEEP)
+
+The residual-verification sweep ticket: census every `[VERIFY]`,
+`[VERIFY-*]`, `[INFERENCE]` marker across `port/crates` (450 lines, 61
+files), classify each (decodable / needs-VM-evidence / carried-by-
+design), retire what the in-tree bytes decide. THREE finds, two of
+them corrections to standing census laws:
+
+- **MAIN16.DLL IS BACK IN-TREE**: `iso_extract/MAIN16.DLL` (57 segs,
+  the full game ISO extraction) — the roll/selector/command bands'
+  byte source, plus the complete Win3.1 runtime at
+  `.vm/win31/Win/WINDOWS/SYSTEM/` (KRNL386/USER/GDI/MMSYSTEM/DDEML/
+  COMMDLG/WIN87EM — every import's name table). New tool
+  `tmp/import_names.py`: NE fixups are fixed 8-byte rows, tgtinfo
+  at byte 1 (0x01 = import, 1-based modrefs, ordinal in the tail
+  word; 0x05 = osfixup/__AHSHIFT patches) — **250 distinct named
+  HH16 imports** pinned against the DLL export tables.
+- **THE CENSUS IMPORT LABELS WERE MIS-MAPPED** (its modref list
+  dropped WIN87EM): DG0000 is the TASK-MESSAGE band, not MCI —
+  USER.118 RegisterWindowMessage / KERNEL.36 GetCurrentTask /
+  USER.116 PostAppMessage (the registered-message notify path);
+  DI0000's clipboard family named exactly (GetActiveWindow/
+  OpenClipboard/GetClipboardData(CF_TEXT)/CloseClipboard/GlobalSize/
+  EmptyClipboard/SetClipboardData/GlobalAlloc(0x42)/GlobalLock/
+  GlobalUnlock, per-site fixup offsets); Ord8Launch/Ord8Counted's
+  lcalls are INTERNAL (seg17:0x0619 ×3, gid 0x1080) and cx=0xb rides
+  seg1:0x480f (the BCC CRT copy helper — 11 WORDS, not an item
+  count); the "begin-paint sandwich" and "KERNEL:116/GDI:36" glosses
+  are retired. `forms.rs` rewrote its import law + 17 sites.
+- **THE STAGE-SINGLETON + WORLD-PAIR WRITERS PINNED** (full-DLL
+  skip-decode scan): [0x2c8c]/[0x2c8e] has NO PV025C writer — seg47
+  (gid 0x1170, the selector band) owns it (ctor store 0x03b6/0x03ba,
+  dtor clear 0x074f; what `selector.rs` already ports); the PV025C
+  fn36 header's "singleton stores" line was a decomp mis-summary.
+  [0x4f50]/[0x4f52] writers = seg20 (gid 0x1098, unported)
+  0x0901/0x0c5a/0x0e28 + five dword-zero clears; [0x4f4c]/[0x4f4e] =
+  seg23 (gid 0x10b8) 0x0607/0x0836. `roll.rs`/`actor.rs`/
+  `tests/roll.rs` carry the cites. MAIN16 seg50 fn36/fn37 byte
+  entries pinned (0x1f0b/0x1fb0, 165 B spans confirmed, cells at
+  0x1f32/0x1fa1/0x1fd7/0x2046) — `command.rs`'s two `[VERIFY
+  offset]`s closed.
+- **THE CENSUS TABLE** lives in `port/docs/SRC2-PORT.md` § "Residual
+  markers — the round-77 census": 419 open rows classified —
+  **152 DECODABLE-PENDING** (in-tree bytes can decide; enumerated for
+  follow-up campaigns), **212 VM-CAPTURE** (SVTTS/SVTRAN capture or
+  golden-session ground truth; parked with their lanes), **55
+  CARRIED** (resolved-closed documentation, doc-grade-by-design hhi
+  rows, dev-box `say` empirics, human-gloss labels). Every row has
+  exactly one verdict.
+
+- Gates at landing: `cargo test --workspace --release` **983 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets
+  --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
+  **PASS**. Not committed (the orchestrator integrates).

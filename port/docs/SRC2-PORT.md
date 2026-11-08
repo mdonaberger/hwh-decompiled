@@ -1237,3 +1237,573 @@ Workspace at landing: `cargo test --workspace --release` **956 passed
 --all-targets --release` 0 warnings; `hwh-play demo.hhi
 --first-shot-check` **PASS** (the P1 DISPATCH SELF-CHECK).
 Not committed (the orchestrator integrates).
+
+---
+
+## Residual markers — the round-77 census (RESIDUAL-SWEEP)
+
+Ticket RESIDUAL-SWEEP (round 77): census every remaining `[VERIFY]`,
+`[VERIFY-*]`, `[INFERENCE]` and decode-window marker across
+`port/crates/`, classify each, and retire what the in-tree bytes can
+decide. Census method: `grep -rn '\[VERIFY\|\[INFERENCE'
+port/crates --include=*.rs` — **450 markers at sweep open** across 61
+files; **31 marker lines retired with byte cites this round** (see
+below); **419 open rows classified** in the table at the bottom of this section.
+
+### New byte law this round (the retirements)
+
+Three decode campaigns, all over the in-tree NE binaries
+(`HH16.exe` 43 segs, `iso_extract/MAIN16.DLL` 57 segs — RECOVERED this
+round: the roll/selector/command bands' byte source is back in-tree at
+`iso_extract/`, plus the full Win3.1 runtime at
+`.vm/win31/Win/WINDOWS/SYSTEM/`), tooling `tmp/import_names.py` (new)
++ the proven `tmp/forms_decode.py`/`tmp/gid1040_decode.py` layout:
+
+1. **THE IMPORT-NAME LAW** (`tmp/import_names.py`): NE fixup records
+   are fixed 8-byte rows `(srcinfo, tgtinfo, srcoff WORD, t1 WORD, t2
+   WORD)`; `tgtinfo==0x01` = import with **1-based modref index** over
+   HH16's `[COMMDLG, DDEML, GDI, KERNEL, MMSYSTEM, USER, WIN87EM]` and
+   the ordinal in `t2`; `tgtinfo==0x05` rows = BCC osfixups (FPU `9b`
+   sites) and the KERNEL.113 `__AHSHIFT` constant patches
+   (`b9 ff ff`+`d3 e0` huge-shift idioms — the repo-proven law
+   re-confirmed). Every ordinal names against the in-repo Win3.1 DLL
+   resident-name tables (KRNL386.EXE/USER.EXE/GDI.EXE/MMSYSTEM.DLL/
+   DDEML.DLL/COMMDLG.DLL/WIN87EM.DLL) — **250 distinct named imports**
+   pinned for HH16. The census's old labels (KERNEL:116, GDI:36, "the
+   MMSYSTEM band") were mis-mapped glosses (its modref list dropped
+   WIN87EM); retired wherever they differed:
+   - DG0000 (gid 0x1028) is the **task-message band**, NOT MCI:
+     `@0x001d USER.118 RegisterWindowMessage` (the device-name string
+     → cached WORD id in [0x11d8]), `@0x0025 KERNEL.36
+     GetCurrentTask`, `@0x0035 USER.116 PostAppMessage(task, msg,
+     wParam, 0L)` — the registered-message notify path. The "device
+     id / mciGetDeviceID / mciSendString" glosses are retired; the
+     Ord6Register lcall @0x0058 is INTERNAL (seg1:0x156c, the BCC
+     far-string copy helper); the Ord6Mci case lcalls are INTERNAL
+     (seg23:0x0c15/0x0c3b/0x0d1a, gid 0x10b0).
+   - DI0000 (gid 0x1038) clipboard family named exactly:
+     USER.60 GetActiveWindow, USER.137 OpenClipboard, USER.142
+     GetClipboardData(CF_TEXT), USER.138 CloseClipboard, KERNEL.20
+     GlobalSize, USER.139 EmptyClipboard, USER.141
+     SetClipboardData(CF_TEXT, h), KERNEL.15 GlobalAlloc(0x42),
+     KERNEL.18 GlobalLock, KERNEL.19 GlobalUnlock (per-site fixup
+     offsets cited in `forms.rs`). The "KERNEL 60/137/138/139/141/142
+     sextet", "begin-paint sandwich", and "GDI:15/18/19" module labels
+     are retired; DI0000 imports NO BeginPaint — Ord8Launch/
+     Ord8Counted's lcalls are INTERNAL (seg17:0x0619 ×3, gid 0x1080)
+     and the count-pass `mov cx,0xb` rides seg1:0x480f (the BCC CRT
+     copy helper — cx = 11 WORDS copied, not an item count).
+   - CELL_11EA's "DGROUP fixup [VERIFY]": the pushes are literal
+     `1e 68 ea 11` — no fixup exists; the seg half is live DS.
+2. **THE STAGE-SINGLETON LAW**: `[0x2c8c]/[0x2c8e]` (the stage-state
+   dword) has **no writer in PV025C** — the full-DLL scan finds the
+   only writers in MAIN16 seg47 (gid 0x1170, the selector band):
+   ctor `66 8b 46 06` @0x03b6 + `66 a3 8c 2c` @0x03ba (the arg record
+   pointer) and dtor `66 c7 06 8c 2c 00000000` @0x074f — exactly the
+   singleton store/clear `selector.rs` already ports. The PV025C fn36
+   header's "singleton stores" line was a decomp mis-summary; fn36
+   [0x1a2e,0x1b08) contains only the three reader sites (0x1ac8/0x1acb/
+   0x1af0). The "store values [VERIFY]" markers retire (nothing to
+   value-pin; DGROUP-zero init is the whole law at module scope).
+3. **THE WORLD-PAIR WRITER LAW**: `[0x4f50]/[0x4f52]` runtime init —
+   writers are MAIN16 seg20 (gid 0x1098, unported): far-ptr stores
+   `89 16 52 4f`/`a3 50 4f` at 0x0901/0x0905, 0x0c5a/0x0c5e,
+   0x0e28/0x0e2c (dx:ax) + dword-zero clears at 0x0bbc/0x1091/0x154f/
+   0x17c4/0x1bef; the [0x4f4c]/[0x4f4e] twin is seg23's (gid 0x10b8):
+   stores @0x0607/0x060b, clear @0x0836. "Sits outside these modules"
+   byte-confirmed with the sites pinned (roll.rs/actor.rs).
+4. **THE COMMAND-BAND SPAN LAW**: MAIN16 seg50 (gid 0x1188) fn36/fn37
+   byte entries pinned at **0x1f0b**/0x1fb0 (the `b8 ff ff 45 55 8b ec
+   1e 8e d8` prologue law), spans [0x1f0b,0x1fb0)/[0x1fb0,0x2055) —
+   165 B each, the size law confirmed; cells 0x34d2/0x34ff/0x351c/
+   0x3549 byte-present at 0x1f32/0x1fa1/0x1fd7/0x2046. The
+   `[VERIFY offset]` pair closes (the DISPATCH rows 0x1f1e/0x1fc3 ride
+   as the offset-law rows).
+
+### The census table
+
+Verdicts: **DECODABLE-PENDING** = the in-tree bytes (HH16.exe/
+MAIN16.DLL/svtts.dll/svtran.dll/RF-DB data) can decide it with the
+proven tooling — enumerated for follow-up campaigns; **VM-CAPTURE** =
+ground truth is SVTTS/SVTRAN runtime captures or golden sessions (the
+bytes alone underdetermine) — parked with their lanes; **CARRIED** =
+resolved/closed markers kept as documentation, doc-grade accepted by
+design (hwh-hhi), dev-box empirical claims (voice_engines' `say`
+checks), or human-gloss labels no byte decides.
+
+| Verdict | rows |
+|---|---|
+| DECODABLE-PENDING | 154 |
+| VM-CAPTURE | 203 |
+| CARRIED | 62 |
+| **total open** | **419** |
+
+### DECODABLE-PENDING (154)
+
+| site | marker text (trimmed) |
+|---|---|
+| `hwh-assets/src/scene.rs:9` | //! u16 field2 // raw (varies 5..16; semantics [VERIFY]) |
+| `hwh-assets/src/scene.rs:20` | //! u16 tail[3] // per-scene geometry, raw ([VERIFY]) |
+| `hwh-assets/src/scene.rs:40` | //! number, [VERIFY]); its art stays at 150..153 per the loader's same-si |
+| `hwh-assets/src/tables.rs:27` | //! the rest raw [VERIFY]). |
+| `hwh-assets/src/tables.rs:97` | /// The 6 SVSet* default words (w1 ≈ rate %; rest [VERIFY]). |
+| `hwh-assets/src/tables.rs:218` | /// mapping [VERIFY]). MAIN.RF ids 0..9 tile the stage space (left/right |
+| `hwh-assets/tests/scene.rs:48` | // would load nothing — 30 is data, not an address ([VERIFY]: |
+| `hwh-assets/tests/scene.rs:74` | continue; // MAIN's "nowhere": own band (ambience 5, [VERIFY] semantics) |
+| `hwh-editor-gui/src/app.rs:1315` | // "slacker" until the w12 word is pinned ([VERIFY] — the asm |
+| `hwh-editor-gui/src/app.rs:1363` | profile_role: 10, // [VERIFY] the ACTR role word (w12) is unpinned |
+| `hwh-editor-gui/src/app.rs:1708` | (0..4i16).collect() // no POSE rows: [VERIFY] quartet |
+| `hwh-logic/src/actor.rs:41` | //! invented here — unpinned stays `[VERIFY]`; |
+| `hwh-logic/src/actor.rs:88` | /// (KS1019 0x1075, KX1B5B 0x1c55: `== 0x2c`). Runtime value [VERIFY] |
+| `hwh-logic/src/actor.rs:304` | /// NF0611's `this`; the ctor is out-of-band — size [VERIFY] 0x68). |
+| `hwh-logic/src/actor.rs:617` | /// discards [VERIFY-destination]. |
+| `hwh-logic/src/actor.rs:656` | /// (`[bp-0x4e]`, never written in the rendered body) [VERIFY]. |
+| `hwh-logic/src/actor.rs:701` | /// the &si dword's high word is the adjacent local [VERIFY]). |
+| `hwh-logic/src/actor.rs:908` | /// HE1629 twin returns 2). Body not in src2 [VERIFY-value]. |
+| `hwh-logic/src/actor.rs:963` | /// init [VERIFY] — seeded with PV025C's literal). |
+| `hwh-logic/src/actor.rs:1711` | /// write to it [VERIFY-carry-cell]; the port returns 0 there. |
+| `hwh-logic/src/actor.rs:1716` | 0 // the [bp-0x40] shunt [VERIFY-carry-cell] |
+| `hwh-logic/src/actor.rs:1799` | // the elided form [VERIFY-key-word]); +0x54 takes the walked base. |
+| `hwh-logic/src/actor.rs:1847` | /// field (VtArr34); the rest is the clone's body [VERIFY-fields]. |
+| `hwh-logic/src/actor.rs:1877` | /// the census word (== v in the BuildCast scan); the rest [VERIFY]. |
+| `hwh-logic/src/actor.rs:1899` | /// header lists sit past the 0x54-byte alloc [VERIFY-offsets]). |
+| `hwh-logic/src/actor.rs:1989` | /// span but not the offsets [VERIFY-sextet-offsets] — the port does |
+| `hwh-logic/src/actor.rs:2231` | /// body collapses the load to a null return [VERIFY-body-collapse]). |
+| `hwh-logic/src/bin/hwh-play.rs:686` | "timeline: para-window law — {} windows ×30 from golden durations.json (readout 004; SVTTS never shipped → LUT repl… |
+| `hwh-logic/src/cel_resolution.rs:6` | // backdrop anchor convention, corpus-universal). Laws stay [VERIFY] where |
+| `hwh-logic/src/cel_resolution.rs:91` | // 350-523, SCENES3 = 530-663 (corpus census; partition [VERIFY]). |
+| `hwh-logic/src/cel_resolution.rs:96` | // [VERIFY — readout §7 #1]; the played action's op-0 cels (remap |
+| `hwh-logic/src/cel_resolution.rs:156` | /// 0 stands. RETAINED as measured data (scout-cast §5's [VERIFY §7 #1] |
+| `hwh-logic/src/cel_resolution.rs:321` | /// The ACTORS stem for a 4/5-digit cel id (law 1). [VERIFY] partition. |
+| `hwh-logic/src/cel_resolution.rs:332` | /// The SCENES stem for a backdrop cel id (law 7). [VERIFY] partition. |
+| `hwh-logic/src/cel_resolution.rs:367` | /// [VERIFY-name-vs-tuple] (scout-cast §1): tuple and name readings agree |
+| `hwh-logic/src/cel_resolution.rs:640` | /// the 1-based position (readout 000 §5 [VERIFY — §7 #1: 1-based list |
+| `hwh-logic/src/command.rs:45` | //! unpinned stays `[VERIFY]`; |
+| `hwh-logic/src/command.rs:282` | /// the remaining 0xe words [VERIFY ABI]); the result rides `+= ax`. |
+| `hwh-logic/src/command.rs:456` | /// unrendered [VERIFY], carried as the gap (coverage table round 58). |
+| `hwh-logic/src/command.rs:472` | /// are the band's sub-object fields +0x18..0x30 [VERIFY slots]), the |
+| `hwh-logic/src/command.rs:494` | /// [VERIFY: the swapW b-half word]. |
+| `hwh-logic/src/command.rs:514` | /// pair-cmp shape [VERIFY]), the ord4 arm with its `+= ax`, and the tail |
+| `hwh-logic/src/command.rs:1134` | /// 82-byte residue word-for-word. Offsets `[VERIFY]`-tagged in the notes |
+| `hwh-logic/src/core.rs:56` | //! Unpinned stays `[VERIFY]`; the APIVTBL (ds:[0x4f0c]) slots are the |
+| `hwh-logic/src/core.rs:207` | /// segment half is the SS fixup, unmodeled [VERIFY seg]). |
+| `hwh-logic/src/core.rs:305` | /// layout beyond the stamped cells is the ctor's domain [VERIFY]. |
+| `hwh-logic/src/core.rs:638` | /// ref-array band's own, [VERIFY]). |
+| `hwh-logic/src/core.rs:708` | /// [VERIFY]. |
+| `hwh-logic/src/core.rs:781` | // stays the ctor's domain [VERIFY]). |
+| `hwh-logic/src/core.rs:1234` | // store the port records as documented [VERIFY]. |
+| `hwh-logic/src/forms.rs:49` | //! `[VERIFY]`. |
+| `hwh-logic/src/forms.rs:186` | /// [`FarPtr`] word order [VERIFY-encoding: the C words are |
+| `hwh-logic/src/forms.rs:239` | /// aliasing is [VERIFY] ±2; the render's field map is the law). |
+| `hwh-logic/src/forms.rs:288` | /// [bp+0x1a..0x1d]). The exact push encoding is phase-level [VERIFY]. |
+| `hwh-logic/src/forms.rs:324` | /// `fadd dword [0xb19]`, 0x290d-0x29a4). Runtime value [VERIFY]. |
+| `hwh-logic/src/forms.rs:389` | /// the result as unused. [VERIFY: GDI:84-class naming] |
+| `hwh-logic/src/forms.rs:392` | /// push `&v`. The target is unrendered [VERIFY]; it fills/reads the |
+| `hwh-logic/src/forms.rs:398` | /// [VERIFY]. |
+| `hwh-logic/src/forms.rs:404` | /// tween (0x2907 `or ax` / 0x2909 `jne`). Phase-level [VERIFY]. |
+| `hwh-logic/src/forms.rs:416` | /// applied in-port); the import maps it to the WORD [VERIFY |
+| `hwh-logic/src/forms.rs:426` | /// GetDeviceCaps class [INFERENCE]). |
+| `hwh-logic/src/forms.rs:440` | /// [INFERENCE]. The AX feeds the `or ax` at 0x11e9. |
+| `hwh-logic/src/forms.rs:444` | /// [VERIFY]; AX stores to [bp-4] (0x1629) and IS the result. |
+| `hwh-logic/src/forms.rs:445` | /// DdeClientTransaction-class [INFERENCE]. |
+| `hwh-logic/src/forms.rs:481` | /// InvalidateRect + UpdateWindow shape [INFERENCE]. |
+| `hwh-logic/src/forms.rs:553` | /// stays [INFERENCE]. |
+| `hwh-logic/src/forms.rs:715` | // unrendered [VERIFY]). |
+| `hwh-logic/src/forms.rs:734` | /// [VERIFY: chain 3/4 operands — "the two fild/fdiv/fadd/faddp chains" |
+| `hwh-logic/src/forms.rs:736` | /// forms; [VERIFY: the fdiv qword-operand wire and the 0xb19 dword's |
+| `hwh-logic/src/forms.rs:776` | let wy = s.read_word(obj, 2) as i16; // the "same y" operand — es:[bx+2] [VERIFY] |
+| `hwh-logic/src/forms.rs:779` | let c = s.fpu_chain(local as i16 as f64 / xs + k); // the faddp chain [VERIFY] |
+| `hwh-logic/src/forms.rs:780` | let dd = s.fpu_chain(local as i16 as f64 / ys + k); // the faddp chain [VERIFY] |
+| `hwh-logic/src/forms.rs:813` | /// 0x2a54-0x2a63 zero stores ride the memset [VERIFY-alias]; push |
+| `hwh-logic/src/forms.rs:935` | /// `or ax`/jne arm to 1 [VERIFY: the nonzero-ax fallthrough's al]. |
+| `hwh-logic/src/forms.rs:1014` | /// (cb, ct) [VERIFY]) calls the ported pair-guard; push dword |
+| `hwh-logic/src/forms.rs:1015` | /// [bp+6] (h : data-lo [VERIFY]); lcall DDEML:80 (the fx @0x1621); |
+| `hwh-logic/src/forms.rs:1536` | /// arms [VERIFY-case-map]. 0xab: pop ds; retf. |
+| `hwh-logic/src/forms.rs:1599` | /// items [INFERENCE]): chk(0); push ds:0x11ea (the consumer site |
+| `hwh-logic/src/forms.rs:1629` | si // return si (the render; [VERIFY: the census's "handle pair"]) |
+| `hwh-logic/src/forms.rs:1639` | /// [VERIFY]); lcall GDI:19 (the fx @0x145b); add sp,8; then |
+| `hwh-logic/src/forms.rs:1654` | let dc = s.clip_open(0); // 0x1466 (KERNEL:137, bare [VERIFY-arg]) |
+| `hwh-logic/src/gridclass.rs:28` | //! [INFERENCE] (round-73 law); every row target and every `lcall |
+| `hwh-logic/src/gridclass.rs:83` | //! [INFERENCE]; bytes-alone-underdetermined sites carry |
+| `hwh-logic/src/gridclass.rs:84` | //! [VERIFY-decode] with the address. Porting law (SRC2-PORT.md): same |
+| `hwh-logic/src/gridclass.rs:156` | /// dispatch path stays [INFERENCE] (round-73 law). |
+| `hwh-logic/src/gridclass.rs:453` | /// callee's [VERIFY-decode 0x02f7] (unmodelled here). |
+| `hwh-logic/src/gridclass.rs:640` | /// — the plain word add, no carry form [VERIFY-decode 0x0872]); cnt = |
+| `hwh-logic/src/gridclass.rs:1116` | /// [VERIFY-decode 0x2127]; rem = len - idx (0x2129); seg37:0x103c(src = entry, dst = entry + 0xc HUGE (0x2134-0x21… |
+| `hwh-logic/src/gridclass.rs:1128` | /// [VERIFY-decode 0x2266]), size = rem2) (0x226d — THE ITEM shift); |
+| `hwh-logic/src/gridclass.rs:1251` | /// [VERIFY-decode 0x2693: no store to [bp-4] anywhere in the span — |
+| `hwh-logic/src/gridclass.rs:1329` | /// data, no separate arg [VERIFY-decode 0x28b7: the vt+0xd8 callers |
+| `hwh-logic/src/overlay.rs:7` | // [VERIFY]. |
+| `hwh-logic/src/overlay.rs:23` | // their arming path is runtime-computed [VERIFY]. |
+| `hwh-logic/src/overlay.rs:100` | /// Field map (semantics beyond the call-time SIZE word are [VERIFY]): |
+| `hwh-logic/src/overlay.rs:121` | /// registration.cpp StateDump) is carried as the working gloss [VERIFY — |
+| `hwh-logic/src/roll.rs:85` | //! thus discarded by `Ord52Ctor3` — [VERIFY] carries the artifact. |
+| `hwh-logic/src/roll.rs:384` | /// cross-band, and the C's far-call edge rides the seam — [VERIFY] |
+| `hwh-logic/src/roll.rs:450` | /// fn16/fn21/fn23/fn38 headers — mode-word variants, [VERIFY] the |
+| `hwh-logic/src/roll.rs:457` | /// BUILDER's mid slice; fn38 cites the 0x1790 twin, [VERIFY] the |
+| `hwh-logic/src/roll.rs:526` | /// 0x16/0x19 field sweep is header-pinned, values [VERIFY] (the rendered |
+| `hwh-logic/src/roll.rs:587` | /// sweep are header-pinned (values [VERIFY]); fn20 is the dtor |
+| `hwh-logic/src/roll.rs:621` | /// 0x10/0x12/0x14/0x16/0x19/0x1b field sweep is header-pinned [VERIFY]. |
+| `hwh-logic/src/roll.rs:622` | /// The C's ctor artifact: the callee re-Nets the 0x416 base [VERIFY]. |
+| `hwh-logic/src/roll.rs:658` | /// refs are header-pinned [VERIFY]; fn21 is the dtor (Ord53Relay ×2; |
+| `hwh-logic/src/roll.rs:697` | /// [VERIFY], the engine is the entry every throw path walks into. |
+| `hwh-logic/src/roll.rs:706` | /// 0x24..0x3a band (fn36's write map twin) [VERIFY]. |
+| `hwh-logic/src/roll.rs:710` | /// (`ord54:0x0c9d`): the decomp returns 0 (the [VERIFY] cell read lives in |
+| `hwh-logic/src/roll.rs:734` | /// is header-pinned [VERIFY] (the 66-span RTL8 census, not the decomp). |
+| `hwh-logic/src/roll.rs:749` | /// ord1:0x14db memory calls; the catch-block scan) [VERIFY: header map]. |
+| `hwh-logic/src/roll.rs:757` | /// walker — fn0's ss:[0x14] ladder consumer) [VERIFY: header map]. |
+| `hwh-logic/src/roster.rs:193` | /// `ED1814` 0x1861: the display-text fmt cell (ds:0x1e42). [VERIFY] the |
+| `hwh-logic/src/roster.rs:262` | /// directly [VERIFY — the polymorphic-twin law the bytes can't answer]. |
+| `hwh-logic/src/roster.rs:446` | /// +0x04..0x14 [VERIFY]. |
+| `hwh-logic/src/roster.rs:458` | /// +0x00 word [VERIFY], +0x04 LENGTH, +0x08 START). |
+| `hwh-logic/src/roster.rs:465` | /// +0x00 [VERIFY]. |
+| `hwh-logic/src/roster.rs:706` | /// allocation + the push-cs ctor (the lists are ADOPTED [VERIFY: |
+| `hwh-logic/src/roster.rs:951` | // before the buffer [VERIFY] — the port yields 0 (not a space) there. |
+| `hwh-logic/src/roster.rs:1351` | /// therefore fires on the IN-RANGE indices [VERIFY: the polarity is the |
+| `hwh-logic/src/roster.rs:1975` | /// free with flag 3 (the port dispatches fn 07b7 directly [VERIFY]); |
+| `hwh-logic/src/roster.rs:2408` | /// never-advanced case reads the walked cur itself, benign) [VERIFY |
+| `hwh-logic/src/script_exec.rs:29` | /// content is fixup-masked in the target — [VERIFY] the literal bytes). |
+| `hwh-logic/src/script_exec.rs:38` | /// ds:literal — [VERIFY] the bytes). |
+| `hwh-logic/src/script_exec.rs:43` | /// the external Help6 slot — [VERIFY] against the band 0x1128 dispatch |
+| `hwh-logic/src/script_exec.rs:56` | /// GLOBAL [0x4f58] object's pair; set by Help6 — [VERIFY]). |
+| `hwh-logic/src/script_exec.rs:90` | /// 0x10-byte locals; the object's real shape is the ctor cell's — [VERIFY] |
+| `hwh-logic/src/selector.rs:80` | //! pin; unpinned stays `[VERIFY]`. |
+| `hwh-logic/src/selector.rs:111` | pub const SZ_43REC: u16 = 0x68; // [VERIFY] the ctor is out-of-band; fields pinned to +0x66 |
+| `hwh-logic/src/selector.rs:193` | /// words unrendered [VERIFY]). |
+| `hwh-logic/src/selector.rs:297` | /// is out-of-band, so the 0x68 size is [VERIFY] (it is fn14's own EH |
+| `hwh-logic/src/selector.rs:367` | /// data; the bytes unpinned [VERIFY], gates seed the rows. |
+| `hwh-logic/src/selector.rs:483` | /// frame at those sites [VERIFY]. |
+| `hwh-logic/src/selector.rs:2277` | /// reads [VERIFY-callee-pops].) |
+| `hwh-logic/src/textlist.rs:41` | /// separately because fresh HAlloc memory is not zeroed). [VERIFY seg1 |
+| `hwh-logic/src/textlist.rs:217` | // Move1 copies the source string NUL-inclusive ([VERIFY seg1:0xf26 |
+| `hwh-logic/src/textlist.rs:664` | /// touches; unrendered cells are not carried ([VERIFY] the full 0xbc-byte |
+| `hwh-logic/src/textlist.rs:701` | // [VERIFY] the ctor band (ord45 fns 0-2, no src2 C body) — these |
+| `hwh-logic/src/textlist.rs:862` | /// case. The 13 further table words are DATA ([VERIFY] the 36-B table |
+| `hwh-logic/src/textlist.rs:1024` | /// whole remaining tail once — pinned by test; [VERIFY] the byte |
+| `hwh-logic/src/thing_vm.rs:51` | /// on this record. [VERIFY] the +0x32 gate's writers (the only traced |
+| `hwh-logic/src/thing_vm.rs:73` | /// [VERIFY] inner semantics (readout 000 §7 #3). |
+| `hwh-logic/src/thing_vm.rs:77` | /// `1080:065d` dispatch). Table contents [VERIFY]. |
+| `hwh-logic/src/thing_vm.rs:153` | /// [VERIFY — readout 000 §7 #7]; the port does NOT model the +250 arm |
+| `hwh-logic/src/world.rs:33` | //! classes (round 58's `[VERIFY]` slots in `command::dtor4` become |
+| `hwh-logic/src/world.rs:49` | //! No foreign semantics invented here — unpinned stays `[VERIFY]`; |
+| `hwh-logic/src/world.rs:247` | /// \| +0x10..0xfe \| the ctor's sub-object chain (header-pinned, unrendered [VERIFY]) \| |
+| `hwh-logic/src/world.rs:250` | /// environment, not logic [VERIFY]. |
+| `hwh-logic/src/world.rs:785` | /// cell [VERIFY]). |
+| `hwh-logic/tests/actor_realization.rs:245` | assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed [VERIFY per-actor]"); |
+| `hwh-logic/tests/actor_realization.rs:463` | // ([VERIFY] mouth.rs header: golden holds two consecutive OPEN slots, |
+| `hwh-logic/tests/animation.rs:83` | // (readout 000 §5 [VERIFY §7 #1]). action_script returns the DECODED |
+| `hwh-logic/tests/core.rs:544` | // The failed-alloc + null-src arm: r = 0:0, the [VERIFY] dead store. |
+| `hwh-logic/tests/forms.rs:529` | // 0x16]). The record SHAPE is the port's carrier [INFERENCE]; the |
+| `hwh-logic/tests/roll.rs:507` | // law, [VERIFY]); fn5/fn34/fn36 (EhRelease / THE THROW's public |
+| `hwh-logic/tests/textlist_models.rs:348` | assert_eq!(&s.buf[..3], b"Hi\0", "Move1 copies NUL-inclusive ([VERIFY seg1:0xf26])"); |
+
+### VM-CAPTURE (203)
+
+| site | marker text (trimmed) |
+|---|---|
+| `hwh-app/examples/intro.rs:19` | //! 9.33 s); the splash dwell stays 2.4 s [VERIFY]. Rendered one frame |
+| `hwh-app/examples/intro.rs:49` | const SPLASH_TICKS: u32 = 72; // 2.4 s dwell [VERIFY — unpinned] |
+| `hwh-editor-gui/examples/editor_ab.rs:175` | // ([VERIFY] the w12 role word is unpinned). |
+| `hwh-editor-gui/examples/editor_ab.rs:296` | profile_role: 10, // slacker — [VERIFY] the ACTR role word (w12) |
+| `hwh-editor/src/doc.rs:826` | /// semantics [VERIFY] — replayed, never recomputed), the Chunk body |
+| `hwh-editor/src/doc.rs:943` | /// field's observed magnitude on the corpus band; semantics [VERIFY]), |
+| `hwh-editor/src/doc.rs:1021` | // keeps no pinned corpus law ([VERIFY] band 205..240) — the fresh |
+| `hwh-host/src/bin/hwh-host-check.rs:6` | //! [VERIFY] stage origin + the staged actor at the op-18 stage coordinates |
+| `hwh-host/src/chrome.rs:154` | /// observable is that the store happens, not its data [VERIFY: |
+| `hwh-host/src/chrome.rs:778` | /// data [VERIFY: compiler-owned slot]). |
+| `hwh-host/src/compositor.rs:132` | /// idle/paused state showing 931 is [VERIFY] — no captured corpus frame |
+| `hwh-host/src/compositor.rs:186` | /// §4.4 — [VERIFY] per that readout: no counter-example in the capture); |
+| `hwh-host/src/compositor.rs:268` | // (931) has no port entry path yet (no pause UI — [VERIFY]). |
+| `hwh-host/src/editor_ui.rs:24` | // Deviations are marked [INFERENCE] at each constant (the tiled window |
+| `hwh-host/src/editor_ui.rs:115` | /// strip's 262 row) when the interaction layer asks [INFERENCE: the |
+| `hwh-host/src/editor_ui.rs:727` | /// background between panels; [INFERENCE] phase — the gaps are 3..13 px). |
+| `hwh-host/src/editor_ui.rs:781` | // as deterministic speckle (xorshift) over a 64×64 tile — [INFERENCE] |
+| `hwh-host/src/editor_ui.rs:1344` | /// ([INFERENCE]: the placeholder region under the measured white boxes |
+| `hwh-host/src/framebuffer.rs:5` | // 316,84,957,539 = 641×455 — readout 003 §2.7 NOT-grounded #6, so [VERIFY]- |
+| `hwh-host/src/framebuffer.rs:27` | /// law: [VERIFY] — 640 from the golden resampler chain |
+| `hwh-host/src/lib.rs:14` | // Stage-plane geometry 640×455 and the stage→window offset are [VERIFY]- |
+| `hwh-host/src/placement.rs:72` | /// scene id → DB row) conversion stays [VERIFY] demo-scoped: the |
+| `hwh-host/src/placement.rs:151` | /// records vs op-18's six (z/pose/mood default 0, [VERIFY] — corpus |
+| `hwh-host/src/placement.rs:154` | /// with B=0); [VERIFY] its semantics (stored at token+0x46 as a byte). |
+| `hwh-host/tests/compositor.rs:3` | //! under the actors at the [VERIFY] stage origin, invisible layers are |
+| `hwh-host/tests/placement.rs:3` | //! (negatives = offstage, legal), and the [VERIFY]-grade scene→cel / |
+| `hwh-host/tests/placement.rs:124` | // [VERIFY] law (see placement.rs header): (sceneId + 24) × 10, pinned on |
+| `hwh-logic/src/captions.rs:6` | // — [VERIFY], an open law; per-para uniform or derived paging must never |
+| `hwh-logic/src/captions.rs:82` | // [VERIFY] frame transcription of the 4 pages, paging law stays |
+| `hwh-logic/src/captions.rs:125` | // Paging is [VERIFY] (the same open law as the module header): the real |
+| `hwh-logic/src/captions.rs:146` | /// visible [VERIFY] follow-up, not part of the swap. |
+| `hwh-logic/src/captions.rs:165` | // font.bin's carved advances stay [VERIFY]-only (glyph_atlas header), |
+| `hwh-logic/src/captions.rs:215` | /// half-open; [VERIFY] the uniform-window fallback, audio-driven in the |
+| `hwh-logic/src/dispatch.rs:10` | // clears the stage). Backdrop cel = scene_backdrop_cel ([VERIFY] |
+| `hwh-logic/src/dispatch.rs:28` | // 2 mood `charId moodId` [VERIFY doc grade]; also CLEARS the action. |
+| `hwh-logic/src/dispatch.rs:32` | // (arg always 1 in corpus; semantics [VERIFY]). |
+| `hwh-logic/src/dispatch.rs:34` | // flagged [VERIFY]: the real engine applies at the para's speech |
+| `hwh-logic/src/dispatch.rs:38` | // 9 title card → event. 17 word replacement → event [VERIFY]. |
+| `hwh-logic/src/dispatch.rs:209` | // [VERIFY] arg mapping (1-based ascending-id list vs the ACTR |
+| `hwh-logic/src/dispatch.rs:245` | // result record +8 = mood; arg naming [VERIFY] (HHI_FORMAT.md). |
+| `hwh-logic/src/dispatch.rs:283` | // for v1 [VERIFY beyond the Matt row]. The reset is why the |
+| `hwh-logic/src/dispatch.rs:357` | // metrically identical in this corpus ([VERIFY] beyond {2,4}); |
+| `hwh-logic/src/dispatch.rs:456` | // fallback, [VERIFY] audio-driven law, captions.rs). WAVE-2: this arm |
+| `hwh-logic/src/dispatch.rs:1043` | // speech and action concurrently, scout [VERIFY] kept), every |
+| `hwh-logic/src/mouth.rs:44` | // callback payload format never shipped with the absent DLL, [VERIFY- |
+| `hwh-logic/src/mouth.rs:75` | // ticks — the misses are exactly the audio-viseme gap [VERIFY] #1, which |
+| `hwh-logic/src/paras.rs:25` | // [VERIFY] the paging law (when a para wraps, which words per page) is |
+| `hwh-logic/src/paras.rs:29` | // [VERIFY] op-5 channel semantics (readout 003 §2.7 NOT-grounded #4): |
+| `hwh-logic/src/state.rs:19` | // op 1 `slot pose`; op 2 `charId moodId` [VERIFY]; op 4 `slot facing`. |
+| `hwh-logic/src/state.rs:56` | // Scene/backdrop: `scene_backdrop_cel` (hwh-host::placement, [VERIFY] |
+| `hwh-logic/src/state.rs:66` | /// sweep) — [INFERENCE] engine-side init from actor `thing+0x2b`, default |
+| `hwh-logic/src/state.rs:68` | /// N=15. [VERIFY] a per-actor speed override in the corpus. |
+| `hwh-logic/src/state.rs:533` | /// (ticket 001 — the absent-LUT state; [VERIFY] paging law stays open). |
+| `hwh-logic/src/timeline.rs:55` | // settle 50 (the ONE fitted constant, [VERIFY]; readout 000 §3 |
+| `hwh-logic/src/timeline.rs:74` | // residual 4 — [VERIFY]). |
+| `hwh-logic/src/timeline.rs:105` | // "indistinguishable from the measured band blank; [VERIFY]", durations |
+| `hwh-logic/src/timeline.rs:146` | /// golden title2 3180 → op18-20 3240 EXACT). [VERIFY] — one anchor. |
+| `hwh-logic/src/timeline.rs:180` | /// residual 1: "indistinguishable from 45+grid"; ticket pins 50). [VERIFY] |
+| `hwh-logic/src/timeline.rs:187` | /// 000 §3 residual 4); +15 is the demo-pinned end. [VERIFY]. |
+| `hwh-logic/src/timeline.rs:194` | /// 5 = 505 — inside); Dr X's ≈4005 in [3930,4200). [VERIFY] the exact rate. |
+| `hwh-logic/src/timeline.rs:224` | /// op 9 — title card [VERIFY] (`<< 9 style \rTitle\0 alignment >>`). |
+| `hwh-logic/src/timeline.rs:241` | /// op 17 — word replacement [VERIFY] (`<< 17 surface\0 replacement\0 >>`). |
+| `hwh-logic/src/timeline.rs:258` | /// list, ascending-id order [VERIFY — readout §7 #1]). The event |
+| `hwh-logic/tests/actor_realization.rs:946` | // divergence is the viseme-stream gap [VERIFY] #1 (never fit). |
+| `hwh-logic/tests/actor_realization.rs:959` | // viseme-stream gap [VERIFY] #1, never fit). Base = the in-window |
+| `hwh-logic/tests/actor_realization.rs:969` | // divergences are the viseme-stream gap [VERIFY] #1, never fit. |
+| `hwh-logic/tests/actor_realization.rs:981` | // 2835 partial-22 — the s5 divergence is [VERIFY] #1). The 2865 end |
+| `hwh-logic/tests/captions.rs:498` | /// The paging law itself ([VERIFY]-flagged uniform fallback — captions.rs): |
+| `hwh-logic/tests/timeline.rs:54` | assert_eq!(BEAT_SETTLE_TICKS, 50, "the beat settle (one fitted constant [VERIFY])"); |
+| `hwh-logic/tests/timeline.rs:55` | assert_eq!(OPENING_SPEECH_EPSILON, 15, "the play-open epsilon (residual 4 [VERIFY])"); |
+| `hwh-logic/tests/timeline.rs:56` | assert_eq!(ACTION_WORD_TICKS, 5, "the op-1 inline fire rate [VERIFY]"); |
+| `hwh-logic/tests/timeline.rs:222` | /// 5, span). The v0 R6' shape kept (readout 000 §3.3 [VERIFY] rate). |
+| `hwh-tts/src/lib.rs:31` | //! [VERIFY] (decomp-side, not re-derivable from these binaries): the exact |
+| `hwh-tts/src/surface.rs:32` | /// Binary name, behavior inferred from the name/domain — [VERIFY]. |
+| `hwh-tts/src/surface.rs:105` | "voice gender switch — present in both SV builds, NOT resolved by HH16's 17-name table; personality table word[2..]… |
+| `hwh-tts/src/surface.rs:141` | "the engine's timer tick (16 B args = window handle + timer params?) — the async clock behind SVSyncMessages delive… |
+| `hwh-tts/src/surface.rs:143` | "time-warp by handle (rate change mid-utterance?) — name is the only evidence, unused by HH16 [VERIFY]"), |
+| `hwh-tts/src/surface.rs:145` | "the module's eponymous export — a monolithic one-call synthesize-and-play (the SDK's simplest entry); unused by HH… |
+| `hwh-tts/src/surface.rs:162` | "text → phoneme stream; the 17th game string resolves from SVTRAN, not SVTTS — exactly the 'multiple module/functio… |
+| `hwh-tts/src/sv/contour.rs:25` | //! the advance is a no-op here and d4/d8 start at zero ([VERIFY-sentence- |
+| `hwh-tts/src/sv/contour.rs:133` | /// plain-text inert in the captures ([VERIFY-t2-class-word] — the gate |
+| `hwh-tts/src/sv/contour.rs:558` | // it on a visited slot — [VERIFY-stagec-darkening] for a capture). |
+| `hwh-tts/src/sv/contour.rs:960` | // [VERIFY-fill-arm-register-base] [VERIFY-run-fill-inner3+]: the |
+| `hwh-tts/src/sv/contour.rs:1248` | // and the engine's own heap-past-the-block pass ([VERIFY-single-word- |
+| `hwh-tts/src/sv/contour.rs:1283` | // THE HEAP-WALK PRE-SCAN (no segment left — [VERIFY-single-word- |
+| `hwh-tts/src/sv/contour.rs:1401` | // ([VERIFY-sentence-row-feature-table]) and the walk-A 0x80 |
+| `hwh-tts/src/sv/contour.rs:1423` | // [VERIFY-single-word-heap-pass2], run 20261104-1314 readout §5): |
+| `hwh-tts/src/sv/contour.rs:1429` | // word — [VERIFY-single-word-heap-pass2]); the hello capture at |
+| `hwh-tts/src/sv/ctl.rs:13` | //! [VERIFY-2ee-consumer]). |
+| `hwh-tts/src/sv/ctl.rs:60` | //! # What rides as [VERIFY] |
+| `hwh-tts/src/sv/ctl.rs:102` | /// [+0x0c..0x0d] unwritten in the decoded writer ([VERIFY-event-unwritten-bytes]). |
+| `hwh-tts/src/sv/ctl.rs:511` | /// **index 5**: the 5-slot playhead lead-trim ([VERIFY-playhead-lead-trim] |
+| `hwh-tts/src/sv/dsp.rs:217` | /// gains); the per-source table selection is [VERIFY-excitation-source]. |
+| `hwh-tts/src/sv/eng_data.rs:555` | /// [VERIFY-class-word-source — the writer is outside the decoded .text |
+| `hwh-tts/src/sv/eng_data.rs:567` | /// table's own words ([VERIFY-class-word-table] — three rows pinned). |
+| `hwh-tts/src/sv/engine.rs:47` | /// is golden-side data and is NOT re-derived here ([VERIFY]; L5 voice.rs |
+| `hwh-tts/src/sv/engine.rs:103` | /// .text+0x6790), 6 bytes of which are unread slack [VERIFY-calloc-vs-stride]. |
+| `hwh-tts/src/sv/engine.rs:496` | // golden-side mapping ([VERIFY], followup ticket). |
+| `hwh-tts/src/sv/engine.rs:619` | // bit 27 = the voiced family — [VERIFY-voiced-bit- |
+| `hwh-tts/src/sv/engine.rs:1002` | // [VERIFY-pitch-word-scale] so the voiced energy is pulse-y; the |
+| `hwh-tts/src/sv/engine.rs:1234` | // [VERIFY-style4-tokens]) — NOT a level bug. The floor follows |
+| `hwh-tts/src/sv/engine_tables.rs:52` | /// `+0x12` lo (word), `+0x14` hi (word), `+0x16` two tail u16 [VERIFY-tail]. |
+| `hwh-tts/src/sv/engine_tables.rs:61` | /// mapping [VERIFY-t4-param-order] (F1/F2/F3 proven by magnitude). |
+| `hwh-tts/src/sv/engine_tables.rs:258` | /// [VERIFY-excitation-source]). |
+| `hwh-tts/src/sv/engine_tables.rs:279` | /// [VERIFY-out-of-range-codes] law maps overruns onto the last record). |
+| `hwh-tts/src/sv/fn08.rs:11` | //! the pipeline [VERIFY-writer-outside-fn08]), stores the base at |
+| `hwh-tts/src/sv/fn08.rs:13` | //! terminal pad record (closing the L9 [VERIFY-pad-code]). |
+| `hwh-tts/src/sv/fn08.rs:20` | //! [VERIFY-playhead-lead-trim]. |
+| `hwh-tts/src/sv/fn08.rs:339` | /// esp+0x2c stack persistence [VERIFY-voiced-esp2c]: the voiced paths |
+| `hwh-tts/src/sv/fn08.rs:347` | /// stack ([VERIFY-voiced-cls5-stack]); the port stores the finals. |
+| `hwh-tts/src/sv/fn08.rs:512` | /// `emphasis` = byte[WORK+0x55]&2 [VERIFY-emphasis-flag — default off]; |
+| `hwh-tts/src/sv/fn08.rs:1427` | // !R-1.flags bit 31 [VERIFY-rm1flags-f0] |
+| `hwh-tts/src/sv/fn08.rs:1683` | // sibilant-cursor-tail bit-18 family [VERIFY-sibilant-cursor- |
+| `hwh-tts/src/sv/fn08.rs:1685` | // token dispatcher and rides [VERIFY-reader-token-streams]). |
+| `hwh-tts/src/sv/fn08.rs:1865` | /// inside the 0x1c249a50 amplitude head — the [VERIFY-ak-blend] tail, |
+| `hwh-tts/src/sv/fn08.rs:1898` | /// [VERIFY-burst-default-stale-stack] |
+| `hwh-tts/src/sv/fn08.rs:1923` | /// the fn+0x04 body remainder [VERIFY-block-targets]). |
+| `hwh-tts/src/sv/fn08.rs:1986` | // the resets (writes nothing). [VERIFY-burst-default-stale-stack] |
+| `hwh-tts/src/sv/fn08.rs:2233` | // slot; [VERIFY-voiced-cls5-stack]: the engine's first frame of a |
+| `hwh-tts/src/sv/fn08.rs:2860` | // token streams the port does not build yet [VERIFY-style4-tokens]). |
+| `hwh-tts/src/sv/fn08.rs:2880` | // handler is a bare `ret`) never runs — [VERIFY-style4-tokens] |
+| `hwh-tts/src/sv/fn08.rs:2984` | // port builds no token streams yet [VERIFY-reader-token-streams] |
+| `hwh-tts/src/sv/frames.rs:35` | //! complete; the STREAM CONSTRUCTION is the next decode ([VERIFY-streams]). |
+| `hwh-tts/src/sv/frames.rs:69` | /// percent 100). Cross-call persistence [VERIFY-vm-ctx-lifetime]. |
+| `hwh-tts/src/sv/frames.rs:212` | /// treats them as feature 0. [VERIFY-out-of-range-codes] |
+| `hwh-tts/src/sv/frames.rs:271` | /// pinned: [VERIFY-class-table-26B-remaining-fields]. |
+| `hwh-tts/src/sv/frames.rs:517` | /// fn+0x04 body's remaining decode ([VERIFY-block-targets]) and ride as the |
+| `hwh-tts/src/sv/frames.rs:535` | /// words — order [VERIFY-t4-param-order]). |
+| `hwh-tts/src/sv/frames.rs:543` | /// null/space row). [VERIFY-out-of-range-codes] |
+| `hwh-tts/src/sv/frames.rs:552` | /// Token streams are the one undecoded input ([VERIFY-streams], module docs) |
+| `hwh-tts/src/sv/frames.rs:576` | // here — the pad law zeroes the slot, [VERIFY-pad-raw]) |
+| `hwh-tts/src/sv/frames.rs:629` | // vs the flat-100 port's 116). [VERIFY-param-5a-personality] |
+| `hwh-tts/src/sv/frames.rs:683` | // [VERIFY-block-targets]; the duration/frame law itself is |
+| `hwh-tts/src/sv/frames.rs:796` | /// leaves those to the per-phoneme computation [VERIFY-block-targets]). |
+| `hwh-tts/src/sv/frames.rs:806` | // [VERIFY-t4-param-order]. |
+| `hwh-tts/src/sv/frames.rs:996` | //! text→phoneme stage ([VERIFY-streams], module docs), so each trace |
+| `hwh-tts/src/sv/frames.rs:999` | //! [VERIFY-pending-oracle] item is the stream construction, NOT this law. |
+| `hwh-tts/src/sv/param.rs:209` | /// an audio/protocol law this shift has no evidence for. [VERIFY] in the |
+| `hwh-tts/src/sv/param.rs:361` | // Unattested domains are carried, not clamped — [VERIFY] (module doc). |
+| `hwh-tts/src/sv/param.rs:395` | /// w16. Named-but-[VERIFY]: tempo w8, jitter w9, f-biases w22..w24, |
+| `hwh-tts/src/sv/param.rs:413` | /// w8 — tempo [VERIFY]. |
+| `hwh-tts/src/sv/param.rs:418` | /// w9 — jitter [VERIFY]. |
+| `hwh-tts/src/sv/param.rs:428` | /// w31..w34 — vocal-tract / formant-frequency band [VERIFY]. |
+| `hwh-tts/src/sv/phonemize/commands.rs:12` | //! selectors 0x2a40b8ec/0x1e4e031a/0x36e514d9/0xc092bb95 are [VERIFY], |
+| `hwh-tts/src/sv/phonemize/commands.rs:21` | /// not decoded — [VERIFY] per row. |
+| `hwh-tts/src/sv/phonemize/lts.rs:876` | /// [VERIFY-stress-rowcount]: the HH option value is not captured; both |
+| `hwh-tts/src/sv/phonemize/mod.rs:22` | //! [VERIFY-syllable] in postproc.rs). |
+| `hwh-tts/src/sv/phonemize/mod.rs:167` | // ([VERIFY-budget-init]: the game's malloc multiplier is not |
+| `hwh-tts/src/sv/phonemize/mod.rs:173` | // word entirely; the port keeps the word, cite [VERIFY- |
+| `hwh-tts/src/sv/phonemize/mod.rs:295` | // [VERIFY-flag-0x100-writer: the capture side is byte-exact, the |
+| `hwh-tts/src/sv/phonemize/mod.rs:338` | // in SVctl32's builder is not yet pinned [VERIFY-word-end-0x1c-writer; |
+| `hwh-tts/src/sv/phonemize/mod.rs:341` | // [VERIFY-word-end-0x1c-multiword]]. Duration rides the expander |
+| `hwh-tts/src/sv/phonemize/mod.rs:595` | // [VERIFY-word-end-0x1c-writer] and [VERIFY-word-end-0x1c-multiword] |
+| `hwh-tts/src/sv/phonemize/mod.rs:608` | // specimen exists [VERIFY-phrase-promotion-sentence-end]. |
+| `hwh-tts/src/sv/phonemize/mod.rs:717` | // ([VERIFY-flag-0xc-writer]). The pre-pass ring captures (the |
+| `hwh-tts/src/sv/phonemize/mod.rs:726` | // [VERIFY-flag-0x100-writer] |
+| `hwh-tts/src/sv/phonemize/mod.rs:955` | // the port's MID membership [VERIFY-class]); the rest is the db |
+| `hwh-tts/src/sv/phonemize/postproc.rs:10` | //! CLASS MEMBERSHIPS — [VERIFY-class]: the per-phoneme feature table the |
+| `hwh-tts/src/sv/phonemize/postproc.rs:22` | //! ordering). [VERIFY-order]: the binary's per-rule apply order is not |
+| `hwh-tts/src/sv/phonemize/postproc.rs:34` | /// Grounded-ish class membership [VERIFY-class — see module docs]. |
+| `hwh-tts/src/sv/phonemize/postproc.rs:129` | // break or follows a stressed vowel". [VERIFY-syllable] |
+| `hwh-tts/src/sv/phonemize/postproc.rs:144` | // the next token exists inside the same word. [VERIFY-wordmark] |
+| `hwh-tts/src/sv/phonemize/postproc.rs:382` | // rewrite. [VERIFY-rx-rule-compiled-class]: the exact |
+| `hwh-tts/src/sv/phonemize/rules.rs:39` | //! the 0x40 flag family — the full word-level map is [VERIFY] (the records |
+| `hwh-tts/src/sv/phonemize/tables.rs:192` | /// [VERIFY] in the L8 readout): |
+| `hwh-tts/src/sv/pitch_reader.rs:18` | //! [VERIFY-pitch-word-rescale — the documented HH-truth choice]. |
+| `hwh-tts/src/sv/pitch_reader.rs:75` | // [VERIFY-neg-pitch-dead]. |
+| `hwh-tts/src/sv/pitch_reader.rs:253` | /// v Hz [VERIFY-pitch-word-rescale]. Saturates at u16::MAX like the |
+| `hwh-tts/src/sv/pitch_reader.rs:560` | /// port builds no token streams [VERIFY-prep-mods-unported]. |
+| `hwh-tts/src/sv/pitch_reader.rs:622` | // unconditionally here. [VERIFY-glottal0-gate] |
+| `hwh-tts/src/sv/presets.rs:29` | /// f0-range} is [VERIFY] (values exact, semantics inferred — L6 §4). |
+| `hwh-tts/src/sv/record.rs:27` | //! [VERIFY-calloc-vs-stride: no code reads bytes 0x1a..0x1f]. |
+| `hwh-tts/src/sv/record.rs:54` | //! neighbours). [VERIFY-window-alignment: derived from 0x1c007d90's loop + |
+| `hwh-tts/src/sv/record.rs:86` | /// syllable pass (0x1c00ecb0) computes them. [VERIFY-flag-semantics] |
+| `hwh-tts/src/sv/record.rs:224` | /// [VERIFY-class-table-source] — so the port takes the feature dword itself. |
+| `hwh-tts/src/sv/streams.rs:3` | //! B8's [VERIFY-streams] resolved: the 6-byte token streams at `[B+0x00]` |
+| `hwh-tts/src/sv/streams.rs:54` | //! [VERIFY-param-5a-personality: only p00 rings are captured]. |
+| `hwh-tts/src/sv/svtran.rs:161` | /// consumption sites are [VERIFY-option-bytes] (the buffer is read back |
+| `hwh-tts/src/sv/svtran.rs:232` | /// ([VERIFY-rule-pairing]: both pairings are self-consistent tables; the |
+| `hwh-tts/src/sv/svtran.rs:587` | // [VERIFY-rule-pairing] readout §5) |
+| `hwh-tts/src/sv/svtran.rs:656` | // entries). [VERIFY-corpus-law-parity] — the CEO rules whether |
+| `hwh-tts/src/sv/svtran.rs:710` | /// identical / 62 differ. The 62 are the [VERIFY-law-model] rung — the |
+| `hwh-tts/src/sv/svtran.rs:736` | // of the two IS the 16-bit law stays [VERIFY-law-model]). |
+| `hwh-tts/src/voice.rs:11` | //! [VERIFY] inference from the numbers (word 1 tracks base F0 plausibly — |
+| `hwh-tts/src/voice.rs:18` | //! mapping is golden-side data and is NOT re-derived here [VERIFY]; the |
+| `hwh-tts/src/voice.rs:32` | /// Candidate base F0 in Hz — word 1. [VERIFY] field semantics. |
+| `hwh-tts/src/voice.rs:88` | /// vt 26, no zeros). [VERIFY] the literal `GetResource("VOX ", vt−1)` |
+| `hwh-tts/src/voice.rs:116` | /// index→text map needs the runtime pointer pass [VERIFY]. Sequence and |
+| `hwh-tts/src/voice.rs:201` | // Fast Fred word3 = 300 (0x012c) — the rate-happy one [VERIFY: field]. |
+| `hwh-tts/tests/b10_event_parity_gate.rs:41` | //! ([VERIFY-reader-token-streams]); the engine's anchor SOURCE with null |
+| `hwh-tts/tests/b10_event_parity_gate.rs:63` | //! split law stays undecoded, [VERIFY-silence-5a-scaling]; the 1822 |
+| `hwh-tts/tests/b10_event_parity_gate.rs:301` | // ([VERIFY-av-head-settle]); amp_b/col_noise stragglers are the |
+| `hwh-tts/tests/b10_event_parity_gate.rs:335` | // [VERIFY-param-5a] p19 pitch. |
+| `hwh-tts/tests/b10_event_parity_gate.rs:367` | // block end). The token VM head stays [VERIFY-style4-tokens] |
+| `hwh-tts/tests/b10_event_parity_gate.rs:376` | // remainder [VERIFY-silence-5a-scaling] (the 1822 .bins are |
+| `hwh-tts/tests/b10_event_parity_gate.rs:611` | // [VERIFY-kx-midback-class]: the K/KX MID/BACK rule class |
+| `hwh-tts/tests/b10_event_parity_gate.rs:617` | // [VERIFY-rcolor-pitch-column]: from event 49 (the trailing |
+| `hwh-tts/tests/b6_reference_gate.rs:555` | /// per-sample DSP stream decode closes ([VERIFY-streams]). |
+| `hwh-tts/tests/b6_reference_gate.rs:780` | /// ([VERIFY-1a-selector]: the flag-gated 0x3f0 side channel only). |
+| `hwh-tts/tests/sentence_capture_gate.rs:19` | //! prefixes differ by the port's trailing code-0 pad — [VERIFY-b]); the |
+| `hwh-tts/tests/silence_capture_gate.rs:35` | //! fields only (the b10 gate's [VERIFY-reader-token-streams] family); |
+| `hwh-tts/tests/silence_capture_gate.rs:614` | #[ignore = "staged: [VERIFY-seal-anchor-b] - the capture-anchored cc/d0/d4/d8 rows beyond slot 3 await the stage-D-… |
+| `hwh-tts/tests/sv_engine.rs:8` | // visibility extended by script timing (the captions.rs [VERIFY] paging |
+
+### CARRIED (62)
+
+| site | marker text (trimmed) |
+|---|---|
+| `hwh-app/src/voice_engines.rs:20` | // [VERIFY] markers below mark empirical claims: verified on this box |
+| `hwh-app/src/voice_engines.rs:172` | /// [VERIFY]-verified present on this dev box (`say -v ?`, 195 voices). |
+| `hwh-app/src/voice_engines.rs:318` | /// [VERIFY] flag order empirically verified on this box: |
+| `hwh-app/src/voice_engines.rs:370` | // `PathBuf::with_extension(".wav")` — [VERIFY] main.rs:475). The stream is |
+| `hwh-app/src/voice_engines.rs:634` | // zero zero" is [VERIFY]; B9's number-stage port retires this). |
+| `hwh-app/src/voice_engines.rs:640` | // identity the manifest/LUT bind is untouched. [VERIFY]: the |
+| `hwh-app/src/voice_engines.rs:1001` | // Canned in the upstream println shape ([VERIFY] main.rs:404-412); |
+| `hwh-app/src/voice_engines.rs:1071` | /// writes `<base>.wav` ([VERIFY] main.rs:475), honors `--no-legacy` |
+| `hwh-app/src/voice_engines.rs:1309` | /// [VERIFY] Real synthesis smoke: /usr/bin/say, Alex, LEI16@22050. |
+| `hwh-app/src/voice_engines.rs:1335` | /// [VERIFY] Real voice inventory: `say -v ?` parses into the full |
+| `hwh-app/src/voice_engines.rs:1352` | /// [VERIFY] Real cache hit: first speak goes through real `say`, the |
+| `hwh-assets/src/faces.rs:8` | // [VERIFY]. |
+| `hwh-assets/src/faces.rs:20` | // font-comicsans-10px 95/95 the rounded 10px face [VERIFY name] |
+| `hwh-assets/src/faces.rs:27` | // font_specimen 74/95 the square UI face [VERIFY: Chicago] |
+| `hwh-assets/src/faces.rs:77` | /// name is [VERIFY] — no shipped binary carries it). |
+| `hwh-assets/src/faces.rs:92` | /// candidate [VERIFY: Chicago]). |
+| `hwh-assets/src/glyph_atlas.rs:22` | // stay [VERIFY] cross-checks. The atlas FAMILY (comic |
+| `hwh-assets/src/glyph_atlas.rs:28` | // kept ONLY for [VERIFY] cross-checks ([`GlyphAtlas::file_advance_16`]); |
+| `hwh-assets/src/glyph_atlas.rs:72` | /// The FILE's bioclass-carved advances, 1/16 px — [VERIFY] cross-checks |
+| `hwh-assets/src/glyph_atlas.rs:194` | /// The FILE's carved advance (1/16 px) — [VERIFY] cross-checks only |
+| `hwh-assets/src/sfx.rs:6` | // zeros (the framing is not cleanly invertible; [INFERENCE] on the tail). |
+| `hwh-assets/src/tnr14_adv.rs:14` | // kept only for [VERIFY] cross-checks (GlyphAtlas::file_advance_16). |
+| `hwh-assets/tests/glyph_atlas.rs:154` | // [VERIFY] cross-checks only (readout 002 §2 — known-unreliable values |
+| `hwh-assets/tests/theater_chrome.rs:70` | // PLAY state is [VERIFY] — no port pause UI). |
+| `hwh-hhi/src/opcodes.rs:6` | // opaque arg vectors (doc [VERIFY] marks). The example-play corpus also uses |
+| `hwh-hhi/src/opcodes.rs:16` | /// Title card / chapter caption [VERIFY] — HHI_FORMAT.md:145. |
+| `hwh-hhi/src/opcodes.rs:22` | /// Word replacement / pronunciation spotting [VERIFY] (ParaToken |
+| `hwh-hhi/src/opcodes.rs:30` | /// Set mood [VERIFY] — HHI_FORMAT.md:161. |
+| `hwh-hhi/src/opcodes.rs:52` | /// Doc lists the id but marks it [VERIFY] — opaque arg vector. |
+| `hwh-hhi/src/opcodes.rs:80` | OpcodeInfo { id: 13, name: "beat", format: "<< %hd %hd >>", grounding: Grounding::SerializerVerified, evidence: "HH… |
+| `hwh-hhi/src/writer.rs:137` | /// semantics are [VERIFY] (0 or 1 in the corpus). |
+| `hwh-hhi/src/writer.rs:140` | "flag_b",// 0 or 1 in the corpus — semantics [VERIFY] |
+| `hwh-hhi/src/writer.rs:503` | /// OP_TITLE_CARD [VERIFY]; the `\r` prefix is the demo token law). |
+| `hwh-hhi/src/writer.rs:541` | /// (opcodes.rs OP_WORD_REPLACE [VERIFY]; both tokens `\0`-terminated). |
+| `hwh-hhi/tests/opcode_scan.rs:6` | //! (HHI_FORMAT.md [VERIFY] rows) — the scanner never interprets them. |
+| `hwh-hhi/tests/opcode_scan.rs:77` | // Op 17 word replacement [VERIFY]: opaque arg vector (HHI_FORMAT.md:152). |
+| `hwh-hhi/tests/opcode_scan.rs:81` | // Op 2 mood [VERIFY]: opaque arg vector (HHI_FORMAT.md:161). |
+| `hwh-hhi/tests/opcode_scan.rs:129` | let info = hwh_hhi::opcodes::info(op).expect("doc [VERIFY] row"); |
+| `hwh-hhi/tests/opcode_scan.rs:130` | assert_eq!(info.grounding, Grounding::DocVerify, "op {} must stay [VERIFY]", op); |
+| `hwh-logic/src/captions.rs:27` | // ([VERIFY] retired for this corpus); |
+| `hwh-logic/src/forms.rs:582` | /// cases" label is retired ([VERIFY-case-map] closed). |
+| `hwh-logic/src/forms.rs:604` | /// retired ([VERIFY-cx-encoding] closed). |
+| `hwh-logic/src/forms.rs:1183` | /// superseded ([VERIFY-al] retired): entry lands on the gate 0x35c8 |
+| `hwh-logic/src/forms.rs:1212` | /// (0x3b7a `8d 46 f6`) — [VERIFY-alias] retired with the byte order); |
+| `hwh-logic/src/mouth.rs:335` | // 1005/1020 (the audio-viseme gap [VERIFY] #1, closed per-phoneme |
+| `hwh-logic/tests/actor_realization.rs:479` | assert_eq!(open(1005), 0, "t1005 law-CLOSED (golden OPEN2 — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:480` | assert!(open(1020) > 0, "t1020 law-OPEN (slot 6, golden CLOSED — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:955` | assert!(!open3(1170), "P3 t1170 law-CLOSED (golden OPEN — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:963` | assert!(!open5(1440), "P5 t1440 law-CLOSED (golden OPEN — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:975` | assert!(!open9(2116), "P9 t2116 law-CLOSED (golden OPEN-25px — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:977` | assert!(!open9(2415), "P9 t2415 law-CLOSED (golden OPEN-44px — [VERIFY] #1)"); |
+| `hwh-logic/tests/actor_realization.rs:985` | assert!(!open11(2790), "P11 t2790 law-CLOSED (golden OPEN-44px — [VERIFY] #1)"); |
+| `hwh-tts/src/sv/fn08.rs:126` | /// [VERIFY-family-selector], decoded + closed 2026-11-02 L17/B1). The |
+| `hwh-tts/src/sv/fn08.rs:1276` | /// rec+0x04 stamp — [VERIFY-family-selector] CLOSED L17: the selection |
+| `hwh-tts/src/sv/fn08.rs:1670` | // overwrites). [VERIFY-ak-blend] decoded + closed 2026-11-02 L17. |
+| `hwh-tts/src/sv/fn08.rs:2838` | // stamp; [VERIFY-family-selector] CLOSED — see the `family` mod). |
+| `hwh-tts/src/sv/fn08.rs:3330` | // ---- [VERIFY-family-selector] CLOSED (L17/B1) ---- |
+| `hwh-tts/src/sv/fn08.rs:3396` | // ---- [VERIFY-ak-blend] CLOSED (L17/B1): the 0x1c249a50 tail ---- |
+| `hwh-tts/src/sv/fn08.rs:3583` | // ---- [VERIFY-ah-14] / [VERIFY-ring-4c/56] pins (closed L16, cites |
+| `hwh-tts/src/sv/streams.rs:72` | /// [VERIFY-param-5a-personality] CLOSED 20261104-0116 (the p19 ring Σ |
+| `hwh-tts/tests/b10_event_parity_gate.rs:352` | // captures). [VERIFY-0x1c-av-zero-law] CLOSED. |
+| `hwh-tts/tests/sentence_capture_gate.rs:185` | /// CLOSED (was [VERIFY-pangram-fn04-pad-window]): the two deltas were |
+
+### Retirement ledger (round 77)
+
+The retired rows (31 marker lines; some rows carried two markers;
+marker → the resolved law, all cites above):
+
+| # | site (pre-sweep) | was | now |
+|---|---|---|---|
+| 1 | `forms.rs` header import law | census [INFERENCE] | byte-pinned via `tmp/import_names.py` + Win3.1 DLL tables |
+| 2 | `forms.rs` CELL_11DA | KERNEL:116 mciGetDeviceID [INFERENCE] | USER.118 RegisterWindowMessage (@0x001d) |
+| 3 | `forms.rs` CELL_570E | GDI:36 mciSetYieldProc [INFERENCE] | internal seg1:0x156c (BCC string copy) |
+| 4 | `forms.rs` CELL_11EA | DGROUP fixup [VERIFY] | no fixup; live DS (`1e 68 ea 11`) |
+| 5 | `forms.rs` COUNT_0XB cx | [VERIFY-cx-encoding] | CRT copy helper seg1:0x480f, cx = 11 words |
+| 6 | `forms.rs` COUNT_0XB sandwich | [INFERENCE] | seg17:0x0619 ×2 internal; no BeginPaint import |
+| 7 | `forms.rs` mci_open_probe | [VERIFY] | KERNEL.36 GetCurrentTask (@0x0025) |
+| 8 | `forms.rs` mci_case0 | [VERIFY-case-map] | internal seg23:0x0c15/0x0c3b/0x0d1a |
+| 9 | `forms.rs` clip_get_hwnd | [VERIFY-arg] ×2 | USER.60 GetActiveWindow, argless everywhere |
+| 10 | `forms.rs` clip_open | module label | USER.137 OpenClipboard |
+| 11 | `forms.rs` clip_count | [INFERENCE] | USER.142 GetClipboardData(CF_TEXT) |
+| 12 | `forms.rs` clip_close | module label | USER.138 CloseClipboard |
+| 13 | `forms.rs` clip_fetch | [INFERENCE] | KERNEL.20 GlobalSize |
+| 14 | `forms.rs` clip_set | [INFERENCE] | USER.141 SetClipboardData(CF_TEXT, h) |
+| 15 | `forms.rs` global_alloc | [INFERENCE] | KERNEL.15 GlobalAlloc (modref KERNEL, not GDI) |
+| 16 | `forms.rs` global_lock | [INFERENCE] | KERNEL.18 GlobalLock |
+| 17 | `forms.rs` global_unlock | shape [VERIFY] | KERNEL.19 GlobalUnlock |
+| 18 | `roll.rs` DG_2C8C/DG_2C8E | store values [VERIFY] | no PV025C stores; seg47 selector ctor/dtor own the pair |
+| 19 | `roll.rs` WORLD_PAIR init | [VERIFY] outside modules | seg20 writers 0x0901/0x0c5a/0x0e28 + clears pinned |
+| 20 | `roll.rs` Machine/singletons | init [VERIFY] ×3 | same seg47 law; DGROUP-zero init is the law |
+| 21 | `roll.rs` ord53_cell36 | singleton stores [VERIFY] | decomp mis-summary; readers only (0x1ac8/0x1acb/0x1af0) |
+| 22 | `tests/roll.rs` ×2 | init [VERIFY] | the seg47 law in the asserts |
+| 23 | `actor.rs` WORLD_PAIR | [VERIFY] outside modules | seg20 writer sites pinned |
+| 24 | `command.rs` fn36 offset | [VERIFY offset] | byte entry 0x1f0b, span [0x1f0b,0x1fb0) = 165 B |
+| 25 | `command.rs` fn37 offset | [VERIFY offset] | byte entry 0x1fb0, span [0x1fb0,0x2055) = 165 B |
+
+Tools kept: `tmp/import_names.py` (the NE import resolver + Win3.1
+DLL table join; cited by this round).

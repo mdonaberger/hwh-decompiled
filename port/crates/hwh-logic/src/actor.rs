@@ -128,9 +128,12 @@ pub const DG_25EF: u16 = 0x25ef;
 
 /// The world handle pair (PV025C fn5/fn9: `Ord40Get(((LONG)0x4f52 << 16)
 /// | 0x4f50)`; HE1629 pushes the [0x4f52]/[0x4f50] pair — the DGROUP
-/// cells 0x4f50/0x4f52 whose runtime init [VERIFY] sits outside these
-/// modules; the port carries [`Machine::world_pair`], seeded with the
-/// literal PV025C passes).
+/// cells 0x4f50/0x4f52 whose runtime init is BYTE-PINNED (round 77):
+/// the writers are MAIN16 seg20 (gid 0x1098, unported) far-ptr stores
+/// at 0x0901/0x0905, 0x0c5a/0x0c5e, 0x0e28/0x0e2c + dword-zero clears
+/// at 0x0bbc/0x1091/0x154f/0x17c4/0x1bef — outside these modules,
+/// with the sites pinned; the port carries [`Machine::world_pair`],
+/// seeded with the literal PV025C passes).
 pub const WORLD_PAIR: FarPtr = FarPtr(0x4f52_4f50);
 
 // Object sizes (the FarAlloc/FarAllocW/new arguments — byte evidence).

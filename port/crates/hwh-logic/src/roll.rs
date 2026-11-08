@@ -188,10 +188,19 @@ pub const DG_4F4E: u16 = 0x4f4e;
 pub const DG_4F50: u16 = 0x4f50;
 /// ds:[0x4f52] — the world-pair high word (`DG_4f52`).
 pub const DG_4F52: u16 = 0x4f52;
-/// ds:[0x2c8c]/[0x2c8e] — THE CELL WRITER's singleton dword pair (PV025C
-/// fn36 header; store values [VERIFY] — the rendered body elides them).
+/// ds:[0x2c8c]/[0x2c8e] — the stage-state singleton dword pair. BYTE
+/// LAW (round 77): PV025C contains NO store to either cell — the
+/// full-segment scan finds only fn36's three reader sites (0x1ac8
+/// `a1 8e 2c` mov ax,[0x2c8e]; 0x1acb `8b 16 8c 2c` mov dx,[0x2c8c];
+/// 0x1af0 `c4 1e 8c 2c` les bx,[0x2c8c]) — and the ONLY writers in
+/// all of MAIN16 are seg47 (gid 0x1170, the selector band the port
+/// already carries as `selector::ord47_ctor`/`ord47_dtor`): the ctor
+/// load+store `66 8b 46 06` @0x03b6 / `66 a3 8c 2c` @0x03ba (the arg
+/// record pointer) and the dtor clear `66 c7 06 8c 2c 00000000`
+/// @0x074f. The PV025C fn36 header's "singleton stores" line was a
+/// decomp mis-summary; nothing to value-pin here.
 pub const DG_2C8C: u16 = 0x2c8c;
-/// The [0x2c8e] twin (PV025C fn36 header).
+/// The [0x2c8e] twin (written only by seg47's dword store/clear, above).
 pub const DG_2C8E: u16 = 0x2c8e;
 /// ss:[0x14] — the EH registration-CHAIN root (`gEhRoot`, PS0000; fn0's
 /// chain walk 0x0053-0x005d, fn48 THE UNWIND's ladder consumer). The
@@ -201,7 +210,14 @@ pub const SS_14: u16 = 0x14;
 /// The [0x4f50]/[0x4f52] pair as the C PASSES it: `((LONG)0x4f52 << 16) |
 /// 0x4f50` — the packed pair of the two CELL ADDRESSES (PV025C fn5
 /// 0x037f/0x03d7, fn9 0x05dd). Same datum as `actor::WORLD_PAIR`; the
-/// cells' runtime init [VERIFY] sits outside these modules.
+/// runtime init is BYTE-PINNED (round 77): the pair's writers are all
+/// in MAIN16 seg20 (gid 0x1098, unported) — far-ptr stores `89 16 52 4f`
+/// mov [0x4f52],dx + `a3 50 4f` mov [0x4f50],ax at 0x0901/0x0905,
+/// 0x0c5a/0x0c5e, 0x0e28/0x0e2c, and dword-zero clears `66 c7 06 50 4f
+/// 00 00 00 00` at 0x0bbc/0x1091/0x154f/0x17c4/0x1bef; the [0x4f4c]/
+/// [0x4f4e] twin is written by seg23 (gid 0x10b8) @0x0607/0x060b with
+/// its clear @0x0836 — "outside these modules" byte-confirmed (neither
+/// seg is a roll gid) with the writer sites pinned.
 pub const WORLD_PAIR: FarPtr = FarPtr(0x4f52_4f50);
 
 // The PW025C vtable stamps (header: the Ord52Vt* call targets, one per
@@ -247,8 +263,10 @@ pub const EH_THROW_PATHS: &[(u16, &str)] = &[
 /// The roll bands' DGROUP/ss globals + far heap. `dg_4f4c`/`dg_4f4e` ARE
 /// ds:[0x4f4c]/[0x4f4e] (the world-pair slots `Ord52Pair17` clears);
 /// `world_pair` IS the packed [0x4f50]/[0x4f52] pair literal the relays
-/// pass ([VERIFY] runtime init outside); `single_2c8c/2c8e` ARE the
-/// ds:[0x2c8c]/[0x2c8e] singleton dwords (fn36 header, values [VERIFY]);
+/// pass (writers byte-pinned to MAIN16 seg20/23, round 77);
+/// `single_2c8c/2c8e` ARE the
+/// ds:[0x2c8c]/[0x2c8e] singleton dwords (written only by seg47's
+/// selector ctor/dtor — round-77 byte law);
 /// `g_eh_root` IS ss:[0x14] — the PS0000 EH registration-chain root.
 pub struct Machine<H: RollSys> {
     pub sys: H,
@@ -259,9 +277,11 @@ pub struct Machine<H: RollSys> {
     pub dg_4f4e: Far,
     /// The [0x4f50]/[0x4f52] pair, packed as the C passes it.
     pub world_pair: FarPtr,
-    /// ds:[0x2c8c] singleton dword (PV025C fn36; init [VERIFY]).
+    /// ds:[0x2c8c] singleton dword (written only by MAIN16 seg47's
+    /// selector ctor/dtor — round-77 byte law; the port keeps the
+    /// DGROUP-zero init, the selector lanes own the lifetime).
     pub single_2c8c: u32,
-    /// ds:[0x2c8e] singleton dword (PV025C fn36; init [VERIFY]).
+    /// ds:[0x2c8e] singleton dword (same seg47-only writer law).
     pub single_2c8e: u32,
     /// ss:[0x14] — the EH registration-chain root (PS0000 `gEhRoot`).
     pub g_eh_root: FarPtr,
@@ -649,10 +669,12 @@ pub fn ord53_ctor20<H: RollSys>(m: &mut Machine<H>) -> Far {
 
 /// PV025C fn36 `Ord53Cell36` @ 0x1a2e [0x1a2e,0x1b08) — THE CELL WRITER:
 /// trio registration FIRST (0x1a44, cell 0x3cfc — THE SHARED CELL with
-/// the ord54 TUs), `Concat34`, `Ord42Put` (ord42:0x3df9), `Xfer34` ×2,
-/// then the [0x2c8c]/[0x2c8e] singleton dword stores (header-pinned,
-/// values [VERIFY] — the rendered body elides them; the machine carries
-/// the pair). The 0x24..0x3a offsets are the fn36 header's write map.
+/// the ord54 TUs), `Concat34`, `Ord42Put` (ord42:0x3df9), `Xfer34` ×2.
+/// BYTE LAW (round 77): the fn36 header's trailing "[0x2c8c]/[0x2c8e]
+/// singleton dword stores" claim is a decomp mis-summary — the byte
+/// span contains only READS of the pair (0x1ac8/0x1acb/0x1af0); the
+/// pair's writers are seg47's selector ctor/dtor (see [`DG_2C8C`]).
+/// The 0x24..0x3a offsets are the fn36 header's write map.
 pub fn ord53_cell36<H: RollSys>(m: &mut Machine<H>, this_: Far) {
     m.sys.trio_reg55(); // 0x1a44 cell 0x3cfc — the shared cell
     m.sys.concat34(0, 0); // 0x1a4c
