@@ -172,3 +172,23 @@ write-backs land where the gates read them).
 
 Gates (this round's own): workspace 603 passed / 0 failed / 29 ignored; clippy
 0 warnings on all targets; `hwh-play demo.hhi --first-shot-check` PASS.
+
+### Round 57 — the cast picker's design art grid (`hwh-editor-gui`)
+
+GUI integration round: no new src2 functions ported — the cast picker's
+slot click becomes the C's cast-screen art grid over laws already in the
+tree (the round-51 pattern).
+
+| Behavior (the owner's click) | Port symbol | Law carrier (cite) |
+|---|---|---|
+| Slot click opens the design grid (one cell per ACTR design 1..22, 4×6, stance art 2× + name, red frame on the slot's design); cell click stages + closes | `hwh-editor-gui/src/app.rs` — `EditorApp::{design_open, design_icons, design_tex, design_anchor, open_design_picker}`, the `design-picker` Window block, `dispatch_hit` `CharacterThumb`, `stance_icon_rgba`; `HWH_EDITOR_PICKER_PROBE` seam | the pose-icon cel family (`CelResolver::pose_thumb` ← `roster::icon_cel`: id = design·1000 + x·50 + 56, round-50 census: four POSE rows on all 22 designs, x = pose+1); ACTR names/voices (`hwh-assets::cast`); the red selection law (`RED_RGB` ← the +56/+57 pair, cel_resolution.rs); staging = the CastBtn path verbatim (`add_cast_member`, round-51 wiring) |
+
+Cast order correction pinned: CastDb designs 1..22 = Larry, Sid,
+Tiffanie, Artie, Charlotte, Chuck, Billie, JJ, Bev, Lucille, Gus (11),
+**Lilly (12)**, Matt, Jenny, Susan, Gary, Ruth, Glenn, Baby, Stella,
+Anna, Ed — Lilly is design 12, not 1; the grid keeps design order (the
+DB is the law).
+
+Gates (this round's own): `cargo test -p hwh-editor-gui` ok; clippy
+`-p hwh-editor-gui --all-targets --release` 0; `--nogui` OK; probe
+frame `/tmp/pk.png` = the 4×6 art grid.

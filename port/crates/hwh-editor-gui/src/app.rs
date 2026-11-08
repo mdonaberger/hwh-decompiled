@@ -2,6 +2,14 @@
 //! cast picker, preview. The rustvoicetts GUI pattern (eframe 0.37,
 //! `App::ui`).
 //!
+//! The cast picker's slot click opens THE DESIGN PICKER (the C's cast
+//! screen look): one cell per ACTR design 1..22 — the pose-0 stance
+//! icon at 2× plus the CastDb name, the slot's current design carrying
+//! the chrome's red selection frame; a cell click stages through
+//! `add_cast_member` (the CastBtn path) and closes the grid.
+//! `HWH_EDITOR_PICKER_PROBE=<slot>` opens it on the first frame (the
+//! GUI smoke seam — capture the popup without a click).
+//!
 //! Canvas feed: the contract's `hwh_editor::render_stage(&doc, &assets)`
 //! → `StageFrame { 640×455 rgba }` → one egui texture, refreshed only on
 //! the dirty flag (an edit frame), never per idle frame.
@@ -102,6 +110,24 @@ pub struct EditorApp {
     /// The picker's selected indices.
     pub chrome_scene_sel: Option<usize>,
     pub chrome_char_sel: Option<usize>,
+    /// The open design picker: the character-slot index it picks for
+    /// (the cast picker's art grid — one cell per ACTR design). None =
+    /// closed.
+    pub design_open: Option<usize>,
+    /// The 22 designs' pose-0 stance icons (`CelResolver::pose_thumb`,
+    /// the +56 icon cel family), parallel to `thumbs` — resolved ONCE
+    /// on first open; the cast DB never changes at runtime, so the
+    /// cells never rebuild (unlike the pose wells' re-resolution law).
+    pub design_icons: Vec<Option<hwh_assets::Im08Image>>,
+    /// The icons' egui textures (built lazily inside the UI pass).
+    pub design_tex: Vec<Option<TextureHandle>>,
+    /// Where the grid opened (the slot click's screen point — the
+    /// popup rides up-left of it, over the canvas).
+    pub design_anchor: egui::Pos2,
+    /// `HWH_EDITOR_PICKER_PROBE=<slot>`: open the design picker on the
+    /// first frame — the GUI smoke seam (the `--nogui` gate cannot see
+    /// egui widgets; this gives the capture path a click-free open).
+    pub picker_probe: Option<usize>,
     /// The script pane's selected cue (an index into `doc.script`) —
     /// the line whose block the edit zone binds (click a line to select).
     pub script_sel: Option<usize>,
@@ -157,6 +183,13 @@ impl EditorApp {
             chrome_scroll: 0,
             chrome_scene_sel: None,
             chrome_char_sel: None,
+            design_open: None,
+            design_icons: Vec::new(),
+            design_tex: Vec::new(),
+            design_anchor: egui::pos2(210.0, 30.0),
+            picker_probe: std::env::var("HWH_EDITOR_PICKER_PROBE")
+                .ok()
+                .and_then(|v| v.trim().parse::<usize>().ok()),
             script_sel: None,
             script_edit: String::new(),
             script_focus: false,
@@ -366,6 +399,39 @@ impl EditorApp {
         self.selected = Some(slot);
         self.dirty = true;
         self.status = format!("staged {member_name} (slot {slot}, design {design})");
+    }
+
+    /// Open the cast picker's design grid for character-slot `slot` (the
+    /// click's screen point anchors it). The 22 pose-0 stance icons
+    /// resolve ONCE, on first open — the cast DB is immutable at runtime,
+    /// so the cells never rebuild (the pose wells' re-resolution law does
+    /// not apply here: designs don't move under a slot).
+    fn open_design_picker(&mut self, slot: usize, anchor: egui::Pos2) {
+        self.design_open = Some(slot);
+        self.design_anchor = anchor;
+        if self.design_icons.len() != self.thumbs.len() && !self.thumbs.is_empty() {
+            let Some(assets) = self.assets.as_ref() else {
+                // Honest failure, the banner convention (assets resolve
+                // before the chrome draws; this arm guards the probe).
+                self.error = Some("design picker needs the asset store".into());
+                self.design_open = None;
+                return;
+            };
+            let mut resolver = hwh_logic::CelResolver::new(assets);
+            self.design_icons = self
+                .thumbs
+                .iter()
+                .map(|t| resolver.pose_thumb(t.design, 0, false))
+                .collect();
+            let resolved = self.design_icons.iter().filter(|i| i.is_some()).count();
+            self.status = format!(
+                "design picker: {}/{} stance cells (designs {}..{})",
+                resolved,
+                self.thumbs.len(),
+                self.thumbs.first().map_or(0, |t| t.design),
+                self.thumbs.last().map_or(0, |t| t.design)
+            );
+        }
     }
 
     // ---- canvas interaction ----------------------------------------------
@@ -592,6 +658,14 @@ impl EditorApp {
 
 impl eframe::App for EditorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // HWH_EDITOR_PICKER_PROBE=<slot>: the GUI smoke seam — open the
+        // design picker on the first frame (a click-free capture path;
+        // the value is the character-slot index, clamped to the row).
+        if let Some(slot) = self.picker_probe.take() {
+            self.ensure_assets();
+            self.open_design_picker(slot.min(6), self.design_anchor);
+        }
+
         // ---- top bar -----------------------------------------------------
         egui::Panel::top("bar")
             .frame(egui::Frame::default().inner_margin(6.0))
@@ -1080,6 +1154,131 @@ impl eframe::App for EditorApp {
                 None => self.action_open = false,
             }
         }
+
+        // THE DESIGN PICKER (the cast picker's art grid — the C's cast
+        // screen look): one cell per ACTR design 1..22 (the CastDb order,
+        // Larry first … Lilly 12 … Ed 22), 4 columns × 6 rows. Each cell
+        // is the design's pose-0 stance icon at 2× (the +56 icon cel
+        // family, nearest-sampled so the ink stays crisp) over its CastDb
+        // name; the slot's current design carries the chrome's red
+        // selection frame (RED_RGB — the +57 band's editor-side twin).
+        // A cell click stages through the CastBtn path (`add_cast_member`
+        // — the same call the direct slot click took) and closes.
+        if self.design_open.is_some() && self.design_icons.len() == self.thumbs.len() {
+            // The icon textures: built once, lazily inside the UI pass
+            // (the old thumbnail-picker precedent).
+            if self.design_tex.len() != self.thumbs.len() {
+                let ctx = ui.ctx();
+                let entries = self.assets.as_ref().map(|a| a.realized());
+                let icons = &self.design_icons;
+                self.design_tex = icons
+                    .iter()
+                    .enumerate()
+                    .map(|(k, icon)| match (icon, entries) {
+                        (Some(img), Some(entries)) => Some(ctx.load_texture(
+                            format!("design-icon-{k}"),
+                            stance_icon_rgba(img, entries),
+                            TextureOptions::NEAREST,
+                        )),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            // The cells, captured up front (the Window closure borrows
+            // them; the pick applies after it returns).
+            let cells: Vec<(u32, &str, Option<&TextureHandle>)> = self
+                .thumbs
+                .iter()
+                .zip(&self.design_tex)
+                .map(|(t, tex)| (t.design, t.name.as_str(), tex.as_ref()))
+                .collect();
+            let sel_design = self
+                .design_open
+                .and_then(|i| self.thumbs.get(i))
+                .map(|t| t.design);
+            let mut open = true;
+            let mut picked: Option<usize> = None;
+            let anchor = self.design_anchor;
+            // Open up-left of the click (the slots sit at the window's
+            // bottom): the 6-row grid rises over the canvas.
+            let pos = egui::pos2((anchor.x - 224.0).max(8.0), (anchor.y - 750.0).max(30.0));
+            egui::Window::new("Choose your characters")
+                .id(egui::Id::unique("design-picker"))
+                .fixed_pos(pos)
+                .resizable(false)
+                .open(&mut open)
+                .show(ui.ctx(), |ui| {
+                    egui::Grid::new("design-grid")
+                        .num_columns(4)
+                        .spacing([6.0, 6.0])
+                        .show(ui, |ui| {
+                            for (k, &(design, name, tex)) in cells.iter().enumerate() {
+                                let selected = Some(design) == sel_design;
+                                let clicked = ui
+                                    .vertical(|ui| {
+                                        let resp = if let Some(tex) = tex {
+                                            let img = egui::Image::from_texture(tex)
+                                                .fit_to_exact_size(egui::vec2(100.0, 96.0));
+                                            ui.add(
+                                                egui::Button::image(img)
+                                                    .min_size(egui::vec2(100.0, 96.0)),
+                                            )
+                                        } else {
+                                            // The honest miss (no invented
+                                            // art): the design number cell.
+                                            ui.add_sized(
+                                                [100.0, 96.0],
+                                                egui::Label::new(format!("design {design}")),
+                                            )
+                                        };
+                                        let stroke = if selected {
+                                            egui::Stroke::new(3.0, Color32::from_rgb(208, 64, 56))
+                                        } else {
+                                            egui::Stroke::new(1.0, Color32::GRAY)
+                                        };
+                                        ui.painter().rect_stroke(
+                                            resp.rect,
+                                            2.0,
+                                            stroke,
+                                            egui::StrokeKind::Middle,
+                                        );
+                                        let label = egui::RichText::new(name).small();
+                                        if selected {
+                                            ui.label(label.strong());
+                                        } else {
+                                            ui.weak(label);
+                                        }
+                                        resp.clicked()
+                                    })
+                                    .inner;
+                                if clicked {
+                                    picked = Some(k);
+                                }
+                                if (k + 1) % 4 == 0 {
+                                    ui.end_row();
+                                }
+                            }
+                        });
+                });
+            if let Some(k) = picked {
+                // The CastBtn path verbatim (the old direct-click arm):
+                // voice from the ACTR row, the palette slot lit, the
+                // member staged at center.
+                if let (Some(slot), Some(t)) = (self.design_open, self.thumbs.get(k)) {
+                    let voice = self
+                        .db
+                        .as_ref()
+                        .and_then(|db| db.actrs.get(&t.design))
+                        .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
+                    let (d, n) = (t.design, t.name.clone());
+                    self.chrome_char_sel = Some(slot);
+                    self.add_cast_member(d, &n, voice);
+                }
+                self.design_open = None;
+            } else if !open {
+                self.design_open = None;
+            }
+        }
     }
 }
 
@@ -1326,16 +1525,13 @@ impl EditorApp {
                 }
             }
             EditorHit::CharacterThumb(i) => {
-                if let Some(t) = self.thumbs.get(i) {
-                    let voice = self
-                        .db
-                        .as_ref()
-                        .and_then(|db| db.actrs.get(&t.design))
-                        .map_or(0u8, |a| u8::try_from(a.voice()).unwrap_or(0));
-                    let (d, n) = (t.design, t.name.clone());
-                    self.chrome_char_sel = Some(i);
-                    self.add_cast_member(d, &n, voice);
-                }
+                // THE CAST PICKER'S SLOT CLICK opens the design grid (the
+                // C's cast screen look — one cell per ACTR design 1..22)
+                // instead of staging the palette entry directly: every
+                // design is reachable, the slot's current design framed.
+                // The cell click takes the staging path verbatim
+                // (add_cast_member — the CastBtn law, in the popup block).
+                self.open_design_picker(i, p);
             }
             EditorHit::ScrollUp => {
                 self.chrome_scroll = self.chrome_scroll.saturating_sub(1);
@@ -1648,6 +1844,28 @@ impl EditorApp {
             );
         }
     }
+}
+
+/// One stance icon → an egui texture image: the chrome's own palette
+/// realization (`Assets::realized`), with the sprite 0-law carried in (a
+/// drawn source index 0 is BLACK ink, not the palette's slot 0) and 255
+/// as the transparent filler (the Im08 convention).
+fn stance_icon_rgba(img: &hwh_assets::Im08Image, entries: &[hwh_assets::Rgb; 256]) -> ColorImage {
+    let rgba: Vec<u8> = img
+        .pixels
+        .iter()
+        .flat_map(|&i| {
+            if i == 255 {
+                [0, 0, 0, 0]
+            } else if i == 0 {
+                [0, 0, 0, 255]
+            } else {
+                let c = entries[i as usize];
+                [c.r, c.g, c.b, 255]
+            }
+        })
+        .collect();
+    ColorImage::from_rgba_unmultiplied([img.width as usize, img.height as usize], &rgba)
 }
 
 /// Window-plane rect → widget rect through the stage origin + zoom.

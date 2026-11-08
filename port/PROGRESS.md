@@ -1939,3 +1939,41 @@ gates (script-typing, flip 0↔1, pose-click) and exits green.
 **Next.** Wave 3 in flight (engine core band 0x10d0); the animation band's
 producer (DH0000's 13 remaining members) and the picker screen's widget
 geometry; wave-2 mock gates (SRC2-GATES-2).
+
+## 2026-11-07 round 57 — the cast picker becomes the design art grid
+
+**Landed (GUI integration, `hwh-editor-gui/src/app.rs` only).** A
+character-slot click no longer stages the palette entry directly: it
+opens THE DESIGN PICKER — the C's cast-screen look as an egui grid over
+the chrome canvas (the Actions…-picker precedent). One cell per ACTR
+design, CastDb order (Larry 1 … **Lilly 12** … Gus 11 … Ed 22 — the
+ticket's "Lilly design 1" corrected against the DB census), 4 columns ×
+6 rows of ~100px cells: the design's pose-0 stance icon at 2×
+(`CelResolver::pose_thumb`, the +56 icon family, NEAREST-sampled) over
+the ACTR name; the slot's current design carries the chrome's red
+selection frame (RED_RGB — the +57 band's editor-side twin), the rest a
+thin gray cell frame. A cell click stages through the CastBtn path
+verbatim (`add_cast_member` + the voice lookup + `chrome_char_sel`) and
+closes; the × closes without staging. The 22 stance icons resolve ONCE
+on first open (`design_icons`, never rebuilt — the cast DB is immutable
+at runtime, unlike the pose wells' re-resolution law); textures build
+lazily in the UI pass with the sprite 0-law (index 0 = black ink, 255
+transparent) through the realized palette. All 22 icons resolve
+(50×48-49 each; probed before wiring).
+
+New seam: `HWH_EDITOR_PICKER_PROBE=<slot>` opens the picker on the
+first frame — the GUI smoke path for a click-free capture (`screencapture`
+the popup; the `--nogui` gate cannot see egui widgets).
+
+**Gates.** `cargo test -p hwh-editor-gui`: ok; `cargo clippy -p
+hwh-editor-gui --all-targets --release`: 0 warnings; `--nogui`: OK (all
+PASS lines). Workspace: `cargo test --workspace --release` **603 passed
+/ 0 failed / 29 ignored**; `cargo clippy --workspace --all-targets
+--release`: **0 warnings**; `hwh-play demo.hhi --first-shot-check`:
+**P1 DISPATCH SELF-CHECK PASS**. Visual: the probe frame
+(`/tmp/pk.png`) shows the 4×6 grid — distinct stance art per cell, name
+labels, red frame on the slot's design, no number cells.
+
+**Next.** Wave 3 (0x10d0) + the animation band's producer still in
+flight; the picker screen's widget geometry lane owns the palette-slot
+art (the popup supersedes the 7-design reach limit it leaves behind).
