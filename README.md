@@ -28,6 +28,8 @@ The goal of this project is to keep the logic, assets, and functionality of Holl
 
 [![Watch BioClass.hhi playing through the new entirely open engine!](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.png)](https://forge.mitch.science/mitcheffendi/hwh-decompiled/raw/branch/attempt2/misc/bioclass-render.webm)
 
+Watch the current state of BioClass.hhi, played through the new, entirely open engine!
+
 ---
 
 ## 🔑 The Keygen — Fully Reversed & Live
