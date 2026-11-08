@@ -414,7 +414,7 @@ fn corpus_005_band_carries_its_own_pages_over_the_lut_windows() {
         let plane = by_tick
             .get(&tick)
             .unwrap_or_else(|| panic!("tick {tick} never surfaced"));
-        let page = hwh_logic::captions::runtime_page_at(&atlas, &lut, tick);
+        let page = hwh_logic::captions::runtime_page_at(&lut, &[], tick);
         assert_band_matches(plane, page.as_deref(), &atlas);
         match tick {
             500 | 800 | 1400 | 4000 => {
@@ -504,8 +504,7 @@ fn corpus_005_lut_binds_every_para_but_the_lossy_hawaii_transcription() {
 /// TNR-14 law (the caption face stays the frozen bioclass atlas;
 /// the comic face serves the TITLE).)
 #[test]
-fn runtime_paging_is_the_uniform_capacity_law() {
-    let font = cels_font(&hwh_assets::Assets::open(&common::repo_root()).expect("assets"));
+fn runtime_paging_is_the_chop_pagination_law() {
     let root = common::repo_root();
     let lut_text = std::fs::read_to_string(
         root.join("golden/macos9/sessions/user-corpus-captures/005-lut/durations.json"),
@@ -517,19 +516,16 @@ fn runtime_paging_is_the_uniform_capacity_law() {
     )
     .expect("parse 005 oracle");
 
-    let adv = |t: &str| t.bytes().map(hwh_assets::tnr14_adv::advance_16).sum::<i32>();
-    let pages = {
-        let assets = hwh_assets::Assets::open(&common::repo_root()).expect("assets");
-        hwh_logic::captions::runtime_pages(&cels_font(&assets), &lut)
-    };
+    let pages = hwh_logic::captions::runtime_pages(&lut, &[]);
     assert!(!pages.is_empty());
 
-    // Every derived page fits the observed single-line capacity — and the
-    // pages are the play's own text (a demo LUT string must never appear).
+    // Every derived page is one chopped speech span — within the chopper's
+    // 76-byte span cap (`speech::MAX_SPAN`) — and the pages are the play's
+    // own text (a demo LUT string must never appear).
     for p in &pages {
         assert!(
-            adv(&p.text) <= hwh_logic::captions::PAGE_MAX_ADV_16,
-            "page {:?} exceeds the observed capacity",
+            p.text.len() <= hwh_logic::speech::MAX_SPAN,
+            "page {:?} exceeds the chopper's span cap",
             p.text
         );
         assert!(
@@ -537,26 +533,38 @@ fn runtime_paging_is_the_uniform_capacity_law() {
             "a demo LUT page leaked into the runtime table"
         );
     }
-    // Pages tile each window: contiguous, half-open, no gaps or overlaps,
-    // every window covered from its start to its end (windows are
-    // disjoint, so a range filter selects exactly one row's pages).
-    for &(_, start, end, _) in &lut.segs {
+    // Pages tile each row's display window: contiguous, half-open, no gaps
+    // or overlaps. The window is the row's own [start, end) EXTENDED to the
+    // next STORED row's onset when that lies past end (the freeze law's
+    // `lut.get(i + 1)` — 005's transcription is stored reverse-chronologically,
+    // so no row extends and every window closes at its own end).
+    let real: Vec<_> = lut
+        .segs
+        .iter()
+        .filter(|&&(_, s, _, _)| s < hwh_logic::paras::ERRATA_BASE)
+        .collect();
+    for (i, &&(_, start, end, _)) in real.iter().enumerate() {
+        let window_end = real
+            .get(i + 1)
+            .map(|&&(_, s, _, _)| s)
+            .filter(|&n| n > end)
+            .unwrap_or(end);
         let mut row: Vec<_> = pages
             .iter()
-            .filter(|p| p.start >= start && p.end <= end)
+            .filter(|p| p.start >= start && p.end <= window_end)
             .collect();
         row.sort_by_key(|p| p.start);
-        assert!(!row.is_empty(), "window [{start},{end}) has no pages");
+        assert!(!row.is_empty(), "window [{start},{window_end}) has no pages");
         let mut cursor = start;
         for p in row {
             assert_eq!(p.start, cursor, "pages must tile contiguously");
             cursor = p.end;
         }
-        assert_eq!(cursor, end, "pages must cover the whole window");
+        assert_eq!(cursor, window_end, "pages must cover the whole window");
     }
 
     // Short para: one page, the whole window, the display form (normalized
-    // single spaces — "double O 4" verbatim).
+    // single spaces — "double O 5" verbatim).
     let single = pages
         .iter()
         .find(|p| p.text == "Freeze double O 5")
@@ -567,44 +575,55 @@ fn runtime_paging_is_the_uniform_capacity_law() {
         "seg 7 = 106.0–107.5 s ×30"
     );
 
-    // The long para (seg 23, [780,1410), adv 28769): 5 uniform pages, the
-    // first pinned exactly (10 of its words — the ceil-partition law),
-    // the window dividing evenly (630/5 = 126 ticks per page).
+    // The long para (seg 23, [780,1410), 347 bytes): 7 chop pages —
+    // sentence/clause tier boundaries inside the 76-byte windows — tiled
+    // byte-proportionally (round-half-up) across the window. The first,
+    // a mid page and the last pinned exactly (the restored freeze law's
+    // own spans; the former uniform word split produced 5 different
+    // pages).
     let long: Vec<_> = pages
         .iter()
         .filter(|p| p.start >= 780 && p.end <= 1410)
         .collect();
-    assert_eq!(long.len(), 5, "seg 23 wraps to 5 pages");
+    assert_eq!(long.len(), 7, "seg 23 chops into 7 speech spans");
     assert_eq!(
         long[0].text,
-        "We got word that some crazy doctor is making a new",
-        "the uniform word split's first page"
+        "We got word that some crazy doctor is making a new gun,",
+        "the chopper's first span (sentence tier at the comma-space)"
+    );
+    assert_eq!((long[0].start, long[0].end), (780, 889), "byte-proportional tile");
+    assert_eq!(
+        long[3].text,
+        "System.",
+        "the transcription's page-join 'System.' glue is its own short span"
     );
     assert_eq!(
-        (long[0].start, long[0].end),
-        (780, 906),
-        "the window divides evenly (126 ticks per page)"
+        (long[6].start, long[6].end),
+        (1349, 1410),
+        "the last page closes the window"
     );
     // The lazy per-tick lookup agrees with the table view.
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&font, &lut, 800).as_deref(),
+        hwh_logic::captions::runtime_page_at(&lut, &[], 800).as_deref(),
         Some(long[0].text.as_str())
     );
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&font, &lut, 1400).as_deref(),
-        Some(long[4].text.as_str()),
+        hwh_logic::captions::runtime_page_at(&lut, &[], 1400).as_deref(),
+        Some(long[6].text.as_str()),
         "the last page shows through its window (half-open)"
     );
     // 1410 closes seg 23 and opens seg 24's window [1410,1560) — the next
-    // para's page, never a stale one.
+    // para's page, never a stale one (no extension: the next STORED row is
+    // earlier in time, the freeze law's filter rejects it).
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&font, &lut, 1410).as_deref(),
+        hwh_logic::captions::runtime_page_at(&lut, &[], 1410).as_deref(),
         Some("Oh my, that is some powerful peice! I'm sure I could handel it.")
     );
-    // The true gaps stay bare: [0,390), [2025,2100), past the last window.
-    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 380), None);
-    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 2050), None);
-    assert_eq!(hwh_logic::captions::runtime_page_at(&font, &lut, 4300), None);
+    // The true gaps stay bare: [0,390), [2025,2100), past the last window
+    // (005 never extends — reverse-stored rows).
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, &[], 380), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, &[], 2050), None);
+    assert_eq!(hwh_logic::captions::runtime_page_at(&lut, &[], 4300), None);
 }
 
 /// The resolver's caption atlas — the same instance the draw law consumes.
@@ -695,12 +714,12 @@ fn injected_walks_leave_the_armed_gaps_bare() {
     );
     let atlas = cels_font(&Assets::open(&root).expect("assets"));
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&atlas, &base, 2140).as_deref(),
+        hwh_logic::captions::runtime_page_at(&base, &[], 2140).as_deref(),
         Some("? I thought you were still in Hawaii?"),
         "the base row [2100,2160) covers the armed gap"
     );
     assert_eq!(
-        hwh_logic::captions::runtime_page_at(&atlas, &lut, 2140).as_deref(),
+        hwh_logic::captions::runtime_page_at(&lut, &[], 2140).as_deref(),
         Some("? I thought you were still in Hawaii?"),
         "the row survives the injection — the clear-law gate is what bares it"
     );
@@ -784,7 +803,7 @@ fn injected_walks_leave_the_armed_gaps_bare() {
 
     // The armed window's band bytes are the armed page's own draw; the
     // armed gap is byte-bare (set equality — the assert_band_matches law).
-    let pages = hwh_logic::captions::pages_over_window(&atlas, &durs[0].key, 2025, 2125);
+    let pages = hwh_logic::captions::pages_over_window(&durs[0].key, 2025, 2125);
     assert_eq!(pages.len(), 1, "the short para is a single page");
     assert_band_matches(
         band.borrow().get(&2050).expect("2050 surfaced"),
@@ -957,9 +976,21 @@ fn corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut() {
     // the run windows land on golden ticks, not video-absolute ticks.
     let narrator = "Today was the day that Susan had been dreading all year.  They were supposed to dissect frogs in her biology class. However, Susan is an animal lover and believes that she should not have to participate.  Not only that, but she faints at the first sight of blood!  Unfortunately for her, this counted as 20% of their final grade, and with a C minus in the class, she cannot afford to take a zero.";
     let gary = "So Susan, are you ready to cut up Mr. Froggie?";
+    let susan = "Very funny Gary.  Not only do I think its wrong to kill these innocent animals just so I can get a real-live look at their insides, but I'm probably going to pass out or throw up before I make the first cut.";
+    let stella = "I hate to say I told you so, but.... if you had worked a little harder in this class up until now, you could stand by your beliefs and take the F.";
     let mut used = vec![false; lut.segs.len()];
     assert_eq!(lut.bind_run(narrator, &mut used), Some((0, 824)), "narrator run 0..824");
     assert_eq!(lut.bind_run(gary, &mut used), Some((968, 1060)), "Gary run 968..1060");
+    assert_eq!(lut.bind_run(susan, &mut used), Some((1122, 1514)), "Susan run 1122..1514");
+    assert_eq!(lut.bind_run(stella, &mut used), Some((1536, 1780)), "Stella run 1536..1780");
+    // The caption stream's runs (the same rows the walk records into
+    // `state.lut_runs`), in walk order.
+    let mut used = vec![false; lut.segs.len()];
+    let runs: Vec<(usize, usize)> = [narrator, gary, susan, stella]
+        .iter()
+        .filter_map(|t| lut.bind_run_rows(t, &mut used).map(|(_, rows)| rows))
+        .collect();
+    assert_eq!(runs, vec![(0, 6), (7, 8), (9, 11), (12, 13)], "the four run row ranges");
 
     let assets = Assets::open(&root).expect("assets");
     let atlas = cels_font(&assets);
@@ -972,9 +1003,10 @@ fn corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut() {
     // The acceptance probes: 50/1503 captioned (golden idx 446/1900 — tick
     // 0's first-command stamp surfaces as Command progress, never a
     // Surface frame, so its band is asserted at 50 after the identical
-    // page identity below), 900 (the on-screen-action gap 824..968) and
-    // 1520 (1514..1536) bare.
-    let surface = [50u16, 900, 1503, 1520];
+    // page identity below), 544 (golden idx 940 — the transcription-slack
+    // hold probe), 900 (the on-screen-action gap 824..968) and
+    // 1520 (1514..1536).
+    let surface = [50u16, 544, 900, 1503, 1520];
     let frames = std::cell::RefCell::new(std::collections::HashMap::<u16, Vec<u8>>::new());
     let stats = hwh_logic::dispatch::walk_play_opt(
         &play,
@@ -1041,32 +1073,67 @@ fn corpus_bioclass_paras_bind_golden_runs_over_the_click_anchored_lut() {
     );
 
     // THE CAPTION GRID: the play's own sentences over the golden windows
-    // (tick-keyed — the click offset puts them on the play clock).
-    let p0 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 0)
+    // (tick-keyed — the click offset puts them on the play clock), paged
+    // by the restored freeze law (chop spans, byte-proportional tiles)
+    // with the hold RESTRICTED to the caption stream (the bound run): the
+    // golden holds across a stream's transcription slack (528..557,
+    // golden idx 940 probed) and CLEARS at every stream end (para tails —
+    // golden clears at 826/1062/1516, each end+2).
+    let p0 = hwh_logic::captions::runtime_page_at(&lut, &runs, 0)
         .expect("tick 0 inside seg 1's window");
     assert!(
         normalize_starts(&p0, "Today was the day that Susan had been dreading"),
         "tick 0 carries seg 1's sentence, got {p0:?}"
     );
-    let p50 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 50).expect("tick 50 captioned");
+    let p50 = hwh_logic::captions::runtime_page_at(&lut, &runs, 50).expect("tick 50 captioned");
     assert_eq!(p50, p0, "tick 50 stays on seg 1's page");
-    let p1503 = hwh_logic::captions::runtime_page_at(&atlas, &lut, 1503)
+    let p544 = hwh_logic::captions::runtime_page_at(&lut, &runs, 544)
+        .expect("tick 544 captioned (golden idx 940 — the transcription-slack hold)");
+    assert!(
+        normalize_starts(&p544, "participate. Not only that, but she faints"),
+        "tick 544 carries seg 5's page through the 528..559 slack (the golden holds it), got {p544:?}"
+    );
+    let p1503 = hwh_logic::captions::runtime_page_at(&lut, &runs, 1503)
         .expect("tick 1503 inside seg 12's window (golden idx 1900)");
     assert!(
         normalize_starts(&p1503, "I'm probably going to pass out or throw up"),
         "tick 1503 carries Susan's line, got {p1503:?}"
     );
+    // THE MARQUEE DECODE (PARITY-REFREEZE pixel probes): seg 11's 113-byte
+    // line chops into TWO pages flipping directly at the byte-proportional
+    // tick 1304 (golden 1308 — the 1–3-tick capture-quantization band);
+    // the golden shows both texts verbatim.
+    let p1300 = hwh_logic::captions::runtime_page_at(&lut, &runs, 1300)
+        .expect("tick 1300 inside seg 11's first chop page");
+    assert_eq!(
+        p1300, "Not only do I think its wrong to kill these innocent animals just so I can",
+        "seg 11 page 1 is the chopper's 75-byte span (golden page verbatim)"
+    );
+    let p1310 = hwh_logic::captions::runtime_page_at(&lut, &runs, 1310)
+        .expect("tick 1310 inside seg 11's second chop page");
+    assert_eq!(
+        p1310, "get a real-live look at their insides,",
+        "seg 11 page 2 (golden flip 1308, law 1304)"
+    );
+    // THE STREAM-END CLEARS: a run's last row ends the caption stream —
+    // no invented extension past it (the golden band is bare in
+    // 824..968, 1060..1122, 1514..1536).
     assert!(
-        hwh_logic::captions::runtime_page_at(&atlas, &lut, 900).is_none(),
-        "tick 900 is the golden on-screen-action gap (824..968)"
+        hwh_logic::captions::runtime_page_at(&lut, &runs, 900).is_none(),
+        "tick 900: seg 7 ends its stream at 824 — the golden action gap stays bare"
     );
     assert!(
-        hwh_logic::captions::runtime_page_at(&atlas, &lut, 1520).is_none(),
-        "tick 1520 is the 1514..1536 gap"
+        hwh_logic::captions::runtime_page_at(&lut, &runs, 1520).is_none(),
+        "tick 1520: seg 12 ends its stream at 1514 — the golden gap stays bare"
+    );
+    assert!(
+        hwh_logic::captions::runtime_page_at(&lut, &runs, 1790).is_none(),
+        "past the last run's end the band is bare (no invented windows)"
     );
     // The band bytes on the surfaced frames are the pages' own draws.
     let band = |t: u16| frames.borrow().get(&t).cloned();
     assert_band_matches(&band(50).expect("tick 50 surfaced"), Some(p50.as_str()), &atlas);
+    assert_band_matches(&band(544).expect("tick 544 surfaced"), Some(p544.as_str()), &atlas);
     assert_band_matches(&band(1503).expect("tick 1503 surfaced"), Some(p1503.as_str()), &atlas);
     assert_band_matches(&band(900).expect("tick 900 surfaced"), None, &atlas);
     assert!(stats.ticks_monotonic, "the walk stays monotonic");

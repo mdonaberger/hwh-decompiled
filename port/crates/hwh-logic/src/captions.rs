@@ -1,10 +1,9 @@
 // law: the DEMO CAPTION page table (readout 002 §2 + the ticket-003
-// re-measure's full frame-read) — the op-5 caption SURFACES observed in the
-// golden capture, embedded as data. v0 uses the OBSERVED pages verbatim;
-// the paging LAW (when a para wraps, which words per page) is audio-driven
-// (SVTTS word timing) and NOT derivable from the 2 fps/event-driven capture
-// — [VERIFY], an open law; per-para uniform or derived paging must never
-// replace the LUT until that evidence exists.
+// re-measure's full frame-read) — the op-5 caption SURFACES observed in
+// the golden capture, embedded as data. v0 uses the OBSERVED pages
+// verbatim; the demo pages stay the ONLY demo source (the runtime paging
+// law below — now the decoded chop law, PARITY-REFREEZE round 81 — never
+// applies to the demo walk).
 //
 // Windows are half-open golden-tick windows [start, end), pinned to the
 // FIRST capture frame showing each page (the capture is event-driven, so
@@ -31,8 +30,6 @@
 //   * the table now runs to the demo's last caption (3135, "He makes me
 //     so mad!"), which the 44-pair window never reached.
 #![allow(dead_code)]
-
-use hwh_assets::GlyphAtlas;
 
 /// One observed caption page: golden-tick window [start, end) + text.
 struct Page {
@@ -122,29 +119,33 @@ pub fn all_pages() -> impl Iterator<Item = &'static str> {
 // of the 005 video; the surface was gated off because no page source
 // existed for non-demo plays).
 //
-// Paging is [VERIFY] (the same open law as the module header): the real
-// paging is audio-driven (SVTTS word timing), not derivable from the
-// measured windows. The declared fallback is a UNIFORM word split: a para
-// whose single line would exceed the widest OBSERVED demo page wraps into
-// as few near-equal word pages as fit the capacity, and a multi-page
-// para's window is divided evenly on the integer lattice (half-open, no
-// gaps, no overlaps). Never applied to the demo walk — `page_at` above is
-// LUT-only there.
-
-/// Page capacity: the natural TNR-14 advance (1/16 px) of the widest
-/// OBSERVED demo page — 7068 = 441.8 px, school P14 ("You should know! You
-/// stole Lilly! You are my friend, why would you do that?"; the
-/// advance-table corroboration of captions.rs's LUT header). KEPT under
-/// the wave-2 face swap: it is the only MEASURED band-fit bound (the
-/// centered draw keeps its observed margins, (640 − 441.8)/2 ≈ 99 px),
-/// while comic pages render narrower than the band allows (the 10px
-/// comic advances measure ~0.77× TNR-14 on the demo corpus — seg 23:
-/// 22028 vs 28769) — conservative, never overflowing. The
-/// capacity math itself now sums the ATLAS-CARRIED advances
-/// (`GlyphAtlas::advance_16`) — the same table the draw advances by.
-/// Re-deriving the capacity from comic-ink measurements is an owner-
-/// visible [VERIFY] follow-up, not part of the swap.
-pub const PAGE_MAX_ADV_16: i32 = 7068;
+// Paging law (PARITY-REFREEZE round 81 — decoded, no longer [VERIFY]): the
+// real paging is the MAIN16 speech-span chopper, not audio word timing at
+// the page level. The freeze engine (recomp play_hhi @ 2b0987ef,
+// `paginate_segment`) displayed ONE PAGE PER CHOPPED SPEECH SPAN
+// (`FUN_1158_39be` → WordReplace → chop `FUN_1158_3c10`, 76-byte span cap,
+// tier order \r / sentence / clause / word) and posted one cue per span;
+// golden pixel probes confirm it (PARITY-REFREEZE readout): bioclass seg 11
+// (113 bytes) shows BOTH pages with a direct flip at golden tick 1308
+// (page 1 = "…just so I can", page 2 = "get a real-live look at their
+// insides,"), and the golden never blanks between consecutive segment
+// pages — a segment's display window extends to the NEXT segment's onset
+// (the transcriber's `end` is that onset minus the quantization; the
+// "marquee" the oracle notes describe is these successive chop pages
+// flipping directly, no horizontal scroll, no fade — pixel-verified).
+// Multi-span rows tile the extended window proportionally by span byte
+// length, round-half-up (`2*window*cum + total) / (2*total)`) — the
+// measured flip lands within the 1–3-tick capture-quantization band
+// (golden 1308 ↔ law 1304–1305). The hold is RESTRICTED TO THE BOUND RUN
+// (the walk's `bind_run_rows` ranges, `state.lut_runs`): the golden
+// CLEARS the band at every caption-stream end — para tails (pixel-probed
+// ×3: 826, 1062, 1516, each end+2) — and holds only across a stream's own
+// transcription slack (528..557 probed held); the freeze engine extended
+// across the flat LUT instead and carried the stale-gap residual in its
+// pins. The one residual this law still carries: the op-13 BEAT inside
+// bioclass para 4 (the golden clears at 1634 between Gary's and Mr.
+// Sternwell's sentences) — a stream break the flat rows cannot see; the
+// freeze pin carries it too.
 
 /// One runtime caption page: half-open tick window [start, end) + the para
 /// text as displayed (whitespace-normalized — `paras::normalize_para_text`,
@@ -156,92 +157,75 @@ pub struct RuntimePage {
     pub text: String,
 }
 
-/// Advance sum of `text` in 1/16 px under the DRAW law — the ATLAS-CARRIED
-/// hmtx table (`GlyphAtlas::advance_16`; wave-2: `hwh_host::draw_caption`
-/// advances by the same table, so capacity and pen can never disagree).
-fn ink_adv_16(_atlas: &GlyphAtlas, text: &str) -> i32 {
-    // THE CAPTION PEN LAW (owner 2026-11-07: the caption/text face is the
-    // serif font.bin, "related to Times"): the natural TNR-14 table —
-    // font.bin's carved advances stay [VERIFY]-only (glyph_atlas header),
-    // and `draw_caption` advances by the same table, so capacity and pen
-    // can never disagree.
-    text.bytes().map(hwh_assets::tnr14_adv::advance_16).sum()
-}
+/// Page capacity datum: the natural TNR-14 advance (1/16 px) of the widest
+/// OBSERVED demo page — 7068 = 441.8 px, school P14 ("You should know! You
+/// stole Lilly! You are my friend, why would you do that?"). KEPT as the
+/// measured band-fit reference (the LUT header cites it); the runtime
+/// paging no longer derives from it — the chopper's 76-byte span cap
+/// (`speech::MAX_SPAN`) is the band-fit mechanism, the same spans the
+/// original's own caption pages carry (the golden renders them in-band by
+/// construction).
+pub const PAGE_MAX_ADV_16: i32 = 7068;
 
-/// Split `text` into `k` contiguous near-equal WORD chunks (the uniform
-/// law: page i takes words `[i·nw/k, (i+1)·nw/k)`; word counts differ by
-/// at most one, the remainder spread across the first pages).
-fn split_words_uniform(text: &str, k: usize) -> Vec<String> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let n = words.len();
-    let mut pages = Vec::with_capacity(k);
-    let mut lo = 0usize;
-    for i in 0..k {
-        // ceil-partition with the remainder on the earliest pages
-        let hi = ((i + 1) * n).div_ceil(k);
-        if lo >= n {
-            pages.push(String::new());
-        } else {
-            pages.push(words[lo..hi.min(n)].join(" "));
-        }
-        lo = hi;
-    }
-    pages
-}
-
-/// Page one para's text: a single page when it fits the observed capacity,
-/// else the fewest near-equal word pages where EVERY page fits
-/// (`PAGE_MAX_ADV_16`; one extra page per round until the split fits —
-/// terminates because k = word count puts at most one word per page).
-fn page_texts(atlas: &GlyphAtlas, text: &str) -> Vec<String> {
-    if ink_adv_16(atlas, text) <= PAGE_MAX_ADV_16 {
-        return vec![text.to_string()];
-    }
-    let words = text.split_whitespace().count();
-    let mut k = ((ink_adv_16(atlas, text) as i64 + PAGE_MAX_ADV_16 as i64 - 1)
-        / PAGE_MAX_ADV_16 as i64) as usize;
-    loop {
-        let pages = split_words_uniform(text, k);
-        if pages.iter().all(|p| ink_adv_16(atlas, p) <= PAGE_MAX_ADV_16) || k >= words {
-            return pages;
-        }
-        k += 1;
-    }
-}
-
-/// Page one LUT row: the row's para text paged, its window [start, end)
-/// divided EVENLY across the pages on the integer lattice (page i of k
-/// owns `[start + total·i/k, start + total·(i+1)/k)` — contiguous,
-/// half-open; [VERIFY] the uniform-window fallback, audio-driven in the
-/// real engine).
-fn pages_of_row(atlas: &GlyphAtlas, text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
+/// Page one LUT row (the freeze `paginate_segment` law): the row text
+/// chopped into speech spans (`speech::chop`, [`speech::MAX_SPAN`]), the
+/// display window extending to `next_onset` when it lies past `end` (the
+/// hold law — the golden never blanks between consecutive segment pages),
+/// multi-span rows tiling that window proportionally by span byte length
+/// (round-half-up), the last page closing the window. A degenerate row
+/// (`end <= start`) binds no pages — the freeze's
+/// `end_tick > start_tick` filter. `next_onset` = the following row's
+/// visual onset (`None` for the last row: its page ends at `end`).
+fn pages_of_row(text: &str, start: u16, end: u16, next_onset: Option<u16>) -> Vec<RuntimePage> {
     // An empty row (a durations segment with no text) binds NO caption —
     // `Some("")` would draw nothing anyway; None is the honest state.
-    if text.is_empty() {
+    if text.is_empty() || end <= start {
         return Vec::new();
     }
-    let pages = page_texts(atlas, text);
-    let k = pages.len() as i64;
-    let total = (end as i64) - (start as i64);
+    let window_end = next_onset.filter(|&n| n > end).unwrap_or(end) as i64;
+    let start_i = start as i64;
+    let spans = crate::speech::chop(text.as_bytes(), crate::speech::MAX_SPAN);
+    if spans.len() <= 1 {
+        return vec![RuntimePage {
+            start,
+            end: window_end as u16,
+            text: text.to_string(),
+        }];
+    }
+    // round-half-up(window · cum / total); the last page closes the window.
+    let window = window_end.max(start_i) - start_i;
+    let total: i64 = spans.iter().map(|&(s, e)| (e - s) as i64).sum();
+    let bytes = text.as_bytes();
+    let mut pages = Vec::with_capacity(spans.len());
+    let mut cum = 0i64;
+    let mut prev = start;
+    for (k, &(s, e)) in spans.iter().enumerate() {
+        cum += (e - s) as i64;
+        let b = if k + 1 == spans.len() {
+            window_end as u16
+        } else {
+            (start_i + (2 * window * cum + total) / (2 * total)) as u16
+        };
+        pages.push(RuntimePage {
+            start: prev,
+            end: b,
+            text: String::from_utf8_lossy(&bytes[s..e]).trim().to_string(),
+        });
+        prev = b;
+    }
     pages
-        .into_iter()
-        .enumerate()
-        .map(|(i, text)| RuntimePage {
-            start: (start as i64 + total * i as i64 / k) as u16,
-            end: (start as i64 + total * (i as i64 + 1) / k) as u16,
-            text,
-        })
-        .collect()
 }
 
 /// Page one para over an EXECUTED window (ticket A1): the walk arms this
 /// for the paras the runtime-LUT page paths cannot draw — INJECTED paras
 /// (marker rows never match real ticks), FLOORED paras (no row at all)
-/// and STAGE DIRECTIONS (markered rows that never speak). The law is the
-/// LUT-row law verbatim ([`pages_of_row`]): the para text paged by the
-/// uniform split, the window divided evenly on the integer lattice.
-pub fn pages_over_window(atlas: &GlyphAtlas, text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
-    pages_of_row(atlas, text, start, end)
+/// and STAGE DIRECTIONS (markered rows that never speak). The split law is
+/// the LUT-row law verbatim ([`pages_of_row`]) — chop spans tiled
+/// proportionally across the executed window; no onset extension (the
+/// armed window is the para's own executed ticks, the wave-2 clear law
+/// keeps inter-para gaps bare under injection).
+pub fn pages_over_window(text: &str, start: u16, end: u16) -> Vec<RuntimePage> {
+    pages_of_row(text, start, end, None)
 }
 
 /// The play's own caption pages over the oracle's windows (each row's key
@@ -249,37 +233,75 @@ pub fn pages_over_window(atlas: &GlyphAtlas, text: &str, start: u16, end: u16) -
 /// nothing). Test/verification view of exactly what [`runtime_page_at`]
 /// draws. Sentinel-band rows (the injection/errata markers, paras.rs) are
 /// skipped — they are never caption rows (the [`runtime_page_at`] law).
-pub fn runtime_pages(atlas: &GlyphAtlas, lut: &crate::paras::RuntimeWindows) -> Vec<RuntimePage> {
-    let mut out = Vec::new();
-    for &(_, start, end, ref key) in lut
+/// Each row's display window extends to the NEXT stored row's onset while
+/// the row has a successor INSIDE ITS BOUND RUN (`runs` — the walk's
+/// `bind_run_rows` ranges, `state.lut_runs`); a run's last row (and any
+/// run-less row) ends at its own `end` — the golden clears at every
+/// caption-stream end.
+pub fn runtime_pages(lut: &crate::paras::RuntimeWindows, runs: &[(usize, usize)]) -> Vec<RuntimePage> {
+    let real: Vec<&(usize, u16, u16, String)> = lut
         .segs
         .iter()
         .filter(|&&(_, s, _, _)| s < crate::paras::ERRATA_BASE)
-    {
-        out.extend(pages_of_row(atlas, key, start, end));
+        .collect();
+    let mut out = Vec::new();
+    for (i, &&(_, start, end, ref key)) in real.iter().enumerate() {
+        let next_onset = real.get(i + 1).map(|&&(_, s, _, _)| s);
+        let extends = in_run(runs, i).is_some_and(|(_, hi)| i < hi);
+        out.extend(pages_of_row(
+            key,
+            start,
+            end,
+            if extends { next_onset } else { None },
+        ));
     }
     out
 }
 
-/// The runtime caption page active at `tick` — computed lazily (only the
-/// covering LUT row is paged; the draw runs per frame). The page is FOUND
-/// on the same lattice [`pages_of_row`] lays down, so this and
-/// [`runtime_pages`] can never disagree. Gaps between windows draw no
-/// caption, exactly like the demo LUT law. Sentinel-band rows (starts at
-/// or above [`ERRATA_BASE`] — the injection markers at MARKER_BASE sit
-/// above even that) are structurally unmatchable: a marker window is a
-/// binding identity for the walk, never a caption source (wave-2).
+/// The run `(lo, hi)` containing row `i`, if any (`runs` is walk-order
+/// `(lo_row, hi_row)` pairs, non-overlapping).
+fn in_run(runs: &[(usize, usize)], i: usize) -> Option<(usize, usize)> {
+    runs.iter().copied().find(|&(lo, hi)| lo <= i && i <= hi)
+}
+
+/// The runtime caption page active at `tick` — computed lazily (the draw
+/// runs per frame). The lookup walks `segs` in STORED order — exactly
+/// [`runtime_pages`]' iteration — paging each row with its next stored
+/// row's onset when the row continues INSIDE its bound run (`runs`, the
+/// walk's `state.lut_runs`; the freeze law's `lut.get(i + 1)` restricted
+/// to the caption stream — a reverse-ordered transcription never extends,
+/// and a run's last row never extends) and returning the first page whose
+/// window covers `tick`. Intra-run slack ticks carry the previous row's
+/// held page (the golden holds them — probed at golden idx 940); a stream
+/// end — every run tail — clears (the golden clears at para tails ×3,
+/// pixel-probed; the op-13 beat inside bioclass para 4 stays the pin's
+/// carried residual). Sentinel-band rows (starts at or above
+/// [`ERRATA_BASE`] — the injection markers at MARKER_BASE sit above even
+/// that) are structurally unmatchable: a marker window is a binding
+/// identity for the walk, never a caption source (wave-2).
 pub fn runtime_page_at(
-    atlas: &GlyphAtlas,
     lut: &crate::paras::RuntimeWindows,
+    runs: &[(usize, usize)],
     tick: u16,
 ) -> Option<String> {
-    let &(_, start, end, ref key) = lut
+    let real: Vec<&(usize, u16, u16, String)> = lut
         .segs
         .iter()
-        .find(|&&(_, s, e, _)| tick >= s && tick < e && s < crate::paras::ERRATA_BASE)?;
-    pages_of_row(atlas, key, start, end)
-        .into_iter()
-        .find(|p| tick >= p.start && tick < p.end)
-        .map(|p| p.text)
+        .filter(|&&(_, s, _, _)| s < crate::paras::ERRATA_BASE)
+        .collect();
+    for (i, &&(_, start, end, ref key)) in real.iter().enumerate() {
+        let extends = in_run(runs, i).is_some_and(|(_, hi)| i < hi);
+        let next_onset = if extends {
+            real.get(i + 1).map(|&&(_, s, _, _)| s)
+        } else {
+            None
+        };
+        if let Some(page) = pages_of_row(key, start, end, next_onset)
+            .into_iter()
+            .find(|p| tick >= p.start && tick < p.end)
+        {
+            return Some(page.text);
+        }
+    }
+    None
 }

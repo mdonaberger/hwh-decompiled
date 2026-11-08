@@ -33,6 +33,7 @@ pub mod roll;
 pub mod roster;
 pub mod script_exec;
 pub mod selector;
+pub mod speech;
 pub mod state;
 pub mod thing_vm;
 pub mod textlist;

@@ -466,8 +466,9 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
     // audio-driven, so the pages bind to the EXECUTED windows instead);
     // (2) a walk carrying the play's own runtime oracle (`para_lut`, ZERO
     // injected rows) draws the play's OWN para text over the oracle's
-    // measured windows (`captions::runtime_page_at` — the uniform paging
-    // fallback, [VERIFY] audio-driven law, captions.rs). WAVE-2: this arm
+    // measured windows (`captions::runtime_page_at` — the restored freeze
+    // paging law: chop spans, byte-proportional tiles, hold-to-next-onset;
+    // captions.rs + PARITY-REFREEZE). WAVE-2: this arm
     // is GATED on `injected.is_empty()` — under real-speech injection the
     // armed pages are the SOLE caption source. Without the gate the
     // tick-keyed arm paints any base row covering an armed gap: bioclass's
@@ -505,13 +506,10 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             // armed pages. Demo + plain-LUT walks never change arms
             // (byte-identical — the zero-delta gate). No atlas, no
             // caption: nothing would draw it anyway (compose stage 7).
-            Some(lut) if lut.injected.is_empty() => cels
-                .font
-                .as_ref()
-                .and_then(|atlas| {
-                    crate::captions::runtime_page_at(atlas, lut, state.last_tick)
-                })
-                .map(|text| hwh_host::CaptionLine { text }),
+            Some(lut) if lut.injected.is_empty() && cels.font.is_some() => {
+                crate::captions::runtime_page_at(lut, &state.lut_runs, state.last_tick)
+                    .map(|text| hwh_host::CaptionLine { text })
+            }
             // Injected walk: armed pages only — never a base LUT row.
             Some(_) => None,
             None if state.captions_enabled => {
@@ -695,7 +693,6 @@ fn arm_after_text_crossing(
     state: &mut EngineState,
     line_text: &Option<(usize, String)>,
     bound_floor: Option<u16>,
-    font: Option<&hwh_assets::GlyphAtlas>,
     mouth_tables: &mut Vec<MouthTableRec>,
 ) {
     let has_injections = state
@@ -784,15 +781,15 @@ fn arm_after_text_crossing(
         }
     }
     // (b) THE CAPTION PAGES: the para's own text over its executed window
-    // (paged by the ATLAS-CARRIED advances — the draw law; wave-2: under
+    // (paged by the restored chop law — the draw law; wave-2: under
     // injection these are the SOLE caption source, the clear law).
     if has_injections && (injected || direction || floored) {
-        if let (Some(w), Some(atlas)) = (timeline.line_display_window(), font) {
+        if let Some(w) = timeline.line_display_window() {
             let key = crate::paras::normalize_para_text(text);
             if !key.is_empty() && w.1 > w.0 {
-                state.caption_pages.extend(crate::captions::pages_over_window(
-                    atlas, &key, w.0, w.1,
-                ));
+                state
+                    .caption_pages
+                    .extend(crate::captions::pages_over_window(&key, w.0, w.1));
             }
         }
     }
@@ -1110,17 +1107,49 @@ pub fn walk_play_opt(
             // exactly once here; the bind block below reuses the result.
             let (pre_resolved, pre_run): (Option<(u16, u16)>, bool) = match &line_text {
                 Some((_, text)) => {
-                    let r = match (state.para_lut.as_ref(), lut_used.as_mut()) {
-                        (Some(lut), Some(used)) => match lut.find(text) {
-                            Some(w) => (Some(w), false),
-                            None => match lut.bind_run(text, used) {
-                                Some(w) => (Some(w), true),
-                                None => (None, false),
+                    // (window, was_run_bind, run rows)
+                    type RunResolve = (Option<(u16, u16)>, bool, Option<(usize, usize)>);
+                    let r: RunResolve = match (state.para_lut.as_ref(), lut_used.as_mut()) {
+                            (Some(lut), Some(used)) => match lut.find(text) {
+                                Some(w) => (Some(w), false, None),
+                                None => match lut.bind_run_rows(text, used) {
+                                    Some((w, rows)) => (Some(w), true, Some(rows)),
+                                    None => (None, false, None),
+                                },
                             },
-                        },
-                        (Some(lut), None) => (lut.find(text), false),
-                        _ => (None, false),
-                    };
+                            (Some(lut), None) => (lut.find(text), false, None),
+                            _ => (None, false, None),
+                        };
+                    // PARITY-REFREEZE: record the run's ROW range for the
+                    // caption stream (holds inside the run, clear at the
+                    // run tail — `captions::runtime_page_at`). The exact
+                    // bind arm records nothing (a single-row stream never
+                    // extends; 005/demo gates stay byte-identical).
+                    // THE OP-13 BEAT LAW (PARITY-REFREEZE pixel probes): a
+                    // beat inside the para's text ends the caption's first
+                    // sub-stream there — the golden clears at the pre-beat
+                    // rows' end (bioclass para 4: the beat between "I hate
+                    // to say I told you so, but...." and "if you had
+                    // worked…", cleared at 1634 = the pre-beat row's end
+                    // +2). Split position: the beat's offset in the para's
+                    // attached text — the exact `para_texts` coordinates
+                    // (op-17 renders inline, every other mid-para command
+                    // joins with one space) — matched against the run's
+                    // row keys; a beat that does not land on a row
+                    // boundary (mid-row) cannot split at row granularity
+                    // and keeps the single stream.
+                    if let (Some(lut), Some((lo, hi))) = (state.para_lut.as_ref(), r.2) {
+                        if hi < lut.segs.len() {
+                            let split = beat_split_row(lut, &segs[si0..le], lo, hi);
+                            match split {
+                                Some(j) => {
+                                    state.lut_runs.push((lo, j));
+                                    state.lut_runs.push((j + 1, hi));
+                                }
+                                None => state.lut_runs.push((lo, hi)),
+                            }
+                        }
+                    }
                     (
                         r.0.or_else(|| {
                             crate::paras::para_window(text).map(|w| (w.start, w.end))
@@ -1253,7 +1282,6 @@ pub fn walk_play_opt(
                                 &mut state,
                                 &line_text,
                                 bound_floor,
-                                cels.font.as_ref(),
                                 &mut mouth_tables,
                             );
                         }

@@ -527,6 +527,16 @@ pub struct EngineState {
     /// set it takes precedence over the baked demo table at the op-7
     /// binding (absent-SVTTS LUT replay, `paras::RuntimeWindows`).
     pub para_lut: Option<crate::paras::RuntimeWindows>,
+    /// The walk's bound RUN row ranges `(lo_row, hi_row)` into
+    /// `para_lut.segs`, in walk order (PARITY-REFREEZE: the caption
+    /// stream's membership). A run-bound para holds its caption pages
+    /// across the rows' transcription slack INSIDE the run and CLEARS at
+    /// the run's last row end (the golden clears at every caption-stream
+    /// end — para tails — pixel-probed ×3; exact-bound paras are their own
+    /// single-row stream and never extend). Recorded at the pre-begin
+    /// resolve (the bind consumes `used` exactly once there), reset per
+    /// walk with the state.
+    pub lut_runs: Vec<(usize, usize)>,
     /// The op-5 caption page surface (the DEMO page LUT, `captions::page_at`)
     /// is demo-corpus data: non-demo plays have no page transcription, so
     /// the walk disables the surface rather than drawing wrong content
@@ -539,7 +549,8 @@ pub struct EngineState {
     /// (no table row at all) and STAGE DIRECTIONS (their row was markered
     /// by the injection builder even though the direction never speaks).
     /// Each para's text pages over ITS EXECUTED window
-    /// ([`captions::pages_over_window`] — the uniform paging law). WAVE-2
+    /// ([`captions::pages_over_window`] — the restored chop paging law).
+    /// WAVE-2
     /// CLEAR LAW: under injection these pages are the caption source —
     /// the dispatch gates the runtime-LUT arm on `injected.is_empty()`,
     /// so a base row can never paint an armed gap (the bioclass

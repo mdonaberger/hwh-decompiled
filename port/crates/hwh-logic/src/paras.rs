@@ -639,6 +639,18 @@ impl RuntimeWindows {
     /// Returns None (the caller floors) when no anchor matches or the run
     /// window is empty. `used` must be `segs.len()` long (debug-checked).
     pub fn bind_run(&self, para_text: &str, used: &mut [bool]) -> Option<(u16, u16)> {
+        self.bind_run_rows(para_text, used).map(|(w, _)| w)
+    }
+
+    /// [`bind_run`] with the bound ROW range `(lo_row, hi_row)` — the
+    /// caption pager's run membership (holds run INSIDE a bound run; the
+    /// run's last row ends the caption stream — the golden clears at every
+    /// caption-stream end, PARITY-REFREEZE pixel probes).
+    pub fn bind_run_rows(
+        &self,
+        para_text: &str,
+        used: &mut [bool],
+    ) -> Option<((u16, u16), (usize, usize))> {
         debug_assert_eq!(used.len(), self.segs.len(), "run-binding used[] size");
         let para_norm = normalize_para_text(para_text);
         if para_norm.is_empty() {
@@ -665,7 +677,7 @@ impl RuntimeWindows {
         }
         used[anchor..=last].fill(true);
         let (lo, hi) = (self.segs[anchor].1, self.segs[last].2);
-        (hi > lo).then_some((lo, hi))
+        (hi > lo).then_some(((lo, hi), (anchor, last)))
     }
 
     /// The shortest window length in this oracle — the play's own pace
