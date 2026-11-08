@@ -52,8 +52,10 @@
 //!   variants added for this band are listed at the `Obj` extension
 //!   block below);
 //! * foreign bands are the C's own externs: one [`CoreSys`] trait
-//!   carrying their names and contracts as the call sites pin them.
-//!   Unpinned stays `[VERIFY]`; the APIVTBL (ds:[0x4f0c]) slots are the
+//!   carrying their names and contracts as the call sites pin them —
+//!   every former `[VERIFY]` site in this module is byte-resolved
+//!   (round 83, the MAIN16 seg27/HH16 seg5 NE decode); the APIVTBL
+//!   (ds:[0x4f0c]) slots are the
 //!   decoded w60-popup family (CREATE +0x230 … COMMIT-QUERY +0x254).
 #![allow(dead_code)]
 
@@ -202,9 +204,11 @@ pub fn far_ptr(p: Far) -> FarPtr {
 }
 
 /// The C's frame-slot far value `ss:[bp-off]` (the trio/Build/Format
-/// construct MenuEntry objects on the stack at [bp-0x12]…[bp-0x42];
-/// the port carries the bp-relative offset as the far value — the
-/// segment half is the SS fixup, unmodeled [VERIFY seg]).
+/// construct MenuEntry objects on the stack at [bp-0x12]…[bp-0x42]).
+/// Round 83: the segment half is the SS REGISTER pushed (`16` push ss;
+/// MAIN16 0x10d0:0x0070/0x0088/0x00b4 `push ss; lea ax,[bp-0x12]`) —
+/// a runtime register, NOT a fixup; the port's offset-only far value
+/// is the faithful static model and the "[VERIFY seg]" row closes.
 pub fn bp_slot(off: u16) -> FarPtr {
     FarPtr(0u16.wrapping_sub(off) as u32)
 }
@@ -301,8 +305,13 @@ impl MenuEntryNode {
 
 /// The GA025C pose-class node (0x26 bytes — the verb-list pose: +0
 /// stamp seg27:0x0467, +6 = 0xe, +8 = 0xd, +0x16 the embedded text
-/// list the TextListInit/ListAppendStr/EntryRelease law fills). The
-/// layout beyond the stamped cells is the ctor's domain [VERIFY].
+/// list the TextListInit/ListAppendStr/EntryRelease law fills).
+/// Round 83 (the 0x25c-0x36b decode): the ctor stores ONLY +0/+2
+/// (the stamp pair, +2 = the 0x45f seg27 fixup), +6, +8 and the
+/// +0x16 list block (init + the flag-gated DGROUP label appends
+/// 0x1e5c/0x1e7d/0x1eb5/0x1efc/0x1f52) — every other cell of the
+/// 0x26 allocation is NEVER written by the band (no memset; the
+/// "ctor's domain" [VERIFY] row closes: the gaps stay New-garbage).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Pose26 {
     /// +0x00 — the stamp (0x0467 = `&PoseClassMethods[2]`); create +
@@ -630,12 +639,15 @@ pub trait CoreSys {
     /// 0x1930-class; the list is the node's interior +5 header).
     fn ref_array_append(&mut self, list: FarPtr, entry: FarPtr);
     /// seg5(FUN_1020):0x0aa1 RefArrayRemoveAt(node+5, 0L) → the removed
-    /// entry (MCD1968 0x19a0). The C hands the interior RefArrayBase at
-    /// node+5; the drain law consumes the port's own node — the port
-    /// carries the node reference so the header's +9 count cell stays
-    /// the single observable (the mock applies the band's pop-and-
-    /// decrement contract; the C's cell semantics beyond count are the
-    /// ref-array band's own, [VERIFY]).
+    /// entry (MCD1968 0x19a0). Round 83 (the HH16 1020:0aa1-0xb00
+    /// decode): the fn is the ds:0x5648-headed list UNLINK — the
+    /// flag-helper gate (push cs; call; `or al,al` → je skip), then
+    /// the link swap: node+0 = head ([0x5648]), node+4 = head's +4,
+    /// head's +4.far = node, head = node (`les [0x5648]` twice) — NO
+    /// index param (the far arg only) and NO count store in the span
+    /// (the +9 decrement lives at the caller's drain). The "cell
+    /// semantics beyond count" [VERIFY] row closes on these bytes; the
+    /// port keeps the node-reference + count-cell contract.
     fn ref_array_remove_at(&mut self, node: &mut PoseNode, idx: i32) -> FarPtr;
     /// seg48(FUN_11b0):0x030b TallyFree(entryOff, entrySeg, 0) — the
     /// 3-word form; the WORD return is zero-extended INTO the live
@@ -704,8 +716,11 @@ pub trait CoreSys {
 /// The band's machine: the `ss:[0x10]` live-object count, the far heap,
 /// and the DGROUP cell VALUES the band pushes directly. The cell
 /// defaults are the cell-ADDRESS pair placeholders (the actor.rs
-/// WORLD_PAIR precedent) — the runtime values init outside the band
-/// [VERIFY].
+/// WORLD_PAIR precedent). Round 83: the MAIN16 DGROUP image (data
+/// seg 57, 0x5196 B) has ss:[0x10] AND ds:[0x4f4c..0x4f54] ZERO at
+/// load — the "[VERIFY] runtime values init outside the band" row
+/// closes: load-time zero, the nonzero values are runtime-written
+/// (the w60 popup family's CREATE path).
 pub struct Machine<H: CoreSys> {
     pub sys: H,
     /// DGROUP 0x10 — the live-object count (the ctor/dtor gInstCount
@@ -777,8 +792,12 @@ pub fn menu_entry_ctor<H: CoreSys>(
         m.sys.entry_base_ctor(np, thing, 4, color_index() as i32);
         if let Some(n) = m.heap.menunode_mut(h) {
             // The EntryBaseCtor law stores the thing far at +0x44 (the
-            // GC0CDA header states it; the base region +0x04..+0x17
-            // stays the ctor's domain [VERIFY]).
+            // GC0CDA header states it). Round 83 (0x06d8-0x0759): the
+            // ctor's writes are +0/+2 (the 0xddc/0xdd4 stamp pair),
+            // +0x18/+0x1a (the 0xe38/0xdd4 tag2 pair), +0x48 (w48) and
+            // the seg9:0x9ac base call — the +0x04..+0x17 region is
+            // NEVER stored by the band (the "ctor's domain" [VERIFY]
+            // row closes: New-garbage, no memset).
             n.set_thing(thing);
             n.stamp(); // 0x0723-0x0730 (method first, [2] = 0x0ddc)
             n.stamp2(); // 0x0731-0x073f ([25] = 0x0e38)
@@ -1230,8 +1249,12 @@ pub fn menu_entry_dup<H: CoreSys>(
             }
         }
         None => {
-            // r == 0: the C's store lands at 0x0000:0x0048 — a dead far
-            // store the port records as documented [VERIFY].
+            // r == 0: UNREACHABLE in the C (round 83, 0x0871-0x090d):
+            // the null arm exits at 0x08a7 (`je 0x5e` → the 0x08cf
+            // return) BEFORE the 0x0903 `mov es:[bx+0x48], ax` store —
+            // the 0x0000:0x0048 landing the render implied never
+            // happens; the port keeps the no-op arm for the alloc-fail
+            // path symmetry.
         }
     }
     r // return r (0x0907/0x090a; the park tail 0x090d is the EH cell)

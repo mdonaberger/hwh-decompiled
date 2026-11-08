@@ -100,7 +100,7 @@ pub fn empty_text() -> TextList {
     }
 }
 
-use hwh_logic::actor::{Actor, Buf54, Buffer, CastRow, CellRec, ErrRec, Far, FarList, FmtBuf, MenuCell, Obj, Pair14, Rec36, Rec48, ScanFields, ScanHead, Scene, Scratch, Script, Sel, Sprite46, Sys, TextRec, VtHead};
+use hwh_logic::actor::{Actor, Buf57, Buffer, CastRow, CellRec, ErrRec, Far, FarList, FmtBuf, MenuCell, Obj, Pair14, Rec36, Rec48, RowScan, ScanFields, ScanHead, Scene, Scratch, Script, Sel, Sprite46, Sys, TextRec, VtHead};
 
 /// The recording mock of `Sys` (generator: /tmp/gen_mocks.py).
 /// Every method pushes a canonical `name(args)` record, then hands out
@@ -142,9 +142,9 @@ pub struct MockSys {
     pub ret_scan_fields: VecDeque<ScanFields>,
     pub ret_scan_fmt: VecDeque<u16>,
     pub ret_scan_head: VecDeque<ScanHead>,
-    pub ret_scan_row: VecDeque<u16>,
+    pub ret_scan_row: VecDeque<RowScan>,
+    pub ret_scan_row_status: VecDeque<u16>,
     pub ret_scene_handle_pair: VecDeque<FarPtr>,
-    pub ret_sprite_class_id: VecDeque<i16>,
     pub ret_str_ctor: VecDeque<u16>,
     pub ret_token_put: VecDeque<FarPtr>,
     pub ret_wave_kind: VecDeque<u16>,
@@ -225,9 +225,18 @@ fn scan_head(&mut self, fmt: u16, base: FarPtr) -> ScanHead {
     next(&mut self.ret_scan_head)
 }
 
-fn scan_row(&mut self, fmt: u16, base: FarPtr) -> u16 {
+fn scan_row(&mut self, fmt: u16, base: FarPtr) -> RowScan {
     self.push(&format!("scan_row({fmt:#x}, {})", fmt_fp(base.0)));
     next(&mut self.ret_scan_row)
+}
+
+fn scan_far(&mut self, dest: Option<(Far, u16)>, fmt: u16, base: FarPtr) -> u16 {
+    let d = match dest {
+        Some((f, off)) => format!("Some(({}, {off:#x}))", fmt_fp(f)),
+        None => "None".into(),
+    };
+    self.push(&format!("scan_far({d}, {fmt:#x}, {})", fmt_fp(base.0)));
+    next(&mut self.ret_scan_row_status)
 }
 
 fn scan_fmt(&mut self, buf: &mut Scratch, fmt: u16, args: &[u16]) -> u16 {
@@ -669,11 +678,6 @@ fn sprite_bind(&mut self, dup: &mut Sprite46, src: &Sprite46) {
     self.push(&format!("sprite_bind({}, {})", fmt_dbg(dup), fmt_dbg(src)));
 }
 
-fn sprite_class_id(&mut self) -> i16 {
-    self.push("sprite_class_id()");
-    next(&mut self.ret_sprite_class_id)
-}
-
 fn ord52_ctor3(&mut self, b: &mut Buffer) {
     self.push(&format!("ord52_ctor3({})", fmt_dbg(b)));
 }
@@ -698,27 +702,27 @@ fn ord44_vt(&mut self, h: FarPtr) {
     self.push(&format!("ord44_vt({})", fmt_fp(h.0)));
 }
 
-fn ord21_find(&mut self, b: &mut Buf54) {
+fn ord21_find(&mut self, b: &mut Buf57) {
     self.push(&format!("ord21_find({})", fmt_dbg(b)));
 }
 
-fn ord21_add(&mut self, b: &mut Buf54) {
+fn ord21_add(&mut self, b: &mut Buf57) {
     self.push(&format!("ord21_add({})", fmt_dbg(b)));
 }
 
-fn ord21_rel(&mut self, b: &mut Buf54) {
+fn ord21_rel(&mut self, b: &mut Buf57) {
     self.push(&format!("ord21_rel({})", fmt_dbg(b)));
 }
 
-fn ord34_mid(&mut self, b: &mut Buf54) {
+fn ord34_mid(&mut self, b: &mut Buf57) {
     self.push(&format!("ord34_mid({})", fmt_dbg(b)));
 }
 
-fn ord34_tail(&mut self, b: &mut Buf54) {
+fn ord34_tail(&mut self, b: &mut Buf57) {
     self.push(&format!("ord34_tail({})", fmt_dbg(b)));
 }
 
-fn assign34(&mut self, b: &mut Buf54, s: FarPtr) {
+fn assign34(&mut self, b: &mut Buf57, s: FarPtr) {
     self.push(&format!("assign34({}, {})", fmt_dbg(b), fmt_fp(s.0)));
 }
 
@@ -738,20 +742,20 @@ fn xfer34(&mut self, b: &mut Buffer, s: FarPtr) {
     self.push(&format!("xfer34({}, {})", fmt_dbg(b), fmt_fp(s.0)));
 }
 
-fn ord7_base(&mut self, b: &mut Buf54, a: FarPtr) {
+fn ord7_base(&mut self, b: &mut Buf57, a: FarPtr) {
     self.push(&format!("ord7_base({}, {})", fmt_dbg(b), fmt_fp(a.0)));
 }
 
-fn ord7_rel(&mut self, b: &mut Buf54) {
+fn ord7_rel(&mut self, b: &mut Buf57) {
     self.push(&format!("ord7_rel({})", fmt_dbg(b)));
 }
 
-fn ord7_get(&mut self, b: &mut Buf54) -> u16 {
+fn ord7_get(&mut self, b: &mut Buf57) -> u16 {
     self.push(&format!("ord7_get({})", fmt_dbg(b)));
     next(&mut self.ret_ord7_get)
 }
 
-fn ord7_get2(&mut self, b: &mut Buf54) -> u16 {
+fn ord7_get2(&mut self, b: &mut Buf57) -> u16 {
     self.push(&format!("ord7_get2({})", fmt_dbg(b)));
     next(&mut self.ret_ord7_get2)
 }

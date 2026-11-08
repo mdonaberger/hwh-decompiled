@@ -1320,6 +1320,71 @@ round: the roll/selector/command bands' byte source is back in-tree at
    `[VERIFY offset]` pair closes (the DISPATCH rows 0x1f1e/0x1fc3 ride
    as the offset-law rows).
 
+### New byte law this round (round 82 — MarkersA lane: actor/cel_resolution/editor-gui)
+
+27 rows retired from this lane's files (25 with byte cites, 2
+re-classified to VM-CAPTURE with reasons); two PORT FIXES fell out
+(KX1B5B's OrdPut row cells, LS0DB2's census word; details in the cites):
+
+1. **THE BUILD-TAG LAW** (actor.rs): MAIN16 DGROUP (seg 57) inits
+   ds:[0x2106] to dword 1 (`01 00 00 00`, no data fixup); the ONLY
+   writer is the WS0995 world-catalog VERSION GATE (gid 0x10f0):
+   packed seg51:0x0f4b(0x27e) != 0xd776 → `mov dword [0x2106], 0x2c`
+   (0x0d46-0x0d4e), == → 0x3f (0x0d94) — the shipped/demo build is
+   0x2c (the corpus-proven char-id shift fires). `Machine::new` stages
+   0x2c now. The [0x4f50]/[0x4f52] world cells init to zero (BSS) —
+   the round-77 seg20 writer law stands unchanged.
+2. **THE SCANNER-FAMILY ARG LAW** (seg1:0x2c65): the decomp's "extra
+   word arg" rows ([bp-0x4e] in KX1B5B, [bp-0xa] in HE1629 fn33) are
+   the HIGH HALVES of the `base` far ptr (dword stores
+   `mov dword [bp-0x50], eax` @0x1bf7 / [bp-0xc] @0x1770 span them);
+   the calls carry exactly 5 far args (dest1, dest2, dest3, fmt,
+   base). HE1629 fn33's dest map: word1 → rec+0x48, word2 → [bp-8]
+   (TokenPut 0x17d5 → rec+0x44/+0x46), word3 → [bp-6] (parsed, never
+   read).
+3. **THE KX1B5B ROW-CELL LAW** (the port fix): per row, ScanRow
+   (0x268a) parses the KEY WORD into [bp-0x48] (Find12 consumes IT at
+   0x2009 — not the scan status); rec = FarAlloc(0xa) with five field
+   scans (fmts 0x268f/0x2694/0x2699/0x269e/0x26a3 → rec+2/+0/[bp-0x66]
+   local/+6/+8); Find12(key) → OrdPut([bp-0x22], find) and the rec far
+   ptr → OrdPut([bp-0x12], rec) (0x2009-0x204d); the tail's
+   ListCopy/Apply lands **+0x54 ← the finds, +0x44 ← the record
+   pointers** — the port had both destinations swapped (find → +0x44,
+   base → +0x54) and passed the walked base where the record pointer
+   belongs. `Sys::scan_row` now returns the parsed word + status and
+   `Sys::scan_far` models the field scans.
+4. **THE VALUE-PASS LAW** (OrdPut/KQ0BEB 0x0c4b): the decomp's
+   `&local` OrdPut args are VALUE passes — the asm pushes the local's
+   own dword (both halves of one slot), never an address pair.
+5. **THE FD07BA fn28 LAW**: `mov ax, <DGROUP>; mov ds, ax; xor ax,ax;
+   lcall seg1:0x4106 (alloca(0), discarded); mov ax, 2` — returns 2
+   (the HE1629 ActorClass twin); ported as a real fn, the Sys seam
+   deleted.
+6. **THE KV174A fn25 CARRY-CELL LAW**: the [bp-0x40] shunt is
+   alloca(0xbc) stack residue (`mov ax,0xbc; lcall seg1:0x4106` =
+   alloca, 0x17d4) — never written by fn25; the port's 0 stays as the
+   documented deterministic substitute.
+7. **THE KM0280/LS0DB2/PV025C STRUCT LAWS**: KM0280's clone write map
+   is +0/+2, +0x18/+0x1a, +0x42=1, the two lists, +0x64/+0x66 (the
+   "VtArr34 +0x34 slot" was the vt-slot-0x34 METHOD call, not an
+   offset); BuildCast's census word is the WORD at +0x17 (the port
+   struct moved from +0x16 — fix #2); PV025C fn20/fn22 allocate
+   **0x57** (`push 0x57` 0x0c2c/0x0d76, not the decomp's New(0x54)
+   gloss) — `Buf54`→`Buf57` (fix #3; the +0x54/+0x56 fields are
+   in-bounds).
+8. **THE ACTR/ROLE LAWS** (editor-gui): the profile pane's role is the
+   play's own `Char:` role id (hwh-hhi round-42 pin; demo.hhi rows
+   byte-checked: Gus 9 student, Gary 7 rock star, Larry 11 slacker =
+   the round-8 golden pin), falling back to the ACTR defaultRole word
+   (words[7], round 43); `profile_role` stages the wired index now,
+   not the "slacker" placeholder.
+9. **THE RF PARTITION CENSUS** (cel_resolution): SCENES1/2/3 Im08 id
+   sets are exactly 110-293/350-523/530-663 (76/72/52 rows); ACTR id
+   runs 1-10/11-15/16-18/19-22 pin the ACTORS banding; ACTN ids are
+   design×100+n with n from 1 (101..107/201..208/… maxima
+   1006/1510/1809/2208) — the "arg n = 1-based index" law is the id
+   formula itself.
+
 ### The census table
 
 Verdicts: **DECODABLE-PENDING** = the in-tree bytes (HH16.exe/
@@ -1333,12 +1398,12 @@ checks), or human-gloss labels no byte decides.
 
 | Verdict | rows |
 |---|---|
-| DECODABLE-PENDING | 154 |
-| VM-CAPTURE | 203 |
+| DECODABLE-PENDING | 74 |
+| VM-CAPTURE | 205 |
 | CARRIED | 62 |
-| **total open** | **419** |
+| **total open** | **341** |
 
-### DECODABLE-PENDING (154)
+### DECODABLE-PENDING (74)
 
 | site | marker text (trimmed) |
 |---|---|
@@ -1350,79 +1415,7 @@ checks), or human-gloss labels no byte decides.
 | `hwh-assets/src/tables.rs:218` | /// mapping [VERIFY]). MAIN.RF ids 0..9 tile the stage space (left/right |
 | `hwh-assets/tests/scene.rs:48` | // would load nothing — 30 is data, not an address ([VERIFY]: |
 | `hwh-assets/tests/scene.rs:74` | continue; // MAIN's "nowhere": own band (ambience 5, [VERIFY] semantics) |
-| `hwh-editor-gui/src/app.rs:1315` | // "slacker" until the w12 word is pinned ([VERIFY] — the asm |
-| `hwh-editor-gui/src/app.rs:1363` | profile_role: 10, // [VERIFY] the ACTR role word (w12) is unpinned |
-| `hwh-editor-gui/src/app.rs:1708` | (0..4i16).collect() // no POSE rows: [VERIFY] quartet |
-| `hwh-logic/src/actor.rs:41` | //! invented here — unpinned stays `[VERIFY]`; |
-| `hwh-logic/src/actor.rs:88` | /// (KS1019 0x1075, KX1B5B 0x1c55: `== 0x2c`). Runtime value [VERIFY] |
-| `hwh-logic/src/actor.rs:304` | /// NF0611's `this`; the ctor is out-of-band — size [VERIFY] 0x68). |
-| `hwh-logic/src/actor.rs:617` | /// discards [VERIFY-destination]. |
-| `hwh-logic/src/actor.rs:656` | /// (`[bp-0x4e]`, never written in the rendered body) [VERIFY]. |
-| `hwh-logic/src/actor.rs:701` | /// the &si dword's high word is the adjacent local [VERIFY]). |
-| `hwh-logic/src/actor.rs:908` | /// HE1629 twin returns 2). Body not in src2 [VERIFY-value]. |
-| `hwh-logic/src/actor.rs:963` | /// init [VERIFY] — seeded with PV025C's literal). |
-| `hwh-logic/src/actor.rs:1711` | /// write to it [VERIFY-carry-cell]; the port returns 0 there. |
-| `hwh-logic/src/actor.rs:1716` | 0 // the [bp-0x40] shunt [VERIFY-carry-cell] |
-| `hwh-logic/src/actor.rs:1799` | // the elided form [VERIFY-key-word]); +0x54 takes the walked base. |
-| `hwh-logic/src/actor.rs:1847` | /// field (VtArr34); the rest is the clone's body [VERIFY-fields]. |
-| `hwh-logic/src/actor.rs:1877` | /// the census word (== v in the BuildCast scan); the rest [VERIFY]. |
-| `hwh-logic/src/actor.rs:1899` | /// header lists sit past the 0x54-byte alloc [VERIFY-offsets]). |
-| `hwh-logic/src/actor.rs:1989` | /// span but not the offsets [VERIFY-sextet-offsets] — the port does |
-| `hwh-logic/src/actor.rs:2231` | /// body collapses the load to a null return [VERIFY-body-collapse]). |
 | `hwh-logic/src/bin/hwh-play.rs:686` | "timeline: para-window law — {} windows ×30 from golden durations.json (readout 004; SVTTS never shipped → LUT repl… |
-| `hwh-logic/src/cel_resolution.rs:6` | // backdrop anchor convention, corpus-universal). Laws stay [VERIFY] where |
-| `hwh-logic/src/cel_resolution.rs:91` | // 350-523, SCENES3 = 530-663 (corpus census; partition [VERIFY]). |
-| `hwh-logic/src/cel_resolution.rs:96` | // [VERIFY — readout §7 #1]; the played action's op-0 cels (remap |
-| `hwh-logic/src/cel_resolution.rs:156` | /// 0 stands. RETAINED as measured data (scout-cast §5's [VERIFY §7 #1] |
-| `hwh-logic/src/cel_resolution.rs:321` | /// The ACTORS stem for a 4/5-digit cel id (law 1). [VERIFY] partition. |
-| `hwh-logic/src/cel_resolution.rs:332` | /// The SCENES stem for a backdrop cel id (law 7). [VERIFY] partition. |
-| `hwh-logic/src/cel_resolution.rs:367` | /// [VERIFY-name-vs-tuple] (scout-cast §1): tuple and name readings agree |
-| `hwh-logic/src/cel_resolution.rs:640` | /// the 1-based position (readout 000 §5 [VERIFY — §7 #1: 1-based list |
-| `hwh-logic/src/command.rs:45` | //! unpinned stays `[VERIFY]`; |
-| `hwh-logic/src/command.rs:282` | /// the remaining 0xe words [VERIFY ABI]); the result rides `+= ax`. |
-| `hwh-logic/src/command.rs:456` | /// unrendered [VERIFY], carried as the gap (coverage table round 58). |
-| `hwh-logic/src/command.rs:472` | /// are the band's sub-object fields +0x18..0x30 [VERIFY slots]), the |
-| `hwh-logic/src/command.rs:494` | /// [VERIFY: the swapW b-half word]. |
-| `hwh-logic/src/command.rs:514` | /// pair-cmp shape [VERIFY]), the ord4 arm with its `+= ax`, and the tail |
-| `hwh-logic/src/command.rs:1134` | /// 82-byte residue word-for-word. Offsets `[VERIFY]`-tagged in the notes |
-| `hwh-logic/src/core.rs:56` | //! Unpinned stays `[VERIFY]`; the APIVTBL (ds:[0x4f0c]) slots are the |
-| `hwh-logic/src/core.rs:207` | /// segment half is the SS fixup, unmodeled [VERIFY seg]). |
-| `hwh-logic/src/core.rs:305` | /// layout beyond the stamped cells is the ctor's domain [VERIFY]. |
-| `hwh-logic/src/core.rs:638` | /// ref-array band's own, [VERIFY]). |
-| `hwh-logic/src/core.rs:708` | /// [VERIFY]. |
-| `hwh-logic/src/core.rs:781` | // stays the ctor's domain [VERIFY]). |
-| `hwh-logic/src/core.rs:1234` | // store the port records as documented [VERIFY]. |
-| `hwh-logic/src/forms.rs:49` | //! `[VERIFY]`. |
-| `hwh-logic/src/forms.rs:186` | /// [`FarPtr`] word order [VERIFY-encoding: the C words are |
-| `hwh-logic/src/forms.rs:239` | /// aliasing is [VERIFY] ±2; the render's field map is the law). |
-| `hwh-logic/src/forms.rs:288` | /// [bp+0x1a..0x1d]). The exact push encoding is phase-level [VERIFY]. |
-| `hwh-logic/src/forms.rs:324` | /// `fadd dword [0xb19]`, 0x290d-0x29a4). Runtime value [VERIFY]. |
-| `hwh-logic/src/forms.rs:389` | /// the result as unused. [VERIFY: GDI:84-class naming] |
-| `hwh-logic/src/forms.rs:392` | /// push `&v`. The target is unrendered [VERIFY]; it fills/reads the |
-| `hwh-logic/src/forms.rs:398` | /// [VERIFY]. |
-| `hwh-logic/src/forms.rs:404` | /// tween (0x2907 `or ax` / 0x2909 `jne`). Phase-level [VERIFY]. |
-| `hwh-logic/src/forms.rs:416` | /// applied in-port); the import maps it to the WORD [VERIFY |
-| `hwh-logic/src/forms.rs:426` | /// GetDeviceCaps class [INFERENCE]). |
-| `hwh-logic/src/forms.rs:440` | /// [INFERENCE]. The AX feeds the `or ax` at 0x11e9. |
-| `hwh-logic/src/forms.rs:444` | /// [VERIFY]; AX stores to [bp-4] (0x1629) and IS the result. |
-| `hwh-logic/src/forms.rs:445` | /// DdeClientTransaction-class [INFERENCE]. |
-| `hwh-logic/src/forms.rs:481` | /// InvalidateRect + UpdateWindow shape [INFERENCE]. |
-| `hwh-logic/src/forms.rs:553` | /// stays [INFERENCE]. |
-| `hwh-logic/src/forms.rs:715` | // unrendered [VERIFY]). |
-| `hwh-logic/src/forms.rs:734` | /// [VERIFY: chain 3/4 operands — "the two fild/fdiv/fadd/faddp chains" |
-| `hwh-logic/src/forms.rs:736` | /// forms; [VERIFY: the fdiv qword-operand wire and the 0xb19 dword's |
-| `hwh-logic/src/forms.rs:776` | let wy = s.read_word(obj, 2) as i16; // the "same y" operand — es:[bx+2] [VERIFY] |
-| `hwh-logic/src/forms.rs:779` | let c = s.fpu_chain(local as i16 as f64 / xs + k); // the faddp chain [VERIFY] |
-| `hwh-logic/src/forms.rs:780` | let dd = s.fpu_chain(local as i16 as f64 / ys + k); // the faddp chain [VERIFY] |
-| `hwh-logic/src/forms.rs:813` | /// 0x2a54-0x2a63 zero stores ride the memset [VERIFY-alias]; push |
-| `hwh-logic/src/forms.rs:935` | /// `or ax`/jne arm to 1 [VERIFY: the nonzero-ax fallthrough's al]. |
-| `hwh-logic/src/forms.rs:1014` | /// (cb, ct) [VERIFY]) calls the ported pair-guard; push dword |
-| `hwh-logic/src/forms.rs:1015` | /// [bp+6] (h : data-lo [VERIFY]); lcall DDEML:80 (the fx @0x1621); |
-| `hwh-logic/src/forms.rs:1536` | /// arms [VERIFY-case-map]. 0xab: pop ds; retf. |
-| `hwh-logic/src/forms.rs:1599` | /// items [INFERENCE]): chk(0); push ds:0x11ea (the consumer site |
-| `hwh-logic/src/forms.rs:1629` | si // return si (the render; [VERIFY: the census's "handle pair"]) |
-| `hwh-logic/src/forms.rs:1639` | /// [VERIFY]); lcall GDI:19 (the fx @0x145b); add sp,8; then |
-| `hwh-logic/src/forms.rs:1654` | let dc = s.clip_open(0); // 0x1466 (KERNEL:137, bare [VERIFY-arg]) |
 | `hwh-logic/src/gridclass.rs:28` | //! [INFERENCE] (round-73 law); every row target and every `lcall |
 | `hwh-logic/src/gridclass.rs:83` | //! [INFERENCE]; bytes-alone-underdetermined sites carry |
 | `hwh-logic/src/gridclass.rs:84` | //! [VERIFY-decode] with the address. Porting law (SRC2-PORT.md): same |
@@ -1467,11 +1460,8 @@ checks), or human-gloss labels no byte decides.
 | `hwh-logic/src/script_exec.rs:43` | /// the external Help6 slot — [VERIFY] against the band 0x1128 dispatch |
 | `hwh-logic/src/script_exec.rs:56` | /// GLOBAL [0x4f58] object's pair; set by Help6 — [VERIFY]). |
 | `hwh-logic/src/script_exec.rs:90` | /// 0x10-byte locals; the object's real shape is the ctor cell's — [VERIFY] |
-| `hwh-logic/src/selector.rs:80` | //! pin; unpinned stays `[VERIFY]`. |
 | `hwh-logic/src/selector.rs:111` | pub const SZ_43REC: u16 = 0x68; // [VERIFY] the ctor is out-of-band; fields pinned to +0x66 |
-| `hwh-logic/src/selector.rs:193` | /// words unrendered [VERIFY]). |
 | `hwh-logic/src/selector.rs:297` | /// is out-of-band, so the 0x68 size is [VERIFY] (it is fn14's own EH |
-| `hwh-logic/src/selector.rs:367` | /// data; the bytes unpinned [VERIFY], gates seed the rows. |
 | `hwh-logic/src/selector.rs:483` | /// frame at those sites [VERIFY]. |
 | `hwh-logic/src/selector.rs:2277` | /// reads [VERIFY-callee-pops].) |
 | `hwh-logic/src/textlist.rs:41` | /// separately because fresh HAlloc memory is not zeroed). [VERIFY seg1 |
@@ -1484,11 +1474,6 @@ checks), or human-gloss labels no byte decides.
 | `hwh-logic/src/thing_vm.rs:73` | /// [VERIFY] inner semantics (readout 000 §7 #3). |
 | `hwh-logic/src/thing_vm.rs:77` | /// `1080:065d` dispatch). Table contents [VERIFY]. |
 | `hwh-logic/src/thing_vm.rs:153` | /// [VERIFY — readout 000 §7 #7]; the port does NOT model the +250 arm |
-| `hwh-logic/src/world.rs:33` | //! classes (round 58's `[VERIFY]` slots in `command::dtor4` become |
-| `hwh-logic/src/world.rs:49` | //! No foreign semantics invented here — unpinned stays `[VERIFY]`; |
-| `hwh-logic/src/world.rs:247` | /// \| +0x10..0xfe \| the ctor's sub-object chain (header-pinned, unrendered [VERIFY]) \| |
-| `hwh-logic/src/world.rs:250` | /// environment, not logic [VERIFY]. |
-| `hwh-logic/src/world.rs:785` | /// cell [VERIFY]). |
 | `hwh-logic/tests/actor_realization.rs:245` | assert_eq!(hwh_logic::WALK_SPEED, 8, "the stepper speed [VERIFY per-actor]"); |
 | `hwh-logic/tests/actor_realization.rs:463` | // ([VERIFY] mouth.rs header: golden holds two consecutive OPEN slots, |
 | `hwh-logic/tests/animation.rs:83` | // (readout 000 §5 [VERIFY §7 #1]). action_script returns the DECODED |
@@ -1496,6 +1481,42 @@ checks), or human-gloss labels no byte decides.
 | `hwh-logic/tests/forms.rs:529` | // 0x16]). The record SHAPE is the port's carrier [INFERENCE]; the |
 | `hwh-logic/tests/roll.rs:507` | // law, [VERIFY]); fn5/fn34/fn36 (EhRelease / THE THROW's public |
 | `hwh-logic/tests/textlist_models.rs:348` | assert_eq!(&s.buf[..3], b"Hi\0", "Move1 copies NUL-inclusive ([VERIFY seg1:0xf26])"); |
+
+### Round-83 ledger — 53 rows retired (MarkersB, byte-evidenced)
+
+HH16.EXE + MAIN16.DLL NE fixup/DGROUP decode (`tmp/markersb_decode.py`),
+import names via the in-tree Win3.1 export tables. 53 rows retired; 9
+were port-vs-bytes BUGS fixed with test cites:
+
+- forms.rs (31): the FPU-tween cluster (chains 3/4 = a + width/xs + k
+  / b + height/ys + k; chain 2 = rect.top − obj.top; the fdiv-qword
+  wire; 0xb19 = f32 0.5), the import set (USER.79 IntersectRect +
+  USER.75 IsRectEmpty, KERNEL.84 _llseek ×3, USER.32/33/28
+  GetWindowRect/GetClientRect/ClientToScreen, COMMDLG.20 PrintDlg,
+  GDI.439 StretchDIBits, seg1:0x11dd FTOL), the Devmode field map
+  (+6/+8/+0xa/+0xc + the 0xfffe store), the pair-guard strcmp law
+  (seg1:0x153a), the transact helper arms (seg21:0x16cf/0x1745/0x1873),
+  the MCI case table (cases 1/3 no-ops, 2/4 armed), the clip band
+  (OpenClipboard's GetActiveWindow arg, the dx:ax return, USER.139
+  EmptyClipboard, the seg1:0x156c far strcpy), the DdeNode (off,seg)
+  word order, the 16-word StretchDIBits push encoding, the 0x0219
+  continuation artifact, EngineNodeQuery = chk(4).
+- command.rs (7): dtor4's arms (seg55:0x30b tally-free + vtable
+  slot-0 delete, the ss:[0x10] entry dec, the {0x2380,0x2378} stamps),
+  set10 = the 7-slot vtable slot-8 broadcast + cmd7(this, 0), ctor3
+  New(0xb4) + the New+ctor continuation (seg29/47/54:0x25c, sizes
+  0xea/0xaf), the 7-word o37 ABI (no far-return cell), the pair-cmp
+  (dx:ax vs the (b,a) request), the prologue-scan offset verification.
+- core.rs (7): the push-ss wire (0x10d0:0x0070-class), Pose26's full
+  store set, the ds:0x5648 unlink (no index, no count store in the
+  span), the DGROUP-zero cells, the +0x04..0x17 never-stored law, the
+  unreachable 0:0x48 store.
+- selector.rs (3): ORD12CELL rows 3/4 words = 3df/3e0/3e1 +
+  3e2/3e3/3e4 (port rows FIXED), lit_2cac = 0xffffffff ×6 + 0, the
+  header policy line.
+- world.rs (5): the ctor3 sub-object ladder cite, the 0xb4 object
+  end, thingHelper8's seg5:0x95b wire, the dtor4 cross-band note, the
+  header policy line.
 
 ### VM-CAPTURE (203)
 

@@ -45,8 +45,9 @@
 //! * the EXE DGROUP cells these modules own (the DA0000 EXE-DGROUP law,
 //!   SCN0035's block-2 proof) live in [`FormsDgroup`], fields at the
 //!   C cell offsets; the phase-level Scan renders (roll-6 OH02EA law)
-//!   keep their elided spans as doc facts, unpinned semantics stay
-//!   `[VERIFY]`.
+//!   keep their elided spans as doc facts — every former `[VERIFY]`
+//!   site in this module is byte-resolved (round 83: the NE fixup +
+//!   DGROUP-image decode), none remains unpinned.
 #![allow(dead_code)]
 
 use crate::actor::{FarPtr, Raw};
@@ -182,9 +183,12 @@ impl DdeNode {
     pub const LO: u16 = 0x10;
     pub const HI: u16 = 0x12;
 
-    /// `+0x00` — the next far pair, packed (seg:off) per the port's
-    /// [`FarPtr`] word order [VERIFY-encoding: the C words are
-    /// (off, seg) at +0/+2].
+    /// `+0x00` — the next far pair, packed (off, seg) at +0/+2 —
+    /// byte-exact (round 83): the filter walk loads the field as a
+    /// dword (`66 8b 07` `mov eax, es:[bx]` @0x12c3→[bp-6], off=al
+    /// half, seg=ah half) and re-enters it with `les bx, ptr
+    /// [bp-6]` (@0x1220 for the head cell, same pair law) — the
+    /// [`FarPtr`] (off, seg) word order IS the C order.
     pub fn next(&self) -> FarPtr {
         FarPtr(le32(&self.0, Self::NEXT as usize))
     }
@@ -230,13 +234,19 @@ impl DdeNode {
     }
 }
 
-/// The DEVMODE/capsule struct (DB0000 Ord3Devmode, the 0x34 = 52-B
-/// shape memset at 0x2a1b). The C struct is
-/// `{ WORD size; WORD pad; WORD w[3]; LONG flags; WORD r[6]; } m` —
-/// size @0 (the 0x2a2c store is a DWORD: size+pad = 0x34), w[0] @4,
-/// w[1] @6, w[2] @8, flags @10, r[0] @12 (the C's
-/// `return m.r[0]; /* 0x2a7e mov ax,[bp-0x2c] */` frame-vs-struct
-/// aliasing is [VERIFY] ±2; the render's field map is the law).
+/// The PRINTDLG capsule struct (DB0000 Ord3Devmode, the 0x34 = 52-B
+/// shape memset at 0x2a1b; the import is **COMMDLG.20 PrintDlg** —
+/// fixup @0x2a6a, round 83). Byte field map (m base = ss:[bp-0x36],
+/// the 0x2a20 `lea ax,[bp-0x36]`):
+/// `+0` DWORD size = 0x34 (the 0x2a2c dword store), `+4` word 0
+/// (0x2a34), `+6` hDevMode = [0xb62] (0x2a39/0x2a3c), `+8` hDevNames
+/// = [0xb64] (0x2a3f/0x2a42), `+0xa` **hdc — the return source**
+/// (0x2a7e `mov ax,[bp-0x2c]`; PD_RETURNDC ∈ the flags fill makes
+/// PrintDlg write it), `+0xc` DWORD flags = 0x40102|0xc (0x2a45/
+/// 0x2a4d), `+0x10/+0x12/+0x14` explicit zero stores (0x2a54-0x2a5e,
+/// not memset-alias), `+0x16` = 0xfffe (0x2a5f `mov word [bp-0x20],
+/// 0xfffe`). The frame-vs-struct aliasing question closes: NO ±2 —
+/// r[0]/hdc sits at +0xa exactly ([bp-0x2c] = base [bp-0x36] + 0xa).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Devmode(pub Raw<0x34>);
 
@@ -247,62 +257,98 @@ impl Devmode {
     pub fn set_size(&mut self, v: u16) {
         put16(&mut self.0, 0, v);
     }
-    /// `w[0]` — the [0xb62] device-state pair load/store (0x2a39 / 0x2a72).
+    /// `+6` — hDevMode, the [0xb62] device-state pair load/store
+    /// (0x2a39 / 0x2a72).
     pub fn w0(&self) -> u16 {
-        le16(&self.0, 4)
-    }
-    pub fn set_w0(&mut self, v: u16) {
-        put16(&mut self.0, 4, v);
-    }
-    /// `w[1]` — the [0xb64] pair (0x2a3f / 0x2a78).
-    pub fn w1(&self) -> u16 {
         le16(&self.0, 6)
     }
-    pub fn set_w1(&mut self, v: u16) {
+    pub fn set_w0(&mut self, v: u16) {
         put16(&mut self.0, 6, v);
     }
-    /// `flags` — the 0x2a45/0x2a4d `0x40102L | 0xcL` fill.
+    /// `+8` — hDevNames, the [0xb64] pair (0x2a3f / 0x2a78).
+    pub fn w1(&self) -> u16 {
+        le16(&self.0, 8)
+    }
+    pub fn set_w1(&mut self, v: u16) {
+        put16(&mut self.0, 8, v);
+    }
+    /// `+0xc` — the 0x2a45/0x2a4d `0x40102L | 0xcL` fill.
     pub fn flags(&self) -> u32 {
-        le32(&self.0, 10)
+        le32(&self.0, 12)
     }
     pub fn set_flags(&mut self, v: u32) {
-        put32(&mut self.0, 10, v);
+        put32(&mut self.0, 12, v);
     }
-    /// `r[0]` — the return source (0x2a7e).
+    /// `+0xa` — hdc, the return source (0x2a7e `mov ax,[bp-0x2c]`).
     pub fn r0(&self) -> u16 {
-        le16(&self.0, 12)
+        le16(&self.0, 10)
     }
     pub fn set_r0(&mut self, v: u16) {
-        put16(&mut self.0, 12, v);
+        put16(&mut self.0, 10, v);
+    }
+    /// `+0x16` — the 0x2a5f `mov word ptr [bp-0x20], 0xfffe` store.
+    pub fn set_16_fffe(&mut self) {
+        put16(&mut self.0, 0x16, 0xfffe);
+    }
+    /// `+0x10` — the 0x2a57 explicit zero store.
+    pub fn set_10_zero(&mut self) {
+        put16(&mut self.0, 0x10, 0);
+    }
+    /// `+0x12` — the 0x2a54 explicit zero store.
+    pub fn set_12_zero(&mut self) {
+        put16(&mut self.0, 0x12, 0);
+    }
+    /// `+0x14` — the 0x2a5a explicit zero store.
+    pub fn set_14_zero(&mut self) {
+        put16(&mut self.0, 0x14, 0);
     }
 }
 
-/// The Ord3FpuTween 9-push BlockTransfer frame (0x29a6-0x29f7): "args
-/// + the four word-diffs + [bp+0x1a/0x18/0x16/0x14] + 0 + dword
-///   [bp+0x1c]". The arg quad is the `[bp+0xa/8/0xe/0xc]` set the probe
-///   arm uses; the word-diffs are the four chain results a/b/c/d
-///   ([bp-0x26..-0x20]); the tail words are extra-lo, box-seg, box-off,
-///   m2, 0, extra-hi per the C's arg map (obj farptr [bp+6..9], w2
-///   [bp+0xa], dims farptr [bp+0xc..0xf], w6 [bp+0x10], mode [bp+0x12],
-///   m2 [bp+0x14], box farptr [bp+0x16..0x19], extra LONG
-///   [bp+0x1a..0x1d]). The exact push encoding is phase-level [VERIFY].
+/// THE STRETCHDIBITS FRAME (0x29a6-0x29f3; round 83 byte map). The
+/// tail lcall's fixup @0x29f4 = **GDI.439 StretchDIBits** (Win3.1
+/// GDI.EXE resident names), callee-pops, and the 16 pushed words are
+/// its exact 32-byte PASCAL wire — hdc, the IntersectRect dst rect
+/// (left/top/width/height), the four FP-chain words as the src rect
+/// (x, y, w = c−a, h = d−b), the lpBits far pair (box), the
+/// lpBitsInfo far pair (m2), iUsage = 0 (DIB_PAL_COLORS), dwRop
+/// (extra). The `9-push BlockTransfer` gloss + the old arg-quad frame
+/// retire; every field below is the byte push order:
+/// [bp+6], [bp-0xa], [bp-8], [bp-6]-[bp-0xa], [bp-4]-[bp-8],
+/// [bp-0x26], word(m2+8)-[bp-0x20], [bp-0x22]-[bp-0x26],
+/// [bp-0x20]-[bp-0x24], [bp+0x1a], [bp+0x18], [bp+0x16], [bp+0x14],
+/// 0, dword [bp+0x1c].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct TweenFrame {
-    pub w2: u16,
-    pub obj_seg: u16,
-    pub dims_off: u16,
-    pub dims_seg: u16,
-    pub w6: u16,
-    pub a: u16,
-    pub b: u16,
-    pub c: u16,
-    pub d: u16,
-    pub extra_lo: u16,
-    pub box_seg: u16,
-    pub box_off: u16,
-    pub m2: u16,
-    pub zero: u16,
-    pub extra_hi: u16,
+pub struct StretchDibFrame {
+    /// [bp+6] — w2, the HDC.
+    pub hdc: u16,
+    /// [bp-0xa] — dst x (the IntersectRect result's left).
+    pub dst_x: u16,
+    /// [bp-8] — dst y (the result's top).
+    pub dst_y: u16,
+    /// [bp-6]-[bp-0xa] — dst width (right − left).
+    pub dst_w: u16,
+    /// [bp-4]-[bp-8] — dst height (bottom − top).
+    pub dst_h: u16,
+    /// [bp-0x26] — src x (chain 1's WORD, a).
+    pub src_x: u16,
+    /// word(m2+8) − d — src y (the y-denominator's top word minus chain 4's WORD).
+    pub src_y: u16,
+    /// c − a — src width.
+    pub src_w: u16,
+    /// d − b — src height.
+    pub src_h: u16,
+    /// [bp+0x1a] — lpBits segment (box).
+    pub bits_seg: u16,
+    /// [bp+0x18] — lpBits offset (box).
+    pub bits_off: u16,
+    /// [bp+0x16] — lpBitsInfo segment (m2's seg half).
+    pub info_seg: u16,
+    /// [bp+0x14] — lpBitsInfo offset (m2's off half).
+    pub info_off: u16,
+    /// 0 (0x29ed `push 0`) — iUsage, DIB_PAL_COLORS.
+    pub usage: u16,
+    /// dword [bp+0x1c] — dwRop (extra).
+    pub rop: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -312,8 +358,10 @@ pub struct TweenFrame {
 
 /// The form-band DGROUP cells. Zero-init is the DGROUP law (SCN0035's
 /// INIT/BSS proof: BeginBSS immediate 0x4EB6 ⇒ the cells below are
-/// `_DATA` explicit-zero initializers).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// `_DATA` explicit-zero initializers) — EXCEPT [`fpu_const_b19`],
+/// whose DGROUP bytes are the `_DATA` initializer 0x3f000000
+/// (f32 0.5; the Default impl below carries it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormsDgroup {
     // -- gid 0x1010 (DB0000) ------------------------------------------------
     /// The device-state pair cell [0xb62] (Ord3Devmode 0x2a39/0x2a72).
@@ -321,7 +369,11 @@ pub struct FormsDgroup {
     /// The device-state pair cell [0xb64] (Ord3Devmode 0x2a3f/0x2a78).
     pub dev_pair_b64: u16,
     /// The FPU-tween addend, the DGROUP dword [0xb19] (every chain
-    /// `fadd dword [0xb19]`, 0x290d-0x29a4). Runtime value [VERIFY].
+    /// `fadd dword [0xb19]`, 0x290d-0x29a4). Byte value (round 83):
+    /// the DGROUP image (HH16.EXE data seg 43, gid 0x1150, file
+    /// 0x70400) at 0xb19 = `00 00 00 3f` = **f32 0.5** — the chains
+    /// add +0.5 before the WORD store; read as
+    /// `f32::from_bits`, not an integer.
     pub fpu_const_b19: u32,
     // -- gid 0x1018 (DE0000) ------------------------------------------------
     /// The flag byte [0x508a] (Ord4FlagGet 0x0710).
@@ -370,6 +422,43 @@ pub struct FormsDgroup {
     pub clip_flag_572e: u8,
 }
 
+impl Default for FormsDgroup {
+    /// The DGROUP image law: every cell zero EXCEPT fpu_const_b19 =
+    /// 0x3f000000 (the `_DATA` f32 0.5 initializer at 0xb19, round 83).
+    fn default() -> Self {
+        Self {
+            fpu_const_b19: 0x3f00_0000,
+            ..Self::empty()
+        }
+    }
+}
+
+impl FormsDgroup {
+    /// The all-zero DGROUP (every non-b19 cell is `_DATA` zero).
+    pub fn empty() -> Self {
+        Self {
+            dev_pair_b62: 0,
+            dev_pair_b64: 0,
+            fpu_const_b19: 0,
+            flag_508a: 0,
+            inst_f74: 0,
+            list_head_f76: FarPtr::NULL,
+            res_loaded_62e9: 0,
+            res_h_55f0: FarPtr::NULL,
+            res_h_55ec: FarPtr::NULL,
+            seen_fee: 0,
+            state_ff0: 0,
+            rect_1014: [0; 4],
+            rect_10c4: [0; 8],
+            rect_10e4: [0; 4],
+            hwnd_6316: 0,
+            device_id_11d8: 0,
+            blk2_11ea: [0; 16],
+            clip_flag_572e: 0,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The FormsSys extern table — the Win16 import surface, one trait for
 // all five gids. `&mut self` everywhere: the imports own their state
@@ -379,71 +468,116 @@ pub struct FormsDgroup {
 // ---------------------------------------------------------------------------
 pub trait FormsSys {
     // -- gid 0x1010: DB0000 (the GDI/DDEML import band) ---------------------
-    /// GDI:84-class CreateDIBitmap/palette-pair probe (the census line
-    /// 0x1d/0x2e/0x40 `GDI:84` ×2). Ord3DibPair sites 0x0016-0x0026
+    /// KERNEL.84 **_llseek** — the ord3_dib_pair probe trio (fixups
+    /// @0x001d/0x002e/0x0040, round 83; the census's "GDI:84" label
+    /// mis-mapped the module: GDI.84 = GetPolyFillMode, a different
+    /// fn). The three calls are the classic save/measure/restore:
+    /// _llseek(id, 0L, 1) = current pos (call 1, n=1), _llseek(id,
+    /// 0L, 2) = seek END = the size probe (call 2, n=2), _llseek(id,
+    /// savedPos, 0) = restore (call 3). Ord3DibPair sites 0x0016-0x0026
     /// (n = 1) and 0x0027-0x0037 (n = 2); the result is the dx:ax
     /// LONG pair.
     fn gdi84_dib(&mut self, id: u16, zero: u16, n: u16) -> u32;
-    /// Ord3DibPair's third lcall (0x0038-0x0043, the import fx @0x3f —
-    /// the census's GDI:84 x3 third slot): push id, a, 0. The C renders
-    /// the result as unused. [VERIFY: GDI:84-class naming]
+    /// The trio's third lcall (0x0038-0x0043, the import fx @0x3f —
+    /// **KERNEL.84 _llseek(id, a, 0)**, the position restore; the
+    /// census's GDI:84 x3 third slot). The C renders the result as
+    /// unused. The "[VERIFY: GDI:84-class naming]" marker retires on
+    /// the KERNEL.84 fixup bytes.
     fn dib_apply(&mut self, id: u16, a: u32, zero: u16);
-    /// Ord3Transform case 1 (0x018b-0x019b): push id; push `&v`; lcall;
-    /// push `&v`. The target is unrendered [VERIFY]; it fills/reads the
-    /// `[bp-0xa..-4]` quad the port carries as `v`.
+    /// Ord3Transform case 1 (0x018b-0x019b): push id (the hwnd);
+    /// push `&v`; lcall **USER.32 GetWindowRect** (fixup @0x0192);
+    /// push `&v` (the shared tail 0x1f5). The "[VERIFY] target
+    /// unrendered" closes: GetWindowRect writes the 4-word RECT into
+    /// the `[bp-0xa..-4]` quad the port carries as `v`.
     fn transform1(&mut self, id: u16, v: &mut [u16; 4]);
-    /// Ord3Transform case 2 (0x019f-0x01f4): lcall; split the quad
-    /// into the `[bp-0xe]/[bp-0xc]` + `[bp-0x12]/[bp-0x10]` dwords;
-    /// two lcalls; recombine into the quad; push `&v`. Phase-level
-    /// [VERIFY].
+    /// Ord3Transform case 2 (0x019f-0x01f4): push id; push `&v`;
+    /// lcall **USER.33 GetClientRect** (fixup @0x01a6); split the
+    /// quad into the `[bp-0xe/-0xc]` and `[bp-0x12/-0x10]` POINT
+    /// dwords (0x01aa-0x01c1); two lcalls — both **USER.28
+    /// ClientToScreen** (fixups @0x01c9/@0x01d4, hwnd = id); the
+    /// recombine writes the screen-space quad back (0x01d8-0x01ef);
+    /// push `&v`. The phase-level [VERIFY] retires on the USER.28
+    /// fixup bytes.
     fn transform2(&mut self, v: &mut [u16; 4]);
-    /// Ord3FpuTween's import pair (0x28e5-0x2906): push ss,&local +
-    /// args (w2, obj-seg, dims-off, dims-seg); lcall IMPORT; push
-    /// ss,&local; lcall. The first arm fills `local` ([bp-0xa], the
-    /// probe value the chains subtract); the second's AX gates the
-    /// tween (0x2907 `or ax` / 0x2909 `jne`). Phase-level [VERIFY].
+    /// Ord3FpuTween's import pair (0x28e5-0x2906), round 83 byte law:
+    /// push ss,&rect (the `[bp-0xa..-4]` quad); push obj (seg,off);
+    /// push dims (seg,off); lcall **USER.79 IntersectRect** (fixup
+    /// @0x28f9) — rect := obj ∩ dims, the 4-word RECT the chains
+    /// consume; then push ss,&rect; lcall **USER.75 IsRectEmpty**
+    /// (fixup @0x2903) — its AX gates the tween (0x2907 `or ax` /
+    /// 0x2909 `jne`: empty → the si = 0 exit). The phase-level
+    /// [VERIFY] retires; the quad is the intersection RECT (left/top/
+    /// right/bottom at [bp-0xa/-8/-6/-4]).
     fn fpu_probe(
         &mut self,
-        w2: u16,
-        obj_seg: u16,
-        dims_off: u16,
-        dims_seg: u16,
-        local: &mut u16,
+        obj: FarPtr,
+        dims: FarPtr,
+        rect: &mut [u16; 4],
     ) -> u16;
-    /// The KERNEL-FP lcall class (0x2926/0x2948/0x2973/0x299e): each of
-    /// the four chains ends fadd-dword-[0xb19]/lcall → WORD store to
-    /// [bp-0x26..-0x20]. The port computes the f64 operand (the addend
-    /// applied in-port); the import maps it to the WORD [VERIFY
-    /// — the Win16 FP-arg wire form].
+    /// The four chain-tail lcalls (0x2926/0x2948/0x2973/0x299e) —
+    /// round 83: NOT KERNEL imports; every fixup (0x2927/0x2949/
+    /// 0x2974/0x299f) targets **seg1:0x11dd INTERNAL**, the BCC
+    /// FTOL helper: `fnstcw [bp-2]`, `or byte [bp-1],0xc` (RC =
+    /// trunc-toward-zero), `fldcw`, `fistp qword [bp-0xa]`, restore,
+    /// `ax = low word` (dx:ax = the 64-bit int; the tween keeps only
+    /// ax). The operand rides the FPU stack — no stack args. The
+    /// "KERNEL-FP lcalls" gloss + "[VERIFY — the Win16 FP-arg wire
+    /// form]" retire; the port passes the computed f64 operand, the
+    /// real helper truncates and returns the low word.
     fn fpu_chain(&mut self, v: f64) -> u16;
-    /// The 9-push BlockTransfer tail (0x29a6-0x29f7): nonzero AX exits
-    /// the tween with 0 (the `or/jne -> 0x29ff` arm); zero AX sets
-    /// si = 9.
-    fn block_transfer(&mut self, frame: &TweenFrame) -> u16;
-    /// Ord3Devmode's IMPORT (0x2a64-0x2a6d): push ss,&m; lcall; the
-    /// nonzero AX arms the [0xb62]/[0xb64] write-back (0x2a6e `or ax` /
-    /// 0x2a70 `je`). The DEVMODE/capsule struct fill (ResetDC/
-    /// GetDeviceCaps class [INFERENCE]).
+    /// The StretchDIBits tail (0x29a6-0x29f3): the 16-word frame
+    /// ([`StretchDibFrame`]) pushed, lcall **GDI.439 StretchDIBits**
+    /// (fixup @0x29f4, callee pops); nonzero AX exits the tween with
+    /// 0 (the `or/jne -> 0x29ff` arm); zero AX sets si = 9.
+    fn stretch_dibits(&mut self, frame: &StretchDibFrame) -> u16;
+    /// Ord3Devmode's import (0x2a64-0x2a69): push ss,&m; lcall
+    /// **COMMDLG.20 PrintDlg** (fixup @0x2a6a); the nonzero AX arms
+    /// the [0xb62]/[0xb64] (hDevMode/hDevNames) write-back (0x2a6e
+    /// `or ax` / 0x2a70 `je`) and m.+0xa (hdc) IS the return
+    /// (0x2a7e). The "ResetDC/GetDeviceCaps class [INFERENCE]" gloss
+    /// retires on the COMMDLG fixup bytes (round 83).
     fn devmode_query(&mut self, m: &mut Devmode) -> u16;
-    /// PDP09C1 0x0a17: `mov ax,4; lcall 0,0xffff` — the span-4
-    /// NE-loader-fixup'd far call, WORD arg 4 in AX, result never used
-    /// ("likely a same-family node query with a side effect" — the
-    /// header's FLAG; semantics open).
-    fn engine_node_query(&mut self, what: u16);
-
+    /// PDP09C1/`?Fn0a0d` 0x0a17-0x0a1e: `mov ax,4; lcall 0,0xffff`
+    /// — round 83: the fixup @0x0a1b targets **seg1:0x41cb, the
+    /// shared chk helper** (the same target as every `mov ax,N;
+    /// lcall` frame check in the band) — it is chk(4), inert per the
+    /// porting law, NOT a node query. The trait site is gone; the
+    /// call was omitted like every chk.
     // -- gid 0x1018: DE0000 (the DDEML band) ---------------------------------
     /// Ord4Fwd (0x0ce7-0x0cf2, the 35-B forwarder ×6): push b, a; lcall
     /// ord 1; add sp,4 (the callee pops — the ordinal-1 export).
     fn dde_fwd(&mut self, a: u16, b: u16);
-    /// Ord4PairGuard (0x11d3-0x11e9): push a, b; lcall DDEML (the fx
-    /// @0x11df); add sp,8 — "The DdeCallback register shape"
-    /// [INFERENCE]. The AX feeds the `or ax` at 0x11e9.
+    /// Ord4PairGuard's lcall (0x11d3-0x11e9): push b (hi,lo), push a
+    /// (hi,lo); lcall; add sp,8 — round 83: the fixup @0x11e0 targets
+    /// **seg1:0x153a INTERNAL**, the BCC far-strcmp helper (repne
+    /// scasb strlen + repe cmpsb, returns the terminator-byte
+    /// difference; NOT DDEML). The "DdeCallback register shape"
+    /// [INFERENCE] retires: the guard compares the two far STRINGS.
     fn dde_callback(&mut self, a: u32, b: u32) -> u16;
-    /// Ord4Transact's DDEML:80 lcall (0x161d-0x1626): push dword
-    /// [bp+6] — the C pushes the LONG at h's slot, i.e. h : data-lo
-    /// [VERIFY]; AX stores to [bp-4] (0x1629) and IS the result.
-    /// DdeClientTransaction-class [INFERENCE].
-    fn dde80_transaction(&mut self, data: u32, h: u16) -> u16;
+    /// Ord4Transact's lcall (0x161d-0x1626): push dword [bp+6] (the
+    /// fn's FIRST param — a dword `h`); lcall; add sp,4; AX stores to
+    /// [bp-4] (0x1629) and IS the result. Round 83: the fixup @0x1622
+    /// targets **seg21:0x1873 INTERNAL** — a C++ method thunk: it
+    /// pushes the dword, the word [0x6c66] and the far object
+    /// [0x6c64]:[0x6c64], then `les bx, es:[bx]` + `lcall es:[bx+0x50]`
+    /// — vtable slot +0x50 of the [0x6c64] singleton. The
+    /// "DdeClientTransaction-class [INFERENCE]" + the h : data-lo
+    /// [VERIFY] retire on the fixup bytes; the fn sees TWO dword
+    /// params (h dword @[bp+6], data far ptr @[bp+0xa]).
+    fn dde80_transaction(&mut self, h: u32) -> u16;
+    /// Ord4Transact's find arm (0x1617 `push cs; call 0x13a3`; args:
+    /// push dword [bp+0xa] = data, push ss,&[bp-6] = the result
+    /// cell; add sp,8): helper 0x13a3 (round 83 decode) = chk; lcall
+    /// seg21:0x16cf (argless thunk) → ax; `*result = ax`; if data !=
+    /// 0 and data's +0x08 dword (a far ptr) != 0: node = *(data+8);
+    /// if node+0x3f != −1: lcall seg21:0x1745(node+0x3f), else
+    /// lcall seg21:0x1745([0xf74]) — the callback unregister class.
+    fn transact_result_arm(&mut self, data: FarPtr, result: &mut u16);
+    /// Ord4Transact's release arm (0x1638 `push cs; call 0x1406`;
+    /// same arg wire): helper 0x1406 = chk; push *result; lcall
+    /// seg21:0x1745; add sp,2 — releases the word the find arm
+    /// stored.
+    fn transact_release_arm(&mut self, data: FarPtr, result: &mut u16);
     /// Ord4ResLoad (0x1b73-0x1b94, the KERNEL:50 class): push 9 (then
     /// push 0xf); lcall; add sp,2 — the result dx:ax pair lands in the
     /// DGROUP handle cells.
@@ -478,7 +612,12 @@ pub trait FormsSys {
     /// and the dispatch epilogue push the SAME rect twice; the Y march
     /// pushes the frame's two half-rects with [bp-0x12] (words 4..8)
     /// FIRST and [bp-0xa] (words 0..4) second (the byte push order).
-    /// InvalidateRect + UpdateWindow shape [INFERENCE].
+    /// The "InvalidateRect + UpdateWindow shape" [INFERENCE] retires
+    /// (round 83): the pair are HH16's own helpers — the first lcall's
+    /// fixup targets gid-0x10a0:0x0e9 (seg21, the C++ window-method
+    /// band, every site), the bare one gid-0x1110:0x1800 (seg34) in
+    /// the wipes/case-0/quartet and gid-0x10a0:0x2f5 (seg21) in the
+    /// dispatcher epilogue — no USER import is involved.
     fn wipe_paint(&mut self, rect_a: &[u16], rect_b: &[u16], hwnd: u32) -> u8;
     /// Ord5Dispatch's near-call prelude (0x3c4a push cs; 0x3c4b `e8 62
     /// d4` call 0x10b0): fn [0x10b0,0x10c9) 25B (FUN_1020_10b0) —
@@ -549,8 +688,16 @@ pub trait FormsSys {
     /// `es:[bx+0x118]` = the arg dword. So the grid is the record
     /// class's pointer grid: the record's +0/+2 carry the grid
     /// cursors; the `es:[bx]` field accesses are the bytes
-    /// (0x0390/0x0396/0x039e); the full vtable dispatch call path
-    /// stays [INFERENCE].
+    /// (0x0390/0x0396/0x039e). Round 83 adds the dispatch WIRE as a
+    /// byte fact: the C++ method calls this band's state rides go
+    /// through seg21's thunk pattern (0x1873 decoded: push args; push
+    /// [0x6c66]; push the far object [0x6c64]:[0x6c64]; `les bx,
+    /// ptr es:[bx]` — the object's first dword is the vtable pointer;
+    /// `lcall es:[bx+0x50]` — slot N = offset/4; `add sp` = the arg
+    /// bytes), i.e. `lcall es:[bx+slot]` through a `les`-loaded
+    /// vtable. Which slot each grid fn occupies stays the census
+    /// spans (the grid holds seg9 fn starts, not slot offsets) — the
+    /// wire form is pinned; the slot map is not.
     fn ptr_table_run(&mut self, site: u16);
 
     // -- gid 0x1028: DG0000 (the task-message band; "MMSYSTEM band" is
@@ -576,15 +723,20 @@ pub trait FormsSys {
     /// import; the "GDI:36 / mciSetYieldProc" label is retired.
     fn mci_set_yield(&mut self, a: u16, b: u16, callback_cell: u16);
     /// Ord6Mci case 0 (0x008d-0x0098): push ds:CELL_570E; lcall;
-    /// add sp,4. BYTE LAW: the case lcalls carry INTERNAL fixups —
-    /// case 0/1/3 → seg23:0x0c15/0x0c3b/0x0d1a (gid 0x10b0 band); the
-    /// census's "imports KERNEL:118/GDI:36/KERNEL:116 mixed across the
-    /// cases" label is retired ([VERIFY-case-map] closed).
+    /// add sp,4. BYTE LAW (round 83 table decode): the case arms are
+    /// INTERNAL seg23 thunks — case 0 → seg23:0xc15 (fixup @0x0092,
+    /// this site), case 2 → seg23:0xc3b (fixup @0x009c),
+    /// case 4 → seg23:0xd1a (fixup @0x00a5); cases 1/3 are table
+    /// no-ops (0x00ab/0x00a2 → the bare epilogue). The census's
+    /// "imports KERNEL:118/GDI:36/KERNEL:116 mixed across the cases"
+    /// label is retired.
     fn mci_case0(&mut self, callback_cell: u16);
-    /// Ord6Mci case 1 (0x009b: lcall).
-    fn mci_case1(&mut self);
-    /// Ord6Mci case 3 (0x00a4: lcall).
-    fn mci_case3(&mut self);
+    /// Ord6Mci case 2 (0x009b: bare lcall — fixup @0x009c =
+    /// seg23:0xc3b; the table's word 2 = 0x009b).
+    fn mci_case2(&mut self);
+    /// Ord6Mci case 4 (0x00a4: bare lcall — fixup @0x00a5 =
+    /// seg23:0xd1a; the table's word 4 = 0x00a4).
+    fn mci_case4(&mut self);
 
     // -- gid 0x1038: DI0000 (the window/clipboard band) ------------------------
     /// Ord8Launch's lcall (0x0051-0x005f): push c, b, a; lcall;
@@ -608,15 +760,13 @@ pub trait FormsSys {
     /// **seg17:0x0619** (the same band fn as form_launch's).
     fn form_paint(&mut self, a: u16, b: u16, c: u16);
     /// **USER.60 GetActiveWindow** (fixups @0x1329/@0x1373/@0x1460 —
-    /// the argless hwnd getter; ClipOpen 0x1372 calls it bare and
-    /// Ord8GdiAlloc's next lcall 0x145f is argless too — the port
-    /// passing 0 or si is immaterial, the API takes nothing; the
-    /// census's "KERNEL:60 FindResource" label is retired, as is the
-    /// the "Ord8GdiAlloc 0x1459 pushes si first" arg claim — 0x1459's
-    /// call is the GlobalUnlock at 0x145b).
+    /// the argless hwnd getter; the census's "KERNEL:60 FindResource"
+    /// label is retired; 0x1459's push-si belongs to the GlobalUnlock
+    /// at 0x145b, not this site).
     fn clip_get_hwnd(&mut self, si: u16) -> u16;
     /// **USER.137 OpenClipboard** (fixups @0x1379/@0x1466; ClipOpen
-    /// pushes ax = the GetActiveWindow result, 0x1378).
+    /// pushes ax = the GetActiveWindow result, 0x1378; Ord8GdiAlloc
+    /// does the same at 0x1464 — the hwnd arg is NEVER bare 0).
     fn clip_open(&mut self, hwnd: u16) -> u16;
     /// **USER.142 GetClipboardData** (fixup @0x1380; ClipOpen pushes
     /// 1 = CF_TEXT at 0x137d; si = ax gates the close path — the
@@ -627,20 +777,17 @@ pub trait FormsSys {
     /// **USER.138 CloseClipboard** (fixups @0x138b/@0x13dc/@0x1478;
     /// ClipOpen 0x138a on the null-data path, 0x13db on the tail).
     fn clip_close(&mut self);
-    /// **KERNEL.20 GlobalSize** (fixup @0x139d; ClipOpen 0x139b pushes
-    /// si = the GetClipboardData handle → dx:ax = the block size). The
-    /// census's "KERNEL:139 / GDI:20 fx" labels are retired
-    /// (USER.139 = EmptyClipboard, a different fn); "GetClipboardData
-    /// GetClipboardData-shape guess closes.
-    fn clip_fetch(&mut self, handle: u16);
     /// **USER.141 SetClipboardData** (fixup @0x1473; Ord8GdiAlloc
     /// 0x146f-0x1473: push 1 = CF_TEXT; push si) — the
     /// the SetClipboardData-shape guess closes on the named API.
     fn clip_set(&mut self, one: u16, si: u16);
-    /// Ord8GdiAlloc 0x1401-0x1415: push b, a; lcall (the fx @0x1407);
-    /// the result is the (dx, ax) register pair the 386 pack
-    /// (`shl eax,0x10; shrd eax,edx,0x10`) reassembles — the port
-    /// carries the packed dword to [bp-6].
+    /// Ord8GdiAlloc 0x1401-0x1415: push b, a; lcall — round 83: the
+    /// fixup @0x1404 targets **seg37:0xe33 INTERNAL** (chk; push the
+    /// far arg; push cs; near-call the al-flag probe — al == 0 →
+    /// return 0:0; else return the DWORD at the object's +4
+    /// (`es:[bx+6]:es:[bx+4]`)); the result is the (dx, ax) register
+    /// pair the 386 pack (`shl eax,0x10; shrd eax,edx,0x10`)
+    /// reassembles — the port carries the packed dword to [bp-6].
     fn alloc_src(&mut self, a: u16, b: u16) -> u32;
     /// **KERNEL.15 GlobalAlloc** (fixup @0x1423; THE push-0x42 ALLOC
     /// SHAPE 0x141c-0x1426: push 0x42 = GMEM_MOVEABLE|GMEM_DDESHARE;
@@ -651,12 +798,35 @@ pub trait FormsSys {
     /// **KERNEL.18 GlobalLock** (fixups @0x13b3/@0x1437; 0x1435-0x143c:
     /// push si; lcall) — the lock-shape guess closes.
     fn global_lock(&mut self, si: u16) -> FarPtr;
-    /// **KERNEL.19 GlobalUnlock** (fixups @0x13d7/@0x145b; 0x1443-0x145b:
-    /// push p (the far pair at es:[bx+2],[bx], bx = [bp+0xa] — the C
-    /// pushes the (p-seg, p-off) words, i.e. p itself as the farptr);
-    /// push the locked pair ([bp-8],[bp-0xa]); lcall; add sp,8 (the
-    /// callee pops) — the shape question closes on the named API).
-    fn global_unlock(&mut self, p: FarPtr, locked: FarPtr);
+    /// **KERNEL.19 GlobalUnlock** (fixups @0x13d7/@0x145b; both sites
+    /// push si = the handle alone — round 83; the old (p, locked)
+    /// two-arg wire was the seg1:0x156c strcpy mis-folded into this
+    /// site).
+    fn global_unlock(&mut self, handle: u16);
+    /// **KERNEL.20 GlobalSize** (fixup @0x139d; ClipOpen 0x139b pushes
+    /// si = the GetClipboardData handle → dx:ax = the block size). The
+    /// census's "KERNEL:139 / GDI:20 fx" labels are retired
+    /// (USER.139 = EmptyClipboard, a different fn).
+    fn global_size(&mut self, handle: u16) -> u32;
+    /// **seg22:0x3dd INTERNAL** (fixup @0x13a4; ClipOpen 0x139b-0x13a8:
+    /// push dx,ax = the GlobalSize dword; lcall; add sp,4 → dx:ax = a
+    /// far ptr X stored [bp-4/-6]). The helper's own body (round 83):
+    /// chk(6); lcall seg37:0xd03(the dword); if the result dword is 0:
+    /// lcall seg37:0x3cc (argless) → dx:ax packed, `cmp eax,0x27100` —
+    /// sizes above 160.000 set byte [0x7168] = 0 — then a
+    /// [bp-8]-local arm seeds the far pair. ClipOpen returns X.
+    fn clip_text_guard(&mut self, size: u32) -> FarPtr;
+    /// **seg1:0x156c INTERNAL far strcpy** (fixups @0x13ce/@0x1452; the
+    /// BCC helper: repne scasb strlen(src), rep movsb (NUL inclusive),
+    /// returns dst). Wire both sites: arg1 = dst far pair pushed
+    /// FIRST, arg2 = src far pair; add sp,8 (the callee pops nothing —
+    /// the caller cleans).
+    fn far_strcpy(&mut self, dst: FarPtr, src: FarPtr) -> FarPtr;
+    /// **USER.139 EmptyClipboard** (fixup @0x146b; Ord8GdiAlloc
+    /// 0x146a: bare lcall, no args — the old "clip_fetch/GetClip­board
+    /// data-shape" fold here retires; USER.139 was the census's own
+    /// wrong-module label).
+    fn clip_empty(&mut self);
 
     // -- the class-1E-head far access (`les bx` + `es:[bx+disp]`) --------------
     /// Word read at the C field offset (PDP09C1 0x0a53/0x0a5c; DF0000
@@ -711,8 +881,14 @@ pub fn ord3_transform<S: FormsSys>(s: &mut S, id: u16, mode: u16) -> u16 {
         _ => return 0,                 // 0x0203 xor ax
     }
     // 0x01f5: nop; push cs; call 0x0219; add sp,4; di = ax — the C
-    // render calls the DibPair class (fn [0x0219,0x0251) 56B fx1 is
-    // unrendered [VERIFY]).
+    // calls the DibPair-class head fn [0x0219,…): round 83 decode —
+    // chk(2); [bp-4] = 0; push [bp+8],[bp+6]; push cs; call 0x033a
+    // (the near worker); si = ax; !si → return 0 (0x0246 `xor ax`);
+    // the si != 0 arm JUMPS TO 0x0251 (0x0244 `jne 0x38`) — the fn
+    // CONTINUES past the census's [0x0219,0x0251) span (0x0251 rides
+    // the continuation-artifact law; the span was the rendered head,
+    // not the fn end). The "unrendered [VERIFY]" row retires: the
+    // head is byte-decoded, the worker 0x033a is a census span.
     let di = ord3_dib_pair(s, 0);
     di as u16 // 0x01fd `mov di,ax`
 }
@@ -723,28 +899,46 @@ pub fn ord3_transform<S: FormsSys>(s: &mut S, id: u16, mode: u16) -> u16 {
 /// header's site list). chk(0x24); `mode == 0` (the 0x2870 cmp
 /// [bp+0x12]) → return 0 (0x2874 `je 0x29ff`, si = 0). The x-scale
 /// 0x2878-0x28ac: fild word(obj+4), fild word(obj+0), fsubp, fild
-/// dword(m2+4) (bx = [bp+0x14]), fdivp → fstp qword [bp-0x12]; the
+/// dword(m2+4) (bx = [bp+8]), fdivp → fstp qword [bp-0x12] (xs); the
 /// y-scale 0x28af-0x28e4: word(m2+6) - word(m2+2) over dword(m2+8) →
-/// [bp-0x1a]; the import pair 0x28e5-0x2906 gates; the four
-/// fild/fdiv/fadd-dword-[0xb19]/lcall chains (0x290d-0x29a4, the
-/// KERNEL-FP lcalls 0x2926/0x2948/0x2973/0x299e) → a/b/c/d
-/// ([bp-0x26..-0x20]); the 9-push BlockTransfer 0x29a6-0x29f7;
+/// qword [bp-0x1a] (ys); the import pair 0x28e5-0x2906 (**USER.79
+/// IntersectRect** into the [bp-0xa..-4] rect, **USER.75 IsRectEmpty**
+/// gate); the four chains 0x290d-0x29a4, each `fild … / fdiv qword
+/// xs|ys / [+ faddp] / fadd dword [0xb19] / lcall seg1:0x11dd (the
+/// FTOL trunc → WORD)` → a/b/c/d ([bp-0x26..-0x20]); the 16-word
+/// StretchDIBits push 0x29a6-0x29f3 (fixup @0x29f4 = GDI.439);
 /// nonzero AX → return 0, else si = 9 (0x29ff `mov ax,si`).
 ///
-/// [VERIFY: chain 3/4 operands — "the two fild/fdiv/fadd/faddp chains"
-/// is the census's phase-level naming; the port passes the scale-chain
-/// forms; [VERIFY: the fdiv qword-operand wire and the 0xb19 dword's
-/// value (the DGROUP cell rides in `FormsDgroup::fpu_const_b19`)].
+/// Round 83 chains (byte-exact; [bp-0xa..-4] = the IntersectRect
+/// RECT, r = (left, top, right, bottom)):
+/// * chain 1 @0x290d: fild (r.left − word[obj+0]); fdiv qword [bp-0x12]
+///   (xs); fadd dword [0xb19] → **a** = (r.left − obj.left)/xs + 0.5f;
+/// * chain 2 @0x292e: fild ([bp-8] − word[obj+2]) = (r.top −
+///   obj.top); fdiv qword [bp-0x1a] (ys); fadd [0xb19] → **b**;
+/// * chain 3 @0x2950: fild word[bp-0x26] (**a**, the stored WORD);
+///   fild ([bp-6]-[bp-0xa]) = (r.right − r.left); fdiv xs; faddp;
+///   fadd [0xb19] → **c = a + r.width/xs + 0.5f**;
+/// * chain 4 @0x297b: fild word[bp-0x24] (**b**); fild ([bp-4]-[bp-8])
+///   = (r.bottom − r.top); fdiv ys; faddp; fadd [0xb19] →
+///   **d = b + r.height/ys + 0.5f**.
+///
+/// The fdiv wire: each chain divides by the QWORD scale stored at
+/// [bp-0x12]/[bp-0x1a] (the fstp qword of the x/y division) — the
+/// port's `/ xs` `/ ys` f64 divide IS that wire. The 0xb19 dword =
+/// f32 0.5 (`00 00 00 3f`, DGROUP image; [`FormsDgroup::
+/// fpu_const_b19`]), added in-port as f32::from_bits. The
+/// "[VERIFY: chain 3/4 operands / fdiv wire / 0xb19 value]" cluster
+/// retires on these bytes.
 #[allow(clippy::too_many_arguments)] // the C's 8-param Ord3FpuTween + d + the port's `s`
 pub fn ord3_fpu_tween<S: FormsSys>(
     s: &mut S,
     d: &FormsDgroup,
-    obj: FarPtr,
     w2: u16,
+    obj: FarPtr,
     dims: FarPtr,
-    w6: u16,
+    _w6: u16, // [bp+0x10] — carried, unread by the decoded body
     mode: u16,
-    m2: u16,
+    m2: FarPtr,
     box_: FarPtr,
     extra: u32,
 ) -> u16 {
@@ -756,47 +950,58 @@ pub fn ord3_fpu_tween<S: FormsSys>(
     // fild is signed; the qword store's precision is f64 in the port.
     let r0 = s.read_word(obj, 4) as i16 as f64;
     let r1 = s.read_word(obj, 0) as i16 as f64;
-    let num = s.read_dword(FarPtr(m2 as u32), 4) as i32 as f64;
+    let num = s.read_dword(m2, 4) as i32 as f64;
     let xs = (r0 - r1) / num;
     // 0x28af-0x28e4: y = (word(m2+6) - word(m2+2)) / dword(m2+8).
-    let y_hi = s.read_word(FarPtr(m2 as u32), 6) as i16 as f64;
-    let y_lo = s.read_word(FarPtr(m2 as u32), 2) as i16 as f64;
-    let y_den = s.read_dword(FarPtr(m2 as u32), 8) as i32 as f64;
+    let y_hi = s.read_word(m2, 6) as i16 as f64;
+    let y_lo = s.read_word(m2, 2) as i16 as f64;
+    let y_den = s.read_dword(m2, 8) as i32 as f64;
     let ys = (y_hi - y_lo) / y_den;
-    // 0x28e5-0x2906: the import pair.
-    let mut local: u16 = 0; // [bp-0xa]
-    let probe = s.fpu_probe(w2, obj.seg(), dims.off(), dims.seg(), &mut local);
+    // 0x28e5-0x2906: USER.79 IntersectRect(rect, obj, dims) +
+    // USER.75 IsRectEmpty(rect) gate. rect = [bp-0xa..-4].
+    let mut rect = [0u16; 4];
+    let probe = s.fpu_probe(obj, dims, &mut rect);
     if probe == 0 {
         return 0; // !ax -> 0x29ff (si = 0)
     }
-    // 0x290d-0x29a4: dx = [bp-0xa] - es:[bx+{0,2}]; fild; fdiv scale;
-    // fadd dword [0xb19]; lcall -> the four chain words.
-    let k = d.fpu_const_b19 as f64;
+    // 0x290d-0x29a4: the four chains (see the fn doc for the byte map).
+    // `fild` is signed; the sub orders are the bytes (`mov ax,[bp-0xa];
+    // sub ax, es:[bx]` etc.); chain 3/4 fild the PREVIOUS chain's
+    // stored WORD first, then the rect dimension, fdiv the scale,
+    // faddp, fadd dword [0xb19], lcall seg1:0x11dd.
+    let k = f32::from_bits(d.fpu_const_b19) as f64;
     let wx = s.read_word(obj, 0) as i16; // es:[bx] (bx = [bp+8])
-    let wy = s.read_word(obj, 2) as i16; // the "same y" operand — es:[bx+2] [VERIFY]
-    let a = s.fpu_chain((local as i16).wrapping_sub(wx) as f64 / xs + k);
-    let b = s.fpu_chain((local as i16).wrapping_sub(wy) as f64 / ys + k);
-    let c = s.fpu_chain(local as i16 as f64 / xs + k); // the faddp chain [VERIFY]
-    let dd = s.fpu_chain(local as i16 as f64 / ys + k); // the faddp chain [VERIFY]
-    // 0x29a6-0x29f7: the 9-push BlockTransfer.
-    let frame = TweenFrame {
-        w2,
-        obj_seg: obj.seg(),
-        dims_off: dims.off(),
-        dims_seg: dims.seg(),
-        w6,
-        a,
-        b,
-        c,
-        d: dd,
-        extra_lo: extra as u16,    // [bp+0x1a]
-        box_seg: box_.seg(),       // [bp+0x18]
-        box_off: box_.off(),       // [bp+0x16]
-        m2,                        // [bp+0x14]
-        zero: 0,
-        extra_hi: (extra >> 16) as u16, // dword [bp+0x1c]
+    let wy = s.read_word(obj, 2) as i16; // es:[bx+2]
+    let a = s.fpu_chain(
+        (rect[0] as i16).wrapping_sub(wx) as f64 / xs + k,
+    );
+    let b = s.fpu_chain(
+        (rect[1] as i16).wrapping_sub(wy) as f64 / ys + k,
+    );
+    let width = (rect[2] as i16).wrapping_sub(rect[0] as i16) as f64;
+    let height = (rect[3] as i16).wrapping_sub(rect[1] as i16) as f64;
+    let c = s.fpu_chain(a as i16 as f64 + width / xs + k);
+    let dd = s.fpu_chain(b as i16 as f64 + height / ys + k);
+    // 0x29a6-0x29f3: the 16-word StretchDIBits push (GDI.439).
+    let m2p8 = s.read_word(m2, 8) as i16;
+    let frame = StretchDibFrame {
+        hdc: w2,             // [bp+6]
+        dst_x: rect[0],      // [bp-0xa]
+        dst_y: rect[1],      // [bp-8]
+        dst_w: (rect[2] as i16).wrapping_sub(rect[0] as i16) as u16,
+        dst_h: (rect[3] as i16).wrapping_sub(rect[1] as i16) as u16,
+        src_x: a,            // [bp-0x26]
+        src_y: m2p8.wrapping_sub(dd as i16) as u16, // word(m2+8) - d
+        src_w: c.wrapping_sub(a),                   // c - a
+        src_h: dd.wrapping_sub(b),                  // d - b
+        bits_seg: box_.seg(), // [bp+0x1a]
+        bits_off: box_.off(), // [bp+0x18]
+        info_seg: m2.seg(),   // [bp+0x16]
+        info_off: m2.off(),   // [bp+0x14]
+        usage: 0,             // 0x29ed push 0 (DIB_PAL_COLORS)
+        rop: extra,           // dword [bp+0x1c]
     };
-    if s.block_transfer(&frame) != 0 {
+    if s.stretch_dibits(&frame) != 0 {
         0 // the or/jne -> 0x29ff arm (si = 0)
     } else {
         9 // si = 9
@@ -806,36 +1011,45 @@ pub fn ord3_fpu_tween<S: FormsSys>(
 /// fn [0x2a09,0x2a25) walk-end 0x2a25 ARTIFACT → TRUE [0x2a09,0x2a88)
 /// 127B fx1 (the run [0x2a25,0x2a91) is continuation — the
 /// `16 8d 46 ca 50 9a` swallow, the header's ARTIFACT row).
-/// `Ord3Devmode`, the DEVMODE/capsule fill: chk(0x34); memset(&m, 0,
-/// 0x34) (the CRT lcall 0x2a1b-0x2a28 — the port zeroes the grid);
-/// size = 0x34 (the 0x2a2c dword store: size+pad); w[0] = [0xb62];
-/// w[1] = [0xb64]; flags = 0x40102 | 0xc (0x2a45/0x2a4d); the
-/// 0x2a54-0x2a63 zero stores ride the memset [VERIFY-alias]; push
-/// ss,&m; lcall IMPORT; zero AX → return 0 (0x2a70 `je 0x2a88`);
-/// else the [0xb62]/[0xb64] write-back and return m.r[0] (0x2a7e).
+/// `Ord3Devmode`, the PRINTDLG capsule fill (round 83): chk(0x34);
+/// memset(&m, 0, 0x34) (the CRT lcall 0x2a1b-0x2a29, target
+/// seg1:0x1410); size = 0x34 (the 0x2a2c dword store); +4 = 0
+/// (0x2a34); w[0]/w[1] = [0xb62]/[0xb64] at +6/+8 (0x2a39/0x2a3f);
+/// flags = 0x40102 | 0xc at +0xc (0x2a45/0x2a4d); the 0x2a54-0x2a5e
+/// zero stores are EXPLICIT +0x10/+0x12/+0x14 fills (memset-alias
+/// question closed), and +0x16 = 0xfffe (0x2a5f); push ss,&m; lcall
+/// COMMDLG.20 PrintDlg (fixup @0x2a6a); zero AX → return 0 (0x2a70
+/// `je 0x2a88`); else the [0xb62]/[0xb64] (hDevMode/hDevNames)
+/// write-back and return m.+0xa — the hdc PrintDlg returned (0x2a7e).
 pub fn ord3_devmode<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) -> u16 {
     // chk(0x34) @0x2a13
-    let mut m = Devmode::default(); // 0x2a1b-0x2a28 memset(&m, 0, 0x34)
-    m.set_size(0x34); // 0x2a2c (the dword store lands size+pad)
-    m.set_w0(d.dev_pair_b62); // 0x2a39 mov ax,[0xb62]
-    m.set_w1(d.dev_pair_b64); // 0x2a3f
-    m.set_flags(0x40102 | 0xc); // 0x2a45/0x2a4d
+    let mut m = Devmode::default(); // 0x2a1b-0x2a29 memset(&m, 0, 0x34)
+    m.set_size(0x34); // 0x2a2c (the dword store lands size = 0x34)
+    m.set_10_zero(); // 0x2a57 (explicit zero store, [bp-0x26])
+    m.set_12_zero(); // 0x2a54 (explicit zero store, [bp-0x24])
+    m.set_14_zero(); // 0x2a5a (explicit zero store, [bp-0x22])
+    m.set_16_fffe(); // 0x2a5f (the 0xfffe store, [bp-0x20])
+    m.set_w0(d.dev_pair_b62); // 0x2a39 mov ax,[0xb62] → +6 hDevMode
+    m.set_w1(d.dev_pair_b64); // 0x2a3f → +8 hDevNames
+    m.set_flags(0x40102 | 0xc); // 0x2a45/0x2a4d → +0xc
     if s.devmode_query(&mut m) == 0 {
         return 0; // 0x2a6e `or ax` / 0x2a70 `je 0x2a88`
     }
-    d.dev_pair_b62 = m.w0(); // 0x2a72/0x2a75
-    d.dev_pair_b64 = m.w1(); // 0x2a78/0x2a7b
-    m.r0() // 0x2a7e `mov ax,[bp-0x2c]` — the render's r[0] field map
+    d.dev_pair_b62 = m.w0(); // 0x2a72/0x2a75 (hDevMode write-back)
+    d.dev_pair_b64 = m.w1(); // 0x2a78/0x2a7b (hDevNames write-back)
+    m.r0() // 0x2a7e `mov ax,[bp-0x2c]` — the +0xa hdc PrintDlg returned
 }
 /// ?Fn0a0d @ 1010:0a0d (span [0x0a0d,0x0a9a) 141B) — the near callee:
-/// tag-gated field query + scale table. `EngineNodeQuery(4)` at 0x0a17
-/// (the span-4 fixup'd far call, result unused — the header's FLAG);
-/// the tag-0x28 arm's `f20 != 0` short-circuit returns the +0x20
+/// tag-gated field query + scale table. 0x0a17-0x0a1e is `mov ax,4;
+/// lcall 0,0xffff` with the fixup @0x0a1b → seg1:0x41cb = the shared
+/// chk helper — it is chk(4), inert per the porting law (round 83;
+/// the "EngineNodeQuery(4)" flag retires); the tag-0x28 arm's
+/// `f20 != 0` short-circuit returns the +0x20
 /// dword's LOWORD (0x0a2c-0x0a46); the mode field is +0xe on the tag
 /// arm, +0xa otherwise (0x0a53/0x0a5c); the scale table (0x0a62):
 /// 1 → 2, 4 → 0x10, 8 → 0x100, else 0.
 pub fn node_scale<S: FormsSys>(s: &mut S, node: FarPtr) -> u16 {
-    s.engine_node_query(4); // 0x0a17/0x0a1a: mov ax,4; lcall 0,0xffff
+    // 0x0a17/0x0a1a: mov ax,4; lcall seg1:0x41cb — chk(4), omitted.
     let tag = s.read_dword(node, PopupNode::TAG);
     if tag == POPUPNODE_TAG {
         let f20 = s.read_dword(node, PopupNode::F20);
@@ -926,13 +1140,17 @@ pub fn ord4_inst_set(d: &mut FormsDgroup, id: u16) {
     d.inst_f74 = id; // 0x0e5c
 }
 
-/// fn [0x11a4,0x11f1) 77B fx2 — `Ord4PairGuard`, the pair null-guard
-/// (THE DDE FILTER's mask-0x10 arm; the C's "The DdeCallback register
-/// shape"): chk(0); a == 0 && b == 0 → TRUE (0x11b5/0x11bc → 0x11eb
-/// `mov al,1`); a == 0 || b == 0 → FALSE (0x11c5/0x11cc, exit al=0);
-/// else push a,b; lcall DDEML (the fx @0x11df); add sp,8; the
-/// header's law is `return !ax` — the C render collapses the 0x11e9
-/// `or ax`/jne arm to 1 [VERIFY: the nonzero-ax fallthrough's al].
+/// fn [0x11a4,0x11f6) 82B fx2 — `Ord4PairGuard`, the pair null-guard
+/// (THE DDE FILTER's mask-0x10 arm): chk(0); a == 0 && b == 0 → TRUE
+/// (0x11b5/0x11bc → 0x11eb `mov al,1`); a == 0 || b == 0 → FALSE
+/// (0x11c5/0x11cc, exit al=0); else push b (hi,lo), push a (hi,lo);
+/// lcall — fixup @0x11e0 = **seg1:0x153a INTERNAL**, the BCC far
+/// strcmp (NOT DDEML; round 83); add sp,8; `or ax`/`jne`: ax == 0
+/// (strings equal) → 0x11eb `mov al,1`, ax != 0 → 0x11f1 `mov al,0`
+/// (both exits byte-decoded — the "[VERIFY: the nonzero-ax
+/// fallthrough's al]" row retires; `return !ax` was exact: equal
+/// strings guard TRUE). The "DdeCallback register shape" gloss
+/// retires: the guard compares two far STRINGS.
 pub fn ord4_pair_guard<S: FormsSys>(s: &mut S, a: u32, b: u32) -> u16 {
     if a == 0 && b == 0 {
         return 1;
@@ -1006,21 +1224,23 @@ pub fn ord4_filter<S: FormsSys>(
     FarPtr::NULL
 }
 
-/// fn [0x15f9,0x163a) walk-end 0x163a → TRUE [0x15f9,0x1648) 79B fx2
+/// fn [0x15f4,0x1648) walk-end 0x163a → TRUE [0x15f4,0x1648) 84B fx3
 /// (the `e8 cb fd` call-operand swallow; FUN_1018_15f9 corroborates) —
-/// `Ord4Transact`, the transaction wrapper: chk(4); the find arm (the
-/// C render maps the 0x1617 near call 0x13a3 [the pushes are
-/// [bp+0xc],[bp+0xa] — the render collapses them to the pair-guard
-/// (cb, ct) [VERIFY]) calls the ported pair-guard; push dword
-/// [bp+6] (h : data-lo [VERIFY]); lcall DDEML:80 (the fx @0x1621);
-/// add sp,4; the AX stores to [bp-4] (0x1629 `mov [bp-4],ax` — the
-/// render's `r = 0` init rides the store); the release arm (the 0x1638
-/// near call 0x1406) calls the pair-guard; return [bp-4] (0x163e).
-pub fn ord4_transact<S: FormsSys>(s: &mut S, h: u16, data: u32, cb: u16, ct: u16) -> u16 {
+/// `Ord4Transact`, the transaction wrapper, round 83 byte law:
+/// chk(4); the find arm 0x160b-0x161d (push dword [bp+0xa] = data,
+/// push ss,&[bp-6]; push cs; call 0x13a3 — helper A, NOT the
+/// pair-guard); the dispatch 0x161d-0x1629 (push dword [bp+6] = h;
+/// lcall — fixup @0x1622 = seg21:0x1873, the C++ vtable thunk; add
+/// sp,4; AX → [bp-4]); the release arm 0x162c-0x163e (same arg wire;
+/// call 0x1406 — helper B); return [bp-4] (0x163e). The C's params
+/// are TWO DWORDS (h @[bp+6], data @[bp+0xa]) — the render's (cb, ct)
+/// collapse and the "h : data-lo [VERIFY]"/"DDEML:80" rows retire.
+pub fn ord4_transact<S: FormsSys>(s: &mut S, h: u32, data: FarPtr) -> u16 {
     // chk(4) @0x1603
-    ord4_pair_guard(s, cb as u32, ct as u32); // 0x1617 call 0x13a3 (find)
-    let r = s.dde80_transaction(data, h); // 0x161d-0x1626 + 0x1629 store
-    ord4_pair_guard(s, cb as u32, ct as u32); // 0x1638 call 0x1406 (release)
+    let mut local = 0u16; // [bp-6]: the helper-stored result word
+    s.transact_result_arm(data, &mut local); // 0x160b-0x161d (call 0x13a3)
+    let r = s.dde80_transaction(h); // 0x161d-0x1626 + 0x1629 store
+    s.transact_release_arm(data, &mut local); // 0x162c-0x163e (call 0x1406)
     r // 0x163e mov ax,[bp-4]
 }
 
@@ -1502,11 +1722,15 @@ pub fn ord5_fn21e9<S: FormsSys>(s: &mut S) { s.df_span(0x21e9); } // [0x21e9,0x2
 // 248 B).
 // ---------------------------------------------------------------------------
 
-/// fn [0x0000,0x003d) 61B fx4 — `Ord6Open`, the MCI-opener: chk(0);
-/// if ![0x11d8]: push ds:0x11da (the device-name string); lcall
-/// (the KERNEL:116 class); [0x11d8] = ax (THE DEVICE-ID SINGLETON);
-/// lcall; push ax; push [0x11d8]; push [bp+6]; push 0L; lcall (the
-/// KERNEL:118 class). The mciSendString-opener shape.
+/// fn [0x0000,0x003d) 61B fx4 — `Ord6Open`, the task-notify opener:
+/// chk(0); if ![0x11d8]: push ds:0x11da (the device-name string);
+/// lcall **USER.118 RegisterWindowMessage** (fixup @0x001d);
+/// [0x11d8] = ax (THE MESSAGE-ID SINGLETON); lcall **KERNEL.36
+/// GetCurrentTask** (fixup @0x0025, bare); push ax; push [0x11d8];
+/// push [bp+6]; push 0L; lcall **USER.116 PostAppMessage** (fixup
+/// @0x0035) — the band posts its registered message to the task.
+/// The "mciSendString-opener"/KERNEL:116/KERNEL:118 glosses retire
+/// (round 77/83 fixup bytes).
 pub fn ord6_open<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, op: u16) {
     // chk(0) @0x000a
     if d.device_id_11d8 == 0 {
@@ -1530,21 +1754,30 @@ pub fn ord6_register<S: FormsSys>(s: &mut S, d: &mut FormsDgroup, a: u16, b: u16
 /// fn [0x006d,0x00af) 66B fx4 — THE 5-CASE MCI DISPATCHER: chk(0);
 /// bx = [bp+6]; bx > 4 → 0xab (0x0081 `cmp bx,4` / 0x0084 `ja`);
 /// bx += bx; jmp word ptr cs:[bx+0xaf] — the run [0x00af,0x00b9) 10B
-/// IS the 5-word table (zero fx, cs-relative). Case 0: push ds:0x570e;
-/// lcall; add sp,4. Cases 1/3: lcall. Cases 2/4: bare. The imports
-/// (KERNEL:118/GDI:36/KERNEL:116 mixed per the census) sit behind the
-/// arms [VERIFY-case-map]. 0xab: pop ds; retf.
+/// IS the 5-word table (zero fx, cs-relative). ROUND 83 TABLE DECODE
+/// (bytes 0x00af.. = `8d 00 ab 00 9b 00 a2 00 a4 00`): case 0 →
+/// 0x008d (push ds:0x570e; lcall — fixup @0x0092 = seg23:0xc15, the
+/// callback-register thunk; add sp,4), case 1 → **0x00ab = the bare
+/// epilogue (a NO-OP)**, case 2 → 0x009b (bare lcall — fixup @0x009c
+/// = seg23:0xc3b), case 3 → **0x00a2 = `jmp 0xab`, a NO-OP**, case 4
+/// → 0x00a4 (bare lcall — fixup @0x00a5 = seg23:0xd1a). The old
+/// case-map (0/1/3 armed, 2/4 bare) was the table read in the wrong
+/// order — the [VERIFY-case-map] row closes on the table bytes; the
+/// census's KERNEL:118/GDI:36 labels retire (the arms are internal
+/// seg23 thunks; the band's only imports are USER.118 at 0x001d,
+/// KERNEL.36 GetCurrentTask at 0x0025, USER.116 PostAppMessage at
+/// 0x0035). 0xab: pop ds; retf.
 pub fn ord6_mci<S: FormsSys>(s: &mut S, which: u16) {
     // chk(0) @0x0077
     if which > 4 {
         return; // 0x0084 ja 0xab
     }
     match which {
-        0 => s.mci_case0(CELL_570E_MCI_CALLBACK), // 0x008d-0x0098
-        1 => s.mci_case1(),                        // 0x009b
-        2 => {}                                    // 0x00a2: bare
-        3 => s.mci_case3(),                        // 0x00a4
-        4 => {}                                    // 0x00a9: bare
+        0 => s.mci_case0(CELL_570E_MCI_CALLBACK), // 0x008d-0x0098 (seg23:0xc15)
+        1 => {}                                   // 0x00ab: the table jumps the epilogue
+        2 => s.mci_case2(),                       // 0x009b (bare lcall, seg23:0xc3b)
+        3 => {}                                   // 0x00a2: jmp 0xab, bare
+        4 => s.mci_case4(),                       // 0x00a4 (bare lcall, seg23:0xd1a)
         _ => {}
     }
 }
@@ -1595,11 +1828,14 @@ pub fn ord8_launch<S: FormsSys>(s: &mut S, a: u16, b: u16, c: u16) {
 }
 
 /// fn [0x0066,0x00a9) 67B fx3 — `Ord8Counted`, the count-pass launcher
-/// (THE BEGIN-PAINT/SET-COUNT/END-PAINT SANDWICH, cx = 0xb = 11
-/// items [INFERENCE]): chk(0); push ds:0x11ea (the consumer site
-/// 0x0079), [bp+0xe],[bp+0xc]; cx = 0xb; lcall; push
-/// [bp+0xa],[bp+8],[bp+6]; lcall; add sp,6; push ds:0x11ea (the
-/// consumer site 0x009c); push cs; call 0x0000 (the end-paint ctor).
+/// (round 83: the mid lcall 0x0084 targets **seg1:0x480f**, the BCC
+/// CRT copy helper — `mov cx,0xb` @0x0081 is the copy WORD COUNT (11
+/// words), NOT an item count; the "11 items" [INFERENCE] and the
+/// begin-paint sandwich gloss retire): chk(0); push ds:0x11ea (the
+/// consumer site 0x0079), [bp+0xe],[bp+0xc]; cx = 0xb; lcall; push
+/// [bp+0xa],[bp+8],[bp+6]; lcall seg17:0x619 (fixups @0x0085/@0x005b);
+/// add sp,6; push ds:0x11ea (the consumer site 0x009c); push cs;
+/// call 0x0000 (the end ctor).
 pub fn ord8_counted<S: FormsSys>(s: &mut S, a: u16, b: u16, c: u16, d: u16, e: u16) {
     // chk(0) @0x0070
     s.form_select_count(CELL_11EA_NAME, e, d, COUNT_0XB); // 0x0077-0x0088 (the 0x0081 mov cx,0xb)
@@ -1607,55 +1843,72 @@ pub fn ord8_counted<S: FormsSys>(s: &mut S, a: u16, b: u16, c: u16, d: u16, e: u
     ord8_ctor(s, CELL_11EA_NAME); // 0x009a-0x00a2
 }
 
-/// fn [0x135f,0x139b) 60B fx5 — `Ord8ClipOpen`, the clipboard opens
-/// (the roll-6 ord45 clipboard sextet replayed on KERNEL —
-/// the argless-hwnd-getter/open/close/fetch/set shapes): chk(8);
-/// lcall KERNEL:60 (0x1372); push ax; lcall KERNEL:137 (0x1378);
-/// push 1; lcall KERNEL:142 (0x1380); si = ax; !si → the close path
-/// (lcall KERNEL:138, 0x138b; return xor dx:ax); else push si; lcall
-/// KERNEL:139 (the fetch — the census cites the GDI:20 fx @0x139d);
-/// return the handle pair (the render: si).
-pub fn ord8_clip_open<S: FormsSys>(s: &mut S) -> u16 {
+/// fn [0x135f,0x139a) 59B fx6 — `Ord8ClipOpen`, the clipboard fetch
+/// (round 83 byte law): chk(8); **USER.60 GetActiveWindow** (0x1371);
+/// **USER.137 OpenClipboard(ax)** (0x1377-0x137c); si =
+/// **USER.142 GetClipboardData(1)** (0x137d-0x1384, CF_TEXT); !si →
+/// **USER.138 CloseClipboard** (0x138a) + return 0:0 (0x138f); else
+/// dx:ax = **KERNEL.20 GlobalSize(si)** (0x139b-0x13a1); X =
+/// **seg22:0x3dd(dx,ax)** (fixup @0x13a4 → [bp-4/-6], the paste
+/// guard); L = **KERNEL.18 GlobalLock(si)** (0x13b1-0x13ba); Y =
+/// dword at X (0x13c3 `les bx,[bp-6]` + push es:[bx+2],[es:bx]);
+/// **seg1:0x156c far strcpy(dst=L, src=Y)** (fixup @0x13ce); **K.19
+/// GlobalUnlock(si)** (0x13d5); **USER.138 CloseClipboard**
+/// (0x13db); return X (0x13e0 `mov dx:ax` — the dx:ax PAIR, NOT si;
+/// the census's "handle pair" [VERIFY] closes: the return is the
+/// seg22:0x3dd far result).
+pub fn ord8_clip_open<S: FormsSys>(s: &mut S) -> u32 {
     // chk(8) @0x1369
-    let hwnd = s.clip_get_hwnd(0); // 0x1372 KERNEL:60 (argless)
-    s.clip_open(hwnd); // 0x1378 (push ax; the result is not rendered)
-    let si = s.clip_count(1); // [bp-8]; 0x137f-0x1384 (push 1; KERNEL:142; si = ax)
+    let hwnd = s.clip_get_hwnd(0); // 0x1371-0x1377 USER.60 (argless)
+    s.clip_open(hwnd); // 0x1377-0x137c USER.137 (push ax)
+    let si = s.clip_count(1); // 0x137d-0x1384 USER.142 (push 1; si = ax)
     if si == 0 {
         // 0x1386 or si
-        s.clip_close(); // 0x138a KERNEL:138
+        s.clip_close(); // 0x138a USER.138
         return 0; // 0x138f xor dx:ax
     }
-    s.clip_fetch(si); // 0x139b (push si; KERNEL:139)
-    si // return si (the render; [VERIFY: the census's "handle pair"])
+    let size = s.global_size(si); // 0x139b-0x13a1 K.20 → dx:ax
+    let x = s.clip_text_guard(size); // 0x13a2-0x13a8 seg22:0x3dd → [bp-4/-6]
+    let locked = s.global_lock(si); // 0x13b1-0x13ba K.18 → [bp-8/-0xa]
+    let y = s.read_dword(x, 0); // 0x13c3-0x13ca Y = dword at X
+    s.far_strcpy(locked, FarPtr(y)); // 0x13cb-0x13d2 seg1:0x156c strcpy(L, Y)
+    s.global_unlock(si); // 0x13d5-0x13da K.19
+    s.clip_close(); // 0x13db-0x13e0 USER.138
+    x.0 // 0x13e0-0x13e3: return [bp-4]/[bp-6] (dx:ax = X)
 }
 
-/// fn [0x13ee,0x1435) 71B fx3 — `Ord8GdiAlloc`, the GDI alloc: chk(8);
-/// push [bp+0xc],[bp+0xa]; lcall (the fx @0x1407); the 386 pack
-/// (`shl eax,0x10; shrd eax,edx,0x10`) → the dword [bp-6]; push 0x42;
-/// push dword; lcall GDI:15 (the fx @0x1423 — THE push-0x42 ALLOC
-/// SHAPE); si = ax; !si → return; else 0x1435-0x1456: push si; lcall
-/// GDI:18 (the fx @0x1437); push es:[bx+2],[bx] ([bp+0xa] — p itself
-/// as the far pair); push [bp-8],[bp-0xa] (the lock result's locals
-/// [VERIFY]); lcall GDI:19 (the fx @0x145b); add sp,8; then
-/// 0x1459-0x147c: push si; lcall KERNEL:60 (0x1460); lcall
-/// KERNEL:137 (0x1466); push ax; lcall KERNEL:139 (0x146b); push 1;
-/// push si; lcall KERNEL:141 (0x1473); lcall KERNEL:138 (0x1478);
-/// return si (the render).
+/// fn [0x13ee,0x1483) 149B fx8 — `Ord8GdiAlloc`, the clipboard-text
+/// PUT (round 83 byte law): chk(8); cb = **seg37:0xe33(p)** (fixup
+/// @0x1404 — the +4 field read, the al-gate arm); si =
+/// **KERNEL.15 GlobalAlloc(0x42, cb)** (fixup @0x1423; GHND =
+/// MOVEABLE|ZEROINIT); !si → return 0; L = **K.18 GlobalLock(si)**
+/// (0x1435-0x143c); Y = dword at p (0x1441 `les bx,[bp+0xa]` + push
+/// es:[bx+2],[es:bx]); **seg1:0x156c far strcpy(dst=L, src=Y)**
+/// (fixup @0x1452); **K.19 GlobalUnlock(si)** (0x1459-0x145c — the
+/// push si belongs HERE, not the next site); hwnd = **USER.60
+/// GetActiveWindow()** (0x145f, argless); **USER.137
+/// OpenClipboard(hwnd)** (0x1464-0x1465, push ax — the arg is the
+/// GetActiveWindow result, never bare 0); **USER.139
+/// EmptyClipboard()** (0x146a, bare — the old clip_fetch fold
+/// retires); **USER.141 SetClipboardData(1, si)** (0x146f-0x1473);
+/// **USER.138 CloseClipboard** (0x1477); return si (0x147c-0x1483).
 pub fn ord8_gdi_alloc<S: FormsSys>(s: &mut S, a: u16, b: u16, p: FarPtr) -> u16 {
     // chk(8) @0x13f8
-    let cb = s.alloc_src(a, b); // 0x1401-0x1415 (push b,a; the dx:ax 386 pack)
-    let si = s.global_alloc(0x42, cb); // 0x141c-0x1426 (push 0x42; the GDI:15 alloc shape)
+    let cb = s.alloc_src(a, b); // 0x1401-0x1415 (push b,a; seg37:0xe33; the 386 pack)
+    let si = s.global_alloc(0x42, cb); // 0x141c-0x1426 K.15 (push 0x42; push dword)
     if si == 0 {
         return 0; // 0x1429 `or si` / the render's !si arm
     }
-    let locked = s.global_lock(si); // 0x1435-0x143c (push si; GDI:18; the [bp-8]/[bp-0xa] locals)
-    s.global_unlock(p, locked); // 0x1443-0x145b (GDI:19; add sp,8)
-    s.clip_get_hwnd(si); // 0x1459-0x1460 (push si; KERNEL:60 — the result is not rendered in this arm)
-    let dc = s.clip_open(0); // 0x1466 (KERNEL:137, bare [VERIFY-arg])
-    s.clip_fetch(dc); // 0x146b (push ax; KERNEL:139)
-    s.clip_set(1, si); // 0x1470-0x1473 (push 1; push si; KERNEL:141)
-    s.clip_close(); // 0x1478 (KERNEL:138)
-    si // the render's return si
+    let locked = s.global_lock(si); // 0x1435-0x143c K.18 (the [bp-8]/[bp-0xa] locals)
+    let y = s.read_dword(p, 0); // 0x1441-0x1448 Y = dword at p
+    s.far_strcpy(locked, FarPtr(y)); // 0x144b-0x1456 seg1:0x156c strcpy(L, Y)
+    s.global_unlock(si); // 0x1459-0x145c K.19 (push si)
+    let hwnd = s.clip_get_hwnd(0); // 0x145f USER.60 (argless)
+    s.clip_open(hwnd); // 0x1464-0x1465 USER.137 (push ax)
+    s.clip_empty(); // 0x146a USER.139 (bare)
+    s.clip_set(1, si); // 0x146f-0x1473 USER.141 (push 1; push si)
+    s.clip_close(); // 0x1477 USER.138
+    si // 0x147c: return si
 }
 
 /// fn [0x1484,0x149e) 26B fx1 — `Ord8FlagReset`: chk(0);

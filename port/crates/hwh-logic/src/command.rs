@@ -41,8 +41,9 @@
 //! * the foreign bands (seg4/8/10/12/14/16/17/23/29/37/40/42/47/48/49/
 //!   51/54/55 + the [0x4f0c] APIV table) are the C's own extern table:
 //!   one [CommandSys] trait carrying their names and contracts as the
-//!   call sites pin them. No foreign semantics invented here —
-//!   unpinned stays `[VERIFY]`;
+//!   call sites pin them. No foreign semantics invented here — every
+//!   former `[VERIFY]` site in this module is byte-resolved (round 83,
+//!   the MAIN16.DLL seg50 NE fixup + prologue-scan decode);
 //! * EH cell DGROUP 0x2e8c, the farm head/tail cells (0x2f08..0x35dd)
 //!   and the gInstCount cell (ss:[0x10], shared `Tally`) are cited at
 //!   every access.
@@ -52,7 +53,7 @@ use crate::actor::{Far, FarPtr, Heap, Obj};
 use crate::textlist::Tally;
 // The 0x100 world object + its address arithmetic ABSORBED into
 // `world.rs` (round 66) — the command band rides the imported view.
-use crate::world::{hi, lo, world, world_ref, FieldAddr, World, WORLD_SIZE, WORLD_VT, WORLD_VT_RESET};
+use crate::world::{hi, lo, world, world_ref, FieldAddr, World, WORLD_VT, WORLD_VT_RESET};
 
 // ---------------------------------------------------------------------------
 // Constants (segment stamps, DGROUP cells — each with its src2 cite).
@@ -187,6 +188,25 @@ pub trait CommandSys {
     fn o48_base(&mut self, p: Far);
     /// `Ord48Rel(p)` (ord48:0x1cd0, dtor 0x08e2).
     fn o48_rel(&mut self, p: Far);
+    /// **seg48:0x1d29** (fixup @0x0a45, fn5 0x0a3b-0x0a4c; `add sp,8`):
+    /// args (v LONG, this far) — the render's "ord48 swap" naming
+    /// retires; the fn5 head call is this seg48 fn with the LONG + the
+    /// object.
+    fn o48_set_base(&mut self, v: u32, this: Far);
+    /// The fn5 sub-object arms (0x0a4f-0x0b39, ×7): push v; push the
+    /// sub-object far pair; `les bx,es:[slot]; les bx,es:[bx]; lcall
+    /// es:[bx+0x20]` — vtable slot 8 of the sub-object; `add sp,8`.
+    fn subobj_set_long(&mut self, obj: Far, v: u32);
+    /// **seg55:0x30b** (the dtor4-arm fixups @0x07f4/0x0841/0x088e/…;
+    /// `add sp,6`): push 0; push the sub-object far pair — the
+    /// tally-free helper (the MCD1968-band helper shares the 0x30b
+    /// offset in a different segment; round 83 pins seg55 for dtor4).
+    fn tally_free55(&mut self, obj: Far) -> u16;
+    /// The BCC deleting-dtor wire (the dtor4 arms, 0x080e-0x0821
+    /// class): push flag (3); push the object far pair; `les bx,
+    /// ptr [bp-x]; les bx, ptr es:[bx]; lcall es:[bx]` — vtable SLOT 0
+    /// of the object's vtable.
+    fn vtable_delete(&mut self, obj: Far, flag: u16);
 
     // -- ctor init chain (PP0334 fn3; the rest rides the unrendered
     //    [0x0579,0x06c6) continuation — ord10/12/13/17/23/29/40/47).
@@ -276,10 +296,14 @@ pub trait CommandSys {
     fn o17_09d3(&mut self, t: Far, a: u16, b: u16) -> u16;
 
     // -- the farm handler callees (each: extern name, cite, add-sp) ------
-    /// ord37:0x0e42 add sp,0xe (fn7 0x0df5) — the PROTOTYPE call. The
-    /// header pins the push law: `si,[bp+0x10]=a,[bp+0xe]=b,[bp+0xc]=i,
-    /// [bp+0xa]=mode,[this+0x1e],[this+0x1c]` (the far-return cell rides
-    /// the remaining 0xe words [VERIFY ABI]); the result rides `+= ax`.
+    /// ord37:0x0e42 add sp,0xe (fn7 0x0df4, round 83 byte law): the
+    /// push order is SEVEN WORDS — `si`, `[bp+0x10]`, `[bp+0xe]`,
+    /// `[bp+0xc]`, `[bp+0xa]`, `this+0x1e`, `this+0x1c` (the sub-object
+    /// far pair read from this+0x1c) — `add sp,0xe` = 7 words, callee
+    /// pops 0. The "far-return cell rides the remaining 0xe words"
+    /// [VERIFY ABI] retires: the wire is exactly the 7 words, no
+    /// return cell. The result rides `+= ax` (0x0e05 `add word
+    /// es:[bx+0x34], ax`, bx = this + 2*si).
     #[allow(clippy::too_many_arguments)]
     fn o37_cmd7(
         &mut self,
@@ -448,56 +472,95 @@ pub fn farm_tail(sys: &mut impl CommandSys, w: &mut World, si: u16, tcell: u16) 
 // ---------------------------------------------------------------------------
 
 /// PP0334 fn3 `Ord50Ctor3` @ 0x0334 (TRUE 914 B, EH cell 0x2e8c, reg args
-/// ax = ord50:0x0000, bx = 0x02be): the EH trio registration, `New(0x100)`,
-/// the ord48 base, the vt stamp (0x2378) and the ord37/ord4/ord16 init
-/// chain. The header pins the rest as "the ord10/ord12/ord13/ord17/ord23/
-/// ord29/ord40/ord47 init chain (the 0x100-byte object: ~20 sub-objects at
-/// +0x10..0xfe); sub-ctor chain in the [0x0579,0x06c6) continuation" —
-/// unrendered [VERIFY], carried as the gap (coverage table round 58).
+/// ax = ord50:0x0000, bx = 0x02be) — round 83 byte law: chk(0x66) (fixup
+/// → seg1:0x4106); the EH trio (seg50:0x2be / seg55:0x0 fixups); `cmp
+/// dword [bp+6],0` — the C takes a NULL-seeded `this` and **New(0xb4)**
+/// (push 0xb4; lcall seg1:0x402a @0x035b; this = dx:ax; the render's
+/// `New(0x100)`/WORLD_SIZE retires — the alloc is 0xb4 bytes); the
+/// seg48:0x1c38 base (this + 6 zero words, `add sp,0x10`); the vt stamp
+/// @0x038b-0x0395: **[this+2] = 0x2378 (the seg50-relative fixup) and
+/// [this+0] = 0x2380 (literal)** — the pair {+0: WORLD_VT_RESET,
+/// +2: WORLD_VT}; then the init chain. The "[0x0579,0x06c6) sub-ctor
+/// continuation" decode (round 83): the chain is the New+ctor ladder —
+/// New via seg1:0x402a @0x0579/0x05d8 (**0xea bytes**) /0x062f
+/// (**0xaf bytes**), the sub-ctors **seg29:0x25c** (@0x05ae, arg
+/// [bp-0x16]), **seg47:0x25c** (@0x0605), **seg54:0x25c** (@0x065d) —
+/// the same +0x25c ctor family across three bands; the render's
+/// "ord10/12/13/17/23/29/40/47 init chain" naming retires on these
+/// bytes (the [VERIFY] continuation row closes).
 pub fn ctor3(heap: &mut Heap, sys: &mut impl CommandSys) -> Far {
-    sys.trio_reg55(); //                                    0x0348 cell 0x2e8c
-    let p = sys.new_obj(heap, WORLD_SIZE); //               0x034a New(0x100)
+    sys.trio_reg55(); //                                    0x034c-0x0351 cell 0x2e8c
+    let p = sys.new_obj(heap, 0xb4); //                     0x0358-0x0362 New(0xb4)
     heap.put(p, Obj::World(Box::default()));
-    sys.o48_base(p); //                                     0x035c ord48:0x1c38
-    world(heap, p).set_word(0, WORLD_VT); //  the vt stamp (ord50:0x2378)
+    sys.o48_base(p); //                                     0x036f-0x0388 seg48:0x1c38 (this + 6 zero words)
+    {
+        let w = world(heap, p);
+        w.set_word(0, WORLD_VT_RESET); // 0x0391 [this+0] = 0x2380 (literal)
+        w.set_word(2, WORLD_VT); // 0x038b [this+2] = 0x2378 (the seg50 fixup)
+    }
     sys.o37_init(p); //                                     0x0372 ord37:0x0280
     sys.o4_init(p); //                                      0x0388 ord4:0x02f8
     sys.o16_init(p); //                                     0x039e ord16:0x03bc
     p
 }
 
-/// PP0334 fn4 `Ord50Dtor4` @ 0x079e (652 B, EH cell 0x2e8c, args 0x0728):
-/// the vt reset (0x2380), the SEVEN `ehRelease55 + movzx + gInstCount += ax`
-/// pairs (0x07b8-0x08d0 — the sub-object release ladder; the seven slots
-/// are the band's sub-object fields +0x18..0x30 [VERIFY slots]), the
-/// ord48 release 0x08e2, then the field sweep (header-pinned, unrendered).
+/// PP0334 fn4 `Ord50Dtor4` @ 0x079e (652 B, EH cell 0x2e8c, args 0x0728)
+/// — round 83 byte law: chk(0x3a); the EH trio; **`dec dword ss:[0x10]`**
+/// @0x07bf (the gInstCount decrement comes FIRST, before the release
+/// ladder); `cmp dword [bp+6],0` → the null exit @0x07ca; the vt stamp
+/// @0x07d1-0x07db: **[this+2] = 0x2378 (fixup), [this+0] = 0x2380
+/// (literal)** — ctor3 stamps the identical pair (the render's "vt
+/// reset" asymmetry retires); then the SEVEN release arms @0x07dc-0x0c38,
+/// slots +0x18/+0x1c/+0x20/+0x24/+0x28/+0x2c/+0x30, each (round 83
+/// decode, NOT `ehRelease55`): obj = dword at this+slot; `cmp dword
+/// obj,0` → skip; **seg55:0x30b(0, obj)** (the tally-free helper, `add
+/// sp,6`); `movzx eax,ax; add dword ss:[0x10],eax`; **push 3; push obj;
+/// les bx,obj; les bx,es:[bx]; lcall es:[bx]** — the vtable SLOT-0
+/// delete with flag 3 (the BCC `delete obj` wire); the EH-state words
+/// ride [bp-0x30] = {0xe, 6, 0x1e, 0x16, 0x2e, 0x26, 0x3e, 0x36} per
+/// arm. Then the field sweep (header-pinned) and the ord48 release
+/// 0x0ce2-class. The "[VERIFY slots]" row closes: the slots are pinned
+/// AND the arm shape is the tally-free + vtable-delete pair.
 pub fn dtor4(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, tally: &mut Tally) {
-    sys.trio_reg55(); //                                    0x07b0 cell 0x2e8c
+    sys.trio_reg55(); //                                    0x07b4-0x07ba cell 0x2e8c
+    tally.0 -= 1; //                        0x07bf dec dword ss:[0x10]
     {
         let w = world(heap, this);
-        w.set_word(0, WORLD_VT_RESET); //  the vt reset (0x2380)
-        // 0x07b8-0x08d0: seven (ehRelease + movzx + gInstCount += ax) pairs.
+        w.set_word(0, WORLD_VT_RESET); // 0x07d7 [this+0] = 0x2380
+        w.set_word(2, WORLD_VT); // 0x07d1 [this+2] = 0x2378 (the seg50 fixup)
+        // 0x07dc-0x0c38: seven (null-guard; seg55:0x30b tally-free;
+        // movzx += gInstCount; vtable slot-0 delete with flag 3) arms.
         for slot in [0x18u16, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30] {
             let obj = w.tbl(slot);
-            let ax = sys.eh_release55(obj);
-            tally.0 += ax as i32; //      movzx eax,ax; add ss:[0x10],eax
+            if obj != 0 {
+                let ax = sys.tally_free55(obj);
+                tally.0 += ax as i32; //  movzx eax,ax; add ss:[0x10],eax
+                sys.vtable_delete(obj, 3); // push 3; lcall es:[bx] (slot 0)
+            }
         }
     }
-    sys.o48_rel(this); //                                   0x08e2 ord48:0x1cd0
+    sys.o48_rel(this); //                                   0x0ce2-class ord48:0x1cd0
 }
 
-/// PP0334 fn5 `Ord50Set10` @ 0x0a2a (295 B): the field store — the header
-/// law "[this+i*2+0x18..] field stores (the 0x18..0x2a slot chain,
-/// ord48:0x1d80 swap)". The rendered call `Ord48Swap(this + i*2 + 0x18 -
-/// 0x18)` rides the 3-arg 0x1d80 form (fn8 0x0e88 pins `add sp,6`); the
-/// rendered body shows the pointer arg only — `v` rides as `a`
-/// [VERIFY: the swapW b-half word].
-pub fn set10(sys: &mut impl CommandSys, this: Far, i: u16, v: u16) {
-    sys.o48_swap_w(
-        FieldAddr::of(this).add(i.wrapping_mul(2).wrapping_add(0x18).wrapping_sub(0x18)),
-        v,
-        0,
-    ); //                                                                  0x0a2a
+/// PP0334 fn5 `Ord50Set10` @ 0x0a2a (295 B) — round 83 byte law (the
+/// render's "field store / ord48:0x1d80 swap" law RETIRES — the bytes
+/// are a broadcast): args (this far @[bp+6], v LONG @[bp+0xa]) — NO
+/// index param; (1) 0x0a3b-0x0a4c: **seg48:0x1d29(v, this)** (`add
+/// sp,8`, the caller pops); (2) SEVEN arms @0x0a4f-0x0b39 over the
+/// +0x18/+0x1c/+0x20/+0x24/+0x28/+0x2c/+0x30 sub-object dwords: push
+/// v; push the sub-object far pair; `les bx,es:[slot]; les bx,es:[bx];
+/// lcall es:[bx+0x20]` — the sub-object's **vtable slot 8** setter
+/// with the LONG; `add sp,8`; (3) the tail 0x0b3d-0x0b4a: `push 0;
+/// push this; push cs; call 0x0c38` = **cmd7(this, 0)**, `add sp,6`.
+/// The "[VERIFY: the swapW b-half word]" row closes on these bytes.
+pub fn set10(heap: &mut Heap, sys: &mut impl CommandSys, this: Far, v: u32) {
+    sys.o48_set_base(v, this); // 0x0a3b-0x0a4c seg48:0x1d29
+    // 0x0a4f-0x0b39: the seven vtable slot-8 arms.
+    let w = world(heap, this);
+    for slot in [0x18u16, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30] {
+        sys.subobj_set_long(w.tbl(slot), v); // lcall es:[bx+0x20]
+    }
+    cmd7(heap, sys, this, 0, 0, 0, 0); // 0x0b3d-0x0b4a (push 0; push cs; call 0x0c38 = cmd7(this, 0))
 }
 
 /// PP0334 fn6 `Ord50Clear10` @ 0x0b51 (231 B): the same slots via
@@ -510,9 +573,13 @@ pub fn clear10(sys: &mut impl CommandSys, this: Far, i: u16) {
 /// "the ~35 handler siblings 0x0d9c..0x1d87 are THIS body with one cell +
 /// two call-slot variances each" (the RP0667 law). The cell head arm, the
 /// seven-word prototype call, the `+= ax` ride, the handle requery and
-/// pair test (0x0e1c/0x0e21 — the rendering's `r == 0L` form carries the
-/// pair-cmp shape [VERIFY]), the ord4 arm with its `+= ax`, and the tail
-/// dtor 0x0e53.
+/// pair test — round 83: the requery lcall (0x0e09-0x0e19, args
+/// this+8/+0xa) returns dx:ax and 0x0e1c/0x0e21 test it against the
+/// REQUEST pair: `cmp dx,[bp+0xc]; jne` / `cmp ax,[bp+0xa]; jne` — the
+/// "[VERIFY pair-cmp shape]" closes (the returned handle must equal the
+/// (b, a) request; match → the 0x0e26 arm — 5 words: si, [bp+0x10],
+/// [bp+0xe], this+0x22/0x20, `add sp,0xa` — else the 0x0e5d tail), the
+/// `+= ax` rides at 0x0e05/0x0e49, and the tail dtor 0x0e53.
 pub fn cmd7(
     heap: &mut Heap,
     sys: &mut impl CommandSys,
@@ -1131,8 +1198,13 @@ pub struct Handler {
 }
 
 /// THE DISPATCH TABLE: ord50 ordinals 4..44 — 41 entries, matching the
-/// 82-byte residue word-for-word. Offsets `[VERIFY]`-tagged in the notes
-/// are the renders the headers pin by size, not by offset row.
+/// 82-byte residue word-for-word. Round 83 offset verification: the
+/// seg50 Borland-prologue scan (`b8 ff ff 45 55 8b ec 1e 8e d8`) pins
+/// 45 fn starts — 0x048, 0x11a, 0x1d9, **0x334, 0x79e, 0x0a2a, 0x0b51,
+/// 0x0c38, 0x0d9c**, 0x0e6e … 0x1d87, 0x1e3a-0x1ec4, 0x1f0b, 0x1fb0,
+/// 0x2055, 0x2125, 0x21d4 — every fn-row offset below lands EXACTLY on
+/// a scan start (ctor3/dtor4/set10/clear10/cmd7 + the 0x0d9c..0x1d87
+/// handler run); the `[VERIFY]`-tagged offset rows close.
 pub const DISPATCH: [Handler; 41] = [
     Handler { ord: 4, offset: 0x079e, port: "dtor4" },
     Handler { ord: 5, offset: 0x0a2a, port: "set10" },

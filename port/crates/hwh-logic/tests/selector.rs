@@ -1305,10 +1305,10 @@ fn ord47_ctor_builds_the_scene_and_stamps_the_singleton() {
         .contains(&format!("ord12_cell(f{p:#x}+0x64, 0x16c,0x14ca,0x3e2,0x3e3,0x3e4)")));
     assert!(sys
         .hit("ord12_cell", 2)
-        .contains(&format!("ord12_cell(f{p:#x}+0x6e, 0x190,0x1bd5,0x0,0x0,0x0)")));
+        .contains(&format!("ord12_cell(f{p:#x}+0x6e, 0x190,0x1bd5,0x3df,0x3e0,0x3e1)")));
     assert!(sys
         .hit("ord12_cell", 3)
-        .contains(&format!("ord12_cell(f{p:#x}+0x78, 0x1af,0x1c36,0x0,0x0,0x0)")));
+        .contains(&format!("ord12_cell(f{p:#x}+0x78, 0x1af,0x1c36,0x3e2,0x3e3,0x3e4)")));
     // the geometry table + the two += 0x32 bumps (all rows)
     assert_eq!(o.word(0xd2), 0x11c + 0x32);
     assert_eq!(o.word(0xe6), 0x11c + 0x32);

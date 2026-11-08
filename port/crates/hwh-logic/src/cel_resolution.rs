@@ -3,10 +3,12 @@
 // frames with the corner/MAE method; the load-bearing constants are now
 // asm-pinned by readout 009 (placement/anchor: HH16 `10f0:3e52`/`1e8a`;
 // id formula: MAIN16 `1050:1e3b`/`1058:02e1`; pin (11,7) = the SCENES
-// backdrop anchor convention, corpus-universal). Laws stay [VERIFY] where
-// readout 009 keeps them demo-scoped (design=10+slot, the +24 row
-// conversion); the playback applier is located (ActionSequence::runStage @
-// MAIN16 `1178:03c8`, readout 009 §7) — the cast DB is engine-side —
+// backdrop anchor convention, corpus-universal). The one demo-scoped law
+// the round-77 header flagged (design = 10 + slot) was SUPERSEDED by the
+// ACTR identity match (law 2, scout-cast §1); the +24 row conversion
+// stays placement.rs's (hwh-host, capture lane). The playback applier is
+// located (ActionSequence::runStage @ MAIN16 `1178:03c8`, readout 009 §7)
+// — the cast DB is engine-side —
 // ActorTokenInit FUN_1058_025c pulls per-character fields from a DB.
 // `FUN_1118_0691` (MAIN16) is a display-record POSITION-SETTER, not a
 // scale — refuted at asm level (readout-1653/000 §3): body `1118:06a6–0715`
@@ -88,12 +90,20 @@
 //     their role is unpinned (asm ticket).
 //
 //  7. SCENES stems by backdrop cel id: SCENES1 = 110-293, SCENES2 =
-//     350-523, SCENES3 = 530-663 (corpus census; partition [VERIFY]).
+//     350-523, SCENES3 = 530-663 — PARTITION BYTE-PINNED (round 82,
+//     RF-map census of iso_extract/SCENES{1,2,3}.RF with the rf.rs
+//     ref-entry law): the three Im08 id sets are exactly
+//     {110..293}/{350..523}/{530..663} (76/72/52 rows, per-backdrop
+//     quartets ids ≡ 0..3 mod 10); no SCENES4 stem exists.
 //
 //  8. op-1 ACTION cels (readout 000 §2/§4/§5, ticket 001): the ACTN table
 //     loads ONCE at resolver construction (all four ACTORS RFs); the
-//     design's action list = its ACTN ids ascending, arg n = 1-based index
-//     [VERIFY — readout §7 #1]; the played action's op-0 cels (remap
+//     design's action list = its ACTN ids ascending, arg n = 1-based
+//     index — BYTE-PINNED (round 82, RF census): the ACTN ids ARE
+//     design×100 + n with n starting at 1 (ACTORS1 ACTN ids
+//     101..107/201..208/301..309/…, ACTORS2 1101..1104/…, maxima
+//     1006/1510/1809/2208), so "1-based" is the id formula itself; the
+//     played action's op-0 cels (remap
 //     `1070:1b5b`) are the body's CYCLING frames at 6 ticks each
 //     (`action_script` → `state::ActiveAction`, drawn by dispatch.rs's
 //     recompose via `state::action_frame_cel`); the legs underlay is
@@ -150,13 +160,14 @@ pub const PIN_Y: i32 = 7;
 /// SelectEntry(pose) ← entry[+6] (`1110:16a9`) re-selects the variant when
 /// a measured mood row exists. MEASURED rows only — design 13
 /// (Matt): mood 11 → X2 (POSE 1301 "points"), 16 → X3 (1302 "arms
-/// crossed"), 18 → X1 (1300 "hands in pockets"); moods 4/2 showed no
+/// crossed"), 18 → X1 ("hands in pockets"); moods 4/2 showed no
 /// visible change (absent). Design 16 (Gary) has NO rows: every school
 /// Gary cel change is arm-driven (16102 → 16152 → 16102), his staged pose
-/// 0 stands. RETAINED as measured data (scout-cast §5's [VERIFY §7 #1]
-/// stays open): the runtime mood-DB entry+6 is NOT in any RF — the MOOD
+/// 0 stands. RETAINED as measured data (the round-82
+/// re-read): the runtime mood-DB entry+6 is NOT in any RF — the MOOD
 /// resources are (name, w1, w2) name rows and the EXPR rows carry
-/// (mood, w1, w2), no pose word — so no RF row can source the relay.
+/// (mood, w1, w2), no pose word — so no RF row can source the relay
+/// (the relay is a runtime-DB read, a capture-lane fact).
 /// Deleting these rows would change Matt's demo moods 11/16/18 cels, so
 /// they stay byte-for-byte with their readout citations.
 const MOOD_POSE: &[(u32, i16, i16)] = &[(13, 11, 1), (13, 16, 2), (13, 18, 0)];
@@ -318,7 +329,13 @@ pub struct ResolvedCel {
     pub offset: (i32, i32),
 }
 
-/// The ACTORS stem for a 4/5-digit cel id (law 1). [VERIFY] partition.
+/// The ACTORS stem for a 4/5-digit cel id (law 1). Partition
+/// BYTE-PINNED (round 82): the four stems' ACTR id runs are exactly
+/// 1-10 / 11-15 / 16-18 / 19-22 (RF-map census of the ACTR rows), so
+/// the design = id/1000 banding below IS the file partition; the Im08
+/// cel bands run 1000..10805 / 11000..15935 / 16000..18906 /
+/// 19000..22979 (ACTORS1 also carries the sub-1000 profile/btn art,
+/// ids 300..999 — outside the cel law).
 pub fn actors_stem(id: u32) -> Option<&'static str> {
     match id {
         1000..=10999 => Some("ACTORS1"),
@@ -329,7 +346,11 @@ pub fn actors_stem(id: u32) -> Option<&'static str> {
     }
 }
 
-/// The SCENES stem for a backdrop cel id (law 7). [VERIFY] partition.
+/// The SCENES stem for a backdrop cel id (law 7). Partition
+/// BYTE-PINNED (round 82, RF-map census): the exact Im08 id sets are
+/// 110..293 (SCENES1, 76 rows), 350..523 (SCENES2, 72), 530..663
+/// (SCENES3, 52); the matcher's bands cover them with the same
+/// verdicts (an id outside the sets has no stem either way).
 pub fn scene_stem(id: u32) -> Option<&'static str> {
     match id {
         100..=349 => Some("SCENES1"),
@@ -364,10 +385,13 @@ pub fn scene_stem(id: u32) -> Option<&'static str> {
 /// renders design-12 art (frame-exact), HHI_FORMAT.md:90-95's "bodyType →
 /// sprite set" is refuted (readout scout-cast §1).
 ///
-/// [VERIFY-name-vs-tuple] (scout-cast §1): tuple and name readings agree
-/// on every staged demo/bioclass char — the asm matcher
-/// (ActorTokenInit FUN_1058_025c, decomp/src/sprite/actor_manager.cpp:
-/// 333-390) would settle which fields bind.
+/// The name-vs-tuple question is CAPTURE/dataset-grade (round 82
+/// re-classification): tuple and name readings agree on every staged
+/// demo/bioclass char (scout-cast §1 — corpus-indistinguishable), and
+/// the engine-side matcher that would decide which fields bind is not
+/// in the rendered decomp (ActorTokenInit FUN_1058_025c only fills the
+/// token FROM the bound DB row; no Char→row matcher body is rendered
+/// in src2/app or decomp). The cascade order below is the working law.
 pub fn resolve_design(db: &hwh_assets::cast::CastDb, char: &hwh_hhi::Character) -> Option<u32> {
     let body = char.body_type.max(0) as u16;
     let voice = char.voice_type.max(0) as u16;
@@ -637,8 +661,11 @@ impl<'a> CelResolver<'a> {
     /// The op-1 action → its DECODED script: the frame list + the engine
     /// duration ([`ActionCelScript`]). The design's action list = its ACTN
     /// ids in ascending order (design×100+1 .. design×100+99), `index` is
-    /// the 1-based position (readout 000 §5 [VERIFY — §7 #1: 1-based list
-    /// index vs the ACTR count field]); the winner's op-0 cel frames remap
+    /// the 1-based position — BYTE-PINNED (round 82, RF census): the ACTN
+    /// resource ids are design×100+n with n starting at 1
+    /// (101..107/201..208/… up to the 1006/1510/1809/2208 maxima), so
+    /// "arg n = the nth id" is the id formula itself, not an off-by-one
+    /// convention; the winner's op-0 cel frames remap
     /// through `(actnId/100)×1000 + arg%1000` (`1070:1b5b-1b9b`) and its
     /// engine duration is the queued SetCel+Wait chain (cel = 1×speed via
     /// api+0x0c `1020:1b35`, wait = n×speed via api+0x24 `1020:1cca`; the

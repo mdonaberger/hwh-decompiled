@@ -30,8 +30,10 @@
 //! splits and the dispatched-slot accessors) from `command.rs` — the
 //! cross-band law: the 0x1188 `World` is the C's composite whose
 //! ctor's ord16/37/4/17/29/47/54 sub-objects are these bands'
-//! classes (round 58's `[VERIFY]` slots in `command::dtor4` become
-//! checkable against this module's field maps).
+//! classes (round 83 byte-resolved the `[VERIFY]` slots in
+//! `command::dtor4`: the seven +0x18..+0x30 arms are the seg55:0x30b
+//! tally-free + vtable slot-0 delete pair, checked against this
+//! module's field maps).
 //!
 //! Porting law (PLAN.md: port the C, don't redesign):
 //! * same decomposition and names (snake_cased from the C renders),
@@ -46,7 +48,9 @@
 //!   ord45/ord49/ord2/ord7/ord12/ord54/ord55 rollers) are the C's own
 //!   extern table: one [`WorldSys`] trait carrying their names and
 //!   contracts as the call sites pin them (`add sp,N` in every doc).
-//!   No foreign semantics invented here — unpinned stays `[VERIFY]`;
+//!   No foreign semantics invented here — every former `[VERIFY]`
+//!   site in this module carries its byte cite (round 83, the MAIN16
+//!   0x10f0 NE decode + the DGROUP image);
 //! * the DGROUP cells the bands own ride [`WorldDgroup`] (the
 //!   `FormsDgroup` field law): the seven thing globals
 //!   [0x5068..0x5080], the gWorld cell [0x5084], the gizmo cells
@@ -244,10 +248,17 @@ impl FieldAddr {
 /// | +0x16 | the sync flag (fn8: `== 1` → `Ord42Sync2` 0x0fe2) |
 /// | +0x18/0x1c/0x20/0x24/0x28/0x2c/0x30 | the sub-object far slots (ord16/37/4/17/29/47/54; the fn8 ladder + fn34 reset walk) |
 /// | +0x34 | the farm cells `this->[si*2+0x34]` (the fn34 reset clears 0x40) |
-/// | +0x10..0xfe | the ctor's sub-object chain (header-pinned, unrendered [VERIFY]) |
+/// | +0x10..0xfe | the ctor's sub-object chain — round 83 (the ctor3
+///   0x0334-0x06c6 decode): the chain is the New+ctor ladder, the
+///   sub-ctors seg29:0x25c / seg47:0x25c / seg54:0x25c (@0x05ae/
+///   0x0605/0x065d) with New sizes 0xea/0xaf (0x05d8/0x062f) — the
+///   +0x25c ctor family per band; the render's ord-name list retires |
 ///
-/// Addresses past the 0x100-byte block read the heap neighbourhood —
-/// environment, not logic [VERIFY].
+/// Round 83: the C object is the ctor3 `New(0xb4)` block (0x0358) —
+/// the farm's 0x40 words at +0x34 end exactly at +0xb4; reads past
+/// +0xb4 are outside the C object (the port's wider backing is
+/// address-space padding, not C cells — the "[VERIFY] heap
+/// neighbourhood" row closes).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World(pub [u16; 0x80]);
 
@@ -780,9 +791,11 @@ pub trait WorldSys {
     /// `farReport4(msg)` (SC025C 0x0295-0x029e — the (ds:0x210a) cell;
     /// add sp,4).
     fn far_report4(&mut self, cell: u16);
-    /// `thingHelper8(a1, a2)` (SC025C 0x034b-0x035f add sp,8 — the
-    /// result-cell helper; the exact p1/p2 split rides the frame-map
-    /// cell [VERIFY]).
+    /// `thingHelper8(a1, a2)` (SC025C 0x034b-0x035f → **seg5:0x95b**,
+    /// fixup @0x035c; `add sp,8`; round 83): p1 = the cell dword
+    /// (copied to [bp-0xe..-0xa] first), p2 = the ss:&[bp-6] result
+    /// cell — the "exact p1/p2 split" [VERIFY] closes on the pushes
+    /// ([bp-0xc],[bp-0xe] then [bp-4],[bp-6]).
     fn thing_helper8(&mut self, cell: Far, ret: FarPtr) -> u16;
     /// the [0x4f0c]+0x4a8 dispatch slot (SC025C 0x031f-0x0336 and the
     /// byte-real doubled dispatch 0x0369-0x0381; callee pops 0xe).

@@ -38,7 +38,9 @@
 //!   43/44/45/48/50/51/52/54/55/7/8/10/21/34/42/44/50/52) are the C's
 //!   own extern declarations: one [`Sys`] trait carrying their names and
 //!   contracts as the call sites pin them. No foreign semantics are
-//!   invented here — unpinned stays `[VERIFY]`;
+//!   invented here — a site the bytes have not decided carries its
+//!   verify-grade tag; this round (82) every site marker in this module
+//!   is retired from the in-tree bytes.
 //! * header-pinned writes whose span the module header pins but the
 //!   rendered body elides (e.g. LQ02D2's wipe block 0x0538-0x0632) are
 //!   applied with the header cite; span-only facts without pinned
@@ -85,9 +87,14 @@ pub const CELLREC_VT18: u16 = 0x1862;
 
 /// The BUILD-TAG cell (ds:0x2106): `KM0280` reads its low word
 /// (LQ02D2 0x0673); the char-id shift laws key on the dword
-/// (KS1019 0x1075, KX1B5B 0x1c55: `== 0x2c`). Runtime value [VERIFY]
-/// (a DGROUP init outside these modules); the port carries it in
-/// [`Machine::build_tag`].
+/// (KS1019 0x1075, KX1B5B 0x1c55: `== 0x2c`). RUNTIME VALUE PINNED
+/// (round 82): MAIN16 DGROUP (seg 57) inits the dword to 1
+/// (byte `01 00 00 00` at 0x2106, no data fixup); the only writer is
+/// the WS0995 world-catalog VERSION GATE (gid 0x10f0): packed
+/// seg51:0x0f4b(0x27e) != 0xd776 → `mov dword [0x2106], 0x2c`
+/// (0x0d46-0x0d4e), == → 0x3f (0x0d94) — the shipped/demo build is the
+/// 0x2c branch (the corpus-proven char-id shift). The port carries it
+/// in [`Machine::build_tag`], staged 0x2c.
 pub const BUILD_TAG_CELL: u16 = 0x2106;
 
 /// The apiSlot138 record-source cell (LQ02D2 0x050a: `apiSlot138(ds,
@@ -110,6 +117,12 @@ pub const LIT_KEYS_2635: u16 = 0x2635;
 pub const LIT_TAIL_264F: u16 = 0x264f;
 pub const LIT_HEAD_267B: u16 = 0x267b;
 pub const LIT_ROW_268A: u16 = 0x268a;
+/// The KX1B5B fn28 row-record field fmts (each scan's ds literal).
+pub const LIT_FIELD_268F: u16 = 0x268f;
+pub const LIT_FIELD_2694: u16 = 0x2694;
+pub const LIT_FIELD_2699: u16 = 0x2699;
+pub const LIT_FIELD_269E: u16 = 0x269e;
+pub const LIT_FIELD_26A3: u16 = 0x26a3;
 pub const FD_FMT_E4: u16 = 0x1fe4;
 pub const FD_FMT_E2: u16 = 0x1ff2;
 pub const LIT_ERR_1BF3: u16 = 0x1bf3;
@@ -148,10 +161,11 @@ pub const SZ_SCRIPT: u16 = 0x16; // LQ02D2: alloc(0x16)
 pub const SZ_SEL: u16 = 0x68; // LQ02D2: alloc(0x68)
 pub const SZ_PAIR: u16 = 0x14; // LQ02D2: alloc(0x14)
 pub const SZ_TEXT: u16 = 0xa; // KX1B5B: alloc(0xa)
+pub const SZ_ROWREC: u16 = 0xa; // KX1B5B fn28: alloc(0xa) 0x0da5
 pub const SZ_ACTOR: u16 = 0xbd; // LQ02D2: alloc(0xbd)
 pub const SZ_SCENE: u16 = 0x68; // KX1B5B: alloc(0x68)
 pub const SZ_BUFFER: u16 = 0x9af; // PV025C fn3: New(0x9af)
-pub const SZ_BUF54: u16 = 0x54; // PV025C fn20: New(0x54)
+pub const SZ_BUF57: u16 = 0x57; // PV025C fn20/fn22: `push 0x57` 0x0c2c/0x0d76
 
 // ---------------------------------------------------------------------------
 // Far pointers and the modeled far heap.
@@ -267,7 +281,7 @@ pub enum Obj {
     /// PV025C fn3: the 0x9af buffer.
     Buffer(Box<Buffer>),
     /// PV025C fn20: the 0x54 buffer.
-    Buf54(Box<Buf54>),
+    Buf57(Box<Buf57>),
     /// band 0x10d0 (core.rs, wave 3): the 0x4a MenuEntry node
     /// (G27B06D8 MENU_ENTRY_SIZE).
     MenuNode(Box<crate::core::MenuEntryNode>),
@@ -610,11 +624,22 @@ pub struct ScanHead {
     pub status: u16,
 }
 
+/// ScanRow's result (KX1B5B fn28 row loop: the parsed key word into
+/// the [bp-0x48] dest + the status, 1 = row ok).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RowScan {
+    pub w: u16,
+    pub status: u16,
+}
+
 /// ScanFields' result (HE1629 fn33: 3 fields scanned from ds:0x20fa;
-/// `nf != 3` → the error pair). The first scanned word lands at
-/// rec+0x48 (the record's kind word — the scanner writes through
-/// `o1 = p+0x48`); the second rode the `[bp-6]` local the body
-/// discards [VERIFY-destination].
+/// `nf != 3` → the error pair). The scanner family writes one parsed
+/// word per destination arg (seg1:0x2c65 law): word 1 → rec+0x48 (the
+/// record's kind field, through the o1 far ptr), word 2 → the [bp-8]
+/// local (fn33 0x17d5 `push word [bp-8]` → TokenPut → the rec+0x44/
+/// +0x46 pair), word 3 → the [bp-6] local, parsed but never read by
+/// fn33's body. The old "[bp-6] discarded [VERIFY-destination]" note
+/// is retired by the byte map above.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ScanFields {
     pub w1: u16,
@@ -652,11 +677,26 @@ pub trait Sys {
     fn fill_mem1(&mut self, dst: &mut Scratch, cell: u16, n: u16);
     /// seg1:0x2bdf RecFmt — returns the -1 sentinel law verbatim.
     fn rec_fmt(&mut self, buf: &mut FmtBuf, fmt: u16, args: &[u16]) -> u16;
-    /// seg1:0x2c65 ScanHead (KX1B5B). The C passes an extra word arg
-    /// (`[bp-0x4e]`, never written in the rendered body) [VERIFY].
+    /// seg1:0x2c65 ScanHead (KX1B5B). The decomp shows an extra word
+    /// arg (`[bp-0x4e]`) — BYTE LAW (round 82): it is the HIGH HALF of
+    /// the `base` far ptr, not an argument (KX1B5B 0x1bf7
+    /// `mov dword [bp-0x50], eax` spans [bp-0x50,0x4c); the pushes
+    /// 0x1c0e/0x1c11 carry (base seg, base off); the same shape at
+    /// HE1629 fn33 0x1770, dword [bp-0xc]). Five far args:
+    /// (dest1, dest2, dest3, fmt, base).
     fn scan_head(&mut self, fmt: u16, base: FarPtr) -> ScanHead;
-    /// seg1:0x2c65 ScanRow (KX1B5B row loop) — status, 1 = row ok.
-    fn scan_row(&mut self, fmt: u16, base: FarPtr) -> u16;
+    /// seg1:0x2c65 ScanRow (KX1B5B row loop) — parses the row's key
+    /// word into the &[bp-0x48] dest (fmt 0x268a) and returns the
+    /// status (1 = row ok). BYTE LAW (round 82): the parsed word is a
+    /// real output (Find12 consumes it at 0x2009), not just a status.
+    fn scan_row(&mut self, fmt: u16, base: FarPtr) -> RowScan;
+    /// seg1:0x2c65 ScanRow-far (KX1B5B fn28's row-record field scans,
+    /// 0x1db5..0x1fb3): parse one word from `base` into the far
+    /// destination — `Some((rec, off))` = the heap record's word at
+    /// `off` (fmts 0x268f/0x2694/0x269e/0x26a3 → rec+2/+0/+6/+8),
+    /// `None` = the fn's [bp-0x66] caller local (fmt 0x2699). Returns
+    /// the status (1 = ok; si != 1 → the msg pair per arm).
+    fn scan_far(&mut self, dest: Option<(Far, u16)>, fmt: u16, base: FarPtr) -> u16;
     /// seg1:0x2bdf Scan (KS1019 row renders) — -1 = the fallback arm.
     fn scan_fmt(&mut self, buf: &mut Scratch, fmt: u16, args: &[u16]) -> u16;
     /// seg1:0x2c65 ScanFields (HE1629 fn33).
@@ -696,9 +736,12 @@ pub trait Sys {
     // -- seg5/18/24: the DynArray/list bands ------------------------------
     /// seg5:0x0b5b Find (KQ0BEB: dup-key guard) — LONG, -1 = miss.
     fn find5(&mut self, lst: &FarList, key: FarPtr) -> i32;
-    /// seg5:0x095b OrdPut — appends the key VALUE (the &src/&si call
-    /// sites pass addresses of locals; the appended cell is the value —
-    /// the &si dword's high word is the adjacent local [VERIFY]).
+    /// seg5:0x095b OrdPut — appends the key VALUE. BYTE LAW (round 82):
+    /// the decomp's `&local` args are value passes — the asm pushes the
+    /// LOCAL'S OWN DWORD (both halves of the same slot: KQ0BEB
+    /// 0x0c4b/0x0c4e push [bp-8]/[bp-0xa] = the src dword; KX1B5B
+    /// 0x2022/0x2025 push [bp-0x72]/[bp-0x74] = the Find result), never
+    /// an address pair.
     fn ord_put5(&mut self, lst: &mut FarList, cell: u32);
     /// seg18:0x00dd Fetch (KQ0BEB kill: the slot INDEX of key).
     fn fetch18(&mut self, lst: &FarList, key: FarPtr) -> i32;
@@ -904,9 +947,6 @@ pub trait Sys {
     fn sprite_drop(&mut self, s: &mut Sprite46, flag: u16);
     /// seg9:0x0b32 SpriteBind (FD07BA fn25 — dup <- src).
     fn sprite_bind(&mut self, dup: &mut Sprite46, src: &Sprite46);
-    /// FD07BA fn28 @ 0x0b9b — the class-id getter (SIGNED int; the
-    /// HE1629 twin returns 2). Body not in src2 [VERIFY-value].
-    fn sprite_class_id(&mut self) -> i16;
 
     // -- PV025C sprite-class externs ------------------------------------------
     /// ord52:0x025c (PV025C fn3 0x0273 — the 0x9af buffer base ctor).
@@ -922,28 +962,28 @@ pub trait Sys {
     /// ord44:0x2c56 (PV025C fn9 0x05dd).
     fn ord44_vt(&mut self, h: FarPtr);
     /// ord21:0x1884 (PV025C fn20 0x0c3c).
-    fn ord21_find(&mut self, b: &mut Buf54);
+    fn ord21_find(&mut self, b: &mut Buf57);
     /// ord21:0x1962 (PV025C fn22 0x0d6e).
-    fn ord21_add(&mut self, b: &mut Buf54);
+    fn ord21_add(&mut self, b: &mut Buf57);
     /// ord21:0x18fa (PV025C fn21 0x0cd8).
-    fn ord21_rel(&mut self, b: &mut Buf54);
+    fn ord21_rel(&mut self, b: &mut Buf57);
     /// ord34:0x11fd (PV025C fn23 0x0f2a).
-    fn ord34_mid(&mut self, b: &mut Buf54);
+    fn ord34_mid(&mut self, b: &mut Buf57);
     /// ord34:0x1a28 (PV025C fn24 0x1125).
-    fn ord34_tail(&mut self, b: &mut Buf54);
+    fn ord34_tail(&mut self, b: &mut Buf57);
     /// ord34:0x0fa8 (PV025C fn20 0x0c6c).
-    fn assign34(&mut self, b: &mut Buf54, s: FarPtr);
+    fn assign34(&mut self, b: &mut Buf57, s: FarPtr);
     /// the string concat/assign/cmp/xfer family (PV025C fns 15/23/27/36).
     fn concat34(&mut self, b: &mut Buffer, s: FarPtr);
     fn assign34b(&mut self, b: &mut Buffer, s: FarPtr);
     fn cmp34(&mut self, b: &mut Buffer, m: u16);
     fn xfer34(&mut self, b: &mut Buffer, s: FarPtr);
     /// ord7:0x025c/0x0303 (PV025C fn34/fn35).
-    fn ord7_base(&mut self, b: &mut Buf54, a: FarPtr);
-    fn ord7_rel(&mut self, b: &mut Buf54);
+    fn ord7_base(&mut self, b: &mut Buf57, a: FarPtr);
+    fn ord7_rel(&mut self, b: &mut Buf57);
     /// ord7:0x0635/0x06ab (PV025C fn38).
-    fn ord7_get(&mut self, b: &mut Buf54) -> u16;
-    fn ord7_get2(&mut self, b: &mut Buf54) -> u16;
+    fn ord7_get(&mut self, b: &mut Buf57) -> u16;
+    fn ord7_get2(&mut self, b: &mut Buf57) -> u16;
     /// ord42:0x3df9/0x3205 (PV025C fn36/fn38).
     fn ord42_put(&mut self, b: &mut Buffer);
     fn ord42_put2(&mut self, b: &mut Buffer);
@@ -959,8 +999,13 @@ pub trait Sys {
 /// The port's DGROUP/ss globals + far heap. `inst_count` IS the
 /// ss:[0x10] dword (the SpriteCtor/ActorCreate/SpriteListNew ++ and the
 /// dtor -- law, including the C's compensating subtractions); `build_tag`
-/// IS ds:[0x2106]; `world_pair` IS the [0x4f50]/[0x4f52] pair (runtime
-/// init [VERIFY] — seeded with PV025C's literal).
+/// IS ds:[0x2106] — staged 0x2c, the shipped WS0995 version-gate branch
+/// (see [`BUILD_TAG_CELL`]); `world_pair` IS the [0x4f50]/[0x4f52] pair:
+/// DGROUP inits both cells to zero (byte 00 00 00 00 at 0x4f4c..0x4f54,
+/// BSS), the runtime writers are MAIN16 seg20 (gid 0x1098) far-ptr
+/// stores 0x0901/0x0905, 0x0c5a/0x0c5e, 0x0e28/0x0e2c + dword-zero
+/// clears (SRC2-PORT round-77 §3); the port stages the cell ADDRESSES
+/// (PV025C's literal) — the model the Sys reads go through.
 pub struct Machine<H: Sys> {
     pub sys: H,
     pub inst_count: i32,
@@ -974,7 +1019,7 @@ impl<H: Sys> Machine<H> {
         Machine {
             sys,
             inst_count: 0,
-            build_tag: 0,
+            build_tag: 0x2c,
             world_pair: WORLD_PAIR,
             heap: Heap::default(),
         }
@@ -1186,6 +1231,17 @@ pub struct Sprite46 {
     pub tag: u16,                // +0x44
 }
 
+/// FD07BA fn28 SpriteClass @ 0x0b9b, span [0x0b9b,0x0bb3) — the
+/// class-id getter, BYTE-PINNED (round 82; the body is prototype-only
+/// in src2 but fully present in the binary): the DS idiom
+/// (`mov ax, <DGROUP patch>` 0x0b9b + `mov ds, ax` 0x0ba3), then
+/// `xor ax, ax; lcall seg1:0x4106` 0x0ba5-0x0baa (alloca(0) — the
+/// seg1 stack helper; result discarded), then `mov ax, 2` 0x0bac.
+/// Returns 2 — the HE1629 ActorClass twin's value.
+pub fn sprite_class_id() -> i16 {
+    2
+}
+
 /// FD07BA fn23 SpriteNew: null this → alloc(0x46); SpriteInit(this, 0xd,
 /// (LONG)SpriteClass()) (seg9:0x9ac); vt stores (two word stores each,
 /// seg-clear first); +0x44 = tag; gInstCount++.
@@ -1198,7 +1254,7 @@ pub fn sprite_new<H: Sys>(m: &mut Machine<H>, this: Option<Far>, tag: u16) -> Op
             h
         }
     };
-    let class_id = m.sys.sprite_class_id();
+    let class_id = sprite_class_id();
     if let Some(Obj::Sprite46(s)) = m.heap.get_mut(h) {
         m.sys.sprite_init(s, 0xd, class_id as i32);
         s.vt0 = SPRITE46_VT0;
@@ -1243,7 +1299,7 @@ pub fn sprite_dup<H: Sys>(m: &mut Machine<H>, src: Option<Far>) -> Option<Far> {
             let tag = src_tag.unwrap_or(0);
             m.heap.put(dup, Obj::Sprite46(Sprite46::default()));
             if let Some(Obj::Sprite46(s)) = m.heap.get_mut(dup) {
-                let class_id = m.sys.sprite_class_id();
+                let class_id = sprite_class_id();
                 m.sys.sprite_init(s, 0xd, class_id as i32);
                 s.vt0 = SPRITE46_VT0;
                 s.vt18 = SPRITE46_VT18;
@@ -1705,15 +1761,22 @@ fn elem_word<H: Sys>(m: &mut Machine<H>, cell: u32, off: u16) -> u16 {
     }
 }
 
-/// KV174A fn25 FrameTick: +0x3c == 0 → 0; else the [bp-0x40] carry cell.
-/// The shipped binary returns whatever the shunt slot holds — its
-/// producer is outside the function and the rendered body carries no
-/// write to it [VERIFY-carry-cell]; the port returns 0 there.
+/// KV174A fn25 FrameTick [0x17ca,0x1803): CHK = `mov ax,0xbc; lcall
+/// seg1:0x4106` — ALLOCA(0xbc) (0x17d4-0x17dc); EH reg (ax=seg35,
+/// bx=DGROUP → lcall seg55:0x0000, 0x17de-0x17e9). Gate: `cmp byte
+/// es:[bx+0x3c], 0` (0x17ec) — the BYTE gate (the port's `gate: u8`
+/// matches). gate == 0 → returns eh_init55's leftover ax. Else reads
+/// `mov ax, [bp-0x40]` (0x17f3) and parks it `mov ss:[0x14], ax`
+/// (0x17f6). BYTE LAW (round 82): the [bp-0x40] cell is alloca(0xbc)
+/// STACK RESIDUE — never written by fn25 (the producer is whatever the
+/// caller's earlier frames left at this depth); the C defines no value.
+/// The port returns 0 — the documented deterministic substitute for the
+/// undefined cell.
 pub fn frame_tick(sc: &Scene) -> u16 {
     if sc.gate == 0 {
         return 0;
     }
-    0 // the [bp-0x40] shunt [VERIFY-carry-cell]
+    0 // the [bp-0x40] alloca residue (0x17f3) — see the doc above
 }
 
 /// KX1B5B fn28 SceneScript's CHAR-ID SHIFT (the fn18 law's inverse):
@@ -1737,10 +1800,13 @@ pub fn script_char_id_shift(build_tag: u32, id: u16) -> Option<u16> {
 /// 2); vt pair; ListNew(+0x44); ListNew2(+0x54); base = rec+8 (dword);
 /// ScanHead(0x267b) — si != 3 → the msg pair; the char-id shift; e =
 /// alloc(0xa) + TextAlloc28(e, id) → p+0x64; base += 9; the lists
-/// re-init; the row loop (ScanRow(0x268a) — si != 1 → msg pair; base +=
-/// 9; OrdPut(+0x44, find(key)) + OrdPut(+0x54, base) per the header's
-/// span law — the rendered body's OrdPut(&si) is the elided form); tail:
-/// ListCopy/Apply/Releases; gInstCount++.
+/// re-init; the row loop (ScanRow(0x268a) → the key word; rec =
+/// FarAlloc(0xa) + five field scans 0x268f/0x2694/0x2699/0x269e/0x26a3
+/// (rec+2/+0/local/+6/+8); Find12(key) → OrdPut([bp-0x22], find) and
+/// OrdPut([bp-0x12], rec) at 0x2009..0x204d — the tail's ListCopy/
+/// Apply lands +0x54 ← the finds, +0x44 ← the record pointers, the
+/// round-82 byte law that replaces the decomp's OrdPut(&si)/&base
+/// gloss); tail: ListCopy/Apply/Releases; gInstCount++.
 pub fn scene_script<H: Sys>(m: &mut Machine<H>, this: Option<Far>, rec: FarPtr) -> Option<Far> {
     let h = match this {
         Some(h) => h,
@@ -1787,21 +1853,53 @@ pub fn scene_script<H: Sys>(m: &mut Machine<H>, this: Option<Far>, rec: FarPtr) 
     }
     let mut di: i64 = 0;
     while di < head.count as i64 {
-        let si = m.sys.scan_row(LIT_ROW_268A, base);
-        if si != 1 {
+        let row = m.sys.scan_row(LIT_ROW_268A, base);
+        if row.status != 1 {
             let mut mc = FarPtr::NULL;
             m.sys.cell_msg54b(&mut mc, LIT_ERR_1A05, 0, 5, FarPtr::NULL, FarPtr::NULL);
             m.sys.msg_build55(&mut mc, LIT_ERR_19D1);
         }
         base = base + 9; // the field-walk shunt
-        // The row cells: +0x44 takes the find12(key) result (the header's
-        // span law at 0x2009-0x2032 — the rendered body's OrdPut(&si) is
-        // the elided form [VERIFY-key-word]); +0x54 takes the walked base.
-        let key = m.sys.find12(si);
+        // THE ROW RECORD (0x1da5..0x1fb3): rec = FarAlloc(0xa) — NO
+        // null arm in the C (no or ax/je after the 0x0daf store); then
+        // five field scans, each SpaceSkip-prefixed in the C (the walk
+        // rides this port's +9 row-shunt model) and each si != 1 → the
+        // SAME msg pair (byte-identical arms: 0x1d51, 0x1dd8, 0x1e4b,
+        // 0x1ec7, 0x1f2x, 0x1fbx — all ds:0x1a05/0x19d1): dests rec+2
+        // (fmt 0x268f), rec+0 (0x2694), the [bp-0x66] caller local
+        // (0x2699 — modeled None), rec+6 (0x269e), rec+8 (0x26a3).
+        // Alloc failure = the deterministic exhaustion seam (the C
+        // would scan through the null).
+        let rec = m.heap.alloc(SZ_ROWREC)?;
+        m.heap.put(rec, Obj::Raw { cb: SZ_ROWREC });
+        for (dest, fmt) in [
+            (Some((rec, 2)), LIT_FIELD_268F),
+            (Some((rec, 0)), LIT_FIELD_2694),
+            (None, LIT_FIELD_2699),
+            (Some((rec, 6)), LIT_FIELD_269E),
+            (Some((rec, 8)), LIT_FIELD_26A3),
+        ] {
+            let si = m.sys.scan_far(dest, fmt, base);
+            if si != 1 {
+                let mut mc = FarPtr::NULL;
+                m.sys.cell_msg54b(&mut mc, LIT_ERR_1A05, 0, 5, FarPtr::NULL, FarPtr::NULL);
+                m.sys.msg_build55(&mut mc, LIT_ERR_19D1);
+            }
+        }
+        // THE ROW CELLS (0x2009..0x204d): Find12 consumes the PARSED
+        // KEY WORD ([bp-0x48], pushed at 0x2009) — not the scan status;
+        // the result dword is copied to [bp-0x74] and OrdPut into the
+        // [bp-0x22] local list (0x2022), the rec far ptr is copied to
+        // [bp-0x78] and OrdPut into [bp-0x12] (0x203d). The tail's
+        // ListCopy/Apply (0x2058..0x02083) lands +0x54 ← the Find
+        // results and +0x44 ← the record POINTERS. The decomp's
+        // "OrdPut(&si)/OrdPut(&base)" gloss is retired by the push
+        // words — the appended cells are values, never local addresses.
+        let key = m.sys.find12(row.w);
         let key_cell = if key == -1 { 0xffff_ffff } else { key as u32 };
         let scene = m.heap.scene_mut(h)?;
-        m.sys.ord_put5(&mut scene.elems, key_cell);
-        m.sys.ord_put5(&mut scene.keys, base.0);
+        m.sys.ord_put5(&mut scene.keys, key_cell); // +0x54 ([bp-0x22])
+        m.sys.ord_put5(&mut scene.elems, rec); // +0x44 ([bp-0x12])
         di += 1;
     }
     let (elems, keys) = {
@@ -1843,13 +1941,20 @@ pub struct Rec48 {
     pub y: i32,  // +8
 }
 
-/// The 0x68 sel clone (KM0280 ctor): the vt +0x34 slot is the pinned
-/// field (VtArr34); the rest is the clone's body [VERIFY-fields].
+/// The 0x68 sel clone (KM0280 ctor, gid 0x1110 [0x0280,0x0493)). BYTE
+/// MAP (round 82): +0 = 0x21fa / +2 = 0 and +0x18 = 0x225a / +0x1a = 0
+/// (the vt pairs, 0x02d4-0x02e8); +0x42 = 1, the flag byte (0x042b);
+/// +0x44 ListNew36 + the fetch loop's OrdPuts (0x02ee-0x03f9); +0x54
+/// ListNew18 + the tail ListCopy (0x0300/0x0410); +0x64/+0x66 = the
+/// 0xa-record far pair (0x0471/0x0475). The old "vt +0x34 slot is the
+/// pinned field (VtArr34)" note is retired: VtArr34 is the vt-slot-0x34
+/// METHOD CALL on the clone (LQ02D2 0x06ae/0x06e0 — the `les bx,es:[bx]`
+/// vt hop), not an object offset; nothing in the ctor writes +0x34.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sel {
-    pub head: Raw<0x34>,
-    pub vt34: u32,         // +0x34
-    pub tail: Raw<0x30>,
+    pub head: Raw<0x42>, // +0x00 — the vt pairs + unrendered body
+    pub flag: u8,        // +0x42 — =1 (KM0280 0x042b)
+    pub tail: Raw<0x25>, // +0x43 — the +0x44/+0x54 list heads, the +0x64/+0x66 pair
 }
 
 /// The 0x16 script (SF0772 ctor).
@@ -1873,14 +1978,19 @@ pub struct SpawnElem {
     pub w8: u16, // +8 — *(word*)(Bond12(h, 0) + 8)
 }
 
-/// The 0x59 cast row (LS0DB2): +0x14 the synthesized/dirty byte, +0x17
-/// the census word (== v in the BuildCast scan); the rest [VERIFY].
+/// The 0x59 cast row (LS0DB2 fn19 BuildCast). BYTE LAW (round 82):
+/// +0x14 = 1 on the SYNTHESIZED rows (the `= 1` byte store 0x0f7f);
+/// the census scan reads the WORD at +0x17 and compares == v
+/// (0x0ef6 `cmp [bx+0x17], v` word form) — the census field lives at
+/// +0x17, not +0x16 as the old doc had it; the rest is the
+/// F12_025c-filled body (unrendered in src2).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CastRow {
     pub head: [u8; 0x14],
-    pub dirty: u8, // +0x14
-    pub census: u16, // +0x16 (the scan reads +0x17 = its high byte)
-    pub rest: Raw<0x43>,
+    pub dirty: u8,     // +0x14 — the synthesized rows' flag (0x0f7f)
+    pub mid: [u8; 2],  // +0x15 — unrendered
+    pub census: u16,   // +0x17 — the == v scan word (0x0ef6)
+    pub rest: Raw<0x40>,
 }
 
 /// The 0x36 record (F33_049e ctor).
@@ -1895,10 +2005,17 @@ pub struct TextRec(pub [u8; SZ_TEXT as usize]);
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Buffer(pub Raw<{ SZ_BUFFER as usize }>);
 
-/// The 0x54 buffer (PV025C fn20/fn22; the 0x54/0x56/0x57 "fields" the
-/// header lists sit past the 0x54-byte alloc [VERIFY-offsets]).
+/// The 0x57 buffer (PV025C fn20/fn22 — the alloc is `push 0x57`,
+/// 0x0c2c/0x0d76; the decomp's `New(0x54)` gloss is retired). BYTE MAP
+/// (fn20, round 82): +0 = 0x167e / +2 = 0 (0x0c5c-0x0c62), +0x18 =
+/// 0x16da / +0x1a = 0 (0x0c6a-0x0c70), +0x44 list op (0x0c7c),
+/// word @+0x54 = arg (0x0c9e), byte @+0x56 = arg (0x0c94) — the old
+/// "0x54/0x56/0x57 fields sit past the alloc" paradox resolves: the
+/// alloc is 0x57, so the +0x54 word and the +0x56 byte are IN bounds
+/// (0x54+2 = 0x56 < 0x57); fn22's +0x24/0x26/0x28/0x2a/0x2c sweep is
+/// likewise in-alloc.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Buf54(pub Raw<{ SZ_BUF54 as usize }>);
+pub struct Buf57(pub Raw<{ SZ_BUF57 as usize }>);
 
 /// The 0xbd actor object. Every C field carried at its offset.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1984,10 +2101,16 @@ impl Actor {
         self.rec_ae.y = -1;
     }
 
-    /// The 0xffffd8f0 coord sextet (LQ02D2 header span 0x0447-0x0473,
-    /// 66-forms): six 32-bit -10000 coords. The module header pins the
-    /// span but not the offsets [VERIFY-sextet-offsets] — the port does
-    /// NOT fabricate the writes; this doc carries the fact.
+    /// The 0xffffd8f0 coord sextet (LQ02D2 fn6, 0x0447-0x0472). BYTE
+    /// MAP (round 82): six 32-bit stores of 0xffffd8f0 into the
+    /// contiguous local array [bp-0x54..0x3c) — slots at bp-0x54/
+    /// -0x50/-0x4c/-0x48/-0x44/-0x40 (0x044d/0x0451 the eax pair,
+    /// 0x045b/0x045f the second eax pair, 0x0463/0x046b the c7 forms)
+    /// — then the array is REWRITTEN before use: [bp-0x50] = 7
+    /// (0x0473), [bp-0x4c] = 0x12 and [bp-0x48] = 0x12 (0x047b/0x0483)
+    /// — the passed state is (-10000, 7, 0x12, 0x12, -10000, -10000)
+    /// into the ss:&[bp-0x54] arg (0x048b, add sp,0xe). The port does
+    /// NOT fabricate the writes; this doc carries the byte map.
     pub const COORD_SEXTET: i32 = -10000; // 0xffffd8f0
 }
 
@@ -2226,9 +2349,12 @@ pub fn test4(a: &Actor) -> bool {
     (a.f8c as u8 & 4) != 0 || get_flag82(a) != 0
 }
 
-/// LR0A6F fn16 FetchCast: pair = F42_1db5(a, 0); return the pair's
-/// +0x64/+0x66 (dx:ax — the module header's span law; the rendered
-/// body collapses the load to a null return [VERIFY-body-collapse]).
+/// LR0A6F fn16 FetchCast [0x0c72,0x0cad): alloca(4) (mov ax,4; lcall
+/// seg1:0x4106, 0x0c7c); pair = F42_1db5(this, 0) (0x0c84-0x0c92,
+/// pair local [bp-6]); return the pair's +0x64/+0x66 (dx:ax — the asm
+/// loads `mov dx, es:[bx+0x66]` 0x0c9e / `mov ax, es:[bx+0x64]` 0x0ca2
+/// and rets). The decomp's "collapsed to a null return" rendering is
+/// retired by those two loads — the port's dword read is the law.
 pub fn fetch_cast<H: Sys>(m: &mut Machine<H>, a: &mut Actor) -> FarPtr {
     let pair = m.sys.f42_1db5(a, 0);
     FarPtr(m.sys.read_dword_field(pair, 0x64))
@@ -2488,12 +2614,12 @@ pub fn ord53_relay9<H: Sys>(m: &mut Machine<H>) {
 /// PV025C fn20 ctor2: New(0x54); Ord53Relay; Ord21Find; Ord53Relay ×2;
 /// Assign34(null, 0).
 pub fn ord53_ctor20<H: Sys>(m: &mut Machine<H>) -> Option<Far> {
-    let h = m.heap.alloc(SZ_BUF54)?;
-    let mut b = Buf54::default();
+    let h = m.heap.alloc(SZ_BUF57)?;
+    let mut b = Buf57::default();
     // Ord53Relay ×3 = the ord53:0x13f7/0x1676 relays (foreign).
     m.sys.ord21_find(&mut b);
     m.sys.assign34(&mut b, FarPtr::NULL);
-    m.heap.put(h, Obj::Buf54(Box::new(b)));
+    m.heap.put(h, Obj::Buf57(Box::new(b)));
     Some(h)
 }
 

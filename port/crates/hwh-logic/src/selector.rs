@@ -77,7 +77,9 @@
 //!   engine's far callbacks) are the [`SelectorSys`] trait — one
 //!   method per rendered call, every doc citing its seg:fn + the
 //!   call-site `add sp,N`; contracts are exactly what the call sites
-//!   pin; unpinned stays `[VERIFY]`.
+//!   pin — every former `[VERIFY]` site in this module is
+//!   byte-resolved or carries its byte cite (round 83, the MAIN16
+//!   0x1150/0x1168/0x1170 NE decode + the DGROUP image).
 #![allow(dead_code)]
 
 use crate::actor::{Far, FarPtr, Heap, Obj};
@@ -106,6 +108,12 @@ pub const VT_0D13: u16 = 0x0d13;
 /// (THE VTABLE RUN [0x213e,0x21fa) 188 B 22 fx), `[p] = 0x2162`).
 pub const SCENE_VT_215A: u16 = 0x215a;
 pub const SCENE_TAG_2162: u16 = 0x2162;
+
+/// The DGROUP image bytes at 0x2cac (round 83): `0xffffffff` ×6 + 0 —
+/// the load-time initializer the node-builder table ([`SelectorDgroup::
+/// lit_2cac`]) starts from.
+pub const LIT_2CAC_DGROUP: [u32; 7] =
+    [0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0xffff_ffff, 0x0];
 
 /// Object sizes (the C `New` arguments).
 pub const SZ_43REC: u16 = 0x68; // [VERIFY] the ctor is out-of-band; fields pinned to +0x66
@@ -187,15 +195,18 @@ pub const GEOM_ROWS_15F: [(u16, u16, u16); 7] = [
 /// census's `0..5`/`0..6` summary disagrees, the render wins).
 pub const GEOM_BUMP: u16 = 0x32;
 
-/// The Ord12Cell rows (OV025C fn3: p+0x5a ids 0x14d/0x16c/0x190/0x1af
-/// with vt args 0x1469/0x14ca/0x1bd5/0x1c36 and cell words
-/// 0x3df/0x3e0/0x3e1 + 0x3e2/0x3e3/0x3e4; the 3rd/4th call's cell
-/// words unrendered [VERIFY]).
+/// The Ord12Cell rows (OV025C fn3 @0x031a-0x03b3: p+0x5a ids
+/// 0x14d/0x16c/0x190/0x1af with vt args 0x1469/0x14ca/0x1bd5/0x1c36).
+/// Round 83 (the seg12:0x1834 call wires): rows 3/4 carry the SAME
+/// cell words as rows 1/2 — row 3 pushes 0x3df/0x3e0/0x3e1 (0x036e-
+/// 0x0374), row 4 pushes 0x3e2/0x3e3/0x3e4 (0x0395-0x039b); every row
+/// also pushes the -1/-1 pair and the literal 0x25c callback word.
+/// The "3rd/4th call's cell words unrendered [VERIFY]" row closes.
 pub const ORD12CELL_ROWS: [(u16, i32, i32, [u16; 3]); 4] = [
     (0x5a, 0x14d, 0x1469, [0x3df, 0x3e0, 0x3e1]),
     (0x64, 0x16c, 0x14ca, [0x3e2, 0x3e3, 0x3e4]),
-    (0x6e, 0x190, 0x1bd5, [0, 0, 0]),
-    (0x78, 0x1af, 0x1c36, [0, 0, 0]),
+    (0x6e, 0x190, 0x1bd5, [0x3df, 0x3e0, 0x3e1]),
+    (0x78, 0x1af, 0x1c36, [0x3e2, 0x3e3, 0x3e4]),
 ];
 
 /// The far-callback cells (the scroll engine's fn-pointer arguments):
@@ -363,8 +374,10 @@ pub struct SelectorDgroup {
     /// The APIVTBL [0x4f0c].
     pub apivtbl_4f0c: FarPtr,
     /// The node-builder literal table at DGROUP 0x2cac (PC13B5 fn43
-    /// 0x1697: `[di*4+0x2cac]`, di 0..7) — loader-supplied DGROUP
-    /// data; the bytes unpinned [VERIFY], gates seed the rows.
+    /// 0x1697: `[di*4+0x2cac]`, di 0..7). Round 83 (the MAIN16 DGROUP
+    /// image, data seg 57): the seven dwords are `0xffffffff` ×6 then
+    /// `0x00000000` — the "bytes unpinned [VERIFY]" row closes (see
+    /// [`LIT_2CAC_DGROUP`]; the runtime writes land through fn43).
     pub lit_2cac: [u32; 7],
     /// The sfx-builder literal table at DGROUP 0x2c90 (PE1BD5 fn57
     /// 0x1ea2: `[di*4+0x2c90]`) — same law.

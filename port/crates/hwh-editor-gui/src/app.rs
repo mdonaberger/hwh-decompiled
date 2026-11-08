@@ -1311,13 +1311,49 @@ impl EditorApp {
         let name = sel_member.map_or("Narrator", |m| m.name.as_str());
         let mood_idx = sel_member.map(|m| m.mood).unwrap_or(9);
         // The member's OWN hobby (the ACTR word — HBBY id 1..29) drives the
-        // strip mini text + the profile row; the ROLE stays the golden's
-        // "slacker" until the w12 word is pinned ([VERIFY] — the asm
-        // ticket; never invented).
+        // strip mini text + the profile row; the ROLE is the play's own
+        // `Char:` role id (hwh-hhi Character.role, the round-42 pin: Larry
+        // 11 = "slacker" is the round-8 golden UI pin), falling back to the
+        // design's ACTR defaultRole word (words[7], round 43) for a cast
+        // member the Char table doesn't cover. ROLES is 0-based over ids
+        // 1..27 — index = id − 1; id 0 (none) rides the pane's `ROLES.get`
+        // miss and renders "".
         let hobby_idx = sel_member
             .and_then(|m| self.db.as_ref().and_then(|db| db.actrs.get(&m.design)))
             .map(|a| a.hobby().saturating_sub(1).clamp(0, 28) as usize);
-        let mini = hobby_idx.map(|i| ("slacker", hwh_host::editor_ui::HOBBIES[i].2));
+        let role_idx = sel_member
+            .and_then(|m| {
+                self.doc
+                    .chars
+                    .iter()
+                    .find(|c| c.slot as i16 == m.slot)
+                    .map(|c| c.role)
+                    .filter(|&r| r != 0)
+                    .or_else(|| {
+                        self.db
+                            .as_ref()
+                            .and_then(|db| db.actrs.get(&m.design))
+                            .map(|a| a.default_role() as i32)
+                            .filter(|&r| r != 0)
+                    })
+            })
+            .map(|r| (r - 1).max(0) as usize)
+            .unwrap_or(usize::MAX);
+        // The strip mini's role line = the member's role SINGULAR (the
+        // same pinned role law as the profile row); the hobby line is the
+        // HOBBY activity form. An unwired role (no Char row, no ACTR
+        // default) renders "".
+        let mini = hobby_idx.map(|i| {
+            let role = if role_idx == usize::MAX {
+                ""
+            } else {
+                hwh_host::editor_ui::ROLES
+                    .get(role_idx)
+                    .map(|r| r.0)
+                    .unwrap_or("")
+            };
+            (role, hwh_host::editor_ui::HOBBIES[i].2)
+        });
         // MenuState borrows 'static items only (MOODS / CAST_NAMES).
         let menu = self.chrome_menu.as_ref().map(|m| MenuState {
             items: m.items.clone(),
@@ -1360,7 +1396,7 @@ impl EditorApp {
             pron_change_all: false,
             idea_text: "Suddenly, a story begins!",
             profile_name: name,
-            profile_role: 10, // [VERIFY] the ACTR role word (w12) is unpinned
+            profile_role: role_idx, // the Char role id − 1 (the round-42/43 law; MAX = none)
             profile_hobby: hobby_idx.unwrap_or(7),
             profile_voice: sel_member
                 .and_then(|m| hwh_editor::voice::vox_name(m.voice_type, &self.vox))
@@ -1705,7 +1741,15 @@ impl EditorApp {
                         })
                         .unwrap_or_default();
                     self.pose_ids = if ids.is_empty() {
-                        (0..4i16).collect() // no POSE rows: [VERIFY] quartet
+                        // No POSE rows for this design (an unresolved/
+                        // design-0 member): the wells stay the 0..3
+                        // pose-KEY quartet — the strip's key model, not a
+                        // decoded table row (the round-82 re-read: the
+                        // DB's 88 POSE rows cover every real design 1..22
+                        // with 4 rows each, so this arm is the no-design
+                        // placeholder only, and the golden shows the same
+                        // 4 empty wells for it).
+                        (0..4i16).collect()
                     } else {
                         ids.into_iter().take(4).collect()
                     };

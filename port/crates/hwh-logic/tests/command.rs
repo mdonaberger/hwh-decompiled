@@ -18,7 +18,7 @@ use hwh_logic::actor::{Far, FarPtr, Heap, Obj};
 use hwh_logic::command::*;
 // The 0x100 world object + its accessors ABSORBED into `world.rs`
 // (round 66) — the gates ride the imported view.
-use hwh_logic::world::{world, world_ref, FieldAddr, CELL_BASE, WORLD_SIZE, WORLD_VT};
+use hwh_logic::world::{world, world_ref, FieldAddr, CELL_BASE, WORLD_SIZE, WORLD_VT, WORLD_VT_RESET};
 use hwh_logic::textlist::Tally;
 use std::collections::BTreeMap;
 
@@ -102,6 +102,20 @@ fn o48_clear(&mut self, addr: FieldAddr) {
     }
 fn o48_base(&mut self, p: Far) { self.log(format!("o48_base({:#x})", p)); }
 fn o48_rel(&mut self, p: Far) { self.log(format!("o48_rel({:#x})", p)); }
+fn o48_set_base(&mut self, v: u32, this: Far) {
+    self.log(format!("o48_set_base({:#x},{:#x})", v, this));
+}
+fn subobj_set_long(&mut self, obj: Far, v: u32) {
+    self.log(format!("subobj_set_long({:#x},{:#x})", obj, v));
+}
+fn tally_free55(&mut self, obj: Far) -> u16 {
+    let v = self.fifo("tally_free55");
+    self.log(format!("tally_free55({:#x})", obj));
+    v
+}
+fn vtable_delete(&mut self, obj: Far, flag: u16) {
+    self.log(format!("vtable_delete({:#x},{:#x})", obj, flag));
+}
 fn o37_init(&mut self, p: Far) { self.log(format!("o37_init({:#x})", p)); }
 fn o4_init(&mut self, p: Far) { self.log(format!("o4_init({:#x})", p)); }
 fn o16_init(&mut self, p: Far) { self.log(format!("o16_init({:#x})", p)); }
@@ -281,57 +295,82 @@ fn the_ctor_ladder_is_the_c_call_order_and_stamps_the_vt() {
         sys.calls,
         vec![
             "trio_reg55()",
-            "new(0x100)",
+            "new(0xb4)",
             "o48_base(0x1)",
             "o37_init(0x1)",
             "o4_init(0x1)",
             "o16_init(0x1)",
         ],
         "PP0334 fn3: trio 0x0348, New 0x034a, ord48Base 0x035c, the vt
-         stamp 0x2378 (a field store, below), ord37Init 0x0372,
-         ord4Init 0x0388, ord16Init 0x039e"
+         stamp (this+0 = 0x2380, this+2 = 0x2378; the field stores
+         below), ord37Init 0x0372, ord4Init 0x0388, ord16Init 0x039e"
     );
-    assert_eq!(world_ref(&heap, p).vt(), 0x2378, "vt = ord50:0x2378");
+    // Round 83: BOTH the ctor and the dtor stamp {+0: 0x2380 (literal),
+    // +2: 0x2378 (the seg50-relative fixup)}.
+    let w = world_ref(&heap, p);
+    assert_eq!(w.word(0), 0x2380, "[this+0] = 0x2380 (literal)");
+    assert_eq!(w.word(2), 0x2378, "[this+2] = 0x2378 (the seg50 fixup)");
 }
 
 #[test]
 fn the_dtor_refunds_the_instcount_seven_times_then_releases() {
-    // PP0334 fn4: trio, the vt reset (0x2380), SEVEN
-    // (ehRelease55 + movzx + gInstCount += ax) pairs over the
-    // +0x18..0x30 sub-object slots, then ord48Rel 0x08e2.
+    // PP0334 fn4 (round 83 byte law): trio, `dec dword ss:[0x10]`
+    // FIRST, the vt stamp {+0: 0x2380, +2: 0x2378}, then SEVEN arms
+    // over the +0x18..0x30 slots — null-guard; seg55:0x30b tally-free
+    // (movzx += gInstCount); vtable slot-0 delete with flag 3 — then
+    // ord48Rel 0x0ce2-class.
     let (mut heap, mut sys, this) = fixture();
     {
         let w = world(&mut heap, this);
         for (i, slot) in [0x18u16, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30].iter().enumerate() {
             w.set_tbl(*slot, 0xa0 + i as Far);
         }
-        w.set_word(0, WORLD_VT);
+        w.set_word(0, WORLD_VT_RESET);
+        w.set_word(2, WORLD_VT);
     }
     for r in 1..=7u16 {
-        sys.ret("eh_release55", r);
+        sys.ret("tally_free55", r);
     }
     let mut tally = Tally(100);
     dtor4(&mut heap, &mut sys, this, &mut tally);
-    assert_eq!(tally.0, 128, "movzx refunds 1..=7 ride ss:[0x10]");
+    assert_eq!(tally.0, 127, "dec first (99), then movzx refunds 1..=7 ride ss:[0x10]");
     let mut want = vec!["trio_reg55()".to_string()];
-    want.extend((0..7).map(|i| format!("eh_release55({:#x})", 0xa0 + i)));
+    for i in 0..7 {
+        want.push(format!("tally_free55({:#x})", 0xa0 + i));
+        want.push(format!("vtable_delete({:#x},{:#x})", 0xa0 + i, 3));
+    }
     want.push(format!("o48_rel({:#x})", this));
     assert_eq!(sys.calls, want);
-    assert_eq!(world_ref(&heap, this).vt(), 0x2380, "the dtor re-stamps 0x2380");
+    let w = world_ref(&heap, this);
+    assert_eq!(w.word(0), 0x2380, "[this+0] = 0x2380");
+    assert_eq!(w.word(2), 0x2378, "[this+2] = 0x2378 (the seg50 fixup)");
 }
 
 #[test]
-fn set10_and_clear10_ride_the_field_address_arithmetic() {
-    // fn5: Ord48Swap(this + i*2 + 0x18 - 0x18) — the literal arithmetic;
-    // fn6: Ord48Clear(this + i*2) (ord48:0x1d4a).
-    let (_heap, mut sys, this) = fixture();
-    set10(&mut sys, this, 3, 0xabcd);
+fn set10_broadcasts_to_the_seven_subobjects_and_clear10_keeps_the_add_form() {
+    // fn5 (round 83 byte law): seg48:0x1d29(v, this); SEVEN vtable
+    // slot-8 arms over the +0x18..0x30 sub-object dwords; the tail
+    // cmd7(this, 0). fn6 keeps the ord48:0x1d4a clear add-form.
+    let (mut heap, mut sys, this) = fixture();
+    {
+        let w = world(&mut heap, this);
+        for (i, slot) in [0x18u16, 0x1c, 0x20, 0x24, 0x28, 0x2c, 0x30].iter().enumerate() {
+            w.set_tbl(*slot, 0xb0 + i as Far);
+        }
+    }
+    set10(&mut heap, &mut sys, this, 0xabcd);
     clear10(&mut sys, this, 5);
-    assert_eq!(sys.calls, vec![
-        format!("o48_swap_w(f{:#x}+0x6,0xabcd,0x0)", this),
-        format!("o48_clear(f{:#x}+0xa)", this),
-    ]);
-    assert_eq!(sys.fields[&(this, 0x6)], 0xabcd, "the swap store (a rides the low word)");
+    let mut want = vec![format!("o48_set_base({:#x},{:#x})", 0xabcd, this)];
+    for i in 0..7 {
+        want.push(format!("subobj_set_long({:#x},{:#x})", 0xb0 + i, 0xabcd));
+    }
+    // the cmd7(this, 0) tail: the port's cmd7 opens with the o37 call
+    // on the zeroed arg wire (the farm gate — the C's fn7 sees mode 0).
+    want.push(format!(
+        "o37_cmd7(f{:#x}+0x0,0x0,0x0,0x0,0x0,0x0,0x0,0xb1)",
+        this
+    ));
+    assert_eq!(sys.calls[..9], want[..], "the broadcast ladder + the cmd7 tail open");
     assert_eq!(sys.fields[&(this, 0xa)], 0);
 }
 

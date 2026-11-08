@@ -26,17 +26,16 @@ struct Host {
     mem: BTreeMap<u32, Vec<u8>>,
     // gid 0x1010
     gdi: Vec<u32>,
-    probe_fill: u16,
+    probe_rect: [u16; 4],
     probe_ret: u16,
     chain_vals: Vec<u16>,
     chains_seen: Vec<f64>,
     xfer_ret: u16,
-    xfer_frame: Option<TweenFrame>,
+    xfer_frame: Option<StretchDibFrame>,
     devmode_ret: u16,
     devmode_seen: Option<Devmode>,
     devmode_fill_w0: u16,
     devmode_fill_r0: u16,
-    probe_ax: u16,
     // gid 0x1018
     cb_ret: u16,
     dde80_ret: u16,
@@ -50,9 +49,13 @@ struct Host {
     alloc_src_ret: u32,
     alloc_ret: u16,
     locked: FarPtr,
+    size_ret: u32,
+    guard_ptr: FarPtr,
     clip_hwnd: u16,
     clip_open_ret: u16,
     clip_count_ret: u16,
+    /// the KERNEL.36 GetCurrentTask stand-in (mci_open_probe's AX).
+    probe_ax: u16,
 }
 
 impl Host {
@@ -88,17 +91,10 @@ impl FormsSys for Host {
         self.ops.push("transform2".into());
         v[3] = 0x2222;
     }
-    fn fpu_probe(
-        &mut self,
-        w2: u16,
-        obj_seg: u16,
-        dims_off: u16,
-        dims_seg: u16,
-        local: &mut u16,
-    ) -> u16 {
+    fn fpu_probe(&mut self, obj: FarPtr, dims: FarPtr, rect: &mut [u16; 4]) -> u16 {
         self.ops
-            .push(format!("fpu_probe:{w2}:{obj_seg:04x}:{dims_off:04x}:{dims_seg:04x}"));
-        *local = self.probe_fill;
+            .push(format!("fpu_probe:{:08x}:{:08x}", obj.0, dims.0));
+        *rect = self.probe_rect;
         self.probe_ret
     }
     fn fpu_chain(&mut self, v: f64) -> u16 {
@@ -106,8 +102,8 @@ impl FormsSys for Host {
         self.chains_seen.push(v);
         if self.chain_vals.is_empty() { 0 } else { self.chain_vals.remove(0) }
     }
-    fn block_transfer(&mut self, frame: &TweenFrame) -> u16 {
-        self.ops.push("block_transfer".into());
+    fn stretch_dibits(&mut self, frame: &StretchDibFrame) -> u16 {
+        self.ops.push("stretch_dibits".into());
         self.xfer_frame = Some(*frame);
         self.xfer_ret
     }
@@ -118,9 +114,6 @@ impl FormsSys for Host {
         m.set_r0(self.devmode_fill_r0);
         self.devmode_ret
     }
-    fn engine_node_query(&mut self, what: u16) {
-        self.ops.push(format!("engine_node_query:{what}"));
-    }
     fn dde_fwd(&mut self, a: u16, b: u16) {
         self.ops.push(format!("dde_fwd:{a}:{b}"));
     }
@@ -128,9 +121,17 @@ impl FormsSys for Host {
         self.ops.push(format!("dde_callback:{a:08x}:{b:08x}"));
         self.cb_ret
     }
-    fn dde80_transaction(&mut self, data: u32, h: u16) -> u16 {
-        self.ops.push(format!("dde80:{data:08x}:{h}"));
+    fn dde80_transaction(&mut self, h: u32) -> u16 {
+        self.ops.push(format!("dde80:{h:08x}"));
         self.dde80_ret
+    }
+    fn transact_result_arm(&mut self, data: FarPtr, result: &mut u16) {
+        self.ops.push(format!("transact_result:{:08x}", data.0));
+        *result = 0x5a5a;
+    }
+    fn transact_release_arm(&mut self, data: FarPtr, result: &mut u16) {
+        self.ops
+            .push(format!("transact_release:{:08x}:{:04x}", data.0, *result));
     }
     fn res_load(&mut self, id: u16) -> FarPtr {
         self.ops.push(format!("res_load:{id}"));
@@ -189,11 +190,11 @@ impl FormsSys for Host {
     fn mci_case0(&mut self, callback_cell: u16) {
         self.ops.push(format!("mci_case0:{callback_cell:04x}"));
     }
-    fn mci_case1(&mut self) {
-        self.ops.push("mci_case1".into());
+    fn mci_case2(&mut self) {
+        self.ops.push("mci_case2".into());
     }
-    fn mci_case3(&mut self) {
-        self.ops.push("mci_case3".into());
+    fn mci_case4(&mut self) {
+        self.ops.push("mci_case4".into());
     }
     fn form_launch(&mut self, a: u16, b: u16, c: u16) {
         self.ops.push(format!("form_launch:{a}:{b}:{c}"));
@@ -220,11 +221,24 @@ impl FormsSys for Host {
     fn clip_close(&mut self) {
         self.ops.push("clip_close".into());
     }
-    fn clip_fetch(&mut self, handle: u16) {
-        self.ops.push(format!("clip_fetch:{handle}"));
+    fn clip_empty(&mut self) {
+        self.ops.push("clip_empty".into());
     }
     fn clip_set(&mut self, one: u16, si: u16) {
         self.ops.push(format!("clip_set:{one}:{si}"));
+    }
+    fn global_size(&mut self, handle: u16) -> u32 {
+        self.ops.push(format!("global_size:{handle}"));
+        self.size_ret
+    }
+    fn clip_text_guard(&mut self, size: u32) -> FarPtr {
+        self.ops.push(format!("clip_text_guard:{size:08x}"));
+        self.guard_ptr
+    }
+    fn far_strcpy(&mut self, dst: FarPtr, src: FarPtr) -> FarPtr {
+        self.ops
+            .push(format!("far_strcpy:{:08x}:{:08x}", dst.0, src.0));
+        dst
     }
     fn alloc_src(&mut self, a: u16, b: u16) -> u32 {
         self.ops.push(format!("alloc_src:{a}:{b}"));
@@ -238,8 +252,8 @@ impl FormsSys for Host {
         self.ops.push(format!("global_lock:{si}"));
         self.locked
     }
-    fn global_unlock(&mut self, p: FarPtr, locked: FarPtr) {
-        self.ops.push(format!("global_unlock:{:08x}:{:08x}", p.0, locked.0));
+    fn global_unlock(&mut self, handle: u16) {
+        self.ops.push(format!("global_unlock:{handle}"));
     }
     fn read_word(&mut self, p: FarPtr, off: u16) -> u16 {
         let b = self.slot(p).clone();
@@ -293,7 +307,8 @@ fn put_node(h: &mut Host, p: FarPtr, node: &PopupNode) {
 fn popup_dispatch_scales_per_the_app_window2_ledger() {
     // tag-0x28 → NodeScale << 2 (0x09ea `c1 e0 02`); other → × 3
     // (the 2ax+ax add-chain — the ledger's promoted reading). NodeScale
-    // is called ONCE PER ARM; EngineNodeQuery(4) opens each call.
+    // is called ONCE PER ARM; its 0x0a17 `mov ax,4; lcall` is chk(4)
+    // (fixup @0x0a1b → seg1:0x41cb — round 83), inert, omitted.
     let mut h = Host::default();
     let tag = FarPtr(0x1234_0000);
     let mut n = PopupNode::default();
@@ -301,7 +316,7 @@ fn popup_dispatch_scales_per_the_app_window2_ledger() {
     n.set_f20(0x0001_2000); // the tag arm: LOWORD = the scale input
     put_node(&mut h, tag, &n);
     assert_eq!(popup_dispatch(&mut h, tag), 0x2000 << 2, "tag arm << 2");
-    assert_eq!(h.ops, ["engine_node_query:4"], "one NodeScale per arm");
+    assert!(h.ops.is_empty(), "chk(4) is inert — no import ops");
 
     // u16 wrap is behavior: the target's `c1 e0 02` is `shl ax,2` —
     // 0xAAAA << 2 = 0x2AAAA, the WORD result 0xAAA8 (the carry drops).
@@ -393,25 +408,32 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
     let mut h = Host::default();
     let d = FormsDgroup::default();
     assert_eq!(
-        ord3_fpu_tween(&mut h, &d, FarPtr(0), 0, FarPtr(0), 0, 0, 0, FarPtr(0), 0),
+        ord3_fpu_tween(&mut h, &d, 0, FarPtr(0), FarPtr(0), 0, 0, FarPtr(0), FarPtr(0), 0),
         0
     );
     assert!(h.ops.is_empty());
 
-    // The full ladder. Scales — the C's OVERLAPPING field grid: word
-    // m2+6 rides INSIDE the dword at m2+4 (the x-denominator's top half
-    // IS the y-numerand's low word), so the seeded grid gives:
+    // The full ladder (round 83 byte law). Scales — the C's OVERLAPPING
+    // field grid: word m2+6 rides INSIDE the dword at m2+4 (the
+    // x-denominator's top half IS the y-numerand's low word), so the
+    // seeded grid gives:
     // xs = (word(obj+4) - word(obj+0)) / dword(m2+4) = (10 - 2) / 8 = 1;
     // ys = (word(m2+6) - word(m2+2)) / dword(m2+8) = (0 - 4) / 16 =
-    // -0.25. Probe fills local = 6 and gates; the chains: (6-2)/1 = 4,
-    // (6-3)/-0.25 = -12, 6/1 = 6, 6/-0.25 = -24 (fpu_const_b19 = 0);
-    // xfer == 0 → si = 9.
+    // -0.25. IntersectRect fills rect = (2, 3, 6, 7) and gates; k =
+    // fpu_const_b19 = 0x3f000000 = f32 0.5; the chains (byte-exact):
+    // a = (2 - 2)/1 + .5 = 0.5, b = (3 - 3)/-.25 + .5 = 0.5,
+    // c = a + (6-2)/1 + .5 = 5.0, d = b + (7-3)/-.25 + .5 = -15.0;
+    // StretchDIBits == 0 → si = 9. The helper truncates toward zero,
+    // so the helper WORDS a/b land at 0 and the c/d chains fild THOSE
+    // words: c = 0 + 4 + .5 = 4.5, d = 0 + (4/-0.25) + .5 = -15.5 —
+    // the port models the chain operand as the f64 pre-trunc input of
+    // each chain (a as i16 = the stored WORD = 0).
     let obj = FarPtr(0x1234_0100);
     let dims = FarPtr(0x1235_0200);
     let box_ = FarPtr(0x1236_0300);
-    let m2: u16 = 0x5000;
+    let m2 = FarPtr(0x0000_5000);
     let mut h = Host {
-        probe_fill: 6,
+        probe_rect: [2, 3, 6, 7],
         probe_ret: 1,
         chain_vals: vec![1, 2, 3, 4],
         xfer_ret: 0,
@@ -419,50 +441,63 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
     };
     h.mem.insert(obj.0, vec![2, 0, 3, 0, 10, 0]); // +0 2, +2 3, +4 10
     h.mem
-        .insert(m2 as u32, vec![0, 0, 4, 0, 8, 0, 0, 0, 12, 0, 0, 0, 16, 0, 0, 0]);
+        .insert(m2.0, vec![0, 0, 4, 0, 8, 0, 0, 0, 12, 0, 0, 0, 16, 0, 0, 0]);
     // m2+0: 0, m2+2: 4, m2+4: dword 8 (word m2+6 = 0 rides INSIDE it),
     // m2+6: 0, m2+8: dword 16.
-    h.mem.get_mut(&(m2 as u32)).unwrap()[4..8].copy_from_slice(&8u32.to_le_bytes());
-    h.mem.get_mut(&(m2 as u32)).unwrap()[8..12].copy_from_slice(&16u32.to_le_bytes());
+    h.mem.get_mut(&m2.0).unwrap()[4..8].copy_from_slice(&8u32.to_le_bytes());
+    h.mem.get_mut(&m2.0).unwrap()[8..12].copy_from_slice(&16u32.to_le_bytes());
     let d = FormsDgroup::default();
     let extra: u32 = 0x00DD_00CC;
     assert_eq!(
-        ord3_fpu_tween(&mut h, &d, obj, 0x22, dims, 0x66, 1, m2, box_, extra),
+        ord3_fpu_tween(&mut h, &d, 0x22, obj, dims, 0x66, 1, m2, box_, extra),
         9,
-        "xfer zero → si = 9"
+        "StretchDIBits zero → si = 9"
     );
-    assert_eq!(h.chains_seen, vec![4.0, -12.0, 6.0, -24.0], "the f64 chain operands");
-    let f = h.xfer_frame.expect("the 9-push BlockTransfer frame");
-    assert_eq!((f.a, f.b, f.c, f.d), (1, 2, 3, 4), "the four word-diffs");
+    // chains (as the port passes them): a-operand (2-2)/1 + .5 = 0.5
+    // (mock returns WORD a = 1), b-operand 0.5 (mock b = 2), c-operand
+    // a + (6-2)/1 + .5 = 1 + 4.5 = 5.5 (mock c = 3), d-operand b +
+    // (7-3)/-.25 + .5 = 2 - 15.5 = -13.5 (mock d = 4).
     assert_eq!(
-        (f.w2, f.obj_seg, f.dims_off, f.dims_seg, f.w6),
-        (0x22, 0x1234, 0x0200, 0x1235, 0x66),
-        "the args quad"
+        h.chains_seen,
+        vec![0.5, 0.5, 5.5, -13.5],
+        "the f64 chain operands (k = 0.5f, c/d fild the prior WORDs)"
+    );
+    let f = h.xfer_frame.expect("the 16-word StretchDIBits frame");
+    // the dst rect = the IntersectRect quad; the src rect rides the
+    // chain WORDS (the mock's returns; in the C these are the FTOL
+    // truncations), src_y = word(m2+8) - d.
+    assert_eq!(
+        (f.hdc, f.dst_x, f.dst_y, f.dst_w, f.dst_h),
+        (0x22, 2, 3, 4, 4),
+        "hdc + the IntersectRect dst rect"
     );
     assert_eq!(
-        (f.extra_lo, f.box_seg, f.box_off, f.m2, f.zero, f.extra_hi),
-        (0x00CC, 0x1236, 0x0300, m2, 0, 0x00DD),
-        "the [bp+0x1a/0x18/0x16/0x14] + 0 + dword [bp+0x1c] tail"
+        (f.src_x, f.src_y, f.src_w, f.src_h),
+        (1, 16u16.wrapping_sub(4), 3u16.wrapping_sub(1), 4u16.wrapping_sub(2)),
+        "the src quad: a, word(m2+8)-d, c-a, d-b"
     );
-    // (the recorder's canonical form: plain WORDS decimal, far pairs and
-    // DGROUP cells hex — so w2 = 0x22 lands as 34.)
+    assert_eq!(
+        (f.bits_seg, f.bits_off, f.info_seg, f.info_off, f.usage, f.rop),
+        (0x1236, 0x0300, 0x0000, 0x5000, 0, 0x00DD_00CC),
+        "the box/m2 far pairs + 0 + dwRop"
+    );
     assert_eq!(
         &h.ops[..2],
-        &["fpu_probe:34:1234:0200:1235".to_string(), "fpu_chain".into()],
+        &["fpu_probe:12340100:12350200".to_string(), "fpu_chain".into()],
         "the import pair opens the FP section"
     );
-    assert_eq!(h.ops.last().unwrap(), "block_transfer");
+    assert_eq!(h.ops.last().unwrap(), "stretch_dibits");
 
-    // Nonzero xfer AX → the `or/jne -> 0x29ff` arm: return 0 (si = 0).
+    // Nonzero StretchDIBits AX → the `or/jne -> 0x29ff` arm: return 0.
     let mut h = Host {
-        probe_fill: 6,
+        probe_rect: [2, 3, 6, 7],
         probe_ret: 1,
         chain_vals: vec![0, 0, 0, 0],
         xfer_ret: 7,
         ..Default::default()
     };
     assert_eq!(
-        ord3_fpu_tween(&mut h, &d, obj, 0, dims, 0, 1, m2, box_, 0),
+        ord3_fpu_tween(&mut h, &d, 0, obj, dims, 0, 1, m2, box_, 0),
         0,
         "the nonzero-xfer arm"
     );
@@ -473,10 +508,10 @@ fn ord3_fpu_tween_gate_probe_chains_transfer() {
         ..Default::default()
     };
     assert_eq!(
-        ord3_fpu_tween(&mut h, &d, obj, 0, dims, 0, 1, m2, box_, 0),
+        ord3_fpu_tween(&mut h, &d, 0, obj, dims, 0, 1, m2, box_, 0),
         0
     );
-    assert_eq!(h.ops, ["fpu_probe:0:1234:0200:1235"]);
+    assert_eq!(h.ops, ["fpu_probe:12340100:12350200"]);
 }
 
 #[test]
@@ -711,29 +746,31 @@ fn ord4_res_load_lands_the_handle_pair() {
 
 #[test]
 fn ord4_transact_runs_the_find_tx_release_ladder() {
-    // The C render: pair-guard (find), DDEML:80 (the AX stores [bp-4]
-    // and IS the return), pair-guard (release). cb/ct zero short-circuit
-    // the guards (no callback import).
+    // Round 83 byte law: the find arm (helper 0x13a3: the seg21:0x16cf
+    // probe → *result, then the data-node unregister), the dispatch
+    // lcall (seg21:0x1873 — the AX stores [bp-4] and IS the return),
+    // the release arm (helper 0x1406: seg21:0x1745(*result)). The
+    // render's pair-guard collapse retires — the arms are the helpers,
+    // NOT Ord4PairGuard.
     let mut h = Host {
-        cb_ret: 0,
         dde80_ret: 0x0042,
         ..Default::default()
     };
-    assert_eq!(ord4_transact(&mut h, 7, 0x1122_3344, 1, 2), 0x42);
+    assert_eq!(ord4_transact(&mut h, 7, FarPtr(0x1122_3344)), 0x42);
     assert_eq!(
         h.ops,
         [
-            "dde_callback:00000001:00000002",
-            "dde80:11223344:7",
-            "dde_callback:00000001:00000002",
+            "transact_result:11223344",
+            "dde80:00000007",
+            "transact_release:11223344:5a5a",
         ]
     );
     let mut h = Host {
         dde80_ret: 0x9,
         ..Default::default()
     };
-    assert_eq!(ord4_transact(&mut h, 0, 0, 0, 0), 9);
-    assert_eq!(h.ops, ["dde80:00000000:0"], "the guard arms need no import");
+    assert_eq!(ord4_transact(&mut h, 0, FarPtr(0)), 9);
+    assert_eq!(h.ops, ["transact_result:00000000", "dde80:00000000", "transact_release:00000000:5a5a"]);
 }
 
 // ------------------------------------------------------------- gid 0x1020
@@ -1016,21 +1053,24 @@ fn ord6_register_registers_the_callback_then_opens_zero() {
 
 #[test]
 fn ord6_mci_walks_the_five_case_cs_table() {
-    // The run [0x00af,0x00b9) 10B IS the 5-word table; cases 2/4 bare.
+    // Round 83 table decode (bytes 0x00af.. = 8d 00 ab 00 9b 00 a2 00
+    // a4 00): case 0 → 0x008d (the 0x570e push + lcall), case 1 → the
+    // bare epilogue (NO-OP), case 2 → 0x009b (bare lcall), case 3 →
+    // 0x00a2 `jmp 0xab` (NO-OP), case 4 → 0x00a4 (bare lcall).
     let mut h = Host::default();
     ord6_mci(&mut h, 0);
     assert_eq!(h.ops, ["mci_case0:570e"]);
     h.ops.clear();
     ord6_mci(&mut h, 1);
-    assert_eq!(h.ops, ["mci_case1"]);
-    h.ops.clear();
+    assert!(h.ops.is_empty(), "table word 1 = 0x00ab: the bare epilogue");
     ord6_mci(&mut h, 2);
-    assert!(h.ops.is_empty(), "case 2 is bare");
-    ord6_mci(&mut h, 3);
-    assert_eq!(&h.ops[..], &["mci_case3"]);
+    assert_eq!(h.ops, ["mci_case2"], "table word 2 = 0x009b: the bare lcall");
     h.ops.clear();
+    ord6_mci(&mut h, 3);
+    assert!(h.ops.is_empty(), "table word 3 = 0x00a2: jmp 0xab, bare");
     ord6_mci(&mut h, 4);
-    assert!(h.ops.is_empty(), "case 4 is bare");
+    assert_eq!(h.ops, ["mci_case4"], "table word 4 = 0x00a4: the bare lcall");
+    h.ops.clear();
     ord6_mci(&mut h, 5);
     assert!(h.ops.is_empty(), "the 0x0084 ja 0xab arm");
 }
@@ -1043,14 +1083,14 @@ fn ord6_notify_filters_on_the_device_id() {
     let mut h = Host::default();
     let mut b = vec![0u8; 8];
     b[2] = 0x42; // the low byte of the device word
-    b[4] = 0x03; // the mci selector word
+    b[4] = 0x04; // the mci selector word (table word 4 = 0x00a4, the bare lcall)
     h.mem.insert(msg.0, b);
     let mut d = FormsDgroup::default();
     assert_eq!(ord6_notify(&mut h, &d, msg), 0, "no device → FALSE");
     assert!(h.ops.is_empty());
     d.device_id_11d8 = 0x42;
     assert_eq!(ord6_notify(&mut h, &d, msg), 1, "the device-matched notify");
-    assert_eq!(h.ops, ["mci_case3"], "the dispatcher takes msg+4");
+    assert_eq!(h.ops, ["mci_case4"], "the dispatcher takes msg+4 → case 4");
     h.ops.clear();
     h.mem.get_mut(&msg.0).unwrap()[2] = 0x43;
     assert_eq!(ord6_notify(&mut h, &d, msg), 0, "the 0x00d8 cmp/jne arm");
@@ -1095,8 +1135,8 @@ fn ord8_launchers_drive_the_blk2_window_name_cell() {
         "ctor @0x11ea, then 0x0051-0x005f"
     );
 
-    // Ord8Counted: the begin-paint/set-count/end-paint sandwich with
-    // the cx = 0xb count law.
+    // Ord8Counted: the ctor/copy-helper/launch/ctor ladder — cx = 0xb
+    // is the CRT copy helper's WORD count (seg1:0x480f), not items.
     let mut h = Host::default();
     ord8_counted(&mut h, 1, 2, 3, 4, 5);
     assert_eq!(
@@ -1113,32 +1153,44 @@ fn ord8_launchers_drive_the_blk2_window_name_cell() {
 }
 
 #[test]
-fn ord8_clip_open_walks_the_kernel_sextet() {
-    // KERNEL 60 → 137(hwnd) → 142(1) → si; si zero → 138 close, return
-    // 0; else 139 fetch (the GDI:20 fx @0x139d) and return si.
+fn ord8_clip_open_walks_the_clipboard_fetch_ladder() {
+    // Round 83 byte law: USER.60 → USER.137(ax) → USER.142(1) = si;
+    // si zero → USER.138 close, return 0:0; else K.20 GlobalSize(si) →
+    // seg22:0x3dd(dx,ax) = X; K.18 GlobalLock(si) = L; Y = dword at X;
+    // seg1:0x156c strcpy(L, Y); K.19 GlobalUnlock(si); USER.138;
+    // return X (dx:ax — the seg22 result, NOT si).
     let mut h = Host {
         clip_hwnd: 0x0F0F,
         clip_open_ret: 0x1616,
         clip_count_ret: 9,
+        size_ret: 0x0000_0020,
+        guard_ptr: FarPtr(0x0007_1234),
+        locked: FarPtr(0x0000_0900),
         ..Default::default()
     };
-    assert_eq!(ord8_clip_open(&mut h), 9);
+    h.mem.insert(0x0007_1234, 0x2200_0400u32.to_le_bytes().to_vec());
+    assert_eq!(ord8_clip_open(&mut h), 0x0007_1234, "return X (the dx:ax pair)");
     assert_eq!(
         h.ops,
         [
             "clip_get_hwnd:0",
             "clip_open:3855",
             "clip_count:1",
-            "clip_fetch:9",
+            "global_size:9",
+            "clip_text_guard:00000020",
+            "global_lock:9",
+            "far_strcpy:00000900:22000400",
+            "global_unlock:9",
+            "clip_close",
         ],
-        "the open ladder (0x1372-0x139b)"
+        "the fetch ladder (0x1371-0x13e3)"
     );
     let mut h = Host {
         clip_hwnd: 0x0F0F,
         clip_count_ret: 0,
         ..Default::default()
     };
-    assert_eq!(ord8_clip_open(&mut h), 0, "the close path");
+    assert_eq!(ord8_clip_open(&mut h), 0, "the close path (xor dx:ax)");
     assert_eq!(
         h.ops,
         ["clip_get_hwnd:0", "clip_open:3855", "clip_count:1", "clip_close"]
@@ -1147,9 +1199,12 @@ fn ord8_clip_open_walks_the_kernel_sextet() {
 
 #[test]
 fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
-    // The push-0x42 shape then the full tail: GDI:18/19 over p + the
-    // locked locals, KERNEL 60(si) → 137 → 139(dc) → 141(1, si) → 138;
-    // return si. Zero si → return after the alloc.
+    // Round 83 byte law: seg37:0xe33 (alloc_src) → K.15 GlobalAlloc
+    // (0x42) → K.18 GlobalLock(si) → Y = dword at p → seg1:0x156c
+    // strcpy(L, Y) → K.19 GlobalUnlock(si) → USER.60 GetActiveWindow →
+    // USER.137 OpenClipboard(hwnd) → USER.139 EmptyClipboard → USER.141
+    // SetClipboardData(1, si) → USER.138 CloseClipboard; return si.
+    // Zero si → return after the alloc.
     let p = FarPtr(0x2200_0400);
     let mut h = Host {
         alloc_src_ret: 0x1122_3344,
@@ -1159,6 +1214,7 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
         clip_open_ret: 0x0055,
         ..Default::default()
     };
+    h.mem.insert(p.0, 0x0007_0e00u32.to_le_bytes().to_vec()); // Y = *(far*)p
     assert_eq!(ord8_gdi_alloc(&mut h, 0xAA, 0xBB, p), 0x0007, "return si");
     assert_eq!(
         h.ops,
@@ -1166,14 +1222,15 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
             "alloc_src:170:187",
             "global_alloc:42:11223344",
             "global_lock:7",
-            &format!("global_unlock:{:08x}:00000900", p.0).to_string(),
-            "clip_get_hwnd:7",
-            "clip_open:0",
-            "clip_fetch:85",
+            "far_strcpy:00000900:00070e00",
+            "global_unlock:7",
+            "clip_get_hwnd:0",
+            "clip_open:1",
+            "clip_empty",
             "clip_set:1:7",
             "clip_close",
         ],
-        "the 0x1401 → 0x1478 ladder, one import per site"
+        "the 0x1401 → 0x147c ladder, one import per site"
     );
     let mut h = Host {
         alloc_ret: 0,

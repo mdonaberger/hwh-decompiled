@@ -3064,3 +3064,155 @@ band-bare pixel-probed). Fixed end-to-end:
   `--workspace --all-targets --release` **0 warnings**;
   `hwh-play demo.hhi --first-shot-check` **PASS**. Not committed by
   this lane (the user's commits carry the code).
+
+## 2026-11-08 round 82 — the MarkersA census lane: 27 rows retired (25 with byte cites), 2 port fixes (SRC2-PORT round-82)
+
+The round-77 census's DECODABLE-PENDING rows for
+`actor.rs` (16) / `cel_resolution.rs` (6 retired + 2 re-classified to
+VM-CAPTURE) / `hwh-editor-gui/app.rs` (3), decoded from the in-tree
+bytes (`tmp/marker_decode.py` — the new gid:span disassembler with
+resolved fixups over HH16.EXE + MAIN16.DLL, plus RF-map censuses of
+iso_extract/*.RF):
+
+- **The build-tag law**: ds:[0x2106] DGROUP-inits to 1; the only writer
+  is WS0995's version gate (packed seg51:0x0f4b(0x27e) != 0xd776 → 0x2c
+  @0x0d4e, else 0x3f @0x0d94) — `Machine::build_tag` stages 0x2c (the
+  shipped branch). The world cells [0x4f50]/[0x4f52] BSS-init zero
+  (round-77 writer law stands).
+- **The scanner-family arg law** (seg1:0x2c65): the decomp's "extra word
+  arg" rows are the base far ptr's HIGH HALVES; five far args exactly.
+- **PORT FIX 1 — the KX1B5B row cells**: ScanRow parses the KEY WORD
+  ([bp-0x48]; Find12 consumes it, not the status); the row record =
+  FarAlloc(0xa) + five field scans (0x268f/0x2694/0x2699/0x269e/0x26a3);
+  OrdPut([bp-0x22], find) + OrdPut([bp-0x12], rec) with the tail
+  landing **+0x54 ← finds, +0x44 ← record pointers** — the port had the
+  destinations swapped and passed `base` where the record pointer
+  belongs. `Sys::scan_row` → `RowScan { w, status }`, new
+  `Sys::scan_far`, `SZ_ROWREC` + the five LIT_FIELD fmt cells.
+- **PORT FIX 2 — the census word**: BuildCast scans the WORD at +0x17
+  (0x0ef6), so `CastRow.census` moved +0x16 → +0x17 (struct total 0x59
+  exact).
+- **PORT FIX 3 — Buf57**: PV025C fn20/fn22 allocate `push 0x57`
+  (0x0c2c/0x0d76), not the decomp's New(0x54) gloss — `Buf54`/`SZ_BUF54`
+  renamed/resized; the +0x54/+0x56 fields are in-bounds. FD07BA fn28
+  returns the constant 2 (alloca(0) + `mov ax,2` @0x0bac) — ported as a
+  fn, the Sys seam deleted. KV174A fn25's [bp-0x40] shunt = alloca(0xbc)
+  residue (documented; port keeps 0).
+- **The editor role law**: `profile_role` stages the play's `Char:` role
+  id − 1 (round-42 pin; demo.hhi Gus 9/Gary 7/Larry 11 byte-checked;
+  round-8 golden "slacker" preserved), falling back to the ACTR
+  defaultRole word (words[7], round 43); the strip mini's role line
+  follows the same law. The pose-well quartet fallback documented as the
+  no-design placeholder (the 88 POSE rows cover every real design).
+- **The RF partitions**: SCENES1/2/3 = exactly 110-293/350-523/530-663;
+  ACTR runs 1-10/11-15/16-18/19-22; ACTN ids = design×100+n, n from 1
+  (the 1-based arg law). Re-classified to VM-CAPTURE with reasons:
+  cel_resolution:156 (the mood relay's entry+6 is a runtime-DB read, no
+  RF source) and :367 (the Char→row matcher is not in the rendered
+  decomp; tuple/name agree on all corpus chars).
+
+Census counts: DECODABLE-PENDING 154 → **127**, VM-CAPTURE 203 → **205**,
+total open 419 → **394**. Round-82 law section in
+`port/docs/SRC2-PORT.md`. Remaining in this lane: scene.rs/tables.rs/
+tests-scene.rs markers (5 rows) need their own RF/HH16 decode pass.
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed / 29 ignored**; clippy **2 warnings, both in forms.rs**
+  (MarkersB's lane, flagged to that peer — empty-line-after-doc 545,
+  unused w6 940); `hwh-play demo.hhi --first-shot-check` **PASS**.
+
+## 2026-11-08 round 83 — the markers campaign, first lane (MarkersB): 53 DECODABLE-PENDING rows retired, 9 port-vs-bytes bugs fixed (SRC2-FORMS/COMMAND/CORE/SELECTOR/WORLD)
+
+The in-tree bytes decide the pending rows: HH16.EXE (43 segs) +
+MAIN16.DLL NE fixup/import decode (`tmp/markersb_decode.py` —
+per-segment fixup records + Borland prologue scan + DGROUP image
+reads; API names via the in-tree Win3.1 export tables,
+`tmp/import_names.py`).
+
+- **THE FPU TWEEN CLUSTER** (forms.rs `ord3_fpu_tween`, 1010:0x285b):
+  chains 3/4 are **a + rectWidth/xs + k** / **b + rectHeight/ys + k**
+  (chain 3/4 fild the PRIOR chain's WORD then the rect dimension,
+  faddp, fadd dword [0xb19]); chain 2 is **rect.top − obj.top**
+  ([bp-8], not [bp-0xa]); the [bp-0xa..-4] quad = the **USER.79
+  IntersectRect** destination (rect, obj, dims), gated by **USER.75
+  IsRectEmpty**; the fdiv wire = `fdiv qword [bp-0x12]/[bp-0x1a]`
+  (the fstp'd xs/ys); **[0xb19] = f32 0.5** (`00 00 00 3f`, MAIN16
+  law: HH16 DGROUP seg 43 image) read via `f32::from_bits`; the four
+  chain lcalls target **seg1:0x11dd INTERNAL** (the BCC FTOL:
+  fnstcw/or 0xc/fldcw/fistp qword → dx:ax, the tween keeps ax — the
+  "KERNEL-FP" gloss retired). The tail = **GDI.439 StretchDIBits**
+  (fixup @0x29f4): the 16-word frame = hdc, the IntersectRect dst
+  rect (l/t/w/h), the chain words as the src rect (a, word(m2+8)−d,
+  c−a, d−b), box/m2 far pairs, iUsage 0, dwRop — `TweenFrame` →
+  `StretchDibFrame`, fields byte-renamed. `ord3_fpu_tween` signature
+  reordered to the C frame (w2@bp+6 first; m2 is a FAR ptr).
+- **FORMS**: Devmode = the **PrintDlg** capsule (COMMDLG.20, fixup
+  @0x2a6a): base [bp-0x36], hDevMode/hDevNames at +6/+8, flags +0xc,
+  the RETURN = +0xa (hdc), explicit +0x10/+0x12/+0x14 zeros +
+  **+0x16 = 0xfffe** (0x2a5f) — the port's ±2 aliasing question and
+  the r[0]@12 map retire; the dib trio = **KERNEL.84 _llseek ×3**
+  (save/measure/restore — "GDI:84" retired; GDI.84 = GetPolyFillMode);
+  transform1 = **USER.32 GetWindowRect** only; transform2 = **USER.33
+  GetClientRect** + two POINT splits + **USER.28 ClientToScreen** ×2;
+  the pair-guard lcall = **seg1:0x153a far strcmp** (both exits
+  `mov al,1`/`mov al,0` byte-pinned — `return !ax` exact); ord4
+  transact = the helper arms 0x13a3/0x1406 (seg21:0x16cf/0x1745
+  thunks + the [0x6c64] vtable wire, dispatch lcall = seg21:0x1873
+  slot +0x50) — the "DDEML:80"/pair-guard-collapse rows retired;
+  the MCI dispatcher TABLE (bytes 0x00af.. = `8d 00 ab 00 9b 00 a2 00
+  a4 00`): **cases 1/3 are no-ops, 2/4 carry the seg23:0xc3b/0xd1a
+  lcalls** — the port's case map was reversed (FIXED);
+  ord8_clip_open returns the **seg22:0x3dd dx:ax pair** (not si) and
+  ord8_gdi_alloc wires USER.60→137(ax)→139→141→138 with the
+  seg1:0x156c far strcpy (the old clip_fetch/global_unlock folds
+  fixed); the DdeNode NEXT field = (off,seg) via the 0x12c3 dword
+  load; EngineNodeQuery = **chk(4)** (fixup @0x0a1b → seg1:0x41cb —
+  the trait site removed); 0x0219's span rides the continuation law
+  (the si!=0 arm jumps INTO 0x0251).
+- **COMMAND (0x1188)**: ctor3 = **New(0xb4)** (not 0x100) + the stamp
+  pair {[this+0]=0x2380, [this+2]=0x2378} (BOTH ctor and dtor stamp
+  the identical pair) + the continuation decode (New 0xea/0xaf + the
+  seg29/47/54:**0x25c** sub-ctor ladder — the "[0x579,0x6c6)
+  unrendered" row closes); **dtor4's seven arms = null-guard →
+  seg55:0x30b tally-free → movzx += ss:[0x10] → `push 3; lcall
+  es:[bx]` (vtable slot-0 delete)** + the ss:[0x10] ENTRY dec — the
+  ehRelease55 fold fixed; **fn5 set10 = the 7-slot vtable slot-8
+  broadcast (seg48:0x1d29 head + `lcall es:[bx+0x20]` ×7 + the
+  cmd7(this, 0) tail)** — the render's "ord48 swap field store" law
+  retired; the o37 prototype ABI = SEVEN words (no far-return cell);
+  the fn7 pair-cmp = dx:ax vs the (b,a) request; the DISPATCH offsets
+  verified by the seg50 Borland-prologue scan (45 starts; every row
+  lands exactly).
+- **CORE (0x10d0) + WORLD (0x10f0) + SELECTOR (0x1150/0x1168/0x1170)**:
+  the stack construct far pairs push **ss** (0x10d0:0x0070-class — no
+  fixup); Pose26's ctor writes only +0/+2/+6/+8/+0x16 (+ the flag-
+  gated DGROUP label appends); RefArrayRemoveAt (1020:0aa1) = the
+  **ds:0x5648-headed unlink**, no index, no count store; the MAIN16
+  DGROUP image proves ss:[0x10]/ds:[0x4f4c..54] load-time ZERO; the
+  0x0903 +0x48 store is UNREACHABLE with r = 0 (the 0x08a7 je exits);
+  ORD12CELL rows 3/4 cell words = **3df/3e0/3e1 + 3e2/3e3/3e4** (the
+  port's zero rows FIXED); DGROUP 0x2cac = **0xffffffff ×6 + 0**
+  (`LIT_2CAC_DGROUP` pinned); the World object = the ctor3 **0xb4**
+  block (the farm's 0x40 words end at +0xb4); thingHelper8 =
+  seg5:0x95b(cell, &ret).
+
+**9 behavior fixes** (each with the byte cite + test updates):
+StretchDibFrame + the chain math, the Devmode map + 0xfffe, the MCI
+case map, the clip-open return/arg wires, the dtor4 arm shape, the
+set10 broadcast, ctor3 New(0xb4) + stamps, ORD12CELL rows 3/4, the
+transact helper arms. Trait surfaces updated where the wire changed
+(`fpu_probe`/`stretch_dibits`/`tally_free55`/`vtable_delete`/
+`o48_set_base`/`subobj_set_long`/`global_size`/`clip_empty`/
+`far_strcpy`/`clip_text_guard`/`transact_result_arm`/
+`transact_release_arm`; `engine_node_query`/`clip_fetch`/
+`block_transfer`/`TweenFrame` retired).
+
+**Census**: 53 rows move to the round-83 ledger — DECODABLE-PENDING
+127 → **74**, total open → **341**. Remaining in the hwh-logic lane:
+selector.rs 0x68-cb + find42 word + Grow50 callee-pops (4), roll.rs
+(15), roster.rs (10), hwh-play.rs 1 — the census rows stay for the
+follow-up campaign.
+
+- Gates at landing: `cargo test --workspace --release` **1001 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets
+  --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check`
+  **PASS**. Not committed (the orchestrator integrates).
