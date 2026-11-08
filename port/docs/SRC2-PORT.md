@@ -581,6 +581,7 @@ reserve the frame and are inert (each fn doc cites its size).
 | `DF0000` the case-body band: 0x2a5d, 0x2acd (THE SEGMENT GIANT), 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3ba7 — 11 of the dispatcher's 13 targets | `forms::ord5_fn2a5d`…`ord5_fn3ba7` | PORTED fn-for-fn, each arm "push di, si; push cs; call <site>; add sp,4; jmp 0x3cef" through `FormsSys::case_body`; the EDGE-EXPAND WIPE QUARTET 0x364c/0x373d/0x382d/0x391d (241/240/240/241B fx4) is ONE shape ×4, the shared law cited once on `ord5_fn364c` (the RP0667 law); round-73 DECODES: all 13 near-call targets byte-resolved, case 0 = fn 0x2a5d the THIRD WIPE MARCH over [0x0ffc] (NOT the 0x2271 relay — the C render's relay-shape naming superseded), the quartet's 241/240 split = the one-byte gate encoding (7-byte `81 /0` imm16 bound 0x200/0x1e0 in 0x364c/0x391d vs 6-byte `83 /7 0` zero compare in 0x373d/0x382d), NOT the literals |
 | `DF0000` the head/mid fn band (0x0021…0x2271, incl. the 0x1c34/0x1c7f 75-B pair) | `forms::ord5_fn0021`…`ord5_fn21e9` | PORTED fn-for-fn (66 fns incl. the tick engines `ord5_fn0ca3`/`ord5_fn0eb7` and the sorter `ord5_fn10c9`) through `FormsSys::df_span`; the 97-B pair (0x1b72/0x1bd3) and the 75-B pair (0x1c34/0x1c7f) cite ONE port each (the census SIB law); the runs (the 1294-B fx14 run [0x144c,0x195a), the 6-B shared cells 34d78629 ×6 / 3b95878d ×4) stay run facts; ZERO imports, all 274 fixups internal; CHECKSUM fns 14137 + runs 1552 = 15689 OK |
 | `DI0000` the window fn band 0x00a9…0x1317 + THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 | `forms::ord8_fn00a9`…`ord8_fn1343` + `ord8_ptr_table_run` + `ord8_stub` | PORTED fn-for-fn (49 fns) through `FormsSys::win_span` + the fx62 run through `FormsSys::ptr_table_run`; round-73 DECODES: all 48 code spans walk clean start→`retf` at exact census ends (uniform `8c d0 90 45 55 8b ec 1e` prologue), the run = the 0x11c-record class's pointer grid (60 relocated far fn ptrs: 26 DI band fns + 3 SIB twins + 33 gid-0x1040 fns + slot 0 → the run's own 68B descriptor tail {0x011c,3}/0x26/{0x1077,3}/0x3c; cell 1 NULL) consumed by the fn-0x0352 ctor (FarAlloc(0x11c) via ord1:0x415e, record +0 = 0x0aa9 literal / +2 = 0x0aa1 fixup, +0x118 dword, ss:[0x10] tally) and the fn-0x03b8 +0x118 setter; the SIB pairs (0x0695/0x07ce, 0x0bd9/0x0d49, 0x0f3d/0x0f94, 0x109b/0x1173) and the 21-B stubs 0x123c/0x1302 cite ONE port each; the import farm [0x1317,0x149e) is the ported sextet band; CHECKSUM fns 7010 + runs 1141 = 8151 OK |
+| `gid 0x1040` the fx62-grid fn band (ord 9): the 33 grid targets 0x026c…0x2c24 (8099B) + the near-called 0x0622 id helper — DECODE-DRIVEN (no src2/app render, no decomp; ported from the HH16.EXE bytes, round 75) | `gridclass::ord9_ensure` … `ord9_pos_in_item` + `ord9_id_take` | PORTED fn-for-fn (33/33) over `GridClassSys` (seg1 ChkN/0x480f/0x395c, seg22 0x054e/0x03dd, seg37 the huge manager 0x0e33/0x0fe6/0x0e6c/0x0fd1/0x029c/0x103c/0x0ddd/0x0833/0x0cea, seg8 the direct 0x0ea1/0x0f03 + the virtual-di rows 0x0f68/0x109b/0x1173/0x0997/0x0a26/0x0486/0x0501/0x0581): THE GRID ROW table (59 slots cell-exact, `GRID_ROW_TARGETS`), the BE word/dword swap law (`be16`/`be32` — sub +4/+8/+0xc, item +4 counts stored n-1, entry +5..+7 colors 0xffffff sentinel), THE HUGE LAW (`KERNEL.113 __AHSHIFT` = 3 carry, `HugePtr::add`/`linear` — 7 st5 sites in seg 9), the 0x11c-record layout (+0x10c sub, +0x110 callback FIELD call, +0x114 master flag), the 0x28 sub-record (items 0xe / entries 0xc / the byte pool, DIRTY 0x2000), open's -0x27 fallback stamps (0x10000 pair, the 0x0622 DGROUP ticket id, the 0xffff count), save's staged-head write-back, delete's 0xc/0xe shifts + shrink + L refresh, the seek pair (the [bp-4] unset-frame dx quirk [VERIFY-decode 0x2693]; the delete idx sign [VERIFY-decode 0x2127]), add's 0xff94 law, the range test's pairwise compare; 8 fns' walk-gap tails folded (true spans in the module header); the segment's 18 non-grid spans + the 0x2d22 data island gap-cited |
 
 Reconciled owners: `actor` (the band REUSES `FarPtr`/`Raw<N>` — the
 0x24 popup node, the 0x14 DDE node, the 0x34 DEVMODE and the 8-word
@@ -671,6 +672,110 @@ Gates (this round's own): `tests/forms.rs` 29 (the wipe gates updated
 to the loop + byte-order + AL-break laws; the site tables untouched);
 workspace at landing: 960 passed / 0 failed / 29 ignored; clippy 0
 warnings; `hwh-play demo.hhi --first-shot-check` PASS.
+
+### Round 74 — the ANIM/cast band's verification phase CLOSED (SRC2-ANIM-5)
+
+No port changes — docs only (`roster.rs` cites). The round-74 probe
+(`tmp/anim5_probe.py`) scanned every CastRec-reaching fn (seg12
+EC1354/ED1814/EG1CA2 + seg21 CastInit/CastDrop/CastBind) for memory
+displacements in the [VERIFY] head-cell ranges (+0x10..0x17 /
++0x1c..0x3f / +0x40): only stack-arg hits, zero record-field hits. A
+43-segment byte scan found the vt chain's single writer (seg21 0x1542,
+`mov [0x6c64], ax` — the runtime binding in the FarAlloc(0x22) ctor
+fn), confirming the Cast* entry points are loader-bound vt thunks, so
+the head-cell [VERIFY]s CLOSE as "no static accessor; loader-bound
+chain" (the ANIMREC vt slot-0 [VERIFY] stays OUT on the same evidence
+class). Gates at landing: 960 passed / 0 failed / 29 ignored; clippy 0;
+`hwh-play demo.hhi --first-shot-check` PASS.
+
+### Round 75 — gid 0x1040 DECODE-DRIVEN port (`hwh-logic::gridclass`,
+### gridclass.rs, 33 fx62-grid fns + the near-called id helper)
+
+The round-73 flagged scope decision taken: the neighbor segment gid
+0x1040 (ord 9, file 0x18000, len 0x2e7f = 11903B, decomp-skipped, no
+src2/app render) ported from the HH16.EXE bytes with a fresh decode
+window (`tmp/gid1040_decode.py` — the forms lane's proven NE fixup
+parser + capstone CS_MODE_16, seg 9 tables). The grid's 33 unique
+seg-9 targets ALL land on fn starts (the round-73 "33 fns" count
+confirmed; 8099B over the walk frames), all with the uniform `8c d0
+90 45 55 8b ec 1e` prologue and the `1f 5d 4d cb` retf tail. THE
+DECODE LAWS:
+
+- **THE GRID ROW** (`GRID_ROW_TARGETS`): the record class's vtable row
+  = the fx62 grid from cell 2 (0x0aa9 — the ctor's +0 literal), 59
+  slots = 33 seg-9 fns + 26 DI0000 fns (incl. the SIB twins
+  0x0f94/0x1173), pinned cell-exact from the seg-8 fixup records.
+- **THE BIG-ENDIAN LAW**: every count/position field rides
+  `(w & 0xff) << 8 | ((w sar|shr 8) & 0xff)` words and the 4-step
+  dword form (`be16`/`be32`) — the sub +4/+8/+0xc seek
+  base/position/size, the item +4 counts (stored n-1, readers do
+  swap+1), the entry +5..+7 colors.
+- **THE HUGE LAW**: block handles (off, seg) carry into the segment
+  via `KERNEL.113 __AHSHIFT` (the repo-proven st5 import — 7 sites in
+  seg 9, all `mov cx,imm16` thunk builds; 286 PM = 3):
+  off += n; seg += carry << 3 (`HugePtr::add`); linear =
+  ((seg>>3)<<16)|off (the 0x20a7 `shr bx,3` index math). The seg-37
+  (gid 0x1128) huge-memory manager rides BY VALUE (the callers push
+  the cell contents): 0x0e33 hlen / 0x0fe6 flush / 0x0e6c resize /
+  0x0fd1 lock / 0x029c status / 0x103c huge copy / 0x0ddd+0x0833
+  frees / 0x0cea handle alloc; the seg-22 (gid 0x10b0) allocators
+  0x054e/0x03dd.
+- **THE CLASS**: the 0x11c record (the DI0000 fn-0x0352 ctor's object)
+  is a linked document list (+0x10 link in the SUB): +0x10c the
+  0x28 SUB-RECORD (items array of 0xe-byte items {list key dword,
+  count BE word, entry-block handle, base} + the byte pool),
+  +0x110 an optional flush CALLBACK (called as es:[this+0x110] — a
+  record field, not the vtable), +0x114 the master handle flag,
+  +0x16 DIRTY 0x2000. Entries (0xc): flags byte (bit 2 release-gate,
+  bit 1 flush-gate), 24-bit color (0xffffff = unset → the seek-color
+  resolver), +8 handle chain. THE FNS: ensure (0x026c: win 0x0ea1 →
+  on 0 open+release), open (0x063e 1424B: the descriptor read, the
+  -0x27 null-sub fallback with the 0x10000/0x10000/0xffff stamps and
+  the 0x0622 DGROUP ticket id, the real path with the 16-byte head
+  copy, the (n+1)*0xe+2 array, the per-item (n+1)*0xc blocks and the
+  P+off/Q tail huge copies), save (0x0bce 1161B: the header + count +
+  (n+1)*8 + item headers with the running file OFFSET + entries +
+  pool streamed back through vt+0x38, the BE size stamp, the staged
+  head), free_all (0x02fb: the flag 0x20 / arg gate, the entry
+  free walk, the 0xdfff dirty clear + save), find_by_id (0x0514: the
+  chain walk with the prev out), release_entries (0x1057: the +8
+  zeroing + flag-4 vt+0xa8 gate), the getter/setter sextet (0x0453/
+  0x049f/0x04e2/0x05b2/0x05e9/0x114e/0x11ae/0x1241), the handle
+  machinery (0x1d11 ensure/0x2047 clear/0x2068 free/0x1dc9 flush 638B:
+  the color==0xffffff resolver call, the +0x110 callback pair, the
+  BE length write + data write), delete_entry (0x20a7 627B: the
+  12-byte entry shift + 0xc shrink + the 0xe item shift + 0xe shrink
+  + the L refresh + THE DIRTY stamp), the seek pair (0x24c7/0x26a0:
+  the BE base/pos advance — the [bp-4] unset-frame dx quirk doc'd
+  [VERIFY-decode 0x2693] — and the 0xff91 color resolver), the push
+  trio (0x2747/0x28a2/0x29bd: the flush→resize→status→lock ladders,
+  the count stamps, the 0xc/0xe strides, the two-append 2-byte BE
+  value), add (0x2b5a: find-or-new item + new entry + the vt+0xac
+  notify; 0xff94 failures), the trio wrappers (0x231a/0x23a8/0x2439),
+  the range test (0x2c24: the pairwise seg/off compare over
+  base+(n+1)*0xc), and the accessors (0x192d/0x194c/0x196a). EIGHT
+  fns own flow tails the forward walk files as gaps — the TRUE spans
+  used (0x0514 +0x0568..0x05b2, 0x05e9 +0x061a..0x0622, 0x114e
+  +0x11a5..0x11ae, 0x1241 +0x12a2..0x12d2, 0x231a +0x239d..0x23a8,
+  0x23a8 +0x242e..0x2439, 0x2439 +0x24bc..0x24c7, 0x2c24
+  +0x2cf1..0x2d22 via the je 0x2d18 tail landing).
+- **Classification (the acceptance law)**: 33/33 grid fns PORTED
+  fn-for-fn (semantic bodies over the byte-cited seam); the +0x110
+  callback and the import ordinals stay census [INFERENCE]; two
+  [VERIFY-decode] markers carried with addresses (0x2693 the seek dx
+  half; 0x2127 the delete idx sign direction) — nothing invented.
+  The segment's remaining 18 walk spans + the 0x2d22..0x2e7f data
+  island (169 nonzero bytes) are NOT grid targets — gap-cited in the
+  module header.
+
+Coverage rows: the `DI0000`/`gid 0x1040` rows below marked
+decode-driven. Gates (this round's own): `tests/gridclass.rs` NEW (23
+gates) — the grid-row table law, the be/huge laws, the ensure/open
+fallback stamps, the free-all + release walks, the handle machinery,
+the seek stamps, the push trio + add, the range test. Workspace at
+landing: **983 passed / 0 failed / 29 ignored** (was 960/0/29); clippy
+0 warnings on all targets; `hwh-play demo.hhi --first-shot-check` PASS
+(P1 DISPATCH SELF-CHECK PASS).
 
 ### Round 65 — the forms band gap rows (DF0000 case bodies + head/mid
 ### band, DE0000 head/mid/tail bands, DI0000 window band + the fx62

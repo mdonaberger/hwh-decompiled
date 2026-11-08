@@ -344,13 +344,20 @@ pub struct CastRec {
     /// +0x00..0x0f — THE LIST BASE (the display-text list `CastTextLoad`
     /// writes; vt = `CAST_VT0` at +0, the selector word 0 at +2).
     pub base: TextList,
-    /// +0x10..0x17 [VERIFY] (never touched by this band's fns).
+    /// +0x10..0x17 — CLOSED (round 74): no static accessor touches these
+    /// cells. The probe (`tmp/anim5_probe.py`: capstone disp scan over
+    /// seg12 EC1354/ED1814/EG1CA2 + the seg21 CastInit/CastDrop/CastBind
+    /// thunks) surfaced only stack-arg displacements; every Cast* entry
+    /// point is a vt thunk through the ds:0x6c64 singleton (its one writer
+    /// is seg21 0x1542, `mov [0x6c64], ax` — the loader/runtime binding),
+    /// so only the bound class's bodies could reach these cells. Port
+    /// keeps them zero-filled Raw.
     pub head10: Raw<8>,
     /// +0x18 — the second vt cell (`CAST_VT18`; +0x1a = 0).
     pub vt18: FarPtr,
-    /// +0x1c..0x3f [VERIFY].
+    /// +0x1c..0x3f — CLOSED (round 74, same probe: no static accessor).
     pub head1c: Raw<0x24>,
-    /// +0x40 [VERIFY].
+    /// +0x40 — CLOSED (round 74, same probe: no static accessor).
     pub b40: u8,
     /// +0x41 — the DIRTY byte (0 after the ctor/import).
     pub dirty41: u8,

@@ -2713,3 +2713,92 @@ are first renders.
   0 failed / 29 ignored**; clippy 0 warnings; `hwh-play demo.hhi
   --first-shot-check` PASS. Not committed (the orchestrator
   integrates).
+
+## 2026-11-08 round 74 — the ANIM/cast band's verification phase CLOSED (SRC2-ANIM-5)
+
+Ticket `SRC2-ANIM-5` (optional): route further ANIM-band decode threads
+or close the band's verification phase. Took CLOSE, backed by a fresh
+byte probe rather than the round-71 assumption alone:
+
+- Probe 1 (`tmp/anim5_probe.py`): capstone displacement scan over every
+  CastRec-reaching fn — seg12 EC1354 CastNew/CastFree/CastDup/
+  CastFieldSet/CastTextLoad/CastImport + seg21 CastInit(0x1884)/
+  CastDrop(0x18fa)/CastBind(0x1962) — for ANY memory access with disp in
+  the [VERIFY] head-cell ranges (+0x10..0x17 / +0x1c..0x3f / +0x40).
+  Result: ONLY stack-arg displacements ([bp+0x10..0x26] pushes/compares,
+  plain caller frames); ZERO record-field hits. The head cells have no
+  static accessor in any of the band's fns.
+- Probe 2: the vt chain the thunks dispatch through is RUNTIME-BOUND.
+  Every Cast* entry point is `les bx,[0x6c64]; les bx,es:[bx]; lcall
+  es:[bx+N]` over the ds:0x6c64 singleton; a byte-pattern scan of all 43
+  segments for 0x6c64/0x6c66 operands found exactly ONE writer — seg21
+  0x1542 `mov word ptr [0x6c64], ax` inside the binding fn [0x14ec,
+  0x15b0), which FarAllocs 0x22 bytes, runs the ctor chain (fixups:
+  seg1:0x41cb, seg21:0x14c8/0x14d6 thunks, seg10:0 ctor), stores the
+  far pointer, and vcalls es:[bx+4]. The class bodies the slots reach
+  are chosen at runtime — the bytes cannot name them, so the head-cell
+  [VERIFY]s CLOSE as "no static accessor; loader-bound chain" (roster.rs
+  doc cites updated, fields stay zero-filled Raw/u8) and the ANIMREC
+  vt slot-0 [VERIFY] (ORD7_VT_REC, round-61 law) STAYS OUT on the same
+  evidence class.
+- The acc readback thread stays closed (round 71). No port changes, no
+  test changes; the band's verification phase is CLOSED at 35 roster
+  gates + the census gate.
+- Gates at landing: `cargo test --workspace --release` **960 passed /
+  0 failed / 29 ignored**; clippy `--workspace --all-targets --release`
+  0 warnings; `hwh-play demo.hhi --first-shot-check` PASS. Not
+  committed (the orchestrator integrates).
+
+## 2026-11-08 round 75 — gid 0x1040 DECODE-DRIVEN port: the fx62 grid's 33 fns (`hwh-logic::gridclass`)
+
+The round-73 flagged scope decision taken: the neighbor segment gid
+0x1040 (ord 9, file 0x18000, len 0x2e7f = 11903B — decomp-skipped, no
+src2/app render) ported fn-for-fn from the HH16.EXE bytes. The decode
+window (`tmp/gid1040_decode.py`) reuses the forms lane's proven NE
+fixup parser + capstone CS_MODE_16 over seg 9. FINDINGS:
+
+- The fx62 grid's 33 unique seg-9 targets ALL land on fn starts (the
+  round-73 "33 fns" count confirmed; 8099B); every one opens with the
+  uniform `8c d0 90 45 55 8b ec 1e` prologue and closes `1f 5d 4d cb`.
+  The seg-9 fixup table resolves EVERY patched lcall (seg1 ChkN
+  0x41cb, the CRT copies 0x480f/LMUL 0x395c, seg22 allocators
+  0x054e/0x03dd, seg37 the huge-memory manager + KERNEL.113 __AHSHIFT
+  ×7 — the repo-proven st5 import law, seg8 direct 0x0ea1/0x0f03 and
+  the virtual-di rows).
+- THE GRID ROW is the class vtable: row = the grid from cell 2
+  (0x0aa9 — the ctor's +0 literal), 59 slots = 33 seg-9 fns + 26
+  DI0000 fns, pinned cell-exact (`GRID_ROW_TARGETS`).
+- THE CLASS decoded: the 0x11c record = a linked document list (+0x10
+  link; +0x10c the 0x28 sub-record; +0x110 a flush CALLBACK called as
+  es:[this+0x110] — a record FIELD, not the vtable; +0x114 the master
+  handle flag); the sub holds a 0xe-byte-item array (list key dword /
+  count BE word stored n-1 / entry-block handle / base) + a byte
+  pool; entries are 0xc bytes (flags byte, 24-bit color with the
+  0xffffff sentinel, handle dword). BIG-ENDIAN everywhere: the
+  `(w&0xff)<<8 | (w>>8)` word and the 4-step dword swap idioms.
+- HIGHLIGHTS: `ord9_open` (1424B — the descriptor read, the -0x27
+  null-sub fallback with the 0x10000/0x10000/0xffff stamps + the
+  0x0622 DGROUP ticket id, the (n+1)*0xe+2 array, per-item (n+1)*0xc
+  blocks, the P+off/Q tail HUGE copies), `ord9_save` (1161B — the
+  header + count + (n+1)*8 + item headers with the running file
+  OFFSET + entries + pool streamed back, the BE size stamp, the
+  staged-head write-back), `ord9_free_all`, `ord9_delete_entry` (627B
+  — the 12-byte entry shift + 0xc shrink + the 0xe item shift + the L
+  refresh + THE DIRTY 0x2000 stamp), `ord9_flush_entry` (638B — the
+  color resolver call + the +0x110 callback pair + the BE length/data
+  writes), the seek pair (0x24c7/0x26a0 — 0xff91), the push trio
+  (0x2747/0x28a2/0x29bd) + `ord9_add` (0xff94) + `ord9_pos_in_item`.
+- EIGHT fns own flow tails the forward walk files as gaps — the TRUE
+  spans folded (0x0514/0x05e9/0x114e/0x1241/0x231a/0x23a8/0x2439/
+  0x2c24; 0x2c24's exit lives in the segment tail via je 0x2d18).
+  Classification: 33/33 grid fns PORTED; two [VERIFY-decode] markers
+  carried with addresses (0x2693 the seek dx half = the unset [bp-4]
+  frame slot; 0x2127 the delete idx sign direction); the +0x110
+  callback semantics and import ordinals stay census [INFERENCE];
+  the segment's 18 non-grid spans + the 0x2d22..0x2e7f data island
+  gap-cited. `tmp/gid1040_decode.py` kept (cited by the round).
+- Gates at landing: `cargo test --workspace --release` **983 passed /
+  0 failed / 29 ignored** (was 960/0/29 — +23 gridclass gates); clippy
+  `--workspace --all-targets --release` **0 warnings**; `hwh-play
+  demo.hhi --first-shot-check` **PASS** (P1 DISPATCH SELF-CHECK). Not
+  committed (the orchestrator integrates).

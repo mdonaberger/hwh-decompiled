@@ -24,6 +24,7 @@ pub mod core;
 pub mod dispatch;
 pub mod dynarray;
 pub mod forms;
+pub mod gridclass;
 pub mod json;
 pub mod mouth;
 pub mod overlay;
