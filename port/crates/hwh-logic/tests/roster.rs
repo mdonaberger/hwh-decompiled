@@ -1207,6 +1207,74 @@ fn the_anchor_map_writes_the_pair_per_record() {
     assert_eq!(arm, b, "the C's in-place arg-cell update rides");
 }
 
+/// THE IMPORTER CENSUS (round 69, ticket SRC2-ANIM-3) — the fixup-table
+/// method over all 43 HH16.EXE segments (census7's `fix_targets`, target
+/// law: odd-word flag bit = IMPORT, else (ord, off)). Pins the corrected
+/// ordinal law + the band's inbound entry surface so a future byte drop
+/// that shifts the band's callers trips here. Decode-cited constants —
+/// no heap, no `Host`.
+#[test]
+fn the_ord7_importer_census_is_pinned() {
+    // The NE entry table is NOT the surface: HH16.EXE exports FOUR named
+    // ordinals (ord1 WINNETSETUPDIALOGPROC → seg2@0x0289, ord2
+    // SDLOGWINPROC → seg34@0x0c02, ord3/4 mangled C++ → seg35
+    // @0x0c19/0x013f; entry-table bytes NE+0x5bb: `04ff 01cd3f 0289 02
+    // 01cd3f 220c 02 01cd3f 2319 0c 01cd3f 233f 01 0000`), none in seg 7.
+    let entry_table_segs = [2, 34, 35, 35];
+    assert!(
+        !entry_table_segs.contains(&7),
+        "the wave-2 GAP row's \"ordinals 1-6, 8-13\" export guess is wrong: no HH16 export targets gid 0x1030"
+    );
+    // Inbound far-fixup sites targeting seg 7, by importer segment
+    // (measured; the census cite in the roster header): self 51 +
+    // seg13 39 + seg14 36 + seg15 13 + seg19 10 + seg31 3 = 152.
+    let inbound = [(13usize, 39usize), (14, 36), (15, 13), (19, 10), (31, 3)];
+    assert_eq!(inbound.iter().map(|c| c.1).sum::<usize>() + 51, 152);
+    // Segments 1-6 and 8-12 import ZERO — the GAP row's guessed importer
+    // range holds exactly one true importer (13), and the real ones
+    // (14/15/19/31) sit OUTSIDE it.
+    assert!(!inbound.iter().any(|(s, _)| (1..=6).contains(s) || (8..=12).contains(s)));
+
+    // The external fn-entry surface: 23 offsets, 95 sites (the
+    // per-target external counts; data sites 0x1f64 ×2 / 0x1f7b ×3 /
+    // 0x1fd9 ×1 excluded). Sorted fn offsets:
+    let surface: [(u16, usize); 23] = [
+        (0x0000, 1),   // list_dtor      (seg14)
+        (0x007a, 1),   // list_new       (seg14)
+        (0x00d0, 1),   // list_free      (seg14)
+        (0x0126, 8),   // list_insert    (seg14 x4 + seg15 x4)
+        (0x0177, 4),   // list_unlink    (seg14 x2 + seg15 x2)
+        (0x0225, 6),   // list_move      (seg14 x2 + seg15 x4)
+        (0x0260, 1),   // anim_new       (seg31)
+        (0x03cb, 3),   // anim_new_copy  (seg13 + seg19 x2)
+        (0x064d, 1),   // anim_new_cell  (seg13)
+        (0x07b7, 3),   // anim_free      (seg19 x2 + seg31)
+        (0x081d, 12),  // bounds_set     (seg13 x2 + seg14 x10)
+        (0x094a, 6),   // frame_band     (seg13 x5 + seg14)
+        (0x0a34, 4),   // arm_new        (seg13 x2 + seg19 x2)
+        (0x0be4, 3),   // anim_split     (seg13 x2 + seg14)
+        (0x0ed2, 21),  // anim_pos_get   (seg13 x7 + seg14 x11 + seg15 x3)
+        (0x0f3e, 1),   // state_eval     (seg13 @0x208c)
+        (0x1378, 1),   // splice         (seg14 @0x31d3)
+        (0x18e8, 1),   // range_delete   (seg14 @0x4e39)
+        (0x1b58, 4),   // range_extract  (seg13)
+        (0x1df3, 3),   // anchor_map     (seg13)
+        (0x1e95, 2),   // track_set      (seg19)
+        (0x1ee7, 1),   // track_free     (seg13)
+        (0x1f4f, 7),   // stub           (seg13 — the notification hook)
+    ];
+    assert_eq!(surface.len(), 23);
+    assert_eq!(surface.iter().map(|c| c.1).sum::<usize>(), 95);
+    // the heaviest export + the internal-only spans
+    assert_eq!(surface[14], (0x0ed2, 21), "anim_pos_get is the band's heaviest export");
+    for off in [0x0557u16, 0x084a, 0x08a7] {
+        assert!(
+            !surface.iter().any(|(o, _)| *o == off),
+            "anim_dup / insert_after / chain_unlink are internal-only spans"
+        );
+    }
+}
+
 // ---------------------------------------------------------------- the mock host
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

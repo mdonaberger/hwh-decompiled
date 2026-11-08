@@ -290,6 +290,25 @@ pub enum Obj {
     /// band 0x1180 (world.rs, wave 3): the 0x2e freshobj (PM0280 fn10
     /// load10's `New(0x2e)`).
     FreshRec(Box<crate::world::FreshRec>),
+    /// bands 0x1118/0x1140 (dynarray.rs, round 67): the 0x10 DynArray
+    /// list header (LB0279 `ObjNew`'s `FarAlloc(0x10)`; the LX0000-family
+    /// instantiation heads ride the same shape in/out).
+    List10(Box<crate::dynarray::ListObj>),
+    /// band 0x1118 (dynarray.rs, round 67): the 0x12 resource record
+    /// (LD0536 `RsrcCtor`'s `FarAlloc(0x12)`).
+    Rsrc12(Box<crate::dynarray::RsrcObj>),
+    /// selector.rs band 0x1150: the ord43 handler object (NE0280/
+    /// NF0611's `this`; the ctor is out-of-band — size [VERIFY] 0x68).
+    Rec43(Box<crate::selector::Rec43>),
+    /// selector.rs band 0x1168: the 0x56 0x894-class (OQ025C fn3
+    /// `New86(0x56)`).
+    Class894(Box<crate::selector::Class894>),
+    /// selector.rs band 0x1168: the 0x1e 0xd1b-class (OU0B5C fn13
+    /// `New30(0x1e)`).
+    Class1e(Box<crate::selector::Class1e>),
+    /// selector.rs band 0x1170: the 0xea scene object (OV025C fn3
+    /// `New(0xea)`).
+    Scene47(Box<crate::selector::Scene47>),
     /// A raw allocation awaiting its ctor (the C's uninitialized
     /// FarAlloc block).
     Raw { cb: u16 },
@@ -416,6 +435,96 @@ impl Heap {
     pub fn fresh_rec_mut(&mut self, p: Far) -> Option<&mut crate::world::FreshRec> {
         match self.get_mut(p)? {
             Obj::FreshRec(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0x10 DynArray list header (dynarray.rs, bands 0x1118/0x1140).
+    pub fn list10(&self, p: Far) -> Option<&crate::dynarray::ListObj> {
+        match self.get(p)? {
+            Obj::List10(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn list10_mut(&mut self, p: Far) -> Option<&mut crate::dynarray::ListObj> {
+        match self.get_mut(p)? {
+            Obj::List10(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0x12 resource record (dynarray.rs, band 0x1118 LD0536).
+    pub fn rsrc12(&self, p: Far) -> Option<&crate::dynarray::RsrcObj> {
+        match self.get(p)? {
+            Obj::Rsrc12(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn rsrc12_mut(&mut self, p: Far) -> Option<&mut crate::dynarray::RsrcObj> {
+        match self.get_mut(p)? {
+            Obj::Rsrc12(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The ord43 handler object (selector.rs, band 0x1150).
+    pub fn rec43(&self, p: Far) -> Option<&crate::selector::Rec43> {
+        match self.get(p)? {
+            Obj::Rec43(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn rec43_mut(&mut self, p: Far) -> Option<&mut crate::selector::Rec43> {
+        match self.get_mut(p)? {
+            Obj::Rec43(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0x56 0x894-class (selector.rs, band 0x1168).
+    pub fn class894(&self, p: Far) -> Option<&crate::selector::Class894> {
+        match self.get(p)? {
+            Obj::Class894(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn class894_mut(&mut self, p: Far) -> Option<&mut crate::selector::Class894> {
+        match self.get_mut(p)? {
+            Obj::Class894(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0x1e 0xd1b-class (selector.rs, band 0x1168).
+    pub fn class1e(&self, p: Far) -> Option<&crate::selector::Class1e> {
+        match self.get(p)? {
+            Obj::Class1e(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn class1e_mut(&mut self, p: Far) -> Option<&mut crate::selector::Class1e> {
+        match self.get_mut(p)? {
+            Obj::Class1e(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0xea scene object (selector.rs, band 0x1170).
+    pub fn scene47(&self, p: Far) -> Option<&crate::selector::Scene47> {
+        match self.get(p)? {
+            Obj::Scene47(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn scene47_mut(&mut self, p: Far) -> Option<&mut crate::selector::Scene47> {
+        match self.get_mut(p)? {
+            Obj::Scene47(w) => Some(w),
             _ => None,
         }
     }

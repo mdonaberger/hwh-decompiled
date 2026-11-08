@@ -2432,3 +2432,177 @@ in the consume at 0x11b9/0x11ef/0x1220, memcpy 0x127a, seg40:0x30b at
 - Docs: the SRC2-PORT.md fn-0f3e row rewritten (the consumption half no
   longer "beyond the src2 C's render"), rows 110/118's [VERIFY] cites
   sharpened; readout `docs/readouts/SRC2-ANIM-2.md`.
+
+## 2026-11-08 round 70 — the GUI-side pane seams get their gates (SRC2-GATES-5)
+
+**Landed (tests only, `crates/hwh-logic/tests/pane_models.rs`, 18 gates).**
+Wave 4: the un-gated GUI-side seams are the ord45 text-list pane family the
+editor drives — NT025C fns 3-9 (`ReleaseAll45`/`ShowHide45`, the pair-gate
+quad `PairSet45`/`PairClear45`/`PairApply45`/`Gate45`, `Sync45`) and NU05A9
+fns 10-18 (`DispId45`'s triple-query + cs-jump table, `Relink45`'s
+five-refetch copy law, `Reload45`, and the six ord12 forwarders) — over the
+full-`PaneHost` recorder (`MockPane` copied from `tests/textlist_models.rs`,
+the round-62 idiom). `world_models.rs` does NOT exist as a separate suite:
+`hwh_logic::world` landed in round 66 WITH its own 39-gate recording
+`WorldSys` suite (`tests/world.rs`), so the ticket's conditional resolves to
+"already gated".
+
+**Laws pinned (values, ORDER — every gate cites its src2 module + in-span
+offset).** ReleaseAll45 (NT025C 0x1160:0x025c fn3): one Ord24Get(+0x18, si) +
+TextRelease33 per item, the 0x029c movsx SIGN-extended bound (negative count
+→ no walk, the +0x48/+0x4c zeroing still lands). ShowHide45 (fn4 0x02ca):
+flag byte gates the release arm; the pinned double +0x91 write
+(0x02f1/0x030c); Ord44Relink LAST. PairSet45 (fn5 0x0324): the double gate
+(slot->[0] != d1 66-cmp && !+0x9), the arm ladder d0/d4/chg → Gate45 →
++0x9 = 1 LAST, and any blocked gate records nothing. PairClear45 (fn6
+0x0389): !armed && d0 != 0 → zero d0/d4 + chg = 1, NO externs. PairApply45
+(fn7 0x03d1): chg gates everything — Ord44Bind with the off:seg split
+(+2 = bits 16..31 of slot->[0]), slot->[0] == 0 → Gate45((LONG)(int)si)
+(the 0x12 sentinel −2 observed), Ord24Get(+0x8, di) + Sync45, then BOTH
+slot bytes cleared LAST; a quiet slot records nothing. Gate45 (fn8 0x047c):
+the 0x0497 SIGNED jge early return (a non-negative gate never moves, even
+for 0x12), the 0x04af sentinel −2, the 0x04cf downward-only min. Sync45
+(fn9 0x0536): Find5 hit → 1 with no Add5; miss → Add5 + 0. DispId45
+(NU05A9 fn10 0x05a9): di == 3 → exactly three Ord42Query calls with ids
+3/0xf/0x10 (0x05ff/0x0621/0x0643); other di → ONE query; bx = di − 2 WORD
+wrap, bx > 0x11 (ja UNSIGNED) → Assert29(0x2c3a) with no case body (di = 1
+wraps to 0xffff; di = 0x14 → 0x12); the five rendered heads route
+Ord12Call(0x0942/0x09b8/0x0b78/0x091f) / Ord35Call(0x1536, item, +0x48)
+with item = Ord24Get(+0x8, si) INSIDE each case; an in-range unrendered bx
+(0x11 via di = 0x13) queries but records nothing (the 13 DATA-table words).
+Relink45 (fn11 0x080f): Find42(this, 0), then per item the FIVE slots
+0x1536/0x15c4/0x1646/0x16c8/0x174a IN ORDER, then +0x30 != 0 → Reload45;
+a negative count skips the walk but Find42 still fires. Reload45 (fn12
+0x0961): +0x28 = the dword. The six forwarders (fns 13-18, 0x0982..0x0a58):
+the exact slot offsets 0x0a2e/0x0ad1 (3-word), 0x0b27 (4-word, THE Ord12Put
+slot), 0x1217 (3-word), 0x0b5b/0x0b78 (2-word twins = ord27@0x1da8).
+
+**Gates at landing:** `tests/pane_models` 18/0; workspace
+`cargo test --workspace --release`: **849 passed / 0 failed / 29 ignored**;
+clippy `--workspace --all-targets --release` 0 warnings;
+`hwh-play demo.hhi --first-shot-check` PASS (the P1 DISPATCH SELF-CHECK).
+Not committed (the orchestrator integrates). Readout
+`docs/readouts/SRC2-GATES-5.md`; next ticket `docs/tickets/SRC2-GATES-6.md`.
+
+## 2026-11-08 round 69 — the gid-0x1030 importer census (SRC2-ANIM-3)
+
+- **THE ORDINAL LAW CORRECTED**: the wave-2 GAP row's "ordinals 1-6,
+  8-13 (12 members)" guess is retired with cite. HH16.EXE's NE entry
+  table exports FOUR named ordinals — ord1 `WINNETSETUPDIALOGPROC` →
+  seg2@0x0289, ord2 `SDLOGWINPROC` → seg34@0x0c02, ord3/4 mangled C++
+  → seg35@0x0c19/0x013f (entry-table bytes at NE+0x5bb, 28 B: `04ff
+  01cd3f 028902 01cd3f 220c02 01cd3f 23190c 01cd3f 233f01 0000`;
+  ordinals 5+ the UNUSED bundle; resident-name walk NE+0x26). NONE of
+  the four targets seg 7 — the band's "exports" in the census sense
+  are its INBOUND far fixups, enumerated by the fixup-table method
+  (census7 `fix_targets`) over all 43 segments.
+- **THE IMPORTERS**: 152 inbound sites — self 51, seg13 (0x1060, the
+  scene/act band) 39, seg14 (0x1068, the arm band) 36, seg15 (0x1070)
+  13, seg19 (0x1090) 10, seg31 (0x10f0, world/stage-prop) 3. The GAP
+  row's guessed importer range 1-6/8-13 contains exactly ONE true
+  importer (13); 14/15/19/31 sit outside it; 1-6 and 8-12 import ZERO.
+- **THE SURFACE**: external fn entries 23 offsets / 95 sites — heaviest
+  `anim_pos_get` 0x0ed2 ×21 (seg13 ×7 + seg14 ×11 + seg15 ×3); single
+  callers state_eval (seg13@0x208c), splice (seg14@0x31d3),
+  range_delete (seg14@0x4e39); the stub ×7 rides seg13. Plus 6 DATA
+  sites (0x1f64 ×2, 0x1f7b the AttrListEl RTTI descriptor ×3, 0x1fd9
+  ×1). Internal-only spans: anim_dup 0x0557, insert_after 0x084a,
+  chain_unlink 0x08a7.
+- **ROUTING**: no NEW FUN defs — the band was already 26/26 classified
+  (round 61), every def rides a coverage row. The census is pinned by
+  the new gate `the_ord7_importer_census_is_pinned` (decode-cited
+  constants; the roster header docs carry the full census block).
+  Gates: `cargo test -p hwh-logic --test roster` **35/0** (34 + the
+  census gate), clippy 0 on the touched files.
+- Docs: the SRC2-PORT.md census row inserted after the stub row;
+  readout `docs/readouts/SRC2-ANIM-3.md`; next ticket
+  `docs/tickets/SRC2-ANIM-4.md`.
+
+## 2026-11-08 round 67 — the DynArray family + the event band (src2 0x1118 + 0x1140 + 0x1148)
+
+- **LANDED**: `hwh-logic::dynarray` (dynarray.rs, ~1300 ln) — all 14
+  modules of the three gids ported fn-for-fn from the P1-roll-6 C
+  renders: 0x1118 ord 36 (KZ0000 list core, LB0279 object module,
+  LC04C2 CHK farm, LD0536 resource), 0x1140 ord 41 (the FOUR DynArray
+  instantiations A-D + HH16 seg-41's six GSP4DEE slot shims), 0x1148
+  ord 42 (MB02F8 scanner, MC0F0F register, MD133E fields, NZ1796 tail,
+  ZZ0048 MenuEntryInit trio). Module name = the C's own census
+  vocabulary (LX0000 "DynArray family instantiation"; one 0x10
+  `{tag, vt, count, items, cap}` header runs the whole family).
+- **Seam**: `DynSys` — one trait, every method citing its seg:fn (seg1
+  heap, seg5/24 list ops, seg22 rsrc ops, the [0x4f0c] 0xac/0xb0/0xb4
+  APIVTBL slots, the foreign far-field read/write seams, the event
+  band's seg2/44/51/55/29 faces, the seg34 menu family). Additive
+  `actor::Obj::List10`/`Rsrc12` variants + typed `Heap` accessors;
+  grids `ListObj` (0x10) / `RsrcObj` (0x12, +0xa = the handle-high
+  word) / `Dg1140` (the six 0x4dee..0x4df8 slots); the shared
+  `textlist::Tally`.
+- **THE LAWS**: the dtor's −1-first + free-outside-the-null-gate; the
+  assign's same-cell skip / LONG cap gate / `(WORD)(cap-word)*4`
+  realloc / `(WORD)(i*2)` WORD-pair copy; ObjNew's BOTH-PATHS init +
+  quiet exhaustion; the rsrc reload's apiSetB0(key = [+0xc] dword,
+  arg = [+0xa] the handle-high word) and SetRes's old-query rebind;
+  the GSP4DEE shims are set-and-return-OLD (the census half-read
+  corrected) with 0x4df6's never-zero clamp riding the PRE-clamp old;
+  the ZZ trio's arg-order variance (node-targeted query/init/release,
+  unread src, the double release); the register triple's literal
+  siblings; NZ1796's twelve setter siblings BY REFERENCE
+  (`SETTER_SPANS_1148`) + the two walk-artifact TRUE-end fixes
+  (0x1b16→0x1db5, 0x2a4a→0x2a89).
+- **Reconciled**: world.rs's `Rsrc*Ctor36`-family WorldSys methods are
+  the round-66 extern model of the SAME seg36 fns (caller-convention
+  args) — bodies now live here, no seam rewiring; core.rs's
+  `menu_entry_init1` stays GA0048's own view, ZZ0048 ported separately
+  (the ZW0048-sibling variance).
+- Gates: `tests/dynarray.rs` 44 gates over the recording mock; workspace
+  at landing `cargo test --workspace --release` **894 passed / 0 failed /
+  29 ignored**, clippy `--workspace --all-targets --release` 0 warnings,
+  `hwh-play demo.hhi --first-shot-check` PASS. Docs: SRC2-PORT.md
+  round-67 coverage table + the three inventory "?" rows closed.
+- Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 68 — the selector bands 0x1150 + 0x1168 + 0x1170 (SRC2-SELECT)
+
+Band-home port of the scene-selection machinery (16 modules, 89 fns,
+~2500 ln) as `hwh-logic::selector` (`selector.rs` + `tests/selector.rs`
+62 gates): **0x1150** (NE0280/NF0611 — the handler dispatch: pick,
+reload, open, the 146-B literal QUAD trio, set-two, chain, tag-put,
+adopt, reset, the EH-block ctor), **0x1168** (OQ025C..OU0B5C — the
+picker classes: the 0x894-class ctor/dtor/assign, the DGROUP-literal
+picker + string builder, self-id/relay/ctor2, the trio-2, the 0xd1b
+pair + setter + lookup twins), **0x1170** (OV025C..PE1BD5 — THE SCENE
+OBJECT: the 0xea ctor with the geometry table, the dtor's two-channel
+release walks, mute/resume, world-pair/scene-assign, the stop pair,
+the sibling families + the scroll engine, the select engine + walkers
++ node builders, the hit formulas + hitwalk + world gate + toggle, the
+grow pair + rect test + find). THE GROUP LAW: the 0x1170 selector
+routes every pick through the 0x1150 dispatch — the C's own extern
+table pins the aliases (`Ord43Route` = ord43:0x0611 = `ord43_set_two`,
+`Ord43Go` = `ord43_chain`, `Ord43Go2` = `ord43_tag_put`,
+`Ord43Ping2` = `ord43_adopt`, `Ord43Ping` = `ord43_new`) — and THE
+SINGLETON [0x2c8c] is shared across all three bands (OV025C stores it,
+OW061A clears it, PC13B5/PD1838/PE1BD5 walk it, NF0611 stamps its
++0x2c). Seam: `SelectorSys` (the C's per-TU extern table, one method
+per rendered call with its seg:fn cite), `SelectorDgroup` (the
+singleton, BUILD_TAG 0x2106, the script window, the world pair, the
+DGROUP list head, the APIVTBL, the builders' literal tables), and four
+byte-grained stores (`Rec43` [VERIFY 0x68], `Class894` 0x56, `Class1e`
+0x1e, `Scene47` 0xea with the channel/geometry field map).
+Cross-band reconciliation (one source, two views): this module's ports
+are the same seg:fn sites world.rs imports (`f43_0362`, `op48_*`,
+`fetch40_*`, the ord34 string quartet, `fetch24`/`ord24_ins`/
+`ord24_find`, `ord7_*`) — carried under this band's render names, no
+foreign Sys touched. Discovered laws pinned: the movzx release riders
+render as differing literals but the extern comment pins `+= ax`; fn16
+measure's Fit2 IS fn47 World47 (ord47:0x18b3 — the measure calls the
+world GATE twice); fn36's bump loops bump ALL rows (the render's
+si<6/si<7 over the header's 0..5/0..6 census); the scroll callbacks
+are the band's own fn pointers (walker15/top = 0x154f/0x1876,
+walker82/top2101 = 0x1d5a/0x2101).
+
+Gates at landing: `tests/selector` 62/0; workspace
+`cargo test --workspace --release` **956 passed / 0 failed / 29
+ignored** (96 suites); clippy `--workspace --all-targets --release`
+0 warnings; `hwh-play demo.hhi --first-shot-check` PASS. Docs:
+SRC2-PORT.md round-68 coverage table (the 0x1168/0x1170 "?" rows
+closed). Not committed (the orchestrator integrates).

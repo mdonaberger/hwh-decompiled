@@ -97,6 +97,47 @@
 //!   record is the BCC class **AttrListEl** (the RTTI string at 0x1f6b,
 //!   size word 0x59 in the descriptor at 0x1f7b); the MAIN16/seg15/seg40
 //!   arm seams ride [`RosterSys`] as the fixup-resolved externs.
+//!
+//!   THE IMPORTER CENSUS (round 69, ticket SRC2-ANIM-3 — the fixup-table
+//!   method over all 43 HH16.EXE segments; closes the wave-2 GAP row's
+//!   "ordinals 1-6, 8-13 (12 members)" guess). The NE ENTRY TABLE is NOT
+//!   it: HH16.EXE exports exactly FOUR named ordinals —
+//!   `WINNETSETUPDIALOGPROC` ord 1 → seg 2 @0x0289, `SDLOGWINPROC`
+//!   ord 2 → seg 34 @0x0c02, and the two mangled C++ names (ord 3/4) →
+//!   seg 35 @0x0c19/0x013f — entry-table bytes at NE+0x5bb (28 B:
+//!   `04ff 01cd3f 0289-02 01cd3f 220c-02 01cd3f 2319-0c 01cd3f 233f-01
+//!   0000`), resident-name table NE+0x26 walk); ordinals 5+ are the
+//!   UNUSED bundle, and NONE of the four exports targets seg 7 — the
+//!   band's "exports" in the census sense are its INBOUND far-fixup
+//!   entry points. Measured: **152 inbound sites** — self (gid 0x1030,
+//!   the intra-band calls) 51, **seg 13 (gid 0x1060, the scene/act
+//!   band) 39, seg 14 (gid 0x1068, THE ARM-OBJECT band) 36, seg 15
+//!   (gid 0x1070) 13, seg 19 (gid 0x1090) 10, seg 31 (gid 0x10f0, the
+//!   world/stage-prop band) 3**; segments 1-6 and 8-12 (the GAP row's
+//!   guessed importers) import ZERO — the only importer inside that
+//!   range is seg 13. The EXTERNAL FN-ENTRY SURFACE is 23 offsets / 95
+//!   sites: list_dtor 0x0000 ×1 (seg14), list_new 0x007a ×1 (seg14),
+//!   list_free 0x00d0 ×1 (seg14), list_insert 0x0126 ×8 (seg14 ×4 +
+//!   seg15 ×4), list_unlink 0x0177 ×4, list_move 0x0225 ×6, anim_new
+//!   0x0260 ×1 (seg31), anim_new_copy 0x03cb ×3 (seg13 + seg19 ×2),
+//!   anim_new_cell 0x064d ×1 (seg13), anim_free 0x07b7 ×3 (seg19 ×2 +
+//!   seg31), bounds_set 0x081d ×12 (seg13 ×2 + seg14 ×10), frame_band
+//!   0x094a ×6 (seg13 ×5 + seg14), arm_new 0x0a34 ×4, anim_split 0x0be4
+//!   ×3 (seg13 ×2 + seg14), anim_pos_get 0x0ed2 ×21 (seg13 ×7 + seg14
+//!   ×11 + seg15 ×3 — the BAND'S HEAVIEST EXPORT), state_eval 0x0f3e ×1
+//!   (seg13 @0x208c), splice 0x1378 ×1 (seg14 @0x31d3), range_delete
+//!   0x18e8 ×1 (seg14 @0x4e39), range_extract 0x1b58 ×4 (seg13),
+//!   anchor_map 0x1df3 ×3 (seg13), track_set 0x1e95 ×2 (seg19),
+//!   track_free 0x1ee7 ×1 (seg13), stub 0x1f4f ×7 (seg13 — the
+//!   notification hook the scene band rides). Plus SIX DATA sites into
+//!   the tail run: 0x1f64 ×2 (seg13), 0x1f7b ×3 (seg19 ×2 + seg31 — the
+//!   AttrListEl RTTI descriptor as the class identity), 0x1fd9 ×1
+//!   (seg13). INTERNAL-ONLY spans (never imported across segments):
+//!   anim_dup 0x0557, insert_after 0x084a, chain_unlink 0x08a7 — and
+//!   every continuation run. The census gate in `tests/roster.rs`
+//!   (`the_ord7_importer_census_is_pinned`) pins the surface + the
+//!   per-importer counts; no NEW FUN defs surfaced (the whole segment
+//!   was already classified 26/26 — every def rides a coverage row).
 //! * [`FD07BA`] (gid 0x10d8, ord 28) fns 23–28 — `SpriteNew`/`SpriteFree`/
 //!   `SpriteDup`/`SpriteFmt`/`SpriteJoin`/`SpriteClassId` — ALREADY ported
 //!   in `crate::actor` (round 49: `sprite_new`/`sprite_free`/`sprite_dup`/
