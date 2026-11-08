@@ -125,12 +125,8 @@ pub const ZUNIT_METHODS: [(u16, u16); 6] = [
     (0x10d0, 0x1105),
     (0x10d0, 0x115e),
     (0x10d0, 0x120c),
-    (0x10d0, 0x120c - 0x120c + 0x120c), // placeholder replaced below
+    (0x10d0, 0x1221),
 ];
-/// The Z-unit table's [4] entry spelled cleanly (const arrays cannot
-/// self-reference; the law: [4] = seg27:0x120c PoseRecNoop, [5] =
-/// seg27:0x1221 PoseRecGetMinus1).
-pub const ZUNIT_METHODS_TAIL: [(u16, u16); 2] = [(0x10d0, 0x120c), (0x10d0, 0x1221)];
 
 /// The popup pose-node stamp (PSC1594 `mov es:[bx],0x1e37` after
 /// `mov es:[bx+2],0` @ 0x15ce-0x15da — METHOD-FIRST; PSD1706 0x172b
@@ -202,7 +198,7 @@ pub const TALLY_CELL: u16 = 0x10;
 /// block — the port's `Far` handle is its block identity; interior
 /// pointers ride `far_ptr(p).add_word(off)` — the BCC add/adc form).
 pub fn far_ptr(p: Far) -> FarPtr {
-    FarPtr(p as u32)
+    FarPtr(p)
 }
 
 /// The C's frame-slot far value `ss:[bp-off]` (the trio/Build/Format
@@ -210,7 +206,7 @@ pub fn far_ptr(p: Far) -> FarPtr {
 /// the port carries the bp-relative offset as the far value — the
 /// segment half is the SS fixup, unmodeled [VERIFY seg]).
 pub fn bp_slot(off: u16) -> FarPtr {
-    FarPtr(0u32 << 16 | 0u16.wrapping_sub(off) as u32)
+    FarPtr(0u16.wrapping_sub(off) as u32)
 }
 
 /// Pack (off, seg) into a far value (the C's word-pair marshals: the
@@ -235,11 +231,6 @@ pub type LabelBuf = [u8; 0xb4];
 
 fn rdw(r: &[u8], off: usize) -> u16 {
     u16::from_le_bytes([r[off], r[off + 1]])
-}
-fn wtw(r: &mut [u8], off: usize, v: u16) {
-    let b = v.to_le_bytes();
-    r[off] = b[0];
-    r[off + 1] = b[1];
 }
 
 // ---------------------------------------------------------------------------
@@ -279,11 +270,11 @@ impl MenuEntryNode {
     /// word@+8 (the MTD12DA MenuId dividend cell / the PoseRec family's
     /// +8 law; the base region's interior — the C reads it raw).
     pub fn w8(&self) -> u16 {
-        rdw(&self.base, 8 - 4)
+        rdw(self.base.as_slice(), 8 - 4)
     }
     /// word@+0x1e (the MenuId/pose-record id cell).
     pub fn w1e(&self) -> u16 {
-        rdw(&self.mid, 0x1e - 0x1c)
+        rdw(self.mid.as_slice(), 0x1e - 0x1c)
     }
     /// The +0x44/+0x46 packed far value (the MTC0C6A ROUND-5 `LONG
     /// thing` member = off-low/seg-high).
@@ -512,6 +503,10 @@ pub trait CoreSys {
     /// the LONG (dword) entry (MTC0C6A 0x0c7f-0x0c93, GB0982 0x09a2-
     /// 0x09b2). The ROUND-6 marshal: w48 is read FIRST (deepest push).
     fn entry_bounded_get(&mut self, thing: FarPtr, idx: u16) -> FarPtr;
+    /// seg12:0x0641 ThingFetch12(the LookupFmt outA WORD) → the thing
+    /// far the scanned (outA, outB) pair resolves to — the dx:ax far
+    /// return (GC0CDA 0x0dae, add sp,2).
+    fn fetch12(&mut self, out_a: u16) -> FarPtr;
 
     // -- seg9: the menu node band ---------------------------------------------
     /// seg9:0x0ab8 MenuInit9(node, 4, (LONG)ColorIndex()) (GC0CDA 0x0d18).
@@ -772,7 +767,7 @@ pub fn menu_entry_ctor<H: CoreSys>(
         None => match m.heap.alloc(SZ_MENU_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::MenuNode(MenuEntryNode::default()));
+                m.heap.put(h, Obj::MenuNode(Box::default()));
                 Some(h)
             }
         },
@@ -814,7 +809,7 @@ pub fn menu_entry_from_item<H: CoreSys>(
         None => match m.heap.alloc(SZ_MENU_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::MenuNode(MenuEntryNode::default()));
+                m.heap.put(h, Obj::MenuNode(Box::default()));
                 Some(h)
             }
         },
@@ -920,7 +915,7 @@ pub fn menu_entry_create<H: CoreSys>(
         None => match m.heap.alloc(SZ_MENU_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::MenuNode(MenuEntryNode::default()));
+                m.heap.put(h, Obj::MenuNode(Box::default()));
                 Some(h)
             }
         },
@@ -947,8 +942,6 @@ pub fn menu_entry_create<H: CoreSys>(
             m.sys.err_box54(&mut err, FAR_8_1A05, 0, 0, 0, 5, 0); // 0x0d79-0x0d95
             m.sys.err_box2(FAR_8_19D1, &mut err); // 0x0da3, add sp,0x1a
         }
-        let thing = m.sys.read_dword_field(p2, 0); // (not read; ThingFetch12's arg rides outA)
-        let _ = thing;
         let t = m.sys.fetch12(out_a); // 0x0dae seg12:0x0641, add sp,2
         if let Some(n) = m.heap.menunode_mut(h) {
             n.set_thing(t); // dx→+0x46 THEN ax→+0x44 (0x0db9/0x0dbd)
@@ -1210,7 +1203,7 @@ pub fn menu_entry_dup<H: CoreSys>(
         fresh = match m.heap.alloc(SZ_MENU_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::MenuNode(MenuEntryNode::default()));
+                m.heap.put(h, Obj::MenuNode(Box::default()));
                 Some(h)
             }
         };
@@ -1335,7 +1328,7 @@ pub fn pose_create<H: CoreSys>(
         None => match m.heap.alloc(SZ_POSE26) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::Pose26(Pose26::default()));
+                m.heap.put(h, Obj::Pose26(Box::default()));
                 Some(h)
             }
         },
@@ -1405,9 +1398,9 @@ pub fn pose_reset1<H: CoreSys>(m: &mut Machine<H>, node: FarPtr) -> u16 {
 /// instruction; BCC emits it only from a source-side empty statement —
 /// do NOT invent a body).
 pub fn pose_query99(_node: FarPtr, _a: u16, _b: u16, c: u16) {
-    if c == 0x63 {
-        // empty in the target: 74 00 @ 0x0444
-    }
+    // cmp word, 0x63 @ 0x043f; je → 0x0444 == the next instruction:
+    // the `74 00` empty-if. The compare is the only observable.
+    let _ = c == 0x63;
 }
 
 /// GA044A PoseNoop @ [0x044a,0x045f) (the table's [6]) — the 21-B empty
@@ -1429,7 +1422,7 @@ pub fn pose_rec_create<H: CoreSys>(m: &mut Machine<H>, node: Option<Far>) -> Opt
         None => match m.heap.alloc(SZ_POSE_REC) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::PoseRec(PoseRec::default()));
+                m.heap.put(h, Obj::PoseRec(Box::default()));
                 Some(h)
             }
         },
@@ -1572,7 +1565,7 @@ pub fn pose_ctor<H: CoreSys>(m: &mut Machine<H>, node: Option<Far>) -> Option<Fa
         None => match m.heap.alloc(SZ_POSE_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::PoseNode(PoseNode::default()));
+                m.heap.put(h, Obj::PoseNode(Box::default()));
                 Some(h)
             }
         },
@@ -1659,7 +1652,7 @@ pub fn pose_create_e<H: CoreSys>(
         None => match m.heap.alloc(SZ_POSE_NODE) {
             None => None,
             Some(h) => {
-                m.heap.put(h, Obj::PoseNode(PoseNode::default()));
+                m.heap.put(h, Obj::PoseNode(Box::default()));
                 Some(h)
             }
         },
@@ -1776,7 +1769,10 @@ pub fn menu_create_drain<H: CoreSys>(m: &mut Machine<H>, node: Far) {
         if count == 0 {
             break;
         }
-        let e = m.sys.ref_array_remove_at(m.heap.posenode_mut(node), 0); // 0x19a0
+        let e = match m.heap.posenode_mut(node) {
+            Some(p) => m.sys.ref_array_remove_at(p, 0), // 0x19a0
+            None => FarPtr(0),
+        };
         if !e.is_null() {
             let t = m.sys.tally_free(e, 0); // 0x19b1 (add sp,6)
             m.inst_count += t as i32; // movzx eax, ax; add ss:[0x10]
@@ -1813,15 +1809,13 @@ pub fn menu_mode<H: CoreSys>(m: &mut Machine<H>, node: Far, mode: u8) {
         None => (FarPtr::NULL, 0),
     };
     if !pop.is_null() {
-        if mode != 0 {
-            if cur == 0 {
-                m.sys.apiv_show(pop); // lcall es:[bx+0x238]
-            }
+        if mode != 0 && cur == 0 {
+            // the C: two separate ifs, the 0x1ab7 redundant re-test —
+            // the conjunction is the same observable.
+            m.sys.apiv_show(pop); // lcall es:[bx+0x238]
         }
-        if mode == 0 {
-            if cur != 0 {
-                m.sys.apiv_hide(pop); // lcall es:[bx+0x23c]
-            }
+        if mode == 0 && cur != 0 {
+            m.sys.apiv_hide(pop); // lcall es:[bx+0x23c]
         }
     }
     if let Some(p) = m.heap.posenode_mut(node) {
@@ -1908,29 +1902,25 @@ pub fn popup_commit<H: CoreSys>(m: &mut Machine<H>, node: Far) {
 /// 0x1c3c-0x1c4f: count FIRST, the id pair with ONE les); return 1.
 /// The engine-side twin is HH16 10c0:082f (bounds + store +
 /// LB_DELETESTRING).
-pub fn menu_open<H: CoreSys>(m: &mut Machine<H>, node: Far, idx: i16) -> u8 {
-    let (count, sel_new) = {
-        let (count, cur) = match m.heap.posenode(node) {
-            Some(p) => (p.count, p.selection),
-            None => (0, 0),
-        };
-        let _ = cur;
-        if count <= (idx as i16 as i32 as u32) {
-            return 0; // mov al,0 (the inline epilogue 0x1c43-0x1c49)
-        }
-        if let Some(p) = m.heap.posenode_mut(node) {
-            p.selection = idx as u16; // store +0x21
-        }
-        (count, idx as u16)
+pub fn menu_open<H: CoreSys>(m: &mut Machine<H>, node: Far, idx: u16) -> u8 {
+    let count = match m.heap.posenode(node) {
+        Some(p) => p.count,
+        None => 0,
     };
-    let _ = count;
-    let pop = match m.heap.posenode(node) {
-        Some(p) => p.popup_id,
-        None => FarPtr::NULL,
+    if count <= idx as u32 {
+        // (DWORD)count <= (DWORD)idx — the WORD param zero-extends.
+        return 0; // mov al,0 (the inline epilogue 0x1c43-0x1c49)
+    }
+    if let Some(p) = m.heap.posenode_mut(node) {
+        p.selection = idx; // store +0x21 (the WORD param, verbatim)
+    }
+    let (pop, sel) = match m.heap.posenode(node) {
+        Some(p) => (p.popup_id, p.selection),
+        None => (FarPtr::NULL, 0),
     };
     if !pop.is_null() {
-        m.sys
-            .apiv_count_commit(pop, sel_new.wrapping_add(1)); // the +0x250 commit
+        // the 3-word block 0x1c3c-0x1c4f: count FIRST, the id pair.
+        m.sys.apiv_count_commit(pop, sel.wrapping_add(1)); // +0x250
     }
     1 // mov al,1 (the success-path inline epilogue 0x1c8c-0x1c98)
 }
@@ -1943,29 +1933,30 @@ pub fn menu_open<H: CoreSys>(m: &mut Machine<H>, node: Far, idx: i16) -> u8 {
 /// nm+8, compare Fstrcmp(the string far stored AT e+8, lbl) == 0 (the
 /// ROUND-6 `(... == 0) != 0` materializes 0/1 in AX and tests the copy
 /// — no slot); hit → return i; miss → −1.
-pub fn menu_find<H: CoreSys>(m: &mut Machine<H>, node: Far, name: FarPtr) -> i16 {
-    let np5 = far_ptr(node).add_word(5);
+pub fn menu_find<H: CoreSys>(m: &mut Machine<H>, node: Far, name: FarPtr) -> u16 {
+    let np5 = far_ptr(node).add_word(5); // the 0x1d12 lea (loop-invariant)
     let mut i: i16 = 0; // the register si
     loop {
         let count = match m.heap.posenode(node) {
             Some(p) => p.count,
             None => 0,
         };
-        if (i as i16 as i32 as u32) >= count {
-            break; // movsx eax,si; cmp eax,es:[bx+9]; jb
+        if !((i as i32 as u32) < count) {
+            break; // movsx eax,si; cmp eax,es:[bx+9]; jb (rotated while)
         }
         let _nm = name; // the name copy (the [bp-6] dword)
         let ix = i as i32; // the [bp-0xa] copy
         let e = m.sys.ref_array_fetch(np5, ix); // 0x1d1a
         let lbl = FarPtr(m.sys.read_dword_field(name, 8)); // lbl = *(far*)(nm+8)
         let s = FarPtr(m.sys.read_dword_field(e, 8)); // *(far*)(e+8)
-        if (m.sys.fstrcmp(s, lbl) == 0) != 0 {
-            // the 0/1 materialization, tested without a slot (ROUND-6)
-            return i; // mov ax,si (the inline found epilogue)
+        // the ROUND-6 law: `(cmp(...) == 0)` materializes 0/1 in AX and
+        // tests the copy — no slot; the observable is the == 0 test.
+        if m.sys.fstrcmp(s, lbl) == 0 {
+            return i as u16; // mov ax,si (the inline found epilogue)
         }
-        i += 1; // inc si
+        i = i.wrapping_add(1); // inc si
     }
-    -1 // mov ax,0xffff (the inline miss epilogue 0x1d70-0x1d79)
+    0xffff // mov ax,0xffff (the inline miss epilogue 0x1d70-0x1d79)
 }
 
 /// FS1C99 FindSelect @ [0x1c99,0x1ce0) — find-by-string + select: the
@@ -1976,7 +1967,7 @@ pub fn menu_find<H: CoreSys>(m: &mut Machine<H>, node: Far, name: FarPtr) -> i16
 /// include as an intra-module call, cites kept.
 pub fn find_select<H: CoreSys>(m: &mut Machine<H>, node: Far, name: FarPtr) -> u8 {
     let idx = menu_find(m, node, name); // the far call 0x1cb7
-    if idx == -1 {
+    if idx == 0xffff {
         return 0; // mov al,0 (the inlined miss epilogue 0x1cad-0x1cd3)
     }
     menu_open(m, node, idx) // the near call 0x1cd4 → MO1C36

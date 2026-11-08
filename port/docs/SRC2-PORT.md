@@ -101,10 +101,26 @@ with `textlist`).
 | 0x10f8 `HI03CC` fn05 `ScriptIdGet` @ 0x03cc | `roster::script_id_get` | `ScriptSub::Get(4, ds:0x110c)` on the DGROUP 0x110c script window handle |
 | 0x10f8 `HI03CC` fn06 `ScriptIdPut` @ 0x03e6 | `roster::script_id_put` | the same kind-4 slot, Put arm |
 | 0x10f8 `HO0978` fn14 `CastDump` @ 0x0978 (+ `ZQ0048` = the twin's unit 1) | `roster::cast_dump` (+ `PickerRow`, `picker_rows`, `RowRec`) | THE ANIMATION-SELECTION SCREEN's rows: the ds:0x2220 head flush, per row the ds:0x2229 flush of (len, end = start + len, start, row), the ds:0x2252 tail flush; the row list (fn03's 5-row list) walked `count > r`, each cell's record read +4 (len) / +8 (start) via ListFetch24b |
-| HH16 0x1030 `DH0000` gid 0x1030 ord 7 fn [0x0000,0x007a) (122 B) | `roster::ord7_list_dtor` (+ `Ord7List`, `Ord7Node`) | THE LIST DTOR WALK: while the head slot is non-null → node +0 → release3 (the slot-5 vtable release) → node +6 = 0 → node +0 = 0 → the head takes node +6 → m += 1; then the head zeroing + the Release51(3) tail |
-| HH16 0x1030 `DH0000` fn [0x0f3e,0x1305) (967 B, 20 long-jccs) | `roster::animation_selected` (+ `ord7_state_cmp`, `AnimRec`) | THE ANIMATION/POSE STATE COMPARE: gate 1 the bound-record (+0x22) pair against the candidate's (+0xc/+0x24); gate 2 the 17-word walk of the candidate's word array vs the state's, the `0x3205` short compare selecting the LONG (1A) or SHORT (18) stride |
-| HH16 0x1030 `DH0000` fn [0x1f4f,0x1f64) (21 B) | `roster::ord7_stub` | the SIB-x9 no-op member (the C's return 0, no locals) |
-| HH16 0x1030 `DH0000` ordinals 1-6, 8-13 (12 members) | GAP — the animation round | the animation ctor/arm ladder of the same TU (`AnimRec`'s producer); scheduled with the remaining HH16 0x1030 functions |
+| HH16 0x1030 `DH0000` gid 0x1030 ord 7 fn [0x0000,0x007a) (122 B) | `roster::ord7_list_dtor` (+ `Ord7List`, `Ord7Node`) | THE LIST DTOR WALK: `p = lst->+4; lst->+4 = 0` (the store lands on the REAL record — `rec_take_head`); per node: next = p->+0x17, p->+0x1b = 0 (the PREV), p->+0x17 = 0, the release vcall slot 0x1c with (m, lst, node->+0x14); while p != 0 |
+| HH16 0x1030 `DH0000` fn [0x007a,0x00d0) (86 B, fx 3) | `roster::ord7_list_new` | THE NODE-LIST CTOR: null lst → FarAlloc(8) (ord1:0x415e), the vt pair (0x1fcd — the write-site FIXUP; the file bytes carry pre-reloc 0x1fd5), +4 = 0, tally +1 on ALL paths (the `or ax,dx` failure arm skips the init, not the inc) |
+| HH16 0x1030 `DH0000` fn [0x00d0,0x0126) (86 B, fx 3) | `roster::ord7_list_free` | THE LIST FREE (the list vt's slot): tally −1 FIRST, the vt reset, the fn-0000 walk, `flag & 1` → FarFree (ord1:0x40be) |
+| HH16 0x1030 `DH0000` fn [0x0126,0x0177) (81 B) / [0x0177,0x0225) (174 B) / [0x0225,0x0260) (59 B) | `roster::ord7_list_insert` / `ord7_list_unlink` / `ord7_list_move` | the node family: insert-at-head (node->+0x17 = head, oldhead->+0x1b = node, head = node); unlink (the prev==0 head arm vs the mid arm `prev->next = node.next` / `next->prev = node.prev`, then the node zeroes); move = unlink(src, node) then insert(dst, node) (the C's call order 0x177-then-0x126) |
+| HH16 0x1030 `DH0000` fn [0x0260,0x03cb) (363 B, fx 3) | `roster::ord7_anim_new` (+ `ANIMREC_CB`, `anim_ladder_defaults`) | THE ANIMREC PRODUCER (`AnimNew`): FarAlloc(0x59) — the BCC class **AttrListEl** (RTTI string @0x1f6b, descriptor size word @0x1f7b); the fn-007a base ctor then the record vt 0x1fc1 (fixup); the seventeen-word ladder in the C's store order (0,0,0,−1,−1,−1,0,**9**,0,0,0,0,0x32=0,0xffff@0x34,0xffff@0x36,1@0x38,1@0x3a); +0x10 = the CLASS arg; tally +1 |
+| HH16 0x1030 `DH0000` fn [0x03cb,0x0557) (396 B, fx 4) / [0x0557,0x064d) (246 B, fx 4) / [0x064d,0x07b7) (362 B, fx 3) | `roster::ord7_anim_new_copy` / `ord7_anim_dup` / `ord7_anim_new_cell` | the three more ctors: copy (`src != 0` → the +0x1a ladder memcpy 0x22 bytes via ord1:0x480f, else the defaults; the tail zeroes +0x3c/+0x40/+0x10); dup (the ladder ALWAYS; **+0x40 slice and +0x10 class ride over**); cell (**+0x3c = the id arg**, **+0x40 = 1**, **+0x10 = 1** — the compare's class-1 gate); all tally +1 (and fn 0be4/1378/1b58 refund the ctor pair with `sub ss:[0x10], 2`) |
+| HH16 0x1030 `DH0000` fn [0x07b7,0x081d) (102 B, fx 3) | `roster::ord7_anim_free` | THE RECORD FREE (the record vt's slot): tally −1, the vt reset, fn 1ee7 (the tracks), fn 00d0 ListFree(this, 0) — a SECOND −1 and the fn-0000 walk over the (already-stolen) +4 head, `flag & 1` → FarFree; invoked as the vtbl release `vtbl[0](rec, 3)` in fns 094a/0f3e/18e8 (the port dispatches directly [VERIFY] — the slot-0 fixup target 0x1f7b is the descriptor stub) |
+| HH16 0x1030 `DH0000` fn [0x081d,0x084a) (45 B) | `roster::ord7_bounds_set` | `rec->+0x12 = lo`, `rec->+0x16 = hi` — the ARM-ANCHOR pair the position getter reads |
+| HH16 0x1030 `DH0000` fn [0x084a,0x08a7) (93 B, fx 1) / [0x08a7,0x0926) (127 B, fx 1) | `roster::ord7_insert_after` / `ord7_chain_unlink` | the +8/+0xc RECORD CHAIN: link (node->+8 = prev->+8, oldnext->+0xc = node, node->+0xc = prev, prev->+8 = node) and unlink (the fn-0000 walk over the record's own list first, then the neighbor splice, then the node zeroes); inlined again at 0be4/1378 |
+| HH16 0x1030 `DH0000` fn [0x094a,0x0a10) (198 B, fx 6) | `roster::ord7_frame_band` (+ `ord7_release_block`) | THE FRAME BAND: the +8 chain walk — per record: save next, the fn-0000 walk (zeroes the record's own +4), the class-1 gate (`+0x10 == 1` → the seg15:0xb21 id release of +0x3c), then the release block: seg40:0x30b `release_count(rec, 0)` → the count joins the tally, EH 0xe, `vtbl[0](rec, 3)` (the record free), EH 6 |
+| HH16 0x1030 `DH0000` fn [0x0a34,0x0bc0) (396 B true, fx 5, ARTIFACT: the 0x0baa walk end = the `0f 8f cb fe` long-jcc operand) | `roster::ord7_arm_new` (+ `ArmRow`) | THE ARM-CHAIN BUILDER: entry gate `count <= 0`; per pass FarAlloc(0x59) + fn 03cb from the 0x22-byte row at `table + cursor*0x22` (the −2 refund); the slice law: `delta = offsets[cursor] − *start`; delta > budget → the arm takes the budget and `*start += budget` (unless the row is −1: `*start = 0`, cursor stays); else the arm takes delta, `*cursor += 1`, `*start = 0`; `budget −= new->+0x40`; the fn-084a chain link; while `budget > 0` (the `jg 0xa76`); the port guards the table end (the C would read past it — [VERIFY] the real budgets never reach the −1 row) |
+| HH16 0x1030 `DH0000` fn [0x0be4,0x0ed2) (750 B true, fx 12, ARTIFACT: the 0x0d9a walk end = the `04 89 56 ca` operand) | `roster::ord7_anim_split` | THE SPLIT (`AnimSplit(rec, pos)`): FarAlloc + fn 0557 from rec (the −2 refund), the x9 stub `(rec, −1)`, `new->+0x10 = 0`, the fn-084a chain link, `pos == 0` → the nine-word +0x50 tail memcpy + `rec->+0x58 = 0` (else `+0x40 != pos` → the same clear), the slice split, the arm re-anchor (`target = fn0ed2(rec) + pos − (target > 0)`, seg14:0xb6d seek (out = the arm offset) → seg14:0x14ba resolve → the `off + dir vs +0x1d` gate), `off > 0` → the arm's +0x3d clear, `off == 0` → the +0x2d marker, the avail stamping walk, the marker cycle, the stub again |
+| HH16 0x1030 `DH0000` fn [0x0ed2,0x0ef6) (36 B) + run [0x0ef6,0x0f3e) (72 B — the fn's continuation) | `roster::ord7_anim_pos_get` | THE POSITION GETTER: the +0x12 anchor 0 → 0; else `arm_pos(anchor) + arm_off` — the run tail's seek seg14:0x138a + the `adc` add of +0x16 (the C's walk split the fn at its retf; the jne 0xef8 lives in the run) |
+| HH16 0x1030 `DH0000` fn [0x0f3e,0x1305) (967 B, 20 long-jccs) | `roster::animation_selected` (+ `ord7_state_cmp`, `AnimRec`) | THE ANIMATION/POSE STATE COMPARE (the C's phase-level render — the compare half): gate the null bound (+0x08 → 0), the class-word gates (+0x10 == 1 on either side exits 0), then the seventeen words X = 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38 (0x34/0x38 AFTER 0x3a — the C's order; 0x32 never compared) `st->+X vs st->+8->+X` → 1. The bytes' second half (0x1121..0x1305: the arm-consumption walk, the ladder copy, the +0x40 accumulate, the fn-08a7 unlink, the release block, `mov al, 1` at 0x12f4) is the CONSUMPTION half — beyond the src2 C's render, [VERIFY]; the fn-1378/18e8 call sites ride the compare law via `ord7_state_eval` |
+| HH16 0x1030 `DH0000` fn [0x1378,0x18c4) (1356 B true, fx 15, ARTIFACT / SEGMENT GIANT: the 0x1876 walk end = the `29 ff 76 ca` operand) | `roster::ord7_splice` | THE SPLICE: the slice walk to pos; `pos == 0 && prev` → back-step (right = the walked cur); `cur->+0x40 > pos` → the split (fn 0557 from the ARG rec, the −2 refund, the link, right = the carrier @0x143e); else right = rec->+8 [VERIFY — the bytes' word, reached only when the walk never advanced]; the arm-anchor seek (+0x12/+0x16 + cur->+0x40, the `+0x1d` walk with the `== armend && next` re-check); the splice loop (`while len > 0`): the incoming chain's −1 slice sentinel takes the rest, `<= len` consumes whole (the chain cell rides over), else dup+trim; per piece the +0x12/+0x16 store, the boundary stamp, the armend advance + the stamping walk, the fn-084a chain link against right/prevarm; the tails re-anchor right and stamp the cycle; the leftover chain's head detaches (+0xc = 0); the fn-0f3e re-eval walk; returns the remaining chain |
+| HH16 0x1030 `DH0000` fn [0x18e8,0x1af8) (528 B, fx 7) | `roster::ord7_range_delete` | THE DELETE RANGE: the slice walk to start; the partial first arm (start+len ≤ cur->+0x40 → trim, else acc += the removed width, len −= cur->+0x40 − start, cur->+0x40 = start), +0x58 = 0; the whole-arm loop (`cur2->+0x40 <= len`): `found`, the class-1 gate → seg15:0xa89 `(acc, +0x3c)` + seg15:0xb21 releases, acc += the slice, the mid-chain fn-08a7 + release block or the in-place empty (`+0x40 = 0`, `+0x32 &= 0xfeff` — ORD7_FLAG_RUN); the remainder trims; `found` → the fn-0f3e re-eval of the walked head |
+| HH16 0x1030 `DH0000` fn [0x1b58,0x1df3) (667 B true, fx 8, ARTIFACT: the 0x1d15 walk end = the `f2 89 56 ca` operand) | `roster::ord7_range_extract` | THE RANGE EXTRACT: `span = end − start`; the slice walk; `span == 0` → the position probe (back over the class-1 arms, a zero-slice dup returns); the class-1 boundary seed dup; the main loop (`while cur && (span > 0 || end == −1)`) — per piece a dup (the −2 refund) with `slice = cur->+0x40 − start` (clamped to span unless the −1 sentinel), `+0x32 &= 0xfeff`, the class-1 id re-dup'd via seg15:0xb49, the +8/+0xc chain onto `out` |
+| HH16 0x1030 `DH0000` fn [0x1df3,0x1e95) (162 B) | `roster::ord7_anchor_map` | THE ANCHOR MAP: per chain record the inner `+0x1d` walk (`arm->+0x1d + walked <= total` — the arm cursor cell the C updates THROUGH the caller's [bp+0xa] slot), then `rec->+0x12 = arm`, `rec->+0x16 = total − walked`, `total += rec->+0x40` |
+| HH16 0x1030 `DH0000` fn [0x1e95,0x1ee7) (82 B, fx 1) / [0x1ee7,0x1f4f) (104 B, fx 2) | `roster::ord7_track_set` / `ord7_track_free` | THE TRACK PAIR: set — a non-null +0x44 first runs the release, then `+0x44/+0x48/+0x4c =` the three args; free (the C's "tail band") — +0x44 → the seg15:0xb21 id release, +0x4c → **fn 094a over the stored chain**, then the cells zero |
+| HH16 0x1030 `DH0000` fn [0x1f4f,0x1f64) (21 B) | `roster::ord7_stub` | the SIB-x9 no-op member (the C's return 0; invoked with (rec, −1) at 0be4's 0x0c51/0x0eb7 — the notification hook [VERIFY]) |
 | 0x10d8 `FD07BA` fns 23-27 (SpriteNew/Free/Dup/Fmt/Join) | RECONCILED — `hwh-logic::actor` (lines 979-1100, `sprite_*`) | the 0x46-class family already carries these five (with the seg9 SpriteInit/Drop/Bind seams and the fn28 class-id getter); roster builds ON actor's model, no duplication |
 | derived: the POSE THUMB icon family (the filmstrip the GUI draws) | `roster::filmstrip`, `pose_icon`, `icon_cel`, `icon_cel_selected`, `pose_ids`, `design_pose`, `design_of`, `facing0` | the design's authored POSE ids ascending ARE the wells (census: FOUR on every one of the 22 designs, ids 0..3, `x = pose + 1` on all 88 POSE rows); the icon cel id = design·1000 + x·50 + 56, the RED SELECTION BAND at +1 (the +56/+57 pair, cel_resolution.rs); `facing0` = ACTR word 11 (`hwh-assets::cast::Actr::facing0`) |
 | derived: THE FLIP LAW (the flip button) | `roster::flipped`, `flip` | mirrored ⇔ `facing != facing0` ("the FLIP is the MIRRORED IMAGE of the same cel" — cel_resolution.rs law 4); the flip re-stages the SAME cels, the twin lives at +50. Census: ACTORS1 (designs 1-10) author ONE facing per design = the facing0 complement (facing + facing0 = 3); ACTORS2-4 author facing 0 on poses 0-2 and facing 2 on pose 3 (designs 14/19 author 0 there) — Lilly's pose-3 well (facing 2 = facing0 2) is the single unmirrored icon |
@@ -192,3 +208,406 @@ DB is the law).
 Gates (this round's own): `cargo test -p hwh-editor-gui` ok; clippy
 `-p hwh-editor-gui --all-targets --release` 0; `--nogui` OK; probe
 frame `/tmp/pk.png` = the 4×6 art grid.
+
+### Round 60 — P1-roll gids 0x1198/0x11a0/0x11a8/0x11b0 (`hwh-logic::roll`, roll.rs)
+
+Band-home port of the four P1 roll segments (roll-7 census,
+`/tmp/p1r7/main16_ord5{2,3,4,5}.bin`): `PU025C` (gid 0x1198, ord 52 @
+0x025c — the 0x416 base ctor, the 0xc9c registry, THE SCENE DRIVER, the
+0xc7c list builder, THE CELL LOADER + relay, the 0x1a1d/0x1a0d/0x19f5/
+0x19ed quartet), `PV025C` (gid 0x11a0, ord 53 @ 0x025c — the sprite-class
+family 0x9af/0x94f/0x8ef/0x8df, the scene pair, the relays, the 0x54
+record ctor, THE CELL WRITER), `PW025C` (gid 0x11a8, ord 54 @ 0x025c —
+THE ERROR/THROW SUPPORT: the engines, the init trio, the ErrFill/Warn/Get
+farm), `PS0000` (gid 0x11b0, ord 55 @ 0x0000 — THE RTL8 EH MACHINE, the
+66-span BCRTL8 drop). THE SIBLING FAMILY SHAPE: three of the four open at
+THE SHARED CTOR SITE 0x025c and the ord53 class ctors far-call the ord52
+ctor (fn3 0x0273); the fn0-2 EH class TRIO carries the IDENTICAL args
+0x002a/0x0104/0x01c3 in all three 0x025c bands; THE CELL-SHARING DATUM:
+the ord53 tail TU and the ord54 TUs read the same EH cell 0x3cfc (one
+source TU spanning two segments — the roll-6 ord43/44 law repeated).
+THE ord50 imports (`Ord50Cmd/Big/Cmd4/Get/Get2/Cmd5/Cmd6` …) are the gid
+0x1188 band (PP0334/PQ0E6E/PO1D87) — carried as `RollSys` imports,
+port-owned by the Src2Core lane in `core.rs`. THE PV025C TWIN: the
+wave-1 lane B port (`crate::actor::{ord53_ctor3, ord53_scene5,
+ord53_relay9, ord53_ctor20, ord53_cell36}`, round 49) keeps the typed
+`Buffer`/`Buf54` view for the actor composites; this module is the
+band-home view (one source, two views). One fidelity delta: the twin
+folds fn20's three `Ord53Relay` calls into a comment; `roll::ord53_ctor20`
+keeps all three as the rendered body writes them (0x0c2c cites
+ord53:0x13f7, 0x0c50/0x0c5c the declared 0x1676 pair).
+
+| src2 fn (span, cite) | status | port symbol / gap cite |
+|---|---|---|
+| *PU025C* fn0-2 TRIO (cell 0x37fc, args 0x002a/0x0104/0x01c3) | constants | `TRIO_ARGS` + `EH_CELL_PU_A` |
+| PU fn3 ctor [0x025c,0x0325) (ord29:0x18d0 0x0285, ord51:0x1dfe 0x02a1) | **ported** | `roll::ord52_ctor3` — THE SHARED CTOR SITE; the 0x10..0x19 field sweep header-pinned [VERIFY]; the 0x416 vt = run [0x040e,0x0466) |
+| PU fn4 dtor [0x0325,0x037e) (ord29:0x191a; Delete1) | gap-noted | header row (fn3-44 decomp defs pin fns 3/14/15/17/19/22) |
+| PU fn5 get10 [0x037e,0x039f) | gap-noted | header |
+| PU fn6 set (0x10/0x12) [0x039f,0x03bf) | gap-noted | header |
+| PU fn7 set14 [0x03bf,0x03db) | gap-noted | header |
+| PU fn8 pair getter [0x03db,0x040e) | gap-noted | header |
+| PU fn9 ctor (New 0xc9c; Ord52Vt 0x0691 ord52:0x0c94; 0x10/0x14/0x19/0x1d fields) [0x067a,0x0701) | gap-noted | header; `SZ_C9C`/`VT_0C94` carry the stamp |
+| PU fn10 dtor [0x0701,0x075a) · fn11 CHK [0x075a,0x0772) | gap-noted | header |
+| PU fn12 ctor (New 0xc8c; Ord52Vt2 0x0789 ord52:0x0c84) [0x0772,0x07db) · fn13 dtor [0x07db,0x0833) | gap-noted | header; `SZ_C8C`/`VT_0C84` |
+| PU fn14 THE SCENE DRIVER [0x0833,0x0a0b) (the [0x4f4c]/[0x4f4e] world pair) | **ported** | `roll::ord52_scene14` — the rendered 5-call ord50 ladder (0x0847/0x0877/0x08a3/0x08bd/0x08cb = ord50:0x2125/0x1113/0x0d9c/0x1e96/0x1ec4); header-cited Ord50Cmd2 0x0859, Ord12Vt 0x0865, Ord50Cmd3 0x0889, Ord12Vt2 0x0895, Ord12Vt3 0x08af + the 54-B residue [0x0a0b,0x0a41) gap-noted |
+| PU fn15 THE LIST BUILDER [0x0a41,0x0b5a) (New 0xc7c) | **ported** | `roll::ord52_build15` — the Ord24Node(0L,0L)→Ord5Set threading law (0x0a5d→0x0ab1); second Ord24Node + 0x2d/0x31 consts header-pinned |
+| PU fn16b dtor (Cmp18 0x0b6e ord18:0x0039; Delete1) [0x0b5a,0x0bc6) | gap-noted | header; `RollSys::cmp18` import |
+| PU fn17 THE PAIR DRIVER [0x0bc6,0x0c62) | **ported** | `roll::ord52_pair17` — the [0x4f4c]/[0x4f4e] stores; header cites Ord50Cmd5 0x0bd8 (ord50:0x0c38) + Ord50Cmd6 0x0bf4 (ord50:0x2055) gap-noted |
+| PU fn16-18 TRIO (cell 0x37fc, ax = ord52:0x041e) | constants | `TRIO_PU_2` |
+| PU fn19 THE CELL LOADER [0x0f1c,0x105e) (cell 0x3820; New 0x1187) | **ported** | `roll::ord52_load19` — trio-first (0x0f32), the Ord52Vt4→Ord52Set→Ord52Chk ladder on the NEW cell (the ctor artifact: body reassigns `p = New`), Cmp34 mode-2 close (0x0fad); the 0x10..0x29 sweep header-pinned [VERIFY] |
+| PU fn20 dtor (ord52:0x117f; Cmp34; Delete1) [0x105e,0x10cb) · fn21 CHK [0x10cb,0x10e0) | gap-noted | header |
+| PU fn22 THE RELAY [0x10e0,0x1147) ([0x4f50]/[0x4f52]) | **ported** | `roll::ord52_relay22` — Ord40Get 0x10ee (ord40:0x1ff8) → Ord44Vt 0x10fa (ord44:0x2ce3) |
+| PU fn23 getter [0x1147,0x117f) | gap-noted | header |
+| PU fn27 ctor (New 0x1a1d; 0x12/0x14/0x19) [0x13ec,0x145d) · fn28b dtor [0x145d,0x14b6) · fn29 CHK [0x14b6,0x14e7) | gap-noted | header; `QUARTET[0]` |
+| PU fn28-30 TRIO (cell 0x3820, ax = ord52:0x0ca4) | constants | `TRIO_PU_3` |
+| PU fn30 ctor (New 0x1a0d) [0x14e7,0x1550) · fn31 dtor [0x1550,0x15a9) · fn32 CHK [0x15a9,0x15da) | gap-noted | header; `QUARTET[1]` |
+| PU fn33 ctor (New 0x19f5; 0x12/0x19/0x1d/0x21/0x25) [0x15da,0x1662) | gap-noted | header; `QUARTET[2]` |
+| PU fn34 dtor + the [0x3820] throw tail (ord29:0x1963) [0x1662,0x1708)+[0x1708,0x18f2) · fn35 cell-reset relay [0x16bb,0x1701) | gap-noted | header (ARTIFACT row); `RollSys::ord29_str_ctor` import |
+| PU fn36 ctor (New 0x19ed) [0x18f2,0x195b) · fn37b dtor [0x195b,0x19b4) · fn38 CHK [0x19b4,0x19e5) | gap-noted | header; `QUARTET[3]` |
+| PU fn37-39 TRIO (cell 0x3820, ax = ord52:0x1190) | constants | `TRIO_PU_4` |
+| *PV025C* fn0-2 TRIO (cell 0x38cc) | constants | `EH_CELL_PV_A` + `TRIO_ARGS` |
+| PV fn3 ctor [0x025c,0x02f0) (Ord52Ctor3 0x0273; Ord53Vt 0x0281 ord53:0x09a7) | **ported** | `roll::ord53_ctor3` — the SHARED CTOR SITE far-call edge; base-ctor-before-vt law; the 0x10..0x1b sweep header-pinned [VERIFY] |
+| PV fn4 dtor (ord53:0x09a7; ord52:0x0325; Delete1) [0x02f0,0x0349) | gap-noted | header (the 0x416 dtor = PU fn4) |
+| PV fn5 THE SCENE PAIR [0x0349,0x0469) 288 B (the [0x4f4c]..[0x4f52] world) | **ported** | `roll::ord53_scene5` — Ord50Cmd 0x035f (ord50:0x1657), Ord40Get 0x037f (ord40:0x25e6, the packed pair), Ord10Get 0x03cb (ord10:0x0895), Ord40Get 0x03d7 = header's Ord40Get3 (ord40:0x0cad); the Ord50Cmd2 0x036f/Ord40Get2 0x038d/Ord50Farm 0x03a1-0x03bd/Ord50Cmd3 0x03e5 cites gap-noted |
+| PV fn6 pure getter [0x047d,0x04d4) | gap-noted | header |
+| PV fn7 ctor (Ord52Ctor3; Ord53Vt2 0x0500 ord53:0x0947; 0x94f) [0x04e8,0x0572) · fn8 dtor [0x0572,0x05cb) | gap-noted | header; `SZ_94F`/`VT_0947` |
+| PV fn9 THE RELAY [0x05cb,0x05ff) | **ported** | `roll::ord53_relay9` — Ord44Vt 0x05dd (ord44:0x2c56) on the packed pair |
+| PV fn10 CHK [0x05ff,0x0617) | gap-noted | header |
+| PV fn11 ctor (ord53:0x08e7; 0x8ef vt) [0x0617,0x06a2) · fn12 dtor [0x06a2,0x06fb) | gap-noted | header; `SZ_8EF` |
+| PV fn13 relay (ord44:0x2c2b) [0x06fb,0x072f) · fn14 CHK [0x072f,0x074b) | gap-noted | header; `RollSys::ord44_vt2c2b` import |
+| PV fn15 THE BUFFER CTOR [0x074b,0x081b) (ord52:0x025c; Ord53Vt3 0x0763 ord53:0x08d7; Concat34/Xfer34; ord1:0x47c9 fill; the 0x4b/0x22 consts; 0x8df vt [0x08d7,0x0a00)) | gap-noted | header = THE 0x8df-CLASS VTABLE row; `SZ_8DF`/`VT_08D7` |
+| PV fn16 dtor (ord53:0x08d7; Cmp34; ord52:0x0325; Delete1) [0x081b,0x0888) · fn16b relay (ord44:0x2a92) [0x0888,0x08bf) · fn17b CHK [0x08bf,0x08d7) | gap-noted | header; `RollSys::ord44_vt2a92` import |
+| PV fn17-19 TRIO (cell 0x38cc, ax = ord53:0x09b8) | constants | `TRIO_PV_2` |
+| PV fn20 ctor (New 0x54) [0x0c14,0x0cb2) | **ported** | `roll::ord53_ctor20` — the 0x0c2c (ord53:0x13f7) + 0x0c50/0x0c5c (ord53:0x1676) THREE-RELAY shape around Ord21Find (ord21:0x1884 0x0c3c), Assign34(0L,0L) 0x0c6c (ord34:0x0fa8); the 0x54/0x56/0x57 fields + cell 0x167e refs header-pinned |
+| PV fn21 dtor (Ord53Relay ×2; Cmp34; Ord21Rel 0x0cd8 ord21:0x18fa; Delete1) [0x0cb2,0x0d2e) | gap-noted | header |
+| PV fn22 ctor2 (Ord21Add 0x0d6e ord21:0x1962; Xfer34; the 0x54..0x2c sweep) [0x0d52,0x0e3c) | gap-noted | header |
+| PV fn23 THE STRING BUILDER [0x0eb8,0x10a5) 493 B (Assign34b 0x0ee2 ord34:0x1486; Ord34Mid 0x0f2a ord34:0x11fd; Cmp34 ×3; cell 0x3cd5) | gap-noted | header |
+| PV fn24 THE LITERAL CTOR [0x110b,0x1175) (Ord34Tail 0x1125 ord34:0x1a28; StrLit1 0x1139 ord1:0x2bdf; cell 0x3cd7) | gap-noted | header |
+| PV fn25 THE WORLD LINK [0x129f,0x13c0) 289 B (New ×2; Ord52Init 0x12b9 ord52:0x13ec; Ord44Set 0x12c5/0x12f1 ord44:0x0eec; the [0x4f50]/[0x4f52] pair) · fn25b relay (ord44:0x2a92, 0x3d) [0x13c0,0x13f7) · fn26 CHK [0x13f7,0x140f) | gap-noted | header; `RollSys::{ord52_init, ord44_set0eec}` imports |
+| PV fn27 ctor3 (Ord21Find; Ord53Relay ×2; Concat34; ord1:0x47c9; StrCtor 0x14e5 ord1:0x2c65; cells 0x38cc/0x3cec) [0x1449,0x151c) | gap-noted | header |
+| PV fn31-33 TRIO (cell 0x3cfc — THE SHARED CELL, ax = ord53:0x16ea) | constants | `TRIO_PV_3` (cell = `EH_CELL_SHARED_PV_PW`) |
+| PV fn34 ctor (Ord7Base 0x195a ord7:0x025c; Ord53Vt4 0x196c ord53:0x1cbb) [0x1946,0x19b9) · fn35 dtor (Ord7Rel 0x198f ord7:0x0303; Delete1) [0x19b9,0x1a12) | gap-noted | header; `VT_1CBB` |
+| PV fn36 THE CELL WRITER [0x1a2e,0x1b08) | **ported** | `roll::ord53_cell36` — trio-first (0x1a44, cell 0x3cfc), Concat34 → Ord42Put (0x1a54, ord42:0x3df9) → Xfer34 ×2; the [0x2c8c]/[0x2c8e] singleton stores header-pinned [VERIFY] (machine cells `single_2c8c/2c8e`) |
+| PV fn37 CHK [0x1b51,0x1b66) · fn38 THE TAIL ENGINE [0x1b8c,0x1cb1) 293 B (Ord7Get 0x1ba4 ord7:0x0635; Ord34Mid 0x1bb8 ord34:0x1790; Ord7Get2 0x1bcc; Ord42Put2 0x1bdc ord42:0x3205; Ord43Ping 0x1bea ord43:0x08ce) | gap-noted | header; the imports carry the cites |
+| *PW025C* fn0-2 TRIO (cell 0x3cfc — SHARED WITH ORD53) | constants | `EH_CELL_SHARED_PV_PW` + `TRIO_ARGS` |
+| PW fn3 THE ERROR ENGINE [0x025c,0x05c3) TRUE 871 B (the 0x2c-class message-table walker, the of:je 0f 84 1a 03 anchor @0x290, the 0x1e..0x5a sweep) | **ported** | `roll::ord54_engine3` — the decomp stub (comment-only body); the walker/string law header-pinned [VERIFY] |
+| PW fn4 the second engine [0x05c3,0x06d2) (of:je @0x5e3) · fn5 [0x06d2,0x074d) · fn6/fn7 the init trio [0x074d,0x085d) (the 0x10/0x14/0x18/0x1c slots, the ord12/ord7 targets) | gap-noted | header |
+| PW fn8 THE FILL [0x085d,0x0930) (the 7-arg message compose — fn30's sibling) | gap-noted | header |
+| PW fn9 CHK twin (=ord29@0x19e3) [0x0930,0x0947) · fn10 the 0x9a6 relay [0x0947,0x096d) · fn11 CHK twin (=ord29@0x105e) [0x096d,0x0998) | gap-noted | header |
+| PW fn12 THE WARN [0x09b4,0x0a20) · fn13 helper [0x0a20,0x0a66) · fn14 CHK twin (=ord29@0x10ae) [0x0a66,0x0aa4) · fn15 CHK (36-placement) [0x0aa4,0x0ab9) · fn16 helper [0x0ab9,0x0b11) | gap-noted | header (the throw-path cites 0x09b4/0x0a20/0x0ab9 = `EH_THROW_PATHS`) |
+| PW fn17 [0x0b11,0x0b36) · fn18 [0x0b36,0x0ba0) · fn19 [0x0ba0,0x0bc5) · fn20 the 0x0c0d Warn [0x0bc5,0x0c0d) | gap-noted | header (census correction row) |
+| PW fn21 THE WARN [0x0c0d,0x0c38) (cited at PO1D87: `ord54:0x0c0d`) | **ported** | `roll::ord54_warn21` — the decomp stub |
+| PW fn22 [0x0c38,0x0c60) (cited `ord54:0x0c38`) · fn23 [0x0c60,0x0c9d) | gap-noted | header |
+| PW fn24 THE GET [0x0c9d,0x0ccf) (cited at PQ0E6E/PO1D87: `ord54:0x0c9d`) | **ported** | `roll::ord54_get24` — the decomp stub (0 sentinel); the [0x0ccf,0x0d00) 49-B table (2b39f200 11 fx) gap-noted |
+| PW fn25 [0x0d00,0x0d36) (decomp FUN_11a8_0d00) · fn26 [0x0d36,0x0d9c) · fn27 [0x0d9c,0x0e02) · fn28 [0x0e02,0x0e5b) · fn29 [0x0e5b,0x0ea8) (the FUN_11a8_* decomp farm) | gap-noted | header |
+| PW fn30 THE ERRFILL [0x0ea8,0x0eeb) (cited `ord54:0x0eeb add sp,4` — the 7-arg word compose) | **ported** | `roll::ord54_fill30` — the decomp stub (the a/b/c/d/e/f words; the compose lands in the object's 0x24..0x3a band [VERIFY]) |
+| PW fn31 ERRFILL-2 [0x0eeb,0x0f2e) · fn32 ERRFILL-3 [0x0f2e,0x0f71) (the 0x0f2e add-sp-4 form cited at OY0D16/PN1094) | gap-noted | header; the cites = `EH_THROW_PATHS` rows |
+| *PS0000* fn0 `EhRegister55` [0x0000,0x005f) 95 B FRAMELESS (the registration-record builder; the ss:[0x14] chain walk 0x0053-0x005d) | **ported** | `roll::eh_register55` — the decomp returns the null record; the builder law header-pinned [VERIFY]; the chain root = machine `g_eh_root` (cell `SS_14`) |
+| PS fn5 `EhRelease55Public` [0x030b,0x0363) (the ord55:0x030b cited in NE0280/OW061A; the [bp+6] pair; the record unlink) | **ported** | `roll::eh_release55_public` — the decomp stub |
+| PS fn32 THE THROW [0x1518,0x18c9) 945 B (fn25 0x0994 probe; fn28 0x14fa phase; ten ord1:0x14db; the catch-block scan) | gap-noted | header; `RollSys::rtl_mem` import |
+| PS fn34 `Throw55Public` [0x18c9,0x1921) (cited at every ord46-50 throw path: `ord55:0x18c9 add sp,0x1a` — the 13-word frame) | **ported** | `roll::throw55_public` — the decomp stub |
+| PS fn36 `EhCatch55` [0x1adf,0x1ebe) 991 B (the push-all entry `50-57 1e 06 8b ec 81 ec`; ord1:0x0e00 ×2 frame restore) | **ported** | `roll::eh_catch55` — the decomp stub |
+| PS fn44 the type-match walker [0x2296,0x2540) 682 B (ord1:0x0e4e + ord1:0x0e00 ×2) · fn48 THE UNWIND [0x2839,0x2bf7) 958 B (five ord1:0x14db phases; the destructor-chain walker — fn0's ss:[0x14] ladder consumer) · fn62 near-form helper [0x3890,0x3ad3) 579 B | gap-noted | header anchor-map rows |
+| PS fn1-4/6-31/33/35/37-43/45-47/49-61/63-68 + the 20 inter-fn data runs (the cls3 prologue family `45 55 8b ec` + `c9 4d cb`; the near `55 8b ec` forms; the 5-B tail stubs 0x19d6/0x1ada; fn11-15 "all five pair with ord56:0x0000/0x0304" = the `PT0000` gid 0x11b8 virtual-unwind pair) | gap-noted | the header census rows (spans + md5s); THE BCRTL8 CUTOVER note — the segment renders from the staged RTL8 COMMON16 source set |
+
+Reconciled owners: the `Ord50*` externs = band gid 0x1188 ord 50 (Src2Core
+lane, `core.rs`); the `Ord40/44` pair cells = the `actor::WORLD_PAIR`
+datum (same literal 0x4f52_4f50); the PV025C twin = `crate::actor`
+(round-49 typed view). `PW025C`/`PS0000` declare `Chkstk1`/`TrioReg55`/
+`Rtl*` as their whole import surface — the trait carries them cited.
+
+Gates (this round's own): `tests/roll.rs` 16 gates over the recording
+`RollSys` mock — the 0x416/0x9af/0xc7c/0x54 ctor allocation sizes and
+ctor order (incl. the SHARED CTOR SITE edge `new1(0x9af)` →
+`ord52_ctor3` → `ord53_vt`), the scene-driver 5-call ord50 ladder, the
+list builder's node-threading law (the Ord24Node fetch IS the Ord5Set
+cell), the pair driver's DGROUP clears, the cell loader's trio-first +
+mode-2 close + NEW-cell handle threading (the ctor artifact), the
+relay/relay9 get→stamp orders, the scene pair's packed world pair (the
+machine cell, re-seed tested), the 0x54 ctor's THREE-RELAY sandwich, the
+cell writer's shared-cell trio, the throw-support quiet law + the GET's
+0 sentinel, the `EH_THROW_PATHS` nine-cite map (PO1D87/PQ0E6E/OY0D16/
+PN1094 cites), the EH public face's null-record law + ss:[0x14], and the
+sibling-family datum (three gids @ 0x025c, one trio stamp
+0x002a/0x0104/0x01c3, the 0x3cfc cell-sharing pair, the quartet sizes).
+Module verified standalone (shim host crate) while the core/command lanes
+land; workspace gates re-run on integration.
+
+Files: `crates/hwh-logic/src/roll.rs` (NEW, ~730 ln),
+`crates/hwh-logic/src/lib.rs` (`pub mod roll;`), `crates/hwh-logic/tests/roll.rs` (NEW).
+Not committed (the orchestrator integrates).
+
+### Round 58 — src2 wave 3: the command band (0x1188) (`hwh-logic::command`, command.rs, 1322 ln)
+
+Band MAIN16 0x1188 = export ord 50 = THE WORLD-HANDLE / THE COMMAND FARM:
+`PP0334` (ctor/dtor/setters + the farm prototype `cmd7`), `PQ0E6E` (the 31
+literal handler bodies fn8..fn39 + relays + selects), `PO1D87` (the segment
+tail fn40..fn44 + the [0x2356] dispatch-residue RUN = 41 words = ordinals
+4..44 — the port's `DISPATCH` law, word for word). Seam: `CommandSys` (the
+C's extern table across seg4/10/12/16/17/29/37/40/42/47/48/49/51/54/55 +
+the [0x4f0c] APIV slots 0x324/0x328/0x338), `World` (the 0x100-byte flat
+word store — every C address expression lands verbatim, `this->[si*2+0x34]`
+included), the `Obj::World` arm on `actor::Heap`, and the shared
+`textlist::Tally` (ss:[0x10] gInstCount) for the dtor's seven-pair ladder.
+
+| src2 function (module, gid/ord/offset) | Port symbol | Notes |
+|---|---|---|
+| 0x1188 fns 0-2 trio twins @ 0x0000/0x002a/0x0104 (PP0334 BYTE-IDENTITY: cell 0x2e8c, ax = ord50:0x0000, bx = 0x002a/0x0104/0x01c3) | represented — `trio_reg55` in `ctor3`/`dtor4` | the EH trio registration rides the ctor 0x0348 / dtor 0x07b0 call sites; the twin bodies are unrendered (the BYTE-IDENTITY row + the round-60 quartet datum 0x002a/0x0104/0x01c3 are the evidence) |
+| 0x1188 `PP0334` fn3 world ctor @ 0x0334 (TRUE 914 B, EH cell 0x2e8c, ax = ord50:0x0000, bx = 0x02be) | `command::ctor3` | trio 0x0348; `New(0x100)` 0x034a (the modeled heap slot, [World] stamped over it); ord48Base 0x035c; the vt stamp 0x2378 (the VTABLE RUN tail table); ord37Init 0x0372 / ord4Init 0x0388 / ord16Init 0x039e — the rendered chain verbatim; GAP: the sub-ctor chain [0x0579,0x06c6) (the ord10/12/13/17/23/29/40/47 init chain, ~20 sub-objects at +0x10..0xfe) unrendered [VERIFY] |
+| 0x1188 `PP0334` fn4 world dtor @ 0x079e (652 B, args 0x0728) | `command::dtor4` | trio 0x07b0; the vt RESET 0x2380; the SEVEN (ehRelease55 + movzx + gInstCount += ax) pairs 0x07b8-0x08d0 — the sub-object release ladder over the +0x18..0x30 slots [VERIFY slots: the header pins the count, not the fields]; ord48Rel 0x08e2; GAP: the field sweep (header-pinned, unrendered) |
+| 0x1188 `PP0334` fn5 `set10` @ 0x0a2a (295 B) | `command::set10` | the 0x18..0x2a slot chain (the 5 far slots = 10 words); `Ord48Swap(this + i*2 + 0x18 - 0x18)` — the rendered address arithmetic verbatim; the callee is the 3-arg 0x1d80 form (fn8 0x0e88 pins add sp,6), `v` rides as `a` [VERIFY the swapW b-half word] |
+| 0x1188 `PP0334` fn6 `clear10` @ 0x0b51 (231 B) | `command::clear10` | the same slots via ord48:0x1d4a, the clear form; `this + i*2` |
+| 0x1188 `PP0334` fn7 `cmd7` @ 0x0c38 (356 B) — THE COMMAND FARM PROTOTYPE | `command::cmd7` (+ `farm_chk`/`farm_tail` — the `FARMCHK`/`FARMTAIL` macro law) | "the ~35 handler siblings 0x0d9c..0x1d87 are THIS body with one cell + two call-slot variances each" (the RP0667 law): head cell 0x2f08; the seven-word prototype call 0x0df5 (push law `si,a,b,i,mode,[this+0x1e],[this+0x1c]` — the [this+0x1c] pair IS the o37 far slot's (seg,off) words; the far-return slot rides the remaining 0xe words [VERIFY ABI]); `cell += ax` 0x0e05; `Ord40Get([this+8])` 0x0e15; the 0x0e1c/0x0e21 pair-cmp rides as the rendering's null arm [VERIFY]; `Ord4Cmd` 0x0e39 + `+= ax`; the tail dtor 0x0e53 UNCONDITIONAL |
+| 0x1188 `PQ0E6E` fn8 `register8` @ 0x0e6e (403 B) | `command::register8` | the 13-slot register sweep: the o48:1d80 head on `this+8` (a, b ride), the o51:03fc probe, the o16/o37/o4/o29/o47/o54 slot ladder ×2 — EVERY call rides `[this+0x14]` (0x0ea7..0x0fc5), the `[0x16]==1` sync arm 0x0fe2 (o42:0x3502), the o40:1f09 tail 0x0ff5 unconditional |
+| 0x1188 `PQ0E6E` fn9 `watch9` @ 0x1001 (139 B) | `command::watch9` | the Ord40Get2(TBL 8)/Ord12Q/Ord49Q chain 0x101e-0x1046, `v = word(r+0x15)` 0x1057, APIV slot 0x338 (`s338(v, w)`) 0x106b, the 0x2f52 stamp 0x107d — the C's SSA locals ride the call chain |
+| 0x1188 `PQ0E6E` fn10 `view10` @ 0x108c (135 B) | `command::view10` | the o17:0785/08af/09d3 3-way dispatch on mode 0/1/2 (TBL 0x24; the args ride **(b, a)**), the o10:12cd(b, a) tail UNCONDITIONAL 0x1108 |
+| 0x1188 `PQ0E6E` fn11 `cmd11` @ 0x1113 (210 B) | `command::cmd11` | cells 0x2f6a/0x2f97; o37:10bd rides `(a.lo, a.hi, b.lo, si)` (b.hi NOT sent — verbatim) 0x116b; the o40 compare `r == b` 0x1193/0x1198 selects o4:130d `(b.lo, b.hi, si)` 0x11af |
+| 0x1188 `PQ0E6E` fn12/fn13 `bare12/13` @ 0x11e5/0x1220 (59 B) | `command::bare12`/`bare13` | the bare o37:1348/13a1 one-lcalls — NO cell ops, the `+= ax` ride only |
+| 0x1188 `PQ0E6E` fn14/fn15 `pick14/15` @ 0x125b/0x12a0 (69 B) | `command::pick14`/`pick15` | the o51:03fc/041f probe ALWAYS rides; the cell += only for `si != -1` (0x1275) |
+| 0x1188 `PQ0E6E` fn16 `cmd16` @ 0x12e5 (163 B) | `command::cmd16` | cells 0x2fb4/0x2fe1; the o37:098c + o4:0daa double ride (TBL 0x1c + TBL 0x20) |
+| 0x1188 `PQ0E6E` fn17 `drop17` @ 0x1388 (145 B) — the DEC-counter form | `command::drop17` | `cell--` 0x13a6; the `jg` SIGNED early return 0x13b3; the `jge`-skip `< 0` arm 0x13c8 → the 0x2ffe dtor (gated `TBL(8) != 0` 0x13d3) + `cell = 0` 0x13ea; the o40:1e2a release `(LONG)(int)si` sext 0x140c (gated 0x13f9) |
+| 0x1188 `PQ0E6E` fn18 `cmd18` @ 0x1419 (175 B) | `command::cmd18` | cells 0x302d/0x305a; the LONG arg rides as WORD HALVES (the owner-shapes class-4 law) — o37:0d84 + o4:0f2b both `(a.lo, a.hi, si)` |
+| 0x1188 `PQ0E6E` fn19 `cmd19` @ 0x14c8 (136 B) | `command::cmd19` | cells 0x3077/0x30a4; the o37 slot of the family is ABSENT from this sibling (the render's variance) — o4:1274 only |
+| 0x1188 `PQ0E6E` fn20 `qry20` @ 0x1550 (263 B) — the APIV double-query form | `command::qry20` | the o29:1a6d guard on `obj+4 <= 0` (SIGNED) 0x156a; the 40/12/49 chain (r 0x1589, h = obj+8 0x159a, q 0x15a9, w 0x15bd, v = obj+0x15 0x15ce); APIV slot 0x324 `s324(h, w, v)` 0x15e8 → stamp 0x310a; slot 0x328 `s328(v, w)` 0x160c → stamp 0x312a; `cell(di) = 1` 0x162c; the 0x313d tail on the DEAD test 0x163b (the cell was just set 1 — verbatim) |
+| 0x1188 `PQ0E6E` fn21 `cmd21` @ 0x1657 (208 B) | `command::cmd21` | cells 0x315a/0x3187; the BYTE arg rides push ax (the header law) — the o29:10ec / o54:0ab9 / o4:196a triple shares it |
+| 0x1188 `PQ0E6E` fn22..fn27 `cmd22..cmd27` @ 0x1717..0x19b5 (133-148 B family) | `command::cmd22..cmd27` | the o37 one-lcall family (the header's census row): cells 0x31a4/0x31d1 (22, o37:189b), 0x31ee/0x321b (23, o37:194d), 0x3238/0x3265 (24, o54:0a20 halves), 0x3282/0x32af (25, o37:19c6), 0x32cc/0x32f9 (26, o16:063d), 0x3316/0x3343 (27, o37:1254 — the 18-B cell, TWO LONGs as halves, add sp,0x12 — the farm's widest) |
+| 0x1188 `PQ0E6E` fn28 `bare28` @ 0x1a5d (49 B) | `command::bare28` | the bare o37:1058 lcall `(a.lo, a.hi, b)` — NO cell ops |
+| 0x1188 `PQ0E6E` fn29 `cmd29` @ 0x1a8e (205 B) | `command::cmd29` | cells 0x3360/0x338d; o37:12bd (add sp,0xc) rides `*(WORD far *)&a` TWICE — the low half in both slots (0x1ae5, verbatim); the o40 compare `r == a` 0x1b0d/0x1b12 selects o4:166e `(di, si)` 0x1b24 |
+| 0x1188 `PQ0E6E` fn30..fn33 `cmd30..cmd33` @ 0x1b5c..0x1cf9 (136-142 B family) | `command::cmd30..cmd33` | cells 0x33aa/0x33d7, 0x33f4/0x3421, 0x343e/0x346b, 0x3488/0x34b5; callees o37:11f1 / 1194 / 1137 / 1ace; the halves law per the renders |
+| 0x1188 `PQ0E6E` fn34 `reset34` @ 0x1d87 (179 B; PO1D87 census fn40) | `command::reset34` | the slot walk o48:1dad(0x18) → o37:1ba1(0x1c) → o48:1dad(0x20/0x24/0x28/0x2c) → o54:0c0d(0x30) (the TBL render — slot VALUES ride), then the 0x1e2a/0x1e31 **0x40-cell clear loop** (0x34..0xb3) |
+| 0x1188 `PQ0E6E` fn35a/b `rel35a/rel35b` @ 0x1e3a/0x1e68 (46 B pair) | `command::rel35a`/`rel35b` | the o37:1996 / o54:0c9d relays (TBL 0x1c / TBL 0x30, (a, b) ride, add sp,8) |
+| 0x1188 `PQ0E6E` fn35c `fwd35` @ 0x1e96 (46 B; PO1D87 census fn43) | `command::fwd35` | the cs-forward to fn29 (0x1eba) — it IS `cmd29`; PO1D87's fn43 header ("relay43, the 0x10 cell read") is the same span, header-only |
+| 0x1188 `PQ0E6E` fn41(PQ label) `sel41` @ 0x1ec4 (71 B; the true census fn34) | `command::sel41` | the flag cs-select: `flag != 0` → fn32 (cs → 0x1c71) 0x1eed, else fn31 (cs → 0x1be9) 0x1f00 — the sibling bodies ride whole (cells 0x343e/0x346b, 0x33f4/0x3421) |
+| 0x1188 `PQ0E6E` fn36/fn37 `cmd36/cmd37` @ 0x1f1e/0x1fc3 (165 B pair; offsets from the pair's pinned size [VERIFY rows]) | `command::cmd36`/`cmd37` | cells 0x34d2/0x34ff, 0x351c/0x3549; the o40 compare `r == a` (0x1f5e/0x1f63) selects o4:17bc / o4:16b2 — the o37 arm of the family is ABSENT (both siblings) |
+| 0x1188 `PQ0E6E` fn38 `cmd38` @ 0x2055 (208 B) | `command::cmd38` | cells 0x3566/0x3593; the TRIPLE: o37:1ebc + o47:0f8f(TBL 0x2c) + o4:187e |
+| 0x1188 `PQ0E6E` fn39 `cmd39` @ 0x2125 (175 B) | `command::cmd39` | cells 0x35b0/0x35dd; o37:1f74 + o4:190b |
+| 0x1188 GAP census fn39 (offset unrendered; the 6th fn of the [0x1d87,0x21d4) block, `DISPATCH` ord 39 row) | GAP-noted | the header census pins six fns 34..39 between fn33 and fn40; five render (sel41/cmd36/cmd37/cmd38/cmd39); the sixth's offset + body are unpinned |
+| 0x1188 `PO1D87` fn40 `reset40` @ [0x1d87,0x1e3a) | `command::reset40` — RECONCILED twin | the same 179-B span as `reset34`, PO1D87's P1-roll render: the Ord48Swap ADDRESS form 0x1d9b (`(char far *)this + 0x18/0x1c/0x20/0x24/0x28`; the header's `[this+0x18..0x2a]` word walk = the five far slots seen as ten words) + Ord37Swap 0x1db9 (ord37:0x1ba1) + Ord54Warn 0x1e17 (ord54:0x0c0d); the render variance (slot address vs slot value) is pinned, both bodies ported |
+| 0x1188 `PO1D87` fn41/fn42 `relay41/relay42` @ [0x1e3a,0x1e96) | `command::relay41`/`relay42` — RECONCILED twins | `return Ord37Get(p)` 0x1e4c / `Ord54Get(p)` 0x1e7e — the same 46-B spans as `rel35a/rel35b`, the address render (ord37:0x1996 / ord54:0x0c9d are the same callees) |
+| 0x1188 `PO1D87` fn43 @ [0x1e96,0x1ec4) 46 B | GAP row → `command::fwd35` represents the span | header-only ("relay43, the 0x10 cell read"); the PQ R2 render of the same span is the fn29 cs-forward — the port carries the render, the 0x10-cell-read fact rides the doc |
+| 0x1188 `PO1D87` fn44 `mega44` @ [0x21d4,0x2356) TRUE 386 B — THE MEGA-RELAY | `command::mega44` | the 12-call chain, every cite the call offset: o29:1963 StrCtor(cell 0x2e8c) 0x21ec, o37:1e0f 0x21fc, o4:177a 0x2210, o29:1963 Dtor 0x2224, o37:20b1 0x2234, o4:2af1 0x2248, o16:0956 0x225c, o17:026f0 0x226a, o29:17f3 0x2278, o47:218a 0x2286, **ord50:0x2300 SELF-call** 0x2294 (the target rides INSIDE fn44's continuation span [0x2277,0x2356) — the re-entry contract on the trait arm), o54:05c3 0x22a2 |
+| 0x1188 RUN [0x2356,0x23a8) 82 B fx29 — the dispatch residue | `command::DISPATCH` (+ `Handler`, `DISPATCH_RUN`, `TRIO_OFFSETS`, `CTOR_OFFSET`) | 41 entry words = ordinals 4..44 = exactly the 41 ported fns (4 PP0334 + 32 PQ0E6E + 5 PO1D87); the trio 0-2 + ctor fn3 are the registration prologue ahead of the table; offsets as law, [VERIFY] rows: fn36/37 (size-pinned), ord 39 (unrendered) |
+| 0x1188 fns 0-2 + fn3 vt/descriptor RUN [0x025c,0x0334) 216 B bd3303c7 14 fx | documented | the registration data (the 82-B table's mate); no functions to port |
+
+Reconciled owners: `actor::Heap` carries the new `Obj::World(Box<World>)`
+arm + `world`/`world_mut` accessors (the Src2Core lane's typed
+`World0x100` view of the same 0x100 object lands alongside — the flat
+store owns the address arithmetic, offsets as law);
+`textlist::Tally` = the shared ss:[0x10] gInstCount cell (roster/textlist
+law, dtor4 is the command band's rider); the round-60 `roll` band's
+`Ord50*` externs ARE this band's handlers (the `EH_THROW_PATHS` PO1D87/
+PQ0E6E cites, the scene-driver 5-call ord50 ladder) — the same seg:fn
+pairs, one law, no duplication.
+
+Gates (this round's own): `tests/command.rs` 23 gates over the recording
+`CommandSys` mock — the 41-entry dispatch table (ordinals contiguous
+4..44, the 82-B RUN span, the spot rows dtor4/cmd7/register8/drop17/
+qry20/cmd29/reset34/relay43/mega44, the trio prologue, one fn per
+handler), the ctor ladder order + the 0x2378 stamp, the dtor's seven
+movzx refunds (100+28) + the 0x2380 reset, the set10/clear10 field
+address arithmetic, cmd7 BOTH arms (the five-call prototype ladder with
+the (w1e, w1c) = (off, seg) ride), the 16-call register sweep + the
+sync/quiet arms, the view10 three arms + the (b, a) law, drop17's signed
+ladder (four cases incl. the 0xffff sext), the FARMCELL stride + `+= ax`
+wrap law, the head/tail macro arithmetic both ways, the pick guard, the
+WORD-halves rides (1254 two-LONG, 12bd low-low-twice, 10bd/130d with the
+r==b arm), the bare bodies, qry20's full 11-call double query + stamps +
+the dead test + the guard arm, watch9's chain + the 0x2f52 stamp, the
+reset slot walk + the 0x40-cell clear + the twin render, the relay pair
+both renders, the fwd35 cs-forward, the sel41 flag select + sibling
+tails, the family cells (30/36/38/39), mega44's twelve calls on the
+0x2e8c trio, cmd21's BYTE push ax, the cmd18/19 prototype shape.
+
+### Round 62 — the roster band's model gates (`hwh-logic::roster`, `tests/roster_models.rs`)
+
+22 gates over a recording `RosterSys` mock emitted mechanically from the
+trait signatures (the round-52 recorder idiom: every extern pushes ONE
+canonical `name(args)` line, stages its `out_*` far out-arg AFTER the record
+— so the log shows the argument the C passed, not the value written back —
+and hands out its own scripted FIFO value, making each gate's FIFO the
+resource file it replays). The DGROUP 0x10 cell lives once on the mock, so
+the gates assert BOTH views: the packed LONG the port threads as `&mut Tally`
+and the extern ladder (`add_tally`/`tally`).
+
+| Gate (offset cite) | Law locked | Port symbols |
+| --- | --- | --- |
+| `cast_new_adopts_both_lists_appends_the_fmt_space_and_prices_ginstcount_last` (EC1354 fn13 0x1354) | 0x1367 `FarAlloc(0x64)` → 0x1388 `CastCount` → 0x139f `CastInit(this, 0x11, n)` → 0x13c4/0x13d6 the two `TextListInit`s → 0x13ec the NAME ADOPT → the 0x1413 space-skip (`fmt_bytes(0x1e40)` + `EntryQuery` + `EntryRelease(…, 2)` @ 0x01471) → 0x1491 the LINE ADOPT → +0x41 = 0 (0x014e8) → `gInstCount += 1` LAST (0x014ed); the ctor prices 4 on the LONG (3 × `TextListInit` + the +1) and ONE extern write | `cast_new`, `CASTREC_CB`, `CAST_TAG`, `CAST_VT0`, `CAST_VT18`, `DG_FMT_SPACE` |
+| `cast_new_skips_the_fmt_append_only_when_the_name_already_ends_in_a_space` | 0x1413..0x142c reads the byte at COUNT−1 through the slot-4 vcall — the author's own trailing space skips the append, the empty list's count−1 read yields 0 so the append runs | `cast_new`, `list_byte`, `list_count` |
+| `cast_new_clamps_the_line_at_30_entries_and_purges_the_length` | 0x14a5..0x14d3 THE CLAMP is `> 0x1e`: byte 30 becomes the terminator and `DynListPurge` (SyncLen) re-derives the count; exactly 30 entries ride over untouched | `cast_new`, `CAST_LINE_CLAMP`, `list_set_byte` |
+| `cast_new_null_alloc_prices_the_tally_inc_and_calls_nothing_else` | the 0x1367 null arm returns 0, the 0x014ed inc prices ALL paths, nothing else runs | `cast_new` |
+| `cast_free_decrements_first_releases_line_then_name_then_drops_and_frees` (fn14 0x14f1) | 0x14f6 `--gInstCount` BEFORE the 0x14fc null test; 0x1546 `DynListDtor(+0x54, 2)` THEN 0x155a `DynListDtor(+0x44, 2)` (reverse completion); 0x156e `CastDrop(p, 0)` — 0, not `flag`; 0x1584 the bit-1 `FarFree` | `cast_free` |
+| `cast_dup_slot_arm_is_the_source_itself_and_binds_the_two_adopts` + `cast_dup_alloc_arm_runs_the_ctor_off_its_own_lists_then_refunds_0x15` (fn15 0x1519) | 0x01630 the slot IS the record (no alloc, no ctor, no refund) then 0x01649 `CastBind` + the 0x1651/0x167e adopts (the adopt law is the last word); 0x015df the new-expression arm runs the FULL ctor off `this`'s own +0x44/+0x54 (0x01613) and prices its +1 BEFORE the 0x01628 `gInstCount -= 0x15` — the cell sees +1 (fn13) +1 (ctor) −0x15 | `cast_dup`, `entry_adopt` |
+| `cast_field_set_appends_into_the_source_then_the_base_then_releases` (fn16 0x156d) | 0x01728 `EntryQuery(src+0x44, &l1)` BEFORE 0x01744 `EntryQuery(p, &l1)` (the record IS-A text list) → 0x0176b `EntryRelease(p, 2)` → 0x01778 the local-cell price `+0` on the LONG; the append's len law `+4 += src->+4` (0x14e8) then Grow34's `len = Len1(h)` (0x01467) re-derives the count from the NUL-terminated buffer — the ctor's phantom space byte is priced out | `cast_field_set`, `TextList::entry_query` |
+| `cast_text_load_fetches_name_then_line_and_pushes_the_line_first_into_recfmt` (ED1814 fn17 0x1814) | 0x0183b `DynListFetch(+0x44)` FIRST then 0x01853 `(+0x54)`; 0x01861 `RecFmt(ds:0x1e42, 0x11, LINE, NAME)` — THE LINE IS PUSHED FIRST; per object 0x01896..0x01913 `tally += ObjDrop` THEN the armed `RecDelete`; 0x0195d `TLBuf(fmt)` adopts, 0x01975 `EntryQuery(self, &l1)` lands in the record's OWN base, 0x0199c `EntryRelease(self, 2)`, 0x019a9 `tally += 4`; the return is the `fh` | `cast_text_load`, `DG_FMT_TEXT`, `FMT_CB` |
+| `cast_text_load_reports_the_1a05_error_pair_when_the_format_fails` | 0x01920 `fh == −1` → the (ds:0x1a05, …, 0x1bbf) pair AFTER both drop/delete pairs, and the adopt/release/+4 tail still runs on the failure arm | `cast_text_load`, `LIT_1A05`, `err_pair` |
+| `cast_import_block_moves_both_templates_in_order_then_scans_the_key` + `cast_import_reports_19d1_when_the_scan_finds_other_than_three_fields` (EG1CA2 fn25 0x1ca2) | 0x01cc8 alloc → 0x01cee `CastInit` → 0x01d20/0x01d35 the inits → 0x01d3d..0x01d5c THE BLOCK MOVES, template A (`ds:0x1e00`) before B (`ds:0x1e20`), 31 bytes each → 0x01d84 `ScanFields(rec+8, ds:0x1e52, &out, &r1, &r2)`; `nf != 3` → 0x01dac the (ds:0x19d1, …) pair and the arms CONTINUE; per arm 0x01dd7/0x01ea7 init → adopt → release → RE-FETCH → re-adopt (THE NORMALIZE-THEN-REFETCH LAW: the refetch wins) → `ObjDrop`/ladder/armed `RecDelete`; 0x01f67 +0x41 = 0 and 0x01f6f the +1 on ALL paths | `cast_import`, `import_arm`, `copy_rec31`, `DG_TMPL_A`, `DG_TMPL_B`, `DG_FMT_IMPORT`, `LIT_19D1` |
+| `cache_load_walks_the_tag_builds_the_17_word_record_scene_arm_and_dances_the_gcache` (EB0B10 fn09 0x0b10) | THE WHOLE LOADER 0x0b60 → 0x0fc3: the FAR66 `SceneRecHandle` → 0x0b77 `RecSeek(&hi, &pos)` (the hi slot first) → the window ladder (`wrapped = 1`, flag 1, `hi = pos + 0x1d`) → 0x0bc4 `RecRead` → 0x0bff `RecFind(handle, pos + i)` → `RecType` → `size10` → `FarAllocW(n + 1)` → THE 17-WORD `Rec34` BUILD in the target's scrambled store order (field 12 LAST) → 0x0cd0 `RecCtor` → the slot-0x14 `assign14` on the staged buffer → the string into `l1` → the FIRST buffer's `FarFree` → 0x0d6c `ThingRefAdd` → `FarAllocW(n + 1)` → `ThingStrCopy` → the line into `l2` (the 1996 leak: that buffer is never freed) → 0x0e91 `RecIsEmpty` → the `flags != 0` arm 0x0ea5 `SceneObj(0xd2, flags)` with the IN-ARM 0x0ed2 −7 → the gCache dance 0x0f34..0x0fb4 → the scope-end dtors `l2` THEN `l1` → the return IS `gCache` | `cache_load`, `Rec34::template`, `REC34_ORDER`, `FL_SIZE`, `TAG_SCENE`, `TALLY_SCENE` |
+| `cache_load_thingref_arm_needs_zero_flags_and_refunds_0xb_in_arm` | `flags == 0` → 0x0eea the 0x36 `ThingRefObj(0xd1, &l1, &l2, flags)` (BOTH lists adopted, l1 first) with the IN-ARM 0x0f20 −0xb; a `RecFind` miss → 0x0e29 `MsgSend29(ds:0x1dec)`; `pos == hi` → flag 2; an untyped found record → flag 4 + `done` with no strings appended; the LONG carries the refund plus the gCache `ObjDrop` ladder | `cache_load`, `TAG_THINGREF`, `TALLY_THINGREF`, `FL_SEEK2`, `FL_TYPE`, `FL_EMPTY`, `DG_MSGDEC` |
+| `cache_load_terminates_on_nul_cr_lf_and_the_0x1e_entry_window` | 0x0bf3 the tag compare is the SIGNED char widened to WORD (0xfa only) — a plain byte takes the `EntryAddCh`-into-`l2`-THEN-`l1` arm (0x0e37/0x0e41); the walk ends on 0x1e entries, NUL, CR (0xd), LF (0xa) and the byte at index 0x1e is never read | `cache_load`, `REC_CB`, `REC_CR`, `REC_LF`, `entry_add_ch` |
+| `cast_sub_new_inits_the_header_allocs_the_cell_block_then_prices_the_tally` + `cast_sub_free_decrements_first_then_frees_the_block_then_releases_the_header` (HH025C fns 29/27) | 0x1a8a `ListInit33` BEFORE the 0x1a90 {0x1978, sel} store → 0x1aa8 `HAlloc1(n*16 + 4)` (the +4 block header) → 0x1ac1 `HInit1(h, 0x10, n, 0x215, ds:0x348)` → +8 = h → 0x1b1c +1; the null block → 0x1b0f the ds:0x2285 assert and the +1 STILL runs. The dtor: 0x1b39 `--tally` FIRST, 0x1b60 `HFree1(h, 6, 0x10, 0, 0x1d, ds:0x235)`, 0x1b6c `Release51(p, flag)`, the 0x1b79 bit-1 `FarFree` OUTSIDE the null test (the null arm frees the null pointer) | `cast_sub_new`, `cast_sub_free`, `SUBCELL_VT`, `HINIT_ESIZE`, `HINIT_TAG`, `HFREE_TAIL`, `LIT_9348`, `LIT_9235`, `DG_ASSERT_2285` |
+| `cast_cell_get_asserts_while_in_range_and_walks_the_16_byte_stride` (fn28 0x1aab) | THE CELL-STRIDE LAW: the 66-`ja` form asserts on `count > idx`, so all five in-range indices trip `ErrAssert29(ds:0x2294)` (0x1ac9) while the walk's 6th index reads no cell and asserts nothing; the cell is `*(es:bx+8) + idx<<4` | `cast_cell_get`, `CELL_STRIDE`, `DG_ASSERT_2294` |
+| `cast_list_new_allocs_the_roster_and_builds_the_five_wells_between_the_row_list_steps` + `cast_list_free_walks_the_five_wells_by_stride_then_the_row_list_then_the_releases` (HH025C fns 03/04) | 0x0274 `FarAlloc(0x37)` → 0x0288 `CastClear19(+0x27)` → 0x0296 the {0x1990} vt → 0x02a4 THE FIVE WELLS `CastSubNew(+0x17, 5L)` — its list-init/halloc/hinit/+1 ladder nested BETWEEN the row list's clear and its init → 0x02b9 `ListNew33(+0x27, 5L)` → 0x02cb +0x23 = 0x80 → 0x02d7 +0x15 = 0 → 0x02e0 +1. The dtor: 0x0307 −1 → the 0x0312 null test → the `di < 5` walk (0x0328..0x0356) releasing each WELL by its stride address (base + idx<<4) → 0x035f the row list's slot-0 → 0x0377 `ListRelease33(+0x27, 2)` → 0x038b `CastSubRelease(+0x17, 2)` → 0x039f `CastRelease19(+0x27, 0)` → 0x03b5 the bit-1 free; the LONG nets −2 | `cast_list_new`, `cast_list_free`, `CASTLIST_CB`, `CASTLIST_VT`, `CAST_CELLS`, `CASTLIST_FLAGS`, `CASTLIST_W15` |
+| `script_id_get_and_put_key_kind_four_on_the_script_window_handle_read_first` (HI03CC fns 05/06) | 0x03e8 `ScriptGet6(4, ScriptH)` / 0x041b `ScriptPut6(4, w, ScriptH)` at the [0x4f48] APIV cell — the handle cell is READ FIRST on BOTH arms (the script pane's data-side contract) | `script_id_get`, `script_id_put`, `SCRIPT_KIND`, `DG_SCRIPT_H` |
+| `cast_dump_flushes_the_head_each_row_by_the_end_law_then_the_tail` (HO0978 fn14 0x0978) | the animation-selection screen: 0x0992 the `[0x4f0c]+0x54c` flush slot gets the ds:0x2220 head; the row walk `count > r` fetches each row record (`ListFetch24b(cast+0x27, r)`, 0x09ba — a FRESH vtable read per row) and flushes `(rec+4, rec+8 + rec+4 − 1, rec+8, r, ds:0x2229)` = (len, END, start, index) at 0x09f8; 0x0a1a closes with the ds:0x2252 tail; `count 0` still flushes the head/tail pair | `cast_dump`, `picker_rows`, `PickerRow`, `FLUSH_SLOT`, `DG_DUMP_A`, `DG_DUMP_B`, `DG_DUMP_C` |
+
+The GUI seam stayed concrete (no invented abstraction): the script pane's
+laws ride the existing `hwh-editor-gui` `--nogui` round-trips plus
+`hwh-editor::doc`'s `write_facing_op` coverage; the `ScriptIdGet`/`ScriptIdPut`
+pair above is that pane's data-side contract, pinned through the trait.
+
+### Round 53 — src2 wave 3: the engine core (band 0x10d0) (`hwh-logic::core`, core.rs, 2022 ln)
+
+MAIN16 seg 27, gid 0x10d0 — the pose/verb menu family the editor drives:
+33 modules (5128 lines), 29 unique functions + the four method tables
+(the Z-triples GA0048/GA04C4/GD0E90 are byte-identical renders; MEI1380
+is the census monolith, MEI1380A/B the cutover split; MCI0CC2 rides
+GC0CDA's include, GF1DCB rides GF1DA8's, MO1C36 rides FS1C99's — the
+`push cs; call near` TUs). Seam: `CoreSys` (the C's extern table across
+segs 1/5/7/9/12/24/28/29/34/40/44/45/48/54/55 + the APIVTBL slots
+ds:[0x4f0c] + the node's own +0x23 method slot); the DGROUP 0x10 live
+count is `Machine::inst_count`; the heap objects ride the `actor` model
+types (five new `Obj` variants: MenuNode/MenuEntry16/Pose26/PoseNode/PoseRec).
+
+| src2 function (module, offset) | Port symbol | Notes |
+|---|---|---|
+| `MCI0CC2` `ColorIndex` @ 0x0cc2 | `core::color_index` | the bytes are `mov ax,2; retf` — 2, not the census's "get character by index"; the callers cwde-widen to the LONG colorIdx |
+| `G27B06D8` `MenuEntryCtor` @ 0x06d8 | `core::menu_entry_ctor` | alloc 0x4a, EntryBaseCtor(node, thing, 4, ColorIndex), the TWO stamp pairs (0x0ddc/+0, 0x0e38/+0x18, METHOD word first), w48 = extra, `inc ss:[0x10]` on EVERY arm (0x074a) |
+| `MNE075A` `MenuEntryFromItem` @ 0x075a | `core::menu_entry_from_item` | the thing rides item+0x44/+0x46, w48 item+0x48; the same stamp pairs; the tally rides every arm (GA04C4's near twin 0x08bb) |
+| `GB07E5` `MenuEntryDtor` @ 0x07e5 | `core::menu_entry_dtor` | `dec ss:[0x10]` FIRST (0x07fa, before the null test), the kill-stamp re-write, MenuCleanup9(node, 0), si&1 → FarFree |
+| `GB0BE1` `MenuEntryUnlink` @ 0x0be1 | `core::menu_entry_unlink` | PopupRemove45(VTB2 = ds:[0x4f50/0x4f52], thing, w48) — the SECOND table pointer, not the APIVTBL |
+| `GB0C18` `MenuEntryUnlinkHide` @ 0x0c18 | `core::menu_entry_unlink_hide` | the GB0BE1-identical block, then PopupHideThing44(vtbl, thing) — the thing pair ONLY (add sp,8) |
+| `MTC0C6A` `EntryMatches` @ 0x0c6a | `core::entry_matches` | EntryBoundedGet(thing LONG, w48); the compares are DWORDS (the re-read thing vs param_3, the index vs the return); WORD return |
+| `GC0CDA` `MenuEntryCreate` @ 0x0cda | `core::menu_entry_create` | MenuInit9(node, 4, ColorIndex); key = p2->[8] (66 dword); LookupFmt(ds:0x1f88, key, &outA, &outB, node+0x48); != 3 → the ErrBox54+ErrBox2 13-word block; thing = ThingFetch12(outA), dx→+0x46 FIRST; tally++ (the null path falls through) |
+| `GA0048` `MenuEntryInit1`/`InitList1`/`InitKey1` @ 0x0048/0x011a/0x01d9 | `core::menu_entry_init1`/`init_list1`/`init_key1` | the unit-1 Z-triple: obj = MenuEntry(src) → EntryQuery's dx:ax feeds EntryInit10 (the chained value crosses); TextListInit's `this` feeds Z1 as src (the hoisted-key block); the key-alias twin feeds KEY as the list, the dead middle param never read; `tally += 4` = the DEAD [bp-0x16] local |
+| `GA04C4` `MenuEntryInit2`/`InitList2`/`InitKey2` + `Dup` 0x0871/`Build` 0x0982/`Format` 0x0afa | `core::menu_entry_init2`/`init_list2`/`init_key2`, `menu_entry_dup`/`menu_entry_build`/`menu_entry_format` | unit 2 byte-identical; Dup: alloc+FromItem+`sub ss:[0x10],0xe` (NET −13, the band's only sub-constant), the branchless merge, MenuAssign9, the w48 copy; Build: the FOUR chained constructions + the newest-first release unwind, EntryInit10(node, &obj4); Format: FormatLabel(ds:0x1f76, 4, **src→+0x44→+0x15, src->[0x48]) double-les, −1 → ErrBox1+ErrBox2, TextListInit(&obj, &buf) |
+| `GD0E90` `MenuEntryInit3`/`InitList3`/`InitKey3` @ 0x0e90/0x0f62/0x1021 | `core::menu_entry_init3`/`init_list3`/`init_key3` | unit 3, byte-identical (registration cells only) |
+| `MEI1380B` `MenuEntryInit`/`InitList`/`InitWrap` @ 0x1380/0x1452/0x1511 | `core::menu_entry_init`/`init_list`/`init_wrap` | the Z-run trio; Z3 runs the ctor off KEY and COMMONS &obj ([bp-0x12]) as Z1's key — the ctor's dx:ax return feeds the near call; MEI1380 = the census monolith (one port, both cites) |
+| `GA025C` `PoseCreate` @ 0x025c (+ `PoseDestroy` 0x036c, `PoseReset1` 0x03d9, `PoseQuery99` 0x042f, `PoseNoop` 0x044a) | `core::pose_create`/`pose_destroy`/`pose_reset1`/`pose_query99`/`pose_noop` | the 0x26 node: PoseInit7(node, kind, 1, 2, −1), the 0x0467 stamp, +6 = 0xe/+8 = 0xd, TextListInit(node+0x16, 0L), the flag ladder bit order 1,4,2,8 (1e5c, 1e7d, 1eb5, 1efc, 1f52); destroy mirrors (dec first, the kill stamp, release+0x16, Cleanup7, si&1 free); the `74 00` empty-if rides as the compare-only observable; the `PoseClassMethods` table (7 × far, base 0x045f) |
+| `GD10A4` `PoseRecCreate`…`Drop8` (7 fns, 0x10a4…0x12ae) | `core::pose_rec_create`/`destroy`/`setup`/`noop`/`get_minus1`/`count`/`drop8` | the 0x20 record, stamp 0x1327: create stamps [0x1e] = 0xffff; Setup = w8 store BEFORE PoseSet7, PoseGet7 TWICE (the first discarded), ListAppendStr(node+0xe, PosePair7), the SIGNED `% 100` vs [0x1e]−1 → Warn29(0x1f94) and CONTINUE; Count = the loop-bottom walk, the G_ARRAY count re-read per test, the LAST 727 result wins; Drop8 = the verbatim (vtbl, 0, 8, w) marshal; the `ZUnitMethods` table (6 × far, base 0x131f); MEI1380A re-renders the seven (one port) |
+| `MID12DA` `MenuId` @ 0x12da | `core::menu_id` | (SIGNED word@+8 / 100) · 1000 + word@+0x1e · 100 + 6 — the 16-bit `cdq; idiv` + imul pair (the bytes win vs the decomp's 32-bit render), WORD return, wrap is behavior |
+| `PSC1594` `PoseCtor` @ 0x1594 (+ `PSR1698` `PoseReset` 0x1698, `PSD1706` `PoseDtor` 0x1706) | `core::pose_ctor`/`pose_reset`/`pose_dtor` | the 0x2b popup node: alloc + BaseInit + the 0x1e37 stamp (METHOD-FIRST, the bytes at 0x172b/0x1731) + ListCtor(node+5) + PoseReset (the far call); Reset clears popupId/mode→1/selection/cb/arg/labels; the dtor = dec first, re-stamp, MenuCreateDrain (the FAR call, NOT Reset), the gated Dispose, ListDtor(node+5, 2) push-2-first, ListFinalize, m&1 free; `PoseMethods` base 0x1e2f |
+| `GE160C` `PoseCreateE` @ 0x160c | `core::pose_create_e` | the G27E factory: the ctor's twin + MenuAppendAll through the (a, b) WORD pair as the src far (off-low); both sibling calls FAR (this file is its own TU — the PSC1594 include law inverted) |
+| `MAA17C7` `MenuAppendAll` @ 0x17c7 | `core::menu_append_all` | the per-iteration order: count RE-READ (src+4, unsigned) → alloc-first `new MenuEntry(RefArrayFetchAt(src, i))` → the −4 INSIDE the armed region (0x1832) → RefArrayAppend(node+5, fresh) → i++ (the LONG local) |
+| `MA18B2` `MenuAppend` @ 0x18b2 | `core::menu_append` | the single append: alloc 0x10, the ctor on the non-null arm, the −4 IN-ARM (0x18fc), the append rides the copy slots (null fresh = 0:0) |
+| `MCD1968` `MenuCreateDrain` @ 0x1968 | `core::menu_create_drain` | WHILE the +9 count (re-read): RefArrayRemoveAt(node+5, 0L) → TallyFree, its WORD return ZERO-EXTENDED INTO the live count (0x19c1/0x19c5) → `delete e2` (slot 0, flag 3); the tail clears selection (+0x21) |
+| `MTL1A18` `SetLabels` @ 0x1a18 | `core::set_labels` | the four words copy IN ORDER into the +0x19/+0x1b/+0x1d/+0x1f block (the bytes: [si], [bx+2], [bx+4], [bx+6]) |
+| `MM1A68` `MenuMode` @ 0x1a68 | `core::menu_mode` | THE LATCH: gated popupId ≠ 0:0; TWO SEPARATE ifs (the 0x1ab7 redundant re-test) — SHOW +0x238 on 0→nonzero, HIDE +0x23c on nonzero→0; the mode byte writes LAST, from the param |
+| `POP1AE2` `PopupCommit` @ 0x1ae2 | `core::popup_commit` | the seven steps: the labels[2]/[3] gate WRAPS the body; Dispose (gated) → Create(items = +0x19, extra 0, help ds:0x1fb4, template _ZUMEND, node, style 4) with the dx:ax stored STRAIGHT into +0x15 (NEW-4) → null → ReportError(0x1fb5) + return → mode == 0 → Hide → per-entry AddItem(popupId, pack(ent->f8, ent->fa)) ONE-les → CountCommit(id, selection + 1) |
+| `MO1C36` `MenuOpen` @ 0x1c36 | `core::menu_open` | the (DWORD) bounds test first (`mov al,0` miss, ROUND-1 FIX), the +0x21 store, the COMMITTED CountCommit(id, sel+1) 3-word block, return 1; the FS1C99 TU carries its definition (the near-call law) |
+| `MF1CE0` `MenuFind` @ 0x1ce0 | `core::menu_find` | the register-si walk, UNSIGNED (DWORD)i < count (re-read); Fstrcmp(the string far AT e+8, the one AT nm+8) == 0 (the ROUND-1 REWRITE); hit → i, miss → −1 |
+| `FS1C99` `FindSelect` @ 0x1c99 | `core::find_select` | MenuFind (far 0x1cb7) → miss `mov al,0` (NOT the pilot's 0xff00) → the NEAR MenuOpen 0x1cd4 (the TU's own definition) returns ITS al |
+| `SC1D7B` `SetCallbacks` @ 0x1d7b | `core::set_callbacks` | the two dword stores: +0x23 cb, +0x27 arg (the decomp and the pilot agree) |
+| `GF1DA8` `CommitForward` @ 0x1da8 (+ `GF1DCB` `CommitDispatch` 0x1dcb, its include) | `core::commit_forward`/`commit_dispatch` | the forwarder passes ONLY its SECOND far parameter; the dispatch = CommitQuery(popupId) → selection = count − 1 (the dec ax, ONE expression) → the node's own +0x23 method fires with the +0x27 LONG arg (seg-first), gated on the dword test — the APIVTBL +0x254 slot law |
+
+Reconciled owners: `actor` (Far/FarPtr/Heap/Obj — the band REUSES the
+16:16 far-heap model, the five Obj variants additive), `textlist` (the
+same 0x10 list header read as vt/len/buf/cap — the MenuEntry class block
+and the text-list block are one shape), the `Obj::World`/command band
+(the menu node's +0x23 callback consumer).
+
+Gates (this round's own): `tests/core.rs` 42 gates on a recording
+`CoreSys` mock (the src2_models convention) — the gInstCount ladder on
+every ctor/dtor arm (+1/−1-first/null arms, the −4 new-arms, the −13
+Dup net, the Drain's movzx ADD, the DEAD [bp-0x16] +4 across all twelve
+Z renders), the stamp pairs (tag/method-first, kill-stamps), the list
+orders (the flag ladder 1,4,2,8, the Append-All walk, the Drain
+pop-and-decrement, the SetLabels block order), the chained-expression
+forwardings (the Z trio's dx:ax → EntryInit10, the Z2 `this` → src, the
+Z3 key-ctor/&obj commoning, Build's w48-first reads + newest-first
+unwind, Format's double-les + ErrBox arms), the latch/commit machine
+(MenuMode's two independent ifs, PopupCommit's seven steps + gates,
+MenuOpen's bounds, FindSelect's near-call law, CommitDispatch's
+query-dec-and-cb), the signed-div MenuId formula, and the five-variant
+heap put/get shapes.
+
+### Round 59 — src2 editor-form bands (0x1010-0x1038) (`hwh-logic::forms`, forms.rs, 1242 ln)
+
+Five HH16.EXE gids, one module: **0x1010** (`DB0000` + `PDP09C1`,
+ord 3), **0x1018** (`DE0000`, ord 4), **0x1020** (`DF0000`, ord 5),
+**0x1028** (`DG0000`, ord 6), **0x1038** (`DI0000` + `SCN0035`,
+ord 8) — the editor's form/dialog machinery. The C renders the
+census's class-1E heads as `Ord<N><Name>` bodies; spans it leaves as
+census comments ride as gap rows (offsets as law, bytes unrendered =
+the phase level). Seam: ONE `FormsSys` trait for all five gids (the
+C's extern surface — the GDI/KERNEL/DDEML/MMSYSTEM/COMMDLG modrefs,
+the WIN87EM FP-patch class, the class-1E `es:[bx]` far-access idiom,
+the `fild`-loading FPU probes); the EXE-DGROUP cell blocks the five
+modules own ride `FormsDgroup` (the DA0000 EXE-DGROUP law,
+`SCN0035`'s block-2 proof at 0x11EA); the CRT `Chk1` stack checks
+reserve the frame and are inert (each fn doc cites its size).
+
+| src2 function (module, offset) | Port symbol | Notes |
+| --- | --- | --- |
+| `DB0000` `Ord3DibPair` @ 0x0000 [0x0000,0x0052) 82B fx4 | `forms::ord3_dib_pair` | chk(8); GDI:84 ×3 — (id,0L,1) → a, (id,0L,2) → b, (id,a,0) (the fx @0x3f); returns the SECOND pair (0x0044 `mov dx:ax`) — the CreateDIBitmap/palette-pair shape |
+| `DB0000` `Ord3Transform` @ 0x015c [0x015c,0x020e) 178B fx5 (+ the byte-identical twin @ 0x027d, SIB[0x015c]) | `forms::ord3_transform` | chk(0x10); mode 1 → the lcall + the &-local pushes, jmp 0x1f5; mode 2 → the [bp-0xa..-4] quad split into two dwords, two lcalls, the recombine; 0x01f5 `nop; push cs; call 0x0219; add sp,4; di = ax`; default → 0 (0x0203 `xor ax`). ONE port for the twin (the census SIB law, the RP0667 no-cross-branch law) |
+| `DB0000` `Ord3FpuTween` @ 0x285b [0x285b,0x2a09) 430B fx38 fpu28 of2 | `forms::ord3_fpu_tween` + `TweenFrame` | THE FPU TWEEN FN: chk(0x24); mode 0 → 0 (0x2874 `je 0x29ff`); the x-scale `fild word(obj+4) − fild word(obj+0)` over `fild dword(m2+4)` → qword [bp-0x12]; the y-scale `word(m2+6) − word(m2+2)` over `dword(m2+8)` → [bp-0x1a]; the import-pair gate 0x28e5-0x2906; the four fild/fdiv/fadd-dword-[0xb19]/KERNEL-FP-lcall chains → a/b/c/d ([bp-0x26..-0x20]); the 9-push BlockTransfer 0x29a6-0x29f7; AX → 0 else si = 9. 30 of the segment's 39 WIN87EM patch sites ride this fn |
+| `DB0000` `Ord3Devmode` @ 0x2a09 (walk-end 0x2a25 ARTIFACT → TRUE [0x2a09,0x2a88) 127B fx1) | `forms::ord3_devmode` + `Devmode` | chk(0x34); the CRT memset(&m,0,0x34) (the lcall 0x2a1b-0x2a28); size 0x34 (the dword store = size+pad); w[0]/w[1] = [0xb62]/[0xb64]; flags 0x40102 \| 0xc; the query import; zero → 0 (0x2a70 `je 0x2a88`); else the [0xb62]/[0xb64] write-back and m.r[0] |
+| `PDP09C1` `?Fn0a0d` @ 0x0a0d [0x0a0d,0x0a9a) 141B | `forms::node_scale` + `PopupNode` | the near callee: `EngineNodeQuery(4)` at 0x0a17 (result unused — the FLAG row); the tag-0x28 `f20 != 0` short-circuit returns the +0x20 dword's LOWORD (0x0a2c-0x0a46); the mode field +0xe on the tag arm / +0xa otherwise (0x0a53/0x0a5c); the scale table 1→2, 4→0x10, 8→0x100, else 0 |
+| `PDP09C1` `?PopupDispatch` @ 0x09c1 [0x09c1,0x0a0d) 76B, the in-degree-11 hub | `forms::popup_dispatch` | tag == 0x28 (0x09d5) → `NodeScale << 2` (0x09e3/0x09ea `c1 e0 02`); else `NodeScale × 3` (0x09f3, 0x0a01-0x0a08 `2ax+ax`) — the app-window2 ledger 2026-10-20 settles the census's ×5 label as a decode error; NodeScale fires ONCE PER ARM (the call sites 0x09e4/0x09fb) |
+| `DE0000` `Ord4FlagGet` @ 0x06ff 24B fx1 (FUN_1018_06ff) | `forms::ord4_flag_get` | chk(0); return byte [0x508a] |
+| `DE0000` `Ord4DdeDriver` @ 0x0717 (walk [0x0717,0x0b0f) 1016B TRUE fx37) | `forms::ord4_dde_driver` | the segment's largest fn: the `w` farpair reads (+0/+2, +4/+6), the mode gate, the DDEML call, the `(dword)w == 0` re-test, the return arm |
+| `DE0000` `Ord4Stub` @ 0x0bdb 21B fx1, SIB class ×9 | `forms::ord4_stub` | THE 21-B NO-OP STUB — the class-1E head + `xor ax,ax` + Chk1 + `1f 5d 4d cb`; one port, nine census cites |
+| `DE0000` `Ord4Fwd` @ 0x0cd6 35B fx2, SIB class ×6 | `forms::ord4_fwd` | THE 35-B FORWARDER (the (a,b) pair to its target); one port, six cites |
+| `DE0000` `Ord4InstGet` @ 0x0e30 24B fx1 (FUN_1018_0e30) | `forms::ord4_inst_get` | chk(0); the DDEML instance-id cell read |
+| `DE0000` `Ord4InstSet` @ 0x0e48 27B fx1 (FUN_1018_0e48) | `forms::ord4_inst_set` | chk(0); the instance-id store |
+| `DE0000` `Ord4PairGuard` @ 0x11a4 77B fx2 (FUN_1018_11a4) | `forms::ord4_pair_guard` | the pair null-guard (the filter's mask-0x10 arm): `a == 0 \|\| b == 0` → 0, no import; else the DdeCallback lcall and the `(ax == 0)` WORD return. THE OVERLAP LAW: the C's args are p->+0x8 AND p->+0xa, so the key LONG at +0x0c rides INSIDE b |
+| `DE0000` THE DDE FILTER WALK @ 0x11f7 204B fx1 of1 (0f 85 jne @0x123c) | `forms::ord4_filter` | chk(4); the list/`ds:0xf76` head select (0x1211-0x121b) / the `es:[bx]` head (0x1223); the for-walk `p = *(void far* far*)p`; the five-mask ladder — 2 key-eq, 1 key-ne-nonzero, 4 `lo ≤ node.lo && node.hi ≥ lo`, 8 exact (lo,hi), 0x10 the pair-guard near call; EVERY node tests-and-returns (0x12b4 `mov dx:ax`) |
+| `DE0000` `Ord4Transact` @ 0x15f9 (walk-end 0x163a ARTIFACT → TRUE [0x15f9,0x1648) 79B fx2) | `forms::ord4_transact` | the transaction wrapper: the find arm's 0x1617 near call (the pushes [bp+0xc],[bp+0xa] collapse to the pair-guard (cb,ct) [VERIFY]), the DDEML:80 lcall @0x1621, the (h, data LONG, cb, ct) frame |
+| `DE0000` `Ord4ResLoad` @ 0x1b5d 60B fx3 | `forms::ord4_res_load` | the resource-handle loader (the DGROUP resource cell + the load import) |
+| `DF0000` `Ord5StateGet` @ 0x0000 33B fx1 | `forms::ord5_state_get` | chk(0); the state getter — the (dx,ax) pair out of the DGROUP state cells |
+| `DF0000` `Ord5RunA` @ 0x01b0 94B fx3 | `forms::ord5_run_a` | the two-phase runner (A): the `es:[bx]` dword + the (w2, m1, m2) frame, the phase pair |
+| `DF0000` `Ord5RunB` @ 0x020e 93B fx3 (THE +0x9 VARIANT) | `forms::ord5_run_b` | the byte-near twin over `es:[bx+4]` — the same shape, the +9 field |
+| `DF0000` `Ord5Relay` @ 0x2271 51B fx2 | `forms::ord5_relay` | the +0x14 dtor relay: chk(0); the field read + the far relay |
+| `DF0000` `Ord5WipeX` @ 0x3561 (walk-end 0x35d0 → TRUE [0x3561,0x35d6) 117B fx3) | `forms::ord5_wipe_x` | THE X-MARCH (wipe-left): chk(8); the rect = [0x1014..0x1022] copy; si = [bp+6], si ≤ 0 → 0xa (0x358f/0x3593, the SIGNED i16 gate); rect[1] −= si, rect[3] = rect[1] + si; the invalidate/paint pair (0x35a3-0x35c2) at `[bp-6]` with the HWND [0x6316]; the AL-gated `je loop` (0x35c2) renders ONE march step per entry [VERIFY-al] |
+| `DF0000` `Ord5WipeY` @ 0x3b1f (walk-end 0x3b4b → TRUE [0x3b1f,0x3ba7) 136B fx1) | `forms::ord5_wipe_y` | the Y-MARCH TWIN over [0x10c4..0x10d2]: the 0x3b65/0x3b69 default; rect[2] += si (0x3b6e), rect[4] −= si (0x3b71); the pair at the frame's two HALF-rects `[bp-0x12]` = words 0..4 / `[bp-0xa]` = words 4..8 [VERIFY-alias]; the 0x3b99 `cmp`/`jg` gate |
+| `DF0000` THE 13-CASE cs-JUMP-TABLE DISPATCHER @ 0x3c30 255B fx3 of1 (the run [0x3d2f,0x3d49) 26B IS the 13-word table, zero fx, cs-relative) | `forms::ord5_dispatch` | chk(8); si = [bp+8], di = [bp+0xa]; `push cs; call 0x10b0` (the unrendered prelude); bx = [bp+6], bx > 0xc → 0x3cef (0x3c51/0x3c54); `bx += bx`; `jmp cs:[bx+0x3d2f]`; per-case arm `push di, si; push cs; call; add sp,4; jmp 0x3cef`; the epilogue restores [0x10e4..0x10ea] and runs the invalidate/paint pair (0x3d07-0x3d25) |
+| `DG0000` `Ord6Open` @ 0x0000 61B fx4 | `forms::ord6_open` | chk(0); `[0x11d8] == 0` → the KERNEL:116 device-id fetch @0x001c (the name pointer `ds:0x11da`); `[0x11d8] = ax` — THE DEVICE-ID SINGLETON; the GDI:36 probe; the MMSYSTEM send with the (op, id, 0x66, 153) shape |
+| `DG0000` `Ord6Register` @ 0x003d 48B fx2 | `forms::ord6_register` | the callback register: `push b,a,ds:0x570e; lcall GDI:36; add sp,8`, then `push 0; call 0x0000` = the Ord6Open(0) tail (the singleton rides the tail) |
+| `DG0000` THE 5-CASE MCI DISPATCHER @ 0x006d 66B fx4 (FUN_1028_006d) | `forms::ord6_mci` | chk(0); the case table (the MCI string-op band) |
+| `DG0000` `Ord6Notify` @ 0x00b9 57B fx1 (FUN_1028_00b9) | `forms::ord6_notify` | the MCI notify filter: the message-word gate + the callback pair |
+| `DI0000` `Ord8Ctor` @ 0x0000 53B fx1 | `forms::ord8_ctor` | THE 10-B-HEADER ctor: chk(0); `es:[bx] = 0; es:[bx+2] = 0L; es:[bx+6] = 0L` (bx = [bp+6]) |
+| `DI0000` `Ord8Launch` @ 0x0035 49B fx2 | `forms::ord8_launch` | the named launcher: the (a,b,c) frame + the 0x11EA window-name cell (SCN0035's block 2) |
+| `DI0000` `Ord8Counted` @ 0x0066 67B fx3 | `forms::ord8_counted` | the count-pass launcher: THE BEGIN-PAINT/SET-COUNT/END-PAINT SANDWICH, cx = 0xb = 11 (`COUNT_0XB`) |
+| `DI0000` `Ord8ClipOpen` @ 0x135f 60B fx5 | `forms::ord8_clip_open` | the clipboard opens (the roll-6 ord45 sextet replayed on KERNEL): KERNEL:60 → :137 → push 1 → :142 → si; `!si` → :138 + return 0; else push si → :139, return si |
+| `DI0000` `Ord8GdiAlloc` @ 0x13ee 71B fx3 (+ the tail 0x1435-0x147c) | `forms::ord8_gdi_alloc` | THE push-0x42 ALLOC shape (GDI:15 @0x1423, the 386 `shl/shrd` pack), the GDI:18/:19 lock pair, then the KERNEL 60/137/139/141/138 clipboard tail; return si |
+| `DI0000` `Ord8FlagReset` @ 0x1484 26B fx1 | `forms::ord8_flag_reset` | chk(0); byte [0x572e] = 0 |
+| `SCN0035` (the scene-manager stem TU — NO fn defs) | `forms::CELL_11EA_NAME` / `FormsDgroup::name_11ea` | the DGROUP block-2 OWNER: the 16-B zero window-name cell at 0x11EA the two DI0000 launchers consume (the atlas rows 111-113 pin gid 0x1038) |
+| `DB0000` the import band: 54 spans, ALL class-1E heads, ZERO decomp FUN defs; 245 real imports + 39 WIN87EM FP-patch records | `forms::FormsSys` (the seam itself) | the FP-patch class (the roll-7 ord48 law, HH16 form): flg 0x0705, word4 = WIN87EM ord 2 (×37) / 3 (×2), every site a `9b` FWAIT / `90` NOP byte; modrefs 0=COMMDLG 1=DDEML 2=GDI 3=KERNEL 4=MMSYSTEM 5=USER 6=WIN87EM; CHECKSUM fns 5558 + runs 5697 = 11255 ledger OK |
+| `DB0000` the frameless FPU-helper run [0x26ed,0x2817) 298B fx14 (9 WIN87EM sites) + the runs [0x2677,0x2680), [0x2b8b,0x2bb9) | GAP | the block the tween fn's 30 patch sites pair with; the whole segment was decomp-skipped (the pure import band), the bytes are unrendered — the phase level |
+| `DE0000` the head band fns 0x0000/0x0089/0x01cb/0x02c9(of2)/0x03df/0x04d3/0x051a/0x05af/0x0613/0x06b6 | GAP | the DDEML enumerate band (137B…73B, defs on starts); census spans, unrendered |
+| `DE0000` the mid bands [0x0bf0,0x0cd6), [0x0cf9,0x0e30), [0x0e63,0x11a4) (the 196B/124B/263B/114B conversation fns) | GAP | census spans; the SIB ×6 twin cells inside ride `ord4_fwd` |
+| `DE0000` the tail band fns 0x12ed…0x1f3e (FUN_1018_1429/14d8/1a9e/1b99/1bf0/1c51 + the 273B fx8 tail) + the runs (the 450B fx27 fn0x0717 ARTIFACT continuation, the 202B run [0x18bd,0x1987), the fn0x1a9e residue) | GAP | CHECKSUM fns 7168 + runs 830 = 7998 ledger OK |
+| `DF0000` the case-body band: 0x2a5d, 0x2acd (THE SEGMENT GIANT), 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3ba7 — 11 of the dispatcher's 13 targets | GAP | the arms ride `ord5_dispatch`; the bodies are census spans (the 241B fx4 quartet 0x382d/0x391d/0x3a0e/0x3a96, the 75-B pair, the 97-B) — the phase-level targets |
+| `DF0000` the head/mid fn band (0x0021…0x2271, incl. the 0x1c34/0x1c7f 75-B pair) | GAP | 29 decomp FUN defs land on walk starts, 7 ported; ZERO imports, all 274 fixups internal; CHECKSUM fns 14137 + runs 1552 = 15689 OK |
+| `DI0000` the window fn band 0x00a9…0x1317 + THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 | GAP | THE segment's relocation farm; 12 decomp FUN defs, 6 ported (the import farm [0x1317,0x149e) is the ported sextet band); CHECKSUM fns 7010 + runs 1141 = 8151 OK |
+
+Reconciled owners: `actor` (the band REUSES `FarPtr`/`Raw<N>` — the
+0x24 popup node, the 0x14 DDE node, the 0x34 DEVMODE and the 8-word
+wipe rects are packed byte grids, field offsets as law), `roster` /
+`core` (the same class-1E `es:[bx]` far-access idiom and the
+Chk1-opened prologue), `command` (the DGROUP-cell-as-`FormsDgroup`
+field law, the same extern-table-as-trait seam), `roll` (the EXE
+DGROUP block-2 proof `SCN0035` carries is the roll-1 gid band's own).
+
+Gates (this round's own): `tests/forms.rs` 26 gates on a recording
+`FormsSys` mock (the src2_models convention — every gate asserts the
+C's observable: the cell value, the CALL ORDER, the arithmetic; never
+a re-render of the C's text) — the DIB triple's call order + the
+second-pair return, the transform's mode arms, THE FPU TWEEN'S
+ARITHMETIC (the x-scale `(word[obj+4] − word[obj+0]) /
+dword[m2+4]` and the y-scale `(word[m2+6] − word[m2+2]) / dword[m2+8]`
+over the C's OVERLAPPING field grid — m2 = 4 · m2[+4] · dword 8, so the
+real values are 0.5 / −0.25, and the 64-frame chain's a/b/c/d), the
+DEVMODE capsule's flags + write-back, `popup_dispatch`'s per-arm
+shift-vs-×3 law, the stub/forwarder, the pair-guard's OVERLAP LAW (the
+seeded node's key LONG rides inside the second arg), the filter's
+five-mask ladder, the transact, the resource loader, the runners'
+phase pair, the relay, both WIPE MARCHES (the 0xa signed-step default,
+the rect arithmetic, the HWND-carrying paint quad), the 13-case
+dispatcher's arms, the MCI opener's singleton ladder, the register's
+tail, the notify filter, the launchers' name cell + the 0xb count, the
+clipboard sextet's order, the GDI alloc's push-0x42 shape, the flag
+reset.
+
+Workspace at landing: 744 passed / 0 failed / 29 ignored; clippy 0
+warnings on all targets; `hwh-play demo.hhi --first-shot-check` PASS.

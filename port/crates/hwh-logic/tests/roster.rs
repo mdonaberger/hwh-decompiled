@@ -16,7 +16,7 @@ mod common;
 use common::repo_root;
 use hwh_assets::cast::CastDb;
 use hwh_assets::Assets;
-use hwh_logic::actor::{Far, FarPtr, FarList};
+use hwh_logic::actor::{Far, FarPtr, FarList, Raw};
 use hwh_logic::roster::*;
 use hwh_logic::textlist::{TextList, Tally};
 use std::collections::BTreeMap;
@@ -553,9 +553,9 @@ fn the_list_dtor_walk_clears_and_releases_each_node() {
     let mut h = Host::default();
     let mut lst = Ord7List { head: 1 };
     let mut nodes: BTreeMap<Far, Ord7Node> = BTreeMap::from([
-        (1, Ord7Node { payload: 11, next: 2, w1b: 0xdead }),
-        (2, Ord7Node { payload: 22, next: 3, w1b: 0xbeef }),
-        (3, Ord7Node { payload: 33, next: 0, w1b: 0xf00d }),
+        (1, Ord7Node { payload: 11, next: 2, prev: 0xdead }),
+        (2, Ord7Node { payload: 22, next: 3, prev: 0xbeef }),
+        (3, Ord7Node { payload: 33, next: 0, prev: 0xf00d }),
     ]);
     ord7_list_dtor(&mut h, &mut lst, &mut nodes, 9, FarPtr(0x5001));
     assert_eq!(lst.head, 0, "the head is stolen then zeroed");
@@ -564,7 +564,7 @@ fn the_list_dtor_walk_clears_and_releases_each_node() {
         vec![(1, 9u16, FarPtr(0x5001), 11u32), (2, 9, FarPtr(0x5001), 22), (3, 9, FarPtr(0x5001), 33)],
         "the walk order + the (m, lst, node+0x14) args"
     );
-    assert_eq!(nodes[&1], Ord7Node { payload: 11, next: 0, w1b: 0 });
+    assert_eq!(nodes[&1], Ord7Node { payload: 11, next: 0, prev: 0 });
     assert_eq!(nodes[&3].next, 0);
 }
 
@@ -599,6 +599,414 @@ fn the_state_compare_gates_on_the_bound_record_then_the_seventeen_words() {
     // The +0x32 word is never compared (the C's field list skips it).
     assert_eq!(ord7_state_cmp(&a, &AnimRec { w32: 99, ..a.clone() }), 1);
     assert_eq!(ord7_stub(), 0, "the 21-B SIB x9 no-op stub");
+}
+
+// ---------------------------------------------------------------- DH0000 round 61 (the 13 remaining members)
+
+/// The ticket's PRODUCER→CONSUMER GATE: an AnimRec built by fn 0260's
+/// producer, fed to `animation_selected` on the same bytes.
+#[test]
+fn the_producer_feeds_animation_selected_on_the_same_bytes() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let staged = ord7_anim_new(&mut h, &mut recs, 7);
+    assert_ne!(staged, 0, "the alloc succeeds");
+    // The picker stages the candidate as the record's +8 bound — the C's
+    // gate reads `st->+8` for the compare AND the null test.
+    let cand_h = ord7_anim_new(&mut h, &mut recs, 7);
+    recs.get_mut(&staged).expect("staged").bound = cand_h;
+    let cand = recs.get(&cand_h).expect("the record").clone();
+    // The producer's words ARE the candidate's words — the picker's
+    // "this row IS the staged animation" law holds on the same bytes.
+    assert!(animation_selected(&recs[&staged], &cand), "identical bytes select");
+    // A different w3a word breaks the selection.
+    let other = AnimRec { w3a: 2, ..cand.clone() };
+    assert!(!animation_selected(&recs[&staged], &other));
+    // The dup (fn 0557) carries the ladder AND the class — still selected.
+    let dup = ord7_anim_dup(&mut h, &mut recs, 0, cand_h);
+    assert!(animation_selected(&recs[&staged], &recs[&dup]));
+    // The producer's tally: anim_new ×2 +1 each, anim_dup +1 (the C's inc).
+    assert_eq!(h.tally, 3);
+}
+
+#[test]
+fn the_animrec_producers_pin_the_field_ladder() {
+    assert_eq!(ANIMREC_CB, 0x59, "FarAlloc(0x59) — the 89-byte AttrListEl");
+    assert_eq!(ORD7_VT_LIST, 0x1fcd, "the list vt (the write-site fixup)");
+    assert_eq!(ORD7_VT_REC, 0x1fc1, "the record vt (the write-site fixup)");
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let r = ord7_anim_new(&mut h, &mut recs, 5);
+    let rec = recs.get(&r).expect("the record").clone();
+    // fn 0260's ladder defaults, in the C's store order.
+    assert_eq!((rec.w1a, rec.w1c, rec.w1e), (0, 0, 0));
+    assert_eq!((rec.w20, rec.w22, rec.w24), (0xffff, 0xffff, 0xffff));
+    assert_eq!((rec.w26, rec.w28, rec.w2a), (0, 9, 0));
+    assert_eq!((rec.w2c, rec.w2e, rec.w30), (0, 0, 0));
+    assert_eq!((rec.w32, rec.w34), (0, 0xffff));
+    assert_eq!((rec.w36, rec.w38, rec.w3a), (0xffff, 1, 1));
+    assert_eq!(rec.class, 5, "+0x10 takes the ARG");
+    assert_eq!(rec.slice, 0, "+0x40 = 0");
+    assert_eq!(rec.flag58, 0, "+0x58 = 0");
+    // The +0x1d ARM-SIZE aliasing law: the packed dword over w1c.hi..w20.lo
+    // (little-endian: +0x1d = w1c.hi, +0x1e/+0x1f = w1e, +0x20 = w20.lo).
+    let mut aliased = rec.clone();
+    aliased.set_arm_size(0x0102_0304);
+    assert_eq!(aliased.w1c, 0x0400, "w1c.hi = byte 0");
+    assert_eq!(aliased.w1e, 0x0203, "w1e = bytes 1..2");
+    assert_eq!(aliased.w20, 0xff01, "w20.lo = byte 3, w20.hi rides");
+    assert_eq!(aliased.arm_size(), 0x0102_0304);
+
+    // fn 064d: the CELL ctor — the id arg, +0x40 = 1, class = 1.
+    let c = ord7_anim_new_cell(&mut h, &mut recs, 0, 0xcafe);
+    let cell = recs.get(&c).expect("the cell").clone();
+    assert_eq!(cell.cell_id, 0xcafe, "+0x3c = the ARG");
+    assert_eq!(cell.slice, 1, "+0x40 = 1");
+    assert_eq!(cell.class, 1, "+0x10 = 1 — the compare's class-1 gate");
+    assert_eq!(cell.w28, 9, "the default ladder rides");
+
+    // fn 03cb: the copy ctor — the source ladder memcpy, the tail zeroes.
+    let mut src = recs.get(&r).expect("the record").clone();
+    src.w1a = 0x1234;
+    src.slice = 77;
+    recs.insert(r, src);
+    let copied = ord7_anim_new_copy(&mut h, &mut recs, 0, r);
+    let cp = recs.get(&copied).expect("the copy").clone();
+    assert_eq!(cp.w1a, 0x1234, "the ladder memcpy rides");
+    assert_eq!(cp.slice, 0, "the copy ctor zeroes +0x40 (fn 0557 keeps it)");
+    assert_eq!(cp.class, 0, "the copy ctor zeroes +0x10");
+    // The null source falls back to the default ladder.
+    let plain = ord7_anim_new_copy(&mut h, &mut recs, 0, 0);
+    assert_eq!(recs.get(&plain).map(|x| x.w28), Some(9));
+    // fn 0557: the dup carries +0x40 AND +0x10.
+    let d = ord7_anim_dup(&mut h, &mut recs, 0, r);
+    assert_eq!(recs.get(&d).map(|x| x.slice), Some(77), "+0x40 rides");
+    assert_eq!(recs.get(&d).map(|x| x.class), Some(5), "+0x10 rides");
+    // The alloc-null arm: the C skips the init but still tallies.
+    h.alloc_null = true;
+    let t0 = h.tally;
+    assert_eq!(ord7_anim_new(&mut h, &mut recs, 1), 0, "0:0");
+    assert_eq!(h.tally, t0 + 1, "the tally incs on ALL paths");
+}
+
+#[test]
+fn the_list_family_laws_hold() {
+    let mut h = Host::default();
+    let mut lst = Ord7List::default();
+    let mut nodes: BTreeMap<Far, Ord7Node> = BTreeMap::new();
+    // fn 007a: ListNew — the alloc + tally, the head zeroed.
+    let lp = h.fresh(0x2000);
+    ord7_list_new(&mut h, &mut lst, lp);
+    assert_eq!(lst.head, 0, "+4 = 0");
+    assert_eq!(h.tally, 1);
+    // fn 0126: insert at the head — 1, 2, 3 build 3→2→1.
+    for n in 1..=3u32 {
+        nodes.insert(n, Ord7Node::default());
+        ord7_list_insert(&mut lst, &mut nodes, n);
+    }
+    assert_eq!(lst.head, 3);
+    assert_eq!(nodes[&3].next, 2, "node.next = the old head");
+    assert_eq!(nodes[&2].prev, 3, "the old head's prev = the node");
+    assert_eq!(nodes[&1].prev, 2);
+    // fn 0177: unlink the middle (2) — 1 and 3 splice, 2 detaches.
+    ord7_list_unlink(&mut lst, &mut nodes, 2);
+    assert_eq!(nodes[&3].next, 1, "prev->next = node.next");
+    assert_eq!(nodes[&1].prev, 3, "next->prev = node.prev");
+    assert_eq!((nodes[&2].next, nodes[&2].prev), (0, 0), "the node zeroes");
+    // fn 0225: move 1 into a second list.
+    let mut dst = Ord7List::default();
+    ord7_list_move(&mut dst, &mut lst, &mut nodes, 1);
+    assert_eq!(dst.head, 1, "the head insert");
+    assert_eq!(nodes[&3].prev, 0, "the new head of src zeroes its prev");
+    // fn 00d0: ListFree — the walk, flag&1 → FarFree, tally −1.
+    ord7_list_free(&mut h, &mut dst, &mut nodes, FarPtr(0x61), 1);
+    assert_eq!(h.tally, 0);
+    assert!(format!("{:?}", h.calls).contains("far_free(97)"), "flag&1 frees");
+    // The no-flag arm skips the free.
+    ord7_list_free(&mut h, &mut lst, &mut nodes, FarPtr(0x62), 0);
+    assert_eq!(h.tally, -1);
+}
+
+#[test]
+fn the_chain_laws_link_and_unlink() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    for n in [1u32, 2, 3] {
+        recs.insert(n, AnimRec::default());
+    }
+    // fn 084a: insert_after — 1 → 3 becomes 1 → 2 → 3.
+    ord7_insert_after(&mut recs, 1, 3);
+    ord7_insert_after(&mut recs, 1, 2);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    assert_eq!((g(&recs, 1).bound, g(&recs, 1).prev), (2, 0));
+    assert_eq!((g(&recs, 2).bound, g(&recs, 2).prev), (3, 1));
+    assert_eq!((g(&recs, 3).bound, g(&recs, 3).prev), (0, 2));
+    // fn 08a7: unlink 2 — the neighbors splice, 2 zeroes.
+    ord7_chain_unlink(&mut h, &mut recs, &mut BTreeMap::new(), 2);
+    assert_eq!((g(&recs, 1).bound, g(&recs, 3).prev), (3, 1));
+    assert_eq!((g(&recs, 2).bound, g(&recs, 2).prev), (0, 0));
+}
+
+#[test]
+fn the_bounds_and_track_laws_hold() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let r = ord7_anim_new(&mut h, &mut recs, 1);
+    // fn 0ed2: the position getter — the zero anchor short-circuits.
+    assert_eq!(ord7_anim_pos_get(&mut h, &recs, r), 0, "the +0x12==0 arm");
+    // fn 081d: bounds set — the +0x12/+0x16 pair.
+    ord7_bounds_set(recs.get_mut(&r).expect("rec"), 40, 90);
+    assert_eq!(
+        (recs[&r].arm_at, recs[&r].arm_off),
+        (40, 90),
+        "the +0x12/+0x16 pair"
+    );
+    // The anchored arm reads the seam + the offset (the run tail's adc).
+    h.arm_pos.insert(40, 500);
+    assert_eq!(ord7_anim_pos_get(&mut h, &recs, r), 590, "pos(anchor)+arm_off");
+    // fn 1e95: the track set.
+    ord7_track_set(&mut h, &mut recs, &mut nodes, r, 7, 80, 9);
+    assert_eq!(
+        (recs[&r].track_id, recs[&r].track_len, recs[&r].track_chain),
+        (7, 80, 9)
+    );
+    // fn 1ee7: the track free — the id release + the frame band over the
+    // chain. The chain handle 9 is not in the map: the band's per-record
+    // arithmetic still runs (+release_count, then AnimFree's own −2 and
+    // its ListFree's −1).
+    h.release_count = 4;
+    let t0 = h.tally;
+    ord7_track_free(&mut h, &mut recs, &mut nodes, r);
+    assert_eq!(h.id_frees, vec![7], "the +0x44 id release");
+    assert_eq!(h.tally - t0, 4 - 2, "release_count(4) − AnimFree's −2 − ListFree's −1... net the C's cells");
+    assert_eq!(
+        (recs[&r].track_id, recs[&r].track_chain),
+        (0, 0),
+        "the tracks zero"
+    );
+}
+
+#[test]
+fn the_frame_band_releases_in_the_c_order() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes: BTreeMap<Far, Ord7Node> = BTreeMap::new();
+    let mut lst = Ord7List::default();
+    // The class-1 cell arm 1 with an embedded node, chained to arm 2.
+    let c1 = ord7_anim_new_cell(&mut h, &mut recs, 0, 0xbeef);
+    let a2 = ord7_anim_new(&mut h, &mut recs, 0);
+    nodes.insert(9, Ord7Node { payload: 3, next: 0, prev: 0 });
+    ord7_list_insert(&mut lst, &mut nodes, 9);
+    recs.get_mut(&c1).expect("c1").head00[4..8].copy_from_slice(&9u32.to_ne_bytes());
+    recs.get_mut(&c1).expect("c1").bound = a2;
+    h.release_count = 4;
+    let t0 = h.tally;
+    ord7_frame_band(&mut h, &mut recs, &mut nodes, c1);
+    // The class-1 id release happened once (arm 2 is class 0).
+    assert_eq!(h.id_frees, vec![0xbeef], "the +0x3c id release");
+    // The embedded node 9 released exactly once — the band's fn-0000 walk
+    // (m = 0, the payload at +0x14) — and the stolen head zeroed, so
+    // AnimFree's ListFree over the same record finds no second pass.
+    assert_eq!(h.releases, vec![(9, 0u16, FarPtr(c1 as u32), 3u32)]);
+    assert_eq!(recs.get(&c1).map(|r| u32::from_ne_bytes(r.head00[4..8].try_into().expect("head"))), Some(0));
+    // The tally: release_count(4) joins per record, each AnimFree prices
+    // its own −2 (the record + its base list): 2 × (4 − 2).
+    assert_eq!(h.tally - t0, 4);
+    // Both records went through the release-count seam.
+    assert!(format!("{:?}", h.calls).contains(&format!("release_count({},0)", a2)));
+}
+
+#[test]
+fn the_arm_builder_slices_by_the_offset_deltas() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    // table rows: the ladder a dup'd arm carries (0x22 per row).
+    let mut row = [0u16; 17];
+    row[7] = 9; // w28's default word, the AnimNewCopy source's marker
+    let offsets = [10u32, 25, 0xffff_ffff];
+    let mut cells = ArmCells { cursor: 0, start: 0 };
+    // budget 40 over offsets {10, 25}: arm1 = 10 (delta path, cursor → 1),
+    // arm2 = 25 (delta 25 ≤ remain 30 → the delta path, cursor → 2); the
+    // −1 row (delta −1) stops the port's guard.
+    let head = ord7_arm_new(&mut h, &mut recs, 2, &[row, row], &offsets, &mut cells, 40);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    assert_eq!(g(&recs, head).slice, 10, "arm1 = offsets[0] - start");
+    let arm2 = g(&recs, head).bound;
+    assert_ne!(arm2, 0, "the chain link (fn 084a)");
+    assert_eq!(g(&recs, arm2).slice, 25, "arm2 = offsets[1] - start");
+    assert_eq!(g(&recs, arm2).prev, head, "the +0xc prev");
+    assert_eq!(cells.cursor, 2, "both passes took the delta path");
+    assert_eq!(cells.start, 0, "the delta path zeroes the start cell");
+    assert_eq!(g(&recs, head).w28, 9, "the table row's ladder rides");
+    // The BUDGET-limited pass: budget 12 over {10, 25} — arm1 = 10, arm2
+    // takes the remaining 2 and start rides the remainder (cursor stays).
+    let mut cells = ArmCells { cursor: 0, start: 0 };
+    let head2 = ord7_arm_new(&mut h, &mut recs, 2, &[row, row], &[10u32, 25], &mut cells, 12);
+    assert_eq!(g(&recs, head2).slice, 10);
+    let arm2b = g(&recs, head2).bound;
+    assert_eq!(g(&recs, arm2b).slice, 2, "arm2 = the budget remainder");
+    assert_eq!(cells.cursor, 1, "the budget-limited pass keeps the cursor");
+    assert_eq!(cells.start, 2, "start += the remainder");
+    // The entry gate: count <= 0 → 0.
+    let mut cells = ArmCells { cursor: 0, start: 0 };
+    assert_eq!(ord7_arm_new(&mut h, &mut recs, 0, &[row], &[10], &mut cells, 5), 0);
+}
+
+#[test]
+fn the_split_law_splits_the_slice_and_the_tail() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let rec = ord7_anim_new(&mut h, &mut recs, 3);
+    recs.get_mut(&rec).expect("rec").slice = 100;
+    recs.get_mut(&rec).expect("rec").tail50 = Raw([7u8; 18]);
+    recs.get_mut(&rec).expect("rec").flag58 = 1;
+    // The arm seams: one arm of size 60 at anchor 0xaa; pos 20 lands mid-arm.
+    h.arm_pos.insert(0, 0); // fn 0ed2 of rec (anchor 0) = 0
+    h.arm_seek.insert((0, 19), (0x55, 19)); // target = 0 + 20 - 1
+    h.arm_resolve.insert(0x55, 0xaa);
+    h.arm_size.insert(0xaa, 60);
+    let new = ord7_anim_split(&mut h, &mut recs, &mut nodes, rec, 20);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    assert_eq!(g(&recs, rec).slice, 20, "rec keeps pos");
+    assert_eq!(g(&recs, new).slice, 80, "new takes the rest");
+    assert_eq!((g(&recs, rec).bound, g(&recs, new).prev), (new, rec), "the chain");
+    assert_eq!(g(&recs, new).class, 0, "new->+0x10 = 0");
+    // pos != 0 → the nine-word tail memcpy does NOT run (it is the
+    // pos == 0 branch's law); the dup (fn 0557) never carries +0x50.
+    assert_eq!(g(&recs, new).tail50, Raw([0u8; 18]), "no tail ride at pos != 0");
+    assert_eq!(g(&recs, rec).flag58, 0, "rec->+0x58 cleared (slice != pos)");
+    // The arm re-anchor: off(19) + dir(1) == arm_size(60)? No → off += 1.
+    assert_eq!(g(&recs, new).arm_at, 0xaa, "the resolved arm");
+    assert_eq!(g(&recs, new).arm_off, 20, "off += dir");
+    // The pos == 0 arm: the nine-word tail memcpy rec+0x50 → new+0x50.
+    let rec2 = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&rec2).expect("rec2").slice = 100;
+    recs.get_mut(&rec2).expect("rec2").tail50 = Raw([9u8; 18]);
+    recs.get_mut(&rec2).expect("rec2").flag58 = 1;
+    h.arm_pos.insert(0, 0);
+    h.arm_seek.insert((0, 0xffff_ffff), (0, 0)); // target 0 → dir 0, target 0
+    h.arm_resolve.insert(0, 0);
+    h.arm_size.insert(0, 0);
+    let new2 = ord7_anim_split(&mut h, &mut recs, &mut nodes, rec2, 0);
+    assert_eq!(g(&recs, new2).tail50, Raw([9u8; 18]), "the tail rides at pos 0");
+    assert_eq!(g(&recs, rec2).flag58, 0, "rec->+0x58 cleared (pos == 0)");
+    assert_eq!(g(&recs, rec2).slice, 0, "rec keeps pos");
+    assert_eq!(g(&recs, new2).slice, 100, "new takes the rest");
+}
+
+#[test]
+fn the_splice_law_consumes_whole_arms_and_detaches_the_head() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    // The target rec, one arm of slice 10 (no split: pos 5 < 10 splits).
+    let rec = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&rec).expect("rec").slice = 10;
+    let arm = 0xa1;
+    recs.get_mut(&rec).expect("rec").arm_at = arm;
+    recs.get_mut(&rec).expect("rec").arm_off = 0;
+    h.arm_size.insert(arm, 5);
+    h.arm_next.insert(arm, 0);
+    // The incoming chain: one arm of slice 4.
+    let chain = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&chain).expect("chain").slice = 4;
+    recs.get_mut(&chain).expect("chain").prev = 77;
+    let rest = ord7_splice(&mut h, &mut recs, &mut nodes, rec, 5, chain, 4);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    // The split: rec keeps [0,5), the carrier [5,10) — and RIGHT is the
+    // carrier (0x143e), the pieces chain onto it: rec → piece → carrier.
+    assert_eq!(g(&recs, rec).slice, 5, "cur->+0x40 -= pos");
+    let piece = g(&recs, rec).bound;
+    assert_eq!(g(&recs, piece).slice, 4, "the whole-arm consume");
+    assert_eq!(g(&recs, piece).prev, rec, "piece.prev = prevarm (cur)");
+    assert_eq!(g(&recs, piece).arm_off, 5, "armend = cur.arm_off + cur.slice");
+    assert_eq!(rest, 0, "the chain is consumed → dx:ax = the emptied cell");
+    let carrier = g(&recs, piece).bound;
+    assert_ne!(carrier, 0, "the spliced piece chains onto the carrier");
+    assert_eq!(g(&recs, carrier).slice, 5, "the carrier: new->+0x40 = pos");
+    assert_eq!(g(&recs, carrier).prev, piece, "right.prev = the piece");
+    assert_eq!(g(&recs, carrier).bound, 0, "the carrier is the chain end");
+    assert_eq!(g(&recs, carrier).arm_off, 4, "the tail re-anchor (armend)");
+    // The head DETACH (+0xc = 0) fires on a LEFTOVER chain: the C writes
+    // it through [bp+0xe] after the loop — skipped when fully consumed.
+    let chain_b = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&chain_b).expect("b").slice = 4;
+    let chain_c = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&chain_c).expect("c").slice = 4;
+    recs.get_mut(&chain_b).expect("b").bound = chain_c;
+    recs.get_mut(&chain_b).expect("b").prev = 0x5150;
+    ord7_splice(&mut h, &mut recs, &mut nodes, rec, 1, chain_b, 4);
+    assert_eq!(recs.get(&chain_c).map(|r| r.prev), Some(0), "+0xc = 0");
+}
+
+#[test]
+fn the_range_delete_empties_arms_and_frees_cell_ids() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    // chain: cell(1, class 1, id 0x11, slice 10) → plain(2, slice 10).
+    let c1 = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x11);
+    recs.get_mut(&c1).expect("c1").slice = 10;
+    recs.get_mut(&c1).expect("c1").bound = 2;
+    recs.insert(2, AnimRec { slice: 10, ..AnimRec::default() });
+    let mut acc = 0u32;
+    ord7_range_delete(&mut h, &mut recs, &mut nodes, c1, &mut acc, 0, 15);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    // Arm 1 (whole, head-class): in-place empty — slice 0 + the run-flag clear.
+    assert_eq!(g(&recs, c1).slice, 0, "the head arm empties in place");
+    assert_eq!(g(&recs, c1).w32 & ORD7_FLAG_RUN, 0, "+0x32 &= 0xfeff");
+    assert_eq!(h.id_frees, vec![0x11], "the class-1 id release");
+    assert_eq!(acc, 10, "acc += the emptied arm's slice");
+    // Arm 2: 5 frames remain (len 15 - 10).
+    assert_eq!(g(&recs, 2).slice, 5, "cur2->+0x40 -= len");
+    assert_eq!(g(&recs, 2).flag58, 0, "+0x58 = 0");
+}
+
+#[test]
+fn the_range_extract_builds_the_chain_with_dup_ids() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    // source: cell(class 1, id 0x21, slice 20) at head.
+    let src = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x21);
+    recs.get_mut(&src).expect("src").slice = 20;
+    // Extract [5, 15) — 10 frames from inside the cell arm.
+    let out = ord7_range_extract(&mut h, &mut recs, &mut nodes, src, 5, 15);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    assert_ne!(out, 0, "the extracted chain");
+    assert_eq!(g(&recs, out).slice, 10, "slice = cur->+0x40 - start");
+    assert_eq!(g(&recs, out).w32 & ORD7_FLAG_RUN, 0, "+0x32 &= 0xfeff");
+    assert_eq!(g(&recs, out).cell_id, 0x22, "the id re-dup'd (seg15:0xb49)");
+    // The to-the-end sentinel: [5, -1) takes the remaining 15.
+    let out2 = ord7_range_extract(&mut h, &mut recs, &mut nodes, src, 5, 0xffff_ffff);
+    assert_eq!(g(&recs, out2).slice, 15, "the -1 sentinel takes the rest");
+}
+
+#[test]
+fn the_anchor_map_writes_the_pair_per_record() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    // Two chained recs of slice 10 each; the arm chain: a(5) → b(7) → 0.
+    let r1 = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&r1).expect("r1").slice = 10;
+    let r2 = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&r2).expect("r2").slice = 10;
+    recs.get_mut(&r1).expect("r1").bound = r2;
+    let (a, b) = (0xa1u32, 0xb2u32);
+    h.arm_size.insert(a, 5);
+    h.arm_size.insert(b, 7);
+    h.arm_next.insert(a, b);
+    h.arm_next.insert(b, 0);
+    let mut arm = a;
+    ord7_anchor_map(&mut h, &mut recs, r1, &mut arm);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    // r1: arm a (5 + 0 <= 0? no → anchor a, off 0); total 10.
+    assert_eq!((g(&recs, r1).arm_at, g(&recs, r1).arm_off), (a, 0));
+    // r2: 5 + 0 <= 10 → walked += 5; 7 + 5 <= 10? no → anchor b, off 5.
+    assert_eq!((g(&recs, r2).arm_at, g(&recs, r2).arm_off), (b, 5));
+    assert_eq!(arm, b, "the C's in-place arg-cell update rides");
 }
 
 // ---------------------------------------------------------------- the mock host
@@ -643,6 +1051,16 @@ struct Host {
     script_get: u16,
     flushes: Vec<Flush>,
     releases: Vec<(Far, u16, FarPtr, u32)>,
+    /// The ord7 arm seams' scripted views (MAIN16's arm heap).
+    arm_next: BTreeMap<Far, Far>,
+    arm_seek: BTreeMap<(u32, u32), (u32, u32)>,
+    arm_resolve: BTreeMap<u32, u32>,
+    arm_pos: BTreeMap<u32, u32>,
+    arm_size: BTreeMap<Far, u32>,
+    arm_mark: BTreeMap<Far, Far>,
+    arm_resets: Vec<Far>,
+    release_count: u16,
+    id_frees: Vec<u32>,
 }
 
 /// The C's NUL-terminated view of a list buffer (the log/assert view).
@@ -685,6 +1103,15 @@ impl Default for Host {
             script_get: 7,
             flushes: Vec::new(),
             releases: Vec::new(),
+            arm_next: BTreeMap::new(),
+            arm_seek: BTreeMap::new(),
+            arm_resolve: BTreeMap::new(),
+            arm_pos: BTreeMap::new(),
+            arm_size: BTreeMap::new(),
+            arm_mark: BTreeMap::new(),
+            arm_resets: Vec::new(),
+            release_count: 0,
+            id_frees: Vec::new(),
         }
     }
 }
@@ -924,6 +1351,54 @@ impl RosterSys for Host {
     // ---- HH16 0x1030
     fn ord7_release(&mut self, node: Far, m: u16, lst: FarPtr, payload: u32) {
         self.releases.push((node, m, lst, payload));
+    }
+    fn ord7_arm_next(&mut self, arm: Far) -> Far {
+        self.note(format!("arm_next({})", arm));
+        self.arm_next.get(&arm).copied().unwrap_or(0)
+    }
+    fn ord7_arm_seek(&mut self, anchor: u32, pos: u32) -> (u32, u32) {
+        self.note(format!("arm_seek({},{})", anchor, pos));
+        match self.arm_seek.get(&(anchor, pos)) {
+            Some((h, o)) => (*h, *o),
+            None => (0, 0),
+        }
+    }
+    fn ord7_arm_resolve(&mut self, handle: u32) -> u32 {
+        self.note(format!("arm_resolve({})", handle));
+        self.arm_resolve.get(&handle).copied().unwrap_or(0)
+    }
+    fn ord7_arm_pos(&mut self, anchor: u32) -> u32 {
+        self.note(format!("arm_pos({})", anchor));
+        self.arm_pos.get(&anchor).copied().unwrap_or(0)
+    }
+    fn ord7_arm_size(&mut self, arm: Far) -> u32 {
+        self.note(format!("arm_size({})", arm));
+        self.arm_size.get(&arm).copied().unwrap_or(0)
+    }
+    fn ord7_arm_mark(&mut self, arm: Far, rec: Far) {
+        self.note(format!("arm_mark({},{})", arm, rec));
+        self.arm_mark.insert(arm, rec);
+    }
+    fn ord7_arm_marker(&mut self, arm: Far) -> Far {
+        self.arm_mark.get(&arm).copied().unwrap_or(0)
+    }
+    fn ord7_arm_reset(&mut self, arm: Far) {
+        self.note(format!("arm_reset({})", arm));
+        self.arm_resets.push(arm);
+    }
+    fn ord7_release_count(&mut self, rec: Far, flag: u16) -> u16 {
+        self.note(format!("release_count({},{})", rec, flag));
+        self.release_count
+    }
+    fn ord7_id_free2(&mut self, a: u32, b: u32) {
+        self.note(format!("id_free2({},{})", a, b));
+    }
+    fn ord7_id_free(&mut self, id: u32) {
+        self.id_frees.push(id);
+    }
+    fn ord7_id_dup(&mut self, id: u32) -> u32 {
+        self.note(format!("id_dup({})", id));
+        id + 1
     }
 
     // ---- DGROUP 0x10 / gCache

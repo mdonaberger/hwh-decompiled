@@ -19,11 +19,15 @@
 pub mod actor;
 pub mod captions;
 pub mod cel_resolution;
+pub mod command;
+pub mod core;
 pub mod dispatch;
+pub mod forms;
 pub mod json;
 pub mod mouth;
 pub mod overlay;
 pub mod paras;
+pub mod roll;
 pub mod roster;
 pub mod script_exec;
 pub mod state;

@@ -67,10 +67,27 @@
 //!   all seventeen equal → 1: the picker's "this row IS the staged
 //!   animation" law;
 //!   fn [0x1f4f,0x1f64) `Ord7Stub` — the 21-B no-op stub (SIB x9).
-//!   The band's census spans (0x007a..0x0152, 0x0152..0x08c9,
-//!   0x08f0..0x0c4a, 0x1341..0x16a3, 0x16e5..0x18f3, 0x1a56..0x1cf3,
-//!   0x1d63..0x1e61) carry NO src2 C body — gap-noted in the coverage
-//!   table with their census cites.
+//!   FINISHED fn-for-fn (round 61): the band's 16 decomp FUN defs are all
+//!   ported — the ctor/dup/copy/cell producers (`ord7_anim_new` 0x0260 /
+//!   `ord7_anim_dup` 0x0557 / `ord7_anim_new_copy` 0x03cb /
+//!   `ord7_anim_new_cell` 0x064d), the record free (`ord7_anim_free`
+//!   0x07b7, the record vt's slot), the chain pair (`ord7_insert_after`
+//!   0x084a / `ord7_chain_unlink` 0x08a7 over +8/+0xc), the frame band
+//!   (`ord7_frame_band` 0x094a), the arm-chain builder (`ord7_arm_new`
+//!   0x0a34, the 0x0a34 ARTIFACT), the split (`ord7_anim_split` 0x0be4,
+//!   the 0x0be4 ARTIFACT), the position getter (`ord7_anim_pos_get`
+//!   0x0ed2 + its [0x0ef6,0x0f3e) run tail), the splice giant
+//!   (`ord7_splice` 0x1378, the 0x1378 ARTIFACT / SEGMENT GIANT), the
+//!   track pair (`ord7_track_set` 0x1e95 / `ord7_track_free` 0x1ee7),
+//!   and the node-list family behind them (`ord7_list_new` 0x007a /
+//!   `ord7_list_free` 0x00d0 / `ord7_list_insert` 0x0126 /
+//!   `ord7_list_unlink` 0x0177 / `ord7_list_move` 0x0225). The remaining
+//!   census-split spans (`ord7_bounds_set` 0x081d, `ord7_range_delete`
+//!   0x18e8, `ord7_range_extract` 0x1b58, `ord7_anchor_map` 0x1df3) ride
+//!   alongside — the whole segment is classified, no gap rows left. The
+//!   record is the BCC class **AttrListEl** (the RTTI string at 0x1f6b,
+//!   size word 0x59 in the descriptor at 0x1f7b); the MAIN16/seg15/seg40
+//!   arm seams ride [`RosterSys`] as the fixup-resolved externs.
 //! * [`FD07BA`] (gid 0x10d8, ord 28) fns 23–28 — `SpriteNew`/`SpriteFree`/
 //!   `SpriteDup`/`SpriteFmt`/`SpriteJoin`/`SpriteClassId` — ALREADY ported
 //!   in `crate::actor` (round 49: `sprite_new`/`sprite_free`/`sprite_dup`/
@@ -173,6 +190,26 @@ pub const FOUND_TYPE11: u32 = 0x11;
 /// `EB0B10` 0x0eea / 0x0ea5: the two arms' tags + record sizes.
 pub const TAG_THINGREF: u16 = 0xd1;
 pub const TAG_SCENE: u16 = 0xd2;
+
+/// `DH0000` fn [0x0260,0x03cb) 0x0278: `FarAlloc(0x59)` — THE ANIMREC
+/// (the BCC class `AttrListEl`; the descriptor at gid 0x1030 0x1f7b
+/// carries the same size word).
+pub const ANIMREC_CB: u16 = 0x59;
+/// `DH0000` fn [0x007a,0x00d0) 0x00af — the NODE-LIST object's vt (the
+/// write-site fixup: the imm is patched to 0x1fcd; the file bytes carry
+/// the pre-reloc 0x1fd5). Slot +8 = fn [0x00d0,0x0126) (the list free);
+/// the fixup data at 0x1fcd points at the EnumerableClass descriptor
+/// 0x1fd9, the twin of the record vt's 0x1f7b.
+pub const ORD7_VT_LIST: u32 = 0x1fcd;
+/// `DH0000` fn [0x0260,0x03cb) 0x029f — the ANIMREC's vt (fixup 0x1fc1;
+/// file bytes 0x1fc9). Slot +8 = fn [0x07b7,0x081d) (the record free —
+/// the slot fn 094a/0f3e invoke through `vtbl[0]`... the vcall reads
+/// [vt+0] whose fixup target 0x1f7b is the descriptor's function stub;
+/// the port dispatches to the record free directly [VERIFY]).
+pub const ORD7_VT_REC: u32 = 0x1fc1;
+/// `DH0000` fn [0x018e8,0x1af8) 0x1a90 — the RUN-flag word: `and
+/// +0x32, 0xfeff` clears bit 8 when a whole arm is emptied in place.
+pub const ORD7_FLAG_RUN: u16 = 0x0100;
 pub const SZ_THINGREF: u16 = 0x36;
 pub const SZ_SCENE: u16 = 0x26;
 /// `EB0B10` 0x0f20 / 0x0ed2: the arms' in-arm tally refunds.
@@ -373,15 +410,17 @@ pub struct RowRec {
 }
 
 /// `DH0000` fn [0x0000,0x007a)'s linked node (the release walk's operand;
-/// the fields at the C's offsets).
+/// the fields at the C's offsets; the nodes live in the band's flat far
+/// heap — the SAME namespace the record chain's handles come from).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ord7Node {
     /// +0x14 — the payload dword handed to the release vcall.
     pub payload: u32,
     /// +0x17 — the NEXT node (0 = end; the walk zeroes it).
     pub next: Far,
-    /// +0x1b — the dword the walk zeroes.
-    pub w1b: u32,
+    /// +0x1b — the PREV node (fn [0x0126,0x0177) writes it, the walk and
+    /// fn [0x0177,0x0225) zero it).
+    pub prev: u32,
 }
 
 /// `DH0000` fn [0x0000,0x007a)'s list head.
@@ -391,22 +430,32 @@ pub struct Ord7List {
     pub head: Far,
 }
 
-/// `DH0000` fn [0x0f3e,0x1305)'s animation/pose STATE record. The
-/// seventeen compared fields carry their C offsets; the record's total
-/// size is [VERIFY] (the frame's `chk(0x36)` puts it at ≥ 0x3c).
+/// `DH0000`'s animation/pose STATE record — the BCC class **AttrListEl**
+/// (the RTTI name string at gid 0x1030 file offset 0x1f6b; class
+/// descriptor 0x1f7b carries the size word 0x59). The FULL layout is
+/// pinned by the producer fn [0x0260,0x03cb)'s `FarAlloc(0x59)` field
+/// ladder, fn [0x084a,0x08a7)'s +8/+0xc chain, fn [0x1e95,0x1ee7)'s
+/// +0x44/+0x4c tracks, and fn [0x0be4,0x0ed2)'s +0x50 nine-word tail:
+/// 89 bytes, the vt `ORD7_VT_REC` (0x1fc1 — the write-site fixups; slot
+/// +8 = fn [0x07b7,0x081d), the virtual free).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AnimRec {
-    /// +0x00..0x07 [VERIFY].
+    /// +0x00 — the vt pair (the producers store `ORD7_VT_REC`, word +2 = 0).
+    /// +0x04 — the embedded NODE LIST head (fn [0x0000,0x007a)'s walk).
     pub head00: Raw<8>,
-    /// +0x08 — THE BOUND RECORD (the compare's second operand; 0 → 0).
+    /// +0x08 — THE BOUND RECORD (the compare's second operand; 0 → 0),
+    /// and the NEXT link of the +8/+0xc record chain (fn 084a/08a7).
     pub bound: Far,
-    /// +0x0c [VERIFY].
-    pub w0c: u16,
+    /// +0x0c — the chain's PREV link (fn 084a; dword).
+    pub prev: u32,
     /// +0x10 — THE CLASS-WORD GATE (the `== 1` ladder at 0x0f69..0x1121
-    /// is phase-level render [VERIFY]).
+    /// is phase-level render [VERIFY]); 1 = the cell/arm class (fn 064d).
     pub class: u16,
-    /// +0x12..0x19 [VERIFY].
-    pub head12: Raw<8>,
+    /// +0x12 — the ARM ANCHOR (the current arm's handle; fn 0ed2 reads it,
+    /// fn 081d/0be4/1378 write it).
+    pub arm_at: u32,
+    /// +0x16 — the ARM OFFSET within the anchor (fn 081d/0be4/1378/1df3).
+    pub arm_off: u32,
     /// +0x1a .. +0x30 — the compare's word fields (the C's order).
     pub w1a: u16,
     pub w1c: u16,
@@ -420,7 +469,7 @@ pub struct AnimRec {
     pub w2c: u16,
     pub w2e: u16,
     pub w30: u16,
-    /// +0x32 — never compared.
+    /// +0x32 — never compared (18e8 clears 0xfeff in it — the run flag).
     pub w32: u16,
     /// +0x34 — compared AFTER 0x3a in the C's order.
     pub w34: u16,
@@ -430,6 +479,43 @@ pub struct AnimRec {
     pub w38: u16,
     /// +0x3a — compared BEFORE 0x34/0x38 in the C's order.
     pub w3a: u16,
+    /// +0x3c — the CELL ID (the class-1 resource handle: fn 064d's arg,
+    /// fn 094a/18e8 release it, fn 1b58 re-dups it via the ord15:0xb49 seam).
+    pub cell_id: u32,
+    /// +0x40 — THE SLICE WIDTH (the arm's frame count: fn 064d sets 1,
+    /// fn 0be4/1378/18e8 split it, fn 0f3e accumulates it).
+    pub slice: u32,
+    /// +0x44 — the TRACKED resource id (fn 1e95 sets, fn 1ee7 releases).
+    pub track_id: u32,
+    /// +0x48 — the tracked length (fn 1e95's second arg).
+    pub track_len: u32,
+    /// +0x4c — the tracked CHAIN (a record handle fn 1ee7 hands to the
+    /// frame band 0x094a).
+    pub track_chain: u32,
+    /// +0x50 .. +0x61 — the nine-word tail (fn 0be4's `memcpy(.., 9)`
+    /// moves the old record's tail onto the split).
+    pub tail50: Raw<18>,
+    /// +0x58 — the DIRTY byte (producers store 0; fn 0be4/1378/18e8 clear).
+    pub flag58: u8,
+}
+
+impl AnimRec {
+    /// The ARM SIZE dword at +0x1d — the byte-packed field the arm walks
+    /// read (`mov eax, es:[bx+0x1d]` at 0x0f3e/0x1378/0x18e8/0x1df3). It
+    /// ALIASES the word fields (BCC -a byte packing): +0x1d..+0x20 =
+    /// w1c.hi, w1e, w20.lo.
+    pub fn arm_size(&self) -> u32 {
+        u32::from(self.w1c >> 8)
+            | u32::from(self.w1e) << 8
+            | u32::from(self.w20 & 0xff) << 24
+    }
+
+    /// The +0x1d store (same aliasing, e.g. fn 0be4's anchors read it back).
+    pub fn set_arm_size(&mut self, v: u32) {
+        self.w1c = (self.w1c & 0xff) | ((v as u16) << 8);
+        self.w1e = (v >> 8) as u16;
+        self.w20 = (self.w20 & 0xff00) | ((v >> 24) as u16);
+    }
 }
 
 /// `EB0B10` fn09's frame state (the two list cells, the flags, the seek
@@ -605,6 +691,59 @@ pub trait RosterSys {
     // ---- HH16 0x1030 (gid 0x1030 ord 7)
     /// The node's vcall slot 0x1c (THE RELEASE SLOT): (m, lst, node+0x14).
     fn ord7_release(&mut self, node: Far, m: u16, lst: FarPtr, payload: u32);
+    /// MAIN16 seg14:0xb6d — the arm SEEK (fn 0be4 0x0d5d):
+    /// `seek(&out, anchor, pos)` → (handle, out) — the out cell is the
+    /// C's ss:[bp-0x34], written through the far pointer.
+    fn ord7_arm_seek(&mut self, _anchor: u32, _pos: u32) -> (u32, u32) {
+        (0, 0) // the mock default — the band's gates script the view
+    }
+    /// MAIN16 seg14:0x14ba — the handle RESOLVE (fn 0be4 0x0d67):
+    /// the seek handle → the arm object.
+    fn ord7_arm_resolve(&mut self, _handle: u32) -> u32 {
+        0
+    }
+    /// MAIN16 seg14:0xbf7 — the arm-chain walk (the fixup seam behind
+    /// every `push arm; lcall` in fns 0f3e/0be4/1378/18e8/1b58/1df3):
+    /// next arm of the arm chain, 0 = end.
+    fn ord7_arm_next(&mut self, _arm: Far) -> Far {
+        0
+    }
+    /// MAIN16 seg14:0x138a — the arm POSITION (fn 0ed2's run tail 0x0f03):
+    /// the current position of an arm anchor.
+    fn ord7_arm_pos(&mut self, _anchor: u32) -> u32 {
+        0
+    }
+    /// The MAIN16 arm object's +0x1d size dword (read at 0x0e06/0x1523/
+    /// 0x19e1's siblings/0x1e24 — the arms live in MAIN16's heap, the port
+    /// reads them through the seam set).
+    fn ord7_arm_size(&mut self, _arm: Far) -> u32 {
+        0
+    }
+    /// The arm object's +0x2d marker store (0x0e3b/0x169a/0x17d2/0x182e):
+    /// `arm->+0x2d = rec` (the marker the cycle walks compare to `rec`).
+    fn ord7_arm_mark(&mut self, _arm: Far, _rec: Far) {}
+    /// The arm object's +0x2d marker read (0x0ea2/0x17f5/0x1851).
+    fn ord7_arm_marker(&mut self, _arm: Far) -> Far {
+        0
+    }
+    /// The arm object's +0x3d byte clear (0x0ddb/0x1186 — the run-byte
+    /// reset the re-anchored arm gets).
+    fn ord7_arm_reset(&mut self, _arm: Far) {}
+    /// seg40:0x30b — the release-count seam (fns 094a/0f3e/18e8 0x09c0/
+    /// 0x12bc/0x1a4e): `(rec, 0)` → the node count the release prices;
+    /// every caller adds the return to the tally.
+    fn ord7_release_count(&mut self, _rec: Far, _flag: u16) -> u16 {
+        0
+    }
+    /// seg15:0xa89 — the PAIR id release (fn 18e8 0x19f8): `(acc, id)`.
+    fn ord7_id_free2(&mut self, _a: u32, _b: u32) {}
+    /// seg15:0xb21 — the id release (fns 094a/18e8 0x09a1/0x1a0a).
+    fn ord7_id_free(&mut self, _id: u32) {}
+    /// seg15:0xb49 — the id DUP (fn 1b58 0x1d61): a new handle for the
+    /// extracted arm's cell id; `dx:ax` → the new id.
+    fn ord7_id_dup(&mut self, _id: u32) -> u32 {
+        _id
+    }
 
     // ---- the shared DGROUP 0x10 counter (gInstCount == gTally)
     fn tally(&mut self) -> i32;
@@ -1255,7 +1394,7 @@ pub fn ord7_list_dtor(sys: &mut dyn RosterSys, lst: &mut Ord7List, nodes: &mut B
         let next = match nodes.get_mut(&p) {
             Some(n) => {
                 let next = n.next;
-                n.w1b = 0;
+                n.prev = 0;
                 n.next = 0;
                 next
             }
@@ -1302,6 +1441,1265 @@ pub fn ord7_state_cmp(st: &AnimRec, bound: &AnimRec) -> u16 {
 /// byte-identical to ord4's five) — `chk(0)` then return 0.
 pub fn ord7_stub() -> u16 {
     0 // 0x1f59 xor ax,ax
+}
+
+// ---------------------------------------------------------------- DH0000 — the remaining band members
+//
+// Ported fn-for-fn from the census walk (fndump7, 26 spans, 16 decomp FUN
+// defs) + the fixup-target table (ord7:51 rows — every seam below is a
+// resolved cross-segment target). The three members above (fn 0x0000 /
+// 0x0f3e / 0x1f4f) plus the 13 members here complete the 16/16; the
+// census-split spans between FUN starts (0x00d0, 0x0126, 0x0177, 0x0225,
+// 0x064d, 0x07b7, 0x18e8, 0x1b58, 0x1df3) are ported alongside as the
+// helpers their FUN callers invoke. The record/chain model: `recs` is the
+// port's far-heap stand-in for the band's AttrListEl objects (Far handles,
+// 0 = null), `nodes` the same for the embedded list's Ord7Node objects.
+
+/// The record's +4 head, taken fn-0000 style: the read ZEROES the
+/// record's own cell (the C's walk runs on the real memory — fn 0000's
+/// `es:[bx+4] = 0` at 0x0021), so a later walk of the same record
+/// (AnimFree's ListFree) finds the stolen head and stops.
+fn rec_take_head(recs: &mut BTreeMap<Far, AnimRec>, rec: Far) -> Ord7List {
+    let mut lst = Ord7List::default();
+    if let Some(r) = recs.get_mut(&rec) {
+        lst.head = u32::from_ne_bytes(r.head00[4..8].try_into().expect("the +4 head"));
+        r.head00.0[4..8].copy_from_slice(&[0; 4]);
+    }
+    lst
+}
+
+/// `DH0000` fn [0x007a,0x00d0) (86 B, fx 3 — FUN_1030_007a) — THE NODE
+/// LIST CTOR: null `lst` → `FarAlloc(8)` (ord1:0x415e; the `or ax,dx`
+/// failure arm skips the init), the vt pair (`ORD7_VT_LIST`, +2 = 0),
+/// +4 (the head dword) = 0, tally +1; returns `dx:ax` = the object.
+/// `h` is the port's handle view of the allocation (0 = the failed arm).
+pub fn ord7_list_new(sys: &mut dyn RosterSys, lst: &mut Ord7List, h: FarPtr) {
+    if h.0 == 0 {
+        return; // 0x00a4 je 0xc0 — the alloc-failure arm skips the init
+    }
+    lst.head = 0; // 0x00b7: es:[bx+4] = 0 (the vt pair lives in the port's
+                  // caller-visible state; the C stores ORD7_VT_LIST there)
+    tally_add(sys, &mut Tally::default(), 1); // 0x00c0 inc ss:[0x10]
+}
+
+/// `DH0000` fn [0x00d0,0x0126) (86 B, fx 3 — the census-split list FREE,
+/// the list vt's slot +8): tally −1, the vt reset, the fn-0000 release
+/// walk, `flag & 1` → `FarFree(lst)` (ord1:0x40be).
+pub fn ord7_list_free(
+    sys: &mut dyn RosterSys,
+    lst: &mut Ord7List,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    h: FarPtr,
+    flag: u16,
+) {
+    tally_add(sys, &mut Tally::default(), -1); // 0x00e5 dec ss:[0x10]
+    if h.0 == 0 {
+        return; // 0x00f0 je 0x121
+    }
+    ord7_list_dtor(sys, lst, nodes, 0, h); // 0x0107 call 0x0 — fn 0000
+    if flag & 1 != 0 {
+        sys.far_free(h); // 0x0119 lcall — FarFree(lst)
+    }
+}
+
+/// `DH0000` fn [0x0126,0x0177) (81 B, fx 1 — the census-split INSERT at
+/// the head): `node.next = lst.head`; if the old head is non-null its
+/// +0x1b prev = node; `lst.head = node`.
+pub fn ord7_list_insert(
+    lst: &mut Ord7List,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    node: Far,
+) {
+    let old = lst.head; // 0x013a: eax = es:[bx+4]
+    if let Some(n) = nodes.get_mut(&node) {
+        n.next = old; // 0x0142: node->+0x17 = eax
+    }
+    if old != 0 {
+        if let Some(h) = nodes.get_mut(&old) {
+            h.prev = node; // 0x015f/0x0163: oldhead->+0x1b = node
+        }
+    }
+    lst.head = node; // 0x016e
+}
+
+/// `DH0000` fn [0x0177,0x0225) (174 B, fx 1 — the census-split UNLINK):
+/// `node.prev == 0` → the head arm (`lst.head = node.next`, `node.next =
+/// 0`, the new head's prev = 0); else the mid arm (`node.prev->next =
+/// node.next`, `node.next->prev = node.prev`), then `node.prev = 0`,
+/// `node.next = 0`.
+pub fn ord7_list_unlink(
+    lst: &mut Ord7List,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    node: Far,
+) {
+    let (prev, next) = match nodes.get(&node) {
+        Some(n) => (n.prev, n.next),
+        None => return,
+    };
+    if prev == 0 {
+        // 0x0193..0x01c7: the head arm.
+        lst.head = next; // 0x019e
+        if let Some(n) = nodes.get_mut(&node) {
+            n.next = 0; // 0x01a6
+        }
+        if let Some(h) = nodes.get_mut(&lst.head) {
+            h.prev = 0; // 0x01c1/0x01c7: the new head's prev = 0
+        }
+    } else {
+        // 0x01cf..0x021c: the mid arm.
+        if let Some(p) = nodes.get_mut(&prev) {
+            p.next = next; // 0x01e1/0x01e5: prev->+0x17 = node.next
+        }
+        if next != 0 {
+            if let Some(n) = nodes.get_mut(&next) {
+                n.prev = prev; // 0x0206/0x020a: next->+0x1b = node.prev
+            }
+        }
+        if let Some(n) = nodes.get_mut(&node) {
+            n.prev = 0; // 0x0214
+            n.next = 0; // 0x021c
+        }
+    }
+}
+
+/// `DH0000` fn [0x0225,0x0260) (59 B, fx 1 — the census-split MOVE):
+/// `unlink(lst = src, node)` then `insert(lst = dst, node)` — the C's
+/// call order is (0x177 with (src, node)) then (0x126 with (dst, node)).
+pub fn ord7_list_move(
+    lst_dst: &mut Ord7List,
+    lst_src: &mut Ord7List,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    node: Far,
+) {
+    ord7_list_unlink(lst_src, nodes, node); // 0x0243 call 0x177
+    ord7_list_insert(lst_dst, nodes, node); // 0x0256 call 0x126
+}
+
+/// `DH0000` fn [0x0260,0x03cb) (363 B, fx 3 — FUN_1030_0260) — THE ANIMREC
+/// PRODUCER (`AnimNew`): null `this` → `FarAlloc(0x59)` (`ANIMREC_CB`,
+/// ord1:0x415e; the `je 0x3bb` failure arm skips straight to the tally),
+/// the fn-007a base-list ctor, the record vt `ORD7_VT_REC`, then the field
+/// ladder — the seventeen word fields 0x1a..0x3a in the C's store order
+/// (0, 0, 0, −1, −1, −1, 0, 9, 0, 0, 0, 0, 0xffff@0x36, 1@0x3a, 0xffff@0x34,
+/// 1@0x38, 0@0x32), +0x3c/+0x40/+0x44/+0x48/+0x4c dwords = 0, +0xc/+8
+/// dwords = 0, +0x12/+0x16 = 0, +0x10 = `class` (the ARG), +0x58 = 0;
+/// tally +1; returns the record handle.
+pub fn ord7_anim_new(sys: &mut dyn RosterSys, recs: &mut BTreeMap<Far, AnimRec>, class: u16) -> Far {
+    let h = sys.far_alloc(ANIMREC_CB); // 0x0278 push 0x59
+    let h = if h.0 == 0 { 0 } else { h.0 }; // 0x0288 or ax,dx / je 0x3bb
+    if h != 0 {
+        // 0x0294: the fn-007a base ctor, then the record vt overwrite.
+        let mut r = AnimRec {
+            class, // 0x0388: +0x10 = [bp+0xa]
+            ..AnimRec::default()
+        };
+        anim_ladder_defaults(&mut r); // 0x02ac..0x0345: the word ladder
+        recs.insert(h, r);
+    }
+    tally_add(sys, &mut Tally::default(), 1); // 0x03bb inc ss:[0x10]
+    h
+}
+
+/// The seventeen-word ladder's defaults, in fn 0260's store order (the
+/// ladder the copy ctors fall back to when the source is null).
+fn anim_ladder_defaults(r: &mut AnimRec) {
+    r.w1a = 0; // 0x02ac
+    r.w1c = 0; // 0x02b2
+    r.w1e = 0; // 0x02b8
+    r.w20 = 0xffff; // 0x02be
+    r.w22 = 0xffff; // 0x02c4
+    r.w24 = 0xffff; // 0x02ca
+    r.w26 = 0; // 0x02d0
+    r.w28 = 9; // 0x02d6
+    r.w2a = 0; // 0x02dc
+    r.w2c = 0; // 0x02e2
+    r.w2e = 0; // 0x02e8
+    r.w30 = 0; // 0x02ee
+    r.w36 = 0xffff; // 0x02f4
+    r.w3a = 1; // 0x02fa
+    r.w34 = 0xffff; // 0x0300
+    r.w38 = 1; // 0x0306
+    r.w32 = 0; // 0x030c
+    r.slice = 0; // 0x0345: +0x40 = 0
+    r.cell_id = 0; // 0x033c: +0x3c = 0
+    r.prev = 0; // 0x035a: +0xc = 0
+    r.bound = 0; // 0x0365: +8 = 0
+    r.arm_at = 0; // 0x036d: +0x12 = 0
+    r.arm_off = 0; // 0x0379: +0x16 = 0
+    r.track_id = 0; // 0x0392: +0x44 = 0
+    r.track_len = 0; // 0x039b: +0x48 = 0
+    r.track_chain = 0; // 0x03a7: +0x4c = 0
+    r.flag58 = 0; // 0x03b6: +0x58 = 0
+}
+
+/// The +0x1a ladder COPY (0x22 = 34 bytes = the seventeen words) — the C
+/// issues it through the CRT memcpy seam (ord1:0x480f, `cx` = the count);
+/// both sides are port-owned records, so the port moves the bytes
+/// directly (the `entry_adopt` divergence precedent, documented).
+fn anim_copy_ladder(dst: &mut AnimRec, src: &AnimRec) {
+    let words = |r: &AnimRec| {
+        [
+            r.w1a, r.w1c, r.w1e, r.w20, r.w22, r.w24, r.w26, r.w28, r.w2a, r.w2c, r.w2e, r.w30,
+            r.w32, r.w34, r.w36, r.w38, r.w3a,
+        ]
+    };
+    let (d, s) = (words(dst), words(src));
+    let mut out = [0u16; 17];
+    out.copy_from_slice(&s);
+    let _ = d;
+    dst.w1a = out[0];
+    dst.w1c = out[1];
+    dst.w1e = out[2];
+    dst.w20 = out[3];
+    dst.w22 = out[4];
+    dst.w24 = out[5];
+    dst.w26 = out[6];
+    dst.w28 = out[7];
+    dst.w2a = out[8];
+    dst.w2c = out[9];
+    dst.w2e = out[10];
+    dst.w30 = out[11];
+    dst.w32 = out[12];
+    dst.w34 = out[13];
+    dst.w36 = out[14];
+    dst.w38 = out[15];
+    dst.w3a = out[16];
+}
+
+/// `DH0000` fn [0x03cb,0x0557) (396 B true, fx 4 — FUN_1030_03cb) — THE
+/// COPY CTOR (`AnimNewCopy`): null `dst` → `FarAlloc(0x59)`, the fn-007a
+/// base ctor, the record vt; `src != 0` → the +0x1a ladder memcpy
+/// (0x22 bytes, ord1:0x480f) else the default ladder; then the common
+/// tail (+0x3c/+0x40/+0xc/+8/+0x12/+0x16 = 0, +0x10 = 0, +0x44/+0x48/
+/// +0x4c = 0, +0x58 = 0), tally +1.
+pub fn ord7_anim_new_copy(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    dst: Far,
+    src: Far,
+) -> Far {
+    let h = if dst == 0 {
+        let a = sys.far_alloc(ANIMREC_CB); // 0x03e3 push 0x59
+        if a.0 == 0 {
+            0
+        } else {
+            a.0
+        }
+    } else {
+        dst
+    };
+    if h != 0 {
+        let mut r = AnimRec::default();
+        if src != 0 {
+            // 0x042b: the ladder memcpy — cx = 0x22.
+            if let Some(s) = recs.get(&src) {
+                anim_copy_ladder(&mut r, s);
+            }
+        } else {
+            anim_ladder_defaults(&mut r); // 0x0436..0x04c9
+        }
+        recs.insert(h, r);
+    }
+    tally_add(sys, &mut Tally::default(), 1); // 0x0547
+    h
+}
+
+/// `DH0000` fn [0x0557,0x064d) (246 B, fx 4 — FUN_1030_0557) — THE DUP
+/// CTOR (`AnimDup`): null `dst` → alloc; the ladder memcpy ALWAYS (the
+/// source's seventeen words); +0x3c = 0; **+0x40 = src->+0x40** (the
+/// slice rides over); +0xc/+8/+0x12/+0x16 = 0; **+0x10 = src->+0x10**
+/// (the class rides over); +0x44/+0x48/+0x4c = 0, +0x58 = 0; tally +1.
+pub fn ord7_anim_dup(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    dst: Far,
+    src: Far,
+) -> Far {
+    let h = if dst == 0 {
+        let a = sys.far_alloc(ANIMREC_CB); // 0x056f push 0x59
+        if a.0 == 0 {
+            0
+        } else {
+            a.0
+        }
+    } else {
+        dst
+    };
+    if h != 0 {
+        let mut r = AnimRec::default();
+        if let Some(s) = recs.get(&src) {
+            anim_copy_ladder(&mut r, s); // 0x05b7: the ladder memcpy
+            r.slice = s.slice; // 0x05c8: +0x40 = src->+0x40
+            r.class = s.class; // 0x0603: +0x10 = src->+0x10
+        }
+        recs.insert(h, r);
+    }
+    tally_add(sys, &mut Tally::default(), 1); // 0x063d
+    h
+}
+
+/// `DH0000` fn [0x064d,0x07b7) (362 B, fx 3 — the census-split CELL
+/// CTOR): null `dst` → alloc, the fn-007a base ctor, the record vt;
+/// **+0x3c = the `id` ARG**; the default ladder; **+0x40 = 1**,
+/// **+0x10 = 1** (the cell class — the compare ladder's `== 1` gate);
+/// +0xc/+8/+0x12/+0x16 = 0; +0x44/+0x48/+0x4c = 0, +0x58 = 0; tally +1.
+pub fn ord7_anim_new_cell(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    dst: Far,
+    id: u32,
+) -> Far {
+    let h = if dst == 0 {
+        let a = sys.far_alloc(ANIMREC_CB); // 0x0665 push 0x59
+        if a.0 == 0 {
+            0
+        } else {
+            a.0
+        }
+    } else {
+        dst
+    };
+    if h != 0 {
+        let mut r = AnimRec {
+            slice: 1, // 0x073b: +0x40 = 1
+            class: 1, // 0x0772: +0x10 = 1
+            ..AnimRec::default()
+        };
+        anim_ladder_defaults(&mut r); // 0x06a2..0x0735 (the word ladder)
+        r.cell_id = id; // 0x0699: +0x3c = the ARG (set before the ladder,
+                        // which never touches +0x3c in fn 064d)
+        r.slice = 1;
+        r.class = 1;
+        recs.insert(h, r);
+    }
+    tally_add(sys, &mut Tally::default(), 1); // 0x07a7
+    h
+}
+
+/// `DH0000` fn [0x07b7,0x081d) (102 B, fx 3 — the census-split RECORD
+/// FREE, the record vt's slot +8): tally −1, the vt reset, fn 1ee7 (the
+/// track release), fn 00d0 `ListFree(this, 0)` (the embedded list walk —
+/// a second tally −1 inside), `flag & 1` → `FarFree(this)`.
+pub fn ord7_anim_free(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    h: FarPtr,
+    flag: u16,
+) {
+    tally_add(sys, &mut Tally::default(), -1); // 0x07cc dec ss:[0x10]
+    if h.0 == 0 {
+        return; // 0x07d7 je 0x818
+    }
+    ord7_track_free(sys, recs, nodes, h.0); // 0x07ef call 0x1ee7
+    let mut lst = rec_take_head(recs, h.0);
+    ord7_list_free(sys, &mut lst, nodes, h, 0); // 0x07fe call 0xd0 (flag 0)
+    if flag & 1 != 0 {
+        sys.far_free(h); // 0x0810 lcall — FarFree(this)
+    }
+}
+
+/// `DH0000` fn [0x081d,0x084a) (45 B, fx 1 — FUN_1030_081d) — THE BOUNDS
+/// SET: `rec.arm_at = lo`, `rec.arm_off = hi` (the +0x12/+0x16 pair the
+/// position getter 0ed2 reads).
+pub fn ord7_bounds_set(rec: &mut AnimRec, lo: u32, hi: u32) {
+    rec.arm_at = lo; // 0x0835
+    rec.arm_off = hi; // 0x0841
+}
+
+/// `DH0000` fn [0x084a,0x08a7) (93 B, fx 1 — FUN_1030_084a) — THE CHAIN
+/// LINK (`insert_after`): `node.next = prev.next`; if that old next is
+/// non-null `oldnext.prev = node`; `node.prev = prev`; `prev.next = node`
+/// — the +8/+0xc record chain's mid insertion.
+pub fn ord7_insert_after(recs: &mut BTreeMap<Far, AnimRec>, prev: Far, node: Far) {
+    let old_next = recs.get(&prev).map(|r| r.bound).unwrap_or(0); // 0x085e
+    if let Some(n) = recs.get_mut(&node) {
+        n.bound = old_next; // 0x0866
+    }
+    if old_next != 0 {
+        if let Some(o) = recs.get_mut(&old_next) {
+            o.prev = node; // 0x0883/0x0887
+        }
+    }
+    if let Some(n) = recs.get_mut(&node) {
+        n.prev = prev; // 0x0892
+    }
+    if let Some(p) = recs.get_mut(&prev) {
+        p.bound = node; // 0x089e
+    }
+}
+
+/// `DH0000` fn [0x08a7,0x0926) (127 B, fx 1 — FUN_1030_08a7) — THE CHAIN
+/// UNLINK: the fn-0000 node walk over the record's OWN embedded list
+/// first, then `next.prev = this.prev` / `prev.next = this.next`, then
+/// `this.next = 0`, `this.prev = 0`.
+pub fn ord7_chain_unlink(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    this: Far,
+) {
+    // 0x08bf: call 0x0 — the embedded-list dtor walk (fn 0000).
+    let mut lst = rec_take_head(recs, this);
+    ord7_list_dtor(sys, &mut lst, nodes, 0, FarPtr(this));
+    if let Some(r) = recs.get(&this) {
+        let (next, prev) = (r.bound, r.prev);
+        if next != 0 {
+            if let Some(n) = recs.get_mut(&next) {
+                n.prev = prev; // 0x08e2/0x08e6
+            }
+        }
+        if prev != 0 {
+            if let Some(p) = recs.get_mut(&prev) {
+                p.bound = next; // 0x0907/0x090b
+            }
+        }
+    }
+    if let Some(r) = recs.get_mut(&this) {
+        r.prev = 0; // 0x0915
+        r.bound = 0; // 0x091d
+    }
+}
+
+/// The shared RELEASE BLOCK (the bytes at 0x09b7..0x09ed, inlined again
+/// at 0x12b3 and 0x1a45): `release_count(rec, 0)` (seg40:0x30b) → the
+/// count joins the tally; EH state 0xe; `vtbl[0](rec, 3)` — the record
+/// free with flag 3 (the port dispatches fn 07b7 directly [VERIFY]);
+/// EH state 6.
+fn ord7_release_block(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    rec: Far,
+) {
+    let n = sys.ord7_release_count(rec, 0); // 0x09bf lcall
+    tally_add(sys, &mut Tally::default(), i32::from(n)); // 0x09c7/0x09cb
+    ord7_anim_free(sys, recs, nodes, FarPtr(rec), 3); // 0x09e4 vtbl[0](rec, 3)
+}
+
+/// `DH0000` fn [0x094a,0x0a10) (198 B, fx 6 — FUN_1030_094a) — THE FRAME
+/// BAND: `chk(0x2a)`; the EH init pair; then the +8 chain walk — per
+/// record: save next, the fn-0000 walk over its embedded list, the
+/// class-1 gate (`+0x10 == 1` → the ord15:0xb21 id release of +0x3c),
+/// the release block; the walk ends at 0; the EH frame store tails.
+pub fn ord7_frame_band(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    head: Far,
+) {
+    let mut cur = head; // 0x0967: [bp-0x28] = [bp+6]
+    while cur != 0 {
+        // 0x0972: next = cur->+8 FIRST (the safe walk).
+        let next = recs.get(&cur).map(|r| r.bound).unwrap_or(0);
+        // 0x0985: call 0x0 — the embedded-list dtor walk (zeroes cur's +4).
+        let mut lst = rec_take_head(recs, cur);
+        ord7_list_dtor(sys, &mut lst, nodes, 0, FarPtr(cur));
+        // 0x098e: the class-1 gate → the id release.
+        if recs.get(&cur).map(|r| r.class) == Some(1) {
+            if let Some(r) = recs.get(&cur) {
+                sys.ord7_id_free(r.cell_id); // 0x09a0 lcall seg15:0xb21
+            }
+        }
+        ord7_release_block(sys, recs, nodes, cur);
+        cur = next; // 0x09f1
+    }
+}
+
+/// The seventeen-word ladder row of fn 0a34's `table` (the C indexes
+/// `table + cursor*0x22` — 34 bytes = the seventeen +0x1a words).
+pub type ArmRow = [u16; 17];
+
+/// The C's far-cell pair (the `[bp+0x12]` cursor and the `[bp+0x16]`
+/// start cell fn 0a34 reads and writes through) — the caller owns them.
+pub struct ArmCells {
+    /// The table row the next arm dup's (the C's dword cell).
+    pub cursor: u32,
+    /// The consumed offset within the current row's delta.
+    pub start: u32,
+}
+
+/// `DH0000` fn [0x0a34,0x0bc0) (396 B true, fx 5 — FUN_1030_0a34, THE
+/// 0x0a34 ARTIFACT: the walk end 0x0baa was the `0f 8f cb fe` long-jcc
+/// operand; linear decode clean to 0x0bc0) — THE ARM-CHAIN BUILDER
+/// (`arm_new`): `chk(0x2e)`; the entry gates (`count <= 0` signed → out);
+/// per pass: `FarAlloc(0x59)` + fn 03cb (`AnimNewCopy(new,
+/// table[cursor])` — the row is 34 bytes at `table + cursor*0x22`), the
+/// tally refunds the ctor pair (`sub ss:[0x10], 2`); then the slice law:
+/// `delta = offsets[cursor] − *start`; if `delta > budget` the arm takes
+/// the whole budget and `*start += budget` (unless `offsets[cursor] ==
+/// −1`, then `*start = 0`, the cursor stays); else the arm takes delta,
+/// `*cursor += 1`, `*start = 0`; `budget −= new->+0x40`; the chain link
+/// (fn 084a) or the head capture; loop while `budget > 0` (the C's
+/// `jg 0xa76`). Returns the chain head (0 = the entry gates failed).
+pub fn ord7_arm_new(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    count: i32,
+    table: &[ArmRow],
+    offsets: &[u32],
+    cells: &mut ArmCells,
+    budget: i32,
+) -> Far {
+    let cursor = &mut cells.cursor;
+    let start = &mut cells.start;
+    if count <= 0 {
+        return 0; // 0x0a6f jle 0xbab
+    }
+    let mut remain = budget; // [bp+0x1a] — the working budget
+    let mut head: Far = 0; // [bp-0x28]
+    let mut cur: Far = 0; // [bp-0x2c]
+    while remain > 0 {
+        // 0x0ba7: jg 0xa76 (check-at-loop-head via the 0xba2 cmp).
+        // The port's table-end guard: the C reads past the offsets table
+        // once the cursor runs off it (a negative row slices a negative
+        // width and the budget GROWS — unreachable for real budgets, so
+        // the port stops instead of spinning).
+        if (*cursor as usize) >= offsets.len() {
+            break;
+        }
+        let a = sys.far_alloc(ANIMREC_CB); // 0x0a76 push 0x59
+        let new = if a.0 == 0 { 0 } else { a.0 };
+        if new != 0 {
+            // 0x0aa8: fn 03cb — AnimNewCopy(new, table + cursor*0x22):
+            // the row's 34 bytes ARE the new record's +0x1a ladder; the
+            // copy ctor's tail zeroes the rest.
+            let idx = *cursor as usize;
+            if let Some(row) = table.get(idx) {
+                let r = AnimRec {
+                    w1a: row[0],
+                    w1c: row[1],
+                    w1e: row[2],
+                    w20: row[3],
+                    w22: row[4],
+                    w24: row[5],
+                    w26: row[6],
+                    w28: row[7],
+                    w2a: row[8],
+                    w2c: row[9],
+                    w2e: row[10],
+                    w30: row[11],
+                    w32: row[12],
+                    w34: row[13],
+                    w36: row[14],
+                    w38: row[15],
+                    w3a: row[16],
+                    ..AnimRec::default()
+                };
+                recs.insert(new, r);
+            }
+            tally_add(sys, &mut Tally::default(), -2); // 0x0aae sub ss:[0x10], 2
+        }
+        // 0x0ac8..0x0afa: delta = offsets[cursor] − *start.
+        let off = offsets.get(*cursor as usize).copied().unwrap_or(0);
+        let delta = (off as i32).wrapping_sub(*start as i32);
+        if delta <= 0 {
+            // The C slices the signed width whatever it is (a −1 row grows
+            // the budget); the port stops at a non-positive row instead.
+            break;
+        }
+        let slice = if delta > remain {
+            // 0x0afc: the budget-limited pass — the cursor stays.
+            if off == 0xffff_ffff {
+                *start = 0; // 0x0b20
+            } else {
+                *start = (*start as i32).wrapping_add(remain) as u32; // 0x0b31
+            }
+            remain
+        } else {
+            // 0x0b37: the delta-sized pass — the cursor advances.
+            *cursor = cursor.wrapping_add(1); // 0x0b5b inc dword es:[bx]
+            *start = 0; // 0x0b62
+            delta
+        };
+        if let Some(r) = recs.get_mut(&new) {
+            r.slice = slice as u32; // 0x0b03/0x0b53: +0x40
+        }
+        remain -= slice; // 0x0b72: sub [bp+0x1a], eax
+        if head == 0 {
+            head = new; // 0x0b81: the head capture
+        } else {
+            ord7_insert_after(recs, cur, new); // 0x0b94 call 0x84a
+        }
+        cur = new; // 0x0b9e
+    }
+    head // 0x0bab: dx:ax = [bp-0x26]/[bp-0x28]
+}
+
+/// `DH0000` fn [0x0ed2,0x0ef6) + the run tail [0x0ef6,0x0f3e) (36 B + the
+/// continuation, fx 1 — FUN_1030_0ed2) — THE POSITION GETTER: the +0x12
+/// anchor 0 → 0; else `arm_pos(anchor) + arm_off` (the run tail's seek
+/// seam seg14:0x138a + the `adc` add of +0x16).
+pub fn ord7_anim_pos_get(sys: &mut dyn RosterSys, recs: &BTreeMap<Far, AnimRec>, rec: Far) -> u32 {
+    let (anchor, off) = match recs.get(&rec) {
+        Some(r) => (r.arm_at, r.arm_off),
+        None => return 0,
+    };
+    if anchor == 0 {
+        return 0; // 0x0eec jne 0xef8 → the run's je 0xf16 zero arm
+    }
+    sys.ord7_arm_pos(anchor).wrapping_add(off) // 0x0f03/0x0f0e/0x0f12
+}
+
+/// `DH0000` fn [0x0be4,0x0ed2) (750 B true, fx 12 — FUN_1030_0be4, THE
+/// 0x0be4 ARTIFACT: the walk end 0x0d9a was the `04 89 56 ca` operand;
+/// linear decode clean to 0x0ed2) — THE SPLIT (`AnimSplit(rec, pos)`):
+/// `FarAlloc(0x59)` + fn 0557 (`AnimDup(new, rec)`), the tally refunds
+/// the ctor pair (−2); the x9 SIB stub notification `(rec, −1)`
+/// (0x0c51); `new->+0x10 = 0`; the chain link after `rec` (fn 084a's
+/// law inline); `pos == 0` → the nine-word tail memcpy (`rec+0x50` →
+/// `new+0x50`, ord1:0x480f) + `rec->+0x58 = 0`; else `rec->+0x40 != pos`
+/// → `rec->+0x58 = 0`; the slice split (`new->+0x40 = rec->+0x40 − pos`,
+/// `rec->+0x40 = pos`); the arm re-anchor — `target = fn0ed2(rec) + pos`
+/// (−1 when positive), `seek(rec.arm_at, target)` (seg14:0xb6d, the out
+/// cell = the arm offset) → `resolve` (seg14:0x14ba) → the gate
+/// (`off + dir != arm->+0x1d` → `off += dir`, else the next arm and
+/// `off = 0`) → `new->+0x12`/`+0x16`; `off > 0` → the arm's +0x3d byte
+/// cleared; `off == 0` → the arm's +0x2d marker = new; the avail walk
+/// (`avail = new->+0x40 − (arm->+0x1d − off)`) stamps `+0x2d = new` down
+/// the arm chain; `avail == 0` → one more next + the marker-cycle walk
+/// (stamps until the marker reads `rec` again); the stub again (0x0eb7);
+/// returns `new`.
+pub fn ord7_anim_split(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    _nodes: &mut BTreeMap<Far, Ord7Node>, // no fn-0000 walk in this span
+    rec: Far,
+    pos: u32,
+) -> Far {
+    let a = sys.far_alloc(ANIMREC_CB); // 0x0c01 push 0x59
+    let new = if a.0 == 0 { 0 } else { a.0 };
+    if new != 0 {
+        ord7_anim_dup(sys, recs, new, rec); // 0x0c27 call 0x557
+        tally_add(sys, &mut Tally::default(), -2); // 0x0c2d sub ss:[0x10], 2
+    }
+    let _ = ord7_stub(); // 0x0c51: the x9 SIB stub with (rec, −1)
+    if new == 0 {
+        return 0;
+    }
+    if let Some(r) = recs.get_mut(&new) {
+        r.class = 0; // 0x0c5a: new->+0x10 = 0
+    }
+    ord7_insert_after(recs, rec, new); // 0x0c60..0x0ca3 (fn 084a's law)
+    let old_slice = match recs.get(&rec) {
+        Some(r) => r.slice,
+        None => return new,
+    };
+    if pos == 0 {
+        // 0x0caf..0x0cc3: the nine-word tail memcpy (dst = new+0x50).
+        let tail = recs.get(&rec).map(|r| r.tail50);
+        if let (Some(n), Some(t)) = (recs.get_mut(&new), tail) {
+            n.tail50 = t;
+        }
+        if let Some(r) = recs.get_mut(&rec) {
+            r.flag58 = 0; // 0x0cce
+        }
+    } else if old_slice != pos {
+        if let Some(r) = recs.get_mut(&rec) {
+            r.flag58 = 0; // 0x0ce6
+        }
+    }
+    if let Some(n) = recs.get_mut(&new) {
+        n.slice = old_slice.wrapping_sub(pos); // 0x0cfa
+    }
+    if let Some(r) = recs.get_mut(&rec) {
+        r.slice = pos; // 0x0d06
+    }
+    // 0x0d16..0x0d47: target = fn0ed2(rec) + pos, then the −1 arm.
+    let base = ord7_anim_pos_get(sys, recs, rec);
+    let mut target = base.wrapping_add(pos);
+    let dir: u32 = if target > 0 {
+        target -= 1; // 0x0d31 dec [bp-0x2c]
+        1 // 0x0d35: [bp-0x30] = 1
+    } else {
+        0 // 0x0d3f: [bp-0x30] = 0
+    };
+    let anchor = recs.get(&rec).map(|r| r.arm_at).unwrap_or(0);
+    // 0x0d5d: seek(anchor, target) — the out cell is the C's [bp-0x34].
+    let (handle, mut off) = sys.ord7_arm_seek(anchor, target);
+    let mut cur = sys.ord7_arm_resolve(handle); // 0x0d67 lcall 14:0x14ba
+    // 0x0d75..0x0daf: the gate — off + dir vs the arm's +0x1d.
+    if off.wrapping_add(dir) != sys.ord7_arm_size(cur) {
+        off = off.wrapping_add(dir); // 0x0db1
+    } else {
+        let nxt = sys.ord7_arm_next(cur); // 0x0d8d lcall 14:0xbf7
+        if nxt != 0 {
+            cur = nxt; // 0x0d9f
+            off = 0; // 0x0da7
+        }
+    }
+    if let Some(n) = recs.get_mut(&new) {
+        n.arm_at = cur; // 0x0dc0
+        n.arm_off = off; // 0x0dcc
+    }
+    if off > 0 {
+        sys.ord7_arm_reset(cur); // 0x0ddb: cur->+0x3d = 0
+    }
+    if off == 0 {
+        sys.ord7_arm_mark(cur, new); // 0x0df6: cur->+0x2d = new
+    }
+    // 0x0dfe..0x0e12: avail = new->+0x40 − (arm->+0x1d − off).
+    let avail0 = recs.get(&new).map(|r| r.slice).unwrap_or(0);
+    let mut avail = avail0
+        .wrapping_sub(sys.ord7_arm_size(cur).wrapping_sub(off));
+    // 0x0e4c: while avail > 0 — the stamping walk.
+    while avail > 0 {
+        let nxt = sys.ord7_arm_next(cur); // 0x0e1e
+        if nxt == 0 {
+            break; // the C walks into 0:0 here; the port stops at the chain end
+        }
+        cur = nxt; // 0x0e26/0x0e2c
+        sys.ord7_arm_mark(cur, new); // 0x0e3b
+        avail = avail.wrapping_sub(sys.ord7_arm_size(cur)); // 0x0e48
+    }
+    if avail == 0 {
+        // 0x0e5a: one more next, then the marker cycle.
+        let nxt = sys.ord7_arm_next(cur);
+        cur = nxt;
+        while cur != 0 && sys.ord7_arm_marker(cur) == rec {
+            sys.ord7_arm_mark(cur, new); // 0x0e70
+            cur = sys.ord7_arm_next(cur); // 0x0e84
+        }
+    }
+    let _ = ord7_stub(); // 0x0eb7: the stub with (rec, −1) again
+    new // 0x0ebd: dx:ax = [bp-0x26]/[bp-0x28]
+}
+
+/// The fn-0f3e call sites' law (0x1878 in fn 1378, 0x1ae4 in fn 18e8):
+/// the C invokes the same-TU state compare with the record — the port's
+/// `ord7_state_cmp(&rec, &rec.bound deref)` is the same gate (the C's fn
+/// reads `st->+8` internally; a null bound exits 0 both ways). The C's
+/// fn0f3e also CONSUMES on the adopted arm (the +0x1121..0x1305 half is
+/// beyond the src2 C's phase-level render — [VERIFY]); this gate renders
+/// the compare law the C carries.
+fn ord7_state_eval(recs: &BTreeMap<Far, AnimRec>, rec: Far) -> u16 {
+    match recs.get(&rec).map(|r| (r.bound, r.clone())) {
+        Some((bound, r)) => match recs.get(&bound) {
+            Some(b) => ord7_state_cmp(&r, b),
+            None => 0, // 0x0f66: the null-bound gate
+        },
+        None => 0,
+    }
+}
+
+/// `DH0000` fn [0x1378,0x18c4) (1356 B true, fx 15 — FUN_1030_1378, THE
+/// 0x1378 ARTIFACT / SEGMENT GIANT: the walk end 0x1876 was the
+/// `29 ff 76 ca` operand; linear decode clean to 0x18c4) — THE SPLICE:
+/// walk `cur` down the +8 chain by slice until `cur->+0x40 >= pos`;
+/// `pos == 0 && cur->+0xc != 0` → step back to the prev; `cur->+0x40 >
+/// pos` → the split (`FarAlloc(0x59)` + fn 0557 from the ARG rec, the
+/// −2 refund, the chain link, `cur->+0x40 −= pos`, `new->+0x40 = pos`,
+/// `cur->+0x58 = 0`); else `right = rec->+8` (the bytes' word — reached
+/// only when the walk never advanced [VERIFY]); then the arm-anchor seek
+/// (`arm = cur->+0x12`, `armend = cur->+0x16 + cur->+0x40`, `total =
+/// cur->+0x40 + len`) with the `+0x1d` walk; the main splice loop
+/// (`while len > 0`): the incoming chain's `−1`-sentinel slice takes the
+/// whole rest, the `<= len` arm is consumed whole (its next rides over
+/// the `chain` cell), the bigger arm is dup'd and trimmed; each piece
+/// gets `+0x12 = arm`, `+0x16 = armend`, the arm stamp when the seam is
+/// at a boundary, the armend advance with the stamping walk, and the
+/// +8/+0xc chain link against `right`/`prevarm`; the tails re-anchor
+/// `right` (`+0x12`/`+0x16`) and stamp the remaining cycle marks; the
+/// incoming chain's head detaches (`+0xc = 0`); then the re-eval walk
+/// (`while cur && cur->+0x40 < total: if fn0f3e(cur): break; total −=
+/// cur->+0x40; cur = cur->+8`); returns the remaining `chain`.
+pub fn ord7_splice(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    _nodes: &mut BTreeMap<Far, Ord7Node>, // the re-eval is the compare law
+    rec: Far,
+    pos: u32,
+    chain: Far,
+    len: u32,
+) -> Far {
+    // 0x1395: cur = [bp+6]; the slice walk (check-first).
+    let mut cur = rec;
+    let mut pos = pos;
+    while cur != 0 && (recs.get(&cur).map(|r| r.slice as i32).unwrap_or(0)) < pos as i32 {
+        pos -= recs.get(&cur).map(|r| r.slice).unwrap_or(0); // 0x13a2
+        cur = recs.get(&cur).map(|r| r.bound).unwrap_or(0); // 0x13ae
+    }
+    let mut right: Far = 0; // [bp-0x3c]
+    if pos == 0 {
+        let prev = recs.get(&cur).map(|r| r.prev as Far).unwrap_or(0);
+        if prev != 0 {
+            right = cur; // 0x13d7: [bp-0x3c] = [bp-0x38]
+            cur = prev; // 0x13e2: cur = cur->+0xc
+        }
+    } else if cur != 0
+        && (recs.get(&cur).map(|r| r.slice as i32).unwrap_or(0)) > pos as i32
+    {
+        // 0x13fe: the split — alloc + fn 0557 from the ARG rec.
+        let a = sys.far_alloc(ANIMREC_CB);
+        let new = if a.0 == 0 { 0 } else { a.0 };
+        if new != 0 {
+            ord7_anim_dup(sys, recs, new, rec); // 0x1424 call 0x557
+            tally_add(sys, &mut Tally::default(), -2); // 0x142a
+            // 0x143e: right = the carrier — the pieces chain onto it.
+            right = new;
+        }
+        // 0x1444..0x1487: the chain link after cur (fn 084a's law).
+        if new != 0 {
+            let old_next = recs.get(&cur).map(|r| r.bound).unwrap_or(0);
+            if let Some(n) = recs.get_mut(&new) {
+                n.bound = old_next;
+            }
+            if old_next != 0 {
+                if let Some(o) = recs.get_mut(&old_next) {
+                    o.prev = new;
+                }
+            }
+            if let Some(n) = recs.get_mut(&new) {
+                n.prev = cur;
+            }
+            if let Some(c) = recs.get_mut(&cur) {
+                c.bound = new;
+            }
+            let cs = recs.get(&cur).map(|r| r.slice).unwrap_or(0);
+            if let Some(c) = recs.get_mut(&cur) {
+                c.slice = cs.wrapping_sub(pos); // 0x1494
+                c.flag58 = 0; // 0x14af
+            }
+            if let Some(n) = recs.get_mut(&new) {
+                n.slice = pos; // 0x149b
+            }
+        }
+    } else {
+        right = recs.get(&rec).map(|r| r.bound).unwrap_or(0); // 0x14b6: rec->+8
+    }
+    // 0x14c2: the arm-anchor seek.
+    let mut arm = recs.get(&cur).map(|r| r.arm_at).unwrap_or(0);
+    let mut armend = recs.get(&cur).map(|r| r.arm_off).unwrap_or(0);
+    let total = recs.get(&cur).map(|r| r.slice).unwrap_or(0).wrapping_add(len);
+    let mut prevarm = cur; // [bp-0x40]
+    armend = armend.wrapping_add(recs.get(&prevarm).map(|r| r.slice).unwrap_or(0));
+    // 0x1520: while arm->+0x1d < armend — advance; the == arm re-checks.
+    loop {
+        while arm != 0 && (sys.ord7_arm_size(arm) as i32) < armend as i32 {
+            armend = armend.wrapping_sub(sys.ord7_arm_size(arm)); // 0x1503
+            arm = sys.ord7_arm_next(arm); // 0x1512
+        }
+        let nxt = sys.ord7_arm_next(arm); // 0x1534 — always issued
+        if nxt != 0 && arm != 0 && sys.ord7_arm_size(arm) == armend {
+            armend = armend.wrapping_sub(sys.ord7_arm_size(arm)); // 0x1508
+            arm = nxt;
+        } else {
+            break;
+        }
+    }
+    let mut chain = chain; // [bp+0x0e] — rides over as arms are consumed
+    let mut len = len;
+    let mut last_piece: Far = 0; // [bp-0x44] — the loop's last take
+    // 0x173c: while len > 0 — the main splice loop.
+    while len > 0 {
+        let chain_slice = recs.get(&chain).map(|r| r.slice).unwrap_or(0);
+        let piece: Far;
+        if chain == 0 {
+            break; // the C derefs 0:0 here; the port stops at the chain end
+        } else if chain_slice == 0xffff_ffff {
+            // 0x1551: the sentinel — the whole rest in one dup'd arm.
+            let a = sys.far_alloc(ANIMREC_CB);
+            piece = if a.0 == 0 { 0 } else { a.0 };
+            if piece != 0 {
+                ord7_anim_dup(sys, recs, piece, chain); // 0x1582 call 0x557
+                tally_add(sys, &mut Tally::default(), -2); // 0x1588
+            }
+            if let Some(p) = recs.get_mut(&piece) {
+                p.slice = len; // 0x15a9
+            }
+            len = 0; // 0x1652
+        } else if (chain_slice as i32) <= len as i32 {
+            // 0x15bf: the whole arm is consumed.
+            let take = chain;
+            chain = recs.get(&chain).map(|r| r.bound).unwrap_or(0); // 0x15cf
+            if let Some(t) = recs.get_mut(&take) {
+                if chain == 0 {
+                    t.slice = len; // 0x15dd
+                }
+            }
+            let ts = recs.get(&take).map(|r| r.slice).unwrap_or(0);
+            len = len.wrapping_sub(ts); // 0x15ee
+            piece = take;
+        } else {
+            // 0x15f4: the bigger arm — dup, trim the source, len = 0.
+            let a = sys.far_alloc(ANIMREC_CB);
+            piece = if a.0 == 0 { 0 } else { a.0 };
+            if piece != 0 {
+                ord7_anim_dup(sys, recs, piece, chain); // 0x161a call 0x557
+                tally_add(sys, &mut Tally::default(), -2); // 0x1620
+            }
+            if let Some(c) = recs.get_mut(&chain) {
+                c.slice = c.slice.wrapping_sub(len); // 0x164d
+            }
+            if let Some(p) = recs.get_mut(&piece) {
+                p.slice = len; // 0x1641
+            }
+            len = 0; // 0x1652
+        }
+        last_piece = piece;
+        if let Some(p) = recs.get_mut(&piece) {
+            p.arm_at = arm; // 0x1661
+            p.arm_off = armend; // 0x166d
+        }
+        // 0x1672: the boundary stamp.
+        if armend == 0 && (prevarm == 0 || recs.get(&prevarm).map(|r| r.slice) == Some(0)) {
+            sys.ord7_arm_mark(arm, piece); // 0x169a
+        }
+        armend = armend.wrapping_add(recs.get(&piece).map(|r| r.slice).unwrap_or(0)); // 0x16a2
+        // 0x16e1: the advance + stamp walk.
+        while arm != 0 && (sys.ord7_arm_size(arm) as i32) < armend as i32 {
+            armend = armend.wrapping_sub(sys.ord7_arm_size(arm)); // 0x16b5
+            arm = sys.ord7_arm_next(arm); // 0x16bf
+            sys.ord7_arm_mark(arm, piece); // 0x16dc
+        }
+        // 0x16f6: the +8/+0xc chain link of the piece.
+        if let Some(p) = recs.get_mut(&piece) {
+            p.bound = right; // 0x16fd
+            p.prev = prevarm; // 0x1709
+        }
+        if prevarm != 0 {
+            if let Some(p) = recs.get_mut(&prevarm) {
+                p.bound = piece; // 0x171c
+            }
+        }
+        prevarm = piece; // 0x1725
+        if right != 0 {
+            if let Some(r) = recs.get_mut(&right) {
+                r.prev = piece as u32; // 0x1737
+            }
+        }
+    }
+    // 0x1745: the tails — re-anchor `right`, stamp the cycle.
+    if right == 0 {
+        // 0x1802
+        if armend > 0 {
+            arm = sys.ord7_arm_next(arm); // 0x180f
+        }
+        while arm != 0 && sys.ord7_arm_marker(arm) == rec {
+            sys.ord7_arm_mark(arm, last_piece); // 0x182e
+            arm = sys.ord7_arm_next(arm); // 0x1839
+        }
+    } else {
+        // 0x174e: the re-anchor.
+        let (ra, ro) = if arm != 0 && sys.ord7_arm_size(arm) == armend {
+            let nxt = sys.ord7_arm_next(arm); // 0x1762
+            if nxt != 0 {
+                (nxt, 0) // 0x177b/0x1783
+            } else {
+                (arm, armend) // 0x178e
+            }
+        } else {
+            (arm, armend) // 0x178e
+        };
+        if let Some(r) = recs.get_mut(&right) {
+            r.arm_at = ra; // 0x1777
+            r.arm_off = ro; // 0x179d
+        }
+        if armend > 0 {
+            arm = sys.ord7_arm_next(arm); // 0x17b3
+        }
+        while arm != 0 && sys.ord7_arm_marker(arm) == rec {
+            sys.ord7_arm_mark(arm, right); // 0x17d2
+            arm = sys.ord7_arm_next(arm); // 0x17dd
+        }
+    }
+    // 0x185c: the incoming chain's head detaches.
+    if chain != 0 {
+        if let Some(c) = recs.get_mut(&chain) {
+            c.prev = 0; // 0x1866
+        }
+    }
+    // 0x189a: the re-eval walk.
+    let mut total = total;
+    while cur != 0 && (recs.get(&cur).map(|r| r.slice as i32).unwrap_or(0)) < total as i32 {
+        if ord7_state_eval(recs, cur) != 0 {
+            break; // 0x187e/0x1880: or al,al; jne 0x189a
+        }
+        total -= recs.get(&cur).map(|r| r.slice).unwrap_or(0); // 0x188a
+        cur = recs.get(&cur).map(|r| r.bound).unwrap_or(0); // 0x1896
+    }
+    chain // 0x18af: dx:ax = [bp+0x0e]
+}
+
+/// `DH0000` fn [0x18e8,0x1af8) (528 B, fx 7 — the census-split DELETE
+/// RANGE): `chk(0x30)`; walk `cur` by slice to `start`; `start == 0`
+/// steps back to the prev; the partial first arm (`start + len <=
+/// cur->+0x40` → trim, else the head takes `start` and `acc` + the
+/// removed width, `len −= cur->+0x40 − start`), `+0x58 = 0`; then the
+/// whole-arm loop (`while cur2 && cur2->+0x40 <= len`): `found = 1`,
+/// `len −= cur2->+0x40`, the class-1 gate (`+0x10 == 1` → the
+/// seg15:0xa89 pair release `(acc, +0x3c)` + the seg15:0xb21 release),
+/// `acc += cur2->+0x40`, the mid-chain unlink + release block or the
+/// in-place empty (`+0x40 = 0`, `+0x32 &= 0xfeff`); the remainder trims
+/// `cur2->+0x40 -= len` + `+0x58 = 0`; `found` → the fn-0f3e re-eval of
+/// the walked head. `acc` is the C's by-slot accumulator (the caller's
+/// [bp+0xa] cell the fn adds into — [VERIFY] the caller's readback).
+pub fn ord7_range_delete(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    rec: Far,
+    acc: &mut u32,
+    start: u32,
+    len: u32,
+) {
+    let mut found = false; // [bp-0x2d]
+    let mut head = rec; // [bp-0x28]
+    let mut start = start;
+    while head != 0 && (recs.get(&head).map(|r| r.slice as i32).unwrap_or(0)) < start as i32 {
+        start -= recs.get(&head).map(|r| r.slice).unwrap_or(0); // 0x1916
+        head = recs.get(&head).map(|r| r.bound).unwrap_or(0); // 0x1922
+    }
+    let mut cur2 = head; // [bp-0x2c]
+    if start == 0 {
+        head = recs.get(&head).map(|r| r.prev as Far).unwrap_or(0); // 0x194b
+    }
+    let mut len = len;
+    if start > 0 {
+        // 0x1954: the partial first arm.
+        let cs = recs.get(&cur2).map(|r| r.slice).unwrap_or(0);
+        let len_after = if cur2 != 0 && start.wrapping_add(len) <= cs {
+            if let Some(c) = recs.get_mut(&cur2) {
+                c.slice = cs.wrapping_sub(len); // 0x19a6
+            }
+            0 // 0x19af: [bp+0x12] = 0 (dead past the branch in the C too)
+        } else if cur2 != 0 {
+            *acc = acc.wrapping_add(cs); // 0x1975
+            let trimmed = len.wrapping_sub(cs.wrapping_sub(start)); // 0x1981
+            if let Some(c) = recs.get_mut(&cur2) {
+                c.slice = start; // 0x1990
+            }
+            trimmed
+        } else {
+            len
+        };
+        if let Some(c) = recs.get_mut(&cur2) {
+            c.flag58 = 0; // 0x19ba
+        }
+        len = len_after;
+        let _ = len; // dead past this branch (the C never reads [bp+0x12] again)
+    } else {
+        // 0x1a9e: the whole-arm loop.
+        while cur2 != 0 && (recs.get(&cur2).map(|r| r.slice as i32).unwrap_or(0)) <= len as i32 {
+            found = true; // 0x19c2
+            let nxt = recs.get(&cur2).map(|r| r.bound).unwrap_or(0); // 0x19c9
+            let cs = recs.get(&cur2).map(|r| r.slice).unwrap_or(0);
+            len = len.wrapping_sub(cs); // 0x19da
+            if recs.get(&cur2).map(|r| r.class) == Some(1) {
+                let id = recs.get(&cur2).map(|r| r.cell_id).unwrap_or(0);
+                sys.ord7_id_free2(*acc, id); // 0x19f7 lcall seg15:0xa89
+                sys.ord7_id_free(id); // 0x1a0a lcall seg15:0xb21
+            }
+            *acc = acc.wrapping_add(cs); // 0x1a1a
+            let prev = recs.get(&cur2).map(|r| r.prev).unwrap_or(0);
+            if prev != 0 {
+                ord7_chain_unlink(sys, recs, nodes, cur2); // 0x1a30 call 0x8a7
+                ord7_release_block(sys, recs, nodes, cur2); // 0x1a45..0x1a72
+            } else {
+                if let Some(c) = recs.get_mut(&cur2) {
+                    c.slice = 0; // 0x1a84
+                    c.w32 &= !ORD7_FLAG_RUN; // 0x1a90: and +0x32, 0xfeff
+                }
+            }
+            cur2 = nxt; // 0x1a96
+        }
+        if len > 0 {
+            let cs = recs.get(&cur2).map(|r| r.slice).unwrap_or(0);
+            if let Some(c) = recs.get_mut(&cur2) {
+                c.slice = cs.wrapping_sub(len); // 0x1ac3
+                c.flag58 = 0; // 0x1acb
+            }
+        }
+    }
+    if found && head != 0 {
+        let _ = ord7_state_eval(recs, head); // 0x1ae4 call 0xf3e
+    }
+}
+
+/// `DH0000` fn [0x1b58,0x1df3) (667 B true, fx 8 — THE 0x1b58 ARTIFACT:
+/// the walk end 0x1d15 was the `f2 89 56 ca` operand; linear decode
+/// clean to 0x1df3) — THE RANGE EXTRACT: `span = end − start`; walk
+/// `cur` while `cur->+0x40 <= start && cur->+8`; `span == 0` → the
+/// position probe: walk back over the class-1 arms, one zero-slice dup
+/// returns as the chain; else when `start == 0 && cur->+0x10 == 1` the
+/// same walk-back + a zero-slice dup seeds the out chain; the main loop
+/// (`while cur && (span > 0 || end == −1)`): per piece a dup of `cur`
+/// (the −2 refund) with `slice = cur->+0x40 − start` (clamped to `span`
+/// unless `end == −1`), the run-flag clear, the class-1 id re-dup'd
+/// through seg15:0xb49, the +8/+0xc chain onto `out`, `span −= piece`,
+/// `cur = cur->+8`, `start = 0`. Returns the extracted chain.
+pub fn ord7_range_extract(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    _nodes: &mut BTreeMap<Far, Ord7Node>, // no fn-0000 walk in this span
+    rec: Far,
+    start: u32,
+    end: u32,
+) -> Far {
+    let mut span = end.wrapping_sub(start); // 0x1b7d
+    let mut out: Far = 0; // [bp-0x30]
+    let mut last: Far = 0; // [bp-0x34]
+    let mut cur = rec; // [bp-0x3c]
+    let mut start = start;
+    while cur != 0
+        && (recs.get(&cur).map(|r| r.slice as i32).unwrap_or(0) <= start as i32)
+        && recs.get(&cur).map(|r| r.bound).unwrap_or(0) != 0
+    {
+        start = start.wrapping_sub(recs.get(&cur).map(|r| r.slice).unwrap_or(0)); // 0x1b9e
+        cur = recs.get(&cur).map(|r| r.bound).unwrap_or(0); // 0x1baa
+    }
+    let dup_zero = |sys: &mut dyn RosterSys, recs: &mut BTreeMap<Far, AnimRec>, src: Far| -> Far {
+        let a = sys.far_alloc(ANIMREC_CB);
+        let new = if a.0 == 0 { 0 } else { a.0 };
+        if new != 0 {
+            ord7_anim_dup(sys, recs, new, src);
+            tally_add(sys, &mut Tally::default(), -2);
+        }
+        new
+    };
+    if span == 0 {
+        // 0x1bcc: the position probe — back over the class-1 arms.
+        while cur != 0 && recs.get(&cur).map(|r| r.class) == Some(1) {
+            cur = recs.get(&cur).map(|r| r.prev as Far).unwrap_or(0); // 0x1bd8
+        }
+        let new = dup_zero(sys, recs, cur); // 0x1c11 call 0x557
+        if let Some(n) = recs.get_mut(&new) {
+            n.slice = 0; // 0x1c34
+        }
+        return new; // 0x1dde: dx:ax = [bp-0x2e]/[bp-0x30]
+    }
+    if start == 0 && recs.get(&cur).map(|r| r.class) == Some(1) {
+        // 0x1c49..0x1cc9: the seed dup at a class-1 boundary.
+        while cur != 0 && recs.get(&cur).map(|r| r.class) == Some(1) {
+            cur = recs.get(&cur).map(|r| r.prev as Far).unwrap_or(0); // 0x1c60
+        }
+        let new = dup_zero(sys, recs, cur); // 0x1c99 call 0x557
+        if let Some(n) = recs.get_mut(&new) {
+            n.slice = 0; // 0x1cbc
+        }
+        out = new; // 0x1cc5→[bp-0x30]
+        last = new; // 0x1cc9→[bp-0x34]
+    }
+    // 0x1dc5: the main loop — while cur && (span > 0 || end == −1).
+    while cur != 0 && (span > 0 || end == 0xffff_ffff) {
+        let a = sys.far_alloc(ANIMREC_CB); // 0x1cd0 push 0x59
+        let piece = if a.0 == 0 { 0 } else { a.0 };
+        if piece != 0 {
+            ord7_anim_dup(sys, recs, piece, cur); // 0x1cf6 call 0x557
+            tally_add(sys, &mut Tally::default(), -2); // 0x1cfc
+        }
+        let cs = recs.get(&cur).map(|r| r.slice).unwrap_or(0);
+        if let Some(p) = recs.get_mut(&piece) {
+            p.slice = cs.wrapping_sub(start); // 0x1d19
+            if (p.slice as i32) > span as i32 && end != 0xffff_ffff {
+                p.slice = span; // 0x1d3e
+            }
+            p.w32 &= !ORD7_FLAG_RUN; // 0x1d46
+        }
+        if recs.get(&cur).map(|r| r.class) == Some(1) {
+            let id = recs.get(&cur).map(|r| r.cell_id).unwrap_or(0);
+            let dup_id = sys.ord7_id_dup(id); // 0x1d61 lcall seg15:0xb49
+            if let Some(p) = recs.get_mut(&piece) {
+                p.cell_id = dup_id; // 0x1d6c/0x1d70
+            }
+        }
+        if out == 0 {
+            out = piece; // 0x1d7f
+        } else {
+            if let Some(l) = recs.get_mut(&last) {
+                l.bound = piece; // 0x1d8c
+            }
+            if let Some(p) = recs.get_mut(&piece) {
+                p.prev = last as u32; // 0x1d98
+            }
+        }
+        span = span.wrapping_sub(recs.get(&piece).map(|r| r.slice).unwrap_or(0)); // 0x1da0
+        last = piece; // 0x1dad
+        cur = recs.get(&cur).map(|r| r.bound).unwrap_or(0); // 0x1db9
+        start = 0; // 0x1dbd
+    }
+    out // 0x1dde
+}
+
+/// `DH0000` fn [0x1df3,0x1e95) (162 B, fx 2 — the census-split ANCHOR
+/// MAP): `chk(0xc)`; `total = 0`, `walked = 0`; per chain record: the
+/// inner walk (`while arm->+0x1d + walked <= total: walked += arm->+0x1d;
+/// arm = next(arm)` — the arm cursor cell the C updates THROUGH the
+/// caller's [bp+0xa] slot), then `rec->+0x12 = arm`,
+/// `rec->+0x16 = total − walked`, `total += rec->+0x40`,
+/// `cur = rec->+8`.
+pub fn ord7_anchor_map(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    rec: Far,
+    arm: &mut Far,
+) {
+    let mut total: u32 = 0; // [bp-6]
+    let mut walked: u32 = 0; // [bp-0xa]
+    let mut cur = rec; // [bp-0xe]
+    while cur != 0 {
+        // 0x1e41: while arm->+0x1d + walked <= total.
+        while *arm != 0
+            && (sys.ord7_arm_size(*arm).wrapping_add(walked) as i32) <= total as i32
+        {
+            walked = walked.wrapping_add(sys.ord7_arm_size(*arm)); // 0x1e24
+            *arm = sys.ord7_arm_next(*arm); // 0x1e33 — the C's in-place arg cell
+        }
+        if let Some(r) = recs.get_mut(&cur) {
+            r.arm_at = *arm; // 0x1e56
+            r.arm_off = total.wrapping_sub(walked); // 0x1e6a
+        }
+        total = total.wrapping_add(recs.get(&cur).map(|r| r.slice).unwrap_or(0)); // 0x1e72
+        cur = recs.get(&cur).map(|r| r.bound).unwrap_or(0); // 0x1e7e
+    }
+}
+
+/// `DH0000` fn [0x1e95,0x1ee7) (82 B, fx 1 — FUN_1030_1e95) — THE TRACK
+/// SET: a non-null +0x44 first runs fn 1ee7 (the release), then
+/// `+0x44 = a`, `+0x48 = b`, `+0x4c = c`.
+pub fn ord7_track_set(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    rec: Far,
+    a: u32,
+    b: u32,
+    c: u32,
+) {
+    if recs.get(&rec).map(|r| r.track_id).unwrap_or(0) != 0 {
+        ord7_track_free(sys, recs, nodes, rec); // 0x1eb9 call 0x1ee7
+    }
+    if let Some(r) = recs.get_mut(&rec) {
+        r.track_id = a; // 0x1ec6
+        r.track_len = b; // 0x1ed2
+        r.track_chain = c; // 0x1ede
+    }
+}
+
+/// `DH0000` fn [0x1ee7,0x1f4f) (104 B, fx 2 — FUN_1030_1ee7, the C's
+/// "tail band") — THE TRACK RELEASE: +0x44 non-null → the ord15:0xb21
+/// id release; +0x4c non-null → **fn 094a (the frame band) over the
+/// stored chain**; then `+0x44 = 0`, `+0x4c = 0`.
+pub fn ord7_track_free(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    rec: Far,
+) {
+    let (tid, tchain) = match recs.get(&rec) {
+        Some(r) => (r.track_id, r.track_chain),
+        None => return,
+    };
+    if tid != 0 {
+        sys.ord7_id_free(tid); // 0x1f0e lcall seg15:0xb21
+    }
+    if tchain != 0 {
+        ord7_frame_band(sys, recs, nodes, tchain); // 0x1f2d call 0x94a
+    }
+    if let Some(r) = recs.get_mut(&rec) {
+        r.track_id = 0; // 0x1f36
+        r.track_chain = 0; // 0x1f42
+    }
 }
 
 // ---------------------------------------------------------------- the derived laws

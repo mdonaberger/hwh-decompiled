@@ -69,3 +69,42 @@ the GUI script pane (round 51, `hwh-editor-gui` + `hwh-editor::doc`'s
   0x10d0 + command 0x1188 + world/thing 0x1120/0x10f0/0x1180)
 - Ledger appends: `port/PROGRESS.md` round 53, `port/docs/SRC2-PORT.md`
   coverage table. No commits.
+
+## Facts from the roster lane (round 50/52 handoff — use these, don't re-derive)
+
+1. **The seam is one trait**: `hwh_logic::roster::RosterSys` — the C's far-call
+   imports, grouped in the file by the C's segment (seg1 far heap, seg2 record
+   layer, seg4 ThingRef, seg21 cast family, seg23/29 list ops, seg31 sub-cell,
+   seg34 dump flush, plus the script + ord7 slots). Every method carries its
+   `src2/app/XY####.CPP` + in-span offset cite in the doc comment, so a mock is
+   emitted from the signature mechanically. Steal `Host` in
+   `crates/hwh-logic/tests/roster.rs`: a call-log mock (`note(format!(…))`)
+   with knobs `alloc_null`, `halloc_null`, `seek: (hi, pos)`,
+   `record: [u8; REC_CB]`, `found_type`, `ctor_bytes`/`str_bytes`,
+   `drop_value`, `fmt` cell map — gates assert CALL ORDER and field
+   arithmetic, not just returns.
+2. **Semantics to gate** (the easy-to-get-wrong set): the CacheLoad flag law —
+   1 = the +0x1e window fits (and `hi := pos + 0x1d`), 2 = `pos == hi`,
+   4 = untyped record, 8 = `!RecIsEmpty(l2)` i.e. l2 EMPTY; the tally
+   arithmetic — CastNew +1 on EVERY path (with its three TextListInits priced),
+   CastDup's −0x15 refund, the in-arm −7 (SceneObj) / −0xb (ThingRef) split;
+   the adopt law — EntryAdopt SHARES the source's buffer, no copy; the `Rec34`
+   record build lands in the C's scrambled store order.
+3. **Encode, don't fix**: textlist's `cap` carries `len + 1`, so a one-byte
+   append into a full list writes the NUL at `buf[len]` and the appended byte
+   rides the reserve slack. The gate is the LENGTH law (`p.name.len == 5`);
+   the byte contents are slack. The roster gates do this on purpose — keep it.
+4. **Corpus gates**: `HWH_ROOT` (default = the cargo manifest's grandparent,
+   the repo root) → `hwh_assets::cast::load(&hwh_assets::Assets::open(&root)?)`,
+   designs 1..=22, POSE keys `(design, pose)`. The census that must not
+   regress: four POSE rows per design (ids 0..3), `x = pose + 1` on all 88
+   rows, facing + facing0 = 3 on designs 1-10, and Lilly's pose-3 well as the
+   single unmirrored icon (facing0 2).
+5. `cast_cell_get` returns `Option<&'a mut FarList>` bound to the `SubCell`
+   (the `idx<<4` stride) and asserts on `count > idx` — over-range asserts,
+   the walk's last index does NOT. Pin both halves.
+6. Recorder idiom note from round 52: a struct-reference argument records as
+   its leading tag field (`Script { vt: 0…}`); the `RosterSys` equivalent for
+   `&Rec34` / `&RowRec` / the `CacheLoad` frame state is the record's first
+   WORD — the C passed those by pointer, so "which record" is the identity
+   that matters. Payload laws get asserted on the port's own fields.

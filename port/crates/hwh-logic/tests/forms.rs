@@ -1,0 +1,1140 @@
+//! Editor-form gates (src2 wave-2 forms lane): the five HH16 form/dialog
+//! gids — 0x1010 (DB0000 `Ord3DibPair`/`Ord3Transform` + twin, THE FPU
+//! TWEEN, the DEVMODE fill; PDP09C1 `?PopupDispatch`/`?Fn0a0d`),
+//! 0x1018 (DE0000 — cells, stub, forwarder, pair-guard, THE DDE FILTER
+//! WALK, the transaction wrapper, the resource loader), 0x1020 (DF0000 —
+//! state getter, runners A/B, the relay, the X/Y marches, THE 13-CASE
+//! DISPATCHER), 0x1028 (DG0000 — the MCI opener/register/5-case
+//! dispatcher/notify filter) and 0x1038 (DI0000 — ctor, launchers,
+//! clipboard sextet, GDI alloc, flag reset; SCN0035's blk2 window-name
+//! grid).
+//!
+//! The Win16 imports run through the `Host` mock below (the wave-1 seam
+//! convention), so every gate asserts the ported CALL ORDER and the
+//! field arithmetic, not just the return values.
+#![allow(dead_code, clippy::field_reassign_with_default)]
+
+use hwh_logic::actor::FarPtr;
+use hwh_logic::forms::*;
+use std::collections::BTreeMap;
+
+/// The Win16 mock: records the import ladder in `ops`, serves scripted
+/// return values, and carries the node/record far memory in `mem`.
+#[derive(Default)]
+struct Host {
+    ops: Vec<String>,
+    mem: BTreeMap<u32, Vec<u8>>,
+    // gid 0x1010
+    gdi: Vec<u32>,
+    probe_fill: u16,
+    probe_ret: u16,
+    chain_vals: Vec<u16>,
+    chains_seen: Vec<f64>,
+    xfer_ret: u16,
+    xfer_frame: Option<TweenFrame>,
+    devmode_ret: u16,
+    devmode_seen: Option<Devmode>,
+    devmode_fill_w0: u16,
+    devmode_fill_r0: u16,
+    probe_ax: u16,
+    // gid 0x1018
+    cb_ret: u16,
+    dde80_ret: u16,
+    res: BTreeMap<u16, FarPtr>,
+    // gid 0x1020
+    paint_flag: u8,
+    paints: Vec<(Vec<u16>, Vec<u16>, u32)>,
+    // gid 0x1028
+    device_id: u16,
+    // gid 0x1038
+    alloc_src_ret: u32,
+    alloc_ret: u16,
+    locked: FarPtr,
+    clip_hwnd: u16,
+    clip_open_ret: u16,
+    clip_count_ret: u16,
+}
+
+impl Host {
+    fn slot(&mut self, p: FarPtr) -> &mut Vec<u8> {
+        self.mem.entry(p.0).or_insert_with(|| vec![0; 0x40])
+    }
+    fn take(&mut self, q: &mut Vec<u16>, def: u16) -> u16 {
+        if q.is_empty() {
+            def
+        } else {
+            q.remove(0)
+        }
+    }
+}
+
+impl FormsSys for Host {
+    fn gdi84_dib(&mut self, id: u16, zero: u16, n: u16) -> u32 {
+        self.ops.push(format!("gdi84:{id}:{zero}:{n}"));
+        if self.gdi.is_empty() {
+            0
+        } else {
+            self.gdi.remove(0)
+        }
+    }
+    fn dib_apply(&mut self, id: u16, a: u32, zero: u16) {
+        self.ops.push(format!("dib_apply:{id}:{a:08x}:{zero}"));
+    }
+    fn transform1(&mut self, id: u16, v: &mut [u16; 4]) {
+        self.ops.push(format!("transform1:{id}"));
+        v[0] = 0x1111;
+    }
+    fn transform2(&mut self, v: &mut [u16; 4]) {
+        self.ops.push("transform2".into());
+        v[3] = 0x2222;
+    }
+    fn fpu_probe(
+        &mut self,
+        w2: u16,
+        obj_seg: u16,
+        dims_off: u16,
+        dims_seg: u16,
+        local: &mut u16,
+    ) -> u16 {
+        self.ops
+            .push(format!("fpu_probe:{w2}:{obj_seg:04x}:{dims_off:04x}:{dims_seg:04x}"));
+        *local = self.probe_fill;
+        self.probe_ret
+    }
+    fn fpu_chain(&mut self, v: f64) -> u16 {
+        self.ops.push("fpu_chain".into());
+        self.chains_seen.push(v);
+        if self.chain_vals.is_empty() { 0 } else { self.chain_vals.remove(0) }
+    }
+    fn block_transfer(&mut self, frame: &TweenFrame) -> u16 {
+        self.ops.push("block_transfer".into());
+        self.xfer_frame = Some(*frame);
+        self.xfer_ret
+    }
+    fn devmode_query(&mut self, m: &mut Devmode) -> u16 {
+        self.ops.push("devmode_query".into());
+        self.devmode_seen = Some(*m);
+        m.set_w0(self.devmode_fill_w0);
+        m.set_r0(self.devmode_fill_r0);
+        self.devmode_ret
+    }
+    fn engine_node_query(&mut self, what: u16) {
+        self.ops.push(format!("engine_node_query:{what}"));
+    }
+    fn dde_fwd(&mut self, a: u16, b: u16) {
+        self.ops.push(format!("dde_fwd:{a}:{b}"));
+    }
+    fn dde_callback(&mut self, a: u32, b: u32) -> u16 {
+        self.ops.push(format!("dde_callback:{a:08x}:{b:08x}"));
+        self.cb_ret
+    }
+    fn dde80_transaction(&mut self, data: u32, h: u16) -> u16 {
+        self.ops.push(format!("dde80:{data:08x}:{h}"));
+        self.dde80_ret
+    }
+    fn res_load(&mut self, id: u16) -> FarPtr {
+        self.ops.push(format!("res_load:{id}"));
+        self.res.get(&id).copied().unwrap_or(FarPtr::NULL)
+    }
+    fn run_slot(&mut self, m2: u16, m1: u16, d: u32, w_hi: u16, w_lo: u16) {
+        self.ops
+            .push(format!("run_slot:{m2}:{m1}:{d:08x}:{w_hi:04x}:{w_lo:04x}"));
+    }
+    fn run_sub(&mut self, m2: u16, m1: u16, sub: FarPtr, w2: u16) {
+        self.ops.push(format!("run_sub:{m2}:{m1}:{:08x}:{w2}", sub.0));
+    }
+    fn relay_close(&mut self, handle: u32) {
+        self.ops.push(format!("relay_close:{handle:08x}"));
+    }
+    fn wipe_paint(&mut self, rect_a: &[u16], rect_b: &[u16], hwnd: u32) -> u8 {
+        self.ops.push(format!("wipe_paint:{hwnd:08x}"));
+        self.paints
+            .push((rect_a.to_vec(), rect_b.to_vec(), hwnd));
+        self.paint_flag
+    }
+    fn dispatch_prelude(&mut self) {
+        self.ops.push("dispatch_prelude".into());
+    }
+    fn dispatch_case(&mut self, which: u16, m1: u16, w2: u16) {
+        self.ops.push(format!("dispatch_case:{which}:{m1}:{w2}"));
+    }
+    fn mci_get_device_id(&mut self, name_cell: u16) -> u16 {
+        self.ops.push(format!("mci_get_device_id:{name_cell:04x}"));
+        self.device_id
+    }
+    fn mci_open_probe(&mut self) -> u16 {
+        self.ops.push("mci_open_probe".into());
+        self.probe_ax
+    }
+    fn mci_send_command(&mut self, zero: u32, op: u16, device_id: u16, extra: u16) {
+        self.ops
+            .push(format!("mci_send_command:{zero:08x}:{op}:{device_id}:{extra}"));
+    }
+    fn mci_set_yield(&mut self, a: u16, b: u16, callback_cell: u16) {
+        self.ops
+            .push(format!("mci_set_yield:{a}:{b}:{callback_cell:04x}"));
+    }
+    fn mci_case0(&mut self, callback_cell: u16) {
+        self.ops.push(format!("mci_case0:{callback_cell:04x}"));
+    }
+    fn mci_case1(&mut self) {
+        self.ops.push("mci_case1".into());
+    }
+    fn mci_case3(&mut self) {
+        self.ops.push("mci_case3".into());
+    }
+    fn form_launch(&mut self, a: u16, b: u16, c: u16) {
+        self.ops.push(format!("form_launch:{a}:{b}:{c}"));
+    }
+    fn form_select_count(&mut self, name: FarPtr, e: u16, d: u16, count: u16) {
+        self.ops
+            .push(format!("form_select_count:{:08x}:{e}:{d}:{count}", name.0));
+    }
+    fn form_paint(&mut self, a: u16, b: u16, c: u16) {
+        self.ops.push(format!("form_paint:{a}:{b}:{c}"));
+    }
+    fn clip_get_hwnd(&mut self, si: u16) -> u16 {
+        self.ops.push(format!("clip_get_hwnd:{si}"));
+        self.clip_hwnd
+    }
+    fn clip_open(&mut self, hwnd: u16) -> u16 {
+        self.ops.push(format!("clip_open:{hwnd}"));
+        self.clip_open_ret
+    }
+    fn clip_count(&mut self, one: u16) -> u16 {
+        self.ops.push(format!("clip_count:{one}"));
+        self.clip_count_ret
+    }
+    fn clip_close(&mut self) {
+        self.ops.push("clip_close".into());
+    }
+    fn clip_fetch(&mut self, handle: u16) {
+        self.ops.push(format!("clip_fetch:{handle}"));
+    }
+    fn clip_set(&mut self, one: u16, si: u16) {
+        self.ops.push(format!("clip_set:{one}:{si}"));
+    }
+    fn alloc_src(&mut self, a: u16, b: u16) -> u32 {
+        self.ops.push(format!("alloc_src:{a}:{b}"));
+        self.alloc_src_ret
+    }
+    fn global_alloc(&mut self, flags: u16, cb: u32) -> u16 {
+        self.ops.push(format!("global_alloc:{flags:02x}:{cb:08x}"));
+        self.alloc_ret
+    }
+    fn global_lock(&mut self, si: u16) -> FarPtr {
+        self.ops.push(format!("global_lock:{si}"));
+        self.locked
+    }
+    fn global_unlock(&mut self, p: FarPtr, locked: FarPtr) {
+        self.ops.push(format!("global_unlock:{:08x}:{:08x}", p.0, locked.0));
+    }
+    fn read_word(&mut self, p: FarPtr, off: u16) -> u16 {
+        let b = self.slot(p).clone();
+        let i = off as usize;
+        if i + 2 <= b.len() {
+            u16::from_le_bytes([b[i], b[i + 1]])
+        } else {
+            0
+        }
+    }
+    fn read_dword(&mut self, p: FarPtr, off: u16) -> u32 {
+        let b = self.slot(p).clone();
+        let i = off as usize;
+        if i + 4 <= b.len() {
+            u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+        } else {
+            0
+        }
+    }
+    fn read_byte(&mut self, p: FarPtr, off: u16) -> u8 {
+        let b = self.slot(p).clone();
+        b.get(off as usize).copied().unwrap_or(0)
+    }
+    fn write_word(&mut self, p: FarPtr, off: u16, v: u16) {
+        self.ops.push(format!("ww@{off:02x}:{v:04x}"));
+        let bytes = v.to_le_bytes();
+        let slot = self.slot(p);
+        let i = off as usize;
+        if i + 2 <= slot.len() {
+            slot[i..i + 2].copy_from_slice(&bytes);
+        }
+    }
+    fn write_dword(&mut self, p: FarPtr, off: u16, v: u32) {
+        self.ops.push(format!("wd@{off:02x}:{v:08x}"));
+        let bytes = v.to_le_bytes();
+        let slot = self.slot(p);
+        let i = off as usize;
+        if i + 4 <= slot.len() {
+            slot[i..i + 4].copy_from_slice(&bytes);
+        }
+    }
+}
+
+fn put_node(h: &mut Host, p: FarPtr, node: &PopupNode) {
+    h.mem.insert(p.0, node.0.to_vec());
+}
+
+// ------------------------------------------------------------- gid 0x1010
+
+#[test]
+fn popup_dispatch_scales_per_the_app_window2_ledger() {
+    // tag-0x28 → NodeScale << 2 (0x09ea `c1 e0 02`); other → × 3
+    // (the 2ax+ax add-chain — the ledger's promoted reading). NodeScale
+    // is called ONCE PER ARM; EngineNodeQuery(4) opens each call.
+    let mut h = Host::default();
+    let tag = FarPtr(0x1234_0000);
+    let mut n = PopupNode::default();
+    n.set_tag(POPUPNODE_TAG);
+    n.set_f20(0x0001_2000); // the tag arm: LOWORD = the scale input
+    put_node(&mut h, tag, &n);
+    assert_eq!(popup_dispatch(&mut h, tag), 0x2000 << 2, "tag arm << 2");
+    assert_eq!(h.ops, ["engine_node_query:4"], "one NodeScale per arm");
+
+    // u16 wrap is behavior: the target's `c1 e0 02` is `shl ax,2` —
+    // 0xAAAA << 2 = 0x2AAAA, the WORD result 0xAAA8 (the carry drops).
+    let mut n = PopupNode::default();
+    n.set_tag(POPUPNODE_TAG);
+    n.set_f20(0x0000_AAAA);
+    put_node(&mut h, tag, &n);
+    assert_eq!(popup_dispatch(&mut h, tag), 0xAAA8, "the shl ax,2 wrap");
+
+    // other tag → mode0a grid + ×3; tag with f20 == 0 → mode0e.
+    let other = FarPtr(0x1234_0100);
+    let mut n = PopupNode::default();
+    n.set_tag(0x29);
+    n.set_mode0a(4);
+    put_node(&mut h, other, &n);
+    assert_eq!(popup_dispatch(&mut h, other), 0x10 * 3, "other arm × 3");
+
+    let mut n = PopupNode::default();
+    n.set_tag(POPUPNODE_TAG);
+    n.set_mode0e(1); // f20 == 0 → the mode0e arm
+    put_node(&mut h, tag, &n);
+    assert_eq!(popup_dispatch(&mut h, tag), 2 << 2, "tag arm reads +0x0e");
+}
+
+#[test]
+fn node_scale_field_grid_and_scale_table() {
+    // 1 → 2, 4 → 0x10, 8 → 0x100, else 0 (0x0a62); the tag arm reads
+    // +0x0e, the other arm +0x0a; the +0x20 dword's LOWORD short-circuits.
+    let mut h = Host::default();
+    let p = FarPtr(0x2000_0000);
+    for (mode, want) in [(1u16, 2u16), (4, 0x10), (8, 0x100), (7, 0)] {
+        let mut n = PopupNode::default();
+        n.set_tag(0x29);
+        n.set_mode0a(mode);
+        put_node(&mut h, p, &n);
+        assert_eq!(node_scale(&mut h, p), want, "mode {mode}");
+    }
+    let mut n = PopupNode::default();
+    n.set_tag(POPUPNODE_TAG);
+    n.set_mode0a(8); // the tag arm must NOT see +0x0a
+    n.set_mode0e(1);
+    put_node(&mut h, p, &n);
+    assert_eq!(node_scale(&mut h, p), 2, "the tag arm reads +0x0e");
+}
+
+#[test]
+fn ord3_dib_pair_opens_the_gdi_pair_then_applies() {
+    // GDI:84 n=1 → a; GDI:84 n=2 → b; the fx-@0x3f apply (id, a, 0);
+    // RETURN THE SECOND PAIR (0x0044).
+    let mut h = Host {
+        gdi: vec![0x000A_0100, 0x000B_0200],
+        ..Default::default()
+    };
+    assert_eq!(ord3_dib_pair(&mut h, 9), 0x000B_0200);
+    assert_eq!(
+        h.ops,
+        ["gdi84:9:0:1", "gdi84:9:0:2", "dib_apply:9:000a0100:0"]
+    );
+}
+
+#[test]
+fn ord3_transform_mode_table() {
+    // mode 1 → transform1; mode 2 → transform2; both fall through to
+    // the 0x0219 near call (the render's DibPair class, id 0); default
+    // → 0 (0x0203 xor ax) with NO pair calls.
+    let mut h = Host {
+        gdi: vec![7, 0x0001_0042, 7, 0x0001_0042, 7, 0x0001_0042, 7, 0x0001_0042],
+        ..Default::default()
+    };
+    assert_eq!(ord3_transform(&mut h, 5, 1), 0x42, "returns LOWORD(di)");
+    assert_eq!(
+        h.ops,
+        ["transform1:5", "gdi84:0:0:1", "gdi84:0:0:2", "dib_apply:0:00000007:0"]
+    );
+    let mut h = Host {
+        gdi: vec![0, 0x0002_0009],
+        ..Default::default()
+    };
+    assert_eq!(ord3_transform(&mut h, 5, 2), 9);
+    assert_eq!(h.ops[0], "transform2");
+    let mut h = Host::default();
+    assert_eq!(ord3_transform(&mut h, 5, 3), 0);
+    assert!(h.ops.is_empty(), "the default arm returns 0, no pair");
+}
+
+#[test]
+fn ord3_fpu_tween_gate_probe_chains_transfer() {
+    // The mode gate: 0 → 0, NO imports.
+    let mut h = Host::default();
+    let d = FormsDgroup::default();
+    assert_eq!(
+        ord3_fpu_tween(&mut h, &d, FarPtr(0), 0, FarPtr(0), 0, 0, 0, FarPtr(0), 0),
+        0
+    );
+    assert!(h.ops.is_empty());
+
+    // The full ladder. Scales — the C's OVERLAPPING field grid: word
+    // m2+6 rides INSIDE the dword at m2+4 (the x-denominator's top half
+    // IS the y-numerand's low word), so the seeded grid gives:
+    // xs = (word(obj+4) - word(obj+0)) / dword(m2+4) = (10 - 2) / 8 = 1;
+    // ys = (word(m2+6) - word(m2+2)) / dword(m2+8) = (0 - 4) / 16 =
+    // -0.25. Probe fills local = 6 and gates; the chains: (6-2)/1 = 4,
+    // (6-3)/-0.25 = -12, 6/1 = 6, 6/-0.25 = -24 (fpu_const_b19 = 0);
+    // xfer == 0 → si = 9.
+    let obj = FarPtr(0x1234_0100);
+    let dims = FarPtr(0x1235_0200);
+    let box_ = FarPtr(0x1236_0300);
+    let m2: u16 = 0x5000;
+    let mut h = Host {
+        probe_fill: 6,
+        probe_ret: 1,
+        chain_vals: vec![1, 2, 3, 4],
+        xfer_ret: 0,
+        ..Default::default()
+    };
+    h.mem.insert(obj.0, vec![2, 0, 3, 0, 10, 0]); // +0 2, +2 3, +4 10
+    h.mem
+        .insert(m2 as u32, vec![0, 0, 4, 0, 8, 0, 0, 0, 12, 0, 0, 0, 16, 0, 0, 0]);
+    // m2+0: 0, m2+2: 4, m2+4: dword 8 (word m2+6 = 0 rides INSIDE it),
+    // m2+6: 0, m2+8: dword 16.
+    h.mem.get_mut(&(m2 as u32)).unwrap()[4..8].copy_from_slice(&8u32.to_le_bytes());
+    h.mem.get_mut(&(m2 as u32)).unwrap()[8..12].copy_from_slice(&16u32.to_le_bytes());
+    let d = FormsDgroup::default();
+    let extra: u32 = 0x00DD_00CC;
+    assert_eq!(
+        ord3_fpu_tween(&mut h, &d, obj, 0x22, dims, 0x66, 1, m2, box_, extra),
+        9,
+        "xfer zero → si = 9"
+    );
+    assert_eq!(h.chains_seen, vec![4.0, -12.0, 6.0, -24.0], "the f64 chain operands");
+    let f = h.xfer_frame.expect("the 9-push BlockTransfer frame");
+    assert_eq!((f.a, f.b, f.c, f.d), (1, 2, 3, 4), "the four word-diffs");
+    assert_eq!(
+        (f.w2, f.obj_seg, f.dims_off, f.dims_seg, f.w6),
+        (0x22, 0x1234, 0x0200, 0x1235, 0x66),
+        "the args quad"
+    );
+    assert_eq!(
+        (f.extra_lo, f.box_seg, f.box_off, f.m2, f.zero, f.extra_hi),
+        (0x00CC, 0x1236, 0x0300, m2, 0, 0x00DD),
+        "the [bp+0x1a/0x18/0x16/0x14] + 0 + dword [bp+0x1c] tail"
+    );
+    // (the recorder's canonical form: plain WORDS decimal, far pairs and
+    // DGROUP cells hex — so w2 = 0x22 lands as 34.)
+    assert_eq!(
+        &h.ops[..2],
+        &["fpu_probe:34:1234:0200:1235".to_string(), "fpu_chain".into()],
+        "the import pair opens the FP section"
+    );
+    assert_eq!(h.ops.last().unwrap(), "block_transfer");
+
+    // Nonzero xfer AX → the `or/jne -> 0x29ff` arm: return 0 (si = 0).
+    let mut h = Host {
+        probe_fill: 6,
+        probe_ret: 1,
+        chain_vals: vec![0, 0, 0, 0],
+        xfer_ret: 7,
+        ..Default::default()
+    };
+    assert_eq!(
+        ord3_fpu_tween(&mut h, &d, obj, 0, dims, 0, 1, m2, box_, 0),
+        0,
+        "the nonzero-xfer arm"
+    );
+
+    // Probe AX 0 → early 0 (the si = 0 path), no chains.
+    let mut h = Host {
+        probe_ret: 0,
+        ..Default::default()
+    };
+    assert_eq!(
+        ord3_fpu_tween(&mut h, &d, obj, 0, dims, 0, 1, m2, box_, 0),
+        0
+    );
+    assert_eq!(h.ops, ["fpu_probe:0:1234:0200:1235"]);
+}
+
+#[test]
+fn ord3_devmode_fills_the_capsule_and_writes_back() {
+    // The fill grid: size 0x34, w[0]/w[1] = the [0xb62]/[0xb64] pair,
+    // flags 0x40102|0xc. Nonzero AX → write-back + return r[0]; zero AX
+    // → 0 with the cells untouched.
+    let mut d = FormsDgroup {
+        dev_pair_b62: 0x1111,
+        dev_pair_b64: 0x2222,
+        ..Default::default()
+    };
+    let mut h = Host {
+        devmode_ret: 1,
+        devmode_fill_w0: 0x9999, // the import rewrites w[0]
+        devmode_fill_r0: 0xBEEF,
+        ..Default::default()
+    };
+    assert_eq!(ord3_devmode(&mut h, &mut d), 0xBEEF, "return m.r[0]");
+    let m = h.devmode_seen.expect("the capsule reached the import");
+    assert_eq!(m.size(), 0x34, "the 0x2a2c size tag");
+    assert_eq!((m.w0(), m.w1()), (0x1111, 0x2222), "the device-state pair");
+    assert_eq!(m.flags(), 0x40102 | 0xc, "0x2a45/0x2a4d flags fill");
+    assert_eq!(d.dev_pair_b62, 0x9999, "the [0xb62] write-back");
+    assert_eq!(d.dev_pair_b64, 0x2222, "the [0xb64] write-back (untouched)");
+
+    let mut d = FormsDgroup {
+        dev_pair_b62: 0x7,
+        ..Default::default()
+    };
+    let mut h = Host {
+        devmode_ret: 0,
+        devmode_fill_w0: 0x5555,
+        ..Default::default()
+    };
+    assert_eq!(ord3_devmode(&mut h, &mut d), 0, "the je 0x2a88 arm");
+    assert_eq!(d.dev_pair_b62, 0x7, "zero AX leaves the cells alone");
+}
+
+// ------------------------------------------------------------- gid 0x1018
+
+#[test]
+fn dde_record_grid_and_the_overlapping_pair_dwords() {
+    // THE CALLER'S RECORD + THE NODE GRID (Ord4Filter 0x1223-0x12b2).
+    // The record the C's caller builds carries the walk's args in the
+    // arg-map ORDER the census pins: the mask word [bp+6], the list far
+    // pair [bp+8], the LONG key [bp+0xc] (the render's "dwKey"), the
+    // range words [bp+0x10]/[bp+0x12] (the render's "dwLo"/"dwHi"), the
+    // CB slot ahead of them (0x1298's pair-guard arms ride [bp+0x14/
+    // 0x16]). The record SHAPE is the port's carrier [INFERENCE]; the
+    // field ORDER is the C's. The NODE the walk reads is 0x14 bytes and
+    // its +0x08/+0x0a dwords OVERLAP — 0x1298 passes `p->+0x8` AND
+    // `p->+0xa` to the near call 0x11a4, so b's LOWORD IS a's HIWORD.
+    let mut d = Host::default();
+    d.write_word(FarPtr(0x1000), 0x00, 0x0040); // +0x00 the off half
+    d.write_word(FarPtr(0x1000), 0x02, 0xABCD); // +0x02 the seg half
+    d.write_word(FarPtr(0x1000), 0x04, 0x0909); // +0x04
+    d.write_word(FarPtr(0x1000), 0x06, 0x0A0A); // +0x06
+    d.write_word(FarPtr(0x1000), 0x08, 0x2222); // +0x08 the pair_a lo
+    d.write_word(FarPtr(0x1000), 0x0a, 0x0C0C); // +0x0a
+    d.write_word(FarPtr(0x1000), 0x0c, 0x0D0D); // +0x0c
+    d.write_word(FarPtr(0x1000), 0x0e, 0x0E0E); // +0x0e
+    d.write_dword(FarPtr(0x1000), 0x1c, 0x2222_2222); // +0x1c
+    d.write_word(FarPtr(0x1000), 0x20, 9); // +0x20 cb
+    d.write_dword(FarPtr(0x1000), 0x24, 0x5151_5151); // +0x24 dwKey
+    d.write_word(FarPtr(0x1000), 0x28, 5); // +0x28 dwLo
+    d.write_word(FarPtr(0x1000), 0x2a, 4); // +0x2a dwHi
+    // The grid round-trips through the port's far-access pair (the C's
+    // class-1E `les bx` + `es:[bx+disp]` idiom): every store lands at
+    // the C's field offset, dwords and words alike.
+    assert_eq!(d.read_dword(FarPtr(0x1000), 0x1c), 0x2222_2222, "+0x1c");
+    assert_eq!(d.read_word(FarPtr(0x1000), 0x20), 9, "cb @ +0x20");
+    assert_eq!(d.read_dword(FarPtr(0x1000), 0x24), 0x5151_5151, "dwKey @ +0x24");
+    assert_eq!(d.read_word(FarPtr(0x1000), 0x28), 5, "dwLo @ +0x28");
+    assert_eq!(d.read_word(FarPtr(0x1000), 0x2a), 4, "dwHi @ +0x2a");
+    // The node is the port's builder over the same field grid.
+    let mut n = DdeNode::default();
+    n.set_next(FarPtr(0xABCD_0040)); // +0x00, packed (off, seg)
+    n.set_pair_a(0x3333_2222); // +0x08
+    n.set_pair_b(0x4444_3333); // +0x0a — the overlap: lo == pair_a's hi
+    n.set_key(0xDEAD_BEEF);
+    n.set_lo(0x1010);
+    n.set_hi(0x2020);
+    assert_eq!(n.next(), FarPtr(0xABCD_0040), "+0x00 (off,seg) packed");
+    assert_eq!(n.pair_b(), 0xBEEF_3333, "+0x0a — LOWORD is pair_a's HIWORD, HIWORD the key's LOWORD");
+    assert_eq!(n.pair_a(), 0x3333_2222, "+0x08 overlaps +0x0a");
+    assert_eq!(n.key(), 0xDEAD_BEEF, "+0x0c");
+    assert_eq!((n.lo(), n.hi()), (0x1010, 0x2020), "+0x10/+0x12");
+    assert_eq!(n.0.len(), 0x14, "the grid is 0x14 bytes");
+}
+
+#[test]
+fn ord4_filter_walks_the_per_node_ladder() {
+    // Node: key 0x55, lo 10, hi 20, pair (a,b) fed from the OVERLAPPING
+    // dwords. The mask ladder: bit 2 key-collision, bit 1
+    // set-and-different, bit 4 containment, bit 8 exact, bit 0x10
+    // pair-guard (callback !ax law). Head-null → null.
+    let node = FarPtr(0x9000);
+    let seed = |h: &mut Host, key: u32, lo: u16, hi: u16| {
+        let mut n = DdeNode::default();
+        n.set_key(key);
+        n.set_lo(lo);
+        n.set_hi(hi);
+        h.mem.insert(node.0, n.0.to_vec());
+    };
+    let mut d = FormsDgroup {
+        list_head_f76: node,
+        ..Default::default()
+    };
+
+    let mut h = Host::default();
+    seed(&mut h, 0x55, 10, 20);
+    assert_eq!(ord4_filter(&mut h, &d, 0, FarPtr::NULL, 0, 0, 0), node, "mask 0 passes");
+    assert_eq!(ord4_filter(&mut h, &d, 2, FarPtr::NULL, 0x55, 0, 0), FarPtr::NULL, "mask 2 key hit");
+    assert_eq!(ord4_filter(&mut h, &d, 2, FarPtr::NULL, 0x56, 0, 0), node, "mask 2 key miss");
+    assert_eq!(ord4_filter(&mut h, &d, 1, FarPtr::NULL, 0x55, 0, 0), node, "mask 1 key equal");
+    assert_eq!(ord4_filter(&mut h, &d, 1, FarPtr::NULL, 0x56, 0, 0), FarPtr::NULL, "mask 1 set-and-different");
+    seed(&mut h, 0, 10, 20);
+    assert_eq!(ord4_filter(&mut h, &d, 1, FarPtr::NULL, 0x55, 0, 0), node, "mask 1 zero key passes");
+    seed(&mut h, 0x55, 10, 20);
+    assert_eq!(ord4_filter(&mut h, &d, 4, FarPtr::NULL, 0, 15, 0), node, "mask 4 contains 15");
+    assert_eq!(ord4_filter(&mut h, &d, 4, FarPtr::NULL, 0, 5, 0), FarPtr::NULL, "mask 4 misses below");
+    assert_eq!(ord4_filter(&mut h, &d, 4, FarPtr::NULL, 0, 25, 0), FarPtr::NULL, "mask 4 misses above");
+    assert_eq!(ord4_filter(&mut h, &d, 8, FarPtr::NULL, 0, 10, 20), node, "mask 8 exact");
+    assert_eq!(ord4_filter(&mut h, &d, 8, FarPtr::NULL, 0, 10, 21), FarPtr::NULL, "mask 8 hi differs");
+
+    // mask 0x10: the pair-guard near call 0x11a4 over the OVERLAPPING
+    // pair dwords — the C's arg map is `p->+0x8` AND `p->+0xa`. The
+    // seeded node carries +0x08/+0x0a = 0 with the key LONG at +0x0c, so
+    // a = 0 and b = 0x0055_0000 (the key's low half rides inside b — THE
+    // OVERLAP LAW): the C's `a == 0 || b == 0` arm → guard FALSE, no
+    // import, the walk fails.
+    let mut h = Host {
+        cb_ret: 0,
+        ..Default::default()
+    };
+    seed(&mut h, 0x55, 10, 20);
+    assert_eq!(ord4_filter(&mut h, &d, 0x10, FarPtr::NULL, 0, 0, 0), FarPtr::NULL, "a == 0, b = key<<16 → FALSE");
+    assert!(h.ops.is_empty(), "the null pair arms skip the import");
+    // A live pair (both dwords set) runs the DDEML lcall: AX 0 → !ax →
+    // TRUE → the node passes; AX 5 → the walk fails.
+    let seed_pair = |h: &mut Host| {
+        let mut n = DdeNode::default();
+        n.set_key(0x55);
+        n.set_lo(10);
+        n.set_hi(20);
+        n.set_pair_a(0x1111_1111); // +0x08
+        n.set_pair_b(0x2222_1111); // +0x0a — b's LOWORD is a's HIWORD
+        h.mem.insert(node.0, n.0.to_vec());
+    };
+    seed_pair(&mut h);
+    assert_eq!(ord4_filter(&mut h, &d, 0x10, FarPtr::NULL, 0, 0, 0), node, "guard !ax → pass");
+    assert_eq!(
+        h.ops,
+        ["dde_callback:11111111:22221111"],
+        "the OVERLAPPING dwords ride to the import (a != 0 && b != 0)"
+    );
+    h.ops.clear();
+    h.cb_ret = 5;
+    assert_eq!(ord4_filter(&mut h, &d, 0x10, FarPtr::NULL, 0, 0, 0), FarPtr::NULL, "guard FALSE → fail");
+
+    // The explicit-list arm: the head is the far dword at `list`.
+    let list = FarPtr(0x8000);
+    h.mem
+        .insert(list.0, node.0.to_le_bytes().to_vec()); // *(list) = the node far pair
+    h.cb_ret = 0;
+    assert_eq!(
+        ord4_filter(&mut h, &d, 0, list, 0, 0, 0),
+        node,
+        "the caller's list head"
+    );
+
+    // Head-null.
+    d.list_head_f76 = FarPtr::NULL;
+    let mut h = Host::default();
+    assert_eq!(ord4_filter(&mut h, &d, 0, FarPtr::NULL, 0, 0, 0), FarPtr::NULL);
+}
+
+#[test]
+fn ord4_pair_guard_arms() {
+    // (0,0) → TRUE no import; one-null → FALSE no import; live pair →
+    // the DDEML lcall, return !ax (the header law).
+    let mut h = Host {
+        cb_ret: 0,
+        ..Default::default()
+    };
+    assert_eq!(ord4_pair_guard(&mut h, 0, 0), 1);
+    assert!(h.ops.is_empty());
+    assert_eq!(ord4_pair_guard(&mut h, 0, 9), 0);
+    assert_eq!(ord4_pair_guard(&mut h, 9, 0), 0);
+    assert!(h.ops.is_empty(), "the null arms skip the import");
+    assert_eq!(ord4_pair_guard(&mut h, 9, 9), 1, "callback ax 0 → !ax");
+    assert_eq!(h.ops, ["dde_callback:00000009:00000009"]);
+    h.cb_ret = 3;
+    assert_eq!(ord4_pair_guard(&mut h, 9, 9), 0, "callback ax live → !ax = 0");
+}
+
+#[test]
+fn ord4_cells_stubs_and_the_forwarder() {
+    let mut d = FormsDgroup {
+        flag_508a: 1,
+        ..Default::default()
+    };
+    assert_eq!(ord4_flag_get(&d), 1, "byte [0x508a]");
+    ord4_inst_set(&mut d, 0x1234);
+    assert_eq!(ord4_inst_get(&d), 0x1234, "word [0xf74] roundtrip");
+    assert_eq!(ord4_stub(), 0, "the 21-B no-op stub (SIB x9)");
+    assert_eq!(ord4_dde_driver(&mut Host::default(), FarPtr(4), 2), 0, "the 1016-B driver tail");
+    let mut h = Host::default();
+    ord4_fwd(&mut h, 0xAA, 0xBB);
+    assert_eq!(h.ops, ["dde_fwd:170:187"], "the 35-B forwarder (SIB x6)");
+    d.clip_flag_572e = 9;
+    ord8_flag_reset(&mut d);
+    assert_eq!(d.clip_flag_572e, 0, "byte [0x572e] = 0");
+}
+
+#[test]
+fn ord4_res_load_lands_the_handle_pair() {
+    // chk(0); [0x62e9] = 1; push 9 → [0x55f0]/[0x55f2]; push 0xf →
+    // [0x55ec]/[0x55ee] (the KERNEL:50 class).
+    let mut h = Host {
+        res: BTreeMap::from([(9, FarPtr(0x0012_3456)), (0xf, FarPtr(0x0007_0001))]),
+        ..Default::default()
+    };
+    let mut d = FormsDgroup::default();
+    ord4_res_load(&mut h, &mut d);
+    assert_eq!(h.ops, ["res_load:9", "res_load:15"], "push 9, push 0xf");
+    assert_eq!(d.res_loaded_62e9, 1);
+    assert_eq!(d.res_h_55f0, FarPtr(0x0012_3456));
+    assert_eq!(d.res_h_55ec, FarPtr(0x0007_0001));
+}
+
+#[test]
+fn ord4_transact_runs_the_find_tx_release_ladder() {
+    // The C render: pair-guard (find), DDEML:80 (the AX stores [bp-4]
+    // and IS the return), pair-guard (release). cb/ct zero short-circuit
+    // the guards (no callback import).
+    let mut h = Host {
+        cb_ret: 0,
+        dde80_ret: 0x0042,
+        ..Default::default()
+    };
+    assert_eq!(ord4_transact(&mut h, 7, 0x1122_3344, 1, 2), 0x42);
+    assert_eq!(
+        h.ops,
+        [
+            "dde_callback:00000001:00000002",
+            "dde80:11223344:7",
+            "dde_callback:00000001:00000002",
+        ]
+    );
+    let mut h = Host {
+        dde80_ret: 0x9,
+        ..Default::default()
+    };
+    assert_eq!(ord4_transact(&mut h, 0, 0, 0, 0), 9);
+    assert_eq!(h.ops, ["dde80:00000000:0"], "the guard arms need no import");
+}
+
+// ------------------------------------------------------------- gid 0x1020
+
+#[test]
+fn ord5_state_get_arms_the_seen_cell() {
+    // chk(0); byte [0xfee] = 1; return dword [0xff0].
+    let mut d = FormsDgroup {
+        state_ff0: 0xCAFE_F00D,
+        ..Default::default()
+    };
+    assert_eq!(ord5_state_get(&mut d), 0xCAFE_F00D);
+    assert_eq!(d.seen_fee, 1);
+}
+
+#[test]
+fn ord5_runners_read_their_field_grids() {
+    // A: dword +0x18 / word +0x16 / word +0x14, gate byte +0x2c, the
+    // +0x24 embedded subobject. B: dword +0x04 / word +0x02 / word
+    // +0x00, gate byte +0x08, the +9 twin.
+    let obj = FarPtr(0x1234_0100);
+    let mut h = Host::default();
+    let mut b = vec![0u8; 0x40];
+    b[0x14] = 1;
+    b[0x16] = 2;
+    b[0x18..0x1c].copy_from_slice(&3u32.to_le_bytes());
+    b[0x2c] = 1;
+    b[0x00] = 1;
+    b[0x02] = 2;
+    b[0x04..0x08].copy_from_slice(&3u32.to_le_bytes());
+    b[0x08] = 1;
+    h.mem.insert(obj.0, b);
+    ord5_run_a(&mut h, obj, 0x77, 0x11, 0x22);
+    assert_eq!(
+        h.ops,
+        [
+            "run_slot:34:17:00000003:0002:0001",
+            &format!("run_sub:34:17:{:08x}:119", (obj.add_word(0x24)).0)
+                .to_string(),
+        ],
+        "the A grid: +0x14/+0x16/+0x18, gate +0x2c, sub +0x24"
+    );
+    h.ops.clear();
+    ord5_run_b(&mut h, obj, 0x77, 0x11, 0x22);
+    assert_eq!(
+        h.ops.len(),
+        2,
+        "the B grid: +0/+2/+4, gate +8, sub +9 (the +0x9 variant)"
+    );
+    assert!(h.ops[1].contains(&format!("{:08x}", (obj.add_word(9)).0)), "the this+9 subobject far pair (the BCC add/adc law)");
+
+    // Gate zero → phase 1 only, both runners.
+    h.mem.insert(obj.0, vec![0u8; 0x40]);
+    h.ops.clear();
+    ord5_run_a(&mut h, obj, 0, 0, 0);
+    ord5_run_b(&mut h, obj, 0, 0, 0);
+    assert_eq!(h.ops.len(), 2, "the gated arms skip the subobject call");
+}
+
+#[test]
+fn ord5_relay_gates_on_the_handle_pair() {
+    let obj = FarPtr(0x3000_0000);
+    let mut h = Host::default();
+    h.mem.insert(obj.0, vec![0u8; 0x20]);
+    ord5_relay(&mut h, obj);
+    assert!(h.ops.is_empty(), "zero +0x14 → no relay");
+    h.mem
+        .get_mut(&obj.0)
+        .unwrap()
+        .splice(0x14..0x18, 0x0000_ABCD_u32.to_le_bytes());
+    ord5_relay(&mut h, obj);
+    assert_eq!(h.ops, ["relay_close:0000abcd"], "the +0x14 handle relay");
+}
+
+#[test]
+fn ord5_wipe_x_marches_the_state_rect() {
+    // rect = [0x1014..0x101a]; step ≤ 0 → 0xa (signed); the march step
+    // y1 -= step, y2 = y1 + step (u16 wrap); the paint pair pushes the
+    // SAME rect twice + the [0x6316] window handle; the render's loop
+    // takes ONE step while rect[1] > 0.
+    let mut d = FormsDgroup {
+        rect_1014: [1, 12, 3, 36],
+        hwnd_6316: 0x1234_5678,
+        ..Default::default()
+    };
+    let mut h = Host::default();
+    ord5_wipe_x(&mut h, &d, 0);
+    assert_eq!(h.paints.len(), 1, "one march step (the render's collapse)");
+    let (a, b, hwnd) = &h.paints[0];
+    assert_eq!(a, b, "the same rect farptr pushed twice (0x35a3)");
+    assert_eq!(a, &vec![1, 2, 3, 12], "y1 = 12 - 10, y2 = y1 + 10");
+    assert_eq!(*hwnd, 0x1234_5678, "the window-handle dword");
+
+    // Positive signed step.
+    h.paints.clear();
+    ord5_wipe_x(&mut h, &d, 5);
+    assert_eq!(h.paints[0].0, vec![1, 7, 3, 12]);
+
+    // Negative signed step: 0xffff = -1 ≤ 0 → the 0xa default (0x358f
+    // `or si` / 0x3593 `mov si,0xa`) — the same march step as 0.
+    h.paints.clear();
+    ord5_wipe_x(&mut h, &d, 0xFFFF);
+    assert_eq!(h.paints[0].0, vec![1, 2, 3, 12], "the signed (i16) step gate");
+
+    // rect[1] == 0 → no march.
+    d.rect_1014 = [1, 0, 3, 36];
+    h.paints.clear();
+    ord5_wipe_x(&mut h, &d, 0xa);
+    assert!(h.paints.is_empty(), "the 0x35c8 cmp gate");
+}
+
+#[test]
+fn ord5_wipe_y_marches_the_eight_word_rect() {
+    // The Y twin over [0x10c4..0x10d2]: rect[2] += step, rect[4] -=
+    // step; the paint pair pushes the frame's TWO HALF-RECTS
+    // ([bp-0x12] = words 0..4, [bp-0xa] = words 4..8).
+    let mut d = FormsDgroup {
+        rect_10c4: [7, 8, 100, 9, 50, 6, 7, 8],
+        hwnd_6316: 0x0001_0002,
+        ..Default::default()
+    };
+    let mut h = Host::default();
+    ord5_wipe_y(&mut h, &d, 0);
+    assert_eq!(h.paints.len(), 1);
+    let (a, b, _) = &h.paints[0];
+    assert_eq!(a, &vec![7, 8, 110, 9], "rect[2] = 100 + 10 (0x3b6e add [bp-6])");
+    assert_eq!(b, &vec![40, 6, 7, 8], "rect[4] = 50 - 10 (0x3b71 sub [bp-0x12])");
+    d.rect_10c4 = [7, 8, 100, 9, 0, 6, 7, 8];
+    h.paints.clear();
+    ord5_wipe_y(&mut h, &d, 4);
+    assert!(h.paints.is_empty(), "the 0x3b99 rect[4] > 0 gate");
+}
+
+#[test]
+fn ord5_dispatch_walks_the_13_case_tab_order() {
+    // The cs-jump table (the run [0x3d2f,0x3d49) 13 words): prelude →
+    // case → epilogue paint, EVERY case; which > 0xc skips straight to
+    // the epilogue. Cases 0/3/11 are the rendered relay/wipe pair; the
+    // rest ride the case-body band (the mock records the arm).
+    for which in 0..=13u16 {
+        let mut h = Host::default();
+        let mut d = FormsDgroup {
+            rect_1014: [0, 12, 0, 0],
+            rect_10c4: [0, 0, 0, 0, 50, 0, 0, 0],
+            rect_10e4: [1, 2, 3, 4],
+            hwnd_6316: 0x0A0B_0C0D,
+            ..Default::default()
+        };
+        h.mem.insert(0, vec![7, 0, 0, 0]); // the case-0 relay reads dword 0x14 off the null base [VERIFY-target]
+        h.mem.get_mut(&0).unwrap().resize(0x20, 0);
+        h.mem
+            .get_mut(&0)
+            .unwrap()
+            .splice(0x14..0x18, 0x0000_0007u32.to_le_bytes());
+        ord5_dispatch(&mut h, &mut d, which, 0x44, 0x33, 0x22);
+        assert_eq!(h.ops[0], "dispatch_prelude", "the 0x3c4b prelude, case {which}");
+        match which {
+            0 => assert_eq!(h.ops[1], "relay_close:00000007", "case 0 → 0x2a5d (the relay-shape render)"),
+            3 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 3 → the X march (the 0xa step default paints)"),
+            11 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 11 → the Y march"),
+            13 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "0xd skips the table (the 0x3c54 ja)"),
+            _ => assert_eq!(h.ops[1], format!("dispatch_case:{which}:51:68"), "case {which} pushes (di,si) = (m1,w2)"),
+        }
+        assert_eq!(
+            h.ops.last().unwrap(),
+            "wipe_paint:0a0b0c0d",
+            "the 0x3cef epilogue paints [0x10e4..0x10ea] EVERY case"
+        );
+        if !matches!(which, 3 | 11 | 13) {
+            // the epilogue is the LAST paint; the march cases add one more.
+            assert_eq!(h.paints.len(), 1, "case {which}: epilogue paint only");
+        }
+    }
+    // The epilogue carries the [0x10e4..0x10ea] grid (rect twice + the
+    // window handle).
+    let mut h = Host::default();
+    let mut d = FormsDgroup {
+        rect_10e4: [1, 2, 3, 4],
+        hwnd_6316: 0xDEAD_BEEF,
+        ..Default::default()
+    };
+    ord5_dispatch(&mut h, &mut d, 13, 0, 0, 0);
+    assert_eq!(h.paints.len(), 1);
+    assert_eq!(h.paints[0].0, h.paints[0].1, "the epilogue pushes the SAME rect twice");
+    assert_eq!(h.paints[0].0, vec![1, 2, 3, 4]);
+    assert_eq!(h.paints[0].2, 0xDEAD_BEEF);
+}
+
+// ------------------------------------------------------------- gid 0x1028
+
+#[test]
+fn ord6_open_arms_the_device_singleton() {
+    // [0x11d8] == 0 → KERNEL:116 on the ds:0x11da device-name cell, the
+    // singleton STORES; then probe → KERNEL:118 (0L, op, [0x11d8], ax).
+    let mut h = Host {
+        device_id: 0x0042,
+        probe_ax: 0x0099,
+        ..Default::default()
+    };
+    let mut d = FormsDgroup::default();
+    ord6_open(&mut h, &mut d, 7);
+    assert_eq!(d.device_id_11d8, 0x0042, "the device-id singleton");
+    assert_eq!(
+        h.ops,
+        [
+            "mci_get_device_id:11da",
+            "mci_open_probe",
+            "mci_send_command:00000000:7:66:153",
+        ]
+    );
+    h.ops.clear();
+    ord6_open(&mut h, &mut d, 8);
+    assert_eq!(
+        h.ops,
+        ["mci_open_probe", "mci_send_command:00000000:8:66:153"],
+        "a live singleton skips the fetch"
+    );
+}
+
+#[test]
+fn ord6_register_registers_the_callback_then_opens_zero() {
+    // push b,a,ds:0x570e; lcall GDI:36; add sp,8; push 0; call 0x0000.
+    let mut h = Host {
+        device_id: 5,
+        probe_ax: 1,
+        ..Default::default()
+    };
+    let mut d = FormsDgroup::default();
+    ord6_register(&mut h, &mut d, 0xAA, 0xBB);
+    assert_eq!(h.ops[0], "mci_set_yield:170:187:570e", "the callback cell rides with (a, b)");
+    // Ord6Open(0) follows, and a COLD [0x11d8] arms the device-id
+    // singleton first (0x0011 cmp / 0x0018-0x0021 the KERNEL:116 fetch).
+    assert_eq!(
+        h.ops[1..],
+        [
+            "mci_get_device_id:11da",
+            "mci_open_probe",
+            "mci_send_command:00000000:0:5:1",
+        ],
+        "the register's tail is the full Ord6Open(0) ladder"
+    );
+    assert_eq!(d.device_id_11d8, 5, "the singleton stores through the tail");
+}
+
+#[test]
+fn ord6_mci_walks_the_five_case_cs_table() {
+    // The run [0x00af,0x00b9) 10B IS the 5-word table; cases 2/4 bare.
+    let mut h = Host::default();
+    ord6_mci(&mut h, 0);
+    assert_eq!(h.ops, ["mci_case0:570e"]);
+    h.ops.clear();
+    ord6_mci(&mut h, 1);
+    assert_eq!(h.ops, ["mci_case1"]);
+    h.ops.clear();
+    ord6_mci(&mut h, 2);
+    assert!(h.ops.is_empty(), "case 2 is bare");
+    ord6_mci(&mut h, 3);
+    assert_eq!(&h.ops[..], &["mci_case3"]);
+    h.ops.clear();
+    ord6_mci(&mut h, 4);
+    assert!(h.ops.is_empty(), "case 4 is bare");
+    ord6_mci(&mut h, 5);
+    assert!(h.ops.is_empty(), "the 0x0084 ja 0xab arm");
+}
+
+#[test]
+fn ord6_notify_filters_on_the_device_id() {
+    // ![0x11d8] → FALSE; msg+2 != [0x11d8] → FALSE; else Ord6Mci(msg+4)
+    // and TRUE (0x00ec mov al,1).
+    let msg = FarPtr(0x4000_0000);
+    let mut h = Host::default();
+    let mut b = vec![0u8; 8];
+    b[2] = 0x42; // the low byte of the device word
+    b[4] = 0x03; // the mci selector word
+    h.mem.insert(msg.0, b);
+    let mut d = FormsDgroup::default();
+    assert_eq!(ord6_notify(&mut h, &d, msg), 0, "no device → FALSE");
+    assert!(h.ops.is_empty());
+    d.device_id_11d8 = 0x42;
+    assert_eq!(ord6_notify(&mut h, &d, msg), 1, "the device-matched notify");
+    assert_eq!(h.ops, ["mci_case3"], "the dispatcher takes msg+4");
+    h.ops.clear();
+    h.mem.get_mut(&msg.0).unwrap()[2] = 0x43;
+    assert_eq!(ord6_notify(&mut h, &d, msg), 0, "the 0x00d8 cmp/jne arm");
+}
+
+// ------------------------------------------------------------- gid 0x1038
+
+#[test]
+fn ord8_ctor_clears_the_ten_byte_header() {
+    // es:[bx] = 0; es:[bx+2] = 0L; es:[bx+6] = 0L — the 10-B grid.
+    let obj = FarPtr(0x0000_11ea);
+    let mut h = Host {
+        ..Default::default()
+    };
+    h.mem.insert(obj.0, vec![0xFF; 10]);
+    ord8_ctor(&mut h, obj);
+    assert_eq!(
+        h.ops,
+        ["ww@00:0000", "wd@02:00000000", "wd@06:00000000"],
+        "word +0, dwords +2 and +6 — the C store ladder"
+    );
+    assert_eq!(h.mem[&obj.0], vec![0u8; 10], "the cleared grid");
+}
+
+#[test]
+fn ord8_launchers_drive_the_blk2_window_name_cell() {
+    // SCN0035's blk2: the 16-byte zero cell at DGROUP 0x11EA (md5
+    // 4ae71336; the U twin 22 B @0x0AD8) IS the window-name operand —
+    // both launchers push it (the consumer sites 0x0048/0x0079/0x009c).
+    assert_eq!(CELL_11EA_NAME.off(), 0x11ea, "the cell address (SCN0035 block 2)");
+    let d = FormsDgroup::default();
+    assert_eq!(d.blk2_11ea, [0u8; 16], "the DGROUP zero-init _DATA law");
+    assert_eq!(d, FormsDgroup::default(), "every form-band cell defaults zero-init");
+
+    // Ord8Launch: the ctor-with-name then the IMPORT (the C pushes
+    // (c, b, a); the callee sees (a, b, c)).
+    let mut h = Host::default();
+    ord8_launch(&mut h, 1, 2, 3);
+    assert_eq!(
+        h.ops,
+        ["ww@00:0000", "wd@02:00000000", "wd@06:00000000", "form_launch:1:2:3"],
+        "ctor @0x11ea, then 0x0051-0x005f"
+    );
+
+    // Ord8Counted: the begin-paint/set-count/end-paint sandwich with
+    // the cx = 0xb count law.
+    let mut h = Host::default();
+    ord8_counted(&mut h, 1, 2, 3, 4, 5);
+    assert_eq!(
+        h.ops,
+        [
+            &format!("form_select_count:{:08x}:5:4:11", CELL_11EA_NAME.0).to_string(),
+            "form_paint:1:2:3",
+            "ww@00:0000",
+            "wd@02:00000000",
+            "wd@06:00000000",
+        ],
+        "the sandwich: select (0xb = 11 items), paint, end-paint ctor"
+    );
+}
+
+#[test]
+fn ord8_clip_open_walks_the_kernel_sextet() {
+    // KERNEL 60 → 137(hwnd) → 142(1) → si; si zero → 138 close, return
+    // 0; else 139 fetch (the GDI:20 fx @0x139d) and return si.
+    let mut h = Host {
+        clip_hwnd: 0x0F0F,
+        clip_open_ret: 0x1616,
+        clip_count_ret: 9,
+        ..Default::default()
+    };
+    assert_eq!(ord8_clip_open(&mut h), 9);
+    assert_eq!(
+        h.ops,
+        [
+            "clip_get_hwnd:0",
+            "clip_open:3855",
+            "clip_count:1",
+            "clip_fetch:9",
+        ],
+        "the open ladder (0x1372-0x139b)"
+    );
+    let mut h = Host {
+        clip_hwnd: 0x0F0F,
+        clip_count_ret: 0,
+        ..Default::default()
+    };
+    assert_eq!(ord8_clip_open(&mut h), 0, "the close path");
+    assert_eq!(
+        h.ops,
+        ["clip_get_hwnd:0", "clip_open:3855", "clip_count:1", "clip_close"]
+    );
+}
+
+#[test]
+fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
+    // The push-0x42 shape then the full tail: GDI:18/19 over p + the
+    // locked locals, KERNEL 60(si) → 137 → 139(dc) → 141(1, si) → 138;
+    // return si. Zero si → return after the alloc.
+    let p = FarPtr(0x2200_0400);
+    let mut h = Host {
+        alloc_src_ret: 0x1122_3344,
+        alloc_ret: 0x0007,
+        locked: FarPtr(0x0000_0900),
+        clip_hwnd: 0x0001,
+        clip_open_ret: 0x0055,
+        ..Default::default()
+    };
+    assert_eq!(ord8_gdi_alloc(&mut h, 0xAA, 0xBB, p), 0x0007, "return si");
+    assert_eq!(
+        h.ops,
+        [
+            "alloc_src:170:187",
+            "global_alloc:42:11223344",
+            "global_lock:7",
+            &format!("global_unlock:{:08x}:00000900", p.0).to_string(),
+            "clip_get_hwnd:7",
+            "clip_open:0",
+            "clip_fetch:85",
+            "clip_set:1:7",
+            "clip_close",
+        ],
+        "the 0x1401 → 0x1478 ladder, one import per site"
+    );
+    let mut h = Host {
+        alloc_ret: 0,
+        ..Default::default()
+    };
+    assert_eq!(ord8_gdi_alloc(&mut h, 1, 2, p), 0, "the !si early return");
+    assert_eq!(
+        h.ops,
+        ["alloc_src:1:2", "global_alloc:42:00000000"],
+        "the tail rides the si gate"
+    );
+}

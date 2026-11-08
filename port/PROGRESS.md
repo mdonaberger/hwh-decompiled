@@ -1916,6 +1916,69 @@ Gates: `cargo test --workspace --release` **603 passed / 0 failed / 29 ignored**
 `cargo run -p hwh-logic --release --bin hwh-play --quiet -- demo.hhi
 --first-shot-check` → **P1 DISPATCH SELF-CHECK PASS**.
 
+## 2026-11-08 round 53 — src2 wave 3: the engine core (band 0x10d0)
+
+**Landed (`hwh-logic::core`, core.rs 2022 ln + `tests/core.rs` 42 gates).**
+The crashed lane left core.rs (the MAIN16 seg-27 pose/verb menu family —
+33 modules, 5128 ln) compiling with 11 errors and no gates; this round
+finished it fn-for-fn against `src2/app/*.CPP`:
+
+- the compile fixes, each cited to the C: the `MenuEntryNode::w8/w1e` raw
+  word reads pass the `Raw` regions as real slices (`rdw` takes `&[u8]`;
+  the base-region word@+8 / mid-region word@+0x1e reads — G27B06D8's
+  layout law); the seven heap `put`s box their nodes (the `Obj`
+  extension block's five band variants are Box-carrying — the 0x4a
+  MenuEntry node, the 0x26/0x2b/0x20 pose nodes); the MCD1968 drain's
+  pop hands the interior RefArrayBase through the port's typed slot —
+  the `Option` arm models the C's node (the loop's count test already
+  pins the node live, so the None arm is the C's dead-0:0 read);
+- the coverage audit against the band inventory (`grep -l 'gid 0x10d0'
+  src2/app/*.CPP` → 33 files): ALL 29 unique functions ported — the
+  GA0048/GA04C4/GD0E90 Z-triples are byte-identical renders (one fn per
+  cell, nine), MEI1380 is the census monolith of the MEI1380A/B split
+  (one port, both cites), ColorIndex rides GC0CDA's include,
+  CommitDispatch rides GF1DCB's, MenuOpen rides FS1C99's (the
+  `push cs; call near` TU law); the four method tables (MenuEntry 32 ×
+  far, PoseClass 7, ZUnit 6, Pose 14) ride as the stamp-view constants;
+- `tests/core.rs`: a recording `CoreSys` mock (the src2_models
+  convention — every extern pushes a canonical `name(args)` record and
+  hands out its scripted FIFO) + 42 gates pinning the band's observable
+  laws: the `ss:[0x10]` ladder on EVERY ctor/dtor arm (+1 all paths,
+  −1-first, the alloc-fall-through bumps, the −4 new-arms, the Dup's
+  NET −13, the Drain's movzx ADD, the DEAD [bp-0x16] `+4` across all
+  twelve Z renders), the stamp pairs (tag/method-first, the kill-stamp
+  re-writes), the list orders (the GA025C flag ladder 1,4,2,8, the
+  Append-All count-re-read walk, the Drain pop-and-decrement, SetLabels
+  in-order), the chained-expression forwardings (Z1's EntryQuery dx:ax
+  → EntryInit10, Z2's TextListInit `this` → Z1's src, Z3's key-ctor +
+  the &obj [bp-0x12] commoning, Build's w48-first read + newest-first
+  unwind, Format's double-les + the ErrBox1/2 and ErrBox54/2 arms), the
+  latch/commit machine (MenuMode's two independent ifs, PopupCommit's
+  seven steps + the labels[2]/[3] gate, MenuOpen's DWORD bounds,
+  FindSelect's near-call law, CommitDispatch's query-dec-and-cb,
+  CommitForward's second-arg-only), the signed-div MenuId formula
+  (3706 / the 0x8032 wrap arm), and the five-variant heap put/get
+  shapes.
+- the coverage table appended to `docs/SRC2-PORT.md` (Round 53 section,
+  all 29 fns with the per-family law notes).
+- lane repair (not my band, unblocked the workspace compile): the
+  stalled roster lane's in-flight rename in `roster.rs` — `refresh_tail`
+  had a duplicated header (unclosed delimiter) and a body referencing
+  the seam it never took; landed one header with the `sys` seam
+  parameter and the (dx:ax) `p` return the 0x1871 refresh law pins, and
+  completed the half-applied call rename in `ord7_slot_free` (the
+  0x1f2d frame-band walk rides the landed `ord7_frame_pos`, the same
+  seg-1030 entry under the ord-7 table's spelling).
+
+Gates (final stable single run, all lanes settled): `cargo test
+--workspace --release` **744 passed / 0 failed / 29 ignored** (603
+baseline + the command/form/roll/roster-models/core lanes' 141);
+`cargo clippy --workspace --all-targets --release` **0 warnings**;
+`cargo run -p hwh-logic --release --bin hwh-play --quiet --
+demo.hhi --first-shot-check` → **P1 DISPATCH SELF-CHECK PASS**. My
+band's own: `cargo test -p hwh-logic --test core` **42 passed / 0
+failed**.
+
 ## 2026-11-07 round 54 — the wells mirror by the authored law; gates 603
 
 **Landed (integration).** The pose wells' mirror now follows the cast DB's
@@ -1977,3 +2040,269 @@ labels, red frame on the slot's design, no number cells.
 **Next.** Wave 3 (0x10d0) + the animation band's producer still in
 flight; the picker screen's widget geometry lane owns the palette-slot
 art (the popup supersedes the 7-design reach limit it leaves behind).
+
+## 2026-11-08 round 62 — the roster band gets its gates (SRC2-GATES-2)
+
+**Landed (tests only, `crates/hwh-logic/tests/roster_models.rs`, 1390 ln).**
+A recording `RosterSys` mock emitted mechanically from the trait signatures
+(the round-52 recorder idiom, no new generator: one canonical
+`name(args)` line per extern, the `out_*` knobs staging the C's far out-arg
+AFTER the record so the log shows the argument the C passed, and one scripted
+FIFO per method — a gate's FIFO IS the resource file it replays) plus 22
+gates over round 50's `hwh-logic::roster`: the cast-MEMBER family (EC1354
+fns 13-16, ED1814 fn17, EG1CA2 fn25, EB0B10 fn09) and the cast-LIST roster
+(HH025C fns 03/04 + the fn27/28/29 cell trio, HI03CC fns 05/06, HO0978 fn14).
+
+**Laws pinned (values, ORDER, counters — every gate cites its src2 module +
+in-span offset).** CastNew: the 0x1367 `FarAlloc(0x64)` → 0x1388 `CastCount`
+→ 0x139f `CastInit(this, 0x11, n)` ladder, the 0x13c4/0x13d6 inits, the 0x13ec
+NAME adopt, the 0x1413 space-skip (the byte at COUNT−1 read through the slot-4
+vcall gates it; the count−1 WRAP on an empty list appends), the 0x1491 LINE
+adopt, THE CLAMP as `> 0x1e` with `DynListPurge` re-deriving the count, +0x41
+= 0, and `gInstCount += 1` LAST on ALL paths (0x014ed) — with the packed-LONG
+view asserted alongside (the ctor prices 4: three `TextListInit` + the +1).
+CastFree: the decrement BEFORE the null test, `DynListDtor(+0x54)` then
+`(+0x44)`, `CastDrop(p, 0)` (0, not `flag`), the bit-1 free. CastDup: the
+slot arm IS the source (no ctor, no refund) vs the new-expression arm's
+ctor-then-`−0x15` refund (0x01613 → 0x01628, order is the law; the cell nets
++1 +1 −0x15). CastFieldSet: 0x01728 appends into the SOURCE's +0x44 before
+0x01744 appends into `this`'s own list base, and Grow34's `len = Len1(h)`
+(0x01467) re-derives the count so the ctor's phantom space byte is priced out.
+CastTextLoad: NAME fetched first, THE LINE PUSHED FIRST into `RecFmt`
+(0x01861), the drop→`tally += ObjDrop`→armed-delete pair per object, and the
+0x1a05 error pair landing AFTER both release ladders on the `fh == −1` arm.
+CastImport: the two DGROUP templates move A-then-B (0x01d3d..0x01d5c) before
+the 0x01d84 `ScanFields(rec+8, ds:0x1e52, …)`, `nf != 3` → the 0x19d1 pair and
+the arms continue, the normalize-then-refetch law per arm. CacheLoad: the
+0xfa tag-run loop (0x0bff `RecFind(handle, pos + i)`), the 17-word `Rec34`
+build in the target's scrambled store order (field 12 LAST), the flags==0 vs
+else ctor split (the 0x36 ThingRef arm's IN-ARM −0xb at 0x0f20 vs the 0x26
+Scene arm's −7 at 0x0ed2), the flags ladder (1 = the 0x1e window fits with
+`hi := pos + 0x1d`, 2 = `pos == hi`, 4 = untyped, 8 = the `RecIsEmpty`
+return), the gCache dance, the scope-end dtors `l2` then `l1`, the return IS
+`gCache`. The fn27/28/29 trio: `ListInit33` before the vt store,
+`HAlloc1(n*16 + 4)`, `HInit1(…, 0x10, n, 0x215, ds:0x348)`, the 0x2285 assert
+arm with its +1, the dtor's decrement-first + `HFree1(h, 6, 0x10, 0, 0x1d,
+ds:0x235)` + the free OUTSIDE the null test, and THE CELL-STRIDE LAW (`count >
+idx` asserts on all five in-range indices, the 6th reads no cell; cell =
+`*(es:bx+8) + idx<<4`). The roster ctor/dtor: the five wells nested BETWEEN
+the row list's clear and its init, the `di < 5` walk releasing each well by its
+stride address, the four releases and the −2 net. ScriptIdGet/Put: kind 4 on
+the [0x4f48] cell with the handle READ FIRST on both arms. CastDump: the
+ds:0x2220 head, one row flush per row by the END law (`start + len − 1`), the
+ds:0x2252 tail, the head/tail pair always flushing.
+
+**GUI seam (no invented abstraction).** `hwh-editor-gui`'s pane seam is a
+concrete `App` today, so the pane's laws stay pinned through the existing
+`--nogui` round-trips and `hwh-editor::doc::write_facing_op`; this lane
+added no GUI file. The roster's data-side contract for that pane
+(`ScriptIdGet`/`ScriptIdPut`, kind 4 on `[0x4f48]`) is in the gate set above.
+
+**Gates.** `cargo test -p hwh-logic --release --test roster_models`: **22
+passed / 0 failed**; workspace `cargo test --workspace --release`,
+`cargo clippy --workspace --all-targets --release` and
+`hwh-play demo.hhi --first-shot-check` totals in the readout.
+
+**Next.** Wave 3's engine band (0x10d0 + command 0x1188 + world/thing
+0x1120/0x10f0/0x1180) gets the same recorder idiom; the roster lane's
+remaining unwired pieces (`ord7_list_dtor`/`ord7_state_cmp`/`ord7_stub`, the
+`PoseIcon` filmstrip helpers) ride with the animation band's producer.
+
+## 2026-11-08 round 58 — src2 wave 3: the command band (0x1188) (CmdBand finish)
+
+**Landed (`crates/hwh-logic/src/command.rs` 1322 ln +
+`crates/hwh-logic/tests/command.rs` 997 ln; the module landed from the
+crashed wave-3 CmdBand lane, this round compiled it, fixed it fn-for-fn
+against the src2, and closed the band).** Band MAIN16 gid 0x1188 =
+export ord 50 = THE WORLD-HANDLE / THE COMMAND FARM: `PP0334` (the
+0x100-byte world ctor fn3 + dtor fn4, the field setters fn5/fn6, the
+farm PROTOTYPE cmd7 fn7), `PQ0E6E` (fn8..fn39 — the 31 literal
+per-fn handler bodies per the R2 cmpwin4 no-factoring law, the relays,
+the flag/cs selects), `PO1D87` (the segment tail fn40..fn44 + THE
+MEGA-RELAY, and the RUN [0x2356,0x23a8) 82 B fx29 dispatch residue =
+41 entry words = ordinals 4..44 — ported verbatim as
+`command::DISPATCH`, offsets as law). Seam: the `CommandSys` trait =
+the C's extern table (seg4/10/12/16/17/29/37/40/42/47/48/49/51/54/55 +
+the [0x4f0c] APIV slots 0x324/0x328/0x338); `World` = the flat 0x100
+word store so `this->[si*2+0x34]` and the `(char far *)this + off`
+arithmetic land verbatim (u16 wrap is behavior); LONG args ride the
+far-call cell as WORD halves (the owner-shapes class-4 law, fn18).
+
+**Fixes this round (fn-for-fn, each cites the C).** `DISPATCH_RUN_SIZE`
+0x82 → 0x52 (PO1D87 "RUN [0x2356,0x23a8) 82 B": 0x23a8−0x2356 = 0x52
+= 41 words); the mock's `apiv_s324/s328/s338` arms logged the scripted
+FIFO value instead of the ARGUMENT the C passed (the fn20/fn9 gates
+pin v = `obj+0x15` / `r+0x15` riding the slot call); the tests'
+FARMCELL stride literal 0x1032 → 0x32 (the C's 16-bit far-offset
+arithmetic: 0xffff·2+0x34 = 0x10032 wraps the offset to 0x0032); the
+cmd16 head/tail gate's cell law (FARMCHK zeroes the cell, so the
+summed `+= ax` rides start at 0: 0+0x8000+0x8000 wraps to 0 and THE
+FARMTAIL ARM FIRES — the crashed lane's gate expected the pre-zero sum);
+five malformed mock arms + three format-string/literal defects from the
+crash.
+
+**Coverage closed** — every fn in the three headers has a row (module +
+coverage table, Round 58): fns 0-2 trio prologue (`TRIO_OFFSETS`), fn3
+`ctor3`, fn4 `dtor4`, fn5/6 `set10`/`clear10`, fn7 `cmd7`, fn8..fn39
+(`register8`…`cmd39`), census fn39 GAP row (offset unrendered), fn40
+`reset34`/`reset40` twin pair, fn41/42 `rel35a`/`rel35b` +
+`relay41`/`relay42` twins, fn43 header relay (`FN43_OFFSET`) rendered
+by `fwd35`, fn44 `mega44`. Gap-noted rows: fn3's sub-ctor continuation
+[0x0579,0x06c6), fn4's field sweep, fn43's body, census fn39 — all
+header-pinned facts carried, [VERIFY] at every access.
+
+**Gates.** `cargo test -p hwh-logic --test command`: **23 passed / 0
+failed** (verified on a scratch workspace while roster.rs settled;
+workspace totals in the readout). The recording-mock idiom (round-52
+convention): every gate asserts the C's observable — the field value,
+the CALL ORDER, the cell/counter arithmetic — never a re-render of the
+C's text.
+
+**Next.** The wave-3 remainder: world/thing 0x1120/0x10f0/0x1180;
+`CommandSys`'s foreign arms land as the band lanes around them port
+(the round-60 `roll` band already calls the same ord50 ladder).
+
+## 2026-11-08 round 61 — DH0000 finishes: the animation band 16/16 (ticket 003)
+
+`DH0000` (HH16 gid 0x1030 ord 7, 8219 B, md5 de90fd56) is fn-for-fn
+complete: the band's **16 decomp FUN defs** all have ports, plus the
+census-split spans they call. Evidence: the census walk (fndump7, 26
+spans, 4 ARTIFACTS rows) + the EXE fixup table (ord7:51 rows — every
+seam resolved) + the tail-run bytes (the BCC RTTI: the record's class
+is **AttrListEl**, name string @0x1f6b, size word 0x59 in the
+descriptor @0x1f7b). The record (`AnimRec`) now carries the FULL
+89-byte layout: the +8/+0xc record chain, the +0x12/+0x16 arm-anchor
+pair (fn 0ed2 reads it — its jne 0xef8 lives in the [0x0ef6,0x0f3e)
+run), the +0x1d ARM-SIZE dword (byte-packed over w1c.hi..w20.lo —
+`AnimRec::arm_size`/`set_arm_size`), +0x3c cell id, +0x40 slice,
++0x44/+0x4c tracks, the nine-word +0x50 tail (fn 0be4's memcpy), the
++0x58 dirty byte.
+
+Landed in `roster.rs`: the producers (`ord7_anim_new` 0260 /
+`ord7_anim_new_copy` 03cb / `ord7_anim_dup` 0557 /
+`ord7_anim_new_cell` 064d — the ladder defaults, the class-1 cell
+ctor), the record free (07b7 — the vt slot, tally −1 twice with the
+base-list free), the chain pair (`ord7_insert_after` 084a /
+`ord7_chain_unlink` 08a7), the frame band (094a — the class-1 id
+release, the seg40:0x30b release-count-into-tally, the vtbl release),
+the ARTIFACT fns (`ord7_arm_new` 0a34 — the offsets-table slicer;
+`ord7_anim_split` 0be4 — the pos split with the arm re-anchor and the
++0x2d marker walks; `ord7_splice` 1378 — the 1356-B giant with the
+right-carrier law @0x143e, the −1 sentinel, the fn-0f3e re-eval walk;
+`ord7_range_extract` 1b58 — the −1 sentinel + the seg15:0xb49 id dup),
+the position getter (0ed2 + its run tail — seg14:0x138a), the range
+delete (18e8 — the `+0x32 &= 0xfeff` run-flag clear), the anchor map
+(1df3), the track pair (1e95/1ee7), and the node-list family
+(007a/00d0/0126/0177/0225). `RosterSys` gains twelve fixup-resolved
+seams (ord7_arm_next/seek/resolve/pos/size/mark/marker/reset,
+release_count, id_free2/id_free/id_dup) with DEFAULT bodies so the
+siblings' mocks compile unchanged; `tests/roster.rs`'s Host scripts
+them. The consumer law `animation_selected` is unchanged; the
+**producer→consumer gate** is pinned by
+`the_producer_feeds_animation_selected_on_the_same_bytes` (fn 0260
+builds the bytes, the picker law reads them).
+
+**Gates.** `cargo test -p hwh-logic --test roster`: **30 passed /
+0 failed** (18 prior + 12 new ord7 gates). Workspace totals in the
+readout.
+
+**Next.** The band's callers (the MAIN16 pose picker that stages
++8 and the ord-13 export the coverage table named) are the natural
+next wave; the consumption half of fn 0f3e (0x1121..0x1305) is
+flagged [VERIFY] in the coverage row and rides `ord7_state_eval`.
+
+## 2026-11-08 round 59 — src2 editor-form bands (0x1010-0x1038) (FormsFinish)
+
+**Landed (`crates/hwh-logic/src/forms.rs` 1242 ln +
+`crates/hwh-logic/tests/forms.rs` 1140 ln; the module landed from the
+crashed forms lane, this round compiled it, fixed it fn-for-fn against
+the src2, and closed the five gids).** One module, five HH16.EXE gids:
+0x1010 (`DB0000` the GDI/DDEML import band + `PDP09C1` the popup-window
+family, ord 3), 0x1018 (`DE0000` the DDEML band, ord 4), 0x1020
+(`DF0000` the scene-effects band, ord 5), 0x1028 (`DG0000` the MMSYSTEM
+band, ord 6), 0x1038 (`DI0000` the window/clipboard band + `SCN0035`
+the scene-manager stem TU, ord 8) — **31 ported functions**, ONE
+`FormsSys` seam for all five gids (the C's extern table: the
+GDI/KERNEL/DDEML/MMSYSTEM imports, the class-1E `es:[bx]` far-access
+idiom, the WIN87EM-loaded FPU probes), the five modules' EXE-DGROUP
+cells in `FormsDgroup` (the DA0000 EXE-DGROUP law; SCN0035's block-2
+proof owns the 16-B window-name cell at 0x11EA the DI0000 launchers
+consume), the packed records as `Raw<N>` byte grids (the 0x24 popup
+node, the 0x14 DDE node, the 0x34 DEVMODE, the 8-word wipe rects). The
+band's crown jewel is **THE FPU TWEEN FN** (`ord3_fpu_tween`, fn
+[0x285b,0x2a09) 430B fx38 — all 28 x87 instructions of the segment plus
+30 of its 39 WIN87EM FP-patch sites): the x/y scale chains (`fild`
+word-pair differences over `fild` dwords), the import-pair gate, the
+four fild/fdiv/fadd-dword-[0xb19]/KERNEL-FP-lcall chains and the 9-push
+BlockTransfer frame ride as the C's own arithmetic — the x87 real
+semantics and the u16 wrap are behavior, the FP probe rides the seam.
+
+**Fixes this round (fn-for-fn, each cites the C).** THE FPU TWEEN'S
+GATE LITERAL: the import pair opens on `cmp word [bp+0xa], 0x22`
+(0x28e5) = **34**, and `si` is preset 0xa (0x288b) and becomes 9 only
+at 0x29ff — the tween gate's recorder line carried the word as hex. THE
+PER-ARM SCALE LAW: NodeScale fires ONCE PER ARM (the target's call
+sites 0x09e4/0x09fb), the tag-0x28 arm shifts `<< 2` (0x09ea `c1 e0
+02`), the other arm `× 3` (the 0x0a01-0x0a08 `2ax+ax` chain — the
+app-window2 ledger 2026-10-20 settles the census's ×5 label as a decode
+error). THE OVERLAPPING FIELD GRID: the fixture's m2 rides the C's own
+grid — +0x04 = 4 is BOTH the x-scale denominator and the y-scale
+minuend, +0x08 = 8 the x numerator — so the real scales are 0.5 and
+−0.25, the four chain results a/b/c/d are [4.0, −12.0, 6.0, −24.0] and
+the frame's word-diffs ride the 9-push BlockTransfer ([bp-0x26..-0x20]).
+THE PAIR-GUARD OVERLAP: the filter's mask-0x10 arm passes `p->+0x8` AND
+`p->+0xa`, so the seeded node's key LONG at +0x0c rides INSIDE b
+(b = key<<16): `a == 0` → guard FALSE, no import, the walk fails; a
+live pair fires the DdeCallback lcall with the OVERLAPPING dwords. THE
+SIGNED STEP GATE: the 0x358f `or si,si` is a WORD/i16 test, so 0xffff =
+−1 ≤ 0 takes the 0xa default — the same march as step 0. THE REGISTER'S
+TAIL is the FULL `Ord6Open(0)` ladder, so a COLD [0x11d8] arms the
+KERNEL:116 device-id fetch BEFORE the probe/send pair. The recorder's
+canonical form (plain WORDS decimal, far pairs and DGROUP cells hex) is
+noted at the tween gate. Plus the lint pass to zero: `loop`→labeled
+block (the filter's 0x12ca head test), `while`→`if` (the AL-gated
+`je loop` renders ONE march step, both wipes), the `si` default late-init
+in the clipboard sextet, seven doc-list continuations, and the C's
+8-param tween fn's `too_many_arguments` allowance.
+
+**Coverage closed** — 31 rows, every fn in the seven headers has a row
+(`docs/SRC2-PORT.md` Round 59): gid 0x1010 `ord3_dib_pair`/
+`ord3_transform` (+ its byte-identical twin 0x027d, ONE port, the SIB
+law)/`ord3_fpu_tween`/`ord3_devmode` + `node_scale` 0x0a0d /
+`popup_dispatch` 0x09c1; gid 0x1018 `ord4_flag_get` 0x06ff,
+`ord4_dde_driver` 0x0717 (the 1016-B fx37 band), the 21-B stub ×9 /
+35-B forwarder ×6 CLASSES as one port each, `ord4_inst_get`/`set`
+0x0e30/0x0e48, `ord4_pair_guard` 0x11a4, THE DDE FILTER 0x11f7 (the
+five-mask ladder), `ord4_transact` 0x15f9, `ord4_res_load` 0x1b5d; gid
+0x1020 `ord5_state_get` 0x0000, the runner pair 0x01b0/0x020e (the
++0x9 variant), the +0x14 relay 0x2271, THE WIPE PAIR 0x3561/0x3b1f,
+THE 13-CASE cs-JUMP-TABLE DISPATCHER 0x3c30 (the run [0x3d2f,0x3d49) =
+the table); gid 0x1028 `ord6_open` 0x0000 (THE DEVICE-ID SINGLETON),
+`ord6_register` 0x003d, the 5-case MCI dispatcher 0x006d, `ord6_notify`
+0x00b9 (all 2 of the module's FUN defs); gid 0x1038 `ord8_ctor` 0x0000,
+the launcher pair 0x0035/0x0066, `ord8_clip_open` 0x135f,
+`ord8_gdi_alloc` 0x13ee, `ord8_flag_reset` 0x1484 + SCN0035's
+`CELL_11EA_NAME` (no fn defs — the stem TU owns DGROUP block 2).
+Gap-noted rows: DB0000's FPU-helper run [0x26ed,0x2817) (9 FP-patch
+sites) + the unrendered spans; DE0000's head/mid/tail census bands
+(19 FUN defs, 15 spans); DF0000's 11 case bodies (0x2a5d, 0x2acd THE
+SEGMENT GIANT, 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e,
+0x3a96, 0x3ba7) + the 22 unrendered spans; DI0000's window band + THE
+fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) — offsets, sizes and fx counts
+carried, the phase level.
+
+**Gates.** `cargo test -p hwh-logic --test forms`: **26 passed / 0
+failed** (the src2_models recording-mock convention — every gate asserts
+the C's observable, never a re-render of its text); verified on the
+settled workspace. The tween's FPU arithmetic (scales + a/b/c/d + the
+frame), the filter's mask ladder, the MCI opener's singleton ladder,
+both wipe marches, the dispatcher arms, the launchers' 0xb count sandwich
+and the clipboard sextet order all pin.
+
+**Next.** The dispatcher's 11 case bodies (the 241B fx4 quartet
+0x382d/0x391d/0x3a0e/0x3a96 + 0x2acd's giant) are the band's biggest
+remaining phase; DE0000's head band (137B/322B/241B/278B) and DI0000's
+window band ride behind it; the popup family's ELEVEN callers
+(1010:0881/090b/0dfc/0ef8/0f84/114a/1202/148b/16c2/1920/19b5 — the
+app-window2 band) are the consumer wave the `popup_dispatch` gate is
+ready for.

@@ -265,6 +265,21 @@ pub enum Obj {
     Buffer(Box<Buffer>),
     /// PV025C fn20: the 0x54 buffer.
     Buf54(Box<Buf54>),
+    /// band 0x10d0 (core.rs, wave 3): the 0x4a MenuEntry node
+    /// (G27B06D8 MENU_ENTRY_SIZE).
+    MenuNode(Box<crate::core::MenuEntryNode>),
+    /// band 0x10d0: the 0x10 MenuEntry new-expression object
+    /// (MA18B2/MAA17C7 `new MenuEntry` — sizeof 0x10).
+    MenuEntry16(crate::core::MenuEntry),
+    /// band 0x10d0: the 0x26 GA025C pose-class node (FarAlloc 0x26).
+    Pose26(Box<crate::core::Pose26>),
+    /// band 0x10d0: the 0x2b popup pose-node (PSC1594 POSE_NODE_SIZE).
+    PoseNode(Box<crate::core::PoseNode>),
+    /// band 0x10d0: the 0x20 Z-unit pose record (GD10A4 FarAlloc 0x20).
+    PoseRec(Box<crate::core::PoseRec>),
+    /// band 0x1188 (command.rs, wave 3): the 0x100 world object
+    /// (PP0334 fn3 `New(0x100)` — the command band's composite).
+    World(Box<crate::command::World>),
     /// A raw allocation awaiting its ctor (the C's uninitialized
     /// FarAlloc block).
     Raw { cb: u16 },
@@ -331,6 +346,21 @@ impl Heap {
     pub fn cellrec_mut(&mut self, p: Far) -> Option<&mut CellRec> {
         match self.get_mut(p)? {
             Obj::CellRec(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// The 0x100 world object (the command band's composite).
+    pub fn world(&self, p: Far) -> Option<&crate::command::World> {
+        match self.get(p)? {
+            Obj::World(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn world_mut(&mut self, p: Far) -> Option<&mut crate::command::World> {
+        match self.get_mut(p)? {
+            Obj::World(w) => Some(w),
             _ => None,
         }
     }
