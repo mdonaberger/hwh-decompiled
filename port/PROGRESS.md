@@ -2306,3 +2306,129 @@ window band ride behind it; the popup family's ELEVEN callers
 (1010:0881/090b/0dfc/0ef8/0f84/114a/1202/148b/16c2/1920/19b5 — the
 app-window2 band) are the consumer wave the `popup_dispatch` gate is
 ready for.
+
+## 2026-11-08 round 63 — the script-exec + textlist externs and the
+## thing_vm/timeline bands get their gates (SRC2-GATES-4)
+
+Four new gate suites over the wave-3 recorder idiom (`tests/core.rs`
+MockCore convention — FIFO-per-method, canonical `name(args)` records,
+the packed-LONG counter as ONE cell):
+
+- `tests/script_exec_models.rs` (13): the `ScriptHost` recording mock
+  over band 0x1130 — script_stop's `[0x4f0c]+0x400` dispatch
+  (`h12, h14, 3, ds:0x2944`, ST025C 0x026d/0x028b), the ctor's
+  Help6-then-stamps-then-tally order (0x02c0..0x02f7), the release
+  decrement BEFORE the null check (0x031c/0x0322), cmd_exec's tail arms
+  (e==0x63 / kind∉{1,2} fire nothing, SX0454 0x0472/0x0479), the e==3
+  DONE arm's extern order (api_2d4 → ScriptStop → stop=1 →
+  api_400(c,c,3,ds:0x294e) → api_2bc(1,1,0,ffff,ffff,cursor) →
+  sel5 → the SIGNED jg → sel3, 0x0495..0x055d, 0x8000-polarity pinned),
+  the e==4 gScriptIdx decrement-then-optimize (0x04d7..0x04ed), the e==5
+  doneFlag routing (0x04b1/0x04ff), ScriptArm's ladder + gExpr
+  `[[0x4f50]]->[0x6a]` threading + put4(0xc7, sym) + the set4 WORD wrap
+  + the null-gExpr fault (SB0360 0x0374..0x0448), and ScriptOptimize's
+  double step_use per item + finish5(5) + the UNCONDITIONAL final
+  dispose + the bit-15 jl skip (SO05A8 0x05cc..0x06ae).
+- `tests/textlist_models.rs` (9): the `Ord33Host`/`PropHost`/`PaneHost`
+  recording mocks over bands 0x1108/0x1160 — TextListInit's +1 per
+  construction on BOTH arms (JW0E42 0x0e93..0x0f2c), TextAlloc2/TextOf's
+  +1 with the ord33 dup BEFORE the tick (KB12CC 0x1368, KD14FA
+  0x1542/0x156e/0x1585), Grow34's `len = Len1(h)` re-derive + the
+  EntryQuery companion (KC13E5 0x01405/0x01467/0x14e8), PropFree's −1
+  first + `(LONG)(WORD)PushFree55` zero-extended add on the ONE packed
+  cell (JA025C 0x0377/0x03d2), PropLoad's success-path −1 quirk with the
+  full stitch order (JD05FE 0x069c..0x077e), and ClipPaste45's arms —
+  A (0x3a19 → +1/−4/+1 = −2 net, ARM C's single-tail insert), B
+  (CF_TEXT CR-strip keeps 0x0d skips 0x0a, NX133D 0x14df..0x1529), the
+  null-si epilogue with the tally untouched (0x1446 → 0x185f).
+- `tests/thing_vm_models.rs` (14): the pure-decode band (pilot evidence,
+  not a src2 C render) — every op of the corrected 11-op table in
+  JUMP-TABLE order with the full appender field split (op-4's
+  A/B.lo/B.hi/C/D/E at rec+1/+5/+7/+9/0xb/0xc), op 9 = the error arm,
+  off-table ops → Invalid (`1020:1944`), the ApiSlots speed law
+  (DEFAULT_SPEED_TICKS = 6, `10a0:10a0`), and the ACTN runner's 5-way
+  frame-op table order (`1178:0564`).
+- `tests/timeline_models.rs` (5): the golden tick constants as observed
+  values (TICKS_PER_SECOND=30, TITLE_HOLD=60, WALK_LEAD=60, EXIT_GAP=45,
+  DEAD_AIR=60, BEAT_SETTLE=50, EPSILON=15, ACTION_WORD=5,
+  RESTAGE_DRAIN=15 — readout 000/002 + main16_raw.c cites), the op-1
+  inline fire law's word counter + span clamp + wrap polarity
+  (`action_fire_tick`), and the cursor pump's never-rewind wrap law.
+
+`world_models.rs` does NOT exist: `hwh_logic::world` has not landed
+(the `Obj::World` slot still rides `command.rs`).
+
+Workspace at landing (three consecutive clean captures): **788 passed /
+0 failed / 0 ignored** across 92 suites; `cargo clippy --workspace
+--all-targets --release` 0 warnings; `hwh-play demo.hhi
+--first-shot-check` → P1 DISPATCH SELF-CHECK PASS.
+
+## 2026-11-08 round 64 — fn 0f3e grows the consume half (SRC2-ANIM-2)
+
+`roster::ord7_state_eval` is now the FULL fn-0f3e (compare + consume),
+fn-for-fn decode-cited; the three [VERIFY]s the DH0000 finish flagged are
+resolved/re-flagged. Evidence base: the linear decode of fn 0f3e's
+967 B (fndump7 -v, the 20 long-jccs) + the gid-0x1068 arm band decoded
+this round (FUN_1068_0000 ctor, 0x0b6d/0x0bad/0x0bf7+run walkers,
+FUN_1068_0c92, FUN_1068_138a, FUN_1068_141c, FUN_1068_14ba+run,
+FUN_1140_030b) + the ord7 fixup table re-read (the three 14:0xbf7 sites
+in the consume at 0x11b9/0x11ef/0x1220, memcpy 0x127a, seg40:0x30b at
+0x12bc).
+
+- **THE ARM-OBJECT LAW (gid 0x1068, offsets as law)**: +0x08 far link
+  (the +8 chain the seek walks to its tail), +0x10/+0x12 and +0x14/+0x16
+  far links (resolve/pos walk + sibling advance), the +0x18 flag byte,
+  +0x1d SIZE dword (the ctor FUN_1068_0000 zeroes +0x2d/+0x3d at
+  0x00bb/0x00d3), +0x2d MARKER far ptr, +0x3d run byte. The four seams'
+  real ABIs pinned in the `RosterSys` docs: seg14:0xb6d = ONE far arg,
+  walk +8 to the tail; seg14:0x14ba = (cell, pos dword, out far ptr,
+  flag byte) — walks the +0x14 ring by +0x1d sums while
+  `sum + size < pos` (signed jl), `*out = pos − acc`, recurses;
+  seg14:0xbf7 = the +8-descent/+0x10-descent/+0x14-sibling walk with the
+  +0x18 counter; seg14:0x138a = the recursive +0x1d ring sum;
+  seg40:0x30b = `p = *(far*)(rec + flag)` (flag = a WORD offset), the
+  count = `word[far_ptr_at(p−8) + 0x1a]`. (The round-61 "MAIN16" label
+  was a misnomer — the family is HH16.EXE's own ordinal 14, gid 0x1068;
+  HH16's modrefs don't even list MAIN16.)
+- **`ord7_state_eval(sys, recs, nodes, rec)`** renders the whole law:
+  the null-bound gate; the +0x40 gate (the ladder is SKIPPED for a
+  slice-0 record over a class-1 bound — 0x0f7f `jne 0x1121`; the 0x0f74
+  arm is dead behind the 0x0f5b exit); the class-1 exits (0x0f97/0x0fa7);
+  the seventeen-word ladder; then the CONSUME — the anchor match clears
+  +0x58 (and the arm's +0x3d at a zero +0x16), the nonzero-+0x16
+  pre-advance re-prices avail (`−= cur->+0x1d − bound->+0x16`), the
+  stamping walk marks +0x2d while `avail > 0` (signed jg; mark-then-
+  subtract, the C walks into 0:0 and the port stops — the fn-0be4
+  convention), the exact-boundary zero-size tail (0x122d), the ladder
+  adoption (st->+0x40 == 0 → the 0x22-byte memcpy, ord1:0x480f), the
+  +0x40 accumulate, the fn-08a7 unlink (0x129e, the cs-near call), the
+  release block (seg40:0x30b joins ss:[0x10], the slot-0 vcall
+  `(bound, 3)`, EH 14 → 6), `mov al,1`. Same call sites: fn 1378's
+  re-eval walk (0x1878) — now consuming before the break — and fn
+  18e8's found re-eval (0x1ae4). `animation_selected` keeps the picker's
+  compare law untouched.
+- **BYTE-LAW FIX**: +0x32 IS the seventeenth compare — the last
+  `jne 0x1307` at 0x111d (the 20 long-jccs = 3 gate jccs + 17 compares).
+  The round-61 phase render (and the old gate) had 0x32 "never compared";
+  `ord7_seventeen_eq` (the shared ladder helper, the C's compare order)
+  now ends `&& w32 == w32`, and the compare gate asserts the w32
+  mismatch exits 0 (decode-cited).
+- **THE [VERIFY] LEDGER**: (1) the consumption half — RESOLVED (ported);
+  (2) the vt slot-0 release — CARRIED with the sharpened cite: the slot-0
+  fixup target 0x1f7b sits INSIDE the RTTI descriptor run (the AttrListEl
+  name string at 0x1f6b, descriptor data — NOT a FUN), a loader-supplied
+  binding the static bytes cannot name; (3) fn 1378's `right = rec->+8`
+  at 0x14b6 — CARRIED, cite sharpened: the bytes read the ARG rec
+  unambiguously, reached at ANY exact-boundary walk exit (not only the
+  never-advanced case), the C's intent unnameable.
+- Gates: `tests/roster.rs` +4 (the skip-gate consume with the arm-stamp
+  order, the ladder ride, the accumulate, the unlink splice and the
+  release block; the compare route with the zero-size tail; the four
+  exit-0 laws leaving the heap untouched; the producer→consumer
+  round-trip on fn-0260/fn-064d/fn-081d bytes), and the splice gate
+  rewritten to the consume era (rec 9 = 5 + the adopted 4, the unlink
+  splice onto the carrier, the ONE release_count + ONE far_free, the
+  −1 tally). `cargo test -p hwh-logic --test roster` 34/0.
+- Docs: the SRC2-PORT.md fn-0f3e row rewritten (the consumption half no
+  longer "beyond the src2 C's render"), rows 110/118's [VERIFY] cites
+  sharpened; readout `docs/readouts/SRC2-ANIM-2.md`.

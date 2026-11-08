@@ -596,8 +596,9 @@ fn the_state_compare_gates_on_the_bound_record_then_the_seventeen_words() {
         assert_eq!(ord7_state_cmp(&a, &b), 0, "{name} differs");
         assert!(!animation_selected(&a, &b));
     }
-    // The +0x32 word is never compared (the C's field list skips it).
-    assert_eq!(ord7_state_cmp(&a, &AnimRec { w32: 99, ..a.clone() }), 1);
+    // +0x32 IS the seventeenth compare (0x110b..0x111d, the last
+    // `jne 0x1307` — decode-cited; the round-61 phase render missed it).
+    assert_eq!(ord7_state_cmp(&a, &AnimRec { w32: 99, ..a.clone() }), 0);
     assert_eq!(ord7_stub(), 0, "the 21-B SIB x9 no-op stub");
 }
 
@@ -901,7 +902,7 @@ fn the_splice_law_consumes_whole_arms_and_detaches_the_head() {
     let mut h = Host::default();
     let mut recs = BTreeMap::new();
     let mut nodes = BTreeMap::new();
-    // The target rec, one arm of slice 10 (no split: pos 5 < 10 splits).
+    // The target rec, one arm of slice 10 (pos 5 < 10 splits).
     let rec = ord7_anim_new(&mut h, &mut recs, 0);
     recs.get_mut(&rec).expect("rec").slice = 10;
     let arm = 0xa1;
@@ -917,18 +918,32 @@ fn the_splice_law_consumes_whole_arms_and_detaches_the_head() {
     let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
     // The split: rec keeps [0,5), the carrier [5,10) — and RIGHT is the
     // carrier (0x143e), the pieces chain onto it: rec → piece → carrier.
-    assert_eq!(g(&recs, rec).slice, 5, "cur->+0x40 -= pos");
-    let piece = g(&recs, rec).bound;
-    assert_eq!(g(&recs, piece).slice, 4, "the whole-arm consume");
-    assert_eq!(g(&recs, piece).prev, rec, "piece.prev = prevarm (cur)");
-    assert_eq!(g(&recs, piece).arm_off, 5, "armend = cur.arm_off + cur.slice");
-    assert_eq!(rest, 0, "the chain is consumed → dx:ax = the emptied cell");
-    let carrier = g(&recs, piece).bound;
-    assert_ne!(carrier, 0, "the spliced piece chains onto the carrier");
+    // THEN the re-eval walk (0x189a) runs the FULL fn-0f3e on rec:
+    // rec.slice 5 < total 9 → the compare passes (producer defaults,
+    // classes 0) → the CONSUME fires: rec adopts piece's slice (5 + 4 =
+    // 9), fn-08a7 unlinks piece (carrier.prev = rec, rec.bound = carrier,
+    // piece's links zeroed) and the release block frees it.
+    assert_eq!(g(&recs, rec).slice, 9, "5 kept + the piece's 4 adopted by the consume");
+    let carrier = g(&recs, rec).bound; // the unlink spliced rec onto the carrier
+    assert_ne!(carrier, 0, "rec binds the carrier after the consume's unlink");
     assert_eq!(g(&recs, carrier).slice, 5, "the carrier: new->+0x40 = pos");
-    assert_eq!(g(&recs, carrier).prev, piece, "right.prev = the piece");
+    assert_eq!(g(&recs, carrier).prev, rec, "carrier.prev = rec (the unlink)");
     assert_eq!(g(&recs, carrier).bound, 0, "the carrier is the chain end");
     assert_eq!(g(&recs, carrier).arm_off, 4, "the tail re-anchor (armend)");
+    assert_eq!(rest, 0, "the chain is consumed → dx:ax = the emptied cell");
+    // The release block: release_count (scripted 0) then the record free
+    // (the tally −1 −1 and the FarFree of the consumed piece).
+    assert_eq!(
+        h.calls.iter().filter(|c| c.starts_with("release_count(")).count(),
+        1,
+        "the consume's ONE release_count"
+    );
+    assert_eq!(
+        h.calls.iter().filter(|c| c.starts_with("far_free(")).count(),
+        1,
+        "the release block's FarFree of the piece"
+    );
+    assert_eq!(h.tally, -1, "rec +1, chain +1, the dup +1 − 2 refund, the consume's −1 −1");
     // The head DETACH (+0xc = 0) fires on a LEFTOVER chain: the C writes
     // it through [bp+0xe] after the loop — skipped when fully consumed.
     let chain_b = ord7_anim_new(&mut h, &mut recs, 0);
@@ -939,6 +954,189 @@ fn the_splice_law_consumes_whole_arms_and_detaches_the_head() {
     recs.get_mut(&chain_b).expect("b").prev = 0x5150;
     ord7_splice(&mut h, &mut recs, &mut nodes, rec, 1, chain_b, 4);
     assert_eq!(recs.get(&chain_c).map(|r| r.prev), Some(0), "+0xc = 0");
+}
+
+// ---------------------------------------------------------------- DH0000 round 64 (the fn-0f3e consume half)
+
+/// THE CONSUME HALF through the SKIP gate: a zero-slice record bound to
+/// a class-1 cell (fn 064d's producer) skips the seventeen-word ladder
+/// (0x0f7f `jne 0x1121`) and adopts the bound — the arm stamping walk
+/// (the anchor pre-advance of a nonzero +0x16, the +0x2d marks over the
+/// seg14:0xbf7 next chain, the +0x3d reset at the anchor match), the
+/// ladder adoption, the +0x40 accumulate, the fn-08a7 unlink and the
+/// release block (seg40:0x30b + the slot-0 record free).
+#[test]
+fn the_state_eval_consumes_through_the_class_one_skip_gate() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let st = ord7_anim_new(&mut h, &mut recs, 7); // slice 0, ladder defaults
+    let bound = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x11); // class 1
+    let next = ord7_anim_new(&mut h, &mut recs, 0);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    // The bound: a 30-frame slice over the arm chain a1(12) → a2(20) →
+    // a3(8) → 0, anchored 5 frames in; a ladder that would FAIL any
+    // compare (the skip gate must never read it).
+    recs.get_mut(&bound).expect("bound").slice = 30;
+    ord7_bounds_set(recs.get_mut(&bound).expect("bound"), 0xa1, 5);
+    recs.get_mut(&bound).expect("bound").w1a = 0x1234;
+    recs.get_mut(&bound).expect("bound").w3a = 0x5678;
+    // The staged record: bound to the cell, the SAME anchor, zero offset.
+    recs.get_mut(&st).expect("st").bound = bound;
+    ord7_bounds_set(recs.get_mut(&st).expect("st"), 0xa1, 0);
+    recs.get_mut(&st).expect("st").flag58 = 1;
+    // The chain: st → bound → next (the unlink's observable).
+    recs.get_mut(&bound).expect("bound").bound = next;
+    recs.get_mut(&bound).expect("bound").prev = st;
+    h.arm_size.insert(0xa1, 12);
+    h.arm_size.insert(0xa2, 20);
+    h.arm_size.insert(0xa3, 8);
+    h.arm_next.insert(0xa1, 0xa2);
+    h.arm_next.insert(0xa2, 0xa3);
+    h.arm_next.insert(0xa3, 0);
+    h.release_count = 3;
+    let ret = ord7_state_eval(&mut h, &mut recs, &mut nodes, st);
+    assert_eq!(ret, 1, "the consume returns al = 1");
+    // The anchor match: the dirty byte clears; the zero offset clears the
+    // arm's +0x3d run byte (0x1157 / 0x1186).
+    assert_eq!(g(&recs, st).flag58, 0, "+0x58 cleared on the anchor match");
+    assert_eq!(h.arm_resets, vec![0xa1], "cur->+0x3d = 0 at the anchor match");
+    // avail = 30 − (12 − 5) = 23 → mark a2 (23 − 20 = 3) → mark a3
+    // (3 − 8 = −5) → the chain end (the C walks into 0:0; the port stops).
+    assert_eq!(h.arm_mark, BTreeMap::from([(0xa2, st), (0xa3, st)]), "the +0x2d stamps");
+    // The ladder adoption: slice 0 → the bound's seventeen words ride.
+    assert_eq!(g(&recs, st).w1a, 0x1234, "+0x1a adopted");
+    assert_eq!(g(&recs, st).w3a, 0x5678, "+0x3a adopted");
+    // The accumulate: 0 + 30.
+    assert_eq!(g(&recs, st).slice, 30, "+0x40 += bound->+0x40");
+    // The fn-08a7 unlink: st splices onto next, the bound zeroes.
+    assert_eq!(g(&recs, st).bound, next, "st.bound = the bound's next");
+    assert_eq!(g(&recs, next).prev, st, "next.prev = the bound's prev (st)");
+    assert_eq!(g(&recs, bound).bound, 0, "the bound's +8 zeroed");
+    assert_eq!(g(&recs, bound).prev, 0, "the bound's +0xc zeroed");
+    // The release block: the seg40:0x30b count (+3) then the record free
+    // (−1 −1, the FarFree) — the marks land BEFORE the release (0x11d7
+    // before 0x12b3, the C's order).
+    let mk = h.calls.iter().position(|c| c.starts_with("arm_mark(")).expect("a mark");
+    let rc = h
+        .calls
+        .iter()
+        .position(|c| c.starts_with("release_count("))
+        .expect("the release count");
+    assert!(mk < rc, "the stamping walk precedes the release block");
+    assert_eq!(h.calls[rc], format!("release_count({},0)", bound), "the (bound, 0) cell");
+    assert!(h.calls.contains(&format!("far_free({})", bound)), "the slot-0 free");
+    assert_eq!(h.tally, 3 + 3 - 2, "three ctors, +3 the count, −1 −1 the free");
+}
+
+/// THE COMPARE route (slice != 0): the ladder runs (both records ride
+/// the fn-0260 defaults → equal), the walk marks the anchor and then the
+/// EXACT-BOUNDARY zero-size tail (0x122d..0x122f — an empty arm at the
+/// boundary is stamped and skipped); the anchor mismatch leaves +0x58
+/// and the run byte alone.
+#[test]
+fn the_state_eval_compare_route_marks_the_zero_size_tail() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let st = ord7_anim_new(&mut h, &mut recs, 0);
+    let bound = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&st).expect("st").slice = 5;
+    recs.get_mut(&st).expect("st").bound = bound;
+    ord7_bounds_set(recs.get_mut(&st).expect("st"), 0xb9, 3); // NOT the bound's anchor
+    recs.get_mut(&st).expect("st").flag58 = 1;
+    recs.get_mut(&bound).expect("bound").slice = 10;
+    ord7_bounds_set(recs.get_mut(&bound).expect("bound"), 0xb1, 0);
+    h.arm_size.insert(0xb1, 10);
+    h.arm_size.insert(0xb2, 0); // the zero-size arm at the boundary
+    h.arm_next.insert(0xb1, 0xb2);
+    h.arm_next.insert(0xb2, 0);
+    h.release_count = 2;
+    let ret = ord7_state_eval(&mut h, &mut recs, &mut nodes, st);
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    assert_eq!(ret, 1, "the compare passes, the consume runs");
+    assert_eq!(h.arm_mark, BTreeMap::from([(0xb1, st), (0xb2, st)]), "the anchor + the tail");
+    assert_eq!(g(&recs, st).slice, 15, "5 + the adopted 10");
+    assert_eq!(g(&recs, st).flag58, 1, "the anchor mismatch keeps +0x58");
+    assert!(h.arm_resets.is_empty(), "the anchor mismatch keeps the run byte");
+    assert_eq!(h.tally, 2 + 2 - 2, "two ctors, the count (+2), the free (−1 −1)");
+}
+
+/// THE EXIT-0 laws (each `jne/je 0x1307`): no arm marks, no reset, no
+/// release block — the heap untouched.
+#[test]
+fn the_state_eval_exit_laws_leave_the_heap_untouched() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    // (a) st->+0x10 == 1 under the ladder (0x0f97): the class-1 cell is
+    // staged over a non-class-1 bound with a nonzero slice.
+    let cell = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x31);
+    let plain = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&cell).expect("cell").bound = plain;
+    h.arm_size.insert(0xc1, 10);
+    assert_eq!(ord7_state_eval(&mut h, &mut recs, &mut nodes, cell), 0, "st class 1");
+    // (b) bound->+0x10 == 1 with st->+0x40 != 0 (0x0fa7).
+    let st = ord7_anim_new(&mut h, &mut recs, 0);
+    let cell2 = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x32);
+    recs.get_mut(&st).expect("st").slice = 5;
+    recs.get_mut(&st).expect("st").bound = cell2;
+    h.arm_size.insert(0xc1, 10);
+    assert_eq!(ord7_state_eval(&mut h, &mut recs, &mut nodes, st), 0, "bound class 1");
+    // (c) the seventeen-word ladder mismatch (0x0fbd).
+    let st2 = ord7_anim_new(&mut h, &mut recs, 0);
+    let bound2 = ord7_anim_new(&mut h, &mut recs, 0);
+    recs.get_mut(&st2).expect("st2").slice = 5;
+    recs.get_mut(&st2).expect("st2").w1a = 1;
+    recs.get_mut(&bound2).expect("bound2").slice = 5;
+    recs.get_mut(&bound2).expect("bound2").w1a = 2;
+    recs.get_mut(&st2).expect("st2").bound = bound2;
+    h.arm_size.insert(0xc1, 10);
+    assert_eq!(ord7_state_eval(&mut h, &mut recs, &mut nodes, st2), 0, "w1a differs");
+    // (d) the null bound (0x0f66).
+    let st3 = ord7_anim_new(&mut h, &mut recs, 0);
+    assert_eq!(ord7_state_eval(&mut h, &mut recs, &mut nodes, st3), 0, "no bound");
+    // Every exit: no stamps, no resets, no releases; the tally is the
+    // five ctors only.
+    assert!(h.arm_mark.is_empty(), "{:?}", h.arm_mark);
+    assert!(h.arm_resets.is_empty());
+    assert!(!h.calls.iter().any(|c| c.starts_with("release_count(")));
+    assert!(!h.calls.iter().any(|c| c.starts_with("far_free(")));
+    assert_eq!(h.tally, 7, "the seven ctors only");
+    assert_eq!(g(&recs, cell).slice, 1, "the cell's slice untouched");
+}
+
+/// THE PRODUCER→CONSUMER round-trip on real bytes: fn 0260 builds the
+/// staged record, fn 064d builds the class-1 cell bound, fn 081d writes
+/// the anchor pair — and the full fn-0f3e adopts the cell (the skip
+/// gate's ladder ride, the mark, the accumulate, the release).
+#[test]
+fn the_producer_bytes_round_trip_through_the_state_eval() {
+    let mut h = Host::default();
+    let mut recs = BTreeMap::new();
+    let mut nodes = BTreeMap::new();
+    let staged = ord7_anim_new(&mut h, &mut recs, 7);
+    let cell = ord7_anim_new_cell(&mut h, &mut recs, 0, 0x44); // class 1, +0x3c = 0x44
+    let g = |recs: &BTreeMap<Far, AnimRec>, n: Far| recs.get(&n).expect("rec").clone();
+    recs.get_mut(&cell).expect("cell").slice = 8;
+    ord7_bounds_set(recs.get_mut(&cell).expect("cell"), 0xd1, 0); // fn 081d
+    recs.get_mut(&cell).expect("cell").w1e = 0x0bad; // would fail any compare
+    recs.get_mut(&staged).expect("staged").bound = cell;
+    ord7_bounds_set(recs.get_mut(&staged).expect("staged"), 0xd1, 0); // fn 081d
+    recs.get_mut(&staged).expect("staged").flag58 = 1;
+    h.arm_size.insert(0xd1, 8);
+    h.arm_next.insert(0xd1, 0);
+    h.release_count = 5;
+    let ret = ord7_state_eval(&mut h, &mut recs, &mut nodes, staged);
+    assert_eq!(ret, 1, "the cell adopts");
+    assert_eq!(h.arm_mark, BTreeMap::from([(0xd1, staged)]), "the cell's arm stamped");
+    assert_eq!(g(&recs, staged).flag58, 0, "the dirty byte clears");
+    assert_eq!(h.arm_resets, vec![0xd1], "the run byte clears");
+    assert_eq!(g(&recs, staged).w1e, 0x0bad, "the ladder rides over the compare");
+    assert_eq!(g(&recs, staged).slice, 8, "0 + the cell's 8");
+    assert_eq!(h.tally, 2 + 5 - 2, "two ctors, the count (+5), the free (−1 −1)");
+    assert!(h.calls.contains(&format!("far_free({})", cell)), "the cell freed");
 }
 
 #[test]

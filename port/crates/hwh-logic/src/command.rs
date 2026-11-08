@@ -17,6 +17,11 @@
 //!   [0x2356,0x23a8) 82 B fx29 is the dispatch-residue table: 41 words
 //!   = the ordinals 4..44, exactly the 41 fns this module ports.
 //!
+//! Round 66: the 0x100 [`World`] flat store (with `FieldAddr`, the
+//! WORD-halves `lo`/`hi` splits and the dispatched-slot accessors)
+//! ABSORBED into `crate::world` — the src2 world/thing bands' module —
+//! and imported back here; the farm bodies ride it unchanged.
+//!
 //! Every body shares the farm idiom (the PQ0E6E header, verbatim): "ALL
 //! bodies re-les this per access (the -Z- form); every cell access is
 //! this->[si*2+0x34]; every call result rides += ax." The cell is the
@@ -45,17 +50,13 @@
 
 use crate::actor::{Far, FarPtr, Heap, Obj};
 use crate::textlist::Tally;
+// The 0x100 world object + its address arithmetic ABSORBED into
+// `world.rs` (round 66) — the command band rides the imported view.
+use crate::world::{hi, lo, world, world_ref, FieldAddr, World, WORLD_SIZE, WORLD_VT, WORLD_VT_RESET};
 
 // ---------------------------------------------------------------------------
 // Constants (segment stamps, DGROUP cells — each with its src2 cite).
 // ---------------------------------------------------------------------------
-
-/// The world vtable literal (PP0334 fn3: `vt (ord50:0x2378 = THE VTABLE
-/// RUN [0x2277...] tail table 0x2378)` — the ctor stamps +0).
-pub const WORLD_VT: u16 = 0x2378;
-
-/// The world vtable RESET word (PP0334 fn4: "vt reset (0x2380)").
-pub const WORLD_VT_RESET: u16 = 0x2380;
 
 /// The EH trio cell (all three headers: "EH cell DGROUP 0x2e8c"; the
 /// trio registration rides the ctor 0x0348 / dtor 0x07b0 `TrioReg55`).
@@ -72,14 +73,6 @@ pub const DG_INSTCOUNT: u16 = 0x10;
 /// The APIV table cell (PQ0E6E: "the APIV table ([0x4f0c]) slot views
 /// (es:[bx+N] fn ptrs)"; fn9 0x106b / fn20 0x15e8/0x160c deref it).
 pub const DG_APIV: u16 = 0x4f0c;
-
-/// PP0334's world size: `New(0x100)` 0x034a — "~20 sub-objects at
-/// +0x10..0xfe" in the header's ctor law.
-pub const WORLD_SIZE: u16 = 0x100;
-
-/// The farm-cell base: `FARMCELL(this_, si)` =
-/// `*(WORD far *)((char far *)this_ + si*2 + 0x34)` (PQ0E6E macro).
-pub const CELL_BASE: u16 = 0x34;
 
 /// The farm head/tail DGROUP cells, per handler (PQ0E6E/PP0334 headers:
 /// "every cell access is this->[si*2+0x34]"; the ctor/dtor string cells
@@ -151,136 +144,12 @@ pub const DISPATCH_RUN: u16 = 0x2356;
 pub const DISPATCH_RUN_SIZE: u16 = 0x52;
 
 // ---------------------------------------------------------------------------
-// The 0x100-byte world object (PP0334 fn3 `New(0x100)` 0x034a).
+// The 0x100-byte world object (PP0334 fn3 `New(0x100)` 0x034a) ABSORBED
+// into `world.rs` (round 66) — the flat store, `FieldAddr`, the
+// WORD-halves `lo`/`hi` splits and the dispatched-slot accessors are
+// the `world` module's now (the cross-band law: the 0x1188 `World` is
+// the C's composite over the 0x1120/0x10f0/0x1180 bands' classes).
 // ---------------------------------------------------------------------------
-
-/// The C's `(char far *)this_ + off` — a BYTE address inside the world
-/// object. The far-call cells carry it verbatim (the Ord48 field family
-/// swaps/clears AT the address; the sub-object slots carry the
-/// dereferenced value — the two renderings, PO1D87 address form vs
-/// PQ0E6E `TBL()` form, are both ported).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FieldAddr {
-    pub obj: Far,
-    pub off: u16,
-}
-
-impl FieldAddr {
-    /// The C's bare `this_` (the object base).
-    pub fn of(obj: Far) -> FieldAddr {
-        FieldAddr { obj, off: 0 }
-    }
-
-    /// `(char far *)this_ + off` — the BCC add form (u16 off wrap). The
-    /// name carries the C's address-arithmetic verb.
-    #[allow(clippy::should_implement_trait)]
-    pub fn add(self, off: u16) -> FieldAddr {
-        FieldAddr { obj: self.obj, off: self.off.wrapping_add(off) }
-    }
-}
-
-/// THE WORLD OBJECT: the 0x100-byte store PP0334 fn3 news. A flat word
-/// array so every C address expression lands verbatim:
-///
-/// | offset | field (C evidence) |
-/// |---|---|
-/// | +0x00 | the vt word (ctor 0x2378, dtor reset 0x2380) |
-/// | +0x08 | the LONG document handle `h` (fn7 `[this+8]`; fn8+ `TBL(this,8)`) |
-/// | +0x14 | the register-sweep source word (fn8: rides all 12 ladder slots) |
-/// | +0x16 | the sync flag (fn8: `== 1` → `Ord42Sync2` 0x0fe2) |
-/// | +0x18/0x1c/0x20/0x24/0x28/0x2c/0x30 | the sub-object far slots (ord16/37/4/17/29/47/54; the fn8 ladder + fn34 reset walk) |
-/// | +0x34 | the farm cells `this->[si*2+0x34]` (the fn34 reset clears 0x40) |
-/// | +0x10..0xfe | the ctor's sub-object chain (header-pinned, unrendered [VERIFY]) |
-///
-/// Addresses past the 0x100-byte block read the heap neighbourhood —
-/// environment, not logic [VERIFY].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct World(pub [u16; 0x80]);
-
-impl Default for World {
-    fn default() -> Self {
-        World([0; 0x80])
-    }
-}
-
-impl World {
-    /// The C's word read at a byte offset (the -Z- form re-les `this`
-    /// per access — every accessor below is an independent read).
-    pub fn word(&self, off: u16) -> u16 {
-        self.0[(off.wrapping_div(2) & 0x7f) as usize]
-    }
-
-    pub fn set_word(&mut self, off: u16, v: u16) {
-        self.0[(off.wrapping_div(2) & 0x7f) as usize] = v;
-    }
-
-    /// The C's LONG read (two packed words, little-endian).
-    pub fn dword(&self, off: u16) -> u32 {
-        (self.word(off) as u32) | ((self.word(off.wrapping_add(2)) as u32) << 16)
-    }
-
-    /// The C's `TBL(this_, off)` — the far-ptr slot read (the modeled
-    /// value is the port-heap handle of the sub-object the C's seg:off
-    /// pointed at).
-    pub fn tbl(&self, off: u16) -> Far {
-        self.dword(off)
-    }
-
-    pub fn set_tbl(&mut self, off: u16, p: Far) {
-        self.set_word(off, p as u16);
-        self.set_word(off.wrapping_add(2), (p >> 16) as u16);
-    }
-
-    /// +0x00 — the vt word (ctor 0x2378 / dtor reset 0x2380).
-    pub fn vt(&self) -> u16 {
-        self.word(0)
-    }
-
-    /// +0x08 — the document handle, carried as the packed LONG the C
-    /// reads (fn7 `*(LONG far *)((char far *)this_ + 8)`).
-    pub fn h(&self) -> FarPtr {
-        FarPtr(self.dword(8))
-    }
-
-    /// +0x14 — the register-sweep source word (fn8).
-    pub fn w14(&self) -> u16 {
-        self.word(0x14)
-    }
-
-    /// +0x16 — the sync flag (fn8 `== 1` arm).
-    pub fn sync(&self) -> u16 {
-        self.word(0x16)
-    }
-
-    /// The farm cell `this->[si*2+0x34]` (the `FARMCELL` macro; the
-    /// address arithmetic wraps u16 exactly as the C's `mul`/`add`).
-    pub fn cell(&self, si: u16) -> u16 {
-        self.word(si.wrapping_mul(2).wrapping_add(CELL_BASE))
-    }
-
-    pub fn set_cell(&mut self, si: u16, v: u16) {
-        let off = si.wrapping_mul(2).wrapping_add(CELL_BASE);
-        self.set_word(off, v);
-    }
-
-    /// The farm law "every call result rides += ax" (u16 wrap).
-    pub fn add_cell(&mut self, si: u16, ax: u16) {
-        let off = si.wrapping_mul(2).wrapping_add(CELL_BASE);
-        let v = self.word(off).wrapping_add(ax);
-        self.set_word(off, v);
-    }
-}
-
-/// The LONG/WORD-halves split at the far-call cell: the C's
-/// `*(WORD far *)&a` (low half) — the owner-shapes class-4 law (fn18).
-pub fn lo(a: u32) -> u16 {
-    a as u16
-}
-
-/// The C's `((WORD far *)&a)[1]` (high half).
-pub fn hi(a: u32) -> u16 {
-    (a >> 16) as u16
-}
 
 // ---------------------------------------------------------------------------
 // The CommandSys trait — the C's extern table (foreign bands). Every
@@ -552,21 +421,10 @@ pub trait CommandSys {
 // The farm idioms (PQ0E6E's `FARMCHK`/`FARMTAIL` #defines). The C's
 // no-factoring law makes every expansion its own body; these carry the
 // MACRO, and each handler below keeps its literal expansion — the same
-// shape the R2 cmpwin4 render kept (31 distinct bodies).
+// shape the R2 cmpwin4 render kept (31 distinct bodies). The
+// dispatched-slot accessors (`world`/`world_ref`) ABSORBED into
+// `world.rs` (round 66).
 // ---------------------------------------------------------------------------
-
-/// The dispatched world slot, mutable (the C's -Z- form re-les `this`
-/// per access — every accessor call is an independent re-read). A
-/// missing slot is a port bug: every handler runs on the object it was
-/// dispatched with.
-pub fn world(heap: &mut Heap, this: Far) -> &mut World {
-    heap.world_mut(this).expect("the dispatched world slot")
-}
-
-/// The read arm of the same law.
-pub fn world_ref(heap: &Heap, this: Far) -> &World {
-    heap.world(this).expect("the dispatched world slot")
-}
 
 /// `FARMCHK(this_, si, hcell)`: `if (this_[si*2+0x34] != 0) {
 /// Ord29StrDtor(hcell); this_[si*2+0x34] = 0; }` — the head arm.

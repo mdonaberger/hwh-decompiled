@@ -34,6 +34,7 @@ pub mod state;
 pub mod thing_vm;
 pub mod textlist;
 pub mod timeline;
+pub mod world;
 
 pub use captions::{all_pages, page_at};
 pub use paras::{para_window, PARA_WINDOWS};

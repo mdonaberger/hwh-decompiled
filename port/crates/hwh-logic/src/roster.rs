@@ -60,12 +60,21 @@
 //!   (next = +0x17, +0x1b = 0, +0x17 = 0, the release vcall slot 0x1c
 //!   with (m, lst, node->+0x14));
 //!   fn [0x0f3e,0x1305) `Ord7StateCmp` (967 B, 20 long-jccs) — THE
-//!   POSE/ANIMATION STATE COMPARE: the bound record at +0x08 (null → 0),
-//!   then the class-word gate at +0x10 and the word fields X = 0x1a, 0x1c,
-//!   0x1e, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36,
-//!   0x3a, 0x34, 0x38 compared `st->+X` vs `st->+8->+X` in that order —
-//!   all seventeen equal → 1: the picker's "this row IS the staged
-//!   animation" law;
+//!   POSE/ANIMATION STATE COMPARE + CONSUME (fn-for-fn since round 64):
+//!   the bound record at +0x08 (null → 0); the +0x40 gate (the ladder is
+//!   skipped for a slice-0 record over a class-1 bound); the class-1
+//!   exits; the word fields X = 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24, 0x26,
+//!   0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38, 0x32 compared
+//!   `st->+X` vs `st->+8->+X` in that order (+0x32 the SEVENTEENTH, last
+//!   at 0x110b) — then the CONSUME HALF (0x1121..0x1305): the anchor
+//!   match clears +0x58 (and the arm's +0x3d at a zero offset), the arm
+//!   stamping walk (seg14:0xbf7 next; the arm's +0x1d size, +0x2d
+//!   marker, +0x3d run byte — the gid-0x1068 band's arm-object law), the
+//!   zero-size tail, the ladder adoption (0x22 bytes when +0x40 == 0),
+//!   `+0x40 += bound->+0x40`, the fn-08a7 unlink, the release block, al
+//!   = 1. The picker's "this row IS the staged animation" law rides the
+//!   COMPARE half ([`ord7_state_cmp`]); the full law is
+//!   [`ord7_state_eval`], the fn-1378/18e8 re-eval seam;
 //!   fn [0x1f4f,0x1f64) `Ord7Stub` — the 21-B no-op stub (SIB x9).
 //!   FINISHED fn-for-fn (round 61): the band's 16 decomp FUN defs are all
 //!   ported — the ctor/dup/copy/cell producers (`ord7_anim_new` 0x0260 /
@@ -203,9 +212,13 @@ pub const ANIMREC_CB: u16 = 0x59;
 pub const ORD7_VT_LIST: u32 = 0x1fcd;
 /// `DH0000` fn [0x0260,0x03cb) 0x029f — the ANIMREC's vt (fixup 0x1fc1;
 /// file bytes 0x1fc9). Slot +8 = fn [0x07b7,0x081d) (the record free —
-/// the slot fn 094a/0f3e invoke through `vtbl[0]`... the vcall reads
-/// [vt+0] whose fixup target 0x1f7b is the descriptor's function stub;
-/// the port dispatches to the record free directly [VERIFY]).
+/// the slot fn 094a/0f3e invoke through `vtbl[0]`). The vcall reads
+/// [vt+0], whose fixup target 0x1f7b sits INSIDE the RTTI descriptor run
+/// (decoded 0x1f64..: the class-name string bytes at 0x1f6b, the
+/// descriptor's data words — NOT a FUN): the slot-0 word is a
+/// loader-supplied binding, so the static bytes cannot name the dispatch
+/// target; the port dispatches the slot-0 vcalls to the record free
+/// directly [VERIFY — the polymorphic-twin law the bytes can't answer].
 pub const ORD7_VT_REC: u32 = 0x1fc1;
 /// `DH0000` fn [0x018e8,0x1af8) 0x1a90 — the RUN-flag word: `and
 /// +0x32, 0xfeff` clears bit 8 when a whole arm is emptied in place.
@@ -448,8 +461,11 @@ pub struct AnimRec {
     pub bound: Far,
     /// +0x0c — the chain's PREV link (fn 084a; dword).
     pub prev: u32,
-    /// +0x10 — THE CLASS-WORD GATE (the `== 1` ladder at 0x0f69..0x1121
-    /// is phase-level render [VERIFY]); 1 = the cell/arm class (fn 064d).
+    /// +0x10 — THE CLASS-WORD GATE: 1 = the cell/arm class (fn 064d).
+    /// The decode's gate law (0x0f69..0x1121): the fn-0f3e ladder is
+    /// SKIPPED for a (slice 0, class-1 bound) pair; under the ladder a
+    /// class-1 `st` or a class-1 bound exits 0. (The picker's
+    /// [`ord7_state_cmp`] rides the simpler `+0x10 == +0x10` gate.)
     pub class: u16,
     /// +0x12 — the ARM ANCHOR (the current arm's handle; fn 0ed2 reads it,
     /// fn 081d/0be4/1378 write it).
@@ -469,7 +485,10 @@ pub struct AnimRec {
     pub w2c: u16,
     pub w2e: u16,
     pub w30: u16,
-    /// +0x32 — never compared (18e8 clears 0xfeff in it — the run flag).
+    /// +0x32 — the SEVENTEENTH compare word (0x110b..0x111d, the LAST
+    /// `jne 0x1307` — the round-61 phase-level render missed it; fixed
+    /// to the bytes this round); also fn 18e8's run-flag word (`&=
+    /// 0xfeff` clears bit 8 when a whole arm empties in place).
     pub w32: u16,
     /// +0x34 — compared AFTER 0x3a in the C's order.
     pub w34: u16,
@@ -691,25 +710,49 @@ pub trait RosterSys {
     // ---- HH16 0x1030 (gid 0x1030 ord 7)
     /// The node's vcall slot 0x1c (THE RELEASE SLOT): (m, lst, node+0x14).
     fn ord7_release(&mut self, node: Far, m: u16, lst: FarPtr, payload: u32);
-    /// MAIN16 seg14:0xb6d — the arm SEEK (fn 0be4 0x0d5d):
-    /// `seek(&out, anchor, pos)` → (handle, out) — the out cell is the
-    /// C's ss:[bp-0x34], written through the far pointer.
+    //
+    // THE ARM-OBJECT LAW (gid 0x1068, the arm band — pinned round 64 by
+    // linear decode: FUN_1068_0000 ctor 0x00bb/0x00d3, the walkers
+    // 0x0b6d/0x0bad/0x0bf7+run, FUN_1068_0c92, FUN_1068_138a, FUN_1068_141c,
+    // FUN_1068_14ba+run): +0x08 far link (the +8 chain seek/bad walk to
+    // its tail); +0x10/+0x12 far link (the descent resolve/pos walk);
+    // +0x14/+0x16 far link (the sibling advance; the cell's ring head);
+    // +0x18 flag byte (the flagged-node skips); +0x1d SIZE dword (the
+    // walk/sum law of 0x138a/0x14ba; the +0x21/+0x25 twins FUN_1068_141c
+    // sums); +0x2d MARKER far ptr (ctor-zeroed; the consume stores `st`);
+    // +0x3d RUN byte (ctor-zeroed; the re-anchor clears it).
+    //
+    /// MAIN16 seg14:0xb6d — the arm SEEK (fn 0be4 0x0d5d): the bytes'
+    /// ABI is ONE far-ptr arg — `walk p->+8 to the tail, return it`
+    /// (FUN_1068_0b6d) — and the RESOLVE seam consumes the tail with the
+    /// pos/out/flag cell. The port's seam keeps the round-61 model
+    /// `(anchor, pos) -> (handle, out)`: `handle` = the seeked tail, the
+    /// out cell rides resolve's `*out = pos - acc` (FUN_1068_14ba).
     fn ord7_arm_seek(&mut self, _anchor: u32, _pos: u32) -> (u32, u32) {
         (0, 0) // the mock default — the band's gates script the view
     }
-    /// MAIN16 seg14:0x14ba — the handle RESOLVE (fn 0be4 0x0d67):
-    /// the seek handle → the arm object.
+    /// MAIN16 seg14:0x14ba — the handle RESOLVE (fn 0be4 0x0d67): the
+    /// bytes' ABI is `(cell far, pos dword, out far ptr, flag byte)` →
+    /// the resolved arm (0 = the cell's +0x14 ring is empty, `*out` =
+    /// pos): walk the +0x14 ring by +0x1d sums while `sum + size < pos`
+    /// (signed jl), advance over an exact boundary (+0x10 or FUN_1068_0c92),
+    /// `*out = pos - acc`, recurse on the arm. The port's seam keeps the
+    /// round-61 handle view `(handle) -> arm`.
     fn ord7_arm_resolve(&mut self, _handle: u32) -> u32 {
         0
     }
     /// MAIN16 seg14:0xbf7 — the arm-chain walk (the fixup seam behind
     /// every `push arm; lcall` in fns 0f3e/0be4/1378/18e8/1b58/1df3):
-    /// next arm of the arm chain, 0 = end.
+    /// FUN_1068_0bf7's traversal — the +8 descent (counting the
+    /// +0x18-flagged nodes), the +0x10 descent, the +0x14 sibling
+    /// advance consuming the counter — returns the next arm, 0 = end.
     fn ord7_arm_next(&mut self, _arm: Far) -> Far {
         0
     }
     /// MAIN16 seg14:0x138a — the arm POSITION (fn 0ed2's run tail 0x0f03):
-    /// the current position of an arm anchor.
+    /// FUN_1068_138a — recursive over the cell's +8 chain; per level it
+    /// sums the +0x1d sizes over the +0x10 ring from the +0x14 head
+    /// until back at the cell; returns the dword position.
     fn ord7_arm_pos(&mut self, _anchor: u32) -> u32 {
         0
     }
@@ -719,8 +762,9 @@ pub trait RosterSys {
     fn ord7_arm_size(&mut self, _arm: Far) -> u32 {
         0
     }
-    /// The arm object's +0x2d marker store (0x0e3b/0x169a/0x17d2/0x182e):
-    /// `arm->+0x2d = rec` (the marker the cycle walks compare to `rec`).
+    /// The arm object's +0x2d marker store (0x0e3b/0x169a/0x17d2/0x182e,
+    /// and the consume half's 0x11d7/0x1214): `arm->+0x2d = rec` (the
+    /// marker the cycle walks compare to `rec`).
     fn ord7_arm_mark(&mut self, _arm: Far, _rec: Far) {}
     /// The arm object's +0x2d marker read (0x0ea2/0x17f5/0x1851).
     fn ord7_arm_marker(&mut self, _arm: Far) -> Far {
@@ -731,7 +775,11 @@ pub trait RosterSys {
     fn ord7_arm_reset(&mut self, _arm: Far) {}
     /// seg40:0x30b — the release-count seam (fns 094a/0f3e/18e8 0x09c0/
     /// 0x12bc/0x1a4e): `(rec, 0)` → the node count the release prices;
-    /// every caller adds the return to the tally.
+    /// every caller adds the return to the tally. FUN_1140_030b's law
+    /// (decoded round 64): rec == 0 → 0; `p = *(far*)(rec + flag)` (the
+    /// second arg is a WORD OFFSET into the record), the count is
+    /// `word[far_ptr_at(p-8) + 0x1a]` — the heap-block list object's
+    /// count word.
     fn ord7_release_count(&mut self, _rec: Far, _flag: u16) -> u16 {
         0
     }
@@ -1406,19 +1454,15 @@ pub fn ord7_list_dtor(sys: &mut dyn RosterSys, lst: &mut Ord7List, nodes: &mut B
     }
 }
 
-/// `DH0000` fn [0x0f3e,0x1305) (967 B, 9 fixups, 20 long-jccs) — THE
-/// POSE/ANIMATION STATE COMPARE: the "same animation is staged" test. The
-/// bound record at +0x08 is the second operand (the C reads `st->+8->+X`);
-/// a null bound → 0. The compares run in the C's order — the CLASS GATE at
-/// +0x10, then 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c,
-/// 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38 (note 0x34/0x38 AFTER 0x3a — the C's
-/// order; the semantic is all-seventeen-equal) → 1, any difference → 0.
-pub fn ord7_state_cmp(st: &AnimRec, bound: &AnimRec) -> u16 {
-    if st.bound == 0 {
-        return 0; // 0x0f66: the null-bound gate
-    }
-    let same = st.class == bound.class // 0x10 — the class-word gate
-        && st.w1a == bound.w1a
+/// The seventeen-word ladder in the C's compare order (0x0fab..0x111d —
+/// each `mov ax,es:[bx+X] / les bx,[bp+6] / les bx,es:[bx+8] / cmp
+/// ax,es:[bx+X] / jne 0x1307`): all equal → true, any difference →
+/// false. The seventeen words: 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24,
+/// 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38, 0x32 —
+/// 0x34/0x38 compare AFTER 0x3a and +0x32 is the SEVENTEENTH, the last
+/// `jne` at 0x111d (the twenty long-jccs = 3 gate jccs + these 17).
+fn ord7_seventeen_eq(st: &AnimRec, bound: &AnimRec) -> bool {
+    st.w1a == bound.w1a
         && st.w1c == bound.w1c
         && st.w1e == bound.w1e
         && st.w20 == bound.w20
@@ -1433,7 +1477,23 @@ pub fn ord7_state_cmp(st: &AnimRec, bound: &AnimRec) -> u16 {
         && st.w36 == bound.w36
         && st.w3a == bound.w3a
         && st.w34 == bound.w34
-        && st.w38 == bound.w38;
+        && st.w38 == bound.w38
+        && st.w32 == bound.w32
+}
+
+/// `DH0000` fn [0x0f3e,0x1305) (967 B, 9 fixups, 20 long-jccs) — the
+/// COMPARE LAW the picker rides ([`animation_selected`]). The bound
+/// record at +0x08 is the second operand (the C reads `st->+8->+X`); a
+/// null bound → 0; the class gate (+0x10 equal) and the seventeen-word
+/// ladder ([`ord7_seventeen_eq`]) must both hold → 1, else 0.
+///
+/// (This is the COMPARE half only — the picker's row-match law. The
+/// full fn 0f3e, compare + consume, is [`ord7_state_eval`].)
+pub fn ord7_state_cmp(st: &AnimRec, bound: &AnimRec) -> u16 {
+    if st.bound == 0 {
+        return 0; // 0x0f66: the null-bound gate
+    }
+    let same = st.class == bound.class && ord7_seventeen_eq(st, bound);
     u16::from(same)
 }
 
@@ -2165,21 +2225,126 @@ pub fn ord7_anim_split(
     new // 0x0ebd: dx:ax = [bp-0x26]/[bp-0x28]
 }
 
-/// The fn-0f3e call sites' law (0x1878 in fn 1378, 0x1ae4 in fn 18e8):
-/// the C invokes the same-TU state compare with the record — the port's
-/// `ord7_state_cmp(&rec, &rec.bound deref)` is the same gate (the C's fn
-/// reads `st->+8` internally; a null bound exits 0 both ways). The C's
-/// fn0f3e also CONSUMES on the adopted arm (the +0x1121..0x1305 half is
-/// beyond the src2 C's phase-level render — [VERIFY]); this gate renders
-/// the compare law the C carries.
-fn ord7_state_eval(recs: &BTreeMap<Far, AnimRec>, rec: Far) -> u16 {
-    match recs.get(&rec).map(|r| (r.bound, r.clone())) {
-        Some((bound, r)) => match recs.get(&bound) {
-            Some(b) => ord7_state_cmp(&r, b),
-            None => 0, // 0x0f66: the null-bound gate
-        },
-        None => 0,
+/// `DH0000` fn [0x0f3e,0x1305) (967 B, fx 9, FUN_1030_0f3e) — THE FULL
+/// STATE EVAL: the compare law AND the consume. fn 1378's re-eval walk
+/// (the `call 0xf3e` at 0x1878) and fn 18e8's found re-eval (0x1ae4)
+/// invoke it; the callers test the byte result (`or al,al / jne`).
+///
+/// Compare half (0x0f3e..0x1121, decode-cited): the null-bound gate
+/// (`cmp dword es:[bx+8],0` → jmp 0x1307, al = 0); the +0x40 gate — the
+/// seventeen-word ladder runs only when `st->+0x40 != 0` OR the bound
+/// is not class 1 (0x0f7f `jne 0x1121` skips the ladder straight to the
+/// consume; the 0x0f74 arm `st->+8 == 0 → L_0f8f` is dead behind the
+/// 0x0f5b exit); under the ladder, `st->+0x10 == 1` (0x0f97) or
+/// `bound->+0x10 == 1` (0x0fa7) exits 0, then the seventeen words
+/// ([`ord7_seventeen_eq`], +0x32 compared LAST at 0x110b..0x111d).
+///
+/// Consume half (0x1121..0x1305 — pinned by the gid-0x1068 arm-band
+/// evidence, see the [`RosterSys`] ord7 arm seams): `cur` =
+/// `bound->+0x12/+0x14` (the ARM ANCHOR far ptr, an arm object), `avail`
+/// = `bound->+0x40`; the anchor match clears `st->+0x58` (0x1157) and —
+/// with `st->+0x16 == 0` — the arm's +0x3d run byte (0x1186, the
+/// `arm_reset` seam); a nonzero `bound->+0x16` backs avail up over the
+/// anchor (`avail -= cur->+0x1d - bound->+0x16`, 0x119a) and advances
+/// `cur = arm_next(cur)` (0x11b8, seg14:0xbf7); the stamping walk marks
+/// `cur->+0x2d = st` while `avail > 0` (mark-then-subtract — an
+/// overshooting arm is still marked; the C walks into 0:0 at the chain
+/// end, the port stops there, the fn-0be4 convention); at an exact
+/// boundary the zero-size tail marks and skips the empty arms
+/// (0x122d..0x122f); then `st->+0x40 == 0` adopts the bound's ladder
+/// (the 0x22-byte memcpy, ord1:0x480f, 0x1279), `st->+0x40 +=
+/// bound->+0x40` (0x128d), fn 08a7 unlinks the bound from the +8/+0xc
+/// chain (0x129e, the cs-near call), and the release block (0x12b3 the
+/// seg40:0x30b count joins ss:[0x10], 0x12e0 the slot-0 vcall
+/// `(bound, 3)` = the record free) fires through the C's [bp-6] EH
+/// slot. `mov al,1` at 0x12f4 → 1. (0x12ed's `cmp [bp-0x28],0 / je` is
+/// the compiler's dead no-op arm — the branch body is empty.)
+pub fn ord7_state_eval(
+    sys: &mut dyn RosterSys,
+    recs: &mut BTreeMap<Far, AnimRec>,
+    nodes: &mut BTreeMap<Far, Ord7Node>,
+    rec: Far,
+) -> u16 {
+    // 0x0f5b: the null-bound gate.
+    let bound_h = match recs.get(&rec) {
+        Some(r) => r.bound,
+        None => return 0,
+    };
+    if bound_h == 0 {
+        return 0; // 0x0f66 jmp 0x1307
     }
+    // The C derefs st->+8 unconditionally; the map view of a dangling
+    // handle rides the null gate (the round-61 law).
+    let bound = match recs.get(&bound_h) {
+        Some(b) => b.clone(),
+        None => return 0,
+    };
+    let st = recs.get(&rec).cloned().unwrap_or_default();
+    // 0x0f69: the +0x40 gate — the ladder is skipped for the
+    // (slice == 0, bound class 1) pair.
+    if st.slice != 0 || bound.class != 1 {
+        // L_0f8f: the class-1 exits, then the seventeen-word ladder.
+        if st.class == 1 {
+            return 0; // 0x0f97 je 0x1307
+        }
+        if bound.class == 1 {
+            return 0; // 0x0fa7 je 0x1307 (only the slice != 0 route)
+        }
+        if !ord7_seventeen_eq(&st, &bound) {
+            return 0; // each mismatch: jne 0x1307
+        }
+    }
+    // ---- 0x1121: THE CONSUME HALF ----
+    let mut cur = bound.arm_at; // 0x1121..0x1135: bound->+0x12/+0x14
+    let mut avail = bound.slice; // 0x113d: bound->+0x40
+    if st.arm_at == cur {
+        if let Some(r) = recs.get_mut(&rec) {
+            r.flag58 = 0; // 0x1157: st->+0x58 = 0
+        }
+    }
+    if st.arm_at == cur && st.arm_off == 0 {
+        sys.ord7_arm_reset(cur); // 0x1186: cur->+0x3d = 0
+    }
+    if bound.arm_off != 0 {
+        // 0x119a: avail -= cur->+0x1d - bound->+0x16; 0x11b8: next.
+        avail = avail.wrapping_sub(sys.ord7_arm_size(cur).wrapping_sub(bound.arm_off));
+        cur = sys.ord7_arm_next(cur);
+    }
+    // 0x11fc: while avail > 0 (the signed jg) — mark, subtract, advance.
+    while (avail as i32) > 0 {
+        if cur == 0 {
+            break; // the C walks into 0:0; the port stops at the chain end
+        }
+        sys.ord7_arm_mark(cur, rec); // 0x11d7: cur->+0x2d = st
+        avail = avail.wrapping_sub(sys.ord7_arm_size(cur)); // 0x11df
+        cur = sys.ord7_arm_next(cur); // 0x11ee lcall seg14:0xbf7
+    }
+    // 0x122d: the exact-boundary zero-size tail — mark + skip.
+    while avail == 0 && cur != 0 && sys.ord7_arm_size(cur) == 0 {
+        sys.ord7_arm_mark(cur, rec); // 0x1214
+        cur = sys.ord7_arm_next(cur); // 0x121f lcall seg14:0xbf7
+    }
+    // 0x1246: [bp-0x38] = st->+8 (the release block's [bp-6] EH slot).
+    // 0x1252: the ladder adoption — a zero-slice record copies the
+    // bound's seventeen-word ladder (0x22 bytes, ord1:0x480f).
+    if st.slice == 0 {
+        let src = recs.get(&bound_h).cloned();
+        if let (Some(d), Some(s)) = (recs.get_mut(&rec), src) {
+            anim_copy_ladder(d, &s);
+        }
+    }
+    // 0x1285: st->+0x40 += bound->+0x40 (the bound's slice, read before
+    // any mutation — the C reads it fresh at 0x1285 and nothing wrote it).
+    if let Some(r) = recs.get_mut(&rec) {
+        r.slice = r.slice.wrapping_add(bound.slice);
+    }
+    // 0x129d: the cs-near call — fn 08a7 unlinks the bound.
+    ord7_chain_unlink(sys, recs, nodes, bound_h);
+    // 0x12b3..0x12e6: the release block (EH state 14 → 6).
+    if bound_h != 0 {
+        ord7_release_block(sys, recs, nodes, bound_h);
+    }
+    1 // 0x12f4: mov al,1 (0x12ed's dead check falls through either way)
 }
 
 /// `DH0000` fn [0x1378,0x18c4) (1356 B true, fx 15 — FUN_1030_1378, THE
@@ -2189,8 +2354,12 @@ fn ord7_state_eval(recs: &BTreeMap<Far, AnimRec>, rec: Far) -> u16 {
 /// `pos == 0 && cur->+0xc != 0` → step back to the prev; `cur->+0x40 >
 /// pos` → the split (`FarAlloc(0x59)` + fn 0557 from the ARG rec, the
 /// −2 refund, the chain link, `cur->+0x40 −= pos`, `new->+0x40 = pos`,
-/// `cur->+0x58 = 0`); else `right = rec->+8` (the bytes' word — reached
-/// only when the walk never advanced [VERIFY]); then the arm-anchor seek
+/// `cur->+0x58 = 0`); else `right = rec->+8` — the bytes' word at 0x14b6
+/// (`les bx,[bp+6]; mov eax,es:[bx+8]`): the ARG record's head, reached
+/// whenever the walk exits at an exact boundary (advanced or not — the
+/// never-advanced case reads the walked cur itself, benign) [VERIFY
+/// carried: the bytes are unambiguous, the C's intent unnameable]; then
+/// the arm-anchor seek
 /// (`arm = cur->+0x12`, `armend = cur->+0x16 + cur->+0x40`, `total =
 /// cur->+0x40 + len`) with the `+0x1d` walk; the main splice loop
 /// (`while len > 0`): the incoming chain's `−1`-sentinel slice takes the
@@ -2202,11 +2371,13 @@ fn ord7_state_eval(recs: &BTreeMap<Far, AnimRec>, rec: Far) -> u16 {
 /// `right` (`+0x12`/`+0x16`) and stamp the remaining cycle marks; the
 /// incoming chain's head detaches (`+0xc = 0`); then the re-eval walk
 /// (`while cur && cur->+0x40 < total: if fn0f3e(cur): break; total −=
-/// cur->+0x40; cur = cur->+8`); returns the remaining `chain`.
+/// cur->+0x40; cur = cur->+8` — fn 0f3e's full compare+consume, so a
+/// truthy eval CONSUMES the walked record's bound before the break);
+/// returns the remaining `chain`.
 pub fn ord7_splice(
     sys: &mut dyn RosterSys,
     recs: &mut BTreeMap<Far, AnimRec>,
-    _nodes: &mut BTreeMap<Far, Ord7Node>, // the re-eval is the compare law
+    nodes: &mut BTreeMap<Far, Ord7Node>, // the re-eval's fn-0000 walks
     rec: Far,
     pos: u32,
     chain: Far,
@@ -2412,7 +2583,7 @@ pub fn ord7_splice(
     // 0x189a: the re-eval walk.
     let mut total = total;
     while cur != 0 && (recs.get(&cur).map(|r| r.slice as i32).unwrap_or(0)) < total as i32 {
-        if ord7_state_eval(recs, cur) != 0 {
+        if ord7_state_eval(sys, recs, nodes, cur) != 0 {
             break; // 0x187e/0x1880: or al,al; jne 0x189a
         }
         total -= recs.get(&cur).map(|r| r.slice).unwrap_or(0); // 0x188a
@@ -2512,7 +2683,7 @@ pub fn ord7_range_delete(
         }
     }
     if found && head != 0 {
-        let _ = ord7_state_eval(recs, head); // 0x1ae4 call 0xf3e
+        let _ = ord7_state_eval(sys, recs, nodes, head); // 0x1ae4 call 0xf3e
     }
 }
 

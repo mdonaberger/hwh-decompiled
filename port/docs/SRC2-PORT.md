@@ -107,15 +107,15 @@ with `textlist`).
 | HH16 0x1030 `DH0000` fn [0x0126,0x0177) (81 B) / [0x0177,0x0225) (174 B) / [0x0225,0x0260) (59 B) | `roster::ord7_list_insert` / `ord7_list_unlink` / `ord7_list_move` | the node family: insert-at-head (node->+0x17 = head, oldhead->+0x1b = node, head = node); unlink (the prev==0 head arm vs the mid arm `prev->next = node.next` / `next->prev = node.prev`, then the node zeroes); move = unlink(src, node) then insert(dst, node) (the C's call order 0x177-then-0x126) |
 | HH16 0x1030 `DH0000` fn [0x0260,0x03cb) (363 B, fx 3) | `roster::ord7_anim_new` (+ `ANIMREC_CB`, `anim_ladder_defaults`) | THE ANIMREC PRODUCER (`AnimNew`): FarAlloc(0x59) — the BCC class **AttrListEl** (RTTI string @0x1f6b, descriptor size word @0x1f7b); the fn-007a base ctor then the record vt 0x1fc1 (fixup); the seventeen-word ladder in the C's store order (0,0,0,−1,−1,−1,0,**9**,0,0,0,0,0x32=0,0xffff@0x34,0xffff@0x36,1@0x38,1@0x3a); +0x10 = the CLASS arg; tally +1 |
 | HH16 0x1030 `DH0000` fn [0x03cb,0x0557) (396 B, fx 4) / [0x0557,0x064d) (246 B, fx 4) / [0x064d,0x07b7) (362 B, fx 3) | `roster::ord7_anim_new_copy` / `ord7_anim_dup` / `ord7_anim_new_cell` | the three more ctors: copy (`src != 0` → the +0x1a ladder memcpy 0x22 bytes via ord1:0x480f, else the defaults; the tail zeroes +0x3c/+0x40/+0x10); dup (the ladder ALWAYS; **+0x40 slice and +0x10 class ride over**); cell (**+0x3c = the id arg**, **+0x40 = 1**, **+0x10 = 1** — the compare's class-1 gate); all tally +1 (and fn 0be4/1378/1b58 refund the ctor pair with `sub ss:[0x10], 2`) |
-| HH16 0x1030 `DH0000` fn [0x07b7,0x081d) (102 B, fx 3) | `roster::ord7_anim_free` | THE RECORD FREE (the record vt's slot): tally −1, the vt reset, fn 1ee7 (the tracks), fn 00d0 ListFree(this, 0) — a SECOND −1 and the fn-0000 walk over the (already-stolen) +4 head, `flag & 1` → FarFree; invoked as the vtbl release `vtbl[0](rec, 3)` in fns 094a/0f3e/18e8 (the port dispatches directly [VERIFY] — the slot-0 fixup target 0x1f7b is the descriptor stub) |
+| HH16 0x1030 `DH0000` fn [0x07b7,0x081d) (102 B, fx 3) | `roster::ord7_anim_free` | THE RECORD FREE (the record vt's slot): tally −1, the vt reset, fn 1ee7 (the tracks), fn 00d0 ListFree(this, 0) — a SECOND −1 and the fn-0000 walk over the (already-stolen) +4 head, `flag & 1` → FarFree; invoked as the vtbl release `vtbl[0](rec, 3)` in fns 094a/0f3e/18e8 (the port dispatches directly [VERIFY carried — the slot-0 fixup target 0x1f7b sits inside the RTTI descriptor RUN (decoded 0x1f64..: the AttrListEl name string at 0x1f6b, descriptor data words — NOT a FUN), so the slot-0 word is a loader-supplied binding the static bytes cannot name; the polymorphic-twin law stays open) |
 | HH16 0x1030 `DH0000` fn [0x081d,0x084a) (45 B) | `roster::ord7_bounds_set` | `rec->+0x12 = lo`, `rec->+0x16 = hi` — the ARM-ANCHOR pair the position getter reads |
 | HH16 0x1030 `DH0000` fn [0x084a,0x08a7) (93 B, fx 1) / [0x08a7,0x0926) (127 B, fx 1) | `roster::ord7_insert_after` / `ord7_chain_unlink` | the +8/+0xc RECORD CHAIN: link (node->+8 = prev->+8, oldnext->+0xc = node, node->+0xc = prev, prev->+8 = node) and unlink (the fn-0000 walk over the record's own list first, then the neighbor splice, then the node zeroes); inlined again at 0be4/1378 |
 | HH16 0x1030 `DH0000` fn [0x094a,0x0a10) (198 B, fx 6) | `roster::ord7_frame_band` (+ `ord7_release_block`) | THE FRAME BAND: the +8 chain walk — per record: save next, the fn-0000 walk (zeroes the record's own +4), the class-1 gate (`+0x10 == 1` → the seg15:0xb21 id release of +0x3c), then the release block: seg40:0x30b `release_count(rec, 0)` → the count joins the tally, EH 0xe, `vtbl[0](rec, 3)` (the record free), EH 6 |
 | HH16 0x1030 `DH0000` fn [0x0a34,0x0bc0) (396 B true, fx 5, ARTIFACT: the 0x0baa walk end = the `0f 8f cb fe` long-jcc operand) | `roster::ord7_arm_new` (+ `ArmRow`) | THE ARM-CHAIN BUILDER: entry gate `count <= 0`; per pass FarAlloc(0x59) + fn 03cb from the 0x22-byte row at `table + cursor*0x22` (the −2 refund); the slice law: `delta = offsets[cursor] − *start`; delta > budget → the arm takes the budget and `*start += budget` (unless the row is −1: `*start = 0`, cursor stays); else the arm takes delta, `*cursor += 1`, `*start = 0`; `budget −= new->+0x40`; the fn-084a chain link; while `budget > 0` (the `jg 0xa76`); the port guards the table end (the C would read past it — [VERIFY] the real budgets never reach the −1 row) |
 | HH16 0x1030 `DH0000` fn [0x0be4,0x0ed2) (750 B true, fx 12, ARTIFACT: the 0x0d9a walk end = the `04 89 56 ca` operand) | `roster::ord7_anim_split` | THE SPLIT (`AnimSplit(rec, pos)`): FarAlloc + fn 0557 from rec (the −2 refund), the x9 stub `(rec, −1)`, `new->+0x10 = 0`, the fn-084a chain link, `pos == 0` → the nine-word +0x50 tail memcpy + `rec->+0x58 = 0` (else `+0x40 != pos` → the same clear), the slice split, the arm re-anchor (`target = fn0ed2(rec) + pos − (target > 0)`, seg14:0xb6d seek (out = the arm offset) → seg14:0x14ba resolve → the `off + dir vs +0x1d` gate), `off > 0` → the arm's +0x3d clear, `off == 0` → the +0x2d marker, the avail stamping walk, the marker cycle, the stub again |
 | HH16 0x1030 `DH0000` fn [0x0ed2,0x0ef6) (36 B) + run [0x0ef6,0x0f3e) (72 B — the fn's continuation) | `roster::ord7_anim_pos_get` | THE POSITION GETTER: the +0x12 anchor 0 → 0; else `arm_pos(anchor) + arm_off` — the run tail's seek seg14:0x138a + the `adc` add of +0x16 (the C's walk split the fn at its retf; the jne 0xef8 lives in the run) |
-| HH16 0x1030 `DH0000` fn [0x0f3e,0x1305) (967 B, 20 long-jccs) | `roster::animation_selected` (+ `ord7_state_cmp`, `AnimRec`) | THE ANIMATION/POSE STATE COMPARE (the C's phase-level render — the compare half): gate the null bound (+0x08 → 0), the class-word gates (+0x10 == 1 on either side exits 0), then the seventeen words X = 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38 (0x34/0x38 AFTER 0x3a — the C's order; 0x32 never compared) `st->+X vs st->+8->+X` → 1. The bytes' second half (0x1121..0x1305: the arm-consumption walk, the ladder copy, the +0x40 accumulate, the fn-08a7 unlink, the release block, `mov al, 1` at 0x12f4) is the CONSUMPTION half — beyond the src2 C's render, [VERIFY]; the fn-1378/18e8 call sites ride the compare law via `ord7_state_eval` |
-| HH16 0x1030 `DH0000` fn [0x1378,0x18c4) (1356 B true, fx 15, ARTIFACT / SEGMENT GIANT: the 0x1876 walk end = the `29 ff 76 ca` operand) | `roster::ord7_splice` | THE SPLICE: the slice walk to pos; `pos == 0 && prev` → back-step (right = the walked cur); `cur->+0x40 > pos` → the split (fn 0557 from the ARG rec, the −2 refund, the link, right = the carrier @0x143e); else right = rec->+8 [VERIFY — the bytes' word, reached only when the walk never advanced]; the arm-anchor seek (+0x12/+0x16 + cur->+0x40, the `+0x1d` walk with the `== armend && next` re-check); the splice loop (`while len > 0`): the incoming chain's −1 slice sentinel takes the rest, `<= len` consumes whole (the chain cell rides over), else dup+trim; per piece the +0x12/+0x16 store, the boundary stamp, the armend advance + the stamping walk, the fn-084a chain link against right/prevarm; the tails re-anchor right and stamp the cycle; the leftover chain's head detaches (+0xc = 0); the fn-0f3e re-eval walk; returns the remaining chain |
+| HH16 0x1030 `DH0000` fn [0x0f3e,0x1305) (967 B, 20 long-jccs) | `roster::ord7_state_eval` (the full fn — compare + consume; `ord7_state_cmp` + `animation_selected` keep the picker's compare law, `AnimRec`) | THE ANIMATION/POSE STATE EVAL, fn-for-fn since round 64 (decode-cited; the [VERIFY] on the consumption half RETIRED). Compare half (0x0f3e..0x1121): the null bound (+0x08 → 0, al = 0); the +0x40 gate — the ladder runs only for `st->+0x40 != 0` or a non-class-1 bound (0x0f7f `jne 0x1121` skips the ladder for a slice-0 record over a class-1 cell); under the ladder `st->+0x10 == 1` (0x0f97) or `bound->+0x10 == 1` (0x0fa7) exits 0, then the SEVENTEEN words X = 0x1a, 0x1c, 0x1e, 0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x36, 0x3a, 0x34, 0x38, 0x32 (0x34/0x38 AFTER 0x3a; **+0x32 IS the seventeenth, the last `jne` at 0x111d** — the round-61 phase render missed it, fixed to the bytes round 64). Consume half (0x1121..0x1305): `cur` = `bound->+0x12/+0x14` (the arm anchor), `avail` = `bound->+0x40`; the anchor match clears `st->+0x58` (0x1157) and — with `+0x16 == 0` — the arm's +0x3d run byte (0x1186); a nonzero `bound->+0x16` re-prices avail (`-= cur->+0x1d − bound->+0x16`) and advances `arm_next` (seg14:0xbf7, the fixups at 0x11b9/0x11ef/0x1220); the stamping walk marks `cur->+0x2d = st` while `avail > 0` (mark-then-subtract; the C walks into 0:0 at the chain end, the port stops — the fn-0be4 convention); the exact-boundary zero-size tail marks and skips the empty arms (0x122d); `st->+0x40 == 0` adopts the bound's ladder (the 0x22-byte memcpy, ord1:0x480f); `st->+0x40 += bound->+0x40` (0x128d); fn-08a7 unlinks the bound (0x129e); the release block (0x12b3 seg40:0x30b joins ss:[0x10], 0x12e0 the slot-0 vcall `(bound, 3)`); `mov al,1` → 1. Call sites: fn 1378's re-eval walk (0x1878) and fn 18e8's found re-eval (0x1ae4). The gid-0x1068 arm-object law behind the seams (round-64 decode): +0x08/+0x10/+0x14 far links, the +0x18 flag byte, +0x1d size (ctor FUN_1068_0000 zeroes +0x2d/+0x3d at 0x00bb/0x00d3), +0x2d marker, +0x3d run byte; seg14:0xb6d = walk +8 to the tail (one far arg), seg14:0x14ba = resolve(cell, pos, out, flag) — `*out = pos − acc` |
+| HH16 0x1030 `DH0000` fn [0x1378,0x18c4) (1356 B true, fx 15, ARTIFACT / SEGMENT GIANT: the 0x1876 walk end = the `29 ff 76 ca` operand) | `roster::ord7_splice` | THE SPLICE: the slice walk to pos; `pos == 0 && prev` → back-step (right = the walked cur); `cur->+0x40 > pos` → the split (fn 0557 from the ARG rec, the −2 refund, the link, right = the carrier @0x143e); else right = rec->+8 (0x14b6 reads the ARG rec per the bytes; reached at any exact-boundary walk exit [VERIFY carried — the bytes are unambiguous, the C's intent unnameable]); the arm-anchor seek (+0x12/+0x16 + cur->+0x40, the `+0x1d` walk with the `== armend && next` re-check); the splice loop (`while len > 0`): the incoming chain's −1 slice sentinel takes the rest, `<= len` consumes whole (the chain cell rides over), else dup+trim; per piece the +0x12/+0x16 store, the boundary stamp, the armend advance + the stamping walk, the fn-084a chain link against right/prevarm; the tails re-anchor right and stamp the cycle; the leftover chain's head detaches (+0xc = 0); the fn-0f3e re-eval walk; returns the remaining chain |
 | HH16 0x1030 `DH0000` fn [0x18e8,0x1af8) (528 B, fx 7) | `roster::ord7_range_delete` | THE DELETE RANGE: the slice walk to start; the partial first arm (start+len ≤ cur->+0x40 → trim, else acc += the removed width, len −= cur->+0x40 − start, cur->+0x40 = start), +0x58 = 0; the whole-arm loop (`cur2->+0x40 <= len`): `found`, the class-1 gate → seg15:0xa89 `(acc, +0x3c)` + seg15:0xb21 releases, acc += the slice, the mid-chain fn-08a7 + release block or the in-place empty (`+0x40 = 0`, `+0x32 &= 0xfeff` — ORD7_FLAG_RUN); the remainder trims; `found` → the fn-0f3e re-eval of the walked head |
 | HH16 0x1030 `DH0000` fn [0x1b58,0x1df3) (667 B true, fx 8, ARTIFACT: the 0x1d15 walk end = the `f2 89 56 ca` operand) | `roster::ord7_range_extract` | THE RANGE EXTRACT: `span = end − start`; the slice walk; `span == 0` → the position probe (back over the class-1 arms, a zero-slice dup returns); the class-1 boundary seed dup; the main loop (`while cur && (span > 0 || end == −1)`) — per piece a dup (the −2 refund) with `slice = cur->+0x40 − start` (clamped to span unless the −1 sentinel), `+0x32 &= 0xfeff`, the class-1 id re-dup'd via seg15:0xb49, the +8/+0xc chain onto `out` |
 | HH16 0x1030 `DH0000` fn [0x1df3,0x1e95) (162 B) | `roster::ord7_anchor_map` | THE ANCHOR MAP: per chain record the inner `+0x1d` walk (`arm->+0x1d + walked <= total` — the arm cursor cell the C updates THROUGH the caller's [bp+0xa] slot), then `rec->+0x12 = arm`, `rec->+0x16 = total − walked`, `total += rec->+0x40` |
@@ -574,12 +574,12 @@ reserve the frame and are inert (each fn doc cites its size).
 | `SCN0035` (the scene-manager stem TU — NO fn defs) | `forms::CELL_11EA_NAME` / `FormsDgroup::name_11ea` | the DGROUP block-2 OWNER: the 16-B zero window-name cell at 0x11EA the two DI0000 launchers consume (the atlas rows 111-113 pin gid 0x1038) |
 | `DB0000` the import band: 54 spans, ALL class-1E heads, ZERO decomp FUN defs; 245 real imports + 39 WIN87EM FP-patch records | `forms::FormsSys` (the seam itself) | the FP-patch class (the roll-7 ord48 law, HH16 form): flg 0x0705, word4 = WIN87EM ord 2 (×37) / 3 (×2), every site a `9b` FWAIT / `90` NOP byte; modrefs 0=COMMDLG 1=DDEML 2=GDI 3=KERNEL 4=MMSYSTEM 5=USER 6=WIN87EM; CHECKSUM fns 5558 + runs 5697 = 11255 ledger OK |
 | `DB0000` the frameless FPU-helper run [0x26ed,0x2817) 298B fx14 (9 WIN87EM sites) + the runs [0x2677,0x2680), [0x2b8b,0x2bb9) | GAP | the block the tween fn's 30 patch sites pair with; the whole segment was decomp-skipped (the pure import band), the bytes are unrendered — the phase level |
-| `DE0000` the head band fns 0x0000/0x0089/0x01cb/0x02c9(of2)/0x03df/0x04d3/0x051a/0x05af/0x0613/0x06b6 | GAP | the DDEML enumerate band (137B…73B, defs on starts); census spans, unrendered |
-| `DE0000` the mid bands [0x0bf0,0x0cd6), [0x0cf9,0x0e30), [0x0e63,0x11a4) (the 196B/124B/263B/114B conversation fns) | GAP | census spans; the SIB ×6 twin cells inside ride `ord4_fwd` |
-| `DE0000` the tail band fns 0x12ed…0x1f3e (FUN_1018_1429/14d8/1a9e/1b99/1bf0/1c51 + the 273B fx8 tail) + the runs (the 450B fx27 fn0x0717 ARTIFACT continuation, the 202B run [0x18bd,0x1987), the fn0x1a9e residue) | GAP | CHECKSUM fns 7168 + runs 830 = 7998 ledger OK |
-| `DF0000` the case-body band: 0x2a5d, 0x2acd (THE SEGMENT GIANT), 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3ba7 — 11 of the dispatcher's 13 targets | GAP | the arms ride `ord5_dispatch`; the bodies are census spans (the 241B fx4 quartet 0x382d/0x391d/0x3a0e/0x3a96, the 75-B pair, the 97-B) — the phase-level targets |
-| `DF0000` the head/mid fn band (0x0021…0x2271, incl. the 0x1c34/0x1c7f 75-B pair) | GAP | 29 decomp FUN defs land on walk starts, 7 ported; ZERO imports, all 274 fixups internal; CHECKSUM fns 14137 + runs 1552 = 15689 OK |
-| `DI0000` the window fn band 0x00a9…0x1317 + THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 | GAP | THE segment's relocation farm; 12 decomp FUN defs, 6 ported (the import farm [0x1317,0x149e) is the ported sextet band); CHECKSUM fns 7010 + runs 1141 = 8151 OK |
+| `DE0000` the head band fns 0x0000/0x0089/0x01cb/0x02c9(of2)/0x03df/0x04d3/0x051a/0x05af/0x0613/0x06b6 | `forms::ord4_fn0000`…`ord4_fn06b6` | PORTED fn-for-fn through `FormsSys::dde_span` (one site per fn, defs on starts); the DDEML enumerate band (137B…73B) |
+| `DE0000` the mid bands [0x0bf0,0x0cd6), [0x0cf9,0x0e30), [0x0e63,0x11a4) (the 196B/124B/263B/114B conversation fns) | `forms::ord4_fn0bf0`…`ord4_fn1132` | PORTED fn-for-fn (14 fns); the SIB ×6 twin cells ride `ord4_fwd` (the census SIB law, one port per family) |
+| `DE0000` the tail band fns 0x12ed…0x1f3e (FUN_1018_1429/14d8/1a9e/1b99/1bf0/1c51 + the 273B fx8 tail) + the runs (the 450B fx27 fn0x0717 ARTIFACT continuation, the 202B run [0x18bd,0x1987), the fn0x1a9e residue) | `forms::ord4_fn12ed`…`ord4_fn1e2d` + `ord4_run_18bd` | PORTED fn-for-fn (24 fns + the 202B fx1 run); the artifact continuations (fn0x0717 450B fx27 tail, fn0x15f9 14B tail, fn0x1a9e 54B data residue) stay run facts; CHECKSUM fns 7168 + runs 830 = 7998 ledger OK |
+| `DF0000` the case-body band: 0x2a5d, 0x2acd (THE SEGMENT GIANT), 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3ba7 — 11 of the dispatcher's 13 targets | `forms::ord5_fn2a5d`…`ord5_fn3ba7` | PORTED fn-for-fn, each arm "push di, si; push cs; call <site>; add sp,4; jmp 0x3cef" through `FormsSys::case_body`; the 241-B LITERAL QUARTET 0x364c/0x373d/0x382d/0x391d (241/240/240/241B fx4) is ONE shape ×4, the shared law cited once on `ord5_fn364c` with the per-arm byte diffs (the RP0667 law); case 0 targets fn 0x2a5d, NOT the 0x2271 relay (the C render's relay-shape naming superseded [VERIFY-0x2a5d]) |
+| `DF0000` the head/mid fn band (0x0021…0x2271, incl. the 0x1c34/0x1c7f 75-B pair) | `forms::ord5_fn0021`…`ord5_fn21e9` | PORTED fn-for-fn (66 fns incl. the tick engines `ord5_fn0ca3`/`ord5_fn0eb7` and the sorter `ord5_fn10c9`) through `FormsSys::df_span`; the 97-B pair (0x1b72/0x1bd3) and the 75-B pair (0x1c34/0x1c7f) cite ONE port each (the census SIB law); the runs (the 1294-B fx14 run [0x144c,0x195a), the 6-B shared cells 34d78629 ×6 / 3b95878d ×4) stay run facts; ZERO imports, all 274 fixups internal; CHECKSUM fns 14137 + runs 1552 = 15689 OK |
+| `DI0000` the window fn band 0x00a9…0x1317 + THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 | `forms::ord8_fn00a9`…`ord8_fn1343` + `ord8_ptr_table_run` + `ord8_stub` | PORTED fn-for-fn (49 fns) through `FormsSys::win_span` + the fx62 run through `FormsSys::ptr_table_run` (THE segment's relocation farm, 78 dword slots [VERIFY-slot-semantics]); the SIB pairs (0x0695/0x07ce, 0x0bd9/0x0d49, 0x0f3d/0x0f94, 0x109b/0x1173) and the 21-B stubs 0x123c/0x1302 cite ONE port each; the import farm [0x1317,0x149e) is the ported sextet band; CHECKSUM fns 7010 + runs 1141 = 8151 OK |
 
 Reconciled owners: `actor` (the band REUSES `FarPtr`/`Raw<N>` — the
 0x24 popup node, the 0x14 DDE node, the 0x34 DEVMODE and the 8-word
@@ -611,3 +611,202 @@ reset.
 
 Workspace at landing: 744 passed / 0 failed / 29 ignored; clippy 0
 warnings on all targets; `hwh-play demo.hhi --first-shot-check` PASS.
+
+### Round 65 — the forms band gap rows (DF0000 case bodies + head/mid
+### band, DE0000 head/mid/tail bands, DI0000 window band + the fx62
+### pointer-table run) (`hwh-logic::forms`, forms.rs, ~1980 ln)
+
+The FormsFinish round-59 gap rows, closed fn-for-fn. Every census
+span gets its own port symbol routing through a per-segment seam —
+`FormsSys::case_body` (the dispatcher's 11 case bodies, one site per
+fn, the arm law "push di, si; push cs; call <site>; add sp,4; jmp
+0x3cef"), `df_span` (DF0000's head/mid band, 66 fns), `dde_span`
+(DE0000's 48 band fns + the 202-B fx1 run), `win_span` (DI0000's 49
+window fns) and `ptr_table_run` (THE fx62 POINTER-TABLE RUN at its
+census slot [0x0aa1,0x0bd9)). THE 241-B LITERAL QUARTET
+(0x364c/0x373d/0x382d/0x391d) is ONE shape ×4 — the shared law cited
+once on `ord5_fn364c`, per-arm diffs are the byte counts (the RP0667
+no-cross-branch law); the SIB families cite ONE port each (the 97-B
+and 75-B DF pairs, the DE stub/forwarder farms, the four DI literal
+pairs, the 21-B stubs via `ord8_stub`); the artifact continuations
+and the shared-cell runs stay run facts. The dispatcher's case 0
+targets fn 0x2a5d — a distinct 112-B fn, NOT the 0x2271 relay (the
+C render's relay-shape naming superseded [VERIFY-0x2a5d]). The band
+site tables (`DF0000_CASE_BODY_BAND`, `DF0000_HEAD_MID_BAND`,
+`DE0000_BANDS`, `DI0000_WINDOW_BAND`) are the walk gates' law.
+
+Gates (this round's own): `tests/forms.rs` 29 (was 26) — the
+dispatcher walk now drives every case arm to its ported body site,
+and three NEW band walks assert the FULL segment-order site sequence
+for DF0000's head/mid band, DE0000's bands (incl. the run cite and
+the find/release arms `ord4_fn13a3`/`ord4_fn1406` Ord4Transact
+near-calls) and DI0000's window band with the fx62 run at census slot
+27 + the `ord8_stub` port law.
+
+Coverage: the round-59 GAP rows (DE0000 head/mid/tail, DF0000
+case-body band, DF0000 head/mid band, DI0000 window band + fx62 run)
+are replaced with ported rows. Workspace at landing: 745 passed /
+0 failed / 29 ignored; clippy 0 warnings on all targets; `hwh-play
+demo.hhi --first-shot-check` PASS.
+
+### Round 63 — the script-exec + textlist externs and the thing_vm/timeline bands get their gates (`tests/script_exec_models.rs`, `tests/textlist_models.rs`, `tests/thing_vm_models.rs`, `tests/timeline_models.rs`, 41 gates)
+
+| Gate (law carrier) | asserts | port symbol |
+|---|---|---|
+| `script_stop_dispatches_api400_then_clears_stop` (ST025C 0x1130:0x025c fn03 @ 0x026d/0x028b) | ORDER: api_400(h12, h14, 3, ds:0x2944) then [0x5088]=0 | `script_stop` |
+| `script_get_or_create_help6_then_stamps_then_tally` (ST025C fn04 @ 0x02c0..0x02f7) | ORDER + counter: vt_help6 first; +0/+2=0x798/0, +6=0xf, +8=0xd; tally +1 | `script_get_or_create` |
+| `script_release_decrements_tally_before_null_check` (ST025C fn05 @ 0x031c/0x0322/0x0337) | counter + ORDER: tally −1 on the NULL arm; vt_free2(p, 0) | `script_release` |
+| `script_cmd_exec_tail_arms_fire_no_externs` (SX0454 fn07 @ 0x0472/0x0479) | ORDER: e==0x63 and kind∉{1,2} record NOTHING | `script_cmd_exec` |
+| `script_cmd_exec_done_arm_extern_order` (SX0454 @ 0x0495..0x055d) | ORDER: api_2d4(1) → api_400(c,c,3,0x294e) → api_2bc(1,1,0,ffff,ffff,cursor) → vt_get5 → vt_set3; stop=1 | `script_cmd_exec` |
+| `script_cmd_exec_sel3_signed_jg_polarity` (SX0454 @ 0x0553 jg) | value: ax 0x8000 → sel3 0; ax 1 → sel3 1 (SIGNED) | `script_cmd_exec` |
+| `script_cmd_exec_e4_decrements_gscriptidx_then_optimizes` (SX0454 @ 0x04d7..0x04ed) | counter + ORDER: idx = ax−1; sel4 precedes step_count(idx) | `script_cmd_exec`/`script_optimize` |
+| `script_cmd_exec_e5_doneflag_routes_expression_compile` (SX0454 @ 0x04b1/0x04ff) | value: expression_compile(&p, 0x001a, c); ret 0 keeps the DONE arm off | `script_cmd_exec` |
+| `script_arm_ladder_order_and_gexpr_threading` (SB0360 fn06 @ 0x0374..0x0448, NOT in decomp — byte-walked) | ORDER: api_400(0,0,3,0x2949) → sel0 → arm_count(gExpr) → item/sym/put4(0xc7) ×2 → set4(idx+1) → the nested optimizer; ret 1 | `script_arm` |
+| `script_arm_set4_word_wrap` (SB0360 @ 0x041a) | counter: 0xffff + 1 → set4(0); n=0 skips the walk | `script_arm` |
+| `script_arm_faults_on_null_shared_expression` (SB0360 @ 0x0379) | the unchecked `[[0x4f50]]->[0x6a]` deref faults | `script_arm` |
+| `script_optimize_double_use_and_unconditional_dispose` (SO05A8 fn08 @ 0x05cc..0x06ae) | ORDER: ctor → count/len → per item item/use/stage(0x2956)/use AGAIN/dispose2(buf) → finish5(5) → dispose2(local) LAST | `script_optimize` |
+| `script_optimize_negative_idx_skips_body_not_the_dispose` (SO05A8 @ 0x05f3 jl / 0x06ae) | ORDER: idx 0x8000 → only ctor + final dispose | `script_optimize` |
+| `text_list_init_counts_one_per_construction` (JW0E42 0x1108:0x0e42 fn30 @ 0x0e93..0x0f2c) | counter: +1 on BOTH arms; len/cap/buf shapes | `TextList::init` |
+| `text_alloc2_and_textof_price_one_tick` (KB12CC fn32 @ 0x1368; KD14FA fn36 @ 0x1542/0x156e/0x1585) | counter + ORDER: +1 each; ord33_build BEFORE TextOf's tick | `TextList::alloc`/`TextList::of` |
+| `grow34_rederives_len_from_len1` (KC13E5 fn34 @ 0x01405/0x01467; fn35 @ 0x14e8) | counter: cap = n+1 but len = Len1(h); "Susan"+"X" ⇒ len 6 | `TextList::grow`/`entry_query` |
+| `prop_free_counter_is_one_cell_minus_one_plus_push_free` (JA025C fn04 @ 0x0377/0x03d2/0x040c) | counter + ORDER: −1 then +(LONG)(WORD)PushFree55 on ONE cell; api_vtbl_8 → push_free55 → itab_rel0 → drop22; the null arm decrements only | `Prop::free` |
+| `prop_load_success_path_decrements_tally` (JD05FE fn12 @ 0x069c..0x077e) | counter + ORDER: +148 → FarAlloc(0x14) → BlockCopy22 → −1 (the quirk) → pair46/+60/word8 | `Prop::load` |
+| `clip_paste_arm_a_private_format_and_the_minus4_quirk` (NX133D fn23 @ 0x1358..0x185d) | counter + ORDER: +1 −4 +1 = −2; the ARM C single-tail insert + the epilogue ladder | `TextPane::clip_paste` |
+| `clip_paste_arm_b_cr_strip_loop` (NX133D @ 0x1430..0x15c0) | counter + value: +1 −4 +1; CR 0x0d kept, LF 0x0a skipped ("ab\rcd") | `TextPane::clip_paste` |
+| `clip_paste_null_si_straight_to_epilogue` (NX133D @ 0x1446 → 0x185f) | ORDER + counter: no init/no −4, tally untouched; the 6-step epilogue | `TextPane::clip_paste` |
+| `len1_is_the_word_strlen` (seg1:0x0f52) | value: stops at the first NUL | `len1` |
+| `op1_setcel…op11_setspeed` ×9 + `out_of_table_ops_decode_invalid` (thing_vm decode; jump table `1020:1944`, appender `1020:1a48`) | value: every op's field split; op 9 + off-table → Invalid (ORDER = table-slot law) | `decode_record` |
+| `api_speed_law_six_ticks_per_frame_unit` (`10a0:10a0`/`10b0:020f`) | counter: DEFAULT_SPEED_TICKS = 6 (ONE cel frame) | `ApiSlots` |
+| `run_stage_frame_table_order` (`1178:0564`) | ORDER: slots 0-4 → SetCel/ActorCommand/Stop/Wait/ChildSpan; > 4 → Invalid | `decode_run_stage_frame` |
+| `golden_tick_constants_are_observed_values` (readout 000/002; main16_raw.c) | counter: 30/60/MAX/60/45/60/50/15/5/15 | timeline consts |
+| `fire_tick_word_counter_and_span_clamp` (readout 000 §3.3) | counter: words × 5, min span, wrap_max cursor | `action_fire_tick` |
+| `fire_tick_wraps_through_zero` (PLAN.md:285) | value: 0xfffa across the wrap; the 0x8000 half-space polarity | `action_fire_tick` |
+| `soundtrack_class_boundaries` (readout 000 §1.4) | ORDER: 1534 out, 1535/1552 in, 1553 out; 1014/1026 in | `is_soundtrack` |
+| `cursor_pump_never_rewinds` (R5) | counter: wrap-aware advance never rewinds | `Timeline::advance_to` |
+
+**Gates at landing (settled window, three consecutive clean captures):**
+`tests/script_exec_models` 13, `tests/textlist_models` 9,
+`tests/thing_vm_models` 14, `tests/timeline_models` 5 — all green;
+workspace `cargo test --workspace --release`: **788 passed / 0 failed /
+0 ignored** (92 suites); clippy `--workspace --all-targets` 0 warnings;
+`hwh-play demo.hhi --first-shot-check` PASS.
+`world_models.rs` does NOT exist
+(`hwh_logic::world` not landed — the `Obj::World` slot rides
+`command.rs`).
+
+### Round 66 — src2 wave-3 remainder: the world/thing bands (0x1120 + 0x10f0 + 0x1180) (`hwh-logic::world`, world.rs, ~2450 ln)
+
+Band-home port of the world/thing trio — the C's world object model the
+command band's 0x100 `World` composes sub-objects of: **0x1120** ord 37
+(THE WORLD SEGMENT, 12 modules: `LE0280` the world ctor/dtor, `LF06C5`
+the sum/palette-band/measure, `LG0A16` the reset/show fns, `LH0C34` the
+world move, `LJ0D84` the thing access fns, `LK1120` the accessor swarm,
+`LL1472` the screen mapping, `LM1814` the finder, `LN1996` the record
+apply + thing show, `LO1ACE` the walk module, `LP1E0F` the aggregates,
+`ZX0048` the Z-trio placement), **0x10f0** ord 31 (world + stage-prop:
+`SC025C` the thing-tag dispatch + run42, `SD03B7`/`SI04C1` the tag
+invokers, `WD05F9` the 7-global vtable construct, `WS0995` the world
+catalog builder + version gate, `ZC0048` the Z-trio's 0x10f0 placement),
+**0x1180** ord 49 (world-info: `PM0280` the class + builder + 1311-B
+loader, `PN1094` the node family + throw wrapper + ord44/45 relays +
+269-B loader). Seam: `WorldSys` (the three bands' whole extern table —
+seg1/2/5/11/12/21/24/29/34/36/38/40/43/48/50/55, the [0x4f0c] APIVTBL
+slot family 0x14/0x24/0x2c/0x34/0x40/0x50/0x68/0x70/0x78/0xf0/0xf4/
+0xfc/0x100/0x138/0x2bc/0x4a8, and the ord2/7/9/12/24/34/44/45/49/54/55
+rollers — every method cites its seg:fn), `World37` (the 0xa6 ord37
+world, BYTE-grained because the C mixes BYTE/WORD/LONG writes over the
+same addresses), `WorldInfo` (0xb2) + `FreshRec` (0x2e), `WorldDgroup`
+(the seven thing globals 0x5068..0x5080, the gWorld cell 0x5084, the
+gizmo cells 0x26f0/0x26f4, and the catalog cell 0x2106 — which IS the
+actor band's BUILD_TAG cell: WS0995's version gate writes the 0x2c the
+KS1019/KX1B5B `== 0x2c` char-id law reads), the shared `textlist::Tally`
+(ss:[0x10] gInstCount) and the ABSORBED command-band `World` type (the
+0x100 flat store, `FieldAddr`, `lo`/`hi` and the dispatched-slot
+accessors moved verbatim from command.rs — command.rs rides the
+imported view, its 23 gates unchanged and green).
+
+| src2 function (module, gid/ord/offset) | Port symbol | Notes |
+|---|---|---|
+| 0x1120 `LE0280` fn6 `WorldCreate` @ 0x0280 (TRUE 878 B after the roll-6 retf-scan fix) | `world::world_create` | the null→FarAlloc(0xa6) arm (0x02b8 FLAG), the Op48 base, the stamp pair (+2 = 0x2081 FX FIRST, +0 = 0x2089), the ArrCtor/RsrcCtor/Op12 ctor trio, the two Op21 rect arms (each re-reads [0xc]/[0xe]/[0x10]/[0x12] — the -Z- law), apiSlot50, the gWorld store 0x03cc, the staged record's apiSlot138 (cell 0x26f8) → re-init → JF0964 → the rec+4/6/8 byte-offset words 0xd900/0xe700/0x4100 → Sel48, the corner pair (+0x9e..0xa4), the 23-clone loop (op11_025c rides w+0x9e; `gInstCount -= 0x19` the BATCH law; OrdPut5 even on the null clone), the three apiSlot68s, the flag sweep, ShowTl, +1 LAST |
+| 0x1120 `LE0280` fn7 `WorldDestroy` @ 0x05ee (215 B) | `world::world_destroy` | `gInstCount -= 1` FIRST (0x0603), the stamp pair, `VtArr4([+0x18])` (the es:[bx+0x18]->+4 vt law), the release ladder 0x6f→0x49→0x3a→0x28→0x18, Op48_1cd0(w, 0), the flag&1 FarFree |
+| 0x1120 `LF06C5` fn8 `SumRanges` @ 0x06c5 (250 B) | `world::sum_ranges` | the SIGNED LONG assert (`lst->count > this->count` → ds:0x270d), the two si-loops with the w/h CROSSING verbatim (loop 1 `(w2, item, i, h)`, loop 2 `(h, item, 0, w2)`); the WORD far casts ride `FarPtr(v as u32)` (the BCC `(void far *)(unsigned)` = 0:v form) |
+| 0x1120 `LF06C5` fn9 `SetBand` @ 0x07bf (461 B) | `world::set_band` | the e==0 default arm (reload/slot34/byte 0x48/+0x9a = 1), the SAME-BAND early return, the palette arm's -Z- RE-READ law (e->[6] read at 0x084c/0x0861/0x087a/0x08a6/0x0916 — five ptr reads, five word reads) and the apiSlot100/78/Fc/F0/F4 ladder; rsrc+8 = w+0x42, rsrc+0xe = w+0x48 |
+| 0x1120 `LF06C5` fn10 `Measure3` @ 0x098c (138 B) | `world::measure3` | the C72/C72/Cad fetch triple, CS_GID (0x1120) rides both SetBands, the ThingSetPos tail (the definer is void — the census si+=ax rides its ax residue, priced: no add in the render) |
+| 0x1120 `LG0A16` fn11-15 @ 0x0a16..0x0c34 | `world::{reset_gizmo, fwd12, show_tl, hide_tl, arm_tl}` | the +0x96 dword clear, the count walk, WalkAll, Op48_1d4a; the 41-B Op48_1d29 forward; the on/0x9d arm pair (0x49 BEFORE 0x6f), the 0x9c-gated 23 loop + Op12 tails; HideTl's def drops DoMode's pushed arm word (the cite rides do_mode); ArmTl's on-gate |
+| 0x1120 `LH0C34` fn16 `WorldMove` @ 0x0c34 (336 B) | `world::world_move` | RsrcSetRes36([rsrc+0xc]+dx, [rsrc+0xe]+dy), apiSlot40, the 0x6f/0x49 Pair34B3f order, +0x10 += dy / +0x12 += dx (u16 wrap), the four-corner rec [w12', w12'+we, w10', w10'+wc], the item walk (op11_0aeb + op11_2567 with the rec slice) |
+| 0x1120 `LJ0D84` fn17-24 @ 0x0d84..0x1120 | `world::{thing_set_pos, thing_get, thing_rebuild, thing_unk, thing_draw3, hit_test, thing_set_name, thing_set_sel}` | the pair ladder (deselect arm / select arm / the +0x96 store / the quiet Op48 arm with the si counter), the ds:0x273f/0x2769/0x279a asserts, the +0x14 == 1 dispatch (F43_0362's literal 1 / Op40_1c09 / Op40_1bb0 / Op40_1c34), HitTest's render-form p1/p2 = 0 with the ScreenPos/ScreenPos2 cites (0x0fb8/0x0fd2) and the c-range jge/jg arms |
+| 0x1120 `LK1120` fn25-35 @ 0x1120..0x1472 | `world::{true1, thing_get_w1..w5, fwd50, sel95_clr, sel95_set, dis95a, dis95b}` | the assert cells climbing ds:0x27c4/0x27f2/0x2820/0x284e/0x2879, the +4 LONG relay (Op50_1388), the Sel95 pair (+0x95 flag, Op11_1127/0f68, the DEAD `si == 0` arms the render keeps) and the literal Dis95 sibling pair (NO factoring) |
+| 0x1120 `LL1472` fn36-41 @ 0x1472..0x1814 | `world::{screen_pos, screen_pos2, gizmo_get, gizmo_add, thing_pos_get, thing_pos_add}` (+ the `sp_core` static) | the C72 fetch, thing->[+6]->{0x3e,0x42} base, the find + 2882/2855/2933 triple, the mode-0 word add, the WORD return (the shld pack); the fn37 one-subtractor variance rides the header (the render collapses the mode-1 arm); the [0x26f0]/[0x26f4] gizmo dwords; the e->[0] ThingPos pair |
+| 0x1120 `LM1814` fn42-47 @ 0x1814..0x1996 | `world::{find_by95, pal_set, fwd31, draw_tag, slot_call2bc, chk_stub47}` | THE push-cs hub: the zero-key early out, the Fetch24x count walk, the +0x95 66-cmp; `idx * (WORD)-0x3c` (u16 wrap), the apiSlot24/Op48 pair, return 1; the 37-B Fwd31 wrapper (drops w); the apiSlot2c far-DGROUP string (ds:0x1dab); the apiSlot2bc 6-word push with the SELF-segment fn-pointer literals ord37:0x1dde + ord37:0x0000; the bare CHK stub |
+| 0x1120 `LN1996` fn48-49 @ 0x1996..0x1ace | `world::{sel48, show_thing}` | the JF0964(0xf3ff, rec, +0x6f) relay (the ctor's staged call rides it); the SIGNED +4 > 0 gate selecting the 04f4 pair + Op21_060a vs the 049a pair, each Pair3443f re-reading the e+8 slot, the tail Op48 + return 1 |
+| 0x1120 `LO1ACE` fn50-56 @ 0x1ace..0x1e0f | `world::{thing_call, walk_all, show_all, slot70, set_state, do_mode, push_world}` | the ds:0x28a4 assert + Op11_0bca; the +0x9a != 1 reload arm (slot34 on rsrc+8, the 0x48 byte, +0x9a = 1); the ds:0x28ce/0x28cf Pair3443fS rows + ArmTl + the +0x95 != 0 walk + the Slot70 finisher; the {1,2,3} early return + ShowTl(si != 3); the Op48_1d80 head, the count walk, the 1/2 arm (HideTl with the pushed arm word — fn14's def drops it — the +0x16 == 3 ArmTl + WorldMove(−0x3b, −0x10) pair) and the 3 arm (WorldMove(0x3b, 0x10) + Op21_060a); the apiSlot14 gWorld hop |
+| 0x1120 `LP1E0F` fn57-59 @ 0x1e0f..0x2000 | `world::{sum_sel_all, sum_sel_list, sum_keyed}` | the Cad + ThingSetPos head (the render's dy/a crossed arg order, void-priced), the walks whose op11_098f rides the item's OWN +0x95 key LOW-WORD cast (`(void far *)(unsigned)` = 0:low), the foreign-list walk (Fetch24x on `lst` as `FieldAddr::far_ptr`, FindBy95 keyed by the item POINTER value), the ds:0x28d0 assert-first SumKeyed |
+| 0x1120 `ZX0048` Z-trio @ 0x0048/0x011a/0x01d9 | `world::{menu_entry_init_f, menu_entry_init_list_f, menu_entry_init_key_f}` | the BYTE-IDENTITY placement (EH cell 0x26f0, ax = ord37:0x0000, bx = ord37:0x01c3); bodies = the PROVEN GA0048 render (the core.rs twin `menu_entry_init1` family); the dead [bp-0x16] += 4 local law |
+| 0x10f0 `SC025C` `ThingDispatch` @ 0x025c (305 B; decomp FUN_10f0_025c) | `world::thing_dispatch` (+ `RUN42_AT`, the TAG literals) | the 4-B cell, the null-alloc `farReport4(0x210a)`, the 7-way tag map ('ROLE'→0x507c 'SCNE'→0x5078 'POSE'→0x5074 'ACTN'→0x506c 'EXPR'→0x5070 'ACTR'→0x5068 'HBBY'→0x5080 — the run42 compare-loop FLAG: the target is a LINEAR COMPARE-LOOP, the C switch renders the same mapping; the src2 render's own `0x59524248` switch case vs WS0995's `0x59424248` dispatch literal carried verbatim per site), the shared es:[bx+0x4a8] dispatch on BOTH arms (the byte-real doubled dispatch), the result-cell helper arm |
+| 0x10f0 `SD03B7` `MakeDefaultThings` @ 0x03b7 (266 B) | `world::make_default_things` | the six same-segment push-cs dispatches: 'ACTR' pass-through, the 0x100-scale 'ACTN'/'EXPR'/'POSE' (`b*100, c*100+0x63, d, e, a*100`), the 0x3e8-scale 'Im08', the 0x1388-base 'STR#' (the 66 6a 00 dword-0 push takes the d/e slots — the marshal law) |
+| 0x10f0 `SI04C1` `MakeSceneThings` @ 0x04c1 (96 B; decomp FUN_10f0_04c1) | `world::make_scene_things` | the 'SCNE' pass-through + the 0xa-scale 'Im08' (`b*10, c*10+9, d, e, a*10`) |
+| 0x10f0 `WD05F9` `ThingsVtConstruct` @ 0x05f9 (708 B; EH) | `world::things_vt_construct` | the SEVEN literal arms (i = 0..6; states 0xe/6 .. 0x6e/0x66 — the EH state-cell writes ride): `g = ObjVt4(G[i]); if (g) { gInstCount += tallyHelper2(g, 0); ARM; ObjVt0(g, 3); DISARM; }` |
+| 0x10f0 `WS0995` `BuildWorldCatalog` @ 0x0995 (1270 B; EH) | `world::build_world_catalog` (+ the `snd4` SND4 marshal) | PHASE 1 (seven `FarAlloc(0x10)` + regObj + `gInstCount -= 6` arms storing G0..G6), PHASE 2 (the 'snd '/'ACTR'/03b7/'SCNE'/04c1 call run — the SND4 marshal pushes `c, name-off, name-seg, b`), THE VERSION GATE (0x27e; `!= 0xd776` → branch A [0x2106] = 0x2c with the shared-tail FLAG row 0x0d91 jmp into branch B's triple, else branch B [0x2106] = 0x3f — the ACTOR BAND'S BUILD_TAG `== 0x2c` law's writer) |
+| 0x10f0 `ZC0048` Z-trio @ 0x0048/0x011a/0x01d9 | represented — `menu_entry_init_f` family | the BYTE-IDENTITY-verified twin of ZX0048's placement (== seg-27's unit-1 block == ord-24/ord-25/ord-39's runs); one port, all five cites |
+| 0x1180 `PM0280` fns 0-2 trio twins @ 0x0000/0x002a/0x0104 (cell 0x2e24) | represented — `trio_reg55` | the BYTE-IDENTITY EH trio (ax = ord49:0x0000, bx = 0x002a/0x0104/0x01c3) riding `ord49_ctor3`'s 0x0283 registration |
+| 0x1180 `PM0280` fn3 `Ord49Ctor3` @ 0x0280 (335 B) | `world::ord49_ctor3` | trio_reg55, `New(0x14)`, the Ord2 chain (Pair/Relay/Relay/Tail) |
+| 0x1180 `PM0280` fn4 CHK @ 0x041c (42 B) · fn5 forwarder @ 0x0446 (53 B) · fn6/fn7 the 0x69-0x6c / 0x65-0x68 slot-setter farms @ 0x047b (107 B) / 0x04e6 (68 B) | GAP | header census rows (spans + the setter-farm slot ranges); the bodies unrendered |
+| 0x1180 `PM0280` fn8 `Ord49Build8` @ 0x0786 (465 B) | `world::ord49_build8` | the null→New(0xb2) arm, Ord7Add, the vt set (0x103c / 0 fx ord49:0x1034), the FOUR TextListInit34s (0x22/0x46/0x6a/0x8e), the ten word clears [0x32..0x44], the fifteen LONG stores (the -1L seeds at 0x56/0x5a/0x7a/0x7e/0x9e/0xa2), the +0x1e clear, and the tail `gInstCount += 1` on ALL paths (the alloc-fail arm returns 0 AFTER the +1) |
+| 0x1180 `PM0280` fn9 `Ord49Dtor9` @ 0x0957 (246 B) | `world::ord49_dtor9` | `gInstCount -= 1` FIRST, the vt reset, the freshobj triple Delete1 ([0]→[4]→itself — the +0x1e slot carries the port-heap handle), the FOUR EntryRelease34s in 0x8e→0x6a→0x46→0x22 order, Ord7Rel, the flag&1 Delete1 |
+| 0x1180 `PM0280` fn10 `Ord49Load10` @ 0x0a4d (1311 B) — THE LOADER | `world::ord49_load10` | the key store (0x0a66), Ord7Load, the Xfer34 chain (0xe/0x22/0x46/0x6a/0x8e — the ord34 copy lands through the host, the mock `fields` law), the Ord7Get word chain (0x32..0x3c then 0x3e..0x44), the Ord7Pair2 chain (the pairs/LONGs 0x56..0xae, the shl/shrd LONG-pack reads), the freshobj New(0x2e), the two AllocCopy rows (len+1) + CopyMem1 from [0x16]/[0x2a], the freshobj clears (8/0xc/0x18) + the field-copy block (the movsx WORD→LONG laws at +0x14/+0x10 — the loader FILLS 0x32..0x44 before copying), Ord7Tail |
+| 0x1180 `PM0280` fns 11-13 trio heads @ 0x0572/0x0644/0x0703 (cell 0x2e48) | GAP | the BYTE-IDENTITY trio-head rows (by reference to the proven render) |
+| 0x1180 `PM0280` fn14 `Ord49Rel14` @ 0x0f9c · fn15 `Ord49Find15` @ 0x0fdd | `world::{ord49_rel14, ord49_find15}` | Ord24Ins(0xc, 0, p); Ord24Find(0xc, the pointer's offset word) |
+| 0x1180 `PN1094` fns 18-20 + 22 trio twins (cell 0x2e48, reg args ax = ord49:0x104c) | represented — `trio_reg55`/the Z-trio law | the BYTE-IDENTITY trio twins (spans [0x1094,0x112a) head + the four blocks) |
+| 0x1180 `PN1094` fn23 `Ord49NodeCtor23` @ 0x12a8 (130 B) · fn24 `Ord49NodeDtor24` @ 0x132a (104 B) | `world::{ord49_node_ctor23, ord49_node_dtor24}` | `New(0x18)`, the Ord49Relay16f1 vt-stamp call, Ord9Init, the Relay1a26 pair; the dtor's Relay1a26 pair + Ord9Rel + Delete1 |
+| 0x1180 `PN1094` fn25 CHK @ 0x16f1 (24 B) | represented — `ord49_relay16f1` | the CHK span doubles as fn23's "vt-stamp" call target (the BCC CHK-stub law; the port carries the call, the stub body is the twin family's) |
+| 0x1180 `PN1094` fn26 `Ord49Throw26` @ 0x1751 (234 B; EH cell 0x2e48) — THE THROW WRAPPER | `world::ord49_throw26` | trio_reg55, StrLit1(0, 5, DGROUP 0x2e6e), the h == −1 throw path (ErrFill54 ord54:0x0f2e + Throw55 ord55:0x18c9 with the ord8:0x1bbf cell) — the render's `h` is the 0 shape stub so the arm stays dead; the 0x17c5-0x1838 Concat34/Assign34/Cmp34 chain rides the header (unrendered) |
+| 0x1180 `PN1094` fn27 `Ord49Relay27` @ 0x183b (84 B) · fn28 `Ord49Relay28` @ 0x188f (138 B) | `world::{ord49_relay27, ord49_relay28}` | the Ord45GetA/GetB pair and the double relay (Ord45GetA + Ord44Vt ord44:0x2cb2 + Ord45GetB + Ord44Vt2 ord44:0x2c81) — all on the [0x4f50]/[0x4f52] world pair (the `actor::WORLD_PAIR` datum); the [p+0x44..0x48] stores ride the header (unrendered) |
+| 0x1180 `PN1094` fn29 `Ord49Load29` @ 0x1919 (TRUE 269 B; the 116-B pointer-table residue [0x1a26,0x1a9a) rides the header) | `world::ord49_load29` | `New(0x49)`, Ord9Pair, the Relay1a26 pair, the StrCtor on [rec+8] (the ax the render's `si` rides) with the != 1 throw path (ErrFill54 + Throw55, ord8:0x19d1), the Ord12Get tail — the render's LINEAR body continues past the throw call on both arms |
+| 0x1180 `PN1094` RUN rows | documented | RUN [0x025c,0x0280) 36 B d593f239 F-class (known shared); [0x03cf,0x041c) 77 B 57e50c4a data; [0x1034,0x1094) 96 B d6395b0e = ord33@0x0c48 vtable (the `ORD49_VT_103C` stamp's RUN); [0x146e,0x150a) 156 B 436967f4 data; [0x1a26,0x1a9a) 116 B 15d662ad table |
+
+Reconciled owners: the command band's `World` (ABSORBED — the 0x100
+flat store + `FieldAddr` + `lo`/`hi` + the dispatched-slot accessors
+live here now; command.rs imports them and its 23 gates ride
+unchanged), `actor` (three additive `Obj` variants — `World37`/
+`WorldInfo`/`FreshRec` — plus the typed heap accessors; the
+`WORLD_PAIR` datum the ord44/45 relays ride; the BUILD_TAG cell alias
+the catalog gate writes), `core` (the GA0048 Z-trio twin — one source,
+two views), `textlist` (the shared ss:[0x10] Tally), `roll` (the
+ord44/45 rollers and the EH trio cells are the same seg:fn pairs the
+RollSys cites — one law, no duplication).
+
+Gates (this round's own): `tests/world.rs` 39 gates over the recording
+`WorldSys` mock — the ctor ladder (order + stamps + the corner pair +
+the staged record's three views + the 23-clone BATCH refund + the three
+apiSlot68s + the post-ShowTl flag law), the destroy ladder + the null
+arm + the flag free, the assert-cell family (0x270d/0x273f/0x2769/
+0x279a/0x27c4-0x2879/0x28a4/0x28d0), the palette switch's re-read law +
+default arm + same-band quiet, the pair ladder + the quiet arm + THE
++0x96/+0x98 ALIASING LAW (the w word IS the selected-thing LONG's high
+half — the byte store carries what a word store would corrupt), the
+screen-mapping family + the gizmo cells, FindBy95's hit/miss/zero-key,
+the imul wrap (44 × 0xffc4 = 0xf5b0), the tag dispatch (the seven run42
+globals, the doubled miss dispatch, the null-alloc reporter, the helper
+ret = the global), the invoker scalings (0x64/0x3e8/0x1388), the
+vtable-construct's seven arms + the skip, the catalog (the seven create
+arms −6 each, the 53/40-dispatch runs, both gates + the string-cell
+args 0x21a8/0x21e8/0x21f0/0x21f8), the 0xb2 builder/dtor/loader (the
+−1L seeds, the freshobj triple, the 0x8e→0x22 release order, the Xfer34
+host stores, the movsx fills), the node family + throw wrapper + the
+ord44/45 relays on the WORLD_PAIR, and the ABSORBED `World` round-trip
+(put → `world::world`/`world_ref` → cell/tbl/lo/hi/FieldAddr-wrap → the
+command farm's 41-entry DISPATCH riding the moved type).
+
+Files: `crates/hwh-logic/src/world.rs` (NEW, ~2450 ln),
+`crates/hwh-logic/src/lib.rs` (`pub mod world;`),
+`crates/hwh-logic/src/command.rs` (the World block moved out, the
+import back in), `crates/hwh-logic/src/actor.rs` (the three additive
+Obj variants + the heap accessors + the `crate::world::World` cutover),
+`crates/hwh-logic/tests/world.rs` (NEW, 39 gates),
+`crates/hwh-logic/tests/command.rs` (the moved-name import).
+Not committed (the orchestrator integrates).
+
+Workspace at landing: `cargo test --workspace --release` **831 passed /
+0 failed / 29 ignored**; clippy `--workspace --all-targets --release`
+0 warnings; `hwh-play demo.hhi --first-shot-check` **PASS** (the P1
+DISPATCH SELF-CHECK).

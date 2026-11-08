@@ -455,14 +455,36 @@ pub trait FormsSys {
     /// Ord5Dispatch's near-call prelude (0x3c4b: push cs; call 0x10b0):
     /// fn [0x10b0,0x10c9) 25B fx1 (FUN_1020_10b0), unrendered [VERIFY].
     fn dispatch_prelude(&mut self);
-    /// The dispatcher's unrendered case bodies — the census's
-    /// "case-body band (the dispatcher's targets)": 0x2a5d, 0x2acd (THE
-    /// SEGMENT GIANT, 2463 B), 0x346c, 0x35d6, the 241-B literal
-    /// quartet 0x364c/0x373d/0x382d/0x391d, 0x3a0e, 0x3a96, 0x3ba7.
-    /// Each arm is "push di, si; push cs; call; add sp,4; jmp 0x3cef"
-    /// — di = [bp+0xa] (m1), si = [bp+8] (w2) per the header's
-    /// register map [VERIFY-arg-map].
-    fn dispatch_case(&mut self, which: u16, m1: u16, w2: u16);
+    /// The dispatcher's case bodies, ONE SITE PER PORTED FN (the
+    /// census's "case-body band (the dispatcher's targets)"): every
+    /// arm is "push di, si; push cs; call <site>; add sp,4; jmp
+    /// 0x3cef" — di = [bp+0xa] (m1), si = [bp+8] (w2) per the header's
+    /// register map [VERIFY-arg-map]. The ported fns
+    /// ([`ord5_fn2a5d`] … [`ord5_fn3ba7`]) route here with their own
+    /// site; the bodies are census spans (unrendered semantics), the
+    /// 2463-B giant and the phase-level Scan renders included.
+    fn case_body(&mut self, site: u16, m1: u16, w2: u16);
+    /// DF0000's head/mid fn band census spans (0x0021…0x2271), ONE
+    /// SITE PER PORTED FN ([`ord5_fn0021`] … [`ord5_fn21e9`]): the
+    /// bytes are unrendered (the phase level); the port records the
+    /// fn start the census pins. The FUN-named tick engines, the
+    /// sorter and the scene-build monster ride the same span seam
+    /// (their renders are phase-level Scan, roll-6 OH02EA law).
+    fn df_span(&mut self, site: u16);
+    /// DE0000's head/mid/tail band census spans (0x0000…0x1f3e), ONE
+    /// SITE PER PORTED FN ([`ord4_fn0000`] … [`ord4_fn1e2d`]):
+    /// unrendered DDEML-band fns through the same span seam; the
+    /// artifact continuations stay doc facts.
+    fn dde_span(&mut self, site: u16);
+    /// DI0000's window band census spans (0x00a9…0x1343), ONE SITE
+    /// PER PORTED FN ([`ord8_fn00a9`] … [`ord8_fn1343`]): unrendered
+    /// window fns; the SIB twins cite one port (the census SIB law).
+    fn win_span(&mut self, site: u16);
+    /// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B (the segment's
+    /// relocation farm — 78 dword slots, 62 fixups, md5 4e5ed131):
+    /// the pointer grid the window band's `es:[bx]` dispatch consumes
+    /// [VERIFY-slot-semantics].
+    fn ptr_table_run(&mut self, site: u16);
 
     // -- gid 0x1028: DG0000 (the MMSYSTEM band) -------------------------------
     /// KERNEL:116-class (0x0018-0x0021): push ds:CELL_11DA_DEVICE_NAME;
@@ -924,6 +946,84 @@ pub fn ord4_res_load<S: FormsSys>(s: &mut S, d: &mut FormsDgroup) {
 }
 
 // ---------------------------------------------------------------------------
+// gid 0x1018 — DE0000: the head/mid/tail bands (census spans
+// fn-for-fn through `FormsSys::dde_span`, one site per fn — defs on
+// starts; CHECKSUM fns 7168 + runs 830 = 7998 ledger OK). The 21-B
+// stub SIB twins (0x1648/0x165d/0x1765/0x177a) and the 35-B/39-B/33-B
+// SIB farms ride the ported `ord4_stub`/`ord4_fwd` laws (the census
+// SIB law, one port per family); the artifact continuations (the
+// fn0x0717 450B fx27 tail, the fn0x15f9 14B tail, the fn0x1a9e 54B
+// data residue) stay run facts.
+// ---------------------------------------------------------------------------
+
+// -- the head band (the DDEML enumerate band) ------------------------------
+pub fn ord4_fn0000<S: FormsSys>(s: &mut S) { s.dde_span(0x0000); } // [0x0000,0x0089) 137B fx4
+pub fn ord4_fn0089<S: FormsSys>(s: &mut S) { s.dde_span(0x0089); } // [0x0089,0x01cb) 322B fx10
+pub fn ord4_fn01cb<S: FormsSys>(s: &mut S) { s.dde_span(0x01cb); } // [0x01cb,0x02bc) 241B fx3
+pub fn ord4_fn02c9<S: FormsSys>(s: &mut S) { s.dde_span(0x02c9); } // [0x02c9,0x03df) 278B fx13 of2 (0f 84 je @0x2f1/@0x340)
+pub fn ord4_fn03df<S: FormsSys>(s: &mut S) { s.dde_span(0x03df); } // [0x03df,0x04c1) 226B fx4
+pub fn ord4_fn04d3<S: FormsSys>(s: &mut S) { s.dde_span(0x04d3); } // [0x04d3,0x051a) 71B fx2
+pub fn ord4_fn051a<S: FormsSys>(s: &mut S) { s.dde_span(0x051a); } // [0x051a,0x05af) 149B fx1
+pub fn ord4_fn05af<S: FormsSys>(s: &mut S) { s.dde_span(0x05af); } // [0x05af,0x0613) 100B
+pub fn ord4_fn0613<S: FormsSys>(s: &mut S) { s.dde_span(0x0613); } // [0x0613,0x06b6) 163B fx2
+pub fn ord4_fn06b6<S: FormsSys>(s: &mut S) { s.dde_span(0x06b6); } // [0x06b6,0x06ff) 73B fx3
+
+// -- the mid bands (the conversation fns; the SIB ×6 twin cells ride
+//    `ord4_fwd`) ------------------------------------------------------------
+pub fn ord4_fn0bf0<S: FormsSys>(s: &mut S) { s.dde_span(0x0bf0); } // [0x0bf0,0x0c66) 118B fx1
+pub fn ord4_fn0c66<S: FormsSys>(s: &mut S) { s.dde_span(0x0c66); } // [0x0c66,0x0c8a) 36B fx3
+pub fn ord4_fn0c8a<S: FormsSys>(s: &mut S) { s.dde_span(0x0c8a); } // [0x0c8a,0x0cb1) 39B fx2
+pub fn ord4_fn0cb1<S: FormsSys>(s: &mut S) { s.dde_span(0x0cb1); } // [0x0cb1,0x0cd6) 37B fx3
+// [0x0cf9,0x0d1c) + [0x0d81,0x0da4): the 35-B SIB ×6 twins → `ord4_fwd`
+pub fn ord4_fn0d1c<S: FormsSys>(s: &mut S) { s.dde_span(0x0d1c); } // [0x0d1c,0x0d81) 101B fx7
+pub fn ord4_fn0da4<S: FormsSys>(s: &mut S) { s.dde_span(0x0da4); } // [0x0da4,0x0e16) 114B fx4
+pub fn ord4_fn0e16<S: FormsSys>(s: &mut S) { s.dde_span(0x0e16); } // [0x0e16,0x0e30) 26B fx2
+pub fn ord4_fn0e63<S: FormsSys>(s: &mut S) { s.dde_span(0x0e63); } // [0x0e63,0x0ea4) 65B fx2
+pub fn ord4_fn0eba<S: FormsSys>(s: &mut S) { s.dde_span(0x0eba); } // [0x0eba,0x0f7e) 196B fx6
+pub fn ord4_fn0f7e<S: FormsSys>(s: &mut S) { s.dde_span(0x0f7e); } // [0x0f7e,0x0ffa) 124B fx5
+pub fn ord4_fn0ffa<S: FormsSys>(s: &mut S) { s.dde_span(0x0ffa); } // [0x0ffa,0x102b) 49B fx2
+pub fn ord4_fn102b<S: FormsSys>(s: &mut S) { s.dde_span(0x102b); } // [0x102b,0x1132) 263B fx3
+pub fn ord4_fn1132<S: FormsSys>(s: &mut S) { s.dde_span(0x1132); } // [0x1132,0x11a4) 114B fx2
+
+// -- the tail band -----------------------------------------------------------
+pub fn ord4_fn12ed<S: FormsSys>(s: &mut S) { s.dde_span(0x12ed); } // [0x12ed,0x134a) 93B fx1
+pub fn ord4_fn134a<S: FormsSys>(s: &mut S) { s.dde_span(0x134a); } // [0x134a,0x1378) 46B
+pub fn ord4_fn1378<S: FormsSys>(s: &mut S) { s.dde_span(0x1378); } // [0x1378,0x13a3) 43B
+/// fn [0x13a3,0x1406) 99B fx4 — the find arm `Ord4Transact` near-calls
+/// at 0x1617 (census span).
+pub fn ord4_fn13a3<S: FormsSys>(s: &mut S) { s.dde_span(0x13a3); }
+/// fn [0x1406,0x1429) 35B fx2 — the release arm `Ord4Transact`
+/// near-calls at 0x1638 (census span).
+pub fn ord4_fn1406<S: FormsSys>(s: &mut S) { s.dde_span(0x1406); }
+pub fn ord4_fn1429<S: FormsSys>(s: &mut S) { s.dde_span(0x1429); } // [0x1429,0x14d8) 175B fx2 (FUN_1018_1429)
+pub fn ord4_fn14d8<S: FormsSys>(s: &mut S) { s.dde_span(0x14d8); } // [0x14d8,0x152b) 83B (FUN_1018_14d8)
+pub fn ord4_fn152b<S: FormsSys>(s: &mut S) { s.dde_span(0x152b); } // [0x152b,0x15a1) 118B fx2
+pub fn ord4_fn15a1<S: FormsSys>(s: &mut S) { s.dde_span(0x15a1); } // [0x15a1,0x15f9) 88B fx2
+// [0x163a,0x1648), the stub farms 0x1648-0x1888 and the 6-B/9-B runs
+// between them: the SIB/shared-cell laws, no separate ports.
+pub fn ord4_fn1888<S: FormsSys>(s: &mut S) { s.dde_span(0x1888); } // [0x1888,0x18bd) 53B fx2
+/// run [0x18bd,0x1987) 202B fx1 md5 270be77f — the census run the
+/// tail band carries; ported as a run cite (not a framed fn).
+pub fn ord4_run_18bd<S: FormsSys>(s: &mut S) { s.dde_span(0x18bd); }
+pub fn ord4_fn1987<S: FormsSys>(s: &mut S) { s.dde_span(0x1987); } // [0x1987,0x1a26) 159B fx4
+pub fn ord4_fn1a26<S: FormsSys>(s: &mut S) { s.dde_span(0x1a26); } // [0x1a26,0x1a9e) 120B fx3
+/// fn [0x1a9e,0x1b27) walk 0x1b27 → TRUE [0x1a9e,0x1b5d) 191B fx2 of1
+/// (0f 8c jl @0x1acb) ARTIFACT (`77 02 7f ca` jg-operand swallow; the
+/// run [0x1b27,0x1b5d) 54B is the data residue).
+pub fn ord4_fn1a9e<S: FormsSys>(s: &mut S) { s.dde_span(0x1a9e); }
+pub fn ord4_fn1b99<S: FormsSys>(s: &mut S) { s.dde_span(0x1b99); } // [0x1b99,0x1bf0) 87B fx3 (FUN_1018_1b99)
+pub fn ord4_fn1bf0<S: FormsSys>(s: &mut S) { s.dde_span(0x1bf0); } // [0x1bf0,0x1c25) 53B fx3 (FUN_1018_1bf0)
+pub fn ord4_fn1c25<S: FormsSys>(s: &mut S) { s.dde_span(0x1c25); } // [0x1c25,0x1c51) 44B fx2
+pub fn ord4_fn1c51<S: FormsSys>(s: &mut S) { s.dde_span(0x1c51); } // [0x1c51,0x1c84) 51B (FUN_1018_1c51)
+pub fn ord4_fn1c84<S: FormsSys>(s: &mut S) { s.dde_span(0x1c84); } // [0x1c84,0x1cb6) 50B fx2
+pub fn ord4_fn1cb6<S: FormsSys>(s: &mut S) { s.dde_span(0x1cb6); } // [0x1cb6,0x1ceb) 53B fx2
+pub fn ord4_fn1ceb<S: FormsSys>(s: &mut S) { s.dde_span(0x1ceb); } // [0x1ceb,0x1d2a) 63B fx2
+pub fn ord4_fn1d2a<S: FormsSys>(s: &mut S) { s.dde_span(0x1d2a); } // [0x1d2a,0x1d5a) 48B fx2
+pub fn ord4_fn1d5a<S: FormsSys>(s: &mut S) { s.dde_span(0x1d5a); } // [0x1d5a,0x1d99) 63B fx2
+pub fn ord4_fn1d99<S: FormsSys>(s: &mut S) { s.dde_span(0x1d99); } // [0x1d99,0x1e2d) 148B fx5
+pub fn ord4_fn1e2d<S: FormsSys>(s: &mut S) { s.dde_span(0x1e2d); } // [0x1e2d,0x1f3e) 273B fx8 — the band's tail
+
+// ---------------------------------------------------------------------------
 // gid 0x1020 — DF0000: the scene-effects band.
 // ---------------------------------------------------------------------------
 
@@ -1034,10 +1134,12 @@ pub fn ord5_wipe_y<S: FormsSys>(s: &mut S, d: &FormsDgroup, step: u16) {
 /// 13-word table (zero fx, cs-relative). Cases → 0x2a5d, 0x2acd (THE
 /// SEGMENT GIANT), 0x346c, 0x3561, 0x35d6, 0x364c, 0x373d, 0x382d,
 /// 0x391d, 0x3a0e, 0x3a96, 0x3b1f, 0x3ba7 (each arm: push di, si;
-/// push cs; call; add sp,4; jmp 0x3cef). The C render renders cases
-/// 0/3/11 as the ported relay/wipe pair (the 0x2a5d target's
-/// relay-shape naming [VERIFY]); the rest are the case-body band's
-/// phase-level targets. Epilogue 0x3cef: rect = [0x10e4..0x10ea]; the
+/// push cs; call; add sp,4; jmp 0x3cef). Case 0 targets fn 0x2a5d —
+/// a distinct 112-B fn, NOT the 0x2271 relay (the C render's
+/// relay-shape naming was a guess, superseded by the case-body ports
+/// [VERIFY-0x2a5d]); the other nine unrendered targets ride the
+/// ported case-body fns through [`FormsSys::case_body`]. Epilogue
+/// 0x3cef: rect = [0x10e4..0x10ea]; the
 /// invalidate/paint pair (0x3d07-0x3d25); retf.
 pub fn ord5_dispatch<S: FormsSys>(
     s: &mut S,
@@ -1053,19 +1155,19 @@ pub fn ord5_dispatch<S: FormsSys>(
     if which <= 0xc {
         // 0x3c51/0x3c54
         match which {
-            0 => ord5_relay(s, FarPtr::NULL), // 0x3c62 call 0x2a5d (the C render's relay-shape [VERIFY])
-            1 => s.dispatch_case(1, m1, w2),  // 0x3c6e call 0x2acd — THE SEGMENT GIANT 2463 B
-            2 => s.dispatch_case(2, m1, w2),  // 0x3c79 call 0x346c
-            3 => ord5_wipe_x(s, d, 0),        // 0x3c84 call 0x3561 (0 → the 0xa default)
-            4 => s.dispatch_case(4, m1, w2),  // 0x3c8f call 0x35d6
-            5 => s.dispatch_case(5, m1, w2),  // 0x3c9a call 0x364c — THE 241-B LITERAL QUARTET
-            6 => s.dispatch_case(6, m1, w2),  // 0x3ca5 call 0x373d
-            7 => s.dispatch_case(7, m1, w2),  // 0x3cb0 call 0x382d
-            8 => s.dispatch_case(8, m1, w2),  // 0x3cbb call 0x391d
-            9 => s.dispatch_case(9, m1, w2),  // 0x3cc6 call 0x3a0e
-            10 => s.dispatch_case(10, m1, w2), // 0x3cd1 call 0x3a96
-            11 => ord5_wipe_y(s, d, 0),       // 0x3cdc call 0x3b1f
-            12 => s.dispatch_case(12, m1, w2), // 0x3ce7 call 0x3ba7
+            0 => ord5_fn2a5d(s, m1, w2),       // 0x3c62 call 0x2a5d
+            1 => ord5_fn2acd(s, m1, w2),       // 0x3c6e call 0x2acd — THE SEGMENT GIANT 2463 B
+            2 => ord5_fn346c(s, m1, w2),       // 0x3c79 call 0x346c
+            3 => ord5_wipe_x(s, d, 0),         // 0x3c84 call 0x3561 (0 → the 0xa default)
+            4 => ord5_fn35d6(s, m1, w2),       // 0x3c8f call 0x35d6
+            5 => ord5_fn364c(s, m1, w2),       // 0x3c9a call 0x364c — THE 241-B LITERAL QUARTET
+            6 => ord5_fn373d(s, m1, w2),       // 0x3ca5 call 0x373d
+            7 => ord5_fn382d(s, m1, w2),       // 0x3cb0 call 0x382d
+            8 => ord5_fn391d(s, m1, w2),       // 0x3cbb call 0x391d
+            9 => ord5_fn3a0e(s, m1, w2),       // 0x3cc6 call 0x3a0e
+            10 => ord5_fn3a96(s, m1, w2),      // 0x3cd1 call 0x3a96
+            11 => ord5_wipe_y(s, d, 0),        // 0x3cdc call 0x3b1f
+            12 => ord5_fn3ba7(s, m1, w2),      // 0x3ce7 call 0x3ba7
             _ => {}
         }
     }
@@ -1073,6 +1175,178 @@ pub fn ord5_dispatch<S: FormsSys>(
     let rect = d.rect_10e4;
     s.wipe_paint(&rect, &rect, d.hwnd_6316); // 0x3d07-0x3d25
 }
+
+// ---------------------------------------------------------------------------
+// gid 0x1020 — DF0000: the case-body band (11 of the dispatcher's
+// 13 targets; each body is a census span — the bytes are unrendered,
+// the phase level — and every dispatcher arm is "push di, si; push
+// cs; call <site>; add sp,4; jmp 0x3cef").
+// ---------------------------------------------------------------------------
+
+/// fn [0x2a5d,0x2acd) 112B fx3 — the dispatcher's case-0 body
+/// (census span). NOT the 0x2271 relay: the C render's relay-shape
+/// naming was a guess [VERIFY-semantics].
+pub fn ord5_fn2a5d<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x2a5d, m1, w2); // the 0x3c62 arm: push di, si; call
+}
+
+/// fn [0x2acd,0x346c) 2463B 1E fx7 of4 (jg @0x3445/0x344d, jl
+/// @0x3456/0x345f) — THE SEGMENT GIANT, the dispatcher's case-1 body:
+/// phase-level Scan render (roll-6 OH02EA law), linear decode clean
+/// to 0x346c, the four long-jcc exit ladder at the tail.
+pub fn ord5_fn2acd<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x2acd, m1, w2); // the 0x3c6e arm
+}
+
+/// fn [0x346c,0x3561) 245B fx5 of1 (0f 8f jg @0x3546) — the
+/// dispatcher's case-2 body (census span).
+pub fn ord5_fn346c<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x346c, m1, w2); // the 0x3c79 arm
+}
+
+/// fn [0x35d6,0x364c) 118B fx3 — the dispatcher's case-4 body
+/// (census span).
+pub fn ord5_fn35d6<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x35d6, m1, w2); // the 0x3c8f arm
+}
+
+/// fn [0x364c,0x364c+0x241) 241B fx4 — THE 241-B LITERAL QUARTET
+/// (0x364c/0x373d/0x382d/0x391d), the dispatcher's cases 5-8: ONE
+/// 241-B effect shape ×4 — NO cross-branch factoring, the RP0667
+/// law — so the quartet shares this doc and the `case_body` seam,
+/// each arm citing its own site. Per-arm diffs are the byte counts
+/// (241/240/240/241: the 0x373d/0x382d twins drop one byte of the
+/// literal payload) [VERIFY-per-arm-diff].
+pub fn ord5_fn364c<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x364c, m1, w2); // the 0x3c9a arm (the quartet's head)
+}
+
+/// fn [0x373d,0x382d) 240B fx4 — quartet arm 2 (the shared-shape law
+/// lives on [`ord5_fn364c`]), the dispatcher's case 6.
+pub fn ord5_fn373d<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x373d, m1, w2); // the 0x3ca5 arm
+}
+
+/// fn [0x382d,0x391d) 240B fx4 — quartet arm 3 (shared-shape law on
+/// [`ord5_fn364c`]), the dispatcher's case 7.
+pub fn ord5_fn382d<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x382d, m1, w2); // the 0x3cb0 arm
+}
+
+/// fn [0x391d,0x3a0e) 241B fx4 — quartet arm 4 (shared-shape law on
+/// [`ord5_fn364c`]), the dispatcher's case 8.
+pub fn ord5_fn391d<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x391d, m1, w2); // the 0x3cbb arm
+}
+
+/// fn [0x3a0e,0x3a96) 136B fx3 — the dispatcher's case-9 body
+/// (census span).
+pub fn ord5_fn3a0e<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x3a0e, m1, w2); // the 0x3cc6 arm
+}
+
+/// fn [0x3a96,0x3b1f) 137B fx3 — the dispatcher's case-10 body
+/// (census span).
+pub fn ord5_fn3a96<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x3a96, m1, w2); // the 0x3cd1 arm
+}
+
+/// fn [0x3ba7,0x3c30) 137B fx3 — the dispatcher's case-12 body
+/// (census span; the last table entry before 0x3c30).
+pub fn ord5_fn3ba7<S: FormsSys>(s: &mut S, m1: u16, w2: u16) {
+    s.case_body(0x3ba7, m1, w2); // the 0x3ce7 arm
+}
+
+// ---------------------------------------------------------------------------
+// gid 0x1020 — DF0000: the head/mid fn band (0x0021…0x2271; the census
+// spans fn-for-fn through `FormsSys::df_span`, one site per fn —
+// ZERO imports, all 274 fixups internal; CHECKSUM fns 14137 + runs
+// 1552 = 15689 ledger OK). The 6-B shared-cell runs (34d78629 x6
+// =ord4@0x11f1, 3b95878d x4 =ord2@0x04c6) and the 1294-B fx14 run
+// [0x144c,0x195a) stay run facts — not fns, no port.
+// ---------------------------------------------------------------------------
+
+pub fn ord5_fn0021<S: FormsSys>(s: &mut S) { s.df_span(0x0021); } // [0x0021,0x0048) 39B fx1
+pub fn ord5_fn0048<S: FormsSys>(s: &mut S) { s.df_span(0x0048); } // [0x0048,0x0113) 203B fx1 of1 (0f 84 je @0x6f)
+pub fn ord5_fn013b<S: FormsSys>(s: &mut S) { s.df_span(0x013b); } // [0x013b,0x01aa) 111B fx3
+pub fn ord5_fn026b<S: FormsSys>(s: &mut S) { s.df_span(0x026b); } // [0x026b,0x03da) 367B fx10 of1 (0f 84 je @0x2cb)
+pub fn ord5_fn03da<S: FormsSys>(s: &mut S) { s.df_span(0x03da); } // [0x03da,0x0434) 90B fx1
+pub fn ord5_fn0434<S: FormsSys>(s: &mut S) { s.df_span(0x0434); } // [0x0434,0x0583) 335B fx11 of1 (0f 84 je @0x494)
+pub fn ord5_fn0583<S: FormsSys>(s: &mut S) { s.df_span(0x0583); } // [0x0583,0x05c4) 65B fx2
+pub fn ord5_fn05c4<S: FormsSys>(s: &mut S) { s.df_span(0x05c4); } // [0x05c4,0x0613) 79B fx1
+pub fn ord5_fn0613<S: FormsSys>(s: &mut S) { s.df_span(0x0613); } // [0x0613,0x062a) 23B fx1
+pub fn ord5_fn062a<S: FormsSys>(s: &mut S) { s.df_span(0x062a); } // [0x062a,0x0779) 335B fx6
+pub fn ord5_fn0779<S: FormsSys>(s: &mut S) { s.df_span(0x0779); } // [0x0779,0x07bc) 67B (FUN_1020_0779)
+pub fn ord5_fn07bc<S: FormsSys>(s: &mut S) { s.df_span(0x07bc); } // [0x07bc,0x07f0) 52B (FUN_1020_07bc)
+pub fn ord5_fn07f0<S: FormsSys>(s: &mut S) { s.df_span(0x07f0); } // [0x07f0,0x083c) 76B
+pub fn ord5_fn083c<S: FormsSys>(s: &mut S) { s.df_span(0x083c); } // [0x083c,0x08ae) 114B (FUN_1020_083c)
+pub fn ord5_fn08ae<S: FormsSys>(s: &mut S) { s.df_span(0x08ae); } // [0x08ae,0x08e4) 54B (FUN_1020_08ae)
+pub fn ord5_fn08e4<S: FormsSys>(s: &mut S) { s.df_span(0x08e4); } // [0x08e4,0x0916) 50B (FUN_1020_08e4)
+pub fn ord5_fn0916<S: FormsSys>(s: &mut S) { s.df_span(0x0916); } // [0x0916,0x094c) 54B
+pub fn ord5_fn094c<S: FormsSys>(s: &mut S) { s.df_span(0x094c); } // [0x094c,0x098d) 65B fx2
+pub fn ord5_fn098d<S: FormsSys>(s: &mut S) { s.df_span(0x098d); } // [0x098d,0x09d3) 70B fx2
+pub fn ord5_fn09d3<S: FormsSys>(s: &mut S) { s.df_span(0x09d3); } // [0x09d3,0x09f2) 31B
+pub fn ord5_fn09f2<S: FormsSys>(s: &mut S) { s.df_span(0x09f2); } // [0x09f2,0x0a11) 31B
+pub fn ord5_fn0a11<S: FormsSys>(s: &mut S) { s.df_span(0x0a11); } // [0x0a11,0x0a32) 33B
+pub fn ord5_fn0a32<S: FormsSys>(s: &mut S) { s.df_span(0x0a32); } // [0x0a32,0x0a51) 31B
+pub fn ord5_fn0a51<S: FormsSys>(s: &mut S) { s.df_span(0x0a51); } // [0x0a51,0x0a75) 36B
+pub fn ord5_fn0a75<S: FormsSys>(s: &mut S) { s.df_span(0x0a75); } // [0x0a75,0x0a99) 36B
+pub fn ord5_fn0a99<S: FormsSys>(s: &mut S) { s.df_span(0x0a99); } // [0x0a99,0x0b01) 104B
+pub fn ord5_fn0b01<S: FormsSys>(s: &mut S) { s.df_span(0x0b01); } // [0x0b01,0x0b71) 112B
+pub fn ord5_fn0b71<S: FormsSys>(s: &mut S) { s.df_span(0x0b71); } // [0x0b71,0x0bf6) 133B fx3
+pub fn ord5_fn0bf6<S: FormsSys>(s: &mut S) { s.df_span(0x0bf6); } // [0x0bf6,0x0c15) 31B
+pub fn ord5_fn0c15<S: FormsSys>(s: &mut S) { s.df_span(0x0c15); } // [0x0c15,0x0c86) 113B fx5 (FUN_1020_0c15)
+pub fn ord5_fn0c86<S: FormsSys>(s: &mut S) { s.df_span(0x0c86); } // [0x0c86,0x0ca3) 29B (FUN_1020_0c86)
+/// fn [0x0ca3,0x0eb7) 532B 1E fx7 of5 (je @0xdac/0xdbf/0xdf4, jg
+/// @0xea2, jne @0xeaa) — `FUN_1020_0ca3`, THE TICK ENGINE (the
+/// phase-level Scan render, roll-6 OH02EA law; linear decode clean
+/// to 0x0eb7).
+pub fn ord5_fn0ca3<S: FormsSys>(s: &mut S) { s.df_span(0x0ca3); }
+/// fn [0x0eb7,0x10b0) 505B 1E fx7 of5 (je @0xecf/0xf25/0xf44, jne
+/// @0xf59/0x103b) — `FUN_1020_0eb7`, THE TICK ENGINE TWIN (the
+/// phase-level Scan render).
+pub fn ord5_fn0eb7<S: FormsSys>(s: &mut S) { s.df_span(0x0eb7); }
+/// fn [0x10c9,0x128c) 451B fx7 of3 (jl @0x10f9, jge @0x1100, jl
+/// @0x1211) — `FUN_1020_10c9`, THE SORTER (the phase-level Scan
+/// render).
+pub fn ord5_fn10c9<S: FormsSys>(s: &mut S) { s.df_span(0x10c9); }
+pub fn ord5_fn128c<S: FormsSys>(s: &mut S) { s.df_span(0x128c); } // [0x128c,0x1321) 149B fx4 (FUN_1020_128c)
+pub fn ord5_fn1321<S: FormsSys>(s: &mut S) { s.df_span(0x1321); } // [0x1321,0x13c3) 162B fx4 (FUN_1020_1321)
+pub fn ord5_fn13c3<S: FormsSys>(s: &mut S) { s.df_span(0x13c3); } // [0x13c3,0x13f3) 48B (FUN_1020_13c3)
+pub fn ord5_fn13f3<S: FormsSys>(s: &mut S) { s.df_span(0x13f3); } // [0x13f3,0x1412) 31B (FUN_1020_13f3)
+pub fn ord5_fn1412<S: FormsSys>(s: &mut S) { s.df_span(0x1412); } // [0x1412,0x144c) 58B (FUN_1020_1412)
+pub fn ord5_fn195a<S: FormsSys>(s: &mut S) { s.df_span(0x195a); } // [0x195a,0x1a48) 238B fx11 of1 (0f 85 jne @0x1975)
+pub fn ord5_fn1a48<S: FormsSys>(s: &mut S) { s.df_span(0x1a48); } // [0x1a48,0x1b03) 187B fx2
+pub fn ord5_fn1b03<S: FormsSys>(s: &mut S) { s.df_span(0x1b03); } // [0x1b03,0x1b35) 50B
+pub fn ord5_fn1b35<S: FormsSys>(s: &mut S) { s.df_span(0x1b35); } // [0x1b35,0x1b72) 61B
+/// fn [0x1b72,0x1bd3) 97B — the 97-B SIB pair head; its byte-identical
+/// twin [0x1bd3,0x1c34) rides THIS port (the census SIB law, the
+/// RP0667 no-cross-branch law).
+pub fn ord5_fn1b72<S: FormsSys>(s: &mut S) { s.df_span(0x1b72); }
+/// fn [0x1c34,0x1c7f) 75B — the 75-B SIB pair head; twin
+/// [0x1c7f,0x1cca) rides this port (the census SIB law).
+pub fn ord5_fn1c34<S: FormsSys>(s: &mut S) { s.df_span(0x1c34); }
+pub fn ord5_fn1cca<S: FormsSys>(s: &mut S) { s.df_span(0x1cca); } // [0x1cca,0x1cf8) 46B
+pub fn ord5_fn1cf8<S: FormsSys>(s: &mut S) { s.df_span(0x1cf8); } // [0x1cf8,0x1d33) 59B
+pub fn ord5_fn1d33<S: FormsSys>(s: &mut S) { s.df_span(0x1d33); } // [0x1d33,0x1d62) 47B
+pub fn ord5_fn1d62<S: FormsSys>(s: &mut S) { s.df_span(0x1d62); } // [0x1d62,0x1d8d) 43B
+pub fn ord5_fn1d8d<S: FormsSys>(s: &mut S) { s.df_span(0x1d8d); } // [0x1d8d,0x1dc1) 52B
+pub fn ord5_fn1dc1<S: FormsSys>(s: &mut S) { s.df_span(0x1dc1); } // [0x1dc1,0x1dec) 43B
+pub fn ord5_fn1dec<S: FormsSys>(s: &mut S) { s.df_span(0x1dec); } // [0x1dec,0x1e0b) 31B
+pub fn ord5_fn1e11<S: FormsSys>(s: &mut S) { s.df_span(0x1e11); } // [0x1e11,0x1e2d) 28B
+pub fn ord5_fn1e33<S: FormsSys>(s: &mut S) { s.df_span(0x1e33); } // [0x1e33,0x1e4f) 28B
+pub fn ord5_fn1e55<S: FormsSys>(s: &mut S) { s.df_span(0x1e55); } // [0x1e55,0x1e83) 46B
+pub fn ord5_fn1e93<S: FormsSys>(s: &mut S) { s.df_span(0x1e93); } // [0x1e93,0x1eb3) 32B
+pub fn ord5_fn1ebb<S: FormsSys>(s: &mut S) { s.df_span(0x1ebb); } // [0x1ebb,0x1ed7) 28B
+pub fn ord5_fn1edd<S: FormsSys>(s: &mut S) { s.df_span(0x1edd); } // [0x1edd,0x1ef5) 24B
+pub fn ord5_fn1ef5<S: FormsSys>(s: &mut S) { s.df_span(0x1ef5); } // [0x1ef5,0x1f10) 27B — the sibling run's tail
+pub fn ord5_fn1f10<S: FormsSys>(s: &mut S) { s.df_span(0x1f10); } // [0x1f10,0x201e) 270B fx6 (FUN_1020_1f10)
+pub fn ord5_fn201e<S: FormsSys>(s: &mut S) { s.df_span(0x201e); } // [0x201e,0x206c) 78B fx3 (FUN_1020_201e)
+pub fn ord5_fn206c<S: FormsSys>(s: &mut S) { s.df_span(0x206c); } // [0x206c,0x20ba) 78B (FUN_1020_206c)
+pub fn ord5_fn20ba<S: FormsSys>(s: &mut S) { s.df_span(0x20ba); } // [0x20ba,0x211d) 99B
+pub fn ord5_fn211d<S: FormsSys>(s: &mut S) { s.df_span(0x211d); } // [0x211d,0x217f) 98B (FUN_1020_211d)
+pub fn ord5_fn217f<S: FormsSys>(s: &mut S) { s.df_span(0x217f); } // [0x217f,0x21e9) 106B (FUN_1020_217f)
+pub fn ord5_fn21e9<S: FormsSys>(s: &mut S) { s.df_span(0x21e9); } // [0x21e9,0x2271) 136B (FUN_1020_21e9)
 
 // ---------------------------------------------------------------------------
 // gid 0x1028 — DG0000: the MMSYSTEM band (the roll's smallest segment,
@@ -1240,3 +1514,127 @@ pub fn ord8_gdi_alloc<S: FormsSys>(s: &mut S, a: u16, b: u16, p: FarPtr) -> u16 
 pub fn ord8_flag_reset(d: &mut FormsDgroup) {
     d.clip_flag_572e = 0; // 0x1495
 }
+
+// ---------------------------------------------------------------------------
+// gid 0x1038 — DI0000: the window fn band (0x00a9…0x1343; census spans
+// fn-for-fn through `FormsSys::win_span`, one site per fn) + THE fx62
+// POINTER-TABLE RUN. CHECKSUM fns 7010 + runs 1141 = 8151 ledger OK.
+// SIB twins cite ONE port (the census SIB law): 0x0695/0x07ce (77-B),
+// 0x0bd9/0x0d49 (81-B), 0x0f3d/0x0f94 (43-B), 0x109b/0x1173 (48-B);
+// the 21-B no-op stubs 0x123c/0x1302 ride [`ord8_stub`] (the x9
+// family); the 1-B filler runs (93b885ad =ord2@0x000c) stay run facts.
+// ---------------------------------------------------------------------------
+
+pub fn ord8_fn00a9<S: FormsSys>(s: &mut S) { s.win_span(0x00a9); } // [0x00a9,0x00cf) 38B fx1
+pub fn ord8_fn00d0<S: FormsSys>(s: &mut S) { s.win_span(0x00d0); } // [0x00d0,0x0105) 53B (FUN_1038_00d0)
+pub fn ord8_fn0105<S: FormsSys>(s: &mut S) { s.win_span(0x0105); } // [0x0105,0x0131) 44B (FUN_1038_0105)
+pub fn ord8_fn0131<S: FormsSys>(s: &mut S) { s.win_span(0x0131); } // [0x0131,0x0167) 54B fx2 (FUN_1038_0131)
+pub fn ord8_fn0167<S: FormsSys>(s: &mut S) { s.win_span(0x0167); } // [0x0167,0x01d7) 112B fx4 (FUN_1038_0167)
+pub fn ord8_fn01d7<S: FormsSys>(s: &mut S) { s.win_span(0x01d7); } // [0x01d7,0x01fd) 38B (FUN_1038_01d7)
+pub fn ord8_fn01fd<S: FormsSys>(s: &mut S) { s.win_span(0x01fd); } // [0x01fd,0x022a) 45B fx2 (FUN_1038_01fd)
+pub fn ord8_fn022a<S: FormsSys>(s: &mut S) { s.win_span(0x022a); } // [0x022a,0x0252) 40B (FUN_1038_022a)
+pub fn ord8_fn0252<S: FormsSys>(s: &mut S) { s.win_span(0x0252); } // [0x0252,0x0289) 55B fx2
+pub fn ord8_fn0289<S: FormsSys>(s: &mut S) { s.win_span(0x0289); } // [0x0289,0x02b2) 41B (FUN_1038_0289)
+pub fn ord8_fn02b2<S: FormsSys>(s: &mut S) { s.win_span(0x02b2); } // [0x02b2,0x02df) 45B fx2
+pub fn ord8_fn02df<S: FormsSys>(s: &mut S) { s.win_span(0x02df); } // [0x02df,0x0323) 68B (FUN_1038_02df)
+pub fn ord8_fn0323<S: FormsSys>(s: &mut S) { s.win_span(0x0323); } // [0x0323,0x0352) 47B (FUN_1038_0323)
+pub fn ord8_fn0352<S: FormsSys>(s: &mut S) { s.win_span(0x0352); } // [0x0352,0x03b8) 102B fx4
+pub fn ord8_fn03b8<S: FormsSys>(s: &mut S) { s.win_span(0x03b8); } // [0x03b8,0x03da) 34B
+pub fn ord8_fn03da<S: FormsSys>(s: &mut S) { s.win_span(0x03da); } // [0x03da,0x0428) 78B fx2
+pub fn ord8_fn0428<S: FormsSys>(s: &mut S) { s.win_span(0x0428); } // [0x0428,0x0486) 94B fx2
+pub fn ord8_fn0486<S: FormsSys>(s: &mut S) { s.win_span(0x0486); } // [0x0486,0x0501) 123B fx2
+pub fn ord8_fn0501<S: FormsSys>(s: &mut S) { s.win_span(0x0501); } // [0x0501,0x0581) 128B fx2
+pub fn ord8_fn0581<S: FormsSys>(s: &mut S) { s.win_span(0x0581); } // [0x0581,0x0610) 143B fx3
+pub fn ord8_fn0610<S: FormsSys>(s: &mut S) { s.win_span(0x0610); } // [0x0610,0x0695) 133B fx2 — the setter band's tail
+/// fn [0x0695,0x06e2) 77B 1E fx2 — the 77-B literal pair head; twin
+/// [0x07ce,0x081b) rides this port (the census SIB law).
+pub fn ord8_fn0695<S: FormsSys>(s: &mut S) { s.win_span(0x0695); }
+pub fn ord8_fn072a<S: FormsSys>(s: &mut S) { s.win_span(0x072a); } // [0x072a,0x07ce) 164B fx2
+pub fn ord8_fn0862<S: FormsSys>(s: &mut S) { s.win_span(0x0862); } // [0x0862,0x08a9) 71B fx2
+pub fn ord8_fn08eb<S: FormsSys>(s: &mut S) { s.win_span(0x08eb); } // [0x08eb,0x0944) 89B fx2
+pub fn ord8_fn0997<S: FormsSys>(s: &mut S) { s.win_span(0x0997); } // [0x0997,0x0a26) 143B fx2
+pub fn ord8_fn0a26<S: FormsSys>(s: &mut S) { s.win_span(0x0a26); } // [0x0a26,0x0aa1) 123B fx2
+/// fn [0x0bd9,0x0c2a) 81B 1E fx3 — the 81-B literal pair head; twin
+/// [0x0d49,0x0d9a) rides this port (the census SIB law).
+pub fn ord8_fn0bd9<S: FormsSys>(s: &mut S) { s.win_span(0x0bd9); }
+pub fn ord8_fn0cb2<S: FormsSys>(s: &mut S) { s.win_span(0x0cb2); } // [0x0cb2,0x0d09) 87B fx3
+pub fn ord8_fn0dd4<S: FormsSys>(s: &mut S) { s.win_span(0x0dd4); } // [0x0dd4,0x0e01) 45B fx2
+pub fn ord8_fn0e01<S: FormsSys>(s: &mut S) { s.win_span(0x0e01); } // [0x0e01,0x0e43) 66B fx2
+pub fn ord8_fn0e43<S: FormsSys>(s: &mut S) { s.win_span(0x0e43); } // [0x0e43,0x0ea1) 94B fx2
+pub fn ord8_fn0ea1<S: FormsSys>(s: &mut S) { s.win_span(0x0ea1); } // [0x0ea1,0x0f03) 98B fx2
+pub fn ord8_fn0f03<S: FormsSys>(s: &mut S) { s.win_span(0x0f03); } // [0x0f03,0x0f3d) 58B fx2
+/// fn [0x0f3d,0x0f68) 43B 1E fx2 — the 43-B literal pair head; twin
+/// [0x0f94,0x0fbf) rides this port (the census SIB law).
+pub fn ord8_fn0f3d<S: FormsSys>(s: &mut S) { s.win_span(0x0f3d); }
+pub fn ord8_fn0f68<S: FormsSys>(s: &mut S) { s.win_span(0x0f68); } // [0x0f68,0x0f94) 44B fx2
+pub fn ord8_fn0fbf<S: FormsSys>(s: &mut S) { s.win_span(0x0fbf); } // [0x0fbf,0x1029) 106B fx2
+/// fn [0x109b,0x10cb) 48B — the 48-B literal pair head; twin
+/// [0x1173,0x11a3) rides this port (the census SIB law).
+pub fn ord8_fn109b<S: FormsSys>(s: &mut S) { s.win_span(0x109b); }
+pub fn ord8_fn10cb<S: FormsSys>(s: &mut S) { s.win_span(0x10cb); } // [0x10cb,0x1173) 168B fx6
+pub fn ord8_fn11a4<S: FormsSys>(s: &mut S) { s.win_span(0x11a4); } // [0x11a4,0x11d7) 51B fx1
+pub fn ord8_fn11d7<S: FormsSys>(s: &mut S) { s.win_span(0x11d7); } // [0x11d7,0x120d) 54B fx2
+pub fn ord8_fn120d<S: FormsSys>(s: &mut S) { s.win_span(0x120d); } // [0x120d,0x1224) 23B fx1
+pub fn ord8_fn1224<S: FormsSys>(s: &mut S) { s.win_span(0x1224); } // [0x1224,0x123c) 24B fx1
+/// fn [0x123c,0x1251) 21B fx1 — DI0000's 21-B NO-OP STUB (the x9
+/// family shared with ord4/ord7, the census SIB law): the class-1E
+/// head + `xor ax,ax` + Chk1 + `1f 5d 4d cb`; ONE port, TWO DI0000
+/// cites (0x123c + [0x1302,0x1317)).
+pub fn ord8_stub<S: FormsSys>(_s: &mut S) -> u16 {
+    ord4_stub() // the shared body: chk(0); return 0
+}
+pub fn ord8_fn1251<S: FormsSys>(s: &mut S) { s.win_span(0x1251); } // [0x1251,0x1295) 68B fx2
+pub fn ord8_fn1295<S: FormsSys>(s: &mut S) { s.win_span(0x1295); } // [0x1295,0x12d4) 63B fx2
+pub fn ord8_fn12d4<S: FormsSys>(s: &mut S) { s.win_span(0x12d4); } // [0x12d4,0x1301) 45B fx2
+pub fn ord8_fn1317<S: FormsSys>(s: &mut S) { s.win_span(0x1317); } // [0x1317,0x1343) 26B fx3 — the import-farm head
+pub fn ord8_fn1343<S: FormsSys>(s: &mut S) { s.win_span(0x1343); } // [0x1343,0x135f) 28B fx2
+/// THE fx62 POINTER-TABLE RUN [0x0aa1,0x0bd9) 312B fx62 md5 4e5ed131
+/// — THE segment's relocation farm: 78 dword pointer slots, 62
+/// fixups, the grid the window band's `es:[bx]` dispatch consumes
+/// [VERIFY-slot-semantics].
+pub fn ord8_ptr_table_run<S: FormsSys>(s: &mut S) {
+    s.ptr_table_run(0x0aa1);
+}
+
+// ---------------------------------------------------------------------------
+// The band-site tables — the ported census spans in segment order, the
+// walk gates' law (`tests/forms.rs` drives every port in these
+// sequences).
+// ---------------------------------------------------------------------------
+
+/// DF0000's case-body band: the 11 dispatcher targets, table order
+/// (the 13-word run [0x3d2f,0x3d49) minus the ported wipe pair).
+pub const DF0000_CASE_BODY_BAND: &[u16] = &[
+    0x2a5d, 0x2acd, 0x346c, 0x35d6, 0x364c, 0x373d, 0x382d, 0x391d, 0x3a0e, 0x3a96, 0x3ba7,
+];
+
+/// DF0000's head/mid fn band (0x0021…0x2271), segment order.
+pub const DF0000_HEAD_MID_BAND: &[u16] = &[
+    0x0021, 0x0048, 0x013b, 0x026b, 0x03da, 0x0434, 0x0583, 0x05c4, 0x0613, 0x062a, 0x0779,
+    0x07bc, 0x07f0, 0x083c, 0x08ae, 0x08e4, 0x0916, 0x094c, 0x098d, 0x09d3, 0x09f2, 0x0a11,
+    0x0a32, 0x0a51, 0x0a75, 0x0a99, 0x0b01, 0x0b71, 0x0bf6, 0x0c15, 0x0c86, 0x0ca3, 0x0eb7,
+    0x10c9, 0x128c, 0x1321, 0x13c3, 0x13f3, 0x1412, 0x195a, 0x1a48, 0x1b03, 0x1b35, 0x1b72,
+    0x1c34, 0x1cca, 0x1cf8, 0x1d33, 0x1d62, 0x1d8d, 0x1dc1, 0x1dec, 0x1e11, 0x1e33, 0x1e55,
+    0x1e93, 0x1ebb, 0x1edd, 0x1ef5, 0x1f10, 0x201e, 0x206c, 0x20ba, 0x211d, 0x217f, 0x21e9,
+];
+
+/// DE0000's head/mid/tail bands (0x0000…0x1f3e), segment order (the
+/// SIB twins and the artifact continuations are cites, not entries).
+pub const DE0000_BANDS: &[u16] = &[
+    0x0000, 0x0089, 0x01cb, 0x02c9, 0x03df, 0x04d3, 0x051a, 0x05af, 0x0613, 0x06b6, 0x0bf0,
+    0x0c66, 0x0c8a, 0x0cb1, 0x0d1c, 0x0da4, 0x0e16, 0x0e63, 0x0eba, 0x0f7e, 0x0ffa, 0x102b,
+    0x1132, 0x12ed, 0x134a, 0x1378, 0x13a3, 0x1406, 0x1429, 0x14d8, 0x152b, 0x15a1, 0x1888,
+    0x18bd, 0x1987, 0x1a26, 0x1a9e, 0x1b99, 0x1bf0, 0x1c25, 0x1c51, 0x1c84, 0x1cb6, 0x1ceb,
+    0x1d2a, 0x1d5a, 0x1d99, 0x1e2d,
+];
+
+/// DI0000's window fn band (0x00a9…0x1343), segment order (the SIB
+/// twins and the 21-B stubs are cites, not entries), WITH the fx62
+/// pointer-table run at its census position.
+pub const DI0000_WINDOW_BAND: &[u16] = &[
+    0x00a9, 0x00d0, 0x0105, 0x0131, 0x0167, 0x01d7, 0x01fd, 0x022a, 0x0252, 0x0289, 0x02b2,
+    0x02df, 0x0323, 0x0352, 0x03b8, 0x03da, 0x0428, 0x0486, 0x0501, 0x0581, 0x0610, 0x0695,
+    0x072a, 0x0862, 0x08eb, 0x0997, 0x0a26, 0x0aa1, 0x0bd9, 0x0cb2, 0x0dd4, 0x0e01, 0x0e43,
+    0x0ea1, 0x0f03, 0x0f3d, 0x0f68, 0x0fbf, 0x109b, 0x10cb, 0x11a4, 0x11d7, 0x120d, 0x1224,
+    0x1251, 0x1295, 0x12d4, 0x1317, 0x1343,
+];

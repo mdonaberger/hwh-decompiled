@@ -16,6 +16,9 @@
 
 use hwh_logic::actor::{Far, FarPtr, Heap, Obj};
 use hwh_logic::command::*;
+// The 0x100 world object + its accessors ABSORBED into `world.rs`
+// (round 66) — the gates ride the imported view.
+use hwh_logic::world::{world, world_ref, FieldAddr, CELL_BASE, WORLD_SIZE, WORLD_VT};
 use hwh_logic::textlist::Tally;
 use std::collections::BTreeMap;
 

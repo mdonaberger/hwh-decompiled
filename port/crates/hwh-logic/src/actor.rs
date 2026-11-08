@@ -278,8 +278,18 @@ pub enum Obj {
     /// band 0x10d0: the 0x20 Z-unit pose record (GD10A4 FarAlloc 0x20).
     PoseRec(Box<crate::core::PoseRec>),
     /// band 0x1188 (command.rs, wave 3): the 0x100 world object
-    /// (PP0334 fn3 `New(0x100)` — the command band's composite).
-    World(Box<crate::command::World>),
+    /// (PP0334 fn3 `New(0x100)` — the command band's composite; the
+    /// type rides `world.rs` since the round-66 absorption).
+    World(Box<crate::world::World>),
+    /// band 0x1120 (world.rs, wave 3): the 0xa6 ord37 world object
+    /// (LE0280 fn6 `FarAlloc(0xa6)`).
+    World37(Box<crate::world::World37>),
+    /// band 0x1180 (world.rs, wave 3): the 0xb2 world-info record
+    /// (PM0280 fn8 `New(0xb2)`).
+    WorldInfo(Box<crate::world::WorldInfo>),
+    /// band 0x1180 (world.rs, wave 3): the 0x2e freshobj (PM0280 fn10
+    /// load10's `New(0x2e)`).
+    FreshRec(Box<crate::world::FreshRec>),
     /// A raw allocation awaiting its ctor (the C's uninitialized
     /// FarAlloc block).
     Raw { cb: u16 },
@@ -351,16 +361,61 @@ impl Heap {
     }
 
     /// The 0x100 world object (the command band's composite).
-    pub fn world(&self, p: Far) -> Option<&crate::command::World> {
+    pub fn world(&self, p: Far) -> Option<&crate::world::World> {
         match self.get(p)? {
             Obj::World(w) => Some(w),
             _ => None,
         }
     }
 
-    pub fn world_mut(&mut self, p: Far) -> Option<&mut crate::command::World> {
+    pub fn world_mut(&mut self, p: Far) -> Option<&mut crate::world::World> {
         match self.get_mut(p)? {
             Obj::World(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0xa6 ord37 world object (world.rs, band 0x1120).
+    pub fn world37(&self, p: Far) -> Option<&crate::world::World37> {
+        match self.get(p)? {
+            Obj::World37(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn world37_mut(&mut self, p: Far) -> Option<&mut crate::world::World37> {
+        match self.get_mut(p)? {
+            Obj::World37(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0xb2 world-info record (world.rs, band 0x1180).
+    pub fn world_info(&self, p: Far) -> Option<&crate::world::WorldInfo> {
+        match self.get(p)? {
+            Obj::WorldInfo(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn world_info_mut(&mut self, p: Far) -> Option<&mut crate::world::WorldInfo> {
+        match self.get_mut(p)? {
+            Obj::WorldInfo(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    /// The 0x2e freshobj (world.rs, band 0x1180).
+    pub fn fresh_rec(&self, p: Far) -> Option<&crate::world::FreshRec> {
+        match self.get(p)? {
+            Obj::FreshRec(w) => Some(w),
+            _ => None,
+        }
+    }
+
+    pub fn fresh_rec_mut(&mut self, p: Far) -> Option<&mut crate::world::FreshRec> {
+        match self.get_mut(p)? {
+            Obj::FreshRec(w) => Some(w),
             _ => None,
         }
     }

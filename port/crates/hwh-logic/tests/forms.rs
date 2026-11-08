@@ -155,8 +155,20 @@ impl FormsSys for Host {
     fn dispatch_prelude(&mut self) {
         self.ops.push("dispatch_prelude".into());
     }
-    fn dispatch_case(&mut self, which: u16, m1: u16, w2: u16) {
-        self.ops.push(format!("dispatch_case:{which}:{m1}:{w2}"));
+    fn case_body(&mut self, site: u16, m1: u16, w2: u16) {
+        self.ops.push(format!("case_body:{site:04x}:{m1}:{w2}"));
+    }
+    fn df_span(&mut self, site: u16) {
+        self.ops.push(format!("df_span:{site:04x}"));
+    }
+    fn dde_span(&mut self, site: u16) {
+        self.ops.push(format!("dde_span:{site:04x}"));
+    }
+    fn win_span(&mut self, site: u16) {
+        self.ops.push(format!("win_span:{site:04x}"));
+    }
+    fn ptr_table_run(&mut self, site: u16) {
+        self.ops.push(format!("ptr_table:{site:04x}"));
     }
     fn mci_get_device_id(&mut self, name_cell: u16) -> u16 {
         self.ops.push(format!("mci_get_device_id:{name_cell:04x}"));
@@ -855,12 +867,31 @@ fn ord5_wipe_y_marches_the_eight_word_rect() {
     assert!(h.paints.is_empty(), "the 0x3b99 rect[4] > 0 gate");
 }
 
+/// The case-body band index for a dispatcher `which` (cases 3/11 are
+/// the wipe pair, off-table).
+fn case_idx(which: u16) -> usize {
+    // The table slot per arm (cases 3/11 are the wipe pair, off-table).
+    match which {
+        1 => 1,
+        2 => 2,
+        4 => 3,
+        5 => 4,
+        6 => 5,
+        7 => 6,
+        8 => 7,
+        9 => 8,
+        10 => 9,
+        12 => 10,
+        _ => unreachable!("case {which} is the relay/wipe/skip arm"),
+    }
+}
+
 #[test]
 fn ord5_dispatch_walks_the_13_case_tab_order() {
     // The cs-jump table (the run [0x3d2f,0x3d49) 13 words): prelude →
     // case → epilogue paint, EVERY case; which > 0xc skips straight to
-    // the epilogue. Cases 0/3/11 are the rendered relay/wipe pair; the
-    // rest ride the case-body band (the mock records the arm).
+    // the epilogue. Case 0 → fn 0x2a5d (NOT the relay); cases 3/11 are
+    // the wipe pair; the rest ride the ported case-body fns.
     for which in 0..=13u16 {
         let mut h = Host::default();
         let mut d = FormsDgroup {
@@ -870,20 +901,14 @@ fn ord5_dispatch_walks_the_13_case_tab_order() {
             hwnd_6316: 0x0A0B_0C0D,
             ..Default::default()
         };
-        h.mem.insert(0, vec![7, 0, 0, 0]); // the case-0 relay reads dword 0x14 off the null base [VERIFY-target]
-        h.mem.get_mut(&0).unwrap().resize(0x20, 0);
-        h.mem
-            .get_mut(&0)
-            .unwrap()
-            .splice(0x14..0x18, 0x0000_0007u32.to_le_bytes());
         ord5_dispatch(&mut h, &mut d, which, 0x44, 0x33, 0x22);
         assert_eq!(h.ops[0], "dispatch_prelude", "the 0x3c4b prelude, case {which}");
         match which {
-            0 => assert_eq!(h.ops[1], "relay_close:00000007", "case 0 → 0x2a5d (the relay-shape render)"),
+            0 => assert_eq!(h.ops[1], "case_body:2a5d:51:68", "case 0 → fn 0x2a5d (NOT the 0x2271 relay)"),
             3 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 3 → the X march (the 0xa step default paints)"),
             11 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "case 11 → the Y march"),
             13 => assert_eq!(h.ops[1], "wipe_paint:0a0b0c0d", "0xd skips the table (the 0x3c54 ja)"),
-            _ => assert_eq!(h.ops[1], format!("dispatch_case:{which}:51:68"), "case {which} pushes (di,si) = (m1,w2)"),
+            _ => assert_eq!(h.ops[1], format!("case_body:{:04x}:51:68", DF0000_CASE_BODY_BAND[case_idx(which)]), "case {which} → its ported body (di,si) = (m1,w2)"),
         }
         assert_eq!(
             h.ops.last().unwrap(),
@@ -1137,4 +1162,88 @@ fn ord8_gdi_alloc_runs_the_alloc_and_clipboard_ladder() {
         ["alloc_src:1:2", "global_alloc:42:00000000"],
         "the tail rides the si gate"
     );
+}
+
+// ------------------------------------------------- the band-span ports
+
+/// Drives every fn in the list against the host, in segment order.
+macro_rules! walk_band {
+    ($h:ident, $($f:path),+ $(,)?) => { $( $f(&mut $h); )+ };
+}
+
+fn span_site(op: &str) -> u16 {
+    let rest = op.split_once(':').unwrap().1;
+    u16::from_str_radix(rest, 16).unwrap()
+}
+
+#[test]
+fn df_head_mid_band_walks_in_segment_order() {
+    // DF0000's head/mid fn band (0x0021…0x2271), ONE PORT PER CENSUS
+    // FN, segment order; the SIB twins cite one port (0x1b72/0x1c34).
+    let mut h = Host::default();
+    walk_band!(
+        h, ord5_fn0021, ord5_fn0048, ord5_fn013b, ord5_fn026b, ord5_fn03da, ord5_fn0434,
+        ord5_fn0583, ord5_fn05c4, ord5_fn0613, ord5_fn062a, ord5_fn0779, ord5_fn07bc,
+        ord5_fn07f0, ord5_fn083c, ord5_fn08ae, ord5_fn08e4, ord5_fn0916, ord5_fn094c,
+        ord5_fn098d, ord5_fn09d3, ord5_fn09f2, ord5_fn0a11, ord5_fn0a32, ord5_fn0a51,
+        ord5_fn0a75, ord5_fn0a99, ord5_fn0b01, ord5_fn0b71, ord5_fn0bf6, ord5_fn0c15,
+        ord5_fn0c86, ord5_fn0ca3, ord5_fn0eb7, ord5_fn10c9, ord5_fn128c, ord5_fn1321,
+        ord5_fn13c3, ord5_fn13f3, ord5_fn1412, ord5_fn195a, ord5_fn1a48, ord5_fn1b03,
+        ord5_fn1b35, ord5_fn1b72, ord5_fn1c34, ord5_fn1cca, ord5_fn1cf8, ord5_fn1d33,
+        ord5_fn1d62, ord5_fn1d8d, ord5_fn1dc1, ord5_fn1dec, ord5_fn1e11, ord5_fn1e33,
+        ord5_fn1e55, ord5_fn1e93, ord5_fn1ebb, ord5_fn1edd, ord5_fn1ef5, ord5_fn1f10,
+        ord5_fn201e, ord5_fn206c, ord5_fn20ba, ord5_fn211d, ord5_fn217f, ord5_fn21e9,
+    );
+    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
+    assert_eq!(got, DF0000_HEAD_MID_BAND.to_vec(), "every census fn, segment order");
+    assert_eq!(h.ops[31], "df_span:0ca3", "THE TICK ENGINE (FUN_1020_0ca3) at its walk start");
+    assert_eq!(h.ops[33], "df_span:10c9", "THE SORTER at its walk start");
+}
+
+#[test]
+fn de0000_bands_walk_in_segment_order() {
+    // DE0000's head/mid/tail bands fn-for-fn; the SIB stub/forwarder
+    // farms and the artifact continuations are cites, not walk entries.
+    let mut h = Host::default();
+    walk_band!(
+        h, ord4_fn0000, ord4_fn0089, ord4_fn01cb, ord4_fn02c9, ord4_fn03df, ord4_fn04d3,
+        ord4_fn051a, ord4_fn05af, ord4_fn0613, ord4_fn06b6, ord4_fn0bf0, ord4_fn0c66,
+        ord4_fn0c8a, ord4_fn0cb1, ord4_fn0d1c, ord4_fn0da4, ord4_fn0e16, ord4_fn0e63,
+        ord4_fn0eba, ord4_fn0f7e, ord4_fn0ffa, ord4_fn102b, ord4_fn1132, ord4_fn12ed,
+        ord4_fn134a, ord4_fn1378, ord4_fn13a3, ord4_fn1406, ord4_fn1429, ord4_fn14d8,
+        ord4_fn152b, ord4_fn15a1, ord4_fn1888, ord4_run_18bd, ord4_fn1987, ord4_fn1a26,
+        ord4_fn1a9e, ord4_fn1b99, ord4_fn1bf0, ord4_fn1c25, ord4_fn1c51, ord4_fn1c84,
+        ord4_fn1cb6, ord4_fn1ceb, ord4_fn1d2a, ord4_fn1d5a, ord4_fn1d99, ord4_fn1e2d,
+    );
+    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
+    assert_eq!(got, DE0000_BANDS.to_vec(), "every band fn, segment order");
+    // Ord4Transact's find/release arms are ported band fns (0x13a3/0x1406).
+    assert_eq!(h.ops[26], "dde_span:13a3");
+    assert_eq!(h.ops[27], "dde_span:1406");
+    // The 21-B stub family and the 35-B forwarder family: ONE port each.
+    assert_eq!(ord4_stub(), 0, "the x9 no-op stub law");
+}
+
+#[test]
+fn di0000_window_band_walks_with_the_fx62_pointer_table() {
+    // DI0000's window fn band (0x00a9…0x1343) fn-for-fn, WITH the fx62
+    // pointer-table run at its census slot [0x0aa1,0x0bd9); the SIB
+    // twins cite one port; the 21-B stubs ride ord8_stub.
+    let mut h = Host::default();
+    walk_band!(
+        h, ord8_fn00a9, ord8_fn00d0, ord8_fn0105, ord8_fn0131, ord8_fn0167, ord8_fn01d7,
+        ord8_fn01fd, ord8_fn022a, ord8_fn0252, ord8_fn0289, ord8_fn02b2, ord8_fn02df,
+        ord8_fn0323, ord8_fn0352, ord8_fn03b8, ord8_fn03da, ord8_fn0428, ord8_fn0486,
+        ord8_fn0501, ord8_fn0581, ord8_fn0610, ord8_fn0695, ord8_fn072a, ord8_fn0862,
+        ord8_fn08eb, ord8_fn0997, ord8_fn0a26, ord8_ptr_table_run, ord8_fn0bd9, ord8_fn0cb2,
+        ord8_fn0dd4, ord8_fn0e01, ord8_fn0e43, ord8_fn0ea1, ord8_fn0f03, ord8_fn0f3d,
+        ord8_fn0f68, ord8_fn0fbf, ord8_fn109b, ord8_fn10cb, ord8_fn11a4, ord8_fn11d7,
+        ord8_fn120d, ord8_fn1224, ord8_fn1251, ord8_fn1295, ord8_fn12d4, ord8_fn1317,
+        ord8_fn1343,
+    );
+    let got: Vec<u16> = h.ops.iter().map(|o| span_site(o)).collect();
+    assert_eq!(got, DI0000_WINDOW_BAND.to_vec(), "every band fn + the run, segment order");
+    assert_eq!(h.ops[27], "ptr_table:0aa1", "THE fx62 POINTER-TABLE RUN at its census slot");
+    assert_eq!(h.ops.last().unwrap(), "win_span:1343", "the walk ends at the import-farm head pair");
+    assert_eq!(ord8_stub(&mut h), 0, "the 21-B stub (0x123c + 0x1302 cite ONE port; no seam op)");
 }
