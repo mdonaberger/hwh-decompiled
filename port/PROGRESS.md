@@ -3771,3 +3771,67 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
   29 ignored** (1004 + 3 new state_ops oracles); clippy **0 warnings**;
   `--first-shot-check` **PASS** (rc 0). Not committed (the orchestrator
   integrates).
+
+## 2026-11-09 round 98 (PARITY-8 / MIRROR-INIT) — the v110 `mirror_init` reconciliation: the 1c97 membership law decoded and landed law-for-law with probes (field + op-8/op-18 membership rewrites + the v110 mirror expression + `has_spoken`), the bioclass 33e pose-family binding consumption landed, measured, and REFUTED on the port's chain (+1.1152 — 368/392 rows worse) — the consumption gated closed, the VM-CAPTURE-class verdict documented; all six tables hold byte-stable; gates green
+
+- **THE DECODE** (`git show 3d326120`, recomp `hwh-host/src/player.rs` +
+  `play_hhi.rs`; readout `port/docs/readouts/MIRROR-INIT.md`): the
+  `mirror_init` per-instance initial facing (true = the pre-mirrored
+  `..52` twin, default TRUE — the corpus-constant projection: bioclass
+  Gary 16152 / Susan 15152 whole-timeline pixel fits, demo Matt 13152);
+  the FUN_1170_1c97 MEMBERSHIP REWRITES (op-8 opener in-list → false;
+  op-18 shot restages rewrite the whole cast by placement-list
+  membership once `opening_staged` stands — so a v110 play's FIRST
+  pre-Speak shot stages without a facing rewrite and the mirrored
+  initial stands); the v110 mirror EXPRESSION `speaking || (body ∈
+  {13,15,16} && mirror_init)` (the 0563 own-speak window + the
+  stack-garbled 1060:1c97 bodies exception; the op-12 latch outranks,
+  the ring never reads it); the consumption surface it gates (the
+  `(design,-1)`/`(design,0)` family-binding fallback tiers,
+  `has_spoken` → the recomp `shot_pose` tier = the port's landed
+  record-pose law, the v110 fired arming `fields[0] >= 110` +
+  `speech_clock_para_snapable` (interior boundaries ≥ 3), the immediate
+  mood commit, the census-profile name scoping jjfood/philned/demo).
+- **WHAT LANDED**: `state.rs` `mirror_init`/`has_spoken`/
+  `v110_mirrored`/`opening_staged` + the restage/opener rewrites +
+  preservation + the mouth-window-end `has_spoken` stamp + 4 new unit
+  tests (first-shot/later-shot law, opener form, the expression, the
+  stamp) — render-inert without consumers; the landed laws untouched.
+- **THE MEASURED REFUTATION** (the consumption built and measured, then
+  gated closed per the PARITY-7 falsifier discipline): bioclass-vm 392
+  @ **9.0087 vs 7.8938 (+1.1152, 368/392 rows worse)** — per-class:
+  the (20,0)/(15,0) portrait swap +1.66 from tick 0, the (16,−1)→6
+  talk tier +3.33 (Gary's span 977..1125), the (15,−1)/(15,3) span
+  +1.96, the (20,8)→3 immediate commit +0.85..0.88 across the back
+  half; the ONLY improving class the fired (20,2)→3 sliver (ticks
+  1785-1800, −0.51). demo — the named falsifier — held BYTE-STABLE
+  (181 @ 3.3464, Δ 0.0000) even with the consumption fully ON (its
+  commit/mirror classes converge with the landed law; Gary/Lilly bind
+  nothing). The recomp census's positive gates (−0.142 for (15,0),
+  "best of 20" for (20,0)) are relative to ITS renderer and its
+  staging; on the port's chain the landed art beats every swap class.
+  The recomp's own census ran the same loop on its chain — it REVERTED
+  (20,−1) and the (16,0)/(11,0)/(15,0) sweep rows when its render
+  worsened; this round reverts the surviving rows' consumption here.
+- **THE VERDICT** (MIRROR-INIT.md): VM-CAPTURE-CLASS, honest closure —
+  the law decoded/landed law-for-law with probes; the bioclass 33e
+  binding consumption refuted on the port's chain and gated closed
+  (the v110 arming, the immediate-commit admission, the binding tiers,
+  the v110 commit-mirror fallback all back behind the landed gates,
+  verdict comments cite the readout). The fired-commit sliver is the
+  one port-chain-confirmed class; reopening it needs NEW measured data
+  (a port-chain per-binding gate census), not a decode. The bioclass
+  slice stays CARRIED under the v100 gate (PARITY-7 → this round → the
+  census's own reverted rows: triply documented).
+- **THE SIX TABLES** (round-93/96 chain re-run on the landed build; all
+  goldendiff caches all-hit = frame-identical): demo 181 @ **3.3464**,
+  005 281 @ **3.8626**, jjfood 435 @ **10.7409**, philned 506 @
+  **6.9157**, bioclass-vm 392 @ **7.8938**, theater-idle 34 @
+  **3.2685** — every table Δ 0.0000 byte-stable. No
+  `*.perframe.head6.*` written: no table changed (the instruction's
+  condition), the prior head3/head4/head5 tables stand.
+- Gates: `cargo test --workspace --release` **1011 passed / 0 failed /
+  29 ignored** (1007 + 4 new mirror_init oracles); clippy
+  `--workspace --all-targets --release` **0 warnings**;
+  `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0). Not committed
+  (the orchestrator integrates).

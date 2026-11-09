@@ -435,11 +435,35 @@ pub struct ActorState {
     /// with top commit precedence. Never cleared by speech.
     pub pose_commit: Option<(i32, u32)>,
     /// The 33e pose-family commit, FIRED form (the recomp `talk_family` +
-    /// `op_frame` — `fire_state_op` :1466-1510): speech-scoped — the
-    /// fired op's commit, CLEARED at every speak span start (recomp
+    /// `op_frame` — `fire_state_op` :1466-1510): speech-scoped — the fired
+    /// op's commit, CLEARED at every speak span start (recomp
     /// `set_speak_state`: `talk_family = None; op_frame = None` for every
     /// actor).
     pub talk_commit: Option<(i32, u32)>,
+    /// Per-instance initial facing — the FUN_1170_1c97 membership law
+    /// (recomp `player.rs` `mirror_init` :223-236, writes :2914/:3028):
+    /// true = the pre-mirrored idle twin (`..52`), false = facing right
+    /// (`..02`). Defaults true (the corpus-constant projection: bioclass
+    /// Gary 16152 / Susan 15152 whole-timeline pixel fits; demo Matt
+    /// 13152). Rewritten by the op-8 opening placements (in-list → false:
+    /// "starts on-stage, facing right", recomp `opening_place` :3012-3034)
+    /// and by post-opening op-18 shot restages (the placement list IS the
+    /// membership — listed → false, everyone else re-takes the mirrored
+    /// initial, recomp `shot` :2912-2916). A v110 play's FIRST shot stages
+    /// before any opener, so it only sets the cast and the mirrored
+    /// initial stands (recomp `shot` :2906-2911 comment). Consumed ONLY by
+    /// the v110 mirror fallback expression for the exception bodies
+    /// 13/15/16 (see [`ActorState::v110_mirrored`]) — the op-12 applied
+    /// latch outranks it, and the ring/op-12 machinery never reads it.
+    pub mirror_init: bool,
+    /// The actor completed a speak span (recomp `has_spoken`, set at the
+    /// span's stop; never cleared). Selects the recomp `shot_pose` tier of
+    /// the v110 family fallback over the listening-initial `(design, 0)`
+    /// binding — the port's landed record-pose law IS the `shot_pose` tier,
+    /// so only the pre-speech `(design, 0)` consult (and the talking
+    /// `(design, -1)` consult) can move art, and only where the DB-residue
+    /// table binds.
+    pub has_spoken: bool,
 }
 
 /// The unset walk-marker facing: an op-15/op-3 walk materialization stores
@@ -474,6 +498,8 @@ impl ActorState {
             facing_applied: None,
             pose_commit: None,
             talk_commit: None,
+            mirror_init: true,
+            has_spoken: false,
         }
     }
 
@@ -506,6 +532,21 @@ impl ActorState {
         self.facing_applied
             .zip(crate::state_ops::base_side_is_right(self.design))
             .map(|(right, base_right)| right != base_right)
+    }
+
+    /// The v110 mirror fallback expression (recomp `select_actor_art`
+    /// :669-674 / `actor_mirrored` :736-738, verbatim): the 0563
+    /// own-speak window plus the bodies 13/15/16 (Matt/Susan/Gary)
+    /// instrument-derived exception — their initial-facing values are
+    /// stack-garbled in the decomp (1060:1c97), so they render the
+    /// pre-mirrored twins the whole timeline while `mirror_init` stands
+    /// (the bioclass 16152/15152 and demo 13152 whole-timeline pixel
+    /// fits; the school-window VM template matches for Matt). `speaking`
+    /// = the actor is inside its own speak span (the port's armed mouth
+    /// window). The op-12 applied latch outranks this at every consumer
+    /// ([`ActorState::op12_mirrored`]).
+    pub fn v110_mirrored(&self, speaking: bool) -> bool {
+        speaking || (matches!(self.design, 13 | 15 | 16) && self.mirror_init)
     }
 
     /// THE END LAW test: has the live action's script run out by `now`?
@@ -725,6 +766,13 @@ pub struct EngineState {
     /// keep the landed immediate stamps and art laws verbatim. Set once
     /// at walk start from the play header version.
     pub corpus_v100: bool,
+    /// The play's first staging happened (recomp `opening_staged`,
+    /// player.rs:2915/:2919): op-8 opener placements set it per record;
+    /// the op-18 shot's membership rewrite of [`ActorState::mirror_init`]
+    /// runs ONLY once it stands, so a v110 play's first (pre-Speak) shot
+    /// stages the cast without a facing rewrite and the mirrored initial
+    /// stands. Set by [`EngineState::restage`] after the rewrite decision.
+    pub opening_staged: bool,
     /// The current line's 33e fire schedule (the walk's per-line arm map
     /// — the wave-30 arm-timing law): `(op, arg0) → fire tick` for the
     /// line's op-2/op-4 records, set by the walk when the line is a
@@ -750,6 +798,7 @@ type Persisted = (
     Option<bool>,
     Option<(i32, u32)>,
     Option<(i32, u32)>,
+    bool,
 );
 
 impl EngineState {
@@ -987,15 +1036,31 @@ impl EngineState {
                             a.facing_applied,
                             a.pose_commit,
                             a.talk_commit,
+                            a.has_spoken,
                         ),
                     )
                 })
                 .collect();
         self.actors.clear();
+        // THE PER-INSTANCE FACING MEMBERSHIP LAW (the 1170:1c97 restage
+        // form, recomp `shot` :2906-2919): the placement list IS the
+        // membership — listed actors face right (0563 param 0 → the +0x10
+        // idle twin), everyone else re-takes the mirrored initial. The
+        // rewrite runs ONLY once the play's first staging stands
+        // (`opening_staged` — a v110 play's pre-Speak first shot has no
+        // opener source and stages without a facing rewrite, so the
+        // mirrored initial stands there; v100 plays staged it at op-8).
+        // Unlisted actors leave the table entirely (this rebuild's
+        // convention — their later re-creation re-takes the mirrored
+        // default). `opening_staged` is set AFTER the decision.
+        let rewrite_facing = self.opening_staged;
         for rec in &shot.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
             let mut a = ActorState::from_placement(*rec, design);
-            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit)) =
+            if rewrite_facing {
+                a.mirror_init = false;
+            }
+            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit, has_spoken)) =
                 prior.get(&rec.slot)
             {
                 a.ring_seq = ring_seq;
@@ -1004,9 +1069,11 @@ impl EngineState {
                 a.facing_applied = facing_applied;
                 a.pose_commit = pose_commit;
                 a.talk_commit = talk_commit;
+                a.has_spoken = has_spoken;
             }
             self.actors.insert(rec.slot, a);
         }
+        self.opening_staged = true;
         // Scene 68 = the no-backdrop scene (placement::scene_backdrop_cel
         // header law: its cel 920 does not exist; dispatcher special-case).
         if shot.scene_id == 68 {
@@ -1055,15 +1122,25 @@ impl EngineState {
                             a.facing_applied,
                             a.pose_commit,
                             a.talk_commit,
+                            a.has_spoken,
                         ),
                     )
                 })
                 .collect();
         self.actors.clear();
+        // THE 1c97 MEMBERSHIP BOOLEAN, OPENER FORM (recomp `opening_place`
+        // :3012-3034, no `opening_staged` gate — the opener IS the play's
+        // first staging and its actor-ref list is the membership): in-list
+        // = facing-right initial ("starts on-stage, facing right"); the
+        // play's later op-18 shots then rewrite membership per
+        // [`EngineState::restage`]. The v110 plays carry no op-8 (their
+        // first staging is the pre-Speak shot), so this arm is v100-only
+        // by construction.
         for rec in &opener.actors {
             let design = self.cast.get(&rec.slot).copied().unwrap_or(0);
             let mut a = ActorState::from_placement(*rec, design);
-            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit)) =
+            a.mirror_init = false;
+            if let Some(&(ring_seq, op12_facing, op12_at, facing_applied, pose_commit, talk_commit, has_spoken)) =
                 prior.get(&rec.slot)
             {
                 a.ring_seq = ring_seq;
@@ -1072,6 +1149,7 @@ impl EngineState {
                 a.facing_applied = facing_applied;
                 a.pose_commit = pose_commit;
                 a.talk_commit = talk_commit;
+                a.has_spoken = has_spoken;
             }
             self.actors.insert(rec.slot, a);
             // W43-RING: the opening placement CREATES the thing —
@@ -1079,6 +1157,7 @@ impl EngineState {
             // (recomp `opening_place` :3030-3033; SPEC §1.5).
             self.ring_enter(rec.slot);
         }
+        self.opening_staged = true;
         let cel = hwh_host::placement::opener_backdrop_cel(opener.row);
         self.backdrop_cel = (cel > 0).then_some(cel as u32);
         self.dressing_cel = self.backdrop_cel.map(|c| c + 1);
@@ -1127,6 +1206,8 @@ impl EngineState {
             facing_applied: None,
             pose_commit: None,
             talk_commit: None,
+            mirror_init: true,
+            has_spoken: false,
         });
         entry.expire_due_action(now);
         if create_at == (0, 0) {
@@ -1146,6 +1227,18 @@ impl EngineState {
     /// authoritative and the draw catches up at every rendered tick.
     pub fn expire_due_actions(&mut self) {
         let now = self.last_tick;
+        // The speak-span completion stamp (the recomp `has_spoken`, set at
+        // the span's stop — never cleared): the armed mouth's window end
+        // crossing marks its speaker as spoken. Consumed by the v110
+        // family-binding fallback tiers (the recomp `shot_pose` vs the
+        // listening-initial `(design, 0)` tier split).
+        if let Some(m) = &self.mouth {
+            if now >= m.end {
+                if let Some(a) = self.actors.get_mut(&m.slot) {
+                    a.has_spoken = true;
+                }
+            }
+        }
         for a in self.actors.values_mut() {
             a.expire_due_action(now);
         }
@@ -1173,5 +1266,100 @@ impl EngineState {
             });
         }
         block
+    }
+}
+
+#[cfg(test)]
+mod mirror_init_tests {
+    use super::*;
+
+    fn placement(slot: i16) -> hwh_host::Placement {
+        hwh_host::Placement { slot, x: 10, y: 20, z: 1, pose: 2, mood: 0 }
+    }
+
+    fn shot(scene: i16, slots: &[i16]) -> hwh_host::Shot {
+        hwh_host::Shot { scene_id: scene, actors: slots.iter().map(|s| placement(*s)).collect() }
+    }
+
+    /// The 1c97 law: the mirrored initial stands until a membership
+    /// rewrite; the FIRST shot of a v110 play (no opener) stages the cast
+    /// without one; every LATER shot rewrites (listed → false, and the
+    /// unlisted leave the table — their re-creation re-takes the
+    /// mirrored default); the op-8 opener form writes in-list → false
+    /// outright.
+    #[test]
+    fn v110_first_shot_keeps_the_mirrored_initial_later_shots_rewrite() {
+        let mut st = EngineState::new();
+        st.restage(&shot(36, &[6, 5, 10]));
+        // The pre-Speak first shot: no rewrite — the mirrored initial
+        // stands for EVERY listed actor (bioclass Gary 16152 / Susan
+        // 15152).
+        assert!(st.actors.values().all(|a| a.mirror_init));
+        assert!(st.opening_staged, "the first staging set the flag");
+        // The second shot lists slot 6 only: listed → facing right.
+        st.restage(&shot(20, &[6]));
+        assert!(!st.actors[&6].mirror_init, "listed restage slot faces right");
+        assert!(!st.actors.contains_key(&5), "unlisted leave the table");
+        // The unlisted actor's re-creation (a later move) re-takes the
+        // mirrored initial — the recomp out-list arm.
+        st.actor_mut(5, (1, 1));
+        assert!(st.actors[&5].mirror_init);
+    }
+
+    #[test]
+    fn opener_writes_inlist_facing_right_and_arms_the_rewrite() {
+        let mut st = EngineState::new();
+        let opener = hwh_host::placement::Opener {
+            row: 11,
+            flag_b: 0,
+            title: String::new(),
+            actors: vec![placement(4), placement(1)],
+        };
+        st.restage_opener(&opener);
+        assert!(st.actors.values().all(|a| !a.mirror_init), "in-list faces right");
+        assert!(st.opening_staged);
+        // The play's first op-18 shot then REWRITES membership (v100's
+        // opener armed the flag before it).
+        st.restage(&shot(3, &[3]));
+        assert!(!st.actors.contains_key(&4) && !st.actors.contains_key(&1));
+        assert!(!st.actors[&3].mirror_init);
+    }
+
+    /// The v110 mirror fallback expression (recomp select_actor_art
+    /// :669-674, verbatim): speaking mirrors any body; bodies 13/15/16
+    /// mirror the whole timeline while `mirror_init` stands; every other
+    /// silent body stays unmirrored.
+    #[test]
+    fn v110_mirrored_is_the_speak_window_plus_the_13_15_16_exception() {
+        let mut a = ActorState::from_placement(placement(6), 16);
+        assert!(a.v110_mirrored(false), "bioclass Gary 16152 whole-timeline");
+        a.mirror_init = false;
+        assert!(!a.v110_mirrored(false), "post-listing Gary silences unmirrored");
+        assert!(a.v110_mirrored(true), "the 0563 own-speak window mirrors");
+        let mut matt = ActorState::from_placement(placement(3), 13);
+        assert!(matt.v110_mirrored(false), "demo Matt 13152 whole-timeline");
+        matt.mirror_init = false;
+        assert!(!matt.v110_mirrored(false));
+        let stella = ActorState::from_placement(placement(10), 20);
+        assert!(!stella.v110_mirrored(false), "Stella: speak window only");
+        assert!(stella.v110_mirrored(true));
+    }
+
+    /// The speak-span completion stamp: the armed mouth's window end
+    /// crossing marks the speaker spoken (never cleared).
+    #[test]
+    fn expired_mouth_window_stamps_has_spoken() {
+        let mut st = EngineState::new();
+        st.actor_mut(5, (1, 1));
+        st.mouth = Some(crate::mouth::MouthArm::uniform(5, 100, 200));
+        st.last_tick = 199;
+        st.expire_due_actions();
+        assert!(!st.actors[&5].has_spoken, "mid-span: not yet spoken");
+        st.last_tick = 200;
+        st.expire_due_actions();
+        assert!(st.actors[&5].has_spoken, "the span completed");
+        st.last_tick = 400;
+        st.expire_due_actions();
+        assert!(st.actors[&5].has_spoken, "never cleared");
     }
 }

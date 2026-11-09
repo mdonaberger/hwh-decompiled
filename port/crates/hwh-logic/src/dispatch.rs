@@ -812,6 +812,18 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
         // face/eye/mouth decade moves with the body twin).
         let mut commit = a.pose_commit.or(a.talk_commit);
         if commit.is_none() {
+            // PARITY-8 (the v110 mirror_init reconciliation): the recomp
+            // select_actor_art family-binding fallback tiers — TALKING
+            // consults `(design, -1)`, a silent never-spoken actor
+            // consults `(design, 0)` (its has_spoken tier IS the landed
+            // record-pose law), mirrored by the v110 expression, gated to
+            // the profile-less v110 plays — were LANDED AND MEASURED here
+            // and REFUTED on the port's chain: the swap classes dominate
+            // the bioclass regression (+1.66 portraits, +3.3 the (16,-1)
+            // talk span, +1.96 the (15,-1)/(15,3) span; 368/392 rows
+            // worse with the full consumption). The tiers stay OFF; the
+            // landed base law stands. Full ruled-out set:
+            // docs/readouts/MIRROR-INIT.md.
             // No commit: the landed base law — the POSE-variant +
             // mood-re-select + +50 arm, with the composite overlays.
             if let Some(resolved) = cels.actor_cel(a.design, a.resolved_pose(), a.armed()) {
@@ -832,6 +844,13 @@ fn recompose(state: &EngineState, cels: &mut CelResolver, host: &mut HeadlessHos
             continue;
         }
         let (fam, frame) = commit.take().expect("commit checked above");
+        // The commit mirror (PARITY-7): the op-12 applied-latch law vs the
+        // authored base side, falling back to the landed +50 arm. PARITY-8
+        // measured the v110-expression fallback (the recomp 0563 window +
+        // the 13/15/16 mirror_init exception) on the bioclass slice and
+        // REFUTED it (+1.11 with the binding consumption; the mirror alone
+        // moves no landed row) — see docs/readouts/MIRROR-INIT.md. The
+        // landed fallback stands.
         let mirror = a.op12_mirrored().unwrap_or(a.armed());
         if let Some(resolved) = cels.actor_commit_cel(a.design, fam, frame, mirror) {
             let (ox, oy) = crate::cel_resolution::window_offset_of(&resolved);
@@ -1416,7 +1435,7 @@ pub fn walk_play_opt(
             // paras (the rebase owns their clock) and every non-LUT walk
             // keep the landed immediate behavior — byte-identical.
             state.fire_sched.clear();
-            // THE V110 GATE (the recomp's own falsifier, play_hhi.rs:2231-
+            // THE V100 GATE (the recomp's own falsifier, play_hhi.rs:2231-
             // 2236: "Paged paras without a measured row keep the HEAD
             // no-op for BODY art (demo's Matt band is the falsifier:
             // committing there = +33 MAE bands)" — the v110 landed art
@@ -1424,6 +1443,20 @@ pub fn walk_play_opt(
             // demo/bioclass tables; the fired/silent pose-family commits
             // and the boundary fires are the corpus v100 slice (the
             // measured rosters — jjfood/philned/005).
+            // THE MIRROR-INIT RECONCILIATION VERDICT (PARITY-8, round 98):
+            // the recomp's `derived_state` also admits `fields[0] >= 110`
+            // (play_hhi.rs:2393, per-para scoped by
+            // `speech_clock_para_snapable` :2463). That consumption was
+            // LANDED AND MEASURED here and REFUTED on the port's chain:
+            // bioclass-vm 7.8938 → 9.0087 (+1.11; 368/392 rows worse —
+            // every DB-residue binding class individually harmful:
+            // the (20,0)/(15,0) portrait swap +1.66, the (16,-1) talk
+            // span +3.3, the (15,-1)/(15,3) span +1.96, the (20,8)
+            // commit +0.85..0.88; only the (20,2) fired sliver ticks
+            // 1785-1800 improved −0.5). The recomp census's positive
+            // cel-fit gates are relative to ITS renderer and do not
+            // transfer. The v110 arming stays OFF — see
+            // docs/readouts/MIRROR-INIT.md for the ruled-out set.
             let corpus_v100 = state.corpus_v100;
             if let (true, Some((w0, w1)), Some((_, text))) =
                 (state.para_lut.is_some() && corpus_v100, pre_resolved, &line_text)
