@@ -542,10 +542,14 @@ pub const SFX_CATEGORIES: [&str; 6] = [
     "cardinal",
 ];
 
-/// Title-duration dropdown items (editor-05: "4 Seconds"; the full set is
-/// the captured row plus the standard card lengths).
-pub const TITLE_DURATIONS: [&str; 6] =
-    ["4 Seconds", "6 Seconds", "8 Seconds", "10 Seconds", "12 Seconds", "15 Seconds"];
+/// Title-duration dropdown items (BLTd 208's kind-26 menu label, decoded:
+/// "Title on screen\2 Seconds\4 Seconds\6 Seconds\8 Seconds\10 Seconds" —
+/// the five authored options; editor-05's captured "4 Seconds" is index 1,
+/// so the golden default rides that row).
+pub const TITLE_DURATIONS: [&str; 5] =
+    ["2 Seconds", "4 Seconds", "6 Seconds", "8 Seconds", "10 Seconds"];
+/// The captured default (editor-05 shows "4 Seconds" selected).
+pub const TITLE_DURATION_DEFAULT: usize = 1;
 
 // ---------------------------------------------------------------------------
 // Colors — resolved to realized-palette slots at compose time.
@@ -681,7 +685,7 @@ impl<'a> Default for EditorState<'a> {
             menu: None,
             selected_sound: None,
             title_text: "",
-            title_duration: 0,
+            title_duration: TITLE_DURATION_DEFAULT,
             pron_text: "",
             pron_change_all: false,
             idea_text: "",
@@ -1451,7 +1455,7 @@ impl EditorUi {
             draw_text(fb, mini, state.title_text, tx + 4, ty + 4, self.black);
         }
         draw_text(fb, sans, "Title on screen:", TITLES_ON_SCREEN_LABEL.0, TITLES_ON_SCREEN_LABEL.1, self.black);
-        let dur = TITLE_DURATIONS.get(state.title_duration).copied().unwrap_or(TITLE_DURATIONS[0]);
+        let dur = TITLE_DURATIONS.get(state.title_duration).copied().unwrap_or(TITLE_DURATIONS[TITLE_DURATION_DEFAULT]);
         draw_mac_dropdown(fb, TITLES_SECONDS_DROPDOWN, dur, self.white, self.black, sans, true);
         for (label, bx, by, bw, bh) in DLG_TITLES_BUTTONS {
             draw_mac_button(fb, label, (bx, by, bw, bh), label == "OK", &self.btn_colors(), sans, true);

@@ -117,3 +117,41 @@ fn draw_smoke_renders_controls_on_the_panel() {
         }
     }
 }
+
+// ---- dialog-audit gate (round 107): the port's chrome dropdown lists
+// must equal the record-decoded option sets, so they cannot drift.
+
+#[test]
+fn titles_duration_menu_matches_the_decoded_record_208_menu() {
+    let tpls = all_templates(&repo_root());
+    let (_, t208) = tpls.iter().find(|(rid, _)| *rid == 208).unwrap();
+    let item = t208
+        .items
+        .iter()
+        .find(|i| i.label.contains("Title on screen"))
+        .expect("record 208 carries the duration menu");
+    let mut parts = item.label.split('\\');
+    let prefix = parts.next().unwrap();
+    assert_eq!(prefix, "Title on screen");
+    let options: Vec<&str> = parts.collect();
+    assert_eq!(
+        options,
+        [
+            "2 Seconds",
+            "4 Seconds",
+            "6 Seconds",
+            "8 Seconds",
+            "10 Seconds"
+        ],
+        "record 208's authored duration menu"
+    );
+    assert_eq!(
+        hwh_host::editor_ui::TITLE_DURATIONS, options.as_slice(),
+        "the port's dropdown must be the record's menu verbatim"
+    );
+    // The golden capture (editor-05) shows "4 Seconds" selected.
+    assert_eq!(
+        hwh_host::editor_ui::TITLE_DURATIONS[hwh_host::editor_ui::TITLE_DURATION_DEFAULT],
+        "4 Seconds"
+    );
+}

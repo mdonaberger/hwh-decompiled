@@ -43,7 +43,11 @@ fn main() {
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Hollywood High Editor")
-            .with_inner_size([1280.0, 800.0]),
+            // WINDOW-GEOM law: size the shell so the 640×455 chrome
+            // renders at golden-true zoom 1.0 (the golden editor window's
+            // content area embeds the chrome plane 1:1; see
+            // app::shell_inner_size and docs/readouts/WINDOW-GEOM.md).
+            .with_inner_size(app::shell_inner_size()),
         ..Default::default()
     };
     if let Err(e) = eframe::run_native(

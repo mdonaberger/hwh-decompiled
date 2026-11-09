@@ -27,7 +27,7 @@ use egui::{Color32, ColorImage, DragValue, TextureHandle, TextureOptions};
 use hwh_assets::{cast::CastDb, Assets};
 use hwh_host::{STAGE_H, STAGE_ORIGIN, STAGE_W};
 
-use hwh_host::editor_ui::{Dialog as ChromeDialog, EditorHit, EditorState, EditorUi, MenuState, Pane as ChromePane, ScriptLine};
+use hwh_host::editor_ui::{Dialog as ChromeDialog, EditorHit, EditorState, EditorUi, MenuState, Pane as ChromePane, ScriptLine, TITLE_DURATION_DEFAULT};
 
 use crate::model::{CastMember, Para, ParaKind, PlayDoc};
 use crate::preview;
@@ -39,6 +39,36 @@ pub(crate) enum Mode {
     Edit,
     Preview(Box<preview::Preview>),
     Theater(Box<crate::theater::Theater>),
+}
+
+/// The editor shell's window-geometry law (WINDOW-GEOM round 106).
+///
+/// The golden editor document window is **652×488** — border rect
+/// (314,142)–(965,629) in `golden/macos9/sessions/wake3.png` and the
+/// byte-identical rect in `step_setting.png` — the same chrome class as
+/// the VIS-4 theater facade (652×488 + 1-px shadow), with a 640-wide
+/// content area that embeds the chrome plane at **1:1** (stage panel at
+/// content (11,7) 500×250, `editor_ui::STAGE_PANEL`; strips span the
+/// full 640 columns).
+///
+/// The port keeps its owner-adjudicated furniture (GUI-4 #1 the egui top
+/// bar, #2 the 460-px script pane), which the 652-px golden window
+/// cannot host beside the 640-px chrome; the shell therefore lands the
+/// golden's *chrome scale* law instead of its raw rect: the window is
+/// sized so the 640×455 chrome renders at zoom **1.0** (golden pixels
+/// 1:1) — pane 460 + measured 19-px panel margins + chrome width, and
+/// measured 96-px top region + chrome height + 6-px bottom margin.
+pub const SCRIPT_PANE_W: f32 = 460.0;
+pub const SHELL_MARGIN_W: f32 = 19.0;
+pub const SHELL_TOP_H: f32 = 96.0;
+pub const SHELL_MARGIN_H: f32 = 6.0;
+
+/// Inner size that pins `fit_zoom` to exactly 1.0 for the editor chrome.
+pub fn shell_inner_size() -> [f32; 2] {
+    [
+        SCRIPT_PANE_W + SHELL_MARGIN_W + f32::from(STAGE_W),
+        SHELL_TOP_H + f32::from(STAGE_H) + SHELL_MARGIN_H,
+    ]
 }
 
 /// The picker's open popup state (the chrome draws it; hit_test routes it).
@@ -1462,7 +1492,7 @@ impl EditorApp {
             menu,
             selected_sound: None,
             title_text: self.title_edit.as_str(),
-            title_duration: 0,
+            title_duration: TITLE_DURATION_DEFAULT,
             pron_text: self.title_edit.as_str(),
             pron_change_all: false,
             idea_text: "Suddenly, a story begins!",
@@ -2074,4 +2104,38 @@ fn resolve_root() -> Option<PathBuf> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod window_geom_tests {
+    use super::*;
+
+    /// The golden law (WINDOW-GEOM): the editor document window is
+    /// 652×488 — border rect (314,142)–(965,629) in wake3.png, byte-
+    /// identical in step_setting.png, the theater facade's chrome class —
+    /// with a 640-wide content area holding the chrome plane 1:1.
+    #[test]
+    fn golden_editor_window_is_652x488_with_640_content() {
+        assert_eq!((652, 488), (965 - 314 + 1, 629 - 142 + 1));
+        // the port chrome plane is the golden content width
+        assert_eq!(640, i32::from(STAGE_W));
+        // and the golden stage panel sits at content (11,7) 500×250
+        assert_eq!((11, 7, 500, 250), hwh_host::editor_ui::STAGE_PANEL);
+    }
+
+    /// The shell sizes itself so the chrome renders at golden-true
+    /// zoom 1.0 (golden pixels 1:1) beside the owner-kept 460-px script
+    /// pane and under the owner-kept egui top bar.
+    #[test]
+    fn shell_inner_size_pins_fit_zoom_to_one() {
+        let [w, h] = shell_inner_size();
+        assert_eq!(w, SCRIPT_PANE_W + SHELL_MARGIN_W + f32::from(STAGE_W));
+        assert_eq!(h, SHELL_TOP_H + f32::from(STAGE_H) + SHELL_MARGIN_H);
+        // fit_zoom_dims' inputs: the central panel's available rect is the
+        // shell interior minus the pane/margins the law names.
+        let avail_w = w - SCRIPT_PANE_W - SHELL_MARGIN_W;
+        let avail_h = h - SHELL_TOP_H - SHELL_MARGIN_H;
+        let zoom = (avail_w / f32::from(STAGE_W)).min(avail_h / f32::from(STAGE_H)).clamp(0.5, 2.5);
+        assert_eq!(zoom, 1.0);
+    }
 }

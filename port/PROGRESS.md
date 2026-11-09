@@ -3888,3 +3888,53 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
 - **MEASURED** (the round-93/96 chain, five fresh renders `port/target/gd-rw-*`; tables `golden/baselines/{jjfood,philned,demo,005,bioclass-vm}.perframe.head6.{txt,json}` git add -f'd): jjfood 435 @ **10.5488** (−0.1921; holds band 3876..5556 12.5259 → 12.3777, the 4596..4671 span 12.5578 → **10.4350**, worst band row 4656 16.02 → 13.74; 9 band rows better / 1 worse / 103 hold), philned 506 @ **6.8312** (−0.0845), demo 181 @ **3.3450** (−0.0014), 005 281 @ **3.8628** (+0.0002 HOLDS), bioclass-vm 392 @ **7.8934** (−0.0004 HOLDS), theater-idle 34 @ 3.2685 (0.0000 byte-stable, no head6).
 - Gates: `cargo test --workspace --release` **1028 passed / 0 failed / 29 ignored**; `cargo clippy --workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0). Not committed (the orchestrator integrates).
 - Readout: `port/docs/readouts/REMEASURE-WAVES.md`.
+
+## 2026-11-09 round 107 (DIALOG-AUDIT) — all 14 MAIN.RF BLTd dialog records adjudicated against the port's GUI surfaces (the GUI sweep's golden-less dialog thread, closed from the decoded records + the editor golden captures)
+
+1. THE AUDIT: the round-44..47 corpus (67 items, 14 records, census
+   test-locked in `hwh-assets/tests/bltd.rs`) cross-checked against the
+   chrome's five dialog surfaces (`hwh-host::editor_ui`: SoundEffects/
+   IdeaMachine/Titles/Pronounce/Profile) — every one measured from the
+   SAME dialogs' golden captures (`golden/editor-portion/reference/`:
+   editor-04 SFX, editor-05 Titles, editor-06 Pronounce, editor-07 Idea,
+   editor-10 Profile, all re-viewed this round), so label sets, control
+   kinds, and button layouts MATCH per record; record-placed rects
+   ((left+4, top+4, right−left, bottom−top), the round-46 law) agree
+   with the capture-derived constants ≤1 px on Idea/SFX buttons, ≤11 px
+   on Profile boxes (template-vs-capture provenance; capture side kept).
+   Platform delta documented: the Win records author "Category"/
+   "Title on screen" WITHOUT the colons the Mac runtime renders — the
+   port keeps the golden (rendered-app) side everywhere they differ.
+2. THE FIX (one decodable mismatch): the Titles duration dropdown was
+   "the captured row plus standard card lengths" = 4/6/8/10/12/15
+   Seconds — the extra rows INVENTED. Record 208's kind-26 menu label
+   decodes to exactly "Title on screen\2 Seconds\4 Seconds\6 Seconds\8
+   Seconds\10 Seconds": `TITLE_DURATIONS` = [2,4,6,8,10] Seconds verbatim
+   + `TITLE_DURATION_DEFAULT = 1` (the captured "4 Seconds" stays the
+   default; `title_duration` init sites updated). New corpus gate
+   `titles_duration_menu_matches_the_decoded_record_208_menu`
+   (hwh-host/tests/bltd_ui.rs) decodes 208 from MAIN.RF and locks the
+   list + default — the dropdown cannot drift from the record again.
+3. THE GAPS (no port surface, no 1:1 half-built host — ticketed, not
+   built): GUI-7 the modal-alert family (130/211 "Click OK please.",
+   131 the Save/Cancel/Don't Save close guard, 207 the runtime-text
+   message box), GUI-8 the 202 "name" prompt (port uses the CAST_NAMES
+   dropdown), GUI-9 the 205 Voice picker (kind-26 value 58, the
+   corpus's only nonzero create parameter), GUI-10 the Profile-dialog
+   OPEN TRIGGER (`Dialog::Profile` draws + hits fully but nothing
+   assigns it — no decoded trigger; do NOT invent one), GUI-11 the
+   200/206 kind-17 "21" art-carrier panels (plausibly the registration
+   family — round 45's felt-font initializer @1190:05a0).
+4. Not committed (the orchestrator integrates).
+
+Gates: `cargo test --workspace --release` **1033 passed / 0 failed / 29 ignored**; `cargo clippy --workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0).
+- Readout: `port/docs/readouts/DIALOG-AUDIT.md` (the per-record verdict table).
+
+## 2026-11-09 round 106 (WINDOW-GEOM) — the editor shell window measured, adjudicated, and re-sized to the golden-true chrome scale (the 1280×800 accident replaced by the WINDOW-GEOM law): the golden editor document window is 652×488 (border rect (314,142)–(965,629), byte-identical in wake3.png AND step_setting.png — the theater facade's own chrome class, VIS-4), with a 640-wide content area embedding the chrome plane 1:1 (stage panel at content (11,7) 500×250 = `editor_ui::STAGE_PANEL` — the port chrome plane is a pixel-exact decode of that content); the port was rendering it at an accidental zoom 1.2516 (x-bound `fit_zoom`) inside the founding commit's unjustified 1280×800
+1. **THE MEASUREMENT** (PNG lossless, two-session cross-check): title band rows 143..162 (20 rows, plain-gray inactive title "untitled", NO stripes — Finder frontmost), shade row 163, bevels col 314/319 + 960/965, grow-bar rows 625..628 between the 85-gray lines 624/629..630 (653×489 incl. the 1-px shadow class); content rows 164..623 × cols 320..959 = **640×460**; stage teal frame rows 164..426 × cols 320..836 with the reddish-black stage interior 500×248 at content (10..510, 7..255); strips: Character/Narrator 430..475, setting label 478..496 + thumbs 498..543, characters label 545..563 + heads 565..611 — all inside the 640 columns (full readout tables).
+2. **THE ADJUDICATION** (ticket decision rule): golden metrics decodable → divergence check. The port's 1280×800 is an ACCIDENT (founding commit 006a23e6, no rationale in code, docs, or GUI-4; GUI-4 #4 explicitly deferred). BUT the raw 652×488 rect cannot host the two owner-KEPT panes (GUI-4 #1 egui top bar, #2 the 460-px script pane — 460+640 > 652, and the naive landing would shrink the chrome to zoom ~0.28, failing the ticket's own "panes match golden at the new size" test). LANDED the golden's *chrome-scale* law instead: `shell_inner_size()` = pane 460 + measured 19-px margins + 640×455 chrome, 96-px top region + 455 + 6 — zoom pins to exactly **1.0**, every chrome pixel golden-true (the strips/stage/right column ARE the chrome plane's pixels, so 1:1 is by construction; script pane + top bar unchanged). The full 652×488 pure shell (dropping the left pane in favor of the chrome's own decoded `ChromePane::Script` pane) remains an owner decision — ticketed in the readout with measurements.
+3. **EVIDENCE**: pre-fix capture `editor-main-window.png` measured stage frame 517·z wide → z=1.2516, strip border pitch ratio 1.255 (both ≠ 1); post-fix live capture `port/docs/captures/gui-sweep/window-geom-zoom1.png` measured stage black 501×249.5 logical vs golden 500×248 (+border) → **zoom 1.002/1.006 ≈ 1.0** (±1 px), teal stage frame 261 logical = golden 261. New law tests `window_geom_tests` (golden rect arithmetic + `shell_inner_size` pins `fit_zoom` to 1.0).
+4. Not committed (the orchestrator integrates).
+
+Gates: `cargo test --workspace --release` **1035 passed / 0 failed / 29 ignored**; `cargo clippy --workspace --all-targets --release` **0 warnings**; `hwh-play demo.hhi --first-shot-check` **PASS** (rc 0).
+- Readout: `port/docs/readouts/WINDOW-GEOM.md`.
