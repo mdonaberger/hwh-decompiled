@@ -345,8 +345,9 @@ static JJFOOD_DELIVERY: &[DeliveryFamStream] = &[
     },
 ];
 
-/// THE W53 SPAN DELIVERY LEAD, philned (the recomp `delivery_data::
-/// PHILNED`, CONDITION B): body 4 — the golden LEADS the record. 4302
+/// THE W53 SPAN DELIVERY LEAD + THE TAIL FAM-PIN, philned (the recomp
+/// `delivery_data::PHILNED`, CONDITION B, extended by TALKCEL-2 with the
+/// w52-span/w46 finale tail rows): body 4 — the golden LEADS the record. 4302
 /// (43U) shows from t5030 (mid-line-28; pinned (5000,5030] — the
 /// manifest row 5015 is still golden 41-variant) while the record fam is
 /// 1 until the @5145 flip: the first 8 manifest rows (5030–5135) are not
@@ -361,9 +362,29 @@ static PHILNED_DELIVERY: &[DeliveryFamStream] = &[DeliveryFamStream {
         // The golden's 4302 lead (census 5030: 43U 0.584 vs port 41M;
         // recblock still 41).
         (5030, 3, 2),
-        // The record flip tick ENDS coverage (the delivery_fam_at law) —
-        // the fam arm takes over with the same pixels.
+        // The record flip tick restates the fam arm's pixels (the arm
+        // draws the same (3,2) from 5145 — byte-continuous, the W53
+        // cite below).
         (5145, 3, 2),
+        // THE TAIL FAM-PIN (the w52-span/w46 finale censuses; TALKCEL-2):
+        // the golden's fam-4 phone span arms at the (6345,false) facing
+        // row — census f433 t6350 44U:4401@0.580 (line-34 speech) — and
+        // rides mouth_fam=4 in BOTH engines to the golden's own art
+        // change (~6480; the croc-box change-point census: 34.3 @6480,
+        // 29.4 @6495). The A/B (gd-t2 vs head8): the pin rows 6350-6425
+        // improve −2.04 onto the (4,1) pixels; 6450-6475 ride byte-today
+        // (the delivery art equals the frozen draw there).
+        (6345, 4, 1),
+        // TERMINAL at the golden's art change: past 6480 the golden's
+        // tail draw is a COMMIT COMPOSITE (the base art + the face/mouth
+        // overlay pieces — the golden croc-box stays static 6810..7580
+        // while both plain-art pins regress: (4,1) +0.97 across
+        // 6675..6920/7415..7580, (5,1) worse still, gd-t2/gd-t3 vs
+        // head8), which the delivery tier's plain (family, frame) draw
+        // cannot restate — the same unshieldable-composite finding as
+        // the jjfood body-8 terminal cite, so coverage ENDS here and the
+        // tail keeps its frozen commit-tier feed byte-today.
+        (6480, 4, 1),
     ],
 }];
 
@@ -511,12 +532,21 @@ mod tests {
             "fox: the finale span (inert — no op-4)",
         );
         // The W53 span delivery row (CONDITION B): Phil's 5030–5145
-        // golden lead feeds (3,2) directly and ends at the record flip.
+        // golden lead feeds (3,2) directly; TALKCEL-2 extends the same
+        // stream with the tail fam-pin — the golden's fam-4 phone art
+        // from the (6345,false) facing row through capture end (census
+        // 44U:4401 @6350, static to the last frame, 4401 pixel-verified
+        // at 7010).
         assert!(ph.delivery_fam_at(4, 5015).is_none(), "pre-lead: frozen path");
         assert_eq!(ph.delivery_fam_at(4, 5030), Some((3, 2)), "the 4302 lead arms");
         assert_eq!(ph.delivery_fam_at(4, 5135), Some((3, 2)), "the 8-row lead holds");
-        assert_eq!(ph.delivery_fam_at(4, 5145), None, "the record arm takes over");
-        assert!(ph.delivery_fam_at(1, 5100).is_none(), "uncovered body");
+        assert_eq!(ph.delivery_fam_at(4, 5145), Some((3, 2)), "the lead restater");
+        assert_eq!(ph.delivery_fam_at(4, 6330), Some((3, 2)), "the lead restater holds to the pin");
+        assert_eq!(ph.delivery_fam_at(4, 6345), Some((4, 1)), "the tail pin arms");
+        assert_eq!(ph.delivery_fam_at(4, 6475), Some((4, 1)), "the phone span holds");
+        assert_eq!(ph.delivery_fam_at(4, 6480), None, "the terminal releases the composite tail");
+        assert_eq!(ph.delivery_fam_at(4, 6475), Some((4, 1)), "the phone span holds");
+                        assert!(ph.delivery_fam_at(1, 5100).is_none(), "uncovered body");
     }
 
     /// The W50 band-B delivery law verbatim: piecewise-constant over
