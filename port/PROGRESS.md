@@ -3600,3 +3600,66 @@ patches an immediate), API names via the in-tree Win3.1 export tables.
 - Gates: `cargo test --workspace --release` **1004 passed / 0 failed**
   (29 ignored); clippy **0 warnings**; `--first-shot-check` **PASS**
   (rc 0). Not committed (the orchestrator integrates).
+
+## 2026-11-08 round 95 — VIS-5 adjudicated CARRIED: the bioclass "olive caption ink" is session state, not play data (two golden sessions of the SAME play draw two different inks) — the port's slot-61 law is pixel-verified on the VM chains, no code lands
+
+- **THE DECISIVE MEASUREMENT** (`tools/vis5_ink_pixel_probe.py`): caption
+  ink medians in the glyph band — demo-vm **(212,217,144)**, bioclass-vm
+  **(213,217,145)** (L1 1 apart, two DIFFERENT plays on the same VM
+  capture chain), original-bioclass 30fps **(159,172,70)** uniform across
+  the whole play. Same play (bioclass.hhi), two sessions, two inks → the
+  ink is PER-SESSION, so every per-play carrier (.hhi fields, op-9 style
+  maps, runtime palette-patch ops, SCNE words) dies on measurement before
+  bytes. The port's bioclass render emits exactly (203,217,163) in the
+  band (8,613 px, zero other bright colors).
+- **THE BYTE HUNT (ruled-out set extended)**: full RF inventory — color
+  resources are ONLY clut/pltt 999, entry-for-entry identical, in
+  ACTORS1-4/MAIN/SCENES2/UNMAIN (`tools/vis5_ink_scan.py`); MAIN16/HH16/
+  UNMAIN16/UNLOCK scanned for BOTH inks under 8 encodings (u8 RGB/BGR,
+  PALETTEENTRY, RGBQUAD, Mac RGBColor ×257 + low-byte, 565/555 packed) —
+  NEITHER ink exists as a binary constant (`tools/vis5_ink_binary_scan.py`);
+  the seg-1138 color accessor reads a record field (no constants at call
+  sites; Font band has zero direct xrefs — virtual dispatch,
+  `tools/vis5_text_xref2.py`). The olive's source is the 30fps machine's
+  rendition state (its TITLE ink also sits L1 69 from its palette-exact
+  source) — parked VM-CAPTURE; readout `port/docs/readouts/VIS-5.md`.
+- **Text.rs comment-only**: the VIS-5 note on `CAPTION_SLOT` (per-play
+  ink does not exist) so no future lane re-chases it. Bioclass-vm at
+  HEAD re-measured: `bioclass-vm.perframe.head4.*` 392 pairs @ **7.8938**
+  (pre-P4 head 7.8935 — holds; the frozen original-bioclass 250×125 pin
+  8.5206 is untouched by this lane and absorbs the session delta).
+
+## 2026-11-08 round 95 (PARITY-6) — the corpus VM static floor decomposed at HEAD: palette realize ≈ 0, caption ink none, backdrop fill ≤3%, cel/detail staging = 97-99% of the stage share, resampler none (theater-idle proof re-frozen at 3.2684, delta 0.0000) — no decodable constant remains, no code lands
+
+- **THE TOOL** (`tools/corpus_vm_floor_decomp.py`, RESID3-format output
+  under `port/target/corpus-vm-floor/<session>/`): full-res 640×455
+  region split (top chrome / stage / caption band+text rows / side /
+  bottom chrome) + the ticket's named-share levers per span: per-region
+  dRGB means + L1-optimal constant offset closable, caption ink counts,
+  flat-flat (fill) vs detail stage split by 3×3 luma-std, span
+  self-MAE (T1). Inputs: the HEAD head tables (bioclass-vm head4 fresh,
+  philned head3 = PARITY-4's own HEAD table, theater-idle head4 fresh).
+- **Static-run census at HEAD**: bioclass-vm worst hold 4230..4890 @
+  10.14 (the ticket's band, unchanged); philned tail holds now 6.35-8.56
+  (the cast law already moved the 10-11 pre-P4 band); pre-play transient
+  rows (philned t5/20 @ 34.6) excluded from all floor claims.
+- **Named-share verdicts**: stage L1-opt offset closes **0.000 MAE on
+  every span** and stage dRGB flips sign across spans (bioclass +3.05 @
+  t3015 vs −0.82 @ t4560) → palette realize ≈ 0; caption ink = golden
+  ink (VIS-5) → no share; backdrop fill (flat-flat) 0.2-2.8% of stage
+  |d| → the P4 gray-fill law holds, nothing left; **cel/detail
+  realization = 97-99% of the stage share (80-93% of all |d|) at (0,0)
+  registration** — the PARITY-5-class corpus staging detail (jjfood =
+  the sibling lane's per-cel scale/anchor; bioclass/philned = the same
+  class as art/pose micro-detail, recomp 33e pose-family slice, flagged
+  not ticketed here); resampler: the VM chain compares 1:1 — none acts;
+  chain floor proof re-frozen: theater-idle head4 @ **3.2684**
+  (identical to round 89; T1 0.09, stage detail 67.8%, fill 0.2% — the
+  same decomposition shape at floor amplitude).
+- **Floor statement**: bioclass-vm static 7.8222 (T1 0.245), philned
+  static 6.7911 (T1 0.253), floor 3.2684 → systematic ~3.5-4.6, all in
+  stage detail. No code change follows (the measuring-tool law: it
+  measures, it does not tune); the detail remainder is ticketed
+  **PARITY-7** (`port/docs/tickets/PARITY-7-corpus-stage-detail-floor.md`,
+  Low — recomp 33e pose-family decode; jjfood's slice stays PARITY-5);
+  readout `port/docs/readouts/PARITY-6.md`.

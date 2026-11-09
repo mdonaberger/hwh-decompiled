@@ -49,6 +49,11 @@ pub const CAPTION_PEN_DX_16: i32 = 16; // 1 px in 1/16 units
 pub const CENTER_X: i32 = 320;
 
 /// Realized palette slot of the caption ink (203,217,163) — readout 002 §2.
+/// PER-PLAY ink does not exist (VIS-5, 2026-11-08): the same play draws
+/// sage here and olive in `original-bioclass` — the olive is that
+/// session's rendition state, byte-unreachable from the repo (parked
+/// VM-CAPTURE); every measured VM-capture session (demo, bioclass,
+/// theater-idle) shows this slot's ink.
 pub const CAPTION_SLOT: u8 = 61;
 
 /// Realized palette slot of the title ink (217,231,65) — readout 002 §1.
